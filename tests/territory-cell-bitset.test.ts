@@ -11,6 +11,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 import {
     decodeCellBitSet,
     emptyCellState,
@@ -133,6 +135,31 @@ test('两种 uint64 形状都要认：Long（工程真实形态）与 number（�
     assert.equal(MAX_EXACT_CELL_IN_NUMBER, 53, 'number 形态的无损上限是 53');
 });
 
+test('generated CellInfo protobuf preserves uint64 bits across the published chapter maps', () => {
+    const packet = protobufRoot.com.xkhy.tafang.cmd.CmdCityChapterCellInfoRspMsg;
+    for (let chapter = 1; chapter <= 7; chapter += 1) {
+        const file = `chapter_${String(chapter).padStart(2, '0')}.json`;
+        const map = JSON.parse(readFileSync(new URL(`../assets/resources/config/territory-maps/${file}`, import.meta.url), 'utf8'));
+        const limit = map.rows * map.columns;
+        assert.ok(map.startCellId >= 64 && map.startCellId < limit, file);
+        const bytes = packet.encode({
+            levelChapter: chapter,
+            rewardState: 0,
+            unlockCells: encodeCellBitSet([0, 31, 32, 63, map.startCellId, limit - 1, limit]),
+        }).finish();
+        const decoded = packet.decode(bytes);
+        assert.equal(decoded.unlockCells[0].low, -2147483647);
+        assert.equal(decoded.unlockCells[0].high, -2147483647);
+        assert.equal(decoded.unlockCells[0].unsigned, true);
+        assert.deepEqual(decoded.passCells, []);
+        assert.deepEqual(
+            decodeCellBitSet(decoded.unlockCells, limit).cells,
+            [...new Set([0, 31, 32, 63, map.startCellId, limit - 1])].sort((a, b) => a - b),
+            file,
+        );
+    }
+});
+
 // ── D. 坏数据不静默吞掉 ───────────────────────────────────────────────
 
 test('任一块解不出就整体判 invalid，**不返回半截格子集**', () => {
@@ -147,6 +174,15 @@ test('任一块解不出就整体判 invalid，**不返回半截格子集**', ()
     assert.equal(decodeCellBitSet([{ low: 'abc', high: 0 } as never]).cells, null, 'Long 形状但字段非法');
     // 空数组是合法的空集合，不是 invalid。
     assert.deepEqual(decodeCellBitSet([]).cells, []);
+});
+
+test('malformed Long halves reject the snapshot even beyond the configured map', () => {
+    for (const low of [undefined, null, false, '1', 1.5, 2 ** 32, -(2 ** 31) - 1]) {
+        const result = decodeCellBitSet([2, { low, high: 0 }], 2);
+        assert.equal(result.cells, null);
+        assert.match(result.reason ?? '', /bitSet\[1\]\.low\/high/);
+    }
+    assert.equal(decodeCellBitSet([{ low: 1, high: 2 ** 32 }]).cells, null);
 });
 
 test('decodeCellBitSet 的 maxCell 会裁掉越界格（服务端扩容过章节、客户端拿旧地图）', () => {
@@ -175,6 +211,7 @@ test('encodeCellBitSet 忽略非法格子号，且不会因脏数据打爆内存
         [{ low: 2, high: 0, unsigned: true }],
         '超上限的脏格子不能连带把正常格子也丢掉（格子 1 = bit1）',
     );
+    assert.deepEqual(encodeCellBitSet([1, MAX_BITSET_WORDS * 64]), encodeCellBitSet([1]));
     // 块数封顶：解码侧同样拒绕（脏包不该让 UI 卡在解码上）。
     const tooMany = new Array(MAX_BITSET_WORDS + 1).fill(0);
     assert.equal(decodeCellBitSet(tooMany).cells, null);

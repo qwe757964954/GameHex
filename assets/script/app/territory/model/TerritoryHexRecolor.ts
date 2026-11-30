@@ -1,13 +1,13 @@
 /**
- * 关卡通过后地皮换色的时间轴（纯函数，零 cc）。
+ * 关卡通过后地皮换色的时间轴（纯函数采样）。
  *
  * 旧地皮缩小变透明消失，新地皮由小放大并淡入，多格按簇心排序轻微错峰。
  * 缩放只写在格节点的临时子节点上，格根不动，建筑不受影响。
  * 格节点池化复用，因此用纯函数时间轴而不是 tween。
  */
 
+import { easing } from 'cc';
 import { territoryHexStaggerDelays } from './TerritoryHexStagger';
-import { easeOutCubic } from '../../../core/math/Easing';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
 /** 单格换色总时长（秒）。 */
@@ -59,11 +59,6 @@ export interface ITerritoryHexRecolorCell {
  * 旧地皮**不能用** `easeOutCubic` 收尾：那样最后一段几乎不动，透明度到 0 的那一帧
  * 会读成"啪"地消失。先慢后快才是"逐渐被吸进去"。
  */
-function easeInQuad(p: number): number {
-    const x = clamp01(p);
-    return x * x;
-}
-
 /**
  * 已用时（秒）→ 这一帧「旧的退场 / 新的进场」两组参数。
  *
@@ -83,14 +78,14 @@ export function territoryHexRecolorFrame(seconds: number): ITerritoryHexRecolorF
     const outT = clamp01(t / TERRITORY_HEX_RECOLOR_OUT_END);
     const inT = clamp01((t - TERRITORY_HEX_RECOLOR_IN_START) / (1 - TERRITORY_HEX_RECOLOR_IN_START));
     return {
-        // 旧：缩放用 `easeOut`（一上来就看得出在缩），透明度用 `easeIn`（后段加速化掉）——
+        // 旧：缩放用 `easing.cubicOut`（一上来就看得出在缩），透明度用 `easing.quadIn`（后段加速化掉）——
         // 两者错开，才读得出"缩小 → 变透 → 消失"三步，而不是"整体等比淡掉"。
-        outScale: 1 - (1 - TERRITORY_HEX_RECOLOR_OUT_SCALE) * easeOutCubic(outT),
-        outOpacity: 1 - easeInQuad(outT),
-        // 新：与生成动画同一条曲线（`easeOutCubic` 长开 + 前 70% 铺满不透明度）。
+        outScale: 1 - (1 - TERRITORY_HEX_RECOLOR_OUT_SCALE) * easing.cubicOut(outT),
+        outOpacity: 1 - easing.quadIn(outT),
+        // 新：与生成动画同一条曲线（`easing.cubicOut` 长开 + 前 70% 铺满不透明度）。
         inScale: TERRITORY_HEX_RECOLOR_IN_FROM_SCALE
-            + (1 - TERRITORY_HEX_RECOLOR_IN_FROM_SCALE) * easeOutCubic(inT),
-        inOpacity: easeOutCubic(clamp01(inT / TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION)),
+            + (1 - TERRITORY_HEX_RECOLOR_IN_FROM_SCALE) * easing.cubicOut(inT),
+        inOpacity: easing.cubicOut(clamp01(inT / TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION)),
     };
 }
 

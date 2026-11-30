@@ -5,7 +5,6 @@ import test from 'node:test';
 import ts from 'typescript';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { LoginUiEvent } from '../assets/script/app/login/LoginEvents';
 import type { ILoginControllerOptions } from '../assets/script/app/login/LoginController';
 import { createControllerContext } from './helpers/controller-context';
@@ -78,9 +77,10 @@ function loginFixture(activationFails = false, cleanupFails = false) {
     let resolvePanel: (panel: { isValid: boolean; close(): void }) => void;
     const pendingPanel = new Promise<{ isValid: boolean; close(): void }>(resolve => { resolvePanel = resolve; });
     const page = {};
+    let mounted = false;
     const node = {
         isValid: true, getComponent: () => page, setPosition() {},
-        setParent() { if (activationFails) throw failure; },
+        setParent() { if (activationFails) throw failure; mounted = true; },
         destroy() { calls.push('destroy'); this.isValid = false; if (cleanupFails) throw new Error('destroy failed'); },
     };
     const exports: Record<string, unknown> = {};
@@ -90,7 +90,6 @@ function loginFixture(activationFails = false, cleanupFails = false) {
         if (name === 'cc') return { instantiate: () => node, Prefab: class {}, Vec3: { ZERO: {} } };
         if (name.endsWith('/ControllerBase')) return { ControllerBase };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
-        if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE };
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name.endsWith('/LoginEvents')) return { LoginUiEvent };
         if (name.endsWith('/EngineMain')) return { EngineMain: { isMiniGameWeiXin: false, isMiniGameDouyin: false } };
@@ -99,6 +98,7 @@ function loginFixture(activationFails = false, cleanupFails = false) {
         if (name.endsWith('/LoginProtocol')) return { LoginGateway: class {} };
         if (name.endsWith('/LoginController')) return { LoginController: class {
             constructor(_context: unknown, dependencies: ILoginControllerOptions) { controllerRef = this; options = dependencies; calls.push('controller'); }
+            start() { assert.equal(mounted, true, 'attach initializes the view before controller output'); calls.push('start'); }
             dispose() { calls.push('dispose'); }
         } };
         if (name.endsWith('/ServerSelectPanel')) {
@@ -133,6 +133,17 @@ function loginFixture(activationFails = false, cleanupFails = false) {
     };
 }
 
+test('tab page node is destroyed once by the composition that creates and mounts it', () => {
+    const page = readFileSync(`${root}/main/MainPageComposition.ts`, 'utf8');
+    const tabs = readFileSync(`${root}/main/MainTabsComposition.ts`, 'utf8');
+    assert.doesNotMatch(page, /root\.destroy\(\)/, '传入的根节点只读，销毁归创建者');
+    assert.ok(tabs.indexOf('instantiate(prefab)') < tabs.indexOf('this.host.mountPage(node)'));
+    assert.equal((tabs.match(/page\.node\.destroy\(\)/g) ?? []).length, 1, '页面节点只经 releasePage 销毁一次');
+    assert.match(tabs, /private releasePage\(page: TabPage \| null\): void/);
+    assert.match(tabs, /this\.releasePage\(previous\)/);
+    assert.match(tabs, /this\.own\(\(\) => this\.releaseCurrentPage\(\)\)/);
+});
+
 test('login assembly failure stops controller before destroying view and releasing resources', async () => {
     const h = loginFixture(true);
     await h.preload();
@@ -145,7 +156,12 @@ test('login assembly failure stops controller before destroying view and releasi
 test('login server popup completing after exit closes without retaining a stale panel', async () => {
     const h = loginFixture();
     try {
-        await h.preload(); h.composition.mount();
+        assert.throws(() => h.composition.mount(), /LoginRoot 没有可挂载的预加载资源/);
+        await h.preload();
+        assert.deepEqual(h.calls, []);
+        h.composition.mount();
+        assert.throws(() => h.composition.mount(), /LoginRoot 没有可挂载的预加载资源/);
+        assert.deepEqual(h.calls, ['clear-heroes', 'controller', 'start']);
         EventMgr.instance.emit(LoginUiEvent.Output, { kind: 'openServers', servers: [], selectedServerId: null }, h.controller!);
         h.composition.dispose();
         let closed = 0;

@@ -2,11 +2,28 @@
 
 ## 资源与分层
 
-资源入口：`assets/bundles/bigmap/image/concept/`（2026-11-04 从 `assets/bundles/bigmap/image/bigmap/concept/` 上提，bundle 内路径去掉一层 `bigmap`），当前保留 25 张 PNG：16 张建筑、场景及资源图标，9 张界面素材。旧基地底图 `base_ground.png` 已退役，基地现用分包内的 `image/base_background`。清单尺寸与 SHA-256 对应当前优化后的运行资源，源图位置仍用于追溯。
+资源入口：`assets/bundles/bigmap/image/concept/`（2026-11-04 从 `assets/bundles/bigmap/image/bigmap/concept/` 上提，bundle 内路径去掉一层 `bigmap`），当前保留 25 张 PNG：16 张建筑、场景及资源图标，9 张界面素材。运行资源由优化后的切图直接落库，资源目录不再附带尺寸 / SHA-256 清单。
+
+## 底部背景：两套图，别混用（2026-11-27）
+
+基地与世界共用过一张 2048×2048 的无缝沙地 `bigMapBG`，但「主基地地图」出图后必须拆开——两者用途相反：
+
+| 资源 | 形态 | 谁用 | 渲染方式 |
+| --- | --- | --- | --- |
+| `image/bigMapBG.png` | 无缝平铺沙地，无构图 | 世界地图 `BigMapWorldView`；**基地把它当兜底底层** | `Sprite.Type.TILED`，铺 `bgSize`（跟着相机平移、随镜头范围变大） |
+| `image/baseMapBG.jpg` | **整幅构图**：中央空沙地 + 四周边框装饰（废弃车 / 仙人掌 / 路障 / 岩石） | 基地 `BigMapBaseView` | `Sprite.Type.SIMPLE`，铺「`mapSize` + 一档偏移余量」 |
+
+三条容易踩的：
+
+- **整幅图绝不能 TILED** —— 四个角的废弃车和仙人掌会重复四份，一眼假。
+- **两层都要留**：整幅图只盖基地范围，镜头缩放/平移出图的四边仍由平铺沙地兜住，否则露出 `BaseFallback` 的纯橙色。
+- **尺寸别照抄 `mapSize`**：蓝湖稿会把基地内容整体上下挪 `BASE_MAP_OFFSET_Y`（+ `focusOffsetY`），图只铺 `mapSize` 时上/下边会进到屏幕里，和下面的平铺沙地拼出一条明显的横向接缝。所以 `resize` 里给的是 `mapSize + 2 × max(|offsetX|, |offsetY|)`。
+
+`BaseMap` 节点在 `BigMapPage.prefab` 的 `BaseView/BaseViewport/BaseContent` 下，夹在 `BaseGround` 与 `BasePlots` 之间（`_children` 顺序 = 渲染顺序）；地皮 `TerrainTile_*` 从 `siblingIndex 2` 起，少算这一格整幅图会被最后一块地皮挤到上面盖住格子。
 
 这些资源由效果图风格重新分层生成，再切分透明图集；没有把带文字、等级与按钮的整屏截图当成游戏背景。图集源图不入库，运行资源全部落在工程内。
 
-`manifest.json` 记录切图尺寸、源图单元格位置及 SHA-256。所有 `.meta` 由 Cocos 资源刷新生成。父目录 `image/auto-atlas.pac`（bundle 内 `image/auto-atlas.pac`）递归覆盖，子目录不再放第二份自动图集。
+所有 `.meta` 由 Cocos 资源刷新生成。`image/concept/auto-atlas.pac` 与 `image/design/auto-atlas.pac` 各覆盖所在目录及子目录。`image/` 根目录的两张背景独立采样，大地图预制体直接放在 `ui/`。接稿溯源用的 `sources.json` / `manifest.json` 已于 2026-11-27 清出 `image/`（无运行时消费），不要再往资源目录放清单类 json。
 
 建筑图与配置分开：`BigMapArtCatalog` 仅映射配置 id 到图，不增加建筑类型、不改变数值。当前实际配置为主城、粮食田、木材田、铁矿田、货币田、科技树、建造队列、装饰雕像；效果图中的兵营素材同时保留为独立美术资源，没有为配合插画新增兵营规则。
 

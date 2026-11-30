@@ -302,7 +302,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "622b6694-f270-4f00-bec3-7301fd277720@f9941",
+      "__uuid__": "626ea654-e4a9-4e25-abfb-c7d6821f23b3@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -339,12 +339,12 @@
     "playOnLoad": true,
     "_clips": [
       {
-        "__uuid__": "f73e3359-a8ff-40e2-92c6-62893d672d6b",
+        "__uuid__": "74de2e54-0352-41a7-abc9-4de34b3ee333",
         "__expectedType__": "cc.AnimationClip"
       }
     ],
     "_defaultClip": {
-      "__uuid__": "f73e3359-a8ff-40e2-92c6-62893d672d6b",
+      "__uuid__": "74de2e54-0352-41a7-abc9-4de34b3ee333",
       "__expectedType__": "cc.AnimationClip"
     },
     "_id": ""

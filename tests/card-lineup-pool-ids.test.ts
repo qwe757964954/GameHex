@@ -52,6 +52,10 @@ function loadDecksModule(): { module: Decks; warnings: unknown[][] } {
             '/ZCRuntimeConfigStore': { ZC_RUNTIME_CONFIG },
             '/ZCCombatCatalog': Catalog,
             '/ZCGameRuntimeConfig': RuntimeConfig,
+            '/TableNames': {
+                CARD_LEVEL_UP_TABLE: 'cardLevelUp', MINE_LEVEL_UP_TABLE: 'mineLevelUp',
+                PVP_CARD_TABLE: 'pvpCard', PVP_BOND_TABLE: 'pvpBond',
+            },
         },
         globals: { console: { log() {}, warn: (...args: unknown[]) => { warnings.push(args); } } },
     });
@@ -108,6 +112,7 @@ test('图鉴口径不受影响：全表可浏览（含未拥有的卡）', async
  */
 test('阵型里带主城（2002）⇒ 八卡只剩七张，最后一格被收起（不是卡丢了）', () => {
     const cards = readRows('pvpCard')
+        .filter((row) => Number(row.type) !== 6) // 主角只提供单位定义，不进收藏卡解析
         .map((row) => parseCardCatalogRow(row))
         .filter((card) => !isHqCard(card));
     // 真表里的七张可用卡 + 老阵型里那个解不出的主城 id

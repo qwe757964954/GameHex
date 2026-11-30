@@ -149,7 +149,7 @@ test('视图补偿：建筑 +15.651px、城墙与单位都是 0，且与 ZCGameH
 
     //  防漂移守卫：这个数来自 prefab 的美术摆位，不是代码算出来的。
     const prefab = JSON.parse(
-        readFileSync('assets/bundles/battle/ui/game/ZCGameHex.prefab', 'utf8'),
+        readFileSync('assets/bundles/battle/ui/ZCGameHex.prefab', 'utf8'),
     ) as Array<Record<string, any>>;
     const root = prefab.find((node) => node.__type__ === 'cc.Node' && node._name === 'ZCGameHex');
     assert.ok(root, '找不到 ZCGameHex 根节点');

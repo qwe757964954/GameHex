@@ -245,7 +245,7 @@ function createPage() {
     page.chainScroll = { refreshList: count => chainCounts.push(count) };
     page.upgradeLabel = { color: { clone: () => 'label-color' } };
     page.upgradeButtonSprite = { grayscale: false };
-    for (const field of ['closeButton', 'previousButton', 'nextButton', 'upgradeButton']) {
+    for (const field of ['closeButton', 'previousButton', 'nextButton', 'upgradeButton', 'expIconButton']) {
         page[field] = { node: { on() {} } };
     }
     page.onInit();

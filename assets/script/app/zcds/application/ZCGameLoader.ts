@@ -21,6 +21,7 @@ import type { ZCBattleStart } from '../../battle/BattleStartModel';
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import { ensureZCRuntimeCompiled } from './ZCRuntimePrecompiler';
 import { buildZCVisualResourcePlan } from '../model/ZCVisualResourcePlan';
+import { ZC_EFFECT_PATHS } from '../model/ZCEffectCatalog';
 import { getZCNeutralResourceCatalog } from '../model/ZCNeutralResourceGroup';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from '../../card/CardArtConfig';
 
@@ -407,12 +408,15 @@ export class ZCGameLoader {
             assign(prefab);
         };
         const unitTasks = plan.units.map(definition => load(definition.prefabPath, prefab => units.set(definition.unitId, prefab)));
-        const effectTasks = deferEffects ? [] : plan.effectPaths.map(path => load(path, prefab => effects.set(path, prefab)));
+        const initialEffects = deferEffects
+            ? plan.units.some(unit => unit.captain) ? [ZC_EFFECT_PATHS.fissionSpawn] : []
+            : plan.effectPaths;
+        const effectTasks = initialEffects.map(path => load(path, prefab => effects.set(path, prefab)));
         await Promise.all([
             this.traceArt(`单位模型(${unitTasks.length})`, Promise.all(unitTasks)),
             this.traceArt(`弹道特效(${effectTasks.length})`, Promise.all(effectTasks)),
         ]);
-        return { units, effects, effectPaths: plan.effectPaths };
+        return { units, effects, effectPaths: deferEffects ? plan.effectPaths.filter(path => !effects.has(path)) : [] };
     }
 
     /** 中立资源图标由本局 scope 持有。*/

@@ -43,7 +43,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         return dependencies[key];
     });
     dependencies['../zcds/application/ZCBattlePreparation'] = loadBattlePreparation({ ...dependencies, './ZCBattleEntryBuilder': builder });
-    return loadModule('assets/script/app/bootstrap/battle/BattleComposition.ts', name => {
+    const resolveModule = (name: string): unknown => {
         if (name in overrides) return overrides[name];
         if (name.endsWith('/GuideComposition')) return { GuideComposition: class { dispose() {} } };
         if (name.endsWith('/GuideEvents')) return { reportGuideComplete, reportBattleGuideSettled };
@@ -79,5 +79,8 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         const key = name.replace('../../', '../');
         if (!(key in dependencies)) throw new Error(`Missing battle dependency ${key}`);
         return dependencies[key];
-    });
+    };
+    const popupHost = loadModule('assets/script/app/bootstrap/battle/BattlePopupHost.ts', resolveModule);
+    return loadModule('assets/script/app/bootstrap/battle/BattleComposition.ts', name =>
+        name.endsWith('/BattlePopupHost') ? popupHost : resolveModule(name));
 }

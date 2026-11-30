@@ -23,10 +23,9 @@ const styleSource = readFileSync('assets/script/app/zcds/model/ZCSettlementStyle
 const actorSource = readFileSync('assets/script/app/zcds/view/ZCSettlementMvpActor.ts', 'utf8');
 const gameSource = readFileSync('assets/script/app/zcds/ZCGame.ts', 'utf8');
 const pageMeta = JSON.parse(readFileSync('assets/script/app/zcds/ui/ZCSettlementPage.ts.meta', 'utf8'));
-const layoutMeta = JSON.parse(readFileSync('assets/script/app/zcds/view/ZCSettlementLayout.ts.meta', 'utf8'));
 const goodsMeta = JSON.parse(readFileSync('assets/script/app/itemdetail/GoodsBox.ts.meta', 'utf8'));
 const rewardItemViewMeta = JSON.parse(readFileSync('assets/script/app/common/RewardItemView.ts.meta', 'utf8'));
-const prefabText = readFileSync('assets/bundles/battle/ui/game/ZCSettlement.prefab', 'utf8');
+const prefabText = readFileSync('assets/bundles/battle/ui/ZCSettlement.prefab', 'utf8');
 const objects: any[] = JSON.parse(prefabText);
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -39,6 +38,28 @@ function cidOf(uuid: string): string {
 }
 function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+}
+
+/** 把页面脚本转成可 `new` 的模块：`cc` / `PopupBase` 用桩，只验页面自己的纯逻辑。*/
+function loadPageClass(): Record<string, any> {
+    const exports: Record<string, any> = {};
+    runInNewContext(ts.transpileModule(pageSource, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText, {
+        exports,
+        require(name: string) {
+            if (name === 'cc') {
+                return {
+                    _decorator: { ccclass: () => () => {}, property: () => () => {} },
+                    UITransform: class {},
+                };
+            }
+            if (name.endsWith('/PopupBase')) return { PopupBase: class {} };
+            if (name.endsWith('/ZCSettlementStyle')) return { ZC_SETTLEMENT_STYLE };
+            return {};
+        },
+    });
+    return exports;
 }
 
 /**
@@ -160,13 +181,18 @@ const frameUuid = (art: string): string => {
     return JSON.parse(readFileSync(path, 'utf8')).subMetas.f9941.uuid;
 };
 
-test('页面脚本不再自己建节点，坐标全归 prefab', () => {
+test('页面脚本不搭节点，坐标以 prefab 为基准（仅段位补位例外）', () => {
     const code = stripComments(pageSource);
     assert.doesNotMatch(code, /new Node\(/);
     assert.doesNotMatch(code, /\.addComponent\(/);
-    assert.doesNotMatch(code, /setPosition|setScale/, '位置/缩放归 prefab（规则 215）');
+    assert.doesNotMatch(code, /setScale/, '缩放归 prefab（规则 215）');
+    // 唯一的运行时位移是「段位行收起时奖励区补位 + 关页复位」，基准 Y 仍从 prefab 读
+    const positionWrites = code.match(/setPosition\(/g) ?? [];
+    assert.equal(positionWrites.length, 2, '除补位/复位外不许写节点坐标');
+    assert.match(code, /this\.rewardSection\.setPosition\(position\.x, targetY, position\.z\)/);
+    assert.match(code, /this\.rewardSection\.setPosition\(position\.x, this\.rewardBaseY, position\.z\)/);
     assert.doesNotMatch(code, /getChildByName\(|getChildByPath\(/, '结构由 prefab 承载，不再按名找节点');
-    for (const key of ['titlePlate', 'mvpGroup', 'mvpActor', 'teamButton', 'rankRow', 'rankFill', 'rewardList', 'confirmButton']) {
+    for (const key of ['titlePlate', 'mvpGroup', 'mvpActor', 'teamButton', 'rankRow', 'rewardSection', 'rankFill', 'rewardList', 'confirmButton']) {
         assert.match(code, new RegExp(`this\\.${key}\\b`), `${key} 应当被直接使用`);
     }
     // 遮罩是纯 prefab 件（白块 Sprite + 染色 + 四边 Widget），代码一行都不该碰
@@ -435,7 +461,7 @@ test('设计稿的静态文案烘在 prefab 里（运行时没人写它们）', 
     }
 });
 
-test('样式 token 与 prefab / 布局组件一致', () => {
+test('样式 token 与 prefab / 页面属性一致', () => {
     const level = componentOf(nodeNamed('MvpLevel', 'MvpBlock')!, 'cc.Label');
     assert.equal(level._fontSize, ZC_SETTLEMENT_STYLE.fonts.mvpLevel.size);
     assert.equal(level._lineHeight, ZC_SETTLEMENT_STYLE.fonts.mvpLevel.line);
@@ -453,12 +479,19 @@ test('样式 token 与 prefab / 布局组件一致', () => {
     assert.equal(team._isBold, true, '队伍链接按设计稿加粗');
     assert.equal(team._outlineWidth, 4, '队伍链接描边');
 
-    const layout = objects.find((o) => o.__type__ === cidOf(layoutMeta.uuid));
-    assert.ok(layout, 'prefab 根节点应挂 ZCSettlementLayout');
-    assert.equal(objects[layout.rankRow.__id__]._name, 'RankRow');
-    assert.equal(objects[layout.rewardSection.__id__]._name, 'RewardSection');
-    assert.equal(layout.rankRewardGap, ZC_SETTLEMENT_STYLE.layout.rankRewardGap);
-    assert.match(pageSource, /this\.layout\?\.apply\(hasRank\)/, '段位行显隐后由布局组件补位');
+    const script = objects.find((o) => o.__type__ === cidOf(pageMeta.uuid));
+    assert.ok(script, 'prefab 根节点应挂 ZCSettlementPage');
+    assert.equal(objects[script.rankRow.__id__]._name, 'RankRow');
+    assert.equal(objects[script.rewardSection.__id__]._name, 'RewardSection', 'rewardSection 必须绑到奖励区整组');
+    assert.match(pageSource, /this\.applyRankLayout\(hasRank\)/, '段位行显隐后由页面自己补位');
+    assert.doesNotMatch(pageSource, /ZCSettlementLayout/, '布局补偿已内联进页面，不再单开脚本组件');
+    // 根节点只许挂一个脚本：补位逻辑若再单开组件，两个脚本会抢同一个 RewardSection 的坐标
+    const scriptTypes = nodeNamed('ZCSettlement')!._components
+        .map((ref: any) => objects[ref.__id__].__type__)
+        .filter((type: string) => !type.startsWith('cc.'));
+    assert.deepEqual(scriptTypes, [cidOf(pageMeta.uuid)], '根节点只能挂 ZCSettlementPage 一个脚本组件');
+    assert.equal(existsSync('assets/script/app/zcds/view/ZCSettlementLayout.ts'), false,
+        '布局补偿已内联进页面，不再单开脚本组件');
 });
 
 test('prefabInfo / fileId / layer 形态正确', () => {
@@ -479,7 +512,7 @@ test('prefabInfo / fileId / layer 形态正确', () => {
     }
 });
 
-test('脚本 23 个 @property 全部绑到正确类型的对象', () => {
+test('脚本 24 个 @property 全部绑到正确类型的对象', () => {
     const cid = cidOf(pageMeta.uuid);
     const script = objects.find((o) => o.__type__ === cid);
     assert.ok(script, `prefab 里应当挂 ${cid}（ZCSettlementPage）`);
@@ -504,11 +537,12 @@ test('脚本 23 个 @property 全部绑到正确类型的对象', () => {
         rankScore: 'cc.Label',
         rankAdd: 'cc.Label',
         rankHint: 'cc.Label',
+        rewardSection: 'cc.Node',
         rewardList: VSCROLL_CID,
         doubleButton: 'cc.Button',
         confirmButton: 'cc.Button',
     };
-    assert.equal(Object.keys(expected).length, 23, '属性数量变了要同步这张表（漏一个 = 有属性没人绑）');
+    assert.equal(Object.keys(expected).length, 24, '属性数量变了要同步这张表（漏一个 = 有属性没人绑）');
     for (const [prop, type] of Object.entries(expected)) {
         assert.ok(script[prop]?.__id__ !== undefined, `${prop} 未绑定`);
         assert.equal(objects[script[prop].__id__].__type__, type, `${prop} 应指向 ${type}`);
@@ -563,7 +597,7 @@ test('页面逻辑：整组显隐 / 虚拟列表喂条数 + 按下标现取 / �
     assert.doesNotMatch(code, /renderItemFn = \(node, index\) => \{[^}]*rewards\[/,
         'renderItemFn 只准读 this.rewards，不许闭包捕获入参 rewards');
     assert.match(code, /this\.applyTitle\(userData\.victory \? 'victory' : 'defeat', context\)/);
-    assert.match(code, /await Promise\.all\(\[[\s\S]+?\]\);\s*if \(!this\.isValid \|\| context\.cancelled\) return;/);
+    assert.match(code, /await Promise\.all\(\[[\s\S]+?\]\);\s*if \(!this\.isValid \|\| context\.cancelled \|\| scope\.disposed\) return;/);
     // 遮罩是纯 prefab 件：代码里既不该画它、也不该读它的尺寸
     assert.doesNotMatch(code, /this\.dim/, '代码不该再持有 dim');
     assert.doesNotMatch(code, /\.rect\(/, '遮罩不许用 Graphics 画矩形');
@@ -628,18 +662,7 @@ test('双倍奖励常显按接线置灰；「查看完整队伍」走结算自�
 });
 
 test('双倍按钮的显隐 / 置灰全量刷新（战败胜利同一口径）', () => {
-    const exports: Record<string, any> = {};
-    runInNewContext(ts.transpileModule(pageSource, {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
-    }).outputText, {
-        exports,
-        require(name: string) {
-            if (name === 'cc') return { _decorator: { ccclass: () => () => {}, property: () => () => {} } };
-            if (name.endsWith('/PopupBase')) return { PopupBase: class {} };
-            return {};
-        },
-    });
-    const page = new exports.ZCSettlementPage();
+    const page = new (loadPageClass().ZCSettlementPage)();
     page.doubleButton = { node: { active: false }, interactable: true };
     for (const victory of [false, true, false, true]) {
         for (const hasDoubleReward of [undefined, false, true]) {
@@ -648,6 +671,38 @@ test('双倍按钮的显隐 / 置灰全量刷新（战败胜利同一口径）',
             assert.equal(page.doubleButton.interactable, hasDoubleReward === true, `victory=${victory}`);
         }
     }
+});
+
+test('段位行收起时奖励区上移补位、展开与关页复位（布局补偿内联在本组件）', () => {
+    const page = new (loadPageClass().ZCSettlementPage)();
+    const written: number[] = [];
+    const section = {
+        position: { x: 1, y: -187, z: 0 },
+        setPosition(x: number, y: number, z: number) {
+            this.position = { x, y, z };
+            written.push(y);
+        },
+    };
+    page.rewardSection = section;
+    page.rankRow = { getComponent: () => ({ height: 91 }) };
+
+    page.applyRankLayout(false);
+    assert.deepEqual(
+        [section.position.x, section.position.y, section.position.z],
+        [1, -187 + 91 + ZC_SETTLEMENT_STYLE.layout.rankRewardGap, 0],
+        '收起时按「行高 + 设计间距」上移，只动 Y',
+    );
+    page.applyRankLayout(false);
+    assert.equal(written.length, 1, '同态重复调用不写位置');
+
+    page.applyRankLayout(true);
+    assert.equal(section.position.y, -187, '段位行回来时落回 prefab 原位');
+    page.resetRankLayout();
+    assert.equal(written.length, 2, '已在原位时复位不产生多余写入');
+
+    page.applyRankLayout(false);
+    page.resetRankLayout();
+    assert.equal(section.position.y, -187, '关页必须复位，避免缓存把上移位置带给下一局');
 });
 
 test('三个按钮只 emit 意图事件，页面不持有任何回调（视图不认识流程）', () => {
@@ -661,7 +716,9 @@ test('三个按钮只 emit 意图事件，页面不持有任何回调（视图�
 });
 
 test('外部战斗控制器装配结算页与伤害统计，ZCGame 只保留展示', () => {
-    const composition = readFileSync('assets/script/app/bootstrap/battle/BattleComposition.ts', 'utf8');
+    // 弹窗托管已拆到 BattlePopupHost；结算页与伤害统计的打开命令仍在组合边界装配。
+    const composition = readFileSync('assets/script/app/bootstrap/battle/BattleComposition.ts', 'utf8')
+        + readFileSync('assets/script/app/bootstrap/battle/BattlePopupHost.ts', 'utf8');
     const runtime = readFileSync('assets/script/app/zcds/application/ZCBattleRuntimeController.ts', 'utf8');
     const settlement = readFileSync('assets/script/app/zcds/application/ZCBattleSettlementController.ts', 'utf8');
     assert.match(composition, /ZCSettlementPage\.open\(\{/);
@@ -678,7 +735,7 @@ test('外部战斗控制器装配结算页与伤害统计，ZCGame 只保留展�
     assert.match(settlement, /kind:\s*'closeSettlement',\s*reason:\s*'manual'/);
     assert.ok(settlement.indexOf("kind: 'closeSettlement'") < settlement.indexOf('emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN'));
     assert.doesNotMatch(stripComments(gameSource), /ZCSettlementPage|finishBattle|ProcedureManager|settlementPopup/);
-    assert.match(pageSource, /static prefabPath = 'ui\/game\/ZCSettlement'/);
+    assert.match(pageSource, /static prefabPath = 'ui\/ZCSettlement'/);
     assert.match(pageSource, /export class ZCSettlementPage extends PopupBase/);
 });
 

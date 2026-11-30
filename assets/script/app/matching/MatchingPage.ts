@@ -1,6 +1,4 @@
 import { _decorator, Button, Component, Label, Layout, Node, UIOpacity } from 'cc';
-import { EventMgr } from '../../framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
 import { MatchPlayerItem } from './MatchPlayerItem';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { matchRevealDelays } from './MatchReveal';
@@ -60,9 +58,9 @@ export class MatchingPage extends Component {
     get currentPhase(): MatchPhase { return this.phase; }
     get matchedOpponents(): readonly MatchPlayerData[] { return this.opponents; }
     get tipCount(): number { return this.tips.length; }
-    initialize(tips: readonly string[], loader: IIconLoader | { readonly load: IIconLoader }): void {
+    initialize(tips: readonly string[], loader: IIconLoader): void {
         this.tips = tips;
-        this.loadIcon = typeof loader === 'function' ? loader : loader.load;
+        this.loadIcon = loader;
     }
     protected onLoad(): void {
         this.itemViews = this.itemList.children.map(node => node.getComponent(MatchPlayerItem));
@@ -73,7 +71,6 @@ export class MatchingPage extends Component {
         });
         this.tipArrowL.on(Button.EventType.CLICK, this.previousTip, this);
         this.tipArrowR.on(Button.EventType.CLICK, this.nextTip, this);
-        this.tipOpacity = this.tipOpacity ?? this.tipText.getComponent(UIOpacity);
         this.tipText.node.active = this.tips.length > 0;
         this.tipArrowL.active = this.tipArrowR.active = this.tips.length > 1;
         this.tipText.string = this.tips[0] ?? '';
@@ -81,7 +78,6 @@ export class MatchingPage extends Component {
         this.waveStartedAt = Date.now() / 1000;
         this.tipNextAt = this.waveStartedAt + 3;
     }
-    protected start(): void { EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'ready' }, this); }
     render(state: IMatchingViewState): void {
         this.phase = state.phase;
         this.opponents = state.opponents;
@@ -179,7 +175,7 @@ export class MatchingPage extends Component {
                 this.tipTransition = null;
                 this.tipNextAt = now + 3;
             }
-        } else if (now >= this.tipNextAt && this.tips.length > 1) this.stepTip(1);
+        } else if (now >= this.tipNextAt) this.stepTip(1);
     }
     private readonly previousTip = (): void => this.stepTip(-1);
     private readonly nextTip = (): void => this.stepTip(1);
@@ -194,12 +190,11 @@ export class MatchingPage extends Component {
         };
     }
     protected onDestroy(): void {
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, this);
         this.revealToken += 1;
         this.waveNodes = []; this.itemViews = []; this.tipTransition = null;
     }
     private layout(count: number): void {
-        const visibleCount = Math.max(1, Math.min(this.itemViews.length, count));
+        const visibleCount = Math.min(this.itemViews.length, count);
         this.itemList.children.forEach((node, index) => {
             node.active = index < visibleCount;
         });

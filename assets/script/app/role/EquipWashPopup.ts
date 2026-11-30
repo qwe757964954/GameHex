@@ -6,6 +6,7 @@ import { FW } from '../../framework/FW';
 import { RoleEvent } from './RoleEvents';
 import { roleRepository } from './RoleRepository';
 import { ROLE_TEXTS } from './RoleTexts';
+import { EquipWashAttrItem } from './EquipWashAttrItem';
 
 const { ccclass, property } = _decorator;
 
@@ -50,14 +51,14 @@ export class EquipWashPopup extends PopupBase {
     @property({ type: Node, tooltip: '原属性面板' })
     nowPanel: Node = null!;
 
-    @property({ type: Node, tooltip: '原属性列表容器' })
-    nowAttrList: Node = null!;
+    @property({ type: [EquipWashAttrItem], tooltip: '洗练前词条行（4 行，按顺序填）' })
+    nowAttrItems: EquipWashAttrItem[] = [];
 
     @property({ type: Node, tooltip: '新属性面板' })
     nextPanel: Node = null!;
 
-    @property({ type: Node, tooltip: '新属性列表容器' })
-    nextAttrList: Node = null!;
+    @property({ type: [EquipWashAttrItem], tooltip: '洗练后词条行（4 行，按顺序填）' })
+    nextAttrItems: EquipWashAttrItem[] = [];
 
     @property({ type: Button, tooltip: '确认替换按钮' })
     washBtn: Button = null!;
@@ -99,28 +100,14 @@ export class EquipWashPopup extends PopupBase {
     }
 
     private renderAttributeLists(): void {
-        this.renderRows(this.nowAttrList, this.oldEffects);
-        this.renderRows(this.nextAttrList, this.newEffects);
+        this.renderRows(this.nowAttrItems, this.oldEffects);
+        this.renderRows(this.nextAttrItems, this.newEffects);
     }
 
-    /**
-     * 逐行填词条文字。
-     *
-     * 行内子节点是 `Dot / Label / Line`，其中 `Dot` 本身也是一个 Label（装饰符号 `●`，
-     * 20×26、overflow=SHRINK）。`getComponentInChildren(Label)` 先命中 Dot，文字会被写进
-     * 圆点里压成看不见的极小字号，真正的文字节点一直为空 —— 表现为「弹窗词条区是空的」。
-     * 因此这里按名字取行内 `Label`，并对没有该子节点的 prefab 回退到行自身组件。
-     */
-    private renderRows(list: Node, effects: readonly string[]): void {
-        const items = list.children;
+    /** 逐行填词条；行数固定 4，词条少时多出来的行由 `setEffect('')` 收起。 */
+    private renderRows(items: readonly EquipWashAttrItem[], effects: readonly string[]): void {
         for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-            const hasEffect = i < effects.length;
-            item.active = hasEffect;
-            if (!hasEffect) continue;
-            const textNode = item.getChildByName('Label');
-            const label = textNode ? textNode.getComponent(Label) : item.getComponent(Label);
-            if (label) label.string = effects[i];
+            items[i].setEffect(effects[i] ?? '');
         }
     }
 

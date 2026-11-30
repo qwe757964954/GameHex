@@ -1,12 +1,13 @@
 import { RefUtil } from '../../framework/ref/RefUtil';
+import type { IResPropertyRow } from '../common/ResTypes';
 import { resBarCellOfRefId, resBarIconSpritePath } from '../common/ResTypes';
 import { RequestPvpHeroUpLevel, RequestPvpHeroUpSkill } from '../generated/requestMsg/RequestPvpMsg';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { itemDetailRepository } from '../itemdetail/ItemDetailRepository';
+import type { PostLoginIdentity } from '../loading/PostLoginContract';
 import { readRoleRow } from '../main/MainRoleRow';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
-import type { ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
 import { getPlayerDeck, setCardRarityMeta } from '../zcds/model/ZCCombatCatalog';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from './CardArtConfig';
 import { cardArtProvider, type ICardDetailArt } from './CardArtProvider';
@@ -26,6 +27,7 @@ import {
     ensureLineupDecks,
     loadArmySkillLevelUpRows,
     loadCardLevelUpRows,
+    loadMineLevelUpRows,
     loadPvpCardRawRow,
     loadPvpCardRawRows,
     loadPvpCatalogCards,
@@ -35,19 +37,27 @@ import {
 } from './CardLineupDecks';
 import type { ICardPowerInput } from './CardLineupPower';
 import { cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
-import { visibleLineupCards } from './CardLineupTypes';
+import type { ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
+import { ZCCardType } from './CardLineupTypes';
+import type { ZCMineLevelUpTable } from './CardMineUpgrade';
+import {
+    buildMineCardLevelUpTable,
+    buildMineLevelUpTable,
+    MINE_MIN_LEVEL,
+    mineUpgradeRewardText,
+    normalizeMineLevel,
+} from './CardMineUpgrade';
 import type { ICardMaterialIcon, ICardSkillCost } from './CardPresentations';
 import type { ZCArmySkillTable } from './CardSkillList';
 import { buildArmySkillTable } from './CardSkillList';
-import type { ZCCardLevelUpTable, ZCUpgradeStatus } from './CardUpgradeCost';
+import type { ZCCardLevelUpTable, ZCItemCounter, ZCUpgradeStatus } from './CardUpgradeCost';
 import { buildCardLevelUpTable, evaluateUpgrade } from './CardUpgradeCost';
 import type { FormationSaveResult, ZCFormation } from './FormationService';
 import { fetchFormations, FORMATION_PREFETCH_FRESH_MS, getCachedFormations, resetFormationSession, saveFormation, selectFormation } from './FormationService';
 import { createItemCounter } from './ItemBag';
 import { resolveSelectedDeck } from './LineupPresets';
-import { readLineupSnapshot, saveLineupSnapshotPower, writeLineupSnapshot } from './LineupSnapshot';
 import type { LineupSnapshot } from './LineupSnapshot';
-import type { PostLoginIdentity } from '../loading/PostLoginContract';
+import { readLineupSnapshot, saveLineupSnapshotPower, writeLineupSnapshot } from './LineupSnapshot';
 import type { PvpHeroInfo, PvpHeroService, PvpHeroSkillLevel } from './PvpHeroService';
 import { normalizePvpHeroInfos } from './PvpHeroService';
 
@@ -222,9 +232,19 @@ export class RuntimeCardRepository implements ICardRepository {
     }
 
     async loadMaterialIcon(itemIds: readonly string[]): Promise<ICardMaterialIcon | null> {
+        // 材料可能是背包道具（卡牌碎片），也可能是货币（金矿升级要金币）——
+        // 与技能材料同一条口径：roleProperty 优先，item 兜底（见 loadSkillList）。
+        const properties = await RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE);
         for (const itemId of itemIds) {
             if (!itemId) continue;
             try {
+                const currency = resBarCellOfRefId(Number(itemId), properties);
+                if (currency.kind === 'roleProperty') {
+                    const path = resBarIconSpritePath(currency);
+                    const frame = path ? await loadItemIconArt(path) : null;
+                    if (frame) return { itemId, frame };
+                    continue;
+                }
                 const item = await itemDetailRepository.loadItemRow(Number(itemId));
                 if (!item?.icon) continue;
                 const frame = await loadItemIconArt(item.icon);
@@ -246,6 +266,10 @@ export class RuntimeCardRepository implements ICardRepository {
      */
     private critGainTable: { readonly rows: readonly unknown[]; readonly table: ZCCritDamageGainTable } | null = null;
 
+    /** mineLevelUp 建表结果（金矿不在 cardLevelUp 里，单独一张表）。 */
+    private mineTable: { readonly rows: readonly unknown[]; readonly table: ZCMineLevelUpTable } | null = null;
+    private mineUpgradeTable: { readonly rows: readonly unknown[]; readonly table: ZCCardLevelUpTable } | null = null;
+
     /**
      * 卡牌阵容页取数：优先用服务端选中阵型的 heroIds；拿不到阵型数据时退回本地卡表，
      * 阵型为空数组则保持空阵容。catalog 用全表，阵型里的英雄可能不在本地八卡中。
@@ -254,11 +278,12 @@ export class RuntimeCardRepository implements ICardRepository {
         const heroes = this.heroes;
         // 缓存命中就不再拉英雄列表；升级成功时 applyPvpHeroLevel 已经写回新等级。
         const cached = heroes?.getCachedPvpHeroInfos() ?? null;
-        const [tableDeck, heroInfos, heroLevelCaps, catalog, formations, art] = await Promise.all([
+        const [tableDeck, heroInfos, heroLevelCaps, catalogCards, mineRows, formations, art] = await Promise.all([
             autoLoadDecks ? ensureLineupDecks() : Promise.resolve(getPlayerDeck()),
             cached === null ? (heroes?.fetchPvpHeroInfos() ?? Promise.resolve(null)) : Promise.resolve(cached),
             loadPvpHeroLevelCaps(),
             loadPvpCatalogCards(),
+            loadMineLevelUpRows(),
             // maxAgeMs：切 tab 时 prefetchHero 已经预取过一次，几百毫秒内的结果直接复用。
             refreshFormations
                 ? fetchFormations({ label: '阵容页首屏阵型', maxAgeMs: FORMATION_PREFETCH_FRESH_MS })
@@ -266,7 +291,9 @@ export class RuntimeCardRepository implements ICardRepository {
             this.loadArtConfig(),
         ]);
         if (this.heroes !== heroes) throw new Error('卡牌会话已结束');
-        const heroLevels = this.levels(heroInfos);
+        const mine = this.mineTableOf(mineRows);
+        const catalog = this.catalogOf(catalogCards, mine);
+        const heroLevels = this.levels(heroInfos, mine);
         const selectedDeck = resolveSelectedDeck({ deck: tableDeck, pool: catalog, formations });
         const deck = formations === null ? [] : (selectedDeck ?? tableDeck);
         const power = formations !== null && heroInfos !== null ? await this.loadLineupPower({ deck, heroLevels }) : undefined;
@@ -319,22 +346,24 @@ export class RuntimeCardRepository implements ICardRepository {
     }
 
     /**
-     * 详情页左右切卡的目录。金矿是真能上阵的卡，但没有升级配置，
-     * 这里和卡库展示层一样用 visibleLineupCards 摘掉。
+     * 详情页左右切卡的目录与卡库同源：金矿只有配了 `mineLevelUp` 才进目录，
+     * 主城这类场地建筑照旧摘掉。
      */
     async loadDetailNavigation(): Promise<CardDetailNavigationData> {
-        const catalog = visibleLineupCards(await loadPvpCatalogCards());
+        const [cards, mineRows] = await Promise.all([loadPvpCatalogCards(), loadMineLevelUpRows()]);
+        const mine = this.mineTableOf(mineRows);
         const infos = this.heroes?.getCachedPvpHeroInfos() ?? null;
-        return { catalog, heroLevels: this.levels(infos), heroListKnown: infos !== null };
+        return { catalog: this.catalogOf(cards, mine), heroLevels: this.levels(infos, mine), heroListKnown: infos !== null };
     }
 
     async loadBoard(autoLoadDecks: boolean): Promise<LineupBoardData> {
         const heroes = this.heroes;
         const cached = heroes?.getCachedPvpHeroInfos() ?? null;
-        const [deck, heroInfos, heroLevelCaps, formations, art] = await Promise.all([
+        const [deck, heroInfos, heroLevelCaps, mineRows, formations, art] = await Promise.all([
             autoLoadDecks ? ensureLineupDecks() : Promise.resolve(getPlayerDeck()),
             cached === null ? (heroes?.fetchPvpHeroInfos() ?? Promise.resolve(null)) : Promise.resolve(cached),
             loadPvpHeroLevelCaps(),
+            loadMineLevelUpRows(),
             fetchFormations(),
             this.loadArtConfig(),
         ]);
@@ -349,48 +378,69 @@ export class RuntimeCardRepository implements ICardRepository {
                     : `后端给了 ${heroInfos.length} 个英雄，但没一个能在 pvpCard 里对上号（先看 [CardLineupDecks] 那条列 id 的告警）`),
             );
         }
-        return { art, deck, pool, heroLevels: this.levels(heroInfos), heroLevelCaps, formations };
+        return { art, deck, pool, heroLevels: this.levels(heroInfos, this.mineTableOf(mineRows)), heroLevelCaps, formations };
     }
 
+    /**
+     * 升级判定。金矿（2001）不在 `cardLevelUp` 里，配在 `mineLevelUp`：
+     * 命中就用金矿表（材料 = 碎片 + 金币），等级按 ≥1 兜底；其余卡走原逻辑。
+     */
     async loadUpgradeStatus(cardId: string, level: number): Promise<ZCUpgradeStatus> {
-        const rows = await loadCardLevelUpRows();
-        return evaluateUpgrade(this.levelUpTableOf(rows), cardId, level, createItemCounter());
+        const [levelUpRows, mineRows, properties] = await Promise.all([
+            loadCardLevelUpRows(),
+            loadMineLevelUpRows(),
+            RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE),
+        ]);
+        const mine = this.mineTableOf(mineRows);
+        const isMine = mine.has(String(cardId));
+        const table = isMine ? this.mineUpgradeTableOf(mineRows) : this.levelUpTableOf(levelUpRows);
+        const currentLevel = isMine ? normalizeMineLevel(level) : level;
+        return evaluateUpgrade(table, cardId, currentLevel, this.upgradeCounter(properties));
     }
 
     /**
      * 详情页取数。四份表并行读取，英雄等级取后端缓存，组装交给 CardDetailPresenter。
      */
     async loadCardDetail(cardId: string, level: number): Promise<CardDetailPresentation> {
-        const [rawRow, growthRaw, skillRaw, cards, levelUpRaw, plans] = await Promise.all([
+        const [rawRow, growthRaw, skillRaw, cards, levelUpRaw, mineRows, plans] = await Promise.all([
             loadPvpCardRawRow(cardId),
             loadPvpUnitGrowthRows(),
             loadArmySkillLevelUpRows(),
             loadPvpCatalogCards(),
             loadCardLevelUpRows(),
+            loadMineLevelUpRows(),
             RefUtil.instance.getRefAllAsync('pvpSkillPlan'),
         ]);
         const card = cards.find((item) => item.id === String(cardId)) ?? null;
         const skillIds = card?.skillIds ?? [];
         const table = buildArmySkillTable(skillRaw);
-        // 等级属性走 cardLevelUp.attrList（绝对值）；这张卡没配时 pair 两个都是 null，
-        // buildDetailStats 内部回落 pvpUnitGrowth，老行为不变。
-        const levelAttrs = resolveCardLevelAttrsPair(this.levelUpTableOf(levelUpRaw), String(cardId), level);
+        // 金矿的等级属性在 mineLevelUp（绝对 buildingHp），其余卡走 cardLevelUp.attrList；
+        // 没配时 pair 两个都是 null ⇒ buildDetailStats 内部回落 pvpUnitGrowth，老行为不变。
+        const mine = this.mineTableOf(mineRows);
+        const isMine = mine.has(String(cardId));
+        const currentLevel = isMine ? normalizeMineLevel(level) : level;
+        const levelUpTable = isMine ? this.mineUpgradeTableOf(mineRows) : this.levelUpTableOf(levelUpRaw);
+        const levelAttrs = resolveCardLevelAttrsPair(levelUpTable, String(cardId), currentLevel);
         const heroLevel = this.heroes?.getCachedPvpHeroInfo(Number(cardId))?.level ?? 0;
         const base = detailBaseOfRow(rawRow);
         const growthRows = parseGrowthRows(growthRaw);
         const unitId = String(card?.unitId ?? '');
+        const rewardText = isMine ? mineUpgradeRewardText(mine, String(cardId), currentLevel) : '';
         return {
             stats: buildDetailStats(
                 base,
                 growthRows,
                 unitId,
-                level,
+                currentLevel,
                 levelAttrs.current,
                 levelAttrs.next,
             ),
-            powerText: formatPowerText(cardAttackOf({ cardId, base, unitId, level, levelAttrs: levelAttrs.current }, growthRows)),
+            // 纯建筑卡（金矿）没有兵种攻击，战力与攻击格同为 0（详情页口径：两处同源同式）。
+            powerText: formatPowerText(cardAttackOf({ cardId, base, unitId, level: currentLevel, levelAttrs: levelAttrs.current }, growthRows)),
+            // 金矿升级奖励条写「每次产金：10 → 16」，没有暴击伤害链。
+            ...(rewardText ? { upgradeRewardText: rewardText } : {}),
             // 全队暴击伤害链按「目标等级」那一行取增量（卡牌升级就给，与星级/技能档无关）。
-            critDamageGain: critDamageGainAt(this.critGainTableOf(plans ?? []), unitId, level),
+            critDamageGain: critDamageGainAt(this.critGainTableOf(plans ?? []), unitId, currentLevel),
             chain: buildDetailChain(table, skillIds, heroLevel),
             milestones: buildDetailMilestones(table, skillIds, heroLevel),
         };
@@ -457,6 +507,47 @@ export class RuntimeCardRepository implements ICardRepository {
         const table = buildCardLevelUpTable(rows);
         this.levelUpTable = { rows, table };
         return table;
+    }
+
+    private mineTableOf(rows: readonly unknown[]): ZCMineLevelUpTable {
+        const cached = this.mineTable;
+        if (cached && cached.rows === rows) return cached.table;
+        const table = buildMineLevelUpTable(rows);
+        this.mineTable = { rows, table };
+        return table;
+    }
+
+    /** 金矿表翻译成通用升级行（材料 = 碎片 + 金币），同样按 rows 引用缓存。 */
+    private mineUpgradeTableOf(rows: readonly unknown[]): ZCCardLevelUpTable {
+        const cached = this.mineUpgradeTable;
+        if (cached && cached.rows === rows) return cached.table;
+        const table = buildMineCardLevelUpTable(this.mineTableOf(rows));
+        this.mineUpgradeTable = { rows, table };
+        return table;
+    }
+
+    /**
+     * 卡库 / 详情目录：主城照旧摘掉；金矿只有配了 `mineLevelUp` 才进目录，
+     * 否则是张升不了级、点进详情也是空的灰卡。
+     */
+    private catalogOf(cards: readonly ZCDeckCard[], mine: ZCMineLevelUpTable): readonly ZCDeckCard[] {
+        return cards.filter(card => card.type !== ZCCardType.Mine || mine.has(card.id));
+    }
+
+    /**
+     * 升级判定用的持有量：货币（金币）走 `CmdRole`，与技能材料同口径
+     * （`resBarCellOfRefId` 的 roleProperty.key 就是 CmdRole 字段名）；其余走背包。
+     */
+    private upgradeCounter(properties: readonly IResPropertyRow[] | null | undefined): ZCItemCounter {
+        const items = createItemCounter();
+        const role: Readonly<Record<string, unknown>> = { ...readRoleRow() };
+        return (itemId: string): number => {
+            const cell = resBarCellOfRefId(Number(itemId), properties);
+            if (cell.kind === 'roleProperty' && cell.key) {
+                return Math.max(0, Math.floor(toCount(role[cell.key])));
+            }
+            return items(itemId);
+        };
     }
 
     private critGainTableOf(rows: readonly unknown[]): ZCCritDamageGainTable {
@@ -629,8 +720,22 @@ export class RuntimeCardRepository implements ICardRepository {
         return this.levels(infos);
     }
 
-    private levels(infos: readonly PvpHeroInfo[] | null): ReadonlyMap<string, number> {
-        return new Map((infos ?? []).map((info) => [String(info.heroId), info.level]));
+    /**
+     * 英雄等级映射。金矿是常驻系统卡，服务端英雄列表里没有它（或还没下发）时按 1 级兜底，
+     * 避免它落进「未拥有」组；列表整体未知（离线）时保持为空，交给展示层兜底。
+     */
+    private levels(
+        infos: readonly PvpHeroInfo[] | null,
+        mine?: ZCMineLevelUpTable,
+    ): ReadonlyMap<string, number> {
+        const levels = new Map((infos ?? []).map((info) => [String(info.heroId), info.level]));
+        if (infos !== null && mine) {
+            // 金矿是常驻系统卡：后端给了 0 级 / 没给这条都按 1 级，避免落进「未拥有」组。
+            for (const cardId of mine.keys()) {
+                levels.set(cardId, normalizeMineLevel(levels.get(cardId) ?? MINE_MIN_LEVEL));
+            }
+        }
+        return levels;
     }
 }
 

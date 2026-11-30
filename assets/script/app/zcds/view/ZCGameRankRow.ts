@@ -3,7 +3,7 @@ import type { IRankSeat } from '../model/ZCRankBoard';
 import { RANK_PLAYING_TEXT } from '../model/ZCRankBoard';
 
 /**
- * 对局内排行榜的一行（prefab `ui/game/ZCGameRankRow`，628×128，行高 138 = 128 + 10 间距）。
+ * 对局内排行榜的一行（prefab `ui/ZCGameRankRow`，628×128，行高 138 = 128 + 10 间距）。
  *
  * 行内元素与切图（设计稿坐标）：行底板 `phb_list_01/02`（黄色那张只给本机玩家自己，
  * 玩家排第几就贴第几行 —— 2026-11-11 需求，改前是按「第一名」贴）、

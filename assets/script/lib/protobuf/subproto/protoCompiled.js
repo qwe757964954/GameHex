@@ -120967,6 +120967,1031 @@ $root.com = (function() {
                     return CmdFunctionGuideUpdateRspMsg;
                 })();
 
+                cmd.CmdLeadSkinStar = (function() {
+
+                    /**
+                     * Properties of a CmdLeadSkinStar.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadSkinStar
+                     * @property {number} skinId CmdLeadSkinStar skinId
+                     * @property {number} star CmdLeadSkinStar star
+                     * @property {number|null} [overflow] CmdLeadSkinStar overflow
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadSkinStar.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadSkinStar.
+                     * @implements ICmdLeadSkinStar
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinStar=} [properties] Properties to set
+                     */
+                    function CmdLeadSkinStar(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadSkinStar skinId.
+                     * @member {number} skinId
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @instance
+                     */
+                    CmdLeadSkinStar.prototype.skinId = 0;
+
+                    /**
+                     * CmdLeadSkinStar star.
+                     * @member {number} star
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @instance
+                     */
+                    CmdLeadSkinStar.prototype.star = 0;
+
+                    /**
+                     * CmdLeadSkinStar overflow.
+                     * @member {number} overflow
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @instance
+                     */
+                    CmdLeadSkinStar.prototype.overflow = 0;
+
+                    /**
+                     * Creates a new CmdLeadSkinStar instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinStar=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinStar} CmdLeadSkinStar instance
+                     */
+                    CmdLeadSkinStar.create = function create(properties) {
+                        return new CmdLeadSkinStar(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadSkinStar message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadSkinStar.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadSkinStar} message CmdLeadSkinStar message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadSkinStar.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.skinId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.star);
+                        if (message.overflow != null && Object.hasOwnProperty.call(message, "overflow"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.overflow);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadSkinStar message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinStar} CmdLeadSkinStar
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadSkinStar.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinStar();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.skinId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.star = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.overflow = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("skinId"))
+                            throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+                        if (!message.hasOwnProperty("star"))
+                            throw $util.ProtocolError("missing required 'star'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadSkinStar
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinStar
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadSkinStar.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinStar";
+                    };
+
+                    return CmdLeadSkinStar;
+                })();
+
+                cmd.CmdLeadSkinSelect = (function() {
+
+                    /**
+                     * Properties of a CmdLeadSkinSelect.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadSkinSelect
+                     * @property {number} leadId CmdLeadSkinSelect leadId
+                     * @property {number} skinId CmdLeadSkinSelect skinId
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadSkinSelect.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadSkinSelect.
+                     * @implements ICmdLeadSkinSelect
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinSelect=} [properties] Properties to set
+                     */
+                    function CmdLeadSkinSelect(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadSkinSelect leadId.
+                     * @member {number} leadId
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinSelect
+                     * @instance
+                     */
+                    CmdLeadSkinSelect.prototype.leadId = 0;
+
+                    /**
+                     * CmdLeadSkinSelect skinId.
+                     * @member {number} skinId
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinSelect
+                     * @instance
+                     */
+                    CmdLeadSkinSelect.prototype.skinId = 0;
+
+                    /**
+                     * Creates a new CmdLeadSkinSelect instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinSelect
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinSelect=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinSelect} CmdLeadSkinSelect instance
+                     */
+                    CmdLeadSkinSelect.create = function create(properties) {
+                        return new CmdLeadSkinSelect(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadSkinSelect message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadSkinSelect.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinSelect
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadSkinSelect} message CmdLeadSkinSelect message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadSkinSelect.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.leadId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.skinId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadSkinSelect message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinSelect
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinSelect} CmdLeadSkinSelect
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadSkinSelect.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.leadId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.skinId = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("leadId"))
+                            throw $util.ProtocolError("missing required 'leadId'", { instance: message });
+                        if (!message.hasOwnProperty("skinId"))
+                            throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadSkinSelect
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinSelect
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadSkinSelect.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinSelect";
+                    };
+
+                    return CmdLeadSkinSelect;
+                })();
+
+                cmd.CmdLeadSkinAddStarReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdLeadSkinAddStarReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadSkinAddStarReqMsg
+                     * @property {number} skinId CmdLeadSkinAddStarReqMsg skinId
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadSkinAddStarReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadSkinAddStarReqMsg.
+                     * @implements ICmdLeadSkinAddStarReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinAddStarReqMsg=} [properties] Properties to set
+                     */
+                    function CmdLeadSkinAddStarReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadSkinAddStarReqMsg skinId.
+                     * @member {number} skinId
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg
+                     * @instance
+                     */
+                    CmdLeadSkinAddStarReqMsg.prototype.skinId = 0;
+
+                    /**
+                     * Creates a new CmdLeadSkinAddStarReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinAddStarReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg} CmdLeadSkinAddStarReqMsg instance
+                     */
+                    CmdLeadSkinAddStarReqMsg.create = function create(properties) {
+                        return new CmdLeadSkinAddStarReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadSkinAddStarReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg} message CmdLeadSkinAddStarReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadSkinAddStarReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.skinId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadSkinAddStarReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg} CmdLeadSkinAddStarReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadSkinAddStarReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.skinId = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("skinId"))
+                            throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadSkinAddStarReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadSkinAddStarReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg";
+                    };
+
+                    return CmdLeadSkinAddStarReqMsg;
+                })();
+
+                cmd.CmdLeadSkinAddStarRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdLeadSkinAddStarRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadSkinAddStarRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdLeadSkinStar} leadSkinStar CmdLeadSkinAddStarRspMsg leadSkinStar
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadSkinAddStarRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadSkinAddStarRspMsg.
+                     * @implements ICmdLeadSkinAddStarRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinAddStarRspMsg=} [properties] Properties to set
+                     */
+                    function CmdLeadSkinAddStarRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadSkinAddStarRspMsg leadSkinStar.
+                     * @member {com.xkhy.tafang.cmd.CmdLeadSkinStar} leadSkinStar
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg
+                     * @instance
+                     */
+                    CmdLeadSkinAddStarRspMsg.prototype.leadSkinStar = null;
+
+                    /**
+                     * Creates a new CmdLeadSkinAddStarRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSkinAddStarRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg} CmdLeadSkinAddStarRspMsg instance
+                     */
+                    CmdLeadSkinAddStarRspMsg.create = function create(properties) {
+                        return new CmdLeadSkinAddStarRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadSkinAddStarRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg} message CmdLeadSkinAddStarRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadSkinAddStarRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdLeadSkinStar.encode(message.leadSkinStar, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadSkinAddStarRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg} CmdLeadSkinAddStarRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadSkinAddStarRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.leadSkinStar = $root.com.xkhy.tafang.cmd.CmdLeadSkinStar.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("leadSkinStar"))
+                            throw $util.ProtocolError("missing required 'leadSkinStar'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadSkinAddStarRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadSkinAddStarRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg";
+                    };
+
+                    return CmdLeadSkinAddStarRspMsg;
+                })();
+
+                cmd.CmdLeadSelectSkinReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdLeadSelectSkinReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadSelectSkinReqMsg
+                     * @property {number} leadId CmdLeadSelectSkinReqMsg leadId
+                     * @property {number} skinId CmdLeadSelectSkinReqMsg skinId
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadSelectSkinReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadSelectSkinReqMsg.
+                     * @implements ICmdLeadSelectSkinReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSelectSkinReqMsg=} [properties] Properties to set
+                     */
+                    function CmdLeadSelectSkinReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadSelectSkinReqMsg leadId.
+                     * @member {number} leadId
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg
+                     * @instance
+                     */
+                    CmdLeadSelectSkinReqMsg.prototype.leadId = 0;
+
+                    /**
+                     * CmdLeadSelectSkinReqMsg skinId.
+                     * @member {number} skinId
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg
+                     * @instance
+                     */
+                    CmdLeadSelectSkinReqMsg.prototype.skinId = 0;
+
+                    /**
+                     * Creates a new CmdLeadSelectSkinReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSelectSkinReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg} CmdLeadSelectSkinReqMsg instance
+                     */
+                    CmdLeadSelectSkinReqMsg.create = function create(properties) {
+                        return new CmdLeadSelectSkinReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadSelectSkinReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg} message CmdLeadSelectSkinReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadSelectSkinReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.leadId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.skinId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadSelectSkinReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg} CmdLeadSelectSkinReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadSelectSkinReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.leadId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.skinId = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("leadId"))
+                            throw $util.ProtocolError("missing required 'leadId'", { instance: message });
+                        if (!message.hasOwnProperty("skinId"))
+                            throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadSelectSkinReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadSelectSkinReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg";
+                    };
+
+                    return CmdLeadSelectSkinReqMsg;
+                })();
+
+                cmd.CmdLeadSelectSkinRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdLeadSelectSkinRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadSelectSkinRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdLeadSkinSelect} leadSkinSelect CmdLeadSelectSkinRspMsg leadSkinSelect
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadSelectSkinRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadSelectSkinRspMsg.
+                     * @implements ICmdLeadSelectSkinRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSelectSkinRspMsg=} [properties] Properties to set
+                     */
+                    function CmdLeadSelectSkinRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadSelectSkinRspMsg leadSkinSelect.
+                     * @member {com.xkhy.tafang.cmd.CmdLeadSkinSelect} leadSkinSelect
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg
+                     * @instance
+                     */
+                    CmdLeadSelectSkinRspMsg.prototype.leadSkinSelect = null;
+
+                    /**
+                     * Creates a new CmdLeadSelectSkinRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadSelectSkinRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg} CmdLeadSelectSkinRspMsg instance
+                     */
+                    CmdLeadSelectSkinRspMsg.create = function create(properties) {
+                        return new CmdLeadSelectSkinRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadSelectSkinRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg} message CmdLeadSelectSkinRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadSelectSkinRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.encode(message.leadSkinSelect, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadSelectSkinRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg} CmdLeadSelectSkinRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadSelectSkinRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.leadSkinSelect = $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("leadSkinSelect"))
+                            throw $util.ProtocolError("missing required 'leadSkinSelect'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadSelectSkinRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadSelectSkinRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg";
+                    };
+
+                    return CmdLeadSelectSkinRspMsg;
+                })();
+
+                cmd.CmdLeadInfoReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdLeadInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadInfoReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadInfoReqMsg.
+                     * @implements ICmdLeadInfoReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadInfoReqMsg=} [properties] Properties to set
+                     */
+                    function CmdLeadInfoReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdLeadInfoReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadInfoReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadInfoReqMsg} CmdLeadInfoReqMsg instance
+                     */
+                    CmdLeadInfoReqMsg.create = function create(properties) {
+                        return new CmdLeadInfoReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadInfoReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadInfoReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadInfoReqMsg} message CmdLeadInfoReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadInfoReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadInfoReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadInfoReqMsg} CmdLeadInfoReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadInfoReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadInfoReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadInfoReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadInfoReqMsg";
+                    };
+
+                    return CmdLeadInfoReqMsg;
+                })();
+
+                cmd.CmdLeadInfoRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdLeadInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdLeadInfoRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdLeadSkinStar>|null} [leadSkinStarList] CmdLeadInfoRspMsg leadSkinStarList
+                     * @property {com.xkhy.tafang.cmd.CmdLeadSkinSelect|null} [leadSkinSelect] CmdLeadInfoRspMsg leadSkinSelect
+                     */
+
+                    /**
+                     * Constructs a new CmdLeadInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdLeadInfoRspMsg.
+                     * @implements ICmdLeadInfoRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadInfoRspMsg=} [properties] Properties to set
+                     */
+                    function CmdLeadInfoRspMsg(properties) {
+                        this.leadSkinStarList = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdLeadInfoRspMsg leadSkinStarList.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdLeadSkinStar>} leadSkinStarList
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoRspMsg
+                     * @instance
+                     */
+                    CmdLeadInfoRspMsg.prototype.leadSkinStarList = $util.emptyArray;
+
+                    /**
+                     * CmdLeadInfoRspMsg leadSkinSelect.
+                     * @member {com.xkhy.tafang.cmd.CmdLeadSkinSelect|null|undefined} leadSkinSelect
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoRspMsg
+                     * @instance
+                     */
+                    CmdLeadInfoRspMsg.prototype.leadSkinSelect = null;
+
+                    /**
+                     * Creates a new CmdLeadInfoRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdLeadInfoRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadInfoRspMsg} CmdLeadInfoRspMsg instance
+                     */
+                    CmdLeadInfoRspMsg.create = function create(properties) {
+                        return new CmdLeadInfoRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdLeadInfoRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdLeadInfoRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdLeadInfoRspMsg} message CmdLeadInfoRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdLeadInfoRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.leadSkinStarList != null && message.leadSkinStarList.length)
+                            for (var i = 0; i < message.leadSkinStarList.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdLeadSkinStar.encode(message.leadSkinStarList[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        if (message.leadSkinSelect != null && Object.hasOwnProperty.call(message, "leadSkinSelect"))
+                            $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.encode(message.leadSkinSelect, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdLeadInfoRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdLeadInfoRspMsg} CmdLeadInfoRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdLeadInfoRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadInfoRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.leadSkinStarList && message.leadSkinStarList.length))
+                                        message.leadSkinStarList = [];
+                                    message.leadSkinStarList.push($root.com.xkhy.tafang.cmd.CmdLeadSkinStar.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 2: {
+                                    message.leadSkinSelect = $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdLeadInfoRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdLeadInfoRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdLeadInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadInfoRspMsg";
+                    };
+
+                    return CmdLeadInfoRspMsg;
+                })();
+
                 /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId
@@ -121047,6 +122072,9 @@ $root.com = (function() {
                  * @property {number} CmdCityChapterPassCellRspMsg=1560327682 CmdCityChapterPassCellRspMsg value
                  * @property {number} CmdCityChapterCellInfoRspMsg=1137184677 CmdCityChapterCellInfoRspMsg value
                  * @property {number} CmdCityChapterUpMonsterBoxLvRspMsg=914309089 CmdCityChapterUpMonsterBoxLvRspMsg value
+                 * @property {number} CmdLeadSkinAddStarRspMsg=549326077 CmdLeadSkinAddStarRspMsg value
+                 * @property {number} CmdLeadSelectSkinRspMsg=40347570 CmdLeadSelectSkinRspMsg value
+                 * @property {number} CmdLeadInfoRspMsg=1073039225 CmdLeadInfoRspMsg value
                  * @property {number} CmdDayWeekMonthGiftGetRewardRspMsg=1356079122 CmdDayWeekMonthGiftGetRewardRspMsg value
                  * @property {number} CmdDayWeekMonthGiftInfoRspMsg=1005269291 CmdDayWeekMonthGiftInfoRspMsg value
                  * @property {number} CmdDayWeekMonthGiftFreeBuyRspMsg=355499005 CmdDayWeekMonthGiftFreeBuyRspMsg value
@@ -121383,6 +122411,9 @@ $root.com = (function() {
                     values[valuesById[1560327682] = "CmdCityChapterPassCellRspMsg"] = 1560327682;
                     values[valuesById[1137184677] = "CmdCityChapterCellInfoRspMsg"] = 1137184677;
                     values[valuesById[914309089] = "CmdCityChapterUpMonsterBoxLvRspMsg"] = 914309089;
+                    values[valuesById[549326077] = "CmdLeadSkinAddStarRspMsg"] = 549326077;
+                    values[valuesById[40347570] = "CmdLeadSelectSkinRspMsg"] = 40347570;
+                    values[valuesById[1073039225] = "CmdLeadInfoRspMsg"] = 1073039225;
                     values[valuesById[1356079122] = "CmdDayWeekMonthGiftGetRewardRspMsg"] = 1356079122;
                     values[valuesById[1005269291] = "CmdDayWeekMonthGiftInfoRspMsg"] = 1005269291;
                     values[valuesById[355499005] = "CmdDayWeekMonthGiftFreeBuyRspMsg"] = 355499005;

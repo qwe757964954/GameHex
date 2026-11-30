@@ -57,7 +57,7 @@ test('MainRoot 底部导航实例按 tabType 绑定类型与自身两态图标',
         Territory: { type: 3, icon: 'nav_territory' },
         Challenge: { type: 4, icon: 'nav_challenge' },
         Alliance: { type: 5, icon: 'nav_alliance' },
-        World: { type: 6, icon: 'nav_world' },
+        World: { type: 6, icon: 'nav_role' },
     };
     for (const item of navItems) {
         const name = instanceName(item);

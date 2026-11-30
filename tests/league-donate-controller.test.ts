@@ -6,16 +6,7 @@ import { LeagueDonateModel } from '../assets/script/app/league/LeagueDonateModel
 import { LeagueDonateEvent, type ILeagueDonateIntent, type ILeagueDonateViewState, type LeagueDonateOutput } from '../assets/script/app/league/LeagueDonateEvents';
 import type { ILeagueDonateSnapshot, ILeagueRewardResult, LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
 import type { IResGoodsInfo as IActivityGoodsInfo } from '../assets/script/app/common/ResTypes';
-import {
-    fillLeagueText,
-    LEAGUE_DONATE_CONFIRM,
-    LEAGUE_DONATE_SUCCESS,
-    LEAGUE_TIP_AD_DONATE_LIMIT,
-    LEAGUE_TIP_DONATE_LIMIT,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_NOT_ENOUGH_TEMPLATE,
-    LEAGUE_TIP_OFFLINE,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
 import { createControllerContext } from './helpers/controller-context';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -163,7 +154,7 @@ test('免费路：次数闸 → 先播后发；没看完广告零发包；看完
         try {
             h.loadCalls[0].resolve(snapshot({ todayDonateAdvTimes: 2 })); await flush();
             h.emit('free');
-            assert.deepEqual(h.tips, [LEAGUE_TIP_AD_DONATE_LIMIT]);
+            assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.adDonateLimit]);
             assert.equal(h.adPlays.length, 0, '次数用完不播广告');
             assert.equal(h.donateCalls.length, 0);
         } finally { h.controller.dispose(); }
@@ -190,7 +181,7 @@ test('免费路：次数闸 → 先播后发；没看完广告零发包；看完
             h.loadCalls[0].resolve(snapshot()); await flush();
             h.emit('free');
             h.adPlays[0].resolve(false); await flush();
-            assert.deepEqual(h.tips, [LEAGUE_TIP_FAILED]);
+            assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.failed]);
             assert.equal(h.donateCalls.length, 0, '没看完广告一个包都不发');
             assert.equal(h.busy, false, '失败后解锁');
         } finally { h.controller.dispose(); }
@@ -199,8 +190,8 @@ test('免费路：次数闸 → 先播后发；没看完广告零发包；看完
 
 test('金币路三道关顺序：次数 → 钱 → 确认；确认后才发 adv=false，模板填现价', async () => {
     for (const [view, want] of [
-        [snapshot({ hasTimes: false }), LEAGUE_TIP_DONATE_LIMIT],
-        [snapshot({ enough: false }), fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, '金币')],
+        [snapshot({ hasTimes: false }), LEAGUE_TEXTS.tip.donateLimit],
+        [snapshot({ enough: false }), fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, '金币')],
     ] as const) {
         const h = fixture();
         try {
@@ -216,7 +207,7 @@ test('金币路三道关顺序：次数 → 钱 → 确认；确认后才发 adv
         h.loadCalls[0].resolve(snapshot()); await flush();
         h.emit('coin');
         assert.equal(h.confirms.length, 1);
-        assert.equal(h.confirms[0].content, fillLeagueText(LEAGUE_DONATE_CONFIRM, 10));
+        assert.equal(h.confirms[0].content, fillLeagueText(LEAGUE_TEXTS.donate.confirm, 10));
         assert.equal(h.donateCalls.length, 0, '确认框没点确定前不发包');
         h.confirms[0].onSure(); await flush();
         assert.equal(h.donateCalls.length, 1);
@@ -238,11 +229,11 @@ test('费用变化：写成功后重读快照，新次数 / 新钱数上屏', as
         h.loadCalls[1].resolve(next); await flush();
         assert.equal(h.states[h.states.length - 1].snapshot, next);
         assert.equal(h.busy, false);
-        assert.deepEqual(h.tips, [LEAGUE_DONATE_SUCCESS]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.donate.success]);
         assert.equal(h.rewards.length, 1);
         // 新快照里钱不够 ⇒ 再点金币走第二道关
         h.emit('coin');
-        assert.deepEqual(h.tips, [LEAGUE_DONATE_SUCCESS, fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, '金币')]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.donate.success, fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, '金币')]);
         assert.equal(h.donateCalls.length, 1);
     } finally { h.controller.dispose(); }
 });
@@ -259,7 +250,7 @@ test('offline / failed / 抛错保留状态并可重试；确认回调在关闭�
         h.emit('coin');
         h.confirms[h.confirms.length - 1].onSure(); await flush();
         h.donateCalls[h.donateCalls.length - 1].reject(new Error('network failed')); await flush();
-        assert.deepEqual(h.tips, [LEAGUE_TIP_OFFLINE, LEAGUE_TIP_FAILED, LEAGUE_TIP_FAILED]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.offline, LEAGUE_TEXTS.tip.failed, LEAGUE_TEXTS.tip.failed]);
         assert.equal(h.busy, false);
         h.emit('coin');
         h.confirms[h.confirms.length - 1].onSure(); await flush();

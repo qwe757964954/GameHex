@@ -15,37 +15,19 @@ import { SettingPage } from './SettingPage';
 const { ccclass, property } = _decorator;
 
 /**
- * 「个人信息」弹窗 —— 老端 `LayerPlayerInfo`（`LayerPlayerInfoUI`），
- * FGUI `个人信息/组件/组件_个人信息_主界面.xml`（720×1280，与画布 1:1）。
+ * 「个人信息」弹窗：头像 + 更换头像 / 设置 / 改名、等级 / 经验条 / uid / 区服、兑换码、切换角色。
  *
- * 版面：公共弹窗底 626×601（标题「个人信息」+ 关闭）
- * → 头像框 110×110 + 「更换头像」按钮 → 名字底条 + 改名铅笔
- * → 等级 / 经验条 / uid / 区服 → 小标题条 → 兑换码输入框 + 「确定」 → 「切换角色」。
+ * 只服务「自己」；他人信息是独立 prefab `PlayerInfoOther`。
  *
- * ## 与老端的三处有意偏离（都写在对应方法上）
+ * 未接入：
+ * ① 头像红点没有对应的红点变量类 ⇒ 恒隐藏（留了 `changeHeadDot` 接线口）。
+ * ② 「切换角色」走平台 SDK 的选角页，登录链路暂无出口 ⇒ 只提示。
  *
- * ① **`自己` 控制器恒取「是」**：老端同一份 FGUI 既当自己面板又当他人面板
- *    （`setSelectedPage("自己", isMySelf ? "是" : "否")`，会切掉改名入口）。本工程把
- *    「他人信息」拆成独立 prefab `PlayerInfoOther`（老端另有 `组件_查看信息_界面`）⇒
- *    本页**只服务自己**，生成器烘的就是「是」那一页，运行时不切页。
- * ② **红点不接 `RDExprType.RDHead`**：老端的头像红点由红点系统变量驱动；本工程的红点
- *    框架（`app/rd/**`）还没有「头像」这个变量类。这里**无条件写 `active = false`**
- *    （规则 82），留一个明确的接线口而不是烘一个永远亮着的红点。
- * ③ **「切换角色」只提示**：老端走 `SDKMgr.switchRole()`（平台 SDK 的选角页）；本工程登录
- *    链路没有等价出口 ⇒ 与主线任务「前往」同一处置：留点击口 + 提示，不硬编路由。
- *
- * ## 数据来源
- *
- * 老端 `enterAsync()` 每次现调 `UpdateData()` 取 `ModelRole.GetRole()`（自己那份缓存），
- * 所以本页 `onOpen` 里也**自己读**（`repo.loadSelf()`，不发请求、离线可用），不从入口接快照。
+ * 数据：每次打开现读 `repo.loadSelf()`（读缓存，不发请求，离线可用）。
  */
 @ccclass('PlayerInfoPage')
 export class PlayerInfoPage extends PopupBase {
-    /**
-     * 弹窗预制体在 resources 下的路径。
-     * ⚠️ 目录名必须与磁盘一致（`assets/resources/ui/PlayerInfo/`）——热更新 zip 内路径
-     * 大小写敏感，写错编辑器里照样能跑、真机才 `resources.load` 失败变空弹窗。
-     */
+    /** 预制体路径（与磁盘目录名一致，热更 zip 内大小写敏感）。 */
     static prefabPath = 'ui/PlayerInfo/PlayerInfo';
 
     // ---------- 弹窗框 ----------
@@ -59,21 +41,21 @@ export class PlayerInfoPage extends PopupBase {
     @property({ type: Node, tooltip: 'ChangeHeadBtn：「更换头像」按钮' })
     changeHeadButton: Node = null;
 
-    @property({ type: RedDot, tooltip: 'ChangeHeadBtn/RedDot：新头像红点（工程通用红点；本工程恒隐藏，见文件头 ②）' })
+    @property({ type: RedDot, tooltip: 'ChangeHeadBtn/RedDot：新头像红点（恒隐藏，见文件头 ①）' })
     changeHeadDot: RedDot = null!;
 
     @property({ type: Node, tooltip: 'SettingBtn：「设置」按钮' })
     settingButton: Node = null;
 
     // ---------- 名字区 ----------
-    @property({ type: Label, tooltip: 'NameLabel：玩家名（`text_name`）' })
+    @property({ type: Label, tooltip: 'NameLabel：玩家名' })
     nameLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'RenameBtn：改名铅笔（`btn_rename`）' })
+    @property({ type: Node, tooltip: 'RenameBtn：改名铅笔' })
     renameButton: Node = null;
 
     // ---------- 数值区 ----------
-    @property({ type: Label, tooltip: 'LevelLabel：等级（`text_level`）' })
+    @property({ type: Label, tooltip: 'LevelLabel：等级' })
     levelLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'ExpBar/ExpBg：经验条底（满宽，用来取宽度上限）' })
@@ -82,13 +64,13 @@ export class PlayerInfoPage extends PopupBase {
     @property({ type: Node, tooltip: 'ExpBar/ExpFill：经验条填充（锚点 (0,1)，只改宽度）' })
     expFill: Node = null!;
 
-    @property({ type: Label, tooltip: 'ExpBar/ExpLabel：经验数值（老端漏写，本工程补上 `当前/上限`）' })
+    @property({ type: Label, tooltip: 'ExpBar/ExpLabel：经验数值（`当前/上限`）' })
     expLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'UidLabel：玩家 ID（`text_uid`）' })
+    @property({ type: Label, tooltip: 'UidLabel：玩家 ID' })
     uidLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'ServerLabel：区服名（`text_serverid`）' })
+    @property({ type: Label, tooltip: 'ServerLabel：区服名' })
     serverLabel: Label = null!;
 
     // ---------- 兑换码 ----------
@@ -99,7 +81,7 @@ export class PlayerInfoPage extends PopupBase {
     redeemButton: Node = null;
 
     // ---------- 底部 ----------
-    @property({ type: Node, tooltip: 'LogoutBtn：「切换角色」（本工程只提示，见文件头 ③）' })
+    @property({ type: Node, tooltip: 'LogoutBtn：「切换角色」（只提示，见文件头 ②）' })
     logoutButton: Node = null;
 
     /** 数据端口；测试 / 探针可替换。 */
@@ -110,7 +92,7 @@ export class PlayerInfoPage extends PopupBase {
     private headFrame: SpriteFrame | null = null;
     /** 每次取数递增，丢弃过期结果。 */
     private loadRevision = 0;
-    /** 兑换码请求进行中（防连点重复发请求）。 */
+    /** 兑换码请求进行中（防连点）。 */
     private redeeming = false;
 
     // ============================================================
@@ -118,12 +100,12 @@ export class PlayerInfoPage extends PopupBase {
     // ============================================================
 
     protected onInit(): void {
-        this.bindButton(this.closeButton, () => this.close(PopupCloseReason.CloseButton));
-        this.bindButton(this.changeHeadButton, () => { void this.onChangeHead(); });
-        this.bindButton(this.settingButton, () => { void this.onSetting(); });
-        this.bindButton(this.renameButton, () => { void this.onRename(); });
-        this.bindButton(this.redeemButton, () => { void this.onRedeem(); });
-        this.bindButton(this.logoutButton, () => this.onLogout());
+        this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.changeHeadButton.on(Button.EventType.CLICK, this.onChangeHead, this);
+        this.settingButton.on(Button.EventType.CLICK, this.onSetting, this);
+        this.renameButton.on(Button.EventType.CLICK, this.onRename, this);
+        this.redeemButton.on(Button.EventType.CLICK, this.onRedeem, this);
+        this.logoutButton.on(Button.EventType.CLICK, this.onLogout, this);
     }
 
     protected async onOpen(): Promise<void> {
@@ -153,11 +135,6 @@ export class PlayerInfoPage extends PopupBase {
         return this.isPopupOpen && (!this.node || this.node.isValid);
     }
 
-    /** 绑按钮：prefab 已挂 `cc.Button`，只绑 CLICK，不退回 TOUCH_END。 */
-    private bindButton(node: Node | null | undefined, handler: () => void): void {
-        node?.on(Button.EventType.CLICK, handler, this);
-    }
-
     // ============================================================
     // 取数与渲染
     // ============================================================
@@ -168,8 +145,7 @@ export class PlayerInfoPage extends PopupBase {
         if (!this.alive || revision !== this.loadRevision) return;
         this.snapshot = snapshot;
 
-        // 图必须先 **await 完**再铺界面（与 `MainTaskDetailPage.present` 同一口径）：
-        // 铺界面是同步的，在里面现加载会先闪一帧空图；更糟的是漏进预加载集合时**静默留白**。
+        // 图必须先 await 完再铺界面：铺界面是同步的，里面现加载会先闪一帧空图。
         const headFrame = await this.loadHeadFrameOf(snapshot);
         if (!this.alive || revision !== this.loadRevision) return;
         this.headFrame = headFrame;
@@ -178,19 +154,12 @@ export class PlayerInfoPage extends PopupBase {
     }
 
     /**
-     * 按 `platformImg` / `img` 取头像图 —— 与老端 `UpdateView` 的分支同序：
-     * ```js
-     * if (img == 0 && platformImg != "") head.SetUrl(platformImg)      // 远端 url
-     * else head.SetUrlByIcon(GetPlayerIcon(img))                       // 表内资源名
-     * ```
-     *
-     * ⚠️ 本工程**没有远端贴图加载器**（`platformImg` 是微信 / 抖音的头像 url）⇒ 平台头像分支
-     * 落回表里第一张头像占位，保证「有头像框、有图」而不是空白。这是已知缺口，
-     * 接平台头像加载器时只需改这里。
+     * 按 `img` 取头像图；平台头像（`img == 0` 且 `platformImg` 非空）没有远端贴图加载器，
+     * 落回表里第一张头像占位，避免空白。接平台头像加载器时只改这里。
      */
     private async loadHeadFrameOf(snapshot: IPlayerInfoSnapshot): Promise<SpriteFrame | null> {
         const directId = String(snapshot.img);
-    const direct = directId ? await HeadArt.loadHeadFrame(directId) : null;
+        const direct = directId ? await HeadArt.loadHeadFrame(directId) : null;
         if (direct || !snapshot.platformImg) return direct;
 
         const heads = await this.repo.loadHeads();
@@ -205,7 +174,7 @@ export class PlayerInfoPage extends PopupBase {
     private present(snapshot: IPlayerInfoSnapshot): void {
         this.headIcon.spriteFrame = this.headFrame;
 
-        // 全部**无条件写**（规则 82）——同一实例会被不同角色复用。
+        // 全部无条件写——同一实例会被不同角色复用。
         this.nameLabel.string = snapshot.roleName;
         this.levelLabel.string = formatLevel(snapshot.level);
         this.uidLabel.string = formatUid(snapshot.roleId);
@@ -216,28 +185,23 @@ export class PlayerInfoPage extends PopupBase {
     }
 
     /**
-     * 经验条。
+     * 经验条：底槽与填充在 prefab 里同盒同锚点 (0,1)，只改填充宽度。
      *
-     * ⚠️ **不用 `cc.ProgressBar`**（规则 83）：它会回写 `barSprite.contentSize.width` 并把锚点
-     * 强制成 `(0, 0.5)`。这里底槽与填充在 prefab 里**同盒同锚点 `(0,1)`**（左缘重合），
-     * 所以「改填充宽度」就是全部动作。
-     *
-     * 老端 `pr.max = expMax || 1; pr.value = exp || 0`。
+     * 不用 `cc.ProgressBar`：它会回写 `barSprite.contentSize.width` 并把锚点强制成 (0, 0.5)。
      */
     private presentExp(snapshot: IPlayerInfoSnapshot): void {
-        // ExpBg 节点在 PlayerInfo.prefab 上带 UITransform + Sprite。
+        // ExpBg 节点在 prefab 上带 UITransform + Sprite。
         const full = this.expBg.getComponent(UITransform).contentSize.width;
         const fillUi = this.expFill.getComponent(UITransform);
         if (fillUi && full > 0) {
             const ratio = expProgressOf(snapshot.exp, snapshot.expMax);
             fillUi.setContentSize(full * ratio, fillUi.contentSize.height);
         }
-        // 有意偏离：FGUI 的 `经验值_进度.title` 节点存在但老端从不写它（恒空），
-        // 这里补上 `当前/上限` —— 节点语义明确，且不影响任何几何。
+        // 经验数值文案（`当前/上限`），不影响几何。
         this.expLabel.string = formatExpRatio(snapshot.exp, snapshot.expMax);
     }
 
-    /** 红点：本工程不接头像红点变量类，一律隐藏（见文件头 ②）。 */
+    /** 头像红点没有变量类，恒隐藏（见文件头 ①）。 */
     private presentRedDots(): void {
         this.changeHeadDot.setRedDot(false);
     }
@@ -246,20 +210,25 @@ export class PlayerInfoPage extends PopupBase {
     // 交互
     // ============================================================
 
-    /** 头像框 / 「更换头像」→ 换头像弹窗。 */
+    /** 关闭按钮。 */
+    private onCloseClick(): void {
+        this.close(PopupCloseReason.CloseButton);
+    }
+
+    /** 更换头像 → 换头像弹窗，回来静默重刷。 */
     private async onChangeHead(): Promise<void> {
         await ChangeHeadPage.open();
-        // 换完头像可能已经改了 `img` ⇒ 静默重刷一次（老端靠 `VORoleBag.OnChanged` 事件）。
+        // 换完头像可能已改了 `img`，重刷一次。
         if (this.alive) await this.reload();
     }
 
-    /** 「设置」→ 设置面板。 */
+    /** 设置 → 设置面板，回来静默重刷。 */
     private async onSetting(): Promise<void> {
         await SettingPage.open();
         if (this.alive) await this.reload();
     }
 
-    /** 改名铅笔 → 改名弹窗。 */
+    /** 改名铅笔 → 改名弹窗，回来静默重刷。 */
     private async onRename(): Promise<void> {
         const current = this.snapshot?.roleName ?? '';
         await RenamePage.open({ userData: { currentName: current } });
@@ -267,14 +236,7 @@ export class PlayerInfoPage extends PopupBase {
     }
 
     /**
-     * 兑换码「确定」。
-     *
-     * 老端 `LayerPlayerInfoUI`：
-     * ```js
-     * let s = com.tm("组件_兑换码输入框.兑换码").text
-     * if (s != "" && s != null) { await RequestCodeExchange(s); setText("") }
-     * else { FW.showTip(G_W("LayerSetting_1")) }        // 「兑换码不能为空」
-     * ```
+     * 兑换码「确定」：空输入 → 提示；成功 → 清空输入并提示；失败按 offline / failed 分开。
      */
     private async onRedeem(): Promise<void> {
         if (this.redeeming) return;
@@ -290,7 +252,6 @@ export class PlayerInfoPage extends PopupBase {
             if (!this.alive) return;
             if (result === 'ok') {
                 this.redeemInput.string = '';
-                // 老端服务端直发奖励、客户端不弹成功提示；这里给一句明确反馈（v1 已写进文案表）。
                 Toast.show(PLAYER_INFO_TEXTS.redeemSuccess);
             } else {
                 Toast.show(writeFailText(result, PLAYER_INFO_TEXTS.redeemFailed));
@@ -300,7 +261,7 @@ export class PlayerInfoPage extends PopupBase {
         }
     }
 
-    /** 「切换角色」——只提示（见文件头 ③）。 */
+    /** 「切换角色」——只提示（见文件头 ②）。 */
     private onLogout(): void {
         Toast.show(PLAYER_INFO_TEXTS.logoutNotWired);
     }

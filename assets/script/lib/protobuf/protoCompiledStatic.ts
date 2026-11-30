@@ -56389,6 +56389,479 @@ return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdFunctionGuideUpdateRspMsg";
 };
 return CmdFunctionGuideUpdateRspMsg;
 })();
+cmd.CmdLeadSkinStar = (function() {
+function CmdLeadSkinStar(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadSkinStar.prototype.skinId = 0;
+CmdLeadSkinStar.prototype.star = 0;
+CmdLeadSkinStar.prototype.overflow = 0;
+CmdLeadSkinStar.create = function create(properties) {
+return new CmdLeadSkinStar(properties);
+};
+CmdLeadSkinStar.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.skinId);
+writer.uint32(  16).uint32(message.star);
+if (message.overflow != null && Object.hasOwnProperty.call(message, "overflow"))
+writer.uint32(  24).uint32(message.overflow);
+return writer;
+};
+CmdLeadSkinStar.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinStar();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.skinId = reader.uint32();
+break;
+}
+case 2: {
+message.star = reader.uint32();
+break;
+}
+case 3: {
+message.overflow = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("skinId"))
+throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+if (!message.hasOwnProperty("star"))
+throw $util.ProtocolError("missing required 'star'", { instance: message });
+return message;
+};
+CmdLeadSkinStar.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinStar";
+};
+return CmdLeadSkinStar;
+})();
+cmd.CmdLeadSkinSelect = (function() {
+function CmdLeadSkinSelect(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadSkinSelect.prototype.leadId = 0;
+CmdLeadSkinSelect.prototype.skinId = 0;
+CmdLeadSkinSelect.create = function create(properties) {
+return new CmdLeadSkinSelect(properties);
+};
+CmdLeadSkinSelect.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.leadId);
+writer.uint32(  16).uint32(message.skinId);
+return writer;
+};
+CmdLeadSkinSelect.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.leadId = reader.uint32();
+break;
+}
+case 2: {
+message.skinId = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("leadId"))
+throw $util.ProtocolError("missing required 'leadId'", { instance: message });
+if (!message.hasOwnProperty("skinId"))
+throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+return message;
+};
+CmdLeadSkinSelect.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinSelect";
+};
+return CmdLeadSkinSelect;
+})();
+cmd.CmdLeadSkinAddStarReqMsg = (function() {
+function CmdLeadSkinAddStarReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadSkinAddStarReqMsg.prototype.skinId = 0;
+CmdLeadSkinAddStarReqMsg.create = function create(properties) {
+return new CmdLeadSkinAddStarReqMsg(properties);
+};
+CmdLeadSkinAddStarReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.skinId);
+return writer;
+};
+CmdLeadSkinAddStarReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.skinId = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("skinId"))
+throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+return message;
+};
+CmdLeadSkinAddStarReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinAddStarReqMsg";
+};
+return CmdLeadSkinAddStarReqMsg;
+})();
+cmd.CmdLeadSkinAddStarRspMsg = (function() {
+function CmdLeadSkinAddStarRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadSkinAddStarRspMsg.prototype.leadSkinStar = null;
+CmdLeadSkinAddStarRspMsg.create = function create(properties) {
+return new CmdLeadSkinAddStarRspMsg(properties);
+};
+CmdLeadSkinAddStarRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdLeadSkinStar.encode(message.leadSkinStar, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdLeadSkinAddStarRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.leadSkinStar = $root.com.xkhy.tafang.cmd.CmdLeadSkinStar.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("leadSkinStar"))
+throw $util.ProtocolError("missing required 'leadSkinStar'", { instance: message });
+return message;
+};
+CmdLeadSkinAddStarRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSkinAddStarRspMsg";
+};
+return CmdLeadSkinAddStarRspMsg;
+})();
+cmd.CmdLeadSelectSkinReqMsg = (function() {
+function CmdLeadSelectSkinReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadSelectSkinReqMsg.prototype.leadId = 0;
+CmdLeadSelectSkinReqMsg.prototype.skinId = 0;
+CmdLeadSelectSkinReqMsg.create = function create(properties) {
+return new CmdLeadSelectSkinReqMsg(properties);
+};
+CmdLeadSelectSkinReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.leadId);
+writer.uint32(  16).uint32(message.skinId);
+return writer;
+};
+CmdLeadSelectSkinReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.leadId = reader.uint32();
+break;
+}
+case 2: {
+message.skinId = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("leadId"))
+throw $util.ProtocolError("missing required 'leadId'", { instance: message });
+if (!message.hasOwnProperty("skinId"))
+throw $util.ProtocolError("missing required 'skinId'", { instance: message });
+return message;
+};
+CmdLeadSelectSkinReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg";
+};
+return CmdLeadSelectSkinReqMsg;
+})();
+cmd.CmdLeadSelectSkinRspMsg = (function() {
+function CmdLeadSelectSkinRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadSelectSkinRspMsg.prototype.leadSkinSelect = null;
+CmdLeadSelectSkinRspMsg.create = function create(properties) {
+return new CmdLeadSelectSkinRspMsg(properties);
+};
+CmdLeadSelectSkinRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.encode(message.leadSkinSelect, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdLeadSelectSkinRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.leadSkinSelect = $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("leadSkinSelect"))
+throw $util.ProtocolError("missing required 'leadSkinSelect'", { instance: message });
+return message;
+};
+CmdLeadSelectSkinRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadSelectSkinRspMsg";
+};
+return CmdLeadSelectSkinRspMsg;
+})();
+cmd.CmdLeadInfoReqMsg = (function() {
+function CmdLeadInfoReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadInfoReqMsg.create = function create(properties) {
+return new CmdLeadInfoReqMsg(properties);
+};
+CmdLeadInfoReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+return writer;
+};
+CmdLeadInfoReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadInfoReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdLeadInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadInfoReqMsg";
+};
+return CmdLeadInfoReqMsg;
+})();
+cmd.CmdLeadInfoRspMsg = (function() {
+function CmdLeadInfoRspMsg(properties) {
+this.leadSkinStarList = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdLeadInfoRspMsg.prototype.leadSkinStarList = $util.emptyArray;
+CmdLeadInfoRspMsg.prototype.leadSkinSelect = null;
+CmdLeadInfoRspMsg.create = function create(properties) {
+return new CmdLeadInfoRspMsg(properties);
+};
+CmdLeadInfoRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.leadSkinStarList != null && message.leadSkinStarList.length)
+for (let i = 0; i < message.leadSkinStarList.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdLeadSkinStar.encode(message.leadSkinStarList[i], writer.uint32(  10).fork(), q + 1).ldelim();
+if (message.leadSkinSelect != null && Object.hasOwnProperty.call(message, "leadSkinSelect"))
+$root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.encode(message.leadSkinSelect, writer.uint32(  18).fork(), q + 1).ldelim();
+return writer;
+};
+CmdLeadInfoRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdLeadInfoRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.leadSkinStarList && message.leadSkinStarList.length))
+message.leadSkinStarList = [];
+message.leadSkinStarList.push($root.com.xkhy.tafang.cmd.CmdLeadSkinStar.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+case 2: {
+message.leadSkinSelect = $root.com.xkhy.tafang.cmd.CmdLeadSkinSelect.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdLeadInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadInfoRspMsg";
+};
+return CmdLeadInfoRspMsg;
+})();
 cmd.MessageId = (function() {
 const valuesById = {}, values = Object.create(valuesById);
 values[valuesById[1731012380] = "CmdTakeDayChallengeActRewardRspMsg"] = 1731012380;
@@ -56467,6 +56940,9 @@ values[valuesById[45711217] = "CmdCityChapterUnlockCellRspMsg"] = 45711217;
 values[valuesById[1560327682] = "CmdCityChapterPassCellRspMsg"] = 1560327682;
 values[valuesById[1137184677] = "CmdCityChapterCellInfoRspMsg"] = 1137184677;
 values[valuesById[914309089] = "CmdCityChapterUpMonsterBoxLvRspMsg"] = 914309089;
+values[valuesById[549326077] = "CmdLeadSkinAddStarRspMsg"] = 549326077;
+values[valuesById[40347570] = "CmdLeadSelectSkinRspMsg"] = 40347570;
+values[valuesById[1073039225] = "CmdLeadInfoRspMsg"] = 1073039225;
 values[valuesById[1356079122] = "CmdDayWeekMonthGiftGetRewardRspMsg"] = 1356079122;
 values[valuesById[1005269291] = "CmdDayWeekMonthGiftInfoRspMsg"] = 1005269291;
 values[valuesById[355499005] = "CmdDayWeekMonthGiftFreeBuyRspMsg"] = 355499005;

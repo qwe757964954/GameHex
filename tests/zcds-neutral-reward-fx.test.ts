@@ -363,7 +363,7 @@ test('★ ZCGameHUD.prefab：coinPanel 真的绑到 BottomInfoPanel/CoinPanel', 
     // 这条才是「金币没动画」的真判据：只写 @property、prefab 忘了拖 ⇒ 运行时 null
     // ⇒ 金币事件整条 continue，零报错，所有曲线用例照样全绿。
     const prefab = JSON.parse(
-        readFileSync('assets/bundles/battle/ui/game/ZCGameHUD.prefab', 'utf8'),
+        readFileSync('assets/bundles/battle/ui/ZCGameHUD.prefab', 'utf8'),
     ) as Record<string, any>[];
     const rootIdx = prefab[0].data.__id__;
     const rootComps = (prefab[rootIdx]._components ?? []).map((ref: any) => prefab[ref.__id__]);

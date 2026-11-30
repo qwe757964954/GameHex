@@ -556,7 +556,9 @@ test('upgrade and formation results refresh the live lineup controller; disposed
     const lineup = new CardLineupController(createControllerContext(), {
         autoLoadDecks: true,
         fallbackLevel: 1,
-        repository: { loadArtConfig: async () => cardArtConfig, loadLineupSnapshot: () => null, loadLineup: async (_autoLoad, refreshFormations) => {
+        repository: { loadArtConfig: async () => cardArtConfig, loadLineupSnapshot: () => null,
+            loadUpgradeStatus: async () => assert.fail('空目录无需读取升级状态'),
+            loadLineup: async (_autoLoad, refreshFormations) => {
             loads++;
             formationRefreshes.push(refreshFormations);
             return { art: cardArtConfig, deck: [], catalog: [], heroLevels: new Map(), heroLevelCaps: new Map(), heroListKnown: true,

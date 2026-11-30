@@ -497,7 +497,7 @@ function parseTapFailed(stdout) {
  * 默认 spec reporter 不产出 `not ok N - 名称` 行，失败名单会被抓成空数组，
  * 于是「相对基线新增失败 0」恒真 —— 这类假绿比 -1/-1 更难发现。
  */
-const TEST_RUNNER = 'npx tsx --test --test-reporter=tap';
+const TEST_RUNNER = 'npx tsx --require ./tools/cocos-easing-loader.cjs --test --test-reporter=tap';
 function testCommand(spec) {
   return `${TEST_RUNNER} ${spec}`;
 }

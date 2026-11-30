@@ -1,9 +1,6 @@
 /** 主城 HUD 的纯时间轴函数，供视图按绝对时间取值。 */
 
-/**
- * 宝箱栏开合滑动的横向位置。
- * `fromX → toX` 走 `out-cubic`，`startedAt` 是起播时刻（秒）。
- */
+/** 宝箱栏开合横向位置：fromX → toX 走缓出三次方，startedAt 为起播时刻（秒）。 */
 export function resolveChestPanelX(
     fromX: number,
     toX: number,
@@ -18,17 +15,10 @@ export function resolveChestPanelX(
 }
 
 /**
- * 主城「回到章节地图」时各模块的入场节奏（2026-11-18 需求 ③）。
- *
- * 判据只有一条：`name` 必须是 `ArenaRoot.prefab` 上的**直接子节点名**
- * （`tests/main-hud-intro.test.ts` 会拿 prefab 对一遍，改名会红）。
- *
- * 顺序 = 玩家看屏幕的顺序：地图本体先淡进来，然后两侧入口、上下 HUD，
- * 最后才是「生成」型的入口（排行角标、快速寻敌）。`delay` 一律递增，
- * 相邻只差 40~60ms —— 差得再多就变成「一件一件出现」，像卡了。
- *
- * `offsetY` 正值 = 从上方落下（顶部 HUD），负值 = 从下方浮起（底栏 / 地图）。
- * `scaleFrom = 1` 表示纯淡入，不缩。
+ * 「回到章节地图」时各模块的入场节奏；name 取 ArenaRoot 的直接子节点名，测试会拿 prefab 对一遍。
+ * 顺序按玩家视线：两侧入口、上下 HUD、最后是生成型入口，delay 递增且相邻只差 40~60ms。
+ * offsetY 正值 = 从上方落下，负值 = 从下方浮起；scaleFrom = 1 表示纯淡入。
+ * MapRoot 底图不参与：加载期必须挡住 Canvas，推出再归零会整屏跳一下。
  */
 export interface IMainHudIntroPlanItem {
     /** `ArenaRoot` 下的直接子节点名。 */
@@ -44,13 +34,6 @@ export interface IMainHudIntroPlanItem {
 }
 
 export const MAIN_HUD_INTRO_PLAN: readonly IMainHudIntroPlanItem[] = [
-    // 🔴 `MapRoot`（地图本体 + 底图）**不在节奏表里**（2026-11-23）。
-    //
-    //  它曾经有一条 `offsetY:-14` 的淡入。问题是这一页的地图要异步读章节数据 + 美术，
-    //  切 tab 回来时底图早就画在屏幕上了；等 `presented` 到了才把它推到 -14 并归零透明度，
-    //  玩家看到的就是**整屏跳一下 + 闪一下**（用户 2026-11-23：「出现一个空场景…画面会显得跳一下」）。
-    //  底图是这一页的「底」，加载期间必须一直在位（挡住后面什么都没有的 Canvas），
-    //  所以它只能是「一到就在」——地图内容自己是一块块铺上来的，不需要页面级的位移去演。
     // 左右两列活动入口：从下方浮起。
     { name: 'EntranceLayer', delay: 0.06, seconds: 0.32, offsetY: -18, scaleFrom: 1 },
     // 顶栏：从上方落下（与底栏方向相反，两条 HUD 一起「夹住」屏幕）。
@@ -67,9 +50,7 @@ export const MAIN_HUD_INTRO_PLAN: readonly IMainHudIntroPlanItem[] = [
 ];
 
 /**
- * 单个模块的入场进度（0~1）。
- * `elapsed` 是**整段动画**已过去的秒数；进度按「减去自己的 delay 再除以自己的时长」算，
- * 所以各模块同帧推进、不同时刻收尾。
+ * 单个模块的入场进度 0~1；按「减 delay 再除自身时长」算，各模块同帧推进、不同时刻收尾。
  */
 export function mainHudIntroProgress(delay: number, seconds: number, elapsed: number): number {
     if (!(seconds > 0)) return 1;

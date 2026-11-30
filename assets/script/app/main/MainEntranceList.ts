@@ -1,4 +1,5 @@
 import { _decorator, CCInteger, Component, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+import { MS_PER_DAY } from '../../core/time/TimeMs';
 import { ART_ROOT } from '../ArtPaths';
 import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
 import { HeadArt } from '../HeadArt';
@@ -63,9 +64,7 @@ export class MainEntranceList extends Component {
     belond = 2;
 
     /** 路由 key → 弹窗类。新增界面只动这里 + Route 白名单。
-     *
-     *  ⚠️ `Partial`：`role`（角色主界面）**不是弹窗**了（2026-09-26 改成主界面 tab 页，
-     *  与 `CardLineup` 同构）⇒ 它不在这张表里，走 {@link openPopupRoute} 开头的切 tab 分支。 */
+     *  role（角色主界面）不是弹窗，走 openPopupRoute 开头的切 tab 分支，不在表里。 */
     private static readonly POPUP_CLASSES: Partial<Record<EntrancePopupKey, new () => PopupBase>> = {
         firstRecharge: FirstRechargePage,
         sevenDay: SevenDayPage,
@@ -79,11 +78,11 @@ export class MainEntranceList extends Component {
         friend: FriendPage,
         // 邮件（open.json refId=301 / url=LayerMail）——邮件列表容器。
         mail: MailPage,
-        // 聊天（open.json refId=13 / url=LayerChat）。⚠️ 表里 `belond = 0` ⇒ 左右列收不到它，
+        // 聊天（open.json refId=13 / url=LayerChat）。表里 `belond = 0` ⇒ 左右列收不到它，
         // 主界面入口在 BottomHud/ChatBar；这里登记只为白名单一致。
         chat: ChatPage,
         // 角色主界面（open.json refId=2 / url=TabRoleMain）——**主界面 tab 页**，不是弹窗
-        // （2026-09-26 山猫定：「应该类似 CardLineup，不是弹窗」）⇒ 不在 POPUP_CLASSES 里，
+        // ⇒ 不在 POPUP_CLASSES 里，
         // 由 openPopupRoute 开头的分支切 tab。
         limitTimeBuy: LimitTimeActPage,
     };
@@ -215,10 +214,7 @@ export class MainEntranceList extends Component {
             dailyShareShow: false,
             osRankShow: false,
             isLevelPassed,
-            // 2026-11-04 补齐：入口条件里有一条按「领地据点通关」判定（pvp 据点不写
-            // `CmdBattleLevel`，状态只在领地格子里）。这个列表**没有**领地快照，
-            // 所以按「未通关」处理 —— 与 `EMPTY_ENTRANCE_PLAYER_STATE` 同口径：
-            // 缺数据时宁可不显示（少一个入口），也不要凭空放行一个还没打通的活动。
+            // 本列表没有领地快照，据点通关一律按未通过：缺数据时宁可不显示入口。
             isTerritoryLevelPassed: () => false,
             // 同理：「据点激活」也需要领地快照，这个列表拿不到 ⇒ 一律按未激活。
             isTerritoryLevelActivated: () => false,
@@ -272,11 +268,8 @@ export class MainEntranceList extends Component {
     }
 
     /**
-     * 把该入口的红点表达式绑到槽位的 `RedDot` 上。
-     *
-     * 虚拟列表会**复用**槽位（同一个节点换 index），所以每次渲染都要走一遍：
-     * `bind()` 内部先 `unbind()`，反复调用幂等；表达式没变时直接跳过，不做多余的
-     * 建/拆 ToolSet 往返（`bind` 会立即同步回调一次，红点不会等下一帧）。
+     * 把红点表达式绑到槽位的 RedDot 上。虚拟列表会复用槽位，每次渲染都要走一遍；
+     * bind 内部先 unbind，幂等且会立即同步一次回调。
      */
     private applyEntranceRedDot(node: Node, item: MainEntranceItem | undefined): void {
         const redDot = this.redDotOf(node);
@@ -376,7 +369,7 @@ function createdDaysOf(createTimeMs: number, nowMs: number): number {
     if (!Number.isFinite(createTimeMs) || createTimeMs <= 0) return 0;
     const created = startOfLocalDay(createTimeMs);
     const today = startOfLocalDay(nowMs);
-    return Math.max(1, Math.round((today - created) / 86400000) + 1);
+    return Math.max(1, Math.round((today - created) / MS_PER_DAY) + 1);
 }
 
 function startOfLocalDay(timeMs: number): number {
@@ -401,11 +394,8 @@ async function firstRechargeTierExists(tierId: number): Promise<boolean> {
 // ============================================================
 
 /**
- * `open.json` 全表 → `refId` → 聚合后的红点表达式（只留非空的）。
- *
- * 聚合规则（自引用 / 成环 / 缺配置的守卫）全在 `RdExprResolver` 里，与老端
- * `SystemObject.GetRDExpr` 对齐；这里只负责把警告转成日志 —— 配置错不该让入口列表挂掉，
- * 但也不能静默（静默就是「策划改了表、红点不亮、没人知道」）。
+ * open.json 全表 → refId → 聚合后的红点表达式（只留非空的）。
+ * 聚合与自引用 / 成环守卫在 RdExprResolver；这里只把警告转日志：配置错不应让列表挂掉，也不能静默。
  */
 function buildEntranceRdExprs(rows: readonly OpenRowLike[]): ReadonlyMap<number, string> {
     const out = new Map<number, string>();

@@ -131,9 +131,9 @@ export function rewardAt(list: readonly IHjReward[], index: number): IHjReward |
     return list[index] ?? null;
 }
 
-/** `16/h` 这种「每小时产出」文案。 */
+/** `16/小时` 这种「每小时产出」文案（蓝湖设计稿口径）。 */
 export function perHourText(reward: IHjReward | null): string {
-    return reward ? `${reward.number}/h` : '';
+    return reward ? `${reward.number}/小时` : '';
 }
 
 // 表解析

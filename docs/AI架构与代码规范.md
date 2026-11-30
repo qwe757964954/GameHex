@@ -67,7 +67,7 @@ ZCSettlementPage.open({ onConfirm: () => this.returnToMain(), onGrowEntry: (key)
   - **必须留下的门闩**：用来做「当前是否绑着」**解绑判断**的（`PopupBase._blankBound` 在 `_unbindBlankClose` 里）、跨场景全局单例（`GameNet._reconnectEventsBound`）、绑/解成对且会被反复调用的（`MainTerritoryMap.mapInsetResizeBound`，`onDestroy` 里有 `off` 配对）。
   - 存量：2026-10-30 清了 **17 个文件 / 20 处**（12 个弹窗页的 `if (!x) { … }` 形态 + 5 个 `if (x) return` 形态）。剩余 12 处 `bound` 仍在「行组件 `bind()` / `bindButtons()`」这类可能反复调用的方法里，要先核 handler 引用是否稳定再删。
 
-- **Page 不拥有业务控制器**：Page 不创建、保存或释放 Controller / Entry，不通过回调反向调用控制器。由 `app/bootstrap` 的组合对象持有控制器与 View，流程持有组合对象。挂载前注入展示资源和展示数据；Page 以作用域明确的生命周期事件报告 ready / enabled / disabled / destroyed，外部组合层启动、取消和释放业务。展示资源契约可以持有，控制器对象和其退出闭包不可持有。主界面参考 `app/bootstrap/main/MainTabsComposition.ts` 与 `MainPageComposition.ts`。
+- **Page 不拥有业务控制器**：Page 不创建、保存或释放 Controller / Entry，不通过回调反向调用控制器。由 `app/bootstrap` 的组合对象持有控制器与 View，流程持有组合对象。挂载前注入展示资源和展示数据。组合层挂载视图后启动业务，流程离开、取消或切页时直接释放对应的组合对象。章节地图首次呈现、角色页激活变化等功能事件使用各自契约。展示资源契约可以持有，控制器对象和其退出闭包不可持有。主界面参考 `app/bootstrap/main/MainTabsComposition.ts` 与 `MainPageComposition.ts`。
 
 ### bootstrap 统一装配方式
 
@@ -81,7 +81,8 @@ ZCSettlementPage.open({ onConfirm: () => this.returnToMain(), onGrowEntry: (key)
 
 - 所有权统一为 `Procedure → Composition → Controller + View + 适配器`。`app/bootstrap/login/LoginComposition.ts` 与 `app/bootstrap/matching/MatchingComposition.ts` 是流程页面范例；主 tab 参考 `app/bootstrap/main`。
 - 控制器继承 `ControllerBase`，通过 `listen` / `own` 集中拥有事件、请求归属、定时器、弹窗及资源。先解除输入和在途工作，再销毁节点、释放展示资源。
-- 页面仅接收展示数据和展示服务，派发带 `owner` 的意图与生命周期事件；业务用例、请求、取消和导航留在控制器。父页面首次渲染依赖子组件 `onLoad` 时，在 `start` 发 ready，不能在父 `onLoad` 内抢先驱动子组件。
+- **节点所有权单一**：组合层只销毁自己 `instantiate` / `ensure` 出来的节点；外部传入的 `root` 只用于读取组件与注入展示资源，销毁归创建者（主 tab 页节点由 `MainTabsComposition` 建、挂、销，`MainPageComposition` 不再 destroy）。同一节点不允许出现第二条销毁路径。
+- 页面仅接收展示数据和展示服务，按需派发带来源实例的意图与展示通知。业务用例、请求、取消和导航留在控制器。匹配页首次渲染依赖子组件 `onLoad`，由组合层挂载整棵节点树并完成过场遮罩后再启动 Controller。
 - 单轮业务响应由本轮 Model/Controller 直接持有；跨流程使用明确 entry params，不能读取全局“最近结果”反推当前轮次。匹配的权威开战回包与预加载对象必须一起移交，未移交资源随匹配退出释放。
 - 业务控制器与展示资源租约需按职责区分。只有加载图标、渲染样式的公共组件，不因类名出现 Controller 就机械拆出业务 Model。
 - 最小验证：`npx tsx --test tests/flow-architecture.test.ts tests/login-controller.test.ts tests/login-root-lifecycle.test.ts tests/matching-controller.test.ts tests/matching-server-readiness.test.ts tests/zcds-matching-preload.test.ts tests/view-intent-events.test.ts tests/callback-owner.test.ts`。
@@ -171,7 +172,7 @@ GameNet.instance.removeCaller(this);
   - 真正要判的只有**跨帧才回来**的部分：`await` 之后、`.then / catch / finally`、没随组件销毁解除的 `setTimeout` / 外部传入的 tween 回调，以及外部可在任意时机调用的公开方法。
   - 判据：`onLoad|start|onEnable|update|lateUpdate` 与 `schedule` 回调体内出现 `isValid` = 违规。
 - **`await` 之后必须判 `isValid` —— 但判据是「宿主有没有 destroy 路径」，不是「玩家主观会不会点别的」**：
-  - 本工程的真实销毁路径：`MainTabHost.currentPage?.destroy()`（**换 tab 就销毁当前页**）、`ProcedureMain.destroyMainNode()`（进战斗 / 回登录时销毁整个主界面）。所以 tab 页里的任何异步等待，回来时页面可能已经没了。
+  - 本工程的真实销毁路径：`MainTabsComposition.showPage()` / `dispose()`（**换 tab 就销毁上一页**，节点由创建者销毁；`MainTabHost` 只挂载不销毁）、`ProcedureMain.destroyMainNode()`（进战斗 / 回登录时销毁整个主界面）。所以 tab 页里的任何异步等待，回来时页面可能已经没了。
   - **必须判**：资源加载完再弹窗 / 再刷 UI。反例（删了会出事）：`MainPage.openChestDetail` 里 `await this.chestDetailContentOf(detail)` 挂的是 `assets.load`，窗口内玩家切一个 tab 页面就被销毁；而 `if (this.detailSlot !== index) return;` 挡的是「又点了别的箱子」，**挡不住销毁** —— 销毁不会把字段改回哨兵值，判断仍为 false，接着就在已销毁页面上 `ChestDetailPanel.open(...)`，弹出一个与当前 tab 无关的孤儿窗（且此时 `chestArtScope` 已 disposed，图标全是 null）。
   - **弹窗同样要判**：`PopupManager` 默认 `cache = false`（`cache: params.cache === true`）⇒ 关闭即 `node.destroy()`；只有显式传 `cache: true` 的弹窗才 `removeFromParent + active = false` 进池复用。所以弹窗里的 `await` 之后也要判，并另外用 `presentRevision` 之类的口令挡住「内容串到别的弹窗」。
   - ⚠️ **既有债务**：视图层仍有 110 处「`await` 之后写 UI 却没有 `isValid`」的写法（口径见 `tmp/_view_await_gap.py`），新代码不要照抄，改到哪算哪。

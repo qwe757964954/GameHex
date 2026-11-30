@@ -19,6 +19,8 @@
  * 见各处注释。
  */
 
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 战令文案表。 */
 export const BT_TEXTS = {
     /** 面板标题（FGUI 底栏 4 个按钮的文案，按屏幕从左到右）。 */
@@ -73,7 +75,7 @@ export const BT_TEXTS = {
     /** 离线时的统一提示（Demo3.8 无支付 SDK，购买链路只到业务前置请求）。 */
     offlineTip: '网络未连接',
     /** 请求失败。 */
-    failedTip: '操作失败，请稍后再试',
+    failedTip: COMMON_TEXTS.requestFailed,
 } as const;
 
 /** 文案表的键类型。 */

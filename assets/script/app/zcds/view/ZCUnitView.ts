@@ -326,6 +326,21 @@ export class ZCUnitView extends Component {
         this.presentationOwner = owner;
     }
 
+    /** 销毁期释放对预制体、材质和本局资源表的引用，不触碰可能已失效的子节点。*/
+    protected onDestroy(): void {
+        this.visualPrefab = null;
+        this.presentationArt = null;
+        this.presentationOwner = null;
+        this.outlineCopyMaterial = null;
+        this.visualNode = null;
+        this.outlineCopyNode = null;
+        this.visualSkeleton = null;
+        this.outlineCopySkeleton = null;
+        this.summonOpacity = null;
+        this.spawnShakeStartedAt = null;
+        this.damageTrail.reset();
+    }
+
     initialize(definition: Readonly<ZCUnitDefinition>): void {
         //  先清缓存再取美术：`resolveVisual` 会按「这个兵种已经发过补载请求没有」决定是否再发，
         //  而这个标记归 `resetForReuse` 管，顺序反了就会带着上一局的标记。

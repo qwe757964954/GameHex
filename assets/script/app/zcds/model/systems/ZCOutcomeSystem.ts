@@ -45,7 +45,7 @@ function compareScores(left: ZCScoreBreakdown, right: ZCScoreBreakdown): number 
 /** 只读快照给出结算结果；写入对局状态由模型负责。*/
 export class ZCOutcomeSystem {
     static scoreFor(state: IZCOutcomeState, owner: ZCOwner, homeId: number): ZCScoreBreakdown {
-        const units = state.units.filter((unit) => unit.owner === owner && unit.battleState !== 'dead');
+        const units = state.units.filter((unit) => unit.owner === owner && unit.battleState !== 'dead' && !unit.captain);
         return {
             territory: state.hexes.filter((hex) => hex.owner === owner).length,
             mainCityHp: Math.max(0, state.hexes[homeId]?.hp || 0),

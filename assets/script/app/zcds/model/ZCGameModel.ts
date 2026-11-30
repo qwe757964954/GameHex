@@ -1,11 +1,9 @@
-import {
-    HEX_GRID_LOGICAL_COLUMN_STEP, HEX_GRID_LOGICAL_ROW_STEP,
-    HEX_GRID_VIEW_COLUMN_SPACING, HEX_GRID_VIEW_ROW_SPACING,
-} from '../../../core/hex/HexGridLayout';
-import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_SKILL_ANNOUNCE } from '../ZCDCLogSwitch';
+import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
+import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_MINE_INCOME, ZCDC_LOG_SKILL_ANNOUNCE } from '../ZCDCLogSwitch';
 import { missileLog, zcIsMissileWatchUnit } from '../ZCMissileSkillDiagnostics';
-import { announceLog, announceLogOnce, skillCastLog, zcSkillCastWatched } from '../ZCSkillCastDiagnostics';
+import { announceLog, announceLogOnce } from '../ZCSkillCastDiagnostics';
 import { ZCCaptureSystem } from './systems/ZCCaptureSystem';
+import { ZCCaptainSystem } from './systems/ZCCaptainSystem';
 import { ZCCombatSystem } from './systems/ZCCombatSystem';
 import type { IZCModelServices } from './systems/ZCModelServices';
 import { ZCMovementSystem } from './systems/ZCMovementSystem';
@@ -13,7 +11,12 @@ import { isZCAwakeMonster, zcMonsterPosition, ZCNeutralFeatureSystem } from './s
 import { ZCProjectileContext, ZCProjectileSystem } from './systems/ZCProjectileSystem';
 import { ZCTileSystem } from './systems/ZCTileSystem';
 import { ZCUnitRegistry } from './systems/ZCUnitRegistry';
-import { ZCUnitSystem, type IZCUnitContext } from './systems/ZCUnitSystem';
+import {
+    ZCSummonSystem,
+    ZCUnitSystem,
+    type IZCSummonContext,
+    type IZCUnitContext,
+} from './systems/ZCUnitSystem';
 import { ZCUnitTargeting } from './systems/ZCUnitTargeting';
 import { ZCSkillResolutionSystem } from './systems/ZCSkillResolutionSystem';
 import {
@@ -21,14 +24,21 @@ import {
 } from './ZCChainLightningFx';
 import { zcCombatEffectFadeSecondsOf } from './ZCCombatEffectFlight';
 import { ZC_EFFECT_PATHS, ZC_EFFECT_BEHAVIOR_KEYS, zcEffectDurationOf } from './ZCEffectCatalog';
-import { ZC_EFFECT_SCALE } from './ZCEffectTuning';
-import { zcAnnounceActiveNames, zcAnnounceSkillNameIndex, type IZCAnnounceSkillPlanLike } from './ZCSkillAnnounceStyle';
+import {
+    isZCActiveSkillCast, zcAnnounceActiveNames, zcAnnounceSkillNameIndex, type IZCAnnounceSkillPlanLike,
+} from './ZCSkillAnnounceStyle';
 import type { ZCBattlePresentationEvents, ZCGameRenderFrame, ZCGameRenderHex } from './ZCGameRenderFrame';
-import type { IZCPendingSummon } from './ZCGameTypes';
 import { ZCMapGeometry } from './ZCMapGeometry';
 import type { IZCMonsterFocusToggleResult } from './ZCMonsterPresentation';
 import { captureZCMatchConfig, ZCMatchConfig, ZCPveDefenceConfig, type ZCMatchMap } from './ZCMatchConfig';
 import { ZCSnapshotCodec } from './ZCSnapshotCodec';
+export {
+    defenceMonsterScale,
+    ZC_DEFENCE_MONSTER_SCALE_MAX,
+    ZC_DEFENCE_SPAWN_INTERVAL_SECONDS,
+    type ZCDefenceWaveProgress,
+} from './systems/ZCEconomySystem';
+export { ZC_SUMMON_AURA_COVER_SCALE, zcSummonAuraLeashHalfWorld } from './systems/ZCUnitSystem';
 
 /** 20 Hz 固定逻辑步长；每次最多接受 5 秒，限制后台恢复时的主线程阻塞。*/
 export const ZC_SIMULATION_STEP_SECONDS = 0.05;
@@ -38,13 +48,6 @@ export const ZC_MAX_TICK_SECONDS = 5;
  * 旧实现拿全局 2.8s 当下限，1~2.7 秒的配置会被静默抬回去。
 */
 export const ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS = 1;
-/**
- * 塔防怪物体型的缩放上限。
- *
- * `defenceModWave.monsterSize` 当倍率用（1 = 原尺寸，2 = 两倍），这里只做防御性封顶：
- * 策划手滑写成 20 时不至于把整个棋盘糊住。
-*/
-export const ZC_DEFENCE_MONSTER_SCALE_MAX = 2.5;
 const EMPTY_CONNECTED_DEVELOPED_HEXES: readonly number[] = [];
 
 /** 投影对象的内部可变版本：对外仍经 `ZCGameRenderHex` 的只读视图暴露。*/
@@ -56,21 +59,17 @@ interface ZCMutableRenderHex {
     connectedDevelopedHexIds: readonly number[];
 }
 
-/**
- * `defenceModWave.monsterSize` → 单位模型缩放倍率：1 = 原始，2 = BOSS 两倍，封顶 MAX。
- * 缺省/0/负数/非数字按 1；值直接当倍率，不再另设档位映射表。
-*/
-export function defenceMonsterScale(monsterSize: number | null | undefined): number {
-    const size = Number(monsterSize);
-    if (!Number.isFinite(size) || size <= 1) return 1;
-    return Math.min(ZC_DEFENCE_MONSTER_SCALE_MAX, size);
-}
-
 import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
 import { ZCAttackResolutionSystem, type IZCAttackResolutionContext, type IZCStructureDamageSource } from './systems/ZCAttackResolutionSystem';
 import { ZCDamageResolutionSystem, type IZCDamageResolutionContext, HATRED_SECONDS } from './systems/ZCDamageResolutionSystem';
 import { ZCDevelopmentSystem, type IZCDevelopmentContext } from './systems/ZCDevelopmentSystem';
-import { ZCEconomyContext, ZCEconomySystem } from './systems/ZCEconomySystem';
+import {
+    ZCEconomyContext,
+    ZCEconomySystem,
+    ZCTowerDefenceWaveSystem,
+    type IZCTowerDefenceContext,
+    type ZCDefenceWaveProgress,
+} from './systems/ZCEconomySystem';
 import { ZCGroundZoneSystem, type IZCGroundZoneContext } from './systems/ZCGroundZoneSystem';
 import { ZCLegacyCombatSystem, type IZCLegacyCombatContext } from './systems/ZCLegacyCombatSystem';
 import { ZCOutcomeSystem, type IZCOutcomeContext } from './systems/ZCOutcomeSystem';
@@ -89,6 +88,7 @@ import {
     luckTextOfTier,
     rarityDisplayName,
     rarityRank,
+    ZC_CAPTAIN_UNIT_ID,
     ZCAttackTrait,
     ZCDeckBonuses,
     ZCDeckCard,
@@ -213,37 +213,6 @@ const FRAME_OP_SPAWN = 4;
 
 /** 城墙/建筑占据一格，近战单位可从相邻格继续靠近并攻击其边缘。*/
 const STRUCTURE_TARGET_BODY_RADIUS = 80;
-/** 召唤物四向阵位角（度，0°=+x，90°=+y），叠加本体朝向 */
-const SUMMON_SLOT_DEGREES = [135, 45, 225, 315] as const;
-/** 独立分身散落半径（逻辑 px） */
-const SUMMON_SCATTER_RADIUS = 20;
-/** 分身依次出现间隔（秒） */
-const SUMMON_STAGGER_SECONDS = 0.1;
-/** 特效起播到生成实体的延迟（秒），避开隐形期提前受击 */
-const SUMMON_APPEAR_DELAY_SECONDS = 0.32;
-/** 分身生成特效时长（26 帧 @ 24fps） */
-const ZC_SUMMON_SPAWN_FX_SECONDS = 26 / 24;
-/** 独立分身默认透明度 */
-const SUMMON_INDEPENDENT_ALPHA = 0.65;
-/** 召唤光环兜底时长（秒） */
-const SUMMON_AURA_FALLBACK_SECONDS = 6;
-/** 召唤光环覆盖阵位随从的缩放倍率 */
-export const ZC_SUMMON_AURA_COVER_SCALE = ZC_EFFECT_SCALE.summonAuraCoverScale;
-/** 屏上 px / 世界 px（各向异性比例） */
-const SUMMON_AURA_MAP_SCALE_X = HEX_GRID_VIEW_COLUMN_SPACING / HEX_GRID_LOGICAL_COLUMN_STEP;
-const SUMMON_AURA_MAP_SCALE_Y = HEX_GRID_VIEW_ROW_SPACING / HEX_GRID_LOGICAL_ROW_STEP;
-const SUMMON_AURA_RING_HALF_SCREEN_X = ZC_EFFECT_SCALE.summonAuraRingHalfScreenX;
-const SUMMON_AURA_RING_HALF_SCREEN_Y = ZC_EFFECT_SCALE.summonAuraRingHalfScreenY;
-
-/** 光圈在世界坐标下的覆盖半轴（世界 px） */
-export function zcSummonAuraLeashHalfWorld(
-    effectScale: number = ZC_SUMMON_AURA_COVER_SCALE,
-): { readonly x: number; readonly y: number } {
-    return {
-        x: SUMMON_AURA_RING_HALF_SCREEN_X * effectScale / SUMMON_AURA_MAP_SCALE_X,
-        y: SUMMON_AURA_RING_HALF_SCREEN_Y * effectScale / SUMMON_AURA_MAP_SCALE_Y,
-    };
-}
 /** 弹道扫掠段检测结构目标的采样步长（逻辑 px，小于半格 21 以防跨格漏判） */
 const STRUCTURE_SAMPLE_STEP = 8;
 /** 伤害飘字存活时长（秒）。*/
@@ -312,56 +281,6 @@ const HIT_FX_SECONDS = 0.15;
  * 21 正好压在相邻格的公共边上，归属会判给上邻格；退 1 后任意角度都落在本格内。
 */
 const SPAWN_OFFSET_RADIUS = HEX_GRID_LOGICAL_ROW_STEP / 2 - 1;
-/**
- * 塔防「同一波内逐只出怪」的时间间隔（秒）。
- * 同一波怪按固定时间错峰生成形成行进纵队，平衡队列视觉表现与出兵推进节奏。
- */
-export const ZC_DEFENCE_SPAWN_INTERVAL_SECONDS = 0.15;
-
-/** 一张「这一波还要再出 N 只」的票；`spawned` 到 `count` 就出队。*/
-interface ZCDefenceSpawnTicket {
-    /** 波序（0 基），账本按它记账。*/
-    readonly waveIndex: number;
-    readonly card: ZCDeckCard;
-    readonly tier: number;
-    /** 表 `defenceModWave.monsterSize` 投影出的模型缩放，1 = 不缩放。*/
-    readonly sizeScale: number;
-    readonly count: number;
-    /** 拆城跳末波时为真：末波不能被已有兵力上限吞掉。*/
-    readonly ignoreUnitCap: boolean;
-    spawned: number;
-    nextSpawnAt: number;
-}
-
-/** HUD 只读的塔防进度，不进入战斗快照；恢复时可由配置、时间与存活单位重新推导。*/
-export interface ZCDefenceWaveProgress {
-    totalWaves: number;
-    spawnedWaves: number;
-    currentWaveId: number | null;
-    nextWaveId: number | null;
-    secondsUntilNextWave: number | null;
-    aliveEnemies: number;
-    /**
-     * 当前波（`currentWaveId` 那一波）剩余的总血量（蓝湖「BOSS」稿的血条填充）。
-     *
-     * 「按波聚合」而不是取某只代表怪：设计稿那条红条压着一整波怪，怪死一只条掉一截。
-    */
-    currentWaveHp: number;
-    /** 当前波的总血量上限（生成那一刻固定下来，与剩余量同减才不会被"分母也跟着掉"骗到）。*/
-    currentWaveMaxHp: number;
-    /** 当前敌方服务端生命倍率（HUD 上显示成 `X4` 那类）。*/
-    currentWaveHpRate: number;
-    /** 当前波用的卡 id（HUD 用它取首领头像与名字）；该波没生成过单位时为 null。*/
-    currentWaveCardId: string | null;
-    /**
-     * 当前波是不是 BOSS 波。
-     *
-     * HUD 那条大血条（`ZCBossPanel`）只在它为真时展示；普通小怪只有头顶血条。
-     * 判据：`wave.isBoss`；表里没填时按「最后一波」兜底（口径见 `projectDefenceWaves`）。
-    */
-    currentWaveIsBoss: boolean;
-}
-
 interface ZCEffectiveDefinitionCacheEntry {
     readonly revision: number;
     readonly inherited: ZCUnitState['inheritedStats'];
@@ -386,6 +305,8 @@ export class ZCGameModel {
     /** 弹道找结构目标时复用（每次调用开头清空），避免每帧每弹道新建 Set。*/
     private readonly structureHexScratch = new Set<number>();
     private readonly captureSystem: ZCCaptureSystem;
+    private readonly captainSystem: ZCCaptainSystem;
+    private readonly captainSpawnSeconds: number;
     /** 模型能力表：各系统 context 从这里取子集，见 `IZCModelServices`。*/
     private readonly services: IZCModelServices;
     private readonly movement: ZCMovementSystem;
@@ -406,6 +327,7 @@ export class ZCGameModel {
     private readonly effectiveCache = new Map<number, ZCEffectiveDefinitionCacheEntry>();
     private readonly projectileSystem = new ZCProjectileSystem();
     private readonly statusResolutionSystem = new ZCStatusResolutionSystem();
+    private readonly defenceWaveSystem = new ZCTowerDefenceWaveSystem();
     private readonly projectileContext: ZCProjectileContext;
     private readonly targetingContext: ZCTargetingContext;
     private readonly unitTargeting: ZCUnitTargeting;
@@ -434,6 +356,8 @@ export class ZCGameModel {
     private readonly damageResolutionContext: IZCDamageResolutionContext;
     private readonly developmentContext: IZCDevelopmentContext;
     private readonly skillTriggerContext: IZCSkillTriggerContext;
+    private readonly summonContext: IZCSummonContext;
+    private readonly defenceContext: IZCTowerDefenceContext;
     private createAttackResolutionContext(): IZCAttackResolutionContext {
         return {
             rules: this.services.rules,
@@ -509,32 +433,12 @@ export class ZCGameModel {
      * 另外三个席位也是真人）。
     */
     private readonly npcOwners: readonly ZCOwner[];
-    private nextDefenceWaveIndex = 0;
     /**
      * 本局真正的胜方（draw/未定 = null），由 `ZCOutcomeSystem` 写入。
      * `status` 只分我方视角的胜负，4 人局里无法反推是哪一方赢，结算铺地要靠这个字段。
      * 刻意不进快照：纯表现用的一次性结论，复盘时按同一套规则重算。
     */
     private matchWinner: ZCOwner | null = null;
-    /**
-     * 每波生成过的单位 id 与本波总血量上限（键 = 波序，与 `nextDefenceWaveIndex` 同序）。
-     *
-     * 塔防 HUD 那条「本波剩余 / 本波总」的血条要一个不会跟着死亡往下掉的分母 ⇒ 总血量必须在
-     * 生成那一刻记下来（`spawnUnit` 里应用了服务端倍率与卡组加成，事后算不回来）。
-     * 只记 id 不记对象引用：单位死亡后会被 `removeDeadUnits` 摘掉，活着查不到就按 0 计。
-    */
-    private readonly defenceWaveLedger: Array<{ ids: number[]; maxHp: number }> = [];
-    /**
-     * 正在逐只出怪的波次（同一波按 `ZC_DEFENCE_SPAWN_INTERVAL_SECONDS` 拉开）。
-     *
-     * 波次到点 / 清空提前出怪时只**登记**一张票（`nextSpawnAt` = 当帧），真正的
-     * `spawnUnit` 交给 `advanceDefenceSpawnQueue` 每拍补——这样同一波的多只怪
-     * 不会挤在同一帧出生。票按波序各自计时：拆城跳末波时老票仍在排队，不互相顶掉。
-     *
-     * 🔴 只活在内存里（和 `defenceWaveLedger` 同口径）：读档后中途未出完的怪不再补，
-     * 波序由 `nextDefenceWaveIndex` 恢复，与旧实现「账本丢失」的边界一致。
-     */
-    private readonly defenceSpawnQueue: ZCDefenceSpawnTicket[] = [];
     /** 本局有效伤害统计；重开清零，存档恢复从零统计。*/
     private readonly damageDealt: Record<ZCOwner, number> = { player: 0, enemy: 0, enemy2: 0, enemy3: 0 };
     /** 每方「承受伤害」累计值；只给对局结算页（GameRunAway）读，不进快照。*/
@@ -573,6 +477,8 @@ export class ZCGameModel {
      * 仍不进快照：重开清零、与伤害统计同生命周期。
     */
     private readonly announcedActiveSkills = new Set<string>();
+    /** `[金矿诊断]` 去重键：`owner:cardId:level:amount`，一局每席位每等级只打一行。*/
+    private readonly mineIncomeLogged = new Set<string>();
     /**
      * `unitId:behaviorKey` → 主动技名（构筑期 `pvpSkillPlan.skillName` 冻结过来的索引）。
      *
@@ -643,6 +549,7 @@ export class ZCGameModel {
         this.projectileContext = this.buildProjectileContext();
         const compiled = compileZCMatchRuntime(this.config);
         this.definitions = compiled.definitions;
+        this.captainSpawnSeconds = this.config.pveDefence ? 0 : this.config.captainSpawnSeconds ?? 0;
         this.effectiveDefinitions = compiled.effectiveDefinitions;
         this.unitStatPatches = compiled.unitStatPatches;
         this.skillRuntime = compiled.skillRuntime;
@@ -661,7 +568,15 @@ export class ZCGameModel {
         this.registerRuntimeStatuses();
         this.economyContext = this.buildEconomyContext();
         this.movement = this.buildMovement();
+        this.summonContext = this.buildSummonContext();
+        this.defenceContext = this.buildDefenceContext();
         this.unitTargeting = this.buildUnitTargeting();
+        this.captainSystem = new ZCCaptainSystem({
+            owners: this.activeOwners, map: this.config.map, geometry: this.geometry, rules: this.rules,
+            units: this.units, movement: this.movement, random: this.random,
+            homeId: owner => this.homeId(owner), hex: id => this.hex(id),
+            spawn: (owner, hq) => this.spawnCaptain(owner, hq),
+        });
         this.unitContext = this.buildUnitContext();
         this.neutralFeatures = new ZCNeutralFeatureSystem(this.config.map, {
             random: this.random,
@@ -876,6 +791,7 @@ export class ZCGameModel {
             damageTaken: this.damageTaken,
             rules: this.rules,
             random: () => this.random(),
+            onCaptainDeath: unit => this.captainSystem.onDeath(this.state, unit),
         };
     }
 
@@ -1017,6 +933,7 @@ export class ZCGameModel {
             bonuses: this.services.bonuses,
             cardById: (owner, id) => this.cardById(owner, id),
             cycleSeconds: (hex, card) => this.buildingCycleSeconds(hex, card),
+            mineIncomeAmount: (owner, card) => this.mineIncomeAmount(owner, card),
             grantGold: (owner, amount, hexId) => {
                 const center = this.hexCenter(hexId);
                 this.grantGold(owner, amount, center.x, center.y,
@@ -1096,6 +1013,8 @@ export class ZCGameModel {
             unitById: this.units.byId,
             targeting: this.unitTargeting,
             movement: this.movement,
+            refreshCaptainAnchor: unit => this.captainSystem.refreshAnchor(this.state, unit),
+            patrolCaptain: (unit, dt) => this.captainSystem.patrol(unit, this.state.elapsedSeconds, dt),
             sendAttack: (unit) => ZCAttackResolutionSystem.sendAttack(this.state, unit, this.attackResolutionContext),
         };
     }
@@ -1177,6 +1096,45 @@ export class ZCGameModel {
         };
     }
 
+    private buildSummonContext(): IZCSummonContext {
+        const model = this;
+        return {
+            get state() {
+                return model.state;
+            },
+            rules: this.rules,
+            cards: this.cards,
+            skillRuntime: this.skillRuntime,
+            neutralSkillRuntime: this.neutralSkillRuntime,
+            unitsById: this.units.byId,
+            random: () => this.random(),
+            unitPosition: (unit) => this.services.unitPosition(unit),
+            effectiveDefinition: (unit) => this.effectiveUnitDefinition(unit),
+            effectiveDefinitionFor: (owner, unitId) => this.effectiveUnitDefinitionFor(owner, unitId),
+            spawnUnit: (owner, card, tier, hexId, ignoreUnitCap) => this.spawnUnit(
+                owner, card, tier, hexId, ignoreUnitCap),
+            markSummon: (unit) => this.units.markSummon(unit),
+            placeAt: (unit, x, y, keepFacing) => this.movement.placeAt(unit, x, y, keepFacing),
+            cloneUnitStatuses: (sourceKey, targetKey) => this.statusSystem.cloneUnitStatuses(sourceKey, targetKey),
+        };
+    }
+
+    private buildDefenceContext(): IZCTowerDefenceContext {
+        const model = this;
+        return {
+            get state() {
+                return model.state;
+            },
+            enemyUnitRates: this.config.unitRates?.enemy,
+            enemyOwnerHpRate: this.config.ownerRates?.enemy?.hpRate,
+            unitsById: this.units.byId,
+            enemyCardById: (cardId) => this.cardById(ZCOwner.Enemy, cardId),
+            enemyHomeId: () => this.homeId(ZCOwner.Enemy),
+            spawnEnemyWaveUnit: (card, tier, hexId, ignoreUnitCap, lineUpIndex, lineUpCount) => this.spawnUnit(
+                ZCOwner.Enemy, card, tier, hexId, ignoreUnitCap, true, lineUpIndex, lineUpCount),
+        };
+    }
+
     private restoreOrCreateState(snapshot?: ZCSnapshot | null): void {
         this.territoryCountsReady = false;
         this.territoryCounts.clear();
@@ -1203,12 +1161,7 @@ export class ZCGameModel {
             //  从存档恢复时不清零：沿用快照里的 `aiClock`，否则读档会让 NPC 白得一次翻格机会。
             this.state.aiClock = this.aiDevelopIntervalSeconds;
         }
-        if (this.pveDefence && this.state.nextDefenceWaveIndex !== undefined) {
-            this.nextDefenceWaveIndex = this.state.nextDefenceWaveIndex;
-        } else if (this.pveDefence && this.state.elapsedSeconds > 0) {
-            this.nextDefenceWaveIndex = this.pveDefence.waves.findIndex((wave) => wave.showAtSeconds > this.state.elapsedSeconds + 1e-9);
-            if (this.nextDefenceWaveIndex < 0) this.nextDefenceWaveIndex = this.pveDefence.waves.length;
-        }
+        this.defenceWaveSystem.restore(this.pveDefence, this.state);
         this.registerDynamicSnapshotStatuses();
         this.statusSystem.restore(this.state.statusEffects);
         this.effectiveCache.clear();
@@ -1413,13 +1366,7 @@ export class ZCGameModel {
      *    只看「skillId 不是普攻」会在一批根本没施法的表现上弹通报。
      */
     private isActiveSkillCast(event: Readonly<ZCCombatEvent>): boolean {
-        if (event.beamHold || event.effectKey === 'hit') return false;
-        if (event.empowered) return true;
-        const info = this.attackInfoForUnit(event.sourceUnitId);
-        if (!info || event.skillId <= 0) return false;
-        if (event.skillId === info.attackSkillId) return false;
-        if (!info.activeSkillIds.includes(event.skillId)) return false;
-        return event.type !== 'area' || (event.damage ?? 0) > 0;
+        return isZCActiveSkillCast(event, this.attackInfoForUnit(event.sourceUnitId));
     }
 
     /**
@@ -1702,57 +1649,7 @@ export class ZCGameModel {
 
     /** 塔防 HUD 的当前波次、下波倒计时与剩余敌人数；普通对局返回 null。*/
     get defenceWaveProgress(): Readonly<ZCDefenceWaveProgress> | null {
-        if (!this.pveDefence) return null;
-        const current = this.nextDefenceWaveIndex > 0
-            ? this.pveDefence.waves[this.nextDefenceWaveIndex - 1]
-            : null;
-        const next = this.pveDefence.waves[this.nextDefenceWaveIndex] ?? null;
-        const currentUnitId = current ? this.cardById(ZCOwner.Enemy, current.cardId)?.unitId : undefined;
-        const waveHpRate = currentUnitId ? this.config.unitRates?.enemy?.[currentUnitId]?.hpRate : undefined;
-        // 本波血条：分母取账本里生成那一刻记下的总血量（不随死亡变小），分子现算存活单位的血。
-        const ledger = current ? this.defenceWaveLedger[this.nextDefenceWaveIndex - 1] : undefined;
-        let currentWaveHp = 0;
-        for (const id of ledger?.ids ?? []) {
-            const unit = this.units.byId.get(id);
-            if (unit && unit.battleState !== 'dead') currentWaveHp += Math.max(0, unit.hp);
-        }
-        return {
-            totalWaves: this.pveDefence.waves.length,
-            spawnedWaves: this.nextDefenceWaveIndex,
-            currentWaveId: current?.waveId ?? null,
-            nextWaveId: next?.waveId ?? null,
-            secondsUntilNextWave: next
-                ? Math.max(0, next.showAtSeconds - this.state.elapsedSeconds)
-                : null,
-            aliveEnemies: this.state.units.reduce((count, unit) => (
-                unit.owner !== ZCOwner.Player && unit.battleState !== 'dead' ? count + 1 : count
-            ), 0),
-            currentWaveHp,
-            currentWaveMaxHp: ledger?.maxHp ?? 0,
-            currentWaveHpRate: current ? waveHpRate ?? this.config.ownerRates?.enemy?.hpRate ?? 1 : 1,
-            currentWaveCardId: current?.cardId ?? null,
-            currentWaveIsBoss: current ? this.isBossWave(this.nextDefenceWaveIndex - 1) : false,
-        };
-    }
-
-    /**
-     * 第 `index` 波（0 基）是不是 BOSS 波。
-     *
-     * 先认表里的 `isBoss`（`monsterType=3`），表里没填时按「每组最后一波」兜底 ——
-     * 与 `projectDefenceWaves` 同一口径，保证 HUD、胜负判定、配置投影说的是同一件事。
-    */
-    private isBossWave(index: number): boolean {
-        return index === this.defenceBossWaveIndex();
-    }
-
-    /** BOSS 波序号；表里有标 `isBoss` 就认它，没有就按「最后一波」。无塔防 ⇒ -1。*/
-    private defenceBossWaveIndex(): number {
-        const waves = this.pveDefence?.waves;
-        if (!waves?.length) return -1;
-        for (let index = waves.length - 1; index >= 0; index -= 1) {
-            if (waves[index].isBoss) return index;
-        }
-        return waves.length - 1;
+        return this.defenceWaveSystem.progress(this.pveDefence, this.defenceContext);
     }
 
     /**
@@ -1762,28 +1659,7 @@ export class ZCGameModel {
      * 单位在死亡动画结束后会被摘掉，查不到按已死计。
     */
     private defenceBossState(): { spawned: boolean; alive: boolean } {
-        const defence = this.pveDefence;
-        const index = this.defenceBossWaveIndex();
-        if (!defence || index < 0 || this.nextDefenceWaveIndex <= index) return { spawned: false, alive: false };
-        // 逐只出怪（`ZC_DEFENCE_SPAWN_INTERVAL_SECONDS`）：末波还有怪排着队没出生时，
-        // 已经被打死的先头几只不能算「BOSS 已被击败」，否则会当场误判胜利。
-        if (this.defenceSpawnQueue.some((ticket) => ticket.waveIndex === index)) {
-            return { spawned: true, alive: true };
-        }
-        const bossCardId = defence.waves[index].cardId;
-        const ids = this.defenceWaveLedger[index]?.ids ?? [];
-        const alive = ids.length
-            ? ids.some((id) => {
-                const unit = this.units.byId.get(id);
-                return !!unit && unit.battleState !== 'dead';
-            })
-            //  账本只活在内存里，快照恢复后是空的：这时按「场上还有没有 BOSS 波那张卡的怪」兜底，
-            // 不能因为账本没了就把 BOSS 判成已死（否则读档即胜利）。残留的小怪若与 BOSS 同卡，
-            // 会把胜利拖到清完为止 —— 宁可晚赢，也不能没打 BOSS 就赢。
-            : this.state.units.some((unit) => unit.owner !== ZCOwner.Player
-                && unit.cardId === bossCardId
-                && unit.battleState !== 'dead');
-        return { spawned: true, alive };
+        return this.defenceWaveSystem.bossState(this.pveDefence, this.defenceContext);
     }
 
     get playerTerritoryCount(): number {
@@ -1975,7 +1851,7 @@ export class ZCGameModel {
         //  会有几只分裂菇凭空冒出来（`pendingSummons` 在快照里，`state` 已经被换成新的了）。
         if (this.state.pendingSummons) this.state.pendingSummons.length = 0;
         this.frameEvents.length = 0;
-        this.nextDefenceWaveIndex = 0;
+        this.defenceWaveSystem.reset();
         for (const owner of ZC_OWNER_ORDER) {
             this.damageDealt[owner] = 0;
             this.damageTaken[owner] = 0;
@@ -2019,6 +1895,7 @@ export class ZCGameModel {
         this.updateEconomy(dt);
         this.updateBarracks(dt);
         this.updateTowers(dt);
+        if (this.captainSpawnSeconds > 0) this.captainSystem.tick(this.state, this.captainSpawnSeconds, dt);
         ZCGroundZoneSystem.tick(this.state, dt, this.groundZoneContext);
         if (this.state.projectiles.length) this.projectileSystem.beginStep(this.state.units);
         this.updateUnits(dt);
@@ -2269,11 +2146,11 @@ export class ZCGameModel {
     }
 
     private ensureMoveSpeedStatus(id: string, moveSpeedPct: number, durationSeconds: number): void {
-        ZCSkillResolutionSystem.ensureMoveSpeedStatus(this.attackResolutionContext, id, moveSpeedPct, durationSeconds);
+        ZCStatusResolutionSystem.ensureMoveSpeedStatus(this.attackResolutionContext, id, moveSpeedPct, durationSeconds);
     }
 
     private ensureBannerStatus(rawRate: number): string {
-        return ZCSkillResolutionSystem.ensureBannerStatus(this.attackResolutionContext, rawRate);
+        return ZCStatusResolutionSystem.ensureBannerStatus(this.attackResolutionContext, rawRate);
     }
 
     private registerDynamicSnapshotStatuses(): void {
@@ -2593,7 +2470,7 @@ export class ZCGameModel {
         if (!center || typeof center.x !== 'number' || typeof center.y !== 'number') return;
         const GUARD_RADIUS_SQ = 150 * 150; // 约 1.5 格守家求援半径
         for (const unit of this.state.units) {
-            if (unit.owner !== defenderOwner || unit.battleState === 'dead' || unit.hp <= 0) continue;
+            if (unit.owner !== defenderOwner || unit.captain || unit.battleState === 'dead' || unit.hp <= 0) continue;
             // 若当前正在与目标贴身肉搏交战（普攻前摇或等待），不打断既有决斗
             const inCombat = (unit.battleState === 'attack' || unit.battleState === 'waitAttack')
                 && this.unitTargeting.isInAttackRange(unit);
@@ -2752,6 +2629,7 @@ export class ZCGameModel {
         //  `defender` 必须在伤害结算之前抓（拆掉那一拍 `building.owner` 已被改成攻方）。
         this.pushStructureHitFx(unit.id, defender, result.applied, center, 'building');
         if (!result.killed) return;
+        if (defender !== 'neutral') this.captainSystem.onBuildingDestroyed(this.state, defender, building.id);
         if (summonsDefenceBoss) this.spawnDueDefenceWaves(true);
         if (!this.pveDefence && this.developedCount(unit.owner) === 0) building.owner = 'neutral';
         if (!this.pveDefence && defender !== 'neutral' && this.developedCount(defender) === 0) {
@@ -2919,9 +2797,19 @@ export class ZCGameModel {
     }
 
     /** 生成一个单位；拆城触发的末波 Boss 可越过兵力上限，避免跳波后 Boss 被吞掉。*/
+    private spawnCaptain(owner: ZCOwner, hq: ZCHexState): void {
+        const unit = this.spawnUnit(owner, { id: ZC_CAPTAIN_UNIT_ID, unitId: ZC_CAPTAIN_UNIT_ID }, hq.tier, hq.id, true);
+        if (!unit) return;
+        const { x, y } = this.hexCenter(hq.id);
+        const { attackProfile } = this.effectiveUnitDefinition(unit);
+        ZCSummonSystem.pushSummonSpawnFx(this.state, {
+            owner, masterId: unit.id, x, y, skillId: attackProfile.skillId, skillName: '',
+        });
+    }
+
     private spawnUnit(
         owner: ZCOwner,
-        card: ZCDeckCard,
+        card: Pick<ZCDeckCard, 'id' | 'unitId'>,
         tier: number,
         hexId: number,
         ignoreUnitCap = false,
@@ -2993,6 +2881,11 @@ export class ZCGameModel {
             freeY: spawnY,
             completedAttackCount: 0,
         };
+        if (definition.captain) {
+            unit.captain = true;
+            unit.captainPhase = 'patrol';
+            unit.captainAnchorHexId = hexId;
+        }
         this.units.register(unit);
         this.state.units.push(unit);
         this.rememberUnitCard(unit);
@@ -3037,582 +2930,24 @@ export class ZCGameModel {
      * 返回 `true` = 至少召出一个（含排队中），调用方才消费 CD / 累计次数。
      */
     private summonUnits(master: ZCUnitState): boolean {
-        const definition = this.effectiveUnitDefinition(master);
-        const runtime = (master.neutralReinforcement ? this.neutralSkillRuntime : this.skillRuntime[master.owner])
-            .get(`${master.unitId}:${definition.attackProfile.skillId}`);
-        const params = runtime?.parameters;
-        const count = Math.max(0, Math.round(params?.summonCount ?? 0));
-        const hpInherit = Math.max(0, params?.summonHpInherit ?? 0);
-        const attackInherit = Math.max(0, params?.summonAttackInherit ?? 0);
-        //  三项缺一不可：漏配任何一项都按「参数不全」拒放（不消费 CD），
-        //  而不是召出一群「0 血 / 0 攻击」的摆设 —— 那种错在场上完全看不出来。
-        if (!(count >= 1) || !(hpInherit > 0) || !(attackInherit > 0)) return false;
-        //  场上同种召唤物的同时存在上限（2026-11-19 第 26 批 101404）：
-        //  设计原话「场上最多同时存在 12 个技能召唤出来的分裂菇；超过这个个数限制时不释放该技能」。
-        //  口径取「这一批 + 现有 ≤ 上限才放」—— 不是「放到 12 为止」的截断：
-        //  设计写的是「不释放」，截断成 2 只等于偷偷改了召唤数量，看不出错但收益全歪。
-        //  `summonMaxAlive` 缺省 0 ⇒ 无上限，舞王 103103 逐字不变。
-        const maxAlive = Math.max(0, Math.round(params?.summonMaxAlive ?? 0));
-        if (maxAlive > 0) {
-            //  排队中的那几只也要算进名额：它们已经「消费过」这一次释放，
-            //  只数 `state.units` 会让 0.6s 内的第二次召唤看见「场上 0 只」再召一批。
-            const alive = this.summonAliveCount(master);
-            const pendingCount = this.pendingSummonCount(master);
-            if (alive + pendingCount + count > maxAlive) {
-                if (zcSkillCastWatched(master.unitId)) {
-                    skillCastLog('召唤', `${master.unitId}#${master.id} 场上已有 ${alive}/${maxAlive} 只`
-                        + `${pendingCount > 0 ? `（另有 ${pendingCount} 只正在生成）` : ''}`
-                        + ` ⇒ 再召 ${count} 只会超限，本次不释放（不消费累计次数）`);
-                }
-                return false;
-            }
-        }
-        const card = this.cards[master.owner].get(master.cardId) ?? findCatalogCard(master.cardId);
-        if (!card) return false;
-        const seconds = Math.max(0, params?.summonSeconds ?? 0);
-        const follow = (params?.summonFollow ?? 0) > 0;
-        //  独立分身（101404）：自己寻路追人、本体阵亡也不散、不占单位上限的名额。
-        const independent = (params?.summonIndependent ?? 0) > 0;
-        const slotRadius = Math.max(0, params?.summonSlotRadius ?? 0) * this.rules.combatDistanceScale;
-        //  脚底光环的判定半径（世界 px）：既是「纯表现区域」的大小，也是舞伴的拴绳半径
-        //  （用户口径「会在特效范围内移动和攻击」⇒ 光圈到哪，它们就能走到哪）。
-        const auraRadiusTable = Math.max(0, params?.summonAuraRadius ?? 0);
-        const auraRadiusWorld = auraRadiusTable * this.rules.combatDistanceScale;
-        //  光圈放大倍率：跟随型才需要放大到圈住舞伴（阵位为 0 ⇒ 原尺寸）。
-        //  🔴 只算一次：区域的 `effectScale` 与召唤物拴绳必须同一个数 ——
-        //  一边 1.99 一边 1 就是「分身走出领域特效」那种错，而且只有肉眼能发现。
-        const auraCoverScale = slotRadius > 0 ? (params?.summonAuraCoverScale ?? ZC_SUMMON_AURA_COVER_SCALE) : 1;
-        //  透明度：配表优先（舞王 103103 是 0.6）；101404 三档都没填 `summonAlpha`，
-        //  按设计口径「分身约 65%」兜底 —— 只在独立分身这一条车道上兜，普通召唤仍是实心。
-        const alpha = Math.max(0, Math.min(1,
-            params?.summonAlpha ?? (independent ? SUMMON_INDEPENDENT_ALPHA : 1)));
-        //  基准取「本体当前的继承值」而不是兵种原表：本体若自己也是继承来的（门格复制、
-        //  上一层召唤），链式继承才不会一代比一代虚高。与 `cloneGateUnit` 同一口径。
-        const base = master.inheritedStats ?? definition;
-        const inherited = {
-            attack: Math.max(1, base.attack * attackInherit),
-            moveSpeed: base.moveSpeed,
-            attackInterval: base.attackInterval,
-            attackRange: base.attackRange,
-            bodyRadius: base.bodyRadius,
-        };
-        const maxHp = Math.max(1, Math.round(master.maxHp * hpInherit));
-        const spawned: ZCUnitState[] = [];
-        let queued = 0;
-        const origin = this.services.unitPosition(master);
-        for (let slot = 0; slot < count; slot += 1) {
-            //  ── 独立分身：排队出生（2026-11-20 第 33 批）──
-            //  三条设计口径都落在「什么时候真正 `spawnUnit`」上：
-            //   1. 坐标散落在以本体为圆心 20px 的圆内（`sqrt` 让落点铺满圆面而不是堆在圆心）；
-            //   2. 第 i 只比第 0 只晚 `i × 0.1s` 播特效；
-            //   3. 自己那只特效起播 0.32s 后才出现在场上。
-            //  不能改成「先召出来再隐藏」：隐藏单位照样是合法目标、也会自己走开（见常量注释）。
-            if (independent) {
-                //  角度按序号均分整圈、只用随机量做抖动：6 只若都听同一颗随机数，
-                //  在某些种子下会**叠在同一个点**上（看起来只召出 1 只）。半径仍按
-                //  `sqrt(随机)` 铺满圆面而不是全挤圆心。
-                //  随机源取本局的（与 `spawnUnit` 的落点、抽卡同一个）⇒ 同一种子下可复现，
-                //  与 `SPAWN_OFFSET_RADIUS` 那条注释同一条约定。
-                const spread = Math.PI * 2 / Math.max(1, count);
-                const angle = slot * spread + (this.random() - 0.5) * spread * 0.6;
-                const scatterRadius = Math.max(0, params?.summonScatterRadius ?? SUMMON_SCATTER_RADIUS);
-                const staggerSeconds = Math.max(0, params?.summonStaggerSeconds ?? SUMMON_STAGGER_SECONDS);
-                const appearDelaySeconds = Math.max(0, params?.summonAppearDelaySeconds ?? SUMMON_APPEAR_DELAY_SECONDS);
-                const radius = Math.sqrt(this.random()) * scatterRadius;
-                const fxAt = this.state.elapsedSeconds + slot * staggerSeconds;
-                (this.state.pendingSummons ??= []).push({
-                    fxAtSeconds: Math.round(fxAt * 1e9) / 1e9,
-                    spawnAtSeconds: Math.round((fxAt + appearDelaySeconds) * 1e9) / 1e9,
-                    owner: master.owner,
-                    cardId: master.cardId,
-                    tier: master.tier,
-                    sourceHexId: master.sourceHexId,
-                    masterId: master.id,
-                    skillId: definition.attackProfile.skillId,
-                    skillName: definition.attackProfile.name,
-                    effectPrefabPath: (params as any)?.summonSpawnFx ?? ZC_EFFECT_PATHS.fissionSpawn,
-                    x: origin.x + Math.cos(angle) * radius,
-                    y: origin.y + Math.sin(angle) * radius,
-                    maxHp,
-                    attack: inherited.attack,
-                    moveSpeed: inherited.moveSpeed,
-                    attackInterval: inherited.attackInterval,
-                    attackRange: inherited.attackRange,
-                    bodyRadius: inherited.bodyRadius,
-                    summonUntil: seconds > 0 ? this.state.elapsedSeconds + seconds : undefined,
-                    summonAlpha: alpha < 1 ? alpha : undefined,
-                    summonIndependent: true,
-                });
-                queued += 1;
-                continue;
-            }
-            const clone = this.spawnUnit(master.owner, card, master.tier, master.sourceHexId, true);
-            if (!clone) continue;
-            clone.maxHp = clone.hp = maxHp;
-            clone.inheritedStats = { ...inherited, maxHp };
-            clone.summonMasterId = master.id;
-            //  注册那一刻还不知道自己是不是召唤物（`summonMasterId` 是这里才写的）
-            //  ⇒ 必须补一刀把「单位上限名额」还回去，否则 12 只分身正好把兵营卡死。
-            this.units.markSummon(clone);
-            if (follow) {
-                clone.summonSlot = slot;
-                clone.summonSlotRadius = slotRadius > 0 ? slotRadius : undefined;
-                //  拴绳 = **画面上那圈光环**的半轴（世界 px，2026-11-22 第 41 批改口径）。
-                //  🔴 不是 `summonAuraRadius` 的判定半径：光圈是美术画的一张扁地面盘，
-                //  视觉尺寸只由 `effectScale` 决定（见 `zcSummonAuraLeashHalfWorld`）。
-                //  按判定半径（60 的圆）拴，纵向比可见环（≈33）大一倍 ⇒ 舞伴追人时明显出圈。
-                //  🔴 没有光环就没有「圈」可拴 ⇒ 不写这个字段，保持老的「钉死阵位」行为。
-                if (auraRadiusWorld > 0) {
-                    const half = zcSummonAuraLeashHalfWorld(auraCoverScale);
-                    clone.summonLeashRadius = half.x;
-                    clone.summonLeashRadiusY = half.y;
-                }
-            }
-            //  `summonSeconds <= 0` ⇒ 不写到期时刻 = 到战死为止（101404 一人成军的裁定口径）。
-            if (seconds > 0) clone.summonUntil = this.state.elapsedSeconds + seconds;
-            if (alpha < 1) clone.summonAlpha = alpha;
-            if ((params as any)?.summonSlotAngles) clone.summonSlotAngles = (params as any).summonSlotAngles;
-            this.placeSummon(clone, master, slot, slotRadius, follow);
-            spawned.push(clone);
-        }
-        //  ── 脚底持续光环（2026-11-20 第 34 批 舞王 103103）──
-        //  用户口径：「艺术家释放分身时，在本体脚底同步播放【持续光环伤害效果】，范围要囊括
-        //  本体和 4 个分身」+「纯表现，无伤害」。所以它是**一条跟着本体的纯表现区域**：
-        //  没有波次、没有触碰、到期不炸（三个口子都关死），只负责把那张 `holdVisual` 事件
-        //  钉在本体脚下、和舞伴同起同落。
-        //  🔴 只在**这一次真的召出来了**（含排队）才建：被 12 只上限拒放的那一次不该留一圈空光环。
-        //  独立分身（101404）三档都没配 `summonAuraRadius` ⇒ 这段一次都不进。
-        //  🔴 `auraRadiusTable` / `auraRadiusWorld` 只喂区域本身（判定半径 + 「有没有圈」）；
-        //  召唤物的拴绳**不看它** —— 光圈的可视大小由 prefab 与 `effectScale` 决定，
-        //  两者在纵向差近一倍（2026-11-22 第 41 批，见 `zcSummonAuraLeashHalfWorld`）。
-        if (auraRadiusTable > 0 && spawned.length + queued > 0) {
-            this.pushSummonAuraZone(master, auraRadiusTable, seconds, auraCoverScale,
-                definition.attackProfile.skillId, definition.attackProfile.name);
-        }
-        if (zcSkillCastWatched(master.unitId)) {
-            skillCastLog('召唤', `${master.unitId}#${master.id} 召出 ${spawned.length + queued}/${count} 个`
-                + `（生命 ${Math.round(hpInherit * 100)}% / 攻击 ${Math.round(attackInherit * 100)}%`
-                + `，持续 ${seconds > 0 ? `${seconds}s` : '到战死'}`
-                + `${independent ? `，散落半径 ${SUMMON_SCATTER_RADIUS}、间隔 ${SUMMON_STAGGER_SECONDS}s、`
-                    + `透明度 ${Math.round(alpha * 100)}%` : ''}`
-                + `${follow ? `，阵位半径 ${slotRadius.toFixed(1)}` : '，自由行动'}）`);
-        }
-        return spawned.length + queued > 0;
+        return ZCSummonSystem.summonUnits(master, this.summonContext);
     }
 
-    /**
-     * 召唤的「脚底持续光环」（2026-11-20 第 34 批 舞王 103103）。
-     *
-     * 设计口径（用户原话）：「艺术家释放分身时，在本体脚底同步播放【持续光环伤害效果】预制体
-     * 特效，改特效的范围需要囊括本体和 4 个分身」；问过口径 ⇒ **纯表现，无伤害**。
-     *
-     * 做法是借「整段持有视觉」那条既有通道（`holdVisual` + `followUnitId`）—— 不是新开一套
-     * 挂在单位身上的循环特效：
-     *  · 区域本身就是「有寿命 + 每帧同步坐标」的结构，`syncHoldVisual` 会给它建一条长效
-     *    `area` 事件、每帧把坐标刷过去，区域消散时同步摘掉 ⇒ 光圈自然跟着本体走、跟舞伴同起同落；
-     *  · 视觉大小**不能**指望 `nodeScale` 那一刀切：那份倍率是给 `68021` / `68024` 的
-     *    `auraRadius 120` 调的（它们看到环 174 屏上 px、判定 184.5，正好），照它的口径算
-     *    「200 与画面同一圈」会差 1.77 倍。这条车道改走事件级 `effectScale`
-     *    = `ZC_SUMMON_AURA_COVER_SCALE`（1.99，实测：这张盘比镜头扁 2 倍，纵向才是卡点）；
-     *  · 三个「会伤人」的口子全部关死：`wavesLeft = 0`（不结算波次）、`contactRadius` 不写
-     *    （踩上去什么都不会发生）、`expireDamage = 0` + `expirePrefabPath` 不写（到期不炸）。
-     *    少关一个就会变成「一圈看不见的光环一直在掉血」—— 结算正常、画面全无，最难查。
-     */
-    private pushSummonAuraZone(master: ZCUnitState, radiusTable: number, seconds: number,
-        coverScale: number, skillId: number, skillName: string): void {
-        const origin = this.services.unitPosition(master);
-        const duration = seconds > 0 ? seconds : SUMMON_AURA_FALLBACK_SECONDS;
-        this.state.groundZones.push({
-            x: origin.x,
-            y: origin.y,
-            //  表值是逻辑 px，与世界坐标差一个 `combatDistanceScale`（与 auraRadius 同一套）。
-            radius: radiusTable * this.rules.combatDistanceScale,
-            owner: master.owner,
-            sourceUnitId: master.id,
-            skillId,
-            skillName,
-            //  🔴 这里原来写的是 `(params as any)?.summonAuraFx ?? …` —— `params` 是
-            //  `summonUnits` 的局部变量（技能参数 `runtime.parameters`，全是数值），
-            //  在本方法里根本不在作用域内 ⇒ 运行时 `ReferenceError: params is not defined`。
-            //  之前一直没炸，是因为线上表 `pvpSkillPlan` 里舞王 103103 没有 `summonAuraRadius`
-            //  （旧快照缺列），这段一次都没进过；2026-11-25 数据同步后一放技能就抛。
-            //  也没有「按技能覆写光圈 prefab」这个需求来源（`parameters` 是数值表），故直接取默认。
-            effectPrefabPath: ZC_EFFECT_PATHS.sustainedAura,
-            //  整段持有：一条事件跟着区域走，消散时摘掉（不是按波次频闪）。
-            holdVisual: true,
-            //  每帧把圆心拍回本体脚下；本体阵亡后停在最后位置，光圈到时自己消失。
-            followUnitId: master.id,
-            //  放大到「正好圈住本体 + 一圈舞伴」：`effectScale = 1` 时那圈环只有 184×72 屏上 px，
-            //  而 4 个舞伴落在屏幕上 (65,55) 处、纵向还差一半 —— 不放大就是脚在环外。
-            effectScale: coverScale,
-            remainingSeconds: duration,
-            wavesLeft: 0,
-            nextWaveAt: this.state.elapsedSeconds + duration,
-            waveInterval: duration,
-            damage: 0,
-            slowRatio: 0,
-            expireDamage: 0,
-        });
-    }
-
-    /**
-     * 把到点的排队召唤物真正生出来（2026-11-20 第 33 批 101404 分裂菇）。
-     *
-     * 每一只两个时刻：`fxAtSeconds` 推特效事件、`spawnAtSeconds` 才 `spawnUnit`。
-     * 两者之间那 0.32s 就是「先播放【分裂菇_生成分身】，再出现分身」。
-     *
-     * 🔴 三条不能省的：
-     *  1. **本体死了照样出生**：独立分身的裁定是「血量为 0 才消失」，队列里存的是
-     *     施法那一刻算好的继承值，所以这里不回头查本体。
-     *  2. **`markSummon` 必须补**：`spawnUnit` 注册时它是普通单位，不还名额就会吃兵营上限。
-     *  3. **坐标用队列里那一份**，不重新按本体算 —— 本体这 0.32s 内可能已经走开或已经没了。
-     *
-     * 队列通常为空（只有分裂菇在放技能后的 0.9s 内有货），空则直接返回、不分配。
-     */
     private flushPendingSummons(): void {
-        const pending = this.state.pendingSummons;
-        if (!pending || !pending.length) return;
-        const now = this.state.elapsedSeconds;
-        let write = 0;
-        for (let read = 0; read < pending.length; read += 1) {
-            const entry = pending[read];
-            if (entry.fxPlayed !== true && now + 1e-9 >= entry.fxAtSeconds) {
-                entry.fxPlayed = true;
-                this.pushSummonSpawnFx(entry);
-            }
-            if (now + 1e-9 < entry.spawnAtSeconds) {
-                if (write !== read) pending[write] = entry;
-                write += 1;
-                continue;
-            }
-            this.materializeSummon(entry);
-        }
-        pending.length = write;
+        ZCSummonSystem.flushPendingSummons(this.summonContext);
     }
 
-    /** 队列里还排着的、属于这个本体的召唤物数量（`summonMaxAlive` 的名额判据）。*/
-    private pendingSummonCount(master: ZCUnitState): number {
-        const pending = this.state.pendingSummons;
-        if (!pending || !pending.length) return 0;
-        let total = 0;
-        for (const entry of pending) {
-            if (entry.owner !== master.owner || entry.cardId !== master.cardId) continue;
-            total += 1;
-        }
-        return total;
-    }
-
-    /**
-     * 推一条「生成」特效事件：落点就是这一只的出生坐标。
-     *
-     * `startedAt` 写当前时刻而不是排到未来 —— 到点才推是这条链的口径（视图侧对
-     * `startedAt` 在未来的事件整条不建节点，两条一起用只会多一份没必要的排队）。
-     */
-    private pushSummonSpawnFx(entry: IZCPendingSummon): void {
-        this.state.combatEvents.push({
-            id: this.state.nextCombatEventId++,
-            type: 'area',
-            owner: entry.owner,
-            sourceUnitId: entry.masterId,
-            targetUnitId: null,
-            skillId: entry.skillId,
-            skillName: entry.skillName,
-            effectKey: null,
-            projectileKey: null,
-            effectPrefabPath: entry.effectPrefabPath ?? ZC_EFFECT_PATHS.fissionSpawn,
-            fromX: entry.x,
-            fromY: entry.y,
-            toX: entry.x,
-            toY: entry.y,
-            radius: 0,
-            damage: 0,
-            empowered: false,
-            startedAt: this.state.elapsedSeconds,
-            durationSeconds: ZC_SUMMON_SPAWN_FX_SECONDS,
-        });
-    }
-
-    /** 把一条排队项变成真正的单位：属性、归属、名额、坐标全部按队列里那一份写死。*/
-    private materializeSummon(entry: IZCPendingSummon): void {
-        const card = this.cards[entry.owner].get(entry.cardId) ?? findCatalogCard(entry.cardId);
-        //  卡查不到（构筑被换掉 / 存档来自别的版本）⇒ 这一只放弃，别让队列卡住永久重试。
-        if (!card) return;
-        const clone = this.spawnUnit(entry.owner, card, entry.tier, entry.sourceHexId, true);
-        if (!clone) return;
-        clone.maxHp = clone.hp = entry.maxHp;
-        clone.inheritedStats = {
-            attack: entry.attack,
-            moveSpeed: entry.moveSpeed,
-            attackInterval: entry.attackInterval,
-            attackRange: entry.attackRange,
-            bodyRadius: entry.bodyRadius,
-            maxHp: entry.maxHp,
-        };
-        clone.summonMasterId = entry.masterId;
-        if (entry.summonIndependent === true) clone.summonIndependent = true;
-        this.units.markSummon(clone);
-        if (entry.summonUntil !== undefined) clone.summonUntil = entry.summonUntil;
-        if (entry.summonAlpha !== undefined) clone.summonAlpha = entry.summonAlpha;
-        //  出生坐标用队列里那一份散落点：`placeAt` 同时更新连续坐标、朝向与所在格索引，
-        //  直接写 `freeX/freeY` 会让「显示在哪」与「站在哪一格」分叉。
-        this.movement.placeAt(clone, entry.x, entry.y, true);
-    }
-
-    /**
-     * 场上「同阵营 + 同兵种」的活着的召唤物数量（`summonMaxAlive` 判据）。
-     *
-     * 按 `unitId` 而不是按 `summonMasterId` 数：设计说的是「场上最多同时存在 12 个
-     * **技能召唤出来的分裂菇**」—— 三只本体各自召的分身共享同一个 12 的名额，
-     * 因此阵亡/新召的本体不会各自重开一个 12。
-     * `state.units` 里已死但还没被 `removeDeadUnits` 摘掉的会一并过滤。
-     */
-    private summonAliveCount(master: ZCUnitState): number {
-        let total = 0;
-        for (const unit of this.state.units) {
-            if (unit.summonMasterId === undefined) continue;
-            if (unit.owner !== master.owner || unit.unitId !== master.unitId) continue;
-            if (unit.battleState === 'dead' || unit.hp <= 0) continue;
-            total += 1;
-        }
-        return total;
-    }
-
-    /**
-     * 把一个召唤物摆到它该站的位置：跟随 ⇒ 「本体坐标 + 阵位（随本体朝向旋转）」，
-     * 不跟随 ⇒ 就站在本体脚下（等它自己走开）。
-     *
-     * `keepFacing`：位置是硬钉的，朝向不能被「位移方向」覆盖，否则本体转一圈，
-     * 四个舞伴会各自扭头看自己"飞过去"的方向。朝向留给索敌/攻击去改。
-     */
-    private placeSummon(unit: ZCUnitState, master: ZCUnitState, slot: number,
-        radius: number, follow: boolean): void {
-        const origin = this.services.unitPosition(master);
-        if (!follow || !(radius > 0)) {
-            this.movement.placeAt(unit, origin.x, origin.y, true);
-            return;
-        }
-        const degreesList = unit.summonSlotAngles && unit.summonSlotAngles.length > 0
-            ? unit.summonSlotAngles : SUMMON_SLOT_DEGREES;
-        const degrees = degreesList[slot % degreesList.length];
-        const angle = master.facingRadians + degrees * Math.PI / 180;
-        this.movement.placeAt(unit,
-            origin.x + Math.cos(angle) * radius, origin.y + Math.sin(angle) * radius, true);
-    }
-
-    /**
-     * 每帧推进召唤物（在 `ZCUnitSystem.update` **之前**跑，保证状态机看到的是这一帧的位置）。
-     *
-     * 三件事：
-     *  1. 到期 ⇒ 置 `dead` + `deathRemoveAt = now`，同一帧被 `removeDeadUnits` 摘掉
-     *     （设计「到期一起消失」，不留尸体也不走阵亡动画）；
-     *  2. 本体没了（被打死 / 被移除）⇒ 召唤物跟着收场，否则位置无从算起；
-     *     **独立分身除外**（`summonIndependent`，101404）：设计口径是「血量为 0 才消失」，
-     *     本体先死也照常自己打，否则一波换血就把刚召出来的 6 只一起带走了；
-     *  3. 跟随时守住阵位（独立分身不跟随，位置交给普通寻路）。两种语义：
-     *     · 没配拴绳（`summonLeashRadius` 为空）⇒ 每帧钉死阵位，寸步不移；
-     *     · 配了拴绳 ⇒ 只在**跑出圈**时拉回边界，圈内放过它自己走到的坐标
-     *       （`ZCUnitSystem` 会用 `advanceTowardPoint` 让它去追目标）。
-     */
     private syncSummons(): void {
-        if (!this.state.units.length) return;
-        const now = this.state.elapsedSeconds;
-        for (const unit of this.state.units) {
-            if (unit.summonMasterId === undefined) continue;
-            if (unit.battleState === 'dead' || unit.hp <= 0) continue;
-            const expired = unit.summonUntil !== undefined && now >= unit.summonUntil - 1e-9;
-            if (expired) {
-                //  与阵亡走同一条出口：`removeDeadUnits` 会把 registry / 状态 / 索敌缓存一起清掉，
-                //  自己 `splice` 只会漏掉别的几份索引。
-                unit.battleState = 'dead';
-                unit.hp = 0;
-                unit.deathRemoveAt = now;
-                continue;
-            }
-            //  独立分身：本体在不在都与它无关（本体查不到也不必收场），只等血量归零。
-            if (unit.summonIndependent === true) continue;
-            const master = this.units.byId.get(unit.summonMasterId);
-            if (!master || master.battleState === 'dead' || master.hp <= 0) {
-                unit.battleState = 'dead';
-                unit.hp = 0;
-                unit.deathRemoveAt = now;
-                continue;
-            }
-            if (unit.summonSlot === undefined) continue;
-            const leash = unit.summonLeashRadius;
-            if (!(typeof leash === 'number' && leash > 0)) {
-                this.placeSummon(unit, master, unit.summonSlot, unit.summonSlotRadius ?? 0, true);
-                continue;
-            }
-            //  `summonLeashRadiusY` 缺省 ⇒ 圆形（老快照 / 读档兼容）；非正数也按圆形兜（否则除以 0）。
-            const leashY = unit.summonLeashRadiusY;
-            this.leashSummon(unit, master, leash, typeof leashY === 'number' && leashY > 0 ? leashY : leash);
-        }
-    }
-
-    /**
-     * 拴绳：只处理「跑出圈」这一种情况。
-     *
-     * 🔴 为什么不能继续每帧 `placeSummon`：舞伴的普攻射程只有
-     *    `(45 表内 + 12 体型) × combatDistanceScale` ≈ 17 世界 px，而阵位半径是 36 ——
-     *    把坐标钉死在阵位上，它们**永远够不到站在本体旁边的敌人**（2026-11-21 第 36 批，
-     *    用户原话「分身会在特效范围内移动和攻击其他敌人目标 / 建筑 / 城墙，现在不会攻击了」）。
-     *
-     * 🔴 圈是**椭圆**（2026-11-22 第 41 批）：光圈在屏上是个扁盘，换回世界坐标横向比纵向宽一倍
-     *    （现在 ≈ 71 × 33）。按圆形拴的话，纵向会允许它们走到可见环的两倍高度以外 ——
-     *    用户实测「分身会走出领域特效的范围」。
-     *
-     * 圈心是**本体**（光环挂在脚下），不是阵位点：阵位点只是出生位置，出了圈才拉回边界。
-     * 🔴 这里**不为阵位留余量**（第 36 批曾经 `max(拴绳, 阵位半径)`）：圈就是画面上那圈光，
-     *    阵位若比圈还大（配表调大 `summonSlotRadius`），正确的做法是「出生即被拉进圈」，
-     *    而不是把圈放大到装下阵位 —— 那等于又允许它们站在画面外。
-     */
-    private leashSummon(unit: ZCUnitState, master: ZCUnitState, leashX: number, leashY: number): void {
-        const origin = this.services.unitPosition(master);
-        const current = this.services.unitPosition(unit);
-        const rx = leashX;
-        const ry = leashY;
-        const dx = current.x - origin.x;
-        const dy = current.y - origin.y;
-        //  归一化到「单位椭圆」上判越界：`(dx/rx)² + (dy/ry)² > 1` ⇒ 出了圈。
-        const nx = dx / rx;
-        const ny = dy / ry;
-        const norm = Math.sqrt(nx * nx + ny * ny);
-        if (norm <= 1 + 1e-6) return;
-        //  按同一比例缩回边界（椭圆上的点）：`(dx/norm, dy/norm)`。
-        //  拉回边界而不是拉回阵位：它想打的目标通常就在圈边外一点，
-        //  每帧拉回阵位等于让它「走一步退十步」，永远在原地抽动。
-        this.movement.placeAt(unit, origin.x + dx / norm, origin.y + dy / norm, true);
+        ZCSummonSystem.syncSummons(this.summonContext);
     }
 
     private cloneGateUnit(source: ZCUnitState): ZCUnitState | void {
-        const card = findCatalogCard(source.cardId);
-        if (!card) return;
-        const clone = this.spawnUnit(source.owner, card, source.tier, source.sourceHexId);
-        if (!clone) return;
-        const definition = source.inheritedStats ?? this.effectiveUnitDefinitionFor(source.owner, source.unitId);
-        clone.maxHp = clone.hp = source.maxHp;
-        clone.attackMultiplier = source.attackMultiplier;
-        clone.neutralReinforcement = source.neutralReinforcement;
-        clone.freeX = source.freeX;
-        clone.freeY = source.freeY;
-        clone.facingRadians = source.facingRadians;
-        clone.gateSize = source.gateSize;
-        clone.gateScale = source.gateScale;
-        clone.gateMoveMultiplier = source.gateMoveMultiplier;
-        clone.gateAttackSpeedMultiplier = source.gateAttackSpeedMultiplier;
-        clone.gateDamageMultiplier = source.gateDamageMultiplier;
-        clone.gateHpFlat = source.gateHpFlat;
-        clone.passiveStatusApplied = source.passiveStatusApplied;
-        this.statusSystem.cloneUnitStatuses(String(source.id), String(clone.id));
-        clone.inheritedStats = {
-            attack: definition.attack,
-            moveSpeed: definition.moveSpeed,
-            attackInterval: definition.attackInterval,
-            attackRange: definition.attackRange,
-            bodyRadius: definition.bodyRadius,
-            ...(source.inheritedStats?.maxHp !== undefined ? { maxHp: source.inheritedStats.maxHp } : {}),
-        };
-        return clone;
+        return ZCSummonSystem.cloneGateUnit(source, this.summonContext);
     }
 
     /** 到配置时间或已出怪物全部被击退时，在敌方主城生成下一波；首波只按时间。*/
     private spawnDueDefenceWaves(forceLastWave = false): void {
-        if (!this.pveDefence) return;
-        this.triggerDueDefenceWaves(forceLastWave);
-        //  每拍都推一次队列：波次触发那一拍也要把第一只当场放出来（旧实现「到点即出怪」）。
-        this.advanceDefenceSpawnQueue();
-    }
-
-    /**
-     * 波次触发：只决定「哪些波现在开始出」并登记出怪票，不直接生成单位。
-     *
-     * 一波 20~30 只时若在这里 for 循环全生成，观感是同一帧从主城爆出一坨、朝向随机散开；
-     * 用户口径（2026-11-20）要求逐只 0.1~0.2s 排队走出来 ⇒ 实际生成挪到
-     * `advanceDefenceSpawnQueue`。
-     */
-    private triggerDueDefenceWaves(forceLastWave: boolean): void {
-        const waves = this.pveDefence?.waves;
-        if (!waves?.length) return;
-        if (forceLastWave) {
-            if (this.nextDefenceWaveIndex >= waves.length) return;
-            // 拆城直接挑战末波；已在场的怪物保留，尚未生成的中间波不再生成。
-            this.nextDefenceWaveIndex = waves.length - 1;
-        }
-        while (this.nextDefenceWaveIndex < waves.length) {
-            const wave = waves[this.nextDefenceWaveIndex];
-            if (!forceLastWave && wave.showAtSeconds > this.state.elapsedSeconds + 1e-9) {
-                if (this.nextDefenceWaveIndex === 0 || this.defenceForceOnField()) return;
-            }
-            this.nextDefenceWaveIndex += 1;
-            // 提前出怪后不能再按 elapsedSeconds 推导进度，存档必须记下实际波序。
-            this.state.nextDefenceWaveIndex = this.nextDefenceWaveIndex;
-            // 先占位再生成：波序与账本下标必须逐位对齐，中途 `continue` 也不能错位。
-            const ledger = { ids: [] as number[], maxHp: 0 };
-            this.defenceWaveLedger[this.nextDefenceWaveIndex - 1] = ledger;
-            const card = this.cardById(ZCOwner.Enemy, wave.cardId);
-            if (!card?.unitId) {
-                continue;
-            }
-            const count = Math.max(0, Math.floor(wave.monsterCount));
-            if (count > 0) {
-                this.defenceSpawnQueue.push({
-                    waveIndex: this.nextDefenceWaveIndex - 1,
-                    card,
-                    tier: Math.max(1, Math.floor(wave.tier)),
-                    // 怪物体型（表 `defenceModWave.monsterSize`）：BOSS 行填 2，模型放大一倍。
-                    sizeScale: defenceMonsterScale(wave.monsterSize),
-                    count,
-                    ignoreUnitCap: forceLastWave,
-                    spawned: 0,
-                    nextSpawnAt: this.state.elapsedSeconds,
-                });
-            }
-        }
-    }
-
-    /**
-     * 场上还算不算「这一波没打完」：有活着的敌人，或者还有怪排着队没出生。
-     *
-     * 🔴 后半条不能省：逐只出怪后，「第一只刚死、第二只还没出生」会出现一帧场上空场，
-     * 只判活体的话下一波会当场上没敌人直接提前触发，整局波次节奏就乱了。
-     */
-    private defenceForceOnField(): boolean {
-        if (this.defenceSpawnQueue.length) return true;
-        return this.state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== 'dead');
-    }
-
-    /** 按每拍补齐到点的出怪票：同波相邻两只的出生时刻相差 `ZC_DEFENCE_SPAWN_INTERVAL_SECONDS`。*/
-    private advanceDefenceSpawnQueue(): void {
-        if (!this.defenceSpawnQueue.length) return;
-        const now = this.state.elapsedSeconds;
-        for (let index = this.defenceSpawnQueue.length - 1; index >= 0; index -= 1) {
-            const ticket = this.defenceSpawnQueue[index];
-            // 掉帧 / 大步长时补发：按时间轴一只只补，间隔不被帧率吃掉。
-            while (ticket.spawned < ticket.count && ticket.nextSpawnAt <= now + 1e-9) {
-                this.spawnDefenceWaveUnit(ticket);
-                ticket.spawned += 1;
-                ticket.nextSpawnAt = Math.round(
-                    (ticket.nextSpawnAt + ZC_DEFENCE_SPAWN_INTERVAL_SECONDS) * 1e9) / 1e9;
-            }
-            if (ticket.spawned >= ticket.count) this.defenceSpawnQueue.splice(index, 1);
-        }
-    }
-
-    /** 出一只怪并记进本波账本；兵力上限拦下时这一只算已出（与旧的 `continue` 同口径）。*/
-    private spawnDefenceWaveUnit(ticket: ZCDefenceSpawnTicket): void {
-        const isBoss = ticket.sizeScale > 1;
-        const lineUpCount = isBoss ? 1 : ticket.count;
-        const unit = this.spawnUnit(ZCOwner.Enemy, ticket.card, ticket.tier,
-            this.homeId(ZCOwner.Enemy), ticket.ignoreUnitCap, true, ticket.spawned, lineUpCount);
-        if (!unit) return;
-        // `gateScale` 是本工程现有的「单位级视觉缩放」通道：`ZCUnitView` 的模型缩放、
-        // 头顶血条偏移与兜底体型半径都乘它（见 `ZCUnitView.render`）。体型只影响观感，
-        // 不动 `bodyRadius` 等逻辑数值。
-        if (ticket.sizeScale !== 1) unit.gateScale = ticket.sizeScale;
-        const ledger = this.defenceWaveLedger[ticket.waveIndex];
-        if (!ledger) return;
-        ledger.ids.push(unit.id);
-        ledger.maxHp += Math.max(0, unit.maxHp);
+        this.defenceWaveSystem.spawnDueWaves(this.pveDefence, this.defenceContext, forceLastWave);
     }
 
     private cardById(owner: ZCOwner, id: string): ZCDeckCard | undefined {
@@ -3816,7 +3151,7 @@ export class ZCGameModel {
 
     private checkOutcome(): void {
         const result = ZCOutcomeSystem.checkOutcome(
-            this.state, this.outcomeContext, this.nextDefenceWaveIndex, this.defenceBossState());
+            this.state, this.outcomeContext, this.defenceWaveSystem.nextWaveIndex, this.defenceBossState());
         if (result) this.finish(result.status, result.reason, result.winner);
     }
 
@@ -3831,12 +3166,46 @@ export class ZCGameModel {
         return this.matchWinner;
     }
 
+    /**
+     * 金矿每次产金数量。
+     *
+     * 服务端只下发**等级**（`ownerBuildingLevels[owner].mine`），数量按 `mineLevelUp.digGoldNum` 查；
+     * 等级没下发 / 表缺这一级 / 编辑器预览没装表 ⇒ 回落卡表 `buildDigGoldNum`，与升级前行为一致。
+     */
+    private mineIncomeAmount(owner: ZCOwner, card: ZCDeckCard): number {
+        const level = this.config.ownerBuildingLevels?.[owner]?.mine;
+        if (level === undefined) {
+            this.logMineIncome(owner, card, 'none', undefined, '服务端没下发等级');
+            return card.buildDigGoldNum ?? 0;
+        }
+        const amount = this.config.mineIncomes?.[card.id]?.[String(level)];
+        if (amount === undefined) {
+            this.logMineIncome(owner, card, String(level), undefined, '表里没这一级，回落卡表');
+            return card.buildDigGoldNum ?? 0;
+        }
+        this.logMineIncome(owner, card, String(level), amount, '按服务端等级查表');
+        return amount;
+    }
+
+    private logMineIncome(
+        owner: ZCOwner, card: ZCDeckCard, level: string, amount: number | undefined, source: string,
+    ): void {
+        if (!ZCDC_LOG_MINE_INCOME) return;
+        const key = `${owner}:${card.id}:${level}:${amount ?? 'fallback'}`;
+        if (this.mineIncomeLogged.has(key)) return;
+        this.mineIncomeLogged.add(key);
+        const levelText = level === 'none' ? '（未下发）' : `Lv${level}`;
+        console.log(`[金矿诊断] ${owner} ${card.id} ${levelText} → 每次产金 ${amount ?? (card.buildDigGoldNum ?? 0)}`
+            + `（卡表 ${card.buildDigGoldNum ?? 0}，${source}）`);
+    }
+
     private mineIncome(owner: ZCOwner): number {
         return ZCEconomySystem.mineIncome(
             owner,
             this.state.hexes,
             (cardOwner, cardId) => this.cardById(cardOwner, cardId),
             (hex, card) => this.buildingCycleSeconds(hex, card),
+            (cardOwner, card) => this.mineIncomeAmount(cardOwner, card),
         );
     }
 

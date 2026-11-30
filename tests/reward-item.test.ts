@@ -8,6 +8,7 @@ import ts from 'typescript';
 import protobuf from 'protobufjs/light.js';
 import { ProtoCoder } from '../assets/script/framework/net/ProtoCoder';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { ResourceLoadQueue } from '../assets/script/core/asset/ResourceLoadQueue';
 import type { AssetService, AssetLoadOptions } from '../assets/script/core/asset/AssetService';
 import { assetPath } from './helpers/asset-paths';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
@@ -83,7 +84,7 @@ test('公共奖励格：数量右下白字描边、概率底部（默认隐藏�
     assert.deepEqual(tfOf(rate)!._contentSize, { __type__: 'cc.Size', width: 100, height: 20 });
 });
 
-function loadClass(overrides: Record<string, unknown> = {}): {
+function loadClass(overrides: Record<string, unknown> = {}, sandbox: Record<string, unknown> = {}): {
     new (): Record<string, any>;
 } {
     const exports: Record<string, new () => Record<string, any>> = {};
@@ -111,7 +112,7 @@ function loadClass(overrides: Record<string, unknown> = {}): {
         },
         ...overrides,
     };
-    runInNewContext(code, { exports, require: (request: string) => {
+    runInNewContext(code, { ...sandbox, exports, require: (request: string) => {
 
         if (stubs[request]) return stubs[request];
         if (request.endsWith('/ComponentController')) return componentControllerModule();
@@ -205,6 +206,51 @@ test('奖励格加载期间销毁不再写 Sprite，也不留下资源引用', a
     assert.equal(view.frame.spriteFrame, null);
     assert.equal(view.icon.spriteFrame, null);
     for (const frame of h.frames.values()) assert.equal(frame.refs, 0);
+});
+
+test('关弹窗销毁奖励格：取消在途加载是收尾，不报缺图；存活期间的真实失败仍然出声', async () => {
+    const warnings: unknown[][] = [];
+    const queue = new ResourceLoadQueue(1);
+    let complete: () => void = () => {};
+    const pending = new Promise<{ isValid: boolean }>(resolve => { complete = () => resolve({ isValid: true }); });
+    const queueAssets: AssetService = {
+        load<T>(_path: string, _type: unknown, options?: AssetLoadOptions): Promise<T> {
+            return queue.run(() => pending as Promise<T>, options?.scope);
+        },
+        loadDir: async () => [], has: async () => true,
+    };
+    const failure = new Error('Bundle resources doesn\'t contain image/common/cu_quality_01');
+    const failingAssets: AssetService = {
+        load: async () => { throw failure; },
+        loadDir: async () => [], has: async () => true,
+    };
+    const viewOf = (assets: AssetService) => {
+        const ViewClass = loadClass(
+            { '../../framework/controller/ComponentController': componentControllerModule({ ...createControllerContext(), assets }) },
+            { console: { warn: (...args: unknown[]) => warnings.push(args) } },
+        );
+        const view = new ViewClass();
+        Object.assign(view, { isValid: true, node: { active: true },
+            frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
+            num: { string: '' }, rate: { string: '', node: { active: false } } });
+        return view;
+    };
+
+    const closing = viewOf(queueAssets);
+    closing.render({ resId: 7, amount: 1 });
+    await flushFrames();
+    closing.onDestroy();
+    complete();
+    await flushFrames();
+    assert.deepEqual(warnings, [], '销毁时作用域取消在途加载，不能刷成「资源加载失败」');
+
+    const alive = viewOf(failingAssets);
+    alive.render({ resId: 7, amount: 1 });
+    await flushFrames();
+    assert.equal(warnings.length, 1, '奖励格还活着时加载失败必须出声');
+    assert.match(String(warnings[0][0]), /奖励格资源加载失败/);
+    assert.equal(warnings[0][1], failure);
+    alive.onDestroy();
 });
 
 test('RewardItemView：只喂 {resId, amount} —— 数量/概率同步写，帧由组件自己解析', () => {
@@ -438,7 +484,7 @@ test('任务详情按当前奖励渲染公共框，复用清理多余格，旧�
         return {};
     } });
     const page = new exports.MainTaskDetailPage();
-    page.node = { isValid: true }; page.isPopupOpen = true;
+    page.node = { isValid: true }; page.isValid = true; page.isPopupOpen = true;
     page.taskTitle = { string: '' }; page.closeButton = { on() {} }; page.btnGo = { on() {} };
     page.rewardList = { children: slots.map(slot => ({ getComponent: () => slot })) };
     page.setRepository({ loadFirst: () => new Promise(resolve => pending.push(resolve)) });

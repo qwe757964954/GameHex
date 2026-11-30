@@ -447,8 +447,8 @@ export class TerritoryCellRepository {
             passCells?: unknown;
             monsterBoxInfos?: unknown;
         };
-        const unlock = decodeCellBitSet(record.unlockCells as readonly unknown[] | undefined, maxCell);
-        const pass = decodeCellBitSet(record.passCells as readonly unknown[] | undefined, maxCell);
+        const unlock = decodeCellBitSet(record.unlockCells, maxCell);
+        const pass = decodeCellBitSet(record.passCells, maxCell);
         if (!unlock.cells || !pass.cells) {
             console.warn(
                 `[TerritoryCell] 第 ${chapter} 章格子 bitSet 解析失败：`,

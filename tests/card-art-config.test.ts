@@ -26,6 +26,9 @@ test('升级材料沿用物品表和共用图标加载器，缺图、空帧或�
     const rows: number[] = [], icons: string[] = [];
     const frame = {};
     const { RuntimeCardRepository: Repository } = runtime<{ RuntimeCardRepository: new () => RuntimeCardRepository }>('CardRepository', {
+        // 材料图标先按 roleProperty 判货币；这里给空表，全部回落物品表（本用例的路径）。
+        '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
+        '../common/ResTypes': { resBarCellOfRefId: () => ({ kind: 'unknown' }), resBarIconSpritePath: () => '' },
         '../itemdetail/ItemDetailRepository': { itemDetailRepository: {
             loadItemRow: async (id: number) => {
                 rows.push(id);
@@ -47,6 +50,27 @@ test('升级材料沿用物品表和共用图标加载器，缺图、空帧或�
     assert.deepEqual(rows, [1, 2, 3, 4, 5]);
     assert.deepEqual(icons, ['3', '4', '5']);
     assert.equal(await repository.loadMaterialIcon(['', '1', '2', '3']), null);
+});
+
+test('升级材料：roleProperty（金币）优先取货币图标，不走物品表', async () => {
+    const icons: string[] = [];
+    const frame = {};
+    const { RuntimeCardRepository: Repository } = runtime<{ RuntimeCardRepository: new () => RuntimeCardRepository }>('CardRepository', {
+        '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
+        '../common/ResTypes': {
+            resBarCellOfRefId: (refId: number) => refId === 7
+                ? { refId, kind: 'roleProperty', key: 'gold', icon: '图标_铜币', iconIsPath: false, name: '银币' }
+                : { refId, kind: 'unknown', key: '', icon: '', iconIsPath: false, name: '' },
+            resBarIconSpritePath: (cell: { icon?: string }) => cell?.icon ? `icons/resource/${cell.icon}` : '',
+        },
+        '../itemdetail/ItemDetailRepository': { itemDetailRepository: { loadItemRow: async () => null } },
+        '../itemdetail/ItemDetailArtLoader': { loadItemIconArt: async (icon: string) => { icons.push(icon); return frame; } },
+    });
+    const repository = new Repository();
+    const result = await repository.loadMaterialIcon(['7']);
+    assert.equal(result?.itemId, '7');
+    assert.equal(result?.frame, frame);
+    assert.deepEqual(icons, ['icons/resource/图标_铜币'], '货币图标按 resIconRoot 拼路径，不查 item.icon');
 });
 
 test('三张矩阵表解析出全部映射且资源真实存在', () => {
@@ -171,6 +195,9 @@ test('详情品质与职业使用新版切图，专属立绘缺失时回退布�
     const requested: string[] = [];
     const { CardArtProvider: Provider } = runtime<{ CardArtProvider: new () => CardArtProvider }>('CardArtProvider', {
         './CardLineupTypes': cardTypes,
+        // 建筑图兜底只对「没有 headIcon 的建筑卡」生效；本用例是兵种卡，给空映射即可。
+        '../zcds/model/ZCCombatCatalog': { cardTypeToBuilding: () => null },
+        '../ArtPaths': { BUILDING_ART_ROOT: 'image/buildings', spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame` },
         './CardLineupIcons': { loadCardDetailArt: async (path: string) => path, loadIconByArtPath: async (path: string) => {
             requested.push(path);
             return path.endsWith('/missing') ? null : path;

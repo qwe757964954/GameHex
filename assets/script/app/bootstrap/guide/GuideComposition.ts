@@ -2,8 +2,8 @@ import { instantiate, Prefab, type Node } from 'cc';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { GuideController, type IGuideViewState } from '../../guide/application/GuideController';
 import type { GuideStep } from '../../guide/model/GuideStepConfig';
-import { VIEW_LIFECYCLE, type IViewLifecycle } from '../../../framework/ui/ViewLifecycle';
 import { PopupManager } from '../../../framework/ui/PopupManager';
+import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { loadGuideDialog, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
 import { createGuidePersistence } from '../../guide/application/GuideStorageAdapter';
@@ -20,15 +20,25 @@ import { Toast } from '../../common/Toast';
 import { MainTaskDetailPage } from '../../maintask/MainTaskDetailPage';
 import { MainTaskEntry } from '../../maintask/MainTaskEntry';
 import { TerritoryChestOpenPage } from '../../territory/view/TerritoryChestOpenPage';
-import { TerritoryUiEvent } from '../../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
 import { HeroObtainPage } from '../../card/view/HeroObtainPage';
 import type { MainTerritoryMap } from '../../main/MainTerritoryMap';
 import { MainTopHudToggle } from '../../main/MainTopHudToggle';
 
 const GUIDE_DIALOG_PREFAB = 'ui/Guide/GuideDialog';
 
-/** 对话期间需隐藏的常驻 HUD（按节点名查找）。BottomNav 挂在 Canvas 上由 dialogHudNodes 单独处理。 */
-const DIALOG_HIDDEN_HUD = ['TopHud', 'BottomHud', 'BeginGame'] as const;
+/**
+ * 主界面 HUD 引用：由 `MainPage` 的 Inspector 绑定注入，组合层不再按节点名查找。
+ * `taskEntry` 是 `BottomHud` 下的嵌套 prefab 根节点。
+ */
+export interface IGuideHudRefs {
+    readonly topHud: Node | null;
+    readonly bottomHud: Node | null;
+    readonly beginGame: Node | null;
+    readonly taskEntry: Node | null;
+    /** `TopHud` 下 5-4 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
+    readonly topEntries: readonly Node[];
+}
 
 /** 主界面 HUD 解锁步骤：该步完成后（5-4 -> 6-1）才允许显示常驻 HUD。 */
 const HUD_UNLOCK_AFTER_STEP = '5-4';
@@ -47,26 +57,6 @@ const REWARD_HOLD_FALLBACK_MS = 2600;
 
 /** 引导完成提示文案（后端在完成最后一步时发奖，前端补提示）。 */
 const GUIDE_FINISH_REWARD_TOAST = GUIDE_TEXTS.finishRewardTip;
-
-/** 5-4 之前锁定的右上角入口整组节点。优先通过 MainTopHudToggle 锁定，无组件时按节点名隐藏。 */
-const TOP_ENTRY_LOCKED_HUD = [
-    'EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Arrow',
-    'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel',
-] as const;
-
-/** 5-4 之前锁定的其余主界面常驻节点（底栏与快速寻敌）。 */
-const GUIDE_LOCKED_HUD = ['BottomHud', 'BeginGame'] as const;
-
-/** 深度优先查找指定名称的子节点（含自身）。 */
-function findChildByName(root: Node | null, name: string): Node | null {
-    if (!root || !root.isValid) return null;
-    if (root.name === name) return root;
-    for (const child of root.children) {
-        const hit = findChildByName(child, name);
-        if (hit) return hit;
-    }
-    return null;
-}
 
 /** 检查 node 是否位于 ancestor 子树内（含自身）。 */
 function isInsideNode(node: Node, ancestor: Node): boolean {
@@ -93,10 +83,6 @@ export class GuideComposition extends ControllerBase {
     private view: GuideDialogView | null = null;
     private controller: GuideController | null = null;
     private chestPresenting = false;
-    private readonly rewards = new Set<object>();
-    private readonly cardDetails = new Set<CardUpgradePage>();
-    private readonly chestPages = new Set<object>();
-    private readonly heroPages = new Set<object>();
     /** 配置表步骤顺序，用于基于下标比较推进进度。 */
     private stepOrder: readonly string[] = [];
     /** 5-4 之后主界面常驻 HUD 是否已解锁。 */
@@ -115,13 +101,17 @@ export class GuideComposition extends ControllerBase {
     private renderFocusCacheKey: string | null = null;
     private renderFocusCacheNode: Node | null = null;
     private renderFocusCacheHit = false;
+    private readonly popupManager = PopupManager.inst;
+
     constructor(private readonly context: IControllerContext, private readonly root: Node,
-        private readonly phase: 'main' | 'battle', private readonly territoryView: MainTerritoryMap | null = null) {
+        private readonly phase: 'main' | 'battle', private readonly territoryView: MainTerritoryMap | null = null,
+        private readonly hudRefs: IGuideHudRefs | null = null) {
         super(context, 'guide-composition');
         this.mapPresented = !this.territoryView;
         this.own(() => this.clearRewardHoldTimer());
         this.own(() => this.setTopHudEntriesLocked(false));
-        this.listen(VIEW_LIFECYCLE, this.onViewLifecycle);
+        this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
+        this.listen(PopupEvent.StackChanged, this.onPopupStackChanged);
         this.listen(GuideEvent.Complete, this.onGuideComplete);
         this.listen(TerritoryUiEvent.ChestPresentation, this.onChestPresentation);
         this.listen(GuideEvent.Output, this.onGuideOutput);
@@ -156,7 +146,6 @@ export class GuideComposition extends ControllerBase {
 
         view.initialize(groups, frames);
         this.view = view;
-        this.seedOpenedPopups();
 
         const controller = this.createController(steps);
         this.controller = controller;
@@ -169,7 +158,7 @@ export class GuideComposition extends ControllerBase {
         if (this.phase === 'battle') controller.notify('battleEntered');
         // 组合层异步加载完成后补报当前页面与卡牌选中状态
         else if (this.root?.isValid && this.root.getComponent(CardLineupPage)) controller.notify('pageOpened', 'card');
-        const detail = PopupManager.inst.get(CardUpgradePage);
+        const detail = this.popupManager.get(CardUpgradePage);
         if (detail?.guideCardId) controller.notify('cardSelected', detail.guideCardId);
     }
 
@@ -181,15 +170,6 @@ export class GuideComposition extends ControllerBase {
             steps,
             gateway: new GameNetGuideGateway(),
         });
-    }
-
-    private seedOpenedPopups(): void {
-        for (const popup of PopupManager.inst.openedPopups) {
-            if (popup instanceof ShowRewardPage) this.rewards.add(popup);
-            else if (popup instanceof CardUpgradePage) this.cardDetails.add(popup);
-            else if (popup instanceof TerritoryChestOpenPage) this.chestPages.add(popup);
-            else if (popup instanceof HeroObtainPage) this.heroPages.add(popup);
-        }
     }
 
     private onGuideOutput(output: GuideOutput, source: object): void {
@@ -205,32 +185,14 @@ export class GuideComposition extends ControllerBase {
         reportGuideFailure(output.error);
     }
 
-    private onViewLifecycle({ phase }: IViewLifecycle, source: object): void {
-        if (source === this.territoryView && phase === 'presented') {
-            this.markMapPresented();
-            return;
-        }
-        const changed = source instanceof CardUpgradePage ? this.updatePopupSet(this.cardDetails, phase, source)
-            : source instanceof ShowRewardPage ? this.updatePopupSet(this.rewards, phase, source)
-            : source instanceof TerritoryChestOpenPage ? this.updatePopupSet(this.chestPages, phase, source)
-            : source instanceof HeroObtainPage ? this.updatePopupSet(this.heroPages, phase, source)
-            : false;
-        if (!changed) return;
-        // 统一奖励弹窗接管演出窗口遮挡；弹窗关闭时由后续生命周期触发重新渲染
-        if (source instanceof ShowRewardPage) this.chestPresenting = false;
-        if (this.latestState) this.renderState(this.latestState);
+    private onTerritoryPresented(_payload: undefined, source: object): void {
+        if (source === this.territoryView) this.markMapPresented();
     }
 
-    private updatePopupSet<T>(set: Set<T>, phase: IViewLifecycle['phase'], item: T): boolean {
-        if (phase === 'enabled') {
-            set.add(item);
-            return true;
-        }
-        if (phase === 'disabled' || phase === 'destroyed') {
-            set.delete(item);
-            return true;
-        }
-        return false;
+    private onPopupStackChanged(_payload: undefined, source: object): void {
+        if (source instanceof ShowRewardPage) this.chestPresenting = false;
+        else if (!(source instanceof CardUpgradePage || source instanceof TerritoryChestOpenPage || source instanceof HeroObtainPage)) return;
+        if (this.latestState) this.renderState(this.latestState);
     }
 
     private onGuideComplete(event: IGuideCompletePayload): void {
@@ -253,9 +215,8 @@ export class GuideComposition extends ControllerBase {
         this.applyHudGate(state);
         const battleFocus = isBattleFocus(state.focusNode);
         const requiredCard = /^cardLevelUp:(\d+)$/.exec(state.completeCond)?.[1];
-        const otherCard = Array.from(this.cardDetails).some(
-            popup => state.focusNode !== 'CardDetail/BtnUpgrade' || popup.guideCardId !== requiredCard,
-        );
+        const otherCard = this.popupManager.openedPopups.some(popup => popup instanceof CardUpgradePage
+            && (state.focusNode !== 'CardDetail/BtnUpgrade' || popup.guideCardId !== requiredCard));
         const waitingForMap = !state.finished && !!this.territoryView && !this.mapPresented;
         const rewardPopupOpen = this.hasRewardPopupOpen();
         const finishOffStage = !state.finished && !this.territoryView
@@ -274,7 +235,7 @@ export class GuideComposition extends ControllerBase {
         if (this.taskEntryFallbackPending) {
             this.taskEntryFallbackPending = false;
             if (!state.finished && this.stepDistance(state.stepId, REWARD_HOLD_STEP) === 0 && this.territoryView) {
-                const entryNode = findChildByName(this.root, 'MainTaskEntry');
+                const entryNode = this.taskEntryNode();
                 if (!entryNode?.isValid || !entryNode.active) this.openTaskFallback();
             }
         }
@@ -301,6 +262,11 @@ export class GuideComposition extends ControllerBase {
         if (this.mapPresented || this.isDisposed) return;
         this.mapPresented = true;
         if (this.latestState) this.renderState(this.latestState);
+    }
+
+    /** 主线任务入口：由 MainPage 的 Inspector 绑定提供。 */
+    private taskEntryNode(): Node | null {
+        return this.hudRefs?.taskEntry ?? null;
     }
 
     private async createGuideView(): Promise<GuideDialogView | null> {
@@ -333,7 +299,8 @@ export class GuideComposition extends ControllerBase {
             this.mountGuideNode(canvas, node);
             this.canvas = canvas;
             const mountedNode = node;
-            this.own(() => mountedNode.destroy());
+            // 节点可能已被父级 / 异常分支先销毁，重复 destroy 会打「already destroyed」。
+            this.own(() => { if (mountedNode.isValid) mountedNode.destroy(); });
             this.own(() => this.restoreDialogHud());
             this.own(() => this.setGuideCardScrollLocked(false));
             view.setFocusProvider(key => this.resolveFocusTarget(key));
@@ -358,7 +325,7 @@ export class GuideComposition extends ControllerBase {
     private resolveEffectiveFocusKey(key: string, completeCond: string): string {
         if (key.startsWith('Map/') && !this.territoryView) return 'Main/TerritoryEntry';
         // 详情关闭或重登恢复时，依次定向至英雄页签或目标卡
-        if ((key.startsWith('CardList/') || key === 'CardDetail/BtnUpgrade') && !PopupManager.inst.get(CardUpgradePage)) {
+        if ((key.startsWith('CardList/') || key === 'CardDetail/BtnUpgrade') && !this.popupManager.get(CardUpgradePage)) {
             if (!this.root?.isValid || !this.root.getComponent(CardLineupPage)) return 'Main/CardEntry';
             if (key === 'CardDetail/BtnUpgrade') {
                 const cardId = /^cardLevelUp:(\d+)$/.exec(completeCond)?.[1];
@@ -387,8 +354,8 @@ export class GuideComposition extends ControllerBase {
             return tab ? { node: tab, shape: 'rect' } : null;
         }
         if (key === 'Main/TaskEntry') {
-            // 任务入口显隐由快照驱动，按节点名动态查找
-            const entry = findChildByName(this.root, 'MainTaskEntry');
+            // 任务入口显隐由快照驱动，按 BottomHud 的嵌套 prefab 节点解析
+            const entry = this.taskEntryNode();
             return entry?.isValid ? { node: entry, shape: 'rect' } : null;
         }
         const mapNode = this.territoryView?.getGuideFocusNode(key) ?? null;
@@ -423,9 +390,10 @@ export class GuideComposition extends ControllerBase {
         const keepNav = state.focusNode.startsWith('Main/') && !!navBar?.isValid;
         // 焦点为任务入口时保留 BottomHud，避免入口初次异步刷新就绪前被连带收起
         const keepTaskEntryHost = state.focusNode === 'Main/TaskEntry';
+        const bottomHud = this.hudRefs?.bottomHud ?? null;
         const targets = this.dialogHudNodes().filter(node => {
             if (keepNav && node === navBar) return false;
-            if (keepTaskEntryHost && node.name === 'BottomHud') return false;
+            if (keepTaskEntryHost && node === bottomHud) return false;
             return !focus || !isInsideNode(focus, node);
         });
         // 恢复不在隐藏目标中的节点（受进度门控压制的节点除外）
@@ -493,7 +461,7 @@ export class GuideComposition extends ControllerBase {
 
     /** 控制任务入口显隐；在 8-1 领地页若因无配置等原因无法显示图标，退回代开面板兜底。 */
     private applyTaskEntryGate(unlocked: boolean, allowFallback: boolean): void {
-        const node = findChildByName(this.root, 'MainTaskEntry');
+        const node = this.taskEntryNode();
         MainTaskEntry.guideUnlocked = unlocked;
         if (!unlocked) {
             this.taskEntryUnlocked = false;
@@ -528,7 +496,8 @@ export class GuideComposition extends ControllerBase {
     }
 
     private hasRewardPopupOpen(): boolean {
-        return this.rewards.size > 0 || this.chestPages.size > 0 || this.heroPages.size > 0;
+        return this.popupManager.openedPopups.some(popup => popup instanceof ShowRewardPage
+            || popup instanceof TerritoryChestOpenPage || popup instanceof HeroObtainPage);
     }
 
     private openTaskFallback(): void {
@@ -544,8 +513,8 @@ export class GuideComposition extends ControllerBase {
 
     /** 通知 TopHud 折叠组件锁定或恢复右上角入口，防止重激活时被写回可见。 */
     private setTopHudEntriesLocked(locked: boolean): boolean {
-        const topHud = findChildByName(this.root, 'TopHud');
-        const toggle = topHud?.getComponent?.(MainTopHudToggle) ?? null;
+        const topHud = this.hudRefs?.topHud ?? null;
+        const toggle = topHud?.isValid ? topHud.getComponent(MainTopHudToggle) : null;
         if (!toggle) return false;
         toggle.setGuideLocked(locked);
         return true;
@@ -613,15 +582,15 @@ export class GuideComposition extends ControllerBase {
     /** 获取 5-4 之前锁定的主界面 HUD 节点列表（GMButton 调试节点除外）。 */
     private guideLockedHudNodes(): Node[] {
         const out: Node[] = [];
-        const hasToggle = !!findChildByName(this.root, 'TopHud')?.getComponent?.(MainTopHudToggle);
-        if (!hasToggle) {
-            for (const name of TOP_ENTRY_LOCKED_HUD) {
-                const node = findChildByName(this.root, name);
+        const refs = this.hudRefs;
+        const topHud = refs?.topHud ?? null;
+        const hasToggle = !!topHud?.isValid && !!topHud.getComponent(MainTopHudToggle);
+        if (!hasToggle && refs) {
+            for (const node of refs.topEntries ?? []) {
                 if (node?.isValid) out.push(node);
             }
         }
-        for (const name of GUIDE_LOCKED_HUD) {
-            const node = findChildByName(this.root, name);
+        for (const node of [refs?.bottomHud ?? null, refs?.beginGame ?? null]) {
             if (node?.isValid) out.push(node);
         }
         const canvas = this.canvas;
@@ -660,8 +629,8 @@ export class GuideComposition extends ControllerBase {
             const nav = canvas.getComponentInChildren(MainTabHost)?.navBar ?? null;
             if (nav?.isValid) out.push(nav);
         }
-        for (const name of DIALOG_HIDDEN_HUD) {
-            const node = findChildByName(this.root, name);
+        const refs = this.hudRefs;
+        for (const node of [refs?.topHud ?? null, refs?.bottomHud ?? null, refs?.beginGame ?? null]) {
             if (node?.isValid) out.push(node);
         }
         return out;
@@ -677,10 +646,6 @@ export class GuideComposition extends ControllerBase {
         this.stepOrder = [];
         this.taskEntryFallbackPending = false;
         this.gateHidden.clear();
-        this.rewards.clear();
-        this.cardDetails.clear();
-        this.chestPages.clear();
-        this.heroPages.clear();
         super.dispose();
     }
 }

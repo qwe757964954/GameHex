@@ -172,7 +172,7 @@ test('弹窗焦点绑定各自的实际面板或按钮，不使用节点路径�
         ['assets/bundles/main-pages/ui/ShowReward/ShowReward.prefab', 'Popup/GridReward', 'PanelBg'],
         ['assets/resources/ui/MainTask/MainTaskDetail.prefab', 'Popup/MainGoal', 'CloseBtn'],
         ['assets/bundles/main-pages/ui/card/CardUpgrade.prefab', 'CardDetail/BtnUpgrade', 'BtnUpgrade'],
-        ['assets/bundles/battle/ui/game/ZCSettlement.prefab', 'BattleResult/BtnOk', 'BtnConfirm'],
+        ['assets/bundles/battle/ui/ZCSettlement.prefab', 'BattleResult/BtnOk', 'BtnConfirm'],
     ]) {
         const data = read(path);
         const anchor = data.find(item => item.key === key);

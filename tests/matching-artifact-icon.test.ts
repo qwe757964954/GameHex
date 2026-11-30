@@ -15,7 +15,7 @@ import { loadMatchIcons } from './helpers/sprite-frame-cache';
  * 起因（截图自证）：匹配成功面板显示一把**蓝色法杖**，进对局后 HUD 显示**剑**（霜封冰刃）。
  * 根因是 `MatchPlayerItem.prefab` 的 `ArtifactIcon` 上
  * **硬绑** `image/matching/icon_faqi.png`（那张固定占位图），而代码里
- * `data.artifactIcon` 全工程**从没被赋真值**（`MatchPool` 里是空串）⇒ 永远不覆盖它。
+ * `data.artifactIcon` 全工程**从没被赋真值**（`LOCAL_PLAYER` 里是空串）⇒ 永远不覆盖它。
  *
  * 口径（山猫 2026-10-08）：图标**资源名**从 `pvpArtifact[].icon` 取（如 `霜封冰刃`），
  * 图在 `image/artifact/<icon>` —— 与对局里的神器格**同一张图**。

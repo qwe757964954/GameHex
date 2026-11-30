@@ -214,7 +214,7 @@ test('爆炸屏上边长 90px（0.6 × 150、不超一格），问号态的六�
 
     // 问号状态 = `ArtifactHexSpine`（六边形底 + 指示器，Spine 循环动画），尺寸只存在 prefab 上、
     // 代码一行都不写（`ZCHexView` 只切显隐与动画名）—— 2026-10-27 明确「保持原大小」。
-    const hexPrefab = JSON.parse(readFileSync(join(ROOT, 'assets/bundles/battle/ui/game/ZCGameHex.prefab'), 'utf8'));
+    const hexPrefab = JSON.parse(readFileSync(join(ROOT, 'assets/bundles/battle/ui/ZCGameHex.prefab'), 'utf8'));
     const spineNode = hexPrefab.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'ArtifactHexSpine');
     assert.ok(spineNode, '地块 prefab 里必须有 ArtifactHexSpine（问号态美术）');
     const spineUiRef = spineNode._components

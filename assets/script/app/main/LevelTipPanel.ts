@@ -24,37 +24,13 @@ export interface ILevelTipContent {
 }
 
 /**
- * 「关卡提示」弹窗 —— 关卡界面右上角感叹号点开（蓝湖「关卡提示」设计稿）。
- *
- * 走 `PopupBase`：它压在「关卡界面」上面这件事由 **popup 深度栈**负责 ——
- * 打开时下层收 `onCover`、关掉后下层收 `onReveal`，页面不用管两个 node 的 active，
- * 也不用手工撑尺寸（`Dim` 用 `cc.Widget` 四边对齐）。
- *
- * ## 敌军列表为什么是虚拟列表
- *
- * 一章的敌军会**超过 3 个**（设计稿只画了 3 张），固定卡位会直接吞掉多出来的敌人。
- * 现在用 `VirtualScrollView`（横向一行、3 列网格）：条数由数据决定、节点按需复用。
- * 卡结构是 `EnemyCard(176×249) > Frame + Icon + EnemyName` —— **名字挂在卡下面**。
- *
- * ## 选中态（对齐蓝湖设计稿）
- *
- * 设计稿里**第一张卡外面套了一圈黄色选中框**（切片 `xunazhong`），
- * 下方描述框显示的是**当前选中那个敌人**的技能描述。
- * 所以：
- * - 描述**逐个敌人**带（`ILevelTipEnemy.description`），不是全部拼一起
- *   （拼一起在超过 3 个敌人时会撑爆描述框）；
- * - 点卡切换选中 ⇒ 描述框跟着换；
- * - 选中框是 `EnemyCard` 自己的一张图（卡内节点），由 `EnemyCardView.setSelected` 开关。
- *
- * ⚠️ 两条硬顺序：
- * 1. **先 `active`（popup 打开即激活）再 `setTotalCount`** —— 隐藏中的 `VirtualScrollView`
- *    槽位还没建，`setTotalCount` 会静默无效（规则 86 的同款坑）。
- * 2. `renderItemFn` / `onItemClickFn` 是 raw function，**只能代码里赋值**，prefab 绑不了。
- *
+ * 「关卡提示」弹窗（关卡界面右上角感叹号打开）：走 PopupBase，压在关卡界面上由弹窗深度栈负责。
+ * 敌军用横向虚拟列表（可能超过 3），描述框跟随选中敌人，选中框由 EnemyCardView 开关。
+ * 顺序：先 active 再 setTotalCount；renderItemFn / onItemClickFn 只能代码赋值。
  */
 @ccclass('LevelTipPanel')
 export class LevelTipPanel extends PopupBase {
-    /** ⚠️ 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
+    /** 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
     static prefabPath = 'ui/main/LevelTipPanel';
 
     @property({ type: Label, group: '节点引用', tooltip: 'Panel/TitleLabel：关卡标题（与关卡界面同一份）' })
@@ -69,12 +45,7 @@ export class LevelTipPanel extends PopupBase {
     /** 当前这批敌军（`renderItemFn` 按下标取）。 */
     private enemies: readonly ILevelTipEnemy[] = [];
 
-    /**
-     * 描述框的兜底文案（所有敌人都没写描述时用）。
-     *
-     * 🔴 必须**存成字段**：切换选中时要用它兜底，
-     * 若只在 `applyContent` 里传一次，切到没描述的敌人就会变成空串。
-     */
+    /** 描述兜底文案；必须存字段，切到没描述的敌人时还要用它。 */
     private fallbackDescription = '';
 
     /** 当前选中的敌军下标；`-1` = 没选（描述框空）。 */
@@ -95,8 +66,7 @@ export class LevelTipPanel extends PopupBase {
         this.enemies = content.enemies;
         this.fallbackDescription = content.description;
 
-        // 选中态复位到第一张（设计稿默认选中第一个敌人）；
-        // 换内容时旧下标可能已越界 ⇒ 钳回合法范围。
+        // 选中复位到第一张；换内容时旧下标可能越界，钳回合法范围。
         this.selectedIndex = this.enemies.length > 0
             ? (preserveSelection && this.selectedIndex >= 0 && this.selectedIndex < this.enemies.length ? this.selectedIndex : 0)
             : -1;
@@ -131,10 +101,7 @@ export class LevelTipPanel extends PopupBase {
     };
 
     /**
-     * 刷新选中框。
-     *
-     * 槽位是**池化复用**的（`content.children[0]` 不一定是 index 0），
-     * 所以要用 `VScrollViewItem.dataIndex` 反查每张卡自己的下标。
+     * 刷新选中框：槽位池化复用，要按 VScrollViewItem.dataIndex 反查每张卡自己的下标。
      */
     private refreshSelection(): void {
         const content = this.enemyList.content;

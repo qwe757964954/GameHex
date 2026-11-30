@@ -1,5 +1,6 @@
 import type { IRewardAmount } from '../../core/types/Reward';
 import { GUANKA_REWARD_TABLE, ITEM_TABLE } from '../../core/config/TableNames';
+import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
 /**
  * 联盟主页入口与配置表归一化纯函数，不 import cc。
  * 六个入口按 LEAGUE_ENTRANCES 顺序接事件；landed 表示面板是否已落地。
@@ -8,17 +9,7 @@ import { GUANKA_REWARD_TABLE, ITEM_TABLE } from '../../core/config/TableNames';
 
 import { toIdString } from '../net/RequestGuard';
 import type { LeagueButtonColor } from './LeagueArt';
-import {
-    LEAGUE_DISCOUNT_PAGES,
-    LEAGUE_EDIT_REJECTED_PLACEHOLDER,
-    LEAGUE_LEVEL_ROW_CTX_PREFIX,
-    LEAGUE_LEVEL_ROW_TITLE_PREFIX,
-    LEAGUE_NORTH_ATTR_ATTACK,
-    LEAGUE_NORTH_ENTER_COUNT_PREFIX,
-    LEAGUE_NORTH_OPEN_HOUR_TEMPLATE,
-    LEAGUE_STORE_LIMIT_TEMPLATE,
-    fillLeagueText,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 // `StringUtil` 是**零引擎依赖**的纯工具类（`framework/utils/StringUtil.ts` 一个 import 都没有）
 // ⇒ 引它不会破坏本文件的「不 import `cc`、可脱离引擎单测」这条底线。
 // 北伐要用的两个：`formatNumberToZH`（伤害 / 进度）与 `numAbbr`（盟内伤害榜的 `2.1M` 缩写）。
@@ -304,8 +295,8 @@ export function parseUnionLevelRows(raw: unknown): ILeagueUnionLevelRow[] {
  */
 export function buildLeagueLevelViews(
     rows: readonly ILeagueUnionLevelRow[],
-    titlePrefix = LEAGUE_LEVEL_ROW_TITLE_PREFIX,
-    ctxPrefix = LEAGUE_LEVEL_ROW_CTX_PREFIX,
+    titlePrefix = LEAGUE_TEXTS.levelPreview.rowTitlePrefix,
+    ctxPrefix = LEAGUE_TEXTS.levelPreview.rowCtxPrefix,
 ): ILeagueLevelView[] {
     const byLevel = new Map<number, ILeagueUnionLevelRow>();
     for (const row of rows) byLevel.set(row.level, row);
@@ -1346,9 +1337,6 @@ export const LEAGUE_UNION_COIN_RES_ID = 11;
 /** 见 `LEAGUE_UNION_COIN_RES_ID` 的说明（`roleProperty.unionContri` = 联盟贡献）。 */
 export const LEAGUE_UNION_CONTRI_RES_ID = 13;
 
-/** `gameConfig` 分表名（`{key, value}` 两列的泛型配置，创建消耗数量在里面）。 */
-export const LEAGUE_GAME_CONFIG_TABLE = 'gameConfig';
-
 /** 创建消耗**数量**所在的配置键 —— 老端 `RefMgrgameConfig.getRef("key","unionCreateCost").value`。 */
 export const LEAGUE_CREATE_COST_CONFIG_KEY = 'unionCreateCost';
 
@@ -1518,7 +1506,7 @@ export function buildLeagueCostView(
  * 否则「空格名被拒」这种老端没有的行为会冒出来。
  */
 export function isLeagueNameUsable(name: string): boolean {
-    return !!name && name !== LEAGUE_EDIT_REJECTED_PLACEHOLDER;
+    return !!name && name !== LEAGUE_TEXTS.edit.rejectedPlaceholder;
 }
 
 /**
@@ -1741,7 +1729,7 @@ export interface ILeagueStoreRowDeps {
 export function buildLeagueStoreRowViews(
     rows: readonly ILeagueUnionShopRow[],
     deps: ILeagueStoreRowDeps,
-    limitTemplate = LEAGUE_STORE_LIMIT_TEMPLATE,
+    limitTemplate = LEAGUE_TEXTS.store.limitTemplate,
 ): ILeagueStoreRowView[] {
     return rows.map((row) => {
         const rawTimes = deps.buyTimesOf(row.id);
@@ -1921,7 +1909,7 @@ export function buildLeagueDiscountView(
     resetTimeSec: number,
     canBargain: boolean,
     canBuy: boolean,
-    pages: readonly string[] = LEAGUE_DISCOUNT_PAGES,
+    pages: readonly string[] = LEAGUE_TEXTS.discount.pages,
 ): ILeagueDiscountView | null {
     if (!row) return null;
     let saleNum = 0;
@@ -1954,7 +1942,7 @@ export function buildLeagueDiscountView(
 export function leagueDiscountPageIndex(
     canBargain: boolean,
     canBuy: boolean,
-    pages: readonly string[] = LEAGUE_DISCOUNT_PAGES,
+    pages: readonly string[] = LEAGUE_TEXTS.discount.pages,
 ): number {
     const want = canBargain ? pages[0] : canBuy ? pages[1] : pages[2];
     const index = pages.indexOf(want);
@@ -1971,8 +1959,8 @@ export function leagueDiscountPageIndex(
  */
 export function formatLeagueCountdown(seconds: number): string {
     const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-    const day = Math.floor(total / 86400);
-    const hour = Math.floor((total % 86400) / 3600);
+    const day = Math.floor(total / SECONDS_PER_DAY);
+    const hour = Math.floor((total % SECONDS_PER_DAY) / 3600);
     const minute = Math.floor((total % 3600) / 60);
     const second = total % 60;
     const pad = (n: number): string => (n < 10 ? `0${n}` : String(n));
@@ -2033,7 +2021,7 @@ export function hasLeagueDiscountRedDot(todayBargainTimes: number, bargainBuyCou
  * 别把它折进 `buildLeagueDiscountView`：那个纯函数只忠实搬运协议字段，
  * 加一天是**展示口径**，由页面决定（`LeagueDiscountPage` 的 `deadlineSec`）。
  */
-export const LEAGUE_DISCOUNT_RESET_DAY_SECONDS = 86400;
+export const LEAGUE_DISCOUNT_RESET_DAY_SECONDS = SECONDS_PER_DAY;
 
 // 联盟任务（`ui/League/LeagueTask`，表 `remoteRef/taskUnion.json` + `taskUnionProgress.json`）
 //
@@ -2386,7 +2374,6 @@ export function buildLeagueTaskBoxViews(
 
 /** 表名（老端 `Ref.RefMgrguankaReward` / `Ref.RefMgrmonster` / `Ref.RefMgrbfUnionRankAward`）。 */
 export const LEAGUE_GUANKA_REWARD_TABLE = GUANKA_REWARD_TABLE;
-export const LEAGUE_MONSTER_TABLE = 'monster';
 export const LEAGUE_UNION_RANK_AWARD_TABLE = 'bfUnionRankAward';
 
 /** 排行 `rankType`（老端 `getRankType()` 写死的 `[24, 22]`，顺序 = 页签序）。 */
@@ -2523,7 +2510,7 @@ export function isLeagueNorthOpen(nowHour: number, config: ILeagueNorthConfig): 
 
 /** 活动未开放时的提示（`mL.json` id=388 `{0}点到{1}点开启`）。 */
 export function leagueNorthOpenHourText(config: ILeagueNorthConfig): string {
-    return fillLeagueText(LEAGUE_NORTH_OPEN_HOUR_TEMPLATE, config.openHourStart, config.openHourEnd);
+    return fillLeagueText(LEAGUE_TEXTS.north.openHourTemplate, config.openHourStart, config.openHourEnd);
 }
 
 // `CmdUnionActivity` → 活动视图
@@ -3035,7 +3022,7 @@ export function hasLeagueNorthRedDot(
  * = `攻击` + 数字（`mL.json` id=423 `ATTR_ATTACK` = `攻击`；**没有**加号 —— 老端是裸拼）。
  */
 export function leagueNorthBuffText(config: ILeagueNorthConfig, addBuffTimes: number): string {
-    return `${LEAGUE_NORTH_ATTR_ATTACK}${StringUtil.formatNumberToZH(config.buffAttack * Math.max(0, addBuffTimes))}`;
+    return `${LEAGUE_TEXTS.north.attrAttack}${StringUtil.formatNumberToZH(config.buffAttack * Math.max(0, addBuffTimes))}`;
 }
 
 /**
@@ -3047,7 +3034,7 @@ export function leagueNorthBuffText(config: ILeagueNorthConfig, addBuffTimes: nu
 export function leagueNorthTimesText(config: ILeagueNorthConfig, used: number): string {
     const max = Math.max(0, config.enterMaxCount);
     const left = Math.max(0, max - Math.max(0, used));
-    return `${LEAGUE_NORTH_ENTER_COUNT_PREFIX}${left}/${max}`;
+    return `${LEAGUE_TEXTS.north.enterCountPrefix}${left}/${max}`;
 }
 
 /**

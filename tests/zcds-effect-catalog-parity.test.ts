@@ -127,6 +127,14 @@ const POST_MIGRATION_PATHS: Readonly<Record<string, {
     'units/projectiles/卡牌常用子弹物件/仙桃行者_子弹': { anchor: 'caster', layer: 'top' },
     'units/projectiles/卡牌常用子弹物件/玉林好汉_子弹': { anchor: 'caster', layer: 'top' },
     'units/projectiles/卡牌常用子弹物件/诅咒菇_子弹': { anchor: 'caster', layer: 'top' },
+    // 2026-11-27 第 59 批：蘑菇族普攻子弹（风炮菇 68013 / 水手菇 68011）。
+    // 两颗弹体都是**循环序列帧**，走 `projectile` 事件被带着飞 ⇒ 不吃 `flight` 通道；
+    // `anchor` 不参与（回落 `caster`，别理解成「贴在施法者身上」），层置顶才不会被弹道上的角色挡住。
+    // 两条命中是「一定落在目标坐标」的一次性演出 ⇒ `anchor: 'target'`（与雷弹命中同口径）。
+    'units/projectiles/风炮菇_子弹/风炮菇_子弹': { anchor: 'caster', layer: 'top' },
+    'units/projectiles/风炮菇_子弹命中/风炮菇_子弹命中': { anchor: 'target', layer: 'top' },
+    'units/projectiles/水手菇_子弹/水手菇_子弹': { anchor: 'caster', layer: 'top' },
+    'units/projectiles/水手菇_子弹命中/水手菇_子弹命中': { anchor: 'target', layer: 'top' },
 };
 
 /**

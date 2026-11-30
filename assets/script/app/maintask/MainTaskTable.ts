@@ -1,16 +1,11 @@
 import { toCount } from '../../core/value/Coerce';
 
-/**
- * 主线任务判定纯函数，不依赖 cc。任务进度、奖励和入口显隐都从这里算。
- */
+/** 主线任务判定纯函数（零 cc）：选行、进度、显隐与文案都从这里算。 */
 
 /** 英雄任务（= 主界面「10级领取」）在 `taskMain.targetType` 里的哨兵值。 */
 export const MAIN_TASK_HERO_TARGET_TYPE = 99;
 
-/**
- * `CmdCommonState`（`Cmd.d.ts` 的枚举，值必须逐字对上）。
- * `UNDONE = 0` 未完成 / `FINISH = 1` 已完成待领 / `REWARDED = 2` 已领取。
- */
+/** `CmdCommonState`（值须与 `Cmd.d.ts` 一致）：0 未完成 / 1 待领 / 2 已领。 */
 export const CMD_COMMON_STATE = {
     UNDONE: 0,
     FINISH: 1,
@@ -24,11 +19,11 @@ export interface IMainTaskRow {
     readonly targetType: number;
     /** 进度上限（`param.count`）。 */
     readonly maxCount: number;
-    /** 奖励列表（老端 `GetHeroReward` 取**第一个**）。 */
+    /** 奖励列表（「10级领取」只取第一个）。 */
     readonly reward: readonly { readonly resId: number; readonly number: number }[];
-    /** 任务名（可含 `{count}` 占位符，老端 `GetTitle()` 会替换）。 */
+    /** 任务名，可含 `{count}` 占位。 */
     readonly name: string;
-    /** 跳转 id（老端 `goto`）。 */
+    /** 跳转 id。 */
     readonly goto: number;
 }
 
@@ -36,7 +31,7 @@ function str(value: unknown): string {
     return typeof value === 'string' ? value : '';
 }
 
-/** 奖励列表解析（`[{number, resId}]`）。 */
+/** 奖励列表解析。 */
 function parseRewards(value: unknown): { resId: number; number: number }[] {
     if (!Array.isArray(value)) return [];
     const out: { resId: number; number: number }[] = [];
@@ -79,10 +74,7 @@ export function parseMainTaskRows(rows: readonly unknown[]): Map<number, IMainTa
     return out;
 }
 
-/**
- * 取出英雄任务那一行（`targetType = 99`）。
- * 全表恰有 1 行；万一策划配了多行，取 **`resId` 最小**的那行（确定性，不靠 Map 迭代序）。
- */
+/** 取「10级领取」那一行（`targetType = 99`）；多行时取 resId 最小，不依赖 Map 迭代序。 */
 export function pickHeroTaskRow(rows: ReadonlyMap<number, IMainTaskRow>): IMainTaskRow | null {
     let best: IMainTaskRow | null = null;
     for (const row of rows.values()) {
@@ -94,64 +86,46 @@ export function pickHeroTaskRow(rows: ReadonlyMap<number, IMainTaskRow>): IMainT
 
 // 进度 / 状态
 
-/**
- * 进度文案 `(7/10)` —— 老端 `com_task_hero.tm("lab_value").setText(\`(${GetValue()}/${GetMaxValue()})\`)`。
- * 越界（负数）钳到 0。
- */
+/** 进度文案 `(7/10)`；负数钳到 0。 */
 export function progressTextOf(value: number, max: number): string {
     const v = Number.isFinite(value) ? Math.max(Math.floor(value), 0) : 0;
     const m = Number.isFinite(max) ? Math.max(Math.floor(max), 0) : 0;
     return `(${v}/${m})`;
 }
 
-/** 老端 `CanBeReward()`：`rewardState == FINISH`。 */
+/** 可领：`rewardState == FINISH`。 */
 export function canClaimOf(rewardState: number): boolean {
     return Math.floor(rewardState) === CMD_COMMON_STATE.FINISH;
 }
 
-/** 老端 `IsUnDone()`：`rewardState == UNDONE`。 */
+/** 未完成：`rewardState == UNDONE`。 */
 export function isUndoneOf(rewardState: number): boolean {
     return Math.floor(rewardState) === CMD_COMMON_STATE.UNDONE;
 }
 
-/**
- * 角标显不显示。老端：
- *
- * ```js
- * if (heroTaskVo && (canGet || heroTaskVo.IsUnDone())) { …显示… } else { com_task_hero.visible = false }
- * ```
- *
- * 后果是**已领取（REWARDED）时整块隐藏** —— 别「优化」成常显。
- */
+/** 角标显隐：仅 UNDONE / FINISH 显示；已领取（REWARDED）整块隐藏，别改成常显。 */
 export function entryVisibleOf(hasTask: boolean, rewardState: number): boolean {
     if (!hasTask) return false;
     return canClaimOf(rewardState) || isUndoneOf(rewardState);
 }
 
-/** 红点亮不亮：老端 `comRd.OnRDUpdate(canGet ? 1 : 0)` —— **只有可领时才亮**。 */
+/** 红点：只有可领（FINISH）时才亮。 */
 export function redDotVisibleOf(rewardState: number): boolean {
     return canClaimOf(rewardState);
 }
 
-/** 一条主线任务在服务端缓存（`CmdTask`）里的**状态**，收敛后的形状。 */
+/** 主线任务在 `CmdTask` 缓存里的状态。 */
 export interface IMainTaskState {
-    /** 当前进度（服务端 `CmdTask.count`，已收敛成 `number`）。 */
+    /** 当前进度。 */
     readonly count: number;
     /** `CmdCommonState`。 */
     readonly rewardState: number;
 }
 
-/** 服务器没推过这条任务时的兜底 `CmdTask`（`count = 0`、未完成）。 */
+/** 服务端没推过这条任务时的兜底状态（0 进度、未完成）。 */
 export const EMPTY_TASK_STATE = { count: 0, rewardState: CMD_COMMON_STATE.UNDONE } as const;
 
-/**
- * 从 `CmdTask` 缓存行里读出 `{ count, rewardState }`。
- *
- * `CmdTask` 的形状（`Cmd.d.ts`）：`{ count: Long, resId: number, rewardState: CmdCommonState }`。
- * `count` 是 **`uint64` ⇒ Long**，必须走 `toIdString` / `Number()` 之前先收敛成字符串
- * （禁止直接 `Number(long)` 当数值用；这里只做展示与进度比较，
- * 用 `toCount`（`RequestGuard`）即可 —— 但本文件是零依赖层，所以只接**已经收敛好的 number**）。
- */
+/** 从 `CmdTask` 行读 `{ count, rewardState }`；`count` 是 Long，取 Number 后非法值归 0。 */
 export function normalizeTaskState(raw: unknown): IMainTaskState {
     if (!raw || typeof raw !== 'object') return { ...EMPTY_TASK_STATE };
     const row = raw as Record<string, unknown>;
@@ -163,45 +137,18 @@ export function normalizeTaskState(raw: unknown): IMainTaskState {
     };
 }
 
-// 「当前主线任务」—— 详情弹窗 + 主界面入口共用的那一条
+// 「当前主线任务」（详情弹窗 + 入口共用）
 
-/** 选中的一条主线任务：表行 + 它在服务端缓存里的状态。 */
+/** 选中的主线任务：表行 + 缓存状态。 */
 export interface IMainTaskPick {
     readonly row: IMainTaskRow;
     readonly state: IMainTaskState;
 }
 
 /**
- * 老端 `VOMainTaskBag.GetFirstVO()` —— 当前该展示的**主线任务**（不是「10级领取」那条）。
- *
- * ```js
- * GetFirstVO() {
- * let tmVO = this.GetBagsTask();            // taskMain 全表 → 逐条取缓存行
- * tmVO.sort((a, b) => a.GetRef().preResId - b.GetRef().preResId);
- * for (let vo of tmVO) {
- * if (vo.GetRef().targetType != this.SpecialTaskForHeroId &&      // ≠ 99
- * (vo.GetCmd().rewardState == UNDONE || vo.GetCmd().rewardState == FINISH)) {
- * return vo
- * }
- * }
- * }
- * ```
- *
- * 三条口径，逐条说明：
- *
- * 1. **主动排除 `targetType = 99`** —— 那是「10级领取」那条独立支线（见文件头）。
- * 2. **只认 `UNDONE` / `FINISH`** —— `REWARDED`（已领）的跳过，继续往后找。
- * 3. **按 `preResId` 升序**取第一个 —— 这是「任务链顺序」，不是 `resId`。
- * `preResId` 打平时补 `resId` 升序做 tie-break（老端靠 V8 `Array.sort` 的稳定性，
- * 不写就是「看 Map 迭代序」，同样的表换个引擎版本会选出不同的任务）。
- *
- * ## 有意偏离：不照抄老端对 `null` 调 `GetRef()`
- *
- * 老端 `GetBagsTask()` 是「表里每行都 `GetVOByTaskId(ref.resId)` 然后 push」，
- * 缓存里没有的行会 push 进一个 `null` ⇒ 紧接着的 `sort` 里 `a.GetRef()` 直接
- * `TypeError`。也就是说**老端隐含要求「缓存里必须有 taskMain 的每一行」**。
- * 这里改成**只遍历真有缓存行的候选**（没有缓存的直接跳过）—— 未登录 / 缓存没到
- * 时返回 `null`（入口隐藏、弹窗不弹），而不是崩。
+ * 选当前该展示的主线任务（`GetFirstVO()`）：排除 `targetType = 99`、只认
+ * `UNDONE` / `FINISH`、按 `preResId` 升序（打平按 `resId`）。缓存里没有的行直接跳过
+ * （老实现会把 `null` 塞进候选再崩），没有候选时返回 `null`（入口隐藏、弹窗不弹）。
  */
 export function pickFirstTaskRow(
     rows: ReadonlyMap<number, IMainTaskRow>,
@@ -220,41 +167,17 @@ export function pickFirstTaskRow(
     return candidates[0];
 }
 
-/**
- * 任务标题 —— 老端 `VOMainTask.GetTitle()`：
- * `ref.name.replace("{count}", GetMaxValue().toString())`。
- *
- * `taskMain` 表里的名字带 `{count}` 占位（例：`累计击败精英5个` 不带、但有些行写
- * `升到{count}级`）。占位值 = **`param.count`（进度上限）**，不是当前进度。
- */
+/** 任务名把 `{count}` 换成进度上限（不是当前进度）；与 `String.replace` 同口径，只换第一处。 */
 export function taskTitleOf(row: IMainTaskRow): string {
     return row.name.replace('{count}', String(row.maxCount));
 }
 
-/**
- * 详情弹窗的标题文案 —— 老端 `LayerMainTaskDetailUI.initView()`：
- *
- * ```js
- * com.tm("lab_title").setText(`${vo.GetTitle()} (${vo.GetValue()}/${vo.GetMaxValue()})`)
- * ```
- *
- * **`GetTitle()` 与 `(x/y)` 之间有一个空格**（FGUI 原稿里那段设计期占位文字
- * `玩家等级打到10级(9/10)` 是**没空格**的，别照抄原稿 —— 代码才是行为真源）。
- */
+/** 详情标题 `名 (x/y)`：名与括号之间有一个空格（FGUI 原稿的占位文字没空格，以代码为准）。 */
 export function taskDetailTitleOf(row: IMainTaskRow, state: IMainTaskState): string {
     return `${taskTitleOf(row)} (${state.count}/${row.maxCount})`;
 }
 
-/**
- * 主界面入口的文案 —— 老端 `GObjChapterSelect.onMainTaskChange()`：
- *
- * ```js
- * com_mainTask.tm("lab_task").setText(`${first.GetTitle()}\n(${first.GetValue()}/${first.GetMaxValue()})`)
- * ```
- *
- * ⇒ **两行**（任务名 + 换行 + 进度），FGUI `lab_task` 的 `size="130,59"` 正是两行高。
- * 本工程 Label 靠 `\n` 换行即可（不需要 `wrap`）。
- */
+/** 入口文案 `名\n(x/y)`：两行，靠 `\n` 换行。 */
 export function taskEntryLabelOf(row: IMainTaskRow, state: IMainTaskState): string {
     return `${taskTitleOf(row)}\n(${state.count}/${row.maxCount})`;
 }

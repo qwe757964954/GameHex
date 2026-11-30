@@ -5,7 +5,7 @@ import type { INetRequestStatus } from '../../core/types/NetResult';
  * 请求统一返回 ok | offline | failed，读 800ms、写 5000ms 超时。
  */
 
-import { ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { GAME_CONFIG_TABLE, ITEM_TABLE, MONSTER_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import type { IResGoodsInfo as ILeagueGoodsInfo } from '../common/ResTypes';
 import { parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
@@ -63,9 +63,7 @@ import {
     isLeagueNameUsable,
     LEAGUE_COIN_RES_ID,
     LEAGUE_CREATE_COST_RES_ID,
-    LEAGUE_GAME_CONFIG_TABLE,
     LEAGUE_GUANKA_REWARD_TABLE,
-    LEAGUE_MONSTER_TABLE,
     LEAGUE_NORTH_RANK_SHOW_NUM,
     LEAGUE_NORTH_RANK_TYPE,
     LEAGUE_TASK_PROGRESS_TABLE,
@@ -113,15 +111,7 @@ import {
     parseUnionShopRows,
     rolePropertyAmount
 } from './LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_AD_PLAYBACK_AVAILABLE,
-    LEAGUE_DISCOUNT_COUNT_TEMPLATE,
-    LEAGUE_DONATE_COIN_PREFIX,
-    LEAGUE_DONATE_COUNT_PREFIX,
-    LEAGUE_DONATE_EXP_PREFIX,
-    LEAGUE_GOODS_COUNT_SEP,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 import {
     LEAGUE_SHOP_TYPE_UNION,
     // —— P4 ——
@@ -913,7 +903,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     async createCost(): Promise<ILeagueCostView> {
         const properties = parseLeaguePropertyRows(await readRows(ROLE_PROPERTY_TABLE));
         const property = findLeagueProperty(properties, LEAGUE_CREATE_COST_RES_ID);
-        const need = leagueCreateCost(await readRows(LEAGUE_GAME_CONFIG_TABLE));
+        const need = leagueCreateCost(await readRows(GAME_CONFIG_TABLE));
         const has = rolePropertyAmount(readSelfRoleRow(), property?.key ?? '');
         return buildLeagueCostView(property, has, need);
     }
@@ -1003,7 +993,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      * （`RefMgrad` + `VORole.GetAdvertTimes`），Demo3.8 没迁（见 `LEAGUE_AD_PLAYBACK_AVAILABLE`）。
      */
     async loadDonate(): Promise<ILeagueDonateSnapshot> {
-        const config = parseLeagueP4Config(await readRows(LEAGUE_GAME_CONFIG_TABLE));
+        const config = parseLeagueP4Config(await readRows(GAME_CONFIG_TABLE));
         const roleUnion = this.readMyRoleUnionRow();
         const todayDonateTimes = countOf(roleUnion?.todayDonateTimes);
         const todayDonateAdvTimes = countOf(roleUnion?.todayDonateAdvTimes);
@@ -1024,11 +1014,11 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             todayDonateTimes,
             todayDonateAdvTimes,
             remain,
-            remainText: `${LEAGUE_DONATE_COUNT_PREFIX}${remain}/${maxCount}`,
+            remainText: `${LEAGUE_TEXTS.donate.countPrefix}${remain}/${maxCount}`,
             // 道具名走**语言表**（「联盟金币」/「联盟贡献」），不是 `roleProperty.name`
             // （`resId=11` 那张表的 name 是「联盟银币」）—— 老端也是 `FW.G_W(...)`。
-            coinNameText: `${LEAGUE_DONATE_COIN_PREFIX}${LEAGUE_GOODS_COUNT_SEP}${config.donateGainCoin}`,
-            expNameText: `${LEAGUE_DONATE_EXP_PREFIX}${LEAGUE_GOODS_COUNT_SEP}${config.donateGainExp}`,
+            coinNameText: `${LEAGUE_TEXTS.donate.coinPrefix}${LEAGUE_TEXTS.goodsCountSep}${config.donateGainCoin}`,
+            expNameText: `${LEAGUE_TEXTS.donate.expPrefix}${LEAGUE_TEXTS.goodsCountSep}${config.donateGainExp}`,
             coinResId: LEAGUE_UNION_COIN_RES_ID,
             expResId: LEAGUE_UNION_CONTRI_RES_ID,
             enough: owned >= config.donateCost,
@@ -1067,7 +1057,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     async loadDiscount(): Promise<ILeagueDiscountSnapshot> {
         const rows = parseUnionDiscountRows(await readRows(LEAGUE_UNION_DISCOUNT_TABLE));
         const row = rows[0] ?? null;
-        const config = parseLeagueP4Config(await readRows(LEAGUE_GAME_CONFIG_TABLE));
+        const config = parseLeagueP4Config(await readRows(GAME_CONFIG_TABLE));
         const roleUnion = this.readMyRoleUnionRow();
         const canBargain = canLeagueBargain(countOf(roleUnion?.todayBargainTimes), config.bargainBuyCount);
         const canBuy = canLeagueBuyBargain(countOf(roleUnion?.todayBuyBargainTimes), config.bargainBuyCount);
@@ -1086,7 +1076,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             row,
             view,
             rows: listRows,
-            countText: fillLeagueText(LEAGUE_DISCOUNT_COUNT_TEMPLATE, listRows.length),
+            countText: fillLeagueText(LEAGUE_TEXTS.discount.countTemplate, listRows.length),
             config,
             canBargain,
             canBuy,
@@ -1104,7 +1094,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      * `getRefAllAsync` 有缓存 ⇒ 这点开销比 `loadDiscount()` 的图标预载小得多。
      */
     async loadLeagueEntryRedDots(): Promise<ILeagueEntryRedDots> {
-        const config = parseLeagueP4Config(await readRows(LEAGUE_GAME_CONFIG_TABLE));
+        const config = parseLeagueP4Config(await readRows(GAME_CONFIG_TABLE));
         const unionId = this.myUnionId();
         const joined = !!unionId && unionId !== '0';
         const roleUnion = this.readMyRoleUnionRow();
@@ -1116,7 +1106,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         // 北伐用的是 `taskUnion` 的**另两档**（`subType` 2/3）⇒ 单独解析一次。
         // 两张表同一份文件、`getRefAllAsync` 有缓存 ⇒ 多读一次的代价只是多遍历 33 行。
         const northRows = parseNorthTaskUnionRows(await readRows(LEAGUE_TASK_UNION_TABLE));
-        const northConfig = parseLeagueNorthConfig(await readRows(LEAGUE_GAME_CONFIG_TABLE));
+        const northConfig = parseLeagueNorthConfig(await readRows(GAME_CONFIG_TABLE));
         const northAct = parseLeagueActivity(this.readUnionActivity(LeagueACT_TYPE.NORTHERN_EXPEDITION));
 
         return {
@@ -1195,7 +1185,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             progressValue: Math.min(done, total),
             progressMax: total,
             showAd: countOf(roleUnion?.todayTaskAdvTimes) <= 0,
-            adAvailable: LEAGUE_AD_PLAYBACK_AVAILABLE,
+            adAvailable: LEAGUE_TEXTS.adPlaybackAvailable,
             adRest: leagueAdRest(adRows, LEAGUE_AD_TYPE_UNION_TASK),
             adLimit: leagueAdLimit(adRows, LEAGUE_AD_TYPE_UNION_TASK),
             hasRedDot: hasLeagueTaskRedDot(taskRows, cmds, progressRows, progressGot),
@@ -1244,13 +1234,13 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      * （`com_goods` / `com_goods1`）⇒ 本端保留数组、由页面按下标取前两个。
      */
     async loadNorthExpedition(): Promise<ILeagueNorthSnapshot> {
-        const config = parseLeagueNorthConfig(await readRows(LEAGUE_GAME_CONFIG_TABLE));
+        const config = parseLeagueNorthConfig(await readRows(GAME_CONFIG_TABLE));
         const actRaw = this.readUnionActivity(LeagueACT_TYPE.NORTHERN_EXPEDITION);
         const act: ILeagueActivityView | null = parseLeagueActivity(actRaw);
 
         const selfRoleId = readSelfRoleId();
         const guanKaRows = parseLeagueGuanKaRows(await readRows(LEAGUE_GUANKA_REWARD_TABLE));
-        const monsters = parseLeagueMonsterRows(await readRows(LEAGUE_MONSTER_TABLE));
+        const monsters = parseLeagueMonsterRows(await readRows(MONSTER_TABLE));
         const boss: ILeagueMonsterView | null = leagueNorthBossOf(guanKaRows, monsters, act ? act.id : 0);
 
         const unionId = this.myUnionId();

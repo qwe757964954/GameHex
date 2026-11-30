@@ -14,8 +14,10 @@ import {
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
-import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS, zcEffectPathsForBehavior } from '../assets/script/app/zcds/model/ZCEffectCatalog';
-import { splashShotSlowStatusId } from '../assets/script/app/zcds/model/ZCEffectTuning';
+import {
+    ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH, ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH,
+    splashShotSlowStatusId, zcIsSplashShotBehavior, zcSplashShotEffectPaths,
+} from '../assets/script/app/zcds/model/ZCSplashShotFx';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -206,11 +208,12 @@ test('splash_shot / spore_burst 必须双登记 + 表现路径进加载清单', 
         assert.match(runtimeSource, new RegExp(`register\\('${key}'`),
             `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
     }
-    assert.deepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.splashShot),
-        [ZC_EFFECT_PATHS.splashMissile, ZC_EFFECT_PATHS.burstImpact]);
-    assert.deepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.sporeBurst),
-        [ZC_EFFECT_PATHS.splashMissile, ZC_EFFECT_PATHS.burstImpact]);
-    assert.deepEqual(zcEffectPathsForBehavior(null), [], '别的行为键不许被收进清单');
+    assert.equal(zcIsSplashShotBehavior('splash_shot'), true);
+    assert.equal(zcIsSplashShotBehavior('spore_burst'), true);
+    assert.equal(zcIsSplashShotBehavior('random_strike'), false);
+    assert.deepEqual(zcSplashShotEffectPaths('splash_shot'),
+        [ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH, ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH]);
+    assert.deepEqual(zcSplashShotEffectPaths(null), [], '别的行为键不许被收进清单');
 
     //  资源清单：本局有这条车道的单位才收它的两条 prefab。
     const unit = (unitId: string) => ({ unitId, attackProfile: { effectPrefabPath: null, impactEffectPrefabPath: null } });
@@ -219,11 +222,11 @@ test('splash_shot / spore_burst 必须双登记 + 表现路径进加载清单', 
         [unit('68013'), unit('68011'), unit('68001')],
         { skillPlans: [plan('68013', 'splash_shot'), plan('68011', 'random_strike')], textOverrides: new Map() },
     );
-    assert.ok(withShot.effectPaths.includes(ZC_EFFECT_PATHS.splashMissile), '弹体必须进加载清单');
-    assert.ok(withShot.effectPaths.includes(ZC_EFFECT_PATHS.burstImpact), '爆点必须进加载清单');
+    assert.ok(withShot.effectPaths.includes(ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH), '弹体必须进加载清单');
+    assert.ok(withShot.effectPaths.includes(ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH), '爆点必须进加载清单');
     const withoutShot = buildZCVisualResourcePlan(
         [unit('68001')], { skillPlans: [plan('68001', 'random_strike')], textOverrides: new Map() });
-    assert.equal(withoutShot.effectPaths.includes(ZC_EFFECT_PATHS.splashMissile), false);
+    assert.equal(withoutShot.effectPaths.includes(ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH), false);
 });
 
 test('splashReadyAt 必须登记进快照白名单（不还原会读档白送一发）', () => {
@@ -318,8 +321,8 @@ test('溅射车道：射一枚弹，弹体带弹体/爆点特效、爆点半径 
     assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, context), true);
     assert.equal(pushed.length, 1, '一次施法只射一枚');
     const projectile = pushed[0];
-    assert.equal(projectile.effectPrefabPath, ZC_EFFECT_PATHS.splashMissile);
-    assert.equal(projectile.impactEffectPrefabPath, ZC_EFFECT_PATHS.burstImpact);
+    assert.equal(projectile.effectPrefabPath, ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH);
+    assert.equal(projectile.impactEffectPrefabPath, ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH);
     //  90 表值 px × combatDistanceScale 0.3 = 27 世界 px（屏上 90 × 0.76875 ≈ 69px）
     assert.ok(Math.abs(Number(projectile.splashRadius) - 27) < 1e-6);
     assert.equal(projectile.splashDamageRate, 1, '旁溅必须与直击同额（给 0 就等于不炸）');

@@ -35,7 +35,7 @@ test('UIResources 释放实际缓存的资源，battle bundle 不误走 resource
             releaseAsset: (asset: Asset) => released.push(asset) } };
     const { UIResources } = load('assets/script/framework/ui/UIResources.ts', {
         cc,
-        '../../core/asset/BundleCatalog': { bundleForPath: (path: string) => path.startsWith('ui/game/') ? 'battle' : undefined },
+        '../../core/asset/BundleCatalog': { bundleForPath: (path: string) => path === 'ui/Test' ? 'battle' : undefined },
         '../../platform/cocos/AssetBundleLoader': load('assets/script/platform/cocos/AssetBundleLoader.ts', {
             cc, '../hotupdate/CocosBundleRegistry': { CocosBundleRegistry: { resolve: () => undefined } },
         }),
@@ -46,11 +46,11 @@ test('UIResources 释放实际缓存的资源，battle bundle 不误走 resource
         UIResources.loadPrefab(path, (error: Error | null) => error ? reject(error) : resolve());
     });
     await loadPrefab('common/Test');
-    await loadPrefab('game/Test');
+    await loadPrefab('Test');
     assert.equal(UIResources.cacheSize, 2);
-    UIResources.releasePrefab('game/Test');
+    UIResources.releasePrefab('Test');
     assert.deepEqual(released, [battle]);
-    UIResources.releasePrefab('game/Test');
+    UIResources.releasePrefab('Test');
     UIResources.releaseAll();
     assert.deepEqual(released, [battle, common]);
     assert.equal(UIResources.cacheSize, 0);
@@ -188,8 +188,8 @@ test('公共预下载用标准下载节奏保留低优先级，不继承每帧2�
     });
     const service = new CocosAssetService();
     const scope = new ResourceScope('warm');
-    await service.preload('ui/game/ZCGameHUD', { scope });
-    assert.deepEqual(JSON.parse(JSON.stringify(requests)), [{ path: 'ui/game/ZCGameHUD', bundle: 'resources', priority: -1 }]);
+    await service.preload('ui/ZCGameHUD', { scope });
+    assert.deepEqual(JSON.parse(JSON.stringify(requests)), [{ path: 'ui/ZCGameHUD', bundle: 'resources', priority: -1 }]);
     assert.deepEqual(presets, ['default'], '只绕过 preload 预设的共享队列低速限制，依然不解析');
     scope.dispose();
     await service.preload('late', { scope });

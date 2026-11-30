@@ -1,5 +1,4 @@
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab, isMainTabLocked } from '../assets/script/app/main/MainTabModel';
 import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
@@ -28,15 +27,15 @@ function harness(worldGate?: Promise<void>) {
     let embeddedMap: { initialize(): void; onFirstReady(callback: () => void): void } | null = null;
     const selected: number[] = [];
     let host: InstanceType<HostType>;
-    type HostType = new () => { activateBackgroundWarmup(): void; onLoad(): void; navBar: unknown; defaultTab: number; switchTab(index: number): Promise<void>; onDestroy(): void; renderNav(index: number): void; currentTab: number; currentPage: unknown; whenFirstScreenReady: Promise<void>; };
+    type HostType = new () => { activateBackgroundWarmup(): void; onLoad(): void; navBar: unknown; defaultTab: number; switchTab(index: number): Promise<void>; onDestroy(): void; renderNav(index: number): void; currentTab: number; whenFirstScreenReady: Promise<void>; };
     const resolveImport = (name: string): unknown => {
         if (name.endsWith('/ControllerBase')) return { ControllerBase };
-        if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE };
         if (name.endsWith('/MainTabHost')) return { MainTabHost: host.constructor, MainTab };
         if (name.endsWith('/MainPageComposition')) return { MainPageComposition: class {
             territory = embeddedMap;
-            constructor(_context: unknown, _node: unknown, presented: () => void) { if (embeddedMap) { embeddedMap.initialize(); embeddedMap.onFirstReady(presented); } }
-            dispose() {}
+            constructor(_context: unknown, private readonly node: { destroy(): void }, private readonly presented: () => void) {}
+            start() { if (embeddedMap) { embeddedMap.initialize(); embeddedMap.onFirstReady(this.presented); } }
+            dispose() {} // 页面节点由创建并挂载它的 MainTabsComposition 销毁
         } };
         if (name.endsWith('/MainTabController')) return { MainTabController };
         if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked };
@@ -135,7 +134,7 @@ function harness(worldGate?: Promise<void>) {
         activateBackgroundWarmup(): void;
         onLoad(): void; navBar: unknown; defaultTab: number;
         switchTab(index: number): Promise<void>; onDestroy(): void;
-        renderNav(index: number): void; currentTab: number; currentPage: unknown;
+        renderNav(index: number): void; currentTab: number;
         whenFirstScreenReady: Promise<void>;
     };
     host = new Host();host.renderNav = (index) => { selected.push(index); };
@@ -144,7 +143,7 @@ function harness(worldGate?: Promise<void>) {
     }) });
     host.navBar = { getComponentsInChildren: () => buttons };
     Object.assign(context.sessionAssets, { pauseWarmup() { pauses++; }, warmup: async () => { warmups++; }, warmupBattle: async () => { battleWarmups++; } });
-    const Composition = load('assets/script/app/bootstrap/main/MainTabsComposition.ts').MainTabsComposition as new (context: unknown, host: unknown) => { tabs: MainTabController<unknown> };
+    const Composition = load('assets/script/app/bootstrap/main/MainTabsComposition.ts').MainTabsComposition as new (context: unknown, host: unknown) => { tabs: MainTabController<unknown>; start(): void; dispose(): void };
     const composition = new Composition(context, host);
     composition.tabs.start();
     // The navigation tests call the external controller; actual view routes are tested separately.
@@ -158,11 +157,12 @@ function harness(worldGate?: Promise<void>) {
         };
         return { fireReady() { if (ready) ready(); } };
     };
-    return { clickWorld() { buttonSelect?.(); }, releasedOwners, fireAfterDraw() { for (const cb of [...afterDraw]) { afterDraw.delete(cb); cb(); } }, host, requests, pages, selected, buttons, scheduled, createdNodes, attachMap, get pauses() { return pauses; }, get worldOpenCalls() { return worldOpenCalls; }, get warmups() { return warmups; }, get battleWarmups() { return battleWarmups; }, get firstRechargeChecks() { return firstRechargeChecks; }, get worldOpened() { return worldOpened; } };
+    return { clickWorld() { buttonSelect?.(); }, releasedOwners, fireAfterDraw() { for (const cb of [...afterDraw]) { afterDraw.delete(cb); cb(); } }, composition, host, requests, pages, selected, buttons, scheduled, createdNodes, attachMap, get pauses() { return pauses; }, get worldOpenCalls() { return worldOpenCalls; }, get warmups() { return warmups; }, get battleWarmups() { return battleWarmups; }, get firstRechargeChecks() { return firstRechargeChecks; }, get worldOpened() { return worldOpened; } };
 }
 
-test('主界面宿主销毁时统一解除自身的网络回调', () => {
+test('主界面组合释放时统一解除宿主的网络回调', () => {
     const h = harness();
+    h.composition.dispose();
     h.host.onDestroy();
     assert.deepEqual(h.releasedOwners, [h.host]);
 });
@@ -176,11 +176,11 @@ test('主界面已进入且真实绘制后才静默下载，切页或销毁取�
         h.host.activateBackgroundWarmup();
         assert.equal(h.warmups, 0, 'onEnter 当帧不能派发');
         if (cancel === 'switch') void h.host.switchTab(0);
-        if (cancel === 'destroy') h.host.onDestroy();
+        if (cancel === 'destroy') { h.composition.dispose(); h.host.onDestroy(); }
         h.fireAfterDraw();
         assert.equal(h.warmups, cancel === 'none' ? 1 : 0);
         assert.equal(h.battleWarmups, 0, '不再从页面主动解析 Prefab');
-        if (cancel !== 'destroy') h.host.onDestroy();
+        if (cancel !== 'destroy') { h.composition.dispose(); h.host.onDestroy(); }
     }
 });
 
@@ -193,6 +193,7 @@ test('主城页走首包、功能页走 main-pages bundle', async () => {
     assert.deepEqual(h.requests.map(r=>[r.path,r.bundle]).slice(1), [['ui/Store/Store', 'main-pages']]);
     h.requests[1].resolve({name:'store'}); await shop;
     assert.equal(h.host.currentTab, 0);
+    h.composition.dispose();
     h.host.onDestroy();
 });
 
@@ -204,7 +205,7 @@ test('MainRoot 不再强引用五个功能页，首屏只请求主城页', async
     const h=harness();const task=h.host.switchTab(3);
     assert.deepEqual(h.requests.map(r=>r.path),['ui/main/ArenaRoot']);
     h.requests[0].resolve({name:'arena'});await task;
-    assert.equal(h.host.currentTab,3);h.host.onDestroy();
+    assert.equal(h.host.currentTab,3);h.composition.dispose();h.host.onDestroy();
 });
 
 test('快速切页和重复点击只显示最后目标，过期资源释放', async () => {
@@ -215,6 +216,7 @@ test('快速切页和重复点击只显示最后目标，过期资源释放', as
     h.requests[1].resolve({name:'arena'});await last;
     h.requests[0].resolve({name:'shop'});await Promise.all([first,duplicate]);
     assert.deepEqual(h.pages.map(p=>p.name),['arena']);assert.deepEqual(h.selected,[3]);
+    h.composition.dispose();
     h.host.onDestroy();assert.equal(h.requests[1].scope.disposed,true);
 });
 
@@ -223,13 +225,13 @@ test('新页失败保留当前页，销毁宿主后迟到完成不能创建页�
     const failed=h.host.switchTab(0);h.requests[1].reject(new Error('offline'));await failed;
     assert.equal(h.pages[0].destroyed,false);assert.equal(h.host.currentTab,3);
     // 迟到的那次也走已开放的商店格（locked 不发请求 ⇒ 断不到「迟到完成」）
-    const late=h.host.switchTab(0);h.host.onDestroy();h.requests[2].resolve({name:'store'});await late;
+    const late=h.host.switchTab(0);h.composition.dispose();h.host.onDestroy();h.requests[2].resolve({name:'store'});await late;
     assert.equal(h.pages.length,1);assert.equal(h.requests[2].scope.disposed,true);
 });
 
 
 test('真实世界按钮取消未完成切页，迟到页不能覆盖世界高亮', async () => {
-    const h = harness(); h.host.defaultTab = 3; h.host.onLoad();
+    const h = harness(); h.host.defaultTab = 3; h.host.onLoad(); h.composition.start();
     h.clickWorld();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(h.requests[0].scope.disposed, true);
@@ -238,12 +240,13 @@ test('真实世界按钮取消未完成切页，迟到页不能覆盖世界高�
     assert.deepEqual(h.pages, []);
     assert.deepEqual(h.selected, [6]);
     assert.equal(h.worldOpened, true);
+    h.composition.dispose();
     h.host.onDestroy();
 });
 
 test('首屏失败或被另一前台切页取消后不弹首充、不重新派发预热', async () => {
     for (const cancelled of [false, true]) {
-        const h = harness(); h.host.defaultTab = 3; h.host.onLoad();
+        const h = harness(); h.host.defaultTab = 3; h.host.onLoad(); h.composition.start();
         const other = cancelled ? h.host.switchTab(0) : null;
         if (cancelled) h.requests[0].resolve({ name: 'late-arena' });
         else h.requests[0].reject(new Error('offline'));
@@ -252,6 +255,7 @@ test('首屏失败或被另一前台切页取消后不弹首充、不重新派�
         assert.equal(h.firstRechargeChecks, 0);
         assert.equal(h.warmups, 0);
         if (other) { h.requests[1].resolve({ name: 'store' }); await other; }
+        h.composition.dispose();
         h.host.onDestroy();
     }
 });
@@ -262,7 +266,7 @@ test('首屏 ready Promise 在默认页首次 ready 并渲染一帧后 resolve',
     h.host.defaultTab = 3;
     let resolved = false;
     void h.host.whenFirstScreenReady.then(() => { resolved = true; });
-    h.host.onLoad();
+    h.host.onLoad(); h.composition.start();
     const task = h.host.switchTab(3);
     h.requests[0].resolve({ name: 'arena' });
     await task;
@@ -272,6 +276,7 @@ test('首屏 ready Promise 在默认页首次 ready 并渲染一帧后 resolve',
     for (const callback of h.scheduled) callback();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(resolved, true, '引擎渲染一帧后首屏 Promise resolve');
+    h.composition.dispose();
     h.host.onDestroy();
 });
 
@@ -281,10 +286,11 @@ test('首屏 ready 信号丢失时兜底回调强制 resolve，避免永久卡�
     h.host.defaultTab = 3;
     let resolved = false;
     void h.host.whenFirstScreenReady.then(() => { resolved = true; });
-    h.host.onLoad();
+    h.host.onLoad(); h.composition.start();
     h.scheduled[0]();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(resolved, true, '兜底回调应强制结束首屏等待');
+    h.composition.dispose();
     h.host.onDestroy();
 });
 
@@ -296,6 +302,7 @@ test('重复点击已打开世界不暂停后台下载，初始化在途时合�
     const pauses = h.pauses, warmups = h.warmups;
     await h.host.switchTab(6); h.fireAfterDraw();
     assert.equal(h.pauses, pauses); assert.equal(h.warmups, warmups);
+    h.composition.dispose();
     h.host.onDestroy();
     let finish: () => void = () => {};
     const gate = new Promise<void>(resolve => { finish = resolve; });
@@ -305,5 +312,5 @@ test('重复点击已打开世界不暂停后台下载，初始化在途时合�
     try {
         assert.equal(pending.worldOpenCalls, 1);
         assert.equal(pending.warmups, 0, '世界初始化中不启动后台下载');
-    } finally { finish(); await Promise.all([first, second]); pending.host.onDestroy(); }
+    } finally { finish(); await Promise.all([first, second]); pending.composition.dispose(); pending.host.onDestroy(); }
 });

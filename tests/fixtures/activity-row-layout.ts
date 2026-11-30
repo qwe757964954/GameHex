@@ -5,7 +5,7 @@
  * `cc.Layout`，`LayerActivityLayout` 不再导出这些常量；测试保留同一组权威数值，
  * 只用于验证 FGUI → Cocos 坐标换算与 Layout 结果对拍，不参与运行时。
  */
-import { fguiTopLeftToCocos, rewardNumLayout } from '../../assets/script/app/activity/LayerActivityLayout';
+import { fguiTopLeftToCocos, rewardNumLayout } from './activity-layout';
 
 export const ACTIVITY_ROW_WIDTH = 679;
 export const ACTIVITY_ROW_HEIGHT = 190;

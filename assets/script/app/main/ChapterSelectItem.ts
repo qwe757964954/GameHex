@@ -4,24 +4,13 @@ import type { IChapterSelectRow } from '../territory/model/ChapterSelectRows';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 状态块文字色（照效果图）：金黄块压米白字会糊成一团 ⇒ 用深棕；苔绿块用米白。
- * `Label.color` 的 setter 是逐通道 `set()` 复制，不会把这两个常量实例共享出去。
- */
+/** 状态块文字色：金黄块用深棕字，绿块用米白字（Label.color 是复制，不共享实例）。 */
 const STATUS_INK_GOLD = new Color(92, 56, 28, 255);
 const STATUS_INK_GREEN = new Color(255, 248, 228, 255);
 
 /**
- * 「章节选择」弹窗里的一行（`ChapterSelectPanel` 的列表模板，代码 clone 后逐行渲染）。
- *
- * 三套外观（切图来自 `image/chapter-select`，2x 出图、九宫格拉伸）：
- * - `locked`：铁灰底板 `row_locked` + 铁灰序号块 `num_block_lock` + 挂锁，**不显示百分比**；
- * - `progress`：米黄底板 `row_base` + 木质序号块 + 苔绿状态块 `status_green` + 百分比；
- * - `cleared`：同 `progress`，状态块换成金黄 `status_gold`。
- * 当前章节额外套一层金色高亮环 `row_current_ring`（中间透明，叠在行最上层不挡内容）。
- *
- * 行点击由 `ChapterSelectPanel` 在 clone 后统一绑（模板自己不订阅），
- * 避免同一份事件在复制出来的每个实例里各绑一遍。
+ * 「章节选择」弹窗的一行（列表模板，由面板 clone 后渲染）：锁定 / 进行中 / 已通关三套切图，
+ * 当前章叠金色高亮环；行点击由面板统一绑，模板不自己订阅。
  */
 @ccclass('ChapterSelectItem')
 export class ChapterSelectItem extends Component {
@@ -86,7 +75,6 @@ export class ChapterSelectItem extends Component {
         if (locked) return;
         const cleared = row.state === CHAPTER_SELECT_STATE.cleared;
         this.statusBg.spriteFrame = cleared ? this.statusGoldFrame : this.statusGreenFrame;
-        // 效果图：金块上是深棕字（米白在金黄底上糊成一团），绿块上是米白字
         const ink = cleared ? STATUS_INK_GOLD : STATUS_INK_GREEN;
         this.percentLabel.color = ink;
         this.completeLabel.color = ink;

@@ -158,7 +158,7 @@ test('集火按钮随地图缩放并留在原层（不再单独抬顶），归�
 });
 
 test('集火按钮在 prefab 上挂野怪激活 Spine：点击区仍是 150×42，文字压在特效之上', () => {
-    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/game/ZCGameHex.prefab', 'utf8')) as any[];
+    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/ZCGameHex.prefab', 'utf8')) as any[];
     const nodeIndex = prefab.findIndex((o: any) => o?.__type__ === 'cc.Node' && o._name === 'MonsterFocus');
     assert.ok(nodeIndex >= 0, 'prefab 里要有 MonsterFocus 节点');
     const node = prefab[nodeIndex];

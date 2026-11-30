@@ -2,7 +2,7 @@ import type { ZCCardRarity } from './ZCCombatCatalog';
 import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 import type { RankSeatProfiles } from './ZCRankBoard';
 
-/** 统计页可切换的两列口径：造成伤害 / 承受伤害。*/
+/** 战斗统计面板支持的统计维度：造成伤害与承受伤害。 */
 export type ZCDamageStatsMetric = 'damage' | 'taken';
 
 /**
@@ -23,16 +23,13 @@ export interface IZCDamageStatsUnit {
     readonly damage: number;
     readonly damageTaken: number;
     /**
-     * 这张卡在**所属席位卡组里的下标**（0 起）；缺省 / 负数 = 不在卡组
-     * （波次怪、中立怪、目录外单位）。
-     *
-     * 唯一的用途是「初始顺序」：进局时全员的数值都还是 0，此时按阵容序排列
-     * （见 {@link compareDamageStatsRows}），而不是按首次产生伤害的先后乱序。
+     * 卡牌在对应席位卡组中的排列下标（从 0 开始），负数表示非阵容单位（如波次怪、中立野怪）。
+     * 用于战斗尚无数据产生时保持按阵容默认顺序展示。
      */
     readonly deckOrder?: number;
 }
 
-/** 左右两列（我方 / 敌方）与各自的分母（该席位**全队合计**）。*/
+/** 统计弹窗左右两列展示数据及各自全队累计分母。 */
 export interface IZCDamageStatsColumns {
     readonly own: readonly IZCDamageStatsUnit[];
     readonly enemy: readonly IZCDamageStatsUnit[];
@@ -43,11 +40,7 @@ export interface IZCDamageStatsColumns {
 }
 
 /**
- * 统计弹窗的席位上下文：敌方头像栏 + 默认选中。
- *
- * 由运行期/结算控制器随本局 `seatProfiles` 一起交出（`RankSeatProfiles` 是
- * 「席位 → 名字 / 头像」的唯一真源，排行榜与 HUD 用的是同一份）；缺省 ⇒ 弹窗不画头像栏、
- * 敌方列退回「全部敌方合并」的老口径。
+ * 统计弹窗的席位上下文配置，包含敌方头像栏与默认选中席位；缺省时隐藏头像栏并合并展示全部敌方单位。
  */
 export interface IZCDamageStatsSeats {
     /** 本局参赛席位（`ZCGameModel.owners`，含玩家自己那一席）。*/
@@ -59,11 +52,8 @@ export interface IZCDamageStatsSeats {
 export const ZC_DAMAGE_STATS_MIN_BAR_RATIO = 0.02;
 
 /**
- * 行进度条比例 = 本行数值 ÷ 本列合计 ⇒ **占全队总量的占比**（11-24 用户口径）。
- *
- * 不是「按列内最大值发条」：那样第一名永远满格，看不出它到底占了全队多少。
- * 正数但占比过小时抬到 {@link ZC_DAMAGE_STATS_MIN_BAR_RATIO}，保证非零可见；
- * 分母为 0（开局全 0、单人局）⇒ 条全空。
+ * 计算单张卡进度条占比，取本行数值占所在列全队合计的比例。
+ * 正数值占比过小时抬升至 ZC_DAMAGE_STATS_MIN_BAR_RATIO 以保持可见，合计为 0 时返回 0。
  */
 export function damageStatsBarRatio(value: number, total: number): number {
     const sum = normalize(total);
@@ -83,14 +73,8 @@ export function isDeckStatsUnit(unit: IZCDamageStatsUnit): boolean {
 }
 
 /**
- * 排序口径：当前页签数值降序 → 阵容序升序 → 席位序 → 卡 id。
- *
- * 2026-11-24 需求：「进局默认按阵容排序，等战斗开始拿到实际数据再按数值降序」。
- * 这两段不需要一个「阶段开关」——开局所有行都是 0，数值比较全等，自然落到第二关键字
- * = 阵容序；一旦有人打出伤害，高数值的行就浮到上面，同数值的行仍按阵容序稳定排列
- * （不稳定会让虚拟列表每帧重排、行闪烁）。
- *
- * 不在阵容里的行（波次怪等）没有阵容下标，排在所有阵容卡之后，靠席位序 / 卡 id 收敛。
+ * 统计行排序规则：当前统计值降序、阵容顺序升序、席位顺序、卡牌编号升序。
+ * 开局全员数值为 0 时自然按阵容先后稳定排列；产生伤害后自动按高数值上浮，同值行保持阵容与编号顺序稳定，防止列表刷新闪烁。
  */
 export function compareDamageStatsRows(
     metric: ZCDamageStatsMetric,
@@ -107,14 +91,10 @@ export function compareDamageStatsRows(
 }
 
 /**
- * 按当前页签把单位分到我方 / 敌方，并各自按 {@link compareDamageStatsRows} 排序。
+ * 按指定维度拆分我方与敌方统计行并排序。
+ * 阵容内卡牌即使尚无数值也始终展示；阵容外单位仅在当前维度有数据时收录。
  *
- * 收行口径（改过，别照抄旧注释）：**阵容内的卡一律保留**（含 0 伤害 / 0 承伤），
- * 阵容外的单位仍只在当前页签有数据时才出现 —— 否则开局面板是空的（11-24 现场：
- * 玩家打开统计面板，我方一栏什么都没有，得等第一波伤害才慢慢长出来）。
- *
- * @param enemyOwner 只收这一席的敌方行（头像栏选中的那一方）；
- *                   缺省 `null` = 全部非玩家席位合并（无席位上下文的旧调用方）。
+ * @param enemyOwner 指定过滤的敌方席位；传 null 时合并统计全部非玩家席位
  */
 export function buildDamageStatsColumns(
     units: readonly IZCDamageStatsUnit[],
@@ -162,7 +142,7 @@ export function enemyOwnersOf(
     return result;
 }
 
-/** 默认选中的敌方 = 席位序最小的那一方（需求原话「默认选中 1 个 id 小的敌方」）；没有敌方 ⇒ `null`。*/
+/** 返回席位序最小的活跃敌方作为默认选中席位，无敌方时返回 null。 */
 export function defaultEnemyOwner(
     units: readonly IZCDamageStatsUnit[],
     owners?: readonly ZCOwner[],
@@ -181,7 +161,7 @@ function deckRankOf(unit: IZCDamageStatsUnit): number {
     return order < 0 ? Number.MAX_SAFE_INTEGER : order;
 }
 
-/** 席位序（`player` → `enemy` → `enemy2` → `enemy3`）；未知席位排最后。*/
+/** 获取席位固定排序权重，未知席位排在末尾。 */
 function seatRankOf(owner: ZCOwner): number {
     const index = ZC_OWNER_ORDER.indexOf(owner);
     return index < 0 ? ZC_OWNER_ORDER.length : index;

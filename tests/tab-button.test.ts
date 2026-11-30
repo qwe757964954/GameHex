@@ -345,7 +345,6 @@ test('C1b 七格红点抬到 `BottomNav` 末尾的 RedDotLayer：保留世界坐
         if (name === '../common/TabButton') return { TabButton: FakeTabButton };
         if (name === './MainTabItems') return { mainTabItem: () => undefined };
         if (name === './MainTabModel') return { isMainTabLocked: () => false, MainTab: { Role: 2, Territory: 3 } };
-        if (name === '../../framework/ui/ViewLifecycle') return { VIEW_LIFECYCLE: 'view-lifecycle' };
         if (name === './MainTabEvents') return { MainTabEvent: { Select: 'select', Warmup: 'warmup' } };
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { emit: () => {} } } };
         throw new Error(`Unexpected import: ${name}`);

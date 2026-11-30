@@ -8,7 +8,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 
 const MAIN_ROOT_URL = 'ui/main/MainRoot';
 
-function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {}) {
+function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; beforeLoad?: () => Promise<void> } = {}) {
     const events: Array<{ event: string; payload: unknown }> = [];
     const bus = new EventMgr();
     const emit = bus.emit.bind(bus);
@@ -20,6 +20,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
     let coverReleased = false;
     let warmupActivated = 0;
     let mainDestroyed = false;
+    let compositionDisposes = 0;
     let opacityAtMount = -1;
     const hostNode = { name: 'host' };
     const hostChildren: unknown[] = [{}, {}];
@@ -45,6 +46,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
     }
 
     const mainNode = {
+        get isValid() { return !mainDestroyed; },
         getComponent: (type: unknown) => type === UIOpacity ? mainOpacity : new MockTabHost(),
         addComponent: (type: new () => UIOpacity) => (mainOpacity = new type()),
         setParent(parent: unknown): void { opacityAtMount = mainOpacity?.opacity ?? 255; parents.push(parent); },
@@ -60,6 +62,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
         load: (path: string, type: unknown) => {
             loads.push({ path, type: (type as { name?: string }).name ?? '' });
             if (overrides.loadError) return Promise.reject(overrides.loadError);
+            if (overrides.beforeLoad) return overrides.beforeLoad().then(() => new Prefab(path));
             return Promise.resolve(new Prefab(path));
         },
     };
@@ -69,6 +72,8 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
         console: { warn() {}, log() {}, error() {} },
         Error,
         require(name: string) {
+            if (name.endsWith('/AudioMgr')) return { AudioMgr: { instance: { playMusic() {}, stopMusic() {} } } };
+            if (name.endsWith('/ResConst')) return { GAME_AUDIO: { chapterMusic: 'chapter' } };
             if (name.endsWith('/EventMgr')) return { EventMgr: { instance: bus } };
             if (name.endsWith('/MainLoadingEvents')) return require('../assets/script/app/main/MainLoadingEvents');
             if (name === 'cc') {
@@ -91,6 +96,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
                         protected get sessionAssets(): unknown { return {}; }
                         protected get host(): unknown { return hostNode; }
                         protected releaseResourceScope(): void {}
+                        protected onDestroy(): void {}
                         log(): void {}
                         error(): void {}
                     },
@@ -99,7 +105,10 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
             if (name.endsWith('/LaunchProgressUI')) {
                 return { LaunchProgressUI: { ensure: () => (overrides.noCover ? null : cover) } };
             }
-            if (name.endsWith('/MainTabsComposition')) return { MainTabsComposition: class { dispose() {} } };
+            if (name.endsWith('/MainTabsComposition')) return { MainTabsComposition: class {
+                start() { assert.deepEqual(parents, [hostNode], '挂载后才能启动主界面组合'); }
+                dispose() { compositionDisposes++; }
+            } };
             if (name.endsWith('/MainTabHost')) {
                 return { MainTab: { Territory: 3, World: 6 }, MainTabHost: MockTabHost };
             }
@@ -129,6 +138,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error } = {})
         get warmupActivated() { return warmupActivated; },
         get coverReleased() { return coverReleased; },
         get mainDestroyed() { return mainDestroyed; },
+        get compositionDisposes() { return compositionDisposes; },
         get mainOpacity() { return mainOpacity?.opacity ?? 255; },
         get opacityAtMount() { return opacityAtMount; },
     };
@@ -179,6 +189,32 @@ test('取消后首屏 ready 不发布完成事件，迟到 rejection 不发布�
         if (reject) await assert.rejects(preload, /late failure/); else await preload;
         assert.equal(h.events.length, eventCount);
         assert.equal(h.mainDestroyed, true);
+    }
+
+    let rejectOldLoad!: (error: Error) => void;
+    const oldLoad = new Promise<void>((_resolve, reject) => { rejectOldLoad = reject; });
+    let loadCount = 0;
+    const h = loadProcedure({ beforeLoad: () => ++loadCount === 1 ? oldLoad : Promise.resolve() });
+    const oldContext = { resources: new ResourceScope('old-main'), cancelled: false };
+    const previous = h.procedure.onPreload({}, oldContext);
+    const failure = assert.rejects(previous, /old load failed/);
+    oldContext.cancelled = true;
+    oldContext.resources.dispose();
+    h.procedure.onPreloadCancelled();
+    const newContext = { resources: new ResourceScope('new-main'), cancelled: false };
+    const next = h.procedure.onPreload({}, newContext);
+    try {
+        await new Promise<void>(resolve => setImmediate(resolve));
+        assert.deepEqual(h.parents, [h.hostNode], '新 MainRoot 已挂载');
+        rejectOldLoad(new Error('old load failed'));
+        await failure;
+        assert.equal(h.mainDestroyed, false, '旧预加载迟到的失败不能拆除新 MainRoot');
+        assert.equal(h.events.some(({ event }) => event === 'main-loading:failed'), false);
+        h.readyResolve();
+        await next;
+    } finally {
+        h.procedure.onDestroy();
+        newContext.resources.dispose();
     }
 });
 
@@ -264,4 +300,18 @@ test('战斗返回预加载取消或失败后，不会露出未就绪的 MainRoo
         assert.equal(h.mainOpacity, 0);
         assert.equal(h.warmupActivated, 0);
     }
+});
+
+test('管理器销毁主流程时释放组合，首屏尚未落定也不会留下页面', async () => {
+    const h = loadProcedure();
+    const preparing = h.procedure.onPreload();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.parents, [h.hostNode]);
+    h.procedure.onDestroy();
+    assert.equal(h.compositionDisposes, 1);
+    assert.equal(h.mainDestroyed, true);
+    h.readyResolve();
+    await preparing;
+    assert.equal(h.compositionDisposes, 1);
+    assert.deepEqual(h.events.map(({ payload }) => (payload as { ratio: number }).ratio), [0, 0.3]);
 });

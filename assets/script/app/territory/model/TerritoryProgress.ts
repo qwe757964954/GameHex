@@ -457,9 +457,10 @@ export class TerritoryProgress {
     }
 
     toJSON(): TerritoryProgressData {
-        const explorations: TerritoryActiveExploration[] = [];
-        for (let i = 0; i < this.activeExplorations.length; i++) {
-            const item = this.activeExplorations[i];
+        const active = this.activeExplorations;
+        const explorations: TerritoryExploration[] = [];
+        for (let i = 0; i < active.length; i++) {
+            const item = active[i];
             explorations.push({
                 ...item,
                 cells: Array.from(item.cells),

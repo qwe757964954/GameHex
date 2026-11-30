@@ -598,7 +598,7 @@ test('对局全程不挂翻转材质：底图 customMaterial 恒为 null，视�
 // ── 地面光斑：抬起时点亮并钉在原格，复位即熄灭 + 摘材质 ───────────────────────
 
 test('GroundGlow 在底图之上绘制，开口边的半透明光不会被底图遮住', () => {
-    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/game/ZCGameHex.prefab', 'utf8')) as
+    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/ZCGameHex.prefab', 'utf8')) as
         Array<{ __type__?: string; _name?: string; _children?: Array<{ __id__: number }> }>;
     const root = prefab.find((entry) => entry.__type__ === 'cc.Node' && entry._name === 'ZCGameHex');
     const children = root?._children?.map(({ __id__ }) => prefab[__id__]._name);

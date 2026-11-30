@@ -24,21 +24,15 @@ import {
     type ILeagueMgrTexts,
     type ILeagueMgrView,
 } from './LeagueTable';
-import {
-    LEAGUE_HALL_ID_PREFIX,
-    LEAGUE_HALL_WX_PREFIX,
-    LEAGUE_MGR_TITLE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_OFFLINE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
 
 const { ccclass, property } = _decorator;
 
 /** 文案前缀（`idPrefix` / `contactPrefix` 与大厅头部同源）。 */
 const MGR_TEXTS: ILeagueMgrTexts = {
-    idPrefix: LEAGUE_HALL_ID_PREFIX,
-    contactPrefix: LEAGUE_HALL_WX_PREFIX,
+    idPrefix: LEAGUE_TEXTS.hall.idPrefix,
+    contactPrefix: LEAGUE_TEXTS.hall.wxPrefix,
 };
 
 @ccclass('LeagueMgrPage')
@@ -186,7 +180,7 @@ export class LeagueMgrPage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_MGR_TITLE;
+        return LEAGUE_TEXTS.mgr.title;
     }
 
     /** 数据端口（单测 / 探针可换成内存桩）。 */
@@ -327,7 +321,7 @@ export class LeagueMgrPage extends PopupBase {
     private async sendQuickJoin(quick: boolean): Promise<void> {
         const result: LeagueRequestResult = await this.repository.setQuickJoin(quick, this);
         if (result === 'ok') return;
-        FW.showTip(result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED);
+        FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     // 杂项

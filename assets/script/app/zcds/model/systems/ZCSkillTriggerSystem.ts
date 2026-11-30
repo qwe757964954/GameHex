@@ -119,73 +119,232 @@ export function lowHpGuardStatusId(reducePct: number, seconds: number): string {
     return `__lowhp:${reducePct.toFixed(4)}:${seconds.toFixed(2)}__`;
 }
 
+const SKILL_LANE = {
+    None: 0,
+    TeamBuff: 1 << 0,
+    SelfCast: 1 << 1,
+    CounterBuff: 1 << 2,
+    SelfAura: 1 << 3,
+    Bolt: 1 << 4,
+    Chain: 1 << 5,
+    Summon: 1 << 6,
+    Roar: 1 << 7,
+    Storm: 1 << 8,
+    RayBeam: 1 << 9,
+    FireZone: 1 << 10,
+    DashChain: 1 << 11,
+    Trap: 1 << 12,
+    SplashShot: 1 << 13,
+    WindShot: 1 << 14,
+    MissileBarrage: 1 << 15,
+    Burst: 1 << 16,
+    Venom: 1 << 17,
+    FanSweep: 1 << 18,
+    ChargeShield: 1 << 19,
+    RandomStrike: 1 << 20,
+    BlinkStrike: 1 << 21,
+    SingleStrike: 1 << 22,
+    LegacyDash: 1 << 23,
+    Secondary: 1 << 24,
+    LowHpGuard: 1 << 25,
+} as const;
+
+const LANE_PARAM_PREFIXES: ReadonlyArray<readonly [string, number]> = [
+    ['teamBuff', SKILL_LANE.TeamBuff],
+    ['selfCast', SKILL_LANE.SelfCast],
+    ['counter', SKILL_LANE.CounterBuff],
+    ['aura', SKILL_LANE.SelfAura],
+    ['bolt', SKILL_LANE.Bolt],
+    ['chain', SKILL_LANE.Chain],
+    ['summon', SKILL_LANE.Summon],
+    ['roar', SKILL_LANE.Roar],
+    ['storm', SKILL_LANE.Storm],
+    ['ray', SKILL_LANE.RayBeam],
+    ['fire', SKILL_LANE.FireZone],
+    ['dashChain', SKILL_LANE.DashChain],
+    ['trap', SKILL_LANE.Trap],
+    ['shot', SKILL_LANE.SplashShot],
+    ['splash', SKILL_LANE.SplashShot],
+    ['wind', SKILL_LANE.WindShot],
+    ['barrage', SKILL_LANE.MissileBarrage],
+    ['burst', SKILL_LANE.Burst],
+    ['venom', SKILL_LANE.Venom],
+    ['fan', SKILL_LANE.FanSweep],
+    ['charge', SKILL_LANE.ChargeShield],
+    ['strike', SKILL_LANE.RandomStrike],
+    ['blink', SKILL_LANE.BlinkStrike],
+    ['single', SKILL_LANE.SingleStrike],
+    ['dash', SKILL_LANE.LegacyDash],
+    ['secondary', SKILL_LANE.Secondary],
+    ['lowHp', SKILL_LANE.LowHpGuard],
+];
+
+const FROZEN_PARAM_LANE_CACHE = new WeakMap<object, number>();
+
+function laneMaskForParamKey(key: string): number {
+    for (let i = 0; i < LANE_PARAM_PREFIXES.length; i += 1) {
+        const entry = LANE_PARAM_PREFIXES[i];
+        if (key.startsWith(entry[0])) return entry[1];
+    }
+    return SKILL_LANE.None;
+}
+
+function computeSkillLaneMask(params: Readonly<Record<string, number>> | undefined): number {
+    if (!params) return SKILL_LANE.None;
+    if (Object.isFrozen(params)) {
+        const cached = FROZEN_PARAM_LANE_CACHE.get(params);
+        if (cached !== undefined) return cached;
+    }
+    let mask: number = SKILL_LANE.None;
+    for (const key in params) {
+        if (Object.prototype.hasOwnProperty.call(params, key)) {
+            mask |= laneMaskForParamKey(key);
+        }
+    }
+    if (Object.isFrozen(params)) {
+        FROZEN_PARAM_LANE_CACHE.set(params, mask);
+    }
+    return mask;
+}
+
 export class ZCSkillTriggerSystem {
     static tick(state: ZCSnapshot, dt: number, context: IZCSkillTriggerContext): void {
         if (!state.units.length) return;
         const now = state.elapsedSeconds;
         let statusChanged = false;
+        let gateUnit: ZCUnitState = null!;
+        let gateRadius = 150;
+        let gateMode: number | undefined;
+        let checkedRelease = false;
+        let releaseValue = true;
+        // 整帧共享两个闸门访问器，消除逐单位每拍新建闭包的 GC 压力
+        const getRelease = (): boolean => {
+            if (!checkedRelease) {
+                checkedRelease = true;
+                releaseValue = context.inAttackRange ? context.inAttackRange(gateUnit) : true;
+            }
+            return releaseValue;
+        };
+        const getSkillGate = (): boolean => {
+            if (context.selectSkillTarget) {
+                const scale = Math.max(1e-6, context.distanceScale ?? 1);
+                return Boolean(context.selectSkillTarget(gateUnit, gateRadius * scale, gateMode));
+            }
+            return getRelease();
+        };
+
         for (const unit of state.units) {
             if (unit.battleState === 'dead' || unit.hp <= 0) continue;
             const runtime = context.runtimeOf(unit);
             const params = runtime?.parameters;
-            let checkedRelease = false;
-            let releaseValue = true;
-            const getRelease = (): boolean => {
-                if (!checkedRelease) {
-                    checkedRelease = true;
-                    releaseValue = context.inAttackRange ? context.inAttackRange(unit) : true;
-                }
-                return releaseValue;
-            };
-            const checkSkillGate = (radiusTable: number, mode?: number): boolean => {
-                if (context.selectSkillTarget) {
-                    const scale = Math.max(1e-6, context.distanceScale ?? 1);
-                    return Boolean(context.selectSkillTarget(unit, radiusTable * scale, mode));
-                }
-                return getRelease();
-            };
+            gateUnit = unit;
+            checkedRelease = false;
+            releaseValue = true;
 
             if (this.applyPassiveStatus(state, unit, runtime, context)) statusChanged = true;
             this.applyHpRegen(unit, dt, now, context);
             if (this.applyTeamAura(state, unit, runtime, context)) statusChanged = true;
 
-            if (this.applyTeamBuff(state, unit, params, now, context)) statusChanged = true;
-            if (this.applySelfCast(state, unit, params, now, context)) statusChanged = true;
-            if (this.applyCounterBuff(state, unit, params, now, context)) statusChanged = true;
-            const auraRadius = params ? (params.auraTriggerRange || params.auraRadius || 100) : 100;
-            if (this.applySelfAura(state, unit, params, now, context, () => checkSkillGate(auraRadius, params?.auraTargetMode))) statusChanged = true;
+            const laneMask = computeSkillLaneMask(params);
+            if (laneMask !== SKILL_LANE.None) {
+                if ((laneMask & SKILL_LANE.TeamBuff) !== 0 && this.applyTeamBuff(state, unit, params, now, context)) {
+                    statusChanged = true;
+                }
+                if ((laneMask & SKILL_LANE.SelfCast) !== 0 && this.applySelfCast(state, unit, params, now, context)) {
+                    statusChanged = true;
+                }
+                if ((laneMask & SKILL_LANE.CounterBuff) !== 0 && this.applyCounterBuff(state, unit, params, now, context)) {
+                    statusChanged = true;
+                }
+                if ((laneMask & SKILL_LANE.SelfAura) !== 0) {
+                    gateRadius = params ? (params.auraTriggerRange || params.auraRadius || 100) : 100;
+                    gateMode = params?.auraTargetMode;
+                    if (this.applySelfAura(state, unit, params, now, context, getSkillGate)) statusChanged = true;
+                }
+                if ((laneMask & SKILL_LANE.Bolt) !== 0) {
+                    gateRadius = params?.boltRadius ?? 150;
+                    gateMode = params?.boltTargetMode;
+                    this.applyBoltStrike(unit, params, now, context, getSkillGate);
+                }
+                if ((laneMask & SKILL_LANE.Chain) !== 0) {
+                    this.applyChainLightning(unit, params, now, context, getRelease);
+                }
+                if ((laneMask & SKILL_LANE.Summon) !== 0) {
+                    this.applySummonUnit(unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.Roar) !== 0) {
+                    this.applyRoar(unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.Storm) !== 0) {
+                    this.applyStorm(unit, params, now, context, getRelease);
+                }
+                if ((laneMask & SKILL_LANE.RayBeam) !== 0) {
+                    this.applyRayBeam(unit, params, now, context, getRelease);
+                }
+                if ((laneMask & SKILL_LANE.FireZone) !== 0) {
+                    this.applyFireZone(unit, params, now, context, getRelease);
+                }
+                if ((laneMask & SKILL_LANE.DashChain) !== 0) {
+                    this.applyDashChain(state, unit, params, now, dt, context);
+                }
+                if ((laneMask & SKILL_LANE.Trap) !== 0) {
+                    this.applyTrap(unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.SplashShot) !== 0) {
+                    gateRadius = params?.shotRadius ?? params?.splashRadius ?? 150;
+                    gateMode = params?.shotTargetMode ?? params?.splashTargetMode;
+                    this.applySplashShot(unit, params, now, context, getSkillGate);
+                }
+                if ((laneMask & SKILL_LANE.WindShot) !== 0) {
+                    this.applyWindShot(unit, params, now, context, getRelease);
+                }
+                if ((laneMask & SKILL_LANE.MissileBarrage) !== 0) {
+                    this.applyMissileBarrage(unit, params, now, context, getRelease);
+                }
+                if ((laneMask & SKILL_LANE.Burst) !== 0) {
+                    this.applyBurstSkill(unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.Venom) !== 0) {
+                    this.applyBurstSkill(unit, params, now, context, 'venom');
+                }
+                if ((laneMask & SKILL_LANE.FanSweep) !== 0) {
+                    this.applyFanSweep(unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.ChargeShield) !== 0) {
+                    this.applyChargeShield(state, unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.RandomStrike) !== 0) {
+                    gateRadius = params?.strikeRadius ?? 300;
+                    gateMode = params?.strikeTargetMode;
+                    this.applyRandomStrike(state, unit, params, now, context, getSkillGate, runtime);
+                }
+                if ((laneMask & SKILL_LANE.BlinkStrike) !== 0) {
+                    gateRadius = params?.blinkSearchRadius ?? 300;
+                    gateMode = params?.blinkTargetMode;
+                    this.applyBlinkStrike(state, unit, params, now, context, runtime, getSkillGate);
+                }
+                if ((laneMask & SKILL_LANE.SingleStrike) !== 0) {
+                    this.applySingleStrike(state, unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.LegacyDash) !== 0) {
+                    this.applyLegacyDash(state, unit, params, now, context);
+                }
+                if ((laneMask & SKILL_LANE.Secondary) !== 0) {
+                    gateRadius = params?.secondaryRadius ?? params?.fanRadius ?? 150;
+                    gateMode = params?.secondaryTargetMode;
+                    this.advanceSecondary(unit, params, now, context, getSkillGate);
+                }
+                if ((laneMask & SKILL_LANE.LowHpGuard) !== 0 && this.applyLowHpGuard(state, unit, params, now, context)) {
+                    statusChanged = true;
+                }
+            }
 
-            const boltRadius = params?.boltRadius ?? 150;
-            this.applyBoltStrike(unit, params, now, context, () => checkSkillGate(boltRadius, params?.boltTargetMode));
-            this.applyChainLightning(unit, params, now, context, getRelease);
-            this.applySummonUnit(unit, params, now, context);
-            this.applyRoar(unit, params, now, context);
-            this.applyStorm(unit, params, now, context, getRelease);
-            this.applyRayBeam(unit, params, now, context, getRelease);
-            this.applyFireZone(unit, params, now, context, getRelease);
-            this.applyDashChain(state, unit, params, now, dt, context);
-            this.applyTrap(unit, params, now, context);
-            const shotRadius = params?.shotRadius ?? params?.splashRadius ?? 150;
-            this.applySplashShot(unit, params, now, context, () => checkSkillGate(shotRadius, params?.shotTargetMode ?? params?.splashTargetMode));
-            this.applyWindShot(unit, params, now, context, getRelease);
-            this.applyMissileBarrage(unit, params, now, context, getRelease);
-            this.applyBurstSkill(unit, params, now, context);
-            this.applyBurstSkill(unit, params, now, context, 'venom');
-            this.applyFanSweep(unit, params, now, context);
-            this.applyChargeShield(state, unit, params, now, context);
-            const strikeRadius = params?.strikeRadius ?? 300;
-            this.applyRandomStrike(state, unit, params, now, context,
-                () => checkSkillGate(strikeRadius, params?.strikeTargetMode), runtime);
-            const blinkRadius = params?.blinkSearchRadius ?? 300;
-            this.applyBlinkStrike(state, unit, params, now, context, runtime, () => checkSkillGate(blinkRadius, params?.blinkTargetMode));
-            this.applySingleStrike(state, unit, params, now, context);
-            this.applyLegacyDash(state, unit, params, now, context);
-
-            this.expireShield(unit, now);
-            this.advanceBurst(state, unit, now, context);
-            const secRadius = params?.secondaryRadius ?? params?.fanRadius ?? 150;
-            this.advanceSecondary(unit, params, now, context, () => checkSkillGate(secRadius, params?.secondaryTargetMode));
-            if (this.applyLowHpGuard(state, unit, params, now, context)) statusChanged = true;
+            if (unit.shieldExpireAt != null) {
+                this.expireShield(unit, now);
+            }
+            if ((unit.burstShotsLeft ?? 0) > 0) {
+                this.advanceBurst(state, unit, now, context);
+            }
         }
         if (statusChanged) state.statusEffects = context.statusSystem.exportSnapshot();
     }

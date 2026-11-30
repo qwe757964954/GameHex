@@ -5,50 +5,34 @@ import { HJ_SPRITE_SIMPLE } from './HangArt';
 const { ccclass, property } = _decorator;
 
 /**
- * 「快速征收」按钮（FGUI 挂机包 `按钮_快速征收.xml`，150×68）。
+ * 「快速征收」按钮（蓝湖 218×90）。
  *
- * ## FGUI 的 `免费` 控制器 → 这里的 `renderFree`
- *
- * | FGUI 页 | 语义 | `title` 位置（组件内） | 广告小图标 `n6` |
- * |---|---|---|---|
- * | 0 = 否 | 免费次数**已用完** | `(85,44)` | **显示**（点它能看广告换次数） |
- * | 1 = 是 | 还有免费次数 | `(79,53)` | 隐藏 |
- *
- * 老端 `btn.setSelectedIndex("免费", sweepTimes >= sweepFreeTimes ? 0 : 1)` —— 注意方向：
- * **免费次数用完 → page 0**。别再按「`是` 就是有免费」的顺序写反。
- *
- * ## 花费文案
- *
- * `cost` 的文本 = `x{end × times}`（`end` = 该关单次体力消耗，`times` = 当前倍率）。
- * 服务端按同一口径扣体力，所以这个数字必须跟着倍率走（老端 `refreshBtn` 原注释）。
- *
- * 底图是**实图**（`TY_btn23` → `fd_tab_off`），但文案仍必须另挂 Label 子节点
- * （技能 §10.3：`icon` 与 `title` 在 FGUI 里是两回事，少一个子 Label 就是「空按钮」）。
+ * 按钮内只剩标题；倍率角标 `HangGearSwitch` 由 `HangPage` 作为**兄弟节点**叠在左侧，
+ * 避免嵌套按钮同时吃点击。体力花费/看广告小图标在新版设计里不展示 ⇒ 节点保留在
+ * prefab 里但恒隐藏，`renderCost` / `renderCostIcon` 只更新数据不亮节点。
  */
 @ccclass('HangSweepButton')
 export class HangSweepButton extends Component {
     @property({ type: Button, tooltip: '整块按钮' })
     button: Button = null;
 
-    @property({ type: Label, tooltip: '「快速征收」（跟随 `免费` 页换位置）' })
+    @property({ type: Label, tooltip: '「快速征收」' })
     title: Label = null!;
 
-    @property({ type: Node, tooltip: '看广告小图标（`免费` = 否 时显示）' })
-    adIcon: Node = null!;
+    @property({ type: Node, tooltip: '看广告小图标（新版设计不展示，恒隐藏）' })
+    adIcon: Node | null = null;
 
-    @property({ type: Sprite, tooltip: '体力图标（`roleProperty.end = 9` ⇒ `图标_体力`）' })
+    @property({ type: Sprite, tooltip: '体力图标（新版设计不展示）' })
     costIcon: Sprite = null!;
 
-    @property({ type: Label, tooltip: '`x10` 形态的花费文案' })
+    @property({ type: Label, tooltip: '体力花费文案（新版设计不展示）' })
     cost: Label = null!;
 
-    @property({ type: RedDot, tooltip: '红点（工程通用红点；截图无红点 ⇒ 默认隐藏）' })
+    @property({ type: RedDot, tooltip: '红点（本轮恒 `false`）' })
     redDot: RedDot = null!;
 
-    /** `title` 在「否」页的位置（组件内相对中心的局部坐标）。 */
-    private static readonly TITLE_POS_NOT_FREE = { x: 10, y: -10 };
-    /** `title` 在「是」页的位置。 */
-    private static readonly TITLE_POS_FREE = { x: 4, y: -19 };
+    /** 标题在按钮内的固定局部坐标（蓝湖 `快速征收` 居中偏右）。 */
+    private static readonly TITLE_POS = { x: 29, y: -1 };
 
     private _onTap: (() => void) | null = null;
 
@@ -66,26 +50,25 @@ export class HangSweepButton extends Component {
     }
 
     /**
-     * 切「免费」页。
+     * 铺免费状态。
      *
-     * @param hasFree 还有免费次数吗（= FGUI page 1 = `是`）
+     * @param _hasFree 还有免费次数吗；新版设计不再移动标题，也不再看广告小图标。
      */
-    renderFree(hasFree: boolean): void {
-        const pos = hasFree ? HangSweepButton.TITLE_POS_FREE : HangSweepButton.TITLE_POS_NOT_FREE;
-        this.title.node.setPosition(pos.x, pos.y, 0);
-        this.adIcon.active = !hasFree;
+    renderFree(_hasFree: boolean): void {
+        this.title.node.setPosition(HangSweepButton.TITLE_POS.x, HangSweepButton.TITLE_POS.y, 0);
+        if (this.adIcon) this.adIcon.active = false;
     }
 
-    /** 铺花费文案（`x10`）。 */
+    /** 铺花费文案（`x10`，节点不显示）。 */
     renderCost(text: string): void {
         this.cost.string = text;
     }
 
-    /** 铺体力图标。 */
+    /** 铺体力图标（节点不显示）。 */
     renderCostIcon(frame: SpriteFrame | null): void {
         this.costIcon.spriteFrame = frame;
         this.costIcon.type = HJ_SPRITE_SIMPLE;
-        this.costIcon.node.active = !!frame;
+        this.costIcon.node.active = false;
     }
 
     /** 红点显隐（本轮恒 `false`）。 */

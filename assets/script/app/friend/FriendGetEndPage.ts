@@ -20,13 +20,8 @@ import type { FriendRequestResult, IFriendRepository, IFriendSnapshot } from './
 import { FriendGetEndRow } from './FriendGetEndRow';
 import { buildFriendRowView, IFriendRowView, pickGetEndRows } from './FriendTable';
 import {
-    FRIEND_BTN_GET_END_ONE_KEY,
-    FRIEND_GET_END_TIMES_TEMPLATE,
     FRIEND_ROW_TEXTS,
-    FRIEND_TIP_GET_MAX,
-    FRIEND_TIP_GET_OK,
-    FRIEND_TIP_OFFLINE,
-    FRIEND_TIP_REQUEST_FAILED,
+    FRIEND_TEXTS,
     formatText,
 } from './FriendTexts';
 
@@ -111,8 +106,8 @@ export class FriendGetEndPage extends PopupBase {
         const snapshot = this.snapshot;
         if (!snapshot) return;
 
-        this.getEndOneKeyLabel.string = FRIEND_BTN_GET_END_ONE_KEY;
-        this.timesLabel.string = formatText(FRIEND_GET_END_TIMES_TEMPLATE, snapshot.leftGetTimes);
+        this.getEndOneKeyLabel.string = FRIEND_TEXTS.buttons.getEndOneKey;
+        this.timesLabel.string = formatText(FRIEND_TEXTS.templates.getEndTimes, snapshot.leftGetTimes);
 
         const data = pickGetEndRows(snapshot.friendRows);
         const views: IFriendRowView[] = [];
@@ -171,18 +166,18 @@ export class FriendGetEndPage extends PopupBase {
     /** 领取某个好友的体力；次数用完时弹提示，不静默返回。 */
     private async onGetEnd(id: string): Promise<void> {
         if (!this.hasLeftGetTimes()) {
-            FW.showTip(FRIEND_TIP_GET_MAX);
+            FW.showTip(FRIEND_TEXTS.tips.getMax);
             return;
         }
-        await this.runRequest(this.repo.getEnd(id, this), FRIEND_TIP_GET_OK);
+        await this.runRequest(this.repo.getEnd(id, this), FRIEND_TEXTS.tips.getOk);
     }
 
     private async onGetEndOneKeyClick(): Promise<void> {
         if (!this.hasLeftGetTimes()) {
-            FW.showTip(FRIEND_TIP_GET_MAX);
+            FW.showTip(FRIEND_TEXTS.tips.getMax);
             return;
         }
-        await this.runRequest(this.repo.getEndOneKey(this), FRIEND_TIP_GET_OK);
+        await this.runRequest(this.repo.getEndOneKey(this), FRIEND_TEXTS.tips.getOk);
     }
 
     /** 表还没读到（`takeEndTimes = 0`）时也算「次数用完」—— 比放过去发一个注定被拒的请求好。 */
@@ -213,11 +208,11 @@ export class FriendGetEndPage extends PopupBase {
         if (!this.alive) return;
 
         if (result === 'offline') {
-            FW.showTip(FRIEND_TIP_OFFLINE);
+            FW.showTip(FRIEND_TEXTS.tips.offline);
             return;
         }
         if (result === 'failed') {
-            FW.showTip(FRIEND_TIP_REQUEST_FAILED);
+            FW.showTip(FRIEND_TEXTS.tips.requestFailed);
             return;
         }
         FW.showTip(okTip);

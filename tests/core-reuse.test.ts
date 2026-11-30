@@ -3,7 +3,6 @@ import test from 'node:test';
 import { toCount, toIdString, toPositiveInt, toText } from '../assets/script/core/value/Coerce';
 import { MS_PER_DAY, TICK_SECONDS, formatHmsMs, pad2, startOfDay, startOfDayMs, toMillis } from '../assets/script/core/time/TimeMs';
 import { clamp01, clamp01Finite, clampUint32, isUint32 } from '../assets/script/core/math/Scalar';
-import { easeOutCubic } from '../assets/script/core/math/Easing';
 import { fguiAnchorToCocos, fguiTopLeftToCocos } from '../assets/script/core/layout/FguiLayout';
 import { asRow, collectParsed, parseRows, parseRowsToMap } from '../assets/script/core/table/RowParse';
 import { parseRewardAmounts } from '../assets/script/core/table/RewardRows';
@@ -48,7 +47,7 @@ test('TimeMs: 常量、toMillis、startOfDay、HMS', () => {
     assert.equal(formatHmsMs(3599999), '01:00:00');
 });
 
-test('Scalar / Easing: NaN 语义与不 clamp 的 easeOutCubic', () => {
+test('Scalar: 数值范围与 NaN 语义', () => {
     assert.equal(clamp01(-1), 0);
     assert.equal(clamp01(2), 1);
     assert.equal(clamp01(0.5), 0.5);
@@ -59,9 +58,6 @@ test('Scalar / Easing: NaN 语义与不 clamp 的 easeOutCubic', () => {
     assert.equal(isUint32(-1), false);
     assert.equal(isUint32(4294967296), false);
     assert.equal(clampUint32(4294967296), 4294967295);
-    assert.equal(easeOutCubic(0), 0);
-    assert.equal(easeOutCubic(0.5), 0.875);
-    assert.equal(easeOutCubic(2), 2);
 });
 
 test('FguiLayout: 左上角与 anchor 换算', () => {

@@ -14,7 +14,7 @@ import test from 'node:test';
  * 全部按**结构事实**断言（不依赖 `cc`），能在 Node 里直接跑。
  */
 const ROOT = join(__dirname, '..');
-const PREFAB = join(ROOT, 'assets/bundles/battle/ui/game/ZCSettlement.prefab');
+const PREFAB = join(ROOT, 'assets/bundles/battle/ui/ZCSettlement.prefab');
 const FRAME_META = join(ROOT, 'assets/bundles/battle/image/settlement/frame.png.meta');
 const FRAME_PNG = join(ROOT, 'assets/bundles/battle/image/settlement/frame.png');
 

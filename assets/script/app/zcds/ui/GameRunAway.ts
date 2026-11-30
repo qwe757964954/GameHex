@@ -67,7 +67,7 @@ export interface GameRunAwayOptions {
  */
 @ccclass('GameRunAway')
 export class GameRunAway extends PopupBase {
-    static prefabPath = 'ui/game/GameRunAway';
+    static prefabPath = 'ui/GameRunAway';
 
     /**
      * 不播统一离场过渡（与 `ZCSettlementPage` 同一条口径，见 `PopupBase.motionEnabled`）。
@@ -114,6 +114,7 @@ export class GameRunAway extends PopupBase {
     private selectedEnemy: ZCOwner | null = null;
     private readonly seatHeads = new Map<ZCOwner, Sprite>();
     private readonly seatRings = new Map<ZCOwner, Node>();
+    private readonly chipOwners = new Map<Node, ZCOwner>();
     private readonly seatFrames = new Map<ZCOwner, SpriteFrame>();
     private readonly iconFrames = new Map<string, SpriteFrame>();
     /** 品级底框（4 张固定图）：行渲染时按 `unit.rarity` 取。*/
@@ -162,11 +163,12 @@ export class GameRunAway extends PopupBase {
         }
 
         if (this.enemySeats && this.seatOwners.length) {
-            // 席位头像是「角色 id → head 表 → 图标名 → 资源」（与 HUD 左侧四行同一口径）；
-            // 直接拼 `icons/head/<id>` 会报 `Bundle resources doesn't contain …`。
+            // 席位头像是「角色 id → head 表 → 图标名 → 资源」（与 HUD 左侧四行同一口径），随本弹窗 resourceScope 释放。
             const owners = this.seatOwners;
+            const headResolver = await HeadArt.loadHeadArtResolver(this.configs);
+            if (!this.isValid || scope.disposed) return;
             const frames = await Promise.all(owners.map(owner =>
-                HeadArt.loadHeadFrame(this.seats?.profiles.get(owner)?.headKey ?? '')));
+                HeadArt.loadHeadFrame(this.seats?.profiles.get(owner)?.headKey ?? '', loadIcon, headResolver)));
             if (!this.isValid || scope.disposed) return;
             owners.forEach((owner, index) => { if (frames[index]) this.seatFrames.set(owner, frames[index]); });
             this.applySeatChips();
@@ -208,6 +210,13 @@ export class GameRunAway extends PopupBase {
         this.metric = metric;
         this.applyTabVisuals();
         this.applyColumns(true);
+    }
+
+    private onSeatChipClicked(button: Button): void {
+        const owner = this.chipOwners.get(button.node);
+        if (owner) {
+            this.selectEnemy(owner);
+        }
     }
 
     /** 点敌方头像：切到该席位（换列 = 换一批行，所以回顶）。*/
@@ -297,7 +306,8 @@ export class GameRunAway extends PopupBase {
             chip.setPosition(-SEAT_CHIP_SIZE / 2 - (owners.length - 1 - index) * step, 0, 0);
             const button = chip.addComponent(Button);
             button.transition = Button.Transition.NONE;
-            chip.on(Button.EventType.CLICK, () => this.selectEnemy(owner));
+            this.chipOwners.set(chip, owner);
+            chip.on(Button.EventType.CLICK, this.onSeatChipClicked, this);
 
             //  选中框画在头像内侧：标题带上下只剩 1~9px，放不下「头像 + 下划线」那种两段式标记。
             const ring = new Node('Ring');
@@ -336,10 +346,12 @@ export class GameRunAway extends PopupBase {
         const host = this.enemySeats;
         if (host) {
             for (const chip of host.children.slice()) {
+                chip.off(Button.EventType.CLICK, this.onSeatChipClicked, this);
                 chip.removeFromParent();
                 chip.destroy();
             }
         }
+        this.chipOwners.clear();
         this.seatHeads.clear();
         this.seatRings.clear();
     }

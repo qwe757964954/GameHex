@@ -122,17 +122,20 @@ test('★★★随机格的银币数字同口径（两条渲染路径不许分�
     assert.match(body, /defaults\?\.staminaCost/, '体力消耗取自 `map.defaults.staminaCost`');
 });
 
-test('★★★站点视图：覆盖色必须排在 `themeLevelBubbleLabel` 之后', () => {
+test('★★★宝箱数字的覆盖色（体力不足染红）作用在 ChestBubbleLabel，颜色没变就不写', () => {
     const source = read(STATION_VIEW_PATH);
     assert.match(source, /readonly levelBubbleTextColor\?: Color;/, '接口缺覆盖色字段');
-    // ⚠️ 不用跨行字面量：这个文件是 CRLF，`'...;\n  //'` 会一个都匹配不上（Python 读会转 LF，
-    //    所以"本地看着没问题"）。改成两次 indexOf，换行符怎么变都不影响。
-    const themeAt = source.indexOf('this.themeLevelBubbleLabel(chest);');
-    assert.ok(themeAt > 0, '没找到气泡文字样式的唯一写入口');
-    const applyAt = source.indexOf('this.badgeLabel.color = bubbleTextColor;', themeAt);
-    assert.ok(applyAt > themeAt, '覆盖要写在 `themeLevelBubbleLabel` 之后（写在前面会被它盖掉）');
-    assert.match(source, /this\.badgeLabel\.color\.equals\(bubbleTextColor\)/,
+    // 2026-11-27 拆出 `ChestBubble` 子树后，宝箱数字有了**自己的** Label —— 覆盖色不再走
+    // `badgeLabel`（那是编号 / PVP 的），也不必再排进 `themeLevelBubbleLabel` 之后。
+    const renderAt = source.indexOf('private renderChestBubble(');
+    assert.ok(renderAt > 0, '没找到宝箱气泡的渲染入口');
+    const applyAt = source.indexOf('this.chestBubbleLabel.color = color;', renderAt);
+    assert.ok(applyAt > renderAt, '覆盖色必须落在宝箱气泡的渲染入口里');
+    assert.match(source, /this\.chestBubbleLabel\.color\.equals\(color\)/,
         '颜色没变就别写（站点每秒重画一次）');
+    // 用完即还原：没有覆盖色的那一帧要写回 prefab 原色（深棕），别把红字带到下一格。
+    assert.match(source, /const color = textColor \?\? this\.defaultChestBubbleTextColor;/,
+        '覆盖色必须能回落到 prefab 原色');
 });
 
 test('★★钱包从模型一路透到地图：少了任何一跳都会静默不变红', () => {

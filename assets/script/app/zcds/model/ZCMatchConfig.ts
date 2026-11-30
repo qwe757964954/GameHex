@@ -2,6 +2,7 @@ import type { IZCBattleBuildingLevels, IZCBattleRates } from '../../battle/Battl
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
     getAllUnitDefinitions, getBondRules, getCounterRules, getEnemyDeck, getPlayerDeck,
+    getZCMineIncomes,
     ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition,
 } from './ZCCombatCatalog';
 import { getPvpRuntimeRules, getZCLegacySkillEffectConfig, ZCRuntimeRules } from './ZCGameRuntimeConfig';
@@ -116,8 +117,18 @@ export interface ZCMatchConfig {
     ownerDecks?: Readonly<Partial<Record<ZCOwner, readonly ZCDeckCard[]>>>;
     /** 服务端开战快照中的建筑等级，与局内建筑品级独立。 */
     ownerBuildingLevels?: Readonly<Partial<Record<ZCOwner, IZCBattleBuildingLevels>>>;
+    /**
+     * 金矿每级产金（`mineLevelUp.digGoldNum`）：卡 id → 等级 → 每次产金数量。
+     *
+     * 和 `ownerBuildingLevels` 配着用：服务端只下发**等级**，本局每次产金数量在这里查；
+     * 缺表 / 没这一级 ⇒ `ZCGameModel` 回落卡表 `buildDigGoldNum`（旧行为）。
+     * 用普通对象而不是 Map：`captureZCMatchConfig` 会 JSON 复制冻结，Map 存不下来。
+     */
+    mineIncomes?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     ownerHqMaxHp?: Readonly<Partial<Record<ZCOwner, number>>>;
     units: readonly ZCUnitDefinition[];
+    /** 仅在正式对局入口启用，从主角行 soilderAddTime 冻结。*/
+    captainSpawnSeconds?: number;
     bonds: readonly ZCBondRule[];
     counters: readonly ZCCounterRule[];
     tiles: Readonly<Record<ZCPvpTileType, ZCPvpTileConfig>>;
@@ -241,6 +252,7 @@ export function createZCMatchConfig(map: ZCMatchMap): ZCMatchConfig {
             sourceType: 'pvpStatus',
         })),
         legacySkillEffects: getZCLegacySkillEffectConfig(),
+        mineIncomes: getZCMineIncomes(),
         configHash: adapters.configHash,
     };
 }

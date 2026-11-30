@@ -8,7 +8,7 @@ import {
     type BigMapResType, type IBigMapBuildingConfig, type IBigMapCampConfig,
 } from '../model/BigMapTypes';
 import {
-    BIGMAP_BASE_FALLBACK_ART, BIGMAP_BASE_TILE_DIRT, BIGMAP_BASE_TILE_GRASS,
+    BIGMAP_BASE_BG_ART, BIGMAP_BASE_FALLBACK_ART, BIGMAP_BASE_TILE_DIRT, BIGMAP_BASE_TILE_GRASS,
     BIGMAP_DECOR_GRASS_ART, BIGMAP_DECOR_ROCK_ART,
     BIGMAP_HUD_UI_FILES, BIGMAP_HUD_UI_KEYS, BIGMAP_LEGACY_WASTELAND_BG,
     BIGMAP_PLATE_FILES, BIGMAP_PLATE_FLAG_FILE, BIGMAP_PLATE_KEYS, BIGMAP_RES_ICON_ART,
@@ -21,6 +21,13 @@ export interface IBigMapArt {
     readonly background: SpriteFrame | null;
     /** 世界坐标连续平铺底图；缺失时回退布局背景，地皮仍独立绘制。 */
     readonly tiledBackground: SpriteFrame | null;
+    /**
+     * 基地整幅背景（「主基地地图」）：有构图的 1:1 大图，以 `SIMPLE` 铺基地 `mapSize`。
+     *
+     * 与 {@link tiledBackground} 叠用 —— 整幅图盖住中心，平移出图的四边仍由平铺沙地兜住，
+     * 否则玩家把镜头拖到边缘会看到纯色底。
+     */
+    readonly baseBackground: SpriteFrame | null;
     readonly ground: SpriteFrame | null;
     readonly groundVariants: readonly (SpriteFrame | null)[];
     readonly home: SpriteFrame | null;
@@ -45,7 +52,7 @@ export interface IBigMapArt {
  *只装配表现资源；世界视图优先连续底图，缺图时回退 JSON 背景；地图坐标和规则只来自布局链。
  *
  *@param resourceIcons 资源类型 → 背包道具图标路径（`item.icon`，来自 `bigmapResource.itemId`）。
- *  有就走背包那份图，没有 / 加载失败退回 `BIGMAP_RES_ICON_ART`（`image/concept/ui/top_*`，与顶栏同一套）。
+ *  有就走背包那份图，没有 / 加载失败退回 `BIGMAP_RES_ICON_ART`（`image/concept/top_*`，与顶栏同一套）。
  *@param buildingConfigs 基地建筑配置。优先用表里的 `baseBuildIcon`（`building.icon`），
  *  没配 / 加载失败才退回通用建筑图（`BIGMAP_BASE_FALLBACK_ART`）。
  *
@@ -106,6 +113,9 @@ export async function loadBigMapArt(
         load(BIGMAP_DECOR_ROCK_ART),
         load(BIGMAP_DECOR_GRASS_ART),
         load(BIGMAP_TILED_BG_ART),
+        //基地整幅背景缺失不致命（`BigMapBaseView` 会隐藏该层、退回只有平铺沙地的老观感），
+        //但**不能静默**：少一层装饰背景只有肉眼看得出来，日志干净就等于排查从零开始。
+        load(BIGMAP_BASE_BG_ART),
     ]);
     /**
      *表里配了 `baseBuildIcon` 但没加载到的（建筑 id:路径）。
@@ -148,7 +158,7 @@ export async function loadBigMapArt(
             const frame = await load(itemIcon);
             if (frame) return [key, frame] as const;
         }
-        //没配 itemId / 表还没导 / 图缺失 ⇒ 退回同一套顶栏图标（`concept/ui/top_*`），绝不留空图标。
+        //没配 itemId / 表还没导 / 图缺失 ⇒ 退回同一套顶栏图标（`concept/top_*`），绝不留空图标。
         //2026-11-26 起 item 表 18501-18504 已改指这套图，兜底与正式配置同源，不会两套观感。
         return [key, await load(BIGMAP_RES_ICON_ART[key])] as const;
     }));
@@ -160,7 +170,7 @@ export async function loadBigMapArt(
         [key, await load(BIGMAP_PLATE_FILES[key])] as const
     )));
     const plateFlagTask = load(BIGMAP_PLATE_FLAG_FILE);
-    const [[backdrop, home, city, monster, rock, grass, tiledBackground], buildingEntries,
+    const [[backdrop, home, city, monster, rock, grass, tiledBackground, baseBackground], buildingEntries,
         hudEntries, resourceEntries, [baseTileGrass, baseTileDirt], campEntries,
         plateEntries, plateFlag] = await Promise.all([
         terrainTask, buildingTask, hudTask, resourceTask, baseTask, campTask, plateTask, plateFlagTask,
@@ -171,7 +181,7 @@ export async function loadBigMapArt(
         console.warn(`[BigMap] ${missedIcons.length} 座建筑的 baseBuildIcon 没加载到，已回退通用建筑图：${sample}`
             + `${missedIcons.length > 4 ? ' …' : ''}（检查路径是否在 resources / 对应 bundle 下）`);
     }
-    return { background: backdrop, tiledBackground, ground: null,
+    return { background: backdrop, tiledBackground, baseBackground, ground: null,
         groundVariants: [], home: home ?? buildings.get(71001) ?? null, city, monster,
         rock, grass,
         baseTileGrass, baseTileDirt, buildings,

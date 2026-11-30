@@ -28,6 +28,13 @@ export class ShowRewardItem extends Component {
     @property(UIOpacity)
     opacity: UIOpacity = null!;
 
+    /**
+     * 公共奖励格（`ui/common/RewardItem` 的嵌套实例）：跨实例引用在 prefab 里存成
+     * `rewardItem: null` + 根 `PrefabInfo.targetOverrides`，属正常形态，见技能 §8.2。
+     */
+    @property({ type: RewardItemView, tooltip: 'RewardItem：公共奖励格（品质框 + 图标 + 数量）' })
+    private rewardItem: RewardItemView = null!;
+
     /** 当前承载的数据下标（`-1` = 未绑定）；动画回调靠它核身份，错峰期间槽位可能已被复用。 */
     dataIndex = -1;
 
@@ -37,10 +44,6 @@ export class ShowRewardItem extends Component {
     // ============================================================
     // 铺数据
     // ============================================================
-
-    private get rewardItem(): RewardItemView {
-        return this.getComponentInChildren(RewardItemView);
-    }
 
     render(data: IRewardItemData): void {
         this.rewardItem.render(data);
@@ -169,25 +172,6 @@ export class ShowRewardItem extends Component {
         for (const star of this.stars) {
             if (star) Tween.stopAllByTarget(star.node);
         }
-    }
-
-    // ============================================================
-    // 只读状态（探针 / 单测用）
-    // ============================================================
-
-    /** 数量文案（探针判有没有铺上数据）。 */
-    get numberText(): string {
-        return this.rewardItem.num.string;
-    }
-
-    /** 品质框 uuid（探针对比两格是否不同图）。 */
-    get qualityUuid(): string {
-        return this.rewardItem.frame.spriteFrame?._uuid ?? '';
-    }
-
-    /** 道具图 uuid。 */
-    get iconUuid(): string {
-        return this.rewardItem.icon.spriteFrame?._uuid ?? '';
     }
 
     private setAlpha(sprite: Sprite, alpha: number): void {

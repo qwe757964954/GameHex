@@ -1,5 +1,6 @@
 import * as combatCatalog from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as runtimeConfig from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
+import * as TableNames from '../assets/script/core/config/TableNames';
 import { ZC_RUNTIME_CONFIG } from '../assets/script/app/zcds/model/ZCRuntimeConfigStore';
 import { cardArtConfig } from './helpers/card-art-config';
 /** 卡牌解析、固定阵容的职业/阵营计数与羁绊展示。线上卡库与预览取数另验真实实现。 */
@@ -58,15 +59,20 @@ function deckRows(): Array<Record<string, unknown>> {
     ];
     const row = (id: string, name: string, attack: string, camp: string, cycle: number, index: number) => ({
         id, name, enabled: 1, type: id === '2001' ? 1 : 2, rarity: index % 4 + 1,
-        unitId: id === '2001' ? null : id, baseHp: 100,
-        traits: attack ? { attack, camp } : undefined,
+        unitId: id === '2001' ? null : id, baseHp: 100, prefabSize: 1,
+        buildSeconds: 0, cycleBaseValue: 0, buildDigGoldNum: 0, cyclePerTierValue: 0,
+        skillList: [], traits: attack ? { attack, camp } : undefined,
         goldDigTime: cycle, soilderAddTime: cycle, buildAttackTime: cycle,
     });
     return [
         ...players.map(([id, name, attack, cycle], index) => row(id, name, attack, '花果', cycle, index)),
         ...Array.from({ length: 8 }, (_, index) => row(String(69002 + index), `敌方${index}`,
             index < 2 ? '战士' : index < 6 ? '法师' : '射手', index < 3 ? '花果' : '蘑菇', 40, index)),
-        { id: '2002', name: '主城', enabled: 1, type: 5, rarity: 1, baseHp: 100, cycleSeconds: 1 },
+        {
+            id: '2002', name: '主城', enabled: 1, type: 5, rarity: 1, baseHp: 100,
+            prefabSize: 1, buildSeconds: 0, cycleBaseValue: 0, buildDigGoldNum: 0,
+            cyclePerTierValue: 0, skillList: [], cycleSeconds: 1,
+        },
     ];
 }
 
@@ -530,7 +536,6 @@ test('真实 pvpBond + 固定八卡夹具算出两条生效羁绊与 16.00% 合�
 
 test('CardLineupCard binds level and card fragment progress to the prefab', () => {
     const src = readFileSync('assets/script/app/card/CardLineupCard.ts', 'utf8');
-    const page = readFileSync('assets/script/app/card/CardLineupPage.ts', 'utf8');
     const prefab = JSON.parse(readFileSync(assetPath('ui/card/CardLineupCard.prefab'), 'utf8')) as Array<Record<string, any>>;
     const node = (name: string) => prefab.find((item) => item.__type__ === 'cc.Node' && item._name === name);
     const track = node('CardFragmentProgress');
@@ -538,7 +543,6 @@ test('CardLineupCard binds level and card fragment progress to the prefab', () =
     const label = node('LevelLabel');
     assert.ok(track && plate && label);
     assert.equal(label._parent.__id__, prefab.indexOf(plate));
-    assert.match(page, /item\.key === 'card'/);
     assert.match(src, /this\.levelPlate\.active = normalizedLevel > 0/);
     const bar = track._components.map((ref: { __id__: number }) => prefab[ref.__id__])
         .find((component: Record<string, unknown>) => component.__type__ === 'cc.ProgressBar');
@@ -548,7 +552,7 @@ test('CardLineupCard binds level and card fragment progress to the prefab', () =
     assert.ok(script?.progressBar?.__id__ != null && script?.cardFragmentLabel?.__id__ != null);
 });
 
-test('编辑器预览读取真实卡表，跳过主城、禁用与损坏行，双方数组独立', () => {
+test('编辑器预览读取真实卡表，跳过主城、主角、禁用与损坏行，双方数组独立', () => {
     const source = readFileSync('assets/script/app/card/CardLineupDecks.ts', 'utf8');
     const ast = ts.createSourceFile('CardLineupDecks.ts', source, ts.ScriptTarget.Latest, true);
     const declaration = ast.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'parseDecks');
@@ -556,14 +560,16 @@ test('编辑器预览读取真实卡表，跳过主城、禁用与损坏行，�
     const script = ts.transpileModule(declaration.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
     const warnings: unknown[][] = [];
     const parse = runInNewContext(`${script}; parseDecks`, {
+        ZC_CAPTAIN_UNIT_ID: combatCatalog.ZC_CAPTAIN_UNIT_ID,
         normalizeCardRow, parseCard, isHqCard, console: { warn: (...args: unknown[]) => warnings.push(args) },
     }) as (rows: unknown[]) => { player: ZCDeckCard[]; enemy: ZCDeckCard[] };
     const rows = readPvpRef('pvpCard');
-    const expected = rows.map(normalizeCardRow).map(parseCard).filter((card) => card.enabled && !isHqCard(card));
+    const expected = rows.map(normalizeCardRow).filter(row => row.enabled).map(parseCard).filter(card => !isHqCard(card));
     const { player, enemy } = parse([...rows, { ...rows[0], enabled: 0 }, { type: 9 }]);
     assert.deepEqual(Array.from(player, (card) => card.id), expected.map((card) => card.id));
     assert.deepEqual(Array.from(enemy, (card) => card.id), expected.map((card) => card.id));
     assert.notEqual(player, enemy);
+    assert.ok(player.every(card => card.id !== combatCatalog.ZC_CAPTAIN_UNIT_ID));
     assert.equal(warnings.length, 1);
 });
 
@@ -578,6 +584,7 @@ test('阵容预览迟到结果不能在 reset 后重新发布目录', async () =
             '../../framework/ref/RefUtil': { RefUtil: { instance: {
                 getRefAllAsync: () => new Promise(resolve => completions.push(resolve)),
             } } },
+            '../../core/config/TableNames': TableNames,
             '../common/TableRead': { readRefRows: async (source: { getRefAllAsync(table: string): Promise<unknown[]> }, table: string) =>
                 (await source.getRefAllAsync(table)) ?? [] },
         };

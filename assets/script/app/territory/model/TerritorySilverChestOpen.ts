@@ -1,10 +1,12 @@
 /**
- * 银币宝箱的独立打开动画时间轴（纯函数，零 cc）。
+ * 银币宝箱的独立打开动画时间轴（纯函数采样）。
  *
  * 银币宝箱（rewardId 1023，蓝银箱 `coinBox`）只有闭合态素材，无法复用黄铜箱的
  * 开盖补帧序列，因此采用图标放大后缩小的消失动画。节点为池化复用，
  * 视图按 `elapsed` 取当前倍率，不用 tween。
  */
+
+import { easing } from 'cc';
 
 /** 一次 pop 的总时长（秒）。 */
 export const TERRITORY_SILVER_CHEST_POP_SECONDS = 0.4;
@@ -27,9 +29,9 @@ export function territorySilverChestIconPop(elapsed: number): number {
     const t = elapsed / TERRITORY_SILVER_CHEST_POP_SECONDS;
     if (t <= GROW_PORTION) {
         const k = t / GROW_PORTION;
-        const eased = 1 - (1 - k) ** 3;
+        const eased = easing.cubicOut(k);
         return 1 + (TERRITORY_SILVER_CHEST_POP_PEAK - 1) * eased;
     }
     const k = (t - GROW_PORTION) / (1 - GROW_PORTION);
-    return TERRITORY_SILVER_CHEST_POP_PEAK * (1 - k) ** 2;
+    return TERRITORY_SILVER_CHEST_POP_PEAK * (1 - easing.quadOut(k));
 }

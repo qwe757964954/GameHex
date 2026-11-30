@@ -86,6 +86,7 @@ test('PostLogin 导航 Main 只传入口数据，加载事件继续推进同一�
     const h = loadPostLogin();
     await h.preload();
     h.procedure.onEnter();
+    assert.throws(() => h.procedure.onEnter(), /LaunchProgress 没有可挂载的预加载资源/);
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.deepEqual(h.navigations, [{ route: 'main', params: undefined }]);
     assert.equal(h.heroSessions.length, 1, '登录后创建独立英雄会话');
@@ -201,6 +202,7 @@ test('会话基础资源合并并发 prepare，完成后可统一释放', async 
         exports: {} as { AppSessionAssetService: new (assets: any, configs: any, runtimePrecompiler?: any) => any },
         require: (name: string) => {
             if (name === 'cc') return { Prefab: class {} };
+            if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
             if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
             if (name.endsWith('/ZCGameResourcePlan')) return resourcePlan;
             if (name === '../../core/asset/ResourceScope') return { ResourceScope };
@@ -256,10 +258,13 @@ test('PostLogin 取消预加载后迟到 prefab 不得挂载，再次进入使�
     const context = { resources: new ResourceScope('cancelled-preload'), cancelled: false };
     const ready = h.preload(context);
     context.cancelled = true;
+    context.resources.dispose();
     h.procedure.onPreloadCancelled();
-    resolve({}); await ready; h.procedure.onEnter();
+    resolve({});
+    await assert.rejects(ready, /资源作用域已释放/);
+    assert.throws(() => h.procedure.onEnter(), /登录后加载流程尚未预加载/);
     assert.equal(h.audio, 0); assert.deepEqual(h.ratios, []);
-    h.procedure.onDestroy(); context.resources.dispose();
+    h.procedure.onDestroy();
 });
 
 test('PostLogin 复用热更实际进度、入口身份优先；失败退出释放 UI，重进不复用旧控制器', async () => {

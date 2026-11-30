@@ -52,20 +52,19 @@ import { resolveQuickFindGate } from './QuickFindGate';
 import { EMPTY_ENTRANCE_PLAYER_STATE } from './MainEntranceVisible';
 import type { EntrancePlayerState, EntranceVisibleRow } from './MainEntranceVisible';
 import { prepareMainHudIntro, playMainHudIntro } from './MainHudIntro';
-import { VIEW_LIFECYCLE, type IViewLifecycle } from '../../framework/ui/ViewLifecycle';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
 const { ccclass, property } = _decorator;
 
 /**
- * 宝箱栏展开时补出来的「空白接收层」节点名（运行时创建，不落 prefab）。
- * `__` 前缀同 `PopupBase.POPUP_BLANK_CATCHER`，一眼能看出是引擎无关的辅助层。
+ * 宝箱栏展开时补出的「空白接收层」节点名（运行时创建，不落 prefab）。
+ * `__` 前缀同 `PopupBase.POPUP_BLANK_CATCHER`，表示引擎无关的辅助层。
  */
 const CHEST_BLANK_CATCHER = '__ChestBlankClose';
 
 /**
- * 按下 → 抬起之间超过这个 UI 位移就不算「点空白」（与 `POPUP_BLANK_TOLERANCE` 同口径）。
- * 主城地图现在没有拖拽/缩放，留着是防将来加手势时误收。
+ * 按下 → 抬起超过这个 UI 位移就不算「点空白」（与 `POPUP_BLANK_TOLERANCE` 同口径）；
+ * 留它是防将来加手势时误收。
  */
 const CHEST_BLANK_TOUCH_TOLERANCE = 12;
 
@@ -77,45 +76,45 @@ const MAIN_PAGE_TEXTS = {
     openProtocolMissing: '开箱协议消息号未配置',
     bossMapUnavailable: '关卡地图未就绪',
     /**
-     * 2026-11-23 用户：「有解锁中的宝箱，等待解锁按钮点击后的提示没有弹出」。
-     *
-     * 队列一次只能解锁一个：`canActivate = false` 时栏位那颗按钮的文案变成「等待解锁」，
-     * 点了以前**什么都不发生**（弹窗里那颗是禁用的，等于死路）。这条提示就是那个出口。
+     * 队列一次只能解锁一个：`canActivate = false` 时按钮写「等待解锁」，
+     * 但点击此前没有任何反馈（弹窗里那颗是禁用的）—— 这条提示就是那个出口。
      */
     chestAlreadyUnlocking: '已经在解锁其他宝箱',
 } as const;
 
 /**
- * 主城页交互入口。
- *
- * 领地主 tab 内嵌在主界面；底部宝箱状态从服务端读取并由协议广播刷新。
+ * 主城页交互入口：领地主 tab 内嵌于本页；底部宝箱状态由服务端读取并随协议广播刷新。
  */
 @ccclass('MainPage')
 export class MainPage extends Component {
     /**
-     * 本次登录是否已经庆祝过「战斗宝箱解锁」。
-     *
-     * **必须是静态的**：主城页每从一局回来都会重建（`start()` 重新拉宝箱队列），
-     * 放实例字段会让 icon 的生成动画每次都重播一遍 —— 那就不叫"生成"了。
+     * 本次登录是否已播过「战斗宝箱解锁」的生成动画。
+     * 必须静态：主城页每局回来都会重建，放实例字段会每次重播。
      */
     private static chestEntryCelebrated = false;
     /**
-     * 「领地格子还没到，先别判」这条 log 只打一次。
-     *
-     * 快照到之前 `refreshOpenGates` 会被调好几次（`onLoad`、关卡缓存推送），
-     * 不去重就是同一条刷屏 —— 但也不能完全静默，否则「icon 一直不出现」时
-     * 日志里连「还在等数据」都看不到。同样要静态：主城页会重建。
+     * 「领地格子还没到」的 log 只打一次：快照前 `refreshOpenGates` 会多次调用，
+     * 不去重会刷屏；也不能完全静默，否则排障时看不到「还在等数据」。同样要静态。
      */
     private static chestEntryWaitingLogged = false;
     /**
-     * 逐条「未解锁 => fail」细节是否打印。
-     *
-     * 领地侧 `onTerritoryRender` 每次 `mergeServerState` 都会重判入口，打开后实机同一条
-     * 会刷满控制台（2026-11-05 实测：格子 373/372/392 那行反复出现）。默认关，排障时临时改 true。
+     * 逐条「未解锁 => fail」细节是否打印：领地每次渲染都会重判，默认关，排障时临时开。
      */
     private static readonly chestEntryDetailLog = false;
     @property({ type: Node, tooltip: 'BeginGame：快速寻敌按钮' })
     startButton: Node = null;
+
+    @property({ type: Node, tooltip: 'TopHud：主界面顶栏（引导隐藏 / 右上入口锁定）' })
+    topHud: Node = null!;
+
+    @property({ type: Node, tooltip: 'BottomHud：主界面底栏（引导隐藏 / 任务入口宿主）' })
+    bottomHud: Node = null!;
+
+    @property({ type: Node, tooltip: 'BottomHud/MainTaskEntry：主线任务入口（嵌套 prefab 根）' })
+    mainTaskEntry: Node = null!;
+
+    @property({ type: [Node], tooltip: 'TopHud 下 5-4 前锁定的入口排（无 MainTopHudToggle 时兜底）' })
+    guideTopEntries: Node[] = [];
 
     @property({ type: Node, tooltip: 'BeginGame/PreviousChapter：章节选择入口（左侧）' })
     previousChapterButton: Node = null!;
@@ -149,14 +148,13 @@ export class MainPage extends Component {
 
     hasTerritoryMap = false;
     /**
-     * 领地地图页（整页过场的执行者）；`null` = 这个宿主没挂领地地图。
-     *
-     * 只用来借它的 `playMatchingIntro`：宝箱栏的「战斗」格进的是匹配，而推 UI、缩地块、
-     * 盖雾这一整套过场**只有地图页拿得到**（HUD 是它的兄弟节点、雾盖层挂在它的覆盖层上）。
-     * 所以这里不复制一份过场，只把"我要去匹配"这件事交给它 —— 全项目仍然只有一处
-     * `ProcedureManager.navigate(GameRoute.Matching, …)` 在过场里。
+     * 领地地图页（整页过场的执行者）；`null` = 宿主没挂地图。
+     * 只借它的 `playMatchingIntro`：推 UI / 缩地块 / 盖雾只有地图页拿得到，
+     * 全项目仍只有过场里那一处 `ProcedureManager.navigate(GameRoute.Matching, …)`。
      */
     territoryMap: MainTerritoryMap | null = null;
+    private territoryPresented = false;
+    private hudIntroInitialized = false;
     private readonly treasureRepository = new NewTreasureRepository((goods) => {
         EventMgr.instance.emit(CHEST_EVENTS.REWARDS, { goods });
     });
@@ -169,41 +167,31 @@ export class MainPage extends Component {
     /** 宝箱栏展开期间的空白接收层（懒建，收起后只置 `active=false`，不反复 new）。 */
     private chestBlankCatcher: Node | null = null;
     private readonly chestBlankTouchStart = new Vec2();
-    /** 战斗宝箱入口开没开（`open.json` `refId=701`「战斗掉落宝箱」的条件）；`false` = icon 不显示。 */
+    /** 战斗宝箱入口开没开（`open` refId=701）；`false` = icon 不显示。 */
     private chestEntryUnlocked = false;
     /**
-     * 快速寻敌开没开（`open` `refId=702`，条件是「激活第 1 章第 4 关地块」）；`false` = 按钮不显示。
-     *
-     * 默认 `false`（fail-closed）：`onLoad` 判完之前一帧都不该露出来。
+     * 快速寻敌开没开（`open` refId=702）；默认 `false`（fail-closed），判完之前一帧都不露。
      */
     private quickFindUnlocked = false;
     /**
-     * 「异步据点弹窗开着」的上一帧电平（§3.56）。
-     *
-     * 只在**边沿**那一拍重算 `startButton.active`，平时不写：`GuideComposition`
-     * 也管同一颗 `BeginGame`（引导未到 5-4 时 `gateHidden`），每帧无条件写会顶掉它。
+     * 「异步据点弹窗开着」的上一帧电平（§3.56）：只在边沿重算 `startButton.active`。
+     * 每帧写会顶掉 `GuideComposition` 对同一颗 `BeginGame` 的 `gateHidden`。
      */
     private stagePopupMasked = false;
     /** 领地最新一帧的「格子 → 关卡」映射（判 pvp 据点通没通要用）。 */
     private territoryStageByCell: ReadonlyMap<number, TerritoryCampaignStage> | null = null;
     /** 领地最新一帧的进度快照（冻结过的，读 `isAreaPassed` 不会读到半更新状态）。 */
     private territoryProgress: ITerritoryProgressView | null = null;
-    /**
-     * 账号级存档（读「已通关的领地关卡」用）。懒建：预览 / 没角色的宿主不需要它。
-     */
+    /** 账号级存档（读已通关的领地关卡）；懒建：预览 / 无角色宿主不需要。 */
     private territorySaveStore: TerritorySaveStore | null = null;
     /**
-     * 账号级「已通关的领地关卡」的内存镜像（源在 `TerritorySaveStore.loadPassedLevels`）。
-     *
-     * 它是**跨章节的一次性成就**：`levelInfo.levelChapter` 决定了关卡归属哪一章，
-     * 只看当前章的格子，切到别的章就查不到（2026-11-04 战斗宝箱入口消失的根因）。
+     * 账号级「已通关的领地关卡」镜像（源 `TerritorySaveStore.loadPassedLevels`）。
+     * 跨章节一次性成就：只看当前章的话，切章后就查不到。
      */
     private passedTerritoryLevels: Set<number> | null = null;
     /**
-     * 账号级「已激活的领地关卡」的内存镜像（源在 `TerritorySaveStore.loadActivatedLevels`）。
-     *
-     * 与 {@link passedTerritoryLevels} 同一个用途、不同判据：快速寻敌要的是「激活」，
-     * 而第 1 章第 4 关（10004）只在第 1 章的 `stageByCell` 里 ⇒ 不落盘就会切章即消失。
+     * 账号级「已激活的领地关卡」镜像（源 `TerritorySaveStore.loadActivatedLevels`）。
+     * 与 {@link passedTerritoryLevels} 同用途、不同判据；不落盘则切章即消失。
      */
     private activatedTerritoryLevels: Set<number> | null = null;
     /** 生成缩放动画的起播时刻（秒）；`chestEntryPopping` 为假时不看它。 */
@@ -221,8 +209,8 @@ export class MainPage extends Component {
     /** 地图给的 PVP 格心（世界坐标）；`null` = 取不到，用默认起飞点。 */
     private chestDropOrigin: IChestDropPoint | null = null;
     /**
-     * 动画在飞 ⇒ `renderChests` 先把最后一颗绿点压住，落地那一拍才点亮。
-     * 服务端队列可能比 `DROP_FLIGHT` 早到（回城全量拉），不加这个闩就会「绿点先亮、宝箱才飞到」。
+     * 动画在飞 ⇒ `renderChests` 先压住最后一颗绿点，落地那一拍才点亮。
+     * 服务端队列可能比 `DROP_FLIGHT` 早到，不加这个闩就会「绿点先亮、宝箱才飞到」。
      */
     private chestDropPending = false;
     /** 落地抖动时钟（< 0 = 空闲）；基准缩放是起播那一刻 icon 的缩放。 */
@@ -250,19 +238,15 @@ export class MainPage extends Component {
         this.startButton.on(Button.EventType.CLICK, this.onStartGame, this);
         this.previousChapterButton.on(Button.EventType.CLICK, this.onOpenChapterSelect, this);
         this.nextChapterButton.on(Button.EventType.CLICK, this.onOpenChapterSelect, this);
-        // 🔴 需求 2026-11-03：快速寻敌两侧的三角**关闭**（用户第 2 条）。
-        //    章节选择的入口改成地图上那颗「章节」建筑（含气泡），见下面的 `ChapterSelect` 订阅。
-        //    节点与点击绑定保留在 prefab 上（不删 `@property`，否则反序列化会丢掉引用），
-        //    只是永久隐藏；将来若要恢复，把 `onTerritoryRender` 里的两行还回去即可。
+        // 快速寻敌两侧的三角已关闭，章节入口改走地图上的「章节」建筑（含气泡，见下方订阅）；
+        // 节点与绑定保留在 prefab（删 `@property` 会丢反序列化引用），只是永久隐藏。
         this.previousChapterButton.active = false;
         this.nextChapterButton.active = false;
-        // 需求 2026-11-03：点地图上的章节建筑 / 它的「章节」气泡 ⇒ 打开章节选择弹窗。
+        // 点地图上的章节建筑 / 气泡 ⇒ 打开章节选择弹窗。
         EventMgr.instance.on(TerritoryUiEvent.ChapterSelect, this.onOpenChapterSelect, this);
         EventMgr.instance.on(TerritoryViewEvent.Render, this.onTerritoryRender, this);
-        // 地图首帧就绪 ⇒ 播「各模块平滑进入」（需求 2026-11-18 ③）。
-        // 用 `presented` 而不是 `onLoad`：登录首屏时本页是在登录图底下预挂载的，
-        // 切 tab 回来时地图数据也还没到 —— 两个时刻起播都会被遮挡 / 只看到半截。
-        EventMgr.instance.on(VIEW_LIFECYCLE, this.onViewLifecycle, this);
+        // 地图首帧就绪（`presented`）才播入场：`onLoad` 时本页还在登录图下或地图数据未到，会播半截。
+        EventMgr.instance.on(TerritoryViewEvent.Presented, this.onTerritoryPresented, this);
         this.chestToggle.on(Button.EventType.CLICK, this.onToggleChestPanel, this);
         // 宝箱栏意图：语义见 `ChestEvents.ts`，页面只订阅、退出时统一 offTarget(this)
         EventMgr.instance.on(CHEST_EVENTS.SLOT_ACTION, this.onChestAction, this);
@@ -273,18 +257,15 @@ export class MainPage extends Component {
         EventMgr.instance.on(CHEST_EVENTS.CLOSE, this.onChestDetailClose, this);
         EventMgr.instance.on(CHEST_EVENTS.FAST_OPEN, this.onChestDetailFastOpen, this);
         EventMgr.instance.on(CHEST_EVENTS.OPEN, this.onChestDetailOpen, this);
-        // 关卡通关状态变化 ⇒ 重算宝箱入口开没开（20001 打完那一刻就该长出来，不必等重进主城）。
-        // `setEventUpdate` 内部会 `getCache` → `new GameCache` → 读协议描述表，表没就绪时会抛
-        // （`GameCacheMgr.peekCache` 的注释里有完整复盘）。订阅失败只丢「实时」这一个便利，
-        // 不该连累整个主城页 —— 下次进主城照样重算。
+        // 关卡通关变化 ⇒ 重算宝箱入口；`setEventUpdate` 要读协议描述表，表没就绪会抛，
+        // 订阅失败只丢「实时刷新」这一便利，不影响整页，下次进主城照样重算。
         try {
             CacheMgr.instance.setEventUpdate('CmdBattleLevel', this, this.onBattleLevelCacheUpdate);
         } catch (error) {
             console.warn('[MainPage] 订阅 CmdBattleLevel 失败，宝箱入口改为下次进主城再判', error);
         }
-        // 入口默认是藏的：先压下去再判，未解锁的号一帧都不该瞥见它（`onLoad` 早于首帧渲染）。
-        // 四个数量格是入口的一部分，同步藏 —— 只藏 icon 会留下 4 个孤零零的格子。
-        // 快速寻敌同理（`open` 702：激活第 1 章第 4 关地块后才有），一起在判之前压住。
+        // 入口默认藏：判之前一帧都不露；四个数量格是 icon 的一部分，一起压住。
+        // 快速寻敌同理（`open` 702）。
         this.chestToggle.active = false;
         this.setChestCellsVisible(false);
         this.startButton.active = false;
@@ -294,21 +275,16 @@ export class MainPage extends Component {
     start(): void {
         this.renderChests(this.emptyChestSlots);
         this.chestBar.setOpen(false, false);
-        // ⚠️ 不能无条件 `true`：这会把 `onLoad` 刚判完的「快速寻敌还没解锁」又亮回来。
+        // 不能无条件 `true`：这会把 `onLoad` 刚判完的「快速寻敌还没解锁」又亮回来。
         this.startButton.active = this.quickFindUnlocked;
         this.maskQuickFindForPopup();
-        // 队列照拉：`open.json` 的开启条件是**客户端显示闸**，服务端不看它；
-        // 提前把队列焐热，20001 一过 icon 长出来就有数据，不用再等一次往返。
+        // 队列照拉：`open` 的开启条件是客户端显示闸，服务端不看；提前焐热，icon 长出来就有数据。
         void this.loadTreasureQueue();
-        // 入场分两段，**不能只留「就绪才播」那一段**（2026-11-23 用户：
-        // 「从别的界面加载回领地界面时，出现一个空场景，再加载了按钮，但是按钮的位置和
-        //   空场景按钮的位置偏差，画面会显得跳一下」）：
-        //  ① 有地图宿主 ⇒ 现在就摆成「未入场」的起始姿态（这会儿还没人看见，或者还在登录图底下），
-        //     等地图首帧就绪（`presented`）再起表。以前是等到就绪才摆，等于把**已经静止显示**
-        //     的顶栏 / 底栏一把推开再缓回来 —— 那就是"跳一下"。
-        //  ② 没有地图宿主（测试桩 / 预览）没人发 `presented` ⇒ 照老口径当场播完。
-        // ⚠️ 不要用 `scheduleOnce`：本方法在纯逻辑夹具里也会被调用，那里没有调度能力。
-        if (this.hasTerritoryMap) prepareMainHudIntro(this.node);
+        // 入场分两段：有地图宿主先摆「未入场」姿态，等 `presented` 起表；
+        // 没有宿主（测试桩 / 预览）当场播完。等到就绪才摆会把已静止的 HUD 推开再缓回，画面跳一下。
+        // 不要用 `scheduleOnce`：纯逻辑夹具里没有调度能力。
+        this.hudIntroInitialized = true;
+        if (this.hasTerritoryMap && !this.territoryPresented) prepareMainHudIntro(this.node);
         else playMainHudIntro(this.node);
     }
 
@@ -317,10 +293,8 @@ export class MainPage extends Component {
     }
 
     /**
-     * 掉落宝箱飞行 + 落地抖动都由 `update` 逐帧推进。
-     *
-     * 不用 `cc.tween`：主城页每局重建，tween 挂在回收 / 销毁后的节点上仍会继续写缩放
-     * （与 `TabButton.playHitFeedback` 同一条口径）。
+     * 掉落宝箱飞行 + 落地抖动由 `update` 逐帧推进。
+     * 不用 `cc.tween`：主城页每局重建，tween 仍会写已回收 / 销毁的节点（同 `TabButton.playHitFeedback` 口径）。
      */
     update(dt: number): void {
         this.chestDropFlight?.step(dt);
@@ -346,8 +320,7 @@ export class MainPage extends Component {
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdBattleLevel', this, this.onBattleLevelCacheUpdate);
         if (this.detailSlot > 0) PopupManager.inst.get(ChestDetailPanel)?.close();
-        // 接收层是运行时补在 ArenaRoot 下的，不跟着本组件走 ⇒ 必须自己收掉，
-        // 否则主城页换了、它还盖在地图上吃点击（全透明，零报错，最难受的那种）。
+        // 接收层运行时补在 ArenaRoot 下，不跟本组件销毁 ⇒ 必须自己收，否则换页后还盖着地图吃点击。
         if (this.chestBlankCatcher?.isValid) this.chestBlankCatcher.destroy();
         this.chestBlankCatcher = null;
         this.chestIconCache.clear();
@@ -360,20 +333,11 @@ export class MainPage extends Component {
 
     private readonly onBattleLevelCacheUpdate = (): void => { this.refreshOpenGates(); };
 
-    // ========================================================
-    // `open` 表驱动的入口：战斗宝箱（701）+ 快速寻敌（702）
-    // ========================================================
 
     /**
-     * 重算所有吃 `open` 表的入口（701 战斗宝箱 icon / 702 快速寻敌按钮）。
-     *
-     * 条件写在表里，这里**不认关卡号**，只把整张表交给两个闸门判 ——
-     * 策划换关卡 / 换条件类型都不用动客户端。
-     *
-     * 一次读表判两个：两处各读一遍会让「表没进缓存」时并发拉两次
-     * `getRefAllAsync(OPEN_TABLE)`，也会让两边的进/退时序不一致。
-     *
-     * 表没进缓存时走异步：`getRefAll` 返回 `undefined` 才是"没缓存"，不能当成"表里没这一行"。
+     * 重算所有 `open` 表驱动的入口（701 icon / 702 按钮）。
+     * 条件在表里，这里不认关卡号；一次读表判两个，避免并发拉表与进出时序不一致。
+     * 表没进缓存时 `getRefAll` 返回 `undefined`，不能当成「表里没这一行」。
      */
     private refreshOpenGates(): void {
         let rows: readonly EntranceVisibleRow[] | null = null;
@@ -406,10 +370,8 @@ export class MainPage extends Component {
     }
 
     /**
-     * 快速寻敌开没开：`open` 的 `refId=702`，条件是 `territoryLevelActivated`（激活第 1 章第 4 关地块）。
-     *
-     * 未解锁 ⇒ 整颗按钮藏起来（与 701 战斗宝箱入口、两侧三角同一个口径：还没开的入口不占位）。
-     * 解锁后由存档记住（`territory.activatedLevels.v1`）⇒ 切章常驻。
+     * 快速寻敌开没开（`open` refId=702，条件 `territoryLevelActivated`）。
+     * 未解锁整颗藏起（不占位）；解锁后由存档记住，切章常驻。
      */
     private applyQuickFindGate(rows: readonly EntranceVisibleRow[] | null): void {
         const gate = resolveQuickFindGate(rows, this.entrancePlayerState());
@@ -420,11 +382,9 @@ export class MainPage extends Component {
     }
 
     /**
-     * 四个宝箱数量格（`BottomHud/Cell0..Cell3`）—— 它们是入口 icon 的一部分，不是独立 UI：
-     * 需求 2026-11-03 要求「和宝箱 icon 同步展示」，所以显隐只在这一处定义，
-     * 填色（`renderChests`）也走同一份集合，免得将来只改了一边。
-     *
-     * 引用是 Inspector 上的，个别宿主（测试桩）不绑就为空 —— 少绑一个不该带崩整个主城页。
+     * 四个宝箱数量格（`BottomHud/Cell0..Cell3`）是入口 icon 的一部分，不是独立 UI：
+     * 显隐只在这一处定义，填色 `renderChests` 走同一份集合。
+     * 引用在 Inspector 上，测试桩可能没绑 —— 少绑一个不该带崩整页。
      */
     private chestCells(): Sprite[] {
         return [this.chestCell0, this.chestCell1, this.chestCell2, this.chestCell3].filter((cell) => cell != null);
@@ -436,8 +396,7 @@ export class MainPage extends Component {
     }
 
     /**
-     * 按判定结果落状态：解锁 ⇒ 显示 icon（**本次登录首次**播一遍生成动画）+ 数量格；
-     * 未解锁 ⇒ 藏起来，连点击都不接。
+     * 按判定落状态：解锁 ⇒ 显示 icon（本次登录首次播生成动画）+ 数量格；未解锁 ⇒ 藏起且不接点击。
      */
     private applyChestEntryGate(openRows: readonly EntranceVisibleRow[] | null): void {
         const state = this.entrancePlayerState();
@@ -465,11 +424,8 @@ export class MainPage extends Component {
     }
 
     /**
-     * 「行在表里、但条件没过」时打一条诊断。
-     *
-     * 三种情况在 `unlocked=false` 上长得一模一样，日志必须能分开：
-     * 关卡号配错 / `CmdBattleLevel` 里没这一关 / 有这一关但 0 星。
-     * 关卡号从表里读，不写死（用例扫源码不许出现 20001）。
+     * 「行在表里、条件没过」的诊断：`unlocked=false` 无法区分关卡号配错 / 表里没这关 / 0 星，
+     * 日志要能分开。关卡号从表里读，不写死。
      */
     private warnChestEntryBlocked(
         openRows: readonly EntranceVisibleRow[] | null,
@@ -480,9 +436,8 @@ export class MainPage extends Component {
             console.warn('[MainPage] 战斗宝箱入口未解锁：701 行没有 visibleCondition');
             return;
         }
-        // ⚠️ 领地快照没到时 `territoryLevel` 必然 fail，但那是「还没数据」不是「没通关」。
-        // 2026-11-03 实机：icon 出现前先刷了两行假的「未解锁 …=> fail（当前章节 0 格）」，
-        // 看着像关卡号配错。这里只留一条说明，等 `TerritoryViewEvent.Render` 再判。
+        // 快照没到时 `territoryLevel` 必然 fail，但那是「还没数据」；这里只留一条说明，
+        // 等 `TerritoryViewEvent.Render` 再判。
         if (isChestEntryVerdictProvisional(reports, this.territorySnapshotReady())) {
             if (!MainPage.chestEntryWaitingLogged) {
                 MainPage.chestEntryWaitingLogged = true;
@@ -506,7 +461,7 @@ export class MainPage extends Component {
     /** 排障用：这一关在领地里对应的格子通了没有、为什么。 */
     private territoryLevelDetail(levelId: number): string {
         const stageByCell = this.territoryStageByCell;
-        // ⚠️ 空表 ≠ 没数据。`onLoad` 时快照是空 Map，别报成「这一章没有这关」。
+        // 空表 ≠ 没数据。`onLoad` 时快照是空 Map，别报成「这一章没有这关」。
         if (!stageByCell || stageByCell.size === 0) {
             return '领地格子还没到（stageByCell 为空），等地图刷一帧后再判';
         }
@@ -528,20 +483,9 @@ export class MainPage extends Component {
     }
 
     /**
-     * 领地据点（`levelInfo.levelId`，pvp 异步据点是 2000x）那一片格子打完了没有。
-     *
-     * 判定用领地自己的口径：**同 `configId` 的格子任一个 owned ⇒ 整片算通关**
-     * （`TerritoryProgress.isAreaPassed`，山猫 2026-10 定的）—— 一片战斗区域往往横跨好几格，
-     * 只认其中一格会在"打完了但那格不是被记的那一格"时误判成没通过。
-     *
-     * ⚠️ **必须跨章节**：关卡归属哪一章由 `levelInfo.levelChapter` 决定，第 2 章（10011~20007）
-     * 里根本没有第 1 章的 20001。只查当前章的 `stageByCell` ⇒ 玩家一切到第 2 章，
-     * 战斗宝箱入口就会在「已经解锁过」之后消失（2026-11-04 实机）。
-     * 所以账号级存档里那些「已通关」的关卡先算数（一次性成就），当前章快照只用来
-     * **发现新的通关** —— 发现与落盘都在 `rememberPassedTerritoryLevels`，本函数是纯的。
-     *
-     * 两条来源都没有（领地还没渲染 / 这个宿主没挂地图 / 真没打过）才按没通过 ——
-     * 宁可晚一点显示，也不要在没打过时把入口摆出来。
+     * 领地据点那一片格子打完了没有：同 configId 任一格 owned 即整片通关（isAreaPassed）。
+     * 必须跨章节：先认账号级已通关存档（一次性成就），再看当前章快照发现新通关，本函数是纯的。
+     * 两条来源都没有就按没通过，宁可晚显示。
      */
     private readonly isTerritoryLevelPassed = (levelId: number): boolean => {
         const progress = this.territoryProgress;
@@ -560,15 +504,8 @@ export class MainPage extends Component {
     }
 
     /**
-     * 领地据点（`levelInfo.levelId`）那一片格子**激活**了没有 —— 快速寻敌（702）的门槛。
-     *
-     * 判据是领地自己那套「激活」：`isCellUnlocked || isOwned || isAreaPassed`
-     * （`TerritoryMapView.isCellActivated` 同款）。**不是** `isAreaPassed`（通关）：
-     * 用户口径是「激活第 1 章第 4 关的**地块**后解锁」，花银币解锁那一刻就该开，
-     * 用通关会晚一整场战斗，打输了还一直锁着。
-     *
-     * 跨章节同 {@link isTerritoryLevelPassed}：先看账号级落盘（`territory.activatedLevels.v1`），
-     * 再看当前章快照 —— 否则切到第 2 章，`stageByCell` 里没有 10004，按钮就会消失。
+     * 据点那一格激活了没有（快速寻敌 702 的门槛）：判据是 isCellUnlocked || isOwned || isAreaPassed，
+     * 不是通关 —— 花银币解锁即开。跨章节先看账号级落盘，再看当前章快照。
      */
     private readonly isTerritoryLevelActivated = (levelId: number): boolean => {
         const progress = this.territoryProgress;
@@ -630,7 +567,7 @@ export class MainPage extends Component {
         }).filter((levelId) => !passed.has(levelId));
         if (!fresh.length) return;
         for (const levelId of fresh) passed.add(levelId);
-        // ⚠️ 必须 `Array.from`：release 构建把 `[...set]` 降级成 `[].concat(set)`，
+        // 必须 `Array.from`：release 构建把 `[...set]` 降级成 `[].concat(set)`，
         //    展开不了迭代器 ⇒ 传进去的是「装着 Set 本身」的数组，静默一条都记不上。
         const added = this.territoryArchive().markLevelsPassed(Array.from(passed));
         if (added.length) {
@@ -647,12 +584,8 @@ export class MainPage extends Component {
     }
 
     /**
-     * 条件判定要的玩家状态（701 战斗宝箱 / 702 快速寻敌共用）。
-     *
-     * 三个取数口都给：`battleLevel` 查 `CmdBattleLevel`（主线关卡）；
-     * `territoryLevel` 查领地格子通没通（pvp 据点）；`territoryLevelActivated` 查领地格子
-     * 激活没激活 —— 服务端对据点不写 `CmdBattleLevel`，只有领地格子判得了。
-     * 其余字段与主界面两侧入口同源，将来表上叠 `roleLevel` 之类也能直接生效。
+     * 条件判定要的玩家状态（701 / 702 共用）：battleLevel 查主线表，territoryLevel /
+     * territoryLevelActivated 查领地格子（服务端对据点不写 CmdBattleLevel）；其余字段与两侧入口同源。
      */
     private entrancePlayerState(): EntrancePlayerState {
         let role: CmdRole | null = null;
@@ -692,7 +625,7 @@ export class MainPage extends Component {
 
     private async loadTreasureQueue(): Promise<void> {
         // 队列变化的回调同时刷宝箱栏与详情弹窗（激活回包 / 广播一到就同步，
-        // 不等下一次 1s tick；2026-11-11「点击解锁后详情按钮同步刷新」）。
+        // 不等下一次 1s tick；「点击解锁后详情按钮同步刷新」）。
         const result = await this.treasureRepository.load(this, (slots) => this.renderTreasureDisplay(slots));
         if (!this.isValid) return;
         if (result === 'offline') FW.showTip(MAIN_PAGE_TEXTS.treasureUnavailable);
@@ -708,7 +641,7 @@ export class MainPage extends Component {
     /** 宝箱展开时收起快速寻敌按钮，避免两个战斗入口互相遮挡。 */
     private setChestPanelOpen(open: boolean): void {
         this.chestBar.setOpen(open);
-        // 🔴 不能只写 `!open`：快速寻敌没解锁时，收起宝箱栏不该把它顺手亮出来。
+        // 不能只写 `!open`：快速寻敌没解锁时，收起宝箱栏不该把它顺手亮出来。
         this.startButton.active = this.quickFindUnlocked && !open;
         this.maskQuickFindForPopup();
         this.applyChestBlankCatcher(open);
@@ -729,12 +662,9 @@ export class MainPage extends Component {
     }
 
     /**
-     * 弹窗遮罩期压住【快速寻敌】：**只写 false，不负责恢复**。
-     *
-     * `start` / `applyQuickFindGate` / `setChestPanelOpen` 三处各自只判 702 闸门与宝箱栏，
-     * 领地页重绘（`refreshOpenGates`）、宝箱栏收起、池化复用都会把按钮顺手点亮；
-     * 每处后面补一刀，保证「开着弹窗就绝不露出来」。
-     * 恢复统一交给关弹窗那一拍的边沿，避免两个 owner 反复对写。
+     * 弹窗遮罩期压住快速寻敌：只写 false，不负责恢复。
+     * start / applyQuickFindGate / setChestPanelOpen 都会顺手点亮按钮，每处后补一刀；
+     * 恢复统一交给关弹窗那一拍的边沿。
      */
     private maskQuickFindForPopup(): void {
         if (!this.stagePanelOpen()) return;
@@ -766,13 +696,8 @@ export class MainPage extends Component {
     // ========================================================
 
     /**
-     * 显示 / 收起宝箱栏的**空白接收层**。
-     *
-     * 需求（2026-11-04）：宝箱栏展开后点空白也要能收纳，不只左边那颗返回箭头。
-     *
-     * 为什么不给地图挂点击：地图上的地块 / 活动入口自带点击语义，逐个视图去派发
-     * 「收起宝箱栏」既漏（没监听的空白处）又脏（一个动作散落十几处）。这里补一层
-     * 全屏透明节点，命中即收起。
+     * 显示 / 收起宝箱栏的空白接收层：展开后点空白也要能收纳。
+     * 不给地图挂点击（地块 / 活动入口自带语义，逐个派发既漏又脏），这里补一层全屏透明节点。
      */
     private applyChestBlankCatcher(open: boolean): void {
         // 收起且从没建过 ⇒ 什么都不用做（首次进主城就是这个路径）
@@ -782,15 +707,8 @@ export class MainPage extends Component {
     }
 
     /**
-     * 懒建空白接收层，插在 **`TopHud` 之前**。
-     *
-     * 引擎按「最上层命中的节点」派发触摸，所以：
-     *   · `TopHud`（好友 / 邮件 / 排行 / 邀请）、`BottomHud`（页签 / 宝箱入口 / 聊天）、
-     *     `ChestBar` 本身都比它晚 ⇒ 照常可点；
-     *   · 只有「地图 + 活动入口」这一层被接住 ⇒ 点那里先收起，不会同时触发地块/活动。
-     *
-     * 尺寸取 `ArenaRoot`（全屏 720×1280）而不是宝箱栏自身 —— 接收层要盖整屏，
-     * 否则「点地图上方空白」根本不会命中（`PopupBase` 类头对这条有完整复盘）。
+     * 懒建空白接收层，插在 TopHud 之前：引擎按最上层命中派发，TopHud / BottomHud / ChestBar
+     * 都比它晚、照常可点，只有地图与活动入口这一层被接住。尺寸取 ArenaRoot 全屏。
      */
     private ensureChestBlankCatcher(): Node | null {
         if (this.chestBlankCatcher?.isValid) return this.chestBlankCatcher;
@@ -843,24 +761,17 @@ export class MainPage extends Component {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'focusLevel' } });
     }
 
-    /**
-     * 页面生命周期：只接「章节地图首帧就绪」这一条。
-     *
-     * `presented` 由 `MainTerritoryMap` 首次成功渲染时发一次（每挂一次页面发一次），
-     * 正是玩家真正看见这一页的时刻；其余 phase、以及其它宿主（`MainTabHost` 等）都忽略。
-     */
-    private onViewLifecycle(event: IViewLifecycle, source: object): void {
-        if (event.phase !== 'presented') return;
+    private onTerritoryPresented(_payload: undefined, source: object): void {
         if (!this.territoryMap || source !== this.territoryMap) return;
-        playMainHudIntro(this.node);
+        this.territoryPresented = true;
+        if (this.hudIntroInitialized) playMainHudIntro(this.node);
     }
 
     private onTerritoryRender(event: ITerritoryRenderEvent): void {
         const { chapterId } = event.state;
         this.currentChapterId = chapterId;
-        // ⚠️ 原来这里按 `ready` 把两侧三角显示出来（它们是章节选择入口）。2026-11-03 起
-        //    入口改成地图上的章节建筑，三角一律隐藏 —— 所以这里**什么都不做**。
-        //    别"顺手"把 `active = ready` 加回来：那会让三角重新出现在快速寻敌两侧。
+        // 入口改成地图上的章节建筑后，两侧三角一律隐藏，所以这里**什么都不做**；
+        // 别"顺手"把 `active = ready` 加回来，那会让三角重新出现在快速寻敌两侧。
 
         // 留一份领地快照给宝箱入口的开启条件用（pvp 据点通关不写 `CmdBattleLevel`，
         // 只能查领地格子）。快照是渲染帧冻结过的，`isAreaPassed` 读它不会读到半更新的状态。
@@ -914,8 +825,8 @@ export class MainPage extends Component {
      */
     private tryStartChestDrop(): void {
         if (this.chestDropPlayed || !this.chestDropArmed || !this.chestEntryUnlocked) {
-            // 实机「宝箱没飞」时只看这一行就知道卡在哪：事件没来（armed=false）、
-            // 701 闸门没开（unlocked=false）、这一页已经播过（played=true）。
+            // 排查「宝箱没飞」时只看这一行：事件没来（armed=false）、701 闸门没开（unlocked=false）、
+            // 这一页已经播过（played=true）。
             if (this.chestDropArmed && !this.chestDropPlayed) {
                 console.warn(`[ChestDrop] 待播中：701 入口闸门还没开（unlocked=${this.chestEntryUnlocked}），等下一次渲染重试`);
             }
@@ -941,7 +852,7 @@ export class MainPage extends Component {
         const origin = this.chestDropOrigin ?? this.defaultChestDropOrigin(target);
         const started = this.chestDropFlight.play(origin, target, () => this.onChestDropLanded());
         if (!started) {
-            // 🔴 起播成功才落「这一页已播过」的闩：`play` 失败（宿主节点被连带销毁 /
+            // 起播成功才落「这一页已播过」的闩：`play` 失败（宿主节点被连带销毁 /
             //    `UITransform` 已失效）还照样置位，这一局的动画会永久消失且再没有重试机会。
             console.warn('[ChestDrop] 起播失败：特效宿主已失效，保留待播状态等下一次渲染重试');
             return;
@@ -1053,30 +964,28 @@ export class MainPage extends Component {
                 battleType: ZC_BATTLE_TYPE_CHAPTER,
                 battleParams: [String(ZC_CHAPTER_BATTLE_SUB_TREASURE)],
             };
-            // 宝箱栏的「战斗」格进的是**匹配**，与领地格点开战走同一套整页过场
-            // （用户 2026-11-02：「宝箱匹配也要接」）。过场接手了就直接返回 ——
-            // 它到点自己跳，这里再跳一次等于两份匹配请求。
+            // 宝箱栏的「战斗」格进的是**匹配**，与领地格点开战走同一套整页过场；
+            // 过场接手了就直接返回 —— 它到点自己跳，这里再跳一次等于两份匹配请求。
             if (this.territoryMap?.playMatchingIntro(entry)) return;
             ProcedureManager.navigate(GameRoute.Matching, entry);
             return;
         }
         // 队列一次只解锁一个：别的宝箱正在倒计时时这颗按钮写着「等待解锁」，
-        // 点它必须给一句提示（2026-11-23 用户：「等待解锁按钮点击后的提示没有弹出」）。
+        // 点它必须给一句提示。
         // 以前这里直接弹详情，而详情的主按钮是禁用的 ⇒ 玩家点了两下全是死路，一条反馈都没有。
         if (route === ChestActionRoute.Blocked) {
             FW.showTip(MAIN_PAGE_TEXTS.chestAlreadyUnlocking);
             return;
         }
-        // 2026-11-23 用户：「点击开启按钮直接打开宝箱界面了，不用再打开一次弹窗」——
         // 「开启」是纯确认动作（奖励本来就要开出来看），中间那层详情弹窗只会多一次点击。
         // 解锁 / 加速仍走详情：那两条要玩家看清「能开出什么、立即开要多少」。
         if (route === ChestActionRoute.OpenDirect) {
             await this.openChestFromBar(item.index);
             return;
         }
-        // 2026-10-27（蓝湖「宝箱详情」）：非空槽位**先弹详情**，让玩家看见能开出什么、
-        // 立即开要花多少，再由弹窗的两颗按钮发请求。原来这里是点一下直接发
-        // activate / fastOpen / open 三条之一，全程没有确认也没有奖励预览。
+        // 非空槽位**先弹详情**（蓝湖「宝箱详情」），让玩家看见能开出什么、立即开要花多少，
+        // 再由弹窗的两颗按钮发请求。原先是点一下直接发 activate / fastOpen / open 之一，
+        // 全程没有确认也没有奖励预览。
         await this.openChestDetail(item.index);
     }
 
@@ -1140,7 +1049,7 @@ export class MainPage extends Component {
             // 银币图标用 prefab 上的静态帧（弹窗只在传了帧时才覆盖）
             costIcon: null,
             // 协议没有「持有数量」字段（`CmdNewTreasureInfo` 只有 cardBoxID/openTime/index）
-            // ⇒ 按「一个槽位一个宝箱」固定 1（山猫 2026-10-27 口径）。
+            // ⇒ 按「一个槽位一个宝箱」固定 1。
             countText: '数量：1',
             icon,
             qualityFrame: frame,
@@ -1148,15 +1057,14 @@ export class MainPage extends Component {
             fastOpenCost: detail.fastOpenCost,
             // 未激活时也能花银币直接开（跳过倒计时）；空槽位走不到这里。
             fastOpenEnabled: true,
-            // 🔴 与宝箱栏那颗按钮**同源**（`chestActionCaption`）：未激活 ⇒「解锁」、**正在等 ⇒「加速」**、
-            //    等完 ⇒「开启」。以前这里固定写「打开」，未激活时点它其实是**启动倒计时**；
-            //    2026-11-09 用户又补了一轮：「点击解锁中的宝箱，宝箱详情中的开启按钮用加速按钮替换」。
+            // 与宝箱栏那颗按钮**同源**（`chestActionCaption`）：未激活 ⇒「解锁」、**正在等 ⇒「加速」**、
+            //    等完 ⇒「开启」。以前这里固定写「打开」，未激活时点它其实是**启动倒计时**。
             openCaption: chestActionCaption(detail.action, detail.canActivate),
-            // 加速态 = 绿色底 + 播放 icon（2026-11-11）；解锁 / 开启仍是黄色底。
+            // 加速态 = 绿色底 + 播放 icon；解锁 / 开启仍是黄色底。
             openSpeedUp: counting,
             openCountdown: detail.remainSeconds > 0 ? formatChestCountdown(detail.remainSeconds) : '',
             // 倒计时中不能开（要么等、要么点「立即打开」）；未激活时这颗 = 开始计时。
-            // ⚠️ 等待中那颗写的是「加速」但**仍是禁用**：服务端只有
+            // 等待中那颗写的是「加速」但**仍是禁用**：服务端只有
             //    `CmdNewTreasure{InfoList,Activate,FastOpen,Open}`，没有"加速"这条命令 ——
             //    真加速（看广告 / 扣资源把 openTime 提前）要先有协议，接上后把这里改 true
             //    并在 `onChestDetailOpen` 里加 `speedUp` 分支。

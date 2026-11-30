@@ -465,6 +465,9 @@
       },
       {
         "__id__": 78
+      },
+      {
+        "__id__": 485
       }
     ],
     "_prefab": {
@@ -2108,6 +2111,9 @@
       },
       {
         "__id__": 144
+      },
+      {
+        "__id__": 487
       }
     ],
     "_prefab": {
@@ -3751,6 +3757,9 @@
       },
       {
         "__id__": 210
+      },
+      {
+        "__id__": 489
       }
     ],
     "_prefab": {
@@ -5394,6 +5403,9 @@
       },
       {
         "__id__": 276
+      },
+      {
+        "__id__": 491
       }
     ],
     "_prefab": {
@@ -7037,6 +7049,9 @@
       },
       {
         "__id__": 342
+      },
+      {
+        "__id__": 493
       }
     ],
     "_prefab": {
@@ -8680,6 +8695,9 @@
       },
       {
         "__id__": 408
+      },
+      {
+        "__id__": 495
       }
     ],
     "_prefab": {
@@ -10323,6 +10341,9 @@
       },
       {
         "__id__": 474
+      },
+      {
+        "__id__": 497
       }
     ],
     "_prefab": {
@@ -12019,6 +12040,29 @@
       "__id__": 11
     },
     "sectionKey": "goods",
+    "goodsCards": [
+      {
+        "__id__": 485
+      },
+      {
+        "__id__": 487
+      },
+      {
+        "__id__": 489
+      },
+      {
+        "__id__": 491
+      },
+      {
+        "__id__": 493
+      },
+      {
+        "__id__": 495
+      },
+      {
+        "__id__": 497
+      }
+    ],
     "_id": ""
   },
   {
@@ -12036,5 +12080,362 @@
     "fileId": "4dQgdQ0npAtqli2Jl/OsMm",
     "instance": null,
     "targetOverrides": null
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 15
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 486
+    },
+    "nameLabel": {
+      "__id__": 25
+    },
+    "itemIcon": {
+      "__id__": 38
+    },
+    "itemFrame": {
+      "__id__": 32
+    },
+    "itemCount": {
+      "__id__": 44
+    },
+    "remainLabel": {
+      "__id__": 53
+    },
+    "priceIcon": {
+      "__id__": 60
+    },
+    "priceValue": {
+      "__id__": 66
+    },
+    "priceIconSize": {
+      "__id__": 58
+    },
+    "priceValueSize": {
+      "__id__": 64
+    },
+    "cardButton": {
+      "__id__": 15
+    },
+    "priceButton": {
+      "__id__": 56
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "ZNcvBjCCWzuJSYkFlarx76"
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 81
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 488
+    },
+    "nameLabel": {
+      "__id__": 91
+    },
+    "itemIcon": {
+      "__id__": 104
+    },
+    "itemFrame": {
+      "__id__": 98
+    },
+    "itemCount": {
+      "__id__": 110
+    },
+    "remainLabel": {
+      "__id__": 119
+    },
+    "priceIcon": {
+      "__id__": 126
+    },
+    "priceValue": {
+      "__id__": 132
+    },
+    "priceIconSize": {
+      "__id__": 124
+    },
+    "priceValueSize": {
+      "__id__": 130
+    },
+    "cardButton": {
+      "__id__": 81
+    },
+    "priceButton": {
+      "__id__": 122
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "iB64NmSiMV/4hy8Jb3YWBf"
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 147
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 490
+    },
+    "nameLabel": {
+      "__id__": 157
+    },
+    "itemIcon": {
+      "__id__": 170
+    },
+    "itemFrame": {
+      "__id__": 164
+    },
+    "itemCount": {
+      "__id__": 176
+    },
+    "remainLabel": {
+      "__id__": 185
+    },
+    "priceIcon": {
+      "__id__": 192
+    },
+    "priceValue": {
+      "__id__": 198
+    },
+    "priceIconSize": {
+      "__id__": 190
+    },
+    "priceValueSize": {
+      "__id__": 196
+    },
+    "cardButton": {
+      "__id__": 147
+    },
+    "priceButton": {
+      "__id__": 188
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "8sCQ9yFHLWkwM3PF8ZZ+bi"
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 213
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 492
+    },
+    "nameLabel": {
+      "__id__": 223
+    },
+    "itemIcon": {
+      "__id__": 236
+    },
+    "itemFrame": {
+      "__id__": 230
+    },
+    "itemCount": {
+      "__id__": 242
+    },
+    "remainLabel": {
+      "__id__": 251
+    },
+    "priceIcon": {
+      "__id__": 258
+    },
+    "priceValue": {
+      "__id__": 264
+    },
+    "priceIconSize": {
+      "__id__": 256
+    },
+    "priceValueSize": {
+      "__id__": 262
+    },
+    "cardButton": {
+      "__id__": 213
+    },
+    "priceButton": {
+      "__id__": 254
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "X6cXSviFK9aX9TF8o/8nS0"
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 279
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 494
+    },
+    "nameLabel": {
+      "__id__": 289
+    },
+    "itemIcon": {
+      "__id__": 302
+    },
+    "itemFrame": {
+      "__id__": 296
+    },
+    "itemCount": {
+      "__id__": 308
+    },
+    "remainLabel": {
+      "__id__": 317
+    },
+    "priceIcon": {
+      "__id__": 324
+    },
+    "priceValue": {
+      "__id__": 330
+    },
+    "priceIconSize": {
+      "__id__": 322
+    },
+    "priceValueSize": {
+      "__id__": 328
+    },
+    "cardButton": {
+      "__id__": 279
+    },
+    "priceButton": {
+      "__id__": 320
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "MNla6olSpZpdPk4XavfItP"
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 345
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 496
+    },
+    "nameLabel": {
+      "__id__": 355
+    },
+    "itemIcon": {
+      "__id__": 368
+    },
+    "itemFrame": {
+      "__id__": 362
+    },
+    "itemCount": {
+      "__id__": 374
+    },
+    "remainLabel": {
+      "__id__": 383
+    },
+    "priceIcon": {
+      "__id__": 390
+    },
+    "priceValue": {
+      "__id__": 396
+    },
+    "priceIconSize": {
+      "__id__": 388
+    },
+    "priceValueSize": {
+      "__id__": 394
+    },
+    "cardButton": {
+      "__id__": 345
+    },
+    "priceButton": {
+      "__id__": 386
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "uJ2LyqUwp85OIGwmcgi7Va"
+  },
+  {
+    "__type__": "8e5d1EM921EGIPGOO/gUdq5",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 411
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 498
+    },
+    "nameLabel": {
+      "__id__": 421
+    },
+    "itemIcon": {
+      "__id__": 434
+    },
+    "itemFrame": {
+      "__id__": 428
+    },
+    "itemCount": {
+      "__id__": 440
+    },
+    "remainLabel": {
+      "__id__": 449
+    },
+    "priceIcon": {
+      "__id__": 456
+    },
+    "priceValue": {
+      "__id__": 462
+    },
+    "priceIconSize": {
+      "__id__": 454
+    },
+    "priceValueSize": {
+      "__id__": 460
+    },
+    "cardButton": {
+      "__id__": 411
+    },
+    "priceButton": {
+      "__id__": 452
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "xYg+yeX0kGoimtMNTcIHxG"
   }
 ]

@@ -448,13 +448,16 @@ export class ZCGameHUDView extends Component {
      * 席位序 = `Map` 的插入序 —— `buildSeatProfiles` 先把自己钉进 `player`、
      * 其余按 campId 顺序取空槽，因此与 `ownersForPlayerCount`（= `model.owners`）同序。
     */
-    setSeatProfiles(profiles: Map<ZCOwner, IRankSeatProfile>): void {
+    setSeatProfiles(
+        profiles: Map<ZCOwner, IRankSeatProfile>,
+        loadHeadFrame: (avatarId: string) => Promise<SpriteFrame | null> = (avatarId) => HeadArt.loadHeadFrame(avatarId),
+    ): void {
         this.seatProfiles = profiles;
         const owners = Array.from(profiles.keys());
         this.paintPlayerRows(owners);
         for (const [owner, profile] of profiles) {
             if (!profile.headKey || this.headFrames.has(owner)) continue;
-            void HeadArt.loadHeadFrame(profile.headKey).then((frame) => {
+            void loadHeadFrame(profile.headKey).then((frame) => {
                 if (!this.isValid) return;
                 if (frame) this.headFrames.set(owner, frame);
                 // 头像异步到货：选点阶段没有"下一帧 render"，得在这里补刷一次；

@@ -1355,8 +1355,10 @@ test('普攻 / 技能双链：真表名单 —— 火法师走次数、冰法师
     assert.equal(fire.empoweredSkillId, 30811);
 
     const ice = resolveUnitDefinition('68011').attackProfile;    // 冰法师
-    // 冰法师现在指向 30261（弩兵普攻行，共用冰锥特效），不是 30201 —— 两行都走 `every_seconds`。
-    assert.equal(ice.skillId, 30261);
+    // 2026-11-27 第 59 批：水手菇从 30261（弩兵普攻行，共用冰锥）拆出**专属行 30262**，
+    // 数值逐字复刻 30261、只把美术换成【水手菇_子弹】+【水手菇_子弹命中】。
+    // 拆行的理由：30261 还被射手毒箭菇共用，直接改那一行会让毒箭菇的箭变成蘑菇子弹。
+    assert.equal(ice.skillId, 30262);
     assert.equal(ice.trigger, 'every_seconds');
     // ⚠️ 秒数同上是**策划调参**（2026-09-21 12:33 改成 5）→ 只断言「配了正的冷却值」，不锁死数字。
     assert.ok(typeof ice.cooldown === 'number' && ice.cooldown > 0,

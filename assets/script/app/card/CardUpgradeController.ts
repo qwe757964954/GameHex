@@ -28,6 +28,12 @@ export interface ICardUpgradeControllerOptions {
     ) => Promise<ICardUpgradedArtBundle>;
 }
 
+/** 第二条材料（MatExp 槽）的持有量：金币走 coinOwned，经验按图标身份取通用 / 兵种。 */
+function materialOwned(status: ZCUpgradeStatus, itemId: string): number {
+    if (itemId === status.coinItemId) return status.coinOwned;
+    return itemId === status.generalExpItemId ? status.generalExpOwned : status.armyExpOwned;
+}
+
 export class CardUpgradeController extends ControllerBase {
     private art: ICardDetailArt | null = null;
     private lineup: ICardLineupCatalog | null = null;
@@ -64,13 +70,17 @@ export class CardUpgradeController extends ControllerBase {
     }
     private async refreshMaterials(status: ZCUpgradeStatus): Promise<void> {
         const cardId = status.requirements.find(row => row.key === 'card')?.itemId ?? '';
-        const key = JSON.stringify([cardId, status.generalExpItemId, status.armyExpItemId]);
+        // 第二条材料：普通卡是「通用 + 兵种经验」，金矿（mineLevelUp）是金币，共用 MatExp 槽。
+        const secondIds = status.coinItemId
+            ? [status.coinItemId]
+            : [status.generalExpItemId, status.armyExpItemId];
+        const key = JSON.stringify([cardId, ...secondIds]);
         if (this.materialKey !== key) {
             this.materials = { card: null, exp: null };
             this.materialKey = key;
             this.materialTask = Promise.all([
                 this.options.repository.loadMaterialIcon([cardId]),
-                this.options.repository.loadMaterialIcon([status.generalExpItemId, status.armyExpItemId]),
+                this.options.repository.loadMaterialIcon(secondIds),
             ]);
         }
         // 持有量随状态更新，图标任务只随材料身份变化。
@@ -95,7 +105,7 @@ export class CardUpgradeController extends ControllerBase {
     private setMaterials(status: ZCUpgradeStatus, card: ICardMaterialIcon | null, exp: ICardMaterialIcon | null): void {
         this.materials = {
             card: card ? { ...card, owned: status.requirements.find(row => row.key === 'card').owned } : null,
-            exp: exp ? { ...exp, owned: exp.itemId === status.generalExpItemId ? status.generalExpOwned : status.armyExpOwned } : null,
+            exp: exp ? { ...exp, owned: materialOwned(status, exp.itemId) } : null,
         };
     }
     private async refresh(): Promise<void> {

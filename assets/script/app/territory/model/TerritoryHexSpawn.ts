@@ -1,13 +1,13 @@
 /**
- * 新地块生成的时间轴（纯函数，零 cc）。
+ * 新地块生成的时间轴（纯函数采样）。
  *
  * 整格由透明渐显、由小变大，多格按簇心排序轻微错峰。
  * 格节点池化复用，因此用纯函数时间轴而不是 tween。
  * 与翻格同时发生时以翻格优先，避免两层淡入糊在一起。
  */
 
+import { easing } from 'cc';
 import { territoryHexStaggerDelays, type IHexStaggerCell } from './TerritoryHexStagger';
-import { easeOutCubic } from '../../../core/math/Easing';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
 /** 一套进场节奏。普通生成与「胜利通过」只用参数区分，曲线完全共用。 */
@@ -122,23 +122,23 @@ export function territoryHexSpawnFrame(
     }
     if (seconds >= timing.seconds) return { scale: 1, opacity: 1 };
     const t = seconds / timing.seconds;
-    const fade = easeOutCubic(clamp01(t / timing.opacityPortion));
+    const fade = easing.cubicOut(clamp01(t / timing.opacityPortion));
     const peakPortion = timing.peakScale > 1 ? clamp01(timing.peakPortion) : 1;
     // 没有过冲（普通档）：一条缓出长到底，`peakPortion = 1` 直接走最后那支。
     if (peakPortion >= 1) {
         return {
-            scale: timing.fromScale + (1 - timing.fromScale) * easeOutCubic(t),
+            scale: timing.fromScale + (1 - timing.fromScale) * easing.cubicOut(t),
             opacity: fade,
         };
     }
     // 过冲（胜利档）：前段长到 `peakScale`，后段收回到 1 —— 两头都是精确值，中间不会跳。
     if (t < peakPortion) {
         return {
-            scale: timing.fromScale + (timing.peakScale - timing.fromScale) * easeOutCubic(t / peakPortion),
+            scale: timing.fromScale + (timing.peakScale - timing.fromScale) * easing.cubicOut(t / peakPortion),
             opacity: fade,
         };
     }
-    const settle = easeOutCubic((t - peakPortion) / (1 - peakPortion));
+    const settle = easing.cubicOut((t - peakPortion) / (1 - peakPortion));
     return {
         scale: timing.peakScale + (1 - timing.peakScale) * settle,
         opacity: fade,

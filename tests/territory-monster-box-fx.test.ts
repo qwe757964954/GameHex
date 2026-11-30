@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 /**
  * 「巡逻宝箱」数字反馈时间轴（成功率滚动 / 奖励数字刷光）的行为网。
  *
@@ -87,11 +88,9 @@ test('★刷光进度给「结束」信号（-1）：否则光带会常驻在数
 });
 
 test('位移「缓进快出」：中段还没走到一半，末段收干净', () => {
-    const { shineSweepEase } = TERRITORY_MONSTER_BOX_FX;
     assert.equal(monsterBoxShineSweepAt(0), 0);
     assert.equal(monsterBoxShineSweepAt(1), 1);
-    assert.ok(shineSweepEase > 1, '指数 >1 才是缓进快出');
-    assert.ok(Math.abs(monsterBoxShineSweepAt(0.5) - Math.pow(0.5, shineSweepEase)) < 1e-9);
+    assert.ok(Math.abs(monsterBoxShineSweepAt(0.5) - easing.sineIn(0.5)) < 1e-9);
     assert.ok(monsterBoxShineSweepAt(0.5) < 0.5, '中段应该还在框里（慢进）');
     assert.ok(monsterBoxShineSweepAt(0.9) > 0.8, '后段要甩出去（快出）');
     assert.equal(monsterBoxShineSweepAt(-1), 0, '越界收敛，别让带子跑出行程');

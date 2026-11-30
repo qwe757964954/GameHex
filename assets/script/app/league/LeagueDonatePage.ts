@@ -11,11 +11,7 @@ import { LeagueDonateEvent, type ILeagueDonateViewState } from './LeagueDonateEv
 import type { ILeagueDonateSnapshot } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
-import {
-    fillLeagueText,
-    LEAGUE_DONATE_FREE_COUNT_TEMPLATE,
-    LEAGUE_DONATE_TITLE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 // `LEAGUE_COIN_RES_ID`（= 10 金币）来自 `LeagueTable`（表常量），**不在** `LeagueTexts`。
 // 本节用的两个 `resId` 是两件事：
 // · 扣的钱 / 按钮图标 = `roleProperty.coin`(10)；
@@ -106,7 +102,7 @@ export class LeagueDonatePage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取）。 */
     static get titleText(): string {
-        return LEAGUE_DONATE_TITLE;
+        return LEAGUE_TEXTS.donate.title;
     }
 
     render(state: ILeagueDonateViewState): void {
@@ -132,7 +128,7 @@ export class LeagueDonatePage extends PopupBase {
         this.freeButton.setPage('free');
         const advRest = Math.max(0, snapshot.config.donateAdvCount - snapshot.todayDonateAdvTimes);
         this.freeButton.setFreeLabel(
-            fillLeagueText(LEAGUE_DONATE_FREE_COUNT_TEMPLATE, advRest, snapshot.config.donateAdvCount),
+            fillLeagueText(LEAGUE_TEXTS.donate.freeCountTemplate, advRest, snapshot.config.donateAdvCount),
         );
         // 老端：`hasDonateRD()` = 广告剩余次数 > 0，而广告子系统没迁 ⇒ 恒 0 ⇒ 恒关。
         this.freeButton.setRedDot(false);

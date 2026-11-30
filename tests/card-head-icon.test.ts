@@ -197,7 +197,7 @@ test('parseCard 把 headIcon 带进 ZCDeckCard；留空 = undefined（不是空�
     const cards = readRows('pvpCard');
     // 只挑「配了 headIcon」的行 —— `deck` 列在 2026-09-20 合表时已下线，
     // 别再拿它当"出战卡"的判据（那样 find 恒 undefined，用例永远红）。
-    const row = cards.find((r) => typeof r.headIcon === 'string' && r.headIcon);
+    const row = cards.find((r) => Number(r.type) === 2 && typeof r.headIcon === 'string' && r.headIcon);
     assert.ok(row, '真表里应存在"配了 headIcon"的行');
 
     const full = parseCard(normalizeCardRow(row!));

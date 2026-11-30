@@ -1,6 +1,6 @@
 import { battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_RATE_KEYS } from '../../battle/BattleStartModel';
 import type { IZCBattleBuildingLevels, ZCBattleHero, ZCBattleHeroModifier, ZCBattleStart, ZCBattleUnit } from '../../battle/BattleStartModel';
-import { findCatalogCard, type ZCDeckCard } from '../model/ZCCombatCatalog';
+import { findCatalogCard, ZC_CAPTAIN_UNIT_ID, type ZCDeckCard } from '../model/ZCCombatCatalog';
 import { ZCOwner, ZCPlayerCount, type ZCSection } from '../model/ZCMapConfig';
 import { getZCNeutralResourceCatalog } from '../model/ZCNeutralResourceGroup';
 import { ownersForPlayerCount } from '../model/ZCMapConfig';
@@ -19,6 +19,15 @@ export interface ZCClientCombatConfigResult {
 export interface ZCClientCombatConfigOptions {
     /** 仅供 ZCGame 的开局选点阶段使用；正式建模前仍必须解析成 fixed。*/
     readonly allowUnresolvedSelect?: boolean;
+}
+
+interface IZCCaptainProgression {
+    readonly ownedSkinIds?: readonly number[];
+    readonly collectionRows?: readonly {
+        readonly skinCount: number;
+        readonly attackRate: number;
+        readonly hpRate: number;
+    }[];
 }
 
 const ZC_MAX_BATTLE_HERO_CARDS = 8;
@@ -413,6 +422,18 @@ function unitRatesOf(
     return Object.keys(rates).length ? rates : undefined;
 }
 
+function captainCollectionRates(captain: IZCCaptainProgression): IZCBattleRates | undefined {
+    if (!captain.ownedSkinIds?.length || !captain.collectionRows?.length) return undefined;
+    const count = new Set(captain.ownedSkinIds.filter(id => Number.isSafeInteger(id) && id > 0)).size;
+    let best: NonNullable<IZCCaptainProgression['collectionRows']>[number] | undefined;
+    for (const row of captain.collectionRows) {
+        if (!Number.isSafeInteger(row.skinCount) || row.skinCount <= (best?.skinCount ?? 0) || row.skinCount > count) continue;
+        if (!Number.isFinite(row.attackRate) || row.attackRate < 0 || !Number.isFinite(row.hpRate) || row.hpRate < 0) continue;
+        best = row;
+    }
+    return best ? { attackRate: 1 + best.attackRate / 100, hpRate: 1 + best.hpRate / 100 } : undefined;
+}
+
 /**
  * 正式客户端开局构筑入口。后端阵容收敛为本局英雄卡池并编译修改器，系统卡继续来自
  * client/remoteRef；尚未完成行为移植的武将会被显式记录为 skipped，不会拖垮整局战斗。
@@ -422,6 +443,7 @@ export function buildZCClientCombatConfig(
     battle: ZCBattleStart | null | undefined,
     selfRoleId?: string,
     options?: ZCClientCombatConfigOptions,
+    captainProgression?: Readonly<Partial<Record<ZCOwner, IZCCaptainProgression>>>,
 ): ZCClientCombatConfigResult {
     const config = captureZCMatchConfig(source, options);
     const rosterContext = buildClientBattleRosterContext(config, battle, selfRoleId);
@@ -430,6 +452,8 @@ export function buildZCClientCombatConfig(
         (owner, unit) => clientHeroesForOwner(config, owner, unit, rosterContext.usesServerRoster),
     );
     const owners = rosterContext.owners;
+    const captainSpawnSeconds = config.pveDefence ? 0
+        : config.captainSpawnSeconds ?? config.units.find(unit => unit.captain)?.spawnSeconds;
     const skipped: Array<{ owner: ZCOwner; generalId: number; reason: string }> = [];
     const modifiers: Partial<Record<ZCOwner, readonly ZCCompiledModifierLoadout[]>> = {};
     const unitRates: Partial<Record<ZCOwner, Readonly<Record<string, IZCBattleRates>>>> = {};
@@ -439,7 +463,10 @@ export function buildZCClientCombatConfig(
         const heroes = roster[owner] ?? [];
         const unit = rosterContext.unitsByOwner[owner];
         const waveUnits = owner === ZCOwner.Enemy ? defenceUnitIds : noDefenceUnits;
-        const rates = unitRatesOf(unit, heroes, waveUnits);
+        const captain = captainSpawnSeconds > 0 ? captainProgression?.[owner] : undefined;
+        const rosterRates = unitRatesOf(unit, heroes, waveUnits);
+        const collection = captain ? captainCollectionRates(captain) : undefined;
+        const rates = collection ? { ...rosterRates, [ZC_CAPTAIN_UNIT_ID]: collection } : rosterRates;
         modifiers[owner] = compileOwnerLoadouts(owner, heroes, config, skipped, unit, waveUnits, rates);
         if (rates) unitRates[owner] = rates;
     }
@@ -474,6 +501,7 @@ export function buildZCClientCombatConfig(
     return {
         config: captureZCMatchConfig(Object.assign({}, config, {
             map: battleMapOf(config, battle, selfRoleId), playerDeck, enemyDeck, ownerDecks, modifiers, ownerRates,
+            ...(captainSpawnSeconds === undefined ? {} : { captainSpawnSeconds }),
             ownerBuildingLevels: Object.keys(ownerBuildingLevels).length ? ownerBuildingLevels : undefined,
             ownerHqMaxHp: Object.keys(ownerHqMaxHp).length ? ownerHqMaxHp : undefined,
             unitRates: Object.keys(unitRates).length ? unitRates : undefined,

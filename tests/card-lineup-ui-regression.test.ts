@@ -1,4 +1,3 @@
-const controllerSource = readFileSync('assets/script/app/card/CardLineupController.ts', 'utf8');
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -6,6 +5,7 @@ import { assetPath } from './helpers/asset-paths';
 
 const source = readFileSync('assets/script/app/card/CardLineupPage.ts', 'utf8');
 const cardSource = readFileSync('assets/script/app/card/CardLineupCard.ts', 'utf8');
+const controllerSource = readFileSync('assets/script/app/card/CardLineupController.ts', 'utf8');
 //  卡库条目与站台都在 `main-pages` 分包里（assetPath(`ui/card/`) 已不存在 ——
 //  这是本用例在 2026-10-27 之前一直红着的根因，与业务无关）。
 const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/card/CardLineupCard.prefab', 'utf8')) as Array<Record<string, any>>;
@@ -13,9 +13,7 @@ const nodes = prefab.filter((item) => item.__type__ === 'cc.Node');
 const nodeNamed = (name: string) => nodes.find((node) => node._name === name);
 const components = (node: Record<string, any>) => node._components.map((ref: { __id__: number }) => prefab[ref.__id__]);
 
-test('卡库进度使用升级所需卡牌数量，进度条绑定在对应节点', () => {
-    assert.match(source, /const cardRequirement = status\.requirements\.find\(\(item\) => item\.key === 'card'\)/);
-    assert.doesNotMatch(source, /status\.requirements\.find\(\(item\) => item\.key === 'exp'\)/);
+test('卡库碎片进度条绑定在对应节点', () => {
     const track = nodeNamed('CardFragmentProgress');
     const fill = nodeNamed('CardFragmentFill');
     const label = nodeNamed('CardFragmentCountLabel');
@@ -101,13 +99,11 @@ test('站台默认外观必须是空台：不带「N级」文案、不带预设�
 });
 
 test('首屏先收起站台再取数，且走「快照 → 权威值」两段式', () => {
-    assert.ok(source.indexOf('this.renderLoading();') < source.indexOf("phase: 'ready'"));
+    assert.ok(source.indexOf('this.renderLoading();') < source.indexOf('EventMgr.instance.on(CardLineupUiEvent.Render'));
     assert.match(controllerSource, /loadLineupSnapshot\(\)/);
     assert.ok(controllerSource.indexOf('this.publish(snapshot)') < controllerSource.indexOf('void this.refresh()'));
-    assert.match(source, /data\.catalog\.length > 0 \? this\.preparePool/,
-        '快照的 catalog 为空，卡库必须跳过而不是清空（否则卡库会先被刷成 0 条再刷回来）');
-    assert.doesNotMatch(source, /slotsRevision/,
-        '旧的 slotsRevision 早退已由 presentRevision 取代，别把它加回来（它挡不住快照与权威值交错）');
+    assert.doesNotMatch(source, /CardRepository|async presentLineup|Promise\.all/,
+        '阵容数据由 Controller 准备，页面同步提交');
 });
 
 // ============================================================================

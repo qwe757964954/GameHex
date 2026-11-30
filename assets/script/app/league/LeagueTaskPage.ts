@@ -27,12 +27,7 @@ import { LeagueRewardSlot } from './LeagueRewardSlot';
 import { gotoLeagueTask } from './LeagueJump';
 import { playLeagueAd } from './LeagueAd';
 import type { ILeagueTaskBoxView, ILeagueTaskRowView } from './LeagueTable';
-import {
-    LEAGUE_TASK_AD_TEXT_TEMPLATE,
-    LEAGUE_TASK_TITLE,
-    LEAGUE_TIP_FAILED,
-    fillLeagueText,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -152,7 +147,7 @@ export class LeagueTaskPage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_TASK_TITLE;
+        return LEAGUE_TEXTS.task.title;
     }
 
     /** 数据端口（单测 / 探针可换成内存桩）。 */
@@ -274,7 +269,7 @@ export class LeagueTaskPage extends PopupBase {
         this.adLabel.node.active = available;
         if (!available) return;
         // 真值：`ad` 表 `type=14` 的 limit − `CmdRole.tlCmdAdvert` 已用（见 `LeagueRepository.loadTask`）
-        this.adLabel.string = fillLeagueText(LEAGUE_TASK_AD_TEXT_TEMPLATE, snapshot.adRest, snapshot.adLimit);
+        this.adLabel.string = fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, snapshot.adRest, snapshot.adLimit);
     }
 
     /** 三个宝箱：按 `id` 升序一一对应，多出来的丢弃（表最多 3 行）。 */
@@ -327,7 +322,7 @@ export class LeagueTaskPage extends PopupBase {
         try {
             const watched = await playLeagueAd();
             if (!watched) {
-                FW.showTip(LEAGUE_TIP_FAILED);
+                FW.showTip(LEAGUE_TEXTS.tip.failed);
                 return;
             }
             const result = await this.repository.requestTaskAdvert(view.resId, this);

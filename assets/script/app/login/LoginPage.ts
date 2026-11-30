@@ -1,6 +1,5 @@
 import { _decorator, Button, Color, Component, EditBox, Label, Node, Sprite } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
 import { LoginUiEvent, type ILoginViewState } from './LoginEvents';
 import { serverStatusColor, serverStatusText } from './ServerSelectItem';
 
@@ -71,10 +70,7 @@ export class LoginPage extends Component {
         if (this.agreementToggle) this.agreementToggle.on(Button.EventType.CLICK, this.onToggleAgreement, this);
         if (this.passwordToggleBtn) this.passwordToggleBtn.on(Button.EventType.CLICK, this.onTogglePasswordVisibility, this);
         if (this.platformLoginBtn) this.platformLoginBtn.on(Button.EventType.CLICK, this.onPlatformLogin, this);
-
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'ready' }, this);
     }
-    onDestroy(): void { EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, this); }
 
     restoreCredentials(value: { account: string; password: string }): void {
         this.accountInput.string = value.account;

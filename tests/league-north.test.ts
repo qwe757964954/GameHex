@@ -48,50 +48,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
-    LEAGUE_ART_BOTTOM_BAR,
-    LEAGUE_ART_BTN_JOIN,
-    LEAGUE_ART_LEVEL_ROW_BG,
-    LEAGUE_ART_LEVEL_ROW_TITLE_BAR,
-    LEAGUE_ART_LEVEL_ROW_TITLE_BAR_ALPHA,
-    LEAGUE_ART_NORTH_ATTR_BG,
-    LEAGUE_ART_NORTH_BACK,
-    LEAGUE_ART_NORTH_BG,
-    LEAGUE_ART_NORTH_BOARD,
-    LEAGUE_ART_NORTH_BOARD_TITLE,
-    LEAGUE_ART_NORTH_BOTTOM_BAR,
-    LEAGUE_ART_NORTH_CHALLENGE_BTN,
-    LEAGUE_ART_NORTH_DRUM_BTN,
-    LEAGUE_ART_NORTH_DONE_TAG,
-    LEAGUE_ART_NORTH_GOODS_FRAME,
-    LEAGUE_ART_NORTH_HEAD_FRAME,
-    LEAGUE_ART_NORTH_HELP,
-    LEAGUE_ART_NORTH_INNER_FRAME,
-    LEAGUE_ART_NORTH_PROGRESS_BG,
-    LEAGUE_ART_NORTH_PROGRESS_FILL,
-    LEAGUE_ART_NORTH_RANK_HEAD_BAR,
-    LEAGUE_ART_NORTH_RANK_MINE_BG,
-    LEAGUE_ART_NORTH_RANK_ROW_BG,
-    LEAGUE_ART_NORTH_RANK_TAB_ICON,
-    LEAGUE_ART_NORTH_REWARD_BTN,
-    LEAGUE_ART_NORTH_REWARD_ROW_BAR,
-    LEAGUE_ART_NORTH_REWARD_ROW_BAR_ALPHA,
-    LEAGUE_ART_NORTH_REWARD_ROW_BG,
-    LEAGUE_ART_NORTH_REWARD_TAB_ICON,
-    LEAGUE_ART_NORTH_ROW_BG,
-    LEAGUE_ART_NORTH_SWEEP_BTN,
-    LEAGUE_ART_NORTH_TAB_NORMAL,
-    LEAGUE_ART_NORTH_TAB_SELECTED,
-    LEAGUE_ART_NORTH_TAB_TEXT_NORMAL,
-    LEAGUE_ART_NORTH_TAB_TEXT_SELECTED,
-    LEAGUE_ART_NORTH_TAB_TEXT_STROKE,
-    LEAGUE_ART_NORTH_TITLE_DECO,
-    LEAGUE_ART_OPS_BTN,
-    LEAGUE_ART_PROGRESS_BG,
-    LEAGUE_ART_PROGRESS_FILL,
-    LEAGUE_ART_SLICED,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
+    LEAGUE_HALL_ART,
+    LEAGUE_NORTH_ART,
+    LEAGUE_POPUP_ART,
     leagueSpriteType,
 } from '../assets/script/app/league/LeagueArt';
 import {
@@ -106,7 +67,6 @@ import {
     LEAGUE_ENTRANCES,
     LEAGUE_ENTRANCE_RED_DOT_SOURCE,
     LEAGUE_GUANKA_REWARD_TABLE,
-    LEAGUE_MONSTER_TABLE,
     LEAGUE_NORTH_CONFIG_DEFAULTS,
     LEAGUE_NORTH_CONFIG_KEYS,
     LEAGUE_NORTH_RANK_SHOW_NUM,
@@ -137,34 +97,7 @@ import {
     type ILeagueTaskUnionRow,
     type ILeagueUnionRankAwardRow,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_NORTH_BTN_CHALLENGE,
-    LEAGUE_NORTH_BTN_DRUM,
-    LEAGUE_NORTH_BTN_SWEEP,
-    LEAGUE_NORTH_COL_COUNT,
-    LEAGUE_NORTH_COL_DAMAGE,
-    LEAGUE_NORTH_COL_LEAGUE,
-    LEAGUE_NORTH_COL_PLAYER,
-    LEAGUE_NORTH_COL_RANK,
-    LEAGUE_NORTH_COL_REWARD,
-    LEAGUE_NORTH_DRUM_LIMIT,
-    LEAGUE_NORTH_FIGHT_MISSING,
-    LEAGUE_NORTH_HELP_ID,
-    LEAGUE_NORTH_HELP_MISSING,
-    LEAGUE_NORTH_OPEN_HOUR_TEMPLATE,
-    LEAGUE_NORTH_RANK_AWARD_TIP,
-    LEAGUE_NORTH_RANK_TITLE,
-    LEAGUE_NORTH_RANK_UNRANKED,
-    LEAGUE_NORTH_REMAIN_TIME_TEMPLATE,
-    LEAGUE_NORTH_REWARD_BTN_CLAIM,
-    LEAGUE_NORTH_REWARD_BTN_UNDONE,
-    LEAGUE_NORTH_REWARD_TITLE,
-    LEAGUE_NORTH_TAB_PROGRESS,
-    LEAGUE_NORTH_TAB_RANK,
-    LEAGUE_NORTH_TAB_REWARD_LEAGUE,
-    LEAGUE_NORTH_TAB_REWARD_ROLE,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
 import { assetDirPaths, assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -197,49 +130,49 @@ function loadTable(path: string): Array<Record<string, unknown>> {
 
 test('A1 主面板文案：剩余时间模板 / 开放时段模板 / 擂鼓上限提示 / 三颗按钮', () => {
     // `mL.json` id=114 `Client_RemainTime` = `剩余时间：{0}`（**全角冒号**）
-    assert.equal(LEAGUE_NORTH_REMAIN_TIME_TEMPLATE, '剩余时间：{0}');
-    assert.equal(fillLeagueText(LEAGUE_NORTH_REMAIN_TIME_TEMPLATE, '01:02:03'), '剩余时间：01:02:03');
+    assert.equal(LEAGUE_TEXTS.north.remainTimeTemplate, '剩余时间：{0}');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.north.remainTimeTemplate, '01:02:03'), '剩余时间：01:02:03');
     // `mL.json` id=388 `LayerRank_10_NOT_OPEN` = `{0}点到{1}点开启`
-    assert.equal(LEAGUE_NORTH_OPEN_HOUR_TEMPLATE, '{0}点到{1}点开启');
+    assert.equal(LEAGUE_TEXTS.north.openHourTemplate, '{0}点到{1}点开启');
     // `mL.json` id=554 `LEAGUE_EXPEDITION_DRUM_LIMIT`
-    assert.equal(LEAGUE_NORTH_DRUM_LIMIT, '今日擂鼓次数已用尽');
+    assert.equal(LEAGUE_TEXTS.north.drumLimit, '今日擂鼓次数已用尽');
     // FGUI 三颗按钮的静态 title
-    assert.equal(LEAGUE_NORTH_BTN_DRUM, '擂鼓');
-    assert.equal(LEAGUE_NORTH_BTN_CHALLENGE, '挑战');
-    assert.equal(LEAGUE_NORTH_BTN_SWEEP, '扫荡');
+    assert.equal(LEAGUE_TEXTS.north.btnDrum, '擂鼓');
+    assert.equal(LEAGUE_TEXTS.north.btnChallenge, '挑战');
+    assert.equal(LEAGUE_TEXTS.north.btnSweep, '扫荡');
 });
 
 test('A2 两处「没迁」的提示：帮助 / 战斗入口（不静默失败）', () => {
     // 老端 `CtrlAlert.OpenHelpe("leaguefb01")` —— 本工程没有 CtrlAlert ⇒ 提示
-    assert.equal(LEAGUE_NORTH_HELP_ID, 'leaguefb01');
-    assert.equal(LEAGUE_NORTH_HELP_MISSING, '该功能暂未开放');
+    assert.equal(LEAGUE_TEXTS.north.helpId, 'leaguefb01');
+    assert.equal(LEAGUE_TEXTS.north.helpMissing, '该功能暂未开放');
     // 老端 `CtrlJumpView.GotoSingleFight(...)` —— 战斗入口是另一套 ⇒ 提示
-    assert.equal(LEAGUE_NORTH_FIGHT_MISSING, '该功能暂未开放');
+    assert.equal(LEAGUE_TEXTS.north.fightMissing, '该功能暂未开放');
 });
 
 test('A3 排行页页签 + 表头 + 底部说明', () => {
-    assert.equal(LEAGUE_NORTH_TAB_RANK, '联盟排名');
-    assert.equal(LEAGUE_NORTH_TAB_PROGRESS, '盟内进度');
+    assert.equal(LEAGUE_TEXTS.north.tabRank, '联盟排名');
+    assert.equal(LEAGUE_TEXTS.north.tabProgress, '盟内进度');
     // 表头六个（排名是两页共用那一列，其余按页签各一组）
-    assert.equal(LEAGUE_NORTH_COL_RANK, '排名');
-    assert.equal(LEAGUE_NORTH_COL_LEAGUE, '联盟及伤害');
-    assert.equal(LEAGUE_NORTH_COL_COUNT, '人数');
-    assert.equal(LEAGUE_NORTH_COL_REWARD, '奖励');
-    assert.equal(LEAGUE_NORTH_COL_DAMAGE, '伤害总量');
-    assert.equal(LEAGUE_NORTH_COL_PLAYER, '玩家信息');
-    assert.equal(LEAGUE_NORTH_RANK_AWARD_TIP, '排名奖励将在周一00:00以邮件形式发放');
-    assert.equal(LEAGUE_NORTH_RANK_TITLE, '排名');
+    assert.equal(LEAGUE_TEXTS.north.colRank, '排名');
+    assert.equal(LEAGUE_TEXTS.north.colLeague, '联盟及伤害');
+    assert.equal(LEAGUE_TEXTS.north.colCount, '人数');
+    assert.equal(LEAGUE_TEXTS.north.colReward, '奖励');
+    assert.equal(LEAGUE_TEXTS.north.colDamage, '伤害总量');
+    assert.equal(LEAGUE_TEXTS.north.colPlayer, '玩家信息');
+    assert.equal(LEAGUE_TEXTS.north.rankAwardTip, '排名奖励将在周一00:00以邮件形式发放');
+    assert.equal(LEAGUE_TEXTS.north.rankTitle, '排名');
 });
 
 test('A4 奖励页页签 + 三态按钮文案 + 「未上榜」', () => {
-    assert.equal(LEAGUE_NORTH_REWARD_TITLE, '联合战线奖励');
-    assert.equal(LEAGUE_NORTH_TAB_REWARD_LEAGUE, '联盟奖励');
-    assert.equal(LEAGUE_NORTH_TAB_REWARD_ROLE, '个人奖励');
+    assert.equal(LEAGUE_TEXTS.north.rewardTitle, '联合战线奖励');
+    assert.equal(LEAGUE_TEXTS.north.tabRewardLeague, '联盟奖励');
+    assert.equal(LEAGUE_TEXTS.north.tabRewardRole, '个人奖励');
     // `gearText pages="0,1" values="未完成|领取"`（「已领取」那页按钮整个隐藏，不在这两个里）
-    assert.equal(LEAGUE_NORTH_REWARD_BTN_UNDONE, '未完成');
-    assert.equal(LEAGUE_NORTH_REWARD_BTN_CLAIM, '领取');
+    assert.equal(LEAGUE_TEXTS.north.rewardBtnUndone, '未完成');
+    assert.equal(LEAGUE_TEXTS.north.rewardBtnClaim, '领取');
     // `组件_联盟_北伐中原_排名` 的 `n10`（`标签` 控制器第 4 页）
-    assert.equal(LEAGUE_NORTH_RANK_UNRANKED, '未上榜');
+    assert.equal(LEAGUE_TEXTS.north.rankUnranked, '未上榜');
 });
 
 // ============================================================
@@ -247,54 +180,54 @@ test('A4 奖励页页签 + 三态按钮文案 + 「未上榜」', () => {
 // ============================================================
 
 test('B1 ⚠️ 主面板背景 = `lm_bg03`（`lianmeng_bg03`），不是大厅那张 `lm_bg02`', () => {
-    assert.equal(LEAGUE_ART_NORTH_BG, 'lm_bg03');
+    assert.equal(LEAGUE_NORTH_ART.northBg, 'lm_bg03');
     // 面板自带宽幅木纹板 + 羊皮纸内框（不是公共弹窗骨架）
-    assert.equal(LEAGUE_ART_NORTH_BOARD, 'panel_window_02_9gong');
-    assert.equal(LEAGUE_ART_NORTH_INNER_FRAME, 'frame_01_9gong');
+    assert.equal(LEAGUE_NORTH_ART.northBoard, 'panel_window_02_9gong');
+    assert.equal(LEAGUE_NORTH_ART.northInnerFrame, 'frame_01_9gong');
     // 木牌标题 + 标题金边横幅
-    assert.equal(LEAGUE_ART_NORTH_BOARD_TITLE, 'zg_pic03');
-    assert.equal(LEAGUE_ART_NORTH_TITLE_DECO, 'zg_pic02');
+    assert.equal(LEAGUE_NORTH_ART.northBoardTitle, 'zg_pic03');
+    assert.equal(LEAGUE_NORTH_ART.northTitleDeco, 'zg_pic02');
 });
 
 test('B2 图名别名：与大厅 / 商店 / 任务共用哪几张（别以为 FGUI 用了新图）', () => {
     // 底栏 / 返回 / 帮助 都是全工程通用的那三张
-    assert.equal(LEAGUE_ART_NORTH_BOTTOM_BAR, LEAGUE_ART_BOTTOM_BAR);
-    assert.equal(LEAGUE_ART_NORTH_BOTTOM_BAR, 'diban_BG');
-    assert.equal(LEAGUE_ART_NORTH_BACK, 'btn_FanHui');
-    assert.equal(LEAGUE_ART_NORTH_HELP, 'zx_btn01');
+    assert.equal(LEAGUE_NORTH_ART.northBottomBar, LEAGUE_HALL_ART.bottomBar);
+    assert.equal(LEAGUE_NORTH_ART.northBottomBar, 'diban_BG');
+    assert.equal(LEAGUE_NORTH_ART.northBack, 'btn_FanHui');
+    assert.equal(LEAGUE_NORTH_ART.northHelp, 'zx_btn01');
     // 行底框 = 大厅等级行底框（frame_Zhikuang05 / 我的名次底板 frame_Zhikuang01）
-    assert.equal(LEAGUE_ART_NORTH_ROW_BG, 'frame_Zhikuang05');
-    assert.equal(LEAGUE_ART_NORTH_ATTR_BG, 'frame_Zhikuang04');
-    assert.equal(LEAGUE_ART_NORTH_RANK_ROW_BG, LEAGUE_ART_LEVEL_ROW_BG);
-    assert.equal(LEAGUE_ART_NORTH_RANK_MINE_BG, LEAGUE_ART_LEVEL_ROW_BG);
-    assert.equal(LEAGUE_ART_NORTH_REWARD_ROW_BG, LEAGUE_ART_LEVEL_ROW_BG);
+    assert.equal(LEAGUE_NORTH_ART.northRowBg, 'frame_Zhikuang05');
+    assert.equal(LEAGUE_NORTH_ART.northAttrBg, 'frame_Zhikuang04');
+    assert.equal(LEAGUE_NORTH_ART.northRankRowBg, LEAGUE_POPUP_ART.levelRowBg);
+    assert.equal(LEAGUE_NORTH_ART.northRankMineBg, LEAGUE_POPUP_ART.levelRowBg);
+    assert.equal(LEAGUE_NORTH_ART.northRewardRowBg, LEAGUE_POPUP_ART.levelRowBg);
     // 行标题衬底 = 大厅行标题衬底（BB_img03，alpha 0.5）；排行页表头底条同图
-    assert.equal(LEAGUE_ART_NORTH_RANK_HEAD_BAR, LEAGUE_ART_LEVEL_ROW_TITLE_BAR);
-    assert.equal(LEAGUE_ART_NORTH_REWARD_ROW_BAR, LEAGUE_ART_LEVEL_ROW_TITLE_BAR);
-    assert.equal(LEAGUE_ART_NORTH_REWARD_ROW_BAR_ALPHA, LEAGUE_ART_LEVEL_ROW_TITLE_BAR_ALPHA);
-    assert.equal(LEAGUE_ART_NORTH_REWARD_ROW_BAR_ALPHA, 128);
+    assert.equal(LEAGUE_NORTH_ART.northRankHeadBar, LEAGUE_POPUP_ART.levelRowTitleBar);
+    assert.equal(LEAGUE_NORTH_ART.northRewardRowBar, LEAGUE_POPUP_ART.levelRowTitleBar);
+    assert.equal(LEAGUE_NORTH_ART.northRewardRowBarAlpha, LEAGUE_POPUP_ART.levelRowTitleBarAlpha);
+    assert.equal(LEAGUE_NORTH_ART.northRewardRowBarAlpha, 128);
     // 进度条 = 大厅经验条（bg 九宫格 / fill 靠改宽度）
-    assert.equal(LEAGUE_ART_NORTH_PROGRESS_BG, LEAGUE_ART_PROGRESS_BG);
-    assert.equal(LEAGUE_ART_NORTH_PROGRESS_FILL, LEAGUE_ART_PROGRESS_FILL);
+    assert.equal(LEAGUE_NORTH_ART.northProgressBg, LEAGUE_HALL_ART.progressBg);
+    assert.equal(LEAGUE_NORTH_ART.northProgressFill, LEAGUE_HALL_ART.progressFill);
     // 三颗按钮：擂鼓 = 通用按钮 / 挑战 = **TY_btn23** / 扫荡 = TY_btn24
-    assert.equal(LEAGUE_ART_NORTH_DRUM_BTN, LEAGUE_ART_OPS_BTN);
+    assert.equal(LEAGUE_NORTH_ART.northDrumBtn, LEAGUE_POPUP_ART.opsBtn);
     // ⚠️ 「挑战」**不是** P5 那颗 `TY_btn06`（`LEAGUE_ART_BTN_JOIN`）。
     //    依据 `组件_联盟_北伐中原.xml`：
     //      <Button title="挑战" icon="ui://w3m64m877ws21yxnalz"/>  ← `yxnalz` = TY_btn23
     //    `TY_btn06`（`n44q1yxnakh`）在本页只用在「擂鼓 / 领取」那颗（= `LEAGUE_ART_OPS_BTN` 那族的
     //    另一张，见 F 段），跟挑战按钮无关。别凭「挑战 = 加入同义」猜图名。
-    assert.equal(LEAGUE_ART_NORTH_CHALLENGE_BTN, 'TY_btn23');
-    assert.notEqual(LEAGUE_ART_NORTH_CHALLENGE_BTN, LEAGUE_ART_BTN_JOIN, 'TY_btn23 ≠ TY_btn06');
-    assert.equal(LEAGUE_ART_NORTH_SWEEP_BTN, 'TY_btn24');
+    assert.equal(LEAGUE_NORTH_ART.northChallengeBtn, 'TY_btn23');
+    assert.notEqual(LEAGUE_NORTH_ART.northChallengeBtn, LEAGUE_POPUP_ART.btnJoin, 'TY_btn23 ≠ TY_btn06');
+    assert.equal(LEAGUE_NORTH_ART.northSweepBtn, 'TY_btn24');
     // 奖励行那颗「领取」= 通用按钮
-    assert.equal(LEAGUE_ART_NORTH_REWARD_BTN, LEAGUE_ART_OPS_BTN);
+    assert.equal(LEAGUE_NORTH_ART.northRewardBtn, LEAGUE_POPUP_ART.opsBtn);
     // 物品框 / 头像框 / 战力条 / 已领取印章
-    assert.equal(LEAGUE_ART_NORTH_GOODS_FRAME, 'common_img_pzk_01');
-    assert.equal(LEAGUE_ART_NORTH_HEAD_FRAME, 'img_Touxiang_01');
-    assert.equal(LEAGUE_ART_NORTH_DONE_TAG, '公用_图标_已领取');
+    assert.equal(LEAGUE_NORTH_ART.northGoodsFrame, 'common_img_pzk_01');
+    assert.equal(LEAGUE_NORTH_ART.northHeadFrame, 'img_Touxiang_01');
+    assert.equal(LEAGUE_NORTH_ART.northDoneTag, '公用_图标_已领取');
     // 左侧两个入口图标（排行 / 奖励）
-    assert.equal(LEAGUE_ART_NORTH_RANK_TAB_ICON, 'ph');
-    assert.equal(LEAGUE_ART_NORTH_REWARD_TAB_ICON, 'jl');
+    assert.equal(LEAGUE_NORTH_ART.northRankTabIcon, 'ph');
+    assert.equal(LEAGUE_NORTH_ART.northRewardTabIcon, 'jl');
 });
 
 test('B3 ⚠️ 页签两态：底图与字色**反着来**（未选中 = 亮底暗字；选中 = 暗底亮字）', () => {
@@ -302,58 +235,58 @@ test('B3 ⚠️ 页签两态：底图与字色**反着来**（未选中 = 亮底
     // ⚠️ 未选中底图 = `TY_btn23`，**与「挑战」按钮同一张**（≠ P5 的 `TY_btn06`）。
     //    这里断言「等于挑战按钮的图」而不是「等于 TY_btn06」：两者同源同图，
     //    绑在一起改才不会各改一半。
-    assert.equal(LEAGUE_ART_NORTH_TAB_NORMAL, LEAGUE_ART_NORTH_CHALLENGE_BTN); // TY_btn23（亮）
-    assert.equal(LEAGUE_ART_NORTH_TAB_NORMAL, 'TY_btn23');
-    assert.notEqual(LEAGUE_ART_NORTH_TAB_NORMAL, LEAGUE_ART_BTN_JOIN, 'TY_btn23 ≠ TY_btn06');
-    assert.equal(LEAGUE_ART_NORTH_TAB_SELECTED, 'TY_btn20'); // 暗
+    assert.equal(LEAGUE_NORTH_ART.northTabNormal, LEAGUE_NORTH_ART.northChallengeBtn); // TY_btn23（亮）
+    assert.equal(LEAGUE_NORTH_ART.northTabNormal, 'TY_btn23');
+    assert.notEqual(LEAGUE_NORTH_ART.northTabNormal, LEAGUE_POPUP_ART.btnJoin, 'TY_btn23 ≠ TY_btn06');
+    assert.equal(LEAGUE_NORTH_ART.northTabSelected, 'TY_btn20'); // 暗
     // `gearColor pages="0,…" values="#b6af95,#160e08|#fcf0d6,#502010|…"`
-    assert.deepEqual([...LEAGUE_ART_NORTH_TAB_TEXT_NORMAL], [0xb6, 0xaf, 0x95]); // 暗字
-    assert.deepEqual([...LEAGUE_ART_NORTH_TAB_TEXT_SELECTED], [0xfc, 0xf0, 0xd6]); // 亮字
-    assert.deepEqual([...LEAGUE_ART_NORTH_TAB_TEXT_STROKE], [0x50, 0x20, 0x10]);
+    assert.deepEqual([...LEAGUE_NORTH_ART.northTabTextNormal], [0xb6, 0xaf, 0x95]); // 暗字
+    assert.deepEqual([...LEAGUE_NORTH_ART.northTabTextSelected], [0xfc, 0xf0, 0xd6]); // 亮字
+    assert.deepEqual([...LEAGUE_NORTH_ART.northTabTextStroke], [0x50, 0x20, 0x10]);
     // ⚠️ 「选中 = 亮」这条不能只看字色就推底图（两者是反的）
-    const normalLum = LEAGUE_ART_NORTH_TAB_TEXT_NORMAL[0] + LEAGUE_ART_NORTH_TAB_TEXT_NORMAL[1]
-        + LEAGUE_ART_NORTH_TAB_TEXT_NORMAL[2];
-    const selectedLum = LEAGUE_ART_NORTH_TAB_TEXT_SELECTED[0] + LEAGUE_ART_NORTH_TAB_TEXT_SELECTED[1]
-        + LEAGUE_ART_NORTH_TAB_TEXT_SELECTED[2];
+    const normalLum = LEAGUE_NORTH_ART.northTabTextNormal[0] + LEAGUE_NORTH_ART.northTabTextNormal[1]
+        + LEAGUE_NORTH_ART.northTabTextNormal[2];
+    const selectedLum = LEAGUE_NORTH_ART.northTabTextSelected[0] + LEAGUE_NORTH_ART.northTabTextSelected[1]
+        + LEAGUE_NORTH_ART.northTabTextSelected[2];
     assert.ok(selectedLum > normalLum, '选中态字色应当比未选中更亮');
 });
 
 test('B4 九宫格集合：木纹外板 + 羊皮纸内框进；`zg_pic02/03` / `bb_pic11` 等**不进**', () => {
     // 进集合 ⇒ prefab 必须 `_type = 1`（720×660 横向拉宽 + 680×545 双向都不变形）
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_NORTH_BOARD), 'panel_window_02_9gong 必须九宫格');
-    assert.equal(leagueSpriteType(LEAGUE_ART_NORTH_BOARD), LEAGUE_SPRITE_SLICED);
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_NORTH_INNER_FRAME), 'frame_01_9gong 必须九宫格');
-    assert.equal(leagueSpriteType(LEAGUE_ART_NORTH_INNER_FRAME), LEAGUE_SPRITE_SLICED);
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northBoard), 'panel_window_02_9gong 必须九宫格');
+    assert.equal(leagueSpriteType(LEAGUE_NORTH_ART.northBoard), COMMON_SPRITE_TYPE.SLICED);
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northInnerFrame), 'frame_01_9gong 必须九宫格');
+    assert.equal(leagueSpriteType(LEAGUE_NORTH_ART.northInnerFrame), COMMON_SPRITE_TYPE.SLICED);
     // 两块小底板 / 属性区片 也是九宫格（FGUI `公用0` 的 05 与 `主界面_联盟` 的 04 都标了 scale9grid）
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_NORTH_ROW_BG), 'frame_Zhikuang05 必须九宫格');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_NORTH_ATTR_BG), 'frame_Zhikuang04 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northRowBg), 'frame_Zhikuang05 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northAttrBg), 'frame_Zhikuang04 必须九宫格');
     // 行/底板/进度条沿用大厅那几张（已在集合里）
     for (const art of [
-        LEAGUE_ART_NORTH_RANK_ROW_BG, LEAGUE_ART_NORTH_RANK_MINE_BG,
-        LEAGUE_ART_NORTH_REWARD_ROW_BG, LEAGUE_ART_NORTH_PROGRESS_BG,
-        LEAGUE_ART_NORTH_DRUM_BTN, LEAGUE_ART_NORTH_REWARD_BTN,
+        LEAGUE_NORTH_ART.northRankRowBg, LEAGUE_NORTH_ART.northRankMineBg,
+        LEAGUE_NORTH_ART.northRewardRowBg, LEAGUE_NORTH_ART.northProgressBg,
+        LEAGUE_NORTH_ART.northDrumBtn, LEAGUE_NORTH_ART.northRewardBtn,
     ]) {
-        assert.ok(LEAGUE_ART_SLICED.has(art), `${art} 应当九宫格`);
+        assert.ok(LEAGUE_HALL_ART.sliced.has(art), `${art} 应当九宫格`);
     }
     // 不进集合 ⇒ `_type = 0`
     for (const art of [
-        LEAGUE_ART_NORTH_BG, // lm_bg03：整屏底图，直接铺满
-        LEAGUE_ART_NORTH_TITLE_DECO, // zg_pic02：FGUI 没标 scale9grid（实例也无 size）
-        LEAGUE_ART_NORTH_BOARD_TITLE, // zg_pic03
-        LEAGUE_ART_NORTH_PROGRESS_FILL, // bar_bg_01_hong：靠改宽度
-        LEAGUE_ART_NORTH_SWEEP_BTN, // TY_btn24（原稿 224×79，一格不拉）
-        LEAGUE_ART_NORTH_TAB_SELECTED, // TY_btn20
-        LEAGUE_ART_NORTH_CHALLENGE_BTN, // ⚠️ TY_btn23（≠ P5 的 TY_btn06）
-        LEAGUE_ART_NORTH_TAB_NORMAL, // 同上，与挑战按钮同图
-        LEAGUE_ART_NORTH_DONE_TAG, LEAGUE_ART_NORTH_HEAD_FRAME, LEAGUE_ART_NORTH_GOODS_FRAME,
+        LEAGUE_NORTH_ART.northBg, // lm_bg03：整屏底图，直接铺满
+        LEAGUE_NORTH_ART.northTitleDeco, // zg_pic02：FGUI 没标 scale9grid（实例也无 size）
+        LEAGUE_NORTH_ART.northBoardTitle, // zg_pic03
+        LEAGUE_NORTH_ART.northProgressFill, // bar_bg_01_hong：靠改宽度
+        LEAGUE_NORTH_ART.northSweepBtn, // TY_btn24（原稿 224×79，一格不拉）
+        LEAGUE_NORTH_ART.northTabSelected, // TY_btn20
+        LEAGUE_NORTH_ART.northChallengeBtn, // ⚠️ TY_btn23（≠ P5 的 TY_btn06）
+        LEAGUE_NORTH_ART.northTabNormal, // 同上，与挑战按钮同图
+        LEAGUE_NORTH_ART.northDoneTag, LEAGUE_NORTH_ART.northHeadFrame, LEAGUE_NORTH_ART.northGoodsFrame,
     ]) {
-        assert.ok(!LEAGUE_ART_SLICED.has(art), `${art} 不该在九宫格集合里`);
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SIMPLE, `${art} 应按 SIMPLE 用`);
+        assert.ok(!LEAGUE_HALL_ART.sliced.has(art), `${art} 不该在九宫格集合里`);
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应按 SIMPLE 用`);
     }
     // ⚠️ 页签的**未选中底图**与「挑战」按钮是**同一张** `TY_btn23`（不是 P5 的 `TY_btn06`）
-    assert.equal(LEAGUE_ART_NORTH_TAB_NORMAL, LEAGUE_ART_NORTH_CHALLENGE_BTN);
-    assert.equal(LEAGUE_ART_NORTH_CHALLENGE_BTN, 'TY_btn23');
-    assert.notEqual(LEAGUE_ART_NORTH_CHALLENGE_BTN, LEAGUE_ART_BTN_JOIN, 'TY_btn23 ≠ TY_btn06');
+    assert.equal(LEAGUE_NORTH_ART.northTabNormal, LEAGUE_NORTH_ART.northChallengeBtn);
+    assert.equal(LEAGUE_NORTH_ART.northChallengeBtn, 'TY_btn23');
+    assert.notEqual(LEAGUE_NORTH_ART.northChallengeBtn, LEAGUE_POPUP_ART.btnJoin, 'TY_btn23 ≠ TY_btn06');
 });
 
 // ============================================================
@@ -376,6 +309,8 @@ const rankRow = (over: Partial<ILeagueRankRow> = {}): ILeagueRankRow => ({
     count: 53, maxCount: 53, usedSkinResId: 0, ...over,
 });
 
+import { MONSTER_TABLE } from '../assets/script/core/config/TableNames';
+
 const rewardRow = (over: Partial<ILeagueTaskUnionRow> = {}): ILeagueTaskUnionRow => ({
     resId: 502001, subType: LeagueUnionTaskType.leagueDamage, targetType: 0, targetCount: 100,
     reward: [{ resId: 11, number: 100 }], name: '联盟今日造成{count}伤害', goto: 0, ...over,
@@ -383,7 +318,7 @@ const rewardRow = (over: Partial<ILeagueTaskUnionRow> = {}): ILeagueTaskUnionRow
 
 test('C1 表名常量 + 页签枚举 + 请求常量', () => {
     assert.equal(LEAGUE_GUANKA_REWARD_TABLE, 'guankaReward');
-    assert.equal(LEAGUE_MONSTER_TABLE, 'monster');
+    assert.equal(MONSTER_TABLE, 'monster');
     assert.equal(LEAGUE_UNION_RANK_AWARD_TABLE, 'bfUnionRankAward');
     // 两个页签 → 两个 `rankType`（联盟榜 24 / 盟内榜 22）
     assert.deepEqual({ ...LEAGUE_NORTH_RANK_TYPE }, { league: 24, progress: 22 });
@@ -750,7 +685,7 @@ test('E3 主面板三颗按钮的闸：擂鼓判 `todayDrumTimes`、扫荡/挑�
     assert.ok(code.includes('snapshot.todayDrumTimes'), '擂鼓要判 todayDrumTimes');
     assert.ok(!/const used = snapshot\.selfTimes/.test(code), '别拿 selfTimes 当擂鼓次数');
     assert.ok(/snapshot\.todayDrumTimes >= snapshot\.config\.drumMaxCount/.test(code), '擂鼓上限判据要写对');
-    assert.ok(code.includes('LEAGUE_NORTH_DRUM_LIMIT'), '次数用尽要提示');
+    assert.ok(code.includes('LEAGUE_TEXTS.north.drumLimit'), '次数用尽要提示');
     // 扫荡 / 挑战都要过开放时段闸
     const gates = code.match(/if \(!this\.ensureOpen\(\)\) return;/g) ?? [];
     assert.equal(gates.length, 2, `扫荡 / 挑战各一道开放时段闸，实得 ${gates.length} 处`);
@@ -758,10 +693,10 @@ test('E3 主面板三颗按钮的闸：擂鼓判 `todayDrumTimes`、扫荡/挑�
         '开放时段判据要取本地小时');
     assert.ok(code.includes('leagueNorthOpenHourText(snapshot.config)'), '未开放提示要填起止小时');
     // 挑战：PVE 副本战斗本端未接入 ⇒ 弹北境说明、不伪造战斗、不发包
-    assert.ok(code.includes('openLeagueHelp') && code.includes('LEAGUE_NORTH_HELP_ID'),
+    assert.ok(code.includes('openLeagueHelp') && code.includes('LEAGUE_TEXTS.north.helpId'),
         '「挑战」应弹北境帮助说明（PVE 未接入），不伪造战斗');
     // 帮助：本端用 openLeagueHelp 弹静态帮助
-    assert.ok(code.includes('openLeagueHelp(LEAGUE_NORTH_HELP_ID)'),
+    assert.ok(code.includes('openLeagueHelp(LEAGUE_TEXTS.north.helpId)'),
         '北境帮助按钮应打开 leaguefb01 帮助');
     // 两个写操作（擂鼓 / 扫荡）各过防连点门并 finally 复位
     assert.equal((code.match(/if \(!this\.beginWrite\(\)\) return;/g) ?? []).length, 2);
@@ -787,7 +722,7 @@ test('E5 排行页：唯一「请求-响应」式；`!ok` 保留上一趟 + 提�
     const code = readFileSync(RANK_PAGE_TS, 'utf8');
     assert.ok(code.includes('this.repository.loadNorthRank(tab, this)'), '应按页签发 loadNorthRank');
     assert.ok(/if \(snapshot\.ok\)/.test(code), '成功后才换列表');
-    assert.ok(code.includes('LEAGUE_TIP_FAILED'), '失败要提示，不能静默');
+    assert.ok(code.includes('LEAGUE_TEXTS.tip.failed'), '失败要提示，不能静默');
     // `!ok` 分支里不许出现「把 rows 清空」
     const fail = code.slice(code.indexOf('} else {'), code.indexOf('this.refreshList();'));
     assert.ok(!/this\.rows = \[\]/.test(fail), '失败时不该把列表清空（那会看着像「没人上榜」）');
@@ -851,9 +786,9 @@ test('E8 行 / 页签组件：`LeagueNorthTab` 两态绝对赋值、行脚本不
     // 底图 + 字色 + 描边 + 红点一次性绝对赋值
     assert.ok(/const frame = this\.selected \? this\.frames\.selected : this\.frames\.normal;/.test(tab),
         '底图按 selected 二选一');
-    assert.ok(tab.includes('LEAGUE_ART_NORTH_TAB_TEXT_SELECTED') && tab.includes('LEAGUE_ART_NORTH_TAB_TEXT_NORMAL'),
+    assert.ok(tab.includes('LEAGUE_NORTH_ART.northTabTextSelected') && tab.includes('LEAGUE_NORTH_ART.northTabTextNormal'),
         '字色两态都要切（只换底图会被看成两个都选中）');
-    assert.ok(tab.includes('LEAGUE_ART_NORTH_TAB_TEXT_STROKE'), '描边也要随态切');
+    assert.ok(tab.includes('LEAGUE_NORTH_ART.northTabTextStroke'), '描边也要随态切');
     assert.ok(/dot\.setRedDot\(this\.dotOn \? 1 : 0\)/.test(tab), '红点走 setRedDot');
 
     const rewardRow = readFileSync(REWARD_ROW_TS, 'utf8');
@@ -861,13 +796,13 @@ test('E8 行 / 页签组件：`LeagueNorthTab` 两态绝对赋值、行脚本不
     //    （块注释里的行不以 `//` 开头，剥不掉）。
     assert.ok(!/\.interactable\s*=/.test(rewardRow), '置灰只染 color（FGUI grayed 仍可点）');
     assert.ok(/const NORTH_ROW_PROGRESS_FULL_WIDTH = 156;/.test(rewardRow), '进度条满宽 = 637/652×160 ≈ 156');
-    assert.ok(/this\.claimLabel\.string = claimable \? LEAGUE_NORTH_REWARD_BTN_CLAIM : LEAGUE_NORTH_REWARD_BTN_UNDONE/.test(rewardRow),
+    assert.ok(/this\.claimLabel\.string = claimable \? LEAGUE_TEXTS\.north\.rewardBtnClaim : LEAGUE_TEXTS\.north\.rewardBtnUndone/.test(rewardRow),
         '按钮文案要按「可领 / 未完成」两态切');
     assert.ok(/if \(view\.state !== 'canReward'\) return;/.test(rewardRow), '不可领时不许发包');
 
     const rankRow = readFileSync(RANK_ROW_TS, 'utf8');
     assert.ok(/const ranked = view\.rank > 0;/.test(rankRow), '名次 > 0 才算上榜');
-    assert.ok(rankRow.includes('LEAGUE_NORTH_RANK_UNRANKED'));
+    assert.ok(rankRow.includes('LEAGUE_TEXTS.north.rankUnranked'));
     // 行底框由宿主给的 showBackground 决定（不从节点树猜）
     assert.ok(rankRow.includes('this.rowBg.node.active = showBackground'));
 });

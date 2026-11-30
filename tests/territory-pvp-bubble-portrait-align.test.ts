@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decodePngRgba } from './helpers/png-alpha';
 import * as Bubble from '../assets/script/app/territory/model/TerritoryLevelBubble';
-import { territoryChestBubbleLayout } from '../assets/script/app/territory/model/TerritoryChestBubble';
 import {
     FakeColor, FakeNode, makeStationView,
     type StationRenderContent,
@@ -210,16 +209,12 @@ test('缺帧 / 非法画布 / 非有限 offset 一律兜底，不产出 NaN', ()
 // ============================================================
 
 function renderPortrait(portraitFrame: unknown): {
+    readonly view: ReturnType<typeof makeStationView>['view'];
     readonly portrait: FakeNode;
     readonly badge: FakeNode;
     readonly renderAgain: (next: Record<string, unknown>) => void;
 } {
     const { view, badge } = makeStationView();
-    // 夹具的 `FakeColor` 没实现 `cc.Color.set`，而宝箱气泡那一支 `themeLevelBubbleLabel`
-    // 会整组写回描边色。只在本文件补这个引擎 API，不动共享夹具（避免影响其它 VM 用例）。
-    Object.assign(view as unknown as Record<string, unknown>, {
-        badgeOutlineTint: { set: () => undefined },
-    });
     const content = {
         site: {},
         icon: { originalSize: { width: 128, height: 128 }, rect: { width: 128, height: 128 },
@@ -228,9 +223,9 @@ function renderPortrait(portraitFrame: unknown): {
         caption: '', badge: '', tint: FakeColor.WHITE, interactive: true,
     };
     view.render(content);
-    const portrait = (view as unknown as { levelBubbleIcon: { node: FakeNode } }).levelBubbleIcon.node;
+    const portrait = view.levelBubbleIconSprite.node;
     return {
-        portrait, badge,
+        view, portrait, badge,
         // 夹具的 `StationRenderContent` 没列 `levelBubbleIcon`（真接口有），这里按结构断言补传。
         renderAgain: (next) => view.render({ ...content, ...next } as unknown as StationRenderContent),
     };
@@ -245,15 +240,14 @@ test('★VM 行为对拍：头像节点真的按纯函数落位（x / y 都写�
     assert.equal(badge.active, false, 'PVP 头像气泡不显示编号文字');
 });
 
-test('★VM 行为对拍：切回宝箱气泡恢复「x=0 + chest.iconY」上下两行，不残留头像偏移', () => {
+test('★VM 行为对拍：切回宝箱气泡时两棵互斥（ChestBubble 出、LevelBubble 收）', () => {
     const frame = headFrame();
-    const { portrait, badge, renderAgain } = renderPortrait(frame);
-    const layout = territoryChestBubbleLayout();
+    const { view, renderAgain } = renderPortrait(frame);
     renderAgain({ levelBubblePortrait: null, levelBubbleIcon: { name: 'stamina' } });
-    assert.equal(portrait.position.x, 0);
-    assert.equal(portrait.position.y, layout.iconY);
-    assert.equal(badge.position.y, layout.textY);
-    assert.equal(badge.active, true);
+    assert.equal(view.chestBubbleNode.active, true, '宝箱内容必须显示独立的 ChestBubble');
+    assert.equal(view.levelBubbleNode.active, false, '编号 / PVP 那棵必须收起（互斥）');
+    assert.equal(view.chestBubbleLabel.string, 'PVP', '数字沿用这条 content 的文案');
+    assert.equal(view.levelBubbleIconSprite.node.active, false, '头像层不许残留');
 });
 
 test('★源码守卫：落点只读 model 纯函数，旧固定 Y 分支已整条删掉', () => {

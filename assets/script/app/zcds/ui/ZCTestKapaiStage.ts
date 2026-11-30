@@ -582,7 +582,8 @@ function pickSkeletonAnimation(skeleton: sp.Skeleton, preferred: string): string
     return names.includes(preferred) ? preferred : (names[0] ?? '');
 }
 
-function toColor(hex: string): Color {
+/** `#RRGGBB` / `#RRGGBBAA` → Color。不用 `Color.fromHEX`，避开版本间行为差异。*/
+export function toColor(hex: string): Color {
     const value = hex.startsWith('#') ? hex.slice(1) : hex;
     const r = parseInt(value.substring(0, 2), 16) || 0;
     const g = parseInt(value.substring(2, 4), 16) || 0;
@@ -591,7 +592,7 @@ function toColor(hex: string): Color {
     return new Color(r, g, b, Number.isFinite(a) ? a : 255);
 }
 
-function errorText(error: unknown): string {
+export function errorText(error: unknown): string {
     if (error instanceof Error) return error.message;
     return String(error);
 }
@@ -600,10 +601,11 @@ function round1(value: number): number {
     return Math.round(value * 10) / 10;
 }
 
-function round2(value: number): number {
+export function round2(value: number): number {
     return Math.round(value * 100) / 100;
 }
 
-function formatScale(value: number): string {
-    return Number.isInteger(value) ? String(value) : String(round2(value));
+export function formatScale(value: number, decimals: 1 | 2 = 2): string {
+    if (Number.isInteger(value)) return String(value);
+    return String(decimals === 1 ? round1(value) : round2(value));
 }

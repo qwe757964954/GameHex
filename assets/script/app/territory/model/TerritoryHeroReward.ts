@@ -1,11 +1,12 @@
 /**
- * 奖励飞向英雄按钮与英雄碎片进度长满的纯函数真源（零 cc）。
+ * 奖励飞向英雄按钮与英雄碎片进度长满的纯函数真源。
  *
  * 非钱包类奖励飞向底部英雄按钮并在落地时触发受击抖动；碎片与经验累计满时，
  * 英雄按钮上方播放进度徽标，按优先级逐个进行。
  * 模型只放判据与接口，不碰节点、不读配置。
  */
 
+import { easing } from 'cc';
 import { isTerritoryWalletResId } from './TerritoryResourceGain';
 
 // ============================================================
@@ -104,7 +105,7 @@ export function territoryHeroFlightFx(
     const t = elapsed - i * TERRITORY_HERO_FLIGHT_STAGGER;
     if (t < 0 || t >= TERRITORY_HERO_FLIGHT_SECONDS) return null;
     const k = t / TERRITORY_HERO_FLIGHT_SECONDS;
-    const eased = 1 - (1 - k) ** 2;
+    const eased = easing.quadOut(k);
     return {
         progress: eased,
         arcRatio: TERRITORY_HERO_FLIGHT_ARC_RATIO * (1 - k * 0.35),
@@ -163,7 +164,7 @@ export function territoryHeroBadgeShineFrame(elapsed: number): ITerritoryHeroBad
     const t = elapsed - TERRITORY_HERO_BADGE_GROW_SECONDS;
     if (t < 0) return null;
     const k = Math.min(1, t / TERRITORY_HERO_BADGE_SHINE_SECONDS);
-    return { offset: k, opacity: Math.sin(Math.PI * k) };
+    return { offset: k, opacity: easing.sineOut(2 * k) };
 }
 
 /**
@@ -177,7 +178,7 @@ export function territoryHeroBadgeFrame(from: number, elapsed: number): ITerrito
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_HERO_BADGE_TOTAL_SECONDS) return null;
     const start = Number.isFinite(from) ? Math.max(0, Math.min(1, from)) : 0;
     const k = Math.min(1, elapsed / TERRITORY_HERO_BADGE_GROW_SECONDS);
-    const eased = 1 - (1 - k) ** 3;
+    const eased = easing.cubicOut(k);
     const fadeStart = TERRITORY_HERO_BADGE_GROW_SECONDS + TERRITORY_HERO_BADGE_HOLD_SECONDS;
     const opacity = elapsed <= fadeStart
         ? 1

@@ -7,12 +7,7 @@ import { LeagueTabController } from '../assets/script/app/league/LeagueTabContro
 import { LeagueTabEvent, type LeagueTabOutput } from '../assets/script/app/league/LeagueTabEvents';
 import type { ILeagueRepository } from '../assets/script/app/league/LeagueRepository';
 import type { ILeagueUnionRow, ILeagueUnionView } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_NO_JOINABLE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_TIP_INPUT_UNION_ID,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { createControllerContext } from './helpers/controller-context';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -131,7 +126,7 @@ test('搜索空值提示；乱序搜索只落最新一趟', async () => {
         h.listCalls[0].resolve('ok');
         await flush();
         h.emit({ kind: 'search' });
-        assert.deepEqual(h.tips, [LEAGUE_TIP_INPUT_UNION_ID], '空输入不发包');
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.inputUnionId], '空输入不发包');
 
         h.emit({ kind: 'input', text: '12' });
         h.emit({ kind: 'search' });
@@ -185,7 +180,7 @@ test('无快速加入目标只提示，不发包', async () => {
         h.emit({ kind: 'quickJoin' });
         await flush();
         assert.equal(h.joinCalls.length, 0);
-        assert.deepEqual(h.tips, [LEAGUE_NO_JOINABLE]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.join.noJoinable]);
     } finally {
         h.controller.dispose();
     }
@@ -227,7 +222,7 @@ test('离线结果保留缓存列表并提示；不把页面打空', async () =>
         h.listCalls[0].resolve('offline');
         await flush();
         assert.deepEqual(h.views[0].map(view => view.id), ['11', '12', '13']);
-        assert.deepEqual(h.tips, [LEAGUE_TIP_OFFLINE]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.offline]);
     } finally {
         h.controller.dispose();
     }
@@ -239,7 +234,7 @@ test('失败结果同样保留缓存列表并提示失败', async () => {
         h.listCalls[0].resolve('failed');
         await flush();
         assert.deepEqual(h.views[0].map(view => view.id), ['11', '12', '13']);
-        assert.deepEqual(h.tips, [LEAGUE_TIP_FAILED]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.failed]);
     } finally {
         h.controller.dispose();
     }

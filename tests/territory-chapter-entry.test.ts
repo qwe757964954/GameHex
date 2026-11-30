@@ -73,10 +73,12 @@ test('★★★`interactive` 同时管住建筑与气泡两处点击', () => {
     };
     assert.equal(render(true).button.interactable, true, '建筑那颗 Button 要能点');
     assert.equal(render(false).button.interactable, false, '关掉后建筑不能点（气泡同理，见下）');
-    // 气泡的 `interactable` 与建筑共用同一个 `interactive`（`visible && content.interactive`），
+    // 两棵气泡（`LevelBubble` / `ChestBubble`）的 `interactable` 与建筑共用同一个 `interactive`，
     // 所以「包括气泡部分」不需要再单独一个开关 —— 这里钉住那份共用关系。
     const source = read(STATION_VIEW_PATH);
-    assert.match(source, /this\.levelBubbleButton\.interactable = visible && content\.interactive;/);
+    assert.match(source, /this\.levelBubbleButton\.interactable = visible && !showChest && content\.interactive;/);
+    assert.match(source, /this\.chestBubbleButton\.interactable = showChest && content\.interactive;/,
+        '宝箱气泡也要跟 `interactive` 走（否则宝箱格的气泡点不动）');
 });
 
 test('★★地图：起始格渲染 `chapterEntry: true` + 可交互（只在有待领随机格时让位）', () => {

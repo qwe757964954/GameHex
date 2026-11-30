@@ -12,7 +12,7 @@ import { GameNet } from '../net/GameNet';
 const { ccclass, property } = _decorator;
 
 /**
- * 主界面「10级领取」HUD。节点烘 true，显隐由 applySnapshot 绝对赋值。
+ * 主界面「10级领取」HUD：显隐由 applySnapshot 绝对赋值。
  * 图标先加载完再铺，避免异步回来时节点已销毁。
  */
 @ccclass('GetHeroEntry')
@@ -23,14 +23,14 @@ export class GetHeroEntry extends Component {
     @property({ type: Label, tooltip: 'ValueLabel：进度文案 `(7/10)`' })
     valueLabel: Label = null!;
 
-    @property({ type: RedDot, tooltip: 'RedDot：可领取红点（工程通用红点，只有 `FINISH` 才亮）' })
+    @property({ type: RedDot, tooltip: 'RedDot：可领取红点（只有 FINISH 才亮）' })
     redDot: RedDot = null!;
 
     /** 数据端口；测试可替换。 */
     private repo: IMainTaskRepository = mainTaskRepository;
     /** 当前快照。 */
     private snapshot: IHeroTaskSnapshot | null = null;
-    /** 预加载好的两张图（`applySnapshot` 是同步的，不能在里面现加载）。 */
+    /** 预加载的图：`applySnapshot` 是同步的，不能在里面现加载。 */
     private qualityFrame: SpriteFrame | null = null;
     private iconFrame: SpriteFrame | null = null;
     /** 每次 refresh 递增，用来丢弃过期的异步结果。 */
@@ -52,14 +52,13 @@ export class GetHeroEntry extends Component {
         this.repo = repository;
     }
 
-    /** 读表 + 读缓存 + 预加载图 → 铺 HUD。宿主在切到本页时调。 */
+    /** 读表 + 读缓存 + 预加载图 → 铺 HUD。 */
     async refresh(): Promise<void> {
         const revision = ++this.revision;
         const snapshot = await this.repo.load();
         if (!this.isAlive() || revision !== this.revision) return;
 
-        // 图先 **await 完**再铺：`applySnapshot` 是同步的，
-        // 在里面现加载会先闪一帧上一份的图；漏项更是**静默留白**（不报错）。
+        // 图先 await 完再铺：applySnapshot 是同步的，现加载会闪一帧旧图或静默留白。
         const [qualityFrame, iconFrame] = await Promise.all([
             loadItemQualityFrame(snapshot.rewardQuality),
             loadItemIconArt(snapshot.rewardIcon),
@@ -72,17 +71,12 @@ export class GetHeroEntry extends Component {
         this.applySnapshot(snapshot);
     }
 
-    /**
-     * 把快照铺到 HUD 上。
-     *
-     * 每一处都**无条件写**：本节点 `_active` 烘的是 `true`，
-     * 「只在翻转时写」会在首次「新值 === 缓存初值」时短路 ⇒ 该藏的时候藏不掉。
-     */
+    /** 铺 HUD：每处都无条件写（节点默认 active，只在翻转时写会漏掉首次隐藏）。 */
     applySnapshot(snapshot: IHeroTaskSnapshot): void {
         this.node.active = snapshot.visible;
         this.valueLabel.string = snapshot.configured ? snapshot.progressText : '';
         this.redDot.setRedDot(snapshot.showRedDot);
-        // 奖励物品框：老端 `com_hero.UpdateByGoods(good)`，格子里不显示数量。
+        // 奖励物品框：格子里不显示数量。
         this.goods.render(this.qualityFrame, this.iconFrame, '', false);
     }
 
@@ -97,8 +91,7 @@ export class GetHeroEntry extends Component {
             await this.claim();
             return;
         }
-        // 不能领（未完成 / 已领取）：老端 `com_task_hero.setClick` 的 else 分支是空的，
-        // 但 `com_goods` 的默认 `onClickItem()` 仍会打开该物品详情 —— 照做。
+        // 不能领时打开该物品详情（公共物品框的默认点击行为）。
         if (snapshot.rewardResId > 0) {
             await ItemInfoPage.open({
                 userData: { resId: snapshot.rewardResId, number: snapshot.rewardNumber },
@@ -119,8 +112,7 @@ export class GetHeroEntry extends Component {
                 await this.refresh();
                 return;
             }
-            // 'offline' 与 'failed' 分开提示：前者一个包都没发（`GameNet.isConnected === false`），
-            // 说「领取失败」会让人以为服务端拒了。
+            // offline 与 failed 分开提示：前者一个包都没发，说「领取失败」会以为服务端拒了。
             Toast.show(result === 'offline' ? texts.offlineWarn : texts.claimFailed);
         } finally {
             this.busy = false;

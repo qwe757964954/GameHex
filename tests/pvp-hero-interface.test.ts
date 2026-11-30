@@ -34,6 +34,7 @@ test('pvpCard 的 35 张可收藏卡（非建筑）都能按后端 heroId 解析
     // 近卫 guards.id），不再是一个连续的 68003~68037 段，所以按「有没有单位」筛而不是按 id 区间。
     const cards = readRef('pvpCard')
         .filter((row) => Number(row.type) !== ZCCardType.Mine && Number(row.type) !== ZCCardType.Hq)
+        .filter((row) => Number(row.type) !== 6) // 主角 type=6 只给 parseUnits，不是可收藏卡
         .map(parseCardCatalogRow);
 
     assert.equal(cards.length, 35);

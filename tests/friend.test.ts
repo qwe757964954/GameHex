@@ -81,60 +81,18 @@ import {
     rowGroupPosition,
 } from './fixtures/friend-row-layout';
 import { FRIEND_ART_ROOT } from '../assets/script/app/ArtPaths';
+import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../assets/script/app/common/CommonArt';
 import {
-    FRIEND_ART_BTN_BLUE,
-    FRIEND_ART_BTN_BLUE_ROOT,
-    FRIEND_ART_BTN_DARK,
-    FRIEND_ART_BTN_GOLD,
-    FRIEND_ART_BTN_GOLD_ROOT,
-    FRIEND_ART_HEAD_FRAME_ROOT,
-    FRIEND_ART_LV_TAG_ROOT,
-    FRIEND_ART_PANEL_BG,
-    FRIEND_ART_PANEL_BG_ROOT,
+    FRIEND_ART,
     FRIEND_ART_SLICED,
-    FRIEND_ART_TAB_OFF,
-    FRIEND_ART_TAB_ON,
-    FRIEND_ART_TAB_ON_ROOT,
-    FRIEND_ART_TITLE_BG,
-    FRIEND_ART_TITLE_BG_ROOT,
-    FRIEND_BUTTON_ART,
-    FRIEND_ROW_ART,
-    FRIEND_SPRITE_SIMPLE,
-    FRIEND_SPRITE_SLICED,
-    FRIEND_TINT_GRAY,
-    FRIEND_TINT_NORMAL,
     friendButtonArt,
     friendSpriteType,
     friendTabArt,
     friendTint,
 } from '../assets/script/app/friend/FriendArt';
 import {
-    FRIEND_APPLY_EMPTY,
-    FRIEND_BTN_AGREE_ONE_KEY,
-    FRIEND_BTN_APPLY_LIST,
-    FRIEND_BTN_GET_END,
-    FRIEND_BTN_GET_END_ONE_KEY,
-    FRIEND_BTN_REFUSE_ONE_KEY,
-    FRIEND_BTN_REFRESH,
-    FRIEND_BTN_REMOVE_MODE,
-    FRIEND_BTN_REMOVE_MODE_BACK,
-    FRIEND_BTN_REMOVE_ONE_KEY,
-    FRIEND_BTN_SEARCH,
-    FRIEND_BTN_SEND_ONE_KEY,
-    FRIEND_BLACK_COUNT_TEMPLATE,
-    FRIEND_COUNT_TEMPLATE,
-    FRIEND_END_NUM_TEMPLATE,
-    FRIEND_GET_END_TIMES_TEMPLATE,
-    FRIEND_ONLINE_TEXT,
-    FRIEND_POWER_PREFIX,
-    FRIEND_REMOVE_SELECT_TEMPLATE,
-    FRIEND_ROW_BUTTON_TEXT,
     FRIEND_ROW_TEXTS,
-    FRIEND_SEND_TIMES_TEMPLATE,
-    FRIEND_TAB_LABELS,
-    FRIEND_TIP_CANT_SEARCH_SELF,
-    FRIEND_TIP_GET_MAX,
-    FRIEND_TIP_SEND_MAX,
+    FRIEND_TEXTS,
     formatText,
 } from '../assets/script/app/friend/FriendTexts';
 import { assetPath } from './helpers/asset-paths';
@@ -257,8 +215,8 @@ test('A7 `countOfMax` / `countText`：负数与 NaN 一律收成 0（不写进�
     assert.deepEqual(countOfMax(-1, -5), { current: 0, max: 0 });
     assert.deepEqual(countOfMax(Number.NaN, 50), { current: 0, max: 50 });
     assert.deepEqual(countOfMax(3.9, 50.9), { current: 3, max: 50 }, '取整');
-    assert.equal(countText(FRIEND_COUNT_TEMPLATE, 3, 50), '3/50');
-    assert.equal(countText(FRIEND_BLACK_COUNT_TEMPLATE, 0, 20), '0/20');
+    assert.equal(countText(FRIEND_TEXTS.templates.friendCount, 3, 50), '3/50');
+    assert.equal(countText(FRIEND_TEXTS.templates.blackCount, 0, 20), '0/20');
 });
 
 test('A8 `formatDuration` 四档：天/小时/分/秒', () => {
@@ -509,12 +467,12 @@ test('A20 ⚠️ `rowGroupPosition`：删除模式整组右移 43、下移 6（F
 
 test('A21 ⚠️ `resolveFriendLayout`：三页签 × 删除模式，17 个开关全表（FGUI 15 条 gearDisplay）', () => {
     const texts = {
-        friendCount: FRIEND_COUNT_TEMPLATE,
-        blackCount: FRIEND_BLACK_COUNT_TEMPLATE,
-        sendTimes: FRIEND_SEND_TIMES_TEMPLATE,
-        removeSelect: FRIEND_REMOVE_SELECT_TEMPLATE,
-        batchRemove: FRIEND_BTN_REMOVE_MODE,
-        batchRemoveBack: FRIEND_BTN_REMOVE_MODE_BACK,
+        friendCount: FRIEND_TEXTS.templates.friendCount,
+        blackCount: FRIEND_TEXTS.templates.blackCount,
+        sendTimes: FRIEND_TEXTS.templates.sendTimes,
+        removeSelect: FRIEND_TEXTS.templates.removeSelect,
+        batchRemove: FRIEND_TEXTS.buttons.removeMode,
+        batchRemoveBack: FRIEND_TEXTS.buttons.removeModeBack,
     };
     const base = {
         friendCount: 3, friendMax: 50, blackCount: 1, blackMax: 20,
@@ -584,8 +542,8 @@ test('A22 页签常量与枚举一致（`FRIEND_TAB_COUNT` 是 prefab 里页签�
     assert.equal(FriendTab.List, 0);
     assert.equal(FriendTab.Add, 1);
     assert.equal(FriendTab.Black, 2);
-    assert.deepEqual([...FRIEND_TAB_LABELS], ['好友列表', '添加好友', '黑名单']);
-    assert.equal(FRIEND_TAB_LABELS.length, FRIEND_TAB_COUNT, '文案条数必须等于页签数');
+    assert.deepEqual([...FRIEND_TEXTS.tabLabels], ['好友列表', '添加好友', '黑名单']);
+    assert.equal(FRIEND_TEXTS.tabLabels.length, FRIEND_TAB_COUNT, '文案条数必须等于页签数');
 });
 
 // ============================================================
@@ -601,15 +559,15 @@ interface IArtEntry {
 
 /** v2 实际用到的静态图（跨 `image/friend` / `image/main` / `image/role` 三个目录）。 */
 const ART_ENTRIES: readonly IArtEntry[] = [
-    { root: FRIEND_ART_ROOT, name: FRIEND_ROW_ART.rowBg },
-    { root: FRIEND_ART_HEAD_FRAME_ROOT, name: FRIEND_ROW_ART.headFrame },
-    { root: FRIEND_ART_LV_TAG_ROOT, name: FRIEND_ROW_ART.lvTag },
-    { root: FRIEND_ART_PANEL_BG_ROOT, name: FRIEND_ART_PANEL_BG },
-    { root: FRIEND_ART_TITLE_BG_ROOT, name: FRIEND_ART_TITLE_BG },
-    { root: FRIEND_ART_BTN_GOLD_ROOT, name: FRIEND_ART_BTN_GOLD },
-    { root: FRIEND_ART_BTN_BLUE_ROOT, name: FRIEND_ART_BTN_BLUE },
-    { root: FRIEND_ART_ROOT, name: FRIEND_ART_BTN_DARK },
-    { root: FRIEND_ART_TAB_ON_ROOT, name: FRIEND_ART_TAB_ON },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.rowBg },
+    { root: FRIEND_ART.headFrameRoot, name: FRIEND_ART.headFrame },
+    { root: FRIEND_ART.lvTagRoot, name: FRIEND_ART.lvTag },
+    { root: FRIEND_ART.panelBgRoot, name: FRIEND_ART.panelBg },
+    { root: FRIEND_ART.titleBgRoot, name: FRIEND_ART.titleBg },
+    { root: FRIEND_ART.btnGoldRoot, name: FRIEND_ART.btnGold },
+    { root: FRIEND_ART.btnBlueRoot, name: FRIEND_ART.btnBlue },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.btnDark },
+    { root: FRIEND_ART.tabOnRoot, name: FRIEND_ART.tabOn },
     { root: FRIEND_ART_ROOT, name: 'fd_check_bg' },
     { root: FRIEND_ART_ROOT, name: 'fd_input_v2' },
     { root: FRIEND_ART_ROOT, name: 'fd_sep' },
@@ -638,7 +596,7 @@ test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `sca
     for (const [name, want] of Object.entries(EXPECT_SLICED)) {
         const [rawW, rawH, top, bottom, left, right, packable] = want;
         const metaPath = name === 'chest_btn_gold'
-            ? `${assetPath(FRIEND_ART_BTN_GOLD_ROOT)}/${name}.png.meta`
+            ? `${assetPath(FRIEND_ART.btnGoldRoot)}/${name}.png.meta`
             : `${ART_DIR}/${name}.png.meta`;
         const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
             subMetas: Record<string, { userData: Record<string, unknown> }>;
@@ -665,7 +623,7 @@ test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `sca
 });
 
 test('B3 ⚠️ `hud_level_bg` 必须 `trimType="none"`（auto-trim 会裁掉 1px、多一次等比拉伸）', () => {
-    const meta = JSON.parse(readFileSync(`${assetPath(FRIEND_ART_LV_TAG_ROOT)}/hud_level_bg.png.meta`, 'utf8')) as {
+    const meta = JSON.parse(readFileSync(`${assetPath(FRIEND_ART.lvTagRoot)}/hud_level_bg.png.meta`, 'utf8')) as {
         subMetas: Record<string, { userData: Record<string, unknown> }>;
     };
     const ud = meta.subMetas.f9941!.userData;
@@ -677,26 +635,26 @@ test('B3 ⚠️ `hud_level_bg` 必须 `trimType="none"`（auto-trim 会裁掉 1p
 });
 
 test('B4 `friendSpriteType` / `friendButtonArt` / `friendTabArt` / `friendTint` 四个查表入口', () => {
-    assert.equal(FRIEND_SPRITE_SIMPLE, 0);
-    assert.equal(FRIEND_SPRITE_SLICED, 1);
+    assert.equal(COMMON_SPRITE_TYPE.SIMPLE, 0);
+    assert.equal(COMMON_SPRITE_TYPE.SLICED, 1);
     for (const name of FRIEND_ART_SLICED) assert.equal(friendSpriteType(name), 1, `${name} 必须是 SLICED`);
-    for (const name of [FRIEND_ROW_ART.headFrame, FRIEND_ROW_ART.lvTag, FRIEND_ART_TAB_ON]) {
+    for (const name of [FRIEND_ART.headFrame, FRIEND_ART.lvTag, FRIEND_ART.tabOn]) {
         assert.equal(friendSpriteType(name), 0, `${name} 是原尺寸图，不该拉伸`);
     }
     assert.equal(friendSpriteType('不存在的图'), 0);
 
     assert.equal(friendButtonArt('gold'), 'chest_btn_gold');
     assert.equal(friendButtonArt('dark'), 'chest_btn_blue');
-    assert.notEqual(FRIEND_BUTTON_ART.gold, FRIEND_BUTTON_ART.dark);
+    assert.notEqual(FRIEND_ART.btnGold, FRIEND_ART.btnBlue);
 
-    assert.equal(friendTabArt(true), FRIEND_ART_TAB_ON);
-    assert.equal(friendTabArt(false), FRIEND_ART_TAB_OFF);
+    assert.equal(friendTabArt(true), FRIEND_ART.tabOn);
+    assert.equal(friendTabArt(false), FRIEND_ART.tabOff);
     assert.notEqual(friendTabArt(true), friendTabArt(false));
 
-    assert.deepEqual([...FRIEND_TINT_NORMAL], [255, 255, 255]);
-    assert.deepEqual([...FRIEND_TINT_GRAY], [132, 132, 132]);
-    assert.deepEqual([...friendTint(true)], [...FRIEND_TINT_GRAY]);
-    assert.deepEqual([...friendTint(false)], [...FRIEND_TINT_NORMAL]);
+    assert.deepEqual([...COMMON_TINT.NORMAL], [255, 255, 255]);
+    assert.deepEqual([...COMMON_TINT.GRAY], [132, 132, 132]);
+    assert.deepEqual([...friendTint(true)], [...COMMON_TINT.GRAY]);
+    assert.deepEqual([...friendTint(false)], [...COMMON_TINT.NORMAL]);
 });
 
 // ============================================================
@@ -1143,7 +1101,7 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
     // 旧弹窗（FriendApply / FriendGetEnd）仍用老图，这里把两批 + 巡逻宝箱公共框一起登记。
     const SLICED_META: Readonly<Record<string, string>> = {
         fd_row_v2: `${ART_DIR}/fd_row_v2.png.meta`,
-        chest_btn_gold: `${assetPath(FRIEND_ART_BTN_GOLD_ROOT)}/chest_btn_gold.png.meta`,
+        chest_btn_gold: `${assetPath(FRIEND_ART.btnGoldRoot)}/chest_btn_gold.png.meta`,
         fd_btn_dark: `${ART_DIR}/fd_btn_dark.png.meta`,
         fd_check_bg: `${ART_DIR}/fd_check_bg.png.meta`,
         fd_input_bg: `${ART_DIR}/fd_input_bg.png.meta`,
@@ -1151,7 +1109,7 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         fd_panel_bg: `${ART_DIR}/fd_panel_bg.png.meta`,
         fd_row_bg: `${ART_DIR}/fd_row_bg.png.meta`,
         fd_btn_gold: `${ART_DIR}/fd_btn_gold.png.meta`,
-        bg: `${assetPath(FRIEND_ART_PANEL_BG_ROOT)}/bg.png.meta`,
+        bg: `${assetPath(FRIEND_ART.panelBgRoot)}/bg.png.meta`,
         frame_01: `${assetPath('image/territory/panel/monsterbox')}/frame_01.png.meta`,
     };
     const SLICED_UUIDS = new Set<string>();
@@ -1419,9 +1377,9 @@ test('D11 有意偏离④：`FRIEND_CHAT_AVAILABLE = false`（Demo3.8 无聊天�
 test('D12 判定与文案分层：`FriendTable` 不 import `FriendTexts`（保住「文案 → 判定」的单向边）', () => {
     assert.ok(!TABLE_SRC.includes("from './FriendTexts'"), 'FriendTable 不能引 FriendTexts');
     assert.ok(!TABLE_SRC.includes("from './FriendArt'"), '判定不该知道美术');
-    // FriendTable 的依赖只有零 import 的 RequestGuard
+    // FriendTable 只依赖纯时间常量与零 import 的 RequestGuard（不引 UI/文案/美术）
     const imports = [...TABLE_SRC.matchAll(/^import .*? from '(.+?)';/gm)].map((hit) => hit[1]);
-    assert.deepEqual(imports, ['../net/RequestGuard'], `FriendTable 的依赖集变了：${imports.join(', ')}`);
+    assert.deepEqual(imports, ['../../core/time/TimeMs', '../net/RequestGuard'], `FriendTable 的依赖集变了：${imports.join(', ')}`);
 });
 
 // ============================================================
@@ -1429,36 +1387,38 @@ test('D12 判定与文案分层：`FriendTable` 不 import `FriendTexts`（保�
 // ============================================================
 
 test('E1 文案表键齐全（页面只从这里取字，别处不许造字符串）', () => {
-    assert.deepEqual([...FRIEND_TAB_LABELS], ['好友列表', '添加好友', '黑名单']);
-    assert.deepEqual(FRIEND_ROW_BUTTON_TEXT, {
-        gift: '赠送', gifted: '已赠送', apply: '申请', applied: '已申请', remove: '移除',
-    });
-    assert.equal(FRIEND_BTN_REMOVE_MODE, '管理');
-    assert.equal(FRIEND_BTN_REMOVE_MODE_BACK, '返回');
-    assert.equal(FRIEND_BTN_SEND_ONE_KEY, '一键赠送');
-    assert.equal(FRIEND_BTN_GET_END, '领取体力');
-    assert.equal(FRIEND_BTN_REFRESH, '换一批');
-    assert.equal(FRIEND_BTN_APPLY_LIST, '好友申请');
-    assert.equal(FRIEND_BTN_REMOVE_ONE_KEY, '一键删除');
-    assert.equal(FRIEND_BTN_SEARCH, '搜索');
-    assert.equal(FRIEND_BTN_REFUSE_ONE_KEY, '一键拒绝');
-    assert.equal(FRIEND_BTN_AGREE_ONE_KEY, '一键同意');
-    assert.equal(FRIEND_BTN_GET_END_ONE_KEY, '一键领取');
-    assert.equal(FRIEND_APPLY_EMPTY, '暂无申请');
-    assert.equal(FRIEND_POWER_PREFIX, '战力：');
-    assert.equal(FRIEND_ONLINE_TEXT, '在线');
-    assert.equal(FRIEND_TIP_SEND_MAX, '今日赠送次数已用完');
-    assert.equal(FRIEND_TIP_GET_MAX, '今日领取次数已用完');
-    assert.equal(FRIEND_TIP_CANT_SEARCH_SELF, '不能搜索自己');
+    assert.deepEqual([...FRIEND_TEXTS.tabLabels], ['好友列表', '添加好友', '黑名单']);
+    assert.equal(FRIEND_ROW_TEXTS.gift, '赠送');
+    assert.equal(FRIEND_ROW_TEXTS.gifted, '已赠送');
+    assert.equal(FRIEND_ROW_TEXTS.apply, '申请');
+    assert.equal(FRIEND_ROW_TEXTS.applied, '已申请');
+    assert.equal(FRIEND_ROW_TEXTS.remove, '移除');
+    assert.equal(FRIEND_TEXTS.buttons.removeMode, '管理');
+    assert.equal(FRIEND_TEXTS.buttons.removeModeBack, '返回');
+    assert.equal(FRIEND_TEXTS.buttons.sendOneKey, '一键赠送');
+    assert.equal(FRIEND_TEXTS.buttons.getEnd, '领取体力');
+    assert.equal(FRIEND_TEXTS.buttons.refresh, '换一批');
+    assert.equal(FRIEND_TEXTS.buttons.applyList, '好友申请');
+    assert.equal(FRIEND_TEXTS.buttons.removeOneKey, '一键删除');
+    assert.equal(FRIEND_TEXTS.buttons.search, '搜索');
+    assert.equal(FRIEND_TEXTS.buttons.refuseOneKey, '一键拒绝');
+    assert.equal(FRIEND_TEXTS.buttons.agreeOneKey, '一键同意');
+    assert.equal(FRIEND_TEXTS.buttons.getEndOneKey, '一键领取');
+    assert.equal(FRIEND_TEXTS.applyEmpty, '暂无申请');
+    assert.equal(FRIEND_ROW_TEXTS.powerPrefix, '战力：');
+    assert.equal(FRIEND_ROW_TEXTS.online, '在线');
+    assert.equal(FRIEND_TEXTS.tips.sendMax, '今日赠送次数已用完');
+    assert.equal(FRIEND_TEXTS.tips.getMax, '今日领取次数已用完');
+    assert.equal(FRIEND_TEXTS.tips.cantSearchSelf, '不能搜索自己');
 });
 
 test('E2 模板占位：计数 / 次数 / 体力数三条都带 `{0}`（少一个就是「文案里没有数字」）', () => {
-    assert.ok(FRIEND_COUNT_TEMPLATE.includes('{0}') && FRIEND_COUNT_TEMPLATE.includes('{1}'));
-    assert.ok(FRIEND_BLACK_COUNT_TEMPLATE.includes('{0}'));
-    assert.ok(FRIEND_SEND_TIMES_TEMPLATE.includes('{0}'));
-    assert.ok(FRIEND_GET_END_TIMES_TEMPLATE.includes('{0}'));
-    assert.ok(FRIEND_REMOVE_SELECT_TEMPLATE.includes('{0}'));
-    assert.ok(FRIEND_END_NUM_TEMPLATE.includes('{0}'));
+    assert.ok(FRIEND_TEXTS.templates.friendCount.includes('{0}') && FRIEND_TEXTS.templates.friendCount.includes('{1}'));
+    assert.ok(FRIEND_TEXTS.templates.blackCount.includes('{0}'));
+    assert.ok(FRIEND_TEXTS.templates.sendTimes.includes('{0}'));
+    assert.ok(FRIEND_TEXTS.templates.getEndTimes.includes('{0}'));
+    assert.ok(FRIEND_TEXTS.templates.removeSelect.includes('{0}'));
+    assert.ok(FRIEND_ROW_TEXTS.endNumTemplate.includes('{0}'));
 });
 
 test('E3 `formatText`：顺序替换、缺参原样保留（一眼看出漏传）', () => {
@@ -1473,14 +1433,13 @@ test('E4 `FRIEND_ROW_TEXTS` 与 `IFriendRowTexts` 结构等价（谁改字段名
         'gift', 'gifted', 'apply', 'applied', 'remove', 'take', 'powerPrefix', 'online', 'endNumTemplate',
     ];
     assert.deepEqual(Object.keys(FRIEND_ROW_TEXTS).sort(), [...keys].sort());
-    // 值必须与 `FriendTexts` 的单项常量一致（不是另抄一份文案）
-    assert.equal(FRIEND_ROW_TEXTS.gift, FRIEND_ROW_BUTTON_TEXT.gift);
-    assert.equal(FRIEND_ROW_TEXTS.gifted, FRIEND_ROW_BUTTON_TEXT.gifted);
-    assert.equal(FRIEND_ROW_TEXTS.apply, FRIEND_ROW_BUTTON_TEXT.apply);
-    assert.equal(FRIEND_ROW_TEXTS.applied, FRIEND_ROW_BUTTON_TEXT.applied);
-    assert.equal(FRIEND_ROW_TEXTS.remove, FRIEND_ROW_BUTTON_TEXT.remove);
+    assert.equal(FRIEND_ROW_TEXTS.gift, '赠送');
+    assert.equal(FRIEND_ROW_TEXTS.gifted, '已赠送');
+    assert.equal(FRIEND_ROW_TEXTS.apply, '申请');
+    assert.equal(FRIEND_ROW_TEXTS.applied, '已申请');
+    assert.equal(FRIEND_ROW_TEXTS.remove, '移除');
     assert.equal(FRIEND_ROW_TEXTS.take, '领取');
-    assert.equal(FRIEND_ROW_TEXTS.powerPrefix, FRIEND_POWER_PREFIX);
-    assert.equal(FRIEND_ROW_TEXTS.online, FRIEND_ONLINE_TEXT);
-    assert.equal(FRIEND_ROW_TEXTS.endNumTemplate, FRIEND_END_NUM_TEMPLATE);
+    assert.equal(FRIEND_ROW_TEXTS.powerPrefix, '战力：');
+    assert.equal(FRIEND_ROW_TEXTS.online, '在线');
+    assert.equal(FRIEND_ROW_TEXTS.endNumTemplate, '体力数:{0}');
 });

@@ -1,0 +1,79 @@
+{
+  "__type__": "cc.AnimationClip",
+  "_name": "水手菇_子弹-loop",
+  "_objFlags": 0,
+  "_native": "",
+  "sample": 12,
+  "speed": 1,
+  "wrapMode": 2,
+  "events": [],
+  "_duration": 0.5,
+  "_keys": [],
+  "_stepness": 0,
+  "curveDatas": {},
+  "_curves": [],
+  "_commonTargets": [],
+  "_hash": 0,
+  "_tracks": [
+    {
+      "__type__": "cc.animation.ObjectTrack",
+      "_binding": {
+        "__type__": "cc.animation.TrackBinding",
+        "path": {
+          "__type__": "cc.animation.TrackPath",
+          "_paths": [
+            {
+              "__type__": "cc.animation.ComponentPath",
+              "component": "cc.Sprite"
+            },
+            "spriteFrame"
+          ]
+        },
+        "proxy": null
+      },
+      "_channel": {
+        "__type__": "cc.animation.Channel",
+        "_curve": {
+          "__type__": "cc.ObjectCurve",
+          "_times": [
+            0.0,
+            0.0833333333,
+            0.1666666667,
+            0.25,
+            0.3333333333,
+            0.4166666667
+          ],
+          "_values": [
+            {
+              "__uuid__": "6fd5c70a-ade3-4a82-a479-63195fc0a985@f9941"
+            },
+            {
+              "__uuid__": "3bd62445-bef7-4101-9215-4536d8f7d2cf@f9941"
+            },
+            {
+              "__uuid__": "11e979e7-3efe-4050-ac90-6ff1b2fa5c90@f9941"
+            },
+            {
+              "__uuid__": "1088ed03-b063-493d-ab76-f0b812337224@f9941"
+            },
+            {
+              "__uuid__": "cd359ea4-3408-411a-bd4d-0d34b57e525b@f9941"
+            },
+            {
+              "__uuid__": "5c9287bf-2263-4305-800e-8fc8957e2d3c@f9941"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "_exoticAnimation": null,
+  "_events": [],
+  "_embeddedPlayers": [],
+  "_additiveSettings": {
+    "__type__": "cc.AnimationClipAdditiveSettings",
+    "enabled": false,
+    "refClip": null
+  },
+  "_auxiliaryCurveEntries": []
+}

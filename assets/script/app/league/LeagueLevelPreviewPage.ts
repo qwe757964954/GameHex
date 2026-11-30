@@ -33,7 +33,7 @@ import {
     LEAGUE_UNION_LEVEL_TABLE,
     type ILeagueLevelView,
 } from './LeagueTable';
-import { LEAGUE_LEVEL_PREVIEW_TITLE } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -71,7 +71,7 @@ export class LeagueLevelPreviewPage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_LEVEL_PREVIEW_TITLE;
+        return LEAGUE_TEXTS.levelPreview.title;
     }
 
     private async reload(): Promise<void> {

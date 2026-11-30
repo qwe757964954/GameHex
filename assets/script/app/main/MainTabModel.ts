@@ -10,18 +10,8 @@ export type IMainTabTarget =
     | { readonly kind: 'locked' };
 
 /**
- * 暂未开放的页签 —— 底栏仍显示该格（名称/图标照常），但压暗、右上角挂锁、点击不切页。
- *
- * ⚠️ **这是「未开放」的唯一真源**：`MainTabHost`（决定要不要 `setEnabled(false)`）与
- * `mainTabTarget`（决定 controller 拦不拦）都只读这一份，别在宿主里再写一个 `type !== xxx`。
- *
- * 2026-11-05 起「角色」恢复开放，「联盟」「挑战」保持锁定；两格的页面路径见下方 switch：
- *   - `Role`     → `ui/Role/Role`（`MAIN_PAGES_BUNDLE`）
- *   - `Alliance` → `ui/League/LeagueTab`（`MAIN_PAGES_BUNDLE`）
- *   - `Challenge`→ 老章节地图已移除，暂无目标页（见 `tests/main-tab-adventure-route.test.ts`）
- *
- * 再开放某一格时：从这里删掉，并在 `mainTabTarget` 里补回它的页面路径 —— 只删名单不补路径会
- * 落到 `default: null`，表现是「锁没了、点了却毫无反应」，零报错。
+ * 未开放的页签：底栏照常显示但压暗挂锁、点击不切页，锁态与点击拦截都以这一份为准。
+ * 开放某格时须同时补 `mainTabTarget` 的页面路径，只删名单会落到 `default: null`，点了毫无反应。
  */
 const LOCKED_TABS: ReadonlySet<number> = new Set<number>([MainTab.Alliance, MainTab.Challenge]);
 

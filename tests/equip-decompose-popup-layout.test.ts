@@ -77,6 +77,12 @@ test('★ 装备分解弹窗：面板 / 标题 / 奖励 / 网格 / 筛选 / 按�
     assert.deepEqual(rectOf(arr, findNode(arr, root!, 'RankList')!), { x: -146.5, y: -222.5, w: 273, h: 280 });
     assert.deepEqual(rectOf(arr, findNode(arr, root!, 'BtnConfirm')!), { x: 0, y: -357.5, w: 218, h: 90 });
 
+    for (const name of ['PanelBg', 'RewardPlate', 'RankFilter', 'QualityFilter', 'RankList', 'QualityList']) {
+        const sprite = componentOf(arr, findNode(arr, root!, name)!, 'cc.Sprite');
+        assert.deepEqual([sprite?._type, sprite?._sizeMode, sprite?._isTrimmedMode], [1, 0, false],
+            `${name} 应按节点尺寸九宫格渲染`);
+    }
+
     const listBottom = -222.5;
     const filterTop = -255 + 65 / 2;
     assert.equal(listBottom, filterTop, '下拉列表底边应贴住筛选条顶边');
@@ -188,7 +194,7 @@ function loadDecomposePopup(modules: Record<string, unknown>) {
             '/PopupBase': { PopupBase: class { isValid = true; onDestroy() {} } },
             '/EventMgr': { EventMgr: { instance: new EventMgr() } },
             '/FW': {},
-            '/RoleRepository': {},
+            '/RoleRepository': { roleRepository: { decomposeCandidates: () => [] } },
             '/RoleEvents': { RoleEvent },
             '/EquipDecomposeFilterRow': {},
             '/EquipDecomposeItem': {},
@@ -319,4 +325,32 @@ test('虚拟网格提交条数，复用装备格时按新装备 ID 重绘勾选'
     assert.deepEqual(counts, [2, 0]);
     assert.equal(popup.grid.node.active, false);
     assert.equal(popup.emptyLabel.active, true);
+});
+
+test('进入弹窗按「全部 / 全部」自动全选，切档只勾命中项并保持 99 上限', async () => {
+    const entries = Array.from({ length: 120 }, (_, index) => ({
+        uniqueId: String(index + 1),
+        rank: index < 60 ? 1 : 2,
+        quality: 1,
+    }));
+    const Popup = loadDecomposePopup({
+        '/RoleRepository': { roleRepository: { decomposeCandidates: () => entries } },
+    });
+    const popup = new Popup();
+    popup.hideFilterLists = () => {};
+    popup.renderFilterTitles = () => {};
+    popup.renderControls = () => {};
+    popup.refresh = async () => {};
+
+    await popup.onOpen();
+    assert.equal(popup.selectedIds.size, decomposeTable.EQUIP_DECOMPOSE_MAX);
+    assert.deepEqual(Array.from(popup.selectedIds).slice(0, 3), ['1', '2', '3'],
+        '按背包顺序勾选，超过 99 件截断');
+
+    popup.pickRank({ value: 1 });
+    assert.equal(popup.selectedIds.size, 60, '选「1 阶及以下」只勾命中项');
+
+    popup.pickRank({ value: -1 });
+    assert.equal(popup.selectedIds.size, decomposeTable.EQUIP_DECOMPOSE_MAX,
+        '回到「全部」重新全选');
 });

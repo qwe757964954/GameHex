@@ -14,14 +14,12 @@ import {
     spawnShakeScaleY,
 } from '../../../core/hex/ShakePresentation';
 import type { TerritorySite } from '../model/TerritoryMapConfig';
-import { territoryChestBubbleLayout } from '../model/TerritoryChestBubble';
 import {
     TERRITORY_PVP_BUBBLE_WIDTH, TERRITORY_PVP_BUBBLE_HEIGHT,
     TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE, territoryPvpBubblePortraitPosition,
     TERRITORY_PVP_CLEAR_BUBBLE_WIDTH, TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT,
     TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE, TERRITORY_PVP_CLEAR_BUBBLE_ICON_Y,
 } from '../model/TerritoryLevelBubble';
-import type { ITerritoryChestBubbleLayout } from '../model/TerritoryChestBubble';
 import { TERRITORY_CONDITION_CHEST_SCALE, territoryConditionBlockLayout } from '../model/TerritoryConditionBadge';
 import {
     TERRITORY_SILVER_CHEST_POP_SECONDS,
@@ -358,15 +356,17 @@ export class TerritoryStationView extends Component {
     captionTextTransform: UITransform = null;
 
     /**
-     * 关卡编号 / 宝箱 / PVP 三种气泡共用的根节点（prefab 里的 `LevelBubble`）。
+     * 关卡编号 / PVP 气泡共用的根节点（prefab 里的 `LevelBubble`）。
      *
      * 三种形态的**内外几何**（头像框 64×64、等级角标 19×19 与左下角落点、11 号角标字）
      * 全部由 prefab 持有；视图只换底图 / 改根节点尺寸 / 切换子层显隐。
+     *
+     * 与 {@link chestBubbleNode} **互斥**：宝箱提示气泡有独立子树，不会长在这里。
      */
-    @property({ type: Node, group: '气泡节点', tooltip: 'LevelBubble：气泡根节点' })
+    @property({ type: Node, group: '气泡节点', tooltip: 'LevelBubble：编号 / PVP 气泡根节点' })
     levelBubbleNode: Node = null!;
 
-    /** 气泡根节点的 `UITransform`（运行时按底图刷新 94×45 / 77×87 / 94×103）。 */
+    /** 气泡根节点的 `UITransform`（运行时按底图刷新 94×45 / 94×103）。 */
     @property({ type: UITransform, group: '气泡节点', tooltip: 'LevelBubble 的 UITransform' })
     levelBubbleTransform: UITransform = null!;
 
@@ -380,8 +380,8 @@ export class TerritoryStationView extends Component {
     @property({ type: Sprite, group: '气泡节点', tooltip: 'LevelBubbleAvatarFrame：黄底头像框' })
     levelBubbleAvatarFrameSprite: Sprite = null!;
 
-    /** 气泡里的图标 / 玩家头像（宝箱 36×36、PVP 54×54，尺寸与落点由视图按内容写）。 */
-    @property({ type: Sprite, group: '气泡节点', tooltip: 'LevelBubbleIcon：宝箱图标或玩家头像' })
+    /** 气泡里的玩家头像 / 已通关问号徽标（PVP 54×54、徽标 74×74，尺寸与落点由视图写）。 */
+    @property({ type: Sprite, group: '气泡节点', tooltip: 'LevelBubbleIcon：玩家头像或问号徽标' })
     levelBubbleIconSprite: Sprite = null!;
 
     @property({ type: UITransform, group: '气泡节点', tooltip: 'LevelBubbleIcon 的 UITransform' })
@@ -394,6 +394,36 @@ export class TerritoryStationView extends Component {
     /** PVP 等级数字（prefab 里 11 号白字 + 1px 黑描边，视图只写字符串与显隐）。 */
     @property({ type: Label, group: '气泡节点', tooltip: 'LevelBubbleLevelLabel：等级数字' })
     levelBubbleLevelLabel: Label = null!;
+
+    /**
+     * 固定奖励宝箱的提示气泡（prefab 里的 `ChestBubble`，`frame_04` 77×87 竖向水滴）。
+     *
+     * **与 {@link levelBubbleNode} 互斥**：同一格只显示其中一棵。
+     * 与编号气泡不同，这棵的**内外几何与文字样式全部由 prefab 持有**
+     * （根 77×87、icon 36×36 上抬 17、数字 24 号下移 17、深棕 + 1px 深描边），
+     * 视图只换底图 / 换体力图标 / 写数字 / 按「体力不足」改色。
+     */
+    @property({ type: Node, group: '气泡节点', tooltip: 'ChestBubble：宝箱提示气泡根节点（与 LevelBubble 互斥）' })
+    chestBubbleNode: Node = null!;
+
+    /** 宝箱气泡根节点的 `UITransform`（prefab 固定 77×87，抬升按它读高度）。 */
+    @property({ type: UITransform, group: '气泡节点', tooltip: 'ChestBubble 的 UITransform' })
+    chestBubbleTransform: UITransform = null!;
+
+    /** 宝箱气泡底图（水滴无九宫格切边 ⇒ `SIMPLE` 按节点尺寸铺满）。 */
+    @property({ type: Sprite, group: '气泡节点', tooltip: 'ChestBubble：水滴底图' })
+    chestBubbleSprite: Sprite = null!;
+
+    @property({ type: Button, group: '气泡节点', tooltip: 'ChestBubble：气泡点击按钮' })
+    chestBubbleButton: Button = null!;
+
+    /** 宝箱气泡里的体力图标（prefab 固定 36×36，落点 y=17）。 */
+    @property({ type: Sprite, group: '气泡节点', tooltip: 'ChestBubbleIcon：体力图标' })
+    chestBubbleIconSprite: Sprite = null!;
+
+    /** 宝箱气泡里的消耗数字（prefab 固定 24 号深棕 + 1px 深描边，落点 y=-17）。 */
+    @property({ type: Label, group: '气泡节点', tooltip: 'ChestBubbleLabel：体力消耗数字' })
+    chestBubbleLabel: Label = null!;
 
     /** 当前节点代表的站点；点击时读它，不读闭包。起始格为 `null`。 */
     private site: TerritoryStationTarget | null = null;
@@ -417,6 +447,8 @@ export class TerritoryStationView extends Component {
     /** `CaptionLabel` 的出厂 `overflow`（`initialize` 里抄下来，退出条件模式时要还回去）。 */
     private defaultCaptionOverflow = 0;
     private defaultCaptionTextColor: Color | null = null;
+    /** 宝箱气泡数字的 prefab 原色（深棕）；「体力不足」染红后每帧写回它。 */
+    private defaultChestBubbleTextColor: Color | null = null;
     private isDisposed = false;
     /** 地图格心（`TerritoryMapView.cellCenter` 的返回值）；建筑图标要对着它居中，故存在这里。 */
     private mapX = 0;
@@ -424,13 +456,14 @@ export class TerritoryStationView extends Component {
     private mapZ = 0;
 
     /**
-     * 关卡编号气泡节点（`1-1` 胶囊 / 宝箱水滴 / PVP 头像气泡）当前是否在屏幕上。
+     * 关卡编号气泡节点（`1-1` 胶囊 / PVP 头像气泡）当前是否在屏幕上。
      *
      * 引导要把气泡和地块**一起**圈进光圈：气泡挂在角标层、
      * 抬在建筑顶上方，和地块节点不是父子关系 ⇒ 只能把这个节点交给引导层做并集。
+     * 两棵气泡互斥 ⇒ 按「当前显示哪棵」返回（宝箱气泡不在引导范围里，但也不该把隐藏的节点交出去）。
      */
     getLevelBubbleNode(): Node | null {
-        const node = this.levelBubbleNode;
+        const node = this.chestBubbleNode.active ? this.chestBubbleNode : this.levelBubbleNode;
         if (!node || !node.isValid || !node.activeInHierarchy) return null;
         return node;
     }
@@ -458,9 +491,6 @@ export class TerritoryStationView extends Component {
     private iconBaseY = 0;
     private iconBaseZ = 0;
     private spawnOpacity = 1;
-    /** 复用 Color 容器，避免在 themeLevelBubbleLabel 中高频 new Color 造垃圾。 */
-    private readonly badgeOutlineTint = new Color(0, 0, 0, 255);
-    private readonly badgeTextTint = new Color(255, 255, 255, 255);
     /**
     /**
      * 上一次 `render` 是否走「未解锁条件」分支。
@@ -589,6 +619,9 @@ export class TerritoryStationView extends Component {
         this.defaultCaptionType = this.captionSprite.type;
         this.defaultCaptionOverflow = this.captionLabel.overflow;
         this.defaultCaptionTextColor = this.captionLabel.color.clone();
+        // 宝箱气泡的数字色由 prefab 定为深棕（奶白底上白字不可读），只有「体力不足」才临时染红
+        // ⇒ 缓存一份 prefab 原色，每帧渲染时写回（池化复用不会留上一格的红字）。
+        this.defaultChestBubbleTextColor = this.chestBubbleLabel.color.clone();
         // 三个 `UITransform` 都是**面板拖拽绑定**的 `@property`（prefab 序列化），不在这里 getComponent。
         this.node.setParent(layers.hit);
         this.iconSprite.node.setParent(layers.icon);
@@ -597,9 +630,12 @@ export class TerritoryStationView extends Component {
         // 气泡整棵子树（头像框 / 头像 / 角标 / 文字）一起进角标层：文字是它的子节点，
         // 层级顺序由 prefab 的兄弟顺序决定（Label 在最后 = 压在最上）。
         this.levelBubbleNode.setParent(layers.badge);
+        // 宝箱气泡是**独立的第二棵**（与上面互斥），同样进角标层；两者不会同时显示。
+        this.chestBubbleNode.setParent(layers.badge);
         this.badgeLabel.node.setParent(this.levelBubbleNode);
         this.button.node.on(Button.EventType.CLICK, this.handleClick, this);
         this.levelBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);
+        this.chestBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);
     }
 
     setMapPosition(x: number, y: number, z = 0): void {
@@ -638,6 +674,7 @@ export class TerritoryStationView extends Component {
             this.captionSprite.node,
             this.captionLabel.node,
             this.levelBubbleNode,
+            this.chestBubbleNode,
             // 宝箱图标惰性建 ⇒ 建的时候会把 `spawnOpacities` 置空重建，顺序不能挪到后面。
             ...(this.conditionChest ? [this.conditionChest.node] : []),
         ];
@@ -1189,100 +1226,106 @@ export class TerritoryStationView extends Component {
             && (preview || (content.icon !== null && !content.isCondition))
             && !content.hidden && !content.isLoading && !this.hintBubbleSuppressed;
         /**
-         * 四套排版，按**有没有头像 / 问号徽标 / 体力图标**分流：
-         * · 有玩家头像 ⇒ PVP 头像气泡（未通关），红底 `frame_02` 94×103，黄框 / 角标由 prefab 固定；
-         * · 有问号徽标 ⇒ 已通关 PVP，蓝底方图 94×103 + 74 灰盾问号，无文字 / 无角标（2026-11-23 图1）；
-         * · 有体力图标 ⇒ 宝箱提示气泡，底图 `frame_04` 77×87 竖向水滴，**icon 在上、数字在下**；
-         * · 都没有 ⇒ 关卡编号 / 「章节」，94×45 胶囊，只有一行字。
+         * 两棵**互斥**的气泡子树，同一格只显示其中一棵：
+         * · 有体力图标（且不是头像 / 问号徽标）⇒ `ChestBubble`：
+         *   `frame_04` 77×87 竖向水滴，icon 在上、数字在下，**几何与文字样式全在 prefab**；
+         * · 其余 ⇒ `LevelBubble`：PVP 头像 / 问号徽标 94×103、编号胶囊 94×45，
+         *   尺寸与图标落点按底图在视图里刷新（三种形态共用这一棵）。
          *
-         * 尺寸与位置全读 `model`，这里不许再写数字：
-         * 换图时只要那张图的自然尺寸变了，`UITransform` / 图标 / 文字位置会一起跟着走。
+         * 宝箱底图缺失时 `levelBubbleFrame` 会回落成蓝胶囊，此时仍走 `ChestBubble`
+         * —— 尺寸由 prefab 定，比按胶囊那套排版更接近设计稿。
          */
-        const chest = !portrait && !pvpBadge && iconFrame ? territoryChestBubbleLayout() : null;
-        const bubbleWidth = portrait ? TERRITORY_PVP_BUBBLE_WIDTH
-            : pvpBadge ? TERRITORY_PVP_CLEAR_BUBBLE_WIDTH
-                : chest ? chest.width : MAP_MARKER_BADGE_WIDTH;
-        const bubbleHeight = portrait ? TERRITORY_PVP_BUBBLE_HEIGHT
-            : pvpBadge ? TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT
-                : chest ? chest.height : MAP_MARKER_BUBBLE_HEIGHT;
-        // 尺寸与 sprite 类型**每帧**都对一遍：同一格的状态可能从「编号气泡」变成
-        // 「宝箱提示」/「PVP 头像气泡」（换图 / 换章复用视图），首次出现时定死就会留下错尺寸。
-        this.levelBubbleTransform.setContentSize(bubbleWidth, bubbleHeight);
-        // 水滴 / 问号徽标都是**整张成品图**（没有九宫格切边）⇒ `SIMPLE` 按节点尺寸铺满；
-        // 胶囊 / 红框靠九宫格保圆角不变形 ⇒ `SLICED`。
-        const spriteType = chest || pvpBadge ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
-        if (this.levelBubbleSprite.type !== spriteType) this.levelBubbleSprite.type = spriteType;
-        this.levelBubbleNode.active = visible;
-        this.levelBubbleButton.interactable = visible && content.interactive;
-        if (!visible) {
-            // 三种形态共用一棵子树 ⇒ 收起时把每一层都关掉，别让上一格的角标 / 头像留给下一格。
-            this.badgeLabel.node.active = false;
-            this.levelBubbleLevelLabel.node.active = false;
-            this.levelBubbleAvatarFrameSprite.node.active = false;
-            this.levelBubbleIconSprite.node.active = false;
-            this.levelBubbleLevelBadgeSprite.node.active = false;
+        const showChest = visible && !portrait && !pvpBadge && iconFrame !== null;
+        this.chestBubbleNode.active = showChest;
+        this.levelBubbleNode.active = visible && !showChest;
+        this.chestBubbleButton.interactable = showChest && content.interactive;
+        this.levelBubbleButton.interactable = visible && !showChest && content.interactive;
+        if (showChest) {
+            // 宝箱格也要把这棵收干净：池化复用时别把上一格的头像 / 角标留在子层上。
+            this.hideLevelBubbleLayers();
+            this.renderChestBubble(frame, iconFrame, text, content.levelBubbleTextColor ?? null);
             return;
         }
+        if (!visible) {
+            this.hideLevelBubbleLayers();
+            return;
+        }
+        const bubbleWidth = portrait ? TERRITORY_PVP_BUBBLE_WIDTH
+            : pvpBadge ? TERRITORY_PVP_CLEAR_BUBBLE_WIDTH : MAP_MARKER_BADGE_WIDTH;
+        const bubbleHeight = portrait ? TERRITORY_PVP_BUBBLE_HEIGHT
+            : pvpBadge ? TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT : MAP_MARKER_BUBBLE_HEIGHT;
+        // 尺寸与 sprite 类型**每帧**都对一遍：同一格可能从「编号气泡」变成「PVP 头像气泡」
+        // （换图 / 换章复用视图），首次出现时定死就会留下错尺寸。
+        this.levelBubbleTransform.setContentSize(bubbleWidth, bubbleHeight);
+        // 问号徽标是**整张成品图**（没有九宫格切边）⇒ `SIMPLE` 按节点尺寸铺满；
+        // 胶囊 / 红框靠九宫格保圆角不变形 ⇒ `SLICED`。
+        const spriteType = pvpBadge ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
+        if (this.levelBubbleSprite.type !== spriteType) this.levelBubbleSprite.type = spriteType;
         if (this.levelBubbleSprite.spriteFrame !== frame) this.levelBubbleSprite.spriteFrame = frame;
         // 头像气泡 / 问号徽标的编号文字 Label 藏掉，头像气泡的等级数字走 prefab 里那颗 11 号角标字。
         this.badgeLabel.string = portrait || pvpBadge ? '' : text;
         this.levelBubbleLevelLabel.string = portrait && portraitLevel > 0 ? String(portraitLevel) : '';
-        this.badgeLabel.node.active = visible && !portrait && !pvpBadge;
+        this.badgeLabel.node.active = !portrait && !pvpBadge;
         this.levelBubbleLevelLabel.node.active = portrait !== null && portraitLevel > 0;
-        this.themeLevelBubbleLabel(chest);
-        // 覆盖色必须**排在 `themeLevelBubbleLabel` 之后**：那一支每帧都会把颜色写回
-        // 「宝箱深棕 / 编号白」，写在前面等于被它盖掉（表现：体力不足但数字仍是深棕）。
-        const bubbleTextColor = content.levelBubbleTextColor;
-        if (bubbleTextColor && !this.badgeLabel.color.equals(bubbleTextColor)) {
-            this.badgeLabel.color = bubbleTextColor;
-        }
+        this.themeLevelBubbleLabel();
         this.applyLevelBubbleLayout(iconFrame, portrait !== null, portraitPlate, portraitLevelFrame, portraitLevel, pvpBadge);
         this.applyLevelBubblePosition();
     }
 
     /**
-     * 气泡文字样式（**唯一写入口**，每次复用都走这里）。
+     * 收起 `LevelBubble` 的每一层。
      *
-     * 两套口径差别很大，别混着改：
-     * · **宝箱气泡**：深棕数字（底图是奶白，白字等于没字）、字号/行高按水滴尺寸给，
-     * 字重靠 `isBold + 同色系深描边`补（要匹配美术稿的「大小和粗细」，
-     * 光 `isBold` 补不满 —— 见 `model/TerritoryChestBubble` 的 `OUTLINE_WIDTH` 注释），
-     * 文字框 = 整个气泡宽（水平居中就靠它），数字不参与测宽；
-     * · **编号气泡**：白字压黑描边（美术稿的 `1-1` 是「超粗 + 三字紧贴」），
-     * prefab 里的 12/16/常规体是给旧角标用的 ⇒ 必须整组覆盖（见 `MapMarkerBadge` 注释）。
+     * 三种形态（编号胶囊 / PVP 头像 / 问号徽标）共用这一棵子树 ⇒ 收起时逐层关，
+     * 别让上一格的头像 / 角标留给下一格（站点节点是池化复用的）。
      */
-    private themeLevelBubbleLabel(chest: ITerritoryChestBubbleLayout | null): void {
+    private hideLevelBubbleLayers(): void {
+        this.badgeLabel.node.active = false;
+        this.levelBubbleLevelLabel.node.active = false;
+        this.levelBubbleAvatarFrameSprite.node.active = false;
+        this.levelBubbleIconSprite.node.active = false;
+        this.levelBubbleLevelBadgeSprite.node.active = false;
+    }
+
+    /**
+     * 宝箱提示气泡（**唯一写入口**）：几何与文字样式由 prefab 的 `ChestBubble` 子树提供，
+     * 这里只换底图 / 体力图标 / 数字，并按「体力不足」把数字染红。
+     *
+     * 与 {@link themeLevelBubbleLabel} 分开的原因：两棵子树互斥，数字是**各自的** Label
+     * —— 共用一颗时每次切形态都要整组覆盖样式，prefab 里那套就永远不生效。
+     */
+    private renderChestBubble(
+        frame: SpriteFrame | null, icon: SpriteFrame | null, text: string, textColor: Color | null,
+    ): void {
+        if (frame && this.chestBubbleSprite.spriteFrame !== frame) this.chestBubbleSprite.spriteFrame = frame;
+        if (icon && this.chestBubbleIconSprite.spriteFrame !== icon) this.chestBubbleIconSprite.spriteFrame = icon;
+        if (this.chestBubbleLabel.string !== text) this.chestBubbleLabel.string = text;
+        // 覆盖色（体力不足的随机条件红）只在这一帧生效，下一帧换格必须写回 prefab 原色。
+        const color = textColor ?? this.defaultChestBubbleTextColor;
+        if (color && !this.chestBubbleLabel.color.equals(color)) this.chestBubbleLabel.color = color;
+        this.applyLevelBubblePosition();
+    }
+
+    /**
+     * 编号气泡的文字样式（**唯一写入口**，每次复用都走这里）。
+     *
+     * 白字压黑描边（美术稿的 `1-1` 是「超粗 + 三字紧贴」），prefab 里的 12/16/常规体
+     * 是给旧角标用的 ⇒ 必须整组覆盖（见 `MapMarkerBadge` 注释）。
+     * **宝箱气泡不经过这里**：它有独立的 `ChestBubbleLabel`，字号 / 行高 / 颜色 / 描边
+     * 全部由 prefab 持有（见 `renderChestBubble`）。
+     */
+    private themeLevelBubbleLabel(): void {
         const transform = this.badgeLabel.node.getComponent(UITransform);
-        if (chest) {
-            this.badgeLabel.fontSize = chest.fontSize;
-            this.badgeLabel.lineHeight = chest.lineHeight;
-            this.badgeLabel.isBold = true;
-            this.badgeLabel.spacingX = 0;
-            // 字重：`isBold` + 同色系深描边（描边色比文字色深一档，不是黑色 —— 奶白底上黑边会显硬）。
-            this.badgeLabel.enableOutline = chest.outlineWidth > 0;
-            this.badgeLabel.outlineWidth = chest.outlineWidth;
-            this.badgeOutlineTint.set(chest.outlineColor[0], chest.outlineColor[1], chest.outlineColor[2], 255);
-            this.badgeLabel.outlineColor = this.badgeOutlineTint;
-            this.badgeTextTint.r = chest.textColor[0];
-            this.badgeTextTint.g = chest.textColor[1];
-            this.badgeTextTint.b = chest.textColor[2];
-            this.badgeTextTint.a = 255;
-            this.badgeLabel.color = this.badgeTextTint;
-            if (transform) transform.setContentSize(chest.width, chest.lineHeight);
-        } else {
-            this.badgeLabel.fontSize = MAP_MARKER_BADGE_FONT_SIZE;
-            this.badgeLabel.lineHeight = MAP_MARKER_BADGE_LINE_HEIGHT;
-            this.badgeLabel.isBold = MAP_MARKER_BADGE_BOLD;
-            this.badgeLabel.spacingX = MAP_MARKER_BADGE_SPACING_X;
-            // 字重：系统字体只有常规/加粗两档，`isBold` 到顶后再加厚描边（见 MapMarkerBadge 注释）。
-            this.badgeLabel.enableOutline = true;
-            this.badgeLabel.outlineWidth = MAP_MARKER_BADGE_OUTLINE_WIDTH;
-            // 描边色显式写回黑色：宝箱分支会把 `outlineColor` 改成深棕，共用同一个 Label
-            // ⇒ 不写回来，切到编号气泡时会带着上一轮的棕色描边。
-            this.badgeLabel.outlineColor = Color.BLACK;
-            this.badgeLabel.color = Color.WHITE;
-            if (transform) transform.setContentSize(MAP_MARKER_BADGE_WIDTH, MAP_MARKER_BADGE_HEIGHT);
-        }
+        this.badgeLabel.fontSize = MAP_MARKER_BADGE_FONT_SIZE;
+        this.badgeLabel.lineHeight = MAP_MARKER_BADGE_LINE_HEIGHT;
+        this.badgeLabel.isBold = MAP_MARKER_BADGE_BOLD;
+        this.badgeLabel.spacingX = MAP_MARKER_BADGE_SPACING_X;
+        // 字重：系统字体只有常规/加粗两档，`isBold` 到顶后再加厚描边（见 MapMarkerBadge 注释）。
+        this.badgeLabel.enableOutline = true;
+        this.badgeLabel.outlineWidth = MAP_MARKER_BADGE_OUTLINE_WIDTH;
+        // 描边色显式写回黑色：Label 会被池化复用，别让上一格的色留在上面。
+        this.badgeLabel.outlineColor = Color.BLACK;
+        this.badgeLabel.color = Color.WHITE;
+        if (transform) transform.setContentSize(MAP_MARKER_BADGE_WIDTH, MAP_MARKER_BADGE_HEIGHT);
         this.badgeLabel.horizontalAlign = Label.HorizontalAlign.CENTER;
         this.badgeLabel.verticalAlign = Label.VerticalAlign.CENTER;
         this.badgeLabel.overflow = Label.Overflow.SHRINK;
@@ -1292,22 +1335,15 @@ export class TerritoryStationView extends Component {
     }
 
     /**
-     * 气泡内容排布（**唯一写入口**）。
+     * `LevelBubble` 的内容排布（**唯一写入口**）。
      *
-     * · **宝箱气泡**（有体力图标）：icon 在上、数字在下，两者**各自水平居中**（x = 0）。
-     * 位置与尺寸全来自 `model/TerritoryChestBubble`：
-     * ```
-     * icon 中心 = (0, +iconY) // 落在水滴最宽那一段，不顶圆顶
-     * 数字 中心 = (0, +textY) // textY 为负；再往下就压到尖端
-     * ```
-     * 水滴**没有横向空间**：77 宽的气泡里并排放 36 的图标 + 两位数会顶到描边，
-     * 所以这里不能沿用「图标 + 数字并排」那套（旧实现，已随本次换图删掉）。
      * · **编号气泡**（无图标）：文字居中在 94×45 胶囊里，`MAP_MARKER_BADGE_TEXT_Y` 抬一点给小尾巴让位。
      * · **PVP 头像气泡**（`isPortrait`）：文字藏掉，头像按 `territoryPvpBubblePortraitPosition`
      * 摆到「红色圆角主体」中心 —— 底图的小尖角与头像 auto trim 各补一笔。
+     * · **已通关问号徽标**（`pvpBadge`）：74×74 成品方图，按稿里「距顶 10」落点。
      * 头像框 / 等级角标 / 角标字的尺寸与落点全在 `TerritoryStation.prefab`，这里不写数字。
      *
-     * 图标取不到时（美术没到）**退回纯数字**：宁可少个图标，也不能让宝箱没有提示。
+     * **宝箱气泡不经过这里**：它有独立的 `ChestBubble` 子树，几何全在 prefab（见 `renderChestBubble`）。
      */
     private applyLevelBubbleLayout(
         iconFrame: SpriteFrame | null,
@@ -1332,9 +1368,8 @@ export class TerritoryStationView extends Component {
         }
         if (icon.spriteFrame !== iconFrame) icon.spriteFrame = iconFrame;
         icon.node.active = true;
-        const chest = territoryChestBubbleLayout();
         const iconSize = pvpBadge ? TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE
-            : isPortrait ? TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE : chest.iconSize;
+            : isPortrait ? TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE : 0;
         this.levelBubbleIconTransform.setContentSize(iconSize, iconSize);
         if (pvpBadge) {
             // 问号徽标是**成品方图**，图标按稿里「距顶 10」的落点，不再走红框的主体中心修正。
@@ -1346,20 +1381,20 @@ export class TerritoryStationView extends Component {
             // 小尖角，且头像是 `trim=false` 的 auto-trim 帧 ⇒ 修正走 model 的纯函数。
             const point = territoryPvpBubblePortraitPosition(iconFrame, iconSize);
             icon.node.setPosition(point.x, point.y, 0);
-            return;
         }
-        icon.node.setPosition(0, chest.iconY, 0);
-        this.badgeLabel.node.setPosition(0, chest.textY, 0);
     }
 
+    /**
+     * 两棵互斥气泡的落点（**唯一写入口**）。
+     *
+     * 都要摆：`setMapPosition` 会在 `renderLevelBubble` 之前跑，池化复用时若只摆当前那棵，
+     * 另一棵会留在上一格的位置（切形态那一帧会闪一下）。
+     * 高度各按**自己的底图**取（胶囊 45 / PVP 103 / 水滴 87）：`mapMarkerBadgeY` 是把气泡中心
+     * 抬到「可见顶部 + 半高 + 3」，用错高度会让水滴的尖扎进地块、或整体飘高一截。
+     */
     private applyLevelBubblePosition(): void {
-        const bubble = this.levelBubbleNode;
         const offsets = this.localOffsets;
-        if (!bubble || !offsets) return;
-        // 气泡高度按**当前底图**取（胶囊 45 / 水滴 87 / PVP 103）：`mapMarkerBadgeY` 是把气泡中心抬到
-        // 「可见顶部 + 半高 + 3」，用错高度会让水滴的尖扎进地块、或整体飘高一截。
-        const bubbleHeight = this.levelBubbleTransform.contentSize.height > 0
-            ? this.levelBubbleTransform.contentSize.height : MAP_MARKER_BUBBLE_HEIGHT;
+        if (!offsets) return;
         // 预告格：站点自身没有实心建筑（`icon: null`），改按虚影那张帧算可见高，
         // 否则气泡会落回格心、压住价格与 35% 建筑。缩放也换成对应的归一系数
         // （`previewAnchorScale` 逐字复刻 `applyIconPlacement`），两者必须同源才不飘。
@@ -1370,8 +1405,18 @@ export class TerritoryStationView extends Component {
             ? anchorFrame.rect.height * this.iconTransform.contentSize.height
                 / anchorFrame.originalSize.height * anchorScale : 0;
         const lift = this.bottomAnchored ? height / 2 - TERRITORY_BOTTOM_ANCHOR_DROP_PX : 0;
-        bubble.setPosition(this.mapX + offsets.icon.x,
-            mapMarkerBadgeY(this.mapY + offsets.icon.y + lift + height / 2, bubbleHeight), this.mapZ + offsets.icon.z);
+        const x = this.mapX + offsets.icon.x;
+        const top = this.mapY + offsets.icon.y + lift + height / 2;
+        const z = this.mapZ + offsets.icon.z;
+        this.placeBubble(this.levelBubbleNode, this.levelBubbleTransform, x, top, z);
+        this.placeBubble(this.chestBubbleNode, this.chestBubbleTransform, x, top, z);
+    }
+
+    /** 按底图高度把气泡中心抬到「建筑可见顶 + 半高 + 3」。 */
+    private placeBubble(node: Node, transform: UITransform, x: number, top: number, z: number): void {
+        const bubbleHeight = transform.contentSize.height > 0
+            ? transform.contentSize.height : MAP_MARKER_BUBBLE_HEIGHT;
+        node.setPosition(x, mapMarkerBadgeY(top, bubbleHeight), z);
     }
 
     /**

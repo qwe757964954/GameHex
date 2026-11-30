@@ -34,6 +34,7 @@
 import { toCount } from '../../net/RequestGuard';
 import { isBigMapCampId } from './BigMapCampInfo';
 import { isUint32 } from '../../../core/math/Scalar';
+import { COMMON_TEXTS } from '../../common/CommonTexts';
 
 /**
  *迁城类型 —— 对应 `CmdSlgCampMoveReqMsg.moveType`。
@@ -75,7 +76,7 @@ export const BIGMAP_CAMP_MOVE_TEXT = {
     pickHint: '点击目标据点范围内的空格，再确认迁城；返回可取消',
     confirm: '确认迁城',
     moveHere: '迁城到此据点',
-    cancel: '取消',
+    cancel: COMMON_TEXTS.cancel,
 } as const;
 
 const BIGMAP_CAMP_MOVE_STATUS_TEXT: Readonly<Record<BigMapCampMoveStatus, string>> = {

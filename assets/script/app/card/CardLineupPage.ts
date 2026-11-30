@@ -1,33 +1,28 @@
 import { _decorator, Button, Component, Label, Node, Prefab, SpriteFrame } from 'cc';
-import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
+import { VirtualScrollView } from '../../vscrollview/VScrollView';
 
 import { ResourceScope } from '../../core/asset/ResourceScope';
-import type { ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
-import { cardArtProvider } from './CardArtProvider';
+import { EventMgr } from '../../framework/event/EventMgr';
 import type { ICardArtConfig } from './CardArtConfig';
+import { cardArtProvider } from './CardArtProvider';
 import { CardLineupBond } from './CardLineupBond';
+import type { ZCCardArtLoader, ZCCardFrames } from './CardLineupCard';
 import { CardLineupCard } from './CardLineupCard';
-import type { ZCCardArtLoader, ZCCardFrames, ZCCardFragmentProgress } from './CardLineupCard';
-import { cardRepository } from './CardRepository';
-import type { CardLineupData } from './CardRepository';
-import { CardLineupSlot } from './CardLineupSlot';
-import type { ZCSlotFrames } from './CardLineupSlot';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { CardLineupUiEvent, type ICardLineupPool, type ICardLineupRender } from './CardLineupEvents';
 import { formatPowerText } from './CardLineupPower';
-import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
+import type { ZCSlotFrames } from './CardLineupSlot';
+import { CardLineupSlot } from './CardLineupSlot';
+import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import type { ZCCardTally, ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
 import {
     activeBondTitle,
     bondPercentTotal,
     resolveCardDisplayLevel,
-    sortLineupCards,
     visibleIconTallies,
     visibleLineupCards,
 } from './CardLineupTypes';
-import type { ZCCardTally } from './CardLineupTypes';
-import { CardLineupUiEvent, type ICardLineupRender } from './CardLineupEvents';
-import { EventMgr } from '../../framework/event/EventMgr';
+import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
 
 const { ccclass, property } = _decorator;
 
@@ -39,18 +34,6 @@ interface IPreparedSlot {
 
 /** 图没到时给站台的空图，不能沿用上一轮。 */
 const EMPTY_SLOT_FRAMES: ZCSlotFrames = { disc: null, hero: null, badge: null };
-
-/** 卡库一次提交的数据；图由条目自己加载。 */
-interface IPreparedPool {
-    readonly cards: readonly ZCDeckCard[];
-    readonly fragments: ReadonlyMap<string, ZCCardFragmentProgress>;
-    readonly deployedIds: ReadonlySet<string>;
-}
-
-/** 图标行一次提交的数据，图同样由条目自己取。 */
-interface IPreparedIcons {
-    readonly items: readonly ZCCardTally[];
-}
 
 /** 每帧最多补几个上阵模型：`sp.Skeleton` 实例化实测 ~1.4~2.7ms/个，八个别挤进一帧。 */
 const SLOT_PREVIEWS_PER_FRAME = 2;
@@ -68,14 +51,16 @@ const SLOT_PREVIEWS_PER_FRAME = 2;
 @ccclass('CardLineupPage')
 export class CardLineupPage extends Component {
     private presentationResources: IControllerResources = null!;
-    initialize(resources: IControllerResources): void { this.presentationResources = resources; }
+    private cachedPower: number | null = null;
+    initialize(resources: IControllerResources, cachedPower: number | null): void {
+        this.presentationResources = resources;
+        this.cachedPower = cachedPower;
+    }
     private get previewScope(): ResourceScope { return this.presentationResources.scope; }
     private get assets() { return this.presentationResources.assets; }
     private previewAssets: CardUnitPreviewAssets<Prefab> | null = null;
 
-    /**
-     * 快照和权威值会乱序回来，用这个版本号挡住旧快照，别让它把新阵容盖回去。
-     */
+    /** 站台换卡后，上一轮迟到的图和模型不能再回填。 */
     private presentRevision = 0;
 
     /** 上阵站台，顺序就是节点树顺序，下标对应卡组位置。 */
@@ -129,34 +114,23 @@ export class CardLineupPage extends Component {
     })
     teamEditButton: Button = null;
 
-    /** 后端英雄等级，key 与 `pvpCard.id` 一致。 */
-    private heroLevels: ReadonlyMap<string, number> = new Map();
-
-    /**
-     * 这次刷新有没有真拿到后端英雄列表。
-     * 拿到了，列表里没有就是 0 级；没拿到（离线或编辑器预览）才用 fallbackLevel。
-     */
-    private heroListKnown = false;
-
-    protected start(): void {
+    protected onLoad(): void {
         this.qualityLabel.string = CARD_LINEUP_TEXTS.qualityBonus;
         this.bondTitleLabel.string = CARD_LINEUP_TEXTS.bondBonusTitle;
-        const cachedPower = cardRepository.getCachedLineupPower();
+        const cachedPower = this.cachedPower;
         this.powerLabel.string = cachedPower !== null && cachedPower > 0 ? formatPowerText(cachedPower) : '--';
         this.bindTeamEdit();
         this.renderLoading();
         EventMgr.instance.on(CardLineupUiEvent.Render, this.onLineupRender, this);
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'ready' }, this);
     }
 
-    /**
-     * 首屏先画本地快照，等权威值回来再校正。没有快照就停在空台，等 refresh。
-     */
-    private readonly onLineupRender = (event: ICardLineupRender): void => {
-        void this.presentLineup(event.data).catch(error => {
-            if (this.isValid) console.warn('[CardLineup] 渲染失败', error);
-        });
-    };
+    private onLineupRender(event: ICardLineupRender): void {
+        try {
+            this.presentLineup(event);
+        } catch (error) {
+            console.warn('[CardLineup] 渲染失败', error);
+        }
+    }
 
     /** 数据还没到，先把 8 个站台收起来。 */
     private renderLoading(): void {
@@ -165,12 +139,10 @@ export class CardLineupPage extends Component {
 
     protected onDestroy(): void {
         EventMgr.instance.offTarget(this);
-        this.teamEditButton?.node?.off(Button.EventType.CLICK, this.onTeamEditClick, this);
         this.arenaSlotCache = null;
         this.cancelPreviewLoads();
         this.pendingPreviews.length = 0;
         this.previewFlushScheduled = false;
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, this);
     }
 
     /** 队伍编辑按钮绑在 cc.Button 上，点击监听挂在节点上。 */
@@ -191,37 +163,23 @@ export class CardLineupPage extends Component {
      * 页面统一写节点的地方，只渲染不取数。
      * 站台、卡库、图标行先备数据再一起提交，避免三块各画一半造成闪动。
      */
-    private async presentLineup(data: CardLineupData): Promise<void> {
+    private presentLineup({ data, pool }: ICardLineupRender): void {
         this.art = data.art;
-        const revision = ++this.presentRevision;
+        this.presentRevision++;
         this.cancelPreviewLoads();
-        const deck = visibleLineupCards(data.deck);
-        const cards = visibleLineupCards(data.catalog);
         // deck 为空要分两种情况：本地表没读到就保持空台；服务端明确说没人上阵就渲染空站台。
-        // 快照路径 catalog 也是空，但 heroListKnown 能区分，不能一起提前 return。
-        if (data.deck.length === 0 && data.catalog.length === 0 && !data.heroListKnown) {
+        if (data.deck.length === 0 && !pool && !data.heroListKnown) {
             this.powerLabel.string = '--';
             console.warn('[CardLineupPage] 卡表未读到（deck / catalog 都为空且后端英雄列表不可用），保持空台');
             return;
         }
-        this.heroListKnown = data.heroListKnown;
-        this.heroLevels = data.heroLevels;
-        const deployedIds = new Set(deck.map((card) => card.id));
-
-        // 三段并行：站台和图标只看本地表，卡库要等权威数据，快照的 catalog 为空就先跳过。
-        // 回归测试会按 data.catalog.length > 0 ? this.preparePool 的写法做断言，别包成函数。
-        const [slots, pool, icons] = await Promise.all([
-            this.prepareSlots(deck),
-            // 快照只画上阵八卡，卡库等权威数据。
-            data.catalog.length > 0 ? this.preparePool(cards, deployedIds) : Promise.resolve(null),
-            this.prepareIcons(deck),
-        ]);
-        if (!this.isValid || revision !== this.presentRevision) return;
-
+        const deck = visibleLineupCards(data.deck);
+        const fallbackLevel = this.fallbackLevel;
+        const levelOf = (card: ZCDeckCard) => resolveCardDisplayLevel(card.id, data.heroLevels, data.heroListKnown, fallbackLevel);
         this.powerLabel.string = data.power === undefined ? '--' : formatPowerText(data.power);
-        this.commitSlots(slots);
-        if (pool) this.commitPool(pool);
-        this.commitIcons(icons);
+        this.commitSlots(this.prepareSlots(deck), levelOf);
+        if (pool) this.commitPool(pool, levelOf);
+        this.commitIcons(visibleIconTallies(deck, data.art.lineup));
         this.renderBondBanner(data.bonuses);
     }
 
@@ -246,7 +204,7 @@ export class CardLineupPage extends Component {
     /**
      * 不再等图。已经加载好的就带上，没有的先留空，由 fillSlotArt 后台补。
      */
-    private async prepareSlots(deck: readonly ZCDeckCard[]): Promise<ReadonlyArray<IPreparedSlot | null>> {
+    private prepareSlots(deck: readonly ZCDeckCard[]): ReadonlyArray<IPreparedSlot | null> {
         const slots = this.arenaSlots();
         const items: Array<IPreparedSlot | null> = [];
         for (let index = 0; index < slots.length; index += 1) {
@@ -267,7 +225,7 @@ export class CardLineupPage extends Component {
     }
 
     /** 同步写 8 个站台：有卡就整格重画，没卡就收起（不留上一轮的残留）。 */
-    private commitSlots(items: ReadonlyArray<IPreparedSlot | null>): void {
+    private commitSlots(items: ReadonlyArray<IPreparedSlot | null>, levelOf: (card: ZCDeckCard) => number): void {
         const slots = this.arenaSlots();
         // 新一轮提交要作废上一轮的分帧计时器。只清队列不够，previewFlushScheduled 还留着 true，
         // 新模型会以为已经排过队，结果谁都不补。
@@ -283,7 +241,7 @@ export class CardLineupPage extends Component {
             }
             slots[index].node.active = true;
             // 先画静态立绘，模型交给 flushPreviews 分帧补，八个 Skeleton 一起上是会卡的。
-            slots[index].render(item.card, item.frames ?? EMPTY_SLOT_FRAMES, this.levelOf(item.card));
+            slots[index].render(item.card, item.frames ?? EMPTY_SLOT_FRAMES, levelOf(item.card));
             if (!item.frames) this.fillSlotArt(item.card, slots[index]);
         }
         this.schedulePreviewLoads(items, slots);
@@ -366,39 +324,6 @@ export class CardLineupPage extends Component {
     }
 
     /**
-     * 卡库：`CardGrid` 是虚拟列表（`VirtualScrollView`）的视窗，条目模板 = `CardLineupCard.prefab`。
-     *
-     *  列表参数（行/列数、主副方向间距、缓冲、滚动风格…）全部绑在 prefab 的 Inspector 上
-     * （项目约定：同一份配置不散在代码和 prefab 两处），代码只覆盖 `renderItemFn` + 总条数。
-     *
-     *  这里只备数据（碎片 + 排序），不再全量备图：35 张卡 × 3 张图实测 817ms，
-     *  而虚拟列表首屏只用得到十来个槽位 —— 全量备图是在为看不见的卡付首屏时间。
-     *  图改由条目自取（`commitPool` 传 `this.loadPoolFrames`），已加载过的同步命中缓存。
-     *
-     *  条目来自 `pvpCard` 全表并排除金矿；碎片备齐后按状态、品质、等级、职业排序。
-     */
-    private async preparePool(cards: readonly ZCDeckCard[], deployedIds: ReadonlySet<string>): Promise<IPreparedPool> {
-        // 碎片进度（已持有/所需）先取好再进 `renderItemFn`：它是排序的分组依据
-        // （已上阵 → 已解锁 → 解锁中 → 未拥有），不是可以后补的展示细节。
-        const fragments = new Map<string, ZCCardFragmentProgress>();
-        await Promise.all(cards.map(async (card) => {
-            const status = await cardRepository.loadUpgradeStatus(card.id, this.levelOf(card));
-            const cardRequirement = status.requirements.find((item) => item.key === 'card');
-            fragments.set(card.id, {
-                owned: cardRequirement?.owned ?? 0,
-                need: cardRequirement?.need ?? 0,
-                maxed: status.maxed || !status.configured,
-                //  箭头与排序只认这一个字段：碎片与种族经验**同时**够（`evaluateUpgrade` 里
-                //  已把「通用经验 + 兵种经验」合并判过），和升级弹窗的按钮激活同一份结果。
-                upgradeable: status.canUpgrade === true,
-            });
-        }));
-        const sortedCards = sortLineupCards(cards, deployedIds, this.heroLevels, fragments, this.art.lineup,
-            this.heroListKnown ? 0 : this.fallbackLevel);
-        return { cards: sortedCards, fragments, deployedIds };
-    }
-
-    /**
      * 卡库图缓存：`id → 已就绪的三张图`。
      *
      * 页面实例级（跨 `refresh` 复用，同 id 同图）；条目在虚拟列表里被复用 / 回收时，
@@ -449,12 +374,12 @@ export class CardLineupPage extends Component {
     }
 
     /** 同步写卡库列表（回调与总条数一起设，避免列表先按旧条数刷一遍）。 */
-    private commitPool(data: IPreparedPool): void {
+    private commitPool(data: ICardLineupPool, levelOf: (card: ZCDeckCard) => number): void {
         const { cards, fragments, deployedIds } = data;
         this.poolCards = cards;
         const signature = cards.map((card) => {
             const progress = fragments.get(card.id);
-            return `${card.id}:${this.levelOf(card)}:${deployedIds.has(card.id) ? 1 : 0}`
+            return `${card.id}:${levelOf(card)}:${deployedIds.has(card.id) ? 1 : 0}`
                 + `:${progress?.owned ?? 0}:${progress?.need ?? 0}:${progress?.maxed ? 1 : 0}`
                 //  经验涨够（碎片没变）时箭头要亮起来 ⇒ 这个标志也必须进指纹。
                 + `:${progress?.upgradeable ? 1 : 0}`;
@@ -469,7 +394,7 @@ export class CardLineupPage extends Component {
             //  已备好的图同步写；没备好的先清空占位，由条目自己按 `loadPoolFrames` 补 ——
             //  `renderItemFn` 仍是同步回调，`await` 移进了条目内部（带 token 防串图）。
             node.getComponent(CardLineupCard).render(card, this.poolFrames.get(card.id) ?? null,
-                deployedIds.has(card.id), this.levelOf(card), fragments.get(card.id), this.loadPoolFrames);
+                deployedIds.has(card.id), levelOf(card), fragments.get(card.id), this.loadPoolFrames);
         };
         // 点卡库里的任意一张 → 打开卡牌升级弹窗。
         //  回调接在 `onItemClickFn` 上而不是给条目预制体挂 Button：条目是虚拟列表
@@ -487,41 +412,6 @@ export class CardLineupPage extends Component {
         this.cardGrid.refreshList(cards.length);
     }
 
-    /**
-     * 打开某张卡的升级弹窗（带着它的当前等级）。
-     *
-     * 升级结果不走回调 —— 弹窗升成功后派发 `CardLineupEvent.HeroUpgraded`，本页在校验
-     * `onHeroUpgraded` 里订阅（见 `start()`）。这样弹窗不需要知道外面谁想听，
-     * 也不会出现「漏传回调 ⇒ 升级完页面等级不更新且零报错」。
-     */
-    /** 后端列表已知时，未拥有的卡按 0 级显示；离线预览沿用占位等级。 */
-    private levelOf(card: ZCDeckCard): number {
-        if (typeof resolveCardDisplayLevel === 'function') {
-            return resolveCardDisplayLevel(card.id, this.heroLevels, this.heroListKnown, this.fallbackLevel);
-        }
-        const level = this.heroLevels.get(card.id);
-        if (level !== undefined) return level;
-        return this.heroListKnown ? 0 : this.fallbackLevel;
-    }
-
-    /**
-     * 图标行：驱动 `MidBar/BondList` 的横向虚拟列表。
-     *
-     *  条目 = `visibleIconTallies(deck, art.lineup)` —— 职业与阵营混排、卡数为 0 的维度不进列表
-     *  （所以条数是变的：满编八卡通常 5 项左右，不是固定 8）。顺序即表内维度行序，
-     *  以后要加维度只改 `PVP-卡牌美术.xlsx` 对应 sheet。
-     *
-     *  列表参数（方向 / 条目预制体 / 间距 / 缓冲…）全部绑在 prefab 的 Inspector 上
-     *  （项目约定：同一份配置不散在代码和 prefab 两处），代码只覆盖 `renderItemFn` + 总条数。
-     *
-     *  与 `preparePool` 同款：条目数据先到就提交，图标由条目自取（`loadIconFrame`）。
-     *  `renderItemFn` 是同步回调，里面不能 `await`，`await` 因此在条目内部（带 token 防串图）。
-     */
-    private async prepareIcons(deck: readonly ZCDeckCard[]): Promise<IPreparedIcons> {
-        const items = visibleIconTallies(deck, this.art.lineup);
-        return { items };
-    }
-
     /** 图标缓存：`${kind}|${key} → 图标`（`null` 也要缓存 —— 阵营缺图是已知缺口，别反复重试）。 */
     private readonly iconFrames = new Map<string, SpriteFrame | null>();
 
@@ -535,8 +425,7 @@ export class CardLineupPage extends Component {
     };
 
     /** 同步写图标行。条数跟着阵容走：空阵容就是 0，列表清空 —— 别回退成 8。 */
-    private commitIcons(data: IPreparedIcons): void {
-        const { items } = data;
+    private commitIcons(items: readonly ZCCardTally[]): void {
         this.iconList.renderItemFn = (node, index) => {
             const item = items[index];
             if (!item) return;

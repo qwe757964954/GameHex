@@ -1,5 +1,4 @@
 import { createControllerContext } from './helpers/controller-context';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab, isMainTabLocked } from '../assets/script/app/main/MainTabModel';
 import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
@@ -25,6 +24,7 @@ import test from 'node:test';
 import protobuf from 'protobufjs/light.js';
 import ts from 'typescript';
 import { sendGameRequest, toCount, withTimeout } from '../assets/script/app/net/RequestGuard';
+import { READ_TIMEOUT_MS_SLOW } from '../assets/script/app/net/Timeouts';
 import { assetPath } from './helpers/asset-paths';
 
 const CMD = 'com.xkhy.tafang.cmd';
@@ -90,6 +90,7 @@ function loadService(options: {
     const mod = loadModule('assets/script/app/main/GameViewClickService.ts', (name) => {
         if (name.endsWith('/GameNet')) return { GameNet: { sendRequest: function (make, options) { return sendGameRequest(this.instance, make, options); }, instance: net } };
         if (name.endsWith('/RequestSystemMsg')) return requests;
+        if (name.endsWith('/Timeouts')) return { READ_TIMEOUT_MS_SLOW };
         // `withTimeout` 收成 10ms：只验「超时 → false 且不 reject」这一个分支，不真的等 3 秒。
         if (name.endsWith('/RequestGuard')) {
             return {
@@ -233,7 +234,6 @@ test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和�
     const reports: Array<{ mark: number; caller: object }> = [];
     const { mod: service } = loadService();
     const hostModule = loadModule('assets/script/app/main/MainTabHost.ts', (name) => {
-        if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE };
         if (name.endsWith('/MainTabController')) return { MainTabController };
         if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked };
         if (name.endsWith('/MainTabEvents')) return { MainTabEvent };

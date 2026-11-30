@@ -53,6 +53,10 @@ test('拖尾：只给登记过的弹体画，普通弹道一律 null', () => {
         CARD_BULLET_PATHS.cardBulletPeach,
         CARD_BULLET_PATHS.cardBulletYulin,
         CARD_BULLET_PATHS.cardBulletCurse,
+        //  2026-11-27 第 59 批：蘑菇族两颗普攻弹体（风炮菇白 / 水手菇青）。
+        //  顺序同样是目录书写顺序 —— 两条挂在 `ZC_EFFECT_TRAIL_SPECS` 的最末尾。
+        CARD_BULLET_PATHS.windCannonBullet,
+        CARD_BULLET_PATHS.sailorBullet,
     ]);
     //  诅咒菇是整套里唯一一条非白拖尾（用户「紫色三角形的拖尾」）。
     const curse = zcMissileTrailOf(CARD_BULLET_PATHS.cardBulletCurse)!;
@@ -60,10 +64,17 @@ test('拖尾：只给登记过的弹体画，普通弹道一律 null', () => {
     assert.ok(curseBlue > curseRed && curseRed > curseGreen,
         `诅咒菇要紫色，现在是 ${curse.color.join(',')}`);
     for (const key of ['cardBulletPea', 'cardBulletDujuan', 'cardBulletJack',
-        'cardBulletMouth', 'cardBulletPeach', 'cardBulletYulin'] as const) {
+        'cardBulletMouth', 'cardBulletPeach', 'cardBulletYulin', 'windCannonBullet'] as const) {
         assert.deepEqual([...zcMissileTrailOf(CARD_BULLET_PATHS[key])!.color], [255, 255, 255],
             `${key} 要白色拖尾`);
     }
+    //  水手菇：用户说「蓝色拖尾」，但参考图取样是青 (0,224,216)、弹体主色 (0,224,248)
+    //  ⇒ 取 [0,224,240]。别按「纯蓝」改成 (0,0,255)，那和弹体不是同族色。
+    assert.deepEqual([...zcMissileTrailOf(CARD_BULLET_PATHS.sailorBullet)!.color], [0, 224, 240],
+        '水手菇拖尾是青色，不是纯蓝');
+    //  两条命中特效不拖尾（一次性演出，拖一条尾巴会跟着闪）。
+    assert.equal(zcMissileTrailOf(CARD_BULLET_PATHS.windCannonBulletImpact), null);
+    assert.equal(zcMissileTrailOf(CARD_BULLET_PATHS.sailorBulletImpact), null);
 });
 
 test('拖尾：每条登记的配置都是「宽端贴弹体、往外收成尖」、长度为正、起点在弹体后方', () => {

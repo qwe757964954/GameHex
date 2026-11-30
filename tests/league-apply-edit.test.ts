@@ -39,32 +39,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import {
-    LEAGUE_ART_APPLY_ROW_AGREE_BTN,
-    LEAGUE_ART_APPLY_ROW_BG,
-    LEAGUE_ART_APPLY_ROW_HEAD_FRAME,
-    LEAGUE_ART_APPLY_ROW_LEVEL_BADGE,
-    LEAGUE_ART_APPLY_ROW_POWER_BAR,
-    LEAGUE_ART_APPLY_ROW_POWER_DECO,
-    LEAGUE_ART_APPLY_ROW_REJECT_BTN,
-    LEAGUE_ART_BTN_CANCEL,
-    LEAGUE_ART_BTN_OK,
-    LEAGUE_ART_LEVEL_ROW_BG,
-    LEAGUE_ART_MEMBER_HEAD_FRAME,
-    LEAGUE_ART_MEMBER_LEVEL_BADGE,
-    LEAGUE_ART_MEMBER_POWER_BAR,
-    LEAGUE_ART_OPS_BTN,
-    LEAGUE_ART_POPUP_BOARD,
-    LEAGUE_ART_POPUP_CLOSE,
-    LEAGUE_ART_POPUP_TITLE_BG,
-    LEAGUE_ART_POPUP_TITLE_DECO,
-    LEAGUE_ART_SLICED,
-    LEAGUE_POPUP_ART_ROOT,
-    LEAGUE_POPUP_BOARD_ROOT,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
-    leagueSpriteType,
-} from '../assets/script/app/league/LeagueArt';
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
+import { LEAGUE_HALL_ART, LEAGUE_POPUP_ART, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
 import {
     buildLeagueApplyViews,
     canApproveAll,
@@ -72,18 +48,7 @@ import {
     normalizeLeagueApplies,
     type ILeagueApplyRow,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_APPLY_ALL_AGREE,
-    LEAGUE_APPLY_ALL_REJECT,
-    LEAGUE_APPLY_ROW_AGREE,
-    LEAGUE_APPLY_ROW_REJECT,
-    LEAGUE_APPLY_TITLE,
-    LEAGUE_EDIT_CANCEL,
-    LEAGUE_EDIT_REJECTED_PLACEHOLDER,
-    LEAGUE_EDIT_SURE,
-    LEAGUE_EDIT_TITLE,
-    LEAGUE_HALL_WX_PREFIX,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { assetExists, assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -91,28 +56,28 @@ import { assetExists, assetPath } from './helpers/asset-paths';
 // ============================================================
 
 test('A1 申请列表：标题 / 两个批量按钮 = FGUI `Button title` 原稿', () => {
-    assert.equal(LEAGUE_APPLY_TITLE, '申请管理');          // popBg 的 <Label title="申请管理"/>
-    assert.equal(LEAGUE_APPLY_ALL_AGREE, '全部同意');       // btn_applyall title
-    assert.equal(LEAGUE_APPLY_ALL_REJECT, '全部拒绝');      // btn_noapplyall title
-    assert.equal(LEAGUE_APPLY_ROW_AGREE, '同意');           // btn_sure title
-    assert.equal(LEAGUE_APPLY_ROW_REJECT, '拒绝');          // btn_kick title（⚠️ 名字叫 kick，文案是「拒绝」）
+    assert.equal(LEAGUE_TEXTS.apply.title, '申请管理');          // popBg 的 <Label title="申请管理"/>
+    assert.equal(LEAGUE_TEXTS.apply.allAgree, '全部同意');       // btn_applyall title
+    assert.equal(LEAGUE_TEXTS.apply.allReject, '全部拒绝');      // btn_noapplyall title
+    assert.equal(LEAGUE_TEXTS.apply.rowAgree, '同意');           // btn_sure title
+    assert.equal(LEAGUE_TEXTS.apply.rowReject, '拒绝');          // btn_kick title（⚠️ 名字叫 kick，文案是「拒绝」）
 });
 
 test('A2 编辑信息：标题 / 确定 / 取消 / `***` 占位串', () => {
-    assert.equal(LEAGUE_EDIT_TITLE, '编辑信息');
-    assert.equal(LEAGUE_EDIT_SURE, '确定');
-    assert.equal(LEAGUE_EDIT_CANCEL, '取消');
+    assert.equal(LEAGUE_TEXTS.edit.title, '编辑信息');
+    assert.equal(LEAGUE_TEXTS.edit.sure, '确定');
+    assert.equal(LEAGUE_TEXTS.edit.cancel, '取消');
     // 老端 `showSensitiveTip()` 会把输入框内容改成 "***"，`onBtnOk()` 里 `content == "***"` 当「没填」
-    assert.equal(LEAGUE_EDIT_REJECTED_PLACEHOLDER, '***');
+    assert.equal(LEAGUE_TEXTS.edit.rejectedPlaceholder, '***');
 });
 
 test('A3 ⚠️ 微信号前缀是**全角冒号**（U+FF1A）—— 第四刀修的保真 bug', () => {
     // 老端文案表 `mL.json` 的 `CONTACT_WAY = 微信号：`（全角），而 FGUI 设计稿与
     // 第 2~3 刀落地的常量写成了半角 `微信号:`（U+003A）⇒ 界面上与老端差一个字符宽度。
-    assert.equal(LEAGUE_HALL_WX_PREFIX, '微信号：');
-    assert.equal(LEAGUE_HALL_WX_PREFIX.length, 4, '「微信号」3 字 + 1 个冒号');
-    assert.equal(LEAGUE_HALL_WX_PREFIX.codePointAt(3), 0xff1a, '第 4 个字符必须是全角冒号 U+FF1A');
-    assert.notEqual(LEAGUE_HALL_WX_PREFIX.codePointAt(3), 0x3a, '不是半角冒号');
+    assert.equal(LEAGUE_TEXTS.hall.wxPrefix, '微信号：');
+    assert.equal(LEAGUE_TEXTS.hall.wxPrefix.length, 4, '「微信号」3 字 + 1 个冒号');
+    assert.equal(LEAGUE_TEXTS.hall.wxPrefix.codePointAt(3), 0xff1a, '第 4 个字符必须是全角冒号 U+FF1A');
+    assert.notEqual(LEAGUE_TEXTS.hall.wxPrefix.codePointAt(3), 0x3a, '不是半角冒号');
 });
 
 test('A4 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTexts 取）', () => {
@@ -120,14 +85,14 @@ test('A4 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTex
     for (const literal of ['申请管理', '全部同意', '全部拒绝', '拒绝', '同意']) {
         assert.ok(!list.includes(`'${literal}'`), `申请列表页面类里不要写死文案「${literal}」`);
     }
-    assert.ok(list.includes('LEAGUE_APPLY_TITLE'), '标题应来自 LeagueTexts');
+    assert.ok(list.includes('LEAGUE_TEXTS.apply.title'), '标题应来自 LeagueTexts');
 
     const edit = stripComments(readFileSync(EDIT_PAGE_TS, 'utf8'));
     for (const literal of ['编辑信息', '确定', '取消']) {
         assert.ok(!edit.includes(`'${literal}'`), `编辑信息页面类里不要写死文案「${literal}」`);
     }
     const model = stripComments(readFileSync('assets/script/app/league/LeagueEditModel.ts', 'utf8'));
-    assert.ok(model.includes('LEAGUE_EDIT_REJECTED_PLACEHOLDER'), '`***` 应由 Model 复用 LeagueTexts');
+    assert.ok(model.includes('LEAGUE_TEXTS.edit.rejectedPlaceholder'), '`***` 应由 Model 复用 LeagueTexts');
     // ⚠️ 行组件也**不写死**行内两按钮的文案（文案在 prefab 上，行组件不碰）
     const row = stripComments(readFileSync(APPLY_ROW_TS, 'utf8'));
     for (const literal of ['拒绝', '同意']) {
@@ -143,16 +108,16 @@ test('B1 真底板 `panel_window_01_9gong` 在 `image/league`（不是 image/com
     // 前三刀用 `bg_04`/`bg_05` 顶替，那两张 `border` 全 0、只能等比拉伸；
     // 第四刀换成公用0 的九宫格真底板 —— 它是**按公用包 id 反查文件名后拷进本模块目录**的
     //（口径同 TY_btn17/18/19），所以落在 image/league，与标题条/闭钮不同目录。
-    assert.equal(LEAGUE_ART_POPUP_BOARD, 'panel_window_01_9gong');
-    assert.equal(LEAGUE_POPUP_BOARD_ROOT, 'image/league');
-    assert.equal(LEAGUE_POPUP_ART_ROOT, 'image/common');
-    assert.equal(LEAGUE_ART_POPUP_TITLE_BG, 'title_01');
-    assert.equal(LEAGUE_ART_POPUP_TITLE_DECO, 'title_02');
-    assert.equal(LEAGUE_ART_POPUP_CLOSE, 'btn_close');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_BOARD), '真底板必须九宫格渲染');
-    assert.equal(leagueSpriteType(LEAGUE_ART_POPUP_BOARD), LEAGUE_SPRITE_SLICED);
+    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
+    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/league');
+    assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'title_02');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'btn_close');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '真底板必须九宫格渲染');
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.popupBoard), COMMON_SPRITE_TYPE.SLICED);
 
-    const meta = `${BOARD_DIR}/${LEAGUE_ART_POPUP_BOARD}.png.meta`;
+    const meta = `${BOARD_DIR}/${LEAGUE_POPUP_ART.popupBoard}.png.meta`;
     assert.ok(existsSync(meta), `缺底板：${meta}`);
     const border = borderOf(meta);
     assert.deepEqual(border, { left: 129, top: 128, right: 123, bottom: 36 }, 'FGUI scale9grid="129,128,123,36"');
@@ -164,49 +129,49 @@ test('B2 ⚠️ 通用按钮 `TY_btn10` / `TY_btn09` 按 SIMPLE 用（FGUI 的�
     // FGUI `package.xml`：TY_btn10 = `54,0,7,77`、TY_btn09 = `59,0,7,77`，而两张图都只有 **77 高**
     // ⇒ `top + bottom = 77 = 高`，垂直中缝为 0。带这种退化网格拉到 218×106 时，多出的 29px
     // 只能由「源图第 0 行」去撑 ⇒ 顶边那条深色描边被抻成 29px 的暗带（比等比拉伸丑得多）。
-    assert.equal(LEAGUE_ART_BTN_OK, 'TY_btn10');
-    assert.equal(LEAGUE_ART_BTN_CANCEL, 'TY_btn09');
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_BTN_OK), 'TY_btn10 不能进 SLICED');
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_BTN_CANCEL), 'TY_btn09 不能进 SLICED');
-    assert.equal(leagueSpriteType(LEAGUE_ART_BTN_OK), LEAGUE_SPRITE_SIMPLE);
-    assert.equal(leagueSpriteType(LEAGUE_ART_BTN_CANCEL), LEAGUE_SPRITE_SIMPLE);
+    assert.equal(LEAGUE_POPUP_ART.btnOk, 'TY_btn10');
+    assert.equal(LEAGUE_POPUP_ART.btnCancel, 'TY_btn09');
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnOk), 'TY_btn10 不能进 SLICED');
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnCancel), 'TY_btn09 不能进 SLICED');
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnOk), COMMON_SPRITE_TYPE.SIMPLE);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnCancel), COMMON_SPRITE_TYPE.SIMPLE);
 });
 
 test('B3 ⚠️ 申请行「拒绝」用的是 `TY_btn07`，**不是** `TY_btn09`（别按弹窗那套套）', () => {
     // FGUI `组件_联盟_联盟角色申请.xml`：btn_kick icon=`…n44q1yxnaki`（`package.xml` → TY_btn07）、
     // btn_sure icon=`…hknq1yxnakl`（→ TY_btn10）。
     // 即「拒绝」用的是**中性**底图（与角色操作浮层同图），只有「同意」是亮色底。
-    assert.equal(LEAGUE_ART_APPLY_ROW_REJECT_BTN, LEAGUE_ART_OPS_BTN);
-    assert.equal(LEAGUE_ART_APPLY_ROW_REJECT_BTN, 'TY_btn07');
-    assert.equal(LEAGUE_ART_APPLY_ROW_AGREE_BTN, LEAGUE_ART_BTN_OK);
-    assert.equal(LEAGUE_ART_APPLY_ROW_AGREE_BTN, 'TY_btn10');
-    assert.notEqual(LEAGUE_ART_APPLY_ROW_REJECT_BTN, LEAGUE_ART_BTN_CANCEL, '拒绝不是 TY_btn09');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_APPLY_ROW_REJECT_BTN), 'TY_btn07 是九宫格（15,11,4,9）');
+    assert.equal(LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.opsBtn);
+    assert.equal(LEAGUE_POPUP_ART.applyRowRejectBtn, 'TY_btn07');
+    assert.equal(LEAGUE_POPUP_ART.applyRowAgreeBtn, LEAGUE_POPUP_ART.btnOk);
+    assert.equal(LEAGUE_POPUP_ART.applyRowAgreeBtn, 'TY_btn10');
+    assert.notEqual(LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.btnCancel, '拒绝不是 TY_btn09');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.applyRowRejectBtn), 'TY_btn07 是九宫格（15,11,4,9）');
 });
 
 test('B4 申请行与详情行的**同图 / 异图**关系', () => {
     // 同图（FGUI 三处 n6 都引 frame_Zhikuang01）
-    assert.equal(LEAGUE_ART_APPLY_ROW_BG, LEAGUE_ART_LEVEL_ROW_BG);
-    assert.equal(LEAGUE_ART_APPLY_ROW_HEAD_FRAME, LEAGUE_ART_MEMBER_HEAD_FRAME);
-    assert.equal(LEAGUE_ART_APPLY_ROW_LEVEL_BADGE, LEAGUE_ART_MEMBER_LEVEL_BADGE);
-    assert.equal(LEAGUE_ART_APPLY_ROW_POWER_BAR, LEAGUE_ART_MEMBER_POWER_BAR);
+    assert.equal(LEAGUE_POPUP_ART.applyRowBg, LEAGUE_POPUP_ART.levelRowBg);
+    assert.equal(LEAGUE_POPUP_ART.applyRowHeadFrame, LEAGUE_POPUP_ART.memberHeadFrame);
+    assert.equal(LEAGUE_POPUP_ART.applyRowLevelBadge, LEAGUE_POPUP_ART.memberLevelBadge);
+    assert.equal(LEAGUE_POPUP_ART.applyRowPowerBar, LEAGUE_POPUP_ART.memberPowerBar);
     // ⚠️ 异图：`bb_pic13`（战力条左端小徽记 n12）**只有申请行有**，详情行没有这个节点
-    assert.equal(LEAGUE_ART_APPLY_ROW_POWER_DECO, 'bb_pic13');
+    assert.equal(LEAGUE_POPUP_ART.applyRowPowerDeco, 'bb_pic13');
 });
 
 test('B5 申请行 6 张图 + 通用按钮 2 张都必须真的在磁盘上（拷漏不报错，只是渲染空白）', () => {
     const leagueDir = assetPath('image/league');
     for (const name of [
-        LEAGUE_ART_APPLY_ROW_BG, LEAGUE_ART_APPLY_ROW_POWER_DECO, LEAGUE_ART_APPLY_ROW_HEAD_FRAME,
-        LEAGUE_ART_APPLY_ROW_LEVEL_BADGE, LEAGUE_ART_APPLY_ROW_POWER_BAR,
-        LEAGUE_ART_APPLY_ROW_REJECT_BTN, LEAGUE_ART_BTN_OK, LEAGUE_ART_BTN_CANCEL,
+        LEAGUE_POPUP_ART.applyRowBg, LEAGUE_POPUP_ART.applyRowPowerDeco, LEAGUE_POPUP_ART.applyRowHeadFrame,
+        LEAGUE_POPUP_ART.applyRowLevelBadge, LEAGUE_POPUP_ART.applyRowPowerBar,
+        LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.btnOk, LEAGUE_POPUP_ART.btnCancel,
     ]) {
         const p = `${leagueDir}/${name}.png`;
         assert.ok(existsSync(p), `缺图：${p}`);
         assert.ok(existsSync(`${p}.meta`), `缺 meta：${p}.meta`);
     }
     // 弹窗骨架三张在 image/common
-    for (const name of [LEAGUE_ART_POPUP_TITLE_BG, LEAGUE_ART_POPUP_TITLE_DECO, LEAGUE_ART_POPUP_CLOSE]) {
+    for (const name of [LEAGUE_POPUP_ART.popupTitleBg, LEAGUE_POPUP_ART.popupTitleDeco, LEAGUE_POPUP_ART.popupClose]) {
         assert.ok(existsSync(assetPath(`image/common/${name}.png`)), `缺图：image/common/${name}.png`);
     }
 });
@@ -814,6 +779,6 @@ test('E5 ⚠️ 第四刀修掉的微信号前缀，页面模板也要跟着改�
     // 常量改全角后，`LeagueHallPage` 的两处模板串必须引用常量而不是硬编码半角
     const hall = stripComments(readFileSync('assets/script/app/league/LeagueHallPage.ts', 'utf8'));
     assert.ok(!hall.includes("'微信号:'"), '页面里不该再有半角 `微信号:` 字面量');
-    assert.ok(hall.includes('LEAGUE_HALL_WX_PREFIX'), '页面模板要用常量');
-    assert.ok(hall.includes('LEAGUE_HALL_ID_PREFIX'), 'ID 前缀同样用常量');
+    assert.ok(hall.includes('LEAGUE_TEXTS.hall.wxPrefix'), '页面模板要用常量');
+    assert.ok(hall.includes('LEAGUE_TEXTS.hall.idPrefix'), 'ID 前缀同样用常量');
 });

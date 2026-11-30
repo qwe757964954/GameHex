@@ -15,43 +15,32 @@ const { ccclass, property } = _decorator;
 /** `ChangeHeadPage.open()` 的 `userData`。 */
 export interface IChangeHeadParams {
     /**
-     * 已拥有的头像 `resId` 集合 —— 用来判「解锁 / 未解锁」。
+     * 已拥有的头像 `resId` 集合，用来判「解锁 / 未解锁」。
      *
-     * ⚠️ 不传就是「全解锁」：本工程 `CacheMgrGen` 里**没有背包 getter**，
-     * `repo.loadHeads()` 拿不到 `touxiang` 类道具（见 `PlayerInfoRepository` 文件头缺口 ②）。
-     * 留这个入口是为了让单测 / 端到端探针能喂假集合，把**灰化分支**真的跑一遍
-     * —— 否则那条分支永远没人验过。
+     * 不传 = 全部解锁：工程里没有背包 getter，`loadHeads()` 拿不到 `touxiang` 类道具。
+     * 这个入口留给单测 / 探针喂假集合，验证灰化分支。
      */
     ownedResIds?: ReadonlySet<number> | readonly number[] | null;
 }
 
 /**
- * 「更换头像」弹窗 —— 老端 `LayerChangeHead`（`LayerChangeHeadUI`），
- * FGUI `个人信息/组件/更换头像/组件_个人信息_更换头像界面.xml`（720×1280；弹窗底 `popBg` 680×670）。
+ * 「更换头像」弹窗：头像大预览 + 描述 + 4 列 × 2 行头像网格 + 确认。
  *
- * 版面：弹窗底 + 标题「更换头像」+ 关闭 → 头像大预览 + 描述（`text_desc`）
- * → 4 列 × 2 行的头像网格（`list`，`scale=0.9`）→ 「确认」。
+ * 版面：弹窗底 + 标题 + 关闭 → 头像预览 + 描述 → 头像网格 → 确认。
  *
- * ## 三处与老端一致的判定
+ * 判定：
+ * ① 选中：`entry.id === selectId` → `setSelected`
+ * ② 解锁：`entry.unlocked`（`loadHeads()` 按已拥有集合算）→ `setLocked`
+ * ③ 确认：未解锁 → 提示；与当前头像相同 → 直接关；否则发请求，成功再关。
  *
- * ① **选中态**：`item.setSelectedPage("选中", id == selectId && "是" || "否")` ⇒ `ChangeHeadItem.setSelected`
- * ② **解锁态**：`item.setSelectedPage("是否解锁", CheckHasHead(id) && "是" || "否")` ⇒ `ChangeHeadItem.setLocked`
- * ③ **确认**：未解锁 → 提示 `LayerChangeHead_1`；与当前头像相同 → **直接关**（老端 `nowId == selectId` 分支）。
- *
- * ## 已知缺口（有意留下，不造假）
- *
- * ① **平台头像（id 0）的图加载不了**：老端走 `head.SetUrl(platformImg)`（微信 / 抖音的远端头像 url），
- *    本工程**没有远端贴图加载器**，也没有 `platformImg` 落到 `loadHeads()` 里
- *    （`buildHeadIdList` 只在 `platformImg` 非空时才把 0 排进列表）。所以列表里实际只有
- *    `head` 表那 20 张；`PLATFORM_HEAD_ID` 分支保留是为了语义完整（接加载器时改这一处即可）。
- * ② **新头像红点恒灭**：老端 `com_rd` 由红点系统驱动（`ModelPlayer.GetIsNew(id)` / `ClickNew(id)`）；
- *    本工程的红点框架（`app/rd/**`）没有「头像」这个变量类 ⇒ 一律 `setNew(false)`（规则 82）。
- * ③ **不重复拉平台用户信息**：老端 `init` 里在 `GetPlatformHead()` 为空时去调
- *    `WxUtil.getUserInfo` / `TTUtil.getUserInfo` 拿昵称头像并回传；本工程没有平台 SDK 出口。
+ * 未接入：
+ * ① 平台头像（id 0）需要远端贴图加载器，当前拿不到图 ⇒ 恒 `null`。
+ * ② 头像红点没有对应的红点变量类 ⇒ 恒隐藏。
+ * ③ 不拉平台用户信息（没有平台 SDK 出口）。
  */
 @ccclass('ChangeHeadPage')
 export class ChangeHeadPage extends PopupBase {
-    /** 预制体路径（目录名必须与磁盘一致，热更新 zip 内大小写敏感）。 */
+    /** 预制体路径（与磁盘目录名一致，热更 zip 内大小写敏感）。 */
     static prefabPath = 'ui/PlayerInfo/ChangeHead';
 
     // ---------- 弹窗框 ----------
@@ -59,10 +48,10 @@ export class ChangeHeadPage extends PopupBase {
     closeButton: Node = null;
 
     // ---------- 预览区 ----------
-    @property({ type: Sprite, tooltip: 'HeadBox/HeadIcon：当前选中头像的大预览（`com_head.icon`）' })
+    @property({ type: Sprite, tooltip: 'HeadBox/HeadIcon：当前选中头像的大预览' })
     headIcon: Sprite = null!;
 
-    @property({ type: Label, tooltip: 'DescLabel：头像名 / 「自定义头像」（`text_desc`）' })
+    @property({ type: Label, tooltip: 'DescLabel：头像名 / 「自定义头像」' })
     descLabel: Label = null!;
 
     // ---------- 列表 ----------
@@ -70,24 +59,24 @@ export class ChangeHeadPage extends PopupBase {
     grid: HeadGridList = null!;
 
     // ---------- 底部 ----------
-    @property({ type: Node, tooltip: 'ConfirmBtn：确认（FGUI `btn_confirm`，黄底）' })
+    @property({ type: Node, tooltip: 'ConfirmBtn：确认' })
     confirmButton: Node = null;
 
     /** 数据端口；测试 / 探针可替换。 */
     private repo: IPlayerInfoRepository = playerInfoRepository;
     /** 列表数据（顺序与 `HeadGridList` 的下标一致）。 */
     private entries: readonly IHeadEntry[] = [];
-    /** `resId` → 图（**必须在本轮铺界面之前全部 await 完**，见 `reload()`）。 */
+    /** `resId` → 图（铺界面之前全部 await 完）。 */
     private frames = new Map<number, SpriteFrame | null>();
     /** 当前选中（还没提交）。 */
     private selectId = PLATFORM_HEAD_ID;
-    /** 服务端当前头像（用来判「有没有变」）。 */
+    /** 服务端当前头像（判「有没有变」）。 */
     private currentId = PLATFORM_HEAD_ID;
     /** 解锁判定用的「已拥有」集合。 */
     private owned: ReadonlySet<number> | readonly number[] | null = null;
     /** 每次取数递增，丢弃过期结果。 */
     private loadRevision = 0;
-    /** 确认请求进行中（防连点重复发请求）。 */
+    /** 确认请求进行中（防连点）。 */
     private confirming = false;
 
     // ============================================================
@@ -95,11 +84,11 @@ export class ChangeHeadPage extends PopupBase {
     // ============================================================
 
     protected onInit(): void {
-        this.bindButton(this.closeButton, () => this.close(PopupCloseReason.CloseButton));
-        this.bindButton(this.confirmButton, () => { void this.onConfirm(); });
+        this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.confirmButton.on(Button.EventType.CLICK, this.onConfirm, this);
 
-        // ⚠️ Grid 的两个回调**只在这里绑一次**：`HeadGridList` 内部每次重绑槽位都会现调它们，
-        //    回调体按 `dataIndex` **现取** `this.entries`（规则 55 —— 捕获入参会永远显示第一屏）。
+        // Grid 的两个回调只在这里绑一次；回调体按 `dataIndex` 现取 `this.entries`
+        // （在 onInit 里捕获入参会永远显示第一屏）。
         if (this.grid) {
             this.grid.renderItem = (node: Node, dataIndex: number) => this.renderItem(node, dataIndex);
             this.grid.onItemClick = (dataIndex: number) => this.onItemClick(dataIndex);
@@ -128,11 +117,6 @@ export class ChangeHeadPage extends PopupBase {
         return this.isPopupOpen && (!this.node || this.node.isValid);
     }
 
-    /** 绑按钮：prefab 已挂 `cc.Button`，只绑 CLICK，不退回 TOUCH_END。 */
-    private bindButton(node: Node | null | undefined, handler: () => void): void {
-        node?.on(Button.EventType.CLICK, handler, this);
-    }
-
     // ============================================================
     // 取数与渲染
     // ============================================================
@@ -146,8 +130,7 @@ export class ChangeHeadPage extends PopupBase {
         const entries = await this.repo.loadHeads(this.owned);
         if (!this.alive || revision !== this.loadRevision) return;
 
-        // 图**先全部 await 完**再铺界面：`HeadGridList.renderItem` 是同步回调，
-        // 里面 `await` 只会漏进一帧空白格（与 `PlayerInfoPage.reload` 同一口径）。
+        // 图先全部 await 完再铺界面：`renderItem` 是同步回调，里面 await 只会漏出一帧空白格。
         const frames = await this.loadAllFrames(entries);
         if (!this.alive || revision !== this.loadRevision) return;
 
@@ -173,9 +156,8 @@ export class ChangeHeadPage extends PopupBase {
     /**
      * 一格的头像图。
      *
-     * ⚠️ 平台头像（id 0）走的是远端 url（老端 `head.SetUrl(platformImg)`），本工程没有
-     * 远端贴图加载器 ⇒ 恒 `null`（见文件头缺口 ①）。这里**不**拿别的头像顶替：
-     * 「平台头像」和「表里头像」是两种东西，混着显示比空着更误导。
+     * 平台头像（id 0）要走远端 url，当前没有远端贴图加载器 ⇒ 恒 `null`。
+     * 不用别的头像顶替，避免把「平台头像」显示成「表里头像」。
      */
     private async loadFrameOf(entry: IHeadEntry): Promise<SpriteFrame | null> {
         if (entry.id === PLATFORM_HEAD_ID) return null;
@@ -188,8 +170,7 @@ export class ChangeHeadPage extends PopupBase {
     /**
      * 铺一格。
      *
-     * ⚠️ 每一项都**无条件写**（规则 82）：槽位会被不同头像复用，
-     * 「没数据就不动」会把上一屏的图 / 选中框留在屏幕上。
+     * 每一项都无条件写：槽位会被不同头像复用，「没数据就不动」会把上一屏的图 / 选中框留在屏幕上。
      */
     private renderItem(node: Node, dataIndex: number): void {
         const item = node.getComponent(ChangeHeadItem);
@@ -200,19 +181,19 @@ export class ChangeHeadPage extends PopupBase {
         item.setHead(this.frames.get(entry.id) ?? null);
         item.setSelected(entry.id === this.selectId);
         item.setLocked(!entry.unlocked);
-        // 老端：`GetIsNew(id)` 驱动 `com_rd`；本工程不接红点变量类（见文件头缺口 ②）。
+        // 头像红点没有变量类，恒灭。
         item.setNew(false);
     }
 
-    /** 点一格：只改选中，不提交（老端提交在 `btn_confirm`）。 */
+    /** 点一格：只改选中，不提交（提交在确认按钮）。 */
     private onItemClick(dataIndex: number): void {
         const entry = this.entries[dataIndex];
         if (!entry) return;
         this.selectId = entry.id;
         this.presentDesc();
         this.presentPreview();
-        // 重铺槽位让选中框跟上。用同一个 `total` 调 `refreshList` —— 它内部
-        // `_topRow = min(_topRow, _maxTopRow)` **不会**把滚动位置重置回顶部。
+        // 重铺槽位让选中框跟上。用同一个 `total` 调 `refreshList`：它只把越界的
+        // `_topRow` 收敛回上界，不会把滚动位置重置回顶部。
         this.grid.refreshList(this.entries.length);
     }
 
@@ -221,11 +202,7 @@ export class ChangeHeadPage extends PopupBase {
         this.headIcon.spriteFrame = this.frames.get(this.selectId) ?? null;
     }
 
-    /**
-     * 描述文案。
-     * 老端 `UpdateHead()`：`selectId == 0` ⇒ `LayerChangeHead_2`（「自定义头像」），
-     * 否则取 `GetRefHead(selectId).name`。
-     */
+    /** 描述文案：平台头像显示「自定义头像」，其余取表里该头像的 `name`。 */
     private presentDesc(): void {
         if (this.selectId === PLATFORM_HEAD_ID) {
             this.descLabel.string = PLAYER_INFO_TEXTS.changeHeadPlatformDesc;
@@ -239,18 +216,16 @@ export class ChangeHeadPage extends PopupBase {
     // 交互
     // ============================================================
 
+    /** 关闭按钮。 */
+    private onCloseClick(): void {
+        this.close(PopupCloseReason.CloseButton);
+    }
+
     /**
      * 确认。
      *
-     * 老端 `btn_confirm`：
-     * ```js
-     * if (!CheckHasHead(selectId)) { FW.showTip(G_W("LayerChangeHead_1")); return }
-     * let nowId = GetRole().GetImg()
-     * if (nowId != selectId) {
-     *     let result = await RequestChangeImg(selectId)
-     *     if (result) this.unload()          // 成功才关
-     * } else { this.unload() }               // 没变直接关
-     * ```
+     * 未解锁 → 提示；与当前头像相同 → 直接关；否则发请求，成功才关。
+     * `offline`（包没发出去）与 `failed`（发出去了没成）分开提示，见 `writeFailText`。
      */
     private async onConfirm(): Promise<void> {
         if (this.confirming) return;
@@ -269,8 +244,6 @@ export class ChangeHeadPage extends PopupBase {
         try {
             const result = await this.repo.changeHead(this.selectId);
             if (!this.alive) return;
-            // ⚠️ `offline`（没连上服务器，包都没发）与 `failed`（发出去了没成）**分开提示** ——
-            //    两态共用一句「更换头像失败」会把「网络断了」读成「这个功能坏了」（规则见 `writeFailText`）。
             if (result === 'ok') this.close(PopupCloseReason.Manual);
             else Toast.show(writeFailText(result, PLAYER_INFO_TEXTS.changeHeadFailed));
         } finally {

@@ -1,5 +1,5 @@
 import { _decorator, Color, Component, Label, Node, ProgressBar, Sprite, SpriteFrame } from 'cc';
-import type { ZCDeckCard } from './CardLineupTypes';
+import type { ZCCardFragmentProgress, ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
 
@@ -17,27 +17,6 @@ export interface ZCCardFrames {
 
 /** 条目自取图的入口：返回已就绪的图，失败同样按 `null` 项降级。 */
 export type ZCCardArtLoader = (card: ZCDeckCard) => Promise<ZCCardFrames>;
-
-/** 碎片进度，页面算好传进来；本组件只负责显示。 */
-export interface ZCCardFragmentProgress {
-    /** 已持有碎片数。 */
-    readonly owned: number;
-    /** 升到下一级（或解锁）所需碎片数；已满级时传 0。 */
-    readonly need: number;
-    /** 已满级（进度条走满、文案显示「已满级」）。 */
-    readonly maxed: boolean;
-    /**
-     * 升级按钮是否激活 —— **卡牌碎片与种族（兵种）经验同时够**、未满级、且这张卡有升级配置。
-     *
-     * 唯一真源是 `CardUpgradeCost.evaluateUpgrade().canUpgrade`（升级弹窗用它决定按钮灰不灰，
-     * 里面已把「通用经验 + 兵种经验」合并判过），卡库条目只读、不自己再算一遍。
-     *
-     * 2026-11-20 用户口径：「升级提示 icon 是卡牌升级按钮激活才展示，卡牌碎片和种族经验值
-     * 同时都满足才展示」。改之前这里只判「碎片够 + 未满级」，于是碎片够了、兵种经验还差
-     * 一截时箭头照样亮着，点进去按钮是灰的。
-     */
-    readonly upgradeable: boolean;
-}
 
 /**
  * 卡库里的单张卡。层级：卡面、职业角标、立绘、出战中、等级/碎片、锁。

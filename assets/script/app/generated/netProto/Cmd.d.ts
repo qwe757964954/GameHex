@@ -6297,6 +6297,58 @@
 
     
 
+    declare class CmdLeadSkinStar {
+        skinId: number;
+        star: number;
+        overflow?: (number|null);
+    }
+
+    
+
+    declare class CmdLeadSkinSelect {
+        leadId: number;
+        skinId: number;
+    }
+
+    
+
+    declare class CmdLeadSkinAddStarReqMsg {
+        skinId: number;
+    }
+
+    
+
+    declare class CmdLeadSkinAddStarRspMsg {
+        leadSkinStar: CmdLeadSkinStar;
+    }
+
+    
+
+    declare class CmdLeadSelectSkinReqMsg {
+        leadId: number;
+        skinId: number;
+    }
+
+    
+
+    declare class CmdLeadSelectSkinRspMsg {
+        leadSkinSelect: CmdLeadSkinSelect;
+    }
+
+    
+
+    declare class CmdLeadInfoReqMsg {
+    }
+
+    
+
+    declare class CmdLeadInfoRspMsg {
+        leadSkinStarList?: (CmdLeadSkinStar[]|null);
+        leadSkinSelect?: (CmdLeadSkinSelect|null);
+    }
+
+    
+
     declare enum MessageId {
         CmdTakeDayChallengeActRewardRspMsg = 1731012380,
         CmdTakeDayActProgressRewardRspMsg = 381806326,
@@ -6374,6 +6426,9 @@
         CmdCityChapterPassCellRspMsg = 1560327682,
         CmdCityChapterCellInfoRspMsg = 1137184677,
         CmdCityChapterUpMonsterBoxLvRspMsg = 914309089,
+        CmdLeadSkinAddStarRspMsg = 549326077,
+        CmdLeadSelectSkinRspMsg = 40347570,
+        CmdLeadInfoRspMsg = 1073039225,
         CmdDayWeekMonthGiftGetRewardRspMsg = 1356079122,
         CmdDayWeekMonthGiftInfoRspMsg = 1005269291,
         CmdDayWeekMonthGiftFreeBuyRspMsg = 355499005,
@@ -7625,6 +7680,14 @@ declare type MessageProtoName =
 | "CmdFunctionGuideInfoRspMsg"
 | "CmdFunctionGuideUpdateReqMsg"
 | "CmdFunctionGuideUpdateRspMsg"
+| "CmdLeadSkinStar"
+| "CmdLeadSkinSelect"
+| "CmdLeadSkinAddStarReqMsg"
+| "CmdLeadSkinAddStarRspMsg"
+| "CmdLeadSelectSkinReqMsg"
+| "CmdLeadSelectSkinRspMsg"
+| "CmdLeadInfoReqMsg"
+| "CmdLeadInfoRspMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -7915,6 +7978,9 @@ declare type ReqMsgProtoName =
 | "CmdGameViewClickReqMsg"
 | "CmdFunctionGuideInfoReqMsg"
 | "CmdFunctionGuideUpdateReqMsg"
+| "CmdLeadSkinAddStarReqMsg"
+| "CmdLeadSelectSkinReqMsg"
+| "CmdLeadInfoReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

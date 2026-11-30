@@ -253,8 +253,9 @@
 边缘是白色发光、不透明度逐帧烘焙（70% → 15%），再叠一层径向虚化就是**虚两次**，
 边缘还会比美术稿更暗。所以整条链删掉，视图侧只剩「换 `spriteFrame`」。
 
-⚠️ `assets/resources/shaders/hex-pulse.effect` 与旧 `fkz_*.png` 仍留在盘上做对照，
-但**代码不再加载**（`ZCGameLoader` 已删 `loadHexPulseMaterial`）。回退要连 `ArtPaths` 一起改。
+⚠️ 旧 `fkz_*.png`（`battle/image/effects/hex_pulse`）已于 2026-11-27 删除；
+`assets/resources/shaders/hex-pulse.effect` 仍留在盘上做对照，但**代码不再加载**
+（`ZCGameLoader` 已删 `loadHexPulseMaterial`）。回退要连 `ArtPaths` 一起改。
 
 ---
 

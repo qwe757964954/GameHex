@@ -51,12 +51,6 @@ test('6-2：选中卡牌上报 cardSelected:<cardId>，不得硬编码 id', () =
     assert.doesNotMatch(src, /reportGuideComplete\('cardSelected',\s*68001\)/);
 });
 
-test('卡牌详情开关报告生命周期，误开详情的引导暂停和恢复有真实入口', () => {
-    const src = read('assets/script/app/card/CardUpgradePage.ts');
-    assert.match(src, /protected onOpen\(\)[\s\S]*?emit\(VIEW_LIFECYCLE, \{ phase: 'enabled' \}, this\)/);
-    assert.match(src, /protected onClose\(\)[\s\S]*?emit\(VIEW_LIFECYCLE, \{ phase: 'disabled' \}, this\)/);
-});
-
 test('8-1：玩家自己点开主线任务面板就算完成（不再由引导代开、也不等关闭）', () => {
     const src = read('assets/script/app/maintask/MainTaskDetailPage.ts');
     assert.match(src, /protected async onOpen\(\)[\s\S]{0,400}?reportGuideComplete\('pageOpened', 'task'\)/,
@@ -163,7 +157,8 @@ test('回到主页面：引导要等领地页首帧（第 23 条）', () => {
     assert.match(src, /const waitingForMap = !state\.finished && !!this\.territoryView && !this\.mapPresented/,
         '缺「等地图首帧」的闸门：6-1 会在章节地图出来之前就渲染');
     assert.match(src, /\|\| waitingForMap/, '闸门必须真的接进 view.hide() 那条分支，写了不用等于没做');
-    assert.match(src, /source === this\.territoryView && phase === 'presented'/,
+    assert.match(src, /this\.listen\(TerritoryViewEvent\.Presented, this\.onTerritoryPresented\)/);
+    assert.match(src, /if \(source === this\.territoryView\) this\.markMapPresented\(\)/,
         '必须认领地页首帧的 presented 事件（那是 state.ready && map && progress 都到位的时刻）');
     assert.match(src, /private markMapPresented\(\): void/, 'presented 与兜底计时要走同一个幂等入口');
     // 兜底：章节数据永远拉不下来时不能把整条引导钉死（与 MainTabHost 首屏兜底同一个思路）。
@@ -171,7 +166,7 @@ test('回到主页面：引导要等领地页首帧（第 23 条）', () => {
         '兜底计时丢了 = 一次网络失败就让引导永不出现');
     // 信号源必须还在（别把 MainTerritoryMap 的 presented 移除 / 改成每帧都发）。
     const map = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
-    assert.match(map, /firstReadyNotified[\s\S]{0,160}phase: 'presented'/,
+    assert.match(map, /firstReadyNotified[\s\S]{0,160}emit\(TerritoryViewEvent\.Presented/,
         '领地页首帧只发一次 presented，改成每帧发会让引导层反复 render');
 });
 

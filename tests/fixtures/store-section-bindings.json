@@ -1,0 +1,110 @@
+{
+  "_comment": "商城 5 个分段 prefab 的 @property 绑定契约：卡组件落在哪个节点、每个字段指向哪个节点/组件。离线绑定脚本 tmp/_store_bind_cards.mjs 与 tests/store-section-bindings.test.ts 共用这一份，避免两处漂移。path 为空串 = 卡节点自己（Node 类型），前缀 / = 从段根算起（卡外的兄弟节点），path 用 / 分隔且相对段根。",
+  "sections": [
+    {
+      "prefab": "assets/bundles/main-pages/ui/Store/StoreGemBox.prefab",
+      "page": { "arrays": { "gemCards": ["List/Card0", "List/Card1"] } },
+      "cards": {
+        "component": "StoreChestCard",
+        "paths": ["List/Card0", "List/Card1"],
+        "props": {
+          "titleLabel": ["Title", "cc.Label"],
+          "adLabel": ["AdBtn/Label", "cc.Label"],
+          "adButton": ["AdBtn", "node"],
+          "buy1Button": ["Buy1", "node"],
+          "buy1Label": ["Buy1/Label", "cc.Label"],
+          "buy1CostIcon": ["Buy1/Cost/Icon", "cc.Sprite"],
+          "buy1CostValue": ["Buy1/Cost/Value", "cc.Label"],
+          "buy10Button": ["Buy10", "node"],
+          "buy10Label": ["Buy10/Label", "cc.Label"],
+          "buy10CostIcon": ["Buy10/Cost/Icon", "cc.Sprite"],
+          "buy10CostValue": ["Buy10/Cost/Value", "cc.Label"],
+          "ownNode": ["Own", "node"],
+          "ownIcon": ["Own/Icon", "cc.Sprite"],
+          "ownValue": ["Own/Value", "cc.Label"],
+          "helpButton": ["Help", "node"]
+        }
+      }
+    },
+    {
+      "prefab": "assets/bundles/main-pages/ui/Store/StoreLevelGift.prefab",
+      "page": { "singles": { "giftCard": "List/Card" } },
+      "cards": {
+        "component": "StoreGiftCard",
+        "paths": ["List/Card"],
+        "props": {
+          "rebateText": ["RebateText", "cc.Label"],
+          "buyCount": ["BuyCount", "cc.Label"],
+          "buyButton": ["BuyBtn", "node"],
+          "buyButtonIcon": ["BuyBtn/Icon", "cc.Sprite"],
+          "buyButtonLabel": ["BuyBtn/Label", "cc.Label"],
+          "chestButton": ["ChestBtn", "node"],
+          "prevButton": ["/ArrowLeft", "node"],
+          "nextButton": ["/ArrowRight", "node"]
+        },
+        "arrays": {
+          "rewardIcons": ["Reward/R0/Icon", "Reward/R1/Icon", "Reward/R2/Icon"],
+          "rewardFrames": ["Reward/R0/Frame", "Reward/R1/Frame", "Reward/R2/Frame"]
+        }
+      }
+    },
+    {
+      "prefab": "assets/bundles/main-pages/ui/Store/StoreGold.prefab",
+      "page": { "arrays": { "goldCards": ["List/Card0", "List/Card1", "List/Card2", "List/Card3", "List/Card4", "List/Card5"] } },
+      "cards": {
+        "component": "StoreGoldCard",
+        "paths": ["List/Card0", "List/Card1", "List/Card2", "List/Card3", "List/Card4", "List/Card5"],
+        "props": {
+          "nameLabel": ["Name", "cc.Label"],
+          "icon": ["Icon", "cc.Sprite"],
+          "extraIcon": ["Extra/Icon", "cc.Sprite"],
+          "extraCount": ["Extra/Count", "cc.Label"],
+          "priceLabel": ["Price/Label", "cc.Label"],
+          "cardButton": ["", "node"],
+          "priceButton": ["Price", "node"]
+        }
+      }
+    },
+    {
+      "prefab": "assets/bundles/main-pages/ui/Store/StoreSilver.prefab",
+      "page": { "arrays": { "silverCards": ["List/Card0", "List/Card1", "List/Card2", "List/Card3"] } },
+      "cards": {
+        "component": "StoreSilverCard",
+        "paths": ["List/Card0", "List/Card1", "List/Card2", "List/Card3"],
+        "props": {
+          "nameLabel": ["Name", "cc.Label"],
+          "icon": ["Icon", "cc.Sprite"],
+          "saleText": ["SaleText", "cc.Label"],
+          "priceLabel": ["Price/Label", "cc.Label"],
+          "cardButton": ["", "node"],
+          "priceButton": ["Price", "node"]
+        },
+        "without": {
+          "List/Card0": ["saleText"],
+          "List/Card1": ["saleText"]
+        }
+      }
+    },
+    {
+      "prefab": "assets/bundles/main-pages/ui/Store/StoreGoods.prefab",
+      "page": { "arrays": { "goodsCards": ["List/Card0", "List/Card1", "List/Card2", "List/Card3", "List/Card4", "List/Card5", "List/Card6"] } },
+      "cards": {
+        "component": "StoreGoodsCard",
+        "paths": ["List/Card0", "List/Card1", "List/Card2", "List/Card3", "List/Card4", "List/Card5", "List/Card6"],
+        "props": {
+          "nameLabel": ["Name", "cc.Label"],
+          "itemIcon": ["ItemBox/Icon", "cc.Sprite"],
+          "itemFrame": ["ItemBox/Frame", "cc.Sprite"],
+          "itemCount": ["ItemBox/Count", "cc.Label"],
+          "remainLabel": ["Remain", "cc.Label"],
+          "priceIcon": ["Price/Icon", "cc.Sprite"],
+          "priceValue": ["Price/Value", "cc.Label"],
+          "priceIconSize": ["Price/Icon", "cc.UITransform"],
+          "priceValueSize": ["Price/Value", "cc.UITransform"],
+          "cardButton": ["", "node"],
+          "priceButton": ["Price", "node"]
+        }
+      }
+    }
+  ]
+}

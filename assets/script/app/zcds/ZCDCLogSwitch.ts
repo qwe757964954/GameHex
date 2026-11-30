@@ -36,3 +36,11 @@ export const ZCDC_LOG_SKILL_ANNOUNCE = true;
  * 排查完要恢复逐次飘字，改回 true。
 */
 export const ZCDC_LOG_DAMAGE_FLOAT = false;
+
+/**
+ * 金矿产金专项，前缀 `[金矿诊断]`。
+ *
+ * 每席位每等级只打一行：「服务端下发的等级 → `mineLevelUp.digGoldNum` → 本局采用的数量」，
+ * 用来确认升级后产金有没有真的跟着等级走（4 人局最多 4 行）。定位完改回 false。
+*/
+export const ZCDC_LOG_MINE_INCOME = true;

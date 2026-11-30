@@ -11,7 +11,7 @@ export class ZCUnitRegistry {
     private readonly alive = new Set<number>();
     private readonly counts: Record<ZCOwner, number> = { player: 0, enemy: 0, enemy2: 0, enemy3: 0 };
     /**
-     * **不计召唤物**的存活数量（`unitCapPerSide` 判的就是这一份）。
+     * **不计召唤物和主角**的存活数量（`unitCapPerSide` 判的就是这一份）。
      *
      * 设计口径（2026-11-19 第 26 批 101404 一人成军）：「分身的数量不加入单位计算数量」——
      * 12 只分裂菇分身站在场上时，兵营 / 招募该产兵还得能产，不能因为分身占格就卡住。
@@ -30,7 +30,7 @@ export class ZCUnitRegistry {
         if (unit.battleState !== 'dead' && unit.hp > 0) {
             this.alive.add(unit.id);
             this.counts[unit.owner] += 1;
-            if (unit.summonMasterId === undefined) this.regularCounts[unit.owner] += 1;
+            if (unit.summonMasterId === undefined && !unit.captain) this.regularCounts[unit.owner] += 1;
         }
     }
 
@@ -55,7 +55,7 @@ export class ZCUnitRegistry {
     changeOwner(unit: ZCUnitState, owner: ZCOwner): void {
         if (unit.owner === owner) return;
         const wasAlive = this.alive.has(unit.id);
-        const wasRegular = wasAlive && unit.summonMasterId === undefined;
+        const wasRegular = wasAlive && unit.summonMasterId === undefined && !unit.captain;
         if (wasAlive) this.counts[unit.owner] -= 1;
         if (wasRegular) this.regularCounts[unit.owner] = Math.max(0, this.regularCounts[unit.owner] - 1);
         const oldBucket = this.byOwner.get(unit.owner);
@@ -70,7 +70,7 @@ export class ZCUnitRegistry {
     markDead(unit: ZCUnitState): void {
         if (this.alive.delete(unit.id)) {
             this.counts[unit.owner] = Math.max(0, this.counts[unit.owner] - 1);
-            if (unit.summonMasterId === undefined) {
+            if (unit.summonMasterId === undefined && !unit.captain) {
                 this.regularCounts[unit.owner] = Math.max(0, this.regularCounts[unit.owner] - 1);
             }
         }
@@ -85,7 +85,7 @@ export class ZCUnitRegistry {
         if (bucket?.size === 0) this.byOwner.delete(unit.owner);
     }
 
-    /** 普通单位数（**不含召唤物**）—— `unitCapPerSide` 判的就是它。*/
+    /** 普通单位数（**不含召唤物和主角**）—— `unitCapPerSide` 判的就是它。*/
     count(owner: ZCOwner): number { return this.regularCounts[owner]; }
 
     /** 场上存活总数（含召唤物）。*/

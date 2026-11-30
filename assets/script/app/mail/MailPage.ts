@@ -35,34 +35,14 @@ import {
     autoDeleteArgs,
     buildMailRowView,
     IMailRowView,
-    MAIL_STATE_READ as MAIL_STATE_READ_NUM,
+    MAIL_STATE_READ,
     MAIL_STATE_UNREAD,
     pickDeletableIds,
     pickTakeIds,
 } from './MailTable';
 import {
     formatText,
-    MAIL_AUTO_DELETE_TEMPLATE,
-    MAIL_BANNER_SUB_TEMPLATE,
-    MAIL_BTN_DELETE_ONE_KEY,
-    MAIL_BTN_TAKE_ONE_KEY,
-    MAIL_CONFIRM_CANCEL,
-    MAIL_CONFIRM_OK,
-    MAIL_DELETE_CONFIRM,
-    MAIL_EMPTY,
-    MAIL_STATE_READ,
-    MAIL_TAG_COUNT_TEMPLATE,
-    MAIL_TIME_DAYS,
-    MAIL_TIME_HOURS,
-    MAIL_TIME_JUST_NOW,
-    MAIL_TIME_MINUTES,
-    MAIL_TIP_DELETE_OK,
-    MAIL_TIP_NO_DELETABLE,
-    MAIL_TIP_OFFLINE,
-    MAIL_TIP_REQUEST_FAILED,
-    MAIL_TIP_TAKE_NONE,
-    MAIL_TIP_TAKE_OK,
-    MAIL_UNREAD_TEMPLATE,
+    MAIL_TEXTS,
 } from './MailTexts';
 
 const { ccclass, property } = _decorator;
@@ -127,9 +107,9 @@ export class MailPage extends PopupBase {
     // PopupBase 生命周期
 
     protected onInit(): void {
-        this.batchRemoveLabel.string = MAIL_BTN_DELETE_ONE_KEY;
-        this.getOneKeyLabel.string = MAIL_BTN_TAKE_ONE_KEY;
-        this.emptyLabel.string = MAIL_EMPTY;
+        this.batchRemoveLabel.string = MAIL_TEXTS.buttons.deleteOneKey;
+        this.getOneKeyLabel.string = MAIL_TEXTS.buttons.takeOneKey;
+        this.emptyLabel.string = MAIL_TEXTS.empty;
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.batchRemoveButton.node.on(Button.EventType.CLICK, this.onBatchRemove, this);
         this.getOneKeyButton.node.on(Button.EventType.CLICK, this.onGetOneKey, this);
@@ -180,7 +160,7 @@ export class MailPage extends PopupBase {
     private async loadRowArt(): Promise<void> {
         if (this.rowArt.unread && this.rowArt.read) return;
         const unreadRef = mailRowArt(MAIL_STATE_UNREAD);
-        const readRef = mailRowArt(MAIL_STATE_READ_NUM);
+        const readRef = mailRowArt(MAIL_STATE_READ);
         const [unread, read] = await Promise.all([
             loadArt(unreadRef.name, unreadRef.root),
             loadArt(readRef.name, readRef.root),
@@ -194,11 +174,11 @@ export class MailPage extends PopupBase {
     private present(snapshot: IMailSnapshot): void {
         // 文案模板一律从 `MailTexts` 取（`MailTable` 里一个中文字面量都没有）
         const texts = {
-            readText: MAIL_STATE_READ,
-            timeDays: MAIL_TIME_DAYS,
-            timeHours: MAIL_TIME_HOURS,
-            timeMinutes: MAIL_TIME_MINUTES,
-            timeJustNow: MAIL_TIME_JUST_NOW,
+            readText: MAIL_TEXTS.state.read,
+            timeDays: MAIL_TEXTS.time.days,
+            timeHours: MAIL_TEXTS.time.hours,
+            timeMinutes: MAIL_TEXTS.time.minutes,
+            timeJustNow: MAIL_TEXTS.time.justNow,
         };
         this.rows = snapshot.rows.map((row) => buildMailRowView(row, texts, snapshot.now));
 
@@ -211,16 +191,16 @@ export class MailPage extends PopupBase {
         const empty = this.rows.length === 0;
         this.emptyLabel.node.active = empty;
         this.autoDeleteLabel.node.active = !empty;
-        this.autoDeleteLabel.string = formatText(MAIL_AUTO_DELETE_TEMPLATE, ...autoDeleteArgs(snapshot.config));
+        this.autoDeleteLabel.string = formatText(MAIL_TEXTS.templates.autoDelete, ...autoDeleteArgs(snapshot.config));
 
         // v2 收件箱横幅 / 标签计数：只读快照，不额外请求
         const total = this.rows.length;
         const takeable = this.rows.filter((row) => row.takeable).length;
         const unread = snapshot.rows.filter((row) => !row.read).length;
-        this.bannerSubLabel.string = formatText(MAIL_BANNER_SUB_TEMPLATE, total, takeable);
-        this.tagCountLabel.string = formatText(MAIL_TAG_COUNT_TEMPLATE, total);
+        this.bannerSubLabel.string = formatText(MAIL_TEXTS.templates.bannerSub, total, takeable);
+        this.tagCountLabel.string = formatText(MAIL_TEXTS.templates.tagCount, total);
         this.unreadChip.active = unread > 0;
-        this.unreadChipLabel.string = formatText(MAIL_UNREAD_TEMPLATE, unread);
+        this.unreadChipLabel.string = formatText(MAIL_TEXTS.templates.unread, unread);
     }
 
     /** 渲染一条（列表在条目激活前回调；`index` 越界时整行藏掉）。 */
@@ -252,14 +232,14 @@ export class MailPage extends PopupBase {
     private onBatchRemove(): void {
         const ids = pickDeletableIds(this.snapshot?.rows ?? []);
         if (ids.length === 0) {
-            FW.showTip(MAIL_TIP_NO_DELETABLE);
+            FW.showTip(MAIL_TEXTS.tips.noDeletable);
             return;
         }
         void CommonTips.open({
             userData: {
-                content: MAIL_DELETE_CONFIRM,
-                sureText: MAIL_CONFIRM_OK,
-                cancelText: MAIL_CONFIRM_CANCEL,
+                content: MAIL_TEXTS.deleteConfirm.content,
+                sureText: MAIL_TEXTS.deleteConfirm.ok,
+                cancelText: MAIL_TEXTS.deleteConfirm.cancel,
                 onSure: () => {
                     void this.runDelete(ids);
                 },
@@ -271,28 +251,28 @@ export class MailPage extends PopupBase {
         const result = await this.repo.deleteMails(ids, this);
         if (!this.isValid) return;
         if (result === 'ok') {
-            FW.showTip(MAIL_TIP_DELETE_OK);
+            FW.showTip(MAIL_TEXTS.tips.deleteOk);
             await this.reload();
             return;
         }
-        FW.showTip(result === 'offline' ? MAIL_TIP_OFFLINE : MAIL_TIP_REQUEST_FAILED);
+        FW.showTip(result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
     }
 
     /** 一键领取：收所有**还没领**的（老端 `!cmd.take`）。 */
     private async onGetOneKey(): Promise<void> {
         const ids = pickTakeIds(this.snapshot?.rows ?? []);
         if (ids.length === 0) {
-            FW.showTip(MAIL_TIP_TAKE_NONE);
+            FW.showTip(MAIL_TEXTS.tips.takeNone);
             return;
         }
         const outcome = await this.repo.takeRewards(ids, this);
         if (!this.isValid) return;
         if (outcome.result !== 'ok') {
-            FW.showTip(outcome.result === 'offline' ? MAIL_TIP_OFFLINE : MAIL_TIP_REQUEST_FAILED);
+            FW.showTip(outcome.result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
             return;
         }
         // 领到了东西才提示成功（`rewards` 为空 = 服务端认为没有可领的，也算成功一次请求）
-        FW.showTip(MAIL_TIP_TAKE_OK);
+        FW.showTip(MAIL_TEXTS.tips.takeOk);
         await this.reload();
     }
 
@@ -304,10 +284,10 @@ export class MailPage extends PopupBase {
             const outcome = await this.repo.takeRewards([id], this);
             if (!this.isValid) return;
             if (outcome.result !== 'ok') {
-                FW.showTip(outcome.result === 'offline' ? MAIL_TIP_OFFLINE : MAIL_TIP_REQUEST_FAILED);
+                FW.showTip(outcome.result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
                 return;
             }
-            FW.showTip(MAIL_TIP_TAKE_OK);
+            FW.showTip(MAIL_TEXTS.tips.takeOk);
             await this.reload();
         } finally {
             this.taking = false;

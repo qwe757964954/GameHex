@@ -15,12 +15,15 @@ function bigMapTables(): Record<string, Array<Record<string, unknown>>> {
     return Object.fromEntries(Object.values(BIGMAP_TABLE).map((name) => [name, rows(name)]));
 }
 
-test('PVP 配置入口保持数字严格校验、可选数值与缩放默认值', () => {
-    const row = normalizeCardRow(rows('pvpCard')[0]);
+test('PVP 配置入口保持数字严格校验、周期字段必填与缩放默认值', () => {
+    const row = normalizeCardRow(rows('pvpCard').find((entry) => Number(entry.type) === 2)!);
     const parsed = parseCard({ ...row, prefabSize: '', buildSeconds: 0 });
     assert.equal(parsed.prefabSize, 1);
     assert.equal(parsed.buildSeconds, 0);
-    assert.equal(parseCard({ ...row, buildSeconds: '' }).buildSeconds, undefined);
+    assert.throws(() => parseCard({ ...row, buildSeconds: '' }), /buildSeconds/);
+    for (const field of ['cycleBaseValue', 'cyclePerTierValue', 'buildDigGoldNum']) {
+        assert.throws(() => parseCard({ ...row, [field]: '' }), new RegExp(field));
+    }
     for (const baseHp of [String(row.baseHp), 0, -1, NaN, Infinity]) {
         assert.throws(() => parseCard({ ...row, baseHp }), /baseHp/);
     }
@@ -30,7 +33,7 @@ test('PVP 配置入口保持数字严格校验、可选数值与缩放默认值'
 });
 
 test('PVP 配置错误包含表、行标识、字段与实际值', () => {
-    const row = normalizeCardRow(rows('pvpCard')[0]);
+    const row = normalizeCardRow(rows('pvpCard').find((entry) => Number(entry.type) === 2)!);
     assert.throws(() => parseCard({ ...row, id: 'broken-card', baseHp: 'wrong-hp' }),
         /pvpCard.*broken-card.*baseHp.*wrong-hp/);
 });

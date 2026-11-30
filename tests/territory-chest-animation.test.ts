@@ -520,6 +520,16 @@ test('星光：窗口外为 null，索引越界为 null', () => {
     assert.ok(territoryChestStarFx(STRONG, 1, 0, 1.5) !== null);
 });
 
+test('星光沿同一方向匀速扩散', () => {
+    const start = STRONG.starStart + 0.16;
+    const a = territoryChestStarFx(STRONG, 1, 0, start);
+    const b = territoryChestStarFx(STRONG, 1, 0, start + 0.1);
+    const c = territoryChestStarFx(STRONG, 1, 0, start + 0.2);
+    assert.ok(a && b && c);
+    assert.ok(Math.abs((b.x - a.x) - (c.x - b.x)) < 1e-9);
+    assert.ok(Math.abs((b.y - a.y) - (c.y - b.y)) < 1e-9);
+});
+
 test('粒子确定性：同 seed 同 index 同 t 恒等（不用 Math.random）', () => {
     for (const t of [1.3, 1.8, 2.4]) {
         assert.deepEqual(territoryChestFountainFx(MEDIUM, 42, 7, t), territoryChestFountainFx(MEDIUM, 42, 7, t));

@@ -1,38 +1,22 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
- * 个人信息五弹窗 + 设置面板的**数据端口**。
+ * 个人信息五弹窗 + 设置面板的数据端口。
  *
- * 分层与 `MainTaskRepository` / `FriendRepository` 完全一致：
- * 判定与格式化全在 `PlayerInfoTable`（纯函数、可单测），本文件只负责
- * 「读表 + 读缓存 + 发请求」三件事。
+ * 判定与格式化在 `PlayerInfoTable`（纯函数、可单测），这里只负责读表、读缓存、发请求。
  *
- * ## 数据来源
+ * 数据来源：
+ * - 自己：缓存 `CacheMgr.instance.getTlCmdRole()` + `level` 表（下一级经验）
+ * - 他人：`CmdRoleInfoViewReqMsg` 回包
+ * - 头像列表：`head` 表
+ * - 写操作：改名 / 换头像 / 兑换码三个请求
  *
- * | 用途 | 来源 |
- * |---|---|
- * | 自己：名字 / 等级 / 经验 / 头像 / 平台头像 / 改名免费次数 | 缓存 `CacheMgr.instance.getTlCmdRole()` |
- * | 自己：下一级经验 | 表 `level`（列 `level` / `exp`） |
- * | 他人：全部资料 | 请求 `CmdRoleInfoViewRspMsg`（`RequestRoleInfoView`，**等回包**） |
- * | 头像列表 | 表 `head`（20 行：`resId` / `type` / `icon` / `name`） |
- * | 改名 / 换头像 / 兑换码 | `CmdRoleChangeNameRspMsg` / `CmdRoleChangeImgRspMsg` / `CmdCodeExchangeRspMsg` |
+ * 缓存读不到不是异常：`CacheMgr` 未初始化时 `getTlCmdRole()` 返回空数组，`loadSelf()` 给空快照，
+ * 预览 / 未登录时界面显示空态。
  *
- * ## 缓存读不到不是异常
- *
- * `CacheMgr.instance` 在 `GameNet.doPrepare()` 之前只是个空字典：`getTlCmdRole()` 走
- * `GameCacheMgr.getValues` → `TDic.get`，只读字典、不构造 `GameCache`，**不抛**，返回空数组
- * ⇒ `loadSelf()` 给空快照。编辑器预览 / 未登录时界面必须能打开并显示空态，而不是白屏 + 一片报错。
- *
- * 会抛的是 `getCache()` 那条路（`GameCache.init()` 要读 `protoCacheMessage`），
- * 见 `GameCacheMgr.peekCache` 的注释 —— 本文件只读，不碰那条路。
- *
- * ## 已知缺口（有意留下，不造假的兜底）
- *
- * ① **区服名**：老端走 `ModelServer.getServerInfo(id).name`；本工程的 `remoteRef`
- *    里**没有 `server` 表**（只有 `serverRank`）⇒ `serverName` 恒为空串。
- * ② **头像解锁**：老端 `CheckHasHead(img)` 查背包里 `touxiang`（`ItemType.touxiang = 2`）
- *    类道具；`CacheMgrGen` 里**没有背包 getter** ⇒ `loadHeads()` 的 `unlocked` 一律 `true`，
- *    并把 `ownedResIds` 留成可选注入参数（探针 / 单测可喂假集合验证灰化分支）。
+ * 未接入：
+ * ① 区服名：没有 `server` 表 ⇒ `serverName` 恒空串。
+ * ② 头像解锁：没有背包 getter ⇒ `unlocked` 默认全 true，`ownedResIds` 留作注入点。
  */
+import type { INetRequestStatus } from '../../core/types/NetResult';
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { RESOURCE_ICON_ART_ROOT } from '../ArtPaths';
@@ -54,11 +38,11 @@ import {
     resolveExpMax,
 } from './PlayerInfoTable';
 
-import { HEAD_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { EQUIP_TABLE, GAME_CONFIG_TABLE, HEAD_TABLE, ITEM_TABLE, LEVEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS_SLOW as READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
 /** 「自己」一名玩家的展示数据。 */
 export interface IPlayerInfoSnapshot {
-    /** 是不是自己（决定 `btn_rename` 等「仅自己可见」节点的显隐）。 */
+    /** 是不是自己（决定「仅自己可见」节点的显隐）。 */
     readonly isSelf: boolean;
     /** 角色 id（`uint64` 已转成十进制字符串）。 */
     readonly roleId: string;
@@ -67,16 +51,16 @@ export interface IPlayerInfoSnapshot {
     readonly img: number;
     /** 平台头像 url（微信 / 抖音），可能为空串。 */
     readonly platformImg: string;
-    /** 头像框 `resId`（本工程暂未用到图，只留字段）。 */
+    /** 头像框 `resId`（本工程暂时没用它的图，只留字段）。 */
     readonly headFrame: number;
     readonly level: number;
     readonly exp: number;
     /** 升到下一级所需经验；满级 / 表读不到为 `0`。 */
     readonly expMax: number;
     readonly serverId: number;
-    /** 区服名（**本工程恒空串**，见文件头缺口 ①）。 */
+    /** 区服名（恒空串，见文件头 ①）。 */
     readonly serverName: string;
-    /** 战力（他人信息才有；自己那份缓存里没有这个字段 ⇒ `0`）。 */
+    /** 战力（他人信息才有；自己那份缓存里没有 ⇒ `0`）。 */
     readonly power: number;
     /** 关卡进度（他人信息才有 ⇒ `0`）。 */
     readonly battleLevel: number;
@@ -84,10 +68,7 @@ export interface IPlayerInfoSnapshot {
     readonly unionName: string;
     /** 改名免费次数（只有自己有；他人信息恒 `0`）。 */
     readonly freeRenameCount: number;
-    /**
-     * 装备（他人信息才有 ⇒ 自己恒空数组）。
-     * 老端 `LayeroOtherPlayerInfoUI.UpdateView` 里按 `tlCmdEquip` 逐件填 `equipTypeN`。
-     */
+    /** 装备（他人信息才有；自己恒空数组）。 */
     readonly equip: readonly IOtherEquipEntry[];
 }
 
@@ -97,12 +78,12 @@ export interface IHeadEntry {
     readonly id: number;
     /**
      * 资源名（交给 `HeadArt.loadHeadFrame` / `icon.json` 两级映射解析）。
-     * 平台头像恒为空串 —— 它的图要走 `spriteFrame` 直链（`platformImg`）。
+     * 平台头像恒为空串 —— 它的图要走 `platformImg`。
      */
     readonly icon: string;
     /** 显示名（`head.name`；取不到为空串）。 */
     readonly name: string;
-    /** 是否已解锁（见文件头缺口 ②）。 */
+    /** 是否已解锁（见文件头 ②）。 */
     readonly unlocked: boolean;
 }
 
@@ -114,9 +95,6 @@ export interface IOtherInfoResult {
     readonly status: PlayerInfoRequestResult;
     readonly snapshot: IPlayerInfoSnapshot | null;
 }
-
-/** 写请求超时（与 `MainTaskRepository` / `FriendRepository` 同口径）。 */
-/** 读请求超时（比写短，界面要尽快出空态）。 */
 
 /** 空快照（缓存读不到时用）。 */
 const EMPTY_SNAPSHOT: IPlayerInfoSnapshot = {
@@ -139,11 +117,10 @@ const EMPTY_SNAPSHOT: IPlayerInfoSnapshot = {
 };
 
 /**
- * 改名消耗的相关配置与图标路径。
+ * 改名消耗的配置与两张图标路径。
  *
- * 出处：`gameConfig`（`renameItemId = 10116` / `renameCostGem = 500`）
- * + `item` 表（`10116` 的 `icon = 'icons/common/图标_改名卡'`，**相对 `assets/resources/` 的路径**）
- * + `roleProperty` 表（`coin` 的 `resId = 10`、`icon = '图标_幻灵玉'`，**FGUI 图标名** ⇒ 落 `icons/resource/`）。
+ * 来源：`gameConfig`（`renameItemId` / `renameCostGem`）+ `item` 表（改名卡图标，
+ * 相对 `assets/resources/` 的路径）+ `roleProperty` 表（金币的 `resId` 与图标名）。
  */
 export interface IRenameCostInfo {
     /** 改名卡 `resId`（`gameConfig.renameItemId`）。 */
@@ -158,7 +135,7 @@ export interface IRenameCostInfo {
     readonly coinIconPath: string;
 }
 
-/** 两张图都拿不到时的兜底（`gemCost` 用老端的默认值 500，别给 0 让玩家以为免费）。 */
+/** 表读不到时的兜底（`gemCost` 用默认 500，不给 0 让玩家以为免费）。 */
 const FALLBACK_RENAME_COST: IRenameCostInfo = {
     itemId: 10116,
     gemCost: 500,
@@ -177,11 +154,9 @@ function toText(value: unknown): string {
 }
 
 /**
- * **配置表行**取值（`remoteRef` JSON：可能是 number / string / null）。
+ * 配置表行取值（`remoteRef` JSON：可能是 number / string / null）。
  *
- * 与协议边界的 `toCount` 分开：协议字段类型由 proto 定死（不存在字符串形态），
- * 而表行是 JSON，字符串是正常形态。两者对 `null` 的取舍也不同 ——
- * 本函数按 `Number(null) === 0` 走，保持既有表行口径。
+ * 与协议边界的 `toCount` 分开：协议字段类型由 proto 定死，而表行是 JSON，字符串是正常形态。
  */
 function tableNumber(value: unknown, fallback = 0): number {
     const n = Number(value);
@@ -205,7 +180,7 @@ function buildLevelExpMap(rows: readonly Record<string, unknown>[]): Map<number,
 
 /** 数据端口。测试 / 探针可注入替身（见各 Page 的 `setRepository`）。 */
 export interface IPlayerInfoRepository {
-    /** 读缓存 + 读 `level` 表，组装「自己」的快照；**不发请求**。任何时候都兑现。 */
+    /** 读缓存 + 读 `level` 表，组装「自己」的快照；不发请求。任何时候都兑现。 */
     loadSelf(): Promise<IPlayerInfoSnapshot>;
     /** 发 `CmdRoleInfoViewReqMsg` 拿别人的资料；离线 / 超时 / 失败返回 `snapshot = null`。 */
     loadOther(roleId: string, serverId: number, caller?: object): Promise<IOtherInfoResult>;
@@ -224,9 +199,9 @@ export interface IPlayerInfoRepository {
 class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
     /** `level` 表缓存（一次会话内不变）。 */
     private levelExp: Map<number, number> | null = null;
-    /** `equip` 表缓存（840 行，按 `resId` 索引；一次会话内不变）。 */
+    /** `equip` 表缓存（按 `resId` 索引；一次会话内不变）。 */
     private equipByResId: Map<number, IEquipRow> | null = null;
-    /** 改名消耗缓存（两张配置表 + 两张小表，算一次就够）。 */
+    /** 改名消耗缓存（几张配置表算一次就够）。 */
     private renameCost: IRenameCostInfo | null = null;
 
     async loadSelf(): Promise<IPlayerInfoSnapshot> {
@@ -234,8 +209,8 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
         const row = CacheMgr.instance.getTlCmdRole()[0];
         if (!row) return { ...EMPTY_SNAPSHOT };
 
-        // `lv` / `exp` / `selectServerId` / `freeRenameCount` 是 `sint32` ⇒ 已是整数 number，
-        // 只保留业务下界钳制；`id` / `img` / `headFrame` 是 `sint64` ⇒ `Long`，走 core 边界转换。
+        // `lv` / `exp` / `selectServerId` / `freeRenameCount` 是 `sint32`，保留业务下界钳制；
+        // `id` / `img` / `headFrame` 是 `sint64`，走 `toIdString` / `toCount`。
         const level = Math.max(1, row.lv);
         const exp = Math.max(0, row.exp);
         const expMax = await this.expMaxOf(level);
@@ -251,13 +226,13 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
             exp,
             expMax,
             serverId: row.selectServerId ?? 0,
-            // 缺口 ①：本工程没有 `server` 表 ⇒ 区服名恒空串。
+            // 缺口 ①：没有 `server` 表 ⇒ 区服名恒空串。
             serverName: '',
             power: 0,
             battleLevel: 0,
             unionName: '',
             freeRenameCount: Math.max(0, row.freeRenameCount),
-            // 自己那份缓存（`CmdRole`）里没有装备栏 —— 装备只在他人信息（`CmdRoleInfoViewRspMsg`）里下发。
+            // `CmdRole` 缓存里没有装备栏 —— 装备只在他人信息回包里下发。
             equip: [],
         };
     }
@@ -265,9 +240,8 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
     async loadOther(roleId: string, serverId: number, caller?: object): Promise<IOtherInfoResult> {
         let rsp: CmdRoleInfoViewRspMsg | null = null;
         try {
-            // ⚠️ `GameNet.send(req, false)` 的第二个参数恒为 `false`（全工程口径）——
-            //    回包通过 `RequestMsg` 的 `fCallback` 通知，不是靠返回值。见
-            //    `LayerActivityRepository` / `BattleTokenRepository` 的同款写法。
+            // `GameNet.send` 的第二个参数恒为 `false`：回包通过 `RequestMsg` 的 `fCallback` 通知，
+            // 不是靠返回值。
             const status = await GameNet.sendRequest(() =>
                     new RequestRoleInfoView(
                         { roleId: toCount(roleId), serverId } as any,
@@ -297,7 +271,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
                 platformImg: toText(r.platformImg),
                 headFrame: toCount(r.headFrame),
                 level: Math.max(1, r.level ?? 1),
-                // `CmdRoleInfoViewRspMsg` **没有** exp / expMax 字段 ⇒ 经验条在他人信息里恒空。
+                // `CmdRoleInfoViewRspMsg` 没有 exp / expMax 字段 ⇒ 他人信息的经验条恒空。
                 exp: 0,
                 expMax: 0,
                 serverId: r.selectServerId ?? serverId,
@@ -332,8 +306,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
                 unlocked: ownedResIds ? isHeadUnlocked(id, ownedResIds) : true,
             });
         }
-        // `buildHeadIdList` 负责「平台头像（id 0）排最前 + 去重」，这里复用它算顺序，
-        // 再按顺序把条目捞出来 —— 保证 prefab 侧与数据侧的顺序来自同一个函数。
+        // 顺序交给 `buildHeadIdList`（平台头像排最前 + 去重），保证数据侧与界面侧同源。
         const ordered = buildHeadIdList('', ids);
         const byId = new Map(all.map((e) => [e.id, e]));
         return ordered.map((id) => byId.get(id)).filter((e): e is IHeadEntry => !!e);
@@ -345,15 +318,15 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
         let itemId = FALLBACK_RENAME_COST.itemId;
         let gemCost = FALLBACK_RENAME_COST.gemCost;
         try {
-            const itemRow = await RefUtil.instance.getRefAsync('gameConfig', 'key', 'renameItemId');
-            const gemRow = await RefUtil.instance.getRefAsync('gameConfig', 'key', 'renameCostGem');
+            const itemRow = await RefUtil.instance.getRefAsync(GAME_CONFIG_TABLE, 'key', 'renameItemId');
+            const gemRow = await RefUtil.instance.getRefAsync(GAME_CONFIG_TABLE, 'key', 'renameCostGem');
             itemId = tableNumber((itemRow as Record<string, unknown> | null)?.value, itemId);
             gemCost = tableNumber((gemRow as Record<string, unknown> | null)?.value, gemCost);
         } catch (error) {
             console.warn('[PlayerInfo] 读 gameConfig 改名配置失败', error);
         }
 
-        // 改名卡图标：`item` 表的 `icon` 就是**相对 `assets/resources/` 的路径**，直接用。
+        // 改名卡图标：`item` 表的 `icon` 就是相对 `assets/resources/` 的路径，直接用。
         let itemIconPath = '';
         try {
             const items = readTable(await RefUtil.instance.getRefAllAsync(ITEM_TABLE));
@@ -363,7 +336,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
             console.warn('[PlayerInfo] 读 item 表失败', error);
         }
 
-        // 金币图标：`roleProperty.icon` 是 **FGUI 图标名**（`图标_幻灵玉`），落固定目录。
+        // 金币图标：`roleProperty.icon` 是图标名，统一落 `icons/resource/`。
         let coinResId = FALLBACK_RENAME_COST.coinResId;
         let coinName = '';
         try {
@@ -380,8 +353,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
             gemCost,
             coinResId,
             itemIconPath,
-            // ⚠️ 这里只拼「相对 `resources` 的目录部分」，`/spriteFrame` 后缀由加载层拼
-            //    （与 `ArtPaths.RESOURCE_ICON_ART_ROOT` 同一口径）。
+            // 这里只拼相对 `resources` 的目录部分，`/spriteFrame` 后缀由加载层拼。
             coinIconPath: coinName ? `${RESOURCE_ICON_ART_ROOT}/${coinName}` : '',
         };
         return this.renameCost;
@@ -408,14 +380,14 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
     /**
      * `CmdEquipLook[]` → 装备格数据。
      *
-     * 复用 `RoleTable.equipPartOf`（`equipId` → 部位 / 图标 / 品质，`equip` 表查不到就丢），
+     * 复用 `RoleTable.equipPartOf`（`equipId` → 部位 / 图标 / 品质，表里查不到就丢），
      * 额外带上 `level` —— 那是 `CmdEquipLook` 自己的字段，不在 `equip` 表里。
      */
     private async equipOf(rawList: unknown): Promise<readonly IOtherEquipEntry[]> {
         if (!Array.isArray(rawList) || rawList.length === 0) return [];
         if (!this.equipByResId) {
             try {
-                this.equipByResId = normalizeEquipRows(readTable(await RefUtil.instance.getRefAllAsync('equip')));
+                this.equipByResId = normalizeEquipRows(readTable(await RefUtil.instance.getRefAllAsync(EQUIP_TABLE)));
             } catch (error) {
                 console.warn('[PlayerInfo] 读 equip 表失败', error);
                 this.equipByResId = new Map();
@@ -442,7 +414,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
     private async expMaxOf(level: number): Promise<number> {
         if (!this.levelExp) {
             try {
-                this.levelExp = buildLevelExpMap(readTable(await RefUtil.instance.getRefAllAsync('level')));
+                this.levelExp = buildLevelExpMap(readTable(await RefUtil.instance.getRefAllAsync(LEVEL_TABLE)));
             } catch (error) {
                 console.warn('[PlayerInfo] 读 level 表失败', error);
                 this.levelExp = new Map();
@@ -451,7 +423,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
         return this.levelExp.get(level + 1) ?? 0;
     }
 
-    /** 统一的发包 + 三态收口（与 `FriendRepository.send` / `MainTaskRepository.claim` 同款）。 */
+    /** 统一发包 + 三态收口。 */
     private async send(make: () => any): Promise<PlayerInfoRequestResult> {
         return GameNet.sendRequest(make, { timeoutMs: WRITE_TIMEOUT_MS, tag: 'PlayerInfo' });
     }

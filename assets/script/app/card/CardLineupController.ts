@@ -1,18 +1,13 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { CardLineupEvent, CardLineupUiEvent, type CardLineupOutput, type ICardLineupIntent, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
-import type { CardLineupData } from './CardRepository';
-import { resolveCardDisplayLevel } from './CardLineupTypes';
-import type { ZCDeckCard } from './CardLineupTypes';
+import { CardLineupEvent, CardLineupUiEvent, type CardLineupOutput, type ICardLineupIntent, type ICardLineupPool, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
+import { resolveCardDisplayLevel, sortLineupCards, visibleLineupCards, type ZCCardFragmentProgress } from './CardLineupTypes';
+import type { CardLineupData, ICardRepository } from './CardRepository';
 
 export interface ICardLineupControllerOptions {
     readonly autoLoadDecks: boolean;
     readonly fallbackLevel: number;
-    readonly repository: {
-        loadArtConfig(): Promise<unknown>;
-        loadLineupSnapshot(): CardLineupData | null;
-        loadLineup(autoLoad: boolean, refreshFormations?: boolean): Promise<CardLineupData>;
-    };
+    readonly repository: Pick<ICardRepository, 'loadArtConfig' | 'loadLineupSnapshot' | 'loadLineup' | 'loadUpgradeStatus'>;
 }
 
 export class CardLineupController extends ControllerBase {
@@ -46,16 +41,42 @@ export class CardLineupController extends ControllerBase {
         try {
             const data = await this.options.repository.loadLineup(this.options.autoLoadDecks, refreshFormations);
             if (this.isDisposed || revision !== this.revision) return;
-            this.publish(data);
+            if (data.catalog.length === 0) {
+                this.publish(data);
+                return;
+            }
+            const pool = await this.preparePool(data);
+            if (this.isDisposed || revision !== this.revision) return;
+            this.publish(data, pool);
         } catch (error) {
             if (!this.isDisposed && revision === this.revision) {
                 EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: 'failed', error } satisfies CardLineupOutput);
             }
         }
     }
-    private publish(data: CardLineupData): void {
+    private async preparePool(data: CardLineupData): Promise<ICardLineupPool> {
+        const { catalog, deck, heroLevels, heroListKnown, art } = data;
+        const { fallbackLevel, repository } = this.options;
+        const deployedIds = new Set(visibleLineupCards(deck).map(card => card.id));
+        const fragments = new Map<string, ZCCardFragmentProgress>();
+        await Promise.all(catalog.map(async card => {
+            const level = resolveCardDisplayLevel(card.id, heroLevels, heroListKnown, fallbackLevel);
+            const status = await repository.loadUpgradeStatus(card.id, level);
+            const requirement = status.requirements.find(item => item.key === 'card');
+            fragments.set(card.id, {
+                owned: requirement?.owned ?? 0,
+                need: requirement?.need ?? 0,
+                maxed: status.maxed || !status.configured,
+                upgradeable: status.canUpgrade === true,
+            });
+        }));
+        const cards = sortLineupCards(catalog, deployedIds, heroLevels, fragments, art.lineup, heroListKnown ? 0 : fallbackLevel);
+        return { cards, fragments, deployedIds };
+    }
+
+    private publish(data: CardLineupData, pool: ICardLineupPool | null = null): void {
         this.data = data;
-        EventMgr.instance.emit(CardLineupUiEvent.Render, { data } satisfies ICardLineupRender);
+        EventMgr.instance.emit(CardLineupUiEvent.Render, { data, pool } satisfies ICardLineupRender);
     }
     private onDeckSaved(): void {
         void this.refresh();

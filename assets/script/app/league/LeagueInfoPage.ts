@@ -14,27 +14,17 @@ import {
     type ILeagueInfoView,
     type ILeagueUnionView,
 } from './LeagueTable';
-import {
-    LEAGUE_HALL_ID_PREFIX,
-    LEAGUE_HALL_LV_SUFFIX,
-    LEAGUE_HALL_WX_PREFIX,
-    LEAGUE_INFO_NOT_FOUND,
-    LEAGUE_INFO_TITLE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_UNION_LEADER_PREFIX,
-    LEAGUE_UNION_MEMBER_PREFIX,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
 /** 文案前缀（与大厅头部 / 全服行同源）。 */
 const INFO_TEXTS: ILeagueInfoTexts = {
-    levelSuffix: LEAGUE_HALL_LV_SUFFIX,
-    leaderPrefix: LEAGUE_UNION_LEADER_PREFIX,
-    memberPrefix: LEAGUE_UNION_MEMBER_PREFIX,
-    idPrefix: LEAGUE_HALL_ID_PREFIX,
-    contactPrefix: LEAGUE_HALL_WX_PREFIX,
+    levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
+    leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
+    memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
+    idPrefix: LEAGUE_TEXTS.hall.idPrefix,
+    contactPrefix: LEAGUE_TEXTS.hall.wxPrefix,
 };
 
 /** 打开本弹窗的参数（`PopupBase.open({ userData: ... })`）。 */
@@ -110,7 +100,7 @@ export class LeagueInfoPage extends PopupBase {
         const view = buildLeagueInfoViewFromUnionView(userData?.union, INFO_TEXTS);
         if (!view) {
             // 老端 `updateView()` 的 else 分支：提示 + 立刻 unload
-            FW.showTip(LEAGUE_INFO_NOT_FOUND);
+            FW.showTip(LEAGUE_TEXTS.info.notFound);
             this.close();
             return;
         }
@@ -126,7 +116,7 @@ export class LeagueInfoPage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_INFO_TITLE;
+        return LEAGUE_TEXTS.info.title;
     }
 
     /** 数据端口（单测 / 探针可换成内存桩）。 */
@@ -173,7 +163,7 @@ export class LeagueInfoPage extends PopupBase {
             if (!this.alive) return;
             // 老端 `.then()` 里什么都不做（不关面板、不刷新）⇒ 只按三态给提示
             if (result === 'ok') return;
-            FW.showTip(result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED);
+            FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
         } finally {
             this.busy = false;
         }

@@ -64,11 +64,12 @@ const MAGES: readonly IMageAttack[] = [
         before: { x: 1, y: 1 }, after: { x: 1, y: 0.7 }, beam: true,
     },
     {
-        unitId: 68011, name: '水手菇', skillId: 30261,
-        prefab: 'units/projectiles/冰法师_冰锥/冰法师_冰锥',
-        // `x` 是**负数**（镜像朝向）；缩放只改大小，必须保留符号。
-        // 2026-11-03 SVN：这张卡换皮改名（旧名「冰冻菇」），特效与缩放口径未变。
-        before: { x: -0.4, y: 0.4 }, after: { x: -0.28, y: 0.28 },
+        // 2026-11-27 第 59 批：水手菇**换了专属子弹**（`水手菇_子弹`，序列帧循环弹体），
+        // 不再是和毒箭菇共用的「冰法师_冰锥」。因此这一条也**没有镜像负号**了 —— 新
+        // prefab 的正前方就是 +X，`offset` 是正等比 0.3（尺寸由生成器烘焙成终值）。
+        unitId: 68011, name: '水手菇', skillId: 30262,
+        prefab: 'units/projectiles/水手菇_子弹/水手菇_子弹',
+        before: { x: 0.3, y: 0.3 }, after: { x: 0.3, y: 0.3 }, rebaked: true,
     },
     {
         unitId: 68016, name: '磁电菇', skillId: 30231,
@@ -121,17 +122,17 @@ const MAGES: readonly IMageAttack[] = [
 const MELEE_MAGE = { unitId: 68015, name: '机甲菇', skillId: 30241, prefab: 'units/projectiles/重骑兵_践踏/重骑兵_践踏' };
 
 /**
- * 被连带的**非法师**单位（用户已知情接受）：
- * 水手菇（旧名「冰冻菇」）的 30261 就是弩兵普攻（冰锥），
- * 这个技能同时被射手毒箭菇（旧名「毒箭蘑菇」/「泰兰德」）引用。哪天要拆成专属 prefab，这条会先红。
+ * 毒箭菇（旧名「毒箭蘑菇」/「泰兰德」）**仍在用** 30261「弩兵普攻」的冰锥。
  *
- * 2026-11-15：磁电菇（原萨尔）已从这条名单里摘掉 —— 它现在就是**法师**
- * （`traits.attack=法师`、`unitAttackRange=550`、`attackStyle=2`），
- * 和雷蕉共用 30231「雷法师普攻」是本职，不再算「连带」。
+ * 2026-11-27 第 59 批之前，水手菇也挂在 30261 上，这条名单原本记的是「被连带改小的射手」；
+ * 现在水手菇有了专属行 30262 + `水手菇_子弹`（用户口径「子弹更换成【水手菇_子弹】」），
+ * 连带关系消失，这条改成守**剩下的那一位**：冰锥那份美术的朝向约定是 `x < 0`（镜像），
+ * 改成正值它就倒着飞。哪天毒箭菇也换专属子弹，这条要跟着搬走。
  */
-const COLLATERAL = [
-    { unitId: 68017, name: '毒箭菇', role: '射手', skillId: 30261, sharedBy: '水手菇' },
-];
+const ICE_CONE = {
+    unitId: 68017, name: '毒箭菇', role: '射手', skillId: 30261,
+    prefab: 'units/projectiles/冰法师_冰锥/冰法师_冰锥',
+};
 
 const prefabFile = (prefab: string): string => `${prefab}.prefab`;
 
@@ -211,10 +212,20 @@ test('② 缩放：8 个 prefab 的尺寸节点 = 改前 × 70%（绝对值 + �
 });
 
 test('③ 冰锥的负号必须留着（x<0 是镜像朝向，不是「大小」）', () => {
-    const cone = MAGES.find((mage) => mage.name === '水手菇')!;
-    const scale = spriteNodeScale(cone.prefab);
+    const scale = spriteNodeScale(ICE_CONE.prefab);
     assert.ok(scale.x < 0, `冰锥 x 应仍为负（镜像），实际 ${scale.x}`);
     assert.ok(near(scale.y, -scale.x), `镜像要等比：|x| ${-scale.x} 应等于 y ${scale.y}`);
+
+    // 前提守卫：毒箭菇确实还挂在这一行上（否则「谁在用冰锥」就变了，这条要搬走）。
+    const cards = readRows('pvpCard');
+    const card = cards.find((item) => item.id === ICE_CONE.unitId)!;
+    assert.equal(card.unitSkillId, ICE_CONE.skillId,
+        `${ICE_CONE.name} 不再挂 30261 ⇒ 冰锥的镜像约定要跟着搬`);
+
+    // 反向守卫：水手菇已经不吃这份美术了，别再挂回来。
+    const sailor = cards.find((item) => item.id === 68011)!;
+    assert.notEqual(sailor.unitSkillId, ICE_CONE.skillId,
+        '水手菇又挂回冰锥了？那专属子弹（第 59 批）就白做了');
 });
 
 test('④ 光束（镭射飞龙）：只缩粗细，x 恒 1 —— 长度由每帧的 scaleX 撑，缩 x 无意义', () => {
@@ -251,21 +262,28 @@ test('④ 光束（镭射飞龙）：只缩粗细，x 恒 1 —— 长度由每�
         'applyBeamStretch 必须把宽度作为绝对值写入 scaleY（覆盖 prefab 的 0.7）');
 });
 
-test('⑤ 连带影响是**已知取舍**：冰锥同时被射手毒箭菇（原毒箭蘑菇/泰兰德）用着，他也一起变小了', () => {
+test('⑤ 30262 是给水手菇单开的行：数值逐字复刻 30261，只换美术', () => {
     const cards = readRows('pvpCard');
     const skills = readRows('pvpSkill');
-    for (const victim of COLLATERAL) {
-        const card = cards.find((item) => item.id === victim.unitId)!;
-        assert.ok(card, `pvpCard 缺少 ${victim.name}`);
-        assert.equal(card.name, victim.name);
-        assert.equal(card.traits.attack, victim.role, `${victim.name} 的职业变了 ⇒ 连带影响要重新评估`);
-        assert.equal(card.unitSkillId, victim.skillId,
-            `${victim.name} 换了普攻技能 ⇒ 可能已经不再和${victim.sharedBy}共用特效，这条该删`);
-        const row = skills.find((item) => item.skillId === victim.skillId)!;
-        const owner = MAGES.find((mage) => mage.skillId === victim.skillId)!;
-        assert.equal(row.effectPrefabPath, owner.prefab,
-            `${victim.name} 和${victim.sharedBy}必须共用同一份 prefab，否则「连带」这个说法不成立`);
+    const base = skills.find((item) => item.skillId === ICE_CONE.skillId)!;
+    const own = skills.find((item) => item.skillId === 30262);
+    assert.ok(own, 'pvpSkill 里没有 30262 ⇒ 水手菇的专属普攻行没落表');
+
+    // 用户口径是「换子弹」，不是「改数值」—— 两边共用的那一票列必须逐字相等。
+    for (const key of ['mode', 'projectileSpeed', 'empoweredEvery', 'empoweredSkillId',
+        'cooldown', 'trigger', 'onHitStatusId', 'areaRadius']) {
+        assert.equal(own![key], base[key], `30262 的 ${key} 必须与 30261 一致（只换美术）`);
     }
+    assert.equal(own!.effectPrefabPath, 'units/projectiles/水手菇_子弹/水手菇_子弹');
+    assert.equal(own!.impactEffectPrefabPath, 'units/projectiles/水手菇_子弹命中/水手菇_子弹命中');
+    assert.notEqual(base.effectPrefabPath, own!.effectPrefabPath,
+        '两行还共用同一份美术 ⇒ 那这条拆分就没意义，该删');
+
+    // 毒箭菇一个字不动：还吃冰锥 + 通用命中（没额外命中特效）。
+    const shooter = cards.find((item) => item.id === ICE_CONE.unitId)!;
+    assert.equal(shooter.unitSkillId, ICE_CONE.skillId, '毒箭菇被顺手改了 ⇒ 用户明确说「毒箭菇不动」');
+    assert.equal(base.effectPrefabPath, ICE_CONE.prefab);
+    assert.equal(base.impactEffectPrefabPath, null, '30261 别顺手加命中特效 —— 那是毒箭菇那一发');
 });
 
 test('⑥ 阿尔萨斯（近战践踏）= 跳过：重骑兵_践踏 仍是 1/1', () => {

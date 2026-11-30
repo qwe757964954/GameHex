@@ -3,7 +3,7 @@
  * 保存结果走事件而不是回调，面板开着时也能立刻刷新；本文件不 import cc。
  */
 import type { CardLineupData } from './CardRepository';
-import type { ZCDeckCard } from './CardLineupTypes';
+import type { ZCCardFragmentProgress, ZCDeckCard } from './CardLineupTypes';
 
 /** 本链条对外派发的事件名。 */
 export const CardLineupEvent = {
@@ -56,5 +56,13 @@ export interface ICardLineupIntent {
 }
 
 export interface ICardLineupRender {
-    readonly data: CardLineupData;
+    readonly data: Pick<CardLineupData, 'art' | 'deck' | 'heroLevels' | 'heroListKnown' | 'power' | 'bonuses'>;
+    /** 快照或目录尚未就绪时为 null，保留当前卡库。 */
+    readonly pool: ICardLineupPool | null;
+}
+
+export interface ICardLineupPool {
+    readonly cards: readonly ZCDeckCard[];
+    readonly fragments: ReadonlyMap<string, ZCCardFragmentProgress>;
+    readonly deployedIds: ReadonlySet<string>;
 }

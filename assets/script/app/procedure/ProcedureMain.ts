@@ -55,12 +55,14 @@ export class ProcedureMain extends ProcedureBase {
             return;
         }
         this.reportProgress(0, '正在加载主界面…');
+        let node: Node | null = null;
         try {
             const prefab = await this.assets.load(MAIN_ROOT_URL, Prefab, { scope: context ? context.resources : undefined });
             if (context && context.cancelled) return;
             this.reportProgress(MAIN_ROOT_PROGRESS, '正在准备主城…');
 
-            const node = instantiate(prefab);
+            node = instantiate(prefab);
+            this.mainNode = node;
             const tabHost = node.getComponent(MainTabHost);
             if (tabHost && params && params.initialTab !== undefined) {
                 // 章节战斗结束回到主城地图；领地已成为底部主 tab。
@@ -75,7 +77,6 @@ export class ProcedureMain extends ProcedureBase {
                     cellId: params.focusCellId,
                 };
             }
-            this.mainNode = node;
             if (tabHost) this.mainComposition = new MainTabsComposition({ assets: this.assets, configs: this.configs, sessionAssets: this.sessionAssets }, tabHost);
             const launchCover = LaunchProgressUI.ensure(this.host);
             if (!launchCover) {
@@ -90,7 +91,9 @@ export class ProcedureMain extends ProcedureBase {
                 launchCover.node.setSiblingIndex(this.host.children.length - 1);
             }
             // 等待主城在登录图下真实渲染就绪；ready 信号丢失时由宿主 8s 兜底 resolve。
+            this.mainComposition?.start();
             if (tabHost) await tabHost.whenFirstScreenReady;
+            if (this.mainNode !== node) return;
             if (context && context.cancelled) {
                 this.destroyMainNode();
                 return;
@@ -98,7 +101,7 @@ export class ProcedureMain extends ProcedureBase {
             this.reportProgress(1, '主界面加载完成');
             this.log('MainRoot 登录预加载阶段已挂载并就绪');
         } catch (error) {
-            this.destroyMainNode();
+            if (node && this.mainNode === node) this.destroyMainNode();
             if (!context || !context.cancelled) {
                 const message = error instanceof Error ? error.message : String(error);
                 EventMgr.instance.emit(MAIN_LOADING_EVENTS.FAILED, `主界面加载失败：${message}`);
@@ -125,13 +128,18 @@ export class ProcedureMain extends ProcedureBase {
 
     /** 销毁主界面节点并清空加载引用（取消/离开/失败兜底）。 */
     private destroyMainNode(): void {
-        this.mainComposition?.dispose();
+        const composition = this.mainComposition;
+        const node = this.mainNode;
         this.mainComposition = null;
-        if (this.mainNode) {
-            this.mainNode.destroy();
-            this.mainNode = null;
-        }
+        this.mainNode = null;
         this.mainOpacity = null;
+        try { composition?.dispose(); }
+        finally { if (node?.isValid) node.destroy(); }
+    }
+
+    protected onDestroy(): void {
+        try { this.destroyMainNode(); }
+        finally { super.onDestroy(); }
     }
 
     onPreloadCancelled(): void {

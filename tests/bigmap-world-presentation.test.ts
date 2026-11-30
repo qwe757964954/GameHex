@@ -149,7 +149,7 @@ test('名条底板取不到时不许清空预置底图，也不能让手画兜�
  * 这条把「渲染组件必须是启用的」钉在 prefab 里，光看节点 `_active` 是查不出来的。
  */
 test('标记模板里名条/图标/小旗的渲染组件必须是启用的（disabled 会静默不画）', () => {
-    const prefabPath = 'assets/bundles/bigmap/ui/bigmap/BigMapWorldTemplates.prefab';
+    const prefabPath = 'assets/bundles/bigmap/ui/BigMapWorldTemplates.prefab';
     const prefab = JSON.parse(readFileSync(prefabPath, 'utf8')) as Array<Record<string, any>>;
     const nodeNameOf = (component: Record<string, any>) => {
         const node = component.node as { __id__?: number } | undefined;

@@ -66,7 +66,7 @@ test('棋盘资源格与 HUD 共用同一份神器帧 —— 两者都由 artifa
 
 test('prefab 侧：ArtifactIcon 仍是 TRIMMED，所以代码里必须缩放而不是改 sizeMode', () => {
     // 这条是给「后人」看的护栏：改sizeMode 会让 prefab 与代码两处口径打架。
-    const prefab = readFileSync(assetPath('ui/game/ZCGameHUD.prefab'), 'utf8');
+    const prefab = readFileSync(assetPath('ui/ZCGameHUD.prefab'), 'utf8');
     assert.match(prefab, /"artifactIcon"/, 'HUD prefab 上应有 ArtifactIcon 引用');
     assert.match(prefab, /"_sizeMode":\s*1/, 'ArtifactIcon 的 sizeMode 应仍是 TRIMMED(1)');
 });

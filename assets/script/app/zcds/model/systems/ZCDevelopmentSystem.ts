@@ -67,7 +67,7 @@ export class ZCDevelopmentSystem {
         hex.state = 'developed';
         hex.tier = tier;
         hex.cardId = card.id;
-        hex.maxHp = Math.round((card.baseHp ?? 0) + tier * (card.cyclePerTierValue ?? 0));
+        hex.maxHp = Math.round(card.baseHp + tier * card.cyclePerTierValue);
         hex.hp = hex.maxHp;
         hex.constructionTotalSeconds = Math.max(0, card.buildSeconds || 0);
         hex.constructionRemainingSeconds = hex.constructionTotalSeconds;
@@ -182,7 +182,7 @@ function grantNeutralBuilding(
     hex.building = building;
     hex.tier = tier;
     hex.cardId = card.id;
-    hex.maxHp = Math.round((card.baseHp ?? 0) + tier * (card.cyclePerTierValue ?? 0));
+    hex.maxHp = Math.round(card.baseHp + tier * card.cyclePerTierValue);
     hex.hp = hex.maxHp;
     hex.constructionTotalSeconds = Math.max(0, card.buildSeconds || 0);
     hex.constructionRemainingSeconds = hex.constructionTotalSeconds;

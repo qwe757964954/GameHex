@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 「进战斗 / 匹配」整页过场的**曲线导出口**（`tools/preview_battle_intro.py` 吃它的 JSON）。
  *

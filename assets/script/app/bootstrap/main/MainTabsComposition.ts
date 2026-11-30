@@ -1,6 +1,5 @@
 import { director, Director, instantiate, Node, Prefab } from 'cc';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
-import { VIEW_LIFECYCLE, type IViewLifecycle } from '../../../framework/ui/ViewLifecycle';
 import { MainTabController } from '../../main/MainTabController';
 import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { MainTabEvent, type MainTabOutput } from '../../main/MainTabEvents';
@@ -15,25 +14,36 @@ import { checkFirstRechargeOnEnterMain } from '../../firstRecharge/FirstRecharge
 import { GAME_VIEW_MARK, reportGameViewClick } from '../../main/GameViewClickService';
 import { GameNet } from '../../net/GameNet';
 
+type TabPage = { readonly composition: MainPageComposition | null; readonly node: Node };
+
 /** ProcedureMain owns this object; no view holds a controller or its teardown callback. */
 export class MainTabsComposition extends ControllerBase {
     readonly tabs: MainTabController<Prefab>;
     private readonly chestRewards: MainChestRewardCoordinator | null;
-    private page: MainPageComposition | null = null;
+    /** 当前 tab 页：节点由本组合实例化并挂载，切页 / 退出时也由本组合销毁。 */
+    private page: TabPage | null = null;
     private backgroundWarmupActive = false;
     private afterDrawWarmup: (() => void) | null = null;
-    private started = false;
 
     constructor(private readonly context: IControllerContext, private readonly host: MainTabHost) {
         super(context, 'main-tabs-composition');
         this.tabs = this.createController();
         this.chestRewards = this.createChestRewards();
-        this.listen(VIEW_LIFECYCLE, this.onLifecycle);
+        // ResourceScope 按登记逆序逐项释放并隔离失败，这里只登记句柄，不再手写释放顺序。
+        this.own(() => this.chestRewards?.dispose());
+        this.own(() => this.releaseCurrentPage());
+        this.own(() => this.tabs.dispose());
+        this.own(() => GameNet.instance.removeCaller(this.host));
+        this.own(() => this.context.sessionAssets.pauseWarmup?.());
+        this.own(() => this.cancelBackgroundWarmup());
         this.listen(MainTabEvent.Warmup, this.onWarmup);
         this.listen(MainTabEvent.Output, this.onTabOutput);
     }
     private createChestRewards(): MainChestRewardCoordinator | null {
-        if (typeof MainChestRewardCoordinator !== 'function') return null;
+        if (typeof MainChestRewardCoordinator !== 'function') {
+            console.warn('[MainTabsComposition] MainChestRewardCoordinator 未加载，宝箱奖励链被禁用');
+            return null;
+        }
         return new MainChestRewardCoordinator(this.context);
     }
     private createController(): MainTabController<Prefab> {
@@ -90,14 +100,7 @@ export class MainTabsComposition extends ControllerBase {
             ]);
         } catch (error) { console.warn('[MainTabsComposition] 卡牌首屏图片预取失败', error); }
     }
-    private onLifecycle(event: IViewLifecycle, source: object): void {
-        if (source !== this.host) return;
-        if (event.phase === 'ready') this.start();
-        else if (event.phase === 'destroyed') this.dispose();
-    }
     start(): void {
-        if (this.started || this.isDisposed) return;
-        this.started = true;
         this.tabs.start();
         const ready = this.tabs.switchTab(this.host.defaultTab);
         const revision = this.tabs.snapshot.revision;
@@ -107,26 +110,43 @@ export class MainTabsComposition extends ControllerBase {
         });
     }
     private showPage(prefab: Prefab): void {
+        const previous = this.page;
         const node = instantiate(prefab);
-        let next: MainPageComposition | null = null;
+        const composition = this.createPage(node);
+        this.page = { composition, node };
+        this.releasePage(previous);
+    }
+    /** 构造 → 焦点 → 挂载 → 启动；任一步失败都回收半成品，包括本组合实例化的页面节点。 */
+    private createPage(node: Node): MainPageComposition {
+        let composition: MainPageComposition | null = null;
         try {
-            next = new MainPageComposition(this.context, node, () => this.host.resolveFirstScreen(), this.host);
-            const map = next.territory;
+            composition = new MainPageComposition(this.context, node, () => this.host.resolveFirstScreen(), this.host);
+            const map = composition.territory;
             if (map) {
                 const focus = this.host.focusCellId;
                 this.host.focusCellId = null;
                 if (focus) map.setFocusCell(focus.chapterId, focus.cellId);
             }
             this.host.mountPage(node);
+            composition.start();
+            return composition;
         } catch (error) {
-            try { next?.dispose(); }
-            catch (cleanupError) { console.error('[MainTabsComposition] 页面装配失败后的控制器清理失败', cleanupError); }
-            try { node.destroy(); }
-            catch (cleanupError) { console.error('[MainTabsComposition] 页面装配失败后的节点清理失败', cleanupError); }
+            this.releasePage({ composition, node });
             throw error;
         }
-        this.page?.dispose();
-        this.page = next;
+    }
+    private releaseCurrentPage(): void {
+        const page = this.page;
+        this.page = null;
+        this.releasePage(page);
+    }
+    /** 页面唯一销毁点：先组合、后节点；两层失败都只记录，不阻断切页或退出。 */
+    private releasePage(page: TabPage | null): void {
+        if (!page) return;
+        try { page.composition?.dispose(); }
+        catch (error) { console.error('[MainTabsComposition] 页面组合释放失败', error); }
+        try { if (page.node.isValid) page.node.destroy(); }
+        catch (error) { console.error('[MainTabsComposition] 页面节点销毁失败', error); }
     }
     private onWarmup(): void {
         this.backgroundWarmupActive = true;
@@ -148,25 +168,5 @@ export class MainTabsComposition extends ControllerBase {
     private cancelBackgroundWarmup(): void {
         if (this.afterDrawWarmup) director.off(Director.EVENT_AFTER_DRAW, this.afterDrawWarmup);
         this.afterDrawWarmup = null;
-    }
-    dispose(): void {
-        if (this.isDisposed) return;
-        this.releaseInputs();
-        const page = this.page;
-        this.page = null;
-        try {
-            this.cancelBackgroundWarmup();
-            this.context.sessionAssets.pauseWarmup?.();
-            GameNet.instance.removeCaller(this.host);
-        } finally {
-            try { this.tabs.dispose(); }
-            finally {
-                try { page?.dispose(); }
-                finally {
-                    try { this.chestRewards?.dispose(); }
-                    finally { super.dispose(); }
-                }
-            }
-        }
     }
 }

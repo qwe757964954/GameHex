@@ -1,7 +1,6 @@
 import { _decorator, Component, instantiate, Node, Prefab, Vec3 } from 'cc';
 import { LeagueJoinPage } from './LeagueJoinPage';
 
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LeagueTabEvent } from './LeagueTabEvents';
 
@@ -25,8 +24,6 @@ export class LeagueTabPage extends Component {
     private currentPage: Node | null = null;
 
     private showingJoined: boolean | null = null;
-    onLoad(): void { EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'ready' }, this); }
-    onDestroy(): void { EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, this); }
     refresh(force = false): void { EventMgr.instance.emit(LeagueTabEvent.Refresh, { force }); }
 
     /** 整页替换：销毁旧的，实例化新的挂到本节点下（位置归零，两者都是 720×1280）。 */

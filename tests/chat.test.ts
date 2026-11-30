@@ -88,25 +88,13 @@ import {
     recruitLayout,
 } from './fixtures/chat-recruit-layout';
 import { CHAT_ART_ROOT } from '../assets/script/app/ArtPaths';
+import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../assets/script/app/common/CommonArt';
 import {
     chatSpriteType,
     chatTint,
-    CHAT_ART_BLACK_BOX,
-    CHAT_ART_BUBBLE_BG,
+    CHAT_ART,
     CHAT_ART_DIRS,
-    CHAT_ART_INPUT_BG,
     CHAT_ART_SLICED,
-    CHAT_EMOJI_PREFIX,
-    CHAT_HEAD_ART,
-    CHAT_SHARED_HEAD_BOX_NAME,
-    CHAT_SHARED_HEAD_BOX_ROOT,
-    CHAT_SHARED_POPUP_BG_NAME,
-    CHAT_SHARED_POPUP_BG_ROOT,
-    CHAT_SHARED_SEND_NAME,
-    CHAT_SPRITE_SIMPLE,
-    CHAT_SPRITE_SLICED,
-    CHAT_TINT_GRAY,
-    CHAT_TINT_NORMAL,
     emojiArtName,
     emojiRichSrc,
 } from '../assets/script/app/chat/ChatArt';
@@ -472,9 +460,9 @@ const ART_DIR = assetPath('image/chat');
 
 /** `ChatArt` 里 chat 自有（`ct_`）的 8 个单图名（emoji 另有 44 张）。 */
 const CHAT_OWN_ART: readonly string[] = [
-    CHAT_ART_BLACK_BOX,
-    CHAT_ART_INPUT_BG,
-    CHAT_ART_BUBBLE_BG,
+    CHAT_ART.blackBox,
+    CHAT_ART.inputBg,
+    CHAT_ART.bubbleBg,
     'ct_recruit_bg',
     'ct_at_btn',
     'ct_bq_btn',
@@ -484,7 +472,7 @@ const CHAT_OWN_ART: readonly string[] = [
 
 test('B1 chat 自有美术 8 张 + 44 张表情齐（少一张就是一个白框，且**不报错**）', () => {
     assert.equal(CHAT_ART_ROOT, 'image/chat', 'loadArt 的 root 不能带 `resources/` 前缀');
-    assert.equal(CHAT_EMOJI_PREFIX, 'ct_emoji_');
+    assert.equal(CHAT_ART.emojiPrefix, 'ct_emoji_');
     assert.equal(CHAT_OWN_ART.length, 8);
     assert.equal(new Set(CHAT_OWN_ART).size, 8, '图名不能重复');
 
@@ -533,10 +521,10 @@ test('B2 ⚠️ 九宫格 **9 项**：边框必须落在 `.png.meta`，且中心
 });
 
 test('B3 ⚠️ `chatSpriteType`：9 张给 1(SLICED)，其余给 0(SIMPLE)，未知名不抛', () => {
-    assert.equal(CHAT_SPRITE_SIMPLE, 0);
-    assert.equal(CHAT_SPRITE_SLICED, 1);
+    assert.equal(COMMON_SPRITE_TYPE.SIMPLE, 0);
+    assert.equal(COMMON_SPRITE_TYPE.SLICED, 1);
     for (const name of CHAT_ART_SLICED) assert.equal(chatSpriteType(name), 1, `${name} 必须是 SLICED`);
-    for (const name of ['ct_at_btn', 'ct_bq_btn', 'ct_close_02', 'ct_emoji_0', CHAT_HEAD_ART.frame]) {
+    for (const name of ['ct_at_btn', 'ct_bq_btn', 'ct_close_02', 'ct_emoji_0', CHAT_ART.headFrameName]) {
         assert.equal(chatSpriteType(name), 0, `${name} 是原尺寸图，不该拉伸`);
     }
     assert.equal(chatSpriteType('不存在的图'), 0);
@@ -561,10 +549,10 @@ test('B5 复用的外模块图：目录 + 图名都在磁盘上（引错目录 =
     //    ① 送花按钮那行先拼上了 `assets/resources/`，循环里又加一次（双前缀）；
     //    ② 把「目录名 / 图名」当成路径直接喂给 `existsSync`（`existsSync('image/friend')`）。
     const SHARED: readonly (readonly [string, string])[] = [
-        [CHAT_SHARED_HEAD_BOX_ROOT, CHAT_SHARED_HEAD_BOX_NAME],
-        [CHAT_SHARED_POPUP_BG_ROOT, CHAT_SHARED_POPUP_BG_NAME],
-        [CHAT_ART_DIRS[CHAT_SHARED_SEND_NAME], CHAT_SHARED_SEND_NAME],
-        ['image/gameui', CHAT_HEAD_ART.frame],
+        [CHAT_ART.headBoxRoot, CHAT_ART.headBoxName],
+        [CHAT_ART.popupBgRoot, CHAT_ART.popupBgName],
+        [CHAT_ART_DIRS[CHAT_ART.sendName], CHAT_ART.sendName],
+        ['image/gameui', CHAT_ART.headFrameName],
         ['image/firstRecharge', 'title_brown'],
         ['image/login', '公用_按钮_关闭01'],
     ];
@@ -575,14 +563,14 @@ test('B5 复用的外模块图：目录 + 图名都在磁盘上（引错目录 =
     }
     assert.deepEqual(failures, [], failures.join('\n'));
     // 送花按钮跨模块复用 `image/friend`（与头像框同目录）
-    assert.equal(CHAT_ART_DIRS[CHAT_SHARED_SEND_NAME], CHAT_SHARED_HEAD_BOX_ROOT, '送花按钮的目录必须由 CHAT_ART_DIRS 给出');
+    assert.equal(CHAT_ART_DIRS[CHAT_ART.sendName], CHAT_ART.headBoxRoot, '送花按钮的目录必须由 CHAT_ART_DIRS 给出');
 });
 
 test('B6 `chatTint`：灰度用 tint 近似（Cocos 无内置灰度滤镜，口径同 `FriendArt`）', () => {
-    assert.deepEqual([...CHAT_TINT_NORMAL], [255, 255, 255]);
-    assert.deepEqual([...CHAT_TINT_GRAY], [132, 132, 132]);
-    assert.deepEqual([...chatTint(true)], [...CHAT_TINT_GRAY]);
-    assert.deepEqual([...chatTint(false)], [...CHAT_TINT_NORMAL]);
+    assert.deepEqual([...COMMON_TINT.NORMAL], [255, 255, 255]);
+    assert.deepEqual([...COMMON_TINT.GRAY], [132, 132, 132]);
+    assert.deepEqual([...chatTint(true)], [...COMMON_TINT.GRAY]);
+    assert.deepEqual([...chatTint(false)], [...COMMON_TINT.NORMAL]);
 });
 
 test('B7 主界面旧聊天浮钮与专用图片已移除', () => {

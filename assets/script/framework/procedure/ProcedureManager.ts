@@ -182,10 +182,12 @@ export class ProcedureManager extends Component {
         if (!next) {
             next = this.registerProcedure(type);
         }
-        if (next === this.current && !this.switching) {
+        if (this.pendingSwitch?.next === next) {
             return;
         }
-        if (this.pendingSwitch?.next === next) {
+        if (next === this.current) {
+            this.completedToken = this.switchToken;
+            this.cancelPendingSwitch();
             return;
         }
 
@@ -209,11 +211,11 @@ export class ProcedureManager extends Component {
         try {
             await next.onPreload(params, context);
         } catch (error) {
-            console.error(`[ProcedureManager] 流程预加载失败：${next.className}`, error);
-            // 当前界面继续保留，同时结束本次 switching 状态，允许用户再次触发进入。
+            // 只有当前请求的失败需要报错；被取消的作用域也可能拒绝未完成的资源加载。
             if (token === this.switchToken && this.pendingSwitch?.token === token) {
-                this.cancelPendingSwitch();
+                console.error(`[ProcedureManager] 流程预加载失败：${next.className}`, error);
                 this.completedToken = token;
+                this.cancelPendingSwitch();
             }
             return;
         }

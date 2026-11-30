@@ -204,10 +204,18 @@ export class ZCGameHudScoreSlot extends Component {
         this.stopNumberPulseTween();
     }
 
+    /** 销毁期仅停止补间驱动并置空引用，不触碰可能已被引擎先销毁的节点变换。*/
     protected onDestroy(): void {
-        this.stopSizeTween();
-        this.stopPulseTween();
-        this.stopNumberPulseTween();
+        this.cancelTween(this.sizeTween);
+        this.sizeTween = null;
+        this.cancelTween(this.pulseTween);
+        this.pulseTween = null;
+        this.cancelTween(this.numberPulseTween);
+        this.numberPulseTween = null;
+    }
+
+    private cancelTween(active: Tween<Node> | null): void {
+        if (active) active.stop();
     }
 
     private stopSizeTween(): void {

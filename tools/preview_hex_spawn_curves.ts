@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 采样「新地块生成」的曲线与错峰档期，输出 JSON 给 `tools/preview_hex_spawn.py` 画图。
  *

@@ -6,8 +6,10 @@ import type { ITerritoryCommandEvent, ITerritoryRenderEvent } from '../territory
 import { findHighestPassedTerritoryLevel } from '../territory/model/TerritoryStageBinding';
 import { TerritoryChapterInfoRepository } from '../territory/application/TerritoryChapterInfoRepository';
 import { routedLoad } from '../common/RoutedResource';
+import { RewardItemView } from '../common/RewardItemView';
 import { MonthCardGiftPage } from '../monthcard/MonthCardGiftPage';
 import { TICK_SECONDS } from '../../core/time/TimeMs';
+import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { HJ_COST_ICON_PATH, hjSharedPath } from './HangArt';
 import {
     HJ_DEFAULT_GEAR_INDEX,
@@ -33,15 +35,12 @@ import {
     monthCardPriceTextOf,
     readRoleState,
     rewardIconRefOf,
-    rewardQualityOf,
     subscribeRoleChange,
     sweepTimesOf,
 } from './HangRepository';
 import type { IHangSnapshot } from './HangRepository';
-import { qualityFramePath } from '../common/QualityFrameArt';
 import { HangGainItem } from './HangGainItem';
 import { HangGearSwitch } from './HangGearSwitch';
-import { HangRewardSlot } from './HangRewardSlot';
 import { HangSweepButton } from './HangSweepButton';
 
 const { ccclass, property } = _decorator;
@@ -65,6 +64,13 @@ export const HJ_AD_PLAYBACK_AVAILABLE = false;
 
 /** 快速征收连点防抖（毫秒）—— 老端 `onClickLevy` 的 500ms。 */
 const SWEEP_DEBOUNCE_MS = 500;
+
+/**
+ * 公共 `RewardItem` 烘焙 96×96，蓝湖稿格位 102×102。
+ * 虚拟列表按 96 的 UITransform 摆位，节点等比放大到 102，列心距 / 行心距仍保持
+ * 111 / 114（96 + 15 / 96 + 18）。
+ */
+const REWARD_ITEM_SCALE = 102 / 96;
 
 /**
  * 征收（挂机）主控 —— 挂在 `assets/resources/ui/Hang/Hang.prefab` 的根节点上。
@@ -94,7 +100,8 @@ const SWEEP_DEBOUNCE_MS = 500;
  * 写死 `false`）⇒ `hasUnlimited` 恒 `false` ⇒ 月卡条恒显示。它**只影响月卡条与
  * 免费次数文案**；当前不再限制倍率切换（协议已带 `times`）。
  * ③ **预加载集合必须覆盖「界面会 `_setFrame()` 的每一处」**：收益条图标 ×2、快速征收的
- * 体力图标、6 个奖励格的图标 + 品质框。漏了不报错，只是那一格永远留白。
+ * 体力图标。奖励格由公共 `RewardItemView` 自解析并加载，不在这里预加载；前面任一处漏了
+ * 不报错，只是该位置永远留白。
  */
 @ccclass('HangPage')
 export class HangPage extends PopupBase {
@@ -128,8 +135,8 @@ export class HangPage extends PopupBase {
     @property({ type: HangGainItem, tooltip: '收益条 2（吃 `mergedRewards[1]`）' })
     gain2: HangGainItem = null!;
 
-    @property({ type: [HangRewardSlot], tooltip: '产出奖励网格的 6 个格子（顺序 = 网格顺序，多余隐藏）' })
-    rewardSlots: HangRewardSlot[] = [];
+    @property({ type: VirtualScrollView, tooltip: '产出奖励网格（4 列虚拟列表，公共 RewardItem 预制体）' })
+    rewardList: VirtualScrollView = null!;
 
     @property({ type: HangSweepButton, tooltip: '「快速征收」按钮' })
     sweepButton: HangSweepButton = null!;
@@ -149,7 +156,7 @@ export class HangPage extends PopupBase {
     @property({ type: Node, tooltip: '月卡购买按钮（FGUI `月卡_按钮`）' })
     monthCardBuy: Node = null!;
 
-    @property({ type: Label, tooltip: '月卡价格 `￥30`（FGUI `月卡_按钮/title`）' })
+    @property({ type: Label, tooltip: '月卡价格 `30元`（FGUI `月卡_按钮/title`）' })
     monthCardPriceLabel: Label = null!;
 
     // 运行态
@@ -212,6 +219,8 @@ export class HangPage extends PopupBase {
         this.monthCardBuy.on(Button.EventType.CLICK, this._onTapMonthCard, this);
         this.sweepButton.bindTap(() => { this._onTapSweep(); });
         this.gearSwitch.bindTap(() => this._onTapGear());
+        // 虚拟列表只建一次回调；槽位会被 clone 复用，回调里按 dataIndex 现取当前 rewards。
+        this.rewardList.renderItemFn = (node: Node, index: number) => this._renderRewardItem(node, index);
         // 领奖 / 扫荡的回包由领地 Controller 发 `rewards` 命令 ⇒ 收到后重读服务端起点。
         EventMgr.instance.on(TerritoryViewEvent.Command, this._onTerritoryCommand, this);
         // 产出奖励格的真正数据源是 `levelInfo.idleReward`（随领地状态变化）。
@@ -234,6 +243,8 @@ export class HangPage extends PopupBase {
 
     protected onClose(): void {
         this.unscheduleAllCallbacks();
+        // 弹窗实例可能被缓存复用：把虚拟列表收干净，下次打开不从旧滚动位置/旧槽位开始。
+        this.rewardList.refreshList(0);
         // 缓存订阅按 caller 一次摘干净（`removeEventCaller` 内部 `peekCache`，
         // 缓存还没建也不会抛）—— 不清会和下一次打开的弹窗实例抢同一份回调。
         this._unsubscribeRole?.();
@@ -268,6 +279,8 @@ export class HangPage extends PopupBase {
         await this._preloadFrames(snapshot);
         this._renderGains(snapshot);
         this._renderRewards(snapshot);
+        // 缓存复用的弹窗可能停在旧滚动位置；打开时回到首行（列表未 start 时会排队）。
+        this.rewardList.scrollToTop();
         this._renderMonthCard(snapshot);
         // 这里**不要**预置 `_atMax = false`。`_refreshTime()` 是无条件写节点的，
         // 预置只会让「面板刚打开时角标是亮的」这个现象看起来像被修过（其实靠的是下一句）。
@@ -379,7 +392,7 @@ export class HangPage extends PopupBase {
         });
     }
 
-    /** 产出奖励区（收益条 + 6 格）的数据源：占城 `levelInfo.idleReward` 优先，回落老表。 */
+    /** 产出奖励区（收益条 + 4 列奖励网格）的数据源：占城 `levelInfo.idleReward` 优先，回落老表。 */
     private _displayRewards(snapshot: IHangSnapshot): readonly IHjReward[] {
         return this._territoryRewards ?? snapshot.mergedRewards;
     }
@@ -432,31 +445,40 @@ export class HangPage extends PopupBase {
     }
 
     /**
-     * 奖励网格：`mergedRewards` 有几条铺几格，多余的格子**隐藏**。
+     * 奖励网格：4 列虚拟列表，`totalCount` 直接给奖励条数。
      *
-     * 条数口径（容易记反，两侧都别看错）：老端 `_mergeTaxRewards` 是
-     * `baseRewards.map(...)` **原样拷贝** `idleRewards`，只把「互动建筑加成」按 resId 相加
-     * ⇒ **列表条数 = `idleRewards.length`（表里 1432 行全是 6）**，其中第 3/4 条是同一个
-     * `resId`（`10012`）。**去重后的唯一 resId 才是 5 个**。
-     * 所以 6 格网格是**刚好铺满**的，不存在「第 6 格永远隐藏」——
-     * 那句旧结论已被 1632 行全量统计推翻（分布 `{0: 200, 6: 1432}`）。
-     * 「条数 ≤ 6」这个约束在单测里钉住，免得以后策划加第 7 条产出时静默丢格。
+     * 条数口径没变：老端 `_mergeTaxRewards` 是 `baseRewards.map(...)` 原样拷贝 `idleRewards`，
+     * 只把「互动建筑加成」按 resId 相加 ⇒ **列表条数 = `idleRewards.length`**（表里 1432 行全是 6）。
+     * 第 3/4 条是同一个 `resId`（`10012`）；去重后的唯一 resId 才是 5 个。
+     *
+     * 网格只负责索引范围：`VirtualScrollView` 按 4 列 / 列距 15 / 行距 18 摆位，
+     * 单格是公共 `ui/common/RewardItem.prefab`（96×96，节点放大到 102）。
+     * 6 条时 `autoCenter` 会把末行 2 格居中；超过 8 条则在网格内滚动，不再静默丢格。
+     * `renderItemFn` 在 `onInit` 里只绑一次，槽位复用后按当前 `dataIndex` 重铺。
      */
     private _renderRewards(snapshot: IHangSnapshot): void {
-        const rewards = this._displayRewards(snapshot);
-        for (let i = 0; i < this.rewardSlots.length; i++) {
-            const slot = this.rewardSlots[i];
-            if (!slot) continue;
-            const reward = rewardAt(rewards, i);
-            if (!reward) {
-                slot.hide();
-                continue;
-            }
-            slot.render(
-                this._frameOf(qualityFramePath(rewardQualityOf(snapshot, reward.resId))),
-                this._iconFrameOf(snapshot, reward.resId),
-            );
-        }
+        this.rewardList.setTotalCount(this._displayRewards(snapshot).length);
+    }
+
+    /**
+     * 虚拟列表的一格：统一走公共 `RewardItem`（`ui/common/RewardItem.prefab`）。
+     *
+     * 品质框 / 图标 / 数量都由 `RewardItemView.render({resId, amount})` 查表并加载，
+     * 页面不再自己解析 `hjQualityFramePath` / 图标路径；槽位复用时组件内部按 `resId` 防串图。
+     */
+    private _renderRewardItem(node: Node, index: number): void {
+        const item = node.getComponent(RewardItemView);
+        if (!item) return;
+        const snapshot = this._snapshot;
+        if (!snapshot) return;
+        const reward = rewardAt(this._displayRewards(snapshot), index);
+        if (!reward) return;
+        // 公共格是 96×96，按设计 102×102 等比放大；列表仍按 96 摆位，列/行心距不变。
+        node.setScale(REWARD_ITEM_SCALE, REWARD_ITEM_SCALE, 1);
+        // 征收奖励格原本不可点：公共格自带 Button 会打开道具详情，这里只关按钮，保留原交互范围。
+        const button = node.getComponent(Button);
+        if (button) button.interactable = false;
+        item.render({ resId: reward.resId, amount: reward.number });
     }
 
     /** 月卡销售条：无月卡 ⇒ 显示 + 铺价格。 */
@@ -563,16 +585,17 @@ export class HangPage extends PopupBase {
     /**
      * **预加载「界面会 `_setFrame()` 的每一处」**。
      *
-     * 挂机界面会动态换图的只有三类：收益条图标 ×2、快速征收的体力图标、奖励格的
-     * 图标 + 品质框。**按钮固定底图不在此列**（`fd_tab_off` / `fd_btn_gold` / 弹窗底板
-     * 都是 prefab 里烘死的 `SpriteFrame` 引用，不走 `resources.load`）。
+     * 挂机界面会动态换图的只有两类：收益条图标 ×2、快速征收的体力图标；
+     * 奖励格现在由公共 `RewardItemView` 自己加载品质框 + 图标（内部也有缓存与防串图），
+     * 页面只保留前两类；按钮固定底图不走 `resources.load`。
      */
     private async _preloadFrames(snapshot: IHangSnapshot): Promise<void> {
         const paths = new Set<string>([HJ_COST_ICON_PATH]);
-        for (const reward of this._displayRewards(snapshot)) {
+        const rewards = this._displayRewards(snapshot);
+        for (const reward of [rewardAt(rewards, 0), rewardAt(rewards, 1)]) {
+            if (!reward) continue;
             const ref = rewardIconRefOf(snapshot, reward.resId);
             if (ref) paths.add(hjSharedPath(ref));
-            paths.add(qualityFramePath(rewardQualityOf(snapshot, reward.resId)));
         }
         await Promise.all(Array.from(paths).map((p) => this._loadFrame(p)));
     }
@@ -599,7 +622,7 @@ export class HangPage extends PopupBase {
         return this._frames.get(path) ?? null;
     }
 
-    /** 一个奖励 `resId` 的图标帧（两支分流；解析不出返回 `null` ⇒ 那只画品质框）。 */
+    /** 收益条某个 `resId` 的图标帧（两支分流；解析不出返回 `null` ⇒ 只留空位）。 */
     private _iconFrameOf(snapshot: IHangSnapshot, resId: number): SpriteFrame | null {
         if (resId <= 0) return null;
         const goods = goodsOf(snapshot, resId);

@@ -7,6 +7,8 @@
  * 零 `cc` 依赖（可被 `tests/role.test.ts` 直接 import）。
  */
 
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /**
  * 品质名（1..7）。真源是 `gameConfig.qualityname`，未加载时按这份兜底；
  * 宝石详情与一键合成共用，别再各写一张表。
@@ -71,6 +73,7 @@ export const ROLE_TEXTS = {
     gemDataLoading: '宝石数据同步中，请稍后再试',
     gemOn: '镶嵌',
     gemReplace: '替换',
+    gemReplaceTitle: (partName: string) => `更换${partName}宝石`,
     gemDown: '卸下',
     gemDownPrompt: '卸下后属性失效，是否继续？',
     gemChooseReplacement: '选择替换',
@@ -87,7 +90,7 @@ export const ROLE_TEXTS = {
     gemComposeTip: '合成后材料不可找回',
     gemComposeWarn: (qualityName: string) => `含${qualityName}宝石，合成后无法找回`,
     gemComposeChipCount: (count: number) => `×${count}`,
-    gemComposeCancel: '取消',
+    gemComposeCancel: COMMON_TEXTS.cancel,
     gemChanged: '宝石操作成功',
     gemFilter: '按装备部位筛选',
     gemFilterAll: '全部',
@@ -161,7 +164,7 @@ export const ROLE_TEXTS = {
 
     /** 尚未接的请求（明确提示，不静默失败）。 */
     offline: '网络未连接，请稍后再试',
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
 } as const;
 
 export type RoleTexts = typeof ROLE_TEXTS;

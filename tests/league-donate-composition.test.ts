@@ -92,8 +92,9 @@ function pageImports(): Record<string, unknown> {
         LeagueTexts: {
             fillLeagueText: (template: string, ...args: number[]) =>
                 template.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)])),
-            LEAGUE_DONATE_FREE_COUNT_TEMPLATE: '{0}/{1}',
-            LEAGUE_DONATE_TITLE: 'title',
+            LEAGUE_TEXTS: {
+                donate: { freeCountTemplate: '{0}/{1}', title: 'title' },
+            },
         },
         LeagueTable: { LEAGUE_COIN_RES_ID: 10 },
     };

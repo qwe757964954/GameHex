@@ -1,4 +1,5 @@
 import { visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { ZCCardType } from '../assets/script/app/card/CardLineupTypes';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -10,6 +11,7 @@ import * as levelAttr from '../assets/script/app/card/CardLevelAttr';
 import * as upgradeCost from '../assets/script/app/card/CardUpgradeCost';
 import * as lineupPower from '../assets/script/app/card/CardLineupPower';
 import * as skillList from '../assets/script/app/card/CardSkillList';
+import * as mineUpgrade from '../assets/script/app/card/CardMineUpgrade';
 import { resolveSelectedDeck } from '../assets/script/app/card/LineupPresets';
 import { readRefTable } from './helpers/ref-kvc';
 
@@ -28,13 +30,14 @@ test('真实详情仓库返回完整卡库与最新缓存等级，不借用卡�
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText;
     runInNewContext(code, { exports, console, require: name => {
-        if (name === './CardLineupDecks') return { loadPvpCatalogCards: async () => catalog, currentDeckBonuses: () => ({}) };
+        if (name === './CardLineupDecks') return { loadPvpCatalogCards: async () => catalog, loadMineLevelUpRows: async () => [], currentDeckBonuses: () => ({}) };
         if (name === './LineupSnapshot') return {
             readLineupSnapshot: (reader?: typeof owner) => reader?.serverId === owner.serverId && reader?.roleId === owner.roleId
                 ? { cards: [catalog[0]], levels: { '1': 4 }, power: 100 } : null,
         };
 
-        if (name === './CardLineupTypes') return { visibleLineupCards };
+        if (name === './CardLineupTypes') return { visibleLineupCards, ZCCardType };
+        if (name === './CardMineUpgrade') return mineUpgrade;
         if (name === './FormationService') return { resetFormationSession: () => {} };
         return {};
     } });
@@ -114,6 +117,7 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
         };
         if (name === './CardLineupDecks') return {
             currentDeckBonuses: () => ({}),
+            loadMineLevelUpRows: async () => [],
             loadPvpHeroLevelCaps: async () => new Map(),
             loadPvpCardRawRow: async (id: string) => cards.find(card => String(card.id) === id),
             loadPvpCardRawRows: async () => cards,
@@ -122,7 +126,8 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
             loadPvpUnitGrowthRows: () => growthRead ?? Promise.resolve(growth),
             loadArmySkillLevelUpRows: async () => [],
         };
-        if (name === './CardLineupTypes') return { visibleLineupCards };
+        if (name === './CardLineupTypes') return { visibleLineupCards, ZCCardType };
+        if (name === './CardMineUpgrade') return mineUpgrade;
         return {};
     } });
     const repository = new exports.RuntimeCardRepository();

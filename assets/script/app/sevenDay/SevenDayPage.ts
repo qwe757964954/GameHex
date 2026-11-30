@@ -27,6 +27,7 @@ import {
     taskStateOf
 } from './SevenDayTable';
 import type { SevenDayListRow } from './SevenDayTable';
+import type { SevenDayDay } from './SevenDayTypes';
 import { SEVEN_DAY_TEXTS } from './SevenDayTexts';
 
 const { ccclass, property } = _decorator;
@@ -72,17 +73,20 @@ export class SevenDayPage extends PopupBase {
     @property({ type: Label, tooltip: 'TimeLabel：剩余时间（`3天12时`）' })
     timeLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'DayBar：天数按钮栏（下面挂 7 个 SevenDayDayTab）' })
-    dayBar: Node = null!;
-
-    @property({ type: Node, tooltip: 'TabBar：页签栏（下面挂 3 个 SevenDayPageTab）' })
+    @property({ type: Node, tooltip: 'TabBar：页签栏（`pageTabs` 的父节点，`SHOW_PAGE_TAB_BAR` 关时整块隐藏）' })
     tabBar: Node = null!;
+
+    @property({ type: [SevenDayDayTab], tooltip: 'DayBar 下的 7 个天数按钮（按 Day1 → Day7 顺序拖进来）' })
+    dayTabs: SevenDayDayTab[] = [];
+
+    @property({ type: [SevenDayPageTab], tooltip: 'TabBar 下的页签（按 Tab1 → Tab3 顺序拖进来）' })
+    pageTabs: SevenDayPageTab[] = [];
+
+    @property({ type: [SevenDayPointBox], tooltip: 'BoxBar 下的 5 个积分宝箱（按 Box1 → Box5 顺序拖进来）' })
+    boxes: SevenDayPointBox[] = [];
 
     @property({ type: VirtualScrollView, tooltip: 'RowView：奖励行列表（自带虚拟列表 + Mask）' })
     rowList: VirtualScrollView = null!;
-
-    @property({ type: Node, tooltip: 'BoxBar：积分宝箱栏（下面挂 5 个 SevenDayPointBox）' })
-    boxBar: Node = null!;
 
     @property({ type: Label, tooltip: 'PointLabel：当前积分' })
     pointLabel: Label = null!;
@@ -140,29 +144,18 @@ export class SevenDayPage extends PopupBase {
 
     protected onInit(): void {
         this.hintIdleColor.set(this.hintLabel.color);
-        this.bindBlankContent();
 
-        const closeButton = this.closeButton.getComponent(Button);
-        closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        // 「点空白关闭」的内容区（`PopupBase.contentNodes`）在 prefab 上配好：
+        // CloseBtn / DayBar / TabBar / RowView / BoxBar。代码不再回填一份 ——
+        // 那样改结构要改两处，且代码里的那份会盖掉 Inspector 的配置。
+        this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
 
-        for (const tab of this.dayTabs) {
-            tab.node.on(Button.EventType.CLICK, () => this.onDayClick(tab));
-        }
-        for (const tab of this.pageTabs) {
-            tab.node.on(Button.EventType.CLICK, () => this.onPageTabClick(tab));
-        }
-        for (const box of this.boxes) {
-            box.boxButton.on(Button.EventType.CLICK, () => this.onBoxClick(box));
-        }
-    }
-
-    /**
-     * 全屏底图会盖满屏幕，必须声明交互节点为内容区，否则点空白无法关闭。
-     * 旧版 Cocos MCP 不支持写 `nodeArray`，所以没有在 prefab 的 Inspector 上配置。
-     */
-    private bindBlankContent(): void {
-        this.contentNodes = [this.closeButton, this.dayBar, this.tabBar, this.rowList.node, this.boxBar];
+        // 三个 item 组一律「一个具名方法管一组」：点的是谁由 item 自己在 prefab 上配的身份
+        // （`SevenDayDayTab.day` / `SevenDayPointBox.slot`）给出，不写闭包去捕获实例。
+        for (const tab of this.dayTabs) tab.node.on(Button.EventType.CLICK, this.onDayClick, this);
+        for (const tab of this.pageTabs) tab.node.on(Button.EventType.CLICK, this.onPageTabClick, this);
+        for (const box of this.boxes) box.boxButton.on(Button.EventType.CLICK, this.onBoxClick, this);
     }
 
     protected async onOpen(): Promise<void> {
@@ -265,17 +258,15 @@ export class SevenDayPage extends PopupBase {
     }
 
     private presentDayTabs(snapshot: ISevenDaySnapshot): void {
-        const tabs = this.dayTabs;
-        for (let index = 0; index < tabs.length; index++) {
-            const day = index + 1;
+        for (const tab of this.dayTabs) {
+            const day = tab.day;
             // 表里配了几天就显示几天（老端 `GetTaskMaxDay`）
             if (snapshot.taskMaxDay > 0 && day > snapshot.taskMaxDay) {
-                tabs[index].hide();
+                tab.hide();
                 continue;
             }
-            tabs[index].node.active = true;
-            tabs[index].render(
-                day,
+            tab.node.active = true;
+            tab.render(
                 dayLabelOf(day, SEVEN_DAY_TEXTS.dayPrefix, SEVEN_DAY_TEXTS.daySuffix),
                 isDayUnlocked(day, snapshot.curDay),
                 day === this.selectedDay,
@@ -404,19 +395,19 @@ export class SevenDayPage extends PopupBase {
     }
 
     private presentBoxes(snapshot: ISevenDaySnapshot, iconFrames: Map<number, SpriteFrame>): void {
-        const boxes = this.boxes;
-        for (let index = 0; index < boxes.length; index++) {
-            const row = snapshot.boxes[index];
+        for (const box of this.boxes) {
+            const slot = box.slot;
+            const row = snapshot.boxes[slot];
             if (!row) {
-                boxes[index].hide();
+                box.hide();
                 continue;
             }
-            boxes[index].node.active = true;
+            box.node.active = true;
             const state = boxStateOf(row, snapshot.state);
             const qualityFrame = this.qualityFrameOf(row.reward[0], snapshot, null);
-            boxes[index].render(
+            box.render(
                 row.point,
-                boxProgressOf(index, snapshot.boxes, snapshot.state.point),
+                boxProgressOf(slot, snapshot.boxes, snapshot.state.point),
                 state,
                 qualityFrame,
                 // 宝箱里的奖励物品（图一里三个宝箱都带物品图；老端 `com_goods` 就是干这个的）
@@ -444,10 +435,22 @@ export class SevenDayPage extends PopupBase {
         this.closeByButton();
     }
 
-    private onDayClick(tab: SevenDayDayTab): void {
+    /**
+     * 天球点击（7 个按钮共用这一个具名方法）。
+     *
+     * ⚠️ `Button.EventType.CLICK` 派发的第一个参数是 **Button 组件**，不是 `Event`
+     *    （引擎 `button.ts`：`this.node.emit(Button.EventType.CLICK, this)`）——
+     *    所以别去找 `event.currentTarget`。
+     */
+    private onDayClick(button: Button): void {
+        const tab = button.node.getComponent(SevenDayDayTab);
+        if (!tab) return;
+        this.selectDay(tab.day);
+    }
+
+    private selectDay(day: SevenDayDay): void {
         const snapshot = this.snapshot;
         if (!snapshot) return;
-        const day = this.dayTabs.indexOf(tab) + 1;
         if (!isDayUnlocked(day, snapshot.curDay)) {
             // 老端同：未解锁的天点了只提示，不切页（且要把选中态弹回原来那天）
             this.setHint(SEVEN_DAY_TEXTS.dayLocked);
@@ -462,18 +465,24 @@ export class SevenDayPage extends PopupBase {
         void this.present();
     }
 
-    private onPageTabClick(tab: SevenDayPageTab): void {
-        const name = tab.titleLabel.string;
+    private onPageTabClick(button: Button): void {
+        const tab = button.node.getComponent(SevenDayPageTab);
+        if (!tab) return;
+        const name = tab.typeName;
         if (name.length === 0 || name === this.selectedTab) return;
         this.selectedTab = name;
         void this.present();
     }
 
-    private async onBoxClick(box: SevenDayPointBox): Promise<void> {
+    private async onBoxClick(button: Button): Promise<void> {
+        // 宝箱的 Button 挂在 `BoxBtn` 子节点上，按「哪个按钮节点属于哪个宝箱」反查实例
+        // （`boxButton` 是 prefab 上绑好的引用，比赌父子层级稳）。
+        const box = this.boxes.find((entry) => entry.boxButton === button.node);
+        if (!box) return;
+
         const snapshot = this.snapshot;
         if (this.busy || !snapshot) return;
-        const index = this.boxes.indexOf(box);
-        const row = snapshot.boxes[index];
+        const row = snapshot.boxes[box.slot];
         if (!row) return;
 
         // 只有「可领取」才发请求；未开启 / 已领取都只提示（老端：可领取时领，否则弹奖励预览）
@@ -625,27 +634,6 @@ export class SevenDayPage extends PopupBase {
     private setHint(text: string, error: boolean = false): void {
         this.hintLabel.string = text;
         this.hintLabel.color = error ? this.hintErrorColor : this.hintIdleColor;
-    }
-
-    /** 天数按钮（按 x 从左到右 —— `_children` 顺序 ≠ 视觉顺序）。 */
-    private get dayTabs(): SevenDayDayTab[] {
-        return this.dayBar.getComponentsInChildren(SevenDayDayTab)
-            .slice()
-            .sort((a, b) => a.node.position.x - b.node.position.x || a.node.position.y - b.node.position.y);
-    }
-
-    /** 页签（按 x 排序）。 */
-    private get pageTabs(): SevenDayPageTab[] {
-        return this.tabBar.getComponentsInChildren(SevenDayPageTab)
-            .slice()
-            .sort((a, b) => a.node.position.x - b.node.position.x);
-    }
-
-    /** 宝箱（按**视觉从左到右**排；FGUI 的 list_box 是 `renderOrder="descent"`，节点序是从右往左）。 */
-    private get boxes(): SevenDayPointBox[] {
-        return this.boxBar.getComponentsInChildren(SevenDayPointBox)
-            .slice()
-            .sort((a, b) => a.node.position.x - b.node.position.x);
     }
 
     /** 关闭后使所有在途结果失效：`isPopupOpen` 立即转 false。 */

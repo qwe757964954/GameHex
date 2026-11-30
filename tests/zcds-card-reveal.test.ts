@@ -20,7 +20,7 @@ import { assetPath } from './helpers/asset-paths';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, any>;
 
-const PREFAB_PATH = assetPath('ui/game/ZCGameCardReveal.prefab');
+const PREFAB_PATH = assetPath('ui/ZCGameCardReveal.prefab');
 const VIEW_PATH = 'assets/script/app/zcds/view/ZCCardRevealView.ts';
 
 /** `ZCCardRevealView` 的压缩 cid（= `.ts.meta` 的 uuid 经 compressUuid）。 */

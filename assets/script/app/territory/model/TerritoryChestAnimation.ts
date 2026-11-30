@@ -1,5 +1,5 @@
 /**
- * 章节宝箱开箱的时间轴（纯函数，零 cc），三档共用一套骨架。
+ * 章节宝箱开箱的时间轴（纯函数采样），三档共用一套骨架。
  *
  * 按 `docs/章节地图动画实现规格.md` §3 将逐帧拆解落成时间轴与参数表，视图只负责每帧写节点。
  * 节点池化复用，因此不用 tween；节点回收时把 elapsed 置 -1。
@@ -9,9 +9,9 @@
  * 白光爆点已移除，开箱亮度由放射光条、箱口光晕与星光承担。
  */
 
+import { easing } from 'cc';
 import { TERRITORY_CHEST_TIER, type TerritoryChestTier } from './TerritoryChestTier';
 import { hashNoise01 as chestNoise } from '../../../core/math/DeterministicNoise';
-import { easeOutCubic } from '../../../core/math/Easing';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
 /**
@@ -562,11 +562,6 @@ function phase(t: number, start: number, seconds: number): number | null {
     return local < 0 ? 0 : local;
 }
 
-function easeInQuad(p: number): number {
-    const x = clamp01(p);
-    return x * x;
-}
-
 /**
  * `SpringPop` —— `0 → overshoot → 1`（规格 §0.1「scale 0→1.15→1.0，0.25s」）。
  *
@@ -578,8 +573,8 @@ function easeInQuad(p: number): number {
 function springPop(p: number, overshoot: number): number {
     const x = clamp01(p);
     const rise = 0.65;
-    if (x < rise) return overshoot * easeOutCubic(x / rise);
-    return overshoot + (1 - overshoot) * easeOutCubic((x - rise) / (1 - rise));
+    if (x < rise) return overshoot * easing.cubicOut(x / rise);
+    return overshoot + (1 - overshoot) * easing.cubicOut((x - rise) / (1 - rise));
 }
 
 // ============================================================
@@ -621,7 +616,7 @@ export function territoryChestBodyFx(spec: ITerritoryChestSpec, t: number): ITer
     const charge = phase(t, spec.chargeStart, spec.chargeSeconds);
     if (charge !== null && charge < 1) {
         // 蓄力：先压/浮到极值再回位（`sin(π·p)` 一个完整来回，两端都是 0）
-        const swing = Math.sin(Math.PI * charge);
+        const swing = easing.sineOut(2 * charge);
         offsetY = spec.chargeFloatPx * swing;
         scaleY = 1 + (spec.chargeSquashY - 1) * swing;
     }
@@ -671,7 +666,7 @@ export function territoryChestTailFade(spec: ITerritoryChestSpec, t: number): nu
     if (t <= start) return 1;
     if (t >= end) return 0;
     const p = (t - start) / seconds;
-    return 1 - p * p * p;
+    return 1 - easing.cubicIn(p);
 }
 
 // ============================================================
@@ -691,32 +686,32 @@ export interface ITerritoryChestRayFx {
 export function territoryChestRayFx(spec: ITerritoryChestSpec, t: number): ITerritoryChestRayFx | null {
     const local = phase(t, spec.rayStart, spec.raySeconds);
     if (local === null) return null;
-    const eased = easeOutCubic(local);
+    const eased = easing.cubicOut(local);
     return { scale: 0.5 + 0.9 * eased, alpha: 0.9 * (1 - eased) };
 }
 
 /**
  * 光柱的强度（`0` = 不画）；**只有中档有**（`beamSeconds = 0` ⇒ 恒 `null`）。
  *
- * 三段：劈下（`0 → 0.9`，`EaseInQuad`）→ 持续照射（±15% 呼吸）→ 快速淡出。
+ * 三段：劈下（`0 → 0.9`，`quadIn`）→ 持续照射（±15% 呼吸）→ 快速淡出。
  */
 export function territoryChestBeamAlpha(spec: ITerritoryChestSpec, t: number): number | null {
     if (!(spec.beamDownSeconds > 0)) return null;
     if (t < spec.beamStart) return 0;
     const down = phase(t, spec.beamStart, spec.beamDownSeconds);
     const holdStart = spec.beamStart + spec.beamDownSeconds;
-    if (down !== null && down < 1) return 0.9 * easeInQuad(down);
+    if (down !== null && down < 1) return 0.9 * easing.quadIn(down);
     const holdEnd = holdStart + spec.beamHoldSeconds;
     if (t < holdEnd) {
         // 呼吸：强度 ±15%，周期 0.25s（规格「光束做明暗呼吸」）。
-        const breathe = Math.sin((t - holdStart) / 0.25 * Math.PI * 2);
+        const breathe = easing.sineOut(4 * (t - holdStart) / 0.25);
         // 夹到 1：呼吸峰值 0.9×1.15 = 1.035，超过 1 的 alpha 没有意义（视图还得再夹一次）。
         return Math.min(1, 0.9 * (1 + 0.15 * breathe));
     }
     const fade = phase(t, holdEnd, spec.beamFadeSeconds);
     // 淡出段走完 ⇒ **归零**（不是留一个底噪）：光柱必须干净消失，否则收尾那一帧还挂着一道白。
     if (fade === null) return 0;
-    return 0.9 * (1 - easeOutCubic(fade));
+    return 0.9 * (1 - easing.cubicOut(fade));
 }
 
 /** 彩虹光束的强度与转角（度）；**只有强档有**，弱/中档恒 `null`。 */
@@ -790,12 +785,12 @@ export function territoryChestCameraFx(
     if (zoom !== 1 && spec.cameraInSeconds > 0) {
         const zoomIn = phase(t, spec.cameraInStart, spec.cameraInSeconds);
         if (zoomIn !== null && t < spec.cameraOutStart) {
-            scale = 1 + (zoom - 1) * easeOutCubic(zoomIn);
+            scale = 1 + (zoom - 1) * easing.cubicOut(zoomIn);
         } else {
             const zoomOut = phase(t, spec.cameraOutStart, spec.cameraOutSeconds);
             scale = zoomOut === null
                 ? 1
-                : zoom + (1 - zoom) * easeInQuad(zoomOut);
+                : zoom + (1 - zoom) * easing.quadIn(zoomOut);
         }
     }
 
@@ -918,8 +913,8 @@ export function territoryChestStarFx(
     const theta = chestNoise(seed, index, 7) * Math.PI * 2;
     const speed = TERRITORY_CHEST_STAR_SPEED_MIN
         + chestNoise(seed, index, 8) * (TERRITORY_CHEST_STAR_SPEED_MAX - TERRITORY_CHEST_STAR_SPEED_MIN);
-    // 匀速 + 轻微阻尼（`local^0.85`），读作「扩散后停住慢慢飘」
-    const distance = speed * Math.pow(local, 0.85);
+    // 星光以固定速度扩散，寿命末段淡出。
+    const distance = speed * easing.linear(local);
     const fadeStart = life - 0.6;
     return {
         x: Math.cos(theta) * distance,
@@ -966,9 +961,9 @@ export function territoryChestFlyFx(
     const progress = local / spec.flySeconds;
     // 端点用容差判（见 `PHASE_EPSILON`）：窗口末帧不该再返回一个 `opacity≈1e-15` 的残影。
     if (local < 0 || progress >= 1 - PHASE_EPSILON) return null;
-    const scale = progress < 0.88 ? 1 : 1 + (0.3 - 1) * easeOutCubic((progress - 0.88) / 0.12);
+    const scale = progress < 0.88 ? 1 : 1 + (0.3 - 1) * easing.cubicOut((progress - 0.88) / 0.12);
     return {
-        progress: easeOutCubic(progress),
+        progress: easing.cubicOut(progress),
         scale,
         opacity: progress < 0.92 ? 1 : Math.max(0, 1 - (progress - 0.92) / 0.08),
         arcRatio: TERRITORY_CHEST_FLY_ARC_RATIO,

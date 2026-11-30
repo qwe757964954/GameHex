@@ -39,22 +39,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { LEAGUE_ART_ROOT } from '../assets/script/app/ArtPaths';
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
-    LEAGUE_ART_BANNER_BASE,
-    LEAGUE_ART_BANNER_FRAME,
-    LEAGUE_ART_BG,
-    LEAGUE_ART_BTN_BLUE,
-    LEAGUE_ART_BTN_BROWN,
-    LEAGUE_ART_BTN_RED,
-    LEAGUE_ART_BTN_TITLE,
-    LEAGUE_ART_HELP,
-    LEAGUE_ART_INFO_BG,
-    LEAGUE_ART_SLICED,
-    LEAGUE_BANNER_COLOR_COUNT,
-    LEAGUE_BANNER_COLORS,
-    LEAGUE_BANNER_DEFAULT_COLOR,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
+    LEAGUE_HALL_ART,
+    LEAGUE_MAIN_ART,
     leagueBannerArt,
     leagueBannerColorName,
     leagueButtonArt,
@@ -71,7 +59,7 @@ import {
     leagueEntranceByNode,
     pendingLeagueEntrances,
 } from '../assets/script/app/league/LeagueTable';
-import { LEAGUE_TIP_LOADING, LEAGUE_TIP_NOT_OPEN } from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { assetExists, assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -208,47 +196,47 @@ test('A9 hasLeagueDiscountRedDot = 老端 hasDiscountRD()（todayBargainTimes < 
 
 test('B1 图目录与主页用图的图名（FGUI 原名，只在磁盘上核对得到）', () => {
     assert.equal(LEAGUE_ART_ROOT, 'image/league');
-    assert.equal(LEAGUE_ART_BG, 'lm_bg01');
-    assert.equal(LEAGUE_ART_INFO_BG, 'lm_pic10');
-    assert.equal(LEAGUE_ART_BANNER_FRAME, 'img_Qizhi_02');
-    assert.equal(LEAGUE_ART_BANNER_BASE, 'icon_lm07');
-    assert.equal(LEAGUE_ART_HELP, 'zx_btn01');
+    assert.equal(LEAGUE_MAIN_ART.bg, 'lm_bg01');
+    assert.equal(LEAGUE_MAIN_ART.infoBg, 'lm_pic10');
+    assert.equal(LEAGUE_MAIN_ART.bannerFrame, 'img_Qizhi_02');
+    assert.equal(LEAGUE_MAIN_ART.bannerBase, 'icon_lm07');
+    assert.equal(LEAGUE_MAIN_ART.help, 'zx_btn01');
     // 背景实际落地是 jpg（`lm_bg01.jpg`）—— 取图走 `loadArt(name, root)`，不带扩展名
-    assert.ok(existsSync(assetPath(`${LEAGUE_ART_ROOT}/${LEAGUE_ART_BG}.jpg`)), 'lm_bg01.jpg 不在磁盘上');
+    assert.ok(existsSync(assetPath(`${LEAGUE_ART_ROOT}/${LEAGUE_MAIN_ART.bg}.jpg`)), 'lm_bg01.jpg 不在磁盘上');
 });
 
 test('B2 按钮底图按颜色语义取，棕是三种入口共用的那一张', () => {
-    assert.equal(leagueButtonArt('title'), LEAGUE_ART_BTN_TITLE);
-    assert.equal(leagueButtonArt('red'), LEAGUE_ART_BTN_RED);
-    assert.equal(leagueButtonArt('brown'), LEAGUE_ART_BTN_BROWN);
-    assert.equal(leagueButtonArt('blue'), LEAGUE_ART_BTN_BLUE);
-    assert.equal(LEAGUE_ART_BTN_RED, 'TY_btn17');
-    assert.equal(LEAGUE_ART_BTN_BROWN, 'TY_btn18');
-    assert.equal(LEAGUE_ART_BTN_BLUE, 'TY_btn19');
-    assert.equal(LEAGUE_ART_BTN_TITLE, 'title_btn');
+    assert.equal(leagueButtonArt('title'), LEAGUE_MAIN_ART.btnTitle);
+    assert.equal(leagueButtonArt('red'), LEAGUE_MAIN_ART.btnRed);
+    assert.equal(leagueButtonArt('brown'), LEAGUE_MAIN_ART.btnBrown);
+    assert.equal(leagueButtonArt('blue'), LEAGUE_MAIN_ART.btnBlue);
+    assert.equal(LEAGUE_MAIN_ART.btnRed, 'TY_btn17');
+    assert.equal(LEAGUE_MAIN_ART.btnBrown, 'TY_btn18');
+    assert.equal(LEAGUE_MAIN_ART.btnBlue, 'TY_btn19');
+    assert.equal(LEAGUE_MAIN_ART.btnTitle, 'title_btn');
     // 三种颜色必须是三张不同的图（写错就整排按钮一个色，且不报错）
-    assert.equal(new Set([LEAGUE_ART_BTN_RED, LEAGUE_ART_BTN_BROWN, LEAGUE_ART_BTN_BLUE, LEAGUE_ART_BTN_TITLE]).size, 4);
+    assert.equal(new Set([LEAGUE_MAIN_ART.btnRed, LEAGUE_MAIN_ART.btnBrown, LEAGUE_MAIN_ART.btnBlue, LEAGUE_MAIN_ART.btnTitle]).size, 4);
 });
 
 test('B3 旗帜 8 色：图名顺序与颜色名顺序**不一致**（照 gearIcon 的 values 回查得到）', () => {
-    assert.equal(LEAGUE_BANNER_COLOR_COUNT, 8);
+    assert.equal(LEAGUE_MAIN_ART.bannerColorCount, 8);
     assert.deepEqual(
-        LEAGUE_BANNER_COLORS.map((c) => c.name),
+        LEAGUE_MAIN_ART.bannerColors.map((c) => c.name),
         ['绿', '蓝', '紫', '红', '橙', '黄', '金', '青'],
     );
     assert.deepEqual(
-        LEAGUE_BANNER_COLORS.map((c) => c.art),
+        LEAGUE_MAIN_ART.bannerColors.map((c) => c.art),
         ['img_Qizhi_06', 'img_Qizhi_11', 'img_Qizhi_07', 'img_Qizhi_08', 'img_Qizhi_09', 'img_Qizhi_05', 'img_Qizhi_10', 'img_Qizhi_04'],
     );
     // 8 张图名必须互不相同（重复 = 两个颜色长得一样）
-    assert.equal(new Set(LEAGUE_BANNER_COLORS.map((c) => c.art)).size, 8);
+    assert.equal(new Set(LEAGUE_MAIN_ART.bannerColors.map((c) => c.art)).size, 8);
     // 绿排第 0、图名是 06（不是 01）—— 「按直觉排」的典型陷阱
-    assert.equal(LEAGUE_BANNER_COLORS[0]!.art, 'img_Qizhi_06');
+    assert.equal(LEAGUE_MAIN_ART.bannerColors[0]!.art, 'img_Qizhi_06');
 });
 
 test('B4 默认色 = 第 1 页（绿），与 prefab 里 ColorIcon 的静态图一致', () => {
-    assert.equal(LEAGUE_BANNER_DEFAULT_COLOR, 0);
-    assert.equal(leagueBannerArt(LEAGUE_BANNER_DEFAULT_COLOR), 'img_Qizhi_06');
+    assert.equal(LEAGUE_MAIN_ART.bannerDefaultColor, 0);
+    assert.equal(leagueBannerArt(LEAGUE_MAIN_ART.bannerDefaultColor), 'img_Qizhi_06');
 });
 
 test('B5 leagueBannerArt / leagueBannerColorName 越界**就地夹取**（服务端下发裸数字，别把界面打崩）', () => {
@@ -269,17 +257,17 @@ test('B6 主页用到的图**都不是九宫格**（FGUI 里没标 scale="9grid"
     //    所以这里不能再断言「集合为空」，改成「主页这批图一张都不许进集合」——
     //    守卫的意图（主页的图在 FGUI 里都没标 9grid）原样保留。
     const homeArts = [
-        LEAGUE_ART_BG, LEAGUE_ART_INFO_BG, LEAGUE_ART_BANNER_FRAME, LEAGUE_ART_BANNER_BASE,
-        LEAGUE_ART_HELP, LEAGUE_ART_BTN_RED, LEAGUE_ART_BTN_BROWN, LEAGUE_ART_BTN_BLUE, LEAGUE_ART_BTN_TITLE,
-        ...LEAGUE_BANNER_COLORS.map((c) => c.art),
+        LEAGUE_MAIN_ART.bg, LEAGUE_MAIN_ART.infoBg, LEAGUE_MAIN_ART.bannerFrame, LEAGUE_MAIN_ART.bannerBase,
+        LEAGUE_MAIN_ART.help, LEAGUE_MAIN_ART.btnRed, LEAGUE_MAIN_ART.btnBrown, LEAGUE_MAIN_ART.btnBlue, LEAGUE_MAIN_ART.btnTitle,
+        ...LEAGUE_MAIN_ART.bannerColors.map((c) => c.art),
     ];
     for (const art of homeArts) {
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SIMPLE, `${art} 应为 SIMPLE`);
-        assert.ok(!LEAGUE_ART_SLICED.has(art), `${art} 是主页用图，不该被加进九宫格集`);
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应为 SIMPLE`);
+        assert.ok(!LEAGUE_HALL_ART.sliced.has(art), `${art} 是主页用图，不该被加进九宫格集`);
     }
-    assert.equal(leagueSpriteType('不存在的图'), LEAGUE_SPRITE_SIMPLE, '认不出的一律 SIMPLE，别猜九宫格');
-    assert.equal(LEAGUE_SPRITE_SIMPLE, 0);
-    assert.equal(LEAGUE_SPRITE_SLICED, 1);
+    assert.equal(leagueSpriteType('不存在的图'), COMMON_SPRITE_TYPE.SIMPLE, '认不出的一律 SIMPLE，别猜九宫格');
+    assert.equal(COMMON_SPRITE_TYPE.SIMPLE, 0);
+    assert.equal(COMMON_SPRITE_TYPE.SLICED, 1);
 });
 
 // ============================================================
@@ -513,7 +501,7 @@ test('C8 Sprite 口径：全部 sizeMode=CUSTOM(0) / _type=SIMPLE(0)', () => {
         if (!sprite) continue;
         seen += 1;
         assert.equal(sprite._sizeMode, 0, `${node._name} 的 sizeMode 必须是 CUSTOM(0)，否则 contentSize 被回写`);
-        assert.equal(sprite._type, LEAGUE_SPRITE_SIMPLE, `${node._name} 的 _type 应为 SIMPLE(0)（主页无九宫格）`);
+        assert.equal(sprite._type, COMMON_SPRITE_TYPE.SIMPLE, `${node._name} 的 _type 应为 SIMPLE(0)（主页无九宫格）`);
         const sf = sprite._spriteFrame as { __uuid__?: string } | null;
         assert.ok(sf && sf.__uuid__, `${node._name} 没有 spriteFrame`);
         assert.ok(String(sf!.__uuid__).endsWith('@f9941'), `${node._name} 的 spriteFrame 必须带 @f9941 子资源后缀`);
@@ -683,7 +671,7 @@ test('D4 LeaguePage 的 onLoad 真的接了入口 / 信息条 / 旗面（源码�
         assert.ok(code.includes(call), `onLoad 里应调用 ${call}`);
     }
     // 未落地的入口必须走「提示未开放」，不许静默吞掉
-    assert.ok(code.includes('LEAGUE_TIP_NOT_OPEN'), '未落地入口必须提示，不许静默');
+    assert.ok(code.includes('LEAGUE_TEXTS.tip.notOpen'), '未落地入口必须提示，不许静默');
     assert.ok(code.includes('landed'), '必须按 entrance.landed 分流');
 });
 
@@ -728,7 +716,7 @@ test('D6 LeaguePage 入口分发：五个已落地面板各开一个 + default �
     }
     // 未落地那一条（联合战线 P6）必须落到 default 的「未开放」提示
     // （default 到提示之间隔着两行注释 + 一条 console.warn，故窗口放宽到 600 字）
-    assert.ok(/default:[\s\S]{0,600}LEAGUE_TIP_NOT_OPEN/.test(code), 'default 分支必须提示未开放');
+    assert.ok(/default:[\s\S]{0,600}LEAGUE_TEXTS\.tip\.notOpen/.test(code), 'default 分支必须提示未开放');
 });
 
 test('D7 LeagueRepository.loadLeagueEntryRedDots：接口 + 实现都在，且带「已入盟」这道闸', () => {
@@ -750,8 +738,8 @@ test('D7 LeagueRepository.loadLeagueEntryRedDots：接口 + 实现都在，且�
 // ============================================================
 
 test('E1 文案常量（页面类里不出现中文字面量）', () => {
-    assert.equal(LEAGUE_TIP_NOT_OPEN, '该功能尚未开放，敬请期待');
-    assert.equal(LEAGUE_TIP_LOADING, '联盟数据加载中，请稍候');
+    assert.equal(LEAGUE_TEXTS.tip.notOpen, '该功能尚未开放，敬请期待');
+    assert.equal(LEAGUE_TEXTS.tip.loading, '联盟数据加载中，请稍候');
     const page = readFileSync(LEAGUE_PAGE_TS, 'utf8');
     // 页面类里不允许出现这两条中文（必须从 LeagueTexts 取）
     assert.ok(!page.includes('该功能尚未开放'), '页面类里不要写死提示文案');

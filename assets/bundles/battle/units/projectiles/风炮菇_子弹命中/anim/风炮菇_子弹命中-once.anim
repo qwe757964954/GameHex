@@ -1,0 +1,103 @@
+{
+  "__type__": "cc.AnimationClip",
+  "_name": "风炮菇_子弹命中-once",
+  "_objFlags": 0,
+  "_native": "",
+  "sample": 28,
+  "speed": 1,
+  "wrapMode": 1,
+  "events": [],
+  "_duration": 0.4285714286,
+  "_keys": [],
+  "_stepness": 0,
+  "curveDatas": {},
+  "_curves": [],
+  "_commonTargets": [],
+  "_hash": 0,
+  "_tracks": [
+    {
+      "__type__": "cc.animation.ObjectTrack",
+      "_binding": {
+        "__type__": "cc.animation.TrackBinding",
+        "path": {
+          "__type__": "cc.animation.TrackPath",
+          "_paths": [
+            {
+              "__type__": "cc.animation.ComponentPath",
+              "component": "cc.Sprite"
+            },
+            "spriteFrame"
+          ]
+        },
+        "proxy": null
+      },
+      "_channel": {
+        "__type__": "cc.animation.Channel",
+        "_curve": {
+          "__type__": "cc.ObjectCurve",
+          "_times": [
+            0.0,
+            0.0357142857,
+            0.0714285714,
+            0.1071428571,
+            0.1428571429,
+            0.1785714286,
+            0.2142857143,
+            0.25,
+            0.2857142857,
+            0.3214285714,
+            0.3571428571,
+            0.3928571429
+          ],
+          "_values": [
+            {
+              "__uuid__": "a1d72aff-f50b-4dae-8d6d-1b25483f5d6d@f9941"
+            },
+            {
+              "__uuid__": "07d9c84d-7342-4e7f-a710-23710d76159c@f9941"
+            },
+            {
+              "__uuid__": "2edf17ed-4f34-4c4d-ba09-4fb3ef0b3035@f9941"
+            },
+            {
+              "__uuid__": "03ca12bd-514c-420f-89f0-b68ac3414055@f9941"
+            },
+            {
+              "__uuid__": "4613f62a-02b3-4a1f-b6e4-b6502128959a@f9941"
+            },
+            {
+              "__uuid__": "a358398d-3e0b-458f-a331-812d550c729a@f9941"
+            },
+            {
+              "__uuid__": "efdb0c4c-9726-4a3a-97de-985122b342a4@f9941"
+            },
+            {
+              "__uuid__": "758e61c2-52e5-469b-a918-343c983b4069@f9941"
+            },
+            {
+              "__uuid__": "04f4e572-3af6-4f38-aece-da5342b04f59@f9941"
+            },
+            {
+              "__uuid__": "558cdafc-7095-4482-8e96-05c113d6e6a5@f9941"
+            },
+            {
+              "__uuid__": "8ad4bd07-955f-410d-ac63-447e99c1927c@f9941"
+            },
+            {
+              "__uuid__": "d55af886-0b15-49b4-b034-aa4f21d5a03a@f9941"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "_exoticAnimation": null,
+  "_events": [],
+  "_embeddedPlayers": [],
+  "_additiveSettings": {
+    "__type__": "cc.AnimationClipAdditiveSettings",
+    "enabled": false,
+    "refClip": null
+  },
+  "_auxiliaryCurveEntries": []
+}

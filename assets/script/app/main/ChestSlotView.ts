@@ -6,14 +6,8 @@ import { ChestSlotAction, ChestSlotState, IChestSlotData, chestActionCaption } f
 const { ccclass, property } = _decorator;
 
 /**
- * 宝箱**单格**（`ui/main/ChestSlot.prefab`）。
- *
- * 两种形态共用一套节点，靠显隐切：
- * | | 宝箱态（Counting / Ready） | 空槽态（Empty） |
- * |---|---|---|
- * | Card | 蓝 / 金卡 | 空槽卡 |
- * | Box / NameLabel / Timer | 显示 | 隐藏 |
- * | EmptyLabel / Cost | 隐藏 | 显示 |
+ * 宝箱单格（`ui/main/ChestSlot.prefab`）：宝箱态（Counting / Ready）与空槽态（Empty）共用节点、靠显隐切。
+ * 宝箱态显示 Card / Box / NameLabel / Timer；空槽态显示 EmptyLabel / Cost。
  */
 @ccclass('ChestSlotView')
 export class ChestSlotView extends Component {
@@ -79,7 +73,7 @@ export class ChestSlotView extends Component {
 
     /** 本格在界面数组里的下标（点击时随事件回传；服务端 `item.index` 是 1~4，不是它）。 */
     private dataIndex = -1;
-    /** 这一格现在能不能点。**门闩用布尔字段**，不拿「回调有没有值」当门闩（规范 §2.1）。 */
+    /** 这一格现在能不能点（门闩用布尔字段，不拿「回调有没有值」当门闩）。 */
     private actionEnabled = false;
     /** 时间文本的测量上限：来自 prefab 的 UITransform。 */
     private timeTextMaxWidth = 0;
@@ -107,26 +101,21 @@ export class ChestSlotView extends Component {
         this.captureLayoutBaseline();
         // cc.Button 会停止触摸事件冒泡，必须监听实际按钮的 CLICK。
         this.btn.node.on(Button.EventType.CLICK, this.handleAction, this);
-        // 🔴 2026-11-09 用户：「点击整个宝箱都会打开宝箱详情弹窗」——
-        //    格子根节点也挂了一颗 `cc.Button`（`transition = NONE`、`target = null`，见 prefab），
-        //    点卡面 / 宝箱图 / 名字任意处都算一次。里面那颗 Btn 会吞掉自己的点击（Button 停冒泡）
-        //    ⇒ 同一次点击不会触发两遍。
+        // 格子根节点也挂 `cc.Button`（NONE、target=null）：点卡面 / 宝箱图 / 名字都算一次。
+        // 里面那颗 Btn 会吞掉自己的 CLICK（Button 停冒泡），同一次点击不会触发两遍。
         this.node.on(Button.EventType.CLICK, this.handleAction, this);
     }
 
     /**
-     * 从 prefab 抓一次基准几何：时钟 / 文字的原点、文本测量上限、按钮字宽。
+     * 从 prefab 抓一次基准几何：时钟 / 文字原点、文本测量上限、按钮字宽。
      *
-     * 🔴 **不能只在 `onLoad` 里抓**（2026-11-23 用户：「出现时间进度条时，时钟 icon 移动到进度条的
-     *    左侧，进度上展示具体的时间倒计时」）。`ChestBar` 在 `ArenaRoot.prefab` 上是 `active=false`，
-     *    而宿主 `MainPage.start()` 会先 `renderChests(空槽)` 走一遍 `render()` —— 那一帧槽位还没激活、
-     *    `onLoad` 没跑，基准全是 0；而这一帧又会把时钟 / 文字摆到 `x=0`、把文本 UITransform 改成
-     *    `0×0`。等 `onLoad` 真正执行时读到的已经是**被自己改坏的值** ⇒ `clockBaseX = 0`、
-     *    `timeTextMaxWidth/Height = 0` 永久生效：倒计时态画成「时钟压在进度条中间、进度条上没有
-     *    倒计时文字」，且再也不会自愈（每秒重绘读的还是这份坏基准）。
+     * 不能只在 `onLoad` 里抓：`ChestBar` 在 prefab 上 `active=false`，而宿主 `MainPage.start()`
+     * 先 `renderChests(空槽)` 跑一遍 `render()` —— 那帧槽位未激活、`onLoad` 没跑，基准全 0，
+     * 却又把节点摆到 `x=0`、把文本框改成 `0×0`；等 `onLoad` 执行时读到的是被自己改坏的值，
+     * 倒计时排版永久错误且不自愈。
      *
-     * 所以改成「第一次 `render()` 之前抓」：`render` 是本组件唯一会动这几个节点的地方，
-     * 抓完置 `layoutCaptured`，`onLoad` 再调一次是空操作；refs 没绑（测试桩）就跳过、不置位。
+     * 所以在第一次 `render()` 之前抓：`render` 是唯一会动这几个节点的地方；抓完置 `layoutCaptured`，
+     * `onLoad` 再调一次是空操作；refs 没绑（测试桩）就跳过、不置位。
      */
     private captureLayoutBaseline(): void {
         if (this.layoutCaptured) return;
@@ -147,7 +136,7 @@ export class ChestSlotView extends Component {
 
     /** 全量赋值；空槽仅在被宝箱栏选为战斗入口时显示按钮及消耗。 */
     render(data: IChestSlotData, showBattleEntry = true, dataIndex = -1): void {
-        // 🔴 必须早于下面任何一次 `setPosition` / `setContentSize`（见 `captureLayoutBaseline`）。
+        // 必须早于下面任何一次 `setPosition` / `setContentSize`（见 `captureLayoutBaseline`）。
         this.captureLayoutBaseline();
         const empty = data.state === ChestSlotState.Empty;
         const isUnactivated = data.action === ChestSlotAction.Activate;
@@ -162,7 +151,6 @@ export class ChestSlotView extends Component {
         const btnFrame = ChestSlotView.buttonFrame(data.action);
         if (btnFrame) this.btn.spriteFrame = btnFrame;
 
-        // 显隐
         this.box.node.active = !empty;
         this.nameLabel.node.active = !empty;
         this.timer.active = !empty && (isUnactivated || isCounting);
@@ -175,7 +163,6 @@ export class ChestSlotView extends Component {
         this.emptyLabel.node.active = empty;
         this.cost.active = empty && showBattleEntry && data.cost > 0;
 
-        // 文案
         if (!empty) this.nameLabel.string = data.name;
         this.costLabel.string = String(data.cost);
         this.btnLabel.string = ChestSlotView.actionText(data);
@@ -199,13 +186,11 @@ export class ChestSlotView extends Component {
             }
             this.timeText.overflow = Label.Overflow.SHRINK;
             this.timeTextTransform.setContentSize(textWidth, this.timeTextMaxHeight);
-            // 两种排版，**时钟位置都由字宽 / prefab 决定，不写死第三个数**：
-            //  · 等待态（没有胶囊）：只有「时钟 + 时长」，按本帧真实字宽整体居中；
-            //  · 倒计时态（胶囊出现）：时钟回到 prefab 的 `clockBaseX` —— 那一格必须落在
-            //    胶囊**左侧**（2026-11-23 用户：「时间 icon 应该在进度条的左侧位置」）。
-            //    prefab 的口径：时钟右沿 `-49.5` / 胶囊左沿 `-45.5`，留 4px 缝；
-            //    「时钟 26 + 缝 4 + 胶囊 121」正好 151，与卡面同宽、整组以 0 居中。
-            //    改这三个数里任意一个都要重算整组，`tests/chest-bar.test.ts` C7 会挡。
+            // 两种排版，时钟位置都由字宽 / prefab 决定，不写死第三个数：
+            // · 等待态（无胶囊）：时钟 + 时长按本帧真实字宽整体居中；
+            // · 倒计时态（有胶囊）：时钟回到 `clockBaseX`，落在胶囊左侧。
+            // prefab 口径：时钟右沿 -49.5 / 胶囊左沿 -45.5，留 4px 缝；26 + 4 + 121 = 151，与卡面同宽、以 0 居中。
+            // 改这三个数任一都要重算整组，`tests/chest-bar.test.ts` C7 会挡。
             this.clock.setPosition(
                 isCounting ? this.clockBaseX : -(textWidth + this.timerGap) / 2, 0, 0);
             this.timeText.node.setPosition(
@@ -214,15 +199,11 @@ export class ChestSlotView extends Component {
     }
 
     /**
-     * 按钮文案的落点：加速态要和左边的视频图标拼成**一组整体居中**。
+     * 按钮文案落点：加速态要和左侧视频图标拼成一组整体居中。
      *
-     * 🔴 2026-11-09：文案从「-30分钟」(5 字) 缩成「加速」(2 字)，而老口径是写死的 `x = 16`
-     * —— 那是给 5 字配的。文字一短、图标还钉在 `-43`，中间会空出 20 多像素，读起来像两个
-     * 不相干的东西。所以改成「图标 + 间隔 + 文字」整体居中。
-     *
-     * 字宽按 `字数 × fontSize` 估（CJK 就是这么宽），**不去开关 `Overflow` 量真宽**：
-     * 那一下会把 Label 的 `UITransform` 一起改成文字尺寸，SHRINK 的框就永久变窄，
-     * 之后再画「开始战斗」(4 字) 会被挤成小字 —— 这套只用来摆位置，差一两像素看不出来。
+     * 老口径写死 `x = 16` 是配「-30分钟」5 字的；文案缩成「加速」后图标仍钉在 -43，
+     * 中间会空出 20 多像素。所以按「图标 + 间隔 + 文字」整体居中。
+     * 字宽按 `字数 × fontSize` 估，不开关 `Overflow` 量真宽：那会把 SHRINK 的框永久改窄。
      */
     private layoutButtonLabel(speedUp: boolean): void {
         const labelNode = this.btnLabel.node;
@@ -241,10 +222,7 @@ export class ChestSlotView extends Component {
     }
 
     /**
-     * 按钮底三态（2026-11-09 用户口径）：
-     *  · 蓝 = 开始战斗（空槽位）；
-     *  · 绿 = 等待中「加速」/ **等待结束、可以开启**；
-     *  · 金 = 解锁（宝箱还没开始等）。
+     * 按钮底三态：蓝 = 开始战斗（空槽）；绿 = 等待中「加速」/ 等待结束「开启」；金 = 解锁（还没开始等）。
      */
     private static buttonFrame(action: ChestSlotAction): SpriteFrame | null {
         if (action === ChestSlotAction.Battle) return ChestSlotView.btnFrames.blue;
@@ -255,10 +233,7 @@ export class ChestSlotView extends Component {
     }
 
     /**
-     * 按钮文案：四种状态各一句，**全部来自 `chestActionCaption`**。
-     *
-     * 这份文案与详情弹窗的主按钮同源（2026-11-09 用户三轮收敛：解锁 → 加速 → 开启），
-     * 视图这边一个字都不许自己写 —— 上一轮就是"栏位改了、弹窗还停在旧词"。
+     * 按钮文案四种状态，全部来自 `chestActionCaption`（与详情弹窗主按钮同源），视图不自己写文案。
      */
     private static actionText(data: IChestSlotData): string {
         return chestActionCaption(data.action, data.canActivate);

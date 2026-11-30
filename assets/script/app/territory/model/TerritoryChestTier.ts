@@ -63,13 +63,6 @@ export function territoryChestTierOfRewards(
     return territoryChestTierOf(total);
 }
 
-/** 档位中文名，用于提示与日志。 */
-export const TERRITORY_CHEST_TIER_LABEL: Readonly<Record<TerritoryChestTier, string>> = {
-    weak: '弱宝箱',
-    medium: '中宝箱',
-    strong: '大宝箱',
-};
-
 /**
  * 固定格奖励音效的分界（用户 2026-11-23 第 3 条）。
  *

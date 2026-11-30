@@ -465,6 +465,9 @@
       },
       {
         "__id__": 78
+      },
+      {
+        "__id__": 419
       }
     ],
     "_prefab": {
@@ -2131,6 +2134,9 @@
       },
       {
         "__id__": 144
+      },
+      {
+        "__id__": 421
       }
     ],
     "_prefab": {
@@ -3797,6 +3803,9 @@
       },
       {
         "__id__": 210
+      },
+      {
+        "__id__": 423
       }
     ],
     "_prefab": {
@@ -5463,6 +5472,9 @@
       },
       {
         "__id__": 276
+      },
+      {
+        "__id__": 425
       }
     ],
     "_prefab": {
@@ -7129,6 +7141,9 @@
       },
       {
         "__id__": 342
+      },
+      {
+        "__id__": 427
       }
     ],
     "_prefab": {
@@ -8795,6 +8810,9 @@
       },
       {
         "__id__": 408
+      },
+      {
+        "__id__": 429
       }
     ],
     "_prefab": {
@@ -10511,6 +10529,26 @@
       "__id__": 11
     },
     "sectionKey": "gold",
+    "goldCards": [
+      {
+        "__id__": 419
+      },
+      {
+        "__id__": 421
+      },
+      {
+        "__id__": 423
+      },
+      {
+        "__id__": 425
+      },
+      {
+        "__id__": 427
+      },
+      {
+        "__id__": 429
+      }
+    ],
     "_id": ""
   },
   {
@@ -10528,5 +10566,239 @@
     "fileId": "f6cKuBQ1FDo4e/s1RRXZN1",
     "instance": null,
     "targetOverrides": null
+  },
+  {
+    "__type__": "be593madDJESZfgcPs/bpJ4",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 15
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 420
+    },
+    "nameLabel": {
+      "__id__": 25
+    },
+    "icon": {
+      "__id__": 53
+    },
+    "extraIcon": {
+      "__id__": 38
+    },
+    "extraCount": {
+      "__id__": 44
+    },
+    "priceLabel": {
+      "__id__": 66
+    },
+    "cardButton": {
+      "__id__": 15
+    },
+    "priceButton": {
+      "__id__": 62
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "SjDTrttWVdPnHp0DlmsoHp"
+  },
+  {
+    "__type__": "be593madDJESZfgcPs/bpJ4",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 81
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 422
+    },
+    "nameLabel": {
+      "__id__": 91
+    },
+    "icon": {
+      "__id__": 119
+    },
+    "extraIcon": {
+      "__id__": 104
+    },
+    "extraCount": {
+      "__id__": 110
+    },
+    "priceLabel": {
+      "__id__": 132
+    },
+    "cardButton": {
+      "__id__": 81
+    },
+    "priceButton": {
+      "__id__": 128
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "G0obYb9v36QAdK7SsJB/L7"
+  },
+  {
+    "__type__": "be593madDJESZfgcPs/bpJ4",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 147
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 424
+    },
+    "nameLabel": {
+      "__id__": 157
+    },
+    "icon": {
+      "__id__": 185
+    },
+    "extraIcon": {
+      "__id__": 170
+    },
+    "extraCount": {
+      "__id__": 176
+    },
+    "priceLabel": {
+      "__id__": 198
+    },
+    "cardButton": {
+      "__id__": 147
+    },
+    "priceButton": {
+      "__id__": 194
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "ufjh2oERI4LU0pXTWW8gh6"
+  },
+  {
+    "__type__": "be593madDJESZfgcPs/bpJ4",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 213
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 426
+    },
+    "nameLabel": {
+      "__id__": 223
+    },
+    "icon": {
+      "__id__": 251
+    },
+    "extraIcon": {
+      "__id__": 236
+    },
+    "extraCount": {
+      "__id__": 242
+    },
+    "priceLabel": {
+      "__id__": 264
+    },
+    "cardButton": {
+      "__id__": 213
+    },
+    "priceButton": {
+      "__id__": 260
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "EnGkLqv5jK8AyhJUsNvSr9"
+  },
+  {
+    "__type__": "be593madDJESZfgcPs/bpJ4",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 279
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 428
+    },
+    "nameLabel": {
+      "__id__": 289
+    },
+    "icon": {
+      "__id__": 317
+    },
+    "extraIcon": {
+      "__id__": 302
+    },
+    "extraCount": {
+      "__id__": 308
+    },
+    "priceLabel": {
+      "__id__": 330
+    },
+    "cardButton": {
+      "__id__": 279
+    },
+    "priceButton": {
+      "__id__": 326
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "HpglOXQ5g8zyH6zAOaNrHv"
+  },
+  {
+    "__type__": "be593madDJESZfgcPs/bpJ4",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 345
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 430
+    },
+    "nameLabel": {
+      "__id__": 355
+    },
+    "icon": {
+      "__id__": 383
+    },
+    "extraIcon": {
+      "__id__": 368
+    },
+    "extraCount": {
+      "__id__": 374
+    },
+    "priceLabel": {
+      "__id__": 396
+    },
+    "cardButton": {
+      "__id__": 345
+    },
+    "priceButton": {
+      "__id__": 392
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "6fK2RiqUM/7/KIDILci/xb"
   }
 ]

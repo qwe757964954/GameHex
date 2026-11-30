@@ -370,7 +370,7 @@ test('E2 卡牌详情的经验材料图标挂 cc.Button，并绑到 CardUpgradeP
 
 test('E3 页面只派发/只打开弹窗，不自己写文案；入口先判 expItemId', () => {
     const source = readFileSync(CARD_UPGRADE_PAGE_SRC, 'utf8');
-    assert.match(source, /this\.expIconButton\?\.node\.on\(Button\.EventType\.CLICK, this\.onExpIconClick, this\)/);
+    assert.match(source, /this\.expIconButton\.node\.on\(Button\.EventType\.CLICK, this\.onExpIconClick, this\)/);
     assert.match(source, /if \(this\.expItemId <= 0\) return;/, '图标没铺出来时不该拿旧道具开详情');
     assert.match(source, /ItemInfoPage\.open\(/);
     // 经验图标那一趟必须把「当前显示的道具」回填（否则点开的是上一件）

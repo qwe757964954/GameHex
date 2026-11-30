@@ -9,7 +9,7 @@
 | 角色 | 应放内容 | 不应放内容 |
 | --- | --- | --- |
 | Model | 权威业务状态、合法操作、不变量、状态迁移；按需输出实例通知与只读状态投影 | Cocos 节点、Button/Sprite 操作、Controller/View 引用、全局 UI 事件 |
-| View | 节点绑定、输入采集、布局、表现时间轴、按展示数据全量渲染、页面生命周期报告 | 扣费/解锁/奖励规则、业务网络请求、Controller/Entry 对象或其回调 |
+| View | 节点绑定、输入采集、布局、表现时间轴、按展示数据全量渲染、必要的展示状态通知 | 扣费/解锁/奖励规则、业务网络请求、Controller/Entry 对象或其回调 |
 | Controller | 订阅界面意图、Model 输出、缓存/网络推送；调用 Model/Repository；管理在途操作、时钟、导航和展示输出 | 节点树拼装、从 Label/Button 状态推断业务状态、复制 Model 的领域规则 |
 
 - Model 的业务状态是唯一真源。ViewState 是展示投影，不能反向修改 Model；View 可以保留滚动位置、节点引用和渲染缓存等表现状态。
@@ -57,7 +57,9 @@ Procedure / 宿主流程
 ```
 
 - 组合层持有控制器与视图。主界面新增装配放 app/bootstrap 的 Composition；既有 BigMapEntry、TerritoryEntry 按各自现有边界维护，不为统一目录而搬动无关实现。
-- Page 不 new、不保存、不 dispose Controller/Entry，也不保存其退出闭包。Page 只接收展示契约，并报告 ready/enabled/disabled/destroyed 等既有作用域生命周期事件。
+- Page 只接收展示契约。Composition 在预加载完成后注入依赖、挂载视图，待首轮展示所需初始化完成后启动 Controller。流程退出、取消或切换子页时，由持有者释放对应的 Composition。页面仅派发有消费方的功能事件，例如章节地图首次呈现、角色页激活变化。
+- 同一次流程进入由持有者调用一次挂载。预加载结果交给本次挂载后即清空，缺少预加载结果时直接报错。重新导航到当前流程时取消待切换目标，继续保留当前实例。
+- 登录、登录后加载与匹配的预加载由 ProcedureManager 取消，通过同一个流程上下文阻止后续阶段和结果写入。对局准备可在其他流程提前开始，仍由单局作用域管理取消与移交。
 - 业务资源与会话服务归 ControllerBase 的既有 ResourceScope；View 仅持有获准的展示资源契约。PopupBase 子类沿用基类资源入口与释放机制，不重复新建控制器来管理资源。
 - 释放先断开输入与调度，再按模块输出/收尾契约解除其余订阅、请求并释放资源；dispose 保持幂等。章节地图 loading 收尾顺序遵循既有规范，不机械套用统一释放次序。
 - 已解除的同步订阅不额外堆 disposed/isValid 守卫；await、Promise 后续与无法取消的异步任务仍检查会话、取消或节点有效性。

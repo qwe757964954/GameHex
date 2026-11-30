@@ -31,7 +31,7 @@ interface IPrefabObject {
     readonly [field: string]: unknown;
 }
 
-const POPUP_PATH = assetPath('ui/bigmap/BigMapCityPopup.prefab');
+const POPUP_PATH = assetPath('ui/BigMapCityPopup.prefab');
 
 function loadPrefab(): { rows: IPrefabObject[]; component: Record<string, unknown> } {
     const rows = JSON.parse(readFileSync(POPUP_PATH, 'utf8')) as IPrefabObject[];
@@ -190,7 +190,7 @@ test('适配全部走 prefab 的 cc.Widget，代码不再手写缩放，且 Dim 
     assert.ok(!/\.setScale\s*\(/.test(source), 'BigMapCityPopup 里不该再出现 setScale —— 适配归 Widget');
     assert.ok(!/private layout\s*\(/.test(source), 'layout() 已删，尺寸适配不该回到代码里');
     assert.ok(/extends PopupBase/.test(source), '必须继承 PopupBase（栈式弹窗基类）');
-    assert.ok(/static prefabPath = 'ui\/bigmap\/BigMapCityPopup'/.test(source), 'PopupBase 需要 prefabPath 才能 open');
+    assert.ok(/static prefabPath = 'ui\/BigMapCityPopup'/.test(source), 'PopupBase 需要 prefabPath 才能 open');
     // 山猫 2026-11-02：战功条的 UITransform 走**拖拽**，不许 `getComponent` + 空判兜底
     // （拖错在编辑器里一眼能看见，代码里判空只会把它变成静默不动的进度条）。
     assert.ok(!/getComponent\(\s*UITransform\s*\)/.test(source), '战功条必须用拖拽的 UITransform，不要 getComponent');

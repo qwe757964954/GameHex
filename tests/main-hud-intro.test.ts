@@ -9,7 +9,7 @@
  *   2. **进度公式**：各模块同帧推进、不同时刻收尾，边界不抛；
  *   3. **播放器行为**：起播当帧就写起始帧、走完逐项复位（绝不留半透明 HUD）、
  *      被打断（切 tab / 进战斗）同样复位；
- *   4. **接线**：由地图首帧就绪（`VIEW_LIFECYCLE presented`）触发，而不是 `onLoad`。
+ *   4. **接线**：由地图首帧就绪（`TerritoryViewEvent.Presented`）触发，而不是 `onLoad`。
  */
 
 import assert from 'node:assert/strict';
@@ -447,8 +447,7 @@ test('入场预备：挂载时还没亮出来的模块（门禁未过）在起�
 
 test('接线：由地图首帧就绪触发，而不是 onLoad', () => {
     const page = readFileSync('assets/script/app/main/MainPage.ts', 'utf8');
-    assert.match(page, /EventMgr\.instance\.on\(VIEW_LIFECYCLE, this\.onViewLifecycle, this\)/, '必须订阅页面生命周期');
-    assert.match(page, /event\.phase !== 'presented'/, '只接 presented');
+    assert.match(page, /EventMgr\.instance\.on\(TerritoryViewEvent\.Presented, this\.onTerritoryPresented, this\)/);
     assert.match(page, /source !== this\.territoryMap/, '只认本章节地图实例');
     assert.match(page, /playMainHudIntro\(this\.node\)/, '就绪即播各模块入场');
 
@@ -463,7 +462,7 @@ test('接线：有地图宿主时 `start()` 先摆位，等 presented 才起表'
     // 2026-11-23 用户：「出现一个空场景，再加载了按钮，但是按钮的位置和空场景按钮的位置偏差，
     // 画面会显得跳一下」。根因是起播点（地图首帧就绪）远晚于页面显示 —— 到那一刻才摆起始姿态，
     // 等于把已经静止的 HUD 一把推开。所以挂载时就得先摆。
-    assert.match(start, /if \(this\.hasTerritoryMap\) prepareMainHudIntro\(this\.node\);/,
+    assert.match(start, /if \(this\.hasTerritoryMap && !this\.territoryPresented\) prepareMainHudIntro\(this\.node\);/,
         '有地图宿主 ⇒ 挂载时先摆成未入场姿态');
     assert.match(start, /else playMainHudIntro\(this\.node\);/,
         '没有地图宿主（测试桩 / 预览）没人发 presented ⇒ 当场播完');

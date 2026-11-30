@@ -1,5 +1,4 @@
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab } from '../assets/script/app/main/MainTabModel';
@@ -45,10 +44,9 @@ async function makeHost(currentTab = 3) {
         exports: moduleExports, console,
         require: (name: string) => {
             if (name.endsWith('/ControllerBase')) return { ControllerBase };
-            if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE };
             if (name.endsWith('/MainTabEvents')) return { MainTabEvent };
             if (name.endsWith('/MainTabHost')) return { MainTab };
-            if (name.endsWith('/MainPageComposition')) return { MainPageComposition: class { territory = null; dispose() {} } };
+            if (name.endsWith('/MainPageComposition')) return { MainPageComposition: class { territory = null; start() {} dispose() {} } };
             if (name.endsWith('/ComponentController')) return componentControllerModule(context);
             if (name.endsWith('/MainTabController')) return { MainTabController };
             if (name.endsWith('/MainTabModel')) return { MainTab };

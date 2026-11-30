@@ -36,6 +36,7 @@
 
 import { spriteFramePath } from '../ArtPaths';
 import type { IItemIconRef } from '../common/RewardIcon';
+import { COMMON_SPRITE_TYPE } from '../common/CommonArt';
 
 /** 战令自有图目录（运行时时相对 `resources` 的路径）。 */
 const BT_ART_ROOT = 'image/battletoken';
@@ -165,8 +166,8 @@ export const BT_ART_SLICED: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** `cc.Sprite._type`：`SIMPLE = 0` / `SLICED = 1`；`_sizeMode` 恒为 `CUSTOM = 0`（规则 7）。 */
-export const BT_SPRITE_SIMPLE = 0;
-export const BT_SPRITE_SLICED = 1;
+export const BT_SPRITE_SIMPLE = COMMON_SPRITE_TYPE.SIMPLE;
+export const BT_SPRITE_SLICED = COMMON_SPRITE_TYPE.SLICED;
 
 /** 按资源名给出该用的 `cc.Sprite._type`。 */
 export function btSpriteType(artName: string): number {

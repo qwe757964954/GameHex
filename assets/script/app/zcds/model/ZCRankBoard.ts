@@ -33,7 +33,7 @@
 
 import { ZCOwner } from './ZCMapConfig';
 import { ownerForSection } from './ZCMapConfig';
-import { toCount } from '../../net/RequestGuard';
+import { toCount } from '../../../core/value/Coerce';
 
 /** 一条排行数据。*/
 export interface IRankSeat {

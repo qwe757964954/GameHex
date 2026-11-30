@@ -37,10 +37,22 @@ test('流程切出、预加载取消与管理器销毁都解除对应宿主的�
     }).outputText, context);
     class Procedure {
         className = 'Procedure';
-        onInit() {} onPreload() {} onPreloadCancelled() {} onEnter() {} onLeave() {} destroy() {}
+        preloads = 0;
+        enters = 0;
+        onInit() {}
+        onPreload(): void | Promise<void> { this.preloads++; }
+        onPreloadCancelled() {}
+        onEnter() { this.enters++; }
+        onLeave() {}
+        destroy() {}
         _adoptResourceScope() {}
     }
-    class Pending extends Procedure { onPreload(): any { return new Promise(() => {}); } }
+    let finishPending: () => void = () => {};
+    class Pending extends Procedure {
+        onPreload(): Promise<void> {
+            return new Promise(resolve => { finishPending = resolve; });
+        }
+    }
     class Next extends Procedure {}
     const released: object[] = [];
     const manager = new context.exports.ProcedureManager();
@@ -50,6 +62,17 @@ test('流程切出、预加载取消与管理器销毁都解除对应宿主的�
     await new Promise<void>((resolve) => setImmediate(resolve));
     const previous = manager.currentProcedure;
     const pending = manager.registerProcedure(Pending);
+    manager.changeProcedure(Pending);
+    assert.equal(manager.switching, true);
+    manager.changeProcedure(Procedure);
+    assert.equal(manager.switching, false);
+    finishPending();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(manager.currentProcedure, previous);
+    assert.equal(previous.preloads, 1, '回到当前流程时保留已有预加载');
+    assert.equal(previous.enters, 1, '当前流程保持原 Composition，不重复进入');
+    assert.ok(released.includes(pending));
+
     manager.changeProcedure(Pending);
     manager.changeProcedure(Next);
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -150,26 +173,30 @@ test('目标流程进入失败时释放其资源并清空当前流程，允许�
 });
 
 test('路由只进入最后一次导航，并清理过期预加载', async () => {
+    const errors: unknown[][] = [];
     const code = ts.transpileModule(readFileSync('assets/script/framework/procedure/ProcedureManager.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText;
     const context = {
         exports: {} as { ProcedureManager: new () => any },
         require: requireWithUpdateBeat(trampolineCounter()),
-        console: { error() {} },
+        console: { error: (...args: unknown[]) => errors.push(args) },
     };
     runInNewContext(code, context);
 
-    let finishSlow!: () => void;
+    let rejectSlow!: (error: Error) => void;
     let released = 0;
     class SlowProcedure {
         className = 'SlowProcedure';
         cancelled = 0;
         entered = 0;
         onInit() {}
-        onPreload(_params?: unknown, preload?: { resources: ResourceScope }) {
-            preload?.resources.defer(() => { released += 1; });
-            return new Promise<void>((resolve) => { finishSlow = resolve; });
+        onPreload(_params?: unknown, preload?: { resources: ResourceScope; cancelled: boolean }) {
+            preload?.resources.defer(() => {
+                assert.equal(preload.cancelled, true, '先标记取消，再释放资源作用域');
+                released += 1;
+            });
+            return new Promise<void>((_resolve, reject) => { rejectSlow = reject; });
         }
         onPreloadCancelled() { this.cancelled += 1; }
         onEnter() { this.entered += 1; }
@@ -196,8 +223,9 @@ test('路由只进入最后一次导航，并清理过期预加载', async () =>
     assert.equal(fast.entered, 1);
     assert.equal(released, 1, '新导航应立即释放旧预加载作用域');
 
-    finishSlow();
+    rejectSlow(new Error('旧资源加载在作用域释放后拒绝'));
     await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(errors, [], '过期的预加载 rejection 不当作当前流程失败');
     assert.equal(slow.entered, 0);
     assert.equal(slow.cancelled, 1);
     assert.equal(manager.currentProcedure, fast);

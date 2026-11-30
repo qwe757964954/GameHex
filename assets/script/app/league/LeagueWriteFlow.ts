@@ -1,6 +1,6 @@
 import { FW } from '../../framework/FW';
 import type { LeagueRequestResult } from './LeagueRepository';
-import { LEAGUE_TIP_FAILED, LEAGUE_TIP_OFFLINE } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 /**
  * 联盟写请求的统一收口：成功重读、失败提示。
@@ -17,7 +17,7 @@ export async function settleLeagueWrite(
     if (result === 'ok') {
         await reload();
     } else {
-        FW.showTip(result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED);
+        FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
     return result;
 }

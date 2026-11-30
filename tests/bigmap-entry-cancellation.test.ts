@@ -442,7 +442,7 @@ test('入口按正式布局尺寸创建模型，不修改共享配置快照', as
 test('页面宿主 prefab 经 AssetService 显式指定 bigmap bundle 加载', async () => {
     const h = createOwnerHarness();
     await h.entry.open({});
-    const hostLoads = h.assetLoads.filter((item) => item.path === 'ui/bigmap/BigMapPageHost');
+    const hostLoads = h.assetLoads.filter((item) => item.path === 'ui/BigMapPageHost');
     assert.equal(hostLoads.length, 1, '页面宿主只加载一次');
     // 不做整对象 deepEqual：沙箱（vm）里造的对象与用例线程的对象原型不同，比较恒失败。
     assert.equal(hostLoads[0].options?.bundle, BundleCatalog.BIGMAP_BUNDLE,

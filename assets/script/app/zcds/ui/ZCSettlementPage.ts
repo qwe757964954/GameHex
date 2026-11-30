@@ -1,13 +1,12 @@
-import { _decorator, Button, Label, Node, Prefab, Sprite } from 'cc';
+import { _decorator, Button, Label, Node, Prefab, Sprite, SpriteFrame, UITransform } from 'cc';
 import { PopupBase, type PopupOpenContext } from '../../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
+import { spriteFramePathOf } from '../../ArtPaths';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
-import { loadIdArtByRel } from '../../itemdetail/ItemDetailArtLoader';
 import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
 import { ZC_SETTLEMENT_STYLE } from '../model/ZCSettlementStyle';
-import { ZCSettlementLayout } from '../view/ZCSettlementLayout';
 import { ZCSettlementMvpActor } from '../view/ZCSettlementMvpActor';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
@@ -63,8 +62,8 @@ export interface IZCSettlementOptions {
  *
  * 结构按蓝湖「结算-MVP」稿（720×1610）：标题套图 → MVP 卡片 → 段位行 → 通关奖励 → 底部按钮。
  * 胜负两稿同一骨架，只有标题套图不同；结构 / 尺寸 / 美术全在 prefab，代码只按数据刷文案、
- * 标题图、MVP 卡、段位条与奖励格。段位行无数据时由根节点的 `ZCSettlementLayout` 按行高
- * 把奖励区上移补位（基准 Y 仍从 prefab 读，不在页面另写坐标）。奖励格复用公共奖励格 `ui/common/RewardItem.prefab`（`RewardItemView`
+ * 标题图、MVP 卡、段位条与奖励格。段位行无数据时由本组件按行高把奖励区上移补位（基准 Y 仍从
+ * prefab 读，不在页面另写坐标；布局补偿与页面同一个脚本组件，prefab 根节点不另挂布局脚本）。奖励格复用公共奖励格 `ui/common/RewardItem.prefab`（`RewardItemView`
  * 自己解析图标 / 品质框 / 数量，宿主只喂 `resId` + `amount`），奖励区是虚拟列表
  * （视窗 / 模板 / 5 列等参数都在 prefab 里），代码只喂条数。全屏遮罩 `Dim` 是纯 prefab 件、
  * 代码不碰 —— 改回 `cc.Graphics` 手画会在长屏上下各漏 165px。
@@ -82,7 +81,7 @@ export interface IZCSettlementOptions {
 @ccclass('ZCSettlementPage')
 export class ZCSettlementPage extends PopupBase {
     /** 预制体路径（PopupManager 据此加载）。*/
-    static prefabPath = 'ui/game/ZCSettlement';
+    static prefabPath = 'ui/ZCSettlement';
 
     /**
      * 不播统一离场过渡（见 `PopupBase.motionEnabled` 的两类例外：自带编排的大页）。
@@ -155,6 +154,9 @@ export class ZCSettlementPage extends PopupBase {
     @property({ type: Label, group: '段位', tooltip: 'RankRow/RankHint：本次战斗段位获得100积分' })
     rankHint: Label = null;
 
+    @property({ type: Node, group: '奖励', tooltip: 'Panel/RewardSection：通关奖励区整组（段位行收起时按行高补位）' })
+    rewardSection: Node = null;
+
     @property({ type: VirtualScrollView, group: '奖励', tooltip: 'Panel/RewardSection/RewardScroll：通关奖励虚拟列表（模板 = content/Slot）' })
     rewardList: VirtualScrollView = null;
 
@@ -164,8 +166,11 @@ export class ZCSettlementPage extends PopupBase {
     @property({ type: Button, group: '底部', tooltip: 'BtnConfirm：确定' })
     confirmButton: Button = null;
 
-    /** 段位行收起时的奖励区补位（prefab 根节点上的布局组件；取不到就不补）。*/
-    private layout: ZCSettlementLayout | null = null;
+    /** prefab 里奖励区的原始 Y；null = 还没量过（第一次补位时从 prefab 读）。*/
+    private rewardBaseY: number | null = null;
+
+    /** 段位行实际高度；取不到 UITransform 时用设计稿兜底。*/
+    private rankHeight: number = ZC_SETTLEMENT_STYLE.layout.rankRowHeight;
 
     /** 本趟要显示的奖励（`renderItemFn` 按下标现取 —— 禁止闭包捕获，槽位会跨趟复用）。*/
     private rewards: readonly IZCSettlementReward[] = [];
@@ -179,7 +184,6 @@ export class ZCSettlementPage extends PopupBase {
         // 虚拟列表要给 `.bind(this)`（`VScrollView` 是方法调用语法，不绑 `this` 会是它自己）；
         // 按钮用「具名方法 + this 作 target」，将来要 `off` 有稳定引用，箭头闭包做不到。
         this.rewardList.renderItemFn = this.renderReward.bind(this);
-        this.layout = this.node.getComponent(ZCSettlementLayout);
         this.doubleButton.node.on(Button.EventType.CLICK, this.onDoubleRewardClicked, this);
         this.confirmButton.node.on(Button.EventType.CLICK, this.onConfirmClicked, this);
         this.teamButton.node.on(Button.EventType.CLICK, this.onViewTeamClicked, this);
@@ -198,7 +202,7 @@ export class ZCSettlementPage extends PopupBase {
 
     protected onClose(_reason: PopupCloseReason): void {
         this.mvpPreview?.clear();
-        this.layout?.reset();
+        this.resetRankLayout();
     }
 
     /** 结算页绝不允许被空白关闭：那是绕过「确定」⇒ 页面消失、对局还开着、再也弹不回来。*/
@@ -230,14 +234,17 @@ export class ZCSettlementPage extends PopupBase {
     // 渲染
     
 
-    /** 标题套图：异步加载完才换；加载期间保留 prefab 默认那套（先清空会闪一帧空底板）。*/
+    /** 标题套图：异步加载完才换，并归属于本弹窗 resourceScope；加载期间保留 prefab 默认那套。*/
     private async applyTitle(outcome: ZCSettlementOutcome, context: PopupOpenContext): Promise<void> {
         const rel = ZC_SETTLEMENT_STYLE.title[outcome];
+        const scope = this.resourceScope;
+        const platePath = spriteFramePathOf(`image/${rel.plate}`);
+        const textPath = spriteFramePathOf(`image/${rel.text}`);
         const [plate, text] = await Promise.all([
-            loadIdArtByRel(rel.plate),
-            loadIdArtByRel(rel.text),
+            this.assets.load(platePath, SpriteFrame, { scope, bundle: bundleForPath(platePath) }),
+            this.assets.load(textPath, SpriteFrame, { scope, bundle: bundleForPath(textPath) }),
         ]);
-        if (!this.isValid || context.cancelled) return;
+        if (!this.isValid || context.cancelled || scope.disposed) return;
         if (plate) this.titlePlate.spriteFrame = plate;
         if (text) this.titleText.spriteFrame = text;
     }
@@ -292,13 +299,45 @@ export class ZCSettlementPage extends PopupBase {
     private renderRank(data: IZCSettlementOptions): void {
         const hasRank = Boolean(data.rankName);
         this.rankRow.active = hasRank;
-        this.layout?.apply(hasRank);
+        this.applyRankLayout(hasRank);
         if (!hasRank) return;
         this.rankName.string = data.rankName;
         this.rankScore.string = data.scoreText ?? '';
         this.rankAdd.string = data.addScoreText ?? '';
         this.rankHint.string = data.rankHint ?? '';
         this.rankFill.fillRange = Math.max(0, Math.min(1, data.rankProgress ?? 0));
+    }
+
+    /**
+     * 段位行显示/收起后同步奖励区位置：收起时按「段位行实际高度 + 设计间距」上移补位，
+     * 数据回来后原样落回。只做显隐补偿，不改 prefab 的基础布局：基准 Y 在第一次调用时
+     * 从 prefab 读取，不是另一份写死的坐标。
+     */
+    private applyRankLayout(hasRank: boolean): void {
+        const baseY = this.measureRewardBaseY();
+        if (baseY === null) return;
+        const targetY = hasRank ? baseY : baseY + this.rankHeight + ZC_SETTLEMENT_STYLE.layout.rankRewardGap;
+        const position = this.rewardSection.position;
+        if (position.y === targetY) return;
+        this.rewardSection.setPosition(position.x, targetY, position.z);
+    }
+
+    /** 页面关闭时落回 prefab 原位，避免缓存复用把上移后的位置带给下一局。*/
+    private resetRankLayout(): void {
+        if (this.rewardBaseY === null) return;
+        const position = this.rewardSection.position;
+        if (position.y === this.rewardBaseY) return;
+        this.rewardSection.setPosition(position.x, this.rewardBaseY, position.z);
+    }
+
+    private measureRewardBaseY(): number | null {
+        if (!this.rewardSection) return null;
+        if (this.rewardBaseY === null) {
+            this.rewardBaseY = this.rewardSection.position.y;
+            const transform = this.rankRow ? this.rankRow.getComponent(UITransform) : null;
+            this.rankHeight = transform ? transform.height : ZC_SETTLEMENT_STYLE.layout.rankRowHeight;
+        }
+        return this.rewardBaseY;
     }
 
     /** 通关奖励：只喂条数；内容由 {@link renderReward} 按下标现取（闭包捕获会留上一局的数组）。*/

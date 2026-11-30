@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 开箱落位采样器（离线验收用，与 `tools/preview_chest_placement.py` 配对）。
  *

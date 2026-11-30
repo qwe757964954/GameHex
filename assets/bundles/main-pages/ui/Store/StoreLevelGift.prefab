@@ -462,6 +462,9 @@
     "_components": [
       {
         "__id__": 136
+      },
+      {
+        "__id__": 197
       }
     ],
     "_prefab": {
@@ -4552,6 +4555,9 @@
       "__id__": 11
     },
     "sectionKey": "gift",
+    "giftCard": {
+      "__id__": 197
+    },
     "_id": ""
   },
   {
@@ -4574,5 +4580,69 @@
         "__id__": 119
       }
     ]
+  },
+  {
+    "__type__": "04507P7pQdKdLhoLL71OV45",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 15
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 198
+    },
+    "rebateText": {
+      "__id__": 37
+    },
+    "buyCount": {
+      "__id__": 43
+    },
+    "buyButton": {
+      "__id__": 98
+    },
+    "buyButtonIcon": {
+      "__id__": 102
+    },
+    "buyButtonLabel": {
+      "__id__": 108
+    },
+    "chestButton": {
+      "__id__": 118
+    },
+    "prevButton": {
+      "__id__": 142
+    },
+    "nextButton": {
+      "__id__": 150
+    },
+    "rewardIcons": [
+      {
+        "__id__": 57
+      },
+      {
+        "__id__": 73
+      },
+      {
+        "__id__": 89
+      }
+    ],
+    "rewardFrames": [
+      {
+        "__id__": 51
+      },
+      {
+        "__id__": 67
+      },
+      {
+        "__id__": 83
+      }
+    ],
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "yoUIvJANuDaSxjAB8+z8xh"
   }
 ]

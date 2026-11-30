@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { FRIEND_ROW_TEXTS, FRIEND_TEXTS, formatText } from '../assets/script/app/friend/FriendTexts';
 
 const PAGE_TS = 'assets/script/app/friend/FriendApplyPage.ts';
 
@@ -38,7 +39,7 @@ function loadPageClass(): new () => any {
                 return { buildFriendRowView: () => ({}), FriendTab: { Add: 1 } };
             }
             if (name.endsWith('/FriendTexts')) {
-                return new Proxy({}, { get: (_target, key) => String(key) });
+                return { FRIEND_ROW_TEXTS, FRIEND_TEXTS, formatText };
             }
             if (name.endsWith('/FW')) return { FW: { showTip() {} } };
             return {};

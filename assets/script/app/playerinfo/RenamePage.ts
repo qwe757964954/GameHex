@@ -24,50 +24,27 @@ export interface IRenameParams {
     /**
      * 当前昵称（首屏初值）。
      *
-     * 不传也会自己 `loadSelf()` 取一遍 —— 这个入口只是让 `PlayerInfoPage` 打开它时
-     * 输入框第一帧就有字，而不是先空一帧再填。
+     * 不传也会自己 `loadSelf()` 取一遍；这个入口只是让输入框第一帧就有字，不空一帧再填。
      */
     currentName?: string;
 }
 
 /**
- * 「改名」弹窗 —— 老端 `LayerRename`（`LayerRenameUI`），
- * FGUI `个人信息/组件/更换昵称/组件_个人信息_更换昵称界面.xml`（720×1280；弹窗底 `popBg` 680×441）。
+ * 「改名」弹窗：输入框 + 「免费」/「确定」+ 剩余免费次数。
  *
- * 版面：弹窗底 + 标题「改名」+ 关闭 → 姓名输入框 + 输入说明
- * → 「免费」（绿底）/「确定」（带消耗图标 + `xN`）→ 底部「剩余免费次数：N」
- * → （不可见但可点的）`组件_GM开关`。
+ * 判定链：过滤非法字符 → 空 / 与原名相同 / 命中敏感词各给提示 → 发请求；
+ * 成功提示并关闭，失败按 offline / failed 分开提示。
+ * 「确定」会先弹二次确认（花金币不可逆）。
  *
- * ## 判定链（照抄老端 `按钮_确定` 的回调）
- *
- * ```text
- * 过滤非法字符（sanitizePlayerName）
- *   → 空        ⇒ LayerRename_2「昵称不能为空哦~」
- *   → 与原名相同 ⇒ LayerRename_3「请填写新的昵称~」
- *   → 敏感词     ⇒ ROLE_NAME_CONTAIN_SENSITIVE_WORD「玩家名称包含敏感字」（并把输入框清成 ***）
- *   → 发请求     ⇒ 成功 LayerRename_1「修改成功」+ 关闭；失败给一句明确提示
- * ```
- * 老端在「发请求」之前还有一段**金币判定**：手上有改名卡（`renameItemId`）就走免费，
- * 否则比 `renameCostGem` 与金币数，不够弹 `LayerRename_5`，够则弹二次确认（`LayerRename_4`）。
- * 本工程见下面缺口 ①，金币那一支**直接发请求、由服务端拒**，不再本地拦。
- *
- * ## 已知缺口（有意留下，不造假）
- *
- * ① **本地不判「买得起」**：老端 `ModelGoods.GetGoodsNumberByRefId(...)` 查背包；
- *    本工程 `CacheMgrGen` **没有背包 getter** ⇒ 拿不到改名卡数量与金币数量。
- *    所以 `按钮_确定` 上的图标 / 数量按**配置表常量**显示（金币 `x500`），
- *    真实扣费以服务端为准（不够时服务端会拒，走 `renameRequestFailed`）。
- * ② **敏感词走服务端**：老端 `SDKMgr.checkMessage(name)` 是平台内容安全接口；
- *    本工程没有等价出口 ⇒ 默认**放行**（`sensitiveChecker` 留注入点，探针 / 单测可喂假实现
- *    把 `***` 那条分支跑通）。
- * ③ **GM 开关只计数**：老端连点 5 次 `gmgmgm+-` 会打开 `LayerGMEntrance`；本工程没有 GM 面板 ⇒
- *    计数逻辑保留（行为一致），达标时给一句「未接入」提示，不硬编路由。
- * ④ **不拉平台昵称**：老端 `init` 里在微信 / 抖音环境下拿平台昵称预填（`wxrename` / `ttrename`
- *    存档做一次性）。本工程没有平台 SDK 出口。
+ * 未接入：
+ * ① 不本地判金币 / 改名卡：拿不到背包，够不够由服务端拒。
+ * ② 敏感词检查留 `sensitiveChecker` 注入点，默认放行。
+ * ③ GM 彩蛋只计数，达标给「未接入」提示。
+ * ④ 不拉平台昵称（没有平台 SDK 出口）。
  */
 @ccclass('RenamePage')
 export class RenamePage extends PopupBase {
-    /** 预制体路径（目录名必须与磁盘一致，热更新 zip 内大小写敏感）。 */
+    /** 预制体路径（与磁盘目录名一致，热更 zip 内大小写敏感）。 */
     static prefabPath = 'ui/PlayerInfo/Rename';
 
     // ---------- 弹窗框 ----------
@@ -75,14 +52,14 @@ export class RenamePage extends PopupBase {
     closeButton: Node = null;
 
     // ---------- 输入 ----------
-    @property({ type: EditBox, tooltip: 'NameInput：姓名输入框（FGUI `文本_输入姓名`）' })
+    @property({ type: EditBox, tooltip: 'NameInput：姓名输入框' })
     nameInput: EditBox = null!;
 
     // ---------- 按钮 ----------
-    @property({ type: Node, tooltip: 'FreeBtn：「免费」（FGUI `按钮_免费`，绿底，免费页显示）' })
+    @property({ type: Node, tooltip: 'FreeBtn：「免费」（绿底，免费页显示）' })
     freeButton: Node = null!;
 
-    @property({ type: Node, tooltip: 'ConfirmBtn：「确定」（FGUI `按钮_确定`，付费页显示）' })
+    @property({ type: Node, tooltip: 'ConfirmBtn：「确定」（付费页显示）' })
     confirmButton: Node = null!;
 
     @property({ type: Sprite, tooltip: 'ConfirmBtn/CostIcon：消耗图标（改名卡 / 金币）' })
@@ -92,15 +69,15 @@ export class RenamePage extends PopupBase {
     confirmCostLabel: Label = null!;
 
     // ---------- 底部 ----------
-    @property({ type: Label, tooltip: 'TipsLabel：「剩余免费次数：N」（FGUI `text_tips`，原稿是 UBB）' })
+    @property({ type: Label, tooltip: 'TipsLabel：「剩余免费次数：N」' })
     tipsLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'GmBtn：彩蛋按钮（FGUI `组件_GM开关`），不挂也不影响主流程' })
+    @property({ type: Node, tooltip: 'GmBtn：彩蛋按钮，不挂也不影响主流程' })
     gmButton: Node = null;
 
     /**
      * 敏感词检查器（注入点）。
-     * `null` = 本工程没有内容安全出口 ⇒ **放行**（见文件头缺口 ②）。
+     * `null` = 没有内容安全出口 ⇒ 放行（见文件头 ②）。
      * 返回 `false` 表示命中敏感词。
      */
     sensitiveChecker: ((name: string) => Promise<boolean>) | null = null;
@@ -115,7 +92,7 @@ export class RenamePage extends PopupBase {
     private cost: IRenameCostInfo | null = null;
     /** 两种消耗图标（预加载，避免铺界面时现加载闪一帧）。 */
     private costIcons = new Map<string, SpriteFrame | null>();
-    /** 发请求进行中（老端 `renameing`）。 */
+    /** 发请求进行中。 */
     private renaming = false;
     /** GM 彩蛋连点计数。 */
     private gmClicks = 0;
@@ -125,13 +102,12 @@ export class RenamePage extends PopupBase {
     // ============================================================
 
     protected onInit(): void {
-        this.bindButton(this.closeButton, () => this.close(PopupCloseReason.CloseButton));
-        this.bindButton(this.freeButton, () => { void this.onFree(); });
-        this.bindButton(this.confirmButton, () => { void this.onConfirm(); });
-        this.bindButton(this.gmButton, () => this.onGmClick());
+        this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.freeButton.on(Button.EventType.CLICK, this.onFree, this);
+        this.confirmButton.on(Button.EventType.CLICK, this.onConfirm, this);
+        this.gmButton.on(Button.EventType.CLICK, this.onGmClick, this);
 
-        // 老端 `文本_输入姓名` 是 FGUI TextInput，监听 `EDITING_END`（失焦）做过滤 + 敏感词检查。
-        // Cocos 的等价事件是 `EDITING_DID_ENDED`。
+        // 输入框失焦时过滤非法字符并做敏感词检查（Cocos 事件是 `EDITING_DID_ENDED`）。
         const input = this.nameInput.node;
         if (input) input.on(EditBox.EventType.EDITING_DID_ENDED, this.onEditingEnd, this);
     }
@@ -152,7 +128,7 @@ export class RenamePage extends PopupBase {
         this.freeRenameCount = snapshot.freeRenameCount;
         this.gmClicks = 0;
 
-        // 老端 `init`：`文本_输入姓名.setText(GetRole().GetName())`。
+        // 首帧就把当前昵称填进输入框。
         this.nameInput.string = this.currentName;
         this.present();
     }
@@ -174,11 +150,6 @@ export class RenamePage extends PopupBase {
         return this.isPopupOpen && (!this.node || this.node.isValid);
     }
 
-    /** 绑按钮：prefab 已挂 `cc.Button`，只绑 CLICK，不退回 TOUCH_END。 */
-    private bindButton(node: Node | null | undefined, handler: () => void): void {
-        node?.on(Button.EventType.CLICK, handler, this);
-    }
-
     // ============================================================
     // 图标与铺界面
     // ============================================================
@@ -192,8 +163,7 @@ export class RenamePage extends PopupBase {
                 return;
             }
             try {
-                // `loadItemIconArt` 收的就是**相对 `assets/resources/` 的路径**（内部拼 `/spriteFrame`），
-                // 改名卡（`icons/common/…`）与金币（`icons/resource/…`）都是这个口径。
+                // `loadItemIconArt` 收相对 `assets/resources/` 的路径（内部拼 `/spriteFrame`）。
                 out.set(key, await loadItemIconArt(path));
             } catch (error) {
                 console.warn('[PlayerInfo] 改名消耗图标加载失败', path, error);
@@ -208,23 +178,19 @@ export class RenamePage extends PopupBase {
     }
 
     /**
-     * 铺界面。**无条件写**（规则 82）。
+     * 铺界面：免费 / 付费两页按免费次数互斥。
      *
-     * 「免费 / 付费」两页：老端用 `setSelectedPage("类型", renameNum > 0 && "免费" || "付费")`
-     * 切控制器，FGUI 里两个按钮的矩形是**重叠的**（`按钮_免费 275,658,160,60` /
-     * `按钮_确定 275,699,170,60`）—— 也就是说设计上它们本来就不打算同时出现。
-     * 本工程用 `active` 做同一条互斥（谁在上层就谁能被点到，显式互斥比靠层序可靠）。
+     * 两个按钮在原稿里矩形重叠（设计上就不同时出现），这里用 `active` 显式互斥。
      */
     private present(): void {
         const free = isFreeRenamePage(this.freeRenameCount);
         this.freeButton.active = free;
         this.confirmButton.active = !free;
 
-        // 老端 `UpdateView`：`text_tips.setVar("count", renameNum).flushVars()`
-        // —— 原稿是 UBB 富文本，Cocos 的 cc.Label 不认，折算成纯文本（见 `formatFreeRenameTips`）。
+        // 原稿是 UBB 富文本，`cc.Label` 不认，折算成纯文本（见 `formatFreeRenameTips`）。
         this.tipsLabel.string = formatFreeRenameTips(this.freeRenameCount);
 
-        // 消耗图标 + 数量。老端按「手上有几张改名卡」分流；本工程没有背包 ⇒ 走金币那支（缺口 ①）。
+        // 消耗图标 + 数量。没有背包，固定按金币那一支显示（缺口 ①）。
         const icon = this.costIcons.get('coin') ?? null;
         this.confirmCostIcon.spriteFrame = icon;
         this.confirmCostLabel.string = `x${this.cost?.gemCost ?? 0}`;
@@ -234,7 +200,12 @@ export class RenamePage extends PopupBase {
     // 交互
     // ============================================================
 
-    /** 输入框失焦：过滤非法字符 + 写回 + 敏感词检查（老端 `onNameEditingEnd`）。 */
+    /** 关闭按钮。 */
+    private onCloseClick(): void {
+        this.close(PopupCloseReason.CloseButton);
+    }
+
+    /** 输入框失焦：过滤非法字符 + 写回 + 敏感词检查。 */
     private async onEditingEnd(): Promise<void> {
         if (!this.alive) return;
         const raw = this.nameInput.string ?? '';
@@ -243,15 +214,12 @@ export class RenamePage extends PopupBase {
         if (!name) return;
 
         const passed = await this.checkSensitive(name);
-        // 检查期间玩家可能又改了输入 —— 与老端一样，只对「还是这串」的结果做处理。
+        // 检查期间玩家可能又改了输入 —— 只对「还是这串」的结果做处理。
         if (!this.alive || (this.nameInput.string ?? '') !== name) return;
         if (!passed) this.showSensitiveNameTip(name);
     }
 
-    /**
-     * 「免费」按钮。
-     * 老端 `按钮_免费` 的回调：三态校验后**直接** `renameHelper(text)`（不做金币判定）。
-     */
+    /** 「免费」按钮：三态校验后直接发请求（不做金币判定）。 */
     private async onFree(): Promise<void> {
         const name = this.validatedName();
         if (!name) return;
@@ -259,12 +227,7 @@ export class RenamePage extends PopupBase {
     }
 
     /**
-     * 「确定」按钮。
-     *
-     * 老端在发请求前先判「买得起」：`num > 0`（有改名卡）直接走 `renameHelper`；
-     * 否则 `renameCostGem <= 金币数` 才弹二次确认（`LayerRename_4`），不够弹 `LayerRename_5`。
-     * 本工程拿不到背包（缺口 ①）⇒ **跳过判断，直接发请求让服务端拒**，
-     * 但保留二次确认这一步 —— 它是「花 500 金币」这种不可逆操作该有的确认。
+     * 「确定」按钮：先弹二次确认（不可逆花费）再发请求；金币是否够由服务端判。
      */
     private async onConfirm(): Promise<void> {
         const name = this.validatedName();
@@ -306,8 +269,8 @@ export class RenamePage extends PopupBase {
     }
 
     /**
-     * 命中敏感词：把输入框清成 `***` 并提示（老端 `showSensitiveNameTip`）。
-     * 已经是 `***` 就不重复写（老端同一处判断）。
+     * 命中敏感词：把输入框清成 `***` 并提示。
+     * 已经是 `***` 就不重复写。
      */
     private showSensitiveNameTip(checkedName: string): void {
         if (this.alive && this.nameInput && this.nameInput.string === checkedName) {
@@ -342,8 +305,8 @@ export class RenamePage extends PopupBase {
     }
 
     /**
-     * GM 彩蛋：输入框里是 `gmgmgm+-` 时连点 5 次触发（老端 `组件_GM开关` 的 click）。
-     * 本工程没有 GM 面板 ⇒ 达标时给一句「未接入」（缺口 ③）。
+     * GM 彩蛋：输入框里是 `gmgmgm+-` 时连点 5 次触发。
+     * 没有 GM 面板 ⇒ 达标时给一句「未接入」（缺口 ③）。
      */
     private onGmClick(): void {
         const text = this.nameInput.string ?? '';

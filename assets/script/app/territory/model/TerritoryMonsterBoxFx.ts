@@ -15,7 +15,7 @@
  *    （{@link monsterBoxRatePunchAt}），否则纯数字滚动在小字号上几乎看不出来。
  *
  * 2. **奖励数字刷光**（{@link monsterBoxShineProgressAt} 一族）：一条白色光带扫过数字框。
- *    位移用**缓进快出**（{@link monsterBoxShineSweepAt}，`>1` 的幂）—— 先在框口慢慢拱进来、
+ *    位移用**缓进快出**（{@link monsterBoxShineSweepAt}，引擎 sineIn）—— 先在框口慢慢拱进来、
  *    后段猛地甩出去；亮度包络（{@link monsterBoxShineAlphaAt}）**不吃**这条曲线，按线性时间
  *    两端各淡 22%，否则「快出」会把淡出压成几十毫秒，看着像被硬切断。
  *    这一对函数的形状与卡牌升级页（`card/CardUpgradedTimeline.ts`）同源，刻意复制而不是 import：
@@ -27,6 +27,8 @@
  * 不是写死像素：商店卡上的数字框和奖励格上的数字框一样大，写死一个值必然有一边过大。
  * 行程（{@link monsterBoxShineXAt}）也按同一个宽度算，带子才能「从框外扫到框外」。
  */
+
+import { easing } from 'cc';
 
 /** 面板数字反馈的全部可调常量（改观感只动这里，别在视图里写魔数）。 */
 export const TERRITORY_MONSTER_BOX_FX = {
@@ -41,8 +43,6 @@ export const TERRITORY_MONSTER_BOX_FX = {
     shineSeconds: 0.46,
     /** 亮度包络进出各占的比例（占整段扫过的比例）。 */
     shineFade: 0.22,
-    /** 位移的节奏指数：`>1` ⇒ 缓进快出。 */
-    shineSweepEase: 1.7,
     /** 光带宽度 = 数字框宽 × 这个比例（太宽就不像「一条带子」，像整块闪一下）。 */
     shineBandWidthRatio: 0.34,
     /** 光带高度 = 数字框高 × 这个比例（贴图竖向没渐变，撑太高会露出矩形的硬边）。 */
@@ -74,7 +74,7 @@ function clamp01(value: number): number {
 /** 先快后慢（`outCubic`）：滚动数字的收尾靠它稳住。 */
 function outCubic(t: number): number {
     const p = 1 - clamp01(t);
-    return 1 - p * p * p;
+    return 1 - easing.cubicIn(p);
 }
 
 /**
@@ -101,7 +101,7 @@ export function monsterBoxRatePunchAt(elapsed: number): number {
     const { ratePunchPeak, ratePunchSeconds } = TERRITORY_MONSTER_BOX_FX;
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 1;
     if (elapsed >= ratePunchSeconds) return 1;
-    return 1 + (ratePunchPeak - 1) * Math.sin(Math.PI * (elapsed / ratePunchSeconds));
+    return 1 + (ratePunchPeak - 1) * easing.sineOut(2 * elapsed / ratePunchSeconds);
 }
 
 /**
@@ -119,7 +119,7 @@ export function monsterBoxShineProgressAt(elapsed: number): number {
 /** 线性扫过进度 → 位移进度（缓进快出）。`0→0`、`1→1`，越界收敛。 */
 export function monsterBoxShineSweepAt(progress: number): number {
     if (progress < 0) return 0;
-    return Math.pow(clamp01(progress), TERRITORY_MONSTER_BOX_FX.shineSweepEase);
+    return easing.sineIn(clamp01(progress));
 }
 
 /** 亮度系数（0..1）：梯形包络，两端各淡 `shineFade`；`progress < 0` 恒为 0。 */

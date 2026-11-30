@@ -880,11 +880,20 @@ export class TerritoryMapView extends Component {
         };
         // 顺手建喷发粒子层：此刻飘字还没建过任何节点 ⇒ 它坐稳 `GainLayer` 的第一个子节点。
         this.ensureBurstRoot();
-        // 云层：建在 `GridLayer` 的**后一位**（格子之上、站点层之下），只在第一次生效。
+        // 云层：插在**建筑 / 装饰层之上、价格层之下**，只在第一次生效。
+        //
+        // 🔴 2026-11-27 改层序（用户：「参照这个效果图，让现在领地的云有浮起来的感受，
+        //    在地块的上层的感觉。白云在最上，影子，再到地块（建筑和装饰都在地块层），UI 是独立的一层」）。
+        //    原来插在 `GridLayer` 的后一位 ⇒ 建筑 / 装饰压在云上，读成「云在建筑背后」。
+        //    现在整组（挡云遮罩 / 影子 / 铺满层 / 云层 / 消散层）一起排到 `StationCaptionLayer` 之前：
+        //    树、石头、建筑这些装饰物全在云下面，云才有"浮在地面上"的体积感。
+        //    价格（`StationCaptionLayer` / `StationTextLayer`）、关卡编号气泡（`StationBadgeLayer`）、
+        //    锁标（`HexLockLayer`）、命中层（`StationHitLayer`）留在云之上 —— 它们是**读信息**的 UI，
+        //    不能被云盖住；页面级 UI（`TopHud` / `BottomNav`）本来就在 `MapViewport` 之外，独立一层。
+        //
         // 必须在 `initialize` 里建而不是懒建在 `sync` 里 —— 懒建会在第一次 sync 时才
-        // 插兄弟序，此时 `GridLayer` 的子节点已经排过 `paintOrder`，位置虽然不受影响，
-        // 但"云在格子之上、站点之下"这条就变成隐式依赖调用时机了。
-        this.clouds.attach(this.gridLayer);
+        // 插兄弟序，此时各层已经排过序，"云在谁上面"这条就变成隐式依赖调用时机了。
+        this.clouds.attach(this.gridLayer, this.stationCaptionLayer);
         // 内容层纵向偏移必须在云层建好之后跑（它要连 `CloudLayer` 一起挪）。
         this.applyContentShift();
     }
@@ -3717,7 +3726,10 @@ export class TerritoryMapView extends Component {
             // 目标从 `StationBadgeLayer` 换成 `StationCaptionLayer` ——
             // 用户看了实机后要「银币 icon + 数字的层级高于建筑」（原来数字被 35% 的虚影染成一块，
             // 读不出这一格要花多少银币）。价格底条在 Caption 层、数字在 Text 层，都在它上面。
-            const above = this.stationCaptionLayer ?? this.stationBadgeLayer;
+            //
+            // 🔴 锚点优先取**云层**（2026-11-27）：云层整组已挪到价格层之前，若还按价格层算下标，
+            //    虚影会落在云**上面**——虚影画的是"这格将来长成的建筑"，属于地块层，必须被云盖住。
+            const above = this.clouds.keepOutNode ?? this.stationCaptionLayer ?? this.stationBadgeLayer;
             if (above && above.parent === parent) layer.setSiblingIndex(above.getSiblingIndex());
         }
         this.ghostLayer = layer;

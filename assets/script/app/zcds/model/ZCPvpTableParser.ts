@@ -11,6 +11,7 @@ import type {
 } from './ZCCombatCatalog';
 import {
     isZCCardType,
+    ZC_CAPTAIN_UNIT_ID,
     ZC_CARD_TYPE_NAMES,
     ZCCardType,
     ZCSkillTrigger,
@@ -256,14 +257,14 @@ export function parseCard(value: unknown): ZCDeckCard & { enabled: boolean } {
         // 阵容页站台预览要按它体现体型差，所以卡这边也得带上。
         prefabSize: parsePrefabSize(raw.prefabSize, field + '.prefabSize'),
         traits: parseTraits(raw.traits),
-        buildSeconds: optionalNumber(raw.buildSeconds, field + '.buildSeconds'),
         cycleSeconds: parseCardCycleSeconds(raw, type),
         // 建筑耐久：基础值必填 —— 它是建筑血量的唯一来源（表缺这列会在这里立刻炸，
-        // 而不是变成一碰就碎的 0 血建筑）。品级系数与产金数量缺省 0。
+        // 而不是变成一碰就碎的 0 血建筑）。周期产出字段同样必填，无对应语义的卡在表里填 0。
         baseHp: number(raw.baseHp, field + '.baseHp'),
-        cyclePerTierValue: optionalNumber(raw.cyclePerTierValue, field + '.cyclePerTierValue'),
-        buildDigGoldNum: optionalNumber(raw.buildDigGoldNum, field + '.buildDigGoldNum'),
-        cycleBaseValue: optionalNumber(raw.cycleBaseValue, field + '.cycleBaseValue'),
+        cyclePerTierValue: number(raw.cyclePerTierValue, field + '.cyclePerTierValue', 0, true),
+        buildDigGoldNum: number(raw.buildDigGoldNum, field + '.buildDigGoldNum', 0, true),
+        cycleBaseValue: number(raw.cycleBaseValue, field + '.cycleBaseValue', 0, true),
+        buildSeconds: number(raw.buildSeconds, field + '.buildSeconds', 0, true),
         // 头像：值是 icon.json 的图标名（不是资源名），留空合法（该卡暂无头像）。
         // 不在这里校验它是否真能在 icon.json 里解出来 —— 表与图的同步由
         // `tests/card-head-icon.test.ts` 那条「读真表 + 查真目录」的用例钉死。
@@ -283,13 +284,7 @@ export function parseCard(value: unknown): ZCDeckCard & { enabled: boolean } {
 */
 export function parseCardCatalogRow(value: unknown): ZCDeckCard & { enabled: boolean } {
     const normalized = normalizeCardRow(value);
-    const parsed = parseCard({
-        ...normalized,
-        // deck 列已删除（2026-09-28），卡组归属由后端 unitInfos 下发。
-        // 卡池行目前留空；对兵营卡语义就是「每品级不追加建筑耐久」。
-        cyclePerTierValue: normalized.cyclePerTierValue ?? 0,
-    });
-    return parsed;
+    return parseCard(normalized);
 }
 
 export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttackProfile> {
@@ -389,8 +384,14 @@ export function parseUnits(
         const unitId = text(String(raw.unitId ?? raw.id), `pvpCard.${label}.unitId`);
         if (result.has(unitId)) throw new Error(`pvpCard[].unitId 重复：${unitId}`);
         const prefabSize = parsePrefabSize(raw.prefabSize, `pvpCard.${label}.prefabSize`);
-        const attackProfile = skills.get(skillId);
-        if (!attackProfile) throw new Error(`pvpCard.${label}.unitSkillId 未在 PVP 技能表中定义：${skillId}`);
+        const profile = skills.get(skillId);
+        if (!profile) throw new Error(`pvpCard.${label}.unitSkillId 未在 PVP 技能表中定义：${skillId}`);
+        // 1001 借用民兵的普攻资源，民兵强化和主动效果属于原单位。
+        const captain = unitId === ZC_CAPTAIN_UNIT_ID && String(raw.type) === '6';
+        const attackProfile = captain ? {
+            ...profile, empoweredEvery: undefined, empoweredSkillId: undefined, secondarySkillId: undefined,
+            legacyEffectKeys: undefined,
+        } : profile;
         // 强化那一击的技能行（36000 段）。缺失就当场抛：否则「每 N 次普攻打一次技能特效」
         // 会退化成静默播普攻特效 —— 表填了、代码没报错、只是永远看不到技能。
         const empoweredProfile = attackProfile.empoweredSkillId
@@ -415,6 +416,7 @@ export function parseUnits(
         }
         result.set(unitId, {
             unitId,
+            ...(captain ? { captain: true } as const : {}),
             name: text(raw.name, `pvpCard.${label}.name`),
             maxHp: number(raw.unitMaxHp, `pvpCard.${label}.unitMaxHp`),
             attack: number(raw.unitAttack, `pvpCard.${label}.unitAttack`),

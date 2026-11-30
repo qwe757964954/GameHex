@@ -4,19 +4,19 @@ import { ZC_ATTACK_TRAITS } from './ZCCombatCatalog';
 /** 战斗外壳路径的唯一声明；预热只取公共子集，不构筑任何对局状态。*/
 export const ZC_BATTLE_SHELL_PATHS = {
     // 棋盘图层顺序由 prefab 子节点声明。
-    hud: 'ui/game/ZCGameHUD', board: 'ui/game/ZCGameBoard', hex: 'ui/game/ZCGameHex',
-    unit: 'ui/game/ZCGameUnit', effect: 'ui/game/ZCGameEffect', wall: 'ui/game/ZCGameWall',
-    wallLayer: 'ui/game/ZCGameWallLayer', floatText: 'ui/game/ZCGameFloatText',
-    cardReveal: 'ui/game/ZCGameCardReveal', legendBanner: 'ui/game/ZCGameLegendBanner',
-    killBanner: 'ui/game/ZCGameKillBanner',
+    hud: 'ui/ZCGameHUD', board: 'ui/ZCGameBoard', hex: 'ui/ZCGameHex',
+    unit: 'ui/ZCGameUnit', effect: 'ui/ZCGameEffect', wall: 'ui/ZCGameWall',
+    wallLayer: 'ui/ZCGameWallLayer', floatText: 'ui/ZCGameFloatText',
+    cardReveal: 'ui/ZCGameCardReveal', legendBanner: 'ui/ZCGameLegendBanner',
+    killBanner: 'ui/ZCGameKillBanner',
     // 装饰 Sprite 的 CUSTOM 尺寸和不裁边由 prefab 声明。
-    decor: 'ui/game/ZCGameDecor', spawnSelection: 'ui/game/ZCSpawnSelection',
-    spawnRegionHint: 'ui/game/SpawnRegionHint', bossPanel: 'ui/game/ZCBossPanel',
+    decor: 'ui/ZCGameDecor', spawnSelection: 'ui/ZCSpawnSelection',
+    spawnRegionHint: 'ui/SpawnRegionHint', bossPanel: 'ui/ZCBossPanel',
     /**
      * 兵营信息面板：随对局创建按需加载一次（不进首屏预热清单）。
      * 定义仍放在这里，保证战斗 UI 路径只有这一份来源。
     */
-    barracksInfo: 'ui/game/ZCBarracksInfo',
+    barracksInfo: 'ui/ZCBarracksInfo',
 } as const;
 
 const BATTLE_EFFECTS_DIRECTORY = 'units/effects';

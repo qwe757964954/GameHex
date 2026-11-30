@@ -4,10 +4,12 @@
  * 「不足」类提示优先读 roleProperty.unenoughTips，读不到时才用这里的兜底。
  */
 
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 商城动作的通用提示。 */
 export const STORE_TEXTS = {
     offline: '尚未连接服务器，请先登录游戏',
-    requestFailed: '操作失败，请稍后再试',
+    requestFailed: COMMON_TEXTS.requestFailed,
     keyNotEnough: '金钥匙不足',
     costNotEnough: '货币不足',
     soldOut: '已售罄',

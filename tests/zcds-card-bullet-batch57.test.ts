@@ -134,18 +134,32 @@ test('prefab 结构逐字同构：根 + body + Sprite（CUSTOM、不裁剪）', 
     }
 });
 
-test('拖尾：诅咒菇紫、其余白；七条几何同一套口径（长度 67.2、尖端 1.05）', () => {
+test('拖尾：诅咒菇紫、其余白；几何按整批口径，豌豆游侠单独再 ×0.7', () => {
     //  2026-11-26 第 58 批：用户实机看「子弹太大了」⇒ 等效直径 48 → 33.6（70%），
     //  拖尾四件几何同步 ×0.7：length 96 → 67.2、tipHalfWidth 1.5 → 1.05。
     //  🔴 只缩 prefab 不缩拖尾的话，拖尾会明显比弹体粗一圈（两者是独立登记的）。
+    //
+    //  同日追加：用户「豌豆游侠-子弹再改成现在的大小比例下的 70% 大」⇒ **只有这一颗**
+    //  在整批口径上再 ×0.7（length 47.0、尖端 0.7、根部 6.9）。所以「七条几何完全相同」
+    //  这条断言必须拆开 —— 否则下次谁再单独调一颗，都会在这里被误判成「改坏了」。
+    const PEA_LENGTH = 47.0;
+    const PEA_TIP = 0.7;
     for (const bullet of BULLETS) {
         const trail = zcEffectTrailOf(bulletPath(bullet.key));
         assert.ok(trail, `${bullet.name} 缺拖尾`);
-        assert.equal(trail.length, 67.2, '长度统一（= 2 倍等效直径 33.6）');
-        assert.equal(trail.tipHalfWidth, 1.05, '尖端统一：三角形要收得尖');
+        const pea = bullet.key === 'cardBulletPea';
+        assert.equal(trail.length, pea ? PEA_LENGTH : 67.2,
+            pea ? '豌豆游侠：整批口径 67.2 再 ×0.7 = 47.0' : '其余六颗：2 倍等效直径 33.6 × 2');
+        assert.equal(trail.tipHalfWidth, pea ? PEA_TIP : 1.05, '尖端统一：三角形要收得尖');
         assert.equal(trail.slices, 12);
         assert.ok(trail.startX < 0, '拖尾沿 -X 伸展（宿主本地 +X = 飞行方向）');
         assert.ok(trail.rootHalfWidth > trail.tipHalfWidth, '根部必须比尖端宽，才是三角形');
+        //  等比缩的旁证：豌豆那条每一件几何都正好是整批口径的 0.7 倍
+        //  （生成器打印的「根半宽」带 `max(8.0, …)` 下限，缩到这一档已经失真，不能照抄）。
+        if (pea) {
+            assert.equal(trail.startX, -10.0, 'startX 也是 -14.3 × 0.7');
+            assert.equal(trail.rootHalfWidth, 6.9, 'rootHalfWidth = 9.8 × 0.7');
+        }
         if (bullet.purple) {
             const [red, green, blue] = trail.color;
             assert.ok(blue > red && red > green, `诅咒菇要紫色，现在是 ${trail.color.join(',')}`);

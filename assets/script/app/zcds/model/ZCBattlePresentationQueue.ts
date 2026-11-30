@@ -14,28 +14,20 @@ const CARD_REVEAL_CAP = 24;
 const HEX_ACTIVATION_CAP = 24;
 /**
  * 受击特效队列上限。
- *
- * 比飘字小一个量级：受击特效是贴在被打者身上的一次性闪光，视觉上更抢眼，一屏里
- * 同时铺几十个会糊成一片；超出的直接丢最旧的（与飘字同策略：丢最旧、不阻塞新事件）。
- * 一波 4 个兵的齐射也只占 4~8 个，远没到上限 —— 这个上限是给「塔防守城高频互射」兜底的。
-*/
+ * 受击特效附着在受击目标上播放，过量堆叠会遮挡战场视野；超出上限时丢弃最早事件，不阻塞新受击反馈，同时为塔防高频齐射场景保留充足容量。
+ */
 const HIT_FX_CAP = 64;
 /**
- * 建筑抖动通知的上限。
- *
- * 比其它队列都小：这是一次性、取走即空的通道（见 `drainBuildingShakes`），正常一帧最多
- * 攒下「一局里所有主城 + 所有金矿同时到点」的那个数（个位数）。上限只兜「渲染层整段没在跑
- * （切后台 / 结算弹窗期间）还一直产金」这种极端情况 —— 丢最旧的，不许它涨成内存泄漏。
-*/
+ * 建筑抖动通知上限。
+ * 建筑抖动属于取走即清空的一次性通知队列，常态仅产生个位数记录；设置上限用于防止渲染暂停时无限累积。
+ */
 const BUILDING_SHAKE_CAP = 32;
-/** 空抖动队列的共享实例（常态返回它 ⇒ 渲染层不必判 null，也不产生分配）。*/
+/** 空抖动队列共享实例，常态直接返回以避免渲染层判空和额外分配。 */
 const EMPTY_BUILDING_SHAKES: readonly Readonly<ZCBuildingShake>[] = [];
 /**
- * 建筑摧毁通知的上限。
- *
- * 与抖动同口径：一次性、取走即空；正常一帧最多攒下「同一拍被拆掉的建筑」那个数。
- * 上限只兜「渲染层整段没在跑还一直拆楼」这种极端情况 —— 丢最旧的。
-*/
+ * 建筑摧毁通知上限。
+ * 建筑摧毁属于一次性通知队列，超出上限时丢弃最早记录以防内存无限增长。
+ */
 const BUILDING_DESTRUCTION_CAP = 16;
 /** 空摧毁队列的共享实例（同上）。*/
 const EMPTY_BUILDING_DESTRUCTIONS: readonly Readonly<ZCBuildingDestruction>[] = [];
@@ -47,29 +39,20 @@ const EMPTY_BUILDING_DESTRUCTIONS: readonly Readonly<ZCBuildingDestruction>[] = 
 */
 const NEUTRAL_REWARD_CAP = 16;
 /**
- * 大招通报**同时存活**的上限。
- *
- * 用户口径 2026-11-25：「播报在玩家名字下方往下依次排队不重叠，间隔 3px，超过 3 个时，
- * 后面的不展示了」。与样式层的 `ZC_SKILL_ANNOUNCE_STACK_MAX` 同值 —— 刻意各写一份
- * （样式层是 `view|ui` 侧要用的零依赖模块，模型反向 import 会绕成环），一致性由
- * `tests/zcds-skill-announce.test.ts` 直接断言两者相等来兜住。
+ * 大招通报同时存活数量上限。
+ * 最多在玩家列表下方依次展示 3 条通报，超出后忽略后续新增条目；与样式层的 ZC_SKILL_ANNOUNCE_STACK_MAX 保持同值以避免循环依赖。
  */
 const SKILL_ANNOUNCE_LIVE_CAP = 3;
 /**
- * 大招通报的存活时长（秒）—— 队列生命周期与视图动画共用的真源。
- *
- * 用户口径（2026-11-25）：「每次展示 2.3s」。
- * 拆成两段：0~{@link ZC_SKILL_ANNOUNCE_HOLD_SECONDS} 全显（形象 + 名字），
- * 之后淡出到结束。别压到 1s 以内：技能名刚看清就被摘掉节点，实机读不出名字。
-*/
+ * 大招通报默认展示时长（秒），作为队列生命周期与视图动画的共用基准。
+ * 前段保持完全显示卡面与技能名，尾段淡出收尾，留出足够阅读时间。
+ */
 export const ZC_SKILL_ANNOUNCE_HOLD_SECONDS = 1.66;
 export const ZC_SKILL_ANNOUNCE_SECONDS = 2.3;
 
 /**
- * 中立资源获取表现的总时长（秒）—— 队列生命周期与视图动画共用的真源。
- * 取两条通道中较长的一条：神器飞行 + 落地淡出；金币 FLY + STAGGER×(COUNT−1) + RISE = 1.4s。
- * 不要压短：金币还在飞就被 prune 摘掉，实机会出现「粒子飞到一半消失」。
-*/
+ * 中立资源获取表现总时长（秒），按神器飞行落地或金币逐颗喷发及上升收尾中的较长流程计算，保证飞行与落盘动画完整播完。
+ */
 export const ZC_NEUTRAL_REWARD_FLY_SECONDS = 0.6;
 /** 「+N」读数上飘段（等最后一颗金币落地后开始）。*/
 export const ZC_NEUTRAL_REWARD_RISE_SECONDS = 0.6;
@@ -101,42 +84,28 @@ export const ZC_HEX_PULSE_SECONDS = 0.7;
 */
 export const ZC_HEX_SHRINK_SECONDS = ZC_HEX_PULSE_SECONDS;
 /**
- * 建筑生成段（秒）：从卡牌淡出开始播，与淡出重叠，避免中间出现空六边形。
- * 值≈卡牌生成段的 1.5 倍，建筑在淡出窗内长完，不单独占激活时间轴。
-*/
+ * 建筑生成动画时长（秒），从卡牌淡出阶段起播并与淡出重叠，防止界面中间出现空地块。
+ */
 export const ZC_HEX_BUILDING_SECONDS = 0.36;
 /**
- * 卡牌弹出时刻（从点击起算秒数）= 点击动画（脉冲 ∥ 缩没）结束，也是卡牌起点的唯一真源。
- * 兵营首批兵的推迟时刻同样锚它；邻格生成动画已改为锚点击那一拍的脉冲起点。
-*/
+ * 卡牌弹出时刻（自点击起算秒数），对应点击脉冲与地块缩放阶段结束时刻，同时作为兵营首批单位延迟出兵的计时基准。
+ */
 export const ZC_CARD_START_SECONDS = ZC_HEX_PULSE_SECONDS;
 /**
  * 抽卡小卡牌的生命周期（秒），卡牌段固定 1.156s；总长由它加点击动画推出。
  * 卡牌的弹入/淡出节奏都按它算，不要为凑总长改这个值。
 */
 export const ZC_CARD_REVEAL_SECONDS = 1.156;
-/**
- * 地块激活表现总时长（秒）= 脉冲 ∥ 缩没 0.7s + 卡牌 1.156s = 1.856s，也是卡牌淡出结束时刻。
-*/
+/** 地块激活表现总时长（秒），等于点击阶段与卡牌展示阶段之和。 */
 export const ZC_HEX_ACTIVATION_SECONDS = ZC_CARD_START_SECONDS + ZC_CARD_REVEAL_SECONDS;
-/**
- * 卡牌段起点的轴占比 = 点击动画 / 总长。
- *
- * 换算「卡牌进度 → 激活进度」必须用本常量（用例里的 `atCard` 走的就是它）。
- * （旧版另有一个 `ZC_HEX_FLIP_RATIO`「缩没段占比」，并发之后缩没不再独占一段，已删除。）
-*/
+/** 卡牌弹出段在整段激活表现中的起始比例，用于将激活进度换算为卡牌展示进度。 */
 export const ZC_CARD_START_RATIO = ZC_CARD_START_SECONDS / ZC_HEX_ACTIVATION_SECONDS;
-/**
- * 卡牌轴在激活总时长里的占比 —— 卡牌段起点之后、激活结束之前正好是整段卡牌。
-*/
+/** 卡牌表现段在激活总时长中所占比例。 */
 export const ZC_CARD_AXIS_RATIO = ZC_CARD_REVEAL_SECONDS / ZC_HEX_ACTIVATION_SECONDS;
 /**
- * 卡牌开始淡出的进度（0~1），与 `ZCGameCardReveal.prefab` 上 `fadeStartProgress` 同值。
- *
- * 地块要正好在卡牌开始淡出这一刻原尺寸回场：早了会在不透明的卡牌底下白弹一次、
- * 晚了卡牌已经透出棋盘底色（那一瞬间地里是空的）。所以两边必须同值，
- * `ZCHexView` 用它切「整格隐藏 → 地块回场」。
-*/
+ * 卡牌开始淡出的归一化进度，需与预制体中 fadeStartProgress 保持同值。
+ * 地块在该时刻恢复显隐切换，防止提前露出空白或透出棋盘底色。
+ */
 export const ZC_CARD_FADE_START_PROGRESS = 0.62;
 /**
  * 新点亮邻格的生成动画时长（秒），与地块脉冲同起同收。
@@ -149,9 +118,9 @@ export interface IZCFloatTextOptions {
     readonly now: number;
     readonly kind: ZCFloatTextKind;
     readonly owner: ZCOwner;
-    /** 本机席位被扣血 ⇒ 红字 + 负号（攻方是玩家或 NPC 都一样，见 `ZCFloatText.takenFromPlayer`）。*/
+    /** 本机玩家席位承受伤害时固定显示负号红字。 */
     readonly takenFromPlayer?: true;
-    /** 玩家席位打出去的伤害 ⇒ 才带暴击 / 克制 / 抵抗 / 秒杀前缀（见 `ZCFloatText.dealtByPlayer`）。*/
+    /** 仅本机玩家席位打出的伤害显示暴击、克制、抵抗与秒杀前缀。 */
     readonly dealtByPlayer?: true;
     readonly value: number;
     readonly appliedDamage?: number;
@@ -298,24 +267,10 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推一条大招通报。
+     * 入队一条大招通报。
      *
-     * 坐标 / 时长非有限值一律拒收，理由同 `pushHitFx`：这两个值渲染层会拿去算节点，
-     * 混进 `NaN` 会让那条通报永远算不出「过期」，变成跨局累积的幽灵节点。
-     * （位置已经改成「HUD 里按槽位排」，坐标只留作日志/调试，但校验照旧。）
-     *
-     * 技能名空串同样拒收 —— 没有名字的通报只剩一张悬在空中的卡面，比不播更糟。
-     *
-     * 🔴 **并列展示、最多 3 条**（用户口径 2026-11-25 改口径）：
-     *
-     * 旧口径是串行排队（`startedAt = max(now, 上一条结束)`），一次只有一条在屏幕上。
-     * 现在改成**同时起跳、纵向排队**：`startedAt` 一律取 `now`，槽位由视图按存活顺序排
-     * （`ZCGameRenderWorld.renderSkillAnnounces`）。所以：
-     *
-     * - 已满 {@link SKILL_ANNOUNCE_LIVE_CAP} 条 ⇒ **丢新来的**（用户：「超过 3 个时，
-     *   后面的不展示了」）。不能丢最旧：那等于把正在演的那条掐掉；
-     * - 入队前先摘掉过期的。并列之后没有「串行游标」帮忙自清，不摘会让 3 条
-     *   永久占位 ⇒ 后面一辈子进不来（这个坑不报错，只是「再也不弹了」）。
+     * 非有限数值的坐标或时长与空技能名直接拒收，防止视图侧出现无法过期或空内容的节点。
+     * 所有可用通报均以当前时刻同时起跳并由视图纵向排队；入队前先清理过期项，队列已满时丢弃新条目以保护正在播放的通报。
      */
     pushSkillAnnounce(input: Readonly<IZCSkillAnnounceOptions>): ZCSkillAnnounce | null {
         if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) return null;
@@ -376,9 +331,7 @@ export class ZCBattlePresentationQueue {
             hexId: input.hexId,
             x: input.x,
             y: input.y,
-            // 卡牌等点击动画（脉冲 ∥ 缩没）播完才弹 —— 用户口径「点击动画即将结束时衔接卡牌段」。
-            // 起点落在未来 ⇒ 视图侧 `now < startedAt` 时整卡不渲染（写绝对 active = false），
-            // 不是把进度 clamp 到 0 干等（那样会留一张 0.2 缩放却可见的静止小卡）。
+            // 卡牌在点击阶段结束后起播，视图侧对未到起播时刻的条目保持隐藏状态，避免在原点停帧。
             startedAt: input.now + ZC_CARD_START_SECONDS,
             durationSeconds: ZC_CARD_REVEAL_SECONDS,
         });
@@ -423,12 +376,9 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推一条「这一格的建筑该抖一下了」：主城 / 金矿的金币倒计时结束时调
-     * （需求 2026-10-15 row12 / row13）。
-     *
-     * 与其它队列不同，这里不看时间、不设时长：它是一条通知，不是一段时间。
-     * 起点由渲染层收走它那一帧落定（见 `ZCBuildingShake` 的说明）。
-    */
+     * 推送一条建筑抖动通知，用于主城或金矿产金计时完成时的表现触发。
+     * 通知不依赖生命周期计时，由渲染层在取走当帧确定播放起点。
+     */
     pushBuildingShake(hexId: number): void {
         if (!Number.isFinite(hexId)) return;
         this.buildingShakeQueue.push({ id: this.nextBuildingShakeId++, hexId });
@@ -448,10 +398,9 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推一条「这一格的建筑被拆掉了」：`damageBuilding` 判定 HP 归零、把地块改成废墟的那一拍调。
-     *
-     * 同抖动：不看时间、不设时长，它是一条通知；起点由渲染层收走它那一帧落定。
-    */
+     * 推送一条建筑摧毁通知，在建筑生命值归零并转为废墟时触发。
+     * 通知不参与时长裁剪，由渲染层取走当帧触发爆炸烟雾表现。
+     */
     pushBuildingDestruction(hexId: number): void {
         if (!Number.isFinite(hexId)) return;
         this.buildingDestructionQueue.push({ id: this.nextBuildingDestructionId++, hexId });
@@ -510,9 +459,7 @@ export class ZCBattlePresentationQueue {
         this.cardRevealQueue.length = 0;
         this.hexActivationQueue.length = 0;
         this.buildingShakeQueue.length = 0;
-        // 建筑摧毁队列也要清：它是 2026-10-19 新增的那条通知，别漏在这份 reset 之外
-        // （漏了的表现是「换局后第一发摧毁通知的 id 接着上一局往下编」，判据见
-        // `tests/zcds-battle-presentation-queue.test.ts`）。
+        // 同步清空建筑摧毁队列，避免跨局复用时延续上一局的序列编号。
         this.buildingDestructionQueue.length = 0;
         this.neutralRewardQueue.length = 0;
         this.skillAnnounceQueue.length = 0;

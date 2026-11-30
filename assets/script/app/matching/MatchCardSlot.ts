@@ -19,15 +19,14 @@ export class MatchCardSlot extends Component {
 
     private revision = 0;
 
-    async render(card: MatchCardData, loader: IIconLoader | { readonly load: IIconLoader }): Promise<void> {
-        const load = typeof loader === 'function' ? loader : loader.load;
+    async render(card: MatchCardData, loader: IIconLoader): Promise<void> {
         const revision = ++this.revision;
         this.applyArt(null, null, null);
 
         const [frame, hero, badge] = await Promise.all([
-            load(MATCH_CARD_FRAME_ART[card.rarity], MATCH_ART_ROOT),
-            load(card.headIcon, card.headRoot),
-            load(card.roleIcon, ICON_ART_ROOT),
+            loader(MATCH_CARD_FRAME_ART[card.rarity], MATCH_ART_ROOT),
+            loader(card.headIcon, card.headRoot),
+            loader(card.roleIcon, ICON_ART_ROOT),
         ]);
         if (!this.isValid || revision !== this.revision) return;
         this.applyArt(frame, hero, badge);

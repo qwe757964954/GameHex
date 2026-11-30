@@ -276,7 +276,7 @@ npx tsx tools/map-editor/verify_bigmap_world.ts                  # 校验布局�
 删除植物大地图的文字」*。追问后确认：**走领地页顶部 HUD 那套深色卡，不是底部菜单栏的木牌**
 （第一轮曾按「和底部菜单栏保持统一」做过木牌，本轮整条替换）。
 
-改之前世界页贴的是 `image/concept/ui/*.png` 那张**深色铁框 + 铆钉**概念图；现在照抄领地页语法：
+改之前世界页贴的是 `image/concept/ui/*.png` 那张**深色铁框 + 铆钉**概念图（该批概念图已删库；`concept/ui/` 这层已于 2026-11-30 拍平为 `concept/`）；现在照抄领地页语法：
 **地图顶到屏幕边，只有几张浮在上面的深色卡**（玩家卡 / 资源条），没有任何通栏底板。
 
 | 元素 | 用什么 | 出处 / 尺寸 |
@@ -492,7 +492,7 @@ npx tsx tools/preview_bigmap_info_layout_curves.ts && python tools/preview_bigma
 | --- | --- |
 | `parseBigMapConfig` | **仍是纯函数**，只多解析一列 `itemId`（缺列给 0）；`resourceIcons` 先给空表 |
 | `attachBigMapResourceItemIcons` | 唯一读 `item` 表的地方，在 `BigMapConfigLoader` 里调用。`item.icon` 为空 / 行缺失 ⇒ 不并 |
-| `BigMapArtLoader` | 有背包图标就用，`null` 就退回 `image/concept/sprites/<resType>`；**绝不留空图标** |
+| `BigMapArtLoader` | 有背包图标就用，`null` 就退回 `image/concept/top_<resType>`（`BIGMAP_RES_ICON_ART`）；**绝不留空图标** |
 
 ⚠️ 三个坑：
 
@@ -639,7 +639,7 @@ npx tsx tools/preview_bigmap_info_layout_curves.ts && python tools/preview_bigma
 
 ### 5.13 基地场景与底栏（2026-11-20）
 
-- 基地背景使用页面沙地底衬。草地切片按实际基地地块绘制，与摆放、移动和拾取共用 123×90 的台面；服务端位置编号沿用既有规则。基地没有翻格解锁，空地是可以参与建造校验的实际地块。
+- 基地背景使用页面沙地底衬。草地切片按实际基地地块绘制，与摆放、移动和拾取共用 123×90 的台面；服务端位置编号沿用既有规则。基地没有翻格解锁，空地是可以参与建造校验的实际地块。**底图自 2026-11-27 起改用 `basebigmap`**（世界页仍 `bigMapBG`），见文末 §「基地页底图换成 basebigmap」。
 - 底栏建造页优先展示可建造项，其余卡片按实际解锁条件显示。点击建造卡进入地图摆放态，当前建造页再次点击「建造」可打开完整目录及队列解锁入口。升级页读取已建与施工中的建筑，建筑卡和地图建筑共用详情，升级或取消施工经原有确认和请求流程。顶部建造队列读取快照；研究队列无数据时显示「—」。
 - 基地左侧新增锤子「建造」入口（`BuildEntryButton`，111×95，贴左 17 / 贴底 `navigationHeight + 128`，设计 nav=88 时为 216），底板与锤子直接用蓝湖 `hud_task_tab` / `icon_jz` 切图，文字「建造」为 22px 白字 2px 黑描边；点击与顶部队列卡共用 `onQueueClick`，两条入口只维护一份展开状态。入口只在基地显示，世界模式随锤子一起收起。底边由 `applyNavigationHeight` 统一抬高，不能写死，否则刘海屏 nav=150 时会压住下方模式切换按钮。
 - 基地支持单指拖动、双指锚点缩放和鼠标滚轮缩放；纯函数约束缩放与边界，防止露底。进入基地定位主城，正常浏览隐藏空地文本与格线，建造/搬移时显示空位提示。
@@ -685,7 +685,7 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 
 ### 5.14 页面 UI 改为 Prefab 维护（2026-10-29）
 
-- 固定界面：`assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab`。资源栏、模式切换、建造目录与队列条在此编辑。根组件 `BigMapPageLayout` 私有持有 Inspector 控件引用，负责渲染、重复行与点击意图；BigMapPage 通过 initialize、setArt、render 等接口交付数据，不直接操作内部控件。
+- 固定界面：`assets/bundles/bigmap/ui/BigMapPage.prefab`。资源栏、模式切换、建造目录与队列条在此编辑。根组件 `BigMapPageLayout` 私有持有 Inspector 控件引用，负责渲染、重复行与点击意图；BigMapPage 通过 initialize、setArt、render 等接口交付数据，不直接操作内部控件。
 - `Templates/BuildRowTemplate` 是建造目录行，`Templates/PlotTemplate` 是基地地块模板。Templates 容器默认关闭，运行时只实例化两种重复项，不再创建 Node 或添加 UI 组件。修改模板会作用于所有实例。
 - 基地层级：`BaseView/BaseViewport/BaseContent` 下依次为 `BaseGround`、`BasePlots`；图层、Mask、UITransform、Sprite 尺寸模式由 Prefab 保存。`BigMapBaseView` 只负责地图状态、相机与拾取。
 - 固定尺寸和边距在 prefab 的 Widget 中配置；Layout 仅注入宿主的导航高度。按钮使用原生 Button，代码绑定 CLICK；资源文字与建造行使用 Label、Sprite。野怪/建筑详情使用独立 BigMapInfoPopup（PopupBase），Dim 底板使用半透明 white Sprite，提示使用公共 Toast；等待入战保留输入锁，不挂独立遮罩。
@@ -827,3 +827,22 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 - `tests/bigmap-unplayable-ground.test.ts`：联机档只通关第 1 章时，据点 201 快照前 `state='locked'`、快照后 `state='open'`，而 `unplayable` **两端都为 true**；据点 101 已解锁 ⇒ `unplayable=false`（否则整张图会灰）。
 - `tests/bigmap-transparent-tiles.test.ts`「打不了的据点整片势力范围铺中性灰」：两种态 + 快照后形态（`state:'open'` 且 `unplayable:true`）都等于 `BIGMAP_TERRITORY_LOCKED_COLOR`、饱和度 0、不与任何色板色重合、能打的仍走色板、α 严格夹在 104 与 150 之间。
 
+### 基地页底图换成 basebigmap（2026-11-27）
+
+用户口径：*「大地图--基地页面的背景图使用【basebigmap】」*（附了资源面板截图与基地实机截图）。**只有基地页换，世界页保持 `bigMapBG`。**
+
+- 新增 `IBigMapArt.baseTiledBackground`（`BIGMAP_BASE_TILED_BG_ART = 'basebigmap'`），与 `tiledBackground` **并存**而不是直接替换：
+  世界页底图上压着势力染色，基地页只有地皮与建筑，两页本来就该是两张图。
+- `BigMapBaseView.setArt` 取 `art.baseTiledBackground ?? art.tiledBackground` —— 缺图回退世界页那张，绝不因为换图失败变黑底；
+  `fallback` 底板与 TILED/SIMPLE 的判定也跟着改用这个合成值（原来写的是 `art.tiledBackground`，漏改会出现「底图换了、兜底底板还跟着旧条件」）。
+- `BundleCatalog` 登记 `basebigmap`（bundle 顶层、与 `bigMapBG` 同理不进 `image/` 图集子树）。**漏登记 = 图不显示 + 零报错**。
+- 🔴 **这张图必须按 sprite-frame 导入**。它进库时是 `texture`（`basebigmap.jpg.meta` 的 `userData.type = 'texture'`，没有 `@f9941` 子资源），
+  这样 `has('basebigmap/spriteFrame')` 恒 false ⇒ 基地页静默退回 `bigMapBG`，表现是「换了图但没变」、日志只有一行未命中。
+  本次已把 meta 改成 `sprite-frame` 并补上 `f9941` 子资源（与 `bigMapBG.png.meta` 同形）。**改完要让编辑器重导一次**（Cocos 刷新资源）。
+- 平铺要求：`Sprite.Type.TILED` 依赖纹理 wrap mode = repeat，该 meta 的 texture 子资源已是 `repeat`；换图时别把这项改成 clamp。
+
+判据：
+
+- `tests/bigmap-art-loading.test.ts`：`art.baseTiledBackground.path === 'basebigmap/spriteFrame'`（与世界页那张同一批并发加载）。
+- `tests/bigmap-base-render.test.ts`「基地页优先用专用底图 basebigmap，缺图才回退世界页那张」：有专用图时 `background.spriteFrame` 必须是它，置 `null` 时回退 `bigMapBG` 且节点仍 `active`。
+- `tests/bundle-scope.test.ts`：`bundleForPath('basebigmap') === bigmap`（顺带把早已删库的 `image/base_background` 那条陈旧断言换成它）。

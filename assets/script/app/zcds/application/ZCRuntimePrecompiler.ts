@@ -21,6 +21,8 @@ export const ZC_RUNTIME_TABLE_NAMES = [
     'pvpTileGenParams',
     'neutralResourceGroup',
     'neutralEnhanceGate',
+    //  金矿升级表：对局里的金矿产金数量按服务端下发的等级查这张表（`mineIncomes`）。
+    'mineLevelUp',
     'skillAttrModifier',
     'generalStar',
     'pvpAttrMap',

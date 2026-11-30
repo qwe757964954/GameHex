@@ -14,8 +14,10 @@ import {
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
-import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS, zcEffectPathsForBehavior } from '../assets/script/app/zcds/model/ZCEffectCatalog';
-import { burstGuardStatusId, zcBurstEffectScale } from '../assets/script/app/zcds/model/ZCEffectTuning';
+import {
+    ZC_BURST_IMPACT_PREFAB_PATH, burstGuardStatusId,
+    zcBurstEffectPaths, zcBurstEffectScale, zcIsBurstBehavior,
+} from '../assets/script/app/zcds/model/ZCBurstFx';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -249,10 +251,11 @@ test('burst_aura / burst_knockback 必须双登记 + 表现路径进加载清单
         assert.match(runtimeSource, new RegExp(`register\\('${key}'`),
             `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
     }
-    assert.deepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.burstAura), [ZC_EFFECT_PATHS.burstImpact]);
-    assert.deepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.burstKnockback), [ZC_EFFECT_PATHS.burstImpact]);
-    assert.notDeepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.splashShot), [ZC_EFFECT_PATHS.burstImpact], '第 12 批的车道独立声明两条路径');
-    assert.deepEqual(zcEffectPathsForBehavior(null), [], '别的行为键不许被收进清单');
+    assert.equal(zcIsBurstBehavior('burst_aura'), true);
+    assert.equal(zcIsBurstBehavior('burst_knockback'), true);
+    assert.equal(zcIsBurstBehavior('splash_shot'), false, '第 12 批的车道不许被这条判据收进来');
+    assert.deepEqual(zcBurstEffectPaths('burst_knockback'), [ZC_BURST_IMPACT_PREFAB_PATH]);
+    assert.deepEqual(zcBurstEffectPaths(null), [], '别的行为键不许被收进清单');
 
     const unit = (unitId: string) => ({ unitId, attackProfile: { effectPrefabPath: null, impactEffectPrefabPath: null } });
     const plan = (unitId: string, behaviorKey: string) => ({ enabled: true, unitId, behaviorKey });
@@ -260,10 +263,10 @@ test('burst_aura / burst_knockback 必须双登记 + 表现路径进加载清单
         [unit('68015'), unit('68018'), unit('68001')],
         { skillPlans: [plan('68015', 'burst_aura'), plan('68001', 'random_strike')], textOverrides: new Map() },
     );
-    assert.ok(withBurst.effectPaths.includes(ZC_EFFECT_PATHS.burstImpact), '爆点必须进加载清单');
+    assert.ok(withBurst.effectPaths.includes(ZC_BURST_IMPACT_PREFAB_PATH), '爆点必须进加载清单');
     const withoutBurst = buildZCVisualResourcePlan(
         [unit('68001')], { skillPlans: [plan('68001', 'random_strike')], textOverrides: new Map() });
-    assert.equal(withoutBurst.effectPaths.includes(ZC_EFFECT_PATHS.burstImpact), false);
+    assert.equal(withoutBurst.effectPaths.includes(ZC_BURST_IMPACT_PREFAB_PATH), false);
 });
 
 test('burstReadyAt 必须登记进快照白名单（不还原会读档白送一次爆发）', () => {
@@ -376,7 +379,7 @@ test('菌毯爆发：全向命中半径 150 内的敌人，并给自己套 12% �
     assert.equal(state.combatEvents.length, 1);
     const event = state.combatEvents[0];
     assert.equal(event.type, 'area');
-    assert.equal(event.effectPrefabPath, ZC_EFFECT_PATHS.burstImpact);
+    assert.equal(event.effectPrefabPath, ZC_BURST_IMPACT_PREFAB_PATH);
     assert.equal(event.fromX, 0, '圆心恒等于自己');
     assert.equal(event.toX, 0);
     assert.ok(Math.abs(Number(event.radius) - 45) < 1e-6, '150 表值 × 0.3 = 45 世界 px');

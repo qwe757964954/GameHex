@@ -68,9 +68,9 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
                 return result;
             }),
     } : undefined;
-    let matchConfig = baseConfig;
+    const matchConfig = pve ? { ...baseConfig } : baseConfig;
     if (pve) {
-        matchConfig = Object.assign({}, baseConfig);
+        if (pve.mode === 'defence') matchConfig.captainSpawnSeconds = 0;
         // 关卡 PVE：除本机席位外的都是 NPC 队伍 ⇒ 伤害飘字按「玩家 / 非玩家」分流
         //（见 `ZCMatchConfig.npcOwners`）。PVP 匹配不写这一格，4 个席位都按真人算。
         matchConfig.npcOwners = ownersForPlayerCount(pve.playerCount)

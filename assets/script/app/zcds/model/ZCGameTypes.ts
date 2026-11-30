@@ -128,6 +128,12 @@ export interface ZCHexState {
 }
 
 export interface ZCUnitState {
+    captain?: boolean;
+    captainPhase?: 'patrol' | 'combat' | 'return';
+    captainAnchorHexId?: number | null;
+    captainPatrolX?: number;
+    captainPatrolY?: number;
+    captainPatrolWaitUntil?: number;
     neutralReinforcement?: boolean;
     /** 召唤物到期时刻（绝对秒数）；缺省表示不过期（持续到阵亡）。 */
     summonUntil?: number;
@@ -417,6 +423,15 @@ export interface ZCCombatEvent {
     overlayFx?: boolean;
     /** 特效朝向角度（度，逆时针，0 为 +X 方向）。 */
     angleDegrees?: number;
+    /**
+     * 水平镜像（`true` = 把素材左右翻过来，视觉上朝 -X）。
+     *
+     * 与卡牌角色**同一套朝向口径**（`ZCUnitView` 的 `visualBaseScale.x * facing`）：
+     * 只翻左右、不转身 —— 地面上的生物（鹿神守护的小鹿）往左走时不能整只转过去，
+     * 转过 90° 会「躺在地上」。`angleDegrees` 是旋转，两件事不要混用。
+     * 缺省不给 ⇒ 逐字沿用不翻（存量事件一个像素都不动）。
+     */
+    flipX?: boolean;
     /** 特效竖直抬升高度（屏幕 px）。 */
     visualLiftPx?: number;
     /**
@@ -912,6 +927,19 @@ export interface ZCGroundZoneState {
     rectHalfHeight?: number;
     /** 区域朝向角度（度，逆时针）。 */
     angleDegrees?: number;
+    /**
+     * 是否朝左（水平镜像）。2026-11-27 第 60 批：鹿神守护的小鹿要「面朝目标方向移动」，
+     * 口径与卡牌角色一致 —— 只翻左右、不转身（见 `ZCCombatEvent.flipX`）。
+     * 由 `ZCGroundZoneSystem.updateFacing` 按移动速度算，带滞回死区（与角色同值 0.15）。
+     */
+    facingLeft?: boolean;
+    /**
+     * 散场爆发的**单独**尺寸倍率（缺省回落到 `effectScale`）。
+     *
+     * 为什么要单独一格：`effectScale` 是这条区域**常驻表现**的倍率（射线集束 103503 用它拉长光束），
+     * 散场爆炸是另一张 prefab、另一套基准尺寸 ⇒ 共用一个倍率就会互相牵连。
+     */
+    expireEffectScale?: number;
     /** 表现竖直抬升高度（屏幕 px）。 */
     visualLiftPx?: number;
     /** 触碰触发判定半径（世界 px，首个进入者触发）。 */

@@ -26,7 +26,7 @@
  * 「根节点的 `_components` 里有这个 cid」就是「挂上了」。
  *
  * ⚠️ 两处必须做对，否则会误报（都是实战踩过的）：
- *   ① **先剥注释**：`PopupBase` 的文档注释里就写着 `static prefabPath = 'ui/game/GameRunAway';`
+ *   ① **先剥注释**：`PopupBase` 的文档注释里就写着 `static prefabPath = 'ui/GameRunAway';`
  *      当例子，不剥注释会把它当成一个真声明；
  *   ② **跳过基类本身**：`PopupBase.prefabPath` 只是默认值 `''`。
  */

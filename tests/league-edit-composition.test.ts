@@ -12,7 +12,7 @@ import { LeagueRewardEvent } from '../assets/script/app/league/LeagueRewardEvent
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 import type { LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
-import { LEAGUE_EDIT_TITLE } from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function load<T>(file: string, imports: Record<string, unknown>): T {
@@ -49,7 +49,7 @@ test('real edit view binds CLICK and text change once, emits scoped intents and 
         cc: { _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
             Button: { EventType: { CLICK: 'click' } }, Node: NodeStub, EditBox: class {} },
         PopupBase: { PopupBase: Base }, EventMgr: { EventMgr },
-        LeagueEditEvents: { LeagueEditEvent }, LeagueTexts: { LEAGUE_EDIT_TITLE },
+        LeagueEditEvents: { LeagueEditEvent }, LeagueTexts: { LEAGUE_TEXTS },
     });
     const view = new LeagueEditPage();
     view.closeButton = new NodeStub(); view.cancelButton = new NodeStub(); view.sureButton = new NodeStub();

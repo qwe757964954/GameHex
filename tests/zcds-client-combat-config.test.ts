@@ -33,7 +33,7 @@ function prepare(playerCount: 3 | 4 = 4, includeMonsterCards = false) {
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
-        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp',
     ];
     if (includeMonsterCards) names.push('monsterCard');
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
@@ -99,6 +99,13 @@ test('开战回包的主城、金矿和城墙等级按席位进入对局，不�
     const localMine = source.enemyDeck.find(card => card.id === '2001');
     assert.equal(config.enemyDeck.find(card => card.id === '2001').baseHp, 777);
     assert.equal(config.ownerDecks.enemy2.find(card => card.id === '2001').baseHp, localMine.baseHp);
+    // 产金不按席位改写卡（4 人局共用同一张卡，等级各不同），而是把等级→产金表冻结进本局配置；
+    // 每席位的实际产金在 `ZCGameModel` 里按自己的 `buildingLevels.mine` 查。
+    const mineCardOf = (owner: 'player' | 'enemy' | 'enemy2' | 'enemy3') =>
+        config.ownerDecks[owner].find(card => card.id === '2001');
+    assert.equal(mineCardOf('player').buildDigGoldNum, localMine.buildDigGoldNum, '金矿卡保持卡表值');
+    assert.equal(config.mineIncomes?.['2001']?.['3'], 22, 'Lv3 每次产金 22');
+    assert.equal(config.mineIncomes?.['2001']?.['50'], 304, 'Lv50 每次产金 304');
     const hqCard = ZC_RUNTIME_CONFIG.snapshot.cardCatalog.get('2002');
     const model = new ZCGameModel(null, () => 0.5, config);
     for (const [index, home] of config.map.homes.entries()) {

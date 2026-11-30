@@ -53,11 +53,7 @@ import {
 } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import type { ILeagueNorthRewardRowView, LeagueNorthRewardTab } from './LeagueTable';
-import {
-    LEAGUE_NORTH_REWARD_TITLE,
-    LEAGUE_NORTH_TAB_REWARD_LEAGUE,
-    LEAGUE_NORTH_TAB_REWARD_ROLE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -122,8 +118,8 @@ export class LeagueNorthRewardPage extends PopupBase {
         this.rewardList.renderItemFn = (node, index) => this.renderRow(node, index);
         this.tabLeagueRef.onTabClick = () => this.onTabClick('league');
         this.tabRoleRef.onTabClick = () => this.onTabClick('role');
-        this.tabLeagueRef.setTitle(LEAGUE_NORTH_TAB_REWARD_LEAGUE);
-        this.tabRoleRef.setTitle(LEAGUE_NORTH_TAB_REWARD_ROLE);
+        this.tabLeagueRef.setTitle(LEAGUE_TEXTS.north.tabRewardLeague);
+        this.tabRoleRef.setTitle(LEAGUE_TEXTS.north.tabRewardRole);
         this.applyTabPage();
     }
 
@@ -146,7 +142,7 @@ export class LeagueNorthRewardPage extends PopupBase {
     // 数据端口
 
     static get titleText(): string {
-        return LEAGUE_NORTH_REWARD_TITLE;
+        return LEAGUE_TEXTS.north.rewardTitle;
     }
 
     /** 数据端口（单测 / 探针可换成内存桩）。 */

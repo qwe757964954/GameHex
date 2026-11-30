@@ -16,7 +16,7 @@ import { assetPath } from './helpers/asset-paths';
  * ③ prefab 上这七个引用都能反解到正确类型的对象（漏绑 = 运行时空指针）。
  */
 const source = readFileSync('assets/script/app/zcds/view/ZCUnitView.ts', 'utf8');
-const objects: any[] = JSON.parse(readFileSync(assetPath('ui/game/ZCGameUnit.prefab'), 'utf8'));
+const objects: any[] = JSON.parse(readFileSync(assetPath('ui/ZCGameUnit.prefab'), 'utf8'));
 
 /** 反向断言前先剥注释（本文件的注释里就写着 `new Node`）。 */
 function stripComments(text: string): string {

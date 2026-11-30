@@ -3,7 +3,6 @@ import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 import * as ArtPaths from '../../assets/script/app/ArtPaths';
 import * as BundleCatalog from '../../assets/script/core/asset/BundleCatalog';
-import * as MatchPool from '../../assets/script/app/matching/MatchPool';
 import * as MatchingResourcePlan from '../../assets/script/app/matching/MatchingResourcePlan';
 
 export class TestSpriteFrame {
@@ -38,7 +37,6 @@ export function loadMatchIcons() {
     }).outputText, { exports, require(name: string) {
         if (name === '../common/SpriteFrameCache') return loadSpriteFrameCache();
         if (name === '../ArtPaths') return ArtPaths;
-        if (name === './MatchPool') return MatchPool;
         if (name === './MatchingResourcePlan') return MatchingResourcePlan;
         throw new Error(`Unexpected dependency: ${name}`);
     } });

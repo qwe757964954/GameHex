@@ -52,6 +52,11 @@ export interface CardDetailPresentation {
     readonly powerText: string;
     /** 升到下一级新增的「全队暴击伤害」（百分点，1 = +1%）；无配置 / 已满级为 0。 */
     readonly critDamageGain: number;
+    /**
+     * 升级奖励条的非暴击文案（金矿「每次产金：10 → 16」）。
+     * 只有配了该产出增长的卡才有；视图按「有则优先」处理。
+     */
+    readonly upgradeRewardText?: string;
     readonly chain: readonly CardDetailSkillSlot[];
     readonly milestones: readonly CardDetailMilestone[];
 }
@@ -170,6 +175,9 @@ export function milestoneAnchorIndex(milestones: readonly CardDetailMilestone[])
  *
  * 列类型由导表保证（`unitMaxHp` / `unitAttack` 等均为 number，建筑卡整列为空），
  * 直接按可选数字读取；不再做 `Number()` / `isFinite` 的二次类型校验。
+ *
+ * 生产时间（`spawn`）：兵种卡读 `soilderAddTime`；金矿这类纯建筑卡没有出兵时间，
+ * 用 `goldDigTime`（产金周期）表达同一个「每 N 秒产出一次」的口径。
  */
 export function detailBaseOfRow(row: Partial<IRefpvpCard> | null): ZCCardDetailBase {
     return {
@@ -177,7 +185,7 @@ export function detailBaseOfRow(row: Partial<IRefpvpCard> | null): ZCCardDetailB
         unitAttack: row?.unitAttack ?? 0,
         unitMoveSpeed: row?.unitMoveSpeed ?? 0,
         unitAttackRange: row?.unitAttackRange ?? 0,
-        spawnSeconds: row?.soilderAddTime ?? 0,
+        spawnSeconds: row?.soilderAddTime || row?.goldDigTime || 0,
         baseHp: row?.baseHp ?? 0,
     };
 }

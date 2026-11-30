@@ -11,7 +11,7 @@ import {
 import { captureZCMatchConfig, type ZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
-import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZC_SELF_AURA_EFFECT_PREFAB_PATH } from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { zcCombatEffectNodeScaleOf } from '../assets/script/app/zcds/view/ZCCombatEffectScale';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { assetPath } from './helpers/asset-paths';
@@ -371,7 +371,7 @@ test('无尘禁土：光环特效路径进得了本局加载清单，没带这�
     const withAura = buildZCVisualResourcePlan([unit('68025')] as never, adapters as never);
     assert.ok(withAura.effectPaths.includes(FLAME_AURA),
         '带无尘禁土的局必须加载火焰光环这条');
-    assert.equal(withAura.effectPaths.includes(ZC_EFFECT_PATHS.sustainedAura), false,
+    assert.equal(withAura.effectPaths.includes(ZC_SELF_AURA_EFFECT_PREFAB_PATH), false,
         '老光柱已经不该再被打包加载（除非有单位退回兜底）');
 
     const withoutAura = buildZCVisualResourcePlan([unit('68026')] as never, adapters as never);

@@ -27,12 +27,7 @@ import test from 'node:test';
 import { readRefRows } from './helpers/ref-kvc';
 import { assetExists } from './helpers/asset-paths';
 import { createIconArtResolver } from '../assets/script/app/HeadArtModel';
-import {
-    readLevelMonsterGroup,
-    readTerritoryGuardMonsters,
-    type TerritoryCardRow,
-    type TerritoryLevelRow,
-} from '../assets/script/app/territory/model/TerritoryCampaignConfig';
+import { buildTerritoryCampaign } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
 import { TERRITORY_MONSTER_BOX_SPEC } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 import { readTerritoryMonsterBoxGroups } from '../assets/script/app/territory/model/TerritoryMonsterBoxConfig';
 
@@ -48,10 +43,17 @@ function patrolLevelIds(): number[] {
     return Array.from(ids).sort((a, b) => a - b);
 }
 
+function guardLevel(fields: Record<string, unknown>) {
+    return {
+        levelId: 60001, levelChapter: 0, chapterStage: 0, levelMod: 2, levelModValue: 1,
+        levelCost: 1, openGrideTime: 0, ...fields,
+    };
+}
+
 test('★★70 个巡逻关卡都有 ≥3 只守护怪，且每只都能查到 headIcon', () => {
-    const levels = readRefRows('levelInfo') as unknown as TerritoryLevelRow[];
-    const monsters = readRefRows('monsterCard') as unknown as TerritoryCardRow[];
-    const byLevel = readTerritoryGuardMonsters(levels, monsters);
+    const { monsterGroupByLevelId: byLevel } = buildTerritoryCampaign(
+        readRefRows('levelInfo'), readRefRows('monsterCard'), [], [], 1,
+    );
 
     const levelIds = patrolLevelIds();
     assert.ok(levelIds.length >= 70, `monsterBox 表只有 ${levelIds.length} 个关卡，表被删了？`);
@@ -74,9 +76,9 @@ test('★★70 个巡逻关卡都有 ≥3 只守护怪，且每只都能查到 h
 });
 
 test('★★每只守护怪的 headIcon 都能在 icon.json 里解析出真实存在的图', () => {
-    const levels = readRefRows('levelInfo') as unknown as TerritoryLevelRow[];
-    const monsters = readRefRows('monsterCard') as unknown as TerritoryCardRow[];
-    const byLevel = readTerritoryGuardMonsters(levels, monsters);
+    const { monsterGroupByLevelId: byLevel } = buildTerritoryCampaign(
+        readRefRows('levelInfo'), readRefRows('monsterCard'), [], [], 1,
+    );
     const resolver = createIconArtResolver(readRefRows('icon'));
 
     const unresolved: string[] = [];
@@ -99,23 +101,26 @@ test('★★每只守护怪的 headIcon 都能在 icon.json 里解析出真实�
 });
 
 test('levelMonsterGroup 的脏条目只丢那一条（不整列丢）', () => {
-    assert.deepEqual(readLevelMonsterGroup([{ monsterId: 50014, number: 44 }, { monsterId: 0 }, { number: 3 }]), [50014]);
-    // 转表器把空列表写成 `{}` 的老坑：不能抛，只能当没配
-    assert.deepEqual(readLevelMonsterGroup({}), []);
-    assert.deepEqual(readLevelMonsterGroup(null), []);
+    const { monsterGroupByLevelId } = buildTerritoryCampaign([
+        guardLevel({ levelMonsterGroup: [{ monsterId: 50014, number: 44 }, { monsterId: 0 }, { number: 3 }] }),
+        guardLevel({ levelId: 60002, levelMonsterGroup: {} }),
+        guardLevel({ levelId: 60003, levelMonsterGroup: null }),
+    ], [], [], [], 1);
+    assert.deepEqual(monsterGroupByLevelId.get(60001), [{ monsterId: 50014, count: 44, headIcon: '' }]);
+    assert.equal(monsterGroupByLevelId.has(60002), false);
+    assert.equal(monsterGroupByLevelId.has(60003), false);
 });
 
 test('守护怪顺序照表走（面板三格按 levelMonsterGroup 的先后）', () => {
-    const rows = [{
-        levelId: 60001,
+    const rows = [guardLevel({
         levelMonsterGroup: [{ monsterId: 50014 }, { monsterId: 50021 }, { monsterId: 50022 }],
-    }] as unknown as TerritoryLevelRow[];
+    })];
     const monsters = [
         { id: 50022, name: 'C', type: 1, enabled: 1, headIcon: '头像C' },
         { id: 50014, name: 'A', type: 1, enabled: 1, headIcon: '头像A' },
         { id: 50021, name: 'B', type: 1, enabled: 1, headIcon: '头像B' },
-    ] as unknown as TerritoryCardRow[];
-    assert.deepEqual(readTerritoryGuardMonsters(rows, monsters).get(60001), [
+    ];
+    assert.deepEqual(buildTerritoryCampaign(rows, monsters, [], [], 1).monsterGroupByLevelId.get(60001), [
         { monsterId: 50014, headIcon: '头像A' },
         { monsterId: 50021, headIcon: '头像B' },
         { monsterId: 50022, headIcon: '头像C' },

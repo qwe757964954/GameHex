@@ -1,4 +1,5 @@
 import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { COMMON_TEXTS } from '../common/CommonTexts';
 import { RedDot } from '../common/RedDot';
 
 const { ccclass, property } = _decorator;
@@ -68,7 +69,7 @@ export class LimitTimeActItem extends Component {
         rewards: readonly IRewardSlotView[];
     }): void {
         this.nameLabel.string = opts.title;
-        this.actionLabel.string = opts.phase === 'claimable' ? '领取'
+        this.actionLabel.string = opts.phase === 'claimable' ? COMMON_TEXTS.claim
             : opts.phase === 'taken' ? '已领取'
             : opts.phase === 'undone' ? '未完成' : '前往';
         this.actionButton.node.active = opts.phase !== 'taken';

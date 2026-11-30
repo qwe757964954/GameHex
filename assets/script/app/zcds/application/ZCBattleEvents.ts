@@ -18,6 +18,25 @@ export const ZC_BATTLE_EVENTS = {
     DAMAGE_POPUP_STATE: 'zcds:battle:damage-popup-state',
 } as const;
 
+/** GM / 调试专用事件（放在 application 契约层，避免 GM 依赖 zcds/view）。*/
+export const ZC_BATTLE_DEBUG_EVENTS = {
+    /** GM：增加本局我方金币，payload 为数量；同步返回 ADD_GOLD_RESULT（message）。*/
+    ADD_GOLD: 'zcgame-debug-add-gold',
+    ADD_GOLD_RESULT: 'zcgame-debug-add-gold-result',
+    /** GM：设置本局我方后续翻格的指定卡；同步返回 DRAW_CARD_RESULT。*/
+    DRAW_CARD: 'zcgame-debug-draw-card',
+    DRAW_CARD_RESULT: 'zcgame-debug-draw-card-result',
+} as const;
+
+export interface IZCDebugDrawCardIntent {
+    readonly cardId: string;
+    readonly count: number;
+}
+
+export interface IZCDebugDrawCardResult {
+    readonly message: string;
+}
+
 export type ZCBattlePopupPhase = 'runtime' | 'settlement';
 
 export type ZCBattlePopupCommand =

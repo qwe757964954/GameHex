@@ -112,7 +112,7 @@ test('territory idle accumulation cap comes from the current gameConfig JSON sha
 
 const levelRow = (over: Record<string, unknown>) => ({
     levelId: 1, levelChapter: 9, chapterStage: 1, levelMod: 2, levelModValue: 9001,
-    levelHp: 1, levelAttack: 1, levelCost: 1, openGrideTime: 18, ...over,
+    levelCost: 1, openGrideTime: 18, ...over,
 });
 const waveRow = (over: Record<string, unknown>) => ({
     startId: 9001, waveId: 1, waveShowTime: 3, monsterId: 50003, monsterSize: 1,
@@ -121,7 +121,7 @@ const waveRow = (over: Record<string, unknown>) => ({
 
 test('塔防每组只有最后一波是 BOSS：带 monsterType 时认 3，缺列时按最后一波兜底', () => {
     const build = (waves: Array<Record<string, unknown>>, levelOver: Record<string, unknown> = {}) => buildTerritoryCampaign(
-        [levelRow(levelOver)] as never, [] as never, [] as never, [] as never, 9, waves as never,
+        [levelRow(levelOver)], [], [], [], 9, waves,
     ).stages[0];
 
     // ① 表里带 monsterType（1 普通 / 3 BOSS）：只有 3 那波算 BOSS
@@ -134,7 +134,7 @@ test('塔防每组只有最后一波是 BOSS：带 monsterType 时认 3，缺列
     // 怪物体型也要原样带到投影（对局拿它当模型缩放倍率，BOSS 那行填 2）。
     assert.deepEqual(declared.waves.map((wave) => wave.monsterSize), [1, 1, 2]);
 
-    // ② 客户端 JSON 还没有这一列 ⇒ 按「每组最后一波」兜底（口径与策划表一致）
+    // ② 旧表缺少这一列 ⇒ 按「每组最后一波」兜底（口径与策划表一致）
     const fallback = build([waveRow({ waveId: 1 }), waveRow({ waveId: 2 })]);
     assert.deepEqual(fallback.waves.map((wave) => wave.isBoss), [false, true]);
 
@@ -146,7 +146,7 @@ test('塔防每组只有最后一波是 BOSS：带 monsterType 时认 3，缺列
 
 test('关卡 openGrideTime 原样带到战役投影（NPC 翻地块限速用）', () => {
     const stage = buildTerritoryCampaign(
-        [levelRow({ openGrideTime: 18 })] as never, [] as never, [] as never, [] as never, 9, [] as never,
+        [levelRow({ openGrideTime: 18 })], [], [], [], 9, [],
     ).stages[0];
     assert.equal(stage.openGrideTime, 18);
     // 🔴 2026-11-11：`openGrideTime` **只**管战斗内 NPC 点地块的频率，不再兼任格子的「探索中」时长。
@@ -174,20 +174,6 @@ test('真表：每个塔防组都恰好有一波 BOSS，且必定是最后一波
     }
 });
 
-/**
- * 「`x ?? []` 顶不住空对象」这条守卫（2026-10-12）。
- *
- * 现象：整章领地数据加载失败，报
- * `TypeError: (...).flatMap is not a function @ TerritoryCampaignConfig.ts:237`，
- * 栈顶是 `TerritoryPresenter.loadChapter`。
- *
- * 🔴 根因是**数据脏值**不是逻辑错：转表器把「空列表」写成 **`{}`**，
- * 而 `{}` **不是 nullish** ⇒ `??` **不生效** ⇒ `{}.flatMap` 直接抛。
- * `levelInfo` 表 `idleReward` 列里 `levelId` 20001/20002/20003 三行是 `{}`。
- *
- * 本条钉住「脏值必须被边界归一吃掉」，而不是钉某个具体 levelId
- * —— 策划哪天把 `{}` 换成 `null` 或真填上奖励，用例都不该变红。
- */
 test('★ levelInfo.idleReward 是 {} 时必须归一成空奖励，不能让整章加载崩掉', () => {
     const levelRows = rows('levelInfo');
     const dirtyRow = levelRows.find((row) => row.levelId === 20001);
@@ -203,16 +189,35 @@ test('★ levelInfo.idleReward 是 {} 时必须归一成空奖励，不能让整
     assert.deepEqual(dirtyStage?.idleRewards, []);
 });
 
-test('★★ 脏列表列必须走 asArray 边界，不能用 ?? []', () => {
-    const src = readFileSync(
-        new URL('../assets/script/app/territory/model/TerritoryCampaignConfig.ts', import.meta.url),
-        'utf8',
+test('campaign checks row fields before joining the tables', () => {
+    assert.throws(
+        () => buildTerritoryCampaign([levelRow({ levelChapter: '9' })], [], [], [], 9),
+        /levelInfo\(levelId=1\)\.levelChapter/,
     );
-    assert.match(src, /function asArray/, '必须有 asArray 边界归一（{} ?? [] 不生效）');
-    // 反向：idleReward / npcTeamMatch 两处都不许再写 `?? []`。
-    //（其余 `?? []` 走的是工程自有类型 `TerritorySite[]` 等，不是转表产物，不在管辖范围。）
-    assert.ok(!/idleReward \?\? \[\]/.test(src), 'idleReward 不能用 ?? []');
-    assert.ok(!/npcTeamMatch \?\? \[\]/.test(src), 'npcTeamMatch 不能用 ?? []');
+    assert.throws(
+        () => buildTerritoryCampaign([], [], [{ npcTeamId: 1001, npcTeamType: 2, npcTeamMatch: [], npcCard: {} }], [], 9),
+        /npcTeam\(npcTeamId=1001\)\.npcCard/,
+    );
+});
+
+test('campaign reads NPC cards, enabled flags and wave rates from published rows', () => {
+    const cards = rows('pvpCard');
+    const waves = rows('defenceModWave');
+    const campaign = buildTerritoryCampaign(
+        rows('levelInfo'), rows('monsterCard'), rows('npcTeam'), cards, 1,
+        waves, rows('item'), rows('roleProperty'),
+    );
+    assert.equal(campaign.playerCardCount, cards.filter((card) => card.enabled === 1).length);
+    const match = campaign.stages.find((stage) => stage.levelId === 10001);
+    assert.ok(match?.enemyTeamCardIds[0]?.length);
+    assert.equal(match.hpRate, 1);
+    assert.equal(match.attackRate, 1);
+    const defence = campaign.stages.find((stage) => stage.levelId === 10005);
+    assert.ok(defence?.waves.length);
+    const raw = waves.find((wave) => wave.startId === 1001 && wave.waveId === defence.waves[0].waveId);
+    assert.ok(raw);
+    assert.equal(defence.waves[0].hpRate, raw.hpRate);
+    assert.equal(defence.waves[0].attackRate, raw.atkRate);
 });
 
 test('chapterLevelAutoStartConfig：1 开 / 0 关；缺行或脏值退回缺省（开）', () => {
@@ -322,21 +327,17 @@ test('★ 塔防关的 NPC 卡组必须含金矿卡（type=1），否则保底�
     assert.ok(checked >= 14, `至少要检查到 14 个带 NPC 队伍的塔防关，实际 ${checked}`);
 });
 
-/**
- * `asNumber` 只把有限 `number` 当数字；数字字符串、NaN/Infinity、缺失一律走 fallback。
- * 通过 `buildTerritoryCampaign` 真实入口验证，不导出私有函数只为测试。
- */
-test('★ asNumber：只认有限 number，数字字符串/非有限/缺失不参与 NPC 匹配', () => {
+test('★ 表行数字：只认有限 number，数字字符串/非有限/缺失不参与 NPC 匹配', () => {
     const level = (over: Record<string, unknown> = {}) => levelRow({
         levelId: 101, levelMod: 1, levelModValue: 1, idleReward: [], ...over,
     });
     const team = (match: unknown, card: unknown = [{ cardID: 70001 }]) => ({
         npcTeamId: 1, npcTeamType: 1, npcTeamMatch: match, npcCard: card,
     });
-    const pvp = { id: 70001, name: '测试卡', type: 1, enabled: true };
+    const pvp = { id: 70001, name: '测试卡', type: 1, enabled: 1 };
     const build = (match: unknown, card?: unknown, idleReward: unknown = []) => buildTerritoryCampaign(
-        [level({ idleReward })] as never, [] as never, [team(match, card)] as never,
-        [pvp] as never, 9, [] as never,
+        [level({ idleReward })], [], [team(match, card)],
+        [pvp], 9, [],
     ).stages[0];
 
     const numeric = build([101]);

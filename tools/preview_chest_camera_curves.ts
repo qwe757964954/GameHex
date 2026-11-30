@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 采样「开箱镜头推近」曲线，供 `tools/preview_chest_camera.py` 出图。
  *

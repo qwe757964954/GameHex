@@ -27,8 +27,8 @@ const { ccclass } = _decorator;
 
 const FOOTER_HEIGHT = 88;
 
-const BIGMAP_PAGE_PREFAB_PATH = 'ui/bigmap/BigMapPage';
-const BIGMAP_WORLD_PREFAB_PATH = 'ui/bigmap/BigMapWorldView';
+const BIGMAP_PAGE_PREFAB_PATH = 'ui/BigMapPage';
+const BIGMAP_WORLD_PREFAB_PATH = 'ui/BigMapWorldView';
 
 /**
  *大世界页面：地图铺满浏览区，目标详情点选时浮出；建造菜单仅基地模式显示。

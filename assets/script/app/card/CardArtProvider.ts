@@ -8,6 +8,8 @@ import { loadCardDetailArt, loadIconByArtPath } from './CardLineupIcons';
 import { resolveCardClass } from './CardLineupTypes';
 import type { ZCCardClass, ZCCardTally } from './CardLineupTypes';
 import type { ICardArtConfig, ICardArtKey } from './CardArtConfig';
+import { cardTypeToBuilding } from '../zcds/model/ZCCombatCatalog';
+import { BUILDING_ART_ROOT, spriteFramePath } from '../ArtPaths';
 
 export interface ICardDetailArt {
     readonly hero: SpriteFrame | null;
@@ -74,12 +76,26 @@ export class CardArtProvider {
         ]).then(([frame, hero, badge]) => ({ frame, hero, badge }));
     }
 
-    /** headIcon 支持图标名和资源直路径，缺少可用立绘时按职业使用 boardHero 占位。 */
+    /**
+     * headIcon 支持图标名和资源直路径，缺少可用立绘时按职业使用 boardHero 占位。
+     *
+     * 建筑卡（金矿）没有 headIcon：先试 `buildIcon`，再按卡类型回退
+     * `image/buildings/<mine|barracks|tower|hq>`（金矿 = `mine.png`），
+     * 都没有才落到职业雕像占位。
+     */
     private loadHeroArt(card: ZCDeckCard, art: ICardArtConfig, cardClass: ZCCardClass): Promise<SpriteFrame | null> {
         const fallback = () => this.load(art, `boardHero.${cardClass}`);
         const target = card.headIcon ? art.heroIcons.resolve(card.headIcon) : null;
-        if (!target) return fallback();
-        return loadIconByArtPath(`${target.root}/${target.art}`).then(frame => frame ?? fallback());
+        if (target) {
+            return loadIconByArtPath(`${target.root}/${target.art}`).then(frame => frame ?? fallback());
+        }
+        return this.loadBuildingArt(card, fallback);
+    }
+
+    private loadBuildingArt(card: ZCDeckCard, fallback: () => Promise<SpriteFrame | null>): Promise<SpriteFrame | null> {
+        const building = card.buildIcon || (card.unitId ? '' : (cardTypeToBuilding(card.type) ?? ''));
+        if (!building) return fallback();
+        return loadIconByArtPath(spriteFramePath(BUILDING_ART_ROOT, building)).then(frame => frame ?? fallback());
     }
 
     loadTallyFrames(item: ZCCardTally): Promise<SpriteFrame | null> {

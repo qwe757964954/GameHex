@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 限时活动（三页签）固定文案。带 `{0}` 模板由调用方 replace。 */
 export const LIMIT_TIME_TEXTS = {
     /** 三页签名（老端 `LayerLimitActivity_1/3/5` 的 title）。 */
@@ -10,7 +12,7 @@ export const LIMIT_TIME_TEXTS = {
     tabLimitBuyDesc: '限时折扣，售完即止',
     /** 任务按钮三态。 */
     taskGoto: '前往',
-    taskClaim: '领取',
+    taskClaim: COMMON_TEXTS.claim,
     taskTaken: '已领取',
     /** 礼包 / 限购按钮。 */
     goodsBuy: '购买',
@@ -26,6 +28,6 @@ export const LIMIT_TIME_TEXTS = {
     /** 数据缺失 / 未开。 */
     notOpen: '活动暂未开启',
     offline: '未连接游戏服',
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
     gotoMissing: '该功能暂未开放',
 } as const;

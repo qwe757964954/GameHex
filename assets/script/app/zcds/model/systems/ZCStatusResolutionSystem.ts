@@ -2,6 +2,7 @@ import type { ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPeriodicEvent } from '../ZCStatusEffect';
 import { ZCStatusBasis, ZCStatusEffectKind } from '../ZCStatusEffect';
+import { pushDashGuardVisualEvent } from '../ZCDashFx';
 import type { IZCModelServices } from './ZCModelServices';
 
 export interface IZCStatusResolutionContext extends Pick<IZCModelServices, 'statusSystem' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
@@ -154,6 +155,101 @@ export class ZCStatusResolutionSystem {
         const ratio = Math.max(0, Math.min(1, unit.hp / before));
         unit.maxHp = after;
         unit.hp = Math.min(after, Math.max(0, after * ratio));
+    }
+
+    static ensureMoveSpeedStatus(
+        context: Pick<IZCModelServices, 'statusSystem'>,
+        id: string,
+        moveSpeedPct: number,
+        durationSeconds: number,
+    ): void {
+        if (context.statusSystem.hasDef(id)) return;
+        context.statusSystem.register({
+            id, name: id, durationSeconds, refreshPolicy: 'refresh',
+            statMods: { moveSpeedPct }, behavior: { kind: 'none' },
+        });
+    }
+
+    static ensureBannerStatus(context: Pick<IZCModelServices, 'statusSystem'>, rawRate: number): string {
+        const rate = Math.max(0, Math.min(1, rawRate));
+        const id = `__banner:${rate.toFixed(4)}__`;
+        if (!context.statusSystem.hasDef(id)) {
+            context.statusSystem.register({
+                id, name: id, durationSeconds: 4, refreshPolicy: 'refresh',
+                statMods: { critPct: rate * 100, critDamagePct: rate * 100 },
+                behavior: { kind: 'none' },
+            });
+        }
+        return id;
+    }
+
+    static applyShieldAura(state: ZCSnapshot, source: ZCUnitState, ratio: number): void {
+        const normalized = Math.max(0, Math.min(5, ratio));
+        for (const ally of state.units) {
+            if (ally.owner !== source.owner || ally.battleState === 'dead') continue;
+            ally.shield = Math.max(ally.shield ?? 0, ally.maxHp * normalized);
+        }
+    }
+
+    static applySelfShield(state: ZCSnapshot, source: ZCUnitState, ratio: number, seconds: number): void {
+        const normalized = Math.max(0, Math.min(5, ratio));
+        if (normalized <= 0) return;
+        source.shield = Math.max(source.shield ?? 0, source.maxHp * normalized);
+        if (seconds > 0) {
+            const nextExpire = state.elapsedSeconds + seconds;
+            source.shieldExpireAt = Math.max(source.shieldExpireAt ?? 0, nextExpire);
+        }
+    }
+
+    static pushSelfShieldVisual(
+        state: ZCSnapshot,
+        unit: ZCUnitState,
+        context: Pick<IZCModelServices, 'unitPosition'>,
+        skillId: number,
+        skillName: string,
+    ): void {
+        const position = context.unitPosition(unit);
+        pushDashGuardVisualEvent(state, unit, position.x, position.y, state.elapsedSeconds, skillId, skillName);
+    }
+
+    static applyMoveSpeedAura(
+        state: ZCSnapshot,
+        owner: ZCOwner,
+        ratio: number,
+        durationSeconds: number,
+        context: Pick<IZCModelServices, 'statusSystem'>,
+    ): void {
+        const normalized = Math.max(0, Math.min(5, ratio));
+        const id = `__haste:${normalized.toFixed(4)}__`;
+        this.ensureMoveSpeedStatus(context, id, normalized * 100, durationSeconds);
+        for (const ally of state.units) {
+            if (ally.owner !== owner || ally.battleState === 'dead') continue;
+            context.statusSystem.apply(String(ally.id), id, { at: state.elapsedSeconds, durationSeconds });
+        }
+        state.statusEffects = context.statusSystem.exportSnapshot();
+    }
+
+    static applyBannerBuff(
+        state: ZCSnapshot,
+        owner: ZCOwner,
+        rawCount: number,
+        rawRate: number,
+        context: Pick<IZCModelServices, 'statusSystem' | 'random'>,
+    ): void {
+        const id = this.ensureBannerStatus(context, rawRate);
+        const candidates = state.units
+            .filter((unit) => unit.owner === owner && unit.battleState !== 'dead')
+            .sort((a, b) => a.id - b.id);
+        const count = Math.min(candidates.length, Math.max(0, Math.round(rawCount)));
+        for (let index = 0; index < count; index += 1) {
+            const lastIdx = candidates.length - 1;
+            const pick = Math.min(lastIdx, Math.floor(context.random() * candidates.length));
+            const target = candidates[pick];
+            candidates[pick] = candidates[lastIdx];
+            candidates.pop();
+            context.statusSystem.apply(String(target.id), id, { at: state.elapsedSeconds, durationSeconds: 4 });
+        }
+        state.statusEffects = context.statusSystem.exportSnapshot();
     }
 }
 

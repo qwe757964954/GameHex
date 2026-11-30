@@ -136,6 +136,7 @@ function loadChestViewClass(): any {
                 Graphics: class {},
                 instantiate: () => ({}),
                 Label: class {},
+                lerp: (from: number, to: number, progress: number) => from + (to - from) * progress,
                 Node: class {},
                 Sprite: class {},
                 SpriteFrame: class {},

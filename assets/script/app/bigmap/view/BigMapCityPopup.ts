@@ -81,7 +81,7 @@ const BIGMAP_CITY_POPUP_SCORE_LABEL = '积分';
  */
 @ccclass('BigMapCityPopup')
 export class BigMapCityPopup extends PopupBase {
-    static prefabPath = 'ui/bigmap/BigMapCityPopup';
+    static prefabPath = 'ui/BigMapCityPopup';
 
     @property({ type: [Node], group: '排行榜', tooltip: 'Right/Rank0..2' }) private rankRoots: Node[] = [];
     @property({ type: [Label], group: '排行榜' }) private rankNumbers: Label[] = [];

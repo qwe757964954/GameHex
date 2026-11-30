@@ -1,5 +1,6 @@
-import { _decorator, Component, Label, Node, Sprite, SpriteFrame, UIOpacity } from 'cc';
+import { _decorator, CCInteger, Component, Label, Node, Sprite, SpriteFrame, UIOpacity } from 'cc';
 import { RedDot } from '../common/RedDot';
+import { SevenDayDay } from './SevenDayTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -16,6 +17,15 @@ const { ccclass, property } = _decorator;
  */
 @ccclass('SevenDayDayTab')
 export class SevenDayDayTab extends Component {
+    /**
+     * 本按钮代表第几天（Inspector 上配，`Day1..Day7` 分别对应 1..7）。
+     *
+     * 身份**只认这里**：宿主点击时直接读它，不再从「子节点顺序 / 坐标排序后的下标」反推 ——
+     * 那种写法调一次位置就静默错位（点第 5 天切到第 4 天），且没有任何报错。
+     */
+    @property({ type: CCInteger, tooltip: '第几天（1..7）：本按钮的身份，按天配好，别靠节点顺序' })
+    day: SevenDayDay = SevenDayDay.Day1;
+
     /** `DayLabel`：`第一天` / `第二天` … */
     @property({ type: Label, tooltip: 'DayLabel：天数文案（第N天）' })
     dayLabel: Label = null!;
@@ -47,7 +57,8 @@ export class SevenDayDayTab extends Component {
     /** 选中态的放大倍率——FGUI 用 scale 1.2 表示"当前天"。 */
     private static readonly SELECTED_SCALE = 1.12;
 
-    render(day: number, label: string, unlocked: boolean, selected: boolean, hasRedDot: boolean): void {
+    /** 铺一次外观；「第几天」是本组件的 `day`，不从这里传入（渲染只关心长相）。 */
+    render(label: string, unlocked: boolean, selected: boolean, hasRedDot: boolean): void {
         this.dayLabel.string = label;
         // ⚠️ 绝对赋值：天数按钮会被复用（切天数时同 7 个节点重填），
         //    条件式赋值会留下上一个状态的图（对象池同款缺陷，规则 10）。

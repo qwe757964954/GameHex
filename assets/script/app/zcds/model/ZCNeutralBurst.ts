@@ -1,5 +1,5 @@
 import { hashNoise01 as burstNoise } from '../../../core/math/DeterministicNoise';
-import { easeOutCubic } from '../../../core/math/Easing';
+import { easing } from 'cc';
 import { clamp01 } from '../../../core/math/Scalar';
 
 /**
@@ -112,7 +112,7 @@ const ZC_NEUTRAL_BURST_LABEL_FROM_SCALE = 0.6;
 /** 同一 `(seed, index, salt)` 的确定性噪声由 `core/math/DeterministicNoise` 提供。 */
 
 function easeOutCubicClamped(t: number): number {
-    return easeOutCubic(clamp01(t));
+    return easing.cubicOut(clamp01(t));
 }
 
 /** 单枚粒子的出射参数（一次喷发内恒定，逐帧只需要时间）。*/
@@ -248,7 +248,7 @@ export interface IZCNeutralBurstLabel {
 /**
  * 「+N」读数播到第 `elapsed` 秒时的表现参数；`null` = 已播完（该收了）。
  *
- * 位移用整条的 easeOutCubic（快起慢收，收尾几乎悬停，数字看得清）；
+ * 位移用整条的 cubicOut（快起慢收，收尾几乎悬停，数字看得清）；
  * 入场段 `0.6 → 1.18` 弹出，之后回落到 1 并淡出。
  *
  * 这条时间线与喷发同时开始（不是等最后一枚落地才开始）—— 需求原话是

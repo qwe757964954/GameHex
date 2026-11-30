@@ -40,6 +40,14 @@ export class BigMapBaseView extends Component {
     private art: IBigMapArt | null = null;
     @property(UITransform) private viewport: UITransform = null!;
     @property(Sprite) private background: Sprite = null!;
+    /**
+     * 整幅「主基地地图」（`BIGMAP_BASE_BG_ART`）：压着平铺沙地、垫在地皮之下。
+     *
+     * 与 `background` 分工——`background` 是无缝沙地（铺满 `bgSize`，镜头拖到哪儿都有底），
+     * 这个是**有构图**的 1:1 大图（只铺 `mapSize`，四周装饰刚好在基地范围边缘），
+     * 所以只能是 `SIMPLE`：`TILED` 会把四个角的废弃车/仙人掌重复四份。
+     */
+    @property(Sprite) private baseMap: Sprite = null!;
     @property(Node) private content: Node = null!;
     @property(UITransform) private contentTransform: UITransform = null!;
     @property(UITransform) private fallback: UITransform = null!;
@@ -224,7 +232,7 @@ export class BigMapBaseView extends Component {
 
     setArt(art: IBigMapArt): void {
         this.art = art;
-        //设计稿底图只有可平铺沙地（`bigMapBG`）；旧的整幅 `base_background` 概念图已删除。
+        //两层底：平铺沙地铺满 `bgSize`（镜头能拖到的范围），整幅主基地图只铺 `mapSize` 盖在中心。
         const background = art.tiledBackground;
         this.background.spriteFrame = background;
         //基地内容层自持沙地背景，平铺铺满基地范围。
@@ -235,6 +243,12 @@ export class BigMapBaseView extends Component {
         //Tile 模式必须显式切；测试桩没有 `Sprite.Type` 时跳过，行为退回 SIMPLE。
         const spriteType = (Sprite as unknown as { Type?: { TILED: number; SIMPLE: number } }).Type;
         if (spriteType) this.background.type = art.tiledBackground ? spriteType.TILED : spriteType.SIMPLE;
+        //整幅图缺图不致命：隐藏它，观感退回「只有平铺沙地」的老版本。
+        this.baseMap.spriteFrame = art.baseBackground;
+        this.baseMap.node.active = !!art.baseBackground;
+        this.baseMap.sizeMode = Sprite.SizeMode.CUSTOM;
+        this.baseMap.trim = false;
+        if (spriteType) this.baseMap.type = spriteType.SIMPLE;
         this.resize(this.currentWidth, this.currentHeight);
     }
 
@@ -252,6 +266,13 @@ export class BigMapBaseView extends Component {
             Math.ceil(Math.max(width, height) / zoom + Math.max(Math.abs(this.mapOffsetX), Math.abs(this.mapOffsetY)) * 2 + 600),
         );
         requireBigMapTransform(this.background.node).setContentSize(bgSize, bgSize);
+        //整幅图铺 `mapSize` + 一档偏移余量：`mapSize` 就是「网格 + 四周装饰」的设计画布
+        //（见 `buildBigMapBaseLayout`），铺得比它大只会把装饰带推出竖屏可见范围、铺得小则格子压到装饰物上。
+        //多出来的余量是给 `setMapOffset` 的 —— 蓝湖稿会把整个基地内容上下挪几十像素（`BASE_MAP_OFFSET_Y`），
+        //不留这一档，图的上/下边会露到屏幕里，跟下面那层平铺沙地拼出一条明显的接缝。
+        const baseMapSize = this.layout.mapSize
+            + Math.max(Math.abs(this.mapOffsetX), Math.abs(this.mapOffsetY)) * 2;
+        requireBigMapTransform(this.baseMap.node).setContentSize(baseMapSize, baseMapSize);
         this.rebuildTerrain();
         for (const [index, hexId] of this.layout.paintOrder.entries()) {
             const slot = this.slots.get(hexId);
@@ -271,7 +292,8 @@ export class BigMapBaseView extends Component {
             const node = instantiate(this.tileTemplate);
             node.name = `TerrainTile_${hexId}`;
             node.setParent(this.content);
-            node.setSiblingIndex(index + 1);
+            //0=平铺沙地、1=整幅主基地图，地皮从 2 起 —— 少算这一格，整幅图会被最后一块地皮挤到上面盖住格子。
+            node.setSiblingIndex(index + 2);
             const sprite = node.getComponent(Sprite);
             sprite.spriteFrame = grass;
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;

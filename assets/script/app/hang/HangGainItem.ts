@@ -21,28 +21,23 @@ const { ccclass, property } = _decorator;
 @ccclass('HangGainItem')
 export class HangGainItem extends Component {
     @property({ type: Sprite, tooltip: '货币图标（`icons/resource/*`，`roleProperty.icon`）' })
-    icon: Sprite = null;
+    icon: Sprite = null!;
 
-    @property({ type: Label, tooltip: '`16/h` 形态的每小时产出' })
-    text: Label = null;
+    @property({ type: Label, tooltip: '`16/小时` 形态的每小时产出' })
+    text: Label = null!;
 
     /**
      * 铺一条。
      *
      * @param iconFrame 货币图标（`null` ⇒ 整条隐藏）
-     * @param perHour   `HangTable.perHourText` 的结果（形如 `16/h`）
+     * @param perHour   `HangTable.perHourText` 的结果（形如 `16/小时`）
      */
     render(iconFrame: SpriteFrame | null, perHour: string): void {
-        const usable = !!iconFrame;
-        this.node.active = usable;
-        if (!usable) return;
-        if (this.icon) {
-            this.icon.spriteFrame = iconFrame;
-            this.icon.type = HJ_SPRITE_SIMPLE;
-        }
-        if (this.text) this.text.string = perHour;
-        if (this.icon) this.icon.node.active = true;
-        if (this.text) this.text.node.active = true;
+        this.node.active = iconFrame !== null;
+        if (!iconFrame) return;
+        this.icon.spriteFrame = iconFrame;
+        this.icon.type = HJ_SPRITE_SIMPLE;
+        this.text.string = perHour;
     }
 
     /** 没有对应奖励（本关产出不足两条）：整条隐藏。 */

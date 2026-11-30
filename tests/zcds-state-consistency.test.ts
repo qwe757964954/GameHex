@@ -345,7 +345,7 @@ test('按小兵脚点轨迹双向判定经过：高速跨过中间格且落点�
 });
 
 test('单位公共预制体以根节点为脚点，并由 VisualRoot 校准兵种美术', () => {
-    const prefab = JSON.parse(readFileSync(assetPath('ui/game/ZCGameUnit.prefab'), 'utf8')) as any[];
+    const prefab = JSON.parse(readFileSync(assetPath('ui/ZCGameUnit.prefab'), 'utf8')) as any[];
     const root = prefab[1];
     const children = root._children.map((reference: { __id__: number }) => prefab[reference.__id__]);
     const footPoint = children.find((node: any) => node._name === 'FootPoint');

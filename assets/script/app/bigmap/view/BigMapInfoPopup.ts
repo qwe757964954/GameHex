@@ -23,7 +23,7 @@ export interface IBigMapInfoPopupContent {
 /** 野怪与基地建筑详情；生命周期、模态及空白关闭统一交给 PopupBase。 */
 @ccclass('BigMapInfoPopup')
 export class BigMapInfoPopup extends PopupBase {
-    static prefabPath = 'ui/bigmap/BigMapInfoPopup';
+    static prefabPath = 'ui/BigMapInfoPopup';
     @property(Label) private infoTitle: Label = null!;
     @property(Label) private infoBody: Label = null!;
     @property(Sprite) private infoThumbnail: Sprite = null!;

@@ -1,14 +1,7 @@
 import { _decorator, Button, Color, Component, Label, Node, RichText, Sprite, SpriteFrame, sp } from 'cc';
 import { RedDot } from '../common/RedDot';
 import { backgroundArtForType, MONTHCARD_ART } from './MonthCardGiftArt';
-import {
-    MONTHCARD_BOUGHT_TAG_POS,
-    MONTHCARD_BUY_POS,
-    MONTHCARD_DESC_POS,
-    MONTHCARD_RENEW_POS,
-    MONTHCARD_TIME_POS,
-    MONTHCARD_TITLE_POS,
-} from './MonthCardGiftLayout';
+import { MONTHCARD_ENTRY_LAYOUT } from './MonthCardGiftLayout';
 import { MonthCardGiftPrivilegeRow } from './MonthCardGiftPrivilegeRow';
 import { MonthCardGiftSlot } from './MonthCardGiftSlot';
 import {
@@ -157,7 +150,7 @@ export class MonthCardGiftEntry extends Component {
 
         // 卡名
         this.titleLabel.string = gift.title;
-        const titlePos = MONTHCARD_TITLE_POS[gift.type] ?? MONTHCARD_TITLE_POS[MONTH_CARD_TYPE_WELFARE];
+        const titlePos = MONTHCARD_ENTRY_LAYOUT.titlePos[gift.type] ?? MONTHCARD_ENTRY_LAYOUT.titlePos[MONTH_CARD_TYPE_WELFARE];
         this.titleLabel.node.setPosition(titlePos.x, titlePos.y, 0);
         this.titleLabel.color = hexColor(colors.titleFill);
 
@@ -167,18 +160,18 @@ export class MonthCardGiftEntry extends Component {
             descSegment(String(gift.continueDays), MONTHCARD_DESC_HIGHLIGHT, colors.descOutline),
             descSegment(MONTHCARD_TEXTS.descSuffix, colors.descFill, colors.descOutline),
         ].join('');
-        this.descTitle.node.setPosition(MONTHCARD_DESC_POS.x, MONTHCARD_DESC_POS.y - dy, 0);
+        this.descTitle.node.setPosition(MONTHCARD_ENTRY_LAYOUT.descPos.x, MONTHCARD_ENTRY_LAYOUT.descPos.y - dy, 0);
 
         // 已购买区
         const bought = view.bought;
         this.boughtTag.active = bought;
         this.boughtTag.setPosition(
-            MONTHCARD_BOUGHT_TAG_POS.x,
-            MONTHCARD_BOUGHT_TAG_POS.y - view.boughtTagDy,
+            MONTHCARD_ENTRY_LAYOUT.boughtTagPos.x,
+            MONTHCARD_ENTRY_LAYOUT.boughtTagPos.y - view.boughtTagDy,
             0,
         );
         this.lbTime.node.active = bought;
-        this.lbTime.node.setPosition(MONTHCARD_TIME_POS.x, MONTHCARD_TIME_POS.y - dy, 0);
+        this.lbTime.node.setPosition(MONTHCARD_ENTRY_LAYOUT.timePos.x, MONTHCARD_ENTRY_LAYOUT.timePos.y - dy, 0);
         this.presentRemain(view.remainMs);
 
         // spine：已购买 + 至尊月卡 + 今日未领
@@ -243,10 +236,10 @@ export class MonthCardGiftEntry extends Component {
         this.btnBuy.active = true;
         const price = view.gift.price;
         if (view.bought) {
-            this.btnBuy.setPosition(MONTHCARD_RENEW_POS.x, MONTHCARD_RENEW_POS.y - dy, 0);
+            this.btnBuy.setPosition(MONTHCARD_ENTRY_LAYOUT.renewPos.x, MONTHCARD_ENTRY_LAYOUT.renewPos.y - dy, 0);
             this.btnBuyLabel.string = `${MONTHCARD_TEXTS.renewPrefix}${MONTHCARD_TEXTS.buyPrefix}${price}`;
         } else {
-            this.btnBuy.setPosition(MONTHCARD_BUY_POS.x, MONTHCARD_BUY_POS.y - dy, 0);
+            this.btnBuy.setPosition(MONTHCARD_ENTRY_LAYOUT.buyPos.x, MONTHCARD_ENTRY_LAYOUT.buyPos.y - dy, 0);
             this.btnBuyLabel.string = `${MONTHCARD_TEXTS.buyPrefix}${price}`;
         }
     }

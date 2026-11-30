@@ -1,6 +1,7 @@
 import type { EquipEvolveTab, IRoleDecomposeResult, IRoleSnapshot, RoleBagTabId, RoleNavId } from './RoleTypes';
 
 export const RoleEvent = {
+    PageActiveChanged: 'role:page-active-changed',
     Intent: 'role:intent',
     Output: 'role:output',
     WashConfirmed: 'role:washConfirmed',

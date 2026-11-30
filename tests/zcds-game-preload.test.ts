@@ -13,16 +13,17 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ARTIFACT_CLAIM_BURST_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, SPAWN_REGION_ART_ROOT, GAMEUI_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME } from '../assets/script/app/ArtPaths';
 import { assetPath } from './helpers/asset-paths';
+import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 
 test('建筑 prefab 不保留已删除的固定兵营/防御塔帧，城墙 prefab 使用现有墙砖', () => {
-    const revealPrefab = readFileSync('assets/bundles/battle/ui/game/ZCGameCardReveal.prefab', 'utf8');
-    const hexPrefab = readFileSync('assets/bundles/battle/ui/game/ZCGameHex.prefab', 'utf8');
+    const revealPrefab = readFileSync('assets/bundles/battle/ui/ZCGameCardReveal.prefab', 'utf8');
+    const hexPrefab = readFileSync('assets/bundles/battle/ui/ZCGameHex.prefab', 'utf8');
     for (const source of [revealPrefab, hexPrefab]) {
         assert.equal(source.includes('barracksFrame'), false);
         assert.equal(source.includes('towerFrame'), false);
     }
 
-    const wallPrefab = readFileSync('assets/bundles/battle/ui/game/ZCGameWall.prefab', 'utf8');
+    const wallPrefab = readFileSync('assets/bundles/battle/ui/ZCGameWall.prefab', 'utf8');
     // 墙砖目录已随 Loader 的 WALL_TILE_DIRECTORY 迁到 image/buildings/walls（旧 image/walls 从未入库）。
     const downMeta = JSON.parse(readFileSync(assetPath('image/buildings/walls/down.png.meta'), 'utf8')) as { uuid: string };
     assert.ok(wallPrefab.includes(`${downMeta.uuid}@f9941`), 'ZCGameWall 应绑定现有 down 墙砖作为加载兜底');
@@ -85,7 +86,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         // `empoweredProfile` = 强化那一击的技能行（普攻 / 技能双链）。漏收它的 prefab，
         // 运行时 `ZCGameRenderWorld` 按 `event.effectPrefabPath` 查表会落空 → 技能特效永远不出现。
         { unitId: '1036', prefabPath: 'units/militia', attackProfile: { effectPrefabPath: 'effects/slash' }, empoweredProfile: { effectPrefabPath: 'effects/empowered' } },
-        { unitId: '1001', prefabPath: 'units/archer', attackProfile: { effectPrefabPath: 'effects/arrow' } },
+        { unitId: '1001', captain: true, spawnSeconds: 30, prefabPath: 'units/archer', attackProfile: { effectPrefabPath: 'effects/arrow' } },
     ];
     const configService = {
         initialize: async () => {},
@@ -213,27 +214,28 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         'shaders/wall-tile',
         // 兵种整体外轮廓（放大副本）shader。
         'shaders/unit-outline-copy',
-        'ui/game/ZCGameBoard',
-        'ui/game/ZCBossPanel',
-        'ui/game/ZCGameCardReveal',
-        'ui/game/ZCGameDecor',
-        'ui/game/ZCGameEffect',
-        'ui/game/ZCGameFloatText',
-        'ui/game/ZCGameHUD',
-        'ui/game/ZCGameHex',
-        'ui/game/ZCGameKillBanner',
-        'ui/game/ZCGameLegendBanner',
-        'ui/game/ZCGameUnit',
-        'ui/game/ZCGameWall',
-        'ui/game/ZCGameWallLayer',
+        'ui/ZCGameBoard',
+        'ui/ZCBossPanel',
+        'ui/ZCGameCardReveal',
+        'ui/ZCGameDecor',
+        'ui/ZCGameEffect',
+        'ui/ZCGameFloatText',
+        'ui/ZCGameHUD',
+        'ui/ZCGameHex',
+        'ui/ZCGameKillBanner',
+        'ui/ZCGameLegendBanner',
+        'ui/ZCGameUnit',
+        'ui/ZCGameWall',
+        'ui/ZCGameWallLayer',
         'units/archer',
         'units/militia',
+        ZC_EFFECT_PATHS.fissionSpawn,
     ].sort());
     assert.equal(prepared.spawnFxPrefab.path, resourcePlan.ZC_BATTLE_FX_PATHS.spawn);
     assert.equal(prepared.deathFxPrefab.path, resourcePlan.ZC_BATTLE_FX_PATHS.death);
     assert.equal(prepared.hitFxPrefabs.size, 4);
     assert.equal(prepared.unitVisualPrefabs.size, 2);
-    assert.equal(prepared.effectVisualPrefabs.size, 3);
+    assert.equal(prepared.effectVisualPrefabs.size, 4);
     assert.equal(prepared.buildingFrames.size, 2);
     assert.ok(prepared.buildingFrames.has('hq-base'), '建筑外观帧按图片名索引');
     assert.equal(prepared.wallFrames.size, 4);

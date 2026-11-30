@@ -297,6 +297,7 @@ test('源码守卫：pvpBadge 与头像互斥，且必须藏掉文字层', () =>
     const block = STATION_VIEW_SRC.slice(at, STATION_VIEW_SRC.indexOf('const iconFrame', at));
     assert.match(block, /content\.levelBubblePvpBadge === true/);
     assert.match(block, /levelBubblePortrait == null/, '头像优先：未通关不会被误判成徽标');
-    assert.match(STATION_VIEW_SRC, /badgeLabel\.node\.active = visible && !portrait && !pvpBadge/);
-    assert.match(STATION_VIEW_SRC, /chest \|\| pvpBadge \? Sprite\.Type\.SIMPLE/);
+    assert.match(STATION_VIEW_SRC, /badgeLabel\.node\.active = !portrait && !pvpBadge/);
+    // 2026-11-27：宝箱气泡拆出独立子树后，这棵只服务「问号徽标 / 胶囊」两态 ⇒ 只判 pvpBadge。
+    assert.match(STATION_VIEW_SRC, /pvpBadge \? Sprite\.Type\.SIMPLE : Sprite\.Type\.SLICED/);
 });

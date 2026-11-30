@@ -15,16 +15,6 @@ export const MAIN_PAGES_BUNDLE = 'main-pages';
 
 /** 各 bundle 在 `assets/bundles/<name>/` 下的目录（相对路径）。迁移脚本与测试共用这一份。 */
 export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = {
-    [BATTLE_BUNDLE]: [
-        'units',
-        'ui/game',
-        'image/effects',
-        'image/barracks',
-        'image/map-resource',
-        'image/spawn-region',
-        'image/gameui',
-        'image/settlement',
-    ],
     // ⚠️ 2026-11-04 bundle 内 `image/bigmap/` **上提**成 `image/`，原来那条
     // `'image/bigmap'` 前缀隔离一起没了 —— 首包 `resources` 也有 `image/`，所以
     // **不能再登记 `'image'`**（会连带吞掉 `image/buildings`、`image/territory`、
@@ -33,11 +23,30 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = {
     // 漏了就是「图不显示 + 零报错」（`tests/bigmap-bundle-coverage.test.ts` 兜底）。
     [BIGMAP_BUNDLE]: [
         'image/concept',
-        // 2048×2048 大背景，**刻意放在 bundle 顶层、不进 `image/` 的图集子树**：
-        // `image/` 根的 pac 递归收一切 png，这么大的图塞进任何一页都会被缩糊；
-        // 单个 spriteFrame 独立采样、不进图集也零损失。
-        'bigMapBG',
-        'ui/bigmap',
+        'image/design',
+        'image/bigMapBG',
+        'image/baseMapBG',
+        // 优先于 battle 的 ui/*，确保平铺后的预制体仍加载自 bigmap。
+        'ui/BigMapCityPopup',
+        'ui/BigMapInfoPopup',
+        'ui/BigMapPage',
+        'ui/BigMapPageHost',
+        'ui/BigMapWorldTemplates',
+        'ui/BigMapWorldView',
+    ],
+    [BATTLE_BUNDLE]: [
+        'units',
+        // 对局内 UI：`assets/bundles/battle/ui/*.prefab`，加载路径 `ui/<PrefabName>`。
+        // 这里只能登记单段通配 `ui/*`，**不能**登记裸 `ui`：首包 `resources/ui/` 下还有
+        // login|loading|main|common|MainTask|territory|matching|heroObtain，
+        // 裸前缀会把它们整片吞进 battle（`tests/bundle-scope.test.ts` 钉着这条）。
+        'ui/*',
+        'image/effects',
+        'image/barracks',
+        'image/map-resource',
+        'image/spawn-region',
+        'image/gameui',
+        'image/settlement',
     ],
     [MAIN_PAGES_BUNDLE]: [
         'ui/Role', 'ui/League', 'ui/Store', 'ui/card', 'ui/Gift', 'ui/BattleToken', 'ui/Friend',
@@ -65,10 +74,19 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = {
 /**
  * 路径 → bundle 名（用于少数跨目录加载点：大世界美术同时取首包与 bigmap 资源）。
  * 未登记路径返回 undefined，即首包 `resources`。
+ *
+ * 登记项支持两种形式：目录前缀（`ui/Role` 命中 `ui/Role/Role`）与单段通配
+ * （`ui/*` 只命中 `ui/<name>`，不命中 `ui/main/xxx`）。
  */
 export function bundleForPath(path: string): string | undefined {
     for (const [bundle, dirs] of Object.entries(BUNDLE_DIRECTORIES)) {
         for (const dir of dirs) {
+            if (dir.endsWith('/*')) {
+                const prefix = dir.slice(0, -1);
+                const rest = path.slice(prefix.length);
+                if (path.startsWith(prefix) && rest !== '' && !rest.includes('/')) return bundle;
+                continue;
+            }
             if (path === dir || path.startsWith(`${dir}/`)) return bundle;
         }
     }

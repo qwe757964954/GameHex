@@ -52,39 +52,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
-    LEAGUE_ART_BANNER_BASE,
-    LEAGUE_ART_BANNER_FRAME,
-    LEAGUE_ART_BTN_CREATE,
-    LEAGUE_ART_BTN_QUICK_JOIN,
-    LEAGUE_ART_CHECK_BG,
-    LEAGUE_ART_CHECK_MARK,
-    LEAGUE_ART_CHECK_MARK_ROOT,
-    LEAGUE_ART_COST_BAR_ALPHA,
-    LEAGUE_ART_COST_BAR_TINT,
-    LEAGUE_ART_COST_BTN,
-    LEAGUE_ART_CREATE_NAME_BG,
-    LEAGUE_ART_JOIN_BG,
-    LEAGUE_ART_JOIN_BOARD,
-    LEAGUE_ART_JOIN_FRAME,
-    LEAGUE_ART_POPUP_BOARD,
-    LEAGUE_ART_POPUP_CLOSE,
-    LEAGUE_ART_POPUP_TITLE_BG,
-    LEAGUE_ART_POPUP_TITLE_DECO,
-    LEAGUE_ART_SEARCH_BTN,
-    LEAGUE_ART_SLICED,
-    LEAGUE_BANNER_COLOR_COUNT,
-    LEAGUE_BANNER_DEFAULT_COLOR,
-    LEAGUE_COST_ENOUGH_COLOR,
-    LEAGUE_COST_ENOUGH_STROKE,
-    LEAGUE_COST_ICON_ROOT,
-    LEAGUE_COST_SHORT_COLOR,
-    LEAGUE_COST_SHORT_STROKE,
-    LEAGUE_POPUP_ART_ROOT,
-    LEAGUE_POPUP_BOARD_ROOT,
-    LEAGUE_SHARED_CHECK_ROOT,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
+    LEAGUE_HALL_ART,
+    LEAGUE_MAIN_ART,
+    LEAGUE_POPUP_ART,
     leagueBannerArt,
     leagueBannerColorName,
     leagueSpriteType,
@@ -105,17 +77,7 @@ import {
     sanitizeLeagueSearchInput,
     type ILeagueUnionRow,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_COST_HAS_SUFFIX,
-    LEAGUE_CREATE_NAME_PROMPT,
-    LEAGUE_CREATE_QUICK_JOIN,
-    LEAGUE_CREATE_SUBMIT,
-    LEAGUE_CREATE_TITLE,
-    LEAGUE_HALL_SEARCH_PROMPT,
-    LEAGUE_JOIN_BTN_CREATE,
-    LEAGUE_JOIN_BTN_QUICK,
-    LEAGUE_NO_JOINABLE,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -123,21 +85,21 @@ import { assetPath } from './helpers/asset-paths';
 // ============================================================
 
 test('A1 加入页：两颗粒按钮的文案 = FGUI `Button title` 原稿；查询框 prompt 复用大厅常量', () => {
-    assert.equal(LEAGUE_JOIN_BTN_CREATE, '创建联盟'); // btn_creat 的 title
-    assert.equal(LEAGUE_JOIN_BTN_QUICK, '快速加入'); // btn_join 的 title
+    assert.equal(LEAGUE_TEXTS.join.btnCreate, '创建联盟'); // btn_creat 的 title
+    assert.equal(LEAGUE_TEXTS.join.btnQuick, '快速加入'); // btn_join 的 title
     // 查询框 `lab_input` 的 prompt="点击输入ID" —— 与大厅搜索框同一句，共用常量
-    assert.equal(LEAGUE_HALL_SEARCH_PROMPT, '点击输入ID');
+    assert.equal(LEAGUE_TEXTS.hall.searchPrompt, '点击输入ID');
     // 列表空文案
-    assert.equal(LEAGUE_NO_JOINABLE, '没有可加入的联盟');
+    assert.equal(LEAGUE_TEXTS.join.noJoinable, '没有可加入的联盟');
 });
 
 test('A2 创建页：标题 / 名字占位 / 勾选文案 / 提交 / 消耗尾巴', () => {
-    assert.equal(LEAGUE_CREATE_TITLE, '创建联盟'); // popBg 的 <Label title="创建联盟"/>
-    assert.equal(LEAGUE_CREATE_NAME_PROMPT, '点击输入联盟名称'); // lab_leagueName 的 prompt
-    assert.equal(LEAGUE_CREATE_QUICK_JOIN, '允许快速加入'); // n10 的 text
-    assert.equal(LEAGUE_CREATE_SUBMIT, '创建'); // 按钮_联盟_消耗按钮 / n4 的 text
-    assert.equal(LEAGUE_COST_HAS_SUFFIX, '/'); // lab_has 的文本尾巴
-    assert.equal(LEAGUE_CREATE_TITLE, LEAGUE_JOIN_BTN_CREATE, 'FGUI 两处同字（一处是按钮 title、一处是弹窗 Label）');
+    assert.equal(LEAGUE_TEXTS.create.title, '创建联盟'); // popBg 的 <Label title="创建联盟"/>
+    assert.equal(LEAGUE_TEXTS.create.namePrompt, '点击输入联盟名称'); // lab_leagueName 的 prompt
+    assert.equal(LEAGUE_TEXTS.create.quickJoin, '允许快速加入'); // n10 的 text
+    assert.equal(LEAGUE_TEXTS.create.submit, '创建'); // 按钮_联盟_消耗按钮 / n4 的 text
+    assert.equal(LEAGUE_TEXTS.cost.hasSuffix, '/'); // lab_has 的文本尾巴
+    assert.equal(LEAGUE_TEXTS.create.title, LEAGUE_TEXTS.join.btnCreate, 'FGUI 两处同字（一处是按钮 title、一处是弹窗 Label）');
 });
 
 // ============================================================
@@ -145,54 +107,54 @@ test('A2 创建页：标题 / 名字占位 / 勾选文案 / 提交 / 消耗尾�
 // ============================================================
 
 test('B1 加入页三件套 = 大厅同源图（保真：FGUI 就是复用的）', () => {
-    assert.equal(LEAGUE_ART_JOIN_BG, 'lm_bg02'); // bg loader
-    assert.equal(LEAGUE_ART_JOIN_FRAME, 'lm_kj_pic08'); // n19
-    assert.equal(LEAGUE_ART_JOIN_BOARD, 'frame_Dikuang03'); // n20
+    assert.equal(LEAGUE_POPUP_ART.joinBg, 'lm_bg02'); // bg loader
+    assert.equal(LEAGUE_POPUP_ART.joinFrame, 'lm_kj_pic08'); // n19
+    assert.equal(LEAGUE_POPUP_ART.joinBoard, 'frame_Dikuang03'); // n20
 });
 
 test('B2 两颗粒按钮 + 消耗按钮 + 衬底 + 输入框', () => {
-    assert.equal(LEAGUE_ART_BTN_CREATE, 'TY_btn23');
-    assert.equal(LEAGUE_ART_BTN_QUICK_JOIN, 'TY_btn20');
-    assert.equal(LEAGUE_ART_COST_BTN, 'TY_btn21');
-    assert.equal(LEAGUE_ART_CREATE_NAME_BG, 'frame_shurukuang');
-    assert.equal(LEAGUE_ART_SEARCH_BTN, 'hy_btn02');
-    assert.deepEqual([...LEAGUE_ART_COST_BAR_TINT], [0x66, 0x66, 0x66]); // FGUI color="#666666"
-    assert.equal(LEAGUE_ART_COST_BAR_ALPHA, 102);                        // FGUI alpha="0.4"
+    assert.equal(LEAGUE_POPUP_ART.btnCreate, 'TY_btn23');
+    assert.equal(LEAGUE_POPUP_ART.btnQuickJoin, 'TY_btn20');
+    assert.equal(LEAGUE_POPUP_ART.costBtn, 'TY_btn21');
+    assert.equal(LEAGUE_POPUP_ART.createNameBg, 'frame_shurukuang');
+    assert.equal(LEAGUE_HALL_ART.searchBtn, 'hy_btn02');
+    assert.deepEqual([...LEAGUE_POPUP_ART.costBarTint], [0x66, 0x66, 0x66]); // FGUI color="#666666"
+    assert.equal(LEAGUE_POPUP_ART.costBarAlpha, 102);                        // FGUI alpha="0.4"
 });
 
 test('B3 ⚠️ 九宫格集合：`TY_btn21` 进；`TY_btn20 / TY_btn23` **不进**（原生尺寸恰好等于实例尺寸）', () => {
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_COST_BTN), 'TY_btn21 有 scale9grid（56,19,112,38）⇒ 必须 SLICED');
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_BTN_CREATE), 'TY_btn23 无 scale9grid ⇒ SIMPLE');
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_BTN_QUICK_JOIN), 'TY_btn20 无 scale9grid ⇒ SIMPLE');
-    assert.equal(leagueSpriteType(LEAGUE_ART_BTN_CREATE), LEAGUE_SPRITE_SIMPLE);
-    assert.equal(leagueSpriteType(LEAGUE_ART_BTN_QUICK_JOIN), LEAGUE_SPRITE_SIMPLE);
-    assert.equal(leagueSpriteType(LEAGUE_ART_COST_BTN), LEAGUE_SPRITE_SLICED);
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.costBtn), 'TY_btn21 有 scale9grid（56,19,112,38）⇒ 必须 SLICED');
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnCreate), 'TY_btn23 无 scale9grid ⇒ SIMPLE');
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnQuickJoin), 'TY_btn20 无 scale9grid ⇒ SIMPLE');
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnCreate), COMMON_SPRITE_TYPE.SIMPLE);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnQuickJoin), COMMON_SPRITE_TYPE.SIMPLE);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.costBtn), COMMON_SPRITE_TYPE.SLICED);
     // `lm_kj_pic08` 原图 720×502 == 实例尺寸 ⇒ 本工程口径按 SIMPLE（FGUI <image> 默认铺满）
-    assert.equal(leagueSpriteType('lm_kj_pic08'), LEAGUE_SPRITE_SIMPLE);
+    assert.equal(leagueSpriteType('lm_kj_pic08'), COMMON_SPRITE_TYPE.SIMPLE);
 });
 
 test('B4 勾选框两图 + 图真的在磁盘上', () => {
-    assert.equal(LEAGUE_ART_CHECK_BG, 'shaixuan_dikuang');
-    assert.equal(LEAGUE_ART_CHECK_MARK, 'sd_check');
-    assert.equal(LEAGUE_ART_CHECK_MARK_ROOT, 'image/sevenDay', '勾是七日狂欢的公共图，不在 image/league');
-    assert.equal(LEAGUE_POPUP_ART_ROOT, 'image/common');
-    assert.equal(LEAGUE_POPUP_BOARD_ROOT, 'image/league', '弹窗底板单独在 image/league');
-    assert.equal(LEAGUE_COST_ICON_ROOT, 'icons/resource');
+    assert.equal(LEAGUE_POPUP_ART.checkBg, 'shaixuan_dikuang');
+    assert.equal(LEAGUE_POPUP_ART.checkMark, 'sd_check');
+    assert.equal(LEAGUE_POPUP_ART.checkMarkRoot, 'image/sevenDay', '勾是七日狂欢的公共图，不在 image/league');
+    assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
+    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/league', '弹窗底板单独在 image/league');
+    assert.equal(LEAGUE_POPUP_ART.costIconRoot, 'icons/resource');
     for (const [dir, name] of [
-        [assetPath('image/league'), LEAGUE_ART_JOIN_BG],
-        [assetPath('image/league'), LEAGUE_ART_JOIN_FRAME],
-        [assetPath('image/league'), LEAGUE_ART_JOIN_BOARD],
-        [assetPath('image/league'), LEAGUE_ART_BTN_CREATE],
-        [assetPath('image/league'), LEAGUE_ART_BTN_QUICK_JOIN],
-        [assetPath('image/league'), LEAGUE_ART_COST_BTN],
-        [assetPath('image/league'), LEAGUE_ART_CREATE_NAME_BG],
-        [assetPath('image/league'), LEAGUE_ART_SEARCH_BTN],
-        [assetPath('image/league'), LEAGUE_ART_POPUP_BOARD],
-        [assetPath('image/common'), LEAGUE_ART_POPUP_TITLE_BG],
-        [assetPath('image/common'), LEAGUE_ART_POPUP_TITLE_DECO],
-        [assetPath('image/common'), LEAGUE_ART_POPUP_CLOSE],
-        [assetPath('image/league'), LEAGUE_ART_CHECK_BG],
-        [assetPath(`${LEAGUE_SHARED_CHECK_ROOT}`), LEAGUE_ART_CHECK_MARK],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.joinBg],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.joinFrame],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.joinBoard],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.btnCreate],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.btnQuickJoin],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.costBtn],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.createNameBg],
+        [assetPath('image/league'), LEAGUE_HALL_ART.searchBtn],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.popupBoard],
+        [assetPath('image/common'), LEAGUE_POPUP_ART.popupTitleBg],
+        [assetPath('image/common'), LEAGUE_POPUP_ART.popupTitleDeco],
+        [assetPath('image/common'), LEAGUE_POPUP_ART.popupClose],
+        [assetPath('image/league'), LEAGUE_POPUP_ART.checkBg],
+        [assetPath(`${LEAGUE_POPUP_ART.sharedCheckRoot}`), LEAGUE_POPUP_ART.checkMark],
     // ⚠️ `lm_bg02` 在磁盘上是 **`.jpg`**（1280 高的整屏底图，被 P2 大厅同源复用）
     //    ⇒ 这里两种扩展名都放行，但**必须命中一个**。
     ] as const) {
@@ -202,29 +164,29 @@ test('B4 勾选框两图 + 图真的在磁盘上', () => {
 });
 
 test('B5 消耗两态四色（`lab_has` 换色、`lab_need` 恒「够」那一色）', () => {
-    assert.deepEqual([...LEAGUE_COST_ENOUGH_COLOR], [0xe6, 0xe5, 0xd9]);
-    assert.deepEqual([...LEAGUE_COST_ENOUGH_STROKE], [0x18, 0x16, 0x14]);
-    assert.deepEqual([...LEAGUE_COST_SHORT_COLOR], [0xea, 0x43, 0x32]);
-    assert.deepEqual([...LEAGUE_COST_SHORT_STROKE], [0x16, 0x0e, 0x08]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.costEnoughColor], [0xe6, 0xe5, 0xd9]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.costEnoughStroke], [0x18, 0x16, 0x14]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.costShortColor], [0xea, 0x43, 0x32]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.costShortStroke], [0x16, 0x0e, 0x08]);
 });
 
 test('B6 旗帜八色：个数 = `组件_联盟_旗帜` 的 `颜色` controller 页数；默认第 0 页', () => {
-    assert.equal(LEAGUE_BANNER_COLOR_COUNT, 8);
-    assert.equal(LEAGUE_BANNER_COLOR_COUNT, LEAGUE_CREATE_BANNER_COUNT);
-    assert.equal(LEAGUE_BANNER_DEFAULT_COLOR, 0);
+    assert.equal(LEAGUE_MAIN_ART.bannerColorCount, 8);
+    assert.equal(LEAGUE_MAIN_ART.bannerColorCount, LEAGUE_CREATE_BANNER_COUNT);
+    assert.equal(LEAGUE_MAIN_ART.bannerDefaultColor, 0);
     const arts = new Set<string>();
-    for (let i = 0; i < LEAGUE_BANNER_COLOR_COUNT; i += 1) {
+    for (let i = 0; i < LEAGUE_MAIN_ART.bannerColorCount; i += 1) {
         const art = leagueBannerArt(i);
         assert.ok(art.startsWith('img_Qizhi_'), `第 ${i} 色应是 img_Qizhi_*，实得 ${art}`);
         arts.add(art);
         assert.ok(leagueBannerColorName(i).length > 0, `第 ${i} 色应有名字`);
     }
-    assert.equal(arts.size, LEAGUE_BANNER_COLOR_COUNT, '八色不能重复');
+    assert.equal(arts.size, LEAGUE_MAIN_ART.bannerColorCount, '八色不能重复');
     // 越界夹取
     assert.equal(leagueBannerArt(-1), leagueBannerArt(0));
-    assert.equal(leagueBannerArt(LEAGUE_BANNER_COLOR_COUNT + 3), leagueBannerArt(LEAGUE_BANNER_COLOR_COUNT - 1));
-    assert.equal(LEAGUE_ART_BANNER_FRAME, 'img_Qizhi_02', '旗帜外框（选中态）');
-    assert.equal(LEAGUE_ART_BANNER_BASE, 'icon_lm07', '旗帜底图');
+    assert.equal(leagueBannerArt(LEAGUE_MAIN_ART.bannerColorCount + 3), leagueBannerArt(LEAGUE_MAIN_ART.bannerColorCount - 1));
+    assert.equal(LEAGUE_MAIN_ART.bannerFrame, 'img_Qizhi_02', '旗帜外框（选中态）');
+    assert.equal(LEAGUE_MAIN_ART.bannerBase, 'icon_lm07', '旗帜底图');
 });
 
 // ============================================================
@@ -311,7 +273,7 @@ test('C8 `buildLeagueCostView`：`lab_has` 带 `/` 尾巴、`enough` 驱动两�
     assert.equal(enough.hasText, '120/');
     assert.equal(enough.needText, '100');
     assert.equal(enough.enough, true);
-    assert.equal(enough.iconRoot, LEAGUE_COST_ICON_ROOT);
+    assert.equal(enough.iconRoot, LEAGUE_POPUP_ART.costIconRoot);
     assert.equal(enough.iconName, '图标_幻灵玉', 'FGUI 表里存的是组件名，不是路径');
     assert.equal(enough.unenoughTips, '金币不足');
 
@@ -937,16 +899,16 @@ test('E1 ⚠️ 容器页：按 `IsJoinedLeague` 实例化两页之一（`joined
 
 test('E2 ⚠️ 加入页：按钮文案「只填空的」（不覆盖 prefab 已写好的）', () => {
     const src = stripComments(readFileSync(JOIN_PAGE_TS, 'utf8'));
-    assert.ok(src.includes('setLabelIfEmpty(this.createButton, LEAGUE_JOIN_BTN_CREATE)'));
-    assert.ok(src.includes('setLabelIfEmpty(this.quickJoinButton, LEAGUE_JOIN_BTN_QUICK)'));
+    assert.ok(src.includes('setLabelIfEmpty(this.createButton, LEAGUE_TEXTS.join.btnCreate)'));
+    assert.ok(src.includes('setLabelIfEmpty(this.quickJoinButton, LEAGUE_TEXTS.join.btnQuick)'));
     assert.ok(/function setLabelIfEmpty\(/.test(src), 'helper 要在同一文件里定义');
-    assert.ok(!/\.string\s*=\s*LEAGUE_JOIN_BTN/.test(src), '别无条件覆盖（prefab 里已经有文案）');
+    assert.ok(!/\.string\s*=\s*LEAGUE_TEXTS\.join\./.test(src), '别无条件覆盖（prefab 里已经有文案）');
 });
 
 test('E3 ⚠️ 加入页：查询框 placeholder + 输入过滤 + 快速加入走 `pickQuickJoinIdsFor`', () => {
     const src = stripComments(readFileSync(JOIN_PAGE_TS, 'utf8'));
     assert.ok(src.includes('placeholderLabel'), 'placeholder 走 EditBox 的 placeholderLabel');
-    assert.ok(src.includes('LEAGUE_HALL_SEARCH_PROMPT'));
+    assert.ok(src.includes('LEAGUE_TEXTS.hall.searchPrompt'));
     assert.ok(src.includes('sanitizeLeagueSearchInput'), '粘贴旁路过滤');
     assert.ok(!src.includes('requestList') && !src.includes('joinOwner') && !src.includes('revision'),
         '加入页只派发意图，不再持有请求 / 容器回调 / 会话 revision');
@@ -980,15 +942,15 @@ test('E5 ⚠️ 创建页：勾选框同步 + 名字守卫 + 消耗两态换色 
     assert.ok(/emit\(LeagueCreateEvent\.Intent, \{ [^}]+\}\)/.test(src),
         '创建页只 emit 不带来源的意图');
     // 消耗两态：换色走 LeagueArt 的四色常量
-    assert.ok(src.includes('LEAGUE_COST_ENOUGH_COLOR') && src.includes('LEAGUE_COST_SHORT_COLOR'),
+    assert.ok(src.includes('LEAGUE_POPUP_ART.costEnoughColor') && src.includes('LEAGUE_POPUP_ART.costShortColor'),
         '`lab_has` 两态换色');
-    assert.ok(src.includes('LEAGUE_COST_ENOUGH_STROKE') && src.includes('LEAGUE_COST_SHORT_STROKE'),
+    assert.ok(src.includes('LEAGUE_POPUP_ART.costEnoughStroke') && src.includes('LEAGUE_POPUP_ART.costShortStroke'),
         '描边也要跟着换');
-    assert.ok(src.includes('LEAGUE_COST_ENOUGH_COLOR') && !/costNeedLabel[\s\S]{0,200}LEAGUE_COST_SHORT_COLOR/.test(src),
+    assert.ok(src.includes('LEAGUE_POPUP_ART.costEnoughColor') && !/costNeedLabel[\s\S]{0,200}LEAGUE_POPUP_ART\.costShortColor/.test(src),
         '⚠️ `lab_need` 恒用「够」那一色（FGUI 的 lab_need 没有 gearColor）');
     // 三个静态文案都从 LeagueTexts 取
-    assert.ok(src.includes('LEAGUE_CREATE_TITLE') && src.includes('LEAGUE_CREATE_SUBMIT') &&
-        src.includes('LEAGUE_CREATE_NAME_PROMPT') && src.includes('LEAGUE_CREATE_QUICK_JOIN'));
+    assert.ok(src.includes('LEAGUE_TEXTS.create.title') && src.includes('LEAGUE_TEXTS.create.submit') &&
+        src.includes('LEAGUE_TEXTS.create.namePrompt') && src.includes('LEAGUE_TEXTS.create.quickJoin'));
     // ⚠️ 「允许快速加入」的节点是根下的兄弟（不是在 QuickJoinBox 里）
     assert.ok(src.includes('QUICK_JOIN_LABEL_NODE') && src.includes("'QuickJoinLabel'"),
         '要按兄弟名取 label（getComponentInChildren 在盒子里找不到）');

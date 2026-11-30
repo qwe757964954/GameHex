@@ -1,5 +1,5 @@
 import {
-    _decorator, Button, Camera, Color, Component, Graphics, JsonAsset, Label, Node, resources, Sprite, UIOpacity,
+    _decorator, Button, Camera, Component, Graphics, JsonAsset, Label, Node, resources, Sprite, UIOpacity,
     UITransform,
 } from 'cc';
 import { ensureZCRuntimeCompiled } from '../application/ZCRuntimePrecompiler';
@@ -14,7 +14,7 @@ import { ZC_RUNTIME_CONFIG } from '../model/ZCRuntimeConfigStore';
 import type { ZCRuntimeRules } from '../model/ZCGameRuntimeConfig';
 import { HeadArt } from '../../HeadArt';
 import { RefConfigService } from '../../../platform/config/RefConfigService';
-import { ZCTestKapaiStage } from './ZCTestKapaiStage';
+import { errorText, formatScale, round2, toColor, ZCTestKapaiStage } from './ZCTestKapaiStage';
 
 const { ccclass, property } = _decorator;
 
@@ -189,8 +189,12 @@ export class TestKapaiView extends Component {
     }
 
     protected onDestroy(): void {
+        this.unscheduleAllCallbacks();
         this.stage?.dispose();
         this.stage = null;
+        this.skillRows.length = 0;
+        this.skillRuntime.length = 0;
+        this.floatRuntime.length = 0;
     }
 
     protected update(dt: number): void {
@@ -751,18 +755,18 @@ export class TestKapaiView extends Component {
     }
 
     private refreshOverrideLabels(): void {
-        this.viewValue.string = `×${formatScale(this.viewScale)}`;
+        this.viewValue.string = `×${formatScale(this.viewScale, 1)}`;
         this.modelValue.string = `×${this.modelScale.toFixed(2)}`;
         this.effectValue.string = `×${this.effectScale.toFixed(2)}`;
     }
 
     private refreshViewTag(): void {
         const options = this.config.stage.scaleOptions;
-        this.viewValue.string = `×${formatScale(this.viewScale)}`;
-        this.scaleTag.string = `视图 ×${formatScale(this.viewScale)}`;
-        this.setButtonText(this.view1Button, options[0] === undefined ? '' : `×${formatScale(options[0])}`);
-        this.setButtonText(this.view2Button, options[1] === undefined ? '' : `×${formatScale(options[1])}`);
-        this.setButtonText(this.view4Button, options[2] === undefined ? '' : `×${formatScale(options[2])}`);
+        this.viewValue.string = `×${formatScale(this.viewScale, 1)}`;
+        this.scaleTag.string = `视图 ×${formatScale(this.viewScale, 1)}`;
+        this.setButtonText(this.view1Button, options[0] === undefined ? '' : `×${formatScale(options[0], 1)}`);
+        this.setButtonText(this.view2Button, options[1] === undefined ? '' : `×${formatScale(options[1], 1)}`);
+        this.setButtonText(this.view4Button, options[2] === undefined ? '' : `×${formatScale(options[2], 1)}`);
     }
 
     private setButtonText(node: Node, text: string): void {
@@ -915,7 +919,7 @@ export class TestKapaiView extends Component {
     private flashTitle(): void {
         this.headerTitle.color = toColor(this.config.palette.accent);
         this.scheduleOnce(() => {
-            if (this.headerTitle) this.headerTitle.color = toColor(this.config.palette.text);
+            if (this.isValid && this.headerTitle) this.headerTitle.color = toColor(this.config.palette.text);
         }, 0.25);
     }
 }
@@ -949,27 +953,9 @@ function paintNode(node: Node, color: string, _radius = 0): void {
     sprite.color = toColor(color);
 }
 
-/** `#RRGGBB` / `#RRGGBBAA` → Color。不用 `Color.fromHEX`，避开版本间行为差异。*/
-function toColor(hex: string): Color {
-    const value = hex.startsWith('#') ? hex.slice(1) : hex;
-    const r = parseInt(value.substring(0, 2), 16) || 0;
-    const g = parseInt(value.substring(2, 4), 16) || 0;
-    const b = parseInt(value.substring(4, 6), 16) || 0;
-    const a = value.length >= 8 ? parseInt(value.substring(6, 8), 16) : 255;
-    return new Color(r, g, b, Number.isFinite(a) ? a : 255);
-}
-
 function formatSeconds(value: number): string {
     if (!Number.isFinite(value) || value <= 0) return '无';
     return `${Math.round(value * 10) / 10}s`;
-}
-
-function formatScale(value: number): string {
-    return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
-}
-
-function round2(value: number): number {
-    return Math.round(value * 100) / 100;
 }
 
 function round1(value: number): string {
@@ -984,9 +970,4 @@ function shortName(prefabPath: string): string {
 
 function clampScale(value: number): number {
     return Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, value)) * 100) / 100;
-}
-
-function errorText(error: unknown): string {
-    if (error instanceof Error) return error.message;
-    return String(error);
 }

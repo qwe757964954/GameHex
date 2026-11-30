@@ -119,6 +119,12 @@ test('布阵缺少专属图时复用 cardHead 角色，职业角标仍走图标�
         exports: moduleExports,
         require: (id: string) => {
             if (id === './CardLineupTypes') return cardTypes;
+            // 建筑图兜底：本用例的卡没有类型，按 hq 拼一条不存在的路径，最终仍回退职业占位立绘。
+            if (id === '../zcds/model/ZCCombatCatalog') return { cardTypeToBuilding: () => 'hq' };
+            if (id === '../ArtPaths') return {
+                BUILDING_ART_ROOT: 'image/buildings',
+                spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`,
+            };
             if (id === './CardLineupIcons') return {
                 loadIconByArtPath: async (path: string) => {
                     if (path.startsWith('icons/cardHead/')) heroRequests.push(path.slice('icons/cardHead/'.length));

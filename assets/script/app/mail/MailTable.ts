@@ -4,6 +4,7 @@
  * CmdMailSimple 的 read/take 是 boolean，不能用 toIdString 归一。
  */
 
+import { MS_PER_DAY } from '../../core/time/TimeMs';
 import { toCount, toIdString } from '../net/RequestGuard';
 
 /** 一封邮件的展示行（全部字段已归一：`id` 是十进制字符串、时间为毫秒）。 */
@@ -145,7 +146,7 @@ export function mailStateOf(row: Pick<IMailRow, 'read' | 'take'>): number {
 export function nextDayStart(ms: number): number {
     const date = new Date(ms);
     date.setHours(0, 0, 0, 0);
-    return date.getTime() + 86400000;
+    return date.getTime() + MS_PER_DAY;
 }
 
 /** 该时间所在日的 0 点（毫秒）。 */

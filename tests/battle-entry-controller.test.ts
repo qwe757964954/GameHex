@@ -45,7 +45,8 @@ test('battle cancels pending preparation without mounting a late runtime', async
 });
 test('battle shuts down view before releasing presentation resources; exit is idempotent', async () => {
     const h = fixture(), pending = h.controller.adopt(undefined, h.context);
-    h.resolve({}); await pending; h.controller.mount(h.runtimeOptions); h.controller.mount(h.runtimeOptions);
+    h.resolve({}); await pending; h.controller.mount(h.runtimeOptions);
+    assert.throws(() => h.controller.mount(h.runtimeOptions), /对局没有可挂载的预加载资源/);
     assert.equal(h.controller.current, h.runtime);
     h.controller.dispose(); h.controller.dispose();
     assert.equal(h.controller.current, null);

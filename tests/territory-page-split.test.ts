@@ -190,10 +190,48 @@ test('TerritoryStation.prefab：128 站点 + 名称条 + 角标 + 气泡子树�
     expectRef(objects, view, 'levelBubbleLevelBadgeSprite', 'LevelBubbleLevelBadge', 'cc.Sprite');
     expectRef(objects, view, 'levelBubbleLevelLabel', 'LevelBubbleLevelLabel', 'cc.Label');
 
+    // 宝箱气泡是**独立的第二棵**（2026-11-27），与 LevelBubble 互斥：几何 / 文字样式同样归 prefab。
+    expectRef(objects, view, 'chestBubbleNode', 'ChestBubble', 'cc.Node');
+    expectRef(objects, view, 'chestBubbleTransform', 'ChestBubble', 'cc.UITransform');
+    expectRef(objects, view, 'chestBubbleSprite', 'ChestBubble', 'cc.Sprite');
+    expectRef(objects, view, 'chestBubbleButton', 'ChestBubble', 'cc.Button');
+    expectRef(objects, view, 'chestBubbleIconSprite', 'ChestBubbleIcon', 'cc.Sprite');
+    expectRef(objects, view, 'chestBubbleLabel', 'ChestBubbleLabel', 'cc.Label');
+
+    const chestBubble = nodeIndexOf(objects, 'ChestBubble');
+    assert.equal(componentOf(objects, chestBubble, 'cc.UITransform')._contentSize.width, 77);
+    assert.equal(componentOf(objects, chestBubble, 'cc.UITransform')._contentSize.height, 87,
+        '竖向水滴：与 94×45 胶囊是两套形状，尺寸不许再跟着编号气泡跑');
+    assert.equal(objects[chestBubble]._active, false, '默认收起，与 LevelBubble 互斥');
+    assert.equal(componentOf(objects, chestBubble, 'cc.Sprite')._type, 0, '成品图无九宫格切边 ⇒ SIMPLE');
+    assert.equal(componentOf(objects, chestBubble, 'cc.Button')._transition, 0, '气泡按钮不做缩放过渡');
+    const chestIcon = nodeIndexOf(objects, 'ChestBubbleIcon');
+    assert.equal(componentOf(objects, chestIcon, 'cc.UITransform')._contentSize.width, 36);
+    assert.deepEqual(objects[chestIcon]._lpos, { __type__: 'cc.Vec3', x: 0, y: 17, z: 0 },
+        'icon 落在水滴最宽那一段（x 居中、上抬 17）');
+    const chestLabel = nodeIndexOf(objects, 'ChestBubbleLabel');
+    assert.deepEqual(objects[chestLabel]._lpos, { __type__: 'cc.Vec3', x: 0, y: -17, z: 0 },
+        '数字在水滴下半部分（x 居中、下移 17）');
+    const chestLabelComp = componentOf(objects, chestLabel, 'cc.Label');
+    assert.equal(chestLabelComp._fontSize, 24);
+    assert.equal(chestLabelComp._lineHeight, 27);
+    assert.equal(chestLabelComp._isBold, true);
+    assert.equal(chestLabelComp._outlineWidth, 1);
+    assert.equal(chestLabelComp._color.r, 0x5a, '数字是深棕（奶白底上白字不可读）');
+    assert.equal(chestLabelComp._color.g, 0x3a);
+    assert.equal(chestLabelComp._color.b, 0x1e);
+    assert.equal(chestLabelComp._outlineColor.r, 0x3a, '描边是同色系更深的一档，不是黑');
+    assert.equal(chestLabelComp._cacheMode, 2);
+
+    // 兄弟顺序 = 渲染顺序：宝箱气泡排在最后（两棵互斥，但别再让后加的节点压住它）。
+    const rootChildren = (objects[nodeIndexOf(objects, 'TerritoryStation')]._children as Array<{ __id__: number }>)
+        .map((ref) => objects[ref.__id__]._name);
+    assert.equal(rootChildren[rootChildren.length - 1], 'ChestBubble', 'ChestBubble 必须在 LevelBubble 之后');
+
     const levelBubble = nodeIndexOf(objects, 'LevelBubble');
     const bubbleTransform = componentOf(objects, levelBubble, 'cc.UITransform');
     assert.equal(bubbleTransform._contentSize.width, 94);
-    assert.equal(bubbleTransform._contentSize.height, 45, '胶囊默认高度；PVP / 宝箱尺寸由视图按底图刷新');
+    assert.equal(bubbleTransform._contentSize.height, 45, '胶囊默认高度；PVP 尺寸由视图按底图刷新');
     assert.equal(objects[levelBubble]._active, false, '气泡根默认收起');
     const bubbleButton = componentOf(objects, levelBubble, 'cc.Button');
     assert.equal(bubbleButton._transition, 0, '气泡按钮不做缩放过渡');

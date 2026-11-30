@@ -4,6 +4,13 @@ import type { ITerritoryRenderState } from './TerritoryViewState';
 /** Internal station input. MapView filters the session before playing feedback or emitting an intent. */
 export const TERRITORY_EVENTS = { STATION_TAP: 'territory:station-tap' } as const;
 
+/** `ChestRewardsReady` 的奖励条目：resId + number，quality 可选（宝石品质上游有则透传）。 */
+export interface ITerritoryChestRewardEntry {
+    readonly resId: number;
+    readonly number: number;
+    readonly quality?: number;
+}
+
 export const TerritoryUiEvent = {
     Intent: 'territory:ui-intent', Ready: 'territory:view-ready', Disposed: 'territory:view-disposed',
     /**
@@ -25,7 +32,11 @@ export const TerritoryUiEvent = {
      */
     ChestPresentation: 'territory:chest-presentation',
 } as const;
-export const TerritoryViewEvent = { Render: 'territory:render', Command: 'territory:view-command' } as const;
+export const TerritoryViewEvent = {
+    Render: 'territory:render',
+    Command: 'territory:view-command',
+    Presented: 'territory:presented',
+} as const;
 export type TerritoryIntent =
     | { readonly kind: 'siteTap' | 'randomTap'; readonly cellId: number }
     | { readonly kind: 'enterBattle'; readonly payload: import('./TerritoryModel').ITerritoryNavigateBattlePayload }

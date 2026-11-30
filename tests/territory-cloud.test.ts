@@ -871,7 +871,7 @@ function stageWithPage() {
     return { page, viewport, playerInfo, mapLayer, gridLayer, view, cloud: mod };
 }
 
-test('层序：格子 → 挡云遮罩(云层在它下面) → 消散层 → 站点 → 飘字', () => {
+test('层序（缺省锚点）：格子 → 挡云遮罩(云层在它下面) → 消散层 → 站点 → 飘字', () => {
     const { mapLayer, view, cloud: mod } = stage();
     const names = mapLayer.children.map((child: NodeStub) => child.name);
     assert.deepEqual(names, [
@@ -881,7 +881,7 @@ test('层序：格子 → 挡云遮罩(云层在它下面) → 消散层 → 站
         mod.TERRITORY_CLOUD_DISSOLVE_NODE,
         'StationIconLayer',
         'GainLayer',
-    ], `层序必须是「底图 → 格子 → 挡云(云) → 消散 → 站点 → 飘字」，实际 ${names.join('/')}`);
+    ], `不给锚点时必须退回老的「格子后一位」，实际 ${names.join('/')}`);
     // 云层必须是遮罩的子节点 —— 否则反向遮罩管不到它，"15px 间隔"根本不存在。
     assert.equal(view.layerNode.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE);
     assert.equal(view.keepOutNode, mapLayer.children[2]);
@@ -890,6 +890,67 @@ test('层序：格子 → 挡云遮罩(云层在它下面) → 消散层 → 站
     view.attach(mapLayer.children[1]);
     assert.equal(mapLayer.children.length, 6);
 });
+
+test('★层序（2026-11-27）：白云/影子压在地块（建筑+装饰）之上，价格与编号仍在云之上', () => {
+    // 用户口径：「白云在最上，影子，再到地块（建筑和装饰都在地块层），UI 是独立的一层」。
+    const mapLayer = new NodeStub('MapLayer');
+    new NodeStub('MapBackground').setParent(mapLayer);
+    const gridLayer = new NodeStub('GridLayer');
+    gridLayer.setParent(mapLayer);
+    const icon = new NodeStub('StationIconLayer');
+    icon.setParent(mapLayer);
+    const ghost = new NodeStub('StationGhostLayer');
+    ghost.setParent(mapLayer);
+    const caption = new NodeStub('StationCaptionLayer');
+    caption.setParent(mapLayer);
+    new NodeStub('StationTextLayer').setParent(mapLayer);
+    new NodeStub('StationBadgeLayer').setParent(mapLayer);
+    new NodeStub('GainLayer').setParent(mapLayer);
+    const mod = viewModule();
+    const view = new mod.TerritoryCloudView();
+    // 真口径：地图视图把**价格层**当锚点传进来。
+    view.attach(gridLayer, caption);
+    view.setFrames(cloudFrames());
+    const names = mapLayer.children.map((child: NodeStub) => child.name);
+    assert.deepEqual(names, [
+        'MapBackground',
+        'GridLayer',
+        'StationIconLayer',      // 建筑
+        'StationGhostLayer',     // 建筑虚影（同属地块层）
+        mod.TERRITORY_CLOUD_KEEP_OUT_NODE,   // 影子 + 铺满 + 云 都在这一组里
+        mod.TERRITORY_CLOUD_DISSOLVE_NODE,
+        'StationCaptionLayer',   // 价格
+        'StationTextLayer',
+        'StationBadgeLayer',     // 关卡编号气泡
+        'GainLayer',             // 飘字
+    ], `层序必须是「建筑/装饰 → 影子 → 云 → 价格/编号/飘字」，实际 ${names.join('/')}`);
+    // 影子层是挡云遮罩的第 0 个孩子 ⇒ 影子恒在云体之下（层内 + 跨层都成立）。
+    assert.equal(view.shadowLayerNode?.getSiblingIndex(), 0);
+    assert.equal(view.layerNode?.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE);
+});
+
+test('★锚点跨父 / 已销毁 ⇒ 不认，退回格子后一位（不许把云层整层挪丢）', () => {
+    const mod = viewModule();
+    const mapLayer = new NodeStub('MapLayer');
+    new NodeStub('MapBackground').setParent(mapLayer);
+    const gridLayer = new NodeStub('GridLayer');
+    gridLayer.setParent(mapLayer);
+    new NodeStub('StationIconLayer').setParent(mapLayer);
+    // 锚点住在**另一个父节点**里：跨父的兄弟下标是另一套坐标系，认了会把云层挪到错误深度。
+    const foreign = new NodeStub('ForeignCaption');
+    foreign.setParent(new NodeStub('OtherLayer'));
+    const view = new mod.TerritoryCloudView();
+    view.attach(gridLayer, foreign);
+    const names = mapLayer.children.map((child: NodeStub) => child.name);
+    assert.deepEqual(names, [
+        'MapBackground',
+        'GridLayer',
+        mod.TERRITORY_CLOUD_KEEP_OUT_NODE,
+        mod.TERRITORY_CLOUD_DISSOLVE_NODE,
+        'StationIconLayer',
+    ], `跨父锚点必须被忽略、退回格子后一位，实际 ${names.join('/')}`);
+});
+
 
 test('遮罩组件：GRAPHICS_STENCIL + 反向，且模具填充色必须是全透明', () => {
     const { view } = stage();
@@ -1711,8 +1772,12 @@ test('接线：renderMap 按「格子 → 云 → 翻格」的顺序，update �
         'update 里必须推进云（否则消散永远播不完）');
     // 换章重建：云必须跟着复位，否则旧图的云会飘在新图的格位上、挡云区也留着旧格。
     assert.ok(/this\.clouds\.reset\(\);/.test(source), 'syncGrid 的换图分支必须 clouds.reset()');
-    assert.ok(/this\.clouds\.attach\(this\.gridLayer\);/.test(source),
-        'initialize 里必须 attach 云层（懒建会让层序变成隐式时序依赖）');
+    // 2026-11-27：锚点从「格子后一位」改成**价格层之前**（云要压在建筑 / 装饰之上）。
+    // 锚点必须显式传，别退回单参版本的默认值 —— 那等于把云塞回建筑背后。
+    assert.ok(/this\.clouds\.attach\(this\.gridLayer,\s*this\.stationCaptionLayer\)/.test(source),
+        'initialize 里必须 attach 云层、并把价格层当锚点（云在地块之上、价格之下）');
+    assert.doesNotMatch(source, /this\.clouds\.attach\(this\.gridLayer\)\s*;/,
+        '不许退回「格子后一位」的缺省锚点（建筑会重新压在云上）');
     // 🔴 2026-10-26：铺满层只知道尺寸、不知道「哪些格已经有真实云」⇒ 必须由页面在换图时喂进去。
     //    少了这条，格网里的空格要么叠两朵云（更亮）、要么一格都没有（露出底图）。
     assert.ok(/this\.clouds\.setFillOccupied\(/.test(source),

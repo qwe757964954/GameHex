@@ -4,7 +4,6 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import type { ProcedurePreloadContext } from '../../../framework/procedure/ProcedureBase';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
-import { VIEW_LIFECYCLE, type IViewLifecycle } from '../../../framework/ui/ViewLifecycle';
 import { TERRITORY_CLOUD_ART_ROOT, spriteFramePath } from '../../ArtPaths';
 import type { MatchProfileLookup } from '../../battle/BattleStartModel';
 import { clearLastBattleStart } from '../../battle/BattleStartService';
@@ -52,17 +51,17 @@ export class MatchingComposition extends ControllerBase {
     async preload(context: ProcedurePreloadContext, params?: IMatchingEntryParams): Promise<void> {
         this.resources.sessionAssets.pauseWarmup?.();
         const prefab = await this.resources.assets.load('ui/matching/MatchingRoot', Prefab, { scope: context.resources });
-        if (context.cancelled || this.isDisposed) return;
+        if (context.cancelled) return;
         const [tips, lookup, cloudFrames] = await Promise.all([
             loadMatchTips(this.resources.configs),
             loadMatchProfileLookup(this.resources.configs),
             params?.pve ? this.loadCloudFrames(context.resources) : [],
         ]);
-        if (context.cancelled || this.isDisposed) return;
+        if (context.cancelled) return;
         const identity = readSelfIdentity();
         const icons = new MatchIcons(this.resources.assets, context.resources);
         await icons.preload(lookup, identity?.avatarId ?? '');
-        if (context.cancelled || this.isDisposed) return;
+        if (context.cancelled) return;
         this.prefab = prefab;
         this.icons = icons;
         this.identity = identity;
@@ -71,22 +70,24 @@ export class MatchingComposition extends ControllerBase {
         this.cloudFrames = cloudFrames;
     }
     mount(params?: IMatchingEntryParams): void {
-        if (!this.prefab || !this.icons || this.isDisposed) throw new Error('MatchingRoot 尚未准备好');
+        const prefab = this.prefab;
+        if (!prefab) throw new Error('MatchingRoot 没有可挂载的预加载资源');
+        this.prefab = null;
         try {
-            const node = instantiate(this.prefab);
+            const node = instantiate(prefab);
             this.node = node;
             const page = node.getComponent(MatchingPage);
             page.initialize(this.tips, this.icons.load);
             const controller = this.createController(params);
             this.mounted = { page, controller };
             this.own(() => controller.dispose());
-            this.listen(VIEW_LIFECYCLE, this.onLifecycle);
             this.listen(MATCHING_EVENTS.STATE, this.onStateChanged);
             this.listen(MATCHING_EVENTS.HANDOFF, this.onHandoff);
             this.listen(MATCHING_EVENTS.LEAVE, this.onLeaveMatching);
             node.setPosition(Vec3.ZERO);
             node.setParent(this.host);
             this.buildCover(node, page, params);
+            controller.start();
         } catch (error) {
             try { this.dispose(); }
             catch (cleanupError) { console.error('[MatchingComposition] 初始化失败后的清理失败', cleanupError); }
@@ -112,28 +113,16 @@ export class MatchingComposition extends ControllerBase {
         });
     }
 
-    private onLifecycle(event: IViewLifecycle, source: object): void {
-        const mounted = this.mounted;
-        if (!mounted || source !== mounted.page) return;
-        if (event.phase === 'ready') mounted.controller.start();
-        else if (event.phase === 'destroyed') this.dispose();
+    private onStateChanged(state: IMatchingViewState): void {
+        this.mounted.page.render(state);
     }
 
-    private onStateChanged(state: IMatchingViewState, source?: object): void {
+    private onHandoff(): void {
         const mounted = this.mounted;
-        if (!mounted || source !== mounted.controller) return;
-        mounted.page.render(state);
-    }
-
-    private onHandoff(_payload: undefined, source?: object): void {
-        const mounted = this.mounted;
-        if (!mounted || source !== mounted.controller) return;
         this.handOverCover(mounted.page.node);
     }
 
-    private onLeaveMatching(event: IMatchingLeave, source?: object): void {
-        const mounted = this.mounted;
-        if (!mounted || source !== mounted.controller) return;
+    private onLeaveMatching(event: IMatchingLeave): void {
         if (event.destination === 'battle') {
             ProcedureManager.navigate(GameRoute.Battle, event.entry);
         } else {

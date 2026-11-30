@@ -34,36 +34,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
-    STORE_ART_ARROW,
-    STORE_ART_BG,
-    STORE_ART_BTN_GOLD,
-    STORE_ART_BTN_GREEN,
-    STORE_ART_BTN_GREY,
-    STORE_ART_CARD,
-    STORE_ART_CHEST_HIGH,
-    STORE_ART_CHEST_LOW,
-    STORE_ART_DOT_OFF,
-    STORE_ART_DOT_ON,
-    STORE_ART_GIFT_CARD,
-    STORE_ART_HELP,
-    STORE_ART_ICON_VIDEO,
-    STORE_ART_ICON_VIDEO_NEW,
-    STORE_ART_ITEM_FRAME,
-    STORE_ART_NPC,
-    STORE_ART_PANEL,
-    STORE_ART_PILL,
-    STORE_ART_REBATE,
-    STORE_ART_ROOT,
-    STORE_ART_SLICED,
-    STORE_ART_TAG,
-    STORE_ART_TITLE,
-    STORE_GRID_LINE_GAP,
-    STORE_GRID_ROWS,
     STORE_SECTIONS,
+    storeSectionOf,
 } from '../assets/script/app/store/StoreTable';
 import {
+    STORE_ART,
     STORE_CARD_H,
     STORE_CONTENT_H,
+    STORE_GRID,
     STORE_GRID_COL_X,
     STORE_SECTION_GAP,
     STORE_SECTION_H,
@@ -122,8 +100,8 @@ test('A2 段高按「list 顶边 + 真实行数」长出来，不抄设计稿的
     // `<relation target="n58_h2ls" sidePair="bottomext-bottom"/>` ⇒ 下边界跟着 list 内容走。
     assert.deepEqual({ ...STORE_SECTION_H }, { gem: 842, gift: 365, gold: 662, silver: 641, goods: 936 });
     for (const key of GRID_KEYS) {
-        const rows = STORE_GRID_ROWS[key]!;
-        const expect = STORE_SECTION_LIST_TOP[key] + rows * STORE_CARD_H + (rows - 1) * STORE_GRID_LINE_GAP[key]!;
+        const rows = STORE_GRID.rows[key]!;
+        const expect = STORE_SECTION_LIST_TOP[key] + rows * STORE_CARD_H + (rows - 1) * STORE_GRID.lineGap[key]!;
         assert.equal(STORE_SECTION_H[key], expect, `${key} 段高`);
     }
     // `gem` = 89 + 377 + 376（两张宝箱卡整宽铺满）；`gift` = 横向翻页，高度固定
@@ -158,8 +136,8 @@ test('A5 三列网格：卡高 276、列心 −215 / 0 / +215（列距 = 卡宽 
     assert.equal(STORE_GRID_COL_X[2]! - STORE_GRID_COL_X[1]!, 215);
     for (const key of GRID_KEYS) {
         const section = STORE_SECTIONS.find((s) => s.key === key)!;
-        assert.equal(section.rows, STORE_GRID_ROWS[key], `${key} rows`);
-        assert.equal(section.lineGap, STORE_GRID_LINE_GAP[key], `${key} lineGap`);
+        assert.equal(section.rows, STORE_GRID.rows[key], `${key} rows`);
+        assert.equal(section.lineGap, STORE_GRID.lineGap[key], `${key} lineGap`);
         // 格子数必须**填满** rows 行、且放得下
         assert.ok(section.rows * 3 >= section.cards, `${key} 的 ${section.cards} 张放不进 ${section.rows} 行`);
         assert.ok(section.cards > (section.rows - 1) * 3, `${key} 的行数多算了一行`);
@@ -172,26 +150,35 @@ test('A5 三列网格：卡高 276、列心 −215 / 0 / +215（列距 = 卡宽 
     }
 });
 
+test('A5b 段键索引 `storeSectionOf` 与 `STORE_SECTIONS` 逐项一致（段页按 key O(1) 取值）', () => {
+    for (const section of STORE_SECTIONS) {
+        assert.equal(storeSectionOf(section.key), section, `按 ${section.key} 取值必须是同一份配置`);
+    }
+    // 配错的段键当场抛、报出键名（段页不再靠 `?? null` 静默降级）
+    assert.throws(() => storeSectionOf(''), /未知商城段键/);
+    assert.throws(() => storeSectionOf('gem2'), /未知商城段键/);
+});
+
 test('A6 美术口径：目录名 / 9 张九宫格 / 关键图名（改名会让 SLICED 判定失效）', () => {
-    assert.equal(STORE_ART_ROOT, 'image/store');
-    assert.equal(STORE_ART_SLICED.size, 9);
+    assert.equal(STORE_ART.root, 'image/store');
+    assert.equal(STORE_ART.sliced.size, 9);
     for (const art of [
-        STORE_ART_PANEL, STORE_ART_TITLE, STORE_ART_CHEST_LOW, STORE_ART_CHEST_HIGH,
-        STORE_ART_CARD, STORE_ART_BTN_GOLD, STORE_ART_BTN_GREY, STORE_ART_PILL, STORE_ART_ITEM_FRAME,
+        STORE_ART.panel, STORE_ART.title, STORE_ART.chestLow, STORE_ART.chestHigh,
+        STORE_ART.card, STORE_ART.btnGold, STORE_ART.btnGrey, STORE_ART.pill, STORE_ART.itemFrame,
     ]) {
-        assert.ok(STORE_ART_SLICED.has(art), `${art} 应为九宫格`);
+        assert.ok(STORE_ART.sliced.has(art), `${art} 应为九宫格`);
     }
     // 这几个**不是**九宫格（`TY_btn22` 在 FGUI 里没有 scale9grid；角标 / 箭头 / 页码点都是整图）
-    for (const art of [STORE_ART_BTN_GREEN, STORE_ART_TAG, STORE_ART_ARROW, STORE_ART_DOT_ON, STORE_ART_DOT_OFF]) {
-        assert.ok(!STORE_ART_SLICED.has(art), `${art} 不该是九宫格`);
+    for (const art of [STORE_ART.btnGreen, STORE_ART.tag, STORE_ART.arrow, STORE_ART.dotOn, STORE_ART.dotOff]) {
+        assert.ok(!STORE_ART.sliced.has(art), `${art} 不该是九宫格`);
     }
-    assert.equal(STORE_ART_BG, 'store_bg_office');
-    assert.equal(STORE_ART_NPC, 'store_npc_broker');
-    assert.equal(STORE_ART_GIFT_CARD, 'gklb');
-    assert.equal(STORE_ART_REBATE, 'newsd3');
-    assert.equal(STORE_ART_HELP, 'zx_btn01');
-    assert.equal(STORE_ART_ICON_VIDEO_NEW, 'img_video_new');
-    assert.equal(STORE_ART_ICON_VIDEO, 'img_video');
+    assert.equal(STORE_ART.bg, 'store_bg_office');
+    assert.equal(STORE_ART.npc, 'store_npc_broker');
+    assert.equal(STORE_ART.giftCard, 'gklb');
+    assert.equal(STORE_ART.rebate, 'newsd3');
+    assert.equal(STORE_ART.help, 'zx_btn01');
+    assert.equal(STORE_ART.iconVideoNew, 'img_video_new');
+    assert.equal(STORE_ART.iconVideo, 'img_video');
 });
 
 test('A7 资源条不再有代码常量 —— 格数配置落在 prefab（见 C1b）', () => {
@@ -219,12 +206,12 @@ test('B2 宝箱段两张卡：低级蓝 / 高级金，文案与消耗齐备', ()
     assert.equal(STORE_CHEST_ROWS.length, 2);
     const [low, high] = STORE_CHEST_ROWS as [(typeof STORE_CHEST_ROWS)[number], (typeof STORE_CHEST_ROWS)[number]];
     assert.equal(low.quality, 'low');
-    assert.equal(low.art, STORE_ART_CHEST_LOW);
-    assert.equal(low.buttonArt, STORE_ART_BTN_GREEN);
+    assert.equal(low.art, STORE_ART.chestLow);
+    assert.equal(low.buttonArt, STORE_ART.btnGreen);
     assert.deepEqual([...low.buttonColor], [0x86, 0xca, 0xf8]);
     assert.equal(high.quality, 'high');
-    assert.equal(high.art, STORE_ART_CHEST_HIGH);
-    assert.equal(high.buttonArt, STORE_ART_BTN_GOLD);
+    assert.equal(high.art, STORE_ART.chestHigh);
+    assert.equal(high.buttonArt, STORE_ART.btnGold);
     assert.deepEqual([...high.buttonColor], [0xff, 0x9a, 0x22]);
     for (const row of STORE_CHEST_ROWS) {
         assert.match(row.title, /^剩余\d+次必得 .+宝石$/);
@@ -348,6 +335,14 @@ test('B8 段内图标**都真的在磁盘上**且 meta 是 sprite-frame（悬空
 const PREFAB_DIR = assetPath('ui/Store');
 const SHELL_TS = 'assets/script/app/store/StorePage.ts';
 const SECTION_TS = 'assets/script/app/store/StoreSectionPage.ts';
+/** 分段内每张卡的 item 组件：零件引用 + 点击都落在卡上，段页不再按节点名查。 */
+const SECTION_CARD_TS = [
+    'assets/script/app/store/StoreChestCard.ts',
+    'assets/script/app/store/StoreGiftCard.ts',
+    'assets/script/app/store/StoreGoldCard.ts',
+    'assets/script/app/store/StoreSilverCard.ts',
+    'assets/script/app/store/StoreGoodsCard.ts',
+];
 /** 顶部资源条走**公共货币件**：`app/common/ResBar` + 它的槽组件 `MainResBarSlot`。
  *  ⚠️ 2026-09-29（第二轮修正）：`Store/ResBar` 不是「内联抄一份 + 挂脚本」，而是
  *    `common/ResBar.prefab` 的**嵌套 prefab 实例**（与主界面 HUD、天赋页同一份）。
@@ -575,6 +570,7 @@ function expectRootScript(bundle: ReturnType<typeof analyze>, tsPath: string, la
     const known = new Set([
         cidOf(`${SHELL_TS}.meta`),
         cidOf(`${SECTION_TS}.meta`),
+        ...SECTION_CARD_TS.map((path) => cidOf(`${path}.meta`)),
         'CCPropertyOverrideInfo',
     ]);
     for (const t of custom) assert.ok(known.has(String(t)), `${label} 出现未知自定义 cid ${String(t)}（多半是脚本改名后没重绑）`);
@@ -758,7 +754,7 @@ test('C4 段一 `StoreGemBox`：标题绶带 + 两张整宽宝箱卡', () => {
     expectRootScript(gem, SECTION_TS, '宝箱段');
     // 老端 `list.initVirtualList(this, this.RenderBox)` **没有**点击回调 ⇒ 宝箱卡**整体不可点**，
     // 热区只有卡内的 4 个按钮。这条断言把「无意中给整卡加了 Button」钉死。
-    expectComps(gem, 'StoreGemBox/List/Card0', [], '宝箱卡不该整卡可点 ');
+    expectComps(gem, 'StoreGemBox/List/Card0', [cidOf(SECTION_CARD_TS[0] + '.meta')], '宝箱卡只挂卡组件、不该整卡可点 ');
     assert.deepEqual(topOrder(gem), ['TitleBar', 'Title', 'List']);
     expectRect(gem, 'StoreGemBox', 0, 0, 666, STORE_SECTION_H.gem, '宝箱段根 ');
 
@@ -804,7 +800,7 @@ test('C5 段二 `StoreLevelGift`：横向翻页一张卡 + 左右箭头 + 5 个�
     expectAllUi2D(gift, '关卡礼包段');
     expectRootScript(gift, SECTION_TS, '关卡礼包段');
     // 同宝箱段：老端 `initVirtualList(this, this.renderGuanKaOnePage)` 没有点击回调 ⇒ 整卡不可点。
-    expectComps(gift, 'StoreLevelGift/List/Card', [], '关卡礼包卡不该整卡可点 ');
+    expectComps(gift, 'StoreLevelGift/List/Card', [cidOf(SECTION_CARD_TS[1] + '.meta')], '关卡礼包卡只挂卡组件、不该整卡可点 ');
     assert.deepEqual(topOrder(gift), ['TitleBar', 'Title', 'List', 'ArrowLeft', 'ArrowRight', 'Dots']);
 
     expectRect(gift, 'StoreLevelGift/TitleBar', 0, 0, 665, 81, '标题绶带 ');
@@ -853,7 +849,7 @@ test('C6 段三 `StoreGold`：6 张竖卡分两行，含「首充额外送」条
     expectRootScript(gold, SECTION_TS, '金币段');
     // 整卡可点：老端 `list.initVirtualList(this, this.RenderCharge, this.onClickCharge)`
     // 第三参就是整卡点击 ⇒ 卡节点自己也挂 `cc.Button`（不带 SCALE 按下态）。
-    expectComps(gold, 'StoreGold/List/Card0', ['cc.Button'], '金币卡整卡可点 ');
+    expectComps(gold, 'StoreGold/List/Card0', ['cc.Button', cidOf(SECTION_CARD_TS[2] + '.meta')], '金币卡整卡可点 ');
     expectRect(gold, 'StoreGold', 0, 0, 666, STORE_SECTION_H.gold, '金币段根 ');
     // FGUI `list 632×274 @(333,90) pivot(0.5,0) anchor`；内容高 = 2 行 × 276 + lineGap 20 = 572
     expectRect(gold, 'StoreGold/List', 17, 90, 632, 572, '金币列表 ');
@@ -889,7 +885,7 @@ test('C7 段四 `StoreSilver`：4 张竖卡两行，后两格带折扣角标', (
     expectAllUi2D(silver, '银币段');
     expectRootScript(silver, SECTION_TS, '银币段');
     // 整卡可点：老端 `list.initVirtualList(this, this.RendCoinItem, this.onClickCoin)`。
-    expectComps(silver, 'StoreSilver/List/Card0', ['cc.Button'], '银币卡整卡可点 ');
+    expectComps(silver, 'StoreSilver/List/Card0', ['cc.Button', cidOf(SECTION_CARD_TS[3] + '.meta')], '银币卡整卡可点 ');
     expectRect(silver, 'StoreSilver/List', 17, 79, 632, 562, '银币列表 ');
     expectRect(silver, 'StoreSilver/List/Card0', 18, 79, 200, 276, '银币卡 0 ');
     expectRect(silver, 'StoreSilver/List/Card1', 333 - 100, 79, 200, 276, '银币卡 1 ');
@@ -924,7 +920,7 @@ test('C8 段五 `StoreGoods`：7 格（2 行 + 1 行 3 格），品质物品框 
     expectAllUi2D(goods, '黑市宝物段');
     expectRootScript(goods, SECTION_TS, '黑市宝物段');
     // 整卡可点：老端 `list.initVirtualList(this, this.RenderGoods, this.onClickCoin)`。
-    expectComps(goods, 'StoreGoods/List/Card0', ['cc.Button'], '黑市卡整卡可点 ');
+    expectComps(goods, 'StoreGoods/List/Card0', ['cc.Button', cidOf(SECTION_CARD_TS[4] + '.meta')], '黑市卡整卡可点 ');
     expectRect(goods, 'StoreGoods', 0, 0, 666, STORE_SECTION_H.goods, '黑市宝物段根 ');
     expectRect(goods, 'StoreGoods/List', 17, 88, 632, 848, '杂货列表 ');
     // 第 3 行只有 1 格（7 = 3 + 3 + 1）

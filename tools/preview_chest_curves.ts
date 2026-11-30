@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 导出三档开箱动画的逐帧采样（供 `tools/preview_chest_animation.py` /
  * `tools/preview_chest_frames.py` 画验收图）。
@@ -16,7 +17,7 @@ import {
     territoryChestRayFx,
     territoryChestRainbowFx,
 } from '../assets/script/app/territory/model/TerritoryChestAnimation';
-import { TERRITORY_CHEST_TIER, TERRITORY_CHEST_TIER_LABEL } from '../assets/script/app/territory/model/TerritoryChestTier';
+import { TERRITORY_CHEST_TIER } from '../assets/script/app/territory/model/TerritoryChestTier';
 
 const STEP = 0.01;
 const out: unknown[] = [];
@@ -26,7 +27,6 @@ for (const tier of [TERRITORY_CHEST_TIER.weak, TERRITORY_CHEST_TIER.medium, TERR
     for (let t = 0; t <= spec.totalSeconds + 1e-9; t += STEP) times.push(Number(t.toFixed(4)));
     out.push({
         tier,
-        label: TERRITORY_CHEST_TIER_LABEL[tier],
         spec,
         samples: times.map((t) => {
             const body = territoryChestBodyFx(spec, t);

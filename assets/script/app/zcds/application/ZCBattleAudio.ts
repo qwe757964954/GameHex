@@ -2,6 +2,7 @@ import { GAME_AUDIO, GAME_AUDIO_ROOT } from '../../ResConst';
 import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
 import type { ZCCombatEvent } from '../model/ZCGameTypes';
 import { ZCOwner } from '../model/ZCMapConfig';
+import { isZCActiveSkillCast } from '../model/ZCSkillAnnounceStyle';
 
 export interface IZCBattleAudioSource {
     readonly trait: ZCAttackTrait;
@@ -82,12 +83,8 @@ export class ZCBattleAudio {
             if (event.type === 'area' && event.damage === 0) return '';
             return `${GAME_AUDIO_ROOT}/${source.trait}普攻`;
         }
-        // 其它技能行：只认主动技能，且必须真的结算了伤害 —— 末端爆炸 / 命中附加特效 / 被动表现
-        // 都带着主动技能的 id、但 damage 为 0，那些是同一发的余韵，再响一次就是「放一次技能响两下」。
-        if ((source.activeSkillIds ?? []).includes(event.skillId) && (event.type !== 'area' || (event.damage ?? 0) > 0)) {
-            return this.skillClipOf(source);
-        }
-        return '';
+        // 其它技能行：与大招通报共用「主动技能真施法」判据，避免被动表现误触发技能音。
+        return isZCActiveSkillCast(event, source) ? this.skillClipOf(source) : '';
     }
 
     private skillClipOf(source: IZCBattleAudioSource): string {

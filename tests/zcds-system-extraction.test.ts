@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ZCDeckBonuses, ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import type { ZCDeckBonuses, ZCDeckCard, ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
-import type { ZCHexState, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import type { ZCPveDefenceConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
+import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { ZCArtifactSystem } from '../assets/script/app/zcds/model/systems/ZCArtifactSystem';
 import { ZCCombatSystem } from '../assets/script/app/zcds/model/systems/ZCCombatSystem';
-import { ZCEconomySystem } from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
+import {
+    defenceMonsterScale,
+    ZCEconomySystem,
+    ZCTowerDefenceWaveSystem,
+    type IZCTowerDefenceContext,
+} from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
+import { ZCSkillTriggerSystem, type IZCSkillTriggerContext } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
+import {
+    ZC_SUMMON_AURA_COVER_SCALE,
+    ZCSummonSystem,
+    zcSummonAuraLeashHalfWorld,
+    type IZCSummonContext,
+} from '../assets/script/app/zcds/model/systems/ZCUnitSystem';
 import { ZCTargetingSystem } from '../assets/script/app/zcds/model/systems/ZCTargetingSystem';
 import type { ZCTargetingContext } from '../assets/script/app/zcds/model/systems/ZCTargetingSystem';
 
@@ -100,4 +115,224 @@ test('Combat 系统计算有效伤害并维护状态切换不变量', () => {
     const target = { hp: 30 };
     assert.equal(ZCCombatSystem.applyDamage(target, 50), 30);
     assert.equal(target.hp, 0);
+});
+
+test('ZCSummonSystem 独立推进延迟队列、到期收场与拴绳半轴计算', () => {
+    const state = {
+        elapsedSeconds: 0.35,
+        nextCombatEventId: 1,
+        combatEvents: [],
+        groundZones: [],
+        units: [],
+        pendingSummons: [{
+            fxAtSeconds: 0.1,
+            spawnAtSeconds: 0.32,
+            owner: 'player',
+            cardId: '68001',
+            tier: 1,
+            sourceHexId: 0,
+            masterId: 1,
+            skillId: 100,
+            skillName: '分裂',
+            x: 10,
+            y: 20,
+            maxHp: 50,
+            attack: 12,
+            moveSpeed: 30,
+            attackInterval: 1,
+            attackRange: 40,
+            bodyRadius: 10,
+            summonUntil: 1.0,
+            summonIndependent: true,
+        }],
+    } as unknown as ZCSnapshot;
+    let nextId = 100;
+    const byId = new Map<number, ZCUnitState>();
+    const context: IZCSummonContext = {
+        get state() {
+            return state;
+        },
+        rules: { combatDistanceScale: 1 } as ZCRuntimeRules,
+        cards: {
+            player: new Map([['68001', { id: '68001', unitId: '100101' } as ZCDeckCard]]),
+            enemy: new Map(),
+            enemy2: new Map(),
+            enemy3: new Map(),
+        },
+        skillRuntime: { player: new Map(), enemy: new Map(), enemy2: new Map(), enemy3: new Map() },
+        neutralSkillRuntime: new Map(),
+        unitsById: byId,
+        random: () => 0.5,
+        unitPosition: (unit) => ({ x: unit.freeX, y: unit.freeY }),
+        effectiveDefinition: () => ({ attackProfile: { skillId: 100, name: '分裂' } } as ZCUnitDefinition),
+        effectiveDefinitionFor: () => ({} as ZCUnitDefinition),
+        spawnUnit: (owner, card, tier, sourceHexId) => {
+            const spawned = {
+                id: nextId++,
+                owner,
+                cardId: card.id,
+                unitId: card.unitId,
+                tier,
+                sourceHexId,
+                freeX: 0,
+                freeY: 0,
+                hp: 10,
+                maxHp: 10,
+                battleState: 'idle',
+            } as unknown as ZCUnitState;
+            state.units.push(spawned);
+            byId.set(spawned.id, spawned);
+            return spawned;
+        },
+        markSummon: () => {},
+        placeAt: (unit, x, y) => {
+            unit.freeX = x;
+            unit.freeY = y;
+        },
+        cloneUnitStatuses: () => {},
+    };
+
+    ZCSummonSystem.flushPendingSummons(context);
+    assert.equal(state.combatEvents.length, 1);
+    assert.equal(state.combatEvents[0].effectPrefabPath, ZC_EFFECT_PATHS.fissionSpawn);
+    assert.equal(state.pendingSummons.length, 0);
+    assert.equal(state.units.length, 1);
+    assert.equal(state.units[0].summonMasterId, 1);
+    assert.equal(state.units[0].freeX, 10);
+    assert.equal(state.units[0].freeY, 20);
+
+    state.elapsedSeconds = 1.0;
+    ZCSummonSystem.syncSummons(context);
+    assert.equal(state.units[0].battleState, 'dead');
+    assert.equal(state.units[0].hp, 0);
+    assert.equal(state.units[0].deathRemoveAt, 1.0);
+
+    const leash = zcSummonAuraLeashHalfWorld(ZC_SUMMON_AURA_COVER_SCALE);
+    assert.ok(Number.isFinite(leash.x) && leash.x > 0);
+    assert.ok(Number.isFinite(leash.y) && leash.y > 0);
+});
+
+test('ZCTowerDefenceWaveSystem 独立调度波次、错峰出怪与 BOSS 状态', () => {
+    const defence: Readonly<ZCPveDefenceConfig> = {
+        waves: [
+            { waveId: 1, showAtSeconds: 5, cardId: 'mob1', monsterCount: 2, tier: 1 },
+            { waveId: 2, showAtSeconds: 30, cardId: 'boss1', monsterCount: 1, tier: 2, isBoss: true, monsterSize: 2 },
+        ],
+    };
+    const state = {
+        elapsedSeconds: 0,
+        units: [] as ZCUnitState[],
+        nextDefenceWaveIndex: undefined as number | undefined,
+    } as unknown as ZCSnapshot;
+    let nextId = 200;
+    const byId = new Map<number, ZCUnitState>();
+    const context: IZCTowerDefenceContext = {
+        get state() {
+            return state;
+        },
+        enemyUnitRates: undefined,
+        enemyOwnerHpRate: 1.5,
+        unitsById: byId,
+        enemyCardById: (cardId) => ({ id: cardId, unitId: cardId } as ZCDeckCard),
+        enemyHomeId: () => 9,
+        spawnEnemyWaveUnit: (card, tier, hexId) => {
+            const unit = {
+                id: nextId++,
+                owner: 'enemy',
+                cardId: card.id,
+                unitId: card.unitId,
+                tier,
+                sourceHexId: hexId,
+                hp: 100,
+                maxHp: 100,
+                battleState: 'idle',
+            } as unknown as ZCUnitState;
+            state.units.push(unit);
+            byId.set(unit.id, unit);
+            return unit;
+        },
+    };
+
+    const waves = new ZCTowerDefenceWaveSystem();
+    assert.equal(waves.progress(defence, context)?.secondsUntilNextWave, 5);
+    assert.deepEqual(waves.bossState(defence, context), { spawned: false, alive: false });
+
+    state.elapsedSeconds = 5;
+    waves.spawnDueWaves(defence, context);
+    assert.equal(state.units.length, 1);
+    assert.equal(waves.progress(defence, context)?.spawnedWaves, 1);
+    assert.equal(waves.progress(defence, context)?.currentWaveMaxHp, 100);
+
+    state.elapsedSeconds = 5.15;
+    waves.spawnDueWaves(defence, context);
+    assert.equal(state.units.length, 2);
+    assert.equal(waves.progress(defence, context)?.currentWaveMaxHp, 200);
+    assert.equal(waves.progress(defence, context)?.currentWaveHpRate, 1.5);
+
+    waves.spawnDueWaves(defence, context, true);
+    assert.equal(state.units.length, 3);
+    const boss = state.units[2];
+    assert.equal(boss.gateScale, defenceMonsterScale(2));
+    assert.deepEqual(waves.bossState(defence, context), { spawned: true, alive: true });
+
+    boss.battleState = 'dead';
+    assert.deepEqual(waves.bossState(defence, context), { spawned: true, alive: false });
+
+    waves.reset();
+    assert.equal(waves.nextWaveIndex, 0);
+});
+
+test('ZCSkillTriggerSystem.tick 按冷冻参数位掩码跳过无关车道并共享闸门参数', () => {
+    const statusSystem = new ZCStatusSystem();
+    const state = { elapsedSeconds: 0.5, units: [], statusEffects: { units: [] } } as unknown as ZCSnapshot;
+    const unitWithBolt = {
+        id: 1,
+        unitId: 'u1',
+        owner: 'player',
+        hp: 100,
+        maxHp: 100,
+        battleState: 'idle',
+        boltReadyAt: 0,
+    } as unknown as ZCUnitState;
+    const unitEmpty = {
+        id: 2,
+        unitId: 'u2',
+        owner: 'player',
+        hp: 100,
+        maxHp: 100,
+        battleState: 'idle',
+    } as unknown as ZCUnitState;
+    state.units.push(unitWithBolt, unitEmpty);
+
+    const boltParams = Object.freeze({ boltCooldown: 2, boltRadius: 120, boltTargetMode: 3 });
+    const emptyParams = Object.freeze({});
+    const gateCalls: Array<{ unitId: number; radius: number; mode: number | undefined }> = [];
+    let castBoltCalls = 0;
+
+    const context: IZCSkillTriggerContext = {
+        statusSystem,
+        distanceScale: 0.5,
+        runtimeOf: (unit) => ({
+            parameters: unit.id === 1 ? boltParams : emptyParams,
+            statusIds: [],
+        } as never),
+        fireBurst: () => {},
+        castSecondary: () => false,
+        selectSkillTarget: (unit, radius, mode) => {
+            gateCalls.push({ unitId: unit.id, radius, mode });
+            return unit.id === 1 ? unit : null;
+        },
+        castBolt: () => {
+            castBoltCalls += 1;
+            return true;
+        },
+        inAttackRange: () => {
+            throw new Error('不应回退到 inAttackRange');
+        },
+    };
+
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.deepEqual(gateCalls, [{ unitId: 1, radius: 60, mode: 3 }]);
+    assert.equal(castBoltCalls, 1);
+    assert.equal(unitWithBolt.boltReadyAt, 2.5);
 });

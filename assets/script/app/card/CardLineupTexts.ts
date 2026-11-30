@@ -20,13 +20,19 @@ export const CARD_LINEUP_TEXTS = {
     /** 等级 0 → 1 是解锁，按钮改叫「解锁」。 */
     upgradeUnlock: '解锁',
     upgradeUnlocking: '解锁中…',
+    /** 技能解锁演出的通用提示后缀：`<技能名>` + 这句。 */
+    skillUnlocked: '已解锁',
     upgradeMaxed: '已满级',
     upgradeSending: '升级中…',
     upgradeCardRow: '卡牌',
     upgradeExpRow: '经验',
+    /** 金矿（`mineLevelUp`）第二条材料是货币，不是经验。 */
+    upgradeCoinRow: '金币',
     upgradeExpDetail: '通用',
     upgradeExpDetailJoin: ' + 兵种 ',
     upgradeLevelArrow: ' → ',
+    /** 金矿升级奖励条的产金前缀，后缀拼「10 → 16」。 */
+    upgradeDigGoldPrefix: '每次产金：',
     upgradeOffline: '未连接服务器，先登录才能升级',
     upgradeFailed: '升级失败，请稍后再试',
     upgradeNoConfig: '该卡暂无升级配置',

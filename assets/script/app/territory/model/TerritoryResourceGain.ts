@@ -1,5 +1,5 @@
+import { easing } from 'cc';
 import { TERRITORY_SILVER_RES_ID, TERRITORY_STAMINA_RES_ID } from './TerritoryIdleReward';
-import { easeOutCubic } from '../../../core/math/Easing';
 import { clamp01 } from '../../../core/math/Scalar';
 
 /**
@@ -78,7 +78,7 @@ export function splitTerritoryRewards<T extends ITerritoryRewardEntry>(
 }
 
 // ============================================================
-// 升起曲线（纯函数，零 cc —— 与 `TerritoryHexFlip` 同一套路）
+// 升起曲线（纯函数采样 —— 与 `TerritoryHexFlip` 同一套路）
 // ============================================================
 
 /** 一条飘字的总时长（秒）。 */
@@ -175,7 +175,7 @@ export interface ITerritoryGainFx {
 }
 
 function easeOutCubicClamped(t: number): number {
-    return easeOutCubic(clamp01(t));
+    return easing.cubicOut(clamp01(t));
 }
 
 /**
@@ -202,7 +202,7 @@ export function territoryGainFx(elapsed: number): ITerritoryGainFx | null {
 }
 
 // ============================================================
-// 喷发曲线（纯函数，零 cc —— 与上面那条升起曲线同一套路）
+// 喷发曲线（纯函数采样 —— 与上面那条升起曲线同一套路）
 // ============================================================
 //
 // row17 初版口径：「播放喷发效果，喷发多个图标，范围限制在一个倒圆锥，
@@ -511,7 +511,7 @@ export function territoryBurstParticle(
     // · 自转：`rotation` 随 local 匀速累加、**不取模**。取模会在 360° 回绕的那一帧
     // 被引擎当成"反向转回去"，观感是转一下卡一下。
     const growProgress = Math.min(1, local / TERRITORY_GAIN_BURST_GROW_SECONDS);
-    const growEased = 1 - (1 - growProgress) ** 3;
+    const growEased = easing.cubicOut(growProgress);
     const grow = TERRITORY_GAIN_BURST_GROW_START_SCALE
         + (1 - TERRITORY_GAIN_BURST_GROW_START_SCALE) * growEased;
     return {

@@ -5,45 +5,30 @@ const { ccclass, property } = _decorator;
 
 /** 已解锁时的正常色。 */
 const COLOR_NORMAL = new Color(255, 255, 255, 255);
-/** 未解锁时压暗（老端用 `gearLook` 的 `grayed` 效果，Cocos 侧用颜色近似）。 */
+/** 未解锁时压暗。 */
 const COLOR_LOCKED = new Color(90, 90, 90, 255);
 
 /**
- * 「更换头像」列表里的一格 —— 老端 `个人信息__组件_个人信息_更换头像item`
- * （FGUI `个人信息/组件/更换头像/组件_个人信息_更换头像item.xml`，组件本体 123×123）。
+ * 「更换头像」列表里的一格。
  *
- * 结构（FGUI 原稿 → prefab）：
- *   `n5`  底图 84×77 拉伸到 123×122   → `ItemBg`
- *   `com_head` 头像框                → `HeadBox`（`HeadFrame` 73×73 底 + `HeadIcon` 90×90 头像）
- *   `n2` 选中框 `icon_fg_selected`    → `SelectedFrame`（`gearDisplay controller="选中"`，设计期隐藏）
- *   `com_rd` 新头像红点               → `RedDot`（设计期隐藏）
- *
- * ## 两个控制器（老端运行时切页，Cocos 侧改显隐 / 颜色）
- *
- * | FGUI 控制器 | 页面 | 老端写法 | 本组件 |
- * |---|---|---|---|
- * | `选中` `pages="0,否,1,是"` | 是 ⇒ `n2` 显示 | `setSelectedPage("选中", …)` | `setSelected()` |
- * | `是否解锁` `pages="0,否,1,是"` | 否 ⇒ `com_head` 置灰 | `setSelectedPage("是否解锁", …)` | `setLocked()` |
- *
- * ⚠️ 状态**一律无条件写**（规则 82）：槽位会被不同头像复用，条件式赋值会留下上一格的选中框。
- * ⚠️ 点击用 `TOUCH_END` 不是 `Button.EventType.CLICK` —— FGUI 这一格是纯 `<component>`，
- *    迁过来**没有 `cc.Button`**（规则 81b），绑 `CLICK` 是静默死按钮。
+ * 槽位由 `HeadGridList` 复用，每次重绑都会重新写入头像 / 选中 / 解锁 / 红点状态。
+ * 这一格没有 `cc.Button`，点击走 `TOUCH_END`。
  */
 @ccclass('ChangeHeadItem')
 export class ChangeHeadItem extends Component {
-    @property({ type: Sprite, tooltip: 'HeadIcon：头像图（`com_head.icon`，设计期无图，运行时塞）' })
+    @property({ type: Sprite, tooltip: 'HeadIcon：头像图（运行时塞入）' })
     headIcon: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: 'HeadFrame：头像底框 73×73（`com_head.n0`）' })
+    @property({ type: Sprite, tooltip: 'HeadFrame：头像底框 73×73' })
     headFrame: Sprite = null!;
 
-    @property({ type: Node, tooltip: 'SelectedFrame：选中框（`n2`，设计期隐藏）' })
+    @property({ type: Node, tooltip: 'SelectedFrame：选中框（设计期隐藏）' })
     selectedFrame: Node = null!;
 
-    @property({ type: RedDot, tooltip: 'RedDot：新头像红点（工程通用红点，设计期隐藏）' })
+    @property({ type: RedDot, tooltip: 'RedDot：新头像红点（设计期隐藏）' })
     redDot: RedDot = null!;
 
-    /** 点这一格（参数 = **数据下标**，由 `HeadGridList` 在重绑时写入 `dataIndex`）。 */
+    /** 点这一格（参数 = 数据下标，由 `HeadGridList` 重绑时写入 `dataIndex`）。 */
     onClicked: ((dataIndex: number) => void) | null = null;
 
     /** 当前承载的数据下标（-1 = 未被绑定）。 */
@@ -62,19 +47,19 @@ export class ChangeHeadItem extends Component {
         this.headIcon.spriteFrame = frame;
     }
 
-    /** 选中态。**无条件写**。 */
+    /** 选中态。槽位复用，必须每次重写。 */
     setSelected(selected: boolean): void {
         this.selectedFrame.active = selected;
     }
 
-    /** 解锁态：未解锁压暗。**无条件写**。 */
+    /** 解锁态：未解锁压暗。每次重写。 */
     setLocked(locked: boolean): void {
         const c = locked ? COLOR_LOCKED : COLOR_NORMAL;
         this.headIcon.color = c;
         this.headFrame.color = c;
     }
 
-    /** 新头像红点。**无条件写**。 */
+    /** 新头像红点。每次重写。 */
     setNew(isNew: boolean): void {
         this.redDot.setRedDot(isNew);
     }

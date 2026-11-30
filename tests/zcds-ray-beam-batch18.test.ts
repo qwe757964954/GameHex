@@ -31,11 +31,11 @@ import type { ZCFloatText } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCUnitStatPatch } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import {
-    ZC_EFFECT_PATHS, zcEffectPathsForBehavior,
-} from '../assets/script/app/zcds/model/ZCEffectCatalog';
+    ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, zcRayBeamEffectScale,
+} from '../assets/script/app/zcds/model/ZCRayBeamFx';
 import {
-    ZC_EFFECT_SCALE, zcRayBeamEffectScale,
-} from '../assets/script/app/zcds/model/ZCEffectTuning';
+    ZC_FIRE_ZONE_PREFAB_PATH, zcFireZoneEffectPaths,
+} from '../assets/script/app/zcds/model/ZCFireZoneFx';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import { compileZCCombatBuild, getZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { captureZCMatchConfig, type ZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
@@ -494,14 +494,14 @@ test('103503 端到端：真实构筑把 fire 参数编进模型技能书', () =
     const planRow = readRows('pvpSkillPlan')
         .find((row) => Number(row.skillChainId) === CHAIN && Number(row.skillLevel) === 3);
     assert.equal(planRow?.behaviorKey, 'fire_zone');
-    assert.deepEqual(zcEffectPathsForBehavior(String(planRow?.behaviorKey)), [ZC_EFFECT_PATHS.hotZone],
+    assert.deepEqual(zcFireZoneEffectPaths(String(planRow?.behaviorKey)), [ZC_FIRE_ZONE_PREFAB_PATH],
         '资源清单按表行 behaviorKey 收火焰 prefab —— 收不到就是「照常掉血、地上一片火都没有」');
 });
 
 test('103503 表现缩放：事件级 scale 按「半长 ÷ 基准」算，非法值退回 1', () => {
     //  基准是**镭射飞龙那张图**烘进资产的可见半长（第 43 批换图后重算）：
     //  画布 alpha 可见宽 575 屏上 px ÷ 0.76875 = 748 逻辑 px ⇒ 半长 374。
-    assert.equal(ZC_EFFECT_SCALE.rayBeamReferenceHalfLength, 374, '发射线的基准半长必须按新图重算');
+    assert.equal(ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, 374, '发射线的基准半长必须按新图重算');
     assert.equal(zcRayBeamEffectScale(374), 1);
     assert.equal(zcRayBeamEffectScale(120), 120 / 374);
     assert.equal(zcRayBeamEffectScale(0), 1, '非法值不能让节点缩成 0');

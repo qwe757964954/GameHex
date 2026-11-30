@@ -25,14 +25,11 @@
  */
 
 import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform } from 'cc';
-import { LEAGUE_TINT_GRAY, LEAGUE_TINT_NORMAL } from './LeagueArt';
+import { LEAGUE_TINT } from './LeagueArt';
 import type { ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueNorthRewardRowView } from './LeagueTable';
-import {
-    LEAGUE_NORTH_REWARD_BTN_CLAIM,
-    LEAGUE_NORTH_REWARD_BTN_UNDONE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -46,8 +43,8 @@ const { ccclass, property } = _decorator;
 const NORTH_ROW_PROGRESS_FULL_WIDTH = 156;
 
 /** 正常态 / 置灰态的顶点色（复用 `LeagueArt` 的色板，避免每次 render 都 new）。 */
-const TINT_NORMAL = new Color(...LEAGUE_TINT_NORMAL);
-const TINT_GRAY = new Color(...LEAGUE_TINT_GRAY);
+const TINT_NORMAL = new Color(...LEAGUE_TINT.NORMAL);
+const TINT_GRAY = new Color(...LEAGUE_TINT.GRAY);
 
 @ccclass('LeagueNorthRewardRow')
 export class LeagueNorthRewardRow extends Component {
@@ -133,7 +130,7 @@ export class LeagueNorthRewardRow extends Component {
         this.claimButton.active = !rewarded;
         const sprite = this.claimButton.getComponent(Sprite);
         sprite.color = claimable ? TINT_NORMAL : TINT_GRAY;
-        this.claimLabel.string = claimable ? LEAGUE_NORTH_REWARD_BTN_CLAIM : LEAGUE_NORTH_REWARD_BTN_UNDONE;
+        this.claimLabel.string = claimable ? LEAGUE_TEXTS.north.rewardBtnClaim : LEAGUE_TEXTS.north.rewardBtnUndone;
     }
 
     /** 当前铺的数据（探针 / 单测用）。 */

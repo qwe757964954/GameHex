@@ -41,11 +41,7 @@ import {
     canApproveAll,
     type ILeagueApplyView,
 } from './LeagueTable';
-import {
-    LEAGUE_APPLY_TITLE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_OFFLINE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 import { CommonTips } from '../common/CommonTips';
 
 const { ccclass, property } = _decorator;
@@ -115,7 +111,7 @@ export class LeagueApplyListPage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_APPLY_TITLE;
+        return LEAGUE_TEXTS.apply.title;
     }
 
     /** 数据端口（单测 / 探针可换成内存桩）。 */
@@ -139,7 +135,7 @@ export class LeagueApplyListPage extends PopupBase {
         this.present();
 
         // 拉失败仍然把缓存里的东西铺出来（离线时界面不该是空的），另给一条提示。
-        if (result !== 'ok') FW.showTip(result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED);
+        if (result !== 'ok') FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     private present(): void {

@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
-const path = 'assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab';
+const uiRoot = 'assets/bundles/bigmap/ui';
+const path = `${uiRoot}/BigMapPage.prefab`;
+
+test('大地图预制体直接放在 ui 根目录', () => {
+    assert.deepEqual(readdirSync(uiRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()), []);
+});
 test('页面、基地与公共样式不再运行时搭建 UI', () => {
     for (const file of readdirSync('assets/script/app/bigmap/view').filter((name) => name.endsWith('.ts'))) {
         const source = readFileSync(`assets/script/app/bigmap/view/${file}`, 'utf8');
@@ -81,13 +86,13 @@ test('页面宿主也走 prefab：入口不再用代码 new 节点 / addComponen
         return !text.startsWith('*') && !text.startsWith('//') && !text.startsWith('/*');
     });
     assert.equal(code.some((line) => /new\s+Node\(/.test(line)), false,
-        '入口不该 new Node 搭页面宿主 —— 应使用 ui/bigmap/BigMapPageHost.prefab');
+        '入口不该 new Node 搭页面宿主 —— 应使用 ui/BigMapPageHost.prefab');
     assert.equal(code.some((line) => /\.addComponent\(/.test(line)), false,
         '入口不该 addComponent 搭 UI —— 组件配置应在 prefab 里');
 });
 
 test('建造目录已下线独立弹窗，统一收归底栏 DesignDock：Popup 已彻底移除，DesignDock 承载完整建造与升级', () => {
-    const popupPath = 'assets/bundles/bigmap/ui/bigmap/BigMapBuildMenuPopup.prefab';
+    const popupPath = 'assets/bundles/bigmap/ui/BigMapBuildMenuPopup.prefab';
     const popupScriptPath = 'assets/script/app/bigmap/view/BigMapBuildMenuPopup.ts';
     assert.equal(existsSync(popupPath), false, 'BigMapBuildMenuPopup.prefab 必须已删除');
     assert.equal(existsSync(popupScriptPath), false, 'BigMapBuildMenuPopup.ts 必须已删除');
@@ -134,7 +139,7 @@ test('底板染色代理 BigMapPanel 已整文件移除：prefab 不再挂它，
     assert.equal(existsSync('assets/script/app/bigmap/view/BigMapPanel.ts'), false,
         'BigMapPanel.ts 必须已删除 —— 留着会被当成活代码，也让下面的计数守卫失去意义');
 
-    const page = JSON.parse(readFileSync('assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab', 'utf8')) as Record<string, unknown>[];
+    const page = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8')) as Record<string, unknown>[];
     assert.equal(page.filter((item) => item.__type__ === 'b8a05X1iStIKZKq2Ksls5lW').length, 0,
         'BigMapPage.prefab 不该再挂 BigMapPanel —— 底板色直接写在 Sprite 的 _color 上');
 
@@ -241,7 +246,7 @@ test('世界与基地共用一套 TopHud：玩家卡 + 5 格资源 + 基地队�
         CoinIcon: 'db512b1d-b61d-4954-b1ee-2dc2da2990a9@f9941',
     };
     for (const [name, uuid] of Object.entries(expectedFrames)) {
-        assert.equal(iconFrame(name), uuid, `${name} 必须用 concept/ui/top_* 设计切图，不能回落到背包道具图标`);
+        assert.equal(iconFrame(name), uuid, `${name} 必须用 concept/top_* 设计切图，不能回落到背包道具图标`);
     }
     for (const name of ['GrainPlus', 'WoodPlus', 'IronPlus', 'StaminaPlus']) {
         assert.equal(iconFrame(name), 'd2c42dfc-55c7-4861-b674-36532b03df7a@f9941', `${name} 使用设计稿绿色加号切图`);

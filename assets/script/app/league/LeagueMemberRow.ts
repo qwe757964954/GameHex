@@ -32,7 +32,7 @@
 
 import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { LeaguePosition, type ILeagueMemberView } from './LeagueTable';
-import { LEAGUE_POSITION_ADMIN, LEAGUE_POSITION_LEADER } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -104,7 +104,7 @@ export class LeagueMemberRow extends Component {
         this.positionTag.active = showPosition;
         this.positionLabel.node.active = showPosition;
         this.positionLabel.string = showPosition
-            ? (isAdmin ? LEAGUE_POSITION_ADMIN : LEAGUE_POSITION_LEADER)
+            ? (isAdmin ? LEAGUE_TEXTS.position.admin : LEAGUE_TEXTS.position.leader)
             : '';
 
         // 先清头像：槽位是复用的，不清的话新行会短暂顶着上一行的头像

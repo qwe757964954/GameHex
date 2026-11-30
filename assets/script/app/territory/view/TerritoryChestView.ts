@@ -3,6 +3,7 @@ import {
     Graphics,
     instantiate,
     Label,
+    lerp,
     Node,
     Sprite,
     SpriteFrame,
@@ -793,9 +794,9 @@ export class TerritoryChestView {
             const dy = targetY - startY;
             const controlX = startX + dx * 0.3;
             const controlY = startY + Math.abs(dy) * fx.arcRatio;
-            const inv = 1 - fx.progress;
-            const x = inv * inv * startX + 2 * inv * fx.progress * controlX + fx.progress * fx.progress * targetX;
-            const y = inv * inv * startY + 2 * inv * fx.progress * controlY + fx.progress * fx.progress * targetY;
+            const p = fx.progress;
+            const x = lerp(lerp(startX, controlX, p), lerp(controlX, targetX, p), p);
+            const y = lerp(lerp(startY, controlY, p), lerp(controlY, targetY, p), p);
             slot.node.setPosition(x, y, 0);
             slot.node.setScale(fx.scale, fx.scale, 1);
             const alpha = Math.round(Math.max(0, Math.min(1, fx.opacity * this.tailFade)) * 255);

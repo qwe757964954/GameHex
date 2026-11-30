@@ -21,6 +21,7 @@ import { posix } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import * as PopupDef from '../assets/script/framework/ui/PopupDef';
 import { PopupCompositionHost } from '../assets/script/framework/ui/PopupCompositionHost';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
@@ -369,6 +370,7 @@ function buildManagerFixture() {
     const { PopupManager } = loadModule('assets/script/framework/ui/PopupManager.ts', {
         cc: buildCc(),
         'assets/script/framework/ui/PopupDef.ts': PopupDef,
+        'assets/script/framework/event/EventMgr.ts': { EventMgr },
         'assets/script/framework/ui/UIMotionPlayer.ts': playerModule,
     });
 

@@ -6,11 +6,11 @@ import { upgradeButtonText } from './CardUpgradeCost';
 import type { ZCUpgradeStatus } from './CardUpgradeCost';
 import { CardUnitPreview } from './CardUnitPreview';
 import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
-import { CardDetailHexSlot } from './CardDetailHexSlot';
+import { CardDetailHexSlot, SKILL_UNLOCK_TIP_DELAY } from './CardDetailHexSlot';
 import { CardDetailMilestoneRow } from './CardDetailMilestoneRow';
 import { CardPopupEvent } from './CardPopupEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
+import { FW } from '../../framework/FW';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { cardCampName, cardClassName, resolveCardCamp, resolveCardClass } from './CardLineupTypes';
 import { milestoneAnchorIndex } from './CardDetailPresenter';
@@ -43,6 +43,9 @@ const { ccclass, property } = _decorator;
  * Hero 锚点是 (0.5, 0)（脚底基线），两条路径都绕脚点缩，所以这里写同一个比例就够。
  */
 const HERO_PREVIEW_HEIGHT = 318;
+
+/** 同一拍解开多个技能时，「已解锁」提示之间的间隔（秒），别叠成一条。 */
+const SKILL_UNLOCK_TIP_GAP = 0.34;
 
 /** 六维属性的写入器：key → (valueLabel, gainLabel) 的页面字段名。 */
 type StatKey = 'hp' | 'attack' | 'buildHp' | 'spawn' | 'range' | 'speed';
@@ -175,12 +178,12 @@ export class CardUpgradePage extends PopupBase {
     /**
      * 经验材料图标的按钮 —— 点它开「道具信息」弹窗（蓝湖「道具信息」稿）。
      *
-     * 允许为空：老 prefab 没挂按钮时这个入口就不存在，不影响升级流程。
+     * 必须绑定：`CardUpgrade.prefab` 的 ExpIcon 上挂 cc.Button，缺了就打不开道具信息。
      * 打开的是当前显示的那颗图标对应的道具（通用经验没配图时是兵种经验），
      * 数量用该道具自己的持有数，不是「通用 + 兵种」的合计。
      */
-    @property({ group: '升级材料', type: Button, tooltip: 'ExpIcon 上的 cc.Button（**绑组件不绑节点**；可留空）' })
-    expIconButton: Button | null = null;
+    @property({ group: '升级材料', type: Button, tooltip: 'ExpIcon 上的 cc.Button（**绑组件不绑节点**）' })
+    expIconButton: Button = null!;
 
     @property({ group: '升级材料', type: Label, tooltip: 'UpgradePanel/MatExp/CountLabel：经验数量「合计持有/需要」' })
     matExpCountLabel: Label = null!;
@@ -234,6 +237,20 @@ export class CardUpgradePage extends PopupBase {
     get guideCardId(): string { return this.hasRenderedStatus ? this.renderedCardId : ''; }
     private milestoneKey = '';
 
+    /**
+     * 技能解锁演出要的三份状态（2026-11-27 用户：「升级成功返回详情后，满足解锁条件时播动画」）。
+     *
+     * `lockedSkillIds` 记的是**上一次渲染时还锁着**的技能；同一张卡再刷新时如果某个技能
+     * 从锁着变成解锁，就是「刚解锁」⇒ 播 ①②（锁消失 + 图标点亮），再排 ③ 的提示。
+     * 换卡 / 首次打开只记录不播：玩家没见过那把锁，凭空弹「已解锁」反而莫名其妙。
+     */
+    private readonly lockedSkillIds = new Set<number>();
+    private lockedCardId = '';
+    /** 已判定「刚解锁」但格子还没被虚拟列表建出来的技能，等 `renderHexSlot` 认领。 */
+    private readonly pendingSkillUnlock = new Set<number>();
+    /** 本次刷新里已经排了几条解锁提示（同一拍解开两个技能时错开，别叠成一条）。 */
+    private skillUnlockTipCount = 0;
+
     /** 经验材料图标当前显示的是哪件道具、持有多少（点图标开「道具信息」用）。 */
     private expItemId = 0;
     private expItemOwned = 0;
@@ -271,7 +288,7 @@ export class CardUpgradePage extends PopupBase {
         this.nextButton.node.on(Button.EventType.CLICK, this.onNextClick, this);
         this.upgradeButton.node.on(Button.EventType.CLICK, this.onUpgradeClick, this);
         this.skillButton?.node.on(Button.EventType.CLICK, this.onSkillClick, this);
-        this.expIconButton?.node.on(Button.EventType.CLICK, this.onExpIconClick, this);
+        this.expIconButton.node.on(Button.EventType.CLICK, this.onExpIconClick, this);
 
         this.chainScroll.renderItemFn = (node, index) => {
             this.renderHexSlot(node.getComponent(CardDetailHexSlot), this.chain[index] ?? null, index);
@@ -297,7 +314,6 @@ export class CardUpgradePage extends PopupBase {
         this.heroSprite.spriteFrame = null;
         this.qualitySprite.spriteFrame = null;
         this.tagClassSprite.spriteFrame = null;
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'enabled' }, this);
     }
 
     private readonly onSkillClick = (): void => {
@@ -337,6 +353,7 @@ export class CardUpgradePage extends PopupBase {
     /** 唯一的写 UI 入口：头部 + 详情区 + 升级状态。 */
     render(data: ICardUpgradeViewState): void {
         this.renderedCardId = String(data.cardId ?? '');
+        this.skillUnlockTipCount = 0;
         this.renderHeader(data);
         this.levelBigLabel.string = String(data.level);
         this.levelTransitionLabel.string = `${CARD_LINEUP_TEXTS.detailTabLevel} ${data.level}`;
@@ -406,7 +423,7 @@ export class CardUpgradePage extends PopupBase {
      * 不再用 `--`：`--` 看起来像负号，`—` 才是「还不知道」。
      */
     private powerTextFor(data: ICardUpgradeViewState): string {
-        const cardId = data.data.card?.id ?? data.cardId;
+        const cardId = data.cardId;
         const fresh = data.detail?.powerText;
         if (fresh) {
             this.lastPowerText = fresh;
@@ -473,8 +490,33 @@ export class CardUpgradePage extends PopupBase {
     }
 
     private renderChain(chain: readonly CardDetailSkillSlot[]): void {
+        this.trackSkillUnlocks(chain);
         this.chain = chain;
         this.chainScroll.refreshList(chain.length);
+    }
+
+    /**
+     * 比对上一帧的锁定态，挑出「刚解锁」的技能丢给 `pendingSkillUnlock`。
+     *
+     * 只看同一张卡内部的差异：`renderedCardId` 变了说明是换卡（或首次打开），
+     * 这一趟只把当前锁定态记下来，不判「刚解锁」。
+     */
+    private trackSkillUnlocks(chain: readonly CardDetailSkillSlot[]): void {
+        const fresh = this.renderedCardId !== this.lockedCardId;
+        if (fresh) {
+            this.lockedCardId = this.renderedCardId;
+            this.lockedSkillIds.clear();
+            this.pendingSkillUnlock.clear();
+        }
+        for (const slot of chain) {
+            if (slot.empty || slot.skillId <= 0) continue;
+            if (!slot.unlocked) {
+                this.lockedSkillIds.add(slot.skillId);
+                continue;
+            }
+            // 上一次锁着、这一次解锁 ⇒ 刚解锁（只在同一张卡里成立）
+            if (!fresh && this.lockedSkillIds.delete(slot.skillId)) this.pendingSkillUnlock.add(slot.skillId);
+        }
     }
 
     /**
@@ -497,7 +539,12 @@ export class CardUpgradePage extends PopupBase {
     private renderHexSlot(slot: CardDetailHexSlot, data: CardDetailSkillSlot | null, index: number): void {
         const texts = CARD_LINEUP_TEXTS;
         const configured = !!data && !data.empty;
-        slot.skillId = configured ? data.skillId : 0;
+        const nextSkillId = configured ? data.skillId : 0;
+        // 解锁演出期间整格交给动画：这里照常写会把锁按「已解锁」直接藏掉，演出就看不见了。
+        // 换格 / 换卡时 `isPlayingUnlock` 自己会收掉演出并返回 false，不会把新内容卡住。
+        // 用例里的格桩不一定带这个方法，缺了就按「没在演出」处理，不要连带炸掉整个渲染。
+        if (typeof slot.isPlayingUnlock === 'function' && slot.isPlayingUnlock(nextSkillId)) return;
+        slot.skillId = nextSkillId;
         const unlocked = configured && data.unlocked;
         const showBadge = unlocked && data.unlockLevel > 0;
         const activeStyle = index === 1;
@@ -521,6 +568,24 @@ export class CardUpgradePage extends PopupBase {
         slot.nameLabel.color = unlocked ? slot.unlockedColor : this.idleColor;
         if (slot.badgeSprite) slot.badgeSprite.node.active = showBadge;
         if (slot.badgeLabel) slot.badgeLabel.string = showBadge ? String(data.unlockLevel) : '';
+        // 数据先画成「已解锁」，再让演出把锁重新亮出来播一遍消失（`playUnlock` 会自己把锁打开）。
+        if (configured && unlocked && this.pendingSkillUnlock.delete(nextSkillId)) {
+            slot.playUnlock(nextSkillId);
+            this.queueSkillUnlockTip(data.name);
+        }
+    }
+
+    /**
+     * 排一条「<技能名>已解锁」。
+     *
+     * 走 `scheduleOnce` 而不是立刻弹：提示要落在「锁淡完、图标亮到顶」那一拍，
+     * 跟演出同帧弹就是三件事一起炸。一次升级同时解开两个技能时按 `SKILL_UNLOCK_TIP_GAP` 错开。
+     */
+    private queueSkillUnlockTip(name: string): void {
+        const text = `${name || CARD_LINEUP_TEXTS.detailChainLocked}${CARD_LINEUP_TEXTS.skillUnlocked}`;
+        const delay = SKILL_UNLOCK_TIP_DELAY + this.skillUnlockTipCount * SKILL_UNLOCK_TIP_GAP;
+        this.skillUnlockTipCount += 1;
+        this.scheduleOnce(() => { FW.showTip(text); }, delay);
     }
 
     private statValueLabels(): ReadonlyMap<StatKey, Label> {
@@ -623,16 +688,5 @@ export class CardUpgradePage extends PopupBase {
         this.preview = null;
         this.previewAssets = null;
         this.heroKey = null;
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'disabled' }, this);
-    }
-
-    onDestroy(): void {
-        this.closeButton?.node?.off(Button.EventType.CLICK, this.onCloseClick, this);
-        this.previousButton?.node?.off(Button.EventType.CLICK, this.onPreviousClick, this);
-        this.nextButton?.node?.off(Button.EventType.CLICK, this.onNextClick, this);
-        this.upgradeButton?.node?.off(Button.EventType.CLICK, this.onUpgradeClick, this);
-        this.skillButton?.node?.off(Button.EventType.CLICK, this.onSkillClick, this);
-        this.expIconButton?.node?.off(Button.EventType.CLICK, this.onExpIconClick, this);
-        super.onDestroy();
     }
 }

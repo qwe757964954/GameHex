@@ -3,7 +3,7 @@ import { ZCCombatEvent, ZCProjectileState } from '../model/ZCGameModel';
 import { mapToViewX, mapToViewY } from './ZCGameViewUtil';
 import { zcCombatEffectAnchorOf, zcCombatEffectAnchorPoint, zcCombatEffectLiftY, zcCombatEffectOverlayChild } from './ZCCombatEffectPlacement';
 import { zcCombatEffectFlightOf, zcCombatEffectFacingDegrees, zcCombatEffectHeadingDegrees } from '../model/ZCCombatEffectFlight';
-import { zcBeamCoreWidthOf, zcBeamFrame, zcBeamSpecOf, zcBeamStretchOf, zcBeamWidthScaleOf } from './ZCBeamEffect';
+import { zcBeamCoreWidthOf, zcBeamFrame, zcBeamOvershootOf, zcBeamSpecOf, zcBeamStretchOf, zcBeamWidthScaleOf } from './ZCBeamEffect';
 import type { IZCBeamSpec } from './ZCBeamEffect';
 import { zcCombatEffectGrowFactor, zcCombatEffectNodeScaleOf, zcCombatEffectWobbleOf, zcCombatEffectWobbleScaleOf } from './ZCCombatEffectScale';
 import { zcBlendCombatEffectTint, zcCombatEffectTintOf } from './ZCCombatEffectTint';
@@ -361,8 +361,14 @@ export class ZCCombatEffectView extends Component {
         //  （闪电的粗细）一个像素都不动。缺省 undefined ⇒ 1，所有既有特效逐字不变 ——
         //  🔴 别把它并进 `eventScale`：那个是等比的，拉长一段闪电会把它一起拉粗。
         const axisScale = event.stretchAlongAxis ?? 1;
+        //  水平镜像（2026-11-27 第 60 批 鹿神守护）：整只素材左右翻过来，**与卡牌角色同一套口径**
+        //  （`ZCUnitView` 的 `visualBaseScale.x * facing`，只翻左右、不转身）。
+        //  折进宿主 `scaleX` 的符号而不是另建子节点：翻的是整棵子树 —— 小鹿身下那层
+        //  `fx_火船` 叠层、以及图形层的朝向都得跟着一起翻，否则火船会留在反方向。
+        //  缺省不给 ⇒ 符号恒 +1，存量特效一个像素都不动。
+        const flipSign = event.flipX === true ? -1 : 1;
         const uniformScale = nodeScale * growFactor * sizeScale * eventScale;
-        this.node.setScale(uniformScale, uniformScale * axisScale, 1);
+        this.node.setScale(uniformScale * flipSign, uniformScale * axisScale, 1);
         //  除「定格光束」外一律复位到全不透明：池化节点上一任可能正好淡到 0 才回池。
         //  例外是模型**显式**要求某个透明度（闪电链 102203 的「逐跳降透明度」）：
         //  那种事件每一跳都要自己定档，复位成全不透明会把整条链画成一样亮。
@@ -396,12 +402,11 @@ export class ZCCombatEffectView extends Component {
             //  光束（镭射飞龙）：不"飞"，而是从发射口一路连到弹头 —— 节点摆在发射口、转角对住弹道，
             //  `scaleX` 拉成"发射口→弹头"的长度。锚点在预制体左端，所以只有远端在长。
             if (this.beamSpec) {
-                //  超长射线（镭射死光 30845/30846）：长度写死在 18 格，方向固定朝向目标，
-                //  必须传 event.to（18 格外）而不是弹头坐标，否则第一帧弹头还贴着发射口，
-                //  方向会退化成"朝右"。普通光束只按"发射口→弹头"逐帧长，传弹头、不传目标。
-                const isLaserDeath = event.skillId === 30845 || event.skillId === 30846;
-                const toX = isLaserDeath ? event.toX : headX;
-                const toY = isLaserDeath ? event.toY : headY;
+                // 超长射线（在 ZCEffectCatalog.overShootBySkill 登记的技能，如 30845）方向固定朝向目标，
+                // 必须传 event.to（终点）而不是弹头坐标，否则首帧方向会退化；普通光束只按「发射口→弹头」逐帧长。
+                const isFixedRay = zcBeamOvershootOf(this.beamSpec, event.skillId) > 0;
+                const toX = isFixedRay ? event.toX : headX;
+                const toY = isFixedRay ? event.toY : headY;
                 const frame = zcBeamFrame(
                     { x: mapToViewX(event.fromX), y: mapToViewY(event.fromY) },
                     { x: mapToViewX(toX), y: mapToViewY(toY) },

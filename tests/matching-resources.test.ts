@@ -114,14 +114,11 @@ test('匹配提示过滤空文案并稳定排序，失败后可重新读取', as
 });
 
 test('我方展示数据使用独立统计数组，不能修改下一次匹配的占位数据', () => {
-    const template = { name: '', avatarIcon: 'img_people', power: 0, rank: '', trophy: 0,
-        artifactName: '', artifactIcon: '', stats: [] };
     const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
         cc: {}, '../net/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
         '../card/CardRepository': { cardRepository: { getCachedLineupSnapshot: () => null } },
         '../zcds/model/ZCCombatCatalog': { getPlayerDeck: () => [] },
         './MatchTypes': MatchTypes,
-        './MatchPool': { LOCAL_PLAYER: template },
     });
     const first = buildSelfPlayerData(null);
     first.stats.push({ icon: 'icon', value: 1 });

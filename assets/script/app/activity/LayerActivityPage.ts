@@ -22,14 +22,8 @@ import type { IActivityBoxArt } from './ActivityProgressBox';
 import { ActivityTaskRow } from './ActivityTaskRow';
 import type { IActivityRewardSlotView, IActivityTaskRowView } from './ActivityTaskRow';
 import {
-    ACTIVITY_BAR_CENTER_Y,
-    ACTIVITY_BAR_HEIGHT,
-    ACTIVITY_BAR_LEFT,
-    ACTIVITY_CHEST_ART_SIZE,
-    ACTIVITY_CHEST_CENTER_Y,
-    ACTIVITY_CHEST_NODE_HEIGHT,
-    ACTIVITY_CHEST_NODE_WIDTH,
-    ACTIVITY_PREVIEW_MAX_CELLS,
+    ACTIVITY_BAR_LAYOUT,
+    ACTIVITY_PREVIEW_LAYOUT,
     barFillWidth,
     chestOffsetX,
 } from './LayerActivityLayout';
@@ -335,9 +329,9 @@ export class LayerActivityPage extends PopupBase {
 
         // 填充条的锚点是 (0, 0.5)，所以它的 x 就是**条的左端**、宽度 = 填充比例 × 条宽。
         // 两个数都从版面常量取：改条宽时 prefab 不会跟着漂。
-        this.barFill.setPosition(ACTIVITY_BAR_LEFT, ACTIVITY_BAR_CENTER_Y, 0);
+        this.barFill.setPosition(ACTIVITY_BAR_LAYOUT.barLeft, ACTIVITY_BAR_LAYOUT.barCenterY, 0);
         const fill = this.barFill.getComponent(UITransform);
-        fill.setContentSize(barFillWidth(barRatioOf(snapshot.state, boxes)), ACTIVITY_BAR_HEIGHT);
+        fill.setContentSize(barFillWidth(barRatioOf(snapshot.state, boxes)), ACTIVITY_BAR_LAYOUT.barHeight);
 
         this.rebuildBoxes(boxes, snapshot.state, costMax);
     }
@@ -380,12 +374,12 @@ export class LayerActivityPage extends PopupBase {
             node.parent = row;
             node.active = true;
             const transform = node.getComponent(UITransform);
-            transform.setContentSize(ACTIVITY_CHEST_NODE_WIDTH, ACTIVITY_CHEST_NODE_HEIGHT);
-            node.setPosition(chestOffsetX(chestRatioOf(data, costMax)), ACTIVITY_CHEST_CENTER_Y, 0);
+            transform.setContentSize(ACTIVITY_BAR_LAYOUT.chestNodeWidth, ACTIVITY_BAR_LAYOUT.chestNodeHeight);
+            node.setPosition(chestOffsetX(chestRatioOf(data, costMax)), ACTIVITY_BAR_LAYOUT.chestCenterY, 0);
 
             const view = node.getComponent(ActivityProgressBox);
             // 宝箱图尺寸跟着「条宽 ÷ 档位数」走，不写死在 prefab 上（改表加档位不会叠图）
-            view.applyArtSize(ACTIVITY_CHEST_ART_SIZE);
+            view.applyArtSize(ACTIVITY_BAR_LAYOUT.chestArtSize);
             // 锚点取 `chestButton`（72×72 的宝箱本体）而不是外层 `BoxN`（72×92）：
             // 外层那 92 高是为了「可领取」字样与达标积分的节点框不被裁，比宝箱图**高 10px**
             // ⇒ 拿它当锚点，气泡会整体偏高 10px。
@@ -400,9 +394,9 @@ export class LayerActivityPage extends PopupBase {
         this.rowContext = null;
         this.rowList.refreshList([]);
         this.clearBoxes();
-        this.barFill.setPosition(ACTIVITY_BAR_LEFT, ACTIVITY_BAR_CENTER_Y, 0);
+        this.barFill.setPosition(ACTIVITY_BAR_LAYOUT.barLeft, ACTIVITY_BAR_LAYOUT.barCenterY, 0);
         const fill = this.barFill.getComponent(UITransform);
-        fill.setContentSize(0, ACTIVITY_BAR_HEIGHT);
+        fill.setContentSize(0, ACTIVITY_BAR_LAYOUT.barHeight);
         this.coinLabel.string = '0';
         this.setHint(ACTIVITY_TEXTS.empty);
     }
@@ -518,11 +512,11 @@ export class LayerActivityPage extends PopupBase {
             this.setHint(ACTIVITY_TEXTS.boxRewardEmpty, true);
             return;
         }
-        if (rewards.length > ACTIVITY_PREVIEW_MAX_CELLS) {
+        if (rewards.length > ACTIVITY_PREVIEW_LAYOUT.maxCells) {
             // 不静默截断：气泡只摆了这么多格，超出的要看得到（改 prefab 的 `Bubble/Cells` 才能加）
             console.warn(
                 `[Activity] 宝箱 ${data.id} 有 ${rewards.length} 条奖励，`
-                + `超过预览气泡的 ${ACTIVITY_PREVIEW_MAX_CELLS} 格，多余的不会显示`,
+                + `超过预览气泡的 ${ACTIVITY_PREVIEW_LAYOUT.maxCells} 格，多余的不会显示`,
             );
         }
 
@@ -534,7 +528,7 @@ export class LayerActivityPage extends PopupBase {
 
         const qualityFrames = this.qualityFrames ?? new Map<string, SpriteFrame>();
         const cells: IRewardPreviewCell[] = [];
-        for (let i = 0; i < Math.min(rewards.length, ACTIVITY_PREVIEW_MAX_CELLS); i += 1) {
+        for (let i = 0; i < Math.min(rewards.length, ACTIVITY_PREVIEW_LAYOUT.maxCells); i += 1) {
             const reward = rewards[i];
             cells.push({
                 qualityFrame: this.qualityFrameOf(reward.resId, snapshot, qualityFrames),

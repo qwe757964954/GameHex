@@ -25,7 +25,7 @@
 | 谁来播、能不能播 | `framework/ui/PopupBase.ts` | `motionEnabled`（默认 `true`），子类可关 |
 | 章节地图各模块的节奏表 | `app/main/MainHudMotion.ts` | `MAIN_HUD_INTRO_PLAN` 纯参数 + 进度公式 |
 | 章节地图模块入场的执行者 | `app/main/MainHudIntro.ts` | 运行时挂在页面根，按模块名找节点 |
-| 起播时机 | `app/main/MainPage.ts` → `onViewLifecycle` | 地图首帧就绪（`VIEW_LIFECYCLE presented`）才播 |
+| 起播时机 | `app/main/MainPage.ts` → `onTerritoryPresented` | 地图首帧就绪（`TerritoryViewEvent.Presented`）才播 |
 
 **全程不建 tween。** 弹窗实例会进缓存池、主城页每次切 tab 都重建，tween 在节点停用 / 回收后仍会跑完，
 回调里访问到的已是别人的节点（同 `docs/章节地图动画与点击反馈实现说明.md` 的口径）。
@@ -118,7 +118,7 @@ close:  PopupManager.close
 
 ### 起播时机
 
-`MainTerritoryMap` 首帧渲染成功后派发的 `VIEW_LIFECYCLE { phase: 'presented' }`，不是 `onLoad`：
+`MainTerritoryMap` 首帧渲染成功后派发的 `TerritoryViewEvent.Presented`，不是 `onLoad`：
 
 - 登录首屏时 `ArenaRoot` 是在登录图底下**预挂载**的，`onLoad` 起播等于在遮挡物后面演完；
 - 切 tab 回来时 prefab 才刚 `instantiate`、地图数据还没到，`onLoad` 起播只能看到「先亮一下再淡」。

@@ -16,11 +16,7 @@ import {
     sanitizeLeagueSearchInput,
     type ILeagueUnionView,
 } from './LeagueTable';
-import {
-    LEAGUE_HALL_SEARCH_PROMPT,
-    LEAGUE_JOIN_BTN_CREATE,
-    LEAGUE_JOIN_BTN_QUICK,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -131,10 +127,10 @@ export class LeagueJoinPage extends Component {
 
     /** 两个按钮的文案（prefab 已写好，这里只在「空」时兜一次）。 */
     private applyStaticTexts(): void {
-        setLabelIfEmpty(this.createButton, LEAGUE_JOIN_BTN_CREATE);
-        setLabelIfEmpty(this.quickJoinButton, LEAGUE_JOIN_BTN_QUICK);
+        setLabelIfEmpty(this.createButton, LEAGUE_TEXTS.join.btnCreate);
+        setLabelIfEmpty(this.quickJoinButton, LEAGUE_TEXTS.join.btnQuick);
         const placeholder = this.searchInput.placeholderLabel;
-        if (placeholder && !placeholder.string) placeholder.string = LEAGUE_HALL_SEARCH_PROMPT;
+        if (placeholder && !placeholder.string) placeholder.string = LEAGUE_TEXTS.hall.searchPrompt;
     }
 
     // 输入 → 意图
@@ -191,7 +187,7 @@ export class LeagueJoinPage extends Component {
 
     /** 输入框占位文案（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get searchPrompt(): string {
-        return LEAGUE_HALL_SEARCH_PROMPT;
+        return LEAGUE_TEXTS.hall.searchPrompt;
     }
 
     /** 老端 `isPositiveInteger` 的入口（转发给 `LeagueTable`，方便测试只 import 本文件）。 */

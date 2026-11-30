@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node tools/verify/verify.mjs run",
-    "test:raw": "tsx --test \"tests/**/*.test.ts\"",
+    "test:raw": "tsx --require ./tools/cocos-easing-loader.cjs --test \"tests/**/*.test.ts\"",
     "verify": "node tools/verify/verify.mjs check",
     "verify:quick": "node tools/verify/verify.mjs check --quick",
     "verify:full": "node tools/verify/verify.mjs full",

@@ -4,11 +4,7 @@
  */
 
 import { CommonTips } from '../common/CommonTips';
-import {
-    LEAGUE_EXIT_CONFIRM_CANCEL,
-    LEAGUE_EXIT_CONFIRM_CONTENT,
-    LEAGUE_EXIT_CONFIRM_SURE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 /**
  * 弹一个「是否退出联盟」确认框。
@@ -19,9 +15,9 @@ import {
 export function openLeagueExitConfirm(onSure: () => void): void {
     void CommonTips.open({
         userData: {
-            content: LEAGUE_EXIT_CONFIRM_CONTENT,
-            sureText: LEAGUE_EXIT_CONFIRM_SURE,
-            cancelText: LEAGUE_EXIT_CONFIRM_CANCEL,
+            content: LEAGUE_TEXTS.exitConfirm.content,
+            sureText: LEAGUE_TEXTS.exitConfirm.sure,
+            cancelText: LEAGUE_TEXTS.exitConfirm.cancel,
             onSure,
         },
     });

@@ -160,6 +160,25 @@ test('基地使用一张连续背景，选择和调整窗口不恢复旧地面�
     }
 });
 
+test('基地页在平铺沙地之上叠一张整幅主基地图，缺图就只留沙地', () => {
+    const h = buildBase();
+    const world = { name: 'bigMapBG' };
+    const base = { name: 'baseMapBG' };
+    // 2026-11-27 用户口径：「大地图--基地页面的背景图使用【主基地地图】」。
+    // 两层分工：`background` 是无缝沙地（铺 bgSize、跟相机平移），`baseMap` 是整幅构图（SIMPLE、只铺 mapSize）。
+    // 整幅图绝不能 TILED —— 四个角的废弃车/仙人掌会重复四份。
+    h.view.setArt({ ...h.art, tiledBackground: world, baseBackground: base });
+    assert.equal(h.view.baseMap.spriteFrame, base, '基地页要用整幅主基地图');
+    assert.equal(h.view.baseMap.node.active, true);
+    assert.equal(h.view.background.spriteFrame, world, '平铺沙地仍要留着兜住整幅图之外的镜头范围');
+    assert.equal(h.view.background.node.active, true);
+    // 整幅图缺失（图没进包 / 被重新导成 texture）时只是少一层装饰，不能连沙地一起黑掉。
+    h.view.setArt({ ...h.art, tiledBackground: world, baseBackground: null });
+    assert.equal(h.view.baseMap.node.active, false, '缺整幅图就藏掉该层');
+    assert.equal(h.view.background.spriteFrame, world, '专用底图缺失必须回退 bigMapBG，而不是空着');
+    assert.equal(h.view.background.node.active, true);
+});
+
 test('连续背景始终画在建筑层下方，建筑按纵向位置排序', () => {
     const h = buildBase();
     const slots = [...h.view.slots.values()];

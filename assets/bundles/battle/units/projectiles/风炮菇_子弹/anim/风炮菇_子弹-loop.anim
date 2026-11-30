@@ -1,0 +1,103 @@
+{
+  "__type__": "cc.AnimationClip",
+  "_name": "风炮菇_子弹-loop",
+  "_objFlags": 0,
+  "_native": "",
+  "sample": 12,
+  "speed": 1,
+  "wrapMode": 2,
+  "events": [],
+  "_duration": 1.0,
+  "_keys": [],
+  "_stepness": 0,
+  "curveDatas": {},
+  "_curves": [],
+  "_commonTargets": [],
+  "_hash": 0,
+  "_tracks": [
+    {
+      "__type__": "cc.animation.ObjectTrack",
+      "_binding": {
+        "__type__": "cc.animation.TrackBinding",
+        "path": {
+          "__type__": "cc.animation.TrackPath",
+          "_paths": [
+            {
+              "__type__": "cc.animation.ComponentPath",
+              "component": "cc.Sprite"
+            },
+            "spriteFrame"
+          ]
+        },
+        "proxy": null
+      },
+      "_channel": {
+        "__type__": "cc.animation.Channel",
+        "_curve": {
+          "__type__": "cc.ObjectCurve",
+          "_times": [
+            0.0,
+            0.0833333333,
+            0.1666666667,
+            0.25,
+            0.3333333333,
+            0.4166666667,
+            0.5,
+            0.5833333333,
+            0.6666666667,
+            0.75,
+            0.8333333333,
+            0.9166666667
+          ],
+          "_values": [
+            {
+              "__uuid__": "f05edfbe-998a-4d34-bf00-8f37c8db6e56@f9941"
+            },
+            {
+              "__uuid__": "0d307f8c-ccff-4f63-984a-212e657e0c03@f9941"
+            },
+            {
+              "__uuid__": "cf1fcdb2-674e-47d7-857a-d821e40442a6@f9941"
+            },
+            {
+              "__uuid__": "a853274c-d52b-4b33-a5d8-2801e4432b19@f9941"
+            },
+            {
+              "__uuid__": "596a1d51-a373-4e6d-81df-391f12b75f81@f9941"
+            },
+            {
+              "__uuid__": "07fb31e7-3362-4f4c-bb58-eab321ce424f@f9941"
+            },
+            {
+              "__uuid__": "3a004277-2ff6-44e9-a6f0-e8b1347bb176@f9941"
+            },
+            {
+              "__uuid__": "6db801e7-46e5-4dfd-938b-3c37b332245d@f9941"
+            },
+            {
+              "__uuid__": "9d4572d3-19fc-4cb9-b10e-59dd5f74aa3e@f9941"
+            },
+            {
+              "__uuid__": "b4e42622-6f61-4b7a-8da9-9780cdb6b887@f9941"
+            },
+            {
+              "__uuid__": "5f1db9fb-5c7b-4be1-87bd-f6cbc6dfc6d2@f9941"
+            },
+            {
+              "__uuid__": "50b11c24-3891-4e2a-ae06-24d3adf18c34@f9941"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "_exoticAnimation": null,
+  "_events": [],
+  "_embeddedPlayers": [],
+  "_additiveSettings": {
+    "__type__": "cc.AnimationClipAdditiveSettings",
+    "enabled": false,
+    "refClip": null
+  },
+  "_auxiliaryCurveEntries": []
+}

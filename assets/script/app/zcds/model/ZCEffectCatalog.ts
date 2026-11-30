@@ -184,6 +184,20 @@ export const ZC_EFFECT_PATHS = {
     //  `tests/zcds-effect-path-parity.test.ts` 的守卫要求「`*Fx.ts` 里不许出现路径字面量」，
     //  而投枪弹体表已经迁到 `ZCLanceFx.ts`（资源计划要能按阵容收它）。
     lanceArrow: 'units/projectiles/子弹_新怪物/通用箭矢',
+    // ── 风炮菇 / 水手菇：循环序列帧弹体 + 命中（2026-11-27 第 59 批）───────────────
+    // 用户口径：「子弹更换成【风炮菇_子弹】，飞行过程中播放循环动画，子弹带三角形拖尾
+    // （白色），打中目标命中效果使用【风炮菇_子弹命中】」；水手菇同款，拖尾换成蓝色。
+    //
+    // 🔴 prefab / 图集 / clip 由 `tools/build_mushroom_bullet_fx.py` 生成，不要手改。
+    //   结构 = 「根 + `offset`」（缩放烘在 `offset`），与冰法师通用子弹同构；
+    //   与上面那七颗的差别就在这里 —— 那七颗是**单张主体图**（`body` 承载缩放），
+    //   这四颗是**序列帧**（`offset` 承载缩放 + `Animation` 循环/spriteFrame 换帧）。
+    // 🔴 拖尾同样不进 prefab，登记在 `ZC_EFFECT_TRAIL_SPECS`；两条 spec 也都不写
+    //   `nodeScale` ⇒ 宿主 scale = 1 ⇒ 本地 px = 屏上 px，与那七颗共用同一组曲线。
+    windCannonBullet: 'units/projectiles/风炮菇_子弹/风炮菇_子弹',
+    windCannonBulletImpact: 'units/projectiles/风炮菇_子弹命中/风炮菇_子弹命中',
+    sailorBullet: 'units/projectiles/水手菇_子弹/水手菇_子弹',
+    sailorBulletImpact: 'units/projectiles/水手菇_子弹命中/水手菇_子弹命中',
 } as const;
 
 export const ZC_EFFECT_BEHAVIOR_KEYS = {
@@ -621,7 +635,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletPea,
         layer: 'top',
-        notes: '豌豆游侠子弹：绿球，屏上 48×48；普攻 30701 + 机关枪连发共用',
+        notes: '豌豆游侠子弹：绿球，屏上 23.5×23.5（第 58 批在整批口径上再 ×0.7）；普攻 30701 + 机关枪连发共用',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletDujuan,
@@ -657,15 +671,48 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         layer: 'top',
         notes: '诅咒菇子弹：弯刀，屏上 84×28；破阵术 101802 的投枪弹体（拖尾染紫）',
     },
+    // ── 风炮菇 / 水手菇（2026-11-27 第 59 批）────────────────────────────────
+    //  四条都**不写 `flight`**：素材正前方就是 +X（水手菇那颗圆头在右、小水滴尾在左，
+    //  用户给的示意就是「拖尾在左、红箭头朝右」），朝向偏移缺省 0 即对。
+    //  实机若看是倒着飞，改这里，**不要**回头转 prefab（生成器会整份覆盖）。
+    {
+        prefabPath: ZC_EFFECT_PATHS.windCannonBullet,
+        layer: 'top',
+        notes: '风炮菇子弹：12 帧 @12fps 循环（1.0s），屏上 31.8×35.6；普攻 30401',
+    },
+    {
+        prefabPath: ZC_EFFECT_PATHS.windCannonBulletImpact,
+        layer: 'top',
+        anchor: 'target',
+        //  12 帧 @28 = 0.429s：命中事件只活 0.35s（`pushImpactEffect`），按 12fps 播只会看见 4 帧。
+        notes: '风炮菇命中：12 帧 @28 一次性（0.429s），屏上 85×100',
+    },
+    {
+        prefabPath: ZC_EFFECT_PATHS.sailorBullet,
+        layer: 'top',
+        notes: '水手菇子弹：6 帧 @12fps 循环（0.5s），屏上 45.9×24.6；普攻 30262',
+    },
+    {
+        prefabPath: ZC_EFFECT_PATHS.sailorBulletImpact,
+        layer: 'top',
+        anchor: 'target',
+        notes: '水手菇命中：10 帧 @24 一次性（0.417s），屏上 85×100',
+    },
 ];
 
 /** 未登记的弹体不画拖尾；数值为宿主本地 px */
 export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>> = {
+    //  镭射飞龙的导弹弹体（也是**风炮菇【连射导弹】101304 的弹体**）：
+    //  2026-11-06 定稿「屏上长度 80、接触端整宽 ≈ 子弹半径」⇒ 本地 `length 100 / rootHalfWidth 20`
+    //  是按宿主 `nodeScale 0.8` 反算出来的，别按屏上值直接抄。
+    //  2026-11-27 第 60 批（用户「技能子弹要带白色拖尾」）：末端从 2 收到 1.3 本地
+    //  （屏上 3.2 → 2.08），与第 57/59 批那九条「白色三角形」的尖端同一口径 ——
+    //  改之前末端偏钝，看着像个白色梯形而不是拖尾。
     [ZC_EFFECT_PATHS.missileBody]: {
         startX: -26,
         length: 100,
         rootHalfWidth: 20,
-        tipHalfWidth: 2,
+        tipHalfWidth: 1.3,
         slices: 12,
         color: [255, 255, 255],
         alpha: 0.62,
@@ -687,8 +734,12 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
     //  `length` = 2 倍等效直径，`rootHalfWidth` ≈ 主体半高 × 0.75）。
     //  七条共用同一组长度/收缩曲线，只有「从哪儿开始」和「根部多宽」随主体走 ——
     //  这就是「统一格式」：看上去是同一套拖尾贴在不同子弹屁股上。
+    //  2026-11-26 用户追加：「豌豆游侠-子弹再改成现在的大小比例下的 70% 大」⇒ 这一颗单独再 ×0.7
+    //  （33.6 → 23.5 屏上，拖尾 67.2 → 47.0），其余六条仍按整批口径。生成器里对应
+    //  `EXTRA_SCALE_BY_NAME['豌豆游侠_子弹'] = 0.7`；几何按**同比例**缩，不是照抄脚本打印的根半宽
+    //  （那个带 `max(8.0, …)` 下限，缩得越小越失真）。
     [ZC_EFFECT_PATHS.cardBulletPea]: {
-        startX: -14.3, length: 67.2, rootHalfWidth: 9.8, tipHalfWidth: 1.05, slices: 12,
+        startX: -10.0, length: 47.0, rootHalfWidth: 6.9, tipHalfWidth: 0.7, slices: 12,
         color: [255, 255, 255], alpha: 0.55,
     },
     [ZC_EFFECT_PATHS.cardBulletDujuan]: {
@@ -715,6 +766,20 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
     [ZC_EFFECT_PATHS.cardBulletCurse]: {
         startX: -24.8, length: 67.2, rootHalfWidth: 7, tipHalfWidth: 1.05, slices: 12,
         color: [186, 140, 255], alpha: 0.6,
+    },
+    // ── 风炮菇 / 水手菇的拖尾（2026-11-27 第 59 批）──────────────────────────
+    //  几何与上面七条同一套公式（`startX` = 主体后半段、`length` = 2 倍等效直径、
+    //  `rootHalfWidth` = 主体半高 × 0.75，下限 8 / 上限 13.44），所以看上去是
+    //  「同一套拖尾换了个屁股」。两条也都不写 `nodeScale` ⇒ 数字就是屏上 px。
+    //  颜色：风炮菇白色（同那七条）；水手菇按用户示意取**青色** ——
+    //  取样自参考图左侧那截拖尾 (0,224,216)，与弹体主色 (0,224,248) 同族，不是纯蓝。
+    [ZC_EFFECT_PATHS.windCannonBullet]: {
+        startX: -13.5, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
+        color: [255, 255, 255], alpha: 0.55,
+    },
+    [ZC_EFFECT_PATHS.sailorBullet]: {
+        startX: -19.5, length: 67.2, rootHalfWidth: 12.3, tipHalfWidth: 1.05, slices: 12,
+        color: [0, 224, 240], alpha: 0.55,
     },
 };
 
@@ -992,4 +1057,36 @@ export function zcRangeRingEnabledForUnit(unitId: string | null | undefined): bo
 /** 单位所需预加载的技能范围环路径清单。*/
 export function zcRangeRingPathsForUnit(unitId: string): readonly string[] {
     return zcRangeRingEnabledForUnit(unitId) ? [ZC_EFFECT_PATHS.skillRangeRing] : [];
+}
+
+/**
+ * 「文明之火」（`fire_zone`）的蓝色（`[r, g, b]`，乘算叠色）。
+ *
+ * 原图主色是紫品红（最亮处 ≈ rgb(228,108,252)），乘这组数：
+ * `228×70/255 ≈ 63`、`108×190/255 ≈ 80`、`252×255/255 = 252` ⇒ 亮蓝 rgb(63,80,252)。
+ *
+ * 🔴 为什么是「事件级 tint」而不是上面 `ZC_EFFECT_GROUPS` 里的路径色：灼热地带那张图
+ * **同时**被火焰树妖 68003 自己的灼热地带（30811）用着，那边必须保持紫品红。
+ * 同一张图两种颜色，染色只能跟着事件走（`ZCCombatEvent.tint` / `ZCGroundZoneState.tint`）。
+ * 乘法只能压通道、不能提亮 —— 想要更亮的蓝得改美术，不是调这里。
+ *
+ * 🔴 常量本身放目录、不放 `ZCFireZoneFx`：目录是**被** façade 引用的那一层，
+ * 反过来往目录里 `export ... from './ZCFireZoneFx'` 会形成编排器把 require 提到
+ * 模块顶部的环，实测直接 TDZ 崩（`Cannot access 'ZC_EFFECT_BEHAVIOR_KEYS' before initialization`）。
+ * façade 那边对同名常量做了转发，两处引用的是同一个数组。
+ */
+export const ZC_FIRE_ZONE_TINT: readonly [number, number, number] = [70, 190, 255];
+
+/**
+ * 自身光环按单位覆盖造型：登记了就返回该单位的路径，否则退回通用光环图；不是这条车道返回 null。
+ *
+ * 与 `zcSelfAuraLandingPath` 的区别：这个是**常驻**光环（整段挂着），
+ * 那个是落地那一刻的一次性表现。
+ */
+export function zcSelfAuraEffectPath(
+    behaviorKey: string | null | undefined,
+    unitId?: string | null,
+): string | null {
+    if (behaviorKey !== ZC_EFFECT_BEHAVIOR_KEYS.selfAura) return null;
+    return zcEffectPathsForBehavior(behaviorKey, unitId)[0] ?? ZC_EFFECT_PATHS.sustainedAura;
 }

@@ -16,7 +16,7 @@ import type { IZCGameEntry } from './application/ZCGameEntry';
 import { getEnemyDeck, getPlayerDeck, type ZCDeckCard, type ZCUnitId } from './model/ZCCombatCatalog';
 import { ZCGameHUDView } from './view/ZCGameHUDView';
 import { EventMgr } from '../../framework/event/EventMgr';
-import type { IZCBattleRenderModel, IZCBattlePresentationArt } from './application/ZCBattleRuntimeContract';
+import type { IZCBattleRenderModel, IZCBattlePresentationArt, IZCBattleView } from './application/ZCBattleRuntimeContract';
 import { ZCGameRenderWorld } from './view/ZCGameRenderWorld';
 import type { ZCGameRenderFrame, ZCBattlePresentationEvents } from './model/ZCGameRenderFrame';
 import { buildDecorPlacements, buildPlayerHomeFocus } from './view/ZCGameViewUtil';
@@ -68,7 +68,7 @@ function resolveOwnerDeck(config: ZCMatchConfig, owner: ZCOwner): readonly ZCDec
  * Runtime controllers advance the model; presentation entities live in ZCGameRenderWorld.
 */
 @ccclass('ZCGame')
-export class ZCGame extends Component {
+export class ZCGame extends Component implements IZCBattleView {
     get dragMoved(): boolean {
         return this.hudView.dragMoved;
     }
@@ -482,10 +482,13 @@ export class ZCGame extends Component {
             this.hudView.node.destroy();
             this.hudView = null!;
         }
+        this.bossPanel = null;
         this.barracksInfoView = null;
         this.barracksInfoPending = null;
         this.barracksInfoCurrent = null;
         this.barracksInfoLoading = false;
+        this.skillAnnouncePrefab = null;
+        this.settlementOutcomePrefab = null;
         this.preparedResources = null;
         this.unitVisualPrefabs.clear();
         this.buildingFramesByCardId.clear();
@@ -550,14 +553,22 @@ export class ZCGame extends Component {
      * 这里若只扫全局 `getPlayerDeck()/getEnemyDeck()`，那些局会一张卡面都取不到，
      * 然后每张卡都刷「没有角色卡面图」的日志。宁可多扫，不可漏扫。
     */
+    private collectDecks(
+        config: ZCMatchConfig | null,
+        includePlayerCatalog: boolean,
+    ): ReadonlyArray<readonly ZCDeckCard[]> {
+        const decks: Array<readonly ZCDeckCard[]> = includePlayerCatalog
+            ? [getPlayerDeck(), getEnemyDeck()]
+            : [getEnemyDeck()];
+        if (config) {
+            for (const owner of ZC_OWNER_ORDER) decks.push(resolveOwnerDeck(config, owner));
+        }
+        return decks;
+    }
+
     private loadLegendCardArt(): void {
-        const config = this.matchConfig;
-        const decks: ReadonlyArray<readonly ZCDeckCard[]> = (config
-            ? ZC_OWNER_ORDER.map((owner) => resolveOwnerDeck(config, owner))
-            : []
-        ).concat([getPlayerDeck(), getEnemyDeck()]);
         const cards = new Map<string, ZCDeckCard>();
-        for (const deck of decks) {
+        for (const deck of this.collectDecks(this.matchConfig, true)) {
             for (const card of deck) {
                 cards.set(card.id, card);
             }
@@ -568,14 +579,16 @@ export class ZCGame extends Component {
             const frame = card.headIcon
                 ? await this.loadHeadIconFrame(card.headIcon).catch(() => null)
                 : null;
-            return { cardId: card.id, frame, role: frame };
+            return { cardId: card.id, frame };
         })).then((entries) => {
             //  同上：`leaving` 已经盖住「renderWorld 被收走」这件事。
             if (this.leaving) return;
             // 原位合并本局展示表，再刷新已经弹出的卡牌和横幅。
-            for (const { cardId, frame, role } of entries) {
-                if (frame) this.legendCardArtFrames.set(cardId, frame);
-                if (role) this.legendRoleArtFrames.set(cardId, role);
+            for (const { cardId, frame } of entries) {
+                if (frame) {
+                    this.legendCardArtFrames.set(cardId, frame);
+                    this.legendRoleArtFrames.set(cardId, frame);
+                }
             }
             this.renderWorld.refreshLegendCardArt();
             // 面板可能比卡面图先打开：到货后补一次头像，避免空框一直留到下次点击。
@@ -642,7 +655,7 @@ export class ZCGame extends Component {
         this.loadBarracksInfo();
         if (this.seatProfiles.size > 0) {
             // 名字 + 头像一起交给 HUD（多队伍改造后按席位渲染，不再是「我方/敌方」两槽）。
-            this.hudView.setSeatProfiles(this.seatProfiles);
+            this.hudView.setSeatProfiles(this.seatProfiles, (headKey) => this.loadHeadFrame(headKey));
         }
         // 棋盘图层容器：水面 / 地块 / 装饰 / 建筑 / 状态条五层的结构与层序都在这个 prefab 里，
         // 这里只把它挂到地图层下（layer 也由 prefab 声明，不再逐个 new Node 现拼）。
@@ -657,12 +670,11 @@ export class ZCGame extends Component {
         wallLayer.setPosition(Vec3.ZERO);
 
         for (const [id, prefab] of prepared.unitVisualPrefabs) this.unitVisualPrefabs.set(id, prefab);
-        const decks = [getPlayerDeck(), getEnemyDeck()].concat(
-            ZC_OWNER_ORDER.map(owner => resolveOwnerDeck(setupConfig, owner)),
-        );
-        for (const deck of decks) for (const card of deck) {
-            const frame = card.buildIcon ? prepared.buildingFrames.get(card.buildIcon) : null;
-            if (frame) this.buildingFramesByCardId.set(card.id, frame);
+        for (const deck of this.collectDecks(setupConfig, true)) {
+            for (const card of deck) {
+                const frame = card.buildIcon ? prepared.buildingFrames.get(card.buildIcon) : null;
+                if (frame) this.buildingFramesByCardId.set(card.id, frame);
+            }
         }
         const presentationArt: IZCBattlePresentationArt = {
             unitVisualPrefabs: this.unitVisualPrefabs,
@@ -801,7 +813,7 @@ export class ZCGame extends Component {
      * （`CONFIRM_INVALID/READY/IDLE`）、在「等待其他玩家」期间隐藏它，并把 `TOUCH_END`
      * 接到 `actions.confirm()` —— 这些语义全部沿用，本方法只做两件事：换父级 + 关 Widget。
      * 所以这里不要再实例化一个自己的按钮（2026-10-15 已删掉手画的
-     * `ui/game/ZCSpawnBaseConfirm`）：两套按钮会各有一套染色/显隐判据，必然分叉。
+     * `ui/ZCSpawnBaseConfirm`）：两套按钮会各有一套染色/显隐判据，必然分叉。
      *
      * 关 Widget 这一步不能省：按钮在选点 HUD 里靠 `cc.Widget`（水平居中 + 底边 200px）
      * 钉在屏幕底部，换到棋盘层后 Widget 仍会每帧按那套对齐规则把它拽回去，跟逐帧写的
@@ -905,12 +917,8 @@ export class ZCGame extends Component {
      * 一张都拿不到就留空框，不阻断对局。
     */
     private loadDefenceBossArt(): void {
-        const config = this.matchConfig;
-        const decks: ReadonlyArray<readonly ZCDeckCard[]> = [getEnemyDeck()].concat(
-            config ? ZC_OWNER_ORDER.map((owner) => resolveOwnerDeck(config, owner)) : [],
-        );
         const icons = new Map<string, string>();
-        for (const deck of decks) {
+        for (const deck of this.collectDecks(this.matchConfig, false)) {
             for (const card of deck) {
                 if (card.name) this.bossNames.set(card.id, card.name);
                 if (card.headIcon) icons.set(card.id, card.headIcon);

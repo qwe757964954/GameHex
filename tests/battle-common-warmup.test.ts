@@ -9,11 +9,12 @@ import { ScopedAssetCache } from '../assets/script/core/asset/ScopedAssetCache';
 function fixture(now: () => number = Date.now) {
     const requests: string[] = []; const finishes: (() => void)[] = [];
     const exports: Record<string, any> = {};
-    const names = ['ui/game/ZCGameHUD', 'ui/game/ZCGameBoard'];
+    const names = ['ui/ZCGameHUD', 'ui/ZCGameBoard'];
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/session/AppSessionAssetService.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, Date: { now }, setTimeout, clearTimeout, require(name: string) {
         if (name === 'cc') return { Prefab: class {} };
+        if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
         if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath: () => 'battle' };

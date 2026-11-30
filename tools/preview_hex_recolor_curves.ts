@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 采样「地皮换色」的曲线与错峰档期，输出 JSON 给 `tools/preview_hex_recolor.py` 画图。
  *

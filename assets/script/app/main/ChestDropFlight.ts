@@ -1,26 +1,10 @@
 /**
- * 异步 PVP 战斗结束「掉落宝箱获得」动画的**纯函数时间轴**（零 `cc`，可直接单测）。
+ * 异步 PVP 战斗结束「掉落宝箱获得」动画的纯函数时间轴（零 `cc`，可单测）。
  *
- * 需求（2026-11-22）：*「异步pvp战斗结束 增加1个战斗掉落宝箱获得动画：对应的宝箱 icon
- * 带着三角形拖尾飞到宝箱 icon 的位置，弧线的飞行轨迹；宝箱飞入后，icon 抖动（类似卡牌 icon），
- * 激活底部的绿点」*。
- *
- * ## 为什么曲线另立真源
- * `TerritoryHeroReward.territoryHeroFlightFx` 是「一束 8 枚奖励图标错峰飞进英雄按钮」，
- * 有 `stagger` / `count` / 多枚同时在场；这里只有**一枚**宝箱，且要多带一条三角形拖尾、
- * 落地前要收小。借它的壳会把「一束错峰」的语义一起带进来。
- *
- * 但**贝塞尔公式与它同款**（`controlX = startX + dx * 0.3`、
- * `controlY = startY + |dy| * arcRatio`、二次插值），玩家看到的是同一种「奖励被收进按钮」的语言。
- * 时间曲线改成 smoothstep（起落都缓、中段快），比 `easeOutQuad` 更像一次抛投。
- *
- * ## 拖尾
- * 沿**飞行切线反方向**从宝箱后缘伸出一条由宽到尖的三角带，按段线性收宽 + 线性渐隐
- * （与 `ZCMissileTrail.zcMissileTrailQuads` 同一套几何口径），最后一段 `halfWidth1 = 0`
- * 自然收成尖角。方向取贝塞尔在 `k` 处的一阶导数，不用「起点→当前点」连线 ——
- * 弧线飞行时那根弦会把拖尾画歪。
- *
- * 所有几何都在**宿主局部坐标**里算（起点 / 终点已由视图换算到同一宿主）。
+ * 只有一枚宝箱（`TerritoryHeroReward` 那套是 8 枚错峰、语义不同），但贝塞尔公式与它同款：
+ * `controlX = startX + dx * 0.3` / `controlY = startY + |dy| * arcRatio`，时间曲线用 smoothstep。
+ * 拖尾沿飞行切线反方向铺，方向取贝塞尔一阶导数（用「起点→当前点」弦会把拖尾画歪）。
+ * 几何全部在宿主局部坐标里算。
  */
 
 import {
@@ -103,8 +87,7 @@ function clamp01Finite(value: number): number {
 }
 
 /**
- * 弧线本身：二次贝塞尔。抽出来是为了让「位置」和「切线」共用同一个控制点，
- * 拖尾才不会与飞行轨迹错位。
+ * 弧线本身：二次贝塞尔。位置与切线共用同一个控制点，拖尾才不会与轨迹错位。
  */
 function chestDropBezier(
     origin: IChestDropPoint,
@@ -124,9 +107,7 @@ function chestDropBezier(
 
 /**
  * `elapsed` 秒时的飞行姿态；`< 0` / 非数 / `>= 时长` 一律 `null`（视图据此收工）。
- *
- * 落点前 15% 同时收小与淡出，才有「飞进 icon 里」的感觉；落地回调按**显式到达时刻**
- * 触发，不靠 `null` 的隐式窗口（掉帧会漏）。
+ * 落点前 15% 同时收小与淡出；落地回调按显式到达时刻触发，不靠 `null` 窗口（掉帧会漏）。
  */
 export function chestDropFlightFrame(
     elapsed: number,

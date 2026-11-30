@@ -21,9 +21,9 @@ function fixture(maxEntries = 2) {
 
 test('解析资产跨战斗复用，TTL 从最后租约释放开始计算', async () => {
     const f = fixture(); const first = new ResourceScope('first');
-    const a = await f.cache.load('ui/game/HUD', Item, { scope: first }); first.dispose();
+    const a = await f.cache.load('ui/HUD', Item, { scope: first }); first.dispose();
     f.clock(100000); const second = new ResourceScope('second');
-    assert.equal(await f.cache.load('ui/game/HUD', Item, { scope: second }), a);
+    assert.equal(await f.cache.load('ui/HUD', Item, { scope: second }), a);
     assert.equal(f.calls, 1); f.clock(300000); f.cache.prune(); assert.equal(f.releases, 0);
     second.dispose(); f.clock(419999); f.cache.prune(); assert.equal(f.releases, 0);
     f.clock(420000); f.cache.prune(); assert.equal(f.releases, 1); assert.equal(f.cache.stats.entries, 0);

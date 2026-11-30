@@ -48,7 +48,7 @@ import {
     RequestTakeMonthCardReward,
 } from './RequestMonthCardMsg';
 
-import { ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { ACTIVITY_TABLE, ITEM_TABLE, MONTH_CARD_ACT_PLAN_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 /** 请求结果：三态，页面据此决定提示文案。 */
 export type MonthCardRequestResult = INetRequestStatus;
 
@@ -88,11 +88,11 @@ export class RuntimeMonthCardGiftRepository implements IMonthCardGiftRepository 
 
     async load(nowMs: number = Date.now()): Promise<IMonthCardGiftSnapshot> {
         const [planRows, payRows, roleRows, itemRows, activityRows] = await Promise.all([
-            readRows('monthCardActPlan'),
+            readRows(MONTH_CARD_ACT_PLAN_TABLE),
             readRows(PAY_CHANNEL_TABLE),
             readRows(ROLE_PROPERTY_TABLE),
             readRows(ITEM_TABLE),
-            readRows('activity'),
+            readRows(ACTIVITY_TABLE),
         ]);
 
         const rewardMeta = buildRewardMeta(roleRows, itemRows);

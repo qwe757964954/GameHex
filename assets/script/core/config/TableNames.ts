@@ -23,3 +23,9 @@ export const MONSTER_TABLE = 'monster';
  * 与 `pvpCard.id`（`id` 列）同键 —— 碎片 ↔ 卡牌的唯一关联。
  */
 export const CARD_LEVEL_UP_TABLE = 'cardLevelUp';
+
+/**
+ * `mineLevelUp`：金矿升级表。与 `cardLevelUp` 同键（`id` = `pvpCard.id`），
+ * 消耗是「金矿卡 + 金币」，产出是每次产金与建筑耐久。
+ */
+export const MINE_LEVEL_UP_TABLE = 'mineLevelUp';

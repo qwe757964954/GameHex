@@ -161,11 +161,9 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
 
     private async prepareResources(battle?: Promise<ZCBattleStart | null>): Promise<IZCGamePreparedResources> {
         try {
-            if (battle) {
-                const result = await battle;
-                this.params = Object.assign({}, this.params, { battle: result });
-            }
+            const result = battle ? await battle : undefined;
             if (this.isDisposed) throw new Error('对局准备已取消');
+            if (battle) this.params = Object.assign({}, this.params, { battle: result });
             const prepared = await this.services.loader.prepare(this.scope, this.params, this.resources, this);
             if (this.isDisposed) throw new Error('对局准备已取消');
             this.prepared = prepared;
@@ -197,17 +195,17 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
         }
     }
     mount(options: IZCBattleRuntimeOptions<T>): void {
-        if (this.runtime) return;
-        if (this.isDisposed || !this.prepared) throw new Error('对局资源尚未准备完成，无法初始化 ZCGame');
+        const prepared = this.prepared;
+        if (!prepared) throw new Error('对局没有可挂载的预加载资源');
+        this.prepared = null;
         try {
             const buildEntry = this.services.buildEntry ?? buildZCBattleEntry;
-            const entry = buildEntry(this.prepared, this.params);
+            const entry = buildEntry(prepared, this.params);
             const runtime = options.createRuntime();
             this.runtime = runtime;
             const controller = options.createRuntimeController(runtime, entry, this.resources);
             this.runtimeController = controller;
             controller.start(entry, this.resources);
-            this.prepared = null;
         } catch (error) {
             try { this.dispose(); }
             catch (cleanupError) { if (ZCDC_LOG_WARNINGS) console.error('[ZCBattleController] 初始化失败后的清理失败', cleanupError); }

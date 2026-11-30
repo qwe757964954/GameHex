@@ -25,6 +25,8 @@ import {
     FakeUIOpacity,
     FakeUITransform,
     attach,
+    bindChestBubble,
+    createChestBubble,
     createLevelBubble,
     loadTerritoryStationModule,
     loadTerritoryStationView,
@@ -171,6 +173,7 @@ test('station visuals move into contiguous global render layers and preserve pre
     const text = withTransform(attach(new FakeNode('CaptionLabel'), root, 0, 52), 92, 28);
     const badge = attach(new FakeNode('BadgeLabel'), root, 35, 35);
     const level = createLevelBubble(root);
+    const chest = createChestBubble(root);
     const button = new FakeButton();
     button.node = root;
     const iconSprite = new FakeSprite();
@@ -198,6 +201,7 @@ test('station visuals move into contiguous global render layers and preserve pre
         levelBubbleLevelBadgeSprite: level.levelBadgeSprite,
         levelBubbleLevelLabel: level.levelLabel,
     });
+    bindChestBubble(view, chest);
 
     const layers: StationLayers = {
         icon: new FakeNode('StationIconLayer'),
@@ -346,6 +350,7 @@ test(`locked-cell cost shows icon ×${ICON_SCALE} / value ×${VALUE_SCALE} with 
     const text = withTransform(attach(new FakeNode('CaptionLabel'), root, 0, 52), 92, 28);
     const badge = attach(new FakeNode('BadgeLabel'), root, 35, 35);
     const level = createLevelBubble(root);
+    const chest = createChestBubble(root);
     const button = new FakeButton();
     button.node = root;
     const iconSprite = new FakeSprite();
@@ -371,6 +376,7 @@ test(`locked-cell cost shows icon ×${ICON_SCALE} / value ×${VALUE_SCALE} with 
         levelBubbleLevelBadgeSprite: level.levelBadgeSprite,
         levelBubbleLevelLabel: level.levelLabel,
     });
+    bindChestBubble(view, chest);
     view.initialize({
         icon: new FakeNode('StationIconLayer'),
         caption: new FakeNode('StationCaptionLayer'),
@@ -457,6 +463,7 @@ test('station survives the engine destroy order where cc.Button is destructed be
     const text = attach(new FakeNode('CaptionLabel'), root, 0, 52);
     const badge = attach(new FakeNode('BadgeLabel'), root, 35, 35);
     const level = createLevelBubble(root);
+    const chest = createChestBubble(root);
     const button = new FakeButton();
     button.node = root;
     const iconSprite = new FakeSprite();
@@ -482,6 +489,7 @@ test('station survives the engine destroy order where cc.Button is destructed be
         levelBubbleLevelBadgeSprite: level.levelBadgeSprite,
         levelBubbleLevelLabel: level.levelLabel,
     });
+    bindChestBubble(view, chest);
 
     const layers: StationLayers = {
         icon: new FakeNode('StationIconLayer'),

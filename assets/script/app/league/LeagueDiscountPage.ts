@@ -12,7 +12,7 @@ import { CommonTips } from '../common/CommonTips';
 import { RedDot } from '../common/RedDot';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { LEAGUE_ART_BARGAIN_STRIKE_COLOR, LEAGUE_TINT_GRAY, LEAGUE_TINT_NORMAL } from './LeagueArt';
+import { LEAGUE_STORE_ART, LEAGUE_TINT } from './LeagueArt';
 import { LeagueDiscountRow } from './LeagueDiscountRow';
 import { settleLeagueWrite } from './LeagueWriteFlow';
 import {
@@ -32,16 +32,7 @@ import {
     type ILeagueDiscountView,
     type ILeagueReward,
 } from './LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_DISCOUNT_TIME_TEMPLATE,
-    LEAGUE_TIP_BUY_TIMES_LIMIT,
-    LEAGUE_TIP_DISCOUNT_DONE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_NOT_ENOUGH_TEMPLATE,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_DISCOUNT_BUY_CONFIRM,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -54,8 +45,8 @@ const { ccclass, property } = _decorator;
 export const LEAGUE_DISCOUNT_PAGE = { bargain: 0, buy: 1, bought: 2 } as const;
 
 /** 置灰 / 正常两档（模块级建一次，别放进热路径）。 */
-const GRAY_TINT = new Color(...LEAGUE_TINT_GRAY);
-const NORMAL_TINT = new Color(...LEAGUE_TINT_NORMAL);
+const GRAY_TINT = new Color(...LEAGUE_TINT.GRAY);
+const NORMAL_TINT = new Color(...LEAGUE_TINT.NORMAL);
 
 /** `n53` 删除线的原始尺寸（FGUI `size="100,3"`）—— prefab 没给尺寸时的兜底。 */
 const STRIKE_FALLBACK_W = 100;
@@ -192,7 +183,7 @@ export class LeagueDiscountPage extends PopupBase {
         this.present(snapshot);
 
         // 拉活动列表失败仍然把缓存里的东西铺出来（离线时界面不该是空的），另给一条提示
-        if (act !== 'ok') FW.showTip(act === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED);
+        if (act !== 'ok') FW.showTip(act === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     /**
@@ -320,7 +311,7 @@ export class LeagueDiscountPage extends PopupBase {
     private updateTime(): void {
         const remain = this.deadlineSec - Math.floor(Date.now() / 1000);
         // `formatLeagueCountdown` 对 `<= 0` 输出 `00:00:00`（老端那个显式分支）
-        this.endTimeLabel.string = fillLeagueText(LEAGUE_DISCOUNT_TIME_TEMPLATE, formatLeagueCountdown(remain));
+        this.endTimeLabel.string = fillLeagueText(LEAGUE_TEXTS.discount.timeTemplate, formatLeagueCountdown(remain));
     }
 
     // 砍价 / 购买
@@ -333,7 +324,7 @@ export class LeagueDiscountPage extends PopupBase {
      */
     private async onSale(): Promise<void> {
         if (!this.snapshot?.canBargain) {
-            FW.showTip(LEAGUE_TIP_DISCOUNT_DONE);
+            FW.showTip(LEAGUE_TEXTS.tip.discountDone);
             return;
         }
         await this.sendBargain(false);
@@ -355,16 +346,16 @@ export class LeagueDiscountPage extends PopupBase {
 
         // ① 购买次数用完
         if (!snapshot.canBuy) {
-            FW.showTip(LEAGUE_TIP_BUY_TIMES_LIMIT);
+            FW.showTip(LEAGUE_TEXTS.tip.buyTimesLimit);
             return;
         }
         // ② 钱不够（老端 `CheckHaveEnoughCostAndOpenAlert` 走 tip，不弹详情面板）
         if (!snapshot.enough) {
-            FW.showTip(fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, this.coinNameText()));
+            FW.showTip(fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, this.coinNameText()));
             return;
         }
         // ③ 二次确认 ——  文案里填的是**现价**（`priceNow`），不是原价
-        const content = fillLeagueText(LEAGUE_DISCOUNT_BUY_CONFIRM, view.priceNow);
+        const content = fillLeagueText(LEAGUE_TEXTS.discount.buyConfirm, view.priceNow);
         void CommonTips.open({
             userData: {
                 content,
@@ -398,7 +389,7 @@ export class LeagueDiscountPage extends PopupBase {
         const size = graphics.node.getComponent(UITransform)?.contentSize;
         const w = size && size.width > 0 ? size.width : STRIKE_FALLBACK_W;
         const h = size && size.height > 0 ? size.height : STRIKE_FALLBACK_H;
-        const [r, g, b] = LEAGUE_ART_BARGAIN_STRIKE_COLOR;
+        const [r, g, b] = LEAGUE_STORE_ART.bargainStrikeColor;
         graphics.clear();
         graphics.fillColor = new Color(r, g, b, 255);
         graphics.rect(-w / 2, -h / 2, w, h);

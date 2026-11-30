@@ -21,7 +21,7 @@ const gameSource = readFileSync('assets/script/app/zcds/ZCGame.ts', 'utf8');
 const preparedSource = readFileSync('assets/script/app/zcds/application/ZCGamePreparedResources.ts', 'utf8');
 const loaderSource = readFileSync('assets/script/app/zcds/application/ZCGameLoader.ts', 'utf8');
 const viewMeta = JSON.parse(readFileSync('assets/script/app/zcds/view/ZCSpawnSelectionView.ts.meta', 'utf8'));
-const prefabText = readFileSync(assetPath('ui/game/ZCSpawnSelection.prefab'), 'utf8');
+const prefabText = readFileSync(assetPath('ui/ZCSpawnSelection.prefab'), 'utf8');
 const objects: any[] = JSON.parse(prefabText);
 
 /** cid 由脚本 uuid 推出（前 5 hex 原样 + 每 3 hex → 2 个 base64 字符），与编辑器同一套规则。 */

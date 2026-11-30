@@ -1,34 +1,36 @@
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import {
-    ZC_SELF_AURA_EFFECT_PREFAB_PATH, ZC_SELF_AURA_BEHAVIOR_KEY, zcSelfAuraEffectPath,
-    ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS, zcSelfAuraLandingPath,
-} from '../ZCSelfAuraFx';
+    ZC_EFFECT_BEHAVIOR_KEYS,
+    ZC_EFFECT_PATHS,
+    zcSelfAuraLandingPath,
+} from '../ZCEffectCatalog';
+//  façade 模块（2026-11-23 第 43 批把「文明之火」与「自身光环」拆成独立文件）：
+//  🔴 系统侧**直连 façade** —— 目录只放路径与行为组，染色常量与「按单位覆盖造型」的
+//  判据留在各自 façade 里；目录末尾那条转发只给「只 import 目录」的老调用点用。
+import { ZC_FIRE_ZONE_TINT } from '../ZCFireZoneFx';
+import { zcSelfAuraEffectPath, ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS } from '../ZCSelfAuraFx';
+import {
+    ZC_EFFECT_SCALE,
+    ZC_EFFECT_STATUS_PREFIX,
+    ZC_EFFECT_TUNING,
+} from '../ZCEffectTuning';
+import { zcBurstEffectScale } from '../ZCBurstFx';
+import { zcRayBeamEffectScale } from '../ZCRayBeamFx';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf,
 } from '../ZCProjectileDropStyle';
-import { ZC_BOLT_EFFECT_PREFAB_PATH, ZC_BOLT_EFFECT_SECONDS, ZC_BOLT_NUMB_STATUS_ID } from '../ZCBoltStrikeFx';
 import {
     ZC_CHAIN_EFFECT_PREFAB_PATH, ZC_CHAIN_EFFECT_SECONDS,
     zcChainArcPieceLayout, zcChainEffectAlpha,
 } from '../ZCChainLightningFx';
 import {
-    ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH, ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH,
-} from '../ZCSplashShotFx';
-import { ZC_BURST_IMPACT_PREFAB_PATH, zcBurstEffectScale } from '../ZCBurstFx';
-import {
-    ZC_FAN_SWEEP_PREFAB_PATH, ZC_FAN_SWEEP_SECONDS,
-} from '../ZCFanSweepFx';
-import {
     pushSkillRangeRingEvent, zcRangeRingEnabledForUnit,
 } from '../ZCSkillRangeRingFx';
 import {
-    ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS, pushDashGuardVisualEvent,
+    ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS,
 } from '../ZCDashFx';
-import { ZC_STORM_PREFAB_PATH } from '../ZCStormFx';
-import { ZC_RAY_BEAM_PREFAB_PATH, zcRayBeamEffectScale } from '../ZCRayBeamFx';
-import { ZC_FIRE_ZONE_PREFAB_PATH, ZC_FIRE_ZONE_TINT } from '../ZCFireZoneFx';
 import {
     ZC_BARRAGE_IMPACT_PREFAB_PATH, ZC_BARRAGE_MISSILE_PREFAB_PATH,
     ZC_BARRAGE_SCATTER_RADIUS, ZC_BARRAGE_FLIGHT_SPEED,
@@ -36,15 +38,15 @@ import {
     zcBarrageFlightSeconds, zcBarrageImpactScale,
 } from '../ZCWindBarrageFx';
 import {
-    ZC_TRAP_EXPIRE_SECONDS, zcTrapExpirePath,
+    ZC_TRAP_EXPIRE_SECONDS, zcTrapExpirePath, zcTrapFlightPath,
     ZC_TRAP_IDLE_PREFAB_PATH, ZC_TRAP_SPAWN_PREFAB_PATH, ZC_TRAP_SPAWN_SECONDS,
-    zcTrapFlightPath,
 } from '../ZCTrapFx';
 import { missileLog } from '../../ZCMissileSkillDiagnostics';
 import { skillCastLog, skillCastLogChanging, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
 import type { ZCCombatTarget, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import { ZC_PROJECTILE_MISS_DISTANCE, ZCCombatSystem } from './ZCCombatSystem';
+import { ZCStatusResolutionSystem } from './ZCStatusResolutionSystem';
 import { ZCTargetingSystem } from './ZCTargetingSystem';
 import {
     ZCAttackResolutionSystem,
@@ -254,8 +256,8 @@ export class ZCSkillResolutionSystem {
             sourceUnitId: unit.id,
             skillId: profile.skillId,
             skillName: profile.name,
-            effectPrefabPath: zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, unit.unitId)
-                ?? ZC_SELF_AURA_EFFECT_PREFAB_PATH,
+            effectPrefabPath: zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId)
+                ?? ZC_EFFECT_PATHS.sustainedAura,
             remainingSeconds: seconds,
             wavesLeft: waves,
             nextWaveAt: state.elapsedSeconds,
@@ -292,7 +294,7 @@ export class ZCSkillResolutionSystem {
                 skillName: profile.name,
             });
         }
-        const landingPath = zcSelfAuraLandingPath(ZC_SELF_AURA_BEHAVIOR_KEY, unit.unitId);
+        const landingPath = zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId);
         if (landingPath) {
             //  第 55 批「弹道雨」（2026-11-26）：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
             //  改成**一批冰锥从施法者沿贝塞尔抛向圈内各自的随机落点**。
@@ -475,7 +477,7 @@ export class ZCSkillResolutionSystem {
                 skillName: profile.name,
                 effectKey: null,
                 projectileKey: null,
-                effectPrefabPath: ZC_BOLT_EFFECT_PREFAB_PATH,
+                effectPrefabPath: ZC_EFFECT_PATHS.bolt,
                 fromX: x,
                 fromY: y,
                 toX: x,
@@ -484,7 +486,7 @@ export class ZCSkillResolutionSystem {
                 damage,
                 empowered: false,
                 startedAt: state.elapsedSeconds + index * interval,
-                durationSeconds: delay + ZC_BOLT_EFFECT_SECONDS,
+                durationSeconds: delay + ZC_EFFECT_TUNING.boltSeconds,
             });
             state.groundZones.push({
                 x, y, radius,
@@ -500,7 +502,7 @@ export class ZCSkillResolutionSystem {
                 damage,
                 floatTextKind,
                 slowRatio: 0,
-                hitStatusId: numbChance > 0 ? ZC_BOLT_NUMB_STATUS_ID : undefined,
+                hitStatusId: numbChance > 0 ? ZC_EFFECT_STATUS_PREFIX.boltNumb : undefined,
                 hitStatusChance: numbChance > 0 ? numbChance : undefined,
                 hitStatusSeconds: numbSeconds > 0 ? numbSeconds : undefined,
             });
@@ -780,8 +782,9 @@ export class ZCSkillResolutionSystem {
             skillName: profile.name,
             effectPrefabPath: ZC_TRAP_IDLE_PREFAB_PATH,
             holdVisual: true,
-            //  2026-11-26 第 57 批：飞行段的美术按单位可换（毒箭菇 68017 换成蘑菇子弹），
-            //  落地后仍是下面那条常驻陷阱 —— 「机制保持一致」。
+            //  2026-11-26 第 57 批：飞行段按**单位**取美术（毒箭菇换成蘑菇子弹、带三角拖尾）。
+            //  🔴 别退回 `ZC_TRAP_SPAWN_PREFAB_PATH` —— 那样「丢出去」的过程又变成陷阱生成的图，
+            //     `tests/zcds-card-bullet-batch57.test.ts` 有一条守卫钉着这行。
             flightVisualPath: flying ? zcTrapFlightPath(unit.unitId) : undefined,
             flightTotalSeconds: flying ? flightSeconds : undefined,
             flightArcPx: flying ? ZC_TRAP_FLIGHT_ARC_PX : undefined,
@@ -891,8 +894,8 @@ export class ZCSkillResolutionSystem {
             splashDamageRate: 1,
             splashFalloff: 0,
             statusId: slowStatusId,
-            missilePrefabPath: ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH,
-            impactPrefabPath: ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH,
+            missilePrefabPath: ZC_EFFECT_PATHS.splashMissile,
+            impactPrefabPath: ZC_EFFECT_PATHS.burstImpact,
         }, context);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`splash-cast:${unit.id}`, '施法', fired > 0
@@ -1220,7 +1223,7 @@ export class ZCSkillResolutionSystem {
             skillName: profile.name,
             effectKey: null,
             projectileKey: null,
-            effectPrefabPath: ZC_BURST_IMPACT_PREFAB_PATH,
+            effectPrefabPath: ZC_EFFECT_PATHS.burstImpact,
             fromX: origin.x,
             fromY: origin.y,
             toX: origin.x,
@@ -1251,7 +1254,7 @@ export class ZCSkillResolutionSystem {
         }
         const shieldRatio = Math.max(0, parameters?.[`${lane}ShieldRatio`] ?? 0);
         const shieldSeconds = Math.max(0, parameters?.[`${lane}ShieldSeconds`] ?? 0);
-        if (shieldRatio > 0) this.applySelfShield(state, unit, shieldRatio, shieldSeconds);
+        if (shieldRatio > 0) ZCStatusResolutionSystem.applySelfShield(state, unit, shieldRatio, shieldSeconds);
         if (guardStatusId && shieldSeconds > 0) {
             context.statusSystem.apply(String(unit.id), guardStatusId,
                 { at: state.elapsedSeconds, durationSeconds: shieldSeconds });
@@ -1343,7 +1346,7 @@ export class ZCSkillResolutionSystem {
             skillName: profile.name,
             effectKey: null,
             projectileKey: null,
-            effectPrefabPath: ZC_BURST_IMPACT_PREFAB_PATH,
+            effectPrefabPath: ZC_EFFECT_PATHS.burstImpact,
             fromX: origin.x,
             fromY: origin.y,
             toX: origin.x,
@@ -1458,7 +1461,7 @@ export class ZCSkillResolutionSystem {
             sourceUnitId: unit.id,
             skillId: profile.skillId,
             skillName: profile.name,
-            effectPrefabPath: ZC_STORM_PREFAB_PATH,
+            effectPrefabPath: ZC_EFFECT_PATHS.windHurricane,
             holdVisual: true,
             growSeconds: travelSeconds > 0.05 ? travelSeconds : 0.2,
             growFrom: travelSeconds > 0.05 ? ZC_STORM_GROW_FROM : undefined,
@@ -1597,7 +1600,7 @@ export class ZCSkillResolutionSystem {
             sourceUnitId: unit.id,
             skillId: profile.skillId,
             skillName: profile.name,
-            effectPrefabPath: ZC_RAY_BEAM_PREFAB_PATH,
+            effectPrefabPath: ZC_EFFECT_PATHS.laserAttack,
             holdVisual: true,
             growSeconds: 0.1,
             remainingSeconds: seconds,
@@ -1641,7 +1644,7 @@ export class ZCSkillResolutionSystem {
                 damage: 0,
                 expireDamage: spotExpireDamage,
                 floatTextKind: spotFloatTextKind,
-                expirePrefabPath: ZC_BURST_IMPACT_PREFAB_PATH,
+                expirePrefabPath: ZC_EFFECT_PATHS.burstImpact,
                 expireFxSeconds: 0.4,
                 slowRatio: 0,
                 followUnitId: unit.id,
@@ -1718,7 +1721,7 @@ export class ZCSkillResolutionSystem {
                 sourceUnitId: unit.id,
                 skillId: profile.skillId,
                 skillName: profile.name,
-                effectPrefabPath: ZC_FIRE_ZONE_PREFAB_PATH,
+                effectPrefabPath: ZC_EFFECT_PATHS.hotZone,
                 holdVisual: true,
                 growSeconds: 0.2,
                 remainingSeconds: seconds,
@@ -1835,7 +1838,7 @@ export class ZCSkillResolutionSystem {
             skillName: profile.name,
             effectKey: null,
             projectileKey: null,
-            effectPrefabPath: ZC_FAN_SWEEP_PREFAB_PATH,
+            effectPrefabPath: ZC_EFFECT_PATHS.jiajiguFan,
             fromX: origin.x,
             fromY: origin.y,
             toX: fanX,
@@ -1844,7 +1847,7 @@ export class ZCSkillResolutionSystem {
             damage: 0,
             empowered: false,
             startedAt: state.elapsedSeconds,
-            durationSeconds: ZC_FAN_SWEEP_SECONDS,
+            durationSeconds: ZC_EFFECT_TUNING.fanSweepSeconds,
         });
         for (const { unit: victim } of victims) {
             const hitText = context.damageUnit(victim, damage, {
@@ -1931,7 +1934,7 @@ export class ZCSkillResolutionSystem {
                     + `减伤 ${options.guardStatusId ?? '无'}`);
             }
         }
-        if (shieldRatio > 0) this.applySelfShield(state, unit, shieldRatio, shieldSeconds);
+        if (shieldRatio > 0) ZCStatusResolutionSystem.applySelfShield(state, unit, shieldRatio, shieldSeconds);
         if (options.guardStatusId && (options.guardSeconds ?? 0) > 0) {
             context.statusSystem.apply(String(unit.id), options.guardStatusId,
                 { at: state.elapsedSeconds, durationSeconds: options.guardSeconds });
@@ -2265,189 +2268,6 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 动态确保移速增益状态已在状态系统中注册。
-     *
-     * @param context 攻击与数值上下文
-     * @param id 状态唯一标识
-     * @param moveSpeedPct 移速百分比加成（如 20 表示 +20%）
-     * @param durationSeconds 持续时间（秒）
-     */
-    /**
-     * 动态确保移速增益状态已在状态系统中注册。
-     *
-     * @param context 攻击与数值上下文
-     * @param id 状态唯一标识
-     * @param moveSpeedPct 移速百分比加成（如 20 表示 +20%）
-     * @param durationSeconds 持续时间（秒）
-     */
-    static ensureMoveSpeedStatus(context: IZCAttackResolutionContext, id: string,
-        moveSpeedPct: number, durationSeconds: number): void {
-        if (context.statusSystem.hasDef(id)) return;
-        context.statusSystem.register({
-            id, name: id, durationSeconds, refreshPolicy: 'refresh',
-            statMods: { moveSpeedPct }, behavior: { kind: 'none' },
-        });
-    }
-
-    /**
-     * 动态确保战旗暴击增益状态已在状态系统中注册。
-     *
-     * @param context 攻击与数值上下文
-     * @param rawRate 暴击率与暴伤比率（0.0 ~ 1.0）
-     * @returns 生成并注册的状态 ID
-     */
-    /**
-     * 动态确保战旗暴击增益状态已在状态系统中注册。
-     *
-     * @param context 攻击与数值上下文
-     * @param rawRate 暴击率与暴伤比率（0.0 ~ 1.0）
-     * @returns 生成并注册的状态 ID
-     */
-    static ensureBannerStatus(context: IZCAttackResolutionContext, rawRate: number): string {
-        const rate = Math.max(0, Math.min(1, rawRate));
-        const id = `__banner:${rate.toFixed(4)}__`;
-        if (!context.statusSystem.hasDef(id)) {
-            context.statusSystem.register({
-                id, name: id, durationSeconds: 4, refreshPolicy: 'refresh',
-                statMods: { critPct: rate * 100, critDamagePct: rate * 100 },
-                behavior: { kind: 'none' },
-            });
-        }
-        return id;
-    }
-
-    /**
-     * 为全场所有存活友军施加护盾光环。
-     *
-     * @param state 战斗运行时快照
-     * @param source 护盾来源施法者
-     * @param ratio 护盾值相对于各友军 maxHp 的比例系数
-     */
-    /**
-     * 为全场所有存活友军施加护盾光环。
-     *
-     * @param state 战斗运行时快照
-     * @param source 护盾来源施法者
-     * @param ratio 护盾值相对于各友军 maxHp 的比例系数
-     */
-    static applyShieldAura(state: ZCSnapshot, source: ZCUnitState, ratio: number): void {
-        const normalized = Math.max(0, Math.min(5, ratio));
-        for (const ally of state.units) {
-            if (ally.owner !== source.owner || ally.battleState === 'dead') continue;
-            ally.shield = Math.max(ally.shield ?? 0, ally.maxHp * normalized);
-        }
-    }
-
-    /**
-     * 为自身施加持续指定秒数的临时护盾。
-     *
-     * 特性与约束：
-     * - 【P1-4 修复】：到期时间采用 Math.max(shieldExpireAt, now + seconds) 计算，
-     *   防止短时间内重复触发技能时意外缩减剩余护盾的持续时间。
-     *
-     * @param state 战斗运行时快照
-     * @param source 护盾施加目标（自身）
-     * @param ratio 护盾值相对于自身 maxHp 的比例系数
-     * @param seconds 护盾持续时长（秒）
-     */
-    static applySelfShield(state: ZCSnapshot, source: ZCUnitState, ratio: number, seconds: number): void {
-        const normalized = Math.max(0, Math.min(5, ratio));
-        if (normalized <= 0) return;
-        source.shield = Math.max(source.shield ?? 0, source.maxHp * normalized);
-        if (seconds > 0) {
-            const nextExpire = state.elapsedSeconds + seconds;
-            source.shieldExpireAt = Math.max(source.shieldExpireAt ?? 0, nextExpire);
-        }
-    }
-
-    /**
-     * 推送自身护盾的视觉表现事件（如金光护盾环绕特效）。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 目标单位状态
-     * @param context 攻击与数值上下文
-     * @param skillId 关联的技能配置 ID
-     * @param skillName 关联的技能名称
-     */
-    /**
-     * 推送自身护盾的视觉表现事件（如金光护盾环绕特效）。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 目标单位状态
-     * @param context 攻击与数值上下文
-     * @param skillId 关联的技能配置 ID
-     * @param skillName 关联的技能名称
-     */
-    static pushSelfShieldVisual(
-        state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext,
-        skillId: number, skillName: string,
-    ): void {
-        const position = context.unitPosition(unit);
-        pushDashGuardVisualEvent(state, unit, position.x, position.y, state.elapsedSeconds, skillId, skillName);
-    }
-
-    /**
-     * 为全场所有存活友军施加持续指定秒数的群体移速提升光环。
-     *
-     * @param state 战斗运行时快照
-     * @param owner 阵营所属（player / enemy）
-     * @param ratio 移速提升比率（0.0 ~ 1.0）
-     * @param durationSeconds 持续时间（秒）
-     * @param context 攻击与数值上下文
-     */
-    /**
-     * 为全场所有存活友军施加持续指定秒数的群体移速提升光环。
-     *
-     * @param state 战斗运行时快照
-     * @param owner 阵营所属（player / enemy）
-     * @param ratio 移速提升比率（0.0 ~ 1.0）
-     * @param durationSeconds 持续时间（秒）
-     * @param context 攻击与数值上下文
-     */
-    static applyMoveSpeedAura(state: ZCSnapshot, owner: ZCOwner, ratio: number,
-        durationSeconds: number, context: IZCAttackResolutionContext): void {
-        const normalized = Math.max(0, Math.min(5, ratio));
-        const id = `__haste:${normalized.toFixed(4)}__`;
-        this.ensureMoveSpeedStatus(context, id, normalized * 100, durationSeconds);
-        for (const ally of state.units) {
-            if (ally.owner !== owner || ally.battleState === 'dead') continue;
-            context.statusSystem.apply(String(ally.id), id, { at: state.elapsedSeconds, durationSeconds });
-        }
-        state.statusEffects = context.statusSystem.exportSnapshot();
-    }
-
-    /**
-     * 战旗技能：随机为己方 N 个存活单位施加暴击战旗增益状态。
-     *
-     * 特性与约束：
-     * - 【GC 优化】：采用 Swap-Pop 算法在 O(1) 时间内从候选池中移除已选中元素，
-     *   彻底替代原 splice(pick, 1) 产生的 O(N) 数组内存搬移和 GC 压力。
-     *
-     * @param state 战斗运行时快照
-     * @param owner 阵营所属
-     * @param rawCount 增益受益单位上限数量
-     * @param rawRate 暴击率与暴击伤害增益比率
-     * @param context 攻击与数值上下文
-     */
-    static applyBannerBuff(state: ZCSnapshot, owner: ZCOwner, rawCount: number,
-        rawRate: number, context: IZCAttackResolutionContext): void {
-        const id = this.ensureBannerStatus(context, rawRate);
-        const candidates = state.units
-            .filter((unit) => unit.owner === owner && unit.battleState !== 'dead')
-            .sort((a, b) => a.id - b.id);
-        const count = Math.min(candidates.length, Math.max(0, Math.round(rawCount)));
-        for (let index = 0; index < count; index += 1) {
-            const lastIdx = candidates.length - 1;
-            const pick = Math.min(lastIdx, Math.floor(context.random() * candidates.length));
-            const target = candidates[pick];
-            candidates[pick] = candidates[lastIdx];
-            candidates.pop();
-            context.statusSystem.apply(String(target.id), id, { at: state.elapsedSeconds, durationSeconds: 4 });
-        }
-        state.statusEffects = context.statusSystem.exportSnapshot();
-    }
-
-    /**
      * 连射导弹（`explodeOnArrival`）飞抵落点后在半径内结算一次性范围伤害。
      *
      * 伤害基数取 `arriveDamage`（出手时计算的面板伤害），逐目标按克制乘数结算，
@@ -2488,5 +2308,20 @@ export class ZCSkillResolutionSystem {
             skillCastLogChanging(`barrage-boom:${projectile.id}`, '施法',
                 `连射导弹在落点引爆：半径 ${radius.toFixed(1)}（世界 px）、命中 ${hit} 人`);
         }
+    }
+
+    /**
+     * 战旗：随机为己方 N 个存活单位施加暴击增益。
+     *
+     * 实现已经整体搬到 `ZCStatusResolutionSystem`（2026-11-25 第 52 批把「挂状态」这一族
+     * 静态方法集中到状态系统，见那边的 `applyBannerBuff`），这里保留同名转发：
+     *
+     * - 战旗这条车道**没有**生产调用点（配表里还没人用），只有
+     *   `tests/zcds-attack-resolution-fixes.test.ts` 那条 GC 用例从旧位置点进来；
+     * - 🔴 别在这里再写第二份实现 —— 两份 swap-pop 一旦分叉，战力就跟着分叉。
+     */
+    static applyBannerBuff(state: ZCSnapshot, owner: ZCOwner, rawCount: number,
+        rawRate: number, context: IZCAttackResolutionContext): void {
+        ZCStatusResolutionSystem.applyBannerBuff(state, owner, rawCount, rawRate, context);
     }
 }

@@ -19,18 +19,18 @@ const FX_DIRECTORY = join(ROOT, 'assets/script/app/zcds/model');
 
 /** 旧实现的手工预热顺序（`buildZCBattleWarmupPaths([],[],[])` 含击杀横栏实测 30 条）。*/
 const EXPECTED_WARMUP = [
-    'ui/game/ZCGameHUD',
-    'ui/game/ZCGameBoard',
-    'ui/game/ZCGameHex',
-    'ui/game/ZCGameUnit',
-    'ui/game/ZCGameEffect',
-    'ui/game/ZCGameWall',
-    'ui/game/ZCGameWallLayer',
-    'ui/game/ZCGameFloatText',
-    'ui/game/ZCGameCardReveal',
-    'ui/game/ZCGameLegendBanner',
-    'ui/game/ZCGameKillBanner',
-    'ui/game/ZCGameDecor',
+    'ui/ZCGameHUD',
+    'ui/ZCGameBoard',
+    'ui/ZCGameHex',
+    'ui/ZCGameUnit',
+    'ui/ZCGameEffect',
+    'ui/ZCGameWall',
+    'ui/ZCGameWallLayer',
+    'ui/ZCGameFloatText',
+    'ui/ZCGameCardReveal',
+    'ui/ZCGameLegendBanner',
+    'ui/ZCGameKillBanner',
+    'ui/ZCGameDecor',
     'units/effects/出生特效/出生特效',
     'units/effects/死亡特效/死亡特效',
     'units/effects/建筑死亡特效/建筑死亡特效',
@@ -38,8 +38,8 @@ const EXPECTED_WARMUP = [
     'units/effects/受击特效/战士受击/战士受击',
     'units/effects/受击特效/法师受击/法师受击',
     'units/effects/受击特效/坦克受击/坦克受击',
-    'ui/game/ZCSpawnSelection',
-    'ui/game/ZCBossPanel',
+    'ui/ZCSpawnSelection',
+    'ui/ZCBossPanel',
     'units/projectiles/镭射飞龙_导弹技能/镭射飞龙_导弹技能',
     'units/projectiles/镭射飞龙_导弹技能命中/镭射飞龙_导弹技能命中',
     'units/projectiles/子弹_新怪物/通用箭矢',
@@ -148,6 +148,15 @@ const PATH_LITERALS = {
     // 因为弹体表搬去了 `ZCLanceFx.ts`，而守卫不允许 `*Fx.ts` 里出现路径字面量。
     // 值与 `splashMissile` **同一条路径**，但语义是两个键（一个是溅射弹、一个是投枪缺省）。
     lanceArrow: 'units/projectiles/子弹_新怪物/通用箭矢',
+    // 2026-11-27 第 59 批：蘑菇族普攻子弹（风炮菇 68013 / 水手菇 68011）。
+    // 四份 prefab 由 `tools/build_mushroom_bullet_fx.py` 生成，结构「根 + offset」，
+    // 尺寸烘在 `offset._lscale`；拖尾只在 `ZC_EFFECT_TRAIL_SPECS`（风炮菇白、水手菇青），不进 prefab。
+    // 都**不进**开战预热：pvpSkill 的 30401 / 30262 两行由 `attackProfile.effectPrefabPath`
+    // 与 `impactEffectPrefabPath` 按阵容收（`ZCVisualResourcePlan`）。
+    windCannonBullet: 'units/projectiles/风炮菇_子弹/风炮菇_子弹',
+    windCannonBulletImpact: 'units/projectiles/风炮菇_子弹命中/风炮菇_子弹命中',
+    sailorBullet: 'units/projectiles/水手菇_子弹/水手菇_子弹',
+    sailorBulletImpact: 'units/projectiles/水手菇_子弹命中/水手菇_子弹命中',
 } as const;
 
 /** 行为键 → 目录给出的路径；与改造前每个 `ZC*Fx` 模块的输出逐项一致。*/
@@ -272,7 +281,9 @@ test('68013 同时带 wind_bolt 与 missile_barrage 时只收四条唯一路径'
 
 test('弹道拖尾与光束数值仍与改造前逐项一致', () => {
     assert.deepEqual(ZC_EFFECT_TRAIL_SPECS[ZC_EFFECT_PATHS.missileBody], {
-        startX: -26, length: 100, rootHalfWidth: 20, tipHalfWidth: 2,
+        //  2026-11-27 第 60 批：只把末端从 2 收到 1.3（屏上 3.2 → 2.08），
+        //  与第 57/59 批那九条「白色三角形」的尖端同一口径；其余逐字不变。
+        startX: -26, length: 100, rootHalfWidth: 20, tipHalfWidth: 1.3,
         slices: 12, color: [255, 255, 255], alpha: 0.62,
     });
     //  2026-11-19 第二轮：用户「三角形拖尾要保留」⇒ 恢复登记；宿主 0.35，本地值 = 屏上 ÷ 0.35。

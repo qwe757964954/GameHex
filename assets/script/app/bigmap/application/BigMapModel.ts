@@ -618,7 +618,7 @@ export class BigMapModel {
 
     /**
      *资源类型 → 背包道具图标路径（`item.icon`）。没配 itemId / 图标为空时是空表，
-     *视图退回 `image/concept/ui/top_*`（与顶栏同一套图）。
+     *视图退回 `image/concept/top_*`（与顶栏同一套图）。
      */
     get resourceIcons(): ReadonlyMap<BigMapResType, string> {
         return this.config.resourceIcons;

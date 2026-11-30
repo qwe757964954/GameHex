@@ -10,6 +10,7 @@
  * 九宫数据由生成器从老端 `.bin` 的 `scale9Grid` 写入 `.meta`，不要手抄。
  */
 import { ART_ROOT, FRAME_ART_ROOT, spriteFramePath, spriteFramePathOf } from '../ArtPaths';
+import { COMMON_SPRITE_TYPE } from '../common/CommonArt';
 import { qualityFrameNameOfLevel } from '../common/QualityFrameArt';
 import { ECelebrationRankSegment } from './CelebrationTable';
 import type { ICelebrationGoodsInfo } from './CelebrationTable';
@@ -122,8 +123,8 @@ export const OS_ART_SLICED = new Set<string>([
 export const OS_ART_TILED = new Set<string>([]);
 
 /** `Sprite.Type.SIMPLE` / `SLICED` 的数值，省得为它 import `cc`。 */
-export const OS_SPRITE_SIMPLE = 0;
-const OS_SPRITE_SLICED = 1;
+export const OS_SPRITE_SIMPLE = COMMON_SPRITE_TYPE.SIMPLE;
+const OS_SPRITE_SLICED = COMMON_SPRITE_TYPE.SLICED;
 
 /**
  * `OS_ART_NAMES` 的 key → `{root, name}`：把值的最后一个 `/` 切开。
@@ -143,11 +144,8 @@ export function osArtRef(key: string): { root: string; name: string } | null {
 // 固定图（OS_ART_NAMES）的装配路径
 // ============================================================
 
-/**
- * 庆典固定图的根（相对 `assets/resources/image/`）。
- * 运行时 load 必须带这个前缀，否则报 `Bundle resources doesn't contain …`，表现是静默留白。
- */
-export const OS_ART_ROOT = ART_ROOT;
+/** 庆典固定图的根（相对 `assets/resources/image/`）。 */
+const OS_ART_ROOT = ART_ROOT;
 
 /**
  * `OS_ART_NAMES` 的 key → `resources.load` 能吃的装配路径（含 `/spriteFrame`）。

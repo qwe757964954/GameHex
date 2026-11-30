@@ -128,10 +128,8 @@ export class NewTreasureRepository {
     }
 
     /**
-     * 道具品质（1..8，查不到给 1）。
-     *
-     * 两张表都有 `quality` 列，但 `IItemRefRow` 只声明了本模块用到的字段 ⇒ 这里按
-     * 结构读（不是 `any` 兜盖：值照样 `Number()` 归一 + 夹到 >=1）。
+     * 道具品质（1..8，查不到给 1）。两张表都有 quality 列，但 IItemRefRow 只声明了用到的字段，
+     * 这里按结构读取并把值归一夹到 >=1。
      */
     private qualityOf(resId: number): number {
         const prop = this.propRows.find((row) => Number(row.resId) === resId);
@@ -141,10 +139,8 @@ export class NewTreasureRepository {
     }
 
     /**
-     * 详情弹窗数据（纯数据，帧由页面加载）。
-     *
-     * 与 `slots` 的区别：那个给宝箱栏（4 格状态），这个给「宝箱详情」弹窗 ——
-     * 多带品质 / 图标路径 / 奖励说明 / 立即打开价格。空槽位返回 `null`。
+     * 详情弹窗数据（纯数据，帧由页面加载）：比 slots 多带品质 / 图标 / 奖励说明 / 立即打开价格。
+     * 空槽位返回 null。
      */
     detailOf(index: number): IChestDetailData | null {
         const info = this.infos.get(index);
@@ -168,10 +164,8 @@ export class NewTreasureRepository {
     }
 
     /**
-     * 奖励说明：把 `cardDropRate` 的每个池按 `itemBoxPro` 摊平成道具行。
-     *
-     * 每条带的概率是**池的概率**（`pro` 百分比），不是池内道具的概率 —— 池内 `pro` 全是 100，
-     * 玩家真正关心的是「这个池 70% 会中」。取满 `CHEST_DETAIL_REWARD_SLOTS` 格为止。
+     * 奖励说明：把 cardDropRate 的每个池按 itemBoxPro 摊平成道具行，取满 CHEST_DETAIL_REWARD_SLOTS 格。
+     * 概率是池的概率（池内 pro 全是 100），玩家关心的是「这个池 70% 会中」。
      */
     private detailRewards(cardBoxId: number): readonly IChestDetailRewardData[] {
         const rates = Array.isArray(this.configs.get(cardBoxId)?.cardDropRate)
@@ -369,10 +363,8 @@ export class NewTreasureRepository {
 }
 
 /**
- * `cardBoxOpenNow` 形如 `10_10` → 货币消耗（第一段）。
- *
- * 表里这两个数是「货币数量_另一段」，策划文档没写第二段是什么；详情弹窗只需要
- * 一颗按钮上的价格，所以取第一段、第二段原样忽略（拿到真实口径再补语义）。
+ * cardBoxOpenNow 形如 `10_10` → 货币消耗（第一段）。
+ * 第二段语义表里没写，详情弹窗只要一颗按钮上的价格，原样忽略。
  */
 function parseFastOpenCost(raw: unknown): number {
     const text = typeof raw === 'string' ? raw : '';

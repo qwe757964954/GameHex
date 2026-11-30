@@ -19,52 +19,52 @@ export function formatText(template: string, ...args: readonly (string | number)
     return formatPlaceholders(template, args, { missing: 'keep', nullish: 'keep' });
 }
 
-/** 两个弹窗的标题（老端都是 `FW.G_W("MAIL_TITLE")`）。 */
-export const MAIL_TITLE = '邮件';
-export const MAIL_DETAIL_TITLE = '邮件';
-
-/** 主界面底部两个大按钮（FGUI `Button title` 原值）。 */
-export const MAIL_BTN_DELETE_ONE_KEY = '一键删除';
-export const MAIL_BTN_TAKE_ONE_KEY = '一键领取';
-
-/** 详情页按钮的两态（FGUI `gearText controller="是否领取" pages="0,1" values="领取|删除"`）。 */
-export const MAIL_BTN_TAKE = '领取';
-export const MAIL_BTN_DELETE = '删除';
-
-/** 收件箱横幅 / 标签行计数（v2）。 */
-export const MAIL_BANNER_SUB_TEMPLATE = '共 {0} 封 · {1} 封可领取';
-export const MAIL_TAG_COUNT_TEMPLATE = '共 {0} 封';
-export const MAIL_UNREAD_TEMPLATE = '未读 {0}';
-
-/** 空态（FGUI `文本_无邮件提示` 原值）。 */
-export const MAIL_EMPTY = '邮箱内没有任何信件';
-
-/**
- * 自动删除提示（FGUI `文本_自动删除提示` 的 `vars="true"` 原文）：
- * `超过{day=0}天未领取或未领取总数超出{count=0}的将会自动删除`
- * ⇒ `{0}` = `mailValid`（40 天）、`{1}` = `maxMailNum`（50），两个都来自 `gameConfig` 表。
- */
-export const MAIL_AUTO_DELETE_TEMPLATE = '超过{0}天未领取或未领取总数超出{1}的将会自动删除';
-
-/** 行内状态文本（FGUI `状态` 的 `gearText`：page=2 →「已领取」，default「已读」）。 */
-export const MAIL_STATE_READ = '已读';
-export const MAIL_STATE_TAKEN = '已领取';
-
-/** 时间文案（老端 `TimeUtil.timeSec2HMSStr15` 的四档）。 */
-export const MAIL_TIME_DAYS = '{0}天前';
-export const MAIL_TIME_HOURS = '{0}小时前';
-export const MAIL_TIME_MINUTES = '{0}分钟前';
-export const MAIL_TIME_JUST_NOW = '刚刚';
-
-/** 一键删除的二次确认（老端 `LayerMail` 里硬编码的 `DialogConfig`）。 */
-export const MAIL_DELETE_CONFIRM = '确定要删除已读邮件吗？';
-export const MAIL_CONFIRM_OK = '确定';
-export const MAIL_CONFIRM_CANCEL = '取消';
-
-/** 提示（老端 `FW.showTip` 的对应键，键名留在注释里便于回溯）。 */
-export const MAIL_TIP_NO_DELETABLE = '没有可删除的邮件'; // MAIL_NO_DELETABLE
-export const MAIL_TIP_TAKE_NONE = '没有可领取的邮件';
-export const MAIL_TIP_TAKE_OK = '领取成功';
-export const MAIL_TIP_DELETE_OK = '删除成功';
-export const MAIL_TIP_REQUEST_FAILED = '操作失败，请稍后再试';
-export const MAIL_TIP_OFFLINE = '网络未连接，操作未生效';
+/** 「邮件」模块全部界面、按钮、模板、确认与提示文案的唯一出口。 */
+export const MAIL_TEXTS = {
+    /** 主弹窗与详情弹窗标题（老端都是 `FW.G_W("MAIL_TITLE")`）。 */
+    title: '邮件',
+    detailTitle: '邮件',
+    /** 主界面与详情页按钮文案。 */
+    buttons: {
+        deleteOneKey: '一键删除',
+        takeOneKey: '一键领取',
+        take: '领取',
+        delete: '删除',
+    },
+    /** 收件箱计数与自动删除提示模板。 */
+    templates: {
+        bannerSub: '共 {0} 封 · {1} 封可领取',
+        tagCount: '共 {0} 封',
+        unread: '未读 {0}',
+        autoDelete: '超过{0}天未领取或未领取总数超出{1}的将会自动删除',
+    },
+    /** 空态（FGUI `文本_无邮件提示` 原值）。 */
+    empty: '邮箱内没有任何信件',
+    /** 行内状态文本（FGUI `状态` 的 `gearText`）。 */
+    state: {
+        read: '已读',
+        taken: '已领取',
+    },
+    /** 时间文案（老端 `TimeUtil.timeSec2HMSStr15` 的四档）。 */
+    time: {
+        days: '{0}天前',
+        hours: '{0}小时前',
+        minutes: '{0}分钟前',
+        justNow: '刚刚',
+    },
+    /** 一键删除的二次确认（老端 `LayerMail` 里硬编码的 `DialogConfig`）。 */
+    deleteConfirm: {
+        content: '确定要删除已读邮件吗？',
+        ok: '确定',
+        cancel: '取消',
+    },
+    /** 提示（老端 `FW.showTip` 的对应键）。 */
+    tips: {
+        noDeletable: '没有可删除的邮件',
+        takeNone: '没有可领取的邮件',
+        takeOk: '领取成功',
+        deleteOk: '删除成功',
+        requestFailed: '操作失败，请稍后再试',
+        offline: '网络未连接，操作未生效',
+    },
+} as const;

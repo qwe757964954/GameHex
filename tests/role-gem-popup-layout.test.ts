@@ -63,6 +63,36 @@ const rectOf = (arr: Obj[], node: Obj) => {
 
 const idOf = (value: any): number => value?.__id__ ?? -1;
 
+test('宝石详情绑定替换子面板及其遮罩、关闭、确认和五个孔位按钮', () => {
+    const arr = load();
+    const root = res(arr, arr[0].data)!;
+    const popup = root._components.map((entry: Obj) => res(arr, entry))
+        .find((entry: Obj | null) => entry && 'socketTiles' in entry);
+    assert.ok(popup);
+    const replaceRoot = res(arr, popup.replaceRoot);
+    assert.equal(replaceRoot?._name, 'ReplaceRoot');
+    assert.equal(replaceRoot?._active, false);
+
+    const panel = res(arr, popup.replacePanel);
+    const panelNode = res(arr, panel?.node);
+    assert.equal(panelNode?._name, 'ReplacePanel');
+    assert.equal(res(arr, panelNode?._parent), replaceRoot);
+    assert.ok(panelNode?._components.some((entry: Obj) => res(arr, entry) === panel));
+
+    const mask = res(arr, popup.replaceMask);
+    assert.equal(res(arr, mask?.node)?._name, 'ReplaceMask');
+    const rows = panel?.rows.map((entry: Obj) => res(arr, entry)) ?? [];
+    assert.equal(rows.length, 5);
+    assert.equal(new Set(rows).size, 5);
+    for (const button of [mask, res(arr, panel?.closeButton), res(arr, panel?.confirmButton),
+        ...rows.map((row: Obj) => res(arr, row.button))]) {
+        assert.equal(button?.__type__, 'cc.Button');
+        assert.equal(button?._transition, 0);
+        assert.equal(button?._target, null);
+        assert.ok(res(arr, button?.node)?._components.some((entry: Obj) => res(arr, entry) === button));
+    }
+});
+
 test('★ 宝石详情按蓝湖稿：316×475 左卡 + 322×460 右五孔位，行内绑定效果 / 空槽 / 镶嵌按钮', () => {
     const arr = load();
     const root = res(arr, arr[0].data);

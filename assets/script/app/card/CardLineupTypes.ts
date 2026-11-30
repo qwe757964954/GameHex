@@ -31,6 +31,14 @@ export { ZC_CARD_RARITIES };
 /** 无 traits 的卡（金矿）与未知 traits 值的兜底职业。 */
 const FALLBACK_CARD_CLASS: ZCCardClass = 'tank';
 
+export interface ZCCardFragmentProgress {
+    readonly owned: number;
+    readonly need: number;
+    readonly maxed: boolean;
+    /** 与升级弹窗共用材料、等级与配置的可升级判定。 */
+    readonly upgradeable: boolean;
+}
+
 /** `traits.attack` 的中文名 → 职业，映射来自表内 `cardUiArtClass.name`。 */
 export function resolveCardClass(card: ZCDeckCard, lineup: ICardLineupCatalog): ZCCardClass {
     return lineup.classOfTrait(card.traits?.attack ?? '') ?? FALLBACK_CARD_CLASS;

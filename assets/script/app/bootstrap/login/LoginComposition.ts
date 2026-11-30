@@ -3,7 +3,6 @@ import { ControllerBase, type IControllerContext } from '../../../framework/cont
 import { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { ProcedurePreloadContext } from '../../../framework/procedure/ProcedureBase';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
-import { VIEW_LIFECYCLE, type IViewLifecycle } from '../../../framework/ui/ViewLifecycle';
 import type { NetworkTransport } from '../../../core/network/NetworkTransport';
 import { FW } from '../../../framework/FW';
 import { LoginController } from '../../login/LoginController';
@@ -31,14 +30,16 @@ export class LoginComposition extends ControllerBase {
     }
     async preload(context: ProcedurePreloadContext): Promise<void> {
         const prefab = await this.resources.assets.load('ui/login/LoginRoot', Prefab, { scope: context.resources });
-        if (context.cancelled || this.isDisposed) return;
+        if (context.cancelled) return;
         this.prefab = prefab;
     }
     mount(): void {
-        if (!this.prefab || this.isDisposed) throw new Error('LoginRoot 尚未预加载');
-        cardRepository.bindHeroSession(null);
+        const prefab = this.prefab;
+        if (!prefab) throw new Error('LoginRoot 没有可挂载的预加载资源');
+        this.prefab = null;
         try {
-            const node = instantiate(this.prefab);
+            cardRepository.bindHeroSession(null);
+            const node = instantiate(prefab);
             this.node = node;
             const page = node.getComponent(LoginPage);
             this.page = page;
@@ -47,13 +48,9 @@ export class LoginComposition extends ControllerBase {
             this.own(() => controller.dispose());
             this.own(() => this.closeServers());
             this.listen(LoginUiEvent.Output, this.onLoginOutput);
-            this.listen(VIEW_LIFECYCLE, (event: IViewLifecycle, source: object) => {
-                if (source !== page) return;
-                if (event.phase === 'ready') void controller.start();
-                else if (event.phase === 'destroyed') this.dispose();
-            });
             node.setPosition(Vec3.ZERO);
             node.setParent(this.host);
+            void controller.start();
         } catch (error) {
             try { this.dispose(); }
             catch (cleanupError) { console.error('[LoginComposition] 初始化失败后的清理失败', cleanupError); }
@@ -147,15 +144,22 @@ export class LoginComposition extends ControllerBase {
 
 function createLoginService(root: LoginRoot): ILoginService {
     return {
-        get servers_() { return root.servers_; }, get selectedServerId_() { return root.selectedServerId_; },
-        get recentServerIds_() { return root.recentServerIds_; }, get protocolReady_() { return root.protocolReady_; },
+        // 状态镜像：LoginRoot 在 bootstrap/login 里整体重新赋值这些字段，写成属性快照会永久停在首次值
+        get servers_() { return root.servers_; },
+        get selectedServerId_() { return root.selectedServerId_; },
+        get recentServerIds_() { return root.recentServerIds_; },
+        get protocolReady_() { return root.protocolReady_; },
         get hasSavedSession_() { return root.hasSavedSession_; },
-        restoreAccount: () => root.restoreAccount(), bootstrap: version => root.bootstrap(version),
-        restoreAgreement: () => root.restoreAgreement(), saveAgreement: agreed => root.saveAgreement(agreed),
-        login: (account, password) => root.login(account, password, GameNet.instance),
-        register: (account, password) => root.register(account, password),
-        loginWithPlatform: () => root.loginWithPlatform(GameNet.instance),
-        setSelectedServer: id => root.setSelectedServer(id), dispose: () => root.dispose(),
+        // 命令转发：方法简写在调用时仍是 root.xxx(...) 成员调用，this 不丢；login/loginWithPlatform 在此注入网络实例，业务根保持按次借用
+        restoreAccount() { return root.restoreAccount(); },
+        bootstrap(version) { return root.bootstrap(version); },
+        restoreAgreement() { return root.restoreAgreement(); },
+        saveAgreement(agreed) { return root.saveAgreement(agreed); },
+        login(account, password) { return root.login(account, password, GameNet.instance); },
+        register(account, password) { return root.register(account, password); },
+        loginWithPlatform() { return root.loginWithPlatform(GameNet.instance); },
+        setSelectedServer(id) { return root.setSelectedServer(id); },
+        dispose() { return root.dispose(); },
     };
 }
 

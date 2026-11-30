@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 活动（每日任务）固定文案。带 `{0}` 模板由调用方 replace。 */
 export const ACTIVITY_TEXTS = {
     /** 标题横幅上的字（FGUI `组件_活动_首页` 里 `n83` 的 text）。 */
@@ -8,13 +10,13 @@ export const ACTIVITY_TEXTS = {
     taskUndone: '未完成',
     /** 可以去做（老端 `按钮_未完成` 的 title 就是「前 往」）。 */
     taskGoto: '前往',
-    taskClaim: '领取',
+    taskClaim: COMMON_TEXTS.claim,
     taskTaken: '已领取',
     /** 进度：`观看3次广告 (161/666)`。 */
     taskProgress: '({0}/{1})',
     empty: '暂无活动配置',
     offline: '未连接游戏服',
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
     /**
      * 老端 `goto` 是一个 `JUMP_TYPE` 枚举值，走 `CtrlJumpView.JumpType`。
      * 本端由 `ActivityJump.gotoActivityTask` 路由到**确实存在**的页面；

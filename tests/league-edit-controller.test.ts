@@ -4,7 +4,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { LeagueEditController } from '../assets/script/app/league/LeagueEditController';
 import { LeagueEditModel } from '../assets/script/app/league/LeagueEditModel';
 import { LeagueEditEvent, type ILeagueEditViewState, type LeagueEditOutput } from '../assets/script/app/league/LeagueEditEvents';
-import { LEAGUE_TIP_FAILED, LEAGUE_TIP_OFFLINE } from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import type { LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
 import { createControllerContext } from './helpers/controller-context';
 
@@ -102,7 +102,7 @@ test('offline, failed and thrown requests retain draft and allow retry', async (
             assert.equal(h.model.content, '初值');
         }
         h.intent('submit'); h.requests[h.requests.length - 1].reject(new Error('network failed')); await flush();
-        assert.deepEqual(h.tips, [LEAGUE_TIP_OFFLINE, LEAGUE_TIP_FAILED, LEAGUE_TIP_FAILED]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.offline, LEAGUE_TEXTS.tip.failed, LEAGUE_TEXTS.tip.failed]);
         assert.equal(h.closed, 0);
         h.intent('submit'); assert.equal(h.requests.length, 4);
         h.requests[3].resolve('ok'); await flush();

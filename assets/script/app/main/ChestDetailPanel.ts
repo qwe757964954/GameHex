@@ -9,12 +9,10 @@ import { formatChestCountdown } from './ChestTypes';
 const { ccclass, property } = _decorator;
 
 /**
- * 「打开」按钮的两种排版（蓝湖设计稿 = **带倒计时的两行态**）：
- * · 有倒计时 → 文案在上（y 取自 prefab，当前 21.5），倒计时胶囊在下；
- * · 无倒计时 → 胶囊隐藏，文案必须回到按钮正中（`openLabelCenterY`），
- *   否则下半截全空、字看着偏上没居中（2026-11-05 实机截图）。
- *
- * x 沿用 prefab 节点现值，代码不再写死。
+ * 「打开」按钮的两种排版（设计稿 = 带倒计时的两行态）：
+ * · 有倒计时 → 文案在上（y 取 prefab），胶囊在下；
+ * · 无倒计时 → 胶囊隐藏，文案回到按钮正中 `openLabelCenterY`，否则下半截空、字看着偏上。
+ * x 用 prefab 现值，代码不写死。
  */
 
 /** 主按钮一次刷新的完整状态：文案 / 倒计时 / 是否加速态 / 可点。 */
@@ -52,8 +50,7 @@ export interface IChestDetailContent {
     readonly openCountdown: string;
     readonly openEnabled: boolean;
     /**
-     * 「加速」态（2026-11-11）：主按钮换**绿色底** + 文案前显示**播放 icon**。
-     * 「解锁」/「开启」仍用 prefab 上的黄色底、不带 icon。
+     * 「加速」态：主按钮换绿底 + 文案前加播放 icon；「解锁」/「开启」仍用 prefab 黄底、不带 icon。
      */
     readonly openSpeedUp: boolean;
     /** 「立即打开」那颗按钮上的银币图标（弹窗自己不解表，页面解析好传进来）。 */
@@ -61,26 +58,16 @@ export interface IChestDetailContent {
 }
 
 /**
- * 「宝箱详情」弹窗 —— 主界面底部宝箱栏点宝箱时弹出（蓝湖「宝箱详情」设计稿）。
+ * 「宝箱详情」弹窗：主界面宝箱栏点宝箱时弹出。
  *
- * 资产：`ui/main/ChestDetailPanel.prefab`（原 `bigmap` 分包的 `BigMapChestDetailPanel`，
- * 2026-10-27 搬到 `resources`：`image/bigmap/auto-atlas.pac` 递归覆盖整棵树，
- * 留在分包等于主界面首屏要拉 16M 图集）。
- *
- * ## 为什么点击不再直接开箱
- *
- * 原来 `MainPage.onChestAction` 点一下就发 activate / fastOpen / open 三条请求之一 ——
- * 玩家看不到箱子里有什么、也不知道马上开要花多少钱。现在点宝箱只弹这个详情，
- * 由弹窗上的两颗按钮发请求（语义与原来一一对应，见 `MainPage`）。
- *
- * ## 弹窗职责
- *
- * 尺寸 / 遮罩 / 点击空白关闭 / 层级全部交给 `PopupManager`（prefab 上 Dim 与根节点挂 `cc.Widget` 四边对齐）。
- * 三颗按钮的意图事件见 `ChestEvents.ts`（语义在那儿写一次，这里不重复）。
+ * 资产 `ui/main/ChestDetailPanel.prefab`（原 `bigmap` 分包，搬到 `resources`：分包图集会递归
+ * 覆盖整棵 auto-atlas 树，留在分包等于首屏多拉 16M）。
+ * 点击宝箱不再直接开箱：玩家先看清内容与立即打开的代价，再由两颗按钮发请求（语义见 `ChestEvents.ts`）。
+ * 尺寸 / 遮罩 / 点空白关闭 / 层级交给 `PopupManager`。
  */
 @ccclass('ChestDetailPanel')
 export class ChestDetailPanel extends PopupBase {
-    /** ⚠️ 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
+    /** 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
     static prefabPath = 'ui/main/ChestDetailPanel';
 
     @property({ type: Sprite, group: '节点引用', tooltip: 'Panel/QualityFrame：品质框' })
@@ -179,9 +166,8 @@ export class ChestDetailPanel extends PopupBase {
 
     /**
      * 全量赋值（幂等）。
-     *
-     * ⚠️ 换箱子时不能靠「再 `open` 一次」刷新 —— `PopupManager.openAsync` 对同类弹窗单实例去重，
-     * 已打开时直接返回现有实例、不重走 `onOpen`。页面拿 `PopupManager.inst.get(...)` 调这里。
+     * 换箱子不能靠「再 `open` 一次」：`PopupManager.openAsync` 对同类弹窗单实例去重，
+     * 已打开时返回现有实例、不重走 `onOpen`；页面拿 `get(...)` 调这里。
      */
     applyContent(content: IChestDetailContent): void {
         this.nameLabel.string = content.name;
@@ -210,12 +196,8 @@ export class ChestDetailPanel extends PopupBase {
     }
 
     /**
-     * 轻量刷新（页面每秒调）。
-     *
-     * 整窗重开（`open`）会重写全部标签并重设兄弟顺序 ⇒ 每秒闪一下；这条只碰主按钮。
-     * 🔴 2026-11-11：`state` 必须随**当前槽位状态**一起传 —— 点「解锁」后槽位从
-     *    `Activate` 变 `SpeedUp`，只刷倒计时的话弹窗会一直停在黄色「解锁」，
-     *    而下方栏位已经是绿色「加速」（用户截图红框）。
+     * 轻量刷新（页面每秒调）：整窗重开要重写全部标签并重设兄弟顺序、每秒闪一下，这条只碰主按钮。
+     * `state` 必须随当前槽位状态一起传 —— 否则点「解锁」后弹窗停在黄色「解锁」，下方栏位已是绿色「加速」。
      */
     updateCountdown(
         remainSeconds: number,
@@ -231,10 +213,8 @@ export class ChestDetailPanel extends PopupBase {
     }
 
     /**
-     * 主按钮**全量赋值**（幂等）：文案 / 底图 / 播放 icon / 倒计时胶囊 / 可点。
-     *
-     * `applyContent`（开窗、换箱）与 `updateCountdown`（每秒、状态变化）都走这一条，
-     * 不再有「只改了倒计时、文案和底图还停在上一态」的半刷新。
+     * 主按钮全量赋值（幂等）：文案 / 底图 / 播放 icon / 胶囊 / 可点。
+     * `applyContent` 与 `updateCountdown` 都走这条，避免半刷新（只改倒计时，文案和底图停在上一态）。
      */
     private applyOpenButton(state: IChestOpenButtonState): void {
         this.openCaption = state.caption;
@@ -248,11 +228,8 @@ export class ChestDetailPanel extends PopupBase {
     }
 
     /**
-     * 加速态把「播放 icon + 文案」拼成一组整体居中；其余态文案回到设计稿的 x=4。
-     * 倒计时胶囊保持原位，不跟着挪。
-     *
-     * 字宽按「字数 × 字号 + 字距」估（CJK 一字符号一号宽），与 `ChestSlotView` 一样
-     * 不去开关 `Overflow` 量真宽 —— 那会把 SHRINK 的框永久改窄。
+     * 加速态把「播放 icon + 文案」拼成一组整体居中；其余态文案回设计稿 x。
+     * 字宽按「字数 × 字号 + 字距」估，与 `ChestSlotView` 一样不开关 `Overflow` 量真宽（会把 SHRINK 框改窄）。
      */
     private layoutOpenLabel(speedUp: boolean): void {
         const labelNode = this.openLabel.node;
@@ -287,8 +264,7 @@ export class ChestDetailPanel extends PopupBase {
         this.openCostLabel.string = text;
         this.openCostRoot.active = hasCountdown;
         this.openLabelY = hasCountdown ? this.openLabelTwoLineY : this.openLabelCenterY;
-        // 两态全量赋值：倒计时一藏，就把「打开」放回按钮正中；下一次 applyContent /
-        // 每秒 updateCountdown 都会重算，幂等，不会累加偏移。
+        // 两态全量赋值：胶囊一藏就把「打开」放回按钮正中；每次刷新都重算，幂等，不累加偏移。
         this.openLabel.node.setPosition(this.openLabelX, this.openLabelY);
     }
 

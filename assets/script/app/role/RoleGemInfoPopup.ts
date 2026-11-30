@@ -87,20 +87,14 @@ export class RoleGemInfoPopup extends PopupBase {
     @property({ type: Label, tooltip: '镶嵌按钮文字' })
     btnOnLabel: Label = null!;
 
-    @property({ type: Node, tooltip: '替换孔位选择面板' })
-    replacePanel: Node = null!;
+    @property({ type: RoleGemReplacePanel, tooltip: '替换孔位选择面板' })
+    replacePanel: RoleGemReplacePanel = null!;
 
-    @property({ type: Node, tooltip: '替换孔位列表根节点' })
-    replaceListRoot: Node = null!;
+    @property({ type: Node, tooltip: '替换面板和遮罩的根节点' })
+    replaceRoot: Node = null!;
 
-    @property({ type: Node, tooltip: '替换面板遮罩' })
-    replaceMask: Node = null!;
-
-    @property({ type: [Button], tooltip: '替换孔位按钮列表（最多5个）' })
-    replaceButtons: Button[] = [];
-
-    @property({ type: [Label], tooltip: '替换孔位文字列表（最多5个）' })
-    replaceLabels: Label[] = [];
+    @property({ type: Button, tooltip: '点击空白关闭替换面板' })
+    replaceMask: Button = null!;
 
     private currentGemId = '';
     private currentGem: IRoleGemEntry | null = null;
@@ -108,7 +102,6 @@ export class RoleGemInfoPopup extends PopupBase {
     private currentPartName = '通用';
     private currentSkillName = '';
     private currentSockets: readonly IRoleGemSocket[] = [];
-    private replaceSockets: readonly IRoleGemSocket[] = [];
     private downBusy = false;
     private refreshRevision = 0;
 
@@ -126,17 +119,22 @@ export class RoleGemInfoPopup extends PopupBase {
             return;
         }
         this.currentGemId = data.gemId;
+        this.downBusy = false;
         this.contentNodes = [this.popBg];
         await this.refresh();
+    }
+
+    protected onClose(): void {
+        this.hideReplacePanel();
     }
 
     private bindEvents(): void {
         this.btnLock.node.on(Button.EventType.CLICK, this.onLockClick, this);
         this.btnOn.node.on(Button.EventType.CLICK, this.onInlayClick, this);
 
-        this.replaceMask.on(Button.EventType.CLICK, () => {
-            this.hideReplacePanel();
-        });
+        this.replaceMask.node.on(Button.EventType.CLICK, this.hideReplacePanel, this);
+        this.replacePanel.closeButton.node.on(Button.EventType.CLICK, this.hideReplacePanel, this);
+        this.replacePanel.confirmButton.node.on(Button.EventType.CLICK, this.onReplaceConfirmClick, this);
     }
 
     public async refresh(): Promise<void> {
@@ -188,7 +186,9 @@ export class RoleGemInfoPopup extends PopupBase {
         if (!gem) return;
 
         this.nameLabel.string = gem.name;
-        this.subLabel.string = `数量：${gem.count}`;
+        // 半角冒号：系统字体（宋体一类）的全角「：」字身靠左、右侧空半格，和数字之间会拉开一大截；
+        // 半角「:」左右留白均匀，视觉上才居中。
+        this.subLabel.string = `数量:${gem.count}`;
         this.effectTitleLabel.string = '宝石效果';
 
         const lines = [gem.desc || '暂无效果说明'];
@@ -280,7 +280,7 @@ export class RoleGemInfoPopup extends PopupBase {
             return;
         }
 
-        void this.showReplacePanel(this.currentSockets);
+        this.showReplacePanel(this.currentSockets);
     }
 
     /** 空槽点击 / 行内镶嵌共用：把当前查看的宝石镶进指定孔位（空槽由服务端落到第一个空位）。 */
@@ -362,46 +362,39 @@ export class RoleGemInfoPopup extends PopupBase {
         }
     }
 
-    /**
-     * 替换时左侧选择已有宝石的孔位，右侧对比当前与替换后的效果。
-     * `RoleGemReplacePanel` 创建实际内容，prefab 内为兼容而保留的替换列表节点保持隐藏。
-     */
-    private async showReplacePanel(sockets: readonly IRoleGemSocket[]): Promise<void> {
+    private showReplacePanel(sockets: readonly IRoleGemSocket[]): void {
         const gem = this.currentGem;
-        const host = this.replacePanel.parent;
-        if (!gem || !host) {
+        if (!gem || !sockets.length) {
             FW.showTip(ROLE_TEXTS.gemInvalid);
             return;
         }
-        this.replaceSockets = sockets;
-        this.replacePanel.active = false;
-        if (this.replaceListRoot) this.replaceListRoot.active = false;
-        host.active = true;
-
-        await RoleGemReplacePanel.open(host, {
-            options: sockets.map((socket, index) => ({
+        this.replacePanel.render({
+            options: sockets.map(socket => ({
                 socket,
                 gem: socket.gemId ? roleRepository.findGem(socket.gemId) : null,
-                slot: index + 1,
             })),
             incoming: gem,
             partName: this.currentPartName,
-            onConfirm: socket => { void this.executeReplace(socket); },
-            onClose: () => this.hideReplacePanel(),
         });
+        this.replaceRoot.active = true;
     }
 
-    /** 关掉整层（遮罩 + 面板）；面板内部状态留在 `RoleGemReplacePanel` 里复用。 */
     private hideReplacePanel(): void {
-        this.replacePanel.active = false;
-        if (this.replaceListRoot) this.replaceListRoot.active = false;
-        const host = this.replacePanel.parent;
-        if (host) host.active = false;
+        this.replaceRoot.active = false;
+        this.replacePanel.clear();
+    }
+
+    private onReplaceConfirmClick(): void {
+        const socket = this.replacePanel.selectedSocket;
+        if (socket) void this.executeReplace(socket);
     }
 
     private async executeReplace(socket: IRoleGemSocket): Promise<void> {
-        if (!this.currentGem || this.downBusy) return;
+        const context = this.popupOpenContext;
+        const gem = this.currentGem;
+        if (!context || context.cancelled || !gem || this.downBusy) return;
         this.downBusy = true;
+        this.replacePanel.setSubmitting(true);
         try {
             const status = await roleRepository.changeGem({
                 kind: 'replace',
@@ -409,21 +402,22 @@ export class RoleGemInfoPopup extends PopupBase {
                     equipId: socket.equipId,
                     page: socket.page,
                     order: socket.order,
-                    id: this.currentGem.gemId,
+                    id: gem.gemId,
                 },
             }, this);
+            if (context.cancelled) return;
 
             if (status === 'ok') {
                 FW.showTip(ROLE_TEXTS.gemChanged);
                 this.playInlaidSound();
                 EventMgr.instance.emit(RoleEvent.GemChanged);
                 this.close();
-            } else if (this.isValid) {
-                // 失败（离线 / 校验不过）：把面板重刷一遍，按钮恢复可点，别停在一个按不动的确认键上
-                void this.showReplacePanel(this.replaceSockets);
             }
         } finally {
-            this.downBusy = false;
+            if (!context.cancelled) {
+                this.downBusy = false;
+                this.replacePanel.setSubmitting(false);
+            }
         }
     }
 

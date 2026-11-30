@@ -20,7 +20,6 @@ test('LoginPage restores optional status binding, emits intents and fully render
             Button: { EventType: { CLICK: 'click' } }, Label, Color: class {},
             EditBox: { InputFlag: { SENSITIVE: 0, PASSWORD: 1 } } };
         if (name.endsWith('/EventMgr')) return { EventMgr };
-        if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE: 'ui:view-lifecycle' };
         if (name === './LoginEvents') return { LoginUiEvent };
         if (name === './ServerSelectItem') return { serverStatusText: () => '流畅' };
         throw new Error(name);
@@ -48,7 +47,6 @@ test('LoginPage restores optional status binding, emits intents and fully render
         assert.equal(page.agreementCheck.active, true);
         page.onToggleAgreement();
         assert.equal(events[events.length - 1].agreed, false);
-        assert.doesNotThrow(() => page.onDestroy());
     } finally { EventMgr.instance.offTarget(owner); }
 });
 

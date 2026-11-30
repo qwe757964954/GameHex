@@ -43,7 +43,7 @@ Cocos Creator 3.8.8 + TypeScript。
 | Controller（C） | 集中接收意图/推送，调用 Model 与仓库，输出展示数据/命令；管理请求、时钟与资源归属 | 堆积领域算法、用节点状态当业务真源 |
 
 事件流：View → Intent → Controller → Model/Repository → Controller → 只读 ViewState / 展示命令 → View。Model 的实例输出由 Controller 订阅，View 不直接修改 Model。
-组合层（bootstrap 的 Composition 或既有 Entry）创建并持有 M/C/V，流程持有组合对象；Page 不创建、保存或释放 Controller/Entry，只报告带作用域的生命周期事件。禁止回调穿透；可用性用 hasXxx/canXxx 数据表达，事件在 onInit/onLoad 绑定，不加“只绑一次”门闩，按钮 handler 不重复判 interactable。
+组合层（bootstrap 的 Composition 或既有 Entry）创建并持有 M/C/V，流程持有组合对象；Page 不创建、保存或释放 Controller/Entry，由组合层统一负责预加载后的挂载、启动和释放；页面只报告实际发生的功能事件。禁止回调穿透；可用性用 hasXxx/canXxx 数据表达，事件在 onInit/onLoad 绑定，不加“只绑一次”门闩，按钮 handler 不重复判 interactable。
 
 ## 通用红线
 

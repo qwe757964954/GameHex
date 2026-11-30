@@ -7,16 +7,7 @@ import {
 } from './LeagueDonateEvents';
 import type { LeagueDonateModel } from './LeagueDonateModel';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
-import {
-    fillLeagueText,
-    LEAGUE_DONATE_CONFIRM,
-    LEAGUE_DONATE_SUCCESS,
-    LEAGUE_TIP_AD_DONATE_LIMIT,
-    LEAGUE_TIP_DONATE_LIMIT,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_NOT_ENOUGH_TEMPLATE,
-    LEAGUE_TIP_OFFLINE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 export interface ILeagueDonateControllerOptions {
     readonly model: LeagueDonateModel;
@@ -84,7 +75,7 @@ export class LeagueDonateController extends ControllerBase {
     private async donateFree(): Promise<void> {
         const { model, repository, ads } = this.options;
         if (!model.freeAvailable) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_AD_DONATE_LIMIT });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.adDonateLimit });
             return;
         }
         if (!this.beginWrite()) return;
@@ -92,7 +83,7 @@ export class LeagueDonateController extends ControllerBase {
             const watched = await ads.play();
             if (this.isDisposed) return;
             if (!watched) {
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
                 return;
             }
             const result = await repository.requestDonate(true, this);
@@ -100,7 +91,7 @@ export class LeagueDonateController extends ControllerBase {
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueDonateController] 广告捐献失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.busy = false;
@@ -118,14 +109,14 @@ export class LeagueDonateController extends ControllerBase {
         const snapshot = model.snapshot;
         if (!snapshot) return;
         if (!snapshot.hasTimes) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_DONATE_LIMIT });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.donateLimit });
             return;
         }
         if (!snapshot.enough) {
-            this.emitOutput({ kind: 'tip', text: fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, model.coinName) });
+            this.emitOutput({ kind: 'tip', text: fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, model.coinName) });
             return;
         }
-        const content = fillLeagueText(LEAGUE_DONATE_CONFIRM, snapshot.config.donateCost);
+        const content = fillLeagueText(LEAGUE_TEXTS.donate.confirm, snapshot.config.donateCost);
         this.emitOutput({ kind: 'confirm', content });
     }
 
@@ -146,7 +137,7 @@ export class LeagueDonateController extends ControllerBase {
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueDonateController] 捐献请求失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.busy = false;
@@ -158,12 +149,12 @@ export class LeagueDonateController extends ControllerBase {
     private async afterWrite(result: ILeagueRewardResult): Promise<void> {
         if (this.isDisposed) return;
         if (result.status === 'ok') {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_DONATE_SUCCESS });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.donate.success });
             if (result.rewards.length > 0) this.emitOutput({ kind: 'reward', goods: result.rewards });
             await this.reload();
             return;
         }
-        this.emitOutput({ kind: 'tip', text: result.status === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED });
+        this.emitOutput({ kind: 'tip', text: result.status === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
     }
 
     /** 防连点：写操作在飞时直接拒掉。 */

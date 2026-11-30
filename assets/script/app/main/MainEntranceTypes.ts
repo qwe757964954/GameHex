@@ -14,7 +14,6 @@ export enum EntranceBelond {
 /** 条目边长。 */
 export const ENTRANCE_ITEM_SIZE = 66;
 
-/** 一个入口条目。 */
 export interface MainEntranceItem {
     readonly refId: number;
     readonly url: string;
@@ -31,20 +30,13 @@ export interface OpenRowLike {
     readonly url?: string;
     readonly preResId?: number;
     readonly visibleCondition?: readonly EntranceCondition[];
-    /**
-     * 红点表达式（策划列）。`"[RDGift]"` 这种；空 = 这个入口没有红点。
-     * 语义与聚合规则见 `app/rd/RdExprResolver.ts`（老端 `SystemObject.GetRDExpr` 的移植）。
-     */
+    /** 红点表达式；空 = 无红点，语义见 `app/rd/RdExprResolver.ts`。 */
     readonly RDExpr?: string;
-    /** 还要把哪些入口的红点一并算进来（`refId` 列表）；见 `RdExprResolver`。 */
+    /** 一并计入红点的其它入口 `refId`。 */
     readonly tlRDResId?: readonly number[];
 }
 
-/**
- * 挑出某一侧入口。
- * 规则：belond 匹配、必须有 icon、isRowVisible 为真（若传）、order 再 refId 升序。
- * 不截断，交给虚拟列表按需渲染。
- */
+/** 挑出某一侧入口：belond 匹配、有 icon、isRowVisible 通过，按 order 再 refId 升序；不截断。 */
 export function collectEntranceItems(
     openRows: readonly OpenRowLike[] | null | undefined,
     belond: EntranceBelond,

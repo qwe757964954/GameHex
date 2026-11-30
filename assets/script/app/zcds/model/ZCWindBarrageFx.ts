@@ -6,7 +6,7 @@
  */
 
 import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS } from './ZCEffectCatalog';
-import { ZC_EFFECT_SCALE, ZC_EFFECT_TUNING } from './ZCEffectTuning';
+import { ZC_EFFECT_TUNING } from './ZCEffectTuning';
 
 /** 风弹 + 命中点留一块持续区域。*/
 export const ZC_WIND_BOLT_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.windBolt;
@@ -19,9 +19,6 @@ export const ZC_WIND_BOLT_PREFAB_PATH = ZC_EFFECT_PATHS.clownDart;
 
 /** 飓风：风法师_龙卷风。*/
 export const ZC_WIND_HURRICANE_PREFAB_PATH = ZC_EFFECT_PATHS.windHurricane;
-
-/** 飓风的接触判定间隔（秒）。*/
-export const ZC_WIND_HURRICANE_TOUCH_SECONDS = ZC_EFFECT_TUNING.hurricaneTouchSeconds;
 
 /** 连射炸弹的落点散布半径（逻辑 px）。*/
 export const ZC_BARRAGE_SCATTER_RADIUS = ZC_EFFECT_TUNING.barrageScatterRadius;
@@ -39,13 +36,19 @@ export const ZC_BARRAGE_FLIGHT_SPEED = ZC_EFFECT_TUNING.barrageFlightSpeed;
 export const ZC_BARRAGE_DEFAULT_INTERVAL = ZC_EFFECT_TUNING.barrageDefaultInterval;
 
 /** 炸弹落地的最短飞行时间（秒）。*/
-export const ZC_BARRAGE_MIN_FLIGHT_SECONDS = ZC_EFFECT_TUNING.barrageMinFlightSeconds;
+const ZC_BARRAGE_MIN_FLIGHT_SECONDS = ZC_EFFECT_TUNING.barrageMinFlightSeconds;
 
 /** 导弹命中爆炸的基准判定半径（逻辑 px）。*/
-export const ZC_BARRAGE_IMPACT_REFERENCE_RADIUS = ZC_EFFECT_TUNING.barrageImpactReferenceRadius;
+const ZC_BARRAGE_IMPACT_REFERENCE_RADIUS = ZC_EFFECT_TUNING.barrageImpactReferenceRadius;
 
-/** 屏上 px = 逻辑 px × 0.76875。*/
-export const ZC_BARRAGE_SCREEN_PER_LOGIC = ZC_EFFECT_SCALE.screenPxPerLogic;
+/**
+ * 爆炸特效的最终尺寸**再乘 0.5**（2026-11-27 第 60 批用户口径「爆炸特效缩小成 50%」）。
+ *
+ * 为什么不直接改 `missileImpact` 在目录里的 `nodeScale`：那张 prefab 是镭射飞龙（68010）
+ * 的导弹命中特效，目录里那条倍率是**全局**口径 —— 同一张图被两条技能按不同判定半径复用，
+ * 只有事件级倍率（`impactEffectScale`）能只改连射导弹这一边；改目录会把镭射飞龙一起缩掉。
+ */
+const ZC_BARRAGE_IMPACT_SCALE_RATIO = 0.5;
 
 const WIND_BARRAGE_BEHAVIOR_KEYS: ReadonlySet<string> = new Set([
     ZC_WIND_BOLT_BEHAVIOR_KEY, ZC_BARRAGE_BEHAVIOR_KEY,
@@ -91,10 +94,13 @@ export function zcWindBarrageEffectPaths(behaviorKey: string | null | undefined)
     return [];
 }
 
-/** 爆炸特效的整体尺寸倍率：让屏上直径等于判定直径。*/
+/**
+ * 爆炸特效的整体尺寸倍率：先让屏上直径等于判定直径，再按 `ZC_BARRAGE_IMPACT_SCALE_RATIO`
+ * 收到 50%（2026-11-27 用户口径）。判据与配表半径无关 —— 表里改 `barrageRadius` 仍然同步缩放。
+ */
 export function zcBarrageImpactScale(logicRadius: number): number {
     if (!Number.isFinite(logicRadius) || logicRadius <= 0) return 1;
-    const scale = logicRadius / ZC_BARRAGE_IMPACT_REFERENCE_RADIUS;
+    const scale = (logicRadius / ZC_BARRAGE_IMPACT_REFERENCE_RADIUS) * ZC_BARRAGE_IMPACT_SCALE_RATIO;
     return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 

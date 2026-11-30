@@ -9,21 +9,10 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { loadLeagueBannerFrames } from './LeagueBannerArt';
-import {
-    LEAGUE_COST_ENOUGH_COLOR,
-    LEAGUE_COST_ENOUGH_STROKE,
-    LEAGUE_COST_ICON_ROOT,
-    LEAGUE_COST_SHORT_COLOR,
-    LEAGUE_COST_SHORT_STROKE,
-} from './LeagueArt';
+import { LEAGUE_POPUP_ART } from './LeagueArt';
 import { LeagueCreateEvent, type ILeagueCreateViewState } from './LeagueCreateEvents';
 import { leagueCreateBannerIndices, type ILeagueCostView } from './LeagueTable';
-import {
-    LEAGUE_CREATE_NAME_PROMPT,
-    LEAGUE_CREATE_QUICK_JOIN,
-    LEAGUE_CREATE_SUBMIT,
-    LEAGUE_CREATE_TITLE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -147,7 +136,7 @@ export class LeagueCreatePage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_CREATE_TITLE;
+        return LEAGUE_TEXTS.create.title;
     }
 
     render(state: ILeagueCreateViewState): void {
@@ -194,11 +183,11 @@ export class LeagueCreatePage extends PopupBase {
         this.costHasLabel.string = cost.hasText;
         this.paintLabel(
             this.costHasLabel,
-            cost.enough ? LEAGUE_COST_ENOUGH_COLOR : LEAGUE_COST_SHORT_COLOR,
-            cost.enough ? LEAGUE_COST_ENOUGH_STROKE : LEAGUE_COST_SHORT_STROKE,
+            cost.enough ? LEAGUE_POPUP_ART.costEnoughColor : LEAGUE_POPUP_ART.costShortColor,
+            cost.enough ? LEAGUE_POPUP_ART.costEnoughStroke : LEAGUE_POPUP_ART.costShortStroke,
         );
         this.costNeedLabel.string = cost.needText;
-        this.paintLabel(this.costNeedLabel, LEAGUE_COST_ENOUGH_COLOR, LEAGUE_COST_ENOUGH_STROKE);
+        this.paintLabel(this.costNeedLabel, LEAGUE_POPUP_ART.costEnoughColor, LEAGUE_POPUP_ART.costEnoughStroke);
         void this.applyCostIcon(cost);
     }
 
@@ -206,7 +195,7 @@ export class LeagueCreatePage extends PopupBase {
     private async applyCostIcon(cost: ILeagueCostView): Promise<void> {
         const sprite = this.costIcon;
         const revision = this.revision;
-        const frame = await loadArt(cost.iconName, cost.iconRoot || LEAGUE_COST_ICON_ROOT);
+        const frame = await loadArt(cost.iconName, cost.iconRoot || LEAGUE_POPUP_ART.costIconRoot);
         if (!this.alive || !sprite.isValid || revision !== this.revision) return;
         if (!frame) {
             // 表里没有图标（或图挂了）：藏掉节点，别留一个空框
@@ -285,11 +274,11 @@ export class LeagueCreatePage extends PopupBase {
      * `getComponentInChildren` 找不到它（会静默空转）⇒ 必须按兄弟名取。
      */
     private applyStaticTexts(): void {
-        setLabelIfEmpty(this.costButton, LEAGUE_CREATE_SUBMIT);
+        setLabelIfEmpty(this.costButton, LEAGUE_TEXTS.create.submit);
         const quickJoinLabel = this.node.getChildByName(QUICK_JOIN_LABEL_NODE) ?? null;
-        setLabelIfEmpty(quickJoinLabel, LEAGUE_CREATE_QUICK_JOIN);
+        setLabelIfEmpty(quickJoinLabel, LEAGUE_TEXTS.create.quickJoin);
         const placeholder = this.nameInput.placeholderLabel;
-        if (placeholder && !placeholder.string) placeholder.string = LEAGUE_CREATE_NAME_PROMPT;
+        if (placeholder && !placeholder.string) placeholder.string = LEAGUE_TEXTS.create.namePrompt;
     }
 
     private onCloseClick(): void {

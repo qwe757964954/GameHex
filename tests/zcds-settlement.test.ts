@@ -264,7 +264,7 @@ test('结算页「查看完整队伍」用冻结的席位统计弹面板，重�
 });
 
 test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内边界按设计稿落位', () => {
-    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/game/GameRunAway.prefab', 'utf8'));
+    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/GameRunAway.prefab', 'utf8'));
     for (const object of prefab) {
         JSON.stringify(object, (key, value) => { if (key === '__id__') assert.ok(value >= 0 && value < prefab.length); return value; });
     }
@@ -286,7 +286,7 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
         assert.equal(list.headerSpacing, 8);
         assert.equal(list.totalCount, 0);
         assert.equal(list.interactive, true, `${name} 必须接管触摸才能上下滑`);
-        const itemMeta = JSON.parse(readFileSync(assetPath('ui/game/RunAwayUnitItem.prefab.meta'), 'utf8'));
+        const itemMeta = JSON.parse(readFileSync(assetPath('ui/RunAwayUnitItem.prefab.meta'), 'utf8'));
         assert.equal(list.itemPrefab.__uuid__, itemMeta.uuid, `${name} 必须复用 RunAwayUnitItem 预制体`);
         const node = nodeOf(list);
         assert.equal(node._name, name);
@@ -345,7 +345,7 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
     assert.equal(title._string, '战斗统计');
     assert.equal(title._fontSize, 24);
 
-    const item = JSON.parse(readFileSync('assets/bundles/battle/ui/game/RunAwayUnitItem.prefab', 'utf8'));
+    const item = JSON.parse(readFileSync('assets/bundles/battle/ui/RunAwayUnitItem.prefab', 'utf8'));
     for (const object of item) {
         JSON.stringify(object, (key, value) => { if (key === '__id__') assert.ok(value >= 0 && value < item.length); return value; });
     }

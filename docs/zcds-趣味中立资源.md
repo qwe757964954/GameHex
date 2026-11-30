@@ -55,15 +55,15 @@ PVP 开战回包提供 `CmdPvpMapInfo` 时，以本局快照为准：`id`、`ver
 
 ## 既往验收记录
 
-地图编辑器预设 `neutral_fun`（“趣味中立资源验收”），同步资源位于 `assets/resources/config/maps/neutral_fun.json`；包含四种固定门、随机门、两处衍生地块、四座传送门、号角和野怪。可作为本地地图配置加载，不替换线上默认地图。
+地图编辑器预设 `neutral_fun`（“趣味中立资源验收”），同步资源位于 `assets/resources/config/maps/neutral_fun.json`；包含四种固定门、随机门、两处衍生地块、四座传送门、号角和野怪。可作为本地地图配置加载，不替换线上默认地图。（2026-11-29 核对：该预设与发布 JSON 已不存在，`tools/map-editor/presets/gamemap/` 与 `assets/resources/config/maps/` 下均无此文件，`copy_maps.py --id neutral_fun` 报“找不到 presets/gamemap/neutral_fun.json”；上句仅作历史记录，不作可加载入口。）
 
-常规随机池的 15 张地图均已投放趣味资源：除已有验收图外，14 张普通地图共补充 100 个点位。11 张双人图各新增 8 个点位（强化门、衍生地块、号角、野怪及 4 座传送门）；3 张多人图各新增 4 个点位，不投放传送门。只增加 `resourcePoints`，保留原有点位、地形、主城与选图权重；源预设通过 `python tools/map-editor/copy_maps.py` 同步到游戏地图资源。
+常规随机池的 15 张地图均已投放趣味资源：除已有验收图外，14 张普通地图共补充 100 个点位。11 张双人图各新增 8 个点位（强化门、衍生地块、号角、野怪及 4 座传送门）；3 张多人图各新增 4 个点位，不投放传送门。只增加 `resourcePoints`，保留原有点位、地形、主城与选图权重；源预设通过 `python tools/map-editor/copy_maps.py` 同步到游戏地图资源。（2026-11-29 核对：此为 2026-11-10 验收时点结论。当前地图池已变为 19 张（新增 PVP4 系列、`standard_3`/`standard_4`、`river_custom_new` 等），实测多张地图不再包含完整趣味类型——如 `river_custom_new` 无趣味类型，`neutral.json`/`neutral_standard.json` 仅剩衍生地块；该投放校验自 2026-11-20 起在[测试基线红清单](agent/测试基线红清单.md) #108 登记为真红，当前口径以红清单为准。）
 
 地图在开局时生成快照，已开始的对局不会动态补点。刷新预览并退出当前对局、重新开局后加载新配置。
 
 行为回归：`npx tsx --test tests/zcds-neutral-features.test.ts tests/zcds-resource-unit-preview.test.ts`。
 
-模型类型检查：`npm run check:zcds`。配表引用检查：`python tools/pvp_card_check.py`。地图源格式检查：`python tools/map-editor/copy_maps.py --id neutral_fun --dry-run`。
+模型类型检查：`npm run check:zcds`。配表引用检查：`python tools/pvp_card_check.py`。地图源格式检查：`python tools/map-editor/copy_maps.py --dry-run`（原 `--id neutral_fun` 参数随验收预设删除而失效，2026-11-29 改为不带 id 的全量校验）。
 
 真实终端画面、操作手感和新增资源专用美术仍需在编辑器/设备中人工验收；模型与视图桩测试不能代替这部分。
 

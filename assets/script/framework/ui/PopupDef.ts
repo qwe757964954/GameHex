@@ -44,6 +44,11 @@ export enum PopupCloseReason {
     Force = 3,
 }
 
+export const PopupEvent = {
+    /** 弹窗栈已更新，source 为本次入栈或出栈的弹窗实例。 */
+    StackChanged: 'popup:stack-changed',
+} as const;
+
 /** 弹窗从创建到关闭的统一生命周期状态。 */
 export enum PopupLifecycleState {
     Closed = 'closed',

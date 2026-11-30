@@ -8,20 +8,18 @@ import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { createControllerContext } from './helpers/controller-context';
 import { loadMatchIcons } from './helpers/sprite-frame-cache';
 
-test('matching page destruction emits lifecycle without accessing destroyed child nodes', () => {
-    const exports: Record<string, any> = {}, events: unknown[] = [];
+test('matching page destruction clears local state without accessing destroyed child nodes', () => {
+    const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/matching/MatchingPage.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText, { exports, require(name: string) {
         if (name === 'cc') return { Component: class {}, _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} } };
-        if (name.endsWith('/EventMgr')) return { EventMgr: { instance: { emit: (_name: string, event: unknown) => events.push(event) } } };
-        if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE: 'lifecycle' };
         return {};
     } });
     const page = new exports.MatchingPage();
     page.waveNodes = [{ node: { set active(_v: boolean) { throw new Error('destroyed'); } } }];
     assert.doesNotThrow(() => page.onDestroy());
-    assert.equal(page.waveNodes.length, 0); assert.equal(events.length, 1);
+    assert.equal(page.waveNodes.length, 0);
 });
 
 function playerFixture(waitForAsset?: (path: string) => boolean) {
@@ -50,11 +48,15 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
             compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
         }).outputText, { exports, require(name: string) {
             if (name === 'cc') return { Component: class { isValid = true; node = { active: true }; }, Vec3: class { set() {} },
+                Color: class { constructor(..._args: number[]) {} },
+                Tween: { stopAllByTarget() {} },
                 _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} } };
             if (name.endsWith('/ArtPaths')) return {
                 ICON_ART_ROOT: 'icons', MATCH_ART_ROOT: 'matching', MATCH_SLOT_BARS: ['bar'],
-                MATCH_SLOT_PILLS: ['pill'], MATCH_CARD_FRAME_ART: { blue: 'frame' },
+                MATCH_SLOT_PILLS: ['pill'], MATCH_SEARCH_BARS: [], MATCH_SLOT_TINTS: [[0, 0, 0]],
+                MATCH_CARD_FRAME_ART: { blue: 'frame' },
             };
+            if (name === './MatchSlots') return { normalizeMatchSlotIndex: () => 0 };
             if (name === './MatchTypes') return MatchTypes;
             return {};
         } });
@@ -67,8 +69,9 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
     const cardList = { count: 0, renderItemFn: (_node: unknown, _index: number) => {},
         refreshList(count: number) { this.count = count; }, scrollToTop() {} };
     Object.assign(item, { barFrame: sprite, powerBg: sprite, trophyBg: sprite, avatar: sprite,
+        searchAvatar: { color: null },
         nameLabel: {}, trophyLabel: {}, powerValueLabel: {}, searchIcon: { node: { position: {} } }, cardList });
-    item.initialize(icons);
+    item.initialize(icons.load);
     item.onLoad();
     return { item, cardList, load, complete, started, scope, paths, icons, get writes() { return writes; } };
 }
@@ -103,7 +106,7 @@ test('信息条把八张卡牌交给虚拟列表，滚到末尾时同一个条�
     assert.deepEqual(h.paths, ['matching/avatar/spriteFrame']);
     const heroes: unknown[] = [];
     const cardSlot = { render(card: MatchTypes.MatchCardData, icons: unknown) {
-        assert.equal(icons, h.icons);
+        assert.equal(icons, h.icons.load);
         heroes.push(card.headIcon);
     } };
     const node = { getComponent() { return cardSlot; } };
@@ -123,7 +126,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     slot.badge = { spriteFrame: null, node: { active: false } };
 
     await Promise.all([
-        slot.render({ id: 'current', rarity: 'blue', headRoot: 'heads', headIcon: 'current', roleIcon: 'role' }, h.icons),
+        slot.render({ id: 'current', rarity: 'blue', headRoot: 'heads', headIcon: 'current', roleIcon: 'role' }, h.icons.load),
         h.item.refresh({ name: '我方', trophy: 0, power: 0, avatarRoot: 'heads', avatarIcon: 'current', cards: [] }),
     ]);
     assert.equal(h.paths.filter(path => path === 'heads/current/spriteFrame').length, 1);
@@ -131,7 +134,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     assert.equal(slot.frame.spriteFrame.assetPath, 'matching/frame/spriteFrame');
     assert.equal(slot.badge.spriteFrame.assetPath, 'icons/role/spriteFrame');
     assert.equal(slot.badge.node.active, true);
-    const last = slot.render({ id: 'last', rarity: 'blue', headRoot: 'heads', headIcon: 'last', roleIcon: '' }, h.icons);
+    const last = slot.render({ id: 'last', rarity: 'blue', headRoot: 'heads', headIcon: 'last', roleIcon: '' }, h.icons.load);
     assert.equal(slot.hero.spriteFrame, null);
     assert.equal(slot.frame.spriteFrame, null);
     assert.equal(slot.badge.spriteFrame, null);
@@ -175,9 +178,9 @@ test('虚拟列表复用卡牌格后，旧图标晚到不能覆盖新卡牌', as
     slot.frame = { spriteFrame: null };
     slot.badge = { spriteFrame: null, node: { active: false } };
     const card = { id: 'old', rarity: 'blue', headRoot: 'heads', headIcon: 'old', roleIcon: '' };
-    const old = slot.render(card, h.icons);
+    const old = slot.render(card, h.icons.load);
     await h.started;
-    await slot.render({ ...card, id: 'next', headIcon: 'next' }, h.icons);
+    await slot.render({ ...card, id: 'next', headIcon: 'next' }, h.icons.load);
     h.complete();
     await old;
     assert.equal(slot.hero.spriteFrame.assetPath, 'heads/next/spriteFrame');
@@ -209,9 +212,7 @@ test('匹配信息条预制体绑定带裁剪的横向虚拟列表和卡牌模�
     }
 });
 
-test('matching ready is emitted from start after child onLoad, never from parent onLoad', () => {
-    const code = readFileSync('assets/script/app/matching/MatchingPage.ts', 'utf8');
-    const onLoad = code.slice(code.indexOf('protected onLoad()'), code.indexOf('protected start()'));
-    assert.doesNotMatch(onLoad, /phase: 'ready'|\.setSearching\(/);
-    assert.match(code, /protected start\(\): void \{ EventMgr\.instance\.emit\(VIEW_LIFECYCLE, \{ phase: 'ready' \}, this\)/);
+test('matching composition starts after mounting the child views and building the cover', () => {
+    const code = readFileSync('assets/script/app/bootstrap/matching/MatchingComposition.ts', 'utf8');
+    assert.match(code, /this\.listen\(MATCHING_EVENTS\.STATE,[^\n]*\)[\s\S]*?node\.setParent\(this\.host\);\s*this\.buildCover[^\n]*\n\s*controller\.start\(\);/);
 });

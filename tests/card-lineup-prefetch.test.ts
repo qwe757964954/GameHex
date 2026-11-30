@@ -22,7 +22,7 @@ function fixture(hasSnapshot = true, cachedHeroes: unknown = null, artConfig: Pr
     ] as ZCDeckCard[];
     const imports: Record<string, unknown> = {
         ControllerBase: { ControllerBase }, MainTabController: { MainTabController }, MainTabHost: { MainTab },
-        MainTabEvents: { MainTabEvent }, ViewLifecycle: { VIEW_LIFECYCLE: 'test:prefetch-lifecycle' },
+        MainTabEvents: { MainTabEvent },
         FormationService: { fetchFormations: () => { requested.push('formations'); return Promise.resolve([]); } },
         CardRepository: { cardRepository: {
             prefetchHeroInfos: () => { if (cachedHeroes === null) requested.push('heroes'); },

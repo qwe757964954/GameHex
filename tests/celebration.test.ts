@@ -76,7 +76,6 @@ import { CL_TEXTS } from '../assets/script/app/celebration/CelebrationTexts';
 import {
     OS_ART_ALL_KEYS,
     OS_ART_NAMES,
-    OS_ART_ROOT,
     OS_ART_SLICED,
     OS_ART_TILED,
     osArtPath,
@@ -409,7 +408,7 @@ test('庆祝 B1｜OS_ART_NAMES 每一张图都在磁盘上（漏一张就是静�
     for (const key of OS_ART_ALL_KEYS) {
         const value = (OS_ART_NAMES as Readonly<Record<string, string>>)[key];
         // ⚠️ 只查 .png 会把 `bg`（os_qd_tongyong.jpg）判成缺图 ⇒ 假红（2026-09-28）
-        if (!artExt(`${OS_ART_ROOT}/${value}`)) missing.push(`${key} → ${value}`);
+        if (!artExt(`${ART_ROOT}/${value}`)) missing.push(`${key} → ${value}`);
     }
     assert.deepEqual(missing, [], '缺图清单');
 });
@@ -429,8 +428,8 @@ test('庆祝 B3｜osArtPath 必须带 image/ 前缀 + /spriteFrame（漏前缀 �
     for (const key of OS_ART_ALL_KEYS) {
         const value = (OS_ART_NAMES as Readonly<Record<string, string>>)[key];
         const path = osArtPath(key);
-        if (path !== `${OS_ART_ROOT}/${value}/spriteFrame`) {
-            bad.push(`${key} → ${path}（应为 ${OS_ART_ROOT}/${value}/spriteFrame）`);
+        if (path !== `${ART_ROOT}/${value}/spriteFrame`) {
+            bad.push(`${key} → ${path}（应为 ${ART_ROOT}/${value}/spriteFrame）`);
             continue;
         }
         // 拼出来的路径必须在 resources 下真的有这张图（png / jpg 都算）
@@ -443,8 +442,8 @@ test('庆祝 B3｜osArtPath 必须带 image/ 前缀 + /spriteFrame（漏前缀 �
 });
 
 test('庆祝 B4｜庆典美术使用项目的 image 根目录', () => {
-    assert.equal(OS_ART_ROOT, 'image');
-    assert.equal(OS_ART_ROOT, ART_ROOT);
+    assert.equal(ART_ROOT, 'image');
+    assert.ok(osArtPath('bg').startsWith(`${ART_ROOT}/`));
 });
 
 // ============================================================

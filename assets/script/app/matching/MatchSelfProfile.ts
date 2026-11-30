@@ -6,8 +6,7 @@ import { applyHeadArt } from '../HeadArtModel';
 import type { MatchProfileLookup } from '../battle/BattleStartModel';
 import { cardRepository } from '../card/CardRepository';
 import { getPlayerDeck } from '../zcds/model/ZCCombatCatalog';
-import { LOCAL_PLAYER } from './MatchPool';
-import { MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './MatchTypes';
+import { LOCAL_PLAYER, MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './MatchTypes';
 
 export interface SelfIdentity {
     readonly roleId: string;

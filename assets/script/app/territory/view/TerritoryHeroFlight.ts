@@ -1,4 +1,4 @@
-import { Node, Sprite, UIOpacity, UITransform, type SpriteFrame } from 'cc';
+import { lerp, Node, Sprite, UIOpacity, UITransform, type SpriteFrame } from 'cc';
 import {
     TERRITORY_HERO_FLIGHT_MAX_COUNT,
     territoryHeroFlightArriveAt,
@@ -163,11 +163,9 @@ export class TerritoryHeroFlight {
             const dy = this.target.y - startY;
             const controlX = startX + dx * 0.3;
             const controlY = startY + Math.abs(dy) * fx.arcRatio;
-            const inv = 1 - fx.progress;
-            const x = inv * inv * startX + 2 * inv * fx.progress * controlX
-                + fx.progress * fx.progress * this.target.x;
-            const y = inv * inv * startY + 2 * inv * fx.progress * controlY
-                + fx.progress * fx.progress * this.target.y;
+            const p = fx.progress;
+            const x = lerp(lerp(startX, controlX, p), lerp(controlX, this.target.x, p), p);
+            const y = lerp(lerp(startY, controlY, p), lerp(controlY, this.target.y, p), p);
             slot.node.setPosition(x, y, 0);
             slot.node.setScale(fx.scale, fx.scale, 1);
             const alpha = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));

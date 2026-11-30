@@ -7,6 +7,7 @@ import { NetworkRequest } from '../../framework/net/NetworkRequest';
 import { ProtoMgr } from '../../framework/net/ProtoMgr';
 import { RequestMsg } from '../../framework/net/RequestMsg';
 import { PopupLayer } from '../../framework/ui/PopupDef';
+import { COMMON_TEXTS } from '../common/CommonTexts';
 import { CommonTips } from '../common/CommonTips';
 import { CacheMgr } from './CacheMgr';
 import { RequestHeartbeat } from './HeartbeatMsg';
@@ -174,9 +175,9 @@ export class GameNet extends ScriptObject {
             closeOnBlank: false,
             allowMultiple: true,
             userData: {
-                title: '提示',
+                title: COMMON_TEXTS.tipsTitle,
                 content: '检测到网络已断开，重新连接!',
-                sureText: '确定',
+                sureText: COMMON_TEXTS.sure,
                 showCancel: false,
                 showClose: false,
                 onSure: () => { void this.reconnectAndLogin(); },

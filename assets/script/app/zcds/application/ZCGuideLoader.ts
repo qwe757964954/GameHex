@@ -21,7 +21,7 @@ export type { IZCGuidePreparedContent };
 export async function loadZCGuide(
     resources: Pick<IControllerResources, 'assets' | 'configs'>,
     scope?: ResourceScope,
-): Promise<IZCGuidePreparedContent> {
+): Promise<IZCGuidePreparedContent<SpriteFrame>> {
     const [entryRows, paramRows] = await Promise.all([
         resources.configs.getTable(ZC_GUIDE_TABLE),
         resources.configs.getTable(ZC_GUIDE_PARAMS_TABLE),
@@ -60,7 +60,7 @@ export class ZCGuideLoader {
         private readonly resources: Pick<IControllerResources, 'assets' | 'configs'>,
     ) {}
 
-    prepare(scope?: ResourceScope): Promise<IZCGuidePreparedContent> {
+    prepare(scope?: ResourceScope): Promise<IZCGuidePreparedContent<SpriteFrame>> {
         return loadZCGuide(this.resources, scope);
     }
 }

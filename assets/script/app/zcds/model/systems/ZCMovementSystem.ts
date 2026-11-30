@@ -104,17 +104,25 @@ export class ZCMovementSystem {
      * 给「圈内追击」用（2026-11-21 第 36 批 舞王舞伴）：它们不跑 `targetHexId` 那套寻路，
      * 也不想因为寻路把 `progress` 写脏；拴绳半径比一格大不了多少，直线过去就够了。
      */
-    advanceTowardPoint(unit: ZCUnitState, x: number, y: number, dt: number, speedScale = 1): void {
+    advanceTowardPoint(
+        unit: ZCUnitState, x: number, y: number, dt: number, speedScale = 1,
+        blockedAt?: (unit: ZCUnitState, x: number, y: number) => boolean,
+    ): 'moving' | 'arrived' | 'blocked' {
         const current = this.position(unit);
         const remaining = distance(current.x, current.y, x, y);
         const step = Math.min(remaining, this.speedOf(unit, speedScale) * dt);
         unit.targetHexId = null;
         unit.progress = 0;
-        if (remaining <= 0 || step <= 0) return;
+        if (remaining <= 0) return 'arrived';
+        if (step <= 0) return 'blocked';
+        const nextX = current.x + (x - current.x) * step / remaining;
+        const nextY = current.y + (y - current.y) * step / remaining;
+        if (blockedAt?.(unit, nextX, nextY)) return 'blocked';
         unit.facingRadians = Math.round(Math.atan2(y - current.y, x - current.x) / (Math.PI / 4)) * (Math.PI / 4);
-        unit.freeX = current.x + (x - current.x) * step / remaining;
-        unit.freeY = current.y + (y - current.y) * step / remaining;
+        unit.freeX = nextX;
+        unit.freeY = nextY;
         this.syncOccupiedHex(unit);
+        return step === remaining ? 'arrived' : 'moving';
     }
 
     /**

@@ -10,7 +10,7 @@ type PrefabObject = Record<string, unknown> & {
     _children?: Array<{ __id__: number }>;
 };
 
-const prefab = JSON.parse(readFileSync(assetPath('ui/game/ZCGameHUD.prefab'), 'utf8')) as PrefabObject[];
+const prefab = JSON.parse(readFileSync(assetPath('ui/ZCGameHUD.prefab'), 'utf8')) as PrefabObject[];
 const nodeNamed = (name: string, parentName?: string): PrefabObject => {
     const node = prefab.find((item) =>
         item.__type__ === 'cc.Node'

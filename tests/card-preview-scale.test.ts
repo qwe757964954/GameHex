@@ -310,7 +310,8 @@ function readRows(name: string): Record<string, unknown>[] {
 }
 
 test('C1 真表：每一行的 prefabSize 都如实进到 ZCDeckCard（留空 = 1）', () => {
-    const rows = readRows('pvpCard');
+    // type=6 的主角行只服务 parseUnits，不进 parseCard；其余卡型才走阵容卡解析。
+    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== 6);
     const mismatched: string[] = [];
     let sized = 0;
     for (const row of rows) {
@@ -330,7 +331,7 @@ test('C1 真表：每一行的 prefabSize 都如实进到 ZCDeckCard（留空 = 
 });
 
 test('C2 真表：这次调的两个值没被回滚（爆锤莲王 1.5 / 魔术师 0.85）', () => {
-    const rows = readRows('pvpCard');
+    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== 6);
     const byId = new Map(rows.map((row) => [String(row.id), row]));
     const lily = byId.get('68027');
     const magician = byId.get('68034');
@@ -366,7 +367,7 @@ test('C2b 真表：大威天芦（68025）在基准上放大 20%（1 → 1.2）'
 test('C3 两端同口径：阵卡与战场单位读的是同一列的同一个值', () => {
     // 阵容页（`parseCard.prefabSize`）与对局（`ZCUnitDefinition.prefabSize`）必须一致 ——
     // 不一致的表现是「同一张卡在站台上和在战场里大小不同」，而且两边各自看着都合理。
-    const rows = readRows('pvpCard');
+    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== 6);
     const drifted: string[] = [];
     for (const row of rows) {
         const card = parseCardCatalogRow(row);

@@ -21,7 +21,7 @@ const hudSource = readFileSync('assets/script/app/zcds/view/ZCGameHUDView.ts', '
 const preparedSource = readFileSync('assets/script/app/zcds/application/ZCGamePreparedResources.ts', 'utf8');
 const loaderSource = readFileSync('assets/script/app/zcds/application/ZCGameLoader.ts', 'utf8');
 const panelMeta = JSON.parse(readFileSync('assets/script/app/zcds/view/ZCHudBossPanel.ts.meta', 'utf8'));
-const prefabText = readFileSync(assetPath('ui/game/ZCBossPanel.prefab'), 'utf8');
+const prefabText = readFileSync(assetPath('ui/ZCBossPanel.prefab'), 'utf8');
 const objects: any[] = JSON.parse(prefabText);
 
 const CID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

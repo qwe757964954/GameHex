@@ -8,7 +8,7 @@ import { CARD_HEAD_ART_ROOT } from '../assets/script/app/ArtPaths';
 import { loadViews } from './helpers/zcds-view-fixtures';
 import { assetPath } from './helpers/asset-paths';
 
-const PREFAB_PATH = assetPath('ui/game/ZCGameLegendBanner.prefab');
+const PREFAB_PATH = assetPath('ui/ZCGameLegendBanner.prefab');
 
 test('野怪击杀横幅展示获胜者、野怪名称与援军结果，复用后恢复普通金卡标题', () => {
     const { load, FakeNode } = loadViews();

@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 按 `territoryCloudDissolveFrame` 逐帧采样「云消散」姿态，供 `preview_cloud_dissolve.py` 合成预览图。
  *

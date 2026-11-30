@@ -70,6 +70,7 @@ import type {
     ISevenDayTaskRow,
 } from '../assets/script/app/sevenDay/SevenDayTable';
 import { SEVEN_DAY_TEXTS } from '../assets/script/app/sevenDay/SevenDayTexts';
+import { SevenDayBoxSlot, SevenDayDay } from '../assets/script/app/sevenDay/SevenDayTypes';
 import { SEVEN_DAY_ART_ROOT } from '../assets/script/app/ArtPaths';
 import {
     QUALITY_FRAME_NAMES,
@@ -1522,45 +1523,88 @@ test('长屏适配：页头贴顶、积分区贴底，Panel 与 RowView 由 pref
     assertWidget('RowView', 21, { top: 392, bottom: 243, horizontalCenter: 0 });
 });
 
-test('点空白关闭：内容区只认 5 个**交互**节点（全屏美术/底板算空白），否则整屏都算内容 ⇒ 点哪儿都不关', () => {
+test('点空白关闭：内容区是 prefab 上的 `contentNodes`（代码不回填），且只认 5 个交互节点', () => {
     const source = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
 
-    // 必须真的在 onInit 里绑（PopupBase 的 `_internalOpen` 是 onInit → _bindBlankClose，顺序有保证）
-    assert.match(source, /this\.bindBlankContent\(\);/, 'onInit 里没绑内容区');
-    assert.match(source, /private bindBlankContent\(\): void \{/);
+    // 数据归 prefab：代码里既不该有「手工拼内容区」的方法，也不该有赋值
+    // （后者会盖掉 Inspector 的配置，表现为「prefab 上改了没反应」）。
+    assert.equal(/bindBlankContent/.test(source), false, '还在手工拼内容区 —— 应配到 prefab 的 contentNodes 上');
+    assert.equal(/this\.contentNodes\s*=/.test(source), false, '页面在代码里改 contentNodes，prefab 上的配置会被它盖掉');
 
-    // 判据 = 显式给「交互节点」，而不是留空让 PopupBase 自动取「全部激活的直接子节点」
-    assert.match(
-        source,
-        /this\.closeButton, this\.dayBar, this\.tabBar, this\.rowList\.node, this\.boxBar/,
-        '内容区没按「交互节点」列（少一个就会把对应控件那一片算成空白，点它误关）',
-    );
-    assert.match(source, /this\.contentNodes = \[this\.closeButton, this\.dayBar, this\.tabBar, this\.rowList\.node, this\.boxBar\];/, '算了却没用上');
-
-    // ⚠️ 反例 1：内容区被清空 ⇒ PopupBase 退回「全部直接子节点」⇒ BgTop(720×484) + Panel(720×1145)
-    //    两根全屏底图都算内容 ⇒ 整屏都是内容 ⇒ 点空白永不关闭（用户报的就是这个）。
-    assert.equal(
-        /this\.contentNodes\s*=\s*\[\s*\]/.test(source),
-        false,
-        '内容区被清空了 ⇒ 又会退回「点哪儿都不关」',
-    );
-    // ⚠️ 反例 2：不能把全屏装饰底图塞进内容区。
-    assert.equal(
-        /this\.contentNodes\s*=\s*\[[^\]]*(BgTop|BgDeco|TitleArt|panel)/.test(source),
-        false,
-        '把全屏装饰底图当成内容区了 ⇒ 点它不关',
-    );
-
-    // 顺带钉住 prefab 侧：现在（工具写不了 nodeArray，见 bindBlankContent 注释）必须是空，
-    // 将来若改成 Inspector 配置，也**只许**列交互节点、不许出现那几张全屏美术。
+    // 判据 = prefab 上显式给「交互节点」（留空会让 PopupBase 退回「全部激活的直接子节点」）。
+    // ⚠️ 少一个 ⇒ 那个控件所在区域被当空白，点它误关；
+    // ⚠️ 多一个全屏美术（BgTop / BgDeco / TitleArt / Panel）⇒ 整屏都算内容，点哪儿都不关。
+    // 两条都在下面一次钉死：必须**恰好**是这 5 个，顺序也锁住。
     const pageCid = scriptCid('assets/script/app/sevenDay/SevenDayPage.ts');
     const page = PREFAB.find((entry) => entry && entry.__type__ === pageCid) as
         | { contentNodes?: Array<{ __id__: number }> }
         | undefined;
+    assert.ok(page, 'prefab 根节点上找不到 SevenDayPage 组件');
     const names = (page?.contentNodes ?? []).map((ref) => String(PREFAB[ref.__id__]?._name));
-    for (const bad of ['BgTop', 'BgDeco', 'TitleArt', 'Panel']) {
-        assert.equal(names.includes(bad), false, `prefab 的 contentNodes 里不该出现全屏美术 ${bad}`);
+    assert.deepEqual(
+        names,
+        ['CloseBtn', 'DayBar', 'TabBar', 'RowView', 'BoxBar'],
+        'prefab 的 contentNodes 必须恰好是这 5 个交互节点',
+    );
+});
+
+test('天球 / 宝箱的身份写在 prefab 的枚举上（不从节点顺序或坐标反推）', () => {
+    const nodeNameOf = (entry: Record<string, unknown>): string => {
+        const ref = entry.node as { __id__: number };
+        return String(PREFAB[ref.__id__]?._name);
+    };
+    const entriesOf = (tsPath: string): Array<Record<string, unknown>> => {
+        const cid = scriptCid(tsPath);
+        return PREFAB.filter((entry) => entry && entry.__type__ === cid) as Array<Record<string, unknown>>;
+    };
+
+    // 天数：Day1..Day7 各带自己的 day。`day` 等于类默认值（Day1 = 1）时编辑器可能不序列化，
+    // 缺失按默认值补 —— 这与运行时行为一致，判据仍然是「节点名 ↔ 值」逐个对齐。
+    const days = entriesOf('assets/script/app/sevenDay/SevenDayDayTab.ts');
+    assert.equal(days.length, 7, `天数按钮应有 7 个，实际 ${days.length}`);
+    for (const entry of days) {
+        const name = nodeNameOf(entry);
+        const day = (entry.day as number | undefined) ?? SevenDayDay.Day1;
+        assert.equal(
+            `Day${day}`,
+            name,
+            `${name} 的 day 配成了 ${day} —— 身份与节点名必须一致，否则点 A 天切到 B 天（且不报错）`,
+        );
     }
+
+    // 宝箱：Box1..Box5 的 slot 必须是 0..4（= 表里 boxes 的下标）。
+    const boxes = entriesOf('assets/script/app/sevenDay/SevenDayPointBox.ts');
+    assert.equal(boxes.length, 5, `宝箱应有 5 个，实际 ${boxes.length}`);
+    for (const entry of boxes) {
+        const name = nodeNameOf(entry);
+        const slot = (entry.slot as number | undefined) ?? SevenDayBoxSlot.First;
+        assert.equal(
+            `Box${slot + 1}`,
+            name,
+            `${name} 的 slot 配成了 ${slot} —— 档位与节点名必须一致，否则领错档（且不报错）`,
+        );
+    }
+
+    // 宿主侧：三组 item 靠 `@property` 数组绑定（不是运行时 `getComponentsInChildren` 扫子树）。
+    // 数组漏配/少配 ⇒ 那组控件整块不铺且零报错，所以数量与顺序都按 prefab 契约钉死。
+    const pageSource = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
+    for (const decl of ['dayTabs: SevenDayDayTab[] = [];', 'pageTabs: SevenDayPageTab[] = [];', 'boxes: SevenDayPointBox[] = [];']) {
+        assert.ok(pageSource.includes(decl), `SevenDayPage 少了 @property 数组：${decl}`);
+    }
+    assert.equal(/getComponentsInChildren\(SevenDay/.test(pageSource), false, '又回到「扫子树取 item」的写法了');
+
+    const pageCid = scriptCid('assets/script/app/sevenDay/SevenDayPage.ts');
+    const page = PREFAB.find((entry) => entry && entry.__type__ === pageCid) as
+        | { dayTabs?: Array<{ __id__: number }>; pageTabs?: Array<{ __id__: number }>; boxes?: Array<{ __id__: number }> }
+        | undefined;
+    const boundNodes = (refs?: Array<{ __id__: number }>): string[] =>
+        (refs ?? []).map((ref) => {
+            const comp = PREFAB[ref.__id__] as { node: { __id__: number } };
+            return String(PREFAB[comp.node.__id__]?._name);
+        });
+    assert.deepEqual(boundNodes(page?.dayTabs), ['Day1', 'Day2', 'Day3', 'Day4', 'Day5', 'Day6', 'Day7'], 'dayTabs 没按 Day1..Day7 绑满');
+    assert.deepEqual(boundNodes(page?.pageTabs), ['Tab1', 'Tab2', 'Tab3'], 'pageTabs 没按 Tab1..Tab3 绑满');
+    assert.deepEqual(boundNodes(page?.boxes), ['Box1', 'Box2', 'Box3', 'Box4', 'Box5'], 'boxes 没按 Box1..Box5 绑满');
 });
 
 test('prefab 生成器同步红点与长屏布局配置（重生成不能回退）', () => {

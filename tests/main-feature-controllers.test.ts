@@ -9,7 +9,9 @@ import { RoleEvent, type RoleOutput } from '../assets/script/app/role/RoleEvents
 import { LeagueTabController } from '../assets/script/app/league/LeagueTabController';
 import { LeagueTabEvent, type LeagueTabOutput } from '../assets/script/app/league/LeagueTabEvents';
 import { CardLineupController } from '../assets/script/app/card/CardLineupController';
-import { CardLineupEvent, CardLineupUiEvent, type CardLineupOutput } from '../assets/script/app/card/CardLineupEvents';
+import { CardLineupEvent, CardLineupUiEvent, type CardLineupOutput, type ICardLineupRender } from '../assets/script/app/card/CardLineupEvents';
+import { ZCCardType, type ZCDeckCard } from '../assets/script/app/card/CardLineupTypes';
+import { evaluateUpgrade, type ZCUpgradeStatus } from '../assets/script/app/card/CardUpgradeCost';
 import type { CardLineupData } from '../assets/script/app/card/CardRepository';
 import { createControllerContext } from './helpers/controller-context';
 
@@ -103,13 +105,85 @@ test('hero snapshot publishes before authority and only latest refresh survives;
     const controller = new CardLineupController(createControllerContext(), {
         autoLoadDecks: true,
         fallbackLevel: 3,
-        repository: { loadArtConfig: async () => cardArtConfig, loadLineupSnapshot: () => snapshot, loadLineup: () => { const gate = deferred<CardLineupData>(); requests.push(gate); return gate.promise; } },
+        repository: {
+            loadArtConfig: async () => cardArtConfig,
+            loadLineupSnapshot: () => snapshot,
+            loadUpgradeStatus: async () => assert.fail('空目录无需读取升级状态'),
+            loadLineup: () => {
+                const gate = deferred<CardLineupData>();
+                requests.push(gate);
+                return gate.promise;
+            },
+        },
     });
     controller.start(); EventMgr.instance.emit(CardLineupEvent.DeckSaved);
     requests[1].resolve(authority); await tick(); requests[0].resolve(snapshot); await tick();
     assert.deepEqual(seen, [snapshot, authority]);
     controller.dispose(); EventMgr.instance.emit(CardLineupEvent.DeckSaved); assert.equal(requests.length, 2);
     EventMgr.instance.offTarget(observer);
+});
+
+test('卡库进度备齐后按同一轮阵容排序再发布，新刷新或销毁丢弃旧结果', async () => {
+    const deployed: ZCDeckCard = { id: '1', name: '上阵', type: ZCCardType.Barracks, rarity: 'green' };
+    const mine: ZCDeckCard = { id: '2', name: '金矿', type: ZCCardType.Mine, rarity: 'green' };
+    const locked: ZCDeckCard = { ...deployed, id: '3', name: '未拥有' };
+    const snapshot = { ...lineupData(true), deck: [deployed] };
+    const authority = { ...snapshot, deck: [mine, deployed], catalog: [locked, mine, deployed] };
+    const status = (id: string, level: number): ZCUpgradeStatus => ({
+        ...evaluateUpgrade(new Map(), id, level, () => 0),
+        configured: true,
+        requirements: [
+            { key: 'exp', itemId: '16000', name: '', owned: 5, need: 10, enough: false },
+            { key: 'card', itemId: id, name: '', owned: 1, need: 2, enough: false },
+        ],
+    });
+
+    for (const exit of ['refresh', 'dispose'] as const) {
+        const pending = deferred<ZCUpgradeStatus>();
+        const seen: ICardLineupRender[] = [];
+        const requested: Array<[string, number]> = [];
+        const observer = {};
+        let level = 1;
+        const controller = new CardLineupController(createControllerContext(), {
+            autoLoadDecks: true,
+            fallbackLevel: 3,
+            repository: {
+                loadArtConfig: async () => cardArtConfig,
+                loadLineupSnapshot: () => snapshot,
+                loadLineup: async () => ({ ...authority, heroLevels: new Map([[deployed.id, level]]) }),
+                loadUpgradeStatus: async (id, level) => {
+                    requested.push([id, level]);
+                    return id === deployed.id && level === 1 ? pending.promise : status(id, level);
+                },
+            },
+        });
+        EventMgr.instance.on(CardLineupUiEvent.Render, (event: ICardLineupRender) => { seen.push(event); }, observer);
+        try {
+            controller.start();
+            assert.deepEqual(seen, [{ data: snapshot, pool: null }]);
+            await tick();
+            assert.deepEqual(requested, [[locked.id, 0], [mine.id, 0], [deployed.id, 1]]);
+            assert.equal(seen.length, 1);
+            if (exit === 'refresh') {
+                level = 2;
+                await controller.refresh();
+                assert.equal(seen[1]?.data.heroLevels.get(deployed.id), 2);
+                assert.deepEqual(seen[1]?.pool?.cards, [deployed, locked, mine]);
+                assert.deepEqual(seen[1]?.pool?.deployedIds, new Set([deployed.id]));
+                assert.deepEqual(seen[1]?.pool?.fragments.get(mine.id), {
+                    owned: 1, need: 2, maxed: false, upgradeable: false,
+                });
+            } else {
+                controller.dispose();
+            }
+            pending.resolve(status(deployed.id, 1));
+            await tick();
+            assert.equal(seen.length, exit === 'refresh' ? 2 : 1);
+        } finally {
+            EventMgr.instance.offTarget(observer);
+            controller.dispose();
+        }
+    }
 });
 
 test('hero upgrade immediately updates reopening level while authoritative refresh is pending', () => {
@@ -119,6 +193,7 @@ test('hero upgrade immediately updates reopening level while authoritative refre
         fallbackLevel: 3,
         repository: {
             loadArtConfig: async () => cardArtConfig,
+            loadUpgradeStatus: async () => assert.fail('空目录无需读取升级状态'),
             loadLineupSnapshot: () => ({ ...lineupData(true), heroLevels: new Map([['101', 3]]) }),
             loadLineup: () => new Promise(() => {}),
         },
@@ -145,6 +220,7 @@ test('冷配置就绪后先发布完整快照；迟到快照不能覆盖权威�
             autoLoadDecks: true, fallbackLevel: 1,
             repository: {
                 loadArtConfig: () => art.promise.then(value => { ready = true; return value; }),
+                loadUpgradeStatus: async () => assert.fail('空目录无需读取升级状态'),
                 loadLineupSnapshot: () => ready ? snapshot : null,
                 loadLineup: () => live.promise,
             },

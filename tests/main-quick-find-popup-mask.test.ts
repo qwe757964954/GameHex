@@ -114,7 +114,6 @@ function loadPage(): new () => any {
     const stub = (id: string): any => {
         if (id === 'cc') return cc;
         if (id.endsWith('/EventMgr')) return { EventMgr: { instance: { on() {}, emit() {}, offTarget() {} } } };
-        if (id.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE: 'ui:view-lifecycle' };
         if (id.endsWith('/PopupManager')) return { PopupManager: { inst: { get: () => null, count: 0 } } };
         if (id.endsWith('/NewTreasureRepository')) return {
             NewTreasureRepository: class { slots: unknown[] = []; dispose() {} load() { return Promise.resolve('ok'); } },

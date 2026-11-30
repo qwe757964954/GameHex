@@ -1,11 +1,12 @@
 /**
- * 未解锁云的摆放、挡云间隔、云洞缩放与消散时间轴（纯函数，零 cc）。
+ * 未解锁云的摆放、挡云间隔、云洞缩放与消散时间轴（纯函数采样）。
  *
  * 待机用 `cloud_body_0` 与 `cloud_shadow_0` 两张同画布图，运行时不切 rect；
  * 解锁时按四段消散：整朵膨胀、裂壳、碎块炸开上飘、淡出。
  * 遮挡采用地块轮廓外扩 15px 的反向遮罩，云洞不裁剪，仅略微缩小。
  */
 
+import { easing } from 'cc';
 import {
     HEX_GRID_FACE_HEIGHT,
     HEX_GRID_FACE_WIDTH,
@@ -150,11 +151,11 @@ export function territoryCloudDollyZoom(seconds: number): number {
     const total = territoryCloudDollyTotalSeconds();
     if (!(seconds > 0) || !(seconds < total)) return 0;
     if (seconds < TERRITORY_CLOUD_DOLLY_OUT_SECONDS) {
-        return easeOut(seconds / TERRITORY_CLOUD_DOLLY_OUT_SECONDS);
+        return easing.quadOut(clamp01(seconds / TERRITORY_CLOUD_DOLLY_OUT_SECONDS));
     }
     const backAt = TERRITORY_CLOUD_DOLLY_OUT_SECONDS + TERRITORY_CLOUD_DOLLY_FADE_SECONDS;
     if (seconds < backAt) return 1;
-    return 1 - easeOut((seconds - backAt) / TERRITORY_CLOUD_DOLLY_IN_SECONDS);
+    return 1 - easing.quadOut(clamp01((seconds - backAt) / TERRITORY_CLOUD_DOLLY_IN_SECONDS));
 }
 
 /**
@@ -206,7 +207,7 @@ export function territoryCloudFillOpacity(
     if (!(seconds > 0)) return 1;
     if (total <= 0) return 0;
     if (!(seconds < total)) return 0;
-    return 1 - easeOut(seconds / total);
+    return 1 - easing.quadOut(clamp01(seconds / total));
 }
 
 // ============================================================
@@ -470,12 +471,6 @@ export interface ITerritoryCloudDissolveFrame {
     readonly shadowOpacity: number;
 }
 
-/** 缓出（快起慢收）：`x ∈ [0,1]`。消散的缩放 / 上飘都走它 —— "快速变小"靠的就是前段陡。 */
-function easeOut(x: number): number {
-    const value = clamp01(x);
-    return 1 - (1 - value) * (1 - value);
-}
-
 /**
  * 消散进度 → 这一帧的姿态（帧号 / 不透明度 / 缩放 / 上飘）；`null` = 已经散尽（该把云收掉了）。
  *
@@ -516,7 +511,7 @@ export function territoryCloudDissolveFrame(
     const t = seconds / total;
     // ① 炸一下：整朵云只放大、不换帧、不上飘（影子跟着一起，还没到分家的阶段）。
     if (t < intact) {
-        const grow = 1 + (punch - 1) * easeOut(t / intact);
+        const grow = 1 + (punch - 1) * easing.quadOut(clamp01(t / intact));
         return { index: -1, opacity: 1, scale: grow, liftY: 0, shadowScale: grow, shadowOpacity: 1 };
     }
     const fade = 1 - clamp01((t - TERRITORY_CLOUD_DISSOLVE_HOLD) / (1 - TERRITORY_CLOUD_DISSOLVE_HOLD));
@@ -526,13 +521,13 @@ export function territoryCloudDissolveFrame(
     const pivot = fragment > 0 && fragment < 1 ? fragment : 0.5;
     // 壳先收（②"变小"）、碎块再炸出去（③"散开"）：两段都用缓出（前段陡），接缝处严格连续。
     const scale = burst < pivot
-        ? punch + (crush - punch) * easeOut(burst / pivot)
-        : crush + (burstScale - crush) * easeOut((burst - pivot) / (1 - pivot));
+        ? punch + (crush - punch) * easing.quadOut(clamp01(burst / pivot))
+        : crush + (burstScale - crush) * easing.quadOut(clamp01((burst - pivot) / (1 - pivot)));
     // 影子：裂开段跟云体同缩放（同一朵云），碎块段**反着收**（云升空了，投影只会更小）；
     // 透明度另有一条更早的曲线（{@link TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE}）。
     const shadowScale = burst < pivot
         ? scale
-        : crush + (TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE - crush) * easeOut((burst - pivot) / (1 - pivot));
+        : crush + (TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE - crush) * easing.quadOut(clamp01((burst - pivot) / (1 - pivot)));
     const shadowGone = TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE;
     const shadowFade = shadowGone > TERRITORY_CLOUD_DISSOLVE_HOLD
         ? 1 - clamp01((t - TERRITORY_CLOUD_DISSOLVE_HOLD) / (shadowGone - TERRITORY_CLOUD_DISSOLVE_HOLD))
@@ -541,7 +536,7 @@ export function territoryCloudDissolveFrame(
         index,
         opacity: fade,
         scale,
-        liftY: TERRITORY_CLOUD_DISSOLVE_LIFT_PX * easeOut(burst),
+        liftY: TERRITORY_CLOUD_DISSOLVE_LIFT_PX * easing.quadOut(clamp01(burst)),
         shadowScale,
         shadowOpacity: shadowFade,
     };

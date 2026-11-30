@@ -104,7 +104,7 @@ for panel in DATA:
     panel_h = PANEL_HEAD + len(ROWS) * (ROW_H + ROW_GAP) + 16
     d.rounded_rectangle([28, y, W - 24, y + panel_h], radius=14, fill=PANEL)
 
-    head = f"{panel['label']}　{total:.1f}s"
+    head = f"{panel['tier']}　{total:.1f}s"
     d.text((44, y + 9), head, font=F_PANEL, fill=INK)
     x_head = 44 + d.textlength(head, font=F_PANEL) + 16
     d.text((x_head, y + 15), NOTES[panel['tier']], font=F_TINY, fill=MUTED)

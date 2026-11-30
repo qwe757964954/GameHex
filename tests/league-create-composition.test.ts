@@ -82,17 +82,21 @@ function pageImports(): Record<string, unknown> {
         VScrollView: { VirtualScrollView: class {} },
         CardLineupIcons: { loadArt: async () => null },
         LeagueArt: {
-            LEAGUE_ART_ROOT: '', LEAGUE_COST_ICON_ROOT: '',
-            LEAGUE_COST_ENOUGH_COLOR: [0, 0, 0], LEAGUE_COST_ENOUGH_STROKE: [0, 0, 0],
-            LEAGUE_COST_SHORT_COLOR: [0, 0, 0], LEAGUE_COST_SHORT_STROKE: [0, 0, 0],
+            LEAGUE_MAIN_ART: { bannerColorCount: 8 },
+            LEAGUE_POPUP_ART: {
+                costIconRoot: '',
+                costEnoughColor: [0, 0, 0], costEnoughStroke: [0, 0, 0],
+                costShortColor: [0, 0, 0], costShortStroke: [0, 0, 0],
+            },
             leagueBannerArt: () => '',
         },
         LeagueBannerArt: { loadLeagueBannerFrames: async () => new Array(8).fill(null) },
         LeagueCreateEvents: { LeagueCreateEvent },
         LeagueTable: { leagueCreateBannerIndices: () => [0, 1, 2, 3, 4, 5, 6, 7] },
         LeagueTexts: {
-            LEAGUE_CREATE_NAME_PROMPT: 'prompt', LEAGUE_CREATE_QUICK_JOIN: 'quick',
-            LEAGUE_CREATE_SUBMIT: 'submit', LEAGUE_CREATE_TITLE: 'title',
+            LEAGUE_TEXTS: {
+                create: { namePrompt: 'prompt', quickJoin: 'quick', submit: 'submit', title: 'title' },
+            },
         },
     };
 }

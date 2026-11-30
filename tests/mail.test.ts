@@ -81,21 +81,7 @@ import {
     splitMailLines,
 } from '../assets/script/app/mail/MailTable';
 import {
-    MAIL_AUTO_DELETE_TEMPLATE,
-    MAIL_BTN_DELETE,
-    MAIL_BTN_DELETE_ONE_KEY,
-    MAIL_BTN_TAKE,
-    MAIL_BTN_TAKE_ONE_KEY,
-    MAIL_DELETE_CONFIRM,
-    MAIL_DETAIL_TITLE,
-    MAIL_EMPTY,
-    MAIL_STATE_READ as MAIL_STATE_READ_TEXT,
-    MAIL_STATE_TAKEN as MAIL_STATE_TAKEN_TEXT,
-    MAIL_TIME_DAYS,
-    MAIL_TIME_HOURS,
-    MAIL_TIME_JUST_NOW,
-    MAIL_TIME_MINUTES,
-    MAIL_TITLE,
+    MAIL_TEXTS,
     formatText,
 } from '../assets/script/app/mail/MailTexts';
 import { assetPath } from './helpers/asset-paths';
@@ -114,11 +100,11 @@ const LIST_CID = '544earF5qRLB4JTuTnSr11+';
  * `mailTimeText` 一旦和文案表分叉（各写一套），A10 / E4 立刻红。
  */
 const ROW_TEXTS = {
-    readText: MAIL_STATE_READ_TEXT,
-    timeDays: MAIL_TIME_DAYS,
-    timeHours: MAIL_TIME_HOURS,
-    timeMinutes: MAIL_TIME_MINUTES,
-    timeJustNow: MAIL_TIME_JUST_NOW,
+    readText: MAIL_TEXTS.state.read,
+    timeDays: MAIL_TEXTS.time.days,
+    timeHours: MAIL_TEXTS.time.hours,
+    timeMinutes: MAIL_TEXTS.time.minutes,
+    timeJustNow: MAIL_TEXTS.time.justNow,
 };
 
 // ============================================================
@@ -329,7 +315,7 @@ test('A12 ⚠️ `gameConfig` 现值就是 50 / 40 —— 与 FGUI 文案「超�
     const config = parseMailConfig(rows);
     assert.equal(config.validDays, 40);
     assert.equal(config.maxNum, 50);
-    assert.equal(formatText(MAIL_AUTO_DELETE_TEMPLATE, ...autoDeleteArgs(config)),
+    assert.equal(formatText(MAIL_TEXTS.templates.autoDelete, ...autoDeleteArgs(config)),
         '超过40天未领取或未领取总数超出50的将会自动删除');
 });
 
@@ -377,8 +363,8 @@ test('A16 ⚠️ `normalizeMailDetail`：`id` 归一化 + 奖励来自 `cmdGoods
 });
 
 test('A17 `detailButtonText`：没领 ⇒ 领取；已领 ⇒ 删除（FGUI `gearText controller="是否领取"`）', () => {
-    assert.equal(detailButtonText(false, MAIL_BTN_TAKE, MAIL_BTN_DELETE), MAIL_BTN_TAKE);
-    assert.equal(detailButtonText(true, MAIL_BTN_TAKE, MAIL_BTN_DELETE), MAIL_BTN_DELETE);
+    assert.equal(detailButtonText(false, MAIL_TEXTS.buttons.take, MAIL_TEXTS.buttons.delete), MAIL_TEXTS.buttons.take);
+    assert.equal(detailButtonText(true, MAIL_TEXTS.buttons.take, MAIL_TEXTS.buttons.delete), MAIL_TEXTS.buttons.delete);
 });
 
 test('A18 `buildMailRowView`：标题 / 时间 / 状态一起给出（三态两处显隐都对）', () => {
@@ -386,7 +372,7 @@ test('A18 `buildMailRowView`：标题 / 时间 / 状态一起给出（三态两�
     const unread = buildMailRowView(row({ id: '1', title: 'T', sendTime: now - 30_000 }), ROW_TEXTS, now);
     assert.equal(unread.id, '1');
     assert.equal(unread.title, 'T');
-    assert.equal(unread.timeText, MAIL_TIME_JUST_NOW);
+    assert.equal(unread.timeText, MAIL_TEXTS.time.justNow);
     assert.equal(unread.state, MAIL_STATE_UNREAD);
     assert.equal(unread.stateText, '', '未读：不给状态文本');
     assert.equal(mailStateTextVisible(unread.state), false);
@@ -394,7 +380,7 @@ test('A18 `buildMailRowView`：标题 / 时间 / 状态一起给出（三态两�
 
     const read = buildMailRowView(row({ id: '2', read: true, sendTime: now - 30_000 }), ROW_TEXTS, now);
     assert.equal(read.state, MAIL_STATE_READ);
-    assert.equal(read.stateText, MAIL_STATE_READ_TEXT);
+    assert.equal(read.stateText, MAIL_TEXTS.state.read);
     assert.equal(mailStateTextVisible(read.state), true);
     assert.equal(mailStampVisible(read.state), false);
 
@@ -920,7 +906,7 @@ test('D8 回调里**按 index 现取**行数据（禁闭包捕获本趟入参 �
 test('D9 文案全在 `MailTexts`，页面不造字符串（自动删除提示走模板 + 表值）', () => {
     const main = src('MailPage.ts');
     assert.ok(main.includes("from './MailTexts'"));
-    assert.ok(main.includes('MAIL_AUTO_DELETE_TEMPLATE'), '自动删除提示必须用模板');
+    assert.ok(main.includes('MAIL_TEXTS.templates.autoDelete'), '自动删除提示必须用模板');
     assert.ok(main.includes('formatText'), '模板必须过 formatText');
     assert.equal(/['"][\u4e00-\u9fa5]{2,}['"]/.test(main.replace(/\/\*\*?[\s\S]*?\*\//g, '').split('from \'./MailTexts\'')[0]), false,
         '页面头部之外不许出现中文字面量');
@@ -995,23 +981,31 @@ test('D14 判定与美术 / 文案分层：`MailTable` 不 import `cc` / `MailAr
 
 test('E1 文案表键齐全（值不许空串）', () => {
     for (const [name, value] of Object.entries({
-        MAIL_TITLE, MAIL_DETAIL_TITLE, MAIL_BTN_DELETE_ONE_KEY, MAIL_BTN_TAKE_ONE_KEY,
-        MAIL_BTN_TAKE, MAIL_BTN_DELETE, MAIL_EMPTY, MAIL_AUTO_DELETE_TEMPLATE,
-        MAIL_STATE_READ_TEXT, MAIL_STATE_TAKEN_TEXT, MAIL_DELETE_CONFIRM,
+        title: MAIL_TEXTS.title,
+        detailTitle: MAIL_TEXTS.detailTitle,
+        deleteOneKey: MAIL_TEXTS.buttons.deleteOneKey,
+        takeOneKey: MAIL_TEXTS.buttons.takeOneKey,
+        take: MAIL_TEXTS.buttons.take,
+        delete: MAIL_TEXTS.buttons.delete,
+        empty: MAIL_TEXTS.empty,
+        autoDelete: MAIL_TEXTS.templates.autoDelete,
+        read: MAIL_TEXTS.state.read,
+        taken: MAIL_TEXTS.state.taken,
+        deleteConfirm: MAIL_TEXTS.deleteConfirm.content,
     })) {
         assert.ok(typeof value === 'string' && value.length > 0, `${name} 是空文案`);
     }
     // 与截图文案一致
-    assert.equal(MAIL_TITLE, '邮件');
-    assert.equal(MAIL_EMPTY, '邮箱内没有任何信件');
-    assert.equal(MAIL_BTN_DELETE_ONE_KEY, '一键删除');
-    assert.equal(MAIL_BTN_TAKE_ONE_KEY, '一键领取');
-    assert.equal(MAIL_DELETE_CONFIRM, '确定要删除已读邮件吗？');
+    assert.equal(MAIL_TEXTS.title, '邮件');
+    assert.equal(MAIL_TEXTS.empty, '邮箱内没有任何信件');
+    assert.equal(MAIL_TEXTS.buttons.deleteOneKey, '一键删除');
+    assert.equal(MAIL_TEXTS.buttons.takeOneKey, '一键领取');
+    assert.equal(MAIL_TEXTS.deleteConfirm.content, '确定要删除已读邮件吗？');
 });
 
 test('E2 ⚠️ 自动删除提示带 `{0}`/`{1}` 两个占位（少一个就是「文案里没有数字」）', () => {
-    assert.ok(MAIL_AUTO_DELETE_TEMPLATE.includes('{0}'));
-    assert.ok(MAIL_AUTO_DELETE_TEMPLATE.includes('{1}'));
+    assert.ok(MAIL_TEXTS.templates.autoDelete.includes('{0}'));
+    assert.ok(MAIL_TEXTS.templates.autoDelete.includes('{1}'));
 });
 
 test('E3 `formatText`：顺序替换、缺参原样保留（一眼看出漏传）', () => {
@@ -1024,9 +1018,9 @@ test('E3 `formatText`：顺序替换、缺参原样保留（一眼看出漏传�
 
 test('E4 四档时间文案与 `mailTimeText` 拼出的结果一致（不是各写一套）', () => {
     const now = new Date(2026, 8, 23, 10, 0, 0, 0).getTime();
-    assert.equal(mailTimeText(now - 30_000, now, ROW_TEXTS), MAIL_TIME_JUST_NOW);
-    assert.equal(mailTimeText(now - 3 * 60_000, now, ROW_TEXTS), formatText(MAIL_TIME_MINUTES, 3));
-    assert.equal(mailTimeText(new Date(2026, 8, 23, 8, 0, 0, 0).getTime(), now, ROW_TEXTS), formatText(MAIL_TIME_HOURS, 2));
+    assert.equal(mailTimeText(now - 30_000, now, ROW_TEXTS), MAIL_TEXTS.time.justNow);
+    assert.equal(mailTimeText(now - 3 * 60_000, now, ROW_TEXTS), formatText(MAIL_TEXTS.time.minutes, 3));
+    assert.equal(mailTimeText(new Date(2026, 8, 23, 8, 0, 0, 0).getTime(), now, ROW_TEXTS), formatText(MAIL_TEXTS.time.hours, 2));
     // ⚠️ 3 个自然日前（总 82 小时）⇒ `3天前`（见 A10 那条的推导）
-    assert.equal(mailTimeText(new Date(2026, 8, 20, 12, 0, 0, 0).getTime(), now, ROW_TEXTS), formatText(MAIL_TIME_DAYS, 3));
+    assert.equal(mailTimeText(new Date(2026, 8, 20, 12, 0, 0, 0).getTime(), now, ROW_TEXTS), formatText(MAIL_TEXTS.time.days, 3));
 });

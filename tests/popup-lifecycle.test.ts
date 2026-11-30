@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import * as PopupDef from '../assets/script/framework/ui/PopupDef';
 import { PopupCompositionHost } from '../assets/script/framework/ui/PopupCompositionHost';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
@@ -14,6 +15,7 @@ function loadModule(path: string, dependencies: Record<string, unknown>): any {
         exports: {} as any,
         console,
         require: (name: string) => {
+            if (name.endsWith('/EventMgr')) return { EventMgr };
             if (name.endsWith('/PopupCompositionHost')) return { PopupCompositionHost };
             if (name.endsWith('/ResourceScope')) return { ResourceScope };
             if (name.endsWith('/AssetService')) return { scopeAssetService };
@@ -245,6 +247,8 @@ test('PopupManager 默认合并同类打开，打开中关闭后仍可重新打�
     let created = 0;
     const callbackOwners = { removeCallerListener() {} };
     let boundOwners: unknown;
+    let openStarted = 0;
+    let closeFinished = 0;
     class HangingPopup {
         static prefabPath = 'ui/test/HangingPopup';
         popupLayer = PopupDef.PopupLayer.NORMAL;
@@ -253,9 +257,9 @@ test('PopupManager 默认合并同类打开，打开中关闭后仍可重新打�
         private finishOpen!: () => void;
         private readonly openGate = new Promise<void>((resolve) => { this.finishOpen = resolve; });
 
-        _internalOpen(): Promise<void> { return this.openGate; }
+        _internalOpen(): Promise<void> { openStarted++; return this.openGate; }
         _bindCallbackOwners(owners: unknown): void { boundOwners = owners; }
-        _internalClose(): void { this.finishOpen(); }
+        _internalClose(): void { closeFinished++; this.finishOpen(); }
         _internalReleaseResources(): void {}
         _internalDepthChanged(): void {}
         _internalCover(): void {}
@@ -279,6 +283,12 @@ test('PopupManager 默认合并同类打开，打开中关闭后仍可重新打�
         },
     }, callbackOwners);
 
+    const listener = {};
+    const changes: Array<{ popup: object; inStack: boolean; openStarted: number; closeFinished: number }> = [];
+    EventMgr.instance.on(PopupDef.PopupEvent.StackChanged, (_, popup) => {
+        changes.push({ popup, inStack: manager.openedPopups.includes(popup), openStarted, closeFinished });
+    }, listener);
+
     const first = manager.openAsync(HangingPopup);
     const duplicated = manager.openAsync(HangingPopup);
     assert.equal(first, duplicated, '加载中的重复打开应返回同一个任务');
@@ -300,6 +310,13 @@ test('PopupManager 默认合并同类打开，打开中关闭后仍可重新打�
     assert.equal(created, 2, '关闭后再次打开应创建新实例');
     manager.close(secondPopup!);
     assert.equal(await reopened, null);
+    EventMgr.instance.offTarget(listener);
+    assert.deepEqual(changes, [
+        { popup: firstPopup, inStack: true, openStarted: 0, closeFinished: 0 },
+        { popup: firstPopup, inStack: false, openStarted: 1, closeFinished: 1 },
+        { popup: secondPopup, inStack: true, openStarted: 1, closeFinished: 1 },
+        { popup: secondPopup, inStack: false, openStarted: 2, closeFinished: 2 },
+    ]);
     assert.deepEqual(loadedPaths, [HangingPopup.prefabPath, HangingPopup.prefabPath]);
     manager.onDestroy();
     assert.equal(releasedAssets, 2, '管理器销毁时释放其持有的 prefab 资源引用');

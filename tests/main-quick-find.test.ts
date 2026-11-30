@@ -1,4 +1,3 @@
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { MainTab } from '../assets/script/app/main/MainTabModel';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { componentControllerModule } from './helpers/controller-context';
@@ -34,7 +33,12 @@ function loadComponent<T>(name: string, imports: Record<string, unknown>): new (
             module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
         },
     }).outputText;
-    runInNewContext(code, { exports, require: (id: string) => id.endsWith('/EventMgr') ? { EventMgr } : id.endsWith('/ViewLifecycle') ? { VIEW_LIFECYCLE } : id.endsWith('/ComponentController') ? componentControllerModule() : imports[id] ?? {} });
+    runInNewContext(code, { exports, require(id: string) {
+        if (id.endsWith('/EventMgr')) return { EventMgr };
+        if (id.endsWith('/TerritoryEvents')) return mvcEvents;
+        if (id.endsWith('/ComponentController')) return componentControllerModule();
+        return imports[id] ?? {};
+    } });
     assert.ok(exports[name]);
     return exports[name];
 }
@@ -290,6 +294,35 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
     EventMgr.instance.emit(mvcEvents.TerritoryUiEvent.Intent, { intent: { kind: 'focusLevel' } });
     assert.equal(calls.length, 2);
     EventMgr.instance.offTarget(owner);
+});
+
+test('cached territory can present before MainPage.start and still start the HUD intro once', () => {
+    const calls: string[] = [];
+    const Page = loadComponent<MainPage>('MainPage', {
+        cc,
+        './ChestTypes': chestTypes,
+        './NewTreasureRepository': { NewTreasureRepository: class {} },
+        './MainEntranceVisible': { EMPTY_ENTRANCE_PLAYER_STATE },
+        './MainHudIntro': {
+            prepareMainHudIntro() { calls.push('prepare'); },
+            playMainHudIntro() { calls.push('play'); },
+        },
+    });
+    const page = new Page();
+    Object.assign(page, {
+        hasTerritoryMap: true,
+        territoryMap: {},
+        startButton: {},
+        chestBar: { setOpen() {} },
+        renderChests() {},
+        maskQuickFindForPopup() {},
+        loadTreasureQueue() {},
+    });
+    const hooks = page as unknown as { onTerritoryPresented(payload: undefined, source: object): void };
+    hooks.onTerritoryPresented(undefined, page.territoryMap);
+    assert.deepEqual(calls, []);
+    page.start();
+    assert.deepEqual(calls, ['play']);
 });
 
 test('composition connects quick find availability before mounting the page', () => {

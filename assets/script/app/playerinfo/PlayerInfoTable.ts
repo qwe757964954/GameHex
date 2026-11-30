@@ -1,14 +1,8 @@
 /**
- * 个人信息五弹窗 + 设置面板的**判定与格式化**（纯函数、零 `cc`）。
+ * 个人信息五弹窗 + 设置面板的判定与格式化（纯函数、零 `cc`）。
  *
- * 拆出这一层的理由与 `MainTaskTable` / `ItemDetailTable` 一致（规则 78）：
- * 判定逻辑一旦写在带 `cc` 的 import 链上，Node 用例就 `Cannot find module 'cc'` **静默失效**，
- * 整块逻辑永久脱离回归网。
- *
- * 老端对应实现：
- *   `LayerRenameUI.checkText` / `checkSensitiveName`（名字过滤与校验）
- *   `LayerPlayerInfoUI.UpdateView`（等级 / UID / 区服 / 经验进度）
- *   `LayerChangeHeadUI.CheckHasHead`（头像解锁判定）
+ * 判定逻辑放在这里而不是页面里，才能直接在 Node 用例里 import —— 一旦挂在带 `cc` 的
+ * import 链上，Node 用例会静默失效。
  */
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 
@@ -17,15 +11,13 @@ import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 // ============================================================
 
 /**
- * 昵称允许的字符集 —— 与老端 `LayerRenameUI.checkText` 的**同一条正则**：
- * `/[^A-Za-z0-9_\-\u4e00-\u9fa5]+/g`（中英文、数字、下划线、连字符，其余全删）。
+ * 昵称允许的字符集：中英文、数字、下划线、连字符，其余全部删除。
  *
- * ⚠️ 老端是**静默删除**（`text.replace(...)` 后再 `setText` 回去）；本工程沿用同一口径
- * （不弹错、直接抹掉非法字符），只在旁边给一句说明文案。
+ * 非法字符直接抹掉（不弹错），旁边另给一句说明文案。
  */
 const NAME_ILLEGAL_PATTERN = /[^A-Za-z0-9_\-\u4e00-\u9fa5]+/g;
 
-/** 按老端正则过滤昵称输入。空输入 → `''`。 */
+/** 按上述规则过滤昵称输入。空输入 → `''`。 */
 export function sanitizePlayerName(raw: unknown): string {
     if (typeof raw !== 'string' || raw.length === 0) return '';
     return raw.replace(NAME_ILLEGAL_PATTERN, '');
@@ -35,16 +27,14 @@ export function sanitizePlayerName(raw: unknown): string {
 export const RenameInputState = {
     /** 通过，可以往下走「敏感词 → 发请求」。 */
     Ok: 'ok',
-    /** 过滤后为空 ⇒ `LayerRename_2`。 */
+    /** 过滤后为空。 */
     Empty: 'empty',
-    /** 与当前名相同 ⇒ `LayerRename_3`。 */
+    /** 与当前名相同。 */
     Unchanged: 'unchanged',
 } as const;
 export type RenameInputStateValue = typeof RenameInputState[keyof typeof RenameInputState];
 
-/**
- * 判定改名输入。**先过滤再判** —— 老端 `按钮_免费` 的回调里也是先 `checkText` 再比空。
- */
+/** 判定改名输入。先过滤再判空 / 未改。 */
 export function checkRenameInput(raw: unknown, currentName: unknown): RenameInputStateValue {
     const name = sanitizePlayerName(raw);
     if (!name) return RenameInputState.Empty;
@@ -54,25 +44,16 @@ export function checkRenameInput(raw: unknown, currentName: unknown): RenameInpu
 }
 
 // ============================================================
-// 兑换码
-// ============================================================
-
-// ============================================================
 // 个人信息展示
 // ============================================================
 
-/** 等级文案。老端 `GetLevel()` 有「取不到给 1」的兜底。 */
+/** 等级文案；取不到按 1。 */
 export function formatLevel(level: unknown): string {
     const n = Number(level);
     return String(Number.isFinite(n) && n > 0 ? Math.floor(n) : 1);
 }
 
-/**
- * UID 文案。
- *
- * ⚠️ `roleId` 是 `uint64` ⇒ 运行时是 **Long**，必须走 `toIdString` 那套（规则 23）——
- * 但那是 `cc` 层的事；本函数只吃**已经转好的字符串或数字**，不再做类型判断之外的加工。
- */
+/** UID 文案；只接受已经转好的字符串或数字。 */
 export function formatUid(roleId: unknown): string {
     if (roleId === null || roleId === undefined) return '';
     if (typeof roleId === 'string') return roleId;
@@ -80,7 +61,7 @@ export function formatUid(roleId: unknown): string {
     return Number.isFinite(n) ? String(n) : '';
 }
 
-/** 区服名（服务端表里读不到就是空串，不显示 `undefined`）。 */
+/** 区服名；取不到给空串，不显示 `undefined`。 */
 export function formatServer(serverName: unknown): string {
     return typeof serverName === 'string' ? serverName : '';
 }
@@ -88,15 +69,12 @@ export function formatServer(serverName: unknown): string {
 /**
  * 等级表 `level` 行 → 升到下一级所需经验。
  *
- * 老端 `VORole.GetExpMax()` 先 `IsMaxLevel()` 判满级（满级返回 0），再取
- * `GetLevel() + 1` 那一级的经验。
- *
  * @param nextLevelRow `level` 表里 `lv === 当前等级 + 1` 的那一行（取不到传 `null`）
  * @returns 下一级所需经验；取不到 `0`
  */
 export function resolveExpMax(nextLevelRow: Record<string, unknown> | null | undefined): number {
     if (!nextLevelRow) return 0;
-    // `level` 表的经验列在老端叫 `exp`（与 `CmdRole.exp` 同名），另有 `roleExp` 之类的备用列名。
+    // 经验列可能叫 `exp`，也可能是 `roleExp` / `needExp`。
     for (const key of ['exp', 'roleExp', 'needExp']) {
         const v = Number(nextLevelRow[key]);
         if (Number.isFinite(v) && v > 0) return v;
@@ -105,10 +83,9 @@ export function resolveExpMax(nextLevelRow: Record<string, unknown> | null | und
 }
 
 /**
- * 经验条进度文案（`123/456`）。与 `MainTaskTable.progressTextOf` 同款口径。
+ * 经验条进度文案（`123/456`）。
  *
- * ⚠️ 满级 / 表读不到 ⇒ `max = 0` ⇒ 进度条按 `max = 1, value = 0` 画（老端同样
- * `pr.max = expMax || 1`），文案给 `0/0` 而不是 `NaN`。
+ * 满级 / 表读不到 ⇒ `max = 0` ⇒ 进度条按 0 画，文案给 `0/0` 而不是 `NaN`。
  */
 export function formatExpRatio(exp: unknown, expMax: unknown): string {
     const cur = clampNonNegative(exp);
@@ -121,7 +98,7 @@ function clampNonNegative(v: unknown): number {
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-/** `cc.ProgressBar` 的进度值（0..1）。`max <= 0` ⇒ 0。 */
+/** 进度值（0..1）。`max <= 0` ⇒ 0。 */
 export function expProgressOf(exp: unknown, expMax: unknown): number {
     const cur = clampNonNegative(exp);
     const max = clampNonNegative(expMax);
@@ -133,14 +110,11 @@ export function expProgressOf(exp: unknown, expMax: unknown): number {
 // 更换头像
 // ============================================================
 
-/** 平台头像（微信 / 抖音）在头像列表里的哨兵 id（老端 `id == 0` 分支）。 */
+/** 平台头像（微信 / 抖音）在头像列表里的哨兵 id。 */
 export const PLATFORM_HEAD_ID = 0;
 
 /**
- * 头像是否已解锁。
- *
- * 老端 `LayerChangeHeadUI.CheckHasHead(img)`：
- *   `img == 0` ⇒ `true`（平台头像恒可选）；否则在背包的 `touxiang` 类道具里找 `resId`。
+ * 头像是否已解锁（平台头像恒可选，其余查已拥有集合）。
  *
  * @param img         头像 `resId`（`0` = 平台头像）
  * @param ownedResIds 背包里 `touxiang` 类道具的 `resId` 集合
@@ -170,20 +144,14 @@ export function buildHeadIdList(platformImg: unknown, refHeadIds: readonly numbe
 // 写请求失败文案
 // ============================================================
 
-/** `PlayerInfoRepository` 写请求的三态（与 `PlayerInfoRequestResult` 同构，**不 import 那个模块**）。 */
+/** `PlayerInfoRepository` 写请求的三态（不 import 那个模块，避免耦合）。 */
 export type PlayerInfoWriteResult = 'ok' | 'offline' | 'failed';
 
 /**
- * 写请求（换头像 / 改名 / 兑换码）失败时的提示文案 —— **`offline` 与 `failed` 必须分开**。
+ * 写请求（换头像 / 改名 / 兑换码）失败时的提示文案 —— `offline` 与 `failed` 必须分开。
  *
- * 为什么单开一个函数：共享请求入口 `sendGameRequest()` 返回 `offline` —— 断线时**包根本没发出去**。
- * 旧口径把两态都写成「更换头像失败 / 改名失败」，于是「没连上服务器」被读成「功能坏了」，
- * 排查方向直接被带偏。
- *
- * 实测（2026-09-28，`tmp/_changehead_two_client_probe.mjs`）：同一账号开第二个客户端登录，
- * 第一个客户端的 socket 立刻被关（`GameNet.isConnected === false`），此时点「确认」——
- * 请求层 `ms = 0` 返回 `'offline'`，界面弹出「更换头像失败，请稍后重试」，而服务端
- * **压根没收到这条请求**（`RoleChangeImgHandler` 反编译确认服务端无条件成功）。
+ * `offline` 表示断线、包根本没发出去；两态共用一句「xx 失败」会把「网络断了」
+ * 读成「功能坏了」，排查方向被带偏。
  *
  * @param result     `PlayerInfoRepository` 返回的三态
  * @param failedText 非 `offline` 时用的原文案（各功能自己的「xx 失败」）
@@ -197,11 +165,9 @@ export function writeFailText(result: PlayerInfoWriteResult, failedText: string)
 // ============================================================
 
 /**
- * 二次确认正文 —— `StringUtil.format(模板, 金币数)` 的等价物（只替换 `{0}`）。
+ * 二次确认正文 —— 把模板里的 `{0}` 换成金币数。
  *
- * 老端 `LayerShowTip.SetData({ context: StringUtil.format(FW.G_W("LayerRename_4"), renameCostGem) })`。
- * 本函数收模板参数而不是内部 import 文案表：文案表是**唯一出口**，
- * 这里再抄一遍整句就多了一个会失配的真源。
+ * 模板由调用方传入，文案只在 `PLAYER_INFO_TEXTS` 一处，避免两个真源。
  */
 export function formatRenameCostConfirm(template: string, gemCost: unknown): string {
     const n = Number(gemCost);
@@ -209,10 +175,7 @@ export function formatRenameCostConfirm(template: string, gemCost: unknown): str
     return String(template).replace('{0}', String(safe));
 }
 
-/**
- * 「免费 / 付费」页的判定 —— 老端 `setSelectedPage("类型", renameNum > 0 && "免费" || "付费")`。
- * 免费次数来自 `CmdRole.freeRenameCount`（缓存里有，本工程拿得到）。
- */
+/** 「免费 / 付费」页的判定：免费次数 > 0 走免费页。 */
 export function isFreeRenamePage(freeRenameCount: unknown): boolean {
     const n = Number(freeRenameCount);
     return Number.isFinite(n) && n > 0;
@@ -221,10 +184,7 @@ export function isFreeRenamePage(freeRenameCount: unknown): boolean {
 /**
  * 改名面板底部「剩余免费次数：N」。
  *
- * 老端是 UBB 富文本 `剩余免费次数：[color=#00ff00]{count=1}[/color]`
- * （`ubb="true" vars="true"`）—— Cocos 的 `cc.Label` 不认 UBB/`{var}` 语法，
- * 直接烘原稿会**把标记当字面量显示**。本工程折算成纯文本，绿色那截不还原
- * （`cc.RichText` 才能做，而这一行只有一个数字需要着色，不值当再引一套富文本）。
+ * 原稿是 UBB 富文本（带颜色变量），`cc.Label` 不认，折算成纯文本，不还原绿色。
  */
 export function formatFreeRenameTips(count: unknown): string {
     const n = Number(count);
@@ -236,7 +196,7 @@ export function formatFreeRenameTips(count: unknown): string {
 // 他人信息
 // ============================================================
 
-/** 战力文案（`0` 也照显示 —— 老端 `power.toString()`）。 */
+/** 战力文案（0 也照显示）。 */
 export function formatPower(power: unknown): string {
     const n = Number(power);
     return String(Number.isFinite(n) ? Math.floor(n) : 0);
@@ -248,16 +208,12 @@ export function formatBattleLevel(level: unknown): string {
     return String(Number.isFinite(n) ? Math.floor(n) : 0);
 }
 
-/**
- * 联盟名文案。
- * 老端 `playerInfoData.msg.unionInfo.name.toString()` —— `unionInfo` 为 `null` 时**会抛**，
- * 那是老端的隐患；这里收敛成空串（`PlayerInfoOtherPage` 也就不会因为别人没联盟而炸）。
- */
+/** 联盟名；`unionInfo` 为空时收敛成空串。 */
 export function formatUnionName(unionName: unknown): string {
     return typeof unionName === 'string' ? unionName : '';
 }
 
-/** 他人信息里区服名带括号（老端 `"(" + serverName + ")"`）。 */
+/** 他人信息里区服名带括号；空串时整段不显示。 */
 export function formatServerWithParen(serverName: unknown): string {
     const s = typeof serverName === 'string' ? serverName : '';
     return s ? `(${s})` : '';
@@ -266,18 +222,14 @@ export function formatServerWithParen(serverName: unknown): string {
 /**
  * 他人信息里一格装备。
  *
- * ⚠️ **图标显示不出来，这是已知缺口不是 bug**：`equip.icon` 存的是 FGUI 图标名
- * （如 `图标_装备_帽子6`），要经 `icon.json` 翻译成 `ui://图标/图标_装备_mz6`，
- * 而 `ArtPaths.ICON_PACKAGE_ART_ROOT` 把包名 `图标` 映到 **`icons/head`**
- * （那是给头像用的）；更要紧的是 `assets/resources/` 下**一张 `图标_装备_*` 都没有**
- * （`find assets/resources -name '图标_装备*'` = 0 条）。所以这一格只能画底框 + 部位名，
- * 数据层照样把 `icon` 带上来，等美术补齐后接 `loadEquipIcon` 就能显示。
+ * 图标是图标名（如 `图标_装备_帽子6`），`assets/resources/` 下暂无对应图 ⇒ 当前只画底框。
+ * 数据层照常把 `icon` 带上来，美术补齐后接 `loadEquipIcon` 即可显示。
  */
 export interface IOtherEquipEntry {
     /** 部位号 1..6（`equip.equipType`）。 */
     readonly slot: number;
     readonly equipId: number;
-    /** FGUI 图标名（未落盘 ⇒ 当前恒不显示）。 */
+    /** 图标名（未落盘 ⇒ 当前不显示）。 */
     readonly icon: string;
     readonly quality: number;
     /** 装备等级（`CmdEquipLook.level`）。 */
@@ -287,11 +239,9 @@ export interface IOtherEquipEntry {
 }
 
 /**
- * 他人信息底部列表的一行 —— 老端 `LayeroOtherPlayerInfoUI.UpdateView` 组装 `result` 的那几段。
+ * 他人信息底部列表的一行。
  *
- * ⚠️ 老端**只推 2 / 3 / 4 三类**（类型 0 攻击力 + 1 联盟那两段被注释掉了，数据直接写在主面板上，
- * `组件_查看信息_项` 里也把 `联盟` group 标了 `visible="×"`）—— 这里照抄这个事实，
- * 不把注释掉的类型「补回来」。
+ * 只有 2 / 3 / 4 三类：0（攻击力）与 1（联盟）的数据直接画在主面板上，列表里不重复出现。
  */
 export const OtherListType = {
     /** 民兵皮肤（`tlArmySkin`）。 */
@@ -303,17 +253,16 @@ export const OtherListType = {
 } as const;
 export type OtherListTypeValue = typeof OtherListType[keyof typeof OtherListType];
 
-/** 列表一行：类型 + 条数（item prefab 见 `PlayerInfoOtherPage` 文件头缺口 ③）。 */
+/** 列表一行：类型 + 条数。 */
 export interface IOtherListEntry {
     readonly type: OtherListTypeValue;
     readonly count: number;
 }
 
 /**
- * 组装他人信息底部列表的**类型与条数**。
+ * 组装他人信息底部列表的类型与条数。
  *
- * 老端每类都是「数组非空才 push」（`if (msg.tlXxx && msg.tlXxx.length > 0)`），
- * 所以空数组这一行**整行不出现**，不是出现一个空行。
+ * 每类都是「数组非空才出现」，空数组这一行整行不出现。
  */
 export function buildOtherListData(input: {
     readonly armySkin?: readonly unknown[] | null;

@@ -1,4 +1,4 @@
-import { LEAGUE_EDIT_REJECTED_PLACEHOLDER } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 export interface ILeagueEditParams {
     readonly type: number;
@@ -21,6 +21,6 @@ export class LeagueEditModel {
 
     get canSubmit(): boolean {
         return Number.isFinite(this.type) && this.type > 0
-            && this.draft.length > 0 && this.draft !== LEAGUE_EDIT_REJECTED_PLACEHOLDER;
+            && this.draft.length > 0 && this.draft !== LEAGUE_TEXTS.edit.rejectedPlaceholder;
     }
 }

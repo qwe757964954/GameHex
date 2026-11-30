@@ -557,17 +557,12 @@ export function goodsOf(snapshot: IHangSnapshot, resId: number): IActivityGoodsI
 }
 
 /**
- * 奖励图标的两支分流解析；解析不出返回 `null`（奖励格降级成只画品质框）。
+ * 收益条图标的两支分流解析；解析不出返回 `null`（该收益位留空）。
  *
  * **不要**自己判 `item` / `roleProperty` —— 直接走 `common/RewardIcon.resolveRewardIconRef`。
  */
 export function rewardIconRefOf(snapshot: IHangSnapshot, resId: number): { root: string; name: string } | null {
     return resolveRewardIconRef(goodsOf(snapshot, resId));
-}
-
-/** 奖励格的品质（查不到按 1；页面按品质选框）。 */
-export function rewardQualityOf(snapshot: IHangSnapshot, resId: number): number {
-    return goodsOf(snapshot, resId)?.quality || 1;
 }
 
 /** 月卡按钮上的价格文案 `￥30`；没有月卡 ref 时返回 FGUI 初值。 */

@@ -43,7 +43,7 @@ import { readItemCounts } from '../../card/ItemBag';
  *Inspector 里既看不见也调不了。搬到 prefab 后这些配置在编辑器可读可改，
  *代码只留「尺寸 / 位置 / 父子」—— 那三件必须运行时算（依赖宿主尺寸与 HUD 高度）。
  */
-const BIGMAP_PAGE_HOST_PREFAB = 'ui/bigmap/BigMapPageHost';
+const BIGMAP_PAGE_HOST_PREFAB = 'ui/BigMapPageHost';
 
 /**
  *大世界入口（唯一一处把「配置 / 存档 / 冒险进度 / 页面」接起来的地方）。

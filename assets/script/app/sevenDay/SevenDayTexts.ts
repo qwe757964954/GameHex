@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 七日狂欢固定文案。带 {0} 模板由调用方 replace。 */
 export const SEVEN_DAY_TEXTS = {
     title: '七日狂欢',
@@ -8,7 +10,7 @@ export const SEVEN_DAY_TEXTS = {
     dayLocked: '未开启',
     taskUndone: '未完成',
     taskGoto: '前往',
-    taskClaim: '领取',
+    taskClaim: COMMON_TEXTS.claim,
     taskTaken: '已领取',
     shopFree: '免费',
     shopBuy: '购买',
@@ -20,6 +22,6 @@ export const SEVEN_DAY_TEXTS = {
     countPrefix: 'x',
     empty: '暂无活动配置',
     offline: '未连接游戏服',
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
     gotoMissing: '该功能暂未开放',
 } as const;

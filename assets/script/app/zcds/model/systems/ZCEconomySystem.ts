@@ -1,8 +1,9 @@
 import { findCatalogCard, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCBuildingCooldownState, ZCBuildingType, ZCHexState, ZCSnapshot } from '../ZCGameTypes';
+import type { ZCBuildingCooldownState, ZCBuildingType, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCBuildingPhase } from '../ZCGameTypes';
-import type { ZCOwner } from '../ZCMapConfig';
+import { ZCOwner } from '../ZCMapConfig';
+import type { ZCPveDefenceConfig, ZCPveDefenceWave } from '../ZCMatchConfig';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
 import type { IZCModelServices } from './ZCModelServices';
 
@@ -19,6 +20,12 @@ export interface ZCEconomyContext extends Pick<IZCModelServices, 'rules' | 'bonu
     homeId(owner: ZCOwner): number;
     cardById: ZCCardResolver;
     cycleSeconds(hex: ZCHexState, card: ZCDeckCard): number;
+    /**
+     * 金矿每次产金数量：服务端按席位下发的等级 → `mineLevelUp.digGoldNum`。
+     *
+     * 系统本身不读升级表；没下发等级 / 表缺该级时由 Model 回落卡表 `buildDigGoldNum`。
+     */
+    mineIncomeAmount(owner: ZCOwner, card: ZCDeckCard): number;
     grantGold(owner: ZCOwner, amount: number, hexId: number): void;
     constructionComplete(hex: ZCHexState): void;
     recruitPatch?(owner: ZCOwner, card: ZCDeckCard): Readonly<ZCUnitStatPatch>;
@@ -60,7 +67,9 @@ export class ZCEconomySystem {
             this.advanceCycle(state, key, dt);
             while (state.spawnClocks[key] >= interval) {
                 state.spawnClocks[key] -= interval;
-                context.grantGold(mine.owner, card.buildDigGoldNum ?? 0, mine.id);
+                // 每次产金数量按**服务端下发的等级**换算（Model 里查 `mineLevelUp.digGoldNum`），
+                // 不是卡表基础值：升级后同一张卡在新一局要产更多。
+                context.grantGold(mine.owner, context.mineIncomeAmount(mine.owner, card), mine.id);
             }
         }
     }
@@ -204,16 +213,281 @@ export class ZCEconomySystem {
         hexes: readonly ZCHexState[],
         resolveCard: ZCCardResolver,
         cycleSeconds: (hex: ZCHexState, card: ZCDeckCard) => number,
+        incomeAmount: (owner: ZCOwner, card: ZCDeckCard) => number,
     ): number {
         return hexes
             .filter((hex) => hex.owner === owner && hex.building === 'mine' && ZCEconomySystem.isBuildingOperational(hex))
             .reduce((total, hex) => {
                 const card = hex.cardId ? resolveCard(owner, hex.cardId) : undefined;
                 if (!card) return total;
-                // 每次产金数量：卡表 `buildDigGoldNum`，固定值不随品级变化。
-                const amount = card.buildDigGoldNum ?? 0;
-                return total + amount / cycleSeconds(hex, card);
+                // 每次产金数量：跟着服务端下发的等级走，见 `ZCEconomyContext.mineIncomeAmount`。
+                return total + incomeAmount(owner, card) / cycleSeconds(hex, card);
             }, 0);
+    }
+}
+
+/**
+ * 塔防怪物体型的缩放上限。
+ *
+ * `defenceModWave.monsterSize` 当倍率用（1 = 原尺寸，2 = 两倍），这里只做防御性封顶：
+ * 策划手滑写成 20 时不至于把整个棋盘糊住。
+ */
+export const ZC_DEFENCE_MONSTER_SCALE_MAX = 2.5;
+
+/**
+ * 塔防「同一波内逐只出怪」的时间间隔（秒）。
+ * 同一波怪按固定时间错峰生成形成行进纵队，平衡队列视觉表现与出兵推进节奏。
+ */
+export const ZC_DEFENCE_SPAWN_INTERVAL_SECONDS = 0.15;
+
+/**
+ * `defenceModWave.monsterSize` → 单位模型缩放倍率：1 = 原始，2 = BOSS 两倍，封顶 MAX。
+ * 缺省/0/负数/非数字按 1；值直接当倍率，不再另设档位映射表。
+ */
+export function defenceMonsterScale(
+    monsterSize: number | null | undefined,
+    maxScale = ZC_DEFENCE_MONSTER_SCALE_MAX,
+): number {
+    const size = Number(monsterSize);
+    if (!Number.isFinite(size) || size <= 1) return 1;
+    return Math.min(maxScale, size);
+}
+
+/** 一张「这一波还要再出 N 只」的票；`spawned` 到 `count` 就出队。 */
+interface ZCDefenceSpawnTicket {
+    /** 波序（0 基），账本按它记账。 */
+    readonly waveIndex: number;
+    readonly card: ZCDeckCard;
+    readonly tier: number;
+    /** 表 `defenceModWave.monsterSize` 投影出的模型缩放，1 = 不缩放。 */
+    readonly sizeScale: number;
+    readonly count: number;
+    /** 拆城跳末波时为真：末波不能被已有兵力上限吞掉。 */
+    readonly ignoreUnitCap: boolean;
+    spawned: number;
+    nextSpawnAt: number;
+}
+
+/** HUD 只读的塔防进度，不进入战斗快照；恢复时可由配置、时间与存活单位重新推导。 */
+export interface ZCDefenceWaveProgress {
+    totalWaves: number;
+    spawnedWaves: number;
+    currentWaveId: number | null;
+    nextWaveId: number | null;
+    secondsUntilNextWave: number | null;
+    aliveEnemies: number;
+    currentWaveHp: number;
+    currentWaveMaxHp: number;
+    currentWaveHpRate: number;
+    currentWaveCardId: string | null;
+    currentWaveIsBoss: boolean;
+}
+
+export interface IZCTowerDefenceContext {
+    readonly state: ZCSnapshot;
+    readonly enemyUnitRates: Readonly<Record<string, { readonly hpRate?: number }>> | undefined;
+    readonly enemyOwnerHpRate: number | undefined;
+    readonly unitsById: ReadonlyMap<number, ZCUnitState>;
+    enemyCardById(cardId: string): ZCDeckCard | undefined;
+    enemyHomeId(): number;
+    spawnEnemyWaveUnit(
+        card: ZCDeckCard,
+        tier: number,
+        hexId: number,
+        ignoreUnitCap: boolean,
+        lineUpIndex: number,
+        lineUpCount: number,
+    ): ZCUnitState | null;
+}
+
+/** 领地塔防波次调度、错峰出怪队列与 BOSS 胜负波次账本。 */
+export class ZCTowerDefenceWaveSystem {
+    private nextIndex = 0;
+    private readonly waveLedger: Array<{ ids: number[]; maxHp: number }> = [];
+    private readonly spawnQueue: ZCDefenceSpawnTicket[] = [];
+
+    get nextWaveIndex(): number {
+        return this.nextIndex;
+    }
+
+    reset(): void {
+        this.nextIndex = 0;
+        this.waveLedger.length = 0;
+        this.spawnQueue.length = 0;
+    }
+
+    restore(pveDefence: Readonly<ZCPveDefenceConfig> | null, state: ZCSnapshot): void {
+        this.reset();
+        if (!pveDefence) return;
+        if (state.nextDefenceWaveIndex !== undefined) {
+            this.nextIndex = state.nextDefenceWaveIndex;
+        } else if (state.elapsedSeconds > 0) {
+            this.nextIndex = pveDefence.waves.findIndex((wave) => wave.showAtSeconds > state.elapsedSeconds + 1e-9);
+            if (this.nextIndex < 0) this.nextIndex = pveDefence.waves.length;
+        }
+    }
+
+    /** 塔防 HUD 的当前波次、下波倒计时与剩余敌人数；普通对局返回 null。 */
+    progress(
+        pveDefence: Readonly<ZCPveDefenceConfig> | null,
+        context: IZCTowerDefenceContext,
+    ): Readonly<ZCDefenceWaveProgress> | null {
+        if (!pveDefence) return null;
+        const state = context.state;
+        const current = this.nextIndex > 0 ? pveDefence.waves[this.nextIndex - 1] : null;
+        const next = pveDefence.waves[this.nextIndex] ?? null;
+        const currentUnitId = current ? context.enemyCardById(current.cardId)?.unitId : undefined;
+        const waveHpRate = currentUnitId ? context.enemyUnitRates?.[currentUnitId]?.hpRate : undefined;
+        const ledger = current ? this.waveLedger[this.nextIndex - 1] : undefined;
+        let currentWaveHp = 0;
+        for (const id of ledger?.ids ?? []) {
+            const unit = context.unitsById.get(id);
+            if (unit && unit.battleState !== 'dead') currentWaveHp += Math.max(0, unit.hp);
+        }
+        let aliveEnemies = 0;
+        for (const unit of state.units) {
+            if (unit.owner !== ZCOwner.Player && unit.battleState !== 'dead') aliveEnemies += 1;
+        }
+        return {
+            totalWaves: pveDefence.waves.length,
+            spawnedWaves: this.nextIndex,
+            currentWaveId: current?.waveId ?? null,
+            nextWaveId: next?.waveId ?? null,
+            secondsUntilNextWave: next ? Math.max(0, next.showAtSeconds - state.elapsedSeconds) : null,
+            aliveEnemies,
+            currentWaveHp,
+            currentWaveMaxHp: ledger?.maxHp ?? 0,
+            currentWaveHpRate: current ? waveHpRate ?? context.enemyOwnerHpRate ?? 1 : 1,
+            currentWaveCardId: current?.cardId ?? null,
+            currentWaveIsBoss: current ? this.isBossWave(pveDefence.waves, this.nextIndex - 1) : false,
+        };
+    }
+
+    /**
+     * BOSS 波进度：`spawned` = 末波已经出场过，`alive` = 末波还有活着的单位。
+     * 胜负判定只认它（「只有击败 BOSS 才算胜利」）。
+     */
+    bossState(
+        pveDefence: Readonly<ZCPveDefenceConfig> | null,
+        context: IZCTowerDefenceContext,
+    ): { spawned: boolean; alive: boolean } {
+        const index = this.bossWaveIndex(pveDefence?.waves);
+        if (!pveDefence || index < 0 || this.nextIndex <= index) return { spawned: false, alive: false };
+        if (this.spawnQueue.some((ticket) => ticket.waveIndex === index)) {
+            return { spawned: true, alive: true };
+        }
+        const bossCardId = pveDefence.waves[index].cardId;
+        const ids = this.waveLedger[index]?.ids ?? [];
+        const alive = ids.length
+            ? ids.some((id) => {
+                const unit = context.unitsById.get(id);
+                return !!unit && unit.battleState !== 'dead';
+            })
+            : context.state.units.some((unit) => unit.owner !== ZCOwner.Player
+                && unit.cardId === bossCardId
+                && unit.battleState !== 'dead');
+        return { spawned: true, alive };
+    }
+
+    /** 到配置时间或已出怪物全部被击退时，在敌方主城生成下一波；首波只按时间。 */
+    spawnDueWaves(
+        pveDefence: Readonly<ZCPveDefenceConfig> | null,
+        context: IZCTowerDefenceContext,
+        forceLastWave = false,
+    ): void {
+        if (!pveDefence?.waves.length) return;
+        this.triggerDueWaves(pveDefence.waves, context, forceLastWave);
+        this.advanceSpawnQueue(context);
+    }
+
+    private isBossWave(waves: readonly ZCPveDefenceWave[], index: number): boolean {
+        return index === this.bossWaveIndex(waves);
+    }
+
+    private bossWaveIndex(waves: readonly ZCPveDefenceWave[] | undefined): number {
+        if (!waves?.length) return -1;
+        for (let index = waves.length - 1; index >= 0; index -= 1) {
+            if (waves[index].isBoss) return index;
+        }
+        return waves.length - 1;
+    }
+
+    private triggerDueWaves(
+        waves: readonly ZCPveDefenceWave[],
+        context: IZCTowerDefenceContext,
+        forceLastWave: boolean,
+    ): void {
+        const state = context.state;
+        if (forceLastWave) {
+            if (this.nextIndex >= waves.length) return;
+            this.nextIndex = waves.length - 1;
+        }
+        while (this.nextIndex < waves.length) {
+            const wave = waves[this.nextIndex];
+            if (!forceLastWave && wave.showAtSeconds > state.elapsedSeconds + 1e-9) {
+                if (this.nextIndex === 0 || this.forceOnField(state)) return;
+            }
+            this.nextIndex += 1;
+            state.nextDefenceWaveIndex = this.nextIndex;
+            const ledger = { ids: [] as number[], maxHp: 0 };
+            this.waveLedger[this.nextIndex - 1] = ledger;
+            const card = context.enemyCardById(wave.cardId);
+            if (!card?.unitId) {
+                continue;
+            }
+            const count = Math.max(0, Math.floor(wave.monsterCount));
+            if (count > 0) {
+                this.spawnQueue.push({
+                    waveIndex: this.nextIndex - 1,
+                    card,
+                    tier: Math.max(1, Math.floor(wave.tier)),
+                    sizeScale: defenceMonsterScale(wave.monsterSize),
+                    count,
+                    ignoreUnitCap: forceLastWave,
+                    spawned: 0,
+                    nextSpawnAt: state.elapsedSeconds,
+                });
+            }
+        }
+    }
+
+    private forceOnField(state: ZCSnapshot): boolean {
+        if (this.spawnQueue.length) return true;
+        return state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== 'dead');
+    }
+
+    private advanceSpawnQueue(context: IZCTowerDefenceContext): void {
+        if (!this.spawnQueue.length) return;
+        const now = context.state.elapsedSeconds;
+        for (let index = this.spawnQueue.length - 1; index >= 0; index -= 1) {
+            const ticket = this.spawnQueue[index];
+            while (ticket.spawned < ticket.count && ticket.nextSpawnAt <= now + 1e-9) {
+                this.spawnWaveUnit(ticket, context);
+                ticket.spawned += 1;
+                ticket.nextSpawnAt = Math.round(
+                    (ticket.nextSpawnAt + ZC_DEFENCE_SPAWN_INTERVAL_SECONDS) * 1e9) / 1e9;
+            }
+            if (ticket.spawned >= ticket.count) this.spawnQueue.splice(index, 1);
+        }
+    }
+
+    private spawnWaveUnit(ticket: ZCDefenceSpawnTicket, context: IZCTowerDefenceContext): void {
+        const isBoss = ticket.sizeScale > 1;
+        const lineUpCount = isBoss ? 1 : ticket.count;
+        const unit = context.spawnEnemyWaveUnit(
+            ticket.card,
+            ticket.tier,
+            context.enemyHomeId(),
+            ticket.ignoreUnitCap,
+            ticket.spawned,
+            lineUpCount,
+        );
+        if (!unit) return;
+        if (ticket.sizeScale !== 1) unit.gateScale = ticket.sizeScale;
+        const ledger = this.waveLedger[ticket.waveIndex];
+        if (!ledger) return;
+        ledger.ids.push(unit.id);
+        ledger.maxHp += Math.max(0, unit.maxHp);
     }
 }
 

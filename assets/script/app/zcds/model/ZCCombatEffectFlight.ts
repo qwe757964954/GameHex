@@ -11,16 +11,8 @@ import {
 import { ZC_EFFECT_TUNING } from './ZCEffectTuning';
 
 /**
- * 战斗特效的飞行段与朝向（纯表现配置，刻意不进 `ZCSnapshot`）。
- *
- * | 表 | 影响 | 由谁消费 |
- * | :-- | :-- | :-- |
- * | 飞行段 | 位置（跟着飞）+ 事件寿命（`durationSeconds`）+ 转角 | `ZCAttackResolutionSystem` / `ZCCombatEffectView` |
- * | 朝向 | 只影响转角（原地播、不飞） | `ZCCombatEffectView` |
- * | 淡出 | 消失前淡出多久（弹道丢弃后补一条定格事件） | `ZCProjectileSystem` → `ZCGameModel` → 视图 |
- *
- * 路径表已迁到 `ZCEffectCatalog`，本文件只保留纯函数与 facade。
- * 必须保持无 `cc` 依赖：`tests/zcds-combat-effect-flight.test.ts` 直接 import。
+ * 战斗特效的飞行轨迹、原地朝向偏移与余韵淡出配置（纯表现数据，不进入存档快照）。
+ * 实际路径表统一定义在 ZCEffectCatalog，本文件仅提供纯函数查询出口。
  */
 
 /** 一条「先飞过去再炸」的配置。*/
@@ -29,7 +21,7 @@ export type IZCCombatEffectFlight = IZCEffectFlight;
 /** 「追踪导弹」类的多点打击特效，按单位登记（弹体 + 爆炸两份 prefab）。*/
 export type IZCMissileFxSpec = IZCEffectMissileSpec;
 
-/** 特效路径 → 飞行配置；空路径 / 未登记 = `null`（不飞）。*/
+/** 根据特效路径查询飞行配置，未登记路径返回 null。 */
 export function zcCombatEffectFlightOf(
     effectPrefabPath: string | null | undefined,
 ): IZCCombatEffectFlight | null {
@@ -37,9 +29,8 @@ export function zcCombatEffectFlightOf(
 }
 
 /**
- * 特效的朝向偏移（度）；`null` = 不登记，保持 `0°`。
- *
- * 飞行段自带的 `facingOffsetDegrees` 优先 —— 同一个 prefab 不允许两张表给出两个答案。
+ * 查询特效原地播放时的朝向偏移角度（度），未登记则返回 null 并保持默认朝向；
+ * 若已登记飞行段配置，则以飞行配置里的朝向偏移为准。
  */
 export function zcCombatEffectFacingOffsetOf(
     effectPrefabPath: string | null | undefined,
@@ -48,11 +39,8 @@ export function zcCombatEffectFacingOffsetOf(
 }
 
 /**
- * 「原地播」的特效这一帧该转多少度；`null` = 保持 0°。
- *
- * 入参是视图坐标的位移（`mapToViewX / mapToViewY` 的缩放比不同，拿逻辑坐标直接 `atan2` 会算歪）。
- * 三个 `null` 出口：没登记（保持既有行为）、两端同点（原地爆，没有朝向可言）、
- * 位移非有限值（`NaN` 泄进 `setRotationFromEuler` 会让节点矩阵变 `NaN`）。
+ * 计算原地播放特效的旋转角度（度），传入视图坐标差以适配横纵不同的屏幕缩放比例。
+ * 未登记朝向、起终点重合或坐标差非有限值时返回 null。
  */
 export function zcCombatEffectHeadingDegrees(
     viewDeltaX: number,
@@ -76,16 +64,9 @@ export function zcCombatEffectFacingDegrees(
 }
 
 /**
- * 一次攻击事件的表现时长（秒）—— 事件的寿命，不是结算时刻。
- *
- * | 情况 | 时长 |
- * | :-- | :-- |
- * | 登记了飞行段的 melee | `距离 / speed`，夹在 `[minSeconds, maxSeconds]` |
- * | 其它 melee / area | 沿用 `ZCCombatSystem.attackTravelSeconds` 的固定 0.32s |
- * | projectile | `距离 / projectileSpeed`（随距离变，本来就已经匹配射程） |
- *
- * `distance` 必须是世界坐标距离，与 `speed` 的单位配对；乘 `combatDistanceScale`
- * 的事在调用点之前已经做完了。
+ * 计算一次攻击特效事件的表现时长（秒）：
+ * 带飞行配置的近战特效按世界距离与速度计算并夹紧在上下限区间内；其余近战与区域类默认固定 0.32 秒；弹道类按弹道射程与弹速计算。
+ * 入参 distance 须为与速度配对的世界坐标距离。
  */
 export function zcCombatEffectTravelSeconds(
     mode: ZCCombatEventType,
@@ -99,7 +80,7 @@ export function zcCombatEffectTravelSeconds(
         if (!Number.isFinite(raw)) return flight.minSeconds;
         return Math.min(flight.maxSeconds, Math.max(flight.minSeconds, raw));
     }
-    // 未登记 ⇒ 逐字沿用 `ZCCombatSystem.attackTravelSeconds` 的两条分支，不另立口径。
+    // 未登记飞行速度时，直接采用默认攻击表现时长策略。
     return mode === ZCCombatEventType.Projectile
         ? Math.max(1e-6, (Number.isFinite(distance) ? distance : 0)
             / (projectileSpeed || ZC_EFFECT_TUNING.defaultProjectileSpeed))
@@ -116,7 +97,7 @@ export function zcCombatEffectFadeSecondsOf(effectPrefabPath: string | null | un
     return zcEffectFadeSecondsOf(effectPrefabPath);
 }
 
-/** 单位 → 导弹特效配置；未登记 = `null`（不是导弹，走普通多点打击）。*/
+/** 根据单位编号查询导弹特效配置，未登记则返回 null。 */
 export function zcMissileFxOf(unitId: ZCUnitId): IZCMissileFxSpec | null {
     return zcEffectMissileOf(unitId);
 }

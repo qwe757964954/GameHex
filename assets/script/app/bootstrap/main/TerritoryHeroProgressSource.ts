@@ -75,7 +75,7 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
         const deltas = new Map<string, number>();
         for (const reward of rewards) {
             const id = String(reward?.resId ?? '');
-            const amount = Number(reward?.amount);
+            const amount = reward?.amount;
             if (!id || !Number.isFinite(amount) || amount <= 0) continue;
             deltas.set(id, (deltas.get(id) ?? 0) + Math.floor(amount));
         }
@@ -83,7 +83,7 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
 
         const counter = createItemCounter();
         const afterCounter = (itemId: string): number =>
-            (counter(itemId) || 0) + (deltas.get(String(itemId)) ?? 0);
+            (counter(itemId) || 0) + (deltas.get(itemId) ?? 0);
 
         // 先全量算 before：碎片 owned 是 `sortLineupCards` 的分组依据，必须先取好。
         const fragments = new Map<string, { readonly owned: number }>();
@@ -91,8 +91,13 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
             const level = lineup.heroLevels.get(card.id) ?? 0;
             const before = evaluateUpgrade(table, card.id, level, counter);
             const cardReq = before.requirements.find((item) => item.key === 'card');
-            fragments.set(card.id, { owned: cardReq?.owned ?? 0 });
-            return { card, level, before, cardReq };
+            const cardOwned = cardReq?.owned ?? 0;
+            const cardNeed = cardReq?.need ?? 0;
+            fragments.set(card.id, { owned: cardOwned });
+            return {
+                card, level, before, cardOwned, cardNeed,
+                iconResId: Number(cardReq?.itemId ?? 0) || 0,
+            };
         });
 
         const deployedIds = new Set(lineup.deck.map((card) => card.id));
@@ -105,10 +110,11 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
             const after = evaluateUpgrade(table, entry.card.id, entry.level, afterCounter);
             return {
                 cardId: entry.card.id,
-                priority: priority.get(entry.card.id) ?? Number.MAX_SAFE_INTEGER,
-                cardOwned: Number(entry.cardReq?.owned ?? 0),
-                cardNeed: Number(entry.cardReq?.need ?? 0),
-                iconResId: Number(entry.cardReq?.itemId ?? 0) || 0,
+                // 排序结果正常覆盖全量；真缺卡时交给 sortTerritoryHeroBadges 的有限数判断兜底。
+                priority: priority.get(entry.card.id),
+                cardOwned: entry.cardOwned,
+                cardNeed: entry.cardNeed,
+                iconResId: entry.iconResId,
                 canUpgradeBefore: entry.before.canUpgrade,
                 canUpgradeAfter: after.canUpgrade,
                 maxedOrUnconfigured: !entry.before.configured || entry.before.maxed,

@@ -158,7 +158,7 @@ test('Controller 将完整快照交给 Presenter 并拒绝损坏报文', () => {
     assert.deepEqual({ ...h.snapshots[0] }, {
         levelChapter: 1, rewardState: 0, unlockCells: [1, 4], passCells: [4, 8], monsterBoxes: [],
     });
-    h.emit('CmdCityChapterCellInfoRspMsg', { levelChapter: 1, unlockCells: ['bad'], passCells: [16] });
+    h.emit('CmdCityChapterCellInfoRspMsg', { levelChapter: 1, unlockCells: [2], passCells: [{ low: 16.5, high: 0 }] });
     assert.equal(h.snapshots.length, 1);
     h.page.onDestroy();
 });

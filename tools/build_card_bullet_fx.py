@@ -57,6 +57,17 @@ SRC_DIR = os.path.join(ROOT, 'assets/bundles/battle/units/projectiles/卡牌常�
 TARGET_EQUIV_DIAMETER = 33.6
 #  长边天花板：细长形（箭 / 刀 / 蛇）不会被拉成一根面条。
 MAX_LONG_EDGE = 67.2
+#  按单位再乘一次的额外倍率（缺省 1.0 = 只吃上面两个全局常量）。
+#  🔴 只给「用户点名要更小 / 更大」的那一颗用，别拿它调整个批次的观感 ——
+#     整体调大小改 `TARGET_EQUIV_DIAMETER`，那一条会同时带动拖尾表。
+#  🔴 改这里之后，`ZC_EFFECT_TRAIL_SPECS` 里对应那条要按**同比例**手改
+#     （length / startX / rootHalfWidth / tipHalfWidth 全 × 同一个倍率）：
+#     生成器打印的 `根半宽` 带 `max(8.0, …)` 下限，缩得越小越会失真，不能照抄。
+EXTRA_SCALE_BY_NAME = {
+    #  2026-11-26 第 58 批追加：用户「豌豆游侠-子弹再改成现在的大小比例下的 70% 大」
+    #  ⇒ 33.6 × 0.7 = 23.5 等效直径（拖尾 67.2 → 47.0）。
+    '豌豆游侠_子弹': 0.7,
+}
 #  主体节点名：视图的抖动按这个名字找（`BULLET_BODY_NODE_NAME`）。
 BODY_NODE_NAME = 'body'
 #  不透明阈值：低于它的像素当背景（素材边缘有一圈极淡的抗锯齿）。
@@ -87,14 +98,20 @@ def measure(png_path: str) -> tuple[int, int, tuple[int, int, int, int]]:
     return width, height, bbox
 
 
-def scale_for(bbox: tuple[int, int, int, int]) -> float:
-    """等效直径归一 + 长边封顶，取更小的那个倍率。"""
+def extra_scale_of(name: str) -> float:
+    """按单位额外倍率；没登记 = 1.0（整批口径不变）。"""
+    value = EXTRA_SCALE_BY_NAME.get(name, 1.0)
+    return value if math.isfinite(value) and value > 0 else 1.0
+
+
+def scale_for(bbox: tuple[int, int, int, int], name: str = '') -> float:
+    """等效直径归一 + 长边封顶，取更小的那个倍率；再乘该单位的额外倍率。"""
     box_w = bbox[2] - bbox[0]
     box_h = bbox[3] - bbox[1]
     equiv = math.sqrt(box_w * box_h)
     by_area = TARGET_EQUIV_DIAMETER / equiv if equiv > 0 else 1.0
     by_long = MAX_LONG_EDGE / max(box_w, box_h) if max(box_w, box_h) > 0 else 1.0
-    return round(min(by_area, by_long), 3)
+    return round(min(by_area, by_long) * extra_scale_of(name), 3)
 
 
 def stable_hex(seed: str, length: int) -> str:
@@ -104,7 +121,7 @@ def stable_hex(seed: str, length: int) -> str:
 
 def build_prefab(name: str, canvas_w: int, canvas_h: int, bbox, sprite_uuid: str) -> list:
     """按统一结构拼一份 prefab（字段顺序对齐既有弹体 prefab，便于人眼 diff）。"""
-    scale = scale_for(bbox)
+    scale = scale_for(bbox, name)
     #  主体几何中心 vs 画布中心：节点坐标 y 向上，图片 y 向下 ⇒ 纵向要反号。
     center_x = (bbox[0] + bbox[2]) / 2.0
     center_y = (bbox[1] + bbox[3]) / 2.0
@@ -237,14 +254,17 @@ def main() -> None:
             }, handle, ensure_ascii=False, indent=2)
             handle.write('\n')
 
-        scale = scale_for(bbox)
+        scale = scale_for(bbox, name)
         box_w = (bbox[2] - bbox[0]) * scale
         box_h = (bbox[3] - bbox[1]) * scale
         #  拖尾：从主体后半段开始，沿 -X 伸出 2 倍等效直径。数值给的是**屏上 px**
         #  （宿主 scale = 1 ⇒ 本地 px = 屏上 px），照抄进 ZC_EFFECT_TRAIL_SPECS 即可。
+        #  🔴 `length` 是从全局常量派生的（不跟 `scale` 走）⇒ 这里要自己乘额外倍率；
+        #     `start_x` / `root_half` 都是从 `box_*` 派生的，已经含进去了。
+        extra = extra_scale_of(name)
         start_x = round(-max(6.0, box_w / 2.0 * 0.85), 1)
-        length = round(TARGET_EQUIV_DIAMETER * 2.0, 1)
-        root_half = round(max(8.0, min(box_h / 2.0, TARGET_EQUIV_DIAMETER * 0.4)), 1)
+        length = round(TARGET_EQUIV_DIAMETER * 2.0 * extra, 1)
+        root_half = round(max(8.0, min(box_h / 2.0, TARGET_EQUIV_DIAMETER * 0.4 * extra)), 1)
         print(f'{name:<18}{canvas_w}x{canvas_h:>6}{bbox!s:>16}{scale:>8}'
               f'{box_w:>7.1f}x{box_h:<6.1f}  {start_x} / {length}  (根半宽 {root_half})')
 

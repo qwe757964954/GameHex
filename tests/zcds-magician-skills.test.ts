@@ -16,6 +16,8 @@ import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { zcCombatEffectNodeScaleOf } from '../assets/script/app/zcds/view/ZCCombatEffectScale';
 import { zcCombatEffectOverlayChild } from '../assets/script/app/zcds/view/ZCCombatEffectPlacement';
+import { ZC_EFFECT_PATHS, zcEffectSpecOfPath } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { zcEmpoweredFxOverrideOf } from '../assets/script/app/zcds/model/ZCQuakeFx';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -120,7 +122,9 @@ test('鹿神守护：走强化槽的移动区域，伤害按 600/700/800 ÷ 面�
     const ultimate = readRows('pvpSkill').find((row) => Number(row.skillId) === 30854)!;
     assert.equal(ultimate.name, '鹿神守护');
     assert.equal(ultimate.mode, 'area');
-    assert.equal(Number(ultimate.durationSeconds), 2, '冲刺持续 2 秒');
+    assert.equal(Number(ultimate.durationSeconds), 2,
+        '30854 是**普攻行**的持续秒数（波次口径），与计划行 zoneDuration 不是同一个字段 —— '
+        + '2026-11-27 第 60 批只把计划行的 zoneDuration 改成 4，这一格不动');
     assert.equal(ultimate.effectPrefabPath, 'units/projectiles/鹿神守护/鹿神守护',
         '小鹿本体 + 上层循环火特效的复合预制（2026-11-07）');
 
@@ -130,12 +134,13 @@ test('鹿神守护：走强化槽的移动区域，伤害按 600/700/800 ÷ 面�
         const params = paramsOf(103405, level);
         assert.deepEqual(
             [params.zoneMoveSpeed, params.zoneDuration, params.zoneMaxHits, params.zoneWaveInterval],
-            [140, 2, 1, 0.15],
-            '快档 140 / 兜底 2 秒 / 命中名额 1（接触即消失）/ 每 0.15 秒探一次接触');
+            [200, 4, 1, 0.15],
+            '快档 200（2026-11-27 第 60 批「冲刺阶段 200px/s」）/ 最长存活 4 秒 / '
+            + '命中名额 1（接触即消失）/ 每 0.15 秒探一次接触');
         assert.deepEqual(
             [params.zoneSpawnForward, params.zoneApproachSpeed, params.zoneSprintRange],
-            [15, 70, 200],
-            '身前 15px 生成 / 慢档 70px/s / 距目标 200px 提速',
+            [15, 100, 200],
+            '身前 15px 生成 / 慢档 100px/s（第 60 批「缓动期 100px」）/ 距目标 200px 提速',
         );
         assert.equal(params.zoneDamageFalloff, undefined,
             '2026-11-12 起不再递减：命中即消失，没有第二个目标可减');
@@ -356,6 +361,14 @@ test('blink_strike 已进 SKILL_BEHAVIORS 与运行时注册表', () => {
 // 区域默认是「每波在自己当时的位置推一条 0.15s 的 area 事件」⇒ 移动区域会闪成一串残影，
 // 一只小鹿都看不出来。`zoneHoldVisual = 1` 把口径改成「一条长效事件跟着区域走」。
 
+/**
+ * 鹿身上那份火船 clip 的 uuid（`火法师_火船-loop_05-15.anim`）。
+ *
+ * 2026-11-27 用户口径「火船播放循环 5~15 帧循环」⇒ 单独切了 `attack_05..15` 这 11 张，
+ * 火法师武将技 36181 自己那份全段 `火法师_火船-loop` 一个字都没动。
+ */
+const FIRE_SHIP_DEER_CLIP_UUID = '74de2e54-0352-41a7-abc9-4de34b3ee333';
+
 /** 只跑区域系统的最小上下文：不结算伤害，只关心 combatEvents 长什么样。 */
 function zoneHarness(options: {
     duration: number;
@@ -474,15 +487,23 @@ test('鹿神守护预制：小鹿在下、火特效在上，火特效是循环 c
     const fireComponents = (fire._components as Array<{ __id__: number }>).map((ref) => prefab[ref.__id__]);
     const animation = fireComponents.find((component) => component.__type__ === 'cc.Animation');
     assert.ok(animation, '火特效节点必须带 Animation');
-    assert.equal(animation!._defaultClip.__uuid__, 'f73e3359-a8ff-40e2-92c6-62893d672d6b',
-        '必须是 火法师_火船-loop（wrapMode 2 = Loop），一次性 clip 循环不了整段冲刺');
+    //  2026-11-27 用户口径：「火船播放循环 5~15 帧循环」⇒ 鹿身上这份不再从第 1 帧起播，
+    //  用的是 `火法师武将_火船_attack_05..15` 那 11 张单独切出来的 loop。
+    //  火法师武将技 36181 自己仍然用全段 `火法师_火船-loop`，两条互不影响。
+    assert.equal(animation!._defaultClip.__uuid__, FIRE_SHIP_DEER_CLIP_UUID,
+        '必须是 火法师_火船-loop_05-15（wrapMode 2 = Loop），一次性 clip 循环不了整段冲刺');
 
     //  clip 本身也校验一遍：整段 2 秒要循环，wrapMode 必须真是 Loop。
     const clip = JSON.parse(readFileSync(assetPath(
-        'units/projectiles/火法师_火船/anim/火法师_火船-loop.anim'), 'utf8',
+        'units/projectiles/火法师_火船/anim/火法师_火船-loop_05-15.anim'), 'utf8',
     )) as Record<string, any>;
     assert.equal(clip.wrapMode, 2, '2 = cc.WrapMode.Loop');
     assert.ok(Number(clip._duration) < 2, '单次时长必须短于冲刺时长，才谈得上「循环播放」');
+    //  11 帧 @12fps = 0.9167s；帧区间必须是 05~15 这一段，不是「从头再截 11 帧」。
+    assert.equal(clip._duration, 0.9166666667);
+    const curve = clip._tracks[0]._channel._curve;
+    assert.equal(curve._values.length, 11, 'attack_05..attack_15 共 11 张');
+    assert.equal(curve._times.length, 11);
 });
 
 // ── 五、施法瞬间的「瞬间移动特效」（2026-11-07） ───────────────────────────────
@@ -686,21 +707,30 @@ test('鹿神守护：小鹿落在魔术师**前进方向** 15px（表值）处�
         `朝上时 y 应为 -4.5，实际 ${up.state.groundZones[0].y}`);
 });
 
-test('鹿神守护：三档参数接线（出生 15 / 慢档 70 / 提速 200 / 快档 140，全部 ×0.3）', () => {
+test('鹿神守护：三档参数接线（出生 15 / 慢档 100 / 提速 200 / 快档 200，全部 ×0.3）', () => {
     for (const level of [1, 2, 3]) {
         const harness = deerZoneHarness({ level });
         harness.attack();
         const zone = harness.state.groundZones[0];
         assert.deepEqual(
             [zone.approachSpeed, zone.sprintRange, zone.sprintSpeed, zone.sprinting],
-            [70 * 0.3, 200 * 0.3, 140 * 0.3, false],
-            `L${level}：慢档 21 / 提速 60 / 快档 42（世界 px/s），且刚出生时还没提速`,
+            [100 * 0.3, 200 * 0.3, 200 * 0.3, false],
+            `L${level}：慢档 30 / 提速 60 / 快档 60（世界 px/s），且刚出生时还没提速`
+            + '（2026-11-27 第 60 批：缓动 100px、冲刺 200px，全部 × combatDistanceScale 0.3）',
         );
         assert.equal(zone.approachTargetId, harness.target.id, '追的就是这一击的攻击目标');
         assert.equal(zone.maxHits, 1, '接触任意目标就消失 ⇒ 命中名额只有 1');
         assert.equal(zone.damageFalloff, undefined, '不再有「每多一个目标 −50%」');
         //  快档的第一波不能提前打：出生这一拍 `nextWaveAt` 已经到点，但仍在慢档。
-        assert.equal(zone.remainingSeconds, 2, '快档 2 秒还没开始读秒');
+        assert.equal(zone.remainingSeconds, 4, '最长存活 4 秒（第 60 批），还没开始读秒');
+        //  散场爆点（第 60 批）：「撞到」与「活满」两种消散都要炸一次普攻爆点。
+        assert.equal(zone.expirePrefabPath, 'units/projectiles/普攻爆炸/普攻爆炸',
+            '散场播【普攻爆炸】');
+        assert.equal(zone.expireFxSeconds, 0.5, '0.5 秒（命中爆点的标准寿命）');
+        assert.ok(Math.abs((zone.expireEffectScale ?? 0) - 100 / 252) < 1e-9,
+            `尺寸按小鹿模型定：100 / 252 ≈ 0.397，实际 ${zone.expireEffectScale}`);
+        assert.equal(zone.expireRequiresContact, undefined,
+            '不配「只炸被踩响的那一下」：活满 4 秒散场也必须炸');
     }
 });
 
@@ -770,10 +800,12 @@ test('鹿神守护：慢档按 70px/s 追、不结算；进入 200px 才提速�
     assert.ok(switchedAt > 130, `提速点不能提前太多，实际 ${switchedAt}`);
     assert.deepEqual(
         [zone.moveVelocityX, zone.moveVelocityY, zone.visualAnimation],
-        [42, 0, 'attack'], '快档速度换成 140 表值 px/s，动画换 attack',
+        [42, 0, 'move'], '快档速度换成 140 表值 px/s，动画仍是 move（2026-11-27 用户口径：两档都走）',
     );
     const sprintVisual = state.combatEvents.find((event) => event.effectPrefabPath);
-    assert.equal(sprintVisual!.spineAnimation, 'attack', '事件上的动画名也要跟着换');
+    //  2026-11-27 用户口径：「快速移动 150px（**播放 move 动画**，伴随火法师火船效果）」。
+    //  原来这里是 `attack`（原地挥一下），冲刺段上看起来像卡住不动。
+    assert.equal(sprintVisual!.spineAnimation, 'move', '提速段还是走路，不是原地挥击');
     assert.equal(sprintVisual!.overlayFx, true, '提速段才在小鹿身上点起火船');
 
     //  ④ 快档才开始结算：贴上去那一下必须真的打到人（半径 15 世界 px，要先贴上）。
@@ -918,11 +950,59 @@ test('鹿神守护：三档参数真值（绕开地图配置，直接读 remoteR
         const params = paramsOf(103405, level);
         assert.deepEqual(
             [params.zoneSpawnForward, params.zoneApproachSpeed, params.zoneSprintRange, params.zoneMoveSpeed],
-            [15, 70, 200, 140],
-            `L${level}：身前 15px 生成 / 慢档 70 / 距目标 200 提速 / 快档 140`,
+            [15, 100, 200, 200],
+            `L${level}：身前 15px 生成 / 慢档 100 / 距目标 200 提速 / 快档 200（2026-11-27 第 60 批）`,
         );
+        assert.equal(params.zoneDuration, 4, '最长存活 4 秒（第 60 批，原 2）');
         assert.equal(params.zoneMaxHits, 1, '接触任意目标即消失');
         assert.equal(params.zoneDamageFalloff, undefined, '不再有「每多一个目标 −50%」');
         assert.equal(params.zoneHoldVisual, 1, '整段持有一条跟随视觉');
     }
+});
+
+// ── 十、2026-11-27 三条美术报障（用户实测） ────────────────────────────────────
+//
+// 「自动战斗里一直没鹿，变成了一个蓝色火球」——不是区域系统的问题，是**表现路径**的问题：
+// 103405 是 `skill_params` 车道（没有释放回调），真正兑现它的是 `30710 魔术师普攻` 行上的
+// `empoweredEvery = 8` + `empoweredSkillId = 30854`。而定案 A 让强化那一击**一律借普攻行**的
+// prefab ⇒ 小鹿那一击拿到的是 `魔法师_普攻`（蓝色火球），`鹿神守护.prefab` 一次都没出场
+// （连挂在它下面的 `fx_火船` 也一起没亮）。
+//
+// 唯一的例外口就是 `ZC_EMPOWERED_FX_OVERRIDES` 名单，别去改定案 A 的默认分支。
+
+test('鹿神守护：强化那一击必须播【鹿神守护】，不许再借普攻行的蓝色火球', () => {
+    //  ① 配表真值：8 次普攻触发、强化技能就是这个 30854，两行各自的美术路径不相等。
+    const attackRow = readRows('pvpSkill').find((row) => Number(row.skillId) === 30710)!;
+    assert.equal(Number(attackRow.empoweredEvery), 8);
+    assert.equal(Number(attackRow.empoweredSkillId), 30854);
+    assert.equal(attackRow.effectPrefabPath, 'units/projectiles/魔法师_普攻/魔法师_普攻',
+        '普攻行就是那颗蓝色火球 —— 强化那一击绝不能借它');
+    const empoweredRow = readRows('pvpSkill').find((row) => Number(row.skillId) === 30854)!;
+    assert.equal(empoweredRow.name, '鹿神守护');
+    assert.equal(empoweredRow.mode, 'area', '移动区域，不是弹体');
+    assert.equal(empoweredRow.effectPrefabPath, 'units/projectiles/鹿神守护/鹿神守护');
+
+    //  ② 名单：30854 必须显式登记（`undefined` = 没登记 = 回落普攻行 = 又变回蓝色火球）。
+    assert.equal(zcEmpoweredFxOverrideOf(30854), 'units/projectiles/鹿神守护/鹿神守护');
+
+    //  ③ 源码守卫：结算侧只能从**强化行**的 skillId 查名单 —— 改查 `profile.skillId`（普攻行
+    //     30710）就永远查不到 30854，名单形同虚设。
+    const source = readFileSync('assets/script/app/zcds/model/systems/ZCAttackResolutionSystem.ts', 'utf8');
+    assert.match(source, /zcEmpoweredFxOverrideOf\(activeProfile\.skillId\)/,
+        '名单 key 是强化那一击自己的 skillId（`activeProfile`），不是普攻行');
+});
+
+test('鹿神守护：路径 / 目录登记 / prefab 三样都对得上，否则「美术不挂」且不报错', () => {
+    //  只改名单不改目录也不行：视图侧拿 nodeScale / layer / overlayChild 全靠这一条 spec，
+    //  路径拼错一个字 ⇒ 加载不到 prefab、画面上还是什么都没有。
+    assert.equal(ZC_EFFECT_PATHS.deerGuard, 'units/projectiles/鹿神守护/鹿神守护');
+    const spec = zcEffectSpecOfPath(ZC_EFFECT_PATHS.deerGuard);
+    assert.ok(spec, '目录里必须有 deerGuard 这条 spec');
+    assert.equal(spec!.layer, 'top', '小鹿要压在角色上（area 默认在棋盘层，会被模型盖住）');
+    assert.equal(spec!.overlayChild, 'fx_火船');
+    assert.ok(Math.abs((spec!.nodeScale ?? 0) - 100 / 685) < 1e-9, '画布高 685 落到 100px');
+
+    //  prefab 真的在磁盘上（bundle 内路径 = 目录路径去掉 `units/projectiles/` 的前缀补全）。
+    const prefabPath = assetPath('units/projectiles/鹿神守护/鹿神守护.prefab');
+    assert.ok(readFileSync(prefabPath).length > 0, `${prefabPath} 不存在 ⇒ 鹿永远出不来`);
 });

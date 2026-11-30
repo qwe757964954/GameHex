@@ -51,6 +51,7 @@ import { buildTerritoryMonsterBoxDetail, type ITerritoryMonsterBoxAttempt, type 
 import type { ITerritoryMonsterBoxGroup } from '../model/TerritoryMonsterBoxConfig';
 import type { TerritoryGuardMonster } from '../model/TerritoryCampaignConfig';
 import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure } from '../model/TerritoryRequestStatus';
+import { WRITE_TIMEOUT_MS } from '../../net/Timeouts';
 import type {
     TerritoryBeginBattleResult,
     TerritoryChapterSave,
@@ -174,8 +175,7 @@ interface ITerritoryWriteTicket {
     readonly handle: (result: unknown, ticket: ITerritoryWriteTicket) => boolean;
 }
 
-/** 写请求的硬超时：超时按失败收尾（服务端可能已经执行，重拉快照核对由各流程自己决定）。 */
-const TERRITORY_WRITE_TIMEOUT_MS = 5000;
+/** 写请求的回调句柄（不走 Promise：只发不等，靠事件通道或 `WRITE_TIMEOUT_MS` 超时收口）。 */
 
 /** 从回灌结果里取失败态；`null` = 这是正常回包。 */
 function readWriteFailure(result: unknown): TerritoryRequestFailure | null {
@@ -2320,7 +2320,7 @@ export class TerritoryModel {
                 const ticket = this.writeTickets[i];
                 if (!ticket) continue;
                 const elapsed = now - ticket.sentAt;
-                if (elapsed < TERRITORY_WRITE_TIMEOUT_MS) continue;
+                if (elapsed < WRITE_TIMEOUT_MS) continue;
                 // 超时按协议种类 + 格子 + 实际等待时长留痕：只报「点了没反应」查不出是哪条请求。
                 console.warn(`[TerritoryModel] ${ticket.kind} 回包超时（等待 ${Math.round(elapsed)}ms，格子 ${ticket.cellId}），按失败收尾`);
                 this.finishWrite(ticket.id, { failed: TERRITORY_REQUEST_STATUS.failed });

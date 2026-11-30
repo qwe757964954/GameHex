@@ -67,12 +67,12 @@ function covered(dir: string): boolean {
 test('T1 每个散图目录树都在某份 auto-atlas 覆盖内（白名单只有 Spine 与 image 根）', () => {
     const uncovered = pngDirs.filter((dir) => !covered(dir));
     // Spine 单位是三件套（`.png` + `.skel` + `.atlas.txt`），图必须独立采样，不能进图集。
-    // `assets/resources/image` 与 `assets/bundles/bigmap` 的根目录是**刻意的大图区**：
+    // `assets/resources/image` 与 `assets/bundles/bigmap/image`是**刻意的大图区**：
     // 超出图集页的背景图放这里（根目录按规范禁止放 pac，天然不进图集）。
     const violations = uncovered.filter(
         (dir) => !dir.startsWith('assets/resources/skel/')
             && dir !== 'assets/resources/image'
-            && dir !== 'assets/bundles/bigmap',
+            && dir !== 'assets/bundles/bigmap/image',
     );
     assert.deepEqual(violations, [], '这些碎图目录没有任何 auto-atlas 覆盖：漏配 pac 引擎零报错，构建期也不会提醒');
 
@@ -105,10 +105,9 @@ test('T2 严禁父子目录同时放 pac（子目录贴图会被重复打包）'
     assert.deepEqual(nested.sort(), [], '父子同放 pac 会让同一批图重复进两张图集');
 });
 
-test('T3 根级图集只有 bigmap 这一处已登记例外', () => {
+test('T3 image 与 icons 根目录禁止放图集', () => {
     const rootLevel = [...atlasDirs]
         .filter((dir) => dir.endsWith('/image') || dir.endsWith('/icons'))
         .sort();
-    assert.deepEqual(rootLevel, ['assets/bundles/bigmap/image'],
-        '规范禁止在 image/ 根放 pac；bigmap 的 bundle 根即分类层，是文档登记过的唯一例外（docs/bigmap-效果图资源接入.md）');
+    assert.deepEqual(rootLevel, [], '图集应放在 image/ 或 icons/ 的分类目录内');
 });

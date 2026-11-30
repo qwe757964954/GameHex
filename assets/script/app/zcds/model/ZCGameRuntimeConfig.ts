@@ -65,6 +65,10 @@ export interface ZCRuntimeRules {
     hqMaxHp: number;
     /** 单位受击仇恨保持秒数（默认 5s，可通过 pvpGlobal.hatredSeconds 配置）。*/
     hatredSeconds: number;
+    captainSearchRadius: number;
+    captainPatrolRadiusHex: number;
+    captainPatrolIdleSeconds: number;
+    captainPatrolSpeedScale: number;
     /** 追击最大超时秒数（默认 5s，可通过 pvpGlobal.chaseMaxSeconds 配置）。*/
     chaseMaxSeconds: number;
     /** 伤害飘字存活时长（默认 0.85s，可通过 pvpGlobal.floatTextDamageSeconds 配置）。*/
@@ -158,6 +162,15 @@ export interface ZCPvpTables {
     */
     neutralResourceGroup?: Array<Record<string, unknown>>;
     neutralEnhanceGate?: Array<Record<string, unknown>>;
+    /**
+     * 金矿升级表（`mineLevelUp`）。
+     *
+     * 对局只取 `id` / `level` / `digGoldNum`：服务端开战回包下发金矿**等级**
+     * （`ZCBattleUnit.buildingLevels.mine`），本局每次产金数量按这张表换算 ——
+     * 编译结果见 `IZCPvpCompiledConfig.mineIncomes`。
+     * 升级消耗与耐久归卡牌界面（`app/card/CardMineUpgrade.ts`），对局不读那两列。
+     */
+    mineLevelUp?: Array<Record<string, unknown>>;
     skillAttrModifier?: Array<Record<string, unknown>>;
     generalStar?: Array<Record<string, unknown>>;
     pvpAttrMap?: Array<Record<string, unknown>>;

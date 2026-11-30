@@ -1,16 +1,16 @@
 import { Node, Prefab, sys } from 'cc';
+import { AudioMgr } from '../../../framework/audio/AudioMgr';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import type { ProcedurePreloadContext } from '../../../framework/procedure/ProcedureBase';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
-import { AudioMgr } from '../../../framework/audio/AudioMgr';
-import { LaunchProgressUI, LAUNCH_UPDATE_WEIGHT } from '../../loading/LaunchProgressUI';
-import { PostLoginController } from '../../loading/PostLoginController';
-import { PostLoginEvent, type PostLoginOutput } from '../../loading/PostLoginEvents';
-import { resolvePostLoginIdentity } from '../../loading/PostLoginContract';
-import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
 import { cardRepository } from '../../card/CardRepository';
 import { PvpHeroService } from '../../card/PvpHeroService';
+import { LAUNCH_UPDATE_WEIGHT, LaunchProgressUI } from '../../loading/LaunchProgressUI';
+import { resolvePostLoginIdentity } from '../../loading/PostLoginContract';
+import { PostLoginController } from '../../loading/PostLoginController';
+import { PostLoginEvent, type PostLoginOutput } from '../../loading/PostLoginEvents';
 import { GameNet } from '../../net/GameNet';
+import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
 
 /** 每次进入持有独立控制器，启动遮罩仅在 Main 首屏完成后交给接续流程。 */
 export class PostLoginComposition extends ControllerBase {
@@ -20,15 +20,16 @@ export class PostLoginComposition extends ControllerBase {
     constructor(context: IControllerContext, private readonly host: Node) { super(context, 'post-login-composition'); }
     async preload(context: ProcedurePreloadContext): Promise<void> {
         const prefab = await this.resources.assets.load('ui/loading/LaunchProgress', Prefab, { scope: context.resources });
-        if (context.cancelled || this.isDisposed) return;
+        if (context.cancelled) return;
         this.prefab = prefab;
     }
     mount(params?: unknown): void {
-        if (this.isDisposed || this.controller) return;
         const prefab = this.prefab;
-        if (!prefab) throw new Error('LaunchProgress 尚未预加载');
+        if (!prefab) throw new Error('LaunchProgress 没有可挂载的预加载资源');
+        this.prefab = null;
         try {
-            const { ui, startRatio } = this.createView(prefab);
+            const startRatio = this.takeStartRatio();
+            this.createView(prefab);
             const controller = this.createController(startRatio);
             this.controller = controller;
             this.own(() => controller.dispose());
@@ -40,19 +41,20 @@ export class PostLoginComposition extends ControllerBase {
             throw error;
         }
     }
-    private createView(prefab: Prefab): {
-        ui: LaunchProgressUI;
-        startRatio: number;
-    } {
+    /** 重建启动 UI 前读取热更留下的实际进度并接管旧实例，返回本次接续起点。 */
+    private takeStartRatio(): number {
         const existed = LaunchProgressUI.ensure(this.host);
-        const startRatio = existed ? existed.currentRatio : LAUNCH_UPDATE_WEIGHT;
-        existed?.release();
+        if (!existed) return LAUNCH_UPDATE_WEIGHT;
+        const startRatio = existed.currentRatio;
+        existed.release();
+        return startRatio;
+    }
+    private createView(prefab: Prefab): void {
         const ui = LaunchProgressUI.createFromPrefab(prefab, this.host);
         if (!ui)
             throw new Error('LaunchProgress 缺少有效视图');
         this.ui = ui;
         ui.show();
-        return { ui, startRatio };
     }
     private createController(startRatio: number): PostLoginController {
         return new PostLoginController(this.resources, {

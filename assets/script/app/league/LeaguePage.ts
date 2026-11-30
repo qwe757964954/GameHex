@@ -12,7 +12,7 @@ import { LeagueHallPage } from './LeagueHallPage';
 import { LeagueStorePage } from './LeagueStorePage';
 import { LeagueNorthExpeditionPage } from './LeagueNorthExpeditionPage';
 import { LeagueTaskPage } from './LeagueTaskPage';
-import { LEAGUE_ART_BANNER_BASE, LEAGUE_ART_BANNER_FRAME } from './LeagueArt';
+import { LEAGUE_MAIN_ART } from './LeagueArt';
 import { loadLeagueBannerFrames } from './LeagueBannerArt';
 import { leagueRepository, type ILeagueEntryRedDots, type ILeagueRepository } from './LeagueRepository';
 import {
@@ -25,7 +25,7 @@ import {
     type ILeagueUnionRow,
     type LeagueEntranceRedDotSource
 } from './LeagueTable';
-import { LEAGUE_HALL_LV_SUFFIX, LEAGUE_TIP_NOT_OPEN, LEAGUE_UNION_MEMBER_PREFIX } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 import { openLeagueHelp } from './LeagueHelp';
 
 const { ccclass, property } = _decorator;
@@ -152,10 +152,10 @@ export class LeaguePage extends Component {
     private applyInfoTexts(union: ILeagueUnionRow | null | undefined): void {
         this.nameLabel.string = union?.name || LEAGUE_INFO_PLACEHOLDER.name;
         this.levelLabel.string = union
-            ? `${union.level}${LEAGUE_HALL_LV_SUFFIX}`
+            ? `${union.level}${LEAGUE_TEXTS.hall.lvSuffix}`
             : LEAGUE_INFO_PLACEHOLDER.level;
         this.memberLabel.string = union
-            ? `${LEAGUE_UNION_MEMBER_PREFIX}${union.count}/${union.maxCount}`
+            ? `${LEAGUE_TEXTS.union.memberPrefix}${union.count}/${union.maxCount}`
             : LEAGUE_INFO_PLACEHOLDER.memberCount;
     }
 
@@ -201,7 +201,7 @@ export class LeaguePage extends Component {
         if (!entrance) return;
         if (!entrance.landed) {
             // 目标面板尚未移植 —— 明确告知，不假装成功。
-            FW.showTip(LEAGUE_TIP_NOT_OPEN);
+            FW.showTip(LEAGUE_TEXTS.tip.notOpen);
             return;
         }
         // 已落地的入口：按 key 分发到对应面板。
@@ -228,7 +228,7 @@ export class LeaguePage extends Component {
                 // `landed: true` 却没有分发分支 = 接了入口忘了接面板。
                 // 这里明确报出来，而不是静默退回「未开放」把人绕晕。
                 console.warn(`[League] 入口 ${entrance.node}（${entrance.key}）标了 landed 但还没有分发分支`);
-                FW.showTip(LEAGUE_TIP_NOT_OPEN);
+                FW.showTip(LEAGUE_TEXTS.tip.notOpen);
         }
     }
 
@@ -304,11 +304,11 @@ export class LeaguePage extends Component {
 
     /** 联盟旗帜的底图名（给需要按名取图的调用方；本类内部用）。 */
     static bannerBaseArt(): string {
-        return LEAGUE_ART_BANNER_BASE;
+        return LEAGUE_MAIN_ART.bannerBase;
     }
 
     /** 联盟旗帜外框图名。 */
     static bannerFrameArt(): string {
-        return LEAGUE_ART_BANNER_FRAME;
+        return LEAGUE_MAIN_ART.bannerFrame;
     }
 }

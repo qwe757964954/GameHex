@@ -26,9 +26,9 @@ interface IPrefabObject {
     readonly [field: string]: unknown;
 }
 
-const WORLD_PATH = assetPath('ui/bigmap/BigMapWorldView.prefab');
+const WORLD_PATH = assetPath('ui/BigMapWorldView.prefab');
 const VIEW_PATH = 'assets/script/app/bigmap/view/BigMapWorldView.ts';
-const TEMPLATES_PATH = assetPath('ui/bigmap/BigMapWorldTemplates.prefab');
+const TEMPLATES_PATH = assetPath('ui/BigMapWorldTemplates.prefab');
 
 test('世界视图只引用独立模板资产，层级中不含 Templates 或模板子树', () => {
     assert.ok(existsSync(TEMPLATES_PATH));

@@ -12,8 +12,14 @@ import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { resolveUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
-import { ZC_EFFECT_PATHS, ZC_FIRE_ZONE_TINT, zcEffectPathsForBehavior } from '../assets/script/app/zcds/model/ZCEffectCatalog';
-import { ZC_EFFECT_SCALE, zcRayBeamEffectScale } from '../assets/script/app/zcds/model/ZCEffectTuning';
+import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZC_EFFECT_SCALE } from '../assets/script/app/zcds/model/ZCEffectTuning';
+import {
+    ZC_FIRE_ZONE_PREFAB_PATH, ZC_FIRE_ZONE_TINT, zcFireZoneEffectPaths,
+} from '../assets/script/app/zcds/model/ZCFireZoneFx';
+import {
+    ZC_RAY_BEAM_PREFAB_PATH, ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, zcRayBeamEffectScale,
+} from '../assets/script/app/zcds/model/ZCRayBeamFx';
 
 /**
  * 第 43 批 · 机甲菇 / 科学家三条技能链（2026-11-23）。
@@ -173,14 +179,19 @@ test('③ 科学家 103503 = 文明之火（fire_zone）：3 块 / 200 散布 / 
 // ────────────────────────────────────────────── 二、表现：换图 / 蓝色 / 基准半长
 
 test('④ 射线集束换镭射飞龙那张红图，基准半长按新图重算（否则光束长度对不上判定）', () => {
-    assert.equal(ZC_EFFECT_SCALE.rayBeamReferenceHalfLength, 374,
+    assert.equal(ZC_RAY_BEAM_PREFAB_PATH, ZC_EFFECT_PATHS.laserAttack,
+        '射线集束仍用【雷电冲击】—— 用户要的是「和镭射飞龙普攻颜色一致」');
+    assert.equal(ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, 374,
         '基准半长没按镭射飞龙重算：可见宽 575 × 1 / 0.76875 / 2 ≈ 374');
+    assert.equal(ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, ZC_EFFECT_SCALE.rayBeamReferenceHalfLength,
+        'facade 和调参表必须同源（重复写一遍迟早漂）');
     //  表值 120 半长 ⇒ 缩放 120/374；这个数变了意味着「画面比判定长/短」。
     assert.ok(Math.abs(zcRayBeamEffectScale(120) - 120 / 374) < 1e-12);
     assert.equal(zcRayBeamEffectScale(0), 1, '非法半长要退回 1');
 });
 
 test('⑤ 文明之火用灼热地带那张图，但蓝色只按事件染（目录不能登记路径色）', () => {
+    assert.equal(ZC_FIRE_ZONE_PREFAB_PATH, ZC_EFFECT_PATHS.hotZone);
     //  🔴 同一个 prefab 被火焰树妖 68003 自己的灼热地带（30811）用着 ⇒ 路径色一旦登记，
     //  那边也会变蓝。所以蓝色必须走 `ZC_FIRE_ZONE_TINT` + 事件级 tint。
     const [red, green, blue] = ZC_FIRE_ZONE_TINT;
@@ -189,8 +200,8 @@ test('⑤ 文明之火用灼热地带那张图，但蓝色只按事件染（目�
 });
 
 test('⑥ 资源清单：文明之火收灼热地带那张图，射线集束收镭射飞龙', () => {
-    assert.deepEqual([...zcEffectPathsForBehavior('fire_zone')], [ZC_EFFECT_PATHS.hotZone]);
-    assert.deepEqual([...zcEffectPathsForBehavior('ray_beam')], [ZC_EFFECT_PATHS.laserAttack]);
+    assert.deepEqual([...zcFireZoneEffectPaths('fire_zone')], [ZC_EFFECT_PATHS.hotZone]);
+    assert.deepEqual([...zcFireZoneEffectPaths('ray_beam')], [], '不是这条车道就该返回空');
 
     //  按真定义跑一遍「配表 → 定义 → 本局清单」：配表填了但清单没收到 = 编辑器里看得见、实战一片空白。
     const plan = (unitId: string, behaviorKey: string) => ({ enabled: true, unitId, behaviorKey });

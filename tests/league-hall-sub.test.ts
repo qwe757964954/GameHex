@@ -35,38 +35,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 
-import {
-    LEAGUE_ART_LEVEL_ROW_BG,
-    LEAGUE_ART_LEVEL_ROW_CTX_BAR,
-    LEAGUE_ART_LEVEL_ROW_CTX_BAR_ALPHA,
-    LEAGUE_ART_LEVEL_ROW_CTX_BAR_TINT,
-    LEAGUE_ART_LEVEL_ROW_TITLE_BAR,
-    LEAGUE_ART_LEVEL_ROW_TITLE_BAR_ALPHA,
-    LEAGUE_ART_POPUP_BOARD,
-    LEAGUE_ART_POPUP_CLOSE,
-    LEAGUE_ART_POPUP_TITLE_BG,
-    LEAGUE_ART_POPUP_TITLE_DECO,
-    LEAGUE_ART_SLICED,
-    LEAGUE_POPUP_ART_ROOT,
-    LEAGUE_POPUP_BOARD_ROOT,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
-    leagueSpriteType,
-} from '../assets/script/app/league/LeagueArt';
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
+import { LEAGUE_HALL_ART, LEAGUE_POPUP_ART, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
 import {
     buildLeagueLevelViews,
     LEAGUE_UNION_LEVEL_TABLE,
     parseUnionLevelRows,
     toRefRows,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_EXIT_CONFIRM_CANCEL,
-    LEAGUE_EXIT_CONFIRM_CONTENT,
-    LEAGUE_EXIT_CONFIRM_SURE,
-    LEAGUE_LEVEL_PREVIEW_TITLE,
-    LEAGUE_LEVEL_ROW_CTX_PREFIX,
-    LEAGUE_LEVEL_ROW_TITLE_PREFIX,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { BUNDLE_ROOTS, assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -77,24 +54,24 @@ test('A1 退出确认正文逐字 = FGUI 原稿（含原文笔误「推出后」
     // FGUI `组件_联盟_大厅_退出提示.xml` 把这句话**写死**了（老端没走 `FW.G_W`），
     // 所以移植时逐字照搬。这里把「笔误」也钉成契约 —— 将来统一改文案要**同时**改这条断言。
     assert.equal(
-        LEAGUE_EXIT_CONFIRM_CONTENT,
+        LEAGUE_TEXTS.exitConfirm.content,
         '是否退出联盟?推出后1小时内不能再加入联盟,盟主职位将自动给本联盟内个人累计贡献值最高的玩家',
     );
-    assert.ok(LEAGUE_EXIT_CONFIRM_CONTENT.includes('推出后'), '⚠️ 原稿就是「推出后」，不是「退出后」');
-    assert.ok(!LEAGUE_EXIT_CONFIRM_CONTENT.includes('退出后'), '别顺手「修」成「退出后」—— 会与 FGUI 不一致');
+    assert.ok(LEAGUE_TEXTS.exitConfirm.content.includes('推出后'), '⚠️ 原稿就是「推出后」，不是「退出后」');
+    assert.ok(!LEAGUE_TEXTS.exitConfirm.content.includes('退出后'), '别顺手「修」成「退出后」—— 会与 FGUI 不一致');
     // 半角问号 / 半角逗号也是原稿的，别改成全角
-    assert.ok(LEAGUE_EXIT_CONFIRM_CONTENT.includes('联盟?'), '原稿用半角问号');
-    assert.ok(LEAGUE_EXIT_CONFIRM_CONTENT.includes('联盟,'), '原稿用半角逗号');
-    assert.equal(LEAGUE_EXIT_CONFIRM_SURE, '确定');
-    assert.equal(LEAGUE_EXIT_CONFIRM_CANCEL, '取消');
+    assert.ok(LEAGUE_TEXTS.exitConfirm.content.includes('联盟?'), '原稿用半角问号');
+    assert.ok(LEAGUE_TEXTS.exitConfirm.content.includes('联盟,'), '原稿用半角逗号');
+    assert.equal(LEAGUE_TEXTS.exitConfirm.sure, '确定');
+    assert.equal(LEAGUE_TEXTS.exitConfirm.cancel, '取消');
 });
 
 test('A2 等级预览标题 + 等级行两条前缀（老端 `LV_TEXT_0` / `UNION_LEVEL_PREVIEW_TEXT`）', () => {
-    assert.equal(LEAGUE_LEVEL_PREVIEW_TITLE, '等级预览');
-    assert.equal(LEAGUE_LEVEL_ROW_TITLE_PREFIX, '等级');
+    assert.equal(LEAGUE_TEXTS.levelPreview.title, '等级预览');
+    assert.equal(LEAGUE_TEXTS.levelPreview.rowTitlePrefix, '等级');
     // ⚠️ 原稿是**全角冒号 + 加号**：渲染成「最大可加入人数：+40」
-    assert.equal(LEAGUE_LEVEL_ROW_CTX_PREFIX, '最大可加入人数：+');
-    assert.ok(LEAGUE_LEVEL_ROW_CTX_PREFIX.endsWith('：+'), '全角冒号后紧跟加号');
+    assert.equal(LEAGUE_TEXTS.levelPreview.rowCtxPrefix, '最大可加入人数：+');
+    assert.ok(LEAGUE_TEXTS.levelPreview.rowCtxPrefix.endsWith('：+'), '全角冒号后紧跟加号');
 });
 
 test('A3 ⚠️ 页面类里不出现文案字面量（一律从 LeagueTexts 取）', () => {
@@ -102,13 +79,13 @@ test('A3 ⚠️ 页面类里不出现文案字面量（一律从 LeagueTexts 取
     for (const literal of ['等级预览', '等级', '最大可加入人数', '推出后']) {
         assert.ok(!src.includes(`'${literal}'`), `页面类里不要写死文案「${literal}」`);
     }
-    assert.ok(src.includes('LEAGUE_LEVEL_PREVIEW_TITLE'), '标题应来自 LeagueTexts');
+    assert.ok(src.includes('LEAGUE_TEXTS.levelPreview.title'), '标题应来自 LeagueTexts');
 
     const exit = readFileSync(EXIT_CONFIRM_TS, 'utf8');
     for (const literal of ['是否退出联盟', '确定', '取消']) {
         assert.ok(!exit.includes(`'${literal}'`), `退出提示里不要写死文案「${literal}」`);
     }
-    for (const name of ['LEAGUE_EXIT_CONFIRM_CONTENT', 'LEAGUE_EXIT_CONFIRM_SURE', 'LEAGUE_EXIT_CONFIRM_CANCEL']) {
+    for (const name of ['LEAGUE_TEXTS.exitConfirm.content', 'LEAGUE_TEXTS.exitConfirm.sure', 'LEAGUE_TEXTS.exitConfirm.cancel']) {
         assert.ok(exit.includes(name), `缺引用 ${name}`);
     }
 });
@@ -120,44 +97,44 @@ test('A3 ⚠️ 页面类里不出现文案字面量（一律从 LeagueTexts 取
 test('B1 弹窗骨架：标题条/闭钮在 `image/common`，**底板**在 `image/league`（第四刀换真底板）', () => {
     // FGUI 联盟各弹窗的 `popBg` 引的是**公用包**（`5ibsib88`）的 `组件_公共弹窗_新`，
     // 联盟包自己没有这套图 ⇒ 标题条 / 装饰条 / 闭钮跨模块取工程既有的 `image/common`（同 CommonTips）。
-    assert.equal(LEAGUE_POPUP_ART_ROOT, 'image/common');
-    assert.equal(LEAGUE_ART_POPUP_TITLE_BG, 'title_01');
-    assert.equal(LEAGUE_ART_POPUP_TITLE_DECO, 'title_02');
-    assert.equal(LEAGUE_ART_POPUP_CLOSE, 'btn_close');
+    assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'title_02');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'btn_close');
     // ⚠️ 底板换成了公用0 的**真九宫格**底板 `panel_window_01_9gong.png`（394×307，网格 129,128,123,36）。
     //    前两刀拿 `bg_04`(651×982)/`bg_05`(582×404) 顶替，那两张 `border` 全 0、只能等比拉伸，
     //    在 640×706 / 640×437 这类尺寸上会把四角撕边压扁。真底板按 id 反查拷进本模块目录
     //    （口径同 TY_btn17/18/19），所以它**不在** `image/common`。
-    assert.equal(LEAGUE_ART_POPUP_BOARD, 'panel_window_01_9gong');
-    assert.equal(LEAGUE_POPUP_BOARD_ROOT, 'image/league');
-    assert.notEqual(LEAGUE_POPUP_BOARD_ROOT, LEAGUE_POPUP_ART_ROOT);
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_BOARD), '真底板必须九宫格渲染');
+    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
+    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/league');
+    assert.notEqual(LEAGUE_POPUP_ART.popupBoardRoot, LEAGUE_POPUP_ART.popupArtRoot);
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '真底板必须九宫格渲染');
 });
 
 test('B2 等级行三张图名 = FGUI 原名（跨包按 id 反查拷入）+ 衬底色调/透明度常量', () => {
-    assert.equal(LEAGUE_ART_LEVEL_ROW_BG, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_ART_LEVEL_ROW_TITLE_BAR, 'BB_img03');
-    assert.equal(LEAGUE_ART_LEVEL_ROW_CTX_BAR, 'white_jiao8');
+    assert.equal(LEAGUE_POPUP_ART.levelRowBg, 'frame_Zhikuang01');
+    assert.equal(LEAGUE_POPUP_ART.levelRowTitleBar, 'BB_img03');
+    assert.equal(LEAGUE_POPUP_ART.levelRowCtxBar, 'white_jiao8');
     // FGUI 组件_联盟_等级预览Item.xml：`n1` alpha=0.5 / `n4` alpha=0.4 color=#cbaa85
-    assert.deepEqual([...LEAGUE_ART_LEVEL_ROW_CTX_BAR_TINT], [0xcb, 0xaa, 0x85], 'n4 color="#cbaa85"');
-    assert.equal(LEAGUE_ART_LEVEL_ROW_CTX_BAR_ALPHA, 102, 'n4 alpha=0.4 ⇒ 102');
-    assert.equal(LEAGUE_ART_LEVEL_ROW_TITLE_BAR_ALPHA, 128, 'n1 alpha=0.5 ⇒ 128');
+    assert.deepEqual([...LEAGUE_POPUP_ART.levelRowCtxBarTint], [0xcb, 0xaa, 0x85], 'n4 color="#cbaa85"');
+    assert.equal(LEAGUE_POPUP_ART.levelRowCtxBarAlpha, 102, 'n4 alpha=0.4 ⇒ 102');
+    assert.equal(LEAGUE_POPUP_ART.levelRowTitleBarAlpha, 128, 'n1 alpha=0.5 ⇒ 128');
 });
 
 test('B3 ⚠️ 弹窗骨架 4 张 + 底板 1 张 + 等级行 3 张都必须真的在磁盘上（拷漏不报错，只是渲染空白）', () => {
     for (const art of [
-        LEAGUE_ART_POPUP_TITLE_BG,
-        LEAGUE_ART_POPUP_TITLE_DECO,
-        LEAGUE_ART_POPUP_CLOSE,
+        LEAGUE_POPUP_ART.popupTitleBg,
+        LEAGUE_POPUP_ART.popupTitleDeco,
+        LEAGUE_POPUP_ART.popupClose,
     ]) {
-        const png = assetPath(`${LEAGUE_POPUP_ART_ROOT}/${art}.png`);
+        const png = assetPath(`${LEAGUE_POPUP_ART.popupArtRoot}/${art}.png`);
         assert.ok(existsSync(png), `缺图：${png}`);
         assert.ok(existsSync(`${png}.meta`), `缺 meta：${png}.meta（编辑器不会导入）`);
     }
-    const board = assetPath(`${LEAGUE_POPUP_BOARD_ROOT}/${LEAGUE_ART_POPUP_BOARD}.png`);
+    const board = assetPath(`${LEAGUE_POPUP_ART.popupBoardRoot}/${LEAGUE_POPUP_ART.popupBoard}.png`);
     assert.ok(existsSync(board), `缺图：${board}`);
     assert.ok(existsSync(`${board}.meta`), `缺 meta：${board}.meta`);
-    for (const art of [LEAGUE_ART_LEVEL_ROW_BG, LEAGUE_ART_LEVEL_ROW_TITLE_BAR, LEAGUE_ART_LEVEL_ROW_CTX_BAR]) {
+    for (const art of [LEAGUE_POPUP_ART.levelRowBg, LEAGUE_POPUP_ART.levelRowTitleBar, LEAGUE_POPUP_ART.levelRowCtxBar]) {
         const png = assetPath(`image/league/${art}.png`);
         assert.ok(existsSync(png), `缺图：${png}`);
         assert.ok(existsSync(`${png}.meta`), `缺 meta：${png}.meta`);
@@ -168,24 +145,24 @@ test('B4 ⚠️ 等级行只有 2 张是九宫格（-`BB_img03`）；弹窗底�
     // `frame_Zhikuang01` 显示 540×110（原图 155×113）、`white_jiao8` 显示 430×32（原图 24×24）
     // ⇒ 必须 SLICED，否则边框被拉扁。
     // `BB_img03` 原图 233×31、显示 470×40 —— FGUI 里**没有** `scale9grid` ⇒ SIMPLE。
-    for (const art of [LEAGUE_ART_LEVEL_ROW_BG, LEAGUE_ART_LEVEL_ROW_CTX_BAR]) {
-        assert.ok(LEAGUE_ART_SLICED.has(art), `${art} 应为九宫格`);
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SLICED, `${art} 的 Sprite._type 应为 1`);
+    for (const art of [LEAGUE_POPUP_ART.levelRowBg, LEAGUE_POPUP_ART.levelRowCtxBar]) {
+        assert.ok(LEAGUE_HALL_ART.sliced.has(art), `${art} 应为九宫格`);
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SLICED, `${art} 的 Sprite._type 应为 1`);
     }
-    assert.equal(leagueSpriteType(LEAGUE_ART_LEVEL_ROW_TITLE_BAR), LEAGUE_SPRITE_SIMPLE, `${LEAGUE_ART_LEVEL_ROW_TITLE_BAR} 应为 SIMPLE`);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.levelRowTitleBar), COMMON_SPRITE_TYPE.SIMPLE, `${LEAGUE_POPUP_ART.levelRowTitleBar} 应为 SIMPLE`);
     // 公共弹窗骨架里「标题条 / 装饰条 / 闭钮」在 FGUI 里都没标 9grid ⇒ 一律 SIMPLE。
     // ⚠️ 底板**不在这组**：第四刀已把前两刀顶替用的 `bg_04`/`bg_05`（`border` 全 0、只能等比拉伸）
     //    换成公用0 的真九宫格 `panel_window_01_9gong` ⇒ 底板是 **SLICED**（B1 也有断）。
     for (const art of [
-        LEAGUE_ART_POPUP_TITLE_BG,
-        LEAGUE_ART_POPUP_TITLE_DECO,
-        LEAGUE_ART_POPUP_CLOSE,
+        LEAGUE_POPUP_ART.popupTitleBg,
+        LEAGUE_POPUP_ART.popupTitleDeco,
+        LEAGUE_POPUP_ART.popupClose,
     ]) {
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SIMPLE, `${art} 应为 SIMPLE`);
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应为 SIMPLE`);
     }
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_BOARD), `${LEAGUE_ART_POPUP_BOARD} 应为九宫格`);
-    assert.equal(leagueSpriteType(LEAGUE_ART_POPUP_BOARD), LEAGUE_SPRITE_SLICED,
-        `${LEAGUE_ART_POPUP_BOARD} 的 Sprite._type 应为 1（真底板，第四刀换上的）`);
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), `${LEAGUE_POPUP_ART.popupBoard} 应为九宫格`);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.popupBoard), COMMON_SPRITE_TYPE.SLICED,
+        `${LEAGUE_POPUP_ART.popupBoard} 的 Sprite._type 应为 1（真底板，第四刀换上的）`);
 });
 
 // ============================================================

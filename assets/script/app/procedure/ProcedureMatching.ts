@@ -12,7 +12,10 @@ export class ProcedureMatching extends ProcedureBase {
         // `params` 要进去：领地普通关要在预加载阶段就把过场云帧取好（进页时才有云可铺）。
         await composition.preload(context, params);
     }
-    onEnter(params?: IMatchingEntryParams): void { this.composition?.mount(params); }
+    onEnter(params?: IMatchingEntryParams): void {
+        if (!this.composition) throw new Error('匹配流程尚未预加载');
+        this.composition.mount(params);
+    }
     onUpdate(elapseSeconds: number): void {
         this.composition?.advanceTime(elapseSeconds);
     }

@@ -1,22 +1,7 @@
 /**
- * 「战斗掉落宝箱获得」的轻量视图 —— 一枚宝箱 icon + 一条三角形拖尾，沿弧线飞进
- * `BottomHud/ChestEntry`。
- *
- * 与 `TerritoryHeroFlight` 同一套做法：非 `Component`、不建 `cc.tween`、逐帧 `step(dt)`
- * 由 `MainPage.update` 统一推进，节点池化（`stop()` 只收不销毁），时钟 `-1` 即空闲。
- * 不建 tween 是硬口径：主城页每局重建，tween 挂在回收后的节点上会继续写缩放。
- *
- * ## 宿主
- * 挂在 `MainRoot` **最后一位**（`MainPage.chestDropFxRoot()`）：`BottomNav` 是 `MainRoot`
- * 的最后一个子节点，只有排到它后面才能盖过底栏与 `ArenaRoot/BottomHud` 的聊天框；
- * `PopupManager` 的弹窗挂在 `MainRoot` 之外，仍盖在飞行图标之上。
- *
- * 起点（地图 PVP 格心）与终点（`ChestEntry`）都由调用方给**世界坐标**，
- * 这里用同一个宿主的 `UITransform.convertToNodeSpaceAR` 换算 —— 换宿主会作废旧坐标。
- *
- * ## 图层顺序
- * `Graphics`（拖尾）加在根节点上，`Sprite`（宝箱）是后建的子节点 ⇒ 图标压在拖尾上。
- * 拖尾颜色 / 每帧重画都在这里，纯几何在 `model/ChestDropFlight`，视图不复制算法。
+ * 掉落宝箱飞行视图（图标 + 三角拖尾，弧线飞入 BottomHud/ChestEntry）：非 Component、逐帧 step(dt)、
+ * 节点池化，不建 cc.tween（主城页重建后 tween 会继续写回收节点）。
+ * 挂在 MainRoot 最后一位才盖过底栏；起终点用世界坐标换算，换宿主会作废旧坐标。
  */
 
 import { Color, Graphics, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
@@ -62,7 +47,7 @@ export class ChestDropFlightView {
         iconNode.addComponent(UITransform).setContentSize(CHEST_DROP_ICON_SIZE, CHEST_DROP_ICON_SIZE);
         this.icon = iconNode.addComponent(Sprite);
         this.icon.trim = false;
-        // 运行时 new Sprite 必须显式 CUSTOM：TRIMMED 会跟着帧改节点大小（见 §17）。
+        // 运行时 new Sprite 必须显式 CUSTOM：TRIMMED 会跟着帧改节点大小。
         this.icon.sizeMode = Sprite.SizeMode.CUSTOM;
         this.icon.spriteFrame = frame;
         this.iconOpacity = iconNode.addComponent(UIOpacity);
@@ -96,7 +81,7 @@ export class ChestDropFlightView {
         if (this.elapsed < 0) return false;
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
         this.elapsed += step;
-        // 按显式到达时刻判，而不是看 `fx` 变 null 的隐式窗口（掉帧会漏）。
+        // 按显式到达时刻判落地，掉帧也不会漏。
         if (!this.landed && this.elapsed >= CHEST_DROP_FLIGHT_SECONDS) {
             this.landed = true;
             this.onLanded?.();
@@ -109,7 +94,7 @@ export class ChestDropFlightView {
         return true;
     }
 
-    /** 立刻收尾（切页 / 进战斗前调）：整批收起，节点留着给下次 `play` 复用。 */
+    /** 立刻收尾（切页 / 进战斗前调）：节点留着给下次 play 复用。 */
     stop(): void {
         this.elapsed = -1;
         this.landed = false;

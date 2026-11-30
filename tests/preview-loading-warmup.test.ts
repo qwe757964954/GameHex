@@ -14,6 +14,7 @@ function service(preload: (path: string, options?: { bundle?: string }) => Promi
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, setTimeout, clearTimeout, require(name: string) {
         if (name === 'cc') return { Prefab: class {} };
+        if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
         if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
         if (name.endsWith('/ZCGameResourcePlan')) return resourcePlan;
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
@@ -42,7 +43,7 @@ test('首屏完成后静默准备合并任务，文件下载限制并发二', as
     assert.ok(paths.length > 0 && paths.length <= 2, '后台任务限制并发');
     finish(); await a;
     assert.equal(new Set(paths).size, paths.length);
-    assert.ok(paths.includes('ui/game/ZCGameHUD'));
+    assert.ok(paths.includes('ui/ZCGameHUD'));
     assert.ok(bundles.every((b) => b === 'battle'), '战斗公共 Prefab 预下载必须带 battle bundle');
     s.clear();
 });
@@ -91,7 +92,7 @@ test('暂停后恢复合并未完成下载，完成路径跳过，失败路径�
     const s = service(async path => {
         const count = (counts.get(path) ?? 0) + 1; counts.set(path, count);
         await gate;
-        if (path === 'ui/game/ZCGameHUD' && count === 1) throw new Error('offline');
+        if (path === 'ui/ZCGameHUD' && count === 1) throw new Error('offline');
     });
     t.after(() => s.clear()); await s.prepare();
     const first = s.warmup(); await new Promise(resolve => setImmediate(resolve));
@@ -101,8 +102,8 @@ test('暂停后恢复合并未完成下载，完成路径跳过，失败路径�
     assert.ok([...counts.values()].every(count => count === 1));
     finish(); await Promise.all([first, second]);
     await s.warmup();
-    assert.equal(counts.get('ui/game/ZCGameHUD'), 2);
-    assert.equal(counts.get('ui/game/ZCGameBoard'), 1);
+    assert.equal(counts.get('ui/ZCGameHUD'), 2);
+    assert.equal(counts.get('ui/ZCGameBoard'), 1);
 });
 
 
@@ -135,7 +136,7 @@ test('解析计划只含公共外壳与启用单位模型，不构筑或解析�
         { enabled: 1, unitPrefabPath: 'units/own/model' },
         { enabled: 0, unitPrefabPath: 'units/disabled/model' },
     ]);
-    assert.ok(paths.includes('ui/game/ZCGameHUD'));
+    assert.ok(paths.includes('ui/ZCGameHUD'));
     assert.ok(paths.includes('units/own/model'));
     assert.ok(!paths.includes('units/disabled/model'));
     assert.ok(paths.every(path => !path.startsWith('units/projectiles/')));

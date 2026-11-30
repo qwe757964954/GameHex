@@ -1,9 +1,10 @@
 import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, Vec3 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS } from '../ArtPaths';
+import { MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../ArtPaths';
 import { MatchCardSlot } from './MatchCardSlot';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { MATCH_REVEAL_POP_SCALE, MATCH_REVEAL_POP_SECONDS } from './MatchReveal';
+import { normalizeMatchSlotIndex } from './MatchSlots';
 import { MATCH_CARD_SLOTS } from './MatchTypes';
 import type { MatchCardData, MatchPlayerData } from './MatchTypes';
 
@@ -15,14 +16,6 @@ const SEARCH_ORBIT_RADIUS = 28;
 const SEARCH_ORBIT_SECONDS_PER_TURN = 1.9;
 
 const SEARCH_ORBIT_SPEED = (Math.PI * 2) / SEARCH_ORBIT_SECONDS_PER_TURN;
-
-/** 匹配中空头像盘的按槽位底色：蓝 / 红 / 紫 / 黄，与蓝湖空盘取色一致。 */
-const SEARCH_AVATAR_TINTS: readonly (readonly [number, number, number])[] = [
-    [44, 76, 132],
-    [122, 40, 40],
-    [105, 82, 167],
-    [132, 74, 18],
-];
 
 /** 参与方信息条，按槽位配色并展示可横向滚动的卡牌。 */
 @ccclass('MatchPlayerItem')
@@ -61,12 +54,9 @@ export class MatchPlayerItem extends Component {
     private cardList: VirtualScrollView = null!;
 
     private cards: readonly MatchCardData[] = [];
-    private loader: IIconLoader | { readonly load: IIconLoader } = null!;
+    private loader: IIconLoader = null!;
     private avatarRevision = 0;
-
-    private get loadIcon(): IIconLoader {
-        return typeof this.loader === 'function' ? this.loader : this.loader.load;
-    }
+    private slotRevision = 0;
 
     /** 在 onLoad 保存 prefab 原位，进入和退出搜索时共用。 */
     private readonly searchOrbitCenter = new Vec3();
@@ -79,7 +69,7 @@ export class MatchPlayerItem extends Component {
 
     private isSearching = false;
 
-    initialize(loader: IIconLoader | { readonly load: IIconLoader }): void {
+    initialize(loader: IIconLoader): void {
         this.loader = loader;
     }
 
@@ -91,35 +81,30 @@ export class MatchPlayerItem extends Component {
     }
 
     protected onDestroy(): void {
-        if (this.node && typeof Tween !== 'undefined' && Tween?.stopAllByTarget) {
-            Tween.stopAllByTarget(this.node);
-        }
+        const node = this.node;
+        if (node) Tween.stopAllByTarget(node);
     }
 
-    /** 按槽位加载条底、搜索态条底和数值底。 */
+    /** 按槽位加载条底、搜索态条底、数值底，并给空头像盘上色。 */
     async applySlot(slot: number): Promise<void> {
-        const slotIndex = Math.max(0, Math.min((MATCH_SLOT_BARS?.length || 1) - 1, Math.floor(slot)));
-        const barName = MATCH_SLOT_BARS?.[slotIndex];
-        const pillName = MATCH_SLOT_PILLS?.[slotIndex];
-        const searchBarName = MATCH_SEARCH_BARS?.[slotIndex];
-        const load = this.loadIcon;
+        const revision = ++this.slotRevision;
+        const slotIndex = normalizeMatchSlotIndex(slot);
+        const load = this.loader;
         const [bar, pill, searchBar] = await Promise.all([
-            load(barName, MATCH_ART_ROOT),
-            load(pillName, MATCH_ART_ROOT),
-            load(searchBarName, MATCH_ART_ROOT),
+            load(MATCH_SLOT_BARS[slotIndex], MATCH_ART_ROOT),
+            load(MATCH_SLOT_PILLS[slotIndex], MATCH_ART_ROOT),
+            load(MATCH_SEARCH_BARS[slotIndex], MATCH_ART_ROOT),
         ]);
-        if (!this.isValid) return;
+        if (!this.isValid || revision !== this.slotRevision) return;
         if (bar) this.normalBarFrame = bar;
         if (searchBar) this.searchBarSpriteFrame = searchBar;
         this.applyBarFrame();
         if (pill) {
-            if (this.powerBg) this.powerBg.spriteFrame = pill;
-            if (this.trophyBg) this.trophyBg.spriteFrame = pill;
+            this.powerBg.spriteFrame = pill;
+            this.trophyBg.spriteFrame = pill;
         }
-        const tint = SEARCH_AVATAR_TINTS[slotIndex] ?? SEARCH_AVATAR_TINTS[0];
-        if (this.searchAvatar && tint) {
-            this.searchAvatar.color = new Color(tint[0], tint[1], tint[2], 255);
-        }
+        const tint = MATCH_SLOT_TINTS[slotIndex];
+        this.searchAvatar.color = new Color(tint[0], tint[1], tint[2], 255);
     }
 
     update(deltaTime: number): void {
@@ -142,11 +127,11 @@ export class MatchPlayerItem extends Component {
         this.trophyLabel.string = String(Math.max(0, Math.floor(data.trophy)));
         this.powerValueLabel.string = String(Math.max(0, Math.floor(data.power)));
 
-        this.cards = data.cards ?? [];
+        this.cards = data.cards;
         this.cardList.refreshList(Math.min(this.cards.length, MATCH_CARD_SLOTS));
 
         const revision = ++this.avatarRevision;
-        const avatarFrame = await this.loadIcon(data.avatarIcon, data.avatarRoot || MATCH_ART_ROOT);
+        const avatarFrame = await this.loader(data.avatarIcon, data.avatarRoot || MATCH_ART_ROOT);
         if (!this.isValid || revision !== this.avatarRevision) return;
         if (avatarFrame) this.avatar.spriteFrame = avatarFrame;
     }
@@ -189,7 +174,7 @@ export class MatchPlayerItem extends Component {
      */
     popIn(): void {
         const node = this.node;
-        if (!node?.isValid) return;
+        if (!node.isValid) return;
         Tween.stopAllByTarget(node);
         node.setScale(MATCH_REVEAL_POP_SCALE, MATCH_REVEAL_POP_SCALE, 1);
         tween(node)

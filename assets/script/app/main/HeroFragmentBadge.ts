@@ -22,36 +22,16 @@ import {
 } from '../territory/model/TerritoryHeroReward';
 
 /**
- * 底栏「英雄 / 卡牌」按钮上方的**碎片进度徽标**（2026-11-10 需求 ③）。
- *
- * 截图口径：左边一颗碎片 icon，右边一条**深灰**圆角槽 + 绿色填充，槽正中央压一行白色
- * `NN%`；icon 与进度条**间隔 2px**，整组摆在按钮图标**上方 10px**（2026-11-22 用户口径）。
- * 播放时填充从该英雄**当前** `owned / need` 长到 100%，长满时一道白光沿绿条横扫一遍，
- * 随后整个 UI 淡出消失。多个英雄**串行**：一个演完（{@link TERRITORY_HERO_BADGE_TOTAL_SECONDS}）
- * 才轮到下一个。
- *
- * 🔴 **只有「本次新达成可升级（碎片 + 经验都满）」才展示**（11-10 用户当场确认、
- *    11-22 再次明确）。11-20 曾加过「本次进度涨了一截就播」的回落通道，
- *    实机变成「每次领奖都弹一个 26%」，已被用户否决并**整条撤掉**；
- *    判定真源仍是 `detectTerritoryHeroBadges`，这里只负责演，不参与判据。
- *
- * ## 为什么是纯表现视图、不是 Component
- *
- * 底栏是 `MainRoot / BottomNav`，与领地页 `Content / ArenaRoot` 平级；徽标由页面
- * （`MainTerritoryMap`）在需要时惰性创建、由它的 `update(dt)` 统一推进。做成 Component 会
- * 让「节点 active=false 时 update 不跑」与「演完要隐藏」互相打架。
- *
- * ## 为什么用 Graphics 而不是 cc.ProgressBar
- *
- * 工程既有口径（见 `RechargeProgressBar` / `BattleTokenProgressBar`）：进度条按**宽度拉伸**，
- * `cc.ProgressBar` 在 `Sprite` 的 RAW/CUSTOM 尺寸模式下会被 prefab 声明的尺寸回写覆盖。
- * 这里每帧 `clear()` + `roundRect()` 重画，与 `TerritoryChestView` 的 Graphics 同一套路。
+ * 底栏「英雄 / 卡牌」按钮上方的碎片进度徽标（纯表现）。
+ * 只在「碎片 + 经验都满」时播（真源在 detectTerritoryHeroBadges），多英雄串行。
+ * 由 MainTerritoryMap 惰性创建并随其 update 推进，不做 Component（避免 active=false 不跑 update）；
+ * 填充用 Graphics 每帧重画，不用 ProgressBar（会被 Sprite 尺寸回写覆盖）。
  */
 
 /** 徽标 prefab 的 resources 路径。 */
 export const HERO_FRAGMENT_BADGE_PREFAB = 'ui/main/HeroFragmentBadge';
 
-/** 槽底：深灰（2026-11-20）。白字百分比压在白槽上会看不见，按截图改成深灰底。 */
+/** 槽底深灰：白字百分比压白槽会看不见。 */
 const BAR_BG_COLOR = new Color(62, 64, 72, 255);
 const BAR_FILL_COLOR = new Color(60, 200, 40, 255);
 /** 刷光带宽度（逻辑 px），比槽高略窄地横扫，避免硬直角溢出圆角。 */
@@ -92,7 +72,7 @@ export class HeroFragmentBadge {
         this.node.name = prefab.name;
         this.node.layer = navBar.layer;
         this.node.setParent(navBar);
-        // 🔴 底栏子节点顺序 = 渲染序：徽标必须压在七格按钮之上。
+        // 底栏子节点顺序 = 渲染序：徽标必须压在七格按钮之上。
         this.node.setSiblingIndex(navBar.children.length - 1);
         this.opacity = this.node.getComponent(UIOpacity);
         this.node.active = false;
@@ -181,11 +161,8 @@ export class HeroFragmentBadge {
     }
 
     /**
-     * 全量写这一帧：两条 Graphics 清掉重画，百分比读写 Label，整体透明度交给根 `UIOpacity`。
-     *
-     * 刷光**不新建节点**：在 `barFill` 画完绿填充后，用同一支 Graphics 再叠一条白色半透明
-     * 光带（位置 / 透明度全来自 `territoryHeroBadgeShineFrame`）。增长段 `shine` 为 `null`，
-     * 长满到 100% 后才开始横扫 —— 徽标只在「新达成」时演，所以每场都会走到这一段。
+     * 全量写这一帧：两条 Graphics 清掉重画，百分比读写 Label，整体透明度交给根 UIOpacity。
+     * 刷光复用同一支 Graphics（位置 / 透明度来自 territoryHeroBadgeShineFrame），只在长满后横扫。
      */
     private apply(progress: number, alpha: number, shine: ITerritoryHeroBadgeShineFrame | null): void {
         const left = this.barLeft;
@@ -226,14 +203,9 @@ export class HeroFragmentBadge {
     }
 
     /**
-     * 摆在底部菜单栏「英雄 / 卡牌」按钮图标**正上方 10px**（2026-11-22 用户口径）。
-     *
-     * 🔴 旧写法是「图标中心 + 固定 58」：图标是 RAW Sprite，尺寸由 `spriteFrame` 回写，
-     *    实际高度远大于徽标的 44 ⇒ 徽标被压在卡牌图标中间（11-22 截图里就压在「英雄」
-     *    卡片上）。现在按**图标顶边的世界坐标**算：徽标底边 = 图标顶边 + `LiftAnchor.y`
-     *    （= 10px），徽标中心 = 底边 + 自身半高。
-     *    顶边与中心都走 `convertToWorldSpaceAR` / `convertToNodeSpaceAR`，把图标节点的
-     *    scale 一起算进去，不自己猜截图高度；徽标根节点 scale 恒为 1。
+     * 摆在英雄按钮图标正上方 10px。必须按图标顶边的世界坐标算，不能用「图标中心 + 固定偏移」：
+     * 图标是 RAW Sprite、尺寸由 spriteFrame 回写，固定偏移会把徽标压在卡片中间。
+     * 顶边 / 中心都走 convertToWorldSpaceAR，把节点 scale 一起算进去；徽标根 scale 恒为 1。
      */
     private placeAboveHeroButton(navBar: Node, heroButton: TabButton, rootTransform: UITransform): void {
         const icon = heroButton.icon;

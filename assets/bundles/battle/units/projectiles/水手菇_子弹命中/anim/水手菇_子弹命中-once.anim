@@ -1,0 +1,95 @@
+{
+  "__type__": "cc.AnimationClip",
+  "_name": "水手菇_子弹命中-once",
+  "_objFlags": 0,
+  "_native": "",
+  "sample": 24,
+  "speed": 1,
+  "wrapMode": 1,
+  "events": [],
+  "_duration": 0.4166666667,
+  "_keys": [],
+  "_stepness": 0,
+  "curveDatas": {},
+  "_curves": [],
+  "_commonTargets": [],
+  "_hash": 0,
+  "_tracks": [
+    {
+      "__type__": "cc.animation.ObjectTrack",
+      "_binding": {
+        "__type__": "cc.animation.TrackBinding",
+        "path": {
+          "__type__": "cc.animation.TrackPath",
+          "_paths": [
+            {
+              "__type__": "cc.animation.ComponentPath",
+              "component": "cc.Sprite"
+            },
+            "spriteFrame"
+          ]
+        },
+        "proxy": null
+      },
+      "_channel": {
+        "__type__": "cc.animation.Channel",
+        "_curve": {
+          "__type__": "cc.ObjectCurve",
+          "_times": [
+            0.0,
+            0.0416666667,
+            0.0833333333,
+            0.125,
+            0.1666666667,
+            0.2083333333,
+            0.25,
+            0.2916666667,
+            0.3333333333,
+            0.375
+          ],
+          "_values": [
+            {
+              "__uuid__": "87a1352c-99ab-4016-8650-808700a7ee9f@f9941"
+            },
+            {
+              "__uuid__": "0d0a0fad-fbc5-40be-8dc2-d0a361c23e25@f9941"
+            },
+            {
+              "__uuid__": "9d1b0054-c765-49e5-afe6-d0a25fa2d007@f9941"
+            },
+            {
+              "__uuid__": "0163ecb9-1d17-41a3-bd5f-07e6d026dd3d@f9941"
+            },
+            {
+              "__uuid__": "286d3ab1-88ab-40f3-beab-a13424ee46fc@f9941"
+            },
+            {
+              "__uuid__": "b6b26527-9f63-462f-8920-d915aa27ead7@f9941"
+            },
+            {
+              "__uuid__": "f67eb8ba-dc9a-438a-84a5-b11e74b529bb@f9941"
+            },
+            {
+              "__uuid__": "dea22a73-d273-40b7-9c4f-ecdb39c27b3e@f9941"
+            },
+            {
+              "__uuid__": "5a13e5c9-3fa0-42af-88b5-460a8dc25bd8@f9941"
+            },
+            {
+              "__uuid__": "16e04fe2-2d95-406d-bc02-64fb63be160c@f9941"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "_exoticAnimation": null,
+  "_events": [],
+  "_embeddedPlayers": [],
+  "_additiveSettings": {
+    "__type__": "cc.AnimationClipAdditiveSettings",
+    "enabled": false,
+    "refClip": null
+  },
+  "_auxiliaryCurveEntries": []
+}

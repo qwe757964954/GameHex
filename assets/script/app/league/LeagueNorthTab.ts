@@ -32,13 +32,7 @@
 
 import { _decorator, Button, color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { RedDot } from '../common/RedDot';
-import {
-    LEAGUE_ART_NORTH_TAB_NORMAL,
-    LEAGUE_ART_NORTH_TAB_SELECTED,
-    LEAGUE_ART_NORTH_TAB_TEXT_NORMAL,
-    LEAGUE_ART_NORTH_TAB_TEXT_SELECTED,
-    LEAGUE_ART_NORTH_TAB_TEXT_STROKE,
-} from './LeagueArt';
+import { LEAGUE_NORTH_ART } from './LeagueArt';
 
 const { ccclass, property } = _decorator;
 
@@ -50,8 +44,8 @@ export interface ILeagueNorthTabFrames {
 
 /** 页签要用的图名（宿主按它预载）—— 与 `LeagueArt` 的两态常量一一对应，别各写一份。 */
 export const LEAGUE_NORTH_TAB_ART_NAMES: readonly string[] = [
-    LEAGUE_ART_NORTH_TAB_NORMAL,
-    LEAGUE_ART_NORTH_TAB_SELECTED,
+    LEAGUE_NORTH_ART.northTabNormal,
+    LEAGUE_NORTH_ART.northTabSelected,
 ];
 
 @ccclass('LeagueNorthTab')
@@ -130,13 +124,13 @@ export class LeagueNorthTab extends Component {
         const sprite = this.bgSprite;
         if (frame && sprite) sprite.spriteFrame = frame;
 
-        const rgb = this.selected ? LEAGUE_ART_NORTH_TAB_TEXT_SELECTED : LEAGUE_ART_NORTH_TAB_TEXT_NORMAL;
+        const rgb = this.selected ? LEAGUE_NORTH_ART.northTabTextSelected : LEAGUE_NORTH_ART.northTabTextNormal;
         this.titleLabel.color = color(rgb[0], rgb[1], rgb[2], 255);
         // 描边同色切（FGUI 那条 `gearColor` 的第二列）：选中态描边更深
         this.titleLabel.outlineColor = color(
-            LEAGUE_ART_NORTH_TAB_TEXT_STROKE[0],
-            LEAGUE_ART_NORTH_TAB_TEXT_STROKE[1],
-            LEAGUE_ART_NORTH_TAB_TEXT_STROKE[2],
+            LEAGUE_NORTH_ART.northTabTextStroke[0],
+            LEAGUE_NORTH_ART.northTabTextStroke[1],
+            LEAGUE_NORTH_ART.northTabTextStroke[2],
             255,
         );
 

@@ -521,7 +521,7 @@ test('Old Client 技能飘字覆盖暴击、回复、MISS、秒杀、克制和�
 });
 
 test('ZCGameFloatText prefab 预绑 Text 节点的 Label：textLabel 是必填引用', () => {
-    const data = JSON.parse(readFileSync(assetPath('ui/game/ZCGameFloatText.prefab'), 'utf8'));
+    const data = JSON.parse(readFileSync(assetPath('ui/ZCGameFloatText.prefab'), 'utf8'));
     const root = data[1];
     const view = data[root._components.at(-1).__id__];
     assert.ok(view.textLabel && typeof view.textLabel.__id__ === 'number',
@@ -669,7 +669,7 @@ test('建筑圆环沿用建筑冷却，建造/工作周期切换，废墟和空�
 });
 
 test('building cooldown prefab matches the jindu_02 ring size and visual', () => {
-    const data = JSON.parse(readFileSync(assetPath('ui/game/ZCGameHex.prefab'), 'utf8'));
+    const data = JSON.parse(readFileSync(assetPath('ui/ZCGameHex.prefab'), 'utf8'));
     const cooldown = data.find((item: any) => item.__type__ === 'cc.Node' && item._name === 'Cooldown');
     const children = cooldown._children.map((ref: any) => data[ref.__id__]);
     assert.deepEqual(children.map((node: any) => node._name), ['Fill']);
@@ -692,7 +692,7 @@ test('building cooldown prefab matches the jindu_02 ring size and visual', () =>
 });
 
 test('棋盘图层顺序声明在 ZCGameBoard.prefab 里，代码不再用 siblingIndex 现算', () => {
-    const data = JSON.parse(readFileSync(assetPath('ui/game/ZCGameBoard.prefab'), 'utf8'));
+    const data = JSON.parse(readFileSync(assetPath('ui/ZCGameBoard.prefab'), 'utf8'));
     const root = data[data[0].data.__id__];
     const order = root._children.map((ref: any) => data[ref.__id__]._name);
     // 子节点顺序 = 渲染顺序（后画的压在上面）：水面垫底，状态条最上。
@@ -925,7 +925,7 @@ test('新地块节点独立切换阵营、开发图标和建筑，保留 prefab 
 });
 
 test('ZCGameHex 使用 hex_flat 扁平底图，资源绑定保持一致', () => {
-    const data = JSON.parse(readFileSync(assetPath('ui/game/ZCGameHex.prefab'), 'utf8'));
+    const data = JSON.parse(readFileSync(assetPath('ui/ZCGameHex.prefab'), 'utf8'));
     const root = data[1];
     const view = data[root._components.at(-1).__id__];
     const nodeOf = (key: string) => data[data[view[key].__id__].node.__id__];
@@ -947,9 +947,9 @@ test('ZCGameHex 使用 hex_flat 扁平底图，资源绑定保持一致', () => 
     // 旧的「我方 icon_ymp / 敌方 icon_m」两张通用图已下线 —— prefab 上不许再有这两个字段。
     assert.equal(view.playerHqFrame, undefined, 'ZCHexView 不该再有 playerHqFrame');
     assert.equal(view.enemyHqFrame, undefined, 'ZCHexView 不该再有 enemyHqFrame');
-    assert.ok(!readFileSync(assetPath('ui/game/ZCGameHex.prefab'), 'utf8').includes('2ef681ff-cd7e-4e50-b7ae-6a2d21ae18e5'),
+    assert.ok(!readFileSync(assetPath('ui/ZCGameHex.prefab'), 'utf8').includes('2ef681ff-cd7e-4e50-b7ae-6a2d21ae18e5'),
         'ZCGameHex.prefab 不该再引用 icon_ymp');
-    assert.ok(!readFileSync(assetPath('ui/game/ZCGameHex.prefab'), 'utf8').includes('24b4f17f-6ddd-46b3-af9b-8a10fe9d6101'),
+    assert.ok(!readFileSync(assetPath('ui/ZCGameHex.prefab'), 'utf8').includes('24b4f17f-6ddd-46b3-af9b-8a10fe9d6101'),
         'ZCGameHex.prefab 不该再引用 icon_m');
 });
 
@@ -1167,7 +1167,7 @@ test('RunAwayUnitItem 按单位刷新数值与进度条，复用时清空旧头�
 });
 
 test('两份 HealthBar 预制体为横向进度条，建筑内置径向 Cooldown，无独立冷却资源', () => {
-    const read = (name: string) => JSON.parse(readFileSync(assetPath(`ui/game/${name}.prefab`), 'utf8'));
+    const read = (name: string) => JSON.parse(readFileSync(assetPath(`ui/${name}.prefab`), 'utf8'));
     for (const name of ['ZCGameHex', 'ZCGameUnit']) {
         const data = read(name);
         const nodes = data.filter((o: any) => o.__type__ === 'cc.Node' && o._name === 'HealthBar');
@@ -1189,7 +1189,7 @@ test('两份 HealthBar 预制体为横向进度条，建筑内置径向 Cooldown
             assert.deepEqual(fill._fillCenter, { __type__: 'cc.Vec2', x: .5, y: .5 });
         } else assert.ok(!data.some((o: any) => o._name === 'Cooldown'));
     }
-    assert.equal(existsSync('assets/resources/ui/game/ZCGameCooldown.prefab'), false);
+    assert.equal(existsSync('assets/resources/ui/ZCGameCooldown.prefab'), false);
     const item = read('RunAwayUnitItem');
     const script = item.find((o: any) => o.base && o.avatar && o.valueLabel && o.fill);
     assert.ok(script, '列表项必须绑定底框 / 头像 / 数值 / 进度条');
@@ -1208,8 +1208,8 @@ test('两份 HealthBar 预制体为横向进度条，建筑内置径向 Cooldown
 
 
 test('血条尺寸：单位「高度不动、宽 80%」，城墙/建筑「高 +2px、宽 60%」，脚本与 prefab 同一组数', () => {
-    // 真源在 `assets/bundles/battle/ui/game/`（2026-10 资源迁进 bundles），不是老的 resources/ui。
-    const read = (name: string) => JSON.parse(readFileSync(`assets/bundles/battle/ui/game/${name}.prefab`, 'utf8'));
+    // 真源在 `assets/bundles/battle/ui/`（2026-10 资源迁进 bundles），不是老的 resources/ui。
+    const read = (name: string) => JSON.parse(readFileSync(`assets/bundles/battle/ui/${name}.prefab`, 'utf8'));
     /** 节点的 `UITransform._contentSize`（prefab 里尺寸挂在组件上，不在 Node 上）。 */
     const sizeOf = (data: any[], node: any) => {
         const transform = node._components
@@ -1962,7 +1962,7 @@ test('血条四色在 prefab 上绑齐：敌3 用紫色 jindutiao_p，四张两�
     assert.equal(new Set(Object.values(expected)).size, 4, '四家的填充图必须两两不同');
     for (const prefab of ['ZCGameUnit', 'ZCGameHex']) {
         const data = JSON.parse(
-            readFileSync(assetPath(`ui/game/${prefab}.prefab`), 'utf8'),
+            readFileSync(assetPath(`ui/${prefab}.prefab`), 'utf8'),
         ) as Array<Record<string, unknown>>;
         const holder = data.find((row) => row !== null && typeof row === 'object' && 'barFillEnemy3' in row);
         assert.ok(holder, `${prefab}.prefab 必须绑 barFillEnemy3`);
@@ -1975,7 +1975,7 @@ test('血条四色在 prefab 上绑齐：敌3 用紫色 jindutiao_p，四张两�
 
 
 test('ZCGameHex 不再创建逐格轮廓 Graphics 或保存旧 Inspector 引用', () => {
-    const data = JSON.parse(readFileSync(assetPath('ui/game/ZCGameHex.prefab'), 'utf8'));
+    const data = JSON.parse(readFileSync(assetPath('ui/ZCGameHex.prefab'), 'utf8'));
     assert.ok(!data.some((item: any) => item.__type__ === 'cc.Node' && item._name === 'TerritoryOutline'));
     assert.ok(!data.some((item: any) => item.__type__ === 'cc.Graphics'));
     assert.ok(!data.some((item: any) => 'outlineGraphics' in item));

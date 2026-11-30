@@ -1,65 +1,60 @@
-import { GuideComposition } from '../guide/GuideComposition';
 import type { Node } from 'cc';
-import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
+import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { VIEW_LIFECYCLE, type IViewLifecycle } from '../../../framework/ui/ViewLifecycle';
+import { FW } from '../../../framework/FW';
+import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { IPopupOpenParams } from '../../../framework/ui/PopupDef';
-import { CardLineupPage } from '../../card/CardLineupPage';
 import { CardLineupController } from '../../card/CardLineupController';
 import { CardLineupUiEvent, type CardLineupOutput } from '../../card/CardLineupEvents';
+import { CardLineupPage } from '../../card/CardLineupPage';
+import type { ICardUpgradeOpenData } from '../../card/CardPresentations';
 import { cardRepository } from '../../card/CardRepository';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
-import type { ICardUpgradeOpenData } from '../../card/CardPresentations';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
-import { RolePage } from '../../role/RolePage';
-import { RoleController, type IRoleGemDialog } from '../../role/RoleController';
-import { RoleEvent, type RoleOutput } from '../../role/RoleEvents';
 import { CommonTips } from '../../common/CommonTips';
-import { GAME_AUDIO } from '../../ResConst';
-import { PopupBase } from '../../../framework/ui/PopupBase';
-import { RoleComposePopup } from '../../role/RoleComposePopup';
-import { roleRepository } from '../../role/RoleRepository';
-import type { IRoleSnapshot } from '../../role/RoleTypes';
-import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
-import { EquipEvolvePage } from '../../role/EquipEvolvePage';
-import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
-import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
-import { RoleGongMingPopup } from '../../role/RoleGongMingPopup';
-import { StorePage } from '../../store/StorePage';
-import { StoreController } from '../../store/StoreController';
-import { StoreEvent, type StoreOutput } from '../../store/StoreEvents';
-import { storeAction } from '../../store/StoreActions';
-import { LeagueTabPage } from '../../league/LeagueTabPage';
-import { LeagueTabController } from '../../league/LeagueTabController';
-import { LeagueJoinController } from '../../league/LeagueJoinController';
-import { LeagueJoinEvent, type ILeagueJoinView, type LeagueJoinOutput } from '../../league/LeagueJoinEvents';
-import { LeagueTabEvent, type LeagueTabOutput } from '../../league/LeagueTabEvents';
 import { LeagueCreatePage } from '../../league/LeagueCreatePage';
 import { LeagueInfoPage } from '../../league/LeagueInfoPage';
+import { LeagueJoinController } from '../../league/LeagueJoinController';
+import { LeagueJoinEvent, type ILeagueJoinView, type LeagueJoinOutput } from '../../league/LeagueJoinEvents';
 import { leagueRepository } from '../../league/LeagueRepository';
+import { LeagueTabController } from '../../league/LeagueTabController';
+import { LeagueTabEvent, type LeagueTabOutput } from '../../league/LeagueTabEvents';
+import { LeagueTabPage } from '../../league/LeagueTabPage';
+import { MainPage } from '../../main/MainPage';
+import { readRoleRow } from '../../main/MainRoleRow';
+import { MainTerritoryMap } from '../../main/MainTerritoryMap';
 import { CacheMgr } from '../../net/CacheMgr';
 import { toCount, toIdString } from '../../net/RequestGuard';
-import { readRoleRow } from '../../main/MainRoleRow';
-import { MainPage } from '../../main/MainPage';
-import { MainTerritoryMap } from '../../main/MainTerritoryMap';
+import { GAME_AUDIO } from '../../ResConst';
+import { EquipEvolvePage } from '../../role/EquipEvolvePage';
+import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
+import { RoleComposePopup } from '../../role/RoleComposePopup';
+import { RoleController, type IRoleGemDialog } from '../../role/RoleController';
+import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
+import { RoleEvent, type RoleOutput } from '../../role/RoleEvents';
+import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
+import { RoleGongMingPopup } from '../../role/RoleGongMingPopup';
+import { RolePage } from '../../role/RolePage';
+import { roleRepository } from '../../role/RoleRepository';
+import type { IRoleSnapshot } from '../../role/RoleTypes';
+import { storeAction } from '../../store/StoreActions';
+import { StoreController } from '../../store/StoreController';
+import { StoreEvent, type StoreOutput } from '../../store/StoreEvents';
+import { StorePage } from '../../store/StorePage';
 import { TerritoryEntry } from '../../territory/application/TerritoryEntry';
-import { FW } from '../../../framework/FW';
+import { TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
+import { GuideComposition } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
 
 
-interface IPageLifecycle {
-    readonly ready: () => void;
-    readonly enabled?: () => void;
-    readonly disabled?: () => void;
-}
-
 /** One mounted tab owns one composition; views receive only presentation resources. */
 export class MainPageComposition extends ControllerBase {
-    private readonly pages = new Map<object, IPageLifecycle>();
+    private readonly pendingStarts: Array<() => void> = [];
     private territoryView: MainTerritoryMap | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
+    private roleController: RoleController<IRoleSnapshot> | null = null;
     private storeController: StoreController | null = null;
     private leaguePage: LeagueTabPage | null = null;
     private leagueController: LeagueTabController | null = null;
@@ -67,23 +62,26 @@ export class MainPageComposition extends ControllerBase {
     private leagueJoinView: ILeagueJoinView | null = null;
     get territory(): MainTerritoryMap | null { return this.territoryView; }
 
+    /**
+     * `root` 由 `MainTabsComposition` 实例化、挂载并销毁；本对象只读取组件、注入展示资源，不销毁借来的节点。
+     */
     constructor(private readonly context: IControllerContext, private readonly root: Node, private readonly presented: () => void,
         private readonly requestOwner?: object) {
         super(context, 'main-page');
-        this.listen(VIEW_LIFECYCLE, this.onLifecycle);
+        this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
         this.listen(CardLineupUiEvent.Output, this.onCardOutput);
         this.listen(RoleEvent.Output, this.onRoleOutput);
         this.listen(StoreEvent.Output, this.onStoreOutput);
         this.listen(LeagueTabEvent.Output, this.onLeagueTabOutput);
         this.listen(LeagueJoinEvent.Output, this.onLeagueJoinOutput);
-        try { this.mount(root); }
+        try { this.prepareViews(root); }
         catch (error) {
             try { this.dispose(); }
             catch (cleanupError) { console.error('[MainPageComposition] 初始化失败后的清理失败', cleanupError); }
             throw error;
         }
     }
-    private mount(root: Node): void {
+    private prepareViews(root: Node): void {
         const card = root.getComponent(CardLineupPage);
         if (card) this.mountCard(card);
         const role = root.getComponent(RolePage);
@@ -96,16 +94,27 @@ export class MainPageComposition extends ControllerBase {
         if (main) main.initialize(this.resources);
         this.territoryView = root.getComponentInChildren(MainTerritoryMap);
         if (this.territoryView) this.mountTerritory(this.territoryView, main);
-        const guide = this.createGuideComposition();
+        const guide = this.createGuideComposition(main);
         this.own(() => guide.dispose());
     }
-    private createGuideComposition(): GuideComposition {
-        return new GuideComposition(this.context, this.root, 'main', this.territoryView);
+    private createGuideComposition(main: MainPage | null): GuideComposition {
+        const hudRefs = main ? {
+            topHud: main.topHud,
+            bottomHud: main.bottomHud,
+            beginGame: main.startButton,
+            taskEntry: main.mainTaskEntry,
+            topEntries: main.guideTopEntries,
+        } : null;
+        return new GuideComposition(this.context, this.root, 'main', this.territoryView, hudRefs);
     }
 
-    private registerPage(owner: object, controller: Pick<ControllerBase, 'dispose'>, lifecycle: IPageLifecycle): void {
+    private registerController(controller: { start(): void; dispose(): void }): void {
         this.own(() => controller.dispose());
-        this.pages.set(owner, lifecycle);
+        this.pendingStarts.push(() => controller.start());
+    }
+
+    start(): void {
+        for (const start of this.pendingStarts.splice(0)) start();
     }
     private openPopup<T extends PopupBase>(
         cls: { open(params?: IPopupOpenParams): Promise<T | null> },
@@ -116,30 +125,33 @@ export class MainPageComposition extends ControllerBase {
     private mountCard(card: CardLineupPage): void {
         const controller = this.createCardController(card);
         this.cardController = controller;
-        this.registerPage(card, controller, { ready: () => controller.start() });
-        card.initialize(this.resources);
+        this.registerController(controller);
+        card.initialize(this.resources, cardRepository.getCachedLineupPower());
     }
     private mountRole(role: RolePage): void {
         this.rolePage = role;
         const controller = this.createRoleController();
-        this.registerPage(role, controller, {
-            ready: () => controller.start(), enabled: () => { void controller.refresh(); }, disabled: () => controller.cancel(),
+        this.roleController = controller;
+        this.registerController(controller);
+        this.pendingStarts.push(() => {
+            this.listen(RoleEvent.PageActiveChanged, this.onRoleActiveChanged);
+            if (role.enabledInHierarchy) void controller.refresh();
         });
     }
     private mountStore(store: StorePage): void {
         const controller = this.createStoreController(store);
         this.storeController = controller;
-        this.registerPage(store, controller, { ready: () => controller.start() });
+        this.registerController(controller);
     }
     private mountLeague(league: LeagueTabPage): void {
         this.leaguePage = league;
         const controller = this.createLeagueController();
         this.leagueController = controller;
-        this.registerPage(league, controller, { ready: () => controller.start() });
+        this.registerController(controller);
     }
     private mountTerritory(territory: MainTerritoryMap, main: MainPage | null): void {
         const entry = this.createTerritoryEntry(territory);
-        this.registerPage(territory, entry, { ready: () => entry.start() });
+        this.registerController(entry);
         territory.initialize(entry.resources, entry.saveOwner);
         // 未通关 PVP 气泡复用左上角玩家卡的头像 / 等级：组合层是读 `CmdRole` 的边界，
         // 页面只收纯数据。角色缓存一变就让它重取头像并补画一帧。
@@ -174,37 +186,37 @@ export class MainPageComposition extends ControllerBase {
         const dialog = this.createRoleGemDialog();
         return new RoleController(this.context, {
             growth: {
-                equip: (id, partId) => roleRepository.equipmentGrowth(id, partId),
-                washAttributes: (ids, values) => roleRepository.equipmentWashAttributes(ids, values),
-                plans: () => roleRepository.equipPlans(),
-                gem: id => roleRepository.gemGrowth(id),
-                filters: () => roleRepository.gemFilters(),
-                request: (proto, payload, caller, apply) => roleRepository.requestGrowth(proto, payload, caller, apply),
+                equip(id, partId) { return roleRepository.equipmentGrowth(id, partId); },
+                washAttributes(ids, values) { return roleRepository.equipmentWashAttributes(ids, values); },
+                plans() { return roleRepository.equipPlans(); },
+                gem(id) { return roleRepository.gemGrowth(id); },
+                filters() { return roleRepository.gemFilters(); },
+                request(proto, payload, caller, apply) { return roleRepository.requestGrowth(proto, payload, caller, apply); },
             },
             gems: {
-                slots: () => roleRepository.equipParts(),
-                find: id => roleRepository.findGem(id),
+                slots() { return roleRepository.equipParts(); },
+                find(id) { return roleRepository.findGem(id); },
                 // 镶嵌（含替换）成功 → 通用「升级成功」音（用户 2026-11-26）。
                 // 接在这一层而不是控制器里：`AudioMgr` 链上带 `cc`，控制器一引就进不了 node 用例；
                 // 卸下（`down`）不播 —— 需求只要「镶嵌成功」这一拍。页面自己那几处（宝石详情）另外播。
-                change: async (change, caller) => {
+                async change(change, caller) {
                     const status = await roleRepository.changeGem(change, caller);
                     if (status === 'ok' && change.kind !== 'down') FW.playSound(GAME_AUDIO.upgradeSuccess);
                     return status;
                 },
-                preview: async caller => {
+                async preview(caller) {
                     const { status, materials } = await roleRepository.previewGemCompose(caller);
                     return { status, materials: materials.map(item => ({ id: toIdString(item.id), count: item.num })) };
                 },
-                compose: caller => roleRepository.composeGems(caller),
-                decompose: (ids, caller) => roleRepository.decomposeEquips(ids, caller),
-                qualities: () => roleRepository.gemComposeQualities(),
-                showRewards: rewards => FW.ShowReward(rewards),
+                compose(caller) { return roleRepository.composeGems(caller); },
+                decompose(ids, caller) { return roleRepository.decomposeEquips(ids, caller); },
+                qualities() { return roleRepository.gemComposeQualities(); },
+                showRewards: FW.ShowReward,
                 dialog: dialog.open,
                 cancel: dialog.cancel,
             },
             repository: {
-                load: () => roleRepository.load()
+                load() { return roleRepository.load(); }
             },
             popups: {
                 equipInfo: true,
@@ -330,16 +342,17 @@ export class MainPageComposition extends ControllerBase {
                 return;
         }
     }
+    /** `rolePage` 与 `roleController` 同生共死：mountRole 先挂页面再建控制器，dispose 先摘监听再置空，走到这里页面必然已挂载。 */
     private onRoleOutput(output: RoleOutput<IRoleSnapshot>): void {
         switch (output.kind) {
             case 'render':
-                void this.rolePage?.renderSnapshot(output.snapshot).catch(reportMainPageFailure);
+                void this.rolePage.renderSnapshot(output.snapshot).catch(reportMainPageFailure);
                 return;
             case 'selectBag':
-                this.rolePage?.selectBag(output.tab);
+                this.rolePage.selectBag(output.tab);
                 return;
             case 'showBag':
-                void this.rolePage?.showBag(output.tab, output.filter, output.filterName).catch(reportMainPageFailure);
+                void this.rolePage.showBag(output.tab, output.filter, output.filterName).catch(reportMainPageFailure);
                 return;
             case 'openTalent':
                 this.openPopup(MilitiaTalentPage);
@@ -357,7 +370,7 @@ export class MainPageComposition extends ControllerBase {
                 return;
             case 'decomposeDone':
                 if (output.status === 'ok' && output.rewards.length) FW.ShowReward([...output.rewards]);
-                void this.rolePage?.finishDecompose(output).catch(reportMainPageFailure);
+                void this.rolePage.finishDecompose(output).catch(reportMainPageFailure);
                 return;
             case 'openGemInfo':
                 this.openPopup(RoleGemInfoPopup, { userData: { gemId: output.gemId } });
@@ -424,14 +437,13 @@ export class MainPageComposition extends ControllerBase {
             return () => territory.unschedule(callback);
         });
     }
-    private onLifecycle(event: IViewLifecycle, source: object): void {
-        const page = this.pages.get(source);
-        if (!page) return;
-        if (event.phase === 'presented') { this.presented(); return; }
-        if (event.phase === 'destroyed') { this.dispose(); return; }
-        if (event.phase === 'ready') page.ready();
-        else if (event.phase === 'enabled') page.enabled?.();
-        else if (event.phase === 'disabled') page.disabled?.();
+    private onTerritoryPresented(_payload: undefined, source: object): void {
+        if (source === this.territoryView) this.presented();
+    }
+    private onRoleActiveChanged(active: boolean, source: object): void {
+        if (source !== this.rolePage) return;
+        if (active) void this.roleController.refresh();
+        else this.roleController.cancel();
     }
     dispose(): void {
         if (this.isDisposed) return;
@@ -439,10 +451,11 @@ export class MainPageComposition extends ControllerBase {
         this.disposeLeagueJoin();
         this.cardController = null;
         this.rolePage = null;
+        this.roleController = null;
         this.storeController = null;
         this.leaguePage = null;
         this.leagueController = null;
-        this.pages.clear();
+        this.pendingStarts.length = 0;
         this.territoryView = null;
         super.dispose();
     }

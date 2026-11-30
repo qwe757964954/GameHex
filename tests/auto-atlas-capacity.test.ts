@@ -26,7 +26,7 @@ const KNOWN_BAD_LIMIT: string[] = [];
 
 /** 2026-11-05 实测快照：单图尺寸超出所在图集容量（大背景，非图集碎图）。
  * 2026-11-05 晚：`matching/bg_main`（720×1610）与 `bigmap/bigMapBG`（2048×2048）已移出图集覆盖范围
- * （前者进 `resources/image` 根，后者进 bigmap bundle 顶层），本基线回到空集 —— 再出现即新增，要红。 */
+ * （前者进 `resources/image` 根，后者进 bigmap bundle 的 image 根目录），本基线回到空集 —— 再出现即新增，要红。 */
 const KNOWN_OVERSIZED_SINGLE: string[] = [];
 
 const dirOf = (metaPath: string) => metaPath.replace(/\/auto-atlas\.pac\.meta$/, '');

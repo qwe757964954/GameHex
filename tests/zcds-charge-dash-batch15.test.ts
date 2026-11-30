@@ -24,7 +24,7 @@ import {
     dashGuardStatusId, dashVulnerableStatusId,
     zcChargeEffectPaths, zcIsChargeBehavior,
 } from '../assets/script/app/zcds/model/ZCDashFx';
-import { singleStrikeStunStatusId } from '../assets/script/app/zcds/model/ZCEffectTuning';
+import { singleStrikeStunStatusId } from '../assets/script/app/zcds/model/ZCSingleStrikeFx';
 import { assetPath } from './helpers/asset-paths';
 
 /**

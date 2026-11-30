@@ -287,7 +287,7 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
 });
 
 test('探索按钮由Prefab Widget贴左贴底，代码不手动设置坐标', () => {
-    const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab', 'utf8'));
+    const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8'));
     const node = objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === 'ExploreButton');
     const widget = node._components.map((ref: any) => objects[ref.__id__]).find((item: any) => item.__type__ === 'cc.Widget');
     assert.ok(widget);
@@ -301,7 +301,7 @@ test('探索按钮由Prefab Widget贴左贴底，代码不手动设置坐标', (
 });
 
 test('左侧建造入口按蓝湖切图落位：锤子压在深色底板上，点击与顶部队列卡共用开关', () => {
-    const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab', 'utf8'));
+    const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8'));
     const node = (name: string) => objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === name);
     const children = (owner: any) => owner._children.map((ref: any) => objects[ref.__id__]);
     const component = (owner: any, typeName: string) => owner._components

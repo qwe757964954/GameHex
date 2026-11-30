@@ -96,8 +96,19 @@ export interface IZCGroundZoneContext extends Pick<IZCModelServices, 'unitPositi
  * 名字写死在这里，因为 skillParamJson 只装数值。
 */
 const ZONE_APPROACH_ANIMATION = 'move';
-/** 快档（提速扑击）播的骨架动画名（同上）。*/
-const ZONE_SPRINT_ANIMATION = 'attack';
+/**
+ * 快档（提速扑击）播的骨架动画名（同上）。
+ *
+ * 2026-11-27 由 `'attack'` 改成 `'move'`：用户口径「小鹿缓动 70px（播放 move 动画）
+ * --- 快速移动 150px（**播放 move 动画**，伴随火法师火船效果）」，两档都是走路，
+ * 区别只在速度与身上有没有火船。原来的 `attack` 是「停下来挥一下」的原地动作，
+ * 配在冲刺段上看起来像卡住。
+ *
+ * 只有配了 `zoneApproachSpeed` 的车道会进 `advanceChase`（`isApproaching` 的门槛），
+ * 当前全表只有 `103405 鹿神守护` 一条，所以这个常量事实上是鹿专用的；
+ * 别的移动区域（暴风 / 飓风）走的是 `zoneMoveSpeed` 直飞，一次都不会读到它。
+*/
+const ZONE_SPRINT_ANIMATION = 'move';
 
 /**
  * 换目标时的搜索半径（世界 px，2026-11-12 鹿神守护改追踪弹）。
@@ -107,6 +118,15 @@ const ZONE_SPRINT_ANIMATION = 'attack';
  * 与 `sprintRange` 取大值 —— 快档转段距离本来就更远时不能被换目标半径卡住。
 */
 const ZONE_RETARGET_RANGE = 600;
+
+/**
+ * 朝向滞回的余弦死区（2026-11-27 第 60 批）。
+ *
+ * 与卡牌角色同一个数（`ZCUnitView.FACING_HYSTERESIS_COS`）：只翻左右、不转身。
+ * 为什么必须滞回：追击方向在正上 / 正下附近时 `vx` 会在 0 左右抖，
+ * 不设死区就是「每帧左右抽搐」—— 静止时停在哪个朝向也不该由浮点误差决定。
+*/
+const ZONE_FACING_HYSTERESIS_COS = 0.15;
 
 /**
  * 游走每一段转过的角度（弧度，2026-11-20 S 型口径）。
@@ -153,6 +173,9 @@ export class ZCGroundZoneSystem {
             this.followCaster(zone, context);
             // 牵引：在圆心位置确定后计算对周围敌人的牵引位移。
             this.pullEnemies(zone, dt, context);
+            // 朝向（2026-11-27 第 60 批）：位移定好之后再把「往左还是往右」算出来，
+            // 下一句 `syncHoldVisual` 会把它透给持有事件 ⇒ 视图只翻左右、不转身。
+            this.updateFacing(zone);
             // 整段持有视觉：将持续事件同步至新坐标。
             this.syncHoldVisual(state, zone);
             // 触碰触发：敌方踩进 contactRadius 时触发触碰伤害，并在同帧引爆。
@@ -397,6 +420,29 @@ export class ZCGroundZoneSystem {
     }
 
     /**
+     * 按本帧的移动方向更新「朝左 / 朝右」（2026-11-27 第 60 批，用户口径
+     * 「小鹿的移动要面朝目标方向，和卡牌角色移动朝向机制一致」）。
+     *
+     * 口径刻意与 `ZCUnitView` 一模一样：**只翻左右、不转身**。
+     *  - 素材正前方是 +X（用户给的示意：小鹿站姿朝右、红箭头朝右）；
+     *  - `cos < -0.15` ⇒ 朝左，`cos > 0.15` ⇒ 朝右，中间这段**保持上一帧**
+     *    （滞回死区，和角色同一个 0.15；否则在正上 / 正下附近会每帧抽搐）；
+     *  - 速度为 0（已停在目标身上 / 还没起步）⇒ 一次都不改，保持最后朝向。
+     *
+     * 🔴 不写 `angleDegrees`：那是**旋转**，小鹿往正上方走时会把整只鹿转成横躺。
+     *    两件事在视图侧是两条独立通道（`setRotationFromEuler` vs `scaleX` 的符号）。
+    */
+    private static updateFacing(zone: ZCGroundZoneState): void {
+        const vx = zone.moveVelocityX ?? 0;
+        const vy = zone.moveVelocityY ?? 0;
+        const speed = Math.hypot(vx, vy);
+        if (!(speed > 1e-6)) return;
+        const cos = vx / speed;
+        if (cos < -ZONE_FACING_HYSTERESIS_COS) zone.facingLeft = true;
+        else if (cos > ZONE_FACING_HYSTERESIS_COS) zone.facingLeft = false;
+    }
+
+    /**
      * 切入快档：开始读秒 + 第一波立刻结算。
      *
      * `nextWaveAt` 必须重置成 now：慢档一个波次都没结算，它可能停在出生那一刻，
@@ -557,6 +603,9 @@ export class ZCGroundZoneSystem {
                 live.fromY = zone.y; live.toY = zone.y;
                 //  朝向与抬升也跟着区域走：区域本身不转向，但快照还原 / 事件重建之后必须一致。
                 live.angleDegrees = zone.angleDegrees;
+                //  左右镜像（2026-11-27 第 60 批）：每帧刷新 —— 追到目标转向之后要立刻翻过来。
+                //  `undefined` = 不翻，视图只认 `true`。
+                live.flipX = zone.facingLeft;
                 live.visualLiftPx = zone.visualLiftPx;
                 //  接近段可能走好几秒，而事件出生时的时长只有「冲刺 durationSeconds」——
                 //  不续的话小鹿会在半路（2 秒后）凭空消失。每帧续成「已活时间 + 区域剩余」，
@@ -613,6 +662,8 @@ export class ZCGroundZoneSystem {
             overlayFx: zone.sprinting === true ? true : undefined,
             //  朝向（`area` 事件两端同点，视图算不出方向 ⇒ 由模型给）与竖直抬升。
             angleDegrees: zone.angleDegrees,
+            //  左右镜像（2026-11-27 第 60 批）：新建这一拍也得带上，否则第一帧会朝反方向站。
+            flipX: zone.facingLeft,
             visualLiftPx: zone.visualLiftPx,
             //  事件级缩放（2026-11-19 射线集束 103503）：`area` 不按 `radius` 缩放，
             //  「同一条光束、长度由表值驱动」只能靠这一格。缺省不写 ⇒ 存量区域逐字不变。
@@ -663,7 +714,10 @@ export class ZCGroundZoneSystem {
             durationSeconds: Math.max(0.05, zone.expireFxSeconds ?? 0.5),
             angleDegrees: zone.angleDegrees,
             visualLiftPx: zone.visualLiftPx,
-            effectScale: zone.effectScale,
+            //  散场爆炸的尺寸**优先**读自己那一格（2026-11-27 第 60 批 鹿神守护：
+            //  「特效大小匹配小鹿模型」）。缺省才回落到常驻表现的 `effectScale` ——
+            //  射线集束那类「常驻图拉长」的区域不该被这条牵连。
+            effectScale: zone.expireEffectScale ?? zone.effectScale,
             tint: zone.tint,
         });
     }

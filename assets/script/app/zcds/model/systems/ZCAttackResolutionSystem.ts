@@ -1,43 +1,14 @@
-import { ZCSkillResolutionSystem } from './ZCSkillResolutionSystem';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
+import { ZCStatusResolutionSystem } from './ZCStatusResolutionSystem';
 import { cardCounterMultiplier, ZC_ATTACK_TRAITS, ZC_CAMP_TRAITS, ZC_EMPOWERED_FX_SCALE, ZCCombatEventType, type ZCAttackProfile, type ZCCardTraits, type ZCCounterRule, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import { zcCombatEffectTravelSeconds } from '../ZCCombatEffectFlight';
-import {
-    ZC_SELF_AURA_EFFECT_PREFAB_PATH, ZC_SELF_AURA_BEHAVIOR_KEY, zcSelfAuraEffectPath,
-    ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS, zcSelfAuraLandingPath,
-} from '../ZCSelfAuraFx';
-import { ZC_BOLT_EFFECT_PREFAB_PATH, ZC_BOLT_EFFECT_SECONDS, ZC_BOLT_NUMB_STATUS_ID } from '../ZCBoltStrikeFx';
-import {
-    ZC_CHAIN_EFFECT_PREFAB_PATH, ZC_CHAIN_EFFECT_SECONDS,
-    zcChainArcPieceLayout, zcChainEffectAlpha,
-} from '../ZCChainLightningFx';
-import {
-    ZC_SPLASH_SHOT_IMPACT_PREFAB_PATH, ZC_SPLASH_SHOT_MISSILE_PREFAB_PATH,
-} from '../ZCSplashShotFx';
-import { ZC_BURST_IMPACT_PREFAB_PATH, zcBurstEffectScale } from '../ZCBurstFx';
-import {
-    pushSkillRangeRingEvent, zcRangeRingEnabledForUnit,
-} from '../ZCSkillRangeRingFx';
-import {
-    ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS, pushDashGuardVisualEvent,
-} from '../ZCDashFx';
+import { pushSkillRangeRingEvent } from '../ZCSkillRangeRingFx';
 import { zcImpactEffectAnchor } from '../ZCImpactEffectFx';
 import { pushQuakeStrikeVisualEvent, zcEmpoweredFxOverrideOf, ZC_QUAKE_STRIKE_SECONDS } from '../ZCQuakeFx';
-import { zcEffectDurationOf } from '../ZCEffectCatalog';
+import { ZC_EFFECT_PATHS, zcEffectDurationOf, zcRangeRingEnabledForUnit } from '../ZCEffectCatalog';
+import { zcZoneExpireFxOf } from '../ZCZoneExpireFx';
 import { zcLanceEffectPrefabPath } from '../ZCLanceFx';
-import { ZC_STORM_PREFAB_PATH } from '../ZCStormFx';
-import { ZC_RAY_BEAM_PREFAB_PATH, zcRayBeamEffectScale } from '../ZCRayBeamFx';
-import { ZC_FIRE_ZONE_PREFAB_PATH, ZC_FIRE_ZONE_TINT } from '../ZCFireZoneFx';
-import {
-    ZC_BARRAGE_IMPACT_PREFAB_PATH, ZC_BARRAGE_MISSILE_PREFAB_PATH,
-    ZC_BARRAGE_SCATTER_RADIUS, ZC_BARRAGE_FLIGHT_SPEED,
-    ZC_WIND_BOLT_PREFAB_PATH, ZC_WIND_HURRICANE_PREFAB_PATH, ZC_WIND_HURRICANE_TOUCH_SECONDS,
-    zcBarrageFlightSeconds, zcBarrageImpactScale,
-} from '../ZCWindBarrageFx';
-import {
-    ZC_TRAP_EXPIRE_SECONDS, zcTrapExpirePath,
-    ZC_TRAP_IDLE_PREFAB_PATH, ZC_TRAP_SPAWN_PREFAB_PATH, ZC_TRAP_SPAWN_SECONDS,
-} from '../ZCTrapFx';
+import { ZC_EFFECT_TUNING } from '../ZCEffectTuning';
 import { missileLog } from '../../ZCMissileSkillDiagnostics';
 import { skillCastLog, skillCastLogChanging, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
 import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
@@ -73,27 +44,8 @@ const ZC_LANCE_DEFAULT_PIERCE_FALLOFF = 0.35;
 const ZC_LANCE_DEFAULT_PIERCE_COUNT = 3;
 /** 投枪是「掷出去的枪」，比普攻弹速快一档（逻辑 px/秒）。 */
 const ZC_LANCE_DEFAULT_SPEED = 700;
-
-/**
- * 三叶小丑「飓风」102004 的入场起点占比（2026-11-20 第 28 批）。
- *
- * 用户原话「初始生成的大小只有 10%，随着移动过程逐渐成长」⇒ 出生那一眼就是 10%，
- * 飞到目标时正好长满（`growSeconds` 取直线赶路耗时）。只在**有赶路段**时才写进区域：
- * 没有目标的原地生成保持老口径（0.2s 从 0 长起来），存量表现逐字不变。
-*/
-const ZC_STORM_GROW_FROM = 0.1;
-
-/**
- * 投掷陷阱飞行段的**弧线峰高**（屏上 px，2026-11-20）。
- *
- * 用户口径「蘑菇爆炸没有丢出特效（弧线飞行落地）的过程」。位移判定仍是地面直线，
- * 弧线只落在表现层的竖直抬升上（`ZCGroundZoneSystem.settleFlight` 每帧刷
- * `visualLiftPx = 4h·p·(1-p)`）—— 起飞与落地都是 0、中途最高。
- *
- * 取值：120 逻辑 px ≈ 92 屏上 px，与一格地砖差不多高，「看得出扔出去了」又不至于飞出屏幕。
- * 注意这一格是**屏上 px**（视图直接加在 `mapToViewY` 之后），不是表值。
-*/
-const ZC_TRAP_FLIGHT_ARC_PX = 92;
+/** 没有专属投枪美术时的占位弹体（可在行参数里用 `lanceEffectPrefabPath` 覆盖）。 */
+const ZC_LANCE_DEFAULT_EFFECT_PREFAB_PATH = 'units/projectiles/子弹_新怪物/通用箭矢';
 
 /**
  * 打城墙/打建筑的出手方。用坐标壳而非整只 `ZCUnitState`：投射物离手后施法者可能已被移除。
@@ -407,8 +359,7 @@ export function distance(fromX: number, fromY: number, toX: number, toY: number)
  * 职责划分 (MVC - Model 领域层):
  * 1. 核心职责：普攻派发（sendAttack）、弹道发射与全生命周期追踪（createAttackProjectiles、resolveProjectileHit）、
  *    地面区域持续生效（createAttackGroundZones）、近战即时结算（resolveImmediateAttack）以及伤害公式与职业克制计算。
- * 2. 静态兼容门面：为保障对既有业务流程、技能触发器及自动化测试 100% 向后兼容，此处保留主动技能与光环结算的
- *    静态同名门面，底层全量转接至 {@link ZCSkillResolutionSystem} 执行。
+ * 2. 主动技能与光环结算已全部迁至 {@link ZCSkillResolutionSystem}。
  * 3. 严格遵循纯逻辑规则：
  *    - 纯状态计算，绝不直接引用或持有 Cocos UI/节点组件
  *    - 伤害公式全量归口：`unitDamage(...)` 统一处理阶位、羁绊、局内养成加成、伤害率与暴击
@@ -489,7 +440,7 @@ export class ZCAttackResolutionSystem {
      * （`unitById` 查不到），那种情况只剩全局克制：技能级克制条按单位实例的
      * `statPatch` 取，人没了加成也就没了，与「光环随施法者消失」同一口径。
      */
-    private static projectileCounterMultiplier(
+    public static projectileCounterMultiplier(
         projectile: ZCProjectileState,
         targetOwner: ZCOwner,
         targetCardId: string | null,
@@ -695,13 +646,15 @@ export class ZCAttackResolutionSystem {
      * 所以 `attackRange` / `canAttackAir` / 碰撞半径仍沿用卡牌本体。
      * 命中类状态与命中特效也不带过去：投枪是纯伤害弹，挂状态仍然是「一次出手」的事。
      *
-     * ⚠️ 弹体特效只能是常量：`skillParamJson` 的参数袋按 statId/operation/value 解析，
-     * 值域是 number（`Record<string, number>`），字符串路径进去会被丢掉。要按卡换皮，
-     * 走下面的 {@link ZC_LANCE_EFFECT_PREFAB_BY_UNIT}（2026-11-26 第 57 批起）。
+     * ⚠️ 弹体特效**按卡牌 unitId 取**（2026-11-26 第 57 批，`ZCLanceFx.ZC_LANCE_EFFECT_PREFAB_BY_UNIT`）：
+     * `skillParamJson` 的参数袋值域是 number（`Record<string, number>`），字符串路径进去会被丢掉，
+     * 所以「按卡换皮」只能走代码侧的按单位表；没登记的卡仍落到通用箭矢。
+     * 🔴 别退回写死的 `ZC_LANCE_DEFAULT_EFFECT_PREFAB_PATH` —— `tests/zcds-card-bullet-batch57.test.ts`
+     * 有一条守卫钉着这行（退了就是「四张卡的投枪全长一样」且不报错）。
      */
     private static lanceProfileOf(base: ZCAttackProfile,
         skillRuntime: ZCSkillRuntimeDefinition | undefined,
-        unitId: string): ZCAttackProfile {
+        unitId?: string): ZCAttackProfile {
         const params = skillRuntime ? skillRuntime.parameters : undefined;
         return {
             ...base,
@@ -815,127 +768,6 @@ export class ZCAttackResolutionSystem {
         }
     }
 
-    // =========================================================================
-    // 技能结算门面方法（向后兼容重构：转接至 ZCSkillResolutionSystem）
-    // 说明：为避免改动上层调用方与既有单测契约，此处保留 100% 兼容的静态方法转发。
-    // =========================================================================
-
-    /** 副轨主动：朝当前目标清一次扇形，只做伤害 + 击退 + 表现事件，不推进普攻节拍 */
-    static castFanSkill(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castFanSkill(state, unit, context);
-    }
-
-    /** 自身光环：在施法者脚下开一片跟随本体的周期伤害区域 */
-    static castSelfAura(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castSelfAura(state, unit, context);
-    }
-
-    /** 落雷连线：每道雷 = 一个单波地面区域，按 boltInterval 逐道出现 */
-    static castBoltLine(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castBoltLine(state, unit, context);
-    }
-
-    /** 闪电链（雷蕉）：传导跳跃伤害，首跳全额后续递减，带麻痹几率（P0-2已修复克制传参，GC已优化） */
-    static castChainLightning(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castChainLightning(state, unit, context);
-    }
-
-    /** 精密陷阱 / 蘑菇爆炸：原地或抛物线留一片陷阱区域，敌人触碰引爆 */
-    static castTrap(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castTrap(state, unit, context);
-    }
-
-    /** 孢爆箭 / 孢子凝珠：朝锁定目标发射高弹速溅射投射物 */
-    static castSplashShot(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext, slowStatusId?: string): boolean {
-        return ZCSkillResolutionSystem.castSplashShot(state, unit, context, slowStatusId);
-    }
-
-    /** 孢爆风弹（新口径）：射一枚慢速风弹，命中单体后原地留一片飓风 */
-    static castWindBolt(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castWindBolt(state, unit, context);
-    }
-
-    /** 连射导弹：发射抛物线炸弹，落点由目标位置随机抖动散布 */
-    static castBarrageShot(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castBarrageShot(state, unit, context);
-    }
-
-    /** 菌毯爆发 / 菌核爆裂：以自身为圆心产生范围爆炸，可附带守卫状态（P0-2已修复克制传参，GC已优化） */
-    static castBurstSkill(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext, guardStatusId?: string, lane: 'burst' | 'venom' = 'burst'): boolean {
-        return ZCSkillResolutionSystem.castBurstSkill(state, unit, context, guardStatusId, lane);
-    }
-
-    /** 战吼技能：以自身为中心造成伤害、击退及全队/自身护盾加成（P0-2已修复克制传参，P1-4已修复护盾时间） */
-    static castRoar(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castRoar(state, unit, context);
-    }
-
-    /** 飓风召唤：召唤向目标直线飞行的飓风移动伤害区域（P1-1已补全暴击与飘字） */
-    static castStorm(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castStorm(state, unit, context);
-    }
-
-    /** 聚能射线：朝目标方向射出长距离高频切割射线及末端光斑（P1-1已补全暴击与飘字） */
-    static castRayBeam(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext, vulnStatusId?: string): boolean {
-        return ZCSkillResolutionSystem.castRayBeam(state, unit, context, vulnStatusId);
-    }
-
-    /** 文明之火：在目标脚下及周围散布持续灼烧地火区域（P1-1已补全暴击与飘字） */
-    static castFireZone(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext): boolean {
-        return ZCSkillResolutionSystem.castFireZone(state, unit, context);
-    }
-
-    /** 扇形甩击：朝目标方向扇形范围内敌人造成一次性伤害并可附加减速（P0-2已修复克制传参） */
-    static castFanSweep(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext, slowStatusId?: string): boolean {
-        return ZCSkillResolutionSystem.castFanSweep(state, unit, context, slowStatusId);
-    }
-
-    /** 冲锋打击：沿位移线段造成穿越伤害并获得防守护盾（P0-2已修复克制传参） */
-    static castChargeDash(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext, options: IZCChargeDashOptions): number {
-        return ZCSkillResolutionSystem.castChargeDash(state, unit, context, options);
-    }
-
-    /** 多点定点打击：在攻击范围内选取至多 N 个目标逐个发动打击并附加溅射 */
-    static strikeTargets(state: ZCSnapshot, unit: ZCUnitState, options: IZCStrikeOptions, context: IZCAttackResolutionContext): number {
-        return ZCSkillResolutionSystem.strikeTargets(state, unit, options, context);
-    }
-
-    /** 确保移动速度加成状态已注册到状态机 */
-    static ensureMoveSpeedStatus(context: IZCAttackResolutionContext, id: string, moveSpeedPct: number, durationSeconds: number): void {
-        ZCSkillResolutionSystem.ensureMoveSpeedStatus(context, id, moveSpeedPct, durationSeconds);
-    }
-
-    /** 确保战旗暴击加成状态已注册到状态机 */
-    static ensureBannerStatus(context: IZCAttackResolutionContext, rawRate: number): string {
-        return ZCSkillResolutionSystem.ensureBannerStatus(context, rawRate);
-    }
-
-    /** 为己方全体单位施加护盾光环 */
-    static applyShieldAura(state: ZCSnapshot, source: ZCUnitState, ratio: number): void {
-        ZCSkillResolutionSystem.applyShieldAura(state, source, ratio);
-    }
-
-    /** 为自身施加持续指定秒数的护盾（P1-4已修复：取 Math.max 防覆盖更长有效期） */
-    static applySelfShield(state: ZCSnapshot, source: ZCUnitState, ratio: number, seconds: number): void {
-        ZCSkillResolutionSystem.applySelfShield(state, source, ratio, seconds);
-    }
-
-    /** 推送自身护盾的视觉表现事件 */
-    static pushSelfShieldVisual(state: ZCSnapshot, unit: ZCUnitState, context: IZCAttackResolutionContext, skillId: number, skillName: string): void {
-        ZCSkillResolutionSystem.pushSelfShieldVisual(state, unit, context, skillId, skillName);
-    }
-
-    /** 为己方所有在场单位施加移速提升光环 */
-    static applyMoveSpeedAura(state: ZCSnapshot, owner: ZCOwner, ratio: number, durationSeconds: number, context: IZCAttackResolutionContext): void {
-        ZCSkillResolutionSystem.applyMoveSpeedAura(state, owner, ratio, durationSeconds, context);
-    }
-
-    /** 为己方随机 N 个在场单位施加战旗暴击加成状态（GC已优化：Swap-Pop O(1) 随机抽取） */
-    static applyBannerBuff(state: ZCSnapshot, owner: ZCOwner, rawCount: number, rawRate: number, context: IZCAttackResolutionContext): void {
-        ZCSkillResolutionSystem.applyBannerBuff(state, owner, rawCount, rawRate, context);
-    }
-
-
     /**
      * 命中挂状态的节拍：`statusEveryNAttacks = N` 时每 N 次普攻命中挂一次。
      * 用 `completedAttackCount` 判断（出手时先自增），缺省/非法值按每次挂处理。
@@ -956,14 +788,14 @@ export class ZCAttackResolutionSystem {
         const { empowered, skillRuntime, activeProfile, event, damage, onHitStatusId, legacyTargetBuffs, floatTextKind } = attack;
         const parameters = skillRuntime ? skillRuntime.parameters : undefined;
         if (empowered && parameters && parameters.shieldRatio > 0) {
-            this.applyShieldAura(state, unit, parameters.shieldRatio);
+            ZCStatusResolutionSystem.applyShieldAura(state, unit, parameters.shieldRatio);
         }
         if (empowered && parameters && parameters.moveSpeedBoost > 0) {
-            this.applyMoveSpeedAura(state, unit.owner, parameters.moveSpeedBoost, 5, context);
+            ZCStatusResolutionSystem.applyMoveSpeedAura(state, unit.owner, parameters.moveSpeedBoost, 5, context);
         }
         if (empowered && parameters && parameters.bannerTargetCount > 0
             && parameters.bannerCritRate > 0) {
-            this.applyBannerBuff(state, unit.owner, parameters.bannerTargetCount, parameters.bannerCritRate, context);
+            ZCStatusResolutionSystem.applyBannerBuff(state, unit.owner, parameters.bannerTargetCount, parameters.bannerCritRate, context);
         }
         if (empowered && parameters && parameters.directionCount > 1) {
             this.resolveRadialSkill(state, unit, event, damage, parameters.directionCount,
@@ -975,8 +807,8 @@ export class ZCAttackResolutionSystem {
         //  🔴 这条以前**只加数值、不加表现** ⇒ 玩家看到的是「巨力坚果凭空变硬」（2026-11-21 第 37 批，
         //  用户原话「巨力坚果没有释放刀盾兵的护盾效果」）。表现走 `pushSelfShieldVisual`。
         if (empowered && parameters && parameters.selfShieldRatio > 0) {
-            this.applySelfShield(state, unit, parameters.selfShieldRatio, parameters.shieldSeconds ?? 0);
-            this.pushSelfShieldVisual(state, unit, context, activeProfile.skillId, activeProfile.name);
+            ZCStatusResolutionSystem.applySelfShield(state, unit, parameters.selfShieldRatio, parameters.shieldSeconds ?? 0);
+            ZCStatusResolutionSystem.pushSelfShieldVisual(state, unit, context, activeProfile.skillId, activeProfile.name);
         }
         //  连发（豌豆机关枪）：empowered 这一击只打第一颗，余下的按固定间隔排进单位状态，
         //  由 `ZCSkillTriggerSystem` 每步推进。`burstCount` 缺省 1 ⇒ 整段不执行，
@@ -1540,6 +1372,10 @@ export class ZCAttackResolutionSystem {
             ? Math.max(0, skillParams.zoneApproachSpeed ?? 0) * context.rules.combatDistanceScale
             : 0;
         const sprintRange = skillParams ? Math.max(0, skillParams.zoneSprintRange ?? 0) * context.rules.combatDistanceScale : 0;
+        //  散场爆点（2026-11-27 第 60 批 鹿神守护「自己散场消失播放 普攻爆炸特效」）：
+        //  按 unitId 从 `ZCZoneExpireFx` 取，只对登记过的单位生效 ⇒ 暴风 / 飓风 / 灼热地带
+        //  一个字节都不变（它们散场时本来就该安安静静消失）。
+        const expireFx = moving ? zcZoneExpireFxOf(unit.unitId) : null;
         for (let index = 0; index < zoneCount; index += 1) {
             //  扇形夹角：移动区域的三条围绕 `axis`（攻击朝向）对称张开；
             //  原地多道（迪斯科旋风一类）仍然绕着施法者均分一圈。
@@ -1615,6 +1451,12 @@ export class ZCAttackResolutionSystem {
                 sprintRange: approachSpeed > 0 ? sprintRange : undefined,
                 sprintSpeed: approachSpeed > 0 ? moveSpeed * context.rules.combatDistanceScale : undefined,
                 sprinting: approachSpeed > 0 ? false : undefined,
+                //  散场爆点（2026-11-27 第 60 批）：到期 / 撞满名额消散那一拍推一条一次性表现。
+                //  🔴 `expireRequiresContact` 保持不配 —— 那是「陷阱只炸被踩响的那一下」的口径，
+                //  小鹿撞到人 / 活满 4 秒都该炸，配了反而会让「活满散场」不炸。
+                expirePrefabPath: expireFx ? expireFx.prefabPath : undefined,
+                expireFxSeconds: expireFx ? expireFx.fxSeconds : undefined,
+                expireEffectScale: expireFx ? expireFx.effectScale : undefined,
             });
             //  2026-11-25 第 45 批：篮球天才「篮球火」的区域技能画一圈范围指示（用户口径）。
             //  按单位白名单（`ZC_SKILL_RANGE_RING_UNITS`）：同样走 `mode: area` + `durationSeconds`
@@ -1976,13 +1818,13 @@ export class ZCAttackResolutionSystem {
                 sourceUnitId: projectile.sourceUnitId,
                 skillId: projectile.skillId,
                 skillName: projectile.skillName,
-                effectPrefabPath: projectile.hurricanePrefabPath ?? ZC_WIND_HURRICANE_PREFAB_PATH,
+                effectPrefabPath: projectile.hurricanePrefabPath ?? ZC_EFFECT_PATHS.windHurricane,
                 remainingSeconds: hurricaneSeconds,
                 //  波次数 = 存活秒 ÷ 接触判定间隔：让「接触」在每个逻辑步都被检查到，
                 //  而不是等 0.5 秒一波（那样贴边跑过去的人会被漏掉）。
-                wavesLeft: Math.max(1, Math.round(hurricaneSeconds / ZC_WIND_HURRICANE_TOUCH_SECONDS)),
+                wavesLeft: Math.max(1, Math.round(hurricaneSeconds / ZC_EFFECT_TUNING.hurricaneTouchSeconds)),
                 nextWaveAt: state.elapsedSeconds,
-                waveInterval: ZC_WIND_HURRICANE_TOUCH_SECONDS,
+                waveInterval: ZC_EFFECT_TUNING.hurricaneTouchSeconds,
                 damage: Math.max(0, projectile.hurricaneDamage ?? 0),
                 slowRatio: 0,
                 hitUnitIds: [],

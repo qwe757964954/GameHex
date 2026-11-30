@@ -1,8 +1,9 @@
+import { easing } from 'cc';
 import type { TerritorySite } from './TerritoryMapConfig';
 import { isTerritoryChestSite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 
 /**
- * 宝箱的提示气泡与「还没点我」跳动规则（纯函数，零 cc）。
+ * 宝箱的提示气泡与「还没点我」跳动规则（纯函数采样）。
  *
  * 气泡只在「已解锁且未领取」时出现；同屏只展示解锁序号最大的一个宝箱。
  * 点击被宝箱前置挡住的格子时，对应宝箱原地跳动 1.5s，并隐藏气泡。
@@ -118,5 +119,5 @@ export function territoryChestHintBounceOffset(elapsed: number): number {
     const index = Math.floor(elapsed / hopSeconds);
     const phase = (elapsed - index * hopSeconds) / hopSeconds;
     const decay = Math.max(0, 1 - index * TERRITORY_CHEST_HINT_HOP_DECAY);
-    return TERRITORY_CHEST_HINT_HEIGHT * Math.sin(Math.PI * phase) * decay;
+    return TERRITORY_CHEST_HINT_HEIGHT * easing.sineOut(2 * phase) * decay;
 }

@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 「云与地块的 15px 间隙」预览的**几何导出**（与代码同一份真源，不在 python 里重算）。
  *

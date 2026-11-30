@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 
@@ -25,7 +24,6 @@ const { exports, unresolved } = loadTsModule<{ RolePage: new () => any }>('asset
     modules: {
         cc: ccStub({ Component: FakeComponent, sp: { Skeleton: class {} } }),
         '/RoleRepository': { roleRepository: { roleLevel: () => 1, equipParts: () => [] } },
-        '/ViewLifecycle': { VIEW_LIFECYCLE },
         '/RoleEvents': { RoleEvent },
         '/RoleTypes': RoleTypes,
         '/EventMgr': { EventMgr: { instance: { emit: (name: string) => events.push(name) } } },

@@ -2,7 +2,14 @@
   "host": "127.0.0.1",
   "port": 23148,
   "portMode": "project",
-  "clientConfigEntries": {},
+  "clientConfigEntries": {
+    "codex": {
+      "serverName": "cocos-demo3-8-644af1",
+      "url": "http://127.0.0.1:23148/mcp/project/644af1bc1c3b8c68dbd10723/",
+      "configPath": "C:\\Users\\hedao\\.codex\\config.toml",
+      "projectIdentity": "644af1bc1c3b8c68dbd10723"
+    }
+  },
   "toolProfile": "full",
   "enabledTools": [],
   "disabledTools": [],
@@ -13,7 +20,7 @@
   "executeJavascriptSafetyChecks": true,
   "autostart": true,
   "maxInteractionLogEntries": 50,
-  "lastClientTargetId": "codebuddy",
+  "lastClientTargetId": "codex",
   "activeToolProfileName": "",
   "savedToolProfiles": [],
   "language": "auto"

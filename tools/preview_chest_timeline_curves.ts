@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 采样「开箱表演时间轴」的改前 / 改后数值，供 `tools/preview_chest_timeline.py` 出图。
  *

@@ -69,7 +69,7 @@ export interface ZCGuidePanelOptions {
 @ccclass('ZCGuidePanel')
 export class ZCGuidePanel extends PopupBase {
     /** 预制体路径（PopupManager 据此加载）。*/
-    static prefabPath = 'ui/game/ZCGuidePanel';
+    static prefabPath = 'ui/ZCGuidePanel';
 
     /**
      * 引导说明面板有自己的出场时序（引导层按「面板出现」推台词、算焦点孔位置），
@@ -111,7 +111,7 @@ export class ZCGuidePanel extends PopupBase {
         const content = userData?.content;
         if (content) {
             this.entries = [...content.entries];
-            this.iconFrames = content.iconFrames;
+            this.iconFrames = content.iconFrames as ReadonlyMap<ZCGuideIconKey, SpriteFrame>;
             this.applyParams(content.params);
         } else {
             this.entries = [];

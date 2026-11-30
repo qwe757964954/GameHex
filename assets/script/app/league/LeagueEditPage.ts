@@ -2,7 +2,7 @@ import { _decorator, Button, EditBox, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { LeagueEditEvent, type ILeagueEditViewState } from './LeagueEditEvents';
-import { LEAGUE_EDIT_TITLE } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 export type { ILeagueEditParams } from './LeagueEditModel';
 export type { LeagueRequestResult } from './LeagueRepository';
@@ -33,7 +33,7 @@ export class LeagueEditPage extends PopupBase {
         this.inputField.node.on('text-changed', this.onContentChanged, this);
     }
 
-    static get titleText(): string { return LEAGUE_EDIT_TITLE; }
+    static get titleText(): string { return LEAGUE_TEXTS.edit.title; }
 
     render(state: ILeagueEditViewState): void {
         if (this.inputField.string !== state.content) this.inputField.string = state.content;

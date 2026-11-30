@@ -29,12 +29,7 @@ import {
     leagueNorthOpenHourText,
     leagueNorthResetRemainSec,
 } from './LeagueTable';
-import {
-    LEAGUE_NORTH_DRUM_LIMIT,
-    LEAGUE_NORTH_HELP_ID,
-    LEAGUE_NORTH_REMAIN_TIME_TEMPLATE,
-    fillLeagueText
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -149,7 +144,7 @@ export class LeagueNorthExpeditionPage extends PopupBase {
     protected onInit(): void {
         EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this);
         this.bind(this.backButton, this.onBackClick);
-        this.bind(this.helpButton, () => openLeagueHelp(LEAGUE_NORTH_HELP_ID));
+        this.bind(this.helpButton, () => openLeagueHelp(LEAGUE_TEXTS.north.helpId));
         this.bind(this.rankButton, () => void LeagueNorthRankPage.open({}));
         this.bind(this.rewardButton, () => void LeagueNorthRewardPage.open({}));
         this.bind(this.drumButton, () => void this.onDrumClick());
@@ -290,14 +285,14 @@ export class LeagueNorthExpeditionPage extends PopupBase {
         const snapshot = this.snapshot;
         if (!snapshot?.act) {
             this.attrTime.string = leagueNorthHms(0);
-            this.endTimeLabel.string = fillLeagueText(LEAGUE_NORTH_REMAIN_TIME_TEMPLATE, leagueNorthHms(0));
+            this.endTimeLabel.string = fillLeagueText(LEAGUE_TEXTS.north.remainTimeTemplate, leagueNorthHms(0));
             return;
         }
         const now = Date.now();
         const buffSec = leagueNorthBuffRemainSec(snapshot.config, snapshot.act.addBuffTimeMs, now);
         this.attrTime.string = leagueNorthHms(buffSec);
         this.endTimeLabel.string = fillLeagueText(
-            LEAGUE_NORTH_REMAIN_TIME_TEMPLATE,
+            LEAGUE_TEXTS.north.remainTimeTemplate,
             leagueNorthHms(leagueNorthResetRemainSec(snapshot.act.resetTimeSec, now)),
         );
     };
@@ -311,7 +306,7 @@ export class LeagueNorthExpeditionPage extends PopupBase {
         // 量的是 `CmdRoleUnion.todayDrumTimes`（服务端权威），**不是** `selfTimes`
         // （那是挑战次数）。老端：`now >= unionBFZYDrumMaxCount` ⇒ 提示。
         if (snapshot.todayDrumTimes >= snapshot.config.drumMaxCount) {
-            FW.showTip(LEAGUE_NORTH_DRUM_LIMIT);
+            FW.showTip(LEAGUE_TEXTS.north.drumLimit);
             return;
         }
         if (!this.beginWrite()) return;
@@ -343,7 +338,7 @@ export class LeagueNorthExpeditionPage extends PopupBase {
         if (!this.ensureOpen()) return;
         // 老端 `GotoSingleFight(selectChapter, unionHurtInstance)` 是 PVE 副本战斗；
         // Demo3.8 没有 PVE 战斗场景（只有 PVP=1001）⇒ 弹北境说明，不伪造战斗、不发包。
-        openLeagueHelp(LEAGUE_NORTH_HELP_ID);
+        openLeagueHelp(LEAGUE_TEXTS.north.helpId);
     }
 
     /** 开放时段闸（老端两处一模一样的 `if (timelist[0] > now || now > timelist[1])`）。 */

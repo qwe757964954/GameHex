@@ -32,9 +32,9 @@ type FilterMenu = 'rank' | 'quality';
  *
  * 结构：木质标题牌 + 面板、「分解获得」奖励条、装备网格、底部两颗筛选下拉与分解按钮。
  * 进入时**不筛**（按钮显示「全部」）；阶下拉只列背包实际出现的阶，品质下拉 1..7。
- * 选档后按「N 阶及以下 / 品质及以下」重算自动勾选（99 上限沿用 `EquipDecomposeTable`），
- * 选「全部」只回到不筛并清空勾选，不自动全选。分解请求仍经 `RoleEvent.Intent` 交给
- * Controller，回包 `decomposeDone` 由本弹窗收口。
+ * 任何档位（含「全部」）都按当前筛选重算自动勾选命中项（99 上限沿用
+ * `EquipDecomposeTable`），因此进入弹窗等同于「全部 / 全部」全选。分解请求仍经
+ * `RoleEvent.Intent` 交给 Controller，回包 `decomposeDone` 由本弹窗收口。
  */
 @ccclass('EquipDecomposePopup')
 export class EquipDecomposePopup extends PopupBase {
@@ -111,8 +111,8 @@ export class EquipDecomposePopup extends PopupBase {
         this.rankLimit = -1;
         this.qualityLimit = -1;
         this.decomposePending = false;
-        this.selectedIds.clear();
         this.hideFilterLists();
+        this.selectFiltered();
         this.renderControls();
         EventMgr.instance.on(RoleEvent.Output, this.onRoleOutput, this);
         EventMgr.instance.on(RoleEvent.DecomposeItemClick, this.onItemClick, this);
@@ -267,8 +267,8 @@ export class EquipDecomposePopup extends PopupBase {
 
     private onFilterChanged(): void {
         this.hideFilterLists();
-        // 「全部」只回到不筛并清空，不自动全选；选具体档位才按老端 fliterEquipItem 自动勾选
-        this.clearSelection(this.rankLimit >= 0 || this.qualityLimit >= 0);
+        // 切档（含回到「全部」）都按当前筛选重算勾选：命中项自动全选，最多 99 件
+        this.selectFiltered();
         this.renderFilterTitles();
         void this.refresh();
     }
@@ -289,13 +289,12 @@ export class EquipDecomposePopup extends PopupBase {
         }));
     }
 
-    private clearSelection(autoFill: boolean): void {
+    /** 按当前筛选全选命中项（「全部」即全选），最多 99 件。 */
+    private selectFiltered(): void {
         this.selectedIds.clear();
-        if (autoFill) {
-            const entries = roleRepository.decomposeCandidates();
-            for (const id of autoSelectDecompose(this.candidateFacts(entries), this.filter())) {
-                this.selectedIds.add(id);
-            }
+        const entries = roleRepository.decomposeCandidates();
+        for (const id of autoSelectDecompose(this.candidateFacts(entries), this.filter())) {
+            this.selectedIds.add(id);
         }
         this.renderFilterChecks();
     }

@@ -1,32 +1,11 @@
 import type { ZCDefenceWaveProgress } from './ZCGameModel';
 
 /**
- * 塔防（守城）「BOSS 波来袭」预警 UI 特效的表现口径（零 `cc` 运行时依赖）。
- *
- * 需求（2026-11-26 用户）：「塔防模式，触发 boss 波次的时候播放预警 UI 特效，
- * 给特效制作格式一致的预制，特效的宽度要匹配 720px」。
- *
- * 两种「宽度」都由 prefab 声明，不在代码里写：
- * - **画布尺寸**：`BOSS来袭UI特效.prefab` 的 `UITransform` = 496×496（= 导出 PNG 画布）；
- * - **铺满 720**：节点 `_lscale` = 720 ÷ 496 = 1.4516129032258065。
- *   这与 `开局对战UI特效`（560 ⇒ 1.2857…）/ `胜利失败UI特效`（744 ⇒ 0.9677…）同一套口径，
- *   换算见 `ZCUISpineBannerStyle.zcUiBannerScale` —— 换图时按那一条重算 `_lscale` 即可，
- *   运行时不改缩放（`createZCUISpineBannerNode` 只管起播与销毁）。
- *
- * 🔴 按**画布**折算而不是按 atlas 里最宽那块（427）：导出画布本身是「动画各帧的最大包围盒」，
- * 横幅骨会横向撑开、画布跟着撑到最大值，所以按画布算 = 动画最宽那一刻刚好 720。
- * 静态帧看起来只有 `427 × 1.4516 ≈ 620` 宽是正常的；若美术要「可见就贴满 720」，
- * 把 prefab 的 `_lscale` 换成 `720 ÷ 427 ≈ 1.68616` —— 仍然只动 prefab 一个数，代码不用改。
+ * 塔防模式首领波来袭预警特效样式配置（不依赖引擎运行时）。
+ * 预制体按导出画布尺寸等比缩放以铺满 720 屏幕宽度，确保动画最宽帧恰好契合屏幕边缘；运行时仅负责播完销毁。
  */
 
-/**
- * 预警特效的动画名。
- *
- * 来自 `BOSS来袭UI特效/ddz_jinggao_ani.skel` 本身：骨架里只有这一段
- * `ddz_jinggao_ani`（atlas 图块 `ddz_jinggao_di_ani` / `_tb_ani` / `_x_ani` / `_zi_ani`
- * / `_zi01_ani` / `_t1_ani` 印证是「底条 + 顶部 BOSS 字样 + 横线」的横幅）。
- * **不是按文件名猜的** —— 与 `ZCBattleStartStyle` 同一条核对方式。
- */
+/** 预警骨骼动画片段名称，需与骨骼数据文件内建动画名严格一致。 */
 export const ZC_BOSS_WARNING_ANIMATION = 'ddz_jinggao_ani';
 
 /**
@@ -37,25 +16,14 @@ export const ZC_BOSS_WARNING_ANIMATION = 'ddz_jinggao_ani';
  */
 export const ZC_BOSS_WARNING_CENTER_OFFSET_Y = 0;
 
-/**
- * 骨架到货太晚 / clip 时长读不出来时的兜底存活时长（秒）。
- *
- * 与 `ZC_BATTLE_START_FALLBACK_SECONDS` 同口径：宁可多留一会儿再收，
- * 也不能让节点永久挂在 HUD 上（下一波会叠出第二条）。
- */
+/** 无法读取动画片段时长时的兜底存活时间（秒），避免节点滞留在界面上。 */
 export const ZC_BOSS_WARNING_FALLBACK_SECONDS = 3;
 
 /**
- * 这一帧该不该放预警。
- *
- * 三条一起判：
- * 1. 守城局的波次进度存在（非塔防局 `defenceWaveProgress` 为 null）；
- * 2. 当前波是 BOSS 波（`currentWaveIsBoss` —— 与首领血条、胜负判定同一份口径）；
- * 3. 这一波**没播过**（`playedWaveId` 记的是上一次播的 `currentWaveId`）。
- *
- * 🔴 必须按 waveId 去重，不能按"当前帧是不是 BOSS 波"：`render` 每帧都跑，
- * 后者会让预警每帧重开、屏幕上永远叠着一条。也不能按布尔"已播过"：
- * 多段 BOSS（配置里两波都标 `isBoss`）时第二波就静默没预警了。
+ * 判断当前帧是否应当触发首领波预警：
+ * 1. 当前对局为塔防模式且存在波次进度；
+ * 2. 当前波次标记为首领波；
+ * 3. 本波次编号尚未播放过预警（按 waveId 去重，避免同帧重播或多首领波漏播）。
  */
 export function zcShouldPlayBossWarning(
     progress: Pick<ZCDefenceWaveProgress, 'currentWaveId' | 'currentWaveIsBoss'> | null | undefined,

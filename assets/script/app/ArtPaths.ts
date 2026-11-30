@@ -104,7 +104,9 @@ export const MATCH_ART_ROOT = `${ART_ROOT}/matching`;
  * 匹配页信息条槽位配色（资源在 `MATCH_ART_ROOT` 下）。
  *
  * 槽位 0 = 我方（蓝），1~3 = 对手（红 / 紫 / 黄）—— 人数由本局实际参与方决定（2~4 人）。
- * 由 `MatchPlayerItem.applySlot()` 在运行时按槽位取图，所以**新增配色只改这两张表**。
+ * 由 `MatchPlayerItem.applySlot()` 在运行时按槽位取图：条底 / 数值底 / 搜索条底 / 空头像盘染色
+ * **四张表必须等长**（`MatchSlots.MATCH_SLOT_ART_COUNT` 运行期按最短一张夹取，
+ * `tests/matching-participants.test.ts` 有等长守卫）。新增配色四张一起补。
  */
 export const MATCH_SLOT_BARS: readonly string[] = ['zdpp_dik_01', 'zdpp_dik_02', 'zdpp_dik_03', 'zdpp_dik_04'];
 
@@ -118,6 +120,18 @@ export const MATCH_SLOT_PILLS: readonly string[] = ['frame_01', 'frame_02', 'fra
  * 这四张是纯条底，运行时和 `SearchAvatar` 叠用（空盘位置仍由 prefab 的 `SearchAvatar` 控制）。
  */
 export const MATCH_SEARCH_BARS: readonly string[] = ['search_bar_01', 'search_bar_02', 'search_bar_03', 'search_bar_04'];
+
+/**
+ * 匹配中空头像盘的按槽位染色（蓝 / 红 / 紫 / 黄，与 `MATCH_SLOT_BARS` 同序）。
+ *
+ * 空盘本身是一张白色圆盘，运行时按槽位乘色；新增配色必须与条底 / 数值底 / 搜索条底一起补齐。
+ */
+export const MATCH_SLOT_TINTS = [
+    [44, 76, 132],
+    [122, 40, 40],
+    [105, 82, 167],
+    [132, 74, 18],
+] as const;
 
 /** 匹配页卡牌品级框：金 / 紫 / 蓝 / 绿（88×88，`image/matching`）。 */
 export const MATCH_CARD_FRAME_ART: Readonly<Record<'gold' | 'purple' | 'blue' | 'green', string>> = {
@@ -320,8 +334,8 @@ export const HEX_GROUND_GLOW_ART_ROOT = `${ART_ROOT}/effects/hex_ground_glow`;
  * **要么**把本路径指回去再改视图。
  *
  * 🔴 旧的那套 30 帧 `effects/hex_pulse/fkz_00..29`（155×144，配 `shaders/hex-pulse.effect`
- * 做径向虚化）**已退役**：文件还留在盘上做对照，但代码不再加载 —— 别把新帧混进那个目录，
- * 那个目录的加载器是「扫全目录按名排序」，混进去会变成 35 帧。
+ * 做径向虚化）**已退役**，图片目录已于 2026-11-27 删除（无任何加载路径）；
+ * `shaders/hex-pulse.effect` 仍留在 `resources/shaders` 做对照，但代码不再加载。
  */
 export const HEX_FLIP_PULSE_ART_ROOT = `${ART_ROOT}/effects/hex_pulse_seq`;
 

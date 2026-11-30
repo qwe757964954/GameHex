@@ -33,7 +33,7 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 const VIEW_PATH = 'assets/script/app/zcds/view/ZCFloatTextView.ts';
 const UTIL_PATH = 'assets/script/app/zcds/view/ZCGameViewUtil.ts';
 const MODEL_PATH = 'assets/script/app/zcds/model/ZCGameModel.ts';
-const HEX_PREFAB_PATH = 'assets/bundles/battle/ui/game/ZCGameHex.prefab';
+const HEX_PREFAB_PATH = 'assets/bundles/battle/ui/ZCGameHex.prefab';
 
 function util() {
     return loadViews().load('./ZCGameViewUtil') as Record<string, any>;
@@ -347,7 +347,7 @@ test('prefab：飘字共用同一套节点（产金没有额外美术资源）',
     // 产金复用 GoldIcon + Text，两者都挂在 Text 下 ⇒ 移动父节点即可让 coin 与数字一起升。
     // 若哪天有人为产金另建一套节点，这条会先红，强制重新审视「一起升」的假设。
     const prefab: Array<Record<string, any>> = JSON.parse(
-        readFileSync('assets/bundles/battle/ui/game/ZCGameFloatText.prefab', 'utf8'));
+        readFileSync('assets/bundles/battle/ui/ZCGameFloatText.prefab', 'utf8'));
     const comp = prefab.find((o) => o?.__type__ === VIEW_CID);
     assert.ok(comp, `prefab 上找不到 ZCFloatTextView 组件（cid=${VIEW_CID}）`);
     const iconNode = prefab[prefab[comp!.goldIcon.__id__].node.__id__];

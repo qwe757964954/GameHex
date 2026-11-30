@@ -1,4 +1,3 @@
-import type { SpriteFrame } from 'cc';
 import { BUILDING_ART_ROOT, GAMEUI_ART_ROOT, spriteFramePath } from '../../ArtPaths';
 import { ZC_CARD_RARITIES } from './ZCCombatCatalog';
 import type { ZCPvpDrawRarity } from './ZCPvpTileRules';
@@ -35,10 +34,10 @@ export interface ZCGuideParams {
 }
 
 /** 点开指南后交给弹窗的只读展示数据。*/
-export interface IZCGuidePreparedContent {
+export interface IZCGuidePreparedContent<TFrame = unknown> {
     readonly entries: readonly ZCGuideEntry[];
     readonly params: ZCGuideParams;
-    readonly iconFrames: ReadonlyMap<ZCGuideIconKey, SpriteFrame>;
+    readonly iconFrames: ReadonlyMap<ZCGuideIconKey, TFrame>;
 }
 
 export const ZC_GUIDE_DEFAULT_PARAMS: Readonly<ZCGuideParams> = {

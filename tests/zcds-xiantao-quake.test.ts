@@ -275,7 +275,7 @@ test('⑤ 重击柱登记：target 锚点（落在目标坐标）+ 落点即圆�
         '内容尺寸应与烘焙画布一致');
 });
 
-test('⑥ 名单覆盖：36241 → 重击柱；30844 登记为「不播」；没登记的一律回落（定案 A 口径不变）', () => {
+test('⑥ 名单覆盖：36241 → 重击柱；30844 登记为「不播」；30854 → 鹿神守护；没登记的一律回落（定案 A 口径不变）', () => {
     assert.equal(ZC_EMPOWERED_FX_OVERRIDES[36241], ZC_QUAKE_STRIKE_PREFAB_PATH);
     assert.equal(zcEmpoweredFxOverrideOf(36241), ZC_QUAKE_STRIKE_PREFAB_PATH);
     //  🔴 `null` 与「没登记」是两件事：`null` = 明确不播（30844 换了形态，表现交给重击柱），
@@ -284,6 +284,10 @@ test('⑥ 名单覆盖：36241 → 重击柱；30844 登记为「不播」；没
     //  但名单里的 `null` 必须留着：它是「这张卡的强化那一击不借普攻图」的唯一声明处。
     assert.equal(ZC_EMPOWERED_FX_OVERRIDES[30844], null, '腾云驾雾（原大地之力）必须显式登记为不播');
     assert.equal(zcEmpoweredFxOverrideOf(30844), null);
+    //  鹿神守护 30854（魔术师 68034 的强化那一击）：形态是「召出一只小鹿走过去再扑」，
+    //  按定案 A 借普攻图 ⇒ 画面上是一颗蓝色火球、鹿一次都不出场（用户 2026-11-27 报障）。
+    assert.equal(ZC_EMPOWERED_FX_OVERRIDES[30854], ZC_EFFECT_PATHS.deerGuard);
+    assert.equal(zcEmpoweredFxOverrideOf(30854), ZC_EFFECT_PATHS.deerGuard);
     for (const other of [30241, 36221, 36216, 36171, 0, undefined, null]) {
         assert.equal(zcEmpoweredFxOverrideOf(other), undefined, `「${other}」不该被名单命中`);
     }
@@ -291,7 +295,7 @@ test('⑥ 名单覆盖：36241 → 重击柱；30844 登记为「不播」；没
     const rows = readRows('pvpSkill');
     const empoweredRows = rows.filter((row) => Number(row.skillId) >= 36000 && row.effectPrefabPath);
     assert.ok(empoweredRows.length > 5, '武将技行自带美术是普遍现象，名单必须保持很小');
-    assert.deepEqual(Object.keys(ZC_EMPOWERED_FX_OVERRIDES).sort(), ['30844', '36241']);
+    assert.deepEqual(Object.keys(ZC_EMPOWERED_FX_OVERRIDES).sort(), ['30844', '30854', '36241']);
 });
 
 test('⑦ 快照白名单：quakeDamage / quakeRadius / quakeEffectSeconds 必须能存能读', () => {

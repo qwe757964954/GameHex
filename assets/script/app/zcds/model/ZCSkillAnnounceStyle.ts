@@ -1,7 +1,49 @@
-import type { sp, SpriteFrame } from 'cc';
+/** 帧尺寸最小结构契约（零 `cc` 依赖，兼容 `SpriteFrame`）。 */
+export interface IZCSpriteFrameSizeLike {
+    readonly originalSize?: { readonly width: number; readonly height: number } | null;
+    readonly rect?: { readonly width: number; readonly height: number } | null;
+}
+
+/** 骨架数据最小结构契约（零 `cc` 依赖，兼容 `sp.SkeletonData`）。 */
+export interface IZCSkillAnnounceSkeletonLike {
+    getRuntimeData?(ignore?: boolean): unknown;
+}
+
+/** 判断事件是否属于「主动技能真正施法那一拍」的最小来源信息。 */
+export interface IZCActiveSkillCastSource {
+    readonly attackSkillId: number;
+    readonly activeSkillIds?: readonly number[];
+}
+
+/** 判断事件是否属于「主动技能真正施法那一拍」的最小事件切片。 */
+export interface IZCActiveSkillCastEvent {
+    readonly type?: string;
+    readonly skillId: number;
+    readonly empowered?: boolean;
+    readonly beamHold?: boolean;
+    readonly damage?: number;
+    readonly effectKey?: string;
+}
 
 /**
- * 大招通报的样式与曲线（零 `cc` 运行时依赖，只有类型 import）。
+ * 判别某条战斗事件是否属于「主动技能真正施法那一拍」。
+ *
+ * 通报与技能音效共用同一判据：武将技必算，普攻必不算，其余仅认 `activeSkillIds` 且区域类须结算过伤害。
+ */
+export function isZCActiveSkillCast(
+    event: Readonly<IZCActiveSkillCastEvent>,
+    source: IZCActiveSkillCastSource | undefined,
+): boolean {
+    if (event.beamHold || event.effectKey === 'hit') return false;
+    if (event.empowered) return true;
+    if (!source || event.skillId <= 0) return false;
+    if (event.skillId === source.attackSkillId) return false;
+    if (!(source.activeSkillIds ?? []).includes(event.skillId)) return false;
+    return event.type !== 'area' || (event.damage ?? 0) > 0;
+}
+
+/**
+ * 大招通报的样式与曲线（零 `cc` 依赖）。
  *
  * 与 `ZCSettlementStyle` / `TerritoryMonsterBoxFx` 同构：把「数值口径 + 纯函数」从视图里
  * 拆出来，视图只剩节点组装。这样比例 / 描边 / 出入场曲线都能被单测直接 import 断言，
@@ -169,7 +211,7 @@ export function zcSkillAnnounceProgress(now: number, startedAt: number, duration
  * `originalSize` 等比算；拿不到尺寸时退回正方形（= 目标高），不返回 0（0 尺寸看不到）。
  */
 export function zcSkillAnnounceArtWidth(
-    frame: SpriteFrame | null | undefined,
+    frame: IZCSpriteFrameSizeLike | null | undefined,
     targetHeight = ZC_SKILL_ANNOUNCE_ART_HEIGHT,
 ): number {
     const baseHeight = Number.isFinite(targetHeight) && targetHeight > 0 ? targetHeight : ZC_SKILL_ANNOUNCE_ART_HEIGHT;
@@ -188,8 +230,8 @@ export function zcSkillAnnounceArtWidth(
  * `getRuntimeData(true)` —— 与 `ZCTestKapaiStage` 读骨架高度是同一条公开出口。
  * 取不到返回空串，调用方就不播（底光停在第 0 帧，仍可见），不抛错。
  */
-export function zcSkillAnnounceAnimationOf(data: sp.SkeletonData | null | undefined): string {
-    if (!data) return '';
+export function zcSkillAnnounceAnimationOf(data: IZCSkillAnnounceSkeletonLike | null | undefined): string {
+    if (!data || typeof data.getRuntimeData !== 'function') return '';
     try {
         const runtime = data.getRuntimeData(true) as { animations?: readonly { name?: string }[] } | null;
         const name = runtime?.animations?.[0]?.name;
@@ -208,10 +250,10 @@ export function zcSkillAnnounceAnimationOf(data: sp.SkeletonData | null | undefi
  * `CardUnitPreview` 同一条路）；拿不到就退回 1 —— 宁可按原尺寸，也不能返回 0（0 缩放在屏上就是没有）。
  */
 export function zcSkillAnnounceGlowScale(
-    data: sp.SkeletonData | null | undefined,
+    data: IZCSkillAnnounceSkeletonLike | null | undefined,
     targetHeight = ZC_SKILL_ANNOUNCE_ART_HEIGHT,
 ): number {
-    if (!data) return 1;
+    if (!data || typeof data.getRuntimeData !== 'function') return 1;
     const baseHeight = Number.isFinite(targetHeight) && targetHeight > 0 ? targetHeight : ZC_SKILL_ANNOUNCE_ART_HEIGHT;
     let canvasHeight = 0;
     try {

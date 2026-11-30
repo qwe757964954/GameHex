@@ -2,6 +2,7 @@ import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import type { ZCCompiledModifierLoadout } from './ZCModifierRuntime';
 import {
     ZC_EFFECT_BEHAVIOR_SPECS,
+    ZC_EFFECT_PATHS,
     zcEffectMissilePathsForUnit,
     zcEffectPathsForBehavior,
     zcRangeRingPathsForUnit,
@@ -9,6 +10,7 @@ import {
 } from './ZCEffectCatalog';
 import { zcLanceEffectPrefabPathsForUnit } from './ZCLanceFx';
 import { zcTrapFlightPathsForUnit } from './ZCTrapFx';
+import { zcZoneExpirePathsForUnit } from './ZCZoneExpireFx';
 import { zcBulletRainImpactPathsForUnit } from './ZCProjectileDropStyle';
 
 export interface IZCVisualDependency {
@@ -39,7 +41,7 @@ export function resolveZCVisualUnitIds(
     return required;
 }
 
-type ZCVisualUnit = Pick<ZCUnitDefinition, 'unitId' | 'prefabPath'> & {
+type ZCVisualUnit = Pick<ZCUnitDefinition, 'unitId' | 'prefabPath' | 'captain'> & {
     readonly attackProfile: Pick<ZCUnitDefinition['attackProfile'], 'effectPrefabPath' | 'impactEffectPrefabPath'>;
     readonly empoweredProfile?: Pick<ZCUnitDefinition['attackProfile'], 'effectPrefabPath' | 'impactEffectPrefabPath'>;
     readonly secondaryProfile?: Pick<ZCUnitDefinition['attackProfile'], 'effectPrefabPath'>;
@@ -69,7 +71,7 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
         (adapters.skillPlans ?? []).filter(plan => plan.enabled).map(plan => ({ unitId: plan.unitId, details: plan })),
         loadouts.map(item => ({ unitId: item.targetUnitId, details: item })),
     ].flat());
-    const units = required ? all.filter(unit => required.has(unit.unitId)) : all;
+    const units = required ? all.filter(unit => unit.captain || required.has(unit.unitId)) : all;
 
     // 行为技能在 pvpSkill 里没有造型槽；按 unit + behaviorKey 收一次，路径从目录取。
     const behaviorKeysByUnit = new Map<string, Set<string>>();
@@ -84,6 +86,7 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
     // 保持与旧实现相同的路径去重顺序。
     const effects = new Set(units.flatMap(unit => {
         const paths: Array<string | null | undefined> = [
+            unit.captain ? ZC_EFFECT_PATHS.fissionSpawn : undefined,
             unit.attackProfile.effectPrefabPath,
             unit.attackProfile.impactEffectPrefabPath,
             unit.empoweredProfile?.effectPrefabPath,
@@ -117,6 +120,10 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
         // 投掷陷阱的**飞行段**美术同理（`ZC_TRAP_FLIGHT_PREFAB_BY_UNIT`，2026-11-26 第 57 批）：
         // 漏收 = 蘑菇只有落地之后那一半，「丢出去」的过程什么都没有。
         paths.push(...zcTrapFlightPathsForUnit(unit.unitId));
+        // 区域**散场**的爆点（`ZC_ZONE_EXPIRE_FX_BY_UNIT`，2026-11-27 第 60 批 鹿神守护）：
+        // 这条路径两个造型槽都不携带（它是「区域消失那一拍」才播的），漏收 = 小鹿散场时
+        // 只有结算、地上什么都不炸，而且一条错都不报。
+        paths.push(...zcZoneExpirePathsForUnit(unit.unitId));
         return paths;
     }).filter((path): path is string => !!path));
 

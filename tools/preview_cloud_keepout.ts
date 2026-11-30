@@ -1,3 +1,4 @@
+import './cocos-easing-loader.cjs';
 /**
  * 「未解锁云」预览的**几何导出**（与代码同一份真源，不在 python 里重算）。
  *

@@ -731,7 +731,6 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
     const layout = await import('../assets/script/app/territory/model/TerritoryChestOpenLayout');
     const entries = await import('../assets/script/app/common/RewardEntries');
     const emitted: unknown[] = [];
-    const lifecycle: Array<{ phase: string }> = [];
     let now = 0;
     class PopupBase {
         isValid = true;
@@ -746,11 +745,8 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
             '/RewardFrames': { loadRewardGoodsTables: async () => ({ items: new Map(), resources: new Map() }) },
             '/RewardEntries': entries, '/TerritoryTexts': { TERRITORY_TEXTS },
             '/TerritoryChestOpenLayout': layout, '/TerritoryChestOpenCard': {}, '/TerritoryChestOpenArt': {},
-            '/ViewLifecycle': { VIEW_LIFECYCLE: 'view-lifecycle' },
             '/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: any) => {
-                // 只收「开箱揭晓」；生命周期事件单独记，免得搅乱 emitted.length 的断言。
                 if (name === 'revealed') emitted.push([name, payload]);
-                else if (name === 'view-lifecycle') lifecycle.push(payload);
             } } } },
             '/TerritoryEvents': { TerritoryUiEvent: { ChestRevealed: 'revealed' } },
         },
@@ -771,8 +767,6 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
         assert.equal(page.canCloseOnBlank(), false, '加载期间点击不提前揭晓');
         assert.equal(emitted.length, skip ? 1 : 0);
         await page.onOpen({ goods: [{ resId: 18003, number: 1 }] }, { cancelled: false });
-        assert.equal(lifecycle[lifecycle.length - 1].phase, 'enabled',
-            '一进 onOpen 就报 enabled：引导层要立刻让位，否则放奖励对话会盖在这一页上');
         assert.equal(page._waitingToOpen, false, '首帧对齐就绪前先不展示开箱');
         page.onViewReady();
         assert.equal(page.cardsRoot.active, false);
@@ -795,8 +789,6 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
         assert.equal(page.closes, 1);
         page.onClose();
         assert.equal(page._entries.length, 0);
-        assert.equal(lifecycle[lifecycle.length - 1].phase, 'disabled',
-            '关掉才报 disabled：2-3 的奖励对话就是在这一刻才开始播的');
     }
 });
 
@@ -817,7 +809,24 @@ test('橙卡特写逐个播放；关闭前一张才开下一张，退出释放�
         '/ResourceScope': { ResourceScope },
         '/ControllerBase': { ControllerBase: class {} },
         '/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: unknown) => { events.push({ name, payload }); } } } },
-        '/FW': { FW: { ShowReward: (goods: unknown[]) => { rewardCalls.push(goods); } } },
+        '/ShowRewardPage': {
+            ShowRewardPage: {
+                open: async (params: { scope?: InstanceType<typeof ResourceScope>;
+                    userData?: { goods?: unknown[] }; onClose?: () => void }) => {
+                    rewardCalls.push(params.userData?.goods ?? []);
+                    let opened = false;
+                    const popup = {
+                        close: () => {
+                            if (opened) return;
+                            opened = true;
+                            params.onClose?.();
+                        },
+                    };
+                    params.scope?.defer(() => popup.close());
+                    return popup;
+                },
+            },
+        },
         '/AudioMgr': { AudioMgr: { instance: { playSound: async () => true } } },
         '/ResConst': { GAME_AUDIO: { goldFragment: '金卡碎片展示' }, GAME_AUDIO_ROOT: 'resources://塔防/音效' },
         '/ChestEvents': { CHEST_EVENTS: { REWARDS: 'chest:rewards' } },
@@ -897,10 +906,11 @@ test('橙卡特写逐个播放；关闭前一张才开下一张，退出释放�
     const coordinator = Object.create(loaded.exports.MainChestRewardCoordinator.prototype);
     coordinator.scope = new ResourceScope('test');
     coordinator.isDisposed = false;
+    coordinator.heroChain = Promise.resolve();
     // 奖励故意倒序 + 掺一张紫卡：出去必须是「橙卡、卡牌 id 升序」。
     const entries = [{ resId: 18002, number: 1 }, { resId: 18003, number: 1 }, { resId: 18001, number: 1 }];
-    const owner = { isValid: true };
-    const task = coordinator.presentChestHeroes(entries, () => !owner.isValid);
+    const session = new ResourceScope('hero-present');
+    const task = coordinator.presentChestHeroes(entries, session);
     await tick();
     assert.equal(opened.length, 1);
     assert.deepEqual({ ...opened[0].userData }, { heroId: '68001', progressCurrent: 4, progressMax: 10 },
@@ -910,23 +920,27 @@ test('橙卡特写逐个播放；关闭前一张才开下一张，退出释放�
     assert.equal(opened.length, 2, '关掉前一张才开下一张');
     assert.equal(opened[1].userData.heroId, '68002');
     coordinator.isDisposed = true;
-    coordinator.scope.dispose();
+    session.dispose();
     await task;
     assert.equal(closed, 1);
     assert.equal(opened.length, 2);
 
     const stale = Object.create(loaded.exports.MainChestRewardCoordinator.prototype);
     stale.scope = new ResourceScope('stale'); stale.isDisposed = false;
-    const staleOwner = { isValid: false };
-    await stale.presentChestHeroes(entries, () => !staleOwner.isValid);
+    stale.heroChain = Promise.resolve();
+    const staleSession = new ResourceScope('stale-hero-present');
+    staleSession.dispose();
+    await stale.presentChestHeroes(entries, staleSession);
     assert.equal(opened.length, 2, '回包前已失效时不再弹英雄');
 
     // 整条链：英雄页全部关掉之后才是统一「获得奖励」弹窗，且拿到的是**整批**奖励。
     const chain = Object.create(loaded.exports.MainChestRewardCoordinator.prototype);
     chain.scope = new ResourceScope('chain'); chain.isDisposed = false;
-    const chainOwner = { isValid: true };
+    chain.heroChain = Promise.resolve();
+    const chainSession = new ResourceScope('hero-chain');
+    chain.territorySession = chainSession;
     const rewards = [{ resId: 18002, number: 1 }, { resId: 18001, number: 1 }, { resId: 7, number: 300 }];
-    const chainTask = chain.runChestRewardChain(rewards, () => !chainOwner.isValid);
+    const chainTask = chain.runChestRewardChain(rewards, chainSession);
     await tick();
     assert.equal(opened.length, 3);
     assert.equal(rewardCalls.length, 0, '英雄页没关完不许弹统一奖励窗');
@@ -945,7 +959,7 @@ test('橙卡特写逐个播放；关闭前一张才开下一张，退出释放�
     // 这里抢先关会让 2-3 的对话框闪一下再被盖住。窗口由引导层在奖励窗关闭时收。
     assert.deepEqual(events.map(one => [one.name, one.payload.playing]), []);
     // 没有弹窗可等（空奖励 / 页面已毁掉）时必须自己关，否则引导层永远让位
-    await chain.runChestRewardChain([], () => false);
+    await chain.runChestRewardChain([], chainSession);
     assert.deepEqual(events.map(one => [one.name, one.payload.playing]),
         [['territory:chest-presentation', false]]);
 

@@ -30,7 +30,7 @@
 
 import {_decorator, Component, Label, Node, Sprite} from 'cc';
 import type { ILeagueNorthRankRowView } from './LeagueTable';
-import { LEAGUE_NORTH_RANK_UNRANKED } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueRewardArt } from './LeagueRewardArt';
 
@@ -122,7 +122,7 @@ export class LeagueNorthRankRow extends Component {
         this.unranked.active = !ranked;
         // 「未上榜」是 FGUI 里那颗 `n10` 的静态文案 —— 只在未上榜那页显示
         const label = this.unranked.getComponent(Label);
-        if (!label.string) label.string = LEAGUE_NORTH_RANK_UNRANKED;
+        if (!label.string) label.string = LEAGUE_TEXTS.north.rankUnranked;
 
         const rankMode = tab === 'rank';
         this.rankFields.active = rankMode;

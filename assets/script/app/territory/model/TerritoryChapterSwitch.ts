@@ -1,10 +1,11 @@
 /**
- * 章节切换转场的纯时间轴（零 cc，供 Node 直接测试）。
+ * 章节切换转场的纯时间轴（按进度采样）。
  *
  * 内存中只保留一张章节地图，转场由四段拼成：相机先行、云层合拢、黑场换图、新章落位。
  * 只有玩家点章节按钮才播放，自动换章不会触发这段演出。
  */
 
+import { easing } from 'cc';
 import { clamp01Finite } from '../../../core/math/Scalar';
 
 /** 相机先行段时长（秒），云层尚未出现。 */
@@ -33,11 +34,6 @@ export function territoryChapterSwitchTotalSeconds(): number {
 }
 
 /** 缓出（前快后慢）。 */
-function easeOut(x: number): number {
-    const value = clamp01Finite(x);
-    return 1 - (1 - value) * (1 - value);
-}
-
 /** `cover` 段进度（0~1）；非法入参按 0。 */
 export function territoryChapterSwitchCoverProgress(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
@@ -79,14 +75,14 @@ export function territoryChapterSwitchSinkDistance(rise: number): number {
 
 /** `lead` 段地图 y 偏移，easeOut 从 0 到下沉距离。 */
 export function territoryChapterSwitchSinkOffset(progress: number, rise: number): number {
-    const offset = territoryChapterSwitchSinkDistance(rise) * easeOut(clamp01Finite(progress));
+    const offset = territoryChapterSwitchSinkDistance(rise) * easing.quadOut(clamp01Finite(progress));
     return offset === 0 ? 0 : offset;
 }
 
 /** `reveal` 段地图 y 偏移，从 `rise` 落回 0。 */
 export function territoryChapterSwitchRevealOffset(progress: number, rise: number): number {
     const value = Number.isFinite(rise) && rise > 0 ? rise : 0;
-    return value * (1 - easeOut(clamp01Finite(progress)));
+    return value * (1 - easing.quadOut(clamp01Finite(progress)));
 }
 
 /** 新章已画上来才允许揭幕，避免在旧图上播落位。 */

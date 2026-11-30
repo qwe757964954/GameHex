@@ -8,7 +8,7 @@ import * as assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadViews } from './helpers/zcds-view-fixtures';
 
-const PREFAB = 'assets/bundles/battle/ui/game/ZCBarracksInfo.prefab';
+const PREFAB = 'assets/bundles/battle/ui/ZCBarracksInfo.prefab';
 const VIEW_TYPE = 'd68ddmz25FHoIlC/YMT8UmH';
 const SKILL_ITEM_TYPE = '4274efHzMdCgqWUmebhApR4';
 

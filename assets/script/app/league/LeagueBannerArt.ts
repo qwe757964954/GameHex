@@ -1,11 +1,11 @@
 import type { SpriteFrame } from 'cc';
 import { loadArt } from '../card/CardLineupIcons';
 import { LEAGUE_ART_ROOT } from '../ArtPaths';
-import { LEAGUE_BANNER_COLOR_COUNT, leagueBannerArt } from './LeagueArt';
+import { LEAGUE_MAIN_ART, leagueBannerArt } from './LeagueArt';
 
 /** 八张旗面图名（按 FGUI `颜色` 页序）。 */
 const LEAGUE_BANNER_NAMES: readonly string[] = Array.from(
-    { length: LEAGUE_BANNER_COLOR_COUNT },
+    { length: LEAGUE_MAIN_ART.bannerColorCount },
     (_, index) => leagueBannerArt(index),
 );
 

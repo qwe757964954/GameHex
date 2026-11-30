@@ -8,7 +8,7 @@ import { RedDot } from '../common/RedDot';
 import type { ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueReward, ILeagueTaskRowView } from './LeagueTable';
-import { LEAGUE_AD_PLAYBACK_AVAILABLE } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -113,7 +113,7 @@ export class LeagueTaskRow extends Component {
 
         this.getButton.active = canReward;
         this.goButton.active = undone;
-        this.advButton.active = undone && showAd && LEAGUE_AD_PLAYBACK_AVAILABLE;
+        this.advButton.active = undone && showAd && LEAGUE_TEXTS.adPlaybackAvailable;
         this.doneTag.active = rewarded;
         this.progressNode.active = !rewarded;
 

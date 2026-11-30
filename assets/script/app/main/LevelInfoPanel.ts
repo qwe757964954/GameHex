@@ -24,41 +24,18 @@ export interface ILevelInfoContent {
     readonly fightCaption: string;
     readonly fightEnabled: boolean;
     readonly staminaCost: number;
-    /**
-     * 费用图标（体力）。`null` ⇒ 只藏图标、数字照常显示。
-     *
-     * 由**页面**加载后透传（`MainTerritoryMap` 在建内容时塞 `图标_体力`），
-     * 弹窗自己不解配置表 —— 与 `BigMapTargetPanel.staminaIcon` 同一口径。
-     */
+    /** 费用图标（体力），由页面加载后透传；null 只藏图标、数字照常。 */
     readonly staminaIcon: SpriteFrame | null;
 }
 
 /**
- * 「关卡界面」弹窗 —— 领地页点**关卡 / 首领**据点时弹出（蓝湖「关卡界面」设计稿）。
- *
- * 资产：`ui/main/LevelInfoPanel.prefab`（原 `bigmap` 分包的 `BigMapLevelInfoPanel`，
- * 2026-10-27 搬到 `resources`：`image/bigmap/auto-atlas.pac` 递归覆盖整棵树）。
- *
- * ## 走 `PopupBase`，不自己管尺寸 / 遮罩 / 层级
- *
- * 交给 `PopupManager` 后这三件事都不用写：
- * - **尺寸与拉伸**：弹窗挂在常驻 `Popup` 根（尺寸 = Canvas），prefab 里 `Dim` 和根节点用
- *   `cc.Widget` 四边对齐，长屏由引擎撑开 —— 不需要 `initialize(width, height)`；
- * - **点击空白关闭**：`closeOnBlank` + `contentNodes`（缺省取全部直接子节点）+ `POPUP_BLANK_TOLERANCE`
- *   容差判定，比手工在 Dim 上挂 `TOUCH_END` 准（手工那套点到卡片边缘也会关）；
- * - **层级**：深度栈 + `onCover`/`onReveal`，与「关卡提示」天然形成上下层。
- *
- * ## 交互：只派发意图
- *
- * 感叹号 / 开始战斗都用 `EventMgr` 派发，页面订阅后转给 Presenter。
- *
- * 右上角**只有感叹号**（蓝湖 2026-10-27 终稿）：没有 × 按钮，关闭走 PopupBase 的 `closeOnBlank`
- * —— 点面板以外的空白处就收（`contentNodes` 缺省取全部直接子节点，点到卡片上不会误关）。
+ * 「关卡界面」弹窗（领地页点关卡 / 首领据点）：走 PopupBase，尺寸 / 遮罩 / 层级交给 PopupManager。
+ * 右上角只有感叹号，点面板外空白关闭；感叹号与开始战斗只派发 TerritoryUiEvent 意图。
  */
 @ccclass('LevelInfoPanel')
 export class LevelInfoPanel extends PopupBase {
     @property(GuideFocusAnchor) guideAnchor: GuideFocusAnchor = null!;
-    /** ⚠️ 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
+    /** 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
     static prefabPath = 'ui/main/LevelInfoPanel';
 
     @property({ type: Label, group: '节点引用', tooltip: 'Panel/TitleLabel：关卡标题' })
@@ -89,14 +66,7 @@ export class LevelInfoPanel extends PopupBase {
     @property({ type: Node, group: '节点引用', tooltip: 'BtnPrimary/CostBg：体力费用底' })
     private fightCostRoot: Node = null;
 
-    /**
-     * `BtnPrimary/CostIcon`：费用**图标**。
-     *
-     * 🔴 2026-10-28 用户：「挑战按钮上的图标要更换成对应的体力图标」。
-     * prefab 里焊的是 `coin.png`（硬币），但这一行写的是**体力**消耗 ⇒ 运行时由
-     * `applyContent` 换成 `图标_体力`（页面加载后透传 `staminaIcon`），
-     * prefab 里那张硬币只作编辑器里的占位。
-     */
+    /** 费用图标：prefab 里的硬币只是占位，运行时换成页面透传的体力图标。 */
     @property({ type: Sprite, group: '节点引用', tooltip: 'BtnPrimary/CostIcon：费用图标（体力）' })
     private fightCostIcon: Sprite = null;
 
@@ -117,12 +87,7 @@ export class LevelInfoPanel extends PopupBase {
         if (userData) this.applyContent(userData as ILevelInfoContent);
     }
 
-    /**
-     * 面板已经开着时换内容。
-     *
-     * `PopupManager.openAsync` 对同类弹窗**单实例去重**（已开就返回现有实例、不重走 `onOpen`），
-     * 所以「点另一个关卡」要直接改内容，不能靠再 open 一次。
-     */
+    /** 面板已开着时换内容（openAsync 同类单实例去重，不会重走 onOpen）。 */
     applyContent(content: ILevelInfoContent): void {
         this.guideAnchor.key = content.levelId === null ? '' : `LevelList/Item_${content.levelId}`;
         this.titleLabel.string = content.title;
@@ -142,15 +107,12 @@ export class LevelInfoPanel extends PopupBase {
         const hasCost = Number.isFinite(content.staminaCost) && content.staminaCost > 0;
         this.fightCostLabel.string = hasCost ? String(Math.round(content.staminaCost)) : '';
         this.fightCostRoot.active = hasCost;
-        // 图标跟着数字走：没有费用就整块藏起来；有费用但图没加载到 ⇒ 只少一颗图标，数字照常。
-        // ⚠️ 判据必须是 `hasCost && frame !== null`：CostIcon 是 `BtnPrimary` 的**直接子节点**
-        // （和 `CostBg` / `CostLabel` 平级），不跟着 `fightCostRoot.active` 一起关，
-        // 少了这根判据就会留一颗没有数字的体力图标挂在按钮上。
+        // 没有费用整块隐藏；有费用但图没加载到只少图标，数字照常（CostIcon 不随 costRoot 一起关）。
         this.fightCostIcon.spriteFrame = content.staminaIcon;
         this.fightCostIcon.node.active = hasCost && content.staminaIcon !== null;
     }
 
-    /** 单格渲染 —— 数据按**当前**下标现取，别在回调里闭包捕获某一趟的 `content`。 */
+    /** 单格渲染：数据按当前下标现取，不在回调里闭包捕获某一趟的 content。 */
     private readonly renderDrop = (item: Node, index: number): void => {
         // 组件由 `itemPrefab` 焊死、下标由 `setTotalCount` 限死，两处都不可能为空
         item.getComponent(RewardItemView).render(this.drops[index]);

@@ -15,6 +15,7 @@
 import {
     ZC_EFFECT_BEHAVIOR_KEYS,
     ZC_EFFECT_PATHS,
+    ZC_FIRE_ZONE_TINT,
     zcEffectPathsForBehavior,
 } from './ZCEffectCatalog';
 
@@ -27,15 +28,15 @@ export const ZC_FIRE_ZONE_PREFAB_PATH = ZC_EFFECT_PATHS.hotZone;
 /**
  * 文明之火的蓝色（`[r, g, b]`，乘算叠色）。
  *
- * 原图主色是紫品红（最亮处 ≈ rgb(228,108,252)），乘这组数：
- * `228×70/255 ≈ 63`、`108×190/255 ≈ 80`、`252×255/255 = 252` ⇒ 亮蓝 rgb(63,80,252)。
+ * 定义在 `ZCEffectCatalog`（目录是**被**本文件引用的那一层，放这边再往目录转发会成环），
+ * 这里转发一次，给习惯「按 façade 取值」的调用点用；两处是同一个数组。
  *
- * 🔴 为什么是「事件级 tint」而不是目录里的路径色：灼热地带那张图**同时**被火焰树妖 68003
- * 自己的灼热地带（30811）用着，那边必须保持紫品红。同一个路径两种颜色，
- * 染色只能跟着事件走（`ZCCombatEvent.tint` / `ZCGroundZoneState.tint`）。
- * 乘法只能压通道、不能提亮 —— 想要更亮的蓝得改美术，不是调这里。
+ * 原图主色是紫品红（最亮处 ≈ rgb(228,108,252)），乘 `[70,190,255]` 后
+ * `228×70/255 ≈ 63`、`108×190/255 ≈ 80`、`252×255/255 = 252` ⇒ 亮蓝 rgb(63,80,252)。
+ * 🔴 必须走**事件级 tint**：灼热地带那张图同时被火焰树妖 68003 的 30811 用着，
+ * 那边要保持紫品红；乘法只能压通道、不能提亮，想要更亮的蓝得改美术。
  */
-export const ZC_FIRE_ZONE_TINT: readonly [number, number, number] = [70, 190, 255];
+export { ZC_FIRE_ZONE_TINT };
 
 /** 行为键 → 这条车道需要的 prefab 路径；不是这条车道返回空数组。*/
 export function zcFireZoneEffectPaths(behaviorKey: string | null | undefined): readonly string[] {

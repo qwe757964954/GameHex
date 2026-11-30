@@ -4996,6 +4996,44 @@ message CmdFunctionGuideUpdateRspMsg {
     required uint32 succ = 1;//1成功
 }
 
+// 主角皮肤星级
+message CmdLeadSkinStar {
+  required uint32 skinId = 1;   // 皮肤ID
+  required uint32 star = 2;     // 星级
+  optional uint32 overflow = 3; // 溢出次数(超5星累计)
+}
+
+// 主角皮肤选择
+message CmdLeadSkinSelect {
+  required uint32 leadId = 1; // 主角ID
+  required uint32 skinId = 2; // 皮肤ID
+}
+
+// 主角皮肤升星
+message CmdLeadSkinAddStarReqMsg {
+  required uint32 skinId = 1; // 皮肤Id
+}
+message CmdLeadSkinAddStarRspMsg {
+  required CmdLeadSkinStar leadSkinStar = 1;   // 主角皮肤星级
+}
+
+// 选择主角皮肤
+message CmdLeadSelectSkinReqMsg {
+  required uint32 leadId = 1; // 主角Id
+  required uint32 skinId = 2; // 皮肤Id
+}
+message CmdLeadSelectSkinRspMsg {
+  required CmdLeadSkinSelect leadSkinSelect = 1;   // 使用中皮肤
+}
+
+// 请求主角信息(前端主动拉取)
+message CmdLeadInfoReqMsg {
+}
+message CmdLeadInfoRspMsg {
+  repeated CmdLeadSkinStar leadSkinStarList = 1;   // 主角皮肤星级列表
+  optional CmdLeadSkinSelect leadSkinSelect = 2;   // 使用中皮肤
+}
+
 // 游戏接口ID类型枚举
 enum MessageId {
 	CmdTakeDayChallengeActRewardRspMsg = 1731012380; //领取每日挑战活动奖励
@@ -5074,6 +5112,9 @@ enum MessageId {
     CmdCityChapterPassCellRspMsg = 1560327682; //占城 请求通关格子
     CmdCityChapterCellInfoRspMsg = 1137184677; //占城 请求章节格子信息
     CmdCityChapterUpMonsterBoxLvRspMsg = 914309089; //占城 请求升级怪物宝箱
+    CmdLeadSkinAddStarRspMsg = 549326077; //主角皮肤升星
+    CmdLeadSelectSkinRspMsg = 40347570; //选择主角皮肤
+    CmdLeadInfoRspMsg = 1073039225; //请求主角信息(前端主动拉取)	
 	CmdDayWeekMonthGiftGetRewardRspMsg = 1356079122; //领取奖励
 	CmdDayWeekMonthGiftInfoRspMsg = 1005269291; //请求数据
 	CmdDayWeekMonthGiftFreeBuyRspMsg = 355499005; //免费购买

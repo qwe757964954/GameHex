@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { normalizeBattleStart, type MatchProfileLookup } from '../assets/script/app/battle/BattleStartModel';
-import { MATCH_SLOT_BARS, MATCH_SLOT_PILLS } from '../assets/script/app/ArtPaths';
+import { MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../assets/script/app/ArtPaths';
 import { EMPTY_HEAD_ART } from '../assets/script/app/HeadArtModel';
 import {
-    MATCH_MAX_PARTICIPANTS, MATCH_MIN_PARTICIPANTS, matchSlotCount, normalizeMatchSeats, resolveMatchSeats,
+    MATCH_MAX_PARTICIPANTS, MATCH_MIN_PARTICIPANTS, MATCH_SLOT_ART_COUNT,
+    matchSlotCount, normalizeMatchSeats, normalizeMatchSlotIndex, resolveMatchSeats,
 } from '../assets/script/app/matching/MatchSlots';
 import { MatchingModel } from '../assets/script/app/matching/MatchingModel';
-import { LOCAL_PLAYER } from '../assets/script/app/matching/MatchPool';
+import { LOCAL_PLAYER } from '../assets/script/app/matching/MatchTypes';
 
 const PAGE = 'assets/script/app/matching/MatchingPage.ts';
+const ITEM = 'assets/script/app/matching/MatchPlayerItem.ts';
 
 function battleOf(entries: readonly { campId: number; roleId: string; name: string }[]) {
     return normalizeBattleStart({
@@ -119,6 +121,33 @@ test('上限跟着槽位配色表走，不是写死的数字', () => {
     assert.equal(MATCH_SLOT_BARS.length, 4, '槽位配色只有 4 套（蓝 / 红 / 紫 / 黄）');
     assert.equal(MATCH_SLOT_PILLS.length, MATCH_SLOT_BARS.length, '数值底与条底图一一对应');
     assert.equal(MATCH_MAX_PARTICIPANTS, MATCH_SLOT_BARS.length, '上限必须等于配色表长度');
+});
+
+test('槽位四张表必须等长，越界 / 非有限槽位都夹到合法下标', () => {
+    // 不等长时 applySlot 会静默取到 undefined（不换色）或撞色：这里先把它钉住。
+    assert.equal(MATCH_SEARCH_BARS.length, MATCH_SLOT_BARS.length, '搜索条底与条底图一一对应');
+    assert.equal(MATCH_SLOT_TINTS.length, MATCH_SLOT_BARS.length, '空头像盘染色与条底图一一对应');
+    assert.equal(MATCH_SLOT_ART_COUNT, MATCH_SLOT_BARS.length, '四张表等长时公共长度就是条底长度');
+
+    for (const slot of [0, 1, 2, MATCH_SLOT_ART_COUNT - 1]) {
+        assert.equal(normalizeMatchSlotIndex(slot), slot, `合法槽位 ${slot} 不许被改写`);
+    }
+    assert.equal(normalizeMatchSlotIndex(-1), 0, '负数落回我方');
+    assert.equal(normalizeMatchSlotIndex(2.7), 2, '小数向下取整');
+    assert.equal(normalizeMatchSlotIndex(MATCH_SLOT_ART_COUNT), MATCH_SLOT_ART_COUNT - 1, '越界取最后一套配色');
+    assert.equal(normalizeMatchSlotIndex(99), MATCH_SLOT_ART_COUNT - 1);
+    assert.equal(normalizeMatchSlotIndex(Number.POSITIVE_INFINITY), MATCH_SLOT_ART_COUNT - 1);
+    assert.equal(normalizeMatchSlotIndex(Number.NaN), 0, 'NaN 不许进数组下标');
+    assert.equal(normalizeMatchSlotIndex(Number.NEGATIVE_INFINITY), 0);
+    for (const value of [Number.NaN, -3, 99, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]) {
+        const index = normalizeMatchSlotIndex(value);
+        assert.ok(index >= 0 && index < MATCH_SLOT_ART_COUNT, `槽位 ${String(value)} 夹到越界下标 ${index}`);
+    }
+
+    // 视图侧必须复用同一套夹取：别再在 applySlot 里另写 Math.min/Math.max 或用可选链糊过去。
+    const item = readFileSync(ITEM, 'utf8');
+    assert.match(item, /normalizeMatchSlotIndex\(slot\)/, 'applySlot 必须走 MatchSlots 的槽位夹取');
+    assert.doesNotMatch(item, /MATCH_SLOT_BARS\?\./, '槽位表是模块常量，别用可选链掩盖越界');
 });
 
 // ---------------------------------------------------------------- 模型快照

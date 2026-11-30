@@ -1,7 +1,6 @@
 /**
- * 落雷（bolt_strike）的 facade。
- *
- * 路径、行为键、时长与麻痹状态 id 已迁到目录/调参表；本文件只保留原导出名。
+ * 五雷轰顶落雷技能表现导出入口。
+ * 特效路径、行为键、播放时长与麻痹状态前缀统一托管在目录与调参表。
  */
 
 import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS } from './ZCEffectCatalog';
@@ -19,7 +18,7 @@ export const ZC_BOLT_STRIKE_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.boltStrike;
 /** 落雷命中后挂的状态：麻痹（只禁攻击、移速 -50%）。*/
 export const ZC_BOLT_NUMB_STATUS_ID = ZC_EFFECT_STATUS_PREFIX.boltNumb;
 
-/** 行为键 → 落雷特效路径；不是落雷返回 null。*/
+/** 根据行为键查询落雷特效路径，不匹配时返回 null。 */
 export function zcBoltStrikeEffectPath(behaviorKey: string | null | undefined): string | null {
     return behaviorKey === ZC_BOLT_STRIKE_BEHAVIOR_KEY ? ZC_BOLT_EFFECT_PREFAB_PATH : null;
 }

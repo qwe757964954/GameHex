@@ -120,7 +120,7 @@ for (const cancelledBy of ['page', 'scope'] as const) for (const fails of [false
     // 都搬去领地页了，世界页这两个弹窗全部下线 ⇒ 页面外壳与世界地图两个预制体一起等待，取消须同时生效。
     // 2026-11-02：城池弹窗改继承 `PopupBase`、由 `PopupManager` 按需打开，**不再并进页面初始化链**
     // （它只在选中城池时才加载），所以这里仍然只有两个。
-    assert.deepEqual(paths, ['ui/bigmap/BigMapPage', 'ui/bigmap/BigMapWorldView']);
+    assert.deepEqual(paths, ['ui/BigMapPage', 'ui/BigMapWorldView']);
     if (cancelledBy === 'page') page.isValid = false;
     else page.artScope.dispose();
     if (fails) failPrefab(new Error('load failed after close'));

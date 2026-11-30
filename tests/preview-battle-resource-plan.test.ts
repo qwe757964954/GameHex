@@ -111,8 +111,8 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
     assert.ok(paths.includes('units/effects/probe/empowered'));
     assert.ok(paths.includes('units/effects/probe/replacement'));
     assert.ok(!paths.includes('units/effects/probe/unused'), '正式回包只加载实际修改器用到的覆盖模型');
-    assert.ok(paths.includes('ui/game/ZCBossPanel'), '守城波次需要首领面板');
-    assert.ok(!paths.includes('ui/game/ZCSpawnSelection'));
+    assert.ok(paths.includes('ui/ZCBossPanel'), '守城波次需要首领面板');
+    assert.ok(!paths.includes('ui/ZCSpawnSelection'));
     assert.ok(!paths.includes('image/gameui/whh/spriteFrame'), '固定主城不加载选点问号');
     assert.ok(!paths.includes('image/spawn-region/frame_01/spriteFrame'), '固定主城不加载选点气泡');
     assert.equal(guideLoads, 0, '开战不等待指南内容或图标');
@@ -120,7 +120,7 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
     await Promise.all([prepared.loadGuide(), prepared.loadGuide()]);
     assert.equal(guideLoads, 1, '指南首次打开合并请求');
     // 战斗专属单位与外壳走 battle；Spine、建筑、装饰和地图保留各自归属。
-    const battlePaths = paths.filter((p) => p.startsWith('units/') || p.startsWith('ui/game/'));
+    const battlePaths = paths.filter((p) => p.startsWith('units/') || p.startsWith('ui/'));
     assert.ok(battlePaths.length > 0, '战斗资源清单不应为空');
     for (const p of battlePaths) {
         assert.equal(bundles.find(([bp]) => bp === p)?.[1], 'battle', `${p} 必须带 battle bundle`);
@@ -133,7 +133,7 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
     assert.deepEqual(counts, [2], '回包人数优先于本地调试覆盖');
     paths.length = 0;
     await loader.prepare(undefined, { units: [{ heroes: [], heroIds: [] }, { heroes: [], heroIds: [] }] });
-    assert.ok(!paths.includes('ui/game/ZCBossPanel'), '普通对局不等待守城面板');
+    assert.ok(!paths.includes('ui/ZCBossPanel'), '普通对局不等待守城面板');
     paths.length = 0;
     Object.assign(base.map, { cityMode: 'select' });
     await loader.prepare(undefined, { units: [{ heroes: [], heroIds: [] }, { heroes: [], heroIds: [] }] });

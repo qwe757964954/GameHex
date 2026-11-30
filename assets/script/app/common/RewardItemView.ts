@@ -151,8 +151,9 @@ export class RewardItemView extends Component {
         const task = assets.load(spriteFramePathOf(path), SpriteFrame, { scope: this.resourceScope })
             .then((frame) => !this.resourceScope.disposed && frame.isValid ? frame : null, (err) => {
                 // 加载失败必须出声：静默吞掉会让奖励格渲染成空框、零报错（结算页看着像「没奖励」）。
+                // 关弹窗时作用域先取消在途加载（`ResourceLoadCancelledError`），那次取消是收尾，不是缺图。
+                if (!this.resourceScope.disposed) console.warn(`[RewardItemView] 奖励格资源加载失败：${path}`, err);
                 // 失败结果同样留在缓存里，避免同一格每次 render 重复请求、重复报警。
-                console.warn(`[RewardItemView] 奖励格资源加载失败：${path}`, err);
                 return null;
             });
         this.frameCache.set(path, task);

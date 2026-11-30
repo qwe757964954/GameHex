@@ -14,11 +14,15 @@ import {
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
-import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS, zcEffectPathsForBehavior } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import {
-    ZC_EFFECT_TUNING,
-    fanSweepSlowStatusId, singleStrikeHasteStatusId, singleStrikeStunStatusId,
-} from '../assets/script/app/zcds/model/ZCEffectTuning';
+    ZC_FAN_SWEEP_PREFAB_PATH, ZC_FAN_SWEEP_SECONDS,
+    fanSweepSlowStatusId, zcFanSweepEffectPaths, zcIsFanSweepBehavior,
+} from '../assets/script/app/zcds/model/ZCFanSweepFx';
+import {
+    ZC_SINGLE_STRIKE_EFFECT_PREFAB_PATH, ZC_SINGLE_STRIKE_EFFECT_SECONDS,
+    singleStrikeHasteStatusId, singleStrikeStunStatusId,
+    zcIsSingleStrikeBehavior, zcSingleStrikeEffectPaths,
+} from '../assets/script/app/zcds/model/ZCSingleStrikeFx';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -238,10 +242,14 @@ test('fan_slow / single_strike 必须双登记 + 表现路径进加载清单', (
         assert.match(runtimeSource, new RegExp(`register\\('${key}'`),
             `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
     }
-    assert.deepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.fanSlow), [ZC_EFFECT_PATHS.jiajiguFan],
+    assert.equal(zcIsFanSweepBehavior('fan_slow'), true);
+    assert.equal(zcIsFanSweepBehavior('burst_aura'), false, '第 13 批的车道不许被这条判据收进来');
+    assert.equal(zcIsSingleStrikeBehavior('single_strike'), true);
+    assert.equal(zcIsSingleStrikeBehavior('blink_strike'), false, '103404 的闪现不许被收进来');
+    assert.deepEqual(zcFanSweepEffectPaths('fan_slow'), [ZC_FAN_SWEEP_PREFAB_PATH],
         '第 45 批起扇形甩击用【机甲菇_武器绞杀】，不再是普攻爆炸');
-    assert.deepEqual(zcEffectPathsForBehavior(ZC_EFFECT_BEHAVIOR_KEYS.singleStrike), [ZC_EFFECT_PATHS.singleStrike]);
-    assert.deepEqual(zcEffectPathsForBehavior(null), [], '别的行为键不许被收进清单');
+    assert.deepEqual(zcSingleStrikeEffectPaths('single_strike'), [ZC_SINGLE_STRIKE_EFFECT_PREFAB_PATH]);
+    assert.deepEqual(zcSingleStrikeEffectPaths(null), [], '别的行为键不许被收进清单');
 
     const unit = (unitId: string) => ({ unitId, attackProfile: { effectPrefabPath: null, impactEffectPrefabPath: null } });
     const plan = (unitId: string, behaviorKey: string) => ({ enabled: true, unitId, behaviorKey });
@@ -252,12 +260,12 @@ test('fan_slow / single_strike 必须双登记 + 表现路径进加载清单', (
             textOverrides: new Map(),
         },
     );
-    assert.ok(withStrike.effectPaths.includes(ZC_EFFECT_PATHS.singleStrike),
+    assert.ok(withStrike.effectPaths.includes(ZC_SINGLE_STRIKE_EFFECT_PREFAB_PATH),
         '撕裂此前没有技能在用 ⇒ 漏收就是「照常结算、屏幕上不播」');
-    assert.ok(withStrike.effectPaths.includes(ZC_EFFECT_PATHS.jiajiguFan), '扇形挥击也要进清单');
+    assert.ok(withStrike.effectPaths.includes(ZC_FAN_SWEEP_PREFAB_PATH), '扇形挥击也要进清单');
     const without = buildZCVisualResourcePlan(
         [unit('68001')], { skillPlans: [plan('68001', 'random_strike')], textOverrides: new Map() });
-    assert.equal(without.effectPaths.includes(ZC_EFFECT_PATHS.singleStrike), false);
+    assert.equal(without.effectPaths.includes(ZC_SINGLE_STRIKE_EFFECT_PREFAB_PATH), false);
 });
 
 test('fanReadyAt / singleReadyAt 必须登记进快照白名单（不还原会读档白送一次）', () => {
@@ -273,8 +281,8 @@ test('fanReadyAt / singleReadyAt 必须登记进快照白名单（不还原会�
 test('撕裂的播放时长 = 8 帧 ÷ 12fps，不是设计案写的 0.3s', () => {
     //  设计案 O 列写「贴目标播 0.3s」，但这条序列帧有 8 张、sample 12 ⇒ 走完要 0.667s。
     //  截到 0.3s 会把后 4 张砍掉（观感是「砍一半就消失」）。与五雷轰顶同一条口径：帧数 ÷ 采样率。
-    assert.ok(Math.abs(ZC_EFFECT_TUNING.singleStrikeSeconds - 8 / 12) < 1e-9);
-    assert.ok(ZC_EFFECT_TUNING.singleStrikeSeconds > 0.3);
+    assert.ok(Math.abs(ZC_SINGLE_STRIKE_EFFECT_SECONDS - 8 / 12) < 1e-9);
+    assert.ok(ZC_SINGLE_STRIKE_EFFECT_SECONDS > 0.3);
 });
 
 // ────────────────────────────────────────────── 三、castFanSweep：扇形与人数上限
@@ -425,7 +433,7 @@ test('三尖两刃：一条扇形挥击——锚点在施法者、尖端沿中�
     assert.equal(state.combatEvents.length, 1, '一条扇形挥击，不是多片爆点');
     const [event] = state.combatEvents;
     assert.equal(event.type, 'melee');
-    assert.equal(event.effectPrefabPath, ZC_EFFECT_PATHS.jiajiguFan);
+    assert.equal(event.effectPrefabPath, ZC_FAN_SWEEP_PREFAB_PATH);
     //  锚点必须落在施法者脚下：视图对未登记的 prefab 取 `fromX/fromY`，写别处节点就飘走。
     assert.ok(Math.abs(Number(event.fromX)) < 1e-9, `from.x 应为 0，实际 ${event.fromX}`);
     assert.ok(Math.abs(Number(event.fromY)) < 1e-9, `from.y 应为 0，实际 ${event.fromY}`);
@@ -439,8 +447,8 @@ test('三尖两刃：一条扇形挥击——锚点在施法者、尖端沿中�
     //  尺寸烘焙在 prefab 里（前伸 = 150 逻辑 × 0.76875 屏上 px）⇒ 事件**不**再带 effectScale。
     assert.equal(event.effectScale ?? null, null, '这条特效只有一档半径，按判定重算会跟美术口径打架');
     //  寿命 = 19 帧 ÷ 24fps；短于它 clip 会被事件寿命摘在半路。
-    assert.ok(Math.abs(Number(event.durationSeconds) - ZC_EFFECT_TUNING.fanSweepSeconds) < 1e-9);
-    assert.ok(Math.abs(ZC_EFFECT_TUNING.fanSweepSeconds - 19 / 24) < 1e-9, '19 张有效帧 ÷ 24fps');
+    assert.ok(Math.abs(Number(event.durationSeconds) - ZC_FAN_SWEEP_SECONDS) < 1e-9);
+    assert.ok(Math.abs(ZC_FAN_SWEEP_SECONDS - 19 / 24) < 1e-9, '19 张有效帧 ÷ 24fps');
 });
 
 // ────────────────────────────────────────────── 四、触发系统：CD 与状态

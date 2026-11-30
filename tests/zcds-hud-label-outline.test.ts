@@ -13,7 +13,7 @@ import { assetPath } from './helpers/asset-paths';
  *
  * 这里用 HUD 预制体钉住，防止以后有人图省事又挂回 `cc.LabelOutline`。
  */
-const HUD_PREFAB = assetPath('ui/game/ZCGameHUD.prefab');
+const HUD_PREFAB = assetPath('ui/ZCGameHUD.prefab');
 
 function readHud(): any[] {
     return JSON.parse(readFileSync(HUD_PREFAB, 'utf8')) as any[];

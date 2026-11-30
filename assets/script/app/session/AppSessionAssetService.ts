@@ -1,5 +1,6 @@
 import { Prefab } from 'cc';
 import type { ConfigService } from '../../core/config/ConfigService';
+import { PVP_CARD_TABLE, PVP_SKILL_TABLE } from '../../core/config/TableNames';
 import type { AssetService } from '../../core/asset/AssetService';
 import type { SessionAssetService, SessionLoadProgress } from '../../core/asset/SessionAssetService';
 import { ScopedAssetCache } from '../../core/asset/ScopedAssetCache';
@@ -186,7 +187,7 @@ export class AppSessionAssetService implements SessionAssetService {
 
     private loadWarmupPlan(): Promise<{ downloads: readonly string[]; parsePaths: ReadonlySet<string> }> {
         if (!this.warmupPlanTask) {
-            this.warmupPlanTask = Promise.all(['pvpCard', 'pvpSkill', 'pvpModifierOverride'].map(async name => {
+            this.warmupPlanTask = Promise.all([PVP_CARD_TABLE, PVP_SKILL_TABLE, 'pvpModifierOverride'].map(async name => {
                 try { return await this.configs.getTable<unknown>(name); }
                 catch (error) {
                     console.warn(`[SessionAssets] 预下载清单读取失败：${name}`, error);

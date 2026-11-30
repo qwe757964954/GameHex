@@ -234,6 +234,20 @@ test('composition popup host orchestrates event-driven popups, audio and manual/
     }
 });
 
+test('settlement damage panel opens in the SYSTEM layer so it stays above the settlement page', async () => {
+    const h = fixture();
+    try {
+        h.composition.mount();
+        const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 'green' as const, damage: 1, damageTaken: 2 }];
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'settlement', units }, h.view);
+        await flush();
+        const damageCall = h.calls.find(call => call[0] === 'damage')!;
+        // 结算页是 PopupLayer.SYSTEM；层级先比 popupLayer 再比打开先后，面板留 NORMAL 会被压住。
+        assert.equal((damageCall[1] as { layer?: number }).layer, 1, '结算期统计面板必须与结算页同层');
+        assert.equal((damageCall[1] as { userData: { units: unknown } }).userData.units, units);
+    } finally { h.dispose(); }
+});
+
 test('settlement rank closes stale or in-flight runtime rank board and resolves when closed', async () => {
     const firstRank = deferred<any>();
     let rankCalls = 0;

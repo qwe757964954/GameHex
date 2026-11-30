@@ -1,4 +1,5 @@
-import { readConfigObject as object, readConfigText as text } from '../../../core/config/ConfigValue';
+import { readConfigInteger as integer, readConfigObject as object, readConfigText as text } from '../../../core/config/ConfigValue';
+import { ZC_CAPTAIN_UNIT_ID } from './ZCCombatCatalog';
 import type { ZCAttackProfile, ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition, ZCUnitId } from './ZCCombatCatalog';
 import type { ZCPvpTables, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import { parseZCLegacySkillEffectConfig, parseZCLegacySkillViewBindings } from './ZCLegacySkillEffect';
@@ -45,6 +46,13 @@ export interface IZCPvpCompiledConfig {
     readonly modifierCatalogs: ReturnType<typeof parseZCModifierCatalogs>;
     readonly legacySkillEffects: ReturnType<typeof parseZCLegacySkillEffectConfig>;
     readonly rules: Readonly<ZCRuntimeRules>;
+    /**
+     * 金矿每级产金：`mineLevelUp` 的卡 id → 等级 → `digGoldNum`（普通对象，随比赛配置 JSON 冻结）。
+     *
+     * 对局里等级是**服务端下发**的（`buildingLevels.mine`），数量由这张表换算；
+     * 表缺失 ⇒ `{}`，开局构筑时回落卡表 `pvpCard.buildDigGoldNum`（本局不会因此起不来）。
+     */
+    readonly mineIncomes: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
 /** 校验并编译当前 PVP 分表；任何字段失败都不会污染运行时配置。*/
@@ -61,6 +69,8 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
 
     const cards = (tables.pvpCard ?? [])
         .map(normalizeCardRow)
+        // 主角行只进单位目录，独立类型不参与卡牌和建筑类型解析。
+        .filter(row => row.id !== ZC_CAPTAIN_UNIT_ID)
         .map(parseCard)
         .filter((card) => card.enabled);
     // 主城也是「金币建筑」：耐久与收入都取自卡表 type=5 的那一行
@@ -175,11 +185,11 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         initialGold: globalNumber(global, 'initialGold'),
         // 主城收入：卡表「主城」行的 `buildDigGoldNum`（每次产金数量，固定值不随品级）
         // 与 `goldDigTime`（产金周期）。缺值时退回 `PVP-全局` 的 hqIncome*。
-        hqIncomeAmount: (hqCard.buildDigGoldNum ?? 0) > 0
-            ? hqCard.buildDigGoldNum!
+        hqIncomeAmount: hqCard.buildDigGoldNum > 0
+            ? hqCard.buildDigGoldNum
             : globalNumber(global, 'hqIncomeAmount'),
-        hqIncomeIntervalSeconds: (hqCard.cycleSeconds ?? 0) > 0
-            ? hqCard.cycleSeconds!
+        hqIncomeIntervalSeconds: hqCard.cycleSeconds > 0
+            ? hqCard.cycleSeconds
             : globalNumber(global, 'hqIncomeIntervalSeconds'),
         artifactChargePerDevelopment: number(artifact.chargePerGoldSpend, 'pvpArtifact[].chargePerGoldSpend'),
         artifactChargeFull: number(artifact.chargeFull, 'pvpArtifact[].chargeFull'),
@@ -224,8 +234,12 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         // 主城耐久取自卡表主城行：`baseHp + 品级 × cyclePerTierValue`，主城格子开局即
         // `developed` 且品级固定为 1，所以这里直接拍下算好的值。
         wallMaxHp: globalNumber(global, 'wallMaxHp'),
-        hqMaxHp: Math.round((hqCard.baseHp ?? 0) + (hqCard.cyclePerTierValue ?? 0)),
+        hqMaxHp: Math.round(hqCard.baseHp + hqCard.cyclePerTierValue),
         hatredSeconds: globalNumberOr(global, 'hatredSeconds', 5, 0),
+        captainSearchRadius: globalNumberOr(global, 'captainSearchRadius', 120, 0, true),
+        captainPatrolRadiusHex: globalNumberOr(global, 'captainPatrolRadiusHex', 3, 0, true),
+        captainPatrolIdleSeconds: globalNumberOr(global, 'captainPatrolIdleSeconds', 1, 0, true),
+        captainPatrolSpeedScale: globalNumberOr(global, 'captainPatrolSpeedScale', 0.6, 0, true),
         chaseMaxSeconds: globalNumberOr(global, 'chaseMaxSeconds', 5, 0),
         floatTextDamageSeconds: globalNumberOr(global, 'floatTextDamageSeconds', 0.85, 0),
         hitFxSeconds: globalNumberOr(global, 'hitFxSeconds', 0.15, 0),
@@ -235,5 +249,26 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         cards, monsterCards, playerDeck: fallbackDeck, enemyDeck: fallbackDeck, units, counters, bonds,
         tileConfigs, tileWeights, goldPity, modifierCatalogs, neutralResources,
         legacySkillEffects: nextLegacySkillEffects, rules: nextRules,
+        mineIncomes: parseMineIncomes(tables.mineLevelUp ?? []),
     };
+}
+
+/**
+ * 金矿升级表 → 每级产金。
+ *
+ * 只取 `id` / `level` / `digGoldNum` 三列：升级消耗与耐久由卡牌界面的
+ * `CardMineUpgrade` 自己读，对局这边不复制。等级/卡 id 必须是安全整数，
+ * 产金允许 0（配 0 等于该级不产），配错在配置边界直接抛。
+ */
+function parseMineIncomes(rows: readonly Record<string, unknown>[]): Readonly<Record<string, Readonly<Record<string, number>>>> {
+    const levelsOfCard: Record<string, Record<string, number>> = {};
+    rows.forEach((row, index) => {
+        const field = `mineLevelUp[${index}]`;
+        const cardId = String(integer(row.id, `${field}.id`, 1));
+        const level = integer(row.level, `${field}.level`, 1);
+        const digGoldNum = integer(row.digGoldNum, `${field}.digGoldNum`, 0);
+        levelsOfCard[cardId] ??= {};
+        levelsOfCard[cardId][String(level)] = digGoldNum;
+    });
+    return levelsOfCard;
 }

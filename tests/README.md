@@ -43,50 +43,50 @@ node tools/verify/verify.mjs reds               # 重新生成基线红清单，
 反向可达与路径字面量两条机械判据兜底）。
 
 <!-- TEST-INDEX:BEGIN -->
-共 650 个测试文件、201,294 行、7,483 条用例（2026-11-16 实测；`npm run index:tests` 可重算）。
+共 668 个测试文件、207,707 行、7,660 条用例（2026-11-16 实测；`npm run index:tests` 可重算）。
 
 | 前缀 | 文件 | 用例 | 已进路由表 |
 | --- | --- | --- | --- |
-| `zcds` | 212 | 2168 | 37 |
-| `territory` | 104 | 1371 | 29 |
-| `bigmap` | 67 | 538 | 11 |
-| `card` | 31 | 344 | 7 |
-| `role` | 21 | 121 | 0 |
-| `guide` | 19 | 227 | 19 |
+| `zcds` | 220 | 2242 | 37 |
+| `territory` | 104 | 1373 | 29 |
+| `bigmap` | 67 | 546 | 11 |
+| `card` | 33 | 363 | 7 |
+| `role` | 26 | 149 | 0 |
+| `guide` | 19 | 228 | 19 |
+| `main` | 19 | 172 | 3 |
 | `league` | 18 | 494 | 17 |
-| `main` | 18 | 164 | 3 |
 | `chest` | 11 | 95 | 2 |
-| `battle` | 9 | 109 | 3 |
-| `matching` | 8 | 58 | 0 |
+| `battle` | 9 | 114 | 3 |
+| `matching` | 8 | 59 | 0 |
 | `login` | 6 | 27 | 6 |
 | `map` | 4 | 133 | 0 |
-| `popup` | 4 | 33 | 0 |
+| `popup` | 4 | 34 | 0 |
 | `pvp` | 4 | 26 | 0 |
 | `common` | 3 | 14 | 0 |
 | `framework` | 3 | 22 | 0 |
 | `prefab` | 3 | 10 | 0 |
 | `sprite` | 3 | 18 | 0 |
+| `store` | 3 | 41 | 0 |
 | `asset` | 2 | 10 | 1 |
 | `auto` | 2 | 10 | 2 |
 | `component` | 2 | 2 | 0 |
 | `config` | 2 | 9 | 0 |
-| `equip` | 2 | 9 | 0 |
+| `equip` | 2 | 13 | 0 |
 | `firstRecharge` | 2 | 43 | 0 |
 | `game` | 2 | 14 | 0 |
 | `hero` | 2 | 16 | 2 |
 | `hot` | 2 | 34 | 2 |
-| `militia` | 2 | 23 | 1 |
+| `militia` | 2 | 26 | 1 |
 | `network` | 2 | 28 | 0 |
 | `post` | 2 | 16 | 0 |
 | `preview` | 2 | 11 | 0 |
-| `procedure` | 2 | 16 | 1 |
+| `procedure` | 2 | 17 | 1 |
 | `reddot` | 2 | 26 | 0 |
 | `reward` | 2 | 23 | 1 |
-| `store` | 2 | 36 | 0 |
 | `tab` | 2 | 14 | 0 |
 | `ui` | 2 | 15 | 0 |
 | `verify` | 2 | 17 | 0 |
-| 其余 62 个单文件前缀 | 62 | 1139 | 15 |
+| 其余 63 个单文件前缀 | 63 | 1156 | 15 |
 <!-- TEST-INDEX:END -->
 
 单文件前缀（一个功能一个文件，按需 grep）：`activity`、`art`、`battletoken`、`bootstrap`、

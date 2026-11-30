@@ -28,7 +28,15 @@ test('卡库升级状态复用同一张 cardLevelUp 表（36 张卡不建 36 次
 
     // 缓存按 rows 引用命中：`RefUtil` 返回同一份冻结数组，换对象自然重建。
     assert.match(repository, /cached\.rows === rows/, '表缓存必须按 rows 引用判定，否则永远不命中');
-    assert.match(repository, /evaluateUpgrade\(this\.levelUpTableOf\(rows\)/, '`loadUpgradeStatus` 要走缓存入口');
+    // 普通卡走 cardLevelUp、金矿走 mineLevelUp 翻译表，两条都必须落缓存方法里；
+    // 直接在 loadUpgradeStatus 里建表就是「每张卡建一次」，会白烧 12ms。
+    const loadStatus = repository.slice(
+        repository.indexOf('async loadUpgradeStatus'),
+        repository.indexOf('async loadCardDetail'),
+    );
+    assert.match(loadStatus, /this\.levelUpTableOf\(levelUpRows\)/, '`loadUpgradeStatus` 要走 cardLevelUp 缓存入口');
+    assert.match(loadStatus, /this\.mineUpgradeTableOf\(mineRows\)/, '金矿要走 mineLevelUp 缓存入口');
+    assert.doesNotMatch(loadStatus, /buildCardLevelUpTable\(|buildMineCardLevelUpTable\(/, '建表只允许在缓存方法里');
 });
 
 test('上阵单位模型逐帧补，不和整页数据挤在同一帧', () => {

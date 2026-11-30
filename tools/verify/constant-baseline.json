@@ -168,10 +168,9 @@
     "assets/script/app/maintask/MainTaskTable.ts": 3,
     "assets/script/app/maintask/MainTaskTexts.ts": 2,
     "assets/script/app/matching/MatchingResourcePlan.ts": 1,
-    "assets/script/app/matching/MatchPool.ts": 1,
     "assets/script/app/matching/MatchReveal.ts": 5,
     "assets/script/app/matching/MatchSlots.ts": 2,
-    "assets/script/app/matching/MatchTypes.ts": 3,
+    "assets/script/app/matching/MatchTypes.ts": 4,
     "assets/script/app/monthcard/MonthCardGiftArt.ts": 3,
     "assets/script/app/monthcard/MonthCardGiftLayout.ts": 19,
     "assets/script/app/monthcard/MonthCardGiftRepository.ts": 1,
@@ -225,7 +224,7 @@
     "assets/script/app/territory/model/TerritoryCellBitSet.ts": 2,
     "assets/script/app/territory/model/TerritoryChapterSwitch.ts": 6,
     "assets/script/app/territory/model/TerritoryChestAnimation.ts": 17,
-    "assets/script/app/territory/model/TerritoryChestBubble.ts": 11,
+    "assets/script/app/territory/model/TerritoryChestBubble.ts": 3,
     "assets/script/app/territory/model/TerritoryChestHint.ts": 4,
     "assets/script/app/territory/model/TerritoryChestOpenLayout.ts": 5,
     "assets/script/app/territory/model/TerritoryChestTier.ts": 5,
@@ -350,7 +349,6 @@
     "assets/script/framework/ui/PopupDef.ts": 3,
     "assets/script/framework/ui/UIMotion.ts": 8,
     "assets/script/framework/ui/UIResources.ts": 1,
-    "assets/script/framework/ui/ViewLifecycle.ts": 1,
     "assets/script/platform/hotupdate/HotUpdateConfigLoader.ts": 1,
     "assets/script/platform/hotupdate/NativeHotUpdateHost.ts": 2
   },
@@ -1188,12 +1186,7 @@
         "TERRITORY_CHEST_FLY_STAGGER"
       ],
       "assets/script/app/territory/model/TerritoryChestBubble.ts": [
-        "TERRITORY_CHEST_BUBBLE_FONT_SIZE",
         "TERRITORY_CHEST_BUBBLE_HEIGHT",
-        "TERRITORY_CHEST_BUBBLE_ICON_SIZE",
-        "TERRITORY_CHEST_BUBBLE_ICON_Y",
-        "TERRITORY_CHEST_BUBBLE_TEXT_COLOR",
-        "TERRITORY_CHEST_BUBBLE_TEXT_Y",
         "TERRITORY_CHEST_BUBBLE_WIDTH"
       ],
       "assets/script/app/territory/model/TerritoryChestHint.ts": [
@@ -1203,7 +1196,6 @@
       ],
       "assets/script/app/territory/model/TerritoryChestTier.ts": [
         "TERRITORY_CHEST_MEDIUM_MAX",
-        "TERRITORY_CHEST_TIER_LABEL",
         "TERRITORY_CHEST_WEAK_BELOW"
       ],
       "assets/script/app/territory/model/TerritoryCloud.ts": [
@@ -1752,11 +1744,6 @@
         "TERRITORY_CHEST_STAR_SPEED_MAX",
         "TERRITORY_CHEST_STAR_SPEED_MIN"
       ],
-      "assets/script/app/territory/model/TerritoryChestBubble.ts": [
-        "TERRITORY_CHEST_BUBBLE_LINE_HEIGHT",
-        "TERRITORY_CHEST_BUBBLE_OUTLINE_COLOR",
-        "TERRITORY_CHEST_BUBBLE_OUTLINE_WIDTH"
-      ],
       "assets/script/app/territory/model/TerritoryChestOpenLayout.ts": [
         "CHEST_LEGEND_CARD_RARITY",
         "CHEST_OPEN_CARD_FROM_SCALE",
@@ -2065,10 +2052,6 @@
       ],
       "assets/script/app/territory/model/TerritoryBattleIntro.ts": [
         "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MAX"
-      ],
-      "assets/script/app/territory/model/TerritoryChestBubble.ts": [
-        "TERRITORY_CHEST_BUBBLE_ICON_SIZE",
-        "TERRITORY_CHEST_BUBBLE_OUTLINE_WIDTH"
       ],
       "assets/script/app/territory/model/TerritoryChestTier.ts": [
         "TERRITORY_CHEST_MEDIUM_MAX",
@@ -2833,9 +2816,6 @@
       "assets/script/app/maintask/MainTaskArt.ts": [
         "MT_ART_NAMES"
       ],
-      "assets/script/app/matching/MatchPool.ts": [
-        "LOCAL_PLAYER"
-      ],
       "assets/script/app/monthcard/MonthCardGiftArt.ts": [
         "MONTHCARD_FRAME_NAMES"
       ],
@@ -2902,13 +2882,6 @@
       "assets/script/app/territory/model/TerritoryChestAnimation.ts": [
         "TERRITORY_CHEST_ART_METRICS",
         "TERRITORY_CHEST_SPECS"
-      ],
-      "assets/script/app/territory/model/TerritoryChestBubble.ts": [
-        "TERRITORY_CHEST_BUBBLE_OUTLINE_COLOR",
-        "TERRITORY_CHEST_BUBBLE_TEXT_COLOR"
-      ],
-      "assets/script/app/territory/model/TerritoryChestTier.ts": [
-        "TERRITORY_CHEST_TIER_LABEL"
       ],
       "assets/script/app/territory/model/TerritoryHexSpawn.ts": [
         "TERRITORY_HEX_SPAWN_TIMING",
@@ -3030,10 +3003,6 @@
     "C7": {
       "assets/script/app/guide/model/GuidePresentation.ts": [
         ".replace(/点它/g, '<color=#FFD129>点它</color>');"
-      ],
-      "assets/script/app/territory/model/TerritoryChestBubble.ts": [
-        "fontSize: TERRITORY_CHEST_BUBBLE_FONT_SIZE,",
-        "readonly fontSize: number;"
       ],
       "assets/script/app/zcds/model/ZCBattleStartStyle.ts": [
         "ZCBattleStartStyle.ts"

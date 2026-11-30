@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { createControllerContext } from './helpers/controller-context';
+import { PopupEvent } from '../assets/script/framework/ui/PopupDef';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { GUIDE_TEXTS } from '../assets/script/app/guide/GuideTexts';
-import { TerritoryUiEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -119,7 +119,13 @@ function fixture(
         setGuideScrollLocked(locked: boolean) { scrollLocks.push(locked); }
     }
     const firstReward = new ShowRewardPage();
-    const openedPopups = existingReward ? [firstReward] : [];
+    const openedPopups: object[] = existingReward ? [firstReward] : [];
+    const setPopupOpen = (popup: object, open: boolean) => {
+        const index = openedPopups.indexOf(popup);
+        if (open && index < 0) openedPopups.push(popup);
+        if (!open && index >= 0) openedPopups.splice(index, 1);
+        EventMgr.instance.emit(PopupEvent.StackChanged, undefined, popup);
+    };
     if (existingGoal) openedPopups.push(goalPopup);
     let finishDialogs!: (value: object) => void;
     const dialogs = waitForDialogs ? new Promise(resolve => { finishDialogs = resolve; })
@@ -185,7 +191,7 @@ function fixture(
         CardLineupPage: { CardLineupPage },
         CardUpgradePage: { CardUpgradePage }, GuideEvents: { GuideEvent },
         MainTopHudToggle: { MainTopHudToggle: RealMainTopHudToggle },
-        ViewLifecycle: { VIEW_LIFECYCLE }, PopupManager: { PopupManager: { inst: {
+        PopupDef: { PopupEvent }, PopupManager: { PopupManager: { inst: {
             openedPopups,
             get: (type: new () => object) => openedPopups.find(popup => popup instanceof type) ?? null,
             closeByClass(type: new () => object) {
@@ -200,7 +206,7 @@ function fixture(
         MainTaskEntry: { MainTaskEntry: FakeMainTaskEntry },
         TerritoryChestOpenPage: { TerritoryChestOpenPage },
         HeroObtainPage: { HeroObtainPage },
-        TerritoryEvents: { TerritoryUiEvent },
+        TerritoryEvents: { TerritoryUiEvent, TerritoryViewEvent },
         // 8-1 完成时的系统提示（「新手引导完成，获得奖励」）：只记文案，不建节点。
         // 用真常量而不是抄一份字符串 —— 文案改在 `GuideTexts` 里，这里跟着走。
         GuideTexts: { GUIDE_TEXTS },
@@ -319,14 +325,19 @@ function fixture(
         // 真实链路里它 8s 后才补画一次，用例靠显式 `presentMap()` 推动，不靠计时。
         scheduleOnce() {},
     } : null;
-    const composition = new exports.GuideComposition(createControllerContext(), arena, page === 'battle' ? 'battle' : 'main', territoryView) as ControllerBase;
+    // 引导只认 MainPage 的 Inspector 绑定，不再按节点名查找。
+    const hudRefs: Record<string, any> | null = page === 'battle' ? null : {
+        topHud, bottomHud, beginGame, taskEntry: mainTaskEntry,
+        topEntries: entryNames.map(name => topEntries[name]),
+    };
+    const composition = new exports.GuideComposition(createControllerContext(), arena, page === 'battle' ? 'battle' : 'main', territoryView, hudRefs) as ControllerBase;
     // 真实链路里 `MainTerritoryMap` 首帧成功渲染时才发 `presented`；夹具默认照抄这一拍，
     // 否则领地页上的每条用例都得先「等地图」（第 23 条的新闸门）。
     // `mapReady=false` 用来复现「结算返回、地图还没出来」那一刻。
     if (page === 'territory' && mapReady) {
-        setImmediate(() => EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'presented' }, territoryView));
+        setImmediate(() => EventMgr.instance.emit(TerritoryViewEvent.Presented, undefined, territoryView));
     }
-    return { composition, anchors, notifications, revealedCards, scrollLocks, cardTab, territoryTab, mapTile, levelBubble, ShowRewardPage, HeroObtainPage, firstReward,
+    return { composition, anchors, notifications, revealedCards, scrollLocks, cardTab, territoryTab, mapTile, levelBubble, ShowRewardPage, HeroObtainPage, firstReward, setPopupOpen,
         navBar, topHud, bottomHud, beginGame, gmButton, entryBar, topEntries, topToggle, mainTaskEntry,
         canvasChildren, guideNode: instantiatedNode,
         taskRefreshes: () => taskRefreshes,
@@ -340,16 +351,20 @@ function fixture(
             finishTaskRefresh?.();
             finishTaskRefresh = null;
         },
-        presentMap: () => EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'presented' }, territoryView),
+        setTaskEntryRef: (node: object | null) => { if (hudRefs) hudRefs.taskEntry = node; },
+        /** 模拟 prefab 未回填 Inspector 绑定：所有 HUD 引用都为空。 */
+        clearHudRefs: () => {
+            if (!hudRefs) return;
+            Object.assign(hudRefs, { topHud: null, bottomHud: null, beginGame: null, taskEntry: null, topEntries: [] });
+        },
+        presentMap: () => EventMgr.instance.emit(TerritoryViewEvent.Presented, undefined, territoryView),
         openCard(id: string) {
             const popup = new CardUpgradePage(); popup.guideCardId = id;
-            openedPopups.push(popup);
-            EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'enabled' }, popup);
+            setPopupOpen(popup, true);
             return popup;
         },
         closeCard(popup: CardUpgradePage) {
-            openedPopups.splice(openedPopups.indexOf(popup), 1);
-            EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, popup);
+            setPopupOpen(popup, false);
         },
         finishGoal: () => finishGoal(), goalCounts: () => ({ requests: goalRequests, cancels: goalCancels, opened: openedPopups.includes(goalPopup) }),
         reopenGoalManually: () => { openedPopups.splice(openedPopups.indexOf(goalPopup), 1, new MainTaskDetailPage()); },
@@ -474,16 +489,29 @@ test('任务入口立不起来时（没配任务）退回代开面板，8-1 才�
 
 test('8-1 的入口节点还没解析出来时，底栏同样不许被当普通 HUD 收掉', async () => {
     // 用户 2026-11-19：引导要求点主线任务时入口被隐藏。
-    // 老判据只认「焦点解析出来、且落在这块 HUD 里才留」⇒ 入口 `refresh()` 还在路上 /
-    // `findChildByName` 刚好返回 null 的那几帧，底栏被整块收掉 —— 玩家面前一个能点的图标都没有。
+    // 入口节点还没解析出来（`refresh()` 还在路上 / 快照未落定）的那几帧，底栏被整块收掉 —— 玩家面前一个能点的图标都没有。
     const f = fixture(false, false, 'territory');
     try {
         await tick();
-        // 入口节点从底栏摘掉：`findChildByName` 找不到 ⇒ 焦点解析必然为空。
-        f.bottomHud.children.length = 0;
+        // 模拟 Inspector 未回填：入口引用为空 ⇒ 焦点解析必然为空。
+        f.setTaskEntryRef(null);
         f.render({ stepId: '8-1', finished: false, focusNode: 'Main/TaskEntry', completeCond: 'pageOpened:task' });
         assert.equal(f.focus('Main/TaskEntry'), null, '这一步确实解析不出焦点');
         assert.equal(f.bottomHud.active, true, '8-1 的底栏无条件留着 —— 入口就在里面');
+    } finally { f.composition.dispose(); }
+});
+
+test('Inspector 引用缺失时 fail-closed：不会再按节点名兜底解析', async () => {
+    const f = fixture(false, false, 'territory');
+    try {
+        await tick();
+        f.clearHudRefs();
+        assert.equal(f.focus('Main/TaskEntry'), null, '未绑定就没有焦点');
+        f.render({ finished: false, stepId: '2-3', focusNode: '' });
+        assert.equal(f.beginGame.active, true, '未绑定的节点不会被按名找到并收起');
+        assert.equal(f.mainTaskEntry.active, true, '任务入口同样不按名回退');
+        assert.equal(f.entryBar.active, true, '右上入口排没有绑定就不动');
+        assert.equal(f.navVisible(), false, '导航仍走 MainTabHost，不受 HUD 绑定影响');
     } finally { f.composition.dispose(); }
 });
 
@@ -511,18 +539,11 @@ const REWARD_HOLD_STATE = { stepId: '8-1', finished: false, focusNode: 'Main/Tas
     completeCond: 'pageOpened:task', dialogId: 'D11' };
 const presenting = (playing: boolean) => EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing });
 
-/**
- * 模拟「奖励领取弹窗」（`FW.ShowReward` 的 `ShowRewardPage`）开 / 关。
- *
- * 组合层就是按 `VIEW_LIFECYCLE` 维护那几个集合的（`enabled` 加、`destroyed`/`disabled` 删），
- * 所以这里走真事件、不直接改集合 —— 顺带钉住「弹窗生命周期必须能驱动引导层的显隐」。
- */
 const openRewardPopup = (f: ReturnType<typeof fixture>): object => {
     const popup = new f.ShowRewardPage();
-    EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'enabled' }, popup as object);
+    f.setPopupOpen(popup, true);
     return popup;
 };
-const closeRewardPopup = (popup: object) => EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, popup);
 
 test('8-1 要等翻地的奖励粒子动画播完才出场（演出窗口开→关之后）', async () => {
     const f = fixture(false, false, 'territory');
@@ -583,7 +604,7 @@ test('8-1 要等奖励领取弹窗关掉才出场（粒子演完、弹窗还开�
         // 统一奖励弹窗 `enabled` 时领地页那一手 `ChestPresentation` 就收了（粒子那一段结束）。
         presenting(false);
         assert.equal(f.counts().rendered, 0, '还有弹窗开着 ⇒ 8-1 不许在弹窗底下开口');
-        closeRewardPopup(popup);
+        f.setPopupOpen(popup, false);
         assert.equal(f.counts().rendered, 1, '弹窗关掉才出场');
         assert.equal(f.renderedFocus(), 'Main/TaskEntry');
         assert.equal(f.pendingTimers(), 0, '放行之后兜底计时必须摘掉');
@@ -598,15 +619,15 @@ test('固定格宝箱那条链（粒子 → 获得英雄 → 统一奖励）全�
         presenting(true);
         // 开箱粒子演完 ⇒ 交组合层弹「获得英雄」，这一拍 `ChestPresentation` 仍是开着。
         const hero = new f.HeroObtainPage();
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'enabled' }, hero as object);
+        f.setPopupOpen(hero, true);
         assert.equal(f.counts().rendered, 0, '英雄页也是奖励页，同样要等');
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, hero as object);
+        f.setPopupOpen(hero, false);
         assert.equal(f.counts().rendered, 0, '英雄页关了不等于看完了 —— 后面还有统一奖励弹窗');
         // 统一奖励弹窗上台 ⇒ 领地页收窗；它关掉，整段才算走完。
         const reward = openRewardPopup(f);
         presenting(false);
         assert.equal(f.counts().rendered, 0);
-        closeRewardPopup(reward);
+        f.setPopupOpen(reward, false);
         assert.equal(f.counts().rendered, 1, '最后一个弹窗关掉才出场');
         assert.equal(f.renderedFocus(), 'Main/TaskEntry');
     } finally { f.composition.dispose(); }
@@ -626,7 +647,7 @@ test('8-1 在别的 tab（不是领地页）上根本不弹：焦点节点不存
         presenting(true);
         presenting(false);
         assert.equal(f.counts().rendered, 0);
-        closeRewardPopup(popup);
+        f.setPopupOpen(popup, false);
         assert.equal(f.counts().rendered, 0, '弹窗关掉也不许在非领地页触发收尾');
     } finally { f.composition.dispose(); }
 });
@@ -662,7 +683,7 @@ test('奖励弹窗开着时兜底计时不许挂（2.6s 到点会把 8-1 放到�
         assert.equal(f.pendingTimers(), 0, '弹窗一开就把兜底摘掉 —— 玩家可能看十几秒');
         f.runTimers();
         assert.equal(f.counts().rendered, 0, '摘掉的兜底不许还能把这一步放出来');
-        closeRewardPopup(popup);
+        f.setPopupOpen(popup, false);
         assert.equal(f.counts().rendered, 1);
     } finally { f.composition.dispose(); }
     assert.equal(f.pendingTimers(), 0, '销毁后不许留悬挂计时');
@@ -841,25 +862,24 @@ test('卡牌引导同样收底栏，结束时只还回本次收起的那一条�
 test('奖励窗打开时隐藏引导，多个奖励窗全部关闭后恢复最新步骤，退出解除订阅', async () => {
     const f = fixture();
     await tick();
-    const lifecycle = (owner: object, phase: string) => EventMgr.instance.emit(VIEW_LIFECYCLE, { phase }, owner);
     const second = new f.ShowRewardPage();
     try {
         f.render({ finished: false, focusNode: 'Battle/DrawnCard' });
         assert.equal(f.counts().rendered, 1);
-        lifecycle(f.firstReward, 'enabled');
+        f.setPopupOpen(f.firstReward, true);
         f.render({ finished: false, focusNode: 'BattleResult/BtnOk' });
-        lifecycle(second, 'enabled');
-        lifecycle(f.firstReward, 'disabled');
+        f.setPopupOpen(second, true);
+        f.setPopupOpen(f.firstReward, false);
         assert.equal(f.counts().rendered, 1);
-        lifecycle({}, 'disabled');
+        f.setPopupOpen({}, false);
         assert.equal(f.counts().rendered, 1);
-        lifecycle(second, 'disabled');
+        f.setPopupOpen(second, false);
         assert.equal(f.counts().rendered, 2);
         assert.equal(f.renderedFocus(), 'BattleResult/BtnOk');
     } finally { f.composition.dispose(); }
     const before = f.counts();
-    lifecycle(second, 'enabled');
-    lifecycle(second, 'disabled');
+    f.setPopupOpen(second, true);
+    f.setPopupOpen(second, false);
     assert.deepEqual(f.counts(), before);
 });
 
@@ -869,7 +889,7 @@ test('引导加载完成时奖励窗已打开，也必须等其关闭再显示',
         await tick();
         f.render({ finished: false, focusNode: 'Battle/DrawnCard' });
         assert.equal(f.counts().rendered, 0);
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'disabled' }, f.firstReward);
+        f.setPopupOpen(f.firstReward, false);
         assert.equal(f.counts().rendered, 1);
     } finally { f.composition.dispose(); }
 });
@@ -890,7 +910,6 @@ test('台词异步加载期间退出，不再启动引导或上报进入战斗',
 // 就看见了完整主界面（用户截图：顶栏入口排、宝箱、聊天条、底部七色导航全在）。
 test('主界面 HUD 按引导进度解锁：5-4 之前一律不显示（领奖让位也不例外），任务入口要等 8-1', async () => {
     const f = fixture(false, false, 'territory');
-    const lifecycle = (owner: object, phase: string) => EventMgr.instance.emit(VIEW_LIFECYCLE, { phase }, owner);
     try {
         await tick();
         f.render({ finished: false, stepId: '2-3', focusNode: '' });
@@ -902,11 +921,11 @@ test('主界面 HUD 按引导进度解锁：5-4 之前一律不显示（领奖�
         assert.equal(f.topHud.active, true, '门控不碰整块 TopHud —— 左上玩家卡与资源条不在紫框里');
 
         // 领奖弹窗让位（`view.hide()` + `restoreDialogHud()`）—— 这就是现场那一刻，仍不许露。
-        lifecycle(f.firstReward, 'enabled');
+        f.setPopupOpen(f.firstReward, true);
         assert.equal(f.entryBar.active, false, '让位不等于解锁');
         assert.equal(f.bottomHud.active, false);
         assert.equal(f.navVisible(), false);
-        lifecycle(f.firstReward, 'disabled');
+        f.setPopupOpen(f.firstReward, false);
 
         // 5-4 打完回主页（stepId 已经是 6-1）⇒ 这批 HUD 放出来，但任务入口还压着。
         f.render({ finished: false, stepId: '6-1', focusNode: '' });
@@ -944,7 +963,7 @@ test('5-4 之前即使 TopHud 带真实 MainTopHudToggle 并被恢复激活，9 
         for (const name of TOP_ENTRY_SIBLING_NAMES) {
             assert.equal(withToggle.topEntries[name].active, false, `TopHud 重激活后 ${name} 仍不得露出`);
         }
-        closeRewardPopup(reward);
+        withToggle.setPopupOpen(reward, false);
         withToggle.render({ finished: false, stepId: '6-1', focusNode: '' });
         for (const name of TOP_ENTRY_SIBLING_NAMES) {
             assert.equal(withToggle.topEntries[name].active, true, `6-1 解锁后 ${name} 应恢复可见`);
@@ -988,7 +1007,7 @@ test('8-1 无任务配置且奖励弹窗或异步快照切换态未落定时，�
         deferred.render(REWARD_HOLD_STATE);
         await tick();
         assert.equal(deferred.goalCounts().requests, 0, '奖励弹窗未关前禁止自动弹出主线任务面板');
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, deferred.firstReward);
+        deferred.setPopupOpen(deferred.firstReward, false);
         await tick();
         assert.equal(deferred.goalCounts().requests, 1, '奖励弹窗关闭后才允许代开兜底');
     } finally { deferred.composition.dispose(); }
@@ -1089,4 +1108,18 @@ test('GuideDialog 挂载在 Canvas 时插入 GMButton 之前，且单次渲染�
         assert.equal(card.renderedFocus(), 'CardList/Card_68001');
         assert.equal(card.scrollLocks.at(-1), true, '6-3 详情页未开回退到目标卡时必须锁定卡库拖拽');
     } finally { card.composition.dispose(); }
+});
+
+test('ArenaRoot.prefab：MainPage 已绑定引导 HUD 引用（不再按节点名查找）', () => {
+    const data = JSON.parse(readFileSync('assets/resources/ui/main/ArenaRoot.prefab', 'utf8')) as any[];
+    const main = data.find(o => o?.__type__ === '2395fnYYflA25GtoK/UxJXu');
+    assert.ok(main, 'ArenaRoot 上缺 MainPage 组件');
+    const node = (ref: { __id__: number }) => data[ref.__id__];
+    assert.equal(node(main.topHud)._name, 'TopHud');
+    assert.equal(node(main.bottomHud)._name, 'BottomHud');
+    const taskEntry = node(main.mainTaskEntry);
+    assert.equal(data[taskEntry._prefab.__id__].asset.__uuid__, '80eba0ea-6600-4cd1-98f0-37eec4a55ddb',
+        'mainTaskEntry 必须是 MainTaskEntry 嵌套 prefab 的根');
+    assert.deepEqual(main.guideTopEntries.map((ref: { __id__: number }) => node(ref)._name),
+        ['EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Arrow', 'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel']);
 });

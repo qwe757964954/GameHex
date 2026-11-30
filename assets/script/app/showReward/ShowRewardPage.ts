@@ -1,8 +1,6 @@
 import { _decorator, Label, Node, Tween, tween, Vec3 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
-import { EventMgr } from '../../framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { ShowRewardItem } from './ShowRewardItem';
@@ -77,7 +75,6 @@ export class ShowRewardPage extends PopupBase {
     }
 
     protected async onOpen(userData?: IShowRewardParams): Promise<void> {
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'enabled' }, this);
         this.entries = [];
         this.playedAni.clear();
         this.isGold = !!userData?.isGold;
@@ -111,7 +108,6 @@ export class ShowRewardPage extends PopupBase {
         this.playedAni.clear();
         this.isGold = false;
         // 不做「奖励飞向背包」收尾动画，见类注释。
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'disabled' }, this);
     }
 
     // ============================================================

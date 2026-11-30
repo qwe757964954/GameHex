@@ -234,9 +234,9 @@ export class PopupBase extends Component {
     // ============================================================
 
     /**
-     * 弹窗预制体在 resources 下的路径（不含扩展名）。
+     * 弹窗预制体在所属 bundle 下的路径（不含扩展名）；未登记分包的路径落回首包 `resources`。
      * 子类**必须**覆盖，例如：
-     *   static prefabPath = 'ui/game/GameRunAway';
+     *   static prefabPath = 'ui/GameRunAway';
      */
     static prefabPath: string = '';
 

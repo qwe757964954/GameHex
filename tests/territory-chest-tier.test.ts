@@ -11,15 +11,13 @@
  *     （1000 两句需求都覆盖，按「区间闭合优先」取中档，见 `TerritoryChestTier` 头注释）；
  *  3. 脏数据：`NaN` / `Infinity` ⇒ **弱档**（绝不能因一个 NaN 触发全屏镜头）；
  *     负数 / 0 / 非数字 amount 跳过，不计入合计；
- *  4. 空奖励 ⇒ `null`（= 没有宝箱要开，调用方跳过整套表现，不是「小箱子」）；
- *  5. 档位中文名与三档常量一一对应（改名不许漏）。
+ *  4. 空奖励 ⇒ `null`（= 没有宝箱要开，调用方跳过整套表现，不是「小箱子」）。
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     TERRITORY_CHEST_MEDIUM_MAX,
     TERRITORY_CHEST_TIER,
-    TERRITORY_CHEST_TIER_LABEL,
     TERRITORY_CHEST_WEAK_BELOW,
     territoryChestTierOf,
     territoryChestTierOfRewards,
@@ -131,10 +129,6 @@ test('奖励 → 档位：三档各取一例（含「一条顶多条」的等价
 });
 
 // ============================================================
-// 文案
-// ============================================================
-
-// ============================================================
 // 固定格奖励音效：只按 1000 切两档（与三档动画不是同一套刻度）
 // ============================================================
 
@@ -150,9 +144,4 @@ test('固定格音效：< 1000 播「小」，> 1000 播「大」，1000 归小'
     // 空 / 脏数据一律小档，不炸
     assert.equal(territoryFixedTileSoundIsLarge([]), false);
     assert.equal(territoryFixedTileSoundIsLarge(null), false);
-});
-
-test('三档中文名齐全且不重复', () => {
-    const labels = Object.values(TERRITORY_CHEST_TIER).map((tier) => TERRITORY_CHEST_TIER_LABEL[tier]);
-    assert.deepEqual(labels.sort(), ['中宝箱', '弱宝箱', '大宝箱'].sort());
 });

@@ -4306,7 +4306,7 @@
     "useType": 1,
     "type": 1,
     "quality": 1,
-    "icon": "image/concept/ui/top_grain"
+    "icon": "image/concept/top_grain"
   },
   {
     "resId": 18502,
@@ -4315,7 +4315,7 @@
     "useType": 1,
     "type": 1,
     "quality": 1,
-    "icon": "image/concept/ui/top_wood"
+    "icon": "image/concept/top_wood"
   },
   {
     "resId": 18503,
@@ -4324,7 +4324,7 @@
     "useType": 1,
     "type": 1,
     "quality": 1,
-    "icon": "image/concept/ui/top_iron"
+    "icon": "image/concept/top_iron"
   },
   {
     "resId": 18504,
@@ -4333,7 +4333,7 @@
     "useType": 1,
     "type": 1,
     "quality": 1,
-    "icon": "image/concept/ui/top_coin"
+    "icon": "image/concept/top_coin"
   },
   {
     "resId": 18505,
@@ -4342,7 +4342,7 @@
     "useType": 1,
     "type": 1,
     "quality": 5,
-    "icon": "image/concept/ui/top_stamina"
+    "icon": "image/concept/top_stamina"
   },
   {
     "resId": 18506,

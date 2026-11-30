@@ -520,7 +520,7 @@ test('异步宝箱奖励经全页签协调器接开箱页，不再落普通奖�
     assert.match(page, /EventMgr\.instance\.emit\(CHEST_EVENTS\.REWARDS, \{ goods \}\)/);
     assert.match(tabs, /new MainChestRewardCoordinator\(this\.context\)/);
     assert.doesNotMatch(pageComposition, /CHEST_EVENTS|onTreasureRewards/);
-    assert.match(coordinator, /this\.listen\(CHEST_REWARDS_EVENT, this\.onTreasureRewards\)/);
+    assert.match(coordinator, /this\.listen\(CHEST_EVENTS\.REWARDS, this\.onTreasureRewards\)/);
     const handler = coordinator.slice(coordinator.indexOf('    private onTreasureRewards('), coordinator.indexOf('    private onChestRevealed('));
     assert.match(handler, /if \(!event\.goods\.length\) return;/);
     assert.match(handler, /TerritoryChestOpenPage\.open\(\{[\s\S]*?scope:\s*this\.scope,[\s\S]*?userData:\s*\{\s*goods:\s*event\.goods\s*\}/);

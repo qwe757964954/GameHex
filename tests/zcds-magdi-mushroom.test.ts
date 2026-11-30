@@ -30,12 +30,10 @@ import { ZCGroundZoneSystem, zcGroundZoneBroadRadius, zcGroundZoneReaches }
 import { ZCUnitSystem } from '../assets/script/app/zcds/model/systems/ZCUnitSystem';
 import { ZCAttackResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
-import {
-    ZC_EFFECT_PATHS, zcSelfAuraEffectPath,
-} from '../assets/script/app/zcds/model/ZCEffectCatalog';
-import {
-    ZC_EFFECT_STATUS_PREFIX, ZC_EFFECT_TUNING,
-} from '../assets/script/app/zcds/model/ZCEffectTuning';
+import { ZC_BOLT_EFFECT_PREFAB_PATH, ZC_BOLT_EFFECT_SECONDS, ZC_BOLT_NUMB_STATUS_ID, zcBoltStrikeEffectPath }
+    from '../assets/script/app/zcds/model/ZCBoltStrikeFx';
+import { ZC_SELF_AURA_EFFECT_PREFAB_PATH, zcSelfAuraEffectPath }
+    from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 
 
@@ -103,13 +101,13 @@ test('pvpStatus 里的 numb 已按设计删除：控制能力移交别的系统�
     //  会静默不生效（不报错、不抛异常），`pvpSkillPlan.statusId = 'numb'` 就成了一条
     //  谁都看不出来的悬空引用 —— 策划以为挂了 3 秒麻痹，实际一个状态都没挂上。
     for (const rows of [readTable('pvpStatus'), readClientTable('pvpStatus')]) {
-        const row = rows.find((item) => item.statusId === ZC_EFFECT_STATUS_PREFIX.boltNumb);
+        const row = rows.find((item) => item.statusId === ZC_BOLT_NUMB_STATUS_ID);
         assert.equal(row, undefined,
             'numb 已按设计删除（2026-11-17）：控制能力归别的系统，不要建回来');
     }
     for (const [label, rows] of [['remoteRef', readTable('pvpSkillPlan')],
         ['client', readClientTable('pvpSkillPlan')]] as const) {
-        const dangling = rows.filter((row) => String(row.statusId ?? '') === ZC_EFFECT_STATUS_PREFIX.boltNumb);
+        const dangling = rows.filter((row) => String(row.statusId ?? '') === ZC_BOLT_NUMB_STATUS_ID);
         assert.deepEqual(dangling.map((row) => row.modifierId), [],
             `${label} 里还有把 statusId 写成 numb 的行 ⇒ 静默失效的悬空引用`);
     }
@@ -207,8 +205,8 @@ test('bolt_strike 必须双登记（行为白名单 + 运行时注册表），�
         join(ROOT, 'assets', 'script', 'app', 'zcds', 'model', 'ZCSkillRuntime.ts'), 'utf8');
     assert.match(runtimeSource, /register\('bolt_strike'/,
         'ZCSkillRuntime 没注册 bolt_strike ⇒ 参数永远进不了运行时');
-    assert.equal(ZC_EFFECT_PATHS.bolt, 'units/projectiles/磁电菇_劈雷技能/磁电菇_劈雷技能');
-    assert.equal(zcSelfAuraEffectPath('bolt_strike'), null);
+    assert.equal(zcBoltStrikeEffectPath('bolt_strike'), ZC_BOLT_EFFECT_PREFAB_PATH);
+    assert.equal(zcBoltStrikeEffectPath('self_aura'), null);
 });
 
 // ────────────────────────────────────────────── 三、五雷轰顶：每道独立结算
@@ -355,7 +353,7 @@ test('五雷轰顶：逐道 0.15s 出现 —— 任意一拍上「已到点」�
         '5 道雷必须是 0 / 0.15 / 0.30 / 0.45 / 0.60 逐道亮起');
     //  全部到点只花 0.6s，短于单道特效自身时长（0.667s）⇒ 观感是「一道接一道砸下来」，
     //  而不是「一波齐射」—— 这也是 0.15s 这个间隔能被看见的前提。
-    assert.ok(0.6 < ZC_EFFECT_TUNING.boltSeconds);
+    assert.ok(0.6 < ZC_BOLT_EFFECT_SECONDS);
 });
 
 test('五雷轰顶：渲染世界对「还没到点」的事件不建节点（节点一建动画就从第 0 帧起播）', () => {
@@ -723,7 +721,7 @@ test('特效预制体：两套三件套都齐备，且预制体路径就是代�
         assert.ok(existsSync(join(dir, 'anim', `${clip}.anim`)), `${name} 缺动画 ${clip}.anim`);
         assert.ok(existsSync(join(dir, 'atlas', `${name}.pac`)), `${name} 缺自动图集 ${name}.pac`);
     }
-    assert.equal(ZC_EFFECT_PATHS.bolt, 'units/projectiles/磁电菇_劈雷技能/磁电菇_劈雷技能',
+    assert.equal(ZC_BOLT_EFFECT_PREFAB_PATH, 'units/projectiles/磁电菇_劈雷技能/磁电菇_劈雷技能',
         '落雷路径必须指向真美术，不许再退回占位用的「雷法师_武将闪电」');
     assert.equal(zcSelfAuraEffectPath('self_aura', '68016'), 'units/projectiles/雷电冲击/雷电冲击',
         '磁电冲击的造型按单位覆盖到「雷电冲击」');
@@ -762,8 +760,8 @@ test('落雷动画：20 帧 @ sample 30、一次性播放，总长与代码常�
     assert.equal(curve._values.length, 20);
     assert.equal(clip.sample, 30, 'sample 必须是 30 —— 见下一条「第 5 帧判伤」');
     assert.equal(clip.wrapMode, 1, '1 = Normal，一次性，停在末帧（落雷不是循环光环）');
-    assert.ok(Math.abs(clip._duration - ZC_EFFECT_TUNING.boltSeconds) < 1e-6,
-        `动画总长 ${clip._duration}s 必须等于 ZC_EFFECT_TUNING.boltSeconds ${ZC_EFFECT_TUNING.boltSeconds}s`
+    assert.ok(Math.abs(clip._duration - ZC_BOLT_EFFECT_SECONDS) < 1e-6,
+        `动画总长 ${clip._duration}s 必须等于 ZC_BOLT_EFFECT_SECONDS ${ZC_BOLT_EFFECT_SECONDS}s`
         + '（表现事件的 durationSeconds 要盖住整段，否则雷尾那几帧会被提前摘掉）');
 });
 
@@ -855,7 +853,7 @@ test('两套特效路径都能进本局加载清单，且不会串到别家的�
         '大威天芦的「无尘禁土」走自己的火焰环，不能被磁电菇的造型覆盖');
     //  ⚠️ 2026-11-17：68025 已换成【大威天芦_火焰光环】⇒ 兜底光柱不再有单位使用，
     //  因此它**不该**出现在本局清单里（出现了说明有单位退回了缺省造型）。
-    assert.equal(plan.effectPaths.includes(ZC_EFFECT_PATHS.sustainedAura), false,
+    assert.equal(plan.effectPaths.includes(ZC_SELF_AURA_EFFECT_PREFAB_PATH), false,
         '兜底光柱已经没有任何单位落在上面');
     assert.equal(zcSelfAuraEffectPath('self_aura', '68025'),
         'units/projectiles/大威天芦_火焰光环/大威天芦_火焰光环',

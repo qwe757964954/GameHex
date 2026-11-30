@@ -2,7 +2,7 @@
  * 大地图美术资源目录表（纯路径常量与旧前缀归一化函数，零 `cc` 依赖）。
  *
  * 路径归属与跨包规则见 `BundleCatalog.ts`：
- * - `image/concept/*` 与 `bigMapBG` 在按需包 `bigmap`（由 `bundleForPath` 路由）；
+ * - `image/concept/*` 与地图背景 在按需包 `bigmap`（由 `bundleForPath` 路由）；
  * - 其余首包目录（`image/buildings/*`、`image/decor/*`、`image/territory/buildings/*`、`image/main/*`）由 `resources` 加载。
  */
 import {
@@ -28,7 +28,6 @@ export function toBigMapArtPath(path: string): string {
 
 /** `bigmap` 分包概念根目录（具体打包条目由 `BundleCatalog.ts` 维护）。 */
 export const BIGMAP_CONCEPT_ROOT = 'image/concept';
-
 /**
  * 基地地皮切片（草地 / 泥土六边形，126×117、台面 123×90）。
  *
@@ -52,20 +51,20 @@ export const BIGMAP_BASE_FALLBACK_ART = 'image/buildings/camp_outpost';
  */
 const BIGMAP_CONCEPT_SPRITE_ROOT = `${BIGMAP_CONCEPT_ROOT}/sprites`;
 
-/** 体力资源兜底图标（`bigmap` 分包唯一随 `concept/manifest.json` 校验保留的概念 UI 件）。 */
-export const BIGMAP_STAMINA_ART = `${BIGMAP_CONCEPT_ROOT}/ui/stamina`;
+/** 体力资源兜底图标（`bigmap` 分包概念目录仅存的 UI 件，由 `tests/bigmap-art-assets.test.ts` 钉住）。 */
+export const BIGMAP_STAMINA_ART = `${BIGMAP_CONCEPT_ROOT}/stamina`;
 
 /**
  * 大地图资源图标兜底表（`BigMapBaseView` 基地建筑产出角标在 `item.icon` 缺失或加载失败时使用）。
  *
- * `grain` / `wood` / `iron` / `coin` 指向 `concept/ui/top_*`（与背包道具表 18501–18504 同源），
+ * `grain` / `wood` / `iron` / `coin` 指向 `concept/top_*`（与背包道具表 18501–18504 同源），
  * `stamina` 复用上方的 `BIGMAP_STAMINA_ART`。顶栏 `BigMapTopHud` 图标已由 prefab 固定绑定，不读取此表。
  */
 export const BIGMAP_RES_ICON_ART: Readonly<Record<BigMapResType, string>> = {
-    grain: `${BIGMAP_CONCEPT_ROOT}/ui/top_grain`,
-    wood: `${BIGMAP_CONCEPT_ROOT}/ui/top_wood`,
-    iron: `${BIGMAP_CONCEPT_ROOT}/ui/top_iron`,
-    coin: `${BIGMAP_CONCEPT_ROOT}/ui/top_coin`,
+    grain: `${BIGMAP_CONCEPT_ROOT}/top_grain`,
+    wood: `${BIGMAP_CONCEPT_ROOT}/top_wood`,
+    iron: `${BIGMAP_CONCEPT_ROOT}/top_iron`,
+    coin: `${BIGMAP_CONCEPT_ROOT}/top_coin`,
     stamina: BIGMAP_STAMINA_ART,
 };
 
@@ -105,9 +104,20 @@ export const BIGMAP_DECOR_GRASS_ART = `${DECOR_ART_ROOT}/wasteland/cao`;
 /**
  * 大地图连续平铺底图（2048×2048，供世界与基地底图共用）。
  *
- * 刻意放在 `bigmap` bundle 顶层、不放进 `image/` 自动图集子树（见 `BundleCatalog.ts`），避免大图合图被缩糊。
+ * 放在 `image/` 根目录独立采样，避免大图进图集后被缩糊。
  */
-export const BIGMAP_TILED_BG_ART = 'bigMapBG';
+export const BIGMAP_TILED_BG_ART = `${ART_ROOT}/bigMapBG`;
+
+/**
+ * 基地整幅背景（2048×2048「主基地地图」，中央空沙地 + 四周边框装饰）。
+ *
+ * 与 {@link BIGMAP_TILED_BG_ART} 分工：那张是**无缝平铺沙地**（世界地图用，跟着相机平移重复），
+ * 这张是**有构图的整幅图**（只给基地用，`SIMPLE` 一次性铺 `mapSize`，绝不能 TILED ——
+ * 平铺会把四个角的废弃车/仙人掌重复四份）。
+ *
+ * 放在 `image/` 根目录独立采样。
+ */
+export const BIGMAP_BASE_BG_ART = `${ART_ROOT}/baseMapBG`;
 
 /** 已退役的整幅荒地背景路径；`BigMapArtLoader` 仅用它过滤旧布局数据，不再加载。 */
 export const BIGMAP_LEGACY_WASTELAND_BG = `${ART_ROOT}/wasteland_background`;
@@ -136,14 +146,14 @@ export const BIGMAP_PLATE_KEYS = ['monster', 'city', 'self', 'other'] as const;
 export type IBigMapPlateKey = typeof BIGMAP_PLATE_KEYS[number];
 
 export const BIGMAP_PLATE_FILES = {
-    monster: `${BIGMAP_CONCEPT_ROOT}/ui/plate_monster`,
-    city: `${BIGMAP_CONCEPT_ROOT}/ui/plate_city`,
-    self: `${BIGMAP_CONCEPT_ROOT}/ui/plate_self`,
-    other: `${BIGMAP_CONCEPT_ROOT}/ui/plate_other`,
+    monster: `${BIGMAP_CONCEPT_ROOT}/plate_monster`,
+    city: `${BIGMAP_CONCEPT_ROOT}/plate_city`,
+    self: `${BIGMAP_CONCEPT_ROOT}/plate_self`,
+    other: `${BIGMAP_CONCEPT_ROOT}/plate_other`,
 } as const satisfies Record<IBigMapPlateKey, string>;
 
 /** 名条左端徽章外角标小旗（标记据点当前占领方）。 */
-export const BIGMAP_PLATE_FLAG_FILE = `${BIGMAP_CONCEPT_ROOT}/ui/plate_flag`;
+export const BIGMAP_PLATE_FLAG_FILE = `${BIGMAP_CONCEPT_ROOT}/plate_flag`;
 
 /** 通用 UI 图根目录（首包 `resources/image/common`；当前主要由皮肤/规范守卫引用，保留兼容性导出）。 */
 export const BIGMAP_COMMON_ART_ROOT = COMMON_ART_ROOT;

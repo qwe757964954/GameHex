@@ -15,6 +15,8 @@
  * 「拿不到 config / server 时」的兜底与单测对账。
  */
 
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 开服庆典文案表。 */
 export const CL_TEXTS = {
     // ---------- FGUI 静态文案 ----------
@@ -63,7 +65,7 @@ export const CL_TEXTS = {
     /** 离线（未连服务器）统一提示。 */
     offlineTip: '网络未连接',
     /** 请求失败提示。 */
-    failedTip: '操作失败，请稍后再试',
+    failedTip: COMMON_TEXTS.requestFailed,
     /** 领取成功；本工程还没做奖励飘字，用 Toast 顶老端的 `FW.ShowReward`。 */
     claimSuccess: '领取成功',
     /** 目标未达标就点「领取」（老化按钮按状态换页，理论上点不到，这是防重复点击的提示）。 */

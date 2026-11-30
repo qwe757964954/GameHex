@@ -52,11 +52,13 @@ import {
     IPopupOpenParams,
     POPUP_ROOT_NAME,
     PopupCloseReason,
+    PopupEvent,
     PopupLayer,
 } from './PopupDef';
 import type { PopupBase } from './PopupBase';
 import { PopupCompositionHost, type IPopupCompositionFactory } from './PopupCompositionHost';
 import { UIMotionPlayer } from './UIMotionPlayer';
+import { EventMgr } from '../event/EventMgr';
 
 const { ccclass } = _decorator;
 
@@ -179,6 +181,7 @@ export class PopupManager extends Component {
             entry.releaseScope = undefined;
             this.disposeComposition(entry);
             entry.popup._internalClose(PopupCloseReason.Force);
+            this.notifyStackChanged(entry.popup);
             if (entry.popup.node?.isValid) entry.popup.node.destroy();
         }
         this._openings.clear();
@@ -307,6 +310,8 @@ export class PopupManager extends Component {
         opening.entry = entry;
         opening.releaseScope = undefined;
         this._stack.push(entry);
+        this.notifyStackChanged(popup);
+        if (!this._stack.includes(entry)) return null;
 
         if (this._callbackOwners) popup._bindCallbackOwners(this._callbackOwners);
         await popup._internalOpen(entry.serialId, params, layer);
@@ -317,6 +322,7 @@ export class PopupManager extends Component {
             entry.releaseScope?.();
             entry.releaseScope = undefined;
             this._stack.splice(this._stack.indexOf(entry), 1);
+            this.notifyStackChanged(popup);
             return null;
         }
         if (this._disposed || opening.cancelled) {
@@ -412,6 +418,13 @@ export class PopupManager extends Component {
 
         this._refreshDepth();
         this._refreshCover();
+        this.notifyStackChanged(entry.popup);
+    }
+
+    private notifyStackChanged(popup: PopupBase): void {
+        try {
+            EventMgr.instance.emit(PopupEvent.StackChanged, undefined, popup);
+        } catch (error) { console.error('[PopupManager] 弹窗栈通知失败', error); }
     }
 
     /**

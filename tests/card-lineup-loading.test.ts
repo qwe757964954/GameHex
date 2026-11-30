@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { CardUnitPreviewAssets } from '../assets/script/app/card/CardUnitPreviewAssets';
-import { resolveCardDisplayLevel, sortLineupCards, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { resolveCardDisplayLevel, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
 import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
 import { formatPowerText } from '../assets/script/app/card/CardLineupPower';
@@ -44,10 +44,10 @@ function loadCardViewClass(): new () => Record<string, any> {
     return moduleExports.CardLineupCard as new () => Record<string, any>;
 }
 
-/** 执行真实 Page 的备图、提交与调度；仅替换引擎和外部 I/O。 */
+/** 用已准备好的卡库数据执行真实 Page 的提交与资源调度。 */
 function fixture(loadPrefab: (path: string) => Promise<unknown>,
     loadArt: (card: Card) => Promise<unknown> = async () => ({}),
-    previewAssetsOverride?: unknown, loadUpgradeStatus = async (_id: string) => ({ requirements: [], maxed: false, configured: true }),
+    previewAssetsOverride?: unknown,
     loadCardArt: (card: Card) => Promise<unknown> = loadArt) {
     const scheduled = new Set<() => void>();
     const scheduledOnce = new Set<() => void>();
@@ -91,12 +91,11 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
         './CardArtProvider': { cardArtProvider: {
             loadLineupSlot: loadArt, loadLineupCard: loadCardArt, loadTallyFrames: async () => null,
         } },
-        './CardRepository': { cardRepository: { loadUpgradeStatus } },
         './CardLineupEvents': { CardLineupUiEvent },
         './CardLineupPower': { formatPowerText },
         './CardUnitPreviewAssets': { CardUnitPreviewAssets: previewAssetsOverride ?? CardUnitPreviewAssets },
         './CardLineupTypes': { visibleIconTallies: () => [], activeBondTitle: () => '', bondPercentTotal: () => 0,
-            resolveCardDisplayLevel, sortLineupCards, visibleLineupCards },
+            resolveCardDisplayLevel, visibleLineupCards },
         '../../framework/event/EventMgr': { EventMgr: { instance: { offTarget() {}, emit(_event: string, payload: { kind?: string; card?: Card }) {
             if (payload.kind === 'upgrade' && payload.card) upgrades.push(payload.card.id);
         } } } },
@@ -112,13 +111,13 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
     interface Page {
         isValid: boolean;
         powerLabel: { string: string };
-        initialize(resources: unknown): void;
-        presentLineup(data: unknown): Promise<void>;
+        initialize(resources: unknown, cachedPower: number | null): void;
+        presentLineup(event: unknown): void;
         onDestroy(): void;
     }
     const PageClass = moduleExports.CardLineupPage as new () => Page;
     const page = new PageClass();
-    page.initialize({ scope: {}, assets: { load: loadPrefab } });
+    page.initialize({ scope: {}, assets: { load: loadPrefab } }, null);
     Object.assign(page, {
         arenaSlotCache: Array.from({ length: 8 }, (_, index) => ({
             node: { active: false },
@@ -133,8 +132,9 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
         bondValueLabel: { string: '' },
         powerLabel: { string: '--' },
     });
-    const present = (deck: Card[], catalog: Card[] = [], heroLevels = new Map<string, number>(), power?: number) => page.presentLineup({
-        deck, catalog, heroListKnown: true, heroLevels, bonuses: {}, art: cardArtConfig, power,
+    const present = (deck: Card[], cards: Card[] = [], heroLevels = new Map<string, number>(), power?: number) => page.presentLineup({
+        data: { deck, heroListKnown: true, heroLevels, bonuses: {}, art: cardArtConfig, power },
+        pool: cards.length > 0 ? { cards, fragments: new Map(), deployedIds: new Set(visibleLineupCards(deck).map(value => value.id)) } : null,
     });
     const flush = () => { for (const callback of scheduled) callback(); };
     const startModels = () => {
@@ -156,26 +156,25 @@ test('阵容页战力随渲染更新，空阵容清零，快照未计算时显�
     assert.equal(f.page.powerLabel.string, '--');
 });
 
-test('真实页面在备图前排除金矿，碎片加载完成后按状态排序并能清空纯金矿卡库', async () => {
-    const requested: string[] = [];
-    const f = fixture(async () => ({}), async () => ({}), undefined, async id => {
-        requested.push(id);
-        return { requirements: [{ key: 'card', owned: id === 'unlocking' ? 1 : 0, need: 10 }], maxed: false, configured: true };
-    });
+test('卡库按收到的展示顺序同步渲染与派发点击，快照保留卡库', () => {
+    const f = fixture(async () => ({}));
     const mine = { ...card('mine'), type: ZCCardType.Mine };
     const deployed = card('deployed');
     const deck = [mine, deployed];
-    const catalog = [card('missing'), card('unlocking'), card('unlocked'), mine, deployed];
-    await f.present(deck, catalog, new Map([['deployed', 1], ['unlocked', 1]]));
-    assert.deepEqual(f.renders, ['deployed']);
-    assert.deepEqual(f.poolRenders, ['deployed', 'unlocked', 'unlocking', 'missing']);
+    const catalog = [deployed, card('unlocked'), card('unlocking'), card('missing'), mine];
+    f.present(deck, catalog, new Map([['deployed', 1], ['unlocked', 1]]));
+    assert.deepEqual(f.renders, ['deployed'], '上阵站台仍不摆金矿');
+    // 卡库不再由页面过滤：能进目录的金矿（带 mineLevelUp）必须渲染出来；
+    // 「没配 mineLevelUp 的金矿」在 CardRepository.catalogOf 里就被摘掉了。
+    assert.deepEqual(f.poolRenders, ['deployed', 'unlocked', 'unlocking', 'missing', 'mine']);
     f.cardGrid.onItemClickFn({}, 0);
     f.cardGrid.onItemClickFn({}, 2);
     assert.deepEqual(f.upgrades, ['deployed', 'unlocking'], '点击应命中排序后对应的卡');
-    assert.equal(requested.includes('mine'), false);
     assert.equal(deck.length, 2, '展示过滤不得改变实际阵型');
-    await f.present([mine], [mine]);
-    assert.deepEqual(f.poolRenders, [], '过滤后为空的权威卡库也必须清掉旧列表');
+    f.present([mine]);
+    assert.deepEqual(f.poolRenders, ['deployed', 'unlocked', 'unlocking', 'missing', 'mine']);
+    f.present([mine], [mine]);
+    assert.deepEqual(f.poolRenders, ['mine'], '空阵型不影响卡库目录');
 });
 
 test('站台图未到也先提交首屏，模型仍延后一帧启动，图到达后只补静态图', async () => {
@@ -183,10 +182,7 @@ test('站台图未到也先提交首屏，模型仍延后一帧启动，图到�
     const model = deferred<object>();
     const requests: string[] = [];
     const f = fixture(path => { requests.push(path); return model.promise; }, () => art.promise);
-    let committed = false;
-    const rendering = f.present([card('a')]).then(() => { committed = true; });
-    await settle();
-    assert.equal(committed, true, '冷启动 8 张站台图没到也要先提交首屏，不能等那 26ms');
+    f.present([card('a')]);
     assert.deepEqual(f.renders, ['a'], '空台 + 等级牌先上屏');
     assert.deepEqual(f.staticArt, [], '图没到时不能补图');
     assert.deepEqual(requests, [], '静态提交当帧仍不启动模型加载');
@@ -201,7 +197,6 @@ test('站台图未到也先提交首屏，模型仍延后一帧启动，图到�
     assert.deepEqual(requests, ['skel/a']);
     const prefab = { name: 'a' };
     model.resolve(prefab);
-    await rendering;
     await settle();
     assert.equal(f.scheduled.size, 1);
     f.flush();
@@ -229,7 +224,7 @@ test('卡库图未就绪也先提交列表；数据未变跳过重绘，数据�
     const cardArt = deferred<unknown>();
     const loaded: string[] = [];
     // 站台图（loadArt）当场就给，只有卡库图悬着 —— 首屏因此不该被卡库拖住。
-    const f = fixture(async () => ({}), async () => ({}), undefined, undefined, (value) => {
+    const f = fixture(async () => ({}), async () => ({}), undefined, (value) => {
         loaded.push(value.id);
         return cardArt.promise;
     });
@@ -472,18 +467,12 @@ test('首屏提交后立刻销毁，取消尚未启动的模型加载', async ()
     assert.deepEqual(f.previews, []);
 });
 
-test('权威阵容开始备图时，取消快照尚未启动的模型加载', async () => {
+test('权威阵容同步提交时，取消快照尚未启动的模型加载', () => {
     const requests: string[] = [];
     const art = deferred<object>();
-    let latest = false;
-    const f = fixture(async path => { requests.push(path); return {}; }, () => latest ? art.promise : Promise.resolve({}));
-    await f.present([card('old')]);
-    latest = true;
-    const rendering = f.present([card('new')]);
-    f.startModels();
-    assert.deepEqual(requests, [], '权威静态图加载期间，旧快照不能再启动模型');
-    art.resolve({});
-    await rendering;
+    const f = fixture(async path => { requests.push(path); return {}; }, () => art.promise);
+    f.present([card('old')]);
+    f.present([card('new')]);
     f.startModels();
     assert.deepEqual(requests, ['skel/new']);
 });

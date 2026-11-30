@@ -5,6 +5,7 @@
  * 分工：本文件只做「协议对象 / 配置行 → 视图语义」；文案在 `FriendTexts`、资源名在 `FriendArt`。
  * 判定与文案、美术解耦，改文案不会动判定，也不反向依赖它们。
  */
+import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
 import { toCount, toIdString } from '../net/RequestGuard';
 
 /** 三个页签。数值等于 FGUI `页签` controller 的 index。 */
@@ -153,9 +154,9 @@ export function countOfMax(current: number, max: number): { readonly current: nu
 /** 秒 → 「x天x小时 / x小时x分 / x分」；用于「最后在线」文案。 */
 export function formatDuration(seconds: number): string {
     const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-    if (total >= 86400) {
-        const days = Math.floor(total / 86400);
-        const hours = Math.floor((total % 86400) / 3600);
+    if (total >= SECONDS_PER_DAY) {
+        const days = Math.floor(total / SECONDS_PER_DAY);
+        const hours = Math.floor((total % SECONDS_PER_DAY) / 3600);
         return hours > 0 ? `${days}天${hours}小时` : `${days}天`;
     }
     if (total >= 3600) {

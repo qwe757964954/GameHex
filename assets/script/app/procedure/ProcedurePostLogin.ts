@@ -12,7 +12,10 @@ export class ProcedurePostLogin extends ProcedureBase {
         this.composition = composition;
         await composition.preload(context);
     }
-    onEnter(params?: unknown): void { this.composition?.mount(params); }
+    onEnter(params?: unknown): void {
+        if (!this.composition) throw new Error('登录后加载流程尚未预加载');
+        this.composition.mount(params);
+    }
     onPreloadCancelled(): void { this.disposeComposition(); }
     onLeave(): void {
         this.composition?.leave();

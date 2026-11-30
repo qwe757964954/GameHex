@@ -22,7 +22,7 @@ import { loadArt } from '../card/CardLineupIcons';
 import { RedDot } from '../common/RedDot';
 import { RED_DOT_TYPE_NUMBER } from '../common/RedDotState';
 import { FRIEND_ART_ROOT } from '../ArtPaths';
-import { FRIEND_ART_BTN_BLUE, FRIEND_ART_BTN_BLUE_ROOT, FRIEND_ART_BTN_DARK, FRIEND_ART_BTN_GOLD, FRIEND_ART_BTN_GOLD_ROOT, FRIEND_ART_TAB_ON, FRIEND_ART_TAB_ON_ROOT } from './FriendArt';
+import { FRIEND_ART } from './FriendArt';
 import { friendRepository } from './FriendRepository';
 import type { FriendRequestResult, IFriendRepository, IFriendSnapshot } from './FriendRepository';
 import { FriendApplyPage } from './FriendApplyPage';
@@ -42,37 +42,8 @@ import {
 } from './FriendTable';
 import {
     formatText,
-    FRIEND_BTN_APPLY_LIST,
-    FRIEND_BTN_GET_END,
-    FRIEND_BTN_REFRESH,
-    FRIEND_BTN_REMOVE_MODE,
-    FRIEND_BTN_REMOVE_MODE_BACK,
-    FRIEND_BTN_REMOVE_ONE_KEY,
-    FRIEND_BTN_SEND_ONE_KEY,
-    FRIEND_BLACK_COUNT_TEMPLATE,
-    FRIEND_COUNT_TEMPLATE,
-    FRIEND_REMOVE_SELECT_TEMPLATE,
     FRIEND_ROW_TEXTS,
-    FRIEND_SEND_TIMES_TEMPLATE,
-    FRIEND_TAG_ADD,
-    FRIEND_TAG_BLACK,
-    FRIEND_TAG_COUNT_TEMPLATE,
-    FRIEND_TAG_LIST,
-    FRIEND_TAG_REMOVE,
-    FRIEND_TAB_LABELS,
-    FRIEND_TIP_APPLY_OK,
-    FRIEND_TIP_CANT_SEARCH_SELF,
-    FRIEND_TIP_CHAT_MISSING,
-    FRIEND_TIP_DELETE_OK,
-    FRIEND_TIP_GET_MAX,
-    FRIEND_TIP_NOT_FRIEND,
-    FRIEND_TIP_OFFLINE,
-    FRIEND_TIP_REFRESH_EMPTY,
-    FRIEND_TIP_REMOVE_BLACK_OK,
-    FRIEND_TIP_REQUEST_FAILED,
-    FRIEND_TIP_SEARCH_EMPTY,
-    FRIEND_TIP_SEND_MAX,
-    FRIEND_TIP_SEND_OK,
+    FRIEND_TEXTS,
 } from './FriendTexts';
 
 const { ccclass, property } = _decorator;
@@ -301,12 +272,12 @@ export class FriendPage extends PopupBase {
             leftSendTimes: snapshot.leftSendTimes,
             leftGetTimes: snapshot.leftGetTimes,
             texts: {
-                friendCount: FRIEND_COUNT_TEMPLATE,
-                blackCount: FRIEND_BLACK_COUNT_TEMPLATE,
-                sendTimes: FRIEND_SEND_TIMES_TEMPLATE,
-                removeSelect: FRIEND_REMOVE_SELECT_TEMPLATE,
-                batchRemove: FRIEND_BTN_REMOVE_MODE,
-                batchRemoveBack: FRIEND_BTN_REMOVE_MODE_BACK,
+                friendCount: FRIEND_TEXTS.templates.friendCount,
+                blackCount: FRIEND_TEXTS.templates.blackCount,
+                sendTimes: FRIEND_TEXTS.templates.sendTimes,
+                removeSelect: FRIEND_TEXTS.templates.removeSelect,
+                batchRemove: FRIEND_TEXTS.buttons.removeMode,
+                batchRemoveBack: FRIEND_TEXTS.buttons.removeModeBack,
             },
         });
 
@@ -317,15 +288,15 @@ export class FriendPage extends PopupBase {
         this.batchRemoveLabel.string = layout.batchRemoveText;
 
         this.sendOneKeyButton.active = layout.showSendOneKey;
-        this.sendOneKeyLabel.string = FRIEND_BTN_SEND_ONE_KEY;
+        this.sendOneKeyLabel.string = FRIEND_TEXTS.buttons.sendOneKey;
         this.getEndButton.active = layout.showGetEnd;
-        this.getEndLabel.string = FRIEND_BTN_GET_END;
+        this.getEndLabel.string = FRIEND_TEXTS.buttons.getEnd;
         this.removeOneKeyButton.active = layout.showRemoveOneKey;
-        this.removeOneKeyLabel.string = FRIEND_BTN_REMOVE_ONE_KEY;
+        this.removeOneKeyLabel.string = FRIEND_TEXTS.buttons.removeOneKey;
         this.refreshButton.active = layout.showRefresh;
-        this.refreshLabel.string = FRIEND_BTN_REFRESH;
+        this.refreshLabel.string = FRIEND_TEXTS.buttons.refresh;
         this.applyListButton.active = layout.showApplyList;
-        this.applyListLabel.string = FRIEND_BTN_APPLY_LIST;
+        this.applyListLabel.string = FRIEND_TEXTS.buttons.applyList;
         this.applyListRedDot?.setRedDot(layout.showApplyList ? snapshot.applyRows.length : 0, RED_DOT_TYPE_NUMBER);
         this.searchButton.active = layout.showSearch;
         this.searchInput.node.active = layout.showSearch;
@@ -345,7 +316,7 @@ export class FriendPage extends PopupBase {
 
         // v2 标签行：标题随页签 / 删除模式，人数在删除模式让位给「已选择 N 人」
         this.tagTitleLabel.string = this.tagTitle();
-        this.tagCountLabel.string = formatText(FRIEND_TAG_COUNT_TEMPLATE, this.tagCount(snapshot));
+        this.tagCountLabel.string = formatText(FRIEND_TEXTS.templates.tagCount, this.tagCount(snapshot));
         this.tagCountLabel.node.active = !this.deleteMode;
         this.removeCountPill.active = layout.showRemoveCount;
 
@@ -354,10 +325,10 @@ export class FriendPage extends PopupBase {
 
     /** 标签行标题（删除模式下固定为「批量删除」）。 */
     private tagTitle(): string {
-        if (this.deleteMode && this.tab === FriendTab.List) return FRIEND_TAG_REMOVE;
-        if (this.tab === FriendTab.Add) return FRIEND_TAG_ADD;
-        if (this.tab === FriendTab.Black) return FRIEND_TAG_BLACK;
-        return FRIEND_TAG_LIST;
+        if (this.deleteMode && this.tab === FriendTab.List) return FRIEND_TEXTS.tags.remove;
+        if (this.tab === FriendTab.Add) return FRIEND_TEXTS.tags.add;
+        if (this.tab === FriendTab.Black) return FRIEND_TEXTS.tags.black;
+        return FRIEND_TEXTS.tags.list;
     }
 
     /** 标签后人数：与列表同源，不再单独请求。 */
@@ -377,7 +348,7 @@ export class FriendPage extends PopupBase {
                 continue;
             }
             tabs[index].node.active = true;
-            tabs[index].render(FRIEND_TAB_LABELS[index], index === this.tab, null, frames?.on ?? null);
+            tabs[index].render(FRIEND_TEXTS.tabLabels[index], index === this.tab, null, frames?.on ?? null);
         }
     }
 
@@ -445,26 +416,26 @@ export class FriendPage extends PopupBase {
     private async onRowAction(id: string): Promise<void> {
         if (this.busy) return;
         if (this.tab === FriendTab.Black) {
-            await this.runRequest(this.repo.blackRemove(id, this), FRIEND_TIP_REMOVE_BLACK_OK);
+            await this.runRequest(this.repo.blackRemove(id, this), FRIEND_TEXTS.tips.removeBlackOk);
             return;
         }
         if (this.tab === FriendTab.Add) {
-            await this.runRequest(this.repo.apply(id, this), FRIEND_TIP_APPLY_OK);
+            await this.runRequest(this.repo.apply(id, this), FRIEND_TEXTS.tips.applyOk);
             return;
         }
         // 好友列表：次数用完时只提示、不置灰。
         const left = this.snapshot?.leftSendTimes ?? 0;
         if (!canSendMore(left)) {
-            FW.showTip(FRIEND_TIP_SEND_MAX);
+            FW.showTip(FRIEND_TEXTS.tips.sendMax);
             return;
         }
-        await this.runRequest(this.repo.sendEnd(id, this), FRIEND_TIP_SEND_OK);
+        await this.runRequest(this.repo.sendEnd(id, this), FRIEND_TEXTS.tips.sendOk);
     }
 
     private onRowChat(id: string): void {
         const snapshot = this.snapshot;
         const isFriend = !!snapshot && snapshot.friendRows.some((row) => row.id === id);
-        FW.showTip(isFriend ? FRIEND_TIP_CHAT_MISSING : FRIEND_TIP_NOT_FRIEND);
+        FW.showTip(isFriend ? FRIEND_TEXTS.tips.chatMissing : FRIEND_TEXTS.tips.notFriend);
     }
 
     /**
@@ -479,7 +450,7 @@ export class FriendPage extends PopupBase {
         this.refreshCheckedRow(id);
 
         if (this.snapshot) {
-            this.removeCountLabel.string = formatText(FRIEND_REMOVE_SELECT_TEMPLATE, this.checked.size);
+            this.removeCountLabel.string = formatText(FRIEND_TEXTS.templates.removeSelect, this.checked.size);
         }
     }
 
@@ -523,16 +494,16 @@ export class FriendPage extends PopupBase {
     private async onSendOneKeyClick(): Promise<void> {
         const left = this.snapshot?.leftSendTimes ?? 0;
         if (!canSendMore(left)) {
-            FW.showTip(FRIEND_TIP_SEND_MAX);
+            FW.showTip(FRIEND_TEXTS.tips.sendMax);
             return;
         }
-        await this.runRequest(this.repo.sendEndOneKey(this), FRIEND_TIP_SEND_OK);
+        await this.runRequest(this.repo.sendEndOneKey(this), FRIEND_TEXTS.tips.sendOk);
     }
 
     private async onGetEndClick(): Promise<void> {
         const left = this.snapshot?.leftGetTimes ?? 0;
         if (left <= 0) {
-            FW.showTip(FRIEND_TIP_GET_MAX);
+            FW.showTip(FRIEND_TEXTS.tips.getMax);
             return;
         }
         // 子弹窗自己取数（它读的是同一份缓存）—— 关掉时 `onReveal` 会让本页重新取数。
@@ -541,10 +512,10 @@ export class FriendPage extends PopupBase {
 
     private async onRemoveOneKeyClick(): Promise<void> {
         if (this.checked.size === 0) {
-            FW.showTip(formatText(FRIEND_REMOVE_SELECT_TEMPLATE, 0));
+            FW.showTip(formatText(FRIEND_TEXTS.templates.removeSelect, 0));
             return;
         }
-        await this.runRequest(this.repo.remove(Array.from(this.checked), this), FRIEND_TIP_DELETE_OK);
+        await this.runRequest(this.repo.remove(Array.from(this.checked), this), FRIEND_TEXTS.tips.deleteOk);
         this.checked.clear();
     }
 
@@ -561,11 +532,11 @@ export class FriendPage extends PopupBase {
         if (!snapshot) return;
         const parsed = parseSearch(this.searchInput.string, snapshot.selfId, snapshot.selfName);
         if (parsed.kind === 'empty') {
-            FW.showTip(FRIEND_TIP_SEARCH_EMPTY);
+            FW.showTip(FRIEND_TEXTS.tips.searchEmpty);
             return;
         }
         if (parsed.kind === 'self') {
-            FW.showTip(FRIEND_TIP_CANT_SEARCH_SELF);
+            FW.showTip(FRIEND_TEXTS.tips.cantSearchSelf);
             return;
         }
         await this.requestSuggestList(this.repo.search(parsed, this));
@@ -576,12 +547,12 @@ export class FriendPage extends PopupBase {
         const result = await task;
         if (!this.alive) return;
         if (result !== 'ok') {
-            FW.showTip(result === 'offline' ? FRIEND_TIP_OFFLINE : FRIEND_TIP_REQUEST_FAILED);
+            FW.showTip(result === 'offline' ? FRIEND_TEXTS.tips.offline : FRIEND_TEXTS.tips.requestFailed);
             return;
         }
         await this.reload();
         if (!this.alive) return;
-        if ((this.snapshot?.suggestRows.length ?? 0) === 0) FW.showTip(FRIEND_TIP_REFRESH_EMPTY);
+        if ((this.snapshot?.suggestRows.length ?? 0) === 0) FW.showTip(FRIEND_TEXTS.tips.refreshEmpty);
     }
 
     private async onTabClick(index: number): Promise<void> {
@@ -603,14 +574,14 @@ export class FriendPage extends PopupBase {
     /** 选中页签底图 + 行主按钮三张底图；首次之后走缓存。 */
     private async loadStaticFrames(): Promise<void> {
         if (!this.tabFrames) {
-            const on = await loadArt(FRIEND_ART_TAB_ON, FRIEND_ART_TAB_ON_ROOT);
+            const on = await loadArt(FRIEND_ART.tabOn, FRIEND_ART.tabOnRoot);
             this.tabFrames = { on };
         }
         if (!this.rowButtonFrames) {
             const [gold, blue, mute] = await Promise.all([
-                loadArt(FRIEND_ART_BTN_GOLD, FRIEND_ART_BTN_GOLD_ROOT),
-                loadArt(FRIEND_ART_BTN_BLUE, FRIEND_ART_BTN_BLUE_ROOT),
-                loadArt(FRIEND_ART_BTN_DARK, FRIEND_ART_ROOT),
+                loadArt(FRIEND_ART.btnGold, FRIEND_ART.btnGoldRoot),
+                loadArt(FRIEND_ART.btnBlue, FRIEND_ART.btnBlueRoot),
+                loadArt(FRIEND_ART.btnDark, FRIEND_ART_ROOT),
             ]);
             this.rowButtonFrames = { gold, blue, mute };
         }
@@ -641,11 +612,11 @@ export class FriendPage extends PopupBase {
         if (!this.alive) return;
 
         if (result === 'offline') {
-            FW.showTip(FRIEND_TIP_OFFLINE);
+            FW.showTip(FRIEND_TEXTS.tips.offline);
             return;
         }
         if (result === 'failed') {
-            FW.showTip(FRIEND_TIP_REQUEST_FAILED);
+            FW.showTip(FRIEND_TEXTS.tips.requestFailed);
             return;
         }
         FW.showTip(okTip);

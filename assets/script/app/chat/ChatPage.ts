@@ -22,9 +22,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { CHAT_ART_ROOT } from '../ArtPaths';
 import {
-    CHAT_SHARED_TAB_OFF,
-    CHAT_SHARED_TAB_ON,
-    CHAT_SHARED_TAB_ROOT,
+    CHAT_ART,
     emojiArtName,
     emojiRichSrc,
 } from './ChatArt';
@@ -658,8 +656,8 @@ export class ChatPage extends PopupBase {
     private async loadStaticFrames(): Promise<void> {
         if (!this.tabFrames) {
             const [on, off] = await Promise.all([
-                loadArt(CHAT_SHARED_TAB_ON, CHAT_SHARED_TAB_ROOT),
-                loadArt(CHAT_SHARED_TAB_OFF, CHAT_SHARED_TAB_ROOT),
+                loadArt(CHAT_ART.tabOn, CHAT_ART.tabRoot),
+                loadArt(CHAT_ART.tabOff, CHAT_ART.tabRoot),
             ]);
             this.tabFrames = { on, off };
         }

@@ -18,8 +18,8 @@ const resourcePlan = readFileSync('assets/script/app/zcds/model/ZCGameResourcePl
 const hintOverlay = readFileSync('assets/script/app/zcds/view/ZCSpawnRegionHintOverlay.ts', 'utf8');
 const hintViewSource = readFileSync('assets/script/app/zcds/view/ZCSpawnRegionHintView.ts', 'utf8');
 const hintViewMeta = JSON.parse(readFileSync('assets/script/app/zcds/view/ZCSpawnRegionHintView.ts.meta', 'utf8')) as { uuid: string };
-const boardPrefab = JSON.parse(readFileSync(assetPath('ui/game/ZCGameBoard.prefab'), 'utf8')) as any[];
-const hintPrefab = JSON.parse(readFileSync('assets/bundles/battle/ui/game/SpawnRegionHint.prefab', 'utf8')) as any[];
+const boardPrefab = JSON.parse(readFileSync(assetPath('ui/ZCGameBoard.prefab'), 'utf8')) as any[];
+const hintPrefab = JSON.parse(readFileSync('assets/bundles/battle/ui/SpawnRegionHint.prefab', 'utf8')) as any[];
 
 const CID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function cidOf(uuid: string): string {
@@ -90,7 +90,7 @@ test('spawn region hints render in a dedicated non-interactive prefab overlay', 
     assert.doesNotMatch(overlayCode, /getChildByName\(/, '不再按字符串名找子节点，统一走 ZCSpawnRegionHintView @property');
     assert.doesNotMatch(overlayCode, /Graphics/, '气泡底由 prefab 的九宫格 Sprite 负责，不再有 Graphics 兜底');
     assert.match(hintViewSource, /class ZCSpawnRegionHintView/);
-    assert.match(resourcePlan, /spawnRegionHint:\s*'ui\/game\/SpawnRegionHint'/);
+    assert.match(resourcePlan, /spawnRegionHint:\s*'ui\/SpawnRegionHint'/);
     assert.doesNotMatch(hintOverlay, /BlockInputEvents|Button|TOUCH_START|TOUCH_END|\.on\(/);
 
     const hintRoot = hintPrefab.find((entry) => entry?.__type__ === 'cc.UITransform' && entry._contentSize?.width === 150);

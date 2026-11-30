@@ -201,6 +201,9 @@ test('⑤ 数据事实：表里 30271 仍是 melee、猎头者射程 500、美�
 
 const BOXER_EFFECT = 'units/projectiles/消灭学霸_普攻/消灭学霸_普攻';
 const BOXER_PREFAB = 'assets/bundles/battle/units/projectiles/消灭学霸_普攻/消灭学霸_普攻.prefab';
+/** 2026-11-26：用户口径「运动霸的能量光束用的应该是镭射飞龙的普攻特效」。*/
+const LASER_EFFECT = 'units/projectiles/镭射飞龙_普攻/镭射飞龙_普攻';
+const LASER_PREFAB = 'assets/bundles/battle/units/projectiles/镭射飞龙_普攻/镭射飞龙_普攻.prefab';
 
 /**
  * 运动霸：特效**没有朝向目标、现在是反的**（需求 2026-11-02）。
@@ -273,12 +276,20 @@ test('⑥ 运动霸普攻/能量光束：特效转身对着目标，但仍在原
     view.render(meleeEvent(100, 100, 220, 160, 'units/projectiles/普攻爆炸/普攻爆炸'), 0.1, undefined, 1);
     assert.equal(view.node.rotation.z, 0, '没登记的特效不许被顺手转向');
 
-    // ── 数据事实：这张图确实被两条行共用（转身对两边都成立）──
+    // ── 数据事实：这张图只服务运动霸普攻 ──
+    //  2026-11-26：用户口径「运动霸的能量光束用的应该是镭射飞龙的普攻特效」⇒
+    //  `30852 能量光束` 从这张图挪到 `镭射飞龙_普攻`，这里只剩普攻一行。
+    //  转角表不受影响：能量光束是 `area` 且 `from === to`（原地播），本来就取不到朝向。
     const skills = readPvpRows('pvpSkill');
     const users = skills
         .filter((row) => row.effectPrefabPath === BOXER_EFFECT)
         .map((row) => Number(row.skillId))
         .sort((a, b) => a - b);
-    assert.deepEqual(users, [30713, 30852], '普攻（melee）与能量光束（area）共用同一张图');
+    assert.deepEqual(users, [30713], '普攻独占这张图');
+    const laser = skills
+        .filter((row) => row.effectPrefabPath === LASER_EFFECT)
+        .map((row) => Number(row.skillId));
+    assert.ok(laser.includes(30852), '能量光束必须挂到镭射飞龙_普攻 上');
     assert.ok(readFileSync(join(ROOT, BOXER_PREFAB)).length > 0, '特效 prefab 要存在');
+    assert.ok(readFileSync(join(ROOT, LASER_PREFAB)).length > 0, '镭射飞龙_普攻 prefab 要存在');
 });

@@ -51,31 +51,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
-    LEAGUE_ART_AD_BAR,
-    LEAGUE_ART_AD_BAR_ALPHA,
-    LEAGUE_ART_AD_BAR_TINT,
-    LEAGUE_ART_AD_BTN,
-    LEAGUE_ART_AD_VIDEO,
-    LEAGUE_ART_BARGAIN_BANNER,
-    LEAGUE_ART_BARGAIN_BOARD,
-    LEAGUE_ART_BARGAIN_BTN,
-    LEAGUE_ART_BARGAIN_BUBBLE,
-    LEAGUE_ART_BARGAIN_CLOUD,
-    LEAGUE_ART_BARGAIN_STRIKE_COLOR,
-    LEAGUE_ART_DONATE_ITEM_BG,
-    LEAGUE_ART_LEVEL_ROW_BG,
-    LEAGUE_ART_POPUP_BOARD,
-    LEAGUE_ART_POPUP_CLOSE,
-    LEAGUE_ART_POPUP_TITLE_BG,
-    LEAGUE_ART_POPUP_TITLE_DECO,
-    LEAGUE_ART_SLICED,
-    LEAGUE_ART_STORE_BUY_BTN,
-    LEAGUE_ART_STORE_ROW_BG,
-    LEAGUE_ART_STORE_ROW_TITLE_BAR,
-    LEAGUE_ART_STORE_ROW_TITLE_BAR_ALPHA,
-    LEAGUE_RESOURCE_ICON_ART_ROOT,
-    LEAGUE_TINT_GRAY,
-    LEAGUE_TINT_NORMAL,
+    LEAGUE_HALL_ART,
+    LEAGUE_POPUP_ART,
+    LEAGUE_STORE_ART,
+    LEAGUE_TINT,
     leagueRewardIconRef,
     leagueSpriteType,
 } from '../assets/script/app/league/LeagueArt';
@@ -100,32 +79,7 @@ import {
     parseUnionDiscountRows,
     parseUnionShopRows,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_DISCOUNT_BUY_CONFIRM,
-    LEAGUE_DISCOUNT_BTN_BUY,
-    LEAGUE_DISCOUNT_BTN_SALE,
-    LEAGUE_DISCOUNT_COUNT_TEMPLATE,
-    LEAGUE_DISCOUNT_HINT,
-    LEAGUE_DISCOUNT_PAGES as TEXT_PAGES,
-    LEAGUE_DISCOUNT_ROW_ACTION,
-    LEAGUE_DISCOUNT_TIME_TEMPLATE,
-    LEAGUE_DONATE_COIN_PREFIX,
-    LEAGUE_DONATE_CONFIRM,
-    LEAGUE_DONATE_COUNT_PREFIX,
-    LEAGUE_DONATE_EXP_PREFIX,
-    LEAGUE_DONATE_FREE_LABEL,
-    LEAGUE_DONATE_SUCCESS,
-    LEAGUE_DONATE_TITLE,
-    LEAGUE_GOODS_COUNT_SEP,
-    LEAGUE_STORE_LIMIT_TEMPLATE,
-    LEAGUE_STORE_SOLD_OUT,
-    LEAGUE_STORE_TITLE,
-    LEAGUE_TIP_BUY_TIMES_LIMIT,
-    LEAGUE_TIP_DISCOUNT_DONE,
-    LEAGUE_TIP_DONATE_LIMIT,
-    LEAGUE_TIP_NOT_ENOUGH_TEMPLATE,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
 import { resolveRewardIconRef } from '../assets/script/app/common/RewardIcon';
 import { parseRolePropertyRows, ROLE_PROPERTY_ICON_ROOT_OVERRIDE } from '../assets/script/app/common/ResTypes';
 import { RESOURCE_ICON_ART_ROOT } from '../assets/script/app/ArtPaths';
@@ -164,67 +118,67 @@ const discountCols = (v: unknown[][]): { k: string[]; v: unknown[][] } => ({ k: 
 // ============================================================
 
 test('A1 两个弹窗标题与 FGUI `popBg` 的 title 逐字一致；砍价面板没有标题', () => {
-    assert.equal(LEAGUE_STORE_TITLE, '联盟商店');
-    assert.equal(LEAGUE_DONATE_TITLE, '联盟捐献');
+    assert.equal(LEAGUE_TEXTS.store.title, '联盟商店');
+    assert.equal(LEAGUE_TEXTS.donate.title, '联盟捐献');
     // 砍价面板整屏是内容、靠「点空白关闭」，既没有 popBg 也没有标题节点
     assert.ok(!strip(read(DISCOUNT_PAGE_TS)).includes('titleText'));
 });
 
 test('A2 商店：售罄提示取 `SOLD_OUT`(563)，限购模板用**半角**冒号', () => {
-    assert.equal(LEAGUE_STORE_SOLD_OUT, '已售罄');
-    assert.equal(LEAGUE_STORE_LIMIT_TEMPLATE, '{0}:{1}/{2}');
-    assert.equal(fillLeagueText(LEAGUE_STORE_LIMIT_TEMPLATE, '每周限购', 8, 10), '每周限购:8/10');
-    assert.ok(!LEAGUE_STORE_LIMIT_TEMPLATE.includes('：'), '全服 / 管理那几处用的是全角，两处故意不同');
+    assert.equal(LEAGUE_TEXTS.store.soldOut, '已售罄');
+    assert.equal(LEAGUE_TEXTS.store.limitTemplate, '{0}:{1}/{2}');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.store.limitTemplate, '每周限购', 8, 10), '每周限购:8/10');
+    assert.ok(!LEAGUE_TEXTS.store.limitTemplate.includes('：'), '全服 / 管理那几处用的是全角，两处故意不同');
 });
 
 test('A3 捐献：两条道具名走**语言表**前缀 + 半角 `*`，与 roleProperty 的 name 不同源', () => {
-    assert.equal(LEAGUE_DONATE_COIN_PREFIX, '联盟金币');
-    assert.equal(LEAGUE_DONATE_EXP_PREFIX, '联盟贡献');
-    assert.equal(LEAGUE_GOODS_COUNT_SEP, '*');
-    assert.equal(`${LEAGUE_DONATE_COIN_PREFIX}${LEAGUE_GOODS_COUNT_SEP}300`, '联盟金币*300');
-    assert.equal(`${LEAGUE_DONATE_EXP_PREFIX}${LEAGUE_GOODS_COUNT_SEP}10`, '联盟贡献*10');
+    assert.equal(LEAGUE_TEXTS.donate.coinPrefix, '联盟金币');
+    assert.equal(LEAGUE_TEXTS.donate.expPrefix, '联盟贡献');
+    assert.equal(LEAGUE_TEXTS.goodsCountSep, '*');
+    assert.equal(`${LEAGUE_TEXTS.donate.coinPrefix}${LEAGUE_TEXTS.goodsCountSep}300`, '联盟金币*300');
+    assert.equal(`${LEAGUE_TEXTS.donate.expPrefix}${LEAGUE_TEXTS.goodsCountSep}10`, '联盟贡献*10');
     // ⚠️ 剩余次数前缀**带全角冒号**（`REMAINING_DONATION_TIMES` 原文如此）—— 与 A2 的半角是两回事
-    assert.equal(LEAGUE_DONATE_COUNT_PREFIX, '剩余捐献次数：');
-    assert.ok(LEAGUE_DONATE_COUNT_PREFIX.endsWith('：'));
+    assert.equal(LEAGUE_TEXTS.donate.countPrefix, '剩余捐献次数：');
+    assert.ok(LEAGUE_TEXTS.donate.countPrefix.endsWith('：'));
 });
 
 test('A4 捐献：次数用完 / 免费按钮文案，以及确认框模板（老端硬编码 10 ⇒ 本端变活）', () => {
-    assert.equal(LEAGUE_TIP_DONATE_LIMIT, '今日捐献次数已用完');
-    assert.equal(LEAGUE_DONATE_FREE_LABEL, '免费');
-    assert.equal(LEAGUE_DONATE_CONFIRM, '是否花费{0}金币进行联盟捐献？');
+    assert.equal(LEAGUE_TEXTS.tip.donateLimit, '今日捐献次数已用完');
+    assert.equal(LEAGUE_TEXTS.donate.freeLabel, '免费');
+    assert.equal(LEAGUE_TEXTS.donate.confirm, '是否花费{0}金币进行联盟捐献？');
     assert.equal(
-        fillLeagueText(LEAGUE_DONATE_CONFIRM, 10),
+        fillLeagueText(LEAGUE_TEXTS.donate.confirm, 10),
         '是否花费10金币进行联盟捐献？',
         '填现网 donateCost=10 后与老端硬编码串逐字一致（这是「模板化没改变表现」的证据）',
     );
 });
 
 test('A5 砍价：三页页名、两颗按钮文案、行内静态「砍价」同字不同源', () => {
-    assert.deepEqual([...TEXT_PAGES], ['砍价', '购买', '已购买']);
-    assert.equal(LEAGUE_DISCOUNT_BTN_SALE, '砍价');
-    assert.equal(LEAGUE_DISCOUNT_BTN_BUY, '购买');
+    assert.deepEqual([...LEAGUE_TEXTS.discount.pages], ['砍价', '购买', '已购买']);
+    assert.equal(LEAGUE_TEXTS.discount.btnSale, '砍价');
+    assert.equal(LEAGUE_TEXTS.discount.btnBuy, '购买');
     // 行内 `n43` 是设计稿静态文本（老端 render 从没赋过值）⇒ 与按钮文案是两个独立常量
-    assert.equal(LEAGUE_DISCOUNT_ROW_ACTION, '砍价');
-    assert.ok(strip(read(DISCOUNT_ROW_TS)).includes('LEAGUE_DISCOUNT_ROW_ACTION'));
+    assert.equal(LEAGUE_TEXTS.discount.rowAction, '砍价');
+    assert.ok(strip(read(DISCOUNT_ROW_TS)).includes('LEAGUE_TEXTS.discount.rowAction'));
 });
 
 test('A6 砍价：提示与模板逐条对 mL.json（含「新端 mL.json 已无该 key」的那条）', () => {
-    assert.equal(LEAGUE_DISCOUNT_HINT, '每次砍价会随机获得金币和银币');
-    assert.equal(LEAGUE_DISCOUNT_TIME_TEMPLATE, '剩余时间：{0}');
-    assert.equal(LEAGUE_DISCOUNT_COUNT_TEMPLATE, '当前累计{0}人砍价');
-    assert.equal(fillLeagueText(LEAGUE_DISCOUNT_COUNT_TEMPLATE, 3), '当前累计3人砍价');
-    assert.equal(LEAGUE_TIP_BUY_TIMES_LIMIT, '购买次数已达上限');
-    assert.equal(LEAGUE_TIP_DISCOUNT_DONE, LEAGUE_TIP_BUY_TIMES_LIMIT, '「已购买」兜底借用同一句');
+    assert.equal(LEAGUE_TEXTS.discount.hint, '每次砍价会随机获得金币和银币');
+    assert.equal(LEAGUE_TEXTS.discount.timeTemplate, '剩余时间：{0}');
+    assert.equal(LEAGUE_TEXTS.discount.countTemplate, '当前累计{0}人砍价');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.discount.countTemplate, 3), '当前累计3人砍价');
+    assert.equal(LEAGUE_TEXTS.tip.buyTimesLimit, '购买次数已达上限');
+    assert.equal(LEAGUE_TEXTS.tip.discountDone, LEAGUE_TEXTS.tip.buyTimesLimit, '「已购买」兜底借用同一句');
     // 措辞里确实写的是「礼包」（原稿如此，不"顺手改对"）
-    assert.equal(LEAGUE_DISCOUNT_BUY_CONFIRM, '是否花费{0}金币购买该礼包？');
-    assert.ok(LEAGUE_DISCOUNT_BUY_CONFIRM.includes('礼包'));
-    assert.equal(fillLeagueText(LEAGUE_DISCOUNT_BUY_CONFIRM, 666), '是否花费666金币购买该礼包？');
+    assert.equal(LEAGUE_TEXTS.discount.buyConfirm, '是否花费{0}金币购买该礼包？');
+    assert.ok(LEAGUE_TEXTS.discount.buyConfirm.includes('礼包'));
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.discount.buyConfirm, 666), '是否花费666金币购买该礼包？');
 });
 
 test('A7 货币不足是**模板**（`{0}不足`），三个面板共用同一入口', () => {
-    assert.equal(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, '{0}不足');
-    assert.equal(fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, '金币'), '金币不足');
-    assert.equal(fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, ''), '不足',
+    assert.equal(LEAGUE_TEXTS.tip.notEnoughTemplate, '{0}不足');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, '金币'), '金币不足');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, ''), '不足',
         '表还没下来时退回空串 —— 不静默、也不编一个假名字');
 });
 
@@ -233,74 +187,74 @@ test('A7 货币不足是**模板**（`{0}不足`），三个面板共用同一�
 // ============================================================
 
 test('B1 商店行三件套是「同图别名」（将来单独换皮只改一处）', () => {
-    assert.equal(LEAGUE_ART_STORE_ROW_BG, LEAGUE_ART_LEVEL_ROW_BG);
-    assert.equal(LEAGUE_ART_STORE_ROW_BG, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_ART_STORE_ROW_TITLE_BAR, 'BB_img03');
-    assert.equal(LEAGUE_ART_STORE_ROW_TITLE_BAR_ALPHA, 128, 'FGUI `alpha="0.5"` ⇒ 量化到 128（0.5×255=127.5）');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_STORE_ROW_BG), 'frame_Zhikuang01 九宫格 38,28,76,56');
+    assert.equal(LEAGUE_STORE_ART.storeRowBg, LEAGUE_POPUP_ART.levelRowBg);
+    assert.equal(LEAGUE_STORE_ART.storeRowBg, 'frame_Zhikuang01');
+    assert.equal(LEAGUE_STORE_ART.storeRowTitleBar, 'BB_img03');
+    assert.equal(LEAGUE_STORE_ART.storeRowTitleBarAlpha, 128, 'FGUI `alpha="0.5"` ⇒ 量化到 128（0.5×255=127.5）');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.storeRowBg), 'frame_Zhikuang01 九宫格 38,28,76,56');
     // ⚠️ BB_img03（233×31 → 显示 488×32）**故意不进 SLICED**：它的 `scale9grid="58,0,116,31"`
     //    在垂直方向退化（top+bottom = 0+31 = 图高），P2 已按 SIMPLE 落地并写进
     //    `.workbuddy/memory`（LeagueInfo / LeagueLevelPreview / LeagueMgr 三处都是 `_type=0`）
     //    ⇒ 这里跟着既有口径，不单独"修"（改了会让三张已收口的 prefab 与测试对不上）。
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_STORE_ROW_TITLE_BAR));
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.storeRowTitleBar));
 });
 
 test('B2 商店的「购买」小按钮 = `TY_btn20`（SIMPLE），砍价两按钮 = `TY_btn21`（SLICED）', () => {
-    assert.equal(LEAGUE_ART_STORE_BUY_BTN, 'TY_btn20');
-    assert.equal(leagueSpriteType(LEAGUE_ART_STORE_BUY_BTN), 0, '包没标 scale9grid ⇒ SIMPLE');
-    assert.equal(LEAGUE_ART_BARGAIN_BTN, 'TY_btn21');
-    assert.equal(leagueSpriteType(LEAGUE_ART_BARGAIN_BTN), 1, 'scale9grid 56,19,112,38 ⇒ SLICED');
+    assert.equal(LEAGUE_STORE_ART.storeBuyBtn, 'TY_btn20');
+    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.storeBuyBtn), 0, '包没标 scale9grid ⇒ SIMPLE');
+    assert.equal(LEAGUE_STORE_ART.bargainBtn, 'TY_btn21');
+    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.bargainBtn), 1, 'scale9grid 56,19,112,38 ⇒ SLICED');
 });
 
 test('B3 广告按钮底 = `TY_btn10` 走 SIMPLE（垂直九宫格退化），小视频角标 = `img_video`', () => {
-    assert.equal(LEAGUE_ART_AD_BTN, 'TY_btn10');
-    assert.equal(leagueSpriteType(LEAGUE_ART_AD_BTN), 0,
+    assert.equal(LEAGUE_STORE_ART.adBtn, 'TY_btn10');
+    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.adBtn), 0,
         'top+bottom = 0+77 = 图高 ⇒ 垂直中缝为 0，硬拉会把顶边描边抻成暗带');
-    assert.equal(LEAGUE_ART_AD_VIDEO, 'img_video');
-    assert.equal(leagueSpriteType(LEAGUE_ART_AD_VIDEO), 0);
+    assert.equal(LEAGUE_STORE_ART.adVideo, 'img_video');
+    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.adVideo), 0);
 });
 
 test('B4 广告按钮上的浅色条 = 「纯白图 `white_jiao8` + 染色 #666666 + alpha 0.4」', () => {
-    assert.equal(LEAGUE_ART_AD_BAR, 'white_jiao8', '与创建页消耗项衬底同图');
-    assert.deepEqual([...LEAGUE_ART_AD_BAR_TINT], [0x66, 0x66, 0x66]);
-    assert.equal(LEAGUE_ART_AD_BAR_ALPHA, 0.4 * 255, 'FGUI `alpha="0.4"` ⇒ 102');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_AD_BAR), '13,9,0,6 —— FGUI 标了 scale9grid');
+    assert.equal(LEAGUE_STORE_ART.adBar, 'white_jiao8', '与创建页消耗项衬底同图');
+    assert.deepEqual([...LEAGUE_STORE_ART.adBarTint], [0x66, 0x66, 0x66]);
+    assert.equal(LEAGUE_STORE_ART.adBarAlpha, 0.4 * 255, 'FGUI `alpha="0.4"` ⇒ 102');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.adBar), '13,9,0,6 —— FGUI 标了 scale9grid');
 });
 
 test('B5 砍价大底板必须 SLICED；横幅 / 气泡 / 云按原生尺寸落 => SIMPLE', () => {
-    assert.equal(LEAGUE_ART_BARGAIN_BOARD, 'frame_Dikuang01');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_BARGAIN_BOARD), '105,124,190,344');
+    assert.equal(LEAGUE_STORE_ART.bargainBoard, 'frame_Dikuang01');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.bargainBoard), '105,124,190,344');
     // P4 只给集合 +1（`frame_Dikuang01`）：商店行底 `frame_Zhikuang01`、广告条 `white_jiao8`、
     // 砍价两按钮 `TY_btn21` 全是**复用已有成员** ⇒ 13 → 14。
     // P6 再 +4（北伐主板 / 内框 / 两块小底板 / 属性区羊皮纸）⇒ 14 → 18。
     // 绊线在 `league-hall.test.ts` B5 / `league-mgr-info.test.ts` B2。
-    assert.equal(LEAGUE_ART_SLICED.size, 18);
-    assert.equal(LEAGUE_ART_BARGAIN_BANNER, 'kjrw');
-    assert.equal(LEAGUE_ART_BARGAIN_BUBBLE, 'lm_kj__qipao', '⚠️ 文件名是两个下划线');
-    assert.ok(LEAGUE_ART_BARGAIN_BUBBLE.includes('__'));
-    assert.equal(LEAGUE_ART_BARGAIN_CLOUD, 'lm_kj_pic01');
-    for (const name of [LEAGUE_ART_BARGAIN_BANNER, LEAGUE_ART_BARGAIN_BUBBLE, LEAGUE_ART_BARGAIN_CLOUD]) {
+    assert.equal(LEAGUE_HALL_ART.sliced.size, 18);
+    assert.equal(LEAGUE_STORE_ART.bargainBanner, 'kjrw');
+    assert.equal(LEAGUE_STORE_ART.bargainBubble, 'lm_kj__qipao', '⚠️ 文件名是两个下划线');
+    assert.ok(LEAGUE_STORE_ART.bargainBubble.includes('__'));
+    assert.equal(LEAGUE_STORE_ART.bargainCloud, 'lm_kj_pic01');
+    for (const name of [LEAGUE_STORE_ART.bargainBanner, LEAGUE_STORE_ART.bargainBubble, LEAGUE_STORE_ART.bargainCloud]) {
         assert.equal(leagueSpriteType(name), 0, name);
     }
 });
 
 test('B6 砍价删除线取 `lineColor="#ffd84040"` 的 rgb（ARGB ⇒ d84040）', () => {
-    assert.deepEqual([...LEAGUE_ART_BARGAIN_STRIKE_COLOR], [0xd8, 0x40, 0x40]);
+    assert.deepEqual([...LEAGUE_STORE_ART.bargainStrikeColor], [0xd8, 0x40, 0x40]);
 });
 
 test('B7 捐献道具格底框 = `frame_Zhikuang01`（与商店行同图，但独立命名）', () => {
-    assert.equal(LEAGUE_ART_DONATE_ITEM_BG, 'frame_Zhikuang01');
+    assert.equal(LEAGUE_STORE_ART.donateItemBg, 'frame_Zhikuang01');
 });
 
 test('B8 置灰色板：正常全白 / 置灰压暗到 132，透明度不动', () => {
-    assert.deepEqual([...LEAGUE_TINT_NORMAL], [255, 255, 255, 255]);
-    assert.deepEqual([...LEAGUE_TINT_GRAY], [132, 132, 132, 255]);
-    assert.equal(LEAGUE_TINT_GRAY[3], 255, '只压暗 rgb，不动 a');
-    assert.notDeepEqual([...LEAGUE_TINT_NORMAL], [...LEAGUE_TINT_GRAY]);
+    assert.deepEqual([...LEAGUE_TINT.NORMAL], [255, 255, 255, 255]);
+    assert.deepEqual([...LEAGUE_TINT.GRAY], [132, 132, 132, 255]);
+    assert.equal(LEAGUE_TINT.GRAY[3], 255, '只压暗 rgb，不动 a');
+    assert.notDeepEqual([...LEAGUE_TINT.NORMAL], [...LEAGUE_TINT.GRAY]);
 });
 
 test('B9 `roleProperty` 那一支的图标目录 = `icons/resource`（FGUI 裸名，不是路径）', () => {
-    assert.equal(LEAGUE_RESOURCE_ICON_ART_ROOT, 'icons/resource');
+    assert.equal(LEAGUE_STORE_ART.resourceIconArtRoot, 'icons/resource');
 });
 
 test('B10 `leagueRewardIconRef` 两支分流：roleProperty(裸名) / item(路径直通) / 查不到 ⇒ null', () => {
@@ -309,7 +263,7 @@ test('B10 `leagueRewardIconRef` 两支分流：roleProperty(裸名) / item(路�
 
     const resource = leagueRewardIconRef(LEAGUE_UNION_COIN_RES_ID, items, resources);
     assert.equal(resource?.name, '图标_联盟银币');
-    assert.equal(resource?.root, LEAGUE_RESOURCE_ICON_ART_ROOT,
+    assert.equal(resource?.root, LEAGUE_STORE_ART.resourceIconArtRoot,
         '只查 item 表会「奖励格没图标且不报错」—— 两支分流才是全工程唯一入口');
 
     const item = leagueRewardIconRef(10302, items, resources);
@@ -686,7 +640,7 @@ test('E1 三页都不发「列表请求」：读缓存（老端靠 VO 推送刷�
 
 test('E2 商店的购买三分支：售罄 → 提示；不够 → `{货币名}不足`；够 → 发包', () => {
     const src = strip(read(STORE_PAGE_TS));
-    assert.ok(/soldOut[\s\S]{0,200}?FW\.showTip\(LEAGUE_STORE_SOLD_OUT\)/.test(src));
+    assert.ok(/soldOut[\s\S]{0,200}?FW\.showTip\(LEAGUE_TEXTS\.store\.soldOut\)/.test(src));
     assert.ok(/!view\.enough[\s\S]{0,200}?notEnoughTip/.test(src));
     assert.ok(src.includes("action: { kind: 'store', id: view.id }"));
     // ⚠️ 不存在二次确认（老端商店是直接发包）
@@ -754,7 +708,7 @@ test('E2d 捐献：响应 `ret` 为真 ⇒ 「捐献成功」提示 + 本地算�
         'requestDonate 必须消费响应（原来走 `this.send` 把响应整个丢掉 ⇒ 既无提示也无奖励窗）');
     assert.ok(/if \(!rsp\.ret\) return null;/.test(src), '只有 `ret` 为真才算成功');
     const controller = read('assets/script/app/league/LeagueDonateController.ts');
-    assert.ok(controller.includes("emitOutput({ kind: 'tip', text: LEAGUE_DONATE_SUCCESS })"), '控制器展示成功提示');
+    assert.ok(controller.includes("emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.donate.success })"), '控制器展示成功提示');
     assert.ok(controller.includes("emitOutput({ kind: 'reward', goods: result.rewards })"), '控制器展示返回奖励');
     assert.ok(src.includes('LEAGUE_UNION_COIN_RES_ID') && src.includes('LEAGUE_UNION_CONTRI_RES_ID'),
         '奖励两件 = 联盟金币(11) + 联盟贡献(13)');
@@ -768,8 +722,8 @@ test('E2d 捐献：响应 `ret` 为真 ⇒ 「捐献成功」提示 + 本地算�
         '不许再退回把响应丢掉的老写法');
 
     // 文案逐字对 `mL.json` id=507
-    assert.ok(read(TEXTS_TS).includes("export const LEAGUE_DONATE_SUCCESS = '捐献成功';"));
-    assert.equal(LEAGUE_DONATE_SUCCESS, '捐献成功');
+    assert.ok(read(TEXTS_TS).includes("success: '捐献成功',"));
+    assert.equal(LEAGUE_TEXTS.donate.success, '捐献成功');
 
     // ⚠️ 弹窗 / 提示由 Controller 展示一次；页面不许再弹一遍（避免双弹）
     assert.ok(!strip(read(DONATE_PAGE_TS)).includes('FW.ShowReward'), '页面不要自己再弹奖励窗');
@@ -801,8 +755,8 @@ test('E5 捐献：金币按钮三道关的顺序是「次数 → 钱 → 确认�
     // 三道关的编排真源迁到 Controller；确认框由会话响应输出事件接 CommonTips；按钮图标仍由 View 渲染。
     const src = strip(read(DONATE_CONTROLLER_TS));
     const view = strip(read(DONATE_PAGE_TS));
-    assert.ok(/!snapshot\.hasTimes[\s\S]{0,160}?LEAGUE_TIP_DONATE_LIMIT/.test(src));
-    assert.ok(/!snapshot\.enough[\s\S]{0,200}?LEAGUE_TIP_NOT_ENOUGH_TEMPLATE/.test(src));
+    assert.ok(/!snapshot\.hasTimes[\s\S]{0,160}?LEAGUE_TEXTS\.tip\.donateLimit/.test(src));
+    assert.ok(/!snapshot\.enough[\s\S]{0,200}?LEAGUE_TEXTS\.tip\.notEnoughTemplate/.test(src));
     assert.ok(/emitOutput\(\{ kind: 'confirm', content \}\)[\s\S]{0,260}?sendDonate\(false\)/.test(src), '确认后才发金币捐献');
     assert.ok(/CommonTips\.open/.test(strip(read(DONATE_COMPOSITION_TS))), '确认框端口必须真的接到 CommonTips');
     assert.ok(/LEAGUE_COIN_RES_ID/.test(view), '按钮图标取 coin(10)');
@@ -816,9 +770,9 @@ test('E6 捐献：免费按钮红点恒关（依赖未迁移的广告子系统�
 
 test('E7 砍价：购买三道关 + 确认框填**现价**，砍价发 `buy=false`', () => {
     const src = strip(read(DISCOUNT_PAGE_TS));
-    assert.ok(/!snapshot\.canBuy[\s\S]{0,160}?LEAGUE_TIP_BUY_TIMES_LIMIT/.test(src));
-    assert.ok(/!snapshot\.enough[\s\S]{0,200}?LEAGUE_TIP_NOT_ENOUGH_TEMPLATE/.test(src));
-    assert.ok(/LEAGUE_DISCOUNT_BUY_CONFIRM, view\.priceNow\)/.test(src), '⚠️ 填现价，不是原价');
+    assert.ok(/!snapshot\.canBuy[\s\S]{0,160}?LEAGUE_TEXTS\.tip\.buyTimesLimit/.test(src));
+    assert.ok(/!snapshot\.enough[\s\S]{0,200}?LEAGUE_TEXTS\.tip\.notEnoughTemplate/.test(src));
+    assert.ok(/LEAGUE_TEXTS\.discount\.buyConfirm, view\.priceNow\)/.test(src), '⚠️ 填现价，不是原价');
     assert.ok(src.includes('sendBargain(false)'), '「砍价」= RequestUnionBargain(false)');
     assert.ok(src.includes('sendBargain(true)'), '「购买」= RequestUnionBargain(true)');
     assert.ok(src.includes("action: { kind: 'bargain', buy }"));
@@ -830,7 +784,7 @@ test('E8 砍价：`状态` 三页 = 两颗按钮显隐 + 购买按钮置灰（�
     assert.ok(/buyButton\.active = page === LEAGUE_DISCOUNT_PAGE\.buy \|\| page === LEAGUE_DISCOUNT_PAGE\.bought/.test(src));
     assert.ok(/buyButtonBg\.color = page === LEAGUE_DISCOUNT_PAGE\.bought \? GRAY_TINT : NORMAL_TINT/.test(src));
     assert.ok(!src.includes('interactable'), 'FGUI 的 grayed 点得动 ⇒ 只染 color');
-    assert.ok(src.includes('new Color(...LEAGUE_TINT_GRAY)'), '色板必须建成 cc.Color（普通对象过不了类型）');
+    assert.ok(src.includes('new Color(...LEAGUE_TINT.GRAY)'), '色板必须建成 cc.Color（普通对象过不了类型）');
 });
 
 test('E9 砍价：红点走共用 `RedDot` 组件，判据 = canBargain；锚点是实例**根节点**', () => {
@@ -1329,54 +1283,54 @@ test('D7 视觉框逐条对 FGUI 原 XML（pos = 子中心 − 画布中心 (360
 
 test('D8 图 uuid + 九宫格 type 逐条（空图槽必须留空、由页面按 resId 填）', () => {
     const popup: SpriteRow[] = [
-        ['PopupBg', LEAGUE_ART_POPUP_BOARD],
-        ['TitleBg', LEAGUE_ART_POPUP_TITLE_BG],
-        ['TitleDeco', LEAGUE_ART_POPUP_TITLE_DECO],
-        ['CloseBtn', LEAGUE_ART_POPUP_CLOSE],
+        ['PopupBg', LEAGUE_POPUP_ART.popupBoard],
+        ['TitleBg', LEAGUE_POPUP_ART.popupTitleBg],
+        ['TitleDeco', LEAGUE_POPUP_ART.popupTitleDeco],
+        ['CloseBtn', LEAGUE_POPUP_ART.popupClose],
     ];
     assertSprites(store, [
         ...popup,
-        ['StoreListView/content/StoreRow', LEAGUE_ART_STORE_ROW_BG],
-        ['StoreListView/content/StoreRow/TitleBar', LEAGUE_ART_STORE_ROW_TITLE_BAR],
+        ['StoreListView/content/StoreRow', LEAGUE_STORE_ART.storeRowBg],
+        ['StoreListView/content/StoreRow/TitleBar', LEAGUE_STORE_ART.storeRowTitleBar],
         ['StoreListView/content/StoreRow/Reward', 'common_img_pzk_01'],
         ['StoreListView/content/StoreRow/Reward/Icon', null],
-        ['StoreListView/content/StoreRow/BuyBtn', LEAGUE_ART_STORE_BUY_BTN],
+        ['StoreListView/content/StoreRow/BuyBtn', LEAGUE_STORE_ART.storeBuyBtn],
         ['StoreListView/content/StoreRow/BuyBtn/PriceIcon', null],
     ], '商店');
 
     const adSprites = (n: string): SpriteRow[] => [
-        [`${n}/Bg`, LEAGUE_ART_AD_BTN],
-        [`${n}/FreeBar`, LEAGUE_ART_AD_BAR],
-        [`${n}/FreeVideo`, LEAGUE_ART_AD_VIDEO],
+        [`${n}/Bg`, LEAGUE_STORE_ART.adBtn],
+        [`${n}/FreeBar`, LEAGUE_STORE_ART.adBar],
+        [`${n}/FreeVideo`, LEAGUE_STORE_ART.adVideo],
         [`${n}/CostIcon`, null],
     ];
     assertSprites(donate, [
         ...popup,
-        ['ItemCoin/ItemBg', LEAGUE_ART_DONATE_ITEM_BG],
+        ['ItemCoin/ItemBg', LEAGUE_STORE_ART.donateItemBg],
         ['ItemCoin/Reward', 'common_img_pzk_01'],
         ['ItemCoin/Reward/Icon', null],
-        ['ItemExp/ItemBg', LEAGUE_ART_DONATE_ITEM_BG],
+        ['ItemExp/ItemBg', LEAGUE_STORE_ART.donateItemBg],
         ['ItemExp/Reward', 'common_img_pzk_01'],
         ['ItemExp/Reward/Icon', null],
         ...adSprites('BtnFree'), ...adSprites('BtnBuy'),
     ], '捐献');
 
     assertSprites(discount, [
-        ['Banner', LEAGUE_ART_BARGAIN_BANNER],
-        ['Board', LEAGUE_ART_BARGAIN_BOARD],
-        ['Bubble', LEAGUE_ART_BARGAIN_BUBBLE],
+        ['Banner', LEAGUE_STORE_ART.bargainBanner],
+        ['Board', LEAGUE_STORE_ART.bargainBoard],
+        ['Bubble', LEAGUE_STORE_ART.bargainBubble],
         ['RewardB', 'common_img_pzk_01'],
         ['RewardB/Icon', null],
-        ['Cloud', LEAGUE_ART_BARGAIN_CLOUD],
+        ['Cloud', LEAGUE_STORE_ART.bargainCloud],
         ['PriceIcon', null],
-        ['BtnSale/Bg', LEAGUE_ART_BARGAIN_BTN],
-        ['BtnBuy/Bg', LEAGUE_ART_BARGAIN_BTN],
+        ['BtnSale/Bg', LEAGUE_STORE_ART.bargainBtn],
+        ['BtnBuy/Bg', LEAGUE_STORE_ART.bargainBtn],
         ['RewardA', 'common_img_pzk_01'],
         ['RewardA/Icon', null],
         ['DiscountListView/content/DiscountRow/Icon', null],
     ], '砍价');
     // 两颗按钮底**同图**（`TY_btn21`，九宫格 56,19,112,38）
-    assert.equal(LEAGUE_ART_BARGAIN_BTN, 'TY_btn21');
+    assert.equal(LEAGUE_STORE_ART.bargainBtn, 'TY_btn21');
 });
 
 test('D9 Label 文案 / 字号 / 颜色 / 对齐 / 描边逐条对 FGUI', () => {
@@ -1384,7 +1338,7 @@ test('D9 Label 文案 / 字号 / 颜色 / 对齐 / 描边逐条对 FGUI', () => 
         p: 'Title', text, size: 30, color: [255, 246, 196], align: 1, vAlign: 1, outline: 3,
     }];
     assertLabels(store, [
-        ...title(LEAGUE_STORE_TITLE),
+        ...title(LEAGUE_TEXTS.store.title),
         { p: 'StoreListView/content/StoreRow/Name', text: '联盟商店', size: 26, color: [231, 217, 190], align: 1, vAlign: 1, outline: 2 },
         { p: 'StoreListView/content/StoreRow/Reward/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
         { p: 'StoreListView/content/StoreRow/Count', text: '每日限购:10/10', size: 18, color: [42, 35, 51], align: 2, vAlign: 0 },
@@ -1392,12 +1346,12 @@ test('D9 Label 文案 / 字号 / 颜色 / 对齐 / 描边逐条对 FGUI', () => 
     ], '商店');
 
     const adLabels = (n: string): LabelRow[] => [
-        { p: `${n}/FreeLabel`, text: LEAGUE_DONATE_FREE_LABEL, size: 28, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
+        { p: `${n}/FreeLabel`, text: LEAGUE_TEXTS.donate.freeLabel, size: 28, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
         // `labCost` **没写 align ⇒ 左对齐**（数字靠左、图标在左，不能"顺手居中"）
         { p: `${n}/CostLabel`, text: '999', size: 34, color: [252, 240, 214], align: 0, vAlign: 1, outline: 2 },
     ];
     assertLabels(donate, [
-        ...title(LEAGUE_DONATE_TITLE),
+        ...title(LEAGUE_TEXTS.donate.title),
         { p: 'ItemCoin/Reward/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
         // ⚠️ `labName` 无 color ⇒ 默认**黑**
         { p: 'ItemCoin/Name', text: '联盟贡献*10', size: 20, color: [0, 0, 0], align: 1, vAlign: 1 },
@@ -1409,17 +1363,17 @@ test('D9 Label 文案 / 字号 / 颜色 / 对齐 / 描边逐条对 FGUI', () => 
 
     const row = 'DiscountListView/content/DiscountRow';
     assertLabels(discount, [
-        { p: 'BtnSale/Label', text: LEAGUE_DISCOUNT_BTN_SALE, size: 42, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        { p: 'BtnBuy/Label', text: LEAGUE_DISCOUNT_BTN_BUY, size: 42, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
+        { p: 'BtnSale/Label', text: LEAGUE_TEXTS.discount.btnSale, size: 42, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
+        { p: 'BtnBuy/Label', text: LEAGUE_TEXTS.discount.btnBuy, size: 42, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
         { p: 'RewardA/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
         { p: 'RewardB/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
         { p: 'LabEndTime', text: '结束时间:13:12:21', size: 26, color: [255, 255, 255], align: 1, vAlign: 1, outline: 2 },
-        { p: 'Hint', text: LEAGUE_DISCOUNT_HINT, size: 26, color: [255, 235, 165], align: 1, vAlign: 1, outline: 3 },
+        { p: 'Hint', text: LEAGUE_TEXTS.discount.hint, size: 26, color: [255, 235, 165], align: 1, vAlign: 1, outline: 3 },
         { p: 'LabUserCount', text: '当前累计3人完成砍价', size: 26, color: [255, 235, 165], align: 1, vAlign: 1, outline: 2 },
         // 行内三条全是 24px `#3a240d`、左对齐、无描边、非 bold
         { p: `${row}/Who`, text: '阿萨德', size: 24, color: [58, 36, 13], align: 0, vAlign: 1 },
         { p: `${row}/Price`, text: '36', size: 24, color: [58, 36, 13], align: 0, vAlign: 1 },
-        { p: `${row}/Action`, text: LEAGUE_DISCOUNT_ROW_ACTION, size: 24, color: [58, 36, 13], align: 0, vAlign: 1 },
+        { p: `${row}/Action`, text: LEAGUE_TEXTS.discount.rowAction, size: 24, color: [58, 36, 13], align: 0, vAlign: 1 },
         { p: 'LabPrice', text: '1000', size: 34, color: [216, 64, 64], align: 0, vAlign: 1, outline: 3 },
         { p: 'LabPriceNow', text: '666', size: 30, color: [255, 242, 170], align: 1, vAlign: 1, outline: 3 },
     ], '砍价');

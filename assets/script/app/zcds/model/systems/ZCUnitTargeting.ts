@@ -180,6 +180,35 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         if (previous !== unit.targetUnitId) delete unit.chase;
     }
 
+    acquireCaptainTarget(unit: ZCUnitState, radius: number, allowHatred: boolean): void {
+        const canAttackAir = this.context.effectiveDefinition(unit).canAttackAir;
+        const hatred = allowHatred && unit.hatredUnitId !== null && this.context.targeting.now <= unit.hatredUntil
+            ? this.context.units.get(unit.hatredUnitId) : undefined;
+        if (hatred && this.canCaptainTarget(unit, hatred, canAttackAir)) {
+            unit.targetUnitId = hatred.id;
+            return;
+        }
+        const position = this.context.unitPosition(unit, this.selfPosition);
+        let bestDistance = radius * radius;
+        let bestId = null;
+        for (const candidate of this.context.targeting.units) {
+            if (!this.canCaptainTarget(unit, candidate, canAttackAir)) continue;
+            const target = this.context.unitPosition(candidate, this.candidatePosition);
+            const distance = (target.x - position.x) ** 2 + (target.y - position.y) ** 2;
+            if (distance < bestDistance || (distance === bestDistance && (bestId === null || candidate.id < bestId))) {
+                bestDistance = distance;
+                bestId = candidate.id;
+            }
+        }
+        unit.targetUnitId = bestId;
+    }
+
+    private canCaptainTarget(unit: ZCUnitState, candidate: ZCUnitState, canAttackAir: boolean): boolean {
+        return candidate.owner !== unit.owner && candidate.hp > 0 && candidate.battleState !== 'dead'
+            && !unit.disengagedUnitIds?.includes(candidate.id)
+            && (canAttackAir || !this.context.baseDefinition(candidate.unitId).flying);
+    }
+
     /** 波次出怪可打断建筑锁定；已有单位目标仍沿用原来的锁敌规则。*/
     refreshPriorityTarget(unit: ZCUnitState): boolean {
         const preferUnits = this.context.targeting.preferUnitTargets ? this.context.targeting.preferUnitTargets(unit) : false;

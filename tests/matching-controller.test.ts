@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MatchingModel, type IMatchingViewState } from '../assets/script/app/matching/MatchingModel';
-import { MATCHING_EVENTS, type IMatchingLeave } from '../assets/script/app/matching/MatchTypes';
+import { LOCAL_PLAYER, MATCHING_EVENTS, type IMatchingLeave } from '../assets/script/app/matching/MatchTypes';
 import { BATTLE_START_SETTLED, normalizeBattleStart } from '../assets/script/app/battle/BattleStartModel';
-import { LOCAL_PLAYER } from '../assets/script/app/matching/MatchPool';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import type { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { createControllerContext } from './helpers/controller-context';

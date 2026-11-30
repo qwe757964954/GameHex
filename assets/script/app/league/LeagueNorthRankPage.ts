@@ -58,12 +58,7 @@ import {
 } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import type { ILeagueNorthRankRowView, LeagueNorthRankTab } from './LeagueTable';
-import {
-    LEAGUE_NORTH_RANK_AWARD_TIP,
-    LEAGUE_NORTH_TAB_PROGRESS,
-    LEAGUE_NORTH_TAB_RANK,
-    LEAGUE_TIP_FAILED,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -145,10 +140,10 @@ export class LeagueNorthRankPage extends PopupBase {
         this.rankList.renderItemFn = (node, index) => this.renderRow(node, index);
         this.tabRankRef.onTabClick = () => void this.onTabClick('rank');
         this.tabProgressRef.onTabClick = () => void this.onTabClick('progress');
-        this.awardTip.string = LEAGUE_NORTH_RANK_AWARD_TIP;
+        this.awardTip.string = LEAGUE_TEXTS.north.rankAwardTip;
         // 页签文案由图里的静态文字兜底，这里再写一遍（改文案表时不用回 prefab 改）
-        this.tabRankRef.setTitle(LEAGUE_NORTH_TAB_RANK);
-        this.tabProgressRef.setTitle(LEAGUE_NORTH_TAB_PROGRESS);
+        this.tabRankRef.setTitle(LEAGUE_TEXTS.north.tabRank);
+        this.tabProgressRef.setTitle(LEAGUE_TEXTS.north.tabProgress);
         this.applyTabPage();
     }
 
@@ -233,7 +228,7 @@ export class LeagueNorthRankPage extends PopupBase {
             this.rows = snapshot.rows.slice();
             this.presentMyRank(snapshot.myRow);
         } else {
-            FW.showTip(LEAGUE_TIP_FAILED);
+            FW.showTip(LEAGUE_TEXTS.tip.failed);
         }
 
         this.refreshList();

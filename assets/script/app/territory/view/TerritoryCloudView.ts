@@ -128,7 +128,10 @@ interface ITerritoryCloudDissolveTrack {
  * 章节地图的未解锁云表现层。
  *
  * 云覆盖的是格位而不是格子节点：未揭示格不绘制地皮，云挂在自己的图层按坐标摆放。
- * 层序上云位于格层之上、站点层之下；不遮挡地块靠 CloudKeepOut 的反向遮罩实现。
+ * 层序（2026-11-27 定）：**白云 → 影子 → 地块（建筑和装饰都在地块层）→ UI 独立一层**。
+ * 也就是云层整组压在建筑 / 装饰之上、价格层之下（见 `attach` 的 `insertBefore`），
+ * 不再"云在建筑背后"——那样读不出云浮在地面上。
+ * 不遮挡已解锁地块靠 CloudKeepOut 的反向遮罩实现。
  * 影子统一放在全局影子层，保证任何云体都不会压住其他云的影子。
  * 消散时节点移入 CloudDissolveLayer，该层自带排除自身的遮罩，避免第一帧就被擦掉。
  * 待机不换帧，仅使用一张静止云体；解锁按四段过渡：整朵膨胀、裂壳、碎块炸开上飘、淡出。
@@ -368,16 +371,26 @@ export class TerritoryCloudView {
     private readonly syncSeen = new Set<number>();
 
     /**
-     * 在**格子层的父节点**里建四层，并插到格子层的后两位（= 格子之上、站点层之下，见类注释）。
+     * 在**格子层的父节点**里建四层。
+     *
+     * 兄弟序落点（2026-11-27 改）：
+     * - 给了 {@link insertBefore} ⇒ 插在它**前面**（= 建筑 / 装饰层之上、价格层之下）；
+     * - 没给 ⇒ 退回老的「格子层后一位」。
      *
      * @param hexLayer `TerritoryMapView.gridLayer` —— 只从它身上取父节点 / layer / 兄弟序，
      * 云不会成为它的子节点。
+     * @param insertBefore 云层（含影子层）必须排在它之前的那一层。用户 11-27 定的层序是
+     *   **白云 → 影子 → 地块（建筑和装饰都在地块层）→ UI 独立一层** ⇒ 传的是价格层
+     *   （`StationCaptionLayer`）：建筑 / 装饰都压在云下面，价格与编号气泡留在云上面。
      */
-    attach(hexLayer: Node): void {
+    attach(hexLayer: Node, insertBefore?: Node | null): void {
         if (this.keepOut?.isValid) return;
         const parent = hexLayer?.parent;
         if (!parent?.isValid) return;
-        const sibling = hexLayer.getSiblingIndex() + 1;
+        // 只在**同父**时才认这个锚点：跨父的兄弟下标是另一套坐标系，用了会把云层整层挪丢。
+        const sibling = insertBefore && insertBefore.isValid && insertBefore.parent === parent
+            ? insertBefore.getSiblingIndex()
+            : hexLayer.getSiblingIndex() + 1;
 
         // ① 挡云遮罩（`CloudLayer` 的父节点）。
         const keepOut = this.createLayerNode(TERRITORY_CLOUD_KEEP_OUT_NODE, parent, hexLayer.layer, sibling);
@@ -422,7 +435,7 @@ export class TerritoryCloudView {
         const layer = this.createLayerNode(TERRITORY_CLOUD_LAYER_NODE, keepOut, hexLayer.layer, 2);
         this.layer = layer;
 
-        // ③ 消散层 —— 插在遮罩**之后**（遮罩之上、站点层之下）。
+        // ③ 消散层 —— 插在遮罩**之后**（遮罩之上、价格层之下，与云层同属"云"这一组）。
         // 别写成 `parent.children.length`：那会跑到 `GainLayer` 之上，把飘字压住。
         const dissolve = this.createLayerNode(TERRITORY_CLOUD_DISSOLVE_NODE, parent, hexLayer.layer, sibling + 1);
         const dissolveMask = dissolve.addComponent(Mask);

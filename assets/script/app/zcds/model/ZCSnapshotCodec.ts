@@ -1,6 +1,7 @@
 import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
+import { isCaptainAnchor } from './systems/ZCCaptainSystem';
 import { ZCEconomySystem } from './systems/ZCEconomySystem';
-import { ZCCardType } from './ZCCombatCatalog';
+import { ZC_CAPTAIN_UNIT_ID, ZCCardType } from './ZCCombatCatalog';
 import type { DeepReadonly, OwnerNumberRecord, ZCHexState, ZCSnapshot, ZCUnitState } from './ZCGameTypes';
 import {
     ZCBuildingType, ZCCombatFloatTextKind, ZCCombatTargetKind,
@@ -182,7 +183,7 @@ export class ZCSnapshotCodec {
         check(oneOf(Object.values(ZCGameStatus), data.status), 'status');
         check(typeof data.resultReason === 'string', 'resultReason');
         check(record(data.spawnClocks) && Object.entries(data.spawnClocks).every(([key, clock]) => (
-            /^(?:(?:mine|barracks|tower|hq):)?[0-9]+$/.test(key)
+            /^(?:(?:mine|barracks|tower|hq|captain):)?[0-9]+$/.test(key)
             && Number(key.split(':').pop()) < config.map.hexes.length && nonnegative(clock)
         )), 'spawnClocks');
         for (const key of ['drawCursor', 'allRandomNonGoldDraws']) {
@@ -291,6 +292,7 @@ export class ZCSnapshotCodec {
             }
         });
         const ids = new Set<number>();
+        const livingCaptainOwners = new Set<string>();
         const definitions = new Set(config.units.map((unit) => unit.unitId));
         if (!Array.isArray(data.units)) errors.push('units');
         else data.units.forEach((unit: unknown, index: number) => {
@@ -321,6 +323,18 @@ export class ZCSnapshotCodec {
                     check(nonnegative(flight.startedAt) && flight.startedAt <= data.elapsedSeconds, `${path}.portalFlight.startedAt`);
                 }
             }
+            check(optional(unit.captain, v => typeof v === 'boolean'), `${path}.captain`);
+            check(!unit.captain || unit.unitId === ZC_CAPTAIN_UNIT_ID, `${path}.captain.unitId`);
+            if (unit.captain === true && unit.hp > 0 && unit.battleState !== 'dead') {
+                check(!livingCaptainOwners.has(unit.owner), `${path}.captain.owner`);
+                livingCaptainOwners.add(unit.owner);
+            }
+            check(optional(unit.captainPhase, v => oneOf(['patrol', 'combat', 'return'], v)), `${path}.captainPhase`);
+            check(optional(unit.captainAnchorHexId, reference), `${path}.captainAnchorHexId`);
+            for (const key of ['captainPatrolX', 'captainPatrolY']) {
+                check(optional(unit[key], v => typeof v === 'number' && Number.isFinite(v)), `${path}.${key}`);
+            }
+            check(optional(unit.captainPatrolWaitUntil, nonnegative), `${path}.captainPatrolWaitUntil`);
             check(optional(unit.neutralReinforcement, v => typeof v === 'boolean'), `${path}.neutralReinforcement`);
             if (unit.inheritedStats !== undefined) {
                 check(record(unit.inheritedStats), `${path}.inheritedStats`);
@@ -613,6 +627,9 @@ export class ZCSnapshotCodec {
             check(optional(zone.contactDamage, nonnegative), `${path}.contactDamage`);
             check(optional(zone.expirePrefabPath, v => v === null || typeof v === 'string'), `${path}.expirePrefabPath`);
             check(optional(zone.expireFxSeconds, nonnegative), `${path}.expireFxSeconds`);
+            //  散场爆炸的独立尺寸倍率（2026-11-27 第 60 批 鹿神守护「大小匹配小鹿模型」）：
+            //  不进快照的话，读档回来这只鹿炸得比原来大一圈（回落到常驻的 `effectScale`）。
+            check(optional(zone.expireEffectScale, v => nonnegative(v) && (v as number) > 0), `${path}.expireEffectScale`);
             check(optional(zone.visualDelaySeconds, nonnegative), `${path}.visualDelaySeconds`);
             check(optional(zone.waveMaxTargets, v => integer(v) && (v as number) >= 0), `${path}.waveMaxTargets`);
             //  2026-11-11 矩形判定（磁电菇「磁电冲击」101604）：两条半边长，都是正数世界 px。
@@ -620,6 +637,8 @@ export class ZCSnapshotCodec {
             check(optional(zone.rectHalfHeight, nonnegative), `${path}.rectHalfHeight`);
             //  2026-11-11 磁电冲击：区域朝向（度，可负）+ 表现竖直抬升（屏上 px）。
             check(optional(zone.angleDegrees, Number.isFinite), `${path}.angleDegrees`);
+            //  左右镜像（2026-11-27 第 60 批 鹿神守护「面朝目标方向」）：布尔，缺省不翻。
+            check(optional(zone.facingLeft, v => typeof v === 'boolean'), `${path}.facingLeft`);
             check(optional(zone.visualLiftPx, nonnegative), `${path}.visualLiftPx`);
             //  2026-11-18 第 17 批「穿甲爆矢」101704：投掷段的剩余飞行秒数 / 是否只炸被踩响的
             //  那一下 / 是否已经踩响。三条都会改变「这片区域还飞不飞、到期炸不炸」，
@@ -731,6 +750,14 @@ export class ZCSnapshotCodec {
             );
             if (!data.battleState) data.battleState = 'target';
             if (!Number.isFinite(data.stateTime)) data.stateTime = 0;
+            if (unit.captain) {
+                unit.captainPhase ??= 'patrol';
+                if (unit.captainAnchorHexId != null && !isCaptainAnchor(state.hexes[unit.captainAnchorHexId], unit.owner)) {
+                    unit.captainAnchorHexId = null;
+                    delete unit.captainPatrolX;
+                    delete unit.captainPatrolY;
+                }
+            }
             if (data.targetUnitId === undefined) data.targetUnitId = null;
             if (data.targetWallHexId === undefined) data.targetWallHexId = null;
             if (data.targetBuildingHexId === undefined) data.targetBuildingHexId = null;

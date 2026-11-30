@@ -129,7 +129,7 @@ function loadPopup() {
                 '/RoleTable': { getGemChange },
                 '/RoleRepository': { roleRepository: repository },
                 '/RoleGemSocketTile': { RoleGemSocketTile: class {} },
-                '/RoleGemReplacePanel': { RoleGemReplacePanel: { open: async () => undefined } },
+                '/RoleGemReplacePanel': { RoleGemReplacePanel: class {} },
             },
         },
     );
@@ -150,18 +150,19 @@ function loadPopup() {
         lockIconSprite: sprite(),
         btnOn: { node: node(), interactable: true },
         btnOnLabel: label(),
-        replacePanel: { ...node(), parent: { active: false } } as any,
-        replaceListRoot: node(),
-        replaceMask: node(),
-        replaceButtons: [],
-        replaceLabels: [],
+        replaceRoot: node(),
+        replaceMask: { node: node() },
+        replacePanel: {
+            closeButton: { node: node() },
+            confirmButton: { node: node() },
+            clear: () => undefined,
+        },
         currentGemId: '',
         currentGem: null,
         currentGrowth: null,
         currentPartName: '通用',
         currentSkillName: '',
         currentSockets: [],
-        replaceSockets: [],
         downBusy: false,
         refreshRevision: 0,
     });
@@ -171,9 +172,11 @@ function loadPopup() {
 test('宝石详情：点别的孔位先切详情，再点当前孔位才进卸下确认', async () => {
     const { popup, opens, tiles, sockets } = loadPopup();
 
+    popup.onInit();
     await popup.onOpen({ gemId: 'A' });
+    assert.equal(popup.replaceRoot.active, false);
     assert.equal(popup.currentGemId, 'A');
-    assert.equal(popup.subLabel.string, '数量：2');
+    assert.equal(popup.subLabel.string, '数量:2');
     assert.equal(popup.btnOnLabel.string, '镶嵌');
     assert.equal(popup.btnOn.interactable, true);
     assert.equal(tiles[0].viewed, 'A');
@@ -181,7 +184,7 @@ test('宝石详情：点别的孔位先切详情，再点当前孔位才进卸�
     popup.onSocketClick(sockets[0]);
     await tick();
     assert.equal(popup.currentGemId, 'B', '点非当前查看的孔位应切成查看对象');
-    assert.equal(popup.subLabel.string, '数量：1');
+    assert.equal(popup.subLabel.string, '数量:1');
     assert.equal(popup.btnOnLabel.string, '已镶嵌');
     assert.equal(popup.btnOn.interactable, false);
     assert.equal(tiles[0].viewed, 'B');

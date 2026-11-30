@@ -8,7 +8,7 @@ import { ScopedAssetCache } from '../assets/script/core/asset/ScopedAssetCache';
 
 function fixture(compileResult?: boolean) {
     class Prefab {}
-    const paths = ['ui/game/ZCGameHUD', 'units/own/model', 'units/projectiles/effect'];
+    const paths = ['ui/ZCGameHUD', 'units/own/model', 'units/projectiles/effect'];
     const downloads: string[] = [];
     const requests: string[] = [], completions: (() => void)[] = [];
     let active = 0, peak = 0;
@@ -17,6 +17,7 @@ function fixture(compileResult?: boolean) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, Date, setTimeout, clearTimeout, require(name: string) {
         if (name === 'cc') return { Prefab };
+        if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
         if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath: () => 'battle' };
@@ -40,9 +41,9 @@ test('登录无战斗解析，显示主界面后单通道解析外壳/模型，�
     const f = fixture(); t.after(() => f.service.clear()); await f.service.prepare(); assert.equal(f.requests.length, 0);
     const task = f.service.warmup(); await flush();
     try {
-        assert.deepEqual(f.requests, ['ui/game/ZCGameHUD']);
+        assert.deepEqual(f.requests, ['ui/ZCGameHUD']);
         f.complete(); await flush();
-        assert.deepEqual(f.requests, ['ui/game/ZCGameHUD', 'units/own/model']);
+        assert.deepEqual(f.requests, ['ui/ZCGameHUD', 'units/own/model']);
         assert.equal(f.peak, 1);
     } finally { f.service.pauseWarmup(); f.complete(); await task; f.service.clear(); }
 });
@@ -68,7 +69,7 @@ test('跨暂停恢复仍只一项解析在途，完成项直接给正式战斗�
     f.service.pauseWarmup(); f.complete(); await Promise.all([old, resumed]);
     const scope = new ResourceScope('formal-battle');
     const count = f.requests.length;
-    await f.service.reusableAssets.load('ui/game/ZCGameHUD', f.Prefab, { scope, bundle: 'battle' });
+    await f.service.reusableAssets.load('ui/ZCGameHUD', f.Prefab, { scope, bundle: 'battle' });
     assert.equal(f.requests.length, count, '正式开战复用已解析资源');
     scope.dispose();
 });
@@ -85,7 +86,7 @@ test('核心外壳在现有缓存内由会话持有，暂停和 TTL 后仍可复
     assert.equal(f.service.reusableAssets.stats.entries, 1, '仅核心会话租约保留');
     const scope = new ResourceScope('battle');
     const count = f.requests.length;
-    await f.service.reusableAssets.load('ui/game/ZCGameHUD', f.Prefab, { scope, bundle: 'battle' });
+    await f.service.reusableAssets.load('ui/ZCGameHUD', f.Prefab, { scope, bundle: 'battle' });
     assert.equal(f.requests.length, count); scope.dispose();
     f.service.clear(); assert.equal(f.service.reusableAssets.stats.entries, 0);
 });

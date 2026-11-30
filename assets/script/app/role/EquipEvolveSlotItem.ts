@@ -37,7 +37,7 @@ export class EquipEvolveSlotItem extends Component {
 
     setRedDot(on: boolean): void {
         this.redDotOn = on;
-        if (this.redDot) this.redDot.setRedDot(on);
+        this.redDot.setRedDot(on);
     }
 
     setData(iconSf: SpriteFrame | null, isSelected: boolean, hasRedDot: boolean, level = 0, rank = 0): void {
@@ -48,13 +48,10 @@ export class EquipEvolveSlotItem extends Component {
         } else {
             this.iconSprite.node.active = false;
         }
-        if (this.selectedFrame) {
-            this.selectedFrame.active = isSelected;
-        }
+        this.selectedFrame.active = isSelected;
         this.setRedDot(hasRedDot);
-        const levelBadge = this.levelLabel.node.parent;
-        if (levelBadge) levelBadge.active = level > 0;
-        else this.levelLabel.node.active = level > 0;
+        // 等级徽章底图就是等级文字的父节点，收起父节点即可整体隐藏（prefab 6 槽结构一致）。
+        this.levelLabel.node.parent.active = level > 0;
         this.levelLabel.string = `${level}级`;
         this.rankLabel.node.active = rank > 0;
         this.rankLabel.string = `Lv.${rank}`;

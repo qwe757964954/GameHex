@@ -5,6 +5,7 @@
  * 是列表降级提示，不是占位符。
  */
 import { formatPlaceholders } from '../../core/text/Placeholder';
+import { COMMON_TEXTS } from '../common/CommonTexts';
 
 export const GIFT_TEXTS = {
     /** 商品行按钮：免费。 */
@@ -14,7 +15,7 @@ export const GIFT_TEXTS = {
     /** 离线提示。 */
     offline: '网络未连接，请稍后再试',
     /** 通用失败。 */
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
     /** 购买成功。 */
     buyOk: '购买成功',
     /** 限购模板，`{0}` = 已购次数，`{1}` = 上限。 */
@@ -28,7 +29,7 @@ export const GIFT_TEXTS = {
     currency: '幻灵玉',
     /** 灵玉直冲页尚未接入支付时的提示。 */
     payMissing: '支付功能尚未接入',
-};
+} as const;
 
 /**
  * 「累计充值 / 每日充值」两页的文案。
@@ -56,7 +57,7 @@ export const RECHARGE_TEXTS = {
     /** 宝箱下方的进度文本（老端 `detail.curProcess + "/" + ref.rechargeProcess`）。 */
     progressText: '{0}/{1}',
     /** 按钮：领取。 */
-    btnClaim: '领取',
+    btnClaim: COMMON_TEXTS.claim,
     /** 按钮：前往（未达成，老端跳商店）。 */
     btnGoto: '前往',
     /** 已领取的文案（老端档位行是 controller 页，共用一处文案）。 */
@@ -79,7 +80,7 @@ export const RECHARGE_TEXTS = {
      * 也不假装成功**，明确给一条提示（规则：不静默失败）。
      */
     gotoMissing: '充值入口尚未接入',
-};
+} as const;
 
 /** 按 `{0}` / `{1}` 占位符填参数；缺参数的位置原样保留，与历史礼包文案一致。 */
 export function formatText(template: string, ...args: readonly (string | number)[]): string {

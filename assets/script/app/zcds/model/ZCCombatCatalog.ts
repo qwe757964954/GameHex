@@ -7,6 +7,9 @@ import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 /** 单位标识 = pvpCard.json 卡行 unitId 列。一律以表 id 为准，客户端不自带兵种命名。*/
 export type ZCUnitId = string;
 
+/** pvpCard 的独立主角行，同时是战场单位 ID。*/
+export const ZC_CAPTAIN_UNIT_ID = '1001';
+
 /**
  * 技能强化（大招）触发方式，值域与 pvpSkillBinding.trigger 一致。
  * 两种节拍都要能配：每 N 次普攻 / 每 X 秒。
@@ -114,6 +117,7 @@ export interface ZCAttackProfile {
 
 export interface ZCUnitDefinition {
     unitId: ZCUnitId;
+    captain?: true;
     name: string;
     maxHp: number;
     attack: number;
@@ -249,23 +253,27 @@ export interface ZCDeckCard {
     /** 本卡兵种的 resources 预制体路径；阵容上阵预览与对局使用同一资产。*/
     unitPrefabPath?: string;
     /**
-     * 本卡兵种美术的等比缩放（`pvpCard` / `monsterCard` 的 `prefabSize`；表里留空 ⇒ 1）。
+     * 本卡兵种美术的等比缩放（`pvpCard` / `monsterCard` 的 `prefabSize`）。表内必填：
+     * 非兵种卡（主城 / 金矿 / 塔 / 墙）统一填 1，兵种卡按实际美术填。
      *
      * 只给表现层的预览用：阵容页站台按它体现「这张卡的兵有多大」，否则所有兵种都被
      * 归一到同一个高度、看不出体型差。对局里同一个系数由 `ZCUnitView.applyVisualSize`
      * 乘在美术节点上 —— 两边同源（同一列），别在预览这边另立一套数值。
     */
-    prefabSize?: number;
+    prefabSize: number;
     traits?: ZCCardTraits;
-    buildSeconds?: number;
-    cycleSeconds?: number;
-    /** 建筑耐久基础值，与 unitId 指向的兵种血量无关。*/
-    baseHp?: number;
-    cycleBaseValue?: number;
-    /** 每品级追加的建筑耐久。*/
-    cyclePerTierValue?: number;
-    /** 建筑每次产金数量（固定值，不随品级变）。*/
-    buildDigGoldNum?: number;
+    /** 建造倒计时（秒）；0 = 立即建成。表内必填。*/
+    buildSeconds: number;
+    /** 产兵 / 产金 / 攻击周期（秒）；由表列派生，表内必填。*/
+    cycleSeconds: number;
+    /** 建筑耐久基础值，与 unitId 指向的兵种血量无关。表内必填。*/
+    baseHp: number;
+    /** 每次产出的基础数量；无产出语义的卡填 0。表内必填。*/
+    cycleBaseValue: number;
+    /** 每品级追加的建筑耐久；无建筑语义的卡填 0。表内必填。*/
+    cyclePerTierValue: number;
+    /** 建筑每次产金数量（固定值，不随品级变）；无产金语义的卡填 0。表内必填。*/
+    buildDigGoldNum: number;
     /**
      * 卡牌头像，值是 icon.json 图标名（不是资源名）。
      * 包名决定目录（兵种头像 cardHead / 玩家头像 head），用 HeadArt.loadHeadIconFrame 加载。
@@ -282,9 +290,9 @@ export interface ZCDeckCard {
      *
      * 编号与后端 `CmdPvpHeroSkillInfo.id` / 技能升级请求体的 `skillId` 同一套，
      * 技能名与各档解锁等级在 `armySkillLevelUp`（见 `card/CardSkillList`）。
-     * 留空 = 这张卡没有技能（主城 / 金矿），不是"还没加载"。
+     * 空数组 = 这张卡没有技能（主城 / 金矿），不是"还没加载"；表内必填。
     */
-    skillIds?: readonly number[];
+    skillIds: readonly number[];
 }
 
 export function getPlayerDeck(): readonly ZCDeckCard[] {
@@ -293,6 +301,19 @@ export function getPlayerDeck(): readonly ZCDeckCard[] {
 
 export function getEnemyDeck(): readonly ZCDeckCard[] {
     return ZC_RUNTIME_CONFIG.snapshot.enemyDeck ?? [];
+}
+
+const EMPTY_MINE_INCOMES: Readonly<Record<string, Readonly<Record<string, number>>>> = {};
+
+/**
+ * 金矿每级产金：卡 id → 等级（字符串）→ `digGoldNum`（`mineLevelUp` 编译产物）。
+ *
+ * 对局里等级由服务端按席位下发（`ownerBuildingLevels[owner].mine`），
+ * 所以这张表要跟着 `ZCMatchConfig` 冻结进本局，不能在对局中读全局快照。
+ * 未加载 / 表缺失 ⇒ 空对象，调用方回落卡表 `pvpCard.buildDigGoldNum`。
+ */
+export function getZCMineIncomes(): Readonly<Record<string, Readonly<Record<string, number>>>> {
+    return ZC_RUNTIME_CONFIG.snapshot.mineIncomes ?? EMPTY_MINE_INCOMES;
 }
 
 /**

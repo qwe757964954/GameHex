@@ -73,6 +73,9 @@ function buildProvider(): { provider: { loadLineupSlot: (c: ZCDeckCard, a: ICard
         //  原样回吐路径：断言直接看「拿到哪张图」，不必再反解 SpriteFrame。
         './CardLineupIcons': { loadCardDetailArt: async () => null, loadIconByArtPath: async (path: string) => path },
         './CardLineupTypes': lineupTypes,
+        // 无 headIcon 的建筑卡会先试建筑图；本用例的卡没写类型，给空映射保持原有语义。
+        '../zcds/model/ZCCombatCatalog': { cardTypeToBuilding: () => null },
+        '../ArtPaths': { BUILDING_ART_ROOT: 'image/buildings', spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame` },
     });
     return { provider: new mod.CardArtProvider(), art: cardArtConfig };
 }

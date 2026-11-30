@@ -17,6 +17,7 @@ export interface IZCDamageResolutionContext extends Pick<IZCModelServices, 'stat
     readonly rules?: Readonly<ZCRuntimeRules>;
     /** 闪避随机源；仅目标 `dodgePct > 0` 时调用，缺省视为无闪避。*/
     readonly random?: () => number;
+    onCaptainDeath?(unit: ZCUnitState): void;
 }
 
 export interface IZCDamageResult {
@@ -151,6 +152,7 @@ export class ZCDamageResolutionSystem {
         target.progress = 0;
         target.deathRemoveAt = state.elapsedSeconds + DEATH_SECONDS;
         context.units.markDead(target);
+        if (target.captain) context.onCaptainDeath?.(target);
         ZCCombatSystem.switchState(target, 'dead');
     }
 

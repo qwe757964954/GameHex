@@ -22,16 +22,8 @@ import type { FriendRequestResult, IFriendRepository, IFriendSnapshot } from './
 import { FriendApplyRow } from './FriendApplyRow';
 import { buildFriendRowView, FriendTab, IFriendRowView } from './FriendTable';
 import {
-    FRIEND_APPLY_EMPTY,
-    FRIEND_BTN_AGREE_ONE_KEY,
-    FRIEND_BTN_REFUSE_ONE_KEY,
     FRIEND_ROW_TEXTS,
-    FRIEND_TIP_AGREE_OK,
-    FRIEND_TIP_AGREE_ONE_KEY_OK,
-    FRIEND_TIP_OFFLINE,
-    FRIEND_TIP_REFUSE_OK,
-    FRIEND_TIP_REFUSE_ONE_KEY_OK,
-    FRIEND_TIP_REQUEST_FAILED,
+    FRIEND_TEXTS,
 } from './FriendTexts';
 
 const { ccclass, property } = _decorator;
@@ -129,9 +121,9 @@ export class FriendApplyPage extends PopupBase {
         // 只切按钮 / 空态文案，不动 list 节点本身的 active（原因见文件头）。
         this.refuseOneKeyButton.active = hasData;
         this.agreeOneKeyButton.active = hasData;
-        this.refuseOneKeyLabel.string = FRIEND_BTN_REFUSE_ONE_KEY;
-        this.agreeOneKeyLabel.string = FRIEND_BTN_AGREE_ONE_KEY;
-        this.emptyLabel.string = FRIEND_APPLY_EMPTY;
+        this.refuseOneKeyLabel.string = FRIEND_TEXTS.buttons.refuseOneKey;
+        this.agreeOneKeyLabel.string = FRIEND_TEXTS.buttons.agreeOneKey;
+        this.emptyLabel.string = FRIEND_TEXTS.applyEmpty;
         this.emptyLabel.node.active = !hasData;
 
         const views: IFriendRowView[] = [];
@@ -190,20 +182,20 @@ export class FriendApplyPage extends PopupBase {
 
     /** 同意某人（老端 `按钮_添加` → `requetAdd`）。 */
     private async onAgree(id: string): Promise<void> {
-        await this.runRequest(this.repo.agree(id, this), FRIEND_TIP_AGREE_OK);
+        await this.runRequest(this.repo.agree(id, this), FRIEND_TEXTS.tips.agreeOk);
     }
 
     /** 拒绝某人（老端 `按钮_拒绝` → `requetRefuse`）。 */
     private async onReject(id: string): Promise<void> {
-        await this.runRequest(this.repo.refuse(id, this), FRIEND_TIP_REFUSE_OK);
+        await this.runRequest(this.repo.refuse(id, this), FRIEND_TEXTS.tips.refuseOk);
     }
 
     private async onAgreeOneKeyClick(): Promise<void> {
-        await this.runRequest(this.repo.agreeOneKey(this), FRIEND_TIP_AGREE_ONE_KEY_OK);
+        await this.runRequest(this.repo.agreeOneKey(this), FRIEND_TEXTS.tips.agreeOneKeyOk);
     }
 
     private async onRefuseOneKeyClick(): Promise<void> {
-        await this.runRequest(this.repo.refuseOneKey(this), FRIEND_TIP_REFUSE_ONE_KEY_OK);
+        await this.runRequest(this.repo.refuseOneKey(this), FRIEND_TEXTS.tips.refuseOneKeyOk);
     }
 
     // ============================================================
@@ -229,11 +221,11 @@ export class FriendApplyPage extends PopupBase {
         if (!this.alive) return;
 
         if (result === 'offline') {
-            FW.showTip(FRIEND_TIP_OFFLINE);
+            FW.showTip(FRIEND_TEXTS.tips.offline);
             return;
         }
         if (result === 'failed') {
-            FW.showTip(FRIEND_TIP_REQUEST_FAILED);
+            FW.showTip(FRIEND_TEXTS.tips.requestFailed);
             return;
         }
         FW.showTip(okTip);

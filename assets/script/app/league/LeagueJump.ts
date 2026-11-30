@@ -13,7 +13,7 @@ import { HangPage } from '../hang/HangPage';
 import { LayerActivityPage } from '../activity/LayerActivityPage';
 import { LeagueStorePage } from './LeagueStorePage';
 import { LeagueDonatePage } from './LeagueDonatePage';
-import { LEAGUE_TASK_GOTO_MISSING } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 /**
  * 老端 `JUMP_TYPE` 枚举里本端**已经能开**的目标（其余一律兜底提示）。
@@ -39,5 +39,5 @@ export function gotoLeagueTask(goto: number): void {
         open();
         return;
     }
-    FW.showTip(LEAGUE_TASK_GOTO_MISSING);
+    FW.showTip(LEAGUE_TEXTS.task.gotoMissing);
 }

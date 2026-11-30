@@ -54,7 +54,7 @@ export type StoreRequestResult = INetRequestStatus;
 
 import { ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 
-import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
 const TABLE_GEM_BOX = 'gemBox';
 const TABLE_GOLD_SHOP = 'goldShop';
 const TABLE_RESOURCE_SHOP = 'resourceShop';

@@ -1,4 +1,4 @@
-﻿import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { loadBattleComposition } from './helpers/battle-composition';
 import { loadMatchIcons } from './helpers/sprite-frame-cache';
@@ -44,7 +44,7 @@ const SELF_ROLE_ID = '10001';
 const SELF_AVATAR_ID = '70002';
 const prepared = {
     hudPrefab: { name: 'hud' },
-    baseMatchConfig: { map: {}, enemyDeck: [] },
+    baseMatchConfig: { map: {}, enemyDeck: [], units: [] },
 } as unknown as IZCGamePreparedResources;
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 
@@ -124,7 +124,7 @@ test('换轮后旧开战回包晚到，新匹配只渲染本轮结果', async ()
     await flush();
 });
 
-function procedures() {
+function procedures(loadTips: () => Promise<readonly string[]> = async () => []) {
     const loads: Array<ReturnType<typeof deferred<IZCGamePreparedResources>>> = [];
     const scopes: ResourceScope[] = [];
     const options: any[] = [];
@@ -201,7 +201,7 @@ function procedures() {
         '../../framework/FW': { FW: { showTip: (message: string) => tips.push(message) } },
         '../model/ZCGameResourcePlan': resourcePlan,
         '../model/ZCVisualResourcePlan': { buildZCVisualResourcePlan },
-        cc: { Prefab: class {}, Node: class {}, SpriteFrame: class {}, Vec3: { ZERO: {} }, director: { getDeltaTime: () => 1 / 60 }, view: { getVisibleSize: () => ({ width: 750, height: 1334 }) }, instantiate: () => ({ isValid: true, setParent() { bus.emit('ui:view-lifecycle', { phase: 'ready' }, page); }, setPosition() {}, getComponent: () => page, destroy: () => destroyed++ }) },
+        cc: { Prefab: class {}, Node: class {}, SpriteFrame: class {}, Vec3: { ZERO: {} }, director: { getDeltaTime: () => 1 / 60 }, view: { getVisibleSize: () => ({ width: 750, height: 1334 }) }, instantiate: () => ({ isValid: true, setParent() {}, setPosition() {}, getComponent: () => page, destroy: () => destroyed++ }) },
         '../../core/runtime/GameRoute': { GameRoute: { Battle: 'battle', Main: 'main' } },
         '../../framework/procedure/ProcedureBase': { ProcedureBase: Base },
         // 用真模块（ArtPaths 不 import cc，Node 里能直接读），免得根目录改名后这里静默变 undefined
@@ -287,13 +287,7 @@ function procedures() {
                 return data;
             },
         },
-        '../matching/MatchPool': {
-            LOCAL_PLAYER: {},
-            // 本地对手池要带上段位/神器名：它们是"服务端没给 / 表里查不到"时的兜底值，
-            // 替身只给 name 就验不出「保留兜底而不是清空」这条口径。
-            pickLocalOpponent: () => ({ name: 'enemy', power: 1, rank: '本地段位', artifactName: '本地神器' }),
-        },
-        '../matching/MatchTipsConfig': { loadMatchTips: async () => [] },
+        '../matching/MatchTipsConfig': { loadMatchTips: loadTips },
         // `ProcedureMatching` 会直接读神器/CmdRole 推送缓存（r268 起），两处都有 try/catch 兜着，
         // 但**模块本身**必须在白名单里 —— 缺了会在沙箱 require 阶段就 `Unexpected dependency`
         // 抛掉，整个文件的所有用例一起红（这正是"新增 import 不补依赖"那个坑）。
@@ -371,7 +365,6 @@ function procedures() {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports: compositionExports, console: { error() {}, warn() {} }, require(name: string) {
         if (name.endsWith('/ControllerBase')) return { ControllerBase };
-        if (name.endsWith('/ViewLifecycle')) return { VIEW_LIFECYCLE: 'ui:view-lifecycle' };
         if (name.endsWith('/EventMgr')) return { EventMgr: { instance: bus } };
         if (name.endsWith('/MatchingController')) return { MatchingController };
         if (name.endsWith('/MatchingModel')) return { MatchingModel };
@@ -418,6 +411,7 @@ test('匹配开始即加载，对局等待同一 Promise，界面退出后战斗
     );
     fixture.matching._adoptResourceScope(matchingScope);
     fixture.matching.onEnter({ battleType: BattleStartModel.ZC_BATTLE_TYPE_CHAPTER, battleParams: ['2'] });
+    assert.throws(() => fixture.matching.onEnter(), /MatchingRoot 没有可挂载的预加载资源/);
     assert.equal(fixture.identityReads, 1, '头像预热和匹配模型使用同一份本机身份');
     assert.equal(fixture.options.length, 1);
     await flush();
@@ -440,7 +434,20 @@ test('匹配开始即加载，对局等待同一 Promise，界面退出后战斗
 });
 
 test('等待战斗资源期间取消导航，流程立即释放未移交资源且匹配离开幂等', async () => {
-    const fixture = procedures();
+    const tips = deferred<readonly string[]>();
+    const fixture = procedures(() => tips.promise);
+    const matchingContext = { resources: new ResourceScope('cancelled-matching'), cancelled: false };
+    const pendingMatching = fixture.matching.onPreload(undefined, matchingContext);
+    await flush();
+    matchingContext.cancelled = true;
+    matchingContext.resources.dispose();
+    fixture.matching.onPreloadCancelled();
+    tips.resolve([]);
+    await pendingMatching;
+    assert.equal(fixture.identityReads, 0, '配表阶段取消后不读取身份');
+    assert.deepEqual(fixture.iconRequests, [], '配表阶段取消后不再预热头像');
+    assert.throws(() => fixture.matching.onEnter(), /匹配流程尚未预加载/);
+
     await fixture.matching.onPreload(undefined, { resources: new ResourceScope('matching'), cancelled: false });
     fixture.matching.onEnter();
     await fixture.options[0].awaitReady();
@@ -739,22 +746,21 @@ test('PVE 本地局首帧只加载单位模型与首屏 Prefab，特效与序列
     await flush();
     // 单位模型与首屏外壳同批并行，不等待外壳先完成。
     assert.ok(paths.includes('visual/unit'));
-    assert.ok(paths.includes('ui/game/ZCGameBoard'), '棋盘图层容器与首屏 Prefab 同批并行加载');
-    assert.ok(paths.includes('ui/game/ZCGameCardReveal'));
-    assert.ok(paths.includes('ui/game/ZCGameDecor'), '装饰条目 prefab 与首屏 Prefab 同批并行加载');
-    assert.ok(paths.includes('ui/game/ZCGameLegendBanner'), '传说卡横幅与首屏 Prefab 同批并行加载');
+    assert.ok(paths.includes('ui/ZCGameBoard'), '棋盘图层容器与首屏 Prefab 同批并行加载');
+    assert.ok(paths.includes('ui/ZCGameCardReveal'));
+    assert.ok(paths.includes('ui/ZCGameDecor'), '装饰条目 prefab 与首屏 Prefab 同批并行加载');
+    assert.ok(paths.includes('ui/ZCGameLegendBanner'), '传说卡横幅与首屏 Prefab 同批并行加载');
     // 无 battle 时 hasBossPanel 恒为 true，首领面板槽位随首屏装配。
-    assert.ok(paths.includes('ui/game/ZCBossPanel'));
+    assert.ok(paths.includes('ui/ZCBossPanel'));
     // 神器图标与首屏资源同批并行加载（png 走 SpriteFrame 子资源，路径带 /spriteFrame）。
     assert.ok(paths.includes('image/artifact/霜封冰刃/spriteFrame'));
     // 弹道、公共特效、序列帧与装饰全部移出首帧，由 loadDeferredArt 首帧后补齐。
     assert.ok(!paths.includes('visual/effect'), '弹道特效不进首帧');
     assert.ok(!paths.some(p => p.startsWith('units/effects/')), '出生/死亡/建筑摧毁/受击特效不进首帧');
     assert.ok(!paths.some(p => p.includes('image/effects/')), '序列帧不进首帧');
-    // 13 个外壳、单位模型、2 个 shader、神器和金币图标、3 张怪物聚焦图。
-    assert.equal(paths.length, 21);
+    // 13 个外壳、单位模型、2 个 shader、神器和金币图标。
+    assert.equal(paths.length, 18);
     assert.ok(!paths.includes('image/gameui/whh/spriteFrame'), '固定主城不用选点图');
-    assert.ok(paths.includes(ArtPaths.spriteFramePath(ArtPaths.SPAWN_REGION_ART_ROOT, 'frame_01')), '固定主城仍需怪物聚焦图');
     shell.resolve({});
     const result = await ready;
     assert.equal(result.unitVisualPrefabs.size, 1);

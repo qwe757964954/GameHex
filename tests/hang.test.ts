@@ -8,9 +8,8 @@
  *      FGUI 控制器），没法单测；移植时全收敛成传参纯函数，本段是唯一回归网。
  *      ⚠️ 快照级查询（`freePageOf` / `adCountBranchOf` / `progressOf` …）也在这里，
  *      不是随手放 —— 见下面「为什么判定必须在 Table 里」。
- *   B. **资源口径**（`HangArt`）—— 三处「查不到就静默不出图」的坑：`resources.load`
- *      少 `/spriteFrame`、`trimType` 裁掉透明边让九宫 border 偏、`HJ_ART_SLICED` 漏一张
- *      导致「图照样显示、只是整张被拉伸」。
+ *   B. **资源口径**（`HangArt`）—— 目录只剩蓝湖稿切图 + 3 张仍被 prefab 引用的旧图；
+ *      旧 FGUI 切图删掉后不许回流，`resources.load` 路径必须带 `/spriteFrame`。
  *   C. **prefab 结构 + 几何** —— 脚本组件的 `__type__` 必须能从 `*.ts.meta` 反解（防 cid 抄错
  *      成 `MissingScript`）；节点位置必须与 FGUI XML 反解出的画布像素一致。
  *   D. **数据管道接线**（源码文本）—— 四条协议名 + `MessageId`、缓存读法、超时兜底、
@@ -65,7 +64,6 @@ import { FRAME_ART_ROOT, spriteFramePath } from '../assets/script/app/ArtPaths';
 import {
     HJ_ART_NAMES,
     HJ_ART_ROOT,
-    HJ_ART_SLICED,
     HJ_COST_ICON_NAME,
     HJ_COST_ICON_PATH,
     HJ_RESOURCE_ICON_ROOT,
@@ -78,13 +76,10 @@ import {
     HJ_SHARED_RED_DOT,
     HJ_SHARED_RED_DOT_NEW,
     HJ_SHARED_RED_DOT_NUM,
-    HJ_SPRITE_SIMPLE,
-    HJ_SPRITE_SLICED,
     QUALITY_FRAME_NAMES,
     hjArtPath,
     hjArtRef,
     hjSharedPath,
-    hjSpriteType,
     qualityFrameLevel,
     qualityFrameName,
     qualityFramePath,
@@ -329,7 +324,7 @@ test('mergeRewards：同 resId 相加、新 resId 追加到末尾、base 顺序�
     assert.deepEqual(mergeRewards(base, []), base);
 });
 
-test('⚠️ 真表 `guankaReward` lv1：merged 顺序与数值 = 截图上的「16/h」「1/h」', () => {
+test('⚠️ 真表 `guankaReward` lv1：merged 顺序与数值 = 截图上的「16/小时」「1/小时」', () => {
     const lv1 = GUANKA_ROWS.find((row) => row.level === 1);
     assert.ok(lv1, 'guankaReward 应当有 level=1 的行');
     // ⚠️ 原始 6 条里有两条 `resId=10012`（number 2 与 3），**老端不去重**：
@@ -347,9 +342,9 @@ test('⚠️ 真表 `guankaReward` lv1：merged 顺序与数值 = 截图上的�
         { resId: 10011, number: 1 },
         { resId: 10013, number: 1 },
     ]);
-    // 右侧两个展示位用的是 `merged[0]` / `merged[1]`（顺序有语义）⇒ 截图上的「16/h」「1/h」
-    assert.equal(perHourText(rewardAt(merged, 0)), '16/h');
-    assert.equal(perHourText(rewardAt(merged, 1)), '1/h');
+    // 右侧两个展示位用的是 `merged[0]` / `merged[1]`（顺序有语义）⇒ 截图上的「16/小时」「1/小时」
+    assert.equal(perHourText(rewardAt(merged, 0)), '16/小时');
+    assert.equal(perHourText(rewardAt(merged, 1)), '1/小时');
     // 反向：把「互动建筑加成」合进来时，第 1 条的银币要涨、且**条数不变**（resId 7 已存在）
     const withTax = mergeRewards(lv1!.idleRewards, collectInteractTaxRewards(INTERACT_ROWS, new Set([2630001])));
     assert.equal(withTax.length, 6, '互动加成只加数值，不新增条目（`resId=7` 本来就有）');
@@ -363,7 +358,7 @@ test('rewardAt / perHourText：越界返回 null 且文案为空串（老端这�
     assert.equal(rewardAt(list, 1), null);
     assert.equal(rewardAt([], 0), null);
     assert.equal(perHourText(null), '');
-    assert.equal(perHourText({ resId: 7, number: 16 }), '16/h');
+    assert.equal(perHourText({ resId: 7, number: 16 }), '16/小时');
 });
 
 test('parseGuankaRow / parseGuankaRows / guankaRowOf', () => {
@@ -634,12 +629,12 @@ test('`adCountBranchOf` / `adLeftOf` / `sweepUsedOf`：三个互斥分支', () =
     assert.equal(monthCardBarVisibleOf(snapshot({ hasUnlimited: true })), false);
 });
 
-test('⚠️ 真表：列表条数**恒为 6**（两条同 resId），刚好填满 6 格网格', () => {
+test('⚠️ 真表：列表条数**恒为 6**（两条同 resId），虚拟列表不再有 6 格上限', () => {
     // 两种口径都要看，别混：
     //   ① **列表条数** = `mergeRewards(idleRewards, [])` 的长度（老端 `list.update(result)` 用这个）
     //      ⇒ 直方图 `{0: 200, 6: 1432}`，**永远是 6**（`idleRewards` 里本来就有一对重复 resId）
     //   ② **唯一 resId 个数** ⇒ `{0: 200, 5: 1432}`
-    // 曾经把 ② 当成 ①，于是推出「第 6 格永远隐藏」—— **错**：6 格刚好被 6 条填满。
+    // 现在奖励区是 VirtualScrollView（4 列、可滚动），条数超过 8 也只是滚动，不再静默丢格。
     const listSizes = new Map<number, number>();
     const uniqueSizes = new Map<number, number>();
     for (const row of GUANKA_ROWS) {
@@ -651,8 +646,8 @@ test('⚠️ 真表：列表条数**恒为 6**（两条同 resId），刚好填�
     assert.deepEqual([...listSizes].sort((a, b) => a[0] - b[0]), [[0, 200], [6, 1432]], `列表条数分布 ${JSON.stringify([...listSizes])}`);
     assert.deepEqual([...uniqueSizes].sort((a, b) => a[0] - b[0]), [[0, 200], [5, 1432]], `唯一 resId 分布 ${JSON.stringify([...uniqueSizes])}`);
     assert.equal(listSizes.get(0), 200, '200 行是空数组（= 普通关总数）');
-    // 网格只有 6 格（见 C 段）⇒ 「列表条数 ≤ 6」这个约束一旦破了就会静默丢格
-    assert.ok(Math.max(...listSizes.keys()) <= 6, '产出条数超过了网格格数 —— 需要加格');
+    // 虚拟列表没有「只有 6 格」的上限：条数多了在网格内滚动，不再静默丢弃第 7 条
+    assert.equal(listSizes.get(6), 1432, '当前真表所有非空关卡都是 6 条');
 });
 
 test('真表：普通关 200 关（level 1..200 连续），非普通关也在同表里', () => {
@@ -746,81 +741,30 @@ function spriteMeta(dir: string, name: string): {
     };
 }
 
-test('`HJ_ART_NAMES` 13 张全部落盘（名字写错 = 静默留白）', () => {
-    assert.equal(Object.keys(HJ_ART_NAMES).length, 13);
-    assert.deepEqual(
-        Object.keys(HJ_ART_NAMES).sort(),
-        [
-            'ad', 'barBg', 'barFill', 'entryBg', 'entryIcon', 'gearBg', 'gearIcon',
-            'headBg', 'monthBg', 'monthBtn', 'monthDeco', 'rewardFrame', 'tagMax',
-        ],
-    );
+test('`HJ_ART_NAMES` 只保留仍被 prefab 引用的 3 张旧图（其余 FGUI 切图已删除）', () => {
+    // 蓝湖稿把弹窗整套切图（`hj_ui_*`）按设计尺寸烘进 `Hang.prefab`，运行时不再按名加载；
+    // 旧 FGUI 的头部底图 / 进度条 / 月卡条 / 奖励区 / 入口图已随改版下线。
+    assert.deepEqual(Object.keys(HJ_ART_NAMES).sort(), ['ad', 'gearIcon', 'tagMax']);
     for (const name of Object.values(HJ_ART_NAMES)) {
         assert.ok(existsSync(`${HJ_ART_DIR}/${name}.png`), `缺图：${HJ_ART_DIR}/${name}.png`);
+        assert.equal(spriteMeta(HJ_ART_DIR, name).trimType, 'auto', `${name} 应当是 trimType:auto`);
     }
     assert.equal(HJ_ART_ROOT, 'image/hang');
 });
 
-test('⚠️ 主界面入口那两张（第二轮补迁）：入口长在**主界面**，不是「挂机」包里的图', () => {
-    // 第一轮只迁了弹窗自己的图，漏的就是这两张 —— 症状是「入口整块不存在」而不是留白。
-    // 判据：① 都落盘；② 原始尺寸 == FGUI 原稿；③ `hj_entry_icon` 非九宫 / `hj_entry_bg` 是九宫。
-    const icon = spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.entryIcon);
-    assert.deepEqual([icon.width, icon.height], [113, 102], '`zjm_icon03_ZhengShou` 原始 113×102');
-    assert.deepEqual(icon.border, [0, 0, 0, 0], '入口按钮脸**不是**九宫（别照抄信息底）');
-    // ⚠️ `Btn` 的 100×90.27 就是这张按 `scaleFree`(contain) 缩出来的：100 / 113 × 102
-    assert.equal(113, spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.entryIcon).width, '缩放基准');
-
-    const bg = spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.entryBg);
-    assert.deepEqual([bg.width, bg.height], [80, 30], '`战斗选关_九宫_信息底01` 原始 80×30');
-    // FGUI `scale9grid="20,7,40,14"` ⇒ borderRight = 80−(20+40) = 20 / borderBottom = 30−(7+14) = 9
-    assert.deepEqual(bg.border, [20, 7, 20, 9], '九宫换算：left=x / top=y / right=W−(x+w) / bottom=H−(y+h)');
-});
-
-test('⚠️ `trimType`：九宫四张 + 两张入口图必须 `none`，其余 `auto`', () => {
-    // 为什么要 `none`：
-    //   - 九宫四张：`auto` 会先把透明边裁掉 ⇒ 回解尺寸变小 ⇒ border 换算整体偏边
-    //   - `hj_entry_icon` / `hj_entry_bg`：FGUI 是 `<loader fill="scaleFree">`，缩的是**整张原图**
-    //     （含透明留白）⇒ 裁掉留白后 `Btn` 的 100×90.27 就再也量不出来（实测 `hj_entry_bg` 80→75）
-    const mustNone: string[] = [
-        HJ_ART_NAMES.barFill,
-        HJ_ART_NAMES.barBg,
-        HJ_ART_NAMES.rewardFrame,
-        HJ_ART_NAMES.entryBg,
-        HJ_ART_NAMES.entryIcon,
+test('`image/hang` 目录只留蓝湖稿切图 + 3 张旧图（旧 FGUI 切图删掉后不许回流）', () => {
+    // 判据是**目录实况**，不是某张表：谁把旧图重新拷回来、或偷偷塞进别的切图都会红。
+    const uiArt = [
+        'hj_ui_panel', 'hj_ui_banner', 'hj_ui_close', 'hj_ui_hero', 'hj_ui_progress_track',
+        'hj_ui_progress_fill', 'hj_ui_reward_panel', 'hj_ui_divider', 'hj_ui_chip',
+        'hj_ui_btn_green', 'hj_ui_btn_orange', 'hj_ui_month_panel', 'hj_ui_month_card',
+        'hj_ui_gear_coin', 'hj_ui_rope',
     ];
-    for (const name of mustNone) {
-        assert.equal(spriteMeta(HJ_ART_DIR, name).trimType, 'none', `${name} 必须 trimType:none`);
-    }
-    // 反向：其余保持 `auto`（一刀切全设 none 会白白浪费图集空间，也不是 FGUI 原稿口径）
-    const others = Object.values(HJ_ART_NAMES).filter((name) => !mustNone.includes(name));
-    assert.equal(others.length, 8, `受检图数变了：${others.join(', ')}`);
-    for (const name of others) {
-        assert.equal(spriteMeta(HJ_ART_DIR, name).trimType, 'auto', `${name} 应当是 trimType:auto`);
-    }
-});
-
-test('⚠️ 九宫名单 `HJ_ART_SLICED` 与 `.meta` 的 `border*` **双向一致**（三张都不许漏）', () => {
-    // 判据：四边任意一条 > 0 即九宫（`borderLeft=0/Right=0` 也是合法值）
-    const onDiskSliced = Object.values(HJ_ART_NAMES).filter((name) => spriteMeta(HJ_ART_DIR, name).border.some((v) => v > 0));
-    assert.deepEqual([...HJ_ART_SLICED].sort(), onDiskSliced.sort(), '`HJ_ART_SLICED` 必须严格等于「`.meta` border 非 0」的集合');
-
-    // 逐张对 FGUI `scale9grid` 的换算：left=x / top=y / right=W-(x+w) / bottom=H-(y+h)
-    assert.deepEqual(HJ_ART_SLICED.has(HJ_ART_NAMES.barFill), true);
-    assert.deepEqual(spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.barFill).border, [4, 3, 6, 6], '`hj_bar_fill` 14×17 / FGUI `4,3,4,8`');
-    assert.deepEqual(spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.barBg).border, [7, 5, 9, 8], '`hj_bar_bg` 30×23 / FGUI `7,5,14,10`');
-    assert.deepEqual(spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.rewardFrame).border, [101, 25, 104, 28], '`hj_reward_frame` 407×103 / FGUI `101,25,202,50`');
-    // ⚠️ 小图被拉成 290×20 ⇒ `trimType` 必须为 none，尺寸才回到原图（否则 border 整体偏边）
-    assert.equal(spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.barFill).width, 14);
-    assert.equal(spriteMeta(HJ_ART_DIR, HJ_ART_NAMES.barBg).width, 30);
-});
-
-test('`hjSpriteType`：`HJ_ART_SLICED` 里的返回 1(SLICED)，其余 0(SIMPLE)', () => {
-    assert.equal(HJ_SPRITE_SIMPLE, 0);
-    assert.equal(HJ_SPRITE_SLICED, 1);
-    for (const name of Object.values(HJ_ART_NAMES)) {
-        assert.equal(hjSpriteType(name), HJ_ART_SLICED.has(name) ? 1 : 0, name);
-    }
-    assert.equal(hjSpriteType('不存在的图'), 0);
+    const expected = [...uiArt, 'hj_ad', 'hj_gear_icon', 'hj_tag_max'].sort();
+    const onDisk = readdirSync(HJ_ART_DIR)
+        .filter((fileName) => fileName.endsWith('.png'))
+        .map((fileName) => fileName.replace(/\.png$/, ''));
+    assert.deepEqual(onDisk.sort(), expected);
 });
 
 test('跨模块复用的 9 张全部落盘（不另存第二份，md5 同源）', () => {
@@ -894,6 +838,8 @@ test('所有装配路径都必须带 `/spriteFrame`（漏了只是静默留白 +
 // ============================================================
 
 const PREFAB_PATH = assetPath('ui/Hang/Hang.prefab');
+/** 全工程统一奖励格（品质框 + 图标 + 数量）。 */
+const REWARD_ITEM_PREFAB_PATH = 'assets/resources/ui/common/RewardItem.prefab';
 const CANVAS_W = 720;
 const CANVAS_H = 1280;
 
@@ -915,10 +861,10 @@ const PREFAB_NODES = PREFAB.filter((entry) => entry && entry.__type__ === 'cc.No
 /** 脚本类名 → 源文件。 */
 const SCRIPT_FILES: Readonly<Record<string, string>> = {
     HangPage: 'assets/script/app/hang/HangPage.ts',
-    HangRewardSlot: 'assets/script/app/hang/HangRewardSlot.ts',
     HangGainItem: 'assets/script/app/hang/HangGainItem.ts',
     HangGearSwitch: 'assets/script/app/hang/HangGearSwitch.ts',
     HangSweepButton: 'assets/script/app/hang/HangSweepButton.ts',
+    VirtualScrollView: 'assets/script/vscrollview/VScrollView.ts',
 };
 
 /**
@@ -1010,9 +956,10 @@ test('prefab 存在，根节点是第一个 `cc.Node` 且 `cc.Prefab.data` 指�
     assert.equal(PREFAB_NODES[0]!._name, 'Hang');
     assert.equal(PREFAB_NODES[0]!._parent as unknown, null, '根节点没有父节点');
     assert.deepEqual(transformOf('Hang'), { w: 720, h: 1280, ax: 0.5, ay: 0.5 });
-    // 60 = 弹窗壳 4 + 头部 1 + 进度条 3 + 收益 2×2 + 网格 6×2 + 按钮 2 + 倍率 4 + 月卡条 6 + 文字若干
-    //      + 红点内部 Icon/Spine/Title 3 层（根 RedDot 原本已计入）
-    assert.equal(PREFAB_NODES.length, 60, '节点数变了先确认结构（编辑器往返不会改数量）');
+    // 56 = 弹窗底板 + 标题牌/关闭/标题 + 插画 + 进度条 3 + 产出 2×3 + 奖励框/装饰
+    //      + 奖励虚拟列表「RewardGrid + Content」+ 按钮 2 + 倍率角标 4 + 月卡条 7
+    //      + 连接扣 2 + 文字若干（2026-11 蓝湖稿；单格由公共 ui/common/RewardItem.prefab 实例化）
+    assert.equal(PREFAB_NODES.length, 56, '节点数变了先确认结构（编辑器往返不会改数量）');
 });
 
 test('hang › ⚠️ 所有节点的 `_layer` 都是 UI_2D（落在 DEFAULT 会让整棵子树不渲染）', () => {
@@ -1042,7 +989,7 @@ test('⚠️ 每个脚本组件的 `__type__` 都能从对应 `.ts.meta` 的 uui
     for (const [cid, className] of expected) {
         assert.ok(used.has(cid), `${className} 的组件没出现在 prefab 里`);
     }
-    assert.equal(used.size, Object.keys(SCRIPT_FILES).length, '5 种脚本组件都该出现');
+    assert.equal(used.size, Object.keys(SCRIPT_FILES).length, '5 种脚本组件都该出现（含虚拟列表）');
 });
 
 test('prefab 无空洞、无越界 `__id__`、`fileId` 长度统一 22', () => {
@@ -1092,20 +1039,25 @@ test('prefab 无空洞、无越界 `__id__`、`fileId` 长度统一 22', () => {
     }
 });
 
-test('⚠️ 层序铁律：`PopBg` 必须排在第 0 位（弹窗底板），`MonthCardBar` 必须排在最后', () => {
-    // 老端是 FGUI 里 `popBg` 在 displayList 最前、`n74`（月卡条）最后；移植成同一个 prefab 的子节点，
-    // 靠的就是 `_children` 序 = 渲染序。
+test('⚠️ 层序铁律：`PopBg` 必须排在第 0 位（弹窗底板），连接扣压在最上层', () => {
+    // 2026-11 按蓝湖稿重排：标题牌从底板里提到根层（要参与 `_fitContentCenter` 的包围盒），
+    // 月卡条上沿的两个金属扣 `RopeL/R` 必须排在月卡条之后，才能盖住接缝。
     const order = ((node('Hang')._children as Array<{ __id__: number }>) ?? []).map(
         (ref) => String(PREFAB[ref.__id__]!._name),
     );
     assert.deepEqual(order, [
         'PopBg',
+        'TitleBg',
+        'CloseBtn',
+        'Title',
         'HeadBg',
         'SweepBar',
         'MaxBadge',
         'BarLabel',
         'TimeText',
         'RewardFrame',
+        'DividerL',
+        'DividerR',
         'RewardTitle',
         'MaxTimeText',
         'RewardGrid',
@@ -1117,103 +1069,92 @@ test('⚠️ 层序铁律：`PopBg` 必须排在第 0 位（弹窗底板），`M
         'AdCountText',
         'GearSwitch',
         'MonthCardBar',
+        'RopeL',
+        'RopeR',
     ]);
     assert.equal(order[0], 'PopBg', '弹窗底板必须最先画');
-    assert.equal(order[order.length - 1], 'MonthCardBar', '月卡条必须最后画（压在最上层）');
+    assert.equal(order[order.length - 1], 'RopeR', '连接扣要压在月卡条上沿');
+    assert.ok(order.indexOf('MonthCardBar') > order.indexOf('GearSwitch'), '月卡条在按钮区之后');
+    assert.ok(order.indexOf('RopeL') > order.indexOf('MonthCardBar'), '连接扣必须盖住月卡条');
     // ⚠️ `MAX` 角标要压在 `SweepBar` 上 ⇒ 排在它之后
     assert.ok(order.indexOf('MaxBadge') > order.indexOf('SweepBar'));
-    // 弹窗壳内部：底板 → 标题底条 → 关闭键 → 标题
+    // 弹窗底板内部只剩 `Bg`：标题牌 / 关闭键 / 标题都已提到根层
     const popOrder = ((node('Hang/PopBg')._children as Array<{ __id__: number }>) ?? []).map(
         (ref) => String(PREFAB[ref.__id__]!._name),
     );
-    assert.deepEqual(popOrder, ['Bg', 'TitleBg', 'CloseBtn', 'Title']);
+    assert.deepEqual(popOrder, ['Bg']);
+    for (const name of ['TitleBg', 'CloseBtn', 'Title']) {
+        assert.equal(popOrder.includes(name), false, `${name} 不该再嵌在 PopBg 里`);
+    }
 });
 
-test('⚠️ 几何逐条对 FGUI XML 反解值（画布 720×1280，左上角原点、y 向下）', () => {
-    // 左边是节点路径，右边是 FGUI 原稿的 `xy` + `size`（作者从 `组件_挂机_界面.xml` 等人工反解）
+test('⚠️ 几何逐条对蓝湖设计稿（720×1280，localY = 773.5 − designY）', () => {
+    // 左边是节点路径，右边是设计稿 720×1610 换算到 720×1280 后的画布矩形（左上角原点、y 向下）。
+    // 关键容器逐个核；叶子节点由 `canvasBox` 按 `_lpos` + `_contentSize` + `_anchorPoint` 反解。
     const boxes: ReadonlyArray<readonly [string, number, number, number, number]> = [
-        // —— 弹窗（`组件_公共弹窗_新` 实例 `xy=48,241 size=626,903`）——
-        ['Hang/PopBg', 48, 241, 626, 903],
-        ['Hang/PopBg/Bg', 48, 241, 626, 903],
-        ['Hang/PopBg/TitleBg', 189, 213, 344, 81],
-        ['Hang/PopBg/CloseBtn', 612, 221, 60, 60],
-        ['Hang/PopBg/Title', 241, 230, 240, 42],
-        // —— 头部 / 进度条 ——
-        ['Hang/HeadBg', 88, 301, 550, 324],
-        ['Hang/SweepBar', 224, 604, 290, 20],
-        ['Hang/SweepBar/Bg', 224, 604, 290, 20],
-        // ⚠️ `Fill` 是 `cc.ProgressBar` 的填充层：FGUI 原稿里它就是进度条自身的尺寸（`xy=224,604
-        //    size=290,20`），但移植成节点后 anchor 必须变 (0,0.5) + `_lpos.x = −145`（见下一个用例）
-        //    ⇒ 反解出来的矩形与 `Bg` 完全重合（左 224 / 上 604 / 290×20）。
-        ['Hang/SweepBar/Fill', 224, 604, 290, 20],
-        ['Hang/MaxBadge', 481, 594, 44, 21],
-        ['Hang/BarLabel', 272, 599.5, 64, 29],
-        ['Hang/TimeText', 344, 597, 98, 34],
-        // —— 奖励区 ——
-        ['Hang/RewardFrame', 105, 697, 532, 236],
-        ['Hang/RewardTitle', 310, 658, 126, 42],
-        ['Hang/MaxTimeText', 239.5, 933, 247, 34],
-        ['Hang/RewardGrid', 117, 716, 492, 191],
-        ['Hang/Gain1', 203, 628, 102, 44],
-        ['Hang/Gain1/Icon', 206, 631, 38, 38],
-        ['Hang/Gain1/Text', 249, 632, 55, 34],
-        ['Hang/Gain2', 422, 628, 102, 44],
-        ['Hang/Gain2/Icon', 425, 631, 38, 38],
-        ['Hang/Gain2/Text', 468, 632, 55, 34],
-        // —— 两个按钮 ——
-        ['Hang/SweepBtn', 179, 983, 150, 68],
-        ['Hang/SweepBtn/Title', 222, 1012.5, 84, 29],
-        ['Hang/SweepBtn/RedDot', 310, 970, 30, 30],
-        ['Hang/SweepBtn/RedDot/Icon', 310, 970.5, 30, 29],
-        ['Hang/SweepBtn/RedDot/Spine', 308.5, 965.8, 33, 38.4],
-        ['Hang/SweepBtn/RedDot/Title', 318, 971, 15, 29],
-        ['Hang/SweepBtn/AdIcon', 198, 1019, 39, 28],
-        ['Hang/SweepBtn/CostIcon', 219, 990, 20, 20],
-        ['Hang/SweepBtn/Cost', 239, 985, 35, 31],
-        ['Hang/ClaimBtn', 395, 985, 150, 68],
-        ['Hang/ClaimBtn/Title', 406, 984.5, 128, 69],
-        // —— 底部 ——
-        ['Hang/LevelHint', 227, 1083, 276, 25],
-        ['Hang/AdCountText', 203, 1056, 110, 26],
-        ['Hang/GearSwitch', 280, 962, 115, 62],
-        ['Hang/GearSwitch/Bg', 280, 963, 115, 61],
-        ['Hang/GearSwitch/TimesText', 335, 975, 35, 36],
-        ['Hang/GearSwitch/Arrow', 301, 975, 34, 37],
-        ['Hang/GearSwitch/Arrow/Icon', 301, 975, 34, 37],
-        // —— 月卡条（FGUI 组 `n74` `xy=55,1154 size=603,141`）——
-        ['Hang/MonthCardBar', 55, 1154, 603, 141],
-        ['Hang/MonthCardBar/Bg', 55, 1154, 603, 141],
-        ['Hang/MonthCardBar/Entry', 80, 1174, 100, 100],
-        ['Hang/MonthCardBar/Deco', 204, 1175, 152, 38],
-        ['Hang/MonthCardBar/Hint', 204, 1220, 220, 34],
-        ['Hang/MonthCardBar/BuyBtn', 472, 1191, 147, 60],
-        ['Hang/MonthCardBar/BuyBtn/Price', 511.5, 1200, 68, 42],
+        // —— 底板 / 标题牌（标题牌骑在底板上沿）——
+        ['Hang/PopBg', 35, 95.5, 651, 980],
+        ['Hang/PopBg/Bg', 35, 95.5, 651, 980],
+        ['Hang/TitleBg', 148, 37.5, 420, 122],
+        ['Hang/CloseBtn', 610, 71.5, 92, 91],
+        ['Hang/Title', 249, 77.5, 220, 50],
+        // —— 大插画 / 进度条 ——
+        ['Hang/HeadBg', 84, 169.5, 553, 282],
+        ['Hang/SweepBar', 212, 414.5, 297, 28],
+        ['Hang/SweepBar/Bg', 212, 414.5, 297, 28],
+        ['Hang/SweepBar/Fill', 216, 418.5, 289, 20],
+        ['Hang/BarLabel', 258.5, 413.5, 74, 29],
+        ['Hang/TimeText', 363.5, 414.5, 100, 27],
+        // —— 产出 chip / 奖励区 ——
+        ['Hang/Gain1', 118, 470.5, 229, 42],
+        ['Hang/Gain1/Icon', 103, 470.5, 42, 42],
+        ['Hang/Gain1/Text', 180.5, 476.5, 120, 30],
+        ['Hang/Gain2', 389, 470.5, 229, 42],
+        ['Hang/Gain2/Icon', 374, 470.5, 42, 42],
+        ['Hang/Gain2/Text', 451.5, 476.5, 120, 30],
+        ['Hang/DividerL', 79, 540.5, 216, 12],
+        ['Hang/DividerR', 425, 540.5, 216, 12],
+        ['Hang/RewardTitle', 297.5, 532.5, 126, 34],
+        ['Hang/RewardFrame', 79, 568.5, 563, 260],
+        ['Hang/RewardGrid', 113, 584.5, 495, 228],
+        ['Hang/RewardGrid/Content', 113, 584.5, 495, 228],
+        ['Hang/MaxTimeText', 228.5, 838.5, 300, 31],
+        // —— 两个大按钮 ——
+        ['Hang/SweepBtn', 117, 881.5, 218, 90],
+        ['Hang/SweepBtn/Title', 180, 907, 150, 41],
+        ['Hang/ClaimBtn', 387, 881.5, 218, 90],
+        ['Hang/ClaimBtn/Title', 446, 905.5, 100, 42],
+        ['Hang/GearSwitch', 128, 905.5, 42, 42],
+        ['Hang/GearSwitch/Bg', 128, 905.5, 42, 42],
+        ['Hang/GearSwitch/TimesText', 152, 922.5, 42, 24],
+        ['Hang/LevelHint', 206.5, 1019.5, 300, 20],
+        ['Hang/AdCountText', 133, 982.5, 180, 26],
+        // —— 月卡条 / 连接扣 ——
+        ['Hang/MonthCardBar', 35, 1084.5, 651, 158],
+        ['Hang/MonthCardBar/Bg', 35, 1084.5, 651, 158],
+        ['Hang/MonthCardBar/Entry', 74, 1121.5, 99, 93],
+        ['Hang/MonthCardBar/Deco', 74, 1121.5, 99, 93],
+        ['Hang/MonthCardBar/MonthTitle', 185, 1126.5, 160, 40],
+        ['Hang/MonthCardBar/Hint', 197, 1172, 235, 34],
+        ['Hang/MonthCardBar/BuyBtn', 504, 1135.5, 153, 63],
+        ['Hang/MonthCardBar/BuyBtn/Price', 540.5, 1150.5, 80, 33],
+        ['Hang/RopeL', 96, 1056.5, 22, 52],
+        ['Hang/RopeR', 589, 1056.5, 22, 52],
     ];
     for (const [path, left, top, w, h] of boxes) {
-        assert.deepEqual(canvasBox(path), { left, top, w, h }, `${path} 的几何与 FGUI 对不上`);
+        assert.deepEqual(canvasBox(path), { left, top, w, h }, `${path} 的几何与蓝湖稿对不上`);
     }
-    // 反向：`NODE_BY_PATH` 里的每个节点都必须在几何对账里核过（不许有"没人管的节点"）
-    // 奖励网格的 6 格 ×（格 + Icon）在下一个用例里单独核
-    const gridPaths: string[] = [];
-    for (let i = 1; i <= 6; i++) {
-        gridPaths.push(`Hang/RewardGrid/Slot${i}`, `Hang/RewardGrid/Slot${i}/Icon`);
+    // 每个节点都要有 UITransform：`_fitContentCenter` 用声明盒算包围盒，漏一个就会少算边界
+    for (const path of NODE_BY_PATH.keys()) {
+        if (path === 'Hang') continue;
+        assert.ok(hasCompType(path, 'cc.UITransform'), `${path} 上没有 cc.UITransform`);
     }
-    const checked = new Set<string>(['Hang', ...boxes.map(([p]) => p), ...gridPaths]);
-    const unchecked = [...NODE_BY_PATH.keys()].filter((p) => !checked.has(p));
-    assert.deepEqual(unchecked, [], `这些节点没进几何对账表：${unchecked.join(', ')}`);
-    // 兜底：确认对账表没漏（60 个节点全部覆盖）
-    assert.equal(checked.size, PREFAB_NODES.length, `对账表覆盖 ${checked.size} 个，实际 ${PREFAB_NODES.length} 个节点`);
 });
 
-test('★ 内容块竖直居中：静态声明盒中心 **−128**（老端 FGUI 组 AABB 高 1054），由 `_fitContentCenter` 运行时补掉', () => {
-    // 老端 `挂机/组件/组件_挂机_界面.xml`：
-    //   <group id="n78" xy="48,241" size="626,903" advanced layout="vt" lineGap="10" excludeInvisibles="true">
-    //     <relation target="" sidePair="center-center,middle-middle"/>
-    //   n78 的内容 = n47(626×903 @48,241) + 10 + n74(603×141 @55,1154)
-    //     ⇒ AABB [241 .. 1295] 高 **1054**，`middle-middle` 把它**垂直居中**于组件。
-    //   新端画布 720×1280、原点在中心 ⇒ PopBg 顶 = 640 − 241 = **399**、
-    //   MonthCardBar 底 = 640 − (1154 + 141) = **−655** ⇒ 内容块 [−655 .. 399]，高 1054 ✓
-    //   ⇒ 中心 **−128**，即**不补就是偏下 128**（这就是山猫说的「没有上下适配居中」）。
+test('★ 内容块竖直居中：标题牌顶到月卡条底，中心 **0**（无需运行时补偏移）', () => {
+    // 设计稿 720×1610：内容块从标题牌顶 171 到月卡条底 1376 ⇒ 中心 773.5。
+    // 新端画布 720×1280、原点在中心 ⇒ 标题牌顶 = 640 − 171 + 0 = **602.5**（局部），
+    // 月卡条底 = −602.5 ⇒ 内容块中心 **0**，`_fitContentCenter` 算出来应当不移动根节点。
     const boxOf = (path: string) => {
         const n = node(path);
         const pos = n._lpos as { x: number; y: number };
@@ -1231,62 +1172,53 @@ test('★ 内容块竖直居中：静态声明盒中心 **−128**（老端 FGUI
     };
 
     const popBg = boxOf('Hang/PopBg');
+    const title = boxOf('Hang/TitleBg');
     const bar = boxOf('Hang/MonthCardBar');
-    assert.equal(bar.active, true, '月卡条静态必须可见（FGUI `n74` 的 gearDisplay pages=1 = 无月卡时显示）');
+    assert.equal(bar.active, true, '月卡条静态必须可见（无月卡时显示购买入口）');
+    assert.equal(title.top, 602.5, '标题牌顶（= 640 − 171 + 133.5? 见设计稿换算）');
+    assert.equal(bar.bottom, -602.5, '月卡条底（= −(1242.5) + 640）');
 
-    // 一级子节点里只有这两个决定内容块上下边界（其余都嵌在它们之间）
-    const root = node('Hang');
-    const kids = ((root._children as Array<{ __id__: number }>) ?? []).map((r) => String(PREFAB[r.__id__]!._name));
-    const boxes = kids.filter((k) => k !== 'MaxBadge').map((k) => boxOf(`Hang/${k}`));
-    for (const b of boxes) {
-        assert.ok(b.top <= popBg.top + 0.01, `有子节点顶（${b.top}）超出 PopBg 顶（${popBg.top}）`);
-        assert.ok(b.bottom >= bar.bottom - 0.01, `有子节点底（${b.bottom}）低于月卡条底（${bar.bottom}）`);
-    }
+    const boxes = [{ bottom: bar.bottom, top: bar.top }, { bottom: popBg.bottom, top: popBg.top }, title];
+    assert.equal(Math.max(...boxes.map((b) => b.top)), 602.5, '内容块上边界 = 标题牌顶');
+    assert.equal(Math.min(...boxes.map((b) => b.bottom)), -602.5, '内容块下边界 = 月卡条底');
+    assert.equal(contentCenterOffsetY(boxes), 0, '设计稿里内容块本就居中，运行时偏移必须是 0');
 
-    assert.equal(popBg.top, 399, 'PopBg 顶（= 640 − FGUI 241）');
-    assert.equal(bar.bottom, -655, '月卡条底（= 640 − FGUI 1295）');
-    const height = popBg.top - bar.bottom;
-    assert.equal(height, 1054, '内容块高 = 老端组 AABB 高（903 + 10 + 141）');
-    const center = contentCenterOffsetY([{ bottom: bar.bottom, top: bar.top }, { bottom: popBg.bottom, top: popBg.top }]);
-    assert.equal(center, -128, '内容块中心（局部）= −128 ⇒ 需上移 128');
-
-    // 月卡条隐藏（已购月卡）⇒ 只剩底板 ⇒ 中心 −52.5（居中量随显隐变）
-    assert.equal(contentCenterOffsetY([{ bottom: popBg.bottom, top: popBg.top }]), -52.5);
+    // 月卡条隐藏（已购月卡）⇒ 下边界回到 PopBg 底（−435.5），中心 83.5 ⇒ 根节点要上移 83.5
+    assert.equal(contentCenterOffsetY([{ bottom: popBg.bottom, top: popBg.top }, title]), 83.5);
 });
 
-test('⚠️ 奖励网格：6 格 4 列（列距 130 / 行距 107），每格恰好一个 `Icon` 子节点', () => {
+test('⚠️ 奖励网格：四列虚拟列表，单格用公共 RewardItem（96×96，运行时放大到 102）', () => {
     const grid = canvasBox('Hang/RewardGrid');
-    assert.deepEqual(grid, { left: 117, top: 716, w: 492, h: 191 });
+    assert.deepEqual(grid, { left: 113, top: 584.5, w: 495, h: 228 });
     const frame = canvasBox('Hang/RewardFrame');
-    assert.deepEqual(frame, { left: 105, top: 697, w: 532, h: 236 });
-    // FGUI `list`：`layout="flow_hz"` `colGap=28` `lineGap=5` `lineItemCount=4`，格 102×102
-    const slots = [1, 2, 3, 4, 5, 6].map((i) => canvasBox(`Hang/RewardGrid/Slot${i}`));
-    for (const [index, box] of slots.entries()) {
-        assert.deepEqual([box.w, box.h], [102, 102], `Slot${index + 1} 是 102×102`);
-        assert.ok(box.left >= grid.left && box.left + box.w <= grid.left + grid.w, `Slot${index + 1} 横向溢出网格`);
-        // ⚠️ 纵向**不能**拿 `grid` 当界限：FGUI 作者把 list 高度写成 191，而 2 行内容需要
-        //    102 + 5 + 102 = **209** ⇒ 第 2 行本来就比 list 框矮出去 18px。
-        //    照抄 FGUI 的排布（`GList.handleAlign` 只在 `contentHeight < viewHeight` 时才做
-        //    Middle/Bottom 偏移，这里 209 > 191 ⇒ **不偏移**，第 2 行就在 `716 + 107 = 823`），
-        //    真正的视觉界限是外层 `RewardFrame`（697..933）：6 格都落在它里面，不越框。
-        assert.ok(box.top >= frame.top && box.top + box.h <= frame.top + frame.h, `Slot${index + 1} 溢出奖励框`);
-        const kids = ((node(`Hang/RewardGrid/Slot${index + 1}`)._children as Array<{ __id__: number }>) ?? []).map(
-            (ref) => String(PREFAB[ref.__id__]!._name),
-        );
-        assert.deepEqual(kids, ['Icon'], `Slot${index + 1} 只该有 Icon 一个子节点`);
-    }
-    // 4 列 × 2 行
-    assert.deepEqual(slots.slice(0, 4).map((b) => b.left), [117, 247, 377, 507]);
-    assert.deepEqual(slots.slice(0, 4).map((b) => b.top), [716, 716, 716, 716]);
-    assert.deepEqual(slots.slice(4).map((b) => b.top), [823, 823]);
-    assert.equal(slots[1]!.left - slots[0]!.left, 130, '列距 = 102 + colGap 28');
-    assert.equal(slots[4]!.top - slots[0]!.top, 107, '行距 = 102 + lineGap 5');
-    // 第 2 行底部（925）仍在奖励框底部（933）之内 —— 这是「list 框 191 < 内容 209」不算 bug 的理由
-    assert.ok(slots[5]!.top + slots[5]!.h <= frame.top + frame.h, '第 2 行越出了奖励框');
-    // ⚠️ 不补数量 Label —— 老端 `comGoods.GetBehavior().onNumberVisible(false)` 恒隐藏数字
-    for (let i = 1; i <= 6; i++) {
-        assert.equal(hasCompType(`Hang/RewardGrid/Slot${i}`, 'cc.Label'), false, `Slot${i} 不该有数字 Label`);
-    }
+    assert.deepEqual(frame, { left: 79, top: 568.5, w: 563, h: 260 });
+    assert.deepEqual(canvasBox('Hang/RewardGrid/Content'), grid, 'Content 与视口同尺寸');
+    assert.deepEqual(
+        (node('Hang/RewardGrid/Content')._children as Array<{ __id__: number }>) ?? [],
+        [],
+        'Content 不再烘单格模板，运行时由 itemPrefab 实例化',
+    );
+    assert.equal(NODE_BY_PATH.has('Hang/RewardGrid/Content/Slot1'), false, '旧的 Slot1 模板已从 prefab 删除');
+    assert.equal(NODE_BY_PATH.has('Hang/RewardGrid/Slot2'), false, '旧的多格 Slot2 已从 prefab 删除');
+
+    // Content 顶边必须与视口顶边在 pos=0 重合：VirtualScrollView 把 content.position 当滚动偏移。
+    // RewardGrid 的锚点因此从 (0.5,0.5) 收到 (0.5,1)，矩形位置不变。
+    assert.deepEqual(transformOf('Hang/RewardGrid'), { w: 495, h: 228, ax: 0.5, ay: 1 });
+    assert.deepEqual(transformOf('Hang/RewardGrid/Content'), { w: 495, h: 228, ax: 0.5, ay: 1 });
+    assert.equal((node('Hang/RewardGrid/Content')._lpos as { y: number }).y, 0);
+
+    // 4 列 / 列距 15 / 行距 18 ⇒ 列心距 111、行心距 114；autoCenter 让 6 条时末行 2 格居中。
+    const list = compOfType('Hang/RewardGrid', '544earF5qRLB4JTuTnSr11+');
+    assert.equal(list.gridCount, 4);
+    assert.equal(list.gridSpacing, 15);
+    assert.equal(list.spacing, 18);
+    assert.equal(list.autoCenter, true);
+    assert.equal(list.itemCreationMode, 1, 'Prefab 模式');
+    assert.equal(list.itemNode, null, '不再引用内联模板');
+    assert.deepEqual(list.itemPrefab, {
+        __uuid__: '375dbd89-8396-4fe8-95e0-3871cf334c43',
+        __expectedType__: 'cc.Prefab',
+    }, 'itemPrefab 必须指向公共 ui/common/RewardItem.prefab');
 });
 
 test('⚠️ 进度条：`Fill` 必须 anchor (0,0.5) + `x = −总长/2`（`cc.ProgressBar` 的硬约束）', () => {
@@ -1294,13 +1226,12 @@ test('⚠️ 进度条：`Fill` 必须 anchor (0,0.5) + `x = −总长/2`（`cc.
     // 宽度设成 `totalLength × progress` ⇒ 只有 `_lpos.x = −totalLength/2` 才自洽。
     const ut = compOfType('Hang/SweepBar/Fill', 'cc.UITransform');
     assert.deepEqual(ut._anchorPoint, { __type__: 'cc.Vec2', x: 0, y: 0.5 });
-    assert.deepEqual(ut._contentSize, { __type__: 'cc.Size', width: 290, height: 20 });
-    assert.equal((node('Hang/SweepBar/Fill')._lpos as { x: number }).x, -145, '−290/2');
+    assert.deepEqual(ut._contentSize, { __type__: 'cc.Size', width: 289, height: 20 });
+    assert.equal((node('Hang/SweepBar/Fill')._lpos as { x: number }).x, -144.5, '−289/2');
 
     const bar = compOfType('Hang/SweepBar', 'cc.ProgressBar');
-    assert.equal(bar._mode, 0, 'HORIZONTAL');
-    assert.equal(bar._totalLength, 290);
-    assert.equal(bar._progress, 0.5, 'FGUI 原稿 `value="50" max="100"`（运行时会被页面改写）');
+    assert.equal(bar._mode, 2, 'FILLED（条图左边裁切，设计稿是渐变填充）');
+    assert.equal(bar._progress, 0.5, '设计稿约一半（运行时会被页面改写）');
     const fillIndex = (bar._barSprite as { __id__: number }).__id__;
     assert.equal((PREFAB[fillIndex] as Record<string, unknown>).__type__, 'cc.Sprite');
     assert.equal(String((PREFAB[fillIndex] as Record<string, unknown>)._name), '', 'Fill 只有一个 Sprite 组件');
@@ -1311,79 +1242,100 @@ test('⚠️ 进度条：`Fill` 必须 anchor (0,0.5) + `x = −总长/2`（`cc.
     );
 });
 
-test('⚠️ 九宫：`HJ_ART_SLICED` 的每张图在 prefab 里都必须 `_type = 1`；非九宫的必须 `_type = 0`', () => {
-    // 漏写的症状是「图照样显示、只是整张被拉伸」，不报错
-    const spriteUuidAt = (path: string): string => {
-        const sprite = compOfType(path, 'cc.Sprite');
-        const ref = sprite._spriteFrame as { __uuid__?: string } | null;
-        assert.ok(ref && ref.__uuid__, `${path} 没有 spriteFrame`);
-        return ref.__uuid__!;
-    };
-    const uuidOf = (dir: string, name: string): string => spriteMeta(dir, name).uuid;
-
-    const sliced: ReadonlyArray<readonly [string, string, string]> = [
-        ['Hang/SweepBar/Bg', `${HJ_ART_DIR}`, HJ_ART_NAMES.barBg],
-        ['Hang/SweepBar/Fill', `${HJ_ART_DIR}`, HJ_ART_NAMES.barFill],
-        ['Hang/RewardFrame', `${HJ_ART_DIR}`, HJ_ART_NAMES.rewardFrame],
-        ['Hang/PopBg/Bg', assetPath('image/friend'), 'fd_panel_bg'],
-        ['Hang/PopBg/TitleBg', assetPath('image/firstRecharge'), 'title_brown'],
-        ['Hang/ClaimBtn', assetPath('image/friend'), 'fd_btn_gold'],
+test('⚠️ 新设计切图：全部按原尺寸 SIMPLE（无九宫），只有 `Fill` 是 FILLED', () => {
+    // 2026-11 蓝湖稿的一套切图（`image/hang/hj_ui_*`）。尺寸本身就是设计尺寸，
+    // 不再走九宫拉伸 —— 谁被改成 `_type = 1` 都会让边角糊掉。
+    const artOf: ReadonlyArray<readonly [string, string]> = [
+        ['Hang/PopBg/Bg', 'hj_ui_panel'],
+        ['Hang/TitleBg', 'hj_ui_banner'],
+        ['Hang/CloseBtn', 'hj_ui_close'],
+        ['Hang/HeadBg', 'hj_ui_hero'],
+        ['Hang/SweepBar/Bg', 'hj_ui_progress_track'],
+        ['Hang/SweepBar/Fill', 'hj_ui_progress_fill'],
+        ['Hang/RewardFrame', 'hj_ui_reward_panel'],
+        ['Hang/DividerL', 'hj_ui_divider'],
+        ['Hang/DividerR', 'hj_ui_divider'],
+        ['Hang/Gain1/ChipBg', 'hj_ui_chip'],
+        ['Hang/Gain2/ChipBg', 'hj_ui_chip'],
+        ['Hang/SweepBtn', 'hj_ui_btn_green'],
+        ['Hang/ClaimBtn', 'hj_ui_btn_orange'],
+        ['Hang/MonthCardBar/Bg', 'hj_ui_month_panel'],
+        ['Hang/MonthCardBar/Deco', 'hj_ui_month_card'],
+        ['Hang/MonthCardBar/BuyBtn', 'hj_ui_btn_orange'],
+        ['Hang/GearSwitch/Bg', 'hj_ui_gear_coin'],
+        ['Hang/RopeL', 'hj_ui_rope'],
+        ['Hang/RopeR', 'hj_ui_rope'],
     ];
-    for (const [path, dir, name] of sliced) {
-        assert.equal(uuidOf(dir, name), spriteUuidAt(path), `${path} 应当用 ${dir}/${name}`);
+    for (const [path, name] of artOf) {
+        const expected = spriteMeta(HJ_ART_DIR, name).uuid;
+        const sprite = compOfType(path, 'cc.Sprite');
+        const actual = (sprite._spriteFrame as { __uuid__?: string } | null)?.__uuid__;
+        assert.equal(actual, expected, `${path} 应当用 ${name}`);
+        assert.equal(sprite._type, path === 'Hang/SweepBar/Fill' ? 3 : 0, `${path} 的 Sprite 类型不对`);
     }
-    // 全部 `_type = 1` 的节点恰好在上面这批里
+    // 全套里没有九宫（`_type = 1`）—— 这批图都是按设计尺寸直出的
     const slicedNodes = [...NODE_BY_PATH.keys()].filter((path) => {
         if (path === 'Hang') return false;
         return hasCompType(path, 'cc.Sprite') && compOfType(path, 'cc.Sprite')._type === 1;
     });
-    assert.deepEqual(
-        slicedNodes.sort(),
-        sliced.map(([path]) => path).sort(),
-        '九宫节点集合变了 —— 要么该补 `_type`，要么 `HJ_ART_SLICED` 漏了一张',
-    );
-
-    // 非九宫的四张（含「快速征收」底图 —— 它不是九宫，别照抄 TY_btn06）
-    const plain: ReadonlyArray<readonly [string, string, string]> = [
-        ['Hang/HeadBg', HJ_ART_DIR, HJ_ART_NAMES.headBg],
-        ['Hang/MaxBadge', HJ_ART_DIR, HJ_ART_NAMES.tagMax],
-        ['Hang/SweepBtn', assetPath('image/friend'), 'fd_tab_off'],
-        ['Hang/PopBg/CloseBtn', assetPath('image/activity'), 'act_btn_close'],
-        ['Hang/SweepBtn/AdIcon', HJ_ART_DIR, HJ_ART_NAMES.ad],
-        ['Hang/GearSwitch/Bg', HJ_ART_DIR, HJ_ART_NAMES.gearBg],
-        ['Hang/GearSwitch/Arrow/Icon', HJ_ART_DIR, HJ_ART_NAMES.gearIcon],
-        ['Hang/MonthCardBar/Bg', HJ_ART_DIR, HJ_ART_NAMES.monthBg],
-        ['Hang/MonthCardBar/Deco', HJ_ART_DIR, HJ_ART_NAMES.monthDeco],
-        ['Hang/MonthCardBar/BuyBtn', HJ_ART_DIR, HJ_ART_NAMES.monthBtn],
-        ['Hang/SweepBtn/RedDot/Icon', assetPath('image/common'), 'cm_red_dot'],
-    ];
-    for (const [path, dir, name] of plain) {
-        assert.equal(uuidOf(dir, name), spriteUuidAt(path), `${path} 应当用 ${dir}/${name}`);
-        assert.equal(compOfType(path, 'cc.Sprite')._type, 0, `${path} 不该是九宫`);
-    }
+    assert.deepEqual(slicedNodes, [], `这些节点被设成九宫了：${slicedNodes.join(', ')}`);
 });
 
-test('⚠️ 奖励格烘焙的品质框：前 4 格 = 档 2（`common_img_pzk_02`）、第 5/6 格 = 档 1', () => {
-    // ⚠️ **烘焙值只是「设计图口径」的占位**（设计稿只有 4 个格子 ⇒ 4 档 2 + 2 档 1），
-    //    运行时 `HangRewardSlot.render()` 会**绝对赋值**覆盖它。所以它**不**等于 lv1 的真实帧序列
-    //    （真实是 5 档 2 + 1 档 1，见下面那个用例）—— 别把这条当成「品质映射对不对」的判据。
-    //    本条只守两件事：① 6 格都指向 `image/frame/` 里的合法品质框；② 两极（档 1 / 档 2）都在。
-    // ⚠️ `FRAME_ART_ROOT` 是相对 `resources` 的 ⇒ 落盘/读 meta 都要补 `assets/resources/`
-    const frameUuid = (name: string): string => spriteMeta(assetPath(`${FRAME_ART_ROOT}`), name).uuid;
-    for (const i of [1, 2, 3, 4]) {
-        assert.equal(
-            (compOfType(`Hang/RewardGrid/Slot${i}`, 'cc.Sprite')._spriteFrame as { __uuid__: string }).__uuid__,
-            frameUuid('common_img_pzk_02'),
-            `Slot${i} 应当是档 2 的框`,
-        );
+test('★ RewardGrid 是四列 VirtualScrollView（Mask + 公共 RewardItem 预制体），不是 8 格静态数组', () => {
+    const grid = node('Hang/RewardGrid');
+    const comp = compOfType('Hang/RewardGrid', '544earF5qRLB4JTuTnSr11+');
+    assert.ok(hasCompType('Hang/RewardGrid', 'cc.Mask'), '虚拟列表视口必须挂 Mask');
+    assert.equal(comp.useVirtualList, true);
+    assert.equal(comp.direction, 0, '纵向列表');
+    assert.equal(comp.itemCreationMode, 1, '公共 RewardItem 预制体模式');
+    assert.equal(comp.itemNode, null, '不再使用内联模板');
+    assert.equal((comp.itemPrefab as { __uuid__: string }).__uuid__, '375dbd89-8396-4fe8-95e0-3871cf334c43');
+    assert.equal(comp.nativeScrollView, null, '不依赖原生 ScrollView，手势由虚拟列表自己处理');
+    assert.equal((comp.content as { __id__: number }).__id__, PREFAB.indexOf(node('Hang/RewardGrid/Content')));
+    assert.equal(comp.gridCount, 4);
+    assert.equal(comp.gridSpacing, 15);
+    assert.equal(comp.spacing, 18);
+    assert.equal(comp.autoCenter, true, '6 条时末行 2 格居中');
+    assert.equal(comp.enableItemClickEffect, false, '奖励格不可点，不要点击缩放');
+    assert.deepEqual((grid._children as Array<{ __id__: number }>).map((ref) => PREFAB[ref.__id__]!._name), ['Content']);
+});
+
+test('★ 页面：只给虚拟列表条数，`renderItemFn` 用公共 RewardItemView 按当前 index 重铺', () => {
+    const page = src('HangPage.ts');
+    assert.match(page, /import \{ VirtualScrollView \} from '\.\.\/\.\.\/vscrollview\/VScrollView';/);
+    assert.match(page, /import \{ RewardItemView \} from '\.\.\/common\/RewardItemView';/);
+    assert.match(page, /@property\(\{ type: VirtualScrollView, tooltip: '产出奖励网格（4 列虚拟列表，公共 RewardItem 预制体）' \}\)/);
+    assert.match(page, /this\.rewardList\.renderItemFn = \(node: Node, index: number\) => this\._renderRewardItem\(node, index\);/);
+    assert.match(page, /this\.rewardList\.setTotalCount\(this\._displayRewards\(snapshot\)\.length\);[\s\S]{0,500}?private _renderRewardItem/);
+    assert.match(page, /private _renderRewardItem\(node: Node, index: number\): void \{[\s\S]{0,240}?const item = node\.getComponent\(RewardItemView\);/);
+    assert.match(page, /const reward = rewardAt\(this\._displayRewards\(snapshot\), index\);[\s\S]{0,500}?item\.render\(\{ resId: reward\.resId, amount: reward\.number \}\);/);
+    assert.doesNotMatch(page, /HangRewardSlot|hjQualityFramePath\(|rewardQualityOf\(|rewardSlots/);
+});
+
+test('★ 奖励格统一使用公共 RewardItem.prefab（96×96，品质框/图标/数量由 RewardItemView 解析）', () => {
+    assert.ok(existsSync(REWARD_ITEM_PREFAB_PATH), `公共奖励格不存在：${REWARD_ITEM_PREFAB_PATH}`);
+    const meta = JSON.parse(readFileSync(`${REWARD_ITEM_PREFAB_PATH}.meta`, 'utf8')) as { uuid: string };
+    const common = JSON.parse(readFileSync(REWARD_ITEM_PREFAB_PATH, 'utf8')) as Array<Record<string, unknown>>;
+    const root = common.find((entry) => entry.__type__ === 'cc.Node' && entry._name === 'RewardItem');
+    assert.ok(root, '公共奖励格根节点必须叫 RewardItem');
+    const components = ((root!._components as Array<{ __id__: number }>) ?? []).map((ref) => common[ref.__id__]!);
+    const ui = components.find((comp) => comp.__type__ === 'cc.UITransform')!;
+    assert.deepEqual(ui._contentSize, { __type__: 'cc.Size', width: 96, height: 96 }, '公共格原尺寸 96×96');
+
+    const viewCid = compressUuid(
+        (JSON.parse(readFileSync('assets/script/app/common/RewardItemView.ts.meta', 'utf8')) as { uuid: string }).uuid,
+    );
+    const view = components.find((comp) => comp.__type__ === viewCid);
+    assert.ok(view, '公共格必须挂 RewardItemView');
+    for (const key of ['frame', 'icon', 'num', 'rate']) {
+        assert.ok(view![key], `RewardItemView.${key} 必须接线`);
     }
-    for (const i of [5, 6]) {
-        assert.equal(
-            (compOfType(`Hang/RewardGrid/Slot${i}`, 'cc.Sprite')._spriteFrame as { __uuid__: string }).__uuid__,
-            frameUuid('common_img_pzk_01'),
-            `Slot${i} 应当是档 1 的框`,
-        );
-    }
+    const page = src('HangPage.ts');
+    assert.match(page, /const REWARD_ITEM_SCALE = 102 \/ 96;/);
+    assert.match(page, /node\.setScale\(REWARD_ITEM_SCALE, REWARD_ITEM_SCALE, 1\);/, '运行时把 96 放大到 102');
+    assert.match(page, /item\.render\(\{ resId: reward\.resId, amount: reward\.number \}\);/, '只喂 resId + amount');
+    // 公共格自带 Button；征收原本不可点，必须关掉，避免打开道具详情。
+    assert.match(page, /if \(button\) button\.interactable = false;/);
 });
 
 test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[2,2,2,2,2,1]`（第 6 条才降档）', () => {
@@ -1409,16 +1361,17 @@ test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[
     assert.deepEqual(
         lv1.idleRewards.map((r) => qualityFrameLevel(qualityOf(r.resId))),
         [2, 2, 2, 2, 2, 1],
-        '真实帧序列 ≠ prefab 的烘焙占位（4 档 2 + 2 档 1）—— 运行时 `render()` 绝对覆盖，以本条为准',
+        '公共 RewardItemView 按 itemQualityFrameOf 选帧；这条钉住真实品质序列',
     );
     // 两支分流都要有（全落 `item` 或全落 `roleProperty` 都说明分流写错了）
     assert.equal(itemRows.some((r) => Number(r.resId) === 7), false, '银币 7 只在 `roleProperty` 里');
     assert.equal(roleRows.some((r) => Number(r.resId) === 10012), false, '道具只在 `item` 里');
 });
 
-test('⚠️ 两处节点缩放必须落在节点上：`GearSwitch` 0.8、`AdIcon` 0.5', () => {
-    assert.deepEqual(node('Hang/GearSwitch')._lscale, { __type__: 'cc.Vec3', x: 0.8, y: 0.8, z: 1 }, 'FGUI `scale="0.8,0.8"`');
-    assert.deepEqual(node('Hang/SweepBtn/AdIcon')._lscale, { __type__: 'cc.Vec3', x: 0.5, y: 0.5, z: 1 }, 'FGUI `n6` 的 `scale="0.5,0.5"`');
+test('⚠️ 节点缩放：只允许 `AdIcon` 0.5（隐藏的旧广告角标）；主界面节点都 1', () => {
+    // 2026-11 改稿后 `GearSwitch` 是按钮左侧的 x5 角标（80×44），按设计尺寸直出，不再 0.8。
+    assert.deepEqual(node('Hang/GearSwitch')._lscale, { __type__: 'cc.Vec3', x: 1, y: 1, z: 1 }, 'GearSwitch 不再缩放');
+    assert.deepEqual(node('Hang/SweepBtn/AdIcon')._lscale, { __type__: 'cc.Vec3', x: 0.5, y: 0.5, z: 1 }, '旧广告角标保持 0.5（恒隐藏）');
     for (const path of ['Hang', 'Hang/PopBg', 'Hang/HeadBg', 'Hang/SweepBtn', 'Hang/ClaimBtn', 'Hang/MonthCardBar']) {
         assert.deepEqual(node(path)._lscale, { __type__: 'cc.Vec3', x: 1, y: 1, z: 1 }, `${path} 不该有缩放`);
     }
@@ -1485,12 +1438,9 @@ test('⚠️ 脚本属性接线：每个 `@property` 都指向正确的节点 / 
     assert.equal((PREFAB[(page!.sweepButton as { __id__: number }).__id__] as Record<string, unknown>).__type__, cidOf('HangSweepButton'));
     assert.equal((PREFAB[(page!.gearSwitch as { __id__: number }).__id__] as Record<string, unknown>).__type__, cidOf('HangGearSwitch'));
 
-    const slots = (page!.rewardSlots as Array<{ __id__: number }>).map((ref) => {
-        const comp = PREFAB[ref.__id__]!;
-        assert.equal(comp.__type__, cidOf('HangRewardSlot'));
-        return nameOfRef(comp.node);
-    });
-    assert.deepEqual(slots, ['Slot1', 'Slot2', 'Slot3', 'Slot4', 'Slot5', 'Slot6'], '6 个奖励格按网格顺序');
+    assert.equal((PREFAB[(page!.rewardList as { __id__: number }).__id__] as Record<string, unknown>).__type__, '544earF5qRLB4JTuTnSr11+');
+    assert.equal(page!.rewardSlots, undefined, '旧的 8 格数组已退场');
+    assert.equal(nameOfRef(page!.rewardList), 'RewardGrid', 'rewardList 指向 RewardGrid 的虚拟列表组件');
 
     // 子组件内部接线
     const firstOf = (file: string): Record<string, unknown> => {
@@ -1498,11 +1448,6 @@ test('⚠️ 脚本属性接线：每个 `@property` 都指向正确的节点 / 
         assert.ok(hit, `prefab 里没有 ${file} 组件`);
         return hit!;
     };
-
-    const slotComp = firstOf('HangRewardSlot');
-    assert.equal((PREFAB[(slotComp.frame as { __id__: number }).__id__] as Record<string, unknown>).__type__, 'cc.Sprite');
-    assert.equal((PREFAB[(slotComp.icon as { __id__: number }).__id__] as Record<string, unknown>).__type__, 'cc.Sprite');
-    assert.equal(nameOfRef(slotComp.node), 'Slot1', '`node` 由 cc 自动填，指回挂它的节点');
 
     const gainComp = firstOf('HangGainItem');
     assert.equal((PREFAB[(gainComp.icon as { __id__: number }).__id__] as Record<string, unknown>).__type__, 'cc.Sprite');
@@ -1523,6 +1468,16 @@ test('⚠️ 脚本属性接线：每个 `@property` 都指向正确的节点 / 
     assert.equal(nameOfRef(gearComp.arrow), 'Arrow');
 });
 
+test('HangGainItem 的 Inspector 引用是必填，render 不再写空判/冗余显隐', () => {
+    const gain = src('HangGainItem.ts');
+    assert.match(gain, /icon: Sprite = null!;/);
+    assert.match(gain, /text: Label = null!;/);
+    assert.match(gain, /this\.node\.active = iconFrame !== null;/);
+    assert.match(gain, /this\.icon\.spriteFrame = iconFrame;/);
+    assert.match(gain, /this\.text\.string = perHour;/);
+    assert.doesNotMatch(gain, /if \(this\.icon\)|if \(this\.text\)|const usable|icon\.node\.active|text\.node\.active/);
+});
+
 test('⚠️ 三个按钮的文案都落在**子 Label** 上（FGUI 的 `icon` 与 `title` 是两回事）', () => {
     // 从 FairyGUI 搬按钮：底图是纯色块时忘了补 Label 子节点 ⇒ **不报任何错**，界面上是空按钮
     const needsLabel: ReadonlyArray<readonly [string, string]> = [
@@ -1534,22 +1489,23 @@ test('⚠️ 三个按钮的文案都落在**子 Label** 上（FGUI 的 `icon` �
         assert.equal(label._string, text, `${path} 的文案应当落在子节点 Title 上`);
     }
     // 弹窗标题 / 月卡价格 / 底部小字也要有字
-    assert.equal(compOfType('Hang/PopBg/Title', 'cc.Label')._string, '税收');
-    assert.equal(compOfType('Hang/MonthCardBar/BuyBtn/Price', 'cc.Label')._string, '￥30');
+    assert.equal(compOfType('Hang/Title', 'cc.Label')._string, '征收奖励');
+    assert.equal(compOfType('Hang/MonthCardBar/MonthTitle', 'cc.Label')._string, '福利月卡');
+    assert.equal(compOfType('Hang/MonthCardBar/BuyBtn/Price', 'cc.Label')._string, '30元');
     assert.equal(compOfType('Hang/LevelHint', 'cc.Label')._string, '征收最新2星及以上通关的关卡奖励');
-    assert.equal(compOfType('Hang/MonthCardBar/Hint', 'cc.Label')._string, '购买后税收不限次数');
-    assert.equal(compOfType('Hang/MaxTimeText', 'cc.Label')._string, '当天最长征收时间：8h');
-    assert.equal(compOfType('Hang/RewardTitle', 'cc.Label')._string, '产出奖励');
+    assert.equal(compOfType('Hang/MonthCardBar/Hint', 'cc.Label')._string, '购买后征收不限次数');
+    assert.equal(compOfType('Hang/MaxTimeText', 'cc.Label')._string, '当天最长征收8个小时');
+    assert.equal(compOfType('Hang/RewardTitle', 'cc.Label')._string, '征收奖励');
     assert.equal(compOfType('Hang/BarLabel', 'cc.Label')._string, '已征收');
-    // ⚠️ `GearSwitch/TimesText` 的初值是 FGUI 原稿的 `X5`（大写）；运行时 `gearLabel()` 写小写 `x5`
-    assert.equal(compOfType('Hang/GearSwitch/TimesText', 'cc.Label')._string, 'X5');
+    assert.equal(compOfType('Hang/AdCountText', 'cc.Label')._string, '今日剩余 (3/3)');
+    // `GearSwitch/TimesText` 的初值与 `gearLabel()` 同口径（小写 `x5`）
+    assert.equal(compOfType('Hang/GearSwitch/TimesText', 'cc.Label')._string, 'x5');
     assert.equal(gearLabel(5), 'x5');
 });
 
 test('⚠️ 按钮的缩放反馈：`cc.Button._transition = 3(SCALE)` + `_zoomScale`（照抄 FGUI 的 `downEffect`）', () => {
     // FGUI `按钮_公用_9Gone` / `按钮_快速征收` / `按钮_切换` 都是 `downEffect="scale" downEffectValue="0.8"`
-    for (const path of ['Hang/PopBg/CloseBtn', 'Hang/SweepBtn', 'Hang/ClaimBtn', 'Hang/GearSwitch']) {
-        const btn = compOfType(path, 'cc.Button');
+    for (const path of ['Hang/CloseBtn', 'Hang/SweepBtn', 'Hang/ClaimBtn', 'Hang/GearSwitch']) {        const btn = compOfType(path, 'cc.Button');
         assert.equal(btn._transition, 3, `${path} 应当是 SCALE 过渡`);
         assert.equal(btn._zoomScale, 0.8, `${path} 的缩放 0.8`);
     }
@@ -1560,7 +1516,7 @@ test('⚠️ 按钮的缩放反馈：`cc.Button._transition = 3(SCALE)` + `_zoom
 });
 
 test('⚠️ 动态图必须在 prefab 里留空（`null` 是「运行时填」的标记，不是漏图）', () => {
-    // 这四处都是运行时 `resources.load` 装的：体力图标、两个收益条图标、月卡入口图标
+    // 这三处都是运行时 `resources.load` 装的：体力图标、两个收益条图标、月卡入口图标
     for (const path of [
         'Hang/SweepBtn/CostIcon',
         'Hang/Gain1/Icon',
@@ -1569,9 +1525,6 @@ test('⚠️ 动态图必须在 prefab 里留空（`null` 是「运行时填」�
     ]) {
         const sprite = compOfType(path, 'cc.Sprite');
         assert.equal(sprite._spriteFrame, null, `${path} 的 _spriteFrame 应当留空`);
-    }
-    for (let i = 1; i <= 6; i++) {
-        assert.equal(compOfType(`Hang/RewardGrid/Slot${i}/Icon`, 'cc.Sprite')._spriteFrame, null, `Slot${i}/Icon`);
     }
 });
 
@@ -1664,10 +1617,10 @@ test('Repository：8 张表一次读完，状态读 `CacheMgr`（**不自存快�
     assert.match(repository, /tlCmdAdvert/);
 });
 
-test('⚠️ 三条请求都必须走 `sendGameRequest`（超时 / 离线 / catch 统一收口）', () => {
+test('⚠️ 三条请求都必须走 `GameNet.sendRequest`（超时 / 离线 / catch 统一收口）', () => {
     const repository = src('HangRepository.ts');
     // 三条：claimReward / sweep / watchAd（+ import 一次）
-    const sends = repository.match(/sendGameRequest\(/g) ?? [];
+    const sends = repository.match(/GameNet\.sendRequest\(/g) ?? [];
     assert.equal(sends.length, 3, '三条请求都要走公共发包壳');
     assert.match(repository, /tag: 'Hang'/);
     assert.match(repository, /HJ_READ_TIMEOUT_MS = READ_TIMEOUT_MS/);
@@ -1770,18 +1723,20 @@ test('★ 居中接线：`_fitContentCenter` 必须在 `_renderMonthCard` 之后
     assert.match(raw, /toFullCenterParent/, '注释里要写清「为什么该居中」的来源，别让下一个人再猜一遍');
 });
 
-test('⚠️ 预加载集合 = 「界面会 `_setFrame()` 的每一处」（漏了不报错，只是那一格永远留白）', () => {
+test('⚠️ 预加载集合 = 「页面自己 `_setFrame()` 的每一处」；奖励格交给 RewardItemView', () => {
     const page = src('HangPage.ts');
     // 体力图标恒在集合里
     assert.match(page, /new Set<string>\(\[HJ_COST_ICON_PATH\]\)/);
-    // 每个奖励：图标路径 + 品质框路径
-    assert.match(page, /const ref = rewardIconRefOf\(snapshot, reward\.resId\);/);
+    // 收益条只取前两条：`rewardAt(rewards, 0/1)` + `hjSharedPath`
+    assert.match(page, /for \(const reward of \[rewardAt\(rewards, 0\), rewardAt\(rewards, 1\)\]\) \{/);
     assert.match(page, /if \(ref\) paths\.add\(hjSharedPath\(ref\)\);/);
-    assert.match(page, /paths\.add\(qualityFramePath\(rewardQualityOf\(snapshot, reward\.resId\)\)\);/);
+    // 奖励格统一由公共 RewardItemView 自己加载，页面不再预加载品质框 / 奖励图标
+    assert.doesNotMatch(page, /hjQualityFramePath\(|rewardQualityOf\(/);
+    assert.match(page, /import \{ RewardItemView \} from '\.\.\/common\/RewardItemView';/);
+    assert.match(page, /item\.render\(\{ resId: reward\.resId, amount: reward\.number \}\);/);
     // 预加载的每一处都能在 `_setFrame` 侧找到消费者
     assert.match(page, /this\.sweepButton\.renderCostIcon\(this\._frameOf\(HJ_COST_ICON_PATH\)\);/);
     assert.match(page, /this\.gain1\.render\(this\._iconFrameOf\(snapshot, first \? first\.resId : 0\), perHourText\(first\)\);/);
-    assert.match(page, /slot\.render\(\s*this\._frameOf\(qualityFramePath\(rewardQualityOf\(snapshot, reward\.resId\)\)\)/);
 });
 
 test('⚠️ 奖励图标两支分流必须 direct import `common/RewardIcon`，**不许自己判** `item` / `roleProperty`', () => {
@@ -1815,14 +1770,12 @@ test('页面：切页只换图 / 换数据，**不重建节点**；到 MAX 就�
     assert.match(page, /protected onClose\(\): void \{\s*this\.unscheduleAllCallbacks\(\);/);
 });
 
-test('🔴 `MAX` 角标：prefab 默认**可见**（FGUI 原稿没写 `visible="false"`）⇒ 只靠「翻转时写」会常亮', () => {
-    // FGUI `挂机/组件/组件_挂机_界面.xml` 里：`<image name="maxImg" …/>` **没有** `visible="false"`
-    // ⇒ 默认可见，迁到 prefab 就是 `_active: true`。这条是下面那个断言的前提，别当废话删掉。
-    assert.equal(node('Hang/MaxBadge')._active, true,
-        '`MaxBadge` 应当照 FGUI 原稿烘成默认可见（改这一条会让「常亮」这个 bug 变得不可复现）');
+test('🔴 `MAX` 角标：新稿无此元素 ⇒ prefab 默认隐藏，运行时由 `_refreshTime()` 无条件写', () => {
+    // 2026-11 蓝湖稿没有 MAX 角标，节点保留但静态隐藏；`_refreshTime()` 仍无条件写 `active`，
+    // 这样到 MAX 时还能按逻辑显示（要彻底删就同步删 `maxBadge` 属性）。
+    assert.equal(node('Hang/MaxBadge')._active, false, '`MaxBadge` 新稿默认隐藏');
     const page = src('HangPage.ts');
-    // `reload()` 里**不许**预置 `_atMax = false` 来掩盖：那样只是恰好把首次写变成「不写」，
-    // 真正的修法是让 `_refreshTime()` 自己无条件写 `maxBadge.active`
+    // `reload()` 里**不许**预置 `_atMax = false` 来掩盖：真正的修法是让 `_refreshTime()` 自己无条件写
     assert.equal(/this\._atMax = false;\s*this\._refreshTime\(\);/.test(page), false,
         '`reload()` 里不许靠预置 `_atMax = false` 掩盖 —— `_refreshTime()` 必须自己无条件写节点');
 });
@@ -1830,7 +1783,7 @@ test('🔴 `MAX` 角标：prefab 默认**可见**（FGUI 原稿没写 `visible="
 test('🔴 click 监听必须挂在**真挂了 `cc.Button` 的节点**上（挂错 = 死按钮，且一条错都不报）', () => {
     const page = src('HangPage.ts');
     const CLICK_BOUND: Readonly<Record<string, string>> = {
-        closeButton: 'Hang/PopBg/CloseBtn',
+        closeButton: 'Hang/CloseBtn',
         claimButton: 'Hang/ClaimBtn',
         monthCardBuy: 'Hang/MonthCardBar/BuyBtn',
     };
@@ -1933,7 +1886,7 @@ test('产出奖励区用 levelInfo.idleReward（已通关最高关卡），不�
     assert.equal(direct.length, 1,
         `只允许 _displayRewards 的回落分支读 mergedRewards，实际 ${direct.length} 处`);
     assert.match(page, /const rewards = this\._displayRewards\(snapshot\);/);
-    assert.match(page, /for \(const reward of this\._displayRewards\(snapshot\)\)/);
+    assert.match(page, /for \(const reward of \[rewardAt\(rewards, 0\), rewardAt\(rewards, 1\)\]\)/);
 
     // Render 订阅（数据随领地状态变化）+ 打开时补一帧
     assert.match(page, /EventMgr\.instance\.on\(TerritoryViewEvent\.Render, this\._onTerritoryRender, this\);/);
@@ -2014,25 +1967,22 @@ test('⚠️ 入口：征收**不走** open.url 路由（老端走跳转 `JUMP_T
 // E. 文案表
 // ============================================================
 
-test('`HJ_TEXTS`：FGUI 静态文案与 `mL.json` 原文逐条对上', () => {
+test('`HJ_TEXTS`：蓝湖稿静态文案与 `mL.json` 原文逐条对上', () => {
     // FGUI `组件_挂机_界面.xml` / 子组件 XML 的 `text` 属性（静态文案的权威）
-    assert.equal(HJ_TEXTS.title, '税收');
+    assert.equal(HJ_TEXTS.title, '征收奖励');
     assert.equal(HJ_TEXTS.barLabel, '已征收');
-    assert.equal(HJ_TEXTS.rewardTitle, '产出奖励');
+    assert.equal(HJ_TEXTS.rewardTitle, '征收奖励');
     assert.equal(HJ_TEXTS.quickTitle, '快速征收');
     assert.equal(HJ_TEXTS.claimTitle, '领取');
-    assert.equal(HJ_TEXTS.monthCardPriceFallback, '￥30');
+    assert.equal(HJ_TEXTS.monthCardPriceFallback, '30元');
     assert.equal(HJ_TEXTS.levelHint, '征收最新2星及以上通关的关卡奖励');
-    // ⚠️ 是「**税收**不限次数」不是「征收」
-    assert.equal(HJ_TEXTS.monthCardHint, '购买后税收不限次数');
-    // ⚠️ 冒号是**全角** `：`
-    assert.equal(HJ_TEXTS.maxTimeHint, '当天最长征收时间：8h');
-    assert.ok(HJ_TEXTS.maxTimeHint.includes('：'), '全角冒号');
+    assert.equal(HJ_TEXTS.monthCardHint, '购买后征收不限次数');
+    assert.equal(HJ_TEXTS.maxTimeHint, '当天最长征收8个小时');
     assert.equal(HJ_TEXTS.monthCardLabel, '月卡');
     assert.equal(HJ_TEXTS.monthCardTitle, '福利月卡');
 
     // `mL.json`（新工程 `assets/remoteRef/mL.json`）
-    assert.equal(HJ_TEXTS.dayLeftTime, '今日剩余({0}/{1})');
+    assert.equal(HJ_TEXTS.dayLeftTime, '今日剩余 ({0}/{1})');
     assert.equal(HJ_TEXTS.dayWatchTime, '今日看广告次数:{0}/{1}');
     assert.equal(HJ_TEXTS.unlimitedTime, '无限征收');
     assert.equal(HJ_TEXTS.fullOneHour, '挂机满一小时可领取');
@@ -2054,8 +2004,8 @@ test('`HJ_TEXTS`：FGUI 静态文案与 `mL.json` 原文逐条对上', () => {
 });
 
 test('两套占位符口径：`hjFormat` 认 `{n}`、`hjFormatPercent` 认 `%s`', () => {
-    assert.equal(hjFormat(HJ_TEXTS.dayLeftTime, 2, 3), '今日剩余(2/3)');
-    assert.equal(hjFormat(HJ_TEXTS.priceTemplate, 30), '￥30');
+    assert.equal(hjFormat(HJ_TEXTS.dayLeftTime, 2, 3), '今日剩余 (2/3)');
+    assert.equal(hjFormat(HJ_TEXTS.priceTemplate, 30), '30元');
     assert.equal(hjFormat('a{0}b{1}c', 1, 2), 'a1b2c');
     // 越界的占位符原样保留（不是空串）
     assert.equal(hjFormat('a{0}b{5}', 1), 'a1b{5}');

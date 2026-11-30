@@ -4,7 +4,7 @@
  */
 
 import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
-import { LEAGUE_TINT_GRAY, LEAGUE_TINT_NORMAL } from './LeagueArt';
+import { LEAGUE_TINT } from './LeagueArt';
 import type { ILeagueStoreRowView } from './LeagueTable';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 
@@ -18,9 +18,9 @@ const { ccclass, property } = _decorator;
  * `Type '{readonly r: …}' is not assignable to type 'Readonly<Color>'`。
  * 模块级 `const` 只建一次，别放进 `render()`（每帧渲染都要用，别在热路径 new 对象）。
  */
-const GRAY_TINT = new Color(...LEAGUE_TINT_GRAY);
+const GRAY_TINT = new Color(...LEAGUE_TINT.GRAY);
 /** 正常态（不染色）。 */
-const NORMAL_TINT = new Color(...LEAGUE_TINT_NORMAL);
+const NORMAL_TINT = new Color(...LEAGUE_TINT.NORMAL);
 
 @ccclass('LeagueStoreRow')
 export class LeagueStoreRow extends Component {

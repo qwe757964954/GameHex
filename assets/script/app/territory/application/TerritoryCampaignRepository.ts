@@ -1,29 +1,17 @@
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import {
     buildTerritoryCampaign,
-    readTerritoryGuardMonsters,
-    TerritoryCardRow,
-    TerritoryCampaignStage,
-    TerritoryDefenceWaveRow,
-    TerritoryGameConfigRow,
-    TerritoryGuardMonster,
-    TerritoryLevelRow,
-    TerritoryNpcTeamRow,
-    TerritoryResourceRow,
+    type TerritoryCampaignStage,
+    type TerritoryGuardMonster,
     readTerritoryIdleRewardMaxHours,
     readTerritoryLevelAutoStart,
 } from '../model/TerritoryCampaignConfig';
-import { ROLE_PROPERTY_TABLE, ITEM_TABLE } from '../../../core/config/TableNames';
+import { GAME_CONFIG_TABLE, ITEM_TABLE, PVP_CARD_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
 import {
     lowestGradeOf,
     readTerritoryMonsterBoxGroups,
     type ITerritoryMonsterBoxGroup,
 } from '../../territory/model/TerritoryMonsterBoxConfig';
-
-/** 把 RefUtil 返回的 unknown[] 收成强类型行表；表名对不上时给空数组而不是崩。 */
-function asRows<T>(value: unknown): T[] {
-    return Array.isArray(value) ? (value as T[]) : [];
-}
 
 /** 拉取领地/冒险页用到的全部已发布 PVP 表。 */
 export async function loadTerritoryCampaign(chapterId: number): Promise<{
@@ -58,33 +46,21 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         RefUtil.instance.getRefAllAsync('levelInfo'),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
-        RefUtil.instance.getRefAllAsync('pvpCard'),
+        RefUtil.instance.getRefAllAsync(PVP_CARD_TABLE),
         RefUtil.instance.getRefAllAsync('defenceModWave'),
         RefUtil.instance.getRefAllAsync(ITEM_TABLE),
         RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE),
-        RefUtil.instance.getRefAllAsync('gameConfig'),
+        RefUtil.instance.getRefAllAsync(GAME_CONFIG_TABLE),
         // 缺这张表只让巡逻宝箱绑不到关卡（按钮置灰），不阻断整章加载。
         RefUtil.instance.getRefAllAsync('monsterBox').catch(() => []),
     ]);
-    const resourceRows = asRows<TerritoryResourceRow>(items).concat(asRows<TerritoryResourceRow>(roleProperties));
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
-    const levelRows = asRows<TerritoryLevelRow>(levels);
-    const monsterRows = asRows<TerritoryCardRow>(monsters);
     return {
-        ...buildTerritoryCampaign(
-            levelRows,
-            monsterRows,
-            asRows<TerritoryNpcTeamRow>(teams),
-            asRows<TerritoryCardRow>(cards),
-            chapterId,
-            asRows<TerritoryDefenceWaveRow>(defenceWaves),
-            resourceRows,
-        ),
-        idleRewardMaxHours: readTerritoryIdleRewardMaxHours(asRows<TerritoryGameConfigRow>(gameConfig)),
-        levelAutoStart: readTerritoryLevelAutoStart(asRows<TerritoryGameConfigRow>(gameConfig)),
+        ...buildTerritoryCampaign(levels, monsters, teams, cards, chapterId, defenceWaves, items, roleProperties),
+        idleRewardMaxHours: readTerritoryIdleRewardMaxHours(gameConfig),
+        levelAutoStart: readTerritoryLevelAutoStart(gameConfig),
         patrolLevelIdByBattleId: patrolLevelIdMapOf(monsterBoxGroups),
         monsterBoxGroups,
-        monsterGroupByLevelId: readTerritoryGuardMonsters(levelRows, monsterRows),
     };
 }
 

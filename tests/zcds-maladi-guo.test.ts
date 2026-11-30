@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ZC_EFFECT_BEHAVIOR_KEYS, zcSelfAuraEffectPath } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { zcSelfAuraEffectPath, ZC_SELF_AURA_BEHAVIOR_KEY } from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { zcGroundZoneBroadRadius, zcGroundZoneReaches } from '../assets/script/app/zcds/model/systems/ZCGroundZoneSystem';
 
@@ -462,11 +462,19 @@ test('爆炸龙卷：32 帧 / sample 30 / 第 26 帧就是二段伤害的落点�
             'impactBurstEffectSeconds 短于动画总长 ⇒ 爆炸会被截断');
     }
 
-    //  尺寸：判定半径 100 逻辑 px ⇒ 屏上直径 153.75px
-    assert.equal(prefab.ui._contentSize.width, 449);
-    assert.equal(prefab.ui._contentSize.height, 412);
-    const scale = prefab.node._lscale.x;
-    assert.ok(Math.abs(437 * scale - 100 * 2 * SCREEN_PX_PER_LOGIC_PX) < 0.5);
+    //  尺寸：判定半径 100 逻辑 px ⇒ 屏上直径 153.75px。
+    //  2026-11-30 图集治理：按屏上尺寸重烘成 **158×145**、根 `_lscale` **1**（贴图即屏上尺寸），
+    //  屏上尺寸与旧链路（449×412 × 0.351831）逐像素一致，只是不再让 32 帧白占 22.58 MB 纹理。
+    assert.equal(prefab.ui._contentSize.width, 158);
+    assert.equal(prefab.ui._contentSize.height, 145);
+    assert.equal(prefab.node._lscale.x, 1, '已按屏上尺寸重烘：根 _lscale 必须是 1');
+    //  散图 meta 必须跟着画布缩（`sizeMode 0` ⇒ 用 `_contentSize`，两边不一致就会拉伸）
+    const frameMeta = readJsonFile<any>(join(dir, 'atlas', 'action-action_00.png.meta'));
+    assert.equal(frameMeta.subMetas.f9941.userData.width, 158);
+    assert.equal(frameMeta.subMetas.f9941.userData.height, 145);
+    //  可见并集 437/449 画布 px（左右各留 6px 透明边）⇒ 158 画布下仍是 153.78 屏上 px
+    const visibleScreenPx = 437 * 158 / 449;
+    assert.ok(Math.abs(visibleScreenPx - 100 * 2 * SCREEN_PX_PER_LOGIC_PX) < 0.5);
 });
 
 test('凤凰弹：火船的 1.5 倍派生副本，复用同一份 clip 与散图 uuid', () => {
@@ -514,17 +522,17 @@ test('🔴 每个散图 meta 都要有 f9941 子资源（type 必须是 sprite-f
 // ────────────────────────────────────────────── 三、资源计划与代码接线
 
 test('喷射火焰按单位覆盖自身光环造型，且被收进本局特效清单', () => {
-    const sprayPath = zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, UNIT_ID);
+    const sprayPath = zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, UNIT_ID);
     assert.equal(sprayPath, 'units/projectiles/麻辣铁锅_喷射火焰/麻辣铁锅_喷射火焰');
     //  68016 的磁电冲击不受影响
-    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68016'),
+    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68016'),
         'units/projectiles/雷电冲击/雷电冲击');
     //  ⚠️ 2026-11-17：68025 也换了自己的造型（大威天芦_火焰光环）⇒ 三家各走各的，
     //  兜底光柱不再有单位落在上面。
-    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68025'),
+    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68025'),
         'units/projectiles/大威天芦_火焰光环/大威天芦_火焰光环');
     //  真的没人用兜底时，查一个不存在的单位才回落到老光柱
-    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68999'),
+    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68999'),
         'units/projectiles/持续光环伤害效果/持续光环伤害效果', '未知单位退回兜底造型');
     assert.equal(zcSelfAuraEffectPath('bolt_strike', UNIT_ID), null);
 

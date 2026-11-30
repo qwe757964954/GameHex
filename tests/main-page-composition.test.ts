@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { ControllerBase, type IControllerResources } from '../assets/script/framework/controller/ControllerBase';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
+import { TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { StoreController } from '../assets/script/app/store/StoreController';
 import { StoreEvent } from '../assets/script/app/store/StoreEvents';
 import { CardLineupController } from '../assets/script/app/card/CardLineupController';
@@ -20,16 +20,21 @@ import { LeagueJoinEvent } from '../assets/script/app/league/LeagueJoinEvents';
 import { createControllerContext } from './helpers/controller-context';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const phase = (owner: object, phase: string) => EventMgr.instance.emit(VIEW_LIFECYCLE, { phase }, owner);
+const setRoleActive = (owner: object, active: boolean) => EventMgr.instance.emit(RoleEvent.PageActiveChanged, active, owner);
 
 function fixture() {
     class StorePage { isValid = true; }
     class CardLineupPage {
         resources: IControllerResources | null = null;
+        cachedPower: number | null = null;
         autoLoadDecks = true; fallbackLevel = 3;
-        initialize(resources: IControllerResources) { this.resources = resources; }
+        initialize(resources: IControllerResources, cachedPower: number | null) {
+            this.resources = resources;
+            this.cachedPower = cachedPower;
+        }
     }
     class RolePage {
+        enabledInHierarchy = false;
         renders = 0;
         async renderSnapshot() { this.renders++; }
         selectBag() {} async showBag() {} async finishDecompose() {}
@@ -38,6 +43,7 @@ function fixture() {
     class MainPage {}
     class MainTerritoryMap {}
     let purchases = 0, loads = 0, guideDisposes = 0;
+    const destroyedViews: object[] = [];
     const pendingRoles: Array<(value: object) => void> = [];
     const removedCallers: object[] = [];
     const storeCallers: object[] = [];
@@ -93,7 +99,7 @@ function fixture() {
         ControllerBase: { ControllerBase },
         ResourceScope: { ResourceScope },
         EventMgr: { EventMgr },
-        ViewLifecycle: { VIEW_LIFECYCLE },
+        TerritoryEvents: { TerritoryViewEvent },
         StorePage: { StorePage }, CardLineupPage: { CardLineupPage }, RolePage: { RolePage },
         LeagueTabPage: { LeagueTabPage }, MainPage: { MainPage }, MainTerritoryMap: { MainTerritoryMap },
         StoreController: { StoreController }, CardLineupController: { CardLineupController },
@@ -104,9 +110,13 @@ function fixture() {
         StoreActions: { storeAction: async (_k: unknown, _c: unknown, req?: { caller: object }) => { purchases++; if (req) storeCallers.push(req.caller); } },
         CardRepository: {
             cardRepository: {
+                getCachedLineupPower: () => 171,
                 loadArtConfig: async () => ({}),
                 loadLineupSnapshot: () => null,
-                loadLineup: async () => { loads++; return { heroLevels: new Map() }; },
+                loadLineup: async () => {
+                    loads++;
+                    return { catalog: [], heroLevels: new Map() };
+                },
             },
         },
         LineupBoardPage: { LineupBoardPage: popupStub('LineupBoardPage') },
@@ -144,13 +154,15 @@ function fixture() {
     }).outputText, { exports, console, Promise, require: (path: string) => imports[path.split('/').pop()!] ?? {} });
     const Composition = exports.MainPageComposition as new (
         context: unknown, root: unknown, presented: () => void, requestOwner?: object,
-    ) => ControllerBase;
+    ) => ControllerBase & { start(): void };
     const bind = (view: object, requestOwner?: object) => new Composition(createControllerContext({
         callbackOwners: {
             addCallerCleanup: () => () => {},
             removeCallerListener: caller => contextRemovedCallers.push(caller),
         },
     }), {
+        isValid: true,
+        destroy: () => { destroyedViews.push(view); },
         getComponent: (type: new () => object) => view instanceof type ? view : null,
         getComponentInChildren: () => null,
     }, () => {}, requestOwner);
@@ -163,23 +175,23 @@ function fixture() {
     }, () => {});
     return {
         bind, failAfterCard, StorePage, CardLineupPage, RolePage,
-        pendingRoles, removedCallers, contextRemovedCallers, storeCallers, roleCallers, openedPopups, pendingTips,
+        pendingRoles, destroyedViews, removedCallers, contextRemovedCallers, storeCallers, roleCallers, openedPopups, pendingTips,
         get purchases() { return purchases; },
         get loads() { return loads; },
         get guideDisposes() { return guideDisposes; },
     };
 }
 
-test('external composition binds before mount, starts only the ready owner and releases only that page', async () => {
+test('composition starts only on explicit entry and leaves the borrowed page node to its creator', async () => {
     const f = fixture(), first = new f.StorePage(), second = new f.StorePage();
     const a = f.bind(first), b = f.bind(second);
     const buy = (owner: object) => EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } }, owner);
     try {
         buy(first); assert.equal(f.purchases, 0);
-        phase({}, 'ready'); buy(first); assert.equal(f.purchases, 0);
-        phase(first, 'ready'); phase(first, 'ready'); buy(first); await tick();
-        assert.equal(f.purchases, 1, 'duplicate ready must not duplicate subscriptions');
-        phase(second, 'ready'); phase(first, 'destroyed');
+        a.start(); a.start(); buy(first); buy(second); await tick();
+        assert.equal(f.purchases, 1, 'explicit entry starts only the owning controller once');
+        b.start(); a.dispose(); a.dispose();
+        assert.deepEqual(f.destroyedViews, [], '借用的页面节点由创建者销毁，组合层不重复 destroy');
         assert.equal(a.isDisposed, true); assert.equal(a.scope.disposed, true);
         assert.equal(b.isDisposed, false);
         buy(first); buy(second); await tick(); assert.equal(f.purchases, 2);
@@ -193,8 +205,9 @@ test('hero view receives only presentation resources and ready data after its re
     EventMgr.instance.on(CardLineupUiEvent.Render, () => { renders++; }, listener);
     try {
         assert.ok(page.resources); assert.equal(f.loads, 0);
-        phase(page, 'ready'); await tick(); assert.equal(f.loads, 1); assert.equal(renders, 1);
-        phase(page, 'destroyed');
+        assert.equal(page.cachedPower, 171);
+        binding.start(); await tick(); assert.equal(f.loads, 1); assert.equal(renders, 1);
+        binding.dispose();
         assert.equal(page.resources.scope.disposed, true);
         EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'refresh' });
         await tick(); assert.equal(f.loads, 1);
@@ -204,16 +217,20 @@ test('hero view receives only presentation resources and ready data after its re
 test('role disable and destruction cancel late data while a later enable can refresh', async () => {
     const f = fixture(), page = new f.RolePage(), binding = f.bind(page);
     try {
-        phase(page, 'ready'); phase(page, 'enabled');
+        page.enabledInHierarchy = true;
+        binding.start();
+        binding.start();
+        assert.equal(f.pendingRoles.length, 1, 'entry applies the role page activation once after mount');
+        setRoleActive(new f.RolePage(), false);
         EventMgr.instance.emit(RoleEvent.Intent, { kind: 'decompose', ids: ['11'] });
         await tick();
         assert.equal(f.roleCallers.length, 1);
         assert.equal(f.roleCallers[0] instanceof RoleController, true, 'RoleController 自身充当网络请求 caller');
-        phase(page, 'disabled');
+        setRoleActive(page, false);
         assert.equal(f.contextRemovedCallers.includes(f.roleCallers[0]), true, '页签失活取消 RoleController 自身请求归属');
         f.pendingRoles.shift()({}); await tick(); assert.equal(page.renders, 0);
-        phase(page, 'enabled'); f.pendingRoles.shift()({}); await tick(); assert.equal(page.renders, 1);
-        phase(page, 'enabled'); phase(page, 'destroyed'); f.pendingRoles.shift()({});
+        setRoleActive(page, true); f.pendingRoles.shift()({}); await tick(); assert.equal(page.renders, 1);
+        setRoleActive(page, true); binding.dispose(); f.pendingRoles.shift()({});
         await tick(); assert.equal(page.renders, 1); assert.equal(binding.isDisposed, true);
         assert.equal(f.removedCallers.includes(page), false, 'RolePage 视图不再充当网络请求 caller');
         assert.equal(f.removedCallers.length, 0, '不冗余对 RoleController 调用 GameNet.removeCaller');
@@ -221,19 +238,19 @@ test('role disable and destruction cancel late data while a later enable can ref
     } finally { binding.dispose(); }
 });
 
-test('composition construction failure releases already injected resources and lifecycle listeners', async () => {
+test('composition construction failure releases already injected resources before entry', async () => {
     const f = fixture(), page = new f.CardLineupPage();
     assert.throws(() => f.failAfterCard(page), /invalid page binding/);
     assert.ok(page.resources);
     assert.equal(page.resources.scope.disposed, true);
-    phase(page, 'ready'); await tick();
-    assert.equal(f.loads, 0, 'failed construction must not leave a ready listener behind');
+    await tick();
+    assert.equal(f.loads, 0, 'failed construction never starts the controller');
 });
 
 test('scoped popups close when resolved after disposal and dispose is idempotent', async () => {
     const f = fixture(), page = new f.CardLineupPage(), binding = f.bind(page);
     try {
-        phase(page, 'ready');
+        binding.start();
         EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'openUpgrade', card: { id: 'c1' }, level: 1 });
         await tick();
         EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'edit' });
@@ -256,8 +273,8 @@ test('store controller cleans up fallback caller when requestOwner is omitted', 
     const storeWithOwner = new f.StorePage();
     const a = f.bind(storeWithoutOwner);
     const b = f.bind(storeWithOwner, hostOwner);
-    phase(storeWithoutOwner, 'ready');
-    phase(storeWithOwner, 'ready');
+    a.start();
+    b.start();
     EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } }, storeWithoutOwner);
     EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 2 } }, storeWithOwner);
     await tick();
@@ -274,7 +291,7 @@ test('store controller cleans up fallback caller when requestOwner is omitted', 
 test('role popups no longer receive callback closures and role gem dialog cancel is idempotent', async () => {
     const f = fixture(), role = new f.RolePage(), binding = f.bind(role);
     try {
-        phase(role, 'ready');
+        binding.start();
         EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equipPart', partId: 3 });
         assert.equal(f.openedPopups.length, 1);
         assert.equal(f.openedPopups[0].kind, 'RoleEquipInfoPopup');

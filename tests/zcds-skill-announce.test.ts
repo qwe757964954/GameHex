@@ -70,28 +70,40 @@ const MODEL_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCGam
 const QUEUE_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCBattlePresentationQueue.ts'), 'utf8');
 const WORLD_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCGameRenderWorld.ts'), 'utf8');
 const FX_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCSkillAnnounceFx.ts'), 'utf8');
+const STYLE_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts'), 'utf8');
+const AUDIO_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/application/ZCBattleAudio.ts'), 'utf8');
 const GAME_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/ZCGame.ts'), 'utf8');
 const PLAN_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCGameResourcePlan.ts'), 'utf8');
 
 /* ------------------------------------------------------------------ ① 判据 */
 
 test('① 施法判据必须与战斗音效同源：四个门一个都不能少', () => {
-    const modelStart = MODEL_SOURCE.indexOf('private isActiveSkillCast(');
-    assert.ok(modelStart > 0, 'ZCGameModel 必须保留 isActiveSkillCast');
-    assert.match(MODEL_SOURCE.slice(modelStart, modelStart + 300), /isZCActiveSkillCast\(/,
-        'ZCGameModel.isActiveSkillCast 必须复用共享判据 isZCActiveSkillCast');
-    const audioSource = readFileSync('assets/script/app/zcds/application/ZCBattleAudio.ts', 'utf8');
-    assert.match(audioSource, /isZCActiveSkillCast\(/,
-        'ZCBattleAudio.clipOf 必须复用共享判据 isZCActiveSkillCast');
+    const start = MODEL_SOURCE.indexOf('private isActiveSkillCast(');
+    assert.ok(start > 0, 'ZCGameModel 必须保留 isActiveSkillCast');
+    assert.match(MODEL_SOURCE.slice(start, start + 260), /isZCActiveSkillCast\(event,/, '模型必须复用共享施法判据 isZCActiveSkillCast');
+    assert.match(AUDIO_SOURCE, /isZCActiveSkillCast\(event, source\)/, '战斗音效必须与大招通报复用同一施法判据');
 
-    const src = { attackSkillId: 100, activeSkillIds: [200] };
-    assert.equal(isZCActiveSkillCast({ type: 'projectile', skillId: 200, beamHold: true }, src), false, '定格光束不是施法');
-    assert.equal(isZCActiveSkillCast({ type: 'area', skillId: 200, effectKey: 'hit', damage: 50 }, src), false, '命中余韵不是施法');
-    assert.equal(isZCActiveSkillCast({ type: 'projectile', skillId: 100, empowered: true }, src), true, '武将技直接算');
-    assert.equal(isZCActiveSkillCast({ type: 'projectile', skillId: 100 }, src), false, '普攻行必须被排除');
-    assert.equal(isZCActiveSkillCast({ type: 'projectile', skillId: 999 }, src), false, '非主动技能行排除');
-    assert.equal(isZCActiveSkillCast({ type: 'area', skillId: 200, damage: 0 }, src), false, '0 伤害地面表现排除');
-    assert.equal(isZCActiveSkillCast({ type: 'area', skillId: 200, damage: 12 }, src), true, '有伤害主动技能通过');
+    const helperStart = STYLE_SOURCE.indexOf('export function isZCActiveSkillCast(');
+    assert.ok(helperStart > 0, 'ZCSkillAnnounceStyle 必须导出 isZCActiveSkillCast');
+    const body = STYLE_SOURCE.slice(helperStart, helperStart + 700);
+    // `beamHold` / `hit` 是同一发的余韵，不是施法；音效那边也是先挡这两个。
+    assert.match(body, /event\.beamHold/, '必须先挡 beamHold（定格光束不是施法）');
+    assert.match(body, /effectKey === 'hit'/, "必须先挡 effectKey === 'hit'（命中余韵不是施法）");
+    assert.match(body, /if \(event\.empowered\) return true/, '武将技那一击直接算');
+    // 普攻行不算技能 —— 少了这条，每一下普攻都会弹通报。
+    assert.match(body, /event\.skillId === source\.attackSkillId/, '普攻行必须被排除');
+    assert.match(body, /activeSkillIds \?\? \[\]\)\.includes\(event\.skillId\)/, '其余只认 activeSkillIds 里登记的行');
+    // 被动表现（冲锋护盾 / 召唤 / 践踏落点）也带 skillId、但 damage 为 0。
+    assert.match(body, /event\.type !== 'area' \|\| \(event\.damage \?\? 0\) > 0/, '0 伤害的地面表现必须排除');
+
+    const source = { attackSkillId: 100, activeSkillIds: [101] };
+    assert.equal(isZCActiveSkillCast({ skillId: 101, beamHold: true }, source), false);
+    assert.equal(isZCActiveSkillCast({ skillId: 101, effectKey: 'hit' }, source), false);
+    assert.equal(isZCActiveSkillCast({ skillId: 100, empowered: true }, source), true);
+    assert.equal(isZCActiveSkillCast({ skillId: 100 }, source), false);
+    assert.equal(isZCActiveSkillCast({ skillId: 102 }, source), false);
+    assert.equal(isZCActiveSkillCast({ skillId: 101, type: 'area', damage: 0 }, source), false);
+    assert.equal(isZCActiveSkillCast({ skillId: 101, type: 'area', damage: 25 }, source), true);
 });
 
 test('① 技能名取技能表真名，不取「普攻名·强化」这类变体后缀', () => {

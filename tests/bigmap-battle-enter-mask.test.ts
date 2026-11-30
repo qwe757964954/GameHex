@@ -205,7 +205,7 @@ test('开战入口不再立刻关世界页：源码上必须走落定钩子', ()
 
 test('移除独立入战遮罩，等待期间关闭两类详情弹窗', () => {
     const source = readSource('assets/script/app/bigmap/view/BigMapPage.ts');
-    const prefab = JSON.parse(readFileSync('assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab', 'utf8'));
+    const prefab = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8'));
     assert.equal(prefab.some((item: any) => item._name === 'EnteringBattleMask'), false);
     assert.doesNotMatch(source, /enterMask/);
     const refresh = source.slice(source.indexOf('private refreshInfo('), source.indexOf('private showCityPopup'));

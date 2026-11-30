@@ -12,7 +12,7 @@ import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattle
  * 一个都没动），只加了三件事：地块填充多一位 `homeHighlight`、落点几何（`spawnBaseConfirmPoint`）、
  * 以及跟着基地走的那颗按钮 —— 后者**不新建节点**，而是把选点 HUD 里现成的绿勾
  * `ZCSpawnSelection.prefab/ConfirmSpawn` 借到棋盘层（2026-10-15 删掉了自己手画的
- * `ui/game/ZCSpawnBaseConfirm`，理由是两套按钮必然长出两套染色/显隐判据）。
+ * `ui/ZCSpawnBaseConfirm`，理由是两套按钮必然长出两套染色/显隐判据）。
  *
  * 所以下面逐条钉的就是这三件事 —— 不去重复覆盖 `zcds-spawn-selection.test.ts` 已经管住的
  * 倒计时 / 半区 / AI 时机。
@@ -518,7 +518,7 @@ test('按钮沿用 HUD 那颗绿勾：没有第二套 prefab，位置由世界�
 });
 
 test('确认按钮用的是 HUD 上那颗绿勾节点（`btn_gou.png`），不在别处另起一份', () => {
-    const prefab = JSON.parse(readFileSync(assetPath('ui/game/ZCSpawnSelection.prefab'), 'utf8'));
+    const prefab = JSON.parse(readFileSync(assetPath('ui/ZCSpawnSelection.prefab'), 'utf8'));
     const nodes = prefab.filter((object: any) => object.__type__ === 'cc.Node');
     const confirm = nodes.find((node: any) => node._name === 'ConfirmSpawn');
     assert.ok(confirm, '选点 HUD 里必须有 ConfirmSpawn —— 借用的就是它');

@@ -26,9 +26,10 @@ import {
     monthCardFramePath,
     } from '../assets/script/app/monthcard/MonthCardGiftArt';
 import {
-    MONTHCARD_BOUGHT_TAG_POS,
-    MONTHCARD_BUY_POS,
-    MONTHCARD_DESC_POS,
+    MONTHCARD_ENTRY_LAYOUT,
+    entryPosition,
+} from '../assets/script/app/monthcard/MonthCardGiftLayout';
+import {
     MONTHCARD_ENTRY_HEIGHT,
     MONTHCARD_ENTRY_STRIDE,
     MONTHCARD_ENTRY_WIDTH,
@@ -36,19 +37,13 @@ import {
     MONTHCARD_LIST_WIDTH,
     MONTHCARD_MAX_DAY_REWARD_SLOTS,
     MONTHCARD_MAX_PRIVILEGE_ROWS,
-    MONTHCARD_RENEW_POS,
+    MONTHCARD_SLOT_STRIDE,
     MONTHCARD_SP_BBOX,
     MONTHCARD_SP_SCALE,
     MONTHCARD_SP_SIZE,
-    MONTHCARD_TIME_POS,
-    MONTHCARD_TITLE_POS,
-    entryPosition,
+    dayRewardSlotPosition,
     fguiAnchorToCocos,
     fguiTopLeftToCocos,
-} from '../assets/script/app/monthcard/MonthCardGiftLayout';
-import {
-    MONTHCARD_SLOT_STRIDE,
-    dayRewardSlotPosition,
     privilegeRowPosition,
 } from './fixtures/monthcard-gift-layout';
 import {
@@ -441,16 +436,16 @@ test('fgui 坐标换算：左上原点 → 中心原点', () => {
 
 test('条目内各元素的坐标 = XML 原值换算，且随类型 / 状态位移', () => {
     // XML: bg `0,0 633,353`
-    assert.deepEqual(MONTHCARD_BUY_POS, { x: 168.5, y: -99.5 });   // XML `402,259 166,61`
-    assert.deepEqual(MONTHCARD_RENEW_POS, { x: 172.5, y: -132.5 }); // XML `406,292`，尺寸仍是 166×61
-    assert.deepEqual(MONTHCARD_TIME_POS, { x: 166.5, y: -73 });     // XML `483,263` anchor 中心
-    assert.deepEqual(MONTHCARD_DESC_POS, { x: 167.5, y: -41.5 });   // XML `377,215 214,33`
-    assert.deepEqual(MONTHCARD_BOUGHT_TAG_POS, { x: -280, y: 139 }); // XML `-23,14`，图 119×74
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.buyPos, { x: 168.5, y: -99.5 });   // XML `402,259 166,61`
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.renewPos, { x: 172.5, y: -132.5 }); // XML `406,292`，尺寸仍是 166×61
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.timePos, { x: 166.5, y: -73 });     // XML `483,263` anchor 中心
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.descPos, { x: 167.5, y: -41.5 });   // XML `377,215 214,33`
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.boughtTagPos, { x: -280, y: 139 }); // XML `-23,14`，图 119×74
 
     // 两张卡的卡名各有各的 gearXY
-    assert.deepEqual(MONTHCARD_TITLE_POS[MONTH_CARD_TYPE_WELFARE], { x: -4, y: 153 });  // XML `199,3`
-    assert.deepEqual(MONTHCARD_TITLE_POS[MONTH_CARD_TYPE_PREMIUM], { x: -1, y: 147 });  // XML `202,9`
-    assert.notDeepEqual(MONTHCARD_TITLE_POS[1], MONTHCARD_TITLE_POS[2]);
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.titlePos[MONTH_CARD_TYPE_WELFARE], { x: -4, y: 153 });  // XML `199,3`
+    assert.deepEqual(MONTHCARD_ENTRY_LAYOUT.titlePos[MONTH_CARD_TYPE_PREMIUM], { x: -1, y: 147 });  // XML `202,9`
+    assert.notDeepEqual(MONTHCARD_ENTRY_LAYOUT.titlePos[1], MONTHCARD_ENTRY_LAYOUT.titlePos[2]);
 });
 
 test('列表与格子的排布：步进取 XML 原值，且都在容器范围内', () => {

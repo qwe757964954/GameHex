@@ -11,14 +11,9 @@ const CHEST_PANEL_SLIDE_SECONDS = 0.28;
 const CHEST_COLLAPSE_HIT_AREA_SIZE = { width: 96, height: 180 };
 
 /**
- * 主城底部**宝箱栏**（2026-10-19 蓝湖「塔防主界面-2」），720×317 压在底栏上沿。
- * 版式：4 个 ChestSlot（155×246、pitch 163、左箭头翻页），卡底蓝/金/空三态，
- * 顶部计时条，宝箱图 + 名字/空槽文案 + 按钮（金「解锁」/ 蓝「开始战斗」/ 绿「-30分钟 · 开启」三态）。
- *
- * 状态由外部喂（`render`），本组件只做**幂等的全量赋值**（与 `MainTabHost.renderNavItem`
- * 同口径：每次写全，不依赖上一次的残留）。
- *
- * ⚠️ 插槽不走 `@property` 数组（MCP 写不了），走 `getComponentsInChildren` 按 x 排序。
+ * 主城底部宝箱栏（720×317 压在底栏上沿）：4 个 ChestSlot + 左右翻页，卡底蓝 / 金 / 空三态。
+ * 状态由外部 render 喂入，本组件只做幂等全量赋值；槽位用 getComponentsInChildren 按 x 排序
+ * （不走 @property 数组，MCP 写不了）。
  */
 @ccclass('ChestBar')
 export class ChestBar extends Component {
@@ -89,7 +84,7 @@ export class ChestBar extends Component {
             this.node.active = open;
             return;
         }
-        // 只在滑动期间按帧推进；静止时**完全不进函数**（不用 `update()` 空转）
+        // 只在滑动期间按帧推进，静止时不进函数（不用 update 空转）
         this.unschedule(this.stepMotion);
         this.schedule(this.stepMotion, 0);
     }
@@ -142,9 +137,7 @@ export class ChestBar extends Component {
     }
 
     /**
-     * 惰性装配槽位 + 美术（幂等）。
-     * ⚠️ 不能只在 `onLoad` 做：宿主 `MainPage` 在父节点，父的 `onLoad` 先于子节点跑，
-     * 届时 `slots` 仍为空 ⇒ `render()` 画不出东西；故每次 `render` 先补一次。
+     * 惰性装配槽位与美术（幂等）：父节点 onLoad 早于子节点，宿主先 render 时 slots 还空，render 前补一次。
      */
     private ensureSlots(): ChestSlotView[] {
         if (this.slots.length === 0) {
@@ -172,12 +165,7 @@ export class ChestBar extends Component {
         EventMgr.instance.emit(CHEST_EVENTS.PAGE, 1);
     }
 
-    /**
-     * 全量渲染：按数组顺序填槽位，多出来的隐藏。
-     * 点击由 `ChestSlotView` 自己 `emit(CHEST_EVENTS.SLOT_ACTION, 下标)`，这里不收回调。
-     *
-     * @param data 槽位数据（长度可变：不足 4 个时后面的槽位收起）
-     */
+    /** 全量渲染：按数组顺序填槽位，多出来的隐藏；点击由 ChestSlotView 自己 emit。 */
     render(data: readonly IChestSlotData[]): void {
         const slots = this.ensureSlots();
         let hasBattleEntry = false;

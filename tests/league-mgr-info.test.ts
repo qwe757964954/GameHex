@@ -48,27 +48,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import {
-    LEAGUE_ART_BTN_JOIN,
-    LEAGUE_ART_CHECK_BG,
-    LEAGUE_ART_CHECK_MARK,
-    LEAGUE_ART_CHECK_MARK_ROOT,
-    LEAGUE_ART_INFO_BANNER_BG,
-    LEAGUE_ART_INFO_BANNER_BG_ALPHA,
-    LEAGUE_ART_INFO_BANNER_BG_TINT,
-    LEAGUE_ART_NOTICE_BOX_BG,
-    LEAGUE_ART_NOTICE_BOX_TITLE_BAR,
-    LEAGUE_ART_POPUP_BOARD,
-    LEAGUE_ART_POPUP_CLOSE,
-    LEAGUE_ART_POPUP_TITLE_BG,
-    LEAGUE_ART_POPUP_TITLE_DECO,
-    LEAGUE_ART_SLICED,
-    LEAGUE_SHARED_CHECK_NAME,
-    LEAGUE_SHARED_CHECK_ROOT,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
-    leagueSpriteType,
-} from '../assets/script/app/league/LeagueArt';
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
+import { LEAGUE_HALL_ART, LEAGUE_POPUP_ART, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
 import {
     buildLeagueInfoView,
     buildLeagueInfoViewFromUnionView,
@@ -83,23 +64,7 @@ import {
     type ILeagueUnionRow,
     type ILeagueUnionTexts,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_HALL_ID_PREFIX,
-    LEAGUE_HALL_LV_SUFFIX,
-    LEAGUE_HALL_WX_PREFIX,
-    LEAGUE_INFO_DECLARATION_TITLE,
-    LEAGUE_INFO_JOIN,
-    LEAGUE_INFO_NOT_FOUND,
-    LEAGUE_INFO_TITLE,
-    LEAGUE_MGR_APPLY,
-    LEAGUE_MGR_DECLARATION_TITLE,
-    LEAGUE_MGR_NOTICE_TITLE,
-    LEAGUE_MGR_QUICK_JOIN,
-    LEAGUE_MGR_QUIT,
-    LEAGUE_MGR_TITLE,
-    LEAGUE_UNION_LEADER_PREFIX,
-    LEAGUE_UNION_MEMBER_PREFIX,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { assetExists, assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -107,34 +72,34 @@ import { assetExists, assetPath } from './helpers/asset-paths';
 // ============================================================
 
 test('A1 管理：标题 / 两个告示块标题 / 三颗按钮文案 = FGUI 原稿', () => {
-    assert.equal(LEAGUE_MGR_TITLE, '联盟管理');                  // popBg 的 <Label title="联盟管理"/>
-    assert.equal(LEAGUE_MGR_DECLARATION_TITLE, '联盟宣言');       // comp_dec 的 <property target="title"/>
-    assert.equal(LEAGUE_MGR_NOTICE_TITLE, '联盟公告');            // comp_notice 同上
-    assert.equal(LEAGUE_MGR_APPLY, '申请管理');                   // btn_mgr title
-    assert.equal(LEAGUE_MGR_QUIT, '退出联盟');                    // btn_quit / btn_quit1 title
-    assert.equal(LEAGUE_MGR_QUICK_JOIN, '允许快速加入');          // n23 text
+    assert.equal(LEAGUE_TEXTS.mgr.title, '联盟管理');                  // popBg 的 <Label title="联盟管理"/>
+    assert.equal(LEAGUE_TEXTS.mgr.declarationTitle, '联盟宣言');       // comp_dec 的 <property target="title"/>
+    assert.equal(LEAGUE_TEXTS.mgr.noticeTitle, '联盟公告');            // comp_notice 同上
+    assert.equal(LEAGUE_TEXTS.mgr.apply, '申请管理');                   // btn_mgr title
+    assert.equal(LEAGUE_TEXTS.mgr.quit, '退出联盟');                    // btn_quit / btn_quit1 title
+    assert.equal(LEAGUE_TEXTS.mgr.quickJoin, '允许快速加入');          // n23 text
 });
 
 test('A2 管理：「退出联盟」两颗按钮**共用同一个常量**（FGUI 里是两颗同名按钮）', () => {
     // `btn_quit` / `btn_quit1` 文案一致，落地不拆成两个常量 —— 若哪天真拆了，
     // 这条会红，提醒去核对 prefab 上 BtnQuit/Label 与 BtnQuitOnly/Label 是不是也一起改了。
-    assert.equal(LEAGUE_MGR_QUIT, '退出联盟');
-    assert.equal(LEAGUE_MGR_QUIT.length, 4, '「退出联盟」4 个字');
+    assert.equal(LEAGUE_TEXTS.mgr.quit, '退出联盟');
+    assert.equal(LEAGUE_TEXTS.mgr.quit.length, 4, '「退出联盟」4 个字');
 });
 
 test('A3 联盟信息：标题 / 宣言块标题 / 「加入」/ 兜底提示 = FGUI + `mL.json` 原稿', () => {
-    assert.equal(LEAGUE_INFO_TITLE, '联盟信息');
-    assert.equal(LEAGUE_INFO_DECLARATION_TITLE, '联盟宣言');
-    assert.equal(LEAGUE_INFO_JOIN, '加入');                       // btn_join title
-    assert.equal(LEAGUE_INFO_NOT_FOUND, '未找到联盟信息');        // FW.G_W("LEAGUE_INFO_NOT_FOUND")
+    assert.equal(LEAGUE_TEXTS.info.title, '联盟信息');
+    assert.equal(LEAGUE_TEXTS.info.declarationTitle, '联盟宣言');
+    assert.equal(LEAGUE_TEXTS.info.join, '加入');                       // btn_join title
+    assert.equal(LEAGUE_TEXTS.info.notFound, '未找到联盟信息');        // FW.G_W("LEAGUE_INFO_NOT_FOUND")
 });
 
 test('A4 两张面板各有自己的标题常量（同值会让抄错看不出来）', () => {
-    assert.notEqual(LEAGUE_MGR_TITLE, LEAGUE_INFO_TITLE);
-    assert.equal(LEAGUE_MGR_TITLE, '联盟管理');
-    assert.equal(LEAGUE_INFO_TITLE, '联盟信息');
+    assert.notEqual(LEAGUE_TEXTS.mgr.title, LEAGUE_TEXTS.info.title);
+    assert.equal(LEAGUE_TEXTS.mgr.title, '联盟管理');
+    assert.equal(LEAGUE_TEXTS.info.title, '联盟信息');
     // 两个告示块标题**同值**是刻意的（FGUI 两处实例覆盖都写「联盟宣言」）
-    assert.equal(LEAGUE_MGR_DECLARATION_TITLE, LEAGUE_INFO_DECLARATION_TITLE);
+    assert.equal(LEAGUE_TEXTS.mgr.declarationTitle, LEAGUE_TEXTS.info.declarationTitle);
 });
 
 test('A5 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTexts 取）', () => {
@@ -142,13 +107,13 @@ test('A5 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTex
     for (const literal of ['联盟管理', '联盟宣言', '联盟公告', '申请管理', '退出联盟', '允许快速加入']) {
         assert.ok(!mgrSrc.includes(`'${literal}'`), `管理页面类里不要写死文案「${literal}」`);
     }
-    assert.ok(mgrSrc.includes('LEAGUE_MGR_TITLE'), '管理标题应来自 LeagueTexts');
+    assert.ok(mgrSrc.includes('LEAGUE_TEXTS.mgr.title'), '管理标题应来自 LeagueTexts');
 
     const infoSrc = stripComments(readFileSync(INFO_PAGE_TS, 'utf8'));
     for (const literal of ['联盟信息', '联盟宣言', '加入']) {
         assert.ok(!infoSrc.includes(`'${literal}'`), `联盟信息页面类里不要写死文案「${literal}」`);
     }
-    assert.ok(infoSrc.includes('LEAGUE_INFO_NOT_FOUND'), '兜底提示应来自 LeagueTexts');
+    assert.ok(infoSrc.includes('LEAGUE_TEXTS.info.notFound'), '兜底提示应来自 LeagueTexts');
 });
 
 // ============================================================
@@ -156,13 +121,13 @@ test('A5 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTex
 // ============================================================
 
 test('B1 第五刀新纳的两张图 + 弹窗骨架三件套的名字', () => {
-    assert.equal(LEAGUE_ART_BTN_JOIN, 'TY_btn06');
-    assert.equal(LEAGUE_ART_CHECK_BG, 'shaixuan_dikuang');
+    assert.equal(LEAGUE_POPUP_ART.btnJoin, 'TY_btn06');
+    assert.equal(LEAGUE_POPUP_ART.checkBg, 'shaixuan_dikuang');
     // 骨架三件套（第五刀两张面板继续沿用第四刀换上的公共图）
-    assert.equal(LEAGUE_ART_POPUP_BOARD, 'panel_window_01_9gong');
-    assert.equal(LEAGUE_ART_POPUP_TITLE_BG, 'title_01');
-    assert.equal(LEAGUE_ART_POPUP_TITLE_DECO, 'title_02');
-    assert.equal(LEAGUE_ART_POPUP_CLOSE, 'btn_close');
+    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'title_02');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'btn_close');
 });
 
 test('B2 ⚠️ 两张新图都是**真**九宫格 ⇒ 必须进 `LEAGUE_ART_SLICED`（集合 10 → 18）', () => {
@@ -170,19 +135,19 @@ test('B2 ⚠️ 两张新图都是**真**九宫格 ⇒ 必须进 `LEAGUE_ART_SLI
     // P4 又多了 `frame_Dikuang01`（砍价大底板 581×533）⇒ 13 → 14（见 `league-store-donate-discount.test.ts` B5）
     // P6 又多了 4 张（主板 `panel_window_02_9gong` / 内框 `frame_01_9gong` /
     //   `frame_Zhikuang05` / `frame_Zhikuang04`）⇒ 14 → 18（见 `league-north.test.ts` B4）
-    assert.equal(LEAGUE_ART_SLICED.size, 18, 'P6 后九宫格集合应为 18 张');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_BTN_JOIN), 'TY_btn06 必须 SLICED（169×70 会把圆角拉平）');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_CHECK_BG), 'shaixuan_dikuang 必须 SLICED');
-    assert.equal(leagueSpriteType(LEAGUE_ART_BTN_JOIN), LEAGUE_SPRITE_SLICED);
-    assert.equal(leagueSpriteType(LEAGUE_ART_CHECK_BG), LEAGUE_SPRITE_SLICED);
-    assert.equal(leagueSpriteType('TY_btn09'), LEAGUE_SPRITE_SIMPLE);
+    assert.equal(LEAGUE_HALL_ART.sliced.size, 18, 'P6 后九宫格集合应为 18 张');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnJoin), 'TY_btn06 必须 SLICED（169×70 会把圆角拉平）');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.checkBg), 'shaixuan_dikuang 必须 SLICED');
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnJoin), COMMON_SPRITE_TYPE.SLICED);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.checkBg), COMMON_SPRITE_TYPE.SLICED);
+    assert.equal(leagueSpriteType('TY_btn09'), COMMON_SPRITE_TYPE.SIMPLE);
 });
 
 test('B3 ⚠️ 通用按钮底图 `TY_btn09` / `TY_btn10` 仍**故意**不进 SLICED（退化九宫格）', () => {
     // FGUI `package.xml` 给它们标了 scale9grid，但垂直方向退化（top + bottom = 图高、中缝为 0）
     // ⇒ 拉高会把顶边描边拉成一条暗带。这是**已知且已收口**的口径，第五刀不要顺手加进去。
-    assert.ok(!LEAGUE_ART_SLICED.has('TY_btn09'));
-    assert.ok(!LEAGUE_ART_SLICED.has('TY_btn10'));
+    assert.ok(!LEAGUE_HALL_ART.sliced.has('TY_btn09'));
+    assert.ok(!LEAGUE_HALL_ART.sliced.has('TY_btn10'));
 });
 
 test('B4 `.png.meta` 里的九宫格四边 = FGUI `scale9grid` 真值', () => {
@@ -192,10 +157,10 @@ test('B4 `.png.meta` 里的九宫格四边 = FGUI `scale9grid` 真值', () => {
 });
 
 test('B5 ⚠️ 勾图复用 `image/sevenDay/sd_check`（工程内已有两处同口径先例）', () => {
-    assert.equal(LEAGUE_SHARED_CHECK_ROOT, 'image/sevenDay');
-    assert.equal(LEAGUE_SHARED_CHECK_NAME, 'sd_check');
-    assert.equal(LEAGUE_ART_CHECK_MARK_ROOT, LEAGUE_SHARED_CHECK_ROOT);
-    assert.equal(LEAGUE_ART_CHECK_MARK, LEAGUE_SHARED_CHECK_NAME);
+    assert.equal(LEAGUE_POPUP_ART.sharedCheckRoot, 'image/sevenDay');
+    assert.equal(LEAGUE_POPUP_ART.sharedCheckName, 'sd_check');
+    assert.equal(LEAGUE_POPUP_ART.checkMarkRoot, LEAGUE_POPUP_ART.sharedCheckRoot);
+    assert.equal(LEAGUE_POPUP_ART.checkMark, LEAGUE_POPUP_ART.sharedCheckName);
     // 图真的在那儿（漏盘就会出「勾选框点了不显示勾」）
     assert.ok(existsSync(`${SHARED_ART_ROOT}/sd_check.png`), '缺 image/sevenDay/sd_check.png');
     // 复用先例还在（好友 prefab 静态绑定 + 战令代码复用）
@@ -208,12 +173,12 @@ test('B5 ⚠️ 勾图复用 `image/sevenDay/sd_check`（工程内已有两处�
 
 test('B6 联盟信息的茶色晕影 `BannerBg` 复用等级行底纹的图 / 色 / 透明度', () => {
     // FGUI `n27` = 公用 `hknqx` = white_jiao8，`color="#cbaa85"` + `alpha="0.4"`
-    assert.equal(LEAGUE_ART_INFO_BANNER_BG, 'white_jiao8');
-    assert.deepEqual(LEAGUE_ART_INFO_BANNER_BG_TINT, [0xcb, 0xaa, 0x85]);
-    assert.equal(LEAGUE_ART_INFO_BANNER_BG_ALPHA, 102, '0.4 × 255 = 102');
+    assert.equal(LEAGUE_POPUP_ART.infoBannerBg, 'white_jiao8');
+    assert.deepEqual(LEAGUE_POPUP_ART.infoBannerBgTint, [0xcb, 0xaa, 0x85]);
+    assert.equal(LEAGUE_POPUP_ART.infoBannerBgAlpha, 102, '0.4 × 255 = 102');
     // 告示块三件套 = 等级行的底框 / 标题条（同一个 `组件_联盟_告示`）
-    assert.equal(LEAGUE_ART_NOTICE_BOX_BG, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_ART_NOTICE_BOX_TITLE_BAR, 'BB_img03');
+    assert.equal(LEAGUE_POPUP_ART.noticeBoxBg, 'frame_Zhikuang01');
+    assert.equal(LEAGUE_POPUP_ART.noticeBoxTitleBar, 'BB_img03');
 });
 
 // ============================================================
@@ -221,18 +186,18 @@ test('B6 联盟信息的茶色晕影 `BannerBg` 复用等级行底纹的图 / �
 // ============================================================
 
 const UNION_TEXTS: ILeagueUnionTexts = {
-    levelSuffix: LEAGUE_HALL_LV_SUFFIX,
-    leaderPrefix: LEAGUE_UNION_LEADER_PREFIX,
-    memberPrefix: LEAGUE_UNION_MEMBER_PREFIX,
+    levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
+    leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
+    memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
 };
 const INFO_TEXTS: ILeagueInfoTexts = {
     ...UNION_TEXTS,
-    idPrefix: LEAGUE_HALL_ID_PREFIX,
-    contactPrefix: LEAGUE_HALL_WX_PREFIX,
+    idPrefix: LEAGUE_TEXTS.hall.idPrefix,
+    contactPrefix: LEAGUE_TEXTS.hall.wxPrefix,
 };
 const MGR_TEXTS: ILeagueMgrTexts = {
-    idPrefix: LEAGUE_HALL_ID_PREFIX,
-    contactPrefix: LEAGUE_HALL_WX_PREFIX,
+    idPrefix: LEAGUE_TEXTS.hall.idPrefix,
+    contactPrefix: LEAGUE_TEXTS.hall.wxPrefix,
 };
 
 function unionRow(over: Partial<ILeagueUnionRow> = {}): ILeagueUnionRow {
@@ -940,8 +905,8 @@ test('E1 两个页面类 `prefabPath` 大小写与磁盘一致，且继承 Popup
     assert.ok(assetExists('ui/League/LeagueMgr.prefab'));
     assert.ok(assetExists('ui/League/LeagueInfo.prefab'));
     // 两个类都给出 `titleText`（供复用方取，避免到处写中文字面量）
-    assert.ok(/static get titleText\(\): string \{/.test(m) && /LEAGUE_MGR_TITLE/.test(m));
-    assert.ok(/static get titleText\(\): string \{/.test(i) && /LEAGUE_INFO_TITLE/.test(i));
+    assert.ok(/static get titleText\(\): string \{/.test(m) && /LEAGUE_TEXTS\.mgr\.title/.test(m));
+    assert.ok(/static get titleText\(\): string \{/.test(i) && /LEAGUE_TEXTS\.info\.title/.test(i));
 });
 
 test('E2 ⚠️ 管理：快速加入**在 `onClose()` 才发包**（不是在勾选瞬间）', () => {
@@ -965,7 +930,7 @@ test('E2 ⚠️ 管理：快速加入**在 `onClose()` 才发包**（不是在�
     assert.ok(flush.includes('this.canEdit'), '无权限不发');
     assert.ok(flush.includes('if (this.actualJoin === saved) return;'), '值没变不发');
     assert.ok(flush.includes('sendQuickJoin'), 'flushQuickJoin 里才发包');
-    assert.ok(/LEAGUE_TIP_OFFLINE/.test(src) && /LEAGUE_TIP_FAILED/.test(src), '三态提示走常量');
+    assert.ok(/LEAGUE_TEXTS\.tip\.offline/.test(src) && /LEAGUE_TEXTS\.tip\.failed/.test(src), '三态提示走常量');
 });
 
 test('E3 ⚠️ 管理：四个编辑入口传的是**裸值**，且都被 `canEdit` 包住', () => {
@@ -1029,8 +994,8 @@ test('E7 联盟信息：`onOpen` 取行数据 → 空则提示并关闭；加入
     assert.ok(/interface ILeagueInfoParams/.test(readFileSync(INFO_PAGE_TS, 'utf8')));
     assert.ok(/readonly union\?: ILeagueUnionView \| null;/.test(src));
     // 空 ⇒ 提示 + 关
-    assert.ok(/FW\.showTip\(LEAGUE_INFO_NOT_FOUND\)/.test(src), '空数据要提示');
-    assert.ok(/FW\.showTip\(LEAGUE_INFO_NOT_FOUND\);[\s\S]{0,80}this\.close\(\)/.test(src), '提示后立刻关（老端 unload）');
+    assert.ok(/FW\.showTip\(LEAGUE_TEXTS\.info\.notFound\)/.test(src), '空数据要提示');
+    assert.ok(/FW\.showTip\(LEAGUE_TEXTS\.info\.notFound\);[\s\S]{0,80}this\.close\(\)/.test(src), '提示后立刻关（老端 unload）');
     // 加入：数组协议 + 防连点 + 成功不关
     assert.ok(/this\.repository\.join\(\[view\.id\], this\)/.test(src), 'join 传的是**数组**');
     assert.ok(/if \(this\.busy\) return;/.test(src) && /this\.busy = true;/.test(src), '要防连点');
@@ -1080,12 +1045,12 @@ test('F1 ⚠️ 大厅两个入口都已从「未开放提示」换成真弹窗'
     // 管理：btn_mgr
     assert.ok(/this\.onClick\(this\.mgrButton, \(\) => void LeagueMgrPage\.open\(\)\)/.test(src),
         'mgrButton 要开 LeagueMgrPage');
-    assert.ok(!/onClick\(this\.mgrButton[\s\S]{0,60}LEAGUE_TIP_NOT_OPEN/.test(src),
+    assert.ok(!/onClick\(this\.mgrButton[\s\S]{0,60}LEAGUE_TEXTS\.tip\.notOpen/.test(src),
         '⚠️ mgrButton 不该再是「未开放」提示');
     // 联盟信息：全服列表点行
     assert.ok(/void LeagueInfoPage\.open\(\{ userData: \{ union: view \} \}\)/.test(src),
         'onUnionClick 要把**行对象**透传给 LeagueInfoPage');
-    assert.ok(!/const view = this\.serverRows\[index\];[\s\S]{0,120}LEAGUE_TIP_NOT_OPEN/.test(src),
+    assert.ok(!/const view = this\.serverRows\[index\];[\s\S]{0,120}LEAGUE_TEXTS\.tip\.notOpen/.test(src),
         '⚠️ onUnionClick 不该再是「未开放」提示');
 });
 

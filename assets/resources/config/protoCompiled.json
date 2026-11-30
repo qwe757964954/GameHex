@@ -11449,6 +11449,95 @@
                         }
                       }
                     },
+                    "CmdLeadSkinStar": {
+                      "fields": {
+                        "skinId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "star": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "overflow": {
+                          "type": "uint32",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdLeadSkinSelect": {
+                      "fields": {
+                        "leadId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "skinId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdLeadSkinAddStarReqMsg": {
+                      "fields": {
+                        "skinId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdLeadSkinAddStarRspMsg": {
+                      "fields": {
+                        "leadSkinStar": {
+                          "rule": "required",
+                          "type": "CmdLeadSkinStar",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdLeadSelectSkinReqMsg": {
+                      "fields": {
+                        "leadId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "skinId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdLeadSelectSkinRspMsg": {
+                      "fields": {
+                        "leadSkinSelect": {
+                          "rule": "required",
+                          "type": "CmdLeadSkinSelect",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdLeadInfoReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdLeadInfoRspMsg": {
+                      "fields": {
+                        "leadSkinStarList": {
+                          "rule": "repeated",
+                          "type": "CmdLeadSkinStar",
+                          "id": 1
+                        },
+                        "leadSkinSelect": {
+                          "type": "CmdLeadSkinSelect",
+                          "id": 2
+                        }
+                      }
+                    },
                     "MessageId": {
                       "values": {
                         "CmdTakeDayChallengeActRewardRspMsg": 1731012380,
@@ -11527,6 +11616,9 @@
                         "CmdCityChapterPassCellRspMsg": 1560327682,
                         "CmdCityChapterCellInfoRspMsg": 1137184677,
                         "CmdCityChapterUpMonsterBoxLvRspMsg": 914309089,
+                        "CmdLeadSkinAddStarRspMsg": 549326077,
+                        "CmdLeadSelectSkinRspMsg": 40347570,
+                        "CmdLeadInfoRspMsg": 1073039225,
                         "CmdDayWeekMonthGiftGetRewardRspMsg": 1356079122,
                         "CmdDayWeekMonthGiftInfoRspMsg": 1005269291,
                         "CmdDayWeekMonthGiftFreeBuyRspMsg": 355499005,

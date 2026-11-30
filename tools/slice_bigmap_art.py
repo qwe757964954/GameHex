@@ -68,8 +68,7 @@ def main():
     backdrop.save(destination, optimize=True)
     records.append({'path': 'base_ground.png', 'size': list(backdrop.size),
                     'sha256': hashlib.sha256(destination.read_bytes()).hexdigest()})
-    manifest = {'version': 1, 'source': '废土远征与我的基地效果图分层重建', 'assets': records}
-    (args.output / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    # 2026-11-27：资源目录不再保留溯源清单（`sources.json` / `manifest.json` 已清出 `assets`），切图直接落库。
     print(json.dumps({'assets': len(records), 'output': str(args.output)}, ensure_ascii=False))
 
 

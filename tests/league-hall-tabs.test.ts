@@ -64,24 +64,7 @@ import {
     LEAGUE_QUICK_JOIN_LIMIT,
     LEAGUE_UNION_OFFICIAL_TABLE,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_HALL_LV_SUFFIX,
-    LEAGUE_LOG_JOIN,
-    LEAGUE_LOG_KICK,
-    LEAGUE_LOG_QUIT,
-    LEAGUE_MEMBER_COUNT_PREFIX,
-    LEAGUE_MEMBER_ONLINE,
-    LEAGUE_MEMBER_ROW_PREFIX,
-    LEAGUE_OFFLINE_DAYS,
-    LEAGUE_OFFLINE_HOURS,
-    LEAGUE_OFFLINE_MINUTES,
-    LEAGUE_OPS_LABELS,
-    LEAGUE_TIP_INPUT_UNION_ID,
-    LEAGUE_TIP_VIEW_SELF,
-    LEAGUE_UNION_LEADER_PREFIX,
-    LEAGUE_UNION_MEMBER_PREFIX,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
 import { assetPath } from './helpers/asset-paths';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../assets/script/app/net/Timeouts';
 
@@ -102,20 +85,20 @@ const CMD_D_SRC = readFileSync(CMD_D_TS, 'utf8');
 
 /** 离线文案的三档（从 `LeagueTexts` 取，避免测试里硬编码中文）。 */
 const OFFLINE_TEXTS = {
-    onlineText: LEAGUE_MEMBER_ONLINE,
-    days: LEAGUE_OFFLINE_DAYS,
-    hours: LEAGUE_OFFLINE_HOURS,
-    minutes: LEAGUE_OFFLINE_MINUTES,
+    onlineText: LEAGUE_TEXTS.member.online,
+    days: LEAGUE_TEXTS.offline.days,
+    hours: LEAGUE_TEXTS.offline.hours,
+    minutes: LEAGUE_TEXTS.offline.minutes,
 } as const;
 
 /** 动态文案的三句模板。 */
-const LOG_TEXTS = { join: LEAGUE_LOG_JOIN, kick: LEAGUE_LOG_KICK, quit: LEAGUE_LOG_QUIT } as const;
+const LOG_TEXTS = { join: LEAGUE_TEXTS.log.join, kick: LEAGUE_TEXTS.log.kick, quit: LEAGUE_TEXTS.log.quit } as const;
 
 /** 全服行文案的三个前缀。 */
 const UNION_TEXTS = {
-    levelSuffix: LEAGUE_HALL_LV_SUFFIX,
-    leaderPrefix: LEAGUE_UNION_LEADER_PREFIX,
-    memberPrefix: LEAGUE_UNION_MEMBER_PREFIX,
+    levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
+    leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
+    memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
 } as const;
 
 /** 现网 `unionOfficial.json` 的三行（照抄磁盘，改了表就改这里）。 */
@@ -133,35 +116,35 @@ const OFFICIAL_TABLE = {
 // ============================================================
 
 test('A1 动态行的三句模板与 `mL.json` 逐字一致（385/386/387）', () => {
-    assert.equal(LEAGUE_LOG_JOIN, '欢迎新成员{0}加入联盟');
-    assert.equal(LEAGUE_LOG_KICK, '成员{0}被{1}请出联盟');
-    assert.equal(LEAGUE_LOG_QUIT, '成员{0}退出联盟');
+    assert.equal(LEAGUE_TEXTS.log.join, '欢迎新成员{0}加入联盟');
+    assert.equal(LEAGUE_TEXTS.log.kick, '成员{0}被{1}请出联盟');
+    assert.equal(LEAGUE_TEXTS.log.quit, '成员{0}退出联盟');
     // 三句都必须带占位符，否则填完还是原文
-    assert.ok(LEAGUE_LOG_JOIN.includes('{0}'));
-    assert.ok(LEAGUE_LOG_KICK.includes('{0}') && LEAGUE_LOG_KICK.includes('{1}'));
-    assert.ok(LEAGUE_LOG_QUIT.includes('{0}'));
+    assert.ok(LEAGUE_TEXTS.log.join.includes('{0}'));
+    assert.ok(LEAGUE_TEXTS.log.kick.includes('{0}') && LEAGUE_TEXTS.log.kick.includes('{1}'));
+    assert.ok(LEAGUE_TEXTS.log.quit.includes('{0}'));
 });
 
 test('A2 在线 / 列前缀 / 提示与 `mL.json` 逐字一致（416/384/436/437/473/511）', () => {
-    assert.equal(LEAGUE_MEMBER_ONLINE, '在线');
-    assert.equal(LEAGUE_MEMBER_COUNT_PREFIX, '联盟成员');
-    assert.equal(LEAGUE_UNION_LEADER_PREFIX, '盟主:');
-    assert.equal(LEAGUE_UNION_MEMBER_PREFIX, '成员:');
-    assert.equal(LEAGUE_TIP_VIEW_SELF, '您无法查看自己哦');
-    assert.equal(LEAGUE_TIP_INPUT_UNION_ID, '请输入联盟ID');
+    assert.equal(LEAGUE_TEXTS.member.online, '在线');
+    assert.equal(LEAGUE_TEXTS.member.countPrefix, '联盟成员');
+    assert.equal(LEAGUE_TEXTS.union.leaderPrefix, '盟主:');
+    assert.equal(LEAGUE_TEXTS.union.memberPrefix, '成员:');
+    assert.equal(LEAGUE_TEXTS.tip.viewSelf, '您无法查看自己哦');
+    assert.equal(LEAGUE_TEXTS.tip.inputUnionId, '请输入联盟ID');
     // 前两个是**半角**冒号（FGUI 与 mL.json 都是半角），别改成全角
-    assert.ok(!LEAGUE_UNION_LEADER_PREFIX.includes('：'));
-    assert.ok(!LEAGUE_UNION_MEMBER_PREFIX.includes('：'));
+    assert.ok(!LEAGUE_TEXTS.union.leaderPrefix.includes('：'));
+    assert.ok(!LEAGUE_TEXTS.union.memberPrefix.includes('：'));
 });
 
 test('A3 详情行压贡献值的小字 = FGUI 静态 `成员:`（老端 render 没给它赋值）', () => {
-    assert.equal(LEAGUE_MEMBER_ROW_PREFIX, '成员:');
+    assert.equal(LEAGUE_TEXTS.member.rowPrefix, '成员:');
     // ⚠️ 这一列的表头是「今日/历史贡献」而前缀写「成员:」，属设计稿复用笔误 ⇒ 照搬，不改字
-    assert.ok(REPO_SRC.includes('LEAGUE_MEMBER_ROW_PREFIX') === false, 'Repository 不该关心行内静态文案');
+    assert.ok(REPO_SRC.includes('member.rowPrefix') === false, 'Repository 不该关心行内静态文案');
 });
 
 test('A4 操作浮层 5 个按钮 = FGUI `组件_联盟_联盟操作.xml` 的 title', () => {
-    assert.deepEqual(LEAGUE_OPS_LABELS, {
+    assert.deepEqual(LEAGUE_TEXTS.opsLabels, {
         show: '查看',
         toLeader: '任命盟主',
         toAdmin: '任命副盟主',
@@ -171,9 +154,9 @@ test('A4 操作浮层 5 个按钮 = FGUI `组件_联盟_联盟操作.xml` 的 ti
 });
 
 test('A5 离线时长三档模板 = 老端 `timeSec2HMSStr3` 的 format 串', () => {
-    assert.equal(LEAGUE_OFFLINE_DAYS, '{0}天{1}小时{2}分前');
-    assert.equal(LEAGUE_OFFLINE_HOURS, '{0}小时{1}分前');
-    assert.equal(LEAGUE_OFFLINE_MINUTES, '{0}分前');
+    assert.equal(LEAGUE_TEXTS.offline.days, '{0}天{1}小时{2}分前');
+    assert.equal(LEAGUE_TEXTS.offline.hours, '{0}小时{1}分前');
+    assert.equal(LEAGUE_TEXTS.offline.minutes, '{0}分前');
 });
 
 test('A6 `fillLeagueText`：按 `{n}` 顺序替换；缺参保留原样；越界不抛', () => {
@@ -489,10 +472,10 @@ test('B12 全服行文案：`6级` / `盟主:名字` / `成员:45/46`', () => {
 });
 
 test('B13 详情表头的成员数文案 = 前缀 + `count/maxCount`', () => {
-    assert.equal(buildMemberCountText(LEAGUE_MEMBER_COUNT_PREFIX, 26, 46), '联盟成员26/46');
-    assert.equal(buildMemberCountText(LEAGUE_MEMBER_COUNT_PREFIX, 0, 0), '联盟成员0/0');
+    assert.equal(buildMemberCountText(LEAGUE_TEXTS.member.countPrefix, 26, 46), '联盟成员26/46');
+    assert.equal(buildMemberCountText(LEAGUE_TEXTS.member.countPrefix, 0, 0), '联盟成员0/0');
     // ⚠️ 老端是**不带括号**的（FGUI 占位串带括号，运行期会被覆盖）—— 本函数守运行期口径
-    assert.ok(!buildMemberCountText(LEAGUE_MEMBER_COUNT_PREFIX, 26, 46).includes('('));
+    assert.ok(!buildMemberCountText(LEAGUE_TEXTS.member.countPrefix, 26, 46).includes('('));
 });
 
 test('B14 ⚠️ 全服列表：搜到过就只显示那一个；否则显示全部（缓存键 = 输入原串）', () => {
@@ -1096,12 +1079,12 @@ test('E2 三个页签各自的取数：详情 / 动态 / 全服（且第一次�
 test('E3 全服搜索：数字守卫 / 空输入提示 / 走 Repository / 命中缓存只回一条', () => {
     const src = stripComments(PAGE_SRC);
     assert.ok(src.includes('isLeagueSearchId(input.string)'), '查询框必须做「非正整数就清空」守卫');
-    assert.ok(src.includes('FW.showTip(LEAGUE_TIP_INPUT_UNION_ID)'), '空输入必须提示');
+    assert.ok(src.includes('FW.showTip(LEAGUE_TEXTS.tip.inputUnionId)'), '空输入必须提示');
     assert.ok(src.includes('this.repository.search(key)'), '查询必须走 Repository（不要自己 new 请求类）');
     assert.ok(src.includes('pickUnionListForSearch(snapshot.unions, this.repository.cachedSearch(key))'),
         '列表口径必须是「命中搜索缓存就只回那一条」');
     // 三态提示
-    assert.ok(src.includes('LEAGUE_TIP_OFFLINE') && src.includes('LEAGUE_TIP_FAILED'), '请求失败要明确告知，不静默吞');
+    assert.ok(src.includes('LEAGUE_TEXTS.tip.offline') && src.includes('LEAGUE_TEXTS.tip.failed'), '请求失败要明确告知，不静默吞');
     assert.ok(src.includes('input.node.on('), '查询框必须监听 text-changed');
 });
 
@@ -1117,7 +1100,7 @@ test('E4 角色操作浮层：权限判定 / 位置换算 / 遮罩闸门 / 5 个
     assert.ok(src.includes('this.repository.appointAdmin('), '未接任命副盟主');
     assert.ok(src.includes('this.repository.dismissAdmin('), '未接卸任副盟主');
     assert.ok(src.includes('this.repository.kick('), '未接踢人');
-    assert.ok(src.includes('LEAGUE_TIP_VIEW_SELF'), '看自己必须给提示');
+    assert.ok(src.includes('LEAGUE_TEXTS.tip.viewSelf'), '看自己必须给提示');
 
     // ⚠️ 浮层展开时它自带全屏遮罩 ⇒ 页签 / 行点击必须先收起、本次不透传
     const gates = src.match(/if \(this\.opsBar\.isOpen\)/g) ?? [];

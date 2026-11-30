@@ -42,7 +42,9 @@ test('同一作用域中的重复建筑资源仅加载一次，布局指定背�
     };
     const art = await artLoader()(assets, { disposed: false }, 'custom/world');
     assert.equal(art.background.path, 'custom/world/spriteFrame');
-    assert.equal(art.tiledBackground.path, 'bigMapBG/spriteFrame');
+    assert.equal(art.tiledBackground.path, 'image/bigMapBG/spriteFrame');
+    // 2026-11-27：基地页另有一张整幅「主基地地图」（世界页仍用 `bigMapBG` 平铺），两张都要在这一批并发里拿到。
+    assert.equal(art.baseBackground.path, 'image/baseMapBG/spriteFrame');
     assert.equal(art.baseTileGrass.path, 'image/buildings/img_land_01/spriteFrame');
     assert.equal(art.baseTileDirt.path, 'image/buildings/img_land_02/spriteFrame');
     assert.ok(!calls.some((path) => path.includes('/base_ground/')));
@@ -50,8 +52,8 @@ test('同一作用域中的重复建筑资源仅加载一次，布局指定背�
     assert.equal(art.resources.size, 5);
     // 2026-11-12：`IBigMapArt.ui` 那 9 张已摘除，只剩 `stamina` 走资源图标兜底 ——
     // 钉「同一张只请求一次」，并确认其余 UI 件不再被请求（`detail` 图已随清单删库，这里守的是代码侧零请求）。
-    assert.equal(calls.filter((path) => path.endsWith('/concept/ui/stamina/spriteFrame')).length, 1);
-    assert.equal(calls.some((path) => path.endsWith('/concept/ui/detail/spriteFrame')), false);
+    assert.equal(calls.filter((path) => path.endsWith('/concept/stamina/spriteFrame')).length, 1);
+    assert.equal(calls.some((path) => path.endsWith('/concept/detail/spriteFrame')), false);
 });
 
 test('基础贴图未完成时其他资源组已经发起，不串行等待六批资源', async () => {
@@ -63,7 +65,7 @@ test('基础贴图未完成时其他资源组已经发起，不串行等待六�
     } }, { disposed: false });
     await new Promise((resolve) => setImmediate(resolve));
     try {
-        for (const path of ['concept/ui/top_wood', 'concept/ui/stamina', 'image/buildings/img_land_01', 'main/city/btn_quick_fight']) {
+        for (const path of ['concept/top_wood', 'concept/stamina', 'image/buildings/img_land_01', 'main/city/btn_quick_fight']) {
             assert.ok(paths.some((entry) => entry.endsWith(`${path}/spriteFrame`)), `${path} 不应等待其他资源组`);
         }
     } finally { finish(); await loading; }
@@ -117,7 +119,7 @@ test('页面存活时，缺图和真实加载失败仍告警并使用现有兜�
     const warnings: unknown[][] = [];
     const failure = new Error('加载失败');
     const art = await artLoader((...args) => warnings.push(args))({
-        has: async (path: string) => path !== 'bigMapBG/spriteFrame',
+        has: async (path: string) => path !== 'image/bigMapBG/spriteFrame',
         load: async (path: string) => {
             if (path === 'icons/item/图标_木材/spriteFrame') throw failure;
             return { path };
@@ -125,7 +127,7 @@ test('页面存活时，缺图和真实加载失败仍告警并使用现有兜�
     }, new ResourceScope('bigmap'), 'custom/world', new Map([['wood', 'icons/item/图标_木材']]));
     assert.equal(art.tiledBackground, null);
     assert.equal(art.background.path, 'custom/world/spriteFrame');
-    assert.equal(art.resources.get('wood').path, 'image/concept/ui/top_wood/spriteFrame');
+    assert.equal(art.resources.get('wood').path, 'image/concept/top_wood/spriteFrame');
     assert.equal(warnings.length, 2);
     assert.match(String(warnings[0][0]), /资源未命中.*bigMapBG/);
     assert.equal(warnings[1][1], failure);
@@ -133,7 +135,7 @@ test('页面存活时，缺图和真实加载失败仍告警并使用现有兜�
 
 test('连续背景缺失时保留自定义布局背景，不再加载旧地皮', async () => {
     const art = await artLoader()({
-        has: async (path: string) => !path.startsWith('bigMapBG'),
+        has: async (path: string) => !path.startsWith('image/bigMapBG'),
         load: async (path: string) => ({ path }),
     }, { disposed: false }, 'custom/world');
     assert.equal(art.tiledBackground, null);
@@ -153,7 +155,7 @@ test('废弃荒地背景和六张旧地皮完全不探测、不加载，旧配�
         assert.equal(art.background, null);
         assert.equal(art.ground, null);
         assert.equal(art.groundVariants.length, 0);
-        assert.equal(art.tiledBackground.path, 'bigMapBG/spriteFrame');
+        assert.equal(art.tiledBackground.path, 'image/bigMapBG/spriteFrame');
     }
 });
 

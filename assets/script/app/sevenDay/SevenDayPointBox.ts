@@ -1,4 +1,5 @@
-import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
+import { _decorator, Button, CCInteger, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
+import { SevenDayBoxSlot } from './SevenDayTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -17,6 +18,16 @@ const { ccclass, property } = _decorator;
  */
 @ccclass('SevenDayPointBox')
 export class SevenDayPointBox extends Component {
+    /**
+     * 本宝箱是第几档（0..4 = `snapshot.boxes` 的下标，从低档到高档）。
+     *
+     * 身份**只认这里**：宿主按它取数据、按它算进度条，不再把「按 x 排序后的下标」当档位 ——
+     * FGUI 的 `list_box` 是 `renderOrder="descent"`（节点序从右往左），
+     * 一旦有人调了节点顺序或坐标，老写法会静默把第 3 档画成第 2 档。
+     */
+    @property({ type: CCInteger, tooltip: '第几档宝箱（0..4，等于表里 boxes 的下标）' })
+    slot: SevenDayBoxSlot = SevenDayBoxSlot.First;
+
     @property({ type: Sprite, tooltip: 'BoxIcon：宝箱图（`sd_box_glow`）' })
     boxIcon: Sprite = null!;
 

@@ -61,15 +61,21 @@ export class MainTopHudToggle extends Component {
     }
 
     private applyState(): void {
-        const visible = !this.guideLocked && this.expanded;
-        for (const node of [
-            this.entryBar,
-            this.friend, this.mail, this.rank, this.invite,
-            this.friendLabel, this.mailLabel, this.rankLabel, this.inviteLabel,
-        ]) {
-            node.active = visible;
-        }
+        this.setEntryGroupActive(!this.guideLocked && this.expanded);
         this.arrow.node.active = !this.guideLocked;
         this.arrow.node.angle = this.expanded ? 0 : 180;
+    }
+
+    /** 右上入口整组（底板、四个入口图标与对应文字）统一显隐。 */
+    private setEntryGroupActive(visible: boolean): void {
+        this.entryBar.active = visible;
+        this.friend.active = visible;
+        this.mail.active = visible;
+        this.rank.active = visible;
+        this.invite.active = visible;
+        this.friendLabel.active = visible;
+        this.mailLabel.active = visible;
+        this.rankLabel.active = visible;
+        this.inviteLabel.active = visible;
     }
 }

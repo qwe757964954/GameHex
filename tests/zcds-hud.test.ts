@@ -759,7 +759,7 @@ test('地图拖动标记保持到触摸结束派发后，并随视口尺寸重�
 });
 
 test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', () => {
-    const read = (name: string) => JSON.parse(readFileSync(assetPath(`ui/game/${name}.prefab`), 'utf8'));
+    const read = (name: string) => JSON.parse(readFileSync(assetPath(`ui/${name}.prefab`), 'utf8'));
     const data = read('ZCGameHUD');
     const component = data.find((o: any) => o.mapViewport && o.mapLayer && o.artifactButton);
     for (const key of ['statLabel', 'hintLabel', 'artifactLabel', 'resetButton']) assert.ok(!(key in component));

@@ -4,6 +4,7 @@ import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
 import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
+import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IEquipWashPopupOpenParams } from '../assets/script/app/role/EquipWashPopup';
 
 type Status = 'ok' | 'offline' | 'failed';
@@ -32,10 +33,13 @@ function loadPopup<T>(name: string, modules: Record<string, unknown>) {
                 '/EventMgr': { EventMgr },
                 '/FW': { FW: { showTip: (text: string) => tips.push(text), playSound: () => undefined } },
                 '/RoleEvents': { RoleEvent },
+                '/RoleTypes': RoleTypes,
                 '/RoleTexts': { ROLE_TEXTS, roleQualityName },
                 '/RoleArtLoader': {},
                 '../itemdetail/ItemDetailArtLoader': {},
                 '../common/RedDot': { RedDot: class RedDot {} },
+                // 洗炼对比行：默认空桩；真正验行为的用例会把真实组件模块传进来覆盖
+                '/EquipWashAttrItem': {},
                 // 装备升级 / 强化的成功反馈（2026-11-26）：通用音效 + 屏正中字特效
                 '/audio/AudioMgr': { AudioMgr: { instance: { playSound: () => Promise.resolve(true) } } },
                 '/ResConst': { GAME_AUDIO: { upgradeSuccess: 'upgradeSuccess' } },
@@ -114,42 +118,56 @@ test('锻造切换部位后，洗炼回包仍使用请求装备及其原词条�
     assert.deepEqual(wash.newEffects, ['25']);
 });
 
-test('洗炼对比词条写到行内文字节点，不被装饰圆点抢占', () => {
+test('洗炼对比词条写进行组件的 label，空词条整行收起', () => {
+    // 行内 `Dot` 自身也是 Label（内容 `●`，20×26），所以词条只能写进 prefab 绑定的 `label`
+    // —— 用真实组件跑，避免桩里复制一份 setEffect 把用例测成空气。
+    class FakeNode {
+        active = true;
+    }
+    class FakeComponent {
+        node = new FakeNode();
+    }
+    class FakeLabel {
+        string = '';
+        node = new FakeNode();
+    }
+    interface IRow {
+        label: FakeLabel;
+        node: FakeNode;
+        setEffect(text: string): void;
+    }
+    const attrItem = loadTsModule<{ EquipWashAttrItem: new () => IRow }>(
+        'assets/script/app/role/EquipWashAttrItem.ts',
+        { modules: { cc: ccStub({ Component: FakeComponent, Label: FakeLabel }) } },
+    );
+    assert.deepEqual(attrItem.unresolved, []);
+
     const { popup } = loadPopup<{
         oldEffects: readonly string[];
         newEffects: readonly string[];
-        nowAttrList: { children: unknown[] };
-        nextAttrList: { children: unknown[] };
+        nowAttrItems: IRow[];
+        nextAttrItems: IRow[];
         renderAttributeLists(): void;
-    }>('EquipWashPopup', { '/RoleRepository': {} });
+    }>('EquipWashPopup', { '/RoleRepository': {}, '/EquipWashAttrItem': attrItem.exports });
 
-    // 真实 prefab 的 item 子节点顺序是 Dot / Label / Line，且 Dot 自身也是 Label（内容 `●`）。
-    // 这里让 getComponentInChildren 返回圆点，复现「文字被写进圆点、真正的文字节点空白」的旧行为。
-    const makeRow = () => {
-        const text = { string: '' };
-        const dot = { string: '●' };
-        const row = {
-            active: true,
-            getComponentInChildren: () => dot,
-            getChildByName: (name: string) => (name === 'Label' ? { getComponent: () => text } : null),
-            getComponent: () => null,
-        };
-        return { row, text, dot };
+    const makeRow = (): IRow => {
+        const row = new attrItem.exports.EquipWashAttrItem();
+        row.label = new FakeLabel();
+        return row;
     };
-    const now = [makeRow(), makeRow()];
-    const next = [makeRow(), makeRow()];
-    popup.nowAttrList = { children: now.map(value => value.row) };
-    popup.nextAttrList = { children: next.map(value => value.row) };
+    const now = [makeRow(), makeRow(), makeRow(), makeRow()];
+    const next = [makeRow(), makeRow(), makeRow(), makeRow()];
+    popup.nowAttrItems = now;
+    popup.nextAttrItems = next;
     popup.oldEffects = ['攻击 +25', '防御 +10'];
     popup.newEffects = ['攻击 +30'];
 
     popup.renderAttributeLists();
 
-    assert.equal(now[0].text.string, '攻击 +25');
-    assert.equal(now[1].text.string, '防御 +10');
-    assert.equal(next[0].text.string, '攻击 +30');
-    assert.equal(next[1].row.active, false);
-    assert.deepEqual([now[0].dot.string, next[0].dot.string], ['●', '●']);
+    assert.deepEqual(now.map(row => row.label.string), ['攻击 +25', '防御 +10', '', '']);
+    assert.deepEqual(now.map(row => row.node.active), [true, true, false, false]);
+    assert.deepEqual(next.map(row => row.label.string), ['攻击 +30', '', '', '']);
+    assert.deepEqual(next.map(row => row.node.active), [true, false, false, false]);
 });
 
 test('装备详情的背包操作入口传递当前装备 ID', () => {

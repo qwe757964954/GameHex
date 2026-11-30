@@ -61,50 +61,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
-    LEAGUE_ART_AD_VIDEO,
-    LEAGUE_ART_BTN_JOIN,
-    LEAGUE_ART_LEVEL_ROW_BG,
-    LEAGUE_ART_LEVEL_ROW_CTX_BAR,
-    LEAGUE_ART_LEVEL_ROW_TITLE_BAR,
-    LEAGUE_ART_LEVEL_ROW_TITLE_BAR_ALPHA,
-    LEAGUE_ART_OPS_BTN,
-    LEAGUE_ART_POPUP_BOARD,
-    LEAGUE_ART_POPUP_CLOSE,
-    LEAGUE_ART_POPUP_TITLE_BG,
-    LEAGUE_ART_POPUP_TITLE_DECO,
-    LEAGUE_ART_PROGRESS_BG,
-    LEAGUE_ART_PROGRESS_FILL,
-    LEAGUE_ART_SLICED,
-    LEAGUE_ART_TASK_AD_BADGE,
-    LEAGUE_ART_TASK_AD_BTN,
-    LEAGUE_ART_TASK_AD_TEXT_COLOR,
-    LEAGUE_ART_TASK_AD_TEXT_STROKE,
-    LEAGUE_ART_TASK_BOX_CAN_REWARD,
-    LEAGUE_ART_TASK_BOX_CHECK,
-    LEAGUE_ART_TASK_BOX_LOCKED,
-    LEAGUE_ART_TASK_BOX_REWARDED,
-    LEAGUE_ART_TASK_BOX_VALUE_COLOR,
-    LEAGUE_ART_TASK_BOX_VALUE_STROKE,
-    LEAGUE_ART_TASK_CIRCLE,
-    LEAGUE_ART_TASK_COUNT_COLOR,
-    LEAGUE_ART_TASK_COUNT_STROKE,
-    LEAGUE_ART_TASK_DONE_TAG,
-    LEAGUE_ART_TASK_GET_BTN,
-    LEAGUE_ART_TASK_GO_BTN,
-    LEAGUE_ART_TASK_HEAD_BG,
-    LEAGUE_ART_TASK_HEAD_TINT,
-    LEAGUE_ART_TASK_PROGRESS_BG,
-    LEAGUE_ART_TASK_PROGRESS_FILL,
-    LEAGUE_ART_TASK_PROGRESS_TEXT_COLOR,
-    LEAGUE_ART_TASK_PROGRESS_TEXT_STROKE,
-    LEAGUE_ART_TASK_REWARD_BG,
-    LEAGUE_ART_TASK_REWARD_BG_TINT,
-    LEAGUE_ART_TASK_ROW_BG,
-    LEAGUE_ART_TASK_ROW_TITLE_BAR,
-    LEAGUE_ART_TASK_ROW_TITLE_BAR_ALPHA,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
+    LEAGUE_HALL_ART,
+    LEAGUE_POPUP_ART,
+    LEAGUE_STORE_ART,
     leagueSpriteType,
     leagueTaskBoxArt,
 } from '../assets/script/app/league/LeagueArt';
@@ -127,16 +88,7 @@ import {
     type ILeagueTaskProgressRow,
     type ILeagueTaskUnionRow,
 } from '../assets/script/app/league/LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_AD_PLAYBACK_AVAILABLE,
-    LEAGUE_TASK_AD_TEXT_TEMPLATE,
-    LEAGUE_TASK_BTN_GET,
-    LEAGUE_TASK_BTN_GO,
-    LEAGUE_TASK_GOTO_MISSING,
-    LEAGUE_TASK_PERCENT_TEMPLATE,
-    LEAGUE_TASK_TITLE,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
 import { assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -165,28 +117,28 @@ const UI_2D = 33554432;
 // ============================================================
 
 test('A1 面板文案：标题 / 两颗按钮 / 百分比模板 / 跳转缺省提示', () => {
-    assert.equal(LEAGUE_TASK_TITLE, '联盟任务');
-    assert.equal(LEAGUE_TASK_BTN_GET, '领取');
-    assert.equal(LEAGUE_TASK_BTN_GO, '前往');
+    assert.equal(LEAGUE_TEXTS.task.title, '联盟任务');
+    assert.equal(LEAGUE_TEXTS.task.btnGet, '领取');
+    assert.equal(LEAGUE_TEXTS.task.btnGo, '前往');
     // 行内百分比的模板（老端 `Math.floor(now / max * 100) + "%"`）
-    assert.equal(LEAGUE_TASK_PERCENT_TEMPLATE, '{0}%');
+    assert.equal(LEAGUE_TEXTS.task.percentTemplate, '{0}%');
     // 措辞逐字取自 `SevenDayTexts.gotoMissing`（跳转路由没迁，全工程同一条提示）
-    assert.equal(LEAGUE_TASK_GOTO_MISSING, '该功能暂未开放');
+    assert.equal(LEAGUE_TEXTS.task.gotoMissing, '该功能暂未开放');
 });
 
 test('A2 ⚠️ 广告行模板：FGUI 静态串带半角冒号、代码模板不带（运行时以表为准）', () => {
-    assert.equal(LEAGUE_TASK_AD_TEXT_TEMPLATE, '每日观看广告跳过剩余次数{0}/{1}');
-    assert.equal(fillLeagueText(LEAGUE_TASK_AD_TEXT_TEMPLATE, 1, 1), '每日观看广告跳过剩余次数1/1');
+    assert.equal(LEAGUE_TEXTS.task.adTextTemplate, '每日观看广告跳过剩余次数{0}/{1}');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, 1, 1), '每日观看广告跳过剩余次数1/1');
     // FGUI `组件_联盟_任务.xml` 的 `lab_jump` 静态串是「…剩余次数:1/1」（**带半角冒号**）；
     // 运行时文案来自 `mL.json`（`VIEW_AD_SKIP_TEXT`，不带冒号）⇒ 两者**有意**差一个冒号。
     // prefab 里落的是 FGUI 设计稿原串（见 D7 的 Label 表），代码里用不带冒号的模板。
-    assert.notEqual(LEAGUE_TASK_AD_TEXT_TEMPLATE, '每日观看广告跳过剩余次数:{0}/{1}');
+    assert.notEqual(LEAGUE_TEXTS.task.adTextTemplate, '每日观看广告跳过剩余次数:{0}/{1}');
 });
 
 test('A3 广告能力闸 = true（已接通 ⇒ 整行显形 + `btn_adv` 有条件显示）', () => {
     // 广告播放由 `LeagueAd.playLeagueAd()` 承接（Mock，无 SDK），次数按 `ad` 表 + `CmdAdvert` 推导
     // ⇒ 闸打开后底部那行显示**真值**，不再是隐藏 / 假的 0/0。
-    assert.equal(LEAGUE_AD_PLAYBACK_AVAILABLE, true, '广告已接通，别再关着');
+    assert.equal(LEAGUE_TEXTS.adPlaybackAvailable, true, '广告已接通，别再关着');
 });
 
 // ============================================================
@@ -195,45 +147,45 @@ test('A3 广告能力闸 = true（已接通 ⇒ 整行显形 + `btn_adv` 有条�
 
 test('B1 图名别名：与大厅 / 商店共用哪几张（别以为 FGUI 用了新图）', () => {
     // 顶部横幅底 = 行底框 = 大厅等级行底框（同一张 frame_Zhikuang01，只差一层色调）
-    assert.equal(LEAGUE_ART_TASK_HEAD_BG, LEAGUE_ART_LEVEL_ROW_BG);
-    assert.equal(LEAGUE_ART_TASK_HEAD_BG, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_ART_TASK_ROW_BG, LEAGUE_ART_LEVEL_ROW_BG);
+    assert.equal(LEAGUE_POPUP_ART.task.headBg, LEAGUE_POPUP_ART.levelRowBg);
+    assert.equal(LEAGUE_POPUP_ART.task.headBg, 'frame_Zhikuang01');
+    assert.equal(LEAGUE_POPUP_ART.task.rowBg, LEAGUE_POPUP_ART.levelRowBg);
     // 行标题衬底 = 大厅行标题衬底
-    assert.equal(LEAGUE_ART_TASK_ROW_TITLE_BAR, LEAGUE_ART_LEVEL_ROW_TITLE_BAR);
-    assert.equal(LEAGUE_ART_TASK_ROW_TITLE_BAR, 'BB_img03');
-    assert.equal(LEAGUE_ART_TASK_ROW_TITLE_BAR_ALPHA, LEAGUE_ART_LEVEL_ROW_TITLE_BAR_ALPHA);
-    assert.equal(LEAGUE_ART_TASK_ROW_TITLE_BAR_ALPHA, 128);
+    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBar, LEAGUE_POPUP_ART.levelRowTitleBar);
+    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBar, 'BB_img03');
+    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBarAlpha, LEAGUE_POPUP_ART.levelRowTitleBarAlpha);
+    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBarAlpha, 128);
     // 进度条 = 大厅经验条
-    assert.equal(LEAGUE_ART_TASK_PROGRESS_BG, LEAGUE_ART_PROGRESS_BG);
-    assert.equal(LEAGUE_ART_TASK_PROGRESS_BG, 'bar_bg_01');
-    assert.equal(LEAGUE_ART_TASK_PROGRESS_FILL, LEAGUE_ART_PROGRESS_FILL);
-    assert.equal(LEAGUE_ART_TASK_PROGRESS_FILL, 'bar_bg_01_hong');
+    assert.equal(LEAGUE_POPUP_ART.task.progressBg, LEAGUE_HALL_ART.progressBg);
+    assert.equal(LEAGUE_POPUP_ART.task.progressBg, 'bar_bg_01');
+    assert.equal(LEAGUE_POPUP_ART.task.progressFill, LEAGUE_HALL_ART.progressFill);
+    assert.equal(LEAGUE_POPUP_ART.task.progressFill, 'bar_bg_01_hong');
     // 浮框底 = 创建页 / 等级行的衬底（原图纯白，全靠 tint 上色）
-    assert.equal(LEAGUE_ART_TASK_REWARD_BG, LEAGUE_ART_LEVEL_ROW_CTX_BAR);
-    assert.equal(LEAGUE_ART_TASK_REWARD_BG, 'white_jiao8');
+    assert.equal(LEAGUE_POPUP_ART.task.rewardBg, LEAGUE_POPUP_ART.levelRowCtxBar);
+    assert.equal(LEAGUE_POPUP_ART.task.rewardBg, 'white_jiao8');
     // 两颗按钮 = 申请行的「加入」/「拒绝」同图
-    assert.equal(LEAGUE_ART_TASK_GET_BTN, LEAGUE_ART_BTN_JOIN);
-    assert.equal(LEAGUE_ART_TASK_GET_BTN, 'TY_btn06');
-    assert.equal(LEAGUE_ART_TASK_GO_BTN, LEAGUE_ART_OPS_BTN);
-    assert.equal(LEAGUE_ART_TASK_GO_BTN, 'TY_btn07');
-    assert.equal(LEAGUE_ART_TASK_AD_BTN, LEAGUE_ART_OPS_BTN);
-    assert.equal(LEAGUE_ART_TASK_AD_BADGE, LEAGUE_ART_AD_VIDEO);
-    assert.equal(LEAGUE_ART_TASK_AD_BADGE, 'img_video');
+    assert.equal(LEAGUE_POPUP_ART.task.getBtn, LEAGUE_POPUP_ART.btnJoin);
+    assert.equal(LEAGUE_POPUP_ART.task.getBtn, 'TY_btn06');
+    assert.equal(LEAGUE_POPUP_ART.task.goBtn, LEAGUE_POPUP_ART.opsBtn);
+    assert.equal(LEAGUE_POPUP_ART.task.goBtn, 'TY_btn07');
+    assert.equal(LEAGUE_POPUP_ART.task.adBtn, LEAGUE_POPUP_ART.opsBtn);
+    assert.equal(LEAGUE_POPUP_ART.task.adBadge, LEAGUE_STORE_ART.adVideo);
+    assert.equal(LEAGUE_POPUP_ART.task.adBadge, 'img_video');
     // 圆环装饰
-    assert.equal(LEAGUE_ART_TASK_CIRCLE, 'frame_yuan_pic02');
+    assert.equal(LEAGUE_POPUP_ART.task.circle, 'frame_yuan_pic02');
 });
 
 test('B2 色调 / 描边色：逐条对 FGUI 的 `color` / `strokeColor`', () => {
-    assert.deepEqual([...LEAGUE_ART_TASK_HEAD_TINT], [0x65, 0x7d, 0x54]); // n29 color="#657d54"
-    assert.deepEqual([...LEAGUE_ART_TASK_REWARD_BG_TINT], [0x33, 0x33, 0x33]); // n37 color="#333333"
-    assert.deepEqual([...LEAGUE_ART_TASK_PROGRESS_TEXT_COLOR], [0xfc, 0xf0, 0xd6]); // lab_title
-    assert.deepEqual([...LEAGUE_ART_TASK_PROGRESS_TEXT_STROKE], [0x16, 0x0e, 0x08]);
-    assert.deepEqual([...LEAGUE_ART_TASK_COUNT_COLOR], [0xff, 0xd6, 0x73]); // lab_count
-    assert.deepEqual([...LEAGUE_ART_TASK_COUNT_STROKE], [0x00, 0x00, 0x00]);
-    assert.deepEqual([...LEAGUE_ART_TASK_AD_TEXT_COLOR], [0xff, 0xff, 0xff]); // lab_jump
-    assert.deepEqual([...LEAGUE_ART_TASK_AD_TEXT_STROKE], [0x00, 0x00, 0x00]);
-    assert.deepEqual([...LEAGUE_ART_TASK_BOX_VALUE_COLOR], [0xed, 0xe5, 0xae]); // lab_value
-    assert.deepEqual([...LEAGUE_ART_TASK_BOX_VALUE_STROKE], [0x00, 0x00, 0x00]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.headTint], [0x65, 0x7d, 0x54]); // n29 color="#657d54"
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.rewardBgTint], [0x33, 0x33, 0x33]); // n37 color="#333333"
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.progressTextColor], [0xfc, 0xf0, 0xd6]); // lab_title
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.progressTextStroke], [0x16, 0x0e, 0x08]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.countColor], [0xff, 0xd6, 0x73]); // lab_count
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.countStroke], [0x00, 0x00, 0x00]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.adTextColor], [0xff, 0xff, 0xff]); // lab_jump
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.adTextStroke], [0x00, 0x00, 0x00]);
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.boxValueColor], [0xed, 0xe5, 0xae]); // lab_value
+    assert.deepEqual([...LEAGUE_POPUP_ART.task.boxValueStroke], [0x00, 0x00, 0x00]);
 });
 
 test('B3 ⚠️ 宝箱三态图：`gearIcon pages="2,1,0" values="zb0|zb1|zb2"` ⇒ 图名数字 ≠ 状态名', () => {
@@ -241,46 +193,46 @@ test('B3 ⚠️ 宝箱三态图：`gearIcon pages="2,1,0" values="zb0|zb1|zb2"` 
     assert.equal(leagueTaskBoxArt('locked'), 'zb0');
     assert.equal(leagueTaskBoxArt('canReward'), 'zb1');
     assert.equal(leagueTaskBoxArt('rewarded'), 'zb2');
-    assert.equal(LEAGUE_ART_TASK_BOX_LOCKED, 'zb0');
-    assert.equal(LEAGUE_ART_TASK_BOX_CAN_REWARD, 'zb1');
-    assert.equal(LEAGUE_ART_TASK_BOX_REWARDED, 'zb2');
+    assert.equal(LEAGUE_POPUP_ART.task.boxLocked, 'zb0');
+    assert.equal(LEAGUE_POPUP_ART.task.boxCanReward, 'zb1');
+    assert.equal(LEAGUE_POPUP_ART.task.boxRewarded, 'zb2');
     // 未知状态兜底走「不可领取」（与 `leagueTaskStateOf` 的兜底同口径）
     assert.equal(leagueTaskBoxArt('nope' as never), 'zb0');
     // 「已领取」的对勾只在已领取页
-    assert.equal(LEAGUE_ART_TASK_BOX_CHECK, 'tag_gou');
+    assert.equal(LEAGUE_POPUP_ART.task.boxCheck, 'tag_gou');
     // 行内「已领取」整幅标
-    assert.equal(LEAGUE_ART_TASK_DONE_TAG, '公用_图标_已领取');
+    assert.equal(LEAGUE_POPUP_ART.task.doneTag, '公用_图标_已领取');
 });
 
 test('B4 ⚠️ 九宫格集合：`bar_bg_01` / 两颗按钮进；`bar_bg_01_hong` / `BB_img03` / zb* / tag_gou **不进**', () => {
     // 进集合 ⇒ prefab 必须 `_type = 1`（横向拉宽才不变形）
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_TASK_HEAD_BG), 'frame_Zhikuang01 必须九宫格');
-    assert.equal(leagueSpriteType(LEAGUE_ART_TASK_HEAD_BG), LEAGUE_SPRITE_SLICED);
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_TASK_PROGRESS_BG), 'bar_bg_01 必须九宫格');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_TASK_GET_BTN), 'TY_btn06 必须九宫格');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_TASK_GO_BTN), 'TY_btn07 必须九宫格');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_TASK_REWARD_BG), 'white_jiao8 必须九宫格');
-    assert.ok(LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_BOARD), 'panel_window_01_9gong 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.headBg), 'frame_Zhikuang01 必须九宫格');
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.task.headBg), COMMON_SPRITE_TYPE.SLICED);
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.progressBg), 'bar_bg_01 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.getBtn), 'TY_btn06 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.goBtn), 'TY_btn07 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.rewardBg), 'white_jiao8 必须九宫格');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), 'panel_window_01_9gong 必须九宫格');
 
     // 不进集合 ⇒ `_type = 0`
     for (const art of [
-        LEAGUE_ART_TASK_PROGRESS_FILL, // bar_bg_01_hong：包里没标 scale9grid，靠改宽度
-        LEAGUE_ART_TASK_ROW_TITLE_BAR, // BB_img03：488 vs 原生 233 —— 直接拉伸（原稿就是拉伸）
-        LEAGUE_ART_TASK_CIRCLE, // frame_yuan_pic02
-        LEAGUE_ART_TASK_DONE_TAG, // 公用_图标_已领取
-        LEAGUE_ART_TASK_BOX_LOCKED,
-        LEAGUE_ART_TASK_BOX_CAN_REWARD,
-        LEAGUE_ART_TASK_BOX_REWARDED,
-        LEAGUE_ART_TASK_BOX_CHECK,
-        LEAGUE_ART_TASK_AD_BADGE,
+        LEAGUE_POPUP_ART.task.progressFill, // bar_bg_01_hong：包里没标 scale9grid，靠改宽度
+        LEAGUE_POPUP_ART.task.rowTitleBar, // BB_img03：488 vs 原生 233 —— 直接拉伸（原稿就是拉伸）
+        LEAGUE_POPUP_ART.task.circle, // frame_yuan_pic02
+        LEAGUE_POPUP_ART.task.doneTag, // 公用_图标_已领取
+        LEAGUE_POPUP_ART.task.boxLocked,
+        LEAGUE_POPUP_ART.task.boxCanReward,
+        LEAGUE_POPUP_ART.task.boxRewarded,
+        LEAGUE_POPUP_ART.task.boxCheck,
+        LEAGUE_POPUP_ART.task.adBadge,
     ]) {
-        assert.ok(!LEAGUE_ART_SLICED.has(art), `${art} 不该在九宫格集合里`);
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SIMPLE, `${art} 应按 SIMPLE 用`);
+        assert.ok(!LEAGUE_HALL_ART.sliced.has(art), `${art} 不该在九宫格集合里`);
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应按 SIMPLE 用`);
     }
     // 弹窗骨架的三张（P2 起就在集合里的只有底板）
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_TITLE_BG));
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_TITLE_DECO));
-    assert.ok(!LEAGUE_ART_SLICED.has(LEAGUE_ART_POPUP_CLOSE));
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupTitleBg));
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupTitleDeco));
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupClose));
 });
 
 // ============================================================
@@ -999,12 +951,12 @@ test('D10 色调：顶部横幅染 `#657d54`、浮框底染 `#333333`、标题�
         const c = sp!._color as { r: number; g: number; b: number; a: number };
         return [c.r, c.g, c.b, c.a];
     };
-    assert.deepEqual(tintOf(task, 'HeadBg'), [...LEAGUE_ART_TASK_HEAD_TINT, 255]);
-    assert.deepEqual(tintOf(task, 'Reward'), [...LEAGUE_ART_TASK_REWARD_BG_TINT, 255]);
+    assert.deepEqual(tintOf(task, 'HeadBg'), [...LEAGUE_POPUP_ART.task.headTint, 255]);
+    assert.deepEqual(tintOf(task, 'Reward'), [...LEAGUE_POPUP_ART.task.rewardBgTint, 255]);
     // 行底框**不染**（保持原色）
     assert.deepEqual(tintOf(task, `${ROW}`), [255, 255, 255, 255]);
     // n28 `alpha="0.5"` ⇒ 255×0.5 ≈ 128
-    assert.deepEqual(tintOf(task, `${ROW}/TitleBar`), [255, 255, 255, LEAGUE_ART_TASK_ROW_TITLE_BAR_ALPHA]);
+    assert.deepEqual(tintOf(task, `${ROW}/TitleBar`), [255, 255, 255, LEAGUE_POPUP_ART.task.rowTitleBarAlpha]);
 });
 
 test('D11 虚拟列表装配 + 嵌套实例（3 个宝箱 / 1 颗红点）+ Button 按下态', () => {
@@ -1108,7 +1060,7 @@ test('E1 LeagueTaskPage：是 PopupBase、prefabPath 大小写正确、标题取
     // 真机 zip 内路径大小写敏感（目录是 `League`，L 大写）
     assert.ok(code.includes("static prefabPath = 'ui/League/LeagueTask'"), 'prefabPath 写错了');
     assert.ok(code.includes('static get titleText()'), '应暴露静态标题给复用方');
-    assert.ok(code.includes('LEAGUE_TASK_TITLE'), '标题应取常量而不是写死中文字面量');
+    assert.ok(code.includes('LEAGUE_TEXTS.task.title'), '标题应取常量而不是写死中文字面量');
 });
 
 test('E2 ⚠️ 列表不发请求：只读缓存（`CmdTask`）+ 两个领奖请求', () => {
@@ -1142,7 +1094,7 @@ test('E4 防连点 + 写后三态收口（`ok` 重读、`offline` / 其它各给
     assert.ok(code.includes('settleLeagueWrite(result, this.alive, () => this.reload())'),
         'afterWrite 应委托统一收口');
     assert.ok(flow.includes("if (result === 'ok')"), '统一收口应按 `ok` 重读一次');
-    assert.ok(flow.includes('LEAGUE_TIP_OFFLINE') && flow.includes('LEAGUE_TIP_FAILED'),
+    assert.ok(flow.includes('LEAGUE_TEXTS.tip.offline') && flow.includes('LEAGUE_TEXTS.tip.failed'),
         'offline / failed 各给一条提示，不许静默');
     // 三个意图共用页面刷新锁；领奖共用完成出口，广告保留独立 finally。
     const gates = code.match(/if \(!this\.beginWrite\(\)\) return;/g) ?? [];
@@ -1193,7 +1145,7 @@ test('E6 LeagueRepository：`loadTask` 只读缓存、`progressValue = min(done,
     assert.ok(/progressValue: Math\.min\(done, total\)/.test(body), '老端那句 `Math.min(done, total)` 不是多余的');
     assert.ok(/progressMax: total/.test(body));
     assert.ok(/showAd: countOf\(roleUnion\?\.todayTaskAdvTimes\) <= 0/.test(body), '「显示广告」的门是 `todayTaskAdvTimes <= 0`');
-    assert.ok(/adAvailable: LEAGUE_AD_PLAYBACK_AVAILABLE/.test(body), '广告能力闸应直连常量');
+    assert.ok(/adAvailable: LEAGUE_TEXTS\.adPlaybackAvailable/.test(body), '广告能力闸应直连常量');
     assert.ok(/hasRedDot: hasLeagueTaskRedDot\(/.test(body));
     assert.ok(!/Request[A-Za-z]*Task/.test(body), 'loadTask 不该发任何请求');
 
@@ -1220,7 +1172,7 @@ test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三�
     for (const line of [
         'this.getButton.active = canReward;',
         'this.goButton.active = undone;',
-        'this.advButton.active = undone && showAd && LEAGUE_AD_PLAYBACK_AVAILABLE;',
+        'this.advButton.active = undone && showAd && LEAGUE_TEXTS.adPlaybackAvailable;',
         'this.doneTag.active = rewarded;',
         'this.progressNode.active = !rewarded;',
     ]) {
@@ -1236,7 +1188,7 @@ test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三�
     assert.deepEqual(redDotProps, ['getRedDot'],
         '只该有 `getRedDot` 一颗（老端从没驱动过 `btn_go` / `btn_adv` 的红点）');
     // ③ `btn_adv` 恒灭（第三道门直接关死）
-    assert.ok(row.includes('LEAGUE_AD_PLAYBACK_AVAILABLE'), '`btn_adv` 的可见性要过广告能力闸');
+    assert.ok(row.includes('LEAGUE_TEXTS.adPlaybackAvailable'), '`btn_adv` 的可见性要过广告能力闸');
     // 进度条满宽是常量、不现算（现算会越缩越小）
     assert.ok(/export const LEAGUE_TASK_ROW_PROGRESS_FULL_WIDTH = 156;/.test(row));
     // 三颗按钮各绑一次；空槽点了不发

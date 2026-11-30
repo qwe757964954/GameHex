@@ -9,15 +9,7 @@ import {
     type ILeagueUnionRow,
     type ILeagueUnionView,
 } from './LeagueTable';
-import {
-    LEAGUE_HALL_LV_SUFFIX,
-    LEAGUE_NO_JOINABLE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_INPUT_UNION_ID,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_UNION_LEADER_PREFIX,
-    LEAGUE_UNION_MEMBER_PREFIX,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 export type ILeagueJoinRepository = Pick<
     ILeagueRepository,
@@ -30,9 +22,9 @@ export interface ILeagueJoinControllerOptions {
 
 /** 全服行的三段前缀（与大厅 / 加入页同源）。 */
 const JOIN_ROW_TEXTS = {
-    levelSuffix: LEAGUE_HALL_LV_SUFFIX,
-    leaderPrefix: LEAGUE_UNION_LEADER_PREFIX,
-    memberPrefix: LEAGUE_UNION_MEMBER_PREFIX,
+    levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
+    leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
+    memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
 } as const;
 
 /**
@@ -91,7 +83,7 @@ export class LeagueJoinController extends ControllerBase {
         } catch (error) {
             if (this.isDisposed || revision !== this.revision) return;
             console.warn('[LeagueJoinController] 读联盟列表失败', error);
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
         }
     }
 
@@ -110,7 +102,7 @@ export class LeagueJoinController extends ControllerBase {
     /** 点「查询」：空输入提示；否则按 id 搜，回来后按缓存重铺列表。 */
     private async search(): Promise<void> {
         if (!this.searchKey) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_INPUT_UNION_ID });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.inputUnionId });
             return;
         }
         const revision = ++this.revision;
@@ -128,7 +120,7 @@ export class LeagueJoinController extends ControllerBase {
         } catch (error) {
             if (this.isDisposed || revision !== this.revision) return;
             console.warn('[LeagueJoinController] 搜索联盟失败', error);
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
         }
     }
 
@@ -142,7 +134,7 @@ export class LeagueJoinController extends ControllerBase {
 
         const ids = pickQuickJoinIdsFor(snapshot.unions, this.options.repository.cachedSearch(this.searchKey));
         if (!ids.length) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_NO_JOINABLE });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.join.noJoinable });
             return;
         }
         if (!this.beginWrite()) return;
@@ -158,7 +150,7 @@ export class LeagueJoinController extends ControllerBase {
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueJoinController] 快速加入失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.busy = false;
@@ -175,7 +167,7 @@ export class LeagueJoinController extends ControllerBase {
     /** 三态归一：只有 `'ok'` 静默。 */
     private report(result: 'ok' | 'offline' | 'failed'): void {
         if (result === 'ok') return;
-        this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED });
+        this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
     }
 
     private emitOutput(output: LeagueJoinOutput): void {

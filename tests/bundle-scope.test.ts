@@ -20,11 +20,16 @@ function load(path: string, dependencies: Record<string, unknown>) {
 
 test('分包目录清单与路由表一致，命中前缀走对应 bundle', () => {
     assert.equal(BUNDLE_DIRECTORIES[BATTLE_BUNDLE].length, 8);
-    assert.equal(BUNDLE_DIRECTORIES[BIGMAP_BUNDLE].length, 4);
+    assert.equal(BUNDLE_DIRECTORIES[BIGMAP_BUNDLE].length, 10);
     assert.ok(BUNDLE_DIRECTORIES[MAIN_PAGES_BUNDLE].length >= 20);
     // 战斗
     assert.equal(bundleForPath('units/archer/archer'), BATTLE_BUNDLE);
-    assert.equal(bundleForPath('ui/game/ZCGameHUD'), BATTLE_BUNDLE);
+    assert.equal(bundleForPath('ui/ZCGameHUD'), BATTLE_BUNDLE);
+    // 对局内 UI 已平铺到 `bundles/battle/ui/`，登记项是单段通配 `ui/*`：
+    // 只认 `ui/<name>`；新增 prefab 自动命中，深层路径（首包 login/main…）不命中。
+    assert.equal(bundleForPath('ui/SomeNewBattlePrefab'), BATTLE_BUNDLE);
+    assert.equal(bundleForPath('ui'), undefined);
+    assert.equal(bundleForPath('ui/game/ZCGameHUD'), undefined);
     assert.equal(bundleForPath('image/effects/hex_ground_glow/hex_ground_glow_01'), BATTLE_BUNDLE);
     assert.equal(bundleForPath('image/barracks/barracks_info_bg'), BATTLE_BUNDLE);
     assert.equal(bundleForPath('image/map-resource/coin_icon'), BATTLE_BUNDLE);
@@ -32,11 +37,12 @@ test('分包目录清单与路由表一致，命中前缀走对应 bundle', () =
     assert.equal(bundleForPath('image/gameui/whh'), BATTLE_BUNDLE);
     assert.equal(bundleForPath('image/settlement/title_victory'), BATTLE_BUNDLE);
     // 大世界（2026-11-04 bundle 内 `image/bigmap/` 上提成 `image/`，只能逐条登记）
-    assert.equal(bundleForPath('image/concept/ui/top_grain'), BIGMAP_BUNDLE);
-    assert.equal(bundleForPath('image/concept/ui/stamina'), BIGMAP_BUNDLE);
-    assert.equal(bundleForPath('image/base_background'), BIGMAP_BUNDLE);
-    assert.equal(bundleForPath('bigMapBG'), BIGMAP_BUNDLE);
-    assert.equal(bundleForPath('ui/bigmap/BigMapWorldView'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/concept/top_grain'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/concept/stamina'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/design/btn_01'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/baseMapBG'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/bigMapBG'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('ui/BigMapWorldView'), BIGMAP_BUNDLE);
     // ⚠️ 上提后 `image/` 前缀不再被 bigmap 独占，首包同前缀目录必须仍走 resources
     assert.equal(bundleForPath('image/conceptx/foo'), undefined);
     // 功能页
@@ -78,9 +84,9 @@ test('CocosAssetService 未显式 bundle 时按路径前缀自动路由到分包
     });
     const service = new CocosAssetService();
     // 战斗路径未显式 bundle → 自动路由 battle（preload 只发下载请求，不解析）。
-    await service.preload('ui/game/ZCGameHUD', {});
+    await service.preload('ui/ZCGameHUD', {});
     assert.deepEqual(requests.filter((r) => !r.path.startsWith('__bundle:')).map(({ path, bundle }) => ({ path, bundle })),
-        [{ path: 'ui/game/ZCGameHUD', bundle: 'battle' }]);
+        [{ path: 'ui/ZCGameHUD', bundle: 'battle' }]);
     // 首包路径 → resources
     await service.preload('config/maps/map_01', {});
     assert.deepEqual(requests.filter((r) => !r.path.startsWith('__bundle:')).slice(-1).map(({ path, bundle }) => ({ path, bundle })),
@@ -101,14 +107,14 @@ test('CocosAssetService 未显式 bundle 时按路径前缀自动路由到分包
  *
  * 判据按**资源路径（去扩展名）**逐个判，不按目录：`image/base_background.jpg` 这种
  * 「文件直接落在容器目录、登记的是完整文件名前缀」的情况也才对得上；
- * `auto-atlas.pac` / `sources.json` 是构建产物，不作为可加载路径，跳过。
+ * `auto-atlas.pac` 是构建产物，不作为可加载路径，跳过。
  */
 test('分包里每个可加载资源都必须登记到 BUNDLE_DIRECTORIES（漏了运行时落回 resources）', () => {
     const RESOURCE_EXT = new Set([
         '.prefab', '.scene', '.png', '.jpg', '.json', '.anim', '.skel', '.effect',
         '.plist', '.atlas', '.txt', '.mp3', '.ogg', '.fnt', '.spine', '.bin',
     ]);
-    const IGNORED_FILES = new Set(['auto-atlas.pac', 'sources.json']);
+    const IGNORED_FILES = new Set(['auto-atlas.pac']);
     const bundles: [string, string][] = [
         [BATTLE_BUNDLE, 'assets/bundles/battle'],
         [BIGMAP_BUNDLE, 'assets/bundles/bigmap'],

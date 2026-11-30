@@ -20,12 +20,7 @@ import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import { settleLeagueWrite } from './LeagueWriteFlow';
 import { LeagueStoreRow } from './LeagueStoreRow';
 import { type ILeagueStoreRowView } from './LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_STORE_SOLD_OUT,
-    LEAGUE_STORE_TITLE,
-    LEAGUE_TIP_NOT_ENOUGH_TEMPLATE,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -85,7 +80,7 @@ export class LeagueStorePage extends PopupBase {
 
     /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
-        return LEAGUE_STORE_TITLE;
+        return LEAGUE_TEXTS.store.title;
     }
 
     /** 数据端口（单测 / 探针可换成内存桩）。 */
@@ -154,7 +149,7 @@ export class LeagueStorePage extends PopupBase {
      */
     private async buy(view: ILeagueStoreRowView): Promise<void> {
         if (view.soldOut) {
-            FW.showTip(LEAGUE_STORE_SOLD_OUT);
+            FW.showTip(LEAGUE_TEXTS.store.soldOut);
             return;
         }
         if (!view.enough) {
@@ -172,7 +167,7 @@ export class LeagueStorePage extends PopupBase {
      */
     private notEnoughTip(priceType: number): string {
         const info = this.snapshot?.resources.get(priceType);
-        return fillLeagueText(LEAGUE_TIP_NOT_ENOUGH_TEMPLATE, info?.name ?? '');
+        return fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, info?.name ?? '');
     }
 
     /** 防连点：写操作在飞时直接拒掉。 */

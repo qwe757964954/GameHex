@@ -24,6 +24,8 @@
  * 默认页 = 通行证（`按钮_通行证` 带 `checked="true"`，老端 `switchDefaultTab()` 的第一个 addTab 也是它）。
  */
 
+import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
+
 // ============================================================
 // 类型号（= `CmdBattleTokenType`，新工程 `Cmd.d.ts:4960`）
 // ============================================================
@@ -578,8 +580,8 @@ export function rewardTotals(
 export function formatCountdown(seconds: number): string {
     if (!Number.isFinite(seconds) || seconds < 0) return '活动已结束';
     const total = Math.floor(seconds);
-    const day = Math.floor(total / 86400);
-    const hour = Math.floor((total % 86400) / 3600);
+    const day = Math.floor(total / SECONDS_PER_DAY);
+    const hour = Math.floor((total % SECONDS_PER_DAY) / 3600);
     const minute = Math.floor((total % 3600) / 60);
     const second = total % 60;
     const pad = (n: number): string => (n < 10 ? `0${n}` : `${n}`);

@@ -15,6 +15,7 @@ import {
 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
+import { COMMON_TEXTS } from './CommonTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -45,9 +46,9 @@ export interface ICommonTipsOptions {
 }
 
 /** 默认文案，与预制体序列化文本保持一致 */
-const DEFAULT_TITLE = '提示';
-const DEFAULT_SURE = '确定';
-const DEFAULT_CANCEL = '取消';
+const DEFAULT_TITLE = COMMON_TEXTS.tipsTitle;
+const DEFAULT_SURE = COMMON_TEXTS.sure;
+const DEFAULT_CANCEL = COMMON_TEXTS.cancel;
 
 @ccclass('CommonTips')
 export class CommonTips extends PopupBase {

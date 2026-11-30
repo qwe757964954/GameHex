@@ -1,11 +1,12 @@
 import { ZC_RUNTIME_CONFIG } from '../zcds/model/ZCRuntimeConfigStore';
-import { CARD_LEVEL_UP_TABLE, PVP_BOND_TABLE, PVP_CARD_TABLE } from '../../core/config/TableNames';
+import { CARD_LEVEL_UP_TABLE, MINE_LEVEL_UP_TABLE, PVP_BOND_TABLE, PVP_CARD_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
 import {
     calculateDeckBonuses,
     getBondRules,
     getPlayerDeck,
+    ZC_CAPTAIN_UNIT_ID,
     ZCDeckBonuses,
     ZCDeckCard,
 } from '../zcds/model/ZCCombatCatalog';
@@ -43,7 +44,9 @@ function parseDecks(rows: unknown[]): { player: ZCDeckCard[]; enemy: ZCDeckCard[
         let card: ZCDeckRow;
         try {
             // normalizeCardRow 不能省：表里 enabled 是 1，parseCard 只认 === true。
-            card = parseCard(normalizeCardRow(row));
+            const normalized = normalizeCardRow(row);
+            if (normalized.id === ZC_CAPTAIN_UNIT_ID) continue;
+            card = parseCard(normalized);
         } catch (error) {
             console.warn('[CardLineupDecks] pvpCard 有一行解析失败，已跳过', error);
             continue;
@@ -75,34 +78,28 @@ export async function ensureLineupDecks(): Promise<readonly ZCDeckCard[]> {
     return player;
 }
 
+/** 取原始行的卡 id；只用于表级集合和主角过滤，解析仍交给 `parseCardCatalogRow`。 */
+const cardRowId = (row: unknown): string => String((row as { readonly id?: unknown } | null)?.id ?? '');
+
 /**
  * 按后端英雄列表组装布阵卡池。顺序以卡表为准，避免服务端顺序一变 UI 就跳。
  * 阵容页的 CardGrid 不用它，那里看全表图鉴。
  */
 export async function loadPvpHeroCards(infos: readonly PvpHeroInfo[]): Promise<readonly ZCDeckCard[]> {
     const wanted = new Set(infos.map((info) => String(info.heroId)));
-    const found = new Set<string>();
+    const rows = await readRows(PVP_CARD_TABLE);
     /**
      * 表里存在的 id，包括后面会被筛掉的主城。
      * 告警只关心“后端给了、表里没有”，主城属于表里有但不可上阵，不能算缺配置。
      */
-    const known = new Set<string>();
-    const cards: ZCDeckCard[] = [];
-
-    for (const row of await readRows(PVP_CARD_TABLE)) {
-        try {
-            const card = parseCardCatalogRow(row);
-            known.add(card.id);
-            if (!card.enabled || isHqCard(card) || !wanted.has(card.id) || found.has(card.id)) continue;
-            cards.push(card);
-            found.add(card.id);
-        } catch (error) {
-            console.warn('[CardLineupDecks] pvpCard 有一行卡池数据解析失败，已跳过', error);
-        }
-    }
+    const known = new Set(rows.map(cardRowId));
+    const cards = rows
+        .filter((row) => cardRowId(row) !== ZC_CAPTAIN_UNIT_ID)
+        .map((row) => parseCardCatalogRow(row))
+        .filter((card) => card.enabled && !isHqCard(card) && wanted.has(card.id));
 
     // 别展开 Set，构建器会把它降级成 [].concat(set)，日志内容会变得没法看。
-    // 差集用 known，不用 found。
+    // 差集用 known，不用已收集卡池。
     const unknown = Array.from(wanted).filter((id) => !known.has(id));
     if (unknown.length > 0) {
         console.warn('[CardLineupDecks] 后端英雄在 pvpCard 中没有对应配置', unknown);
@@ -116,26 +113,22 @@ export async function loadPvpHeroCards(infos: readonly PvpHeroInfo[]): Promise<r
  * 主城是场地建筑，不是卡，必须用 isHqCard 摘掉；金矿是能上阵的卡，保留。
  */
 export async function loadPvpCatalogCards(): Promise<readonly ZCDeckCard[]> {
-    const cards: ZCDeckCard[] = [];
-    const found = new Set<string>();
-
-    for (const row of await readRows(PVP_CARD_TABLE)) {
-        try {
-            const card = parseCardCatalogRow(row);
-            if (!card.enabled || isHqCard(card) || found.has(card.id)) continue;
-            cards.push(card);
-            found.add(card.id);
-        } catch (error) {
-            console.warn('[CardLineupDecks] pvpCard 有一行卡池数据解析失败，已跳过', error);
-        }
-    }
-    return cards;
+    const rows = await readRows(PVP_CARD_TABLE);
+    return rows
+        .filter((row) => cardRowId(row) !== ZC_CAPTAIN_UNIT_ID)
+        .map((row) => parseCardCatalogRow(row))
+        .filter((card) => card.enabled && !isHqCard(card));
 }
 
-/** 从 `cardLevelUp` 取每张卡的最高档位；布阵页按它钳制后端等级。 */
+/** 从 `cardLevelUp` + `mineLevelUp` 取每张卡的最高档位；布阵页按它钳制后端等级。 */
 export async function loadPvpHeroLevelCaps(): Promise<ReadonlyMap<string, number>> {
     const caps = new Map<string, number>();
     for (const row of (await readRows(CARD_LEVEL_UP_TABLE)) as readonly IRefcardLevelUp[]) {
+        const key = String(row.id);
+        caps.set(key, Math.max(caps.get(key) ?? 0, row.level));
+    }
+    // 金矿不在 cardLevelUp 里，上限（50 级）只配在 mineLevelUp。
+    for (const row of (await loadMineLevelUpRows()) as readonly IRefmineLevelUp[]) {
         const key = String(row.id);
         caps.set(key, Math.max(caps.get(key) ?? 0, row.level));
     }
@@ -150,21 +143,24 @@ export async function loadCardLevelUpRows(): Promise<readonly unknown[]> {
 }
 
 /**
+ * 读 `mineLevelUp` 原始行。金矿升级弹窗要用整行（碎片、金币、产金、耐久），
+ * 聚合看 `CardMineUpgrade`（无引擎依赖、可单测）。
+ */
+export async function loadMineLevelUpRows(): Promise<readonly unknown[]> {
+    return readRows(MINE_LEVEL_UP_TABLE);
+}
+
+/**
  * 卡牌 id → 品级档位（`pvpCard.rarity` 的原始数字 1..4，4 = 金/传说/橙）。
  *
  * 只取数不解析：`parseCardCatalogRow` 会把 rarity 翻成 `gold/purple/...` 字符串，
  * 而「哪些卡算橙卡」是玩法口径（数字档位），调用方要的是数字 —— 别在中途换一套词表。
- * 坏行 / 缺列直接跳过（那张卡按「不是橙卡」处理，不会误弹英雄页）。
+ * 表行已在导表阶段约束为 `IRefpvpCard`，这里直接按原始数字读取，不再重复做类型/数值兜底。
  */
 export async function loadPvpCardRarities(): Promise<ReadonlyMap<string, number>> {
     const rarities = new Map<string, number>();
-    for (const value of await readRows(PVP_CARD_TABLE)) {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-        const row = value as Record<string, unknown>;
-        const id = Number(row.id);
-        const rarity = Number(row.rarity);
-        if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(rarity)) continue;
-        rarities.set(String(id), rarity);
+    for (const row of await readRows(PVP_CARD_TABLE) as readonly IRefpvpCard[]) {
+        rarities.set(String(row.id), row.rarity);
     }
     return rarities;
 }

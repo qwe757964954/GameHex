@@ -6,14 +6,7 @@ import { LeagueCreateModel } from '../assets/script/app/league/LeagueCreateModel
 import { LeagueCreateEvent, type ILeagueCreateIntent, type ILeagueCreateViewState, type LeagueCreateOutput } from '../assets/script/app/league/LeagueCreateEvents';
 import type { LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
 import type { ILeagueCostView } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_COST_NOT_ENOUGH_FALLBACK,
-    LEAGUE_COST_NOT_ENOUGH_TEMPLATE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_TIP_UNION_NAME_EMPTY,
-    fillLeagueText,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
 import { createControllerContext } from './helpers/controller-context';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -138,7 +131,7 @@ test('防连点 + 空名守卫：重复提交只发一次空名提示，caller �
         h.submit(''); h.submit('');
         // 空名守卫在提交锁之前：每次点击都给一条提示（点「创建」毫无反应会让玩家以为卡了），
         // 但绝不进入 createCost / 发包链路。
-        assert.deepEqual(h.tips, [LEAGUE_TIP_UNION_NAME_EMPTY, LEAGUE_TIP_UNION_NAME_EMPTY]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.unionNameEmpty, LEAGUE_TEXTS.tip.unionNameEmpty]);
         assert.equal(h.costCalls.length, 1, '空名不该再读消耗或发包');
         assert.equal(h.createCalls.length, 0);
 
@@ -158,8 +151,8 @@ test('防连点 + 空名守卫：重复提交只发一次空名提示，caller �
 test('费用变化：提交时现读，`enough=false` 不发包；三级兜底提示逐条对老端', async () => {
     for (const [view, want] of [
         [cost(false, { unenoughTips: '金币不足' }), '金币不足'],
-        [cost(false), fillLeagueText(LEAGUE_COST_NOT_ENOUGH_TEMPLATE, '金币')],
-        [cost(false, { name: '' }), LEAGUE_COST_NOT_ENOUGH_FALLBACK],
+        [cost(false), fillLeagueText(LEAGUE_TEXTS.cost.notEnoughTemplate, '金币')],
+        [cost(false, { name: '' }), LEAGUE_TEXTS.cost.notEnoughFallback],
     ] as const) {
         const h = fixture();
         try {
@@ -223,7 +216,7 @@ test('offline / failed / 抛错保留状态并可重试', async () => {
         h.submit('联盟名');
         h.costCalls[h.costCalls.length - 1].resolve(cost(true)); await flush();
         h.createCalls[h.createCalls.length - 1].reject(new Error('network failed')); await flush();
-        assert.deepEqual(h.tips, [LEAGUE_TIP_OFFLINE, LEAGUE_TIP_FAILED, LEAGUE_TIP_FAILED]);
+        assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.offline, LEAGUE_TEXTS.tip.failed, LEAGUE_TEXTS.tip.failed]);
         assert.equal(h.closed, 0);
         assert.equal(h.model.name, '联盟名', '失败不丢草稿');
         h.submit('联盟名');

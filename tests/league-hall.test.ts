@@ -34,43 +34,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 
 import { LEAGUE_ART_ROOT } from '../assets/script/app/ArtPaths';
-import {
-    LEAGUE_ART_BACK,
-    LEAGUE_ART_BOTTOM_BAR,
-    LEAGUE_ART_COPY,
-    LEAGUE_ART_DETAIL_FRAME,
-    LEAGUE_ART_HALL_BG,
-    LEAGUE_ART_HALL_FRAME,
-    LEAGUE_ART_INPUT_BG,
-    LEAGUE_ART_MGR_BTN,
-    LEAGUE_ART_NOTICE_BG,
-    LEAGUE_ART_PIC07,
-    LEAGUE_ART_PROGRESS_BG,
-    LEAGUE_ART_PROGRESS_FILL,
-    LEAGUE_ART_SEARCH_BTN,
-    LEAGUE_ART_SLICED,
-    LEAGUE_ART_TAB_DOWN,
-    LEAGUE_ART_TAB_UP,
-    LEAGUE_HALL_TAB_ARTS,
-    LEAGUE_SPRITE_SIMPLE,
-    LEAGUE_SPRITE_SLICED,
-    LEAGUE_TAB_ICON_ROOT,
-    leagueSpriteType,
-    leagueTabIconArt,
-} from '../assets/script/app/league/LeagueArt';
+import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
+import { LEAGUE_HALL_ART, leagueSpriteType, leagueTabIconArt } from '../assets/script/app/league/LeagueArt';
 import { LEAGUE_ENTRANCES, landedLeagueEntrances, leagueEntranceByNode } from '../assets/script/app/league/LeagueTable';
-import {
-    LEAGUE_HALL_DEFAULT_NOTICE,
-    LEAGUE_HALL_DETAIL_HEADERS,
-    LEAGUE_HALL_ID_PREFIX,
-    LEAGUE_HALL_LV_SUFFIX,
-    LEAGUE_HALL_MGR_LABEL,
-    LEAGUE_HALL_PLACEHOLDER,
-    LEAGUE_HALL_SEARCH_PROMPT,
-    LEAGUE_HALL_TABS,
-    LEAGUE_HALL_WX_PREFIX,
-    LEAGUE_TIP_NOT_OPEN,
-} from '../assets/script/app/league/LeagueTexts';
+import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { BUNDLE_ROOTS, assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -78,30 +45,30 @@ import { BUNDLE_ROOTS, assetPath } from './helpers/asset-paths';
 // ============================================================
 
 test('A1 三个页签文案 = FGUI `标签` controller 页序（详情 / 动态 / 全服联盟）', () => {
-    assert.deepEqual([...LEAGUE_HALL_TABS], ['详情', '动态', '全服联盟']);
-    assert.equal(LEAGUE_HALL_TABS.length, 3, '页签数 = 3（与 LEAGUE_HALL_TAB_ARTS 必须同长）');
-    assert.equal(new Set(LEAGUE_HALL_TABS).size, 3);
+    assert.deepEqual([...LEAGUE_TEXTS.hall.tabs], ['详情', '动态', '全服联盟']);
+    assert.equal(LEAGUE_TEXTS.hall.tabs.length, 3, '页签数 = 3（与 LEAGUE_HALL_TAB_ARTS 必须同长）');
+    assert.equal(new Set(LEAGUE_TEXTS.hall.tabs).size, 3);
 });
 
 test('A2 文案常量（页面类里不出现中文字面量）', () => {
-    assert.equal(LEAGUE_HALL_DEFAULT_NOTICE, '暂无公告');
-    assert.equal(LEAGUE_HALL_LV_SUFFIX, '级');
-    assert.equal(LEAGUE_HALL_ID_PREFIX, 'ID:');
+    assert.equal(LEAGUE_TEXTS.hall.defaultNotice, '暂无公告');
+    assert.equal(LEAGUE_TEXTS.hall.lvSuffix, '级');
+    assert.equal(LEAGUE_TEXTS.hall.idPrefix, 'ID:');
     // ⚠️ 冒号必须是**全角** U+FF1A：老端运行时是 `FW.G_W("CONTACT_WAY")`，
     //    而 `mL.json` 里那条 = 「微信号：」。FGUI 设计稿写的半角 `微信号:` 只是设计期占位串。
-    assert.equal(LEAGUE_HALL_WX_PREFIX, '微信号：');
-    assert.equal(LEAGUE_HALL_WX_PREFIX.codePointAt(3), 0xff1a, '第 4 个字符必须是全角冒号 U+FF1A');
-    assert.equal(LEAGUE_HALL_MGR_LABEL, '管理');
-    assert.equal(LEAGUE_HALL_SEARCH_PROMPT, '点击输入ID');
+    assert.equal(LEAGUE_TEXTS.hall.wxPrefix, '微信号：');
+    assert.equal(LEAGUE_TEXTS.hall.wxPrefix.codePointAt(3), 0xff1a, '第 4 个字符必须是全角冒号 U+FF1A');
+    assert.equal(LEAGUE_TEXTS.hall.mgrLabel, '管理');
+    assert.equal(LEAGUE_TEXTS.hall.searchPrompt, '点击输入ID');
     const page = readFileSync(HALL_PAGE_TS, 'utf8');
     for (const literal of ['暂无公告', '点击输入ID', '全服联盟']) {
         assert.ok(!page.includes(`'${literal}'`), `页面类里不要写死文案「${literal}」`);
     }
-    assert.ok(page.includes('LEAGUE_HALL_PLACEHOLDER'), '头部占位必须来自 LeagueTexts');
+    assert.ok(page.includes('LEAGUE_TEXTS.hall.placeholder'), '头部占位必须来自 LeagueTexts');
 });
 
 test('A3 详情页签表头三列逐字（FGUI 组件_联盟_大厅详情.xml 的 <text>）', () => {
-    assert.deepEqual(LEAGUE_HALL_DETAIL_HEADERS, {
+    assert.deepEqual(LEAGUE_TEXTS.hall.detailHeaders, {
         memberCount: '联盟成员',
         lastLogin: '上次登陆', // ⚠️ 原稿就是「登陆」不是「登录」
         contribution: '今日/历史贡献',
@@ -109,9 +76,9 @@ test('A3 详情页签表头三列逐字（FGUI 组件_联盟_大厅详情.xml �
 });
 
 test('A4 头部占位串：数值域自洽（真值等 CmdUnion 接上）', () => {
-    const p = LEAGUE_HALL_PLACEHOLDER;
+    const p = LEAGUE_TEXTS.hall.placeholder;
     assert.equal(p.name, '北伐中原');
-    assert.equal(p.notice, LEAGUE_HALL_DEFAULT_NOTICE);
+    assert.equal(p.notice, LEAGUE_TEXTS.hall.defaultNotice);
     assert.equal(p.id, 2115228);
     assert.equal(p.wxChat, 'lianmeng_888');
     assert.ok(p.level >= 1, '等级至少 1');
@@ -125,32 +92,32 @@ test('A4 头部占位串：数值域自洽（真值等 CmdUnion 接上）', () =
 
 test('B1 大厅用图名 = FGUI 原名（跨包图按 id 反查拷入）', () => {
     assert.equal(LEAGUE_ART_ROOT, 'image/league');
-    assert.equal(LEAGUE_ART_HALL_BG, 'lm_bg02');
-    assert.equal(LEAGUE_ART_HALL_FRAME, 'lm_kj_pic08');
-    assert.equal(LEAGUE_ART_NOTICE_BG, 'frame_Zhikuang02');
-    assert.equal(LEAGUE_ART_DETAIL_FRAME, 'frame_Dikuang03');
-    assert.equal(LEAGUE_ART_PIC07, 'lm_pic07');
-    assert.equal(LEAGUE_ART_INPUT_BG, 'frame_shurukuang');
-    assert.equal(LEAGUE_ART_SEARCH_BTN, 'hy_btn02');
-    assert.equal(LEAGUE_ART_COPY, 'lm_btn01');
-    assert.equal(LEAGUE_ART_MGR_BTN, 'fyt_pic07');
+    assert.equal(LEAGUE_HALL_ART.hallBg, 'lm_bg02');
+    assert.equal(LEAGUE_HALL_ART.hallFrame, 'lm_kj_pic08');
+    assert.equal(LEAGUE_HALL_ART.noticeBg, 'frame_Zhikuang02');
+    assert.equal(LEAGUE_HALL_ART.detailFrame, 'frame_Dikuang03');
+    assert.equal(LEAGUE_HALL_ART.pic07, 'lm_pic07');
+    assert.equal(LEAGUE_HALL_ART.inputBg, 'frame_shurukuang');
+    assert.equal(LEAGUE_HALL_ART.searchBtn, 'hy_btn02');
+    assert.equal(LEAGUE_HALL_ART.copy, 'lm_btn01');
+    assert.equal(LEAGUE_HALL_ART.mgrBtn, 'fyt_pic07');
     // 三张来自公用包（w3m64m87）的图，按公用包 id 反查得到，不是按名字猜的
-    assert.equal(LEAGUE_ART_BOTTOM_BAR, 'diban_BG');
-    assert.equal(LEAGUE_ART_BACK, 'btn_FanHui');
-    assert.equal(LEAGUE_ART_TAB_UP, 'TY_btn13');
-    assert.equal(LEAGUE_ART_TAB_DOWN, 'TY_btn14');
-    assert.equal(LEAGUE_ART_PROGRESS_BG, 'bar_bg_01');
-    assert.equal(LEAGUE_ART_PROGRESS_FILL, 'bar_bg_01_hong');
+    assert.equal(LEAGUE_HALL_ART.bottomBar, 'diban_BG');
+    assert.equal(LEAGUE_HALL_ART.back, 'btn_FanHui');
+    assert.equal(LEAGUE_HALL_ART.tabUp, 'TY_btn13');
+    assert.equal(LEAGUE_HALL_ART.tabDown, 'TY_btn14');
+    assert.equal(LEAGUE_HALL_ART.progressBg, 'bar_bg_01');
+    assert.equal(LEAGUE_HALL_ART.progressFill, 'bar_bg_01_hong');
 });
 
 test('B2 ⚠️ 大厅这 6 张公用图必须真的在磁盘上（跨包拷漏了不报错，只是渲染空白）', () => {
     for (const art of [
-        LEAGUE_ART_BOTTOM_BAR,
-        LEAGUE_ART_BACK,
-        LEAGUE_ART_TAB_UP,
-        LEAGUE_ART_TAB_DOWN,
-        LEAGUE_ART_PROGRESS_BG,
-        LEAGUE_ART_PROGRESS_FILL,
+        LEAGUE_HALL_ART.bottomBar,
+        LEAGUE_HALL_ART.back,
+        LEAGUE_HALL_ART.tabUp,
+        LEAGUE_HALL_ART.tabDown,
+        LEAGUE_HALL_ART.progressBg,
+        LEAGUE_HALL_ART.progressFill,
     ]) {
         const png = assetPath(`${LEAGUE_ART_ROOT}/${art}.png`);
         assert.ok(existsSync(png), `缺图：${png}`);
@@ -159,30 +126,30 @@ test('B2 ⚠️ 大厅这 6 张公用图必须真的在磁盘上（跨包拷漏�
 });
 
 test('B3 页签图标复用「主界面图标目录」，两套（选中/未选中）互不相同', () => {
-    assert.equal(LEAGUE_TAB_ICON_ROOT, 'icons/main');
-    assert.equal(LEAGUE_HALL_TAB_ARTS.length, LEAGUE_HALL_TABS.length, '每页签一套图标');
-    const names = LEAGUE_HALL_TAB_ARTS.flatMap((a) => [a.up, a.down]);
+    assert.equal(LEAGUE_HALL_ART.tabIconRoot, 'icons/main');
+    assert.equal(LEAGUE_HALL_ART.tabArts.length, LEAGUE_TEXTS.hall.tabs.length, '每页签一套图标');
+    const names = LEAGUE_HALL_ART.tabArts.flatMap((a) => [a.up, a.down]);
     assert.equal(new Set(names).size, 6, `6 个图名必须互不相同：${names.join(',')}`);
-    for (const a of LEAGUE_HALL_TAB_ARTS) {
+    for (const a of LEAGUE_HALL_ART.tabArts) {
         assert.notEqual(a.up, a.down, '选中 / 未选中不能用同一张图（看不出切换）');
-        assert.ok(existsSync(assetPath(`${LEAGUE_TAB_ICON_ROOT}/${a.up}.png`)), `缺图：${a.up}`);
-        assert.ok(existsSync(assetPath(`${LEAGUE_TAB_ICON_ROOT}/${a.down}.png`)), `缺图：${a.down}`);
+        assert.ok(existsSync(assetPath(`${LEAGUE_HALL_ART.tabIconRoot}/${a.up}.png`)), `缺图：${a.up}`);
+        assert.ok(existsSync(assetPath(`${LEAGUE_HALL_ART.tabIconRoot}/${a.down}.png`)), `缺图：${a.down}`);
     }
 });
 
 test('B4 leagueTabIconArt：selected=true 取选中态，越界 / 非有限数就近夹取', () => {
-    assert.equal(leagueTabIconArt(0, false), LEAGUE_HALL_TAB_ARTS[0].up);
-    assert.equal(leagueTabIconArt(0, true), LEAGUE_HALL_TAB_ARTS[0].down);
-    assert.equal(leagueTabIconArt(2, true), LEAGUE_HALL_TAB_ARTS[2].down);
-    assert.equal(leagueTabIconArt(-999, false), LEAGUE_HALL_TAB_ARTS[0].up);
-    assert.equal(leagueTabIconArt(999, true), LEAGUE_HALL_TAB_ARTS[2].down);
-    assert.equal(leagueTabIconArt(Number.NaN, false), LEAGUE_HALL_TAB_ARTS[0].up);
-    assert.equal(leagueTabIconArt(1.9, true), LEAGUE_HALL_TAB_ARTS[1].down);
+    assert.equal(leagueTabIconArt(0, false), LEAGUE_HALL_ART.tabArts[0].up);
+    assert.equal(leagueTabIconArt(0, true), LEAGUE_HALL_ART.tabArts[0].down);
+    assert.equal(leagueTabIconArt(2, true), LEAGUE_HALL_ART.tabArts[2].down);
+    assert.equal(leagueTabIconArt(-999, false), LEAGUE_HALL_ART.tabArts[0].up);
+    assert.equal(leagueTabIconArt(999, true), LEAGUE_HALL_ART.tabArts[2].down);
+    assert.equal(leagueTabIconArt(Number.NaN, false), LEAGUE_HALL_ART.tabArts[0].up);
+    assert.equal(leagueTabIconArt(1.9, true), LEAGUE_HALL_ART.tabArts[1].down);
 });
 
 test('B5 ⚠️ 九宫格集合：大厅 6 张必须 SLICED（拉伸不变形），其余一律 SIMPLE', () => {
-    assert.equal(LEAGUE_SPRITE_SIMPLE, 0);
-    assert.equal(LEAGUE_SPRITE_SLICED, 1);
+    assert.equal(COMMON_SPRITE_TYPE.SIMPLE, 0);
+    assert.equal(COMMON_SPRITE_TYPE.SLICED, 1);
     // 大厅这版贡献 6 张；P2 第二刀（等级预览）加了 `frame_Zhikuang01` / `white_jiao8`；
     // P2 第三刀（三页签内容 + 操作浮层）又加了 `TY_btn07`（浮层 5 个按钮的底图）；
     // P2 第四刀（申请列表 / 编辑信息）又把弹窗底板换成真九宫格 `panel_window_01_9gong`
@@ -199,21 +166,21 @@ test('B5 ⚠️ 九宫格集合：大厅 6 张必须 SLICED（拉伸不变形）
     //    砍价两按钮用的 `TY_btn21` 也是 P3 已入集的 ⇒ P4 只 +1。
     // ⇒ 集合总数 **18**。
     // 这里只钉「大厅这 6 张在集合内」+ 总数；其余几张的归属由 `league-hall-sub.test.ts` / `league-hall-tabs.test.ts` 守。
-    assert.equal(LEAGUE_ART_SLICED.size, 18, '九宫格集合现为 18 张（P4 后 14 + P6 的 4：主板 / 内框 / 两块小底板 / 属性区羊皮纸）');
+    assert.equal(LEAGUE_HALL_ART.sliced.size, 18, '九宫格集合现为 18 张（P4 后 14 + P6 的 4：主板 / 内框 / 两块小底板 / 属性区羊皮纸）');
     for (const art of [
-        LEAGUE_ART_NOTICE_BG,
-        LEAGUE_ART_DETAIL_FRAME,
-        LEAGUE_ART_PIC07,
-        LEAGUE_ART_INPUT_BG,
-        LEAGUE_ART_BOTTOM_BAR,
-        LEAGUE_ART_PROGRESS_BG,
+        LEAGUE_HALL_ART.noticeBg,
+        LEAGUE_HALL_ART.detailFrame,
+        LEAGUE_HALL_ART.pic07,
+        LEAGUE_HALL_ART.inputBg,
+        LEAGUE_HALL_ART.bottomBar,
+        LEAGUE_HALL_ART.progressBg,
     ]) {
-        assert.ok(LEAGUE_ART_SLICED.has(art), `${art} 应为九宫格`);
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SLICED, `${art} 的 Sprite._type 应为 1`);
+        assert.ok(LEAGUE_HALL_ART.sliced.has(art), `${art} 应为九宫格`);
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SLICED, `${art} 的 Sprite._type 应为 1`);
     }
     // 底栏 / 页签底 / 旗帜 / 进度填充**不是**九宫格
-    for (const art of [LEAGUE_ART_TAB_UP, LEAGUE_ART_TAB_DOWN, LEAGUE_ART_PROGRESS_FILL, 'img_Qizhi_02', '不存在的图']) {
-        assert.equal(leagueSpriteType(art), LEAGUE_SPRITE_SIMPLE, `${art} 应为 SIMPLE`);
+    for (const art of [LEAGUE_HALL_ART.tabUp, LEAGUE_HALL_ART.tabDown, LEAGUE_HALL_ART.progressFill, 'img_Qizhi_02', '不存在的图']) {
+        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应为 SIMPLE`);
     }
 });
 
@@ -686,7 +653,7 @@ test('D2 `LeaguePage.onEntranceClick` 按 key 分发到**所有**已落地面板
     assert.equal(Object.keys(PAGE_OF).length, LEAGUE_ENTRANCES.length, 'PAGE_OF 与入口表条数必须一致');
     // `landed: true` 却没有分支 ⇒ 明确报出来（而不是静默退回「未开放」把人绕晕）
     assert.ok(code.includes('default:'), 'switch 必须有 default 兜底');
-    assert.ok(code.includes('FW.showTip(LEAGUE_TIP_NOT_OPEN)'), '未落地的子面板必须提示，不许静默');
+    assert.ok(code.includes('FW.showTip(LEAGUE_TEXTS.tip.notOpen)'), '未落地的子面板必须提示，不许静默');
 });
 
 test('D3 `prefabPath` 大小写与磁盘一致（真机 zip 内路径大小写敏感）', () => {
@@ -700,7 +667,7 @@ test('D4 页面逻辑守点：页签夹取 / 进度条满宽 / 按钮走 Button.
     const page = readFileSync(HALL_PAGE_TS, 'utf8');
     // 页签下标必须夹取（外部传裸数字不能把界面切崩）
     assert.ok(/selectTab\(index: number\)/.test(page), 'selectTab 签名应带 number');
-    assert.ok(page.includes('Math.min(Math.max(Math.trunc(index), 0), LEAGUE_HALL_TABS.length - 1)'), 'selectTab 应按下标夹取');
+    assert.ok(page.includes('Math.min(Math.max(Math.trunc(index), 0), LEAGUE_TEXTS.hall.tabs.length - 1)'), 'selectTab 应按下标夹取');
     // 进度条满宽必须与 prefab 里 ProgressFill 的 contentSize.width 一致
     assert.ok(page.includes('PROGRESS_FULL_WIDTH = 383'), '进度条满宽常量应为 383（= prefab 里 ProgressFill 宽）');
     // 按钮点击优先走 cc.Button 的 CLICK（有 Button 却用 TOUCH_END 会与按下态缩放打架）

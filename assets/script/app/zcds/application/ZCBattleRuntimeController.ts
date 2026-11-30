@@ -1,6 +1,7 @@
 import { ControllerBase, type IControllerContext, type IControllerResources } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { GAME_AUDIO } from '../../ResConst';
+import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { ZC_BATTLE_TYPE_CHAPTER } from '../../battle/BattleStartModel';
 import { buildDamageStatistics } from '../../battle/BattleStatisticsModel';
 import { findCatalogCard, type ZCCardRarity, type ZCDeckCard, type ZCUnitDefinition } from '../model/ZCCombatCatalog';
@@ -33,7 +34,7 @@ import type { IZCGameEntry } from './ZCGameEntry';
  * 但投降不再使用；别在没确认需求前加回来，否则按钮会变成「再次确认」、看起来像第二层弹窗。
 */
 const RETREAT_CONFIRM = {
-    content: '你确定放弃当前对局，提前退出嘛？', sureText: '确定', cancelText: '取消',
+    content: '你确定放弃当前对局，提前退出嘛？', sureText: COMMON_TEXTS.sure, cancelText: COMMON_TEXTS.cancel,
 } as const;
 
 /**

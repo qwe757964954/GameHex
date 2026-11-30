@@ -20,7 +20,7 @@ export interface IZCRankBoardParams {
 }
 
 /**
- * 对局内排行榜弹窗（prefab `ui/game/ZCGameRankBoard`，628×579 + 居中）。
+ * 对局内排行榜弹窗（prefab `ui/ZCGameRankBoard`，628×579 + 居中）。
  *
  * 对应蓝湖「排行榜」设计稿。不是开服冲榜那一套（那走 `CmdGetRankReqMsg` 查服务端）——
  * 本弹窗是纯本地数据，来源见 `model/ZCRankBoard`。
@@ -42,7 +42,7 @@ export interface IZCRankBoardParams {
 */
 @ccclass('ZCGameRankBoard')
 export class ZCGameRankBoard extends PopupBase {
-    static prefabPath = 'ui/game/ZCGameRankBoard';
+    static prefabPath = 'ui/ZCGameRankBoard';
 
     @property({ type: VirtualScrollView, tooltip: 'List：排行虚拟列表（纵向）' })
     list: VirtualScrollView = null!;

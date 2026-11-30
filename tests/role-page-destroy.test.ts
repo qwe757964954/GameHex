@@ -33,7 +33,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
-import { VIEW_LIFECYCLE } from '../assets/script/framework/ui/ViewLifecycle';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 
@@ -70,23 +69,22 @@ class FakeComponent {
 
 interface IHarness {
     page: IPageLike;
-    events: Array<{ name: string; payload: { phase?: string } }>;
+    events: Array<{ name: string; payload: unknown }>;
     cleared: unknown[];
 }
 
 function harness(getChildByName: (name: string) => { active: boolean } | null): IHarness {
-    const events: Array<{ name: string; payload: { phase?: string } }> = [];
+    const events: Array<{ name: string; payload: unknown }> = [];
     const cleared: unknown[] = [];
 
     const { exports, unresolved } = loadTsModule<{ RolePage: PageCtor }>('assets/script/app/role/RolePage.ts', {
         modules: {
             cc: ccStub({ Component: FakeComponent, sp: { Skeleton: class {} } }),
             '/RoleRepository': { roleRepository: { roleLevel: () => 1, equipParts: () => [] } },
-            '/ViewLifecycle': { VIEW_LIFECYCLE },
             '/RoleEvents': { RoleEvent },
             '/RoleTypes': RoleTypes,
             '/EventMgr': { EventMgr: { instance: {
-                emit: (name: string, payload: { phase?: string }) => events.push({ name, payload }),
+                emit: (name: string, payload: unknown) => events.push({ name, payload }),
                 off: () => undefined,
             } } },
             '/RedDot': { RedDot: class {} },
@@ -121,8 +119,8 @@ function harness(getChildByName: (name: string) => { active: boolean } | null): 
     return { page, events, cleared };
 }
 
-test('onDestroy ⚠️ 子节点已先被引擎销毁时不许抛：定时器照清、destroyed 照发', () => {
-    const { page, events, cleared } = harness(() => null);
+test('onDestroy ⚠️ 子节点已先被引擎销毁时不许抛：定时器照清', () => {
+    const { page, cleared } = harness(() => null);
     const handle = { id: 'qipao-timer' };
     page.qipaoTimer = handle;
 
@@ -131,9 +129,6 @@ test('onDestroy ⚠️ 子节点已先被引擎销毁时不许抛：定时器照
 
     assert.deepEqual(cleared, [handle], '销毁时必须把在闪的定时器清掉，否则回调打在死组件上');
     assert.equal(page.qipaoTimer, null, '定时器句柄要归零，防重复 clear');
-    const destroyed = events.filter((event) => event.payload.phase === 'destroyed');
-    assert.equal(destroyed.length, 1, '`destroyed` 必须发出去（组合层靠它 dispose 控制器）');
-    assert.equal(destroyed[0].name, VIEW_LIFECYCLE);
 });
 
 test('onDisable ⚠️ 宿主被父节点连带销毁时（子节点已先拆）也不许抛', () => {
@@ -144,7 +139,7 @@ test('onDisable ⚠️ 宿主被父节点连带销毁时（子节点已先拆）
     assert.doesNotThrow(() => page.onDisable(), '父节点连带销毁时 onDisable 在 destroyComp 里跑，子节点已经没了');
 
     assert.deepEqual(cleared, [handle]);
-    assert.equal(events.filter((event) => event.payload.phase === 'disabled').length, 1);
+    assert.deepEqual(events, [{ name: RoleEvent.PageActiveChanged, payload: false }]);
 });
 
 test('alive ⚠️ 组件已销毁（_node 被 _destruct 清成 null）时返回 false 而不是抛', () => {

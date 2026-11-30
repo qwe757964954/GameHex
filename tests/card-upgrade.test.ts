@@ -358,8 +358,8 @@ test('材料位显示卡牌表名称，不再写死通用文案', () => {
     const page = readFileSync('assets/script/app/card/CardUpgradePage.ts', 'utf8');
     assert.match(
         page,
-        /this\.matCardItemLabel\.string = cardRow\.name \|\| texts\.upgradeCardRow;/,
-        '材料卡名必须读 cardRow.name，只在表里没配时才回退通用文案',
+        /this\.matCardItemLabel\.string = cardRow\.name \|\| this\.renderedCardName \|\| texts\.upgradeCardRow;/,
+        '材料卡名必须读 cardRow.name；mineLevelUp 没有名称列时才回退当前卡名，最后才是通用文案',
     );
     assert.doesNotMatch(
         page,

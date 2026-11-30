@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 首充礼包固定文案：前后缀直接拼接，不含占位符。 */
 export const FIRST_RECHARGE_TEXTS = {
     title: '首充礼包',
@@ -6,7 +8,7 @@ export const FIRST_RECHARGE_TEXTS = {
     dayPrefix: '第',
     daySuffix: '天',
     buyPrefix: '¥',
-    claim: '领取',
+    claim: COMMON_TEXTS.claim,
     taken: '已领取',
     slotTaken: '已领取',
     slotLocked: '未解锁',
@@ -15,5 +17,5 @@ export const FIRST_RECHARGE_TEXTS = {
     countPrefix: 'x',
     empty: '暂无首充配置',
     offline: '未连接游戏服',
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
 } as const;

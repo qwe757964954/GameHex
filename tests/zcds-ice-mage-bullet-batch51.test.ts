@@ -3,17 +3,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-    ZC_EFFECT_BEHAVIOR_KEYS,
     ZC_EFFECT_PATHS,
     zcEffectFacingOffsetOf,
     zcEffectFlightOf,
     zcEffectLayerOfPath,
     zcEffectMissileOf,
     zcEffectNodeScaleOf,
-    zcSelfAuraLandingPath,
     zcWarmupEffectPaths,
 } from '../assets/script/app/zcds/model/ZCEffectCatalog';
-import { ZC_EFFECT_SCALE } from '../assets/script/app/zcds/model/ZCEffectTuning';
+import {
+    ZC_SELF_AURA_BEHAVIOR_KEY,
+    ZC_SELF_AURA_LANDING_ANGLE_DEGREES,
+    ZC_SELF_AURA_LANDING_SECONDS,
+    zcSelfAuraLandingPath,
+} from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { zcCombatEffectFacingDegrees, zcCombatEffectFlightOf } from '../assets/script/app/zcds/model/ZCCombatEffectFlight';
 
@@ -107,27 +110,27 @@ test('② 素材正前方 +Y ⇒ 弹道补 −90°、落地转 180°，两者自
     assert.equal(zcCombatEffectFacingDegrees(-135, flight), -225);
 
     //  垂直下落：事件级角度（不查表）⇒ 必须单独给 180°。
-    assert.equal(ZC_EFFECT_SCALE.selfAuraLandingAngleDegrees, 180, '旧值 −90 是给「正前方 +X」的冰锥用的');
+    assert.equal(ZC_SELF_AURA_LANDING_ANGLE_DEGREES, 180, '旧值 −90 是给「正前方 +X」的冰锥用的');
 
     //  🔴 自洽性：两条路算出的「箭头最终朝向」必须都是 180°（= 屏幕向下）。
     //  弹道朝下（−90）+ offset（−90）= −180 ≡ 180 ⇒ 与落地那条完全一致。
     const downward = ((zcCombatEffectFacingDegrees(-90, flight) % 360) + 360) % 360;
-    const landing = ((ZC_EFFECT_SCALE.selfAuraLandingAngleDegrees % 360) + 360) % 360;
+    const landing = ((ZC_SELF_AURA_LANDING_ANGLE_DEGREES % 360) + 360) % 360;
     assert.equal(downward, 180, '水平体系算出来的「朝下」是 180°');
     assert.equal(landing, 180, '落地那条也必须是 180° —— 两者指的是同一个朝向');
 });
 
 test('② 冰山陨落换的是弹体本身，落地那一击的时长仍是手填的事件寿命', () => {
-    assert.equal(zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68024'), ZC_EFFECT_PATHS.iceMageBullet,
+    assert.equal(zcSelfAuraLandingPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68024'), ZC_EFFECT_PATHS.iceMageBullet,
         '两条技能共用同一颗子弹才叫「都用新的冰法师通用子弹」');
     //  别的自身光环单位不受影响（火焰光环 / 雷电冲击 / 喷射火焰都不该有落地一击）。
     for (const other of ['68025', '68016', '68026', undefined]) {
-        assert.equal(zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, other), null);
+        assert.equal(zcSelfAuraLandingPath(ZC_SELF_AURA_BEHAVIOR_KEY, other), null);
     }
     //  非 self_aura 车道一律没有。
     assert.equal(zcSelfAuraLandingPath('random_strike', '68024'), null);
     //  0.5s 是事件寿命（决定什么时候摘节点），不是 clip 时长（7 帧 @24 只有 0.292s/轮）。
-    assert.equal(ZC_EFFECT_SCALE.selfAuraLandingSeconds, 0.5);
+    assert.equal(ZC_SELF_AURA_LANDING_SECONDS, 0.5);
 });
 
 /* ------------------------------------- ③ 急冻光线真的飞 + 落地一击被加载 */
@@ -151,7 +154,7 @@ test('③ 急冻光线登记成 missile：直线、不配 count、复用普攻�
 test('③ 落地一击的路径必须进本局清单（漏收 = 区域照常结算、天上什么都没砸下来）', () => {
     const plan = buildZCVisualResourcePlan(
         [{ unitId: '68024', prefabPath: 'unit/68024', attackProfile: { effectPrefabPath: 'normal' } }],
-        { skillPlans: [{ enabled: true, unitId: '68024', behaviorKey: ZC_EFFECT_BEHAVIOR_KEYS.selfAura }], textOverrides: new Map() },
+        { skillPlans: [{ enabled: true, unitId: '68024', behaviorKey: ZC_SELF_AURA_BEHAVIOR_KEY }], textOverrides: new Map() },
         [68024],
     );
     assert.ok(plan.effectPaths.includes(ZC_EFFECT_PATHS.iceMageBullet), '弹体 + 落地一击都要在清单里');

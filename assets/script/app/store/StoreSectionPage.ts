@@ -1,26 +1,19 @@
-import { _decorator, Button, Component, Label, Node, Sprite, UITransform } from 'cc';
-import { CacheMgr } from '../net/CacheMgr';
-import { countItem } from '../card/ItemBag';
-import { StringUtil } from '../../framework/utils/StringUtil';
-import { STORE_SECTIONS, type StoreSectionKey } from './StoreTable';
-import {
-    STORE_CHEST_ROWS,
-    STORE_COIN_ICON,
-    STORE_GIFT_ROW,
-    STORE_GOLD_ROWS,
-    STORE_GOODS_ROWS,
-    STORE_SILVER_ROWS,
-    storeQualityFrame,
-    type IStoreChestRow,
-    type IStoreGiftReward,
-} from './StoreShopTable';
-import { loadStoreIcon } from './StoreArt';
-import { resolveDrawCost, storeCostRowX } from './StoreCostTable';
-import { storeRepository } from './StoreRepository';
-import type { IStoreActionContext, StoreActionKind } from './StoreActions';
-import { StoreEvent } from './StoreEvents';
-import { StorePage } from './StorePage';
+import { _decorator, Component, Label } from 'cc';
+
 import { EventMgr } from '../../framework/event/EventMgr';
+import { countItem } from '../card/ItemBag';
+import { CacheMgr } from '../net/CacheMgr';
+import type { IStoreActionContext, StoreActionKind } from './StoreActions';
+import { StoreChestCard } from './StoreChestCard';
+import { resolveDrawCost } from './StoreCostTable';
+import { StoreEvent, type IStoreActionEvent } from './StoreEvents';
+import { StoreGiftCard } from './StoreGiftCard';
+import { StoreGoldCard } from './StoreGoldCard';
+import { StoreGoodsCard } from './StoreGoodsCard';
+import { storeRepository } from './StoreRepository';
+import { STORE_CHEST_ROWS, STORE_COIN_ICON, STORE_GIFT_ROW, STORE_GOLD_ROWS, STORE_GOODS_ROWS, STORE_SILVER_ROWS } from './StoreShopTable';
+import { StoreSilverCard } from './StoreSilverCard';
+import { storeSectionOf, type IStoreSection } from './StoreTable';
 
 const { ccclass, property } = _decorator;
 
@@ -28,13 +21,17 @@ const { ccclass, property } = _decorator;
  * 商城分段页根脚本，5 个分段 prefab（StoreGemBox / StoreLevelGift / StoreGold /
  * StoreSilver / StoreGoods）共用。
  *
- * 职责有三块：按 STORE_SECTIONS 写段标题；按固定节点名从 StoreShopTable 回填图标和文案；
- * 给可点节点挂 StoreActions 意图。
+ * 职责只剩两条：按 `STORE_SECTIONS` 写段标题；把段表交给每张卡（卡自己持有零件引用与点击）。
+ * 卡片的引用与按钮都在各自的 item 组件上绑（`StoreChestCard` / `StoreGiftCard` /
+ * `StoreGoldCard` / `StoreSilverCard` / `StoreGoodsCard`），本脚本**不按节点名查任何节点** ——
+ * 想改版面就改 prefab 的绑定，不用动代码。
  *
- * 节点名是构建器和运行期的共用契约，改动要同步 tmp/_store2_build.mjs 和 tests/store.test.ts。
- * 后三段的整卡本身是按钮，gem/gift 只有局部按钮，热区口径不同。
+ * 只绑当前段用得到的那组：`gemCards` 只出现在宝箱段，`giftCard` 只出现在关卡礼包段，
+ * 其余三段的 `goldCards` / `silverCards` / `goodsCards` 同理；没绑的数组是空数组，
+ * 单选引用（`giftCard`）由 `sectionKey` 决定要不要碰。
  *
  * gem 段的「拥有」按固定钥匙类型判断，「消耗」按实际扣费显示；两者都随背包和钱包刷新。
+ * 点击意图经 `intent` 发到 `StoreEvent.SectionAction`，由商城根页补上自身身份再转发给控制器。
  * 5 个分段由外壳一次性实例化，不做虚拟化。
  */
 @ccclass('StoreSectionPage')
@@ -46,22 +43,33 @@ export class StoreSectionPage extends Component {
     @property({ tooltip: '段键：gem / gift / gold / silver / goods' })
     sectionKey = '';
 
-    /** 当前段配置；段键无效时为 null。 */
-    get section() {
-        return STORE_SECTIONS.find((s) => s.key === (this.sectionKey as StoreSectionKey)) ?? null;
-    }
+    @property({ type: [StoreChestCard], tooltip: 'List/Card0..n（只宝石宝箱段绑）' })
+    gemCards: StoreChestCard[] = [];
+
+    @property({ type: StoreGiftCard, tooltip: 'List/Card（只关卡礼包段绑）' })
+    giftCard: StoreGiftCard = null!;
+
+    @property({ type: [StoreGoldCard], tooltip: 'List/Card0..5（只金币段绑）' })
+    goldCards: StoreGoldCard[] = [];
+
+    @property({ type: [StoreSilverCard], tooltip: 'List/Card0..3（只银币段绑）' })
+    silverCards: StoreSilverCard[] = [];
+
+    @property({ type: [StoreGoodsCard], tooltip: 'List/Card0..6（只黑市宝物段绑）' })
+    goodsCards: StoreGoodsCard[] = [];
+
+    /** 本段配置；`onLoad` 里由 `storeSectionOf` 校验并写入，之后只读。 */
+    private config: IStoreSection = null!;
 
     onLoad(): void {
-        const section = this.section;
-        if (!section) {
-            console.warn(`[StoreSectionPage] 未知段键「${this.sectionKey}」，段标题与内容保持 prefab 现状`);
-            return;
-        }
-        this.titleLabel.string = section.title;
-        this.bindButtons(section.key);
+        // 段键与段配置是构建期就定死的一一对应（D4 用例锁了 5 个 prefab 的取值）：
+        // 这里收窄一次、配错当场抛，不再每次 `find` 一遍再返回 `| null` 加一层降级分支。
+        this.config = storeSectionOf(this.sectionKey);
+        this.attachCards();
+        this.titleLabel.string = this.config.title;
         this.refresh();
         // 宝箱段的拥有数量和消耗货币都依赖背包与钱包缓存；其余段来自静态表，不需要订阅。
-        if (section.key === 'gem') {
+        if (this.config.key === 'gem') {
             CacheMgr.instance.setEventUpdate('CmdItem', this, this.onChestWalletChanged);
             CacheMgr.instance.setEventUpdate('CmdRole', this, this.onChestWalletChanged);
         }
@@ -72,16 +80,35 @@ export class StoreSectionPage extends Component {
         CacheMgr.instance.removeEventCaller('CmdRole', this);
     }
 
+    /**
+     * 卡片点击统一走这里。
+     *
+     * 分段 prefab 是**嵌套实例**，不能反向引用父预制体里的 `StorePage`（编辑器不支持这种引用），
+     * 所以段页只把意图发到 `SectionAction`，由商城根页补上自身身份再转发给控制器 ——
+     * 段页因此不需要沿父链 `getComponent(StorePage)`。
+     */
+    intent(kind: StoreActionKind, context: IStoreActionContext): void {
+        EventMgr.instance.emit(StoreEvent.SectionAction, { kind, context } satisfies IStoreActionEvent, this);
+    }
+
+    /** 把 this 注入每张卡；只有本段绑了的那组会被遍历到。 */
+    private attachCards(): void {
+        for (const card of this.gemCards) card.attachPage(this);
+        for (const card of this.goldCards) card.attachPage(this);
+        for (const card of this.silverCards) card.attachPage(this);
+        for (const card of this.goodsCards) card.attachPage(this);
+        if (this.config.key === 'gift') this.giftCard.attachPage(this);
+    }
+
     /** 背包或钱包变化后重刷宝箱段。 */
     private readonly onChestWalletChanged = (): void => {
-        if (this.sectionKey !== 'gem') return;
+        if (this.config.key !== 'gem') return;
         this.refreshGem();
     };
 
     /** 按段键回填图标和文案。 */
     refresh(): void {
-        const key = this.sectionKey as StoreSectionKey;
-        switch (key) {
+        switch (this.config.key) {
             case 'gem': this.refreshGem(); break;
             case 'gift': this.refreshGift(); break;
             case 'gold': this.refreshGold(); break;
@@ -93,27 +120,11 @@ export class StoreSectionPage extends Component {
 
     private refreshGem(): void {
         STORE_CHEST_ROWS.forEach((row, i) => {
-            const card = `List/Card${i}`;
-            this.setIcon(`${card}/Buy1/Cost/Icon`, row.keyIcon);
-            this.setIcon(`${card}/Buy10/Cost/Icon`, row.keyIcon);
-            this.setIcon(`${card}/Own/Icon`, row.keyIcon);
-            this.setText(`${card}/Title`, row.title);
-            this.setText(`${card}/Buy1/Cost/Value`, row.cost1);
-            this.setText(`${card}/Buy10/Cost/Value`, row.cost10);
-            this.setText(`${card}/AdBtn/Label`, '免费');
-            this.tint(`${card}/Buy1/Label`, row.buttonColor);
-            this.tint(`${card}/Buy10/Label`, row.buttonColor);
-            this.refreshBoxOwn(card, row);
+            const card = this.gemCards[i];
+            card.render(row, i);
+            card.renderOwn(countItem(row.keyResId));
         });
         void this.refreshBoxCost();
-    }
-
-    /** 拥有条按配置里的固定钥匙类型判断，不能用兜底后的价格类型，否则钥匙不足时判断不出持有量。 */
-    private refreshBoxOwn(card: string, row: IStoreChestRow): void {
-        const count = countItem(row.keyResId);
-        const ownNode = this.find(`${card}/Own`);
-        if (ownNode) ownNode.active = count > 0;
-        if (count > 0) this.setText(`${card}/Own/Value`, StringUtil.formatNumberToKMBT(count));
     }
 
     /**
@@ -132,196 +143,29 @@ export class StoreSectionPage extends Component {
                 held.set(resId, await storeRepository.held(resId));
             }
             const heldOf = (resId: number): number => held.get(resId) ?? 0;
-            const card = `List/Card${i}`;
+            if (!this.isValid) return;
 
-            for (const [suffix, ten] of [['Buy1', false], ['Buy10', true]] as const) {
-                if (!this.isValid) return;
-                const cost = resolveDrawCost(box, heldOf, ten);
-                const icon = cost.resId === row.keyResId ? row.keyIcon : STORE_COIN_ICON;
-                this.setIcon(`${card}/${suffix}/Cost/Icon`, icon);
-                this.setText(`${card}/${suffix}/Cost/Value`, String(cost.number));
-            }
+            const card = this.gemCards[i];
+            const once = resolveDrawCost(box, heldOf, false);
+            card.renderCost(false, once.resId === row.keyResId ? row.keyIcon : STORE_COIN_ICON, String(once.number));
+            const ten = resolveDrawCost(box, heldOf, true);
+            card.renderCost(true, ten.resId === row.keyResId ? row.keyIcon : STORE_COIN_ICON, String(ten.number));
         }
     }
 
     private refreshGift(): void {
-        const row = STORE_GIFT_ROW;
-        const card = 'List/Card';
-        row.rewards.forEach((reward: IStoreGiftReward, j) => {
-            this.setIcon(`${card}/Reward/R${j}/Icon`, reward.iconPath);
-            this.setIcon(`${card}/Reward/R${j}/Frame`, storeQualityFrame(reward.quality));
-        });
-        this.setIcon(`${card}/BuyBtn/Icon`, row.priceIcon);
-        this.setText(`${card}/RebateText`, row.rebate);
-        this.setText(`${card}/BuyCount`, row.buyCount);
-        this.setText(`${card}/BuyBtn/Label`, row.price);
+        this.giftCard.render(STORE_GIFT_ROW);
     }
 
     private refreshGold(): void {
-        STORE_GOLD_ROWS.forEach((row, i) => {
-            const card = `List/Card${i}`;
-            this.setIcon(`${card}/Icon`, row.iconPath);
-            this.setIcon(`${card}/Extra/Icon`, row.extraIcon);
-            this.setText(`${card}/Name`, row.name);
-            this.setText(`${card}/Extra/Count`, `x${row.coin}`);
-            this.setText(`${card}/Price/Label`, `${row.rmb}元`);
-        });
+        STORE_GOLD_ROWS.forEach((row, i) => this.goldCards[i].render(row, i));
     }
 
     private refreshSilver(): void {
-        STORE_SILVER_ROWS.forEach((row, i) => {
-            const card = `List/Card${i}`;
-            this.setIcon(`${card}/Icon`, row.iconPath);
-            this.setText(`${card}/Name`, row.name);
-            this.setText(`${card}/Price/Label`, row.price);
-            if (row.sale) this.setText(`${card}/SaleText`, row.sale);
-        });
+        STORE_SILVER_ROWS.forEach((row, i) => this.silverCards[i].render(row, i));
     }
 
     private refreshGoods(): void {
-        STORE_GOODS_ROWS.forEach((row, i) => {
-            const card = `List/Card${i}`;
-            this.setIcon(`${card}/ItemBox/Icon`, row.iconPath);
-            this.setIcon(`${card}/ItemBox/Frame`, storeQualityFrame(row.quality));
-            this.setIcon(`${card}/Price/Icon`, STORE_GIFT_ROW.priceIcon);
-            this.setText(`${card}/ItemBox/Count`, `${row.number}`);
-            this.setText(`${card}/Name`, row.name);
-            // 老端 `text_remainTime` 的变量是 `限购{剩余}/{上限}次`；静态视图按「未买过」= 满额。
-            this.setText(`${card}/Remain`, `限购${row.limit - row.bought}/${row.limit}次`);
-            this.setText(`${card}/Price/Value`, row.price);
-            this.centerPriceRow(`${card}/Price`);
-        });
-    }
-
-    private bindButtons(key: StoreSectionKey): void {
-        switch (key) {
-            case 'gem': {
-                STORE_CHEST_ROWS.forEach((row, i) => {
-                    const card = `List/Card${i}`;
-                    const rowId = i + 1;
-                    this.onClick(`${card}/Buy1`, 'draw', { section: 'gem', index: i, rowId, amount: 1, label: row.title });
-                    this.onClick(`${card}/Buy10`, 'draw', { section: 'gem', index: i, rowId, amount: 10, label: row.title });
-                    this.onClick(`${card}/AdBtn`, 'ad', { section: 'gem', index: i, rowId, label: row.title });
-                    this.onClick(`${card}/Help`, 'help', { section: 'gem', index: i, rowId, label: row.title });
-                });
-                break;
-            }
-            case 'gift': {
-                const row = STORE_GIFT_ROW;
-                // 请求参数用礼包 id（18），不是关卡号（50）。
-                this.onClick('List/Card/BuyBtn', 'buyGift', { section: 'gift', rowId: row.id, label: row.title });
-                this.onClick('List/Card/ChestBtn', 'claimGift', { section: 'gift', rowId: row.id, label: row.title });
-                this.onClick('ArrowLeft', 'page', { section: 'gift', rowId: row.id, amount: -1, label: row.title });
-                this.onClick('ArrowRight', 'page', { section: 'gift', rowId: row.id, amount: 1, label: row.title });
-                break;
-            }
-            case 'gold': {
-                STORE_GOLD_ROWS.forEach((row, i) => {
-                    const ctx = { section: 'gold', index: i, rowId: row.id, label: row.name } as const;
-                    this.onClick(`List/Card${i}`, 'pay', ctx);
-                    this.onClick(`List/Card${i}/Price`, 'pay', ctx);
-                });
-                break;
-            }
-            case 'silver': {
-                STORE_SILVER_ROWS.forEach((row, i) => {
-                    const ctx = { section: 'silver', index: i, rowId: row.id, label: row.name } as const;
-                    this.onClick(`List/Card${i}`, 'buyCoin', ctx);
-                    this.onClick(`List/Card${i}/Price`, 'buyCoin', ctx);
-                });
-                break;
-            }
-            case 'goods': {
-                STORE_GOODS_ROWS.forEach((row, i) => {
-                    const ctx = { section: 'goods', index: i, rowId: row.id, label: row.name } as const;
-                    this.onClick(`List/Card${i}`, 'buyGoods', ctx);
-                    this.onClick(`List/Card${i}/Price`, 'buyGoods', ctx);
-                });
-                break;
-            }
-            default: break;
-        }
-    }
-
-    /** 给节点挂 CLICK。节点名对不上时只告警，避免整个分段打不开。 */
-    private onClick(path: string, kind: StoreActionKind, ctx: IStoreActionContext): void {
-        const node = this.find(path);
-        if (!node) {
-            console.warn(`[StoreSectionPage] ${this.sectionKey} 段找不到按钮节点 ${path}`);
-            return;
-        }
-        const button = node.getComponent(Button);
-        if (!button) {
-            console.warn(`[StoreSectionPage] ${this.sectionKey} 段 ${path} 上没有 cc.Button`);
-            return;
-        }
-        // 构建器生成的 Button 可能没有 target；按下态缩放需要它，缺省会报错。
-        if (!button.target) button.target = node;
-        node.on(Button.EventType.CLICK, () => {
-            let root: Node | null = this.node;
-            while (root && !root.getComponent(StorePage)) root = root.parent;
-            if (!root) throw new Error('StoreSectionPage requires StorePage');
-            EventMgr.instance.emit(StoreEvent.Action, { kind, context: ctx }, root.getComponent(StorePage));
-        });
-    }
-
-    /**
-     * 把价格条的「币种图标 + 数字」当**一个整体**横向居中；上下居中靠 prefab 的锚点。
-     *
-     * 两个节点的锚点都是 `(0.5, 0.5)`、`_lpos.y` 都定在价格条竖直中线上 ⇒ 竖直方向不随
-     * 文案变化，这里只算 `x`，几何全在 `storeCostRowX`（纯函数，单测直接测）。
-     *
-     * ⚠️ 必须先 `updateRenderData(true)`：`overflow = NONE` 时 Label 是**延迟**把实测宽度
-     * 写回 `UITransform` 的，不逼一下读到的是上一句的宽度（数字看着像"跳到一半"）——
-     * 与 `TerritoryResourceGainView.layoutContent` 同一个坑。
-     *
-     * 量不到宽度（首帧未排版 / 空串）⇒ 原样保留 prefab 摆位，不把整组甩到左边。
-     */
-    private centerPriceRow(pricePath: string): void {
-        const icon = this.find(`${pricePath}/Icon`);
-        const value = this.find(`${pricePath}/Value`);
-        if (!icon || !value) return;
-        const label = value.getComponent(Label);
-        const iconUI = icon.getComponent(UITransform);
-        const valueUI = value.getComponent(UITransform);
-        if (!iconUI || !valueUI) return;
-        if (label) label.updateRenderData(true);
-        const x = storeCostRowX(iconUI.width, valueUI.width, iconUI.anchorX, valueUI.anchorX);
-        if (!x) return;
-        icon.setPosition(x.iconX, icon.position.y, icon.position.z);
-        value.setPosition(x.textX, value.position.y, value.position.z);
-    }
-
-    /** 按相对段根的斜杠路径查子节点。 */
-    private find(path: string): Node | null {
-        let cur: Node | null = this.node;
-        for (const seg of path.split('/')) {
-            if (!cur) return null;
-            cur = cur.getChildByName(seg);
-        }
-        return cur;
-    }
-
-    /** 写 Label 文案；节点或 Label 不存在时跳过。 */
-    private setText(path: string, text: string): void {
-        const label = this.find(path)?.getComponent(Label);
-        if (label) label.string = text;
-    }
-
-    /** 异步刷图标，失败时保留 prefab 里的现有图。 */
-    private setIcon(path: string, artPath: string): void {
-        const sprite = this.find(path)?.getComponent(Sprite);
-        if (!sprite || !artPath) return;
-        void loadStoreIcon(artPath).then((frame) => {
-            if (!frame) return;
-            if (!this.isValid || !sprite.isValid) return;
-            sprite.spriteFrame = frame;
-        });
-    }
-
-    /** 给 Label 上色。 */
-    private tint(path: string, rgb: readonly [number, number, number]): void {
-        const label = this.find(path)?.getComponent(Label);
-        if (label) label.color.set(rgb[0], rgb[1], rgb[2], 255);
+        STORE_GOODS_ROWS.forEach((row, i) => this.goodsCards[i].render(row, i));
     }
 }

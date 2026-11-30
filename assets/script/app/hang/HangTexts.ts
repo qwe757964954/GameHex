@@ -4,14 +4,14 @@
 
 /** 征收文案表。 */
 export const HJ_TEXTS = {
-    /** 面板标题（FGUI `popBg` 的 `Label title="税收"`）。 */
-    title: '税收',
+    /** 面板标题（蓝湖「征收」弹窗标题牌）。 */
+    title: '征收奖励',
 
     /** 进度条上的「已征收」标签（FGUI `text`）。 */
     barLabel: '已征收',
 
-    /** 奖励区标题（FGUI `title`）。 */
-    rewardTitle: '产出奖励',
+    /** 奖励区标题（蓝湖奖励底板缎带）。 */
+    rewardTitle: '征收奖励',
 
     /**
      * 奖励区右上角的时间说明（FGUI `收益时间`，**静态文本**）。
@@ -20,13 +20,13 @@ export const HJ_TEXTS = {
      * 老端**没有**任何代码覆盖它 ⇒ 它是纯静态文案，改时长要同时改两处。
      * 冒号是**全角 `：`**（FGUI 原文如此）。
      */
-    maxTimeHint: '当天最长征收时间：8h',
+    maxTimeHint: '当天最长征收8个小时',
 
     /** 底部小字（FGUI `n69`）。 门槛与代码一致（`star` 位掩码 `>= 3` 就是 2 星），见文件头。 */
     levelHint: '征收最新2星及以上通关的关卡奖励',
 
-    /** 月卡条说明（FGUI `n76`）。 是「**税收**不限次数」不是「征收」。 */
-    monthCardHint: '购买后税收不限次数',
+    /** 月卡条说明（蓝湖 `购买后征收不限次数`）。 */
+    monthCardHint: '购买后征收不限次数',
 
     /** 快速征收按钮文案（FGUI `按钮_快速征收.title`）。 */
     quickTitle: '快速征收',
@@ -34,8 +34,8 @@ export const HJ_TEXTS = {
     /** 领取按钮文案（FGUI `按钮_领取.title`）。 */
     claimTitle: '领取',
 
-    /** 月卡按钮文案（FGUI `按钮_月卡.title` 初值 `￥30`，运行时按 `payChannel` 重算）。 */
-    monthCardPriceFallback: '￥30',
+    /** 月卡按钮文案（蓝湖稿 `30元`，运行时按 `payChannel` 重算）。 */
+    monthCardPriceFallback: '30元',
 
     /**
      * 月卡价格的**模板**（老端 `monthCardBtn.title = '￥' + payRef.rmb`）。
@@ -43,7 +43,7 @@ export const HJ_TEXTS = {
      * 与 `monthCardPriceFallback` 是两个用途：模板用于**算得出金额**时格式化，
      * 兜底值只在**表里没有福利月卡行**（`monthCard === null`）时整条照抄。
      */
-    priceTemplate: '￥{0}',
+    priceTemplate: '{0}元',
 
     /** 月卡条左上角的「月卡」小标（设计图 `税-标注.jpg` 可见，FGUI 里画在 `taskBtn` 的图里）。 */
     monthCardLabel: '月卡',
@@ -53,8 +53,8 @@ export const HJ_TEXTS = {
 
     // mL.json
 
-    /** `DAY_LEFT_TIME`：今日剩余({0}/{1})。 */
-    dayLeftTime: '今日剩余({0}/{1})',
+    /** `DAY_LEFT_TIME`：今日剩余 ({0}/{1})。 */
+    dayLeftTime: '今日剩余 ({0}/{1})',
     /** `DAY_WATCH_TIME`：今日看广告次数:{0}/{1}。  冒号是半角 `:`。 */
     dayWatchTime: '今日看广告次数:{0}/{1}',
     /** `UNLIMITED_TIME`：无限征收（买月卡后替换「今日剩余」那一行）。 */

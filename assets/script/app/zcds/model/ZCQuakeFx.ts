@@ -46,6 +46,13 @@ export const ZC_EMPOWERED_FX_OVERRIDES: Readonly<Record<number, ZCEmpoweredFxOve
     // 若照定案 A 继承，就会变成「一把刀光拖着飞过去再砸一根柱子」——两套挥击叠在一起。
     // 🔴 刀光比枪阵轻得多，但口径不变：形态换了就不继承普攻贴图，说它小不是一个理由。
     30844: null,
+    // 鹿神守护 30854（魔术师 68034，`30710 魔术师普攻` 的 `empoweredEvery = 8` 强化那一击）。
+    // 形态是「召出一只小鹿，走过去再加速扑击」，与普攻那颗蓝色火球毫无关系。
+    // 不登记 ⇒ 按定案 A 借 `30710 魔法师_普攻` ⇒ 画面上就是**一颗蓝色火球**，鹿一次都不出场
+    // （用户 2026-11-27 报障「自动战斗里一直没鹿」）。
+    // 🔴 这一条还顺带把 `ZCEffectCatalog` 里 `overlayChild: 'fx_火船'` 的叠层接上：
+    // 叠层挂在鹿的 prefab 上，prefab 不出场，火船自然也不会亮。
+    30854: ZC_EFFECT_PATHS.deerGuard,
 };
 
 /**

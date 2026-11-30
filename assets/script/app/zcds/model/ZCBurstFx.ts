@@ -1,8 +1,6 @@
 /**
- * 菌毯爆发 / 菌核爆裂（burst_aura / burst_knockback）的 facade。
- *
- * 爆点路径、行为键、屏上缩放基准与状态前缀已迁到目录/调参表；
- * 本文件只保留原导出名与纯函数。
+ * 菌毯爆发与菌核爆裂技能表现导出入口。
+ * 特效路径、行为键、屏上缩放基准与状态前缀统一由目录和调参表维护。
  */
 
 import {
@@ -30,7 +28,7 @@ export function zcIsBurstBehavior(behaviorKey: string | null | undefined): boole
     return behaviorKey != null && BURST_BEHAVIOR_KEYS.has(behaviorKey);
 }
 
-/** 行为键 → 这条车道需要的 prefab 路径；不是这条车道返回空数组。*/
+/** 根据行为键返回爆发类技能所需特效路径，非对应车道返回空数组。 */
 export function zcBurstEffectPaths(behaviorKey: string | null | undefined): readonly string[] {
     return zcIsBurstBehavior(behaviorKey) ? zcEffectPathsForBehavior(behaviorKey) : [];
 }

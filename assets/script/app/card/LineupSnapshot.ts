@@ -16,8 +16,11 @@ import type { PostLoginIdentity } from '../loading/PostLoginContract';
  *   3. 读的一侧必须自己兜脏数据（版本不符 / 过期 / JSON 坏 / 字段缺失）—— 存储是外来的。
  */
 
-/** 结构版本：字段语义一变就 +1，旧快照整体丢弃（写迁移不如直接不要）。 */
-export const LINEUP_SNAPSHOT_VERSION = 1;
+/**
+ * 结构版本：字段语义一变就 +1，旧快照整体丢弃（写迁移不如直接不要）。
+ * v2：`ZCDeckCard` 的体型 / 周期 / 耐久字段已改为必填，v1 快照可能缺这些字段。
+ */
+export const LINEUP_SNAPSHOT_VERSION = 2;
 
 /**
  * 快照有效期（7 天）。

@@ -73,7 +73,9 @@ def picks(panel):
         ('开盖 1/3', spec['lidStart'] + spec['lidSeconds'] * 0.2),
         ('开盖 2/3', spec['lidStart'] + spec['lidSeconds'] * 0.55),
         ('全开', spec['lidStart'] + spec['lidSeconds']),
-        ('白光', spec['flashStart'] + spec['flashSeconds'] * 0.35),
+        # 原「白光」那格随白光爆点一起作废（2026-10-23 移除 flash 字段）：
+        # 换成开箱之后的奖励飞向栏位，三档都有（flyStart/flySeconds > 0），且都排在「全开」之后。
+        ('奖励飞行', spec['flyStart'] + spec['flySeconds'] * 0.45),
     ]
     candidates.sort(key=lambda item: item[1])
     return [(name, nearest(panel, t)) for name, t in candidates]
@@ -99,13 +101,13 @@ d.text((38, 96), '合成办法：箱体恒用开盖图的箱体；箱盖绕接�
                  '闭合盖垫在下面、压扁淡出（读作「被顶起来让位」）。', font=F_SUB, fill=(196, 116, 48))
 d.text((38, 118), '每格左下角是语义时刻，左上角是该帧的模型时间，右上角是模型给出的帧号 —— '
                   '换帧只在 lid 窗口内发生，之后恒停最后一张。', font=F_SUB, fill=MUTED)
-d.text((38, 140), '⚠️ 中间帧会被白光（flashStart 起）盖住一部分，这正是不做逐帧精修的前提：'
-                  '手伸不到的地方由光效遮。', font=F_SUB, fill=MUTED)
+d.text((38, 140), '注意：白光爆点已于 2026-10-23 整层移除 ⇒ 中间 4 张补帧是裸露可见的，'
+                  '断层 / 糊边在这里就是玩家真会看到的样子。', font=F_SUB, fill=MUTED)
 
 y = TOP
 for panel in DATA:
     spec = panel['spec']
-    label = f"{panel['label']}　{spec['totalSeconds']:.1f}s"
+    label = f"{panel['tier']}　{spec['totalSeconds']:.1f}s"
     d.text((LEFT, y + 8), label, font=F_ROW, fill=INK)
     x_info = LEFT + d.textlength(label, font=F_ROW) + 14
     d.text((x_info, y + 12),

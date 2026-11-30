@@ -5,7 +5,7 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 import { assetPath } from './helpers/asset-paths';
 import { readSource } from './helpers/source-text';
 
-const PREFAB_PATH = assetPath('ui/game/ZCGameKillBanner.prefab');
+const PREFAB_PATH = assetPath('ui/ZCGameKillBanner.prefab');
 const SCRIPT_META = 'assets/script/app/zcds/view/ZCGameKillBannerView.ts.meta';
 const CIRCLE_AVATAR_CID = '01878nXjfNErJIegipglTTn';
 const LAYER = 33554432;
@@ -426,7 +426,7 @@ test('渲染世界：只取最新一条 monsterClaim，结束隐藏，prefab 缺
 
 test('接线：资源计划 / 加载器 / ZCGame / 渲染世界都把 killBannerPrefab 串起来', () => {
     const plan = readSource('assets/script/app/zcds/model/ZCGameResourcePlan.ts');
-    assert.match(plan, /killBanner:\s*'ui\/game\/ZCGameKillBanner'/);
+    assert.match(plan, /killBanner:\s*'ui\/ZCGameKillBanner'/);
     assert.match(plan, /ZC_BATTLE_SHELL_PATHS\.killBanner/, '公共外壳必须带上它（首屏批次 / 预热同一份清单）');
 
     const loader = readSource('assets/script/app/zcds/application/ZCGameLoader.ts');

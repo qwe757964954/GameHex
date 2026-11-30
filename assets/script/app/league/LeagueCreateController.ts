@@ -8,14 +8,7 @@ import {
 import type { LeagueCreateModel } from './LeagueCreateModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import type { ILeagueCostView } from './LeagueTable';
-import {
-    fillLeagueText,
-    LEAGUE_COST_NOT_ENOUGH_FALLBACK,
-    LEAGUE_COST_NOT_ENOUGH_TEMPLATE,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_TIP_UNION_NAME_EMPTY,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 export interface ILeagueCreateControllerOptions {
     readonly model: LeagueCreateModel;
@@ -88,7 +81,7 @@ export class LeagueCreateController extends ControllerBase {
         model.name = name;
         model.quickJoin = quickJoin;
         if (!model.canSubmit) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_UNION_NAME_EMPTY });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.unionNameEmpty });
             return;
         }
         this.submitting = true;
@@ -109,11 +102,11 @@ export class LeagueCreateController extends ControllerBase {
                 this.emitOutput({ kind: 'joined' });
                 return;
             }
-            this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED });
+            this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
         } catch (error) {
             if (!this.isDisposed && model.name === name) {
                 console.warn('[LeagueCreateController] 创建请求失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.submitting = false;
@@ -124,8 +117,8 @@ export class LeagueCreateController extends ControllerBase {
     /** 老端 `ModelGoods.CheckHaveEnoughCostAndOpenAlert()` 的三级兜底。 */
     private costTip(cost: ILeagueCostView): string {
         if (cost.unenoughTips) return cost.unenoughTips;
-        if (cost.name) return fillLeagueText(LEAGUE_COST_NOT_ENOUGH_TEMPLATE, cost.name);
-        return LEAGUE_COST_NOT_ENOUGH_FALLBACK;
+        if (cost.name) return fillLeagueText(LEAGUE_TEXTS.cost.notEnoughTemplate, cost.name);
+        return LEAGUE_TEXTS.cost.notEnoughFallback;
     }
 
     private publish(): void {

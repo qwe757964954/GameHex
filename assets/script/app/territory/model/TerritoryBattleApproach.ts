@@ -1,11 +1,12 @@
 /**
- * 首次解锁关卡自动进战斗时的镜头推进过场（纯函数，零 cc）。
+ * 首次解锁关卡自动进战斗时的镜头推进过场（纯函数采样）。
  *
  * 复用宝箱镜头的 `{ scale, focus }` 语义：推入 1.35 倍、目标格向屏幕中心对焦，
  * 保持后在地图移交前复位，避免带着放大的 content 计算滚动边界。
  */
 
-import { easeOutCubic } from '../../../core/math/Easing';
+import { easing } from 'cc';
+
 
 /** 过场总时长（秒），页面延迟跳战斗也用它。 */
 export const TERRITORY_BATTLE_APPROACH_SECONDS = 1.2;
@@ -28,10 +29,6 @@ export interface ITerritoryBattleApproachFx {
     readonly done: boolean;
 }
 
-function easeInQuad(p: number): number {
-    return p * p;
-}
-
 /** 把 `elapsed` 夹到 `[0, seconds]` 再取段内进度。 */
 function phase(elapsed: number, start: number, seconds: number): number | null {
     if (!Number.isFinite(elapsed) || seconds <= 0 || elapsed < start) return null;
@@ -51,10 +48,10 @@ export function territoryBattleApproachFx(elapsed: number): ITerritoryBattleAppr
     let scale = 1;
     if (t < TERRITORY_BATTLE_APPROACH_HOLD_UNTIL) {
         const push = phase(t, 0, TERRITORY_BATTLE_APPROACH_IN_SECONDS);
-        scale = push === null ? 1 : 1 + span * easeOutCubic(push);
+        scale = push === null ? 1 : 1 + span * easing.cubicOut(push);
     } else if (t < TERRITORY_BATTLE_APPROACH_SECONDS) {
         const back = phase(t, TERRITORY_BATTLE_APPROACH_HOLD_UNTIL, TERRITORY_BATTLE_APPROACH_OUT_SECONDS);
-        scale = zoom + (1 - zoom) * easeInQuad(back ?? 0);
+        scale = zoom + (1 - zoom) * easing.quadIn(back ?? 0);
     }
     // 对焦比例由当前推镜进度归一化得到。
     const focus = span > 1e-6 ? Math.min(1, Math.max(0, (scale - 1) / span)) : 0;

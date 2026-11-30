@@ -10,16 +10,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { HeadArt } from '../HeadArt';
 import { LEAGUE_ART_ROOT } from '../ArtPaths';
-import {
-    LEAGUE_ART_BANNER_BASE,
-    LEAGUE_ART_BANNER_FRAME,
-    LEAGUE_ART_TAB_UP,
-    LEAGUE_ART_TAB_DOWN,
-    LEAGUE_BANNER_DEFAULT_COLOR,
-    LEAGUE_HALL_TAB_ARTS,
-    LEAGUE_TAB_ICON_ROOT,
-    leagueBannerArt,
-} from './LeagueArt';
+import { LEAGUE_HALL_ART, LEAGUE_MAIN_ART, leagueBannerArt } from './LeagueArt';
 import { loadLeagueBannerFrames } from './LeagueBannerArt';
 import {
     buildLeagueLogViews,
@@ -43,29 +34,7 @@ import { LeagueMemberRow } from './LeagueMemberRow';
 import { LeagueMgrPage } from './LeagueMgrPage';
 import { LeagueOpsBar, type LeagueOpsAction } from './LeagueOpsBar';
 import { LeagueUnionRow } from './LeagueUnionRow';
-import {
-    LEAGUE_HALL_ID_PREFIX,
-    LEAGUE_HALL_LV_SUFFIX,
-    LEAGUE_HALL_PLACEHOLDER,
-    LEAGUE_HALL_TABS,
-    LEAGUE_HALL_WX_PREFIX,
-    LEAGUE_LOG_JOIN,
-    LEAGUE_LOG_KICK,
-    LEAGUE_LOG_QUIT,
-    LEAGUE_MEMBER_COUNT_PREFIX,
-    LEAGUE_MEMBER_ONLINE,
-    LEAGUE_OFFLINE_DAYS,
-    LEAGUE_OFFLINE_HOURS,
-    LEAGUE_OFFLINE_MINUTES,
-    LEAGUE_POSITION_ADMIN,
-    LEAGUE_POSITION_LEADER,
-    LEAGUE_TIP_FAILED,
-    LEAGUE_TIP_INPUT_UNION_ID,
-    LEAGUE_TIP_OFFLINE,
-    LEAGUE_TIP_VIEW_SELF,
-    LEAGUE_UNION_LEADER_PREFIX,
-    LEAGUE_UNION_MEMBER_PREFIX,
-} from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
 import { CommonTips } from '../common/CommonTips';
 
@@ -230,7 +199,7 @@ export class LeagueHallPage extends PopupBase {
         this.ensureBound();
         this.applyHeaderPlaceholder();
         this.applyTabState(this.selectedTab);
-        void this.applyBannerColor(LEAGUE_BANNER_DEFAULT_COLOR);
+        void this.applyBannerColor(LEAGUE_MAIN_ART.bannerDefaultColor);
         void this.applyTabIconArt();
     }
 
@@ -341,7 +310,7 @@ export class LeagueHallPage extends PopupBase {
 
     /** 纯同步的页签态（`onLoad` 用它初始化，不发请求）。 */
     private applyTabState(index: number): void {
-        const clamped = Math.min(Math.max(Math.trunc(index), 0), LEAGUE_HALL_TABS.length - 1);
+        const clamped = Math.min(Math.max(Math.trunc(index), 0), LEAGUE_TEXTS.hall.tabs.length - 1);
         this.selectedTab = clamped;
         for (let i = 0; i < this.tabPages.length; i += 1) {
             const page = this.tabPages[i];
@@ -421,15 +390,15 @@ export class LeagueHallPage extends PopupBase {
 
     /** 头部信息（数据没回来前 = 占位串）。 */
     private applyHeaderPlaceholder(): void {
-        const p = LEAGUE_HALL_PLACEHOLDER;
+        const p = LEAGUE_TEXTS.hall.placeholder;
         this.nameLabel.string = p.name;
-        this.levelLabel.string = `${p.level}${LEAGUE_HALL_LV_SUFFIX}`;
+        this.levelLabel.string = `${p.level}${LEAGUE_TEXTS.hall.lvSuffix}`;
         this.noticeLabel.string = p.notice;
-        this.idLabel.string = `${LEAGUE_HALL_ID_PREFIX}${p.id}`;
-        this.wxLabel.string = `${LEAGUE_HALL_WX_PREFIX}${p.wxChat}`;
+        this.idLabel.string = `${LEAGUE_TEXTS.hall.idPrefix}${p.id}`;
+        this.wxLabel.string = `${LEAGUE_TEXTS.hall.wxPrefix}${p.wxChat}`;
         this.applyProgress(p.exp, p.maxExp);
         this.memberCountLabel.string = buildMemberCountText(
-            LEAGUE_MEMBER_COUNT_PREFIX, p.memberCount, p.maxMemberCount,
+            LEAGUE_TEXTS.member.countPrefix, p.memberCount, p.maxMemberCount,
         );
     }
 
@@ -441,12 +410,12 @@ export class LeagueHallPage extends PopupBase {
             return;
         }
         this.nameLabel.string = union.name;
-        this.levelLabel.string = `${union.level}${LEAGUE_HALL_LV_SUFFIX}`;
+        this.levelLabel.string = `${union.level}${LEAGUE_TEXTS.hall.lvSuffix}`;
         this.noticeLabel.string = union.notice;
-        this.idLabel.string = `${LEAGUE_HALL_ID_PREFIX}${union.id}`;
-        this.wxLabel.string = `${LEAGUE_HALL_WX_PREFIX}${union.wxChat}`;
+        this.idLabel.string = `${LEAGUE_TEXTS.hall.idPrefix}${union.id}`;
+        this.wxLabel.string = `${LEAGUE_TEXTS.hall.wxPrefix}${union.wxChat}`;
         this.memberCountLabel.string = buildMemberCountText(
-            LEAGUE_MEMBER_COUNT_PREFIX, union.count, union.maxCount,
+            LEAGUE_TEXTS.member.countPrefix, union.count, union.maxCount,
         );
         this.applyProgress(union.exp, snapshot.myMaxExp);
         void this.applyBannerColor(union.icon);
@@ -474,17 +443,17 @@ export class LeagueHallPage extends PopupBase {
 
     /** 三个页签按钮的底图 + 图标（选中 / 未选中各一套），按 `LEAGUE_HALL_TAB_ARTS` 取图。 */
     private async applyTabIconArt(): Promise<void> {
-        const upBg = await loadArt(LEAGUE_ART_TAB_UP, LEAGUE_ART_ROOT);
-        const downBg = await loadArt(LEAGUE_ART_TAB_DOWN, LEAGUE_ART_ROOT);
+        const upBg = await loadArt(LEAGUE_HALL_ART.tabUp, LEAGUE_ART_ROOT);
+        const downBg = await loadArt(LEAGUE_HALL_ART.tabDown, LEAGUE_ART_ROOT);
         if (!this.alive) return;
 
         for (let index = 0; index < this.tabButtons.length; index += 1) {
             const button = this.tabButtons[index];
             if (!button) continue;
-            const arts = LEAGUE_HALL_TAB_ARTS[index];
+            const arts = LEAGUE_HALL_ART.tabArts[index];
             const [upIcon, downIcon] = await Promise.all([
-                loadArt(arts.up, LEAGUE_TAB_ICON_ROOT),
-                loadArt(arts.down, LEAGUE_TAB_ICON_ROOT),
+                loadArt(arts.up, LEAGUE_HALL_ART.tabIconRoot),
+                loadArt(arts.down, LEAGUE_HALL_ART.tabIconRoot),
             ]);
             if (!this.alive) return;
             setSprite(button.getChildByName('BgUp'), upBg);
@@ -624,7 +593,7 @@ export class LeagueHallPage extends PopupBase {
         }
         const key = this.searchInput.string ?? '';
         if (!key) {
-            FW.showTip(LEAGUE_TIP_INPUT_UNION_ID);
+            FW.showTip(LEAGUE_TEXTS.tip.inputUnionId);
             return;
         }
         const revision = ++this.revision;
@@ -701,7 +670,7 @@ export class LeagueHallPage extends PopupBase {
     /** 查看：看自己 ⇒ 明确提示（老端 `CLICK_TIP_0`）；看别人 ⇒ 用联盟自有数据弹轻量资料卡（老端 `openOtherPlayerInfo` 本工程未移植）。 */
     private onShowMember(view: ILeagueMemberView): void {
         if (view.roleId === this.snapshot?.selfRoleId) {
-            FW.showTip(LEAGUE_TIP_VIEW_SELF);
+            FW.showTip(LEAGUE_TEXTS.tip.viewSelf);
             return;
         }
         this.showMemberCard(view);
@@ -710,9 +679,9 @@ export class LeagueHallPage extends PopupBase {
     /** 看成员：老端走通用玩家信息面板（未移植），这里用联盟已有字段拼一张轻量资料卡。 */
     private showMemberCard(view: ILeagueMemberView): void {
         const positionText = view.position === LeaguePosition.LEADER
-            ? LEAGUE_POSITION_LEADER
+            ? LEAGUE_TEXTS.position.leader
             : view.position === LeaguePosition.ADMIN
-                ? LEAGUE_POSITION_ADMIN
+                ? LEAGUE_TEXTS.position.admin
                 : '成员';
         const lines = [
             `名称：${view.name}`,
@@ -742,7 +711,7 @@ export class LeagueHallPage extends PopupBase {
     /** 三态归一：只有 `'ok'` 静默。 */
     private reportResult(result: LeagueRequestResult): void {
         if (result === 'ok') return;
-        FW.showTip(result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED);
+        FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     // 公共小工具
@@ -764,33 +733,33 @@ export class LeagueHallPage extends PopupBase {
 
     /** 旗帜底图 / 外框图名（供需要按名取图的调用方）。 */
     static bannerBaseArt(): string {
-        return LEAGUE_ART_BANNER_BASE;
+        return LEAGUE_MAIN_ART.bannerBase;
     }
     static bannerFrameArt(): string {
-        return LEAGUE_ART_BANNER_FRAME;
+        return LEAGUE_MAIN_ART.bannerFrame;
     }
 }
 
 /** 详情行「离线时长」的三档模板。 */
 const LEAGUE_OFFLINE_TEXTS = {
-    onlineText: LEAGUE_MEMBER_ONLINE,
-    days: LEAGUE_OFFLINE_DAYS,
-    hours: LEAGUE_OFFLINE_HOURS,
-    minutes: LEAGUE_OFFLINE_MINUTES,
+    onlineText: LEAGUE_TEXTS.member.online,
+    days: LEAGUE_TEXTS.offline.days,
+    hours: LEAGUE_TEXTS.offline.hours,
+    minutes: LEAGUE_TEXTS.offline.minutes,
 } as const;
 
 /** 动态行的三句模板。 */
 const LEAGUE_LOG_TEXTS = {
-    join: LEAGUE_LOG_JOIN,
-    kick: LEAGUE_LOG_KICK,
-    quit: LEAGUE_LOG_QUIT,
+    join: LEAGUE_TEXTS.log.join,
+    kick: LEAGUE_TEXTS.log.kick,
+    quit: LEAGUE_TEXTS.log.quit,
 } as const;
 
 /** 全服行的三段前缀。 */
 const LEAGUE_UNION_TEXTS = {
-    levelSuffix: LEAGUE_HALL_LV_SUFFIX,
-    leaderPrefix: LEAGUE_UNION_LEADER_PREFIX,
-    memberPrefix: LEAGUE_UNION_MEMBER_PREFIX,
+    levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
+    leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
+    memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
 } as const;
 
 /** 给节点上的 `cc.Sprite` 换帧（节点没有 Sprite 时静默跳过）。 */

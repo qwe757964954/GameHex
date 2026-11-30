@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 /** 用真实 Prefab 的层级和引用装配引擎桩，避免测试继续复制旧版 UI 构建代码。 */
-export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) => any>, path = 'assets/bundles/bigmap/ui/bigmap/BigMapPage.prefab') {
+export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) => any>, path = 'assets/bundles/bigmap/ui/BigMapPage.prefab') {
     const objects = JSON.parse(readFileSync(path, 'utf8'));
     const scriptPaths: Record<string, string> = {
         BigMapPageLayout: 'assets/script/app/bigmap/view/BigMapPageLayout.ts',

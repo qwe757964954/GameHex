@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ZC_EFFECT_BEHAVIOR_KEYS, zcSelfAuraEffectPath } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZC_SELF_AURA_BEHAVIOR_KEY, zcSelfAuraEffectPath } from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 
 const ROOT = join(__dirname, '..');
@@ -136,7 +136,7 @@ test('尺寸：画布宽 × 根 _lscale = 判定直径 307.5 屏上 px（画布�
     assert.ok(Math.abs(screen - JUDGE_DIAMETER_SCREEN) <= 0.5 + 1e-9,
         `环屏上宽 ${screen} 必须等于 ${JUDGE_DIAMETER_SCREEN}（画布宽 ${ui._contentSize.width}，最多差半像素取整）`);
     //  这条 prefab 只服务 102503，尺寸烘在这里 ⇒ 宿主倍率必须还是 1。
-    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68025'), PATH);
+    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68025'), PATH);
 });
 
 test('摆位：环中心被钉到节点原点 —— 横向几乎归零、纵向往上补（火焰全在环上方）', () => {

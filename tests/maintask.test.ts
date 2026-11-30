@@ -10,7 +10,7 @@ import { applyInstanceOverrides } from './helpers/prefab-overrides';
  * | A | `MainTaskTable.pickFirstTaskRow` 选行判定（零 `cc`） | 静默 —— 选中「10级领取」那条 / 选中已领完的 / 顺序按 `resId` 而不是 `preResId` |
  * | B | 文案拼接（`{count}` 替换、详情 vs 入口的间距与换行） | 静默 —— 标题少一个空格 / 入口挤成一行 |
  * | C | 美术资源存在性 + 九宫名单 ↔ `.meta` border 双向对账 | 静默留白 / 九宫图按 SIMPLE 画 ⇒ 拉伸变形 |
- * | D | prefab 结构 + 几何对 **FGUI 原稿**反解 | 静默 —— 弹窗底图只有 260 高、按钮文字偏右、奖励格不居中 |
+ * | D | prefab 结构 + 几何逐项对**蓝湖「任务弹窗」稿**（720×1610）反解 | 静默 —— 面板底图撑不满、标题牌歪、奖励格不居中、按钮文字偏右 |
  * | E | 视图脚本接线（源码文本） | 静默 —— 死按钮（`CLICK` 绑在无 `Button` 的节点上）、闭包捕获旧数据、点「前往」把窗关了 |
  * | F | 文案（唯一出口 + 与 FGUI `title` 逐字一致） | 有人「顺手修正」就与设计稿分叉 |
  * | G | `ArenaRoot` 上的嵌套实例（子序守卫 + **源 prefab** 里的 `cc.Widget`） | 静默 —— HUD 跑到屏幕外 / 不随分辨率贴边 / 顶掉 `HangEntry` 的「最后一个子节点」守卫 |
@@ -155,18 +155,18 @@ function collectRects(prefab: any[]): Map<string, INodeRect> {
 }
 
 /**
- * FGUI 画布矩形（`x,y,w,h`，**y 向下**、原点左上）→ Cocos 节点局部矩形。
- * 换算依据：画布中心 `(360,640)` 对应本工程的 `(0,0)`，y 轴翻转。
+ * 蓝湖设计稿矩形（720×1610、**y 向下**、原点左上）→ Cocos 根节点局部矩形。
  *
- * ⚠️ 只对**偶数边长**的页面级 prefab（720×1280）精确：奇宽（`MainTaskEntry` 的 231×84）
- * 会在「中心 = 115.5」上留半像素，所以那一组改用**相对偏移**断言（见 G/D2）。
+ * 换算依据：设计稿画布中心 `(360,805)` 对应 prefab 根节点的 `(0,0)`（弹窗是浮在
+ * 大地图上的居中面板，按「中心对齐」而不是「顶部对齐」落到 1280 高的视口里），y 轴翻转。
  */
-function fguiRect(x: number, y: number, w: number, h: number): IRect {
+const DESIGN_H = 1610;
+function lanhuRect(x: number, y: number, w: number, h: number): IRect {
     return {
         l: x - CANVAS_W / 2,
         r: x + w - CANVAS_W / 2,
-        b: CANVAS_H / 2 - (y + h),
-        t: CANVAS_H / 2 - y,
+        b: DESIGN_H / 2 - (y + h),
+        t: DESIGN_H / 2 - y,
     };
 }
 
@@ -408,9 +408,10 @@ test('B5 详情 / 入口用的是同一份进度与上限（只有换行不同�
 
 test('C1 MT_ART_NAMES 每个 key 都在磁盘上（相对 assets/resources/image）', () => {
     const keys = Object.keys(MT_ART_NAMES);
-    // 详情 5 + 入口 3 + 10级领取 3：入口的「可领取红点」已改用工程通用 `RedDot` 组件
-    // （`cm_red_dot` + spine 由组件自己管），不再登记为本模块的图 key。
-    assert.ok(keys.length >= 11, `至少要 11 个 key（详情 5 + 入口 3 + 10级领取 3）实际 ${keys.length}`);
+    // 详情 5（面板 / 木牌 / 关闭 / 奖励底板 / 前往）+ 入口 2 + 10级领取 4 = 11。
+    // 入口的「可领取红点」已改用工程通用 `RedDot` 组件（`cm_red_dot` + spine 由组件自己管），
+    // 不再登记为本模块的图 key；详情旧的 `deco_bar` / 灰底关闭 / 旧木牌已随改版下线。
+    assert.ok(keys.length >= 11, `至少要 11 个 key（详情 5 + 入口 2 + 10级领取 4）实际 ${keys.length}`);
     const missing: string[] = [];
     for (const [key, rel] of Object.entries(MT_ART_NAMES)) {
         if (!existsSync(assetPath(`image/${rel}.png`))) missing.push(`${key} → ${rel}.png`);
@@ -454,13 +455,18 @@ test('C4 MT_ART_TILED 为空（本模块一张平铺图都没有）', () => {
     assert.equal(MT_ART_TILED.size, 0);
 });
 
-test('C5 本模块自有图都落在 maintask/ 下，共用的指向 common/', () => {
+test('C5 本模块自有图落在 maintask/ 下，公用弹窗皮指 main/popup/', () => {
     const wrong: string[] = [];
     for (const [key, rel] of Object.entries(MT_ART_NAMES)) {
-        const ok = rel.startsWith('maintask/') || rel.startsWith('common/');
+        // `main/popup/bg|title` 是公共弹窗皮（伙伴 / 邮件 / 通用对话框 / 宝箱详情等在共用），
+        // 本模块只许**指向**它，不许在这种目录下再存一份副本。
+        const ok = rel.startsWith('maintask/')
+            || rel.startsWith('common/')
+            || rel === 'main/popup/bg'
+            || rel === 'main/popup/title';
         if (!ok) wrong.push(`${key} → ${rel}`);
     }
-    assert.deepEqual(wrong, [], `路径不在约定的两个目录下：\n  ${wrong.join('\n  ')}`);
+    assert.deepEqual(wrong, [], `路径不在允许的目录下：\n  ${wrong.join('\n  ')}`);
 });
 
 // ============================================================
@@ -474,8 +480,8 @@ test('D1 详情弹窗：根节点 720×1280、锚点 (0.5,0.5)、挂 MainTaskDet
     const root = detail[1];
     assert.equal(root._name, 'MainTaskDetail');
     const uit = compOf(detail, 1, 'cc.UITransform');
-    assert.equal(uit._contentSize.width, 720);
-    assert.equal(uit._contentSize.height, 1280);
+    assert.equal(uit._contentSize.width, CANVAS_W);
+    assert.equal(uit._contentSize.height, CANVAS_H);
     assert.deepEqual(uit._anchorPoint, { __type__: 'cc.Vec2', x: 0.5, y: 0.5 });
     assert.equal(root._lpos.x, 0);
     assert.equal(root._lpos.y, 0);
@@ -484,26 +490,36 @@ test('D1 详情弹窗：根节点 720×1280、锚点 (0.5,0.5)、挂 MainTaskDet
     assert.equal(cids.length, 1, `根上应恰有 1 个脚本，实际 ${cids.length}`);
 });
 
-test('D2 详情弹窗：根子序 = PopBg → DecoBar → TaskTitle → RewardList → BtnGo', () => {
+test('D2 详情弹窗：根子序 = Dim → PopBg（除遮罩外全部内容收进面板）', () => {
     const names = (detail[1]._children ?? []).map((c: any) => byId(detail, c.__id__)._name);
-    assert.deepEqual(names, ['PopBg', 'DecoBar', 'TaskTitle', 'RewardList', 'BtnGo']);
+    assert.deepEqual(names, ['Dim', 'PopBg']);
 });
 
-test('D3 详情弹窗：几何逐项对 FGUI 原稿（`组件_战斗_主线任务详情.xml`）', () => {
+test('D3 详情弹窗：几何逐项对蓝湖「任务弹窗」稿（720×1610，image_id 70bbddae）', () => {
     const rects = collectRects(detail);
-    // FGUI 原稿值（左上原点、y 向下）：<元素> xy/size
+    // 蓝湖标注值（左上原点、y 向下）：<元素> x/y/宽/高
     const cases: [string, [number, number, number, number]][] = [
-        ['PopBg', [65, 326, 590, 627]],
-        ['PopBg/TitleRibbon', [188, 298, 344, 81]],
-        ['PopBg/CloseBtn', [593, 306, 60, 60]],
-        ['PopBg/TitleLabel', [240, 315, 240, 42]],
-        ['DecoBar', [138, 396, 444, 48]],
-        ['TaskTitle', [110, 403, 494, 39]],
-        ['RewardList', [139, 481, 442, 266]],
-        ['BtnGo', [262, 772, 195, 90]],
+        // 面板 618×568 中心 (360,772)：整块比设计稿屏幕中心高 33
+        ['PopBg', [51, 488, 618, 568]],
+        ['PopBg/PanelWindow', [51, 488, 618, 568]],
+        // 木牌 399×116 中心 (358.5,491)：上沿压进面板 55，故意高出弹窗顶边
+        ['PopBg/TitleRibbon', [159, 433, 399, 116]],
+        // 标题文字墨迹 149×36 中心 (360.5,496)
+        ['PopBg/TitleLabel', [286, 478, 149, 36]],
+        // 任务名 26 号字，墨迹中心 (360.5,644)
+        ['PopBg/TaskTitle', [110.5, 626, 500, 36]],
+        // 奖励底板 526×136 中心 (360,789)
+        ['PopBg/RewardFrame', [97, 721, 526, 136]],
+        // 3 个奖励单行 322 宽（= 3×100 + 2×11）中心 (360,789)
+        ['PopBg/RewardList', [199, 739, 322, 100]],
+        ['PopBg/RewardList/Slot1', [199, 739, 100, 100]],
+        // 「前往」207×86 中心 (364.5,942) —— 设计稿里比面板中线右偏 4.5，照抄
+        ['PopBg/BtnGo', [261, 899, 207, 86]],
+        // 设计稿本身没有关闭按钮，按同批设计（征收 / 兵营信息）的惯例挂在面板右上角外侧
+        ['PopBg/CloseBtn', [600, 450.5, 92, 91]],
     ];
     for (const [path, [x, y, w, h]] of cases) {
-        assertRect(rects.get(path), fguiRect(x, y, w, h), path);
+        assertRect(rects.get(path), lanhuRect(x, y, w, h), path);
     }
 });
 
@@ -514,47 +530,50 @@ test('D4 弹窗底图必须**填满**弹窗 —— 引擎把 `topext/bottomext` 
     assert.ok(pop && plate);
     assertRect(plate!, pop!, 'PopBg/PanelWindow');
     // 这条断言的存在理由：引擎的 `applyParentRelations` 把 `TopExt_Top` / `BottomExt_Bottom`
-    // 归到 top/bottom 轴做 `__relMove`（**位移**），而 FGUI 真源是
-    // `this._owner.height = this._owner._rawHeight ± v`（**改高度**）。
-    // 未修的状态是 `[65,693,590,260]` —— 底图被推到弹窗下方、只剩 260 高。
-    assert.ok(plate!.t - plate!.b > 600, `底图高度应 ≈ 627，实际 ${plate!.t - plate!.b}`);
+    // 归到 top/bottom 轴做 `__relMove`（**位移**），FGUI 时代底图被推到弹窗下方、只剩 260 高。
+    // 现按蓝湖稿整块 618×568（九宫拉伸，不是位移）。
+    assert.ok(plate!.t - plate!.b > 560, `底图高度应 ≈ 568，实际 ${plate!.t - plate!.b}`);
 });
 
 test('D5 「前往」文字必须居中且铺满按钮宽 —— `autoSize="shrink"` 两条 relation 会被引擎叠加', () => {
     const rects = collectRects(detail);
-    const btn = rects.get('BtnGo');
-    const label = rects.get('BtnGo/GoLabel');
+    const btn = rects.get('PopBg/BtnGo');
+    const label = rects.get('PopBg/BtnGo/GoLabel');
     assert.ok(btn && label);
-    assert.equal(Math.round(btn!.r - btn!.l), 195);
+    assert.equal(Math.round(btn!.r - btn!.l), 207);
     assert.equal(Math.round(label!.l), Math.round(btn!.l), '左边界必须与按钮齐平（居中 ⇒ 宽=父宽）');
     assert.equal(Math.round(label!.r), Math.round(btn!.r), '右边界同理');
     // 真源语义：`width-width`（宽 = 父宽）**且** `center-center`（中心 = 父中心）。
-    // 引擎把两条 relation 线性叠加 ⇒ 算出 `l = 72.5 + 262 = 334.5`（明显偏右，用户截图可证）。
+    // 引擎把两条 relation 线性叠加 ⇒ 当年 FGUI 迁移时算出 `l = 72.5 + 262 = 334.5`（明显偏右）。
 });
 
-test('D6 奖励格：8 个槽位、4 列 2 行、整块在视口内居中、每格挂 RewardItemView', () => {
+test('D6 奖励格：8 个槽位、单行、每格 100×100、可见的 3 格在底板内居中、每格挂 RewardItemView', () => {
     const rects = collectRects(detail);
-    const view = rects.get('RewardList');
+    const view = rects.get('PopBg/RewardList');
     assert.ok(view, '没有 RewardList');
+    const frame = rects.get('PopBg/RewardFrame')!;
     const slots: string[] = [];
-    for (let i = 1; i <= 8; i += 1) slots.push(`RewardList/Slot${i}`);
+    for (let i = 1; i <= 8; i += 1) slots.push(`PopBg/RewardList/Slot${i}`);
     const rectsOfSlots = slots.map((p) => rects.get(p));
     for (const [i, r] of rectsOfSlots.entries()) {
         assert.ok(r, `${slots[i]} 不存在`);
         assert.equal(Math.round(r!.r - r!.l), 100, `${slots[i]} 宽应为 100`);
         assert.equal(Math.round(r!.t - r!.b), 100, `${slots[i]} 高应为 100`);
-        assert.ok(r!.l >= view!.l - 0.6 && r!.r <= view!.r + 0.6, `${slots[i]} 横向溢出视口`);
-        assert.ok(r!.b >= view!.b - 0.6 && r!.t <= view!.t + 0.6, `${slots[i]} 纵向溢出视口`);
     }
-    // 左右内边距相等（内容对内容；槽位节点锚点 (0.5,0.5)、本体 100，运行时按 110 的格子中心摆放
-    // ⇒ 静态摆位也该居中 ⇒ 四边内边距应两两相等）
-    const leftPad = rectsOfSlots[0]!.l - view!.l;
-    const rightPad = view!.r - rectsOfSlots[3]!.r;
-    assert.ok(Math.abs(leftPad - rightPad) <= 0.6, `左右内边距不等：${leftPad} vs ${rightPad}`);
-    // 上下内边距相等
-    const topPad = view!.t - rectsOfSlots[0]!.t;
-    const botPad = rectsOfSlots[4]!.b - view!.b;
-    assert.ok(Math.abs(topPad - botPad) <= 0.6, `上下内边距不等：${topPad} vs ${botPad}`);
+    // 预置 8 个槽位，但只亮 3 个（与设计稿一致）；其余靠 presentRewards 的 active 切换
+    const active = slots.map((p) => rects.get(p)!.id)
+        .filter((id) => detail[id]._active !== false);
+    assert.equal(active.length, 3, `预置可见槽位应为 3 个（设计稿是 3 个奖励），实际 ${active.length}`);
+    const shown = rectsOfSlots.slice(0, 3) as INodeRect[];
+    // 整排（3 × 100 + 2 × 11 = 322）在 526 宽的底板上左右等距，垂直居中
+    const leftPad = shown[0]!.l - frame.l;
+    const rightPad = frame.r - shown[2]!.r;
+    assert.ok(Math.abs(leftPad - rightPad) <= 0.6, `奖励排左右不居中：${leftPad} vs ${rightPad}`);
+    assert.ok(Math.abs((shown[0]!.t + shown[0]!.b) / 2 - (frame.t + frame.b) / 2) <= 0.6,
+        '奖励排垂直没落在底板中线');
+    assert.ok(shown[0]!.l >= frame.l - 0.6 && shown[2]!.r <= frame.r + 0.6, '奖励排横向溢出底板');
+    // 槽位容器宽 = 可见槽位总宽（CONTAINER 自适应），不写死 442
+    assert.ok(Math.abs((view!.r - view!.l) - 322) <= 0.6, `RewardList 宽应为 322，实际 ${view!.r - view!.l}`);
     // 每个槽位都要挂 RewardItemView，且三件套都绑上
     const goodsBoxCid = scriptTypes(detail, rectsOfSlots[0]!.id)[0];
     assert.ok(goodsBoxCid, 'Slot1 上没挂脚本');
@@ -571,26 +590,24 @@ test('D6 奖励格：8 个槽位、4 列 2 行、整块在视口内居中、每�
     }
 });
 
-test('D7 奖励格槽位必须与 `MainTaskDetailPage.presentRewards` 同一公式（两处差偏移会静默错位）', () => {
+test('D7 奖励格步进 111（= 100 + 间距 11），与 `cc.Layout` 配置同口径', () => {
     const rects = collectRects(detail);
-    const view = rects.get('RewardList')!;
-    const s1 = rects.get('RewardList/Slot1')!;
-    // 视口 442×266、格子 110、格内 100、2 行 4 列 ⇒
-    //   top  = (266 − 2×110)/2 + (110−100)/2 = 23 + 5 = 28
-    //   left = (442 − 4×110)/2 + (110−100)/2 = 1 + 5 = 6
-    assert.ok(Math.abs((view.t - s1.t) - 28) <= 0.6, `首行上内边距应为 28，实际 ${view.t - s1.t}`);
-    assert.ok(Math.abs((s1.l - view.l) - 6) <= 0.6, `首列左内边距应为 6，实际 ${s1.l - view.l}`);
-    // 步进必须是 110（= item 本体），不是 100
-    const s2 = rects.get('RewardList/Slot2')!;
-    assert.ok(Math.abs((s2.l - s1.l) - 110) <= 0.6, `列步进应为 110，实际 ${s2.l - s1.l}`);
-    const s5 = rects.get('RewardList/Slot5')!;
-    assert.ok(Math.abs((s1.t - s5.t) - 110) <= 0.6, `行步进应为 110，实际 ${s1.t - s5.t}`);
+    const view = rects.get('PopBg/RewardList')!;
+    const s1 = rects.get('PopBg/RewardList/Slot1')!;
+    const s2 = rects.get('PopBg/RewardList/Slot2')!;
+    const s3 = rects.get('PopBg/RewardList/Slot3')!;
+    assert.ok(Math.abs((s2.l - s1.l) - 111) <= 0.6, `列步进应为 111，实际 ${s2.l - s1.l}`);
+    assert.ok(Math.abs((s3.l - s1.l) - 222) <= 0.6, `第 3 格应在 222 处，实际 ${s3.l - s1.l}`);
+    // 中间那格与容器同中线 ⇒ 整排按容器居中（这正是 GRID 做不到、
+    // `HORIZONTAL + CONTAINER + 锚点 0.5` 才有的效果）
+    assert.ok(Math.abs((s2.l + s2.r) / 2 - (view.l + view.r) / 2) <= 0.6, '整排没有相对容器居中');
+    assert.ok(Math.abs((s2.t + s2.b) / 2 - (view.t + view.b) / 2) <= 0.6, '整排垂直没居中');
 });
 
 test('D8 「前往」按钮底图必须铺满按钮（loader 的 `fill="scaleFree"` = 拉伸填满元素盒）', () => {
     const rects = collectRects(detail);
-    const btn = rects.get('BtnGo')!;
-    const plate = rects.get('BtnGo/GoPlate')!;
+    const btn = rects.get('PopBg/BtnGo')!;
+    const plate = rects.get('PopBg/BtnGo/GoPlate')!;
     assert.ok(Math.abs((plate.r - plate.l) - (btn.r - btn.l)) <= 0.6,
         `底图宽 ${plate.r - plate.l} ≠ 按钮宽 ${btn.r - btn.l}`);
     assert.ok(Math.abs((plate.t - plate.b) - (btn.t - btn.b)) <= 0.6,
@@ -602,43 +619,46 @@ test('D8 「前往」按钮底图必须铺满按钮（loader 的 `fill="scaleFre
 
 test('D9 九宫图必须 `_type = SLICED(1)`、非九宫图必须 `SIMPLE(0)`（错了会拉伸变形/糊）', () => {
     const rects = collectRects(detail);
-    // 九宫：panel_window_01_9gong / title_brown / BB_img03 / TY_btn10
-    for (const path of ['PopBg/PanelWindow', 'PopBg/TitleRibbon', 'DecoBar', 'BtnGo/GoPlate']) {
+    // 九宫：公共弹窗底 651×780（border 30/50/30/30）被拉伸到 618×568
+    for (const path of ['PopBg/PanelWindow']) {
         const r = rects.get(path);
         assert.ok(r, `${path} 不存在`);
         const sprite = compOf(detail, r!.id, 'cc.Sprite');
         assert.ok(sprite, `${path} 上没有 cc.Sprite（会静默留白）`);
         assert.ok(sprite._spriteFrame, `${path} 的 spriteFrame 是 null（图没绑上 ⇒ 静默留白）`);
         assert.equal(sprite._type, 1, `${path} 的 _type 应为 SLICED(1)`);
-        assert.equal(sprite._sizeMode, 0, `${path} 的 sizeMode 应为 CUSTOM(0)（规则 87：其他模式会按原图回写 contentSize）`);
+        assert.equal(sprite._sizeMode, 0, `${path} 的 sizeMode 应为 CUSTOM(0)（其他模式会按原图回写 contentSize）`);
     }
-    // 非九宫：公用_按钮_关闭01（`scale9grid` 是 null）—— 底图挂在**子节点** `ClosePlate` 上
-    const closePlate = rects.get('PopBg/CloseBtn/ClosePlate');
-    assert.ok(closePlate, 'CloseBtn 下应有子节点 ClosePlate（`<component extention="Button">` 迁过来底图在子节点上）');
-    const closeSprite = compOf(detail, closePlate!.id, 'cc.Sprite');
-    assert.ok(closeSprite, 'ClosePlate 上没有 cc.Sprite');
-    assert.equal(closeSprite._type, 0, 'ClosePlate 没有九宫 ⇒ 必须是 SIMPLE(0)');
-    // 底图必须与按钮等大（`fill` 语义：loader 铺满元素盒）
-    const closeBtn = rects.get('PopBg/CloseBtn')!;
-    assert.ok(Math.abs((closePlate!.r - closePlate!.l) - (closeBtn.r - closeBtn.l)) <= 0.6,
-        `关闭按钮底图宽 ${closePlate!.r - closePlate!.l} ≠ 按钮宽 ${closeBtn.r - closeBtn.l}`);
+    // 非九宫：木牌 399×116 / 奖励底板 526×136 / 按钮底 207×86 / 红叉 92×91
+    // —— 都是「整图铺进等尺寸节点」，打九宫反而会切坏边角
+    for (const path of ['PopBg/TitleRibbon', 'PopBg/RewardFrame', 'PopBg/BtnGo/GoPlate', 'PopBg/CloseBtn']) {
+        const r = rects.get(path);
+        assert.ok(r, `${path} 不存在`);
+        const sprite = compOf(detail, r!.id, 'cc.Sprite');
+        assert.ok(sprite?._spriteFrame, `${path} 的 spriteFrame 是 null（图没绑上 ⇒ 静默留白）`);
+        assert.equal(sprite._type, 0, `${path} 没有九宫 ⇒ 必须是 SIMPLE(0)`);
+    }
 });
 
 test('D10 关闭按钮必须是真 `cc.Button`（否则 `CLICK` 事件永远不触发）', () => {
     const rects = collectRects(detail);
-    for (const path of ['PopBg/CloseBtn', 'BtnGo']) {
+    for (const path of ['PopBg/CloseBtn', 'PopBg/BtnGo']) {
         const r = rects.get(path)!;
         assert.ok(compOf(detail, r.id, 'cc.Button'), `${path} 上没有 cc.Button —— 绑 CLICK 会是死按钮`);
     }
 });
 
-test('D11 详情弹窗节点默认显示，仅公共奖励框的概率标签隐藏', () => {
+test('D11 详情弹窗节点默认显示，仅预置奖励槽位与概率标签隐藏', () => {
     const off: string[] = [];
     const rects = collectRects(detail);
     for (const [path, r] of rects) {
-        if (detail[r.id]._active === false && !path.endsWith('/Rate')) off.push(path);
+        if (detail[r.id]._active !== false) continue;
+        // 允许烘隐藏的两类：多余奖励槽（Slot4~8，运行时按奖励数量点亮）、奖励格的倍率标签
+        if (/\/Rate$/.test(path)) continue;
+        if (/^PopBg\/RewardList\/Slot[4-8]$/.test(path)) continue;
+        off.push(path);
     }
-    assert.deepEqual(off, [], `这些节点被烘成了隐藏（除了红点，本 prefab 一个都不该有）：\n  ${off.join('\n  ')}`);
+    assert.deepEqual(off, [], `这些节点被烘成了隐藏（除多余奖励槽与倍率，本 prefab 一个都不该有）：\n  ${off.join('\n  ')}`);
 });
 
 test('D12 入口 HUD：根 113×96、锚点 (0.5,0.5)、`_active = true`、挂 MainTaskEntry', () => {
@@ -806,19 +826,20 @@ test('E11 两个视图脚本里不出现中文字面量（文案唯一出口 = M
     assert.deepEqual(bad, [], `视图脚本里出现中文（应走 MainTaskTexts）：\n  ${bad.join('\n  ')}`);
 });
 
-test('E12 详情弹窗的槽位几何全部在 MainTaskDetail.prefab 的 Grid Layout 里（110 / 4 列 / 442×266）', () => {
+test('E12 详情弹窗的槽位几何全部在 MainTaskDetail.prefab 的 Layout 里（100 / 单行 / 间距 11）', () => {
     assert.doesNotMatch(DETAIL_SRC, /const\s+(SLOT_SIZE|SLOT_COLUMNS|VIEW_W|VIEW_H)\s*=/, '槽位几何常量必须已删除');
-    const rewardNode = detail.find((entry: any) => entry?.__type__ === 'cc.Node' && entry._name === 'RewardList');
-    assert.ok(rewardNode, 'MainTaskDetail.prefab 必须有 RewardList');
-    const rewardIndex = detail.indexOf(rewardNode);
+    const rects = collectRects(detail);
+    const rewardIndex = rects.get('PopBg/RewardList')!.id;
     const layout = compOf(detail, rewardIndex, 'cc.Layout');
     assert.ok(layout, 'RewardList 必须挂 cc.Layout');
-    assert.equal(layout._layoutType, 3, 'GRID');
-    assert.equal(layout._constraint, 2);
-    assert.equal(layout._constraintNum, 4, '4 列');
-    assert.deepEqual([layout._cellSize.width, layout._cellSize.height], [110, 110], '格子 110×110');
+    assert.equal(layout._layoutType, 1, 'HORIZONTAL（单行；GRID 不会按行居中，1~3 个奖励会左对齐）');
+    assert.equal(layout._resizeMode, 1, 'CONTAINER（容器宽随可见槽位数自适应，锚点 0.5 才能整排居中）');
+    assert.equal(layout._spacingX, 11, '槽位间距 11（= 蓝湖 111 步进 − 100 本体）');
+    assert.equal(layout._spacingY, 0, '单行不需要纵向间距');
+    assert.equal(layout._isAlign, true, '对齐（HORIZONTAL 下把子节点横向对齐/纵向归零）');
     const transform = compOf(detail, rewardIndex, 'cc.UITransform');
-    assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [442, 266], '视口 442×266');
+    assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [322, 100],
+        '静态尺寸 = 3 个奖励的单行总宽（运行时由 Layout 按可见槽位重算）');
 });
 
 // ============================================================
@@ -840,7 +861,7 @@ test('F3 prefab 里烘的文案与 MainTaskTexts 一致（标题 / 前往按钮�
     const rects = collectRects(detail);
     const title = compOf(detail, rects.get('PopBg/TitleLabel')!.id, 'cc.Label');
     assert.equal(title._string, MAIN_TASK_TEXTS.detailTitle);
-    const go = compOf(detail, rects.get('BtnGo/GoLabel')!.id, 'cc.Label');
+    const go = compOf(detail, rects.get('PopBg/BtnGo/GoLabel')!.id, 'cc.Label');
     assert.equal(go._string, MAIN_TASK_TEXTS.goBtn);
 });
 

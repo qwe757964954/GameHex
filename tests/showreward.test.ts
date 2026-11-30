@@ -617,7 +617,10 @@ test('C10｜`HintLabel`：文案照原稿、`overflow=NONE`（SHRINK 会把 24 �
     assert.equal(label._string, SHOW_REWARD_TEXTS.hint);
     assert.equal(label._string, '点击空白区域继续');
     // 🔴 FGUI `<text>` 没写 `autoSize` ⇒ 默认 Both（按文本重算尺寸）；引擎一律给 SHRINK(2)：
-    //    「点击空白区域继续」9 个中日韩字 × 24 号 ≈ 216px > 框宽 196 ⇒ 静默压到 ~21.8 号（规则 76）
+    //    当前文案「点击空白区域继续」8 个中日韩字 × 24 号 = 192px，恰好塞进 196 宽的框 ——
+    //    但文案长一个字（或换语言包）就超框，SHRINK 会静默压到 ~21.8 号（规则 76）。
+    //    下面的 [196, 34] 守的是「忠于 FGUI 原稿」：编辑器在 overflow=NONE 下保存会按文本回写
+    //    contentSize（变成 192×30.24），那是偏离原稿，要改回 196×34 而不是改这条断言。
     assert.equal(label._overflow, 0, '必须 NONE(0)');
     assert.equal(label._fontSize, 24);
     assert.equal(label._enableWrapText, false);
@@ -667,9 +670,15 @@ test('C12｜`@property` 绑定：Page 的 5 个 + Grid 的 content + 每格的 g
     assert.equal(o[page.hintLabel.__id__].__type__, 'cc.Label', 'hintLabel 应指 cc.Label 组件');
     // 老端 `LayerOrder.TipsUI` ⇒ 烘 `PopupLayer.SYSTEM(1)`（`PopupManager.openAsync` 读 prefab 上的这个值）
     assert.equal(page.popupLayer, 1);
-    // `closeOnBlank` / `contentNodes` 保持默认（留空 = 取全部激活直接子节点）
-    assert.equal(page.closeOnBlank, undefined);
-    assert.equal(page.contentNodes, undefined);
+    // `closeOnBlank` / `contentNodes` 取默认（留空 = 取全部激活直接子节点）。
+    // 🔴 不能断「等于 undefined」：`PopupBase.closeOnBlank` 的基类默认就是 `true`、`contentNodes` 是 `[]`，
+    //    编辑器保存 prefab 时会把默认值显式落盘（`save_current_scene` 会补这两个键）——
+    //    「省略」与「写成默认值」行为完全一致，只有真改了行为才算错：
+    //    `closeOnBlank = false` ⇒ 奖励弹窗点空白不关，玩家卡在弹窗里；`contentNodes` 非空 ⇒ 整屏都成了内容区。
+    assert.ok(page.closeOnBlank === undefined || page.closeOnBlank === true,
+        `closeOnBlank 必须取默认 true（可省略可显式写），实际 ${String(page.closeOnBlank)}`);
+    assert.ok((page.contentNodes ?? []).length === 0,
+        `contentNodes 必须留空（取全部激活直接子节点），实际 ${JSON.stringify(page.contentNodes)}`);
 
     const grid = scriptOf('RewardGrid');
     assert.equal(nameOfRef(grid.content), 'Content');
@@ -684,6 +693,20 @@ test('C12｜`@property` 绑定：Page 的 5 个 + Grid 的 content + 每格的 g
         // 顺序必须与 `SR_STAR_TRACKS` 一一对应（`stars[i]` 配 `track[i]`）
         assert.deepEqual(item.stars.map(nameOfRef), ['Star1', 'Star2', 'Star3', 'Star4', 'Star5']);
     }
+
+    // 每格的公共奖励格是嵌套实例 ⇒ 字段本体恒为 `null`，真正的绑定在根 `PrefabInfo.targetOverrides`
+    // （技能 §8.2 的正确判据）。`localID` 必须等于 `RewardItemView` 在 RewardItem.prefab 里的
+    // `CompPrefabInfo.fileId` —— 写错不会报错，运行时就是 null。
+    const rootInfo = o[o[o[0].data.__id__]._prefab.__id__];
+    const overrides = (rootInfo.targetOverrides ?? []).map((t: any) => o[t.__id__]);
+    const bound = overrides.find((x: any) => x.propertyPath?.length === 1 && x.propertyPath[0] === 'rewardItem');
+    assert.ok(bound, 'rewardItem 必须有一条 targetOverrides（嵌套实例引用）');
+    assert.equal(o[bound.source.__id__], scriptOf('RewardGrid/Content/Slot1'), 'source 必须是 Slot1 的 ShowRewardItem');
+    const rewardPrefab = JSON.parse(readFileSync(assetPath('ui/common/RewardItem.prefab'), 'utf8')) as any[];
+    const rewardComp = rewardPrefab.find((x: any) => x.__type__ === '1cf9efGyXZBA61uKwFzx5LJ');
+    assert.ok(rewardComp, 'RewardItem.prefab 里找不到 RewardItemView');
+    assert.equal(o[bound.targetInfo.__id__].localID[0], rewardPrefab[rewardComp.__prefab.__id__].fileId,
+        'targetInfo.localID 必须等于 RewardItemView 在源 prefab 里的 fileId');
 });
 
 test('C14｜`_active` 烘焙口径：带脚本的节点恒 true（规则 86），无脚本的效果节点忠于原稿 false', () => {
@@ -765,6 +788,13 @@ test('D4｜奖励展示时播放指定音效，缺省按 isGold 选音效', () =
 test('D5｜将物品 ID 和数量（+ 已解析的品质/图标）交给公共奖励格，点击由公共按钮处理', () => {
     assert.match(PAGE_CODE, /item\.render\(\{ resId: entry\.resId, amount: entry\.number, quality: entry\.quality, iconPath: entry\.iconPath \}\)/);
     assert.match(ITEM_CODE, /this\.rewardItem\.render\(data\)/);
+    // 公共奖励格是 `ui/common/RewardItem.prefab` 的嵌套实例：绑定走 `@property` + prefab 的
+    // `targetOverrides`（技能 §8.2），运行时**不许**用 `getComponentInChildren` 兜底 ——
+    // 那样每次访问都遍历一遍子树，而且绑定丢了也不报错（静默 null）。
+    assert.match(ITEM_CODE, /@property\(\{ type: RewardItemView[^}]*\}\)\s*(?:private )?rewardItem: RewardItemView = null!/,
+        'rewardItem 必须是 @property 绑定');
+    assert.doesNotMatch(stripComments(ITEM_CODE), /getComponentInChildren/,
+        '不许用 getComponentInChildren 兜底');
     assert.doesNotMatch(PAGE_CODE, /ItemInfoPage|onItemClickFn/);
 });
 
@@ -805,7 +835,6 @@ test('同一奖励重复渲染不打断闪光与星点，换槽位才恢复已�
         '../../framework/ui/PopupDef': { PopupCloseReason: { Close: 0, ClickBlank: 1 } },
         '../../framework/FW': {},
         '../../framework/event/EventMgr': { EventMgr: { instance: { emit() {} } } },
-        '../../framework/ui/ViewLifecycle': { VIEW_LIFECYCLE: {} },
         '../../vscrollview/VScrollView': {}, './ShowRewardItem': {},
         './ShowRewardTexts': {}, './RewardFrames': {},
         '../common/RewardEntries': {
@@ -891,7 +920,7 @@ test('虚拟槽位回收后，延迟动画不能改变列表管理的 active', (
     const rewardNode = { active: true };
     Object.assign(item, {
         node, opacity: { opacity: 255 }, glow: { node: { active: false }, color: {} },
-        getComponentInChildren: () => ({ node: rewardNode }),
+        rewardItem: { node: rewardNode },
     });
     item.prepareAppear();
     assert.equal(item.opacity.opacity, 0);

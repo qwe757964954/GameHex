@@ -158,9 +158,11 @@ test('无建筑图标时不再启用兜底文字，只有未解锁条件可以�
         /captionLabel\.node\.active = !isHidden && !isLoading && isCondition/,
         // 2026-10-28 起角标不再「恒 false」：文字被收进新建的 `LevelBubble` 根里，
         // `badgeLabel` / 气泡根都跟着同一个 `visible` 开关 —— 没有文案时两者都关，
-        // 所以这里钉的是「跟 `visible` 走」，不是写死的 false。
-        /this\.badgeLabel\.node\.active = visible/,
-        /this\.levelBubbleNode\.active = visible/,
+        // 所以这里钉的是「跟可见 / 互斥走」，不是写死的 false。
+        // 2026-11-27：宝箱气泡拆成 `ChestBubble` 独立子树后，这棵只在非宝箱态显示，
+        // 文字层再按「头像 / 问号徽标」藏掉（两种形态都不写编号）。
+        /this\.badgeLabel\.node\.active = !portrait && !pvpBadge/,
+        /this\.levelBubbleNode\.active = visible && !showChest/,
     ];
     for (const re of dependents) {
         assert.match(view, re);

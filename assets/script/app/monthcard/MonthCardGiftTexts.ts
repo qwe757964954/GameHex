@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 月卡礼包固定文案。prefab 里静态 Label 照此值生成，变化文案运行时赋值。 */
 export const MONTHCARD_TEXTS = {
     remainPrefix: '剩余',
@@ -8,7 +10,7 @@ export const MONTHCARD_TEXTS = {
     dayLabel: '每日领取',
     buyPrefix: '￥',
     renewPrefix: '续费',
-    claim: '领取',
+    claim: COMMON_TEXTS.claim,
     taken: '已领取',
     dailyNotTaken: '请先领取每日奖励',
     /**
@@ -20,6 +22,6 @@ export const MONTHCARD_TEXTS = {
     buySuccess: '购买成功',
     empty: '暂无月卡配置',
     offline: '未连接游戏服',
-    failed: '操作失败，请稍后再试',
+    failed: COMMON_TEXTS.requestFailed,
     entryLoadFailed: '月卡内容加载失败',
 } as const;

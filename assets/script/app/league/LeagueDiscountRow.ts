@@ -27,7 +27,7 @@
 
 import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
 import type { ILeagueDiscountRowView } from './LeagueTable';
-import { LEAGUE_DISCOUNT_ROW_ACTION } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -70,7 +70,7 @@ export class LeagueDiscountRow extends Component {
         this.whoLabel.string = view.name;
         this.priceLabel.string = String(view.value);
         // `n43` 是静态文本 ⇒ 每次复用都写回常量，防止别处改过它之后串到下一行
-        this.actionLabel.string = LEAGUE_DISCOUNT_ROW_ACTION;
+        this.actionLabel.string = LEAGUE_TEXTS.discount.rowAction;
         if (iconFrame) this.icon.spriteFrame = iconFrame;
     }
 

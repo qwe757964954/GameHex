@@ -12,9 +12,6 @@ import { BIGMAP_BUNDLE, bundleForPath } from '../assets/script/core/asset/Bundle
 
 const IMAGE_ROOT = 'assets/bundles/bigmap/image';
 
-/** 不是 SpriteFrame 资源、本来就不走 `bundleForPath` 的条目。 */
-const NON_RESOURCE = new Set(['auto-atlas.pac', 'sources.json', 'manifest.json']);
-
 /** 目录直接返回原名；图片去掉扩展名（Cocos 资源路径不带后缀）。 */
 function toBundlePath(name: string): string {
     return `image/${name.replace(/\.(png|jpe?g|webp)$/i, '')}`;
@@ -22,9 +19,7 @@ function toBundlePath(name: string): string {
 
 test('bigmap 分包 image/ 下的资源条目全部登记到 BIGMAP_BUNDLE', () => {
     const entries = readdirSync(IMAGE_ROOT)
-        .filter((name) => !name.endsWith('.meta') && !NON_RESOURCE.has(name));
-    // `bigMapBG`（2048×2048 大背景）已刻意移到 bundle 顶层、不进 `image/` 图集子树；
-    // 2026-11-19 删除旧 `base_background` 后，`image/` 下只剩 `concept` 一条。
+        .filter((name) => !name.endsWith('.meta'));
     assert.ok(entries.length >= 1, `没扫到资源条目，目录是不是又搬了：${IMAGE_ROOT}`);
     for (const name of entries) {
         const path = toBundlePath(name);

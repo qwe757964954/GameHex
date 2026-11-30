@@ -235,6 +235,13 @@ export interface StationView {
     levelBubbleIconTransform: FakeUITransform;
     levelBubbleLevelBadgeSprite: FakeSprite;
     levelBubbleLevelLabel: FakeLabel;
+    /** `ChestBubble` 子树：宝箱提示气泡，与 `LevelBubble` 互斥；几何 / 文字样式全在 prefab。 */
+    chestBubbleNode: FakeNode;
+    chestBubbleTransform: FakeUITransform;
+    chestBubbleSprite: FakeSprite;
+    chestBubbleButton: FakeButton;
+    chestBubbleIconSprite: FakeSprite;
+    chestBubbleLabel: FakeLabel;
     initialize(layers: StationLayers, clickable?: boolean): void;
     setMapPosition(x: number, y: number, z?: number): void;
     render(content: StationRenderContent): void;
@@ -420,6 +427,57 @@ export function createLevelBubble(root: FakeNode): {
     };
 }
 
+/** `ChestBubble` 子树夹具：几何与文字样式按 prefab 抄，视图只换帧 / 写数字 / 切显隐。 */
+export function createChestBubble(root: FakeNode): {
+    node: FakeNode;
+    transform: FakeUITransform;
+    sprite: FakeSprite;
+    button: FakeButton;
+    iconSprite: FakeSprite;
+    label: FakeLabel;
+} {
+    // 77×87 竖向水滴；`SIMPLE` + CUSTOM（无九宫格切边，按节点尺寸铺满）。
+    const bubble = withTransform(attach(new FakeNode('ChestBubble'), root, 0, 0), 77, 87);
+    bubble.active = false;
+    const bubbleSprite = bubble.addComponent(FakeSprite);
+    bubbleSprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
+    bubbleSprite.trim = false;
+    bubbleSprite.type = FakeSprite.Type.SIMPLE;
+    bubbleSprite.color = FakeColor.WHITE;
+    const bubbleButton = bubble.addComponent(FakeButton);
+    // 体力图标在上、数字在下，两者水平居中（x = 0）。
+    const icon = withTransform(attach(new FakeNode('ChestBubbleIcon'), bubble, 0, 17), 36, 36);
+    const iconSprite = icon.addComponent(FakeSprite);
+    iconSprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
+    iconSprite.trim = false;
+    iconSprite.type = FakeSprite.Type.SIMPLE;
+    iconSprite.color = FakeColor.WHITE;
+    const labelNode = withTransform(attach(new FakeNode('ChestBubbleLabel'), bubble, 0, -17), 77, 27);
+    const label = labelNode.addComponent(FakeLabel);
+    // prefab 里的深棕（奶白底上白字不可读）；用例断言「染红后能还原」要靠这个初值。
+    label.color = new FakeColor(0x5a, 0x3a, 0x1e, 255);
+    return {
+        node: bubble,
+        transform: bubble.uiTransform!,
+        sprite: bubbleSprite,
+        button: bubbleButton,
+        iconSprite,
+        label,
+    };
+}
+
+/** 把 `ChestBubble` 子树的引用挂到视图上（手工组装视图的用例也要调，否则 `initialize` 会读到 null）。 */
+export function bindChestBubble(view: object, chest: ReturnType<typeof createChestBubble>): void {
+    Object.assign(view, {
+        chestBubbleNode: chest.node,
+        chestBubbleTransform: chest.transform,
+        chestBubbleSprite: chest.sprite,
+        chestBubbleButton: chest.button,
+        chestBubbleIconSprite: chest.iconSprite,
+        chestBubbleLabel: chest.label,
+    });
+}
+
 /** 按 `TerritoryStation.prefab` 的角色接好一个站点视图（子节点尺寸 / 偏移全按 prefab 抄）。 */
 export function makeStationView(): {    view: StationView;
     root: FakeNode;
@@ -441,6 +499,7 @@ export function makeStationView(): {    view: StationView;
     const text = withTransform(attach(new FakeNode('CaptionLabel'), root, 0, 52), 92, 28);
     const badge = attach(new FakeNode('BadgeLabel'), root, 28, 30);
     const level = createLevelBubble(root);
+    const chest = createChestBubble(root);
     const button = new FakeButton();
     button.node = root;
     const iconSprite = new FakeSprite();
@@ -468,6 +527,7 @@ export function makeStationView(): {    view: StationView;
         levelBubbleLevelBadgeSprite: level.levelBadgeSprite,
         levelBubbleLevelLabel: level.levelLabel,
     });
+    bindChestBubble(view, chest);
     const layers: StationLayers = {
         icon: new FakeNode('StationIconLayer'),
         caption: new FakeNode('StationCaptionLayer'),

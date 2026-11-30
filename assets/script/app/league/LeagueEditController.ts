@@ -3,7 +3,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { LeagueEditEvent, type ILeagueEditIntent, type LeagueEditOutput } from './LeagueEditEvents';
 import type { LeagueEditModel } from './LeagueEditModel';
 import type { ILeagueRepository } from './LeagueRepository';
-import { LEAGUE_TIP_FAILED, LEAGUE_TIP_OFFLINE } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 export interface ILeagueEditControllerOptions {
     readonly model: LeagueEditModel;
@@ -48,11 +48,11 @@ export class LeagueEditController extends ControllerBase {
             const result = await repository.edit(model.type, content, this);
             if (this.isDisposed || model.content !== content) return;
             if (result === 'ok') this.emitOutput({ kind: 'close' });
-            else this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TIP_OFFLINE : LEAGUE_TIP_FAILED });
+            else this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
         } catch (error) {
             if (this.isDisposed || model.content !== content) return;
             console.warn('[LeagueEditController] 编辑请求失败', error);
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TIP_FAILED });
+            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
         } finally {
             this.submitting = false;
             if (!this.isDisposed) this.publish();

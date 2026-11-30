@@ -1,12 +1,8 @@
 /**
- * 主界面入口可见性判定 —— 纯函数，零引擎依赖，可单测。
- * 口径对齐老端：全部 visibleCondition 用 && 组合，任一不满足就不进列表；
- * preResId 前置系统的条件递归拼在前面。
+ * 主界面入口可见性判定 —— 纯函数，零引擎依赖。
+ * 口径对齐老端：visibleCondition 全用 && 组合，任一不满足即不进列表；preResId 前置条件递归拼在前面。
  */
 
-// ============================================================
-// 输入
-// ============================================================
 
 export interface EntranceCondition {
     /** 缺失/空串 = 整条跳过（不构成约束）。 */
@@ -39,20 +35,13 @@ export interface EntrancePlayerState {
     readonly osRankShow: boolean;
     readonly isLevelPassed: (level: number) => boolean;
     /**
-     * 领地据点（`levelInfo.levelId`，异步据点是 2000x）那一片格子通了没有。
-     *
-     * ⚠️ 与 `isLevelPassed` **不是同一张表**：pvp 据点通关服务端**不写** `CmdBattleLevel`
-     * （2026-11-03 实机验证：`CmdBattleLevel 里没有 level=20001 这一行`），
-     * 它的状态在领地格子（`CmdCityChapterCellInfo.passCells`）里。
+     * 领地据点那一片格子通了没有。与 isLevelPassed 不是同一张表：
+     * pvp 据点服务端不写 CmdBattleLevel，状态在领地格子 passCells 里。
      */
     readonly isTerritoryLevelPassed: (levelId: number) => boolean;
     /**
-     * 领地据点**激活**了没有 —— `isCellUnlocked || isOwned || isAreaPassed`，见
-     * `TerritoryMapView.isCellActivated`。
-     *
-     * ⚠️ 与 `isTerritoryLevelPassed` 是**两个口径**，别合并：`Passed` 要打完（服务端 `passCells`），
-     * `Activated` 花银币解锁就算 —— 「激活第 4 关地块就开某个功能」必须用后者，
-     * 用前者会晚一整场战斗。
+     * 领地据点激活了没有：isCellUnlocked || isOwned || isAreaPassed。
+     * 与 Passed 是两个口径：「激活第 4 关地块就开功能」必须用后者，否则会晚一整场战斗。
      */
     readonly isTerritoryLevelActivated: (levelId: number) => boolean;
 }
@@ -76,14 +65,11 @@ export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = {
     isTerritoryLevelActivated: () => false,
 };
 
-// ============================================================
-// 单条条件
-// ============================================================
 
 export type EntranceConditionVerdict = 'pass' | 'fail' | 'skip';
 
 /**
- * 判一条条件。参数缺失 / 未识别类型返回 fail（宁可少显示），并 warn。
+ * 判一条条件；参数缺失 / 未识别类型返回 fail（宁可少显示），并 warn。
  */
 export function evaluateEntranceCondition(
     condition: EntranceCondition | null | undefined,
@@ -115,7 +101,7 @@ export function evaluateEntranceCondition(
             if (resId == null) return missingParam(type, 'resId');
             return state.isTerritoryLevelPassed(resId) ? 'pass' : 'fail';
         case 'territoryLevelActivated':
-            // 「据点地块**激活**」而不是「通关」：花银币解锁那一步就算（2026-11-09 快速寻敌用）。
+            // 「据点地块**激活**」而非「通关」：花银币解锁那一步就算（快速寻敌用）。
             // 与 `territoryLevel` 并存，是为了让表能分别表达「打完了」和「已激活」两种门槛。
             if (resId == null) return missingParam(type, 'resId');
             return state.isTerritoryLevelActivated(resId) ? 'pass' : 'fail';
@@ -156,9 +142,6 @@ function hasFirstRecharge(state: EntrancePlayerState): boolean {
     return state.firstRechargeNextExists;
 }
 
-// ============================================================
-// 一行入口（含 preResId 继承）
-// ============================================================
 
 /** 展开完整条件 = [前置链（递归，远的在前）, 自己的]。visited 断环。 */
 export function expandVisibleConditions(

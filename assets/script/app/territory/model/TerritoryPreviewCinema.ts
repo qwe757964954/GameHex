@@ -1,10 +1,12 @@
 /**
- * 预告首领关的镜头与披露时间轴（纯函数，零 cc）。
+ * 预告首领关的镜头与披露时间轴（纯函数采样）。
  *
  * 第 1 关地块动画结束后推镜到首领建筑，居中后放开被压住的格，
  * 让云散、地块生成、虚影与锁同时开演，停留 1s 再归位。
  * 本模块只控制放开时机与镜头位置，具体动画仍由原有系统执行。
  */
+
+import { easing } from 'cc';
 
 export const TERRITORY_PREVIEW_CINEMA = {
     /** 推镜时长。 */
@@ -41,11 +43,6 @@ export interface ITerritoryPreviewCinemaStep {
 const PHASE_ORDER: readonly TerritoryPreviewCinemaPhase[] = ['wait', 'pan', 'reveal', 'hold', 'back', 'done'];
 
 /** 平滑进出（`3t² - 2t³`）：推镜起手与收尾都不生硬，也不像缓动曲线那样"顿"一下。 */
-function smoothStep(t: number): number {
-    const x = t <= 0 ? 0 : t >= 1 ? 1 : t;
-    return x * x * (3 - 2 * x);
-}
-
 /** 起一条时间轴；`waitSeconds` = 等第 1 关地块动画播完的时长（≤0 表示不等）。 */
 export function territoryPreviewCinema(waitSeconds = 0): ITerritoryPreviewCinemaState {
     const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
@@ -88,11 +85,11 @@ export function stepTerritoryPreviewCinema(
 
     let focus = 0;
     if (phase === 'pan') {
-        focus = smoothStep(elapsed / TERRITORY_PREVIEW_CINEMA.panSeconds);
+        focus = easing.smooth(elapsed / TERRITORY_PREVIEW_CINEMA.panSeconds);
     } else if (phase === 'reveal' || phase === 'hold') {
         focus = 1;
     } else if (phase === 'back') {
-        focus = 1 - smoothStep(elapsed / TERRITORY_PREVIEW_CINEMA.backSeconds);
+        focus = 1 - easing.smooth(elapsed / TERRITORY_PREVIEW_CINEMA.backSeconds);
     }
     return {
         state: { phase, elapsed, waitSeconds: state.waitSeconds },

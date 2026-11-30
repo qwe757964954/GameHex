@@ -462,6 +462,9 @@
     "_components": [
       {
         "__id__": 166
+      },
+      {
+        "__id__": 331
       }
     ],
     "_prefab": {
@@ -4150,6 +4153,9 @@
     "_components": [
       {
         "__id__": 320
+      },
+      {
+        "__id__": 333
       }
     ],
     "_prefab": {
@@ -7879,6 +7885,14 @@
       "__id__": 11
     },
     "sectionKey": "gem",
+    "gemCards": [
+      {
+        "__id__": 331
+      },
+      {
+        "__id__": 333
+      }
+    ],
     "_id": ""
   },
   {
@@ -7904,5 +7918,131 @@
         "__id__": 41
       }
     ]
+  },
+  {
+    "__type__": "72179z9bl9A65o087zA0Oat",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 15
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 332
+    },
+    "titleLabel": {
+      "__id__": 25
+    },
+    "adLabel": {
+      "__id__": 38
+    },
+    "adButton": {
+      "__id__": 28
+    },
+    "buy1Button": {
+      "__id__": 58
+    },
+    "buy1Label": {
+      "__id__": 62
+    },
+    "buy1CostIcon": {
+      "__id__": 69
+    },
+    "buy1CostValue": {
+      "__id__": 75
+    },
+    "buy10Button": {
+      "__id__": 90
+    },
+    "buy10Label": {
+      "__id__": 94
+    },
+    "buy10CostIcon": {
+      "__id__": 101
+    },
+    "buy10CostValue": {
+      "__id__": 107
+    },
+    "ownNode": {
+      "__id__": 122
+    },
+    "ownIcon": {
+      "__id__": 126
+    },
+    "ownValue": {
+      "__id__": 132
+    },
+    "helpButton": {
+      "__id__": 140
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "5alLsGPunwP9c1LaTCXMBp"
+  },
+  {
+    "__type__": "72179z9bl9A65o087zA0Oat",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 169
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 334
+    },
+    "titleLabel": {
+      "__id__": 179
+    },
+    "adLabel": {
+      "__id__": 192
+    },
+    "adButton": {
+      "__id__": 182
+    },
+    "buy1Button": {
+      "__id__": 212
+    },
+    "buy1Label": {
+      "__id__": 216
+    },
+    "buy1CostIcon": {
+      "__id__": 223
+    },
+    "buy1CostValue": {
+      "__id__": 229
+    },
+    "buy10Button": {
+      "__id__": 244
+    },
+    "buy10Label": {
+      "__id__": 248
+    },
+    "buy10CostIcon": {
+      "__id__": 255
+    },
+    "buy10CostValue": {
+      "__id__": 261
+    },
+    "ownNode": {
+      "__id__": 276
+    },
+    "ownIcon": {
+      "__id__": 280
+    },
+    "ownValue": {
+      "__id__": 286
+    },
+    "helpButton": {
+      "__id__": 294
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "+140gkQm+gqsQ2FHEl4YZ7"
   }
 ]

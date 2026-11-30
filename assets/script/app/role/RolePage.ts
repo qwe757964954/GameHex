@@ -1,6 +1,5 @@
 import { _decorator, Button, Component, Label, Node, sp, UITransform } from 'cc';
 import { roleRepository } from './RoleRepository';
-import { VIEW_LIFECYCLE } from '../../framework/ui/ViewLifecycle';
 import { RoleEvent } from './RoleEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { IRoleDecomposeResult, IRoleSnapshot } from './RoleTypes';
@@ -124,8 +123,6 @@ export class RolePage extends Component {
         this.forgeBtn.on(Button.EventType.CLICK, this.onForge);
         EventMgr.instance.on(RoleEvent.DecomposeModeChanged, this.applyBagChrome, this);
         this.gemHeaderHeight = this.gemEntry.getComponent(UITransform).height;
-
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'ready' }, this);
     }
 
     /** 顶部左侧入口：宝石页签 ›「宝石背包」；装备页签 ›「装备分解」；分解模式 ›「阶数筛选」。 */
@@ -165,7 +162,7 @@ export class RolePage extends Component {
 
     /** 每次激活时通知组合层刷新角色数据。 */
     protected onEnable(): void {
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'enabled' }, this);
+        EventMgr.instance.emit(RoleEvent.PageActiveChanged, true, this);
     }
 
     /**
@@ -296,14 +293,13 @@ export class RolePage extends Component {
     protected onDestroy(): void {
         this.clearQipaoTimer();
         EventMgr.instance.off(RoleEvent.DecomposeModeChanged, this.applyBagChrome, this);
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'destroyed' }, this);
     }
 
     protected onDisable(): void {
         // 切 tab / 关页面：把面板收掉、红点归零（`RedDot` 复用不留残影）。
         // 引用全是 prefab 绑的（数组默认 `[]`），onDisable 又跑在 `_destruct` 之前 ⇒ 这里不判空。
         this.revision += 1;
-        EventMgr.instance.emit(VIEW_LIFECYCLE, { phase: 'disabled' }, this);
+        EventMgr.instance.emit(RoleEvent.PageActiveChanged, false, this);
         this.bagPanelComp.hide();
         this.activeTab = null;
         this.composeBtnRedDot.setRedDot(0);

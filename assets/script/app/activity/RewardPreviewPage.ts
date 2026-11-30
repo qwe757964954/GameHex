@@ -3,7 +3,7 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { GoodsBox } from '../itemdetail/GoodsBox';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import {
-    ACTIVITY_PREVIEW_HEIGHT,
+    ACTIVITY_PREVIEW_LAYOUT,
     previewBubblePlacement,
     previewBubbleWidth,
     previewCellCount,
@@ -161,7 +161,7 @@ export class RewardPreviewPage extends PopupBase {
         const width = previewBubbleWidth(shown);
 
         // 气泡底板：九宫格 Sprite（`_type = SLICED` + `sizeMode = CUSTOM`）⇒ 改尺寸即可拉伸
-        this.bubble.getComponent(UITransform).setContentSize(width, ACTIVITY_PREVIEW_HEIGHT);
+        this.bubble.getComponent(UITransform).setContentSize(width, ACTIVITY_PREVIEW_LAYOUT.height);
 
         for (let index = 0; index < slots.length; index += 1) {
             const node = slots[index];
@@ -204,7 +204,7 @@ export class RewardPreviewPage extends PopupBase {
         const placement = previewBubblePlacement(
             anchor,
             bubbleWidth,
-            ACTIVITY_PREVIEW_HEIGHT,
+            ACTIVITY_PREVIEW_LAYOUT.height,
             visible.width,
             visible.height,
         );

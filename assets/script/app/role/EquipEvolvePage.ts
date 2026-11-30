@@ -497,8 +497,9 @@ export class EquipEvolvePage extends PopupBase {
             type: 0,
         }, this);
         if (status === 'ok') {
+            // 2026-11-27 用户：「关闭装备界面 升级成功 和 强化成功的 系统提示文案，只保留特效即可」
+            // ⇒ 成功只出字特效 + 音效，「装备操作成功」那条 toast 三处（单件 / 一键 / 升品）全部去掉。
             this.playGrowthSuccess(UI_UPGRADE_ANIMATION.rankUp);
-            FW.showTip(ROLE_TEXTS.equipChanged);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
             EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 2 });
@@ -508,9 +509,8 @@ export class EquipEvolvePage extends PopupBase {
     private async onBuildAllClick(): Promise<void> {
         const status = await roleRepository.requestGrowth('CmdEquipUpLevelAllReqMsg', {}, this);
         if (status === 'ok') {
-            // 一键强化与单件强化是同一件事，反馈必须一致
+            // 一键强化与单件强化是同一件事，反馈必须一致（同样只出特效，不弹提示，见 `onBuildClick`）
             this.playGrowthSuccess(UI_UPGRADE_ANIMATION.rankUp);
-            FW.showTip(ROLE_TEXTS.equipChanged);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
             EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 2 });
@@ -523,9 +523,8 @@ export class EquipEvolvePage extends PopupBase {
             equipId: this.currentGrowth.baseId,
         }, this);
         if (status === 'ok') {
-            // 「升级」（升品页签）⇒ 字特效用「升级成功」
+            // 「升级」（升品页签）⇒ 字特效用「升级成功」（同样不弹提示，见 `onBuildClick`）
             this.playGrowthSuccess(UI_UPGRADE_ANIMATION.levelUp);
-            FW.showTip(ROLE_TEXTS.equipChanged);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
         }

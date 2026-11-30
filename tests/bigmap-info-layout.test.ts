@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { BigMapUiEvent } from '../assets/script/app/bigmap/application/BigMapEvents';
 
-const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/bigmap/BigMapInfoPopup.prefab', 'utf8'));
+const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapInfoPopup.prefab', 'utf8'));
 const node = (name: string) => objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === name);
 const component = (name: string, type: string) => node(name)._components.map((ref: any) => objects[ref.__id__]).find((item: any) => item.__type__ === type);
 

@@ -21,24 +21,26 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-    ACTIVITY_BAR_CENTER_Y,
-    ACTIVITY_BAR_HEIGHT,
-    ACTIVITY_BAR_LEFT,
+    ACTIVITY_BAR_LAYOUT,
+    ACTIVITY_PREVIEW_LAYOUT,
+    barFillWidth,
+    chestOffsetX,
+    previewBubblePlacement,
+    previewBubbleWidth,
+    previewCellCount,
+    previewCellX,
+    type IPreviewAnchorBox,
+} from '../assets/script/app/activity/LayerActivityLayout';
+import {
     ACTIVITY_BAR_WIDTH,
     ACTIVITY_CANVAS_HEIGHT,
     ACTIVITY_CANVAS_WIDTH,
-    ACTIVITY_CHEST_ART_SIZE,
-    ACTIVITY_CHEST_CENTER_Y,
-    ACTIVITY_CHEST_NODE_HEIGHT,
-    ACTIVITY_CHEST_NODE_WIDTH,
     ACTIVITY_LIST_SIZE,
     ACTIVITY_MEDAL_POS,
     ACTIVITY_MEDAL_SIZE,
     ACTIVITY_PREVIEW_ANCHOR_GAP,
     ACTIVITY_PREVIEW_CELL_GAP,
     ACTIVITY_PREVIEW_CELL_SIZE,
-    ACTIVITY_PREVIEW_HEIGHT,
-    ACTIVITY_PREVIEW_MAX_CELLS,
     ACTIVITY_PREVIEW_NUM_FONT_SIZE,
     ACTIVITY_PREVIEW_NUM_POS,
     ACTIVITY_PREVIEW_NUM_SCALE,
@@ -48,17 +50,10 @@ import {
     ACTIVITY_STRIP_WIDTH,
     ACTIVITY_TITLE_LABEL_SIZE,
     ACTIVITY_TITLE_SIZE,
-    barFillWidth,
-    chestOffsetX,
     chestPitch,
     fguiTopLeftToCocos,
-    previewBubblePlacement,
-    previewBubbleWidth,
-    previewCellCount,
-    previewCellX,
     rewardNumLayout,
-    type IPreviewAnchorBox,
-} from '../assets/script/app/activity/LayerActivityLayout';
+} from './fixtures/activity-layout';
 import {
     ACTIVITY_ROW_ACTION_POS,
     ACTIVITY_ROW_ACTION_SIZE,
@@ -197,11 +192,11 @@ test('A. ⚠️ 条宽 → 节距 → 宝箱节点宽的倒推链（8 档均分�
     const pitch = chestPitch(count);
     assert.equal(pitch, ACTIVITY_BAR_WIDTH / count);
     assert.ok(
-        pitch >= ACTIVITY_CHEST_NODE_WIDTH,
-        `节距 ${pitch} < 宝箱节点宽 ${ACTIVITY_CHEST_NODE_WIDTH}：相邻宝箱节点框会互相压`,
+        pitch >= ACTIVITY_BAR_LAYOUT.chestNodeWidth,
+        `节距 ${pitch} < 宝箱节点宽 ${ACTIVITY_BAR_LAYOUT.chestNodeWidth}：相邻宝箱节点框会互相压`,
     );
     // 留一点余量（不是刚好相等），否则美术把节点宽调大 1px 就撞
-    assert.ok(pitch - ACTIVITY_CHEST_NODE_WIDTH >= 1, '节距只比节点宽大不到 1px，没有余量');
+    assert.ok(pitch - ACTIVITY_BAR_LAYOUT.chestNodeWidth >= 1, '节距只比节点宽大不到 1px，没有余量');
 
     // ⚠️ 条的左端是**故意伸到徽章底下**的（不越画布即可）；右边不出画布。
     // 别拿 `ACTIVITY_STRIP_WIDTH/2` 当界 —— 那个 606 是 FGUI `list_act` 横滚视窗的宽，
@@ -209,11 +204,11 @@ test('A. ⚠️ 条宽 → 节距 → 宝箱节点宽的倒推链（8 档均分�
     // 无妨：`ProgressStrip` 没挂 Mask，多出的那 1px 不会被裁，而且它藏在徽章底下）。
     const medalRightEdge = ACTIVITY_MEDAL_POS.x + ACTIVITY_MEDAL_SIZE.width / 2;
     assert.ok(
-        ACTIVITY_BAR_LEFT <= medalRightEdge,
-        `条的左端 ${ACTIVITY_BAR_LEFT} 没伸到徽章底下（徽章右缘 ${medalRightEdge}）`,
+        ACTIVITY_BAR_LAYOUT.barLeft <= medalRightEdge,
+        `条的左端 ${ACTIVITY_BAR_LAYOUT.barLeft} 没伸到徽章底下（徽章右缘 ${medalRightEdge}）`,
     );
     assert.ok(
-        ACTIVITY_STRIP_POS.x + ACTIVITY_BAR_LEFT + ACTIVITY_BAR_WIDTH <= ACTIVITY_CANVAS_WIDTH / 2,
+        ACTIVITY_STRIP_POS.x + ACTIVITY_BAR_LAYOUT.barLeft + ACTIVITY_BAR_WIDTH <= ACTIVITY_CANVAS_WIDTH / 2,
         '条的右端出画布了',
     );
 });
@@ -224,7 +219,7 @@ test('A. ⚠️ 用真实表的 cost 驱动：首档不压徽章 / 末档不出�
 
     // 位置 = cost/costMax 的比例，**不是**等分下标（首档 cost=105 ⇒ ratio=0.125，不是 0）
     const centers = REAL_BOX_ROWS.map((row) => chestOffsetX(chestRatioOf(row, costMax)));
-    const half = ACTIVITY_CHEST_NODE_WIDTH / 2;
+    const half = ACTIVITY_BAR_LAYOUT.chestNodeWidth / 2;
 
     const medalRight = ACTIVITY_MEDAL_POS.x + ACTIVITY_MEDAL_SIZE.width / 2;
     assert.ok(
@@ -237,11 +232,11 @@ test('A. ⚠️ 用真实表的 cost 驱动：首档不压徽章 / 末档不出�
     const lastCenter = centers[centers.length - 1];
     assert.equal(ACTIVITY_STRIP_POS.x + lastCenter + half, canvasHalf, '末档宝箱节点右缘没贴住画布右缘（有人改过条宽 / 档位数）');
     // 宝箱**图**比节点窄 6px，所以图一定在画布内
-    assert.ok(ACTIVITY_STRIP_POS.x + lastCenter + ACTIVITY_CHEST_ART_SIZE / 2 <= canvasHalf);
+    assert.ok(ACTIVITY_STRIP_POS.x + lastCenter + ACTIVITY_BAR_LAYOUT.chestArtSize / 2 <= canvasHalf);
 
     for (let i = 1; i < centers.length; i++) {
         const gap = centers[i] - centers[i - 1];
-        assert.ok(gap >= ACTIVITY_CHEST_NODE_WIDTH, `第 ${i} 与第 ${i - 1} 档节距 ${gap} < 节点宽（会叠）`);
+        assert.ok(gap >= ACTIVITY_BAR_LAYOUT.chestNodeWidth, `第 ${i} 与第 ${i - 1} 档节距 ${gap} < 节点宽（会叠）`);
     }
 });
 
@@ -249,23 +244,23 @@ test('A. 进度条取值：clamp / 端点 / 与比例线性（非有限一律 0�
     assert.equal(barFillWidth(0), 0);
     assert.equal(barFillWidth(1), ACTIVITY_BAR_WIDTH);
     assert.equal(barFillWidth(0.5), ACTIVITY_BAR_WIDTH / 2);
-    assert.equal(chestOffsetX(0), ACTIVITY_BAR_LEFT);
-    assert.equal(chestOffsetX(1), ACTIVITY_BAR_LEFT + ACTIVITY_BAR_WIDTH);
+    assert.equal(chestOffsetX(0), ACTIVITY_BAR_LAYOUT.barLeft);
+    assert.equal(chestOffsetX(1), ACTIVITY_BAR_LAYOUT.barLeft + ACTIVITY_BAR_WIDTH);
 
     // 有限越界：夹进 [0,1]
     assert.equal(barFillWidth(-1), 0);
     assert.equal(barFillWidth(-0.001), 0);
     assert.equal(barFillWidth(1.001), ACTIVITY_BAR_WIDTH);
     assert.equal(barFillWidth(2), ACTIVITY_BAR_WIDTH);
-    assert.equal(chestOffsetX(-1), ACTIVITY_BAR_LEFT);
-    assert.equal(chestOffsetX(2), ACTIVITY_BAR_LEFT + ACTIVITY_BAR_WIDTH);
+    assert.equal(chestOffsetX(-1), ACTIVITY_BAR_LAYOUT.barLeft);
+    assert.equal(chestOffsetX(2), ACTIVITY_BAR_LAYOUT.barLeft + ACTIVITY_BAR_WIDTH);
 
     // ⚠️ 口径：`clampRatio` 对**非有限值**一律返回 0（含 `+Infinity`），
     //    也就是「算不出来就不画」，而不是「画满」。别把这条当成 bug 去改：
     //    ratio 来自 `cost/costMax`，两端都是有限数，非有限只可能是上游脏数据。
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
         assert.equal(barFillWidth(bad), 0, `barFillWidth(${bad})`);
-        assert.equal(chestOffsetX(bad), ACTIVITY_BAR_LEFT, `chestOffsetX(${bad})`);
+        assert.equal(chestOffsetX(bad), ACTIVITY_BAR_LAYOUT.barLeft, `chestOffsetX(${bad})`);
     }
     for (const ratio of [-5, 0, 0.3, 1, 7, Number.NaN, Number.POSITIVE_INFINITY]) {
         const w = barFillWidth(ratio);
@@ -435,25 +430,25 @@ test('B. ⚠️ prefab 每个节点的 layer 都是 UI_2D —— 落 DEFAULT 会
 
 test('B. 进度条 / 宝箱：prefab 摆位 == layout 常量', () => {
     const barBg = prefabBox('ProgressStrip/BarBg')!;
-    assert.equal(barBg.left, ACTIVITY_BAR_LEFT);
-    assert.equal(barBg.right, ACTIVITY_BAR_LEFT + ACTIVITY_BAR_WIDTH);
-    assert.equal(barBg.h, ACTIVITY_BAR_HEIGHT);
-    assert.equal((barBg.top + barBg.bottom) / 2, ACTIVITY_BAR_CENTER_Y);
+    assert.equal(barBg.left, ACTIVITY_BAR_LAYOUT.barLeft);
+    assert.equal(barBg.right, ACTIVITY_BAR_LAYOUT.barLeft + ACTIVITY_BAR_WIDTH);
+    assert.equal(barBg.h, ACTIVITY_BAR_LAYOUT.barHeight);
+    assert.equal((barBg.top + barBg.bottom) / 2, ACTIVITY_BAR_LAYOUT.barCenterY);
 
     // 填充锚点必须在左端 (0, 0.5)，否则改宽度时不是从左往右长
     const barFill = prefabBox('ProgressStrip/BarFill')!;
     assert.equal(barFill.ax, 0);
     assert.equal(barFill.ay, 0.5);
-    assert.equal(barFill.left, ACTIVITY_BAR_LEFT);
+    assert.equal(barFill.left, ACTIVITY_BAR_LAYOUT.barLeft);
 
     const box = prefabBox('ProgressStrip/BoxRow/BoxTemplate')!;
-    assert.equal(box.w, ACTIVITY_CHEST_NODE_WIDTH);
-    assert.equal(box.h, ACTIVITY_CHEST_NODE_HEIGHT);
-    assert.equal((box.top + box.bottom) / 2, ACTIVITY_CHEST_CENTER_Y);
+    assert.equal(box.w, ACTIVITY_BAR_LAYOUT.chestNodeWidth);
+    assert.equal(box.h, ACTIVITY_BAR_LAYOUT.chestNodeHeight);
+    assert.equal((box.top + box.bottom) / 2, ACTIVITY_BAR_LAYOUT.chestCenterY);
     // 图比节点小（原图有透明边），且必须 sizeMode=CUSTOM 才不会回写 100×100
     const art = prefabBox('ProgressStrip/BoxRow/BoxTemplate/ChestBtn/Bg')!;
-    assert.equal(art.w, ACTIVITY_CHEST_ART_SIZE);
-    assert.equal(art.h, ACTIVITY_CHEST_ART_SIZE);
+    assert.equal(art.w, ACTIVITY_BAR_LAYOUT.chestArtSize);
+    assert.equal(art.h, ACTIVITY_BAR_LAYOUT.chestArtSize);
     assert.ok(art.w < box.w, '宝箱图不该比节点宽 —— 那样相邻宝箱会看起来粘住');
 });
 
@@ -1067,8 +1062,8 @@ test('D. 气泡版面常量：格 90 / 间距 10 / 内边距 15 / 高 150 / 上�
     assert.equal(ACTIVITY_PREVIEW_CELL_SIZE, 90);
     assert.equal(ACTIVITY_PREVIEW_CELL_GAP, 10);
     assert.equal(ACTIVITY_PREVIEW_PADDING_X, 15);
-    assert.equal(ACTIVITY_PREVIEW_HEIGHT, 150);
-    assert.equal(ACTIVITY_PREVIEW_MAX_CELLS, 5);
+    assert.equal(ACTIVITY_PREVIEW_LAYOUT.height, 150);
+    assert.equal(ACTIVITY_PREVIEW_LAYOUT.maxCells, 5);
 });
 
 test('D. ⚠️ 气泡宽随格数长；满格 520（不是 FGUI 根的 530）', () => {
@@ -1187,8 +1182,8 @@ test('D. ⚠️ RewardPreview.prefab：根 720×1280 + 全节点 UI_2D', () => {
 test('D. ⚠️ 气泡底板：满格 520×150 + 九宫格（SLICED）+ sizeMode=CUSTOM', () => {
     const bubble = PREVIEW_INDEX.box('Bubble');
     assert.ok(bubble, 'RewardPreview.prefab 里没有 Bubble');
-    assert.equal(bubble!.w, previewBubbleWidth(ACTIVITY_PREVIEW_MAX_CELLS));
-    assert.equal(bubble!.h, ACTIVITY_PREVIEW_HEIGHT);
+    assert.equal(bubble!.w, previewBubbleWidth(ACTIVITY_PREVIEW_LAYOUT.maxCells));
+    assert.equal(bubble!.h, ACTIVITY_PREVIEW_LAYOUT.height);
     assert.equal(bubble!.ax, 0.5, 'Bubble 锚点必须居中 —— 运行时按格数改宽要往两边长');
     assert.equal(bubble!.ay, 0.5);
 
@@ -1200,13 +1195,13 @@ test('D. ⚠️ 气泡底板：满格 520×150 + 九宫格（SLICED）+ sizeMode
     assert.ok(sprite!._spriteFrame, 'Bubble 必须预置底板图（否则运行期取不到会画成空白）');
 });
 
-test('D. ⚠️ 格子数 == ACTIVITY_PREVIEW_MAX_CELLS，且 x 与 previewCellX 一致', () => {
+test('D. ⚠️ 格子数 == ACTIVITY_PREVIEW_LAYOUT.maxCells，且 x 与 previewCellX 一致', () => {
     const kids = PREVIEW_INDEX.children('Bubble/Cells');
     const cells = kids.filter((n) => n.startsWith('Cell'));
     assert.equal(
         cells.length,
-        ACTIVITY_PREVIEW_MAX_CELLS,
-        `Bubble/Cells 下的格子数 ${cells.length} ≠ 常量 ${ACTIVITY_PREVIEW_MAX_CELLS}（改 prefab 要同步改常量）`,
+        ACTIVITY_PREVIEW_LAYOUT.maxCells,
+        `Bubble/Cells 下的格子数 ${cells.length} ≠ 常量 ${ACTIVITY_PREVIEW_LAYOUT.maxCells}（改 prefab 要同步改常量）`,
     );
     for (let i = 0; i < cells.length; i++) {
         const box = PREVIEW_INDEX.box(`Bubble/Cells/Cell${i + 1}`);
@@ -1230,7 +1225,7 @@ test('D. ⚠️ 每格：Frame/Icon 的 spriteFrame 必须留 null 且 sizeMode=
     //    同时 `sizeMode` 必须是 CUSTOM(0)：TRIMMED 会在赋 spriteFrame 时按贴图原始尺寸
     //    回写 contentSize（品质框 100×100、图标 100×100）⇒ 5 个格子互相叠。
     const iconW = Math.round(80 * (ACTIVITY_PREVIEW_CELL_SIZE / 100));
-    for (let n = 1; n <= ACTIVITY_PREVIEW_MAX_CELLS; n++) {
+    for (let n = 1; n <= ACTIVITY_PREVIEW_LAYOUT.maxCells; n++) {
         const base = `Bubble/Cells/Cell${n}`;
         for (const [child, expectedW] of [['Frame', ACTIVITY_PREVIEW_CELL_SIZE], ['Icon', iconW]] as const) {
             const box = PREVIEW_INDEX.box(`${base}/${child}`);
@@ -1246,7 +1241,7 @@ test('D. ⚠️ 每格：Frame/Icon 的 spriteFrame 必须留 null 且 sizeMode=
 });
 
 test('D. ⚠️ 每格必须有 Num：锚点 (1,0.5) + 右对齐 + overflow=NONE + 22px', () => {
-    for (let n = 1; n <= ACTIVITY_PREVIEW_MAX_CELLS; n++) {
+    for (let n = 1; n <= ACTIVITY_PREVIEW_LAYOUT.maxCells; n++) {
         const base = `Bubble/Cells/Cell${n}`;
         const path = `${base}/Num`;
         const box = PREVIEW_INDEX.box(path);

@@ -21,18 +21,11 @@ export class MainTopHudEntries extends Component {
     @property({ type: Node, tooltip: '邮件文字点击区域' })
     mailLabel: Node = null;
 
-    onEnable(): void {
+    onLoad(): void {
         this.friendButton.node.on(Button.EventType.CLICK, this.openFriend, this);
         this.mailButton.node.on(Button.EventType.CLICK, this.openMail, this);
         this.friendLabel.on(Node.EventType.TOUCH_END, this.openFriend, this);
         this.mailLabel.on(Node.EventType.TOUCH_END, this.openMail, this);
-    }
-
-    onDisable(): void {
-        this.friendButton.node.off(Button.EventType.CLICK, this.openFriend, this);
-        this.mailButton.node.off(Button.EventType.CLICK, this.openMail, this);
-        this.friendLabel.off(Node.EventType.TOUCH_END, this.openFriend, this);
-        this.mailLabel.off(Node.EventType.TOUCH_END, this.openMail, this);
     }
 
     private openFriend(): void {

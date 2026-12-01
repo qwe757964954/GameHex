@@ -63,7 +63,17 @@ export interface MatchCardData {
     readonly headIcon: string;
     /** 头像根目录（与 `headIcon` 成对）。 */
     readonly headRoot: string;
+    /**
+     * 卡牌右下角展示的英雄等级，**只认服务端开战快照**（`CmdBattleUnitInfo.heroInfos[].level`）。
+     *
+     * 0 = 服务端还没回包（搜索阶段的我方条目）⇒ 不显示等级，不拿本地阵容快照兜底：
+     * 本地快照可能是升级前的旧值，上屏就是错等级。
+     */
+    readonly level: number;
 }
+
+/** 卡牌等级后缀，与卡牌阵容页 `CARD_LINEUP_TEXTS.levelSuffix` 同字。 */
+export const MATCH_CARD_LEVEL_SUFFIX = '级';
 
 /** 参与方展示数据，阵营配色由槽位决定。 */
 export interface MatchPlayerData {

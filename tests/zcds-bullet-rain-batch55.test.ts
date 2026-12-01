@@ -545,7 +545,10 @@ test('⑥ 三处接入点各按自己的通道取口径；视图到点隐藏、�
     assert.match(trigger, /forceVisual: forceVisual \|\| undefined,/);
     assert.match(trigger, /if \(until != null && now < until\) \{[\s\S]{0,400}?fire\(true\);/,
         '窗口内每一波都要保底，否则「圈还在、箭没了」');
-    assert.match(trigger, /if \(!fire\(\)\) \{/, '窗口外首次施法仍走「没目标不放」这一档');
+    assert.match(trigger, /this\.advanceRetry\(now, unit\.strikeRetryAt \?\? 0, retryOnFailure, fire\)/,
+        '窗口外首次施法通过重试推进器调用默认的 fire');
+    assert.match(trigger, /return attempt\(\) \? undefined : retryOnFailure;/,
+        '首次没目标时保留待触发状态');
 });
 
 /* ────────────────── 六、第 57 批：范围指示白环的圆心必须落在「这一发打在哪」 ────────────────── */

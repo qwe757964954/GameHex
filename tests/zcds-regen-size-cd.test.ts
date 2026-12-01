@@ -174,7 +174,7 @@ function regenHarness(patch: ZCUnitStatPatch, unit: ZCUnitState) {
         statusSystem: { statModsOf: () => ({}), exportSnapshot: () => ({ nextUid: 1, units: [] }) } as unknown as ZCStatusSystem,
         runtimeOf: () => undefined,
         fireBurst: () => undefined,
-        castSecondary: () => false,
+        cast: () => false,
         healUnit: (_unit: ZCUnitState, amount: number) => { heals.push(amount); },
         statPatchOf: () => patch,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];

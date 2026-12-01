@@ -18,13 +18,14 @@ test('unit art queries use their injected match and missing art emits the actual
     assert.equal(a.resolveVisual(definition), first);
     assert.equal(b.resolveVisual(definition), second);
     const received: unknown[] = [];
-    events.on(intents.RequestUnitArt, (intent: unknown) => received.push(intent), listener);
+    const sources: unknown[] = [];
+    events.on(intents.RequestUnitArt, (intent: unknown, source: unknown) => { received.push(intent); sources.push(source); }, listener);
     try {
         artA.unitVisualPrefabs.clear();
         a.resolveVisual(definition);
         a.resolveVisual(definition);
-        assert.equal(received.length, 1);
-        assert.equal((received[0] as { owner: object }).owner, ownerA);
+        assert.deepEqual(received, ['probe']);
+        assert.equal(sources[0], ownerA);
         artA.unitVisualPrefabs.set('probe', first);
         assert.equal(a.resolveVisual(definition), first, '迟到资源通过同局只读表可见');
         assert.equal(b.resolveVisual(definition), second, '不能串到另一局');

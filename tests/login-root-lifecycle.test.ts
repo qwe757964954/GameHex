@@ -27,7 +27,7 @@ function fixture(block = '', storage = new Map<string, string>()) {
     const root = new exports.LoginRoot();
     root.configureGateway({
         bootstrap: () => step('bootstrap', { background: { gameConfig: config }, servers: [{ serverId: '1', name: 'one', status: 0 }] }),
-        loginAccount: () => step('account', { code: 'code' }), queryRecentServers: () => step('recent', { roleServerList: [] }),
+        loginAccount: () => step('account', { code: 'code' }), queryRecentServers: () => step('recent', { roleServerList: [], recentServerId: 5 }),
         loginServer: () => step('loginServer'), enterServer: () => step('enterServer', session), registerAccount: () => step('register'),
     });
     const net = {
@@ -72,6 +72,7 @@ test('agreement only restores explicit consent and persists both choices across 
 test('successful login preserves connection and reconnect owner after controller/service disposal', async () => {
     const h = fixture(); await h.root.bootstrap();
     assert.equal((await h.root.login('a', 'p', h.net)).ok, true);
+    assert.equal(h.root.recentServerId_, 5, '登录查询到的最近服 id 要留给选服列表打「上次登录」');
     assert.ok(h.writes.includes('login_session'));
     h.root.dispose(); assert.equal(h.calls.includes('close'), false);
     assert.equal(h.owners[0], h.root);

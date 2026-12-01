@@ -16,6 +16,7 @@
  *
  * 新增的两条真改动：**火船放大到与小鹿同宽**（①）、**光束发射前先把朝向掰到目标那一侧**（②）。
  */
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -191,7 +192,7 @@ function castBeam(casterX: number, casterY: number, enemyX: number, enemyY: numb
     const { context, state } = fanContext(caster, [enemy], enemy, {
         skillId: 30852, name: '能量光束', effectPrefabPath: ZC_EFFECT_PATHS.laserAttack,
     });
-    assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never), true);
+    assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never, skillRuntimeForTest(caster, context as never)), true);
     return { facing: caster.facingRadians, event: state.combatEvents[0] as Record<string, unknown> };
 }
 
@@ -224,7 +225,7 @@ test('③ 零外溢：另外三条副轨的 facingRadians 一个字节都不动'
         const caster = makeUnit(1, 0, 0, ZCOwner.Player);
         const enemy = makeUnit(2, -30, -18);
         const { context, state } = fanContext(caster, [enemy], enemy, other);
-        assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never), true);
+        assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never, skillRuntimeForTest(caster, context as never)), true);
         assert.equal(caster.facingRadians, 0, `${other.skillId} 不许因为放技能就转身`);
     }
 });

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPlanParams, loadSchema } from './skill_param_schema.mjs';
 
 const REQUIRED_TABLES = [
     'pvpSkill',
@@ -393,10 +394,14 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
     });
 
     const planKeys = new Set();
+    // S6：按 behaviorKey 固化的参数袋 schema；新键先在表里出现，再 `node tools/config/skill_param_schema.mjs --write` 固化
+    const paramSchema = loadSchema();
+    if (!paramSchema) warnings.push('缺少 tools/config/skill_param_schema.json，pvpSkillPlan 参数袋未做键校验；运行 skill_param_schema.mjs --write 生成');
     tables.pvpSkillPlan.filter(enabled).forEach((row, index) => {
         const rowKey = `${key(row.unitId)}:${key(row.skillChainId)}:${key(row.skillLevel)}`;
         if (planKeys.has(rowKey)) errors.push(`pvpSkillPlan 升级档重复：${rowKey}`);
         planKeys.add(rowKey);
+        if (paramSchema) errors.push(...checkPlanParams(row, paramSchema, `pvpSkillPlan[${index}]`));
         const unitId = key(row.unitId);
         const isGuard = !unitIds.has(unitId) && guardIds.has(unitId);
         if (!unitIds.has(unitId) && !isGuard) errors.push(`pvpSkillPlan[${index}].unitId 不存在：${row.unitId}`);

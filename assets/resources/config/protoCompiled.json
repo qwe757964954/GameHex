@@ -11542,6 +11542,124 @@
                         }
                       }
                     },
+                    "CmdTowerDefenceActiveReqMsg": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceActiveRspMsg": {
+                      "fields": {
+                        "ret": {
+                          "type": "bool",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceActiveBroMsg": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceLevelUpReqMsg": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceLevelUpRspMsg": {
+                      "fields": {
+                        "ret": {
+                          "type": "bool",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceGradeUpReqMsg": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceGradeUpRspMsg": {
+                      "fields": {
+                        "ret": {
+                          "type": "bool",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceUpReqMsg": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        },
+                        "index": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceUpRspMsg": {
+                      "fields": {
+                        "ret": {
+                          "type": "bool",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdTowerDefence": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        },
+                        "level": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 2
+                        },
+                        "battle": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 3
+                        },
+                        "curQuality": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 4
+                        }
+                      }
+                    },
+                    "CmdTowerDefenceInfoListReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdTowerDefenceInfoListRspMsg": {
+                      "fields": {
+                        "infos": {
+                          "rule": "repeated",
+                          "type": "CmdTowerDefence",
+                          "id": 1
+                        }
+                      }
+                    },
                     "MessageId": {
                       "values": {
                         "CmdTakeDayChallengeActRewardRspMsg": 1731012380,

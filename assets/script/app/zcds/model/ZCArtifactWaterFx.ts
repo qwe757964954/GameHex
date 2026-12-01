@@ -7,7 +7,7 @@
  *
  * ## 素材事实
  *
- * 35 张 `330 × 578` 透明底 PNG（`units/projectiles/全屏特效_水浪/`），文件名
+ * 35 张 `330 × 578` 透明底 PNG（目录 `全屏特效_水浪/`，完整路径由目录常量提供），文件名
  * `tower_water_transition-in_02..09`（涌上来）+ `out_01..35`（退下去）。
  * 编号**不连续**（没有 in_01、out_02/04/07/10…），但两位补零 ⇒ `localeCompare` 排序
  * 就是播放顺序（`ZCGameLoader.loadSortedSpriteFrames` 用的正是这一条）。

@@ -153,6 +153,8 @@ export interface ZCBattleUnit {
     readonly modifyIds?: readonly number[];
     readonly artifactId: number;
     readonly artifactLevel: number;
+    /** 对局阵营所使用的主角皮肤。旧服务端可能省略。 */
+    readonly skinId?: number;
     /** 来源类型；缺省或未知值不能当成玩家。 */
     readonly unitType?: ZCBattleUnitType;
     /** PVP buff；老服务端不下发时为 []。 */
@@ -271,6 +273,8 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
     const wall = Object.prototype.hasOwnProperty.call(info, 'wallLevel')
         && Number.isInteger(info.wallLevel) && info.wallLevel >= 0 && info.wallLevel <= 0xffffffff
         ? info.wallLevel : undefined;
+    const skinId = Number.isInteger(info.skinId) && info.skinId > 0 && info.skinId <= 0xffffffff
+        ? info.skinId : undefined;
     // `campId` / `unitId` / `power` / `gradeId` / `gradeScore` / `artifactId` / `artifactLevel`
     // 在 proto 里都是 `int32` / `uint32` ⇒ 运行时就是 number，不再过一遍 Long 转换；
     // `roleId` / `img` / `headFrame` 是 `uint64` ⇒ `Long`，必须走 `toIdString`（超 2^53 保持精度）。
@@ -294,6 +298,7 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
         } } : {}),
         artifactId: info.artifactId,
         artifactLevel: info.artifactLevel,
+        ...(skinId === undefined ? {} : { skinId }),
         unitType: normalizeBattleUnitType(info.unitType),
         buffs: parseBattleBuffs(info.buffInfo),
         heroAttrs: parseBattleHeroAttrs(info.attrs),
@@ -357,14 +362,17 @@ export function parseBattleHeroAttrs(infos: CmdPvpHeroAttrInfo[] | null | undefi
                 }
                 entry.attributes[key] = value;
             } else if (modifier) {
+                // 万分制传最终倍率，旧回包仍可传小数增减量，NPC 用 1 表示不变。
+                const modifierValue = modifier.operation === 'addRate' && value >= 1
+                    ? (value === 1 ? 0 : (value - 10_000) / 10_000) : value;
                 const previous = entry.modifiers.get(attrId);
-                if (previous && previous.value !== value) {
+                if (previous && previous.value !== modifierValue) {
                     //  这里按 `attrId` 覆盖，**不是**累加（下游 `applyZCTypedUnitModifiers` 才做累加）。
                     //  值不一致说明服务端按来源拆成了多条，客户端只留最后一条 ⇒ 少算且零报错。
                     console.warn('[BattleStartModel] 同一增量属性重复下发，仅保留后值',
-                        heroId, attrId, previous.value, value);
+                        heroId, attrId, previous.value, modifierValue);
                 }
-                entry.modifiers.set(attrId, { statId: modifier.statId, operation: modifier.operation, value });
+                entry.modifiers.set(attrId, { statId: modifier.statId, operation: modifier.operation, value: modifierValue });
             }
             heroes.set(heroId, entry);
         }
@@ -618,6 +626,8 @@ function buildMatchCards(unit: ZCBattleUnit, lookup: MatchProfileLookup): readon
             roleIcon: info.roleIcon,
             headIcon: info.headIcon,
             headRoot: info.headRoot,
+            // 等级跟这张卡同一来源（服务端开战快照），不查本地卡牌数据。
+            level: hero.level,
         });
     }
     return cards;

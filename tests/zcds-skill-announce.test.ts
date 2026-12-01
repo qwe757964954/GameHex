@@ -561,13 +561,16 @@ test('⑥ 事件路径按「全表主动技能名」放行：普攻名 / 被动�
     assert.ok(names.has('射线集束'), '跨卡副轨的名字必须在名单里');
 });
 
-test('⑥ 施法成功那一拍就通报：三条车道全都包了 castWithAnnounce / announceActiveCast', () => {
+test('⑥ 施法成功那一拍就通报：结算入口和位移入口都接入 announceActiveCast', () => {
     const start = MODEL_SOURCE.indexOf('private buildSkillTriggerContext(');
     assert.ok(start > 0);
     const context = MODEL_SOURCE.slice(start, start + 7000);
     // 科学家：燃烧区域 / 陷阱（事件层套的是普攻行，只能从回调这里判断）
-    assert.match(context, /castFireZone: \(unit\) => this\.castWithAnnounce\(ZC_EFFECT_BEHAVIOR_KEYS\.fireZone, unit,/);
-    assert.match(context, /castTrap: \(unit\) => this\.castWithAnnounce\(ZC_EFFECT_BEHAVIOR_KEYS\.trapPlace, unit,/);
+    assert.match(context, /cast: \(key, unit, runtime, args\) => this\.castSkill\(key, unit, runtime, args\)/);
+    const cast = MODEL_SOURCE.slice(MODEL_SOURCE.indexOf('private castSkill('), MODEL_SOURCE.indexOf('effectiveDefinitionForUnit('));
+    assert.match(cast, /case 'fire_zone':\s+casted = ZCSkillResolutionSystem\.castFireZone\(/);
+    assert.match(cast, /case 'trap_place':\s+casted = ZCSkillResolutionSystem\.castTrap\(/);
+    assert.match(cast, /if \(casted\) this\.announceActiveCast\(unit, key\);/);
     // 魔术师：「移形换影」是内联在触发系统里的，唯一外呼是 blinkTo（行为键由调用方透传）。
     assert.match(context, /blinkTo: \(unit, x, y, behaviorKey\) => \{\s*this\.announceActiveCast\(unit, behaviorKey \?\? ZC_EFFECT_BEHAVIOR_KEYS\.blinkStrike\);/);
 
@@ -620,7 +623,7 @@ test('⑥ blinkTo 被五条车道共用：行为键必须由调用方透传，�
     const calls = triggerSource.match(/blinkTo\((?:[^()]|\([^()]*\))*\)/g) ?? [];
     assert.ok(calls.length >= 4, `blinkTo 调用点应当有多处，实际 ${calls.length}`);
     for (const call of calls) {
-        assert.ok(/ZC_EFFECT_BEHAVIOR_KEYS\.\w+/.test(call),
+        assert.ok(/, (?:ZC_EFFECT_BEHAVIOR_KEYS\.\w+|behaviorKey)\)$/.test(call),
             `\`${call.replace(/\s+/g, ' ')}\` 没带行为键 —— 通报会查到别的技能名，或一条都查不到`);
     }
 
@@ -630,9 +633,9 @@ test('⑥ blinkTo 被五条车道共用：行为键必须由调用方透传，�
         assert.ok(start > 0, `找不到车道方法 ${name}`);
         const next = triggerSource.indexOf('private static ', start + 10);
         const body = triggerSource.slice(start, next > 0 ? next : undefined);
-        const keys = [...body.matchAll(/blinkTo\([\s\S]*?ZC_EFFECT_BEHAVIOR_KEYS\.(\w+)\)/g)]
+        const keys = [...body.matchAll(/(?:blinkTo|advanceDashTo)\([\s\S]*?ZC_EFFECT_BEHAVIOR_KEYS\.(\w+)\)/g)]
             .map((match) => match[1]);
-        assert.ok(keys.length > 0, `${name} 里必须调 blinkTo`);
+        assert.ok(keys.length > 0, `${name} 必须向位移入口传入行为键`);
         assert.equal(new Set(keys).size, 1, `${name} 里出现了多个不同的行为键：${keys.join('/')}`);
         return keys[0];
     };

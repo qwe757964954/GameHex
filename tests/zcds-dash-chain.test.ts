@@ -98,7 +98,7 @@ function triggerContext(
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,
-        castSecondary: () => false,
+        cast: () => false,
         //  只接这两根线：别的车道要么各自还有一个 `castXxx` 钩子（本夹具不给 ⇒ 整段不执行），
         //  要么吃自己的 `xxxCooldown` 参数（参数袋里只有 dashChain*）。
         blinkTo: (unit: ZCUnitState, x: number, y: number) => {

@@ -113,6 +113,24 @@ test('匹配提示过滤空文案并稳定排序，失败后可重新读取', as
     assert.deepEqual(Array.from(await loadMatchTips(configs({ matchTips: [{ text: '新配置' }] }))), ['新配置']);
 });
 
+test('我方卡牌不拿本地阵容快照兜底等级，等服务端开战快照', () => {
+    const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
+        cc: {}, '../net/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
+        '../card/CardRepository': {
+            cardRepository: {
+                // 本地快照里带着 9 级；卡面等级不能用它 —— 只认服务端 `heroInfos[].level`。
+                getCachedLineupSnapshot: () => ({ cards: [{ id: '101' }], levels: { '101': 9 } }),
+            },
+        },
+        '../zcds/model/ZCCombatCatalog': { getPlayerDeck: () => [] },
+        './MatchTypes': MatchTypes,
+    });
+    const lookup = { cardInfo: () => ({ rarity: 'blue', roleIcon: '', headIcon: 'head', headRoot: 'icons/head' }) };
+    const data = buildSelfPlayerData(null, lookup as never);
+    assert.equal(data.cards.length, 1);
+    assert.equal(data.cards[0].level, 0, '0 = 服务端还没回包，卡面不显示等级');
+});
+
 test('我方展示数据使用独立统计数组，不能修改下一次匹配的占位数据', () => {
     const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
         cc: {}, '../net/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },

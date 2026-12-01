@@ -385,9 +385,7 @@ export class ZCUnitView extends Component {
             this.deferredPrefabRequested = true;
             ZCUnitView.reportMissingPrefab(definition);
             if (this.presentationOwner) {
-                EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, {
-                    unitId: definition.unitId,
-                }, this.presentationOwner);
+                EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, definition.unitId, this.presentationOwner);
             }
         }
         return null;

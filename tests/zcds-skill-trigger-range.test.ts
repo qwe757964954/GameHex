@@ -70,11 +70,12 @@ test('没有打人技能或冷却未就绪时不查询范围；多车道就绪�
     const state = snapshot([caster]);
     let checks = 0;
     let parameters: Record<string, number> = {};
+    const multiLaneKeys = Object.freeze(['self_aura', 'bolt_strike', 'secondary_fan']);
     const context = {
         ...harness(new ZCStatusSystem(), {}).value,
-        runtimeOf: () => runtime(parameters),
+        runtimeOf: () => runtime(parameters, { behaviorKeys: multiLaneKeys }),
         inAttackRange: () => { checks++; return true; },
-        castBolt: () => true,
+        cast: (key) => key === 'bolt_strike',
     };
     ZCSkillTriggerSystem.tick(state, 0.05, context);
     assert.equal(checks, 0);
@@ -87,6 +88,10 @@ test('没有打人技能或冷却未就绪时不查询范围；多车道就绪�
 });
 
 test('独立技能闸门使用技能半径及 All：锁定墙或普攻范围无人不阻止，没合法敌人不耗 CD', () => {
+    const LANE_BEHAVIOR: Record<string, string> = {
+        secondary: 'secondary_fan', bolt: 'bolt_strike', shot: 'splash_shot',
+        strike: 'random_strike', blink: 'blink_strike',
+    };
     for (const lane of ['secondary', 'bolt', 'shot', 'strike', 'blink'] as const) {
         const caster = unit(1, { targetWallHexId: 99, facingRadians: 0 });
         const foe = unit(2, { owner: 'enemy', freeX: 200, freeY: 0 });
@@ -96,15 +101,24 @@ test('独立技能闸门使用技能半径及 All：锁定墙或普攻范围无�
             strikeCount: 1, strikeRadius: 300, strikeDamageRate: 1, strikeNearest: 1,
             blinkSearchRadius: 300, blinkHitRadius: 30, blinkDamageRate: 1,
         };
-        const h = harness(new ZCStatusSystem(), parameters, { gate: false, attackReach: 50 });
+        const h = harness(new ZCStatusSystem(), parameters, { gate: false, attackReach: 50, lanes: [LANE_BEHAVIOR[lane]] });
         let casts = 0;
         const context = {
             ...h.value,
             selectSkillTarget: (source: ZCUnitState, radius: number, mode?: number) =>
                 ZCTargetingSystem.acquireSkillUnit(source, state.units, radius, h.value, mode),
-            castSecondary: () => { casts++; return true; },
-            castBolt: () => { casts++; return true; },
-            castSplashShot: () => { casts++; return true; },
+            cast: (key) => {
+                if (key === 'secondary_fan') {
+                    casts++; return true;
+                }
+                if (key === 'bolt_strike') {
+                    casts++; return true;
+                }
+                if (key === 'splash_shot') {
+                    casts++; return true;
+                }
+                return false;
+            },
             strike: (_source: ZCUnitState, options: IZCStrikeOptions) => {
                 assert.equal(options.nearest, true, '独立目标实际结算必须按最近排序');
                 casts++;
@@ -130,7 +144,7 @@ test('独立光环 auraTriggerRange=0 与缺省等价，均使用技能半径', 
         state.elapsedSeconds = 1;
         const parameters: Record<string, number> = { auraCooldown: 2, auraRadius: 100, auraSeconds: 2, auraDamageRate: 1 };
         if (trigger !== undefined) parameters.auraTriggerRange = trigger;
-        const h = harness(new ZCStatusSystem(), parameters, { gate: false });
+        const h = harness(new ZCStatusSystem(), parameters, { gate: false, lanes: ['self_aura'] });
         ZCSkillTriggerSystem.tick(state, 0.05, {
             ...h.value,
             selectSkillTarget: (source, radius, mode) => ZCTargetingSystem.acquireSkillUnit(source, state.units, radius, h.value, mode),
@@ -148,6 +162,8 @@ function harness(statusSystem: ZCStatusSystem, parameters: Record<string, number
     readonly gate?: boolean;
     readonly attackReach?: number;
     readonly nearest?: number;
+    /** 本用例要开的车道对应的 behaviorKey；缺省只开被动载体（Secondary / LowHpGuard）。 */
+    readonly lanes?: readonly string[];
 } = {}): IHarness {
     const casts: string[] = [];
     const strikes: IZCStrikeOptions[] = [];
@@ -155,15 +171,24 @@ function harness(statusSystem: ZCStatusSystem, parameters: Record<string, number
     const bursts: number[] = [];
     //  同一份运行时给**己方**所有单位：本文件每次只验一条车道，不需要按 id 区分；
     //  敌方 `runtimeOf` 返回 undefined，否则双方会互相闪来闪去（移形换影那条会数出两个）。
-    const rt = runtime(parameters);
+    const rt = runtime(parameters, { behaviorKeys: Object.freeze([...(options.lanes ?? ['skill_params'])]) });
     let gate = options.gate ?? true;
     let nearest = options.nearest ?? Number.POSITIVE_INFINITY;
     const value = {
         statusSystem,
         runtimeOf: (target: ZCUnitState) => (target.owner === 'player' ? rt : undefined),
         fireBurst: (target: ZCUnitState) => { bursts.push(target.id); },
-        castSecondary: (target: ZCUnitState) => { casts.push(`secondary:${target.id}`); return true; },
-        castSelfAura: (target: ZCUnitState) => { casts.push(`aura:${target.id}`); return true; },
+        cast: (key, unit) => {
+            if (key === 'secondary_fan') {
+                casts.push(`secondary:${unit.id}`);
+                return true;
+            }
+            if (key === 'self_aura') {
+                casts.push(`aura:${unit.id}`);
+                return true;
+            }
+            return false;
+        },
         strike: (_target: ZCUnitState, strikeOptions: IZCStrikeOptions) => {
             strikes.push(strikeOptions);
             return 1;
@@ -193,10 +218,18 @@ test('不传 inAttackRange ⇒ 不设闸门：自身光环到点即放', () => {
     const fired: number[] = [];
     const value = {
         statusSystem,
-        runtimeOf: () => runtime({ auraCooldown: 5, auraSeconds: 3, auraRadius: 200, auraDamageRate: 1 }),
+        runtimeOf: () => runtime({ auraCooldown: 5, auraSeconds: 3, auraRadius: 200, auraDamageRate: 1 }, { behaviorKeys: Object.freeze(['self_aura']) }),
         fireBurst: () => {},
-        castSecondary: () => true,
-        castSelfAura: (target: ZCUnitState) => { fired.push(target.id); return true; },
+        cast: (key, unit) => {
+            if (key === 'secondary_fan') {
+                return true;
+            }
+            if (key === 'self_aura') {
+                fired.push(unit.id);
+                return true;
+            }
+            return false;
+        },
     };
     //  首步只挂冷却，不放（与 `secondaryReadyAt` / `selfCastReadyAt` 同口径）。
     ZCSkillTriggerSystem.tick(state, 0.05, value as never);
@@ -217,7 +250,7 @@ test('待触发：冷却到点但普攻范围内没人 ⇒ 不放、不消费 CD
     const state = snapshot([caster]);
     const ctx = harness(statusSystem, {
         auraCooldown: 5, auraSeconds: 3, auraRadius: 200, auraDamageRate: 1,
-    }, { gate: false });
+    }, { gate: false, lanes: ['self_aura'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -248,7 +281,7 @@ test('待触发：副轨扇形不再对着半张图外的锁定目标空放', ()
     const sweeper = unit(2);
     const state = snapshot([sweeper]);
     //  `castFanSkill` 只判「有没有锁定目标」，锁敌是仇恨锁 ⇒ 目标可能在远处正跑过来。
-    const ctx = harness(statusSystem, { secondaryCooldown: 8 }, { gate: false });
+    const ctx = harness(statusSystem, { secondaryCooldown: 8 }, { gate: false, lanes: ['secondary_fan'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -266,6 +299,15 @@ test('待触发：副轨扇形不再对着半张图外的锁定目标空放', ()
     assert.equal(sweeper.secondaryReadyAt, 16.5);
 });
 
+test('过渡兼容：工作树旧数据仍用 skill_params 承载副轨扇形，导表发布前不能停火', () => {
+    const sweeper = unit(2);
+    const state = snapshot([sweeper]);
+    const ctx = harness(new ZCStatusSystem(), { secondaryCooldown: 8 }, { gate: false, lanes: ['skill_params'] });
+    state.elapsedSeconds = 0;
+    ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
+    assert.equal(sweeper.secondaryReadyAt, 8, 'skill_params 行的 secondaryCooldown 仍要进 Secondary 车道');
+});
+
 // ────────────────────────────────────────────── 搜索半径压到普攻射程（只压不抬）
 
 test('多点打击：搜索半径封顶到普攻射程，比普攻近的保持原样', () => {
@@ -275,7 +317,7 @@ test('多点打击：搜索半径封顶到普攻射程，比普攻近的保持�
     //  镭射飞龙表值 1100 → 世界 330px；普攻射程 148.5px ⇒ 压到 148.5。
     const ctx = harness(statusSystem, {
         strikeCount: 3, strikeRadius: 1100, strikeCooldown: 12, strikeNearest: 1,
-    }, { attackReach: 148.5 });
+    }, { attackReach: 148.5, lanes: ['random_strike'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -289,7 +331,7 @@ test('多点打击：搜索半径封顶到普攻射程，比普攻近的保持�
     const nearState = snapshot([shooter]);
     const nearCtx = harness(statusSystem, {
         strikeCount: 3, strikeRadius: 252, strikeCooldown: 12,
-    }, { attackReach: 148.5 });
+    }, { attackReach: 148.5, lanes: ['random_strike'] });
     nearState.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(nearState, 0.05, nearCtx.value);
     nearState.elapsedSeconds = 12;
@@ -298,13 +340,54 @@ test('多点打击：搜索半径封顶到普攻射程，比普攻近的保持�
     assert.ok(Math.abs(nearCtx.strikes[0].radius - 75.6) < 1e-9, '自身更小的搜索半径不该被放大');
 });
 
+test('追踪导弹拒放后错峰重试，成功时才推进冷却', () => {
+    const first = unit(1, { unitId: '68010', strikeReadyAt: 12 });
+    const second = unit(2, { unitId: '68010', strikeReadyAt: 12 });
+    const state = snapshot([first, second]);
+    const ctx = harness(new ZCStatusSystem(), {
+        strikeCount: 3, strikeRadius: 500, strikeCooldown: 12,
+    }, { lanes: ['random_strike'] });
+    const attempts: number[] = [];
+    let accepted = false;
+    const context: IHarness['value'] = {
+        ...ctx.value,
+        strike: (caster) => {
+            attempts.push(caster.id);
+            return accepted ? 1 : 0;
+        },
+    };
+
+    state.elapsedSeconds = 12;
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.deepEqual(attempts, [1, 2]);
+    assert.equal(first.strikeReadyAt, 12);
+    assert.equal(second.strikeReadyAt, 12);
+    assert.ok(first.strikeRetryAt > 12 && second.strikeRetryAt > first.strikeRetryAt);
+
+    accepted = true;
+    state.elapsedSeconds = (12 + first.strikeRetryAt) / 2;
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.deepEqual(attempts, [1, 2]);
+    state.elapsedSeconds = first.strikeRetryAt;
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.deepEqual(attempts, [1, 2, 1]);
+    assert.equal(first.strikeRetryAt, undefined);
+    assert.equal(first.strikeReadyAt, state.elapsedSeconds + 12);
+
+    state.elapsedSeconds = second.strikeRetryAt;
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.deepEqual(attempts, [1, 2, 1, 2]);
+    assert.equal(second.strikeRetryAt, undefined);
+    assert.equal(second.strikeReadyAt, state.elapsedSeconds + 12);
+});
+
 test('多点打击（按累计次数）：次数攒够但身边没人 ⇒ 待触发，不许记次数，进范围立刻补', () => {
     const statusSystem = new ZCStatusSystem();
     const shooter = unit(1, { completedAttackCount: 6 });
     const state = snapshot([shooter]);
     const ctx = harness(statusSystem, {
         strikeCount: 2, strikeRadius: 500, strikeEvery: 3,
-    }, { gate: false });
+    }, { gate: false, lanes: ['random_strike'] });
 
     //  首步只把基线对齐到当前累计次数（`strikeFiredCount` 缺省 ⇒ 记一次就走）。
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -329,7 +412,7 @@ test('移形换影：压到普攻射程后，只闪射程内的敌人，射程�
     //  表值 600 → 世界 180px；封顶 148.5 ⇒ 170px 的敌人不参与挑选，100px 的参与。
     const ctx = harness(statusSystem, {
         blinkCooldown: 12, blinkSearchRadius: 600, blinkDamageRate: 1.2,
-    }, { attackReach: 148.5 });
+    }, { attackReach: 148.5, lanes: ['blink_strike'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -355,7 +438,7 @@ test('自身增益不受闸门影响：范围内没人也照放（被远程风�
     const state = snapshot([healer]);
     const ctx = harness(statusSystem, {
         selfCastCooldown: 10, selfCastSeconds: 2, selfCastDamagePct: 20,
-    }, { gate: false });
+    }, { gate: false, lanes: ['self_cast'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -376,7 +459,7 @@ test('被动 / 连发 / 低血护体不受闸门影响：它们不是「释放�
     const state = snapshot([guard, shooter]);
     const ctx = harness(statusSystem, {
         lowHpThreshold: 0.6, lowHpReducePct: 20, lowHpSeconds: 10, lowHpCooldown: 0,
-    }, { gate: false });
+    }, { gate: false, lanes: ['low_hp_guard', 'burst_aura'] });
 
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
     assert.equal(guard.lowHpGuardFiredAt, 0, '低血护体照常触发');
@@ -446,7 +529,7 @@ test('auraTriggerRange：最近目标还在 350 表值 px 之外 ⇒ 待触发�
     const ctx = harness(statusSystem, {
         auraCooldown: 12, auraSeconds: 3, auraRadius: 50, auraDamageRate: 1,
         auraForward: 300, auraTriggerRange: 350,
-    }, { gate: true, nearest: 200 });
+    }, { gate: true, nearest: 200, lanes: ['self_aura'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);
@@ -472,7 +555,7 @@ test('不配 auraTriggerRange ⇒ 只走普攻射程闸门（既有技能逐字�
     const state = snapshot([caster]);
     const ctx = harness(statusSystem, {
         auraCooldown: 5, auraSeconds: 3, auraRadius: 200, auraDamageRate: 1,
-    }, { gate: true, nearest: 9999 });
+    }, { gate: true, nearest: 9999, lanes: ['self_aura'] });
 
     state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);

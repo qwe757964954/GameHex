@@ -189,7 +189,12 @@ test('光环开出来就把「体型 + 反弹」挂上，6 秒同一条状态', 
     const context = {
         statusSystem,
         runtimeOf: (target: ZCUnitState) => (target.owner === 'player' ? runtimeDefinition : undefined),
-        castSelfAura: () => { casts += 1; return true; },
+        cast: (key) => {
+            if (key === 'self_aura') {
+                casts += 1; return true;
+            }
+            return false;
+        },
         unitPosition: (target: ZCUnitState) => ({ x: target.freeX, y: target.freeY }),
         distanceScale: 0.3,
         inAttackRange: () => true,

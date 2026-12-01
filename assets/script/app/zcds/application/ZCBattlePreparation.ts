@@ -1,20 +1,20 @@
-import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
-import type { IControllerContext, IControllerResources } from '../../../framework/controller/ControllerBase';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
-import { MAP_DIRECTORY } from '../ZCGame';
-import type { ZCGame } from '../ZCGame';
-import type { ICmdGoodsLike } from '../../common/RewardEntries';
 import { CARD_LEVEL_UP_TABLE } from '../../../core/config/TableNames';
+import type { IControllerContext, IControllerResources } from '../../../framework/controller/ControllerBase';
 import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
-import { ZCGameLoader } from './ZCGameLoader';
+import type { ICmdGoodsLike } from '../../common/RewardEntries';
+import { createTerritorySaveStore } from '../../territory/application/TerritorySaveStoreAdapter';
+import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
+import type { ZCGame } from '../ZCGame';
+import { MAP_DIRECTORY } from '../ZCGame';
 import {
     ZCBattleController,
     type IZCBattleSessionInput,
 } from './ZCBattleController';
-import type { ZCGameEntryParams } from './ZCGameEntry';
-import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 import { buildZCBattleEntry, resolveZCBattlePlayerCount } from './ZCBattleEntryBuilder';
-import { createTerritorySaveStore } from '../../territory/application/TerritorySaveStoreAdapter';
+import type { ZCGameEntryParams } from './ZCGameEntry';
+import { ZCGameLoader } from './ZCGameLoader';
+import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 
 async function prepareBattleResources(
     scope: ResourceScope,
@@ -22,9 +22,11 @@ async function prepareBattleResources(
     resources: IControllerResources,
     _caller: object,
 ): Promise<IZCGamePreparedResources> {
-    const loader = new ZCGameLoader(resources, MAP_DIRECTORY, Math.random, resolveZCBattlePlayerCount(entry));
     const battle = entry ? entry.battle : undefined;
     const extraCards = entry && entry.pve ? entry.pve.waves.map(wave => wave.pvpCardId) : undefined;
+    // 会话允许不带入口参数启动（`IZCBattleSessionInput.params` 可缺省），缺省时沿用本地人数口径。
+    const playerCount = entry ? resolveZCBattlePlayerCount(entry) : undefined;
+    const loader = new ZCGameLoader(resources, MAP_DIRECTORY, Math.random, playerCount);
     const [prepared, cardLevels] = await Promise.all([
         loader.prepare(scope, battle, extraCards),
         resources.configs.getTable(CARD_LEVEL_UP_TABLE).then(buildCardLevelUpTable).catch((error: unknown) => {

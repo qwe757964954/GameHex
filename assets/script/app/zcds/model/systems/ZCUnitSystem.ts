@@ -1,22 +1,22 @@
-import type { IZCModelServices } from './ZCModelServices';
-import { findCatalogCard, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
-import type { IZCPendingSummon, ZCCombatTarget, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCCombatSystem } from './ZCCombatSystem';
-import { ZC_PORTAL_FLIGHT_SECONDS } from '../ZCBattlePresentationQueue';
-import type { IZCDashStep } from './ZCMovementSystem';
-import type { IZCDashHit } from './ZCUnitTargeting';
 import {
     HEX_GRID_LOGICAL_COLUMN_STEP,
     HEX_GRID_LOGICAL_ROW_STEP,
     HEX_GRID_VIEW_COLUMN_SPACING,
     HEX_GRID_VIEW_ROW_SPACING,
 } from '../../../../core/hex/HexGridLayout';
-import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
+import { skillCastLog, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
+import { ZC_PORTAL_FLIGHT_SECONDS } from '../ZCBattlePresentationQueue';
+import { findCatalogCard, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import { ZC_EFFECT_PATHS } from '../ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from '../ZCEffectTuning';
+import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
+import type { IZCPendingSummon, ZCCombatTarget, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCSkillRuntimeDefinition } from '../ZCSkillRuntime';
-import { skillCastLog, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
+import { ZCCombatSystem } from './ZCCombatSystem';
+import type { IZCModelServices } from './ZCModelServices';
+import type { IZCDashStep } from './ZCMovementSystem';
+import type { IZCDashHit } from './ZCUnitTargeting';
 
 export interface IZCUnitTargeting {
     acquire(unit: ZCUnitState): void;
@@ -515,8 +515,6 @@ export interface IZCSummonContext {
     readonly state: ZCSnapshot;
     readonly rules: Readonly<ZCRuntimeRules>;
     readonly cards: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCDeckCard>>>;
-    readonly skillRuntime: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCSkillRuntimeDefinition>>>;
-    readonly neutralSkillRuntime: ReadonlyMap<string, ZCSkillRuntimeDefinition>;
     readonly unitsById: ReadonlyMap<number, ZCUnitState>;
     random(): number;
     unitPosition(unit: ZCUnitState): { readonly x: number; readonly y: number };
@@ -540,11 +538,10 @@ export class ZCSummonSystem {
      * 召出 `master` 的随从：按主技能行读 `summonCount` / `summonHpInherit` / `summonAttackInherit` 等。
      * 返回 `true` = 至少召出一个（含排队中），调用方才消费 CD / 累计次数。
      */
-    static summonUnits(master: ZCUnitState, context: IZCSummonContext): boolean {
+    static summonUnits(master: ZCUnitState, context: IZCSummonContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const state = context.state;
         const definition = context.effectiveDefinition(master);
-        const runtime = (master.neutralReinforcement ? context.neutralSkillRuntime : context.skillRuntime[master.owner])
-            .get(`${master.unitId}:${definition.attackProfile.skillId}`);
         const params = runtime?.parameters;
         const count = Math.max(0, Math.round(params?.summonCount ?? 0));
         const hpInherit = Math.max(0, params?.summonHpInherit ?? 0);

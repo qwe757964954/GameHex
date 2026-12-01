@@ -248,20 +248,20 @@ test('missing unit art is scoped to its real view, deduplicated and ignored afte
     h.view.applyUnitPrefab = (...args) => applied.push(args);
     const definition = h.entry.matchConfig.units.find(unit => unit.prefabPath);
     assert.ok(definition);
-    const intent = { unitId: definition.unitId };
+    const unitId = definition.unitId;
     try {
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, intent, {});
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, { unitId: 'unknown-unit' }, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, {});
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, 'unknown-unit', h.view);
         await flush();
         assert.equal(loads.length, 0);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, intent, h.view);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, intent, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
         assert.deepEqual(loads, [definition.prefabPath]);
         h.dispose();
         pending.resolve({});
         await flush();
         assert.deepEqual(applied, []);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, intent, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
         assert.equal(loads.length, 1);
     } finally { h.dispose(); }
 });
@@ -294,11 +294,11 @@ test('successful unit art is published once and failed requests allow a later re
     h.view.applyUnitPrefab = (...args) => applied.push(args);
     const unitId = h.entry.matchConfig.units.find(unit => unit.prefabPath).unitId;
     try {
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, { unitId }, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
         await flush();
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, { unitId }, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
         await flush();
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, { unitId }, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
         assert.equal(attempts, 2);
         assert.deepEqual(applied, [[unitId, prefab]]);
     } finally { h.dispose(); }
@@ -315,15 +315,15 @@ test('effect art is loaded on demand, deduplicated per path and published to the
     h.view.applyEffectPrefab = (...args) => applied.push(args);
     try {
         // 别的视图发的请求不能落进来（同一个 EventMgr 里可能同时有多局）。
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, { path }, {});
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, {});
         // 弹幕：同一路径同一帧发多次，只加载一次。
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, { path }, h.view);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, { path }, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, h.view);
         await flush();
         assert.deepEqual(loads, [path]);
         assert.deepEqual(applied, [[path, prefab]]);
         // 到货之后再问不会重复加载。
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, { path }, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, h.view);
         await flush();
         assert.deepEqual(loads, [path]);
     } finally { h.dispose(); }

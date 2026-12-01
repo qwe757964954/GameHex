@@ -550,10 +550,14 @@ test('unit_cap 不再写中文「兵力」：按配置站N 个中立待机兵，
     assert.equal(view.iconLabel.enabled, false, '有骨骼时不该再显示文字');
     assert.equal(view.iconLabel.string, '', `不该写中文兜底，实际 "${view.iconLabel.string}"`);
 
-    // ④ 缩到格内：豌豆射手骨架 canvas 916.29 高，按格内目标高度 48.6 归一。
-    const factor = 48.6 / 916.29;
+    // ④ 与战场卡牌默认体型同源（2026-11-30 第 78 批，替换旧的「格内目标高度 48.6」口径）：
+    //   `69.4 / canvas 高 × prefabSize`。这里没传 prefabSize ⇒ 按 1，等价于「表里配 1 的兵」。
+    const target = load('./ZCUnitView').ZC_SPINE_CANVAS_TARGET_HEIGHT;
+    const factor = target / 916.29;
     assert.ok(Math.abs(nodes[0].scale.x - factor) < 1e-9, `缩放应按 canvas 高归一，实际 ${nodes[0].scale.x}`);
     assert.equal(nodes[0].scale.y, nodes[0].scale.x, '等比：两轴同值');
+    // 反向判据：旧口径 48.6 必须彻底消失，不然「站在资源点上小一圈」会再回来。
+    assert.ok(Math.abs(nodes[0].scale.x - 48.6 / 916.29) > 1e-6, '不能退回旧的格内目标高度口径');
 
     // ⑤ 并排且都在格内：偏移以格心对称，间距 16 ⇒ 三个占 [-16, 0, 16]。
     // ⚠️ 逐项断言而不是 deepEqual：桩对象来自 `runInNewContext` 的另一个 realm，

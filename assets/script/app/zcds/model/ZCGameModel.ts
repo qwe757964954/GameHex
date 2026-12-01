@@ -75,7 +75,7 @@ import {
 import { ZCGroundZoneSystem, type IZCGroundZoneContext } from './systems/ZCGroundZoneSystem';
 import { ZCLegacyCombatSystem, type IZCLegacyCombatContext } from './systems/ZCLegacyCombatSystem';
 import { ZCOutcomeSystem, type IZCOutcomeContext } from './systems/ZCOutcomeSystem';
-import { ZCSkillTriggerSystem, type IZCSkillTriggerContext } from './systems/ZCSkillTriggerSystem';
+import { ZCSkillTriggerSystem, type IZCSkillCastArgs, type IZCSkillTriggerContext, type ZCSkillCastKey } from './systems/ZCSkillTriggerSystem';
 import { ZCStatusResolutionSystem, type IZCStatusResolutionContext } from './systems/ZCStatusResolutionSystem';
 import type { ZCTargetingContext } from './systems/ZCTargetingSystem';
 import {
@@ -942,46 +942,7 @@ export class ZCGameModel {
             runtimeOf: (unit) => (unit.neutralReinforcement ? this.neutralSkillRuntime : this.skillRuntime[unit.owner])
                 .get(`${unit.unitId}:${this.effectiveUnitDefinition(unit).attackProfile.skillId}`),
             fireBurst: (unit) => ZCAttackResolutionSystem.sendBurstShot(this.state, unit, this.attackResolutionContext),
-            //  ── 主动技车道：成功即通报（`castWithAnnounce` 的说明见方法注释）──
-            //  统一切口而不是在事件层猜：这些车道结算时套的是普攻行的 `skillId / name`，
-            //  事件里根本分不出「文明之火」和「科学家普攻」。
-            castSecondary: (unit) => ZCSkillResolutionSystem.castFanSkill(this.state, unit, this.attackResolutionContext),
-            castSelfAura: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit,
-                () => ZCSkillResolutionSystem.castSelfAura(this.state, unit, this.attackResolutionContext)),
-            castBolt: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.boltStrike, unit,
-                () => ZCSkillResolutionSystem.castBoltLine(this.state, unit, this.attackResolutionContext)),
-            castChainLightning: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.chainDamage, unit,
-                () => ZCSkillResolutionSystem.castChainLightning(this.state, unit, this.attackResolutionContext)),
-            castSummon: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.summonUnit, unit,
-                () => this.summonUnits(unit)),
-            castRoar: (unit) => ZCSkillResolutionSystem.castRoar(this.state, unit, this.attackResolutionContext),
-            castStorm: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.stormZone, unit,
-                () => ZCSkillResolutionSystem.castStorm(this.state, unit, this.attackResolutionContext)),
-            castRayBeam: (unit, vulnStatusId) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.rayBeam, unit,
-                () => ZCSkillResolutionSystem.castRayBeam(
-                    this.state, unit, this.attackResolutionContext, vulnStatusId)),
-            castFireZone: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.fireZone, unit,
-                () => ZCSkillResolutionSystem.castFireZone(this.state, unit, this.attackResolutionContext)),
-            castTrap: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.trapPlace, unit,
-                () => ZCSkillResolutionSystem.castTrap(this.state, unit, this.attackResolutionContext)),
-            castSplashShot: (unit, slowStatusId) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.splashShot, unit,
-                () => ZCSkillResolutionSystem.castSplashShot(
-                    this.state, unit, this.attackResolutionContext, slowStatusId)),
-            //  爆发/毒液共用一条车道，行为键按 lane 分开（名字索引也是按行为键存的）。
-            castBurstSkill: (unit, guardStatusId, lane) => this.castWithAnnounce(
-                lane === 'venom' ? ZC_EFFECT_BEHAVIOR_KEYS.burstAura : ZC_EFFECT_BEHAVIOR_KEYS.sporeBurst, unit,
-                () => ZCSkillResolutionSystem.castBurstSkill(
-                    this.state, unit, this.attackResolutionContext, guardStatusId, lane)),
-            castFanSweep: (unit, slowStatusId) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.fanSlow, unit,
-                () => ZCSkillResolutionSystem.castFanSweep(
-                    this.state, unit, this.attackResolutionContext, slowStatusId)),
-            castChargeDash: (unit, options) => this.dashWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.chargeShield, unit,
-                () => ZCSkillResolutionSystem.castChargeDash(
-                    this.state, unit, this.attackResolutionContext, options)),
-            castWindBolt: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.windBolt, unit,
-                () => ZCSkillResolutionSystem.castWindBolt(this.state, unit, this.attackResolutionContext)),
-            castBarrageShot: (unit) => this.castWithAnnounce(ZC_EFFECT_BEHAVIOR_KEYS.missileBarrage, unit,
-                () => ZCSkillResolutionSystem.castBarrageShot(this.state, unit, this.attackResolutionContext)),
+            cast: (key, unit, runtime, args) => this.castSkill(key, unit, runtime, args),
             // 冲锋定长位移边界校验，防止冲出可玩区域
             hexIdAt: (x, y) => this.geometry.hexIdAt(x, y),
             currentTarget: (unit) => this.unitTargeting.current(unit),
@@ -1020,8 +981,6 @@ export class ZCGameModel {
             },
             rules: this.rules,
             cards: this.cards,
-            skillRuntime: this.skillRuntime,
-            neutralSkillRuntime: this.neutralSkillRuntime,
             unitsById: this.units.byId,
             random: () => this.random(),
             unitPosition: (unit) => this.services.unitPosition(unit),
@@ -1411,24 +1370,64 @@ export class ZCGameModel {
         announceLog(`技能名索引就绪（${index.size} 条）| 本局橙卡：${lines.join('；') || '（无）'}`);
     }
 
-    /**
-     * 包一层车道回调：施法成功（返回 `true`，冲锋返回位移格数 `> 0`）才通报。
-     *
-     * 为什么要包在回调上而不是在各车道里各写一次：`ZCSkillTriggerSystem` 的 15 条车道
-     * 都是「`context.castXxx(...)` 返回真 ⇒ 消费 CD」，那是全工程唯一的「施法成功」信号；
-     * 在这里包一层，新增车道只要补一条包装，不必再去事件层猜。
-     */
-    private castWithAnnounce(behaviorKey: string, unit: ZCUnitState, cast: () => boolean): boolean {
-        const casted = cast();
-        if (casted) this.announceActiveCast(unit, behaviorKey);
+    /** 仅在结算成功后通报主动技能。 */
+    private castSkill(key: ZCSkillCastKey, unit: ZCUnitState,
+        runtime: ZCSkillRuntimeDefinition | undefined, args?: IZCSkillCastArgs): boolean {
+        const state = this.state;
+        const context = this.attackResolutionContext;
+        let casted: boolean;
+        switch (key) {
+        case 'secondary_fan':
+            return ZCSkillResolutionSystem.castFanSkill(state, unit, context, runtime);
+        case 'self_aura':
+            casted = ZCSkillResolutionSystem.castSelfAura(state, unit, context, runtime);
+            break;
+        case 'bolt_strike':
+            casted = ZCSkillResolutionSystem.castBoltLine(state, unit, context, runtime);
+            break;
+        case 'chain_damage':
+            casted = ZCSkillResolutionSystem.castChainLightning(state, unit, context, runtime);
+            break;
+        case 'summon_unit':
+            casted = ZCSummonSystem.summonUnits(unit, this.summonContext, runtime);
+            break;
+        case 'roar':
+            return ZCSkillResolutionSystem.castRoar(state, unit, context, runtime);
+        case 'storm_zone':
+            casted = ZCSkillResolutionSystem.castStorm(state, unit, context, runtime);
+            break;
+        case 'ray_beam':
+            casted = ZCSkillResolutionSystem.castRayBeam(state, unit, context, runtime, args?.statusId);
+            break;
+        case 'fire_zone':
+            casted = ZCSkillResolutionSystem.castFireZone(state, unit, context, runtime);
+            break;
+        case 'trap_place':
+            casted = ZCSkillResolutionSystem.castTrap(state, unit, context, runtime);
+            break;
+        case 'splash_shot':
+            casted = ZCSkillResolutionSystem.castSplashShot(state, unit, context, runtime, args?.statusId);
+            break;
+        case 'wind_bolt':
+            casted = ZCSkillResolutionSystem.castWindBolt(state, unit, context, runtime);
+            break;
+        case 'missile_barrage':
+            casted = ZCSkillResolutionSystem.castBarrageShot(state, unit, context, runtime);
+            break;
+        case 'burst_aura':
+        case 'spore_burst':
+            casted = ZCSkillResolutionSystem.castBurstSkill(
+                state, unit, context, runtime, args?.statusId, key === 'burst_aura' ? 'venom' : 'burst');
+            break;
+        case 'fan_slow':
+            casted = ZCSkillResolutionSystem.castFanSweep(state, unit, context, runtime, args?.statusId);
+            break;
+        case 'charge_shield':
+            casted = !!args?.dash && ZCSkillResolutionSystem.castChargeDash(state, unit, context, args.dash) > 0;
+            break;
+        }
+        if (casted) this.announceActiveCast(unit, key);
         return casted;
-    }
-
-    /** 冲锋那条车道返回的是位移格数（0 = 没冲），口径同上。*/
-    private dashWithAnnounce(behaviorKey: string, unit: ZCUnitState, dash: () => number): number {
-        const moved = dash();
-        if (moved > 0) this.announceActiveCast(unit, behaviorKey);
-        return moved;
     }
 
     /** UI/调试读取本局最终属性；基础目录仍可用 definitionForUnit 查询。*/
@@ -2886,40 +2885,6 @@ export class ZCGameModel {
         // 同上：单位出生不是协议里的「操作」（这里原本误报成 op=1=翻格，params 也不是格子 id）。
         this.state.nextUnitId += 1;
         return unit;
-    }
-
-    /**
-     * 召唤（`summon_unit`，2026-11-18 第 17 批 舞王 103103「舞王召唤」）。
-     *
-     * 设计口径（K/L/M + N 列）：召唤 4 个舞伴，继承本体 80/90/100% 生命与 60/70/80% 攻击，
-     * 持续 6/7/8 秒；**跟随本体移动**（四个固定阵位，按本体朝向镜像）、**主动攻击最近的敌人**；
-     * 只做普攻与被动，**不计入单位上限**，到期一起消失。
-     *
-     * 三条实现取舍，写清楚免得下一个人改回去：
-     *  · **复制本体而不是造新兵种**：舞伴的 `unitId` / `cardId` 直接沿用本体 ⇒ 模型、动作、
-     *    构筑加成全都天然一致，也不用为「舞伴僵尸」新开一张卡。半透明是视图按
-     *    `summonAlpha` 叠的，不是另做一套美术。
-     *  · **不计入上限**靠 `spawnUnit(..., ignoreUnitCap = true)`：这是拆城 Boss 用的同一条
-     *    既有通道，不是新开口子。
-     *  · **继承值写进 `inheritedStats`** 而不是直接改 `definition`：`effectiveDefinition`
-     *    每帧从缓存折算，只有落在单位身上才不会被下一次刷新冲掉。
-     *
-     * 两条触发共用本方法（2026-11-19 第 26 批把 101404 的「一人成军」口径补全）：
-     *  · 冷却制 `summonCooldown`（103103 舞王）—— 跟随、到期一起散；
-     *  · 累计普攻 `summonEvery`（101404 分裂菇）—— `summonIndependent` 独立分身：
-     *    自己寻路追人、本体阵亡不散（只等血量归零）、不占 `unitCapPerSide` 名额、
-     *    场上同兵种最多 `summonMaxAlive` 只、超限整批**不释放**（不消费累计次数）。
-     *
-     * 2026-11-20 第 33 批给独立分身加了生成表现：**不在这里当拍出生**，而是压进
-     * `state.pendingSummons`（第 i 只 `i × 0.1s` 播「分裂菇_生成分身」、再过 0.32s 才
-     * `spawnUnit`，见 `flushPendingSummons`）。跟随型舞王仍走原来的当拍出生 ——
-     * 它要钉在本体的阵位上，晚 0.32s 出场只会让「四个舞伴围着本体」这个语义错位。
-     * 因此本方法的返回值含义是「**这次释放成立**」（已排队也算），不只是「当场生出了几个」。
-     *
-     * 返回 `true` = 至少召出一个（含排队中），调用方才消费 CD / 累计次数。
-     */
-    private summonUnits(master: ZCUnitState): boolean {
-        return ZCSummonSystem.summonUnits(master, this.summonContext);
     }
 
     private flushPendingSummons(): void {

@@ -25,7 +25,9 @@ test('pooled server row resets its frame, mark, status text and dot for each ser
         return {};
     } });
     const row = new exports.ServerSelectItem();
-    Object.assign(row, { node: {}, background: {}, statusDot: {}, selectedMark: {}, nameLabel: {}, statusLabel: {},
+    const nameNode = { position: { x: -205 }, y: 0, setPosition(_x: number, y: number) { this.y = y; } };
+    Object.assign(row, { node: {}, background: {}, statusDot: {}, selectedMark: {}, nameLabel: { string: '', node: nameNode },
+        statusLabel: {}, recentLabel: { node: { active: false } }, button: { interactable: true },
         normalFrame: {}, selectedFrame: {}, disabledFrame: {} });
     for (const [status, selected, frame, mark, text, rgb] of [
         [ServerStatus.Recommend, true, row.selectedFrame, true, '流畅', [132, 220, 67]],
@@ -34,12 +36,22 @@ test('pooled server row resets its frame, mark, status text and dot for each ser
         [ServerStatus.New, false, row.normalFrame, false, '新服', [248, 205, 78]],
         [ServerStatus.Recommend, false, row.normalFrame, false, '流畅', [132, 220, 67]],
     ] as const) {
-        row.initialize({ serverId: '3', name: '测试服', status }, selected, {});
+        row.initialize({ serverId: '3', name: '测试服', status }, selected, null, {});
         assert.equal(row.background.spriteFrame, frame);
         assert.equal(row.selectedMark.active, mark);
         assert.equal(row.statusLabel.string, text);
         assert.equal(row.nameLabel.string, '测试服');
+        assert.equal(row.button.interactable, status !== ServerStatus.Maintenance);
         assert.deepEqual([row.statusDot.color.r, row.statusDot.color.g, row.statusDot.color.b], rgb);
         assert.equal(row.statusLabel.color, row.statusDot.color);
     }
+
+    // 上次登录：名字上移给标签让位；维护中的服不带标记（本来也不可点）
+    row.initialize({ serverId: '3', name: '测试服', status: ServerStatus.Recommend }, false, 3, {});
+    assert.equal(row.recentLabel.node.active, true);
+    assert.equal(nameNode.y, 12);
+    row.initialize({ serverId: '4', name: '维护服', status: ServerStatus.Maintenance }, false, 4, {});
+    assert.equal(row.recentLabel.node.active, false);
+    assert.equal(nameNode.y, 0);
+    assert.equal(row.button.interactable, false);
 });

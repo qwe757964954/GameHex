@@ -1,4 +1,6 @@
-import { createControllerResources } from './helpers/controller-context';
+import { createControllerContext, createControllerResources } from './helpers/controller-context';
+import { loadBattlePreparation } from './helpers/battle-composition';
+import type { ZCBattleStart, ZCBattleUnit } from '../assets/script/app/battle/BattleStartModel';
 import { resolveZCBattlePlayerCount, buildZCBattleReturnParams } from '../assets/script/app/zcds/application/ZCBattleEntryBuilder';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { componentControllerModule } from './helpers/controller-context';
@@ -134,12 +136,44 @@ test('SLG 结算返回世界页，领地返回单次章节与格子焦点', () =
     assert.equal(buildZCBattleReturnParams({ pveContext: null }), undefined);
 });
 
-test('SLG 预加载按服务端参战人数挑选地图，缺失战斗或非法人数拒绝进入本地假局', () => {
-    for (const count of [2, 3, 4]) {
-        assert.equal(resolveZCBattlePlayerCount({ slgBattleType: 1004, battle: { units: Array.from({ length: count }, () => ({})) } } as Parameters<typeof resolveZCBattlePlayerCount>[0]), count);
-    }
-    assert.throws(() => resolveZCBattlePlayerCount({ slgBattleType: 1004 }), /SLG/);
+/** 成功开战回包：参战单元数就是本局实际人数（`CmdStartBattleRspMsg.unitInfos`）。*/
+function slgBattleStart(count: number): ZCBattleStart {
+    return {
+        battleId: 'battle-1004', seed: '7', version: 'v1',
+        units: Array.from({ length: count }, (_, index): ZCBattleUnit => ({
+            campId: index + 1, unitId: 9000 + index, roleId: index === 0 ? 'self' : `rival-${index}`,
+            serverId: 1, name: index === 0 ? '本机' : `对手${index}`, power: 1000,
+            avatarId: '', headFrameId: '', gradeId: 1, gradeScore: 0, heroIds: [],
+            artifactId: 0, artifactLevel: 0, buffs: [],
+        })),
+    };
+}
+
+/** 走真实会话准备：开战回包 → 人数 → 交给地图加载器；拿不到有效人数时本局准备失败。*/
+async function slgPreparedPlayerCount(count: number): Promise<2 | 3 | 4 | undefined> {
+    const counts: (2 | 3 | 4 | undefined)[] = [];
+    const preparation = loadBattlePreparation({
+        '../ZCGame': { MAP_DIRECTORY: 'config/maps' },
+        './ZCBattleEntryBuilder': { buildZCBattleEntry() {}, resolveZCBattlePlayerCount },
+        './ZCGameLoader': { ZCGameLoader: class {
+            constructor(_resources: unknown, _directory: string, _random: () => number, playerCount?: 2 | 3 | 4) {
+                counts.push(playerCount);
+            }
+            async prepare() { return {}; }
+        } },
+        '../../territory/application/TerritorySaveStoreAdapter': { createTerritorySaveStore() {} },
+    });
+    const session = preparation.createZCBattleSession(createControllerContext(), {
+        owner: new ResourceScope('slg-player-count'),
+        battle: Promise.resolve(slgBattleStart(count)),
+        params: { slgBattleType: 1004, selfRoleId: 'self' },
+    }) as { ready: Promise<unknown>; dispose(): void };
+    try { await session.ready; return counts[0]; } finally { session.dispose(); }
+}
+
+test('SLG 选图人数取成功开战回包的参战单元数，缺人数不进本地局', async () => {
+    for (const count of [2, 3, 4]) assert.equal(await slgPreparedPlayerCount(count), count, `回包 ${count} 个单元`);
     for (const count of [0, 1, 5]) {
-        assert.throws(() => resolveZCBattlePlayerCount({ slgBattleType: 1004, battle: { units: Array(count).fill({}) } } as Parameters<typeof resolveZCBattlePlayerCount>[0]), /SLG/);
+        await assert.rejects(slgPreparedPlayerCount(count), /SLG 开战数据缺少有效参战人数/, `回包 ${count} 个单元`);
     }
 });

@@ -84,11 +84,15 @@ export class LoginController extends ControllerBase {
         }
     }
     private openServers(): void {
-        if (this.options.service.servers_.length === 0) return;
+        if (this.options.service.servers_.length === 0) {
+            this.tip('暂无可选服务器，请稍后重试');
+            return;
+        }
         this.emitOutput({
             kind: 'openServers',
             servers: this.options.service.servers_,
             selectedServerId: this.options.service.selectedServerId_,
+            recentServerId: this.options.service.recentServerId_,
         });
     }
     /** 校验协议勾选，未勾选时弹提示并返回 false */

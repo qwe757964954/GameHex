@@ -48,6 +48,7 @@ export class LoginComposition extends ControllerBase {
             this.own(() => controller.dispose());
             this.own(() => this.closeServers());
             this.listen(LoginUiEvent.Output, this.onLoginOutput);
+            this.listen(LoginUiEvent.ServerClosed, this.onServerClosed);
             node.setPosition(Vec3.ZERO);
             node.setParent(this.host);
             void controller.start();
@@ -92,6 +93,7 @@ export class LoginComposition extends ControllerBase {
                         owner: this.page,
                         servers: output.servers,
                         selectedServerId: output.selectedServerId,
+                        recentServerId: output.recentServerId ?? null,
                     });
                 }
                 return;
@@ -107,10 +109,15 @@ export class LoginComposition extends ControllerBase {
         if (!this.serverScope || this.serverScope.disposed) {
             this.serverScope = new ResourceScope('login-servers');
         }
+        // 选服弹窗自带标题，先收起登录卡标题，避免顶部叠成两层。
+        this.page?.setTitleVisible(false);
         void ServerSelectPanel.open({
             scope: this.serverScope,
             userData: content,
+        }).then(panel => {
+            if (!panel && !this.isDisposed) this.page?.setTitleVisible(true);
         }).catch(error => {
+            this.page?.setTitleVisible(true);
             if (!this.isDisposed) FW.showTip(error instanceof Error ? error.message : String(error));
         });
     }
@@ -118,6 +125,11 @@ export class LoginComposition extends ControllerBase {
         const scope = this.serverScope;
         this.serverScope = null;
         scope?.dispose();
+        this.page?.setTitleVisible(true);
+    }
+    /** 弹窗被关闭按钮/空白点击关掉时没有走 closeServers，在这里恢复登录标题。 */
+    private onServerClosed(): void {
+        this.page?.setTitleVisible(true);
     }
     private async loadVersion(): Promise<VersionConfig> {
         try {
@@ -148,6 +160,7 @@ function createLoginService(root: LoginRoot): ILoginService {
         get servers_() { return root.servers_; },
         get selectedServerId_() { return root.selectedServerId_; },
         get recentServerIds_() { return root.recentServerIds_; },
+        get recentServerId_() { return root.recentServerId_; },
         get protocolReady_() { return root.protocolReady_; },
         get hasSavedSession_() { return root.hasSavedSession_; },
         // 命令转发：方法简写在调用时仍是 root.xxx(...) 成员调用，this 不丢；login/loginWithPlatform 在此注入网络实例，业务根保持按次借用

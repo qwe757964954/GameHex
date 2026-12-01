@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ZCAttackResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
@@ -252,7 +253,7 @@ test('P1-1: castRayBeam, castStorm, and castFireZone set floatTextKind and apply
         } as any,
     });
 
-    ZCSkillResolutionSystem.castRayBeam(state, source, context);
+    ZCSkillResolutionSystem.castRayBeam(state, source, context, skillRuntimeForTest(source, context));
     assert.equal(state.groundZones.length, 1);
     assert.equal(state.groundZones[0].floatTextKind, 'restraint', 'warrior vs mage should produce restraint floatTextKind');
 });

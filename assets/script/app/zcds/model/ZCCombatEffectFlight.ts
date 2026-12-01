@@ -2,8 +2,8 @@ import type { ZCUnitId } from './ZCCombatCatalog';
 import { ZCCombatEventType } from './ZCCombatCatalog';
 import type { IZCEffectFlight, IZCEffectMissileSpec } from './ZCEffectCatalog';
 import {
-    zcEffectFadeSecondsOf,
     zcEffectFacingOffsetOf,
+    zcEffectFadeSecondsOf,
     zcEffectFlightOf,
     zcEffectMissileOf,
     zcEffectMissilePaths,

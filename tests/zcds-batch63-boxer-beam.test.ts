@@ -18,6 +18,7 @@
  *  ③ 零外溢：另外三条副轨（30832 / 30850 / 30856）两样都不带；
  *  ④ 视图侧：屏幕空间 atan2 + 素材左端留白前推 + `aimAt` 时不许被 heading 覆盖。
  */
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -155,7 +156,7 @@ test('② 能量光束事件：lift = 44 × prefabSize、aimAt = 目标、angleD
         skillId: 30852, name: '能量光束', effectPrefabPath: ZC_EFFECT_PATHS.laserAttack,
     });
     const state = fanState([caster, enemy]);
-    assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never), true);
+    assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never, skillRuntimeForTest(caster, context as never)), true);
     assert.equal(state.combatEvents.length, 1);
     const event = state.combatEvents[0] as Record<string, unknown>;
 
@@ -183,7 +184,7 @@ test('② 判定一个字节没动：扇形半径 / 半角 / 命中集合与改�
             skillId: 30852, name: '能量光束', effectPrefabPath: prefabPath,
         });
         const state = fanState([caster, front, diagonal, sideways]);
-        assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never), true);
+        assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never, skillRuntimeForTest(caster, context as never)), true);
         return { hits: [...hits].sort((a, b) => a - b), radius: (state.combatEvents[0] as Record<string, unknown>).radius };
     };
     const withBeam = build(ZC_EFFECT_PATHS.laserAttack);
@@ -208,7 +209,7 @@ test('③ 30832 / 30850 / 30856 三条副轨不带 lift / aimAt（逐帧不变�
             skillId: other.skillId, name: other.name, effectPrefabPath: other.prefab,
         });
         const state = fanState([caster, enemy]);
-        assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never), true);
+        assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never, skillRuntimeForTest(caster, context as never)), true);
         const event = state.combatEvents[0] as Record<string, unknown>;
         assert.equal(event.visualLiftPx, undefined, `${other.skillId} 不许被抬起来`);
         assert.equal(event.aimAtX, undefined, `${other.skillId} 不许被瞄准点接管`);

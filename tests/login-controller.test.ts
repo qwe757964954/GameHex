@@ -9,12 +9,13 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function deferred<T>() { let resolve: (value: T) => void = () => {}; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 function fixture(agreementStorage = { value: false }) {
     const owner = {}, outputOwner = {}, states: ILoginViewState[] = [], tips: string[] = [], routes: unknown[] = [];
+    const openOutputs: LoginOutput[] = [];
     const timers = new Set<() => void>();
     const credentials: unknown[] = [];
     let logins = 0, registrations = 0, disposed = 0, opened = 0, closed = 0, platformLogins = 0;
     const service = {
         servers_: [{ serverId: '1', name: '一区', status: 0, serverOpenTime: 1 }], selectedServerId_: 1,
-        recentServerIds_: [] as number[], protocolReady_: true, hasSavedSession_: false,
+        recentServerIds_: [] as number[], recentServerId_: 7, protocolReady_: true, hasSavedSession_: false,
         restoreAccount: () => ({ account: 'saved', password: '' }),
         restoreAgreement: () => agreementStorage.value,
         saveAgreement: (agreed: boolean) => { agreementStorage.value = agreed; },
@@ -37,7 +38,7 @@ function fixture(agreementStorage = { value: false }) {
             case 'restoreCredentials': credentials.push(output.value); return;
             case 'render': states.push(output.state); return;
             case 'tip': tips.push(output.message); return;
-            case 'openServers': opened++; return;
+            case 'openServers': opened++; openOutputs.push(output); return;
             case 'closeServers': closed++; return;
             case 'navigate': routes.push(output.params); return;
         }
@@ -48,7 +49,7 @@ function fixture(agreementStorage = { value: false }) {
         EventMgr.instance.offTarget(outputOwner);
     };
     const intent = (kind: 'login' | 'register' | 'servers' | 'select' | 'platform-login' | 'toggle-agreement' | 'toggle-password-visibility', extra = {}) => EventMgr.instance.emit(LoginUiEvent.Intent, { kind, account: 'testuser', password: 'secret123', ...extra });
-    return { controller, service, options, owner, states, tips, routes, timers, credentials, intent, get logins() { return logins; }, get registrations() { return registrations; }, get disposed() { return disposed; }, get opened() { return opened; }, get closed() { return closed; }, get platformLogins() { return platformLogins; } };
+    return { controller, service, options, owner, states, tips, routes, timers, credentials, intent, get logins() { return logins; }, get registrations() { return registrations; }, get disposed() { return disposed; }, get opened() { return opened; }, get openOutputs() { return openOutputs; }, get closed() { return closed; }, get platformLogins() { return platformLogins; } };
 }
 
 test('login initializes once and keeps successful login busy until delayed navigation', async () => {
@@ -96,6 +97,23 @@ test('server selection is validated centrally and registration failures restore 
         h.intent('toggle-agreement', { agreed: true });
         h.intent('register'); await tick();
         assert.ok(h.tips.includes('offline')); assert.equal(h.states[h.states.length - 1].busy, false);
+    } finally { h.controller.dispose(); }
+});
+
+test('server list opens with the recent server id and an empty list shows a tip instead of a blank panel', async () => {
+    const h = fixture();
+    try {
+        await h.controller.start();
+        h.intent('servers'); await tick();
+        assert.equal(h.opened, 1);
+        const output = h.openOutputs[0];
+        assert.equal(output.kind, 'openServers');
+        if (output.kind === 'openServers') assert.equal(output.recentServerId, 7);
+
+        h.service.servers_ = [];
+        h.intent('servers'); await tick();
+        assert.equal(h.opened, 1, '空列表不应打开空弹窗');
+        assert.ok(h.tips.includes('暂无可选服务器，请稍后重试'));
     } finally { h.controller.dispose(); }
 });
 

@@ -99,6 +99,24 @@ test('随包 protobuf 静态模块包含信封与角色登录协议，且不含�
     assert.doesNotMatch(code, /\beval\s*\(/, '代码段里不允许出现 eval(');
 });
 
+test('主角皮肤查询、选择和升星走实际注册的协议号', () => {
+    const codec = new ProtocolCodec();
+    const requestPairs = [
+        ['CmdLeadInfoReqMsg', {}],
+        ['CmdLeadSelectSkinReqMsg', { leadId: 1001, skinId: 80006 }],
+        ['CmdLeadSkinAddStarReqMsg', { skinId: 80006 }],
+    ] as const;
+    const envelope = protobufRoot.com.cca.core.network.cmd.ClientCmdData;
+    for (const [name, payload] of requestPairs) {
+        assert.equal(envelope.decode(codec.encodeRequest(name, payload, 7)).messageId, codec.getMessageId(name));
+    }
+    const skin = protobufRoot.com.xkhy.tafang.cmd.CmdLeadSkinStar;
+    assert.equal(skin.decode(skin.encode({ skinId: 80006, star: 5, overflow: 2 }).finish()).overflow, 2);
+    const tower = protobufRoot.com.xkhy.tafang.cmd.CmdTowerDefence;
+    const info = tower.decode(tower.encode({ id: 69001, level: 60, battle: 2, curQuality: 3 }).finish());
+    assert.deepEqual([info.id, info.level, info.battle, info.curQuality], [69001, 60, 2, 3]);
+});
+
 test('静态模块的协议覆盖不低于 config/protoCompiled.json（防生成产物过期）', () => {
     const schema = JSON.parse(readFileSync(assetPath('config/protoCompiled.json'), 'utf8'));
     const jsonCmd = schema.nested.com.nested.xkhy.nested.tafang.nested.cmd;

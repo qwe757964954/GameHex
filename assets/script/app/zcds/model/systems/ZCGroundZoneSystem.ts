@@ -1,11 +1,11 @@
-import type { ZCFloatText, ZCGroundZoneState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import type { ZCStatusApplyOptions, ZCStatusSystemSnapshot } from '../ZCStatusEffect';
 import { zcEffectDurationOf } from '../ZCEffectCatalog';
+import type { ZCFloatText, ZCGroundZoneState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletFlyArcPx, zcBulletFlySecondsFor, zcBulletRainFieldsAt,
     zcBulletRainImpactAt, zcBulletRainStyleOf,
 } from '../ZCProjectileDropCurve';
+import type { ZCStatusApplyOptions, ZCStatusSystemSnapshot } from '../ZCStatusEffect';
 import type { IZCModelServices } from './ZCModelServices';
 
 /** 判定形状只关心这几列，抽出签名好测。*/

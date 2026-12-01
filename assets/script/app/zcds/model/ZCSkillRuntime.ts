@@ -1,3 +1,4 @@
+import { ZC_SKILL_BEHAVIORS } from './ZCSkillBehaviors';
 import type { ZCSkillBinding, ZCSkillStateMode, ZCTypedModifier } from './ZCStatSchema';
 
 /**
@@ -26,6 +27,12 @@ export interface ZCSkillRuntimeDefinition {
      * 开局常驻状态配置（passive_status），在单位出生时施加给自身且不随攻击命中触发。
     */
     passiveStatusId?: string;
+    /**
+     * 并入本袋的全部 behaviorKey。同一 `${unitId}:${pvpSkillId}` 袋会并进同一单位的多条技能链
+     * （被动参数行 + 各主动技），触发系统按它汇总车道位，不再按参数键前缀反推。
+     * 缺省 = 只有 `behaviorKey` 一条（旧构造点与测试夹具）。
+    */
+    behaviorKeys?: readonly string[];
 }
 
 /**
@@ -45,53 +52,8 @@ export interface ZCSkillRuntimePlanLike {
 }
 
 
-interface IZCSkillBehaviorEntry {
-    readonly key: string;
-    readonly stateMode: ZCSkillStateMode;
-    readonly lane: string;
-    readonly notes: string;
-}
-
-const ZC_SKILL_BEHAVIORS: readonly IZCSkillBehaviorEntry[] = [
-    { key: 'empowered_attack', stateMode: 'counter', lane: 'attack', notes: '累计N次普攻后触发强化普攻' },
-    { key: 'multi_projectile', stateMode: 'counter', lane: 'attack', notes: '累计N次普攻后散射多枚弹道' },
-    { key: 'periodic_damage', stateMode: 'none', lane: 'status', notes: '状态宿主周期性持续伤害' },
-    { key: 'on_hit_status', stateMode: 'none', lane: 'attack', notes: '命中目标时附带状态' },
-    { key: 'skill_params', stateMode: 'none', lane: 'passive', notes: '纯数值参数载体，沿用普攻或强化结算' },
-    { key: 'passive_status', stateMode: 'none', lane: 'passive', notes: '开局给自身挂载常驻状态，不混作命中减益' },
-    { key: 'on_cast_end_spawn_zone', stateMode: 'none', lane: 'attack', notes: '收招阶段从施法者抛出移动区域' },
-    { key: 'team_aura', stateMode: 'none', lane: 'trigger', notes: '友军常驻光环增益' },
-    { key: 'team_buff', stateMode: 'none', lane: 'trigger', notes: '限时团队增益窗口' },
-    { key: 'roar', stateMode: 'none', lane: 'trigger', notes: '自心圆怒吼伤害、敌方减攻与友军护盾' },
-    { key: 'storm_zone', stateMode: 'none', lane: 'trigger', notes: '生成可移动飓风区域' },
-    { key: 'ray_beam', stateMode: 'none', lane: 'trigger', notes: '身前矩形射线集束每秒多段跳伤' },
-    { key: 'fire_zone', stateMode: 'none', lane: 'trigger', notes: '目标点附近散布多块同时存在的火焰区域' },
-    { key: 'dash_chain', stateMode: 'none', lane: 'trigger', notes: '连续突进多目标依次打击后返回' },
-    { key: 'self_cast', stateMode: 'none', lane: 'trigger', notes: '冷却触发自身限时增益、治疗或净化' },
-    { key: 'random_strike', stateMode: 'none', lane: 'trigger', notes: '半径内随机选取目标各自打击' },
-    { key: 'blink_strike', stateMode: 'none', lane: 'trigger', notes: '闪现突袭并触发两端或分身爆炸结算' },
-    { key: 'self_aura', stateMode: 'none', lane: 'trigger', notes: '随本体移动的自身环绕伤害区域' },
-    { key: 'bolt_strike', stateMode: 'none', lane: 'trigger', notes: '目标点连续落雷并独立判定麻痹' },
-    { key: 'trap_place', stateMode: 'none', lane: 'trigger', notes: '脚下布置踩踏或到期引爆的陷阱' },
-    { key: 'chain_damage', stateMode: 'none', lane: 'trigger', notes: '向最近未命中目标弹射连锁闪电' },
-    { key: 'summon_unit', stateMode: 'none', lane: 'trigger', notes: '冷却召唤随从跟随攻击' },
-    { key: 'splash_shot', stateMode: 'none', lane: 'trigger', notes: '发射并在命中点半径内均等溅射' },
-    { key: 'spore_burst', stateMode: 'none', lane: 'trigger', notes: '发射并在命中点溅射并附带减速' },
-    { key: 'burst_aura', stateMode: 'none', lane: 'trigger', notes: '自身圆心爆发并套盾与减伤' },
-    { key: 'burst_knockback', stateMode: 'none', lane: 'trigger', notes: '自身圆心爆发并击退命中目标' },
-    { key: 'fan_slow', stateMode: 'none', lane: 'trigger', notes: '身前扇形范围挥击并减速' },
-    { key: 'single_strike', stateMode: 'none', lane: 'trigger', notes: '贴近最近敌人单体突刺并眩晕' },
-    { key: 'charge_shield', stateMode: 'none', lane: 'trigger', notes: '定长方向冲锋撞击并获护盾' },
-    { key: 'legacy_dash', stateMode: 'none', lane: 'trigger', notes: '沿方向或向最近敌冲锋造成路径伤害与减益' },
-    { key: 'wind_bolt', stateMode: 'none', lane: 'trigger', notes: '发射风弹并在命中点留下持续飓风' },
-    { key: 'missile_barrage', stateMode: 'none', lane: 'trigger', notes: '累计普攻连射多枚抛物线炸弹' },
-    { key: 'counter_self_buff', stateMode: 'none', lane: 'trigger', notes: '累计普攻触发限时自我属性与体型增益' },
-];
-
 /**
- * 技能行为注册表只接受显式处理器。旧 skillEffect 的数值公式由
- * ZCLegacySkillEffect 的受限解释器执行；它不会在这里注册任意脚本行为。
- * counter 适用于“每 N 次攻击”；只有带前摇/引导/打断阶段的技能才使用 cast-fsm。
+ * 技能行为注册表只接受显式处理器（白名单见 ZCSkillBehaviors）。
  */
 export class ZCSkillRuntimeRegistry {
     private readonly handlers = new Map<string, ZCSkillStateMode>();
@@ -162,6 +124,7 @@ export class ZCSkillRuntimeRegistry {
                 unitId: first.targetUnitId,
                 skillId: first.pvpSkillId,
                 behaviorKey: first.behaviorKey,
+                behaviorKeys: Object.freeze([first.behaviorKey]),
                 trigger: first.trigger ?? 'none',
                 stateMode: first.stateMode,
                 parameters,
@@ -184,5 +147,19 @@ function runtimeStatusOf(binding: ZCSkillBinding): Pick<ZCSkillRuntimeDefinition
     return binding.behaviorKey === 'passive_status'
         ? { passiveStatusId: statusId }
         : { statusId };
+}
+
+/**
+ * 把一条计划行的 behaviorKey 并进袋的键集合。运行时对象编译后不再变，
+ * 触发系统以返回的冻结数组作缓存键，一袋只汇总一次车道位。
+*/
+export function appendZCSkillBehaviorKey(
+    keys: readonly string[] | undefined,
+    fallback: string,
+    key: string | null | undefined,
+): readonly string[] {
+    const base = keys ?? Object.freeze([fallback]);
+    if (!key || base.includes(key)) return base;
+    return Object.freeze([...base, key]);
 }
 

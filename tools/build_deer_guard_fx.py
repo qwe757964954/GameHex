@@ -23,7 +23,7 @@
     └─ fx_火船           火法师_火船 的 Sprite + Animation（loop clip）
   ⚠️ fx_火船 必须排在 _children 的**后面** ⇒ 渲染在小鹿之上（Cocos UI 同层兄弟按序绘制）。
 
-跨包引用先例：battle 包的 `ui/game/ZCGameHex.prefab` 同样引用 `resources/skel/neutral_hex`
+跨包引用先例：battle 包的 `ui/ZCGameHex.prefab` 同样引用 `resources/skel/neutral_hex`
 的 `sp.SkeletonData`，所以本 prefab 引用 `resources/skel/魔术师召唤鹿/lu.skel` 是同一种做法。
 """
 import json

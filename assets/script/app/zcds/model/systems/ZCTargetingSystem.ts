@@ -1,9 +1,9 @@
-import type { IZCModelServices } from './ZCModelServices';
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCCombatTargetKind, ZCHexState, ZCUnitState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
 import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
 import { ZCSkillTargetMode } from '../ZCSkillRuntime';
+import type { IZCModelServices } from './ZCModelServices';
 
 export interface ZCPoint { readonly x: number; readonly y: number }
 export interface ZCTargetSelection { readonly kind: ZCCombatTargetKind; readonly id: number }

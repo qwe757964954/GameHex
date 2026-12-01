@@ -2584,8 +2584,13 @@ export class ZCGameRenderWorld {
         const unitId = (card && card.unitId ? card.unitId : cardId) as ZCUnitId;
         const prefab = unitId && prefabs ? prefabs.get(unitId) ?? null : null;
         const unitCount = monster ? 1 : (item && item.unitCount !== undefined ? item.unitCount : 0);
+        // 体型系数与战场同源（`pvpCard.prefabSize`，经卡目录）：中立格上的兵要跟卡牌默认体型一样大。
+        //  不能读 `resolveUnitDefinition` —— 那条在「表里少配一列」时会抛错，
+        //  而这里只是画一格待机预览，不该把整局拖崩；卡目录的 `prefabSize` 解析层必给值。
+        const unitPrefabSize = card ? card.prefabSize : 1;
         view.setResourceUnits(cardId ?? '', prefab, unitCount,
-            monster && unitId ? resolveUnitDefinition(unitId) : null);
+            monster && unitId ? resolveUnitDefinition(unitId) : null,
+            unitPrefabSize);
     }
 
     private unitPosition(unit: DeepReadonly<ZCUnitState>): { x: number; y: number } {
@@ -2942,7 +2947,7 @@ export class ZCGameRenderWorld {
                 this.missingEffectArtRequested.add(path);
                 //  请求在第一次取不到时就发（此刻正有一发子弹在飞，晚一帧就飞完了）；
                 //  控制器去重（pending / loaded 两个集合），失败也不会反复重试打网络。
-                EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, { path }, this.options.owner);
+                EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, this.options.owner);
                 if (ZCDC_LOG_DIAGNOSTICS) console.info(`[ZCGameRenderWorld] 本局特效清单里没有这条美术，已按需补载：${path}`);
             }
             return;

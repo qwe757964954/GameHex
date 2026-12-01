@@ -965,3 +965,27 @@ test('服务端绝对值与关卡减益同时下发：减益在定值之后叠�
     assert.equal(result.config.enemyDeck.find((card) => card.unitId === '68001')?.baseHp,
         source.enemyDeck.find((card) => card.unitId === '68001')?.baseHp);
 });
+
+test('开战回包万分倍率应用到最终血量和攻击，兼容 NPC 的 1 倍写法', () => {
+    const start = battle();
+    const remote: ZCBattleStart = { ...start, units: start.units.map((unit) => ({
+        ...unit,
+        heroes: [{ heroId: 68001, level: 9 }],
+        heroAttrs: parseBattleHeroAttrs([{ heroId: 68001, attrs: [
+            { attrId: 'buildingHp', value: '326' },
+            { attrId: 'maxHp', value: '109' },
+            { attrId: 'attack', value: '169' },
+            { attrId: 'maxHp.addRate', value: unit.roleId === 'self' ? '13600' : '1' },
+            { attrId: 'attack.addRate', value: unit.roleId === 'self' ? '8000' : '10000' },
+        ] }]),
+        buffs: [],
+    })) };
+
+    const result = buildZCClientCombatConfig(prepare(4), remote, 'self');
+    const { player, enemy } = compileZCMatchRuntime(result.config).effectiveDefinitions;
+    assert.equal(player.get('68001')?.maxHp, 148.24);
+    assert.equal(player.get('68001')?.attack, 135.2);
+    assert.equal(enemy.get('68001')?.maxHp, 109);
+    assert.equal(enemy.get('68001')?.attack, 169);
+    assert.equal(result.config.playerDeck.find((card) => card.unitId === '68001')?.baseHp, 326);
+});

@@ -243,6 +243,20 @@ test('战斗单元 attrs=9：静态协议与反射协议互通，旧包缺省为
     assert.deepEqual(staticUnit.decode(unit.encode(unit.create(oldPayload)).finish()).attrs, []);
 });
 
+test('战前留存服务端下发的主角皮肤，旧包和无效值沿用默认外观', () => {
+    const schema = root.lookupType(`${CMD}.CmdBattleUnitInfo`);
+    const staticUnit = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;
+    assert.equal(schema.fields.skinId.id, 12);
+    assert.equal(schema.fields.skinId.type, 'uint32');
+    const payload = unit({ skinId: 80006 });
+    const decoded = staticUnit.decode(schema.encode(schema.create(payload)).finish());
+    assert.equal(normalizeBattleUnit(decoded as CmdBattleUnitInfo)?.skinId, 80006);
+    assert.equal(normalizeBattleUnit(unit() as CmdBattleUnitInfo)?.skinId, undefined);
+    for (const skinId of [0, -1, 1.5, 0x100000000]) {
+        assert.equal(normalizeBattleUnit(unit({ skinId }) as CmdBattleUnitInfo)?.skinId, undefined);
+    }
+});
+
 test('开始战斗请求的编码口径（r259 抽子消息后，字段 1 是 message 不再是 uint32）', () => {
     const req = root.lookupType(`${CMD}.CmdStartBattleReqMsg`);
     // 内层 battleType=1001 → tag(0x08) + varint(0xE9 0x07) = 3 字节
@@ -669,6 +683,26 @@ test('叠加到界面数据时只覆盖服务端确实给了的字段', () => {
     const partial = applyUnitToPlayerView(base, normalizeBattleUnit(unit({ showInfo: show({ name: '', power: 0 }) }) as any));
     assert.equal(partial.name, '本地对手');
     assert.equal(partial.power, 12345);
+});
+
+test('匹配条卡牌携带服务端英雄等级：同源 unit.heroes[].level，重复英雄取最高级', () => {
+    const lookup = buildMatchProfileLookup(
+        null, null, null,
+        [{ key: '图标_兵种_头像_测试', path: 'ui://图标_兵种_头像/测试头像' }],
+        [{ id: 101, traits: { attack: '剑' }, rarity: 2, headIcon: '图标_兵种_头像_测试' }],
+    );
+    const base = {
+        name: '', avatarIcon: '', power: 0, rank: '', trophy: 0,
+        artifactName: '', artifactIcon: '', stats: [], cards: [],
+    };
+    const withLevels = applyUnitToPlayerView(base, normalizeBattleUnit(unit({
+        heroInfos: [{ heroId: 101, level: 7 }, { heroId: 101, level: 9 }],
+    }) as CmdBattleUnitInfo)!, lookup);
+    assert.equal(withLevels.cards.length, 1, '同 heroId 去重成一张卡');
+    assert.equal(withLevels.cards[0].id, '101');
+    assert.equal(withLevels.cards[0].level, 9, '等级跟着服务端走（重复下发取最高，与 normalizeBattleHeroes 同口径）');
+    // 基础数据（本地占位）里的卡牌为空：没有服务端单元时不会凭空长出等级。
+    assert.equal(base.cards.length, 0);
 });
 
 test('段位/神器表 → id 解析器：查得到用表名，查不到给空串（调用方据此保留兜底）', () => {

@@ -69,10 +69,11 @@ export const ZCGameUiEvent = {
     /** 棋盘：点了某一格（payload = 格子 id）；派发方是 `ZCGameRenderWorld`（它才知道是哪一格）。*/
     HexClick: 'zcgame-ui-hex-click',
     MonsterFocus: 'zcgame-ui-monster-focus',
-    /** 展示缺图请求；owner 为本局 ZCGame，控制器按兵种配置解析资源路径。*/
+    /** 展示缺图请求；owner 为本局 ZCGame，payload = 兵种 `unitId`（控制器按兵种配置解析资源路径）。*/
     RequestUnitArt: 'zcgame-ui-request-unit-art',
     /**
-     * 展示缺技能特效美术请求；owner 为本局 ZCGame，payload 直接带 prefab 路径。
+     * 展示缺技能特效美术请求；owner 为本局 ZCGame，payload = prefab 路径
+     * （= `effectVisualPrefabs` 的 key，如 `units/projectiles/磁电菇_子弹攻击/磁电菇_子弹攻击`）。
      *
      * 与 `RequestUnitArt` 同型但缺口在另一条链上：本局特效清单由
      * `buildZCVisualResourcePlan(heroIds)` 按后端英雄名单算，兵营产兵 / 波次兵 / GM 临时加的兵
@@ -92,13 +93,4 @@ export interface IZCDebugDrawCardIntent {
 
 export interface IZCDebugDrawCardResult {
     readonly message: string;
-}
-
-export interface IZCRequestUnitArtIntent {
-    readonly unitId: string;
-}
-
-export interface IZCRequestEffectArtIntent {
-    /** 资源路径（= `effectVisualPrefabs` 的 key，如 `units/projectiles/磁电菇_子弹攻击/磁电菇_子弹攻击`）。*/
-    readonly path: string;
 }

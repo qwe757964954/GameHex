@@ -1,12 +1,12 @@
-import { EventMgr } from '../../../framework/event/EventMgr';
-import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState } from './ZCBattleEvents';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
+import { EventMgr } from '../../../framework/event/EventMgr';
 import type { IZCChapterBattleOutcome } from '../../battle/BattleResultService';
+import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
 import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
-import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
-import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
 import type { IZCSettlementOptions, IZCSettlementReward } from '../ui/ZCSettlementPage';
+import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
+import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState } from './ZCBattleEvents';
 
 /** 结算前的排行榜数据（`ZCGameRankBoard` 的入参）。*/
 export interface IZCBattleSettlementRank {

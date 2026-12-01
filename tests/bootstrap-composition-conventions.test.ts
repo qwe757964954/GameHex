@@ -76,7 +76,7 @@ function loginFixture(activationFails = false, cleanupFails = false) {
     let controllerRef: object | null = null;
     let resolvePanel: (panel: { isValid: boolean; close(): void }) => void;
     const pendingPanel = new Promise<{ isValid: boolean; close(): void }>(resolve => { resolvePanel = resolve; });
-    const page = {};
+    const page = { setTitleVisible() {} };
     let mounted = false;
     const node = {
         isValid: true, getComponent: () => page, setPosition() {},

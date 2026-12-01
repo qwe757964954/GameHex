@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -15,7 +16,8 @@ import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import {
     ZCAttackResolutionSystem, type IZCAttackResolutionContext } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
-import { ZCSkillTriggerSystem, teamAuraStatusId } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
+import { teamAuraStatusId } from '../assets/script/app/zcds/model/ZCTeamAuraFx';
+import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -217,7 +219,7 @@ function auraHarness(parameters: Record<string, number>) {
         statusSystem,
         runtimeOf: (unit) => (unit.id === caster.id ? runtime : undefined),
         fireBurst: () => undefined,
-        castSecondary: () => false,
+        cast: () => false,
         distanceScale: 0.3,
     });
     return { statusSystem, near, far, enemy, caster };
@@ -325,7 +327,7 @@ function fanHarness(options: { appliesHitStatus: number; statusId?: string }) {
     context.skillRuntime[ZCOwner.Player] = new Map([['68032:30708', runtime]]);
 
     return {
-        cast: () => ZCSkillResolutionSystem.castFanSkill(state, source, context),
+        cast: () => ZCSkillResolutionSystem.castFanSkill(state, source, context, skillRuntimeForTest(source, context)),
         applied,
     };
 }

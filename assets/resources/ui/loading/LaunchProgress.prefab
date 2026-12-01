@@ -142,8 +142,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 857,
-      "height": 1920
+      "width": 720,
+      "height": 1610
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -179,7 +179,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "3cb13d56-dcdd-4237-a335-52f88de69250@f9941",
+      "__uuid__": "570dd118-339e-4314-bbae-eb20d367d33d@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -274,7 +274,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -445,
+      "y": -464,
       "z": 0
     },
     "_lrot": {
@@ -345,18 +345,18 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 242,
-      "g": 248,
-      "b": 255,
+      "r": 255,
+      "g": 254,
+      "b": 250,
       "a": 255
     },
     "_string": "正在准备登录后基础资源…",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
-    "_actualFontSize": 27,
-    "_fontSize": 26,
-    "_fontFamily": "Arial",
-    "_lineHeight": 32,
+    "_actualFontSize": 25,
+    "_fontSize": 24,
+    "_fontFamily": "Microsoft YaHei",
+    "_lineHeight": 31,
     "_overflow": 2,
     "_enableWrapText": true,
     "_font": null,
@@ -370,12 +370,12 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 13,
-      "g": 24,
-      "b": 41,
-      "a": 230
+      "r": 0,
+      "g": 0,
+      "b": 0,
+      "a": 255
     },
-    "_outlineWidth": 3,
+    "_outlineWidth": 2,
     "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
@@ -437,7 +437,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -505,
+      "y": -569,
       "z": 0
     },
     "_lrot": {
@@ -486,7 +486,7 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -280,
+      "x": -282,
       "y": 0,
       "z": 0
     },
@@ -527,8 +527,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 560,
-      "height": 26
+      "width": 564,
+      "height": 22
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -558,13 +558,13 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 59,
-      "g": 206,
-      "b": 235,
+      "r": 255,
+      "g": 255,
+      "b": 255,
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "e0ec7aed-80b4-49aa-b6ab-557bcb4441de@f9941",
+      "__uuid__": "c5d4e6e5-3d82-41e2-a7f9-66bbf3f15cc2@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 3,
@@ -613,8 +613,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 560,
-      "height": 34
+      "width": 568,
+      "height": 26
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -644,16 +644,16 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 30,
-      "g": 43,
-      "b": 61,
-      "a": 230
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "e0ec7aed-80b4-49aa-b6ab-557bcb4441de@f9941",
+      "__uuid__": "40fce6f7-bcf8-4557-bef2-13a462f624e9@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 1,
+    "_type": 0,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -709,7 +709,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -505,
+      "y": -569,
       "z": 0
     },
     "_lrot": {
@@ -749,8 +749,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 100,
-      "height": 34
+      "width": 572,
+      "height": 30
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -781,17 +781,17 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 255,
-      "b": 255,
+      "g": 254,
+      "b": 250,
       "a": 255
     },
     "_string": "0%",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
-    "_actualFontSize": 23,
+    "_actualFontSize": 22,
     "_fontSize": 22,
-    "_fontFamily": "Arial",
-    "_lineHeight": 26,
+    "_fontFamily": "Microsoft YaHei",
+    "_lineHeight": 30,
     "_overflow": 2,
     "_enableWrapText": true,
     "_font": null,
@@ -805,10 +805,10 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 13,
-      "g": 24,
-      "b": 41,
-      "a": 230
+      "r": 0,
+      "g": 0,
+      "b": 0,
+      "a": 255
     },
     "_outlineWidth": 2,
     "_enableShadow": false,
@@ -919,6 +919,9 @@
     "_enabled": true,
     "__prefab": {
       "__id__": 39
+    },
+    "splashBg": {
+      "__id__": 5
     },
     "progressTrack": {
       "__id__": 25

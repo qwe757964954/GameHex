@@ -73,10 +73,25 @@ function harness(statusSystem: ZCStatusSystem, parameters: Record<string, number
         statusSystem,
         runtimeOf: (target: ZCUnitState) => (target.owner === 'player' ? rt : undefined),
         fireBurst: () => {},
-        castSecondary: (target: ZCUnitState) => { casts.push(`secondary:${target.id}`); return true; },
-        castSelfAura: (target: ZCUnitState) => { casts.push(`aura:${target.id}`); return true; },
-        castBolt: (target: ZCUnitState) => { casts.push(`bolt:${target.id}`); return true; },
-        castTrap: (target: ZCUnitState) => { casts.push(`trap:${target.id}`); return true; },
+        cast: (key, unit) => {
+            if (key === 'secondary_fan') {
+                casts.push(`secondary:${unit.id}`);
+                return true;
+            }
+            if (key === 'self_aura') {
+                casts.push(`aura:${unit.id}`);
+                return true;
+            }
+            if (key === 'bolt_strike') {
+                casts.push(`bolt:${unit.id}`);
+                return true;
+            }
+            if (key === 'trap_place') {
+                casts.push(`trap:${unit.id}`);
+                return true;
+            }
+            return false;
+        },
         strike: (_target: ZCUnitState, _options: IZCStrikeOptions) => { casts.push('strike'); return 1; },
         blinkTo: (target: ZCUnitState) => { casts.push(`blink:${target.id}`); },
         unitPosition: (target: ZCUnitState) => ({ x: target.freeX, y: target.freeY }),

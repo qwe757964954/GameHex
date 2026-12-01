@@ -687,35 +687,74 @@ export const TERRITORY_CLOUD_SLOT_OVERLAP_MIN = 70;
 /**
  * 云与云的**横向重叠**上限（逻辑 px）。见 {@link TERRITORY_CLOUD_SLOT_OVERLAP_MIN}。
  *
- * 取整段 `[MIN, MAX]` 当伪随机区间 ⇒ 缝宽不规律（第 3 条"不用太规律"继续成立）。
+ * 现在是**上限**而不是伪随机区间的右端：实际值取 {@link TERRITORY_CLOUD_SLOT_OVERLAP}，
+ * 这一对只当"别跑出去"的护栏（用例按它断言）。
  */
 export const TERRITORY_CLOUD_SLOT_OVERLAP_MAX = 82;
+
+/**
+ * 云与云的**横向重叠**（逻辑 px，**全片同一个值**）。
+ *
+ * 2026-12-01 第八轮（用户：「云的排列方式是凑成一个贴合整齐的行列，最终形成小菱形」）：
+ * 横向原来每列在 `[MIN, MAX]` 里伪随机 ⇒ 列距 118~130 忽宽忽窄，云排出来是"错缝"的；
+ * 现在取区间中值 76（步长恒 118），所有排共用同一个相位 ⇒ 每列 x 完全相等，上下成竖列。
+ * 云体大小与重叠量都没变（76 仍在 `[70, 82]` 里），只是不再抖。
+ */
+export const TERRITORY_CLOUD_SLOT_OVERLAP = 76;
 
 /**
  * 行与行的**纵向重叠**下限（逻辑 px）。
  *
  * 云体上厚下薄（每 10 行的不透明列数是 `y=0:7 / y=40:158 / y=70:184 / y=110:53`），
- * 所以上下两排之间那道"薄边对薄边"的缝，只能靠**行距**吃掉，不是靠"缝"。
+ * 上下两排之间那道"薄边对薄边"的缝，只能靠**行距**或者**交错**吃掉。
  *
- * 2026-11-30 第六轮（用户：「上下排的间隔改成绿色框内靠齐，**允许的最大间隔**参考绿色圈内的大小」）：
- * 34~46（行距 74~86）实机还留着几处明显空档。用 `tools/preview_cloud_field.py` 按真美术帧
- * 逐档量「各列能透出地块的最长竖缝」得到：
+ * 🔴 2026-12-01 第九轮之后这里分成两个时代，别再拿老数字套：
  *
- * | 行重叠 | 行距 | 最宽竖缝 |
- * | --- | --- | --- |
- * | 34~46（旧） | 74~86 | **19px**（= 截图红圈那档） |
- * | 42~48 | 72~78 | 8px |
- * | **44~50（现行）** | **70~76** | **6px**（≈ 绿圈那档） |
- * | 48~54 | 66~72 | 2px |
- * | 54~60 | 60~66 | 0px（糊成一整片，读不出排） |
+ * | 时代 | 补缝靠什么 | 纵向重叠 | 行距 |
+ * | --- | --- | --- | --- |
+ * | 第六~八轮（无交错） | **只能靠叠** | 44~50（实测 34/46 时最宽竖缝 19px） | 70~76 |
+ * | **第九轮起（隔列上移半行）** | **交错** | **8~24（现行 16）** | **96~112（现行 104）** |
  *
- * ⚠️ 区间宽度也从 12 收到 **6**：宽区间会让"排与排之间忽宽忽窄"，正是用户说的
- * "有的地方像绿圈、有的地方像红圈"。想更紧只往下调 `MAX`，别越过 54（会整片白）。
+ * 交错之后邻列的云正好坐进"上下两朵之间那道横缝"，重叠就不再是补缝的唯一手段 ——
+ * 于是可以把叠压还给美术：16px 只是两个圆角尖端搭一下，读作**底顶相接**、不再是"一朵盖住另一朵"。
+ * 扫过一遍参数（`tools/preview_cloud_lattice.py`）：交错 0.5 时纵向重叠 ≥16 就 0% 露底图；
+ * 不交错的话每一档都漏（连 47 那档都还有 2.29%）—— 这正是老口径被迫"叠四成"的原因。
  */
-export const TERRITORY_CLOUD_ROW_OVERLAP_MIN = 44;
+export const TERRITORY_CLOUD_ROW_OVERLAP_MIN = 8;
 
 /** 行与行的**纵向重叠**上限（逻辑 px）。见 {@link TERRITORY_CLOUD_ROW_OVERLAP_MIN}。 */
-export const TERRITORY_CLOUD_ROW_OVERLAP_MAX = 50;
+export const TERRITORY_CLOUD_ROW_OVERLAP_MAX = 24;
+
+/**
+ * 行与行的**纵向重叠**（逻辑 px，**全片同一个值**）。
+ *
+ * 取 16：云体 120 ⇒ 行距 104，上下两朵只让圆角尖搭 16px（≈ 云高的 13%），肉眼就是"底顶相接"。
+ * 与 {@link TERRITORY_CLOUD_SLOT_OVERLAP} 不同，这个值**必须**和
+ * {@link TERRITORY_CLOUD_COLUMN_STAGGER} 配套看：单看它会把缝露出来，靠交错才封得住。
+ */
+export const TERRITORY_CLOUD_ROW_OVERLAP = 16;
+
+/**
+ * 菱形收口时允许装饰云比「地块实际需要的宽度」多出的**列数**。
+ *
+ * 装饰云（`covered === 0`、只当边缘那圈）在菱形里必须留一格余量：收成"恰好等于地块宽度"
+ * 的话，中段那圈装饰云会被整排裁掉，外轮廓就又变回地块自己的锯齿了。
+ * 取 1（= 一格步长 ≈ 118px）刚好够把"塌进去的一级台阶"补平，再多就成了一圈白边。
+ */
+export const TERRITORY_CLOUD_DIAMOND_RING_COLUMNS = 1;
+
+/**
+ * **隔列上下错开**的量（占一个行距的比例）。0 = 不交错，0.5 = 错开半个行距。
+ *
+ * 2026-12-01 第九轮（用户：「蓝色两列的云应该上移 35px，填充红色列的云的间隙……才能形成图例里的
+ * 棱形」）：上一轮把相位统一之后，所有排的 x 对齐了，但**相邻两列也完全对齐** ⇒ 四朵云围出来的
+ * 那块缝隙是一串居中的菱形小洞（截图里透出橙土的点）。把奇数列整体上移半个行距，那一排洞正好被
+ * 邻列的云盖住，整片读成棱形格（砖缝）。
+ *
+ * 现值 0.5 ⇒ `上移 36.5px`（行距 73 的一半）。⚠️ 一旦改了 {@link TERRITORY_CLOUD_ROW_OVERLAP}，
+ * 这里跟着变 —— 它是**比例**不是像素，就是为了不让两个数打架。
+ */
+export const TERRITORY_CLOUD_COLUMN_STAGGER = 0.5;
 
 /**
  * 云体边缘允许压过**已解锁**地块格心的最大深度（逻辑 px）。
@@ -745,22 +784,13 @@ export const TERRITORY_CLOUD_KISS_PX = 16;
 export const TERRITORY_CLOUD_CLAIM_SLACK_PX = 2;
 
 /**
- * 每一排最多试几个横向相位。
- *
- * 云 200 宽、格列距 92.25，两者永远对不齐 ⇒ 相位落到差的一档，整排会漏掉一列未解锁格。
- * 每排试 {@link TERRITORY_CLOUD_ROW_PHASES} 个相位、取漏格最少的那个（够好就提前收）。
- * 6 是实测够用的档数：再多也不会有改善，只是白跑。
- */
-export const TERRITORY_CLOUD_ROW_PHASES = 16;
-
-/**
  * 兜底云允许压进已解锁格心的**上限**（px）；超过就不补这一朵。
  *
  * 兜底云是最后的补丁（云洞、被围住的单格），位置没有自由度 ⇒ 放宽到 24px：
  * 蜂窝格斜邻差 45px、云高 120 ⇒ 兜底云必然把斜邻那格压进去 `60 − 45 = 15px`，得让它过；
  * 第四轮用户又明说「可以覆盖在地块上，轻微重叠」⇒ 再给一点余量，别为躲地块留缝。
- * 但再深就不行了 —— 平铺层有"换相位"的自由（{@link TERRITORY_CLOUD_ROW_PHASES}），
- * 兜底没有；一旦压到 39px 那种（已解锁格被盖掉九成）就是用户最初抱怨的那个 bug。
+ * 但再深就不行了 —— 平铺层是等距格（{@link TERRITORY_CLOUD_SLOT_OVERLAP}），
+ * 位置由格点决定、兜底没有；一旦压到 39px 那种（已解锁格被盖掉九成）就是用户最初抱怨的那个 bug。
  */
 export const TERRITORY_CLOUD_FALLBACK_KISS_PX = 24;
 
@@ -786,16 +816,6 @@ export interface ITerritoryCloudSlot {
     readonly fallback?: boolean;
 }
 
-/** 确定性伪随机（0~1）。同一个 `(a,b,salt)` 恒等 ⇒ 布局可复现，用例能断言坐标。 */
-function slotNoise(a: number, b: number, salt: number): number {
-    let h = Math.imul(a | 0, 374761393)
-        ^ Math.imul(b | 0, 668265263)
-        ^ Math.imul(salt | 0, 2654435761);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-}
-
 /**
  * 云块平铺：**只铺未解锁的地块**（+ 贴着地块的那一圈装饰云），白云之间**轻微重叠**。
  *
@@ -810,8 +830,9 @@ function slotNoise(a: number, b: number, salt: number): number {
  *    第四轮用户明说「白云以及白云的影子可以覆盖在地块上，轻微重叠，不用再做剪切」
  *    ⇒ 判据放宽成"越过格心 ≤ {@link TERRITORY_CLOUD_KISS_PX}（16px）"
  *    （这一格还露出三成多，读作"云边搭在地块上"）；有了这条，云层**不需要反向遮罩去裁形**。
- * 3. **每排试几个相位**（{@link TERRITORY_CLOUD_ROW_PHASES}）：云宽 200、格列距 92.25，
- *    两者永远对不齐 ⇒ 随机相位落到差的一档会整整漏掉一列未解锁格。每排取"漏格最少"的相位。
+ * 3. **等距格 + 菱形收口 + 隔列上移半行**（2026-12-01 第八/九轮，见下）：全片共用一组步长与
+ *    同一个相位，横竖各自对齐；奇数列再整体上移半个行距（`COLUMN_STAGGER`）把四朵云围出来的
+ *    小洞填掉；外轮廓那圈装饰云按"离中心的高度"线性收窄，整片读成一个规则菱形。
  * 4. **一格里也要有云**：上面两条会把"被已解锁地块围住的单格"全部否掉 ⇒ 最后补一趟兜底
  *    （没人认领的未解锁格，在最近的排里挑"压已解锁最浅"的位置补一朵；深过
  *    {@link TERRITORY_CLOUD_FALLBACK_KISS_PX} 就干脆不补）。云洞格交给顶层云洞层，不补。
@@ -820,12 +841,36 @@ function slotNoise(a: number, b: number, salt: number): number {
  *
  * 老的「一格一朵 + 铺满整块内容层」用的是蜂窝格距（横 92.25 / 纵 90），而云体是 200×120
  * ⇒ 相邻白云按**格距**叠 100px+，叠成一整片白色，读不出"一朵一朵浮在地块上"。
- * 现在步长是「云体 − 36~44px」（横向）/「云体高 − 16~24px」（纵向）：只让两侧渐薄的云边
- * 互相搭上，主体仍然分得开。⚠️ 别把重叠调成"按格距"那一档，那就是老 bug。
+ * 现在步长是「云体 − 76px」（横向 ⇒ 列距 124）/「云体高 − 16px」（纵向 ⇒ 行距 104，第九轮起）：
+ * 纵向不再靠"叠四成"补缝（改由隔列上移半行接管），所以上下两朵只搭 16px、读作**底顶相接**。
+ * ⚠️ 别把步长调成"按格距"那一档，那就是老 bug。
  *
  * 🔴 为什么"看着有缝、量着只有 1~3px"：`cloud_body_0` 的 200×120 是**包围盒**，
  * 视觉主体只有中间 ~140 宽（逐列不透明像素 `x=0:0 → x=100:119 → x=199:0`）⇒
  * 两朵几何相接时视觉缝 ≈ 两倍薄边 ≈ 65px。重叠量就是拿来补这一截的。
+ *
+ * 第八轮为什么把"错缝"改成"对齐"
+ *
+ * 用户 2026-12-01：「云的排列方式是凑成一个贴合整齐的行列，最终形成小菱形」。
+ * 老铺法是**每排另摇一个相位**、再在 16 个相位里挑"漏格最少"的那个 —— 每排的首朵 x 都不同，
+ * 列与列错开半朵，轮廓就是锯齿。现在：
+ *
+ * · **相位全片统一**（`startX` 只由包围盒中心与列数算，横向整片居中）⇒ 每列 x 完全相等；
+ * · **步长恒定**（{@link TERRITORY_CLOUD_SLOT_OVERLAP} / {@link TERRITORY_CLOUD_ROW_OVERLAP}）
+ *   ⇒ 相邻两朵的间距处处相同；
+ * · 漏格不靠"试相位"解决了：步长 124 < 云宽 200、行距 104 < 云高 120 ⇒ 任何格心都必然落进
+ *   某一朵的覆盖范围（`halfW + slack = 102 > 124 / 2`），一个相位就够，**不必再择优**；
+ * · 外轮廓按菱形收口：`limitOf(y)` = 中段最宽、往上下两端线性收到 0，
+ *   `covered === 0` 的装饰云只许落在里面（认领未解锁格的那朵**不受限** —— 菱形不能拿漏格换）。
+ *
+ * 第九轮为什么"隔列上移半个行距"
+ *
+ * 用户 2026-12-01：「蓝色两列的云应该上移 35px，填充红色列的云的间隙，同列相邻的两个云底部和
+ * 顶部相接，不能互相遮挡，才能形成图例里的棱形」。
+ * 相位统一之后相邻两列也完全对齐 ⇒ 四朵云围出来的缝是一串居中的菱形小洞（透出底图），
+ * 而且同列上下还叠着 47px。两件事**必须成对改**：奇数列上移半个行距（52px）填掉小洞，
+ * 同时把纵向重叠收到 16px 让叠压让位给"交错补缝" —— 只加交错、云还是叠成一团；
+ * 只放行距、又到处漏（参数表见 {@link TERRITORY_CLOUD_ROW_OVERLAP_MIN}）。
  *
  * 格点锚在**整批地块**的包围盒上，不是"未解锁那一片"
  *
@@ -836,7 +881,7 @@ function slotNoise(a: number, b: number, salt: number): number {
  * @param revealed 已揭示（= 已解锁）的格
  * @param scale 云体显示倍率
  * @param pockets 云洞格（由页面顶层那层代班，这里不补兜底云）
- * @returns 覆盖未解锁地块的云块（顺序确定：先行后列，兜底云排在最后）
+ * @returns 覆盖未解锁地块的云块（顺序确定：先列后排，兜底云排在最后）
  */
 export function territoryCloudSlots(
     points: ReadonlyMap<number, ITerritoryCloudPoint> | null | undefined,
@@ -882,117 +927,134 @@ export function territoryCloudSlots(
     // 四周各外扩一朵：边缘那圈「完整的云」就从这里来（不外扩就只有被裁掉半个的云）。
     const spanX = (maxX - minX) + tileW * 2;
     const spanY = (maxY - minY) + tileH * 2;
-    // 步长 = 云体 − 重叠（第四轮），按**最大**重叠算步长才够铺满同一段。
-    const stepX = tileW - TERRITORY_CLOUD_SLOT_OVERLAP_MAX;
-    const stepY = tileH - TERRITORY_CLOUD_ROW_OVERLAP_MAX;
+    // 等距格的步长（第八轮）：重叠量**全片恒定**，不再逐列逐排摇。
+    const stepX = tileW - TERRITORY_CLOUD_SLOT_OVERLAP;
+    const stepY = tileH - TERRITORY_CLOUD_ROW_OVERLAP;
+    // 隔列上下错开的量（第九轮）：0.5 ⇒ 相邻两列错开半个行距，一列"上下两朵之间那道横缝"
+    // 正好被邻列的云盖住 ⇒ 四朵云围出来的洞消失，整片读成棱形格。
+    const stagger = stepY * TERRITORY_CLOUD_COLUMN_STAGGER;
     const columns = Math.max(1, Math.ceil(spanX / stepX) + 1);
-    const rows = Math.max(1, Math.ceil(spanY / stepY) + 1);
+    // 奇数列整体上移半个行距 ⇒ 顶部要多留一排，否则上移那列铺不到最上面。
+    const rows = Math.max(1, Math.ceil(spanY / stepY) + 1 + (stagger > 0 ? 1 : 0));
     const offsetY = territoryCloudArtOffsetY(s);
-    // 边缘那朵的判据：中心离最近未解锁格不超过一朵宽的 0.75；再用噪声稀疏掉一部分，
-    // 免得"多出来的那圈"又变成一条整齐的边。
+    // 边缘那朵的判据：中心离最近未解锁格不超过一朵宽的 0.75。
     const ringReach = tileW * 0.75;
-    /** 步长要减掉的重叠量（`[MIN, MAX]` 伪随机；越小越紧）。 */
-    const overlapOf = (a: number, b: number, min: number, max: number, salt: number): number => min
-        + slotNoise(a, b, salt) * (max - min);
-
-    const claimed = new Set<number>();
-    // 逐排记下"这一排的云中心 x"（升序）—— 兜底云要回到排里，别落在格心上另起一排。
-    const rowYs: number[] = [];
-    const rowXs: number[][] = [];
     const slack = TERRITORY_CLOUD_CLAIM_SLACK_PX;
 
-    /** 在某一排上按给定**相位**铺一遍，返回这一遍的落点与"漏了几格"。 */
-    const walkRow = (row: number, y: number, phase: number): {
-        slots: ITerritoryCloudSlot[];
-        uncovered: number;
-    } => {
-        const slots: ITerritoryCloudSlot[] = [];
-        const rowClaimed = new Set<number>();
-        let x = centerX - spanX / 2 + halfW - phase * tileW;
-        for (let column = 0; column < columns; column += 1) {
-            const covered: number[] = [];
-            let buries = false;
-            // 两条口径分开算（2026-11-27 第三轮第 1 条）：
-            //   ① 认领（`covered`）按**整朵云 + 2px 宽容量**算 —— 格被视觉上盖住就别再兜底重盖
-            //      （缝扫过一排格心时会留下"没人认领"的假洞，见 CLAIM_SLACK 常量）；
-            //   ② 否决（`buries`）只看**擦边深度** —— 云体越过已解锁格心超过 KISS 才算压住。
-            //   合并成一条的话，紧贴已解锁区的整列云都会因为"邻格擦边"被否掉（见 KISS 常量的注释）。
-            for (const cell of cells) {
-                const dx = Math.abs(cell.x - x);
-                const dy = Math.abs(cell.y - y);
-                if (cell.hidden) {
-                    if (dx <= halfW + slack && dy <= halfH + slack) covered.push(cell.id);
-                } else if (Math.min(halfW - dx, halfH - dy) > TERRITORY_CLOUD_KISS_PX) {
-                    buries = true;
-                }
-            }
-            // 压到已解锁地块的整朵**一律不要**（不切割的前提）；只压未解锁地块的才收。
-            if (!buries && covered.length > 0) {
-                slots.push({ x, y: y + offsetY, cells: covered });
-                for (const cellId of covered) rowClaimed.add(cellId);
-            } else if (!buries && covered.length === 0 && slotNoise(row, column, 71) > 0.35) {
-                // 「可以稍微多几块出来」：一格都没压住、但贴着一朵未解锁地块 ⇒ 留作装饰。
-                let nearest = Number.POSITIVE_INFINITY;
-                for (const cell of cells) {
-                    if (!cell.hidden) continue;
-                    const dx = cell.x - x;
-                    const dy = cell.y - y;
-                    const distance = Math.sqrt(dx * dx + dy * dy);
-                    if (distance < nearest) nearest = distance;
-                }
-                if (nearest <= ringReach) slots.push({ x, y: y + offsetY, cells: [] });
-            }
-            x += tileW - overlapOf(row, column,
-                TERRITORY_CLOUD_SLOT_OVERLAP_MIN, TERRITORY_CLOUD_SLOT_OVERLAP_MAX, 53);
-        }
-        // 这一排"该它管"的末解锁格（±半朵云高）里还剩几格没盖上 —— 相位好坏的唯一指标。
-        let uncovered = 0;
-        for (const cell of cells) {
-            if (!cell.hidden || rowClaimed.has(cell.id)) continue;
-            if (Math.abs(cell.y - y) > halfH) continue;
-            uncovered += 1;
-        }
-        return { slots, uncovered };
-    };
+    // 🔴 相位**全片唯一**（第八轮）：横向整片居中 ⇒ 每列 x 完全相等、上下成竖列。
+    //    老铺法是每排另摇一个相位、再在 16 个相位里挑「漏格最少」的 —— 每排首朵 x 都不同，
+    //    列与列错开半朵，轮廓就是用户截图里那道锯齿。现在不用挑了：步长 118 < 云宽 200
+    //    （`半朵 + slack` = 102 已经比半步 59 宽）⇒ 任何格心都必然落进某一朵的覆盖范围。
+    const startX = centerX - ((columns - 1) * stepX) / 2;
+    // 纵向沿用老锚点（最下一排压在包围盒外半个云高）：兜底云落点与用例都按它对齐。
+    const startY = centerY - spanY / 2 + halfH;
+    const columnX = (column: number): number => startX + column * stepX;
+    /** 第 `column` 列第 `row` 排的云中心 y —— **奇数列整体上移 `stagger`**。 */
+    const columnY = (column: number, row: number): number =>
+        startY + row * stepY + (column % 2 === 1 ? stagger : 0);
 
-    let rowY = centerY - spanY / 2 + halfH;
-    for (let row = 0; row < rows; row += 1) {
-        // 纵向重叠同理只叠一次噪声（叠两次会让重叠量超出 [MIN, MAX]，有的行贴死、有的行留缝）。
-        const overlapY = overlapOf(row, 0,
-            TERRITORY_CLOUD_ROW_OVERLAP_MIN, TERRITORY_CLOUD_ROW_OVERLAP_MAX, 31);
-        rowYs.push(rowY);
-        const xs: number[] = [];
-        rowXs.push(xs);
-        // 🔴 相位不能纯随机（2026-11-27 第三轮实测）：云 200 宽、格列距 92.25 —— 两者不对齐，
-        //    随机相位一旦落到"差"的一档，整排会**整整漏掉一列**未解锁格（那列只能靠兜底云补，
-        //    而兜底云压进已解锁格能干到 56px）。所以每排试几个相位，取漏格最少的那个；
-        //    第一遍就够好就收（保住"不用太规律"）。
-        let best: { slots: ITerritoryCloudSlot[]; uncovered: number } | null = null;
-        for (let attempt = 0; attempt < TERRITORY_CLOUD_ROW_PHASES; attempt += 1) {
-            const tried = walkRow(row, rowY, slotNoise(row, attempt, 7));
-            if (!best || tried.uncovered < best.uncovered) best = tried;
-            if (best.uncovered === 0) break;
-        }
-        if (best) {
-            for (const slot of best.slots) {
-                out.push(slot);
-                xs.push(slot.x);
-                for (const cellId of slot.cells) claimed.add(cellId);
+    // ① 菱形收口的最宽半宽：未解锁格真正需要铺到第几列。
+    //    于是「地块本身是菱形」的章（`chapter_01`）边缘被抹直，「不规则的一坨」的章
+    //    （`chapter_04`）被补成外接菱形，两种都读成一个规整菱形。
+    //    ⚠️ 只夹**装饰云**（`covered === 0`）—— 认领未解锁格的那朵永远照铺，菱形不能拿漏格换。
+    const columnMiddle = (columns - 1) / 2;
+    let limitMiddle = 0;
+    for (const cell of cells) {
+        if (!cell.hidden) continue;
+        const lo = Math.ceil((cell.x - halfW - slack - startX) / stepX);
+        const hi = Math.floor((cell.x + halfW + slack - startX) / stepX);
+        limitMiddle = Math.max(limitMiddle, columnMiddle - lo, hi - columnMiddle);
+    }
+    limitMiddle = Math.min(Math.max(limitMiddle, 0), columnMiddle);
+    const ringColumns = TERRITORY_CLOUD_DIAMOND_RING_COLUMNS;
+    /** 收口半宽按**云的高度**算（不按排数）：奇数列上移半行之后"第几排"已经不是一个 y 了。 */
+    const verticalHalf = Math.max(1, spanY / 2);
+    /** 落在这个 y 上的装饰云允许的菱形半宽（列数）：过中心最宽，往上下两端线性收到 0。 */
+    const limitOf = (y: number): number =>
+        Math.min(limitMiddle + ringColumns, columnMiddle)
+        * Math.max(0, 1 - Math.abs(y - centerY) / verticalHalf);
+
+    const claimed = new Set<number>();
+    // 逐列记下落点 y（升序）—— 兜底云要回到格点上，别悬在两朵之间。
+    const columnYs: number[][] = [];
+
+    // 一个格点值不值得铺：认领了几格 / 有没有压到已解锁格 / 离最近一朵未解锁格多远。
+    const evaluate = (x: number, y: number): {
+        covered: number[];
+        buries: boolean;
+        nearestSq: number;
+    } => {
+        const covered: number[] = [];
+        let buries = false;
+        let nearestSq = Number.POSITIVE_INFINITY;
+        // 两条口径分开算（2026-11-27 第三轮第 1 条）：
+        //   ① 认领（`covered`）按**整朵云 + 2px 宽容量**算 —— 格被视觉上盖住就别再兜底重盖
+        //      （缝扫过一排格心时会留下「没人认领」的假洞，见 CLAIM_SLACK 常量）；
+        //   ② 否决（`buries`）只看**擦边深度** —— 云体越过已解锁格心超过 KISS 才算压住。
+        // 合并成一条的话，紧贴已解锁区的整列云都会因为「邻格擦边」被否掉（见 KISS 常量）。
+        for (const cell of cells) {
+            const dx = Math.abs(cell.x - x);
+            const dy = Math.abs(cell.y - y);
+            if (!cell.hidden) {
+                if (Math.min(halfW - dx, halfH - dy) > TERRITORY_CLOUD_KISS_PX) buries = true;
+                continue;
             }
-            xs.sort((a, b) => a - b);
+            if (dx <= halfW + slack && dy <= halfH + slack) covered.push(cell.id);
+            const distanceSq = dx * dx + dy * dy;
+            if (distanceSq < nearestSq) nearestSq = distanceSq;
         }
-        rowY += tileH - overlapY;
+        return { covered, buries, nearestSq };
+    };
+    const ringReachSq = ringReach * ringReach;
+
+    for (let column = 0; column < columns; column += 1) {
+        const x = columnX(column);
+        const ys: number[] = [];
+        columnYs.push(ys);
+
+        // ① 先扫一遍：这一列"认领云"从第几排铺到第几排。
+        const infos: { y: number; row: number; covered: number[]; buries: boolean; nearestSq: number }[] = [];
+        let columnFirst = Number.POSITIVE_INFINITY;
+        let columnLast = Number.NEGATIVE_INFINITY;
+        for (let row = 0; row < rows; row += 1) {
+            const y = columnY(column, row);
+            const info = evaluate(x, y);
+            infos.push({ y, row, ...info });
+            if (info.buries || info.covered.length === 0) continue;
+            if (row < columnFirst) columnFirst = row;
+            if (row > columnLast) columnLast = row;
+        }
+
+        // ② 再决定收哪几朵：
+        //    · 压着未解锁格 ⇒ 一定收（收口不能拿漏格换）；
+        //    · 一格都没压住 ⇒ 只有当它「贴着未解锁格」且**不是往外多出一截**时才收 ——
+        //      这一列认领云的跨度之内属于"补洞"（不许在雾里留缺口），跨度之外才由菱形半宽收口。
+        for (const info of infos) {
+            if (info.buries) continue;
+            if (info.covered.length > 0) {
+                out.push({ x, y: info.y + offsetY, cells: info.covered });
+                ys.push(info.y);
+                for (const cellId of info.covered) claimed.add(cellId);
+                continue;
+            }
+            // 「可以稍微多几块出来」：一格都没压住、但贴着未解锁地块 ⇒ 留作装饰云。
+            // ⚠️ 老铺法在这里还摇一次噪声稀疏（`slotNoise > 0.35`）—— 那正是边缘锯齿的来源。
+            if (!(info.nearestSq <= ringReachSq)) continue;
+            const outside = info.row < columnFirst || info.row > columnLast;
+            // `|列 − 中间列| × 步长 === |x − 包围盒中心|` ⇒ 收口判据直接用 x，不必再算列号。
+            if (outside && Math.abs(x - centerX) / stepX > limitOf(info.y)) continue;
+            out.push({ x, y: info.y + offsetY, cells: [] });
+            ys.push(info.y);
+        }
+        ys.sort((a, b) => a - b);
     }
 
-    // 兜底：被已解锁地块围住的未解锁格，上面一条都挑不出"干净位置" ⇒ 最后补一朵。
+    // 兜底：被已解锁地块围住的未解锁格，上面一条都挑不出「干净位置」⇒ 最后补一朵。
     // 云洞格由页面顶层那层代班（见 `attachPocket`），这里不重复盖。
     //
-    // 落点**回到排里**（不是格心）：格心 y 和排 y 差着几十 px，单开一排会让这朵云和左右邻居
-    // 都错开，四周留 13~35px 的空洞 —— 读起来像"掉了一块"。落回排里、在行内空档里挑位置，
-    // 它就是同一排里正常的一朵，两侧各分一半的余量。
-    // 补进来的这朵**跟着平铺的紧密度走**：最多允许叠到和平铺一样的 `OVERLAP_MAX`，
-    // 别按"留 1px 缝"要求它 —— 那会让它和邻居之间凭空多一条缝，一眼就看出来是补的。
-    const minStep = tileW - TERRITORY_CLOUD_SLOT_OVERLAP_MAX;
+    // 落点**回到格点上**（不是格心）：格心 y 和格点 y 差着几十 px，单开一朵会让它和邻居都错开，
+    // 四周留 13~35px 的空洞 —— 读起来像「掉了一块」。落在最近那个格点上，它就是这一列正常的一朵。
+    // 补进来的这朵**跟着平铺的紧密度走**：同列最多允许叠到和平铺一样的 `stepY`。
     const pocketSet = new Set(pockets);
     const revealedCells = cells.filter((cell) => !cell.hidden);
     /** 一朵云落在 `(x, y)` 时**压进已解锁格心的最深处**（px；0 = 没压到）。 */
@@ -1017,60 +1079,50 @@ export function territoryCloudSlots(
     };
     for (const cell of cells) {
         if (!cell.hidden || claimed.has(cell.id) || pocketSet.has(cell.id)) continue;
-        // 候选：**最近的 3 排** × 每排 24 个横向落点。要同时满足
+        // 候选：格心落在哪一格点附近，就试那一格点 ±1 列 × ±1 排（共 9 个）。
         //   ① 压得住这格（`|Δx| ≤ 半朵云`、`|Δy| ≤ 半朵云高`）；
-        //   ② 别比平铺叠得更狠（`minStep` 以内和邻居都算正常）；
+        //   ② 别比平铺叠得更狠（同列相邻两朵隔 ≥ `stepY` 都算正常）；
         //   ③ 压进已解锁格**最浅** —— 边界那一朵以前会压进去 56px，就是没算这条。
         // 三条冲突时按 ③ → ② → ① 让步：宁可让这朵云和邻居贴一下，也不能扣在已解锁地块上。
-        const rowOrder: number[] = [];
-        for (let index = 0; index < rowYs.length; index += 1) rowOrder.push(index);
-        rowOrder.sort((a, b) => Math.abs(rowYs[a] - cell.y) - Math.abs(rowYs[b] - cell.y));
+        const homeColumn = Math.round((cell.x - startX) / stepX);
         let bestX = cell.x;
         let bestY = cell.y;
-        let bestOver = Number.POSITIVE_INFINITY;   // 压超 KISS 多少（0 = 只擦边，可接受）
-        let bestGapLoss = Number.POSITIVE_INFINITY; // 和同排邻居叠多少（0 = 没叠）
+        let bestOver = Number.POSITIVE_INFINITY;    // 压超 KISS 多少（0 = 只擦边，可接受）
+        let bestGapLoss = Number.POSITIVE_INFINITY; // 和同列邻居叠多少（0 = 没叠）
         let bestOffset = Number.POSITIVE_INFINITY;  // 离格心多远
-        const steps = 24;
-        for (const index of rowOrder.slice(0, 3)) {
-            const y = rowYs[index];
-            if (Math.abs(y - cell.y) > halfH) continue;
-            const xs = rowXs[index];
-            let left = Number.NEGATIVE_INFINITY;
-            let right = Number.POSITIVE_INFINITY;
-            for (const other of xs) {
-                if (other <= cell.x) left = Math.max(left, other);
-                else right = Math.min(right, other);
-            }
-            const lo = left === Number.NEGATIVE_INFINITY ? cell.x - halfW : left + minStep;
-            const hi = right === Number.POSITIVE_INFINITY ? cell.x + halfW : right - minStep;
-            // 区间够宽就在区间里扫；不够（附近云挤死了）就退回"压得住这格"的整条范围。
-            const from = lo <= hi ? lo : cell.x - halfW;
-            const to = lo <= hi ? hi : cell.x + halfW;
-            for (let step = 0; step <= steps; step += 1) {
-                const x = from + ((to - from) * step) / steps;
-                if (Math.abs(x - cell.x) > halfW + 1e-6) continue;
+        for (let step = -1; step <= 1; step += 1) {
+            const column = homeColumn + step;
+            if (column < 0 || column >= columns) continue;
+            const x = columnX(column);
+            if (Math.abs(x - cell.x) > halfW + 1e-6) continue;
+            const shift = column % 2 === 1 ? stagger : 0;
+            const homeRow = Math.round((cell.y - startY - shift) / stepY);
+            for (let offsetRow = -1; offsetRow <= 1; offsetRow += 1) {
+                const row = homeRow + offsetRow;
+                if (row < 0 || row >= rows) continue;
+                const y = columnY(column, row);
+                if (Math.abs(y - cell.y) > halfH + 1e-6) continue;
                 const over = Math.max(0, depthIntoRevealed(x, y) - TERRITORY_CLOUD_KISS_PX);
                 let gapLoss = 0;
-                for (const other of xs) {
-                    const overlap = minStep - Math.abs(other - x);
+                for (const other of columnYs[column]) {
+                    const overlap = stepY - Math.abs(other - y);
                     if (overlap > gapLoss) gapLoss = overlap;
                 }
-                const offset = Math.abs(x - cell.x);
-                // 字典序取最优：先看"压没压到已解锁格"（KISS 以内都算没压），再看叠不叠，最后看离格心多远。
+                const offset = Math.abs(x - cell.x) + Math.abs(y - cell.y);
+                // 字典序取最优：先看「压没压到已解锁格」（KISS 以内都算没压），再看叠不叠，最后看离格心多远。
                 const better = over < bestOver - 1e-9
                     || (Math.abs(over - bestOver) <= 1e-9 && gapLoss < bestGapLoss - 1e-9)
                     || (Math.abs(over - bestOver) <= 1e-9 && Math.abs(gapLoss - bestGapLoss) <= 1e-9
                         && offset < bestOffset - 1e-9);
-                if (better) {
-                    bestOver = over;
-                    bestGapLoss = gapLoss;
-                    bestOffset = offset;
-                    bestX = x;
-                    bestY = y;
-                }
+                if (!better) continue;
+                bestOver = over;
+                bestGapLoss = gapLoss;
+                bestOffset = offset;
+                bestX = x;
+                bestY = y;
             }
         }
-        // 连"最浅"都深过上限 ⇒ 这一格干脆不补（见 FALLBACK_KISS 常量）。
+        // 连「最浅」都深过上限 ⇒ 这一格干脆不补（见 FALLBACK_KISS 常量）。
         if (bestOver > TERRITORY_CLOUD_FALLBACK_KISS_PX - TERRITORY_CLOUD_KISS_PX) continue;
         const hit = coveredAt(bestX, bestY);
         out.push({
@@ -1082,10 +1134,10 @@ export function territoryCloudSlots(
         for (const cellId of hit) claimed.add(cellId);
         claimed.add(cell.id);
         // 补进来的这朵也要占位，免得同一个空档里再插一朵。
-        const home = rowYs.findIndex((value) => value === bestY);
-        if (home >= 0) {
-            rowXs[home].push(bestX);
-            rowXs[home].sort((a, b) => a - b);
+        const home = columnYs[Math.round((bestX - startX) / stepX)];
+        if (home) {
+            home.push(bestY);
+            home.sort((a, b) => a - b);
         }
     }
     return out;

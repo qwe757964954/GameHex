@@ -8,8 +8,8 @@
  *
  *   ① **`content` 被 `cc.Widget` 抢宽度**：纵向 `VirtualScrollView._recomputeContentSize()`
  *      **只写 `_contentTf.height`，宽度永远不管**；而挂上 `cc.Widget` 后它按左右对齐回写
- *      `_contentSize.width` —— 实测把 560 写成 1020、`_left/_right` 写成 `-230`。
- *      ⇒ 视口 560 / 条目 540 的场景，Widget 必须不挂（`ItemDetail` 之所以没出事，只是
+ *      `_contentSize.width` —— 实测把 540 写成 1020、`_left/_right` 写成 `-230`。
+ *      ⇒ 视口 540 / 条目 540 的场景，Widget 必须不挂（`ItemDetail` 之所以没出事，只是
  *      因为它的 content 与视口等宽）。
  *   ② **列表槽位缺 `ServerSelectItem` 组件** ⇒ `renderItem` 第一句
  *      `node.getComponent(ServerSelectItem)!.initialize(...)` 直接抛；
@@ -142,14 +142,14 @@ function sfPrefix(objects: Prefab, node: Record<string, any>): string {
 
 // ---------------------------------------------------------------- 弹窗壳
 
-test('ServerSelectPanel 根：满屏尺寸 + 子节点顺序 Bg > PanelBg > TitleBg > CloseBtn > ServerList', () => {
+test('ServerSelectPanel 根：满屏尺寸 + 子节点顺序 Bg > PanelBg > TitleBg > CloseBtn > ListHeader > ServerList > Hint', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const root = objects[1];
     assert.equal(root._name, 'ServerSelectPanel');
     assert.deepEqual(sizeOf(objects, root), { width: 720, height: 1280 }, '根节点应是设计分辨率满屏');
     assert.deepEqual(anchorOf(objects, root), { x: 0.5, y: 0.5 });
     // 子序：Bg 必须在最底（黑遮罩），CloseBtn 必须在 ServerList 之前（别被列表盖住点不到）
-    assert.deepEqual(childNames(objects, root), ['Bg', 'PanelBg', 'TitleBg', 'CloseBtn', 'ServerList']);
+    assert.deepEqual(childNames(objects, root), ['Bg', 'PanelBg', 'TitleBg', 'CloseBtn', 'ListHeader', 'ServerList', 'Hint']);
 });
 
 test('黑遮罩 Bg：满屏 + 内置白图染 rgba(0,0,0,160)（与 GMPanel.Bg 同口径）', () => {
@@ -172,7 +172,7 @@ test('选服弹窗复用登录木质框与标题，保留列表尺寸', () => {
 
     const panelBg = nodeByName(objects, 'PanelBg');
     assert.equal(sfPrefix(objects, panelBg), ART.panelBg, 'PanelBg 应复用登录木质框');
-    assert.deepEqual(sizeOf(objects, panelBg), { width: 626, height: 600 }, '紧凑选服弹窗尺寸');
+    assert.deepEqual(sizeOf(objects, panelBg), { width: 618, height: 360 }, '与登录卡同宽；单服时 360 高');
     assert.equal(findComp(objects, panelBg, 'cc.Sprite')!._type, 1, '九宫图必须 SLICED(1)');
     assert.equal(findComp(objects, panelBg, 'cc.Sprite')!._sizeMode, 0, '口径：_sizeMode 一律 CUSTOM(0)');
 
@@ -182,7 +182,7 @@ test('选服弹窗复用登录木质框与标题，保留列表尺寸', () => {
 
     const closeBtn = nodeByName(objects, 'CloseBtn');
     assert.equal(sfPrefix(objects, closeBtn), ART.close, 'CloseBtn 应是 login/login_close');
-    assert.deepEqual(sizeOf(objects, closeBtn), { width: 60, height: 60 });
+    assert.deepEqual(sizeOf(objects, closeBtn), { width: 72, height: 65 }, '按原图 84×76 等比缩到 72×65');
     assert.equal(findComp(objects, closeBtn, 'cc.Sprite')!._sizeMode, 0);
 });
 
@@ -192,7 +192,7 @@ test('Title：文案「选择服务器」+ 暖白字色', () => {
     const label = findComp(objects, title, 'cc.Label');
     assert.ok(label, 'Title 上没有 cc.Label');
     assert.equal(label!._string, '选择服务器');
-    assert.equal(label!._fontSize, 28);
+    assert.equal(label!._fontSize, 37);
     const [r, g, b] = [label!._color.r, label!._color.g, label!._color.b];
     assert.ok(r > 200 && g > 200 && b > 150, `标题应压暖白（实测 255,246,196），实际 ${r},${g},${b}`);
     assert.equal(label!._overflow, 2, 'overflow 应是 SHRINK(2)，防长文案溢出标题条');
@@ -233,7 +233,7 @@ test('ServerSelectPanel 脚本：走 PopupBase 标准壳（prefabPath / 层 / �
 test('ServerList：视口 anchor(0.5,1) + 组件序 [Mask, Graphics, VirtualScrollView]（对齐 ItemDetail）', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const list = nodeByName(objects, 'ServerList');
-    assert.deepEqual(sizeOf(objects, list), { width: 560, height: 440 });
+    assert.deepEqual(sizeOf(objects, list), { width: 540, height: 92 });
     assert.deepEqual(anchorOf(objects, list), { x: 0.5, y: 1 }, '纵向虚拟列表视口锚点必须是 (0.5,1)（规则 120）');
     assert.deepEqual(
         compsOf(objects, list).map((c) => c.__type__),
@@ -258,20 +258,21 @@ test('VirtualScrollView 取值：纵向 / 对象池 / itemPrefab 指向 ServerSe
     assert.equal(view.gridCount, 1, '纵向列表 gridCount 是列数，应为 1');
     assert.equal(view.pixelAlign, true);
     assert.equal(view.useVirtualList, true);
+    assert.equal(view.spacing, 12, '行间距 12（行高 92 ⇒ 节距 104）');
     // content 引用必须是 ServerList 的子节点 content（不是自己，也不是别的节点）
     assert.equal(objects[view.content.__id__]._name, 'content');
 });
 
-test('content：560×440 anchor(0.5,1) 且【不挂 cc.Widget】（Widget 会回写宽度跟虚拟列表抢）', () => {
+test('content：540×92 anchor(0.5,1) 且【不挂 cc.Widget】（Widget 会回写宽度跟虚拟列表抢）', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const content = nodeByName(objects, 'content');
-    // 视口 560 / 条目 540 不等宽 ⇒ Widget 一旦挂上会立刻把宽度改成 1020（实测）
-    assert.deepEqual(sizeOf(objects, content), { width: 560, height: 440 });
+    // 视口 540 / 条目 540 等宽，但仍不挂 Widget：高度只由 VirtualScrollView 写
+    assert.deepEqual(sizeOf(objects, content), { width: 540, height: 92 });
     assert.deepEqual(anchorOf(objects, content), { x: 0.5, y: 1 });
     assert.equal(
         findComp(objects, content, 'cc.Widget'),
         undefined,
-        'content 不可挂 cc.Widget：非等宽场景会被回写成 560±左右边距 的错值',
+        'content 不可挂 cc.Widget：非等宽场景会被回写成 540±左右边距 的错值',
     );
     assert.deepEqual(
         compsOf(objects, content).map((c) => c.__type__),
@@ -280,7 +281,7 @@ test('content：560×440 anchor(0.5,1) 且【不挂 cc.Widget】（Widget 会回
     );
 });
 
-test('几何：可见内容块全部落在 PanelBg 之内（不越出底板、不被 CloseBtn 压住）', () => {
+test('几何：表头/列表/提示落在底板内，标题条骑上沿、关闭按钮外挑 6px 的设计保持不变', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const root = objects[1];
     const rootRect = worldRect(objects, root, null);
@@ -289,7 +290,7 @@ test('几何：可见内容块全部落在 PanelBg 之内（不越出底板、�
     const panelRect = worldRect(objects, panelNode, rootRect);
 
     const bad: string[] = [];
-    for (const name of ['TitleBg', 'CloseBtn', 'ServerList']) {
+    for (const name of ['ListHeader', 'ServerList', 'Hint']) {
         const rect = worldRect(objects, nodeByName(objects, name), rootRect);
         const inside =
             rect.left >= panelRect.left - 0.01 &&
@@ -308,16 +309,60 @@ test('几何：可见内容块全部落在 PanelBg 之内（不越出底板、�
         panelRect.right - panelRect.left < rootRect.right - rootRect.left,
         'PanelBg 与根等宽 ⇒ 越界判据失效',
     );
+
+    // 标题条上下各露 58，关闭按钮右缘外挑 6、上缘贴着标题条下沿
+    const titleRect = worldRect(objects, nodeByName(objects, 'TitleBg'), rootRect);
+    assert.equal(titleRect.top - panelRect.top, 58, '标题条上露 58');
+    assert.equal(panelRect.top - titleRect.bottom, 58, '标题条下压面板 58');
+    const closeRect = worldRect(objects, nodeByName(objects, 'CloseBtn'), rootRect);
+    assert.equal(closeRect.right - panelRect.right, 6, '关闭按钮右缘按设计外挑 6px');
+    assert.ok(closeRect.top < titleRect.top && closeRect.top > panelRect.top, '关闭按钮压在标题条右下角');
+});
+
+test('表头与底部提示：全部服务器 / 共 N 组 / 选择后自动返回登录', () => {
+    const objects = loadPrefab('ServerSelectPanel.prefab');
+
+    const header = nodeByName(objects, 'ListHeader');
+    assert.deepEqual(sizeOf(objects, header), { width: 540, height: 34 });
+    assert.deepEqual(childNames(objects, header), ['ListTitle', 'ListCount']);
+
+    const title = findComp(objects, nodeByName(objects, 'ListTitle'), 'cc.Label')!;
+    assert.equal(title._string, '全部服务器');
+    assert.equal(title._horizontalAlign, 0, '表头左侧贴列表左边');
+    assert.equal(title._fontSize, 24);
+
+    const count = findComp(objects, nodeByName(objects, 'ListCount'), 'cc.Label')!;
+    assert.equal(count._string, '共 0 组', '出厂 0 组，onOpen 按真实条数重写');
+    assert.equal(count._horizontalAlign, 2, '数量右对齐');
+    assert.equal(count._fontSize, 20);
+
+    const hint = findComp(objects, nodeByName(objects, 'Hint'), 'cc.Label')!;
+    assert.equal(hint._string, '选择后自动返回登录');
+    assert.equal(hint._horizontalAlign, 1, '底部提示居中');
+    assert.equal(hint._fontSize, 20);
+});
+
+test('ServerSelectPanel 布局公式：单服 360，每多一组 +104，封顶 720 后滚动', () => {
+    const src = stripComments(readFileSync(path.join(SCRIPT_DIR, 'ServerSelectPanel.ts'), 'utf8'));
+    assert.match(src, /const PANEL_MIN_HEIGHT = 360/);
+    assert.match(src, /const PANEL_MAX_HEIGHT = 720/);
+    assert.match(src, /const ROW_HEIGHT = 92/);
+    assert.match(src, /const ROW_GAP = 12/);
+    assert.ok(
+        src.includes('PANEL_MIN_HEIGHT + Math.max(0, count - 1) * (ROW_HEIGHT + ROW_GAP)'),
+        '高度应按组数递增，不能写死',
+    );
+    assert.ok(src.includes('Math.min(rowsHeight, available - LIST_CHROME_HEIGHT)'), '列表超高时交给滚动');
 });
 
 // ---------------------------------------------------------------- 条目
 
-test('ServerSelectItem 结构：540×78 底图 + 左名右状态（anchor 0/1 两端对齐）', () => {
+test('ServerSelectItem 结构：540×92 底图 + 左名右状态 + 上次登录第二行', () => {
     const objects = loadPrefab('ServerSelectItem.prefab');
     const root = objects[1];
     assert.equal(root._name, 'ServerSelectItem');
-    assert.deepEqual(sizeOf(objects, root), { width: 540, height: 78 });
-    assert.deepEqual(childNames(objects, root), ['Background', 'NameLabel', 'StatusLabel', 'StatusDot', 'SelectedMark']);
+    assert.deepEqual(sizeOf(objects, root), { width: 540, height: 92 });
+    assert.deepEqual(childNames(objects, root), ['Background', 'NameLabel', 'RecentLabel', 'StatusLabel', 'StatusDot', 'SelectedMark']);
 
     const bg = nodeByName(objects, 'Background');
     assert.equal(sfPrefix(objects, bg), ART.rowBg, '条目底应是 id_row_bg');
@@ -335,11 +380,19 @@ test('ServerSelectItem 结构：540×78 底图 + 左名右状态（anchor 0/1 �
     const status = nodeByName(objects, 'StatusLabel');
     assert.deepEqual(anchorOf(objects, status), { x: 1, y: 0.5 });
     assert.equal(status._lpos.x, 190);
-    assert.deepEqual(sizeOf(objects, status), { width: 110, height: 34 });
+    assert.deepEqual(sizeOf(objects, status), { width: 120, height: 34 });
     assert.equal(findComp(objects, status, 'cc.Label')!._horizontalAlign, 2, '状态应右对齐');
+
+    // 上次登录：名字下方第二行，默认隐藏
+    const recent = nodeByName(objects, 'RecentLabel');
+    assert.deepEqual(anchorOf(objects, recent), { x: 0, y: 0.5 });
+    assert.deepEqual([recent._lpos.x, recent._lpos.y], [-205, -18]);
+    assert.deepEqual(sizeOf(objects, recent), { width: 200, height: 20 });
+    assert.equal(recent._active, false, '默认不显示，等 initialize 按 recentServerId 打开');
+    assert.equal(findComp(objects, recent, 'cc.Label')!._string, '上次登录');
 });
 
-test('ServerSelectItem 脚本：三个 @property 形态正确（Sprite / Label / Label）', () => {
+test('ServerSelectItem 脚本：Sprite / Label / Button 引用形态正确', () => {
     const objects = loadPrefab('ServerSelectItem.prefab');
     const root = objects[1];
     const script = compsOf(objects, root).find((c) => c.background !== undefined);
@@ -349,11 +402,18 @@ test('ServerSelectItem 脚本：三个 @property 形态正确（Sprite / Label /
         ['background', 'cc.Sprite', 'Background'],
         ['nameLabel', 'cc.Label', 'NameLabel'],
         ['statusLabel', 'cc.Label', 'StatusLabel'],
+        ['recentLabel', 'cc.Label', 'RecentLabel'],
     ] as const) {
         assert.ok(script![field], `${field} 是空引用（规则 109：已绑的 @property 一律不判空）`);
         const target = objects[script![field].__id__];
         assert.equal(target.__type__, type, `${field} 应指向 ${type}，实际 ${target.__type__}`);
+        assert.equal(objects[target.node.__id__]._name, nodeName, `${field} 绑错节点`);
     }
+
+    // Button 是组件引用（不是 Node），维护态靠它 interactable=false
+    const button = objects[script!.button.__id__];
+    assert.equal(button.__type__, 'cc.Button');
+    assert.equal(objects[button.node.__id__]._name, 'ServerSelectItem');
 });
 
 test('两份 prefab 都没有老结构的孤儿引用（listContainer / serverLabel 必须清零）', () => {
@@ -402,6 +462,8 @@ test('ServerSelectPanel.ts：走 onViewReady 或 nextPopupFrame 确保首帧后 
     assert.ok(hasViewReady || hasNextFrame, '必须走 onViewReady 生命周期或 nextPopupFrame 避免列表空白');
     const refreshIdx = src.indexOf('this.serverList.refreshList(');
     assert.ok(refreshIdx >= 0, '没找到 refreshList');
+    // 视口高度是 onOpen 按组数改的；VScrollView 只在 start 量一次，必须补 refreshViewportSize
+    assert.match(src, /onViewReady\(\)[\s\S]*?refreshViewportSize\(\)[\s\S]*?refreshList\(/);
 });
 
 test('ServerSelectPanel.ts：不许按宿主槽位数截断服务器列表（虚拟列表按真实条数铺）', () => {
@@ -422,10 +484,11 @@ test('ServerSelectItem binds CLICK once in onLoad; pooled initialization only re
     assert.equal([...src.matchAll(/this\.node\.on\(/g)].length, 1);
     assert.match(src, /onLoad\(\)[\s\S]*?this\.node\.on\(Button\.EventType\.CLICK/);
     assert.doesNotMatch(src.slice(src.indexOf('initialize(')), /this\.node\.on\(/);
-    for (const write of ['this.nameLabel.string', 'this.statusLabel.string', 'this.background.spriteFrame', 'this.selectedMark.active', 'this.statusDot.color']) assert.ok(src.includes(write));
+    for (const write of ['this.nameLabel.string', 'this.statusLabel.string', 'this.background.spriteFrame', 'this.selectedMark.active', 'this.statusDot.color',
+        'this.recentLabel.node.active', 'this.button.interactable']) assert.ok(src.includes(write));
     const data = JSON.parse(readFileSync(assetPath('ui/login/ServerSelectItem.prefab'), 'utf8'));
     const button = data.find((item: any) => item.__type__ === 'cc.Button');
-    assert.ok(button); assert.equal(button._transition, 0); assert.equal(button._target, null);
+    assert.ok(button); assert.equal(button._transition, 3); assert.equal(button._zoomScale, 0.98); assert.equal(button._target, null);
 });
 
 test('ServerSelectItem.ts：状态文案四档且「维护」优先（维护中的服不能显示成流畅）', () => {

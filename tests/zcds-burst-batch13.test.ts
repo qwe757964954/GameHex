@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -376,7 +377,7 @@ test('菌毯爆发：全向命中半径 150 内的敌人，并给自己套 12% �
     const state = makeState(units);
     const { context } = burstContext(units, AURA_PARAMS[0]);
 
-    assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(state.combatEvents.length, 1);
     const event = state.combatEvents[0];
     assert.equal(event.type, 'area');
@@ -400,14 +401,14 @@ test('菌毯爆发 III 级：护盾期间的减伤状态挂到自己身上，L1/
     const tier3 = burstContext(units, AURA_PARAMS[2]);
     const guardId = burstGuardStatusId(15, 4);
     assert.equal(
-        ZCSkillResolutionSystem.castBurstSkill(makeState(units), caster, tier3.context, guardId), true);
+        ZCSkillResolutionSystem.castBurstSkill(makeState(units), caster, tier3.context, skillRuntimeForTest(caster, tier3.context), guardId), true);
     assert.deepEqual(tier3.statusApplied,
         [{ unitId: '1', id: guardId, durationSeconds: 4 }], '减伤跟着护盾时长走');
 
     const tier1 = burstContext(units, AURA_PARAMS[0]);
     const fresh = makeUnit(1, ZCOwner.Player, 0);
     assert.equal(
-        ZCSkillResolutionSystem.castBurstSkill(makeState([fresh, enemy]), fresh, tier1.context), true);
+        ZCSkillResolutionSystem.castBurstSkill(makeState([fresh, enemy]), fresh, tier1.context, skillRuntimeForTest(fresh, tier1.context)), true);
     assert.equal(tier1.statusApplied.length, 0, 'L1 没有 burstShieldReducePct ⇒ 不挂减伤');
 });
 
@@ -419,7 +420,7 @@ test('菌核爆裂：爆完把命中目标推开 N 格（格数 × 一格行距�
     const state = makeState(units);
     const { context, knocked } = burstContext(units, KNOCK_PARAMS[2], '68018', 101804);
 
-    assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(knocked.length, 1);
     assert.equal(knocked[0].id, 2);
     //  `HEX_GRID_LOGICAL_ROW_STEP` 是一格行距；世界换算由 `applyLegacyKnockback` 自己乘。
@@ -435,7 +436,7 @@ test('参数不全 / 半径内没人：返回 false（不消费 CD），且不�
     const state = makeState(units);
 
     const broken = burstContext(units, { burstCooldown: 16, burstRadius: 150 });
-    assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, broken.context), false,
+    assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, broken.context, skillRuntimeForTest(caster, broken.context)), false,
         '缺 burstDamageRate ⇒ 不爆');
     assert.equal(state.combatEvents.length, 0);
 
@@ -443,7 +444,7 @@ test('参数不全 / 半径内没人：返回 false（不消费 CD），且不�
     const lone = [caster, makeUnit(3, ZCOwner.Enemy, 100, '68028')];
     const loneState = makeState(lone);
     const empty = burstContext(lone, AURA_PARAMS[0]);
-    assert.equal(ZCSkillResolutionSystem.castBurstSkill(loneState, caster, empty.context), false,
+    assert.equal(ZCSkillResolutionSystem.castBurstSkill(loneState, caster, empty.context, skillRuntimeForTest(caster, empty.context)), false,
         '半径内没人 ⇒ 不放、不消费 CD');
     assert.equal(loneState.combatEvents.length, 0);
 });
@@ -470,14 +471,16 @@ function triggerHarness(params: Record<string, number>) {
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,
-        castSecondary: () => false,
-        castSplashShot: () => false,
+        cast: (key, _unit, _runtime, args) => {
+            if (key === 'spore_burst' || key === 'burst_aura') {
+                const guardStatusId = args?.statusId;
+                calls.push(guardStatusId);
+                return result;
+            }
+            return false;
+        },
         //  普攻射程闸门：本车道**不许**读它（判据是爆发半径），这里故意给 false。
         inAttackRange: () => release,
-        castBurstSkill: (_unit: ZCUnitState, guardStatusId?: string) => {
-            calls.push(guardStatusId);
-            return result;
-        },
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     return {
         caster, state, calls, registered, context,

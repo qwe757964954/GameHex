@@ -1,3 +1,4 @@
+import { summonForTest } from './helpers/zcds-skill-runtime';
 /**
  * 艺术家（68031）「舞王召唤」103103（2026-11-18，第 17 批）—— 纯新增 `summon_unit` 车道。
  *
@@ -148,7 +149,7 @@ function liveUnit(model: ZCGameModel, id: number): ZCUnitState {
 
 /** 直接跑一次召唤（`summonUnits` 是私有方法：用例要的是「它自己怎么算」，不走触发车道）。 */
 function summon(model: ZCGameModel, master: ZCUnitState): boolean {
-    return (model as unknown as { summonUnits(unit: ZCUnitState): boolean }).summonUnits(master);
+    return summonForTest(model, master);
 }
 
 function summonsOf(model: ZCGameModel): ZCUnitState[] {
@@ -275,7 +276,12 @@ test('冷却制：开局首次只挂 CD；12 秒后召唤；用的是自己的 s
     const master = makeUnit(1);
     const state = { ...({} as ZCSnapshot), units: [master], elapsedSeconds: 0 } as unknown as ZCSnapshot;
     let casts = 0;
-    const params = triggerParams({ castSummon: () => { casts += 1; return true; } });
+    const params = triggerParams({ cast: (key) => {
+            if (key === 'summon_unit') {
+                casts += 1; return true;
+            }
+            return false;
+        } });
 
     ZCSkillTriggerSystem.tick(state, 0.05, params);
     assert.equal(casts, 0, '首次只挂 CD，开局不立刻召');
@@ -298,7 +304,7 @@ test('参数不全被拒时不吃 CD（下帧重试）', () => {
     prepare();
     const master = makeUnit(1);
     const state = { ...({} as ZCSnapshot), units: [master], elapsedSeconds: 0 } as unknown as ZCSnapshot;
-    const params = triggerParams({ castSummon: () => false });
+    const params = triggerParams({ cast: () => false });
 
     ZCSkillTriggerSystem.tick(state, 0.05, params);
     state.elapsedSeconds = 12;
@@ -315,7 +321,12 @@ test('没配 summonCooldown ⇒ 这条车道对这张卡是空的（不刷日志
         skillChainId: CHAIN, behaviorKey: 'summon_unit',
         trigger: 'none', stateMode: 'none', parameters: { summonCount: 4 },
     } as unknown as ZCSkillRuntimeDefinition;
-    const params = triggerParams({ runtimeOf: () => runtime, castSummon: () => { casts += 1; return true; } });
+    const params = triggerParams({ runtimeOf: () => runtime, cast: (key) => {
+            if (key === 'summon_unit') {
+                casts += 1; return true;
+            }
+            return false;
+        } });
 
     for (let step = 0; step < 400; step += 1) {
         state.elapsedSeconds = step * 0.05;

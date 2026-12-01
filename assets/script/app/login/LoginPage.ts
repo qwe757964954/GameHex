@@ -1,8 +1,9 @@
-import { _decorator, Button, Component, EditBox, Label, Node, Sprite } from 'cc';
+import { _decorator, Button, Component, EditBox, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LoginUiEvent, type ILoginViewState } from './LoginEvents';
 import { LOGIN_THEME_COLORS } from './LoginTheme';
-import { serverStatusColor, serverStatusText } from './ServerSelectItem';
+import { ServerInfoData, ServerStatus } from './LoginProtocol';
+import { serverStatusText } from './ServerSelectItem';
 
 const { ccclass, property } = _decorator;
 const STATUS_COLOR = LOGIN_THEME_COLORS.statusText;
@@ -28,6 +29,9 @@ export class LoginPage extends Component {
     @property({ type: Label, tooltip: '版本号文字 VersionLabel' })
     versionLabel: Label = null!;
 
+    @property({ type: Node, tooltip: '登录卡标题条 TitleBg（选服弹窗打开时隐藏，避免双层标题）' })
+    titleNode: Node | null = null;
+
     @property({ type: Node, tooltip: '选择服务器按钮 ServerBtn' })
     serverButton: Node = null!;
 
@@ -47,8 +51,26 @@ export class LoginPage extends Component {
     @property({ type: Node, tooltip: '密码可见性切换按钮 PasswordToggleBtn（小眼睛图标）' })
     passwordToggleBtn: Node | null = null;
 
-    @property({ type: Label, tooltip: '密码隐藏状态的眼睛斜线' })
-    passwordToggleLabel: Label = null!;
+    @property({ type: Sprite, tooltip: '密码输入框眼睛图标 PasswordEye' })
+    passwordEye: Sprite = null!;
+
+    @property({ type: SpriteFrame, tooltip: '密码隐藏状态（带斜线）的眼睛图标' })
+    passwordHiddenFrame: SpriteFrame = null!;
+
+    @property({ type: SpriteFrame, tooltip: '密码可见状态的眼睛图标' })
+    passwordVisibleFrame: SpriteFrame = null!;
+
+    @property({ type: Label, tooltip: '服务器状态文字 ServerStatusText' })
+    serverStatusLabel: Label = null!;
+
+    @property({ type: SpriteFrame, tooltip: '服务器状态点：流畅' })
+    serverDotNormalFrame: SpriteFrame = null!;
+
+    @property({ type: SpriteFrame, tooltip: '服务器状态点：爆满' })
+    serverDotFullFrame: SpriteFrame = null!;
+
+    @property({ type: SpriteFrame, tooltip: '服务器状态点：维护' })
+    serverDotMaintenanceFrame: SpriteFrame = null!;
 
     @property({ type: Node, tooltip: '渠道一键登录主按钮 PlatformLoginBtn（微信/抖音渠道显示）' })
     platformLoginBtn: Node | null = null;
@@ -77,12 +99,18 @@ export class LoginPage extends Component {
         this.accountInput.string = value.account;
         this.passwordInput.string = value.password;
     }
+
+    /** 选服弹窗打开时收起登录卡标题，关闭后恢复，避免两层“标题”叠在屏幕顶部。 */
+    setTitleVisible(visible: boolean): void {
+        if (this.titleNode) this.titleNode.active = visible;
+    }
     render(state: ILoginViewState): void {
         this.versionLabel.string = state.version ? `客户端 v${state.version}` : '';
-        this.serverButtonLabel.string = state.server
-            ? `${state.server.name}　${serverStatusText(state.server)}　›` : '选择服务器　›';
+        this.serverButtonLabel.string = state.server ? state.server.name : '选择服务器';
+        this.serverStatusLabel.string = state.server ? serverStatusText(state.server) : '';
+        this.serverStatusLabel.node.active = !!state.server;
         this.serverStatusDot.node.active = !!state.server;
-        if (state.server) this.serverStatusDot.color = serverStatusColor(state.server);
+        if (state.server) this.serverStatusDot.spriteFrame = this.serverDotFrame(state.server);
         this.loginButton.getComponent(Button).interactable = !state.busy;
         this.registerButton.getComponent(Button).interactable = !state.busy;
         this.serverButton.getComponent(Button).interactable = !state.busy;
@@ -96,11 +124,11 @@ export class LoginPage extends Component {
         // 协议勾选状态
         if (this.agreementCheck) this.agreementCheck.active = state.agreed;
 
-        // 密码可见性切换：用 inputFlag 控制密码模式
+        // 密码可见性切换：用 inputFlag 控制密码模式，眼睛图标同步状态（隐藏时带斜线）
         this.passwordInput.inputFlag = state.showPassword
             ? EditBox.InputFlag.SENSITIVE
             : EditBox.InputFlag.PASSWORD;
-        this.passwordToggleLabel.string = state.showPassword ? '' : '╱';
+        this.passwordEye.spriteFrame = state.showPassword ? this.passwordVisibleFrame : this.passwordHiddenFrame;
         if (this.agreementToggle) this.agreementToggle.getComponent(Button).interactable = !state.busy;
         if (this.passwordToggleBtn) this.passwordToggleBtn.getComponent(Button).interactable = !state.busy;
 
@@ -123,6 +151,11 @@ export class LoginPage extends Component {
     private readonly onTogglePasswordVisibility = (): void => {
         EventMgr.instance.emit(LoginUiEvent.Intent, { kind: 'toggle-password-visibility' });
     };
+    private serverDotFrame(server: ServerInfoData): SpriteFrame {
+        if (server.status === ServerStatus.Maintenance) return this.serverDotMaintenanceFrame;
+        if (server.status === ServerStatus.Full) return this.serverDotFullFrame;
+        return this.serverDotNormalFrame;
+    }
     private submit(kind: 'login' | 'register'): void {
         EventMgr.instance.emit(LoginUiEvent.Intent, { kind, account: this.accountInput.string, password: this.passwordInput.string });
     }

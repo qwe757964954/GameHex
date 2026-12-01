@@ -162,7 +162,7 @@ function selfCastHarness(parameters: Record<string, number>, now = 1) {
             statusSystem,
             runtimeOf: (unit) => (unit.id === caster.id ? runtime : undefined),
             fireBurst: () => undefined,
-            castSecondary: () => false,
+            cast: () => false,
             distanceScale: 0.3,
             healUnit: (unit, amount) => {
                 heals.push({ unitId: unit.id, amount });
@@ -250,7 +250,7 @@ function strikeHarness(parameters: Record<string, number>, opts: { targets?: num
             statusSystem,
             runtimeOf: (item) => (item.id === unit.id ? runtime : undefined),
             fireBurst: () => undefined,
-            castSecondary: () => false,
+            cast: () => false,
             distanceScale: 0.3,
             strike: (item, options) => {
                 calls.push({ count: options.count, radius: options.radius, nearest: options.nearest });

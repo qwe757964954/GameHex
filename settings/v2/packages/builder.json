@@ -87,7 +87,7 @@
   },
   "splash-setting": {
     "background": {
-      "image": "project://settings/登录启动图.jpg",
+      "image": "project://assets/resources/image/login_bg.jpg",
       "color": {
         "x": 1,
         "y": 1,
@@ -98,8 +98,9 @@
     },
     "logo": {
       "type": "custom",
-      "image": "project://settings/登录启动图.jpg"
+      "image": "project://assets/resources/image/login_bg.jpg"
     },
     "displayRatio": 6.75
   }
 }
+

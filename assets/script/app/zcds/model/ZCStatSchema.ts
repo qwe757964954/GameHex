@@ -4,6 +4,7 @@ import {
 import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import { ZCCombatEventType } from './ZCCombatCatalog';
 import type { ZCModifierRecord } from './ZCModifierEngine';
+import { ZC_SKILL_BEHAVIOR_KEYS } from './ZCSkillBehaviors';
 import { ZCControlKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
 // 仅作类型引入以避免与 ZCModifierRuntime 形成运行时模块环依赖。
 import type { ZCUnitStatPatch } from './ZCModifierRuntime';
@@ -346,53 +347,8 @@ const STAT_IDS = new Set<ZCStatId>([
     'recruitCd', 'recruitMaxNum', 'singleRecruitNum', 'singleRecruitLegionCount',
     ...ZC_COUNTER_STAT_IDS,
 ]);
-const SKILL_BEHAVIORS = new Set([
-    'empowered_attack', 'multi_projectile', 'periodic_damage', 'on_hit_status',
-    // 数据驱动通道：仅提供参数或出生常驻状态。
-    'skill_params', 'passive_status',
-    // 暴风技能通道：强化攻击收招阶段抛出多个移动地面区域。
-    'on_cast_end_spawn_zone',
-    // 友军光环技能通道：向范围内同阵营友军施加随本体移动的常驻增益。
-    'team_aura',
-    // 限时自我增益通道：冷却就绪后开启自身增益，可附带治疗或净化。
-    'self_cast',
-    // 随机多目标打击通道：冷却就绪后在半径内选取指定数量目标结算。
-    'random_strike',
-    // 移形换影通道：闪现至目标身前并结算两端伤害，可选生成爆炸分身。
-    'blink_strike',
-    // 无尘禁土通道：在施法者脚下生成跟随本体的周期伤害区域。
-    'self_aura',
-    // 五雷轰顶通道：在目标点连续落下多道闪电，每道独立结算伤害与麻痹。
-    'bolt_strike',
-    // 精密陷阱通道：在原地布设触碰或到期引爆的地面区域。
-    'trap_place',
-    // 孢爆箭与孢子凝珠通道：发射命中后溅射的弹道，后者附带按档位变化的减速。
-    'splash_shot', 'spore_burst',
-    // 自身爆发通道：以自身为圆心范围爆发，附带护盾减伤或击退效果。
-    'burst_aura', 'burst_knockback',
-    // 近身主动通道：fan_slow 为扇形减速攻击，single_strike 为突进单体眩晕。
-    'fan_slow', 'single_strike',
-    // 冲锋通道：charge_shield 与 legacy_dash 共用位移与线段命中骨架，按参数区分方向与状态。
-    'charge_shield', 'legacy_dash',
-    // 风炮弹与连射导弹通道：wind_bolt 命中留置飓风区域，missile_barrage 为累计普攻后发射落点引爆弹幕。
-    'wind_bolt', 'missile_barrage',
-    // 累计普攻自我增益通道：打满指定次数普攻后施加限时属性与体型增益。
-    'counter_self_buff',
-    // 闪电链通道：冷却就绪后释放逐跳锁定最近未命中敌人的连锁闪电。
-    'chain_damage',
-    // 舞王召唤通道：冷却就绪后召唤跟随本体移动并自动索敌的随从。
-    'summon_unit',
-    // 嗜血术通道：为范围内友军提供有时限的伤害与攻速增益。
-    'team_buff',
-    // 大吼大叫通道：自身范围伤害并附带敌方减攻与友军护盾。
-    'roar',
-    'storm_zone',
-    'ray_beam',
-    // 文明之火通道：累计普攻后在目标点半径内随机生成 3 块火焰区域按秒结算。
-    'fire_zone',
-    // 腾云驾雾通道：强化攻击触发四段突进连击，依次攻击目标及周围目标后返回。
-    'dash_chain',
-]);
+/** 行为键白名单：与注册表共用 ZCSkillBehaviors 这一份真源，不再手抄一份。 */
+const SKILL_BEHAVIORS: ReadonlySet<string> = ZC_SKILL_BEHAVIOR_KEYS;
 const STATUS_HANDLERS = new Set([
     'none', 'periodic_damage', 'periodic_heal', 'on_hit_status',
     'legacy_dot', 'legacy_knockback', 'legacy_traction',

@@ -14,6 +14,7 @@
  * 所以本组用例同时钉四件事：配表换干净、矩形几何对、每 0.2 秒复打、III 级光斑在末端炸。
  */
 
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -253,7 +254,7 @@ test('103503 射线：矩形从身前起、朝目标方向，长度 / 宽度 / �
     const { context } = rayContext(units, bag, foe);
     const state = rayState(units, 3);
 
-    assert.equal(ZCSkillResolutionSystem.castRayBeam(state, caster, context, '__rayvuln:20__'), true);
+    assert.equal(ZCSkillResolutionSystem.castRayBeam(state, caster, context, skillRuntimeForTest(caster, context), '__rayvuln:20__'), true);
     assert.equal(state.groundZones.length, 1, 'II 级之前只有主射线');
     const ray = state.groundZones[0];
     //  圆心 = 起点前移 30 + 半长 120 = 150；全长 240 逻辑 px（本夹具 scale = 1）。
@@ -291,7 +292,7 @@ test('103503 每 0.2 秒复打：站在光束里的敌人一直挨，走出去�
     const units = [caster, fence];
     const { context } = rayContext(units, params(2), fence);
     const state = rayState(units, 0);
-    ZCSkillResolutionSystem.castRayBeam(state, caster, context, '__rayvuln:20__');
+    ZCSkillResolutionSystem.castRayBeam(state, caster, context, skillRuntimeForTest(caster, context), '__rayvuln:20__');
 
     const hits: Array<{ id: number; damage: number }> = [];
     const zoneCtx = {
@@ -332,7 +333,7 @@ test('103503 III 级末端光斑：射线末端多一个小区域，消失那一
     const units = [caster, foe];
     const { context } = rayContext(units, params(4, { raySpotRadius: 60, raySpotDamageRate: 0.5 }), foe);
     const state = rayState(units, 0);
-    ZCSkillResolutionSystem.castRayBeam(state, caster, context, '__rayvuln:20__');
+    ZCSkillResolutionSystem.castRayBeam(state, caster, context, skillRuntimeForTest(caster, context), '__rayvuln:20__');
 
     assert.equal(state.groundZones.length, 2, '主射线 + 末端光斑');
     const spot = state.groundZones[1];
@@ -394,10 +395,14 @@ test('103503 触发：累计普攻 8 次才射，被拒 / 射程外都不消费�
         inAttackRange: () => release,
         healUnit: () => undefined,
         statPatchOf: () => ({}),
-        castRayBeam: (_unit: ZCUnitState, vulnStatusId?: string) => {
-            vulnStatusIdRef = vulnStatusId;
-            casts += 1;
-            return !reject;
+        cast: (key, _unit, _runtime, args) => {
+            if (key === 'ray_beam') {
+                const vulnStatusId = args?.statusId;
+                vulnStatusIdRef = vulnStatusId;
+                casts += 1;
+                return !reject;
+            }
+            return false;
         },
     }) as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     let vulnStatusIdRef: string | undefined;
@@ -451,7 +456,7 @@ test('103503 没有冷却格：不许顺手写脏同卡其他链的 CD', () => {
         inAttackRange: () => true,
         healUnit: () => undefined,
         statPatchOf: () => ({}),
-        castRayBeam: () => true,
+        cast: (key) => key === 'ray_beam',
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2]);
     assert.equal(caster.rayFiredCount, 8);
     for (const key of ['rayReadyAt', 'trapReadyAt', 'auraReadyAt', 'stormReadyAt'] as const) {

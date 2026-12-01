@@ -311,6 +311,62 @@ const BUILDING_ICON_TYPE_SCALE: Readonly<Partial<Record<ZCBuildingType, number>>
 };
 
 /**
+ * 各建筑类型的**基准可见宽**（px，= `SpriteFrame` 裁剪后的 `rect.width`）。
+ *
+ * 2026-11-30 需求：「按基准宽归一化」（第 77 批）。`BuildingIcon` 的 `_sizeMode` 是 `TRIMMED(1)`
+ * ⇒ 换一张图就把节点 `contentSize` 覆写成新帧的裁剪矩形，同一个 `BUILDING_ICON_SCALE` 落在
+ * 两张不同尺寸的图上，**画出来就是两个大小**：
+ *
+ * | 图 | 裁剪宽×高 | × 0.612 |
+ * | :-- | :-- | :-- |
+ * | `hq-base`（通用主城图，= 基准） | 103 × 121 | ≈ 63 × 74 |
+ * | `base_main`（`pvpCard` 主城行配的） | 174 × 155 | ≈ 106 × 95 ⇒ 宽 ×1.69 |
+ *
+ * 归一口径：`scale = 基准宽 ÷ 帧裁剪宽`。主城换成 `base_main` 后宽度回到 63px，
+ * **美术不用出新图**。
+ *
+ * 🔴 只登记 `hq`，不是偷懒：其它类型的存量图彼此就不一致（`barracks-default` 114 宽，
+ * 而所有 `barracks-<卡名>` 都是 212 画布、裁剪更宽），一旦登记就会把几十张兵营图一起改尺寸。
+ * 要给某个类型接归一化，就往这张表加一行 —— **基准值取「该类型现在实际渲染出来的宽」**，
+ * 加完那一刻画面不动，只有之后再换图才收敛。
+ *
+ * ⚠️ 高度不归一：`base_main` 比 `hq-base` 扁（174/155 = 1.12 vs 103/121 = 0.85），
+ * 按宽对齐后主城会比原来矮 24%（74 → 56px）。要「宽高都对齐」只能让美术按 103×121 出图。
+*/
+export const ZC_BUILDING_BASE_WIDTH: Readonly<Partial<Record<ZCBuildingType, number>>> = {
+    hq: 103,
+};
+
+/**
+ * 按基准宽算出的归一化倍率；没登记的类型 / 取不到宽度 ⇒ 1（一个字都不改画面）。
+ *
+ * 零 `cc` 的纯数值函数：用例可以直接断言，不用搭视图。
+*/
+export function zcBuildingWidthRatio(
+    building: ZCBuildingType | null | undefined,
+    frameWidth: number | null | undefined,
+): number {
+    if (!building || !frameWidth || frameWidth <= 0) return 1;
+    const base = ZC_BUILDING_BASE_WIDTH[building];
+    if (!base || base <= 0) return 1;
+    return base / frameWidth;
+}
+
+/**
+ * 取 `Sprite` 当前帧的裁剪宽（px）；没有帧 / 桩里没有 `rect` ⇒ 0（= 不归一化）。
+ *
+ * `rect` 是 `SpriteFrame` 的裁剪矩形，正是 `_sizeMode = TRIMMED` 写到节点 `contentSize` 的那份；
+ * 不用 `contentSize` 是因为它在 `sizeMode != TRIMMED` 时与贴图无关，拿它当基准会算反。
+*/
+function buildingFrameWidthOf(sprite: Sprite | null | undefined): number {
+    if (!sprite) return 0;
+    const frame = sprite.spriteFrame as { rect?: { width?: number } } | null | undefined;
+    if (!frame) return 0;
+    const width = frame.rect ? frame.rect.width : 0;
+    return typeof width === 'number' && width > 0 ? width : 0;
+}
+
+/**
  * 地块类型图标（`icon_wh` / `icon_jk` / `icon_by` / `icon_em`，都挂在 `iconSprite` 上）的基准缩放。
  *
  * 必须落在代码而非只改 prefab：`iconSprite` 与资源点图标共用同一个节点，
@@ -496,12 +552,22 @@ export function resourceIconScale(frame: SpriteFrame | null | undefined): number
 }
 
 /**
- * 未激活中立资源点的地块贴图名（`image/map-resource/monster_ice`，128×117 的六边面）。
+ * 未激活中立资源点的地块贴图名（`image/map-resource/lock_gride`，128×117 的六边面）。
+ *
+ * 第 75 批用的是同目录的 `monster_ice`（冰面），第 80 批按需求换成 `lock_gride`（未解锁地块）。
+ * 两张图的 **alpha 包围盒逐像素相同**：都在 128×117 画布上占顶部 125×93、底部留 24px 空白。
+ * 差别只在 `.meta` 的 `trimType` —— `monster_ice` 是 `none`（帧 = 整张画布），
+ * `lock_gride` 是 `auto`（帧 = 裁剪盒 125×93 + `offsetY 12`）。
+ *
+ * 🔴 **两种 `trimType` 画出来完全一样，不要为此去改图的导入设置**：
+ * `TileBackground` 的 `Sprite.trim` 是 `false`（`ZCGameHex.prefab` 里 `_isTrimmedMode: false`），
+ * 引擎在 `simple.ts / updateVertexData` 里会用帧的 `trimmedBorder` 把四边形**反向撑开**，
+ * 让裁剪盒正好落在内容区、空白边留在外面 ⇒ 两条分支算出的四个顶点逐个相同（用例 ⑧ 钉住）。
  *
  * 走 `neutralResourceFrames` 这张已按目录全量加载的表 —— 同目录的 `gate_*` / `gold` 都在里面，
  * 不必为一个名字再发一次 `resources.load`（也避免"图没入库"变成一次静默的空引用）。
 */
-export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'monster_ice';
+export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'lock_gride';
 
 /**
  * 中立资源点「还没激活」吗（2026-11-30 第 75 批）？
@@ -660,10 +726,17 @@ export class ZCHexView extends Component {
     private static readonly RESOURCE_ICON_POS = { x: 0, y: -2.342 + NEUTRAL_RESOURCE_LIFT, z: 0 } as const;
 
     /**
-     * 格内兵力资源点（`unit_cap`）骨骼的目标可见高度（格子高 128 的 38%）。
-     * 与 `ZCUnitView` 战场口径（活体单位 69.4）不同，这里要塞进 N 个并排预览。
+     * 格内兵力资源点（`unit_cap`）骨骼的缩放口径 —— **与战场卡牌默认体型同一套**：
+     * `ZC_SPINE_CANVAS_TARGET_HEIGHT / 骨架 canvas 高 × prefabSize`（第 78 批）。
+     *
+     * 2026-11-30 需求：「中立资源中兵种的大小应该和卡牌默认大小一致」。
+     * 旧口径是「格内目标可见高度 48.6（格子高 128 的 38%）」，只按 canvas 归一、**不乘 `prefabSize`**
+     * ⇒ 中立格上的兵恒定约为战场上的 70%（48.6 / 69.4），且丢掉了策划给每个兵种的体型差。
+     * 现在两者同源：同一份 prefab、同一个 canvas、同一个 `prefabSize` ⇒ 画出来一样大。
+     *
+     * 🔴 别再给这里单独立一个「目标高度」：那必然与战场口径漂移，症状就是「同一个兵，
+     * 站在资源点上小一圈」。要调整整体体型就改 `prefabSize` 或 `ZC_SPINE_CANVAS_TARGET_HEIGHT`。
     */
-    private static readonly RESOURCE_UNIT_TARGET_HEIGHT = 48.6;
     /** 单位美术 prefab 的固定骨架子节点；36 套上阵单位统一为「根节点 + 子节点 `spine`」。 */
     private static readonly RESOURCE_UNIT_SPINE_NODE_NAME = 'spine';
     /** 单位骨架的待机动作名；36 套单位 SkeletonData 都提供 `idle` / `move` / `attack`。 */
@@ -845,6 +918,13 @@ export class ZCHexView extends Component {
     */
     private resourceUnitKey = '';
     private resourceUnitCount = 0;
+    /**
+     * 兵力资源点兵种的体型系数（`pvpCard.prefabSize`，由渲染层从卡目录取）。
+     *
+     * 与战场 `ZCUnitView.applyVisualSize` 同一个系数、同一列 —— 中立格上的兵要跟卡牌默认体型
+     * 一样大（2026-11-30 第 78 批）。默认 1 = 表里没给值，仍是「归一后的标准体型」。
+    */
+    private resourceUnitPrefabSize = 1;
     /** 当前注入的骨骼 prefab；`null` = 没注入（退回中文「兵力」文字兜底）。*/
     private resourceUnitPrefab: Prefab | null = null;
     /**
@@ -977,6 +1057,14 @@ export class ZCHexView extends Component {
      * 写在 `renderContent`（受 contentKey 拦截）里会漏掉「内容没变但类型变了」的帧。
     */
     private buildingTypeScale = 1;
+    /**
+     * 本格建筑类型（`render` 每拍按 `state.building` 写入），供宽度归一化查 `ZC_BUILDING_BASE_WIDTH`。
+     *
+     * 与 `buildingTypeScale` 同一个写点、同一个理由：`applyActivationFx` 是每帧算 scale 的地方，
+     * 类型必须在那之前就位；写进 `renderContent` 会漏掉「内容没变但类型变了」的帧。
+     * 选点阶段（不属于任何一局的状态）显式写 `hq`，因为那里画的就是主城。
+    */
+    private buildingType: ZCBuildingType | null = null;
     /**
      * 新点亮邻格「生成动画」的起点（秒）；null = 当前没在播。
      *
@@ -1548,8 +1636,12 @@ export class ZCHexView extends Component {
      * 详见 docs/ZCHexView设计决策.md §14。
     */
     setResourceUnits(cardId: string, prefab: Prefab | null, count: number,
-        monster: Pick<ZCUnitDefinition, 'prefabSize' | 'attackDuration'> | null = null): void {
+        monster: Pick<ZCUnitDefinition, 'prefabSize' | 'attackDuration'> | null = null,
+        unitPrefabSize = 1): void {
         const nextCount = Math.max(0, Math.floor(count));
+        // 兵力资源点（`unit_cap`）的体型系数：与战场同源（`pvpCard.prefabSize`），
+        // 非法值一律 1 —— 乘 0 会让兵整只消失，乘 NaN 会画出空白且零日志。
+        const nextPrefabSize = Number.isFinite(unitPrefabSize) && unitPrefabSize > 0 ? unitPrefabSize : 1;
         //  数量变了也必须重建：并排位置按count 算（`(i-(count-1)/2)*spacing`），
         // 只改「可见个数」而沿用旧位置 ⇒ 3 个改 1 个时剩下那只还站在 -16，看着就是歪的。
         const prefabName = prefab ? prefab.name : '';
@@ -1562,11 +1654,14 @@ export class ZCHexView extends Component {
             || prefabName !== this.resourceUnitPrefabName
             || nextCount !== this.resourceUnitCount
             || monsterPrefabSize !== prevMonsterPrefabSize
-            || monsterAttackDuration !== prevMonsterAttackDuration;
+            || monsterAttackDuration !== prevMonsterAttackDuration
+            // 体型系数变了也要重建：缩放是在建节点那一次写的，不重建就停在旧尺寸。
+            || nextPrefabSize !== this.resourceUnitPrefabSize;
         this.resourceUnitKey = cardId;
         this.resourceUnitPrefabName = prefabName;
         this.resourceUnitPrefab = prefab;
         this.resourceUnitCount = nextCount;
+        this.resourceUnitPrefabSize = nextPrefabSize;
         this.monsterDefinition = monster;
         // 换兵种 / 换数量都要重建节点（骨架与并排布局都变了）。
         if (changed) this.rebuildResourceUnits();
@@ -1594,6 +1689,7 @@ export class ZCHexView extends Component {
         // 建筑外观的类型倍率（金矿 110%）每拍按 `state.building` 刷新 —— 必须在下面那次
         // `applyActivationFx` 之前，它才是每帧真正写 scale 的地方。
         this.buildingTypeScale = BUILDING_ICON_TYPE_SCALE[state.building] ?? 1;
+        this.buildingType = state.building;
         //  需求 2026-10-26：「战斗中，新格子的生成动画和地块脉冲动画同步播放」。
         // 先识别「这一格刚被点亮」那一拍并登记生成动画的起点（锚在脉冲起点），
         // 再把生成动画写一帧 —— 内容本身不再被按住，与脉冲同一拍亮出来。
@@ -1896,17 +1992,22 @@ export class ZCHexView extends Component {
     }
 
     /**
-     * 写建筑外观节点的缩放 / 显隐：`BUILDING_ICON_SCALE × buildingTypeScale × multiplier`。
-     * 详见 docs/ZCHexView设计决策.md §18。
+     * 写建筑外观节点的缩放 / 显隐：
+     * `BUILDING_ICON_SCALE × buildingTypeScale × 宽度归一化 × multiplier`。
+     * 详见 docs/ZCHexView设计决策.md §18、docs/zcds-表现层与领地规范.md §87。
     */
     private applyBuildingScale(multiplier = 1): void {
         const node = this.buildingSprite.node;
         const visible = multiplier > 0;
         if (node.active !== visible) node.active = visible;
         if (!visible) return;
-        // 三个因子：类型基准（金矿 ×1.1）× 生成动画段倍率 × 抖动拉伸（先 Y 后 X）。
-        // 非抖动期两个抖动因子都是 1 ⇒ 写出来的就是「基准 × 类型倍率」的等比缩放。
-        const base = BUILDING_ICON_SCALE * this.buildingTypeScale * multiplier;
+        // 四个因子：类型基准（金矿 ×1.1）× 宽度归一化（按基准宽对齐，第 77 批）×
+        // 生成动画段倍率 × 抖动拉伸（先 Y 后 X）。
+        // 非抖动期两个抖动因子都是 1 ⇒ 写出来的就是「基准 × 类型倍率 × 宽度归一」的等比缩放。
+        //   宽度归一化读的是 `spriteFrame.rect.width` —— 换帧会改 `TRIMMED` 节点的尺寸，
+        //   不归一就会「同一个常量、两张图两个大小」（主城 `base_main` 曾宽 ×1.69）。
+        const widthRatio = zcBuildingWidthRatio(this.buildingType, buildingFrameWidthOf(this.buildingSprite));
+        const base = BUILDING_ICON_SCALE * this.buildingTypeScale * widthRatio * multiplier;
         const scaleX = base * this.buildingShakeScaleX;
         const scaleY = base * this.buildingShakeScaleY;
         if (node.scale.x !== scaleX || node.scale.y !== scaleY) node.setScale(scaleX, scaleY, 1);
@@ -2133,6 +2234,9 @@ export class ZCHexView extends Component {
         //  类型倍率必须显式复位成 1：视图是对象池复用的，上一局这一格若是金矿（1.1），
         // 不复位会让选点阶段的主城莫名其妙大 10%。
         this.buildingTypeScale = 1;
+        // 类型同样显式写 `hq`：宽度归一化要按主城基准宽算，上一局若是兵营/金矿（不登记 = 1），
+        // 不复位会让选点阶段的主城停在「不归一」的尺寸（比正式对局大一圈）。
+        this.buildingType = 'hq';
         this.applyBuildingScale();
         // 资源点与正式对局同源：
         //  · 兵力资源点（`unit_cap`）站表里配的那几个兵的待机骨骼（不用兵营图标、不写文字）；
@@ -2530,13 +2634,13 @@ export class ZCHexView extends Component {
         // 缓存给抬升侧面的半透明涂抹用，避免光效再算一遍归属。
         this.terrainTintColor = tint;
         this.applyGroundGlowTint(tint);
-        // 未激活的中立资源点整格换成冰面（2026-11-30 第 75 批，需求原话
-        // 「未激活的中立资源地块统一更换成 monster_ice 的贴图」）。
-        // 🔴 冰面必须用 **纯白**：中立格的阵营色 alpha 恒 0，而 `setSprite` 在
+        // 未激活的中立资源点整格换成「未解锁地块」贴图（2026-11-30 第 75 批的需求，
+        // 第 80 批把贴图从 `monster_ice` 换成 `lock_gride`）。
+        // 🔴 这块贴图必须用 **纯白**：中立格的阵营色 alpha 恒 0，而 `setSprite` 在
         // `color.a === 0` 时会直接把 Sprite 停用（"不画"与"画一张全透明"在 DC 上是两回事）
-        // —— 照搬 tint 等于冰面一张都不显示。
-        const ice = this.neutralInactiveIceFrame(state);
-        this.setSprite(this.tileSprite, ice ?? this.tileFrame, ice ? Color.WHITE : tint);
+        // —— 照搬 tint 等于这块图一张都不显示。
+        const locked = this.neutralInactiveTileFrame(state);
+        this.setSprite(this.tileSprite, locked ?? this.tileFrame, locked ? Color.WHITE : tint);
     }
 
     /**
@@ -2547,12 +2651,12 @@ export class ZCHexView extends Component {
     }
 
     /**
-     * 未激活中立资源点的地块帧（`image/map-resource/monster_ice`），其余情况返回 null。
+     * 未激活中立资源点的地块帧（`image/map-resource/lock_gride`），其余情况返回 null。
      *
-     * 两段过渡期**不插冰面**：结算扫场（`sweepOwner`）与开局归属扩散波（`claimWave`）都是
+     * 两段过渡期**不插这张图**：结算扫场（`sweepOwner`）与开局归属扩散波（`claimWave`）都是
      * 靠 `tint` 表达「这一格正在从 A 色走到 B 色」，换掉 `spriteFrame` 会让这格不参加过渡。
      */
-    private neutralInactiveIceFrame(state: DeepReadonly<ZCHexState>): SpriteFrame | null {
+    private neutralInactiveTileFrame(state: DeepReadonly<ZCHexState>): SpriteFrame | null {
         if (this.sweepOwner !== null || this.claimWave !== null) return null;
         if (!this.isNeutralResourceInactive(state)) return null;
         return this.neutralResourceFrames
@@ -2634,6 +2738,11 @@ export class ZCHexView extends Component {
         const showBuilding = !showDevelopable && hasBuilding;
         const buildingFrame = this.resolveBuildingFrame(state, ruins, showBuilding);
         this.setSprite(this.buildingSprite, buildingFrame, this.buildingTint(state, ruins));
+        // 换帧 ⇒ 宽度归一化因子变了，必须就地重写一次缩放。
+        //   `applyActivationFx`（本方法之前跑）那一拍读到的还是**上一张帧**的宽度：
+        //   主城从 `hq-base`(103) 换到 `base_main`(174) 时会先按 103 算出来、下一拍才纠回
+        //   ⇒ 视觉上是「先大一号再缩回去」。倍率沿用本帧激活段的弹入值，隐藏段才不会被顶出来。
+        this.applyBuildingScale(this.lastActivationFx ? this.lastActivationFx.buildingPopScale : 1);
 
         // 兵力资源点（`unit_cap`）走格内骨骼，不走图标 / 文字：表里配了`rewardCardId`
         // 与 `rewardUnitCount`，这里按配置站对应数量的中立待机兵。
@@ -2860,8 +2969,12 @@ export class ZCHexView extends Component {
                 const canvas = spineNode.getComponent(UITransform);
                 this.monsterCenterX = -(spineNode.position.x + (0.5 - canvas.anchorX) * canvas.width * spineNode.scale.x) * this.monsterBaseScaleX;
             } else {
-                const factor = ZCHexView.RESOURCE_UNIT_TARGET_HEIGHT / canvasHeight;
-                visual.setScale(factor, factor, 1);
+                // 与战场卡牌默认体型同源（第 78 批）：先按 canvas 归一（技术性），再乘
+                // `prefabSize`（策划的表现意图）—— 顺序不能反，反了会被 canvas 高再抵消一次。
+                // prefab 自带的根缩放同样要乘进来（战场走 `visualAssetScale`，口径一致）。
+                const scale = visual.scale;
+                const factor = ZC_SPINE_CANVAS_TARGET_HEIGHT / canvasHeight * this.resourceUnitPrefabSize;
+                visual.setScale(scale.x * factor, scale.y * factor, scale.z * factor);
             }
             this.positionResourceUnit(visual, i, count);
             this.playResourceUnitIdle(skeleton, prefab.name);

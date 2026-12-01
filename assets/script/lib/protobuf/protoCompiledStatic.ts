@@ -56869,6 +56869,689 @@ return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdLeadInfoRspMsg";
 };
 return CmdLeadInfoRspMsg;
 })();
+cmd.CmdTowerDefenceActiveReqMsg = (function() {
+function CmdTowerDefenceActiveReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceActiveReqMsg.prototype.id = 0;
+CmdTowerDefenceActiveReqMsg.create = function create(properties) {
+return new CmdTowerDefenceActiveReqMsg(properties);
+};
+CmdTowerDefenceActiveReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.id);
+return writer;
+};
+CmdTowerDefenceActiveReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.id = reader.sint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("id"))
+throw $util.ProtocolError("missing required 'id'", { instance: message });
+return message;
+};
+CmdTowerDefenceActiveReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg";
+};
+return CmdTowerDefenceActiveReqMsg;
+})();
+cmd.CmdTowerDefenceActiveRspMsg = (function() {
+function CmdTowerDefenceActiveRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceActiveRspMsg.prototype.ret = false;
+CmdTowerDefenceActiveRspMsg.create = function create(properties) {
+return new CmdTowerDefenceActiveRspMsg(properties);
+};
+CmdTowerDefenceActiveRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+writer.uint32(  8).bool(message.ret);
+return writer;
+};
+CmdTowerDefenceActiveRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.ret = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdTowerDefenceActiveRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg";
+};
+return CmdTowerDefenceActiveRspMsg;
+})();
+cmd.CmdTowerDefenceActiveBroMsg = (function() {
+function CmdTowerDefenceActiveBroMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceActiveBroMsg.prototype.id = 0;
+CmdTowerDefenceActiveBroMsg.create = function create(properties) {
+return new CmdTowerDefenceActiveBroMsg(properties);
+};
+CmdTowerDefenceActiveBroMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.id);
+return writer;
+};
+CmdTowerDefenceActiveBroMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.id = reader.sint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("id"))
+throw $util.ProtocolError("missing required 'id'", { instance: message });
+return message;
+};
+CmdTowerDefenceActiveBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg";
+};
+return CmdTowerDefenceActiveBroMsg;
+})();
+cmd.CmdTowerDefenceLevelUpReqMsg = (function() {
+function CmdTowerDefenceLevelUpReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceLevelUpReqMsg.prototype.id = 0;
+CmdTowerDefenceLevelUpReqMsg.create = function create(properties) {
+return new CmdTowerDefenceLevelUpReqMsg(properties);
+};
+CmdTowerDefenceLevelUpReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.id);
+return writer;
+};
+CmdTowerDefenceLevelUpReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.id = reader.sint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("id"))
+throw $util.ProtocolError("missing required 'id'", { instance: message });
+return message;
+};
+CmdTowerDefenceLevelUpReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg";
+};
+return CmdTowerDefenceLevelUpReqMsg;
+})();
+cmd.CmdTowerDefenceLevelUpRspMsg = (function() {
+function CmdTowerDefenceLevelUpRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceLevelUpRspMsg.prototype.ret = false;
+CmdTowerDefenceLevelUpRspMsg.create = function create(properties) {
+return new CmdTowerDefenceLevelUpRspMsg(properties);
+};
+CmdTowerDefenceLevelUpRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+writer.uint32(  8).bool(message.ret);
+return writer;
+};
+CmdTowerDefenceLevelUpRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.ret = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdTowerDefenceLevelUpRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg";
+};
+return CmdTowerDefenceLevelUpRspMsg;
+})();
+cmd.CmdTowerDefenceGradeUpReqMsg = (function() {
+function CmdTowerDefenceGradeUpReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceGradeUpReqMsg.prototype.id = 0;
+CmdTowerDefenceGradeUpReqMsg.create = function create(properties) {
+return new CmdTowerDefenceGradeUpReqMsg(properties);
+};
+CmdTowerDefenceGradeUpReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.id);
+return writer;
+};
+CmdTowerDefenceGradeUpReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.id = reader.sint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("id"))
+throw $util.ProtocolError("missing required 'id'", { instance: message });
+return message;
+};
+CmdTowerDefenceGradeUpReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg";
+};
+return CmdTowerDefenceGradeUpReqMsg;
+})();
+cmd.CmdTowerDefenceGradeUpRspMsg = (function() {
+function CmdTowerDefenceGradeUpRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceGradeUpRspMsg.prototype.ret = false;
+CmdTowerDefenceGradeUpRspMsg.create = function create(properties) {
+return new CmdTowerDefenceGradeUpRspMsg(properties);
+};
+CmdTowerDefenceGradeUpRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+writer.uint32(  8).bool(message.ret);
+return writer;
+};
+CmdTowerDefenceGradeUpRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.ret = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdTowerDefenceGradeUpRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg";
+};
+return CmdTowerDefenceGradeUpRspMsg;
+})();
+cmd.CmdTowerDefenceUpReqMsg = (function() {
+function CmdTowerDefenceUpReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceUpReqMsg.prototype.id = 0;
+CmdTowerDefenceUpReqMsg.prototype.index = 0;
+CmdTowerDefenceUpReqMsg.create = function create(properties) {
+return new CmdTowerDefenceUpReqMsg(properties);
+};
+CmdTowerDefenceUpReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.id);
+writer.uint32(  16).sint32(message.index);
+return writer;
+};
+CmdTowerDefenceUpReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.id = reader.sint32();
+break;
+}
+case 2: {
+message.index = reader.sint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("id"))
+throw $util.ProtocolError("missing required 'id'", { instance: message });
+if (!message.hasOwnProperty("index"))
+throw $util.ProtocolError("missing required 'index'", { instance: message });
+return message;
+};
+CmdTowerDefenceUpReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg";
+};
+return CmdTowerDefenceUpReqMsg;
+})();
+cmd.CmdTowerDefenceUpRspMsg = (function() {
+function CmdTowerDefenceUpRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceUpRspMsg.prototype.ret = false;
+CmdTowerDefenceUpRspMsg.create = function create(properties) {
+return new CmdTowerDefenceUpRspMsg(properties);
+};
+CmdTowerDefenceUpRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+writer.uint32(  8).bool(message.ret);
+return writer;
+};
+CmdTowerDefenceUpRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.ret = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdTowerDefenceUpRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg";
+};
+return CmdTowerDefenceUpRspMsg;
+})();
+cmd.CmdTowerDefence = (function() {
+function CmdTowerDefence(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefence.prototype.id = 0;
+CmdTowerDefence.prototype.level = 0;
+CmdTowerDefence.prototype.battle = 0;
+CmdTowerDefence.prototype.curQuality = 0;
+CmdTowerDefence.create = function create(properties) {
+return new CmdTowerDefence(properties);
+};
+CmdTowerDefence.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.id);
+writer.uint32(  16).sint32(message.level);
+writer.uint32(  24).sint32(message.battle);
+writer.uint32(  32).sint32(message.curQuality);
+return writer;
+};
+CmdTowerDefence.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefence();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.id = reader.sint32();
+break;
+}
+case 2: {
+message.level = reader.sint32();
+break;
+}
+case 3: {
+message.battle = reader.sint32();
+break;
+}
+case 4: {
+message.curQuality = reader.sint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("id"))
+throw $util.ProtocolError("missing required 'id'", { instance: message });
+if (!message.hasOwnProperty("level"))
+throw $util.ProtocolError("missing required 'level'", { instance: message });
+if (!message.hasOwnProperty("battle"))
+throw $util.ProtocolError("missing required 'battle'", { instance: message });
+if (!message.hasOwnProperty("curQuality"))
+throw $util.ProtocolError("missing required 'curQuality'", { instance: message });
+return message;
+};
+CmdTowerDefence.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefence";
+};
+return CmdTowerDefence;
+})();
+cmd.CmdTowerDefenceInfoListReqMsg = (function() {
+function CmdTowerDefenceInfoListReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceInfoListReqMsg.create = function create(properties) {
+return new CmdTowerDefenceInfoListReqMsg(properties);
+};
+CmdTowerDefenceInfoListReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+return writer;
+};
+CmdTowerDefenceInfoListReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdTowerDefenceInfoListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg";
+};
+return CmdTowerDefenceInfoListReqMsg;
+})();
+cmd.CmdTowerDefenceInfoListRspMsg = (function() {
+function CmdTowerDefenceInfoListRspMsg(properties) {
+this.infos = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdTowerDefenceInfoListRspMsg.prototype.infos = $util.emptyArray;
+CmdTowerDefenceInfoListRspMsg.create = function create(properties) {
+return new CmdTowerDefenceInfoListRspMsg(properties);
+};
+CmdTowerDefenceInfoListRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.infos != null && message.infos.length)
+for (let i = 0; i < message.infos.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdTowerDefence.encode(message.infos[i], writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdTowerDefenceInfoListRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.infos && message.infos.length))
+message.infos = [];
+message.infos.push($root.com.xkhy.tafang.cmd.CmdTowerDefence.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdTowerDefenceInfoListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg";
+};
+return CmdTowerDefenceInfoListRspMsg;
+})();
 cmd.MessageId = (function() {
 const valuesById = {}, values = Object.create(valuesById);
 values[valuesById[1731012380] = "CmdTakeDayChallengeActRewardRspMsg"] = 1731012380;

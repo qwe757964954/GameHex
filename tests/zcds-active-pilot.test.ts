@@ -14,6 +14,7 @@
  *   ③ 102403 / 102404 的计划行**不能**写 `statusId` —— 那张卡的 4 条技能共用
  *      `68024:30671` 一个运行时槽，写了它普攻每一发都会顺手挂上状态。
  */
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -329,12 +330,10 @@ function makeHarness(options: IHarnessOptions = {}) {
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,
-        castSecondary: () => false,
         //  必须用回调传进来的 `u`：夹具里敌我双方都是 68024，写死 `source` 会把两片区域
         //  都落在自己脚下、`sourceUnitId` 也都是自己 —— 看着像「一次放了两片」。
-        castSelfAura: (u: ZCUnitState) => ZCSkillResolutionSystem.castSelfAura(state, u, context),
-        castBolt: () => false,
-        castTrap: () => false,
+        cast: (key, unit, skillRuntime) => key === 'self_aura'
+            && ZCSkillResolutionSystem.castSelfAura(state, unit, context, skillRuntime),
         strike: (_unit: ZCUnitState, strikeOptions: IZCStrikeOptions) => {
             strikes.push(strikeOptions);
             return Math.round(strikeOptions.count);
@@ -461,7 +460,7 @@ test('冰山陨落：auraAtTarget 把圆心搬到受击目标，换 27 帧序列
     const lost = makeHarness({ parameters });
     lost.context.currentTarget = () => null;
     assert.equal(
-        ZCSkillResolutionSystem.castSelfAura(lost.state, lost.source, lost.context), false,
+        ZCSkillResolutionSystem.castSelfAura(lost.state, lost.source, lost.context, skillRuntimeForTest(lost.source, lost.context)), false,
         '没有受击目标时不许在原地炸一片空冰域');
     assert.equal(lost.state.groundZones.length, 0);
 });
@@ -494,16 +493,16 @@ test('前置矩形喷火保留350表值长度，All圆形光环无实际命中�
     };
     const h = makeHarness({ parameters: flame });
     h.target.freeX = 80;
-    assert.equal(ZCSkillResolutionSystem.castSelfAura(h.state, h.source, h.context), true);
+    assert.equal(ZCSkillResolutionSystem.castSelfAura(h.state, h.source, h.context, skillRuntimeForTest(h.source, h.context)), true);
     assert.equal(h.state.groundZones[0].x, 52.5);
     assert.equal(h.state.groundZones[0].rectHalfLength, 52.5);
     const outside = makeHarness({ parameters: flame });
     outside.target.freeX = 106;
-    assert.equal(ZCSkillResolutionSystem.castSelfAura(outside.state, outside.source, outside.context), false);
+    assert.equal(ZCSkillResolutionSystem.castSelfAura(outside.state, outside.source, outside.context, skillRuntimeForTest(outside.source, outside.context)), false);
     assert.equal(outside.state.groundZones.length, 0);
     const circle = makeHarness({ parameters: { auraRadius: 100, auraSeconds: 2, auraDamageRate: 1, auraTargetMode: 2 } });
     circle.target.freeX = 60;
-    assert.equal(ZCSkillResolutionSystem.castSelfAura(circle.state, circle.source, circle.context), false);
+    assert.equal(ZCSkillResolutionSystem.castSelfAura(circle.state, circle.source, circle.context, skillRuntimeForTest(circle.source, circle.context)), false);
     assert.equal(circle.state.groundZones.length, 0);
 });
 

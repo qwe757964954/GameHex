@@ -153,7 +153,7 @@ export class EquipEvolvePage extends PopupBase {
     @property({ type: Node, tooltip: '品阶提升箭头' })
     qualityArrowNode: Node = null!;
 
-    @property({ type: [EquipEvolveAttrItem], tooltip: '升品附加属性项组件列表' })
+    @property({ type: [EquipEvolveAttrItem], tooltip: '升品属性项组件列表（基础属性在前，附加词条在后）' })
     upgradeAttrItems: EquipEvolveAttrItem[] = [];
 
     @property({ type: [EquipEvolveCostItem], tooltip: '升品消耗项组件列表' })
@@ -421,9 +421,25 @@ export class EquipEvolvePage extends PopupBase {
             this.qualityMaxLabel.node.active = isMaxQuality;
             this.qualityMaxLabel.string = growth.rarityName;
 
+            // 升品页先给基础属性（老端 `GetBaseAttrKv(true, false, true)`）：品质档 +1 只换 `equipRank` 行，
+            // 等级不动；这两行任何装备都有，不会再出现「两格空底」。
+            const rows: Array<{ name: string; cur: string; next?: string }> = [
+                {
+                    name: '全队攻击力：',
+                    cur: `+${growth.attack}`,
+                    next: growth.nextRankAttack === undefined ? undefined : `+${growth.nextRankAttack}`,
+                },
+                {
+                    name: '生命百分比：',
+                    cur: percentText(growth.hpPercent),
+                    next: growth.nextRankHpPercent === undefined ? undefined : `${percentText(growth.nextRankHpPercent)}%`,
+                },
+            ];
+            // 附加词条排在基础属性之后（与老端同序）。当前 Prefab 只有两行，超出的词条仍以洗炼弹窗为准。
+            rows.push(...growth.effectRows);
             for (let i = 0; i < this.upgradeAttrItems.length; i++) {
                 const item = this.upgradeAttrItems[i];
-                const row = growth.effectRows[i];
+                const row = rows[i];
                 if (!row) {
                     item.node.active = false;
                     continue;

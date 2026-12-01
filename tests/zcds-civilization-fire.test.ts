@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -338,7 +339,7 @@ test('⑦ castFireZone：3 块独立区域，半径 60×0.3、落点圆内、每
     const state = makeState(units);
     const context = castContext(units, FIRE_PARAMS, { id: enemy.id, x: 100, y: 0 });
 
-    const ok = ZCSkillResolutionSystem.castFireZone(state, caster, context);
+    const ok = ZCSkillResolutionSystem.castFireZone(state, caster, context, skillRuntimeForTest(caster, context));
     assert.equal(ok, true, '参数齐全时应撒下区域');
     assert.equal(state.groundZones.length, 3, '必须是 3 块独立区域（不是 1 块记 3 份伤害）');
 
@@ -366,7 +367,7 @@ test('⑧ castFireZone：L1 参数 ⇒ 6 秒 6 跳、每跳 100%；参数不全 
 
     const state = makeState(units);
     const context = castContext(units, l1, { id: enemy.id, x: 100, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castFireZone(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castFireZone(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(state.groundZones.length, 3);
     assert.equal(state.groundZones[0].remainingSeconds, 6);
     assert.equal(state.groundZones[0].wavesLeft, 6);
@@ -375,13 +376,13 @@ test('⑧ castFireZone：L1 参数 ⇒ 6 秒 6 跳、每跳 100%；参数不全 
     //  参数不全（块数 0）⇒ 拒绝，调用方不消费次数。
     const bad = makeState(units);
     const badContext = castContext(units, { ...FIRE_PARAMS, fireCount: 0 }, { id: enemy.id, x: 100, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castFireZone(bad, caster, badContext), false);
+    assert.equal(ZCSkillResolutionSystem.castFireZone(bad, caster, badContext, skillRuntimeForTest(caster, badContext)), false);
     assert.equal(bad.groundZones.length, 0, '参数不全时不许留下半块区域');
 
     //  没有目标 ⇒ 也没有落点。
     const noTarget = makeState(units);
     const noTargetContext = castContext(units, FIRE_PARAMS, null);
-    assert.equal(ZCSkillResolutionSystem.castFireZone(noTarget, caster, noTargetContext), false);
+    assert.equal(ZCSkillResolutionSystem.castFireZone(noTarget, caster, noTargetContext, skillRuntimeForTest(caster, noTargetContext)), false);
 });
 
 test('⑨ 文明之火不读射线集束的键：ray* 全空也能跑，fire* 缺失才拒', () => {
@@ -392,6 +393,6 @@ test('⑨ 文明之火不读射线集束的键：ray* 全空也能跑，fire* �
     //  袋里只有 ray*（配置漏改的典型形态）⇒ 必须拒，而不是撒出 0 半径的区域。
     const state = makeState(units);
     const rayOnly = castContext(units, { rayEvery: 8, rayHalfLength: 120 }, { id: enemy.id, x: 100, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castFireZone(state, caster, rayOnly), false);
+    assert.equal(ZCSkillResolutionSystem.castFireZone(state, caster, rayOnly, skillRuntimeForTest(caster, rayOnly)), false);
     assert.equal(state.groundZones.length, 0);
 });

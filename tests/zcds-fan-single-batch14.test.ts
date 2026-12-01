@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -380,7 +381,7 @@ test('三尖两刃：只打扇形里的人，且最多 fanMaxTargets 个', () =>
     const { context, hit } = fanContext(units, FAN_PARAMS[0], { id: 2, x: 22, y: 0 });
     const slowId = fanSweepSlowStatusId(40, 2);
 
-    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, context, slowId), true);
+    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, context, skillRuntimeForTest(caster, context), slowId), true);
     //  L1 上限 4：扇形里 5 个（id 2/3/4/5/6），按距离丢掉最远的 id 6；
     //  背后与正侧方那两个一个都不许中。
     assert.equal(hit.length, 4, '「最多 4 名敌人」是设计约束，扇形内全打就错了');
@@ -398,7 +399,7 @@ test('三尖两刃：扇形方向独立选择最近合法目标，同距按 id',
     const state = makeState(units);
     const { context, hit, damaged } = fanContext(units, FAN_PARAMS[0], null);
 
-    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, context, undefined), true);
+    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, context, skillRuntimeForTest(caster, context), undefined), true);
     assert.deepEqual(damaged, [2], '独立选敌，同距选择 id 较小的 2');
     assert.equal(hit.length, 0, '不传减速 id ⇒ 一个状态都不许挂');
 });
@@ -411,13 +412,13 @@ test('三尖两刃：扇形里没人 / 参数不全 ⇒ 返回 false，且不推
     const state = makeState(units);
     //  锁定目标无效；唯一敌人在技能半径外 ⇒ 不出手。
     const empty = fanContext(units, FAN_PARAMS[0], { id: 9, x: 40, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, empty.context), false);
+    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, empty.context, skillRuntimeForTest(caster, empty.context)), false);
     assert.equal(state.combatEvents.length, 0);
 
     const front = [caster, makeUnit(3, ZCOwner.Enemy, 20)];
     const broken = fanContext(front, { fanCooldown: 14, fanRadius: 150, fanAngle: 120 });
     assert.equal(
-        ZCSkillResolutionSystem.castFanSweep(makeState(front), caster, broken.context), false,
+        ZCSkillResolutionSystem.castFanSweep(makeState(front), caster, broken.context, skillRuntimeForTest(caster, broken.context)), false,
         '缺 fanDamageRate ⇒ 不出手');
 });
 
@@ -429,7 +430,7 @@ test('三尖两刃：一条扇形挥击——锚点在施法者、尖端沿中�
     const state = makeState(units);
     const { context } = fanContext(units, FAN_PARAMS[0], { id: 2, x: 22, y: 0 });
 
-    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, context, undefined), true);
+    assert.equal(ZCSkillResolutionSystem.castFanSweep(state, caster, context, skillRuntimeForTest(caster, context), undefined), true);
     //  第 45 批：改前是「扇形里铺 3 发爆点」（玩家只看到三团烟），现在是**整条**扇形挥击。
     assert.equal(state.combatEvents.length, 1, '一条扇形挥击，不是多片爆点');
     const [event] = state.combatEvents;
@@ -480,8 +481,7 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
         //  于是 `strike` 被调两次、落点被敌人那次覆盖 —— 用例会以假红的形式指错方向。
         runtimeOf: (unit: ZCUnitState) => (unit.id === caster.id ? runtime : undefined),
         fireBurst: () => undefined,
-        castSecondary: () => false,
-        castSplashShot: () => false,
+        cast: () => false,
         //  普攻射程闸门：这两条车道都**不许**读它，故意给 false。
         inAttackRange: () => false,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
@@ -492,8 +492,13 @@ test('三尖两刃：扇形半径内没人 ⇒ 待触发不消费 CD，目标进
     prepare();
     const test1 = harness(FAN_PARAMS[2], 'fan_slow', 101503);
     let calls = 0;
-    (test1.context as unknown as Record<string, unknown>).castFanSweep =
-        () => { calls += 1; return true; };
+    (test1.context as unknown as Record<string, unknown>).cast =
+        (key) => {
+            if (key === 'fan_slow') {
+                calls += 1; return true;
+            }
+            return false;
+        };
     //  最近敌人距离可控：默认远处（够不着），后段拉进扇形半径。
     //  闸门用的是**扇形自己的半径** 150 表值 × distanceScale 0.3 = 45 世界 px，
     //  不是普攻射程（68015 只有 45 表值 = 13.5 世界 px，用那个会把技能卡死）。
@@ -520,11 +525,15 @@ test('三尖两刃：首次只挂 CD、到点才甩；减速状态按档位签�
     const test1 = harness(FAN_PARAMS[2], 'fan_slow', 101503);
     let calls = 0;
     let result = true;
-    (test1.context as unknown as Record<string, unknown>).castFanSweep =
-        (_unit: ZCUnitState, slowStatusId?: string) => {
-            calls += 1;
-            if (slowStatusId === undefined) throw new Error('L3 必须带减速 id');
-            return result;
+    (test1.context as unknown as Record<string, unknown>).cast =
+        (key, _unit, _runtime, args) => {
+            if (key === 'fan_slow') {
+                const slowStatusId = args?.statusId;
+                calls += 1;
+                if (slowStatusId === undefined) throw new Error('L3 必须带减速 id');
+                return result;
+            }
+            return false;
         };
     const step = (at: number) => {
         test1.state.elapsedSeconds = at;

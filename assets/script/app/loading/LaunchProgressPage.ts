@@ -1,15 +1,26 @@
-import { _decorator, Color, Component, Label, Sprite } from 'cc';
+import { _decorator, Component, Label, Sprite, view } from 'cc';
 
 const { ccclass, property } = _decorator;
+
+/** 设计稿画布高度（蓝湖「登录加载图1」720×1610）。 */
+const DESIGN_HEIGHT = 1610;
+/** 进度条中心到画布底部的距离（progress_02：1359 + 30 / 2）。 */
+const BAR_CENTER_FROM_BOTTOM = 236;
+/** 状态文字中心到画布底部的距离（文字框顶 1258、高 21）。 */
+const STATUS_CENTER_FROM_BOTTOM = 341.5;
+
 /**
  * 启动进度页组件（热更 + 登录后资源加载共用）。
  *
- * 挂在 `LaunchProgress.prefab` 根节点上，结构与实现对齐旧 `PostLoginLoadingPage`：
- * 轨道 + 横向填充条（白色圆角条 `image/common/bar_white`：轨道染深色、填充条白色原样，
- * FILLED + fillRange 裁剪）+ 百分比文本 + 状态文本四个引用，`onLoad` 代码兜底初始化样式；
- * 两个启动流程通过 `LaunchProgressUI` 驱动它。
+ * 挂在 `LaunchProgress.prefab` 根节点上，视觉按蓝湖「登录加载图1」还原：
+ * 全屏登录底图（`image/login/login_bg`）+ 深色白描边轨道（`login_loading_progress_track`）
+ * + 黄条填充（`login_loading_progress_fill`，FILLED 横向裁剪）+ 状态/百分比文字。
  *
- * 相对旧页面的增量：`setStatus` 供热更阶段展示具体状态（检查/下载/校验），
+ * 屏高适配：
+ * - 背景以 720 宽为基准等比铺满：常规屏上下裁切，高于 1610 的屏按高度补足；
+ * - 进度条/状态文字按设计稿距画布底部的比例贴底，短屏不会被裁到屏幕外。
+ *
+ * 两个启动流程通过 `LaunchProgressUI` 驱动它；`setStatus` 供热更阶段展示具体状态，
  * `setProgress(null)` 表示无确定进度（检查/校验/提交阶段）——填充归零、不显示百分比。
  *
  * prefab 放 `resources`（首包内置，**不进远程热更 bundle**），因此热更阶段
@@ -17,6 +28,9 @@ const { ccclass, property } = _decorator;
  */
 @ccclass('LaunchProgressPage')
 export class LaunchProgressPage extends Component {
+    @property({ type: Sprite, tooltip: '全屏登录底图' })
+    splashBg: Sprite | null = null;
+
     @property({ type: Sprite, tooltip: '进度条轨道' })
     progressTrack: Sprite | null = null;
 
@@ -30,16 +44,13 @@ export class LaunchProgressPage extends Component {
     statusLabel: Label | null = null;
 
     onLoad(): void {
-        // 样式已在 prefab 中设置；代码兜底，保证与旧 PostLoginLoadingPage 视觉口径一致。
-        // 轨道/填充都用白色圆角条 image/common/bar_white（不改图）：轨道染深色、填充条染
-        // 以前的青色(59,206,235)，填充用 FILLED 横向裁剪驱动进度（fillRange）。
-        if (this.progressTrack) this.progressTrack.color = new Color(30, 43, 61, 230);
+        // 颜色/描边/字号已按设计稿写在 prefab 中；这里只兜底填充方式与屏幕适配。
         if (this.progressFill) {
             this.progressFill.type = Sprite.Type.FILLED;
             this.progressFill.fillType = Sprite.FillType.HORIZONTAL;
             this.progressFill.fillStart = 0;
-            this.progressFill.color = new Color(59, 206, 235, 255);
         }
+        this.fitToScreen();
         this.setProgress(0);
     }
 
@@ -61,5 +72,24 @@ export class LaunchProgressPage extends Component {
 
     showError(): void {
         this.setStatus('加载失败，请重新进入游戏');
+    }
+
+    /** 背景铺满 + 进度条/状态文字按设计稿比例贴底。 */
+    private fitToScreen(): void {
+        const visible = view.getVisibleSize();
+        const height = visible.height;
+        if (!(height > 0)) return;
+
+        if (this.splashBg && this.splashBg.spriteFrame) {
+            const frameSize = this.splashBg.spriteFrame.originalSize;
+            const cover = Math.max(visible.width / frameSize.width, height / frameSize.height);
+            this.splashBg.node.setScale(cover, cover, 1);
+        }
+
+        const barY = -height / 2 + (height * BAR_CENTER_FROM_BOTTOM) / DESIGN_HEIGHT;
+        const statusY = -height / 2 + (height * STATUS_CENTER_FROM_BOTTOM) / DESIGN_HEIGHT;
+        if (this.progressTrack) this.progressTrack.node.setPosition(0, barY, 0);
+        if (this.progressLabel) this.progressLabel.node.setPosition(0, barY, 0);
+        if (this.statusLabel) this.statusLabel.node.setPosition(0, statusY, 0);
     }
 }

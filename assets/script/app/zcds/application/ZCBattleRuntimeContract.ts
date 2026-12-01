@@ -1,11 +1,11 @@
 import type { Prefab, SpriteFrame } from 'cc';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
+import type { IZCBarracksInfoPresentation } from '../model/ZCBarracksInfo';
 import type { ZCGameModel } from '../model/ZCGameModel';
-import type { ZCGameRenderFrame, ZCBattlePresentationEvents } from '../model/ZCGameRenderFrame';
+import type { ZCBattlePresentationEvents, ZCGameRenderFrame } from '../model/ZCGameRenderFrame';
 import type { ZCMatchConfig } from '../model/ZCMatchConfig';
 import type { ZCSpawnSelection } from '../model/ZCSpawnSelection';
 import type { IZCGameEntry } from './ZCGameEntry';
-import type { IZCBarracksInfoPresentation } from '../model/ZCBarracksInfo';
 
 export type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
 

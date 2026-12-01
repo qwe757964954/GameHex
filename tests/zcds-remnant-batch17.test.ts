@@ -10,6 +10,7 @@
  * 「配表补上了」+「新车道真的按设计在跑」。
  */
 
+import { skillRuntimeForTest, summonForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -178,7 +179,7 @@ test('101404 卡面：K 表口径的 desc 三份一致，修改器 94014041~43',
 });
 
 function splitTriggerParams(options: {
-    castSummon?: () => boolean;
+    cast?: (key: string) => boolean;
     count?: number;
 }) {
     const runtime = {
@@ -206,7 +207,12 @@ test('101404 触发口径：第一次只记基线、满 8 次才放、被拒不�
     const master = makeUnit(1, SPLIT_UNIT);
     const state = { ...({} as ZCSnapshot), units: [master], elapsedSeconds: 0 } as unknown as ZCSnapshot;
     let casts = 0;
-    const params = splitTriggerParams({ castSummon: () => { casts += 1; return true; } });
+    const params = splitTriggerParams({ cast: (key) => {
+            if (key === 'summon_unit') {
+                casts += 1; return true;
+            }
+            return false;
+        } });
 
     //  第一次推进：只记下当前普攻次数，不补放（否则开局就白送一批分身）。
     master.completedAttackCount = 7;
@@ -225,7 +231,7 @@ test('101404 触发口径：第一次只记基线、满 8 次才放、被拒不�
     assert.equal(master.summonFiredCount, 15);
 
     //  被拒：不消费次数，下帧重试。
-    const deny = splitTriggerParams({ castSummon: () => false });
+    const deny = splitTriggerParams({ cast: () => false });
     master.completedAttackCount = 23;
     ZCSkillTriggerSystem.tick(state, 0.05, deny);
     assert.equal(master.summonFiredCount, 15, '被拒之后计数原地不动');
@@ -242,7 +248,7 @@ test('101404 分身：3/4/6 只、继承 30/50/80% 生命与攻击、不过期�
         const base = (model as unknown as { effectiveUnitDefinition(unit: ZCUnitState): { attack: number } })
             .effectiveUnitDefinition(master);
 
-        const cast = (model as unknown as { summonUnits(unit: ZCUnitState): boolean }).summonUnits(master);
+        const cast = summonForTest(model, master);
         assert.equal(cast, true, `第 ${index + 1} 档召得出来`);
         settlePendingSummons(model);
         const clones = model.snapshot.units.filter((unit) => unit.summonMasterId !== undefined);
@@ -724,7 +730,7 @@ test('102304 伤害：半径内敌人吃 80/110/150%，半径外一个不碰', (
         const { context, damaged } = roarContext(units, params, statuses);
         const state = skillState(units, 4.2);
 
-        assert.equal(ZCSkillResolutionSystem.castRoar(state, caster, context), true);
+        assert.equal(ZCSkillResolutionSystem.castRoar(state, caster, context, skillRuntimeForTest(caster, context)), true);
         assert.deepEqual(damaged.map((hit) => hit.id), [2], '只打半径内的敌人（友军不挨）');
         assert.equal(damaged[0].damage, Math.round(100 * tier.rate));
         assert.equal(far.hp, 1200, '200 > 150，打不到');
@@ -748,7 +754,7 @@ test('102304 减攻：挂的是 `attackPct` 负值状态，秒数照设计', () 
     const { context } = roarContext(units, params, statuses);
     const state = skillState(units, 0);
 
-    ZCSkillResolutionSystem.castRoar(state, caster, context);
+    ZCSkillResolutionSystem.castRoar(state, caster, context, skillRuntimeForTest(caster, context));
     const applied = statuses.applied.filter((item) => item.unitId === '2');
     assert.equal(applied.length, 1, '每个挨打的敌人都挂一条');
     const def = statuses.defs.get(applied[0].id)!;
@@ -772,7 +778,7 @@ test('102304 III 级友军护盾：施法者最大生命的 15%，只给半径�
     const { context } = roarContext(units, params, statuses);
     const state = skillState(units, 10);
 
-    ZCSkillResolutionSystem.castRoar(state, caster, context);
+    ZCSkillResolutionSystem.castRoar(state, caster, context, skillRuntimeForTest(caster, context));
     //  「自身 15% 最大生命」= 施法者的 2000 × 15% = 300，不是友军自己的 500 × 15%。
     assert.equal(caster.shield, 300, '吼的人自己也有一份');
     assert.equal(nearAlly.shield, 300, '按施法者最大生命算');
@@ -804,7 +810,7 @@ test('102304 半径内没有敌人 ⇒ 拒放（不白吃 8 秒 CD）', () => {
         roarCooldown: 8, roarRadius: 150, roarDamageRate: 1, roarAttackPct: -20, roarSeconds: 3,
     }, statuses);
     const state = skillState(units, 0);
-    assert.equal(ZCSkillResolutionSystem.castRoar(state, caster, context), false);
+    assert.equal(ZCSkillResolutionSystem.castRoar(state, caster, context, skillRuntimeForTest(caster, context)), false);
     assert.deepEqual(damaged, []);
     assert.equal(state.combatEvents.length, 0, '拒放连表现都不该有');
 
@@ -822,7 +828,12 @@ test('102304 半径内没有敌人 ⇒ 拒放（不白吃 8 秒 CD）', () => {
         inAttackRange: () => false,
         healUnit: () => undefined,
         statPatchOf: () => ({}),
-        castRoar: () => { casts += 1; return false; },
+        cast: (key) => {
+            if (key === 'roar') {
+                casts += 1; return false;
+            }
+            return false;
+        },
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     ZCSkillTriggerSystem.tick(state, 0.05, tickParams);
     assert.equal(casts, 0, '首次只挂 CD');
@@ -896,7 +907,7 @@ test('102004 释放：区域建在施法者脚下，半径 / 时长 / 每跳伤�
     const { context } = stormContext(units, stormParams(8));
     const state = skillState(units, 5);
 
-    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(state.groundZones.length, 1);
     const zone = state.groundZones[0];
     assert.equal(zone.x, 30, '生成在施法者脚下（设计没给位置）');
@@ -918,7 +929,7 @@ test('102004 释放：区域建在施法者脚下，半径 / 时长 / 每跳伤�
 
     //  参数不全 ⇒ 拒放，不白吃 CD。
     const broken = stormContext(units, { ...stormParams(8), stormRadius: 0 });
-    assert.equal(ZCSkillResolutionSystem.castStorm(skillState(units, 5), caster, broken.context), false);
+    assert.equal(ZCSkillResolutionSystem.castStorm(skillState(units, 5), caster, broken.context, skillRuntimeForTest(caster, broken.context)), false);
 });
 
 test('102004 触发：CD 走独立的 stormReadyAt，首次只挂 CD', () => {
@@ -944,7 +955,12 @@ test('102004 触发：CD 走独立的 stormReadyAt，首次只挂 CD', () => {
         nearestEnemyDistance: () => nearest,
         healUnit: () => undefined,
         statPatchOf: () => ({}),
-        castStorm: () => { casts += 1; return true; },
+        cast: (key) => {
+            if (key === 'storm_zone') {
+                casts += 1; return true;
+            }
+            return false;
+        },
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     const state = skillState(units, 0);
 
@@ -1019,7 +1035,7 @@ test('102004 区域：每 0.5 秒打一跳、同一个敌人反复挨，牵引�
     const units = [caster, foe];
     const cast = stormContext(units, stormParams(8));
     const state = skillState(units, 0);
-    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context), true);
+    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context)), true);
 
     const zoneCtx = stormZoneContext(units);
     //  第一拍：打一跳 + 把敌人往左拽。
@@ -1051,7 +1067,7 @@ test('102004 区域：游走是 S 型（连续转向 + 按段翻号），不是�
     //  random 恒 0 ⇒ 初始朝向 0（+x），后面全靠转向率走 S。
     const cast = stormContext(units, stormParams(8));
     const state = skillState(units, 0);
-    ZCSkillResolutionSystem.castStorm(state, caster, cast.context);
+    ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context));
     const zone = state.groundZones[0];
     const zoneCtx = stormZoneContext(units, () => 0);
 
@@ -1097,7 +1113,7 @@ test('102004 区域：牵引够不着 / 贴着圆心都不拽，游走方向由�
     const units = [caster, far, hugging, ally];
     const cast = stormContext(units, stormParams(8));
     const state = skillState(units, 0);
-    ZCSkillResolutionSystem.castStorm(state, caster, cast.context);
+    ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context));
 
     const zoneCtx = stormZoneContext(units, () => 0.25);
     ZCGroundZoneSystem.tick(state, 0.5, zoneCtx.context);
@@ -1136,7 +1152,7 @@ test('102004 投送：出生在本体脚下、按卡牌面板移速飞向目标�
     } as ZCCombatTarget;
     const cast = stormContext(units, stormParams(8), target);
     const state = skillState(units, 0);
-    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context), true);
+    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context)), true);
     const zone = state.groundZones[0];
     assert.equal(zone.x, 0, '出生点仍是本体脚下');
     assert.equal(zone.y, 0);
@@ -1194,7 +1210,7 @@ test('102004 投送：落地那一拍只补当前一波，不把赶路期间攒�
     } as ZCCombatTarget;
     const cast = stormContext(units, stormParams(8), target);
     const state = skillState(units, 0);
-    ZCSkillResolutionSystem.castStorm(state, caster, cast.context);
+    ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context));
     const zone = state.groundZones[0];
     const zoneCtx = stormZoneContext(units);
     for (let index = 0; index < 200 && zone.approachSpeed !== undefined; index += 1) {
@@ -1231,7 +1247,7 @@ test('102004 投送：追不上的目标不能把风变成永动机（赶路耗�
     } as ZCCombatTarget;
     const cast = stormContext(units, stormParams(8), target);
     const state = skillState(units, 0);
-    ZCSkillResolutionSystem.castStorm(state, caster, cast.context);
+    ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context));
     const zoneCtx = stormZoneContext(units);
     for (let index = 0; index < 400 && state.groundZones.length; index += 1) {
         state.elapsedSeconds += 0.1;
@@ -1255,7 +1271,7 @@ test('102004 投送：闸门放行但这一拍还没锁定 ⇒ 自己按普攻�
     const units = [caster, near, far];
     const cast = stormContext(units, stormParams(8), null);
     const state = skillState(units, 0);
-    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context), true);
+    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context)), true);
     const zone = state.groundZones[0];
     assert.equal(zone.approachSpeed, 28, '照样走赶路段（不能因为没锁定就原地生成）');
     assert.equal(zone.approachTargetId, 2, '追射程内最近的那个，射程外的 3 不追');
@@ -1280,7 +1296,7 @@ test('102004 投送：锁的是墙也照样飞向射程内的敌人，不能飞�
     } as ZCCombatTarget;
     const cast = stormContext(units, stormParams(8), wall);
     const state = skillState(units, 0);
-    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context), true);
+    assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context)), true);
     const zone = state.groundZones[0];
     assert.equal(zone.approachSpeed, 28, '有活敌 ⇒ 走赶路段');
     assert.equal(zone.approachTargetId, 2, '追的是敌人，不是墙');
@@ -1302,7 +1318,7 @@ test('102004 投送：目标半路阵亡且没有替代 ⇒ 继续飞到最后�
     } as ZCCombatTarget;
     const cast = stormContext(units, stormParams(8), target);
     const state = skillState(units, 0);
-    ZCSkillResolutionSystem.castStorm(state, caster, cast.context);
+    ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context));
     const zone = state.groundZones[0];
     const zoneCtx = stormZoneContext(units);
 
@@ -1344,7 +1360,7 @@ test('102004 投送：无活目标（含在打墙）⇒ 原地生成、退回老
     for (const target of [null, wall]) {
         const cast = stormContext(units, stormParams(8), target);
         const state = skillState(units, 0);
-        assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context), true,
+        assert.equal(ZCSkillResolutionSystem.castStorm(state, caster, cast.context, skillRuntimeForTest(caster, cast.context)), true,
             '不拒放（设计：场上没敌人也照放，敌人走过来照样挨）');
         const zone = state.groundZones[0];
         assert.equal(zone.x, 0, '原地生成');

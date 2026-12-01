@@ -5,6 +5,13 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as gridLayout from '../assets/script/core/hex/HexGridLayout';
 import * as cloud from '../assets/script/app/territory/model/TerritoryCloud';
+// 视图新增 import ⇒ 这里必须同步登记（漏了就是 `未预期依赖`，三十几条用例一起红，
+// 看起来像"云层整段坏了"，其实只是白名单少一行）。
+import * as cloudIdle from '../assets/script/app/territory/model/TerritoryCloudIdle';
+import {
+    TERRITORY_CLOUD_IDLE_COLUMN_STEP,
+    TERRITORY_CLOUD_IDLE_SECONDS,
+} from '../assets/script/app/territory/model/TerritoryCloudIdle';
 import * as layout from '../assets/script/app/territory/model/TerritoryMapLayout';
 import {
     TERRITORY_CLOUD_ART_HEIGHT,
@@ -33,10 +40,13 @@ import {
     TERRITORY_CLOUD_FULL_HEIGHT,
     TERRITORY_CLOUD_KEEP_OUT_PX,
     TERRITORY_CLOUD_KISS_PX,
+    TERRITORY_CLOUD_DIAMOND_RING_COLUMNS,
+    TERRITORY_CLOUD_COLUMN_STAGGER,
     TERRITORY_CLOUD_POCKET_MAX_CELLS,
     TERRITORY_CLOUD_POCKET_SCALE,
-    TERRITORY_CLOUD_ROW_PHASES,
+    TERRITORY_CLOUD_ROW_OVERLAP,
     TERRITORY_CLOUD_SCALE,
+    TERRITORY_CLOUD_SLOT_OVERLAP,
     TERRITORY_CLOUD_SLOT_OVERLAP_MAX,
     TERRITORY_CLOUD_SLOT_OVERLAP_MIN,
     TERRITORY_CLOUD_ROW_OVERLAP_MAX,
@@ -476,6 +486,26 @@ function gridPoints(rows: number, columns: number): Map<number, { x: number; y: 
     return map;
 }
 
+/**
+ * 一块**菱形**地块（`|Δrow| + |Δcolumn| ≤ half` 的那些格）。
+ *
+ * 为什么专供一块菱形来验：满格的矩形地块上，「不漏格」和「外轮廓收成菱形」是**互斥**的
+ * （四个角必须盖云）⇒ 只能拿本身就是菱形的地块来验第八轮的收口。
+ */
+function diamondPoints(rows: number, columns: number, half: number): Map<number, { x: number; y: number }> {
+    const midRow = (rows - 1) / 2;
+    const midColumn = (columns - 1) / 2;
+    const map = new Map<number, { x: number; y: number }>();
+    for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+            if (Math.abs(row - midRow) + Math.abs(column - midColumn) > half) continue;
+            const point = gridLayout.hexGridViewPoint(row, column, rows, columns);
+            map.set(row * columns + column, { x: point.x, y: point.y });
+        }
+    }
+    return map;
+}
+
 test('云块：只铺**未解锁**地块 —— 已解锁格不算被认领，云也只能**擦边**（不切割的前提）', () => {
     const points = gridPoints(6, 6);
     const revealed = new Set([7, 8, 13, 14, 0]);
@@ -530,15 +560,18 @@ test('云块：**没有地块的地方不长云**，只贴着地块留一圈装�
 });
 
 test('云块：「可以稍微多几块出来」—— 未解锁区边缘会留一圈"一格都不压"的装饰云（第一轮第 1 条）', () => {
-    // 用小簇不成形（4×3 那档一朵都不多），得拿整片来验：越靠边越容易多出来。
-    const slots = territoryCloudSlots(gridPoints(6, 6), new Set());
-    assert.ok(slots.some((slot) => slot.cells.length === 0),
+    // ⚠️ 满格的矩形地块上**长不出装饰云**（第八轮实测）：等距格的步长 118 < 半个格距 × 2，
+    //    每一个格点上都有未解锁格可认领，边缘那圈就全成了"认领云"。装饰云只在
+    //    "地块边界不是一条直线"的地方冒出来（斜边、凹口、顶点），所以拿菱形地块来验。
+    const points = diamondPoints(11, 11, 5);
+    const slots = territoryCloudSlots(points, new Set());
+    const decorative = slots.filter((slot) => slot.cells.length === 0);
+    assert.ok(decorative.length > 0,
         '贴着未解锁区的装饰云要保留（用户截图蓝框："可以稍微多几块出来"）');
-    // 装饰云也不许飞到没地块的地方去：整片 6×6 的地块范围外最多外扩"四分之三朵云"。
+    // 装饰云也不许飞到没地块的地方去：整片地块范围外最多外扩"四分之三朵云"。
     const reach = TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE * 0.75;
-    const span = gridPoints(6, 6);
-    const xs = [...span.values()].map((point) => point.x);
-    const ys = [...span.values()].map((point) => point.y + gridLayout.HEX_GRID_CONTENT_LIFT);
+    const xs = [...points.values()].map((point) => point.x);
+    const ys = [...points.values()].map((point) => point.y + gridLayout.HEX_GRID_CONTENT_LIFT);
     for (const slot of slots) {
         assert.ok(slot.x >= Math.min(...xs) - reach && slot.x <= Math.max(...xs) + reach,
             `云块跑到地块外面去了（x=${slot.x}）`);
@@ -548,14 +581,148 @@ test('云块：「可以稍微多几块出来」—— 未解锁区边缘会留�
     }
 });
 
-test('云块：相位择优 —— 每排试多个相位，挑漏格最少的那个（云宽和格列距对不齐的补救）', () => {
-    // 云 200 宽、格列距 92.25：随机相位落到差的一档会整整漏掉一列。
+test('云块：**等距格** —— 每列同一相位、间距处处相等，奇数列再上移半个行距（第八轮 + 第九轮）', () => {
+    // 第八轮：横向整片居中、步长恒定 ⇒ 同一列 x 完全相等；
+    // 第九轮：**奇数列整体上移半个行距** → 邻列的云正好盖住"上下两朵之间那道横缝"。
     const points = gridPoints(6, 6);
     const slots = territoryCloudSlots(points, new Set());
+    assert.ok(slots.length > 10, `前提：先铺出足够多的云（实际 ${slots.length}）`);
+
+    // ① 不漏格：靠的是步长 < 云体（任何格心都必然落进某一朵），不是"试相位"。
     const claimed = new Set(slots.flatMap((slot) => [...slot.cells]));
-    const missed = [...points.keys()].filter((cellId) => !claimed.has(cellId));
-    assert.deepEqual(missed, [], '整片都是未解锁格 ⇒ 一格都不许漏');
-    assert.ok(TERRITORY_CLOUD_ROW_PHASES >= 2, '只有一个相位就等于没择优');
+    assert.deepEqual([...points.keys()].filter((cellId) => !claimed.has(cellId)), [],
+        '整片都是未解锁格 ⇒ 一格都不许漏');
+
+    const stepX = TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE - TERRITORY_CLOUD_SLOT_OVERLAP;
+    const stepY = TERRITORY_CLOUD_BODY_HEIGHT * TERRITORY_CLOUD_SCALE - TERRITORY_CLOUD_ROW_OVERLAP;
+    const stagger = stepY * TERRITORY_CLOUD_COLUMN_STAGGER;
+    assert.ok(stepX > 0 && stepX < TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE,
+        `横向步长 ${stepX} 必须落在 (0, 云宽) 里（= 云体 − 重叠）`);
+    // 固定值必须还在老的护栏区间内（"云的大小与重叠量不变"）。
+    assert.ok(TERRITORY_CLOUD_SLOT_OVERLAP >= TERRITORY_CLOUD_SLOT_OVERLAP_MIN
+        && TERRITORY_CLOUD_SLOT_OVERLAP <= TERRITORY_CLOUD_SLOT_OVERLAP_MAX,
+    `固定的横向重叠 ${TERRITORY_CLOUD_SLOT_OVERLAP} 跑出护栏区间了`);
+    assert.ok(TERRITORY_CLOUD_ROW_OVERLAP >= TERRITORY_CLOUD_ROW_OVERLAP_MIN
+        && TERRITORY_CLOUD_ROW_OVERLAP <= TERRITORY_CLOUD_ROW_OVERLAP_MAX,
+    `固定的纵向重叠 ${TERRITORY_CLOUD_ROW_OVERLAP} 跑出护栏区间了`);
+    // 用户口径「蓝色两列上移 35px」= **行距的一半**。行距从 73 收到 104（第九轮把叠压还给美术、
+    // 改由交错补缝）之后，这个数就跟着变成 52 —— 规则不变，数字跟行距走，别在代码里写死 35。
+    assert.ok(Math.abs(TERRITORY_CLOUD_COLUMN_STAGGER - 0.5) < 1e-9,
+        `隔列上移必须是"半个行距"，实际比例 ${TERRITORY_CLOUD_COLUMN_STAGGER}`);
+    assert.ok(Math.abs(stagger - stepY / 2) < 1e-9,
+        `隔列上移量 ${stagger} 必须正好是行距 ${stepY} 的一半`);
+
+    // ② 按列分组：x 在同一组等距列上、列内 y 等距、相邻两列相位差 = 上移量。
+    const columns = new Map<number, number[]>();
+    for (const slot of slots) {
+        const key = Math.round(slot.x * 1000) / 1000;
+        const list = columns.get(key) ?? [];
+        list.push(slot.y);
+        columns.set(key, list);
+    }
+    const xs = [...columns.keys()].sort((a, b) => a - b);
+    assert.ok(xs.length > 2, `前提：横向不止两列（实际 ${xs.length}）`);
+    const phases = xs.map((x) => {
+        const ys = columns.get(x)!.sort((a, b) => a - b);
+        const base = ys[0];
+        for (const y of ys) {
+            const steps = (y - base) / stepY;
+            assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6,
+                `x=${x} 这一列的 y=${y} 不在等距行上`
+                + `（差 ${((steps - Math.round(steps)) * stepY).toFixed(3)}px）`);
+        }
+        return ((base % stepY) + stepY) % stepY;
+    });
+    for (let index = 1; index < xs.length; index += 1) {
+        assert.ok(Math.abs(xs[index] - xs[index - 1] - stepX) < 1e-6,
+            `第 ${index} 列与前一列相距 ${xs[index] - xs[index - 1]}px（应恒为 ${stepX}）`);
+        const delta = Math.abs(phases[index] - phases[index - 1]);
+        const wrapped = Math.min(delta, stepY - delta);
+        assert.ok(Math.abs(wrapped - stagger) < 1e-6,
+            `第 ${index} 列与前一列的相位差 ${wrapped.toFixed(2)}px`
+            + `（应等于隔列上移量 ${stagger}）—— 差这点就"没交错"或"错两倍"`);
+    }
+});
+
+test('云块：菱形收口 —— 装饰云按「离中心的高度」收窄，未解锁格照盖不受限（第八轮）', () => {
+    // 菱形只夹装饰云（`cells` 为空）、而且只收"上下两端"：中段最宽、顶/底收到 0。
+    // ⚠️ 认领未解锁格的那朵**不许**被收掉 —— 菱形不能拿漏格换（所以拿"本身是菱形"的地块来验：
+    //    满格的矩形地块无论怎么铺都不可能是菱形，最多只能"不超出中段"）。
+    assert.ok(TERRITORY_CLOUD_DIAMOND_RING_COLUMNS >= 1,
+        '装饰云在菱形里必须留至少一格余量，否则中段那圈会被整排裁掉');
+
+    const points = diamondPoints(11, 11, 5);
+    const slots = territoryCloudSlots(points, new Set());
+    assert.ok(slots.length > 10, `前提：先铺出足够多的云（实际 ${slots.length}）`);
+    const claimed = new Set(slots.flatMap((slot) => [...slot.cells]));
+    assert.deepEqual([...points.keys()].filter((cellId) => !claimed.has(cellId)), [],
+        '菱形收口不许把"压着未解锁格"的朵也收掉');
+
+    // 按**列**分组（第九轮起同一"排"已经不是一条直线了）：每列的落点跨度 = max(y) − min(y)。
+    const byColumn = new Map<number, number[]>();
+    for (const slot of slots) {
+        const key = Math.round(slot.x * 1000) / 1000;
+        const list = byColumn.get(key) ?? [];
+        list.push(slot.y);
+        byColumn.set(key, list);
+    }
+    const keys = [...byColumn.keys()].sort((a, b) => a - b);
+    assert.ok(keys.length >= 5, `前提：至少 5 列（实际 ${keys.length}）`);
+    const spans = keys.map((key) => {
+        const ys = byColumn.get(key)!;
+        return Math.max(...ys) - Math.min(...ys);
+    });
+    const widest = Math.max(...spans);
+    const narrowest = Math.min(...spans);
+    assert.ok(widest - narrowest > 1e-6, '每一列都一样长 ⇒ 根本没在收口');
+
+    // ① 最宽那一列必须落在"中间"附近 —— 收口以中心为轴，不是歪的。
+    const middle = (keys.length - 1) / 2;
+    const widestAt = spans.indexOf(widest);
+    assert.ok(Math.abs(widestAt - middle) <= 1,
+        `最宽的一列是第 ${widestAt} 列（共 ${keys.length}），应该在中间第 ${middle} 列附近 —— 菱形歪了`);
+    // ② 最左 / 最右那一列必须明显更短（收口）。
+    assert.ok(spans[0] < widest * 0.9,
+        `最左一列长 ${spans[0]}，中间 ${widest} —— 左边没收口，读不出菱形`);
+    assert.ok(spans[spans.length - 1] < widest * 0.9,
+        `最右一列长 ${spans[spans.length - 1]}，中间 ${widest} —— 右边没收口，读不出菱形`);
+    // ③ 从两端往中间走出来必须**单调变长**（锯齿状收口读起来还是"错缝"，不是菱形）。
+    for (let index = 1; index <= widestAt; index += 1) {
+        assert.ok(spans[index] >= spans[index - 1] - 1e-6,
+            `第 ${index} 列（${spans[index]}）比左边一列（${spans[index - 1]}）短 —— 左半部不是单调张开`);
+    }
+    for (let index = keys.length - 1; index > widestAt; index -= 1) {
+        assert.ok(spans[index - 1] >= spans[index] - 1e-6,
+            `第 ${index - 1} 列（${spans[index - 1]}）比右边一列（${spans[index]}）短 —— 右半部不是单调张开`);
+    }
+});
+
+test('云块：同一列里**不许在雾中留缺口** —— 认领云的跨度之内必须连续（第八轮）', () => {
+    // 收口只许"在两端收"，不许把中间那圈装饰云也裁掉：裁在中间就是雾里一个洞
+    // （上下邻居都是云、中间空一格，露底图）。这条是真机上看出来的：`chapter_02` 有一处
+    // 中间缺了一朵，成因是"按 |离中心的高度| ≤ 收口半径"一刀切在两朵装饰云之间。
+    // ⚠️ 第九轮起"一排"已经不是一个 y 了（奇数列上移半行）⇒ 连续性按**列**验。
+    const points = diamondPoints(11, 11, 5);
+    const slots = territoryCloudSlots(points, new Set());
+    const stepY = TERRITORY_CLOUD_BODY_HEIGHT * TERRITORY_CLOUD_SCALE - TERRITORY_CLOUD_ROW_OVERLAP;
+    const byColumn = new Map<number, number[]>();
+    for (const slot of slots) {
+        const key = Math.round(slot.x * 1000) / 1000;
+        const list = byColumn.get(key) ?? [];
+        list.push(slot.y);
+        byColumn.set(key, list);
+    }
+    assert.ok(byColumn.size >= 5, `前提：至少 5 列（实际 ${byColumn.size}）`);
+    for (const [key, ys] of byColumn) {
+        ys.sort((a, b) => a - b);
+        for (let index = 1; index < ys.length; index += 1) {
+            const steps = (ys[index] - ys[index - 1]) / stepY;
+            assert.ok(Math.abs(steps - 1) < 1e-6,
+                `x=${key} 这一列有个 ${steps.toFixed(2)} 步宽的空档`
+                + `（y=${ys[index - 1]} → ${ys[index]}）`
+                + ' —— 同一列上下都是云、中间空一格，就是雾里一个洞');
+        }
+    }
 });
 
 test('云块：被已解锁地块围住的单格，兜底也要压一朵（雾洞里不许露出地块）', () => {
@@ -584,52 +751,69 @@ test('云块：被已解锁地块围住的单格，兜底也要压一朵（雾�
         '云洞格已经由顶层云洞层代班，这里不许再补兜底云');
 });
 
-test('云块：白云之间**几乎连成一片**（横 70~82 / 纵 44~50 重叠，不规律）—— 第四轮「排版紧密一点」+ 第六轮「上下排压到绿圈那档」', () => {
+test('云块：白云之间**几乎连成一片**（横 76 / 纵 47 恒定）+ 隔列上移半行 —— 第四轮 / 第六轮 / 第九轮', () => {
     const points = gridPoints(6, 6);
     const slots = territoryCloudSlots(points, new Set());
     assert.ok(slots.length > 10, `前提：先铺出足够多的云（实际 ${slots.length}）`);
     const tileW = TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE;
     const tileH = TERRITORY_CLOUD_BODY_HEIGHT * TERRITORY_CLOUD_SCALE;
+    const stepX = tileW - TERRITORY_CLOUD_SLOT_OVERLAP;
+    const stepY = tileH - TERRITORY_CLOUD_ROW_OVERLAP;
 
-    // 按行分组（同一行的 y 完全相同）⇒ 行内看横向重叠、行间看纵向重叠。
-    const rows = new Map<number, number[]>();
+    // 纵向：**同一列**里相邻两朵才是"上下排"。
+    const byColumn = new Map<number, number[]>();
+    // 横向：同一个 y 上的两朵之间一定**隔了一整列**（奇数列上移半行 ⇒ 同 y 只有同奇偶的列）。
+    const byRow = new Map<number, number[]>();
     for (const slot of slots) {
-        const key = Math.round(slot.y * 1000);
-        const list = rows.get(key) ?? [];
-        list.push(slot.x);
-        rows.set(key, list);
+        const columnKey = Math.round(slot.x * 1000) / 1000;
+        const columnYs = byColumn.get(columnKey) ?? [];
+        columnYs.push(slot.y);
+        byColumn.set(columnKey, columnYs);
+        const rowKey = Math.round(slot.y * 1000) / 1000;
+        const rowXs = byRow.get(rowKey) ?? [];
+        rowXs.push(slot.x);
+        byRow.set(rowKey, rowXs);
     }
-    assert.ok(rows.size > 1, '前提：不止一行云');
-    const overlaps: number[] = [];
-    const anyCellBetween = (from: number, to: number): boolean =>
-        [...points.values()].some((point) => point.x > from && point.x < to);
-    for (const xs of rows.values()) {
-        xs.sort((a, b) => a - b);
-        for (let index = 1; index < xs.length; index += 1) {
-            // 行首 / 行尾那圈"外扩槽位"可能主动不铺（那里没有地块），跨过去的相邻对不算。
-            if (anyCellBetween(xs[index - 1], xs[index])) continue;
-            const overlap = tileW - (xs[index] - xs[index - 1]);
-            overlaps.push(overlap);
-            // 🔴 第四轮：不再要求"不重叠"。云图 200×120 是包围盒、视觉主体只有 ~140 宽
-            //    ⇒ 几何相接时视觉上反倒有 60px 的缝，所以必须叠上。
-            assert.ok(overlap >= TERRITORY_CLOUD_SLOT_OVERLAP_MIN - 1e-6,
-                `同一行只叠了 ${overlap.toFixed(2)}px（要求 ≥ ${TERRITORY_CLOUD_SLOT_OVERLAP_MIN}）—— 视觉上会留一道空档`);
-            assert.ok(overlap <= TERRITORY_CLOUD_SLOT_OVERLAP_MAX + 1e-6,
-                `同一行叠了 ${overlap.toFixed(2)}px（上限 ${TERRITORY_CLOUD_SLOT_OVERLAP_MAX}）—— 再叠就糊成一片白`);
+    assert.ok(byColumn.size > 1, '前提：不止一列云');
+    for (const [key, ys] of byColumn) {
+        ys.sort((a, b) => a - b);
+        for (let index = 1; index < ys.length; index += 1) {
+            const overlap = tileH - (ys[index] - ys[index - 1]);
+            // 🔴 恒定值（第八轮）：叠多少不再逐排摇，一摇就又"有的地方紧、有的地方松"。
+            assert.ok(Math.abs(overlap - TERRITORY_CLOUD_ROW_OVERLAP) < 1e-6,
+                `x=${key} 这一列量到 ${overlap.toFixed(2)}px 的纵向重叠`
+                + `（应恒为 ${TERRITORY_CLOUD_ROW_OVERLAP}）`);
+            // 护栏：仍在第六轮按真美术帧量出来的那一档里（44~50 ⇒ 最宽竖缝 6px）。
+            assert.ok(overlap >= TERRITORY_CLOUD_ROW_OVERLAP_MIN - 1e-6
+                && overlap <= TERRITORY_CLOUD_ROW_OVERLAP_MAX + 1e-6,
+            `纵向重叠 ${overlap.toFixed(2)}px 跑出护栏区间`
+            + ` [${TERRITORY_CLOUD_ROW_OVERLAP_MIN}, ${TERRITORY_CLOUD_ROW_OVERLAP_MAX}]`);
         }
     }
-    const ys = [...rows.keys()].map((key) => key / 1000).sort((a, b) => a - b);
-    for (let index = 1; index < ys.length; index += 1) {
-        const overlap = tileH - (ys[index] - ys[index - 1]);
-        overlaps.push(overlap);
-        assert.ok(overlap >= TERRITORY_CLOUD_ROW_OVERLAP_MIN - 1e-6,
-            `相邻两行只叠了 ${overlap.toFixed(2)}px（要求 ≥ ${TERRITORY_CLOUD_ROW_OVERLAP_MIN}）`);
-        assert.ok(overlap <= TERRITORY_CLOUD_ROW_OVERLAP_MAX + 1e-6,
-            `相邻两行叠了 ${overlap.toFixed(2)}px（上限 ${TERRITORY_CLOUD_ROW_OVERLAP_MAX}）`);
+    // 横向：列距恒定；同一 y 上相邻两朵**隔一列**（相距 2 × 步长），中间那一格由错开的邻列补。
+    for (const [key, xs] of byRow) {
+        xs.sort((a, b) => a - b);
+        for (let index = 1; index < xs.length; index += 1) {
+            const gap = xs[index] - xs[index - 1];
+            const steps = gap / stepX;
+            assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6 && Math.round(steps) >= 1 && Math.round(steps) % 2 === 0,
+                `y=${key} 这一排上两朵相距 ${gap.toFixed(2)}px（= ${steps.toFixed(2)} 个列步长）`
+                + ' —— 同一 y 上只该出现同奇偶的列，间距必是 2 × 步长的整数倍');
+        }
     }
-    // "不用太规律"：重叠量不是同一个数（每行 / 每一步都吃了确定性噪声）。
-    assert.ok(new Set(overlaps.map((value) => value.toFixed(3))).size > 1,
-        `重叠量全都一样（${overlaps[0]}）⇒ 太规律了`);
+    // 交错本身：相邻两列的 y 相位差必须是半个行距（第九轮的全部内容就这一条）。
+    const columnKeys = [...byColumn.keys()].sort((a, b) => a - b);
+    const phases = columnKeys.map((key) => {
+        const ys = byColumn.get(key)!;
+        return ((ys[0] % stepY) + stepY) % stepY;
+    });
+    const expected = stepY * TERRITORY_CLOUD_COLUMN_STAGGER;
+    for (let index = 1; index < phases.length; index += 1) {
+        const delta = Math.abs(phases[index] - phases[index - 1]);
+        const wrapped = Math.min(delta, stepY - delta);
+        assert.ok(Math.abs(wrapped - expected) < 1e-6,
+            `相邻两列只错开 ${wrapped.toFixed(2)}px（应 ${expected}）—— 错开量不对就填不上缝`);
+    }
 });
 
 test('云块：落点含「格面中心抬升」；锚点跟着**整批地块**——解锁一格不会让整片云漂移', () => {
@@ -1025,6 +1209,8 @@ function viewClass(): any {
         require: (name: string) => {
             if (name === 'cc') return ccStub;
             if (name === '../model/TerritoryCloud') return cloud;
+            // 待机波动（左边那一列云的"呼吸"）也是视图 import 的真模块。
+            if (name === '../model/TerritoryCloudIdle') return cloudIdle;
             // 云洞层要用「内容层偏移」对齐 `MapLayer`（`applyContentShift` 写在孩子上的 150px）。
             if (name === '../model/TerritoryMapLayout') return layout;
             if (name === '../../../core/hex/HexGridLayout') return gridLayout;
@@ -2611,4 +2797,55 @@ test('★★★消散层那张「擦邻居」遮罩也用同一份全量格心',
     const graphics = view.dissolveLayerNode!.getComponent(GraphicsStub) as GraphicsStub;
     assert.equal(graphics.polygonCount, 2, '正在消散的那一格要留着，其余已揭示格都要擦');
     assert.deepEqual(keepOutCenters(graphics), [3 * 92.25, 7 * 92.25]);
+});
+
+test('视图：待机波真的摆起来了 —— 位移 <5px、缩放 <1，且整波走完逐朵回正', () => {
+    const { view } = stage();
+    const rows = 5;
+    const columns = 5;
+    const list = Array.from({ length: rows * columns }, (_, cellId) => ({
+        cellId,
+        x: (cellId % columns) * 92.25,
+        y: Math.floor(cellId / columns) * 90,
+    }));
+    view.setKeepOutPoints(cloudGrid(list));
+    view.setFillArea(900, 1200, rows, columns);
+    view.sync(list, new Set());
+
+    const layer = view.fillLayerNode as any as NodeStub;
+    const bodies = layer.children.filter((node: NodeStub) => node.name === 'CloudFill');
+    assert.ok(bodies.length >= 10, `前提：铺满层要铺出几十朵（实际 ${bodies.length}）`);
+    const base = bodies.map((node: NodeStub) => ({ x: node.position.x, y: node.position.y, s: node.scale.x }));
+
+    // 1s（60 帧）：第一列起手只要 0~0.3s，这时候必须有云在动。
+    for (let frame = 0; frame < 60; frame += 1) view.step(1 / 60);
+    let swayed = 0;
+    bodies.forEach((node: NodeStub, index: number) => {
+        const dx = node.position.x - base[index].x;
+        assert.equal(node.position.y, base[index].y, '待机只许左右摆，纵向一动不动');
+        assert.ok(Math.abs(dx) <= 5 + 1e-6, `位移 ${dx} 超出 5px`);
+        assert.ok(node.scale.x <= base[index].s + 1e-9, '待机只缩不放');
+        if (Math.abs(dx) > 0.2) swayed += 1;
+    });
+    assert.ok(swayed > 0, '30 帧过去一朵云都没动 ⇒ 待机波没接上');
+
+    // 整波走完 ⇒ 每一朵都回正（`idleSeconds` 末尾有抖动尾巴，不能只靠 `p=1` 那一帧）。
+    // 预算按**常量**算，不写死秒数：这套参数 2026-12-01 被整体放慢过 5 倍（§90 / 第 82 批）。
+    const budget = Math.ceil((TERRITORY_CLOUD_IDLE_SECONDS + 24 * TERRITORY_CLOUD_IDLE_COLUMN_STEP) * 60) + 120;
+    let settled = false;
+    for (let frame = 0; frame < budget && !settled; frame += 1) {
+        view.step(1 / 60);
+        if (frame < 30) continue;
+        settled = bodies.every((node: NodeStub, index: number) => Math.abs(node.position.x - base[index].x) < 1e-6
+            && Math.abs(node.scale.x - base[index].s) < 1e-6);
+    }
+    assert.ok(settled, '整波走完后每一朵都要回正（不许停在半摆的位置）');
+
+    // 退场期间停摆：淡出在写不透明度，此时再摆一套就是两个时间轴抢同一只节点。
+    (view as any).fillFadeElapsed = 0.001;
+    const frozen = bodies.map((node: NodeStub) => node.position.x);
+    for (let frame = 0; frame < 30; frame += 1) view.step(1 / 60);
+    bodies.forEach((node: NodeStub, index: number) => {
+        assert.ok(Math.abs(node.position.x - frozen[index]) < 1e-6, '退场期间还在摆待机');
+    });
 });

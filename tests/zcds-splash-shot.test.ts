@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -318,7 +319,7 @@ test('溅射车道：射一枚弹，弹体带弹体/爆点特效、爆点半径 
     const state = makeState(units);
     const { context, pushed } = shotContext(units, SHOT_PARAMS[0], { id: enemy.id, x: 40, y: 0 });
 
-    assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(pushed.length, 1, '一次施法只射一枚');
     const projectile = pushed[0];
     assert.equal(projectile.effectPrefabPath, ZC_EFFECT_PATHS.splashMissile);
@@ -338,7 +339,7 @@ test('孢子凝珠：命中状态跟着弹体走（不是「出手就挂」）',
     const state = makeState(units);
     const { context, pushed } = shotContext(units, SPORE_PARAMS[0], { id: enemy.id, x: 40, y: 0 }, '68011');
     const slowId = splashShotSlowStatusId(15, 2);
-    assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, context, slowId), true);
+    assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, context, skillRuntimeForTest(caster, context), slowId), true);
     assert.equal(pushed[0].onHitStatusId, slowId,
         '减速必须随弹体在命中时挂（`resolveProjectileHit` 读 `onHitStatusId`）');
 });
@@ -351,7 +352,7 @@ test('参数不全 / 目标跑出射程 / 射程内没人：返回 false 且不�
     const state = makeState(units);
 
     const broken = shotContext(units, { shotCooldown: 12, shotRadius: 90 }, { id: enemy.id, x: 40, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, broken.context), false,
+    assert.equal(ZCSkillResolutionSystem.castSplashShot(state, caster, broken.context, skillRuntimeForTest(caster, broken.context)), false,
         '缺 shotDamageRate ⇒ 不出弹');
     assert.equal(broken.pushed.length, 0);
 
@@ -360,7 +361,7 @@ test('参数不全 / 目标跑出射程 / 射程内没人：返回 false 且不�
     const farUnits = [caster, far];
     const farState = makeState(farUnits);
     const outside = shotContext(farUnits, SHOT_PARAMS[0], { id: far.id, x: 400, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castSplashShot(farState, caster, outside.context), false,
+    assert.equal(ZCSkillResolutionSystem.castSplashShot(farState, caster, outside.context, skillRuntimeForTest(caster, outside.context)), false,
         '锁定目标跑出射程 ⇒ 不放，也不换目标');
     assert.equal(outside.pushed.length, 0);
 });
@@ -386,10 +387,13 @@ function triggerHarness(params: Record<string, number>) {
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,
-        castSecondary: () => false,
-        castSplashShot: (_unit: ZCUnitState, slowStatusId?: string) => {
-            calls.push(slowStatusId);
-            return result;
+        cast: (key, _unit, _runtime, args) => {
+            if (key === 'splash_shot') {
+                const slowStatusId = args?.statusId;
+                calls.push(slowStatusId);
+                return result;
+            }
+            return false;
         },
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     return {

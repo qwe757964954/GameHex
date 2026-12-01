@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,18 +7,16 @@ import { configureZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapCo
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import type { ZCAttackProfile, ZCDeckBonuses, ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
-import type { ZCFloatText, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import type { ZCFloatText, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCSkillRuntimeDefinition } from '../assets/script/app/zcds/model/ZCSkillRuntime';
 import type { ZCUnitStatPatch } from '../assets/script/app/zcds/model/ZCModifierRuntime';
-import {
-    ZCAttackResolutionSystem, type IZCAttackResolutionContext,
-} from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
+import type { IZCAttackResolutionContext } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
 import { ZCProjectileSystem } from '../assets/script/app/zcds/model/systems/ZCProjectileSystem';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import {
-    ZC_BARRAGE_IMPACT_PREFAB_PATH, ZC_BARRAGE_MISSILE_PREFAB_PATH,
+    ZC_BARRAGE_IMPACT_PREFAB_PATH, ZC_BARRAGE_MISSILE_PREFAB_PATH, ZC_BARRAGE_SCATTER_RADIUS,
     ZC_WIND_BOLT_PREFAB_PATH, ZC_WIND_HURRICANE_PREFAB_PATH,
     ZC_BARRAGE_BEHAVIOR_KEY, ZC_WIND_BOLT_BEHAVIOR_KEY,
     zcIsMissileBarrageBehavior, zcIsWindBoltBehavior,
@@ -44,8 +43,7 @@ import { assetPath } from './helpers/asset-paths';
  *     都会同时改掉两条技能，甚至串到普攻链路（`splashRadius` 那套），且不报错。
  *  3. **飓风必须「同一敌人只结算一次」**。区域默认是「每波都打」，3 秒 / 每 0.1 秒 = 30 波
  *     ⇒ 不设 `zoneHitOnce` 的话踩进去的敌人会挨 30 下。
- *  4. **连射导弹的落点必须是「到点才炸」**。用弹道实现的话沿路径会扫掠命中，
- *     与设计「途中不碰目标」冲突；这里走「会飞的地面区域」（`wavesLeft = 0` + `expireDamage`）。
+ *  4. **连射导弹的落点必须是「到点才炸」**。弹道关闭途中碰撞，在落点结算范围伤害。
  *  5. **同一个累计普攻数只能开一轮排射**。`completedAttackCount % 10 === 0` 会在
  *     下一次普攻之前一直成立，没有 `barrageLastCount` 门闩就会每帧重开一轮。
  */
@@ -251,7 +249,7 @@ function attackContext(
     target: { id: number; x: number; y: number } | null,
     random: () => number = () => 0.5,
 ) {
-    const pushed: Array<Record<string, unknown>> = [];
+    const pushed: ZCProjectileState[] = [];
     const runtime = {
         skillChainId: 101303, behaviorKey,
         trigger: 'none', stateMode: 'none', parameters: { ...params },
@@ -295,7 +293,9 @@ function attackContext(
         unitsInRadius: () => [],
         healUnit: () => undefined,
         applyKnockback: () => undefined,
-        pushProjectile: (projectile: Record<string, unknown>) => { pushed.push(projectile); },
+        pushProjectile: (projectile: ZCProjectileState) => {
+            pushed.push(projectile);
+        },
     } as unknown as IZCAttackResolutionContext;
     return { context, pushed };
 }
@@ -309,7 +309,7 @@ test('castWindBolt：射一枚风弹，弹体带「命中后留飓风」的全�
     const { context, pushed } = attackContext(units, WIND_PARAMS[0], ZC_WIND_BOLT_BEHAVIOR_KEY,
         { id: enemy.id, x: 40, y: 0 });
 
-    assert.equal(ZCSkillResolutionSystem.castWindBolt(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castWindBolt(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(pushed.length, 1, '一次施法只射一枚');
     const projectile = pushed[0];
     assert.equal(projectile.effectPrefabPath, ZC_WIND_BOLT_PREFAB_PATH);
@@ -337,18 +337,18 @@ test('castWindBolt：参数不全 / 射程内没人 ⇒ false 且不推弹', () 
 
     const broken = attackContext(units, { windCooldown: 12, windDamageRate: 1.5 },
         ZC_WIND_BOLT_BEHAVIOR_KEY, { id: enemy.id, x: 40, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castWindBolt(state, caster, broken.context), false,
+    assert.equal(ZCSkillResolutionSystem.castWindBolt(state, caster, broken.context, skillRuntimeForTest(caster, broken.context)), false,
         '缺 windZoneRadius / windZoneSeconds ⇒ 不出弹（否则会「命中一下、什么都不留」）');
     assert.equal(broken.pushed.length, 0);
 
     const loneUnits = [caster];
     const loneState = makeState(loneUnits);
     const lone = attackContext(loneUnits, WIND_PARAMS[0], ZC_WIND_BOLT_BEHAVIOR_KEY, null);
-    assert.equal(ZCSkillResolutionSystem.castWindBolt(loneState, caster, lone.context), false);
+    assert.equal(ZCSkillResolutionSystem.castWindBolt(loneState, caster, lone.context, skillRuntimeForTest(caster, lone.context)), false);
     assert.equal(lone.pushed.length, 0);
 });
 
-test('castMissileBarrage：一枚「会飞的区域」，到点才炸、飞行段不结算', () => {
+test('castBarrageShot：弹道到点才炸，飞行段不结算', () => {
     prepare();
     const caster = makeUnit(1, ZCOwner.Player, 0);
     const enemy = makeUnit(2, ZCOwner.Enemy, 60, '68028');
@@ -357,42 +357,32 @@ test('castMissileBarrage：一枚「会飞的区域」，到点才炸、飞行�
     const { context, pushed } = attackContext(units, BARRAGE_PARAMS[0], ZC_BARRAGE_BEHAVIOR_KEY,
         { id: enemy.id, x: 60, y: 0 });
 
-    assert.equal(ZCAttackResolutionSystem.castMissileBarrage(state, caster, context), true);
-    assert.equal(pushed.length, 0, '不走弹道 —— 弹道沿路径会扫掠命中，与「途中不碰目标」冲突');
-    assert.equal(state.groundZones.length, 1);
-    const zone = state.groundZones[0];
-    //  飞行段：`wavesLeft = 0` ⇒ 波次循环空转、飞行途中一波都不结算。
-    assert.equal(zone.wavesLeft, 0);
-    assert.equal(zone.damage, 0, '飞行段没有伤害');
-    //  到点那一下：到期通道结算 `expireDamage` 并播爆炸。
-    assert.ok(Number(zone.expireDamage) > 0);
-    assert.equal(zone.expirePrefabPath, ZC_BARRAGE_IMPACT_PREFAB_PATH);
-    //  180 表值 px × 0.3 = 54 世界 px。
-    assert.ok(Math.abs(zone.radius - 180 * SCALE) < 1e-6);
-    //  从一开始就在往落点飞，且落点在爆炸半径之内（不然三枚都炸在圈外）。
-    assert.ok(Math.abs(Number(zone.moveVelocityX)) + Math.abs(Number(zone.moveVelocityY)) > 0);
-    assert.equal(zone.holdVisual, true, '飞行段要有常驻视觉，否则炸弹只在落点凭空出现');
+    assert.equal(ZCSkillResolutionSystem.castBarrageShot(state, caster, context, skillRuntimeForTest(caster, context)), true);
+    assert.equal(pushed.length, 1);
+    assert.equal(state.groundZones.length, 0);
+    const projectile = pushed[0];
+    assert.equal(projectile.ignoresMidAirCollision, true);
+    assert.equal(projectile.explodeOnArrival, true);
+    assert.ok(projectile.arriveDamage > 0);
+    assert.equal(projectile.impactEffectPrefabPath, ZC_BARRAGE_IMPACT_PREFAB_PATH);
+    assert.equal(projectile.arriveRadius, 180 * SCALE);
+    assert.ok(Math.hypot(projectile.velocityX, projectile.velocityY) > 0);
 });
 
-test('castMissileBarrage：落点随机但落在「目标周围 ±0.6R」内，且不同随机值给不同落点', () => {
+test('castBarrageShot：落点在目标周围的散布半径内，且随随机值变化', () => {
     prepare();
     const caster = makeUnit(1, ZCOwner.Player, 0);
     const enemy = makeUnit(2, ZCOwner.Enemy, 60, '68028');
     const units = [caster, enemy];
     const state = makeState(units);
-    const spread = 180 * SCALE * 0.6;
+    const spread = ZC_BARRAGE_SCATTER_RADIUS * SCALE;
 
     const seen: Array<number> = [];
     for (const value of [0, 0.25, 0.75, 0.99]) {
-        state.groundZones.length = 0;
-        const { context } = attackContext(units, BARRAGE_PARAMS[0], ZC_BARRAGE_BEHAVIOR_KEY,
+        const { context, pushed } = attackContext(units, BARRAGE_PARAMS[0], ZC_BARRAGE_BEHAVIOR_KEY,
             { id: enemy.id, x: 60, y: 0 }, () => value);
-        assert.equal(ZCAttackResolutionSystem.castMissileBarrage(state, caster, context), true);
-        const zone = state.groundZones[0];
-        //  落点 = 出生点 + 速度 × 飞行时长 ⇒ 用它反推落点，再检查散布半径。
-        const seconds = zone.remainingSeconds;
-        const landX = zone.x + Number(zone.moveVelocityX) * seconds;
-        const landY = zone.y + Number(zone.moveVelocityY) * seconds;
+        assert.equal(ZCSkillResolutionSystem.castBarrageShot(state, caster, context, skillRuntimeForTest(caster, context)), true);
+        const { toX: landX, toY: landY } = pushed[0];
         assert.ok(Math.hypot(landX - 60, landY - 0) <= spread + 1e-6,
             `落点离目标 ${Math.hypot(landX - 60, landY).toFixed(2)} > 散布半径 ${spread}`);
         seen.push(Number(landX.toFixed(3)) * 1000 + Number(landY.toFixed(3)));
@@ -419,8 +409,13 @@ function triggerHarness(params: Record<string, number>, behaviorKey: string, uni
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,
-        castSecondary: () => false,
-        castWindBolt: () => { calls.push(state.elapsedSeconds); return result; },
+        cast: (key) => {
+            if (key === 'wind_bolt') {
+                calls.push(state.elapsedSeconds);
+                return result;
+            }
+            return false;
+        },
         castMissileBarrage: () => { calls.push(state.elapsedSeconds); return result; },
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     return {

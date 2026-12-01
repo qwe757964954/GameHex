@@ -103,6 +103,7 @@ export class RolePage extends Component {
 
     /** 每趟 `onEnable` 递增，丢弃过期的异步结果（切走时页面可能已被销毁）。 */
     private revision = 0;
+    private defaultHeroSkin: sp.SkeletonData | null = null;
 
     /** 顶部宝石功能行的占位高度（隐藏后列表区上探这段距离，取自 prefab 节点高度）。 */
     private gemHeaderHeight = 0;
@@ -115,6 +116,7 @@ export class RolePage extends Component {
     // ============================================================
 
     protected onLoad(): void {
+        this.defaultHeroSkin = this.heroSkeleton.skeletonData;
         // 顶部功能行 + 锻造入口：节点由 prefab 绑好，四个入口的差异只在回调里。
         // 页签 / 导航 / 装备格的点击由各自组件负责（见类注释），页面不再遍历节点绑事件。
         this.gemEntry.on(Button.EventType.CLICK, this.onGemEntry);
@@ -273,6 +275,13 @@ export class RolePage extends Component {
         this.refreshEquipRedDots(rev).catch(error => console.warn('[RolePage] 装备红点刷新失败', error));
 
         this.showQipao();
+    }
+
+    setHeroSkin(skin: sp.SkeletonData | null): void {
+        const art = skin ?? this.defaultHeroSkin;
+        if (this.heroSkeleton.skeletonData === art) return;
+        this.heroSkeleton.skeletonData = art;
+        this.playHeroIdle();
     }
 
     /**

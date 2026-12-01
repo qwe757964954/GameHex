@@ -76,7 +76,7 @@ class RoleRepository {
     private _decomposeResId = 0;
 
     /** 加载角色页快照及三个背包的解析结果。并发加载时，只有最后发起的加载能更新仓库缓存。 */
-    async load(): Promise<IRoleSnapshot> {
+    async load(caller?: object): Promise<IRoleSnapshot> {
         // 与卡牌页首屏同一条取数链：先读内存 / 本地快照缓存，未命中再走阵容取数。
         const cachedPower = cardRepository.getCachedLineupPower();
         const revision = ++this.loadRevision;
@@ -89,11 +89,13 @@ class RoleRepository {
             }
             keys.add(key);
         };
-        const [{ bag: gemBag, describe }, equip, itemBag, power] = await Promise.all([
+        const [{ bag: gemBag, describe }, equip, itemBag, power, leadInfo, towers] = await Promise.all([
             this.readGemBag(reportMissing),
             this.readEquipBag(reportMissing),
             this.readItemBag(reportMissing),
             cachedPower ?? cardRepository.loadLineupPower(),
+            caller ? this.loadLeadInfo(caller) : undefined,
+            caller ? this.loadTowers(caller) : undefined,
         ]);
         if (revision === this.loadRevision) {
             this._gemBag = gemBag;
@@ -110,6 +112,8 @@ class RoleRepository {
         }
 
         return {
+            ...(leadInfo ? { leadInfo } : {}),
+            ...(towers ? { towers } : {}),
             // 战斗力 = 卡牌阵容战力（`CardLineupPower.lineupAttackTotal`），与卡牌页 / 主界面同源同式。
             power,
             navs: buildRoleNavs(),
@@ -119,6 +123,27 @@ class RoleRepository {
                 3: itemBag.length,
             },
         };
+    }
+
+    async loadLeadInfo(caller: object): Promise<Readonly<CmdLeadInfoRspMsg> | undefined> {
+        let info: CmdLeadInfoRspMsg | undefined;
+        const status = await this.requestGrowth('CmdLeadInfoReqMsg', {}, caller, response => {
+            info = response;
+        });
+        return status === 'ok' ? info : undefined;
+    }
+
+    async leadSkinModel(skinId: number): Promise<string | undefined> {
+        const row: IRefleadSkin | null = await RefUtil.instance.getRefAsync('leadSkin', 'id', skinId);
+        return row?.model || undefined;
+    }
+
+    async loadTowers(caller: object): Promise<readonly Readonly<CmdTowerDefence>[] | undefined> {
+        let towers: readonly CmdTowerDefence[] | undefined;
+        const status = await this.requestGrowth('CmdTowerDefenceInfoListReqMsg', {}, caller, response => {
+            towers = response.infos ?? [];
+        });
+        return status === 'ok' ? towers : undefined;
     }
 
     /**
@@ -256,11 +281,19 @@ class RoleRepository {
         proto: K, payload: ProtoInput<IRoleGrowthProtocol[K][0]>, caller: object,
         apply?: (response: IRoleGrowthProtocol[K][1]) => void,
     ): Promise<GameRequestStatus> {
+        const isTowerRequest = proto.startsWith('CmdTowerDefence');
+        if (isTowerRequest || proto.startsWith('CmdLead')) {
+            const net = GameNet.instance;
+            if (!net.isConnected) return 'offline';
+            if (net.protoMgr?.getMessageId(proto) == null) return 'failed';
+        }
         let received = false;
         const status = await GameNet.sendRequest(() => new RoleRequest<IRoleGrowthProtocol[K][0], IRoleGrowthProtocol[K][1]>(
             proto, payload, caller, response => {
                 if ((proto === 'CmdEquipReplaceReqMsg' || proto === 'CmdEquipUpQualityReqMsg' || proto === 'CmdEquipWashReqMsg')
                     && !(response as CmdEquipReplaceRspMsg | CmdEquipUpQualityRspMsg | CmdEquipWashRspMsg).ret) return;
+                if (isTowerRequest && proto !== 'CmdTowerDefenceInfoListReqMsg'
+                    && (!('ret' in response) || response.ret !== true)) return;
                 received = true;
                 this.applyGrowthResponse(proto, response);
                 apply?.(response);
@@ -337,6 +370,10 @@ class RoleRepository {
             // 没有 level+1 行（满级 / 表尾）就给 `undefined`，由页面隐藏箭头，别在界面里编 `×1.05`。
             nextAttack: nextLevel ? toCount(nextLevel.attack) + toCount(rankRow?.attack) : undefined,
             nextHpPercent: nextLevel ? (toCount(nextLevel.hpPer) + toCount(rankRow?.hpPer)) / 100 : undefined,
+            // 升品预览：等级不变，品质档 +1（`equipRank[rank, curQuality + 1]`）。
+            // 与强化预览的 `nextAttack` 分开算，别把 level+1 叠进升品行。
+            nextRankAttack: nextRank ? toCount(levelRow?.attack) + toCount(nextRank.attack) : undefined,
+            nextRankHpPercent: nextRank ? (toCount(levelRow?.hpPer) + toCount(nextRank.hpPer)) / 100 : undefined,
             effects: (cmd.tlEffects ?? []).map((id, index) =>
                 `${libById.get(id)?.attribute ?? id} +${toCount(rankRow?.[EQUIP_EXTRA_ATTR_KEYS[index]])}`),
             gemEffects,

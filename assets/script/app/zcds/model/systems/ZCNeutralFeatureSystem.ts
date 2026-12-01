@@ -1,15 +1,15 @@
-import { ZCTileSystem } from './ZCTileSystem';
+import { HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex/HexGridLayout';
 import { findCatalogCard, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
-import type { IZCNeutralFeatureState, IZCMonsterPatrolState, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
+import type { IZCMonsterPatrolState, IZCNeutralFeatureState, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ownersForPlayerCount, type ZCOwner } from '../ZCMapConfig';
-import type { ZCMatchMap, ZCMatchConfig } from '../ZCMatchConfig';
 import { ZCMapGeometry } from '../ZCMapGeometry';
+import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 import type { ZCMonsterFocusBlock } from '../ZCMonsterPresentation';
 import { neutralResourceItemOf, ZCNeutralResourceType, type IZCNeutralFeatureConfig } from '../ZCNeutralResourceGroup';
-import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import { ZCTargetingSystem } from './ZCTargetingSystem';
 import type { IZCBarracksSpawn } from './ZCEconomySystem';
-import { hexGridDistance, HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
+import { ZCTargetingSystem } from './ZCTargetingSystem';
+import { ZCTileSystem } from './ZCTileSystem';
 
 export interface IZCNeutralFeatureContext {
     readonly ownerBuildingLevels?: ZCMatchConfig['ownerBuildingLevels'];

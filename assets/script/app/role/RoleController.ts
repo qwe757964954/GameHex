@@ -58,7 +58,7 @@ export interface IRoleControllerOptions<T> {
     readonly gems?: IRoleGemOperations;
     readonly growth?: IRoleGrowthOperations;
     readonly repository: {
-        readonly load: () => Promise<T>;
+        readonly load: (caller: object) => Promise<T>;
     };
     readonly popups?: {
         readonly equipInfo?: boolean;
@@ -93,7 +93,7 @@ export class RoleController<T> extends ControllerBase {
         if (this.isDisposed) return;
         const revision = ++this.revision, selection = this.selectionRevision;
         try {
-            const snapshot = await this.options.repository.load();
+            const snapshot = await this.options.repository.load(this);
             if (this.isDisposed || revision !== this.revision) return;
             this.emitOutput({ kind: 'render', snapshot });
             if (this.isDisposed || revision !== this.revision || selection !== this.selectionRevision) return;

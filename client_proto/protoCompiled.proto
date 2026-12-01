@@ -5036,6 +5036,63 @@ message CmdLeadInfoRspMsg {
   optional CmdLeadSkinSelect leadSkinSelect = 2;   // 使用中皮肤
 }
 
+
+// ==================== 防御塔(守卫塔) 养成协议 ====================
+
+// 防御塔 激活
+message CmdTowerDefenceActiveReqMsg {
+  required sint32 id = 1; // 塔ID
+}
+message CmdTowerDefenceActiveRspMsg {
+  optional bool ret = 1;
+}
+// 防御塔 激活广播
+message CmdTowerDefenceActiveBroMsg {
+  required sint32 id = 1; // 塔ID
+}
+
+// 防御塔 升级
+message CmdTowerDefenceLevelUpReqMsg {
+  required sint32 id = 1; // 塔ID
+}
+message CmdTowerDefenceLevelUpRspMsg {
+  optional bool ret = 1;
+}
+
+// 防御塔 升品
+message CmdTowerDefenceGradeUpReqMsg {
+  required sint32 id = 1; // 塔ID
+}
+message CmdTowerDefenceGradeUpRspMsg {
+  optional bool ret = 1;
+}
+
+// 防御塔 上阵
+message CmdTowerDefenceUpReqMsg {
+  required sint32 id = 1; // 塔ID
+  required sint32 index = 2; // 下阵: 0 上阵: 1 2
+}
+message CmdTowerDefenceUpRspMsg {
+  optional bool ret = 1;
+}
+
+// 防御塔(守卫塔) 缓存实体
+message CmdTowerDefence {
+  required sint32 id = 1; // 塔id
+  required sint32 level = 2; // 塔等级
+  required sint32 battle = 3; // 上阵位置 不上阵为0
+  required sint32 curQuality = 4; // 当前品级(星级)
+}
+
+// 请求防御塔(守卫塔)列表
+message CmdTowerDefenceInfoListReqMsg {
+}
+
+// 响应防御塔(守卫塔)列表
+message CmdTowerDefenceInfoListRspMsg {
+  repeated CmdTowerDefence infos = 1; // 塔列表集合
+}
+
 // 游戏接口ID类型枚举
 enum MessageId {
 	CmdTakeDayChallengeActRewardRspMsg = 1731012380; //领取每日挑战活动奖励

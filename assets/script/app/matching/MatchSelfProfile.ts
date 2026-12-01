@@ -74,6 +74,9 @@ function selfCards(lookup?: MatchProfileLookup | null): readonly MatchCardData[]
             roleIcon: info.roleIcon,
             headIcon: info.headIcon,
             headRoot: info.headRoot,
+            // 等级只认服务端开战快照（`unit.heroes[].level`）。这里先给 0，
+            // 卡面不显示等级，等服务端回包由 `applyUnitToPlayerView` 整批换掉。
+            level: 0,
         });
     }
     return cards;

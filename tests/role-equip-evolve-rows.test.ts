@@ -20,6 +20,7 @@ import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 interface IStubNode {
     active: boolean;
     parent: IStubNode | null;
+    setPosition?(x: number, y: number, z?: number): void;
 }
 
 interface IStubLabel {
@@ -54,8 +55,28 @@ interface IStubPage {
     renderGrowthData(): void;
 }
 
+interface IUpgradeStubPage extends IStubPage {
+    qualityNowLabel: IStubLabel;
+    qualityNextLabel: IStubLabel;
+    qualityMaxLabel: IStubLabel;
+    qualityArrowNode: IStubNode;
+    upgradeAttrItems: IAttrItem[];
+    upgradeCostItems: Array<{ node: IStubNode; setCost(): void }>;
+    washCostItems: Array<{ node: IStubNode; setCost(): void }>;
+    upBtn: { node: IStubNode };
+    washBtn: { node: IStubNode };
+}
+
 const node = (): IStubNode => ({ active: true, parent: null });
 const label = (): IStubLabel => ({ node: node(), string: '' });
+
+function movableNode(): IStubNode {
+    return {
+        active: true,
+        parent: null,
+        setPosition(): void {},
+    };
+}
 
 function attrItem(): IAttrItem {
     return {
@@ -111,6 +132,22 @@ function createStrengthenPage(): IStubPage {
     return page;
 }
 
+/** 升品页：在同一个沙箱实例上补齐升品分支用到的字段。 */
+function createUpgradePage(): IUpgradeStubPage {
+    const page = createStrengthenPage() as unknown as IUpgradeStubPage;
+    page.currentTab = RoleTypes.EquipEvolveTab.Upgrade;
+    page.qualityNowLabel = label();
+    page.qualityNextLabel = label();
+    page.qualityMaxLabel = label();
+    page.qualityArrowNode = node();
+    page.upgradeAttrItems = [attrItem(), attrItem()];
+    page.upgradeCostItems = [];
+    page.washCostItems = [];
+    page.upBtn = { node: movableNode() };
+    page.washBtn = { node: movableNode() };
+    return page;
+}
+
 test('强化页生命百分比按百分数直出：105 → 115%，不是 10500 → 10505%', () => {
     const page = createStrengthenPage();
     page.currentGrowth = {
@@ -150,4 +187,52 @@ test('Repository 的下一级取自 equipLevel[level+1]，页面不再自己换�
     assert.doesNotMatch(page, /hpPercent\s*\*\s*100/, 'hpPercent 已是百分数，再 ×100 就是 10500');
     assert.doesNotMatch(page, /hpPercent\s*\+\s*0\.05/, '下一级不许用 +0.05 自造');
     assert.doesNotMatch(page, /attack\s*\*\s*1\.05/, '下一级攻击力不许用 ×1.05 自造');
+});
+
+test('升品页没有附加词条时仍显示基础属性：攻击力 / 生命百分比 当前 → 下一品质档', () => {
+    const page = createUpgradePage();
+    page.currentGrowth = {
+        level: 7, rank: 1, attack: 24, hpPercent: 24,
+        nextRankAttack: 28, nextRankHpPercent: 28,
+        effects: [], effectRows: [],
+        rarityName: '平凡', nextRarityName: '平凡',
+        qualityCostFact: { name: '精炼石', need: 5, owned: 3, iconPath: '' },
+        washCostFact: null,
+    };
+    page.renderGrowthData();
+
+    assert.deepEqual(page.upgradeAttrItems.map(item => item.rows.at(-1)), [
+        { name: '全队攻击力：', cur: '+24', next: '+28' },
+        { name: '生命百分比：', cur: '24', next: '28%' },
+    ]);
+    assert.equal(page.qualityNowLabel.string, '平凡');
+    assert.equal(page.qualityNextLabel.string, '平凡');
+});
+
+test('满品阶时升品基础属性只显示当前值，不显示下一档', () => {
+    const page = createUpgradePage();
+    page.currentGrowth = {
+        level: 7, rank: 1, attack: 24, hpPercent: 24,
+        nextRankAttack: undefined, nextRankHpPercent: undefined,
+        effects: [], effectRows: [],
+        rarityName: '完美', nextRarityName: null,
+        qualityCostFact: null, washCostFact: null,
+    };
+    page.renderGrowthData();
+
+    assert.deepEqual(page.upgradeAttrItems.map(item => item.rows.at(-1)), [
+        { name: '全队攻击力：', cur: '+24', next: undefined },
+        { name: '生命百分比：', cur: '24', next: undefined },
+    ]);
+    assert.equal(page.qualityMaxLabel.string, '完美');
+});
+
+test('Repository 的升品基础属性取「同等级 + 下一品质档」，不叠 level+1', () => {
+    const repository = readSource('assets/script/app/role/RoleRepository.ts');
+    assert.match(repository,
+        /nextRankAttack:\s*nextRank\s*\?\s*toCount\(levelRow\?\.attack\)\s*\+\s*toCount\(nextRank\.attack\)\s*:\s*undefined/,
+        '升品攻击力 = 当前等级 attack + equipRank[rank, curQuality+1].attack');
+    assert.match(repository,
+        /nextRankHpPercent:\s*nextRank\s*\?\s*\(toCount\(levelRow\?\.hpPer\)\s*\+\s*toCount\(nextRank\.hpPer\)\)\s*\/\s*100\s*:\s*undefined/,
+        '升品生命百分比与 hpPercent 同口径（hpPer / 100）');
 });

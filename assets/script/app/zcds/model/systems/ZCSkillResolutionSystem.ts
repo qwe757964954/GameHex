@@ -7,62 +7,65 @@ import {
     zcSelfAuraLandingPath,
 } from '../ZCEffectCatalog';
 // 技能外观与染色配置直连对应样式模块；目录仅维护路径与行为分组。
+import {
+    ZC_EFFECT_STATUS_PREFIX,
+    ZC_EFFECT_TUNING
+} from '../ZCEffectTuning';
 import { ZC_FIRE_ZONE_TINT } from '../ZCFireZoneFx';
 import {
     ZC_ICE_SLAM_FRAME_COUNT, ZC_ICE_SLAM_UNIT_ID, zcIceSlamTotalSeconds,
 } from '../ZCIceSlamFx';
-import { zcSelfAuraEffectPath, ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS } from '../ZCSelfAuraFx';
-import {
-    ZC_EFFECT_SCALE,
-    ZC_EFFECT_STATUS_PREFIX,
-    ZC_EFFECT_TUNING,
-} from '../ZCEffectTuning';
+import { ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS, zcSelfAuraEffectPath } from '../ZCSelfAuraFx';
 //  🔴 这两个缩放函数 2026-11-27 16:06 已随「调参表只留常量」的拆分搬到各自的 façade
 //  （`ZCBurstFx` / `ZCRayBeamFx`），`ZCEffectTuning` 只剩常量表。原来从这里 import 等于
 //  拿 `undefined` 当函数调 —— 表现是 `zcBurstEffectScale is not a function`，
 //  且**只在这一层炸**（用例与 `view/ZCCombatEffectScale` 早就直连 façade 了）。
+import { missileLog } from '../../ZCMissileSkillDiagnostics';
+import { skillCastLog, skillCastLogChanging, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
 import { zcBurstEffectScale } from '../ZCBurstFx';
-import { zcRayBeamEffectScale } from '../ZCRayBeamFx';
-import {
-    ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
-    zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf,
-} from '../ZCProjectileDropCurve';
-import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
 import {
     ZC_CHAIN_EFFECT_PREFAB_PATH, ZC_CHAIN_EFFECT_SECONDS,
     zcChainArcPieceLayout, zcChainEffectAlpha,
 } from '../ZCChainLightningFx';
+import type { ZCSkillRuntimeDefinition } from '../ZCSkillRuntime';
+import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
+import {
+    ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS,
+} from '../ZCDashFx';
+import type { ZCCombatTarget, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { ZCOwner } from '../ZCMapConfig';
+import {
+    ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
+    zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf,
+} from '../ZCProjectileDropCurve';
+import { zcRayBeamEffectScale } from '../ZCRayBeamFx';
+import { roarDebuffStatusId } from '../ZCRoarFx';
 import {
     pushSkillRangeRingEvent, zcRangeRingEnabledForUnit,
 } from '../ZCSkillRangeRingFx';
 import {
-    ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS,
-} from '../ZCDashFx';
+    ZC_TRAP_EXPIRE_SECONDS,
+    ZC_TRAP_IDLE_PREFAB_PATH, ZC_TRAP_SPAWN_PREFAB_PATH, ZC_TRAP_SPAWN_SECONDS,
+    zcTrapExpirePath, zcTrapFlightPath,
+} from '../ZCTrapFx';
 import {
+    ZC_BARRAGE_FLIGHT_SPEED,
     ZC_BARRAGE_IMPACT_PREFAB_PATH, ZC_BARRAGE_MISSILE_PREFAB_PATH,
-    ZC_BARRAGE_SCATTER_RADIUS, ZC_BARRAGE_FLIGHT_SPEED,
+    ZC_BARRAGE_SCATTER_RADIUS,
     ZC_WIND_BOLT_PREFAB_PATH, ZC_WIND_HURRICANE_PREFAB_PATH,
     zcBarrageFlightSeconds, zcBarrageImpactScale,
 } from '../ZCWindBarrageFx';
 import {
-    ZC_TRAP_EXPIRE_SECONDS, zcTrapExpirePath, zcTrapFlightPath,
-    ZC_TRAP_IDLE_PREFAB_PATH, ZC_TRAP_SPAWN_PREFAB_PATH, ZC_TRAP_SPAWN_SECONDS,
-} from '../ZCTrapFx';
-import { missileLog } from '../../ZCMissileSkillDiagnostics';
-import { skillCastLog, skillCastLogChanging, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
-import type { ZCCombatTarget, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCOwner } from '../ZCMapConfig';
+    damageFloatTextKind,
+    distance,
+    ZCAttackResolutionSystem,
+    type IZCAttackResolutionContext,
+    type IZCChargeDashOptions,
+    type IZCStrikeOptions,
+} from './ZCAttackResolutionSystem';
 import { ZC_PROJECTILE_MISS_DISTANCE, ZCCombatSystem } from './ZCCombatSystem';
 import { ZCStatusResolutionSystem } from './ZCStatusResolutionSystem';
 import { ZCTargetingSystem } from './ZCTargetingSystem';
-import {
-    ZCAttackResolutionSystem,
-    damageFloatTextKind,
-    distance,
-    type IZCAttackResolutionContext,
-    type IZCStrikeOptions,
-    type IZCChargeDashOptions,
-} from './ZCAttackResolutionSystem';
 
 const ZC_STORM_GROW_FROM = 0.1;
 const ZC_TRAP_FLIGHT_ARC_PX = 92;
@@ -89,10 +92,10 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功释放
      */
     static castFanSkill(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
-        const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters || !(Math.max(0, parameters.secondaryCooldown ?? 0) > 0)) return false;
         const activeProfile = definition.secondaryProfile;
         if (!activeProfile) return false;
@@ -109,7 +112,6 @@ export class ZCSkillResolutionSystem {
         const skillDamageRate = Math.max(0, parameters.secondaryDamageRate ?? 1);
         const knockbackCells = Math.max(0, parameters.secondaryKnockback ?? 0);
         const appliesHitStatus = (parameters.secondaryAppliesHitStatus ?? 0) > 0;
-        const runtime = ZCAttackResolutionSystem.skillRuntimeOf(unit, profile.skillId, context);
         const onHitStatusId = appliesHitStatus
             ? ((runtime ? runtime.statusId : undefined) ?? activeProfile.onHitStatusId)
             : activeProfile.onHitStatusId;
@@ -211,10 +213,10 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功激活光环区域
      */
     static castSelfAura(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const runtime = ZCAttackResolutionSystem.skillRuntimeOf(unit, profile.skillId, context);
         if (!runtime || !runtime.parameters) return false;
         const parameters = runtime.parameters;
         const radius = Math.max(0, parameters.auraRadius ?? 0) * context.rules.combatDistanceScale;
@@ -500,10 +502,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功施法
      */
     static castBoltLine(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) {
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`bolt-params:${unit.id}`, '施法',
@@ -614,10 +617,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功施法
      */
     static castChainLightning(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) {
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`chain-params:${unit.id}`, '施法',
@@ -788,10 +792,10 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功布置陷阱
      */
     static castTrap(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const runtime = ZCAttackResolutionSystem.skillRuntimeOf(unit, profile.skillId, context);
         if (!runtime) return false;
         const parameters = runtime.parameters;
         const hitStatusId = runtime.statusId;
@@ -944,10 +948,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功发射
      */
     static castSplashShot(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext, slowStatusId?: string): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined, slowStatusId?: string): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const damageRate = Math.max(0, parameters.shotDamageRate ?? 0);
         const splashTable = Math.max(0, parameters.shotRadius ?? 0);
@@ -1003,10 +1008,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功施法
      */
     static castWindBolt(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const damageRate = Math.max(0, parameters.windDamageRate ?? 0);
         const speedTable = Math.max(0, parameters.windSpeed ?? 0);
@@ -1098,10 +1104,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功发射
      */
     static castBarrageShot(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const damageRate = Math.max(0, parameters.barrageDamageRate ?? 0);
         const radiusTable = Math.max(0, parameters.barrageRadius ?? 0);
@@ -1235,11 +1242,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功引爆
      */
     static castBurstSkill(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext, guardStatusId?: string,
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined, guardStatusId?: string,
         lane: 'burst' | 'venom' = 'burst'): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const runtime = ZCAttackResolutionSystem.skillRuntimeOf(unit, profile.skillId, context);
         if (!runtime) return false;
         const parameters = runtime.parameters;
         const damageRate = Math.max(0, parameters?.[`${lane}DamageRate`] ?? 0);
@@ -1361,10 +1368,11 @@ export class ZCSkillResolutionSystem {
      * 修复 P1-4：shieldExpireAt 取 Math.max 避免覆盖更长护盾。
      */
     static castRoar(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const damageRate = Math.max(0, parameters.roarDamageRate ?? 0);
         const radiusTable = Math.max(0, parameters.roarRadius ?? 0);
@@ -1450,7 +1458,7 @@ export class ZCSkillResolutionSystem {
         }
         let statusApplied = false;
         if (attackPct !== 0 && seconds > 0) {
-            const debuffId = `__roar:${attackPct.toFixed(4)}:${seconds.toFixed(2)}__`;
+            const debuffId = roarDebuffStatusId(attackPct, seconds);
             if (!context.statusSystem.hasDef(debuffId)) {
                 context.statusSystem.register({
                     id: debuffId,
@@ -1497,10 +1505,11 @@ export class ZCSkillResolutionSystem {
      * 修复 P1-1：补全 criticalMultiplier 与 floatTextKind。
      */
     static castStorm(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const scale = Math.max(1e-6, context.rules.combatDistanceScale);
         const radiusTable = Math.max(0, parameters.stormRadius ?? 0);
@@ -1634,10 +1643,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功发射射线
      */
     static castRayBeam(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext, vulnStatusId?: string): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined, vulnStatusId?: string): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const scale = Math.max(1e-6, context.rules.combatDistanceScale);
         const halfLengthTable = Math.max(0, parameters.rayHalfLength ?? 0);
@@ -1759,10 +1769,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功铺设地火
      */
     static castFireZone(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const scale = Math.max(1e-6, context.rules.combatDistanceScale);
         const count = Math.round(parameters.fireCount ?? 0);
@@ -1841,10 +1852,11 @@ export class ZCSkillResolutionSystem {
      * @returns 是否成功发动甩击
      */
     static castFanSweep(state: ZCSnapshot, unit: ZCUnitState,
-        context: IZCAttackResolutionContext, slowStatusId?: string): boolean {
+        context: IZCAttackResolutionContext,
+        runtime: ZCSkillRuntimeDefinition | undefined, slowStatusId?: string): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
-        const parameters = ZCAttackResolutionSystem.skillParamsOf(unit, profile.skillId, context);
+        const parameters = runtime?.parameters;
         if (!parameters) return false;
         const damageRate = Math.max(0, parameters.fanDamageRate ?? 0);
         const radiusTable = Math.max(0, parameters.fanRadius ?? 0);

@@ -1,3 +1,4 @@
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -341,7 +342,7 @@ test('横扫：只打前方 120° 扇形的敌人，扇形外 / 超距一律不�
         secondaryRadiusScale: 1.4, secondaryKnockback: 2,
     });
     const state = fanState(units);
-    assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never), true);
+    assert.equal(ZCSkillResolutionSystem.castFanSkill(state, caster, context as never, skillRuntimeForTest(caster, context as never)), true);
     assert.deepEqual(hits.map((hit) => hit.id).sort(), [2, 3], `只该打中正前方与斜前方，实际 ${JSON.stringify(hits)}`);
     // 伤害 = 面板 30 × 1 × 1 × 1.8（无暴击、无克制）
     for (const hit of hits) assert.equal(hit.damage, 54);
@@ -363,7 +364,7 @@ test('横扫：L3 带 2 格击退（换算成逻辑距离 84），L1 不击退',
         secondaryCooldown: 8, secondaryDamageRate: 1.8, secondaryFanDeg: 120,
         secondaryRadiusScale: 1.4, secondaryKnockback: 2,
     });
-    ZCSkillResolutionSystem.castFanSkill(fanState(l3.units), caster3, l3.context as never);
+    ZCSkillResolutionSystem.castFanSkill(fanState(l3.units), caster3, l3.context as never, skillRuntimeForTest(caster3, l3.context as never));
     assert.equal(l3.hits.length, 1);
     // `applyLegacyKnockback` 的口径是「格 × HEX_GRID_LOGICAL_ROW_STEP(42)」再乘 combatDistanceScale。
     assert.equal(l3.hits[0].knock, 84, '2 格 = 2 × 42 逻辑单位');
@@ -373,18 +374,18 @@ test('横扫：L3 带 2 格击退（换算成逻辑距离 84），L1 不击退',
         secondaryCooldown: 8, secondaryDamageRate: 1.2, secondaryFanDeg: 120,
         secondaryRadiusScale: 1.4, secondaryKnockback: 0,
     });
-    ZCSkillResolutionSystem.castFanSkill(fanState(l1.units), caster1, l1.context as never);
+    ZCSkillResolutionSystem.castFanSkill(fanState(l1.units), caster1, l1.context as never, skillRuntimeForTest(caster1, l1.context as never));
     assert.equal(l1.hits[0].knock, 0, 'L1/L2 不击退');
 });
 
 test('横扫：没有副轨参数或没有目标时不出手（CD 不该被消费）', () => {
     const caster = makeUnit(1, 0, 0, ZCOwner.Player);
     const noParams = fanContext(caster, [makeUnit(2, 20, 0)], {});
-    assert.equal(ZCSkillResolutionSystem.castFanSkill(fanState(noParams.units), caster, noParams.context as never), false);
+    assert.equal(ZCSkillResolutionSystem.castFanSkill(fanState(noParams.units), caster, noParams.context as never, skillRuntimeForTest(caster, noParams.context as never)), false);
 
     const noTarget = fanContext(caster, [], { secondaryCooldown: 8 });
     (noTarget.context as unknown as { currentTarget: () => null }).currentTarget = () => null;
-    assert.equal(ZCSkillResolutionSystem.castFanSkill(fanState(noTarget.units), caster, noTarget.context as never), false);
+    assert.equal(ZCSkillResolutionSystem.castFanSkill(fanState(noTarget.units), caster, noTarget.context as never, skillRuntimeForTest(caster, noTarget.context as never)), false);
 });
 
 test('独立打击的最近排序落实到真实伤害对象，不受随机值影响', () => {
@@ -403,7 +404,7 @@ test('吸血：命中后按真正扣掉的血量 × 2% 回血', () => {
         secondaryCooldown: 8, secondaryDamageRate: 1.0, secondaryFanDeg: 120,
         secondaryRadiusScale: 1.4, secondaryKnockback: 0,
     }, { lifestealRate: 0.02 });
-    ZCSkillResolutionSystem.castFanSkill(fanState(units), caster, context as never);
+    ZCSkillResolutionSystem.castFanSkill(fanState(units), caster, context as never, skillRuntimeForTest(caster, context as never));
     assert.equal(hits.length, 1);
     assert.equal(hits[0].damage, 30);
     assert.equal(hits[0].heal, 30 * 0.02, '按 applied 反算，不是面板伤害');

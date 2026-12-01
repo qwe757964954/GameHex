@@ -7,7 +7,7 @@ import type { ZCCompiledModifierLoadout, ZCUnitStatPatch } from './ZCModifierRun
 import { resolveZCUnitDefinition, resolveZCUnitStatPatch, shareLineupCritDamage } from './ZCModifierRuntime';
 import type { ZCSkillPlanRecord } from './ZCStatSchema';
 import type { ZCSkillRuntimeDefinition } from './ZCSkillRuntime';
-import { ZCSkillRuntimeRegistry, ZC_EMPOWERED_LOCK_PARAM } from './ZCSkillRuntime';
+import { appendZCSkillBehaviorKey, ZCSkillRuntimeRegistry, ZC_EMPOWERED_LOCK_PARAM } from './ZCSkillRuntime';
 import { skillCastLog, zcSkillCastWatched } from '../ZCSkillCastDiagnostics';
 
 export interface IZCMatchRuntime {
@@ -99,6 +99,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
                 //  `skill_params` 是「只带数据、不带行为」的车道（`stateMode: 'none'`），
                 //  与横扫 100502 / 异种猎杀 100503 给同一个袋子建出来的键一致。
                 behaviorKey: runtime?.behaviorKey ?? 'skill_params',
+                behaviorKeys: runtime?.behaviorKeys ?? Object.freeze([runtime?.behaviorKey ?? 'skill_params']),
                 trigger: runtime?.trigger ?? 'none',
                 stateMode: runtime?.stateMode ?? 'none',
                 ...(runtime?.statusId ? { statusId: runtime.statusId } : {}),
@@ -155,6 +156,7 @@ function mergeSkillPlanIntoRuntime(
     const passive = plan.behaviorKey === 'passive_status';
     return {
         ...existing,
+        behaviorKeys: appendZCSkillBehaviorKey(existing.behaviorKeys, existing.behaviorKey, plan.behaviorKey),
         parameters: params ? { ...existing.parameters, ...params } : existing.parameters,
         statusId: statusId && !passive ? statusId : existing.statusId,
         passiveStatusId: statusId && passive ? statusId : existing.passiveStatusId,

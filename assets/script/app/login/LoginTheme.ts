@@ -3,7 +3,7 @@
 import { Color } from 'cc';
 
 export const LOGIN_THEME_COLORS = Object.freeze({
-    statusText: Object.freeze(new Color(166, 176, 166, 255)),
+    statusText: Object.freeze(new Color(242, 228, 204, 255)),
     serverNormal: Object.freeze(new Color(132, 220, 67, 255)),
     serverMaintenance: Object.freeze(new Color(145, 145, 145, 255)),
     serverFull: Object.freeze(new Color(242, 90, 80, 255)),

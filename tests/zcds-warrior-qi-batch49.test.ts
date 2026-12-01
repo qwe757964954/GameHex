@@ -268,16 +268,12 @@ test('菌盾冲锋 101204：冲出去那一刻推的是剑气事件（两端坐�
         distanceScale: 0.3,
         runtimeOf: (unit: ZCUnitState) => (unit.id === caster.id ? runtime : undefined),
         fireBurst: () => undefined,
-        castSecondary: () => false,
-        castSplashShot: () => false,
-        castBurstSkill: () => false,
-        castFanSweep: () => false,
+        cast: () => false,
         //  射程闸门：`charge_shield` 到点还要「有敌人进普攻射程」才冲（2026-11-27 用户报障），
         //  这条用例钉的是「冲出去那一刻推哪张图」，所以要让闸门放行。
         inAttackRange: () => true,
         hexIdAt: () => 1,
         blinkTo: (_unit: ZCUnitState, x: number, y: number) => { landed.push({ x, y }); },
-        castChargeDash: () => 0,
         currentTarget: () => ({ x: 100, y: 0 }),
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
 

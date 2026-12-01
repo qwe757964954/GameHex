@@ -19,6 +19,7 @@
  *     `castTrap` 只在投掷形态放行「触碰伤害 0」，原地陷阱漏配仍然拒放。
  */
 
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -161,7 +162,7 @@ test('castTrap 投掷形态：朝目标飞 2 秒、落地停 6 秒、到期不�
     const state = snapshot([caster]);
     //  目标在正右方 100 逻辑 px 处 ⇒ 速度应当朝 +x，且大小 = 100 × 距离缩放 0.3
     const context = trapContext({ x: 100, y: 0 });
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, context, skillRuntimeForTest(caster, context)), true);
 
     assert.equal(state.groundZones.length, 1);
     const zone = state.groundZones[0];
@@ -187,7 +188,8 @@ test('castTrap 投掷形态：朝目标飞 2 秒、落地停 6 秒、到期不�
 test('锁不到目标就朝正面丢：不能因为「没人可丢」把整次出手吞掉', () => {
     const caster = unit(1, 'player', { freeX: 0, freeY: 0, facingRadians: Math.PI / 2 });
     const state = snapshot([caster]);
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, trapContext(null)), true);
+    const castContext = trapContext(null);
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, castContext, skillRuntimeForTest(caster, castContext)), true);
     const zone = state.groundZones[0];
     closeTo(zone.moveVelocityX ?? 0, 0);
     closeTo(zone.moveVelocityY ?? 0, 30, '正面朝下 ⇒ 往 +y 丢');
@@ -198,11 +200,13 @@ test('参数不全就不放：触碰伤害为 0 只在投掷形态放行', () =>
     const state = snapshot([caster]);
     //  去掉飞行段 ⇒ 退回「原地陷阱」语义，此时触碰伤害还是 0 属于漏配 ⇒ 必须拒放
     const withoutFlight = { ...PARAMS, trapFlightSpeed: 0, trapFlightSeconds: 0 };
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 }, withoutFlight)), false);
+    const castContext2 = trapContext({ x: 100, y: 0 }, withoutFlight);
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, castContext2, skillRuntimeForTest(caster, castContext2)), false);
     assert.equal(state.groundZones.length, 0, '被拒时一个区域都不该建');
     //  爆炸半径漏配也拒
+    const castContext3 = trapContext({ x: 100, y: 0 }, { ...PARAMS, trapExplodeRadius: 0 });
     assert.equal(ZCSkillResolutionSystem.castTrap(state, caster,
-        trapContext({ x: 100, y: 0 }, { ...PARAMS, trapExplodeRadius: 0 })), false);
+        castContext3, skillRuntimeForTest(caster, castContext3)), false);
 });
 
 test('投掷段：飞行期间走弧线（中途最高、落地归零），空中播的是按单位登记的飞行美术', () => {
@@ -217,7 +221,7 @@ test('投掷段：飞行期间走弧线（中途最高、落地归零），空�
     const projectilePath = 'units/projectiles/冰法师_冰锥/冰法师_冰锥';
     (context as unknown as { effectiveDefinition: () => { attackProfile: Record<string, unknown> } })
         .effectiveDefinition().attackProfile.effectPrefabPath = projectilePath;
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, context, skillRuntimeForTest(caster, context)), true);
     const zone = state.groundZones[0];
 
     const flightPath = zcTrapFlightPath(UNIT_ID);
@@ -259,7 +263,8 @@ test('投掷段：飞行期间走弧线（中途最高、落地归零），空�
 test('飞满 1.2 秒就地落地：速度归零、剩下的时间当停留', () => {
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
-    ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 }));
+    const castContext4 = trapContext({ x: 100, y: 0 });
+    ZCSkillResolutionSystem.castTrap(state, caster, castContext4, skillRuntimeForTest(caster, castContext4));
     const zone = state.groundZones[0];
     const context = zoneContext([]);
 
@@ -282,7 +287,8 @@ test('飞满 1.2 秒就地落地：速度归零、剩下的时间当停留', () 
 test('踩响 = 立即引爆：按当前位置结算爆炸 + 挂中毒，并摘掉常驻光环', () => {
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
-    ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 }));
+    const castContext5 = trapContext({ x: 100, y: 0 });
+    ZCSkillResolutionSystem.castTrap(state, caster, castContext5, skillRuntimeForTest(caster, castContext5));
     const zone = state.groundZones[0];
     const victim = unit(2, 'enemy', { freeX: 10, freeY: 0 });
     const applied: string[] = [];
@@ -301,7 +307,8 @@ test('踩响 = 立即引爆：按当前位置结算爆炸 + 挂中毒，并摘�
 test('到期无人触碰：直接消失，不掉血也不播爆炸', () => {
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
-    ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 }));
+    const castContext6 = trapContext({ x: 100, y: 0 });
+    ZCSkillResolutionSystem.castTrap(state, caster, castContext6, skillRuntimeForTest(caster, castContext6));
     //  停留 6 秒 ⇒ 把剩余寿命压到最后一帧，期间没有任何敌人进触碰半径
     const zone = state.groundZones[0];
     zone.remainingSeconds = 0.02;
@@ -319,7 +326,8 @@ test('到期无人触碰：直接消失，不掉血也不播爆炸', () => {
 test('已经踩响的区域即使这一帧到期，也必须把爆炸结算完', () => {
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
-    ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 }));
+    const castContext7 = trapContext({ x: 100, y: 0 });
+    ZCSkillResolutionSystem.castTrap(state, caster, castContext7, skillRuntimeForTest(caster, castContext7));
     const zone = state.groundZones[0];
     //  踩响标记已经置位（同帧到期）⇒ `expireRequiresContact` 不能再拦一次
     zone.contactTriggered = true;
@@ -343,7 +351,12 @@ function trapTrigger(caster: ZCUnitState, params: Record<string, number> = PARAM
     const context = {
         statusSystem: new ZCStatusSystem(),
         runtimeOf: (target: ZCUnitState) => (target.owner === 'player' ? runtimeDefinition : undefined),
-        castTrap: () => { counters.casts += 1; return counters.accepted; },
+        cast: (key) => {
+            if (key === 'trap_place') {
+                counters.casts += 1; return counters.accepted;
+            }
+            return false;
+        },
         unitPosition: (target: ZCUnitState) => ({ x: target.freeX, y: target.freeY }),
         distanceScale: 0.3,
         inAttackRange: () => false,
@@ -500,14 +513,16 @@ test('炸开播哪张图按单位登记：68017 是「普攻爆炸」，别的�
 
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 })), true);
+    const castContext8 = trapContext({ x: 100, y: 0 });
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, castContext8, skillRuntimeForTest(caster, castContext8)), true);
     assert.equal(state.groundZones[0].expirePrefabPath, ZC_EFFECT_PATHS.burstImpact);
 });
 
 test('三段表现：飞行段播按单位登记的飞行美术、落地换「陷阱」', () => {
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, trapContext({ x: 100, y: 0 })), true);
+    const castContext9 = trapContext({ x: 100, y: 0 });
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, castContext9, skillRuntimeForTest(caster, castContext9)), true);
     const zone = state.groundZones[0];
     const flightPath = zcTrapFlightPath(UNIT_ID);
     //  ① 飞行段的持有表现 = 按单位登记的那一格（68017 是蘑菇子弹）。落地段的 = 常驻的「陷阱」。

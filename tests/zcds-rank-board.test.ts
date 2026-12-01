@@ -14,7 +14,6 @@ import { readFileSync } from 'node:fs';
 import {
     buildRankSeats,
     buildSeatProfiles,
-    RANK_FALLBACK_NAMES,
     RANK_PLAYING_TEXT,
     RANK_SEAT_ORDER,
     compareRankSeats,
@@ -156,7 +155,7 @@ test('isSelf 只由席位身份决定：玩家排第几，第几行才是黄底'
 
 // ── D. 档案与兜底 ───────────────────────────────────────────────────────
 
-test('席位档案取名字与头像键；缺项用兜底名 + 空头像', () => {
+test('席位档案取名字与头像键；缺项时名字与头像留空', () => {
     const seats = buildRankSeats(
         ['player', 'enemy'],
         counter({ player: 1, enemy: 2 }),
@@ -167,8 +166,8 @@ test('席位档案取名字与头像键；缺项用兜底名 + 空头像', () =>
     const foe = seats.find((s) => s.owner === 'enemy')!;
     assert.equal(me.name, '山猫');
     assert.equal(me.headKey, 'head_1001');
-    // enemy 没给档案 ⇒ 兜底名 + 空头像键（视图据此保留 prefab 默认头像，不清空）。
-    assert.equal(foe.name, RANK_FALLBACK_NAMES.enemy);
+    // enemy 没给档案 ⇒ 名字与头像键留空，不伪造席位信息（视图保留 prefab 默认头像）。
+    assert.equal(foe.name, '');
     assert.equal(foe.headKey, '');
 });
 
@@ -278,23 +277,23 @@ test('F: 传进来的顺序打乱 ⇒ 结果不变（函数内自己按 campId �
     assert.equal(shuffled.get('enemy2')?.name, '丙');
 });
 
-test('F: 名字/头像缺失 ⇒ 兜底名 + 空头像键（视图据此保留 prefab 默认）', () => {
+test('F: 名字/头像缺失 ⇒ 名字留空、头像键留空（不伪造）', () => {
     const profiles = buildSeatProfiles(
         seats({ campId: 1, roleId: 'r1', name: '', avatarId: '' }),
         'r1',
     );
-    assert.equal(profiles.get('player')?.name, RANK_FALLBACK_NAMES.player);
+    assert.equal(profiles.get('player')?.name, '');
     assert.equal(profiles.get('player')?.headKey, '');
 });
 
-test('F: SLG 两方回包中的 NPC 名字为空时保留敌方席位并补齐名称', () => {
+test('F: SLG 两方回包中的 NPC 名字为空时保留敌方席位，名字原样留空', () => {
     const profiles = buildSeatProfiles(seats(
         { campId: 1, roleId: '22211', name: '指挥官:22211', avatarId: '10001' },
         { campId: 2, roleId: '0', name: '', avatarId: '0' },
     ), '22211');
     assert.equal(profiles.size, 2);
     assert.equal(profiles.get('player')?.name, '指挥官:22211');
-    assert.equal(profiles.get('enemy')?.name, RANK_FALLBACK_NAMES.enemy);
+    assert.equal(profiles.get('enemy')?.name, '');
     assert.equal(profiles.get('enemy')?.headKey, '0', '不伪造服务端未给出的头像');
 });
 

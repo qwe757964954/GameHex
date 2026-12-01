@@ -1,9 +1,10 @@
 import { ControllerBase, type IControllerContext, type IControllerResources } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { GAME_AUDIO } from '../../ResConst';
-import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { ZC_BATTLE_TYPE_CHAPTER } from '../../battle/BattleStartModel';
 import { buildDamageStatistics } from '../../battle/BattleStatisticsModel';
+import { COMMON_TEXTS } from '../../common/CommonTexts';
+import { GAME_AUDIO } from '../../ResConst';
+import { buildZCBarracksInfo } from '../model/ZCBarracksInfo';
 import { findCatalogCard, type ZCCardRarity, type ZCDeckCard, type ZCUnitDefinition } from '../model/ZCCombatCatalog';
 import { ZCGameModel } from '../model/ZCGameModel';
 import { ZCOwner } from '../model/ZCMapConfig';
@@ -12,9 +13,8 @@ import { ZC_MONSTER_FOCUS_TOAST } from '../model/ZCMonsterPresentation';
 import { buildRankSeats } from '../model/ZCRankBoard';
 import { createSeededRandom } from '../model/ZCSeededRandom';
 import { buildSettlementMvp, type IZCSettlementMvp, type IZCSettlementMvpCard } from '../model/ZCSettlementMvp';
-import { buildZCBarracksInfo } from '../model/ZCBarracksInfo';
 import { resolveZCMapResources, resolveZCSpawnMatchConfig, ZCSpawnSelection } from '../model/ZCSpawnSelection';
-import { ZCGameUiEvent, type IZCDebugDrawCardIntent, type IZCRequestEffectArtIntent, type IZCRequestUnitArtIntent } from '../view/ZCGameHudEvents';
+import { ZCGameUiEvent, type IZCDebugDrawCardIntent } from '../view/ZCGameHudEvents';
 import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { ZCBattleAudio } from './ZCBattleAudio';
 import type { IZCBattlePhase } from './ZCBattleController';
@@ -260,7 +260,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
             }));
         }
     }
-    private async onRequestUnitArt({ unitId }: IZCRequestUnitArtIntent, source: object): Promise<void> {
+    private async onRequestUnitArt(unitId: string, source: object): Promise<void> {
         if (source !== this.view || this.pendingUnitArt.has(unitId) || this.loadedUnitArt.has(unitId)) return;
         if (!this.entry) return;
         const definition = this.entry.matchConfig.units.find(unit => unit.unitId === unitId);
@@ -283,7 +283,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
      * 都不会报（压根没被要求加载）。派发方 `ZCGameRenderWorld` 在第一次取不到时发一次，
      * 到货后由它下一帧补挂（{@link IZCBattleView.applyEffectPrefab}）。
     */
-    private onRequestEffectArt({ path }: IZCRequestEffectArtIntent, source: object): void {
+    private onRequestEffectArt(path: string, source: object): void {
         if (source !== this.view || !path) return;
         if (this.loadedEffectArt.has(path) || this.pendingEffectArt.has(path)) return;
         //  同一路径可能同时有好几发子弹在飞（弹幕），共享一个 Promise，不重复打加载。

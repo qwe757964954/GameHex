@@ -1,10 +1,9 @@
-import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
-import type { IZCGameEntry } from './ZCGameEntry';
-import type { ZCGameEntryParams } from './ZCGameEntry';
-import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
-import type { ZCPveDefenceWave } from '../model/ZCMatchConfig';
 import { ownersForPlayerCount, ZCOwner } from '../model/ZCMapConfig';
+import type { ZCPveDefenceWave } from '../model/ZCMatchConfig';
 import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../model/ZCRankBoard';
+import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
+import type { IZCGameEntry, ZCGameEntryParams } from './ZCGameEntry';
+import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 
 /** 单次返回参数随导航传递，领地页按章节与格子恢复焦点。*/
 export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'pveContext'>) {
@@ -13,8 +12,7 @@ export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleTy
         : pve ? { initialTab: 'territory', focusChapterId: pve.chapterId, focusCellId: pve.territoryCellId } : undefined;
 }
 
-export function resolveZCBattlePlayerCount(params?: ZCGameEntryParams): 2 | 3 | 4 | undefined {
-    if (!params) return undefined;
+export function resolveZCBattlePlayerCount(params: ZCGameEntryParams): 2 | 3 | 4 | undefined {
     if (!params.slgBattleType) {
         return params.pve ? params.pve.playerCount : undefined;
     }

@@ -1,6 +1,6 @@
-import type { ZCSnapshot, ZCHexState } from '../ZCGameTypes';
-import type { ZCMatchMap } from '../ZCMatchConfig';
+import type { ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
+import type { ZCMatchMap } from '../ZCMatchConfig';
 
 /** 地块状态与城墙暴露规则。*/
 export class ZCTileSystem {

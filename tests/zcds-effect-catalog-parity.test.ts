@@ -158,6 +158,17 @@ const POST_MIGRATION_MISSILES: Readonly<Record<string, IMissileBaseline>> = {
         arcOffset: 0,
         warmup: false,
     },
+    // 2026-11-30 第 61 批（docs §83）：镭射飞龙 68010 的追踪导弹弧线**搬到了模型侧**
+    // （`ZCProjectileSystem` 每步平移扫掠线段），`arcOffset` 从 36 抬到 96 —— 36 在屏上
+    // 只偏一点点，模型接手后要的是「看得出弧、且判定跟着弧走」的那个摆幅。
+    // 基线文件是 P1 改造那一刻的冻结快照（不往里追加），所以这条走迁移后覆盖表。
+    '68010': {
+        missilePrefabPath: 'units/projectiles/镭射飞龙_导弹技能/镭射飞龙_导弹技能',
+        impactPrefabPath: 'units/projectiles/镭射飞龙_导弹技能命中/镭射飞龙_导弹技能命中',
+        arcOffset: 96,
+        speed: 200,
+        count: 3,
+    },
 };
 
 const ROOT = join(__dirname, '..');

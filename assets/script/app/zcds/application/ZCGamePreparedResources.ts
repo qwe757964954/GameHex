@@ -2,8 +2,8 @@ import type { EffectAsset, Material, Prefab, SpriteFrame } from 'cc';
 import type { ICardArtConfig } from '../../card/CardArtConfig';
 import type { ZCCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { ZCAttackTrait, ZCUnitId } from '../model/ZCCombatCatalog';
-import type { ZCMatchConfig } from '../model/ZCMatchConfig';
 import type { IZCGuidePreparedContent } from '../model/ZCGuideConfig';
+import type { ZCMatchConfig } from '../model/ZCMatchConfig';
 
 /** 首帧之后分项发布的表现资源，仍归当前战斗作用域。*/
 export interface IZCDeferredBattleArt {

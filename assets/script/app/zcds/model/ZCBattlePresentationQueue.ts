@@ -1,12 +1,12 @@
+import {
+    HEX_PULSE_WAVE_SECONDS
+} from '../../../core/hex/HexFlipPresentation';
 import type { ZCAttackTrait } from './ZCCombatCatalog';
 import type {
     ZCBuildingDestruction, ZCBuildingShake, ZCBuildingType, ZCCardReveal, ZCFloatText, ZCFloatTextKind,
     ZCHexActivation, ZCHitFx, ZCHitFxSurface, ZCMonsterDeath, ZCNeutralReward, ZCSkillAnnounce,
 } from './ZCGameTypes';
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';
-import {
-    HEX_PULSE_WAVE_SECONDS
-} from '../../../core/hex/HexFlipPresentation';
 
 const FLOAT_TEXT_CAP = 96;
 export const ZC_PORTAL_FLIGHT_SECONDS = 0.6;

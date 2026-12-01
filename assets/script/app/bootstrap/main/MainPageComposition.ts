@@ -1,4 +1,4 @@
-import type { Node } from 'cc';
+import { sp, type Node } from 'cc';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -54,6 +54,7 @@ export class MainPageComposition extends ControllerBase {
     private territoryView: MainTerritoryMap | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
+    private roleSkinRevision = 0;
     private roleController: RoleController<IRoleSnapshot> | null = null;
     private storeController: StoreController | null = null;
     private leaguePage: LeagueTabPage | null = null;
@@ -216,7 +217,7 @@ export class MainPageComposition extends ControllerBase {
                 cancel: dialog.cancel,
             },
             repository: {
-                load() { return roleRepository.load(); }
+                load(caller) { return roleRepository.load(caller); }
             },
             popups: {
                 equipInfo: true,
@@ -276,6 +277,10 @@ export class MainPageComposition extends ControllerBase {
         switch (output.kind) {
             case 'render':
                 void this.rolePage.renderSnapshot(output.snapshot).catch(reportMainPageFailure);
+                if (output.snapshot.leadInfo) {
+                    void this.presentRoleSkin(output.snapshot.leadInfo.leadSkinSelect?.skinId)
+                        .catch(reportMainPageFailure);
+                }
                 return;
             case 'selectBag':
                 this.rolePage.selectBag(output.tab);
@@ -365,13 +370,27 @@ export class MainPageComposition extends ControllerBase {
             return () => territory.unschedule(callback);
         });
     }
+    private async presentRoleSkin(skinId: number | undefined): Promise<void> {
+        const revision = ++this.roleSkinRevision;
+        const page = this.rolePage;
+        if (!page) return;
+        const path = skinId ? await roleRepository.leadSkinModel(skinId) : undefined;
+        if (this.isDisposed || revision !== this.roleSkinRevision) return;
+        const skin = path ? await this.resources.assets.load(path, sp.SkeletonData) : null;
+        if (this.isDisposed || revision !== this.roleSkinRevision) return;
+        page.setHeroSkin(skin);
+    }
+
     private onTerritoryPresented(_payload: undefined, source: object): void {
         if (source === this.territoryView) this.presented();
     }
     private onRoleActiveChanged(active: boolean, source: object): void {
         if (source !== this.rolePage) return;
         if (active) void this.roleController.refresh();
-        else this.roleController.cancel();
+        else {
+            this.roleSkinRevision++;
+            this.roleController.cancel();
+        }
     }
     dispose(): void {
         this.releaseInputs();

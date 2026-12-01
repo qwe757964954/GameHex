@@ -42,6 +42,7 @@ export class LoginRoot {
     private servers: ServerInfoData[] = [];
     private selectedServerId: number | null = null;
     private recentServerIds: number[] = [];
+    private recentServerId: number | null = null;
     private versionConfig: VersionConfig = DEFAULT_VERSION_CONFIG;
     private protocolReady = false;
     private busy = false;
@@ -55,6 +56,7 @@ export class LoginRoot {
     get servers_(): ServerInfoData[] { return this.servers; }
     get selectedServerId_(): number | null { return this.selectedServerId; }
     get recentServerIds_(): number[] { return this.recentServerIds; }
+    get recentServerId_(): number | null { return this.recentServerId; }
     /** 是否有已保存的登录会话（用于自动登录判断） */
     get hasSavedSession_(): boolean { return !!sys.localStorage.getItem('login_session'); }
 
@@ -166,6 +168,7 @@ export class LoginRoot {
             const recent = await gateway.queryRecentServers(config, user);
             if (this.disposed) return { ok: false, reason: 'disposed' };
             this.recentServerIds = recent.roleServerList || recent.roleList?.map((i) => i.selectServerId) || [];
+            this.recentServerId = recent.recentServerId != null ? Number(recent.recentServerId) : null;
             if (this.selectedServerId == null) {
                 this.selectedServerId = selectRecommendedServer(this.servers, recent.recentServerId, this.recentServerIds);
             }
@@ -225,6 +228,7 @@ export class LoginRoot {
             const recent = await gateway.queryRecentServers(config, user);
             if (this.disposed) return { ok: false, reason: 'disposed' };
             this.recentServerIds = recent.roleServerList || recent.roleList?.map((i) => i.selectServerId) || [];
+            this.recentServerId = recent.recentServerId != null ? Number(recent.recentServerId) : null;
             const allowedAfter = canEnterServer(selected, this.recentServerIds, recent.state === 1);
             if (!allowedAfter.ok) return { ok: false, reason: allowedAfter.reason };
 

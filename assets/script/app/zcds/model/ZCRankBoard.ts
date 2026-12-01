@@ -38,14 +38,6 @@ export type RankSeatProfiles = ReadonlyMap<ZCOwner, IRankSeatProfile>;
 /** 「比赛中…」提示文案。*/
 export const RANK_PLAYING_TEXT = '比赛中…';
 
-/** 兜底席位名（后端没给名字时）。按席位序，与 `ZCOWNER_ORDER` 一致。*/
-export const RANK_FALLBACK_NAMES: Readonly<Record<ZCOwner, string>> = Object.freeze({
-    player: '我方',
-    enemy: '敌方',
-    enemy2: '敌方2',
-    enemy3: '敌方3',
-});
-
 /**
  * 席位排序比较器：按领地数量降序排列，平局按席位固定次序收口以保证列表行顺序稳定不闪烁。
  */
@@ -68,7 +60,7 @@ export const RANK_SEAT_ORDER: readonly ZCOwner[] = Object.freeze([ZCOwner.Player
  *
  * @param owners 本局参赛席位（`model.owners`）
  * @param territoryCountOf 取某方已占领地块数（`model.territoryCountOf`）
- * @param profiles 席位档案；缺项时用 {@link RANK_FALLBACK_NAMES} + 空头像
+ * @param profiles 席位档案；缺项时名字与头像留空，渲染层保留 prefab 默认
  * @param finished 对局是否已结束。进行中的席位标 `isPlaying`（设计稿的提示态）。
  * @returns 按名次升序的排行（名次从 1 开始）
 */
@@ -83,8 +75,8 @@ export function buildRankSeats(
         const count = Math.max(0, Math.floor(Number(territoryCountOf(owner)) || 0));
         return {
             owner,
-            name: profile?.name || RANK_FALLBACK_NAMES[owner],
-            headKey: profile?.headKey ?? '',
+            name: profile ? profile.name : '',
+            headKey: profile ? profile.headKey : '',
             territoryCount: count,
             //  整局结束后一律给真值 —— 「比赛中」是对局进行中的语义，
             // 结算界面还写「比赛中」是错的。
@@ -155,8 +147,8 @@ export function buildSeatProfiles(
 ): Map<ZCOwner, IRankSeatProfile> {
     const profiles = new Map<ZCOwner, IRankSeatProfile>();
     for (const [owner, unit] of assignSeatUnits(units, selfRoleId)) {
-        // SLG 守军仍是完整参战席位，但 showInfo.name 可为空；名称沿用阵营兜底，避免 HUD 出现空行。
-        profiles.set(owner, { name: unit.name || RANK_FALLBACK_NAMES[owner], headKey: unit.avatarId || '' });
+        // 名字原样透传（服务端必给）；头像缺省留空串，渲染层保留 prefab 默认。
+        profiles.set(owner, { name: unit.name, headKey: unit.avatarId || '' });
     }
     return profiles;
 }

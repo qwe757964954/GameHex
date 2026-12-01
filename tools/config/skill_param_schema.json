@@ -1,0 +1,442 @@
+{
+  "blink_strike": {
+    "rows": 3,
+    "required": [
+      "blinkCloneDamageRate",
+      "blinkCloneRadius",
+      "blinkCloneSeconds",
+      "blinkCooldown",
+      "blinkDamageRate",
+      "blinkHitRadius",
+      "blinkRoundTrip",
+      "blinkSearchRadius",
+      "blinkStopDistance",
+      "blinkTravelRatio"
+    ],
+    "optional": []
+  },
+  "bolt_strike": {
+    "rows": 3,
+    "required": [
+      "boltCooldown",
+      "boltCount",
+      "boltDamageRate",
+      "boltDelay",
+      "boltInterval",
+      "boltNumbChance",
+      "boltNumbSeconds",
+      "boltRadius",
+      "boltSpacing"
+    ],
+    "optional": []
+  },
+  "burst_aura": {
+    "rows": 3,
+    "required": [
+      "venomCooldown",
+      "venomDamageRate",
+      "venomRadius"
+    ],
+    "optional": []
+  },
+  "burst_knockback": {
+    "rows": 3,
+    "required": [
+      "burstCooldown",
+      "burstDamageRate",
+      "burstKnockbackCells",
+      "burstRadius"
+    ],
+    "optional": []
+  },
+  "chain_damage": {
+    "rows": 3,
+    "required": [
+      "chainCooldown",
+      "chainDamageRate",
+      "chainFalloff",
+      "chainJumpRadius",
+      "chainTargetCount"
+    ],
+    "optional": [
+      "chainFinalCritMultiplier"
+    ]
+  },
+  "charge_shield": {
+    "rows": 3,
+    "required": [
+      "chargeCells",
+      "chargeCooldown",
+      "chargeDamageRate",
+      "chargeHitRadius",
+      "chargeShieldRatio",
+      "chargeShieldSeconds"
+    ],
+    "optional": []
+  },
+  "counter_self_buff": {
+    "rows": 6,
+    "required": [
+      "counterBodySizePct",
+      "counterEvery",
+      "counterMoveSpeedPct",
+      "counterSeconds"
+    ],
+    "optional": [
+      "counterAttackPct",
+      "counterHealMaxHpPct",
+      "counterMaxHpPct"
+    ]
+  },
+  "dash_chain": {
+    "rows": 3,
+    "required": [
+      "dashChainCount",
+      "dashChainDamageRate",
+      "dashChainHitRadius",
+      "dashChainSpeed",
+      "dashChainSpreadRadius",
+      "dashChainStopDistance"
+    ],
+    "optional": []
+  },
+  "fan_slow": {
+    "rows": 3,
+    "required": [
+      "fanAngle",
+      "fanCooldown",
+      "fanDamageRate",
+      "fanMaxTargets",
+      "fanRadius",
+      "fanSlowRatio",
+      "fanSlowSeconds"
+    ],
+    "optional": []
+  },
+  "fire_zone": {
+    "rows": 3,
+    "required": [
+      "fireCount",
+      "fireDamageRate",
+      "fireEvery",
+      "fireInterval",
+      "fireRadius",
+      "fireSeconds",
+      "fireSpreadRadius"
+    ],
+    "optional": []
+  },
+  "legacy_dash": {
+    "rows": 6,
+    "required": [
+      "dashCells",
+      "dashCooldown",
+      "dashDamageRate",
+      "dashHitRadius",
+      "dashTowardNearest"
+    ],
+    "optional": [
+      "dashGuardReducePct",
+      "dashGuardSeconds",
+      "dashSearchRadius",
+      "dashShieldRatio",
+      "dashShieldSeconds",
+      "dashStunSeconds",
+      "dashVulnerablePct",
+      "dashVulnerableSeconds"
+    ]
+  },
+  "missile_barrage": {
+    "rows": 3,
+    "required": [
+      "barrageCount",
+      "barrageDamageRate",
+      "barrageEvery",
+      "barrageInterval",
+      "barrageRadius"
+    ],
+    "optional": []
+  },
+  "on_cast_end_spawn_zone": {
+    "rows": 3,
+    "required": [
+      "damageRate",
+      "zoneCount",
+      "zoneDuration",
+      "zoneGrowSeconds",
+      "zoneHoldVisual",
+      "zoneMaxHits",
+      "zoneMoveSpeed",
+      "zoneSpreadDeg",
+      "zoneWaveInterval"
+    ],
+    "optional": []
+  },
+  "random_strike": {
+    "rows": 12,
+    "required": [
+      "strikeCount",
+      "strikeDamageRate",
+      "strikeNearest",
+      "strikeRadius"
+    ],
+    "optional": [
+      "strikeAppliesStatus",
+      "strikeCooldown",
+      "strikeEvery",
+      "strikeInterval",
+      "strikeRing",
+      "strikeSeconds",
+      "strikeSplashDamageRate",
+      "strikeSplashRadius"
+    ]
+  },
+  "ray_beam": {
+    "rows": 3,
+    "required": [
+      "rayDamageRate",
+      "rayEvery",
+      "rayForward",
+      "rayHalfLength",
+      "rayHalfWidth",
+      "rayInterval",
+      "raySeconds",
+      "rayVulnPct"
+    ],
+    "optional": [
+      "raySpotDamageRate",
+      "raySpotRadius",
+      "rayVulnSeconds"
+    ]
+  },
+  "roar": {
+    "rows": 3,
+    "required": [
+      "roarAttackPct",
+      "roarCooldown",
+      "roarDamageRate",
+      "roarRadius",
+      "roarSeconds"
+    ],
+    "optional": [
+      "roarShieldRatio"
+    ]
+  },
+  "self_aura": {
+    "rows": 15,
+    "required": [
+      "auraDamageRate",
+      "auraInterval",
+      "auraRadius",
+      "auraSeconds"
+    ],
+    "optional": [
+      "auraAtTarget",
+      "auraBodySizePct",
+      "auraCooldown",
+      "auraEvery",
+      "auraFaceTarget",
+      "auraFollow",
+      "auraForward",
+      "auraRectHalfHeight",
+      "auraReflectPct",
+      "auraSelfDamagePct",
+      "auraSlowRatio",
+      "auraTriggerRange",
+      "auraVisualLiftPx",
+      "auraWaveMaxTargets",
+      "casterLiftPx"
+    ]
+  },
+  "self_cast": {
+    "rows": 9,
+    "required": [
+      "selfCastCooldown",
+      "selfCastSeconds"
+    ],
+    "optional": [
+      "selfCastAllyHealPct",
+      "selfCastAllyRadius",
+      "selfCastCleanse",
+      "selfCastDamagePct",
+      "selfCastDodgePct",
+      "selfCastHealPct",
+      "selfCastLifestealPct"
+    ]
+  },
+  "single_strike": {
+    "rows": 3,
+    "required": [
+      "singleCooldown",
+      "singleDamageRate",
+      "singleHitRadius",
+      "singleSearchRadius",
+      "singleStopDistance",
+      "singleStunSeconds"
+    ],
+    "optional": [
+      "singleHastePct",
+      "singleHasteSeconds"
+    ]
+  },
+  "skill_params": {
+    "rows": 222,
+    "required": [],
+    "optional": [
+      "allyPierceHealPct",
+      "allyPierceMaxCount",
+      "bulletFalloff",
+      "burstCount",
+      "burstSeconds",
+      "damageRate",
+      "impactBurstDamageRate",
+      "impactBurstEffectSeconds",
+      "impactBurstRadius",
+      "impactBurstSecondDelay",
+      "impactBurstSecondRate",
+      "lanceDamageRate",
+      "lanceEvery",
+      "lancePierceCount",
+      "lancePierceFalloff",
+      "lifestealSpreadRate",
+      "mix.attack.addRate",
+      "mix.attackRange.addRate",
+      "mix.attackSpeed.addRate",
+      "mix.bulletAngle",
+      "mix.counterRole2",
+      "mix.critRate",
+      "mix.damageRate.addRate",
+      "mix.maxHp.addRate",
+      "normalPierceCount",
+      "normalPierceFalloff",
+      "pierceCount",
+      "pierceFalloff",
+      "projectileCount",
+      "projectileLifeSeconds",
+      "projectileSpreadDeg",
+      "secondaryAppliesHitStatus",
+      "secondaryCooldown",
+      "secondaryDamageRate",
+      "secondaryFanDeg",
+      "secondaryKnockback",
+      "secondaryRadiusScale",
+      "selfShieldRatio",
+      "shieldSeconds",
+      "splashDamageRate",
+      "splashFalloff",
+      "splashRadius",
+      "zoneApproachSpeed",
+      "zoneDuration",
+      "zoneHoldVisual",
+      "zoneMaxHits",
+      "zoneMoveSpeed",
+      "zoneSelfCentered",
+      "zoneSpawnForward",
+      "zoneSprintRange",
+      "zoneWaveInterval"
+    ]
+  },
+  "spore_burst": {
+    "rows": 3,
+    "required": [
+      "shotCooldown",
+      "shotDamageRate",
+      "shotRadius",
+      "shotSlowRatio",
+      "shotSlowSeconds"
+    ],
+    "optional": []
+  },
+  "storm_zone": {
+    "rows": 3,
+    "required": [
+      "stormCooldown",
+      "stormDamageRate",
+      "stormInterval",
+      "stormPullRadius",
+      "stormPullSpeed",
+      "stormRadius",
+      "stormSeconds",
+      "stormTurnSeconds",
+      "stormWanderSpeed"
+    ],
+    "optional": []
+  },
+  "summon_unit": {
+    "rows": 6,
+    "required": [
+      "summonAttackInherit",
+      "summonCount",
+      "summonHpInherit"
+    ],
+    "optional": [
+      "summonAlpha",
+      "summonAuraRadius",
+      "summonCooldown",
+      "summonEvery",
+      "summonFollow",
+      "summonIndependent",
+      "summonMaxAlive",
+      "summonSeconds",
+      "summonSlotRadius"
+    ]
+  },
+  "team_aura": {
+    "rows": 9,
+    "required": [
+      "mix.attack.addRate",
+      "mix.maxHp.addRate",
+      "teamAura0MoveSpeedPct",
+      "teamAura0Radius"
+    ],
+    "optional": [
+      "mix.damageRate.addRate"
+    ]
+  },
+  "team_buff": {
+    "rows": 3,
+    "required": [
+      "teamBuffAttackSpeedPct",
+      "teamBuffCooldown",
+      "teamBuffDamagePct",
+      "teamBuffRadius",
+      "teamBuffSeconds"
+    ],
+    "optional": [
+      "teamBuffKillExtendMaxSeconds",
+      "teamBuffKillExtendSeconds"
+    ]
+  },
+  "trap_place": {
+    "rows": 6,
+    "required": [
+      "trapDuration",
+      "trapExplodeDamageRate",
+      "trapExplodeRadius",
+      "trapRadius"
+    ],
+    "optional": [
+      "trapCooldown",
+      "trapDamageRate",
+      "trapEvery",
+      "trapExpireOnTimeout",
+      "trapFlightSeconds",
+      "trapFlightSpeed",
+      "trapForward",
+      "trapStatusSeconds"
+    ]
+  },
+  "wind_bolt": {
+    "rows": 3,
+    "required": [
+      "windCooldown",
+      "windDamageRate",
+      "windLifeSeconds",
+      "windSpeed",
+      "windZoneDamageRate",
+      "windZoneRadius",
+      "windZoneSeconds"
+    ],
+    "optional": []
+  }
+}

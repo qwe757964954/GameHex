@@ -18,6 +18,7 @@
  *  7. 冷却到点就放，**不看**普攻射程闸门；被拒（参数不全）不消费 CD。
  */
 
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -309,7 +310,8 @@ test('预制体三件套在盘上：start / 爆炸一次性、idle 循环', () =
 test('castTrap：落在**脚下**，两段伤害与延迟出场一次性配齐', () => {
     const caster = unit(1, 'player', { freeX: 100, freeY: 200 });
     const state = snapshot([caster]);
-    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, trapContext(caster, TRAP_PARAMS)), true);
+    const castContext = trapContext(caster, TRAP_PARAMS);
+    assert.equal(ZCSkillResolutionSystem.castTrap(state, caster, castContext, skillRuntimeForTest(caster, castContext)), true);
 
     assert.equal(state.groundZones.length, 1);
     const zone = state.groundZones[0];
@@ -338,8 +340,9 @@ test('castTrap：落在**脚下**，两段伤害与延迟出场一次性配齐',
 test('castTrap：三档参数各自生效；缺任一参数 ⇒ 返回 false，一个区域都不建', () => {
     const caster = unit(1, 'player');
     const state = snapshot([caster]);
+    const castContext2 = trapContext(caster, { ...TRAP_PARAMS, trapDuration: 23, trapDamageRate: 3, trapExplodeDamageRate: 2.8 });
     ZCSkillResolutionSystem.castTrap(state, caster,
-        trapContext(caster, { ...TRAP_PARAMS, trapDuration: 23, trapDamageRate: 3, trapExplodeDamageRate: 2.8 }));
+        castContext2, skillRuntimeForTest(caster, castContext2));
     assert.equal(state.groundZones[0].remainingSeconds, 23);
     assert.equal(state.groundZones[0].contactDamage, 90);
     assert.equal(state.groundZones[0].expireDamage, 84);
@@ -348,7 +351,8 @@ test('castTrap：三档参数各自生效；缺任一参数 ⇒ 返回 false，�
         const broken = { ...TRAP_PARAMS } as Record<string, number>;
         delete broken[missing];
         const fresh = snapshot([caster]);
-        assert.equal(ZCSkillResolutionSystem.castTrap(fresh, caster, trapContext(caster, broken)), false,
+        const castContext3 = trapContext(caster, broken);
+        assert.equal(ZCSkillResolutionSystem.castTrap(fresh, caster, castContext3, skillRuntimeForTest(caster, castContext3)), false,
             `缺 ${missing} 还放出了陷阱`);
         assert.equal(fresh.groundZones.length, 0);
     }
@@ -357,8 +361,9 @@ test('castTrap：三档参数各自生效；缺任一参数 ⇒ 返回 false，�
 test('trapForward 是「往前丢一格」的备用槽：配了才偏，缺省恒等于脚下', () => {
     const caster = unit(1, 'player', { freeX: 0, freeY: 0, facingRadians: 0 });
     const forward = snapshot([caster]);
+    const castContext4 = trapContext(caster, { ...TRAP_PARAMS, trapForward: 30 });
     ZCSkillResolutionSystem.castTrap(forward, caster,
-        trapContext(caster, { ...TRAP_PARAMS, trapForward: 30 }));
+        castContext4, skillRuntimeForTest(caster, castContext4));
     closeTo(forward.groundZones[0].x, 9, '30 表值 px × 0.3 = 9 世界 px');
     closeTo(forward.groundZones[0].y, 0);
 });
@@ -437,7 +442,12 @@ test('applyTrap：首次只挂 CD；到点才放；不看普攻射程闸门；�
     const context = {
         statusSystem: new ZCStatusSystem(),
         runtimeOf: (target: ZCUnitState) => (target.owner === 'player' ? runtimeDefinition : undefined),
-        castTrap: () => { casts += 1; return accepted; },
+        cast: (key) => {
+            if (key === 'trap_place') {
+                casts += 1; return accepted;
+            }
+            return false;
+        },
         unitPosition: (target: ZCUnitState) => ({ x: target.freeX, y: target.freeY }),
         distanceScale: 0.3,
         //  🔴 恒 false：陷阱放在脚下，落点与目标无关 —— 等目标进射程才落会永远落在追兵身后

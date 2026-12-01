@@ -1,4 +1,3 @@
-import { ZCTileSystem } from './ZCTileSystem';
 import { cardTypeToBuilding, findCatalogCard, rarityRank, type ZCDeckCard } from '../ZCCombatCatalog';
 import type { ZCBuildingType, ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
@@ -11,6 +10,7 @@ import { drawPvpTile, tileTypeFromLegacyHex, type ZCPvpSeatDrawRules, type ZCPvp
 import { ZCArtifactSystem } from './ZCArtifactSystem';
 import { ZCEconomySystem } from './ZCEconomySystem';
 import type { IZCModelServices } from './ZCModelServices';
+import { ZCTileSystem } from './ZCTileSystem';
 
 export interface IZCDevelopmentContext extends Pick<IZCModelServices, 'rules' | 'unitCount' | 'spawnUnit'> {
     readonly ownerBuildingLevels?: ZCMatchConfig['ownerBuildingLevels'];

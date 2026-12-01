@@ -25,7 +25,7 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 
 const read = (path: string): string => readFileSync(path, 'utf8');
 const VIEW_SOURCE = read('assets/script/app/zcds/view/ZCHexView.ts');
-const PREFAB_PATH = 'assets/bundles/battle/ui/game/ZCGameHex.prefab';
+const PREFAB_PATH = 'assets/bundles/battle/ui/ZCGameHex.prefab';
 
 /** 只截 `renderMonsterFocus` + `applyMonsterFocusSpine` 两段（别让别处的同名调用混进来）。 */
 function viewFocusSection(): string {

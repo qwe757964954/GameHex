@@ -15,10 +15,10 @@ export const ZCDC_LOG_MISSILE = true;
 /**
  * 技能释放链路专项，前缀 `[技能诊断]`。
  *
- * 2026-11-25 排查「看不到角色技能」期间把 `ZC_SKILL_CAST_WATCH_UNITS` 置空 ⇒ 全量打印
- * 所有卡；定位完把关心的卡填回白名单即可回到「只打那几张」。
+ * 默认关：它挂在每拍路径上（待触发单位每拍构建 `toFixed` 字符串）。
+ * 排查时改 true，并把关心的卡填进 `ZC_SKILL_CAST_WATCH_UNITS`——留空等于全量打印。
 */
-export const ZCDC_LOG_SKILL_CAST = true;
+export const ZCDC_LOG_SKILL_CAST = false;
 
 /**
  * 大招通报专项，前缀 `[大招通报]`。

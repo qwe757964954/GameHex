@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { ZC_SKILL_BEHAVIOR_KEYS, ZC_SKILL_BEHAVIORS } from '../assets/script/app/zcds/model/ZCSkillBehaviors';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { compileZCCombatBuild, getZCModifierCatalogs, parseZCModifierCatalogs, selectZCSkillPlans } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
@@ -69,6 +70,25 @@ test('技能 Range / All 通过现有参数袋编译，非法枚举在配置边�
             pvpSkillPlan: [{ ...row, skillParamJson: JSON.stringify({ secondaryTargetMode: value }) }],
         }), /Range\(1\).*All\(2\)/);
     }
+});
+
+test('behaviorKey 白名单单一真源：注册表全部键可通过 schema 校验，未注册键在配置边界报错', () => {
+    const base = {
+        enabled: 1, unitId: '68001', skillChainId: 100101, skillLevel: 1,
+        unlockHeroLevel: 1, progressionMode: 'replace', pvpSkillId: 30701,
+    };
+    let index = 0;
+    for (const key of ZC_SKILL_BEHAVIOR_KEYS) {
+        index += 1;
+        parseZCModifierCatalogs([], [], { pvpSkillPlan: [{ ...base, modifierId: 99010000 + index, behaviorKey: key }] });
+    }
+    assert.equal(ZC_SKILL_BEHAVIOR_KEYS.size, ZC_SKILL_BEHAVIORS.length, '键集合与注册表条目一一对应');
+    assert.throws(
+        () => parseZCModifierCatalogs([], [], {
+            pvpSkillPlan: [{ ...base, modifierId: 99019999, behaviorKey: 'not_a_behavior' }],
+        }),
+        /未注册 behaviorKey：not_a_behavior/,
+    );
 });
 
 test('英雄等级自动选择 accumulate/replace 技能升级档并编译被动属性', () => {

@@ -1,3 +1,4 @@
+import { summonForTest } from './helpers/zcds-skill-runtime';
 /**
  * 分裂菇（68014）「一人成军」101404 的分身口径补全（2026-11-19 第 26 批）。
  *
@@ -140,7 +141,7 @@ function tickPending(model: ZCGameModel, dt: number): boolean {
 }
 
 function summon(model: ZCGameModel, master: ZCUnitState): boolean {
-    const casted = (model as unknown as { summonUnits(unit: ZCUnitState): boolean }).summonUnits(master);
+    const casted = summonForTest(model, master);
     //  生产环境这两步由 `advance()` 分多帧完成；夹具里直接一次推完，
     //  这样「召出 6 只」这类断言仍然读得到人。
     settlePendingSummons(model);
@@ -321,7 +322,7 @@ function triggerContext(model: ZCGameModel, castSummon: (unit: ZCUnitState) => b
         inAttackRange: () => false,
         healUnit: () => undefined,
         statPatchOf: () => ({}),
-        castSummon,
+        cast: (key: string, unit: ZCUnitState) => key === 'summon_unit' && castSummon(unit),
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
 }
 
@@ -469,7 +470,7 @@ const SPAWN_FX_SECONDS = 26 / 24;
 
 /** 只施法、不推进时钟：拿到「排队中」的原始队列。*/
 function castOnly(model: ZCGameModel, master: ZCUnitState): boolean {
-    return (model as unknown as { summonUnits(unit: ZCUnitState): boolean }).summonUnits(master);
+    return summonForTest(model, master);
 }
 
 test('分身落点：以本体为圆心 20px 的圆内，且 6 只互不重叠', () => {

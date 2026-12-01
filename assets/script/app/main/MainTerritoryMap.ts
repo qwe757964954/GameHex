@@ -8,7 +8,8 @@ import {
     UITransform,
     Vec2,
     Vec3,
-    view
+    view,
+    Widget
 } from 'cc';
 import type { AssetService } from '../../core/asset/AssetService';
 import { ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
@@ -173,6 +174,14 @@ const TOP_HUD_NODE_NAME = 'TopHud';
  * 取它们上沿里**最高**的那个 —— 地图要让开的是咬入视口最深的那块（实测 `MainTaskEntry` 最高）。
  */
 const BOTTOM_HUD_NODE_NAMES = ['MainTaskEntry', 'BeginGame', 'ChestBar'] as const;
+
+/**
+ * 找不到底栏（`BottomNav`）时，隔多少帧再试一次。
+ *
+ * 不每帧找：`getComponentInChildren(MainTabHost)` 是遍历子树，而底栏只会在登录装配那一下
+ * 就位（找不到基本等于宿主页结构变了）。60 帧 = 1s，够自愈、也不烧帧。
+ */
+const BOTTOM_NAV_PROBE_FRAMES = 60;
 
 /**
  * 领地宝箱「演出窗口」的兜底时长：超时还没等到奖励回包就把引导层放回来。
@@ -419,6 +428,18 @@ export class MainTerritoryMap extends Component {
     /** `canvas-resize` 只挂一次（页面复用时不重复累积回调）。 */
     private mapInsetResizeBound = false;
     /**
+     * 底栏节点（`MainTabHost.navBar`）—— {@link syncViewportForBottomNav} 用它判"引导有没有把底栏收起来"。
+     *
+     * 缓存它而不是每帧 `getComponentInChildren(MainTabHost)`：那是遍历整棵子树。
+     */
+    private bottomNavNode: Node | null = null;
+    /** 找不到底栏时还要等几帧再找（见 {@link BOTTOM_NAV_PROBE_FRAMES}）。 */
+    private bottomNavProbeWait = 0;
+    /** prefab 里 `MapViewport` 的 `Widget.bottom`（首次用到时量一次，不硬编码 168）。 */
+    private viewportBottomBase = Number.NaN;
+    /** 现在视口是不是已经补到屏幕底（只对自己写的那一笔做幂等，别跟别人的布局打架）。 */
+    private viewportFullBleed = false;
+    /**
      * 开箱资源图标：`resId → 帧`（`null` = 查不到）。
      * 按需加载 + 永久缓存：`resId` 由服务端回，配置期无法穷举；一次开箱 3~5 种。
      */
@@ -648,6 +669,8 @@ export class MainTerritoryMap extends Component {
         //   · 提示关闭只派发 `LEVEL_TIP_CLOSE`（不连带下面的关卡界面）。
 
         // 留白必须在 `initialize` **之前**注入：内容层偏移（(bottom − top)/2）在它里面写第一次。
+        // 视口底边先定下来：底栏已被引导收起时这里就要补到屏幕底（视口高度变了，留白才量得准）。
+        this.syncViewportForBottomNav();
         this.syncMapInsets();
         this.bindMapInsetResize();
         this.mapView.initialize();
@@ -1121,6 +1144,9 @@ export class MainTerritoryMap extends Component {
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
         // 英雄碎片徽标也排在所有早退之前，否则一次转场就能把整串队列卡住。
         this.heroBadge?.step(step);
+        // 底栏被引导收起 ⇒ 视口补到屏幕底。同样排在所有早退之前：整页过场 / 战斗前奏期间
+        // 也得跟得住（引导正是在那些段落里收底栏的）。
+        this.syncViewportForBottomNav();
         // ① 整章云散演完 ⇒ 补画压住的那一帧新章（排在早退之前，换图不能被过场分支跳过）。
         if (this.chapterSwapPending) {
             // ①-a 整章云散（章节通过动画）还在演 ⇒ 一帧都不许动地图。
@@ -1883,6 +1909,70 @@ export class MainTerritoryMap extends Component {
             territoryMapContentPaddingBottom(viewport.height, bottomInset));
         this.mapView.setContentPaddingTop(territoryMapContentPaddingTop(hudBottom));
         this.mapView.setViewportSize(viewport.width, viewport.height);
+    }
+
+    /**
+     * 底栏（`BottomNav`）被引导收起时，把地图视口补到屏幕底（2026-12-01 用户口径
+     * 「隐藏了底部菜单栏时……让整个背景是连贯的」）。
+     *
+     * 新手阶段的引导会把 `BottomNav` 和 `BottomHud` 一起 `active = false`
+     * （见 `GuideComposition.syncDialogHud` / `guideLockedHudNodes`），但 `MapViewport` 还留着
+     * prefab 的 `Widget.bottom = 168`（那是给底栏让位）。于是视口是一条 1112 高的 rect `Mask`，
+     * 视口底边到屏幕底那 168px 里只剩页面级地形底图，**云在视口底边被切成一条直线**
+     * （截图：云田 → 一道白边 → 一片橙土），读成"背景断了一截"。
+     *
+     * 做法只是把视口补到屏幕底（`Widget.bottom = 0`）：云和地形都在 `MapLayer` 里，
+     * 视口一变高，多露出来的就是同一片云 —— 不换图、不补节点、不加层、不碰 prefab。
+     *
+     * 三条要点：
+     * · 基准 `bottom` **量 prefab**，不硬编码 168（prefab 改了这里跟着走）；
+     * · 改完必须显式 `updateAlignment()`：`Widget` 默认下一帧才对齐，而这一帧马上要喂视口尺寸；
+     * · 视口是 `cc.ScrollView` 的 view ⇒ 高度变了要请引擎重算可滚边界，否则底下那段拖不进去。
+     *
+     * 🔴 **不许在这里 `syncMapInsets()`**：留白一变，内容层偏移 `(bottom − top)/2` 跟着变，
+     * 地图会当场挪一百多像素。而"底栏显不显示"这件事**不该让地图挪窝**——底栏收起时
+     * `BottomHud` 也一起收着（`bottomHudInset` 量不到、退回 300 兜底），底栏回来又量得到，
+     * 一进一出就是两次跳动。视口只改高度，留白留给页面尺寸变化去重量。
+     */
+    private syncViewportForBottomNav(): void {
+        const scroll = this.mapScrollView;
+        const node = scroll?.node;
+        if (!scroll?.isValid || !node?.isValid) return;
+        const nav = this.resolveBottomNav();
+        // 找不到底栏 ⇒ 当作"在"：宁可底边窄一点（下面还有页面底图兜着），也别把视口顶到屏幕底。
+        const hidden = !!nav && !nav.activeInHierarchy;
+        if (hidden === this.viewportFullBleed) return;
+        const widget = node.getComponent(Widget);
+        if (!widget) return;
+        if (!Number.isFinite(this.viewportBottomBase)) this.viewportBottomBase = widget.bottom;
+        const base = Number.isFinite(this.viewportBottomBase) ? this.viewportBottomBase : 0;
+        this.viewportFullBleed = hidden;
+        widget.bottom = hidden ? 0 : base;
+        widget.updateAlignment();
+        // 只把"视口多大"喂给视图：全解锁镜头按它算「整张图入画」的倍率，不涉及布局。
+        const transform = node.getComponent(UITransform);
+        if (transform) this.mapView?.setViewportSize(transform.width, transform.height);
+        // 私有方法：取不到就算了（拿不到说明引擎自己会重算，宁可不优化也别抛）。
+        (scroll as unknown as { _calculateBoundary?: () => void })._calculateBoundary?.();
+    }
+
+    /**
+     * 底栏节点（`MainTabHost.navBar`）—— 惰性找、找到就缓存。
+     *
+     * 找不到时每 {@link BOTTOM_NAV_PROBE_FRAMES} 帧重试一次（不每帧走一遍 `getComponent` 链）：
+     * 宿主页结构变了，最多是这条功能不生效，不报错、也不会把视口改坏。
+     */
+    private resolveBottomNav(): Node | null {
+        if (this.bottomNavNode && !this.bottomNavNode.isValid) this.bottomNavNode = null;
+        if (this.bottomNavNode) return this.bottomNavNode;
+        if (this.bottomNavProbeWait > 0) {
+            this.bottomNavProbeWait -= 1;
+            return null;
+        }
+        this.bottomNavProbeWait = BOTTOM_NAV_PROBE_FRAMES;
+        const nav = this.findHeroTabHost()?.navBar ?? null;
+        this.bottomNavNode = nav?.isValid ? nav : null;
+        return this.bottomNavNode;
     }
 
     /** 订阅屏幕变化：HUD 的 Widget 与安全区都会因此改变 ⇒ 留白必须跟着重量。 */

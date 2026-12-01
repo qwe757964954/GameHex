@@ -122007,6 +122007,1493 @@ $root.com = (function() {
                     return CmdLeadInfoRspMsg;
                 })();
 
+                cmd.CmdTowerDefenceActiveReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceActiveReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceActiveReqMsg
+                     * @property {number} id CmdTowerDefenceActiveReqMsg id
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceActiveReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceActiveReqMsg.
+                     * @implements ICmdTowerDefenceActiveReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceActiveReqMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceActiveReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceActiveReqMsg id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceActiveReqMsg.prototype.id = 0;
+
+                    /**
+                     * Creates a new CmdTowerDefenceActiveReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceActiveReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg} CmdTowerDefenceActiveReqMsg instance
+                     */
+                    CmdTowerDefenceActiveReqMsg.create = function create(properties) {
+                        return new CmdTowerDefenceActiveReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceActiveReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg} message CmdTowerDefenceActiveReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceActiveReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.id);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceActiveReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg} CmdTowerDefenceActiveReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceActiveReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.sint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceActiveReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceActiveReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceActiveReqMsg";
+                    };
+
+                    return CmdTowerDefenceActiveReqMsg;
+                })();
+
+                cmd.CmdTowerDefenceActiveRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceActiveRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceActiveRspMsg
+                     * @property {boolean|null} [ret] CmdTowerDefenceActiveRspMsg ret
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceActiveRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceActiveRspMsg.
+                     * @implements ICmdTowerDefenceActiveRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceActiveRspMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceActiveRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceActiveRspMsg ret.
+                     * @member {boolean} ret
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceActiveRspMsg.prototype.ret = false;
+
+                    /**
+                     * Creates a new CmdTowerDefenceActiveRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceActiveRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg} CmdTowerDefenceActiveRspMsg instance
+                     */
+                    CmdTowerDefenceActiveRspMsg.create = function create(properties) {
+                        return new CmdTowerDefenceActiveRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceActiveRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg} message CmdTowerDefenceActiveRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceActiveRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+                            writer.uint32(/* id 1, wireType 0 =*/8).bool(message.ret);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceActiveRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg} CmdTowerDefenceActiveRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceActiveRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.ret = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceActiveRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceActiveRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceActiveRspMsg";
+                    };
+
+                    return CmdTowerDefenceActiveRspMsg;
+                })();
+
+                cmd.CmdTowerDefenceActiveBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceActiveBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceActiveBroMsg
+                     * @property {number} id CmdTowerDefenceActiveBroMsg id
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceActiveBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceActiveBroMsg.
+                     * @implements ICmdTowerDefenceActiveBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceActiveBroMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceActiveBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceActiveBroMsg id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceActiveBroMsg.prototype.id = 0;
+
+                    /**
+                     * Creates a new CmdTowerDefenceActiveBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceActiveBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg} CmdTowerDefenceActiveBroMsg instance
+                     */
+                    CmdTowerDefenceActiveBroMsg.create = function create(properties) {
+                        return new CmdTowerDefenceActiveBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceActiveBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg} message CmdTowerDefenceActiveBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceActiveBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.id);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceActiveBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg} CmdTowerDefenceActiveBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceActiveBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.sint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceActiveBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceActiveBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceActiveBroMsg";
+                    };
+
+                    return CmdTowerDefenceActiveBroMsg;
+                })();
+
+                cmd.CmdTowerDefenceLevelUpReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceLevelUpReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceLevelUpReqMsg
+                     * @property {number} id CmdTowerDefenceLevelUpReqMsg id
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceLevelUpReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceLevelUpReqMsg.
+                     * @implements ICmdTowerDefenceLevelUpReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceLevelUpReqMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceLevelUpReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceLevelUpReqMsg id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceLevelUpReqMsg.prototype.id = 0;
+
+                    /**
+                     * Creates a new CmdTowerDefenceLevelUpReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceLevelUpReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg} CmdTowerDefenceLevelUpReqMsg instance
+                     */
+                    CmdTowerDefenceLevelUpReqMsg.create = function create(properties) {
+                        return new CmdTowerDefenceLevelUpReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceLevelUpReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg} message CmdTowerDefenceLevelUpReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceLevelUpReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.id);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceLevelUpReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg} CmdTowerDefenceLevelUpReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceLevelUpReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.sint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceLevelUpReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceLevelUpReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpReqMsg";
+                    };
+
+                    return CmdTowerDefenceLevelUpReqMsg;
+                })();
+
+                cmd.CmdTowerDefenceLevelUpRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceLevelUpRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceLevelUpRspMsg
+                     * @property {boolean|null} [ret] CmdTowerDefenceLevelUpRspMsg ret
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceLevelUpRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceLevelUpRspMsg.
+                     * @implements ICmdTowerDefenceLevelUpRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceLevelUpRspMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceLevelUpRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceLevelUpRspMsg ret.
+                     * @member {boolean} ret
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceLevelUpRspMsg.prototype.ret = false;
+
+                    /**
+                     * Creates a new CmdTowerDefenceLevelUpRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceLevelUpRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg} CmdTowerDefenceLevelUpRspMsg instance
+                     */
+                    CmdTowerDefenceLevelUpRspMsg.create = function create(properties) {
+                        return new CmdTowerDefenceLevelUpRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceLevelUpRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg} message CmdTowerDefenceLevelUpRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceLevelUpRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+                            writer.uint32(/* id 1, wireType 0 =*/8).bool(message.ret);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceLevelUpRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg} CmdTowerDefenceLevelUpRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceLevelUpRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.ret = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceLevelUpRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceLevelUpRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceLevelUpRspMsg";
+                    };
+
+                    return CmdTowerDefenceLevelUpRspMsg;
+                })();
+
+                cmd.CmdTowerDefenceGradeUpReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceGradeUpReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceGradeUpReqMsg
+                     * @property {number} id CmdTowerDefenceGradeUpReqMsg id
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceGradeUpReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceGradeUpReqMsg.
+                     * @implements ICmdTowerDefenceGradeUpReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceGradeUpReqMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceGradeUpReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceGradeUpReqMsg id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceGradeUpReqMsg.prototype.id = 0;
+
+                    /**
+                     * Creates a new CmdTowerDefenceGradeUpReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceGradeUpReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg} CmdTowerDefenceGradeUpReqMsg instance
+                     */
+                    CmdTowerDefenceGradeUpReqMsg.create = function create(properties) {
+                        return new CmdTowerDefenceGradeUpReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceGradeUpReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg} message CmdTowerDefenceGradeUpReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceGradeUpReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.id);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceGradeUpReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg} CmdTowerDefenceGradeUpReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceGradeUpReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.sint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceGradeUpReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceGradeUpReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpReqMsg";
+                    };
+
+                    return CmdTowerDefenceGradeUpReqMsg;
+                })();
+
+                cmd.CmdTowerDefenceGradeUpRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceGradeUpRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceGradeUpRspMsg
+                     * @property {boolean|null} [ret] CmdTowerDefenceGradeUpRspMsg ret
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceGradeUpRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceGradeUpRspMsg.
+                     * @implements ICmdTowerDefenceGradeUpRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceGradeUpRspMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceGradeUpRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceGradeUpRspMsg ret.
+                     * @member {boolean} ret
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceGradeUpRspMsg.prototype.ret = false;
+
+                    /**
+                     * Creates a new CmdTowerDefenceGradeUpRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceGradeUpRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg} CmdTowerDefenceGradeUpRspMsg instance
+                     */
+                    CmdTowerDefenceGradeUpRspMsg.create = function create(properties) {
+                        return new CmdTowerDefenceGradeUpRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceGradeUpRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg} message CmdTowerDefenceGradeUpRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceGradeUpRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+                            writer.uint32(/* id 1, wireType 0 =*/8).bool(message.ret);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceGradeUpRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg} CmdTowerDefenceGradeUpRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceGradeUpRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.ret = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceGradeUpRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceGradeUpRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceGradeUpRspMsg";
+                    };
+
+                    return CmdTowerDefenceGradeUpRspMsg;
+                })();
+
+                cmd.CmdTowerDefenceUpReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceUpReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceUpReqMsg
+                     * @property {number} id CmdTowerDefenceUpReqMsg id
+                     * @property {number} index CmdTowerDefenceUpReqMsg index
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceUpReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceUpReqMsg.
+                     * @implements ICmdTowerDefenceUpReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceUpReqMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceUpReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceUpReqMsg id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceUpReqMsg.prototype.id = 0;
+
+                    /**
+                     * CmdTowerDefenceUpReqMsg index.
+                     * @member {number} index
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceUpReqMsg.prototype.index = 0;
+
+                    /**
+                     * Creates a new CmdTowerDefenceUpReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceUpReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg} CmdTowerDefenceUpReqMsg instance
+                     */
+                    CmdTowerDefenceUpReqMsg.create = function create(properties) {
+                        return new CmdTowerDefenceUpReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceUpReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg} message CmdTowerDefenceUpReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceUpReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.id);
+                        writer.uint32(/* id 2, wireType 0 =*/16).sint32(message.index);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceUpReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg} CmdTowerDefenceUpReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceUpReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.sint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.index = reader.sint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        if (!message.hasOwnProperty("index"))
+                            throw $util.ProtocolError("missing required 'index'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceUpReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceUpReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceUpReqMsg";
+                    };
+
+                    return CmdTowerDefenceUpReqMsg;
+                })();
+
+                cmd.CmdTowerDefenceUpRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceUpRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceUpRspMsg
+                     * @property {boolean|null} [ret] CmdTowerDefenceUpRspMsg ret
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceUpRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceUpRspMsg.
+                     * @implements ICmdTowerDefenceUpRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceUpRspMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceUpRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceUpRspMsg ret.
+                     * @member {boolean} ret
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceUpRspMsg.prototype.ret = false;
+
+                    /**
+                     * Creates a new CmdTowerDefenceUpRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceUpRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg} CmdTowerDefenceUpRspMsg instance
+                     */
+                    CmdTowerDefenceUpRspMsg.create = function create(properties) {
+                        return new CmdTowerDefenceUpRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceUpRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg} message CmdTowerDefenceUpRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceUpRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.ret != null && Object.hasOwnProperty.call(message, "ret"))
+                            writer.uint32(/* id 1, wireType 0 =*/8).bool(message.ret);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceUpRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg} CmdTowerDefenceUpRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceUpRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.ret = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceUpRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceUpRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceUpRspMsg";
+                    };
+
+                    return CmdTowerDefenceUpRspMsg;
+                })();
+
+                cmd.CmdTowerDefence = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefence.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefence
+                     * @property {number} id CmdTowerDefence id
+                     * @property {number} level CmdTowerDefence level
+                     * @property {number} battle CmdTowerDefence battle
+                     * @property {number} curQuality CmdTowerDefence curQuality
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefence.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefence.
+                     * @implements ICmdTowerDefence
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefence=} [properties] Properties to set
+                     */
+                    function CmdTowerDefence(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefence id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @instance
+                     */
+                    CmdTowerDefence.prototype.id = 0;
+
+                    /**
+                     * CmdTowerDefence level.
+                     * @member {number} level
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @instance
+                     */
+                    CmdTowerDefence.prototype.level = 0;
+
+                    /**
+                     * CmdTowerDefence battle.
+                     * @member {number} battle
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @instance
+                     */
+                    CmdTowerDefence.prototype.battle = 0;
+
+                    /**
+                     * CmdTowerDefence curQuality.
+                     * @member {number} curQuality
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @instance
+                     */
+                    CmdTowerDefence.prototype.curQuality = 0;
+
+                    /**
+                     * Creates a new CmdTowerDefence instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefence=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefence} CmdTowerDefence instance
+                     */
+                    CmdTowerDefence.create = function create(properties) {
+                        return new CmdTowerDefence(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefence message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefence.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefence} message CmdTowerDefence message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefence.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.id);
+                        writer.uint32(/* id 2, wireType 0 =*/16).sint32(message.level);
+                        writer.uint32(/* id 3, wireType 0 =*/24).sint32(message.battle);
+                        writer.uint32(/* id 4, wireType 0 =*/32).sint32(message.curQuality);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefence message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefence} CmdTowerDefence
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefence.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefence();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.sint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.level = reader.sint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.battle = reader.sint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.curQuality = reader.sint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        if (!message.hasOwnProperty("level"))
+                            throw $util.ProtocolError("missing required 'level'", { instance: message });
+                        if (!message.hasOwnProperty("battle"))
+                            throw $util.ProtocolError("missing required 'battle'", { instance: message });
+                        if (!message.hasOwnProperty("curQuality"))
+                            throw $util.ProtocolError("missing required 'curQuality'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefence
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefence
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefence.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefence";
+                    };
+
+                    return CmdTowerDefence;
+                })();
+
+                cmd.CmdTowerDefenceInfoListReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceInfoListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceInfoListReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceInfoListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceInfoListReqMsg.
+                     * @implements ICmdTowerDefenceInfoListReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceInfoListReqMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceInfoListReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdTowerDefenceInfoListReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceInfoListReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg} CmdTowerDefenceInfoListReqMsg instance
+                     */
+                    CmdTowerDefenceInfoListReqMsg.create = function create(properties) {
+                        return new CmdTowerDefenceInfoListReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceInfoListReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg} message CmdTowerDefenceInfoListReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceInfoListReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceInfoListReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg} CmdTowerDefenceInfoListReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceInfoListReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceInfoListReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceInfoListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceInfoListReqMsg";
+                    };
+
+                    return CmdTowerDefenceInfoListReqMsg;
+                })();
+
+                cmd.CmdTowerDefenceInfoListRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdTowerDefenceInfoListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdTowerDefenceInfoListRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdTowerDefence>|null} [infos] CmdTowerDefenceInfoListRspMsg infos
+                     */
+
+                    /**
+                     * Constructs a new CmdTowerDefenceInfoListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdTowerDefenceInfoListRspMsg.
+                     * @implements ICmdTowerDefenceInfoListRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceInfoListRspMsg=} [properties] Properties to set
+                     */
+                    function CmdTowerDefenceInfoListRspMsg(properties) {
+                        this.infos = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdTowerDefenceInfoListRspMsg infos.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdTowerDefence>} infos
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg
+                     * @instance
+                     */
+                    CmdTowerDefenceInfoListRspMsg.prototype.infos = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdTowerDefenceInfoListRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdTowerDefenceInfoListRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg} CmdTowerDefenceInfoListRspMsg instance
+                     */
+                    CmdTowerDefenceInfoListRspMsg.create = function create(properties) {
+                        return new CmdTowerDefenceInfoListRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdTowerDefenceInfoListRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg} message CmdTowerDefenceInfoListRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdTowerDefenceInfoListRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.infos != null && message.infos.length)
+                            for (var i = 0; i < message.infos.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdTowerDefence.encode(message.infos[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdTowerDefenceInfoListRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg} CmdTowerDefenceInfoListRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdTowerDefenceInfoListRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.infos && message.infos.length))
+                                        message.infos = [];
+                                    message.infos.push($root.com.xkhy.tafang.cmd.CmdTowerDefence.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdTowerDefenceInfoListRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdTowerDefenceInfoListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdTowerDefenceInfoListRspMsg";
+                    };
+
+                    return CmdTowerDefenceInfoListRspMsg;
+                })();
+
                 /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId

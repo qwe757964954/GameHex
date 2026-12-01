@@ -1,14 +1,13 @@
-import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
+import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext, type IControllerResources } from '../../../framework/controller/ControllerBase';
 import type { ProcedurePreloadContext } from '../../../framework/procedure/ProcedureBase';
 import type { ZCBattleStart } from '../../battle/BattleStartModel';
-import type { ResourceScope } from '../../../core/asset/ResourceScope';
-import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
-import type { IZCGameEntry } from './ZCGameEntry';
-import type { ZCGameEntryParams } from './ZCGameEntry';
+import type { ICmdGoodsLike } from '../../common/RewardEntries';
+import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { buildZCBattleEntry } from './ZCBattleEntryBuilder';
 import { ZC_BATTLE_EVENTS, type IZCBattleResult } from './ZCBattleEvents';
-import type { ICmdGoodsLike } from '../../common/RewardEntries';
+import type { IZCGameEntry, ZCGameEntryParams } from './ZCGameEntry';
+import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 
 export const ZCBattlePhase = {
     Idle: 'idle',

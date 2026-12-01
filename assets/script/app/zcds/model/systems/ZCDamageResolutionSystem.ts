@@ -1,3 +1,4 @@
+import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCDamageSource, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { zcHexTopEdgeToward } from '../ZCHexTopGeometry';
@@ -5,7 +6,6 @@ import type { ZCOwner } from '../ZCMapConfig';
 import { ZCCombatSystem } from './ZCCombatSystem';
 import type { IZCModelServices } from './ZCModelServices';
 import type { ZCUnitRegistry } from './ZCUnitRegistry';
-import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
 
 export const HATRED_SECONDS = 5;
 const DEATH_SECONDS = 0.45;

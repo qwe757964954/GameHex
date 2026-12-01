@@ -54,6 +54,42 @@ npm run config:export -- --engine tf
 
 命令不会调用 `update-db`，也不会刷新或重启后端进程。配置同步完成后，由开发者选择热加载或重启时机。Proto 继续由后端维护；本流水线只发布双方共用的 JSON 字段契约。
 
+## 技能参数袋 schema（S6）
+
+`pvpSkillPlan.skillParamJson` 的合法键按 behaviorKey 固化在 `tools/config/skill_param_schema.json`，`validate_skill_pipeline.mjs` 对每行做两项检查：键必须在 schema 内、required 键必须齐全；没有 behaviorKey 的行（普攻数值袋）不校验。
+
+```powershell
+node tools/config/skill_param_schema.mjs            # 查看按当前 remoteRef 归纳出的 required / optional
+node tools/config/skill_param_schema.mjs --write    # 固化 schema（策划新增键后跑一次，再导表）
+node tools/config/skill_param_schema.mjs --audit    # 报告表里有、代码静态扫描无人读的键（启发式，动态拼键会误报）
+```
+
+2026-12-01：`roar` 的 `roarAllyShieldRatio` 已随表改为代码读取的 `roarShieldRatio`（`ZCSkillResolutionSystem.castRoar`），但存量 `remoteRef/pvpSkillPlan.json` 还是旧键，`--write` 会重新写回死键，所以这次只同步了这一条 schema。正式发布后再跑一次 `--write`，把 `secondary_fan` 等新 behaviorKey 一起归并。
+
+## 无头 eSon 中断的常见原因
+
+老 eSon 对每个无法取值的格子弹 GUI 对话框再继续；`EsonCli` 没有窗口，第一条对话框就把整本工作簿后续 sheet 全部丢掉（表现为 `skillAttr / skillEffect / pvpSkillPlan` 等“不存在”连锁报错）。最常见诱因是数值列里出现**公式格**（如 `=A56+10`、`=IF(...)`），POI 读成 FORMULA 后 eSon 走数值分支拿不到缓存值。排查：把 `messageBox` 换成 stderr 打印的同名 `SwtFrame` 垫片放到 classpath 最前面跑一次 `EsonCli`，即可看到“sheetName / 字段 / 行列 + 异常”原文；修复方向是把公式格改为值。
+
+2026-12-01 实例：`docProps/app.xml` 显示 `J-技能表.xlsx` 最后一次保存是 `Openpyxl 3.1.5`，另存把整簿公式的 `<v>` 缓存全部清空，于是 `skillLevelUP` 的 icon 列（`=E上一行` 下拉）在第 184 行报 `Cannot get a numeric value from a text cell`，后续 `skillAttr / skillBuff / pvpSkillPlan` 全被丢掉。修复脚本（均默认 dry-run）：
+
+| 脚本 | 处理 |
+| --- | --- |
+| `fix_skill_levelup_icon_excel.py` | `战斗中卡牌` E 列 icon 下拉公式 → 字面值（以后改兵种图标要整组改值） |
+| `fix_j_skill_formula_cache.py` | `技能属性` F 列 numberType、`技能总表` A58~A63 保留公式并补回 `<v>` 缓存 |
+
+**不要用 openpyxl 保存 `J-技能表.xlsx`**；必须批量改时走上表的 zip 级手术。
+
+## 策划表定点补丁（zip 级手术）
+
+只改 `J-技能表.xlsx` 个别单元格时不要整簿另存（openpyxl 会把 XFD 维度页按 16384 列重写，体积涨到几百 MB）。下面两个脚本默认 dry-run，`--apply` 才写回，写前自动备份到 `_backup\`，写后回读校验：
+
+| 脚本 | 改什么 |
+| --- | --- |
+| `patch_secondary_fan_low_hp_guard_excel.py` | `PVP技能配置` M 列 behaviorKey：`skill_params` → `secondary_fan` / `low_hp_guard` |
+| `patch_roar_shield_key_excel.py` | `PVP技能配置` AC 列 skillParamJson：死键 `roarAllyShieldRatio` → 代码消费的 `roarShieldRatio`（68023 L3 友军护盾） |
+
+死键来源是 `node tools/config/skill_param_schema.mjs --audit`；改完仍要跑 `npm run config:export` 发布。
+
 ## 卡牌 UI 美术（一张源表三个 sheet）
 
 源表 `D:\City1001\doc\塔防数据配置\PVP-卡牌美术.xlsx`，一个维度一个 sheet；每个 sheet 的 A1 决定导出的 json 名（沿用同目录 `Z-装备`、`S-商城` 的多 sheet 约定）。首列是维度值，其余列是该维度下的图种。

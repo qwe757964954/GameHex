@@ -207,7 +207,7 @@ function blinkHarness(level: number, withEnemy = true) {
             statusSystem,
             runtimeOf: (unit) => (unit.id === caster.id ? runtime : undefined),
             fireBurst: () => undefined,
-            castSecondary: () => false,
+            cast: () => false,
             distanceScale: 0.3,
             unitPosition: (unit) => ({ x: unit.freeX, y: unit.freeY }),
             blinkTo: (unit, x, y) => {
@@ -276,6 +276,8 @@ test('移形换影：分身爆炸用**留下时的坐标**，不跟着本体跑'
 
     //  本体自己走开：分身仍然应该在原点炸。
     harness.caster.freeX = 2000;
+    harness.tick(14.99);
+    assert.equal(harness.strikes.length, 2, '未到点不结算分身');
     harness.tick(15);
     assert.equal(harness.strikes.length, 3, '到点炸一次');
     const burst = harness.strikes[2];
@@ -283,6 +285,8 @@ test('移形换影：分身爆炸用**留下时的坐标**，不跟着本体跑'
     assert.deepEqual([burst.count, burst.damageRate, burst.radius], [6, 1, 50 * 0.3],
         '最多 6 个 / 100% / 半径 50 表值 px');
     assert.equal(harness.caster.blinkCloneAt, undefined, '炸完就清干净');
+    harness.tick(15.01);
+    assert.equal(harness.strikes.length, 3, '下一拍不会再次结算同一个分身');
 });
 
 test('移形换影：搜索半径内没有敌人时空闪不消费 CD', () => {
@@ -305,7 +309,7 @@ test('移形换影：没配 blinkCooldown 时整段不执行', () => {
             trigger: 'none', stateMode: 'none', parameters: { blinkDamageRate: 1.2 },
         }),
         fireBurst: () => undefined,
-        castSecondary: () => false,
+        cast: () => false,
         distanceScale: 0.3,
         unitPosition: (unit) => ({ x: unit.freeX, y: unit.freeY }),
         blinkTo: () => { moved += 1; },

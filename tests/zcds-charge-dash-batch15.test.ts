@@ -514,19 +514,20 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
         //  对所有单位返回同一份的话，被打的敌人也会冲一次，落点 / 调用次数都会被覆盖。
         runtimeOf: (unit: ZCUnitState) => (unit.id === caster.id ? runtime : undefined),
         fireBurst: () => undefined,
-        castSecondary: () => false,
-        castSplashShot: () => false,
-        castBurstSkill: () => false,
-        castFanSweep: () => false,
+        cast: (key, _unit, _runtime, args) => {
+            if (key === 'charge_shield') {
+                if (!args?.dash) return false;
+                const opts = args.dash;
+                dashOptions.push(opts);
+                return dashHits;
+            }
+            return false;
+        },
         //  普攻射程闸门：`charge_shield` 读它（见上）。
         inAttackRange: () => inRange,
         //  `blocked` 里的坐标视为不可站立（模拟地图边缘 / 城墙外）。
         hexIdAt: (x: number, y: number) => (blocked.has(`${x.toFixed(3)},${y.toFixed(3)}`) ? null : 1),
         blinkTo: (_unit: ZCUnitState, x: number, y: number) => { landed.push({ x, y }); },
-        castChargeDash: (_unit: ZCUnitState, opts: IZCChargeDashOptions) => {
-            dashOptions.push(opts);
-            return dashHits;
-        },
         currentTarget: () => null,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     const setInRange = (value: boolean) => { inRange = value; };
@@ -663,11 +664,16 @@ test('冲锋 102303 III 级：落地注册减伤（负值）+ 补一条刀盾兵
     const guardId = dashGuardStatusId(25, 3);
     //  这条用例要走到真实的 `castChargeDash`（护盾事件与状态都在那边推）。
     let forwarded: IZCChargeDashOptions | null = null;
-    (tester.context as unknown as Record<string, unknown>).castChargeDash =
-        (unit: ZCUnitState, opts: IZCChargeDashOptions) => {
-            forwarded = opts;
-            return ZCSkillResolutionSystem.castChargeDash(
-                tester.state, unit, dashContext(tester.state.units, tester.applied), opts);
+    (tester.context as unknown as Record<string, unknown>).cast =
+        (key, unit, _runtime, args) => {
+            if (key === 'charge_shield') {
+                if (!args?.dash) return false;
+                const opts = args.dash;
+                forwarded = opts;
+                return ZCSkillResolutionSystem.castChargeDash(
+                    tester.state, unit, dashContext(tester.state.units, tester.applied), opts) > 0;
+            }
+            return false;
         };
     tester.state.units.push(makeUnit(9, ZCOwner.Enemy, 10, 0, '68028'));
     tester.state.elapsedSeconds = 0;
@@ -691,8 +697,15 @@ test('尖刺冲锋 102703：朝面朝方向定长冲；易伤/破甲走正值，
     const tester = harness(DASH_2703_PARAMS[2], 'legacy_dash', 102703, '68027');
     tester.caster.facingRadians = Math.PI / 2;     // 朝 +y
     let forwarded: IZCChargeDashOptions | null = null;
-    (tester.context as unknown as Record<string, unknown>).castChargeDash =
-        (unit: ZCUnitState, opts: IZCChargeDashOptions) => { forwarded = opts; return 1; };
+    (tester.context as unknown as Record<string, unknown>).cast =
+        (key, unit, _runtime, args) => {
+            if (key === 'charge_shield') {
+                if (!args?.dash) return false;
+                const opts = args.dash;
+                forwarded = opts; return true;
+            }
+            return false;
+        };
     tester.state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(tester.state, 0.05, tester.context);
     tester.state.elapsedSeconds = 12;
@@ -714,8 +727,15 @@ test('尖刺冲锋 102703：朝面朝方向定长冲；易伤/破甲走正值，
     //  L1 既没有易伤也没有护盾，而且**面朝方向没人也照冲**（它就是一段位移）。
     const tier1 = harness(DASH_2703_PARAMS[0], 'legacy_dash', 102703, '68027');
     let first: IZCChargeDashOptions | null = null;
-    (tier1.context as unknown as Record<string, unknown>).castChargeDash =
-        (_unit: ZCUnitState, opts: IZCChargeDashOptions) => { first = opts; return 0; };
+    (tier1.context as unknown as Record<string, unknown>).cast =
+        (key, _unit, _runtime, args) => {
+            if (key === 'charge_shield') {
+                if (!args?.dash) return false;
+                const opts = args.dash;
+                first = opts; return false;
+            }
+            return false;
+        };
     tier1.state.elapsedSeconds = 0;
     ZCSkillTriggerSystem.tick(tier1.state, 0.05, tier1.context);
     tier1.state.elapsedSeconds = 12;

@@ -15,6 +15,7 @@
  * 最前置闸门整段 return（连移动都停），软控只在 `startAttack` / 起冲处挡「这一拳」。
  */
 
+import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -265,7 +266,7 @@ test('五雷轰顶：3 道雷各落一条事件 + 一个区域，沿「目标 �
     const caster = unit(1, { freeX: 0, freeY: 0 });
     const state = snapshot([caster, unit(9, { owner: 'enemy', freeX: 60 })]);
     const context = boltContext(caster, { id: 9, x: 60, y: 0 }, BOLT_PARAMS);
-    assert.equal(ZCSkillResolutionSystem.castBoltLine(state, caster, context), true);
+    assert.equal(ZCSkillResolutionSystem.castBoltLine(state, caster, context, skillRuntimeForTest(caster, context)), true);
 
     assert.equal(state.combatEvents.length, 3, '3 道雷 ⇒ 3 条表现事件');
     assert.equal(state.groundZones.length, 3, '3 道雷 ⇒ 3 个独立判伤区域');
@@ -298,7 +299,7 @@ test('五雷轰顶：L3 是 5 道 × 250%，总伤 5 倍而不是摊薄', () => 
     const state = snapshot([caster, unit(9, { owner: 'enemy', freeX: 60 })]);
     const context = boltContext(caster, { id: 9, x: 60, y: 0 },
         { ...BOLT_PARAMS, boltCount: 5, boltDamageRate: 2.5 });
-    ZCSkillResolutionSystem.castBoltLine(state, caster, context);
+    ZCSkillResolutionSystem.castBoltLine(state, caster, context, skillRuntimeForTest(caster, context));
     assert.equal(state.groundZones.length, 5);
     //  30 × 2.5 = 75 每道 ⇒ 5 道共 375
     assert.equal(state.combatEvents.reduce((sum, event) => sum + event.damage, 0), 375);
@@ -309,7 +310,7 @@ test('五雷轰顶：没有锁定目标 ⇒ 不放雷、不消费 CD', () => {
     const state = snapshot([caster]);
     const context = boltContext(caster, { id: 9, x: 60, y: 0 }, BOLT_PARAMS);
     (context as unknown as { currentTarget: () => unknown }).currentTarget = () => null;
-    assert.equal(ZCSkillResolutionSystem.castBoltLine(state, caster, context), false);
+    assert.equal(ZCSkillResolutionSystem.castBoltLine(state, caster, context, skillRuntimeForTest(caster, context)), false);
     assert.equal(state.groundZones.length, 0);
     assert.equal(state.combatEvents.length, 0);
 });
@@ -318,7 +319,7 @@ test('五雷轰顶：参数不全（缺 boltCount / 倍率 / 半径）⇒ 返回
     const caster = unit(1);
     const state = snapshot([caster]);
     const context = boltContext(caster, { id: 9, x: 60, y: 0 }, { boltCooldown: 12 });
-    assert.equal(ZCSkillResolutionSystem.castBoltLine(state, caster, context), false);
+    assert.equal(ZCSkillResolutionSystem.castBoltLine(state, caster, context, skillRuntimeForTest(caster, context)), false);
 });
 
 // ────────────────────────────────────────────── 三·五、逐道出现（观感，2026-11-12 第三次反馈）
@@ -345,8 +346,9 @@ test('五雷轰顶：逐道 0.15s 出现 —— 任意一拍上「已到点」�
 
     const caster = unit(1, { freeX: 0, freeY: 0 });
     const state = snapshot([caster, unit(9, { owner: 'enemy', freeX: 60 })]);
-    ZCSkillResolutionSystem.castBoltLine(state, caster, boltContext(caster, { id: 9, x: 60, y: 0 },
-        { ...BOLT_PARAMS, boltCount: 5, boltDamageRate: 2.5 }));
+    const castContext = boltContext(caster, { id: 9, x: 60, y: 0 },
+        { ...BOLT_PARAMS, boltCount: 5, boltDamageRate: 2.5 });
+    ZCSkillResolutionSystem.castBoltLine(state, caster, castContext, skillRuntimeForTest(caster, castContext));
 
     const visibleAt = (now: number) => state.combatEvents.filter((event) => entered(event.startedAt, now)).length;
     assert.deepEqual(
@@ -392,8 +394,16 @@ function boltHarness(params: Record<string, number> = BOLT_PARAMS, gate = true):
         statusSystem,
         runtimeOf: (target: ZCUnitState) => (target.owner === 'player' ? rt : undefined),
         fireBurst: () => {},
-        castSecondary: () => true,
-        castBolt: (target: ZCUnitState) => { casts.push(target.id); return true; },
+        cast: (key, unit) => {
+            if (key === 'secondary_fan') {
+                return true;
+            }
+            if (key === 'bolt_strike') {
+                casts.push(unit.id);
+                return true;
+            }
+            return false;
+        },
         distanceScale: 0.3,
         inAttackRange: () => inside,
         attackReachOf: () => 148.5,
@@ -431,8 +441,15 @@ test('五雷轰顶：放雷被拒（参数不全 / 无目标）⇒ 不消费 CD�
         statusSystem,
         runtimeOf: () => runtime(BOLT_PARAMS),
         fireBurst: () => {},
-        castSecondary: () => true,
-        castBolt: () => { attempts += 1; return accept; },
+        cast: (key) => {
+            if (key === 'secondary_fan') {
+                return true;
+            }
+            if (key === 'bolt_strike') {
+                attempts += 1; return accept;
+            }
+            return false;
+        },
         distanceScale: 0.3,
         inAttackRange: () => true,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
@@ -458,8 +475,16 @@ test('磁电冲击：累计 8 次普攻才放，第 7 次不放；首次只记�
         statusSystem,
         runtimeOf: () => runtime(SHOCK_PARAMS, 'self_aura'),
         fireBurst: () => {},
-        castSecondary: () => true,
-        castSelfAura: (target: ZCUnitState) => { casts.push(target.completedAttackCount ?? 0); return true; },
+        cast: (key, unit) => {
+            if (key === 'secondary_fan') {
+                return true;
+            }
+            if (key === 'self_aura') {
+                casts.push(unit.completedAttackCount ?? 0);
+                return true;
+            }
+            return false;
+        },
         distanceScale: 0.3,
         inAttackRange: () => true,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
@@ -488,8 +513,16 @@ test('磁电冲击：次数够了但普攻范围内没人 ⇒ 待触发，不推
         statusSystem,
         runtimeOf: () => runtime(SHOCK_PARAMS, 'self_aura'),
         fireBurst: () => {},
-        castSecondary: () => true,
-        castSelfAura: () => { casts.push(1); return true; },
+        cast: (key) => {
+            if (key === 'secondary_fan') {
+                return true;
+            }
+            if (key === 'self_aura') {
+                casts.push(1);
+                return true;
+            }
+            return false;
+        },
         distanceScale: 0.3,
         inAttackRange: () => inside,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
@@ -516,8 +549,15 @@ test('磁电冲击：auraEvery 与 auraCooldown 二选一，都没有才整段�
         statusSystem,
         runtimeOf: () => runtime({ auraSeconds: 3, auraRadius: 160, auraDamageRate: 2.5 }, 'self_aura'),
         fireBurst: () => {},
-        castSecondary: () => true,
-        castSelfAura: () => { calls += 1; return true; },
+        cast: (key) => {
+            if (key === 'secondary_fan') {
+                return true;
+            }
+            if (key === 'self_aura') {
+                calls += 1; return true;
+            }
+            return false;
+        },
         distanceScale: 0.3,
         inAttackRange: () => true,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];

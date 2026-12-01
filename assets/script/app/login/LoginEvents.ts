@@ -19,13 +19,20 @@ export interface IServerSelectContent {
     readonly owner: object;
     readonly servers: readonly ServerInfoData[];
     readonly selectedServerId: number | null;
+    /** 上次登录的服务器 id；仅用于列表行标记，不参与选中逻辑。 */
+    readonly recentServerId: number | null;
 }
 
 export type LoginOutput =
     | { readonly kind: 'restoreCredentials'; readonly value: { readonly account: string; readonly password: string } }
     | { readonly kind: 'render'; readonly state: ILoginViewState }
     | { readonly kind: 'tip'; readonly message: string }
-    | { readonly kind: 'openServers'; readonly servers: readonly ServerInfoData[]; readonly selectedServerId: number | null }
+    | {
+        readonly kind: 'openServers';
+        readonly servers: readonly ServerInfoData[];
+        readonly selectedServerId: number | null;
+        readonly recentServerId: number | null;
+    }
     | { readonly kind: 'closeServers' }
     | { readonly kind: 'navigate'; readonly route: string; readonly params?: unknown };
 
@@ -54,6 +61,8 @@ export interface ILoginService {
     readonly servers_: readonly ServerInfoData[];
     readonly selectedServerId_: number | null;
     readonly recentServerIds_: readonly number[];
+    /** 上次登录的服务器 id，来自最近服查询；无记录时为 null。 */
+    readonly recentServerId_: number | null;
     readonly protocolReady_: boolean;
     /** 是否有已保存的登录会话（用于自动登录判断） */
     readonly hasSavedSession_: boolean;

@@ -1,6 +1,6 @@
-import type { ZCPveDefenceConfig } from '../ZCMatchConfig';
-import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCGameStatus, ZCScoreBreakdown, ZCSnapshot } from '../ZCGameTypes';
+import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
+import type { ZCPveDefenceConfig } from '../ZCMatchConfig';
 
 export type IZCOutcomeState = Pick<ZCSnapshot, 'hexes' | 'units' | 'status' | 'elapsedSeconds' | 'durationSeconds'>;
 

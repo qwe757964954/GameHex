@@ -4,7 +4,8 @@ import type { ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZC
 import type { ZCSkillRuntimeDefinition } from '../assets/script/app/zcds/model/ZCSkillRuntime';
 import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { ZCDamageResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCDamageResolutionSystem';
-import { ZCSkillTriggerSystem, lowHpGuardStatusId } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
+import { lowHpGuardStatusId } from '../assets/script/app/zcds/model/ZCLowHpGuardFx';
+import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 
 /** 只造 `ZCSkillTriggerSystem` 真正读到的字段，其余留空。 */
 function unit(id: number, overrides: Partial<ZCUnitState> = {}): ZCUnitState {
@@ -36,6 +37,7 @@ function context(statusSystem: ZCStatusSystem, runtimes: Map<number, ZCSkillRunt
         value: {
             statusSystem,
             runtimeOf: (target: ZCUnitState) => runtimes.get(target.id),
+            cast: () => false,
             fireBurst: (target: ZCUnitState) => { fired.push(target.id); },
         },
     };
@@ -115,7 +117,9 @@ test('低血护体：跌破阈值才触发，按内置冷却重复，未达阈�
     const healthy = unit(2, { hp: 100, maxHp: 100 });
     const state = snapshot([guarded, healthy]);
     const params = { lowHpThreshold: 0.6, lowHpReducePct: 20, lowHpSeconds: 10, lowHpCooldown: 20 };
-    const runtimes = new Map([[1, runtime(params)], [2, runtime(params)]]);
+    //  低血护体已登记独立 behaviorKey `low_hp_guard`（配表尚无数据行，先用夹具声明）。
+    const lowHpKeys = Object.freeze(['low_hp_guard']);
+    const runtimes = new Map([[1, runtime(params, { behaviorKeys: lowHpKeys })], [2, runtime(params, { behaviorKeys: lowHpKeys })]]);
     const ctx = context(statusSystem, runtimes);
 
     ZCSkillTriggerSystem.tick(state, 0.05, ctx.value);

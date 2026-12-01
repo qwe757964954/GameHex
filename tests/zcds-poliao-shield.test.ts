@@ -157,7 +157,7 @@ function selfCastHarness(parameters: Record<string, number>) {
             statusSystem,
             runtimeOf: (unit) => (unit.id === caster.id ? runtime : undefined),
             fireBurst: () => undefined,
-            castSecondary: () => false,
+            cast: () => false,
             distanceScale: 0.3,
             healUnit: (unit, amount) => {
                 heals.push({ unitId: unit.id, amount });

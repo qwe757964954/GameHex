@@ -106,7 +106,7 @@ export interface IRoleEquipCostFact {
     readonly iconPath: string;
 }
 
-/** 升品行的一条属性（`name` 含尾冒号，`cur/next` 已带 `+` / `%` 后缀）。 */
+/** 升品页附加词条的一行（`name` 含尾冒号，`cur/next` 已带 `+` / `%` 后缀）。 */
 export interface IRoleEquipEffectRow {
     readonly name: string;
     readonly cur: string;
@@ -124,6 +124,15 @@ export interface IRoleEquipGrowth {
     readonly hpPercent: number;
     readonly nextAttack?: number;
     readonly nextHpPercent?: number;
+    /**
+     * 升品（品阶 +1）后的基础属性：`equipLevel[level].attack + equipRank[rank, curQuality + 1].attack`。
+     *
+     * 与 {@link nextAttack}（强化一级）分开：升品页看的是同等级、下一品质档，不再叠 `level + 1`。
+     * 已满品阶（没有下一行）为 `undefined`，界面据此隐藏右侧与箭头。
+     */
+    readonly nextRankAttack?: number;
+    /** 升品后的生命百分比（`(equipLevel.hpPer + 下一档hpPer) / 100`，已是百分数）。 */
+    readonly nextRankHpPercent?: number;
     readonly effects: readonly string[];
     /**
      * 已镶嵌宝石的属性文案（`gemAttribute.modifyDesc`，按孔位顺序）。
@@ -140,7 +149,12 @@ export interface IRoleEquipGrowth {
     readonly rarityName: string;
     /** 下一品阶的稀有度名；已满品阶为 `null`。 */
     readonly nextRarityName: string | null;
-    /** 升品行数据（`effects` 的「名称 + 当前 → 下一」拆列版本）。 */
+    /**
+     * 升品页的附加词条行（`tlEffects` 的「名称 + 当前 → 下一」拆列版本）。
+     *
+     * 基础属性不走这里：升品页前两行固定是 `attack / nextRankAttack` 与
+     * `hpPercent / nextRankHpPercent`，词条只接在其后。
+     */
     readonly effectRows: readonly IRoleEquipEffectRow[];
     /** 强化消耗（金币 / 图纸），按 `levelCost` 的顺序。 */
     readonly levelCostFacts: readonly IRoleEquipCostFact[];
@@ -173,6 +187,14 @@ export interface IRoleGrowthProtocol {
     CmdGemLockReqMsg: [CmdGemLockReqMsg, CmdGemLockRspMsg];
     CmdGemRefineReqMsg: [CmdGemRefineReqMsg, CmdGemRefineRspMsg];
     CmdGemRefineSaveReqMsg: [CmdGemRefineSaveReqMsg, CmdGemRefineSaveRspMsg];
+    CmdLeadInfoReqMsg: [CmdLeadInfoReqMsg, CmdLeadInfoRspMsg];
+    CmdLeadSkinAddStarReqMsg: [CmdLeadSkinAddStarReqMsg, CmdLeadSkinAddStarRspMsg];
+    CmdLeadSelectSkinReqMsg: [CmdLeadSelectSkinReqMsg, CmdLeadSelectSkinRspMsg];
+    CmdTowerDefenceInfoListReqMsg: [CmdTowerDefenceInfoListReqMsg, CmdTowerDefenceInfoListRspMsg];
+    CmdTowerDefenceActiveReqMsg: [CmdTowerDefenceActiveReqMsg, CmdTowerDefenceActiveRspMsg];
+    CmdTowerDefenceLevelUpReqMsg: [CmdTowerDefenceLevelUpReqMsg, CmdTowerDefenceLevelUpRspMsg];
+    CmdTowerDefenceGradeUpReqMsg: [CmdTowerDefenceGradeUpReqMsg, CmdTowerDefenceGradeUpRspMsg];
+    CmdTowerDefenceUpReqMsg: [CmdTowerDefenceUpReqMsg, CmdTowerDefenceUpRspMsg];
 }
 
 export interface IRoleGemSocket {
@@ -204,6 +226,10 @@ export interface IRoleEquipSlotData {
 }
 
 export interface IRoleSnapshot {
+    /** 有回包时包含服务端的星级、溢出和使用中皮肤。 */
+    readonly leadInfo?: Readonly<CmdLeadInfoRspMsg>;
+    /** undefined 表示未取到列表，空数组表示服务端确认没有已激活塔。 */
+    readonly towers?: readonly Readonly<CmdTowerDefence>[];
     /** 战斗力：卡牌阵容战力（与卡牌页 / 主界面同源同式）；0 = 空阵容或未取到。 */
     readonly power: number;
     /** 导航条目（按 id 升序）。 */

@@ -49,6 +49,7 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
         }).outputText, { exports, require(name: string) {
             if (name === 'cc') return { Component: class { isValid = true; node = { active: true }; }, Vec3: class { set() {} },
                 Color: class { constructor(..._args: number[]) {} },
+                Label: class {},
                 Tween: { stopAllByTarget() {} },
                 _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} } };
             if (name.endsWith('/ArtPaths')) return {
@@ -124,9 +125,10 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     slot.hero = { spriteFrame: null };
     slot.frame = { spriteFrame: null };
     slot.badge = { spriteFrame: null, node: { active: false } };
+    slot.levelLabel = { node: { active: false }, string: '' };
 
     await Promise.all([
-        slot.render({ id: 'current', rarity: 'blue', headRoot: 'heads', headIcon: 'current', roleIcon: 'role' }, h.icons.load),
+        slot.render({ id: 'current', rarity: 'blue', headRoot: 'heads', headIcon: 'current', roleIcon: 'role', level: 3 }, h.icons.load),
         h.item.refresh({ name: '我方', trophy: 0, power: 0, avatarRoot: 'heads', avatarIcon: 'current', cards: [] }),
     ]);
     assert.equal(h.paths.filter(path => path === 'heads/current/spriteFrame').length, 1);
@@ -134,7 +136,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     assert.equal(slot.frame.spriteFrame.assetPath, 'matching/frame/spriteFrame');
     assert.equal(slot.badge.spriteFrame.assetPath, 'icons/role/spriteFrame');
     assert.equal(slot.badge.node.active, true);
-    const last = slot.render({ id: 'last', rarity: 'blue', headRoot: 'heads', headIcon: 'last', roleIcon: '' }, h.icons.load);
+    const last = slot.render({ id: 'last', rarity: 'blue', headRoot: 'heads', headIcon: 'last', roleIcon: '', level: 0 }, h.icons.load);
     assert.equal(slot.hero.spriteFrame, null);
     assert.equal(slot.frame.spriteFrame, null);
     assert.equal(slot.badge.spriteFrame, null);
@@ -177,13 +179,35 @@ test('虚拟列表复用卡牌格后，旧图标晚到不能覆盖新卡牌', as
     slot.hero = { spriteFrame: null };
     slot.frame = { spriteFrame: null };
     slot.badge = { spriteFrame: null, node: { active: false } };
-    const card = { id: 'old', rarity: 'blue', headRoot: 'heads', headIcon: 'old', roleIcon: '' };
+    slot.levelLabel = { node: { active: false }, string: '' };
+    const card = { id: 'old', rarity: 'blue', headRoot: 'heads', headIcon: 'old', roleIcon: '', level: 5 };
     const old = slot.render(card, h.icons.load);
     await h.started;
-    await slot.render({ ...card, id: 'next', headIcon: 'next' }, h.icons.load);
+    await slot.render({ ...card, id: 'next', headIcon: 'next', level: 6 }, h.icons.load);
     h.complete();
     await old;
     assert.equal(slot.hero.spriteFrame.assetPath, 'heads/next/spriteFrame');
+    assert.equal(slot.levelLabel.string, '6级', '复用格要跟着新卡牌换等级');
+    h.scope.dispose();
+});
+
+test('卡牌右下角等级只认服务端：有值拼「N级」，0 整块隐藏', async () => {
+    const h = playerFixture();
+    const CardSlot = h.load('MatchCardSlot');
+    const slot = new CardSlot();
+    slot.hero = { spriteFrame: null };
+    slot.frame = { spriteFrame: null };
+    slot.badge = { spriteFrame: null, node: { active: false } };
+    slot.levelLabel = { node: { active: false }, string: '' };
+
+    await slot.render({ id: 'a', rarity: 'blue', headRoot: 'heads', headIcon: 'a', roleIcon: '', level: 12 }, h.icons.load);
+    assert.equal(slot.levelLabel.string, '12级');
+    assert.equal(slot.levelLabel.node.active, true);
+
+    // 0 = 服务端还没回包（搜索阶段的我方条目）：不显示、不留空角标、不拿本地等级兜底。
+    await slot.render({ id: 'b', rarity: 'blue', headRoot: 'heads', headIcon: 'b', roleIcon: '', level: 0 }, h.icons.load);
+    assert.equal(slot.levelLabel.string, '');
+    assert.equal(slot.levelLabel.node.active, false);
     h.scope.dispose();
 });
 
@@ -210,6 +234,18 @@ test('匹配信息条预制体绑定带裁剪的横向虚拟列表和卡牌模�
         const parent = prefab[node._parent.__id__];
         assert.equal(key === 'hero' ? prefab[parent._parent.__id__] : parent, root);
     }
+    // 等级角标：白字描边，贴卡面右下角，且必须挂在卡牌模板根节点下（不是整条信息条上）。
+    const level = prefab[slot.levelLabel.__id__];
+    assert.equal(level.__type__, 'cc.Label');
+    assert.equal(level._enableOutline, true);
+    assert.equal(level._horizontalAlign, 2, '右对齐：数字贴着右下角往左排');
+    const levelNode = prefab[level.node.__id__];
+    assert.equal(levelNode._name, 'LevelLabel');
+    assert.equal(prefab[levelNode._parent.__id__], root);
+    const levelSize = prefab[levelNode._components[0].__id__];
+    assert.equal(levelSize.__type__, 'cc.UITransform');
+    assert.equal(levelSize._anchorPoint.x, 1);
+    assert.equal(levelSize._anchorPoint.y, 0);
 });
 
 test('matching composition starts after mounting the child views and building the cover', () => {

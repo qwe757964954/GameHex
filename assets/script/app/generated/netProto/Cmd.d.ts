@@ -6350,6 +6350,81 @@
 
     
 
+    declare class CmdTowerDefenceActiveReqMsg {
+        id: number;
+    }
+
+    
+
+    declare class CmdTowerDefenceActiveRspMsg {
+        ret?: (boolean|null);
+    }
+
+    
+
+    declare class CmdTowerDefenceActiveBroMsg {
+        id: number;
+    }
+
+    
+
+    declare class CmdTowerDefenceLevelUpReqMsg {
+        id: number;
+    }
+
+    
+
+    declare class CmdTowerDefenceLevelUpRspMsg {
+        ret?: (boolean|null);
+    }
+
+    
+
+    declare class CmdTowerDefenceGradeUpReqMsg {
+        id: number;
+    }
+
+    
+
+    declare class CmdTowerDefenceGradeUpRspMsg {
+        ret?: (boolean|null);
+    }
+
+    
+
+    declare class CmdTowerDefenceUpReqMsg {
+        id: number;
+        index: number;
+    }
+
+    
+
+    declare class CmdTowerDefenceUpRspMsg {
+        ret?: (boolean|null);
+    }
+
+    
+
+    declare class CmdTowerDefence {
+        id: number;
+        level: number;
+        battle: number;
+        curQuality: number;
+    }
+
+    
+
+    declare class CmdTowerDefenceInfoListReqMsg {
+    }
+
+    
+
+    declare class CmdTowerDefenceInfoListRspMsg {
+        infos?: (CmdTowerDefence[]|null);
+    }
+
+    
+
     declare enum MessageId {
         CmdTakeDayChallengeActRewardRspMsg = 1731012380,
         CmdTakeDayActProgressRewardRspMsg = 381806326,
@@ -7689,6 +7764,18 @@ declare type MessageProtoName =
 | "CmdLeadSelectSkinRspMsg"
 | "CmdLeadInfoReqMsg"
 | "CmdLeadInfoRspMsg"
+| "CmdTowerDefenceActiveReqMsg"
+| "CmdTowerDefenceActiveRspMsg"
+| "CmdTowerDefenceActiveBroMsg"
+| "CmdTowerDefenceLevelUpReqMsg"
+| "CmdTowerDefenceLevelUpRspMsg"
+| "CmdTowerDefenceGradeUpReqMsg"
+| "CmdTowerDefenceGradeUpRspMsg"
+| "CmdTowerDefenceUpReqMsg"
+| "CmdTowerDefenceUpRspMsg"
+| "CmdTowerDefence"
+| "CmdTowerDefenceInfoListReqMsg"
+| "CmdTowerDefenceInfoListRspMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -7982,6 +8069,11 @@ declare type ReqMsgProtoName =
 | "CmdLeadSkinAddStarReqMsg"
 | "CmdLeadSelectSkinReqMsg"
 | "CmdLeadInfoReqMsg"
+| "CmdTowerDefenceActiveReqMsg"
+| "CmdTowerDefenceLevelUpReqMsg"
+| "CmdTowerDefenceGradeUpReqMsg"
+| "CmdTowerDefenceUpReqMsg"
+| "CmdTowerDefenceInfoListReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

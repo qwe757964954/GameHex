@@ -7,7 +7,8 @@ import type { ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZC
 import type { ZCSkillRuntimeDefinition } from '../assets/script/app/zcds/model/ZCSkillRuntime';
 import { ZCSkillRuntimeRegistry } from '../assets/script/app/zcds/model/ZCSkillRuntime';
 import type { ZCStatusStatMods } from '../assets/script/app/zcds/model/ZCStatusEffect';
-import { ZCSkillTriggerSystem, selfCastStatusId } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
+import { selfCastStatusId } from '../assets/script/app/zcds/model/ZCSelfCastFx';
+import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 
 /**
  * 第 17 批 · `counter_self_buff`（2026-11-18）——「累计普攻 N 次给自己开一段增益」。

@@ -1,7 +1,7 @@
 import type { ICmdGoodsLike } from '../../common/RewardEntries';
+import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
 import type { IZCGuidePreparedContent } from '../model/ZCGuideConfig';
 import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
-import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
 import type { IZCSettlementOptions } from '../ui/ZCSettlementPage';
 
 // 订阅方按事件来源识别当前对局的展示实例。

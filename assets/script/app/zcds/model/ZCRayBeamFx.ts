@@ -30,3 +30,7 @@ export function zcRayBeamEffectScale(halfLength: number): number {
 export function zcRayBeamEffectPaths(behaviorKey: string | null | undefined): readonly string[] {
     return behaviorKey === ZC_RAY_BEAM_BEHAVIOR_KEY ? zcEffectPathsForBehavior(behaviorKey) : [];
 }
+
+export function rayBeamVulnerabilityStatusId(vulnPct: number, seconds: number): string {
+    return `__rayvuln:${vulnPct.toFixed(4)}:${seconds.toFixed(2)}__`;
+}

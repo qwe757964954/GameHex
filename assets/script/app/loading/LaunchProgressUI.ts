@@ -17,7 +17,7 @@ const NODE_NAME = 'LaunchProgress';
  * ⚠️ 这张表是**引用计数的一部分**，不是缓存：启动 UI 的节点跨流程存活
  * （`ProcedureUpdate.onLeave` / `PostLoginComposition.leave` 都只 `hide()` 不销毁），
  * 而 prefab 的加载引用挂在**流程的 preload 作用域**上，`onLeave` 的
- * `releaseResourceScope()` 会把它和依赖图（`bar_white` 等）一起 decRef 到 0 ⇒
+ * `releaseResourceScope()` 会把它和依赖图（`login_bg`、进度条切图等）一起 decRef 到 0 ⇒
  * 节点明明还 `active`，两个 Sprite 却挂着已 destroy 的帧，`Batcher2D` 每帧崩
  * `frame should not be invalid, it may have been released` → `getGFXTexture` 空指针。
  *
@@ -31,8 +31,8 @@ const nodePrefabs = new WeakMap<Node, Prefab>();
  *
  * ## 为什么是 prefab（而非代码动态创建）
  *
- * 进度条是**资源化**的：`LaunchProgress.prefab` 引用登录启动图（`SplashBg`）
- * 与白色进度条图（`image/common/white.png`，轨道/填充染色），放在
+ * 进度条是**资源化**的：`LaunchProgress.prefab` 引用登录底图（`SplashBg`）与
+ * 进度条切图（`image/login/login_loading_progress_track|fill`），放在
  * `assets/resources/ui/loading/` —— resources 是**首包内置**，不放进远程热更
  * bundle，因此 `ProcedureUpdate` 在热更阶段（启动早期）就能 load 使用。
  * 节点挂在 `ProcedureManager` 的**常驻 host** 下，跨流程存活：
@@ -72,7 +72,7 @@ export class LaunchProgressUI {
             return null;
         }
         // 节点跨流程存活（onLeave 只 hide），prefab 的加载引用却挂在流程的 preload 作用域上：
-        // 不自己持有的话，`releaseResourceScope()` 会把它连同 `bar_white` 一起 decRef 到 0。
+        // 不自己持有的话，`releaseResourceScope()` 会把它连同底图/进度条切图一起 decRef 到 0。
         prefab.addRef();
         nodePrefabs.set(node, prefab);
         return new LaunchProgressUI(node, page);

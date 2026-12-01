@@ -4,6 +4,7 @@ import type { ZCDeckBonuses, ZCDeckCard, ZCUnitDefinition } from '../assets/scri
 import type { ZCRuntimeRules } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCPveDefenceConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
+import { ZC_SKILL_BEHAVIOR_KEYS, ZC_SKILL_BEHAVIORS } from '../assets/script/app/zcds/model/ZCSkillBehaviors';
 import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { ZCArtifactSystem } from '../assets/script/app/zcds/model/systems/ZCArtifactSystem';
@@ -286,7 +287,7 @@ test('ZCTowerDefenceWaveSystem 独立调度波次、错峰出怪与 BOSS 状态'
     assert.equal(waves.nextWaveIndex, 0);
 });
 
-test('ZCSkillTriggerSystem.tick 按冷冻参数位掩码跳过无关车道并共享闸门参数', () => {
+test('ZCSkillTriggerSystem.tick 按 behaviorKey 位掩码跳过无关车道并共享闸门参数', () => {
     const statusSystem = new ZCStatusSystem();
     const state = { elapsedSeconds: 0.5, units: [], statusEffects: { units: [] } } as unknown as ZCSnapshot;
     const unitWithBolt = {
@@ -310,6 +311,8 @@ test('ZCSkillTriggerSystem.tick 按冷冻参数位掩码跳过无关车道并共
 
     const boltParams = Object.freeze({ boltCooldown: 2, boltRadius: 120, boltTargetMode: 3 });
     const emptyParams = Object.freeze({});
+    const boltKeys = Object.freeze(['bolt_strike']);
+    const passiveKeys = Object.freeze(['skill_params']);
     const gateCalls: Array<{ unitId: number; radius: number; mode: number | undefined }> = [];
     let castBoltCalls = 0;
 
@@ -317,18 +320,24 @@ test('ZCSkillTriggerSystem.tick 按冷冻参数位掩码跳过无关车道并共
         statusSystem,
         distanceScale: 0.5,
         runtimeOf: (unit) => ({
+            behaviorKey: unit.id === 1 ? 'bolt_strike' : 'skill_params',
+            behaviorKeys: unit.id === 1 ? boltKeys : passiveKeys,
             parameters: unit.id === 1 ? boltParams : emptyParams,
             statusIds: [],
         } as never),
         fireBurst: () => {},
-        castSecondary: () => false,
+        cast: (key, unit, runtime) => {
+            if (key === 'bolt_strike') {
+                assert.equal(unit, unitWithBolt);
+                assert.equal(runtime.parameters, boltParams);
+                castBoltCalls += 1;
+                return true;
+            }
+            return false;
+        },
         selectSkillTarget: (unit, radius, mode) => {
             gateCalls.push({ unitId: unit.id, radius, mode });
             return unit.id === 1 ? unit : null;
-        },
-        castBolt: () => {
-            castBoltCalls += 1;
-            return true;
         },
         inAttackRange: () => {
             throw new Error('不应回退到 inAttackRange');
@@ -339,4 +348,98 @@ test('ZCSkillTriggerSystem.tick 按冷冻参数位掩码跳过无关车道并共
     assert.deepEqual(gateCalls, [{ unitId: 1, radius: 60, mode: 3 }]);
     assert.equal(castBoltCalls, 1);
     assert.equal(unitWithBolt.boltReadyAt, 2.5);
+});
+
+test('skill_params 袋里的普攻溅射参数不再误开 SplashShot 车道', () => {
+    const statusSystem = new ZCStatusSystem();
+    const state = { elapsedSeconds: 0, units: [], statusEffects: { units: [] } } as unknown as ZCSnapshot;
+    const passive = {
+        id: 1, unitId: 'u1', owner: 'player', hp: 100, maxHp: 100, battleState: 'idle',
+    } as unknown as ZCUnitState;
+    const active = {
+        id: 2, unitId: 'u2', owner: 'player', hp: 100, maxHp: 100, battleState: 'idle',
+    } as unknown as ZCUnitState;
+    state.units.push(passive, active);
+
+    //  同一组参数、同一个签名键：差别只在袋里声明的 behaviorKey。
+    const params = Object.freeze({ shotCooldown: 5, shotRadius: 80 });
+    const passiveKeys = Object.freeze(['skill_params']);
+    const activeKeys = Object.freeze(['splash_shot']);
+    const context: IZCSkillTriggerContext = {
+        statusSystem,
+        runtimeOf: (unit) => ({
+            behaviorKey: unit.id === 1 ? 'skill_params' : 'splash_shot',
+            behaviorKeys: unit.id === 1 ? passiveKeys : activeKeys,
+            parameters: params,
+            statusIds: [],
+        } as never),
+        fireBurst: () => {},
+        cast: (key) => key === 'splash_shot',
+    };
+
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.equal(passive.splashReadyAt, undefined, '被动参数载体不该给 SplashShot 挂冷却');
+    assert.equal(active.splashReadyAt, 5, 'splash_shot 行为按签名键正常挂冷却');
+});
+
+test('同一袋并入多条技能链时按 behaviorKeys 汇总车道位（68023 同袋 legacy_dash + roar）', () => {
+    const statusSystem = new ZCStatusSystem();
+    const state = { elapsedSeconds: 0, units: [], statusEffects: { units: [] } } as unknown as ZCSnapshot;
+    const unit = {
+        id: 1, unitId: '68023', owner: 'player', hp: 100, maxHp: 100, battleState: 'idle',
+    } as unknown as ZCUnitState;
+    state.units.push(unit);
+
+    const keys = Object.freeze(['roar', 'bolt_strike']);
+    const params = Object.freeze({ roarCooldown: 8, boltCooldown: 6, boltCount: 1, boltDamageRate: 1, boltRadius: 10 });
+    const context: IZCSkillTriggerContext = {
+        statusSystem,
+        runtimeOf: () => ({ behaviorKey: 'roar', behaviorKeys: keys, parameters: params, statusIds: [] } as never),
+        fireBurst: () => {},
+        cast: (key) => {
+            if (key === 'roar') {
+                return true;
+            }
+            if (key === 'bolt_strike') {
+                return true;
+            }
+            return false;
+        },
+    };
+
+    ZCSkillTriggerSystem.tick(state, 0.05, context);
+    assert.equal(unit.roarReadyAt, 8);
+    assert.equal(unit.boltReadyAt, 6);
+});
+
+test('触发车道表：表序即车道位序（I1），位不重复，闸门 / 签名键声明齐全，开触发车道的 behaviorKey 全部在表', () => {
+    const lanes = ZCSkillTriggerSystem.LANES;
+    const seenBits = new Set<number>();
+    for (let i = 0; i < lanes.length; i += 1) {
+        const spec = lanes[i];
+        assert.ok(spec.lane > 0 && (spec.lane & (spec.lane - 1)) === 0, `车道位必须是单独一位：${spec.behaviorKeys}`);
+        assert.ok(!seenBits.has(spec.lane), `车道位重复：${spec.behaviorKeys}`);
+        seenBits.add(spec.lane);
+        if (i > 0) assert.ok(lanes[i - 1].lane < spec.lane, '表序必须与车道位序一致，调序会改 RNG 消费顺序');
+        assert.ok(spec.signatureKeys.length > 0, `${spec.behaviorKeys} 必须声明签名键`);
+        if (spec.trigger === 'cd') assert.ok(spec.signatureKeys.some((key) => key.endsWith('Cooldown')), `${spec.behaviorKeys}：cd 车道至少有一个 *Cooldown 签名键`);
+        if (spec.gate === 'skill') assert.ok(spec.radiusKeys && spec.radiusKeys.length > 0, `${spec.behaviorKeys}：技能闸门必须有半径键`);
+        if (spec.gate !== 'skill') assert.ok(!spec.radiusKeys && !spec.modeKeys, `${spec.behaviorKeys}：非技能闸门不该声明半径键`);
+    }
+
+    // 表里的每个键都必须是注册过的 behaviorKey（防手抄错键静默开不了车道）
+    const lanesByKey = new Map<string, number>();
+    for (const spec of lanes) {
+        for (const key of spec.behaviorKeys) {
+            assert.ok(ZC_SKILL_BEHAVIOR_KEYS.has(key), `触发表引用了未注册的 behaviorKey：${key}`);
+            lanesByKey.set(key, (lanesByKey.get(key) ?? 0) | spec.lane);
+        }
+    }
+    // 注册表里 lane === 'trigger' 的键必须能打开至少一条触发车道；team_aura 由 tick 无条件段推进、不进表
+    for (const behavior of ZC_SKILL_BEHAVIORS) {
+        if (behavior.lane !== 'trigger' || behavior.key === 'team_aura') continue;
+        assert.ok(lanesByKey.has(behavior.key), `触发车道键未登记：${behavior.key}`);
+    }
+    // 过渡兼容行：导表发布后删，此断言随之删
+    assert.ok(lanesByKey.has('skill_params'), 'skill_params 兼容行在导表发布前必须保留');
 });

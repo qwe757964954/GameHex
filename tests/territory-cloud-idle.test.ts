@@ -1,0 +1,384 @@
+/**
+ * 静态云的**待机波动**（2026-12-01 用户口径）：
+ *
+ * > 1. 从左往右的逐列过渡做动画
+ * > 2. 每竖列随机抽取 2~5 个云做左-右-左-右 5px 的来回循环移动，最后回正的动画，
+ * >    同时伴随 scale 缩成 0.8-1-0.8 的循环
+ *
+ * 锁五件事：
+ * ① 分列 = 按 x 分桶、列号升序（列号大 = 屏幕上更靠右）；
+ * ② 每列抽 2~5 朵（满列时），且同一波里一朵云只动一次；
+ * ③ 起手按列号依次后延 ⇒ 看到的是"一道波从左扫到右"，整波时长盖得住最后一朵；
+ * ④ 姿态：`p=0/1` 正好 `x=0 / scale=1`（"最后回正"是式子自带的），
+ *    极值处 `|x|=5` 且 `scale` 落到这朵云自己的下限（0.93~0.98；scale 跟位移**同相位**，
+ *    不是在自己的原位瘪一下）；
+ * ⑤ 视图只摆**铺满层**、退场期间停摆、重建换节点时时钟不归零。
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import {
+    TERRITORY_CLOUD_IDLE_COLUMN_STEP,
+    TERRITORY_CLOUD_IDLE_COLUMN_WIDTH,
+    TERRITORY_CLOUD_IDLE_LOOPS,
+    TERRITORY_CLOUD_IDLE_PICK_MAX,
+    TERRITORY_CLOUD_IDLE_PICK_MIN,
+    TERRITORY_CLOUD_IDLE_REST_SECONDS,
+    TERRITORY_CLOUD_IDLE_SCALE_MIN,
+    TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL,
+    TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR,
+    TERRITORY_CLOUD_IDLE_SECONDS,
+    TERRITORY_CLOUD_IDLE_SWAY_PX,
+    territoryCloudIdleColumns,
+    territoryCloudIdlePose,
+    territoryCloudIdleWave,
+    type ITerritoryCloudIdleUnit,
+} from '../assets/script/app/territory/model/TerritoryCloudIdle';
+
+const MODEL = 'assets/script/app/territory/model/TerritoryCloudIdle.ts';
+const VIEW = 'assets/script/app/territory/view/TerritoryCloudView.ts';
+
+const src = (path: string): string => readFileSync(path, 'utf8');
+/** 去掉块 / 行注释，只留真代码 —— 防止「注释里写了就算接线」的假绿。 */
+const body = (path: string): string => src(path)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
+
+/** 从 `startMarker` 起按花括号配平切出一个函数的函数体（切不到就返回空串，让断言直接红）。 */
+function sliceMethod(source: string, startMarker: string): string {
+    const from = source.indexOf(startMarker);
+    if (from < 0) return '';
+    let depth = 0;
+    for (let index = from; index < source.length; index += 1) {
+        const ch = source[index];
+        if (ch === '{') depth += 1;
+        else if (ch === '}') {
+            depth -= 1;
+            if (depth === 0) return source.slice(from, index + 1);
+        }
+    }
+    return source.slice(from);
+}
+
+/** 造一片"满格"的云：`columns` 列 × 每列 `per` 朵（x 带一点点抖动，仍在同一桶里）。 */
+function field(columns: number, per: number): number[] {
+    const xs: number[] = [];
+    for (let column = 0; column < columns; column += 1) {
+        for (let i = 0; i < per; i += 1) xs.push(column * TERRITORY_CLOUD_IDLE_COLUMN_WIDTH + i * 4);
+    }
+    return xs;
+}
+
+function groupByColumn(units: readonly ITerritoryCloudIdleUnit[]): Map<number, ITerritoryCloudIdleUnit[]> {
+    const map = new Map<number, ITerritoryCloudIdleUnit[]>();
+    for (const unit of units) {
+        const list = map.get(unit.column);
+        if (list) list.push(unit);
+        else map.set(unit.column, [unit]);
+    }
+    return map;
+}
+
+// ============================================================
+// ① 常量口径
+// ============================================================
+
+test('① 常量：5px / 0.8 / 至少两个来回 / 慢到能看出"呼吸"', () => {
+    assert.equal(TERRITORY_CLOUD_IDLE_SWAY_PX, 5);
+    assert.equal(TERRITORY_CLOUD_IDLE_SCALE_MIN, 0.95);
+    // 逐朵随机区间：0.93~0.98，必须包住基准值、且都 < 1（不然就是"不缩"）。
+    assert.equal(TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR, 0.93);
+    assert.equal(TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL, 0.98);
+    assert.ok(TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR < TERRITORY_CLOUD_IDLE_SCALE_MIN);
+    assert.ok(TERRITORY_CLOUD_IDLE_SCALE_MIN < TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL);
+    assert.ok(TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL < 1);
+    // 「0.8 太大了」是这一批的原话：下限必须明显收窄（旧值 0.8 ⇒ 现在连区间底 0.93 都不许回去）。
+    assert.ok(TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR > 0.8);
+    // "左-右-左-右" 至少要两个完整往返，只跑一圈读成"晃了一下"。
+    assert.ok(TERRITORY_CLOUD_IDLE_LOOPS >= 2, `LOOPS=${TERRITORY_CLOUD_IDLE_LOOPS}`);
+    // 一朵云一轮别短于 1s：常驻待机，快了像视频掉帧。
+    assert.ok(TERRITORY_CLOUD_IDLE_SECONDS >= 1, `SECONDS=${TERRITORY_CLOUD_IDLE_SECONDS}`);
+    assert.equal(TERRITORY_CLOUD_IDLE_PICK_MIN, 2);
+    assert.equal(TERRITORY_CLOUD_IDLE_PICK_MAX, 5);
+    assert.ok(TERRITORY_CLOUD_IDLE_PICK_MIN < TERRITORY_CLOUD_IDLE_PICK_MAX);
+    // 逐列错开：比"一朵云一轮"短一个量级，否则波还没扫完前一列就已经回正了。
+    assert.ok(TERRITORY_CLOUD_IDLE_COLUMN_STEP > 0);
+    assert.ok(TERRITORY_CLOUD_IDLE_COLUMN_STEP < TERRITORY_CLOUD_IDLE_SECONDS / 2);
+    // 常驻动画要"播一波歇一波"，不能连轴转。
+    assert.ok(TERRITORY_CLOUD_IDLE_REST_SECONDS > 0);
+    assert.ok(TERRITORY_CLOUD_IDLE_COLUMN_WIDTH > 0);
+});
+
+test('① 四条时间常量是同一个节拍器：改速率要一起乘（变速别把"逐列"改没了）', () => {
+    // 同时有几种相位在动 = 一朵云的时长 ÷ 列间隔。这个"波深"必须稳定：
+    // 只把 SECONDS 拉长（比如 ×5 而 STEP 不动）⇒ 四十多列同时动，屏幕上读成"整片云一起呼吸"。
+    const depth = TERRITORY_CLOUD_IDLE_SECONDS / TERRITORY_CLOUD_IDLE_COLUMN_STEP;
+    assert.ok(depth >= 6 && depth <= 13, `波深 ${depth.toFixed(1)} 列（正常 8~9 列）`);
+    // 休息与演出同比例：`12 / 8` 与放慢前的 `2.4 / 1.6` 相等（1.5）。
+    const rest = TERRITORY_CLOUD_IDLE_REST_SECONDS / TERRITORY_CLOUD_IDLE_SECONDS;
+    assert.ok(rest >= 1.2 && rest <= 1.8, `休息/演出 = ${rest.toFixed(2)}（正常 1.5）`);
+});
+
+test('① 模型零 `cc`：待机曲线要能在沙盒里直接跑', () => {
+    assert.equal(/from\s+'cc'/.test(body(MODEL)), false);
+});
+
+// ============================================================
+// ② 分列
+// ============================================================
+
+test('② 分列：按 x 分桶，列号 0,1,2… 就是屏幕上从左到右', () => {
+    const columns = territoryCloudIdleColumns([0, 10, 20]);
+    assert.equal(columns.length, 1);
+    assert.deepEqual([...columns[0].indexes], [0, 1, 2]);
+
+    const wide = territoryCloudIdleColumns([0, 66, 132]);
+    assert.equal(wide.length, 3);
+    assert.deepEqual(wide.map((item) => item.column), [0, 1, 2]);
+    assert.deepEqual(wide.map((item) => [...item.indexes]), [[0], [1], [2]]);
+});
+
+test('② 分列：乱序输入也按 x 升序编号（不是按数组下标）', () => {
+    // 下标 0 在最右边、下标 2 在最左边 ⇒ 列 0 必须装下标 2。
+    const columns = territoryCloudIdleColumns([132, 66, 0]);
+    assert.deepEqual(columns.map((item) => [...item.indexes]), [[2], [1], [0]]);
+});
+
+test('② 分列：非有限 x 丢掉、非法入参退化成空', () => {
+    const columns = territoryCloudIdleColumns([0, Number.NaN, 66, Number.POSITIVE_INFINITY]);
+    assert.deepEqual(columns.map((item) => [...item.indexes]), [[0], [2]]);
+    assert.deepEqual(territoryCloudIdleColumns([]), []);
+    assert.deepEqual(territoryCloudIdleColumns([0, 1], 0), []);
+    assert.deepEqual(territoryCloudIdleColumns([0, 1], Number.NaN), []);
+    assert.deepEqual(territoryCloudIdleColumns([Number.NaN]), []);
+});
+
+// ============================================================
+// ③ 抽 2~5 朵 + 从左往右
+// ============================================================
+
+test('③ 每列抽 2~5 朵，且同一波里一朵云只动一次', () => {
+    const xs = field(12, 10);
+    const wave = territoryCloudIdleWave(xs, 1);
+    const groups = groupByColumn(wave.units);
+    assert.equal(groups.size, 12);
+    for (const [column, units] of groups) {
+        assert.ok(units.length >= TERRITORY_CLOUD_IDLE_PICK_MIN, `列 ${column} 只抽了 ${units.length}`);
+        assert.ok(units.length <= TERRITORY_CLOUD_IDLE_PICK_MAX, `列 ${column} 抽了 ${units.length}`);
+    }
+    const indexes = wave.units.map((unit) => unit.index);
+    assert.equal(new Set(indexes).size, indexes.length, '同一朵云在一波里出现了两次');
+
+    // 每朵云有自己的缩放下限，且落在 0.93~0.98。
+    const mins = wave.units.map((unit) => unit.scaleMin);
+    for (const min of mins) {
+        assert.ok(min >= TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR - 1e-12, `scaleMin=${min} 低于区间`);
+        assert.ok(min <= TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL + 1e-12, `scaleMin=${min} 高于区间`);
+    }
+    // 整片共用一个下限 ⇒ 读成"整体在缩放"，不是一朵一朵在呼吸。
+    assert.ok(new Set(mins.map((min) => min.toFixed(6))).size > 1, '所有云抽到了同一个下限');
+});
+
+test('③ 起手按列号依次后延：后一列最早的一朵也在前一列最晚那朵之后', () => {
+    const wave = territoryCloudIdleWave(field(8, 10), 1);
+    const groups = groupByColumn(wave.units);
+    const columns = [...groups.keys()].sort((a, b) => a - b);
+    for (let i = 1; i < columns.length; i += 1) {
+        const previous = groups.get(columns[i - 1])!;
+        const current = groups.get(columns[i])!;
+        const previousEnd = Math.max(...previous.map((unit) => unit.startAt));
+        const currentStart = Math.min(...current.map((unit) => unit.startAt));
+        assert.ok(
+            previousEnd < currentStart,
+            `列 ${columns[i - 1]} 收到 ${previousEnd.toFixed(3)}s，列 ${columns[i]} 却从 ${currentStart.toFixed(3)}s 起手`,
+        );
+        // 列间差就是一个 COLUMN_STEP（抖动最多再加一点点）。
+        assert.ok(currentStart - previousEnd <= TERRITORY_CLOUD_IDLE_COLUMN_STEP);
+    }
+});
+
+test('③ 整波时长盖得住最后一朵（否则它会被拦腰掐断）', () => {
+    const wave = territoryCloudIdleWave(field(10, 8), 1);
+    const lastStart = Math.max(...wave.units.map((unit) => unit.startAt));
+    assert.ok(
+        wave.seconds >= lastStart + TERRITORY_CLOUD_IDLE_SECONDS,
+        `seconds=${wave.seconds.toFixed(3)} 撑不住 ${(lastStart + TERRITORY_CLOUD_IDLE_SECONDS).toFixed(3)}`,
+    );
+    // 也别无谓地长：最后多出来的只是起手抖动。
+    assert.ok(wave.seconds <= lastStart + TERRITORY_CLOUD_IDLE_SECONDS + 0.1);
+});
+
+test('③ 换一波换一批云；同一波两次调用结果完全一致', () => {
+    const xs = field(10, 10);
+    const first = territoryCloudIdleWave(xs, 1);
+    const again = territoryCloudIdleWave(xs, 1);
+    assert.deepEqual(
+        again.units.map((unit) => [unit.index, unit.startAt, unit.scaleMin]),
+        first.units.map((unit) => [unit.index, unit.startAt, unit.scaleMin]),
+        '同一波重算必须逐字相同（含随机下限），否则云会每帧抖',
+    );
+    const other = territoryCloudIdleWave(xs, 2);
+    const picks = (wave: typeof first): string => wave.units.map((unit) => unit.index).sort((a, b) => a - b).join(',');
+    assert.notEqual(picks(other), picks(first), '换一波还是同一批云 ⇒ 玩家会看出规律');
+});
+
+test('③ 空列 / 单朵列不越界、不返回幽灵档期', () => {
+    assert.deepEqual(territoryCloudIdleWave([], 1), { units: [], seconds: 0 });
+    const single = territoryCloudIdleWave([0], 1);
+    assert.equal(single.units.length, 1);
+    assert.equal(single.units[0].index, 0);
+    assert.ok(single.seconds > 0);
+});
+
+// ============================================================
+// ④ 姿态
+// ============================================================
+
+test('④ 没轮到 / 刚起手 ⇒ started=false，不写节点', () => {
+    const before = territoryCloudIdlePose(0.3, 0.5);
+    assert.deepEqual({ ...before }, { x: 0, scale: 1, started: false, done: false });
+    // `elapsed === startAt` 是 p=0：位移本来就是 0，视图不必白写一帧。
+    const atStart = territoryCloudIdlePose(0.5, 0.5);
+    assert.equal(atStart.started, false);
+});
+
+test('④ p=1 ⇒ done=true 且正好是 0 / 1（"最后回正"不靠额外插值）', () => {
+    const pose = territoryCloudIdlePose(0.4 + TERRITORY_CLOUD_IDLE_SECONDS, 0.4);
+    assert.equal(pose.done, true);
+    assert.equal(pose.started, true);
+    assert.equal(pose.x, 0);
+    assert.equal(pose.scale, 1);
+    // 越过终点还是同一档（视图会一直读到"收工"才停）。
+    const later = territoryCloudIdlePose(0.4 + TERRITORY_CLOUD_IDLE_SECONDS * 3, 0.4);
+    assert.deepEqual({ ...later }, { x: 0, scale: 1, started: true, done: true });
+});
+
+test('④ 极值处 |x|=5 且 scale 落到这朵云自己的下限（scale 跟位移同相位）', () => {
+    // 一个"半周期"= 1/(2·LOOPS) 的进度；第一个极值在 1/(4·LOOPS)。
+    const peak = 1 / (4 * TERRITORY_CLOUD_IDLE_LOOPS);
+    const at = peak * TERRITORY_CLOUD_IDLE_SECONDS;
+    const pose = territoryCloudIdlePose(at, 0);
+    assert.ok(Math.abs(pose.x - TERRITORY_CLOUD_IDLE_SWAY_PX) < 1e-9, `x=${pose.x}`);
+    // 不传下限 ⇒ 用基准 0.95。
+    assert.ok(Math.abs(pose.scale - TERRITORY_CLOUD_IDLE_SCALE_MIN) < 1e-9, `scale=${pose.scale}`);
+    // 传了就用传的（视图就是这么逐朵传的）：区间两端都要精确命中。
+    for (const min of [TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR, 0.93, TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL]) {
+        const own = territoryCloudIdlePose(at, 0, min);
+        assert.ok(Math.abs(own.scale - min) < 1e-9, `scaleMin=${min} 却缩到 ${own.scale}`);
+    }
+});
+
+test('④ 下限非法（0 / 负数 / NaN / >1）退回基准值，别把云缩成一个点', () => {
+    const peak = (1 / (4 * TERRITORY_CLOUD_IDLE_LOOPS)) * TERRITORY_CLOUD_IDLE_SECONDS;
+    for (const bad of [0, -0.5, Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
+        const pose = territoryCloudIdlePose(peak, 0, bad);
+        assert.ok(Math.abs(pose.scale - TERRITORY_CLOUD_IDLE_SCALE_MIN) < 1e-9, `下限 ${bad} 没退回基准`);
+    }
+    // 下限正好 1 = 不缩（合法，别当成非法值）。
+    assert.ok(Math.abs(territoryCloudIdlePose(peak, 0, 1).scale - 1) < 1e-12);
+});
+
+test('④ 回中间时位移归零、缩放回到 1', () => {
+    const pose = territoryCloudIdlePose(0.5 * TERRITORY_CLOUD_IDLE_SECONDS, 0);
+    assert.ok(Math.abs(pose.x) < 1e-9, `x=${pose.x}`);
+    assert.ok(Math.abs(pose.scale - 1) < 1e-9, `scale=${pose.scale}`);
+});
+
+test('④ 全程不越界，且 |位移| 与缩放严格同步（区间两端各扫一遍）', () => {
+    const total = TERRITORY_CLOUD_IDLE_SECONDS;
+    for (const min of [TERRITORY_CLOUD_IDLE_SCALE_MIN_FLOOR, TERRITORY_CLOUD_IDLE_SCALE_MIN_CEIL]) {
+        let maxAbs = 0;
+        let minScale = 1;
+        for (let step = 1; step < 400; step += 1) {
+            const pose = territoryCloudIdlePose((total * step) / 400, 0, min);
+            maxAbs = Math.max(maxAbs, Math.abs(pose.x));
+            minScale = Math.min(minScale, pose.scale);
+            assert.ok(Math.abs(pose.x) <= TERRITORY_CLOUD_IDLE_SWAY_PX + 1e-9);
+            assert.ok(pose.scale >= min - 1e-9, `scaleMin=${min} 却缩到 ${pose.scale}`);
+            assert.ok(pose.scale <= 1 + 1e-9);
+            // 同相位：位移走到几成，缩放就缩到几成；写成 cos 曲线会在这里露出来
+            //（最大位移处只缩一半幅度，而正中间反而到底）。
+            const travel = Math.abs(pose.x) / TERRITORY_CLOUD_IDLE_SWAY_PX;
+            const shrink = (1 - pose.scale) / (1 - min);
+            assert.ok(Math.abs(travel - shrink) < 1e-9, `travel=${travel} shrink=${shrink}`);
+        }
+        assert.ok(Math.abs(maxAbs - TERRITORY_CLOUD_IDLE_SWAY_PX) < 1e-3);
+        assert.ok(Math.abs(minScale - min) < 1e-3, `scaleMin=${min} 的最低点只到 ${minScale}`);
+    }
+});
+
+test('④ 收尾那一帧已经基本回正（不靠 `done` 兜底也看不出跳）', () => {
+    const pose = territoryCloudIdlePose(TERRITORY_CLOUD_IDLE_SECONDS * 0.999, 0);
+    assert.equal(pose.done, false);
+    // sin(4π·0.999) 只剩 1.26% 行程（≈0.06px），肉眼与 0 无异。
+    assert.ok(Math.abs(pose.x) < TERRITORY_CLOUD_IDLE_SWAY_PX * 0.05, `x=${pose.x}`);
+    const shrink = (1 - TERRITORY_CLOUD_IDLE_SCALE_MIN) * 0.05;
+    assert.ok(pose.scale > 1 - shrink, `scale=${pose.scale}`);
+});
+
+test('④ 非法入参退化成"不动"', () => {
+    const bad = territoryCloudIdlePose(Number.NaN, 0);
+    assert.deepEqual({ ...bad }, { x: 0, scale: 1, started: false, done: false });
+    const badStart = territoryCloudIdlePose(1, Number.NaN);
+    assert.deepEqual({ ...badStart }, { x: 0, scale: 1, started: false, done: false });
+});
+
+// ============================================================
+// ⑤ 视图接线
+// ============================================================
+
+test('⑤ 视图接的是真模型（curves 来自 `../model/TerritoryCloudIdle`）', () => {
+    const code = body(VIEW);
+    assert.ok(code.includes("from '../model/TerritoryCloudIdle'"));
+    assert.ok(code.includes('territoryCloudIdleWave'));
+    assert.ok(code.includes('territoryCloudIdlePose'));
+});
+
+test('⑤ `step` 里排在铺满层退场之后、消散早退之前', () => {
+    const stepBody = sliceMethod(body(VIEW), 'step(dt: number): void {');
+    assert.ok(stepBody.includes('this.stepCloudIdle(delta);'), '`step` 没调待机波');
+    const fade = stepBody.indexOf('this.stepFillFade(delta);');
+    const idle = stepBody.indexOf('this.stepCloudIdle(delta);');
+    const early = stepBody.indexOf('if (!this.dissolving.size) return;');
+    assert.ok(fade >= 0 && idle >= 0 && early >= 0);
+    assert.ok(fade < idle, '待机波要排在退场之后（同一帧先算淡出再摆波）');
+    assert.ok(idle < early, '待机波排在消散早退之后 ⇒ 没云在散时整段不执行');
+});
+
+test('⑤ 只摆铺满层（不抢云块层 / 云洞层的节点）', () => {
+    const poseBody = sliceMethod(body(VIEW), 'private applyIdlePose(): void {');
+    assert.ok(poseBody.includes('this.fillSprites'));
+    assert.ok(poseBody.includes('this.fillShadowSprites'), '影子不跟着摆 ⇒ 云在动、影子不动');
+    assert.equal(poseBody.includes('this.sprites'), false, '云块层的云会散场，不许再摆待机');
+    assert.equal(poseBody.includes('pocketSprites'), false, '云洞层同理');
+    // 位移是"基准 + 摆动"，不是把绝对坐标写死。
+    assert.ok(poseBody.includes('slot.x + pose.x'));
+    // 缩放下限逐朵传：整片一个数会读成"整体在缩放"。
+    assert.ok(poseBody.includes('unit.scaleMin'), '下限没逐朵传 ⇒ 所有云缩成同一个数');
+});
+
+test('⑤ 退场 / 退完期间停摆（两个时间轴不许抢同一个节点）', () => {
+    const idleBody = sliceMethod(body(VIEW), 'private stepCloudIdle(delta: number): void {');
+    assert.ok(idleBody.includes('this.fillFadeElapsed >= 0'));
+    assert.ok(idleBody.includes('this.fillDismissed'));
+    assert.ok(idleBody.includes('this.endIdleWave()'));
+    // 收一波要真的把坐标 / 缩放批回基准（`idleSeconds` 末尾留了抖动尾巴，p 不一定到 1）。
+    const endBody = sliceMethod(body(VIEW), 'private endIdleWave(): void {');
+    assert.ok(endBody.includes('this.writeScale(body, TERRITORY_CLOUD_SCALE)'));
+    assert.ok(endBody.includes('this.writeScale(shadow, TERRITORY_CLOUD_SCALE)'));
+    assert.ok(endBody.includes('TERRITORY_CLOUD_IDLE_REST_SECONDS'));
+});
+
+test('⑤ 重建铺满层：时钟不归零（否则每解锁一格那道波就从头再来）', () => {
+    const rebuildBody = sliceMethod(body(VIEW), 'private rebuildFill(): void {');
+    assert.ok(rebuildBody.includes('this.rebindIdleWave()'), '重建后要按新下标重挂这一波');
+    // 重建里**不许**把时钟 / 波次按回去（`resetIdle` 只能出现在"整层作废"那一支）。
+    assert.equal(rebuildBody.includes('this.idleElapsed = -1'), false);
+    assert.equal(rebuildBody.includes('this.idleRound = 0'), false);
+    const rebindBody = sliceMethod(body(VIEW), 'private rebindIdleWave(): void {');
+    assert.equal(rebindBody.includes('this.idleElapsed = 0'), false, '重挂不该把时钟按回 0');
+    assert.ok(rebindBody.includes('this.applyIdlePose()'), '新节点要补一帧当前姿态');
+    // 整层作废（换章 / 收起）才归零。
+    const clearBody = sliceMethod(body(VIEW), 'private clearFill(): void {');
+    assert.ok(clearBody.includes('this.resetIdle()'));
+});

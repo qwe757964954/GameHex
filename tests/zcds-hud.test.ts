@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { buildSeatProfiles, RANK_FALLBACK_NAMES } from '../assets/script/app/zcds/model/ZCRankBoard';
+import { buildSeatProfiles } from '../assets/script/app/zcds/model/ZCRankBoard';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -667,11 +667,11 @@ test('SLG 空名字 NPC 在选点阶段和正式战斗均显示第二行敌方�
     ], '22211');
     hud.setSeatProfiles(profiles);
     assert.equal(hud.playerList.totalCount, 2);
-    assert.equal(hud.rowCalls[1].name, RANK_FALLBACK_NAMES.enemy);
+    assert.equal(hud.rowCalls[1].name, '');
     hud.rowCalls.length = 0;
     hud.render(model);
     assert.equal(hud.rowCalls[1].owner, 'enemy');
-    assert.equal(hud.rowCalls[1].name, RANK_FALLBACK_NAMES.enemy);
+    assert.equal(hud.rowCalls[1].name, '');
     assert.equal(hud.rowCalls[1].unitText, '2/100');
     await Promise.resolve();
     await Promise.resolve();

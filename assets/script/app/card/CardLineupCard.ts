@@ -1,12 +1,13 @@
-import { _decorator, Color, Component, Label, Node, ProgressBar, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Node, ProgressBar, Sprite, SpriteFrame } from 'cc';
 import type { ZCCardFragmentProgress, ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { CARD_THEME_COLORS } from './CardTheme';
 import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
 
 const { ccclass, property } = _decorator;
 
 /** 已解锁：乘算白 = 原色。 */
-const COLOR_NORMAL = new Color(255, 255, 255, 255);
+const COLOR_NORMAL = CARD_THEME_COLORS.normal;
 
 /** 卡牌一次渲染要的三张图。 */
 export interface ZCCardFrames {

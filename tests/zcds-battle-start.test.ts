@@ -7,8 +7,8 @@ import {
     ZC_BATTLE_START_CENTER_OFFSET_Y,
     ZC_BATTLE_START_FALLBACK_SECONDS,
     ZC_BATTLE_START_STATIC_ANIMATION,
-} from '../assets/script/app/zcds/model/ZCBattleStartStyle';
-import { zcUiBannerCanvasWidthOf, zcUiBannerScale, ZC_UI_BANNER_WIDTH } from '../assets/script/app/zcds/model/ZCUISpineBannerStyle';
+} from '../assets/script/app/zcds/view/ZCBattleStartStyle';
+import { zcUiBannerCanvasWidthOf, zcUiBannerScale, ZC_UI_BANNER_WIDTH } from '../assets/script/app/zcds/view/ZCUISpineBannerStyle';
 
 /**
  * 对局开始「开局对战」特效（2026-11-25 需求）。
@@ -28,7 +28,7 @@ const HUD_SOURCE = read('assets/script/app/zcds/view/ZCGameHUDView.ts');
 const GAME_SOURCE = read('assets/script/app/zcds/ZCGame.ts');
 const PLAN_SOURCE = read('assets/script/app/zcds/model/ZCGameResourcePlan.ts');
 const FX_SOURCE = read('assets/script/app/zcds/view/ZCUISpineBannerFx.ts');
-const STYLE_SOURCE = read('assets/script/app/zcds/model/ZCUISpineBannerStyle.ts');
+const STYLE_SOURCE = read('assets/script/app/zcds/view/ZCUISpineBannerStyle.ts');
 const SKEL = 'assets/bundles/battle/units/effects/开局对战UI特效/score_anim.skel';
 
 /** `playMapIntro` 的函数体（到下一个方法声明为止）。 */

@@ -18,10 +18,10 @@ export type TerritoryRequestFailure = 'offline' | 'failed' | 'rejected' | 'inval
 export type TerritoryRequestStatus = 'ok' | TerritoryRequestFailure;
 
 /** 命名常量表（映射类型保证键 = 值 = 状态名）。 */
-export const TERRITORY_REQUEST_STATUS: { readonly [K in TerritoryRequestStatus]: K } = {
+export const TERRITORY_REQUEST_STATUS: { readonly [K in TerritoryRequestStatus]: K } = Object.freeze({
     ok: 'ok',
     offline: 'offline',
     failed: 'failed',
     rejected: 'rejected',
     invalid: 'invalid',
-};
+});

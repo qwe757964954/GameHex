@@ -1,18 +1,6 @@
 /**
- * 结算页「MVP」卡片的数据口径（纯 TS，规则 78：不许 import `cc`）。
- *
- * 设计稿（蓝湖「结算-MVP」720×1610）把结算面板重排成「标题 → MVP 卡片 → 段位 → 通关奖励」：
- * MVP 卡片卖的是**本局赢家阵营里输出最高的那张卡**——骨骼模型站在立绘位播 idle，
- * 旁边是 `Lv.x` + 卡名，下面两条「总输出 / 总承伤」进度条（各带百分比与数值）。
- *
- * MVP 评选与占比在这里计算，视图只负责呈现：
- *   · 谁当选：**赢家阵营**内 `damage` 最大的卡；并列时取传入顺序在前的（席位序 = 本机在前）。
- *     平局 / 主动撤退没有胜方（`winner` 为空）⇒ 退化成「全场输出最高的卡」，
- *     否则这两种局面会把 MVP 整块藏掉；
- *   · 百分比：该卡输出（/ 承伤）占**全场所有卡合计**的比例，四舍五入到整数百分点；
- *   · 数值使用公共缩写工具：`265700` → `265.7K`（千 / 百万两级，整数值不留 `.0`）。
- *
- * 全场总输出为 0（统计缺失 / 一枪没开）⇒ 不出卡：避免一张「0%」的假卡片。
+ * 对局结算页 MVP 卡片纯计算逻辑（不依赖引擎运行时）。
+ * 在胜方阵营中选取造成伤害最高的卡牌（平局或撤退时取全场最高），计算其输出与承伤占全场总和的整数百分比，并以缩写格式整理输出文本；全场零输出时返回空。
  */
 import { formatSettlementAmount } from '../../../core/math/CompactNumber';
 import { ZCOwner } from './ZCMapConfig';
@@ -30,7 +18,7 @@ export interface IZCSettlementMvpCard {
     readonly prefabSize: number;
     readonly damage: number;
     readonly damageTaken: number;
-    /** 卡牌等级（服务端英雄等级）；≤0 = 不可知，等级行收起。*/
+    /** 卡牌等级（源自服务端英雄等级）；不大于 0 时表示未知，界面不显示等级行。 */
     readonly level: number;
 }
 
@@ -55,7 +43,7 @@ export interface IZCSettlementMvp {
 
 export { formatSettlementAmount } from '../../../core/math/CompactNumber';
 
-/** 占比 → 0~1（分母为 0 时给 0，避免 NaN 进 `fillRange`）。*/
+/** 将比值裁剪到 0 到 1 之间，分母为 0 时返回 0 以防止出现 NaN。 */
 function rateOf(part: number, total: number): number {
     if (total <= 0) return 0;
     return Math.max(0, Math.min(1, part / total));

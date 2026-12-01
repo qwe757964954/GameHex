@@ -132,6 +132,11 @@ const PATH_LITERALS = {
     // 按阵容由 `ZCVisualResourcePlan` 收。
     iceMageBullet: 'units/projectiles/冰法师通用子弹/冰法师通用子弹',
     iceMageBulletImpact: 'units/projectiles/冰法师通用子弹命中/冰法师通用子弹命中',
+    // 2026-11-27 第 62 批：急冻瓜【冰山陨落】的**区域本体**换成自己的 27 帧序列帧
+    // （停在 `197_12` 等冰域走完再播尾段，见 `ZCIceSlamFx`）。它替代了原来那条
+    // `holdVisual` 光环 + `landingPath` 落地一击的组合，因此按阵容由
+    // `ZCVisualResourcePlan` 收，同样**不进**开战预热。
+    iceSlam: 'units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落',
     // 2026-11-26 第 57 批：卡牌常用子弹统一格式（七张卡各一颗）。
     // prefab 由 `tools/build_card_bullet_fx.py` 从同目录碎图批量生成，结构「根 + body」；
     // 拖尾在 `ZC_EFFECT_TRAIL_SPECS`（白色，诅咒菇紫），不进 prefab。
@@ -144,6 +149,10 @@ const PATH_LITERALS = {
     cardBulletPeach: 'units/projectiles/卡牌常用子弹物件/仙桃行者_子弹',
     cardBulletYulin: 'units/projectiles/卡牌常用子弹物件/玉林好汉_子弹',
     cardBulletCurse: 'units/projectiles/卡牌常用子弹物件/诅咒菇_子弹',
+    // 2026-11-30 第 64 批：同目录新增三张图，prefab 由同一份生成器产出（结构同构）。
+    cardBulletDurian: 'units/projectiles/卡牌常用子弹物件/榴莲',
+    cardBulletRugby: 'units/projectiles/卡牌常用子弹物件/橄榄球',
+    cardBulletBasket: 'units/projectiles/卡牌常用子弹物件/篮球',
     // 破阵术（投枪）的缺省弹体：第 57 批从 `ZCAttackResolutionSystem` 的字面量迁进目录，
     // 因为弹体表搬去了 `ZCLanceFx.ts`，而守卫不允许 `*Fx.ts` 里出现路径字面量。
     // 值与 `splashMissile` **同一条路径**，但语义是两个键（一个是溅射弹、一个是投枪缺省）。

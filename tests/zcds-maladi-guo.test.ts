@@ -23,7 +23,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { zcSelfAuraEffectPath, ZC_SELF_AURA_BEHAVIOR_KEY } from '../assets/script/app/zcds/model/ZCSelfAuraFx';
+import { ZC_EFFECT_BEHAVIOR_KEYS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { zcSelfAuraEffectPath } from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { zcGroundZoneBroadRadius, zcGroundZoneReaches } from '../assets/script/app/zcds/model/systems/ZCGroundZoneSystem';
 
@@ -522,17 +523,17 @@ test('🔴 每个散图 meta 都要有 f9941 子资源（type 必须是 sprite-f
 // ────────────────────────────────────────────── 三、资源计划与代码接线
 
 test('喷射火焰按单位覆盖自身光环造型，且被收进本局特效清单', () => {
-    const sprayPath = zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, UNIT_ID);
+    const sprayPath = zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, UNIT_ID);
     assert.equal(sprayPath, 'units/projectiles/麻辣铁锅_喷射火焰/麻辣铁锅_喷射火焰');
     //  68016 的磁电冲击不受影响
-    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68016'),
+    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68016'),
         'units/projectiles/雷电冲击/雷电冲击');
     //  ⚠️ 2026-11-17：68025 也换了自己的造型（大威天芦_火焰光环）⇒ 三家各走各的，
     //  兜底光柱不再有单位落在上面。
-    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68025'),
+    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68025'),
         'units/projectiles/大威天芦_火焰光环/大威天芦_火焰光环');
     //  真的没人用兜底时，查一个不存在的单位才回落到老光柱
-    assert.equal(zcSelfAuraEffectPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68999'),
+    assert.equal(zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68999'),
         'units/projectiles/持续光环伤害效果/持续光环伤害效果', '未知单位退回兜底造型');
     assert.equal(zcSelfAuraEffectPath('bolt_strike', UNIT_ID), null);
 

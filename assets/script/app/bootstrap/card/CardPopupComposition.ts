@@ -11,7 +11,7 @@ import {
     type LineupBoardOutput,
 } from '../../card/CardPopupEvents';
 import { CardUpgradedPage } from '../../card/CardUpgradedPage';
-import { loadCardUpgradedArt } from '../../card/CardUpgradedArt';
+import { loadCardUpgradedArt } from '../../card/CardUpgradedLoader';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
 import { LineupBoardModel } from '../../card/LineupBoardModel';
 import { LineupBoardController } from '../../card/LineupBoardController';
@@ -19,9 +19,9 @@ import { cardRepository } from '../../card/CardRepository';
 import type { ICardUpgradeOpenData, ICardSkillOpenData } from '../../card/CardPresentations';
 import { CardSkillPage } from '../../card/CardSkillPage';
 import { CardSkillController } from '../../card/CardSkillController';
+import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { LoadingPopup } from '../../common/LoadingPopup';
 import { Toast } from '../../common/Toast';
-import { CARD_LINEUP_TEXTS } from '../../card/CardLineupTexts';
 import { reportGuideComplete } from '../../guide/application/GuideEvents';
 
 class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeController, CardUpgradeOutput> {
@@ -57,7 +57,7 @@ class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeContro
                     this.hideUpgradeLoading();
                 } else if (!this.showingUpgradeLoading) {
                     this.showingUpgradeLoading = true;
-                    LoadingPopup.show(output.level === 0 ? CARD_LINEUP_TEXTS.upgradeUnlocking : CARD_LINEUP_TEXTS.upgradeSending);
+                    LoadingPopup.show(output.level === 0 ? COMMON_TEXTS.upgradeUnlocking : COMMON_TEXTS.upgradeSending);
                 }
                 break;
             case 'failed':
@@ -140,7 +140,7 @@ class CardSkillSession extends PopupSession<CardSkillPage, CardSkillController, 
                 this.view.render(output.state);
                 break;
             case 'notify':
-                Toast.show(output.status === 'offline' ? CARD_LINEUP_TEXTS.skillUpgradeOffline : CARD_LINEUP_TEXTS.skillUpgradeFailed);
+                Toast.show(output.status === 'offline' ? COMMON_TEXTS.skillUpgradeOffline : COMMON_TEXTS.skillUpgradeFailed);
                 break;
             case 'close':
                 this.view.close();

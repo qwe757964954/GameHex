@@ -26,9 +26,10 @@ import { zcCombatEffectFadeSecondsOf } from './ZCCombatEffectFlight';
 import { ZC_EFFECT_PATHS, ZC_EFFECT_BEHAVIOR_KEYS, zcEffectDurationOf } from './ZCEffectCatalog';
 import {
     isZCActiveSkillCast, zcAnnounceActiveNames, zcAnnounceSkillNameIndex, type IZCAnnounceSkillPlanLike,
-} from './ZCSkillAnnounceStyle';
+} from './ZCSkillAnnounceRules';
 import type { ZCBattlePresentationEvents, ZCGameRenderFrame, ZCGameRenderHex } from './ZCGameRenderFrame';
 import { ZCMapGeometry } from './ZCMapGeometry';
+import { zcReinforcementSpawnHexOf } from './ZCMonsterPresentation';
 import type { IZCMonsterFocusToggleResult } from './ZCMonsterPresentation';
 import { captureZCMatchConfig, ZCMatchConfig, ZCPveDefenceConfig, type ZCMatchMap } from './ZCMatchConfig';
 import { ZCSnapshotCodec } from './ZCSnapshotCodec';
@@ -44,10 +45,9 @@ export { ZC_SUMMON_AURA_COVER_SCALE, zcSummonAuraLeashHalfWorld } from './system
 export const ZC_SIMULATION_STEP_SECONDS = 0.05;
 export const ZC_MAX_TICK_SECONDS = 5;
 /**
- * NPC 翻地块间隔下限（秒），`openGrideTime` 的守卫值；低于 1 秒按 1 秒算。
- * 旧实现拿全局 2.8s 当下限，1~2.7 秒的配置会被静默抬回去。
+ * NPC 翻地块间隔下限（秒），openGrideTime 的保底阈值，低于 1 秒按 1 秒处理。
 */
-export const ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS = 1;
+const ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS = 1;
 const EMPTY_CONNECTED_DEVELOPED_HEXES: readonly number[] = [];
 
 /** 投影对象的内部可变版本：对外仍经 `ZCGameRenderHex` 的只读视图暴露。*/
@@ -60,6 +60,8 @@ interface ZCMutableRenderHex {
 }
 
 import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
+// 神器「希瓦的守护」的伤害要等全屏水浪播完才生效 ⇒ 延迟量取特效总时长（唯一真源）。
+import { ZC_ARTIFACT_WATER_IMPACT_SECONDS } from './ZCArtifactWaterFx';
 import { ZCAttackResolutionSystem, type IZCAttackResolutionContext, type IZCStructureDamageSource } from './systems/ZCAttackResolutionSystem';
 import { ZCDamageResolutionSystem, type IZCDamageResolutionContext, HATRED_SECONDS } from './systems/ZCDamageResolutionSystem';
 import { ZCDevelopmentSystem, type IZCDevelopmentContext } from './systems/ZCDevelopmentSystem';
@@ -228,39 +230,31 @@ const FLOAT_TEXT_GOLD_SECONDS = 0.62;
 */
 const FLOAT_TEXT_GOLD_INCOME_SECONDS = 0.9;
 /**
- * 治疗飘字存活时长（秒）：直线上升 75px 走完（2026-11-25 第 47 批）。
+ * 治疗飘字存活时长（秒）：直线上升 75 像素的播完时长。
  *
- * 与伤害的 0.85s **刻意不同源**：治疗数字要「啪一下弹走」报喜，伤害数字要「慢慢坠下去」
- * 才读得出掉了多少。曾把它跟 `floatTextDamageSeconds` 共用，结果 75px 被拉成 0.85s 的慢飘。
- * 配表里的 `pvpGlobal.floatTextDamageSeconds` 只作用于伤害，别再把它接回来。
+ * 独立于伤害飘字的 floatTextDamageSeconds 配置，保持治疗提示短促明快的节奏。
  */
 const FLOAT_TEXT_HEAL_SECONDS = 0.2;
 /**
- * 治疗光环的竖直抬升（视图 px）：单位根节点是逻辑脚点，光环要罩在**身体中心**。
- * 兵种视觉画布 98 ⇒ 中心 +49，与飘字的 `damageTargetSize * 0.5` 同一口径。
+ * 治疗光环的竖直抬升（视图像素）：单位根节点位于逻辑脚点，光环需对齐身体中心。
  */
 const HEAL_AURA_LIFT_PX = 49;
 /**
- * 治疗光环跟随体型的「轻微」程度：0.5 = 半程跟随（体型 1→1、体型 2→1.5）。
+ * 治疗光环跟随单位体型的缩放权重（0.5 表示半程跟随），结果钳制在 [0.75, 2]。
  *
- * 全跟随（= `bodyScale`）会让战神附体 / 生命爆发那类巨型单位出现一张比人还大的光斑；
- * 完全不跟随又会让缩小过的单位「光环套不住人」。所以只跟一半，并钳在 [0.75, 2]。
+ * 避免巨型单位光环过大遮挡画面，或缩小单位无法套住角色。
  */
 const HEAL_AURA_BODY_FOLLOW = 0.5;
 const HEAL_AURA_SCALE_MIN = 0.75;
 const HEAL_AURA_SCALE_MAX = 2;
 /**
- * 同一单位两次治疗光环的最小间隔（秒）。
+ * 同一单位两次治疗光环的最小触发间隔（秒）。
  *
- * `presentHeal` 是所有治疗的**唯一出口**（吸血每砍一刀算一次、持续伤害每跳算一次），
- * 不节流就是「刀刀闪一下」，反而看不出是一次治疗。
- * 0.35s：短于它算同一次回血的多段结算，长于它就是新的一次治疗。
+ * 对吸血、持续跳血等高频治疗入口做节流，0.35 秒内的连续回血合并表现。
  */
 const HEAL_AURA_MIN_INTERVAL_SECONDS = 0.35;
 /**
- * 通用治疗特效的 Spine 动画名。
- * 素材 `eff_cost_01.skel` 里**只有这一个**动画（动画段 count = 1，名字紧跟其后）。
- * 写错不会报错，只是骨架一动不动 —— 换素材必须重新确认。
+ * 通用治疗特效的 Spine 动画名（需与 eff_cost_01.skel 唯一动画段名称保持一致）。
  */
 const HEAL_AURA_CLIP = 'eff_buff_heal';
 
@@ -314,7 +308,7 @@ export class ZCGameModel {
     private readonly definitions: ReadonlyMap<string, ZCUnitDefinition>;
     /** 静态技能/星级修正按阵营隔离并预计算，tick 内不再分配临时对象。*/
     private readonly effectiveDefinitions: Record<ZCOwner, ReadonlyMap<string, ZCUnitDefinition>>;
-    /** 2026-10-13 新增 9 种 statId 的累加值（暴击/弹幕/连击/产兵）；不在 `ZCUnitDefinition` 上，按 owner × unitId 索引。*/
+    /** 扩展数值属性的累加表（暴击、弹幕、连击、产兵等），按席位与单位编号索引。*/
     private readonly unitStatPatches: Partial<Record<ZCOwner, ReadonlyMap<string, ZCUnitStatPatch>>> = {};
     private readonly cards: Record<ZCOwner, ReadonlyMap<string, ZCDeckCard>>;
     private readonly skillRuntime: Record<ZCOwner, ReadonlyMap<string, ZCSkillRuntimeDefinition>>;
@@ -346,7 +340,7 @@ export class ZCGameModel {
     /** 投影字段最近一次刷新对应的逻辑时钟；同一逻辑步的多个显示帧直接复用。*/
     private hexRenderElapsed = -1;
     private hexRenderTopologyRevision = -1;
-    /** 席位→格数缓存：HUD 一帧要取 4 个席位的数，不逐席位过滤全盘。*/
+    /** 席位到地块数量的缓存，供 HUD 每帧直接读取。*/
     private readonly territoryCounts = new Map<ZCFaction, number>();
     private territoryCountsReady = false;
     private readonly unitContext: IZCUnitContext;
@@ -383,9 +377,7 @@ export class ZCGameModel {
             damageWall: (source, wall, damage) => this.damageWall(source, wall, damage),
             damageBuilding: (source, building, damage) => this.damageBuilding(source, building, damage),
             unitsInRadius: (id, radius) => this.unitsInRadius(id, radius),
-            //  2026-11-04 椰蛋战士：吸血回血 / 横扫击退。两者都复用既有实现，
-            //  不在这里另写一套 —— 回血的上限与飘字口径要跟状态表 `periodic_heal` 一致，
-            //  击退的撞墙/不可走格吞噬要与 `legacy_knockback` 一致。
+            // 吸血回血与横扫击退复用状态系统与模型公共入口，保持治疗上限、飘字与地形阻挡口径一致。
             healUnit: (unit, amount) => ZCStatusResolutionSystem.healUnit(unit, amount, this.statusResolutionContext),
             applyKnockback: (target, source, amount) => this.applyLegacyKnockback(target, source, amount),
             //  追踪导弹：把攻击系统构造好的弹体写进对局状态（复用既有 `state.projectiles` 口径，
@@ -412,17 +404,14 @@ export class ZCGameModel {
     private readonly pveDefence: Readonly<ZCPveDefenceConfig> | null;
     private readonly outcomeContext: IZCOutcomeContext;
     /**
-     * NPC 两次翻地块的最小间隔（秒）：只约束 NPC，玩家翻格不受影响；
-     * 计时从第一次翻格之后开始，首格不被拖后。取值 max(下限 1s, openGrideTime)；
-     * 0 / 缺省表示不额外限速，仍走全局 `enemyAiIntervalSeconds`。
+     * NPC 两次翻地块的最小间隔（秒），仅约束 NPC 席位；首次翻格不延迟。
+     * 取值为下限 1 秒与 openGrideTime 的较大值；0 或缺省时按全局 enemyAiIntervalSeconds 执行。
     */
     private readonly aiDevelopIntervalSeconds: number;
     /**
-     * `levelInfo.gradeProModifier`：NPC 席位翻地块抽卡的品质权重乘数。
+     * levelInfo.gradeProModifier：NPC 席位翻地块抽卡的品质权重乘数。
      *
-     * 玩家席位永远不套用（`drawRulesOf` 里按 `owner === ZCOwner.Player` 拦截）：
-     * 这是关卡难度旋钮，压的是 NPC 抽卡质量，不是改全局地块表。
-     * `null` ⇒ 本关没配（塔防关卡、以及空对象的 17 关）。
+     * 仅对非玩家席位生效，用于调节关卡 NPC 抽卡质量；null 表示未配置。
     */
     private readonly npcRarityModifier: ZCPvpRarityModifier | null;
     /**
@@ -444,14 +433,13 @@ export class ZCGameModel {
     /** 每方「承受伤害」累计值；只给对局结算页（GameRunAway）读，不进快照。*/
     private readonly damageTaken: Record<ZCOwner, number> = { player: 0, enemy: 0, enemy2: 0, enemy3: 0 };
     /**
-     * 逐卡伤害（键 = `${owner}:${cardId}`）。
-     * 结算页 MVP 要从「输出最高的**卡**」里选人，per-owner 的 `damageDealt` 分不出同阵营多张卡；
-     * 同一张卡的多只兵合并成一行。与 owner 统计同生命周期：重开清零、不进快照。
+     * 逐卡伤害统计（键为 owner:cardId），供结算 MVP 评选使用；
+     * 同一张卡召唤出的多个单位合并累计，重开清零、不进快照。
     */
     private readonly cardDamage = new Map<string, ZCCardDamageLedger>();
     /**
-     * 实例 id → 卡身份（`owner` + 兵种 + 卡）。
-     * 单位死亡后仍保留：伤害发生在死亡前，结算时不能因为单位被摘掉就丢掉归属。
+     * 单位实例编号到卡归属信息的映射。
+     * 单位阵亡后仍保留记录，确保延迟或余波伤害仍能计入对应卡牌统计。
     */
     private readonly unitCards = new Map<number, Omit<IZCCardDamage, 'damage' | 'damageTaken'>>();
 
@@ -463,54 +451,30 @@ export class ZCGameModel {
 
     private readonly presentation = new ZCBattlePresentationQueue();
     /**
-     * 已经播过大招通报的 `cardId` —— **一张卡一局只播一次**（2026-11-25 用户口径，最新）。
+     * 本局已播报过大招通报的 cardId 集合，按卡牌编号去重，同一张卡每局最多播报一次。
      *
-     * 口径变过两次，别再按旧注释改回去：
-     * 1. 最初「一张卡一局只播一次」；
-     * 2. 2026-11-25 早先改成「每条主动技各播一次」（科学家两个主动技都弹）⇒ 记账键带上
-     *    `skillId` / `behaviorKey`；
-     * 3. **现在是第 1 条**：用户口径「技能触发类型是主动冷却 / 主动累计普攻的都播报 1 次，
-     *    同卡只放 1 次」⇒ 记账键只留 `cardId`，同一张卡第二个主动技不再弹。
-     *
-     * 记账放模型而不是视图：视图侧的池化节点随时可能因为切后台 / 结算而丢掉，
-     * 让视图去重就是「丢一次节点 ⇒ 下次同技能又通报一遍」。
-     * 仍不进快照：重开清零、与伤害统计同生命周期。
+     * 去重状态放在模型层而非视图层，避免视图节点回收导致重复播报；重开清零、不进快照。
     */
     private readonly announcedActiveSkills = new Set<string>();
     /** `[金矿诊断]` 去重键：`owner:cardId:level:amount`，一局每席位每等级只打一行。*/
     private readonly mineIncomeLogged = new Set<string>();
     /**
-     * `unitId:behaviorKey` → 主动技名（构筑期 `pvpSkillPlan.skillName` 冻结过来的索引）。
+     * unitId:behaviorKey 到主动技名称的懒建索引，由构筑期 pvpSkillPlan.skillName 冻结生成。
      *
-     * 只服务大招通报：行为车道结算时套的是普攻行的名字，事件层读不到真名（详见
-     * `zcAnnounceSkillNameIndex` 的表）。懒建 —— 大部分对局一张传说卡都没有，
-     * 不必为每局都扫一遍技能计划；`null` = 还没建（空 Map 也合法：没有名字就不通报）。
-     *
-     * 索引**只收 `active_cd` / `active_attack`**，被动行（含共用同一个 `behaviorKey`
-     * 的 `skill_params`）进不来 —— 用户口径「只报主动技能名字」。
+     * 仅收录 active_cd 与 active_attack 主动技能名称，供大招通报按真名展示。
      */
     private announceSkillNames: ReadonlyMap<string, string> | null = null;
     /**
-     * 全表主动技能名集合（事件路径的放行名单，与上面那张索引同源同一次扫描）。
-     *
-     * 事件路径只拿得到事件上写的名字（可能是「豌豆普攻」「·强化」变体，甚至是 `behaviorKey`
-     * 原文），靠这份名单把普攻名 / 被动 / 特效名挡在外面。不按 unitId 分桶的理由见
-     * `zcAnnounceActiveNames`（副轨是跨卡借用的）。
+     * 全表主动技能名称放行集合（与技能索引同源），用于过滤普攻、被动及特效名事件。
      */
     private announceActiveNames: ReadonlySet<string> | null = null;
     /**
-     * 每个单位上一次治疗光环的时刻（`unit.id → elapsedSeconds`），**只做节流**。
-     *
-     * 不进快照 / 不存档：丢了最坏也只是多闪一次光环，而把它写进快照反而要处理
-     * 「读档后时间轴回退 ⇒ 永远 -Infinity 差值」这种没人会想到的坑。
+     * 每个单位上次触发治疗光环的时间戳（unit.id 到 elapsedSeconds），仅用于表现节流，不进快照。
      */
     private readonly healAuraAt = new Map<number, number>();
     /**
-     * `random` 是整局唯一的随机源：初始地块分布（`ZCSnapshotCodec.createInitialState`
-     * → `createPvpTileTypes`）、抽地块与金币保底（`drawPvpTile`）、AI 选格、单位出生抖动
-     * 全部走它。正式对局由服务端种子播种 —— `ZCGame.createGame` 传的就是
-     * `ZCSeededRandom.createSeededRandom(seed)`；缺省 `Math.random` 供离线对局、
-     * 编辑器里单独挂载与单测使用（行为与接入种子之前逐位一致）。
+     * 本局唯一随机源：用于初始地块分布、抽卡与金币保底、AI 选格及单位出生抖动。
+     * 正式对局使用服务端种子生成的确定性随机函数；缺省时回落 Math.random。
     */
     constructor(snapshot?: ZCSnapshot | null, random: () => number = Math.random, config?: ZCMatchConfig) {
         this.random = random;
@@ -520,17 +484,13 @@ export class ZCGameModel {
         for (const definition of this.config.statusDefinitions ?? []) this.statusSystem.register(definition);
         this.rules = this.config.rules;
         this.pveDefence = this.config.pveDefence?.waves.length ? this.config.pveDefence : null;
-        //  关卡「翻地块频率」只做限速：AI 原本 2.8s 一拍，关卡要求 18s 就按 18s 走。
-        //  0 表示「够钱就翻」⇒ 不额外压，保持全局节奏。
+        // 仅对配置了正数间隔的关卡做 NPC 翻格限速；0 表示按全局节奏执行。
         const openGrideTime = Number(this.config.openGrideTime);
-        //  关卡「翻地块频率」= NPC 两次点地块的最小间隔，可上可下：表里填 1~2.7 秒同样生效，
-        //  只有小于 1 秒才会被压到 `ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS`（旧实现用全局 2.8s 当下限，
-        //  等于只能变慢、不能变快，策划调快会被静默吞掉）。0 = 不额外限速，按全局节奏。
+        // NPC 翻地块最小间隔取 1 秒下限与配置值的较大者；0 表示不额外限速，按全局节奏执行。
         this.aiDevelopIntervalSeconds = Number.isFinite(openGrideTime) && openGrideTime > 0
             ? Math.max(ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS, openGrideTime)
             : this.rules.enemyAiIntervalSeconds;
-        //  关卡「抽卡品质权重乘数」：只给 NPC 席位。空对象等同于没配，早期就归一成 null，
-        //  免得每一拍抽卡都白跑一次乘算。
+        // 空对象等价于未配置品质权重乘数，提前归一为 null 避免每拍重复计算。
         const gradeProModifier = this.config.gradeProModifier;
         this.npcRarityModifier = gradeProModifier && Object.keys(gradeProModifier).length > 0
             ? gradeProModifier
@@ -599,16 +559,7 @@ export class ZCGameModel {
         this.restoreOrCreateState(snapshot);
     }
 
-    // 构造期装配：目标字段均为 readonly，只能在 constructor 内赋值，故此处返回后由调用方装配。
-    //
-    //  各 context 会重复声明 unitPosition / effectiveDefinition / units 等能力，不要合并成统一能力表。
-    // 重复是有意的类型收窄，彼此并不等价：
-    //   · `IZCStatusResolutionContext.effectiveUnitDefinition` 只返回 Pick<ZCUnitDefinition,'attack'|'maxHp'>
-    //     （状态系统只读这两个字段，实测只出现 attack×3 / maxHp×2）；其 `damageUnit` 返回 void（不产生飘字）。
-    //   · `IZCAttackResolutionContext.damageUnit` 返回 ZCFloatText | null（攻击系统要拿飘字做命中数字）。
-    //   · `units` 在 Target/Projectile 是 readonly ZCUnitState[]、在 UnitTargeting 是 ReadonlyMap、
-    //     在 DamageResolution 是 ZCUnitRegistry —— 三种视图各服务不同遍历方式。
-    // 合并成一套签名会让系统看到它不该依赖的字段，把「这个系统能改什么」的边界放大。
+    // 构造期将只读系统上下文按职责窄化装配，避免各系统越权读取或修改无关状态字段。
 
     // 用箭头函数而不是方法引用：这些回调会在系统内部的任意时刻被调用，
     // 必须把 this 绑死在组合根上，不能依赖调用方的 this。
@@ -631,29 +582,22 @@ export class ZCGameModel {
 
     private buildGroundZoneContext(): IZCGroundZoneContext {
         return {
-            //  两段式移动的接近阶段要追着目标走（2026-11-07 鹿神守护 103405）：
-            //  给的是索引查询而不是 `state.units.find`，一个区域每帧一次，不该线性扫全表。
+            // 两段式追击区域每帧查询目标位置，直接走索引查找以保证 O(1) 复杂度。
             unitById: (id) => this.units.byId.get(id),
             hexStep: HEX_GRID_LOGICAL_ROW_STEP,
             hexIdAt: (x, y) => this.geometry.hexIdAt(x, y),
             unitsInRadius: (hexId, radiusHex) => this.unitsInRadius(hexId, radiusHex),
             unitPosition: this.services.unitPosition,
             damageUnit: this.services.damageUnit,
-            //  牵引（2026-11-18 第 17 批 102004 飓风）：与状态系统那条强制位移共用同一个出口 ——
-            //  落在不可走格上会减半重试，成功后清掉 `targetHexId` 让单位重新寻路。
+            // 区域牵引复用模型统一位移通道，遇到不可通行格自动折半重试并清除寻路目标。
             displaceUnit: (unit, dx, dy) => this.displaceUnit(unit, dx, dy),
             combatDistanceScale: this.rules.combatDistanceScale,
             ensureSlowStatus: (id, speedPct, duration) => this.ensureMoveSpeedStatus(id, speedPct, duration),
             applyStatus: (unit, id, options) => this.statusSystem.apply(String(unit.id), id, options),
             exportStatusEffects: () => this.statusSystem.exportSnapshot(),
-            //  命中挂状态的概率掷骰（2026-11-11 磁电菇「五雷轰顶」的 30% 麻痹）：
-            //  必须走对局种子随机，`Math.random` 会让回放/快照重算给出不同的控制结果。
+            // 命中挂状态的概率判定使用对局确定性随机源，保证回放与快照一致。
             random: this.services.random,
-            //  区域波次的吸血（2026-11-04）：区域上下文只有「谁打的 + 这一跳掉多少」，
-            //  这里补回源单位，转给普攻同一条 applyLifesteal（比例取法完全同源）。
-            //  源单位已阵亡 / 已离场 ⇒ 直接跳过：区域还在飘、人已经没了，不该继续吸。
-            //  注意 `attackResolutionContext` 在本方法之后才构造，所以必须用闭包延迟取，
-            //  不能在 buildGroundZoneContext 里直接读它的字段。
+            // 区域波次的吸血需回溯源单位并校验其仍在场；注意 attackResolutionContext 在此之后构造，需通过闭包延迟访问。
             lifestealFromHit: (sourceUnitId, hitText) => {
                 const source = this.units.byId.get(sourceUnitId);
                 if (!source || source.battleState === 'dead') return;
@@ -695,22 +639,15 @@ export class ZCGameModel {
             hit: (projectile, target) => this.resolveProjectileHit(projectile, target),
             allyPass: (projectile, unit) => this.healAllyOnProjectilePass(projectile, unit),
             linger: (projectile) => this.lingerBeam(projectile),
-            //  到点引爆（2026-11-18 第 16 批「连射导弹」101304）：只走落点的弹体飞完那一刻，
-            //  在落点做范围结算。命中那条通道（`hit`）与它互斥 —— 两种弹体各自只走一条。
+            // 仅在落点引爆的弹体抵达终点后在此触发范围结算，与途中碰撞的 hit 通道互斥。
             arrive: (projectile) => this.resolveProjectileArrival(projectile),
         };
     }
 
     /**
-     * 弹道穿过己方单位回血（2026-11-17 急冻瓜「贯穿滋养」102401）。
+     * 弹道穿过己方单位时按被治疗单位最大生命的比例回血。
      *
-     * 额度（`allyHealLeft`）与去重（`allyHealIds`）已经由 `ZCProjectileSystem` 扣好/记好，
-     * 这里只负责把血加回去。走 `ZCStatusResolutionSystem.healUnit` —— 封顶 `maxHp`、
-     * 死亡不生效、溢出丢弃，与吸血（100703）/ 吃口菠萝（100603）同一条实现，
-     * 不另开一套治疗口径，免得「有的治疗吃加成、有的不吃」。
-     *
-     * 比例按**被治疗单位自己的最大生命**算（`unit.maxHp * pct`），
-     * 不是施法者的 —— 「回复 3% 生命」在玩家理解里就是「回自己血条的 3%」。
+     * 额度与去重已由弹道系统处理，此处复用 healUnit 保证封顶、死亡拦截及飘字口径一致。
      */
     private healAllyOnProjectilePass(projectile: Readonly<ZCProjectileState>, unit: ZCUnitState): void {
         const pct = Math.max(0, Math.min(1, projectile.allyHealPct ?? 0));
@@ -746,12 +683,9 @@ export class ZCGameModel {
                 damage: 0,
                 empowered: projectile.empowered,
                 startedAt: this.state.elapsedSeconds,
-                //  与命中那一拍同一条口径：配了 `burstEffectSeconds` 就活够整段动画
-                //  （爆炸龙卷 32 帧 = 1.0667s），否则沿用老口径 0.5s。
+                // 配置了 burstEffectSeconds 时按动画整段时长保留表现，否则使用默认 0.5 秒。
                 durationSeconds: projectile.burstEffectSeconds ?? 0.5,
-                //  到点爆炸的倍率（2026-11-18 第 16 批连射导弹）：同一份 prefab 被两条技能
-                //  以不同半径复用，只能走事件级倍率；缺省 ⇒ 1（镭射飞龙那条逐字不变）。
-                //  强化那一击没有 `impactEffectScale`，回落弹体自己的 `effectScale`（×1.2，定案 A）。
+                // 落点爆炸倍率默认按 1 处理；强化攻击若未单独配置 impactEffectScale，则继承弹体自身的 effectScale。
                 effectScale: projectile.impactEffectScale ?? projectile.effectScale,
             });
             return;
@@ -802,10 +736,7 @@ export class ZCGameModel {
             setGold: (owner, amount) => this.setGold(owner, amount),
             unitCount: this.services.unitCount,
             spawnUnit: this.services.spawnUnit,
-            //  关卡抽卡规则只作用于 NPC：玩家翻地块拿到的仍是 `pvpTile.rarityWeights` 原表 + 正常金色保底。
-            //  NPC 一并关掉金色保底：保底绕过权重，会让本关的 `gradeProModifier` 形同虚设。
-            //  同时打开「缺档逐级下降」：NPC 卡组由 `npcTeam.npcCard` 定，常常只有绿/蓝，
-            //  而高级兵营格要求紫/金 —— 不兜底就永远是空手（用户 2026-11-23）。
+            // 关卡抽卡规则仅作用于 NPC 席位：关闭金色保底使权重乘数生效，同时开启缺档逐级降档查找。
             drawRulesOf: (owner) => (owner === ZCOwner.Player
                 ? null
                 : { rarityModifier: this.npcRarityModifier, goldPity: false, rarityFallback: true }),
@@ -828,9 +759,7 @@ export class ZCGameModel {
             damageUnit: this.services.damageUnit,
             presentHeal: (unit, amount) => {
                 const position = this.unitPosition(unit);
-                //  治疗飘字走自己的一档（2026-11-25 第 47 批）：直线上升 75px、0.2s 走完。
-                //  🔴 不能跟伤害同源（0.85s）：那样 75px 会被拉到 0.85s，读起来是「慢慢飘」，
-                //  与伤害数字的「啪一下弹走」是两种手感。两个数各在各的常量里，别合并。
+                // 治疗飘字使用独立上升时长（0.2 秒上升 75 像素），与伤害飘字保持不同节奏。
                 this.pushFloatText({
                     kind: 'heal', owner: unit.owner, value: amount,
                     x: position.x, y: position.y,
@@ -842,22 +771,10 @@ export class ZCGameModel {
     }
 
     /**
-     * 通用治疗光环（2026-11-25 第 47 批）。
+     * 派发通用治疗光环纯表现事件。
      *
-     * 用户口径：「释放治疗类技能时…播放【通用治疗特效】，制作统一格式的预制体，
-     * 特效大小跟随角色模型大小轻微调整」。
-     *
-     * 🔴 挂在这里而不是某个 `castXxx` 里：治疗在 `ZCStatusResolutionSystem.healUnit` 汇成一次
-     * `presentHeal`，上游却有四条完全不同的路 —— 吸血（普攻每刀）、吃口菠萝、群体治疗、贯穿滋养。
-     * 挂在任一条技能车道上都只覆盖四分之一。代价是普攻类吸血会高频触发，所以配了
-     * `HEAL_AURA_MIN_INTERVAL_SECONDS` 节流；节流表**不进快照**（纯表现，丢了顶多早闪一下）。
-     *
-     * 事件形状（照抄 `pushSummonSpawnFx` 那条「纯表现 area 事件」）：
-     * · `type: 'area'` + `from == to` ⇒ 原地播，不参与弹道与碰撞；
-     * · `damage: 0` + `skillId: 0` ⇒ 不结算、也不进大招通报（`isActiveSkillCast` 要求 `skillId > 0`）；
-     * · `visualLiftPx` 抬到身体中心 —— `area` 分支读的是**事件级** `visualLiftPx`，
-     *   不是目录里的 `liftY`（那个只有弹道分支读），写错位置的表现是「光环贴在地面上」；
-     * · `spineAnimation` + `spineLoop: false` ⇒ 一次性播完就停，不循环。
+     * 所有治疗来源统一经此出口触发并受 HEAL_AURA_MIN_INTERVAL_SECONDS 节流，节流状态不进快照。
+     * 使用原地 area 事件（伤害与技能编号为 0），通过 visualLiftPx 将特效抬升至单位身体中心。
      */
     private presentHealAura(unit: ZCUnitState, position: Readonly<{ x: number; y: number }>): void {
         const now = this.state.elapsedSeconds;
@@ -890,8 +807,7 @@ export class ZCGameModel {
             spineAnimation: HEAL_AURA_CLIP,
             spineLoop: false,
             visualLiftPx: HEAL_AURA_LIFT_PX * scale,
-            //  尺寸 = 目录 `nodeScale`（1.0，核心光斑 ≈ 一个角色宽）× 这一格体型微调。
-            //  `area` 类从不按 `radius` 缩放（§43），唯一入口就是它。
+            // 光环尺寸按目录 nodeScale 与体型缩放系数叠加计算。
             effectScale: scale,
         });
     }
@@ -1269,6 +1185,7 @@ export class ZCGameModel {
         return {
             buildingShakes: this.presentation.drainBuildingShakes(),
             buildingDestructions: this.presentation.drainBuildingDestructions(),
+            monsterDeaths: this.presentation.drainMonsterDeaths(),
         };
     }
 
@@ -1799,20 +1716,68 @@ export class ZCGameModel {
         return this.developFor(ZCOwner.Player, hex);
     }
 
+    /**
+     * 发动神器：**扣存量与冷却立刻生效，伤害与冻结要等全屏水浪播完**。
+     *
+     * 2026-11-27 用户：「神器技能的伤害判定需要在特效播放完才开始计算正式生效」。
+     * 所以这里只做三件事 —— 消耗、进冷却、把这一击按「结算时刻」排进队列；真正的掉血 +
+     * 冻结在 {@link flushArtifactImpacts}（由 `advance` 每步检查）。点击与结算之间隔着
+     * `ZC_ARTIFACT_WATER_IMPACT_SECONDS`（= 35 帧 ÷ 24fps ≈ 1.458s）。
+     */
     useArtifact(): ZCActionResult {
         if (this.state.status !== 'playing') return this.fail('本局已经结束。');
         const activation = ZCArtifactSystem.activate(this.state, this.rules);
         if (activation.ok === false) {
             return this.fail(activation.reason === 'cooldown' ? '神器正在冷却。' : '神器尚未充满。');
         }
+        //  🔴 队列而不是单个时间戳：冷却 1s < 特效 1.458s，连点两次时第一条还没落地，
+        //  单值会被覆盖 ⇒ 白丢一次伤害。
+        (this.state.artifactPendingAt ??= []).push(
+            Math.round((this.state.elapsedSeconds + ZC_ARTIFACT_WATER_IMPACT_SECONDS) * 1e9) / 1e9);
+        // 释放技能：神器是全局技，没有落点 ⇒ `params` 不传（协议注明「如无不用传」）。
+        //  这一拍**照常**现在发：协议里的"施法"是玩家动作，不是结算时刻。
+        this.pushFrameEvent(ZCOwner.Player, FRAME_OP_SKILL, []);
+        return this.success(`神器【${this.rules.artifactName}】发动！`);
+    }
+
+    /**
+     * 到点的神器结算：上冻结 + 全员掉血（含飘字 / 击杀奖励）。
+     *
+     * 由 `advance` 在**本步最后**调用（`captureSystem.update` 之后、`refreshTileStates` 之前），
+     * 见那里的注释：早一步结算，飘字就会记成移动前的坐标。
+     */
+    private flushArtifactImpacts(): void {
+        const pending = this.state.artifactPendingAt;
+        if (!pending || !pending.length) return;
+        const now = this.state.elapsedSeconds;
+        let write = 0;
+        let hits = 0;
+        for (let read = 0; read < pending.length; read += 1) {
+            const at = pending[read];
+            if (now + 1e-9 < at) {
+                if (write !== read) pending[write] = at;
+                write += 1;
+                continue;
+            }
+            hits += 1;
+        }
+        pending.length = write;
+        //  两次连点可能同一步到点 ⇒ 各结算各的（吃两次 60 点，符合"用了两次神器"）。
+        for (let index = 0; index < hits; index += 1) this.resolveArtifactImpact();
+    }
+
+    /** 一次神器结算的实际效果。 */
+    private resolveArtifactImpact(): void {
+        ZCArtifactSystem.applyEffect(this.state, this.rules);
         this.clearHexRenderMap();
         for (const unit of this.state.units) {
-            if (unit.owner !== ZCOwner.Player && unit.battleState !== 'dead') this.damageUnit(unit, this.rules.artifactDamage, { owner: ZCOwner.Player, kind: 'artifact' });
+            if (unit.owner === ZCOwner.Player || unit.battleState === 'dead') continue;
+            //  神器那一下单独一档飘字：蓝字（#4495df）+ 暴击字号，见 `ZCCombatFloatTextKind.Artifact`。
+            this.damageUnit(unit, this.rules.artifactDamage, {
+                owner: ZCOwner.Player, kind: 'artifact', floatTextKind: 'artifact',
+            });
         }
         this.removeDeadUnits();
-        // 释放技能：神器是全局技，没有落点 ⇒ `params` 不传（协议注明「如无不用传」）。
-        this.pushFrameEvent(ZCOwner.Player, FRAME_OP_SKILL, []);
-        return this.success(`神器【${this.rules.artifactName}】发动：敌军受创并冻结 ${this.rules.artifactFreezeSeconds} 秒！`);
     }
 
     // 时间推进：建筑、经济、单位与胜负结算都从这里进入。
@@ -1850,6 +1815,8 @@ export class ZCGameModel {
         //  排队中的召唤物属于「上一场」的状态，重开一局必须清掉，否则下一局一开场
         //  会有几只分裂菇凭空冒出来（`pendingSummons` 在快照里，`state` 已经被换成新的了）。
         if (this.state.pendingSummons) this.state.pendingSummons.length = 0;
+        //  排着队的神器属于「上一场」（`artifactPendingAt` 在快照里，`state` 已经换成新的了）。
+        if (this.state.artifactPendingAt) this.state.artifactPendingAt.length = 0;
         this.frameEvents.length = 0;
         this.defenceWaveSystem.reset();
         for (const owner of ZC_OWNER_ORDER) {
@@ -1907,6 +1874,12 @@ export class ZCGameModel {
         this.projectileSystem.update(this.state.projectiles, dt, this.projectileContext);
         this.captureSystem.update(this.state, dt, (hex, owner) => this.captureEmptyTile(hex, owner),
             this.neutralFeatures.monsterTerritory);
+        //  到点的神器结算（2026-11-27：伤害与冻结要等全屏水浪播完才正式生效）。
+        //  🔴 放在本步**最后**（`refreshTileStates` 之前）而不是 `ZCArtifactSystem.tick` 之后：
+        //  `damageUnit` 的飘字取 `unitPosition(target)`，那是"此刻"的坐标；若在本步移动之前结算，
+        //  飘字记的是移动前的点，与同一帧快照里的 `freeX/freeY` 差一步位移（实测 0.378px）。
+        //  冻结晚 0.05s 生效无感 —— 换来的是"飘字就在兵身上"这条能绝对相等地钉住。
+        if (this.state.status === 'playing') this.flushArtifactImpacts();
         this.refreshTileStates();
         // 首领关默认由配置的波次出怪、跳过通用敌方翻格；但只要本关配了 NPC 卡组
         // （`npcDeckFromTeam` = `npcTeam.npcCard` 投影），防守方仍要按卡组翻地块发育 ——
@@ -2583,7 +2556,18 @@ export class ZCGameModel {
                 delete feature.attackTargetUnitId;
                 delete feature.disengagedAt;
                 delete feature.regenUpdatedAt;
-                const reinforcement = this.spawnUnit(unit.owner, card, 1, building.id, true);
+                //  野怪「先溶解、再重生」（用户口径 2026-11-30）：这一拍 `neutralResourceId`
+                //  刚被清空，格内骨骼当场消失 —— 由模型专门报一条通知，渲染层在**野怪原地**
+                //  补一团死亡特效（沿用单位那张【死亡特效】），否则就是「东西凭空没了」。
+                //  🔴 必须在 `neutralResourceId = null` 之后、`spawnUnit` 之前的同一个位置推，
+                //  顺序反了也看不出来，但通知的语义是「这一格刚空出来」。
+                this.presentation.pushMonsterDeath(building.id);
+                //  收服后在本方的**主城**出生，主城没了退兵营、再退己方占据格、最后原地
+                //  （`zcReinforcementSpawnHexOf` 的四级兜底，产品口径见那里的注释）。
+                const spawnHexId = zcReinforcementSpawnHexOf(
+                    this.state.hexes, unit.owner, building.id, center.x, center.y,
+                    hex => this.hexCenter(hex.id));
+                const reinforcement = this.spawnUnit(unit.owner, card, 1, spawnHexId, true);
                 if (reinforcement) {
                     reinforcement.neutralReinforcement = true;
                     reinforcement.inheritedStats = { attack: definition.attack * item.feature.reviveRate,
@@ -2591,8 +2575,13 @@ export class ZCGameModel {
                         attackInterval: definition.attackInterval, attackRange: definition.attackRange, bodyRadius: definition.bodyRadius };
                     reinforcement.hp = reinforcement.maxHp = definition.maxHp * item.feature.reviveRate;
                     reinforcement.nextAttackAt = this.state.elapsedSeconds + definition.attackInterval;
-                    reinforcement.freeX = center.x;
-                    reinforcement.freeY = center.y;
+                    //  只有「原地重生」这一档才把落点钉回野怪正中心（原来一直这么干，于是
+                    //  主城 / 兵营那一档会被它拽回野怪脚下 —— `spawnUnit` 按出生格算的
+                    //  半个格距偏移全部作废）。其余档保留 `spawnUnit` 给的偏移。
+                    if (spawnHexId === building.id) {
+                        reinforcement.freeX = center.x;
+                        reinforcement.freeY = center.y;
+                    }
                 }
                 this.pushCardReveal({ owner: unit.owner, hexId: building.id, cardId: card.id,
                     building: 'barracks', tier: 4, cardName: card.name, unitId: card.unitId,

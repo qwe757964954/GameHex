@@ -34,7 +34,6 @@ import {
     zcLanceEffectPrefabPathsForUnit,
 } from '../assets/script/app/zcds/model/ZCLanceFx';
 import {
-    ZC_TRAP_FLIGHT_PREFAB_BY_UNIT,
     ZC_TRAP_SPAWN_PREFAB_PATH,
     zcTrapFlightPath,
     zcTrapFlightPathsForUnit,
@@ -230,7 +229,8 @@ test('毒箭菇陷阱的飞行段换成蘑菇子弹；落地仍是原来的陷�
     assert.equal(zcTrapFlightPath('103504'), ZC_TRAP_SPAWN_PREFAB_PATH);
     assert.deepEqual([...zcTrapFlightPathsForUnit('68017')], [bulletPath('cardBulletDujuan')]);
     assert.deepEqual([...zcTrapFlightPathsForUnit('68024')], []);
-    assert.deepEqual(Object.keys(ZC_TRAP_FLIGHT_PREFAB_BY_UNIT), ['68017'], '只登记毒箭菇一张卡');
+    // 仅毒箭菇 68017 覆盖飞行段预制体，其它卡牌均走默认飞行特效。
+    assert.deepEqual([...zcTrapFlightPathsForUnit('68028')], []);
 });
 
 test('资源计划收得到两条「表里没有」的弹体（漏收 = 隐形子弹 / 蘑菇凭空出现）', () => {

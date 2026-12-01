@@ -76,6 +76,11 @@ export class MatchingComposition extends ControllerBase {
         try {
             const node = instantiate(prefab);
             this.node = node;
+            this.scope.defer(() => {
+                const mountedNode = this.node;
+                this.node = null;
+                if (mountedNode?.isValid) mountedNode.destroy();
+            });
             const page = node.getComponent(MatchingPage);
             page.initialize(this.tips, this.icons.load);
             const controller = this.createController(params);
@@ -169,6 +174,11 @@ export class MatchingComposition extends ControllerBase {
         cover.setBaseStep(params?.coverStep ?? 0);
         cover.apply(1, 1, 0);
         this.cover = cover;
+        this.scope.defer(() => {
+            const cover = this.cover;
+            this.cover = null;
+            cover?.dispose();
+        });
         // 菜单页不会给"每帧回调"，用组件的调度器（interval=0 ⇒ 每帧）。
         // `game.deltaTime` 而非 `director.getDeltaTime()`：后者自 3.3 起废弃（3.8 每帧刷 deprecated 告警）。
         page.schedule(() => cover.tick(game.deltaTime), 0);
@@ -193,22 +203,14 @@ export class MatchingComposition extends ControllerBase {
     dispose(): void {
         this.releaseInputs();
         this.mounted = null;
-        const cover = this.cover;
-        this.cover = null;
         const overlay = this.handoffOverlay;
         this.handoffOverlay = null;
-        const node = this.node;
-        this.node = null;
         this.cloudFrames = [];
         this.prefab = null; this.icons = null; this.identity = null; this.lookup = null; this.tips = [];
-        try { cover?.dispose(); }
-        finally {
-            // 已交接的云归 overlay；离开时 arm 保证中断导航也能超时散场。
-            try { overlay?.arm(); }
-            finally {
-                try { if (node?.isValid) node.destroy(); }
-                finally { super.dispose(); }
-            }
+        try {
+            overlay?.arm();
+        } finally {
+            super.dispose();
         }
     }
 }

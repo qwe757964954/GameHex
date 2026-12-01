@@ -1,5 +1,5 @@
 /** 本模块图 key → 相对 `assets/resources/image/` 的路径；公共弹窗皮复用 `main/popup/`，不复制副本。 */
-export const MT_ART_NAMES: Readonly<Record<string, string>> = {
+export const MT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     // 「10级领取」HUD
     /** 进度条底（九宫）。 */
     valueBg: 'maintask/mt_value_bg',
@@ -27,7 +27,7 @@ export const MT_ART_NAMES: Readonly<Record<string, string>> = {
     entryBg: 'maintask/mt_entry_bg',
     /** 宝箱装饰（无九宫）。 */
     chest: 'maintask/mt_chest',
-};
+});
 
 /** 需要 `Sprite._type = SLICED` 的图（与 `.meta` border 双向对账，单测 C3）；其余整图直铺，无九宫。 */
 export const MT_ART_SLICED: ReadonlySet<string> = new Set<string>([

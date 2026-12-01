@@ -237,6 +237,9 @@
       },
       {
         "__id__": 259
+      },
+      {
+        "__id__": 374
       }
     ],
     "_prefab": {
@@ -4899,5 +4902,24 @@
     "localID": [
       "26xmBkhblEprLJgW9l0RYY"
     ]
+  },
+  {
+    "__type__": "cc.UIOpacity",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 8
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 375
+    },
+    "_opacity": 255,
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "YNKCsInC2SX6BMlbDimxNr"
   }
 ]

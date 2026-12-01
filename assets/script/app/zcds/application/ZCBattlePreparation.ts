@@ -3,43 +3,66 @@ import type { IControllerContext, IControllerResources } from '../../../framewor
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { MAP_DIRECTORY } from '../ZCGame';
 import type { ZCGame } from '../ZCGame';
+import type { ICmdGoodsLike } from '../../common/RewardEntries';
+import { CARD_LEVEL_UP_TABLE } from '../../../core/config/TableNames';
+import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
 import { ZCGameLoader } from './ZCGameLoader';
 import {
     ZCBattleController,
     type IZCBattleSessionInput,
-    type IZCBattleResourceLoader,
-    type IZCBattlePveResolver,
-    type IZCBattleControllerServices,
 } from './ZCBattleController';
 import type { ZCGameEntryParams } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 import { buildZCBattleEntry, resolveZCBattlePlayerCount } from './ZCBattleEntryBuilder';
 import { createTerritorySaveStore } from '../../territory/application/TerritorySaveStoreAdapter';
 
-export class ZCBattleDefaultResourceLoader implements IZCBattleResourceLoader {
-    prepare(scope: ResourceScope, entry: ZCGameEntryParams | undefined, resources: IControllerResources, _caller: object): Promise<IZCGamePreparedResources> {
-        const loader = new ZCGameLoader(resources, MAP_DIRECTORY, Math.random, resolveZCBattlePlayerCount(entry));
-        const battle = entry ? entry.battle : undefined;
-        const extraCards = entry && entry.pve ? entry.pve.waves.map(wave => wave.pvpCardId) : undefined;
-        return loader.prepare(scope, battle, extraCards);
-    }
+async function prepareBattleResources(
+    scope: ResourceScope,
+    entry: ZCGameEntryParams | undefined,
+    resources: IControllerResources,
+    _caller: object,
+): Promise<IZCGamePreparedResources> {
+    const loader = new ZCGameLoader(resources, MAP_DIRECTORY, Math.random, resolveZCBattlePlayerCount(entry));
+    const battle = entry ? entry.battle : undefined;
+    const extraCards = entry && entry.pve ? entry.pve.waves.map(wave => wave.pvpCardId) : undefined;
+    const [prepared, cardLevels] = await Promise.all([
+        loader.prepare(scope, battle, extraCards),
+        resources.configs.getTable(CARD_LEVEL_UP_TABLE).then(buildCardLevelUpTable).catch((error: unknown) => {
+            console.warn('[BattleLoading] 兵营面板卡牌等级属性加载失败', error);
+            return undefined;
+        }),
+    ]);
+    return { ...prepared, cardLevels };
 }
 
-export class ZCBattleDefaultPveResolver implements IZCBattlePveResolver {
-    resolvePveResult(pve: NonNullable<ZCGameEntryParams['pve']>, victory: boolean, _caller: object): void {
-        createTerritorySaveStore(pve.territorySaveOwner).resolveBattle(pve.chapterId, pve.territoryCellId, pve.levelId, victory);
-    }
+/**
+ * 把 PVE 结果写回领地存档。
+ *
+ * `goods` 必须一起带进去：巡逻宝箱的奖励只在战斗结束那一刻（`CmdBattleResultBroMsg`）
+ * 看得到，而「回主页播开箱 + 读条」发生在下一个场景 —— 所以它得跟着结算一起落盘
+ * （见 `TerritoryBattleRecord.goods` / `TerritoryModel.presentPatrolBoxSettle`）。
+ */
+function resolveBattlePveResult(
+    pve: NonNullable<ZCGameEntryParams['pve']>,
+    victory: boolean,
+    _caller: object,
+    goods?: readonly ICmdGoodsLike[],
+): void {
+    createTerritorySaveStore(pve.territorySaveOwner).resolveBattle(
+        pve.chapterId,
+        pve.territoryCellId,
+        pve.levelId,
+        victory,
+        goods,
+    );
 }
-
-const DEFAULT_RESOURCE_LOADER = new ZCBattleDefaultResourceLoader();
-const DEFAULT_PVE_RESOLVER = new ZCBattleDefaultPveResolver();
 
 /** 所有入口都从这里建单局会话；资源服务由组合层注入，节点等战斗流程起来再挂。*/
 export function createZCBattleSession(context: IControllerContext, input: IZCBattleSessionInput): ZCBattleController<ZCGame> {
     const startedAt = Date.now();
     const session = new ZCBattleController<ZCGame>(context, {
-        loader: DEFAULT_RESOURCE_LOADER,
-        pveResolver: DEFAULT_PVE_RESOLVER,
+        prepare: prepareBattleResources,
+        resolvePveResult: resolveBattlePveResult,
         buildEntry: buildZCBattleEntry,
     }, input);
 

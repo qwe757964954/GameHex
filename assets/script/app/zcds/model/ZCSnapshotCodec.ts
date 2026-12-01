@@ -18,6 +18,17 @@ export type ZCSnapshotLoadResult =
     | { ok: true; snapshot: ZCSnapshot }
     | { ok: false; errors: readonly string[] };
 
+/**
+ * 在途弹道的 `startedAt` 允许落后于「当前时间」多远（秒）。
+ *
+ * 2026-11-30 第 61 批：分裂弹按设计案「各带 0.08 秒位移延迟」错峰出发，第 n 道额外弹的
+ * `startedAt = 出手 + n × 0.08`。存档正好落在这段窗口里时，它的 `startedAt` 是**未来时刻** ——
+ * 原来这里钉 `<= elapsedSeconds`，会把这种合法存档判成脏数据（整局读不回来）。
+ * 与 `nextAttackAt` / `nextWaveAt` 一类排程时间同口径：非负 + 一个小上界。
+ * 镭射飞龙两档额外弹 ⇒ 0.16，这里留 0.2 的余量。
+ */
+const PROJECTILE_LAUNCH_HORIZON_SECONDS = 0.2;
+
 /** 存档的校验、version 4 字段迁移和独立拷贝。*/
 function createTypeCounts(): Record<ZCCardType, number> {
     return {
@@ -49,9 +60,7 @@ function oneOf(values: readonly string[], value: unknown): boolean {
 
 export class ZCSnapshotCodec {
     /**
-     * 旧存档曾允许的占领进度上限；只用于读档兼容校验，不再参与玩法判定。
-     * 原在 `systems/ZCCaptureSystem.ts` 导出，但唯一消费方是本 codec ——
-     * 按 §6.2 第 12 条内聚为私有静态。
+     * 读档兼容保留的占领进度上限字段，不参与当前玩法判定。
     */
     private static readonly LEGACY_CAPTURE_MAX_SECONDS = 1;
 
@@ -80,11 +89,7 @@ export class ZCSnapshotCodec {
         });
         const hexes: ZCHexState[] = match.map.hexes.map((config) => {
             const neutralResourceId = resolvedResources.get(config.id) ?? null;
-            //  这里不再按「与主城相邻」预置解锁（2026-10-08）。
-            //   旧逻辑会把贴主城的资源格直接置成 `developed` + `developmentResolved`，
-            //   于是它永远进不了 `ZCGameModel.claimAdjacentNeutralResources` 的自动领取循环
-            //   ⇒ 奖励一次都不发（这正是「翻了没获取」的历史成因之一）。
-            //   现在统一走「相邻自动领取」：初始一律中立未消费，由模型层在状态刷新时结算。
+            // 初始中立资源格保持未消费中立状态，由模型层在状态刷新时统一结算相邻自动领取。
             const homeOwner = homeOwnerById.get(config.id);
             const neighborOwner = homeOwner === undefined ? homeNeighborOwner.get(config.id) : undefined;
             const isHome = homeOwner !== undefined;
@@ -135,6 +140,7 @@ export class ZCSnapshotCodec {
             artifactCharge: 0,
             artifactCooldown: 0,
             enemyFrozenSeconds: 0,
+            artifactPendingAt: [],
             status: 'playing',
             resultReason: '',
             hexes,
@@ -510,7 +516,14 @@ export class ZCSnapshotCodec {
             for (const key of ['x', 'y', 'previousX', 'previousY', 'fromX', 'fromY', 'toX', 'toY', 'velocityX', 'velocityY']) check(Number.isFinite(projectile[key]), `${path}.${key}`);
             check(Number.isFinite(projectile.velocityX) && Number.isFinite(projectile.velocityY) && Number.isFinite(Math.hypot(projectile.velocityX, projectile.velocityY)) && Math.hypot(projectile.velocityX, projectile.velocityY) > 0, `${path}.velocity`);
             for (const key of ['baseDamage', 'damage', 'radius', 'collisionRadius', 'startedAt']) check(nonnegative(projectile[key]), `${path}.${key}`);
-            check(nonnegative(projectile.startedAt) && projectile.startedAt <= data.elapsedSeconds, `${path}.startedAt`);
+            //  🔴 `startedAt` 允许落在**未来**（2026-11-30 第 61 批）：分裂弹按设计案「各带 0.08 秒
+            //  位移延迟」错峰出发，第 2 道额外弹的 `startedAt = 出手 + 0.16`，存档正好落在这 0.16s
+            //  窗口里时它就在未来。原来这里钉的是 `<= elapsedSeconds`，会把合法存档判成脏数据。
+            //  与 `nextAttackAt` / `nextWaveAt` 一类**排程时间**同一口径：非负即可，上界给一个
+            //  小窗口兜住（`ZC_BULLET_SPLIT_DELAY_SECONDS` 两档额外弹 = 0.16，留 0.2 的余量）。
+            check(nonnegative(projectile.startedAt)
+                && projectile.startedAt <= data.elapsedSeconds + PROJECTILE_LAUNCH_HORIZON_SECONDS,
+                `${path}.startedAt`);
             check(nonnegative(projectile.durationSeconds) && projectile.durationSeconds > 0, `${path}.durationSeconds`);
             for (const key of ['canHitAir', 'empowered']) check(typeof projectile[key] === 'boolean', `${path}.${key}`);
             check(optional(projectile.remainingPierces, integer), `${path}.remainingPierces`);
@@ -707,9 +720,17 @@ export class ZCSnapshotCodec {
                 check(optional(entry.effectPrefabPath, (v) => typeof v === 'string'), `${path}.effectPrefabPath`);
             });
         }
+        // 排着队、还没结算的神器（2026-11-27：伤害要等全屏水浪播完才生效）。
+        //  不校验的后果：读档回来这几条要么被当垃圾清掉（白丢一次神器），要么在
+        //  `flushArtifactImpacts` 里读到 `NaN` 永远不触发 —— 两种都不报错。
+        check(optional(data.artifactPendingAt, Array.isArray), 'artifactPendingAt');
+        if (Array.isArray(data.artifactPendingAt)) {
+            data.artifactPendingAt.forEach((at: unknown, index: number) => {
+                check(nonnegative(at), `artifactPendingAt[${index}]`);
+            });
+        }
         // 在途弹道复用战斗事件 ID，恢复时不能与后续表现事件冲突。
-        check(optional(data.nextCombatEventId, (v) => integer(v) && (v as number) > 0), 'nextCombatEventId');
-        for (const id of projectileIds) check(integer(data.nextCombatEventId) && data.nextCombatEventId > id, 'nextCombatEventId');
+        check(optional(data.nextCombatEventId, (v) => integer(v) && (v as number) > 0), 'nextCombatEventId');        for (const id of projectileIds) check(integer(data.nextCombatEventId) && data.nextCombatEventId > id, 'nextCombatEventId');
         if (data.statusEffects !== undefined) errors.push(...ZCStatusSystem.snapshotErrors(data.statusEffects));
         return errors;
     }
@@ -723,6 +744,8 @@ export class ZCSnapshotCodec {
             state.pendingSeconds ??= 0;
             state.projectiles ??= [];
             state.statusEffects ??= { nextUid: 1, units: [] };
+            //  老快照没有这条 ⇒ 空队列（那一击在存档前就已经结算过了）。
+            if (!Array.isArray(state.artifactPendingAt)) state.artifactPendingAt = [];
             this.normalizeOwners(state, config);
             ZCArtifactSystem.normalize(state, config.rules);
             this.normalizePvpTiles(state, config);

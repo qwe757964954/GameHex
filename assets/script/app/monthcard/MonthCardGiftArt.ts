@@ -23,7 +23,7 @@ export const MONTHCARD_ART = {
 } as const;
 
 /** 需要预加载的全部月卡图。 */
-export const MONTHCARD_FRAME_NAMES: readonly string[] = [
+export const MONTHCARD_FRAME_NAMES: readonly string[] = Object.freeze([
     MONTHCARD_ART.panelBg,
     MONTHCARD_ART.bgNormal,
     MONTHCARD_ART.bgRich,
@@ -36,7 +36,7 @@ export const MONTHCARD_FRAME_NAMES: readonly string[] = [
     MONTHCARD_ART.btnClaim,
     MONTHCARD_ART.btnTaken,
     MONTHCARD_ART.redDot,
-];
+]);
 
 /** 卡面资源名。 */
 export function backgroundArtForType(type: number): string {

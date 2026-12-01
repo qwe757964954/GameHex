@@ -128,7 +128,7 @@ export interface IActivityJumpRoute {
  * 这里多登记的几项（9 / 11 / 12 / 13 / 24）都是「老端同名、本端也确实有同名页」的稳妥项，
  * 方便策划改表后直接生效。
  */
-export const ACTIVITY_JUMP_ROUTES: Readonly<Record<number, IActivityJumpRoute>> = {
+export const ACTIVITY_JUMP_ROUTES: Readonly<Record<number, IActivityJumpRoute>> = Object.freeze({
     // 本端 `open.json` 的 `TabRoleMain`（老端「角色主界面」）已经映射成
     // `MainEntranceRoute` → `MainTabHost.switchToRoleMain()` ⇒ 复用同一条路，不另起一套。
     [JUMP_TYPE.HERO]: { label: '角色主界面（领地 tab）', kind: 'switch', target: 'roleMain' },
@@ -150,7 +150,7 @@ export const ACTIVITY_JUMP_ROUTES: Readonly<Record<number, IActivityJumpRoute>> 
     [JUMP_TYPE.BattleToken]: { label: '战令（BattleTokenPage）', kind: 'stack', target: 'battleToken' },
     // 老端 `CtrlActivity.openLayerActivity()` —— 就是本页（每日挑战 = `LayerActivityPage`）。
     [JUMP_TYPE.DAY_CHALLENGE]: { label: '每日挑战（本页）', kind: 'self', target: 'self' },
-};
+});
 
 /** 解析一个 `goto`；未登记 / `0` / 非法值都返回 `null`（**不抛**）。 */
 export function resolveActivityJump(goto: number): IActivityJumpRoute | null {

@@ -6,7 +6,7 @@
  * 模型只放判据与接口，不碰节点、不读配置。
  */
 
-import { easing } from 'cc';
+import { cubicOut, quadOut, sineOut } from '../../../core/math/Easing';
 import { isTerritoryWalletResId } from './TerritoryResourceGain';
 
 // ============================================================
@@ -105,7 +105,7 @@ export function territoryHeroFlightFx(
     const t = elapsed - i * TERRITORY_HERO_FLIGHT_STAGGER;
     if (t < 0 || t >= TERRITORY_HERO_FLIGHT_SECONDS) return null;
     const k = t / TERRITORY_HERO_FLIGHT_SECONDS;
-    const eased = easing.quadOut(k);
+    const eased = quadOut(k);
     return {
         progress: eased,
         arcRatio: TERRITORY_HERO_FLIGHT_ARC_RATIO * (1 - k * 0.35),
@@ -164,7 +164,7 @@ export function territoryHeroBadgeShineFrame(elapsed: number): ITerritoryHeroBad
     const t = elapsed - TERRITORY_HERO_BADGE_GROW_SECONDS;
     if (t < 0) return null;
     const k = Math.min(1, t / TERRITORY_HERO_BADGE_SHINE_SECONDS);
-    return { offset: k, opacity: easing.sineOut(2 * k) };
+    return { offset: k, opacity: sineOut(2 * k) };
 }
 
 /**
@@ -178,7 +178,7 @@ export function territoryHeroBadgeFrame(from: number, elapsed: number): ITerrito
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_HERO_BADGE_TOTAL_SECONDS) return null;
     const start = Number.isFinite(from) ? Math.max(0, Math.min(1, from)) : 0;
     const k = Math.min(1, elapsed / TERRITORY_HERO_BADGE_GROW_SECONDS);
-    const eased = easing.cubicOut(k);
+    const eased = cubicOut(k);
     const fadeStart = TERRITORY_HERO_BADGE_GROW_SECONDS + TERRITORY_HERO_BADGE_HOLD_SECONDS;
     const opacity = elapsed <= fadeStart
         ? 1

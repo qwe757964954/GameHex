@@ -57,6 +57,10 @@ test('拖尾：只给登记过的弹体画，普通弹道一律 null', () => {
         //  顺序同样是目录书写顺序 —— 两条挂在 `ZC_EFFECT_TRAIL_SPECS` 的最末尾。
         CARD_BULLET_PATHS.windCannonBullet,
         CARD_BULLET_PATHS.sailorBullet,
+        //  2026-11-30 第 64 批：同目录新增三张图（榴莲 / 橄榄球 / 篮球），白色拖尾与那七颗同一口径。
+        CARD_BULLET_PATHS.cardBulletDurian,
+        CARD_BULLET_PATHS.cardBulletRugby,
+        CARD_BULLET_PATHS.cardBulletBasket,
     ]);
     //  诅咒菇是整套里唯一一条非白拖尾（用户「紫色三角形的拖尾」）。
     const curse = zcMissileTrailOf(CARD_BULLET_PATHS.cardBulletCurse)!;
@@ -64,7 +68,8 @@ test('拖尾：只给登记过的弹体画，普通弹道一律 null', () => {
     assert.ok(curseBlue > curseRed && curseRed > curseGreen,
         `诅咒菇要紫色，现在是 ${curse.color.join(',')}`);
     for (const key of ['cardBulletPea', 'cardBulletDujuan', 'cardBulletJack',
-        'cardBulletMouth', 'cardBulletPeach', 'cardBulletYulin', 'windCannonBullet'] as const) {
+        'cardBulletMouth', 'cardBulletPeach', 'cardBulletYulin', 'windCannonBullet',
+        'cardBulletDurian', 'cardBulletRugby', 'cardBulletBasket'] as const) {
         assert.deepEqual([...zcMissileTrailOf(CARD_BULLET_PATHS[key])!.color], [255, 255, 255],
             `${key} 要白色拖尾`);
     }

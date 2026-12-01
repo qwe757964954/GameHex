@@ -441,12 +441,14 @@ test('B2 复用的 6 张公共图确实存在（与 friend / login 同源，不�
     }
 });
 
-test('B3 ⚠️ 九宫 3 张：边框必须落在 `.png.meta`，且 `rawW − left − right === 中心格宽`', () => {
+test('B3 ⚠️ 九宫 4 张：边框必须落在 `.png.meta`，且 `rawW − left − right === 中心格宽`', () => {
     // FGUI `scale9grid`（x,y,w,h）= **中间格**矩形 ⇒ border(L,T,R,B) = (x, y, rawW−x−w, rawH−y−h)。
-    // 期望值从 FGUI `package.xml` 的 scale9grid 反推；`rawW/rawH` 同时与 PNG 的 IHDR 对账。
+    // 公共切图期望值从 FGUI `package.xml` 的 scale9grid 反推；行底 v2 是本模块自研整图（四边 16）。
+    // `rawW/rawH` 同时与 PNG 的 IHDR 对账。
     const want: Record<string, { grid: [number, number, number, number]; raw: [number, number] }> = {
-        // frame_Zhikuang06_b / 共用组件里的行底：scale9grid 12,12,292,119 @ 317×142
-        ml_row_bg_read: { grid: [12, 12, 292, 119], raw: [317, 142] },
+        // 行底 v2（未读 / 已读·已领取）：560×108，四边 16
+        ml_row_v2: { grid: [16, 16, 528, 76], raw: [560, 108] },
+        ml_row_v2_read: { grid: [16, 16, 528, 76], raw: [560, 108] },
         // 公用_九宫_分割线01：scale9grid 46,0,16,14 @ 110×14（左右才切，上下不切）
         ml_split_line: { grid: [46, 0, 16, 14], raw: [110, 14] },
         // 公用_九宫_内容底框01：scale9grid 14,13,5,5 @ 30×30

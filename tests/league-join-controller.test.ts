@@ -247,8 +247,7 @@ test('容器控制器按入盟变化输出页面切换事件并过滤重复刷�
     const controller = new LeagueTabController(createControllerContext(), {
         repository: { load: async () => ({ joined }) },
     });
-    EventMgr.instance.on(LeagueTabEvent.Output, (output: LeagueTabOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LeagueTabEvent.Output, (output: LeagueTabOutput) => {
         if (output.kind === 'failed') throw output.error;
         pages.push(output.joined);
     }, outputOwner);

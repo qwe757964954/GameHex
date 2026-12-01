@@ -11,13 +11,13 @@ import {
 import { ZC_EFFECT_SCALE, ZC_EFFECT_STATUS_PREFIX } from './ZCEffectTuning';
 
 /** 爆点特效：普攻爆炸（31 帧）。*/
-export const ZC_BURST_IMPACT_PREFAB_PATH = ZC_EFFECT_PATHS.burstImpact;
+const ZC_BURST_IMPACT_PREFAB_PATH = ZC_EFFECT_PATHS.burstImpact;
 
 /** 爆发 + 自护盾（菌毯爆发）。*/
-export const ZC_BURST_AURA_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.burstAura;
+const ZC_BURST_AURA_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.burstAura;
 
 /** 爆发 + 击退（菌核爆裂）。*/
-export const ZC_BURST_KNOCKBACK_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.burstKnockback;
+const ZC_BURST_KNOCKBACK_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.burstKnockback;
 
 const BURST_BEHAVIOR_KEYS: ReadonlySet<string> = new Set([
     ZC_BURST_AURA_BEHAVIOR_KEY, ZC_BURST_KNOCKBACK_BEHAVIOR_KEY,
@@ -39,10 +39,10 @@ export function burstGuardStatusId(reducePct: number, seconds: number): string {
 }
 
 /** `普攻爆炸` prefab 的屏上宽度（px）。*/
-export const ZC_BURST_IMPACT_PREFAB_SCREEN_WIDTH = ZC_EFFECT_SCALE.burstPrefabScreenWidth;
+const ZC_BURST_IMPACT_PREFAB_SCREEN_WIDTH = ZC_EFFECT_SCALE.burstPrefabScreenWidth;
 
 /** 屏上 px = 逻辑 px × 0.76875。*/
-export const ZC_BURST_SCREEN_PER_LOGIC = ZC_EFFECT_SCALE.screenPxPerLogic;
+const ZC_BURST_SCREEN_PER_LOGIC = ZC_EFFECT_SCALE.screenPxPerLogic;
 
 /**
  * 爆发特效的整体尺寸倍率：让爆炸的屏上直径等于判定直径。

@@ -64,6 +64,8 @@ const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const MAIN_PAGE = 'assets/script/app/main/MainPage.ts';
 const COMPOSITION = 'assets/script/app/bootstrap/main/MainPageComposition.ts';
 const HUD_VIEW = 'assets/script/app/territory/view/TerritoryBattleIntroHud.ts';
+const ARENA_PREFAB = 'assets/resources/ui/main/ArenaRoot.prefab';
+const MAIN_ROOT_PREFAB = 'assets/resources/ui/main/MainRoot.prefab';
 
 /** 读源码并**剥掉注释**：判据里常出现"不用 tween"这种字样，注释命中就是假绿。 */
 function stripped(path: string): string {
@@ -867,7 +869,7 @@ test('★★★谁起演、谁收工：开战请求在途就起、被拒/超时�
     // 起演：按「开战校验」这条请求的文案认（别的请求各有各的文案）。
     // 🔴 唯一的例外是「首次解锁直开」：那一路（`payload.approach`）回包后还要先播
     //    「地块生成 → 推镜 + 提示条」，云留到最后才盖 —— 这里提前盖上去，前两段就全在云后面演。
-    assert.ok(source.includes('payload.text === TERRITORY_TEXTS.busyBattle && payload.approach !== true && this.startBattleIntro()'),
+    assert.ok(source.includes('payload.text === COMMON_TEXTS.territoryBusyBattle && payload.approach !== true && this.startBattleIntro()'),
         '请求在途时要先把云合拢起来，否则"等回包"这一段根本不存在（直开那一路除外，交给前奏）');
     // 被拒 / 资源不足 ⇒ 提示到达时复位（没有"反向过场"，见注释）
     const tip = source.slice(source.indexOf('private onShowTip'), source.indexOf('private onShowRewards'));
@@ -898,18 +900,40 @@ test('★★★跳转之后**不许把主界面弹回来**：预加载还没完�
         '兜底时限必须明显长于散场时长');
 });
 
-test('★★★页面不许自己搭 UI：给 HUD 挂 `UIOpacity` 的活必须在视图层', () => {
+test('★★★给 HUD 的 `UIOpacity` 归 prefab：过场只取不补', () => {
     const source = stripped(PAGE);
     // `tests/territory-page-split.test.ts` 的架构守卫：页面上出现这两个就红。
     for (const banned of ['new Node(', 'addComponent(']) {
         assert.equal(source.includes(banned), false, `页面里出现了 ${banned}（应交给视图层 / prefab）`);
     }
     const hud = readFileSync(HUD_VIEW, 'utf8');
-    assert.ok(hud.includes('node.getComponent(UIOpacity)'), '视图层先复用节点上已有的 UIOpacity');
-    assert.ok(hud.includes('node.addComponent(UIOpacity)'), '没有才补一个');
-    assert.ok(hud.includes('if (handle.added) handle.opacity.destroy()'),
-        '只许删自己加的那个（prefab 自带的删了就是永久半透明）');
+    assert.ok(hud.includes('node.getComponent(UIOpacity)'), '视图层只取节点上已有的 UIOpacity');
+    assert.equal(hud.includes('addComponent(UIOpacity)'), false, '挂载时不许顺手补组件（结构归 prefab）');
+    assert.ok(hud.includes('if (!opacity) return null;'), '节点没有 UIOpacity 就跳过这一件');
     assert.ok(hud.includes('node.setPosition(handle.base)'), '收工必须回到基准位置，不是回 (0,0)');
+    assert.ok(hud.includes('handle.opacity.opacity = 255'), '收工把透明度写回 255');
+});
+
+test('★★★过场点名的 HUD 在 prefab 上都有 UIOpacity（acquire 不会再补）', () => {
+    const nodes: Array<{ name: string; types: string[] }> = [];
+    for (const path of [ARENA_PREFAB, MAIN_ROOT_PREFAB]) {
+        const objects = JSON.parse(readFileSync(path, 'utf8')) as Array<{
+            __type__?: string;
+            _name?: string;
+            _components?: Array<{ __id__: number }>;
+        }>;
+        for (const object of objects) {
+            if (object.__type__ !== 'cc.Node' || !object._name) continue;
+            nodes.push({
+                name: object._name,
+                types: (object._components ?? []).map((ref) => objects[ref.__id__]?.__type__ ?? ''),
+            });
+        }
+    }
+    for (const target of TERRITORY_BATTLE_INTRO_TARGETS) {
+        assert.ok(nodes.some((node) => node.name === target.name && node.types.includes('cc.UIOpacity')),
+            `${target.name} 必须在 prefab 上挂 UIOpacity（过场不再运行时补）`);
+    }
 });
 
 test('★★★从弹窗开战：必须先关弹窗，再演过场（用户 2026-11-02 实测反馈）', () => {
@@ -1110,7 +1134,7 @@ test('★★★跳转发出后要盯「流程切换落定」：没接手就当�
     assert.ok(fail.includes('this.restoreBattleIntroScene(hud)'), '要把主界面还回去');
     assert.ok(fail.includes("this.sendIntent({ kind: 'cancelBattleStart' })"),
         '不复位在途开战态的话「开始战斗」会变成死按钮');
-    assert.ok(fail.includes('FW.showTip(TERRITORY_TEXTS.battleEnterFailed)'), '必须告诉玩家为什么没进去');
+    assert.ok(fail.includes('FW.showTip(COMMON_TEXTS.territoryBattleEnterFailed)'), '必须告诉玩家为什么没进去');
     // HUD 句柄两种时机都要找得到：`in` 段没播完（battleIntro 还在）或已交给 abandon（只剩 leftover）
     assert.ok(fail.indexOf('this.battleIntro?.hud') >= 0 && fail.indexOf('this.battleIntroLeftover?.hud') >= 0,
         '两种时机都要能拿到 HUD 句柄，否则被推出去的底栏永远回不来');

@@ -1,19 +1,8 @@
 /**
- * 《占城大师》skillAttrModifier → 占城 effect 翻译层（ZCModifierMapper）。
+ * skillAttrModifier 到占城 effect 的纯函数翻译层（不依赖 Cocos API）。
  *
- * 依据：skillAttrModifier映射清单_20260918.md（19 个未注册 type 的映射判定）。
- * 职责：把 ZCModifierEngine 输出的 ZCModifierCommand（字符串 type + 自由 data）
- * 翻译成占城强类型 effect（判别联合），供消费方（ZCGameModel 对局启动 / 状态系统）直接消费。
- *
- * 设计约束：
- * - 纯函数：不读表、不碰引擎状态，可单测；中文名 → 单位/卡 id 的解析通过
- * resolvers 注入（占城 pvpCard 的 name 列在运行时由接入方提供）。
- * - 一条命令可产出多条 effect：如「添加主公技」按拍板双落点产出 heroSkill + artifactSkill；
- * 「添加召唤物」产出 addUnit + 召唤物定时消失的 addStatus。
- * - 可忽略项显式落 'ignored'：不静默丢弃，给 reason 可审计。
- * - 已注册的「修改属性 / 替换属性」不经过这里（引擎直接处理），但 classify 覆盖检查仍统计它们。
- *
- * 本文件只依赖 TS 标准库 + ZCModifierEngine 的类型，不依赖 Cocos API。
+ * 将 ZCModifierEngine 输出的指令翻译为强类型判别联合供对局启动与状态系统消费；
+ * 中文名称到单位与卡牌编号的解析由外部注入 resolvers，未识别项显式落为 ignored 以便审计。
 */
 
 import type { ZCModifierCommand } from './ZCModifierEngine';
@@ -23,18 +12,18 @@ import type { ZCModifierCommand } from './ZCModifierEngine';
 
 
 export type ZCMappedEffectKind =
-    | 'statModify'          // 修改属性 / 替换属性 → 属性包（引擎已注册路径，透传）
-    | 'cardToPool'          // 卡牌进卡池 → 初始卡池加卡
-    | 'addUnit'             // 添加兵种 / 武将 / 近卫 / 召唤物 → 单位入卡池/卡组
-    | 'useInitialCard'      // 使用卡牌 → 开局初始卡
-    | 'replaceInitialCard'  // 替换初始卡牌 → 开局卡组替换
-    | 'initialRecruit'      // 开局招募 → 对局启动生成单位
-    | 'deployPosition'      // 修改出兵 → 出生位置（bornType）
-    | 'replaceUnit'         // 修改兵种 → 单位转职/替换
-    | 'setSkill'            // 添加技能 → 覆盖单位普攻/技能
-    | 'heroSkill'           // 添加主公技 → 英雄主动技能（落点一）
-    | 'artifactSkill'       // 添加主公技 → 神器（落点二）
-    | 'addStatus'           // buff 类 → 状态系统 ZCStatusEffect
+    | 'statModify'          // 修改或替换属性：直接由引擎写入属性包
+    | 'cardToPool'          // 卡牌进卡池：加入初始卡池
+    | 'addUnit'             // 添加兵种、武将、近卫或召唤物：单位进入卡池或卡组
+    | 'useInitialCard'      // 使用卡牌：添加开局初始卡
+    | 'replaceInitialCard'  // 替换初始卡牌：替换开局卡组内容
+    | 'initialRecruit'      // 开局招募：对局启动时生成单位
+    | 'deployPosition'      // 修改出兵：设置出生位置 bornType
+    | 'replaceUnit'         // 修改兵种：执行单位转职或替换
+    | 'setSkill'            // 添加技能：覆盖单位普攻或技能
+    | 'heroSkill'           // 添加主公技：生成英雄主动技能
+    | 'artifactSkill'       // 添加主公技：生成神器技能
+    | 'addStatus'           // 状态类效果：交由状态系统 ZCStatusEffect 处理
     | 'ignored';            // 可忽略（塔防遗留 / 表现层 / 脏数据 / 数值在别行）
 
 export interface ZCMappedEffectBase {
@@ -52,9 +41,9 @@ export type ZCMappedEffect =
           /** 占城单位 id（= pvpCard 卡行的 `unitId`）；resolvers 无法解析时为 undefined。*/
           unitId?: string;
           unitName?: string;
-          /** 招募数量（旧表「招募」键）。*/
+          /** 招募数量（对应配置表招募字段）。*/
           count?: number;
-          /** 旧表「技能」id 列表（30011 等，供接入方挂 ZCAttackProfile 用）。*/
+          /** 技能编号列表，供接入方挂载 ZCAttackProfile 使用。*/
           skillIds?: readonly number[];
       })
     | (ZCMappedEffectBase & { kind: 'useInitialCard'; cardName: string })
@@ -75,18 +64,18 @@ export type ZCMappedEffect =
     | (ZCMappedEffectBase & { kind: 'ignored'; reason: string });
 
 
-// 解析器注入（中文名 → 占城 id）
+// 名称解析器注入（中文名称映射占城编号）
 
 
 export interface ZCModifierResolvers {
-    /** 中文兵种/单位名 → pvpCard 的 `unitId`（如 '冰法师' → '68011'）；返回 undefined 表示未解析。*/
+    /** 中文兵种或单位名映射 pvpCard 的 unitId；未命中返回 undefined。*/
     unitIdByName?: (name: string) => string | undefined;
-    /** 中文卡名 → pvpCard.id；返回 undefined 表示未解析。*/
+    /** 中文卡名映射 pvpCard.id；未命中返回 undefined。*/
     cardIdByName?: (name: string) => string | undefined;
 }
 
 
-// data 解析辅助（旧表 data 是宽松 Record<string, unknown>）
+// 配置数据字段读取辅助函数
 
 
 function asString(value: unknown, key: string): string | undefined {
@@ -119,10 +108,10 @@ function base<K extends ZCMappedEffectKind>(cmd: ZCModifierCommand, kind: K): ZC
 
 
 /**
- * 把一条 command 翻译成 0..n 条占城 effect。
+ * 将单条修正指令翻译为 0 到多条占城 effect。
  *
- * @param cmd ZCModifierEngine 输出的命令（type 未注册 → commands；已注册 type 不会走到这）。
- * @param resolvers 中文名 → 占城 id 的解析器（可缺省；缺省时 unitId/cardId 为 undefined，由接入方补）。
+ * @param cmd ZCModifierEngine 输出的指令
+ * @param resolvers 中文名称映射编号的解析器，缺省时对应编号留为 undefined
 */
 export function mapModifierCommand(
     cmd: ZCModifierCommand,

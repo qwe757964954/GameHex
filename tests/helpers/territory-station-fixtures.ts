@@ -20,7 +20,6 @@ import * as TerritoryLevelBubble from '../../assets/script/app/territory/model/T
 import * as TerritoryConditionBadge from '../../assets/script/app/territory/model/TerritoryConditionBadge';
 import * as TerritorySilverChestOpen from '../../assets/script/app/territory/model/TerritorySilverChestOpen';
 import * as TerritoryUiEvents from '../../assets/script/app/territory/application/TerritoryEvents';
-import * as TerritoryViewEvents from '../../assets/script/app/territory/view/TerritoryEvents';
 
 type Listener = { readonly callback: (...args: unknown[]) => void; readonly target: unknown };
 
@@ -242,6 +241,7 @@ export interface StationView {
     chestBubbleButton: FakeButton;
     chestBubbleIconSprite: FakeSprite;
     chestBubbleLabel: FakeLabel;
+    onLoad(): void;
     initialize(layers: StationLayers, clickable?: boolean): void;
     setMapPosition(x: number, y: number, z?: number): void;
     render(content: StationRenderContent): void;
@@ -349,11 +349,6 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
             // 「章节入口」那条 UI 事件（2026-11-03）：给**真模块** —— 用例要按真常量断言
             // `emit` 出去的字符串，桩里抄一份就会"改了一边两边都绿"。
             if (id === '../application/TerritoryEvents') return TerritoryUiEvents;
-            // 事件契约：给**真模块**（纯常量、零依赖）。
-            // ⚠️ 原来这里手抄了一份常量表，抄的还停在 `STATION_CLICK` 那一代 ——
-            //    真视图发 `STATION_TAP` 时桩里没有这个键 ⇒ `emit(undefined)`，
-            //    用例看到的是「发了事件」但名字是空，等于把这层验收放空了。
-            if (id === './TerritoryEvents') return TerritoryViewEvents;
             //  事件统一走 `EventMgr` 全局中控：`emit` 记进 `stationEmitLog`，用例据此断言「点了发事件」。
             if (id.includes('event/EventMgr')) {
                 return { EventMgr: { instance: {
@@ -535,6 +530,7 @@ export function makeStationView(): {    view: StationView;
         badge: new FakeNode('StationBadgeLayer'),
         hit: new FakeNode('StationHitLayer'),
     };
+    view.onLoad();
     view.initialize(layers);
     return { view, root, icon, caption, text, badge, iconSprite, captionSprite, captionLabel, badgeLabel, layers };
 }

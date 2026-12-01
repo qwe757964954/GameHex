@@ -100,9 +100,14 @@ const MAGES: readonly IMageAttack[] = [
         before: { x: 0.666667, y: 0.666667 }, after: { x: 0.466667, y: 0.466667 },
     },
     {
+        // 2026-11-30 第 65 批：用户「篮球少年的普通攻击特效更换成 篮球 / 子弹移动中带白色拖尾 /
+        // 篮球自身的 Z 轴持续旋转 1 秒转 2 圈」⇒ 弹体换成「卡牌常用子弹物件/篮球」。
+        // 尺寸由 `tools/build_card_bullet_fx.py` 按整批口径烘焙（等效直径 33.6 屏上 px ⇒
+        // body `_lscale 0.256`），旧的「改成 0.5×70%」两段式不再适用，走 `rebaked`。
+        // 这条现在守的是「换了弹体之后，缩放仍是生成器烘焙值、没人手改过 prefab」。
         unitId: 68030, name: '篮球天才', skillId: 30702,
-        prefab: 'units/projectiles/篮球少年_普攻/篮球少年_普攻',
-        before: { x: 0.5, y: 0.5 }, after: { x: 0.35, y: 0.35 },
+        prefab: 'units/projectiles/卡牌常用子弹物件/篮球',
+        before: { x: 0.256, y: 0.256 }, after: { x: 0.256, y: 0.256 }, rebaked: true,
     },
     {
         unitId: 68034, name: '魔术师', skillId: 30710,
@@ -298,7 +303,10 @@ test('⑦ 结构：每个 prefab 的尺寸节点唯一、落盘是干净 LF', ()
         // 数值全对但文件全脏，这是本项目踩过的坑。
         assert.ok(!readText(prefabFile(mage.prefab)).includes('\r'), `${mage.prefab} 混进了 CRLF`);
         const scale = spriteNodeScale(mage.prefab);
-        assert.ok(scale.name === 'offset' || scale.name.includes(mage.prefab.split('/').pop()!),
-            `${mage.name} 的尺寸节点叫 ${scale.name}，既不是 offset 也不像根节点，确认一下是不是找错了`);
+        //  三种合法的「尺寸节点」写法：`offset`（冰法师那批的中间层）、`body`
+        //  （`tools/build_card_bullet_fx.py` 生成的那批：缩放 + 抖动 + 自转都挂它，2026-11-30
+        //  第 65 批篮球天才换弹体后这条名单里第一次出现）、或与 prefab 同名的根节点。
+        assert.ok(scale.name === 'offset' || scale.name === 'body' || scale.name.includes(mage.prefab.split('/').pop()!),
+            `${mage.name} 的尺寸节点叫 ${scale.name}，既不是 offset / body 也不像根节点，确认一下是不是找错了`);
     }
 });

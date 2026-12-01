@@ -4,7 +4,7 @@ import { ZCDC_LOG_SKILL_ANNOUNCE, ZCDC_LOG_SKILL_CAST } from './ZCDCLogSwitch';
 // （没有 generalStar 行，客户端只在有星级行时才往 heroLevel 传值）。
 // 2026-11-25 排查「看不到角色技能」：名单**置空 = 全量**，所有卡的车道日志都打；
 // 定位完把关心的卡填回（如 ['68025']）即恢复「只打那几张」。
-export const ZC_SKILL_CAST_WATCH_UNITS: readonly string[] = [];
+export const ZC_SKILL_CAST_WATCH_UNITS: readonly string[] = Object.freeze([]);
 
 export function zcSkillCastWatched(unitId: string | number | null | undefined): boolean {
     if (!ZCDC_LOG_SKILL_CAST || unitId == null) return false;

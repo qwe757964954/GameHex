@@ -108,12 +108,12 @@ export interface IActivityServerState {
 }
 
 /** 服务器上没这个活动实例 / 缓存还是空的时候的兜底。 */
-export const EMPTY_ACTIVITY_STATE: IActivityServerState = {
+export const EMPTY_ACTIVITY_STATE: IActivityServerState = Object.freeze({
     instanceId: 0,
     tasks: new Map<number, IActivityTaskState>(),
     claimedBoxes: [],
     coin: 0,
-};
+});
 
 /** 任务行的按钮三态（多一个 `undone`：既没完成也不知道往哪跳）。 */
 export type ActivityTaskPhase = 'goto' | 'claimable' | 'taken' | 'undone';

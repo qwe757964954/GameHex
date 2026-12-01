@@ -14,6 +14,14 @@ test('pooled server row resets its frame, mark, status text and dot for each ser
         if (name === 'cc') return { _decorator: { ccclass: () => (v: unknown) => v, property: () => () => {} },
             Color, Component: class {}, Sprite: class {}, SpriteFrame: class {}, Node: class {}, Label: class {}, Button: class {} };
         if (name === './LoginProtocol') return { ServerStatus };
+        if (name === './LoginTheme') return {
+            LOGIN_THEME_COLORS: {
+                serverNormal: new Color(132, 220, 67, 255),
+                serverMaintenance: new Color(145, 145, 145, 255),
+                serverFull: new Color(242, 90, 80, 255),
+                serverNew: new Color(248, 205, 78, 255),
+            },
+        };
         return {};
     } });
     const row = new exports.ServerSelectItem();

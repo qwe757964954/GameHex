@@ -5,7 +5,7 @@ import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletFlyArcPx, zcBulletFlySecondsFor, zcBulletRainFieldsAt,
     zcBulletRainImpactAt, zcBulletRainStyleOf,
-} from '../ZCProjectileDropStyle';
+} from '../ZCProjectileDropCurve';
 import type { IZCModelServices } from './ZCModelServices';
 
 /** 判定形状只关心这几列，抽出签名好测。*/
@@ -59,11 +59,7 @@ export interface IZCGroundZoneContext extends Pick<IZCModelServices, 'unitPositi
     applyStatus(unit: ZCUnitState, id: string, options: ZCStatusApplyOptions): void;
     exportStatusEffects(): ZCStatusSystemSnapshot | undefined;
     /**
-     * 概率掷骰（0~1，2026-11-11 磁电菇「五雷轰顶」的 30% 麻痹）。
-     *
-     * 必须用对局种子随机（`services.random`），不能用 `Math.random` —— 否则回放/快照
-     * 重算会在同一拍给出不同的控制结果。声明成可选：只跑区域结算的轻量上下文
-     * （单测 / 工具）不掷骰，缺省按「没中」处理。
+     * 确定性概率掷骰（0 到 1，用于麻痹等概率判定），缺省上下文按未命中处理。
     */
     random?(): number;
     /**
@@ -73,21 +69,14 @@ export interface IZCGroundZoneContext extends Pick<IZCModelServices, 'unitPositi
     */
     lifestealFromHit?(sourceUnitId: number, hitText: ZCFloatText | null): void;
     /**
-     * 按 `unit.id` 取单位（2026-11-07 鹿神守护的两段式移动：接近阶段要追着目标走）。
-     *
-     * 声明成可选：只跑区域结算的轻量上下文（单测 / 工具）不必凑一个单位索引。
-     * 缺了的表现是「追不到目标 ⇒ 就地转冲刺」，不会抛，也不会把区域卡在接近段。
+     * 按单位编号查询目标位置（用于两段式追踪移动）；缺省上下文直接原地转入冲刺阶段。
     */
     unitById?(id: number): ZCUnitState | undefined;
     /**
-     * 强制位移（世界 px 的增量，2026-11-18 第 17 批 102004 飓风的牵引）。
-     *
-     * 与 `ZCStatusResolutionSystem` 的那个同名成员是同一条通道（`ZCGameModel.displaceUnit`：
-     * 落在不可走格上会减半重试、成功后清掉 `targetHexId` 让单位重新寻路）。
-     * 可选：轻量上下文不给 ⇒ 牵引整段不执行。
+     * 强制位移回调（世界像素增量，用于飓风牵引），与状态系统共用模型位移通道；缺省不执行牵引。
     */
     displaceUnit?(unit: ZCUnitState, dx: number, dy: number): void;
-    /** 表值 → 世界坐标的换算（牵引最小距离 `20 × scale` 要用）。缺省按 1 处理。*/
+    /** 表值到世界坐标的缩放比例（用于牵引最小距离换算），缺省按 1 处理。*/
     combatDistanceScale?: number;
 }
 
@@ -97,43 +86,23 @@ export interface IZCGroundZoneContext extends Pick<IZCModelServices, 'unitPositi
 */
 const ZONE_APPROACH_ANIMATION = 'move';
 /**
- * 快档（提速扑击）播的骨架动画名（同上）。
- *
- * 2026-11-27 由 `'attack'` 改成 `'move'`：用户口径「小鹿缓动 70px（播放 move 动画）
- * --- 快速移动 150px（**播放 move 动画**，伴随火法师火船效果）」，两档都是走路，
- * 区别只在速度与身上有没有火船。原来的 `attack` 是「停下来挥一下」的原地动作，
- * 配在冲刺段上看起来像卡住。
- *
- * 只有配了 `zoneApproachSpeed` 的车道会进 `advanceChase`（`isApproaching` 的门槛），
- * 当前全表只有 `103405 鹿神守护` 一条，所以这个常量事实上是鹿专用的；
- * 别的移动区域（暴风 / 飓风）走的是 `zoneMoveSpeed` 直飞，一次都不会读到它。
+ * 追踪快档阶段的骨架动画名（move），与慢档接近阶段共用移动动画；
+ * 仅配置了 zoneApproachSpeed 的技能轨道会进入该追击分支。
 */
 const ZONE_SPRINT_ANIMATION = 'move';
 
 /**
- * 换目标时的搜索半径（世界 px，2026-11-12 鹿神守护改追踪弹）。
- *
- * 只在「原目标阵亡 / 丢失」那几帧用一次，结果按 `(格, 半径)` 缓存（`unitsInRadius` 自己缓存），
- * 所以这里可以给得宽松些：600 世界 px = 2000 表值 px ≈ 4.4 个格高，够跨过整条战线。
- * 与 `sprintRange` 取大值 —— 快档转段距离本来就更远时不能被换目标半径卡住。
+ * 追踪弹原目标失效后的重索敌半径（世界像素），实际取该值与 sprintRange 的较大者。
 */
 const ZONE_RETARGET_RANGE = 600;
 
 /**
- * 朝向滞回的余弦死区（2026-11-27 第 60 批）。
- *
- * 与卡牌角色同一个数（`ZCUnitView.FACING_HYSTERESIS_COS`）：只翻左右、不转身。
- * 为什么必须滞回：追击方向在正上 / 正下附近时 `vx` 会在 0 左右抖，
- * 不设死区就是「每帧左右抽搐」—— 静止时停在哪个朝向也不该由浮点误差决定。
+ * 朝向翻转滞回余弦死区（与单位视图保持一致），避免正上或正下方向移动时左右频繁抖动。
 */
 const ZONE_FACING_HYSTERESIS_COS = 0.15;
 
 /**
- * 游走每一段转过的角度（弧度，2026-11-20 S 型口径）。
- *
- * 60° / 段：配合 `wanderTurnSeconds`（配表 1 秒）就是 60°/秒 的转向率，一左一右走成蛇形。
- * 取值口径：太小（< 20°）看着还是直线，太大（> 90°）会绕成圈、走不出位移。
- * 与「固定直线」的区别就在这里 —— 老实现是每段**整段重掷**随机角，画出来是折线。
+ * 随机游走每段转向角度（弧度，约 60 度），配合转向周期与正负翻转形成蛇形路径。
 */
 const ZC_ZONE_WANDER_SWING_RADIANS = Math.PI / 3;
 
@@ -173,8 +142,7 @@ export class ZCGroundZoneSystem {
             this.followCaster(zone, context);
             // 牵引：在圆心位置确定后计算对周围敌人的牵引位移。
             this.pullEnemies(zone, dt, context);
-            // 朝向（2026-11-27 第 60 批）：位移定好之后再把「往左还是往右」算出来，
-            // 下一句 `syncHoldVisual` 会把它透给持有事件 ⇒ 视图只翻左右、不转身。
+            // 根据本帧位移方向更新左右朝向标记，由 syncHoldVisual 透传给表现层。
             this.updateFacing(zone);
             // 整段持有视觉：将持续事件同步至新坐标。
             this.syncHoldVisual(state, zone);
@@ -205,22 +173,14 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 投掷段读秒（2026-11-18 第 17 批 101704；2026-11-19 加「落地换挡」）：飞满就把速度清零，
-     * 原地转成「停留」，并把飞行段的持有表现换成常驻那一份（见下面的 `flightVisualPath`）。
-     *
-     * 归零 `moveVelocityX/Y` 而不是留一个标记位让 tick 每次都判 —— 位移那一段是
-     * 「有速度就推」，清了才是真的停住，也不会在落地后继续每帧算一次乘法。
-     * 缺省（`flightSeconds` 未定义 / 已是 0）⇒ 整段不执行，存量区域一次都不碰。
+     * 推进投掷段读秒：飞满时长后清零移动速度并切换为地面常驻陷阱表现；
+     * flightSeconds 缺省或为 0 时不执行。
      */
     private static settleFlight(state: IZCGroundZoneStepState, zone: ZCGroundZoneState, dt: number): void {
         const left = zone.flightSeconds;
         if (left === undefined || !(left > 0)) return;
         const next = left - dt;
-        //  ── 抛掷弧线（2026-11-20 用户口径「蘑菇爆炸要有弧线飞行落地的过程」）──
-        //  位移本身仍是直线（判定 / 触碰都按地面坐标算），弧线只加在**表现**的竖直抬升上：
-        //  把 `visualLiftPx` 按抛物线 `4h·p·(1-p)` 每帧刷一次 —— 起飞和落地都是 0、
-        //  正中间最高，看起来就是「丢出去、落下来」。
-        //  不能直接改 `zone.y`：那是世界坐标，改了接触判定和牵引就全歪了。
+        // 抛掷弧线抬升：逻辑位移保持地面直线，表现层的竖直抬升按抛物线 4h 乘以 p 乘以 (1 减 p) 计算。
         const arc = Math.max(0, zone.flightArcPx ?? 0);
         const total = Math.max(1e-6, zone.flightTotalSeconds ?? 0);
         if (arc > 0) {
@@ -236,13 +196,9 @@ export class ZCGroundZoneSystem {
         zone.moveVelocityY = 0;
         //  落地把抬升清掉：留着的话常驻陷阱会飘在半空。
         if (arc > 0) zone.visualLiftPx = undefined;
-        //  飞行段的朝向也要清（2026-11-26 第 57 批）：那是「子弹头朝飞的方向」，
-        //  留着会让落地后的常驻陷阱图歪着躺在地上。
+        // 投掷落地后清除飞行朝向角，避免常驻陷阱保持倾斜角度。
         zone.angleDegrees = undefined;
-        //  落地换挡（2026-11-19 蘑菇爆炸 101704）：飞行段播的是「生成」，落地要换成常驻的
-        //  「陷阱」。做法是把飞行段那条持有事件**就地摘掉**（`durationSeconds` 压到「已活时长」，
-        //  下一拍就到了），再清掉 `visualEventId` —— 紧接着这一帧的 `syncHoldVisual` 会按
-        //  `effectPrefabPath` 在新的落点重建一条。视图侧不需要任何「换图」逻辑。
+        // 落地切换表现：立即结束飞行段持有事件并清除编号，使同帧 syncHoldVisual 按常驻路径重建。
         if (zone.flightVisualPath === undefined && zone.visualEventId === undefined) return;
         const live = zone.visualEventId === undefined
             ? undefined : state.combatEvents.find((event) => event.id === zone.visualEventId);
@@ -254,10 +210,9 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 追踪推进：两档速度的追踪弹。慢档出生用 approachSpeed + move 动画，不结算；
-     * 距目标 ≤ sprintRange 切快档 sprintSpeed + attack 动画，每 waveInterval 结算一波。
-     * 每帧重算方向，目标走位不会让弹道飞到空地。
-     * 返回 true = 位移已由本方法推进，调用方不要再按 moveVelocity 推第二遍。
+     * 推进两段式追踪弹移动与结算：
+     * 慢档以 approachSpeed 追击且不结算，进入 sprintRange 后切快档并按波次结算。
+     * 返回 true 表示位移已在本方法内推进。
     */
     private static advanceChase(
         zone: ZCGroundZoneState,
@@ -267,11 +222,9 @@ export class ZCGroundZoneSystem {
     ): boolean {
         const slowSpeed = Math.max(0, zone.approachSpeed ?? 0);
         if (!(slowSpeed > 0)) return false;
-        //  赶路段已耗时（2026-11-20 102004 飓风）：落地时按「总时长含赶路」从剩余寿命里扣，
-        //  见 `releaseToWander`。只累计真在追的帧 ⇒ 中途没追就不该算它。
+        // 累计接近阶段实际追击耗时，供落地交还游走时从总寿命中扣除。
         zone.approachSeconds = (zone.approachSeconds ?? 0) + dt;
-        //  兜底：赶路已经耗尽整段寿命 ⇒ 当场落地（扣完就散场）。不设这道闸的话，
-        //  「目标一直在跑、追不上」会让这片风永远在飞、永远不读秒 —— 一片不散场也不打人的风。
+        // 若接近阶段已耗尽全部寿命则直接落地，避免无止境追击无法结束。
         if (zone.arriveWander === true && zone.approachSeconds >= zone.remainingSeconds) {
             this.releaseToWander(zone, now);
             return false;
@@ -286,8 +239,7 @@ export class ZCGroundZoneSystem {
             target = this.nearestChaseTarget(zone, context);
             zone.approachTargetId = target ? target.id : undefined;
         }
-        //  最后已知落点（2026-11-20 第 31 批）：目标活着的每一帧刷一次。目标全丢之后
-        //  就靠它继续飞 —— 用户口径「没有目标继续往旧的目标坐标移动，不会静止」。
+        // 记录目标最后已知坐标，目标丢失后继续朝该坐标飞行。
         if (target) {
             const known = context.unitPosition(target);
             zone.chaseGoalX = known.x;
@@ -299,22 +251,17 @@ export class ZCGroundZoneSystem {
         zone.visualAnimation = fast ? ZONE_SPRINT_ANIMATION : ZONE_APPROACH_ANIMATION;
 
         if (!target) {
-            //  ── 没有可追的活目标（2026-11-20 第 31 批）──
-            //  口径：「锁定目标 → 移动 → 目标丢失 → 切换目标 → 没有目标继续往**旧的目标坐标**
-            //  移动，不会静止」。换目标已由上面的 `nearestChaseTarget` 做过；这里负责最后一段：
-            //  先朝 `chaseGoalX/Y`（最后已知坐标）飞，飞到了才按车道收尾。
+            // 无可追击的活目标时，先飞向最后已知坐标 chaseGoalX/Y，抵达后再按技能逻辑收尾。
             const goalX = zone.chaseGoalX;
             const goalY = zone.chaseGoalY;
-            //  🔴 速度必须有兜底：飓风的投送段只配了 `approachSpeed`、没有 `sprintSpeed`，
-            //  老代码在这里取 `sprintSpeed ?? 0` ⇒ 整片风定在原地「不会动」。
+            // 仅配置了接近速度的投送段需回落 approachSpeed，避免速度取 0 原地停滞。
             const chaseSpeed = Math.max(0, zone.sprintSpeed ?? 0) || slowSpeed;
             const goalDx = goalX === undefined ? 0 : goalX - zone.x;
             const goalDy = goalY === undefined ? 0 : goalY - zone.y;
             const goalDistance = Math.hypot(goalDx, goalDy);
             if (goalX !== undefined && goalY !== undefined
                 && goalDistance > Math.max(0, zone.sprintRange ?? 0)) {
-                //  还在飞往旧坐标：位移归追踪段。带 `arriveWander` 的车道（飓风）此时**不**提速、
-                //  也不读秒 —— 它还在路上，读秒会把「含赶路共 N 秒」的账提前花掉。
+                // 仍在飞往最后已知坐标期间保持追踪态，对 arriveWander 区域不提前提速或读秒。
                 if (zone.arriveWander !== true && !fast) {
                     fast = true;
                     this.enterSprint(zone, now);
@@ -329,8 +276,7 @@ export class ZCGroundZoneSystem {
                 zone.y += ny * step;
                 return true;
             }
-            //  到点交还（2026-11-20 102004 飓风）：目标半路死光不该让风定在半空 ——
-            //  交给随机游走，落地照样打完剩下的波次。
+            // 抵达最后已知坐标后交还随机游走，继续结算剩余波次。
             if (zone.arriveWander === true) {
                 this.releaseToWander(zone, now);
                 return false;
@@ -420,17 +366,8 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 按本帧的移动方向更新「朝左 / 朝右」（2026-11-27 第 60 批，用户口径
-     * 「小鹿的移动要面朝目标方向，和卡牌角色移动朝向机制一致」）。
-     *
-     * 口径刻意与 `ZCUnitView` 一模一样：**只翻左右、不转身**。
-     *  - 素材正前方是 +X（用户给的示意：小鹿站姿朝右、红箭头朝右）；
-     *  - `cos < -0.15` ⇒ 朝左，`cos > 0.15` ⇒ 朝右，中间这段**保持上一帧**
-     *    （滞回死区，和角色同一个 0.15；否则在正上 / 正下附近会每帧抽搐）；
-     *  - 速度为 0（已停在目标身上 / 还没起步）⇒ 一次都不改，保持最后朝向。
-     *
-     * 🔴 不写 `angleDegrees`：那是**旋转**，小鹿往正上方走时会把整只鹿转成横躺。
-     *    两件事在视图侧是两条独立通道（`setRotationFromEuler` vs `scaleX` 的符号）。
+     * 根据本帧移动方向更新左右镜像朝向（正前方为正 X，采用 0.15 余弦滞回死区）。
+     * 速度为 0 时保持当前朝向，不修改角度旋转属性。
     */
     private static updateFacing(zone: ZCGroundZoneState): void {
         const vx = zone.moveVelocityX ?? 0;
@@ -443,11 +380,7 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 切入快档：开始读秒 + 第一波立刻结算。
-     *
-     * `nextWaveAt` 必须重置成 now：慢档一个波次都没结算，它可能停在出生那一刻，
-     * 重置之前那个 `while (now >= nextWaveAt)` 会在切换的这一帧把攒下的波次一口气全打出来。
-     * 速度 / 方向由 `advanceChase` 每帧写，这里不碰 —— 追踪弹换目标后方向要跟着变。
+     * 切入快档结算阶段：重置 nextWaveAt 为当前时刻，防止切换首帧把慢档期间未结算的波次一次性打出。
     */
     private static enterSprint(zone: ZCGroundZoneState, now: number): void {
         zone.sprinting = true;
@@ -455,22 +388,9 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 到点下车：把移动权从追踪交回随机游走（2026-11-20 第 28 批 102004 飓风）。
-     *
-     * 四件事缺一不可：
-     *  1. **按已耗时扣寿命**（`approachSeconds`）：赶路期不读秒，而口径是「总共活 N 秒
-     *     （含赶路）」⇒ 这段账只能在这里一次结清。同时按剩余时间**重算 `wavesLeft`** ——
-     *     它是照整段 N 秒算的，不重算就会把 12 波塞进剩下的几秒里（落地后每 0.17 秒打一下）。
-     *  2. 清 `approachSpeed` —— 它同时是 `advanceChase` 的入口判据（> 0 就恒接管位移）
-     *     和 `isApproaching` 的判据（> 0 且未提速就**不读秒**）。不清就是「飞到目标后原地
-     *     定住、剩余寿命一直不减、一波都不结算」—— 画面上一片永不消散也不打人的风。
-     *  3. 走一次 `enterSprint` —— 它把 `nextWaveAt` 重置到此刻。赶路期攒着的 `nextWaveAt`
-     *     还停在施法那一刻，不重置的话落地第一帧 `while (now >= nextWaveAt)` 会把
-     *     赶路期间「本该打、但没打」的波次一口气全打出来。
-     *  4. 清 `sprintSpeed` 与旧速度 —— 交还给 `advanceWander` 之前别留下一帧的旧方向位移。
-     *
-     * `sprinting` 保持真（阶段标记「已经到过点了」）：它已经写进快照，读档回来不能又变成
-     * 「还在赶路」；`advanceChase` 下一帧因为 `approachSpeed` 已清而直接返回 false。
+     * 到点后将移动权从追踪阶段交还随机游走：
+     * 扣除接近阶段已耗寿命并按剩余寿命重算波次数、清空接近与冲刺速度、重置下一波计时。
+     * sprinting 保持为 true，确保快照恢复后不会退回接近阶段。
     */
     private static releaseToWander(zone: ZCGroundZoneState, now: number): void {
         const travelled = Math.max(0, zone.approachSeconds ?? 0);
@@ -517,24 +437,16 @@ export class ZCGroundZoneSystem {
 
     /** 随机游走：定期更新朝向写入 moveVelocityX/Y。*/
     /**
-     * 随机游走：把当前朝向写回 `moveVelocity`，位移由调用方统一推进。
-     *
-     * 🔴 S 型（2026-11-20 用户口径「飓风类技能的移动要类似 S 型的行走方式，不要固定的直线」）：
-     * 老实现每 `wanderTurnSeconds` 把角度**整段重掷**成 `random × 2π` —— 那是折线，甚至可能
-     * 原地掉头。现在改成**连续转向 + 按段翻号**：每帧按固定角速度累加，每 `wanderTurnSeconds`
-     * 把角速度取反 ⇒ 一左一右，走出来就是蛇形（S）。起点方向仍由对局种子决定，可重演。
-     *
-     * 配了 `wanderSpeed = 0` 的区域（明确标识不能移动的飓风）在第一行就返回，一步都不挪。
-     *
-     * 首帧只定方向、不积分旋转：初始朝向就是 `random × 2π` 那一格，行为与改动前逐字一致
-     * （存量用例按角度断言过这一拍）。
+     * 推进随机游走朝向并写回 moveVelocity：
+     * 连续积分转向角并在每个转向周期翻转角速度方向，形成蛇形路径；
+     * wanderSpeed 为 0 的静止区域直接跳过，首帧仅确定初始种子方向不旋转。
     */
     private static advanceWander(zone: ZCGroundZoneState, now: number,
         context: IZCGroundZoneContext, dt: number): void {
         const speed = Math.max(0, zone.wanderSpeed ?? 0);
         if (!(speed > 0)) return;
         const turnSeconds = Math.max(0.05, zone.wanderTurnSeconds ?? 1);
-        //  首帧：定一个种子方向，这一段先不转（保持「第一拍方向 = random × 2π」）。
+        // 首帧确定初始随机朝向，本帧暂不叠加角速度。
         if (zone.wanderAngleRadians === undefined) {
             const rnd = context.random ? context.random() : 0;
             zone.wanderAngleRadians = rnd * Math.PI * 2;
@@ -544,7 +456,7 @@ export class ZCGroundZoneSystem {
             zone.moveVelocityY = Math.sin(zone.wanderAngleRadians) * speed;
             return;
         }
-        //  到点翻号：同一个角速度只换方向，幅值不变 ⇒ 左右对称的 S。
+        // 到达转向周期时翻转角速度符号，形成左右对称摆动。
         let rate = zone.wanderTurnRate;
         if (rate === undefined) {
             rate = ZC_ZONE_WANDER_SWING_RADIANS / turnSeconds;
@@ -582,16 +494,11 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 把「整段持有」的表现事件搬到区域当前位置（2026-11-07 鹿神守护）。
-     *
-     * 事件在区域的第一拍建出来，`durationSeconds` 直接取区域当时的剩余寿命 ——
-     * 两边之后按同一个 dt 往回收，所以到点必然同拍消失，不需要在 tick 里再对时。
-     * 早期退化（事件被外部裁掉 / 快照还原后 id 失效）直接重建一条，不抛。
+     * 同步区域整段持有表现事件的位置、缩放、染色与朝向；
+     * 若事件被外部移除或快照恢复后失效则自动重建。
     */
     private static syncHoldVisual(state: IZCGroundZoneStepState, zone: ZCGroundZoneState): void {
-        //  飞行段与落地段是两段美术（2026-11-19 蘑菇爆炸 101704）：空中播「生成」，
-        //  落地播常驻的 `effectPrefabPath`。`settleFlight` 落地那一拍会清掉 `flightVisualPath`
-        //  并作废旧事件，于是下一句就自动按落地路径重建一条 —— 这里只要挑对路径即可。
+        // 飞行段优先使用 flightVisualPath，落地清空该字段后自动切换为常驻 effectPrefabPath。
         const flying = (zone.flightSeconds ?? 0) > 0.0001;
         const holdPath = (flying ? (zone.flightVisualPath ?? zone.effectPrefabPath) : zone.effectPrefabPath);
         if (!zone.holdVisual || !holdPath) return;
@@ -603,8 +510,7 @@ export class ZCGroundZoneSystem {
                 live.fromY = zone.y; live.toY = zone.y;
                 //  朝向与抬升也跟着区域走：区域本身不转向，但快照还原 / 事件重建之后必须一致。
                 live.angleDegrees = zone.angleDegrees;
-                //  左右镜像（2026-11-27 第 60 批）：每帧刷新 —— 追到目标转向之后要立刻翻过来。
-                //  `undefined` = 不翻，视图只认 `true`。
+                // 每帧同步左右镜像状态，undefined 表示不翻转。
                 live.flipX = zone.facingLeft;
                 live.visualLiftPx = zone.visualLiftPx;
                 //  接近段可能走好几秒，而事件出生时的时长只有「冲刺 durationSeconds」——
@@ -616,18 +522,14 @@ export class ZCGroundZoneSystem {
                 );
                 //  阶段动画：只在名字变化时改字段，视图据此决定要不要真的 `setAnimation`。
                 if (zone.visualAnimation) live.spineAnimation = zone.visualAnimation;
-                //  叠层（火船）只在快档亮（2026-11-12）：慢档赶路时身上是干净的。
-                //  派生自 `sprinting` 而不是另存一份状态 —— 它必须与「档位」永远同拍。
+                // 火焰环等叠层表现仅在快档阶段激活，随 sprinting 状态同步。
                 live.overlayFx = zone.sprinting === true ? true : undefined;
                 return;
             }
             zone.visualEventId = undefined;
         }
         const id = state.nextCombatEventId++;
-        //  常驻表现推后出场（2026-11-12 精密陷阱）：`start` 与 `idle` 是两段独立美术，
-        //  同帧出场会双影。把 `startedAt` 推到未来、`durationSeconds` 同步加上这段延迟，
-        //  视图侧的 `zcCombatEffectEntered`（docs §14.9）就会等到点了才建节点 ——
-        //  不需要任何「播完切下一段」的接龙代码。缺省 0 ⇒ 立刻出现，既有区域一字不变。
+        // 若配置了延时出场，将 startedAt 后推对应秒数并延长 durationSeconds，由视图在到点后创建节点。
         const delay = Math.max(0, zone.visualDelaySeconds ?? 0);
         state.combatEvents.push({
             id,
@@ -654,22 +556,20 @@ export class ZCGroundZoneSystem {
             //  入场「由小变大」：视图从 0 缓出到 1 再乘 prefab 烘焙缩放，
             //  所以「最终大小」仍然由 prefab 说了算，这里只补一段入场。
             growSeconds: zone.growSeconds,
-            //  入场起点占比（2026-11-20 102004 飓风「初始只有 10%」）：缺省不写 ⇒ 视图按 0 处理。
+            // 设置入场起始比例，缺省时视图按 0 处理。
             growFrom: zone.growFrom,
             //  阶段动画（接近 `move` / 快档 `attack`）：视图只在名字变化时 setAnimation。
             spineAnimation: zone.visualAnimation,
-            //  叠层（火船）只在快档亮（2026-11-12 追踪弹口径）。
+            // 叠层表现仅在快档阶段开启。
             overlayFx: zone.sprinting === true ? true : undefined,
-            //  朝向（`area` 事件两端同点，视图算不出方向 ⇒ 由模型给）与竖直抬升。
+            // 透传模型计算的方向角与竖直抬升偏移。
             angleDegrees: zone.angleDegrees,
-            //  左右镜像（2026-11-27 第 60 批）：新建这一拍也得带上，否则第一帧会朝反方向站。
+            // 新建事件时同步写入初始左右镜像状态。
             flipX: zone.facingLeft,
             visualLiftPx: zone.visualLiftPx,
-            //  事件级缩放（2026-11-19 射线集束 103503）：`area` 不按 `radius` 缩放，
-            //  「同一条光束、长度由表值驱动」只能靠这一格。缺省不写 ⇒ 存量区域逐字不变。
+            // 写入事件级表现缩放，用于固定半径外独立控制光束长度等表现尺寸。
             effectScale: zone.effectScale,
-            //  事件级染色（2026-11-23 第 43 批文明之火 103503）：同一张灼热地带图，
-            //  火焰树妖那边是紫、文明之火那边是蓝，只能按事件区分。
+            // 写入事件级染色配置，支持同一特效预制体按技能区分颜色。
             tint: zone.tint,
         });
         zone.visualEventId = id;
@@ -714,18 +614,15 @@ export class ZCGroundZoneSystem {
             durationSeconds: Math.max(0.05, zone.expireFxSeconds ?? 0.5),
             angleDegrees: zone.angleDegrees,
             visualLiftPx: zone.visualLiftPx,
-            //  散场爆炸的尺寸**优先**读自己那一格（2026-11-27 第 60 批 鹿神守护：
-            //  「特效大小匹配小鹿模型」）。缺省才回落到常驻表现的 `effectScale` ——
-            //  射线集束那类「常驻图拉长」的区域不该被这条牵连。
+            // 散场爆炸优先使用专属 expireScale，缺省回落区域常驻 effectScale。
             effectScale: zone.expireEffectScale ?? zone.effectScale,
             tint: zone.tint,
         });
     }
 
     /**
-     * 触碰判定：半径内出现敌方单位就打一下，整片区域随即清零，由到期通道结算爆炸。
-     * 只取第一个踩进来的目标（同帧多人也只算先到的那个），按中心点判定。
-     * contactRadius 缺省/0 ⇒ 直接返回 false，既有区域不变。
+     * 触碰判定：按中心点检测接触半径内首个敌方单位，命中后清零区域寿命并转交到期爆炸结算；
+     * contactRadius 为 0 或缺省时直接返回 false。
     */
     private static resolveContact(state: IZCGroundZoneStepState, zone: ZCGroundZoneState,
         context: IZCGroundZoneContext): boolean {
@@ -754,7 +651,7 @@ export class ZCGroundZoneSystem {
         return false;
     }
 
-    /** 本波第 `hitIndex` 个目标的伤害：`damage × (1 - falloff)^hitIndex`（取整，与直伤同口径）。*/
+    /** 计算本波第 hitIndex 个目标伤害：damage 乘以 (1 减 falloff) 的 hitIndex 次方并取整。*/
     private static waveDamage(zone: ZCGroundZoneState, falloff: number, hitIndex: number): number {
         if (!(falloff > 0) || hitIndex <= 0) return zone.damage;
         return Math.max(1, Math.round(zone.damage * Math.pow(1 - falloff, hitIndex)));
@@ -762,19 +659,11 @@ export class ZCGroundZoneSystem {
 
     private static resolveWave(state: IZCGroundZoneStepState, zone: ZCGroundZoneState, context: IZCGroundZoneContext): void {
         let statusChanged = false;
-        if (!zone.holdVisual) {
-            //  这两条纯表现口径都按**单位名单**分流（见 `ZCProjectileDropStyle`）：
-            //  · 垂直下落（杰克藕 / 急冻瓜）：`dropFromPx` 由视图按进度递减到 0；
-            //  · 从施法者飞入（篮球天才，2026-11-25 第 53 批）：给起点 + 时长 + 抛物峰高，
-            //    视图把特效从施法者坐标插值到 `zone.x/y`（命中区域本身**一直**在目标坐标）。
-            //  🔴 两者都只改表现位置，`zone.x/y` 与区域判定一个字节都不动。
+        if (!zone.holdVisual && !zone.muteWaveVisual) {
+            // 按单位配置分流纯表现位置参数（垂直下落 dropFromPx 或施法者飞入），不改动区域判定坐标。
             const source = context.unitById?.(zone.sourceUnitId);
             const sourceUnitId = source ? source.unitId : undefined;
-            //  起点必须是「施法者**现在**在哪」：区域是出手当拍建的，第一波也在同一拍，
-            //  所以这就是「球离手的地方」。`unitPosition` 缺席（轻量上下文）按 0 距离处理 ⇒
-            //  退化成原地播，不会飞出一段莫名其妙的长线。
-            //  🔴 只取一次并立刻拆成两个数：`unitPosition` 返回的是**每单位复用的 scratch**，
-            //  把对象留着传到 `push` 里，中间任何一次取位都会把它改掉。
+            // 取施法者当前位置拆分为标量起点，避免复用临时位置对象在后续调用中被覆盖。
             let flyFromX: number | undefined;
             let flyFromY: number | undefined;
             let flySeconds = 0;
@@ -788,21 +677,19 @@ export class ZCGroundZoneSystem {
                     flyFromY = originY;
                 }
             }
-            //  第 55 批「弹道雨」（2026-11-26）：这批卡不发一颗大弹，而是**一批小弹**
-            //  从施法者沿贝塞尔抛向圈内各自随机的落点。颗数/弧高见 `ZC_BULLET_RAIN_UNITS`。
-            //  🔴 落点写 `flyTo*`（表现坐标），`zone.x/y` 与判定一个字节不动 —— 见 `ZCProjectileDropStyle`。
+            // 为弹道雨单位生成多颗二次贝塞尔表现事件并写入 flyTo* 落点，判定圆心保持不变。
             const rain = zcBulletRainStyleOf(sourceUnitId, 'zone');
             if (rain && source) {
                 const origin = context.unitPosition(source);
                 const originX = origin.x;
                 const originY = origin.y;
-                //  同一波共用种子 ⇒ 落点可复算（录像/快照重算必须一模一样）；下一波 id 不同 ⇒ 落点换一批
+                // 同波次使用相同种子保证回放与快照重算一致，波次变化时切换种子。
                 const seed = state.nextCombatEventId;
                 for (let index = 0; index < rain.count; index += 1) {
                     const fields = zcBulletRainFieldsAt(rain, index, {
                         originX, originY, centerX: zone.x, centerY: zone.y, radiusWorld: zone.radius,
                     }, seed);
-                    //  2026-11-26 第 58 批：逐颗出手，0.1s 一颗（篮球不再同一拍三颗齐落）。
+                    // 同批子弹逐颗错开 0.1 秒出手表现时刻。
                     const fireAt = state.elapsedSeconds + index * ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS;
                     state.combatEvents.push({
                         id: state.nextCombatEventId++,
@@ -823,18 +710,16 @@ export class ZCGroundZoneSystem {
                         damage: zone.damage,
                         empowered: true,
                         startedAt: fireAt,
-                        //  2026-11-26 第 56 批：子弹**到点即摘**（原来取 max(波间隔, 特效时长,
-                        //  飞行时长)，于是火球落在圈里之后还继续播 3 秒，看着像「卡在地上」）。
+                        // 子弹寿命截断为飞行时长，确保抵达落点后即刻消失。
                         durationSeconds: fields.flyInSeconds,
                         angleDegrees: zone.angleDegrees,
-                        //  第 58 批：起点抬到「角色图片中心 +5px」（区域自己的抬升照叠）。
+                        // 起点在角色身体中心基础上额外抬升 5 像素。
                         visualLiftPx: (zone.visualLiftPx ?? 0) + ZC_BULLET_RAIN_ORIGIN_LIFT_PX,
                         effectScale: zone.effectScale,
                         tint: zone.tint,
                         ...fields,
                     });
-                    //  「命中指定坐标消失，在坐标处播放受击特效」：独立 `area` 事件，
-                    //  `startedAt` 排在**这颗**的到达时刻（逐颗出手后不能再传这一拍）。
+                    // 在每颗子弹的到达时刻生成独立受击特效 area 事件。
                     const impact = zcBulletRainImpactAt(rain, fields, fireAt);
                     state.combatEvents.push({
                         id: state.nextCombatEventId++,
@@ -880,19 +765,11 @@ export class ZCGroundZoneSystem {
                 damage: zone.damage,
                 empowered: true,
                 startedAt: state.elapsedSeconds,
-                //  事件寿命 = 波次间隔 与「目录登记的寿命下限」取大。
-                //  🔴 有些一次性长演出（2026-11-25 运动霸「天外飞石」1.375s，区域
-                //  `durationSeconds` 配的是 0）波次间隔也是 0 ⇒ 事件当拍就被
-                //  `ZCGameModel` 按 `startedAt + durationSeconds` 摘掉，画面上只剩一闪。
-                //  没登记 `durationSeconds` 的路径该函数返回 0 ⇒ 存量区域逐字不变
-                //  （暴风雪 / 灼热地带 / 火船全在这一档）。
-                //  飞入段也要占进寿命里：飞 0.55s 却只活 0.3s 会「半路消失」。
+                // 事件寿命取波次间隔与目录登记最小时长的较大值，并至少覆盖飞入时长以防半途消失。
                 durationSeconds: Math.max(zone.waveInterval, zcEffectDurationOf(zone.effectPrefabPath), flySeconds),
                 angleDegrees: zone.angleDegrees,
                 visualLiftPx: zone.visualLiftPx,
-                //  2026-11-25 第 52 批：杰克藕 / 急冻瓜这类「区域洒弹」技能，
-                //  每波表现从区域**上方**掉下来（`dropFromPx` 由视图按进度递减到 0）。
-                //  名单外返回 0 ⇒ 暴风雪 / 灼热地带等既有区域逐字不变。
+                // 按单位配置计算垂直下落起始高度（屏幕像素），未配置单位返回 0。
                 dropFromPx: zcBulletDropHeightOf(sourceUnitId),
                 flyFromX,
                 flyFromY,

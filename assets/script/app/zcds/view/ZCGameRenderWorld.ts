@@ -32,7 +32,7 @@ import {
     ZC_SKILL_ANNOUNCE_STACK_FALLBACK_X,
     ZC_SKILL_ANNOUNCE_STACK_GAP,
     ZC_SKILL_ANNOUNCE_STACK_MAX,
-} from '../model/ZCSkillAnnounceStyle';
+} from './ZCSkillAnnounceStyle';
 import { ZCHexView } from './ZCHexView';
 import { ZCCharacterTier, zcCharacterDrawOrder, zcCharacterTierOf } from '../model/ZCCharacterDrawOrder';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
@@ -72,6 +72,7 @@ import {
     territoryTintOwner,
     zcCombatEffectEntered,
     zcNeutralHintAlpha,
+    ZC_TAMED_SPAWN_FX_SCALE,
     ZC_VICTORY_SWEEP_PULSE_LEVELS,
 } from './ZCGameViewUtil';
 import type { ZCDecorPlacement } from './ZCGameViewUtil';
@@ -1208,6 +1209,7 @@ export class ZCGameRenderWorld {
         this.renderHealthBarTrails(frame);
         this.renderBuildingShakes(frame, events);
         this.renderBuildingDestructions(frame, events);
+        this.renderMonsterDeaths(frame, events);
         this.renderTerritoryClaimWave(frame);
         this.renderNeutralHint(frame);
         this.renderNeutralRewards(frame);
@@ -1229,13 +1231,14 @@ export class ZCGameRenderWorld {
             if (monsterView && feature && typeof feature.awake === 'boolean') {
                 monsterView.renderMonsterFocus(hex, now);
                 monsterView.renderMonsterAttack(feature.claimed ? undefined : feature.attackStartedAt, now, feature.monsterFacing);
-                //  野怪刚被玩家方打下：视图形色已经回正常（`zcMonsterTintStateOf` 的 `captured`），
-                //  这里补一次「卡牌单位生成」那道出生特效（2026-11-26 第 53 批）。
-                //  取走即空 ⇒ 只在改归属的那一帧播一次；宿主拿不到（资源单位被隐藏）就跳过。
-                if (monsterView.consumeMonsterCapturedFx()) {
-                    const host = monsterView.monsterFxHost;
-                    if (host) this.effectPool.playSpawnFx(host, now);
-                }
+                //  野怪刚被玩家方打下：视图形色已经回正常（`zcMonsterTintStateOf` 的 `captured`）。
+                //  🔴 这里**不再**补出生光柱（2026-11-30 第 69 批改口径）：野怪原地只播「溶解消失」
+                //  （走 `events.monsterDeaths` 那条），被收服的那只改在**主城 / 兵营 / 己方占据格**
+                //  出生，光柱由它自己的 `isBirth` 那一路播（见 `renderUnitEntity`，倍率 130%）。
+                //  两边都播就会变成「尸体上立一根光柱、基地上又立一根」。
+                //  仍要把它取走：这是**取走即空**的一次性标志，不取会一直挂着，下一只被收服时
+                //  就判不出「刚打下」。
+                monsterView.consumeMonsterCapturedFx();
             }
             if (feature && feature.patrol && !feature.claimed) {
                 const view = this.hexViews.get(this.hexEntityBySource.get(hex.id));
@@ -1322,8 +1325,9 @@ export class ZCGameRenderWorld {
         return this.overlayLocalOf(entity.node);
     }
 
-    /** 节点世界坐标 → 全屏演出层（overlayLayer）局部坐标；图层不可用返回 null。*/
-    private overlayLocalOf(node: Node): { x: number; y: number } | null {
+    /** 节点世界坐标 → 全屏演出层（overlayLayer）局部坐标；节点或图层不可用返回 null。*/
+    private overlayLocalOf(node: Node | null): { x: number; y: number } | null {
+        if (!node) return null;
         const overlay = this.options.overlayLayer;
         if (!overlay) return null;
         const transform = overlay.getComponent(UITransform);
@@ -1527,6 +1531,30 @@ export class ZCGameRenderWorld {
             const hex = this.map[event.hexId];
             if (!hex) continue;
             this.effectPool.playBuildingDestroyFx(
+                mapToViewX(hex.x), mapToViewY(hex.y), event.hexId, now);
+        }
+    }
+
+    /**
+     * 中立资源野怪被打下时，在**它自己那一格**补一团阵亡特效（溶解消失，2026-11-30 第 69 批）。
+     *
+     * 为什么必须由模型报一条通知：野怪不是 `snapshot.units` 里的单位，它挂在
+     * `hex.neutralFeature` 上；模型一拍内就写了 `claimed = true` + `neutralResourceId = null`，
+     * 地块视图下一帧就把骨骼收掉 —— 视图自己永远看不到「刚才这格有野怪、现在没了」。
+     *
+     * 挂着 `renderDynamic`（与单位同拍）：阵亡特效只活 1.1s，走 `renderStatic` 的 0.15s
+     * 节流会晚到一两拍，看着就是「人先没了、特效后补」。
+     * 回收不在这里做 —— 它和单位阵亡共用 `deathFxNodes`，由 `renderEffectSystem` 逐帧推。
+     */
+    private renderMonsterDeaths(frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents): void {
+        const deaths = events.monsterDeaths;
+        if (!deaths.length) return;
+        const now = this.visualTime(frame);
+        for (const event of deaths) {
+            // hexId === 数组下标（同 `renderBuildingDestructions` 的口径）。
+            const hex = this.map[event.hexId];
+            if (!hex) continue;
+            this.effectPool.playMonsterDeathFx(
                 mapToViewX(hex.x), mapToViewY(hex.y), event.hexId, now);
         }
     }
@@ -2500,7 +2528,10 @@ export class ZCGameRenderWorld {
         if (unitView) unitView.render(presentation);
         // 出生光柱挂到单位节点下（不是 mapLayer 的兄弟），这样它自动跟着插值后的位置走。
         if (isBirth) {
-            this.effectPool.playSpawnFx(this.scene.get(entityId).node, presentation.now);
+            //  被收服的野怪：沿用同一套出生光柱，但放大到 130%（用户口径 2026-11-30 第 69 批
+            //  「沿用生成特效，放大成 130%」）。其余单位传 1 ⇒ 一个像素都不变。
+            this.effectPool.playSpawnFx(this.scene.get(entityId).node, presentation.now,
+                unit.neutralReinforcement ? ZC_TAMED_SPAWN_FX_SCALE : 1);
             // 新兵自己原地抖一下（Y 拉 110% 回落、再 X 拉 110% 回落）。
             if (unitView) unitView.playSpawnShake(presentation.now);
             // 生成它的建筑也抖一下（需求 2026-10-15 row5）：兵营产兵倒计时结束时，
@@ -2831,6 +2862,9 @@ export class ZCGameRenderWorld {
                 this.resolveMissingEffectArt(view, event.effectPrefabPath, now);
             }
             if (view) view.render(event, now, projectile, alpha);
+            //  跟随被挂上的单位（2026-11-30 第 66 批，巨力坚果「巨力护盾」停在原地）。
+            //  🔴 必须在 `view.render` **之后**写：它每帧会用事件里的固定坐标重设一次位置。
+            if (event.followSourceUnit) this.followSourceUnitPosition(event, entityId);
             //  诊断5.：首帧渲染后的节点真实状态（挂上了却在屏幕外 / 缩放 0 / 子节点不激活，
             //  三种都表现为「看不见」而日志一片安静）。
             if (view && event.effectPrefabPath && event.effectPrefabPath.includes('导弹') && !this.missileDiagFrameLogged.has(event.id)) {
@@ -2847,6 +2881,39 @@ export class ZCGameRenderWorld {
                     + ` hasVisual=${view.hasVisual}`);
             }
         }
+    }
+
+    /**
+     * 把「挂在身上的持续表现」搬到**被挂单位**的当前坐标（2026-11-30 第 66 批）。
+     *
+     * 需求原文：「巨力坚果的护盾特效没有根据角色移动，停留在了原地」。
+     * 护盾那条事件是 `Melee`（`from == to`，`damage/radius` 全 0），`ZCCombatEffectView.render`
+     * 每帧按固定坐标摆位 ⇒ 圈自己不会动。这里在 render 之后补一次位置覆盖。
+     *
+     * 三个口径：
+     *  ① **用世界坐标中转**：单位挂在 `CharacterLayer`、特效挂在 `mapLayer`，两个父节点不同；
+     *     直接抄局部坐标会按两层各自的缩放/偏移错位。
+     *  ② 位置取**单位节点**而不是快照里的 `freeX/freeY`：节点上已经有逐帧插值，
+     *     跟得上移动与传送门飞行；用快照坐标会在插值帧之间滞后一截（看着像拖尾）。
+     *  ③ **不换父级**（节点仍留 `mapLayer`）：层序规则（`zcCombatEffectSiblingIndex`）与
+     *     `pool.release` 的回收路径一个字节都不用改 —— 挂到单位节点下虽然也能跟随，
+     *     但单位被回收时会把特效一起带走，还要额外维护 detach。
+     *
+     * 单位已离场 / 还没建出来 ⇒ 保持第一帧的落位（不要跳到 0,0）。
+     */
+    private followSourceUnitPosition(
+        event: Readonly<ZCCombatEvent> | Readonly<ZCProjectileState>,
+        entityId: number,
+    ): void {
+        const unitEntityId = this.unitEntityBySource.get(event.sourceUnitId);
+        if (unitEntityId === undefined) return;
+        const unitEntity = this.scene.get(unitEntityId);
+        const effectEntity = this.scene.get(entityId);
+        const unitNode = unitEntity ? unitEntity.node : null;
+        const effectNode = effectEntity ? effectEntity.node : null;
+        if (!unitNode || !unitNode.isValid || !effectNode || !effectNode.isValid) return;
+        const world = unitNode.worldPosition;
+        effectNode.setWorldPosition(world.x, world.y, effectNode.worldPosition.z);
     }
 
     /**

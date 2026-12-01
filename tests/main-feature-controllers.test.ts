@@ -79,8 +79,7 @@ test('league join event rechecks membership for the active container and ignores
             load: () => { const gate = deferred<{ joined: boolean }>(); requests.push(gate); return gate.promise; }
         },
     });
-    EventMgr.instance.on(LeagueTabEvent.Output, (output: LeagueTabOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LeagueTabEvent.Output, (output: LeagueTabOutput) => {
         if (output.kind === 'page') shown.push(output.joined);
         else if (output.kind === 'failed') assert.fail(String(output.error));
     }, observer);

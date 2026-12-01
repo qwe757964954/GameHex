@@ -6,7 +6,7 @@
  * 格节点池化复用，因此用纯函数时间轴而不是 tween。
  */
 
-import { easing } from 'cc';
+import { cubicOut, quadIn } from '../../../core/math/Easing';
 import { territoryHexStaggerDelays } from './TerritoryHexStagger';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
@@ -78,14 +78,14 @@ export function territoryHexRecolorFrame(seconds: number): ITerritoryHexRecolorF
     const outT = clamp01(t / TERRITORY_HEX_RECOLOR_OUT_END);
     const inT = clamp01((t - TERRITORY_HEX_RECOLOR_IN_START) / (1 - TERRITORY_HEX_RECOLOR_IN_START));
     return {
-        // 旧：缩放用 `easing.cubicOut`（一上来就看得出在缩），透明度用 `easing.quadIn`（后段加速化掉）——
+        // 旧：缩放用 `cubicOut`（一上来就看得出在缩），透明度用 `quadIn`（后段加速化掉）——
         // 两者错开，才读得出"缩小 → 变透 → 消失"三步，而不是"整体等比淡掉"。
-        outScale: 1 - (1 - TERRITORY_HEX_RECOLOR_OUT_SCALE) * easing.cubicOut(outT),
-        outOpacity: 1 - easing.quadIn(outT),
-        // 新：与生成动画同一条曲线（`easing.cubicOut` 长开 + 前 70% 铺满不透明度）。
+        outScale: 1 - (1 - TERRITORY_HEX_RECOLOR_OUT_SCALE) * cubicOut(outT),
+        outOpacity: 1 - quadIn(outT),
+        // 新：与生成动画同一条曲线（`cubicOut` 长开 + 前 70% 铺满不透明度）。
         inScale: TERRITORY_HEX_RECOLOR_IN_FROM_SCALE
-            + (1 - TERRITORY_HEX_RECOLOR_IN_FROM_SCALE) * easing.cubicOut(inT),
-        inOpacity: easing.cubicOut(clamp01(inT / TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION)),
+            + (1 - TERRITORY_HEX_RECOLOR_IN_FROM_SCALE) * cubicOut(inT),
+        inOpacity: cubicOut(clamp01(inT / TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION)),
     };
 }
 

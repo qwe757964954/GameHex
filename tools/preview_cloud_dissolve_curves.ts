@@ -23,12 +23,13 @@ const FPS = 30;
 const total = TERRITORY_CLOUD_DISSOLVE_SECONDS;
 const samples: {
     seconds: number;
-    index: number;
     scale: number;
-    liftY: number;
     opacity: number;
     shadowScale: number;
     shadowOpacity: number;
+    burstIndex: number;
+    burstScale: number;
+    burstOpacity: number;
 }[] = [];
 for (let step = 0; step <= Math.round(total * FPS); step += 1) {
     const seconds = step / FPS;
@@ -36,12 +37,13 @@ for (let step = 0; step <= Math.round(total * FPS); step += 1) {
     if (!pose) break;
     samples.push({
         seconds: Number(seconds.toFixed(4)),
-        index: pose.index,
         scale: Number(pose.scale.toFixed(5)),
-        liftY: Number(pose.liftY.toFixed(4)),
         opacity: Number(pose.opacity.toFixed(5)),
         shadowScale: Number(pose.shadowScale.toFixed(5)),
         shadowOpacity: Number(pose.shadowOpacity.toFixed(5)),
+        burstIndex: pose.burstIndex,
+        burstScale: Number(pose.burstScale.toFixed(5)),
+        burstOpacity: Number(pose.burstOpacity.toFixed(5)),
     });
 }
 

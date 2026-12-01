@@ -346,7 +346,7 @@ export class RDEquipLevelUp extends RDEquipLevelUpVar {
 }
 
 /** 变量名 → 实现类。`RdRegistry` 遍历它注册，其余客户端型自动补桩。 */
-export const RD_CLIENT_VAR_CLASSES: Readonly<Record<string, new () => ExprVarBase>> = {
+export const RD_CLIENT_VAR_CLASSES: Readonly<Record<string, new () => ExprVarBase>> = Object.freeze({
     RDActivity,
     // 老端是「聚合 set [RDActivityEvenyDayTask]」，判定实体是子项 —— 两个名字同一份判定
     RDActivityEvenyDayTask,
@@ -359,4 +359,4 @@ export const RD_CLIENT_VAR_CLASSES: Readonly<Record<string, new () => ExprVarBas
     RDGiftMonth,
     RDGiftOnce,
     RDGiftWeek,
-};
+});

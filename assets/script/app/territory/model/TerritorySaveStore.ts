@@ -32,6 +32,16 @@ export interface TerritoryBattleRecord {
     status: TerritoryBattleStatus;
     startedAt: number;
     resolvedAt?: number;
+    /**
+     * 这一局服务端实际下发的物品（**只写胜利那次**）。
+     *
+     * 为什么必须落盘：巡逻宝箱的奖励在打掉宝箱时由服务端结算，客户端唯一能看到它的时刻
+     * 就是战斗结束那一下（`CmdBattleResultBroMsg`）。而「回主页播开箱 + 读条」发生在
+     * **下一个场景**里，存档不带过来就彻底丢了（回包不会被重放）。
+     *
+     * 同样用 `number` 而不是 `amount`：与协议 `CmdGoods` 同形，写盘 / 读盘都不必转换。
+     */
+    goods?: { resId: number; number: number }[];
 }
 
 export interface TerritoryChapterSave {
@@ -59,6 +69,34 @@ export type TerritoryBeginBattleResult =
 function amount(value: unknown): number {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+}
+
+/**
+ * 战斗结算物品归一化：`resId` 非正 / 数量非正的行丢掉，同一 `resId` 合并成一行。
+ *
+ * 合并是必要的：协议里同一种资源可以分多行下发（`CmdGoods` 没有去重约束），
+ * 存档里留两行会让「读条实际值」重复计入同一种资源的折算条数。
+ */
+function readBattleGoods(
+    raw: readonly { readonly resId?: unknown; readonly number?: unknown }[] | undefined,
+): { resId: number; number: number }[] {
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const out: { resId: number; number: number }[] = [];
+    const indexOf = new Map<number, number>();
+    for (let i = 0; i < raw.length; i++) {
+        const row = raw[i];
+        const resId = Number(row?.resId);
+        const count = amount(row?.number);
+        if (!Number.isFinite(resId) || resId <= 0 || count <= 0) continue;
+        const merged = indexOf.get(resId);
+        if (merged === undefined) {
+            indexOf.set(resId, out.length);
+            out.push({ resId, number: count });
+        } else {
+            out[merged].number += count;
+        }
+    }
+    return out;
 }
 
 function clone<T>(value: T): T {
@@ -311,9 +349,12 @@ export class TerritorySaveStore {
         cellId: number,
         levelId: number,
         victory: boolean,
+        /** 这一局实际到手的物品（缺省 / 空 ⇒ 回图时不播开箱读条，胜负照旧落档）。 */
+        goods?: readonly { readonly resId?: unknown; readonly number?: unknown }[],
     ): TerritoryChapterSave {
         const save = this.load(chapterId);
         const current = save.battle;
+        const drops = victory ? readBattleGoods(goods) : [];
         save.battle = {
             chapterId,
             cellId,
@@ -321,6 +362,8 @@ export class TerritorySaveStore {
             status: victory ? TERRITORY_BATTLE_STATUS.victory : TERRITORY_BATTLE_STATUS.defeat,
             startedAt: current?.startedAt ?? Date.now(),
             resolvedAt: Date.now(),
+            // 空数组不落键：老存档 / 老用例的 deepEqual 口径不受影响。
+            ...(drops.length > 0 ? { goods: drops } : {}),
         };
         this.save(chapterId, save);
         return save;

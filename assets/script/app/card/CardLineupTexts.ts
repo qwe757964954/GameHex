@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../common/CommonTexts';
+
 /** 卡牌阵容页固定 UI 文案。临时集中一处，后续换读表。 */
 export const CARD_LINEUP_TEXTS = {
     qualityBonus: '品质加成',
@@ -19,11 +21,11 @@ export const CARD_LINEUP_TEXTS = {
     upgradeConfirm: '升级',
     /** 等级 0 → 1 是解锁，按钮改叫「解锁」。 */
     upgradeUnlock: '解锁',
-    upgradeUnlocking: '解锁中…',
+    upgradeUnlocking: COMMON_TEXTS.upgradeUnlocking,
     /** 技能解锁演出的通用提示后缀：`<技能名>` + 这句。 */
     skillUnlocked: '已解锁',
     upgradeMaxed: '已满级',
-    upgradeSending: '升级中…',
+    upgradeSending: COMMON_TEXTS.upgradeSending,
     upgradeCardRow: '卡牌',
     upgradeExpRow: '经验',
     /** 金矿（`mineLevelUp`）第二条材料是货币，不是经验。 */
@@ -65,8 +67,8 @@ export const CARD_LINEUP_TEXTS = {
     /** 升级按钮的常态文案。 */
     skillUpgradeButton: '升级',
     skillUpgradeSending: '升级中',
-    skillUpgradeOffline: '未连接服务器',
-    skillUpgradeFailed: '技能升级失败',
+    skillUpgradeOffline: COMMON_TEXTS.skillUpgradeOffline,
+    skillUpgradeFailed: COMMON_TEXTS.skillUpgradeFailed,
     // 卡牌详情页文案
     /** 底部页签两个状态的名字。 */
     detailTabInfo: '详情',

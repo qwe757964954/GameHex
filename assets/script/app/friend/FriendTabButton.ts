@@ -5,8 +5,8 @@
  * 选中 `fd_tab_on`、未选中 `fd_tab_off`，两张图由 `FriendPage` 预加载后传进来。
  * 换不到就保留 prefab 里那一帧，不置空（置空会变成一个看不见的按钮，而且不报错）。
  *
- * FGUI `gearIcon` 的映射：`up` → `fd_tab_off`，`down` / `selectedOver` → `fd_tab_on`，
- * `over` → `fd_tab_over`（本工程不用 hover 态）。
+ * FGUI `gearIcon` 的映射：`up` → `fd_tab_off`，`down` / `selectedOver` → `fd_tab_on`；
+ * 本工程不用 hover 态，不再保留第三张底图。
  */
 
 import { _decorator, Button, Color, Component, Label, Sprite, SpriteFrame } from 'cc';

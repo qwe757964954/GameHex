@@ -49,6 +49,8 @@ import * as territoryLevelBubbleModule from '../assets/script/app/territory/mode
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/model/TerritoryPreviewCinema';
 import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
+import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 
 const read = (path: string): string => readFileSync(path, 'utf8');
 
@@ -821,6 +823,10 @@ function loadBurstModule(): Record<string, unknown> {
                 territoryChestHintCell: () => null,
                 territoryPrerequisiteChestCell: () => null,
             };
+            // 锁住的地块「点一下摇锁」（2026-11-30）与页面级地形底图（2026-12-01）：零 `cc` 纯函数，
+            // 给**真模块**；本文件只验资源飞入，不在这里断言这两段。
+            if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
+            if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
             throw new Error(`Unexpected dependency: ${id}`);

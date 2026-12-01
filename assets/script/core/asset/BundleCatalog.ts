@@ -14,7 +14,7 @@ export const BIGMAP_BUNDLE = 'bigmap';
 export const MAIN_PAGES_BUNDLE = 'main-pages';
 
 /** 各 bundle 在 `assets/bundles/<name>/` 下的目录（相对路径）。迁移脚本与测试共用这一份。 */
-export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = {
+export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = Object.freeze({
     // ⚠️ 2026-11-04 bundle 内 `image/bigmap/` **上提**成 `image/`，原来那条
     // `'image/bigmap'` 前缀隔离一起没了 —— 首包 `resources` 也有 `image/`，所以
     // **不能再登记 `'image'`**（会连带吞掉 `image/buildings`、`image/territory`、
@@ -54,13 +54,9 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = {
         'ui/Celebration', 'ui/FirstRecharge', 'ui/LimitTimeAct', 'ui/MonthCardGift', 'ui/ShowReward',
         'ui/ItemInfo', 'ui/gm', 'ui/vscroll', 'ui/Guide',
         'image/role', 'image/league', 'image/store', 'image/card', 'image/card_lineup', 'image/card_board', 'image/carddetail', 'image/carddetail_bg', 'image/gift', 'image/battletoken',
-        // 升级弹窗的刷光条 `shine`（本目录现在只剩这一张图在用）。
-        // 2026-11-25：升级特效改成 spine（`resources/skel/ddz_cj_nextlevel`，见 `CardUpgradeFx.prefab`），
-        // 原来那套 15 帧 `007-2_run_loop_05..19` 与 `ui/card/anim/CardUpgradeFx.anim` 已删除；
-        // 目录保留是因为 `shine` 仍按 `image/card_effect_levelup/shine/spriteFrame` 加载。
-        'image/card_effect_levelup',
         'image/friend', 'image/chat', 'image/mail', 'image/playerinfo', 'image/hang', 'image/activity',
         'image/activityIcon', 'image/sevenDay', 'image/celebration', 'image/firstRecharge',
+        // 刷光条 `shine`（128×32 白光带）与 `sr_glow` 同图集：卡牌升级两页与领地宝箱三处刷光共用一个纹理，光柱三层可合批。
         'image/limitTimeAct', 'image/monthcard', 'image/showReward', 'image/iteminfo', 'image/itemdetail',
         'icons/item', 'icons/equip', 'icons/gem', 'icons/cardHead', 'icons/card', 'icons/skill',
         'icons/militia',
@@ -69,7 +65,7 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = {
         // 装备锻造（强化 / 升级）蓝湖切图：17 张 720 宽 ui 图，独立 2048 图集 + 背景单图。
         'image/role_forge',
     ],
-};
+});
 
 /**
  * 路径 → bundle 名（用于少数跨目录加载点：大世界美术同时取首包与 bigmap 资源）。

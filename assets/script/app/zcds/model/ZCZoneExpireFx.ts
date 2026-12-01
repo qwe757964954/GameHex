@@ -1,21 +1,6 @@
 /**
- * 「这片区域**自己散场**时炸一下」的逐单位登记（2026-11-27 第 60 批）。
- *
- * 需求原文：「小鹿…自己散场消失播放 普攻爆炸特效（特效大小匹配小鹿模型）」。
- *
- * 为什么单开一张表、而不是加进 `skillParamJson`：
- *  · `skillParamJson` 是**数值袋**（`zoneMoveSpeed` / `zoneDuration` 那一类），塞路径会串到
- *    同一张卡的其他技能行上；
- *  · 区域的散场表现本来就有一条现成通道（`ZCGroundZoneState.expirePrefabPath` +
- *     `expireFxSeconds` + `expireEffectScale`，见 `ZCGroundZoneSystem.pushExpireVisual`），
- *    精密陷阱 103504 就是这么用的 —— 缺的只是「谁该炸、炸多大」这张名单；
- *  · 但那条通道是给**陷阱**用的（触碰结算），鹿神守护走的是通用 `mode: area` 车道，
- *    结算那一刻手上只有 `unit.unitId`，拿不到计划行的链号 ⇒ 按 unitId 登记。
- *
- * 🔴 三条一起进：`prefabPath` 少了不炸（静默）、`fxSeconds` 少了爆开那一帧就被回收、
- *    `effectScale` 少了会用「普攻爆炸」的原始尺寸（屏上 282×252，比小鹿大一倍多）。
- * 🔴 这份路径**必须进** `ZCVisualResourcePlan`（`zcZoneExpirePathsForUnit`）：
- *    漏收 = 小鹿散场时只有一声结算、地上一片空白，而且一条错都不报。
+ * 区域自然消散时原地播放爆炸表现的按单位配置表（不依赖引擎运行时）。
+ * 因通用区域技能结算时仅持有 unitId 而非计划链号，且 skillParamJson 仅存数值，因此由本模块集中登记消散爆点路径、时长及按目标体型匹配的事件缩放倍率，并纳入资源收集计划。
  */
 
 import { ZC_EFFECT_PATHS } from './ZCEffectCatalog';
@@ -27,22 +12,17 @@ export interface IZCZoneExpireFxSpec {
     /** 表现事件活多久（秒）。太短会在炸开的那一帧被回收，看着像没播。*/
     readonly fxSeconds: number;
     /**
-     * 事件级尺寸倍率（走 `event.effectScale`，**不**复用常驻表现的 `zone.effectScale`）。
-     * 口径：`目标屏上尺寸 ÷ 该 prefab 在 scale 1 时的屏上尺寸`。
+     * 散场爆点事件级缩放倍率，由目标期望屏幕像素高度除以预制体基础高度算出，独立于常驻光环自身缩放。
      */
     readonly effectScale: number;
 }
 
 /**
- * `普攻爆炸` 在 `effectScale = 1` 时的屏上高度。
- *
- * prefab 根 `_lscale = 2`、`UITransform 141×126` ⇒ 282×252 屏上 px。
- * 宽度那一半见 `ZC_EFFECT_SCALE.burstPrefabScreenWidth`（282，同一张图同一个数），
- * 这里的高度没有既有常量，就地算一次并写清来源，别把它抄成一个没有出处的 252。
+ * 通用爆炸特效在 1 倍缩放下的屏幕像素高度（预制体缩放乘以内容高度），用于按目标高度等比换算事件倍率。
  */
 const BURST_IMPACT_SCREEN_HEIGHT = 126 * 2;
 
-/** 小鹿（鹿神守护）屏上高度：画布 685 × 目录里登记的 `nodeScale = 100 / 685`。*/
+/** 鹿神守护召唤小鹿的屏幕基准高度，用于对齐散场爆点大小。 */
 const DEER_GUARD_SCREEN_HEIGHT = 100;
 
 /**
@@ -50,25 +30,24 @@ const DEER_GUARD_SCREEN_HEIGHT = 100;
  * 全表也只有它一条「配了 `zoneApproachSpeed` 的两段式追踪区域」，别的区域（暴风 / 飓风 /
  * 灼热地带）散场时不需要爆点。
  */
-export const ZC_ZONE_EXPIRE_FX_BY_UNIT: Readonly<Record<string, IZCZoneExpireFxSpec>> = {
+const ZC_ZONE_EXPIRE_FX_BY_UNIT: Readonly<Record<string, IZCZoneExpireFxSpec>> = Object.freeze({
     '68034': {
-        //  用户口径就是「普攻爆炸」那一张（火法师普攻的爆点，也是菌毯爆发 / 大吼大叫的爆点）。
+        // 复用通用爆炸特效素材作为小鹿消散爆点。
         prefabPath: ZC_EFFECT_PATHS.burstImpact,
         //  0.5s 是项目里命中爆点的标准寿命（`ZC_EFFECT_TUNING.impactEffectSeconds`）。
         //  素材本体是 31 帧循环，播 0.5s 正好是「炸开、扩散」那一段，不会播到回落。
         fxSeconds: ZC_EFFECT_TUNING.impactEffectSeconds,
-        //  「大小匹配小鹿模型」= 让爆点的高度对上小鹿的 100 屏上 px（252 → 100）。
-        //  等比缩 ⇒ 宽 282 × 0.397 ≈ 112，比小鹿的 96 略宽一圈，看着像「整只鹿炸开」。
+        // 按小鹿屏幕基准高度等比换算散场爆炸特效的缩放倍率。
         effectScale: DEER_GUARD_SCREEN_HEIGHT / BURST_IMPACT_SCREEN_HEIGHT,
     },
-};
+});
 
-/** 这个单位的区域散场时该炸什么；没登记 ⇒ `null`（散场时安安静静消失，与改前一致）。*/
+/** 查询指定单位区域自然消散时是否需要播放爆点表现，未登记返回 null。 */
 export function zcZoneExpireFxOf(unitId: string): IZCZoneExpireFxSpec | null {
     return ZC_ZONE_EXPIRE_FX_BY_UNIT[unitId] ?? null;
 }
 
-/** 这个单位的散场爆点路径（资源计划用）；没登记 ⇒ 空数组。*/
+/** 返回指定单位区域散场爆点的预制体路径（供资源预加载收集），未登记返回空数组。 */
 export function zcZoneExpirePathsForUnit(unitId: string): readonly string[] {
     const spec = ZC_ZONE_EXPIRE_FX_BY_UNIT[unitId];
     return spec ? [spec.prefabPath] : [];

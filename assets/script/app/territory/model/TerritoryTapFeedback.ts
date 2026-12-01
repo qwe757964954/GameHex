@@ -5,7 +5,7 @@
  * 绿色光圈与蓝色圆环各 0.3s。曲线独立成纯函数，视图只负责写入节点。
  */
 
-import { easing } from 'cc';
+import { cubicOut } from '../../../core/math/Easing';
 
 
 /** 按压回弹总时长（秒，规格 0.18）。 */
@@ -35,12 +35,12 @@ export const TERRITORY_TAP_RING_RADIUS = 26;
 export function territoryTapPressScale(elapsed: number): number | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_TAP_PRESS_SECONDS) return null;
     const p = elapsed / TERRITORY_TAP_PRESS_SECONDS;
-    if (p < 0.35) return 1 + (TERRITORY_TAP_PRESS_DOWN - 1) * easing.cubicOut(p / 0.35);
+    if (p < 0.35) return 1 + (TERRITORY_TAP_PRESS_DOWN - 1) * cubicOut(p / 0.35);
     if (p < 0.7) {
         return TERRITORY_TAP_PRESS_DOWN
-            + (TERRITORY_TAP_PRESS_UP - TERRITORY_TAP_PRESS_DOWN) * easing.cubicOut((p - 0.35) / 0.35);
+            + (TERRITORY_TAP_PRESS_UP - TERRITORY_TAP_PRESS_DOWN) * cubicOut((p - 0.35) / 0.35);
     }
-    return TERRITORY_TAP_PRESS_UP + (1 - TERRITORY_TAP_PRESS_UP) * easing.cubicOut((p - 0.7) / 0.3);
+    return TERRITORY_TAP_PRESS_UP + (1 - TERRITORY_TAP_PRESS_UP) * cubicOut((p - 0.7) / 0.3);
 }
 
 /** 绿色光圈的半径与不透明度；`null` = 这一帧不画。 */
@@ -55,7 +55,7 @@ export interface ITerritoryTapGlowFx {
 export function territoryTapGlowFx(elapsed: number): ITerritoryTapGlowFx | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_TAP_RING_SECONDS) return null;
     const p = elapsed / TERRITORY_TAP_RING_SECONDS;
-    const eased = easing.cubicOut(p);
+    const eased = cubicOut(p);
     return {
         radius: TERRITORY_TAP_GLOW_FROM + (TERRITORY_TAP_GLOW_TO - TERRITORY_TAP_GLOW_FROM) * eased,
         alpha: 1 - p * p,
@@ -75,7 +75,7 @@ export function territoryTapRingFx(elapsed: number): ITerritoryTapRingFx | null 
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_TAP_RING_SECONDS) return null;
     const p = elapsed / TERRITORY_TAP_RING_SECONDS;
     return {
-        scale: TERRITORY_TAP_RING_FROM + (TERRITORY_TAP_RING_TO - TERRITORY_TAP_RING_FROM) * easing.cubicOut(p),
+        scale: TERRITORY_TAP_RING_FROM + (TERRITORY_TAP_RING_TO - TERRITORY_TAP_RING_FROM) * cubicOut(p),
         alpha: 1 - p,
     };
 }

@@ -1,11 +1,12 @@
-import { Color, Graphics, Node, ProgressBar, UITransform } from 'cc';
+import { Graphics, Node, ProgressBar, UITransform } from 'cc';
 import {
     HEALTH_BAR_DAMAGE_TRAIL_SECONDS,
     healthBarDamageTrailWidth,
 } from './ZCGameViewUtil';
+import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 /** 白条颜色：纯白不透明 —— 压在黑色底框上才一眼看出「这一段已经没了」。*/
-const DAMAGE_TRAIL_COLOR = new Color(255, 255, 255, 255);
+const DAMAGE_TRAIL_COLOR = ZC_EFFECT_COLORS.damageTrail;
 /** 窄到这个值以下就直接收手：省一次 `clear` + 一次 draw call，肉眼也看不出这一丝白。*/
 const DAMAGE_TRAIL_MIN_WIDTH = 0.5;
 /** 读不到填充高时的兜底（与蓝湖稿 8 高同值；只在 prefab 没写 UITransform 时用得上）。*/

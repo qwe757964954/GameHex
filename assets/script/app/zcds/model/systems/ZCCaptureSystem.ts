@@ -70,7 +70,7 @@ export class ZCCaptureSystem {
             for (let oi = 0; oi < ZC_OWNER_ORDER.length; oi += 1) {
                 const owner = ZC_OWNER_ORDER[oi];
                 const count = occupants?.[owner] ?? 0;
-                // 与 `filter(entry => entry.count > 0)` 逐字等价：NaN 也必须被排除。
+                // 过滤掉非正数及 NaN，保持与正数计数判断等价。
                 if (!(count > 0)) continue;
                 if (presentCount === 0) { firstOwner = owner; firstCount = count; }
                 presentCount += 1;

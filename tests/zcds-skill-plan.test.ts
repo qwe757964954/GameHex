@@ -29,6 +29,30 @@ function prepare() {
     return captureZCMatchConfig();
 }
 
+test('四座守卫塔的技能档位和塔身素材从运行表读取', () => {
+    prepare();
+    const catalogs = getZCModifierCatalogs();
+    const skills = readRows('pvpSkill');
+    const guards = readRows('guards');
+    const towers = [
+        { id: 69001, skillId: 30691, stat: 'maxHp', level: 60, values: [0.20] },
+        { id: 69002, skillId: 30692, stat: 'attack', level: 70, values: [0.025, 0.025, 0.025, 0.025] },
+        { id: 69003, skillId: 30693, stat: 'attack', level: 60, values: [0.18] },
+        { id: 69004, skillId: 30694, stat: 'damageRate', level: 60, values: [0.12] },
+    ];
+    for (const tower of towers) {
+        assert.deepEqual(selectZCSkillPlans(String(tower.id), 9, catalogs), []);
+        const selected = selectZCSkillPlans(String(tower.id), tower.level, catalogs);
+        assert.deepEqual(selected.map(row => [row.statId, row.value]), tower.values.map(value => [tower.stat, value]));
+        assert.ok(selected.every(row => row.pvpSkillId === tower.skillId && !row.behaviorKey));
+        assert.equal(skills.find(row => row.skillId === tower.skillId)?.mode, 'projectile');
+        const sprite = guards.find(row => row.id === tower.id)?.towerSprite;
+        assert.equal(sprite, `tower-${tower.id}`);
+        const meta = JSON.parse(readFileSync(`assets/resources/image/buildings/${sprite}.png.meta`, 'utf8'));
+        assert.ok(Object.values(meta.subMetas).some(sub => (sub as { importer: string }).importer === 'sprite-frame'));
+    }
+});
+
 test('技能 Range / All 通过现有参数袋编译，非法枚举在配置边界报错', () => {
     const config = prepare();
     const row = {

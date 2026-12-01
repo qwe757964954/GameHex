@@ -10363,6 +10363,10 @@
                         "wallLevel": {
                           "type": "uint32",
                           "id": 11
+                        },
+                        "skinId": {
+                          "type": "uint32",
+                          "id": 12
                         }
                       }
                     },

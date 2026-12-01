@@ -292,6 +292,7 @@ function loadPopup(headArt: object = {}) {
             if (name.endsWith('/BigMapEvents')) return mvcEvents;
             if (name.endsWith('/framework/ui/PopupBase')) return { PopupBase };
             if (name.endsWith('/framework/ui/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 1 } };
+            if (name.endsWith('/BigMapTheme')) return { BIGMAP_AVATAR_EMPTY_TINT: { r: 150, g: 150, b: 150, a: 255 } };
             if (name === 'cc') return { _decorator: { ccclass: () => (v: unknown) => v, property: () => () => undefined },
                 Color, Component, Button, Node, Label: class {}, Sprite: class {}, SpriteFrame: class {},
                 UITransform: class {} };

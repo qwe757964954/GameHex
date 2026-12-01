@@ -1,4 +1,3 @@
-import { easing } from 'cc';
 import type { TerritorySite } from './TerritoryMapConfig';
 import { isTerritoryChestSite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 
@@ -69,6 +68,10 @@ export function territoryChestHintCell(
  *
  * 前置格可能落在宝箱的 `footprint` 而不是 `cellId`，两种命中都收；多个时取解锁序号
  * 最大的那只。返回 `null` 表示这一格不阻塞在宝箱上。
+ *
+ * 🔴 优先**已激活未领取**（`isCellUnlocked && !isOwned`）的那一只 —— 那才是玩家现在
+ * 真能点开、点开就能放行的那一格（用户 2026-11-30：「只有**对应的**前置宝箱会跳动」）。
+ * 全都还没激活时退回"任一前置宝箱"（至少给个方向），一只都没有才返回 `null`。
  */
 export function territoryPrerequisiteChestCell(
     site: TerritorySite,
@@ -77,7 +80,9 @@ export function territoryPrerequisiteChestCell(
 ): number | null {
     const required = site.unlock.requiredCells;
     if (!required.length) return null;
-    let best: { cellId: number; unlockId: number } | null = null;
+
+    const claimed = new Map<number, number>();   // cellId → unlockId
+    const fallback = new Map<number, number>();
     for (const cell of required) {
         // 判据落在前置格上：这一步卡住的是前置格本身。
         if (progress.isOwned(cell)) continue;
@@ -91,8 +96,15 @@ export function territoryPrerequisiteChestCell(
         }
         if (!chest) continue;
         const unlockId = territoryChestUnlockId(chest);
-        if (!best || unlockId > best.unlockId || (unlockId === best.unlockId && chest.cellId < best.cellId)) {
-            best = { cellId: chest.cellId, unlockId };
+        const claimable = progress.isCellUnlocked(chest.cellId) && !progress.isOwned(chest.cellId);
+        (claimable ? claimed : fallback).set(chest.cellId, unlockId);
+    }
+
+    const pool = claimed.size > 0 ? claimed : fallback;
+    let best: { cellId: number; unlockId: number } | null = null;
+    for (const [cellId, unlockId] of pool) {
+        if (!best || unlockId > best.unlockId || (unlockId === best.unlockId && cellId < best.cellId)) {
+            best = { cellId, unlockId };
         }
     }
     return best ? best.cellId : null;
@@ -119,5 +131,8 @@ export function territoryChestHintBounceOffset(elapsed: number): number {
     const index = Math.floor(elapsed / hopSeconds);
     const phase = (elapsed - index * hopSeconds) / hopSeconds;
     const decay = Math.max(0, 1 - index * TERRITORY_CHEST_HINT_HOP_DECAY);
-    return TERRITORY_CHEST_HINT_HEIGHT * easing.sineOut(2 * phase) * decay;
+    // `easing.sineOut(x) = sin(x·π/2)` ⇒ `sineOut(2·phase) = sin(phase·π)`：
+    // 一跳就是一个完整的半正弦（0 → 1 → 0）。这里自己写，是因为本文件是 **model**，
+    // 不许 import `cc`（一 import，所有直连本模块的 node 用例都会 `Cannot find module 'cc'`）。
+    return TERRITORY_CHEST_HINT_HEIGHT * Math.sin(phase * Math.PI) * decay;
 }

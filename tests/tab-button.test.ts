@@ -465,6 +465,7 @@ test('D2 页签禁用时显示锁并阻止点击，切换选中态不丢锁，�
         };
         if (name === '../rd/RedDotBinding') return {};
         if (name === './RedDot') return {};
+        if (name === './CommonTheme') return { COMMON_THEME_COLORS: { white: {}, tabDisabledTint: {} } };
         // 2026-11-10 领地奖励飞入英雄按钮：TabButton 复用 core/hex 的生成抖动曲线（零 cc）。
         if (name === '../../core/hex/ShakePresentation') return shakeCore;
         throw new Error(`Unexpected import: ${name}`);

@@ -41,14 +41,14 @@ export interface IZCUnitTargeting {
 }
 
 export interface IZCUnitMovement {
-    /** `speedScale` = 冲刺倍率（缺省 1 ⇒ 与旧签名逐字一致）。*/
+    /** speedScale 为冲刺移速倍率，缺省 1。*/
     advanceTowardUnit(unit: ZCUnitState, target: ZCUnitState, dt: number, speedScale?: number): void;
-    /** 朝任意点直线走一步（不寻路）。可选：缺省 ⇒ 召唤物不追击，只在射程内出手。*/
+    /** 朝指定点直线移动一步（不寻路），缺省时召唤物不追击。*/
     advanceTowardPoint?(unit: ZCUnitState, x: number, y: number, dt: number, speedScale?: number): void;
     advanceUnitMovement(unit: ZCUnitState, dt: number, speedScale?: number): void;
     startMarch(unit: ZCUnitState): void;
     advanceMarch(unit: ZCUnitState, dt: number): void;
-    /** 冲刺一步的预测落点（不落盘）。可选：缺省 ⇒ 冲刺整段不启用，退回旧追击。*/
+    /** 预测冲刺一步的落点（不修改状态），缺省时禁用冲刺追击。*/
     dashStep?(unit: ZCUnitState, dt: number, speedScale: number): IZCDashStep;
     /** 把单位摆到连续坐标（冲刺落位）。可选：与 `dashStep` 成对出现。*/
     placeAt?(unit: ZCUnitState, x: number, y: number, keepFacing?: boolean): void;
@@ -130,8 +130,7 @@ export class ZCUnitSystem {
     }
 
     /**
-     * 冲刺的一帧：直线推进 → 判路径第一个碰撞 → 结算普攻；没人就跑到终点、不结算伤害。
-     * 这条分支抢在所有状态之前，起手后不再被索敌改写朝向。
+     * 执行单帧冲刺：直线推进并检测路径首个碰撞，命中则结算普攻，抵达终点未命中则直接结束。
     */
     private static updateDash(unit: ZCUnitState, dt: number, context: IZCUnitContext): void {
         const movement = context.movement;
@@ -162,7 +161,7 @@ export class ZCUnitSystem {
         }
         movement.placeAt(unit, step.x, step.y);
         if (step.landed) {
-            //  冲空：一分伤害都不打，但这次普攻一样要进冷却（用户口径「冲空也吃冷却」）。
+            // 冲刺未命中任何目标仍正常进入普攻冷却。
             this.endDash(unit);
             this.startDashCooldown(unit, context);
             return;
@@ -185,11 +184,10 @@ export class ZCUnitSystem {
     }
 
     /**
-     * 能冲就冲，抢在 `waitAttack / idle / move` 之前统一判一次。
-     * 四条门槛缺一不可：有目标、在冲刺距离内、冷却就绪、上下文提供冲刺能力。
+     * 在 waitAttack、idle、move 状态先于统一判定是否满足冲刺条件（有目标、距离内、冷却就绪且具备冲刺能力）。
     */
     private static tryStartDash(unit: ZCUnitState, dt: number, context: IZCUnitContext): boolean {
-        //  冲刺就是这套普攻本身 ⇒ 软控期间一样不许起冲（否则「禁攻击」形同虚设）。
+        // 冲刺属于普攻序列，受禁攻控制期间禁止起冲。
         if (context.attackBlockedOf?.(unit)) return false;
         if (unit.battleState === 'attack' || unit.battleState === 'born'
             || unit.battleState === 'moveForward' || unit.battleState === 'dead') return false;
@@ -274,7 +272,7 @@ export class ZCUnitSystem {
             }
             return;
         }
-        // 冲刺起手后抢在所有状态之前推进，中途不再索敌改道；目标死亡也不刹车。
+        // 冲刺启动后持续推进至终点或命中，中途不再重新索敌。
         if (unit.dashUntil !== undefined) {
             if (context.now() < unit.dashUntil) {
                 this.updateDash(unit, dt, context);
@@ -283,11 +281,7 @@ export class ZCUnitSystem {
             this.endDash(unit);   // 超时兜底：按冲空收场，同样要进冷却
             this.startDashCooldown(unit, context);
         }
-        //  腾云驾雾（仙桃行者 68009，2026-11-24 第 44 批）：四段突进连击期间，位移与出手
-        //  全归 `ZCSkillTriggerSystem.applyDashChain`（它每帧 `blinkTo` + 到位 `strike`）。
-        //  这里必须整段跳过：不索敌（否则中途锁到新目标）、不出手（会多打一发普攻）、
-        //  不自己挪窝（会和 `blinkTo` 每帧抢坐标，画面抖成一团）。
-        //  `dashChainIndex` 有值 = 序列在跑；`undefined` = 空闲，存量单位逐字不变。
+        // 腾云驾雾连击序列进行中（dashChainIndex 有值）跳过常规索敌、普攻与移动，由 applyDashChain 统一控制。
         if (unit.dashChainIndex !== undefined) return;
         unit.stateTime = Math.round((unit.stateTime + dt) * 1e9) / 1e9;
         const definition = context.effectiveDefinition(unit);
@@ -332,19 +326,9 @@ export class ZCUnitSystem {
             }
             unit.castHoldUntil = undefined;
         }
-        // ── 跟随型召唤物（`summonMasterId` 有值、且不是独立分身）──
-        //  位置由 `ZCGameModel.syncSummons` 看着（不是无脑钉死）：配了拴绳 `summonLeashRadius`
-        //  就只在出圈时拉回边界，圈里随便走 ⇒ 这里**不许走正常寻路**（`advanceUnitMovement`
-        //  那套会按格推进 `progress`，和拴绳的自由坐标打架），只允许「朝目标直线挪一步」。
-        //  召唤物要做的事按优先级：射程内 ⇒ 出手；射程外 ⇒ 圈内追一步；
-        //  没目标 / 没拴绳 ⇒ 站住（设计口径「跟随本体移动，并主动攻击离自己最近的敌人」）。
-        //
-        //  放在 `attack` 分支**之后**：攻击动作要照常走完 `attackDuration` 才回 idle，
-        //  提前 return 会让它们一直卡在第一帧的挥拳姿势。
-        //
-        //  🔴 `summonIndependent`（2026-11-19 第 26 批 101404 分裂菇分身）**不进这个短路**：
-        //  设计口径「移动、攻击速度、攻击范围属性与本体一致，也会去寻找敌人攻击」，
-        //  它就是个普通战斗单位，必须走下面完整的 target / move / 追人分支。
+        // 跟随型召唤物（非独立分身）分支：置于 attack 之后保证攻击动画播完；
+        // 射程内出手、射程外若配置了拴绳则圈内直线追击，不走普通寻路以免与阵位拉回冲突。
+        // 独立分身（summonIndependent）按普通单位走完整索敌与移动流程。
         if (unit.summonMasterId !== undefined && unit.summonIndependent !== true) {
             if (context.attackBlockedOf?.(unit)) return;   // 软控禁普攻：原地站着不动
             context.targeting.acquire(unit);
@@ -357,15 +341,10 @@ export class ZCUnitSystem {
                 this.startAttack(unit, context);
                 return;
             }
-            //  ── 圈内追击（2026-11-21 第 36 批）──
-            //  🔴 不追就是「四个舞伴站着发呆」：它们被钉在阵位上，而普攻射程只有
-            //  `(attackRange + 目标半身) × combatDistanceScale` ≈ 17 世界 px，
-            //  阵位半径却有 36 —— 敌人贴到本体脸上也够不到（用户实测「现在不会攻击了」）。
-            //  只有在配了 `summonLeashRadius` 时才追（没配就还是老行为：只打射程内的）。
-            //  追是直线走、不寻路：拴绳半径就一两格，直线足够；出圈的位移由 `syncSummons` 拉回。
+            // 圈内直线追击：仅在配置了 summonLeashRadius 时触发，出圈位移由 syncSummons 拉回。
             if (unit.summonLeashRadius !== undefined && context.movement.advanceTowardPoint
                 && !context.targeting.isInAttackRange(unit)) {
-                //  目标坐标就在 `ZCCombatTarget` 上（城墙 / 建筑给的是格心）⇒ 结构目标同样能追。
+                // 对建筑与城墙等结构目标同样使用目标坐标进行直线追击。
                 const master = unit.summonMasterId !== undefined ? context.unitById.get(unit.summonMasterId) : undefined;
                 const masterPos = master ? { x: master.freeX, y: master.freeY } : null;
                 const reach = context.targeting.attackReachOf?.(unit) ?? 0;
@@ -380,7 +359,7 @@ export class ZCUnitSystem {
             if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, 'idle');
             return;
         }
-        //  冲刺是这套普攻本身 ⇒ 能冲就冲，抢在「贴身挥拳 / 站定等冷却 / 追人」之前。
+        // 优先判定普攻冲刺，抢在近身攻击、冷却等待与常规追击先于执行。
         if (this.tryStartDash(unit, dt, context)) return;
         if (unit.battleState === 'waitAttack') {
             if (!context.targeting.current(unit) || context.targeting.isOutOfAttackRange(unit)) {
@@ -500,7 +479,7 @@ export class ZCUnitSystem {
     }
 }
 
-/** 召唤物四向阵位角（度，0°=+x，90°=+y），叠加本体朝向 */
+/** 召唤物四向阵位角（度，0 度为正 X，90 度为正 Y），叠加本体朝向。*/
 const SUMMON_SLOT_DEGREES = [135, 45, 225, 315] as const;
 /** 独立分身散落半径（逻辑 px） */
 const SUMMON_SCATTER_RADIUS = 20;
@@ -706,7 +685,7 @@ export class ZCSummonSystem {
         pending.length = write;
     }
 
-    /** 每帧推进召唤物（在 `ZCUnitSystem.update` 之前跑，保证状态机看到这一帧的位置）。 */
+    /** 每帧在 ZCUnitSystem.update 先于同步召唤物位置，保证状态机读取到最新坐标。*/
     static syncSummons(context: IZCSummonContext): void {
         const state = context.state;
         if (!state.units.length) return;

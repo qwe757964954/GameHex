@@ -18,8 +18,8 @@ import {
     zcBezierTangentDegrees, zcBezierXAt, zcBezierYAt, zcBulletBezierOffsetPx,
     zcBulletRainArcPx, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainImpactPathsForUnit,
     zcBulletRainOffset, zcBulletRainPath, zcBulletRainStyleOf, zcBulletRainSwayPx,
-} from '../assets/script/app/zcds/model/ZCProjectileDropStyle';
-import { pushSkillRangeRingEvent, ZC_SKILL_RANGE_RING_SLIDE_SPEED } from '../assets/script/app/zcds/model/ZCSkillRangeRingFx';
+} from '../assets/script/app/zcds/model/ZCProjectileDropCurve';
+import { pushSkillRangeRingEvent } from '../assets/script/app/zcds/model/ZCSkillRangeRingFx';
 import { zcCombatEffectSlidePoint } from '../assets/script/app/zcds/view/ZCCombatEffectSlide';
 import { assetPath } from './helpers/asset-paths';
 
@@ -762,7 +762,7 @@ test('⑦ 光圈滑动：150px/s，不是瞬移；走完停在新位置', () => 
     assert.equal(ring.slideFromX, 0, '滑动起点 = 上一次的位置');
     assert.equal(ring.slideFromY, 0);
     assert.equal(ring.slideStartAt, 1);
-    assert.ok(Math.abs(ring.slideSeconds - 50 / ZC_SKILL_RANGE_RING_SLIDE_SPEED) < 1e-9,
+    assert.ok(Math.abs(ring.slideSeconds - 50 / 150) < 1e-9,
         `滑动时长应为 距离 ÷ 150，实际 ${ring.slideSeconds}`);
 
     //  视图侧按进度插值：中途在线上、走完正好停在新位置

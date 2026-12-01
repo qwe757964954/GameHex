@@ -100,7 +100,16 @@ test('应用图标缓存持有 Cocos 引用，返回主界面复用有效帧，�
 
 test('战斗流程先关闭视图再销毁组件和释放作用域，不等待 Cocos onDestroy', async () => {
     const order: string[] = []; let destroyed = false; let initializedEntry: any = null;
-    const game = { initialize(entry: unknown) { initializedEntry = entry; }, shutdown: () => order.push('view shutdown'), destroy: () => { destroyed = true; order.push('component queued'); } };
+    const game = {
+        initialize(entry: unknown) {
+            initializedEntry = entry;
+        },
+        dispose() {
+            order.push('view shutdown');
+            destroyed = true;
+            order.push('component queued');
+        },
+    };
     const scope = new ResourceScope('battle'); scope.defer(() => order.push('scope released'));
     class Base {
         assets = createControllerContext().assets; configs = createControllerContext().configs; sessionAssets = createControllerContext().sessionAssets;
@@ -126,7 +135,8 @@ test('战斗流程先关闭视图再销毁组件和释放作用域，不等待 C
     const prepared = { baseMatchConfig: { map: {}, enemyDeck: [] } };
     const procedure = new ProcedureGame();
     await procedure.onPreload(undefined, { resources: scope, cancelled: false }); procedure.onEnter();
-    assert.deepEqual(JSON.parse(JSON.stringify(initializedEntry.resources)), prepared);
+    assert.deepEqual(JSON.parse(JSON.stringify(initializedEntry.resources.baseMatchConfig)), prepared.baseMatchConfig);
+    assert.equal(initializedEntry.resources.cardLevels.size, 0);
     assert.equal(initializedEntry.battleSeed, null);
     assert.ok(initializedEntry.matchConfig);
     procedure.onLeave();
@@ -136,7 +146,7 @@ test('战斗流程先关闭视图再销毁组件和释放作用域，不等待 C
 test('流程管理器能拿到对局控制器（只读出口）；不在对局流程 / 已离场时为 null', async () => {
     class Base {
         assets = createControllerContext().assets; configs = createControllerContext().configs; sessionAssets = createControllerContext().sessionAssets;
-        host = { addComponent: () => ({ initialize() {}, shutdown() {}, destroy() {} }) };
+        host = { addComponent: () => ({ initialize() {}, dispose() {} }) };
         releaseResourceScope() {} log() {} error() {}
     }
     const manager = { instance: null as { currentProcedure: unknown } | null };

@@ -42,7 +42,12 @@ interface IRow {
 
 const { exports, unresolved } = loadTsModule<{ RoleStatRow: new () => IRow }>(
     'assets/script/app/role/RoleStatRow.ts',
-    { modules: { cc: ccStub() } },
+    { modules: {
+        cc: ccStub(),
+        '/RoleTheme': {
+            ROLE_STAT_TONE_COLORS: { normal: {}, attack: {}, life: {}, defense: {}, gem: {} },
+        },
+    } },
 );
 assert.deepEqual(unresolved, [], '桩表必须覆盖 RoleStatRow 的全部依赖（漏桩会静默回空对象）');
 

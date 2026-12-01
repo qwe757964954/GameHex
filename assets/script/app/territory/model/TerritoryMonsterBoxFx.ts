@@ -28,7 +28,7 @@
  * 行程（{@link monsterBoxShineXAt}）也按同一个宽度算，带子才能「从框外扫到框外」。
  */
 
-import { easing } from 'cc';
+import { cubicIn, sineIn, sineOut } from '../../../core/math/Easing';
 
 /** 面板数字反馈的全部可调常量（改观感只动这里，别在视图里写魔数）。 */
 export const TERRITORY_MONSTER_BOX_FX = {
@@ -65,6 +65,17 @@ export const TERRITORY_MONSTER_BOX_FX = {
     upgradeFxSeconds: 1.12,
 } as const;
 
+/**
+ * 奖励卡上「绿色增量」（`200 +100` 里的 `+100`）的字色 —— 纯 RGB，视图自己转 `Color`。
+ *
+ * 为什么不用 `RewardItemView` 的缺省深绿 `(24, 115, 30)`：那个色是给**浅色底板**配的，
+ * 压在巡逻宝箱这种深底 + 高彩度图标上（EXP 卡片是亮金、碎片卡是彩块）几乎糊成一块，
+ * 对比度只有 1.2 上下。这里按用户给的绿框取色：绿框实测 `(34, 177, 76)`，色相 138°，
+ * 同族再抬一档亮度到 `(46, 204, 82)`（色相 133°）—— 小字号 + 深底上纯搬实测值仍偏暗，
+ * 抬亮后既保住「一眼是那个绿」，又够跳到图标上。
+ */
+export const TERRITORY_MONSTER_BOX_GAIN_RGB: readonly [number, number, number] = [46, 204, 82];
+
 /** `0..1` 收敛。 */
 function clamp01(value: number): number {
     if (!Number.isFinite(value)) return 0;
@@ -74,7 +85,7 @@ function clamp01(value: number): number {
 /** 先快后慢（`outCubic`）：滚动数字的收尾靠它稳住。 */
 function outCubic(t: number): number {
     const p = 1 - clamp01(t);
-    return 1 - easing.cubicIn(p);
+    return 1 - cubicIn(p);
 }
 
 /**
@@ -101,7 +112,7 @@ export function monsterBoxRatePunchAt(elapsed: number): number {
     const { ratePunchPeak, ratePunchSeconds } = TERRITORY_MONSTER_BOX_FX;
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 1;
     if (elapsed >= ratePunchSeconds) return 1;
-    return 1 + (ratePunchPeak - 1) * easing.sineOut(2 * elapsed / ratePunchSeconds);
+    return 1 + (ratePunchPeak - 1) * sineOut(2 * elapsed / ratePunchSeconds);
 }
 
 /**
@@ -119,7 +130,7 @@ export function monsterBoxShineProgressAt(elapsed: number): number {
 /** 线性扫过进度 → 位移进度（缓进快出）。`0→0`、`1→1`，越界收敛。 */
 export function monsterBoxShineSweepAt(progress: number): number {
     if (progress < 0) return 0;
-    return easing.sineIn(clamp01(progress));
+    return sineIn(clamp01(progress));
 }
 
 /** 亮度系数（0..1）：梯形包络，两端各淡 `shineFade`；`progress < 0` 恒为 0。 */

@@ -148,7 +148,11 @@ test('视图：每场都长满 ⇒ 每场都刷光，白字百分比、不补挂
     assert.match(view, /this\.apply\(fx\.progress, fx\.opacity,/, '进度仍走 model 时间轴');
     assert.match(view, /Math\.round\(ratio \* 100\)/, '百分比数字');
     assert.match(view, /this\.percentLabel/);
-    assert.match(view, /BAR_BG_COLOR = new Color\(62, 64, 72, 255\)/, '深灰槽底：白槽上白字看不见');
+    // 槽底色后来搬进 `COMMON_THEME_COLORS`（与其它主题色统一），判据改成「引用主题色 + 主题里就是这个值」：
+    // 钉字面量的话，一次集中收口就会把这条守卫钉死在一个已经搬走的写法上。
+    assert.match(view, /BAR_BG_COLOR = COMMON_THEME_COLORS\.heroBadgeBg/, '深灰槽底：白槽上白字看不见');
+    assert.match(readFileSync('assets/script/app/common/CommonTheme.ts', 'utf8'),
+        /heroBadgeBg: Object\.freeze\(new Color\(62, 64, 72, 255\)\)/);
     assert.match(view, /this\.barFill\.rect\(/, '刷光复用同一支 Graphics，不新建节点');
     assert.doesNotMatch(view, /addComponent\(/, 'prefab 上已有组件，不许运行时补挂');
     assert.doesNotMatch(view, /ProgressBar|tween\(/, '按宽度重画，不用 ProgressBar / tween');
@@ -219,4 +223,38 @@ test('视图：prefab 被外部回滚到旧版时软降级，不抛错、进度�
     assert.match(view, /getChildByName\('BadgePercent'\)/);
     assert.match(view, /percentNode \? percentNode\.getComponent\(Label\) : null/);
     assert.match(view, /if \(this\.percentLabel && this\.percentLabel\.string !== text\)/);
+});
+
+// ============================================================
+// ④ 没有碎片图时不许留 44px 空槽（2026-11-30 用户截图：红框那段空档）
+// ============================================================
+
+test('★ prefab：图标槽仍是 44、条宽 100 —— 间距 2px 的算式不能动', () => {
+    const all = objects();
+    assert.equal(transformOf(all, named(all, 'BadgeIcon'))._contentSize?.width, 44);
+    assert.equal(transformOf(all, named(all, 'BadgeBarBg'))._contentSize?.width, 100);
+    assert.equal(named(all, 'BadgeBarBg')._lpos?.x, 25);
+    assert.equal(named(all, 'BadgeIcon')._lpos?.x, -49);
+});
+
+test('★ 视图：碎片图为空 ⇒ 关掉图标槽并把条挪到根中心（不是留一截 44px 的空位）', () => {
+    const view = body(VIEW);
+    // 起播时按「有没有图」定占位，再写帧（`barLeft` 现算，顺序反了会用到旧位置）
+    const start = view.slice(view.indexOf('private startNext()'), view.indexOf('private apply('));
+    assert.match(start, /this\.applyIconPresence\(next\.frame !== null\)/);
+    assert.ok(start.indexOf('applyIconPresence') < start.indexOf('this.apply('),
+        '先定图标占位，再写这一帧');
+    // 没图：icon 关掉、条与填充与百分比一起挪到 0
+    const method = view.slice(view.indexOf('private applyIconPresence('));
+    const fn = method.slice(0, method.indexOf('\n    }'));
+    assert.match(fn, /this\.iconNode\.active = hasArt/);
+    assert.match(fn, /const x = hasArt \? this\.barHomeX : 0/);
+    assert.match(fn, /this\.barNode\.setPosition\(x, this\.barNode\.position\.y, 0\)/);
+    assert.match(fn, /this\.fillNode\.setPosition\(x, this\.fillNode\.position\.y, 0\)/);
+    assert.match(fn, /this\.percentNode\?\.setPosition\(x, this\.percentNode\.position\.y, 0\)/);
+    // 左缘必须从节点位置现算：写死 -25 的话，挪了条还会画在旧位置
+    assert.match(view, /private get barLeft\(\): number \{[\s\S]{0,80}this\.barNode\.position\.x - this\.barWidth \/ 2/,
+        'barLeft 要跟着节点位置走');
+    assert.doesNotMatch(view, /this\.barLeft = barNode\.position\.x/,
+        'barLeft 不许再是构造时算死的常量');
 });

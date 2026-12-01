@@ -48,6 +48,31 @@ function componentTypes(node: IPrefabObject): string[] {
     return (node._components ?? []).map((ref) => String(OBJECTS[ref.__id__]?.__type__));
 }
 
+/** 按类型取组件（找不到直接炸：结构契约成立是用例前提）。 */
+function componentOf(node: IPrefabObject, type: string): Record<string, any> {
+    const comp = (node._components ?? [])
+        .map((ref) => OBJECTS[ref.__id__] as Record<string, any>)
+        .find((candidate) => candidate.__type__ === type);
+    assert.ok(comp, `${node._name} 上缺 ${type}`);
+    return comp!;
+}
+
+/** 编辑器压缩 uuid：前 5 个 hex 原样 + 其余 27 个 hex 每 3 个编 2 个 base64 字符 = 23 位。 */
+function compressUuid(uuid: string): string {
+    const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const hex = uuid.replace(/-/g, '');
+    let out = hex.slice(0, 5);
+    for (let i = 5; i < 32; i += 3) {
+        const value = parseInt(hex.slice(i, i + 3), 16);
+        out += KEYS[value >> 6] + KEYS[value & 63];
+    }
+    return out;
+}
+
+const BINDING_CID = compressUuid(JSON.parse(
+    readFileSync('assets/script/app/territory/view/TerritoryChestViewBinding.ts.meta', 'utf8'),
+).uuid);
+
 const ROOT = OBJECTS[OBJECTS[0].data!.__id__];
 const STAGE = (ROOT._children ?? [])
     .map((ref) => OBJECTS[ref.__id__])
@@ -117,4 +142,64 @@ test('结构契约：视图 requireChild / requireComponent 要的节点与组�
     const chestArt = nodeByName('ChestArt');
     assert.ok(componentTypes(chestArt).includes('cc.Sprite'), 'ChestArt 上缺 cc.Sprite（一张图换帧）');
     assert.ok(componentTypes(chestArt).includes('cc.UITransform'), 'ChestArt 上缺 cc.UITransform');
+});
+
+test('喷泉模板：Fountain 下只有一个 inactive 的 46×46 FountainSlot（代码只实例化）', () => {
+    // 2026-11-30 迁移：喷泉槽位不再由代码 `new Node` + `addComponent` 拼；
+    // 静态表现（46×46、Sprite CUSTOM / trim=false、UIOpacity）全在模板里。
+    const fountain = nodeByName('Fountain');
+    assert.deepEqual(childNames(fountain), ['FountainSlot'], 'Fountain 下只该有模板，运行时实例由代码追加');
+    const slot = nodeByName('FountainSlot');
+    assert.equal(slot._active, false, '模板必须 inactive（否则预览/开局会多一颗空图标）');
+    assert.deepEqual(componentTypes(slot), ['cc.UITransform', 'cc.Sprite', 'cc.UIOpacity']);
+
+    const transform = componentOf(slot, 'cc.UITransform');
+    assert.deepEqual(
+        { width: transform._contentSize.width, height: transform._contentSize.height },
+        { width: 46, height: 46 },
+        '喷泉粒子基准尺寸 46×46',
+    );
+    const sprite = componentOf(slot, 'cc.Sprite');
+    assert.equal(sprite._sizeMode, 0, 'CUSTOM：尺寸由 46×46 决定，不跟原图');
+    assert.equal(sprite._isTrimmedMode, false, '不裁透明边');
+    assert.equal(sprite._spriteFrame, null, '图标由奖励帧注入');
+    assert.equal(componentOf(slot, 'cc.UIOpacity')._opacity, 255);
+});
+
+test('固定引用：Root 上挂 TerritoryChestViewBinding，且每个引用都指向预期节点/组件', () => {
+    // 纯类视图拿不到 Inspector；引用一旦指错（比如 backdrop 拖到 beam），
+    // 代码不报错、只是"光效画在错误的节点上"。在 prefab 数据侧逐个对账。
+    const bindings = (ROOT._components ?? [])
+        .map((ref) => OBJECTS[ref.__id__] as Record<string, any>)
+        .filter((comp) => comp.__type__ === BINDING_CID);
+    assert.equal(bindings.length, 1, 'Root 必须且只挂一个 TerritoryChestViewBinding');
+    const binding = bindings[0];
+
+    const expectNode = (ref: { __id__: number }, name: string): void => {
+        const node = OBJECTS[ref.__id__] as Record<string, any>;
+        assert.equal(node.__type__, 'cc.Node', `${name} 引用不是节点`);
+        assert.equal(node._name, name);
+    };
+    const expectComp = (ref: { __id__: number }, type: string, nodeName: string): void => {
+        const comp = OBJECTS[ref.__id__] as Record<string, any>;
+        assert.equal(comp.__type__, type, `${nodeName} 引用类型不对`);
+        assert.equal((OBJECTS[comp.node.__id__] as Record<string, any>)._name, nodeName);
+    };
+
+    expectComp(binding.rootTransform, 'cc.UITransform', 'TerritoryChest');
+    for (const name of ['Backdrop', 'Beam', 'Rainbow', 'Stars', 'Rays', 'Glow']) {
+        const key = name.toLowerCase();
+        expectComp(binding[key], 'cc.Graphics', name);
+    }
+    expectNode(binding.stage, 'Stage');
+    expectNode(binding.chest, 'Chest');
+    expectNode(binding.chestArt, 'ChestArt');
+    expectComp(binding.chestSprite, 'cc.Sprite', 'ChestArt');
+    expectComp(binding.chestTransform, 'cc.UITransform', 'ChestArt');
+    expectComp(binding.chestOpacity, 'cc.UIOpacity', 'Chest');
+    expectNode(binding.fountain, 'Fountain');
+    expectNode(binding.flyLayer, 'Fly');
+    expectNode(binding.flyTemplate, 'FlySlot');
+    expectNode(binding.fountainTemplate, 'FountainSlot');
+    assert.equal(binding.catchTopInset, 46, '默认落点距屏幕上沿 46px');
 });

@@ -1104,7 +1104,6 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         chest_btn_gold: `${assetPath(FRIEND_ART.btnGoldRoot)}/chest_btn_gold.png.meta`,
         fd_btn_dark: `${ART_DIR}/fd_btn_dark.png.meta`,
         fd_check_bg: `${ART_DIR}/fd_check_bg.png.meta`,
-        fd_input_bg: `${ART_DIR}/fd_input_bg.png.meta`,
         fd_input_v2: `${ART_DIR}/fd_input_v2.png.meta`,
         fd_panel_bg: `${ART_DIR}/fd_panel_bg.png.meta`,
         fd_row_bg: `${ART_DIR}/fd_row_bg.png.meta`,

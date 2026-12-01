@@ -29,8 +29,7 @@ import { ZCPvpTileType } from './ZCPvpTileRules';
 export interface IZCPvpCompiledConfig {
     readonly cards: readonly (ZCDeckCard & { enabled: boolean })[];
     /**
-     * 怪物卡牌（`monsterCard`），与 `cards` 分开保管：它们只用于中立资源点的
-     * 「随机野怪」和单位目录，**不参与**双方卡组 / 卡池抽取。
+     * 怪物卡牌目录（monsterCard），与 player 卡池分离，仅用于中立野怪与单位目录查询。
      */
     readonly monsterCards: readonly (ZCDeckCard & { enabled: boolean })[];
     readonly playerDeck: readonly ZCDeckCard[];
@@ -47,10 +46,8 @@ export interface IZCPvpCompiledConfig {
     readonly legacySkillEffects: ReturnType<typeof parseZCLegacySkillEffectConfig>;
     readonly rules: Readonly<ZCRuntimeRules>;
     /**
-     * 金矿每级产金：`mineLevelUp` 的卡 id → 等级 → `digGoldNum`（普通对象，随比赛配置 JSON 冻结）。
-     *
-     * 对局里等级是**服务端下发**的（`buildingLevels.mine`），数量由这张表换算；
-     * 表缺失 ⇒ `{}`，开局构筑时回落卡表 `pvpCard.buildDigGoldNum`（本局不会因此起不来）。
+     * 金矿每级产金映射（mineLevelUp）：卡编号映射等级再映射 digGoldNum；
+     * 缺失时开局构筑回落卡表默认值。
      */
     readonly mineIncomes: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
@@ -235,6 +232,10 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         // `developed` 且品级固定为 1，所以这里直接拍下算好的值。
         wallMaxHp: globalNumber(global, 'wallMaxHp'),
         hqMaxHp: Math.round(hqCard.baseHp + hqCard.cyclePerTierValue),
+        // 主城外观同源：`pvpCard` 主城行的 `buildIcon`。
+        //  主城不进卡组、主城格 cardId 恒 null ⇒ `buildingFramesByCardId` 那条链永远看不到它，
+        //  只能在这里连同 hqMaxHp 一起拍下来交给表现层（详见 `ZCRuntimeRules.hqBuildIcon`）。
+        hqBuildIcon: hqCard.buildIcon ?? '',
         hatredSeconds: globalNumberOr(global, 'hatredSeconds', 5, 0),
         captainSearchRadius: globalNumberOr(global, 'captainSearchRadius', 120, 0, true),
         captainPatrolRadiusHex: globalNumberOr(global, 'captainPatrolRadiusHex', 3, 0, true),

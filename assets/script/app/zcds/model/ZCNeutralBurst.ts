@@ -1,77 +1,36 @@
 import { hashNoise01 as burstNoise } from '../../../core/math/DeterministicNoise';
-import { easing } from 'cc';
+import { cubicOut } from '../../../core/math/Easing';
 import { clamp01 } from '../../../core/math/Scalar';
 
 /**
- * 对局棋盘「中立资源奖励」的格心喷发曲线（纯函数、零 `cc`）。
- *
- * 当前不接线（2026-11-04）：用户口径明确「金币粒子飞到金币栏
- * `ZCGameHUD` / `CoinPanel`」，`ZCNeutralRewardFx` 与 `ZCBattlePresentationQueue`
- * 已改回飞行时间轴。本文件保留为备用曲线（曲线自检仍在
- * `tests/zcds-neutral-reward-fx.test.ts`），别按下面这段 10-26 的需求注释把 HUD 落点又删掉。
- *
- * 需求（2026-10-26 截图）：「点击地块后，资源奖励粒子喷发的动画丢失了，重新找回实现，
- * 喷射对应的粒子资源的动画」—— 点开出金币堆 / 宝箱那一格，从格心喷出一束金币，
- * 「+N」读数在这一束的上方 40px。
- *
- * 与领地喷发为什么是两套文件但同一套口径
- *
- * 隔壁 `app/territory/model/TerritoryResourceGain.ts` 已经有一整套验收过的手感
- * （12 颗 / 错峰 0.025s / 出射 ±26° 倒锥 / 初速 650±12% / 重力 1500 / 抛物线 /
- * icon 自身上下翻面 / 落回台面 0.12s 淡出不穿模），这条和它对局共用同一套蜂窝几何
- * （`core/hex/HexGridLayout`：格面 123×90、`HEX_GRID_CONTENT_LIFT = 12.5`），
- * 所以物理量直接对齐取值，玩家在两张图上看到的是同一种喷法。
- *
- * 不复用的那个文件本身：`app/zcds` 不许 import `app/territory`（跨 feature 依赖）。
- * 同一个 jetzt 曲线抄一份是有意的重复，别去合并。
- *
- * 本文件负责哪半句
- *
- * · 「喷发多个图标」「倒圆锥」「喷发坐标点」「翻面」「落地淡出」 → `zcNeutralBurstLaunch`
- * / `zcNeutralBurstParticle`（相对喷发原点的偏移，不碰任何世界坐标）；
- * · 「图标和数字 ui …上方间隔 40px」                          → `zcNeutralBurstLabelFrame`
- * （另一条时间线；`ZC_NEUTRAL_BURST_LABEL_LIFT_PX = 40` 由 view 加在原点上）。
- *
- * 轨迹一律用解析式 `y = vy·t − ½·g·t²`，不要写成逐帧累加：两者数学上等价，
- * 但累加的落点会随帧率变（30fps 两帧 ≠ 60fps 四帧），违反 AGENTS.md
- * 「动画一律记录 startedAt + 纯函数算进度」这条全局约束。
- *
- * 抖动不用 `Math.random()`：同一 `(seed, index)` 必须恒等，否则倒锥判据没法验、
- * 池化复用的问题也没法复现。「每次领取不一样」由调用方每发一次奖换一个 seed 提供
- * （`ZCNeutralRewardFx` 用事件 id）。
-*/
+ * 对局棋盘中立资源奖励的格心粒子抛物线与数字弹出备用曲线（纯函数，不依赖引擎类型）。
+ * 物理运动采用与蜂窝地形匹配的抛物线参数，并以 startedAt 为时间基线计算确定性状态，同时使用哈希取代随机数以保证同场回放可复现。
+ */
 
-/** 一次喷发吐出多少枚金币（截图口径：一束十来枚；与领地满喷同数）。*/
+/** 单次喷发生成的粒子数量上限。 */
 export const ZC_NEUTRAL_BURST_COUNT = 12;
 
-/**
- * 倒锥的半顶角（度）：出射方向与屏幕竖直轴的夹角上限。
- *
- * 改这个值会同步改变 `|vx| / vy ≤ tan(半顶角)` 与水平包络 `2·tan·apex` 两条判据 ——
- * 单测读的就是这个常量算 tan，别在测试里另抄一个角度。
-*/
+/** 喷发倒圆锥相对屏幕竖直轴的半顶角上限（度），同时作为粒子横向包络与轨迹校验基准。 */
 export const ZC_NEUTRAL_BURST_HALF_ANGLE_DEG = 26;
 
 /** 初速度（px/s）。*/
 const ZC_NEUTRAL_BURST_SPEED = 650;
 
-/** 初速度的随机幅度（±12%）—— 不加抖动的话 12 条轨迹会叠成一束。*/
+/** 初速度随机抖动比例（正负 12%），避免全部粒子轨线重合。 */
 const ZC_NEUTRAL_BURST_SPEED_JITTER = 0.12;
 
-/** 重力加速度（px/s²）：抛物线靠它把粒子拉回来。*/
+/** 粒子重力加速度（每秒每秒像素）。 */
 export const ZC_NEUTRAL_BURST_GRAVITY = 1500;
 
 /**
- * 相邻两枚粒子的出发间隔（秒）。
- *
- * 12 枚 × 0.025s = 0.275s 铺开 ⇒ 绝不会同一帧全部生成（一帧才 16ms）。
-*/
+ * 相邻两枚粒子的错峰发射间隔（秒），使 12 枚粒子依次出发而不挤在同一帧生成。
+ */
 const ZC_NEUTRAL_BURST_STAGGER_SECONDS = 0.025;
 
 /** 单枚粒子的存活时长基准（秒）。*/
 const ZC_NEUTRAL_BURST_LIFE_SECONDS = 1.1;
 
-/** 存活时长的随机幅度（±15%）。*/
+/** 粒子存活时长的随机抖动幅度（正负 15%）。 */
 const ZC_NEUTRAL_BURST_LIFE_JITTER = 0.15;
 
 /** 生命末段淡出时长（秒）——没落回地面的那几枚走这条。*/
@@ -80,7 +39,7 @@ const ZC_NEUTRAL_BURST_FADE_SECONDS = 0.25;
 /** 落回地块表面后的快速淡出时长（秒）：从这一刻起 `offsetY` 冻在 0，不穿模。*/
 export const ZC_NEUTRAL_BURST_SURFACE_FADE_SECONDS = 0.12;
 
-/** 基础缩放的基准值（`1` = icon 的设计边长）与随机幅度 ⇒ 实际 0.8 ~ 1.2。*/
+/** 粒子基础缩放基准及随机幅度范围（最终在 0.8 到 1.2 倍之间）。 */
 const ZC_NEUTRAL_BURST_BASE_SCALE = 1;
 const ZC_NEUTRAL_BURST_SCALE_JITTER = 0.2;
 
@@ -97,29 +56,25 @@ const ZC_NEUTRAL_BURST_LABEL_RISE_PX = 96;
 /** 「+N」读数的总时长（秒）。*/
 export const ZC_NEUTRAL_BURST_LABEL_SECONDS = 1.15;
 
-/** 入场段占读数的比例：这段里 `0.6 → 1.18` 弹出，之后回落并淡出。*/
+/** 数量飘字入场弹出段在总生命周期中的占比，该阶段从 0.6 倍放大至 1.18 倍后回落并淡出。 */
 const ZC_NEUTRAL_BURST_LABEL_ENTRANCE_RATIO = 0.32;
 const ZC_NEUTRAL_BURST_LABEL_POP_SCALE = 1.18;
 const ZC_NEUTRAL_BURST_LABEL_FROM_SCALE = 0.6;
 
 /**
- * 确定性哈希 → `[0, 1)`：给「同一 index 每次喷发长得不一样」的抖动取值用。
- *
- * 为什么不用 `Math.random()`：同一 `(seed, index)` 必须给出同一个偏移，
- * 否则单测无法验证倒锥判据，池化复用也无法复现问题。视觉上的「随机」由调用方
- * 每次喷发换一个 seed 提供。
-*/
+ * 基于种子与下标生成的确定性哈希（返回 0 到 1 区间），用于回放一致的粒子形态抖动。
+ */
 /** 同一 `(seed, index, salt)` 的确定性噪声由 `core/math/DeterministicNoise` 提供。 */
 
 function easeOutCubicClamped(t: number): number {
-    return easing.cubicOut(clamp01(t));
+    return cubicOut(clamp01(t));
 }
 
 /** 单枚粒子的出射参数（一次喷发内恒定，逐帧只需要时间）。*/
 export interface IZCNeutralBurstLaunch {
-    /** 出射方向相对屏幕竖直轴的偏角（弧度，右正左负），`|phi| ≤ 半顶角`。*/
+    /** 粒子出射相对竖直向上轴的偏角（弧度，右正左负，绝对值不超过半顶角）。 */
     readonly phi: number;
-    /** 初速度（px/s，含 ±12% 抖动）。*/
+    /** 粒子初速度（每秒像素，已含速度抖动）。 */
     readonly speed: number;
     /** 初速度的横向分量（px/s）。*/
     readonly vx: number;
@@ -129,17 +84,15 @@ export interface IZCNeutralBurstLaunch {
     readonly baseScale: number;
     /** 翻面频率（次/秒，2~4）。*/
     readonly flipHz: number;
-    /** 翻面初始相位（弧度，0~2π）—— 每枚不同，避免 12 枚同步翻面。*/
+    /** 粒子翻面动画的初始相位（弧度，0 到 2 倍圆周率），使各粒子不同步翻面。 */
     readonly phase: number;
-    /** 这一枚的存活时长（秒，1.1 ±15%）。*/
+    /** 单枚粒子存活总时长（秒，含时长抖动）。 */
     readonly life: number;
 }
 
 /**
- * 第 `index` 枚粒子的出射参数（确定性：同一 `(seed, index)` 恒等）。
- *
- * `index` 越界 / 非整数 ⇒ `null`（视图按满喷预建节点，多出来的槽位就该「不存在」）。
-*/
+ * 生成第 index 枚粒子的确定性出射参数；下标越界或非整数时返回 null。
+ */
 export function zcNeutralBurstLaunch(
     seed: number,
     index: number,
@@ -174,32 +127,16 @@ export interface IZCNeutralBurstParticle {
     readonly offsetY: number;
     /** 横向缩放（恒等于基础缩放 —— 翻面不许影响宽度）。*/
     readonly scaleX: number;
-    /** 纵向缩放 = `基础缩放 · cos(ωt + 相位)`；过零即「侧立最窄」，负值即「翻到背面」。*/
+    /** 粒子当前纵向缩放值，随余弦翻面周期变化并在负半周期呈背面效果。 */
     readonly scaleY: number;
-    /** 0 → 1（每枚各自淡出）。*/
+    /** 粒子当前透明度（0 到 1）。 */
     readonly opacity: number;
 }
 
 /**
- * 第 `index` 枚粒子喷发到第 `elapsed` 秒时的表现参数；`null` = 这一帧它不该出现
- * （还没出发、或已经消失）。
- *
- * 轨迹
- *
- * 从喷发原点按 `(vx, vy)` 抛出，只受重力 ⇒ `x = vx·t`、`y = vy·t − ½·g·t²`。
- * 顶点在 `t = vy / g`，落回原高度在 `t = 2·vy / g`。
- *
- * 什么时候收
- *
- * 两条终止条件取先到的那条：
- * · 落回台面（`t ≥ 2·vy / g` 且比 `life` 早）⇒ 从落点起 `SURFACE_FADE_SECONDS(0.12)` 淡出，
- * 期间位置冻在落点（既不会穿进地块，也不会读成「贴地滑一段」）；
- * · 生命到期（更早的那少数）⇒ 最后 `FADE_SECONDS(0.25)` 淡出。
- *
- * 边界
- *
- * `index` 不是 `[0, count)` 里的整数、`elapsed` 非有限或为负 ⇒ `null`。
-*/
+ * 计算第 index 枚粒子在喷发经过 elapsed 秒后的瞬时表现状态；未开始或已结束返回 null。
+ * 轨迹在重力作用下沿抛物线上升并回落，在先触发的「落回台面淡出」或「生命周期结束淡出」时刻开始消退，避免穿模。
+ */
 export function zcNeutralBurstParticle(
     seed: number,
     index: number,
@@ -225,7 +162,7 @@ export function zcNeutralBurstParticle(
     const rawY = launch.vy * flightTime - 0.5 * gravity * flightTime * flightTime;
     const span = Math.max(1e-6, endTime - fadeStart);
     const opacity = local <= fadeStart ? 1 : 1 - (local - fadeStart) / span;
-    // 翻面：`scaleY = baseScale · cos(ωt + phase)`，`scaleX` 始终 `baseScale`。
+    // 翻面只周期性缩放纵轴，横轴维持基础缩放值。
     const flip = launch.flipHz * Math.PI * 2 * local + launch.phase;
     return {
         offsetX: launch.vx * flightTime,
@@ -241,19 +178,14 @@ export interface IZCNeutralBurstLabel {
     /** 相对读数起点的纵向位移（像素，向上为正）。*/
     readonly offsetY: number;
     readonly scale: number;
-    /** 0 → 1（淡出用）。*/
+    /** 飘字透明度（0 到 1）。 */
     readonly opacity: number;
 }
 
 /**
- * 「+N」读数播到第 `elapsed` 秒时的表现参数；`null` = 已播完（该收了）。
- *
- * 位移用整条的 cubicOut（快起慢收，收尾几乎悬停，数字看得清）；
- * 入场段 `0.6 → 1.18` 弹出，之后回落到 1 并淡出。
- *
- * 这条时间线与喷发同时开始（不是等最后一枚落地才开始）—— 需求原话是
- * 「图标和数字 ui 增加上移的动画」，两者是同一次反馈的两个部分。
-*/
+ * 计算资源增益数值飘字在经过 elapsed 秒后的瞬时位置、缩放与透明度，播完返回 null。
+ * 与粒子发射同时起播，采用先快后慢的抬升位移配合先弹后落并淡出的缩放曲线。
+ */
 export function zcNeutralBurstLabelFrame(elapsed: number): IZCNeutralBurstLabel | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= ZC_NEUTRAL_BURST_LABEL_SECONDS) return null;
     const progress = elapsed / ZC_NEUTRAL_BURST_LABEL_SECONDS;

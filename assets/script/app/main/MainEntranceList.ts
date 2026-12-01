@@ -28,6 +28,7 @@ import { RdExprBinding } from '../rd/RedDotBinding';
 import { EntrancePopupKey, resolveEntranceRoute } from './MainEntranceRoute';
 import {
     collectEntranceItems,
+    EntranceBelond,
     ENTRANCE_ITEM_SIZE,
     ENTRANCE_SIDE_LAYOUT,
     MainEntranceItem,
@@ -61,7 +62,7 @@ const FIRST_RECHARGE_TABLE = 'firstRechargeNew';
 @ccclass('MainEntranceList')
 export class MainEntranceList extends Component {
     @property({ type: CCInteger, tooltip: 'belond：2=左侧，3=右侧' })
-    belond = 2;
+    belond: number = EntranceBelond.left;
 
     /** 路由 key → 弹窗类。新增界面只动这里 + Route 白名单。
      *  role（角色主界面）不是弹窗，走 openPopupRoute 开头的切 tab 分支，不在表里。 */

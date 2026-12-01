@@ -5,8 +5,7 @@ import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import { ZCCombatEventType } from './ZCCombatCatalog';
 import type { ZCModifierRecord } from './ZCModifierEngine';
 import { ZCControlKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
-//  `import type`：纯编译期依赖，运行时不产生 require 边 ⇒ 不会与 `ZCModifierRuntime` 形成环
-//  （那边本来就 import 本文件）。字段定义在那边，这里只用来标注 statPatch 的形状。
+// 仅作类型引入以避免与 ZCModifierRuntime 形成运行时模块环依赖。
 import type { ZCUnitStatPatch } from './ZCModifierRuntime';
 
 /** PVP 运行时允许出现的稳定属性 id；禁止把任意中文键直接带进战斗循环。*/
@@ -36,24 +35,14 @@ export type ZCStatId =
     | 'bannerTargetCount'
     | 'bannerCritRate'
     | 'empoweredEvery'
-    //  2026-11-04 椰蛋战士「生命汲取」（100503）：造成伤害的 N% 转回自身生命。
-    //  与 `damageRate` 的差别：那个改的是打出去多少，这个改的是打完回多少，
-    //  所以不能共用一个键 —— 否则「伤害 +10%」的卡会顺手变成「吸血 10%」。
+    // 生命汲取比例字段，按造成伤害的指定比例回复自身生命。
     | 'lifestealRate'
-    //  以下 2 种是「被动重设计 V5」第 8 批（2026-11-17）新增的车道，都没有基础值：
-    //    · `hpRegenPct`     每秒回复最大生命的百分比（1.5 = 1.5%/秒）
-    //    · `bulletSizeScale` 普攻弹体体积倍率（绝对值，1.6 = ×1.6）
-    //  第 9 批原本还有 `cdReduceOnHit`（命中回退其他主动 CD），2026-11-17 按用户口径
-    //  **全卡下线** —— 这条车道一个字段都不留，别照着旧笔记再建一次。
+    // 被动技能扩展字段：hpRegenPct 为每秒回复最大生命百分比，bulletSizeScale 为普攻弹体体积倍率。
     | 'hpRegenPct'
     | 'bulletSizeScale'
-    //  2026-11-18 第 17 批：`bodySizePct` —— **单位本体**的体型缩放（百分点，100 = 体型 ×2）。
-    //  与 `bulletSizeScale` 的区别：那个放大的是弹体、这个是站着的那个人/那棵树；
-    //  与 `gateScale`（中立资源门）的区别：那个是格子效果，这个走状态 → 面板这条通道。
-    //  101904 生命爆发 / 102104 巨型仙人掌 / 102704 战神附体 三条共用。
+    // 单位本体体型缩放百分点（100 表示放大至 2 倍），经状态与面板通道生效。
     | 'bodySizePct'
-    //  以下 9 种对应 `pvpAttrMap` 里 `sourceUnit !== 'text'` 的数值属性（2026-10-13 表补齐）。
-    //  文本类（`type` / `model` / `attackType`）走独立 schema，不进入纯数值的 `ZCUnitStatPatch`。
+    // 以下 9 种为非文本类的数值属性修正字段；文本属性走独立 Schema。
     | 'attackCount'
     | 'bulletNum'
     | 'bulletAngle'
@@ -66,21 +55,8 @@ export type ZCStatId =
     | ZCCounterStatId;
 
 /**
- * 技能级「克制条」的属性 id（2026-11-17 克制/抗性协议 20 条）。
- *
- * 为什么把**判据**编进 statId，而不是放 `skillParamJson`：
- *
- *  · 增伤要读**攻方**的配置、减伤要读**守方**的配置，而结算点只拿得到双方的
- *    `statPatch`（按 `unitId` 索引）。参数袋是按 `unitId:pvpSkillId` 合并的整卡共用一份，
- *    同一张卡两条克制条（如 68020 的 102001 + 102002 判据不同）会互相覆盖；
- *  · 走 statPatch ⇒ 天然继承「多来源累加」「UI 明细」这套既有通道，不用新开状态。
- *
- * 下标 1..4 的顺序 = `ZC_CAMP_TRAITS` / `ZC_ATTACK_TRAITS` 的声明顺序
- * （阵营：花果/蘑菇/盆栽/僵尸；职业：射手/战士/法师/坦克），与 `pvpCounter` 同一份词表。
- *
- * 与 `pvpCounter` 的关系：那 8 条规则是**全局**的 ×1.3 / ×0.7 克制倍率；这里只表达
- * 「某张卡的某条被动对某类目标额外增伤/减伤」，判据按设计案文案字面取目标，
- * 不依赖全局克制链（设计案的职业克制与 `pvpCounter` 并不一致：设计是射手→战士，表里是射手→法师）。
+ * 技能级克制与抗性属性编号，下标 1 到 4 对应 ZC_CAMP_TRAITS 与 ZC_ATTACK_TRAITS 声明顺序。
+ * 放在 statPatch 中以支持同卡多条克制条累加与来源追踪。
 */
 export const ZC_COUNTER_STAT_IDS = [
     'counterCamp1', 'counterCamp2', 'counterCamp3', 'counterCamp4',
@@ -254,23 +230,13 @@ export interface ZCSkillPlanRecord {
     value?: number;
     behaviorKey?: string;
     /**
-     * 技能名（`pvpSkillPlan.skillName` 原样带过来，2026-11-25）。
-     *
-     * 为什么构筑期必须留一份：行为车道（`fire_zone` / `trap_place` / `blink_strike` …）是
-     * **基表 `pvpSkill` 里没有行**的技能 —— 它们的伤害事件套的是普攻行的 `skillId / name`
-     * （见 `ZCSkillResolutionSystem.castFireZone` 里 `definition.attackProfile`），
-     * 事件层再也读不到「文明之火」这四个字。大招通报要写名字，只能从这里取。
-     * 留空 ⇒ 该行没配名字，通报不播（不拿「XX普攻」冒充）。
+     * 技能名称（来自 pvpSkillPlan.skillName），供行动车道在缺乏独立 pvpSkill 行时显示真实大招名称。
     */
     skillName?: string;
     /** 技能说明（`pvpSkillPlan.desc` 原样带过来）；兵营/卡牌详情直接展示这一行。*/
     description?: string;
     /**
-     * 技能类型（`pvpSkillPlan.skillKind`：`active_cd` / `active_attack` / `passive_stat`）。
-     *
-     * 大招通报按它筛选（2026-11-25 用户口径「只报主动技能名字」）：`passive_stat` 占了全表
-     * 2311 行里的 2137 行（子链、尾巴、owner 级加成都在里面），不筛就等于「事件带 skillId 就报」，
-     * 普攻行与被动表现会一起弹。判据在 `zcIsAnnounceSkillKind`。
+     * 技能触发类型（active_cd、active_attack、passive_stat），大招通报仅放行主动技能。
      */
     skillKind?: string;
     triggerEvent?: string;
@@ -284,8 +250,7 @@ export interface ZCSkillPlanRecord {
     cooldown?: number;
     maxTriggers?: number;
     /**
-     * 技能数值参数，键名与 `skillRuntime.parameters` 一致
-     * （projectileCount / damageRate / burstCount / lowHp* 等）。留空 ⇒ 空对象。
+     * 技能数值参数字典，键名与 skillRuntime.parameters 对齐；留空为空对象。
     */
     skillParams?: Readonly<Record<string, number>>;
 }
@@ -305,7 +270,7 @@ export interface ZCStatusConfigRecord {
     periodicAmountPct?: number;
     /** periodic 结算基准。*/
     periodicBasis?: 'targetMaxHp' | 'senderAttack';
-    /** periodic 单次封顶 = 施加者攻击力 × 倍数。*/
+    /** 周期效果单次结算上限（施加者攻击力乘以该倍数）。*/
     periodicCapMultiplier?: number;
     /** 硬控类别（stun/freeze/paralysis/blind）；非空时单位受控。*/
     control?: ZCControlKind;
@@ -383,92 +348,49 @@ const STAT_IDS = new Set<ZCStatId>([
 ]);
 const SKILL_BEHAVIORS = new Set([
     'empowered_attack', 'multi_projectile', 'periodic_damage', 'on_hit_status',
-    //  2026-10-29：只带数据、不带结算的两条（见 ZCSkillRuntimeRegistry 构造函数注释）。
+    // 数据驱动通道：仅提供参数或出生常驻状态。
     'skill_params', 'passive_status',
-    //  2026-11-04 椰蛋战士「暴风」（100504）：强化那一击的收招阶段不改打当前目标，
-    //  而是从施法者朝目标抛出 N 个会移动的地面区域（见 ZCAttackResolutionSystem 的 zone 分支）。
+    // 暴风技能通道：强化攻击收招阶段抛出多个移动地面区域。
     'on_cast_end_spawn_zone',
-    //  2026-10-30 僵尸「共生信号」系列（103001 / 103002 / 103003）：以施法者为圆心、
-    //  给半径内同阵营友军挂一个随本体移动的常驻增益状态（见 `ZCSkillTriggerSystem.applyTeamAura`）。
-    //  和 `passive_status` 分开：那个把状态挂给自己，这个是挂给周围的友军。
+    // 友军光环技能通道：向范围内同阵营友军施加随本体移动的常驻增益。
     'team_aura',
-    //  2026-10-30「第二个主动」：冷却到点给自己开一段限时增益，可选带自愈 / 友军治疗 / 净化。
-    //  为什么不做成强化槽或副轨：一条普攻行只有「一强化 + 一副轨（扇形伤害）」两个出手位，
-    //  而这类技能既不出弹也不打人，走的是 `ZCSkillTriggerSystem.applySelfCast` 自己的 CD。
+    // 限时自我增益通道：冷却就绪后开启自身增益，可附带治疗或净化。
     'self_cast',
-    //  2026-10-30「第二个主动」：冷却到点在半径内挑 N 个敌人各结算一发（最近优先 / 随机），
-    //  见 `ZCSkillTriggerSystem.applyRandomStrike` 与 `ZCAttackResolutionSystem.strikeTargets`。
+    // 随机多目标打击通道：冷却就绪后在半径内选取指定数量目标结算。
     'random_strike',
-    //  2026-11-06 魔术师「移形换影」（103404）：冷却到点闪现到最近敌人身前（II 级起往返），
-    //  两端各结算一次伤害，原位可选留一个到时爆炸的分身。
-    //  见 `ZCSkillTriggerSystem.applyBlinkStrike`；位移落点走 `ZCMovementSystem.placeAt`。
+    // 移形换影通道：闪现至目标身前并结算两端伤害，可选生成爆炸分身。
     'blink_strike',
-    //  2026-11-09 大威天芦「无尘禁土」（102503）：冷却到点在施法者脚下开一片跟随本体的
-    //  周期伤害区域（每秒一波，持续 N 秒）。见 `ZCSkillTriggerSystem.applySelfAura` +
-    //  `ZCAttackResolutionSystem.castSelfAura`；结算复用 `ZCGroundZoneSystem`（`followUnitId`）。
+    // 无尘禁土通道：在施法者脚下生成跟随本体的周期伤害区域。
     'self_aura',
-    //  2026-11-11 磁电菇「五雷轰顶」（101603）：冷却到点在目标点连续落下 N 道雷（间隔 0.1s、
-    //  每道延迟 0.15s 判伤、每道独立掷麻痹）。见 `ZCSkillTriggerSystem.applyBoltStrike` +
-    //  `ZCAttackResolutionSystem.castBoltLine`；每道雷 = 一个「一波」地面区域。
+    // 五雷轰顶通道：在目标点连续落下多道闪电，每道独立结算伤害与麻痹。
     'bolt_strike',
-    //  2026-11-12 科学家「精密陷阱」（103504）：冷却到点在施法者原地留一个陷阱，敌人踩上去
-    //  （或到点）就炸；触碰与爆炸各结算一次，爆炸范围内均等伤害。
-    //  见 `ZCSkillTriggerSystem.applyTrap` + `ZCAttackResolutionSystem.castTrap`；
-    //  结算复用 `ZCGroundZoneSystem`（`contactRadius` / `expireDamage` / `expirePrefabPath`）。
+    // 精密陷阱通道：在原地布设触碰或到期引爆的地面区域。
     'trap_place',
-    //  2026-11-17 第 12 批：冷却到点射一枚「命中就爆开」的弹（风炮菇「孢爆箭」101303 /
-    //  水手菇「孢子凝珠」101104）。两个 key 共用一套实现，后者多一段按档位变比例的减速。
-    //  见 `ZCSkillTriggerSystem.applySplashShot` + `ZCAttackResolutionSystem.castSplashShot`。
+    // 孢爆箭与孢子凝珠通道：发射命中后溅射的弹道，后者附带按档位变化的减速。
     'splash_shot', 'spore_burst',
-    //  2026-11-17 第 13 批：以自身为圆心爆一次（原菌壶菇「菌毯爆发」101504，现由菌王菇
-    //  「毒液喷吐」101803 使用 / 菌王菇「菌核爆裂」101804）。两个 key 共用一套实现，后者把「爆完给自己套盾」
-    //  换成「爆完把怪推开」。见 `ZCSkillTriggerSystem.applyBurstSkill` +
-    //  `ZCAttackResolutionSystem.castBurstSkill`。
+    // 自身爆发通道：以自身为圆心范围爆发，附带护盾减伤或击退效果。
     'burst_aura', 'burst_knockback',
-    //  2026-11-17 第 14 批：两条近身型主动 —— 菌丝绞杀 101503（`fan_slow`，扇形 + 减速）/
-    //  菌丝突刺 101403（`single_strike`，突进单体 + 眩晕）。
-    //  见 `ZCSkillTriggerSystem.applyFanSweep` / `applySingleStrike`。
+    // 近身主动通道：fan_slow 为扇形减速攻击，single_strike 为突进单体眩晕。
     'fan_slow', 'single_strike',
-    //  2026-11-17 第 15 批：冲锋车道 —— 菌盾冲锋 101204（`charge_shield`，定长 1 格 + 自护盾）/
-    //  冲锋 102303 与尖刺冲锋 102703（`legacy_dash`，朝最近敌人 / 朝面朝 + 眩晕或易伤）。
-    //  三条共用同一套「位移 + 线段命中」，只有参数不同。
-    //  见 `ZCSkillTriggerSystem.applyChargeShield` / `applyLegacyDash` +
-    //  `ZCAttackResolutionSystem.castChargeDash`。
+    // 冲锋通道：charge_shield 与 legacy_dash 共用位移与线段命中骨架，按参数区分方向与状态。
     'charge_shield', 'legacy_dash',
-    //  2026-11-18 第 16 批：风炮菇 68013 的一对主动 —— 孢爆箭 101303（`wind_bolt`，
-    //  慢速风弹 + 命中点留 3 秒飓风）/ 连射导弹 101304（`missile_barrage`，
-    //  累计 10 次普攻 → 3 颗抛物线炸弹、只走落点引爆）。
-    //  见 `ZCSkillTriggerSystem.applyWindShot` / `applyMissileBarrage` +
-    //  `ZCAttackResolutionSystem.castWindBolt` / `castBarrageShot` / `resolveProjectileArrival`。
+    // 风炮弹与连射导弹通道：wind_bolt 命中留置飓风区域，missile_barrage 为累计普攻后发射落点引爆弹幕。
     'wind_bolt', 'missile_barrage',
-    //  2026-11-18 第 17 批：按「累计普攻 N 次」触发的一段自我增益（101904 生命爆发 /
-    //  102704 战神附体）。与 `self_cast` 的差别只有触发口径（那个是 CD、这个是累计普攻），
-    //  与 `empowered_attack` 的差别是「加下一击的形态」vs「加自己一段时间」。
+    // 累计普攻自我增益通道：打满指定次数普攻后施加限时属性与体型增益。
     'counter_self_buff',
-    //  2026-11-18 第 17 批：雷蕉「闪电链」102203 —— 冷却到点放一条连锁闪电，逐跳跳向
-    //  「最近且未被命中」的敌人。与 `bolt_strike` 的差别是那个的落点是「目标背后一串固定点」，
-    //  这个是「跟着敌人走」；与 `random_strike` 的差别是那个随机取点、这个必须连锁。
-    //  见 `ZCSkillTriggerSystem.applyChainLightning` + `ZCAttackResolutionSystem.castChainLightning`。
+    // 闪电链通道：冷却就绪后释放逐跳锁定最近未命中敌人的连锁闪电。
     'chain_damage',
-    //  2026-11-18 第 17 批：舞王「舞王召唤」103103 —— 冷却到点召出一批随从，跟随本体移动
-    //  并主动攻击最近的敌人。与 `self_cast` 的差别是那个只改自己的数值、这个要生成新单位。
-    //  见 `ZCSkillTriggerSystem.applySummonUnit` + `ZCGameModel.summonUnits` / `syncSummons`。
+    // 舞王召唤通道：冷却就绪后召唤跟随本体移动并自动索敌的随从。
     'summon_unit',
-    //  2026-11-18 第 17 批 雷蕉「嗜血术」102204：友军窗口增益（伤害 / 攻速 + III 级击杀延长）。
-    //  与 `team_aura` 的区别是「有时限、离开范围即失去」，见 `ZCSkillTriggerSystem.applyTeamBuff`。
+    // 嗜血术通道：为范围内友军提供有时限的伤害与攻速增益。
     'team_buff',
-    //  2026-11-18 第 17 批 南瓜战神「大吼大叫」102304：范围伤害 + 敌方减攻 + III 级友军护盾。
-    //  见 `ZCSkillTriggerSystem.applyRoar` + `ZCAttackResolutionSystem.castRoar`。
+    // 大吼大叫通道：自身范围伤害并附带敌方减攻与友军护盾。
     'roar',
     'storm_zone',
     'ray_beam',
-    //  2026-11-23 第 43 批 科学家「文明之火」103503（原射线集束改造）：累计普攻 N 次后
-    //  在目标点 200 半径内随机撒 3 个火焰区域，每块独立按秒结算。
-    //  见 `ZCSkillTriggerSystem.applyFireZone` + `ZCAttackResolutionSystem.castFireZone`。
+    // 文明之火通道：累计普攻后在目标点半径内随机生成 3 块火焰区域按秒结算。
     'fire_zone',
-    //  2026-11-24 第 44 批 仙桃行者「腾云驾雾」100904（原大地之力改造）：强化那一击改成
-    //  四段突进连击（目标 1 + 周围 3 个，各打一次，再回到目标 1 的位置）。
-    //  见 `ZCSkillTriggerSystem.applyDashChain` + `ZCAttackResolutionSystem.prepareAttack` 的起手分支。
+    // 腾云驾雾通道：强化攻击触发四段突进连击，依次攻击目标及周围目标后返回。
     'dash_chain',
 ]);
 const STATUS_HANDLERS = new Set([
@@ -1112,7 +1034,7 @@ const UNIT_STAT_IDS: readonly ZCStatId[] = [
  * 第二个是 `addRate` 的去处（`null` = 该 statId 没有百分数口径）。
  * 已有的 8 种不在这里 —— 它们由 `typedToLegacyPatch` 负责。
 */
-export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyof ZCUnitStatPatch | null]>> = {
+export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyof ZCUnitStatPatch | null]>> = Object.freeze({
     critRate: ['critRatePct', null],
     critDamage: ['critDamagePct', null],
     bulletNum: ['bulletNumFlat', null],
@@ -1153,7 +1075,7 @@ export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyo
     counteredRole2: ['counteredRole2Pct', null],
     counteredRole3: ['counteredRole3Pct', null],
     counteredRole4: ['counteredRole4Pct', null],
-};
+});
 
 /** 把一次结算出的 statId 明细折成 `ZCUnitStatPatch`；空 patch 不写键（下游按缺省走）。*/
 function foldStatPatch(

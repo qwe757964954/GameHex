@@ -1,4 +1,5 @@
 import { _decorator, Button, Color, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Widget } from 'cc';
+import { CARD_THEME_COLORS } from './CardTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -23,7 +24,7 @@ const ICON_LIT_END = 0.62;
 const ICON_POP = 0.14;
 
 /** 未点亮时的图标 / 底色（压暗去彩）；点亮后回到原色。 */
-const DIM_TINT = new Color(86, 78, 68, 255);
+const DIM_TINT = CARD_THEME_COLORS.hexSlotDimTint;
 
 function clamp01(value: number): number {
     return value > 0 ? (value >= 1 ? 1 : value) : 0;

@@ -11,6 +11,8 @@ import * as territoryLevelBubbleModule from '../../assets/script/app/territory/m
 import * as territoryNodeUIModule from '../../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../../assets/script/app/territory/model/TerritoryPreviewCinema';
 import * as territoryUnlockTransitionModule from '../../assets/script/app/territory/model/TerritoryUnlockTransition';
+import * as territoryLockShakeModule from '../../assets/script/app/territory/model/TerritoryLockShake';
+import * as territoryMapBackgroundModule from '../../assets/script/app/territory/model/TerritoryMapBackground';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
 
 /** 旧渲染夹具使用最小进度桩；仍由真实投影生成 Controller 提供的发布数据。 */
@@ -206,7 +208,6 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 attach(): void {}
                 setFrames(): void {}
                 setKeepOutPoints(): void {}
-                setBottomStripEnabled(): void {}
                 sync(): void {}
                 step(): void {}
                 reset(): void {}
@@ -274,6 +275,10 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 「未解锁 → 可激活」的 1s 过渡曲线（2026-11-09）：纯函数、零 cc ⇒ 给**真模块**。
         // 退化成一个常量会让「锁该缩到几倍 / 价格该不该已经长出来」这类断言失去意义。
         if (id === '../model/TerritoryUnlockTransition') return territoryUnlockTransitionModule;
+        // 锁住的地块「点一下摇锁」（2026-11-30）与页面级地形底图（2026-12-01）：都是零 `cc` 纯函数，
+        // 给**真模块**（专项在 `territory-lock-shake` / `territory-page-background`）。
+        if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
+        if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
         throw new Error(`Unexpected dependency: ${id}`);
     }
 

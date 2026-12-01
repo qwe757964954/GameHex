@@ -75,7 +75,7 @@ test('战斗内点击地块按实际抽到的卡牌品阶播音，开发不了 /
     }
 });
 
-test('点击兵营弹出兵营信息，点其他格收起', () => {
+test('点击兵营显示卡牌属性，点其他格收起', (t) => {
     const h = runtimeFixture();
     try {
         const model = h.runtime.currentModel;
@@ -85,8 +85,14 @@ test('点击兵营弹出兵营信息，点其他格收起', () => {
         raw.building = 'barracks';
         raw.cardId = '68029';
         raw.owner = 'player';
+        const show = t.mock.method(h.view, 'showBarracksInfo');
+        const effective = t.mock.method(model, 'effectiveDefinitionForUnit', () => {
+            throw new Error('兵营面板不应读取战斗属性');
+        });
         EventMgr.instance.emit(ZCGameUiEvent.HexClick, hex.id, h.view);
         assert.ok(h.calls.includes('barracks:68029'), '点击兵营应把卡 id 交给面板');
+        assert.equal(effective.mock.callCount(), 0);
+        assert.equal(show.mock.calls[0].arguments[0].stats.length, 6);
         const other = model.snapshot.hexes.find(cell => cell.id !== hex.id && cell.building !== 'barracks');
         if (other) EventMgr.instance.emit(ZCGameUiEvent.HexClick, other.id, h.view);
         assert.ok(h.calls.includes('barracks:hide'), '点击非兵营格应收起面板');
@@ -329,8 +335,7 @@ test('settlement waits before report, closes before navigation and restores on c
     const owner = {}, target = {};
     EventMgr.instance.on(ZC_BATTLE_EVENTS.PVE_RESULT, (_payload, source) => { if (source === owner) calls.push('record'); }, target);
     EventMgr.instance.on(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, (_payload, source) => { if (source === owner) calls.push('navigate'); }, target);
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommand, source) => {
-        if (source !== owner) return;
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommand) => {
         if (command.kind === 'openSettlement') {
             pages.push(command.options);
             calls.push('open');
@@ -354,7 +359,6 @@ test('settlement waits before report, closes before navigation and restores on c
         flow: { watchSwitch: callback => { settled = callback; return () => calls.push('unwatch'); } },
         failed: () => {},
     }, { owner, hasPveContext: true });
-    controller.start({ localVictory: true, elapsedSeconds: 1, commands: [], statistics: [], battleType: 1002, rank: null });
     controller.start({ localVictory: true, elapsedSeconds: 1, commands: [], statistics: [], battleType: 1002, rank: null });
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls.slice(0, 3), ['wait', 'finish', 'record']);

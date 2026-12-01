@@ -28,14 +28,14 @@ export interface ZCCardLevelAttrs {
  * 只认这几个键：多写别名是为了容错（`hp` / `atk` / `buildHp` 都可能是手填变体），
  * 但不认任意 statId —— 认不得的键直接忽略，不猜数值。
  */
-export const CARD_LEVEL_ATTR_STAT: Readonly<Record<string, keyof ZCCardLevelAttrs>> = {
+export const CARD_LEVEL_ATTR_STAT: Readonly<Record<string, keyof ZCCardLevelAttrs>> = Object.freeze({
     maxHp: 'maxHp',
     hp: 'maxHp',
     attack: 'attack',
     atk: 'attack',
     buildingHp: 'buildingHp',
     buildHp: 'buildingHp',
-};
+});
 
 /** 一条 attrList 都没有 / 一条都认不得 ⇒ `null`（= 没配，交给调用方回落）。 */
 export function attrsOfEntries(entries: readonly ZCCardAttrEntry[]): ZCCardLevelAttrs | null {

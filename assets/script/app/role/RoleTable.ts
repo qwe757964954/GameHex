@@ -62,11 +62,11 @@ export function buildRoleNavs(): readonly IRoleNavEntry[] {
 // ============================================================
 
 /** 背包页签 id → 物品归属类型（决定取数与图标通道）。 */
-export const ROLE_BAG_TAB_KINDS: Readonly<Record<RoleBagTabId, RoleBagKind>> = {
+export const ROLE_BAG_TAB_KINDS: Readonly<Record<RoleBagTabId, RoleBagKind>> = Object.freeze({
     1: 'gem',
     2: 'equip',
     3: 'item',
-};
+});
 
 /**
  * 已落地的背包页签（**显式白名单**）。本轮三个都做 ⇒ 全在。

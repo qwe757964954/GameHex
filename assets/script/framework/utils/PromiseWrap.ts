@@ -2,11 +2,13 @@ type IResolve<T> = (value: T | PromiseLike<T>) => void
 type IReject = (reason?: any) => void
 /**状态 pending:待定 fulfilled:已兑现 rejected:已拒绝 */
 // export type IPromiseState = "pending" | "fulfilled" | "rejected";
-enum IPromiseState {
-    pending = "pending",
-    fulfilled = "fulfilled",
-    rejected = "rejected"
-}
+const IPromiseState = {
+    pending: 'pending',
+    fulfilled: 'fulfilled',
+    rejected: 'rejected',
+} as const;
+
+type IPromiseState = (typeof IPromiseState)[keyof typeof IPromiseState];
 
 /**
 * PromiseWrap

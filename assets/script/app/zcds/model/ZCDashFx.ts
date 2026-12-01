@@ -67,8 +67,14 @@ export const ZC_DASH_GUARD_SECONDS = ZC_EFFECT_TUNING.dashGuardSeconds;
  * 🔴 **纯表现**：`radius` / `damage` 都是 0，谁都不结算；护盾数值由
  * `ZCAttackResolutionSystem.applySelfShield` 单独写。
  *
- * 🔴 **不跟随单位**：`from == to`，事件钉在推它的那一刻的坐标上 —— `x` / `y` 由调用方
- * 按世界坐标给（模型侧一律取 `freeX` / `freeY`，缺省别用格子坐标，会偏半格）。
+ * 🔴 **跟随被上盾的那个单位**（2026-11-30 第 66 批，用户原话「护盾特效没有根据角色移动，
+ * 停留在了原地」）：原来是「`from == to`，钉在推它的那一刻的坐标上」，角色一走开圈就留在原地。
+ * 现在事件带 `followSourceUnit`，渲染世界每帧把它搬到 `sourceUnitId` 那个单位的当前世界坐标
+ * （节点仍留在 `mapLayer`，层序与池化回收都不用改）。
+ *
+ * 事件里的 `sourceUnitId` = **被上盾的人**（巨力坚果那处是施法者自己；波利奥给队友上盾时
+ * 传进来的是每个队友），所以跟随它天然正确 —— 别改成「跟施法者」，给队友上盾时会跟错人。
+ * 坐标 `x/y` 仍照给：它是**第一帧**的落位，也是单位一时找不到时的兜底。
  *
  * 资源必须进本局清单：路径按 `self_cast` / `skill_params` 两条行为组、按单位覆盖登记在
  * `ZCEffectCatalog`（`unitPrefabPaths`）里，漏收就是「预热有、实战没有」。
@@ -97,6 +103,8 @@ export function pushDashGuardVisualEvent(
         empowered: false,
         startedAt: now,
         durationSeconds: ZC_DASH_GUARD_SECONDS,
+        //  第 66 批：这圈护盾挂在人身上，角色移动时要跟着走（见上方注释）。
+        followSourceUnit: true,
     });
 }
 

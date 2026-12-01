@@ -89,6 +89,14 @@ export const ZCCombatFloatTextKind = {
     Restraint: 'restraint',
     Resisted: 'resisted',
     Execute: 'execute',
+    /**
+     * 神器（`pvpArtifact` 69001「希瓦的守护」）那一下的伤害。
+     *
+     * 2026-11-27 用户：「造成的伤害显示蓝色的字，字体大小和暴击一致，蓝色使用 #4495df」。
+     * 单独一档而不是复用 `damage`：它要自己的颜色（蓝）与字号（暴击号 1.7×），
+     * 而普通伤害 / 暴击 / 克制仍是白字 —— 混进 `damage` 会把玩家普攻也染蓝。
+     */
+    Artifact: 'artifact',
 } as const;
 export type ZCCombatFloatTextKind = (typeof ZCCombatFloatTextKind)[keyof typeof ZCCombatFloatTextKind];
 
@@ -109,7 +117,7 @@ export interface ZCHexState {
     wallMaxHp: number;
     /** 该席位建造城墙时使用的等级，旧回包可省略。 */
     wallLevel?: number;
-    /** 城墙被击破的单边缺口索引（0~5）；null 为完整或旧版全毁。 */
+    /** 城墙被击破的单边缺口索引（0 到 5）；null 表示完整或全毁。 */
     wallBreachedEdge?: number | null;
     developmentCost: number;
     /** PVP 地块类别；主城为 null。 */
@@ -319,25 +327,22 @@ export interface ZCUnitState {
     /** 分身原地爆炸世界坐标 Y。 */
     blinkCloneY?: number;
     /**
-     * 腾云驾雾（仙桃行者 68009，2026-11-24 第 44 批）的「起手待跑」标记。
+     * 腾云驾雾连击的起手待运行时间戳。
      *
-     * `prepareAttack` 在强化那一击上认出这条车道后**不结算、不推事件**，只写这个时刻 +
-     * `dashChainTargetId`；同一帧的 `ZCSkillTriggerSystem.applyDashChain` 接着把序列开起来。
-     * 写成两段而不是在攻击系统里直接开跑：`blinkTo` / `strike` 只接在触发侧。
-     * 缺省 ⇒ 这条车道整段不执行。
+     * prepareAttack 在强化攻击时记录该时刻与首个目标，同一帧由 ZCSkillTriggerSystem.applyDashChain 启动序列；
+     * 缺省表示当前不在该技能序列中。
     */
     dashChainPendingAt?: number;
-    /** 起手锁定的**目标 1**（单位实例 id）；后续 3 个从它周围索取。*/
+    /** 连击起手锁定的首个目标实例编号；后续 3 个目标从其周围选取。*/
     dashChainTargetId?: number;
     /**
-     * 四段突进的访问顺序（单位实例 id），`dashChainIndex` 是**当前正在逼近**的那一段。
+     * 四段突进的访问目标编号序列，dashChainIndex 指向当前正在逼近的段位。
      *
-     * `index >= ids.length` ⇒ 已经在回程（回到目标 1 的位置）。三个字段同生同灭：
-     * `index` 有值就代表序列在跑，清序列时一起 `delete`（`undefined` = 空闲）。
+     * 当索引不小于序列长度时进入回程阶段；序列空闲时上述三个字段一并清除。
     */
     dashChainIds?: number[];
     dashChainIndex?: number;
-    /** 回程落点 = 起手那一刻**目标 1 的坐标**（不是本体起手点，用户口径「回到目标1的位置」）。*/
+    /** 回程落点坐标：固定取起手时刻首个目标所在的位置。*/
     dashChainReturnX?: number;
     dashChainReturnY?: number;
 }
@@ -421,83 +426,89 @@ export interface ZCCombatEvent {
     spineLoop?: boolean;
     /** 是否点亮叠加层子节点；缺省不改变预制体自身状态。 */
     overlayFx?: boolean;
+    /**
+     * 这条表现**挂在单位身上**，每帧跟着他走（缺省 = 落在事件坐标上不动）。
+     *
+     * 判据一句话：「贴在他身上 → 跟随，落在地上 → 不跟随」。护盾 / 状态光环这类是前者，
+     * 区域圈（火圈 / 冰域 / 领域）是后者，别给区域加这个。
+     *
+     * 🔴 跟的是 `sourceUnitId` = **被挂上的那个人**（波利奥给队友上盾时不是施法者），
+     * 位置由 `ZCGameRenderWorld.followSourceUnitPosition` 在 `view.render` **之后**、
+     * 用世界坐标中转覆盖 —— 单位在 `CharacterLayer`、特效在 `mapLayer`，
+     * 直接抄局部坐标会按两层各自的缩放错位。缺省不写 ⇒ 存量事件一个字节不变。
+     */
+    followSourceUnit?: boolean;
+    /**
+     * 序列帧特效「停在中间那一帧」的秒数（2026-11-27 第 62 批：冰山陨落 102403）。
+     *
+     * 只有登记了这条序列帧的事件才带。视图据此走 `ZCIceSlamFx.zcIceSlamFrame`：
+     * 前段播到 `197_12` → 停这么久 → 再播尾段。缺省 ⇒ 普通 prefab 事件，一个字节不变。
+     *
+     * 🔴 值取**冰域的 `auraSeconds`**，不是另一个写死的时长：两段必须是同一个数，
+     * 否则会出现「圈还在、冰山已经化完」或者反过来的空等。
+     */
+    iceSlamHoldSeconds?: number;
+    /**
+     * 纯表现的**瞄准点**（世界坐标）：素材的「长轴 +X」要指向这里（2026-11-27 第 63 批，运动霸能量光束）。
+     *
+     * 与 {@link angleDegrees} 的分工：
+     * - `angleDegrees` 是**模型算好的世界角**（射线集束那条车道自己会写，矩形判定也用它）；
+     * - `aimAt*` 只给「位置在施法者身上、方向要指着目标」这一档（能量光束是扇形 `castFanSkill`，
+     *   事件本身贴在脚点、`from == to`，没有方向可算）。
+     *
+     * 🔴 角度由**视图**在屏幕空间换算（`atan2(mapToViewY(dy), mapToViewX(dx))`）：
+     * 地面透视是分轴的（横向 2.5625、纵向 2.142857），模型侧只有一条世界角，
+     * 直接拿来转 700px 长的光束，末端会偏出 40~50px。缺省不写 ⇒ 存量事件一个字节不变。
+     */
+    aimAtX?: number;
+    aimAtY?: number;
     /** 特效朝向角度（度，逆时针，0 为 +X 方向）。 */
     angleDegrees?: number;
     /**
-     * 水平镜像（`true` = 把素材左右翻过来，视觉上朝 -X）。
+     * 水平镜像开关（true 表示左右翻转朝 -X 方向）。
      *
-     * 与卡牌角色**同一套朝向口径**（`ZCUnitView` 的 `visualBaseScale.x * facing`）：
-     * 只翻左右、不转身 —— 地面上的生物（鹿神守护的小鹿）往左走时不能整只转过去，
-     * 转过 90° 会「躺在地上」。`angleDegrees` 是旋转，两件事不要混用。
-     * 缺省不给 ⇒ 逐字沿用不翻（存量事件一个像素都不动）。
+     * 仅做水平翻转而不旋转朝向，避免地面单位移动时出现倾倒旋转；旋转角度请使用 angleDegrees。
      */
     flipX?: boolean;
     /** 特效竖直抬升高度（屏幕 px）。 */
     visualLiftPx?: number;
     /**
-     * 「从上方落下」的起始竖直高度（**屏幕 px**）。
+     * 弹道从区域上方垂直下落的起始竖直高度（屏幕像素）。
      *
-     * 给定时视图按 `progress` 从 `+dropFromPx` 线性降到 0 —— 观感是这颗子弹从区域上方
-     * 掉到 `to` 那一点（`to` 与伤害判定完全不变）。
-     *
-     * 缺省不给 ⇒ 逐字沿用「贴着 `to` 原地播」（存量全部如此）。
-     * 口径与名单见 `ZCProjectileDropStyle`（2026-11-25 第 52 批）。
+     * 视图按播放进度从正值线性降至 0，仅作用于表现位置而不改变区域判定坐标。
      */
     dropFromPx?: number;
     /**
-     * 飞入段的起点（世界坐标，2026-11-25 第 53 批，篮球天才「篮球火」）。
-     *
-     * 给 `flyInSeconds` + 这一对起点，视图就把特效从这儿沿直线插值到 `to`（再叠
-     * `flyArcPx` 的抛物线抬升）—— 观感是「球从施法者手里飞向命中区域」。
-     * 🔴 起点是**施法者当时的坐标**，不是 `from`：区域事件的 `from` 与 `to` 恒同坐标
-     * （见 `ZCGroundZoneSystem.resolveWave`），拿它当起点会飞 0 距离。
-     * 缺省不给 ⇒ 逐字沿用「贴着 `to` 原地播 / 按 `dropFromPx` 下落」。
-     * 口径与名单见 `ZCProjectileDropStyle`。
+     * 飞入段起点（世界坐标）：设置后视图从该施法者坐标插值飞向落点，
+     * 用于需要从角色位置抛出的纯表现弹道；缺省时按原地或垂直下落规则播放。
      */
     flyFromX?: number;
     flyFromY?: number;
     /** 飞入时长（秒）；到点后钉在 `to` 上，剩下的事件寿命原地播。缺省 0 = 不飞。 */
     flyInSeconds?: number;
-    /** 飞入段的抛物峰高（**屏幕 px**）；缺省 0 = 直线飞。 */
+    /** 飞入段的抛物峰高（屏幕像素）；缺省 0 表示直线飞行。 */
     flyArcPx?: number;
     /**
-     * **表现落点**（世界坐标，2026-11-26 第 55 批「弹道雨」）。
-     *
-     * 与 `to` 的关系：`to` 是区域判定圆心，改它等于改结算；
-     * 这两格只管「子弹看起来落在哪」。缺省不给 ⇒ 落点仍是 `to`（存量行为逐字不变）。
-     *
-     * 一批子弹各自给不同的 `flyTo*` 就成了「箭雨 / 冰锥 / 火球散在圈里」。
-     * 口径见 `ZCProjectileDropStyle.ZC_BULLET_RAIN_UNITS`。
+     * 纯表现落点（世界坐标）：用于弹道雨在区域内散布落点，
+     * 不影响区域判定圆心 to 与伤害结算逻辑。
      */
     flyToX?: number;
     flyToY?: number;
     /**
-     * 贝塞尔控制点的**横向**偏移（屏幕 px，相对起终点连线中点，2026-11-26 第 55 批）。
+     * 二次贝塞尔控制点的横向偏移（屏幕像素，相对起终点连线中点）。
      *
-     * 正值向连线右侧摆、负值向左侧摆（屏幕坐标，y 向上）。
-     * 配合 `flyArcPx`（竖直偏移）构成二次贝塞尔的唯一控制点：
-     * 控制点 = 中点 + `(2·flySwayPx, 2·flyArcPx)` ⇒ 中点处实际偏移正好是 `(flySwayPx, flyArcPx)`。
-     *
-     * 缺省 0 ⇒ 与既有「竖直抛物线」逐字一致。
+     * 正值向右摆动、负值向左摆动，与 flyArcPx 共同决定弧线形状；缺省 0 表示无横向偏摆。
      */
     flySwayPx?: number;
     /**
-     * 定点表现「平移过去」的起点 + 时长（世界坐标 / 秒，2026-11-26 第 58 批）。
-     *
-     * 只服务**技能范围指示白环**：戈壁箭雨每换一批目标，圈要「快速移过去」而不是瞬移
-     * （用户口径：「光圈切换到下个目标是快速移动（150px 速度），不要直接瞬移」）。
-     *
-     * 与 `flyFrom*` / `flyInSeconds` 分开而不是复用：那一套是**一次性子弹**的飞入段，
-     * 视图到 t=1 会把节点藏掉（§56「命中即摘」）；白环要活满整个技能窗口，飞到之后
-     * 还得一直停在新位置上。两者语义相反，混用会让圈在第一次移动后直接消失。
-     *
-     * 缺省不写 ⇒ 直接出现在 `to`（存量行为逐字不变）。
+     * 定点表现平滑移动的起点与时长（世界坐标与秒），用于技能范围指示环在目标间切换时平移，
+     * 与一次性子弹飞入段独立以保持指示环在到达后持续显示；缺省直接出现在 to。
      */
     slideFromX?: number;
     slideFromY?: number;
     /** 这一段滑动的起始时刻（秒）；缺省退回 `startedAt`。 */
     slideStartAt?: number;
-    /** 这一段滑动要花多久（秒）= 距离 ÷ 150px。0 / 缺省 = 不滑动。 */
+    /** 范围指示环平移所需时长（秒，按距离除以 150 像素每秒计算）；0 或缺省表示不滑动。 */
     slideSeconds?: number;
     /** 特效整体尺寸缩放倍率；缺省为 1。 */
     effectScale?: number;
@@ -652,9 +663,7 @@ export interface ZCHitFx {
 /**
  * 大招通报展示项（纯表现，不进快照）。
  *
- * 玩家方传说卡（`pvpCard.rarity` 顶档）本局**第一次**放主动技能时，在施法者位置播一次
- * 「卡面形象 + 技能名」。一张卡一局只播一次 —— 由 `ZCGameModel` 按 `cardId` 记账，
- * 不靠视图去重（视图要是丢了节点就会重播，而模型记账不受任何渲染失败影响）。
+ * 玩家传说卡每局首次释放主动技能时触发一次，由 ZCGameModel 按 cardId 统一去重记账。
  */
 export interface ZCSkillAnnounce {
     id: number;
@@ -662,7 +671,7 @@ export interface ZCSkillAnnounce {
     cardId: string;
     /** 真正放出去的那条技能行 id（武将技 `empoweredSkillId` / 副轨 / 普攻行之外的主动技能）。 */
     skillId: number;
-    /** 技能表里的真名（武将技取 `empoweredProfile.name`，不带「·强化」后缀）。 */
+    /** 技能表中的主动技能真名，不带强化后缀。 */
     skillName: string;
     /** 施法者所在位置的棋盘逻辑坐标（视图按地图位移换算成节点坐标）。 */
     x: number;
@@ -714,6 +723,21 @@ export interface ZCBuildingShake {
 
 /** 建筑被摧毁通知（纯表现，取走即空，渲染层据此播爆炸）。 */
 export interface ZCBuildingDestruction {
+    id: number;
+    hexId: number;
+}
+
+/**
+ * 中立资源野怪被打下的一次性通知（纯表现，不进快照）。
+ *
+ * 与 {@link ZCBuildingDestruction} 同构、同一个用途：模型只报「哪一格」，屏幕坐标由渲染层
+ * 按地图取格心 —— 表现事件里塞屏幕坐标会让「换图 / 缩放」时对不上。
+ *
+ * 为什么必须由模型专门报一条：野怪被打下那一拍 `neutralResourceId` 就被清空了，
+ * 格内骨骼（`ZCHexView` 的 `resourceUnitNodes`）当场隐藏，视图侧只看得到一个「东西没了」，
+ * 看不到是谁没的、也没法知道该在哪儿补一团死亡特效。
+ */
+export interface ZCMonsterDeath {
     id: number;
     hexId: number;
 }
@@ -800,6 +824,15 @@ export interface ZCSnapshot {
     groundZones: ZCGroundZoneState[];
     /** 排队待生成的召唤物队列（保证定时间隔和延迟生成在重连/读档后不丢失）。 */
     pendingSummons?: IZCPendingSummon[];
+    /**
+     * 已发动、但**还没结算**的神器次数（每条 = 该次的结算时刻，`elapsedSeconds` 秒）。
+     *
+     * 2026-11-27：神器那一击要等全屏水浪播完才正式生效，所以点击只「排队」，
+     * 到点由 `ZCGameModel.flushArtifactImpacts` 扣血 + 冻结。
+     * 🔴 是数组而不是单个时间戳：冷却（1s）比特效（1.458s）短，连点两次时第一条还没落地，
+     * 单值会被第二条覆盖 ⇒ 白丢一次神器的伤害。进快照是为了读档/重连后那一击不凭空消失。
+     */
+    artifactPendingAt?: number[];
 }
 
 /** 排队待生成的召唤物数据（包含延迟出现与出场表现时序）。 */
@@ -881,6 +914,20 @@ export interface ZCGroundZoneState {
     damageFalloff?: number;
     /** 是否整段持有单一表现事件（跟随移动，避免每波刷新）。 */
     holdVisual?: boolean;
+    /**
+     * 区域**一条波次表现事件都不建**（整段画面交给另一条独立事件）。
+     *
+     * 现在只给急冻瓜冰山陨落（68024）用：它的整段表现是 27 帧序列帧那条独立事件，
+     * 区域再去铺「持续光环伤害效果」就是白圈外上方那团深蓝。2026-11-30 第 68 批用户要求删掉。
+     *
+     * 🔴 与 `holdVisual` 是**两件事**、不要合并：
+     *  - `holdVisual: false` = 不持有长效事件，改为**每波**推一条（绝大多数区域走这档）；
+     *  - `muteWaveVisual: true` = 连每波那条也不推（本档）。
+     * 也不能靠 `effectPrefabPath === null` 表达「不画」—— 空路径的区域仍会推一条
+     * 「无美术」事件，渲染侧照旧画通用白圈（`zcds-ground-zone-system` 那条
+     * 「按绝对时刻结算多波」就是拿这种区域当夹具的）。判据必须是本字段。
+     */
+    muteWaveVisual?: boolean;
     /** 持有的长效表现事件 ID（纯运行时维护，不进快照）。 */
     visualEventId?: number;
     /** 视觉入场从起始尺寸膨胀到全尺寸的时长（秒）。 */
@@ -928,16 +975,12 @@ export interface ZCGroundZoneState {
     /** 区域朝向角度（度，逆时针）。 */
     angleDegrees?: number;
     /**
-     * 是否朝左（水平镜像）。2026-11-27 第 60 批：鹿神守护的小鹿要「面朝目标方向移动」，
-     * 口径与卡牌角色一致 —— 只翻左右、不转身（见 `ZCCombatEvent.flipX`）。
-     * 由 `ZCGroundZoneSystem.updateFacing` 按移动速度算，带滞回死区（与角色同值 0.15）。
+     * 区域是否水平镜像朝左，由 ZCGroundZoneSystem.updateFacing 按移动速度及滞回死区计算。
      */
     facingLeft?: boolean;
     /**
-     * 散场爆发的**单独**尺寸倍率（缺省回落到 `effectScale`）。
-     *
-     * 为什么要单独一格：`effectScale` 是这条区域**常驻表现**的倍率（射线集束 103503 用它拉长光束），
-     * 散场爆炸是另一张 prefab、另一套基准尺寸 ⇒ 共用一个倍率就会互相牵连。
+     * 区域消散爆炸特效的独立尺寸倍率（缺省回落 effectScale），
+     * 避免常驻表现拉伸倍率影响到期爆炸特效尺寸。
      */
     expireEffectScale?: number;
     /** 表现竖直抬升高度（屏幕 px）。 */
@@ -993,19 +1036,15 @@ export interface ZCActionResult {
     ok: boolean;
     /** 仅供主动点击类操作（神器按钮等）弹吐司；棋盘开格路径只读 reason，不构造文案。 */
     message?: string;
-    /** 失败原因；ok === true 或原因未分类时为 undefined。 */
+    /** 操作失败原因；成功或未分类时为 undefined。 */
     reason?: ZCActionFailureReason;
 }
 
 /**
- * 玩家点地块开垦的结果（`ZCGameModel.developHex`）。
+ * 玩家点击地块开垦的结果（ZCGameModel.developHex）。
  *
- * 在通用 {@link ZCActionResult} 上补一格**这一格翻出了什么**：表现层要按品阶选音效
- * （抽空 / 蓝绿 / 紫 / 金），而 `message` 是文案、`cardReveals` 只在「卡牌 + 建得上」时才有，
- * 都判不了「抽空」。
- *
- * 抽空与各类失败都保持 `undefined`；**抽到卡但该格建不上时仍有值** ——
- * 音效按「抽到什么」走，不按「建没建成」走。
+ * 额外携带翻出的卡牌品阶以区分抽空与各品阶翻牌音效；
+ * 抽到卡牌但无法建造时仍保留品阶字段。
 */
 export interface ZCDevelopResult extends ZCActionResult {
     /** 翻出来的卡牌品阶；抽空 / 失败时 `undefined`。*/

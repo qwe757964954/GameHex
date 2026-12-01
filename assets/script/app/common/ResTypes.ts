@@ -48,19 +48,19 @@ export interface IOpenRefRow {
  * `key` → 图标名兜底表。只在 `roleProperty` 表读不到（登录前 / 表未落地）时用。
  * 真源是表：`tests/res-types.test.ts` 会拿这张表与 `roleProperty.json` 逐条比对，防止手抄漂移。
  */
-export const FALLBACK_RES_ICON_ART: Readonly<Record<string, string>> = {
+export const FALLBACK_RES_ICON_ART: Readonly<Record<string, string>> = Object.freeze({
     gold: '图标_铜币',
     gem: '图标_灵石',
     end: '图标_体力',
     coin: '图标_幻灵玉',
     exp: '图标_经验值',
-};
+});
 
-export const ROLE_PROPERTY_ICON_ROOT_OVERRIDE: Readonly<Record<string, string>> = {
+export const ROLE_PROPERTY_ICON_ROOT_OVERRIDE: Readonly<Record<string, string>> = Object.freeze({
     '图标_联盟贡献': COMMON_ICON_ART_ROOT,
     '图标_补天神石': COMMON_ICON_ART_ROOT,
     '图标_经验值': RESBAR_ART_ROOT,
-};
+});
 
 /**
  * 裸图标名 → 该去哪个目录取。**默认 `icons/resource`，例外查 {@link ROLE_PROPERTY_ICON_ROOT_OVERRIDE}**。

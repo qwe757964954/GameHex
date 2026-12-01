@@ -86,6 +86,7 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                 patrolLevelIdByBattleId: campaign.patrolLevelIdByBattleId,
                 monsterBoxGroups: campaign.monsterBoxGroups,
                 monsterGroupByLevelId: campaign.monsterGroupByLevelId,
+                itemBoxItemCounts: campaign.itemBoxItemCounts,
             },
             art: { ...art, monsterPrefabs, monsterPrefabSizes, monsterOutlineMaterial },
         };

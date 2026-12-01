@@ -1,4 +1,5 @@
 import { Color, Label, Node, SpriteFrame } from 'cc';
+import type { BigMapTerrain } from '../model/BigMapTypes';
 
 /**
  *大世界地图／基地建造的配色与 UI 构建工具。
@@ -14,42 +15,42 @@ import { Color, Label, Node, SpriteFrame } from 'cc';
  * `gold` 现在是橙色（`#E8891A`）：旧版是金黄色，在浅沙底上对比只有 1.5:1。
  *任何「金色文字压在地图上」的写法都要改成压深色底或换 `danger`。
  */
-export const BIGMAP_COLORS = {
-    campOccupied: new Color(220, 60, 50, 255),
-    campUnoccupied: new Color(245, 205, 60, 255),
+export const BIGMAP_COLORS = Object.freeze({
+    campOccupied: Object.freeze(new Color(220, 60, 50, 255)),
+    campUnoccupied: Object.freeze(new Color(245, 205, 60, 255)),
     /** 页面最底（地图未覆盖处的露底）。 */
-    pageBg: new Color(201, 176, 138, 255),
+    pageBg: Object.freeze(new Color(201, 176, 138, 255)),
     /** 纸面（面板/弹窗底）。 */
-    panel: new Color(248, 239, 221, 250),
+    panel: Object.freeze(new Color(248, 239, 221, 250)),
     /** 卡片底（比纸面暖一档）。 */
-    panelLight: new Color(245, 224, 172, 255),
+    panelLight: Object.freeze(new Color(245, 224, 172, 255)),
     /** 统一描边。 */
-    border: new Color(176, 138, 78, 255),
+    border: Object.freeze(new Color(176, 138, 78, 255)),
     /** 主强调 = 橙（按钮/数值/标题）。 */
-    gold: new Color(232, 137, 26, 255),
+    gold: Object.freeze(new Color(232, 137, 26, 255)),
     /** 正文深棕。 */
-    text: new Color(90, 58, 24, 255),
+    text: Object.freeze(new Color(90, 58, 24, 255)),
     /** 次要信息。 */
-    muted: new Color(138, 106, 68, 255),
+    muted: Object.freeze(new Color(138, 106, 68, 255)),
     /** 危险 / 消耗不足。 */
-    danger: new Color(180, 70, 15, 255),
+    danger: Object.freeze(new Color(180, 70, 15, 255)),
     /** 己方占领 / 可挑战。 */
-    open: new Color(95, 168, 46, 255),
+    open: Object.freeze(new Color(95, 168, 46, 255)),
     /** 未解锁。 */
-    locked: new Color(138, 128, 115, 255),
-    occupied: new Color(232, 137, 26, 255),
-    unavailable: new Color(74, 79, 74, 255),
+    locked: Object.freeze(new Color(138, 128, 115, 255)),
+    occupied: Object.freeze(new Color(232, 137, 26, 255)),
+    unavailable: Object.freeze(new Color(74, 79, 74, 255)),
     /** 玩家基地。 */
-    player: new Color(62, 134, 216, 255),
-    npc: new Color(193, 105, 74, 255),
+    player: Object.freeze(new Color(62, 134, 216, 255)),
+    npc: Object.freeze(new Color(193, 105, 74, 255)),
     //地形（大地图底色）—— 与美术地块同色系，不随 UI 变。
-    plain: new Color(38, 52, 42, 255),
-    forest: new Color(32, 66, 46, 255),
-    rock: new Color(56, 56, 60, 255),
-    water: new Color(30, 58, 86, 255),
-    gridLine: new Color(70, 92, 74, 130),
-    ringLine: new Color(120, 156, 126, 190),
-} as const;
+    plain: Object.freeze(new Color(38, 52, 42, 255)),
+    forest: Object.freeze(new Color(32, 66, 46, 255)),
+    rock: Object.freeze(new Color(56, 56, 60, 255)),
+    water: Object.freeze(new Color(30, 58, 86, 255)),
+    gridLine: Object.freeze(new Color(70, 92, 74, 130)),
+    ringLine: Object.freeze(new Color(120, 156, 126, 190)),
+} as const);
 
 /**
  *势力范围色板 —— 无主势力用的颜色（2026-10-21 用户口径：
@@ -73,16 +74,16 @@ export const BIGMAP_COLORS = {
  *顺序有意义：色板越靠前越"主"，DSATUR 优先取低位 ⇒ 主色只用前 4 个（真布局实测只用 4 色）。
  *后 4 个是备用近色：仅当没有邻接表、退化成「按距离判相邻」时才需要第 5~8 色。
  */
-export const BIGMAP_TERRITORY_COLORS: readonly Color[] = [
-    new Color(78, 143, 214),    // 天蓝（主，211°）
-    new Color(47, 163, 155),    // 青碧（176°）
-    new Color(156, 107, 196),   // 紫罗兰（273°）
-    new Color(170, 96, 150),    // 藕荷（317°，青→蓝→紫弧上离前三色最远的一档）
-    new Color(112, 118, 206),   // 蓝紫（236°，备用）
-    new Color(72, 108, 146),    // 石板蓝（211°，暗一档，备用）
-    new Color(124, 140, 160),   // 青灰（213°，浅且低饱和，备用）
-    new Color(46, 111, 134),    // 深青（196°，备用）
-];
+export const BIGMAP_TERRITORY_COLORS: readonly Color[] = Object.freeze([
+    Object.freeze(new Color(78, 143, 214)),    // 天蓝（主，211°）
+    Object.freeze(new Color(47, 163, 155)),    // 青碧（176°）
+    Object.freeze(new Color(156, 107, 196)),   // 紫罗兰（273°）
+    Object.freeze(new Color(170, 96, 150)),    // 藕荷（317°，青→蓝→紫弧上离前三色最远的一档）
+    Object.freeze(new Color(112, 118, 206)),   // 蓝紫（236°，备用）
+    Object.freeze(new Color(72, 108, 146)),    // 石板蓝（211°，暗一档，备用）
+    Object.freeze(new Color(124, 140, 160)),   // 青灰（213°，浅且低饱和，备用）
+    Object.freeze(new Color(46, 111, 134)),    // 深青（196°，备用）
+]);
 
 /**
  *势力归属色（2026-10-28 用户口径）：
@@ -113,7 +114,7 @@ export const BIGMAP_TERRITORY_ENEMY_COLOR = BIGMAP_COLORS.campOccupied;
  * 注意它只管**地块填充**：据点图标与名条仍走原口径（图标见
  * `BigMapWorldView.refresh` 里 `state === 'unavailable'` 的压暗，名条只表达归属）。
  */
-export const BIGMAP_TERRITORY_LOCKED_COLOR = new Color(0x75, 0x75, 0x75);
+export const BIGMAP_TERRITORY_LOCKED_COLOR = Object.freeze(new Color(0x75, 0x75, 0x75));
 
 /**
  *势力染色透明度。
@@ -162,3 +163,83 @@ export interface IBigMapButton {
     setText(text: string): void;
     setSkin(frame: SpriteFrame | null, foreground: Color): void;
 }
+
+/** 基地建筑 / 选中与进度环配色（与 `BigMapSkin` 共享真源）。 */
+export const BIGMAP_SKIN_COLORS = Object.freeze({
+    text: Object.freeze(new Color(245, 233, 205)),
+    nameOutline: Object.freeze(new Color(34, 30, 24, 255)),
+    muted: Object.freeze(new Color(189, 180, 161)),
+    gold: Object.freeze(new Color(255, 202, 92)),
+    dark: Object.freeze(new Color(41, 32, 21)),
+    selectOuter: Object.freeze(new Color(20, 18, 14, 210)),
+    selectInner: Object.freeze(new Color(255, 202, 92, 255)),
+    placeOk: Object.freeze(new Color(24, 92, 40, 235)),
+    placeBad: Object.freeze(new Color(122, 26, 26, 235)),
+    glowFill: Object.freeze(new Color(255, 226, 150, 64)),
+    ringUnder: Object.freeze(new Color(28, 24, 18, 150)),
+    ringDone: Object.freeze(new Color(255, 202, 92, 255)),
+    ringUrgent: Object.freeze(new Color(255, 140, 90, 255)),
+} as const);
+
+/** 世界页「领地页 HUD 皮肤」深色卡 + 金线配色。 */
+export const BIGMAP_HUD_COLORS = Object.freeze({
+    card: Object.freeze(new Color(72, 73, 83, 232)),
+    cardDeep: Object.freeze(new Color(46, 47, 55, 240)),
+    cardLight: Object.freeze(new Color(92, 93, 104, 236)),
+    rim: Object.freeze(new Color(7, 7, 8, 255)),
+    line: Object.freeze(new Color(176, 138, 78, 170)),
+    cream: Object.freeze(new Color(238, 235, 214, 255)),
+    muted: Object.freeze(new Color(178, 176, 168, 255)),
+    gold: Object.freeze(new Color(245, 201, 92, 255)),
+    ink: Object.freeze(new Color(48, 34, 22, 255)),
+    danger: Object.freeze(new Color(214, 96, 62, 255)),
+    dangerText: Object.freeze(new Color(255, 205, 190, 255)),
+    mutedText: Object.freeze(new Color(224, 220, 208, 255)),
+    scrim: Object.freeze(new Color(5, 10, 14, 205)),
+} as const);
+
+/** 底座栏锁定染色。 */
+export const BIGMAP_DOCK_COLORS = Object.freeze({
+    lockedCard: Object.freeze(new Color(90, 105, 139, 255)),
+    lockedArt: Object.freeze(new Color(112, 116, 126, 255)),
+} as const);
+
+/** 大地图按钮前置染色与禁用灰阶。 */
+export const BIGMAP_BUTTON_COLORS = Object.freeze({
+    primaryText: Object.freeze(new Color(48, 34, 22)),
+    disabledText: Object.freeze(new Color(167, 159, 143)),
+    disabledSkin: Object.freeze(new Color(140, 140, 140)),
+} as const);
+
+/** 世界地貌贴图乘算染色 / 兜底纯色 / 透明网格配色。 */
+export const BIGMAP_TERRAIN_TINT: Readonly<Record<BigMapTerrain, Color>> = Object.freeze({
+    plain: Object.freeze(new Color(255, 255, 255, 255)),
+    forest: Object.freeze(new Color(248, 244, 226)),
+    rock: Object.freeze(new Color(240, 238, 234)),
+    water: Object.freeze(new Color(228, 240, 244)),
+});
+
+export const BIGMAP_TERRAIN_FILL: Readonly<Record<BigMapTerrain, Color>> = Object.freeze({
+    plain: Object.freeze(new Color(206, 175, 138)),
+    forest: Object.freeze(new Color(190, 198, 152)),
+    rock: Object.freeze(new Color(190, 186, 178)),
+    water: Object.freeze(new Color(152, 190, 202)),
+});
+
+export const BIGMAP_TRANSPARENT_TERRAIN_FILL: Readonly<Record<BigMapTerrain, Color>> = Object.freeze({
+    plain: Object.freeze(new Color(0, 0, 0, 0)),
+    forest: Object.freeze(new Color(96, 170, 104, 24)),
+    rock: Object.freeze(new Color(120, 122, 132, 24)),
+    water: Object.freeze(new Color(92, 138, 208, 40)),
+});
+
+export const BIGMAP_WORLD_COLORS = Object.freeze({
+    transparentGrid: Object.freeze(new Color(70, 92, 74, 48)),
+    fallbackGrid: Object.freeze(new Color(101, 79, 58)),
+    cityUnavailable: Object.freeze(new Color(130, 130, 130)),
+    monsterRespawning: Object.freeze(new Color(100, 100, 100)),
+} as const);
+
+export const BIGMAP_AVATAR_EMPTY_TINT = Object.freeze(new Color(150, 150, 150, 255));
+export const BIGMAP_MARKER_BADGE_OUTLINE = Object.freeze(new Color(49, 31, 26));
+

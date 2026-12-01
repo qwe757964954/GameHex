@@ -49,7 +49,7 @@ export interface IZCDamageStatsSeats {
 }
 
 /** 进度条首位可见下限：真实占比更小时仍留一条细线，避免「有伤害但看起来是空条」。*/
-export const ZC_DAMAGE_STATS_MIN_BAR_RATIO = 0.02;
+const ZC_DAMAGE_STATS_MIN_BAR_RATIO = 0.02;
 
 /**
  * 计算单张卡进度条占比，取本行数值占所在列全队合计的比例。

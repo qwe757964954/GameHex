@@ -8,6 +8,9 @@ import * as territoryLevelBubbleModule from '../assets/script/app/territory/mode
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/model/TerritoryPreviewCinema';
 import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
+import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
+import * as territoryMonsterPatrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
 
 /**
  * 领地配色真源 `view/TerritoryTheme.ts` 的判据。
@@ -70,6 +73,12 @@ function loadTheme(): IThemeExports {
                 territoryChestHintCell: () => null,
                 territoryPrerequisiteChestCell: () => null,
             };
+            // 锁住的地块「点一下摇锁」（2026-11-30）与页面级地形底图（2026-12-01）：零 `cc` 纯函数，
+            // 给**真模块**；本文件只验主题着色，不在这里断言这两段。
+            if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
+            if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
+            // 巡逻宝箱的走位（2026-11-20）：零 `cc` 纯函数，给**真模块**；本文件只验状态配色。
+            if (id === '../model/TerritoryMonsterPatrol') return territoryMonsterPatrolModule;
             if (id === '../application/TerritoryViewState') return territoryViewStateModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },

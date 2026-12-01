@@ -96,14 +96,15 @@ test('集火特效：可点循环播 action，未解锁定格在倒数第2帧并
     view.renderMonsterFocus(state, 0.1);
     view.renderMonsterFocus(state, 0.2);
     assert.equal(spine.played.length, 1, '状态没变就不该重设动画');
-    // 解锁 ⇒ 循环播放、恢复 1 倍速，但颜色**仍然压灰**：野怪还没激活（2026-11-26 第 59 批
-    // 用户「按钮也需要是灰色的」）。灰跟的是野怪三态，定格跟的才是「解锁」—— 两件事。
+    // 解锁 ⇒ 循环播放、恢复 1 倍速，并且**点亮回原色**（2026-11-30 第 70 批用户：
+    // 「野怪的按钮可激活颜色要点亮」）。灰从此只跟「解锁」走 —— 第 59 批那套
+    // 「解锁但野怪没醒也压灰」已作废（按钮自第 56 批起恒可点，压灰读不出「能点」）。
     feature.unlockedOwners.push('player');
     view.renderMonsterFocus(state, 0.3);
     assert.deepEqual(spine.played, [{ clip: 'action', loop: false }, { clip: 'action', loop: true }]);
     assert.equal(spine.timeScale, 1);
-    assert.deepEqual([spine.color.r, spine.color.g, spine.color.b], [140, 146, 158],
-        '解锁只是能点了，野怪没激活按钮还是灰的');
+    assert.deepEqual([spine.color.r, spine.color.g, spine.color.b], [255, 255, 255],
+        '可激活（已解锁）就必须点亮，不能再压灰');
     // 冷却只是按钮不可点，特效继续循环（不翻回定格态）。
     Object.assign(feature, { focusOwners: ['player'], focusReadyAt: { player: 10 } });
     view.renderMonsterFocus(state, 0.5);
@@ -115,13 +116,15 @@ test('集火特效：可点循环播 action，未解锁定格在倒数第2帧并
     view.renderMonsterFocus(state, 0.6);
     assert.equal(spine.timeScale, 0);
     assert.equal(spine.played.length, 3);
-    // 野怪**被激活**之后才回原色 —— 这才是三档里的 `active`。
+    assert.deepEqual([spine.color.r, spine.color.g, spine.color.b], [140, 146, 158],
+        '未解锁（点不出结果）才压灰 —— 灰只表达"这一下没结果"');
+    // 野怪**被激活**之后仍是原色（`active` 档，与 `idle` 只差动画节奏）。
     feature.unlockedOwners.push('player');
     feature.awake = true;
     view.renderMonsterFocus(state, 0.9);
     assert.equal(spine.timeScale, 1, '激活不回到定格，只是换成循环');
     assert.deepEqual([spine.color.r, spine.color.g, spine.color.b], [255, 255, 255],
-        '激活后按钮才回原色');
+        '激活后按钮仍是原色');
     installZCNeutralTestCatalog();
 });
 

@@ -13,10 +13,10 @@ import type { IBigMapCitySchedule } from './BigMapCitySchedule';
 export type BigMapResType = 'grain' | 'wood' | 'iron' | 'coin' | 'stamina';
 
 /** 资源栏顺序（UI 顶栏按此顺序渲染）。 */
-export const BIGMAP_RES_ORDER: readonly BigMapResType[] = ['grain', 'wood', 'iron', 'coin', 'stamina'];
+export const BIGMAP_RES_ORDER: readonly BigMapResType[] = Object.freeze(['grain', 'wood', 'iron', 'coin', 'stamina']);
 
 /** 建造资源（可被主城 `resCap` 卡上限的那三种）。 */
-export const BIGMAP_BUILD_RES: readonly BigMapResType[] = ['grain', 'wood', 'iron'];
+export const BIGMAP_BUILD_RES: readonly BigMapResType[] = Object.freeze(['grain', 'wood', 'iron']);
 
 /** 建筑类型枚举，对应 `baseBuilding.baseBuildType`。 */
 export const enum BigMapBuildingKind {

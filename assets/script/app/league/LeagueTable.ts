@@ -118,14 +118,14 @@ export const LEAGUE_ENTRANCE_RED_DOT = 'RedDot';
 export type LeagueEntranceRedDotSource = 'none' | 'discount' | 'task' | 'north';
 
 /** 入口 → 红点来源（`LeagueEntranceKey` 全覆盖，漏一个类型就不过）。 */
-export const LEAGUE_ENTRANCE_RED_DOT_SOURCE: Readonly<Record<LeagueEntranceKey, LeagueEntranceRedDotSource>> = {
+export const LEAGUE_ENTRANCE_RED_DOT_SOURCE: Readonly<Record<LeagueEntranceKey, LeagueEntranceRedDotSource>> = Object.freeze({
     LayerLeagueHall: 'none',
     LayerLeagueStore: 'none',
     LayerLeagueDiscount: 'discount',
     LayerLeagueTask: 'task',
     LayerLeagueNorthernExpedition: 'north',
     LayerLeagueDonate: 'none',
-};
+});
 
 // 信息条（旗帜 + 名称 / 等级 / 成员数）
 
@@ -1570,24 +1570,24 @@ export interface ILeagueP4Config {
 }
 
 /** 字段 → `gameConfig.key`。 */
-export const LEAGUE_P4_CONFIG_KEYS: Readonly<Record<keyof ILeagueP4Config, string>> = {
+export const LEAGUE_P4_CONFIG_KEYS: Readonly<Record<keyof ILeagueP4Config, string>> = Object.freeze({
     donateCost: 'unionDonateCost',
     donateGainCoin: 'unionDonateGainCoin',
     donateGainExp: 'unionDonateGainExp',
     donateMaxCount: 'unionDonateMaxCount',
     donateAdvCount: 'unionDonateAdvCount',
     bargainBuyCount: 'unionBargainBuyCount',
-};
+});
 
 /** 读不到表 / 缺项时的兜底：**全 0**（与老端 `… .value || 0` 同口径）。 */
-export const LEAGUE_P4_CONFIG_DEFAULTS: ILeagueP4Config = {
+export const LEAGUE_P4_CONFIG_DEFAULTS: ILeagueP4Config = Object.freeze({
     donateCost: 0,
     donateGainCoin: 0,
     donateGainExp: 0,
     donateMaxCount: 0,
     donateAdvCount: 0,
     bargainBuyCount: 0,
-};
+});
 
 /** `gameConfig` 行（`[{key, value}]`）→ P4 配置。缺项取 `LEAGUE_P4_CONFIG_DEFAULTS`。 */
 export function parseLeagueP4Config(rows: readonly unknown[]): ILeagueP4Config {
@@ -2394,10 +2394,10 @@ export type LeagueNorthRankTab = 'rank' | 'progress';
 export type LeagueNorthRewardTab = 'league' | 'role';
 
 /** 页签 → `taskUnion.subType`（老端 `EnumUnionTaskType`）。 */
-export const LEAGUE_NORTH_REWARD_SUB_TYPE: Readonly<Record<LeagueNorthRewardTab, number>> = {
+export const LEAGUE_NORTH_REWARD_SUB_TYPE: Readonly<Record<LeagueNorthRewardTab, number>> = Object.freeze({
     league: LeagueUnionTaskType.leagueDamage, // 2
     role: LeagueUnionTaskType.leagueRoleDamage, // 3
-};
+});
 
 // `gameConfig` 的 6 个北伐键
 
@@ -2441,7 +2441,7 @@ export const LEAGUE_NORTH_CONFIG_KEYS = {
 } as const;
 
 /** 缺表 / 缺键时的兜底（**与现网值一致** —— 免得界面显示成 0）。 */
-export const LEAGUE_NORTH_CONFIG_DEFAULTS: ILeagueNorthConfig = {
+export const LEAGUE_NORTH_CONFIG_DEFAULTS: ILeagueNorthConfig = Object.freeze({
     enterMaxCount: 2,
     drumMaxCount: 1,
     openHourStart: 9,
@@ -2450,7 +2450,7 @@ export const LEAGUE_NORTH_CONFIG_DEFAULTS: ILeagueNorthConfig = {
     buffAddValue: 20,
     buffHours: 3,
     dailyRewards: [],
-};
+});
 
 /** 宽松数字数组（`gameConfig` 的数组型 value；解析不出的项丢掉）。 */
 function numberList(value: unknown): number[] {
@@ -2831,10 +2831,10 @@ export function buildLeagueNorthRankRowViews(
 // 奖励页（`ui/League/LeagueNorthReward`）
 
 /** `taskUnion` 里北伐奖励页的两档 `subType`（老端 `[LeagueDamage, LeagueRoleDamage]`）。 */
-export const LEAGUE_NORTH_REWARD_SUB_TYPES: readonly number[] = [
+export const LEAGUE_NORTH_REWARD_SUB_TYPES: readonly number[] = Object.freeze([
     LeagueUnionTaskType.leagueDamage,
     LeagueUnionTaskType.leagueRoleDamage,
-];
+]);
 
 /**
  * 解析 `taskUnion.json` 里 `subType ∈ {2, 3}` 的行（**P5 的 `parseTaskUnionRows` 只留 1**）。

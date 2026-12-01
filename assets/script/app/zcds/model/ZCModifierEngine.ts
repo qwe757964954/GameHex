@@ -1,8 +1,7 @@
 /**
- * 旧塔防 skillAttrModifier 的占城兼容执行器。
+ * 技能属性修正兼容执行器（skillAttrModifier）。
  *
- * 这里保留旧表的「一个 id 对应多条 modify」语义：属性型修改立即写入属性包，
- * 结构/行为型修改转换成命令，交给后续占城技能系统逐项实现。
+ * 按编号执行多条修正指令：属性类修改直接写入属性包，结构与行为类修改转为命令输出。
 */
 
 export type ZCModifierType =
@@ -34,7 +33,7 @@ export type ZCModifierType =
 
 export interface ZCModifierOperation {
     type: ZCModifierType;
-    /** 旧表大多数是对象；`添加兵种buff列表` 等少数类型直接使用数组。*/
+    /** 多数条目为对象结构；添加兵种 buff 列表等类型直接传数组。*/
     data: unknown;
 }
 

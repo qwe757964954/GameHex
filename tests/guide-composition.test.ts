@@ -8,7 +8,7 @@ import { createControllerContext } from './helpers/controller-context';
 import { PopupEvent } from '../assets/script/framework/ui/PopupDef';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
-import { GUIDE_TEXTS } from '../assets/script/app/guide/GuideTexts';
+import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -208,8 +208,8 @@ function fixture(
         HeroObtainPage: { HeroObtainPage },
         TerritoryEvents: { TerritoryUiEvent, TerritoryViewEvent },
         // 8-1 完成时的系统提示（「新手引导完成，获得奖励」）：只记文案，不建节点。
-        // 用真常量而不是抄一份字符串 —— 文案改在 `GuideTexts` 里，这里跟着走。
-        GuideTexts: { GUIDE_TEXTS },
+        // 用真常量而不是抄一份字符串 —— 文案通过 CommonTexts 统一暴露给组合层。
+        CommonTexts: { COMMON_TEXTS },
         Toast: { Toast },
     };
     const exports: Record<string, any> = {};
@@ -700,12 +700,12 @@ test('8-1 真实完成那一下弹【新手引导完成，获得奖励】，重�
         assert.deepEqual(f.toasts(), []);
         // 8-1 真实完成时 Controller 通过 Output.completedStepId 通知。
         f.render(doneState, '8-1');
-        assert.deepEqual(f.toasts(), [GUIDE_TEXTS.finishRewardTip]);
-        assert.equal(GUIDE_TEXTS.finishRewardTip, '新手引导完成，获得奖励');
+        assert.deepEqual(f.toasts(), [COMMON_TEXTS.guideFinishRewardTip]);
+        assert.equal(COMMON_TEXTS.guideFinishRewardTip, '新手引导完成，获得奖励');
         // 重登续同步或重开任务面板都不许再次弹窗。
         f.render(doneState);
         reportGuideComplete('pageOpened', 'task');
-        assert.deepEqual(f.toasts(), [GUIDE_TEXTS.finishRewardTip], '引导走完后再开任务面板或重渲染不许再弹');
+        assert.deepEqual(f.toasts(), [COMMON_TEXTS.guideFinishRewardTip], '引导走完后再开任务面板或重渲染不许再弹');
     } finally { f.composition.dispose(); }
 });
 

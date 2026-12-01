@@ -19,7 +19,7 @@ import {
     zcBulletFlyArcPx,
     zcBulletFlyProgress,
     zcBulletFlySecondsFor,
-} from '../assets/script/app/zcds/model/ZCProjectileDropStyle';
+} from '../assets/script/app/zcds/model/ZCProjectileDropCurve';
 import { ZC_SKILL_RANGE_RING_PREFAB_PATH } from '../assets/script/app/zcds/model/ZCSkillRangeRingFx';
 
 /**

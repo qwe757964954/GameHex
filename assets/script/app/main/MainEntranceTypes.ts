@@ -6,10 +6,12 @@
 import type { EntranceCondition } from './MainEntranceVisible';
 
 /** open.belond 本页面用到的两个值。 */
-export enum EntranceBelond {
-    left = 2,
-    right = 3,
-}
+export const EntranceBelond = {
+    left: 2,
+    right: 3,
+} as const;
+
+export type EntranceBelond = (typeof EntranceBelond)[keyof typeof EntranceBelond];
 
 /** 条目边长。 */
 export const ENTRANCE_ITEM_SIZE = 66;
@@ -66,10 +68,10 @@ export interface EntranceSideLayout {
     readonly startAtTail: boolean;
 }
 
-export const ENTRANCE_SIDE_LAYOUT: Readonly<Record<EntranceBelond, EntranceSideLayout>> = {
+export const ENTRANCE_SIDE_LAYOUT: Readonly<Record<EntranceBelond, EntranceSideLayout>> = Object.freeze({
     [EntranceBelond.left]: { startAtTail: false },
     [EntranceBelond.right]: { startAtTail: true },
-};
+});
 
 /** 未知 belond 按左侧处理。 */
 export function normalizeBelond(value: number): EntranceBelond {

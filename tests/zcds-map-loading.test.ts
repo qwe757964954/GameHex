@@ -5,6 +5,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { parseZCMap, isRandomMapCandidate, ZC_MAP_ID } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { computeSpawnSelectionWeight } from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import * as artPaths from '../assets/script/app/ArtPaths';
 import { assetPath } from './helpers/asset-paths';
 
@@ -49,6 +50,7 @@ function makeGame(
             getZCLocalPlayerCountOverride: () => requestedPlayerCount,
             isRandomMapCandidate,
         },
+        '../model/ZCCombatDefaults': { computeSpawnSelectionWeight },
         '../model/ZCGameRuntimeConfig': {},
         // ZCGameLoader 从 ArtPaths 取资源目录常量；不映射会解构出 undefined.HEX_GROUND_GLOW_ART_ROOT
         '../../ArtPaths': artPaths,
@@ -82,10 +84,17 @@ test('随机池判据接受 2 / 3 / 4 人固定或自选主城图，并排除非
     assert.equal(isRandomMapCandidate({ playerCount: 4 }, 3), false);
 });
 
-/** 与 ZCGameLoader 里的 ZC_SPAWN_SELECTION_WEIGHT 保持一致；改倍数时两处一起改。 */
-const SPAWN_SELECTION_WEIGHT = 11;
+const SELECT_COUNT = assets.filter((asset) => asset.json?.cityMode === 'select').length;
+const SPAWN_SELECTION_WEIGHT = computeSpawnSelectionWeight(assets.length - SELECT_COUNT, SELECT_COUNT);
 const weightOf = (asset: { json: { cityMode?: string } | null }): number =>
     asset.json?.cityMode === 'select' ? SPAWN_SELECTION_WEIGHT : 1;
+
+test('computeSpawnSelectionWeight 在 11 张 fixed + 1 张 select 池下保持 50% 命中率', () => {
+    assert.equal(computeSpawnSelectionWeight(11, 1), 11);
+    assert.equal(11 / (11 + 11), 0.5);
+    assert.equal(computeSpawnSelectionWeight(0, 1), 1);
+    assert.equal(computeSpawnSelectionWeight(11, 0), 1);
+});
 
 test('每局从地图资源目录按权重随机选一张图，每张图都有命中区间', async () => {
     assert.ok(assets.length > 1);

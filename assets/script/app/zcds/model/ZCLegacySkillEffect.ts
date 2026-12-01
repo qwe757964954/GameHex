@@ -1,9 +1,7 @@
 /**
- * Legacy client skillView -> skillEffect compatibility runtime.
+ * 技能表现公式解析与兼容运行时。
  *
- * Formula strings are data, not JavaScript.  This module deliberately uses a
- * small expression parser instead of eval/new Function so exported Excel data
- * cannot access globals or execute arbitrary code.
+ * 使用内置轻量表达式解析器求值，不调用 eval 或 Function 构造器，确保配表数据无法访问全局环境。
 */
 
 export interface ZCLegacySkillEffectRow {
@@ -16,9 +14,9 @@ export interface ZCLegacySkillEffectConfig {
     attributes: Readonly<Record<string, unknown>>;
     effectsByKey: Readonly<Record<string, readonly ZCLegacySkillEffectRow[]>>;
     buffDefaults: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-    /** legacy skillBuff key -> old Client handler type.*/
+    /** 技能 Buff 键对应的客户端效果处理器类型。*/
     buffTypes: Readonly<Record<string, string>>;
-    /** legacy skillBuff key -> pvpStatus.statusId*/
+    /** 技能 Buff 键对应的状态编号 pvpStatus.statusId。*/
     legacyStatusIds: Readonly<Record<string, string>>;
 }
 

@@ -44,6 +44,8 @@ import * as territoryPreviewCinemaModule from '../assets/script/app/territory/mo
 import * as territoryCostShortfallModule from '../assets/script/app/territory/model/TerritoryCostShortfall';
 import * as territoryUnlockTransitionModule from '../assets/script/app/territory/model/TerritoryUnlockTransition';
 import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
+import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 import { TERRITORY_MONSTER_BOX_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 import { isTerritoryChestSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 
@@ -411,6 +413,10 @@ function makeMapView() {
                 territoryChestHintCell: () => null,
                 territoryPrerequisiteChestCell: () => null,
             };
+            // 锁住的地块「点一下摇锁」（2026-11-30）与页面级地形底图（2026-12-01）：零 `cc` 纯函数，
+            // 给**真模块**；本文件只验建筑抖动，不在这里断言这两段。
+            if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
+            if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
             // 「银币 / 体力够不够」的纯函数（2026-11-03）：给**真模块**，颜色判据不在这里验
             // （专项在 `territory-wallet-shortfall`），但退化成"永远够"会让颜色断言假绿。
             if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;

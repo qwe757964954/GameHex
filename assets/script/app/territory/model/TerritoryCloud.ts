@@ -1,13 +1,13 @@
 /**
- * 未解锁云的摆放、挡云间隔、云洞缩放与消散时间轴（纯函数采样）。
+ * 未解锁云的摆放、挡云间隔、云洞缩放与消散时间轴（纯函数，零 cc）。
  *
  * 待机用 `cloud_body_0` 与 `cloud_shadow_0` 两张同画布图，运行时不切 rect；
  * 解锁时按四段消散：整朵膨胀、裂壳、碎块炸开上飘、淡出。
  * 遮挡采用地块轮廓外扩 15px 的反向遮罩，云洞不裁剪，仅略微缩小。
  */
 
-import { easing } from 'cc';
 import {
+    HEX_GRID_CONTENT_LIFT,
     HEX_GRID_FACE_HEIGHT,
     HEX_GRID_FACE_WIDTH,
     HEX_GRID_TILE_SIDE_HEIGHT,
@@ -20,35 +20,73 @@ import {
 import type { TerritoryMapConfig } from './TerritoryMapConfig';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
-/** 消散总时长（秒）。 */
-export const TERRITORY_CLOUD_DISSOLVE_SECONDS = 0.5;
+/**
+ * 消散总时长（秒）。
+ *
+ * 2026-11-30 第五轮：0.5 → 0.42（当时的诉求只有「快速缩小变透明」）。
+ * 2026-11-30 第六轮：0.42 → **0.75**。实机看完用户的诉求是「**节奏加强、播放时间加长、快进缓出**」——
+ * 0.42s 里云体几乎一帧就没，读不出"散开"的过程。
+ *
+ * ⚠️ 为什么不是 0.9 / 1.2：光把时长拉长会让**前段比原来还慢**（同一时刻缩得更少），
+ * 用户说的"节奏加强"就落空了。所以这一版是「时长 ×1.8 + 缓出从二次加重到四次 + hold 0.14→0.06」，
+ * 三条一起改，才做到「起手那一下不比原来慢、尾巴拖得更长」。
+ * 上限别再往上顶：这一刻还有一条炸开环在同屏跑，云拖太久会和它脱节。
+ */
+export const TERRITORY_CLOUD_DISSOLVE_SECONDS = 0.75;
 
-/** 消散过程中保持全不透明的比例。 */
-export const TERRITORY_CLOUD_DISSOLVE_HOLD = 0.3;
+/**
+ * 云体「原样」保持全不透明的进度比例；之后缩小与淡出**同一条进度**一起走。
+ *
+ * 第六轮：0.14 → **0.06**。这个比例是**相对值**，时长拉长之后不跟着降，等于把"起手等待"
+ * 也一起拉长（0.14 × 0.75 = 0.105s），起手就不"快"了。
+ */
+export const TERRITORY_CLOUD_DISSOLVE_HOLD = 0.06;
 
-/** 消散起手整朵膨胀段占的比例，此段仍使用待机整朵图。 */
-export const TERRITORY_CLOUD_DISSOLVE_INTACT = 0.12;
+/**
+ * 云体收尾倍率 —— 云**自身**缩到这一档（不是散成碎块）。
+ *
+ * 第五轮之前的四段（膨胀 1.06 → 裂壳 0.84 → 碎块炸开 1.15 + 上飘）整套作废：
+ * 用户要的是"云缩掉"，而"炸开"归给外面那圈以地块为圆心的扩散环（见
+ * {@link TERRITORY_CLOUD_DISSOLVE_BURST_END}）。两者叠在一起会读成云先炸开又缩回来。
+ */
+export const TERRITORY_CLOUD_DISSOLVE_BODY_SCALE = 0.42;
 
-/** 起手膨胀的峰值倍率。 */
-export const TERRITORY_CLOUD_DISSOLVE_PUNCH = 1.06;
+/** 影子收尾倍率：云缩没了，地上的投影只会更小。 */
+export const TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE = 0.3;
 
-/** 裂开段收尾的倍率。 */
-export const TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE = 0.84;
+/** 影子提前消失的进度，到该比例时影子已全透明（云还在缩，投影先没）。 */
+export const TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE = 0.7;
 
-/** 碎块段向外炸开的峰值倍率。 */
-export const TERRITORY_CLOUD_DISSOLVE_BURST_SCALE = 1.15;
+/**
+ * 炸开环的起手倍率：**约一格宽**（格面 123 ÷ 云图 200 ≈ 0.6）。
+ *
+ * 起手就是"地块那么大一圈"，再向外扩散 —— 这才是用户说的「**以地块为圆心**向外扩散」。
+ * 别写成 0.3（第一版）：那么小的环被 200px 的云整个盖住，云没缩开之前一帧都看不见，
+ * 等看得见时它已经淡了一半；也别写 1（= 整朵云宽），那会读成"云原地放大"。
+ */
+export const TERRITORY_CLOUD_DISSOLVE_BURST_START = 0.6;
 
-/** 缩放调头分界，之前收缩，之后炸开。 */
-export const TERRITORY_CLOUD_DISSOLVE_FRAGMENT = 0.5;
+/** 炸开环的收尾倍率（≈ 2.3 格宽 —— 扩出地块一圈才读得出"扩散"，再大就是整片云炸了）。 */
+export const TERRITORY_CLOUD_DISSOLVE_BURST_END = 1.42;
 
-/** 消散时云体上飘距离，影子不跟随。 */
-export const TERRITORY_CLOUD_DISSOLVE_LIFT_PX = 12;
+/**
+ * 炸开环从该进度开始淡出（比云体晚灭：云先缩没，环再散尽）。
+ *
+ * ⚠️ 别压到 0.2 以下（第一版就是 0.18）：环起手只有 0.3 倍、又被**叠在云体之上**，
+ * 云还没缩开的那 0.1s 里它是"白环压白云"、根本看不见；等云缩开时环已经淡了一半，
+ * 整段就读成"云淡了"而不是"炸开"。0.36 时环正好扩到一朵云宽、仍然全实，才看得见那圈扩散。
+ */
+export const TERRITORY_CLOUD_DISSOLVE_BURST_HOLD = 0.36;
 
-/** 影子提前消失的进度，到该比例时影子已全透明。 */
-export const TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE = 0.75;
-
-/** 影子在碎块段收缩到的比例。 */
-export const TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE = 0.7;
+/**
+ * 炸开环美术的**视觉中心**相对画布中心的偏移（美术像素，向上为正）。
+ *
+ * `cloud_dissolve_body_*` 在 200×240 画布里只占 `y = 0…120` ⇒ 环心在画布中心之上 60px。
+ * 环要"以地块为圆心"扩散，就必须每帧按当前倍率把这个偏移压回来：
+ * 节点 y = 地块中心 − {@link TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y} × 当前倍率。
+ * 不压的话，环越小越往下漂、越大越往上飘（缩放是绕节点原点做的）。
+ */
+export const TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y = 60;
 
 /** 云与地块轮廓之间的固定间隔（地图坐标像素）。 */
 export const TERRITORY_CLOUD_KEEP_OUT_PX = 15;
@@ -111,8 +149,11 @@ export const TERRITORY_CLOUD_FULL_HEIGHT = 198;
  *
  * 两条时间轴等长，使边界雾与云同时散尽；不能写成消散结束后再淡出。
  * 逐朵窗口由 territoryCloudFillWaveWindow 计算，均不超过该总时长。
+ *
+ * ⚠️ 直接引用 {@link TERRITORY_CLOUD_DISSOLVE_SECONDS}（2026-11-30：原来写死 0.5），
+ * 消散一改这条就跟着漂，不然"云散完了边界还挂着一层灰"。
  */
-export const TERRITORY_CLOUD_FILL_FADE_SECONDS = 0.5;
+export const TERRITORY_CLOUD_FILL_FADE_SECONDS = TERRITORY_CLOUD_DISSOLVE_SECONDS;
 
 /**
  * 全解锁后云雾散场的镜头分段：拉远 1.1 秒、淡出 2 秒、拉回 0.7 秒。
@@ -151,11 +192,11 @@ export function territoryCloudDollyZoom(seconds: number): number {
     const total = territoryCloudDollyTotalSeconds();
     if (!(seconds > 0) || !(seconds < total)) return 0;
     if (seconds < TERRITORY_CLOUD_DOLLY_OUT_SECONDS) {
-        return easing.quadOut(clamp01(seconds / TERRITORY_CLOUD_DOLLY_OUT_SECONDS));
+        return easeOut(seconds / TERRITORY_CLOUD_DOLLY_OUT_SECONDS);
     }
     const backAt = TERRITORY_CLOUD_DOLLY_OUT_SECONDS + TERRITORY_CLOUD_DOLLY_FADE_SECONDS;
     if (seconds < backAt) return 1;
-    return 1 - easing.quadOut(clamp01((seconds - backAt) / TERRITORY_CLOUD_DOLLY_IN_SECONDS));
+    return 1 - easeOut((seconds - backAt) / TERRITORY_CLOUD_DOLLY_IN_SECONDS);
 }
 
 /**
@@ -207,7 +248,7 @@ export function territoryCloudFillOpacity(
     if (!(seconds > 0)) return 1;
     if (total <= 0) return 0;
     if (!(seconds < total)) return 0;
-    return 1 - easing.quadOut(clamp01(seconds / total));
+    return 1 - easeOut(seconds / total);
 }
 
 // ============================================================
@@ -450,46 +491,70 @@ export function territoryCloudKeepOutPoints(
     return out;
 }
 
-/** 消散某一帧的姿态。视图照着写节点，不再做二次换算。 */
+/**
+ * 消散某一帧的姿态。视图照着写节点，不再做二次换算。
+ *
+ * 一条时间轴、两个演员（2026-11-30 第五轮）：
+ * · **云体 / 影子** —— 原地（不位移）缩 + 淡，全程用待机图，不换帧；
+ * · **炸开环** —— 以**地块中心**为圆心由小扩到大（`burst*` 三件套）。
+ */
 export interface ITerritoryCloudDissolveFrame {
-    /**
-     * 消散序列帧的下标（`0…frameCount-1`）；**`-1` = 还没裂开**，用待机的整朵云图。
-     *
-     * 起手段（{@link TERRITORY_CLOUD_DISSOLVE_INTACT}）只做"炸一下"的缩放、不换帧 ——
-     * 否则第一帧就从整朵云跳到"中间已经裂出洞的环"，读成换图而不是过渡。
-     */
-    readonly index: number;
-    /** 节点不透明度（`1 → 0`，视图乘 255 取整）。 */
-    readonly opacity: number;
-    /** 这一帧的缩放倍率（乘在这朵云的**基础倍率**上：正常层 1.0、云洞 0.6）。 */
+    /** 云体的缩放倍率（乘在这朵云的**基础倍率**上：正常层 1.0、云洞 0.6）。 */
     readonly scale: number;
-    /** 云体相对起手位置的上飘量（地图像素，向上为正）；影子不吃这一项。 */
-    readonly liftY: number;
-    /** 影子的缩放比例（相对基础倍率）：裂开段跟云体同步、碎块段**反着收小**。 */
+    /** 云体不透明度（`1 → 0`，视图乘 255 取整）。 */
+    readonly opacity: number;
+    /** 影子的缩放比例（相对基础倍率）：比云体收得更小。 */
     readonly shadowScale: number;
-    /** 影子的不透明度：比云体**更早**归零（云升空了，地上的投影先没）。 */
+    /** 影子的不透明度：比云体**更早**归零（云缩没了，地上的投影先没）。 */
     readonly shadowOpacity: number;
+    /**
+     * 炸开环用第几帧（`0…frameCount-1`，序列 = `cloud_dissolve_body_*`）。
+     *
+     * 0 = 中间已经裂出洞的环（扩散前半段），1 = 几块碎屑（后半段飞散）。
+     * 帧号按**总进度均分**：环先扩到云宽，再碎成块。
+     */
+    readonly burstIndex: number;
+    /** 炸开环的缩放（`BURST_START → BURST_END`，乘在基础倍率上）。 */
+    readonly burstScale: number;
+    /** 炸开环的不透明度（比云体晚灭 —— 云先缩没，环再散尽）。 */
+    readonly burstOpacity: number;
+}
+
+/** 缓出（快起慢收）：`x ∈ [0,1]`。"快速缩小"靠的就是前段陡。 */
+/**
+ * 消散用的缓出：**前段陡、后段缓**（快进缓出）。
+ *
+ * 第六轮从二次（`1 − (1−x)²`）换成**四次**：
+ * 二次在 0.75s 里读成"匀速"；四次是「前 1/3 走完 80%、后 1/3 只再动 1%」，
+ * 也就是用户要的「快进缓出」——先甩出去，再慢慢淡尽。
+ */
+function easeOut(x: number): number {
+    const value = clamp01(x);
+    const left = 1 - value;
+    const square = left * left;
+    return 1 - square * square;
 }
 
 /**
- * 消散进度 → 这一帧的姿态（帧号 / 不透明度 / 缩放 / 上飘）；`null` = 已经散尽（该把云收掉了）。
+ * 消散进度 → 这一帧的姿态；`null` = 已经散尽（该把云收掉了）。
  *
- * 四段
+ * 2026-11-30 第五轮（用户「以地块为圆心向外扩散炸开 + 云层自身快速缩小变透明」）：
+ * 一条时间轴拆成**两个演员**，各走各的曲线，互不牵制。
  *
- * | 段 | 进度 | 帧 | 缩放 | 其他 |
- * | --- | --- | --- | --- | --- |
- * | ① 炸一下 | `0 ~ 12%` | **整朵**（`index = -1`） | `1 → 1.06`（缓出） | 全不透明、不上飘 |
- * | ② 裂开 + 变小 | `12% ~ 56%` | 消散帧 0（裂出洞的环） | `1.06 → 0.84`（缓出，前段陡） | 开始上飘；过 `HOLD` 才开始淡 |
- * | ③ 碎块炸开 | `56% ~ 100%` | 消散帧 1（三块碎屑） | `0.84 → 1.15`（缓出） | 上飘到 +12px、透明度见底 |
+ * | 进度 | 云体 / 影子 | 炸开环 |
+ * | --- | --- | --- |
+ * | `0 ~ HOLD` | 原样（1 倍、全不透明） | 停在 `BURST_START`（小环已在地块中心） |
+ * | `HOLD ~ 100%` | 缩到 `BODY_SCALE` + 淡到 0 | 扩到 `BURST_END`；过 `BURST_HOLD` 开始淡 |
  *
- * ②③ 的**调头点**是 {@link TERRITORY_CLOUD_DISSOLVE_FRAGMENT}（= 两帧序列的中点）：
- * 壳在收缩 → 碎块向外散。只有"一路缩小"会读成云瘪了，"一路放大"又变成云涨大；
- * 一收一放才是"炸开"。
- *
- * 帧号在 ②③ 段**按剩余时长均分**（2 帧 ⇒ 各占 44%）：淡出压在最后一帧上 ——
- * 第一帧就一起淡会读成"凭空变淡"而不是"散掉"。
+ * 三条硬口径：
+ * 1. **云体不位移、不换帧** —— 位移交给环（"炸开"的方向感在环上），换帧也交给环。
+ *    云自身只做"缩 + 淡"，正是用户第 2 条。
+ * 2. **环从 `BURST_START` 起步**，不是 1：一上来就整朵宽会读成"云原地放大"。
+ * 3. **环比云体晚灭**（`BURST_HOLD` 之后才开始淡，收尾仍在总时长内归零）：
+ *    云先缩没、环再散尽，才读得出"炸开→扩散→消失"的顺序。
  *
  * @param seconds 这一格自己的消散已用时（不含任何相位）。`<= 0` = 起手帧。
+ * @param frameCount 炸开环的序列帧数（`cloud_dissolve_body_*` 的张数）。
  */
 export function territoryCloudDissolveFrame(
     seconds: number,
@@ -498,47 +563,51 @@ export function territoryCloudDissolveFrame(
 ): ITerritoryCloudDissolveFrame | null {
     if (!(frameCount > 0)) return null;
     const total = totalSeconds > 0 ? totalSeconds : 0;
-    const punch = TERRITORY_CLOUD_DISSOLVE_PUNCH;
-    const crush = TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE;
-    const burstScale = TERRITORY_CLOUD_DISSOLVE_BURST_SCALE;
-    const fragment = TERRITORY_CLOUD_DISSOLVE_FRAGMENT;
-    const intact = TERRITORY_CLOUD_DISSOLVE_INTACT;
+    const hold = TERRITORY_CLOUD_DISSOLVE_HOLD;
+    const bodyEnd = TERRITORY_CLOUD_DISSOLVE_BODY_SCALE;
+    const shadowEnd = TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE;
+    const shadowGone = TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE;
+    const burstStart = TERRITORY_CLOUD_DISSOLVE_BURST_START;
+    const burstEnd = TERRITORY_CLOUD_DISSOLVE_BURST_END;
+    const burstHold = TERRITORY_CLOUD_DISSOLVE_BURST_HOLD;
     // `!(seconds > 0)` 一次挡掉 NaN / 0 / 负数：NaN 的比较恒 false，正是想要的语义。
     if (!(seconds > 0)) {
-        return { index: -1, opacity: 1, scale: 1, liftY: 0, shadowScale: 1, shadowOpacity: 1 };
+        return {
+            scale: 1,
+            opacity: 1,
+            shadowScale: 1,
+            shadowOpacity: 1,
+            burstIndex: 0,
+            burstScale: burstStart,
+            burstOpacity: 1,
+        };
     }
     if (!(seconds < total)) return null;
     const t = seconds / total;
-    // ① 炸一下：整朵云只放大、不换帧、不上飘（影子跟着一起，还没到分家的阶段）。
-    if (t < intact) {
-        const grow = 1 + (punch - 1) * easing.quadOut(clamp01(t / intact));
-        return { index: -1, opacity: 1, scale: grow, liftY: 0, shadowScale: grow, shadowOpacity: 1 };
-    }
-    const fade = 1 - clamp01((t - TERRITORY_CLOUD_DISSOLVE_HOLD) / (1 - TERRITORY_CLOUD_DISSOLVE_HOLD));
-    // ②③ 裂开之后的进度（`intact` 处 = 0，到点 = 1）—— 帧号 / 缩放 / 上飘共用它，三者永远同步。
-    const burst = (t - intact) / (1 - intact);
-    const index = Math.min(frameCount - 1, Math.floor(burst * frameCount));
-    const pivot = fragment > 0 && fragment < 1 ? fragment : 0.5;
-    // 壳先收（②"变小"）、碎块再炸出去（③"散开"）：两段都用缓出（前段陡），接缝处严格连续。
-    const scale = burst < pivot
-        ? punch + (crush - punch) * easing.quadOut(clamp01(burst / pivot))
-        : crush + (burstScale - crush) * easing.quadOut(clamp01((burst - pivot) / (1 - pivot)));
-    // 影子：裂开段跟云体同缩放（同一朵云），碎块段**反着收**（云升空了，投影只会更小）；
-    // 透明度另有一条更早的曲线（{@link TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE}）。
-    const shadowScale = burst < pivot
-        ? scale
-        : crush + (TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE - crush) * easing.quadOut(clamp01((burst - pivot) / (1 - pivot)));
-    const shadowGone = TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE;
-    const shadowFade = shadowGone > TERRITORY_CLOUD_DISSOLVE_HOLD
-        ? 1 - clamp01((t - TERRITORY_CLOUD_DISSOLVE_HOLD) / (shadowGone - TERRITORY_CLOUD_DISSOLVE_HOLD))
-        : fade;
+    // ---- 云体 / 影子：hold 之后同一条进度一起缩 + 淡（前段陡 = "快速"）----
+    const shrink = t <= hold ? 0 : clamp01((t - hold) / (1 - hold));
+    const eased = easeOut(shrink);
+    const scale = 1 + (bodyEnd - 1) * eased;
+    const opacity = 1 - eased;
+    // 影子比云体收得更小、更早归零（云缩没了，地上不该还剩一团灰）。
+    // 它走**自己那条**进度（`shadowGone` 处到 1）⇒ 缩放与透明度同时收在那一刻，
+    // 不会出现"影子比云体还实"的中段（用同一条线性曲线算透明度就会在中段反超）。
+    const shadowProgress = shadowGone > hold ? clamp01((t - hold) / (shadowGone - hold)) : shrink;
+    const shadowEased = easeOut(shadowProgress);
+    const shadowScale = 1 + (shadowEnd - 1) * shadowEased;
+    const shadowFade = 1 - shadowEased;
+    // ---- 炸开环：全程由小扩到大，帧号按总进度均分 ----
+    const burstScale = burstStart + (burstEnd - burstStart) * easeOut(t);
+    const burstOpacity = t <= burstHold ? 1 : 1 - clamp01((t - burstHold) / (1 - burstHold));
+    const burstIndex = Math.min(frameCount - 1, Math.floor(t * frameCount));
     return {
-        index,
-        opacity: fade,
         scale,
-        liftY: TERRITORY_CLOUD_DISSOLVE_LIFT_PX * easing.quadOut(clamp01(burst)),
+        opacity,
         shadowScale,
         shadowOpacity: shadowFade,
+        burstIndex,
+        burstScale,
+        burstOpacity,
     };
 }
 
@@ -598,10 +667,436 @@ export const TERRITORY_CLOUD_POCKET_SCALE = 0.6;
 export const TERRITORY_CLOUD_POCKET_MAX_CELLS = 8;
 
 /**
+ * 云与云的**横向重叠**下限（逻辑 px）。
+ *
+ * 用户 2026-11-27 第四轮：「白云之前的排版需要紧密一点，允许轻微的重叠」。
+ *
+ * 🔴 为什么上一轮明明留的是 1~3px 缝、看着却像几十 px：
+ * `cloud_body_0` 是 **200×120 的包围盒**，但真正"实"的只有中间一段 —— 逐列不透明像素数
+ * 是 `x=0:0 / x=50:72 / x=100:119 / x=150:71 / x=199:0`（每列满高 120），
+ * 也就是**视觉主体只有 ~140 宽，两侧各 ~30px 是渐薄的云边**。
+ * 两朵几何上"刚好相接"时，视觉缝 = 两边薄边之和 ≈ **65px** —— 就是截图里那道缝。
+ *
+ * ⇒ 步长改成 `云宽 − 重叠`，让薄边互相叠上。取 **70~82px**（步长 118~130）：
+ * 用户 2026-11-27 第四轮追加「需要改成几乎就连成一片」—— 两侧薄边（各 ~30px）叠满之后
+ * 视觉主体之间只剩 `步长 − 123 ≈ 0~7px` 的浅沟，看着就是一整片雾，但仍读得出起伏。
+ * ⚠️ 上界别超过 ~100（步长 < 100 = 按格距叠）：那是第一轮"叠成一整片白"的老 bug。
+ */
+export const TERRITORY_CLOUD_SLOT_OVERLAP_MIN = 70;
+
+/**
+ * 云与云的**横向重叠**上限（逻辑 px）。见 {@link TERRITORY_CLOUD_SLOT_OVERLAP_MIN}。
+ *
+ * 取整段 `[MIN, MAX]` 当伪随机区间 ⇒ 缝宽不规律（第 3 条"不用太规律"继续成立）。
+ */
+export const TERRITORY_CLOUD_SLOT_OVERLAP_MAX = 82;
+
+/**
+ * 行与行的**纵向重叠**下限（逻辑 px）。
+ *
+ * 云体上厚下薄（每 10 行的不透明列数是 `y=0:7 / y=40:158 / y=70:184 / y=110:53`），
+ * 所以上下两排之间那道"薄边对薄边"的缝，只能靠**行距**吃掉，不是靠"缝"。
+ *
+ * 2026-11-30 第六轮（用户：「上下排的间隔改成绿色框内靠齐，**允许的最大间隔**参考绿色圈内的大小」）：
+ * 34~46（行距 74~86）实机还留着几处明显空档。用 `tools/preview_cloud_field.py` 按真美术帧
+ * 逐档量「各列能透出地块的最长竖缝」得到：
+ *
+ * | 行重叠 | 行距 | 最宽竖缝 |
+ * | --- | --- | --- |
+ * | 34~46（旧） | 74~86 | **19px**（= 截图红圈那档） |
+ * | 42~48 | 72~78 | 8px |
+ * | **44~50（现行）** | **70~76** | **6px**（≈ 绿圈那档） |
+ * | 48~54 | 66~72 | 2px |
+ * | 54~60 | 60~66 | 0px（糊成一整片，读不出排） |
+ *
+ * ⚠️ 区间宽度也从 12 收到 **6**：宽区间会让"排与排之间忽宽忽窄"，正是用户说的
+ * "有的地方像绿圈、有的地方像红圈"。想更紧只往下调 `MAX`，别越过 54（会整片白）。
+ */
+export const TERRITORY_CLOUD_ROW_OVERLAP_MIN = 44;
+
+/** 行与行的**纵向重叠**上限（逻辑 px）。见 {@link TERRITORY_CLOUD_ROW_OVERLAP_MIN}。 */
+export const TERRITORY_CLOUD_ROW_OVERLAP_MAX = 50;
+
+/**
+ * 云体边缘允许压过**已解锁**地块格心的最大深度（逻辑 px）。
+ *
+ * 用户 2026-11-27 第三轮：「允许云块有轻微的遮挡，不用再做切割」；
+ * 第四轮再强调：「白云以及白云的影子可以覆盖在地块上，轻微重叠，不用再做剪切」
+ * ⇒ 从 8 放宽到 16：相邻一列本来就是 7.75px 的擦边，现在再多探进去一点
+ * （这一格露出约 `1 − (46 + 16) / 92` ≈ 32%），读起来就是"云边搭在地块上"，
+ * 但还远不到"把已解锁地块盖住"。
+ *
+ * 云体 200 宽、格距只有 92.25 ⇒ 半朵云（100）一开始就比半个格距（46.125）宽，
+ * 只要相邻那格解锁了，「整朵云压到格心」就**必然**成立。所以不能再拿整朵云当判据，
+ * 否则凡是贴着已解锁区的云全被否掉，位置空出来 —— 而兜底云压过去还是同样的 7.75px，
+ * 等于白白把整齐的平铺打散（视觉上更乱）。
+ */
+export const TERRITORY_CLOUD_KISS_PX = 16;
+
+/**
+ * 认领判据的宽容量（逻辑 px）：格心离云体边缘这么近，也算"这格已经被云盖住了"。
+ *
+ * 云排距（`120 − 重叠`）与格行距（90）不同步 ⇒ 总有某一排格心掉在"两排云的接缝"上，
+ * 一朵云都没认领到。但那排格**视觉上 99% 是被盖住的**（接缝只有几 px），此时再补一朵
+ * 兜底云才是真难看（兜底云落在格心上，会同时压住左右上下的云）。所以认领时放宽 2px。
+ *
+ * ⚠️ 只放宽"认领"（决定要不要兜底），**不放宽**"否决"（{@link TERRITORY_CLOUD_KISS_PX}）。
+ */
+export const TERRITORY_CLOUD_CLAIM_SLACK_PX = 2;
+
+/**
+ * 每一排最多试几个横向相位。
+ *
+ * 云 200 宽、格列距 92.25，两者永远对不齐 ⇒ 相位落到差的一档，整排会漏掉一列未解锁格。
+ * 每排试 {@link TERRITORY_CLOUD_ROW_PHASES} 个相位、取漏格最少的那个（够好就提前收）。
+ * 6 是实测够用的档数：再多也不会有改善，只是白跑。
+ */
+export const TERRITORY_CLOUD_ROW_PHASES = 16;
+
+/**
+ * 兜底云允许压进已解锁格心的**上限**（px）；超过就不补这一朵。
+ *
+ * 兜底云是最后的补丁（云洞、被围住的单格），位置没有自由度 ⇒ 放宽到 24px：
+ * 蜂窝格斜邻差 45px、云高 120 ⇒ 兜底云必然把斜邻那格压进去 `60 − 45 = 15px`，得让它过；
+ * 第四轮用户又明说「可以覆盖在地块上，轻微重叠」⇒ 再给一点余量，别为躲地块留缝。
+ * 但再深就不行了 —— 平铺层有"换相位"的自由（{@link TERRITORY_CLOUD_ROW_PHASES}），
+ * 兜底没有；一旦压到 39px 那种（已解锁格被盖掉九成）就是用户最初抱怨的那个 bug。
+ */
+export const TERRITORY_CLOUD_FALLBACK_KISS_PX = 24;
+
+/**
+ * 一朵云块（平铺结果）。
+ *
+ * `x / y` 是**节点坐标**（已含 {@link territoryCloudArtOffsetY} 的重心偏移），
+ * 视图直接 `setPosition` 即可。云体与影子**共用同一个坐标**：影子在原画布里就画在
+ * 云体正下方（`cloud_shadow_0` 的 alpha 包围盒是 `y = 101..198`，云体是 `0..120`），
+ * 所以「一朵白云 ↔ 一个影子、间隔固定」由美术图本身保证（用户 2026-11-27 第 5 条）。
+ */
+export interface ITerritoryCloudSlot {
+    readonly x: number;
+    readonly y: number;
+    /** 这一朵压住的**未解锁**格（升序）。空数组 = 未解锁区边缘「多出来的那一朵」。 */
+    readonly cells: readonly number[];
+    /**
+     * 是不是兜底云（平铺挑不出干净位置、最后补的那一朵）。
+     *
+     * 兜底云没有位置自由度 ⇒ 允许比平铺多压一点已解锁格（见 {@link TERRITORY_CLOUD_FALLBACK_KISS_PX}）；
+     * 用例要能分开断言这两档，所以标出来（渲染那边不看这个字段）。
+     */
+    readonly fallback?: boolean;
+}
+
+/** 确定性伪随机（0~1）。同一个 `(a,b,salt)` 恒等 ⇒ 布局可复现，用例能断言坐标。 */
+function slotNoise(a: number, b: number, salt: number): number {
+    let h = Math.imul(a | 0, 374761393)
+        ^ Math.imul(b | 0, 668265263)
+        ^ Math.imul(salt | 0, 2654435761);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+}
+
+/**
+ * 云块平铺：**只铺未解锁的地块**（+ 贴着地块的那一圈装饰云），白云之间**轻微重叠**。
+ *
+ * 用户口径（2026-11-27 第三轮 + 第四轮）
+ *
+ * 1. **锚在"地块"上，不是整张格网**：`points` 只传**有内容的地块格心**（`cloudCells`），
+ *    不传 `layout.points`。格网里没有地块的空位（章节图 20×20 里 400 格只有 ~117 格有内容）
+ *    就**不该有云** —— 用户截图红框：「这里应该是空的，云层底下没有未解锁的地块」。
+ *    贴近地块的那一圈保留做装饰（截图蓝框：「和地块的间距很近，所以保留做装饰」）。
+ * 2. **不切割**：压到**已解锁地块**的整朵直接不要（`buries`）。云体是 200×120、
+ *    格距只有 92.25×90 ⇒ 单看你"压住没压住格心"是压不住的（半朵云就比半个格距宽）。
+ *    第四轮用户明说「白云以及白云的影子可以覆盖在地块上，轻微重叠，不用再做剪切」
+ *    ⇒ 判据放宽成"越过格心 ≤ {@link TERRITORY_CLOUD_KISS_PX}（16px）"
+ *    （这一格还露出三成多，读作"云边搭在地块上"）；有了这条，云层**不需要反向遮罩去裁形**。
+ * 3. **每排试几个相位**（{@link TERRITORY_CLOUD_ROW_PHASES}）：云宽 200、格列距 92.25，
+ *    两者永远对不齐 ⇒ 随机相位落到差的一档会整整漏掉一列未解锁格。每排取"漏格最少"的相位。
+ * 4. **一格里也要有云**：上面两条会把"被已解锁地块围住的单格"全部否掉 ⇒ 最后补一趟兜底
+ *    （没人认领的未解锁格，在最近的排里挑"压已解锁最浅"的位置补一朵；深过
+ *    {@link TERRITORY_CLOUD_FALLBACK_KISS_PX} 就干脆不补）。云洞格交给顶层云洞层，不补。
+ *
+ * 为什么不再用格点密铺
+ *
+ * 老的「一格一朵 + 铺满整块内容层」用的是蜂窝格距（横 92.25 / 纵 90），而云体是 200×120
+ * ⇒ 相邻白云按**格距**叠 100px+，叠成一整片白色，读不出"一朵一朵浮在地块上"。
+ * 现在步长是「云体 − 36~44px」（横向）/「云体高 − 16~24px」（纵向）：只让两侧渐薄的云边
+ * 互相搭上，主体仍然分得开。⚠️ 别把重叠调成"按格距"那一档，那就是老 bug。
+ *
+ * 🔴 为什么"看着有缝、量着只有 1~3px"：`cloud_body_0` 的 200×120 是**包围盒**，
+ * 视觉主体只有中间 ~140 宽（逐列不透明像素 `x=0:0 → x=100:119 → x=199:0`）⇒
+ * 两朵几何相接时视觉缝 ≈ 两倍薄边 ≈ 65px。重叠量就是拿来补这一截的。
+ *
+ * 格点锚在**整批地块**的包围盒上，不是"未解锁那一片"
+ *
+ * 锚点跟着未解锁区走的话，每解锁一格包围盒就变一次，所有云会整体漂移一下。
+ * 锚在全部地块上，云的位置在整个章节里是稳定的。
+ *
+ * @param points **地块**格心（`cloudCells` 的 `{cellId,x,y}`；`y` 是格根坐标）
+ * @param revealed 已揭示（= 已解锁）的格
+ * @param scale 云体显示倍率
+ * @param pockets 云洞格（由页面顶层那层代班，这里不补兜底云）
+ * @returns 覆盖未解锁地块的云块（顺序确定：先行后列，兜底云排在最后）
+ */
+export function territoryCloudSlots(
+    points: ReadonlyMap<number, ITerritoryCloudPoint> | null | undefined,
+    revealed: ReadonlySet<number>,
+    scale: number = TERRITORY_CLOUD_SCALE,
+    pockets: readonly number[] = [],
+): ITerritoryCloudSlot[] {
+    const out: ITerritoryCloudSlot[] = [];
+    if (!points || points.size === 0) return out;
+    const s = Number.isFinite(scale) && scale > 0 ? scale : TERRITORY_CLOUD_SCALE;
+    const tileW = TERRITORY_CLOUD_BODY_WIDTH * s;
+    const tileH = TERRITORY_CLOUD_BODY_HEIGHT * s;
+    if (!(tileW > 0) || !(tileH > 0)) return out;
+
+    const cells: { id: number; x: number; y: number; hidden: boolean }[] = [];
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let hiddenCount = 0;
+    for (const [cellId, point] of points) {
+        if (!point) continue;
+        const x = Number(point.x);
+        // 与 `TerritoryCloudView.placeCloud` 同口径：`point.y` 是格根，云重心落在**格面中心**。
+        const y = Number(point.y) + HEX_GRID_CONTENT_LIFT;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        const hidden = !revealed.has(cellId);
+        if (hidden) hiddenCount += 1;
+        cells.push({ id: cellId, x, y, hidden });
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+    // 地块全解锁 ⇒ 一朵都不铺（收工后还要留着云就是"全解锁后还挂着一圈雾"）。
+    if (hiddenCount === 0) return out;
+    cells.sort((a, b) => a.id - b.id);
+
+    const halfW = tileW / 2;
+    const halfH = tileH / 2;
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    // 四周各外扩一朵：边缘那圈「完整的云」就从这里来（不外扩就只有被裁掉半个的云）。
+    const spanX = (maxX - minX) + tileW * 2;
+    const spanY = (maxY - minY) + tileH * 2;
+    // 步长 = 云体 − 重叠（第四轮），按**最大**重叠算步长才够铺满同一段。
+    const stepX = tileW - TERRITORY_CLOUD_SLOT_OVERLAP_MAX;
+    const stepY = tileH - TERRITORY_CLOUD_ROW_OVERLAP_MAX;
+    const columns = Math.max(1, Math.ceil(spanX / stepX) + 1);
+    const rows = Math.max(1, Math.ceil(spanY / stepY) + 1);
+    const offsetY = territoryCloudArtOffsetY(s);
+    // 边缘那朵的判据：中心离最近未解锁格不超过一朵宽的 0.75；再用噪声稀疏掉一部分，
+    // 免得"多出来的那圈"又变成一条整齐的边。
+    const ringReach = tileW * 0.75;
+    /** 步长要减掉的重叠量（`[MIN, MAX]` 伪随机；越小越紧）。 */
+    const overlapOf = (a: number, b: number, min: number, max: number, salt: number): number => min
+        + slotNoise(a, b, salt) * (max - min);
+
+    const claimed = new Set<number>();
+    // 逐排记下"这一排的云中心 x"（升序）—— 兜底云要回到排里，别落在格心上另起一排。
+    const rowYs: number[] = [];
+    const rowXs: number[][] = [];
+    const slack = TERRITORY_CLOUD_CLAIM_SLACK_PX;
+
+    /** 在某一排上按给定**相位**铺一遍，返回这一遍的落点与"漏了几格"。 */
+    const walkRow = (row: number, y: number, phase: number): {
+        slots: ITerritoryCloudSlot[];
+        uncovered: number;
+    } => {
+        const slots: ITerritoryCloudSlot[] = [];
+        const rowClaimed = new Set<number>();
+        let x = centerX - spanX / 2 + halfW - phase * tileW;
+        for (let column = 0; column < columns; column += 1) {
+            const covered: number[] = [];
+            let buries = false;
+            // 两条口径分开算（2026-11-27 第三轮第 1 条）：
+            //   ① 认领（`covered`）按**整朵云 + 2px 宽容量**算 —— 格被视觉上盖住就别再兜底重盖
+            //      （缝扫过一排格心时会留下"没人认领"的假洞，见 CLAIM_SLACK 常量）；
+            //   ② 否决（`buries`）只看**擦边深度** —— 云体越过已解锁格心超过 KISS 才算压住。
+            //   合并成一条的话，紧贴已解锁区的整列云都会因为"邻格擦边"被否掉（见 KISS 常量的注释）。
+            for (const cell of cells) {
+                const dx = Math.abs(cell.x - x);
+                const dy = Math.abs(cell.y - y);
+                if (cell.hidden) {
+                    if (dx <= halfW + slack && dy <= halfH + slack) covered.push(cell.id);
+                } else if (Math.min(halfW - dx, halfH - dy) > TERRITORY_CLOUD_KISS_PX) {
+                    buries = true;
+                }
+            }
+            // 压到已解锁地块的整朵**一律不要**（不切割的前提）；只压未解锁地块的才收。
+            if (!buries && covered.length > 0) {
+                slots.push({ x, y: y + offsetY, cells: covered });
+                for (const cellId of covered) rowClaimed.add(cellId);
+            } else if (!buries && covered.length === 0 && slotNoise(row, column, 71) > 0.35) {
+                // 「可以稍微多几块出来」：一格都没压住、但贴着一朵未解锁地块 ⇒ 留作装饰。
+                let nearest = Number.POSITIVE_INFINITY;
+                for (const cell of cells) {
+                    if (!cell.hidden) continue;
+                    const dx = cell.x - x;
+                    const dy = cell.y - y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    if (distance < nearest) nearest = distance;
+                }
+                if (nearest <= ringReach) slots.push({ x, y: y + offsetY, cells: [] });
+            }
+            x += tileW - overlapOf(row, column,
+                TERRITORY_CLOUD_SLOT_OVERLAP_MIN, TERRITORY_CLOUD_SLOT_OVERLAP_MAX, 53);
+        }
+        // 这一排"该它管"的末解锁格（±半朵云高）里还剩几格没盖上 —— 相位好坏的唯一指标。
+        let uncovered = 0;
+        for (const cell of cells) {
+            if (!cell.hidden || rowClaimed.has(cell.id)) continue;
+            if (Math.abs(cell.y - y) > halfH) continue;
+            uncovered += 1;
+        }
+        return { slots, uncovered };
+    };
+
+    let rowY = centerY - spanY / 2 + halfH;
+    for (let row = 0; row < rows; row += 1) {
+        // 纵向重叠同理只叠一次噪声（叠两次会让重叠量超出 [MIN, MAX]，有的行贴死、有的行留缝）。
+        const overlapY = overlapOf(row, 0,
+            TERRITORY_CLOUD_ROW_OVERLAP_MIN, TERRITORY_CLOUD_ROW_OVERLAP_MAX, 31);
+        rowYs.push(rowY);
+        const xs: number[] = [];
+        rowXs.push(xs);
+        // 🔴 相位不能纯随机（2026-11-27 第三轮实测）：云 200 宽、格列距 92.25 —— 两者不对齐，
+        //    随机相位一旦落到"差"的一档，整排会**整整漏掉一列**未解锁格（那列只能靠兜底云补，
+        //    而兜底云压进已解锁格能干到 56px）。所以每排试几个相位，取漏格最少的那个；
+        //    第一遍就够好就收（保住"不用太规律"）。
+        let best: { slots: ITerritoryCloudSlot[]; uncovered: number } | null = null;
+        for (let attempt = 0; attempt < TERRITORY_CLOUD_ROW_PHASES; attempt += 1) {
+            const tried = walkRow(row, rowY, slotNoise(row, attempt, 7));
+            if (!best || tried.uncovered < best.uncovered) best = tried;
+            if (best.uncovered === 0) break;
+        }
+        if (best) {
+            for (const slot of best.slots) {
+                out.push(slot);
+                xs.push(slot.x);
+                for (const cellId of slot.cells) claimed.add(cellId);
+            }
+            xs.sort((a, b) => a - b);
+        }
+        rowY += tileH - overlapY;
+    }
+
+    // 兜底：被已解锁地块围住的未解锁格，上面一条都挑不出"干净位置" ⇒ 最后补一朵。
+    // 云洞格由页面顶层那层代班（见 `attachPocket`），这里不重复盖。
+    //
+    // 落点**回到排里**（不是格心）：格心 y 和排 y 差着几十 px，单开一排会让这朵云和左右邻居
+    // 都错开，四周留 13~35px 的空洞 —— 读起来像"掉了一块"。落回排里、在行内空档里挑位置，
+    // 它就是同一排里正常的一朵，两侧各分一半的余量。
+    // 补进来的这朵**跟着平铺的紧密度走**：最多允许叠到和平铺一样的 `OVERLAP_MAX`，
+    // 别按"留 1px 缝"要求它 —— 那会让它和邻居之间凭空多一条缝，一眼就看出来是补的。
+    const minStep = tileW - TERRITORY_CLOUD_SLOT_OVERLAP_MAX;
+    const pocketSet = new Set(pockets);
+    const revealedCells = cells.filter((cell) => !cell.hidden);
+    /** 一朵云落在 `(x, y)` 时**压进已解锁格心的最深处**（px；0 = 没压到）。 */
+    const depthIntoRevealed = (x: number, y: number): number => {
+        let worst = 0;
+        for (const other of revealedCells) {
+            const depth = Math.min(halfW - Math.abs(other.x - x), halfH - Math.abs(other.y - y));
+            if (depth > worst) worst = depth;
+        }
+        return worst;
+    };
+    /** 一朵云落在 `(x, y)` 时压住的未解锁格（与上面认领同口径）。 */
+    const coveredAt = (x: number, y: number): number[] => {
+        const hit: number[] = [];
+        for (const other of cells) {
+            if (!other.hidden) continue;
+            if (Math.abs(other.x - x) > halfW + TERRITORY_CLOUD_CLAIM_SLACK_PX) continue;
+            if (Math.abs(other.y - y) > halfH + TERRITORY_CLOUD_CLAIM_SLACK_PX) continue;
+            hit.push(other.id);
+        }
+        return hit;
+    };
+    for (const cell of cells) {
+        if (!cell.hidden || claimed.has(cell.id) || pocketSet.has(cell.id)) continue;
+        // 候选：**最近的 3 排** × 每排 24 个横向落点。要同时满足
+        //   ① 压得住这格（`|Δx| ≤ 半朵云`、`|Δy| ≤ 半朵云高`）；
+        //   ② 别比平铺叠得更狠（`minStep` 以内和邻居都算正常）；
+        //   ③ 压进已解锁格**最浅** —— 边界那一朵以前会压进去 56px，就是没算这条。
+        // 三条冲突时按 ③ → ② → ① 让步：宁可让这朵云和邻居贴一下，也不能扣在已解锁地块上。
+        const rowOrder: number[] = [];
+        for (let index = 0; index < rowYs.length; index += 1) rowOrder.push(index);
+        rowOrder.sort((a, b) => Math.abs(rowYs[a] - cell.y) - Math.abs(rowYs[b] - cell.y));
+        let bestX = cell.x;
+        let bestY = cell.y;
+        let bestOver = Number.POSITIVE_INFINITY;   // 压超 KISS 多少（0 = 只擦边，可接受）
+        let bestGapLoss = Number.POSITIVE_INFINITY; // 和同排邻居叠多少（0 = 没叠）
+        let bestOffset = Number.POSITIVE_INFINITY;  // 离格心多远
+        const steps = 24;
+        for (const index of rowOrder.slice(0, 3)) {
+            const y = rowYs[index];
+            if (Math.abs(y - cell.y) > halfH) continue;
+            const xs = rowXs[index];
+            let left = Number.NEGATIVE_INFINITY;
+            let right = Number.POSITIVE_INFINITY;
+            for (const other of xs) {
+                if (other <= cell.x) left = Math.max(left, other);
+                else right = Math.min(right, other);
+            }
+            const lo = left === Number.NEGATIVE_INFINITY ? cell.x - halfW : left + minStep;
+            const hi = right === Number.POSITIVE_INFINITY ? cell.x + halfW : right - minStep;
+            // 区间够宽就在区间里扫；不够（附近云挤死了）就退回"压得住这格"的整条范围。
+            const from = lo <= hi ? lo : cell.x - halfW;
+            const to = lo <= hi ? hi : cell.x + halfW;
+            for (let step = 0; step <= steps; step += 1) {
+                const x = from + ((to - from) * step) / steps;
+                if (Math.abs(x - cell.x) > halfW + 1e-6) continue;
+                const over = Math.max(0, depthIntoRevealed(x, y) - TERRITORY_CLOUD_KISS_PX);
+                let gapLoss = 0;
+                for (const other of xs) {
+                    const overlap = minStep - Math.abs(other - x);
+                    if (overlap > gapLoss) gapLoss = overlap;
+                }
+                const offset = Math.abs(x - cell.x);
+                // 字典序取最优：先看"压没压到已解锁格"（KISS 以内都算没压），再看叠不叠，最后看离格心多远。
+                const better = over < bestOver - 1e-9
+                    || (Math.abs(over - bestOver) <= 1e-9 && gapLoss < bestGapLoss - 1e-9)
+                    || (Math.abs(over - bestOver) <= 1e-9 && Math.abs(gapLoss - bestGapLoss) <= 1e-9
+                        && offset < bestOffset - 1e-9);
+                if (better) {
+                    bestOver = over;
+                    bestGapLoss = gapLoss;
+                    bestOffset = offset;
+                    bestX = x;
+                    bestY = y;
+                }
+            }
+        }
+        // 连"最浅"都深过上限 ⇒ 这一格干脆不补（见 FALLBACK_KISS 常量）。
+        if (bestOver > TERRITORY_CLOUD_FALLBACK_KISS_PX - TERRITORY_CLOUD_KISS_PX) continue;
+        const hit = coveredAt(bestX, bestY);
+        out.push({
+            x: bestX,
+            y: bestY + offsetY,
+            cells: hit.length > 0 ? hit : [cell.id],
+            fallback: true,
+        });
+        for (const cellId of hit) claimed.add(cellId);
+        claimed.add(cell.id);
+        // 补进来的这朵也要占位，免得同一个空档里再插一朵。
+        const home = rowYs.findIndex((value) => value === bestY);
+        if (home >= 0) {
+            rowXs[home].push(bestX);
+            rowXs[home].sort((a, b) => a - b);
+        }
+    }
+    return out;
+}
+
+/**
  * 铺满内容层要补的虚拟云格点，包括格网内没有内容的空格。
  *
- * 复用同一张格网向外延伸，保持相位与间距一致，避免第二层云造成密度差。
- * 只跳过已由真实云层覆盖的 occupied 格。
+ * ⚠️ 2026-11-27 起**地图云层不再用它**（改成 {@link territoryCloudSlots} 的平铺）。
+ * 只剩「底部补云带」还在用：那一截是屏幕底、`MapViewport` 遮罩之外，与"只铺未解锁区"
+ * 无关（引导收起底栏时用来盖住裸底图）。
  *
  * @param width 内容层宽
  * @param height 内容层高
@@ -640,37 +1135,6 @@ export function territoryCloudFillPoints(
         }
     }
     return out;
-}
-
-/**
- * 底部补云带虚拟格点（页面坐标系，原点为页面中心）。
- * 用于覆盖视口底边至屏幕底边缘的镂空区域，复用主格网相位与间距以避免密度断层。
- *
- * @param rows 地图行数
- * @param columns 地图列数
- * @param width 铺满宽度
- * @param stripHeight 底部带高度
- * @param centerY 局部坐标 Y 偏移
- */
-export function territoryCloudBottomStripPoints(
-    rows: number,
-    columns: number,
-    width: number,
-    stripHeight: number,
-    centerY: number,
-): ITerritoryCloudPoint[] {
-    const w = Number.isFinite(width) && width > 0 ? width : 0;
-    const h = Number.isFinite(stripHeight) && stripHeight > 0 ? stripHeight : 0;
-    if (!(w > 0) || !(h > 0) || !(rows > 0) || !(columns > 0)) return [];
-    // 中线不是有限数就别铺：把一整带云落在 y=0（页面正中）比不铺更糟。
-    if (!Number.isFinite(centerY)) return [];
-    const shift = centerY;
-    const points = territoryCloudFillPoints(rows, columns, w, h);
-    const result: ITerritoryCloudPoint[] = [];
-    for (let i = 0; i < points.length; i++) {
-        result.push({ x: points[i].x, y: points[i].y + shift });
-    }
-    return result;
 }
 
 /**

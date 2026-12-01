@@ -11,7 +11,12 @@ import {
 import { zcLanceEffectPrefabPathsForUnit } from './ZCLanceFx';
 import { zcTrapFlightPathsForUnit } from './ZCTrapFx';
 import { zcZoneExpirePathsForUnit } from './ZCZoneExpireFx';
-import { zcBulletRainImpactPathsForUnit } from './ZCProjectileDropStyle';
+import { zcBulletRainImpactPathsForUnit } from './ZCProjectileDropCurve';
+//  冰山陨落（急冻瓜 68024）的 27 帧序列帧壳（2026-11-27 第 62 批）。
+//  🔴 这一条 2026-11-30 15:03 被外部进程抹掉过一次 —— 后果是「区域照常结算、天上一片空白」，
+//  而且一条错都不报（`effects` 是每帧 push 出来的静默开关）。
+//  `zcds-batch62-freeze-deer` ④ 守着它。
+import { zcIceSlamPathsForUnit } from './ZCIceSlamFx';
 
 export interface IZCVisualDependency {
     readonly unitId: string;
@@ -82,8 +87,7 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
         behaviorKeysByUnit.set(plan.unitId, keys);
     }
 
-    // 普攻、命中附加、强化与副轨技能都可能声明独立表现；行为组按目录顺序追加，
-    // 保持与旧实现相同的路径去重顺序。
+    // 普攻、命中附加、强化与副轨技能均可能携带独立表现，行为组按目录定义顺序追加并去重。
     const effects = new Set(units.flatMap(unit => {
         const paths: Array<string | null | undefined> = [
             unit.captain ? ZC_EFFECT_PATHS.fissionSpawn : undefined,
@@ -99,31 +103,25 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
                 if (!behaviorKeys.has(spec.behaviorKey)) continue;
                 paths.push(...zcEffectPathsForBehavior(spec.behaviorKey, unit.unitId));
             }
-            // 「落地那一击」是**另一张表**（`SELF_AURA_LANDING_FX_BY_UNIT`），不在 behavior 组里
-            // ⇒ 不单独收的话，本局没有那位施法单位时这条路径根本不加载：
-            // 区域照常结算、天上什么都没砸下来、且不报错。
-            // 2026-11-25 第 51 批换冰法师通用子弹时才发现这条漏收（旧 `iceCone` 是靠
-            // 冰法师在场时被 `attackProfile.effectPrefabPath` 顺带收进去的）。
+            // 落地打击特效路径不在常规 behavior 组中，需单独从自身光环落地覆盖表收集以确保预加载命中。
             for (const key of behaviorKeys) paths.push(zcSelfAuraLandingPath(key, unit.unitId));
         }
         // 追踪导弹的弹体 / 爆炸只在目录的按单位表里登记，pvpSkill 任何一行都不携带。
         paths.push(...zcEffectMissilePathsForUnit(unit.unitId));
-        // 弹道雨的**命中特效**同理（第 56 批）：弹体掉完就消失，地上的那一下全靠这条路径。
-        // 漏收 = 子弹到点凭空没了、落点什么都没有，且不报错。
+        // 收集弹道雨命中爆炸特效路径，确保子弹到达落点后可正常起爆。
         paths.push(...zcBulletRainImpactPathsForUnit(unit.unitId));
         // 技能范围指示白环同理：只在 `ZCSkillRangeRingFx` 的按单位名单里（戈壁狂箭 / 冰山陨落 /
         // 篮球火 三张卡），配置行的造型槽里没有它。
         paths.push(...zcRangeRingPathsForUnit(unit.unitId));
-        // 破阵术的弹体也不在 `attackProfile` 里（`lanceProfileOf` 现造，2026-11-26 第 57 批）：
-        // 漏收 = 投枪飞出去是一根隐形的枪，伤害照常结算、画面全无。
+        // 收集破阵术专属单位弹体覆盖路径，避免出现无贴图隐形投枪。
         paths.push(...zcLanceEffectPrefabPathsForUnit(unit.unitId));
-        // 投掷陷阱的**飞行段**美术同理（`ZC_TRAP_FLIGHT_PREFAB_BY_UNIT`，2026-11-26 第 57 批）：
-        // 漏收 = 蘑菇只有落地之后那一半，「丢出去」的过程什么都没有。
+        // 收集投掷陷阱飞行阶段专属美术路径，确保投出过程与地面陷阱表现完整。
         paths.push(...zcTrapFlightPathsForUnit(unit.unitId));
-        // 区域**散场**的爆点（`ZC_ZONE_EXPIRE_FX_BY_UNIT`，2026-11-27 第 60 批 鹿神守护）：
-        // 这条路径两个造型槽都不携带（它是「区域消失那一拍」才播的），漏收 = 小鹿散场时
-        // 只有结算、地上什么都不炸，而且一条错都不报。
+        // 收集区域消散爆点特效路径，保证区域自然结束时可正常触发散场爆炸。
         paths.push(...zcZoneExpirePathsForUnit(unit.unitId));
+        // 冰山陨落：整段表现是一条 27 帧序列帧（`holdVisual` 已关掉持续光环那张图），
+        // prefab 路径只在 `ZCIceSlamFx` 的按单位名单里 —— 配表任何一行都不携带它。
+        paths.push(...zcIceSlamPathsForUnit(unit.unitId));
         return paths;
     }).filter((path): path is string => !!path));
 

@@ -3,8 +3,9 @@ import { _decorator, Color, Component, instantiate, Label, Material, Node, Prefa
 import type { ZCUnitDefinition } from '../model/ZCCombatCatalog';
 import type { DeepReadonly, ZCUnitState } from '../model/ZCGameTypes';
 import { ZCOwner } from '../model/ZCMapConfig';
-import { ZC_CLIENT_COLORS } from './ZCTheme';
-import { isHealthBarVisible, pickHealthBarFill, spawnShakePulse, SPAWN_SHAKE_PHASE_SECONDS, updateHealthBar, healthBarRatio } from './ZCGameViewUtil';
+import { ZC_CLIENT_COLORS, ZC_EFFECT_COLORS } from './ZCTheme';
+import { isHealthBarVisible, pickHealthBarFill, spawnShakePulse, SPAWN_SHAKE_PHASE_SECONDS, updateHealthBar, healthBarRatio,
+    ZC_TAMED_SPAWN_GROW_SECONDS, zcTamedSpawnGrowScale } from './ZCGameViewUtil';
 import { ZCHealthBarDamageTrail } from './ZCHealthBarDamageTrail';
 import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -77,14 +78,14 @@ export class ZCUnitView extends Component {
     /**
      * 阵亡后的骨架染色。`Skeleton.color` 的 setter 内部是拷贝，共享这一个实例安全。
     */
-    private static readonly UNIT_DEAD_TINT = new Color(135, 135, 135, 190);
+    private static readonly UNIT_DEAD_TINT = ZC_EFFECT_COLORS.unitDeadTint;
     /**
      * 其他玩家（非我方席位）单位的暗色叠加色（#828282）。
      *
      * 与阵亡灰同一机制：走骨架顶点色相乘（`Skeleton.color`），
      * 保留原画色相、整体压暗成灰调。乘 0.51 灰而不是 0（全黑），是为了还看得出体积与明暗。
     */
-    private static readonly OTHER_PLAYER_TINT = new Color(0x82, 0x82, 0x82, 255);
+    private static readonly OTHER_PLAYER_TINT = ZC_EFFECT_COLORS.otherPlayerTint;
 
     /**
      * 顶点色染色的三种状态（`applyVisualTint`）。
@@ -300,6 +301,15 @@ export class ZCUnitView extends Component {
     private summonOpacity: UIOpacity | null = null;
     /** 出生抖动起点（表现时间，秒）；null = 没在抖。建筑生成单位时由渲染层设一次。*/
     private spawnShakeStartedAt: number | null = null;
+    /**
+     * 本体生成动画（10% → 100%）的起点，与出生抖动**同一拍**由 `playSpawnShake` 记下。
+     *
+     * 为什么合在 `playSpawnShake` 里设：两个都由渲染层在「单位首次出现在快照那一帧」（`isBirth`）
+     * 各调一次，起点必然相同；拆成两个入口只会多一条「谁先谁后」的坑。
+     * 本字段对**所有**单位都会被记，但只有 `unit.neutralReinforcement === true`（被收服的野怪）
+     * 才真去读它 —— 普通单位逐帧拿到的仍是 1，尺寸与老版本逐字一致。
+    */
+    private spawnGrowStartedAt: number | null = null;
 
     /** 整体外轮廓（放大副本）的材质；null ⇒ 不出轮廓。*/
     setOutlineCopyMaterial(material: Material | null): void {
@@ -315,6 +325,7 @@ export class ZCUnitView extends Component {
     */
     playSpawnShake(now: number): void {
         this.spawnShakeStartedAt = now;
+        this.spawnGrowStartedAt = now;
     }
 
     /** 当前宿主注入的本局只读资源表；独立预览未注入时使用占位表现。*/
@@ -338,6 +349,7 @@ export class ZCUnitView extends Component {
         this.outlineCopySkeleton = null;
         this.summonOpacity = null;
         this.spawnShakeStartedAt = null;
+        this.spawnGrowStartedAt = null;
         this.damageTrail.reset();
     }
 
@@ -428,6 +440,7 @@ export class ZCUnitView extends Component {
         this.outlineSyncedEpoch = -1;
         // 复用回来的节点不能带着上一条命的抖动/缩放/朝向残影。
         this.spawnShakeStartedAt = null;
+        this.spawnGrowStartedAt = null;
         this.appliedVisualScaleX = Number.NaN;
         this.appliedVisualScaleY = Number.NaN;
         this.lastFacing = 1;
@@ -591,7 +604,19 @@ export class ZCUnitView extends Component {
             }
             //  `bodyScale` = 技能驱动的体型（生命爆发 / 战神附体 / 巨型仙人掌，2026-11-18 第 17 批），
             //  由 `ZCGameModel.syncBodyScale` 每帧折算；与格子效果 `gateScale` 相乘，两条来源互不干扰。
-            const bodyScale = unit.bodyScale ?? 1;
+            //  本体生成动画（2026-11-30 第 69 批）：被收服的野怪从 10% 长到 100%
+            //  （用户口径「播放提醒从 0.1 变化到 1 的生成动画」）。只对这一类生效 ——
+            //  普通单位这里恒为 1，尺寸行为与老版本逐字一致。
+            let growScale = 1;
+            if (this.spawnGrowStartedAt !== null) {
+                const grown = now - this.spawnGrowStartedAt;
+                if (unit.neutralReinforcement && grown < ZC_TAMED_SPAWN_GROW_SECONDS) {
+                    growScale = zcTamedSpawnGrowScale(grown);
+                }
+                //  播完就清起点：留着它只会让每帧多一次减法（而且长按重播时起点是契约）。
+                if (grown >= ZC_TAMED_SPAWN_GROW_SECONDS) this.spawnGrowStartedAt = null;
+            }
+            const bodyScale = (unit.bodyScale ?? 1) * growScale;
             const scaleX = this.visualBaseScale.x * facing * shakeX * (unit.gateScale ?? 1) * bodyScale;
             const scaleY = this.visualBaseScale.y * shakeY * (unit.gateScale ?? 1) * bodyScale;
             // 值没变就不写 setScale：引擎会因它置脏标记，每帧无条件写是纯浪费。

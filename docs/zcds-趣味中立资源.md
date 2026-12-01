@@ -38,7 +38,7 @@ PVP 开战回包提供 `CmdPvpMapInfo` 时，以本局快照为准：`id`、`ver
 - 强化门、衍生地块、传送门使用新增透明图标，号角复用现有黄金号角素材，野怪复用已有单位待机骨骼和格子血条。对局不显示趣味资源的名称、状态或冷却文字，图标缩小至原来的 85%。四种门分别使用 `gate_add`（绿、多兵）、`gate_multiply`（金、分裂分支）、`gate_shrink`（蓝、内收箭头）、`gate_enlarge`（红、外扩箭头）；随机门按快照中的当前 effect 切换图标。
 - 强化门冷却时图标变暗，现有圆环按配置总时长与快照 readyAt 显示恢复进度；窗口生效时显示完整放大亮环，可用时收起。冷却配置在资源抽取接入时注入视图，不在帧循环查表；换格和选点时恢复原圆环尺寸。
 
-割草机复用 `extension.png` 图标槽位，按开始时间逐帧沿路径移动，结算与动画共用模型时钟；传送入口和出生点由 `ZCEffectPool` 复用已加载的 `portal` 图形独立播放开合，入口圆环持续显示次数/冷却，不被开合动画覆盖。开合节点按格面尺寸定大小，经现有节点池回收，换局与销毁统一释放；飞行时长集中在 `ZC_PORTAL_FLIGHT_SECONDS`，抛物线高度按格面高度推导。图标位于 `assets/bundles/battle/image/map-resource/`，沿用该目录的自动图集。`ZCGameLoader` 使用本局 AssetService/scope 从 battle 包加载，经过 `ZCGame`、`ZCGameRenderWorld` 注入地块视图；趣味资源缺图时也不回退文字。新生成的三张图标按 256×256 导入。
+割草机复用 `extension.png` 图标槽位，按开始时间逐帧沿路径移动，结算与动画共用模型时钟；传送入口和出生点由 `ZCEffectPool` 复用已加载的 `portal` 图形独立播放开合，入口圆环持续显示次数/冷却，不被开合动画覆盖。开合节点按格面尺寸定大小，经现有节点池回收，换局与销毁统一释放；飞行时长集中在 `ZC_PORTAL_FLIGHT_SECONDS`，抛物线高度按格面高度推导。图标位于 `assets/bundles/battle/image/map-resource/`，沿用该目录的自动图集。`ZCGameLoader` 使用本局 AssetService/scope 从 battle 包加载，经过 `ZCGame`、`ZCGameRenderWorld` 注入地块视图；趣味资源缺图时也不回退文字。新生成的三张图标按 128×128 导入（= 格内 128px 显示尺寸，1:1 出图；256 是 2 倍超采样，只会白占自动图集面积）。
 
 地图编辑器从同一个 battle 目录提供图标；组合点预览最高正权重项，强化门由 param.gateIds 首个引用行的 effectType 选择预览变体，不参与或改变游戏随机抽取。左栏提供带名称的组合 ID 候选和当前画笔图标，画布保留组合编号与悬停名称；野怪按 param.resId 引用卡牌 buildIcon，不再统一使用大嘴花示意图。修改候选卡牌后重启编辑器服务以更新预览资源清单。
 

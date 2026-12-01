@@ -153,3 +153,21 @@ export function gradeOf(group: ITerritoryMonsterBoxGroup | undefined, targetGrad
     }
     return null;
 }
+
+/**
+ * 取「打的是 `levelId` 这一关」的那一行；没有则 `null`。
+ *
+ * 巡逻宝箱胜利结算拿它定位**奖励池**：战斗存档记的是 `levelId`（不是等级），
+ * 一个组里不同等级可能指向不同关卡，所以只能按关卡反查，不能想当然取最低级。
+ * 多行指向同一关时取**先出现的**（表顺序即权威，与 `readTerritoryMonsterBoxGroups` 同口径）。
+ */
+export function gradeByLevelIdOf(
+    group: ITerritoryMonsterBoxGroup | undefined,
+    levelId: number,
+): ITerritoryMonsterBoxGrade | null {
+    if (!group || !Number.isFinite(levelId) || levelId <= 0) return null;
+    for (const item of group.grades) {
+        if (item.levelId === levelId) return item;
+    }
+    return null;
+}

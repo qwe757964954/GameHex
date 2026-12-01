@@ -8,6 +8,7 @@ import type { IZCGameEntry } from './ZCGameEntry';
 import type { ZCGameEntryParams } from './ZCGameEntry';
 import { buildZCBattleEntry } from './ZCBattleEntryBuilder';
 import { ZC_BATTLE_EVENTS, type IZCBattleResult } from './ZCBattleEvents';
+import type { ICmdGoodsLike } from '../../common/RewardEntries';
 
 export const ZCBattlePhase = {
     Idle: 'idle',
@@ -28,45 +29,20 @@ export interface IZCBattleRuntime {
     destroy(): void;
 }
 
-/** 资源准备服务契约：明确携带真实 caller 宿主 */
-export interface IZCBattleResourceLoader {
-    prepare(scope: ResourceScope, params: ZCGameEntryParams | undefined, resources: IControllerResources, caller: object): Promise<IZCGamePreparedResources>;
-}
-
-/** PVE 结果裁决服务契约：明确携带真实 caller 宿主 */
-export interface IZCBattlePveResolver {
-    resolvePveResult(pve: NonNullable<ZCGameEntryParams['pve']>, victory: boolean, caller: object): void;
-}
-
-/** 组合层注入给单局会话的标准服务契约；buildEntry 缺省使用领域纯函数 buildZCBattleEntry。*/
-export interface IZCBattleControllerServices {
-    readonly loader: IZCBattleResourceLoader;
-    readonly pveResolver?: IZCBattlePveResolver;
-    readonly buildEntry?: (prepared: IZCGamePreparedResources, params?: ZCGameEntryParams) => IZCGameEntry;
-}
-
-/** 兼容旧版选项接口（便于轻量桩与过渡平滑演进） */
+/** 组合层注入给单局会话的服务契约。 */
 export interface IZCBattleControllerOptions {
-    readonly prepareDirect: (scope: ResourceScope, params: ZCGameEntryParams | undefined, resources: IControllerResources, caller?: object) => Promise<IZCGamePreparedResources>;
-    readonly resolvePveResult?: (pve: ZCGameEntryParams['pve'], victory: boolean, caller?: object) => void;
+    prepare(scope: ResourceScope, params: ZCGameEntryParams | undefined, resources: IControllerResources, caller: object): Promise<IZCGamePreparedResources>;
+    /**
+     * @param goods 本局服务端下发的物品（缺省 = 广播没带 / 老调用方）。
+     *   领地巡逻宝箱要把它带进存档，回图时重播开箱与读条。
+     */
+    resolvePveResult?(
+        pve: NonNullable<ZCGameEntryParams['pve']>,
+        victory: boolean,
+        caller: object,
+        goods?: readonly ICmdGoodsLike[],
+    ): void;
     readonly buildEntry?: (prepared: IZCGamePreparedResources, params?: ZCGameEntryParams) => IZCGameEntry;
-}
-
-function normalizeBattleServices(input: IZCBattleControllerServices | IZCBattleControllerOptions): IZCBattleControllerServices {
-    if ('loader' in input) return input;
-    return {
-        loader: {
-            prepare(scope, params, resources, caller) {
-                return input.prepareDirect(scope, params, resources, caller);
-            },
-        },
-        pveResolver: input.resolvePveResult ? {
-            resolvePveResult(pve, victory, caller) {
-                input.resolvePveResult!(pve, victory, caller);
-            },
-        } : undefined,
-        buildEntry: input.buildEntry,
-    };
 }
 
 export interface IZCBattleSessionInput {
@@ -75,31 +51,28 @@ export interface IZCBattleSessionInput {
     readonly battle?: Promise<ZCBattleStart | null>;
 }
 /** 组合层返回的运行期归属句柄；会话先持有，再启动，最后统一释放。*/
-export interface IZCBattleRuntimeController {
+export interface IZCBattleMountedRuntime<T extends IZCBattleRuntime> {
+    readonly runtime: T;
     start(entry: IZCGameEntry, resources: IControllerResources): void;
     dispose(): void;
 }
 export interface IZCBattleRuntimeOptions<T extends IZCBattleRuntime> {
-    readonly createRuntime: () => T;
-    readonly createRuntimeController: (runtime: T, entry: IZCGameEntry, resources: IControllerResources) => IZCBattleRuntimeController;
+    readonly createRuntime: (entry: IZCGameEntry, resources: IControllerResources) => IZCBattleMountedRuntime<T>;
 }
 
 /** 单局会话拥有对局阶段、运行期与显示资源；流程取消、初始化失败和正常离开走同一收尾路径。*/
 export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBase {
     private phase: ZCBattlePhase = ZCBattlePhase.Idle;
-    private runtime: T | null = null;
+    private mountedRuntime: IZCBattleMountedRuntime<T> | null = null;
     private prepared: IZCGamePreparedResources | null = null;
     private params: ZCGameEntryParams | undefined;
     private resultRecorded = false;
     readonly ready: Promise<IZCGamePreparedResources>;
     private detachOwner: (() => void) | null = null;
     private adopted = false;
-    private runtimeController: IZCBattleRuntimeController | null = null;
-    private readonly services: IZCBattleControllerServices;
-    get current(): T | null { return this.runtime; }
-    constructor(context: IControllerContext, servicesOrOptions: IZCBattleControllerServices | IZCBattleControllerOptions, input: IZCBattleSessionInput) {
+    get current(): T | null { return this.mountedRuntime?.runtime ?? null; }
+    constructor(context: IControllerContext, private readonly services: IZCBattleControllerOptions, input: IZCBattleSessionInput) {
         super(context, 'battle-session');
-        this.services = normalizeBattleServices(servicesOrOptions);
         this.listen(ZC_BATTLE_EVENTS.PVE_RESULT, this.onPveResult);
         this.listen(ZC_BATTLE_EVENTS.RUNTIME_DESTROYED, this.onRuntimeDestroyed);
         this.params = input.params;
@@ -164,7 +137,7 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
             const result = battle ? await battle : undefined;
             if (this.isDisposed) throw new Error('对局准备已取消');
             if (battle) this.params = Object.assign({}, this.params, { battle: result });
-            const prepared = await this.services.loader.prepare(this.scope, this.params, this.resources, this);
+            const prepared = await this.services.prepare(this.scope, this.params, this.resources, this);
             if (this.isDisposed) throw new Error('对局准备已取消');
             this.prepared = prepared;
             return prepared;
@@ -201,52 +174,39 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
         try {
             const buildEntry = this.services.buildEntry ?? buildZCBattleEntry;
             const entry = buildEntry(prepared, this.params);
-            const runtime = options.createRuntime();
-            this.runtime = runtime;
-            const controller = options.createRuntimeController(runtime, entry, this.resources);
-            this.runtimeController = controller;
-            controller.start(entry, this.resources);
+            const mounted = options.createRuntime(entry, this.resources);
+            this.mountedRuntime = mounted;
+            mounted.start(entry, this.resources);
         } catch (error) {
             try { this.dispose(); }
             catch (cleanupError) { if (ZCDC_LOG_WARNINGS) console.error('[ZCBattleController] 初始化失败后的清理失败', cleanupError); }
             throw error;
         }
     }
-    private onPveResult({ victory }: IZCBattleResult, source: object): void {
+    private onPveResult({ victory, goods }: IZCBattleResult, source: object): void {
         const pve = this.params ? this.params.pve : undefined;
-        if (source !== this.runtime || !pve || this.resultRecorded) return;
+        if (source !== this.current || !pve || this.resultRecorded) return;
         this.resultRecorded = true;
-        this.services.pveResolver?.resolvePveResult(pve, victory, this);
+        this.services.resolvePveResult?.(pve, victory, this, goods);
     }
     private onRuntimeDestroyed(): void {
-        if (this.runtime) this.dispose();
+        if (this.mountedRuntime) this.dispose();
     }
     dispose(): void {
-        if (this.isDisposed) return;
         this.leave();
         this.releaseInputs();
         if (this.detachOwner) {
             this.detachOwner();
             this.detachOwner = null;
         }
-        const runtime = this.runtime;
-        this.runtime = null;
+        const mounted = this.mountedRuntime;
+        this.mountedRuntime = null;
         this.prepared = null;
         this.params = undefined;
-        const controller = this.runtimeController;
-        this.runtimeController = null;
         try {
-            if (controller) controller.dispose();
+            mounted?.dispose();
         } finally {
-            try {
-                if (runtime) runtime.shutdown();
-            } finally {
-                try {
-                    if (runtime) runtime.destroy();
-                } finally {
-                    super.dispose();
-                }
-            }
+            super.dispose();
         }
     }
 }

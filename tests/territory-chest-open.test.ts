@@ -23,19 +23,24 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { TERRITORY_CHEST_OPEN_ARTS, TERRITORY_CHEST_OPEN_ART_ROOT } from '../assets/script/app/ArtPaths';
 import {
+    CHEST_OPEN_MIN_ROW_SPACING,
+    CHEST_OPEN_SPARK_COUNT,
     chestLegendHeroesOf,
     chestOpenBgProgressOf,
+    chestOpenCardFlashOf,
     chestOpenCardProgressOf,
     chestOpenCardVisualOf,
     chestOpenChestVisualOf,
     chestOpenCountTextOf,
     chestOpenEaseOutBack,
+    chestOpenGridPlanOf,
     chestOpenGridScaleOf,
     chestOpenIconFitOf,
     chestOpenRevealDoneSecondsOf,
     chestOpenRevealSecondsOf,
     chestOpenRowsOf,
     chestOpenSkipAlphaOf,
+    chestOpenSparkOf,
 } from '../assets/script/app/territory/model/TerritoryChestOpenLayout';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import {
@@ -45,6 +50,7 @@ import {
     CHEST_OPEN_FRAME_PURPLE,
     chestOpenArtPathOf,
     chestOpenCardFrameNameOf,
+    chestOpenGlowPathOf,
 } from '../assets/script/app/territory/view/TerritoryChestOpenArt';
 import { assetPath } from './helpers/asset-paths';
 
@@ -56,7 +62,7 @@ import { assetPath } from './helpers/asset-paths';
  */
 const CHEST_OPEN_CARD_W = 139;
 const CHEST_OPEN_CARD_H = 185;
-const CHEST_OPEN_CARD_TOP = 432;
+const CHEST_OPEN_CARD_TOP = 200;
 const CHEST_OPEN_GRID_W = 580;
 const CHEST_OPEN_ICON_W = 112;
 const CHEST_OPEN_ICON_H = 147;
@@ -116,7 +122,79 @@ test('A2｜缩放兜底：1610/1485 不缩，1280 缩到 356/401，再矮压到 
     assert.equal(chestOpenGridScaleOf(0, 356, CHEST_OPEN_GRID_MIN_SCALE), 1, '没有卡就不缩');
 });
 
+test('A2b｜排卡方案：先压行距、压不动才缩卡（9 个奖励 = 3 行，不再压到宝箱上）', () => {
+    // 可用高 = 1280 − 卡片顶 200 − 宝箱底 199 − 宝箱高 277 − 留白 16 = 588
+    const available = 1280 - CHEST_OPEN_CARD_TOP - CHEST_OPEN_CHEST_BOTTOM - CHEST_OPEN_CHEST_H - 16;
+
+    const three = chestOpenGridPlanOf(3, CHEST_OPEN_CARD_H, available, 18, CHEST_OPEN_MIN_ROW_SPACING, 0.7);
+    assert.equal(three.scale, 1, '三行只压行距就放得下 ⇒ 图标保持 prefab 原尺寸');
+    assert.ok(three.spacing < 18 && three.spacing >= CHEST_OPEN_MIN_ROW_SPACING,
+        `行距压到 ${three.spacing}（18 → 下限 ${CHEST_OPEN_MIN_ROW_SPACING}）`);
+    assert.equal(three.contentHeight, 3 * CHEST_OPEN_CARD_H + 2 * three.spacing);
+    assert.ok(three.contentHeight <= available, '排完不能超可用高 —— 超了就是「卡压宝箱」');
+    // 卡片区底边（root 半数高 640 − 顶边距 − 内容高）必须高于宝箱顶（−640 + 199 + 277）。
+    const gridBottom = 640 - CHEST_OPEN_CARD_TOP - three.contentHeight;
+    const chestTop = -640 + CHEST_OPEN_CHEST_BOTTOM + CHEST_OPEN_CHEST_H;
+    assert.ok(gridBottom >= chestTop, `卡片底 ${gridBottom} 压到宝箱顶 ${chestTop}`);
+
+    // 两行（设计稿本来的形态）：行距原样、不缩。
+    const two = chestOpenGridPlanOf(2, CHEST_OPEN_CARD_H, available, 18, CHEST_OPEN_MIN_ROW_SPACING, 0.7);
+    assert.deepEqual(two, { spacing: 18, scale: 1, contentHeight: 2 * CHEST_OPEN_CARD_H + 18 });
+
+    // 四行：行距先压到底，剩余缺口交给缩放。
+    const four = chestOpenGridPlanOf(4, CHEST_OPEN_CARD_H, available, 18, CHEST_OPEN_MIN_ROW_SPACING, 0.7);
+    assert.equal(four.spacing, CHEST_OPEN_MIN_ROW_SPACING);
+    assert.ok(four.scale < 1 && four.scale >= 0.7);
+    assert.ok(four.contentHeight * four.scale <= available + 1e-9);
+
+    // 一行 / 零行 / 可用高非法：不炸、不缩。
+    assert.equal(chestOpenGridPlanOf(1, CHEST_OPEN_CARD_H, available, 18, 6, 0.7).scale, 1);
+    assert.equal(chestOpenGridPlanOf(0, CHEST_OPEN_CARD_H, available, 18, 6, 0.7).contentHeight, 0);
+    assert.equal(chestOpenGridPlanOf(3, 0, available, 18, 6, 0.7).scale, 1, '卡高取不到时按不缩处理');
+    assert.equal(chestOpenGridPlanOf(3, CHEST_OPEN_CARD_H, 0, 18, 6, 0.7).scale, 0.7, '量不到屏高就按下限缩');
+});
+
+test('A8｜逐个展示的光效：柔光起手最亮、四颗闪点飞向四角再收干净', () => {
+    // 柔光：progress 0 最亮（= 卡刚弹出来那一帧），62% 内淡完，扩散一路放大。
+    assert.equal(chestOpenCardFlashOf(0).flash, 1, '起手必须最亮，否则读成「卡本来就在发光」');
+    assert.equal(chestOpenCardFlashOf(1).flash, 0);
+    const mid = chestOpenCardFlashOf(0.3).flash;
+    assert.ok(mid > 0 && mid < 1);
+    assert.ok(chestOpenCardFlashOf(0.9).flashScale > chestOpenCardFlashOf(0).flashScale, '柔光越散越大');
+    // 走完整的 `chestOpenCardVisualOf` 也要带上光效（视图只读这一份）。
+    assert.equal(chestOpenCardVisualOf(0.1, 0).flash, 1);
+    assert.equal(chestOpenCardVisualOf(0.1, 0).progress, 0);
+
+    assert.equal(CHEST_OPEN_SPARK_COUNT, 4);
+    const atStart = chestOpenSparkOf(0.05, 0);
+    assert.ok(Math.abs(atStart.x) < 4 && Math.abs(atStart.y) < 6, '起步还在卡面中心附近');
+    assert.ok(atStart.opacity > 0 && atStart.scale > 0, '起步就要看得见');
+    const atEnd = chestOpenSparkOf(1, 0);
+    assert.equal(atEnd.opacity, 0, '飞完必须收干净，否则静止态挂四个白点');
+    assert.ok(Math.abs(atEnd.x) > 60 && Math.abs(atEnd.y) > 90, '终点要飞到卡框外');
+    const corners = [0, 1, 2, 3].map((index) => chestOpenSparkOf(1, index));
+    assert.equal(
+        new Set(corners.map((spot) => `${Math.sign(spot.x)},${Math.sign(spot.y)}`)).size,
+        CHEST_OPEN_SPARK_COUNT,
+        '四颗必须各飞一个角，不许重叠',
+    );
+    // 静止态（settle 走 progress = 1）：四颗全收。
+    for (let index = 0; index < CHEST_OPEN_SPARK_COUNT; index++) {
+        assert.equal(chestOpenSparkOf(1, index).opacity, 0);
+    }
+});
+
+test('A9｜光效贴图与卡框同一个包：走 resources 的公共柔光点，不跨包引 showReward', () => {
+    const path = chestOpenGlowPathOf();
+    assert.equal(path, 'image/common/cu_star_01/spriteFrame');
+    assert.ok(existsSync(assetPath(path.replace(/\/spriteFrame$/, '.png'))), '贴图必须真实存在');
+    const art = read('assets/script/app/territory/view/TerritoryChestOpenArt.ts');
+    assert.ok(!stripComments(art).includes('showReward/sr_glow'),
+        'sr_glow 在 main-pages 包，本弹窗在 resources ⇒ 跨包引用拿不到就整段没有光');
+});
+
 test('A3｜图标适配：等比、居中、按 prefab 的图标位与最大放大倍数', () => {
+
     assert.deepEqual(chestOpenIconFitOf(112, 112, 112, 147, 2), { width: 112, height: 112 });
     assert.deepEqual(chestOpenIconFitOf(100, 100, 112, 147, 2), { width: 112, height: 112 }, '工程道具/货币的真实尺寸');
     assert.deepEqual(chestOpenIconFitOf(200, 200, 112, 147, 2), { width: 112, height: 112 }, '大图缩进图标位');
@@ -331,7 +409,7 @@ test('D1｜根节点 720×1610 + 四边拉伸 Widget（长屏靠 Widget 适配�
     assert.deepEqual(items[0].data, { __id__: items.indexOf(root) });
 });
 
-test('D2｜卡片容器：锚点顶部中心 + Widget top=432 / hCenter，Layout 纵向排布', () => {
+test('D2｜卡片容器：锚点顶部中心 + Widget top=200 / hCenter，Layout 纵向排布', () => {
     const items = prefabItems();
     const cards = nodeByName(items, 'Cards');
     const ui = compOf(items, cards, 'cc.UITransform');
@@ -339,7 +417,7 @@ test('D2｜卡片容器：锚点顶部中心 + Widget top=432 / hCenter，Layout
     assert.deepEqual(ui._anchorPoint, { __type__: 'cc.Vec2', x: 0.5, y: 1 });
     const widget = compOf(items, cards, 'cc.Widget');
     assert.equal(widget._alignFlags, 17, 'TOP|CENTER');
-    assert.equal(widget._top, CHEST_OPEN_CARD_TOP);
+    assert.equal(widget._top, CHEST_OPEN_CARD_TOP, '9 个奖励 = 3 行，顶边距要留出压行距的余量（2026-11-30）');
     assert.equal(widget._horizontalCenter, 0);
     assert.equal(widget._bottom, 0, '底部不贴边（否则会和宝箱互相拉扯）');
 
@@ -348,7 +426,7 @@ test('D2｜卡片容器：锚点顶部中心 + Widget top=432 / hCenter，Layout
     assert.equal(layout._layoutType, 2, 'VERTICAL');
     assert.equal(layout._resizeMode, 1, 'CONTAINER：按行数收高');
     assert.equal(layout._spacingX, 8);
-    assert.equal(layout._spacingY, 31);
+    assert.equal(layout._spacingY, 18, '设计稿的 31 是两行时代的间距；三行会压到宝箱，prefab 默认改成 18');
     assert.deepEqual(
         [layout._paddingLeft, layout._paddingRight, layout._paddingTop, layout._paddingBottom],
         [0, 0, 0, 0],
@@ -539,15 +617,18 @@ test('E1｜领地宝箱：先播地图开箱动画，奖励不再走「宝箱开
     const at = main.indexOf('const tier = cellId !== null');
     assert.ok(at > 0, '宝箱档位判定不见了');
     const body = main.slice(at, main.indexOf('private presentChestRewards(', at));
-    assert.match(body, /this\.presentChestRewards\(rewards, cellId, tier\)/, '档位齐了才进开箱链（要传给 chest_seq_*）');
+    // 2026-11-30 起这里多带一个「巡逻宝箱结算读条」参数（`presentation.monsterBoxSettle`）：
+    // 档位仍然必须是**齐了才进开箱链**，只是同一路表演能多叠一条读条。
+    assert.match(body, /this\.presentChestRewards\(rewards, cellId, tier, presentation\?\.monsterBoxSettle\)/,
+        '档位齐了才进开箱链（要传给 chest_seq_*；巡逻宝箱再叠一条读条）');
 
     // 没有档位 = 不是宝石/碎片宝箱 ⇒ 仍旧当场结算
-    const head = body.slice(0, body.indexOf('this.presentChestRewards(rewards, cellId, tier);'));
+    const head = body.slice(0, body.indexOf('this.presentChestRewards(rewards, cellId, tier'));
     assert.match(head, /if \(!tier\) \{\s*this\.settleRewards\(rewards, cellId\);/,
         '无档位（纯货币/杂项）继续走旧结算');
 
     // 进了开箱链就不该再结算：否则动画还没演完奖励窗就弹上来了
-    const tail = body.slice(body.indexOf('this.presentChestRewards(rewards, cellId, tier);'));
+    const tail = body.slice(body.indexOf('this.presentChestRewards(rewards, cellId, tier'));
     assert.doesNotMatch(tail, /settleRewards\(/, '开箱链之后不许再走旧结算（会二次弹 `FW.ShowReward`）');
 
     // 旧前置表演整条链路仍不复存在
@@ -586,9 +667,11 @@ test('E2｜`runChestOpening`：先演 `chest_seq_*`，演完发 ChestRewardsRead
     // 页面先塔时要把演出窗口关掉，否则引导层会一直等下去（2-3 的台词就再也不播了）
     assert.match(body.slice(isValidAt, isValidAt + 240), /ChestPresentation[^;]*playing: false/);
 
-    // ③ 起播失败也要交棒：表现失败不能把整箱奖励吞掉
-    assert.match(body, /if \(this\.mapView\.playChestOpen\(cellId, tier, entries, handOff\)\) return;\s*handOff\(\);/,
-        '`playChestOpen` 返回 false 时直接 handOff');
+    // ③ 起播失败也要交棒：表现失败不能把整箱奖励吞掉。
+    //    2026-11-30：`playChestOpen` 多了 `heroEntries`（改道飞卡牌）与 `readout`（巡逻读条）两个位置参数；
+    //    又因为回图结算要重试，起播结果先落到 `started`，两条分支共用同一个收尾。
+    assert.match(body, /if \(started\) return;\s*publishRewards\(\);|if \(this\.mapView\.playChestOpen\([^)]*\)\) return;\s*publishRewards\(\);/,
+        '`playChestOpen` 返回 false 时直接交接');
 
     // 这一路不许再按钱包/道具分流，也不许自己弹奖励窗
     assert.doesNotMatch(body, /splitTerritoryRewards|isTerritoryWalletResId|FW\.ShowReward|settleRewards/,
@@ -644,7 +727,9 @@ test('E3｜银币宝箱 / 随机格 / 挂机征收三路保持原样', () => {
     const main = read(MAIN_TS);
     const silverAt = main.indexOf('presentation?.silverChest === true');
     assert.ok(silverAt > 0);
-    const silver = main.slice(silverAt, main.indexOf('const tier =', silverAt));
+    // 收尾点用**银币支路的下一个分支**（`if (!tier)`）：档位判定已经移到这条支路**之前**，
+    // 再拿 `const tier` 当右边界会切出 -1（整段尾巴），把后面开箱链的代码误算进银币支路。
+    const silver = main.slice(silverAt, main.indexOf('if (!tier) {', silverAt));
     assert.match(silver, /playSilverChestOpen\(cellId\)/);
     assert.match(silver, /settleRewards\(rewards, cellId\)/);
     assert.doesNotMatch(silver, /presentChestRewards|TerritoryChestOpenPage/);

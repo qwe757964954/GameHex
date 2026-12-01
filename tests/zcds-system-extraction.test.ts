@@ -41,6 +41,10 @@ test('Artifact 系统独立处理旧快照归一化、充能和激活', () => {
     assert.deepEqual(ZCArtifactSystem.activate(state, artifactRules), { ok: true });
     assert.equal(state.artifactReadyUses, 1);
     assert.equal(state.artifactCooldown, 1);
+    //  🔴 2026-11-27：`activate` 只负责「消耗 + 进冷却」，冻结（连同伤害）由模型排到
+    //  全屏水浪播完那一拍，走 `applyEffect` 生效 —— 见 `ZCGameModel.flushArtifactImpacts`。
+    assert.equal(state.enemyFrozenSeconds, 0, '点击那一拍不冻结');
+    ZCArtifactSystem.applyEffect(state, artifactRules);
     assert.equal(state.enemyFrozenSeconds, 3);
 });
 

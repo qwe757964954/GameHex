@@ -75,11 +75,11 @@ export const GIFT_TYPE_ONCE = 4;
  *
  * `416` 终身礼包、`417` 连充礼包在 `open.json` 中未开启，因此不列入。
  */
-export const GIFT_SUB_TAB_ORDER: readonly number[] = [
+export const GIFT_SUB_TAB_ORDER: readonly number[] = Object.freeze([
     GIFT_TYPE_DAILY,
     GIFT_TYPE_WEEK,
     GIFT_TYPE_MONTH,
-];
+]);
 
 /** 一个子页签的展示信息。 */
 export interface IGiftSubTab {
@@ -469,8 +469,8 @@ export interface IGiftMainTab {
     readonly resId: number;
 }
 
-export const GIFT_MAIN_TABS: readonly IGiftMainTab[] = [
+export const GIFT_MAIN_TABS: readonly IGiftMainTab[] = Object.freeze([
     { key: 'special', resId: 409 },
     { key: 'total', resId: 0 },
     { key: 'daily', resId: 0 },
-];
+]);

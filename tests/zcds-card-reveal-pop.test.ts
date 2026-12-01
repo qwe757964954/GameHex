@@ -52,9 +52,11 @@ function createView() {
     const compiled = ts.transpileModule(readFileSync(VIEW_PATH, 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText;
+    const theme = load('./ZCTheme');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
+        if (name === './ZCTheme') return theme;
         if (name === '../model/ZCGameTypes') return { ZCBuildingType };
         if (name === '../../guide/ui/GuideFocusAnchor') return { GuideFocusAnchor: class {} };
         // 淡出起点必须取自真源：地块回场时机与它同值（见 `ZC_CARD_FADE_START_PROGRESS`）。

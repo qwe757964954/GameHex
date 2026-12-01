@@ -20,7 +20,7 @@ export const ZCSkillTrigger = {
 } as const;
 export type ZCSkillTrigger = typeof ZCSkillTrigger[keyof typeof ZCSkillTrigger];
 
-/** 出手方式 / 战斗事件类型：近战 · 弹道 · 范围（`ZCAttackProfile.mode` 与 `ZCCombatEvent.type` 共用）。*/
+/** 出手方式与战斗事件类型：近战、弹道、范围（ZCAttackProfile.mode 与 ZCCombatEvent.type 共用）。*/
 export const ZCCombatEventType = {
     Melee: 'melee',
     Projectile: 'projectile',
@@ -29,16 +29,11 @@ export const ZCCombatEventType = {
 export type ZCCombatEventType = typeof ZCCombatEventType[keyof typeof ZCCombatEventType];
 
 /**
- * 强化那一击的**表现**尺寸倍率（2026-11-19 定案 A）。
+ * 强化攻击的表现缩放倍率。
  *
- * 口径：全部 35 张卡（含怪物卡）的强化攻击与普通攻击**共用同一套特效 prefab**，
- * 唯一的差别是尺寸放大 20%。理由——两张独立美术（普攻 `xxx_普攻` / 武将技
- * `xxx_武将闪电`）会让同一张卡在「每 5 秒那一发」突然换造型，玩家读不出这是加强，
- * 只当成另一个技能；而且换素材要同时维护两份资源。
- *
- * 🔴 只放大**表现**，不放大判定：`collisionRadius` / `areaRadius` 一个字节都不动。
- * 所以落在事件级 `effectScale`（视图 `node.setScale`）上，而不是 `sizeScale`
- * （那一路会同步乘进命中半径）。
+ * 全部卡牌（含怪物卡）的强化攻击与普通攻击共用同一套特效预制体，仅在表现尺寸上放大 20%，
+ * 避免同一张卡外观突变及重复维护两份资源。
+ * 该倍率仅作用于视图层事件缩放 effectScale，不影响 collisionRadius 或 areaRadius 等判定半径。
  */
 export const ZC_EMPOWERED_FX_SCALE = 1.2;
 
@@ -55,29 +50,23 @@ export interface ZCAttackProfile {
     empoweredEvery?: number;
     empoweredSkillId?: number;
     /**
-     * 副技能行（2026-11-04，椰蛋战士「横扫」100502）。
+     * 副技能行引用。
      *
-     * 一条普攻行只有 `empoweredSkillId` 这一个强化槽，而 68005 同时有两条主动
-     * （横扫 CD 8s / 暴风每 5 次普攻）。强化槽留给「累计次数」那条（暴风），
-     * 冷却那条从本字段指向自己的技能行，由 `ZCSkillTriggerSystem` 的副轨单独推进。
-     *
-     * 留空 = 没有副轨，`ZCAttackResolutionSystem.castFanSkill` 整段不执行。
+     * 用于同一张卡同时拥有强化普攻与独立冷却主动技的场景，由 ZCSkillTriggerSystem 副轨单独推进；
+     * 留空表示没有副轨。
     */
     secondarySkillId?: number;
     /** 强化触发方式；留空按次数。*/
     trigger?: ZCSkillTrigger;
     /** trigger=every_seconds 的时间间隔（秒）。*/
     cooldown?: number;
-    /** 伤害倍率：最终伤害 = 基准伤害 × 本值；普攻/技能行各自携带。*/
+    /** 伤害倍率：最终伤害等于基准伤害乘以本值，普攻与技能行各自携带。*/
     damageRate?: number;
     effectPrefabPath?: string;
     /**
-     * 冲刺（2026-10-31，运动霸「拳击冲撞」203301）。
+     * 冲刺触发距离（逻辑像素，需乘以 rules.combatDistanceScale 换算为世界坐标）；留空表示不冲刺。
      *
-     * 「距敌多近开始冲」= 设定 px，与 `attackRange` 同一套数（都要乘
-     * `rules.combatDistanceScale` 才是世界坐标）。留空 = 这个技能不冲刺。
-     * 判据是「到当前目标的距离 ≤ `chargeDistance`」，不做滞回：一出这个距离就回到普通速度，
-     * 因为冲刺只在接近段有意义，进射程后状态机本来就切成 idle / attack 了。
+     * 按到当前目标的距离不大于 chargeDistance 判定，不设滞回，超出距离即切回普通移速。
     */
     chargeDistance?: number;
     /**
@@ -95,12 +84,9 @@ export interface ZCAttackProfile {
     */
     impactEffectPrefabPath?: string;
     /**
-     * 命中附加特效的圆心落点（`pvpSkill.impactEffectAnchor`，0~1，留空 = 0）。
+     * 命中附加特效的圆心落点比例（pvpSkill.impactEffectAnchor，范围 0 到 1，留空为 0）。
      *
-     * 0 = 受击点（默认）、0.5 = 攻守双方中点、1 = 出手点，中间线性插值。
-     * 2026-11-18 从代码常量挪进表里：原来按 prefab 路径登记「哪块美术要居中」，
-     * 美术一被替换（换名 / 换画）登记就静默失效，气浪悄悄退回受击点。
-     * 现在跟着**技能行**走，换美术不用动它，换落点也只改一格。
+     * 0 表示受击点，0.5 表示攻守双方中点，1 表示出手点，中间按比例线性插值；配置随技能行生效。
     */
     impactEffectAnchor?: number;
     /** area 持续秒数；0=一次性。*/
@@ -146,12 +132,9 @@ export interface ZCUnitDefinition {
     */
     prefabSize: number;
     /**
-     * 结算页立绘位实际使用的体型系数（= `min(prefabSize, pvpCard.gameEndPrefabSize)`）。
+     * 结算页立绘位实际使用的体型系数（取 prefabSize 与 pvpCard.gameEndPrefabSize 的较小值）。
      *
-     * 与 `prefabSize` 分开是因为两条链路归一化的分母不同：战场 / 阵容按骨架 canvas 归一，
-     * 结算按 idle 首帧美术包围盒归一。`prefabSize` 里那部分「补画布虚大」的系数
-     * （磁电菇 canvas 1798 / 本体 980 ⇒ 1.8）在结算里会变成纯放大，所以这里按表里的
-     * 上限再收一次。解析层就给好最终值，消费方不用自己再 `Math.min`。
+     * 战场按骨架画布归一化，而结算立绘按待机首帧美术包围盒归一化，因此需按表内上限约束以避免过度放大。
      */
     gameEndPrefabSize: number;
     attackProfile: ZCAttackProfile;
@@ -181,7 +164,7 @@ export const ZCCardType = {
 } as const;
 export type ZCCardType = (typeof ZCCardType)[keyof typeof ZCCardType];
 
-/** 卡类型 → 中文名；仅用于玩家可见文案。*/
+/** 卡类型对应的中文名称，仅用于玩家可见文案。*/
 export const ZC_CARD_TYPE_NAMES = {
     [ZCCardType.Mine]: '金矿',
     [ZCCardType.Barracks]: '兵营',
@@ -199,7 +182,7 @@ export function isZCCardType(value: unknown): value is ZCCardType {
     return typeof value === 'number' && ZC_CARD_TYPE_VALUES.has(value);
 }
 
-/** 卡类型 → 建筑类型；城墙不落地，返回 null。*/
+/** 卡类型对应的建筑类型；城墙不占用地面建筑位，返回 null。*/
 export function cardTypeToBuilding(type: ZCCardType): ZCCardBuilding | null {
     if (type === ZCCardType.Wall) return null;
     if (type === ZCCardType.Mine) return 'mine';
@@ -209,10 +192,9 @@ export function cardTypeToBuilding(type: ZCCardType): ZCCardBuilding | null {
 }
 
 /**
- * 品级 id（英文，与 `PVP-卡牌美术.xlsx` 品级 sheet 首列一致）；`pvpCard.rarity` 里仍是数字 1..4。
+ * 品级字符串标识（与卡牌美术表首列一致）；pvpCard.rarity 中仍使用数字 1 到 4。
  *
- * 这里是唯一一份字面量：类型由它推导，卡牌侧 `CardLineupTypes` 直接 re-export 这个数组，
- * 不再各存一份 id 集合。顺序取展示序（金→绿），对局档位不看顺序，而是由表 `sort` 反推（见 `rarityRank`）。
+ * 此数组为唯一真源，顺序按展示序排列（金到绿）；对局档位顺序则由配置表的 sort 字段反推。
 */
 const RARITY_IDS = ['gold', 'purple', 'blue', 'green'] as const;
 export type ZCCardRarity = (typeof RARITY_IDS)[number];
@@ -306,11 +288,10 @@ export function getEnemyDeck(): readonly ZCDeckCard[] {
 const EMPTY_MINE_INCOMES: Readonly<Record<string, Readonly<Record<string, number>>>> = {};
 
 /**
- * 金矿每级产金：卡 id → 等级（字符串）→ `digGoldNum`（`mineLevelUp` 编译产物）。
+ * 金矿每级产金表：卡编号映射等级字符串再映射 digGoldNum（mineLevelUp 编译产物）。
  *
- * 对局里等级由服务端按席位下发（`ownerBuildingLevels[owner].mine`），
- * 所以这张表要跟着 `ZCMatchConfig` 冻结进本局，不能在对局中读全局快照。
- * 未加载 / 表缺失 ⇒ 空对象，调用方回落卡表 `pvpCard.buildDigGoldNum`。
+ * 对局中金矿等级由服务端按席位下发，本表随 ZCMatchConfig 冻结进当前对局；
+ * 表缺失时回落卡表 pvpCard.buildDigGoldNum。
  */
 export function getZCMineIncomes(): Readonly<Record<string, Readonly<Record<string, number>>>> {
     return ZC_RUNTIME_CONFIG.snapshot.mineIncomes ?? EMPTY_MINE_INCOMES;
@@ -383,10 +364,9 @@ export function rarityDisplayName(rarity: ZCCardRarity): string {
 }
 
 /**
- * 品级 → 对局档位（1..4，绿最小）。
+ * 品级映射对局档位（1 到 4，绿为 1、金为 4）。
  *
- * `sort` 越大越靠后（金 0 最前、绿 3 最后），所以档位 = `长度 - 位序`：
- * 绿(3)→1、蓝(2)→2、紫(1)→3、金(0)→4。表里改权重，档位自动跟随，无需第二张表。
+ * sort 越小展示越靠前（金为 0、绿为 3），因此档位按数组长度减去位序计算，随表权重自动对齐。
 */
 export function rarityRank(rarity: ZCCardRarity): number {
     const metadata = rarityMetadata();
@@ -394,7 +374,7 @@ export function rarityRank(rarity: ZCCardRarity): number {
     return index < 0 ? 0 : metadata.length - index;
 }
 
-/** 对局档位（1..4）→ 品级 id；越界返回 undefined。*/
+/** 对局档位（1 到 4）映射品级标识；越界返回 undefined。*/
 export function rarityOfTier(tier: number): ZCCardRarity | undefined {
     const metadata = rarityMetadata();
     const index = metadata.length - tier;
@@ -407,7 +387,7 @@ export function rarityNameOfTier(tier: number): string {
 }
 
 /** 问号地块运气评语，按品级；蓝品级刻意无文案（all-random 抽不到蓝卡）。*/
-export const ZC_LUCK_TEXTS: Readonly<Record<number, string>> = {
+const ZC_LUCK_TEXTS: Readonly<Record<number, string>> = {
     1: '小有收获',
     3: '大吉大利',
     4: '欧皇降临',

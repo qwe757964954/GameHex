@@ -203,7 +203,7 @@ test('behaviorKey 已注册且是「只带数据」的 none 状态机', () => {
     const definition = registry.register('counter_self_buff', 'none');
     assert.ok(definition, '注册链可用');
     const source = readSource('assets/script/app/zcds/model/ZCSkillRuntime.ts');
-    assert.match(source, /this\.register\('counter_self_buff', 'none'\)/, '车道必须注册');
+    assert.match(source, /key:\s*'counter_self_buff',\s*stateMode:\s*'none'/, '车道必须注册');
     const schema = readSource('assets/script/app/zcds/model/ZCStatSchema.ts');
     assert.match(schema, /'counter_self_buff'/, 'SKILL_BEHAVIORS 白名单要有它，否则读表就炸');
 });

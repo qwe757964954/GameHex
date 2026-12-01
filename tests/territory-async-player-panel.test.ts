@@ -43,11 +43,11 @@ test('玩家关卡弹窗：根节点换成专用组件，旧的通用关卡组�
     const panel = compOf(root, PANEL_CID);
     assert.ok(panel, '根节点必须挂 BigMapPlayerLevelPanel');
     assert.equal(objects.some((o) => o?.__type__ === LEGACY_CID), false, 'BigMapTargetPanel 必须已移除');
+    assert.equal('panelTransform' in panel!, false, '尺寸交给 PopupBase 与 prefab Widget，不应再有 panelTransform');
+    assert.equal('dimTransform' in panel!, false, '不应再有 dimTransform');
 
-    // 18 个引用逐项对类型 —— 绑错类型在运行时只会静默变 null（铁律 6b）
+    // 14 个引用逐项对类型 —— 绑错类型在运行时只会静默变 null（铁律 6b）
     const expected: Record<string, string> = {
-        panelTransform: 'cc.UITransform',
-        dimTransform: 'cc.UITransform',
         titleLabel: 'cc.Label',
         chestLabel: 'cc.Label',
         dropList: VSCROLL_CID,
@@ -275,8 +275,6 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
     });
     const label = () => ({ string: '', node: node(), color: null });
     panel.node = { ...node(), emit: (event: string, payload: { intent: { kind: string } }) => { assert.equal(event, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); } };
-    panel.panelTransform = { node: node(), width: 651, height: 717 };
-    panel.dimTransform = { node: node(), setContentSize() {} };
     panel.titleLabel = label();
     panel.chestLabel = label();
     const counts: number[] = [];
@@ -376,8 +374,6 @@ test('玩家关卡弹窗：打开挂 MainRoot 最后一位、关闭挂回领地�
     const label = () => ({ string: '', node: makeNode('Label'), color: null });
     Object.assign(panel, {
         node: panelNode,
-        panelTransform: { node: makeNode('Panel'), width: 651, height: 717 },
-        dimTransform: { node: makeNode('Dim'), setContentSize() {} },
         titleLabel: label(), chestLabel: label(),
         dropList: { renderItemFn: null, setTotalCount() {} },
         scoutLabel: label(), scoutCostLabel: label(), fightLabel: label(), fightCostLabel: label(),

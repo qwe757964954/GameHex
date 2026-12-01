@@ -15,7 +15,7 @@ import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { CardLineupPage } from '../../card/CardLineupPage';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
 import { GuideEvent, type GuideOutput, type IGuideCompletePayload } from '../../guide/application/GuideEvents';
-import { GUIDE_TEXTS } from '../../guide/GuideTexts';
+import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { Toast } from '../../common/Toast';
 import { MainTaskDetailPage } from '../../maintask/MainTaskDetailPage';
 import { MainTaskEntry } from '../../maintask/MainTaskEntry';
@@ -56,7 +56,7 @@ const REWARD_HOLD_STEP = '8-1';
 const REWARD_HOLD_FALLBACK_MS = 2600;
 
 /** 引导完成提示文案（后端在完成最后一步时发奖，前端补提示）。 */
-const GUIDE_FINISH_REWARD_TOAST = GUIDE_TEXTS.finishRewardTip;
+const GUIDE_FINISH_REWARD_TOAST = COMMON_TEXTS.guideFinishRewardTip;
 
 /** 检查 node 是否位于 ancestor 子树内（含自身）。 */
 function isInsideNode(node: Node, ancestor: Node): boolean {
@@ -637,7 +637,6 @@ export class GuideComposition extends ControllerBase {
     }
 
     dispose(): void {
-        if (this.isDisposed) return;
         this.releaseInputs();
         this.controller = null;
         this.view = null;

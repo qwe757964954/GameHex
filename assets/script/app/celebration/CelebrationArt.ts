@@ -18,7 +18,7 @@ import type { ICelebrationGoodsInfo } from './CelebrationTable';
 // 奖励图标统一走 common/RewardIcon；本文件不保留旧 activity 转发入口。
 import { resolveRewardIconRef as osResolveRewardIconRef } from '../common/RewardIcon';
 
-export const OS_ART_NAMES = {
+export const OS_ART_NAMES = Object.freeze({
     // ---------- 开服冲榜包自有（image/celebration）----------
     /** 整屏底图 720×1668（老端 `qd_tongyong.jpg`，比屏高，故意溢出下边） */
     bg: 'celebration/os_qd_tongyong',
@@ -93,7 +93,7 @@ export const OS_ART_NAMES = {
     rowBg: 'common/cu_frame_zhikuang01',
     /** 表头分隔条 `BB_img03` 233×31，九宫 58,0,59,0 */
     barBg: 'common/cu_bb_img03',
-};
+} as const);
 
 /** `OS_ART_NAMES` 的全部 key（单测做「有没有漏摆」的反向对账）。 */
 export const OS_ART_ALL_KEYS = Object.keys(OS_ART_NAMES);
@@ -266,11 +266,11 @@ export function celebrationNeededArtPaths(
 }
 
 /** 三个页签的 6 张图标 key（占位 / 选中），给页面算预加载集合用。 */
-export const OS_TAB_ART_KEYS: readonly string[] = [
+export const OS_TAB_ART_KEYS: readonly string[] = Object.freeze([
     'tabIconTarget', 'tabIconTargetOn',
     'tabIconRank', 'tabIconRankOn',
     'tabIconShop', 'tabIconShopOn',
-];
+]);
 
 // ============================================================
 // 颜色（FGUI `gearColor` / `grayed` 的落地）

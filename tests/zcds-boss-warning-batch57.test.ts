@@ -5,9 +5,9 @@ import {
     ZC_BOSS_WARNING_ANIMATION,
     ZC_BOSS_WARNING_FALLBACK_SECONDS,
     zcShouldPlayBossWarning,
-} from '../assets/script/app/zcds/model/ZCBossWarningStyle';
+} from '../assets/script/app/zcds/view/ZCBossWarningStyle';
 import { ZC_BATTLE_FX_PATHS } from '../assets/script/app/zcds/model/ZCGameResourcePlan';
-import { ZC_UI_BANNER_WIDTH, zcUiBannerScale } from '../assets/script/app/zcds/model/ZCUISpineBannerStyle';
+import { ZC_UI_BANNER_WIDTH, zcUiBannerScale } from '../assets/script/app/zcds/view/ZCUISpineBannerStyle';
 
 /**
  * 塔防 BOSS 波预警 UI 特效（2026-11-26 第 57 批）。

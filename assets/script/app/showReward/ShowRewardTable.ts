@@ -47,13 +47,13 @@ export interface IStarTrack {
 }
 
 /** 5 个星点，顺序须与 ShowRewardItem.stars 一致（n2~n6）。 */
-export const SR_STAR_TRACKS: readonly IStarTrack[] = [
+export const SR_STAR_TRACKS: readonly IStarTrack[] = Object.freeze([
     { from: [27.5, 23.5], mid: [11.5, 8.5], to: [58.5, 41.5] },       // n2 37×37
     { from: [-30, -23], mid: [-25, -28], to: [-49, -40] },            // n3 46×46
     { from: [-13, 12], mid: [-13, 12], to: [-68, 25] },               // n4 28×28
     { from: [23, -26], mid: [6.5, -12.5], to: [35.5, -34.5] },        // n5 56×56
     { from: [-26.5, 32.5], mid: [-8, 15], to: [-27, 56] },            // n6 27×27
-];
+]);
 
 /** 星点个数（单测守卫与 prefab 里 Star1..N 数量一致）。 */
 export const SR_STAR_COUNT = SR_STAR_TRACKS.length;

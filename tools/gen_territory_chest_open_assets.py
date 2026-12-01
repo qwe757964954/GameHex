@@ -69,7 +69,7 @@ SLICES = {
 
 # 整屏底图**不放** `territory/chest_open/`：720×1610 超出该图集 1024×1024 的页高，
 # 构建期会被切图（`tests/auto-atlas-capacity.test.ts` C4 会红）。`image/` 根按规范禁止放 pac，
-# 天然是「不进图集的大图区」（`bg_main` 同处）。
+# 天然是「不进图集的大图区」（`bg_match` 同处）。
 BG_NAME = "bg_chest_open.png"
 
 # 期望尺寸（设计稿量测值，写死是为了「切图换了却没改布局」时立刻炸）

@@ -5,11 +5,11 @@ import { TDic } from "../collection/TDic";
 import { ProtoMgr } from "../net/ProtoMgr";
 import { EventType, GameCache } from "./GameCache";
 
-enum CacheOperaterType {
-    CacheOperaterType_Update = 1,
-    CacheOperaterType_Delete = 2,
-    CacheOperaterType_UpdateByField = 3
-}
+const CacheOperaterType = {
+    CacheOperaterType_Update: 1,
+    CacheOperaterType_Delete: 2,
+    CacheOperaterType_UpdateByField: 3,
+} as const;
 
 export class GameCacheMgr extends ScriptObject {
     static __cname: string = "GameCacheMgr";

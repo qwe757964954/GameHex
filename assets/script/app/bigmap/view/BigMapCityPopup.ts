@@ -6,6 +6,7 @@ import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { BigMapUiEvent, type BigMapIntent } from '../application/BigMapEvents';
 import { HeadArt } from '../../HeadArt';
 import { spriteFramePath } from '../../ArtPaths';
+import { BIGMAP_AVATAR_EMPTY_TINT } from './BigMapTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -279,4 +280,4 @@ export class BigMapCityPopup extends PopupBase {
 }
 
 const AVATAR_TINT = Color.WHITE.clone();
-const AVATAR_EMPTY_TINT = new Color(150, 150, 150, 255);
+const AVATAR_EMPTY_TINT = BIGMAP_AVATAR_EMPTY_TINT;

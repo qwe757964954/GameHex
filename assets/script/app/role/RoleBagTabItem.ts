@@ -1,15 +1,16 @@
-import { _decorator, Button, CCInteger, Color, Component, Label, Node } from 'cc';
+import { _decorator, Button, CCInteger, Component, Label, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
 import { RoleEvent } from './RoleEvents';
+import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { RoleBagTabId } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
 
 /** 未选中：灰底深棕字；选中：白字 + 深棕描边（设计稿）。颜色值是只读常量，`Label.color` 的 setter 会复制。 */
-const LABEL_IDLE = new Color(74, 55, 38, 255);
-const LABEL_SELECTED = new Color(255, 255, 255, 255);
-const LABEL_OUTLINE = new Color(54, 34, 17, 255);
+const LABEL_IDLE = ROLE_THEME_COLORS.bagTabIdle;
+const LABEL_SELECTED = ROLE_THEME_COLORS.bagTabSelected;
+const LABEL_OUTLINE = ROLE_THEME_COLORS.bagTabOutline;
 
 /**
  * 角色页背包页签（挂 `ui/Role/Role.prefab` 的 `BagTabGem` / `BagTabEquip` / `BagTabItem`）。

@@ -1,13 +1,14 @@
-import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import { roleRepository } from './RoleRepository';
+import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { IRoleGemEntry, IRoleGemSocket } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
 
 /** 普通孔位行的奶油底；当前查看的那颗宝石用暖金底提亮。 */
-const ROW_BG_NORMAL = new Color(255, 255, 255, 255);
-const ROW_BG_VIEWED = new Color(255, 242, 220, 255);
+const ROW_BG_NORMAL = ROLE_THEME_COLORS.white;
+const ROW_BG_VIEWED = ROLE_THEME_COLORS.gemSocketViewedBg;
 
 /**
  * 宝石详情里的单个孔位行（蓝湖「宝石镶嵌」样式）。

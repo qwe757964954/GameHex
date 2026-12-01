@@ -1,5 +1,6 @@
-import { _decorator, Button, Color, Label, Node, SpriteFrame } from 'cc';
+import { _decorator, Button, Label, Node, SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { loadArt } from '../card/CardLineupIcons';
 import { qualityFrameName } from '../common/QualityFrameArt';
 import {
@@ -680,8 +681,8 @@ export class GiftPage extends PopupBase {
 }
 
 /** 提示文字颜色：正常棕色，错误红色。 */
-const GIFT_HINT_IDLE = new Color(176, 168, 150, 255);
-const GIFT_HINT_ERROR = new Color(226, 88, 74, 255);
+const GIFT_HINT_IDLE = COMMON_THEME_COLORS.hintIdle;
+const GIFT_HINT_ERROR = COMMON_THEME_COLORS.hintError;
 
 /** 「累计充值」页两个页签的文案。 */
 const TOTAL_TAB_LABELS: ReadonlyMap<number, string> = new Map<number, string>([

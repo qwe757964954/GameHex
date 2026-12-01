@@ -33,6 +33,14 @@ export interface IZCBattlePresentationArt {
     readonly legendRoleArtFrames: ReadonlyMap<string, SpriteFrame>;
     readonly buildingFramesByCardId: ReadonlyMap<string, SpriteFrame>;
     readonly buildingFrames: ReadonlyMap<string, SpriteFrame>;
+    /**
+     * 主城专属外观（`pvpCard` 主城行的 `buildIcon`），没配时为 null。
+     *
+     * 单独一支的原因：主城不是「某张上阵的卡」—— 它被 `isHqCard` 摘出卡组、格的
+     * `cardId` 恒 `null`，所以 `buildingFramesByCardId` 里永远不会有它。
+     * 主城这条分支的优先级：本字段 → `buildingFrames['hq-base']`。
+     */
+    readonly hqFrame?: SpriteFrame | null;
     readonly legendPortraitFrames: ReadonlyMap<string, SpriteFrame>;
     /**
      * 大招通报预制体（`units/effects/大招技能提示特效/大招技能提示特效`）。
@@ -68,6 +76,13 @@ export interface IZCBattleView {
     advanceSettlementPresentation(model: IZCBattleRenderModel, frame: ZCGameRenderFrame, dt: number): boolean;
     flashSpawn(message: string): void;
     flashInsufficientGold(): void;
+    /**
+     * 神器点击成功时播一次全屏水浪（`pvpArtifact` 69001「希瓦的守护」）。
+     *
+     * 为什么是「可选」：这是纯表现，桩视图（用例夹具）和还没接 UI 的入口都不该被逼着实现。
+     * 实时实现是 `ZCGame → ZCGameHUDView.playArtifactWater`；不实现就静默不播。
+     */
+    playArtifactWater?(): void;
     resetCamera(): void;
     /** 点击兵营：在战斗 HUD 左上角展开兵营信息（数据由模型层装配）。*/
     showBarracksInfo(info: IZCBarracksInfoPresentation): void;

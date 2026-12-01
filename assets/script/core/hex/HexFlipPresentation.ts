@@ -153,9 +153,9 @@ export interface IZCHexFlipFx {
  * 静止态（布局原位、正面朝上、原尺寸）。
  * ⚠️ **只读复用**，别改它的字段（模块级单例，改了会污染所有调用方）。
  */
-export const HEX_FLIP_IDLE_FX: Readonly<IZCHexFlipFx> = {
+export const HEX_FLIP_IDLE_FX: Readonly<IZCHexFlipFx> = Object.freeze({
     hidden: false, tileLift: 0, tileFlip: 1, tileScale: 1, buildingPopScale: 1, glowRadius: 0, glowAlpha: 0,
-};
+});
 
 /** `progress` 一律 clamp 到 [0,1]：超时的激活事件与负进度都按边界处理。实现归位 `core/math/Scalar`。 */
 import { clamp01 } from '../math/Scalar';

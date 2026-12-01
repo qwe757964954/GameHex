@@ -37,6 +37,12 @@ function loadViewClass() {
             Vec2: class Vec2 { constructor(public x = 0, public y = 0) {} },
         };
         if (name.endsWith('/BigMapWorldLayout')) return geometry;
+        if (name.endsWith('/BigMapTheme')) return {
+            BIGMAP_TERRAIN_TINT: {},
+            BIGMAP_TERRAIN_FILL: {},
+            BIGMAP_TRANSPARENT_TERRAIN_FILL: {},
+            BIGMAP_WORLD_COLORS: { transparentGrid: {}, fallbackGrid: {}, cityUnavailable: {}, monsterRespawning: {} },
+        };
         return {};
     } });
     return exports.BigMapWorldView as new () => Record<string, unknown>;

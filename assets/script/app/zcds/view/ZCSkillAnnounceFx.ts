@@ -7,7 +7,7 @@ import {
     zcSkillAnnounceOpacity,
     zcSkillAnnouncePopScale,
     ZC_SKILL_ANNOUNCE_ART_HEIGHT,
-} from '../model/ZCSkillAnnounceStyle';
+} from './ZCSkillAnnounceStyle';
 import { ZCSkillAnnounceView } from './ZCSkillAnnounceView';
 
 /**

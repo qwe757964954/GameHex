@@ -12,13 +12,13 @@ import {
     TERRITORY_CLOUD_ART_WIDTH,
     TERRITORY_CLOUD_BODY_HEIGHT,
     TERRITORY_CLOUD_BODY_WIDTH,
-    TERRITORY_CLOUD_DISSOLVE_BURST_SCALE,
-    TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE,
-    TERRITORY_CLOUD_DISSOLVE_FRAGMENT,
+    TERRITORY_CLOUD_CLAIM_SLACK_PX,
+    TERRITORY_CLOUD_DISSOLVE_BODY_SCALE,
+    TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y,
+    TERRITORY_CLOUD_DISSOLVE_BURST_END,
+    TERRITORY_CLOUD_DISSOLVE_BURST_HOLD,
+    TERRITORY_CLOUD_DISSOLVE_BURST_START,
     TERRITORY_CLOUD_DISSOLVE_HOLD,
-    TERRITORY_CLOUD_DISSOLVE_INTACT,
-    TERRITORY_CLOUD_DISSOLVE_LIFT_PX,
-    TERRITORY_CLOUD_DISSOLVE_PUNCH,
     TERRITORY_CLOUD_DISSOLVE_SECONDS,
     TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE,
     TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE,
@@ -29,11 +29,18 @@ import {
     TERRITORY_CLOUD_FILL_FADE_SECONDS,
     TERRITORY_CLOUD_FILL_WAVE_SPREAD,
     TERRITORY_CLOUD_FILL_WAVE_STAGGER,
+    TERRITORY_CLOUD_FALLBACK_KISS_PX,
     TERRITORY_CLOUD_FULL_HEIGHT,
     TERRITORY_CLOUD_KEEP_OUT_PX,
+    TERRITORY_CLOUD_KISS_PX,
     TERRITORY_CLOUD_POCKET_MAX_CELLS,
     TERRITORY_CLOUD_POCKET_SCALE,
+    TERRITORY_CLOUD_ROW_PHASES,
     TERRITORY_CLOUD_SCALE,
+    TERRITORY_CLOUD_SLOT_OVERLAP_MAX,
+    TERRITORY_CLOUD_SLOT_OVERLAP_MIN,
+    TERRITORY_CLOUD_ROW_OVERLAP_MAX,
+    TERRITORY_CLOUD_ROW_OVERLAP_MIN,
     territoryCloudArtOffsetY,
     territoryCloudDissolveFrame,
     territoryCloudDollyFadeDue,
@@ -47,6 +54,7 @@ import {
     territoryCloudFillWaveWindow,
     territoryCloudKeepOutPoints,
     territoryCloudPocketCells,
+    territoryCloudSlots,
     territoryTileOutlinePoints,
 } from '../assets/script/app/territory/model/TerritoryCloud';
 import { assetExists, assetPath } from './helpers/asset-paths';
@@ -190,12 +198,16 @@ test('挡云多边形：inset = 0 就是地块轮廓本身；脏参数不产出 
 // ② 消散时间轴
 // ============================================================
 
-test('消散四段：整朵炸一下 → 裂开（壳收到 0.84）→ 碎块炸开（1.15）+ 上飘 + 淡出，到点返回 null', () => {
-    assert.ok(TERRITORY_CLOUD_DISSOLVE_SECONDS > 0 && TERRITORY_CLOUD_DISSOLVE_SECONDS <= 1.5,
-        `消散时长 ${TERRITORY_CLOUD_DISSOLVE_SECONDS}s 不合理（太长会读成"点了没反应"）`);
+test('消散时间轴：云体原地快速缩小 + 变透明；炸开环从地块中心由小扩到大再散尽', () => {
+    // 用户 2026-11-30 第 5 轮：
+    //   ①「层消失时，以地块为圆心向外扩散炸开消散」 ⇒ 环（burst*）。
+    //   ②「云层自身同时播放快速缩小变透明的过程」 ⇒ 云体 scale / opacity，且**不位移、不换帧**。
+    // 第 6 轮修正：「动画节奏加强、播放时间加长、快进缓出」—— 0.42 太短读不出节奏，改成 0.9 左右，
+    // 并把缓出从二次换成三次（前段更陡、收尾更慢）。所以下面钉的是**区间**，不是某一个数。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_SECONDS >= 0.7 && TERRITORY_CLOUD_DISSOLVE_SECONDS <= 1.2,
+        `消散时长 ${TERRITORY_CLOUD_DISSOLVE_SECONDS}s 不合理（第 6 轮口径：要"加长"到 0.7~1.2s）`);
     const n = 2;
-    // ⚠️ `TERRITORY_CLOUD_DISSOLVE_HOLD` / `_INTACT` 都是**进度比例**（0.3 = 前 30%），不是秒；
-    // 这里按比例算秒再喂进去，别把 0.3 当 0.3s 用（那样已经走到 57% 了）。
+    // ⚠️ `HOLD` / `SHADOW_GONE` / `BURST_HOLD` 都是**进度比例**（0.14 = 前 14%），不是秒。
     const total = TERRITORY_CLOUD_DISSOLVE_SECONDS;
     const at = (seconds: number) => {
         const frame = territoryCloudDissolveFrame(seconds, n);
@@ -204,116 +216,124 @@ test('消散四段：整朵炸一下 → 裂开（壳收到 0.84）→ 碎块炸
     };
     const atT = (ratio: number) => at(ratio * total);
 
-    // ① 起手段：**整朵不换帧**（`index = -1`）、全不透明、缩放从 1 起、还没上飘。
-    //    🔴 这就是 2026-10-26 六版的核心：老口径第一帧直接写 `cloud_dissolve_body_0`（中间已经
-    //    裂出洞的环），整朵云 → 断环是一次瞬间跳变，用户读到的是"换图"而不是"过渡"。
+    // ① 起手：云体原样（1 倍全不透明），环已经在地块中心、但只有 `BURST_START` 那么小。
     const start = at(0);
-    assert.equal(start.index, -1, '起手必须还是整朵云（-1），不许第一帧就跳成裂开的环');
+    assert.equal(start.scale, 1, '起手云体还是 1 倍（不许"先胀一下"——那是上一版的 PUNCH）');
     assert.equal(start.opacity, 1);
-    assert.equal(start.scale, 1);
-    assert.equal(start.liftY, 0);
-
-    // 炸开段内：帧不换、不透明、缩放**单调涨**（真在"炸"），且不越过 PUNCH。
-    let rising = 0;
-    for (let index = 1; index <= 10; index += 1) {
-        const frame = atT((TERRITORY_CLOUD_DISSOLVE_INTACT * index) / 11);
-        assert.equal(frame.index, -1, '炸开段不许换帧');
-        assert.equal(frame.opacity, 1, '炸开段不许淡（还没裂就变淡会读成"凭空消失"）');
-        assert.equal(frame.liftY, 0, '炸开段还没开始上飘');
-        assert.ok(frame.scale >= rising - 1e-9, `炸开段缩放回跌了：${rising} → ${frame.scale}`);
-        assert.ok(frame.scale <= TERRITORY_CLOUD_DISSOLVE_PUNCH + 1e-9, `炸开段越过了峰值 ${frame.scale}`);
-        rising = frame.scale;
-    }
-    assert.ok(rising > 1.02, `炸开段必须真的放大（实际只到 ${rising}），否则读不出"炸"`
-        + '；也别超过 1.1（云会跳一下）');
-    assert.ok(TERRITORY_CLOUD_DISSOLVE_PUNCH <= 1.1, '峰值倍率太大，看着像抽搐');
-
-    // ② 裂开后：两帧都用到、顺序递增（裂成环 → 只剩碎块）。
-    assert.equal(atT(TERRITORY_CLOUD_DISSOLVE_INTACT).index, 0, '炸开一结束就要裂');
-    assert.equal(atT(TERRITORY_CLOUD_DISSOLVE_HOLD).index, 0);
-    assert.equal(atT(0.8).index, 1);
-    assert.equal(atT(0.99).index, n - 1);
-
-    // ③ 缩放**两段**：壳先收到 CRUSH（"变小"）、碎块再炸到 BURST（"散开"）。
-    //    🔴 只有单调缩小会读成"云瘪了"，只有单调放大又变成"云涨大"；一收一放才是"炸开"。
-    const pivot = TERRITORY_CLOUD_DISSOLVE_INTACT
-        + (1 - TERRITORY_CLOUD_DISSOLVE_INTACT) * TERRITORY_CLOUD_DISSOLVE_FRAGMENT;
-    assert.ok(TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE < 1, '裂开段必须真的在缩（<1）');
-    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_SCALE > 1, '碎块段必须真的向外炸（>1）');
-    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_SCALE <= 1.3,
-        '炸得太开会飞出格子范围，碎片反而看不出是"这朵云"');
-    // 接缝必须连续：调头点那一帧正好等于 CRUSH（不是"缩到 0.7 又跳到 0.84"）。
-    assert.ok(Math.abs(atT(pivot).scale - TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE) < 0.02,
-        `调头点应在 ${TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE}，实际 ${atT(pivot).scale}`);
-    let previousScale = atT(TERRITORY_CLOUD_DISSOLVE_INTACT).scale;
-    for (let index = 1; index < 100; index += 1) {
-        const ratio = index / 100;
-        if (ratio < TERRITORY_CLOUD_DISSOLVE_INTACT) continue;
-        if (ratio >= pivot - 1e-6) break;
-        const frame = atT(ratio);
-        assert.ok(frame.scale <= previousScale + 1e-9,
-            `裂开段（t=${ratio}）缩放回涨了（${previousScale} → ${frame.scale}）`);
-        previousScale = frame.scale;
-    }
-    let expandingFrom = atT(pivot).scale;
-    for (let index = 1; index < 100; index += 1) {
-        const ratio = index / 100;
-        if (ratio <= pivot + 1e-6) continue;
-        const frame = atT(ratio);
-        assert.ok(frame.scale >= expandingFrom - 1e-9,
-            `碎块段（t=${ratio}）缩放回跌了（${expandingFrom} → ${frame.scale}）`);
-        expandingFrom = frame.scale;
-    }
-    // 上飘：全程**单调不降**，收尾到顶。
-    let lifting = 0;
-    for (let index = 1; index < 100; index += 1) {
-        const ratio = index / 100;
-        const frame = atT(ratio);
-        assert.ok(frame.liftY >= lifting - 1e-9, `t=${ratio} 上飘回落了（${lifting} → ${frame.liftY}）`);
-        assert.ok(frame.liftY <= TERRITORY_CLOUD_DISSOLVE_LIFT_PX + 1e-9, `t=${ratio} 上飘越界`);
-        lifting = frame.liftY;
-    }
-    const last = atT(0.99);
-    assert.ok(Math.abs(last.scale - TERRITORY_CLOUD_DISSOLVE_BURST_SCALE) < 0.02,
-        `收尾缩放 ${last.scale} 应炸到 ${TERRITORY_CLOUD_DISSOLVE_BURST_SCALE}`);
-    assert.ok(last.liftY > TERRITORY_CLOUD_DISSOLVE_LIFT_PX * 0.9, '收尾应该飘到顶');
-    assert.ok(last.opacity > 0 && last.opacity < 0.2, '临近收尾应该是"快没了"而不是 0');
-
-    // ④ 淡出：hold 段全不透明，之后**单调不增**（不许回涨）。
-    assert.equal(atT(0.01).opacity, 1);
-    // 按住到 hold 末尾还是全不透明（用 0.99 留一点余量避开边界抖动）。
-    assert.equal(atT(TERRITORY_CLOUD_DISSOLVE_HOLD * 0.99).opacity, 1);
-    let previous = 1.0001;
-    for (let index = 1; index < 100; index += 1) {
-        const frame = atT(index / 100);
-        assert.ok(frame.opacity <= previous + 1e-9, `t=${index / 100} 不透明度回涨了`);
-        previous = frame.opacity;
-    }
-
-    // ⑤ 影子：裂开段与云体同缩放同透明（同一朵云），碎块段**收小 + 更早消失**。
-    //    🔴 预览图里看出来的：两者同透明度一起淡到 100% 时，最后 0.2s 是"云只剩几缕、
-    //    地上还挂一大团灰"—— 物理上也说不通（云升空，投影先没）。
     assert.equal(start.shadowScale, 1);
     assert.equal(start.shadowOpacity, 1);
-    assert.ok(TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE < TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE,
-        '影子的碎块段收尾必须比 CRUSH 更小，否则"收小"是假的');
-    for (const ratio of [0.05, 0.2, 0.29]) {
+    assert.equal(start.burstIndex, 0, '环第一帧 = 裂出洞的环');
+    assert.equal(start.burstOpacity, 1, '环起手就是实的（这一帧云还盖着，淡入会闪一下）');
+    assert.equal(start.burstScale, TERRITORY_CLOUD_DISSOLVE_BURST_START);
+    // 起手"约一格宽"：格面 123 ÷ 云图 200 ≈ 0.6 ⇒ 环从地块边缘起、向外扩，才是"以地块为圆心"。
+    // 太小（0.3）会被 200px 的云整个盖住，看得见时已经淡了一半；太大（≥1）会读成"云原地放大"。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_START >= 0.45 && TERRITORY_CLOUD_DISSOLVE_BURST_START <= 0.75,
+        `环起手 ${TERRITORY_CLOUD_DISSOLVE_BURST_START} 应约等于一格宽（0.6）`);
+
+    // ② hold 段：云体一点不动（不缩不淡不位移），环在扩。
+    for (const ratio of [0.02, 0.06, TERRITORY_CLOUD_DISSOLVE_HOLD * 0.99]) {
         const frame = atT(ratio);
-        assert.ok(Math.abs(frame.shadowScale - frame.scale) < 1e-9,
-            `裂开段影子必须与云体同缩放（t=${ratio}）`);
-        // hold 段之内两者都还是全不透明；过了 hold 影子就走它自己那条更陡的淡出曲线。
-        assert.equal(frame.shadowOpacity, frame.opacity, `hold 段体 / 影同透明度（t=${ratio}）`);
+        assert.equal(frame.scale, 1, `hold 段（t=${ratio}）云体不许开始缩`);
+        assert.equal(frame.opacity, 1, `hold 段（t=${ratio}）云体不许开始淡`);
+        assert.equal(frame.shadowScale, 1);
+        assert.equal(frame.shadowOpacity, 1);
+        assert.ok(frame.burstScale > TERRITORY_CLOUD_DISSOLVE_BURST_START, '环从第一帧就开始扩');
     }
-    for (const ratio of [0.6, 0.7, 0.9]) {
+
+    // ③ 云体：hold 之后**单调缩小 + 单调变透明**，收尾正好落在 BODY_SCALE / 0。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_BODY_SCALE > 0 && TERRITORY_CLOUD_DISSOLVE_BODY_SCALE < 1,
+        '云体必须真的缩小（0 < BODY_SCALE < 1）');
+    let previousScale = 1;
+    let previousOpacity = 1;
+    for (let index = 0; index <= 100; index += 1) {
+        const ratio = TERRITORY_CLOUD_DISSOLVE_HOLD
+            + (1 - TERRITORY_CLOUD_DISSOLVE_HOLD) * (index / 101);
+        const frame = atT(ratio);
+        assert.ok(frame.scale <= previousScale + 1e-9,
+            `云体缩放必须在缩（t=${ratio}：${previousScale} → ${frame.scale}）`);
+        assert.ok(frame.opacity <= previousOpacity + 1e-9,
+            `云体不透明度必须单调降（t=${ratio}：${previousOpacity} → ${frame.opacity}）`);
+        previousScale = frame.scale;
+        previousOpacity = frame.opacity;
+    }
+    assert.ok(previousScale > TERRITORY_CLOUD_DISSOLVE_BODY_SCALE - 0.05
+        && previousScale < TERRITORY_CLOUD_DISSOLVE_BODY_SCALE + 0.05,
+        `收尾云体应缩到 ${TERRITORY_CLOUD_DISSOLVE_BODY_SCALE}，实际 ${previousScale}`);
+    assert.ok(previousOpacity < 0.05, `收尾云体要几乎全透，实际 ${previousOpacity}`);
+    // 前段陡（"快速"）：过半时长时已经缩掉一半以上 —— 缓入的话最后才会突然变小。
+    const half = atT(TERRITORY_CLOUD_DISSOLVE_HOLD + (1 - TERRITORY_CLOUD_DISSOLVE_HOLD) * 0.5);
+    assert.ok(half.scale < 1 - (1 - TERRITORY_CLOUD_DISSOLVE_BODY_SCALE) * 0.6,
+        `缩小必须前段陡（半程只缩到 ${half.scale}），否则读不出"快速缩小"`);
+    // 第 6 轮「快进缓出」的量化口径：缩 / 淡的行程要**前 1/3 走完七成以上、后 1/3 只动一点点**。
+    // 实测三种缓出在前 1/3 / 后 1/3 的行程：二次 55% / 11%、三次 70% / 3.7%、四次 80% / 1.2%。
+    // 这一版取四次 —— 二次读成匀速，三次还差一口气（用户要"节奏加强"）。
+    const shrinkStart = TERRITORY_CLOUD_DISSOLVE_HOLD;
+    const span = 1 - shrinkStart;
+    const early = atT(shrinkStart + span / 3);
+    const late = atT(shrinkStart + (span * 2) / 3);
+    const travel = 1 - TERRITORY_CLOUD_DISSOLVE_BODY_SCALE;
+    assert.ok((1 - early.scale) / travel > 0.65,
+        `前 1/3 要走完 ≥65% 的行程（实际 ${((1 - early.scale) / travel * 100).toFixed(1)}%），否则不是"快进"`);
+    assert.ok((1 - late.scale) / travel > 0.93,
+        `后 1/3 前已基本缩到位（实际 ${((1 - late.scale) / travel * 100).toFixed(1)}%），收尾要慢`);
+    assert.ok(late.opacity < 0.08,
+        `后 1/3 起就只剩不到 8% 的不透明度（实际 ${late.opacity.toFixed(3)}），收尾才不会读成"匀速"`);
+
+    // ④ 云自己的影子：比云体收得更小、更早归零（云缩没了，地上不该剩一团灰）。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_SHADOW_SCALE < TERRITORY_CLOUD_DISSOLVE_BODY_SCALE,
+        '影子收尾必须比云体更小');
+    for (const ratio of [0.4, 0.6, 0.9]) {
         const frame = atT(ratio);
         assert.ok(frame.shadowScale < frame.scale,
-            `碎块段影子要收小、不许跟着炸开（t=${ratio}：体 ${frame.scale} / 影 ${frame.shadowScale}）`);
+            `影子要收得比云体小（t=${ratio}：体 ${frame.scale} / 影 ${frame.shadowScale}）`);
         assert.ok(frame.shadowOpacity <= frame.opacity,
-            `碎块段影子不许比云体更实（t=${ratio}）`);
+            `影子不许比云体更实（t=${ratio}）`);
     }
     assert.equal(atT(TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE).shadowOpacity, 0,
         `影子必须在 ${TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE} 之前归零`);
-    assert.ok(atT(0.99).opacity > 0, '云体要留到最后才没（影子才用"更早"那条曲线）');
+    assert.ok(atT(TERRITORY_CLOUD_DISSOLVE_SHADOW_GONE).opacity > 0,
+        '影子归零时云体还该留一点（否则两个一起没，"云先缩、影先散"读不出来）');
+
+    // ⑤ 炸开环：一路**向外扩**（单调增），口径是"约一格半宽"。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_END > 1,
+        `环收尾 ${TERRITORY_CLOUD_DISSOLVE_BURST_END} 必须大于 1（要扩出自己那一格）`);
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_END <= 1.6,
+        `环扩到 ${TERRITORY_CLOUD_DISSOLVE_BURST_END} 会盖住三格以上，读成"整片云炸了"`);
+    let expanding = start.burstScale;
+    for (let index = 1; index <= 100; index += 1) {
+        const ratio = index / 101;
+        const frame = atT(ratio);
+        assert.ok(frame.burstScale >= expanding - 1e-9,
+            `环的缩放不许回跌（t=${ratio}：${expanding} → ${frame.burstScale}）`);
+        assert.ok(frame.burstScale <= TERRITORY_CLOUD_DISSOLVE_BURST_END + 1e-9,
+            `环的缩放越界（t=${ratio}：${frame.burstScale}）`);
+        expanding = frame.burstScale;
+    }
+    assert.ok(expanding > TERRITORY_CLOUD_DISSOLVE_BURST_END - 0.05, '收尾环要扩到 BURST_END');
+
+    // ⑥ 环的不透明度：BURST_HOLD 之前全实（云还在缩，环不该淡），之后单调降到 0。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_HOLD < 0.5,
+        `环 ${TERRITORY_CLOUD_DISSOLVE_BURST_HOLD} 之后才开始淡 ⇒ 前半段要实，才看得出"炸开"`);
+    assert.equal(atT(TERRITORY_CLOUD_DISSOLVE_BURST_HOLD * 0.99).burstOpacity, 1,
+        'BURST_HOLD 之前环必须全实');
+    let previousBurst = 1;
+    for (let index = 0; index <= 100; index += 1) {
+        const ratio = TERRITORY_CLOUD_DISSOLVE_BURST_HOLD
+            + (1 - TERRITORY_CLOUD_DISSOLVE_BURST_HOLD) * (index / 101);
+        const frame = atT(ratio);
+        assert.ok(frame.burstOpacity <= previousBurst + 1e-9, `环的透明度回涨了（t=${ratio}）`);
+        previousBurst = frame.burstOpacity;
+    }
+    assert.ok(previousBurst < 0.05, `收尾环要几乎全透，实际 ${previousBurst}`);
+
+    // ⑦ 帧号按总进度均分：前半是环、后半是碎屑（2 帧 ⇒ 0.5 处换）。
+    assert.equal(atT(0.2).burstIndex, 0);
+    assert.equal(atT(0.6).burstIndex, 1);
+    assert.equal(atT(0.99).burstIndex, n - 1);
+
+    // ⑧ 环心偏移是**美术事实**：环在 200×240 画布上半（高 120）⇒ 环心在画布中心之上 60px。
+    assert.ok(TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y > 0 && TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y < 120,
+        `环心偏移 ${TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y} 不合理`);
 
     // 到点即 null（收云的唯一信号）；之后也一直 null。
     assert.equal(territoryCloudDissolveFrame(TERRITORY_CLOUD_DISSOLVE_SECONDS, n), null);
@@ -323,10 +343,12 @@ test('消散四段：整朵炸一下 → 裂开（壳收到 0.84）→ 碎块炸
     // 脏参数不产 NaN（NaN 的坐标会让节点静默消失，连报错都没有）。
     for (const dirty of [Number.NaN, Number.NEGATIVE_INFINITY, 'x' as unknown as number]) {
         const frame = territoryCloudDissolveFrame(dirty, n);
-        assert.ok(frame === null || (Number.isFinite(frame.scale) && Number.isFinite(frame.liftY)
-            && Number.isFinite(frame.opacity)), `脏秒数 ${String(dirty)} 产出了 NaN 姿态`);
+        assert.ok(frame === null || (Number.isFinite(frame.scale) && Number.isFinite(frame.burstScale)
+            && Number.isFinite(frame.burstOpacity) && Number.isFinite(frame.opacity)),
+        `脏秒数 ${String(dirty)} 产出了 NaN 姿态`);
     }
 });
+
 
 // ============================================================
 // ③ 云谱参数
@@ -422,6 +444,251 @@ test('铺满：虚拟格点与真实格**同间距同相位**（延伸同一张�
     assert.deepEqual(territoryCloudFillPoints(0, 0, 100, 100), []);
     assert.deepEqual(territoryCloudFillPoints(rows, columns, Number.NaN, height), []);
 });
+
+// ============================================================
+// ④' 云块平铺（2026-11-27 用户五条口径）
+// ============================================================
+//
+// 原话：
+//   1. 初始的云不在覆盖全屏，只覆地块未解锁的区域，可以稍微多几块出来（不用整齐的覆盖，多几个完整的云）
+//   2. 中间地块云挖孔的逻辑保持不变
+//   3. 白云和白云之间不重叠，间隔可以 0px~3px 不用太规律
+//   4. 层级 UI -- 所有白云 -- 所有影子 -- 地块
+//   5. 一块白云对应 1 个影子，他们的间隔是固定的
+//
+// 第三轮（同日 16:5x）又补了三条，把"覆盖全屏"这条彻底推翻：
+//   ① 允许云块有轻微的遮挡，不用再做切割
+//   ② 全屏的云块取消，云层只出现在未解锁的地块上方，没有地块的区域就不会有云
+//   ③ 上下两排白色云层的间距也应该在 1~3px 内随机
+//
+// 分工：`CloudKeepOut`（反向遮罩）现在只管**逐格云**（消散替身），云块层已经搬到遮罩外面
+// ⇒ 不再裁形；"不压已解锁地块"改由**挑位置**保证。
+
+/** 一张 `rows × columns` 蜂窝格网的全量格心（与线上 `layout.points` 同口径）。 */
+function gridPoints(rows: number, columns: number): Map<number, { x: number; y: number }> {
+    const map = new Map<number, { x: number; y: number }>();
+    for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+            const point = gridLayout.hexGridViewPoint(row, column, rows, columns);
+            map.set(row * columns + column, { x: point.x, y: point.y });
+        }
+    }
+    return map;
+}
+
+test('云块：只铺**未解锁**地块 —— 已解锁格不算被认领，云也只能**擦边**（不切割的前提）', () => {
+    const points = gridPoints(6, 6);
+    const revealed = new Set([7, 8, 13, 14, 0]);
+    const slots = territoryCloudSlots(points, revealed);
+    assert.ok(slots.length > 0, '还有一堆格没解锁 ⇒ 必须有云块');
+    for (const slot of slots) {
+        for (const cellId of slot.cells) {
+            assert.ok(!revealed.has(cellId), `格 ${cellId} 已经解锁了，云块不许再认领它`);
+        }
+    }
+    const claimed = new Set(slots.flatMap((slot) => [...slot.cells]));
+    for (const cellId of revealed) {
+        assert.ok(!claimed.has(cellId), `已解锁的格 ${cellId} 还能被云块认领`);
+    }
+    // 🔴 第三轮第 1 条：不切割 ⇒ 只能"轻微遮挡"。
+    //    判据 = 云体越过已解锁格心的深度：平铺层 ≤ KISS（8px，正好是相邻一列的擦边量），
+    //    兜底云没有位置自由度，放宽到 FALLBACK_KISS（16px，斜邻那 15px 躲不掉）。
+    //    一旦破了这条，"不切割"就等于"云盖在地块上"，会立刻穿帮。
+    const halfW = (TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE) / 2;
+    const halfH = (TERRITORY_CLOUD_BODY_HEIGHT * TERRITORY_CLOUD_SCALE) / 2;
+    const offsetY = territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE);
+    for (const slot of slots) {
+        const rowY = slot.y - offsetY;
+        const limit = slot.fallback ? TERRITORY_CLOUD_FALLBACK_KISS_PX : TERRITORY_CLOUD_KISS_PX;
+        for (const cellId of revealed) {
+            const cell = points.get(cellId)!;
+            const cellY = cell.y + gridLayout.HEX_GRID_CONTENT_LIFT;
+            const depth = Math.min(halfW - Math.abs(cell.x - slot.x), halfH - Math.abs(cellY - rowY));
+            assert.ok(depth <= limit,
+                `一朵${slot.fallback ? '兜底' : '平铺'}云压住了已解锁格 ${cellId} 的格心 ${depth.toFixed(2)}px（上限 ${limit}）`
+                + `—— 没有遮罩兜底就会直接盖在地块上（落点 x=${slot.x}, y=${slot.y}）`);
+        }
+    }
+});
+
+test('云块：**没有地块的地方不长云**，只贴着地块留一圈装饰云（第三轮第 2 条）', () => {
+    // 一块 4×3 的地块簇 + 右边一大片"格网里有位置但没有地块"的空地。
+    const plot = new Map<number, { x: number; y: number }>();
+    for (let row = 0; row < 4; row += 1) {
+        for (let column = 0; column < 3; column += 1) {
+            plot.set(row * 3 + column, { x: column * 92.25, y: row * 90 });
+        }
+    }
+    const slots = territoryCloudSlots(plot, new Set());
+    assert.ok(slots.length > 0, '未解锁地块上方必须有云');
+    // 空地在 x > 92.25 × 3 = 276.75 之外（地块最多到第 2 列，格心 184.5）。
+    const bareLeft = 184.5;
+    const reach = TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE * 0.75;
+    const far = slots.filter((slot) => slot.x - reach > bareLeft);
+    assert.deepEqual(far.map((slot) => slot.x), [],
+        '离地块超过"四分之三朵云"的地方不许有云（用户截图红框：那里应该是空的）');
+});
+
+test('云块：「可以稍微多几块出来」—— 未解锁区边缘会留一圈"一格都不压"的装饰云（第一轮第 1 条）', () => {
+    // 用小簇不成形（4×3 那档一朵都不多），得拿整片来验：越靠边越容易多出来。
+    const slots = territoryCloudSlots(gridPoints(6, 6), new Set());
+    assert.ok(slots.some((slot) => slot.cells.length === 0),
+        '贴着未解锁区的装饰云要保留（用户截图蓝框："可以稍微多几块出来"）');
+    // 装饰云也不许飞到没地块的地方去：整片 6×6 的地块范围外最多外扩"四分之三朵云"。
+    const reach = TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE * 0.75;
+    const span = gridPoints(6, 6);
+    const xs = [...span.values()].map((point) => point.x);
+    const ys = [...span.values()].map((point) => point.y + gridLayout.HEX_GRID_CONTENT_LIFT);
+    for (const slot of slots) {
+        assert.ok(slot.x >= Math.min(...xs) - reach && slot.x <= Math.max(...xs) + reach,
+            `云块跑到地块外面去了（x=${slot.x}）`);
+        assert.ok(slot.y - territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE) >= Math.min(...ys) - reach
+            && slot.y - territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE) <= Math.max(...ys) + reach,
+        `云块跑到地块外面去了（y=${slot.y}）`);
+    }
+});
+
+test('云块：相位择优 —— 每排试多个相位，挑漏格最少的那个（云宽和格列距对不齐的补救）', () => {
+    // 云 200 宽、格列距 92.25：随机相位落到差的一档会整整漏掉一列。
+    const points = gridPoints(6, 6);
+    const slots = territoryCloudSlots(points, new Set());
+    const claimed = new Set(slots.flatMap((slot) => [...slot.cells]));
+    const missed = [...points.keys()].filter((cellId) => !claimed.has(cellId));
+    assert.deepEqual(missed, [], '整片都是未解锁格 ⇒ 一格都不许漏');
+    assert.ok(TERRITORY_CLOUD_ROW_PHASES >= 2, '只有一个相位就等于没择优');
+});
+
+test('云块：被已解锁地块围住的单格，兜底也要压一朵（雾洞里不许露出地块）', () => {
+    // 3×3 里只有中心那格没解锁 ⇒ 任何"整朵网格"都会顺带压到已解锁格，只能兜底。
+    const points = new Map<number, { x: number; y: number }>();
+    for (let row = 0; row < 3; row += 1) {
+        for (let column = 0; column < 3; column += 1) {
+            points.set(row * 3 + column, { x: column * 92.25, y: row * 90 });
+        }
+    }
+    const center = 4;
+    const revealed = new Set([...points.keys()].filter((cellId) => cellId !== center));
+    const slots = territoryCloudSlots(points, revealed);
+    assert.equal(slots.length, 1, '只剩那一个洞要盖');
+    assert.deepEqual([...slots[0].cells], [center], '兜底云就压在那格上');
+    // 第四轮起兜底云落**最近的排**里（不再死钉格心），但必须仍然压得住这格。
+    const halfW = (TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE) / 2;
+    assert.ok(Math.abs(slots[0].x - points.get(center)!.x) <= halfW + 1e-6,
+        `兜底云离格心 ${Math.abs(slots[0].x - points.get(center)!.x)}px，已经压不住这格了`);
+    // ⚠️ 第四轮把 KISS 放宽到 16 之后，这种"斜邻围住的单格"平铺层自己就能盖住
+    //    （压进斜邻 15px ≤ 16），兜底只在更刁钻的形状上才出现 —— 这里不钉 fallback 标记。
+    // 云洞格交给页面顶层那层代班 ⇒ 这里**别再补兜底云**（平铺层自己盖住的不算重复，
+    // 兜底才是"在同一格上再叠一朵"）。
+    const withPocket = territoryCloudSlots(points, revealed, TERRITORY_CLOUD_SCALE, [center]);
+    assert.equal(withPocket.filter((slot) => slot.fallback === true && slot.cells.includes(center)).length, 0,
+        '云洞格已经由顶层云洞层代班，这里不许再补兜底云');
+});
+
+test('云块：白云之间**几乎连成一片**（横 70~82 / 纵 44~50 重叠，不规律）—— 第四轮「排版紧密一点」+ 第六轮「上下排压到绿圈那档」', () => {
+    const points = gridPoints(6, 6);
+    const slots = territoryCloudSlots(points, new Set());
+    assert.ok(slots.length > 10, `前提：先铺出足够多的云（实际 ${slots.length}）`);
+    const tileW = TERRITORY_CLOUD_BODY_WIDTH * TERRITORY_CLOUD_SCALE;
+    const tileH = TERRITORY_CLOUD_BODY_HEIGHT * TERRITORY_CLOUD_SCALE;
+
+    // 按行分组（同一行的 y 完全相同）⇒ 行内看横向重叠、行间看纵向重叠。
+    const rows = new Map<number, number[]>();
+    for (const slot of slots) {
+        const key = Math.round(slot.y * 1000);
+        const list = rows.get(key) ?? [];
+        list.push(slot.x);
+        rows.set(key, list);
+    }
+    assert.ok(rows.size > 1, '前提：不止一行云');
+    const overlaps: number[] = [];
+    const anyCellBetween = (from: number, to: number): boolean =>
+        [...points.values()].some((point) => point.x > from && point.x < to);
+    for (const xs of rows.values()) {
+        xs.sort((a, b) => a - b);
+        for (let index = 1; index < xs.length; index += 1) {
+            // 行首 / 行尾那圈"外扩槽位"可能主动不铺（那里没有地块），跨过去的相邻对不算。
+            if (anyCellBetween(xs[index - 1], xs[index])) continue;
+            const overlap = tileW - (xs[index] - xs[index - 1]);
+            overlaps.push(overlap);
+            // 🔴 第四轮：不再要求"不重叠"。云图 200×120 是包围盒、视觉主体只有 ~140 宽
+            //    ⇒ 几何相接时视觉上反倒有 60px 的缝，所以必须叠上。
+            assert.ok(overlap >= TERRITORY_CLOUD_SLOT_OVERLAP_MIN - 1e-6,
+                `同一行只叠了 ${overlap.toFixed(2)}px（要求 ≥ ${TERRITORY_CLOUD_SLOT_OVERLAP_MIN}）—— 视觉上会留一道空档`);
+            assert.ok(overlap <= TERRITORY_CLOUD_SLOT_OVERLAP_MAX + 1e-6,
+                `同一行叠了 ${overlap.toFixed(2)}px（上限 ${TERRITORY_CLOUD_SLOT_OVERLAP_MAX}）—— 再叠就糊成一片白`);
+        }
+    }
+    const ys = [...rows.keys()].map((key) => key / 1000).sort((a, b) => a - b);
+    for (let index = 1; index < ys.length; index += 1) {
+        const overlap = tileH - (ys[index] - ys[index - 1]);
+        overlaps.push(overlap);
+        assert.ok(overlap >= TERRITORY_CLOUD_ROW_OVERLAP_MIN - 1e-6,
+            `相邻两行只叠了 ${overlap.toFixed(2)}px（要求 ≥ ${TERRITORY_CLOUD_ROW_OVERLAP_MIN}）`);
+        assert.ok(overlap <= TERRITORY_CLOUD_ROW_OVERLAP_MAX + 1e-6,
+            `相邻两行叠了 ${overlap.toFixed(2)}px（上限 ${TERRITORY_CLOUD_ROW_OVERLAP_MAX}）`);
+    }
+    // "不用太规律"：重叠量不是同一个数（每行 / 每一步都吃了确定性噪声）。
+    assert.ok(new Set(overlaps.map((value) => value.toFixed(3))).size > 1,
+        `重叠量全都一样（${overlaps[0]}）⇒ 太规律了`);
+});
+
+test('云块：落点含「格面中心抬升」；锚点跟着**整批地块**——解锁一格不会让整片云漂移', () => {
+    const halfH = (TERRITORY_CLOUD_BODY_HEIGHT * TERRITORY_CLOUD_SCALE) / 2;
+    const offsetY = territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE);
+
+    // ① 抬升：单格图。铺法锚在「格心 + HEX_GRID_CONTENT_LIFT」上，第一行的行心必然是
+    //    `格心 + 抬升 - 半个云高`。少了这个 12.5，整片云会低一格半、压住下一排地块。
+    const one = new Map<number, { x: number; y: number }>([[0, { x: 0, y: 0 }]]);
+    const single = territoryCloudSlots(one, new Set());
+    assert.ok(single.length > 0, '单格未解锁也要盖云');
+    const rowYs = single.map((slot) => slot.y - offsetY).sort((a, b) => a - b);
+    assert.ok(Math.abs(rowYs[0] - (0 + gridLayout.HEX_GRID_CONTENT_LIFT - halfH)) < 1e-9,
+        `第一行行心必须是 ${gridLayout.HEX_GRID_CONTENT_LIFT - halfH}，实际 ${rowYs[0]}`);
+
+    // ② 认领关系自洽：一朵云只认领它纵向上真的盖住的格（±半个云高）。
+    const points: Map<number, { x: number; y: number }> = gridPoints(6, 6);
+    const all = territoryCloudSlots(points, new Set());
+    assert.ok(all.length > 0);
+    for (const slot of all) {
+        for (const cellId of slot.cells) {
+            // 与模型同口径：格心 = 布局点 + 格面中心抬升。
+            const cellY = points.get(cellId)!.y + gridLayout.HEX_GRID_CONTENT_LIFT;
+            const dy = Math.abs(cellY - (slot.y - offsetY));
+            assert.ok(dy <= halfH + TERRITORY_CLOUD_CLAIM_SLACK_PX + 1e-6,
+                `格 ${cellId} 被一朵离它 ${dy}px 的云认领了`);
+        }
+    }
+
+    // ③ 锚点：包围盒按**整批地块的格心**算，与解锁了谁无关 ⇒ 解锁一格后，**格子铺出来的那些**
+    //    横向落点一个都不许变（否则每解锁一格整片云都会整体漂一下）。
+    //    兜底云（被已解锁地块围住的单格就地压一朵）不在这条判据里 —— 它就长在那格格心上。
+    const after = territoryCloudSlots(points, new Set([7]));
+    const isFallback = (slot: { x: number; cells: readonly number[] }): boolean =>
+        slot.cells.length === 1 && Math.abs(slot.x - points.get(slot.cells[0])!.x) < 1e-9;
+    const xs = (slots: readonly { x: number; cells: readonly number[] }[]): number[] => [...new Set(
+        slots.filter((slot) => !isFallback(slot)).map((slot) => Math.round(slot.x * 100)),
+    )].sort((a, b) => a - b);
+    for (const x of xs(after)) {
+        assert.ok(xs(all).includes(x), `解锁一格后冒出新的横向落点 ${x / 100} ⇒ 整片云被重排了（会看到云整体漂一下）`);
+    }
+});
+
+test('云块：全解锁 / 没有格心 ⇒ 一朵都不铺（也不许抛错）', () => {
+    const points = gridPoints(4, 4);
+    const all = new Set(points.keys());
+    assert.deepEqual(territoryCloudSlots(points, all), [], '全解锁后还挂着云 = 清完图边缘还一圈雾');
+    assert.deepEqual(territoryCloudSlots(null, new Set()), []);
+    assert.deepEqual(territoryCloudSlots(undefined, new Set([0])), []);
+    assert.deepEqual(territoryCloudSlots(new Map(), new Set([0])), []);
+    // 脏倍率退回默认，不产出 NaN。
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const slots = territoryCloudSlots(points, new Set([0]), bad);
+        for (const slot of slots) {
+            assert.ok(Number.isFinite(slot.x) && Number.isFinite(slot.y), `倍率 ${bad} 产出了 NaN 坐标`);
+        }
+    }
+});
+
 
 // ============================================================
 // ⑤ 云洞判定
@@ -813,6 +1080,19 @@ function cells(count = 3): { cellId: number; x: number; y: number }[] {
     return Array.from({ length: count }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
 }
 
+/**
+ * 全量格心（`setKeepOutPoints` 的入参）。
+ *
+ * 🔴 2026-11-27 起地图云层**不再**按内容层尺寸密铺（`territoryCloudFillPoints` 那套），
+ * 改成 {@link territoryCloudSlots} 按「全量格心 + 已解锁集合」平铺 —— 用例不喂格心
+ * 就一朵云都铺不出来（`keepOutPoints === null ⇒ []`）。真实页面每帧都喂（`renderMap`）。
+ */
+function cloudGrid(
+    list: readonly { cellId: number; x: number; y: number }[],
+): Map<number, { x: number; y: number }> {
+    return new Map(list.map((cell) => [cell.cellId, { x: cell.x, y: cell.y }]));
+}
+
 /** 一套标准舞台：MapLayer 下依次是底图 / 格子 / 站点 / 飘字。 */
 function stage() {
     const mapLayer = new NodeStub('MapLayer');
@@ -871,24 +1151,39 @@ function stageWithPage() {
     return { page, viewport, playerInfo, mapLayer, gridLayer, view, cloud: mod };
 }
 
-test('层序（缺省锚点）：格子 → 挡云遮罩(云层在它下面) → 消散层 → 站点 → 飘字', () => {
+test('层序（缺省锚点）：格子 → 挡云遮罩(逐格云在它下面) → 云块层 → 炸开层 → 消散层 → 站点 → 飘字', () => {
     const { mapLayer, view, cloud: mod } = stage();
     const names = mapLayer.children.map((child: NodeStub) => child.name);
     assert.deepEqual(names, [
         'MapBackground',
         'GridLayer',
+        mod.TERRITORY_CLOUD_SHADOW_NODE,
         mod.TERRITORY_CLOUD_KEEP_OUT_NODE,
+        mod.TERRITORY_CLOUD_FILL_NODE,
+        mod.TERRITORY_CLOUD_BURST_NODE,
         mod.TERRITORY_CLOUD_DISSOLVE_NODE,
         'StationIconLayer',
         'GainLayer',
     ], `不给锚点时必须退回老的「格子后一位」，实际 ${names.join('/')}`);
-    // 云层必须是遮罩的子节点 —— 否则反向遮罩管不到它，"15px 间隔"根本不存在。
+    // 逐格云（消散替身）留在遮罩里 —— 反正平时收起，遮罩只管它。
     assert.equal(view.layerNode.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE);
-    assert.equal(view.keepOutNode, mapLayer.children[2]);
-    assert.equal(view.dissolveLayerNode, mapLayer.children[3]);
+    assert.equal(view.keepOutNode, mapLayer.children[3]);
+    assert.equal(view.fillLayerNode, mapLayer.children[4]);
+    assert.equal(view.burstLayerNode, mapLayer.children[5]);
+    assert.equal(view.dissolveLayerNode, mapLayer.children[6]);
+    // 🔴 2026-11-30：炸开层**不许挂遮罩**（环要能扩散到相邻地块上，挂了会被擦成六边形）。
+    assert.equal(view.burstLayerNode!.getComponent(MaskStub), null, '炸开层不许挂 Mask');
+    // 🔴 2026-11-30：炸开层排在消散层**之前** ⇒ 环画在云下面（同色叠在一起会糊成一片）。
+    assert.ok(view.burstLayerNode!.getSiblingIndex() < view.dissolveLayerNode!.getSiblingIndex(),
+        '炸开层必须排在消散层之前（环在云下面）');
+    // 🔴 第四轮（用户「白云的影子可以覆盖在地块上，不用再做剪切」）：影子层也在遮罩**外面**。
+    assert.notEqual(view.shadowLayerNode!.parent, view.keepOutNode, '影子层不许再挂在反向遮罩下');
+    // 🔴 2026-11-27 第三轮（用户第 1 条「不用再做切割」）：云块层**必须**在遮罩之外，
+    //    否则每朵云都被"已解锁格 + 15px"擦出一口直边缺口。
+    assert.notEqual(view.fillLayerNode!.parent, view.keepOutNode, '云块层不许再挂在反向遮罩下');
     // 幂等：再 attach 一次不会建出第二套。
     view.attach(mapLayer.children[1]);
-    assert.equal(mapLayer.children.length, 6);
+    assert.equal(mapLayer.children.length, 9);
 });
 
 test('★层序（2026-11-27）：白云/影子压在地块（建筑+装饰）之上，价格与编号仍在云之上', () => {
@@ -917,15 +1212,22 @@ test('★层序（2026-11-27）：白云/影子压在地块（建筑+装饰）�
         'GridLayer',
         'StationIconLayer',      // 建筑
         'StationGhostLayer',     // 建筑虚影（同属地块层）
-        mod.TERRITORY_CLOUD_KEEP_OUT_NODE,   // 影子 + 铺满 + 云 都在这一组里
+        mod.TERRITORY_CLOUD_SHADOW_NODE,     // 影子（不切割 ⇒ 不在遮罩里）
+        mod.TERRITORY_CLOUD_KEEP_OUT_NODE,   // 只剩逐格云（消散替身）
+        mod.TERRITORY_CLOUD_FILL_NODE,       // 云块（不切割 ⇒ 不在遮罩里）
+        mod.TERRITORY_CLOUD_BURST_NODE,      // 炸开环（不挂遮罩 ⇒ 能扩散到邻居格上；排在消散层之前）
         mod.TERRITORY_CLOUD_DISSOLVE_NODE,
         'StationCaptionLayer',   // 价格
         'StationTextLayer',
         'StationBadgeLayer',     // 关卡编号气泡
         'GainLayer',             // 飘字
     ], `层序必须是「建筑/装饰 → 影子 → 云 → 价格/编号/飘字」，实际 ${names.join('/')}`);
-    // 影子层是挡云遮罩的第 0 个孩子 ⇒ 影子恒在云体之下（层内 + 跨层都成立）。
-    assert.equal(view.shadowLayerNode?.getSiblingIndex(), 0);
+    // 影子层是**独立一层**、排在遮罩与云块层之前 ⇒ 影子恒在云体之下（层内 + 跨层都成立）。
+    assert.equal(view.shadowLayerNode?.parent, mapLayer, '影子层要挂在内容层上（不切割）');
+    assert.ok(view.shadowLayerNode!.getSiblingIndex() < view.keepOutNode!.getSiblingIndex(),
+        '影子层必须排在遮罩（逐格云）之前');
+    assert.ok(view.fillLayerNode!.getSiblingIndex() > view.shadowLayerNode!.getSiblingIndex(),
+        '云块层必须排在影子层之后，否则影子会压到云上');
     assert.equal(view.layerNode?.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE);
 });
 
@@ -945,7 +1247,10 @@ test('★锚点跨父 / 已销毁 ⇒ 不认，退回格子后一位（不许把
     assert.deepEqual(names, [
         'MapBackground',
         'GridLayer',
+        mod.TERRITORY_CLOUD_SHADOW_NODE,
         mod.TERRITORY_CLOUD_KEEP_OUT_NODE,
+        mod.TERRITORY_CLOUD_FILL_NODE,
+        mod.TERRITORY_CLOUD_BURST_NODE,
         mod.TERRITORY_CLOUD_DISSOLVE_NODE,
         'StationIconLayer',
     ], `跨父锚点必须被忽略、退回格子后一位，实际 ${names.join('/')}`);
@@ -966,15 +1271,26 @@ test('遮罩组件：GRAPHICS_STENCIL + 反向，且模具填充色必须是全�
 
 test('未解锁格盖云；已解锁格首帧不建云、不补播消散', () => {
     const { view } = stage();
+    const list = cells(3);
+    view.setKeepOutPoints(cloudGrid(list));
     // 首帧：格 1 已经是历史已解锁（进页面就是这样），不许把它当成"刚解锁"。
-    view.sync(cells(3), new Set([1]));
+    view.sync(list, new Set([1]));
     assert.equal(view.cloudCount, 2, '格 0 / 2 该盖云');
     assert.equal(view.dissolvingCount, 0, '首帧不许播消散');
 
+    // 🔴 2026-11-27（用户第 1、3 条）：实机上真正看得见的是**云块层**（未解锁区平铺 +
+    //    边缘多几朵完整的云），逐格云降级成"解锁那一刻的消散替身"—— 一律收起。
+    //    云块层不叠逐格云（否则同一处两张脸、还必然重叠成一片白）。
+    assert.ok(view.fillCloudCount > 0, '未解锁区必须有云块盖着');
+    assert.equal(view.fillShadowCount, view.fillCloudCount, '一朵白云一个影子');
+
     const layer = view.layerNode!;
-    assert.equal(cloudNodes(layer).length, 2);
-    for (const node of cloudNodes(layer)) {
-        assert.equal(node.active, true);
+    const nodes = cloudNodes(layer);
+    // 已解锁的格 1 首帧不建节点；0 / 2 建了但要收起（留着给解锁那一刻点亮播消散）。
+    assert.equal(nodes.length, 2);
+    for (const node of nodes) {
+        assert.equal(node.active, false, '逐格云平时收起（云块层代班）');
+        // 姿态仍按格算好：解锁那一刻直接点亮就能用。
         // 落点 = 布局点 + 格面中心抬升 + 云体偏移（压在格面上，不是压在格心锚点）。
         const cellId = Number(node.name.replace('Cloud_', ''));
         assert.equal(node.position.x, cellId * 92.25);
@@ -989,7 +1305,7 @@ test('未解锁格盖云；已解锁格首帧不建云、不补播消散', () =>
     }
 });
 
-test('格子露出的那一帧：挪进消散层 → 整朵炸一下 → 体 / 影同步换帧 + 收缩/炸开 + 淡出 → 播完收掉', () => {
+test('格子露出的那一帧：云体原地缩小变透明 + 从地块中心炸开一圈环 → 播完收掉', () => {
     const { view } = stage();
     view.sync(cells(3), new Set());
     assert.equal(view.cloudCount, 3);
@@ -1003,55 +1319,59 @@ test('格子露出的那一帧：挪进消散层 → 整朵炸一下 → 体 / �
     assert.equal(node.active, true, '消散起手这一帧必须还看得见');
     const sprite = node.getComponent(SpriteStub) as SpriteStub;
     const baseY = gridLayout.HEX_GRID_CONTENT_LIFT + TERRITORY_CLOUD_ART_OFFSET_Y;
-    // 🔴 2026-10-26 六版：起手是**整朵云**（`index = -1`），不是第 0 帧消散图。
-    //    老口径第一帧就换成 `cloud_dissolve_body_0`（中间已裂出洞的环）⇒ 整朵 → 断环是瞬间跳变。
-    assert.equal(frameName(sprite), 'cloud_body_0', '起手必须还是整朵云，不许一上来就换成裂开的环');
+    const centerY = gridLayout.HEX_GRID_CONTENT_LIFT;
+    // 云体：待机整朵图、1 倍、**原地不动**（裂壳 / 位移都交给环）。
+    assert.equal(frameName(sprite), 'cloud_body_0', '云体全程用待机整朵图（不再自己换裂开帧）');
     assert.ok(Math.abs(node.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '起手缩放 = 基础倍率');
-    assert.equal(node.position.y, baseY, '起手上飘为 0');
+    assert.equal(node.position.y, baseY, '云体不许位移（"炸开"的方向感交给环）');
+    // 环：建在**炸开层**（不在消散层 —— 那张反向遮罩会把已解锁邻居挖掉），圆心钉在地块中心。
+    const burstLayer = view.burstLayerNode!;
+    const burst = findNode(burstLayer, 'CloudBurst_1');
+    assert.ok(burst, '必须建出炸开环');
+    assert.equal(burst.parent, burstLayer, '环要住在炸开层（不带遮罩）');
+    const burstSprite = burst.getComponent(SpriteStub) as SpriteStub;
+    assert.equal(frameName(burstSprite), 'cloud_dissolve_body_0', '环第一帧 = 裂出洞的环');
+    const startBurstScale = TERRITORY_CLOUD_SCALE * TERRITORY_CLOUD_DISSOLVE_BURST_START;
+    assert.ok(Math.abs(burst.scale.x - startBurstScale) < 1e-9,
+        `环起手应是 ${startBurstScale}，实际 ${burst.scale.x}`);
+    // 环心 = 地块中心：节点 y 要按当前倍率把画布重心（环在画布上半）压回来。
+    assert.ok(Math.abs(burst.position.y
+        - (centerY - TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y * startBurstScale)) < 1e-9,
+        `环心必须钉在地块中心（y=${burst.position.y}，期望 ${centerY - TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y * startBurstScale}）`);
     const shadowNode = findNode(view.dissolveLayerNode!.getChildByName('CloudShadow'), 'CloudShadow_1');
-    assert.ok(shadowNode, '消散中的影子要跟着挪进解散分组的');
+    assert.ok(shadowNode, '消散中的影子要跟着挪进消散分组');
 
-    // 炸开段（前 12%）：帧不换、云**放大**、影子跟着一起放大（同一朵云）。
-    view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.1);
-    assert.equal(frameName(sprite), 'cloud_body_0', '炸开段不许换帧');
-    assert.ok(node.scale.x > TERRITORY_CLOUD_SCALE, `炸开段应放大到 >1，实际 ${node.scale.x}`);
-    assert.equal(shadowNode!.scale.x, node.scale.x, '影子与云体同一个缩放（同一朵云）');
+    // 同一帧里两件事同时发生：云体开始缩 + 变透明，环开始向外扩。
+    view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.28);
+    assert.equal(frameName(sprite), 'cloud_body_0', '云体不换帧');
+    assert.ok(node.scale.x < TERRITORY_CLOUD_SCALE, `云体要缩小，实际 ${node.scale.x}`);
+    assert.ok(node.scale.x > TERRITORY_CLOUD_DISSOLVE_BODY_SCALE, '还没缩到底');
+    assert.ok(sprite.color.a < 255 && sprite.color.a > 0, `云体要变透明，实际 a=${sprite.color.a}`);
+    assert.ok(burst.scale.x > startBurstScale, `环要在扩，实际 ${burst.scale.x}`);
+    assert.ok(burstSprite.color.a > 200, '这一刻环还该是实的（云还在缩）');
+    assert.ok(shadowNode!.scale.x < node.scale.x, '影子要收得比云体更小');
+    assert.equal(shadowNode!.getComponent(SpriteStub)!.spriteFrame?.name, 'cloud_shadow_0',
+        '云自己的影子也不换帧（换帧的是环）');
 
-    // 裂开段（hold 之内，还没开始淡）：换第 0 帧、壳**收缩**（"变小"）、云体已经开始上飘。
-    view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.18);
-    assert.equal(frameName(sprite), 'cloud_dissolve_body_0', '裂开段用第 0 帧（裂出洞的环）');
-    assert.ok(node.scale.x < TERRITORY_CLOUD_SCALE,
-        `裂开段壳要往回收（< ${TERRITORY_CLOUD_SCALE}），实际 ${node.scale.x}`);
-    assert.ok(node.scale.x >= TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE - 1e-9,
-        `壳不许缩过 ${TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE}（再小就成"碎块往中心缩"）`);
-    assert.equal(sprite.color.a, 255, '裂开段还不许淡（hold 段之内）');
-    assert.equal(shadowNode!.getComponent(SpriteStub)!.color.a, 255, '影子这时候也还全不透明');
-    assert.ok(node.position.y > baseY, '云体要上飘（"散开"的方向感）');
-    assert.equal(shadowNode!.position.y, baseY, '影子是贴地投影，不许跟着飘');
-
-    // 碎块段（后半）：换成碎块帧、缩放**掉头向外炸**，开始淡出。
+    // 后半段：环换成碎屑、更大更淡；云体几乎看不见了。
     view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.52);
     assert.equal(view.dissolvingCount, 1);
-    assert.equal(frameName(sprite), 'cloud_dissolve_body_1');
-    assert.ok(sprite.color.a < 255 && sprite.color.a > 0, `淡出中 a=${sprite.color.a}`);
-    assert.ok(node.scale.x > TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE,
-        `碎块段必须掉头向外炸（> ${TERRITORY_CLOUD_DISSOLVE_CRUSH_SCALE}），实际 ${node.scale.x}`);
-    const shadowSprite = shadowNode!.getComponent(SpriteStub) as SpriteStub;
-    assert.equal(frameName(shadowSprite), 'cloud_dissolve_shadow_1', '影子要和云体同步换到同一帧');
-    assert.ok(shadowSprite.color.a < sprite.color.a,
-        `影子必须比云体**更早**没（云端已经升空）；实际 体=${sprite.color.a} 影=${shadowSprite.color.a}`);
-    assert.ok(shadowNode!.scale.x < node.scale.x,
-        `影子不许跟着向外炸，反而要收小；实际 体=${node.scale.x} 影=${shadowNode!.scale.x}`);
-    assert.equal(shadowNode!.position.y, baseY, '影子始终留在原地');
+    assert.equal(frameName(burstSprite), 'cloud_dissolve_body_1', '后半段环换碎屑帧');
+    assert.ok(burstSprite.color.a < 255 && burstSprite.color.a > 0, `环在淡，a=${burstSprite.color.a}`);
+    assert.ok(burst.scale.x > TERRITORY_CLOUD_DISSOLVE_BURST_END * 0.85,
+        `环应该扩到接近收尾倍率，实际 ${burst.scale.x}`);
+    assert.ok(sprite.color.a < 40, `云体该几乎看不见了，a=${sprite.color.a}`);
 
-    // 到点：收掉（隐藏 + 缩放 / 不透明 / 位置全部复位，下次若又变未解锁能正常显形）。
+    // 到点：环销毁、云体复位并隐藏（下次若又变未解锁能正常显形）。
     view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.3);
     assert.equal(view.dissolvingCount, 0);
     assert.equal(node.active, false);
     assert.equal(sprite.color.a, 255);
     assert.ok(Math.abs(node.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9,
         '收尾必须把倍率复位，否则回退时留下一朵"半缩的云"');
-    assert.equal(node.position.y, baseY, '收尾位置也要复位（上飘量不能留在节点上）');
+    assert.equal(node.position.y, baseY, '收尾位置也要复位');
+    assert.equal(findNode(burstLayer, 'CloudBurst_1'), null,
+        '炸开环必须销毁（每次消散现建的临时节点，留着就是一颗孤儿环）');
     assert.ok(Math.abs(shadowNode!.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '影子同样复位');
 
     // 之后再 sync 也不会把它重新拉起来（它已经露出来了）。
@@ -1059,6 +1379,7 @@ test('格子露出的那一帧：挪进消散层 → 整朵炸一下 → 体 / �
     assert.equal(node.active, false);
     assert.equal(view.dissolvingCount, 0);
 });
+
 
 test('迟到的首份快照直接收起旧地块的云，已在消散的云继续播放', () => {
     const { view } = stage();
@@ -1074,26 +1395,31 @@ test('迟到的首份快照直接收起旧地块的云，已在消散的云继�
 
 test('回退：那一格又变回未解锁 ⇒ 挪回云层、恢复静止图与不透明度', () => {
     const { view } = stage();
-    view.sync(cells(3), new Set());
-    view.sync(cells(3), new Set([1]));
+    const list = cells(3);
+    view.setKeepOutPoints(cloudGrid(list));
+    view.sync(list, new Set());
+    view.sync(list, new Set([1]));
     view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.8);
     const node = findNode(view.dissolveLayerNode, 'Cloud_1')!;
     const sprite = node.getComponent(SpriteStub) as SpriteStub;
     assert.ok(sprite.color.a < 255);
 
     // 服务端快照改口径 / 撤销解锁：这一格又盖回云。
-    view.sync(cells(3), new Set());
+    view.sync(list, new Set());
     assert.equal(view.cloudCount, 3);
     assert.equal(view.dissolvingCount, 0, '回退必须取消消散');
     assert.equal(node.parent, view.layerNode, '必须挪回遮罩层，否则它不会被 15px 约束');
-    assert.equal(node.active, true);
+    // 2026-11-27：回巢后仍然收起（画面上那颗云由云块层负责），但**姿态**必须复位成静止云 ——
+    // 下一次解锁直接点亮就能播消散，不会停在一朵"半缩半透"的残影上。
+    assert.equal(node.active, false, '逐格云平时收起（云块层代班）');
     assert.equal(frameName(sprite), 'cloud_body_0', '回退要恢复静止云体图');
     assert.equal(sprite.color.a, 255, '回退要恢复不透明（否则一朵半透明的云）');
+    assert.ok(Math.abs(node.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '缩放也要复位（消散途中被缩过）');
     // 影子也得跟着回家（否则它留在消散层，被那张"擦邻居"的遮罩管着）。
     const shadow = findNode(view.shadowGroupNode, 'CloudShadow_1');
     assert.ok(shadow, '回退后影子必须回到云层的影子分组');
-    assert.equal(shadow!.active, true);
     assert.equal(frameName(shadow!.getComponent(SpriteStub) as SpriteStub), 'cloud_shadow_0');
+    assert.ok(Math.abs(shadow!.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '影子缩放同样复位');
 });
 
 test('挡云区：已解锁集合变了才重画；没有已解锁格时遮罩关闭', () => {
@@ -1151,12 +1477,17 @@ test('视图：影子统一住进「影子层」（= 画在所有云体之下，
     const layer = view.layerNode!;
     const group = view.shadowGroupNode!;
     assert.ok(group, '云层必须有影子分组');
-    // 🔴 2026-10-26：判据从"层里第 0 个孩子"升级成"住在遮罩的第 0 个孩子（影子层）里"——
+    // 🔴 2026-10-26：判据从"层里第 0 个孩子"升级成"住在独立的影子层里"——
     //    老口径只管层内顺序，`CloudLayer` 的影子照样会画到 `CloudFillLayer` 的云体上（灰云带）。
+    // 🔴 2026-11-27 第四轮：影子层自己也得搬出挡云遮罩（影子压到已解锁地块上不许被擦）。
     const keepOut = view.keepOutNode!;
-    assert.equal(view.shadowLayerNode, keepOut.children[0], '影子层必须是遮罩的第 0 个孩子');
-    assert.equal(group.parent, view.shadowLayerNode, '影子必须住在影子层里');
-    assert.ok(keepOut.children.indexOf(layer) > keepOut.children.indexOf(view.shadowLayerNode!),
+    const shadowLayer = view.shadowLayerNode!;
+    assert.ok(shadowLayer, '影子层必须建出来');
+    assert.equal(shadowLayer.parent, keepOut.parent, '影子层与遮罩同父（地图层），不在遮罩里');
+    assert.ok(shadowLayer.getSiblingIndex() < keepOut.getSiblingIndex(),
+        '影子层要排在遮罩（逐格云）之前 ⇒ 影子恒在云体之下');
+    assert.equal(group.parent, shadowLayer, '影子必须住在影子层里');
+    assert.ok(view.fillLayerNode!.getSiblingIndex() > shadowLayer.getSiblingIndex(),
         '所有云体层都排在影子层之后');
 
     view.sync(cells(3), new Set([1]));
@@ -1305,51 +1636,60 @@ test('视图：云洞每格**只放一朵**、缩到 POCKET_SCALE，且跟着地
     assert.equal(parked!.active, false);
 });
 
-test('视图：铺满层建在挡云遮罩里（一起吃 15px 擦除）+ 影子在影子层里，全解锁后整层关闭', () => {
+test('视图：云块层**不在**挡云遮罩里（不切割）+ 影子仍在影子层里，全解锁后整层关闭', () => {
     const { view } = stage();
     const mod = viewModule();
     const keepOut = view.keepOutNode!;
-    const fill = keepOut.getChildByName(mod.TERRITORY_CLOUD_FILL_NODE);
-    assert.ok(fill, '铺满层必须建在 CloudKeepOut 里');
 
-    // 🔴 跨层顺序：**影子层必须是遮罩的第 0 个孩子**，两个云体层都排在它之后。
-    //    老口径"每层各带一个影子分组、分组在层内第 0"只保证层内顺序 ——
-    //    `CloudLayer` 的影子会画到 `CloudFillLayer` 的云体之上，实机是一条灰云带（2026-10-26 截图）。
+    // 🔴 2026-11-27 第三轮（用户第 1 条）：「允许云块有轻微的遮挡，不用再做切割」。
+    //    挂在反向遮罩下的云会被"已解锁格 + 15px"擦出一口直边缺口（截图两个红圈），
+    //    所以云块层必须搬到遮罩**外面**；挡云遮罩只剩逐格云（即消散替身）在吃。
+    assert.equal(keepOut.getChildByName(mod.TERRITORY_CLOUD_FILL_NODE), null,
+        '云块层不许再挂进 CloudKeepOut（会被裁形）');
+    const fill = view.fillLayerNode;
+    assert.ok(fill, '云块层必须建出来');
+    assert.equal(fill!.parent, keepOut.parent, '云块层与遮罩同父（地图层）');
+
+    // 跨层顺序：**影子层是独立一层、排在遮罩之前**，云体层（含搬出去的云块层）都排在它之后。
+    // 用户 2026-11-27 第 4 条「UI -- 所有白云 -- 所有影子 -- 地块」要的正是这个顺序：
+    // 影子在最底、所有白云在它之上、UI（价格 / 编号 / 锁标 / 飘字）再往上。
+    // 第四轮再补一条：影子和白云都**不在**遮罩里（压到已解锁地块上不许被擦）。
     const order = keepOut.children.map((child: NodeStub) => child.name);
-    assert.deepEqual(order, [
-        mod.TERRITORY_CLOUD_SHADOW_NODE,
-        mod.TERRITORY_CLOUD_FILL_NODE,
-        mod.TERRITORY_CLOUD_LAYER_NODE,
-    ], `遮罩下的顺序必须是「影子层 → 铺满云体 → 真实云体」，实际 ${order.join('/')}`);
+    assert.deepEqual(order, [mod.TERRITORY_CLOUD_LAYER_NODE],
+        `遮罩下只剩「逐格云体」（影子层已搬出去），实际 ${order.join('/')}`);
+    assert.notEqual(view.shadowLayerNode!.parent, keepOut, '影子层不许再挂在反向遮罩下');
     assert.ok(view.shadowLayerNode, '影子层必须建出来');
     // 两层影子都住在影子层里（各自可清空，互不干扰）。
     const shadowLayer = view.shadowLayerNode!;
-    assert.equal(view.shadowGroupNode!.parent, shadowLayer, '真实云层的影子要住在影子层里');
-    assert.equal(view.fillShadowGroupNode!.parent, shadowLayer, '铺满层的影子也要住进影子层');
+    assert.equal(view.shadowGroupNode!.parent, shadowLayer, '逐格云的影子要住在影子层里');
+    assert.equal(view.fillShadowGroupNode!.parent, shadowLayer, '云块层的影子也要住进影子层');
     assert.notEqual(view.shadowGroupNode, view.fillShadowGroupNode, '两个影子子分组必须分开');
 
+    const list = Array.from({ length: 20 }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
+    const all = new Set(list.map((cell) => cell.cellId));
+    view.setKeepOutPoints(cloudGrid(list));
     view.setFillArea(900, 1200, 4, 5);
-    assert.ok(view.fillCloudCount > 0, '留白那圈必须有云');
-    assert.equal(view.fillShadowCount, view.fillCloudCount, '每朵铺满云一个影子（缺了说明美术没给 shadow 图）');
-    // 同一个尺寸再调一次不重建（`renderMap` 每秒都在调）。
+    // 一格都没解锁 ⇒ 整片未解锁地块上方都要有云块（含贴着地块的那圈装饰云）。
+    view.sync(list, new Set());
+    assert.ok(view.fillCloudCount > 0, '未解锁地块上方必须有云块');
+    assert.equal(view.fillShadowCount, view.fillCloudCount, '每朵云块一个影子（缺了说明美术没给 shadow 图）');
+    // 同尺寸再调一次不重建（`renderMap` 每秒都在调）。
     const count = view.fillCloudCount;
     view.setFillArea(900, 1200, 4, 5);
     assert.equal(view.fillCloudCount, count);
     const shadow = view.fillShadowGroupNode;
-    assert.equal(shadow!.children.length, view.fillShadowCount, '影子都挂在影子层的铺满子分组里');
+    assert.equal(shadow!.children.length, view.fillShadowCount, '影子都挂在影子层的云块子分组里');
 
-    // 还差一格没解锁 ⇒ 铺满层继续展示。
-    const total = 4 * 5;
-    const partial = new Set<number>();
-    for (let cellId = 0; cellId < total - 1; cellId += 1) partial.add(cellId);
-    const list = Array.from({ length: total }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
+    // 还差一格没解锁 ⇒ 云块层继续展示。
+    const partial = new Set(all);
+    partial.delete(list[list.length - 1].cellId);
     view.sync(list, partial);
-    assert.equal(view.fillVisible, true, '没全解锁就得留着那圈雾');
+    assert.equal(view.fillVisible, true, '没全解锁就得留着那片雾');
     // 全解锁 ⇒ 走一条 0.5s 淡出，淡完才整层关掉（连影子一起），否则地图边缘还挂着一圈灰。
-    view.sync(list, new Set(list.map((cell) => cell.cellId)));
+    view.sync(list, all);
     assert.equal(view.fillVisible, true, '刚起跑那一帧还在（正在淡，不是"啪"一下没）');
     view.step(TERRITORY_CLOUD_FILL_FADE_SECONDS);
-    assert.equal(view.fillVisible, false, '淡完之后铺满层必须关掉');
+    assert.equal(view.fillVisible, false, '淡完之后云块层必须关掉');
     assert.equal(shadow!.active, false, '影子分组要跟着一起关');
 });
 
@@ -1362,38 +1702,69 @@ test('视图：铺满层建在挡云遮罩里（一起吃 15px 擦除）+ 影子
  * 那些格永远不会出现在 `revealed` 里 ⇒ 400 这个分母**一辈子达不到**。
  *
  * 下面两条用「400 格 / 262 个内容格」复现真实配比。
+ * ⚠️ 2026-11-27 第三轮起空格本来就不该有云（用户第 2 条），所以这里不再靠"空格上还有云"
+ *    来佐证 —— 直接钉**判据本身**（`dismissing` 起没起）。
  */
 test('🔴 全解锁判据按「有内容的格」算，不是 rows × columns（否则云团永远不消失）', () => {
     const { view } = stage();
     const rows = 20;
     const columns = 20;
-    view.setFillArea(1800, 1800, rows, columns);
+    const point = (cellId: number) => ({
+        cellId,
+        x: (cellId % columns) * 92.25,
+        y: Math.floor(cellId / columns) * 90,
+    });
     // 真实配比：chapter_01 = 152 站点 + 109 随机候选 + 起始格 = 262 格有内容。
-    const content = Array.from({ length: 262 }, (_, index) => ({ cellId: index, x: 0, y: 0 }));
-    const revealed = new Set(content.map((cell) => cell.cellId).concat([300, 301]));
-    view.sync(content, revealed);
-    assert.ok(revealed.size < rows * columns, '前提：真实配比凑不满 400');
+    const content = Array.from({ length: 262 }, (_, cellId) => point(cellId));
+    view.setFillArea(1800, 1800, rows, columns);
+    // 差一格：有内容但没露出来 ⇒ 不许开场。
+    const almost = new Set(content.map((cell) => cell.cellId));
+    almost.delete(content[content.length - 1].cellId);
+    view.sync(content, almost);
+    assert.ok(almost.size < rows * columns, '前提：真实配比凑不满 400');
+    assert.equal(view.dismissing, false, '还差一格没露 ⇒ 不许起散场');
+    assert.ok(view.fillCloudCount > 0, '那一格头上还得盖着云');
+
+    // 全露 ⇒ 必须散（分母按"有内容的格"，不是 400）。
+    const all = new Set(content.map((cell) => cell.cellId));
+    view.sync(content, all);
+    assert.equal(view.dismissing, true,
+        '有内容的格全露出来了 ⇒ 必须起散场（拿 rows×columns 当分母就永远等不到）');
     view.step(TERRITORY_CLOUD_FILL_FADE_SECONDS);
-    assert.equal(view.fillVisible, false,
-        '有内容的格全露出来了 ⇒ 铺满层必须收掉（拿 rows×columns 当分母就永远关不掉）');
+    assert.equal(view.fillVisible, false, '淡完必须收掉');
 });
 
 test('真·没解锁完时铺满层不许提前关（差一格也不关）', () => {
     const { view } = stage();
-    view.setFillArea(1800, 1800, 20, 20);
-    const content = Array.from({ length: 262 }, (_, index) => ({ cellId: index, x: 0, y: 0 }));
+    const rows = 20;
+    const columns = 20;
+    const point = (cellId: number) => ({
+        cellId,
+        x: (cellId % columns) * 92.25,
+        y: Math.floor(cellId / columns) * 90,
+    });
+    const content = Array.from({ length: 262 }, (_, cellId) => point(cellId));
+    view.setKeepOutPoints(cloudGrid(content));
+    view.setFillArea(1800, 1800, rows, columns);
     const revealed = new Set(content.map((cell) => cell.cellId));
     // 少露最后一格 ⇒ 还有东西没探索，云得留着。
     revealed.delete(content[content.length - 1].cellId);
     view.sync(content, revealed);
-    assert.equal(view.fillVisible, true, '还差一格没露出来，铺满层必须还在');
+    assert.equal(view.fillVisible, true, '还差一格没露出来，云块层必须还在');
 });
 
-test('一格内容都没有的退化图：不回退成「一进去就把云全撤了」', () => {
+/**
+ * 一格内容都没有的退化图（布局还没就绪 / 空章）：
+ * 云块一朵都铺不出来 —— 但**不许**把它当成"全图打通"而提前起散场。
+ */
+test('一格内容都没有的退化图：不铺云，也不许误判成"已打通"去起散场', () => {
     const { view } = stage();
     view.setFillArea(900, 1200, 4, 5);
     view.sync([], new Set([0, 1, 2]));
-    assert.equal(view.fillVisible, true, '没有内容格时老判据（revealed < totalCells）说了算');
+    assert.equal(view.fillCloudCount, 0, '没有格心 ⇒ 一朵云都铺不出来（不报错，也不造孤儿节点）');
+    assert.equal(view.fillVisible, false, '没有节点就不许读成"在展示"（否则是一层"开着但空着"的雾）');
+    assert.equal(view.dismissing, false, '🔴 空图 ≠ 全图打通：不许起"雾散"演出');
+    assert.equal(view.dollyActive, false, '镜头也不许动');
 });
 
 // ============================================================
@@ -1495,28 +1866,32 @@ test('雾散扩散波：同一时刻**近的比远的更透**，整条走完一�
     }
 });
 
-test('视图：全解锁后铺满层淡出 0.5s 再收，不透明度与 active 都在时间轴上', () => {
+test('视图：全解锁后云块层淡出 0.5s 再收，不透明度与 active 都在时间轴上', () => {
     const { view } = stage();
     const mod = viewModule();
-    view.setFillArea(900, 1200, 4, 5);
     const list = Array.from({ length: 20 }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
     const all = new Set(list.map((cell) => cell.cellId));
-    const fill = view.keepOutNode!.getChildByName(mod.TERRITORY_CLOUD_FILL_NODE)!;
+    view.setKeepOutPoints(cloudGrid(list));
+    view.setFillArea(900, 1200, 4, 5);
+    const fill = view.fillLayerNode!;
     const shadow = view.fillShadowGroupNode!;
-    /** 铺满层所有云体的 alpha（0~255）。 */
+    /** 云块层所有云体的 alpha（0~255）。 */
     const alphas = (): number[] => cloudNodes(fill)
         .map((node) => (node.getComponent(SpriteStub) as SpriteStub).color.a);
 
     // 没起跑之前：不透明度是默认的 255，而且**不许挂 UIOpacity**（逐朵写 `Sprite.color.a`，
     // 几百个组件会让节点退出静态合批）。
     view.sync(list, new Set());
-    assert.equal(fill.getComponent(UIOpacityStub), null, '铺满层不许再用 UIOpacity（逐朵走 color.a）');
+    assert.equal(fill.getComponent(UIOpacityStub), null, '云块层不许再用 UIOpacity（逐朵走 color.a）');
+    assert.ok(alphas().length > 0, '前提：未解锁区铺出了云块');
     assert.ok(alphas().every((alpha) => alpha === 255), '没淡过时全是默认全不透明');
 
     // ① 起跑那一帧：还在画、而且还是全不透明。
+    //    🔴 这一帧新铺法已经是 0 朵（全解锁了），必须先**冻结**旧铺法再淡 —— 否则雾「啪」地全没。
     view.sync(list, all);
     assert.equal(view.fillVisible, true, '刚起跑还在画（正在淡）');
     assert.equal(view.fillOpacityValue, 1, '起手是全不透明');
+    assert.equal(view.fillCloudCount, alphas().length, '冻结的是"上一帧那批云"，不是空数组');
 
     // ② 中途：**逐朵**各自变透（不是整层一个 alpha），云体与影子同一个读数。
     view.step(TERRITORY_CLOUD_FILL_FADE_SECONDS / 2);
@@ -1536,16 +1911,26 @@ test('视图：全解锁后铺满层淡出 0.5s 再收，不透明度与 active 
     assert.equal(view.fillVisible, false, '已经收工了就不许再亮');
 });
 
-test('视图：铺满层**逐朵**错峰 —— 靠近地块的先散、留白那圈最后才散（扩散感）', () => {
+test('视图：云块层**逐朵**错峰 —— 靠近地块的先散、边缘那圈最后才散（扩散感）', () => {
     const { view } = stage();
     const mod = viewModule();
+    // 地块只占左边一小块 ⇒ 云块里"近"和"远"差得很明显。
+    const list: { cellId: number; x: number; y: number }[] = [];
+    for (let row = 0; row < 2; row += 1) {
+        for (let col = 0; col < 3; col += 1) {
+            list.push({ cellId: row * 3 + col, x: -600 + col * 180, y: -100 + row * 120 });
+        }
+    }
+    view.setKeepOutPoints(cloudGrid(list));
     view.setFillArea(900, 1200, 4, 5);
-    // 地块只占左边一小块 ⇒ 铺满层里"近"和"远"差得很明显。
-    const list = [{ cellId: 0, x: -300, y: 0 }, { cellId: 1, x: -200, y: 0 }];
-    view.sync(list, new Set([0, 1]));
-    const fill = view.keepOutNode!.getChildByName(mod.TERRITORY_CLOUD_FILL_NODE)!;
+    // 先让云块铺出来，再一次性全解锁 ⇒ 这一帧会冻结旧铺法去淡。
+    view.sync(list, new Set([0]));
+    view.sync(list, new Set(list.map((cell) => cell.cellId)));
+    const fill = view.fillLayerNode!;
     const nodes = cloudNodes(fill);
-    assert.ok(nodes.length > 8, `前提：铺满层要铺出足够多的雾（实际 ${nodes.length}）`);
+    // 云块不再按格距密铺（200×120 一朵，间隙 0~3px）⇒ 数量天然比"一格一朵"少，
+    // 这里只要求"有多朵且远近摊得开"，够读出扩散感即可。
+    assert.ok(nodes.length >= 4, `前提：云块层要铺出足够多的雾（实际 ${nodes.length}）`);
     assert.equal(view.fillWaveCount, nodes.length, '每一朵都要编出波次（否则退回整层一条曲线）');
 
     const distance = (node: NodeStub): number => Math.min(
@@ -1570,9 +1955,12 @@ test('视图：铺满层**逐朵**错峰 —— 靠近地块的先散、留白�
 
 test('视图：淡出中途回退（撤销解锁）⇒ 立刻复原成全不透明，不走动画', () => {
     const { view } = stage();
-    view.setFillArea(900, 1200, 4, 5);
     const list = Array.from({ length: 20 }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
     const all = new Set(list.map((cell) => cell.cellId));
+    view.setKeepOutPoints(cloudGrid(list));
+    view.setFillArea(900, 1200, 4, 5);
+    // 先铺出云块，再全解锁（全解锁那一帧冻结旧铺法去淡）。
+    view.sync(list, new Set([0]));
     view.sync(list, all);
     view.step(TERRITORY_CLOUD_FILL_FADE_SECONDS / 2);
     assert.ok(view.fillOpacityValue < 1, '前提：已经淡掉一半');
@@ -1582,7 +1970,7 @@ test('视图：淡出中途回退（撤销解锁）⇒ 立刻复原成全不透�
     partial.delete(list[0].cellId);
     view.sync(list, partial);
     assert.equal(view.fillOpacityValue, 1, '回退不该有动画，立刻复原成全不透明');
-    assert.equal(view.fillVisible, true, '回退后铺满层要重新展示');
+    assert.equal(view.fillVisible, true, '回退后云块层要重新展示');
 });
 
 test('视图：淡完后再重建铺满层（换章 / 尺寸变了）不许把雾又点亮', () => {
@@ -1598,79 +1986,97 @@ test('视图：淡完后再重建铺满层（换章 / 尺寸变了）不许把�
     assert.equal(view.fillVisible, false, '重建后仍是收工状态（active 不许被 rebuildFill 顶回来）');
 });
 
-test('视图：`setFillOccupied` 会重算铺满格点 —— 有真实云的格不重复铺，其余空格必须补上', () => {
+test('视图：云块只认「全量格心 + 已解锁集合」—— `setFillOccupied` 不再参与铺法', () => {
     const { view } = stage();
     const rows = 5;
     const columns = 5;
-    // 先只有尺寸：铺满层自己铺满整张格网（含所有空格）。
+    const point = (cellId: number) => ({
+        cellId,
+        x: (cellId % columns) * 92.25,
+        y: Math.floor(cellId / columns) * 90,
+    });
+    const list = Array.from({ length: rows * columns }, (_, cellId) => point(cellId));
+    view.setKeepOutPoints(cloudGrid(list));
     view.setFillArea(900, 1200, rows, columns);
+    view.sync(list, new Set());
     const all = view.fillCloudCount;
-    assert.ok(all > rows * columns, `铺满层至少要覆盖整张格网（${all} <= ${rows * columns}）`);
+    assert.ok(all > 0, '一格没解锁 ⇒ 整片未解锁区都要铺出云块');
+    // 第四轮起云与云要**轻微重叠**，朵数本来就可能多过格数 ⇒ 不能用"朵数 < 格数"来证明
+    // "不是一格一朵"。直接钉语义：一朵云要能同时认领多格。
+    assert.ok((view.slots as readonly { cells: readonly number[] }[]).some((slot) => slot.cells.length > 1),
+        `云块是 200×120 一朵，必然一次压住好几格（实际 ${all} 朵）`);
 
-    const point = (cellId: number) => gridLayout.hexGridViewPoint(
-        Math.floor(cellId / columns), cellId % columns, rows, columns,
-    );
-    const fillLayer = view.keepOutNode!.getChildByName(viewModule().TERRITORY_CLOUD_FILL_NODE)!;
-    const at = (cellId: number): NodeStub[] => {
-        const p = point(cellId);
-        return cloudNodes(fillLayer).filter((node) => node.position.x === p.x
-            && node.position.y === p.y + gridLayout.HEX_GRID_CONTENT_LIFT + territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE));
-    };
-    assert.equal(at(6).length, 1, '没有真实云的格，铺满层要补一朵');
+    // 🔴 2026-11-27：铺法只看「格心 + 已解锁集合」⇒ "这格有没有配内容"这套记账已经出局。
+    //    留着 `setFillOccupied` 只为不打断调用点，它**必须动不了铺法一根手指**。
+    view.setFillOccupied([6, 7]);
+    assert.equal(view.fillCloudCount, all, '`setFillOccupied` 不许再改变铺法');
 
-    // 6 号格交给真实云层（有内容）⇒ 铺满层那一朵必须撤掉，否则同一处两朵、更亮。
-    view.setFillOccupied([6, 7]);
-    assert.equal(view.fillCloudCount, all - 2, '有真实云的格不许重复铺');
-    assert.equal(at(6).length, 0, '6 号格已经由真实云层负责，铺满层要让开');
-    assert.equal(at(8).length, 1, '别的空格不受影响');
-    // 同集合再喂一次不重建（每帧都可能调）。
-    const count = view.fillCloudCount;
-    view.setFillOccupied([6, 7]);
-    assert.equal(view.fillCloudCount, count);
+    // 而解锁两格 ⇒ 那两个格必须从云块里"让开"（洞由挡云区擦出来，见 §挡云区）。
+    const claims = (cellId: number): number => (view.slots as readonly { cells: readonly number[] }[])
+        .filter((slot) => slot.cells.includes(cellId)).length;
+    assert.ok(claims(6) >= 1, '前提：6 号格本来由某朵云块认领着');
+    view.sync(list, new Set([6, 7]));
+    assert.equal(claims(6), 0, '解锁后不许再有云块认领 6 号格');
+    assert.equal(claims(7), 0, '7 号格同理');
 });
 
 /**
  * 🔴 2026-11-06 用户：「章节 chapter02 地图未通关，用来遮挡背景的云层丢失了」。
  *
- * 换章那一帧的三步是 `TerritoryMapView.renderMap` 的顺序决定的，而它**恰好**把
- * `reset()` 夹在两次喂尺寸之间：
+ * 换章那一帧的调用顺序是 `TerritoryMapView.renderMap` 定的，`reset()` 被夹在中间：
  *
- *  · ① `syncContentSize` → `setFillArea(新尺寸)` —— 用**上一章**的已盖格建了一整套，白建；
- *  · ② `syncGrid` → `clouds.reset()` —— 铺满层清空、`fillKey = ''`、`fillPoints = []`；
- *  · ③ `syncClouds` → `setFillOccupied(新章的格)` —— 老判据是 `if (!this.fillKey) return;`
- *    ⇒ **一朵都不重建**，而 `fillLayer.active` 还是上一帧的 `true` ⇒ 整层"开着但空着"。
+ *  · ① `syncGrid` → `setFillArea(新章尺寸)`；
+ *  · ② `syncGrid` → `clouds.reset()` —— 云块节点全销毁、`slots = []`；
+ *  · ③ `syncClouds` → `setKeepOutPoints(新格心)` + `sync` —— **这一帧唯一**能重铺的机会。
  *
- * 症状正是截图那样：少量真实云还在（左上那团、格子簇），其余背景**整片裸沙**，
- * 零报错、`fillVisible` 仍读 `true`（谁去查都以为雾在）。
+ * 老症状：③ 被"指纹没变"之类的早退挡掉 ⇒ `fillLayer.active` 还是上一帧的 `true`，
+ * 可一朵都不在 ⇒ 整层"开着但空着"，画面是**整片裸沙**，零报错、`fillVisible` 还读 `true`。
  *
- * 只有再来一次 `renderAll`（下一次状态变化）才会被 `setFillArea` 补回来 —— 玩家停在原地
- * 就是永久裸底图。所以判据必须钉「`reset()` 之后这一帧就要重建」，不是"等下一次渲染"。
+ * 只有再来一次 `renderAll` 才会补回来 —— 玩家停在原地就是永久裸底图。
+ * 所以判据必须钉「`reset()` 之后同一帧就重建」，不是"等下一次渲染"。
  */
-test('🔴 换章那一帧：`reset()` 之后 `setFillOccupied` 必须把铺满层重建回来（否则整片背景裸奔）', () => {
+test('🔴 换章那一帧：`reset()` 之后同一帧必须把云块层重建回来（否则整片背景裸奔）', () => {
     const { view } = stage();
-    // 换章前：chapter_01 的铺满层是好的（已盖格交给真实云层）。
+    // 换章前：chapter_01 的云块层是好的。
+    const oldList = Array.from({ length: 20 }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
+    view.setKeepOutPoints(cloudGrid(oldList));
     view.setFillArea(1882.8, 1874, 20, 20);
-    view.setFillOccupied([0, 1, 2, 3]);
-    assert.ok(view.fillCloudCount > 0, '前提：换章前铺满层是建了的');
+    view.sync(oldList, new Set());
+    assert.ok(view.fillCloudCount > 0, '前提：换章前云块层是建了的');
 
     // ① 新章的内容层尺寸（`syncContentSize`，此时还没 reset）。
     view.setFillArea(1800, 1900, 20, 20);
     // ② 换章：`syncGrid` 第一件事就是 `clouds.reset()`。
     view.reset();
-    // ③ `syncClouds`：`cloudCellsKey` 被 reset 清掉 ⇒ 这一帧一定会喂一次新的已盖格。
+    assert.equal(view.fillCloudCount, 0, 'reset 就是清空（这一帧还没重铺）');
+    // ③ `syncClouds`：新格心 + 已解锁集合 ⇒ 同一帧必须重铺回来。
+    const newList = Array.from({ length: 30 }, (_, cellId) => ({
+        cellId, x: (cellId % 6) * 92.25, y: Math.floor(cellId / 6) * 90,
+    }));
+    view.setKeepOutPoints(cloudGrid(newList));
     view.setFillOccupied([10, 11, 12]);
+    view.sync(newList, new Set([0, 1, 2]));
     assert.ok(view.fillCloudCount > 0,
-        '换章同一帧里铺满层必须重建 —— `reset()` 清了 `fillKey` 不许把 `setFillOccupied` 一起挡掉');
+        '换章同一帧里云块层必须重建 —— `reset()` 清了节点不许把重铺一起挡掉');
     assert.equal(view.fillVisible, true, '未通关的章节进去必须盖着雾');
     assert.ok(view.fillShadowCount > 0, '影子要跟着一起回来（不然整片雾没有厚度）');
 
-    // 守卫的另一半还得成立：**从没喂过尺寸**时 `setFillOccupied` 只记账、不建节点
-    // （建了也是铺在 0×0 上，等于白造几百个精灵）。
-    const fresh = stage();
-    fresh.view.setFillOccupied([1, 2, 3]);
-    assert.equal(fresh.view.fillCloudCount, 0, '尺寸未知时不许建铺满层');
-    fresh.view.setFillArea(900, 1200, 4, 5);
-    assert.ok(fresh.view.fillCloudCount > 0, '尺寸到了自然重算（先记账的已盖格要生效）');
+    // 守卫的另一半：新章碰巧**同一份 revealed**（`syncKeepOut` 会早退）也必须重铺。
+    // 断言的是**行为**（reset 之后同一帧要能重新铺出来），不钉某一个脏标记 —— 换章这条路
+    // `clearFill` 与 `setKeepOutPoints` 都会置脏，随便哪条断了都得有人顶上。
+    const same = stage();
+    const list = Array.from({ length: 12 }, (_, cellId) => ({ cellId, x: cellId * 92.25, y: 0 }));
+    const revealed = new Set([0, 1]);
+    same.view.setKeepOutPoints(cloudGrid(list));
+    same.view.setFillArea(900, 1200, 4, 5);
+    same.view.sync(list, revealed);
+    assert.ok(same.view.fillCloudCount > 0, '前提：第一帧是好的');
+    same.view.reset();
+    // 页面每章都是新的 `layout.points` ⇒ 引用一定变（这里也换一份新 Map）。
+    same.view.setKeepOutPoints(cloudGrid(list));
+    same.view.sync(list, revealed);
+    assert.ok(same.view.fillCloudCount > 0,
+        '同一份 revealed 也要重铺：不能指望 `syncKeepOut` 的"集合变了吗"');
 
     // 顺带钉住"开着但空着"这个骗人的状态：节点没了 ⇒ `fillVisible` 必须老实读 `false`
     // （老口径只看 `fillDismissed`，裸底图上它照样读 `true`，谁去查都以为雾在）。
@@ -1678,7 +2084,7 @@ test('🔴 换章那一帧：`reset()` 之后 `setFillOccupied` 必须把铺满�
     hollow.view.setFillArea(900, 1200, 4, 5);
     hollow.view.reset();
     hollow.view.sync([], new Set());
-    assert.equal(hollow.view.fillVisible, false, '铺满层一朵都没有时不许再读成"在展示"');
+    assert.equal(hollow.view.fillVisible, false, '云块一朵都没有时不许再读成"在展示"');
 });
 
 // ============================================================
@@ -1896,9 +2302,15 @@ test('「整张图入画」倍率：只缩不放、尺寸含最外圈半格、�
 
 test('视图：全图激活那一帧先演镜头 —— 雾要等拉远到位才起淡，且淡 2s', () => {
     const { view } = stage();
+    const list = cells(3);
+    view.setKeepOutPoints(cloudGrid(list));
     view.setFillArea(900, 1200, 4, 5);
     view.setDollyFitScale(0.6);
-    const list = cells(3);
+    // 先差一格没激活 ⇒ 云块已经铺出来了（全图激活那一帧才有"雾"可淡）。
+    view.sync(list, new Set([0, 1]), [], (cellId) => cellId !== 2);
+    assert.equal(view.fillVisible, true, '前提：还有一格盖着雾');
+    assert.equal(view.dollyActive, false, '没打通就别动镜头');
+
     view.sync(list, new Set([0, 1, 2]), [], () => true);
 
     assert.equal(view.dollyActive, true, '有拉远余量 ⇒ 必须先演镜头');
@@ -1942,8 +2354,10 @@ test('🔴 判据用「已激活」而不是 `revealed`：前沿看得见、还�
     const { view } = stage();
     view.setFillArea(900, 1200, 4, 5);
     view.setDollyFitScale(0.6);
-    const list = cells(3);
-    // 三格全都"看得见"（`revealed` 全含）—— 前沿的随机候选格就是这样：能看见、还没买。
+    // 四格：0/1/2 全都"看得见"（`revealed` 全含）—— 前沿的随机候选格就是这样：能看见、还没买；
+    // 格 3 还没揭示 ⇒ 它头上那块雾就是"不许提前散"的证据。
+    const list = cells(4);
+    view.setKeepOutPoints(cloudGrid(list));
     const revealed = new Set([0, 1, 2]);
     view.sync(list, revealed, [], (cellId) => cellId !== 2);
     assert.equal(view.dollyActive, false, '还有一格没激活 ⇒ 不许开场');
@@ -1952,7 +2366,7 @@ test('🔴 判据用「已激活」而不是 `revealed`：前沿看得见、还�
     assert.equal(view.fillVisible, true, '再等也不会自己散（判据只看激活，不看时间）');
 
     // 最后一格激活 ⇒ 才开始。
-    view.sync(list, revealed, [], () => true);
+    view.sync(list, new Set([0, 1, 2, 3]), [], () => true);
     assert.equal(view.dollyActive, true);
 });
 
@@ -1974,11 +2388,14 @@ test('接线：`sync` 的第四个参数就是激活探针；不给探针才退�
         '激活 = 服务端允许点 / 已占领（都是服务端确认过的状态，判据不会死锁）');
 });
 
-test('回退 / 换章：演出立刻收，铺满层马上恢复全不透明（回退不带动画）', () => {
+test('回退 / 换章：演出立刻收，云块层马上恢复全不透明（回退不带动画）', () => {
     const { view } = stage();
+    const list = cells(3);
+    view.setKeepOutPoints(cloudGrid(list));
     view.setFillArea(900, 1200, 4, 5);
     view.setDollyFitScale(0.6);
-    const list = cells(3);
+    // 先差一格没激活（雾在），再全激活 ⇒ 起演。
+    view.sync(list, new Set([0, 1]), [], (cellId) => cellId !== 2);
     view.sync(list, new Set([0, 1, 2]), [], () => true);
     // 跨过"拉远 1.1s"那一刻 ⇒ 雾已经在淡了（起淡前时长仍是默认 0.5s 档）。
     view.step(TERRITORY_CLOUD_DOLLY_OUT_SECONDS + 0.1);

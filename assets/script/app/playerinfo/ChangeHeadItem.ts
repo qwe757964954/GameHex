@@ -1,12 +1,13 @@
-import { _decorator, Component, Node, Sprite, SpriteFrame, Color } from 'cc';
+import { _decorator, Component, Node, Sprite, SpriteFrame } from 'cc';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { RedDot } from '../common/RedDot';
 
 const { ccclass, property } = _decorator;
 
 /** 已解锁时的正常色。 */
-const COLOR_NORMAL = new Color(255, 255, 255, 255);
+const COLOR_NORMAL = COMMON_THEME_COLORS.white;
 /** 未解锁时压暗。 */
-const COLOR_LOCKED = new Color(90, 90, 90, 255);
+const COLOR_LOCKED = COMMON_THEME_COLORS.darkLockedTint;
 
 /**
  * 「更换头像」列表里的一格。

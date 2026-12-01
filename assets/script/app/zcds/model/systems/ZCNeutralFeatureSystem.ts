@@ -405,19 +405,10 @@ export class ZCNeutralFeatureSystem {
     }
 
     /**
-     * 「这一下为什么切不了集火」—— `null` 表示能切。
+     * 检查目标格子是否满足集火切换条件；返回 null 表示允许切换。
      *
-     * 2026-11-26 第 56 批：按钮从「点不动」改成**恒可点**，点不成必须能给出一句话，
-     * 所以判据要能单独问出来。开关（`toggleFocus`）与提示（控制器）都收敛到这一个函数，
-     * 不会出现「按钮说不能集火、模型却切了」或者反过来的错位。
-     *
-     * 🔴 会顺手跑一遍 `unlockMonster`：解锁是**按棋盘实时算**的（相邻地块有我方已建成地块
-     * 就解锁），上一拍建的房子这一拍才出现在 `unlockedOwners` 里。不刷这一遍，
-     * 刚建好相邻地块的玩家会被误判成 `not-adjacent`。`unlockMonster` 幂等，
-     * 和 `toggleFocus` 里那次重复调用不会多派 `changed()`。
-     *
-     * 非野怪 / 已被收下的格子也回 `not-adjacent`：按钮只长在醒着的野怪上，
-     * 真正走到这里的情况不存在（点击路由有 `isMonsterFocusHex` 挡），不额外造第三种原因。
+     * 调用前会幂等刷新一次 unlockMonster 以确保同帧新建邻格已解锁；
+     * 开关切换与控制器提示文案共用此判据。
      */
     focusBlockReason(state: ZCSnapshot, hex: ZCHexState, owner: ZCOwner): ZCMonsterFocusBlock | null {
         const item = neutralResourceItemOf(hex.neutralResourceId);

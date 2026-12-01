@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { assetPath } from './helpers/asset-paths';
+import { assetExists, assetPath } from './helpers/asset-paths';
 
 /**
  * HUD 神器图标必须与棋盘资源格显示**同一件神器**。
@@ -14,8 +14,8 @@ import { assetPath } from './helpers/asset-paths';
  * 真实缩放/渲染在引擎里验（编辑器 + CDP 探针），单测只锁住「同一份帧」这条契约。
  */
 
-/** prefab 上原先硬绑的通用图。 */
-const GENERIC_ARTIFACT_ART = assetPath('image/gameui/zd_faqi.png');
+/** prefab 上原先硬绑的通用图（2026-11-30 已随过期资源清理删除）。 */
+const GENERIC_ARTIFACT_REL = 'image/gameui/zd_faqi.png';
 /** 本局携带神器的图（`pvpArtifact[].icon` = 霜封冰刃）。 */
 const CARRIED_ARTIFACT_ART = assetPath('image/artifact/霜封冰刃.png');
 
@@ -24,7 +24,8 @@ function readSource(path: string): string {
 }
 
 test('HUD 神器图标不再用 prefab 硬绑的通用图，改吃本局携带神器的帧', () => {
-    assert.ok(existsSync(GENERIC_ARTIFACT_ART), '这张通用图应该还在（我只是不再用它）');
+    assert.equal(assetExists(GENERIC_ARTIFACT_REL), false,
+        '通用神器图已随过期资源清理删除，不能再被重新引入');
     assert.ok(existsSync(CARRIED_ARTIFACT_ART), '本局神器的图必须存在');
 
     const hud = readSource('assets/script/app/zcds/view/ZCGameHUDView.ts');

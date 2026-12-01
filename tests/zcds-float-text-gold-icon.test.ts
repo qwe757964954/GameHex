@@ -47,11 +47,14 @@ function createView() {
     // ⚠️ 曲线一律转发**真模块**：入场 / 淡出的真源在 `ZCGameViewUtil`，
     // 在桩里再实现一遍等于把「快进慢出」复制成两份 —— 源码改了用例还照样绿。
     // 只把坐标换算桩成恒等（本用例不验世界定位）。
-    const util = loadViews().load('./ZCGameViewUtil');
+    const views = loadViews();
+    const util = views.load('./ZCGameViewUtil');
+    const theme = views.load('./ZCTheme');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
         if (name.endsWith('/CompactNumber')) return { formatBattleFloatAmount };
+        if (name === './ZCTheme') return theme;
         assert.equal(name, './ZCGameViewUtil');
         return { ...util, mapToViewX: (x: number) => x, mapToViewY: (y: number) => y };
     }, loaded, loaded.exports);

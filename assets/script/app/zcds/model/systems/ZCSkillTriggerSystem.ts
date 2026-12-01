@@ -62,20 +62,11 @@ export interface IZCSkillTriggerContext {
     strike?(unit: ZCUnitState, options: IZCStrikeOptions): number;
     /** 瞬移并同步更新地块索引 */
     /**
-     * 瞬移。
-     *
-     * 🔴 `behaviorKey` 必须由**调用方**给出（2026-11-25）：这条回调被五条车道共用 ——
-     * `blink_strike`（移形换影）、`dash_chain`（腾云驾雾）、`single_strike`、
-     * `charge_shield`、`legacy_dash`。大招通报按 `unitId:behaviorKey` 查名字，
-     * 若这里硬编码一个键，其余车道就永远查不到名字 ⇒ 静默不播、零报错。
+     * 瞬移回调：需由调用方传入真实 behaviorKey（供五条位移车道共用时按 unitId:behaviorKey 匹配大招通报名称）。
      */
     blinkTo?(unit: ZCUnitState, x: number, y: number, behaviorKey?: string): void;
     /**
-     * 「已经放出去了」的通报钩子，只给**没有 castXxx 回调**的两条车道用
-     * （`self_cast` 自带增益、`random_strike` 走 `strike`）。
-     *
-     * 其余车道有自己的回调，模型在返回成功那一拍自己通报，不用这条 —— 两边都调的话
-     * 只能靠 `announcedSkillCards` 去重，反而不好查。
+     * 主动技能释放通报钩子，仅用于无专用 cast 回调的车道（self_cast 与 random_strike）。
      */
     announceCast?(unit: ZCUnitState, behaviorKey: string): void;
     /** 世界坐标，缺省用 freeX/freeY */
@@ -311,7 +302,7 @@ export class ZCSkillTriggerSystem {
                     this.applyFanSweep(unit, params, now, context);
                 }
                 if ((laneMask & SKILL_LANE.ChargeShield) !== 0) {
-                    this.applyChargeShield(state, unit, params, now, context);
+                    this.applyChargeShield(state, unit, params, now, context, getRelease);
                 }
                 if ((laneMask & SKILL_LANE.RandomStrike) !== 0) {
                     gateRadius = params?.strikeRadius ?? 300;
@@ -1714,6 +1705,15 @@ export class ZCSkillTriggerSystem {
         };
         const windowSeconds = Math.max(0, params.strikeSeconds ?? 0);
         const interval = Math.max(0.05, params.strikeInterval ?? 1);
+        /**
+         * 要不要画范围指示白环（2026-11-27 第 62 批）。
+         *
+         * 🔴 白环只标「随机洒一片」的车道，缺省 1 = 画（戈壁箭雨）；急冻光线配 `strikeRing: 0`
+         * 关掉 —— 它是「朝目标连射 12 道」，没有需要预示的散布区域。
+         * 三条推环分支（窗口内 / 冷却中 / 首次施法）都要过这个开关，漏一条就会在
+         * 窗口外补出一圈没有箭的环。
+         */
+        const ringEnabled = (params.strikeRing ?? 1) > 0;
 
         const until = unit.strikeUntil;
         if (until != null && now < until) {
@@ -1725,7 +1725,7 @@ export class ZCSkillTriggerSystem {
             //  🔴 每波把圈**挪到这一波的散布中心**（2026-11-26 第 57 批）：敌人会走，
             //  圈不跟就会出现「第一秒的圈、第五秒的箭」。`followCenter = true` ⇒
             //  复用同一条事件（原地改坐标 + 续命），不会叠成年轮。
-            this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
+            if (ringEnabled) this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
             return;
         }
         if (until != null) {
@@ -1761,7 +1761,7 @@ export class ZCSkillTriggerSystem {
             if (windowSeconds > 0) {
                 unit.strikeUntil = now + windowSeconds;
                 unit.strikeNextAt = now + interval;
-                this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
+                if (ringEnabled) this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
             }
             return;
         }
@@ -1775,7 +1775,7 @@ export class ZCSkillTriggerSystem {
         if (windowSeconds > 0) {
             unit.strikeUntil = now + windowSeconds;
             unit.strikeNextAt = now + interval;
-            this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
+            if (ringEnabled) this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
         }
     }
 
@@ -1899,8 +1899,16 @@ export class ZCSkillTriggerSystem {
         const dy = target.y - self.y;
         const length = Math.hypot(dx, dy);
         const stop = Math.max(0, params.blinkStopDistance ?? 30) * scale;
-        const landX = length > stop && length > 1e-9 ? target.x - dx / length * stop : target.x;
-        const landY = length > stop && length > 1e-9 ? target.y - dy / length * stop : target.y;
+        //  位移比例（2026-11-27 第 62 批）：`blinkSearchRadius` 管「找谁」、这一只管「走多远」。
+        //  两者别混 —— 缩短索敌半径只会「够不到远目标」，近目标照样贴脸闪。
+        //  缺省 1 ⇒ 逐字等于改前的落点（`reach = length − stop`）。
+        //  🔴 贴脸分支（`length <= stop`）旧代码是「落到目标身上」= 走了 `length`，
+        //  这里同样把 `length` 当满程，ratio = 1 才会与改前一个像素都不差。
+        const ratio = Math.max(0, Math.min(1, params.blinkTravelRatio ?? 1));
+        const reach = length > stop ? length - stop : length;
+        const travel = reach * ratio;
+        const landX = length > 1e-9 ? self.x + dx / length * travel : target.x;
+        const landY = length > 1e-9 ? self.y + dy / length * travel : target.y;
         const hitRadius = Math.max(1, Math.max(0, params.blinkHitRadius ?? 40) * scale);
         const damageRate = Math.max(0, params.blinkDamageRate ?? 0);
 
@@ -2063,6 +2071,7 @@ export class ZCSkillTriggerSystem {
         params: Readonly<Record<string, number>> | undefined,
         now: number,
         context: IZCSkillTriggerContext,
+        gate: () => boolean,
     ): void {
         if (!context.castChargeDash || !context.blinkTo || !params) return;
         const cooldown = Math.max(0, params.chargeCooldown ?? 0);
@@ -2070,6 +2079,12 @@ export class ZCSkillTriggerSystem {
         const readyAt = unit.chargeReadyAt;
         if (readyAt === undefined) { unit.chargeReadyAt = now + cooldown; return; }
         if (now < readyAt) return;
+        //  射程闸门（2026-11-27 用户报障「无目标也释放了」）：冷却到点时**必须**有敌人进
+        //  普攻射程才冲。本条车道没有 `dashSearchRadius`，所以口径取与普攻同源的
+        //  `inAttackRange`（含 `attackRangePct` 与 `distanceScale`），不再自己定一个半径。
+        //  🔴 位置必须在 `now < readyAt` 之后、`chargeReadyAt` 重写之前：闸门只挡住「这一拍要不要出手」，
+        //  不消费冷却 —— 敌人走进来时同一发还在，玩家不会因为空等而白丢一轮。
+        if (!gate()) return;
         const damageRate = Math.max(0, params.chargeDamageRate ?? 0);
         if (!(damageRate > 0)) return;
         const heading = this.dashHeadingTowardTarget(unit, context);

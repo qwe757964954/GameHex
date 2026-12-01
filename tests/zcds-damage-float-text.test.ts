@@ -182,11 +182,14 @@ function createView() {
         readFileSync('assets/script/app/zcds/view/ZCFloatTextView.ts', 'utf8'),
         { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true } },
     ).outputText;
-    const util = loadViews().load('./ZCGameViewUtil');
+    const views = loadViews();
+    const util = views.load('./ZCGameViewUtil');
+    const theme = views.load('./ZCTheme');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
         if (name.endsWith('/CompactNumber')) return { formatBattleFloatAmount };
+        if (name === './ZCTheme') return theme;
         assert.equal(name, './ZCGameViewUtil');
         return { ...util, mapToViewX: (x: number) => x, mapToViewY: (y: number) => y };
     }, loaded, loaded.exports);

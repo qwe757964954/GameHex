@@ -11,11 +11,11 @@ import {
     type ZCSection,
 } from './ZCMapConfig';
 
-export const ZC_SPAWN_SELECTION_SECONDS = 10;
-export const ZC_SPAWN_COMPRESSED_SECONDS = 3;
-export const ZC_SPAWN_AI_MIN_DELAY_SECONDS = 4;
-export const ZC_SPAWN_AI_MAX_DELAY_SECONDS = 6;
-export const ZC_SPAWN_AI_FOLLOW_DELAY_SECONDS = 1;
+const ZC_SPAWN_SELECTION_SECONDS = 10;
+const ZC_SPAWN_COMPRESSED_SECONDS = 3;
+const ZC_SPAWN_AI_MIN_DELAY_SECONDS = 4;
+const ZC_SPAWN_AI_MAX_DELAY_SECONDS = 6;
+const ZC_SPAWN_AI_FOLLOW_DELAY_SECONDS = 1;
 
 export interface ZCSpawnOwnerSelection {
     selectedHexId: number | null;

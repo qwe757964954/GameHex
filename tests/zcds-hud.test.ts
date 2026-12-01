@@ -197,8 +197,11 @@ function createHud(
             destroyZCUISpineBanner: () => {},
             isZCUISpineBannerAlive: () => true,
         },
-        '../model/ZCUISpineBannerStyle': loadPureModule('assets/script/app/zcds/model/ZCUISpineBannerStyle.ts'),
-        '../model/ZCBattleStartStyle': loadPureModule('assets/script/app/zcds/model/ZCBattleStartStyle.ts'),
+        './ZCUISpineBannerStyle': loadPureModule('assets/script/app/zcds/view/ZCUISpineBannerStyle.ts'),
+        './ZCBattleStartStyle': loadPureModule('assets/script/app/zcds/view/ZCBattleStartStyle.ts'),
+        './ZCBossWarningStyle': loadPureModule('assets/script/app/zcds/view/ZCBossWarningStyle.ts'),
+        '../model/ZCArtifactWaterFx': loadPureModule('assets/script/app/zcds/model/ZCArtifactWaterFx.ts'),
+        './ZCTheme': loadPureModule('assets/script/app/zcds/view/ZCTheme.ts'),
     };
     const source = readFileSync('assets/script/app/zcds/view/ZCGameHUDView.ts', 'utf8');
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true } }).outputText;

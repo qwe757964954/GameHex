@@ -242,7 +242,6 @@ test('controller owns network/cache and clocks; disposal releases them exactly o
     h.timers.forEach(t => t.callback());
     assert.deepEqual(h.calls.slice(-2), [['fast', 42], ['slow', 42]]);
     EventMgr.instance.emit(TerritoryUiEvent.Disposed);
-    h.controller.dispose();
     assert.equal(h.calls.filter(c => c === 'dispose').length, 1);
     assert.equal(h.calls.filter(c => c === 'removeCaller').length, 1);
     assert.equal(h.calls.filter(c => c === 'uncache').length, 1);
@@ -281,9 +280,8 @@ test('disposal balances busy feedback once and drops late model outputs', () => 
         h.emit({ kind: 'busy', payload: { busy: true } });
         assert.deepEqual(busy, [true]);
         EventMgr.instance.emit(TerritoryUiEvent.Disposed);
-        h.controller.dispose();
         h.emit({ kind: 'busy', payload: { busy: false } });
         assert.deepEqual(busy, [true, false]);
         assert.deepEqual(h.calls.slice(-3), ['dispose', 'unsub', 'resources']);
-    } finally { h.controller.dispose(); EventMgr.instance.offTarget(owner); }
+    } finally { EventMgr.instance.offTarget(owner); }
 });

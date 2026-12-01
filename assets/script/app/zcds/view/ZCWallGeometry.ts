@@ -44,7 +44,7 @@ export interface ZCWallSegmentGeometry {
     length: number;
 }
 
-export const WALL_TILE_EDGES: ReadonlyArray<ZCWallTileSpec> = [
+export const WALL_TILE_EDGES: ReadonlyArray<ZCWallTileSpec> = Object.freeze([
     // edge 0 右上斜边（54.5px）：rightUp 砖身 66.6px，两端伸出 6px。
     { art: 'rightUp', flip: false, angle: -4.4, scale: 0.491, axisX: 1, axisY: -1, offsetX: -3.09, offsetY: -2.01, joinProfile: [0.14, 0.30, 0.18, 0.34] },
     // edge 1 上水平边（61.5px）：up 砖身 73.5px，两端伸出 6px。
@@ -58,7 +58,7 @@ export const WALL_TILE_EDGES: ReadonlyArray<ZCWallTileSpec> = [
     { art: 'up', flip: false, angle: 0, scale: 0.529, axisX: 1, axisY: 0, offsetX: 0, offsetY: -5.82, joinProfile: [0.08, 0.08, 0.12, 0.12] },
     // edge 5 右下斜边（54.5px）：rightDown，同 edge 3。
     { art: 'rightDown', flip: false, angle: 4.2, scale: 0.491, axisX: 1, axisY: 1, offsetX: 2.67, offsetY: -1.75, joinProfile: [0.30, 0.14, 0.34, 0.18] },
-];
+]);
 
 /**
  * Sprite 顶点色 alpha 给 wall-tile.effect 传 2-bit 连接标记：bit0=局部左端、bit1=局部右端。

@@ -215,7 +215,10 @@ test('⑦ 源码守卫：补偿加在 mapToViewY 之后，直线与弧线两条 
     //  锚点容忍换行：这条守卫钉的是「抬升加在 `mapToViewY` 之后」这个语义，
     //  不该因为有人把 `setPosition` 拆成多行就红（2026-11-25 第 52 批加 `dropPx` 时踩过）。
     //  （2026-11-26 第 58 批：定点那一档换成 `slide.x/y`，没登记滑动时逐字等于 `to`，语义不变。）
-    const tail = /this\.node\.setPosition\(\s*mapToViewX\(slide\.x\)/.exec(source);
+    //  （2026-11-27 第 63 批：`setPosition` 里的 `slide.x` 先落进 `baseX / baseY` 两个局部量，
+    //   因为能量光束要在**定完转角之后**沿方向前推一截素材留白 —— 锚点跟着换，
+    //   但钉的东西没变：位置仍来自 `slide`、抬升仍加在 `mapToViewY` 之后。） */
+    const tail = /const baseX = mapToViewX\(slide\.x\)/.exec(source);
     const to = tail ? tail.index : -1;
     assert.ok(from > 0 && to > from, '两处锚点都要在（炮弹分支到近战分支之间）');
     const branch = source.slice(from, to);
@@ -226,6 +229,10 @@ test('⑦ 源码守卫：补偿加在 mapToViewY 之后，直线与弧线两条 
         '直线段：加在 mapToViewY 之后（视图 px），不是加到 headY 上（那是逻辑 px）');
     assert.match(branch, /mapToViewY\(headY\) \+ perpY \* mapToViewY\(lateral\) \+ liftY/,
         '弧线段（追踪导弹）也要吃到同一个 liftY，不能各算一份');
+    //  定点段：抬升与落地偏移都必须挂在 `mapToViewY` 之后（视图 px），不是加到 `slide.y` 上
+    assert.match(source, /const baseY = mapToViewY\(slide\.y\) \+ \(event\.visualLiftPx \?\? 0\) \+ dropPx/,
+        '定点段：`visualLiftPx` 与 `dropPx` 都在屏幕竖直方向上叠');
+    assert.match(source, /this\.node\.setPosition\(\s*baseX/, '最终落点由 `baseX` 出发（它逐字等于 `mapToViewX(slide.x)`）');
     //  光束分支有自己的 `muzzleLift`，重复叠会飞高一倍。
     const beamAt = branch.indexOf('this.beamSpec)');
     assert.ok(beamAt >= 0 && beamAt < branch.indexOf('const liftY'),

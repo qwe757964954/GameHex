@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ZC_BATTLE_COMMON_PREFABS } from '../assets/script/app/zcds/model/ZCGameResourcePlan';
+import { CARD_LEVEL_UP_TABLE } from '../assets/script/core/config/TableNames';
 
 test('主界面实际绘制后统一预下载，世界和详情不额外解析预热', () => {
     for (const path of ['units/effects/出生特效/出生特效', 'units/effects/死亡特效/死亡特效',
@@ -33,6 +34,8 @@ test('领地组合层和大地图移交同一会话，View 不创建或持有业
 test('统一会话等待回包，使用注入资源和本关波次、人数，不创建运行节点', async () => {
     const context = createControllerContext(), owner = new ResourceScope('entry');
     const calls: unknown[][] = [];
+    const tables: string[] = [];
+    context.configs.getTable = async name => { tables.push(name); return []; };
     let reply: (value: null) => void = () => {};
     const battle = new Promise<null>(resolve => { reply = resolve; });
     const preparation = loadBattlePreparation({
@@ -46,7 +49,11 @@ test('统一会话等待回包，使用注入资源和本关波次、人数，�
     });
     const session = preparation.createZCBattleSession(context, { owner, battle, params: { pve: { playerCount: 2, waves: [{ pvpCardId: 91001 }] } } });
     assert.equal(calls.length, 0);
-    reply(null); await session.ready;
+    assert.deepEqual(tables, []);
+    reply(null);
+    const prepared = await session.ready;
+    assert.deepEqual(tables, [CARD_LEVEL_UP_TABLE]);
+    assert.equal(prepared.cardLevels.size, 0);
     assert.equal(calls[0][0], session.resources);
     assert.equal(calls[0][1], 'config/maps');
     assert.equal(calls[0][3], 2);

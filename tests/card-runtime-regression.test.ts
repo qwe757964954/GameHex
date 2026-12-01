@@ -16,6 +16,7 @@ import * as tableNames from '../assets/script/core/config/TableNames';
 import { scopeAssetService, type AssetService } from '../assets/script/core/asset/AssetService';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import * as requestGuard from '../assets/script/app/net/RequestGuard';
+import * as timeouts from '../assets/script/app/net/Timeouts';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -57,7 +58,7 @@ test('升级美术复用卡牌图标入口，骨骼加载失败时保留静态�
         loadDir: async () => [],
         has: async () => true,
     };
-    const { loadCardUpgradedArt } = loadRuntime<typeof import('../assets/script/app/card/CardUpgradedArt')>('CardUpgradedArt', {
+    const { loadCardUpgradedArt } = loadRuntime<typeof import('../assets/script/app/card/CardUpgradedLoader')>('CardUpgradedLoader', {
         cc: { Prefab },
         '../../core/asset/AssetService': { scopeAssetService },
         './CardLineupIcons': {
@@ -132,6 +133,7 @@ for (const existing of [false, true]) {
             } } } },
             './FormationModel': formationModel,
             '../net/RequestGuard': requestGuard,
+            '../net/Timeouts': timeouts,
         });
         service.applyFormation({ formationId: 1, heroIds: [68001], selected: true });
         if (existing) service.applyFormation({ formationId: 2, heroIds: [], selected: false });
@@ -850,6 +852,7 @@ function formationReplies() {
         } } },
         './FormationModel': formationModel,
         '../net/RequestGuard': requestGuard,
+        '../net/Timeouts': timeouts,
     });
     return { service, replies, get cancels() {
         return cancels;

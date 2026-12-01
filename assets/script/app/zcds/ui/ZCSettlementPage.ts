@@ -6,7 +6,7 @@ import { spriteFramePathOf } from '../../ArtPaths';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
-import { ZC_SETTLEMENT_STYLE } from '../model/ZCSettlementStyle';
+import { ZC_SETTLEMENT_STYLE } from './ZCSettlementStyle';
 import { ZCSettlementMvpActor } from '../view/ZCSettlementMvpActor';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';

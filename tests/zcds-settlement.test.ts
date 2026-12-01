@@ -41,6 +41,7 @@ test('战斗统计弹窗初始化绑定双页签与双虚拟列表，切页签�
         '../view/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
         './RunAwayQualityArt': { RUNAWAY_QUALITY_FRAME_NAMES: { gold: 'common_img_pzk_01', purple: 'common_img_pzk_02', green: 'common_img_pzk_03', blue: 'common_img_pzk_04' }, RUNAWAY_QUALITY_FRAME_ROOT: 'image/frame' },
+        '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
         '../../common/SpriteFrameCache': { createIconLoader: () => async () => null },
     });
@@ -101,6 +102,7 @@ test('战斗统计按单位渲染左右虚拟列表：数据刷新原位更新�
         '../view/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
         './RunAwayQualityArt': { RUNAWAY_QUALITY_FRAME_NAMES: { gold: 'common_img_pzk_01', purple: 'common_img_pzk_02', green: 'common_img_pzk_03', blue: 'common_img_pzk_04' }, RUNAWAY_QUALITY_FRAME_ROOT: 'image/frame' },
+        '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
         '../../common/SpriteFrameCache': { createIconLoader: () => async (name: string) => ({ name }) },
     });
@@ -155,6 +157,7 @@ test('敌方列跟随头像栏选中：默认席位序最小的敌方，切换�
         '../view/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
         './RunAwayQualityArt': { RUNAWAY_QUALITY_FRAME_NAMES: { gold: 'common_img_pzk_01', purple: 'common_img_pzk_02', green: 'common_img_pzk_03', blue: 'common_img_pzk_04' }, RUNAWAY_QUALITY_FRAME_ROOT: 'image/frame' },
+        '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
         '../../common/SpriteFrameCache': { createIconLoader: () => async () => null },
     });

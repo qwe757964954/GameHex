@@ -2,7 +2,7 @@ import { GAME_AUDIO, GAME_AUDIO_ROOT } from '../../ResConst';
 import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
 import type { ZCCombatEvent } from '../model/ZCGameTypes';
 import { ZCOwner } from '../model/ZCMapConfig';
-import { isZCActiveSkillCast } from '../model/ZCSkillAnnounceStyle';
+import { isZCActiveSkillCast } from '../model/ZCSkillAnnounceRules';
 
 export interface IZCBattleAudioSource {
     readonly trait: ZCAttackTrait;

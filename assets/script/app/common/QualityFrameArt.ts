@@ -10,12 +10,12 @@ export const QUALITY_FRAME_ROOT = FRAME_ART_ROOT;
 
 const QUALITY_FRAME_LEVELS = 4;
 
-export const QUALITY_FRAME_NAMES: readonly string[] = [
+export const QUALITY_FRAME_NAMES: readonly string[] = Object.freeze([
     'common_img_pzk_01',
     'common_img_pzk_02',
     'common_img_pzk_03',
     'common_img_pzk_04',
-];
+]);
 
 /** 框档（1..4）→ 资源名；越界钳到 1..4。 */
 export function qualityFrameNameOfLevel(level: number): string {

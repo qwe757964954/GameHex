@@ -45,7 +45,9 @@ test('接线：ArtPaths → Loader → PreparedResources → ZCGame → 渲染�
     const prepared = readFileSync(join(ROOT, 'assets/script/app/zcds/application/ZCGamePreparedResources.ts'), 'utf8');
     assert.match(prepared, /artifactClaimBurstFrames:\s*readonly SpriteFrame\[\]/, 'prepared 要有帧字段');
     assert.match(loader, /loadArtifactClaimBurstFrames\(scope\)/, 'prepared 装配时要真的去加载');
-    assert.match(loader, /return \{ hexGroundGlowFrames, hexPulseFrames, artifactClaimBurstFrames, decorFrames \}/, '场景表现返回具名帧字段');
+    //  具名帧字段整串列出（2026-11-27 第 60 批加了 artifactWaterFrames：神器水浪 35 帧）——
+    //  这条钉的是"不许把场景表现揉成一个匿名数组"，多一个具名字段就要在这里补上。
+    assert.match(loader, /return \{ hexGroundGlowFrames, hexPulseFrames, artifactClaimBurstFrames, artifactWaterFrames, decorFrames \}/, '场景表现返回具名帧字段');
     assert.match(loader, /artifactClaimBurstFrames: sceneEffects\.artifactClaimBurstFrames,/, 'prepared 要包含场景表现');
 
     const game = readFileSync(join(ROOT, 'assets/script/app/zcds/ZCGame.ts'), 'utf8');

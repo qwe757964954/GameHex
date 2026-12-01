@@ -298,7 +298,7 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
         './view/ZCBarracksInfoView': { ZCBarracksInfoView: class {} },
         // 结算胜负 UI 特效：`ZCGame` 结算分支按状态挑动画、再按骨架建节点。
         // 这两条用例只走借用/归还，不跑结算 ⇒ 给最小桩（映射返回空串 = 不播）。
-        './model/ZCSettlementOutcomeStyle': { zcOutcomeAnimationOf: () => '' },
+        './view/ZCSettlementOutcomeStyle': { zcOutcomeAnimationOf: () => '' },
         // 结算胜负 / 开局对战两条全屏横幅共用的组装件（2026-11-25 抽成通用件后取代 `ZCOutcomeEffectFx`）。
         // 这 4 条只走借用/归还，不跑结算与开场 ⇒ 给最小桩。
         './view/ZCUISpineBannerFx': {
@@ -307,7 +307,9 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
             isZCUISpineBannerAlive: () => false,
         },
         // `ZCGame` 结算分支按骨架折算倍速（`zcOutcomeEffectSeconds`）；开场横幅只读路径。
-        './model/ZCUISpineBannerStyle': { zcUiBannerTimeScale: () => 1 },
+        './view/ZCUISpineBannerStyle': { zcUiBannerTimeScale: () => 1 },
+        // 急冻瓜「冰山陨落」序列帧图集（2026-11-27 第 62 批）由 ZCGame 统一写入。
+        './view/ZCIceSlamFrames': { setZCIceSlamFrames: () => {} },
         // `ZCGame` 的中控订阅挂 `EventMgr.instance`（`on` / `offTarget`）。
         '../../framework/event/EventMgr': {
             EventMgr: { instance: { on: () => {}, off: () => {}, offTarget: () => {} } },

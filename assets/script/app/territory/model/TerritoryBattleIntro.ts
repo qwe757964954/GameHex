@@ -1,4 +1,4 @@
-import { easing } from 'cc';
+import { quadIn, quadOut } from '../../../core/math/Easing';
 import { sinNoise01 as coverNoise } from '../../../core/math/DeterministicNoise';
 import { clamp01Finite } from '../../../core/math/Scalar';
 
@@ -196,7 +196,7 @@ export interface ITerritoryBattleIntroTarget {
  * 用户的箭头是**左右分开**的
  * （左上那件往左、右上那些往右），整体往上推会读成"顶栏整体升天"，与要求不符。
  */
-export const TERRITORY_BATTLE_INTRO_TARGETS: readonly ITerritoryBattleIntroTarget[] = [
+export const TERRITORY_BATTLE_INTRO_TARGETS: readonly ITerritoryBattleIntroTarget[] = Object.freeze([
     { name: 'PlayerCard', dir: 'left' },
     { name: 'EntryBar', dir: 'right' },
     { name: 'ResBarLayer', dir: 'right' },
@@ -207,7 +207,7 @@ export const TERRITORY_BATTLE_INTRO_TARGETS: readonly ITerritoryBattleIntroTarge
     { name: 'BottomHud', dir: 'down' },
     { name: 'ChestBar', dir: 'right' },
     { name: 'BottomNav', dir: 'down' },
-];
+]);
 
 /** 方向 → 单位向量（y 向上为正，与 Cocos 本地坐标一致）。 */
 export function territoryBattleIntroDirVector(dir: TerritoryBattleIntroDir): { readonly x: number; readonly y: number } {
@@ -282,12 +282,12 @@ export function territoryBattleIntroOutFxAt(progress: number): ITerritoryBattleI
     const coverSpan = TERRITORY_BATTLE_INTRO_COVER_SPREAD - 1;
     const cellSpan = 1 - TERRITORY_BATTLE_INTRO_CELL_SCALE;
     return {
-        uiPush: easing.quadIn(p),
+        uiPush: quadIn(p),
         uiOpacity: p <= fadeFrom ? 1 : 1 - clamp01Finite((p - fadeFrom) / (1 - fadeFrom)),
-        cellScale: 1 - cellSpan * easing.quadOut(p),
-        cellOpacity: 1 - easing.quadIn(p),
-        coverSpread: TERRITORY_BATTLE_INTRO_COVER_SPREAD - coverSpan * easing.quadOut(p),
-        coverOpacity: easing.quadOut(p),
+        cellScale: 1 - cellSpan * quadOut(p),
+        cellOpacity: 1 - quadIn(p),
+        coverSpread: TERRITORY_BATTLE_INTRO_COVER_SPREAD - coverSpan * quadOut(p),
+        coverOpacity: quadOut(p),
         coverRelease: 0,
         done: p >= 1,
         navigate: false,
@@ -329,7 +329,7 @@ export function territoryBattleIntroInProgress(elapsed: number): number {
  */
 export function territoryBattleIntroInFxAt(progress: number): ITerritoryBattleIntroFx {
     const p = clamp01Finite(progress);
-    const eased = easing.quadIn(p);
+    const eased = quadIn(p);
     const coverSpan = TERRITORY_BATTLE_INTRO_COVER_SPREAD - 1;
     const ratio = clamp01Finite(TERRITORY_BATTLE_INTRO_NAVIGATE_RATIO);
     return {
@@ -471,7 +471,7 @@ export function territoryBattleIntroCoverAlpha(cover: ITerritoryBattleIntroCover
     if (!Number.isFinite(release) || release <= 0) return base;
     const delay = Number.isFinite(cover.delay) ? clamp01Finite(cover.delay) : 0;
     const local = delay >= 1 ? 1 : clamp01Finite((release - delay) / (1 - delay));
-    return base * (1 - easing.quadIn(local));
+    return base * (1 - quadIn(local));
 }
 
 /**

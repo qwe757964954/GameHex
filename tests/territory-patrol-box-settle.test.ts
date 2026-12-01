@@ -1,0 +1,192 @@
+/**
+ * 巡逻野怪宝箱「胜利结算」回主页那一次：开箱 + 读条。
+ *
+ * 用户口径（2026-11-30）：
+ * > 巡逻野怪的宝箱奖励胜利结算动画，回到主页播放一次、动画和固定格奖励一致；
+ * > 额外增加一个进度条读条（样式用战斗掉落宝箱的绿色进度）。
+ *
+ * 本文件只钉**链路**：战斗存档 → Model 认出「这格是 patrolChest + 赢了 + 回包有物品」
+ * → 发一条 `rewards` 输出（带 `monsterBoxSettle` 读条）。比例 / 档位的算法本身在
+ * `territory-monster-box-settle.test.ts` 里逐条钉过。页面怎么画（`TerritoryChestView`）
+ * 不在 Node 里跑。
+ */
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import {
+    bundle,
+    createFakeGateway,
+    createFakeStore,
+    createHarness,
+    createFakeLoader,
+    flush,
+    mapJson,
+    stage,
+} from './helpers/territory-presenter-fixture';
+import { readTerritoryMonsterBoxGroups, gradeByLevelIdOf } from '../assets/script/app/territory/model/TerritoryMonsterBoxConfig';
+
+/** 巡逻宝箱格（`battleId` = 宝箱组 id，`patrolLevelId` = 打哪一关）。 */
+const PATROL_CELL = 2;
+const BOX_GROUP_ID = 1001;
+const PATROL_LEVEL_ID = 60001;
+
+/** 一局巡逻宝箱：打赢 + 服务端回包里的物品。 */
+function patrolBattle(goods: { resId: number; number: number }[]) {
+    return {
+        chapterId: 1,
+        cellId: PATROL_CELL,
+        levelId: PATROL_LEVEL_ID,
+        status: 'victory' as const,
+        startedAt: Date.now() - 1000,
+        resolvedAt: Date.now(),
+        goods,
+    };
+}
+
+/** 巡逻宝箱地图 + 带奖励池的 campaign（`rewards` 直接写 `monsterBoxVictoryRwrad` 的原始行）。 */
+function patrolLoader(options: {
+    rewards?: { resId: number; number: number; pro: number }[];
+    itemBoxItemCounts?: ReadonlyMap<number, number>;
+    cellType?: 'patrolChest' | 'stage';
+} = {}) {
+    const groups = readTerritoryMonsterBoxGroups([{
+        monsterBoxId: BOX_GROUP_ID,
+        monsterBoxGrade: 1,
+        monsterBoxLevel: PATROL_LEVEL_ID,
+        monsterBoxVictoryRwrad: options.rewards ?? [
+            // 保底档 + 第二档各一条：分母 = 100 + 100 = 200。
+            { resId: 7, number: 100, pro: 10000 },
+            { resId: 7, number: 100, pro: 5000 },
+            // 低档不参与分母（只算「保底 + 第二档」）。
+            { resId: 16003, number: 3, pro: 500 },
+        ],
+    }]);
+    const cellType = options.cellType ?? 'patrolChest';
+    return createFakeLoader({
+        ...bundle,
+        mapJson: {
+            ...mapJson,
+            sites: [{
+                id: cellType === 'patrolChest' ? 'patrolChest_1' : 'stage_1',
+                type: cellType,
+                cellId: PATROL_CELL,
+                ...(cellType === 'patrolChest'
+                    ? { battleId: BOX_GROUP_ID, patrolLevelId: PATROL_LEVEL_ID }
+                    : { configId: '1001', footprint: [PATROL_CELL] }),
+            }],
+        },
+        campaign: {
+            ...bundle.campaign,
+            stages: [{ ...stage, levelId: PATROL_LEVEL_ID, mode: 'defence' }],
+            monsterBoxGroups: groups,
+            ...(options.itemBoxItemCounts ? { itemBoxItemCounts: options.itemBoxItemCounts } : {}),
+        },
+    });
+}
+
+function harnessWith(battle: ReturnType<typeof patrolBattle>, loader = patrolLoader()) {
+    return createHarness({
+        loader,
+        gateway: createFakeGateway({ fetch: {
+            ok: true,
+            state: {
+                levelChapter: 1,
+                rewardState: 0,
+                unlockCells: [PATROL_CELL],
+                passCells: [PATROL_CELL],
+            },
+        } }),
+        store: createFakeStore({ battle }),
+    });
+}
+
+test('★巡逻宝箱打赢回图：发一条带读条的 rewards 输出（只吃保底 = 50%）', async () => {
+    const h = harnessWith(patrolBattle([{ resId: 7, number: 100 }]));
+    h.presenter.start();
+    await flush();
+
+    assert.equal(h.rewards.length, 1, '★必须恰好发一次 —— 多一次就是重复弹奖励');
+    assert.equal(h.rewardOrigins[0], PATROL_CELL, '落点必须是那一格（开箱演在格子上）');
+    assert.equal(h.rewards[0].length, 1);
+    const readout = h.rewardOptions[0]?.monsterBoxSettle;
+    assert.ok(readout, '★ patrolChest + 赢了 + 回包有物品 ⇒ 必须带读条数据');
+    assert.equal(readout.percent, 50, '只吃到保底档 = 100 ÷ (100+100) = 50%');
+    assert.equal(readout.tier, 'good');
+    assert.equal(readout.label, '不错');
+    assert.equal(h.storeCalls.clearBattle, 1, '战斗存档用完必须清掉（天然只播一次）');
+});
+
+test('★巡逻宝箱：保底 + 第二档都吃到 ⇒ 100%「大奖」', async () => {
+    const h = harnessWith(patrolBattle([
+        { resId: 7, number: 100 },
+        { resId: 7, number: 100 },
+    ]));
+    h.presenter.start();
+    await flush();
+
+    const readout = h.rewardOptions[0]?.monsterBoxSettle;
+    assert.ok(readout);
+    assert.equal(readout.percent, 100);
+    assert.equal(readout.tier, 'great');
+    assert.equal(readout.label, '大奖');
+});
+
+test('★分母要乘「箱子道具条数」：itemBoxPro 里 4 行 ⇒ 100% 值 ×4', async () => {
+    // 池子给的是道具箱 10010（一箱 4 件），这一局只吃到保底那 100 箱。
+    const h = harnessWith(
+        patrolBattle([{ resId: 10010, number: 100 }]),
+        patrolLoader({
+            rewards: [
+                { resId: 10010, number: 100, pro: 10000 },
+                { resId: 10010, number: 100, pro: 5000 },
+            ],
+            itemBoxItemCounts: new Map([[10010, 4]]),
+        }),
+    );
+    h.presenter.start();
+    await flush();
+
+    const readout = h.rewardOptions[0]?.monsterBoxSettle;
+    assert.ok(readout);
+    // 分子 100×4 = 400，分母 (100+100)×4 = 800 ⇒ 50%（**没乘条数**会算成 100%）。
+    assert.equal(readout.percent, 50, '★道具箱不折成件数 ⇒ 比例整体失真');
+});
+
+test('★池子缺失：读条给 null，但奖励输出照发（不许吞奖励）', async () => {
+    const h = harnessWith(patrolBattle([{ resId: 7, number: 100 }]), patrolLoader({ rewards: [] }));
+    h.presenter.start();
+    await flush();
+
+    assert.equal(h.rewards.length, 1, '读条算不出来 ≠ 不发奖励');
+    assert.equal(h.rewardOptions[0]?.monsterBoxSettle, null,
+        '分母未知 ⇒ null（页面只播开箱、不建条），绝不能让缺失变成 0% 的红色「超级大奖」');
+});
+
+test('★普通关卡格即便回包带物品也不播读条（只认 patrolChest）', async () => {
+    const h = harnessWith(patrolBattle([{ resId: 7, number: 100 }]), patrolLoader({ cellType: 'stage' }));
+    h.presenter.start();
+    await flush();
+
+    assert.equal(h.rewards.length, 0, '★关卡格没有宝箱可开 —— 不能凭空弹一次开箱');
+});
+
+test('★回包没带物品（老协议 / 广播丢字段）：不播、不报错', async () => {
+    const h = harnessWith(patrolBattle([]));
+    h.presenter.start();
+    await flush();
+
+    assert.equal(h.rewards.length, 0);
+    assert.equal(h.storeCalls.clearBattle, 1, '战斗存档照样清掉');
+});
+
+test('gradeByLevelIdOf：按「打的是哪一关」反查奖励池，不是想当然取最低级', () => {
+    const groups = readTerritoryMonsterBoxGroups([
+        { monsterBoxId: 7, monsterBoxGrade: 1, monsterBoxLevel: 60001 },
+        { monsterBoxId: 7, monsterBoxGrade: 2, monsterBoxLevel: 60002 },
+    ]);
+    const group = groups.get(7);
+    assert.equal(gradeByLevelIdOf(group, 60002)?.grade, 2);
+    assert.equal(gradeByLevelIdOf(group, 60001)?.grade, 1);
+    assert.equal(gradeByLevelIdOf(group, 99999), null, '查不到就是 null（调用方退回最低级）');
+    assert.equal(gradeByLevelIdOf(undefined, 60001), null);
+    assert.equal(gradeByLevelIdOf(group, 0), null, '非法关卡 id 不猜');
+});

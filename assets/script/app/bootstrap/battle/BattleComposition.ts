@@ -14,7 +14,7 @@ import { reportBattleGuideSettled } from '../../guide/application/GuideEvents';
 import { GameNet } from '../../net/GameNet';
 import { resolveCmdGoodsFrames } from '../../showReward/RewardFrames';
 import { ZCGame } from '../../zcds/ZCGame';
-import type { IZCBattleRuntimeOptions, ZCBattleController } from '../../zcds/application/ZCBattleController';
+import type { IZCBattleMountedRuntime, IZCBattleRuntimeOptions, ZCBattleController } from '../../zcds/application/ZCBattleController';
 import { buildZCBattleReturnParams } from '../../zcds/application/ZCBattleEntryBuilder';
 import { ZC_BATTLE_EVENTS, type IZCBattleShowTip } from '../../zcds/application/ZCBattleEvents';
 import { createZCBattleSession } from '../../zcds/application/ZCBattlePreparation';
@@ -29,10 +29,8 @@ import { BattlePopupHost } from './BattlePopupHost';
 /** Cocos 运行期、资源服务、弹窗托管和存档适配器只在组合边界装配。 */
 export class BattleComposition extends ControllerBase {
     private readonly controller: ZCBattleController<ZCGame>;
-    /** 单局运行期装配脚本：会话只在 mount 时取用，两个工厂的签名由契约统一约束。 */
     private readonly runtimeAssembly: IZCBattleRuntimeOptions<ZCGame> = {
-        createRuntime: () => this.host.addComponent(ZCGame),
-        createRuntimeController: (view, entry, resources) => this.createRuntimeController(view, entry, resources),
+        createRuntime: (entry, resources) => this.createMountedRuntime(entry, resources),
     };
     private returnParams: ReturnType<typeof buildZCBattleReturnParams>;
     get current(): ZCGame | null { return this.controller.current; }
@@ -55,10 +53,35 @@ export class BattleComposition extends ControllerBase {
         this.own(() => AudioMgr.instance.stopMusic());
     }
 
+    private createMountedRuntime(entry: IZCGameEntry, resources: IControllerResources): IZCBattleMountedRuntime<ZCGame> {
+        const view = this.host.addComponent(ZCGame);
+        try {
+            const controller = this.createRuntimeController(view, entry, resources);
+            return {
+                runtime: view,
+                start: (gameEntry, scopedResources) => controller.start(gameEntry, scopedResources),
+                dispose() {
+                    try {
+                        controller.dispose();
+                    } finally {
+                        view.dispose();
+                    }
+                },
+            };
+        } catch (error) {
+            try {
+                view.dispose();
+            } catch (cleanupError) {
+                console.error('[BattleComposition] 装配失败后的视图清理失败', cleanupError);
+            }
+            throw error;
+        }
+    }
+
     private createRuntimeController(view: ZCGame, entry: IZCGameEntry, resources: IControllerResources): ZCBattleRuntimeController {
         BattleResultService.ensureListening();
         this.returnParams = buildZCBattleReturnParams(entry);
-        const popups = this.createPopupHost(view, resources);
+        const popups = this.createPopupHost(resources);
         const settlement = this.createSettlementController(view, entry, resources, popups);
         try {
             const runtime = new ZCBattleRuntimeController(this.context, view, settlement,
@@ -79,9 +102,8 @@ export class BattleComposition extends ControllerBase {
         }
     }
 
-    private createPopupHost(view: ZCGame, resources: IControllerResources): BattlePopupHost {
+    private createPopupHost(resources: IControllerResources): BattlePopupHost {
         const popups = new BattlePopupHost(
-            view,
             victory => playBattleOutcomeAudio(resources, victory),
             error => console.warn('[BattleComposition] 弹窗流程失败', error),
         );

@@ -10,7 +10,7 @@
  */
 
 /** FGUI `红点类型` 控制器的页序 —— **下标即类型号，别改顺序**（改了就与老端素材/行为错位）。 */
-export const RED_DOT_TYPE_PAGES: readonly string[] = ['普通红点', '数字红点', '新红点'];
+export const RED_DOT_TYPE_PAGES: readonly string[] = Object.freeze(['普通红点', '数字红点', '新红点']);
 
 /** 红点类型 = FGUI `红点类型` 控制器的页下标。 */
 export type RedDotType = 0 | 1 | 2;

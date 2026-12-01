@@ -43,6 +43,12 @@ function loadPopup<T>(name: string, modules: Record<string, unknown>) {
                 // 装备升级 / 强化的成功反馈（2026-11-26）：通用音效 + 屏正中字特效
                 '/audio/AudioMgr': { AudioMgr: { instance: { playSound: () => Promise.resolve(true) } } },
                 '/ResConst': { GAME_AUDIO: { upgradeSuccess: 'upgradeSuccess' } },
+                '/RoleTheme': {
+                    ROLE_THEME_COLORS: {
+                        white: {}, equipCream: {}, equipInk: {}, equipChipPart: {}, equipChipGreen: {}, equipChipGray: {},
+                    },
+                    ROLE_EQUIP_QUALITY_COLORS: {},
+                },
                 '/common/UiUpgradeFx': {
                     UiUpgradeFx: class {
                         load(): void { }

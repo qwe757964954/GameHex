@@ -2,6 +2,10 @@
 
 生成工具：内置 image_gen；透明 PNG；2026-11-09。
 
+> 2026-11-30：旧面板 `damage_stats_panel.png`（1254×1254，2.2 MB）与 `damage_stats_icon.png` 已被
+> `damage_stats_panel_v2.png` 取代，两张旧图随过期资源清理删除。下面的提示词仅作历史留档，
+> 现行面板见 `image/gameui/damage_stats_panel_v2.png`。
+
 - 面板：`assets/bundles/battle/image/gameui/damage_stats_panel.png`，四边九宫格各 64 px。
 - 图标：`assets/bundles/battle/image/gameui/damage_stats_icon.png`，面板标题旁使用。
 - 阵营圆点：原有白图加 `CircleAvatar` 组件，复用 `shaders/circle-avatar`，不新增 Shader。

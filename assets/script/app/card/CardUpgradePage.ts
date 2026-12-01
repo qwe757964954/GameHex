@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Label, Node, Prefab, Sprite, SpriteFrame, Widget } from 'cc';
+import { _decorator, Button, Color, Label, Node, Prefab, Sprite, SpriteFrame, UIOpacity, UITransform, Widget } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
@@ -14,6 +14,11 @@ import { FW } from '../../framework/FW';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { cardCampName, cardClassName, resolveCardCamp, resolveCardClass } from './CardLineupTypes';
 import { milestoneAnchorIndex } from './CardDetailPresenter';
+import {
+    statShineLayersOf,
+    statShineSecondsOf,
+    statShineVisualOf,
+} from './CardStatShine';
 import type {
     CardDetailMilestone,
     CardDetailPresentation,
@@ -46,6 +51,30 @@ const HERO_PREVIEW_HEIGHT = 318;
 
 /** 同一拍解开多个技能时，「已解锁」提示之间的间隔（秒），别叠成一条。 */
 const SKILL_UNLOCK_TIP_GAP = 0.34;
+
+/**
+ * 属性条刷光的贴图（与「升级成功」页同一对：`shine` = 横向中间亮两端透明的白色光带，
+ * `glow` = 径向柔光）。两张都在 `main-pages` 包，本页同包 ⇒ 走页面自带的 `assets` 即可。
+ */
+const STAT_SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
+const STAT_SHINE_GLOW_PATH = 'image/showReward/sr_glow/spriteFrame';
+
+/** 光带越出属性条两端的余量（照 `CardUpgradedPage` 的口径）。 */
+const STAT_SHINE_BLEED = 16;
+
+/** 一条属性条刷光带：一个父节点带三层同轴子 Sprite（位移写在父节点上，三层不可能不同步）。 */
+interface IStatShineLayer {
+    readonly sprite: Sprite;
+    readonly opacity: UIOpacity;
+    readonly alpha: number;
+}
+
+interface IStatShineStreak {
+    readonly node: Node;
+    /** 从「完全在左边界外」扫到「完全在右边界外」的总位移。 */
+    readonly travel: number;
+    readonly layers: readonly IStatShineLayer[];
+}
 
 /** 六维属性的写入器：key → (valueLabel, gainLabel) 的页面字段名。 */
 type StatKey = 'hp' | 'attack' | 'buildHp' | 'spawn' | 'range' | 'speed';
@@ -235,6 +264,14 @@ export class CardUpgradePage extends PopupBase {
     /** 描述栏当前落点与卡牌身份，用来判断「要不要重新滚」，避免刷新时把阅读位置顶掉。 */
     private renderedCardId = '';
     get guideCardId(): string { return this.hasRenderedStatus ? this.renderedCardId : ''; }
+
+    /**
+     * 当前这张卡在 `pvpCard` 里的名字。
+     *
+     * 材料位优先读 `cardLevelUp.name`（表里按 pvpCard 对齐过的名字）；转表产物**有可能没有这一列**
+     * （2026-11-26 那版 `cardLevelUp` 就丢了 `name`），那时退回这个 —— 再退回通用文案「卡牌」。
+     */
+    private renderedCardName = '';
     private milestoneKey = '';
 
     /**
@@ -261,6 +298,16 @@ export class CardUpgradePage extends PopupBase {
     /** 六维属性 Label 的映射缓存，避免 renderDetail 时高频分配 Map 垃圾。 */
     private statValuesMap!: ReadonlyMap<StatKey, Label>;
     private statGainsMap!: ReadonlyMap<StatKey, Label>;
+
+    // ---- 属性条刷光（2026-11-30）----
+    /** 六条属性条各自那束光（按六维顺序：血量 / 攻击 / 建筑血量 / 生产 / 射程 / 移速）。 */
+    private readonly statShines: IStatShineStreak[] = [];
+    private statShineFrames: { readonly shine: SpriteFrame; readonly glow: SpriteFrame | null } | null = null;
+    /** 上一帧的「卡 + 等级」：只有它变了才重扫，避免每帧刷新都把刷光重放一遍。 */
+    private statShineKey = '';
+    private statShinePlaying = false;
+    private statShineStartedAt = 0;
+    private statShineElapsed = 0;
 
     protected onInit(): void {
         this.statValuesMap = new Map<StatKey, Label>([
@@ -314,6 +361,8 @@ export class CardUpgradePage extends PopupBase {
         this.heroSprite.spriteFrame = null;
         this.qualitySprite.spriteFrame = null;
         this.tagClassSprite.spriteFrame = null;
+        this.resetStatShine();
+        void this.prepareStatShine();
     }
 
     private readonly onSkillClick = (): void => {
@@ -361,6 +410,8 @@ export class CardUpgradePage extends PopupBase {
         this.previousButton.interactable = navigating;
         this.nextButton.interactable = navigating;
         this.renderDetail(data.detail);
+        // 「同一次升级」才重扫：卡或等级一变就是新的一档属性，扫光当作「这排数字刚换了」的提示。
+        this.startStatShine(`${data.cardId}:${data.level}`);
         if (data.status) {
             this.renderStatus(data.status, data.phase);
             const { card, exp } = data.materials;
@@ -400,6 +451,7 @@ export class CardUpgradePage extends PopupBase {
     private renderHeader(data: ICardUpgradeViewState): void {
         const card = data.data.card;
         this.nameLabel.string = card?.name ?? data.cardId;
+        this.renderedCardName = card?.name ?? '';
         if (card) {
             const lineup = data.lineup;
             const camp = lineup ? resolveCardCamp(card, lineup) : null;
@@ -463,6 +515,150 @@ export class CardUpgradePage extends PopupBase {
     }
 
     // 详情区：六维、技能链、里程碑。
+
+    // ============================================================
+    // 属性条刷光（2026-11-30）
+    // ============================================================
+    //
+    // 样式与节奏全部来自「升级成功」页那套（`SLOT_BEAM_LAYERS` + `shineSweepAt` / `shineOpacityAt`），
+    // 本页只多做一件事：**六条错峰**，一条条往下点亮，不是整块面板亮一下。
+
+    /** 关窗 / 重开时把上一轮的光带拆掉（贴图随资源作用域释放，留着就是「帧已销毁」的僵尸）。 */
+    private resetStatShine(): void {
+        for (const streak of this.statShines) {
+            if (streak.node.isValid) streak.node.destroy();
+        }
+        this.statShines.length = 0;
+        this.statShineFrames = null;
+        this.statShineKey = '';
+        this.statShinePlaying = false;
+        this.statShineElapsed = 0;
+    }
+
+    /**
+     * 拿两张刷光贴图（`glow` 拿不到就退回纯白带：渐变降级成单色，但刷光本身不能消失）。
+     *
+     * 贴图到位之后要**补一次**：首帧 `render` 早于图片加载完，光带那时还建不出来。
+     */
+    private async prepareStatShine(): Promise<void> {
+        const scope = this.resourceScope;
+        try {
+            const shine = await this.assets.load(STAT_SHINE_FRAME_PATH, SpriteFrame);
+            const glow = await this.assets.load(STAT_SHINE_GLOW_PATH, SpriteFrame).catch(() => null);
+            if (scope.disposed || !this.alive) return;
+            this.statShineFrames = { shine, glow };
+            this.ensureStatShines();
+            if (this.statShineKey) this.beginStatShine();
+        } catch (error) {
+            if (!scope.disposed) console.warn('[CardUpgradePage] 属性条刷光贴图加载失败，跳过刷光', error);
+        }
+    }
+
+    /** 六条属性条各建一束光（幂等；贴图没到就什么都不建）。 */
+    private ensureStatShines(): void {
+        const frames = this.statShineFrames;
+        if (!frames || this.statShines.length > 0) return;
+        for (const label of this.statValuesMap.values()) {
+            const streak = this.createStatShine(label?.node?.parent, frames);
+            if (streak) this.statShines.push(streak);
+        }
+    }
+
+    /**
+     * 在一条属性条里建一条光带。
+     *
+     * 插在**行节点内部的下标 0**：属性行的底图就是行节点自己的 `cc.Sprite`，子节点天然画在它上面；
+     * 插 0 位 ⇒ 压在底色上、又被数值文字盖住（刷光是「扫过」，糊住数字就没意义了）。
+     */
+    private createStatShine(
+        row: Node | null,
+        frames: { readonly shine: SpriteFrame; readonly glow: SpriteFrame | null },
+    ): IStatShineStreak | null {
+        const transform = row?.getComponent(UITransform);
+        if (!row || !row.isValid || !transform) return null;
+        const specs = statShineLayersOf(transform.width, transform.height);
+        try {
+            const node = new Node('StatShine');
+            node.layer = row.layer;
+            node.addComponent(UITransform);
+            const layers: IStatShineLayer[] = [];
+            for (const spec of specs) {
+                const frame = spec.frame === 'glow' ? (frames.glow ?? frames.shine) : frames.shine;
+                if (!frame || !frame.isValid) continue;
+                const layerNode = new Node(spec.frame);
+                layerNode.layer = row.layer;
+                const layerTransform = layerNode.addComponent(UITransform);
+                const sprite = layerNode.addComponent(Sprite);
+                sprite.spriteFrame = frame;
+                // CUSTOM：TRIMMED 会跟着帧自带的裁剪尺寸走，光带宽度就不可控了。
+                sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+                sprite.type = Sprite.Type.SIMPLE;
+                layerTransform.setContentSize(spec.width, spec.height === 'area' ? transform.height : spec.height);
+                sprite.color = new Color(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));
+                const opacity = layerNode.addComponent(UIOpacity);
+                opacity.opacity = 0;
+                layerNode.setParent(node);
+                layerNode.setPosition(0, 0, 0);
+                layers.push({ sprite, opacity, alpha: spec.alpha });
+            }
+            if (layers.length === 0) {
+                node.destroy();
+                return null;
+            }
+            row.insertChild(node, 0);
+            node.setPosition(0, 0, 0);
+            // 行程按**最宽那层**算：窄层要跟着宽层一起进出，否则两端会看到内层先出现。
+            const widest = specs.reduce((widestWidth, spec) => Math.max(widestWidth, spec.width), 0);
+            return { node, travel: transform.width + widest + STAT_SHINE_BLEED * 2, layers };
+        } catch (error) {
+            console.warn('[CardUpgradePage] 属性条刷光创建失败，跳过刷光', error);
+            return null;
+        }
+    }
+
+    /** 换卡 / 换档才起手（同一个 key 期间不动，避免每次状态刷新都重放）。 */
+    private startStatShine(key: string): void {
+        if (key === this.statShineKey) return;
+        this.statShineKey = key;
+        this.beginStatShine();
+    }
+
+    private beginStatShine(): void {
+        this.ensureStatShines();
+        if (this.statShines.length === 0) return;
+        this.statShineStartedAt = performance.now();
+        this.statShineElapsed = 0;
+        this.statShinePlaying = true;
+        this.applyStatShine();
+    }
+
+    /** 按当前时钟写六条光带（幂等）；返回是否已全部扫完。 */
+    private applyStatShine(): boolean {
+        let done = true;
+        for (let index = 0; index < this.statShines.length; index++) {
+            const streak = this.statShines[index];
+            if (!streak.node.isValid) continue;
+            const visual = statShineVisualOf(this.statShineElapsed, index);
+            if (!visual.done) done = false;
+            streak.node.setPosition(-streak.travel / 2 + streak.travel * visual.sweep, 0, 0);
+            for (const layer of streak.layers) {
+                if (!layer.sprite.isValid || !layer.opacity.isValid) continue;
+                const byte = Math.round(255 * visual.opacity);
+                if (layer.opacity.opacity !== byte) layer.opacity.opacity = byte;
+            }
+        }
+        return done;
+    }
+
+    /** 刷光只在演出的那 0.9 秒里跑；跑完就停更（不在常态 update 里做算术）。 */
+    protected update(): void {
+        if (!this.statShinePlaying) return;
+        this.statShineElapsed = (performance.now() - this.statShineStartedAt) / 1000;
+        this.applyStatShine();
+        if (this.statShineElapsed >= statShineSecondsOf(this.statShines.length)) {
+            this.statShinePlaying = false;
+        }
+    }
 
     private renderDetail(detail: CardDetailPresentation | null): void {
         if (!detail) {
@@ -612,8 +808,9 @@ export class CardUpgradePage extends PopupBase {
         if (cardRow) {
             this.matCardCountLabel.string = `${cardRow.owned}${texts.progressSeparator}${cardRow.need}`;
             this.matCardCountLabel.color = cardRow.enough ? this.enoughColor : this.lackColor;
-            // 卡牌名读 `cardLevelUp.name`（表里已按 pvpCard 对齐）；老表没名字时退回通用文案。
-            this.matCardItemLabel.string = cardRow.name || texts.upgradeCardRow;
+            // 卡牌名读 `cardLevelUp.name`（表里已按 pvpCard 对齐）；转表产物没这一列时退回当前卡名，
+            // 最后才是通用文案 —— 直接写通用文案会让每一张卡的材料位都叫「卡牌」。
+            this.matCardItemLabel.string = cardRow.name || this.renderedCardName || texts.upgradeCardRow;
         } else {
             this.matCardCountLabel.string = `${texts.progressSeparator}${texts.progressSeparator}`;
             this.matCardCountLabel.color = this.idleColor;

@@ -6,7 +6,7 @@
  * 与翻格同时发生时以翻格优先，避免两层淡入糊在一起。
  */
 
-import { easing } from 'cc';
+import { cubicOut } from '../../../core/math/Easing';
 import { territoryHexStaggerDelays, type IHexStaggerCell } from './TerritoryHexStagger';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
@@ -29,7 +29,7 @@ export interface ITerritoryHexSpawnTiming {
 }
 
 /** 普通档：新地块生成（云散开 / 解锁一片）。单一配置真源。 */
-export const TERRITORY_HEX_SPAWN_TIMING: ITerritoryHexSpawnTiming = {
+export const TERRITORY_HEX_SPAWN_TIMING: ITerritoryHexSpawnTiming = Object.freeze({
     seconds: 0.4,
     fromScale: 0.55,
     opacityPortion: 0.7,
@@ -37,7 +37,7 @@ export const TERRITORY_HEX_SPAWN_TIMING: ITerritoryHexSpawnTiming = {
     staggerMax: 0.3,
     peakScale: 1,
     peakPortion: 1,
-};
+});
 
 /** 单格生成时长（秒）。 */
 export const TERRITORY_HEX_SPAWN_SECONDS = TERRITORY_HEX_SPAWN_TIMING.seconds;
@@ -76,7 +76,7 @@ export const TERRITORY_HEX_SPAWN_OPACITY_PORTION = TERRITORY_HEX_SPAWN_TIMING.op
  * | 错峰上限 | 0.3s | 0.62s | 一屏十几格也让它真的排完，"同时一坨"就又没有节奏了 |
  * | 透明度铺满 | 70% | 50% | 先亮起来、再长大 —— 亮的那一下正好压在过冲上 |
  */
-export const TERRITORY_HEX_SPAWN_VICTORY_TIMING: ITerritoryHexSpawnTiming = {
+export const TERRITORY_HEX_SPAWN_VICTORY_TIMING: ITerritoryHexSpawnTiming = Object.freeze({
     seconds: 0.62,
     fromScale: 0.28,
     opacityPortion: 0.5,
@@ -84,7 +84,7 @@ export const TERRITORY_HEX_SPAWN_VICTORY_TIMING: ITerritoryHexSpawnTiming = {
     staggerMax: 0.62,
     peakScale: 1.14,
     peakPortion: 0.72,
-};
+});
 
 /** 见 {@link TERRITORY_HEX_SPAWN_VICTORY_TIMING}：普通 0.4 ⇒ 胜利 0.62。 */
 export const TERRITORY_HEX_SPAWN_VICTORY_SECONDS = TERRITORY_HEX_SPAWN_VICTORY_TIMING.seconds;
@@ -122,23 +122,23 @@ export function territoryHexSpawnFrame(
     }
     if (seconds >= timing.seconds) return { scale: 1, opacity: 1 };
     const t = seconds / timing.seconds;
-    const fade = easing.cubicOut(clamp01(t / timing.opacityPortion));
+    const fade = cubicOut(clamp01(t / timing.opacityPortion));
     const peakPortion = timing.peakScale > 1 ? clamp01(timing.peakPortion) : 1;
     // 没有过冲（普通档）：一条缓出长到底，`peakPortion = 1` 直接走最后那支。
     if (peakPortion >= 1) {
         return {
-            scale: timing.fromScale + (1 - timing.fromScale) * easing.cubicOut(t),
+            scale: timing.fromScale + (1 - timing.fromScale) * cubicOut(t),
             opacity: fade,
         };
     }
     // 过冲（胜利档）：前段长到 `peakScale`，后段收回到 1 —— 两头都是精确值，中间不会跳。
     if (t < peakPortion) {
         return {
-            scale: timing.fromScale + (timing.peakScale - timing.fromScale) * easing.cubicOut(t / peakPortion),
+            scale: timing.fromScale + (timing.peakScale - timing.fromScale) * cubicOut(t / peakPortion),
             opacity: fade,
         };
     }
-    const settle = easing.cubicOut((t - peakPortion) / (1 - peakPortion));
+    const settle = cubicOut((t - peakPortion) / (1 - peakPortion));
     return {
         scale: timing.peakScale + (1 - timing.peakScale) * settle,
         opacity: fade,

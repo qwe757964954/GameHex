@@ -13,15 +13,7 @@ export const ZC_EFFECT_TUNING = {
     fanSweepSeconds: 19 / 24,        // 19 帧 @ 24fps（机甲菇_武器绞杀，全透明帧已剔除）
     meteorSlamSeconds: 33 / 24,      // 33 帧 @ 24fps（运动霸_砸落技能，无全透明帧）
     /**
-     * 通用治疗特效（Spine `eff_cost_01` / 动画 `eff_buff_heal`）的 clip 时长 = 1.0s。
-     *
-     * 这个数**是从二进制里读出来的，不是估的**：该 `.skel` 是 Spine 3.8 二进制、
-     * 浮点大端、时间轴是**绝对时间**（不是增量）。可解析段里 12 条 slot 颜色时间轴的
-     * 末帧分别是 0.5 / 0.6667 / 0.7333 / 0.8 / 0.8333 / **1.0000**，最长为 1.0000 且出现 8 次
-     * ⇒ clip 时长 1.0s。改动素材（换 skel）必须重读，别沿用这个数。
-     *
-     * 🔴 不会报错的两个坑：事件寿命 < clip ⇒ 播一半被摘；寿命 > clip 且 `loop = false`
-     * ⇒ 停在末帧。所以这条必须与素材同步。
+     * 通用治疗特效的骨骼动画片段时长（1.0 秒），需与骨骼二进制数据内最长槽位时间轴保持严格一致，否则会导致提前截断或首尾停帧。
      */
     healAuraSeconds: 1.0,
     singleStrikeSeconds: 8 / 12,     // 8 帧 @ 12fps
@@ -49,7 +41,7 @@ export const ZC_EFFECT_SCALE = {
     burstPrefabScreenWidth: 282,
     /** 射线集束 prefab 基准半长（逻辑 px，对应可见宽 575 屏上 px） */
     rayBeamReferenceHalfLength: 374,
-    /** 技能范围白环 prefab 在 scale 1 时的**横向**半径（屏上 px）；纵向 = 横向 × 0.8361 */
+    /** 技能范围白环在基础倍率下的横向屏幕像素半径（纵向按透视比 0.8361 等比缩放）。 */
     rangeRingReferenceRadius: 256,
     beamMinLength: 6,                // 视图 px，防止贴脸缩成 0 不可见
     summonAuraCoverScale: 1.99,

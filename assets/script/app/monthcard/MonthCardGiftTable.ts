@@ -83,15 +83,15 @@ export const MONTH_CARD_TYPE_WELFARE = 1;
 export const MONTH_CARD_TYPE_PREMIUM = 2;
 
 /** 整块上移像素。 */
-export const MONTHCARD_LAYOUT_DY: Readonly<Record<number, number>> = {
+export const MONTHCARD_LAYOUT_DY: Readonly<Record<number, number>> = Object.freeze({
     1: -28,
     2: -5,
-};
+});
 
 /** 已购买角标额外上移像素。 */
-export const MONTHCARD_BOUGHT_TAG_DY: Readonly<Record<number, number>> = {
+export const MONTHCARD_BOUGHT_TAG_DY: Readonly<Record<number, number>> = Object.freeze({
     1: -2,
-};
+});
 
 /**
  * 已导入的货币图标名（预加载清单，顺序 = 银币 / 晶石 / 体力 / 金币 / 经验）。
@@ -99,13 +99,13 @@ export const MONTHCARD_BOUGHT_TAG_DY: Readonly<Record<number, number>> = {
  * ⚠️ 值从 `common/ResTypes.FALLBACK_RES_ICON_ART` 取 —— 那是全工程货币图标的唯一出口
  * （真源 `roleProperty.json` 的 `icon` 列）。原先这里是 5 个字面量手抄，改一个货币要动多处。
  */
-export const MONTHCARD_IMPORTED_CURRENCY_ART: readonly string[] = [
+export const MONTHCARD_IMPORTED_CURRENCY_ART: readonly string[] = Object.freeze([
     FALLBACK_RES_ICON_ART.gold,
     FALLBACK_RES_ICON_ART.gem,
     FALLBACK_RES_ICON_ART.end,
     FALLBACK_RES_ICON_ART.coin,
     FALLBACK_RES_ICON_ART.exp,
-];
+]);
 
 const MONTH_CARD_ACT_TYPE = 1002;
 const MONTH_CARD_ACT_TYPE_2 = 1006;

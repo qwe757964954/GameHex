@@ -33,7 +33,7 @@ export interface IMainHudIntroPlanItem {
     readonly scaleFrom: number;
 }
 
-export const MAIN_HUD_INTRO_PLAN: readonly IMainHudIntroPlanItem[] = [
+export const MAIN_HUD_INTRO_PLAN: readonly IMainHudIntroPlanItem[] = Object.freeze([
     // 左右两列活动入口：从下方浮起。
     { name: 'EntranceLayer', delay: 0.06, seconds: 0.32, offsetY: -18, scaleFrom: 1 },
     // 顶栏：从上方落下（与底栏方向相反，两条 HUD 一起「夹住」屏幕）。
@@ -47,7 +47,7 @@ export const MAIN_HUD_INTRO_PLAN: readonly IMainHudIntroPlanItem[] = [
     // 宝箱栏：默认是收起的（`active=false`），播放时会被跳过；留着是为了
     // 「展开状态下回到地图」也能跟着进场。
     { name: 'ChestBar', delay: 0.26, seconds: 0.30, offsetY: -24, scaleFrom: 1 },
-];
+]);
 
 /**
  * 单个模块的入场进度 0~1；按「减 delay 再除自身时长」算，各模块同帧推进、不同时刻收尾。

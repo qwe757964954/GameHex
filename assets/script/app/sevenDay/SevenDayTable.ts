@@ -116,12 +116,12 @@ export const SEVEN_DAY_TARGET_FIGHT = 8;
 export const SEVEN_DAY_TASK_TYPE = 2;
 
 /** 服务器状态为空时的快照（没连服 / 刚进游戏）。 */
-export const EMPTY_SEVEN_DAY_STATE: ISevenDayServerState = {
+export const EMPTY_SEVEN_DAY_STATE: ISevenDayServerState = Object.freeze({
     point: 0,
     takenBoxIds: [],
     tasks: new Map(),
     shops: new Map(),
-};
+});
 
 // ============================================================
 // 表行解析

@@ -25,7 +25,7 @@ const BUILDINGS = 'assets/resources/image/buildings/auto-atlas.pac.meta';
 const KNOWN_BAD_LIMIT: string[] = [];
 
 /** 2026-11-05 实测快照：单图尺寸超出所在图集容量（大背景，非图集碎图）。
- * 2026-11-05 晚：`matching/bg_main`（720×1610）与 `bigmap/bigMapBG`（2048×2048）已移出图集覆盖范围
+ * 2026-11-05 晚：`image/bg_match`（720×1610）与 `bigmap/bigMapBG`（2048×2048）已移出图集覆盖范围
  * （前者进 `resources/image` 根，后者进 bigmap bundle 的 image 根目录），本基线回到空集 —— 再出现即新增，要红。 */
 const KNOWN_OVERSIZED_SINGLE: string[] = [];
 
@@ -86,12 +86,21 @@ test('C5 容量字段非法时也必须判不通过（0 值不能被当成「不
     assert.ok(report.reasons.some((reason) => reason.includes('容量字段非法')));
 });
 
-test('C6 battle/gameui 扩容覆盖伤害统计面板，回退 1024 必须报超尺寸', () => {
+/**
+ * 2026-11-30 删除旧 `damage_stats_panel.png`（2.2 MB，已被 panel_v2 取代）后，
+ * gameui 目录剩 57 张、951,506 像素。2048 容量保留（57 张仍有打包余量），
+ * 回退 768 必须判超容量 —— 1024 已能装下当前内容，不能再拿它当“必红”护栏。
+ */
+test('C6 battle/gameui 容量覆盖当前 HUD 图：回退 768 必须报超容量', () => {
     const meta = 'assets/bundles/battle/image/gameui/auto-atlas.pac.meta';
     const report = atlasReport(meta);
     assert.ok(report.files > 0);
     assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
-    assert.equal(atlasReport(meta, { maxWidth: 1024, maxHeight: 1024 }).oversizedSingle, true);
+    assert.ok(report.pixels <= report.capacity,
+        `像素总量 ${report.pixels} 超出单页容量 ${report.capacity}`);
+    const rollback = atlasReport(meta, { maxWidth: 768, maxHeight: 768 });
+    assert.equal(rollback.ok, false);
+    assert.equal(rollback.overCapacity, true);
 });
 
 /**
@@ -103,7 +112,8 @@ test('C6 battle/gameui 扩容覆盖伤害统计面板，回退 1024 必须报超
  *
  * 2026-11-19 实测：r1479 加 MVP 卡六张图后 1,243,300 像素 > 1,048,576（超 18.6%），
  * 已把全屏底板 `bg_01` 移出该目录（671×811 = 544,181，占 43.8%）→ 剩 699,119。
- * 再加图前先看这条；大图请移出目录，不要靠扩容 —— 2048² 只为装 0.7M 像素，白占 12MB 显存。
+ * 2026-11-30 删除 5 张旧结算图后剩 503,196，仍要求单页装得下；
+ * 再加图前先看这条；大图请移出目录，不要靠扩容 —— 2048² 只为装 0.5M 像素，白占 12MB 显存。
  */
 const SETTLEMENT_ATLAS = 'assets/bundles/battle/image/settlement/auto-atlas.pac.meta';
 
@@ -115,7 +125,7 @@ test('C7 settlement 图集必须单页装得下：该目录原图不进包，分
         + '不要靠扩容 —— 该目录三条 remove*InBundle 会把原图剔出包，分页就会在 Batcher2D 提交坏帧');
     assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
     assert.equal(report.ok, true, report.reasons.join('；'));
-    // 护栏自检（与 C3 同口径）：容量压到 800² 必须立刻判不通过，否则这条是摆设。
-    assert.equal(atlasReport(SETTLEMENT_ATLAS, { maxWidth: 800, maxHeight: 800 }).ok, false,
+    // 护栏自检（与 C3 同口径）：容量压到 512² 必须立刻判不通过，否则这条是摆设。
+    assert.equal(atlasReport(SETTLEMENT_ATLAS, { maxWidth: 512, maxHeight: 512 }).ok, false,
         '容量不足时报告必须不通过');
 });

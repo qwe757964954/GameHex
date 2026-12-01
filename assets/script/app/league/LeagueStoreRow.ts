@@ -3,24 +3,12 @@
  * 点击由行脚本绑定，虚拟列表复用时读取当前数据。
  */
 
-import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
-import { LEAGUE_TINT } from './LeagueArt';
+import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { LEAGUE_THEME_COLORS } from './LeagueTheme';
 import type { ILeagueStoreRowView } from './LeagueTable';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 
 const { ccclass, property } = _decorator;
-
-/**
- * 置灰时 `cc.Sprite.color` 的灰度（FGUI `grayed` 滤镜的近似：压暗 + 去饱和）。
- *
- * 必须建成 `cc.Color`：`sprite.color` 的 setter 走 `Color.set()`，塞普通对象
- * `{r,g,b,a}` 在**运行期**能跑通、但 TS 里是错的（`Color` 还带方法）⇒ 编译器直接报
- * `Type '{readonly r: …}' is not assignable to type 'Readonly<Color>'`。
- * 模块级 `const` 只建一次，别放进 `render()`（每帧渲染都要用，别在热路径 new 对象）。
- */
-const GRAY_TINT = new Color(...LEAGUE_TINT.GRAY);
-/** 正常态（不染色）。 */
-const NORMAL_TINT = new Color(...LEAGUE_TINT.NORMAL);
 
 @ccclass('LeagueStoreRow')
 export class LeagueStoreRow extends Component {
@@ -107,7 +95,7 @@ export class LeagueStoreRow extends Component {
         // 「卖完 ⇒ 提示已售罄 / 钱不够 ⇒ 提示不足 / 都 OK ⇒ 发包」（见类头）。
         // 本端若在这里 `interactable = false`，那两条提示就永远出不来（表现成「点了没反应」，
         // 比老端少了反馈）。⇒ 只染灰，点击交给宿主 `onBuy` 分三支。
-        if (this.buttonSprite) this.buttonSprite.color = view.canBuy ? NORMAL_TINT : GRAY_TINT;
+        if (this.buttonSprite) this.buttonSprite.color = view.canBuy ? LEAGUE_THEME_COLORS.normal : LEAGUE_THEME_COLORS.gray;
 
         // 红点恒关（老端那两行是注释掉的，见类头）
         this.redDot.active = false;

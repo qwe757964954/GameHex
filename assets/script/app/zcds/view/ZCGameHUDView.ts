@@ -1,5 +1,5 @@
 import type { IZCBattleRenderModel } from '../application/ZCBattleRuntimeContract';
-import { _decorator, Button, Color, Component, EventMouse, EventTouch, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
+import { _decorator, Button, Color, Component, EventMouse, EventTouch, game, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UITransform, Vec3, view } from 'cc';
 import type { Prefab } from 'cc';
 import { tween, type Tween } from 'cc';
 import { Widget } from 'cc';
@@ -22,19 +22,24 @@ import {
     isZCUISpineBannerAlive,
     type IZCUISpineBannerNode,
 } from './ZCUISpineBannerFx';
-import { zcUiBannerClipSecondsOf } from '../model/ZCUISpineBannerStyle';
+import { zcUiBannerClipSecondsOf } from './ZCUISpineBannerStyle';
 import {
     ZC_BATTLE_START_ANIMATION,
     ZC_BATTLE_START_CENTER_OFFSET_Y,
     ZC_BATTLE_START_FALLBACK_SECONDS,
-} from '../model/ZCBattleStartStyle';
+} from './ZCBattleStartStyle';
 import {
     ZC_BOSS_WARNING_ANIMATION,
     ZC_BOSS_WARNING_CENTER_OFFSET_Y,
     ZC_BOSS_WARNING_FALLBACK_SECONDS,
     zcShouldPlayBossWarning,
-} from '../model/ZCBossWarningStyle';
+} from './ZCBossWarningStyle';
 import type { ZCDefenceWaveProgress } from '../model/ZCGameModel';
+import {
+    zcArtifactWaterFrame,
+    zcArtifactWaterScale,
+} from '../model/ZCArtifactWaterFx';
+import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 const { ccclass, property } = _decorator;
 /**
@@ -57,17 +62,17 @@ export const ZC_GOLD_DENY_LIFT_PIXELS = 2;
 /** 弹跳峰值倍率；第二拍按 0.8 收，读起来才是「跳了两下」而不是一次长吸气。*/
 export const ZC_GOLD_DENY_POP_SCALE = 1.35;
 /** 图标两拍弹跳的总时长（秒）。*/
-export const ZC_GOLD_DENY_BOUNCE_SECONDS = 0.36;
+const ZC_GOLD_DENY_BOUNCE_SECONDS = 0.36;
 /** 数字闪红的翻转次数；必须是偶数 —— 收尾那一下才能落回原色，不留一块红字在屏幕上。*/
-export const ZC_GOLD_DENY_FLASH_STEPS = 6;
+const ZC_GOLD_DENY_FLASH_STEPS = 6;
 /** 每次翻转的间隔（秒）；`STEPS × STEP` 应与弹跳时长同量级，两段表现才是一条整体。*/
-export const ZC_GOLD_DENY_FLASH_STEP_SECONDS = 0.06;
+const ZC_GOLD_DENY_FLASH_STEP_SECONDS = 0.06;
 
 /**
  * 闪红用的红。与地块价格的 `ZCHexView.INSUFFICIENT_GOLD_COLOR` 同色：
  * 同一件「钱不够」在棋盘和金币栏上的红必须是同一个，否则玩家会读成两种状况。
 */
-const ZC_GOLD_DENY_LABEL_COLOR = Object.freeze(new Color(255, 91, 91, 255));
+const ZC_GOLD_DENY_LABEL_COLOR = ZC_EFFECT_COLORS.goldDenyLabel;
 
 /**
  * 「镜头一键复位」后，我方主城相对视口中心的下移量（px）。
@@ -85,7 +90,7 @@ export const ZC_MAP_HOME_CENTER_OFFSET_Y = 100;
  * 触摸端走双指缩放；这一支专供桌面预览 / PC 端 —— 没有它，
  * 编辑器里验证「每个地图自己的最大 / 最小倍率」只能靠改代码。
 */
-export const ZC_MAP_ZOOM_WHEEL_STEP = 0.12;
+const ZC_MAP_ZOOM_WHEEL_STEP = 0.12;
 
 /**
  * HUD 只派发意图事件（{@link ZCGameUiEvent}，在 {@link events} 上 `emit`）；
@@ -274,6 +279,16 @@ export class ZCGameHUDView extends Component {
     private bossWarningWaveId: number | null = null;
     /** 最近一帧的波次进度：预制体异步到货时用它补播（BOSS 波可能比 prefab 先到）。*/
     private bossWarningProgress: Readonly<ZCDefenceWaveProgress> | null = null;
+    /**
+     * 神器「希瓦的守护」（69001）点击使用时那颗全屏水浪。
+     *
+     * 壳（尺寸 / 锚点 / 设计基准缩放）在 `神器水浪全屏特效.prefab` 里，35 帧由这里按
+     * `zcArtifactWaterFrame` 逐帧换 `spriteFrame`（见 {@link playArtifactWater}）。
+     */
+    private artifactWaterPrefab: Prefab | null = null;
+    private artifactWaterFrames: readonly SpriteFrame[] = [];
+    /** 正在播的那一层。`startedAt` 取 `game.totalTime / 1000`（毫秒 ⇒ 秒），暂停不打断它。*/
+    private artifactWaterFx: { node: Node; sprite: Sprite; startedAt: number } | null = null;
     private settlementOverviewTween: Tween<Node> | null = null;
     private settlementOverviewRequested = false;
     private settlementOverviewDone = false;
@@ -816,6 +831,10 @@ private fillPlayerRow(node: Node, index: number): void {
         this.battleStartPrefab = null;
         this.clearBossWarningBanner();
         this.bossWarningPrefab = null;
+        // 全屏水浪是每局的表现临时层：停表 + 销毁节点，并把帧引用放开（字节由 ResourceScope 释放）。
+        this.clearArtifactWaterFx();
+        this.artifactWaterPrefab = null;
+        this.artifactWaterFrames = [];
         if (this.mapIntroTween) {
             this.mapIntroTween.stop();
             this.mapIntroTween = null;
@@ -1070,6 +1089,65 @@ private fillPlayerRow(node: Node, index: number): void {
         if (!banner || (only && banner !== only)) return;
         this.bossWarningBanner = null;
         if (isZCUISpineBannerAlive(banner)) destroyZCUISpineBanner(banner);
+    }
+
+    /** 注入全屏水浪的壳（`ZCGame` 异步加载到货后调用）。*/
+    setArtifactWaterEffect(prefab: Prefab | null): void {
+        this.artifactWaterPrefab = prefab;
+    }
+
+    /** 注入全屏水浪的 35 帧（后补批次到货后调用；到货前点击神器只出伤害飘字）。*/
+    setArtifactWaterFrames(frames: readonly SpriteFrame[]): void {
+        this.artifactWaterFrames = frames;
+    }
+
+    /**
+     * 播一次全屏水浪（神器「希瓦的守护」点击成功的唯一播放入口）。
+     *
+     * 三条口径：
+     * - **cover 铺满**：缩放按 `zcArtifactWaterScale` 算，入参先把屏幕可见尺寸换算到 HUD 的
+     *   本地坐标（HUD 根是 720×1280 且 `_lscale = 0.9`，不除就只铺到 648×1152、四周露出边框）。
+     * - **挂 HUD 根、排最后**：全屏层要压在顶部信息带 / 底部栏 / 首领条之上；HUD 根没有 Mask，
+     *   子节点可以超出父的 720×1280 范围。
+     * - **可重入**：连点两次神器先把旧的那层收掉再起新的，不叠两层（否则第二批帧会互相盖）。
+     */
+    playArtifactWater(): void {
+        const prefab = this.artifactWaterPrefab;
+        const frames = this.artifactWaterFrames;
+        //  没到货 ⇒ 静默跳过（只出伤害飘字）。不半播：缺帧的转场比没有转场更像 bug。
+        if (!prefab || frames.length === 0) return;
+        this.clearArtifactWaterFx();
+        const node = instantiate(prefab);
+        node.name = 'ArtifactWaterFx';
+        const sprite = node.getComponent(Sprite);
+        if (!sprite) { node.destroy(); return; }
+        node.setParent(this.node);
+        node.setPosition(Vec3.ZERO);
+        const hostScale = Math.max(Math.abs(this.node.scale.x), Math.abs(this.node.scale.y)) || 1;
+        const visible = view.getVisibleSize();
+        const scale = zcArtifactWaterScale(visible.width / hostScale, visible.height / hostScale);
+        node.setScale(scale, scale, 1);
+        node.setSiblingIndex(this.node.children.length - 1);
+        sprite.spriteFrame = frames[0];
+        this.artifactWaterFx = { node, sprite, startedAt: game.totalTime / 1000 };
+        this.schedule(this.advanceArtifactWater, 0);
+    }
+
+    /** 按 `zcArtifactWaterFrame` 换帧；播完自己收掉并停表。*/
+    private advanceArtifactWater(): void {
+        const fx = this.artifactWaterFx;
+        if (!fx || !fx.node.isValid) { this.clearArtifactWaterFx(); return; }
+        const frame = zcArtifactWaterFrame(this.artifactWaterFrames.length, fx.startedAt, game.totalTime / 1000);
+        if (!frame.visible) { this.clearArtifactWaterFx(); return; }
+        const next = this.artifactWaterFrames[frame.index];
+        if (next && fx.sprite.spriteFrame !== next) fx.sprite.spriteFrame = next;
+    }
+
+    private clearArtifactWaterFx(): void {
+        this.unschedule(this.advanceArtifactWater);
+        const fx = this.artifactWaterFx;
+        this.artifactWaterFx = null;
+        if (fx && fx.node.isValid) fx.node.destroy();
     }
 
     /**

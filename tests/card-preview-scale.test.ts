@@ -259,6 +259,24 @@ test('B5 换 prefab（不同兵种）重建节点，体型按新卡重算', () =
         `换卡后应按新 canvas + 新体型重算，实际比值 ${magician / lily}`);
 });
 
+test('B6 页面销毁时子树先被引擎回收：clear 不许再 destroy 一次', () => {
+    const { Preview, Kinds } = loadPreviewClass();
+    const preview = new Preview(heroSprite(), 120);
+    preview.show(spinePrefab(Kinds.Skeleton, 1527), 1);
+    const visual = preview.visual;
+    // 引擎销毁顺序：`Node._onPreDestroyBase` 先递归收子树、再收组件。
+    // 所以组件的 onDestroy 里调 `clear()` 时，挂在立绘下的美术节点已经 isValid = false。
+    visual.destroy();
+    let destroys = 0;
+    const original = visual.destroy.bind(visual);
+    visual.destroy = () => { destroys += 1; original(); };
+
+    preview.clear();
+
+    assert.equal(destroys, 0, '对已随子树销毁的节点再 destroy 会打「destroy twice」告警');
+    assert.equal(preview.visual, null, '引用必须一起清掉，别攥着已销毁的节点');
+});
+
 test('剪影创建时对齐本体，复用时继续播放，换动作或超出容差时同步', () => {
     const { Preview, Kinds } = loadPreviewClass();
     const preview = new Preview(heroSprite(), 120);

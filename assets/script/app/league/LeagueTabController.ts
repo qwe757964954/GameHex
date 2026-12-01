@@ -10,13 +10,10 @@ export interface ILeagueTabControllerOptions {
 export class LeagueTabController extends ControllerBase {
     private revision = 0;
     private joined: boolean | null = null;
-    private started = false;
     constructor(context: IControllerContext | (() => IControllerContext), private readonly options: ILeagueTabControllerOptions) {
         super(context, 'league-tab');
     }
     start(): void {
-        if (this.started || this.isDisposed) return;
-        this.started = true;
         this.listen(LeagueTabEvent.Joined, this.onJoined);
         this.listen(LeagueTabEvent.Refresh, this.onRefresh);
         void this.refresh();
@@ -35,10 +32,10 @@ export class LeagueTabController extends ControllerBase {
             if (this.isDisposed || revision !== this.revision) return;
             if (!force && snapshot.joined === this.joined) return;
             this.joined = snapshot.joined;
-            EventMgr.instance.emit(LeagueTabEvent.Output, { kind: 'page', joined: snapshot.joined } satisfies LeagueTabOutput, this);
+            EventMgr.instance.emit(LeagueTabEvent.Output, { kind: 'page', joined: snapshot.joined } satisfies LeagueTabOutput);
         } catch (error) {
             if (!this.isDisposed && revision === this.revision) {
-                EventMgr.instance.emit(LeagueTabEvent.Output, { kind: 'failed', error } satisfies LeagueTabOutput, this);
+                EventMgr.instance.emit(LeagueTabEvent.Output, { kind: 'failed', error } satisfies LeagueTabOutput);
             }
         }
     }

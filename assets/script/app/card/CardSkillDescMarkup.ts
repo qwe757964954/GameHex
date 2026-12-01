@@ -7,7 +7,7 @@
  */
 
 /** 增益动词白名单：出现在数字正前方时，该数字的百分比用绿色。 */
-export const SKILL_DESC_BOOST_VERBS: readonly string[] = ['提高', '增加', '提升', '增强'];
+export const SKILL_DESC_BOOST_VERBS: readonly string[] = Object.freeze(['提高', '增加', '提升', '增强']);
 
 /** 数字（可带小数与百分号）：`3`、`0.5`、`22%`、`12.5%`。 */
 const NUMBER_PATTERN = /\d+(?:\.\d+)?%?/g;
@@ -21,7 +21,7 @@ export interface SkillDescColors {
 }
 
 /** 默认配色：绿色沿用卡牌页 `GainLabel` 的 `24,115,30`，蓝色取同深度的 `28,74,168`。 */
-export const DEFAULT_SKILL_DESC_COLORS: SkillDescColors = { boost: '#18731E', plain: '#1C4AA8' };
+export const DEFAULT_SKILL_DESC_COLORS: SkillDescColors = Object.freeze({ boost: '#18731E', plain: '#1C4AA8' });
 
 /** `cc.Color` 形状的只读值 → `#RRGGBB`（钳到 0~255，非法值按 0）。 */
 export function hexOfColor(color: { readonly r: number; readonly g: number; readonly b: number } | null | undefined): string {

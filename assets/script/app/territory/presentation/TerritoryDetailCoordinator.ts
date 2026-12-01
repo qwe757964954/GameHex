@@ -3,7 +3,7 @@ import type { AssetService } from '../../../core/asset/AssetService';
 import { ICON_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupManager } from '../../../framework/ui/PopupManager';
-import { RESOURCE_ICON_ART_ROOT, spriteFramePath } from '../../ArtPaths';
+import { spriteFramePath } from '../../ArtPaths';
 import { createIconArtResolver, type IconRow } from '../../HeadArtModel';
 import { resBarCellOfRefId, resBarIconSpritePath, type IItemRefRow, type IResPropertyRow } from '../../common/ResTypes';
 import { itemQualityFramePathOf } from '../../itemdetail/ItemDetailArtLoader';
@@ -16,10 +16,10 @@ import type {
     ITerritoryMonsterBoxDetail,
     ITerritoryPlayerStageContent,
 } from '../application/TerritoryEvents';
+import type { ITerritoryBattleArt } from '../application/TerritoryPageAssets';
+import { monsterBoxRewardAmounts } from '../model/TerritoryMonsterBoxDetail';
 import { BigMapPlayerLevelPanel, type IBigMapPlayerLevelContent, type IBigMapPlayerLevelReward } from '../view/BigMapPlayerLevelPanel';
 import { TerritoryMonsterBoxPanel, type ITerritoryMonsterBoxContent } from '../view/TerritoryMonsterBoxPanel';
-import type { ITerritoryBattleArt } from '../application/TerritoryPageAssets';
-import { monsterBoxRewardText } from '../model/TerritoryMonsterBoxDetail';
 
 /**
  * 宿主提供给 DetailCoordinator 的上下文契约。
@@ -63,7 +63,7 @@ export class TerritoryDetailCoordinator {
     closeDetailPopups(except?: typeof PopupBase): void {
         if (except !== BigMapPlayerLevelPanel) this.closePopup(BigMapPlayerLevelPanel);
         if (except !== LevelInfoPanel) this.closePopup(LevelInfoPanel);
-        if (except !== TerritoryMonsterBoxPanel) this.closePopup(TerritoryMonsterBoxPanel);
+        if (except !== TerritoryMonsterBoxPanel) PopupManager.inst.closeByClass(TerritoryMonsterBoxPanel);
     }
 
     /** 关掉某个 popup（没开就什么都不做；`get` 只查栈，已关的返回 `null`）。 */
@@ -136,14 +136,18 @@ export class TerritoryDetailCoordinator {
                 unlockText: guard.unlockText,
                 countText: guard.countText,
             })),
-            rewards: detail.rewards.map((reward) => ({
-                resId: reward.resId,
-                amount: reward.amount,
-                // 「当前值+增量」(`300+100`)：文案口径收在 Model 的纯函数里，
-                // 这里只负责转交 —— 面板与其它复用 `RewardItemView` 的地方都不用知道规则。
-                amountText: monsterBoxRewardText(reward),
-                ratePercent: reward.ratePercent,
-            })),
+            rewards: detail.rewards.map((reward) => {
+                // 「当前值 + 增量」拆两段交给奖励格：底数白字、`+N` 绿色（各段口径收在 Model 的纯函数里，
+                // 这里只负责转交 —— 面板与其它复用 `RewardItemView` 的地方都不用知道规则）。
+                const amounts = monsterBoxRewardAmounts(reward);
+                return {
+                    resId: reward.resId,
+                    amount: reward.amount,
+                    amountText: amounts.base,
+                    amountSuffix: amounts.add || undefined,
+                    ratePercent: reward.ratePercent,
+                };
+            }),
             upgradeCost: detail.upgradeCost,
             costIcon: detail.costResId === 10 ? goldCost : silverCost,
             successRate: detail.successRate,
@@ -176,8 +180,9 @@ export class TerritoryDetailCoordinator {
         void TerritoryMonsterBoxPanel.open({ userData: this.monsterBoxContentOf(detail, chests, silverCost, goldCost) }).then((panel) => {
             if (!this.host.isValid || !panel?.isPopupOpen) return;
             const latest = this.host.state?.detail.monsterBox;
-            if (latest) panel.applyContent(this.monsterBoxContentOf(latest, chests, silverCost, goldCost));
-            this.prefillMonsterBoxGuardIcons(latest ?? detail, chests, silverCost, goldCost);
+            if (!latest) return;
+            panel.applyContent(this.monsterBoxContentOf(latest, chests, silverCost, goldCost));
+            void this.prefillMonsterBoxGuardIcons(latest, chests, silverCost, goldCost);
         });
     }
 

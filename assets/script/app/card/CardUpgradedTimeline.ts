@@ -42,14 +42,14 @@ export interface IEntranceDirection {
  * 2026-11-20 二改：原来是「从上到下逐块错峰 0.1s」，现在改成**同时入场 + 各自从不同方向进来**
  * （对着设计稿的四条红箭头）：上部整体自上而下、左右属性框各自从左右两侧、增益条自下而上。
  */
-export const ENTRANCE_DIRECTIONS: readonly IEntranceDirection[] = [
+export const ENTRANCE_DIRECTIONS: readonly IEntranceDirection[] = Object.freeze([
     { x: 0, y: 1 }, // 0 Header（品质徽章 / 卡名 / 职业）：从屏幕上方
     { x: 0, y: 1 }, // 1 立绘 + 脚下影子：从屏幕上方，与 Header 同拍同向
     { x: 0, y: 1 }, // 2 等级 + 进度条：从屏幕上方
     { x: -1, y: 0 }, // 3 属性左框（生命值一整组）：从屏幕左侧
     { x: 1, y: 0 }, // 4 属性右框（攻击力一整组）：从屏幕右侧
     { x: 0, y: -1 }, // 5 战斗力增益条：从屏幕下方
-];
+]);
 
 /** 入场块数 = 方向表长度（两者必须一一对应，视图按 index 取方向）。 */
 export const ENTRANCE_BLOCK_COUNT = ENTRANCE_DIRECTIONS.length;
@@ -348,11 +348,11 @@ export interface IShineLayerSpec {
  * 现在最外层 210（≈ 442 宽的底条一半），三层宽度 210 / 170 / 98 逐级收窄，
  * 靠**宽度差 + 色相差**做出渐变；最外层用径向柔光，光柱上下两端才是软的。
  */
-export const PROGRESS_BEAM_LAYERS: readonly IShineLayerSpec[] = [
+export const PROGRESS_BEAM_LAYERS: readonly IShineLayerSpec[] = Object.freeze([
     { frame: 'glow', width: 210, height: 116, rgb: [150, 236, 96], alpha: 0.5 },
     { frame: 'shine', width: 170, height: 54, rgb: [208, 255, 168], alpha: 0.8 },
     { frame: 'shine', width: 98, height: 40, rgb: [255, 255, 242], alpha: 1 },
-];
+]);
 
 /**
  * 属性框光柱：同样是三层同轴，但**配色走中性白**，不吃进度条那套绿黄。
@@ -367,11 +367,11 @@ export const PROGRESS_BEAM_LAYERS: readonly IShineLayerSpec[] = [
  * 尺寸按属性框 271×65 定：主带 `'area'` 贴框高，外晕与白热芯各留一档 ——
  * 外晕用径向图（`shine.png` 竖直方向没有渐变，只能是硬边），白热芯收窄一点别碰框沿。
  */
-export const SLOT_BEAM_LAYERS: readonly IShineLayerSpec[] = [
+export const SLOT_BEAM_LAYERS: readonly IShineLayerSpec[] = Object.freeze([
     { frame: 'glow', width: 150, height: 96, rgb: [255, 253, 242], alpha: 0.34 },
     { frame: 'shine', width: 120, height: 'area', rgb: [255, 255, 255], alpha: 0.52 },
     { frame: 'shine', width: 74, height: 46, rgb: [255, 255, 255], alpha: 0.86 },
-];
+]);
 
 /**
  * 进度条比例：满格 → 顿一拍 → **清空到 0** → 再从 0 涨到 `to`（2026-11-24）。

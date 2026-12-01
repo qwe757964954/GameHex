@@ -48,7 +48,12 @@ function loadSlotModule(): {
         compilerOptions: {
             module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
         },
-    }).outputText, { exports, require: () => cc });
+    }).outputText, {
+        exports,
+        require: (id: string) => (id === './CardTheme'
+            ? { CARD_THEME_COLORS: { hexSlotDimTint: new Color(86, 78, 68, 255) } }
+            : cc),
+    });
     return exports as ReturnType<typeof loadSlotModule>;
 }
 

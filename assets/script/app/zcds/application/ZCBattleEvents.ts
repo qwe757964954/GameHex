@@ -1,3 +1,4 @@
+import type { ICmdGoodsLike } from '../../common/RewardEntries';
 import type { IZCGuidePreparedContent } from '../model/ZCGuideConfig';
 import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
 import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
@@ -55,7 +56,17 @@ export interface IZCBattleDamagePopupState {
 }
 
 /** 只有 PVE 发服务端结算；同一会话的重复结果只回写一次。*/
-export interface IZCBattleResult { readonly victory: boolean; }
+export interface IZCBattleResult {
+    readonly victory: boolean;
+    /**
+     * 本局服务端实际下发的物品（`CmdBattleResultBroMsg` 解出来的那份）。
+     *
+     * 领地巡逻宝箱靠它做「回图结算」：胜负之外还要知道**掉了什么**才能播开箱 + 读条
+     * （见 `TerritoryModel.applyStoredBattleResult` / `TerritoryMonsterBoxSettle`）。
+     * 缺省 ⇒ 老调用方 / 广播没带内容，结算照旧，只是没有物品可播。
+     */
+    readonly goods?: readonly ICmdGoodsLike[];
+}
 
 export interface IZCBattleShowTip { readonly message: string; }
 

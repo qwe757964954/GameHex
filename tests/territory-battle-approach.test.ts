@@ -147,7 +147,7 @@ test('★★★页面：拿到 approach 才延迟跳转，且跳转只有一个�
 
     assert.ok(pageSource.includes('playBattleApproach(prelude.payload.pve.territoryCellId)'),
         '页面没让地图播镜头推进');
-    assert.ok(pageSource.includes('FW.showTip(TERRITORY_TEXTS.battleApproach)'), '页面没弹那条提示条');
+    assert.ok(pageSource.includes('FW.showTip(COMMON_TEXTS.territoryBattleApproach)'), '页面没弹那条提示条');
     // 播不了（格子不在视口 / 覆盖层没建）就不许白等一整段推镜。
     assert.ok(pageSource.includes('if (!started) prelude.elapsed = TERRITORY_BATTLE_PRELUDE_APPROACH_SECONDS;'),
         '推镜起不来时必须跳满这一段，别白等 1.2 秒');

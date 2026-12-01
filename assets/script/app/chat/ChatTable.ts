@@ -10,26 +10,28 @@
 // ============================================================
 
 /** 频道号 —— 与 proto `ChatChannelType` 逐值一致。 */
-export enum ChatChannel {
+export const ChatChannel = {
     /** 招募：显示组队申请列表，不可发言。 */
-    Recruit = 0,
+    Recruit: 0,
     /** 战区：系统播报，只读，底部只有艾特按钮。 */
-    Theater = 1,
+    Theater: 1,
     /** 世界。 */
-    World = 2,
+    World: 2,
     /** 私聊：左侧联系人列表 + 右侧消息流。 */
-    Private = 3,
+    Private: 3,
     /** 联盟：需入盟才出现。 */
-    Union = 4,
-}
+    Union: 4,
+} as const;
+
+export type ChatChannel = (typeof ChatChannel)[keyof typeof ChatChannel];
 
 /** 页签的基础顺序；联盟是动态追加的第 5 个。 */
-export const CHAT_CHANNEL_ORDER: readonly ChatChannel[] = [
+export const CHAT_CHANNEL_ORDER: readonly ChatChannel[] = Object.freeze([
     ChatChannel.Recruit,
     ChatChannel.Theater,
     ChatChannel.World,
     ChatChannel.Private,
-];
+]);
 
 /**
  * 实际页签清单（入盟才追加联盟）。

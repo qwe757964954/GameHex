@@ -114,7 +114,6 @@ test('territory stations open details and start a table-driven local PVE battle'
     assert.match(game, /pveDefence\?\.waves\.length/);
     assert.match(model, /playerCount: TERRITORY_DEFAULT_PLAYER_COUNT/);
     assert.match(game, /params\?\.pve\?\.playerCount/);
-    assert.ok(existsSync(new URL('../assets/bundles/battle/image/gameui/bg_03.png', import.meta.url)));
     assert.ok(existsSync(assetUrl('image/buildings/hex_nor.png')));
 });
 

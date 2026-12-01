@@ -37,7 +37,7 @@ export interface IStoreChestRow {
  * 宝箱两档。keyResId / keyIcon / keyName 必须写成字面量：
  * 构建器用 new Function 求值本数组，引用外部常量会直接报 ReferenceError。
  */
-export const STORE_CHEST_ROWS: readonly IStoreChestRow[] = [
+export const STORE_CHEST_ROWS: readonly IStoreChestRow[] = Object.freeze([
     {
         quality: 'low', art: 'sd_panel_01', buttonArt: 'TY_btn22', buttonColor: [0x86, 0xca, 0xf8],
         title: '剩余9次必得 蓝色宝石', own: '0', cost1: '1', cost10: '10',
@@ -48,7 +48,7 @@ export const STORE_CHEST_ROWS: readonly IStoreChestRow[] = [
         title: '剩余9次必得 紫色宝石', own: '0', cost1: '1', cost10: '10',
         keyResId: 10992, keyIcon: 'icons/item/图标_金钥匙', keyName: '金钥匙',
     },
-];
+]);
 
 // 关卡礼包段
 /** 奖励槽。 */
@@ -81,7 +81,7 @@ export interface IStoreGiftRow {
 }
 
 /** 当前只上架 50 关卡礼包（guankaGift id 18）。 */
-export const STORE_GIFT_ROW: IStoreGiftRow = {
+export const STORE_GIFT_ROW: IStoreGiftRow = Object.freeze({
     id: 18, level: 50, title: '50关卡礼包', rebate: '550%', buyCount: '限购:1/1', price: '1280',
     priceIcon: 'icons/resource/图标_幻灵玉',
     pages: 5, page: 0,
@@ -90,7 +90,7 @@ export const STORE_GIFT_ROW: IStoreGiftRow = {
         { iconPath: 'icons/item/图标_图纸_问号', quality: 3 },
         { iconPath: 'icons/resource/图标_铜币', quality: 4 },
     ],
-};
+});
 
 // 金币段：元宝铺
 /** 元宝铺卖人民币直购元宝，数据取 payChannel type=1 的前 6 档。 */
@@ -114,14 +114,14 @@ export const STORE_COIN_ICON = 'icons/resource/图标_幻灵玉';
 /**
  * 元宝铺 6 档。iconPath 写成字面量，构建器用 new Function 求值，拼串函数会报错。
  */
-export const STORE_GOLD_ROWS: readonly IStoreGoldRow[] = [
+export const STORE_GOLD_ROWS: readonly IStoreGoldRow[] = Object.freeze([
     { id: 1, name: '少量元宝', coin: 60, rmb: 6, iconPath: 'icons/common/图标_幻灵丹_01', extraIcon: STORE_COIN_ICON },
     { id: 2, name: '一堆元宝', coin: 300, rmb: 30, iconPath: 'icons/common/图标_幻灵丹_02', extraIcon: STORE_COIN_ICON },
     { id: 3, name: '很多元宝', coin: 680, rmb: 68, iconPath: 'icons/common/图标_幻灵丹_03', extraIcon: STORE_COIN_ICON },
     { id: 4, name: '一袋元宝', coin: 1280, rmb: 128, iconPath: 'icons/common/图标_幻灵丹_04', extraIcon: STORE_COIN_ICON },
     { id: 5, name: '一箱元宝', coin: 3280, rmb: 328, iconPath: 'icons/common/图标_幻灵丹_05', extraIcon: STORE_COIN_ICON },
     { id: 6, name: '海量元宝', coin: 6480, rmb: 648, iconPath: 'icons/common/图标_幻灵丹_06', extraIcon: STORE_COIN_ICON },
-];
+]);
 
 // 银币段：铜钱铺
 /** 银币卡的价格有三种形态：免费、0、正常钻石价。 */
@@ -138,12 +138,12 @@ export interface IStoreSilverRow {
     readonly iconPath: string;
 }
 
-export const STORE_SILVER_ROWS: readonly IStoreSilverRow[] = [
+export const STORE_SILVER_ROWS: readonly IStoreSilverRow[] = Object.freeze([
     { id: 1, name: '银币x520', price: '免费', sale: null, video: true, iconPath: 'icons/resource/图标_货币_几个铜钱' },
     { id: 2, name: '银币x300', price: '0', sale: null, video: false, iconPath: 'icons/resource/图标_货币_几个铜钱' },
     { id: 3, name: '银币x1000', price: '90', sale: '9折', video: false, iconPath: 'icons/resource/图标_货币_少量铜钱' },
     { id: 4, name: '银币x5000', price: '400', sale: '8折', video: false, iconPath: 'icons/resource/图标_货币_大量铜钱' },
-];
+]);
 
 // 黑市宝物段：杂货铺
 /** 杂货铺 7 条，图标和品质按 rewards[0].resId 查 item 表。 */
@@ -165,7 +165,7 @@ export interface IStoreGoodsRow {
     readonly number: number;
 }
 
-export const STORE_GOODS_ROWS: readonly IStoreGoodsRow[] = [
+export const STORE_GOODS_ROWS: readonly IStoreGoodsRow[] = Object.freeze([
     { id: 1, name: '随机装备图纸', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_图纸_问号', quality: 3, number: 10 },
     { id: 2, name: '随机兵种卷轴', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_兵书随机', quality: 3, number: 100 },
     { id: 3, name: '天赋石', price: '10', limit: 2, bought: 0, iconPath: 'icons/common/图标_突破丹', quality: 3, number: 10 },
@@ -173,18 +173,18 @@ export const STORE_GOODS_ROWS: readonly IStoreGoodsRow[] = [
     { id: 5, name: '城墙突破石', price: '30', limit: 10, bought: 0, iconPath: 'icons/item/图标_城池突破材料', quality: 4, number: 1 },
     { id: 6, name: '啤酒', price: '30', limit: 10, bought: 0, iconPath: 'icons/common/图标_请神酒', quality: 4, number: 1 },
     { id: 7, name: '禁军升级卷轴', price: '10', limit: 10, bought: 0, iconPath: 'icons/item/图标_禁军技能升级材料', quality: 3, number: 1 },
-];
+]);
 
 /**
  * 品质对应的物品框底图。四张图在 image/ 下，路径直接写全，不能再补 icons/ 前缀。
  * 构建器同样读这份字面量，不能用模板串拼。
  */
-export const STORE_QUALITY_FRAMES: Readonly<Record<number, string>> = {
+export const STORE_QUALITY_FRAMES: Readonly<Record<number, string>> = Object.freeze({
     1: 'image/frame/common_img_pzk_01',
     2: 'image/frame/common_img_pzk_02',
     3: 'image/frame/common_img_pzk_03',
     4: 'image/frame/common_img_pzk_04',
-};
+});
 
 /** 品质映射到物品框路径，越界时夹到 1–4。 */
 export function storeQualityFrame(quality: number): string {

@@ -1,3 +1,5 @@
+import { COMMON_TEXTS } from '../../common/CommonTexts';
+
 /**
  * 领地模块玩家可见文案。
  *
@@ -57,7 +59,7 @@ export const TERRITORY_TEXTS = {
      * 交代一句「进战斗的原因」。与 `model/TerritoryBattleApproach` 的过场时长配套：
      * 页面在起播时弹它，1.2s 后跳战斗页。
      */
-    battleApproach: '遭遇敌人，即将开始战斗',
+    battleApproach: COMMON_TEXTS.territoryBattleApproach,
 
     // 站点状态 reason（Progress.checkExplore 返回）
     cellOutOfMap: '格子不在本章领地内',
@@ -121,7 +123,7 @@ export const TERRITORY_TEXTS = {
     bossBattleStartFailed: '开战失败，请稍后重试',
     // 过场演完、跳转也发了，但战斗流程没接手（预加载失败 / 路由没注册）。
     // 这一条必须给：以前是静默等兜底定时器把玩家甩回领地，看起来像"点了没反应"。
-    battleEnterFailed: '进入战斗失败，请稍后重试',
+    battleEnterFailed: COMMON_TEXTS.territoryBattleEnterFailed,
     bossBattleConfigMissing: '该关卡缺少战斗配置',
     // 库存
     emptyInventory: '暂无道具',
@@ -169,7 +171,7 @@ export const TERRITORY_TEXTS = {
     // 请求进行中（全屏 loading 遮挡文案，防快速点击重复请求）
     busyUnlock: '解锁中…',
     busyPass: '通关中…',
-    busyBattle: '开战中…',
+    busyBattle: COMMON_TEXTS.territoryBusyBattle,
     busyOpen: '开启中…',
     /** 征收（领挂机奖励）在途。 */
     busyIdleReward: '领取中…',

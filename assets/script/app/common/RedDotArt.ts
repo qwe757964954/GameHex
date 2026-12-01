@@ -26,14 +26,14 @@ import type { RedDotArtKey } from './RedDotState';
 export const RED_DOT_ART_ROOT = COMMON_ART_ROOT;
 
 /** 三张静态图的文件名（不含扩展名）。 */
-export const RED_DOT_ART_NAMES: Readonly<Record<RedDotArtKey, string>> = {
+export const RED_DOT_ART_NAMES: Readonly<Record<RedDotArtKey, string>> = Object.freeze({
     ordinary: 'cm_red_dot',
     number: 'cm_red_dot_num',
     new: 'cm_red_dot_new',
-};
+});
 
 /** 全部 key（稳定顺序，供预加载遍历）。 */
-export const RED_DOT_ART_KEYS: readonly RedDotArtKey[] = ['ordinary', 'number', 'new'];
+export const RED_DOT_ART_KEYS: readonly RedDotArtKey[] = Object.freeze(['ordinary', 'number', 'new']);
 
 /** 每张图在界面上该占的尺寸：`[宽, 高]`。 */
 const RED_DOT_ICON_SIZES: Readonly<Record<RedDotArtKey, readonly [number, number]>> = {

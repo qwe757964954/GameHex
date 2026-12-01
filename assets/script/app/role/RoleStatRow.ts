@@ -1,16 +1,11 @@
-import { _decorator, Color, Component, Label, Node } from 'cc';
+import { _decorator, Component, Label, Node } from 'cc';
+import { ROLE_STAT_TONE_COLORS } from './RoleTheme';
 
 const { ccclass, property } = _decorator;
 
 export type RoleStatTone = 'normal' | 'attack' | 'life' | 'defense' | 'gem';
 
-const TONE_COLORS: Readonly<Record<RoleStatTone, Color>> = {
-    normal: new Color(78, 51, 32, 255),
-    attack: new Color(232, 144, 43, 255),
-    life: new Color(78, 154, 78, 255),
-    defense: new Color(77, 143, 176, 255),
-    gem: new Color(140, 93, 158, 255),
-};
+const TONE_COLORS = ROLE_STAT_TONE_COLORS;
 
 /** 把「攻击 +12」拆成键与值；没有空格/冒号分隔时整行作为键。 */
 export function splitStatLine(line: string): { key: string; value: string } {

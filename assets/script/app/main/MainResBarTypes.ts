@@ -7,7 +7,7 @@ import { toCount, toIdString } from '../net/RequestGuard';
  * 资源栏兜底顺序（银币 / 晶石 / 体力）；只服务 buildResBarView 的默认参数。
  * HUD 实际格数以嵌套 ResBar 实例覆盖的 resKeys 为准（现为 gold,end），改 prefab 才需同步测试断言。
  */
-export const RES_BAR_KEYS: readonly string[] = ['gold', 'gem', 'end'];
+export const RES_BAR_KEYS: readonly string[] = Object.freeze(['gold', 'gem', 'end']);
 
 /** 资源键 → 图标名兜底表；真源是 roleProperty.json 的 icon 列，运行期读表优先。 */
 export { FALLBACK_RES_ICON_ART as RES_BAR_ICON_ART };

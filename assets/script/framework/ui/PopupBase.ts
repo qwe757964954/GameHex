@@ -514,7 +514,8 @@ export class PopupBase extends Component {
     /** @internal 由 PopupManager 调用。 */
     public async _internalOpen(serialId: number, params: IPopupOpenParams, layer: PopupLayer): Promise<void> {
         const prefabPath = (this.constructor as typeof PopupBase).prefabPath || '(dynamic)';
-        console.log(`[PopupBase] 弹窗加载就绪: ${this.className} | layer: ${PopupLayer[layer]} | prefab: ${prefabPath} | serial: ${serialId}`);
+        const layerLabel = layer === PopupLayer.NORMAL ? 'NORMAL' : layer === PopupLayer.SYSTEM ? 'SYSTEM' : 'TOP';
+        console.log(`[PopupBase] 弹窗加载就绪: ${this.className} | layer: ${layerLabel} | prefab: ${prefabPath} | serial: ${serialId}`);
         this._openContext?.cancel();
         this._resourceScope.dispose();
         this._resourceScope = new ResourceScope(`popup:${this.className}`);

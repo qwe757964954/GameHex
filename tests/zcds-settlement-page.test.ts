@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { assetPath } from './helpers/asset-paths';
-import { calcMvpEffectiveArtHeight, ZC_SETTLEMENT_STYLE } from '../assets/script/app/zcds/model/ZCSettlementStyle';
+import { calcMvpEffectiveArtHeight, ZC_SETTLEMENT_STYLE } from '../assets/script/app/zcds/ui/ZCSettlementStyle';
 
 /**
  * 对局结算页（`ZCSettlementPage` + `ZCSettlement.prefab`）的结构守卫。
@@ -19,7 +19,7 @@ import { calcMvpEffectiveArtHeight, ZC_SETTLEMENT_STYLE } from '../assets/script
  *   ④ 每个 `@property` 反解到正确类型；奖励格仍走公共 `RewardItem`。
  */
 const pageSource = readFileSync('assets/script/app/zcds/ui/ZCSettlementPage.ts', 'utf8');
-const styleSource = readFileSync('assets/script/app/zcds/model/ZCSettlementStyle.ts', 'utf8');
+const styleSource = readFileSync('assets/script/app/zcds/ui/ZCSettlementStyle.ts', 'utf8');
 const actorSource = readFileSync('assets/script/app/zcds/view/ZCSettlementMvpActor.ts', 'utf8');
 const gameSource = readFileSync('assets/script/app/zcds/ZCGame.ts', 'utf8');
 const pageMeta = JSON.parse(readFileSync('assets/script/app/zcds/ui/ZCSettlementPage.ts.meta', 'utf8'));

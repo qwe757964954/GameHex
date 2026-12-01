@@ -1,33 +1,18 @@
 /**
- * 野怪格的表现口径：头顶「血条 + 集火按钮 + 集火特效」的纵向排布，以及身体骨架的三态染色。
- * 零 `cc` 依赖 —— 只出**数字**，`Color` 由视图拼（这样用例能直接断言压亮倍率 / 暗红，不用跑引擎）。
- *
- * 2026-11-26 用户需求（第 53 批，原文）：
- * 「1. 野怪按钮特效的位置应该在血条的上方 3px；2. 野怪未激活整体叠加一层灰色不透明度为 35%；
- *   3. 野怪激活后去掉灰色，改成叠加暗色（类似敌方卡牌）；4. 野怪被玩家方击败，播放卡牌单位
- *   生成特效，把颜色改回正常颜色，去掉叠加的暗红色」。
+ * 野怪格表现参数与三态染色规则（纯数值逻辑，不依赖引擎接口）。
+ * 统一定义野怪头顶血条、集火按钮、集火特效的垂直排布以及未激活、已激活与已占领三种身体染色状态。
  */
 
-// ---------------------------------------------------------------- 头顶排布
+// 头顶元素纵向排布
 
 /**
- * 集火按钮 / 特效底边 ↔ 血条顶边的间隙（2026-11-25 第 51 批定，本批复用到特效上）。
- *
- * 🔴 两个「间距」别混：这个是**按钮区 ↔ 血条**；`ZC_MONSTER_HEALTH_BAR_GAP`（6，在 `ZCUnitView`）
- * 是**模型头顶 ↔ 血条底**。名字里都带 GAP，量的是完全不同的两段。
+ * 集火按钮区或集火特效底边相对血条顶边的间隙像素（独立于血条与角色头顶的间隔）。
  */
 export const ZC_MONSTER_FOCUS_GAP_ABOVE_BAR = 3;
 
 /**
- * 集火特效（`FocusSpine`）的锚点 y —— **美术底边**那条线。
- *
- * 🔴 返回的是「特效**美术**底边」的 y，不是节点原点、也不是中心：
- * 那颗 spine 的美术整体画在节点原点**之上**（骨架 `bounds.y ≈ 200`），
- * 所以原点与可见底边差着 `bounds.y × 节点缩放`。2026-11-26 第 56 批用户实测
- * 「特效还在血条上方约 100px」就是这个差（prefab 缩放 0.5 ⇒ 200×0.5 = 100）。
- *
- * 调用方传进来的 `artLiftPx` 已经乘过缩放（见 `zcMonsterFocusSpineArtLiftPx`），
- * 这里只做「目标线 − 美术高度」这一件事 —— 换图 / 改缩放都不用改这条式子。
+ * 计算集火特效锚点的纵向位置。
+ * 因集火特效骨骼美术主体绘于节点原点上方，需先扣除按缩放折算的底部抬升偏移量，保证视觉底边准确落在目标基线上。
  */
 export function zcMonsterFocusSpineY(barTopY: number, artLiftPx: number,
     gapAboveBar = ZC_MONSTER_FOCUS_GAP_ABOVE_BAR): number {
@@ -35,18 +20,11 @@ export function zcMonsterFocusSpineY(barTopY: number, artLiftPx: number,
 }
 
 /**
- * 集火特效相对 prefab 的放大倍数（2026-11-26 第 56 批用户：「特效按钮需要放大 1.5 倍」）。
- *
- * 乘在 prefab 的原始缩放下（现在是 0.5 ⇒ 实际 0.75）而不是写死绝对值：
- * 美术以后调 prefab 大小，这里跟着走。
+ * 集火特效相对原始预制体的附加放大倍率，与预制体自身缩放相乘以保留美术调整空间。
  */
 export const ZC_MONSTER_FOCUS_SPINE_SCALE = 1.5;
 
-/**
- * 特效美术底边到节点原点的距离（**骨架单位**，未乘缩放）—— 读不到骨架 bounds 时的兜底。
- *
- * 实测值：prefab 0.5 缩放时约 100px ⇒ 骨架单位 200。
- */
+/** 无法读取骨骼包络高度时使用的默认美术底部抬升量（未缩放骨架单位）。 */
 export const ZC_MONSTER_FOCUS_SPINE_ART_LIFT = 200;
 
 export function zcMonsterFocusSpineScale(baseScaleY: number): number {
@@ -55,11 +33,7 @@ export function zcMonsterFocusSpineScale(baseScaleY: number): number {
 }
 
 /**
- * 美术底边离节点原点的**屏幕 px**。`boundsY` 传骨架 `getRuntimeData(true).y`：
- * - 有限值 ⇒ 取 `|y|`：方向**不靠符号推**，靠实测（第 56 批用户截图：美术浮在锚点上方约 100px
- *   ⇒ 底边在原点**之上**，原点要让出这一段）。spine 的 `data.y` 在不同导出工具里符号约定不一致，
- *   取绝对值才不会被一个负号把修正吞掉；
- * - 读不到（空骨架 / 单测桩）⇒ 用 `ZC_MONSTER_FOCUS_SPINE_ART_LIFT` 兜底。
+ * 计算集火特效美术底边相对节点原点的屏幕像素偏移，读取不到骨骼偏移或数值非法时回退兜底值。
  */
 export function zcMonsterFocusSpineArtLiftPx(boundsY: number | null | undefined, scaleY: number): number {
     const raw = Number.isFinite(boundsY) ? Math.abs(boundsY as number) : ZC_MONSTER_FOCUS_SPINE_ART_LIFT;
@@ -68,22 +42,44 @@ export function zcMonsterFocusSpineArtLiftPx(boundsY: number | null | undefined,
 }
 
 /**
- * 集火按钮（点击区，150×42）的中心 y：**底边**贴血条顶边往上 `gapAboveBar`。
- *
- * 两个半高各加一次才叫「底边 ↔ 顶边」，不是中心距（同 `positionMonsterHeader` 的老注释）。
+ * 计算集火按钮（150 宽、42 高）中心点的纵向位置，使其底边落在血条顶边上方指定间距处。
  */
 export function zcMonsterFocusButtonY(barTopY: number, halfButton: number,
     gapAboveBar = ZC_MONSTER_FOCUS_GAP_ABOVE_BAR): number {
     return barTopY + gapAboveBar + halfButton;
 }
 
-// ---------------------------------------------------------------- 三态染色
+/**
+ * 集火按钮「文案底边」与「按钮框顶边」之间留的空隙（屏幕 px）。
+ *
+ * 2026-11-30 用户（第 70 批，附截图）：「取消集火的提示文案上移，不要遮挡按钮」。
+ *
+ * 文案原本摆在按钮框的**正中**（prefab 局部 y = 5，框高 42 ⇒ 覆盖 −16~+26），
+ * 而交叉双剑就画在框里，于是「取消集火 2.1s」正好压在剑身上。
+ * 🔴 只留 2px：文案在框外紧贴即可，留太多会飘到血条 / 野怪头上，看着断了关系。
+ */
+export const ZC_MONSTER_FOCUS_LABEL_GAP = 2;
 
 /**
- * 野怪身体的三种染色态：
- * - `sleep`：**未激活**（没人集火）—— 压亮（不压透），读成「还没醒，别打」。
- * - `awake`：**已激活可打** —— 叠暗红，读成「这条能打，点集火」。
- * - `captured`：**已被玩家方打下**（格子改归属）—— 回正常色，另配一次出生特效。
+ * 集火文案节点的局部 y（它是按钮节点的子节点，原点 = 按钮中心）。
+ *
+ * 三个入参都是屏幕 px（框高 / 文字高各取一半），因此结果与 prefab 里的字号、框高解耦：
+ * 改字号不用再手调这个 y —— 文案底边恒定落在「按钮框顶边 + `gap`」之上。
+ */
+export function zcMonsterFocusLabelY(halfButton: number, halfLabel: number,
+    gap = ZC_MONSTER_FOCUS_LABEL_GAP): number {
+    const button = Number.isFinite(halfButton) ? halfButton : 0;
+    const label = Number.isFinite(halfLabel) ? halfLabel : 0;
+    return button + gap + label;
+}
+
+// 野怪身体三态染色
+
+/**
+ * 野怪身体染色状态枚举：
+ * sleep 未激活，压暗灰色提示尚不可直接集火；
+ * awake 已激活可集火，叠加暗红色提示正在交战目标；
+ * captured 已被玩家方打下并占领，恢复正常亮色。
  */
 export type ZCMonsterTintState = 'sleep' | 'awake' | 'captured';
 
@@ -95,49 +91,32 @@ export interface IZCMonsterTint {
 }
 
 /**
- * 未激活的灰度倍率（0~255）。
- *
- * 🔴 spine 顶点色是**乘算**，做不出真正的灰度遮罩（黄剑会变暗黄而不是灰白 —— 同
- * `MONSTER_FOCUS_LOCKED_TINT` 那段说明）。这里给的是「灰色 + 压亮」的等效倍率，
- * 真要灰度只能换材质，代价是丢掉插槽色/透明度动画，不值当。
+ * 未激活状态的灰暗压亮通道值（0 到 255）。
+ * 通过骨骼顶点色乘算降低亮度以表现沉睡未醒的观感，同时保留骨骼插槽与透明度动画。
  */
 export const ZC_MONSTER_SLEEP_GRAY = 0xB4;
 
 /**
- * 未激活的整体不透明度：**不透明**（255）。
- *
- * 🔴 2026-11-26 用户澄清（第 53 批那句「叠加一层灰色不透明度为 35%」的原意）：
- * 「是叠加一层**带透明度**的颜色，**不是整个颜色变透**」——
- * 之前 `0x59`（35%）的写法让整只怪变成 35% 半透明，地皮网格直接透过身体（实机截图可证），
- * 读起来像「幽灵」而不是「没激活」。
- *
- * 所以这里钉死 255：**本体永远不透明**。要「灰罩」得靠材质做 `mix(原色, 灰, 35%)`（见文档 §53.2），
- * 那一步没做之前先走零成本近似 —— 只压亮（`ZC_MONSTER_SLEEP_GRAY`），不透。
- * 等灰罩材质上线，35% 这个数会变成 shader 的强度参数，而不是这里的 alpha。
+ * 未激活状态的整体不透明度固定为 255。
+ * 野怪沉睡态保持本体完全不透，避免地格穿帮，仅通过颜色压亮区分未激活外观。
  */
 export const ZC_MONSTER_SLEEP_ALPHA = 255;
 
-/** 激活态的暗红倍率（≈ 0.59 / 0.33 / 0.33 相乘）：压暗并往红偏，和敌方卡牌的暗色读法一致。*/
+/** 已激活可击打状态的暗红叠加色通道倍率。 */
 export const ZC_MONSTER_AWAKE_RED = 0x96;
 export const ZC_MONSTER_AWAKE_GREEN = 0x54;
 export const ZC_MONSTER_AWAKE_BLUE = 0x54;
 
-export const ZC_MONSTER_TINTS: Readonly<Record<ZCMonsterTintState, IZCMonsterTint>> = {
+export const ZC_MONSTER_TINTS: Readonly<Record<ZCMonsterTintState, IZCMonsterTint>> = Object.freeze({
     sleep: { r: ZC_MONSTER_SLEEP_GRAY, g: ZC_MONSTER_SLEEP_GRAY, b: ZC_MONSTER_SLEEP_GRAY, a: ZC_MONSTER_SLEEP_ALPHA },
     awake: { r: ZC_MONSTER_AWAKE_RED, g: ZC_MONSTER_AWAKE_GREEN, b: ZC_MONSTER_AWAKE_BLUE, a: 255 },
-    //  被玩家方打下：**不染色**（返回 `null`，视图写 `Color.WHITE`）。
+    // 已被玩家占领的野怪不再额外染色，返回 null 由视图写入纯白原色。
     captured: { r: 255, g: 255, b: 255, a: 255 },
-};
+});
 
 /**
- * 这一格要不要染色、染哪一态。`null` = 这一格根本不是野怪（交给别的地块表现，一个字节不动）。
- *
- * 判据顺序有讲究，别合并：
- * 1. 先看**归属**：非中立 ⇒ `captured`。野怪被玩家方打下来后 `owner` 立刻改，
- *    而 `neutralResourceId` 故意留着（见 `ZCDevelopmentSystem`「出生格的生命值仍由中立野怪
- *    战斗结算持有」），所以这一格仍然会画那只野怪 —— 这时必须回正常色。
- * 2. 再看 `awake && hp > 0`：`awake` 在集火时置真，但血量归零后不该还显示「能打」的暗红。
- * 3. 其余都是 `sleep`（未激活）。
+ * 计算当前地块野怪对应的身体染色状态；非野怪地块返回 null。
+ * 先判断归属（非中立代表已占领并返回 captured），再判断存活并处于集火激活态，其余返回 sleep。
  */
 export function zcMonsterTintStateOf(input: {
     readonly monster: boolean;
@@ -160,14 +139,12 @@ export function zcMonsterIdleTimeScale(state: ZCMonsterTintState | null): number
     return state === 'sleep' ? 0.35 : 1;
 }
 
-// ---------------------------------------------------------------- 集火提示
+// 集火操作不可用提示
 
 /**
- * 集火按钮点击后「点不成」的原因。`null` = 可以集火。
- *
- * `not-adjacent`：己方没有**相邻**的已建成地块（2026-11-26 第 56 批用户：
- * 「地块相邻后才能集火野怪」）。这条也顺带覆盖「未解锁」—— 解锁判据已经收到相邻。
- * `cooldown`：切换冷却还没到（`neutralMonsterFocusSwitchCdSeconds`，默认 3s）。
+ * 集火按钮不可用原因码，null 表示允许切换集火：
+ * not-adjacent 表示周围尚无己方已建成相邻地块；
+ * cooldown 表示切换冷却时间尚未结束。
  */
 export type ZCMonsterFocusBlock = 'not-adjacent' | 'cooldown';
 
@@ -191,35 +168,33 @@ export interface IZCMonsterFocusToggleResult {
  * 集中放这里而不是散在视图 / 控制器里：同一句话既可能被别处复用，
  * 也是用例唯一要断言的字符串。
  */
-export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | 'started' | 'cancelled', string>> = {
+export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | 'started' | 'cancelled', string>> = Object.freeze({
     'not-adjacent': '相邻地块才能集火野怪',
     cooldown: '集火冷却中，请稍候',
     started: '开始激活野怪',
     cancelled: '集火取消',
-};
+});
 
-// ---------------------------------------------------------------- 集火按钮的视觉三档
+// 集火按钮三档视觉表现
 
 /**
- * 集火按钮（底特效）的三档视觉。
+ * 集火按钮特效的三档视觉态：
+ * locked 无相邻我方地块，定格展示并压灰；
+ * idle 地块相邻可集火（可激活），循环动画 —— **不压灰**（第 70 批改口径）；
+ * active 野怪已进入激活状态，同样循环、原色。
  *
- * - `locked`：无相邻我方地块 —— 定格在倒数第 2 帧 + 压灰（点得出原因、但明显"还差条件"）。
- * - `idle`：已解锁但**野怪还没激活** —— 继续循环，但保持压灰（2026-11-26 用户：
- *   「按钮也需要是灰色的」）。
- * - `active`：野怪已激活（暗红态）—— 恢复原色 + 循环，读成「这条能打」。
- *
- * 🔴 为什么 `idle` 要单列一档：第 51 批的灰只挂在「未解锁」上，于是「相邻已建好、还没点集火」
- * 这一态按钮是**满色**的 —— 身体灰着、按钮亮着，整只怪的读法就散了。
- * 用户口径是「未激活整体灰」，所以灰必须跟着**野怪三态**（`zcMonsterTintStateOf`）走，
- * 而"定格"仍然只跟解锁走（那是"点不出结果"的表达，两件事）。
+ * 🔴 第 70 批（2026-11-30）用户：「野怪的按钮可激活颜色要点亮」⇒ 灰只跟**解锁**走，
+ * 不再跟野怪三态走。此前（第 59 批）「解锁但野怪没醒也压灰」的口径**已作废** ——
+ * 那会儿的意图是「一眼看出点不动」，但按钮自第 56 批起**恒可点**（能不能集火由模型判、
+ * 弹吐司解释），视觉上再压灰只会让"可以点"这件事看不出来。
  */
 export type ZCMonsterFocusSpineVisual = 'locked' | 'idle' | 'active';
 
 /**
- * 按「解锁 / 野怪三态」算按钮视觉档。
+ * 根据解锁条件与野怪身体状态计算集火按钮视觉档位，确保按钮与野怪保持一致的激活感观。
  *
- * `tintState` 传 `zcMonsterTintStateOf(...)` 的结果（与身体染色同一份判据）：
- * `sleep` ⇒ 未激活 ⇒ 压灰。`null`（不是野怪）当已激活处理 —— 按钮根本不会显示，不必另造一档。
+ * `tintState` 仍然参与判断：它是「野怪醒没醒」的唯一真源，`idle` / `active` 的区别
+ * 留给将来的表现用（例如 idle 用慢速循环）。**颜色**不再由它决定，见类型注释。
  */
 export function zcMonsterFocusSpineVisualOf(input: {
     readonly unlocked: boolean;
@@ -228,3 +203,61 @@ export function zcMonsterFocusSpineVisualOf(input: {
     if (!input.unlocked) return 'locked';
     return input.tintState === 'sleep' ? 'idle' : 'active';
 }
+
+// 野怪被收服后的「重生点」与出生表现（2026-11-30 第 69 批）
+
+/**
+ * 被收服的野怪从哪一格出生（用户口径：「优先从玩家基地位置生成」）。
+ *
+ * 四级兜底，顺序是**产品口径**不是实现细节，别调换：
+ * ```
+ * ① 玩家主城（`hq`）      —— 需求原话「优先从玩家基地位置生成」
+ * ② 任意兵营（`barracks`） —— 「如果基地被摧毁，从任意兵营建筑生成」
+ * ③ 已占据的格子           —— 「如果没有建筑和占据的格子，再原地生成」里被点名的中间档
+ * ④ 野怪自己那一格（原地） —— 兜底：三样都没有
+ * ```
+ *
+ * 判据只看「这一格还是不是那栋楼」：`owner` 对得上、`building` 是目标类型、`hp > 0`
+ * 且不是废墟。城墙（`wallHp`）不影响 —— 基地带墙也还是基地。
+ *
+ * ③ 取**离野怪最近**的占据格（同距按 id 小优先）：确定性结果，回放与快照重算一致。
+ * 纯函数、零 `cc`，用例直接喂数组断言。
+ */
+export function zcReinforcementSpawnHexOf(
+    hexes: readonly {
+        readonly id: number;
+        readonly owner: string;
+        readonly building: string;
+        readonly hp: number;
+        readonly state?: string;
+    }[],
+    owner: string,
+    fallbackHexId: number,
+    fallbackX = 0,
+    fallbackY = 0,
+    positionOf?: (hex: { readonly id: number }) => { readonly x: number; readonly y: number } | null,
+): number {
+    let barracks = -1;
+    let owned = -1;
+    let ownedDistance = Infinity;
+    for (const hex of hexes) {
+        if (hex.owner !== owner || hex.state === 'ruins') continue;
+        const alive = hex.building !== 'none' && hex.hp > 0;
+        if (alive && hex.building === 'hq') return hex.id;
+        if (alive && hex.building === 'barracks' && (barracks < 0 || hex.id < barracks)) barracks = hex.id;
+        //  ③ 的候选：所有己方格（含建筑格）里离野怪最近的那一个；同距取 id 小的。
+        const point = positionOf ? positionOf(hex) : null;
+        const distance = point ? (point.x - fallbackX) ** 2 + (point.y - fallbackY) ** 2 : 0;
+        if (distance < ownedDistance || (distance === ownedDistance && owned >= 0 && hex.id < owned)) {
+            owned = hex.id;
+            ownedDistance = distance;
+        }
+    }
+    if (barracks >= 0) return barracks;
+    if (owned >= 0) return owned;
+    return fallbackHexId;
+}
+
+//  「出生光柱倍率 / 本体 0.1→1 曲线」不在这里：它们是纯表现参数，归视图层
+//  （`view/ZCGameViewUtil.ts` 的 `ZC_TAMED_SPAWN_*` / `zcTamedSpawnGrowScale`）。
+//  本文件只留「从哪一格出生」这条模型判据。

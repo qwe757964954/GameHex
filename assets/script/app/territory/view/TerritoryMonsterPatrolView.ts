@@ -3,12 +3,11 @@ import type { Material } from 'cc';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 import {
     TERRITORY_MONSTER_PATROL_STEP_MS,
-    TERRITORY_PATROL_DIM_RGB,
-    TERRITORY_PATROL_EDGE_RGB,
     TERRITORY_PATROL_OUTLINE_SCALE,
     type ITerritoryMonsterPatrol,
 } from '../model/TerritoryMonsterPatrol';
 import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
+import { TERRITORY_PATROL_COLORS } from './TerritoryTheme';
 
 /**
  * 「没挑战成功」的暗色叠加，数值只认 model 的 `TERRITORY_PATROL_DIM_RGB`
@@ -16,11 +15,9 @@ import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
  * 不是给节点盖一层黑 Sprite —— 后者会把怪外面的透明区域也涂黑，读成一块黑板
  * 而不是「这只怪暗下来了」。
  */
-const PATROL_DIM = new Color(
-    TERRITORY_PATROL_DIM_RGB[0], TERRITORY_PATROL_DIM_RGB[1], TERRITORY_PATROL_DIM_RGB[2], 255);
+const PATROL_DIM = TERRITORY_PATROL_COLORS.dim;
 /** 描边副本染红，数值只认 model 的 `TERRITORY_PATROL_EDGE_RGB`（与 `ZC_CLIENT_COLORS.enemyEdge` 同源）。 */
-const PATROL_EDGE = new Color(
-    TERRITORY_PATROL_EDGE_RGB[0], TERRITORY_PATROL_EDGE_RGB[1], TERRITORY_PATROL_EDGE_RGB[2], 255);
+const PATROL_EDGE = TERRITORY_PATROL_COLORS.edge;
 
 /** 「整体外轮廓」放大副本：同一份 prefab 的第二个实例，挂 `unit-outline-copy` shader。 */
 interface ITerritoryPatrolOutline {

@@ -38,7 +38,9 @@ function loadCardViewClass(): new () => Record<string, any> {
         exports: moduleExports,
         require: (id: string) => id === 'cc'
             ? { Color, Component, _decorator: { ccclass: () => (target: unknown) => target, property: () => () => {} } }
-            : { CARD_LINEUP_TEXTS: { onField: '出战中', upgradeMaxed: '已满级', progressSeparator: '/' } },
+            : id === './CardTheme'
+                ? { CARD_THEME_COLORS: { normal: new Color(255, 255, 255, 255) } }
+                : { CARD_LINEUP_TEXTS: { onField: '出战中', upgradeMaxed: '已满级', progressSeparator: '/' } },
         console: { log() {}, warn() {} },
     });
     return moduleExports.CardLineupCard as new () => Record<string, any>;

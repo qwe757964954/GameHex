@@ -7,10 +7,11 @@ import {
     spawnShakeScaleX,
     spawnShakeScaleY,
 } from '../../core/hex/ShakePresentation';
+import { COMMON_THEME_COLORS } from './CommonTheme';
 
 const { ccclass, property } = _decorator;
-const TAB_ENABLED_TINT = new Color(255, 255, 255, 255);
-const TAB_DISABLED_TINT = new Color(140, 140, 140, 255);
+const TAB_ENABLED_TINT = COMMON_THEME_COLORS.white;
+const TAB_DISABLED_TINT = COMMON_THEME_COLORS.tabDisabledTint;
 
 /**
  * 通用页签按钮：主界面底栏与战令页内四格共用同一个组件。

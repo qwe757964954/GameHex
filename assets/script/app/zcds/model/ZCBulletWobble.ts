@@ -1,18 +1,10 @@
 /**
- * 弹体「飞行途中的抖动」（纯逻辑，不 import 任何 `cc`）。
+ * 弹体飞行途中的缩放抖动纯函数计算（无 Cocos 依赖）。
  *
- * 用户口径（2026-11-26 第 57 批）：
- *   · 毒箭菇蘑菇爆炸：「行径路上播放移动动画：做 scale 的 **Y 轴**缩放模仿抖动 1-1.05-0.95-1」
- *   · 大嘴花破阵术：「…做 scale 的 **X 轴**缩放模仿抖动 1-1.05-0.95-1」
+ * 毒箭菇「蘑菇爆炸」按 Y 轴缩放抖动，大嘴花「破阵术」按 X 轴缩放抖动。
+ * 使用独立纯函数按时间轴计算，避免池化复用的特效节点残留上一颗子弹的动画相位，也便于直接单测。
  *
- * 为什么放在模型层做纯函数、而不是在 prefab 里挂 Animation：
- *   ① 抖动是「沿飞行时间」的，不是「节点自己的时钟」—— 池化复用的特效节点寿命比事件长，
- *      用节点的 Animation 会让第二颗子弹一上来就接着上一颗的相位（看着像没抖）；
- *   ② 工程约定「动画用 `startedAt` + 纯函数计算进度，视图不零散建 tween 或累加 dt」；
- *   ③ 纯函数可以直接单测四个关键帧，不需要引擎。
- *
- * 口径：`1 → 1+amount → 1-amount → 1` 四个关键帧**等分一个周期**，段内线性插值。
- * 这不是正弦 —— 用户给的四个数是等间隔的，用正弦在 0.5 处永远回到 1、给不出 0.95。
+ * 规则：按 1 到 1 加幅度、1 减幅度、再回到 1 的四个关键帧等分周期，段内线性插值。
  */
 
 /** 抖动作用在哪个轴上（只影响一个轴，另一个轴保持 1）。*/
@@ -21,28 +13,22 @@ export type ZCBulletWobbleAxis = 'x' | 'y';
 /** 一条弹体的抖动配置；不登记 = 不抖（绝大多数弹体）。*/
 export interface IZCBulletWobble {
     readonly axis: ZCBulletWobbleAxis;
-    /** 幅度：`1 ± amount`。用户写的 1.05 / 0.95 ⇒ 0.05。*/
+    /** 抖动幅度：在 1 上下浮动该比例（例如 0.05 对应 1.05 与 0.95）。*/
     readonly amount: number;
     /** 一个完整循环的秒数；越小抖得越急。*/
     readonly periodSeconds: number;
 }
 
 /**
- * 一个周期里的四个关键帧（相对倍率），顺序即播放顺序：
- * `1 → 1+amount → 1-amount → 1`。
- *
- * 段数 = `length - 1` = 3，所以「0 / 1/3 / 2/3 / 1」正好对应用户说的四个数。
+ * 单个周期内的四个关键帧相对倍率，按顺序等分周期（共 3 段）插值：
+ * 1、1 加幅度、1 减幅度、1。
  */
-export const ZC_BULLET_WOBBLE_FRAME_COUNT = 4;
+const ZC_BULLET_WOBBLE_FRAME_COUNT = 4;
 
 /**
- * 第 `elapsedSeconds` 秒的缩放倍率（恒为正、恒有限）。
+ * 计算第 elapsedSeconds 秒时的缩放倍率（恒为正且有限）。
  *
- * 三个兜底，都为「不抖」：
- *   · `amount` 非正 / 非数字 ⇒ 1（免得写错一个 0 让子弹凭空消失）；
- *   · `periodSeconds` 非正 / 非数字 ⇒ 1（除以 0 会得到 `Infinity`，视图写进
- *     `setScale` 就是 `NaN` 矩阵，整颗子弹从屏幕上消失且不报错）；
- *   · `elapsedSeconds` 非数字 ⇒ 按 0 取，也就是周期起点（倍率正好 1）。
+ * 当幅度或周期非正、非有限数时返回 1（不抖动）；elapsedSeconds 非有限数时按周期起点 0 处理。
  */
 export function zcBulletWobbleScale(
     wobble: IZCBulletWobble | null | undefined,
@@ -54,7 +40,7 @@ export function zcBulletWobbleScale(
     if (!Number.isFinite(amount) || amount <= 0) return 1;
     if (!Number.isFinite(period) || period <= 0) return 1;
     const elapsed = Number.isFinite(elapsedSeconds) ? elapsedSeconds : 0;
-    //  `%` 对负数返回负值 ⇒ 先归一化再取模，事件时间倒流（快照还原）也不会炸。
+    // 先归一化到正周期再取模，避免时间回退时出现负余数。
     const phase = ((elapsed % period) + period) % period / period;
     const segments = ZC_BULLET_WOBBLE_FRAME_COUNT - 1;
     const scaled = phase * segments;
@@ -75,10 +61,9 @@ function wobbleFrameValue(amount: number, index: number): number {
 }
 
 /**
- * 一条弹体的抖动**逐轴倍率**；不抖时返回 `[1, 1]`。
+ * 返回弹体抖动的逐轴缩放倍率；不抖动时返回 [1, 1]。
  *
- * 视图直接拿它去乘 `body` 节点的基准缩放，所以调用方不需要知道「哪个轴」——
- * 少一处 `axis === 'y' ? ... : ...` 的分支就少一处写反的机会。
+ * 视图直接将其乘在 body 节点的基准缩放上，无需额外判断轴向。
  */
 export function zcBulletWobbleScaleXY(
     wobble: IZCBulletWobble | null | undefined,

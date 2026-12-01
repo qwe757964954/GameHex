@@ -5,7 +5,7 @@
  * 只有玩家点章节按钮才播放，自动换章不会触发这段演出。
  */
 
-import { easing } from 'cc';
+import { quadOut } from '../../../core/math/Easing';
 import { clamp01Finite } from '../../../core/math/Scalar';
 
 /** 相机先行段时长（秒），云层尚未出现。 */
@@ -75,14 +75,14 @@ export function territoryChapterSwitchSinkDistance(rise: number): number {
 
 /** `lead` 段地图 y 偏移，easeOut 从 0 到下沉距离。 */
 export function territoryChapterSwitchSinkOffset(progress: number, rise: number): number {
-    const offset = territoryChapterSwitchSinkDistance(rise) * easing.quadOut(clamp01Finite(progress));
+    const offset = territoryChapterSwitchSinkDistance(rise) * quadOut(clamp01Finite(progress));
     return offset === 0 ? 0 : offset;
 }
 
 /** `reveal` 段地图 y 偏移，从 `rise` 落回 0。 */
 export function territoryChapterSwitchRevealOffset(progress: number, rise: number): number {
     const value = Number.isFinite(rise) && rise > 0 ? rise : 0;
-    return value * (1 - easing.quadOut(clamp01Finite(progress)));
+    return value * (1 - quadOut(clamp01Finite(progress)));
 }
 
 /** 新章已画上来才允许揭幕，避免在旧图上播落位。 */

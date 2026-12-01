@@ -19,8 +19,7 @@ export interface IZCMatchRuntime {
     readonly legacyAttributes: Readonly<Record<ZCOwner, ReadonlyMap<string, Readonly<Record<string, unknown>>>>>;
     readonly deckBonuses: Readonly<Record<ZCOwner, ZCDeckBonuses>>;
     /**
-     * 2026-10-13 新增的 9 种 statId 的累加值（暴击/弹幕/连击/产兵）。
-     * 它们不在 `ZCUnitDefinition` 上（没有基础值），只能按 `owner × unitId` 索引后在战斗结算处查。
+     * 扩展数值属性的累加值表（暴击、弹幕、连击、产兵等），按席位与单位编号索引供战斗结算读取。
     */
     readonly unitStatPatches: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCUnitStatPatch>>>;
 }
@@ -51,8 +50,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
             unit.unitId,
             resolveZCUnitStatPatch(unit, loadouts),
         ])));
-        //  全队暴击伤害是 owner 级共享值（2026-11-10）：先把阵容里所有卡的 `critDamage` 汇总成一个数，
-        //  再写回每一个单位 —— 见 `shareLineupCritDamage`。暴击率不走这条，仍然逐单位各自累加。
+        // 全队暴击伤害为席位级共享值，汇总阵容内全部卡牌的 critDamage 后写回每个单位；暴击率仍逐单位独立累加。
         const typed = loadouts.flatMap((loadout) => loadout.typedModifiers);
         const runtimes = new Map<string, ZCSkillRuntimeDefinition>(skillRegistry
             .compileBindings((config.skillBindings ?? []).filter((binding) => binding.enabled), typed)

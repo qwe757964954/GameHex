@@ -1,10 +1,23 @@
-import { _decorator, Button, Component, Label, Sprite, SpriteFrame } from 'cc';
+import {
+    _decorator,
+    Button,
+    Color,
+    Component,
+    HorizontalTextAlignment,
+    Label,
+    Node,
+    Overflow,
+    Sprite,
+    SpriteFrame,
+    UITransform,
+} from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { REWARD_GEM_DETAIL_INTENT, REWARD_ITEM_DETAIL_INTENT } from './RewardItemEvents';
 import { ComponentController } from '../../framework/controller/ComponentController';
 import type { ResourceScope } from '../../core/asset/ResourceScope';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { spriteFramePathOf } from '../ArtPaths';
+import { rewardAmountPairLayout } from './RewardItemAmountLayout';
 import { itemQualityFrameRelPath } from '../itemdetail/ItemDetailArtLoader';
 import { cardItemIdsOf, itemFrameQualityOf } from '../itemdetail/ItemDetailTable';
 import {
@@ -49,6 +62,44 @@ export interface IRewardItemData {
      * 但 `amount` 仍要填一个代表值 —— 图标解析与条目排序都用它。
      */
     readonly amountText?: string;
+    /**
+     * 数量右侧的**增量**（`+100`），会画成绿色并紧贴 {@link amountText}。
+     *
+     * 缺省 = 只有一段数量，行为逐字不变（这个节点都不建）。巡逻野怪宝箱面板的
+     * 「当前值 + 下一级多给」用它，口径在 `model/TerritoryMonsterBoxDetail.monsterBoxRewardAmounts`。
+     */
+    readonly amountSuffix?: string;
+    /** 增量颜色覆盖（缺省 = 增益绿 `24,115,30`，与卡牌页 `GainLabel` 同色）。 */
+    readonly amountSuffixColor?: Readonly<Color>;
+}
+
+/**
+ * 数量拆两段时增量的默认颜色：沿用卡牌页 `GainLabel` 的增益绿。
+ *
+ * **懒建**（模块加载时不 new）：本文件被 node 侧用例用 `cc` 桩加载，
+ * 桩里不一定有 `Color` 构造器，模块级 new 会让那些用例直接炸在 import 上。
+ */
+let amountSuffixColorCache: Color | null = null;
+function amountSuffixColor(): Color {
+    return (amountSuffixColorCache ??= new Color(24, 115, 30, 255));
+}
+
+/**
+ * 「数量 + 绿色增量」的运行时状态 —— 只有真的传了 `amountSuffix` 才建。
+ *
+ * `base*` 是 `Num` 的**出厂**几何：整组按它居中摆位、收尾时按它复原，
+ * 免得这一格复用给别的宿主时还留着上一条的两段排版。
+ */
+interface IAmountSuffixState {
+    readonly node: Node;
+    readonly label: Label;
+    readonly baseX: number;
+    readonly baseY: number;
+    readonly baseWidth: number;
+    readonly baseHeight: number;
+    readonly baseAnchorX: number;
+    readonly baseOverflow: Overflow;
+    readonly baseAlign: HorizontalTextAlignment;
 }
 
 /**
@@ -92,6 +143,8 @@ export class RewardItemView extends Component {
     private currentIconPath = '';
     /** 本格当前是否是宝石（`resId` 是 gemId）：点击走宝石详情，不进物品详情。 */
     private currentIsGem = false;
+    /** 「白色底数 + 绿色增量」的增量节点（懒建；没传增量的宿主一个节点都不多）。 */
+    private amountSuffix: IAmountSuffixState | null = null;
 
     private get resourceScope(): ResourceScope {
         return this.controller.scope;
@@ -174,8 +227,7 @@ export class RewardItemView extends Component {
         this.node.active = true;
 
         const amount = Math.floor(data.amount);
-        this.num.string = data.amountText
-            ?? (Number.isFinite(data.amount) && amount > 0 ? String(amount) : '');
+        this.applyAmount(data, Number.isFinite(data.amount) && amount > 0 ? String(amount) : '');
 
         const rate = Number(data.ratePercent);
         const hasRate = Number.isFinite(rate) && rate > 0;
@@ -186,6 +238,128 @@ export class RewardItemView extends Component {
         this.frame.spriteFrame = null;
         this.icon.spriteFrame = null;
         void this.applyFrames(data.resId);
+    }
+
+    // =====================================================================
+    // 数量：「白色底数」+「绿色增量」两段排版
+    // =====================================================================
+
+    /**
+     * 写数量（幂等）。没传增量就只写一段，并把上一次的两段排版复原。
+     *
+     * @param fallback `amountText` 缺省时用 `amount` 拼出来的文案（含 `0` ⇒ 空串的判据）。
+     */
+    private applyAmount(data: IRewardItemData, fallback: string): void {
+        this.num.string = data.amountText ?? fallback;
+        const suffix = (data.amountSuffix ?? '').trim();
+        if (!suffix) {
+            this.clearAmountSuffix();
+            return;
+        }
+        this.applyAmountSuffix(suffix, data.amountSuffixColor);
+    }
+
+    /**
+     * 两段排成一条并把**整组**居中（`200` + 绿色 `+100`）。
+     *
+     * 做法：先各自按 `Overflow.NONE` 量一次真实字宽（`NONE` 的宽度是**延迟**写回的，
+     * 必须 `updateRenderData(true)` 才落盘），再把 `Num` 的框撑成「底数 + 增量」的整组宽、
+     * 改左对齐（框以原位置为中心 ⇒ 左对齐的文字自然落在左半边），增量贴住框内 `baseWidth` 处。
+     * 这样整组仍然居中，而且 `Num` 节点的宽度**就是整组宽** —— 面板扫奖励数字的闪光带
+     * 读的正是这个宽度，不会只扫到前半截。
+     */
+    private applyAmountSuffix(text: string, color?: Readonly<Color>): void {
+        const state = this.amountSuffix ?? this.createAmountSuffix();
+        if (!state) return;
+        const baseTransform = this.num.node.getComponent(UITransform);
+        const suffixTransform = state.node.getComponent(UITransform);
+        if (!baseTransform || !suffixTransform) return;
+
+        state.node.active = true;
+        state.label.string = text;
+        state.label.color = color ?? amountSuffixColor();
+
+        this.num.overflow = Overflow.NONE;
+        this.num.updateRenderData(true);
+        state.label.overflow = Overflow.NONE;
+        state.label.updateRenderData(true);
+        const baseWidth = baseTransform.width;
+        const suffixWidth = suffixTransform.width;
+        const layout = rewardAmountPairLayout(baseWidth, suffixWidth, state.baseX, state.baseAnchorX);
+        if (!layout) {
+            // 字体这一帧还没排版完（宽度 0 / NaN）⇒ **宁可整段白字也不拆错位**：
+            // 拼回一整段、增量熄灯，下一次 `render` 再来一次（面板每次刷新都会重排）。
+            this.num.string = `${this.num.string}${text}`;
+            state.node.active = false;
+            this.restoreAmountBase(state);
+            return;
+        }
+
+        this.num.horizontalAlign = HorizontalTextAlignment.LEFT;
+        this.num.overflow = Overflow.CLAMP;
+        baseTransform.setContentSize(layout.groupWidth, state.baseHeight);
+        this.num.node.setPosition(layout.numX, state.baseY, 0);
+        state.node.setPosition(layout.suffixX, state.baseY, 0);
+    }
+
+    /** 复原成「一段数量」：藏掉增量节点，`Num` 回 prefab 那一套宽/对齐/位置。 */
+    private clearAmountSuffix(): void {
+        const state = this.amountSuffix;
+        if (!state) return;
+        state.node.active = false;
+        this.restoreAmountBase(state);
+    }
+
+    /** `Num` 的排版回到 prefab 原样（宽 / 对齐 / 溢出 / 位置都不留上一格的两段痕迹）。 */
+    private restoreAmountBase(state: IAmountSuffixState): void {
+        this.num.overflow = state.baseOverflow;
+        this.num.horizontalAlign = state.baseAlign;
+        this.num.node.getComponent(UITransform)?.setContentSize(state.baseWidth, state.baseHeight);
+        this.num.node.setPosition(state.baseX, state.baseY, 0);
+    }
+
+    /** 懒建增量 Label：字体 / 字号 / 行高 / 描边全部抄 `Num`，只有颜色与对齐不同。 */
+    private createAmountSuffix(): IAmountSuffixState | null {
+        const numNode = this.num?.node;
+        const parent = numNode?.parent ?? this.node;
+        const numTransform = numNode?.getComponent(UITransform);
+        if (!numNode || !parent || !numTransform) return null;
+        const node = new Node('NumGain');
+        node.layer = numNode.layer;
+        const transform = node.addComponent(UITransform);
+        // 左锚点：节点的 x 就是文字左沿，摆位只算一次加法
+        transform.setAnchorPoint(0, 0.5);
+        const label = node.addComponent(Label);
+        label.fontSize = this.num.fontSize;
+        label.lineHeight = this.num.lineHeight;
+        label.fontFamily = this.num.fontFamily;
+        label.useSystemFont = this.num.useSystemFont;
+        label.isBold = this.num.isBold;
+        label.cacheMode = this.num.cacheMode;
+        label.enableOutline = this.num.enableOutline;
+        // 拷贝一份颜色值，别让两颗 Label 共用同一个 `Color` 实例
+        label.outlineColor = this.num.outlineColor.clone();
+        label.outlineWidth = this.num.outlineWidth;
+        label.verticalAlign = this.num.verticalAlign;
+        label.horizontalAlign = HorizontalTextAlignment.LEFT;
+        label.overflow = Overflow.NONE;
+        // 量宽靠 `Overflow.NONE`：开着换行的话，文本会被当前框宽折行、量出来的宽度就不对了
+        label.enableWrapText = false;
+        label.color = amountSuffixColor();
+        parent.addChild(node);
+        const state: IAmountSuffixState = {
+            node,
+            label,
+            baseX: numNode.position.x,
+            baseY: numNode.position.y,
+            baseWidth: numTransform.width,
+            baseHeight: numTransform.height,
+            baseAnchorX: numTransform.anchorX,
+            baseOverflow: this.num.overflow,
+            baseAlign: this.num.horizontalAlign,
+        };
+        this.amountSuffix = state;
+        return state;
     }
 
     private async applyFrames(resId: number): Promise<void> {

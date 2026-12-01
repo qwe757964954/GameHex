@@ -1,12 +1,12 @@
-import { _decorator, Color, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
 import { formatResourceAmount } from '../../core/math/CompactNumber';
+import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { IRoleEquipCostFact } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
 
-/** 持有足够 / 不足的文字色（蓝湖设计稿 `3055/100` 与 `0/1` 的取色）。 */
-const ENOUGH_COLOR = new Color(81, 209, 115);
-const LACK_COLOR = new Color(255, 80, 84);
+const ENOUGH_COLOR = ROLE_THEME_COLORS.costEnough;
+const LACK_COLOR = ROLE_THEME_COLORS.costLack;
 
 /**
  * 装备锻造消耗展示组件（对齐 FGUI `组件_公用_消耗_单个.xml`，蓝湖版式为「图标 + 持有/需求」）。

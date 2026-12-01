@@ -1,9 +1,10 @@
-import { _decorator, Color, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { RedDot } from '../common/RedDot';
 
 const { ccclass, property } = _decorator;
-const TIER_LABEL_COLOR_ON = new Color(48, 38, 24, 255);
-const TIER_LABEL_COLOR_OFF = new Color(255, 255, 255, 255);
+const TIER_LABEL_COLOR_ON = COMMON_THEME_COLORS.tabLabelOn;
+const TIER_LABEL_COLOR_OFF = COMMON_THEME_COLORS.tabLabelOff;
 
 /**
  * 首充礼包弹窗里的**一个档位 tab**（内联在 `FirstRecharge.prefab` 的 `TierBar` 下，共 4 个）。

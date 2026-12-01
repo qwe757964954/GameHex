@@ -2,7 +2,7 @@ import type { TerritoryMapConfig, TerritorySite } from '../model/TerritoryMapCon
 import { TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import type { TerritoryProgress } from '../model/TerritoryProgress';
-import type { TerritorySaveState } from '../model/TerritorySaveState';
+import type { TerritoryChapterSave } from '../model/TerritorySaveStore';
 import { TERRITORY_SILVER_RES_ID } from '../model/TerritoryIdleReward';
 import {
     TERRITORY_ASYNC_REWARD_SLOTS,
@@ -158,7 +158,7 @@ export function buildTerritoryPlayerStage(options: ITerritoryPlayerStageOptions)
 
 /** 纯函数：格式化领地库存汇总文案。 */
 export function buildTerritoryInventorySummary(
-    saveState: TerritorySaveState | null,
+    saveState: TerritoryChapterSave | null,
     idleRewardNames: ReadonlyMap<number, string>,
 ): string {
     if (!saveState) return TERRITORY_TEXTS.emptyInventory;

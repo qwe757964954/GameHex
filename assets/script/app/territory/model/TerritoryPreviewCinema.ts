@@ -6,7 +6,7 @@
  * 本模块只控制放开时机与镜头位置，具体动画仍由原有系统执行。
  */
 
-import { easing } from 'cc';
+import { smooth } from '../../../core/math/Easing';
 
 export const TERRITORY_PREVIEW_CINEMA = {
     /** 推镜时长。 */
@@ -85,11 +85,11 @@ export function stepTerritoryPreviewCinema(
 
     let focus = 0;
     if (phase === 'pan') {
-        focus = easing.smooth(elapsed / TERRITORY_PREVIEW_CINEMA.panSeconds);
+        focus = smooth(elapsed / TERRITORY_PREVIEW_CINEMA.panSeconds);
     } else if (phase === 'reveal' || phase === 'hold') {
         focus = 1;
     } else if (phase === 'back') {
-        focus = 1 - easing.smooth(elapsed / TERRITORY_PREVIEW_CINEMA.backSeconds);
+        focus = 1 - smooth(elapsed / TERRITORY_PREVIEW_CINEMA.backSeconds);
     }
     return {
         state: { phase, elapsed, waitSeconds: state.waitSeconds },

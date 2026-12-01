@@ -26,6 +26,12 @@ function createViewHarness() {
             property: () => () => undefined }, Component, Color, instantiate: () => { clones++; return root; } };
         if (name === './BigMapWorldLayout') return { buildBigMapWorldLayout: () => ({}) };
         if (name === './BigMapWorldTemplates') return { BigMapWorldTemplates: Templates };
+        if (name === './BigMapTheme') return {
+            BIGMAP_TERRAIN_TINT: {},
+            BIGMAP_TERRAIN_FILL: {},
+            BIGMAP_TRANSPARENT_TERRAIN_FILL: {},
+            BIGMAP_WORLD_COLORS: { transparentGrid: {}, fallbackGrid: {}, cityUnavailable: {}, monsterRespawning: {} },
+        };
         return {};
     } });
     const View = exports.BigMapWorldView as new () => {

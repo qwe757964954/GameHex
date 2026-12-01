@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitGuidePortrait, formatGuideContent, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { formatGuideContent } from '../assets/script/app/guide/ui/GuideDialogText';
 
 test('对话条避开底栏焦点；无重叠保持原位，顶部空间不足时放在焦点下方', () => {
     for (const height of [1280, 1560]) {

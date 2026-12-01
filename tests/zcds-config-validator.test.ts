@@ -8,7 +8,7 @@ import { validateSkillPipeline } from '../tools/config/validate_skill_pipeline.m
 const TABLES = [
     'pvpSkill', 'pvpCard', 'pvpAttrMap', 'pvpModifierOverride', 'pvpUnitGrowth',
     'pvpSkillBinding', 'pvpStatus', 'skillAttrModifier', 'generalStar', 'armySkillLevelUp',
-    'skillAttr', 'skillView', 'skillEffect', 'skillBuff', 'pvpSkillPlan',
+    'skillAttr', 'skillView', 'skillEffect', 'skillBuff', 'pvpSkillPlan', 'guards',
 ];
 
 function rows(name: string): Array<Record<string, unknown>> {
@@ -32,6 +32,34 @@ test('技能导表校验覆盖老 Client 四表引用链', () => {
     assert.equal(current.ok, true, current.errors.join('\n'));
     assert.equal(current.counts.skillEffect, rows('skillEffect').length);
     assert.match(current.warnings.join('\n'), /老 Client Buff.*仍禁用/);
+});
+
+test('守卫定义允许引用普攻的数值被动，并拒绝主动技和未知塔', () => {
+    const directory = fixture();
+    try {
+        const guard = rows('guards')[0];
+        const skill = rows('pvpSkill')[0];
+        const plans = rows('pvpSkillPlan');
+        const towerPlan = {
+            enabled: 1, modifierId: 98900011, unitId: String(guard.id), skillChainId: 6900199,
+            skillLevel: 1, skillKind: 'passive_stat', pvpSkillId: skill.skillId,
+        };
+        const planPath = join(directory, 'pvpSkillPlan.json');
+        writeFileSync(planPath, JSON.stringify([...plans, towerPlan]));
+        const valid = validateSkillPipeline(directory);
+        assert.ok(valid.ok, valid.errors.join('\n'));
+        assert.doesNotMatch(valid.warnings.join('\n'), /98900011/);
+
+        writeFileSync(planPath, JSON.stringify([...plans,
+            { ...towerPlan, skillKind: 'active_cd' },
+            { ...towerPlan, unitId: '99999' },
+        ]));
+        const invalid = validateSkillPipeline(directory);
+        assert.match(invalid.errors.join('\n'), /守卫塔 69001 只允许绑定普攻的数值被动/);
+        assert.match(invalid.errors.join('\n'), /unitId 不存在：99999/);
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
 });
 
 test('pvpAttrMap 允许同义重复行，但拒绝同名冲突映射', () => {

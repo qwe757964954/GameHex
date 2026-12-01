@@ -315,7 +315,7 @@ test('⑧ 登记与快照：三处白名单齐全，六个字段都能进快照'
     }
 
     const runtimeSrc = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillRuntime.ts'), 'utf8');
-    assert.match(runtimeSrc, /register\('dash_chain'/, 'ZCSkillRuntime 没注册 dash_chain');
+    assert.match(runtimeSrc, /key:\s*'dash_chain'/, 'ZCSkillRuntime 没注册 dash_chain');
 
     const schemaSrc = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCStatSchema.ts'), 'utf8');
     assert.match(schemaSrc, /SKILL_BEHAVIORS = new Set\(\[[\s\S]*?'dash_chain'[\s\S]*?\]\)/,

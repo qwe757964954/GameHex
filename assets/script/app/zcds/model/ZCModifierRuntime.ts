@@ -31,7 +31,7 @@ import {
     type ZCTypedModifier,
 } from './ZCStatSchema';
 
-/** 客户端只需提供武将和星级；旧表的具体 modifier id 不向普通业务层泄漏。*/
+/** 客户端仅需提供武将与星级，具体修正器编号不向业务层暴露。*/
 export interface ZCGeneralStarSelection {
     generalId: number;
     star: number;
@@ -56,13 +56,10 @@ export interface ZCCombatBuildSelection {
     /** 服务端卡牌绝对属性（override，priority 1000）；覆盖同项本地成长、星级与技能数值，阵营倍率仍在最后应用。*/
     serverAttributes?: Readonly<Partial<Pick<ZCUnitDefinition, 'attack' | 'maxHp'>>>;
     /**
-     * 服务端增量属性（`attack.add` / `attack.addRate`）。
+     * 服务端增量属性（attack.add 与 attack.addRate），优先级 900。
      *
-     * 与 {@link serverAttributes} 分工：那边是"最终绝对值"（override，priority 1000），
-     * 这里是"相对增/减"，priority 900。合成口径见 `applyZCTypedUnitModifiers`：
-     *   ① 没有绝对值 ⇒ `(base + add 累加) × (1 + addRate)`；
-     *   ② 有绝对值 ⇒ 定值后再乘**服务端** `addRate`（PVP 关卡对敌方的 -20% 就在这一层）；
-     *      本地成长 / 技能的 rate 仍被定值压制，不参与，避免二次污染服务端最终值。
+     * 未配置绝对值覆写时按 (base + add) 乘以 (1 + addRate) 合成；
+     * 存在绝对值覆写时，定值后再乘以服务端 addRate，本地成长倍率不叠加。
      */
     serverModifiers?: readonly IZCServerStatModifier[];
     level?: number;
@@ -89,59 +86,37 @@ export interface ZCUnitStatPatch {
     attackDurationFlat?: number;
     attackHitTimeFlat?: number;
     /**
-     * 最终伤害倍率修正（百分数整数，10 = 伤害 +10%，2026-10-30 玉林好汉「铁质飞镖」）。
-     *
-     * 与 `attackPct` 的区别：攻击力会抬高面板、也会被其它按攻击力算的公式二次吃到；
-     * 这个只在伤害结算处相乘一次，面板不变（设计案 100402 要求的「伤害倍率而非攻击力」）。
-     * 缺省 0 ⇒ 乘 1，既有单位行为逐字不变。
+     * 最终伤害倍率修正（百分数整数，10 表示伤害提高 10%），仅在伤害结算处乘算，不改变面板攻击力。
     */
     damageRatePct?: number;
     /**
-     * 伤害转生命的比例（0.02 = 造成伤害的 2% 回血），比例不是百分数。
-     * 按 `damageUnit` 实际扣血（applied）反算，护盾/溢出/零伤害不回血。缺省 0 ⇒ 不生效。
+     * 伤害转生命比例（小数，0.02 表示造成伤害的 2% 回血），按实际扣血计算，护盾吸收与溢出不回血。
     */
     lifestealRate?: number;
     /**
-     * 每秒回复自身最大生命的百分比（**1.5 = 每秒 1.5%**，与 `critRatePct` 同口径）。
-     *
-     * 消费点 `ZCSkillTriggerSystem.applyHpRegen`：跨过整秒的那一帧结算一拍，
-     * 走与吸血同一条 `healUnit`（封顶 `maxHp`、死亡不生效、真回了才推飘字）。
-     * 设计口径「不受治疗加成、不被护盾吸收、溢出丢弃」—— 前两条由 `healUnit` 天然满足
-     * （不吃任何治疗倍率），第三条是封顶。缺省 0 ⇒ 整段不执行。
+     * 每秒回复自身最大生命的百分比（1.5 表示每秒 1.5%），跨过整秒时经由 healUnit 结算，
+     * 封顶 maxHp 且不吃治疗倍率加成；缺省 0 表示不生效。
     */
     hpRegenPct?: number;
     /**
-     * 普攻弹体的体积倍率（**绝对值，1.6 = ×1.6**），视觉与命中判定同步放大。
-     *
-     * 🔴 与其它 patch 字段的「相加」语义不同：它是一个**绝对倍率**，
-     * 同卡两条链都写会加成 3.2（设计口径里一张卡只有一条，用例里有全表守卫）。
-     * 缺省/非法（≤0）一律按 1 处理 ⇒ 存量弹道逐字不变。
+     * 普攻弹体体积倍率（绝对倍率，1.6 表示放大 1.6 倍），视觉与碰撞半径同步放大；缺省或非正数按 1 处理。
     */
     bulletSizeScale?: number;
     /**
-     * **单位本体**的体型缩放（百分点整数，`100` = 体型 ×2，`30` = +30%）。
+     * 单位本体体型缩放（百分点整数，100 表示体型放大至 2 倍）。
      *
-     * 2026-11-18 第 17 批新增，三条技能共用：101904 生命爆发（×2）、
-     * 102104 巨型仙人掌（+30%）、102704 战神附体（×2）。
-     * 消费者只有 `ZCGameModel.syncBodyScale`（每帧折算成 `unit.bodyScale`），
-     * 再由 `ZCUnitView` 乘进本体缩放与血条偏移 —— 不影响 `bodyRadius`（命中判定按原半径，
-     * 否则「体型 ×2」会顺手变成「半个屏幕都算挨着」）。
-     * 缺省 0 ⇒ 缩放 1，存量单位逐字不变。
+     * 仅同步影响表现缩放与血条偏移，不改变命中判定的 bodyRadius。
     */
     bodySizePct?: number;
-    //  以下 10 种对应 `pvpAttrMap` 里 2026-10-13 补齐的数值属性。带 Pct 的一律是「百分数整数」（20 = +20%）。
+    // 以下为扩展数值属性修正，带 Pct 后缀字段均以百分数整数表示。
     /** 暴击率修正（20 = +20% 暴击率）；直接进 `criticalMultiplier` 判定。*/
     critRatePct?: number;
     /** 暴击伤害修正（50 = +50% 暴伤）。*/
     critDamagePct?: number;
     /**
-     * 技能级「克制条」（2026-11-17）：判据编进字段名，值一律是**百分数整数**。
+     * 技能级克制与抗性修正（百分数整数）：攻方 counter 字段按目标特征增伤，守方 countered 字段按来源特征减伤。
      *
-     *  · `counter{Camp|Role}1..4 Pct`   —— 攻方：对指定阵营 / 职业的目标额外增伤；
-     *  · `countered{Camp|Role}1..4 Pct` —— 守方：受到指定阵营 / 职业来源的伤害降低。
-     *
-     * 序号 = `ZC_CAMP_TRAITS`（花果/蘑菇/盆栽/僵尸）与 `ZC_ATTACK_TRAITS`（射手/战士/法师/坦克）
-     * 的声明顺序，见 `ZCStatSchema.ZC_COUNTER_STAT_IDS`。缺省 0 ⇒ 乘 1，存量单位逐字不变。
+     * 编号 1 到 4 依次对应 ZC_CAMP_TRAITS 与 ZC_ATTACK_TRAITS 声明顺序；缺省 0 表示无修正。
     */
     counterCamp1Pct?: number;
     counterCamp2Pct?: number;
@@ -171,13 +146,13 @@ export interface ZCUnitStatPatch {
     recruitCdPct?: number;
     /** 单次产兵数量修正（正=多产几个）。*/
     singleRecruitNumFlat?: number;
-    /** 单次产兵的军团数修正（与单次数量叠加，山猫 2026-10-13 定）。*/
+    /** 单次产兵的军团数量修正（与单次产兵数量叠加）。*/
     singleRecruitLegionCountFlat?: number;
     /** 单个兵营的产兵总量上限；缺省 = 走 `rules.unitCapPerSide`。*/
     recruitMaxNumFlat?: number;
 }
 
-/** 旧表属性操作方式：覆盖 或 累加。*/
+/** 属性操作方式：覆盖或累加。*/
 export const ZCLegacyOperationMode = {
     Add: 'add',
     Replace: 'replace',
@@ -205,15 +180,9 @@ export interface ZCCompiledModifierLoadout {
     /** 本次构筑实际选中的技能计划行；战斗层据此挂命中状态/未来事件被动。*/
     skillPlans: readonly ZCSkillPlanRecord[];
     /**
-     * 「强化那一击」的解锁门控（2026-11-19）。
+     * 强化攻击解锁门控：为 true 时本局该单位不触发 pvpSkill.empoweredSkillId，全部按普通普攻结算。
      *
-     * 为 `true` ⇒ 本局这个单位的 `pvpSkill.empoweredSkillId`（武将技那一击）**不许放**，
-     * 每次普攻都按普通普攻结算。判定口径见 `isZCEmpoweredLocked()`。
-     *
-     * 为什么需要它：施放与否只看基表 `pvpSkill`（`empoweredEvery` + `empoweredSkillId`），
-     * 与等级完全无关 —— 而「这个技能属于哪条链、几级解锁」写在 `pvpSkillPlan` 上。
-     * 结果就是**没解锁的技能照样放**（椰蛋战士 1 级就放暴风），缺的只是参数：轻则形状退化
-     * （暴风静立在目标点），重则空转。用户口径（2026-11-19）：**没到解锁等级就别放**。
+     * 用于按 pvpSkillPlan 的等级条件屏蔽尚未解锁的强化技能。
     */
     empoweredLocked?: boolean;
     /**
@@ -330,15 +299,10 @@ function typedToLegacyPatch(modifiers: readonly ZCTypedModifier[]): ZCUnitStatPa
             //  伤害倍率（`damageRate`）只接受 addRate：它是「最终结算乘 1 + N%」，
             //  没有对应的绝对值语义（`add` 会变成「+0.1 点伤害」，没有意义）。
             case 'damageRate': if (rate) add('damageRatePct', item.value * 100); break;
-            //  吸血比例（2026-11-04）：只接受 add，值就是比例本身（0.02 = 2%）。
-            //  与 `damageRate` 相反 —— 那边只接受 addRate 是因为它没有基础值、用的是百分数口径。
+            // 吸血比例仅接受 add（直接取小数比例），与使用百分数增幅的 damageRate 区分。
             case 'lifestealRate': if (!rate) add('lifestealRate', item.value); break;
             default: {
-                //  扩展的 11 个 statId（`critRate` / `critDamage` / `bulletNum` / `bulletAngle` /
-                //  `attackCount` / `recruit*`，2026-10-30 补）：它们没有基础值，映射表在
-                //  `ZCStatSchema.STAT_TO_PATCH`，`applyZCTypedUnitModifiers` 早就在用它，
-                //  但这个 switch 是第二套折表逻辑、当时漏了这批 —— 结果是
-                //  「pvpSkillPlan 里填了 bulletNum / critRate，运行时读不到」。
+                // 将扩展属性映射到 ZCStatSchema.STAT_TO_PATCH，保证暴击、弹幕、连击与产兵配置生效。
                 const entry = STAT_TO_PATCH[item.statId];
                 if (!entry) break;
                 if (rate) {

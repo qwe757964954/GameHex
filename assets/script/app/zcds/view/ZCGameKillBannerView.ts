@@ -5,7 +5,7 @@ import { ZCOwner } from '../model/ZCMapConfig';
 const { ccclass, property } = _decorator;
 
 /** 横栏高度（设计 px）：截图 22px × 720/248 ≈ 64，取 70 与 88 高的玩家行成比例。*/
-export const KILL_BANNER_HEIGHT = 70;
+const KILL_BANNER_HEIGHT = 70;
 /** 横栏中心距 HUD 顶部的高度比例。*/
 const KILL_BANNER_CENTER_FROM_TOP = 0.23;
 /** 四色底图两端带透明斜切，左右各延伸 8% 交给屏幕裁切。*/
@@ -13,11 +13,11 @@ const PLATE_WIDTH_SCALE = 1.16;
 /** 底板 + 文字的抬头角（度）。截图里 215px 横跨抬升 8px ⇒ 2.1°。*/
 export const KILL_BANNER_SLANT_DEGREES = 2.1;
 /** 头像盘心距屏幕左缘；截图 22% 宽 ⇒ 160。*/
-export const KILL_BANNER_PORTRAIT_CENTER_X = 160;
+const KILL_BANNER_PORTRAIT_CENTER_X = 160;
 /** 文字区左缘距屏幕左缘：头像右缘（160 + 44 = 204）+ 14。*/
-export const KILL_BANNER_TEXT_LEFT = 218;
+const KILL_BANNER_TEXT_LEFT = 218;
 /** 文字区右缘留白。*/
-export const KILL_BANNER_TEXT_RIGHT_MARGIN = 20;
+const KILL_BANNER_TEXT_RIGHT_MARGIN = 20;
 
 /** 文字行高与字号（截图字符高 14px ⇒ 34~36 设计）。字号 / 描边 / 加粗由 prefab 声明。*/
 const LABEL_LINE_HEIGHT = 44;

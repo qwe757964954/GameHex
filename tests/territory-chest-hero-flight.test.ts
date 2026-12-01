@@ -13,6 +13,7 @@ import {
     collectTerritoryHeroRewards,
 } from '../assets/script/app/territory/model/TerritoryHeroReward';
 import * as heroRewardModule from '../assets/script/app/territory/model/TerritoryHeroReward';
+import * as monsterBoxSettleModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSettle';
 import {
     TERRITORY_SILVER_RES_ID,
     TERRITORY_STAMINA_RES_ID,
@@ -31,7 +32,7 @@ import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox'
  *
  * 修法（与随机格**同一条**链路，不新造平行状态机）：
  *   页面 `runChestOpening` → mountRewardFxLayer(MainRoot 顶层) → setHeroRewardTargetWorld
- *   → setHeroRewardLandedHandler(按钮抖动) → armChestHeroFlight
+ *   → setHeroRewardLandedHandler(按钮抖动) → playChestOpen
  *   → `chest_seq_*` 走到 `spec.flyStart` 时由 `setFlyStartHook` 回调 `playHeroRewardFlight`
  *   → `TerritoryChestView.applyFly` / `fireLandings` 不再画非钱包类那一枚。
  *
@@ -146,8 +147,12 @@ function loadChestViewClass(): any {
             };
             if (id === '../model/TerritoryChestAnimation') return chestAnimationModule;
             if (id === '../model/TerritoryHeroReward') return heroRewardModule;
+            if (id === '../model/TerritoryMonsterBoxSettle') return monsterBoxSettleModule;
+            // 开箱视图的固定引用表（prefab 组件）。本夹具不跑构造函数，给空壳即可。
+            if (id === './TerritoryChestViewBinding') return { TerritoryChestViewBinding: class {} };
             // 建筑归一宽度只影响 `CHEST_VISIBLE_WIDTH` 常量，本夹具不画箱体。
             if (id === './TerritoryStationView') return { BUILDING_VISIBLE_WIDTH: 84 };
+            if (id === './TerritoryTheme') return { TERRITORY_CHEST_FX_COLORS: { ray: {}, stars: [], rainbow: [] } };
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });
@@ -272,6 +277,20 @@ function makeMapView(): any {
     view.heroRewardLandedHandler = null;
     view.activeHeroFlights = [];
     view.heroFlightPool = [];
+    view.overlayHost = { isValid: true };
+    view.cellPointInOverlay = (cellId: number) => cellId < 0 ? null : { x: 0, y: 0 };
+    view.captureChestCamera = () => {};
+    view.syncInputLock = () => {};
+    view.chestView = {
+        isPlaying: false,
+        onDone: undefined as (() => void) | undefined,
+        readout: undefined as unknown,
+        play(_tier: unknown, _point: unknown, _rewards: unknown, onDone?: () => void, readout?: unknown) {
+            this.isPlaying = true;
+            this.onDone = onDone;
+            this.readout = readout;
+        },
+    };
     view.calls = [];
     view.playHeroRewardFlight = (cellId: number, entries: unknown) => {
         view.calls.push({ cellId, entries });
@@ -283,7 +302,8 @@ function makeMapView(): any {
 test('★ 固定格登记后由起飞钩子起播，起点/终点/图标全走随机格那条 playHeroRewardFlight', () => {
     const view = makeMapView();
     const entries = [{ frame: null }, { frame: null }];
-    view.armChestHeroFlight(327, entries);
+    assert.equal(view.playChestOpen(327, 'weak', [], entries), true);
+    assert.equal(view.chestView.readout, undefined);
     assert.equal(view.chestHeroFlight.cellId, 327);
     view.launchChestHeroFlight();
     assert.deepEqual(view.calls.map((call: any) => call.cellId), [327]);
@@ -293,14 +313,40 @@ test('★ 固定格登记后由起飞钩子起播，起点/终点/图标全走�
     assert.equal(view.calls.length, 1, '钩子被重复触发也不许飞两遍');
 });
 
-test('★ 空批次 / 非法格子 / 换章复位都会清掉待飞，不给下一场留残影', () => {
+test('★ 带读条的开箱分别接收奖励、完成回调和读条，重复开箱不会覆盖当前场次', () => {
     const view = makeMapView();
-    view.armChestHeroFlight(327, [{ frame: null }]);
-    view.armChestHeroFlight(327, []);
+    const firstEntries = [{ frame: null }];
+    const secondEntries = [{ frame: null }];
+    const readout = { percent: 50, text: '50%', tier: 'good', label: '不错', rgb: [1, 2, 3], fill: 0.5 };
+    let completed = 0;
+    const completeFirst = () => {
+        completed += 1;
+    };
+    const completeSecond = () => assert.fail('第二场未起播');
+    assert.equal(view.playChestOpen(327, 'weak', [], firstEntries, completeFirst, readout), true);
+    assert.equal(view.playChestOpen(328, 'weak', [], secondEntries, completeSecond), false);
+    assert.equal(view.chestView.readout, readout);
+    view.launchChestHeroFlight();
+    assert.equal(view.calls[0].cellId, 327);
+    assert.equal(view.calls[0].entries, firstEntries);
+    view.chestView.onDone();
+    assert.equal(completed, 1);
+});
+
+test('★ 格心缺失 / 非法格子 / 空批次不挂待飞，换层会清掉已登记的奖励', () => {
+    const view = makeMapView();
+    const entries = [{ frame: null }];
+    const cellPoint = view.cellPointInOverlay;
+    view.cellPointInOverlay = () => null;
+    assert.equal(view.playChestOpen(327, 'weak', [], entries), false);
     assert.equal(view.chestHeroFlight, null);
-    view.armChestHeroFlight(-1, [{ frame: null }]);
+    view.cellPointInOverlay = cellPoint;
+    assert.equal(view.playChestOpen(-1, 'weak', [], entries), false);
     assert.equal(view.chestHeroFlight, null);
-    view.armChestHeroFlight(327, [{ frame: null }]);
+    assert.equal(view.playChestOpen(327, 'weak', [], []), true);
+    assert.equal(view.chestHeroFlight, null);
+    view.chestView.isPlaying = false;
+    assert.equal(view.playChestOpen(327, 'weak', [], entries), true);
     view.resetHeroFlights();
     assert.equal(view.chestHeroFlight, null, '换章 / 顶层宿主换层时一并作废');
     view.launchChestHeroFlight();
@@ -311,25 +357,28 @@ test('★ 空批次 / 非法格子 / 换章复位都会清掉待飞，不给下�
 // ③ 源码守卫：接线顺序与边界
 // ============================================================
 
-test('★ 页面：固定格按「挂宿主 → 登记终点 → 落地抖动 → 登记待飞 → 开箱」接线', () => {
+test('★ 页面：固定格按「挂宿主 → 登记终点 → 落地抖动 → 开箱」接线', () => {
     const code = body(PAGE);
     const fn = methodBody(code, 'private async runChestOpening(');
     const collect = fn.indexOf('const heroEntries = entries.filter(');
     const mount = fn.indexOf('this.mapView.mountRewardFxLayer(');
     const target = fn.indexOf('this.mapView.setHeroRewardTargetWorld(');
     const landed = fn.indexOf('this.mapView.setHeroRewardLandedHandler(');
-    const arm = fn.indexOf('this.mapView.armChestHeroFlight(');
     const play = fn.indexOf('this.mapView.playChestOpen(');
-    assert.ok(collect >= 0 && mount > collect && target > mount && landed > target && arm > landed && play > arm,
+    const busy = fn.indexOf('this.mapView.isChestPlaying');
+    assert.ok(busy >= 0 && collect > busy && mount > collect && target > mount && landed > target && play > landed,
         '顺序错了就会用旧宿主坐标起播 / 在飞行之前就开箱');
     assert.match(fn, /isTerritoryHeroRewardResId\(entry\.resId\)/, '判据与随机格同一条真源');
     assert.match(fn, /this\.mapView\.mountRewardFxLayer\(this\.rewardFxRoot\(\)\);/,
         '飞行图标必须画在 MainRoot 顶层，否则飞到底栏被盖住');
     assert.match(fn, /this\.mapView\.setHeroRewardTargetWorld\(this\.heroTabWorldPositionOf\(heroButton\)\)/);
     assert.match(fn, /heroButton\?\.isValid\) heroButton\.playHitFeedback\(\)/, '落地要抖卡牌 icon');
-    assert.match(fn, /this\.mapView\.armChestHeroFlight\(cellId, heroEntries\);/);
-    assert.match(fn, /if \(this\.mapView\.playChestOpen\(cellId, tier, entries, handOff\)\) return;\s*handOff\(\);/,
-        '开箱表演 / 交棒链路一个字都不能改');
+    assert.match(fn, /if \(chapterId !== this\.lastRenderedChapter \|\| this\.mapView\.isChestPlaying\) \{\s*publishRewards\(\);\s*return;/,
+        '换章或正在开箱时直接交接奖励');
+    // 起播失败 ⇒ 立刻发奖（表现不能吞奖励）。2026-11 加了「回图结算读条」之后，起播分成
+    // 「点开」（直接 `playChestOpen`）与「回图」（`playSettleChestOpen` 重试若干拍）两条，
+    // 但收尾统一成「`started` 真就 return，否则 `publishRewards()`」—— 判据钉这个统一收尾。
+    assert.match(fn, /if \(started\) return;\s*publishRewards\(\);/, '起播结果必须收敛到同一个分支');
     assert.doesNotMatch(fn, /setRewardCatchWorldPoint|slotWorldPositionOf|bar\.playGainFeedback/,
         '旧的 ResBar 落点分流已被明确下线，不许借这次改动复活');
 });
@@ -339,7 +388,10 @@ test('★ 进度徽标：固定格开箱也走 presentRewards 的统一触发点
     const trigger = code.indexOf('void this.playHeroBadges(rewards);');
     assert.ok(trigger >= 0, '「卡牌可升级 ⇒ 进度动画」的检测必须还在');
     const presentRewards = code.indexOf('private presentRewards(');
-    const chestBranch = code.indexOf('this.presentChestRewards(rewards, cellId, tier)');
+    // 找到开箱分流那一处调用即可：**别把右括号也钉进字面量** —— `presentChestRewards` 后来
+    // 多了第 4 个参数（`presentation?.monsterBoxSettle`，怪物箱结算读条），钉死 `…tier)` 就直接
+    // `indexOf === -1`，把「顺序对不对」这条判据退化成「字符串像不像」。
+    const chestBranch = code.indexOf('this.presentChestRewards(rewards, cellId, tier');
     assert.ok(presentRewards < trigger && trigger < chestBranch,
         '触发点必须在开箱分支之前：固定格 / 随机格 / 银币宝箱 / 挂机弹窗都要覆盖');
 });
@@ -349,13 +401,9 @@ test('★ 视图：起飞钩子只在建开箱表演时注册一次，失败 / �
     assert.match(methodBody(code, 'private ensureOverlayHost()'),
         /this\.chestView\?\.setFlyStartHook\?\.\(\(\) => this\.launchChestHeroFlight\(\)\);/,
         '空壳夹具没有这个方法 ⇒ 必须可选调用，否则 VM 用例整片红');
-    assert.match(methodBody(code, 'armChestHeroFlight('),
-        /entries\.length > 0/, '空批次不许留待飞');
     assert.match(methodBody(code, 'private launchChestHeroFlight()'),
         /this\.playHeroRewardFlight\(pending\.cellId, pending\.entries\);/,
         '固定格与随机格必须落在同一个飞行入口');
-    const play = methodBody(code, 'playChestOpen(');
-    assert.match(play, /this\.chestHeroFlight = null;/, '起播失败要作废');
     assert.match(methodBody(code, 'stopChestPlay()'),
         /this\.chestHeroFlight = null;/, '打断也要作废');
     assert.match(methodBody(code, 'private resetHeroFlights()'),

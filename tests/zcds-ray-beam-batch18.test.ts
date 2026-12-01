@@ -30,11 +30,12 @@ import type { ZCAttackProfile, ZCDeckBonuses, ZCUnitDefinition } from '../assets
 import type { ZCFloatText } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCUnitStatPatch } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import {
     ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, zcRayBeamEffectScale,
 } from '../assets/script/app/zcds/model/ZCRayBeamFx';
 import {
-    ZC_FIRE_ZONE_PREFAB_PATH, zcFireZoneEffectPaths,
+    zcFireZoneEffectPaths,
 } from '../assets/script/app/zcds/model/ZCFireZoneFx';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import { compileZCCombatBuild, getZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
@@ -494,7 +495,7 @@ test('103503 端到端：真实构筑把 fire 参数编进模型技能书', () =
     const planRow = readRows('pvpSkillPlan')
         .find((row) => Number(row.skillChainId) === CHAIN && Number(row.skillLevel) === 3);
     assert.equal(planRow?.behaviorKey, 'fire_zone');
-    assert.deepEqual(zcFireZoneEffectPaths(String(planRow?.behaviorKey)), [ZC_FIRE_ZONE_PREFAB_PATH],
+    assert.deepEqual(zcFireZoneEffectPaths(String(planRow?.behaviorKey)), [ZC_EFFECT_PATHS.hotZone],
         '资源清单按表行 behaviorKey 收火焰 prefab —— 收不到就是「照常掉血、地上一片火都没有」');
 });
 

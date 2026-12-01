@@ -55,9 +55,30 @@ export interface ITerritoryMonsterBoxReward {
  * 参考效果图里没变化的格子就是一个纯数字。
  */
 export function monsterBoxRewardText(reward: Pick<ITerritoryMonsterBoxReward, 'amount' | 'addAmount'>): string {
+    const parts = monsterBoxRewardAmounts(reward);
+    return `${parts.base}${parts.add}`;
+}
+
+/** 数量文案的两段（面板把 `add` 画成绿色，所以拆开给：`200` + `+100`）。 */
+export interface ITerritoryMonsterBoxRewardAmounts {
+    /** 当前等级的数量（白字）。 */
+    readonly base: string;
+    /** `+100`；增量 `<= 0` ⇒ **空串**（整段不画，不是画个空串占位）。 */
+    readonly add: string;
+}
+
+/**
+ * 数量文案拆两段 —— `monsterBoxRewardText` 与面板的着色共用这一处口径。
+ *
+ * 拆开只为了上色：`RewardItemView` 是一格两段 Label（底数白色 + 增量绿色，
+ * 见 `common/RewardItemView.applyAmount`），其余宿主不传增量、行为逐字不变。
+ */
+export function monsterBoxRewardAmounts(
+    reward: Pick<ITerritoryMonsterBoxReward, 'amount' | 'addAmount'>,
+): ITerritoryMonsterBoxRewardAmounts {
     const base = Math.max(0, Math.floor(Number(reward.amount) || 0));
     const add = Math.max(0, Math.floor(Number(reward.addAmount) || 0));
-    return add > 0 ? `${base}+${add}` : String(base);
+    return { base: String(base), add: add > 0 ? `+${add}` : '' };
 }
 
 /** 守护怪格。 */

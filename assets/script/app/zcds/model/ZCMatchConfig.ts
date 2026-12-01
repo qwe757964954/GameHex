@@ -56,7 +56,7 @@ export interface ZCMatchMap {
     /** 固定主城模式下各方主城格 id（下标 0 = 1 区）；自选主城模式为空。*/
     homes?: readonly number[];
     /** 各方前 / 中 / 后区域；未圈画时为空。*/    regions?: readonly ZCMapRegion[];
-    /** 旧版自选主城候选格；仅在地图没有前 / 中 / 后区域时用于兼容读取。*/
+    /** 备用自选主城候选格；仅在地图缺少前中后区域配置时读取。*/
     homeCandidates?: readonly ZCMapHomeCandidates[];
     /** 资源点位（开局据此抽中立资源）；无点位时为空。*/
     resourcePoints?: readonly ZCMapResourcePoint[];
@@ -86,17 +86,13 @@ export interface ZCPveDefenceWave {
     monsterCount: number;
     tier: number;
     /**
-     * BOSS 波（`defenceModWave.monsterType=3`，即每组最后一波）。
+     * 是否为首领波次（defenceModWave.monsterType 为 3）。
      *
-     * 两处消费：HUD 那条大血条只在 BOSS 波显示（普通小怪只有头顶血条）；
-     * 胜负判定只认「BOSS 已出场且被清空」。缺省 `undefined` ⇒ 用「最后一波」兜底。
+     * 控制 HUD 首领大血条展示与击杀首领获胜条件；缺省时以最后一波作为兜底。
     */
     isBoss?: boolean;
     /**
-     * 怪物体型（`defenceModWave.monsterSize`）：`1` 普通 / `2` BOSS 体型。
-     *
-     * 直接当模型缩放倍率用（见 `defenceMonsterScale`）：1 = 保持 prefab 原尺寸，
-     * 2 = 放大一倍。缺省 / ≤1 ⇒ 不缩放，等价于历史行为。
+     * 怪物体型倍率（defenceModWave.monsterSize）：1 为普通体型，大于 1 时等比放大模型。
     */
     monsterSize?: number;
 }
@@ -118,11 +114,9 @@ export interface ZCMatchConfig {
     /** 服务端开战快照中的建筑等级，与局内建筑品级独立。 */
     ownerBuildingLevels?: Readonly<Partial<Record<ZCOwner, IZCBattleBuildingLevels>>>;
     /**
-     * 金矿每级产金（`mineLevelUp.digGoldNum`）：卡 id → 等级 → 每次产金数量。
+     * 金矿每级产金映射（mineLevelUp.digGoldNum）：卡编号映射等级再映射每次产金数。
      *
-     * 和 `ownerBuildingLevels` 配着用：服务端只下发**等级**，本局每次产金数量在这里查；
-     * 缺表 / 没这一级 ⇒ `ZCGameModel` 回落卡表 `buildDigGoldNum`（旧行为）。
-     * 用普通对象而不是 Map：`captureZCMatchConfig` 会 JSON 复制冻结，Map 存不下来。
+     * 使用普通对象存储以支持配置深拷贝与冻结；表缺失时回落卡表默认值。
      */
     mineIncomes?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     ownerHqMaxHp?: Readonly<Partial<Record<ZCOwner, number>>>;
@@ -134,7 +128,7 @@ export interface ZCMatchConfig {
     tiles: Readonly<Record<ZCPvpTileType, ZCPvpTileConfig>>;
     tileWeights: readonly ZCPvpTileTypeWeight[];
     goldPity: number;
-    /** 客户端选定武将/星级后编译出的本局修正；缺省表示本局不启用旧表修正。*/
+    /** 客户端选定武将与星级后编译出的本局属性修正；缺省表示不启用。*/
     modifiers?: Readonly<Partial<Record<ZCOwner, readonly ZCCompiledModifierLoadout[]>>>;
     /** 独立于英雄成长和技能参数，在单位静态属性编译完成后相乘。*/
     ownerRates?: Readonly<Partial<Record<ZCOwner, IZCBattleRates>>>;
@@ -148,53 +142,27 @@ export interface ZCMatchConfig {
     /** 仅领地塔防局存在；普通 PVP / 异步匹配均为空。*/
     pveDefence?: Readonly<ZCPveDefenceConfig>;
     /**
-     * 塔防关：NPC 席位的**抽卡池已经按 `npcTeam.npcCard`（卡牌组）定好**，不要再拿服务端花名册重建。
+     * 塔防关卡标志：表示 NPC 席位卡池已按本地 npcTeam.npcCard 确定，不按服务端花名册裁剪。
      *
-     * 🔴 为什么需要这个开关（2026-11-23 用户报「塔防里 NPC 还是翻不出新卡牌」）：
-     * 塔防的敌方阵容是**本地配表**（`extraCards.enemy → npcTeam.npcCard`），服务端开战回包
-     * 只带玩家那侧的 `heroIds`，NPC 席位是空花名册。而 `ZCClientCombatConfig` 只要拿到
-     * `battle` 就走 `buildBattleDeck(sourceDeck, roster[owner])` —— 空花名册会把英雄卡全滤掉，
-     * 只留 `unitId` 为空的系统卡（金矿）。实测 10005：裁剪后本该有 5 张，最终只剩 `2001 金矿`
-     * ⇒ NPC 一辈子只能建金矿。
-     *
-     * 置真时 `ownerDecks` 的非玩家席位直接吃裁剪后的 `enemyDeck`（= 卡牌组投影），
-     * 服务端 `heroAttrs` 的耐久覆盖也一并跳过（塔防 NPC 不下发）。
-     * 缺省 / false ⇒ 维持「服务端花名册权威」的旧行为（PVP 匹配、普通领地关）。
+     * 为真时非玩家席位直接使用裁剪后的 enemyDeck，并跳过服务端 heroAttrs 耐久覆盖。
      */
     npcDeckFromTeam?: boolean;
     /**
-     * 本局哪些席位是**非真人玩家**（关卡 PVE / 塔防的 NPC 队伍，按 `enemy` → `enemy3` 顺序）。
+     * 本局属于非真人玩家的 NPC 席位列表，用于伤害飘字按玩家与非玩家阵营区分配色。
      *
-     * 只服务伤害飘字的显示口径（2026-11-20 用户）：
-     * · 两个非玩家席位互打 ⇒ 只留血条变化，不出数字；
-     * · 本机席位（`player`）的卡牌被另一个玩家扣血 ⇒ 红字 + 负号；
-     * · 其余一律白字（含玩家打出的伤害、克制增伤、NPC 打我方卡）。
-     *
-     * 缺省 / 空 = 全员真人（PVP 匹配）。玩家席位恒为 `player`，不进这张表。
-     *
-     * 🔴 别用「不是 `player`」代替它：PVP 4 人局里另外三个席位也是真人玩家，
-     * 用 owner 反推会把「别的玩家打我」判成 NPC 打玩家，红色飘字整块失效。
+     * 缺省为空表示全员为真人玩家（如 PVP 匹配局），不可直接以非 player 席位反推 NPC。
     */
     npcOwners?: readonly ZCOwner[];
     /**
-     * `levelInfo.openGrideTime`：NPC 两次点地块之间的最小间隔（秒，0 = 按全局节奏）。
+     * NPC 两次翻地块之间的最小间隔（秒，0 表示按全局节奏）。
      *
-     * 只约束 NPC（本地 AI 席位）翻地块的速度，可快可慢：AI 的开发间隔取
-     * `max(1, openGrideTime)`（下限 `ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS`，不是全局 2.8s ——
-     * 旧实现拿 `rules.enemyAiIntervalSeconds` 当下限，填 1~2.7 秒会被静默抬回去）。
-     * 计时从第一次翻格之后起算，见 `ZCGameModel.advance`。
-     * 缺省 / 0 ⇒ 不额外限速（旧行为）。与领地格子「探索中」时长无关。
+     * 实际间隔取 1 秒下限与配置值的较大值，仅约束本地 AI 席位且不影响领地探索时长。
     */
     openGrideTime?: number;
     /**
-     * `levelInfo.gradeProModifier`：NPC 席位翻地块抽卡的品质权重乘数（玩家不受影响）。
+     * NPC 席位翻地块抽卡的品质权重乘数（仅作用于非玩家席位，并关闭 NPC 金色保底）。
      *
-     * 谁套用由 `ZCGameModel.buildDevelopmentContext().drawRulesOf` 决定 ——
-     * `owner === Player` 一律 `null`，其余席位给 `{ rarityModifier: 这一份, goldPity: false }`
-     *（NPC 同时不吃金色保底）。原表 `pvpTile.rarityWeights` 本身不改，只是 NPC 抽的时候
-     * 乘一层再归一（见 `applyPvpRarityModifier`）：绿蓝抬升的份额从紫金分走，`empty` 空手率不变。
-     *
-     * 缺省 / 空对象 ⇒ 不调整（塔防关卡与未配该列的关卡都走这条）。
+     * 缺省或空对象表示按原表权重抽取。
     */
     gradeProModifier?: ZCPvpRarityModifier;
     configHash?: string;

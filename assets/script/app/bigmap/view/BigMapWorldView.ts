@@ -18,10 +18,11 @@ import {
     type IBigMapTerritoryEdge,
 } from './BigMapWorldLayout';
 import {
-    BIGMAP_COLORS, BIGMAP_TERRITORY_COLORS, BIGMAP_TERRITORY_FILL_ALPHA, BIGMAP_TERRITORY_OWNED_FILL_ALPHA,
+    BIGMAP_COLORS, BIGMAP_TERRAIN_FILL, BIGMAP_TERRAIN_TINT, BIGMAP_TERRITORY_COLORS,
+    BIGMAP_TERRITORY_FILL_ALPHA, BIGMAP_TERRITORY_OWNED_FILL_ALPHA,
     BIGMAP_TERRITORY_SELF_COLOR, BIGMAP_TERRITORY_ENEMY_COLOR, BIGMAP_TERRITORY_STROKE_ALPHA,
     BIGMAP_TERRITORY_LOCKED_COLOR, BIGMAP_TERRITORY_LOCKED_FILL_ALPHA,
-    BIGMAP_TERRITORY_NEIGHBOR_GAP,
+    BIGMAP_TERRITORY_NEIGHBOR_GAP, BIGMAP_TRANSPARENT_TERRAIN_FILL, BIGMAP_WORLD_COLORS,
 } from './BigMapTheme';
 import { BigMapWorldMarker } from './BigMapWorldMarker';
 import { BigMapWorldTemplates } from './BigMapWorldTemplates';
@@ -66,32 +67,17 @@ const BIGMAP_ROLE_HP_Y = 132;
  *乘在沙色上分别变成土黄和苔绿，整片地图花成迷彩 —— 玩家根本看不出哪块地属于哪个势力。
  *现在颜色让给势力染色（`BIGMAP_TERRITORY_COLORS`），地形退成"近看才分得出"的细节。
  */
-const TERRAIN_TINT: Readonly<Record<BigMapTerrain, Color>> = {
-    plain: Color.WHITE,
-    forest: new Color(248, 244, 226),
-    rock: new Color(240, 238, 234),
-    water: new Color(228, 240, 244),
-};
+const TERRAIN_TINT = BIGMAP_TERRAIN_TINT;
 /**
  *没有地块美术时的兜底填色（`paintTerrain`）。
  *
  *注意这一套是直接填充、不是乘算，所以要给实色 —— 直接拿 `TERRAIN_TINT` 去填
  *会得到一片惨白（那是乘数不是颜色）。
  */
-const TERRAIN_FILL: Readonly<Record<BigMapTerrain, Color>> = {
-    plain: new Color(206, 175, 138),
-    forest: new Color(190, 198, 152),
-    rock: new Color(190, 186, 178),
-    water: new Color(152, 190, 202),
-};
+const TERRAIN_FILL = BIGMAP_TERRAIN_FILL;
 /** 连续背景上的地形只留轻色；空地完全透出底图，势力颜色仍由 markerLayer 表达。 */
-const TRANSPARENT_TERRAIN_FILL: Readonly<Record<BigMapTerrain, Color>> = {
-    plain: new Color(0, 0, 0, 0),
-    forest: new Color(96, 170, 104, 24),
-    rock: new Color(120, 122, 132, 24),
-    water: new Color(92, 138, 208, 40),
-};
-const TRANSPARENT_GRID_COLOR = new Color(70, 92, 74, 48);
+const TRANSPARENT_TERRAIN_FILL = BIGMAP_TRANSPARENT_TERRAIN_FILL;
+const TRANSPARENT_GRID_COLOR = BIGMAP_WORLD_COLORS.transparentGrid;
 interface IWorldMarker {
     readonly hexId: number;
     readonly kind: 'city' | 'monster' | 'base' | 'role';
@@ -350,7 +336,7 @@ export class BigMapWorldView extends Component {
             g.fill();
         }
         g.lineWidth = 2;
-        g.strokeColor = new Color(101, 79, 58);
+        g.strokeColor = BIGMAP_WORLD_COLORS.fallbackGrid;
         for (const tile of world.tiles) this.hexPath(g, tile.id);
         g.stroke();
     }
@@ -724,7 +710,7 @@ export class BigMapWorldView extends Component {
                     occupant: city.campInfo?.opType === 1 ? city.campInfo.occupyRoleName : '',
                     tint, width: isPlayerBase ? BIGMAP_MARKER_BASE_WIDTH : BIGMAP_MARKER_CITY_WIDTH,
                 });
-                marker.icon.color = !isPlayerBase && city.state === 'unavailable' ? new Color(130, 130, 130) : Color.WHITE;
+                marker.icon.color = !isPlayerBase && city.state === 'unavailable' ? BIGMAP_WORLD_COLORS.cityUnavailable : Color.WHITE;
                 const champion = city.rankEntries?.find((row) => row.rank === 1);
                 marker.view.setPortrait(champion?.avatarId
                     ? this.rolePortraits.get(champion.avatarId) ?? null
@@ -748,7 +734,7 @@ export class BigMapWorldView extends Component {
                     tint: monster.unlocked ? BIGMAP_COLORS.campOccupied : BIGMAP_COLORS.locked,
                     width: BIGMAP_MARKER_MONSTER_WIDTH,
                 });
-                marker.icon.color = monster.respawnInSeconds > 0 ? new Color(100, 100, 100) : Color.WHITE;
+                marker.icon.color = monster.respawnInSeconds > 0 ? BIGMAP_WORLD_COLORS.monsterRespawning : Color.WHITE;
             } else if (marker.kind === 'role') {
                 //名单里已经没这条（跨城 / 被顶掉）⇒ 本轮不画，等 `syncRoleMarkers` 摘掉节点。
                 const role = this.roleOf(marker);

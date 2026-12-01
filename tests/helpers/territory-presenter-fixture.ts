@@ -441,7 +441,13 @@ export function createOutputSpy() {
     const tips: string[] = [];
     const rewards: { resId: number; amount: number }[][] = [];
     const rewardOrigins: (number | null | undefined)[] = [];
-    const rewardOptions: ({ chest?: boolean; popup?: boolean } | undefined)[] = [];
+    // 只收**页面真正会读的那几项**。`monsterBoxSettle` 是巡逻宝箱胜利结算的读条数据
+    // （`ITerritoryMonsterBoxSettleReadout`），这里放宽成结构类型，免得每个新字段都改夹具。
+    const rewardOptions: ({
+        chest?: boolean;
+        popup?: boolean;
+        monsterBoxSettle?: { percent: number; tier: string; label: string } | null;
+    } | undefined)[] = [];
     const nav: ITerritoryBattleNavParams[] = [];
     const battles: (ZCBattleStart | undefined)[] = [];
     const battleParams: (readonly string[] | undefined)[] = [];

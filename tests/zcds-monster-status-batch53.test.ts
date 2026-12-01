@@ -158,16 +158,22 @@ test('④ 视图接线：三态染色走纯函数、特效单独落位、被打�
     assert.match(HEX_SOURCE, /this\.monsterNeutralLastFrame = null;\s*this\.monsterCapturedFxPending = false;/);
 });
 
-test('④ 渲染层只在一个地方消费它，且播的是出生特效', () => {
+test('④ 渲染层只在一个地方消费它（出生光柱的落点已移交基地，2026-11-30 第 69 批）', () => {
     //  宿主 = 野怪身体节点。
     assert.match(HEX_SOURCE, /get monsterFxHost\(\): Node \| null \{/, '宿主访问器');
     assert.match(HEX_SOURCE, /return this\.resourceUnitNodes\.length \? this\.resourceUnitNodes\[0\] : null;/);
 
     const consumes = WORLD_SOURCE.match(/consumeMonsterCapturedFx\(\)/g) ?? [];
     assert.equal(consumes.length, 1, '全工程只许一处消费（多一处就是有人又给别的地块播了一次）');
-    assert.match(WORLD_SOURCE,
-        /if \(monsterView\.consumeMonsterCapturedFx\(\)\) \{\s*const host = monsterView\.monsterFxHost;\s*if \(host\) this\.effectPool\.playSpawnFx\(host, now\);/,
-        '取到通知就播一次出生特效（卡牌单位生成同一份 prefab）');
+    //  🔴 第 69 批改口径：野怪原地只播「溶解消失」，被收服的那只改在**主城 / 兵营 / 己方占据格**
+    //  出生、光柱由它自己 `isBirth` 那一路播。这里仍在消费（取走即空的一次性标志不能挂着），
+    //  但**不许**再在尸体上补出生光柱 —— 否则会出现「尸体一根、基地一根」两根。
+    assert.match(WORLD_SOURCE, /monsterView\.consumeMonsterCapturedFx\(\);/,
+        '仍要取走通知（不取会一直挂着，下一只被收服就判不出「刚打下」）');
+    assert.ok(!/monsterView\.consumeMonsterCapturedFx\(\)\) \{\s*const host = monsterView\.monsterFxHost;/.test(WORLD_SOURCE),
+        '不许再在野怪原地补出生光柱（落点已改到基地，见 `renderUnitEntity` 的 isBirth 分支）');
+    assert.ok(!/playSpawnFx\(host, now\)/.test(WORLD_SOURCE),
+        '野怪那一格不许直接播出生特效 —— 光柱只在单位出生时播');
     //  它与集火按钮的刷新在同一个分支里：状态只在这一处拿得到。
     assert.match(WORLD_SOURCE,
         /monsterView\.renderMonsterFocus\(hex, now\);\s*monsterView\.renderMonsterAttack\(/);

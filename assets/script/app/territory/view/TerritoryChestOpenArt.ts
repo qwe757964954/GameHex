@@ -16,6 +16,7 @@
  * （奖励表里 `quality` 解析不出时也会落到 1，同样走绿框）。
  */
 import {
+    COMMON_ART_ROOT,
     TERRITORY_CHEST_OPEN_ARTS,
     TERRITORY_CHEST_OPEN_BG_ART_ROOT,
     TERRITORY_CHEST_OPEN_ART_ROOT,
@@ -45,4 +46,15 @@ export function chestOpenArtPathOf(name: string): string {
         ? TERRITORY_CHEST_OPEN_BG_ART_ROOT
         : TERRITORY_CHEST_OPEN_ART_ROOT;
     return spriteFramePath(root, name);
+}
+
+/**
+ * 入场光效的贴图：`image/common/cu_star_01`（100×100 白色柔光点）。
+ *
+ * 复用「获得奖励」弹窗里当星点用的那张公共图 —— 它中心亮、四周全透明，
+ * 撑大就是柔光、缩小就是闪点，一张图能同时供卡后柔光和四颗飞散闪点。
+ * 不引 `showReward/sr_glow`：那张在 `main-pages` 包里，本弹窗在 `resources`，跨包引用拿不到就整段没有光。
+ */
+export function chestOpenGlowPathOf(): string {
+    return spriteFramePath(COMMON_ART_ROOT, 'cu_star_01');
 }

@@ -3,13 +3,15 @@ import { ZCCombatEvent, ZCProjectileState } from '../model/ZCGameModel';
 import { mapToViewX, mapToViewY } from './ZCGameViewUtil';
 import { zcCombatEffectAnchorOf, zcCombatEffectAnchorPoint, zcCombatEffectLiftY, zcCombatEffectOverlayChild } from './ZCCombatEffectPlacement';
 import { zcCombatEffectFlightOf, zcCombatEffectFacingDegrees, zcCombatEffectHeadingDegrees } from '../model/ZCCombatEffectFlight';
-import { zcBeamCoreWidthOf, zcBeamFrame, zcBeamOvershootOf, zcBeamSpecOf, zcBeamStretchOf, zcBeamWidthScaleOf } from './ZCBeamEffect';
+import { zcBeamAimLimitPx, zcBeamCoreWidthOf, zcBeamFrame, zcBeamOvershootOf, zcBeamSpecOf, zcBeamStretchOf, zcBeamWidthScaleOf } from './ZCBeamEffect';
 import type { IZCBeamSpec } from './ZCBeamEffect';
-import { zcCombatEffectGrowFactor, zcCombatEffectNodeScaleOf, zcCombatEffectWobbleOf, zcCombatEffectWobbleScaleOf } from './ZCCombatEffectScale';
+import { ZC_ICE_SLAM_FRAME_COUNT, zcIceSlamFrame, zcIceSlamHoldSecondsOf, zcIsIceSlamPrefabPath } from '../model/ZCIceSlamFx';
+import { zcIceSlamFrameAt, zcIceSlamFrames } from './ZCIceSlamFrames';
+import { zcCombatEffectGrowFactor, zcCombatEffectNodeScaleOf, zcCombatEffectSpinDegreesOf, zcCombatEffectSpinOf, zcCombatEffectWobbleOf, zcCombatEffectWobbleScaleOf } from './ZCCombatEffectScale';
 import { zcBlendCombatEffectTint, zcCombatEffectTintOf } from './ZCCombatEffectTint';
 import { zcMissileTrailOf, zcMissileTrailQuads } from './ZCMissileTrail';
 import { zcCombatEffectSlidePoint } from './ZCCombatEffectSlide';
-import { zcBezierTangentDegrees, zcBezierXAt, zcBezierYAt, zcBulletDropOffsetPx, zcBulletFlyProgress, zcBulletRainPath } from '../model/ZCProjectileDropStyle';
+import { zcBezierTangentDegrees, zcBezierXAt, zcBezierYAt, zcBulletDropOffsetPx, zcBulletFlyProgress, zcBulletRainPath } from '../model/ZCProjectileDropCurve';
 import { missileLog } from '../ZCMissileSkillDiagnostics';
 
 const { ccclass, property } = _decorator;
@@ -22,15 +24,47 @@ const GENERIC_FADE_RATIO = 0.7;
 /** 光束兜底线的颜色：偏青白的激光色，与镭射飞龙那根光束同色系。*/
 const BEAM_FALLBACK_COLOR = new Color(150, 240, 255);
 /**
- * 弹体抖动的承载节点名（2026-11-26 第 57 批）。
+ * 弹体 `body` 子节点名（2026-11-26 第 57 批）。
  *
- * 「卡牌常用子弹」那七份 prefab 由 `tools/build_card_bullet_fx.py` 统一生成，
- * 结构固定为「根 + `body`」；抖动只改 `body` 的缩放，**不动宿主** ——
+ * 「卡牌常用子弹」那几份 prefab 由 `tools/build_card_bullet_fx.py` 统一生成，
+ * 结构固定为「根 + `body`」；**抖动只改 `body` 的缩放、自转只改 `body` 的旋转**，都不动宿主 ——
  * 宿主 scale 已经被 `nodeScale / grow / sizeScale / effectScale` 用掉了，
- * 再乘一次抖动会和「强化那击放大 20%」互相打架。
- * 找不到这个名字就静默不抖（存量弹体一根都不是这个结构）。
+ * 宿主 Z 又已经被飞行朝向用掉了（在那里再转会把弹道带歪）。
+ * 找不到这个名字就静默不抖不转（存量弹体一根都不是这个结构）。
+ *
+ * 🔴 自转能「绕自身中心」而不是甩着转，靠的是 prefab 把内容中心补偿到原点（`body._lpos`）。
  */
 const BULLET_BODY_NODE_NAME = 'body';
+
+/**
+ * 冰山换帧的诊断只喊一次。
+ *
+ * 这几条都是「每渲染帧都会成立」的条件（帧没到货、找不到 Sprite），逐帧喊会把控制台刷爆、
+ * 反而让真正要看的那一行淹掉；而同一条毛病一旦出现就不会自己好，喊一次足够定位。
+ *
+ * 🔴 2026-11-30 第 71 批：**不再挂在 `ZCDC_LOG_WARNINGS` 后面**。
+ * 用户已经为「序列帧不播」报了三次，前两轮补的三道守卫一条日志都没打出来 ——
+ * 因为那条开关在正式包里是关的：症状是「一帧不动的占位首帧」，而控制台一片安静，
+ * 只能靠猜。失败诊断本来就该一直开着（一次一条、不逐帧），这不是调试输出。
+ */
+const warnedIceSlam = new Set<string>();
+function warnIceSlamOnce(message: string): void {
+    if (warnedIceSlam.has(message)) return;
+    warnedIceSlam.add(message);
+    console.warn(`[冰山陨落] ${message}`);
+}
+
+/**
+ * 「开始换帧 / 帧真的在推进」各打一行（2026-11-30 第 71 批）。
+ *
+ * 这两行回答的是完全不同的两件事，缺谁都定不了位：
+ *  · 只有第一行 ⇒ 换帧代码进去了、但 `now - startedAt` 没往前走（或一直停在前段第 0 张）；
+ *  · 两行都有 ⇒ 视图侧完全正常，问题只可能在「写进 sprite 却没渲染」那一层。
+ *
+ * 每局各一次，正式包里留着（用户反馈时一行日志胜过一次远程调试）；定位完要删也安全。
+ */
+let iceSlamTraceStart = false;
+let iceSlamTraceAdvance = false;
 
 /** 技能表现优先使用专属 Prefab；渐进加载局在它尚未就绪时使用短暂通用表现。*/
 @ccclass('ZCCombatEffectView')
@@ -98,6 +132,8 @@ export class ZCCombatEffectView extends Component {
     private wobbleBaseY = 1;
     /** 已绑定基准的事件 id；`-1` = 本任还没绑过。*/
     private wobbleEventId = -1;
+    /** 自转已应用的事件 id；`-1` = 本任还没进过自转分支（2026-11-30 第 65 批）。*/
+    private spinEventId = -1;
 
     initialize(prefab: Prefab | null, allowGeneric = false, effectPrefabPath?: string | null,
         tint?: readonly [number, number, number] | null): void {
@@ -287,6 +323,15 @@ export class ZCCombatEffectView extends Component {
         skeleton.setAnimation(0, clip, loop);
     }
 
+    /**
+     * 按阶段点亮 / 熄灭叠层子节点（2026-11-12 鹿神守护：火船只在小鹿提速段亮）。
+     *
+     * 🔴 **点亮之后必须自己起播一次**：`fx_火船` 在 prefab 里出厂 `_active = false`，
+     * 而 `cc.Animation.playOnLoad` 只在节点**第一次 onLoad** 那一次生效 —— 它压根没被加载过，
+     * 所以光把 `active` 打开只会「亮一下就停在序列化那一帧」（视觉上等于没亮）。
+     * 这一段 2026-11-27 第 62 批加过，随后被外部进程整份回退过一次（`zcds-batch62-freeze-deer` ⑥
+     * 当场变红），别再删。
+     */
     private applyOverlayFx(active: boolean | undefined): void {
         const name = this.overlayChildName;
         if (!name) return;
@@ -296,6 +341,76 @@ export class ZCCombatEffectView extends Component {
         if (!child) return;
         this.appliedOverlayFx = wanted;
         child.active = wanted;
+        if (!wanted) return;
+        //  循环位 / 帧范围全在 clip 里（`火法师_火船-loop_05-15`，wrapMode = 2），这里只负责「从第 0 帧起播」。
+        const animation = child.getComponent(Animation) ?? child.getComponentInChildren(Animation);
+        const clip = animation?.defaultClip ?? (animation?.clips && animation.clips[0]);
+        if (animation && clip) {
+            animation.stop();
+            animation.play(clip.name);
+        }
+    }
+
+    /**
+     * 冰山陨落（102403）的三段式换帧（2026-11-27 第 62 批；第 68 / 71 批各加固一轮）。
+     *
+     * 用户口径（第 68 批）：「新加的特效【急冻瓜-冰山陨落】没有播放序列帧动画」；
+     * 第 71 批第三次反馈：「还是没有播放过程，检查下原因修改」。
+     *
+     * 五条可能断掉的腿，各有一道守卫 / 诊断，**任何一条断掉都不再是「一帧不动的占位图 + 零日志」**：
+     *
+     * 1. 压根没进这个方法（第 71 批根因）：判据曾是可选字段 `event.iceSlamHoldSeconds`，
+     *    字段丢了整段一次都不执行 ⇒ 现在判**路径**（`zcIsIceSlamPrefabPath`），见 `render`；
+     * 2. `frames` 没到货（`ZC_ICE_SLAM_ART_ROOT` 加载失败 / 被资源计划漏收）⇒ 喊一次并关掉 sprite；
+     * 3. `frames` 到货但 prefab 上找不到 `cc.Sprite`（美术把 Sprite 挪进子节点 / 骨架被改）
+     *    ⇒ **先查根节点、再查子节点**，都找不到才喊；
+     * 4. 帧数 ≠ `ZC_ICE_SLAM_FRAME_COUNT` ⇒ 停帧下标会错位（少一张就提前进尾段），喊一次；
+     * 5. 时间轴帧数曾取 `frames.length`（第 71 批修）：它与模型算 `durationSeconds` 用的常量
+     *    不是同一个数，美术补删一张就会让停顿窗口和区域寿命错开。
+     *
+     * 换帧本身仍走 `zcIceSlamFrame`（纯函数、按「已活秒数」算），不碰 `cc.Animation`。
+     * 行为判据在 `tests/zcds-batch71-ice-slam-ring.test.ts` ③：逐时刻读 sprite 上真实的
+     * `spriteFrame`，把「有没有播放过程」本身钉成断言（前两轮只钉了「方法存在 + 被调用」）。
+     */
+    private applyIceSlamFrames(event: Readonly<ZCCombatEvent>, now: number): void {
+        const frames = zcIceSlamFrames();
+        //  时间轴帧数用**模型那份常量**，不用 `frames.length`（2026-11-30 第 71 批）。
+        //  模型拿它算 `durationSeconds`，视图拿它算「现在第几张」—— 两边必须同一个数，
+        //  否则美术补/删一张，停帧窗口就会和区域寿命错开（少一张时 `head` 会跟着变小，
+        //  整段尾段提前开播，看着像「停顿没生效」）。
+        const count = ZC_ICE_SLAM_FRAME_COUNT;
+        //  停顿优先取事件字段，取不到从时长反推 —— 字段是**可选**的，丢了也不该整段不播。
+        const hold = zcIceSlamHoldSecondsOf(event.iceSlamHoldSeconds, event.durationSeconds);
+        const step = zcIceSlamFrame(count, now - event.startedAt, hold);
+        const sprite = this.visualNode
+            ? (this.visualNode.getComponent(Sprite) ?? this.visualNode.getComponentInChildren(Sprite))
+            : null;
+        if (!sprite) {
+            warnIceSlamOnce('prefab 上找不到 cc.Sprite，换帧无处可写（美术骨架被改了？）');
+            return;
+        }
+        if (!frames.length) {
+            warnIceSlamOnce('序列帧一张都没到货（ZC_ICE_SLAM_ART_ROOT 加载失败 / 资源计划没收到）');
+            sprite.enabled = false;
+            return;
+        }
+        if (frames.length !== count) {
+            warnIceSlamOnce(`序列帧 ${frames.length} 张 ≠ 常量 ${count}`
+                + '（停帧下标按目录排序算，少一张就提前进尾段）');
+        }
+        if (!iceSlamTraceStart) {
+            iceSlamTraceStart = true;
+            console.info(`[冰山陨落] 开始换帧：到货 ${frames.length} 张 / 时间轴 ${count} 帧`
+                + ` / 停顿 ${hold.toFixed(2)}s / 事件寿命 ${event.durationSeconds.toFixed(2)}s`);
+        }
+        if (!iceSlamTraceAdvance && step.index !== 0) {
+            iceSlamTraceAdvance = true;
+            console.info(`[冰山陨落] 已推进到第 ${step.index} 帧（可见=${step.visible}，`
+                + `已活 ${(now - event.startedAt).toFixed(2)}s）`);
+        }
+        const frame = zcIceSlamFrameAt(step.index);
+        if (frame) sprite.spriteFrame = frame;
+        sprite.enabled = step.visible;
     }
 
     render(event: Readonly<ZCCombatEvent>, now: number, projectile?: Readonly<ZCProjectileState>, alpha = 1): void {
@@ -334,6 +449,21 @@ export class ZCCombatEffectView extends Component {
         //  逐帧零开销。放在所有分支之前 —— projectile / melee 飞行 / area 三条路都会 return，
         //  挂在分支里就得写三份。
         this.applyBulletWobble(event, now);
+        //  弹体自转（2026-11-30 第 65 批：篮球 / 橄榄球「自身的 Z 轴持续旋转，1 秒 2 圈」）。
+        //  与抖动并列放在所有分支之前、共用同一个 `body` 节点（一个改缩放、一个改旋转，互不打架）。
+        this.applyBulletSpin(event, now);
+        //  序列帧换帧（2026-11-27 第 62 批，急冻瓜「冰山陨落」102403）：
+        //  这份 prefab 里**没有 `cc.Animation`** —— 三段式（砸下来 → 停在 `197_12` 等冰域走完
+        //  → 尾段融化）的停顿秒数来自配表 `auraSeconds`，`cc.Animation` 表达不了。
+        //  帧由这里按「事件已活秒数」查 `ZCIceSlamFx.zcIceSlamFrame` 现算，写在 prefab 自己那颗
+        //  Sprite 上（它按素材原始 1665×1623 定尺寸、`_lscale` 烘焙成「可见冰体 = 白圈直径」）。
+        //  🔴 帧没到货（`zcIceSlamFrames()` 空）时 `step.visible` 恒 `false` ⇒ **静默不画**，
+        //  绝不退回 prefab 里那格占位首帧：一张不动的冰山比没有更让人以为技能卡住了。
+        //  🔴 判据是**路径**不是 `iceSlamHoldSeconds`（2026-11-30 第 71 批）：后者是可选字段，
+        //  它丢了的时候整段换帧一次都不执行，屏幕上就钉死在 prefab 烘焙的 `197_00`（可见内容
+        //  只有画布 15%），而控制台一片安静 —— 用户为这条报了三次。路径是「这个 prefab 为什么
+        //  会被建出来」的同一条真源，只要节点在，判据就成立。
+        if (zcIsIceSlamPrefabPath(event.effectPrefabPath)) this.applyIceSlamFrames(event, now);
 
         // ── 整体尺寸（按 prefab 路径登记的倍率，未登记 = 1）──
         //  需求 2026-11-03「龙卷风的特效范围和预制大小整体缩小成 80%」；
@@ -434,20 +564,11 @@ export class ZCCombatEffectView extends Component {
                 zcCombatEffectFlightOf(event.effectPrefabPath),
             );
             this.node.setRotationFromEuler(0, 0, angle);
-            //  追踪导弹的弧线：飞行进度在中段达到最大横向偏移（`sin(π·progress)`）。
-            //  偏移方向 = 弹道方向逆时针转 90°（即垂直于弹道的一侧），
-            //  弹体节点在直线位置上再横推这一截，三个下标错开的 `arcOffset` 就成了三条不同弧线。
-            if (projectile && (projectile.arcOffset ?? 0) !== 0) {
-                const flown = Math.max(0, Math.min(1, (now - projectile.startedAt) / this.aimFlightSeconds(projectile)));
-                const lateral = Math.sin(Math.PI * flown) * (projectile.arcOffset ?? 0);
-                const perpX = -Math.sin(angle * Math.PI / 180);
-                const perpY = Math.cos(angle * Math.PI / 180);
-                this.node.setPosition(
-                    mapToViewX(headX) + perpX * mapToViewX(lateral),
-                    mapToViewY(headY) + perpY * mapToViewY(lateral) + liftY,
-                    0,
-                );
-            }
+            //  追踪导弹的弧线：**已迁到模型侧**（2026-11-30 第 61 批）。
+            //  原来这里按 `sin(π·flown) × arcOffset` 把节点横向推开，逻辑弹道仍是直线 ——
+            //  画面上那颗导弹与判定线段最多差 `arcOffset`，于是「明明擦过那只怪却不炸」。
+            //  现在 `ZCProjectileSystem` 每步把扫掠线段平移同一份增量，`projectile.x/y` 本身
+            //  就是弧线上的点 ⇒ 这里直接用 `headX/headY`，**不要再叠一次**（叠了就是双倍摆幅）。
             //  锥形拖尾（2026-11-05 需求，11-06 纠正方向：宽端贴弹体、往外收成尖）：
             //  画在这一帧的最终位置 + 转角定好之后，
             //  所以必须放在所有 `setPosition` / `setRotationFromEuler` 之后 —— 它是本地坐标系里的
@@ -515,12 +636,43 @@ export class ZCCombatEffectView extends Component {
         //  🔴 与上面 `flyingIn` 那一档**不是一回事**：那个是子弹，t=1 就整颗消失；
         //  这里飞到之后还要停在新位置上活满整个技能窗口，所以不能复用 `flyFrom*`。
         const slide = zcCombatEffectSlidePoint(event, now);
-        this.node.setPosition(
-            mapToViewX(slide.x),
-            mapToViewY(slide.y) + (event.visualLiftPx ?? 0) + dropPx,
-            0,
-        );
-        this.node.setRotationFromEuler(0, 0, event.angleDegrees ?? 0);
+        //  屏幕落点先落成两个局部量（2026-11-27 第 63 批）：下面的瞄准点分支要在
+        //  **定完转角之后**才好算长度，位置与朝向拆开后，三项相加（`mapToViewY` +
+        //  `visualLiftPx` + `dropPx`）只写一遍，改一处不会漏一处。
+        //  🔴 `visualLiftPx` 与 `dropPx` 都挂在 `mapToViewY` 之后（屏幕竖直方向），
+        //  不是加到 `slide.y` 上（那是逻辑 px）—— 见 `zcds-combat-effect-placement` ⑦。
+        const baseX = mapToViewX(slide.x);
+        const baseY = mapToViewY(slide.y) + (event.visualLiftPx ?? 0) + dropPx;
+        this.node.setPosition(baseX, baseY, 0);
+        //  ── 原地播分支的朝向：三选一 ──────────────────────────────────────────────
+        //  ① 事件自带世界角（`angleDegrees`）：模型算好的，磁电冲击 / 自身光环矩形走这条；
+        //  ② 瞄准点（`aimAt*`，运动霸 103303「能量光束」30852）：这类事件 `from == to`，
+        //     弹道方向给不出来 ⇒ 只能拿目标世界坐标现算；
+        //  ③ 都没有 ⇒ 0（美术朝哪边就朝哪边，存量逐帧不变）。
+        //  🔴 ② 必须在**屏幕空间**算：地面是分轴透视（横向 92.25/36 = 2.5625、
+        //  纵向 90/42 = 2.142857），世界 45° 在屏上只有 39.9° —— 700px 长的光束
+        //  末端偏 60px，肉眼一眼看出「没对准」。与 melee 飞行段同一套换算，别各写一份。
+        const hasAim = event.aimAtX !== undefined && event.aimAtY !== undefined;
+        const aimDegrees = event.angleDegrees !== undefined
+            ? event.angleDegrees
+            : (hasAim
+                ? Math.atan2(mapToViewY(event.aimAtY as number - event.fromY),
+                    mapToViewX(event.aimAtX as number - event.fromX)) * 180 / Math.PI
+                : 0);
+        this.node.setRotationFromEuler(0, 0, aimDegrees);
+        if (hasAim) {
+            //  长度：到敌人的屏上距离，再截到「有效伤害距离（`event.radius`，世界 px）
+            //  在该方向上的屏上长度」—— 用户口径「尾端正好落在敌人身上，最长 90px，不穿透」。
+            //  `event.radius` 是**世界**半径，两个换算比不同，所以不能直接当像素用。
+            const aimLength = Math.hypot(
+                mapToViewX(event.aimAtX as number - event.fromX),
+                mapToViewY(event.aimAtY as number - event.fromY),
+            );
+            const limit = zcBeamAimLimitPx(event.radius, aimDegrees, mapToViewX(1), mapToViewY(1));
+            //  复用光束那条路：`zcBeamStretchOf` 的负 `offsetX` 顺带把画布左端那 72px
+            //  留白推到锚点外面，线条起点才真的落在眼睛上（见 §66.4，别再叠一份补偿）。
+            this.applyBeamStretch(Math.min(aimLength, limit), event.skillId);
+        }
         if (event.type === 'melee') {
             // ── 登记了飞行段的近战特效：像子弹一样从出手点飞向目标 ──
             //  需求 2026-11-02「猎头者的攻击特效需要匹配射程，特效改成像子弹一样飞向目标」。
@@ -566,30 +718,13 @@ export class ZCCombatEffectView extends Component {
         //   事件自己带角度时（`area` 原地特效，2026-11-11 磁电冲击）以它为准：
         //  那一类事件 `from == to`，下面这条算式本来就只会返回 `null`；但万一某张图
         //  同时登记了 `FACING_BY_PREFAB_PATH`，模型给的角度才是对的，不能被覆盖。
-        const heading = event.angleDegrees !== undefined ? null : zcCombatEffectHeadingDegrees(
+        //  带瞄准点时（光束）同理：角度已经在上面按屏幕空间定死，这里必须让位。
+        const heading = event.angleDegrees !== undefined || hasAim ? null : zcCombatEffectHeadingDegrees(
             mapToViewX(event.toX - event.fromX),
             mapToViewY(event.toY - event.fromY),
             event.effectPrefabPath,
         );
         if (heading !== null) this.node.setRotationFromEuler(0, 0, heading);
-    }
-
-    /**
-     * 弧线用的「瞄准段飞行秒数」= `出手点 → 瞄准点` 的距离 / 速度。
-     *
-     * 为什么不能直接用 `durationSeconds`：2026-11-09 起弹道寿命多了「打空续飞」的一截
-     * （`ZC_PROJECTILE_MISS_DISTANCE`，命中即消耗所以只在没打中时走）。弧线是按
-     * `sin(π · 飞行进度)` 算横向偏移的，分子换成整条寿命会被整条拉长 ——
-     * 飞到瞄准点时进度才 0.4 出头，弹体正好顶在最大偏移处横着飘出去，看着像脱靶。
-     *
-     * 速度从 `velocityX/velocityY` 反推（与出手时用的是同一个 speed），
-     * 距离用事件自带的 `from → to`。两者都取不到时退回 `durationSeconds`，与改前一致。
-    */
-    private aimFlightSeconds(projectile: Readonly<ZCProjectileState>): number {
-        const speed = Math.hypot(projectile.velocityX, projectile.velocityY);
-        if (!(speed > 0)) return projectile.durationSeconds;
-        const aim = Math.hypot(projectile.toX - projectile.fromX, projectile.toY - projectile.fromY) / speed;
-        return aim > 0 ? Math.min(aim, projectile.durationSeconds) : projectile.durationSeconds;
     }
 
     /**
@@ -620,6 +755,41 @@ export class ZCCombatEffectView extends Component {
         body.setScale(this.wobbleBaseX * scaleX, this.wobbleBaseY * scaleY, 1);
     }
 
+    /**
+     * 弹体自转（2026-11-30 第 65 批：篮球 / 橄榄球「自身的 Z 轴持续旋转，1 秒 2 圈」）。
+     *
+     * 与抖动的三处踩坑一模一样，另外多一条：
+     *  ① **每帧写绝对值**（由事件已活时间算出的角度），不在 `body.angle` 上累加 —— 累加在 60fps
+     *    下会因为掉帧而忽快忽慢，同一颗子弹在两台机器上转的圈数都不一样；
+     *  ② **换事件先归零再读**：池化复用下同一份 prefab 共用 `visualNode`，不清就会带着
+     *    上一任的 630° 起转；
+     *  ③ 只认 `body` —— 宿主（`this.node`）的 Z 是**飞行朝向**，在那儿转会把弹道整条带歪；
+     *  ④ 换「有自转 → 无自转」的事件（篮球 → 榴莲）也要复位，所以 `restoreWobble` 一并清角度。
+     *
+     * 角度口径：负值 = 顺时针（球往右飞时视觉上该顺时针滚），见 `ZCBulletSpin`。
+     */
+    private applyBulletSpin(event: Readonly<ZCCombatEvent>, now: number): void {
+        const spin = zcCombatEffectSpinOf(event.effectPrefabPath);
+        if (this.spinEventId !== event.id) {
+            this.restoreSpin();
+            this.spinEventId = event.id;
+            //  只有登记了自转的弹体才去找 `body`：存量特效连一次 `getChildByName` 都不做。
+            if (spin) this.bindWobbleNode();
+        }
+        if (!spin) return;
+        const body = this.wobbleNode;
+        if (!body || !body.isValid) return;
+        body.setRotationFromEuler(0, 0, zcCombatEffectSpinDegreesOf(spin, now - event.startedAt));
+    }
+
+    /** 把 `body` 的旋转写回 0（不解绑节点 —— 抖动与自转共用同一个 `body`）。*/
+    private restoreSpin(): void {
+        this.spinEventId = -1;
+        const body = this.wobbleNode;
+        if (!body || !body.isValid) return;
+        body.setRotationFromEuler(0, 0, 0);
+    }
+
     /** 找到 `body` 并记下它的基准缩放（此刻节点必须还没被本组件改过）。*/
     private bindWobbleNode(): void {
         const visual = this.visualNode;
@@ -635,13 +805,17 @@ export class ZCCombatEffectView extends Component {
         this.wobbleBaseY = body.scale.y;
     }
 
-    /** 把 `body` 的缩放写回基准并解绑（换事件 / 重新 initialize 时都要做）。*/
+    /** 把 `body` 的缩放与旋转写回基准并解绑（换事件 / 重新 initialize 时都要做）。*/
     private restoreWobble(): void {
         const body = this.wobbleNode;
         this.wobbleNode = null;
         this.wobbleEventId = -1;
+        //  自转与抖动共用 `body`：解绑时把事件 id 一起归位，否则下一任会以为「已经应用过」。
+        this.spinEventId = -1;
         if (!body || !body.isValid) return;
         body.setScale(this.wobbleBaseX, this.wobbleBaseY, 1);
+        //  不复位角度就会带着上一任的圈数起转（篮球 630° → 下一颗榴莲斜着出来）。
+        body.setRotationFromEuler(0, 0, 0);
     }
 
     /** 固定局部几何每事件画一次，后续随宿主变换；重画前清屏避免池化残留。*/

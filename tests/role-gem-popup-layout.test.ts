@@ -63,6 +63,8 @@ const rectOf = (arr: Obj[], node: Obj) => {
 
 const idOf = (value: any): number => value?.__id__ ?? -1;
 
+const centerYOf = (rect: { y: number; h: number; ay: number }): number => rect.y + (0.5 - rect.ay) * rect.h;
+
 test('宝石详情绑定替换子面板及其遮罩、关闭、确认和五个孔位按钮', () => {
     const arr = load();
     const root = res(arr, arr[0].data)!;
@@ -184,6 +186,8 @@ test('★ 宝石详情按蓝湖稿：316×475 左卡 + 322×460 右五孔位，�
         assert.ok(componentOf(arr, add, 'cc.Sprite'), `${tile._name} 的空槽加号缺 Sprite`);
         assert.equal(componentOf(arr, add, 'cc.Graphics'), null,
             `${tile._name} 的空槽加号不能与 Graphics 同节点，否则 Sprite 不渲染`);
+        const addRect = rectOf(arr, add);
+        assert.equal(rect.y + centerYOf(addRect), centerYOf(rect), `${tile._name} 的空槽加号应与孔位行上下居中`);
 
         const inlay = res(arr, script!.inlayButton)!;
         assert.equal(inlay.__type__, 'cc.Button');

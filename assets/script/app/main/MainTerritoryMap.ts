@@ -54,7 +54,7 @@ import type {
     ITerritoryPlayerStageContent, ITerritoryRewardPresentation, ITerritorySetBusyPayload, ITerritoryShowRewardsPayload,
     ITerritoryShowTipPayload
 } from '../territory/application/TerritoryEvents';
-import { TERRITORY_TEXTS } from '../territory/application/TerritoryTexts';
+import { COMMON_TEXTS } from '../common/CommonTexts';
 import {
     TERRITORY_BATTLE_PRELUDE_APPROACH_SECONDS,
     territoryBattlePreludeApproachSettled,
@@ -87,6 +87,10 @@ import {
 } from '../territory/model/TerritoryChapterSwitch';
 import { TERRITORY_CHEST_OPEN_FRAMES } from '../territory/model/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER, territoryChestTierOfRewards, type TerritoryChestTier } from '../territory/model/TerritoryChestTier';
+import {
+    TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART,
+    type ITerritoryMonsterBoxSettleReadout,
+} from '../territory/model/TerritoryMonsterBoxSettle';
 import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrantedReward';
 import type {
     ITerritoryHeroProgressSource,
@@ -183,6 +187,17 @@ const CHEST_PRESENTATION_WATCHDOG_MS = 8000;
  * 只是观感缓冲，不参与判据。
  */
 const CHEST_HANDOFF_SETTLE_MS = 100;
+
+/**
+ * 巡逻宝箱**回图结算**那一拍：起播失败时重试几次（次数 × 间隔 ≈ 0.9 秒）。
+ *
+ * 为什么这一段需要重试而点开宝箱那段不需要：这是**刚回主页**的第一帧，
+ * 云还在散、地块还在生成，`TerritoryMapView.playChestOpen` 这一帧可能拿不到格心
+ * （`cellPointInOverlay` 返回 null）⇒ 返回 false。玩家是"自己点出来的"开箱则在
+ * 那一刻格子一定在视口里。等一拍再试，重试完仍不行就交棒发奖（**绝不吞奖励**）。
+ */
+const CHEST_SETTLE_PLAY_ATTEMPTS = 6;
+const CHEST_SETTLE_PLAY_RETRY_MS = 150;
 
 /**
  * 随机资源格「喷射演出」播完后再多等一拍才收窗，理由同上：纯观感缓冲，不参与判据。
@@ -404,13 +419,6 @@ export class MainTerritoryMap extends Component {
     /** `canvas-resize` 只挂一次（页面复用时不重复累积回调）。 */
     private mapInsetResizeBound = false;
     /**
-     * 底部补云带是否已点亮（上一帧判定缓存，`null` = 还没判过）。
-     * 判定源是底栏 `BottomNav.active`：引导有台词 / 焦点时它被收起，会露出 Mask 裁不到的 168px 裸底图。
-     */
-    private bottomCloudFillVisible: boolean | null = null;
-    /** 底栏节点缓存：只在第一次 / 节点失效时逐层往上问 `MainTabHost`。 */
-    private bottomNavNode: Node | null = null;
-    /**
      * 开箱资源图标：`resId → 帧`（`null` = 查不到）。
      * 按需加载 + 永久缓存：`resId` 由服务端回，配置期无法穷举；一次开箱 3~5 种。
      */
@@ -591,6 +599,19 @@ export class MainTerritoryMap extends Component {
                 + '请在资源管理器里刷新一次让编辑器导入');
         }
         this.mapView.setChestArt(frames);
+        // 巡逻宝箱结算读条的**底槽**：直接借战斗掉落宝箱那条进度条的底（用户口径
+        // 「样式使用战斗掉落宝箱的绿色进度」）。缺它只是没有槽底（填充与文字照画）。
+        try {
+            const track = await this.assets.load(
+                spriteFramePathOf(TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART),
+                SpriteFrame,
+            );
+            if (this.isValid) this.mapView.setSettleBarArt(track);
+        } catch {
+            console.warn('[MainTerritoryMap] 读条底槽缺失：'
+                + TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART
+                + ' —— 巡逻宝箱结算只有填充与文字，没有槽底');
+        }
     }
 
     /**
@@ -907,7 +928,7 @@ export class MainTerritoryMap extends Component {
             // ② 镜头推进 + 「遭遇敌人，即将开始战斗」提示条（同一刻起）。
             prelude.stage = 'approach';
             prelude.elapsed = 0;
-            FW.showTip(TERRITORY_TEXTS.battleApproach);
+            FW.showTip(COMMON_TEXTS.territoryBattleApproach);
             const started = mapView?.playBattleApproach(prelude.payload.pve.territoryCellId) ?? false;
             // 播不了（格子不在视口 / 覆盖层没建）⇒ 不白等 1.2 秒，直接进第三段。
             if (!started) prelude.elapsed = TERRITORY_BATTLE_PRELUDE_APPROACH_SECONDS;
@@ -1009,7 +1030,7 @@ export class MainTerritoryMap extends Component {
         this.battleIntroLeftover = null;
         this.restoreBattleIntroScene(hud);
         this.sendIntent({ kind: 'cancelBattleStart' });
-        FW.showTip(TERRITORY_TEXTS.battleEnterFailed);
+        FW.showTip(COMMON_TEXTS.territoryBattleEnterFailed);
     }
 
     private onShowTip(payload: ITerritoryShowTipPayload): void {
@@ -1044,7 +1065,7 @@ export class MainTerritoryMap extends Component {
             // 但「首次解锁直开」那一路例外（`payload.approach`）：它回包后要先播
             // 「① 关卡地块生成 → ② 镜头推进 + 提示条 → ③ 云层过场」，
             // 云必须留到最后 —— 这里盖上去，前两段就全在云后面演了。
-            if (payload.text === TERRITORY_TEXTS.busyBattle && payload.approach !== true && this.startBattleIntro()) {
+            if (payload.text === COMMON_TEXTS.territoryBusyBattle && payload.approach !== true && this.startBattleIntro()) {
                 // 过场接手了就不再叠全屏 loading（弹窗层在最上面）：
                 //    它会把 `out`（UI 推出 + 雾合拢）和 `hold`（静止等回包）整段盖掉，
                 //    玩家只看得见最后那点雾散 —— 等于过场白做。遮罩原本干的"挡连点"这件事，
@@ -1096,28 +1117,8 @@ export class MainTerritoryMap extends Component {
     // 「进战斗 / 匹配」整页过场
     // ============================================================
 
-    /**
-     * 底栏被引导收起 ⇒ 让云层继续铺到屏幕底：CloudFillLayer 被 MapViewport 的 Mask 裁在视口底边，
-     * 放大填充区 / padding 都补不到那 168px。只看底栏 active（它是那条带的盖子），
-     * 建层 / 量视口 / 铺格点 / 淡出全在视图层。
-     */
-    private syncBottomCloudFill(): void {
-        if (!this.mapView?.isValid) return;
-        let navBar = this.bottomNavNode;
-        if (!navBar?.isValid) {
-            navBar = this.findHeroTabHost()?.navBar ?? null;
-            this.bottomNavNode = navBar;
-        }
-        const visible = !!navBar?.isValid && !navBar.active;
-        if (visible === this.bottomCloudFillVisible) return;
-        this.bottomCloudFillVisible = visible;
-        this.mapView?.setBottomCloudFillVisible?.(visible);
-    }
-
     update(dt: number): void {
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
-        // 底部补云带排在所有早退之前：引导收起底栏与过场是否在演无关，晚一帧就会闪出橙色底图。
-        this.syncBottomCloudFill();
         // 英雄碎片徽标也排在所有早退之前，否则一次转场就能把整串队列卡住。
         this.heroBadge?.step(step);
         // ① 整章云散演完 ⇒ 补画压住的那一帧新章（排在早退之前，换图不能被过场分支跳过）。
@@ -1275,7 +1276,7 @@ export class MainTerritoryMap extends Component {
         this.sendIntent({ kind: 'keepBattleRequest' });
         this.closePopup(LevelInfoPanel);
         this.closePopup(LevelTipPanel);
-        this.closePopup(TerritoryMonsterBoxPanel);
+        PopupManager.inst.closeByClass(TerritoryMonsterBoxPanel);
         this.closePopup(BigMapPlayerLevelPanel);
     }
 
@@ -1373,7 +1374,7 @@ export class MainTerritoryMap extends Component {
      *
      * 基准位置在这里**量一次**：Widget 会在布局事件里改 `position`，每帧重量会把
      * "已经被推出去的"位置当成基准，越推越远（再也回不来）。
-     * 找不到 / 已隐藏的节点直接跳过 —— 宿主页结构变了只是少推一件，不是过场失败。
+     * 找不到 / 已隐藏 / 没配 `UIOpacity` 的节点直接跳过 —— 宿主页结构变了只是少推一件，不是过场失败。
      */
     private collectBattleIntroHud(): ITerritoryBattleIntroHud[] {
         const out: ITerritoryBattleIntroHud[] = [];
@@ -2048,7 +2049,9 @@ export class MainTerritoryMap extends Component {
         // 领地宝箱 ⇒ ① 地图上的**开箱粒子动画**（`chest_seq_*` 三档）
         //           ② 交组合层：橙卡英雄页（卡牌 id 升序）→ ③ 统一「获得奖励」弹窗。
         // 窗口**不在这里关**：动画、英雄页、奖励窗都还在里面，收尾在链路的终点。
-        this.presentChestRewards(rewards, cellId, tier);
+        // 巡逻宝箱（`monsterBoxSettle`）走**同一条链路**，只是多叠一条结算读条 ——
+        // 「动画和固定格奖励一致」指的就是同一个 `presentChestRewards`。
+        this.presentChestRewards(rewards, cellId, tier, presentation?.monsterBoxSettle);
     }
 
     /**
@@ -2256,50 +2259,46 @@ export class MainTerritoryMap extends Component {
         return this.readoutIconPending;
     }
 
-    /**
-     * 领地宝箱链路：先播原有开箱动画（chest_seq + 镜头 / 光柱 / 飞图标 / 输入锁），
-     * 演完发 ChestRewardsReady 交组合层（橙卡碎片逐个弹英雄页），最后统一「获得奖励」弹窗。
-     * 动画播不了（格子移出视口 / 视图回收）必须直接进发奖，表现失败不能吞奖励。
-     */
     private presentChestRewards(
         rewards: readonly (TerritoryIdleRewardGain | ITerritoryGrantedReward)[],
         cellId: number,
         tier: TerritoryChestTier,
+        readout?: ITerritoryMonsterBoxSettleReadout | null,
     ): void {
         if (!rewards.length) return;
-        // 演出窗口从**点开箱子这一刻**开始（不是动画起播那一刻）：取图标是异步的，
-        // 中间几十毫秒里引导层若还醒着，2-3 的台词就会抢在粒子前面开口。
+        // 加载图标前先打开演出窗口，避免引导台词抢播。
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: true });
-        void this.runChestOpening(rewards, cellId, tier);
+        void this.runChestOpening(rewards, cellId, tier, readout);
     }
 
-    /** 开箱动画 → 交棒组合层；`playChestOpen` 起播失败时立刻交棒（奖励不能吞）。 */
+    /** 播完开箱再交接奖励，无法起播时直接交接。 */
     private async runChestOpening(
         rewards: readonly (TerritoryIdleRewardGain | ITerritoryGrantedReward)[],
         cellId: number,
         tier: TerritoryChestTier,
+        readout?: ITerritoryMonsterBoxSettleReadout | null,
     ): Promise<void> {
+        const chapterId = this.lastRenderedChapter;
         const goods = rewards.map((reward) => ({ resId: Number(reward.resId), number: Number(reward.amount) || 0 }));
+        const publishRewards = (): void => {
+            EventMgr.instance.emit(TerritoryUiEvent.ChestRewardsReady, { rewards: goods });
+        };
         const handOff = (): void => {
-            // 地图页先塌了就没有「交给组合层」可言 ⇒ 直接把演出窗口关掉，别把引导层锁死。
             if (!this.isValid) {
                 EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                 return;
             }
-            // 粒子动画播完再等一个缓冲拍：
-            // 补帧动画的最后一帧和「奖励弹窗 / 下一段台词」之间硬接会显得很急，
-            // 100ms 让画面先落定，再往后续接。
+            // 给开箱最后一帧留出缓冲，再切到奖励弹窗。
             this.chestHandOffTimer = setTimeout(() => {
                 this.chestHandOffTimer = null;
                 if (!this.isValid) {
                     EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                     return;
                 }
-                EventMgr.instance.emit(TerritoryUiEvent.ChestRewardsReady, { rewards: goods });
+                publishRewards();
             }, CHEST_HANDOFF_SETTLE_MS);
         };
-        // 图标先取齐再起播：`chest_seq` 的飞行图标 / 光柱用的就是这一批 frame，现取会喷空图。
-        // 取图失败只是「有数字没图标」，不许拦着开箱动画和后续奖励链。
+        // 图标缺失时照常播放并交接奖励。
         let entries: ITerritoryChestIconEntry[] = [];
         try {
             entries = await this.collectRewardIcons(rewards);
@@ -2310,8 +2309,11 @@ export class MainTerritoryMap extends Component {
             EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
             return;
         }
-        // 固定格宝箱的非钱包类奖励改道飞向底栏卡牌 icon，与随机格同一条飞行链路；
-        // 钱包类（银币 / 体力）仍留在页面内覆盖层。顺序不能换：先挂顶层宿主再登记终点；拿不到目标就整段跳过。
+        if (chapterId !== this.lastRenderedChapter || this.mapView.isChestPlaying) {
+            publishRewards();
+            return;
+        }
+        // 先挂宿主，再把卡牌按钮落点换算到该层坐标。
         const heroEntries = entries.filter((entry) => isTerritoryHeroRewardResId(entry.resId));
         this.mapView.mountRewardFxLayer(this.rewardFxRoot());
         const heroButton = this.findHeroTabButton();
@@ -2319,9 +2321,35 @@ export class MainTerritoryMap extends Component {
         this.mapView.setHeroRewardLandedHandler(() => {
             if (heroButton?.isValid) heroButton.playHitFeedback();
         });
-        this.mapView.armChestHeroFlight(cellId, heroEntries);
-        if (this.mapView.playChestOpen(cellId, tier, entries, handOff)) return;
-        handOff();
+        // 巡逻宝箱回图结算：等地图安顿好再起播（点开宝箱那一路不需要，见常量注释）。
+        const started = readout
+            ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
+            : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
+        if (started) return;
+        publishRewards();
+    }
+
+    /**
+     * 巡逻宝箱「回图结算」的起播：格心这一帧还没算出来就等一拍重试。
+     *
+     * 与点开宝箱同一条 `playChestOpen`，只多了「地图还在入场」这一种失败原因的重试；
+     * 重试用尽仍起播不了 ⇒ 返回 `false`，调用方立刻发奖（表现失败不能吞奖励）。
+     */
+    private async playSettleChestOpen(
+        cellId: number,
+        tier: TerritoryChestTier,
+        entries: readonly ITerritoryChestIconEntry[],
+        heroEntries: readonly ITerritoryChestIconEntry[],
+        handOff: () => void,
+        readout: ITerritoryMonsterBoxSettleReadout,
+    ): Promise<boolean> {
+        for (let attempt = 0; attempt < CHEST_SETTLE_PLAY_ATTEMPTS; attempt++) {
+            if (this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout)) return true;
+            if (attempt === CHEST_SETTLE_PLAY_ATTEMPTS - 1) return false;
+            await new Promise<void>((resolve) => { setTimeout(resolve, CHEST_SETTLE_PLAY_RETRY_MS); });
+            if (!this.isValid) return false;
+        }
+        return false;
     }
 
     /**

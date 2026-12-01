@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Label, Node, Sprite } from 'cc';
+import { _decorator, Button, Label, Node, Sprite } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { type IPopupOpenParams } from '../../framework/ui/PopupDef';
 import { EventMgr } from '../../framework/event/EventMgr';
@@ -13,6 +13,7 @@ import { loadRoleBagIconSprite, loadRoleQualityFrame, loadGemDetailHeader, hasGe
 import type { IRoleGemEntry, IRoleGemGrowth, IRoleGemSocket, RoleGemChange } from './RoleTypes';
 import { RoleGemSocketTile } from './RoleGemSocketTile';
 import { RoleGemReplacePanel } from './RoleGemReplacePanel';
+import { ROLE_THEME_COLORS } from './RoleTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -31,8 +32,8 @@ const PART_ID_BY_NAME: Readonly<Record<string, number>> = {
     靴子: 6,
 };
 
-const LOCKED_TINT = new Color(255, 210, 120, 255);
-const UNLOCKED_TINT = new Color(255, 255, 255, 255);
+const LOCKED_TINT = ROLE_THEME_COLORS.gemLockedTint;
+const UNLOCKED_TINT = ROLE_THEME_COLORS.white;
 
 /**
  * 宝石详情弹窗（蓝湖「宝石镶嵌」版）。

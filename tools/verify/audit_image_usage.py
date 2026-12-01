@@ -18,20 +18,43 @@ BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
 # Reviewed loadDir selectors. Whole-directory loading alone does not prove usage:
 # buildings are selected by configuration; cloud art is filtered by these prefixes.
-DIRECTORY_CONSUMERS = [
-    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+DIRECTORY_CONSUMERS = [    ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'image/effects/artifact_claim_burst', r'artifact_claim_burst_\d+',
-     ['this.loadSortedSpriteFrames(ARTIFACT_CLAIM_BURST_DIRECTORY']),
+     ['this.loadSortedSpriteFrames(ARTIFACT_CLAIM_BURST_ART_ROOT']),
     ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'image/effects/hex_ground_glow', r'hex_ground_glow_\d+',
-     ['this.loadSortedSpriteFrames(HEX_GROUND_GLOW_DIRECTORY']),
+     ['this.loadSortedSpriteFrames(HEX_GROUND_GLOW_ART_ROOT']),
     ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'image/effects/hex_pulse_seq', r'hex_pulse_\d+',
-     ['this.loadSortedSpriteFrames(HEX_FLIP_PULSE_DIRECTORY']),
+     ['this.loadSortedSpriteFrames(HEX_FLIP_PULSE_ART_ROOT']),
+    # 以下五组是「壳 + 扫全目录」的序列帧或整目录加载：目录内该类型资源都属于运行时资源。
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'units/projectiles/全屏特效_水浪', r'tower_water_.*',
+     ['this.loadSortedSpriteFrames(ZC_ARTIFACT_WATER_ART_ROOT']),
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'units/projectiles/急冻瓜_冰山陨落', r'197_\d+',
+     ['this.loadSortedSpriteFrames(ZC_ICE_SLAM_ART_ROOT']),
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'image/map-resource', r'.*',
+     ['this.resources.assets.loadDir(MAP_RESOURCE_ART_ROOT']),
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'image/buildings', r'.*',
+     ['this.resources.assets.loadDir(BUILDING_DIRECTORY']),
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'image/buildings/walls', r'.*',
+     ['this.resources.assets.loadDir(WALL_TILE_DIRECTORY']),
     ('assets/script/app/main/MainTerritoryMap.ts',
      'image/territory/cloud', r'cloud_(?:(?:body|shadow)_|dissolve_(?:body|shadow)_)\d+',
      ['loadDir(TERRITORY_CLOUD_ART_ROOT', "body: 'cloud_body_'", "shadow: 'cloud_shadow_'",
       "dissolveBody: 'cloud_dissolve_body_'", "dissolveShadow: 'cloud_dissolve_shadow_'"]),
+]
+
+
+# 非运行时资源：拆图母版，保留给工具链复现，不作为“未引用”候选。
+# cloud_idle_0..4 / cloud_dissolve_0..1 是 `tools/split_cloud_layers.py` 的输入，
+# `tests/territory-cloud.test.ts` 会断言这些母版仍在；运行时已改用 body/shadow 拆图产物。
+TOOL_MASTER_PATTERNS = [
+    re.compile(r'assets/resources/image/territory/cloud/cloud_(?:idle|dissolve)_\d+\.png$'),
 ]
 
 
@@ -103,6 +126,12 @@ def audit(root):
                     names.setdefault(leaf, path)
                     if Path(leaf).suffix.lower() in IMAGE_EXTENSIONS:
                         names.setdefault(Path(leaf).stem, path)
+                    # 完整资源路径常以 `/spriteFrame` 结尾（如 image/spawn-region/pvp_clear_frame/spriteFrame），
+                    # 真正的图名是倒数第二段，只取 leaf 会把这类引用全部漏掉。
+                    if leaf in ('spriteFrame', 'texture'):
+                        segments = value.replace('\\', '/').split('/')
+                        if len(segments) >= 2 and segments[-2]:
+                            names.setdefault(segments[-2], path)
         for filename in re.findall(r'(?m)^([^\r\n]+\.(?:png|jpg|jpeg))\s*$', source):
             names.setdefault(Path(filename).stem, path)
         if path.endswith('.ts'):
@@ -158,6 +187,12 @@ def audit(root):
                             and all(token in source for token in tokens)):
                         reason = {'kind': 'directory-selection', 'consumer': consumer,
                                   'selection': selection}
+                        break
+            if reason is None:
+                for pattern in TOOL_MASTER_PATTERNS:
+                    if pattern.fullmatch(relative):
+                        reason = {'kind': 'tool-master',
+                                  'consumer': 'tools/split_cloud_layers.py'}
                         break
         record = {'path': relative, 'bytes': image.stat().st_size}
         if reason:

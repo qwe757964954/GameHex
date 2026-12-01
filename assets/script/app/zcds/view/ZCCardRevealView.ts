@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Label, Sprite, SpriteFrame, UIOpacity } from 'cc';
+import { _decorator, Component, Label, Sprite, SpriteFrame, UIOpacity } from 'cc';
 import { ZCBuildingType, type ZCCardReveal } from '../model/ZCGameTypes';
 import type { ZCOwner } from '../model/ZCMapConfig';
 import { ZC_CARD_FADE_START_PROGRESS } from '../model/ZCBattlePresentationQueue';
@@ -6,6 +6,7 @@ import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeCon
 import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
 import { zcBuildingArt, elasticPopScale, mapToViewX, mapToViewY, POP_FROM_SCALE } from './ZCGameViewUtil';
+import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -53,7 +54,7 @@ export class ZCCardRevealView extends Component {
     private static readonly LUCK_FADE_IN_SECONDS = 0.08;
 
     /** 卡名字色固定白；深浅对比靠 prefab 里那条深色描边。*/
-    private static readonly CARD_NAME_COLOR = new Color(255, 255, 255, 255);
+    private static readonly CARD_NAME_COLOR = ZC_EFFECT_COLORS.cardRevealName;
 
     @property({ type: Sprite, group: '节点引用', tooltip: 'Frame：品级卡框（按品级换图）。设计稿 103x126，底部有一条 27px 深色横条承载卡名' })
     frameSprite: Sprite | null = null;

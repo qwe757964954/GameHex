@@ -24,8 +24,8 @@
  * `render()` 是同步的（见 `LeagueNorthRewardSlot` 的说明）—— 槽位复用现加载会闪上一行的图。
  */
 
-import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform } from 'cc';
-import { LEAGUE_TINT } from './LeagueArt';
+import { _decorator, Button, Component, Label, Node, Sprite, UITransform } from 'cc';
+import { LEAGUE_THEME_COLORS } from './LeagueTheme';
 import type { ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueNorthRewardRowView } from './LeagueTable';
@@ -41,10 +41,6 @@ const { ccclass, property } = _decorator;
  * 不按 `UITransform` 现算 —— 填充宽度正是本类在改的东西（同 `LeagueTaskPage` 的口径）。
  */
 const NORTH_ROW_PROGRESS_FULL_WIDTH = 156;
-
-/** 正常态 / 置灰态的顶点色（复用 `LeagueArt` 的色板，避免每次 render 都 new）。 */
-const TINT_NORMAL = new Color(...LEAGUE_TINT.NORMAL);
-const TINT_GRAY = new Color(...LEAGUE_TINT.GRAY);
 
 @ccclass('LeagueNorthRewardRow')
 export class LeagueNorthRewardRow extends Component {
@@ -129,7 +125,7 @@ export class LeagueNorthRewardRow extends Component {
         // 按钮：未完成（灰）/ 已完成（亮）两页显示
         this.claimButton.active = !rewarded;
         const sprite = this.claimButton.getComponent(Sprite);
-        sprite.color = claimable ? TINT_NORMAL : TINT_GRAY;
+        sprite.color = claimable ? LEAGUE_THEME_COLORS.normal : LEAGUE_THEME_COLORS.gray;
         this.claimLabel.string = claimable ? LEAGUE_TEXTS.north.rewardBtnClaim : LEAGUE_TEXTS.north.rewardBtnUndone;
     }
 

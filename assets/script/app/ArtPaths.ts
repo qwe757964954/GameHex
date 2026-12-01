@@ -108,10 +108,10 @@ export const MATCH_ART_ROOT = `${ART_ROOT}/matching`;
  * **四张表必须等长**（`MatchSlots.MATCH_SLOT_ART_COUNT` 运行期按最短一张夹取，
  * `tests/matching-participants.test.ts` 有等长守卫）。新增配色四张一起补。
  */
-export const MATCH_SLOT_BARS: readonly string[] = ['zdpp_dik_01', 'zdpp_dik_02', 'zdpp_dik_03', 'zdpp_dik_04'];
+export const MATCH_SLOT_BARS: readonly string[] = Object.freeze(['zdpp_dik_01', 'zdpp_dik_02', 'zdpp_dik_03', 'zdpp_dik_04']);
 
 /** 槽位配色的战力/奖杯数值底（`frame_01..04`，115×27 深色圆角条）。 */
-export const MATCH_SLOT_PILLS: readonly string[] = ['frame_01', 'frame_02', 'frame_03', 'frame_04'];
+export const MATCH_SLOT_PILLS: readonly string[] = Object.freeze(['frame_01', 'frame_02', 'frame_03', 'frame_04']);
 
 /**
  * 匹配中（搜索态）的整条条底：638×141，顶部 46px 亮色抬头 + 95px 主色，**不带**头像盘。
@@ -119,7 +119,7 @@ export const MATCH_SLOT_PILLS: readonly string[] = ['frame_01', 'frame_02', 'fra
  * `zdpp_dik_01..04` 左上角把空头像盘烘焙进了图里，搜索态再叠 `SearchAvatar` 会露出两层圆盘；
  * 这四张是纯条底，运行时和 `SearchAvatar` 叠用（空盘位置仍由 prefab 的 `SearchAvatar` 控制）。
  */
-export const MATCH_SEARCH_BARS: readonly string[] = ['search_bar_01', 'search_bar_02', 'search_bar_03', 'search_bar_04'];
+export const MATCH_SEARCH_BARS: readonly string[] = Object.freeze(['search_bar_01', 'search_bar_02', 'search_bar_03', 'search_bar_04']);
 
 /**
  * 匹配中空头像盘的按槽位染色（蓝 / 红 / 紫 / 黄，与 `MATCH_SLOT_BARS` 同序）。
@@ -134,20 +134,20 @@ export const MATCH_SLOT_TINTS = [
 ] as const;
 
 /** 匹配页卡牌品级框：金 / 紫 / 蓝 / 绿（88×88，`image/matching`）。 */
-export const MATCH_CARD_FRAME_ART: Readonly<Record<'gold' | 'purple' | 'blue' | 'green', string>> = {
+export const MATCH_CARD_FRAME_ART: Readonly<Record<'gold' | 'purple' | 'blue' | 'green', string>> = Object.freeze({
     gold: 'card_frame_gold',
     purple: 'card_frame_purple',
     blue: 'card_frame_blue',
     green: 'card_frame_green',
-};
+});
 
 /** 职业角标（`icons/card/yx_zhiye_*`），键与 `pvpCard.traits.attack` 的中文值一致。 */
-export const CARD_ROLE_ICON_BY_ATTACK: Readonly<Record<string, string>> = {
+export const CARD_ROLE_ICON_BY_ATTACK: Readonly<Record<string, string>> = Object.freeze({
     射手: 'yx_zhiye_ss',
     战士: 'yx_zhiye_zs',
     法师: 'yx_zhiye_fs',
     坦克: 'yx_zhiye_tk',
-};
+});
 
 /**
  * 神器图标：`image/artifact`（与对局里的神器格**同一张图**、同一个根）。
@@ -159,7 +159,7 @@ export const CARD_ROLE_ICON_BY_ATTACK: Readonly<Record<string, string>> = {
 export const ARTIFACT_ART_ROOT = `${ART_ROOT}/artifact`;
 
 /**
- * 中立资源点图标：`image/map-resource`（`gold` / `mine` / `chest`，同一套 212×212 画布；
+ * 中立资源点图标：`image/map-resource`（`gold` / `mine` / `chest`，同一套 128×128 画布；
  * 另含 `coin_icon` = **单枚金币 icon**，金币飞行特效的贴图）。
  *
  * 格子内图标由 `ZCGameHex.prefab` 硬绑；这里提供装配常量给「运行时按名加载」的场景
@@ -186,12 +186,12 @@ export const CARD_HEAD_ART_ROOT = `icons/cardHead`;
 export const ACTIVITY_ICON_ART_ROOT = `${ART_ROOT}/activityIcon`;
 
 /** FairyGUI 包名 → 资源根目录映射。 */
-export const ICON_PACKAGE_ART_ROOT: Readonly<Record<string, string>> = {
+export const ICON_PACKAGE_ART_ROOT: Readonly<Record<string, string>> = Object.freeze({
     '图标_兵种_头像': CARD_HEAD_ART_ROOT,
     '图标_武将': HEAD_ART_ROOT,
     '图标': HEAD_ART_ROOT,
     '图标_主界面': ACTIVITY_ICON_ART_ROOT,
-};
+});
 
 /** 建筑图标：金矿 / 兵营 / 防御塔 / 城墙。 */
 export const BUILDING_ART_ROOT = `${ART_ROOT}/buildings`;
@@ -230,7 +230,7 @@ export const TERRITORY_CHEST_OPEN_ART_ROOT = `${ART_ROOT}/territory/chest_open`;
  * ⚠️ 720×1610 超过 `image/territory` 自动图集的 1024 页高，放进 `territory/chest_open/`
  * 构建期会被切图（`tests/auto-atlas-capacity.test.ts` C4 直接红）。`image/` 根按规范
  * 禁止放 pac（`docs/AI架构与代码规范.md` §7.3.2），天然是「不进图集的大图区」——
- * `bg_main`（同样 720×1610）也在这里。别为了路径整齐把它挪回宝箱目录。
+ * `bg_match`（同样 720×1610）也在这里。别为了路径整齐把它挪回子目录。
  */
 export const TERRITORY_CHEST_OPEN_BG_ART_ROOT = ART_ROOT;
 

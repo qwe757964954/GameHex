@@ -51243,6 +51243,7 @@ CmdBattleUnitInfo.prototype.buffInfo = $util.emptyArray;
 CmdBattleUnitInfo.prototype.attrs = $util.emptyArray;
 CmdBattleUnitInfo.prototype.modifyList = $util.emptyArray;
 CmdBattleUnitInfo.prototype.wallLevel = 0;
+CmdBattleUnitInfo.prototype.skinId = 0;
 CmdBattleUnitInfo.create = function create(properties) {
 return new CmdBattleUnitInfo(properties);
 };
@@ -51274,6 +51275,8 @@ for (let i = 0; i < message.modifyList.length; ++i)
 writer.uint32(  80).uint64(message.modifyList[i]);
 if (message.wallLevel != null && Object.hasOwnProperty.call(message, "wallLevel"))
 writer.uint32(  88).uint32(message.wallLevel);
+if (message.skinId != null && Object.hasOwnProperty.call(message, "skinId"))
+writer.uint32(  96).uint32(message.skinId);
 return writer;
 };
 CmdBattleUnitInfo.decode = function decode(reader, length, error, long) {
@@ -51344,6 +51347,10 @@ break;
 }
 case 11: {
 message.wallLevel = reader.uint32();
+break;
+}
+case 12: {
+message.skinId = reader.uint32();
 break;
 }
 default:

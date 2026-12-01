@@ -23,7 +23,7 @@ export const MAIL_ROW_BG_UNREAD_NAME = 'ml_row_v2';
 export const MAIL_ROW_BG_READ_NAME = 'ml_row_v2_read';
 
 /** 逻辑名 → 资源名（无扩展名）。 */
-export const MAIL_ART_NAMES: Readonly<Record<string, string>> = {
+export const MAIL_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 行底·已读 / 已领取（**九宫**）。 */
     rowBgRead: 'ml_row_v2_read',
     /** 详情页分割线（**九宫**）。 */
@@ -36,7 +36,7 @@ export const MAIL_ART_NAMES: Readonly<Record<string, string>> = {
     takenStamp: 'ml_taken_stamp',
     /** 信封图标。 */
     mailIcon: 'ml_mail_icon',
-};
+});
 
 /** 逻辑名 → `resources` 下的**装配路径**（`spriteFramePath` 的入参口径，带 `/spriteFrame`）。 */
 export function mailArtPath(key: string): string | null {

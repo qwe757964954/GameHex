@@ -152,6 +152,7 @@ function loadPatrolView() {
         },
         '/HexGridLayout': hexLayout,
         '/TerritoryMonsterPatrol': patrolModule,
+        '/TerritoryTheme': { TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) } },
     } });
     assert.deepEqual(loaded.unresolved, []);
     return { view: new loaded.exports.TerritoryMonsterPatrolView(new FakeNode()), nodes };
@@ -259,10 +260,11 @@ test('★ clear 只 destroy 本体一次（副本是子节点，不许重复销�
 // ── 三、同源守卫：数值 / shader 与战斗内「其他玩家卡牌」不许漂移 ──────────
 
 test('★★ 暗色 / 红边 / 放大倍数 / shader 全部读战斗内真源（防魔数漂移）', () => {
-    assert.match(ZC_UNIT_VIEW_SRC, /OTHER_PLAYER_TINT\s*=\s*new Color\(0x82, 0x82, 0x82, 255\)/);
+    assert.match(ZC_THEME_SRC, /otherPlayerTint:\s*Object\.freeze\(new Color\(0x82, 0x82, 0x82, 255\)\)/);
+    assert.match(ZC_UNIT_VIEW_SRC, /OTHER_PLAYER_TINT\s*=\s*ZC_EFFECT_COLORS\.otherPlayerTint/);
     assert.deepEqual([...patrolModule.TERRITORY_PATROL_DIM_RGB], [0x82, 0x82, 0x82],
         '战斗内改了暗色，这里必须一起改（源码守卫会红）');
-    assert.match(ZC_THEME_SRC, /enemyEdge:\s*new Color\(251, 73, 105, 255\)/);
+    assert.match(ZC_THEME_SRC, /enemyEdge:\s*Object\.freeze\(new Color\(251, 73, 105, 255\)\)/);
     assert.deepEqual([...patrolModule.TERRITORY_PATROL_EDGE_RGB], [251, 73, 105]);
     assert.match(ZC_UNIT_VIEW_SRC, /OUTLINE_COPY_SCALE\s*=\s*1\.08/);
     assert.equal(patrolModule.TERRITORY_PATROL_OUTLINE_SCALE, 1.08);

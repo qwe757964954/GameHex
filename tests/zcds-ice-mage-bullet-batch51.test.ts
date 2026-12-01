@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+    ZC_EFFECT_BEHAVIOR_KEYS,
     ZC_EFFECT_PATHS,
     zcEffectFacingOffsetOf,
     zcEffectFlightOf,
@@ -12,7 +13,6 @@ import {
     zcWarmupEffectPaths,
 } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import {
-    ZC_SELF_AURA_BEHAVIOR_KEY,
     ZC_SELF_AURA_LANDING_ANGLE_DEGREES,
     ZC_SELF_AURA_LANDING_SECONDS,
     zcSelfAuraLandingPath,
@@ -121,11 +121,11 @@ test('② 素材正前方 +Y ⇒ 弹道补 −90°、落地转 180°，两者自
 });
 
 test('② 冰山陨落换的是弹体本身，落地那一击的时长仍是手填的事件寿命', () => {
-    assert.equal(zcSelfAuraLandingPath(ZC_SELF_AURA_BEHAVIOR_KEY, '68024'), ZC_EFFECT_PATHS.iceMageBullet,
+    assert.equal(zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, '68024'), ZC_EFFECT_PATHS.iceMageBullet,
         '两条技能共用同一颗子弹才叫「都用新的冰法师通用子弹」');
     //  别的自身光环单位不受影响（火焰光环 / 雷电冲击 / 喷射火焰都不该有落地一击）。
     for (const other of ['68025', '68016', '68026', undefined]) {
-        assert.equal(zcSelfAuraLandingPath(ZC_SELF_AURA_BEHAVIOR_KEY, other), null);
+        assert.equal(zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, other), null);
     }
     //  非 self_aura 车道一律没有。
     assert.equal(zcSelfAuraLandingPath('random_strike', '68024'), null);
@@ -147,14 +147,16 @@ test('③ 急冻光线登记成 missile：直线、不配 count、复用普攻�
     //  不配 `speed` ⇒ 复用 `attackProfile.projectileSpeed`，与普攻弹速一致。
     assert.equal(fx!.speed, undefined);
     //  既有镭射飞龙那条不许被顺手改掉。
-    assert.equal(zcEffectMissileOf('68010')?.arcOffset, 36);
+    //  2026-11-30 第 61 批：弧线加大到 96（≈2.3 格，用户口径「更加的弯曲」），
+    //  并且这段弧线从视图搬进了模型（判定与画面同源）。急冻光线这里必须是 0。
+    assert.equal(zcEffectMissileOf('68010')?.arcOffset, 96);
     assert.equal(zcEffectMissileOf('68010')?.count, 3);
 });
 
 test('③ 落地一击的路径必须进本局清单（漏收 = 区域照常结算、天上什么都没砸下来）', () => {
     const plan = buildZCVisualResourcePlan(
         [{ unitId: '68024', prefabPath: 'unit/68024', attackProfile: { effectPrefabPath: 'normal' } }],
-        { skillPlans: [{ enabled: true, unitId: '68024', behaviorKey: ZC_SELF_AURA_BEHAVIOR_KEY }], textOverrides: new Map() },
+        { skillPlans: [{ enabled: true, unitId: '68024', behaviorKey: ZC_EFFECT_BEHAVIOR_KEYS.selfAura }], textOverrides: new Map() },
         [68024],
     );
     assert.ok(plan.effectPaths.includes(ZC_EFFECT_PATHS.iceMageBullet), '弹体 + 落地一击都要在清单里');

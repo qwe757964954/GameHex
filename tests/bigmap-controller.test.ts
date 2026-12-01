@@ -104,7 +104,6 @@ function create(campRepository?: BigMapCampRepository) {
 test('Controller 集中绑定一次、接收意图并发布纯展示快照，退出停止时钟和所有监听', () => {
     const h = create();
     try {
-        h.controller.start();
         assert.equal([...h.network.handlers.values()].flat().length, 5);
         h.intent({ kind: 'mode', mode: 'base' });
         assert.equal(h.snapshots.at(-1)?.ui.mode, 'base');

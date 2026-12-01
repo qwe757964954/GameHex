@@ -41,7 +41,7 @@
  * {@link TERRITORY_MONSTER_BOX_ROLL.pulseSlowSeconds}，积分有闭式解 ⇒ 相位单调、连续、可单测。
  */
 
-import { easing } from 'cc';
+import { sineInOut, sineOut, smooth } from '../../../core/math/Easing';
 
 /** 摇奖节奏（秒）。`minSeconds` 是「最短演满」，`fadeSeconds + holdSeconds` 是落定后的收尾。 */
 export const TERRITORY_MONSTER_BOX_ROLL = {
@@ -174,7 +174,7 @@ export function monsterBoxPulsePhaseAt(t: number): number {
 
 /** 呼吸值 0~1：`0.5 - 0.5cos` ⇒ 起手最小，一个来回回到最小。 */
 export function monsterBoxPulseAt(t: number): number {
-    return easing.sineInOut(2 * monsterBoxPulsePhaseAt(t));
+    return sineInOut(2 * monsterBoxPulsePhaseAt(t));
 }
 
 /**
@@ -193,17 +193,17 @@ function flutterPhase(t: number): number {
 
 /** 水平抖动（逻辑 px）：±`shakeAmplitudeX`，起手为 0。 */
 export function monsterBoxShakeXAt(t: number): number {
-    return TERRITORY_MONSTER_BOX_ROLL.shakeAmplitudeX * easing.sineOut(2 * flutterPhase(t) / Math.PI);
+    return TERRITORY_MONSTER_BOX_ROLL.shakeAmplitudeX * sineOut(2 * flutterPhase(t) / Math.PI);
 }
 
 /** 垂直跳动（逻辑 px，正 = 上）：倍频于水平抖动 ⇒ 走「8」字轨迹，像震不是在平移。 */
 export function monsterBoxShakeYAt(t: number): number {
-    return TERRITORY_MONSTER_BOX_ROLL.shakeAmplitudeY * easing.sineOut(4 * flutterPhase(t) / Math.PI);
+    return TERRITORY_MONSTER_BOX_ROLL.shakeAmplitudeY * sineOut(4 * flutterPhase(t) / Math.PI);
 }
 
 /** 缩放倍率：`1 ± shakeScaleAmplitude`，与水平抖动同相、起手恰为 1。 */
 export function monsterBoxShakeScaleAt(t: number): number {
-    return 1 + TERRITORY_MONSTER_BOX_ROLL.shakeScaleAmplitude * easing.sineOut(2 * flutterPhase(t) / Math.PI);
+    return 1 + TERRITORY_MONSTER_BOX_ROLL.shakeScaleAmplitude * sineOut(2 * flutterPhase(t) / Math.PI);
 }
 
 /** 结果到达后真正开始褪白的时刻（`max(最短演满, 回包时刻)`）。 */
@@ -263,7 +263,7 @@ export function monsterBoxRollPose(input: ITerritoryMonsterBoxRollInput): ITerri
     if (elapsed < fadeEnd) {
         const k = clamp01((elapsed - fadeStart) / fade);
         // 1 → 0 的缓出：越接近结束退得越慢（白光「散开」而不是「被人关掉」）
-        const release = 1 - easing.smooth(clamp01(k));
+        const release = 1 - smooth(clamp01(k));
         if (success) {
             return {
                 pulse: frozen.pulse * release,

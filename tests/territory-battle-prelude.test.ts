@@ -123,7 +123,7 @@ test('★★★三段必须按序串：地块生成 → 推镜 + 提示条 → �
     const spawnAt = step.indexOf("prelude.stage === 'spawn'");
     const spawnSettledAt = step.indexOf('territoryBattlePreludeSpawnSettled(');
     const approachAt = step.indexOf("prelude.stage = 'approach'");
-    const tipAt = step.indexOf('FW.showTip(TERRITORY_TEXTS.battleApproach)');
+    const tipAt = step.indexOf('FW.showTip(COMMON_TEXTS.territoryBattleApproach)');
     const playAt = step.indexOf('playBattleApproach(');
     const introAt = step.indexOf('this.startBattleIntro()');
     const navAt = step.indexOf('this.commitBattleNav(nav)');

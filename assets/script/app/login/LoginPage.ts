@@ -1,10 +1,11 @@
-import { _decorator, Button, Color, Component, EditBox, Label, Node, Sprite } from 'cc';
+import { _decorator, Button, Component, EditBox, Label, Node, Sprite } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LoginUiEvent, type ILoginViewState } from './LoginEvents';
+import { LOGIN_THEME_COLORS } from './LoginTheme';
 import { serverStatusColor, serverStatusText } from './ServerSelectItem';
 
 const { ccclass, property } = _decorator;
-const STATUS_COLOR = new Color(166, 176, 166, 255);
+const STATUS_COLOR = LOGIN_THEME_COLORS.statusText;
 
 @ccclass('LoginPage')
 export class LoginPage extends Component {

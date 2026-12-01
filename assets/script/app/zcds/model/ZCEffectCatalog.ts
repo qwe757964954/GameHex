@@ -1,6 +1,7 @@
 /** 战斗特效资源与表现参数目录 */
 
 import { ZC_EFFECT_TUNING } from './ZCEffectTuning';
+import type { IZCBulletSpin } from './ZCBulletSpin';
 import type { IZCBulletWobble } from './ZCBulletWobble';
 
 /** 特效锚点：`caster` = 出手方（既有口径）、`midpoint` = 攻击者与受击目标的连线中点、
@@ -49,13 +50,21 @@ export interface IZCEffectSpec {
     readonly durationSeconds?: number;
     readonly tint?: ZCEffectTint;         // [r, g, b], 0~255
     /**
-     * 飞行途中的「挤压式抖动」（2026-11-26 第 57 批）。
-     *
-     * 只对**有飞行段**的弹体有意义：视图按事件已活时间算倍率，乘在 prefab 的 `body`
-     * 子节点上（结构见 `tools/build_card_bullet_fx.py`）。不登记 = 不抖，
-     * 存量弹体一次都不碰。算法与四个关键帧见 `ZCBulletWobble`。
+     * 弹体飞行途中的挤压式缩放抖动配置。
+     * 仅对配置了飞行段的弹体生效，视图层随存活时间作用于预制体 body 子节点，未登记则不启用抖动。
      */
     readonly wobble?: IZCBulletWobble;
+    /**
+     * 飞行途中绕**自身 Z 轴**持续自转（2026-11-30 第 65 批）。
+     *
+     * 只对**有飞行段**的弹体有意义：视图按事件已活时间算角度，写在 prefab 的 `body`
+     * 子节点上（不写宿主 —— 宿主的 Z 是飞行朝向，转了会把弹道带歪）。
+     * 不登记 = 不转，存量弹体一次都不碰。算法见 `ZCBulletSpin`。
+     *
+     * 🔴 能不能「绕自身中心」转，取决于 `body` 的 `_lpos` 有没有把内容中心补偿到原点 ——
+     *    这正是第 57 批那七颗子弹（以及第 64 批三颗）的做法，别换成宿主自转。
+     */
+    readonly spin?: IZCBulletSpin;
     readonly notes?: string;
 }
 
@@ -96,6 +105,8 @@ export const ZC_EFFECT_PATHS = {
     missileBody: 'units/projectiles/镭射飞龙_导弹技能/镭射飞龙_导弹技能',
     windHurricane: 'units/projectiles/风法师_龙卷风/风法师_龙卷风',
     deerGuard: 'units/projectiles/鹿神守护/鹿神守护',
+    // 急冻瓜冰山陨落的序列帧壳，帧由视图按 ZCIceSlamFx 的时间轴切换，prefab 不含 Animation。
+    iceSlam: 'units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落',
     bigFist: 'units/projectiles/大拳飞冲子弹类特效/大拳飞冲子弹类特效',
     sustainedAura: 'units/projectiles/持续光环伤害效果/持续光环伤害效果',
     lightningBullet: 'units/projectiles/雷弹攻击/雷弹攻击',
@@ -124,8 +135,7 @@ export const ZC_EFFECT_PATHS = {
     selfAuraFlame: 'units/projectiles/大威天芦_火焰光环/大威天芦_火焰光环',
     lightningImpact: 'units/projectiles/雷电冲击/雷电冲击',
     selfAuraFire: 'units/projectiles/麻辣铁锅_喷射火焰/麻辣铁锅_喷射火焰',
-    // prefab/anim 由 tools/build_fission_spawn_fx.py 生成，勿手工改动；
-    // 尺寸烘在画布 156×156 里（爆发 120 px），prefab 与目录都没有倍率
+    // 预制体与动画由生成工具维护，尺寸已烘焙在 156 乘 156 的画布中，目录不额外配置缩放。
     fissionSpawn: 'units/projectiles/分裂菇_生成分身/分裂菇_生成分身',
     // prefab/anim 由 tools/build_xiantao_quake_fx.py 生成；地面裂纹半径 = 54 逻辑 px
     quakeStrike: 'units/projectiles/仙桃行者_重击技能/仙桃行者_重击技能',
@@ -134,44 +144,24 @@ export const ZC_EFFECT_PATHS = {
     // 复用灼热地带素材，文明之火走事件级 tint 染蓝，保留原色给火焰树妖
     hotZone: 'units/projectiles/火焰树妖_灼热地带技能/火焰树妖_灼热地带技能',
     iceCone: 'units/projectiles/冰法师_冰锥/冰法师_冰锥',
-    // 机甲菇 101503「武器绞杀」的扇形挥击（2026-11-25 第 45 批）。
-    // prefab/anim 由 `tools/build_jiajigu_fan_fx.py` 生成：前伸 = 判定半径 150 逻辑 px = 115.31 屏上 px，
-    // 锚点在内容**左端**（施法者脚下），美术尖端朝 +X ⇒ 由 `facingDegrees: 0` 转到目标方向。
+    // 机甲菇武器绞杀扇形挥击特效，由专用构建脚本生成并对齐 150 逻辑像素判定半径。
+    // 贴图锚点位于施法者脚下左端，美术尖端朝向横向正轴，通过零度朝向偏移旋转对齐目标方向。
     jiajiguFan: 'units/projectiles/机甲菇_武器绞杀/机甲菇_武器绞杀',
-    // 技能范围指示「白环」（戈壁狂箭 / 冰山陨落 / 篮球火 共用，2026-11-25 第 45 批）。
-    // 由 `tools/build_range_ring_fx.py` 生成：scale 1 时横向半径 256 屏上 px、纵向 214
-    // （地面透视 0.8361），内部白色填充不透明度 35%。尺寸只走事件级 `effectScale`。
+    // 技能范围指示白环预制体配置，原始生成半径为横向 256 屏幕像素、纵向 214 屏幕像素，实际尺寸仅通过事件级 effectScale 控制。
     skillRangeRing: 'units/projectiles/技能范围_白环/技能范围_白环',
-    // 运动霸 68033「天外飞石」30853 的砸落演出（2026-11-25 第 46 批）。
-    // prefab/anim 由 `tools/build_yundongba_meteor_fx.py` 生成：触地爆点（34 帧实际像素宽 286）
-    // ↔ 判定圆直径 areaRadius 80 逻辑 px = 123 屏上 px，锚点落在冲击环椭圆圆心。
+    // 运动霸天外飞石砸落特效，冲击波锚点位于中心椭圆并按 80 逻辑像素判定半径匹配尺寸。
     yundongbaMeteor: 'units/projectiles/运动霸_砸落技能/运动霸_砸落技能',
-    // 战士通用剑气（2026-11-25 第 49 批）：菌盾冲锋 101204 / 冲锋 102303 / 尖刺冲锋 102703
-    // 三条冲锋车道原本都播 `轻骑兵_冲锋` 那张骑兵残影，本批统一换成这张剑气。
-    // prefab/图集由 `tools/build_warrior_qi_fx.py` 生成（飞行定格帧 = `070-1-Skill_1_24`，1 帧）。
-    // 🔴 美术凸面朝 **−X**，飞行朝向偏移 180° 登记在 spec 的 `flight` 里（漏了就是「剑气横着飞」）。
+    // 战士通用剑气特效，供菌盾冲锋、冲锋与尖刺冲锋共用。
+    // 美术凸面朝向横向负轴，需配合飞行配置里的 180 度朝向偏移以正对前进方向。
     warriorQi: 'units/projectiles/战士通用剑气/战士通用剑气',
-    // 冰法师通用子弹（2026-11-25 第 51 批）：急冻瓜 68024 的【急冻光线】（弹体）与
-    // 【冰山陨落】（落地那一击）共用同一颗子弹。prefab / anim 由
-    // `tools/build_ice_mage_bullet_fx.py` 生成（两级节点 + 循环序列帧，与剑气同构）。
+    // 冰法师通用子弹预制体，供急冻光线弹体与冰山陨落落地打击共用，采用双层节点与循环序列帧。
     iceMageBullet: 'units/projectiles/冰法师通用子弹/冰法师通用子弹',
     /** 上面那颗的命中爆炸（13 帧一次性 1.083s）。*/
     iceMageBulletImpact: 'units/projectiles/冰法师通用子弹命中/冰法师通用子弹命中',
-    // 通用治疗特效（2026-11-25 第 47 批）：Spine 素材 `eff_cost_01`，动画 `eff_buff_heal`。
-    // 预制体手写（参照 `鹿神守护.prefab` 的两级结构：根 Node + 子 Node `spine`），
-    // 与素材同目录。**所有治疗共用一个 prefab**，所以不留 `overlayChild`、不染 `tint`：
-    // 一旦按路径查表染色/叠层，任何一处改表都会把全部治疗一起改掉。
+    // 通用治疗光环骨骼特效，各治疗途径共享同一预制体且不使用染色与子节点叠加，避免多处表现相互干扰。
     healAura: 'units/projectiles/通用治疗特效/通用治疗特效',
-    // ── 卡牌常用子弹（2026-11-26 第 57 批）─────────────────────────────────────
-    // 用户口径：「给卡牌常用的子弹制作统一格式的预制体」——七张卡（豌豆游侠 / 毒箭菇 /
-    // 杰克藕 / 大嘴花 / 仙桃行者 / 玉林好汉 / 诅咒菇）统一成「一张主体图 + 白色三角形拖尾」。
-    //
-    // 🔴 prefab 由 `tools/build_card_bullet_fx.py` 从同目录碎图**批量生成**，不要手改：
-    //   结构固定为「根 + `body`」（`body` 承载缩放与抖动），七份逐字同构。
-    //   要调大小改脚本顶部的 `TARGET_EQUIV_DIAMETER` / `MAX_LONG_EDGE` 后重跑。
-    // 🔴 拖尾**不在 prefab 里**：它登记在下面的 `ZC_EFFECT_TRAIL_SPECS`，视图用 `Graphics`
-    //   画在宿主节点上。所以这七条 spec 一律不写 `nodeScale`（宿主 scale = 1 ⇒
-    //   拖尾数值的「本地 px」就是「屏上 px」，七张卡才能共用同一组数字）。
+    // 卡牌通用单体子弹系列（单张主体图加程序化白色三角形拖尾）。
+    // 预制体统一采用根节点加 body 的双层结构由脚本生成，拖尾通过视图绘图挂在宿主节点上，因此目录不设 nodeScale，保持本地坐标等于屏幕像素。
     cardBulletPea: 'units/projectiles/卡牌常用子弹物件/豌豆游侠_子弹',
     cardBulletDujuan: 'units/projectiles/卡牌常用子弹物件/毒箭菇_子弹',
     cardBulletJack: 'units/projectiles/卡牌常用子弹物件/杰克藕_子弹',
@@ -179,21 +169,14 @@ export const ZC_EFFECT_PATHS = {
     cardBulletPeach: 'units/projectiles/卡牌常用子弹物件/仙桃行者_子弹',
     cardBulletYulin: 'units/projectiles/卡牌常用子弹物件/玉林好汉_子弹',
     cardBulletCurse: 'units/projectiles/卡牌常用子弹物件/诅咒菇_子弹',
-    //  破阵术（投枪）的**缺省**弹体：没登记专属美术的卡仍用这把通用箭矢。
-    //  2026-11-26 第 57 批从 `ZCAttackResolutionSystem` 的字面量挪进目录 ——
-    //  `tests/zcds-effect-path-parity.test.ts` 的守卫要求「`*Fx.ts` 里不许出现路径字面量」，
-    //  而投枪弹体表已经迁到 `ZCLanceFx.ts`（资源计划要能按阵容收它）。
+    // 榴莲 / 橄榄球 / 篮球：结构与上面七颗一致，仅文件名按美术交付原名不带「_子弹」后缀。
+    cardBulletDurian: 'units/projectiles/卡牌常用子弹物件/榴莲',
+    cardBulletRugby: 'units/projectiles/卡牌常用子弹物件/橄榄球',
+    cardBulletBasket: 'units/projectiles/卡牌常用子弹物件/篮球',
+    // 破阵术缺省弹体路径，供未登记专属美术的单位共用；专属覆盖表在 ZCLanceFx 中定义。
     lanceArrow: 'units/projectiles/子弹_新怪物/通用箭矢',
-    // ── 风炮菇 / 水手菇：循环序列帧弹体 + 命中（2026-11-27 第 59 批）───────────────
-    // 用户口径：「子弹更换成【风炮菇_子弹】，飞行过程中播放循环动画，子弹带三角形拖尾
-    // （白色），打中目标命中效果使用【风炮菇_子弹命中】」；水手菇同款，拖尾换成蓝色。
-    //
-    // 🔴 prefab / 图集 / clip 由 `tools/build_mushroom_bullet_fx.py` 生成，不要手改。
-    //   结构 = 「根 + `offset`」（缩放烘在 `offset`），与冰法师通用子弹同构；
-    //   与上面那七颗的差别就在这里 —— 那七颗是**单张主体图**（`body` 承载缩放），
-    //   这四颗是**序列帧**（`offset` 承载缩放 + `Animation` 循环/spriteFrame 换帧）。
-    // 🔴 拖尾同样不进 prefab，登记在 `ZC_EFFECT_TRAIL_SPECS`；两条 spec 也都不写
-    //   `nodeScale` ⇒ 宿主 scale = 1 ⇒ 本地 px = 屏上 px，与那七颗共用同一组曲线。
+    // 风炮菇与水手菇系列循环序列帧弹体与命中特效。
+    // 预制体由专用脚本生成为根节点加 offset 结构；拖尾由视图侧绘制，目录不设 nodeScale 以对齐同一组拖尾尺度参数。
     windCannonBullet: 'units/projectiles/风炮菇_子弹/风炮菇_子弹',
     windCannonBulletImpact: 'units/projectiles/风炮菇_子弹命中/风炮菇_子弹命中',
     sailorBullet: 'units/projectiles/水手菇_子弹/水手菇_子弹',
@@ -233,7 +216,7 @@ export const ZC_EFFECT_BEHAVIOR_KEYS = {
 } as const;
 
 /** wind_bolt / missile_barrage 合收四件套，防止双主动卡只加载一半资源 */
-export const ZC_EFFECT_BEHAVIOR_SPECS: readonly IZCEffectBehaviorSpec[] = [
+export const ZC_EFFECT_BEHAVIOR_SPECS: readonly IZCEffectBehaviorSpec[] = Object.freeze([
     {
         behaviorKey: ZC_EFFECT_BEHAVIOR_KEYS.blinkStrike,
         prefabPaths: [ZC_EFFECT_PATHS.blink],
@@ -296,9 +279,7 @@ export const ZC_EFFECT_BEHAVIOR_SPECS: readonly IZCEffectBehaviorSpec[] = [
     },
     {
         behaviorKey: ZC_EFFECT_BEHAVIOR_KEYS.fanSlow,
-        //  2026-11-25 第 45 批：扇形甩击不再「在扇形里铺 3 发爆点」，改成整条扇形挥击特效
-        //  （`tools/build_jiajigu_fan_fx.py`）。爆点那条路径仍在 `burst_aura` / `splash_*` 组里预热，
-        //  这里不再重复登记 —— 一组一条，别让「3 发爆点」的旧口径藏在清单里。
+        // 武器绞杀已直接使用完整扇形挥击预制体，无需在本行为组重复登记爆点路径。
         prefabPaths: [ZC_EFFECT_PATHS.jiajiguFan],
         notes: '扇形挥击单条特效，尺寸 = fanRadius，锚点在施法者、尖端朝目标',
     },
@@ -310,9 +291,7 @@ export const ZC_EFFECT_BEHAVIOR_SPECS: readonly IZCEffectBehaviorSpec[] = [
     },
     {
         behaviorKey: ZC_EFFECT_BEHAVIOR_KEYS.chargeShield,
-        //  2026-11-25 第 49 批：残影 → 【战士通用剑气】。`chargeDash`（轻骑兵_冲锋）不再由
-        //  任何车道推送 —— 它还留着，是因为配表 30191「轻骑兵普攻」的 `effectPrefabPath`
-        //  仍按字面量取那张图（那条路不经过目录，也不预热），目录里的 spec 只为它保留口径。
+        // 轻骑兵冲锋残影路径仅供轻骑兵普攻技能表的直接路径引用，不作为默认冲锋车道预热资源。
         prefabPaths: [ZC_EFFECT_PATHS.warriorQi, ZC_EFFECT_PATHS.dashGuard],
         warmup: true,
         notes: '剑气飞行 + 落地护盾',
@@ -388,18 +367,15 @@ export const ZC_EFFECT_BEHAVIOR_SPECS: readonly IZCEffectBehaviorSpec[] = [
         notes: '按单位补收：68006 群体治疗附带护盾',
     },
     {
-        //  2026-11-25 第 47 批：治疗光环。**没有一个技能车道认领它** —— 治疗来自吸血 / 吃口菠萝 /
-        //  群体治疗 / 贯穿滋养四条完全不同的路，都在 `healUnit` 汇成一次 `presentHeal`。
-        //  所以按车道收集必然漏，只能整体预热（`warmup: true` ⇒ 进 `zcWarmupEffectPaths`）。
-        //  代价是一张 174KB 的图集常驻；漏收的代价是「治疗了但没特效」，两害取轻。
+        // 治疗光环由多条不同治疗规则统一在受治出口触发，无法按单个技能车道收集，因此直接纳入全局预热集合。
         behaviorKey: ZC_EFFECT_BEHAVIOR_KEYS.healAura,
         prefabPaths: [ZC_EFFECT_PATHS.healAura],
         warmup: true,
         notes: '通用治疗光环：跨四条治疗路径共用，只能预热；时长见 ZCEffectTuning.healAuraSeconds',
     },
-];
+]);
 
-export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
+export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
     {
         prefabPath: ZC_EFFECT_PATHS.stormEgg,
         nodeScale: 0.7,
@@ -435,9 +411,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
     },
     {
         prefabPath: ZC_EFFECT_PATHS.sustainedAura,
-        //  2026-11-26：贴图已裁掉画布空边、按屏上尺寸重烘（画布 215×90，可见环 184×72），
-        //  prefab 两级 `_lscale` 都是 1 ⇒ 这里不再登记 nodeScale（之前是 307.5 / (256 * 0.58) = 2.070986）。
-        //  可见环 184 匹配 68021/68024 的 120 半径；200 半径（舞王）走事件 effectScale（ZC_SUMMON_AURA_COVER_SCALE）。
+        // 持续光环预制体已按实际屏幕尺寸导出，不再设置额外节点缩放；普通范围用原尺寸，舞王大范围通过事件级缩放系数 ZC_SUMMON_AURA_COVER_SCALE 控制。
         notes: '贴图即屏上尺寸（画布 215×90，环 184×72）；改大小走事件 effectScale',
     },
     {
@@ -449,9 +423,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         prefabPath: ZC_EFFECT_PATHS.chargeDash,
         nodeScale: 0.4,
         anchor: 'midpoint',
-        //  2026-11-25 第 49 批起**没有代码引用这条**：三条冲锋车道改播 `warriorQi`。
-        //  它还在是因为配表 30191「轻骑兵普攻」的 `effectPrefabPath` 按字面量取这张图，
-        //  那条路不查目录、也不进预热 ⇒ 这里的锚点 / 倍率只为它保口径。别顺手删。
+        // 轻骑兵冲锋残影保留在此处仅用于给轻骑兵普攻配表路径提供锚点，三类冲锋技能已统一使用 warriorQi。
         notes: '线段中点残影（仅 30191 配表路径在用，已不在冲锋车道上）',
     },
     {
@@ -507,8 +479,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cidianBulletImpact,
-        //  2026-11-26：旧值是下载 0.4 × 宿主 0.5 = 屏上 0.2，两层倍率都去掉 —— 贴图已按屏上尺寸
-        //  重烘（458×495 裁到内容 308×401 再缩成 62×80），这里不再挂 nodeScale。
+        // 火球贴图已按屏幕显示尺寸直接导出，目录层不额外挂载 nodeScale。
         notes: '30717 命中爆点（贴图即屏上尺寸 62×80，prefab 与目录倍率都是 1）',
     },
     {
@@ -516,16 +487,12 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         anchor: 'target',
         // area 默认压地面，重击柱需置顶
         layer: 'top',
-        // 尺寸已烘焙在画布（144×321，prefab 与目录都没有倍率），改判定需同步
-        // tools/build_xiantao_quake_fx.py 与 skillParamJson.quakeRadius
+        // 重击特效尺寸已按判定范围直接烘焙在画布中，改动判定半径时需同步更新构建脚本与技能参数。
         notes: '68009 重击；地面裂纹匹配判定圆',
         durationSeconds: ZC_EFFECT_TUNING.quakeStrikeSeconds,
     },
     {
-        //  2026-11-25 第 45 批：机甲菇 101503「武器绞杀」的扇形挥击。
-        //  🔴 `facingDegrees: 0` 是**必须登记的**：不登记就退回「美术朝哪边就朝哪边」，
-        //  敌人站在左/上/下时整条挥击都朝着右边甩（与第 42 批长枪兵刀光同一个坑）。
-        //  尖端在 +X ⇒ 偏移 0，转角度 = 施法者→落点方向。
+        // 机甲菇武器绞杀扇形挥击配置；贴图尖端朝横向正轴，必须显式设置 facingDegrees 为 0 才能按施法方向旋转。
         prefabPath: ZC_EFFECT_PATHS.jiajiguFan,
         facingDegrees: 0,
         layer: 'top',
@@ -534,40 +501,23 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         notes: '扇形挥击：前伸 = fanRadius（150 逻辑 = 115.31 屏上 px）',
     },
     {
-        //  2026-11-25 第 45 批：范围指示白环。地面层、不跟随单位、尺寸只走事件级 effectScale
-        //  （`area` 类从不按 `event.radius` 缩放，同 §43 的口径）。
+        // 技能范围白环配置于地面层且不跟随单位，显示尺寸完全由事件级 effectScale 决定。
         prefabPath: ZC_EFFECT_PATHS.skillRangeRing,
         layer: 'ground',
         notes: '技能范围圈：scale 1 = 横向半径 256 屏上 px，纵向 214（透视 0.8361）',
     },
     {
-        //  2026-11-25 第 46 批：运动霸 68033「天外飞石」30853。
-        //  🔴 这条路径**只在 `pvpSkill.effectPrefabPath` 里配**（与第 42 批重骑兵 36241
-        //  「只换图」同一条路），模型侧没有任何代码引用它 —— 别去 `castXxx` 里加推事件。
-        //  `area` 事件默认压地面层，但这一份是「货盘从天上砸下来 + 火焰＋尘柱往上冒」：
-        //  压在地面层会被站在落点上的角色挡住，读不出「砸在他们头上」，故置顶（同重击柱）。
-        //  层是 `area`，尺寸已烘焙进 prefab（`_lscale = 0.6367`）—— `area` 类从不按
-        //  `event.radius` 缩放（§43），改 `areaRadius` 需同步生成脚本重跑。
+        // 运动霸天外飞石特效配置，由技能配置表路径直接驱动；因表现包含空中坠落与火柱，需置于 top 层防止被落点单位遮挡，尺寸已烘焙在预制体内部。
         prefabPath: ZC_EFFECT_PATHS.yundongbaMeteor,
         layer: 'top',
-        //  33 帧一次性演出 = 1.375s。区域那一路的事件寿命默认取 `zone.waveInterval`
-        //  （天外飞石 durationSeconds = 0 ⇒ 0 秒，一帧就没了），靠这一格抬到 clip 长度。
+        // 天外飞石完整动画为 33 帧（1.375 秒），通过指定固定播放时长覆盖区域零间隔配置导致的瞬时回收。
         durationSeconds: ZC_EFFECT_TUNING.meteorSlamSeconds,
         notes: '天外飞石：爆点外沿 = 判定圆（areaRadius 80 → 123 屏上 px）',
     },
     {
-        //  2026-11-25 第 47 批：通用治疗特效（Spine）。
-        //  · `layer: 'top'` —— 治疗光环比角色小一圈、要压在角色身上才读得出「回血了」，
-        //    压地面层会被站在圈里的角色挡住。`area` 事件默认 `ground`，所以必须显式登记。
-        //  · `nodeScale: 0.5` —— 素材是 `eff_cost_01`，中枢光斑 `heal_c` 在骨架坐标里就是
-        //    93×83 px，与兵种视觉画布 98 同量级 ⇒ 1.0 时核心正好盖住一个角色。
-        //    2026-11-25 用户实机看完口径「治疗特效缩小成 50%」⇒ **1.0 → 0.5**（核心 ≈46×41，
-        //    约半个角色）。要再整体放大/缩小**只改这一格**（全局基准，事件级 `effectScale` 在其上再乘）。
-        //    🔴 宿主缩放不参与 `visualLiftPx`：抬升 49 是屏幕竖直偏移，缩小只是「绕同一点变小」，
-        //    光环中心仍在身体中线，别跟着把 lift 也乘 0.5（那样会沉到脚下）。
-        //  · Spine 的取景尺寸不走 `UITransform`（骨架自己带坐标），所以 `_contentSize` 只是编辑器
-        //    里的把手；改大小写 `nodeScale` 或事件级 `effectScale`，别去改 prefab 的 `_lscale`，
-        //    那一层会被 `ZCCombatEffectView.render` 的 `setScale` 直接覆盖掉。
+        // 通用治疗特效（Spine）配置：
+        // 置于 top 层确保光环清晰压在单位身前不被地面角色遮挡；
+        // 设置全局 nodeScale 为 0.5 使光环直径匹配半个角色身位，且不随缩放压低垂直抬升量 49，保持中心落在身体腰线。
         prefabPath: ZC_EFFECT_PATHS.healAura,
         nodeScale: 0.5,
         layer: 'top',
@@ -575,16 +525,8 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         notes: '通用治疗光环：动画 eff_buff_heal（一次性 1.0s），基准 0.5 × 体型半程跟随',
     },
     {
-        //  2026-11-25 第 49 批：战士通用剑气（冲锋三卡共用的一张）。
-        //  · `flight` 而不是 `facingDegrees` —— 这一条是**子弹**：位置按 `from → to` 逐帧插值，
-        //    转角走飞行分支。不登记 `flight` 的话视图会落到「贴锚点播一次」那条路，
-        //    `facingDegrees` 也能转对，但**不会动**，读不出「剑气劈出去」。
-        //  · `facingOffsetDegrees: 180`：素材是 C 形月牙、凸面朝 **−X**（示例图红箭头 = 飞行方向
-        //    也正是凸面指向）⇒ 转角 = 弹道方向 + 180。🔴 漏掉它 = 剑气横着飞，且不报错。
-        //  · 尺寸**烘在画布**（123×141 就是屏上尺寸，prefab 两级 `_lscale` 都是 1），所以这里
-        //    不写 `nodeScale`；要改大小重跑 `tools/build_warrior_qi_fx.py` 的 `CANVAS_H`。
-        //  · 寿命不在这里给：冲锋事件自带 `ZCEffectTuning.dashSeconds`（0.3s），
-        //    单帧素材没有「播完」的概念，别拿 clip 时长去顶事件寿命。
+        // 战士通用剑气配置：
+        // 启用 flight 使其按起止点逐帧飞行并旋转；贴图凸面朝横向负轴，故朝向偏移设为 180 度；尺寸已烘焙在画布中，寿命沿用冲锋时间常数。
         prefabPath: ZC_EFFECT_PATHS.warriorQi,
         layer: 'top',
         flight: {
@@ -596,20 +538,9 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         notes: '冲锋三卡共用；飞行定格帧 skill_1_24，凸面朝 -X',
     },
     {
-        //  2026-11-25 第 51 批：急冻瓜 68024 两颗子弹共用的【冰法师通用子弹】。
-        //  用户在两条技能上都要它：【急冻光线】102404（`random_strike` 的 missile 分支，水平飞）
-        //  与【冰山陨落】102403（`self_aura` 的落地一击，垂直砸）。
-        //  · `flight` 而不是 `facingDegrees`：急冻光线走的是 `pushProjectile` 的**弹道**，
-        //    转角在 `ZCCombatEffectView` 的 projectile 分支算（那里按 `flight.facingOffsetDegrees`
-        //    补偏移）。只登记 `facingDegrees` 的话弹道那条读不到，冰爆会横着飞且不报错。
-        //  · 🔴 `facingOffsetDegrees: -90`：素材**正前方是 +Y**（逐帧量 alpha>8 的框可证：第 0 帧
-        //    是 200×200 的冰爆贴上方，之后内容只往下长到 y=581 ⇒ 冰爆头在上、尾迹在下）。
-        //    转角 = 弹道方向 − 90，冰爆头才朝着目标。
-        //    垂直下落那条（冰山陨落）走**事件级** `angleDegrees`（见 `ZCSelfAuraFx` 的 180°），
-        //    同一个 −90 也正好等价：−90 + (−90) = −180 ⇒ 箭头朝下直线落。
-        //  · 尺寸烘焙在 prefab（`offset._lscale = 0.3` ⇒ 屏上 37×77），这里不写 `nodeScale`；
-        //    要改大小重跑生成脚本的 `scale`。🔴 **不许按弹道距离 / 判定半径拉伸**
-        //    —— 用户口径「急冻光线不用拉长，直接当场急冻子弹使用」。
+        // 冰法师通用子弹配置，供急冻光线（水平弹道）与冰山陨落（垂直下落）共用。
+        // 启用 flight 以便弹道与落点表现都能读取朝向偏移；素材正向为纵向正轴，故朝向偏移设为负 90 度使弹头始终朝前；
+        // 尺寸已在预制体内完成缩印，且禁用按距离拉伸以维持固定冰弹形态。
         prefabPath: ZC_EFFECT_PATHS.iceMageBullet,
         layer: 'top',
         flight: {
@@ -627,11 +558,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         layer: 'top',
         notes: '冰法师通用子弹命中；13 帧一次性，尺寸烘焙在 prefab（0.5 ⇒ 屏上 88×128）',
     },
-    // ── 卡牌常用子弹：七颗统一格式的弹体（2026-11-26 第 57 批）───────────────────
-    //  七条都不写 `nodeScale`（缩放烘在 prefab 的 `body._lscale`）⇒ 宿主 scale = 1
-    //  ⇒ 下面 `ZC_EFFECT_TRAIL_SPECS` 里的「本地 px」就是「屏上 px」，七张卡共用同一组拖尾数字。
-    //  也都不写 `flight`：素材一律朝 +X（用户给的示意里灰色三角拖尾都在素材左侧、红箭头朝右），
-    //  朝向偏移缺省 0 就是对的。改朝向该改这里，**不要**回头转 prefab（脚本会覆盖）。
+    // 七款通用卡牌子弹均已在预制体内烘焙缩放且素材正向为横向正轴，故目录不设 nodeScale 与 flight 偏移。
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletPea,
         layer: 'top',
@@ -640,7 +567,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletDujuan,
         layer: 'top',
-        //  用户口径「做 scale 的 Y 轴缩放模仿抖动 1-1.05-0.95-1」：扔出去的蘑菇上下挤。
+        // 毒箭菇子弹飞行中沿纵轴做挤压缩放抖动。
         wobble: { axis: 'y', amount: 0.05, periodSeconds: 0.28 },
         notes: '毒箭菇子弹：蘑菇，屏上 48×48；蘑菇爆炸 101704 的**飞行段**（落地仍播陷阱）',
     },
@@ -652,7 +579,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletMouth,
         layer: 'top',
-        //  用户口径「做 scale 的 X 轴缩放模仿抖动」：蛇身横向一伸一缩，像在扭。
+        // 杰克藕弹体飞行中沿横轴做伸缩摆动。
         wobble: { axis: 'x', amount: 0.05, periodSeconds: 0.28 },
         notes: '大嘴花子弹：蛇形藤，屏上 79×29；破阵术 100701 的投枪弹体',
     },
@@ -671,10 +598,25 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         layer: 'top',
         notes: '诅咒菇子弹：弯刀，屏上 84×28；破阵术 101802 的投枪弹体（拖尾染紫）',
     },
-    // ── 风炮菇 / 水手菇（2026-11-27 第 59 批）────────────────────────────────
-    //  四条都**不写 `flight`**：素材正前方就是 +X（水手菇那颗圆头在右、小水滴尾在左，
-    //  用户给的示意就是「拖尾在左、红箭头朝右」），朝向偏移缺省 0 即对。
-    //  实机若看是倒着飞，改这里，**不要**回头转 prefab（生成器会整份覆盖）。
+    {
+        prefabPath: ZC_EFFECT_PATHS.cardBulletDurian,
+        layer: 'top',
+        notes: '榴莲子弹：带刺球，屏上 34×33',
+    },
+    {
+        prefabPath: ZC_EFFECT_PATHS.cardBulletRugby,
+        layer: 'top',
+        //  2 圈/秒：与篮球同一句需求（「1 秒转 2 圈」）。负号在纯函数里加，这里只写圈数。
+        spin: { turnsPerSecond: 2 },
+        notes: '橄榄球子弹：椭圆球，屏上 32×36',
+    },
+    {
+        prefabPath: ZC_EFFECT_PATHS.cardBulletBasket,
+        layer: 'top',
+        spin: { turnsPerSecond: 2 },
+        notes: '篮球子弹：球，屏上 34×34',
+    },
+    // 风炮菇与水手菇子弹素材正向为横向正轴，因此无需配置飞行朝向偏移；缩放已烘焙在预制体内部。
     {
         prefabPath: ZC_EFFECT_PATHS.windCannonBullet,
         layer: 'top',
@@ -698,16 +640,11 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = [
         anchor: 'target',
         notes: '水手菇命中：10 帧 @24 一次性（0.417s），屏上 85×100',
     },
-];
+]);
 
 /** 未登记的弹体不画拖尾；数值为宿主本地 px */
-export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>> = {
-    //  镭射飞龙的导弹弹体（也是**风炮菇【连射导弹】101304 的弹体**）：
-    //  2026-11-06 定稿「屏上长度 80、接触端整宽 ≈ 子弹半径」⇒ 本地 `length 100 / rootHalfWidth 20`
-    //  是按宿主 `nodeScale 0.8` 反算出来的，别按屏上值直接抄。
-    //  2026-11-27 第 60 批（用户「技能子弹要带白色拖尾」）：末端从 2 收到 1.3 本地
-    //  （屏上 3.2 → 2.08），与第 57/59 批那九条「白色三角形」的尖端同一口径 ——
-    //  改之前末端偏钝，看着像个白色梯形而不是拖尾。
+export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>> = Object.freeze({
+    // 镭射飞龙与连射导弹弹体共用白色三角形拖尾，尺寸参数已按宿主 0.8 缩放反算，尖端收窄以贴合尾迹。
     [ZC_EFFECT_PATHS.missileBody]: {
         startX: -26,
         length: 100,
@@ -727,17 +664,9 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
         color: [255, 255, 255],
         alpha: 0.6,
     },
-    // ── 卡牌常用子弹的「白色三角形拖尾」（2026-11-26 第 57 批）───────────────────
-    //  🔴 这七条 spec 都**没写 `nodeScale`** ⇒ 宿主 scale = 1 ⇒ 下面的数字就是**屏上 px**，
-    //    与上面两条（按宿主 0.35 缩放反算）的口径不同，别把两套数字混着抄。
-    //  几何来源：`tools/build_card_bullet_fx.py` 的输出（`startX` = 主体后半段，
-    //  `length` = 2 倍等效直径，`rootHalfWidth` ≈ 主体半高 × 0.75）。
-    //  七条共用同一组长度/收缩曲线，只有「从哪儿开始」和「根部多宽」随主体走 ——
-    //  这就是「统一格式」：看上去是同一套拖尾贴在不同子弹屁股上。
-    //  2026-11-26 用户追加：「豌豆游侠-子弹再改成现在的大小比例下的 70% 大」⇒ 这一颗单独再 ×0.7
-    //  （33.6 → 23.5 屏上，拖尾 67.2 → 47.0），其余六条仍按整批口径。生成器里对应
-    //  `EXTRA_SCALE_BY_NAME['豌豆游侠_子弹'] = 0.7`；几何按**同比例**缩，不是照抄脚本打印的根半宽
-    //  （那个带 `max(8.0, …)` 下限，缩得越小越失真）。
+    // 通用卡牌子弹白色三角形拖尾配置：
+    // 因预制体不设 nodeScale（宿主保持 1 倍），下列几何尺寸直接对应屏幕像素；
+    // 各弹体共用相同的尾迹曲线，仅起点与根部半宽随各自子弹体型按比例调整（豌豆游侠弹体额外按 0.7 比例缩小）。
     [ZC_EFFECT_PATHS.cardBulletPea]: {
         startX: -10.0, length: 47.0, rootHalfWidth: 6.9, tipHalfWidth: 0.7, slices: 12,
         color: [255, 255, 255], alpha: 0.55,
@@ -762,17 +691,12 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
         startX: -17.5, length: 67.2, rootHalfWidth: 9.8, tipHalfWidth: 1.05, slices: 12,
         color: [255, 255, 255], alpha: 0.55,
     },
-    //  用户口径「诅咒菇的拖尾是紫色的」：唯一一条非白拖尾。改色只改这一行。
+    // 诅咒菇使用专属紫色拖尾配置。
     [ZC_EFFECT_PATHS.cardBulletCurse]: {
         startX: -24.8, length: 67.2, rootHalfWidth: 7, tipHalfWidth: 1.05, slices: 12,
         color: [186, 140, 255], alpha: 0.6,
     },
-    // ── 风炮菇 / 水手菇的拖尾（2026-11-27 第 59 批）──────────────────────────
-    //  几何与上面七条同一套公式（`startX` = 主体后半段、`length` = 2 倍等效直径、
-    //  `rootHalfWidth` = 主体半高 × 0.75，下限 8 / 上限 13.44），所以看上去是
-    //  「同一套拖尾换了个屁股」。两条也都不写 `nodeScale` ⇒ 数字就是屏上 px。
-    //  颜色：风炮菇白色（同那七条）；水手菇按用户示意取**青色** ——
-    //  取样自参考图左侧那截拖尾 (0,224,216)，与弹体主色 (0,224,248) 同族，不是纯蓝。
+    // 风炮菇（白色）与水手菇（青色）拖尾配置，使用统一几何比例与青色采样色值，且直接以屏幕像素配置。
     [ZC_EFFECT_PATHS.windCannonBullet]: {
         startX: -13.5, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
         color: [255, 255, 255], alpha: 0.55,
@@ -781,9 +705,22 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
         startX: -19.5, length: 67.2, rootHalfWidth: 12.3, tipHalfWidth: 1.05, slices: 12,
         color: [0, 224, 240], alpha: 0.55,
     },
-};
+    // 榴莲 / 橄榄球 / 篮球与上面七颗共用同一套拖尾曲线，rootHalfWidth 已顶到上限 13.4。
+    [ZC_EFFECT_PATHS.cardBulletDurian]: {
+        startX: -14.6, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
+        color: [255, 255, 255], alpha: 0.55,
+    },
+    [ZC_EFFECT_PATHS.cardBulletRugby]: {
+        startX: -13.6, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
+        color: [255, 255, 255], alpha: 0.55,
+    },
+    [ZC_EFFECT_PATHS.cardBulletBasket]: {
+        startX: -14.3, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
+        color: [255, 255, 255], alpha: 0.55,
+    },
+});
 
-export const ZC_EFFECT_BEAM_SPECS: Readonly<Record<string, IZCEffectBeamSpec>> = {
+export const ZC_EFFECT_BEAM_SPECS: Readonly<Record<string, IZCEffectBeamSpec>> = Object.freeze({
     // 单位根在脚点，龙眼在 +44，末端补到模型中心 +30
     [ZC_EFFECT_PATHS.laserAttack]: {
         muzzleForward: 8,
@@ -796,10 +733,10 @@ export const ZC_EFFECT_BEAM_SPECS: Readonly<Record<string, IZCEffectBeamSpec>> =
         widthMultiplierBySkill: { 30845: 1.3 },
         overShootBySkill: { 30845: 1620 },
     },
-};
+});
 
 /** 受击特效的锚点纵向补偿（视图 px），按受击表面而不是 prefab 路径。*/
-export const ZC_HIT_FX_SURFACE_LIFT_Y: Readonly<Record<ZCEffectHitSurface, number>> = {
+const ZC_HIT_FX_SURFACE_LIFT_Y: Readonly<Record<ZCEffectHitSurface, number>> = {
     unit: 0,
     wall: 0,
     building: 15.651,
@@ -924,11 +861,33 @@ export function zcEffectWobbleOf(
     return wobble;
 }
 
-export const ZC_EFFECT_MISSILE_BY_UNIT: Readonly<Record<string, IZCEffectMissileSpec>> = {
+/**
+ * 弹体的 Z 轴自转配置；未登记 / 形态非法 ⇒ `null`（不转）。
+ *
+ * 与 `zcEffectWobbleOf` 同一条理由：`turnsPerSecond` 写成 0 / 负数 / 字符串时，
+ * 视图侧会拿到 `Infinity` 或 `NaN` 角度，整颗子弹的变换矩阵变成 NaN ——
+ * **子弹从屏幕上消失，且一行报错都没有**。
+ */
+export function zcEffectSpinOf(
+    effectPrefabPath: string | null | undefined,
+): IZCBulletSpin | null {
+    const spin = zcEffectSpecOfPath(effectPrefabPath)?.spin;
+    if (!spin) return null;
+    if (!Number.isFinite(spin.turnsPerSecond) || spin.turnsPerSecond <= 0) return null;
+    return spin;
+}
+
+export const ZC_EFFECT_MISSILE_BY_UNIT: Readonly<Record<string, IZCEffectMissileSpec>> = Object.freeze({
     '68010': {
         missilePrefabPath: ZC_EFFECT_PATHS.missileBody,
         impactPrefabPath: ZC_EFFECT_PATHS.missileImpact,
-        arcOffset: 36,
+        //  弧线中段最大横向偏移（世界 px）。一格 = `HEX_GRID_LOGICAL_ROW_STEP` 42 ⇒ 96 ≈ 2.3 格。
+        //  2026-11-30 用户口径「追踪导弹的曲线应该加大弧度，更加的弯曲」（附红线示意：
+        //  导弹先向下兜出去、再抬回目标）。原值 36（≈0.86 格）在屏上只有 28px 摆幅，
+        //  肉眼看就是「几乎直线」，所以 96 是照红线那张图的兜幅给的。
+        //  🔴 这条弧线现在是**模型侧**的：`ZCProjectileSystem` 每步按同一个 `sin(π·flown)`
+        //  把弹道本身平移 ⇒ 判定与画面完全同源，「擦到谁就炸谁」才成立。视图不再二次横推。
+        arcOffset: 96,
         speed: 200,
         count: 3,
     },
@@ -948,7 +907,7 @@ export const ZC_EFFECT_MISSILE_BY_UNIT: Readonly<Record<string, IZCEffectMissile
         arcOffset: 0,
         warmup: false,
     },
-};
+});
 
 export function zcEffectMissileOf(unitId: string): IZCEffectMissileSpec | null {
     return ZC_EFFECT_MISSILE_BY_UNIT[unitId] ?? null;
@@ -1047,7 +1006,19 @@ export function zcSelfAuraLandingPath(
     return (unitId ? SELF_AURA_LANDING_FX_BY_UNIT[unitId] : undefined) ?? null;
 }
 
-export const ZC_SKILL_RANGE_RING_UNITS: readonly string[] = ['68008', '68024', '68030'];
+/**
+ * 技能范围指示白环的按单位名单。
+ *
+ * 白环标的是「这次技能的落点是**随机撒**出来的那一片」，所以只有「随机落点」的车道才该画。
+ *
+ * 🔴 2026-11-30 第 71 批：`68024`（急冻瓜【冰山陨落】）**移出**。
+ * 用户原话：「冰山陨落这种没有随机范围伤害的隐藏掉白色圈」。
+ * 冰山的落点是确定的（`auraAtTarget: 1` ⇒ 就是受击目标脚下），而且第 68 批之后冰体已经按
+ * 1:1 铺满那个圈（可见宽 184.5px = 白圈直径）⇒ 白圈只是把冰山轮廓再描一遍，纯噪声。
+ *
+ * 留在名单里的两张都是真·随机撒：戈壁箭雨 `68008`、篮球火 `68030`。
+ */
+export const ZC_SKILL_RANGE_RING_UNITS: readonly string[] = Object.freeze(['68008', '68030']);
 
 /** 单位是否启用技能范围指示白环。*/
 export function zcRangeRingEnabledForUnit(unitId: string | null | undefined): boolean {
@@ -1075,7 +1046,7 @@ export function zcRangeRingPathsForUnit(unitId: string): readonly string[] {
  * 模块顶部的环，实测直接 TDZ 崩（`Cannot access 'ZC_EFFECT_BEHAVIOR_KEYS' before initialization`）。
  * façade 那边对同名常量做了转发，两处引用的是同一个数组。
  */
-export const ZC_FIRE_ZONE_TINT: readonly [number, number, number] = [70, 190, 255];
+export const ZC_FIRE_ZONE_TINT: readonly [number, number, number] = Object.freeze([70, 190, 255] as const);
 
 /**
  * 自身光环按单位覆盖造型：登记了就返回该单位的路径，否则退回通用光环图；不是这条车道返回 null。

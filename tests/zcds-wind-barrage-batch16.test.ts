@@ -178,7 +178,7 @@ test('wind_bolt / missile_barrage 必须双登记（白名单 + 运行时注册�
     for (const key of [ZC_WIND_BOLT_BEHAVIOR_KEY, ZC_BARRAGE_BEHAVIOR_KEY]) {
         assert.match(schemaSource, new RegExp(`SKILL_BEHAVIORS = new Set\\(\\[[\\s\\S]*?'${key}'[\\s\\S]*?\\]\\)`),
             `ZCStatSchema.SKILL_BEHAVIORS 缺 ${key} ⇒ 读表阶段直接抛「未注册 behaviorKey」`);
-        assert.match(runtimeSource, new RegExp(`this\\.register\\('${key}'`),
+        assert.match(runtimeSource, new RegExp(`key:\\s*'${key}'`),
             `ZCSkillRuntimeRegistry 缺 ${key} ⇒ compile 阶段抛「未注册 behaviorKey」`);
     }
 });

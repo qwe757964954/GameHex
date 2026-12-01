@@ -4,11 +4,7 @@ import type { ZCHexState } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
 
 /**
- * PVP 可开发地块的五种类别。
- *
- * 取值 = `pvpTile.json` 的 `id` 列（2026-10-13 从英文名改为数字）。
- * 代码里一律用 `ZCPvpTileType.*` 常量，不写裸数字 —— 存档（`ZCSnapshot`）里存的就是这些 id，
- * 改值等于改存档格式。
+ * PVP 可开发地块的五种类别，取值与 pvpTile.json 的 id 列保持一致并写入对战快照。
 */
 export const ZCPvpTileType = {
     AllRandom: 10001,
@@ -31,11 +27,8 @@ export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'develo
 export const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = Object.values(ZCPvpTileType);
 
 /**
- * 一个抽取集合包含的地块数 —— 口径是每侧 20 个地块（= 20 个镜像对，全场 40 格）。
- *
- * 集合按「处理侧可玩格 id 升序」每 20 个切一批（与地形位置无关，可复现）；
- * `pvpBaseTeamWeight.setCountLimit` 在每个集合内独立计数。
- * 2026-11-10 之前是整半场一个计数器，半场格数超过上限之和时金矿会被溢出兜底填到上限的数倍。
+ * 单个抽取集合包含的地块数量（每侧 20 格、双方共 40 格），
+ * 按可玩格编号升序分批并在集合内独立统计 setCountLimit。
 */
 export const ZC_PVP_TILE_SET_SIZE = 20;
 
@@ -43,18 +36,11 @@ export const ZC_PVP_TILE_SET_SIZE = 20;
 export type ZCPvpDrawRarity = 'empty' | ZCCardRarity;
 
 /** 参与权重调整的品级（`empty` 不算品级，不参与）。*/
-export const ZC_PVP_RARITY_KEYS: readonly ZCCardRarity[] = ['green', 'blue', 'purple', 'gold'];
+export const ZC_PVP_RARITY_KEYS: readonly ZCCardRarity[] = Object.freeze(['green', 'blue', 'purple', 'gold']);
 
 /**
- * 关卡 `levelInfo.gradeProModifier`：品级 → 权重乘数。
- *
- * 表里实况是 `{ blue: 3, green: 2 }`（190 关）与空对象（17 关）。口径：
- *
- * - 缺省 / `0` / 非正数 / 非数字 ⇒ 该品级乘数 1（表说明的「0 = 没变化」）；
- * - 乘完在非空品级内部归一（见 `applyPvpRarityModifier`），所以 `empty` 的空手率不变，
- * 绿蓝抬升的份额由紫金（及彼此）分摊 —— 金卡占比被动下降。
- *
- * 只给 NPC 席位用：玩家的抽卡始终是 `pvpTile.rarityWeights` 原表。
+ * 关卡 gradeProModifier 品级权重乘数（仅作用于 NPC 席位）：
+ * 缺省或非正数按 1 处理，乘算后仅在非空品级内重新归一。
 */
 export type ZCPvpRarityModifier = Readonly<Partial<Record<ZCCardRarity, number>>>;
 
@@ -66,7 +52,7 @@ export type ZCPvpRarityModifier = Readonly<Partial<Record<ZCCardRarity, number>>
  * 抽卡内核只负责「拿到什么规则就怎么算」，不判断谁是 NPC。
 */
 export interface ZCPvpSeatDrawRules {
-    /** 品级权重乘数（`levelInfo.gradeProModifier`）；缺省 / 空 ⇒ 走原表。*/
+    /** 品级权重乘数（levelInfo.gradeProModifier）；缺省或空对象按原表抽取。*/
     rarityModifier?: ZCPvpRarityModifier | null;
     /**
      * 是否允许「全类型随机」的金色保底；缺省 `true`。
@@ -77,17 +63,9 @@ export interface ZCPvpSeatDrawRules {
     */
     goldPity?: boolean;
     /**
-     * 卡池缺档时**逐级下降**找最近的一档；缺省 `false`（维持旧的「抽空」行为）。
+     * 卡池缺档时是否逐级降档查找可用卡牌（仅 NPC 席位开启，玩家侧保持原表）。
      *
-     * 🟡 2026-11-23 用户口径：「地块保持一致，当 NPC 队伍开出紫卡或金卡，但是卡牌阵容内没有
-     * 对应的配置，按照等级逐级下降去查找，找到等级最接近的卡牌生成」。
-     *
-     * 地块类型和权重都不动，只改「某一档一张卡都没有」时的兜底：例如「随机兵营-高级」
-     * （10004）配的是 `purple 0.9 / gold 0.1`，而 NPC 卡组只配了绿卡 ⇒ 旧逻辑
-     * `availableTotal <= 0` 直接返回空手，NPC 一辈子建不出兵营。开启后按
-     * `green → blue → purple → gold` 从**该地块要求的最高档往下降**，落到第一个真有卡的档。
-     *
-     * 只给 NPC 席位开（玩家仍按原表，缺档即空手，避免影响玩家侧平衡）。
+     * 开启后从该地块要求的最高品级起按绿、蓝、紫、金顺序向下查找第一个有卡的档位。
     */
     rarityFallback?: boolean;
 }
@@ -100,8 +78,7 @@ export interface ZCPvpTileConfig {
     /** 该地块能抽到的卡类型（数字：1=金矿/2=兵营/3=防御塔…）；留空时按 `type` 走内置默认。*/
     eligibleCardTypes?: readonly ZCCardType[];
     /**
-     * 生成权重（`pvpTile.weight`，2026-11-10 从已废弃的「基础阵容权重随机表」并入）。
-     * 玩家阵容变化时按此权重随机抽取地块类型；`0` / 非正数 ⇒ 该类型不参与抽取。
+     * 地块生成权重（pvpTile.weight）；非正数不参与随机抽取。
     */
     weight: number;
     /** 初始生成（主城邻格）阶段该类型个数上限（半场口径，不含保底格）；`0` = 不限。*/
@@ -131,10 +108,7 @@ export interface ZCPvpTileTypeWeight {
 }
 
 /**
- * 抽取权重表由 `pvpTile` 编译产出（`ZCPvpConfigCompiler` 从每条地块配置取
- * `weight / initialCountLimit / setCountLimit`）；未加载配置时为空数组。
- *
- * 2026-11-10 起不再有独立的「基础阵容权重随机表」(`pvpBaseTeamWeight`)。
+ * 由 pvpTile 配置编译产出的地块抽取权重表，未加载配置时为空数组。
 */
 export function getPvpTileTypeWeights(): readonly ZCPvpTileTypeWeight[] {
     return ZC_RUNTIME_CONFIG.snapshot.tileWeights ?? [];
@@ -153,12 +127,9 @@ function clampRandom(value: number): number {
 }
 
 /**
- * 在「未被排除」的类型里按权重抽一个。
+ * 在未被排除的地块类型中按权重随机抽取一项。
  *
- * `excludedTypes` 由调用方按 `setCountLimit` / `initialCountLimit` 算好（见 `createPvpTileTypes`）。
- * 全部类型都被排除时（单集合上限之和小于该集合格数，属配表问题）按权重在全部带权类型里溢出：
- * 溢出份额与权重同比例，不会因为某个类型上限低就被反复硬填 —— 旧实现「挑当前数量最少」会把
- * 金矿（上限 3）一路填到 18 个/半场，那正是「一局多个金矿」的成因。
+ * 当单集合上限之和小于集合格数导致全部类型被排除时，按权重在全部带权类型中按比例溢出分配。
 */
 export function selectPvpTileType(
     random: () => number = Math.random,
@@ -180,12 +151,9 @@ export function selectPvpTileType(
 }
 
 /**
- * 按本局地图、保底和权重配置生成整张 PVP 地图的地块类型。
+ * 按本局地图、保底数量与权重配置生成整张 PVP 地图的地块类型。
  *
- * 计数口径（2026-11-10 起，见 `ZC_PVP_TILE_SET_SIZE`）：
- * - 集合 = 每侧 20 个地块（= 20 个镜像对，全场 40 格），按处理侧可玩格 id 升序切批；
- * `setCountLimit` 在每个集合内独立计数，集合格数超过上限时不再溢出硬填。
- * - 金矿保底（阶段 1a）完全独立：既不检查也不占用 `setCountLimit` / `initialCountLimit` 名额。
+ * 集合按每侧 20 个可玩格分批独立计数 setCountLimit；阶段 1a 金矿保底不占用集合与初始名额。
 */
 export function createPvpTileTypes(random: () => number, config: ZCMatchConfig): ZCPvpTileType[] {
     const hexes = config.map.hexes;
@@ -243,7 +211,7 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         result[hexes[processId].mirrorId] = type;
     };
 
-    /** 该格所在集合／初始阶段是否已用满名额（`limit = 0` 表示不限）。*/
+    /** 检查该格所在集合或初始阶段是否已达名额上限（0 表示不限）。*/
     const excludedFor = (processId: number, initial: boolean): Set<ZCPvpTileType> => {
         const counts = countsOf(processId);
         const excluded = new Set<ZCPvpTileType>();
@@ -266,8 +234,7 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         entry.weight > 0 && Number.isFinite(entry.weight) && !excluded.has(entry.type)
     ));
 
-    // 阶段 1a：金矿保底 —— 每个席位各保底 `initialGuaranteedMine` 个，只在自己的主城邻格里挑。
-    // 完全独立于集合限制：不查 `setCountLimit`，也不占用集合／初始名额。
+    // 阶段 1a 金矿保底：各席位在主城邻格中挑选指定数量，不占用集合与初始名额。
     const guaranteedPerHome = Math.max(0, Math.floor(rules.initialGuaranteedMine));
     const claimed = new Set<number>();
     for (const homeId of homeIds) {
@@ -323,22 +290,9 @@ function rarityFactor(value: number | undefined): number {
 }
 
 /**
- * 把关卡 `gradeProModifier` 乘进品质权重，只在非空品级内部归一。
+ * 将 gradeProModifier 乘入品级权重并仅在非空品级内部重新归一，保持空手率不变。
  *
- * 归一方式（这是本字段最容易接错的地方）：
- *
- * 1. 记下原表非空品级权重和 `base = Σ g/b/p/gold`；
- * 2. 乘完得 `scaled = Σ w·factor`；
- * 3. 每个品级再 `*= base / scaled`。
- *
- * 于是 `Σ(调整后非空品级) === base`，`empty` 的空手率一分不动 —— 抬升绿蓝挤掉的是
- * 紫金与彼此，不会顺手把「全类型随机」那 0.7 的空手率也一起吃掉（若整体归一，
- * 空手率会掉到 0.636，等于白送 NPC 三成开发次数，超出策划配置的本意）。
- *
- * 边界：
- * - 无调整项 / 全是 1 ⇒ 原对象原样返回（调用方可以按引用比较，也省一次分配）；
- * - 该地块本来没有绿/蓝（如「兵营-高级」紫 0.9 金 0.1）⇒ 乘完仍为 0，结果与不调整一致 ——
- * 乘数只能放大已有份额，造不出一张本池里不存在品级的卡。
+ * 无有效乘数时直接返回原对象；本池无卡的品级乘后仍为 0。
 */
 export function applyPvpRarityModifier(
     weights: Readonly<Record<ZCPvpDrawRarity, number>>,
@@ -367,11 +321,7 @@ export function applyPvpRarityModifier(
 }
 
 /**
- * 缺档兜底：从「该地块要求的最高档」**往下降**，返回第一个卡池里真有卡的档。
- *
- * 口径（2026-11-23 用户）：「当 NPC 队伍开出紫卡或金卡，但是卡牌阵容内没有对应的配置，
- * 按照等级逐级下降去查找，找到等级最接近的卡牌生成」。地块类型与权重都不动 ——
- * 本函数只回答「这一格该用哪一档的卡」，返回 `null` 表示往下也没有卡（仍按空手处理）。
+ * 缺档降档兜底：从该地块配置的最高品级向下查找第一个卡池有卡的档位，无可用卡返回 null。
  */
 function closestLowerRarity(
     rarityWeights: Readonly<Record<ZCPvpDrawRarity, number>>,
@@ -382,7 +332,7 @@ function closestLowerRarity(
     for (let index = 0; index < rarities.length; index += 1) {
         if (rarityWeights[rarities[index]] > 0) highest = index;
     }
-    //  配置的档位都没卡时，从次高档开始往下逐级找（含 `highest === -1` 的「全空权重」）。
+    // 配置的最高档位及以下均无可用卡牌时，继续向下逐级查找。
     for (let index = highest - 1; index >= 0; index -= 1) {
         const rarity = rarities[index];
         if ((cardsByRarity.get(rarity)?.length ?? 0) > 0) return { rarity };
@@ -391,11 +341,9 @@ function closestLowerRarity(
 }
 
 /**
- * 按品级配置抽牌：先抽空/品级，再从命中品级的本局卡池中等概率选一张。
+ * 按品级权重抽取地块产出：先抽取品级或空手，再从命中品级的本局卡池中等概率选卡。
  *
- * @param seatRules 该席位的关卡规则（`levelInfo.gradeProModifier` + 是否保留金色保底）。
- * 只由 NPC 席位传入（见 `ZCDevelopmentSystem.develop` 的 `drawRulesOf`）；
- * 玩家传 `null` ⇒ 原表权重 + 正常保底。
+ * @param seatRules 该席位关卡规则，NPC 传自定义规则，玩家传 null 走原表与正常保底
 */
 export function drawPvpTile(
     deck: readonly ZCDeckCard[],

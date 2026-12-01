@@ -43,10 +43,10 @@ export interface ILeagueNorthTabFrames {
 }
 
 /** 页签要用的图名（宿主按它预载）—— 与 `LeagueArt` 的两态常量一一对应，别各写一份。 */
-export const LEAGUE_NORTH_TAB_ART_NAMES: readonly string[] = [
+export const LEAGUE_NORTH_TAB_ART_NAMES: readonly string[] = Object.freeze([
     LEAGUE_NORTH_ART.northTabNormal,
     LEAGUE_NORTH_ART.northTabSelected,
-];
+]);
 
 @ccclass('LeagueNorthTab')
 export class LeagueNorthTab extends Component {

@@ -782,9 +782,9 @@ test('E8 砍价：`状态` 三页 = 两颗按钮显隐 + 购买按钮置灰（�
     const src = strip(read(DISCOUNT_PAGE_TS));
     assert.ok(/saleButton\.active = page === LEAGUE_DISCOUNT_PAGE\.bargain/.test(src));
     assert.ok(/buyButton\.active = page === LEAGUE_DISCOUNT_PAGE\.buy \|\| page === LEAGUE_DISCOUNT_PAGE\.bought/.test(src));
-    assert.ok(/buyButtonBg\.color = page === LEAGUE_DISCOUNT_PAGE\.bought \? GRAY_TINT : NORMAL_TINT/.test(src));
+    assert.ok(/buyButtonBg\.color = page === LEAGUE_DISCOUNT_PAGE\.bought\s*\?\s*LEAGUE_THEME_COLORS\.gray\s*:\s*LEAGUE_THEME_COLORS\.normal/.test(src));
     assert.ok(!src.includes('interactable'), 'FGUI 的 grayed 点得动 ⇒ 只染 color');
-    assert.ok(src.includes('new Color(...LEAGUE_TINT.GRAY)'), '色板必须建成 cc.Color（普通对象过不了类型）');
+    assert.ok(src.includes("import { LEAGUE_THEME_COLORS } from './LeagueTheme'"), '色板必须集中来自 LeagueTheme');
 });
 
 test('E9 砍价：红点走共用 `RedDot` 组件，判据 = canBargain；锚点是实例**根节点**', () => {
@@ -804,10 +804,10 @@ test('E10 砍价：倒计时先 unschedule 再 schedule（老端会越刷越多�
     assert.ok(src.includes('LEAGUE_DISCOUNT_RESET_DAY_SECONDS'), '截止时刻 = resetTimeSec + 1 天');
 });
 
-test('E11 砍价：删除线用 cc.Graphics 画实心矩形，颜色取 `LEAGUE_ART_BARGAIN_STRIKE_COLOR`', () => {
+test('E11 砍价：删除线用 cc.Graphics 画实心矩形，颜色取 `LEAGUE_THEME_COLORS.bargainStrike`', () => {
     const src = strip(read(DISCOUNT_PAGE_TS));
-    assert.ok(src.includes("import { _decorator, Button, Color, Graphics"));
-    assert.ok(/graphics\.fillColor = new Color\(r, g, b, 255\)/.test(src));
+    assert.ok(src.includes("import { _decorator, Button, Graphics"));
+    assert.ok(/graphics\.fillColor = LEAGUE_THEME_COLORS\.bargainStrike/.test(src));
     assert.ok(/graphics\.rect\(-w \/ 2, -h \/ 2, w, h\)/.test(src), '锚点 (0.5,0.5) ⇒ 局部坐标从 -w/2 起');
     assert.ok(/graphics\.fill\(\)/.test(src));
 });

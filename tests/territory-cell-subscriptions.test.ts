@@ -13,7 +13,6 @@ import * as requestStatus from '../assets/script/app/territory/model/TerritoryRe
 import * as grantedReward from '../assets/script/app/territory/model/TerritoryGrantedReward';
 import * as monsterBox from '../assets/script/app/territory/model/TerritoryMonsterBox';
 import * as territoryProgress from '../assets/script/app/territory/model/TerritoryProgress';
-import * as events from '../assets/script/app/territory/view/TerritoryEvents';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';

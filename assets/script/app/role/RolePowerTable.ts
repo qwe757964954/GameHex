@@ -37,7 +37,7 @@ export const EQUIP_ATK_ATTR = '装备攻击力';
  * ⚠️ `equipRank` 表实际只有 `add1..add3` ⇒ 第 4 项取不到时**必须按 0 算**，
  * 否则 `(attrs[x] || 0) + undefined = NaN` 会把整条攻击力污染成 NaN（老端这里有隐患）。
  */
-export const EQUIP_EXTRA_ATTR_KEYS: readonly string[] = ['add1', 'add2', 'add3', 'add4'];
+export const EQUIP_EXTRA_ATTR_KEYS: readonly string[] = Object.freeze(['add1', 'add2', 'add3', 'add4']);
 
 /** `equipLevel` 表一行（本模块只要这两列）。 */
 export interface IEquipLevelRow {

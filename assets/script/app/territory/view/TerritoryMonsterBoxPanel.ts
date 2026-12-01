@@ -1,70 +1,4 @@
-/**
- * 「巡逻宝箱」弹窗 —— 领地地图上野怪宝箱格的详情与升级入口面板。
- *
- * 三态（设计稿左中右三张）：
- * - `Lv.1~3`：等级星 + 守护怪 + 奖励 + 「开始挑战 / 升级宝箱」两个按钮，**升级为主、打为次**；
- * - 升级中：等级星不动，下一个空槽里演虚影呼吸（`upgrading = true` 或本地摇奖中），两个按钮都不可点；
- * - 满级：等级星全亮、守护怪全部点亮，只剩「开始挑战」（`upgradeCost = 0` ⇒ 升级按钮收起来）。
- *
- * ## 只做渲染，不做业务
- *
- * 所有数字都从 {@link ITerritoryMonsterBoxContent} 进来，**脚本里一个都不推算**：
- * 消耗、成功率、失败次数上限、守护怪解锁条件、奖励区间 —— 协议目前只下发 `lv`
- * （`CmdCityChapterCellInfoRspMsg.monsterBoxInfos`），其余要等配置 / 下发。
- * 缺数据时**整块隐藏**而不是显示 0：「没有数据」和「数值是 0」在界面上必须能区分开。
- *
- * ## 升级摇奖动画（2026-11-24 改版，替代 11-22 的进度条）
- *
- * 点「升级宝箱」→ **不再有进度条**，动画直接演在等级星的空槽与宝箱上：
- *
- * 1. 下一个空槽里出现**星星虚影**，放大缩小 + 明暗呼吸（一次呼吸 1.2s 逐渐拉长到 2.5s）；
- * 2. 同时**宝箱左右晃动**，并**逐渐叠上一层纯白**（越来越白）；
- * 3. 回包到了：成功 ⇒ 换下一等级宝箱图、白色褪回；失败 ⇒ 白褪回、图不变。
- *
- * 曲线（含迟到的回包怎么处理）全在 `model/TerritoryMonsterBoxRoll`（零 `cc`、可单测）；
- * 这里只做四件事：把姿态写进虚影缩放/透明度、宝箱坐标、白色叠层透明度，以及在
- * `revealing` 那一拍换图。
- *
- * 动画从**点击**起演（玩家立刻看到反馈），落点等回包：`upgradeAttempt.seq` 比开演时更大
- * 才算这一轮的结果 —— 换格子 / 连点 / 重开弹窗都不会重放旧结果。
- *
- * ## 数字反馈（2026-11-25）：概率滚动 + 奖励数字刷光
- *
- * 升级成功会把面板换成下一级的内容，两个数字会变，各给一条过渡：
- *
- * 1. **成功率**（`90% → 60%`）：不是直接跳数，而是从旧值**滚过去**（0.36s，`outCubic`），
- *    并给 Label 一点弹（`sin(πt)`）。**只在值真的变了才演** —— `applyContent` 会被同一份内容
- *    重复调用，不 diff 就会「每次重绘都闪一下」（判据是 `shownRate`）。
- * 2. **奖励数字**（`300+100 → 400+100`）：一条白色光带扫过那一格（0.46s，缓进快出 + 梯形包络）。
- *    光带尺寸/行程**全部按该格数字 Label 的 `UITransform` 反算**，挂在 Label 的父节点、
- *    插在 Label 之前（文字之下）。同样只由「同一种资源 + 文案变了」触发。
- *
- * 两条曲线都在 `model/TerritoryMonsterBoxFx`（零 `cc`、可单测），这里只逐帧写节点。
- *
- * ## 升级成功的提示 = spine「升级成功」（2026-11-25）
- *
- * 成功那一刻**不再弹 toast**，改成在屏幕正中播一次字特效：预制
- * `ui/territory/TerritoryMonsterBoxUpgradeFx`（单节点 `sp.Skeleton`，指向
- * `skel/UI升级升星升阶特效字/shengduan` 的 `shengji`）。三条口径：
- *
- * 1. **播一次**：`setAnimation(0, 'shengji', false)`，播完（素材 1.07s）把节点
- *    `active = false` —— 字特效会停在最后一帧，不收起来就一直糊在屏幕中间；
- * 2. **屏正中**：挂在弹窗根节点（720×1280、锚点 0.5/0.5）的 `(0, 0)` 并排到兄弟最后
- *    ⇒ 压在 `Dim` / `Panel` 之上。弹窗本身就是全屏居中的，不用再做坐标换算；
- * 3. **失败不播**：失败仍是 toast（文案归 Model），`shengji` 只表达「成功了」。
- *
- * 预制/动画名/时长单点登记在 {@link UPGRADE_FX_PREFAB_PATH} 与
- * `TERRITORY_MONSTER_BOX_FX.upgradeFxSeconds`，视图不写第二份。
- *
- * ## 结构约定（prefab 由 `TerritoryMonsterBoxPanel` 保证，别在别处复制这个约定）
- *
- * - `LevelStars`：子节点 `StarOn_i` / `StarOff_i` 按 1..N 级叠放，按 `lv` 显隐，不换帧；
- * - `GuardRow/Guard_i`：每格固定子节点 `CardBg` / `LockBg` / `Icon`(cc.Sprite) / `Lock`(Node) / `UnlockLabel`(cc.Label)；
- * - `RewardSection/RewardRow`：四列虚拟列表，奖励卡复用公共 `RewardItemView`；
- * - `ChestModel`：宝箱 Sprite，白化叠层（`ChestWhite`）是它的运行时子节点；
- * - `StarGhost`：虚影节点，运行时建在 `LevelStars` 下，开演时挪到目标空槽位置；
- * - `NumShine`：奖励数字光带，运行时建在**数字 Label 的父节点**下（每格一条，随槽位复用重建）。
- */
+/** 巡逻宝箱详情与升级弹窗。展示数据由协调器提供，升级动作通过领地意图派发。 */
 import {
     _decorator,
     Button,
@@ -100,6 +34,7 @@ import {
     monsterBoxShineProgressAt,
     monsterBoxShineXAt,
     TERRITORY_MONSTER_BOX_FX,
+    TERRITORY_MONSTER_BOX_GAIN_RGB,
 } from '../model/TerritoryMonsterBoxFx';
 import {
     monsterBoxRollPose,
@@ -113,9 +48,8 @@ export type { ITerritoryMonsterBoxGuard };
 
 const { ccclass, property } = _decorator;
 
-/** 弹窗内容。字段缺省（`0` / 空数组 / `null`）一律解释为「没有这项数据」，UI 自动收起来。 */
 export interface ITerritoryMonsterBoxContent {
-    /** 这一格的格子号（协议 `monsterBoxInfos[].cellId`）：升级请求要原样带回去。 */
+    /** 与服务端宝箱记录相同，升级请求原样传回。 */
     readonly cellId: number;
     readonly title: string;
     /** 当前等级（协议 `monsterBoxInfos[].lv`）。 */
@@ -126,7 +60,7 @@ export interface ITerritoryMonsterBoxContent {
     readonly chestIcon: SpriteFrame | null;
     readonly guards: readonly ITerritoryMonsterBoxGuard[];
     readonly rewards: readonly IRewardItemData[];
-    /** 升级消耗（银币）；`<= 0` ⇒ 没有升级入口（满级 / 未开放）。 */
+    /** 升级消耗，币种由协调器提供。非正值隐藏升级入口。 */
     readonly upgradeCost: number;
     /** 消耗图标；`null` ⇒ 只显示数字。 */
     readonly costIcon: SpriteFrame | null;
@@ -138,61 +72,43 @@ export interface ITerritoryMonsterBoxContent {
     readonly failLimit: number;
     readonly battleCaption: string;
     readonly battleEnabled: boolean;
-    /** 升级按钮文案（如「升级宝箱」）。 */
     readonly upgradeCaption: string;
-    /** 底部说明（如「升级为主，打为次」/「灰怪点亮，只可打开」）；空串 = 隐藏。 */
+    /** 空串时隐藏底部说明。 */
     readonly footerText: string;
-    /** 升级进度态：`true` 时星槽静止、两个按钮都置灰（设计稿中间那张）。 */
+    /** 服务端升级中时禁用挑战和升级。 */
     readonly upgrading?: boolean;
-    /** 服务端下发的升级进度 0~1。**面板已不再展示进度条**，保留字段供别处读。 */
+    /** 服务端进度，范围 0～1。 */
     readonly upgradeProgress?: number;
-    /** 最近一次升级摇奖的结果（决定换成新等级宝箱还是原样褪白）；缺省 = 还没摇过。 */
+    /** 最近一次升级结果，供本地摇奖收尾使用。 */
     readonly upgradeAttempt?: ITerritoryMonsterBoxAttempt | null;
-    /**
-     * 宝箱「变白」叠层用的材质（巡逻怪描边那份 `shaders/unit-outline-copy`：
-     * 只采样 alpha、输出顶点色 ⇒ 白 tint 就是**纯白剪影**）。
-     * 缺省 / `null` ⇒ 不叠白层，只演虚影呼吸与晃动（降级不崩）。
-     */
+    /** 只采样宝箱图的 alpha 以生成白色剪影。缺省时省略叠层。 */
     readonly whiteMaskMaterial?: Material | null;
 }
 
-/**
- * 按钮不可用时的压色。
- *
- * `Button.interactable = false` 只挡点击、**不改外观**（本弹窗三个按钮都是 SCALE 过渡，
- * 没有 disabled 贴图），所以「升级中按钮要看得出来不能点」得自己在 Sprite 上压一层灰。
- */
+/** SCALE 过渡没有禁用贴图，按钮置灰由视图负责。 */
 const BTN_DIM = TERRITORY_THEME_TOKENS.buttonDim;
 const FAIL_LIMIT_LABEL = '失败上限';
-/** 运行时建的白色叠层节点名（重复开演时按名复用/清理）。 */
 const CHEST_WHITE_NAME = 'ChestWhite';
-/** 运行时建的星星虚影节点名。 */
 const STAR_GHOST_NAME = 'StarGhost';
-/** 运行时建的数字刷光带节点名（每格一条，跟着奖励格复用）。 */
 const NUM_SHINE_NAME = 'NumShine';
-/**
- * 数字刷光贴图：与卡牌升级页同一条白色光带（横向中间亮、两端全透明，128×32）。
- *
- * 走 `bundleForPath` 自动路由 —— 图在 `main-pages` 分包（见 `BundleCatalog`），
- * 面板自己在首包 `resources`，不带 bundle 会直接 `doesn't contain`。
- */
-const SHINE_FRAME_PATH = 'image/card_effect_levelup/shine/spriteFrame';
+/** 复用卡牌升级的光带贴图，由 bundleForPath 路由到 main-pages。 */
+const SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
 
-/**
- * 升级成功特效预制（单节点 `sp.Skeleton`，见 `tools/build_monster_box_upgrade_fx.py`）。
- *
- * 与面板同在首包 `resources`，不带 bundle 也能加载（`bundleForPath` 返回 `undefined`
- * ⇒ 落到 `resources`）。
- */
+/** 升级成功特效预制，随弹窗资源作用域加载。 */
 const UPGRADE_FX_PREFAB_PATH = 'ui/territory/TerritoryMonsterBoxUpgradeFx';
 
-/**
- * 特效里播哪条动画。
- *
- * `shengduan.skel` 一个文件里有三条（`shengji` 升级 / `shengjie` 升阶 / `shengxing` 升星，
- * 各 1.07s），这里要的是「升级成功」。
- */
 const UPGRADE_FX_ANIMATION = 'shengji';
+
+/**
+ * 奖励卡「绿色增量」的字色。取色理由见 `TERRITORY_MONSTER_BOX_GAIN_RGB`（深绿 → 亮绿）。
+ *
+ * 懒建：模块级 `new Color` 会让手写 `cc` 桩的用例在 import 阶段就炸（整个文件加载失败）。
+ */
+let rewardGainColorCache: Color | null = null;
+function rewardGainColor(): Color {
+    const rgb = TERRITORY_MONSTER_BOX_GAIN_RGB;
+    return (rewardGainColorCache ??= new Color(rgb[0], rgb[1], rgb[2], 255));
+}
 
 /** 升级摇奖的播放状态（只在视图里活，不进 Model）。 */
 interface IMonsterBoxRollPlayback {
@@ -211,12 +127,7 @@ interface IMonsterBoxRollPlayback {
     revealed: boolean;
 }
 
-/**
- * 一条正在扫的奖励数字光带（视图态，不进 Model）。
- *
- * 按**奖励格下标**登记而不是按节点：列表槽位会被回收复用，节点换了带子要跟着换
- * （见 `ensureShineNode`），但「第 2 格在刷光」这件事不能丢。
- */
+/** 光带按奖励下标记录，虚拟列表换槽时转绑到新的数字节点。 */
 interface IMonsterBoxShinePlay {
     readonly index: number;
     /** 开演时刻（`performance.now()`，毫秒）。 */
@@ -224,8 +135,9 @@ interface IMonsterBoxShinePlay {
     /** 光带挂在哪个节点下 —— 数字 Label 的父节点（插在 Label 之前 = 文字之下）。 */
     target: Node | null;
     node: Node | null;
-    sprite: Sprite | null;
     opacity: UIOpacity | null;
+    labelWidth: number;
+    bandWidth: number;
 }
 
 /** 一格奖励的「身份」：资源 + 数量文案，用来判断这次重绘该不该刷光。 */
@@ -234,15 +146,9 @@ interface IMonsterBoxRewardSignature {
     readonly text: string;
 }
 
-/**
- * 巡逻宝箱弹窗。
- *
- * 与 `LevelInfoPanel` 同一套骨架（`PopupBase` + 四边 Widget + `closeOnBlank`），
- * 差别只有内容区：模型 / 等级星 / 守护怪是本弹窗独有，奖励区复用公共 `RewardItem`。
- */
+/** 奖励行复用公共 RewardItemView。 */
 @ccclass('TerritoryMonsterBoxPanel')
 export class TerritoryMonsterBoxPanel extends PopupBase {
-    /** 预制体路径。 */
     static prefabPath = 'ui/territory/TerritoryMonsterBoxPanel';
 
     @property({ type: Label, group: '节点引用', tooltip: 'Panel/TitleLabel：标题' })
@@ -308,21 +214,13 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     @property({ type: Label, group: '节点引用', tooltip: 'Panel/FooterLabel：底部说明（可选）' })
     private footerLabel: Label | null = null;
 
-    /** 本趟奖励（ 按下标现取，别在回调里闭包捕获某一趟的数据）。 */
     private rewards: readonly IRewardItemData[] = [];
 
-    /** 当前内容，供按钮回调读「这一格是哪一格」。 */
     private content: ITerritoryMonsterBoxContent | null = null;
 
-    /**
-     * 正在演的升级摇奖；`null` = 没在演。
-     *
-     * 演的时候**不接整块重绘**（回包会带来新等级，重绘会把刚换上的宝箱拆回旧等级）：
-     * 内容先落到 {@link pendingContent}，演完再一次性重绘。
-     */
     private roll: IMonsterBoxRollPlayback | null = null;
 
-    /** 演摇奖期间收到的最新内容；演完用它收尾重绘。 */
+    /** 摇奖期间暂存最新内容，避免整块重绘打断换图。 */
     private pendingContent: ITerritoryMonsterBoxContent | null = null;
 
     /** 星星虚影（运行时建在 `LevelStars` 下，位置每轮挪到目标空槽）。 */
@@ -340,18 +238,13 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     /** 两个按钮并排时「开始挑战」的初始 x；满级只剩一个按钮时回到 0 居中（见 `renderButtons`）。 */
     private battleHomeX = 0;
 
-    /**
-     * 屏上正在显示的成功率（`-1` = 没显示 / 刚开面板）。
-     *
-     * 不能只看 `content.successRate`：过渡期间 Label 上写的是中间值，
-     * 只有记住「从哪个数滚出来的」才能区分「值变了要演」和「同一份内容被重绘」。
-     */
+    /** 最近一次落定的成功率。-1 表示没有滚动起点。 */
     private shownRate = -1;
 
     /** 成功率滚动：`null` = 没在演。 */
     private rateRoll: { readonly from: number; readonly to: number; readonly startedAt: number } | null = null;
 
-    /** 上一趟每格奖励的身份（资源 + 文案），用于 diff 出「哪一格的数字变了」。 */
+    /** 上次渲染的资源与数量文案，用于判断是否刷光。 */
     private rewardSignatures: IMonsterBoxRewardSignature[] = [];
 
     /** 正在扫的奖励数字光带（每格最多一条）。 */
@@ -371,12 +264,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     /** 字特效该收起来的时刻（`performance.now()` 毫秒）；`0` = 没在演。 */
     private upgradeFxHideAt = 0;
 
-    /**
-     * 正在关闭。
-     *
-     * 关闭会走 `onClose → abortRoll → notifyRollSettled`（结果早就回来了要照报），
-     * 但这时候起演字特效毫无意义：节点几帧后跟着弹窗一起销毁，只会闪一下。
-     */
+    /** 关闭时仍上报已到达的结果，由 Model 提供提示。 */
     private closing = false;
 
     /** 宝箱常态 y 坐标，动画后复位。 */
@@ -409,43 +297,34 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     }
 
     protected onOpen(userData?: unknown): void {
-        // 🔴 每次 open 都是新的资源作用域（`PopupBase._internalOpen` 会 dispose 上一趟的 scope）⇒
-        // 上一趟那张帧已经被释放，`shineFrame` / `shineLoaded` 必须一起清，否则第二次开面板刷光永不出现。
+        // 每次打开都会重建资源作用域，贴图与加载标记需一起重置。
         this.shineFrame = null;
         this.shineLoaded = false;
-        // 同一理由：上一趟的 prefab 与实例都归上一趟的作用域，不能跨趟复用
         if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.destroy();
         this.upgradeFxPrefab = null;
         this.upgradeFxLoaded = false;
         this.upgradeFx = null;
         this.upgradeFxHideAt = 0;
         this.closing = false;
-        // 刷光贴图与首帧并行拉：第一趟铺数据不演刷光，等玩家点升级时图早就到了。
+        // 首次渲染时预取特效资源，为后续升级反馈留出加载时间。
         this.loadShineFrame();
-        // 字特效同理：点升级后要摇 1.2s，光这 1.2s 就够把预制读进来
         this.loadUpgradeFx();
         if (userData) this.applyContent(userData as ITerritoryMonsterBoxContent);
     }
 
-    /**
-     * 面板已开着时换内容（`PopupManager` 对同类弹窗单实例去重，点另一格不会再走 `onOpen`）。
-     */
+    /** 同类弹窗复用实例，换格时从这里更新内容。 */
     applyContent(content: ITerritoryMonsterBoxContent): void {
-        // 换格子 ⇒ 数字过渡与刷光全部归零：这不是「值变了」，是「换了一个宝箱」，
-        // 闪一下会被读成「升级成功了」。
+        // 换格时清除数字过渡，避免把不同宝箱的数值变化表现为升级。
         if (this.content && this.content.cellId !== content.cellId) this.clearNumberFx();
         this.content = content;
         this.whiteMaskMaterial = content.whiteMaskMaterial ?? null;
         const roll = this.roll;
         if (roll) {
-            // 演到一半玩家点了别的格子 ⇒ 立即收掉摇奖，换成新格子的内容
-            // （留着会「标题是新格子、宝箱还在演上一格」，演完才对齐）
             if (content.cellId !== roll.cellId) {
                 this.abortRoll();
                 this.renderContent(content);
                 return;
             }
-            // 演动画期间只记最新内容 + 认结果，绝不重绘（重绘会把宝箱换回去）
             this.pendingContent = content;
             this.bindRollResult(roll, content.upgradeAttempt ?? null);
             return;
@@ -453,13 +332,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.renderContent(content);
     }
 
-    /**
-     * 收下这一次摇奖的结果。
-     *
-     * 三个条件缺一不可：同一格、状态还没定、序号比开演时大。
-     * 少了序号判断，玩家「失败 → 再点一次」时，上一轮的 `attempt` 还在内容里，
-     * 新一圈动画会**立刻**以旧结果落定（观感是「点了没演就失败」）。
-     */
+    /** 仅接收同格的新序号，避免重试时用上一轮结果提前收尾。 */
     private bindRollResult(roll: IMonsterBoxRollPlayback, attempt: ITerritoryMonsterBoxAttempt | null): void {
         if (!attempt || roll.success !== null) return;
         if (attempt.cellId !== roll.cellId || attempt.seq <= roll.fromSeq) return;
@@ -467,12 +340,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         roll.resultAt = (performance.now() - roll.startedAt) / 1000;
     }
 
-    /**
-     * 每帧只做一件事：把这一帧的状态写进节点。
-     *
-     * 三条时间轴（摇奖姿态 / 成功率滚动 / 奖励数字刷光）各走各的纯函数，
-     * 这里不判断「该不该成功」、不查配置、不建节点（光带是首次需要时才建）。
-     */
     update(): void {
         this.stepRateRoll();
         this.stepRewardShines();
@@ -485,7 +352,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (pose.finished) this.finishRoll();
     }
 
-    /** 整块重绘（幂等、全量赋值）；摇奖播放期间不会走到这里。 */
     private renderContent(content: ITerritoryMonsterBoxContent): void {
         this.titleLabel.string = content.title;
         this.levelLabel.string = content.lv > 0 ? `Lv.${content.lv}` : '';
@@ -506,14 +372,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         }
     }
 
-    /**
-     * 等级星：按 `lv` 点亮，**动画期间也不让位**（虚影就演在下一个空槽里）。
-     *
-     * `upgrading`（服务端下发的升级中态）没有本地开演时刻 ⇒ 星槽静止、只把按钮置灰，
-     * 不再像旧版那样画一条静态进度条。
-     */
     private renderLevelDots(content: ITerritoryMonsterBoxContent): void {
-        // 星数 = 上限；不知道上限时只画到当前等级。prefab 只有 4 颗，多出来的等级不补星。
+        // 未知上限时显示到当前等级，星槽数量由 prefab 决定。
         const count = Math.min(this.starOn.length, this.starOff.length);
         const total = Math.min(content.maxLv > 0 ? content.maxLv : content.lv, count);
         for (let index = 0; index < count; index += 1) {
@@ -523,11 +383,9 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             this.starOff[index].node.active = inRange && !filled;
         }
         this.levelStars.active = total > 0;
-        // 不在演的时候虚影必须收起来（收尾/关弹窗/切格子三条路都走这里兜底）
         if (this.roll === null && this.starGhost) this.starGhost.active = false;
     }
 
-    /** 守护怪：按 guardSlots 逐格渲染；锁与解锁文案由格组件自治，多出来的格子隐藏。 */
     private renderGuards(content: ITerritoryMonsterBoxContent): void {
         const guards = content.guards;
         const slots = this.guardSlots;
@@ -536,26 +394,22 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
                 slots[index].render(guards[index]);
             }
         }
-        // 一格都没有 ⇒ 整块收起来，别留一个空标题占位
         this.guardRoot.active = guards.length > 0;
     }
 
-    /**
-     * 奖励卡的列数、间距与模板由 prefab 配置。
-     *
-     * 与「宝箱详情」`ChestDetailPanel` 同一套：同一个 `resId` 的多档已在 Model 合并成一格
-     * （见 `buildRewards`），所以条数 = 资源种类数，不是掉落池行数。
-     *
-     * **刷光只由「数值变了」触发**：`applyContent` 会被同一份内容重复调用（回包、预取头像、
-     * 摇奖收尾都会重绘一遍），不 diff 就会「每帧都在闪」。口径是「同一种资源 + 文案变了」——
-     * 换格子（`resId` 换了）与首趟铺数据（没有上一趟）都不演。
-     */
+    /** 同一位置的同种资源数量文案变化时才刷光，头像回填等重绘不会触发。 */
     private renderRewards(content: ITerritoryMonsterBoxContent): void {
         const previous = this.rewardSignatures;
-        this.rewards = content.rewards;
+        // 绿色增量在本面板统一换亮绿（`RewardItemView` 的缺省深绿在深底图标上糊成一块）；
+        // 内容层已经指定颜色的不覆盖，保持「谁标的谁说了算」。
+        const gain = rewardGainColor();
+        this.rewards = content.rewards.map((reward) => (
+            reward.amountSuffixColor ? reward : { ...reward, amountSuffixColor: gain }
+        ));
         this.rewardSignatures = content.rewards.map((reward) => ({
             resId: reward.resId,
-            text: reward.amountText ?? String(reward.amount),
+            // 绿色增量也算进「数量文案」：只改 `+N`（下一级多给变了）也是新数值，该扫一次光
+            text: `${reward.amountText ?? String(reward.amount)}${reward.amountSuffix ?? ''}`,
         }));
         this.rewardSection.active = content.rewards.length > 0;
 
@@ -570,47 +424,46 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.rewardList.setTotalCount(content.rewards.length);
     }
 
-    /**
-     * 列表条目渲染（槽位池化复用，全量赋值防状态残留）。
-     *
-     * 顺手把这一格正在扫的光带挂到新的数字 Label 上 —— 列表在「条数没变」时也会重绘
-     * （`setTotalCount` 末尾强制刷新），光带的父节点可能刚被换成另一个槽位。
-     */
+    /** 虚拟列表可重用槽位，刷光随奖励下标转绑并在这里准备节点。 */
     private readonly renderRewardItem = (item: Node, index: number): void => {
         const data = this.rewards[index];
         if (!data) return;
         const view = item.getComponentInChildren(RewardItemView);
         if (!view) return;
         view.render(data);
-        const play = this.rewardShines.find((entry) => entry.index === index);
-        if (play) play.target = view.num.node;
+        const target = view.num.node;
+        for (const play of this.rewardShines) {
+            if (play.index === index) {
+                if (play.target !== target) this.destroyShine(play);
+                play.target = target;
+                this.prepareShineNode(play);
+            } else if (play.target === target) {
+                this.destroyShine(play);
+                play.target = null;
+            }
+        }
     };
 
-    /** 按可用性给按钮上色：不能用时压成灰色（`interactable` 本身不改外观）。 */
     private tintButton(sprite: Sprite, normal: Color, usable: boolean): void {
         sprite.color = usable ? normal : BTN_DIM;
     }
 
     private renderButtons(content: ITerritoryMonsterBoxContent): void {
-        // 摇奖动画也算「忙」：回包到了动画还在演，按钮不能提前解禁
+        // 回包到了但摇奖仍在播放时，继续锁定两个按钮。
         const busy = content.upgrading === true || this.roll !== null;
         this.battleLabel.string = content.battleCaption;
         const battleUsable = content.battleEnabled && !busy;
         this.battleButton.interactable = battleUsable;
         this.tintButton(this.battleSprite, this.battleTint, battleUsable);
 
-        // 满级 / 未开放 ⇒ 没有升级入口：整块收起来，不留一个灰按钮
         const hasUpgrade = content.upgradeCost > 0 || content.upgrading === true || this.roll !== null;
         this.upgradeButton.node.active = hasUpgrade;
-        // 只剩「开始挑战」时回到中线，别留半个空位（设计稿满级那张是单个通栏按钮）
         this.battleButton.node.setPosition(
             hasUpgrade ? this.battleHomeX : 0,
             this.battleButton.node.position.y,
         );
         if (!hasUpgrade) {
             this.failLabel.node.active = false;
-            // 满级 / 未开放：成功率整块跟着升级按钮一起收起来，过渡态也归零
-            // （否则 `shownRate` 带着上一级的数，下次滚动的起点会错）。
             this.syncSuccessRate(0, false);
             return;
         }
@@ -640,14 +493,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         }
     }
 
-    /**
-     * 成功率数字：值没变就直接写，变了才**滚过去**（`90 → 60`）。
-     *
-     * 三种情况必须分清（分不清就会「每次重绘都闪一下」）：
-     * - 不显示（满级 / 没入口）⇒ 清空并复位，`shownRate = -1`；
-     * - 首趟铺数据（`shownRate < 0`）或值没变 ⇒ 直写，不演；
-     * - 值变了 ⇒ 记一条滚动（已经朝同一个目标滚着就别重开，否则数字会跳回去重滚）。
-     */
+    /** 首次显示直接落值，重复渲染时保留同目标的滚动进度。 */
     private syncSuccessRate(rate: number, hasRate: boolean): void {
         this.rateGroup.active = hasRate;
         const node = this.rateLabel.node;
@@ -671,7 +517,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.rateRoll = { from: this.shownRate, to: target, startedAt: performance.now() };
     }
 
-    /** 逐帧写成功率（滚动 + 一点弹）；演完把终值落定，别让 `Math.round` 的尾巴留在屏上。 */
     private stepRateRoll(): void {
         const roll = this.rateRoll;
         if (!roll) return;
@@ -694,10 +539,14 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     private loadShineFrame(): void {
         if (this.shineLoaded) return;
         this.shineLoaded = true;
+        const scope = this.resourceScope;
         this.assets.load(SHINE_FRAME_PATH, SpriteFrame, { bundle: bundleForPath(SHINE_FRAME_PATH) })
-            .then((frame) => { this.shineFrame = frame?.isValid ? frame : null; })
+            .then((frame) => {
+                if (scope.disposed || !this.isPopupOpen || !frame?.isValid) return;
+                this.shineFrame = frame;
+                for (const play of this.rewardShines) this.prepareShineNode(play);
+            })
             .catch((error: unknown) => {
-                // 出声：静默吞掉会变成「刷光时好时坏、零报错」
                 console.warn('[TerritoryMonsterBoxPanel] 数字刷光贴图加载失败，跳过刷光', error);
             });
     }
@@ -709,93 +558,83 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             this.destroyShine(play);
             return false;
         });
-        this.rewardShines.push({ index, startedAt, target: null, node: null, sprite: null, opacity: null });
+        this.rewardShines.push({ index, startedAt, target: null, node: null, opacity: null, labelWidth: 0, bandWidth: 0 });
     }
 
     /** 逐帧推进光带；`progress < 0`（扫完）就收节点。 */
     private stepRewardShines(): void {
         if (this.rewardShines.length === 0) return;
         const now = performance.now();
-        const alive: IMonsterBoxShinePlay[] = [];
+        let activeCount = 0;
         for (const play of this.rewardShines) {
             const progress = monsterBoxShineProgressAt((now - play.startedAt) / 1000);
             if (progress < 0) {
                 this.destroyShine(play);
                 continue;
             }
-            if (this.ensureShineNode(play)) this.applyShineFrame(play, progress);
-            alive.push(play);
+            this.rewardShines[activeCount] = play;
+            activeCount += 1;
+            this.applyShineFrame(play, progress);
         }
-        this.rewardShines = alive;
+        this.rewardShines.length = activeCount;
     }
 
-    /**
-     * 保证这一格有一条可用的光带节点；`false` = 这帧还建不出来（贴图没到 / 格子已销毁）。
-     *
-     * 挂在数字 Label 的**父节点**、插在 Label 之前 —— 与卡牌升级页同一条约定
-     * 「底框之上、文字之下」：盖在数字上会把数值糊掉，画到底框下又看不见。
-     */
-    private ensureShineNode(play: IMonsterBoxShinePlay): boolean {
+    /** 光带插在数字 Label 之前，避免扫过时遮挡文字。 */
+    private prepareShineNode(play: IMonsterBoxShinePlay): void {
         const target = play.target;
-        if (!target || !target.isValid || !target.parent) return false;
         const frame = this.shineFrame;
-        if (!frame || !frame.isValid) return false;
-        if (play.node && play.node.isValid && play.node.parent === target.parent) {
-            if (play.sprite && play.sprite.spriteFrame !== frame) play.sprite.spriteFrame = frame;
-            return true;
-        }
-        this.destroyShine(play);
+        if (!target || !target.isValid || !target.parent || !frame || !frame.isValid) return;
         const parent = target.parent;
-        try {
-            const node = new Node(NUM_SHINE_NAME);
-            node.layer = parent.layer;
-            node.addComponent(UITransform);
-            const sprite = node.addComponent(Sprite);
-            sprite.spriteFrame = frame;
-            // 尺寸必须走 CUSTOM：TRIMMED 会让节点跟着帧自带裁剪尺寸变，宽度就匹配不上数字框了。
-            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-            sprite.type = Sprite.Type.SIMPLE;
-            sprite.trim = false;
-            const opacity = node.addComponent(UIOpacity);
-            opacity.opacity = 0;
-            parent.insertChild(node, target.getSiblingIndex());
-            node.angle = TERRITORY_MONSTER_BOX_FX.shineAngleDeg;
-            play.node = node;
-            play.sprite = sprite;
-            play.opacity = opacity;
-            return true;
-        } catch (error) {
-            console.warn('[TerritoryMonsterBoxPanel] 数字刷光带创建失败，跳过刷光', error);
-            return false;
+        let node = play.node;
+        if (!node || !node.isValid || node.parent !== parent) {
+            this.destroyShine(play);
+            node = new Node(NUM_SHINE_NAME);
+            try {
+                node.layer = parent.layer;
+                node.addComponent(UITransform);
+                const sprite = node.addComponent(Sprite);
+                sprite.spriteFrame = frame;
+                sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+                sprite.type = Sprite.Type.SIMPLE;
+                sprite.trim = false;
+                const opacity = node.addComponent(UIOpacity);
+                opacity.opacity = 0;
+                parent.insertChild(node, target.getSiblingIndex());
+                node.angle = TERRITORY_MONSTER_BOX_FX.shineAngleDeg;
+                play.node = node;
+                play.opacity = opacity;
+            } catch (error) {
+                node.destroy();
+                console.warn('[TerritoryMonsterBoxPanel] 数字刷光带创建失败，跳过刷光', error);
+                return;
+            }
         }
+        const label = target.getComponent(UITransform);
+        const band = monsterBoxShineBandOf(label?.width ?? 0, label?.height ?? 0);
+        const transform = node.getComponent(UITransform);
+        transform.setContentSize(band.width, band.height);
+        play.labelWidth = label?.width ?? 0;
+        play.bandWidth = band.width;
     }
 
-    /** 写一帧：尺寸/行程/亮度**全部按目标数字框现算**（框换了、字号变了都不用回头改常量）。 */
     private applyShineFrame(play: IMonsterBoxShinePlay, progress: number): void {
         const target = play.target;
         const node = play.node;
         if (!target || !node || !node.isValid) return;
-        const label = target.getComponent(UITransform);
-        const band = monsterBoxShineBandOf(label?.width ?? 0, label?.height ?? 0);
-        const transform = node.getComponent(UITransform);
-        if (transform) transform.setContentSize(band.width, band.height);
         const position = target.position;
-        node.setPosition(position.x + monsterBoxShineXAt(progress, label?.width ?? 0, band.width), position.y, 0);
+        node.setPosition(position.x + monsterBoxShineXAt(progress, play.labelWidth, play.bandWidth), position.y, 0);
         if (play.opacity) {
             const alpha = monsterBoxShineAlphaAt(progress) * TERRITORY_MONSTER_BOX_FX.shinePeakAlpha;
             play.opacity.opacity = Math.round(255 * alpha);
         }
     }
 
-    /** 收掉一条光带的节点（播放记录由调用方摘）。 */
     private destroyShine(play: IMonsterBoxShinePlay): void {
         if (play.node && play.node.isValid) play.node.destroy();
         play.node = null;
-        play.sprite = null;
         play.opacity = null;
     }
 
-    /** 关面板 / 换格子：所有过渡态复位，别把光带和半截数字留到下次打开。 */
     private clearNumberFx(): void {
         for (const play of this.rewardShines) this.destroyShine(play);
         this.rewardShines = [];
@@ -818,17 +657,11 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.assets.load(UPGRADE_FX_PREFAB_PATH, Prefab)
             .then((prefab) => { this.upgradeFxPrefab = prefab?.isValid ? prefab : null; })
             .catch((error: unknown) => {
-                // 出声：静默吞掉会变成「特效时好时坏、零报错」
                 console.warn('[TerritoryMonsterBoxPanel] 升级成功特效预制加载失败，跳过特效', error);
             });
     }
 
-    /**
-     * 屏正中的字特效节点。
-     *
-     * 弹窗根节点本身就是 720×1280、锚点 0.5/0.5 的全屏层 ⇒ 局部 `(0, 0)` 就是屏幕正中；
-     * 排到兄弟最后即压在 `Dim` / `Panel` 之上（字压在面板上也读得出来）。
-     */
+    /** 全屏弹窗根节点的原点是屏幕中心，最后一个子节点位于面板上方。 */
     private ensureUpgradeFx(): Node | null {
         const prefab = this.upgradeFxPrefab;
         const host = this.node;
@@ -844,7 +677,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             node = instantiate(prefab);
             host.addChild(node);
             node.setPosition(0, 0, 0);
-            // 先以「不播」的状态挂好，起播时再点亮 ⇒ 不会出现「挂上去就停在第一帧」
             node.active = false;
             this.upgradeFx = node;
             return node;
@@ -854,25 +686,18 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         }
     }
 
-    /**
-     * 播**一次**「升级成功」；播完由 {@link stepUpgradeFx} 收起来。
-     *
-     * @returns 是否真的起播了（`false` ⇒ 调用方让 Model 退回文案，别两边都没有反馈）
-     */
+    /** 返回是否起播，供 Model 决定是否用文案补足反馈。 */
     private playUpgradeFx(): boolean {
         if (this.closing) return false;
         const node = this.ensureUpgradeFx();
         if (!node) return false;
         const skeleton = node.getComponent(sp.Skeleton);
         if (!skeleton) {
-            // 预制做错了（少了 sp.Skeleton）：重试也不会变好，报一次就够
             console.warn('[TerritoryMonsterBoxPanel] 升级成功特效预制缺少 sp.Skeleton，跳过特效');
             return false;
         }
         node.active = true;
         try {
-            // 同一条轨道上重设即从头播（`setAnimation` 替换 track 0），不用先 stop；
-            // 末位 `false` = 不循环，就是「播放1次」。
             skeleton.setAnimation(0, UPGRADE_FX_ANIMATION, false);
             this.upgradeFxHideAt = performance.now() + TERRITORY_MONSTER_BOX_FX.upgradeFxSeconds * 1000;
             return true;
@@ -884,7 +709,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         }
     }
 
-    /** 到点把字收起来：`loop = false` 的骨架会停在最后一帧，不收就一直糊在屏幕中间。 */
+    /** 非循环 Spine 动画会停在末帧，到时隐藏节点。 */
     private stepUpgradeFx(): void {
         if (this.upgradeFxHideAt <= 0) return;
         if (performance.now() < this.upgradeFxHideAt) return;
@@ -893,16 +718,14 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     }
 
     protected onClose(): void {
-        // 关闭途中 `abortRoll` 还会再报一次结果（等级确实变了）：那一刻起演字特效没意义，
-        // 节点几帧后就跟着弹窗一起销毁，只会闪一下。
+        // 关闭时上报已收到的结果，跳过即将随弹窗销毁的动画和音效。
         this.closing = true;
         this.upgradeFxHideAt = 0;
         if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.active = false;
-        // 演到一半被关掉：状态丢掉即可（面板关了就没人看；下次开重新算）
         this.abortRoll();
         this.clearNumberFx();
         this.syncChestWhite();
-        // Presenter 靠这条清 `detailSite`（页面订阅后调 closeDetail，幂等）
+        // 通知控制器清除当前详情选择。
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeDetail' } });
     }
 
@@ -910,12 +733,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'battle' } });
     }
 
-    /**
-     * 点「升级宝箱」：**先起演，再发请求**。
-     *
-     * 先起演是为了「点下去立刻有反馈」，不等网络；落点等回包（`applyContent` 里认）。
-     * 演的过程中禁止再点（`this.roll` 非空即返回），否则两次请求的动画会叠在一起。
-     */
+    /** 点击后立即起演，收到结果后再进入收尾。 */
     private handleUpgrade(): void {
         const content = this.content;
         const cellId = content?.cellId ?? 0;
@@ -924,11 +742,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'upgradeMonsterBox', cellId } });
     }
 
-    /**
-     * 起演：虚影挪到下一个空槽、宝箱归位、白层归零。
-     *
-     * 起手先写一帧姿态（`elapsed = 0`），避免「点了没反应」到下一帧才动。
-     */
+    /** 同步写入第一帧，让点击反馈尽早出现。 */
     private startRoll(content: ITerritoryMonsterBoxContent): void {
         const starIndex = Math.max(0, Math.min(this.starOff.length - 1, Math.floor(content.lv)));
         this.roll = {
@@ -949,16 +763,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.applyRollPose(this.roll, monsterBoxRollPose({ elapsed: 0, success: null, resultAt: null }));
     }
 
-    /**
-     * 摇奖演完（或被中途收掉）⇒ 成功播字特效与音效、结果提示交回 Model。
-     *
-     * 分工：**成功**这一拍由视图演（{@link playUpgradeFx} 在屏正中播一次「升级成功」，
-     * 替掉原来的 toast），**失败**仍走 Model 的 toast（文案按 `monsterBoxAttempt` 取）。
-     * 视图不自己拼文案、也不直接调 toast —— 那是 Controller/Model 的事。
-     *
-     * 音效（2026-11-26 用户）：成功 = 通用「升级成功」、失败 = 通用「升级失败」，
-     * 与字特效同一拍起。关闭途中不播（节点几帧后就跟弹窗一起销毁，只会响一下）。
-     */
+    /** 上报特效播放结果，失败或特效缺失时由 Model 补足提示。 */
     private notifyRollSettled(): void {
         const roll = this.roll;
         if (!roll || roll.success === null) return;
@@ -966,8 +771,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, {
             intent: { kind: 'monsterBoxRollSettled', cellId: roll.cellId, fxPlayed },
         });
-        // 音效与字特效同一拍（2026-11-26 用户）：成功 = 通用「升级成功」、失败 = 通用「升级失败」。
-        // 关闭途中不播（节点几帧后就跟弹窗一起销毁，只会响一下）。
         if (this.closing) return;
         void AudioMgr.instance.playSound(
             roll.success ? GAME_AUDIO.upgradeSuccess : GAME_AUDIO.upgradeFailure,
@@ -975,9 +778,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         );
     }
 
-    /** 中途收掉摇奖（关弹窗 / 换格子）：节点复位，别把白层留在屏上。 */
     private abortRoll(): void {
-        // 结果已经回来了：提示照弹（玩家虽然没看完，但等级确实变了）
         this.notifyRollSettled();
         this.roll = null;
         this.pendingContent = null;
@@ -988,23 +789,19 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.chestWhiteOpacity) this.chestWhiteOpacity.opacity = 0;
     }
 
-    /** 收尾：清播放态 → 用最新内容整块重绘（宝箱回新等级、星槽回新等级、按钮解禁）。 */
     private finishRoll(): void {
         const wasSuccess = this.roll?.success === true || (this.pendingContent !== null && this.content !== null && this.pendingContent.lv > this.content.lv);
-        // 先取内容再清暂存：`pendingContent` 是回包带来的新等级，清早了会拿旧内容重绘
         const content = this.pendingContent ?? this.content;
-        // 演完了才弹结果提示（reset 前发，视图才拿得到这一轮的 cellId）
+        // 上报需要当前轮次的格子号，清理播放态前先发送。
         this.notifyRollSettled();
         this.roll = null;
         this.pendingContent = null;
         if (this.starGhost) this.starGhost.active = false;
         if (this.chestWhiteOpacity) this.chestWhiteOpacity.opacity = 0;
         if (content) this.renderContent(content);
-        // 成功给个 Q 弹（白层此时已归零）；失败已经晃过一整轮，不再补晃
         if (wasSuccess) this.playChestSuccessBounce();
     }
 
-    /** 升级成功：宝箱 Q 弹跳动回馈。 */
     private playChestSuccessBounce(): void {
         const node = this.chestSprite.node;
         Tween.stopAllByTarget(node);
@@ -1018,14 +815,9 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             .start();
     }
 
-    /**
-     * 建/挪星星虚影：挂在 `LevelStars` 下，位置照抄目标空槽。
-     *
-     * 不挂材质 —— 虚影就是「半透明的星」：复用已点亮星的贴图，靠 `UIOpacity` 与缩放呼吸。
-     */
     private prepareStarGhost(starIndex: number): void {
         const slot = this.starOff[starIndex];
-        // 虚影用**点亮的金星图**（不是空槽的暗星）：压在暗星上闪才看得出来
+        // 用点亮的星星贴图，让虚影叠在暗槽上时仍可见。
         const frame = this.starOn[starIndex]?.spriteFrame ?? slot?.spriteFrame ?? null;
         let node = this.starGhost;
         if (!node || !node.isValid) {
@@ -1051,14 +843,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         node.active = true;
     }
 
-    /**
-     * 建宝箱白色叠层（`ChestModel` 的子节点，跟着父节点一起晃）。
-     *
-     * 材质是「只采样 alpha、输出顶点色」的 outline shader ⇒ 白 tint + 同图 = **纯白剪影**，
-     * 用 `UIOpacity` 从 0 涨到 255 就是「越来越白」。材质拿不到时不建这一层（只演呼吸与晃动）。
-     */
+    /** 白层沿用宝箱贴图的 alpha，挂在宝箱节点下跟随颤动。 */
     private ensureChestWhite(): void {
-        // 没材质就整层不建：否则白层只是一张和本体同色的复制品，多一次绘制还不变白
         if (!this.whiteMaskMaterial) {
             this.chestWhite = null;
             return;
@@ -1075,7 +861,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
             sprite.type = Sprite.Type.SIMPLE;
             sprite.trim = false;
-            // 白 tint：outline shader 输出顶点色，所以这里就是「纯白」
             sprite.color = new Color(255, 255, 255, 255);
             this.chestWhiteOpacity = node.addComponent(UIOpacity);
             this.chestWhiteOpacity.opacity = 0;
@@ -1086,7 +871,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.syncChestWhite();
     }
 
-    /** 白层贴图/尺寸/材质跟住宝箱本体（换等级后立刻同步，否则白层还是上一张图）。 */
     private syncChestWhite(): void {
         const white = this.chestWhite;
         const parentTransform = this.chestSprite.node.getComponent(UITransform);
@@ -1100,7 +884,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.chestWhiteOpacity && this.roll === null) this.chestWhiteOpacity.opacity = 0;
     }
 
-    /** 写一帧姿态：虚影缩放/明暗 + 宝箱原地颤动（位移 + 跳动 + 缩放）+ 白度；`revealing` 那一拍换等级图。 */
     private applyRollPose(roll: IMonsterBoxRollPlayback, pose: ITerritoryMonsterBoxRollPose): void {
         const { ghostMinScale, ghostMaxScale, ghostMinOpacity, ghostMaxOpacity } = TERRITORY_MONSTER_BOX_ROLL;
         const ghost = this.starGhost;
@@ -1112,7 +895,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             }
         }
         const chest = this.chestSprite.node;
-        // 原地颤动：水平只看 ±4（屏上 ≈3px）、垂直 ±2 跳动、缩放 1±0.08 —— 位移轻、缩放重
         chest.setPosition(pose.shakeX, this.chestHomeY + pose.shakeY, 0);
         chest.setScale(
             this.chestHomeScale.x * pose.shakeScale,
@@ -1122,7 +904,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.chestWhiteOpacity) {
             this.chestWhiteOpacity.opacity = Math.round(255 * pose.whiten);
         }
-        // 成功的那一拍：换成新等级宝箱图（白层同步换，所以看不到「换图」本身）
+        // 全白时同步替换本体与叠层贴图，褪白后才露出新等级。
         if (pose.revealing && !roll.revealed) {
             roll.revealed = true;
             const next = this.pendingContent?.chestIcon ?? null;

@@ -3,16 +3,18 @@ import { EventProxy } from "./EventProxy";
 
 
 /**如果要执行异步操作,事件的使用要慎重 */
-export enum FWEventType {
+export const FWEventType = {
     /** 服务器的重置时间 */
-    theNextDay,
+    theNextDay: 0,
 
-    onHide,
-    onShow,
+    onHide: 1,
+    onShow: 2,
 
     /**窗口大小变化 */
-    viewResize
-}
+    viewResize: 3,
+} as const;
+
+export type FWEventType = (typeof FWEventType)[keyof typeof FWEventType];
 
 
 export class FWEventCenter extends ScriptObject {

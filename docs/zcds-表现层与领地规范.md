@@ -46,7 +46,8 @@
 | **集火：特效美术底边贴血条 3px + 放大 1.5 + 点击提示**（锚点要减 `\|bounds.y\|×scale`；按钮恒可点，「能不能集火」由模型判原因弹吐司；2026-11-26 第 56 批，见 §57） | `model/ZCMonsterPresentation.ts`（`zcMonsterFocusSpineArtLiftPx` / `zcMonsterFocusSpineScale` / `ZC_MONSTER_FOCUS_SPINE_SCALE` / `ZC_MONSTER_FOCUS_TOAST` / `IZCMonsterFocusToggleResult`）、`systems/ZCNeutralFeatureSystem.focusBlockReason` / `toggleFocus`、`ZCGameModel.toggleMonsterFocusResult`、`ZCHexView.monsterFocusSpineArtLiftValue` / `monsterSpineBaseScale` / `renderMonsterFocus`、`ZCBattleRuntimeController.onMonsterFocus` / `showMonsterFocusToast`、`IZCBattleRuntimeServices.toast`、`BattleComposition.createRuntimeServices` | `tests/zcds-monster-focus-batch56.test.ts`、`tests/zcds-monster-status-batch53.test.ts`、`tests/zcds-resource-unit-preview.test.ts` |
 | **塔防 BOSS 波预警 UI 特效**（720 宽 = `_lscale 720÷画布`；按 `currentWaveIsBoss` + `waveId` 去重；只在守城局加载；2026-11-26 第 57 批，见 §58） | `assets/bundles/battle/units/effects/BOSS来袭UI特效/BOSS来袭UI特效.prefab`、`model/ZCBossWarningStyle.ts`（`ZC_BOSS_WARNING_ANIMATION` / `zcShouldPlayBossWarning`）、`model/ZCGameResourcePlan.ZC_BATTLE_FX_PATHS.bossWarningBanner`、`ZCGame.loadBossWarningBanner`、`ZCGameHUDView.setBossWarningEffect` / `playBossWarningEffect`、`ZCUISpineBannerFx` / `ZCUISpineBannerStyle.zcUiBannerScale` | `tests/zcds-boss-warning-batch57.test.ts`、`tests/zcds-battle-start.test.ts`、`tests/zcds-outcome-effect.test.ts` |
 | **弹道雨连发 + 起点抬 25px + 白环 150px/s 滑动 + 子弹 70%**（逐颗 0.1s 出手但伤害仍在施法那拍结算；圈换目标滑过去不瞬移；七颗 prefab 与拖尾同缩 70%；起点 = 角色图片中心 +5px；2026-11-26 第 58 批，见 §60） | `ZCProjectileDropStyle.ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS` / `ZC_BULLET_RAIN_ORIGIN_LIFT_PX`、`systems/ZCSkillResolutionSystem.strikeTargets`（`fireAt`）、`systems/ZCGroundZoneSystem`（zone 叠加抬升）、`ZCSkillRangeRingFx.ZC_SKILL_RANGE_RING_SLIDE_SPEED`、`ZCGameTypes.ZCCombatEvent.slideFrom*/slideStartAt/slideSeconds`、`view/ZCCombatEffectSlide.zcCombatEffectSlidePoint`、`view/ZCCombatEffectView`、`ZCEffectCatalog.ZC_EFFECT_TRAIL_SPECS`、`tools/build_card_bullet_fx.py` | `tests/zcds-bullet-rain-batch55.test.ts`、`tests/zcds-card-bullet-batch57.test.ts`、`tests/zcds-bullet-drop-batch52.test.ts`、`tests/zcds-combat-effect-placement.test.ts` |
-| **集火按钮的灰跟野怪三态走**（解锁但怪没醒 ⇒ 循环 + **仍压灰**；激活才回原色；定格只跟解锁；2026-11-26 第 59 批，见 §57.7） | `model/ZCMonsterPresentation.zcMonsterFocusSpineVisualOf` / `type ZCMonsterFocusSpineVisual`、`ZCHexView.renderMonsterFocus`（复用 `zcMonsterTintStateOf`）/ `applyMonsterFocusSpine` / `MONSTER_FOCUS_DIM_TINT` | `tests/zcds-monster-focus-grey-batch59.test.ts`、`tests/zcds-resource-unit-preview.test.ts`、`tests/zcds-monster-focus-batch56.test.ts` |
+| **集火按钮「可激活即点亮」**（灰只跟**解锁**走，`idle` 回原色；文案抬到按钮框上沿之上；2026-11-30 第 70 批，见 §78。§57.7 的「idle 也压灰」已作废） | `model/ZCMonsterPresentation.zcMonsterFocusSpineVisualOf` / `ZC_MONSTER_FOCUS_LABEL_GAP` / `zcMonsterFocusLabelY`、`ZCHexView.renderMonsterFocus` / `applyMonsterFocusSpine` / `positionMonsterHeader` | `tests/zcds-batch70-focus-lit-label-up.test.ts`、`tests/zcds-monster-focus-grey-batch59.test.ts`、`tests/zcds-resource-unit-preview.test.ts` |
+| **神器「希瓦的守护」全屏水浪 + 蓝字伤害 + 延迟结算**（35 帧序列帧、cover 铺满 = `max(w/330, h/578)`；伤害独立一档 `artifact`，`#4495df` + 暴击字号；**点下去只排队，等特效播完 35/24≈1.458s 才扣血 + 冻结**，队列是数组、flush 必须在本步最后；2026-11-27 第 60/61 批，见 §64 / §64.6） | `model/ZCArtifactWaterStyle.ts`（`zcArtifactWaterScale` / `zcArtifactWaterFrame` / `ZC_ARTIFACT_WATER_FRAME_COUNT` / `ZC_ARTIFACT_WATER_IMPACT_SECONDS`）、`assets/bundles/battle/units/effects/神器水浪全屏特效/神器水浪全屏特效.prefab`、`ZCGameResourcePlan.ZC_ARTIFACT_WATER_ART_ROOT` / `.artifactWaterFx`、`ZCGameLoader`（deferred 批次）、`ZCGameHUDView.setArtifactWaterEffect` / `setArtifactWaterFrames` / `playArtifactWater`、`IZCBattleView.playArtifactWater?` / `ZCBattleRuntimeController.onUseArtifact`、`systems/ZCArtifactSystem.activate` / `applyEffect`、`ZCGameModel.useArtifact` / `flushArtifactImpacts` / `resolveArtifactImpact`、`ZCGameTypes.artifactPendingAt`、`ZCSnapshotCodec`、`ZCCombatFloatTextKind.Artifact` / `ZCFloatTextView.ARTIFACT_COLOR` | `tests/zcds-artifact-water-batch60.test.ts`、`tests/zcds-model.test.ts`（第 69 条）、`tests/zcds-system-extraction.test.ts`、`tests/zcds-game-preload.test.ts` |
 | **大招通报：传说卡放主动技**（卡面图 + 技能名，白字粗体 + 黑描边 2px、每条主动技各一次、串行各 2.3s；事件路径 + **行为车道路径**，2026-11-25，见 §45 / §45.1） | `ZCGameModel.announceLegendSkillCasts` / `isActiveSkillCast` / `announceActiveCast` / `castWithAnnounce`、`ZCSkillTriggerSystem` 的 `blinkTo(…, behaviorKey)` / `announceCast`、`zcAnnounceSkillNameIndex`、`ZCBattlePresentationQueue.pushSkillAnnounce`（串行游标）、`ZCSkillAnnounceStyle`、`view/ZCSkillAnnounceFx`、`ZC_BATTLE_FX_PATHS.skillAnnounceSkeleton`、美术交付物 `units/effects/大招技能提示特效/大招技能提示特效.prefab`（§45.2，运行时**不读**它）、日志档 `ZCDC_LOG_SKILL_ANNOUNCE` | `tests/zcds-skill-announce.test.ts` |
 | **废墟地块底色按归属方混合灰**（2026-10-29） | `ZCTheme.zcRuinsFactionColor` / `ZCHexView.territoryTint`（`ZCHexView.TERRITORY_FILL_ALPHA`） | `tests/zcds-ruins-tile-color.test.ts` |
 | **废墟建筑不再产金**（主城那一路原来无条件发钱，2026-10-29） | `ZCEconomySystem.tickIncome` / `isIncomeSource`、`isBuildingOperational` | `tests/zcds-ruins-income.test.ts` |
@@ -74,6 +75,9 @@
 | **固定宝箱格可激活 ⇒ 价格行之上加一颗宝箱 icon**（`icon_baoxiang` 58×45，宝箱在上、`银币+数字`在下、整块居中；无宝箱时零偏移；未解锁仍只画锁；2026-11-10） | `model/TerritoryConditionBadge.territoryConditionBlockLayout` / `TerritoryStationView.applyConditionChest`、`applyCaptionPlacement`、`readCaptionIconHeight` / `TerritoryMapView.stationRenderOf`（`conditionChestIcon`，只给 `fixedResource`）/ `TerritoryPageAssets.chestIcon` | `tests/territory-condition-chest.test.ts` |
 | **银币宝箱独立打开动画**（`1023` / `coinBox` ⇒ icon `1→1.3→0` 原地 pop；**不复用** `chest_seq_*` 三档开箱；奖励当场结算不挂动画回调；2026-11-10） | `model/TerritorySilverChestOpen.territorySilverChestIconPop` / `model/TerritoryMapConfig.TERRITORY_SILVER_CHEST_REWARD_ID` / `TerritoryModel.handleUnlockThenPass`（`silverChest: true`）/ `MainTerritoryMap.presentRewards` / `TerritoryMapView.playSilverChestOpen` / `TerritoryStationView.playSilverChestIconPop`、`stepSilverChestPop` | `tests/territory-silver-chest-open.test.ts` |
 | **碎片 / 种族经验飞向底部「英雄」按钮 + 碎片进度长满徽标**（钱包 `7/9` 仍飞资源栏；固定格改落点、随机格补飞行、英雄按钮先 Y 后 X 受击抖动；徽标仅本次新达成、从当前比例长到 100%、多英雄按 `sortLineupCards` 串行；2026-11-10） | `model/TerritoryHeroReward`（`isTerritoryHeroRewardResId` / `territoryHeroFlightFx` / `territoryHeroBadgeFrame` / `detectTerritoryHeroBadges`）/ `view/TerritoryHeroFlight` / `TerritoryMapView.setHeroRewardTargetWorld`、`playHeroRewardFlight` / `MainTerritoryMap.wireRewardCatch`、`playCellGains`、`playHeroBadges`、`findHeroTabButton` / `common/TabButton.playHitFeedback` / `main/HeroFragmentBadge` / `bootstrap/main/TerritoryHeroProgressSource`（`MainPageComposition.mountTerritory` 注入） | `tests/territory-hero-reward.test.ts`、`tests/territory-chest-animation.test.ts`、`tests/tab-button.test.ts` |
+| **巡逻野怪宝箱「胜利结算」回主页播一次开箱 + 读条**（动画走固定格宝箱同一条 `chest_seq_*`；读条 = 这一局 `goods` 折件数 ÷「保底档 + 第二档」分母，只吃保底恒 50%，<100 不错绿 / ≥100 大奖黄 / >500 超级大奖红；底槽借 `chest_time_bg`、绿 `[148,240,76]` 实测自 `chest_time_fill`；回图起播要重试 6×150ms；2026-11-30 第 67 批，见 §71） | `model/TerritoryMonsterBoxSettle`（`readTerritoryItemBoxItemCounts` / `territoryMonsterBoxSettleBaseline` / `territoryMonsterBoxSettleReadoutOf` / `TERRITORY_MONSTER_BOX_SETTLE_RGB` / `TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART`）/ `model/TerritoryMonsterBoxConfig.gradeByLevelIdOf` / `model/TerritorySaveStore.resolveBattle`·`readBattleGoods` / `application/TerritoryModel.presentPatrolBoxSettle` / `application/TerritoryCampaignRepository.itemBoxItemCounts` / `view/TerritoryChestView`（`setSettleBarArt` / `ensureSettleBar` / `applySettleBar` / `drawSettleFill`）/ `view/TerritoryMapView.setSettleBarArt`·`playChestOpen` / `MainTerritoryMap.presentChestRewards`·`runChestOpening`·`playSettleChestOpen` | `tests/territory-monster-box-settle.test.ts`（19）、`tests/territory-patrol-box-settle.test.ts`（7）、`tests/territory-chest-open.test.ts` E1/E2/E3 |
+| 🔴 **点了被前置卡住的地块 ⇒ 锁摇一摇 + 只跳那一只前置宝箱**（不再给「按压 + 绿色光圈」那套变色；锁 `1→1.18→0.82→…→1` 来回摆 0.55s / 3 次 / ±18%，包络收敛保证**末帧正好 1**；**不能用 tween**（锁节点池化、`applyHexLock` 每秒把缩放掰回 1）；同一条 `scale` 上三条曲线互相让位（`lockPops` 让位、`unlockTransitions` 直接拒绝）；「逐个跳动」的根因是 `territoryPrerequisiteChestCell` 把两种前置混在一个池 ⇒ 改成先收「已激活未领取」再退回「任一未领取」；2026-11-30 第 68 批，见 §72） | `model/TerritoryLockShake`（`territoryLockShakeScale` / `territoryLockShakeActive` / `TERRITORY_LOCK_SHAKE_*`）/ `model/TerritoryChestHint.territoryPrerequisiteChestCell`（两层挑选）/ `view/TerritoryMapView`（`playLockShake` / `lockShownCellFor` / `isLockShownOn` / `stopLockShake` / `stepLockShakes` / `lockShakes` / `onStationClick` / `applyHexLock` 自愈条件） | `tests/territory-lock-shake.test.ts`（9）、`tests/territory-chest-hint.test.ts`（27） |
+| 🔴 **奖励卡数量「+N」画成绿色**（`200+100` 里的 `+100`；**不用 RichText** —— `Num` 是白字 + 2px 深描边，RichText 没描边，米黄底上会糊；改成一格**两段 Label**：`Num` 撑成整组宽 + 左对齐、增量左锚点贴住底数右沿，组心恒 = 单段文字中心；量宽必须 `updateRenderData(true)`，量不出 ⇒ 退回整段白字；`Num` 宽度 = 整组宽 ⇒ 闪光带扫整串；⚠️ 默认色**不能**模块级 `new Color`（node 侧 `cc` 桩没有构造器）；2026-11-30 第 69 批，见 §73） | `model/TerritoryMonsterBoxDetail.monsterBoxRewardAmounts` / `presentation/TerritoryDetailCoordinator.monsterBoxContentOf`（`amountText` + `amountSuffix`）/ `common/RewardItemView`（`applyAmount` / `applyAmountSuffix` / `clearAmountSuffix` / `createAmountSuffix` / `amountSuffixColor`）/ `common/RewardItemAmountLayout.rewardAmountPairLayout` | `tests/reward-item-amount-layout.test.ts`（5）、`tests/territory-monster-box-detail.test.ts`（21）、`tests/reward-item.test.ts` 等（96） |
 | **巡逻宝箱升级摇奖 + 守护怪头像**（空星槽里虚影呼吸（周期 0.4→0.833s）+ 宝箱**原地 7Hz 颤动**（水平 ±4 / 垂直 ±2 / 缩放 ±8%）+ 逐渐叠纯白；**成功顿 5 帧再换图**、**失败减速泄劲**；落点等回包、最短演满 1.2s；结果 toast 挂**演完**；守护怪读 `levelInfo.levelMonsterGroup` → `monsterCard.headIcon`；2026-11-24 三轮改版，见 §3.53） | `model/TerritoryMonsterBoxRoll`（`monsterBoxPulseAt` / `monsterBoxShakeXAt` · `YAt` · `ScaleAt` / `monsterBoxRollPose`）/ `model/TerritoryCampaignConfig.readTerritoryGuardMonsters` / `model/TerritoryMonsterBoxDetail`（`guards[].headIcon` · `upgradeAttempt`）/ `application/TerritoryModel`（`noteMonsterBoxAttempt` / `notifyMonsterBoxRollSettled`）/ `view/TerritoryMonsterBoxPanel`（`startRoll` / `update` / `applyRollPose` / `prepareStarGhost` / `ensureChestWhite` / `notifyRollSettled`）/ `TerritoryDetailCoordinator.monsterBoxContentOf`（`whiteMaskMaterial`）/ `MainTerritoryMap.prefillMonsterBoxGuardIcons` | `tests/territory-monster-box-roll.test.ts`、`tests/territory-monster-box-prefab-refs.test.ts`、`tests/territory-monster-box-guards.test.ts`、`tests/territory-monster-box-detail.test.ts` |
 | 🔴 **异步 PVP 战斗结束「掉落宝箱获得」动画**（一枚 `hud_chest` 带**三角形拖尾**沿二次贝塞尔弧线从地图胜利格心飞进 `BottomHud/ChestEntry`；飞入后目标 icon 抖「先 Y 后 X」、最后一颗绿点**落地那一拍**才点亮。🔴 11-23 修：触发只认 `victoryBattleCells`（战斗结算存档的一次性边沿），**不认** `victoryClaimCells` —— 服务端 `passCells` 先落 owned ⇒ `startExplore` 被拒 ⇒ 本地零收地，旧口径恒空导致动画静默消失；格心必须在 `scrollToCell` 之后量。回城是全量重拉队列，没有「本次新增一个」的增量信号；绿点用 `chestDropPending` 闩压住，别让数据先亮。11-23 深夜加固：`play()` 返回 true 才落「已播过」的闩；控制台留 5 条 `[ChestDrop]` 排障锚点（哪行出现 = 卡在哪环，见 §3.54 七）。🔴 11-23 三次：触发**白名单只认 `asyncPvp`**，删掉 `pvpCell ?? claimCells[0]` 兜底 —— `resolveBattle()` 是所有 `pve` 战斗共用收尾口，塔防（`defence`）/ 普通关（`match`）回城也非空，兜底会让它们一起播（见 §3.54 八）。2026-11-22，见 §3.54） | `main/ChestDropFlight`（`chestDropFlightFrame` / `chestDropTrailQuads` / `chestDropHitScale`）/ `main/ChestDropFlightView` / `MainPage.onChestDropFlight`、`tryStartChestDrop`、`onChestDropLanded`、`renderChests` / `MainTerritoryMap.emitChestDropFlight` / `TerritoryMapView.cellWorldPoint` / `ChestEvents.DROP_FLIGHT` / `TerritoryModel.applyStoredBattleResult`、`victoryBattleCells` | `tests/chest-drop-flight.test.ts`、`tests/chest-drop-flight-trigger.test.ts` |
 | **宝箱详情主按钮加速态**（绿底 `btn_speed_up` + 播放 icon `chest_bolt`；解锁 / 开启仍黄色；**点解锁后整颗按钮同步刷新**，不再只刷倒计时；2026-11-11） | `ChestDetailPanel.applyOpenButton`（唯一写入口）/ `updateCountdown(秒, 计时中, {caption, speedUp})` / `MainPage.chestDetailContentOf`（`openSpeedUp`）、`refreshChestDetailCountdown`、`loadTreasureQueue`（回调改 `refreshTreasureDisplay`）/ `tools/gen_chest_speed_up_button.py`、`tools/patch_chest_detail_speed_up_prefab.py` | `tests/chest-detail-speed-up.test.ts`、`tests/chest-detail-panel.test.ts`、`tests/chest-detail-lifecycle.test.ts` |
@@ -84,7 +88,8 @@
 | 🔴 **SVN 合并后「章节通关动画丢失」+「第 2 章云层贴地块」**（首通编排：边沿丢了也能靠同章电平兜底 → 云散演完 → **补起切换转场** → 云盖满才画新章；云层 15px 间隔按**全量格心 × 所有已揭示格**描，不再只按 `cloudCells`；2026-11-11，见 §3.40） | `MainTerritoryMap.renderAll`（`firstClearEdge` / `clearSignal` / `chapterClearFollowup` / `chapterClearSwitch`）、`update`（`chapterSwapPending` ①-a/b/c）、`beginChapterSwitch(..., deferRender)` / `TerritoryMapView.syncClouds`（`setKeepOutPoints(input.layout.points)`）/ `TerritoryCloudView.setKeepOutPoints`、`forEachKeepOutCell` / `tools/patch_chapter_clear_followup.py`、`tools/patch_territory_cloud_gap.py` | `tests/territory-chapter-clear-followup.test.ts`、`tests/territory-cloud.test.ts`（4 条挡云间隔）、`tests/territory-chapter-switch.test.ts` |
 | 🔴 **飞舞的奖励图标画在所有 UI 之上**（页面内 `TerritoryOverlay` 盖不过 `BottomHud` 聊天框与 `BottomNav` 底栏 ⇒ 粒子层挂 `MainRoot` 最后一位；**页面只找根、视图建层**，不许页面 `new Node`；只迁「飞向英雄按钮」那批，格心喷发与开箱表演原层不动；2026-11-11，见 §3.41） | `MainTerritoryMap.rewardFxRoot()`（找 `MainTabHost.navBar.parent`） / `TerritoryMapView.mountRewardFxLayer`、`disposeRewardFxLayer`、`setRewardFxHost`、`rewardFxLayer`、`cellPointInNode` / `tools/patch_territory_reward_fx_layer.py` | `tests/territory-reward-fx-layer.test.ts`、`tests/territory-page-split.test.ts`、`tests/territory-battle-intro.test.ts` |
 | 🔴 **SVN 合并后「未通关预告气泡变回蓝色」**（根因**不在**判据 / 路径 / 资源：`TerritoryPageAssets.loadFrame` 用 `assets.has()` 查 bundle 索引、查不到就静默 `return null` ⇒ `levelBubblePendingFrame = null` ⇒ `stationRenderOf` 两条未通关分支一起回退蓝 `frame_03`；改为**只由 `load` 判加载**、`has` 降级成失败后的日志；旧夹具一律 `has: () => true`，所以 12 条专项全绿也盖不住实机；2026-11-11，见 §3.42） | `TerritoryPageAssets.loadFrame` / `common/MapMarkerBadge.MAP_MARKER_BUBBLE_FRAME_{PASSED,PENDING}_PATH` / `TerritoryMapView.stationRenderOf`（`previewBubble` 与 `claimed` 两条分支） | `tests/territory-bubble-red-frame.test.ts`、`tests/territory-preview-bubble.test.ts`、`tests/territory-random-resource-render.test.ts` |
-| 🔴 **新手引导收起底部 UI 时云层要继续铺到屏幕底**（真因**不是** inset / 留白：`CloudFillLayer` 是 `MapLayer` 的孩子，被 `MapViewport` 的 rect `Mask` 裁在视口底边，而视口 Widget `bottom = 168` ⇒ 底栏一收就露出整条 `zdbg1` 橙色裸底图；须在**页面根第 0 个孩子**建 `CloudBottomStrip` 补 Mask 外那一截，只在底栏 `active = false` 时点亮，淡出跟着铺满层收；2026-11-17，见 §3.43） | `model/TerritoryCloud.territoryCloudBottomStripPoints` / `TerritoryCloudView.setBottomStripEnabled`、`buildBottomStrip`、`syncBottomStripAlpha` / `TerritoryMapView.setBottomCloudFillVisible` / `MainTerritoryMap.syncBottomCloudFill`（`update` 所有早退之前） | `tests/territory-cloud-bottom-strip.test.ts` |
+| ❌ **【已作废，§79 取代】新手引导收起底部 UI 时云层要继续铺到屏幕底**（真因**不是** inset / 留白：`CloudFillLayer` 是 `MapLayer` 的孩子，被 `MapViewport` 的 rect `Mask` 裁在视口底边，而视口 Widget `bottom = 168` ⇒ 底栏一收就露出整条 `zdbg1` 橙色裸底图；须在**页面根第 0 个孩子**建 `CloudBottomStrip` 补 Mask 外那一截，只在底栏 `active = false` 时点亮，淡出跟着铺满层收；2026-11-17，见 §3.43） | `model/TerritoryCloud.territoryCloudBottomStripPoints`（**已删除**）/ `TerritoryCloudView.setBottomStripEnabled`、`buildBottomStrip`、`syncBottomStripAlpha`（**已删除**）/ `TerritoryMapView.setBottomCloudFillVisible`（**已删除**）/ `MainTerritoryMap.syncBottomCloudFill`（**已删除**）⇒ 现改为 `TerritoryMapView.rebuildPageBackground`、`stepPageBackground` + `model/TerritoryMapBackground`（见 §79） | `tests/territory-cloud-bottom-strip.test.ts`（**已删除**）、`tests/territory-page-background.test.ts` |
+| 🔴 **云只铺「未解锁的地块」、白云之间「轻微重叠」（横 70~82 / 纵 44~50 不规律，几乎连成一片）、云和影子都不切割**（老铺法按蜂窝格距 92.25/90 密铺、云体却是 200×120 ⇒ 纵向叠 30px、整片叠成白；现在 `territoryCloudSlots` 按「**地块格心** + 已解锁集合」平铺，**步长 = 云体 − 重叠**（第四轮：包围盒 200×120 里"实"的只有 ~140×104，留 1~3px 缝时视觉缝反而 ~65px）；**每排试 16 个相位**取漏格最少的；压已解锁格只看「云边越过格心 ≤ 16px」（KISS）；`CloudFillLayer` 与 `CloudShadow` 都已搬到 `CloudKeepOut` 外面（影子和云都允许搭在地块上）；逐格云降级成"解锁那一下的消散替身"，平时 `active=false`；**全解锁那一帧必须冻结铺法**，否则 2s 雾散变成 0 帧；2026-11-27 第四轮，见 §3.59 八/九；🔴 **2026-11-30 第五轮：解锁消散 = 云体原地缩小淡出 + 以地块为圆心的炸开环**（`CloudBurstLayer` 不挂遮罩、排在消散层**之前**＝环画在云下面，否则糊成一片且环洞把云挖穿），见 §3.59 十；🔴 **2026-11-30 第六轮：上下排行距 `ROW_OVERLAP` 34~46 → 44~50**（行距 74~86 → 70~76，最宽竖缝 19px → 6px，区间宽度也从 12 收到 6；上限别越过 54），见 §3.59 十一） | `model/TerritoryCloud.territoryCloudSlots`、`TERRITORY_CLOUD_SLOT_OVERLAP_MIN/MAX`、`TERRITORY_CLOUD_ROW_OVERLAP_MIN/MAX`、`TERRITORY_CLOUD_KISS_PX`、`TERRITORY_CLOUD_CLAIM_SLACK_PX`、`TERRITORY_CLOUD_ROW_PHASES`、`TERRITORY_CLOUD_FALLBACK_KISS_PX`、`ITerritoryCloudSlot`、`slotNoise` / `TerritoryCloudView.attach`、`rebuildFillPoints`、`rebuildFill`、`slotAnchors`、`slotsDirty`、`setKeepOutPoints`、`clearFill`、`fillLayerNode`、`shadowLayerNode`、`burstLayerNode`、`createBurstSprite`、`TERRITORY_CLOUD_BURST_NODE`、`TERRITORY_CLOUD_DISSOLVE_BURST_START/END/HOLD/ANCHOR_Y` / `TerritoryMapView` 无需改动（每帧喂 `setKeepOutPoints`） | `tests/territory-cloud.test.ts`（67 条）、`tests/territory-cloud-bottom-strip.test.ts`（11 条） |
 | 🔴 **云要「浮在地块之上」：层序改成 白云 → 影子 → 地块（建筑+装饰）→ UI**（老口径把云插在 `GridLayer` 后一位 ⇒ 建筑/装饰压在云上，读成「云在建筑背后」没有体积感。改成整组（挡云遮罩/影子/铺满/云/消散）排在 `StationCaptionLayer` 之前；价格、关卡编号气泡、锁标、命中层是**读信息**的 UI，故意留在云上；`StationGhostLayer` 的懒建锚点也改取 `clouds.keepOutNode`，否则虚影会浮到云上；2026-11-27） | `TerritoryCloudView.attach(hexLayer, insertBefore?)`（跨父锚点忽略、退回 `hexLayer + 1`）/ `TerritoryMapView.initialize`（`attach(this.gridLayer, this.stationCaptionLayer)`）、`ensureGhostLayer` | `tests/territory-cloud.test.ts`（层序 3 条 + 接线 1 条） |
 | **铺满背景的雾（铺满层）**：盖住"没有内容"的空格与内容层那圈留白；换章那一帧必须**当场重建**（2026-10-26 / 11-06） | `model/TerritoryCloud.territoryCloudFillPoints` / `TerritoryCloudView.setFillArea`、`setFillOccupied`（判据是 `fillAreaReady`，**不是** `fillKey`）、`rebuildFill`、`applyFillActive` / `TerritoryMapView.syncContentSize`、`syncClouds`、`syncGrid`（`reset()`） | `tests/territory-cloud.test.ts` |
 | **塔防 BOSS 波识别**（`defenceModWave.monsterType`：`1` 普通 / `2` 精英 / `3` BOSS；客户端 JSON 必须含该列，缺列时按「每组最后一波」兜底，2026-11-07） | `model/TerritoryCampaignConfig.projectDefenceWaves`（→ `TerritoryCampaignWave.isBoss`）/ `ZCGameModel.defenceBossWaveIndex`、`isBossWave`、`ZCPveDefenceWave.isBoss` | `tests/territory-campaign-config.test.ts`、`tests/zcds-pve-defence.test.ts` |
@@ -4406,6 +4411,11 @@ async function loadFrame(assets: AssetService, path: string): Promise<SpriteFram
   （`cc` 模块声明缺失 + 其派生的 `JsonAsset.json`），新用例零错误。
 
 ### 3.43 新手引导收起底部 UI 时，云层继续向屏幕底填充完整（2026-11-17）
+
+> 🔴 **2026-11-30 第 72 批作废：本节描述的 `CloudBottomStrip`（补云带）已整条拆掉。**
+> 云层换了新表达之后，补云带与视口里的云田之间横着一道硬边，比露出橙色底图更难看；
+> 现在改成「**页面级地形底图**跟随 `MapBackground` 镜像」—— 见下面 §79。
+> 本节保留只为看清真因（Mask 裁切而不是 inset），**不要再照着它补任何云**。
 
 > 需求原文：「新手引导需要隐藏底部的UI框，当UI框被隐藏时，云层继续向底部填充完整」。
 > 截图：上方云层铺到约 87% 高度后是一条笔直的水平断口，下面约 13% 是一整条橙色底图。
@@ -11282,6 +11292,10 @@ origin.y = barTop + 3 − |bounds.y| × scale
 
 ### 57.7 按钮的灰不跟「解锁」走，跟「野怪三态」走（第 59 批补）
 
+> 🔴 **本节后半段（`idle` 也压灰）已被 §78 第 70 批作废**：2026-11-30 用户改口
+> 「野怪的按钮可激活颜色要点亮」⇒ 灰只跟**解锁**走，`idle` 回原色。保留原文只为解释
+> 「为什么当初这么写」，实现与用例以 §78 为准。
+
 第 58 批把野怪本体改成「只压亮不压透」后，未激活的怪变暗了，但**头顶集火按钮还是亮的** ——
 一眼看过去像"这只怪能点"。用户在 2026-11-26 第 59 批指出：「按钮也需要是灰色的」。
 
@@ -12067,3 +12081,2313 @@ const fxPrefabPath = lance ? activeProfile.effectPrefabPath
   ⚠️ `chapter_01` 在本次改动**之前**就已经是 22 格（用例原先按 23 写，1 格缺口是既有差异），
   改成 12 之后那条用例不再覆盖这个缺口。
 - 七章 `1023` 合计：`12 + 27 + 36 + 15 + 15 + 15 + 15 = 135`。（§3.35 的 148 是 11-10 的历史数。）
+
+### 3.59 地图云层改成「只铺未解锁区」的云块平铺（2026-11-27）
+
+> 用户五条：
+> 1. 初始的云不在覆盖全屏，只覆地块未解锁的区域，可以稍微多几块出来（不用整齐的覆盖，多几个完整的云）
+> 2. 中间地块云挖孔的逻辑保持不变
+> 3. 白云和白云之间不重叠，间隔可以 0px~3px 不用太规律
+> 4. 层级 UI -- 所有白云 -- 所有影子 -- 地块
+> 5. 一块白云对应 1 个影子，他们的间隔是固定的
+
+#### 一、真因：老铺法按**格距**密铺，云体却比格距大一倍
+
+老 `territoryCloudFillPoints` 按蜂窝格距铺（横 `92.25` / 纵 `90`），云体是 **200×120** ⇒ 纵向直接
+重叠 30px、横向叠半朵，几百朵叠成一整片白，「一朵一朵浮在地块上」读不出来。
+所以第 3 条不是调参能解决的：**步长必须换成云体尺寸**。
+
+#### 二、新算法 `territoryCloudSlots(points, revealed, scale)`
+
+| 口径 | 实现 |
+| :-- | :-- |
+| 只铺未解锁区（第 1 条） | 压到**未解锁**格才收；整朵压已解锁区 ⇒ 丢 |
+| 边缘多几朵（第 1 条） | 一朵没压住、但中心离最近未解锁格 ≤ `0.75 × 云宽` ⇒ 按 `noise > 0.35` 稀疏收一部分 |
+| 不重叠（第 3 条） | 行内步长 = `云宽 + 0~3px`、行距 = `云高 + 0~3px` ⇒ **结构上不可能重叠** |
+| 不规律（第 3 条） | 每一步、每一行各取一份 `slotNoise`（`Math.imul` 哈希，确定性 ⇒ 可断言坐标） |
+| 锚在整张图 | 包围盒按**全量格心**算 ⇒ 解锁一格不会让整片云整体漂一下 |
+| 全解锁 | `hiddenCount === 0` ⇒ 空数组 |
+
+**间隙只允许叠一次噪声**：行步长里不要再加一份，否则缝隙能到 6px（单测首跑就抓到 3.03px）。
+
+#### 三、一朵白云 ↔ 一个影子（第 5 条）
+
+`cloud_body_0` / `cloud_shadow_0` **同画布 200×240**，alpha 包围盒 `y=0..120`（云体）/ `y=101..198`
+（影子）⇒ 影子在原画布里就画在云体正下方。代码只要**同坐标同缩放**，间隔由美术保证，
+一个 offset 都不许加（用例直接比两组节点坐标）。
+
+#### 四、层序（第 4 条）：本来就对，本轮补了断言
+
+`CloudKeepOut` 的孩子顺序是 `CloudShadow`（第 0 个 = 最底）→ `CloudFillLayer`（云块）→
+`CloudLayer`（逐格云体），整组又插在 `StationCaptionLayer` 之前 ⇒ **UI → 所有白云 → 所有影子 → 地块**
+就是当前事实（2026-11-27 首轮改的锚点，见速查表「云要浮在地块之上」那行）。本轮把顺序写进用例，
+并注明影子必须在最底。
+
+#### 五、逐格云降级成「消散替身」
+
+云块盖的是一片、解锁消散是一格一朵（§3.11 那套时间轴不变）。所以逐格云节点照旧建、照旧按格摆，
+但平时 `active = false`；解锁那一刻 `startDissolve` 点亮它、挪进消散层播两段、播完再隐身。
+删掉这层 = 删掉「雾散」表现，只剩遮罩硬切。
+
+#### 六、两个「不这么写就出 bug」的点
+
+- **全解锁那一帧必须冻结铺法**：新铺法是 0 朵，但 2s 的雾散演出要拿现有那批云去淡。
+  `rebuildFillPoints` 里「新为空 + 手上还有 + 正在散场 ⇒ 不重建」；去掉它 5 条用例立刻转红。
+- **重铺的触发口只剩两个**：`setKeepOutPoints`（格心整批换了）与 `syncKeepOut`（已解锁集合变了）。
+  `setFillOccupied` 降级成纯记账（云块盖"没解锁的格"，与"有没有配内容"无关）；
+  `clearFill()` 要**连 `slots` 一起清空并置脏**，否则换章后一直不重铺 ⇒ 裸底图（§3.14 / §3.40 同款）。
+
+#### 七、用例
+
+`tests/territory-cloud.test.ts` 50 → **63 条**（新增 4 条纯函数判据 + 改写 13 条老「铺满层」口径）；
+`tests/territory-cloud-bottom-strip.test.ts` 的 fixture 补喂格心（补云带判据含 `fillSprites.length`）。
+文档推导见 `docs/章节地图动画与点击反馈实现说明.md` §8.17。
+
+#### 八、第三轮补丁（同日）：不切割 / 取消全屏云块 / 上下间隙也 1~3px
+
+> 用户原话：
+> 1. 允许云块有轻微的遮挡，不用再做切割
+> 2. 全屏的云块取消，云层只出现在未解锁的地块的上方，没有地块的区域就不会有云
+> 3. 上下两排白色云层的间距应该也是在 1~3px 内随机
+
+三处结构/算法都动了，**上面一~七里有三条已被推翻**（见下表），其余继续有效。
+
+| 变了什么 | 现在 |
+| :-- | :-- |
+| 云块层挂哪儿 | `CloudFillLayer` 搬到 `CloudKeepOut` **外面**（`sibling + 1`）⇒ **不再裁形**，截图里的直边缺口消失；遮罩只剩逐格云（消散替身）在用 |
+| 锚点喂什么 | `slotAnchors()` 喂**地块格心**（`this.cells` = `cloudCells`），不再喂 `layout.points` ⇒ 没有地块的空位不长云 |
+| 间隙下限 | `TERRITORY_CLOUD_SLOT_GAP_MIN = 1`（原来 0），横向纵向同一段 `[1, 3]` |
+| 压已解锁格怎么判 | 从"整朵云不许碰"改成"云边越过已解锁**格心** ≤ `TERRITORY_CLOUD_KISS_PX`（8px）"；相邻一列恰好 7.75px |
+| 漏格怎么办 | 每排试 `TERRITORY_CLOUD_ROW_PHASES`（16）个相位，取漏格最少的（实测 12 朵兜底/56px 侵入 → 0 朵/6.58px） |
+| 兜底云落点 | 回到最近的排、在行内空档里挑"压已解锁最浅"的位置；最浅也深过 `TERRITORY_CLOUD_FALLBACK_KISS_PX`（16）就**不补** |
+
+🔴 两个「只看代码看不出来」的坑：
+
+- **认领与否决必须分开算**：认领按整朵云 + `TERRITORY_CLOUD_CLAIM_SLACK_PX`（2px）—— 云与云之间
+  要留 1~3px 缝，而排距（120+缝）与格行距（90）不同步，缝迟早扫过一整排格心，那排格会被判成
+  "没人认领"从而补一朵多余的云；否决只看擦边深度。合并成一条，贴着已解锁区的整列云全被否掉。
+- **云宽 200 vs 格列距 92.25 永远对不齐**：相位落到差的一档会**整整漏掉一列**未解锁格，
+  靠兜底云补就会压进已解锁格 56px（等于把已解锁地块盖掉九成）。这是"相位择优"存在的唯一理由。
+
+用例：`tests/territory-cloud.test.ts` **67 条**（新增"没有地块不长云 / 稍微多几块出来 / 相位择优"
+三条，改动"只铺未解锁地块"与间隙两条），`tests/territory-cloud-bottom-strip.test.ts` **11 条**
+（fixture 补 `sync(cells, revealed)` —— `setKeepOutPoints` 只置脏，`cells` 只有 `sync()` 会写）。
+文档推导见 `docs/章节地图动画与点击反馈实现说明.md` §8.18。
+
+#### 九、第四轮：排版更紧（允许轻微重叠）+ 云和影子都能压在地块上
+
+> 用户原话：
+> 1. 白云之前的排版需要紧密一点，允许轻微的重叠
+> 2. 白云以及白云的影子可以覆盖在地块上，轻微重叠，不用再做剪切
+
+🔴 **真因不是"缝的大小"，是包围盒**。`cloud_body_0` 的名义尺寸 200×120（alpha>224 的包围盒
+198×119，几乎铺满），但**每列**的不透明像素数是 `x=0:0 / x=50:72 / x=100:119 / x=150:71 / x=199:0`
+（满高 120）、**每 10 行**的不透明列数是 `y=0:6 / y=40:154 / y=70:184 / y=110:53`（满宽 200）
+⇒ 这是一朵中间厚、四周渐薄的云，视觉主体只有 ~140×104。两朵几何"刚好相接"时，
+**视觉缝 = 两边薄边之和 ≈ 65px** —— 上一轮量着 1~3px、看着像几十 px 就是这么来的。
+
+| 改了什么 | 现在 |
+| :-- | :-- |
+| 横向步长 | `云宽 − TERRITORY_CLOUD_SLOT_OVERLAP_MIN/MAX (70/82)` ⇒ 步长 118~130（视觉浅沟 0~7px） |
+| 纵向行距 | `云高 − TERRITORY_CLOUD_ROW_OVERLAP_MIN/MAX (34/46)` ⇒ 行距 74~86（**第六轮已改成 44/50 ⇒ 70~76**，见十一） |
+| 压已解锁格 | `TERRITORY_CLOUD_KISS_PX` 8 → **16**（那一格仍露出 ~32%）；兜底上限 16 → **24** |
+| 影子 | `CloudShadow` 从 `CloudKeepOut` **里面**搬到**外面**（原来被"已解锁格 + 15px"擦出硬边） |
+
+新层序（`MapLayer`）：`MapBackground → GridLayer → **CloudShadow** → CloudKeepOut（只剩 CloudLayer）
+→ CloudFillLayer → CloudDissolveLayer → StationIconLayer → …` ⇒ 影子最底、两种云体都在其上、
+遮罩只裁"逐格云"，第 4 条「UI → 白云 → 影子 → 地块」不变。
+
+用例口径改了四处（都是"新口径下老断言失效"，不是放宽）：`云朵数 < 格数` → 钉"有云朵一次认领多格"；
+兜底云 `x === 格心` → 钉 `|Δx| ≤ 半朵云`；认领 `dy ≤ 半朵高` → 加 `CLAIM_SLACK`；
+云洞格传 `pockets` ⇒ `0 朵` → 只要求"不再补兜底云"；同行相邻对要跳过"跨空槽"的那一对。
+
+调参只有一个口：现在是"几乎连成一片"（70~82 / **44~50**，朵数 9×9 从 34 → 75）；
+想重新看出"一朵一朵"就把 `SLOT_OVERLAP` 降到 40 以下、或 `ROW_OVERLAP` 降到 38 以下，
+别超过 ~95 / 54（再往上就是"叠成一整片白"的老 bug）。文档推导见 §8.19 / §8.21。
+
+#### 十、第五轮：消散改成「云体原地缩小淡出 + 以地块为圆心的炸开环」（2026-11-30）
+
+> 用户原话：
+> 1. 层消失时，以地块为圆心向外扩散炸开消散的效果
+> 2. 云层自身同时播放快速缩小变透明的过程
+
+**上一版「四段消散」整体作废**（整朵膨胀 1.06 → 裂壳 0.84 → 碎块炸开 1.15 + 上飘 12px）。
+现在一条时间轴、两个演员：
+
+| 演员 | 曲线 | 用什么图 |
+| :-- | :-- | :-- |
+| 云体 | `1 → 0.42` 缩 + `1 → 0` 淡（14% 后开始，前段陡） | **待机整朵** `cloud_body_0`（不换帧、不位移） |
+| 影子 | `1 → 0.3`，70% 处归零（自己那条进度） | 待机 `cloud_shadow_0` |
+| 炸开环 | `0.6 → 1.42` 扩（36% 后开始淡） | `cloud_dissolve_body_0…1`（环 → 碎屑） |
+
+四条硬口径（每条都踩过）：
+
+1. **环起手 0.6** —— 格面 123 ÷ 云图 200，从**地块边缘**起扩才是「以地块为圆心」。
+   写 0.3 时环被 200px 的云整个盖住，实机看不到。
+2. **环的圆心 = 地块中心**（`cell.y + HEX_GRID_CONTENT_LIFT`），不是云节点位置（那个还含 −21.5 画布重心）；
+   且环节点每帧要写 `y = 地块中心 − 60 × 倍率`（`BURST_ANCHOR_Y`，环在画布上半），
+   不压回来环会"越小越往下漂、越大越往上飘"。
+3. **炸开层不挂遮罩** —— 环要跨到邻居格上，挂了会被消散层那张反向遮罩擦成六边形硬边。
+4. **炸开层排在消散层之前**（环画在云**下面**）—— 压在上面时白环压白云糊成一片，
+   且环中间的洞会把云"挖穿"。预览图一眼就能看出来。
+
+新层序：`… → CloudFillLayer → **CloudBurstLayer** → CloudDissolveLayer → Station…`
+（炸开层在云块层之后、消散层之前，仍排在价格 / 飘字之下）。
+
+连带：`TERRITORY_CLOUD_FILL_FADE_SECONDS` 从写死 `0.5` 改成**引用** `DISSOLVE_SECONDS`
+（它的文档口径就是"与最后一朵云同长"）。用例 78/78、`tsc` 0 错；
+看图 `python tools/preview_cloud_dissolve.py`。推导与调参口见 §8.20。
+
+#### 十一、第六轮：上下排行距压到"绿圈"那档（2026-11-30 同日）
+
+> 用户原话：「云层上下排的间隔改成绿色框内靠齐，上下排允许的最大间隔参考绿色圈内的大小」
+
+第十三轮的行重叠 `34~46` 是**肉眼看**定的，实机仍有几处排间大空档。这轮改成**量**：
+`tools/preview_cloud_field.py` 按 `territoryCloudSlots` 真口径铺真美术帧 + 垫同尺度蜂窝地块，
+量「各列被云夹住的最长竖缝」（画幅左右各留 80px 不量）：
+
+| `ROW_OVERLAP` | 行距 | 最宽竖缝 | 平均 |
+| :-- | :-- | :-- | :-- |
+| 34~46（旧） | 74~86 | **19px** | 7.2px |
+| 42~48 | 72~78 | 8px | 0.4px |
+| **44~50（现行）** | **70~76** | **6px** | **0.2px** |
+| 48~54 | 66~72 | 2px | 0.0px |
+| 54~60 | 60~66 | 0px | 0.0px（糊成一整片） |
+
+两条比数值更重要的：
+
+1. **区间宽度从 12 收到 6**。宽区间 = 同屏同时存在"绿圈的缝"和"红圈的缝"，正是用户截图里
+   "有的地方还行、有的地方特别宽"的成因。`ROW_OVERLAP` 的 `MAX − MIN` 建议 ≤ 8。
+2. **上限别越过 54**（56 以上最宽竖缝 0px，上下排读不出排，回到第一轮"整片白"的老 bug）。
+
+兜底仍是 0：6×6 全未解锁 52 朵 / 0 兜底 / 0 未认领；9×9（中间 5×5 已解锁）83 朵 / 0 兜底，
+最深侵入已解锁格 13.04px（仍在 `KISS 16` 内）。用例 78/78（只改了标题，断言本来就按常量算）。
+对照图 `docs/章节地图云层行距对比.png`，推导见 §8.21。
+
+## 64. 神器「希瓦的守护」：全屏水浪序列帧 + 蓝字伤害 + 延迟结算（2026-11-27 第 60/61 批）
+
+需求原文：「69001 【希瓦的守护】神器 点击使用时，播放特效全屏序列帧特效【全屏_水浪】，
+特效大小适配整个屏幕（做完描述下你的适配方案），制作格式一致的预制体」
+「2.造成的伤害显示蓝色的字，字体大小和暴击一致，蓝色使用 #4495df」。
+
+### 64.1 适配方案：cover（等比铺满、长边溢出裁掉）
+
+```
+scale = max(canvasWidth / 330, canvasHeight / 578)
+```
+
+素材是 **35 张 330×578 竖版透明底 PNG**，设计分辨率是 **720×1280 竖屏** ⇒ 两个比例只差 1.5%
+（0.571 vs 0.5625），所以三种方案都「看起来差不多」，但只有 cover 不露底：
+
+| 方案 | 720×1280 下的结果 | 结论 |
+| :--- | :--- | :--- |
+| contain（取小） | 720 × **1261**，上下各露 9.5px 底 | ❌ 全屏转场露底是硬伤 |
+| stretch（宽高各拉） | 正好 720×1280，但 20:9 长屏要拉 27% | ❌ 水纹被拉成竖条 |
+| **cover（取大）** | **731 × 1280**，左右各溢 5.5px | ✅ 永远不露底，溢出部分被屏幕裁掉 |
+
+两条落地细节：
+
+- **prefab 里写设计基准** `_lscale = 1280 ÷ 578 = 2.2145328719723185`，美术在编辑器里所见即所得；
+- **运行时再按实际屏幕算一次覆盖**（`ZCGameHUDView.playArtifactWater`）。与全屏 spine 横幅
+  （§58 / `zcUiBannerScale`，「720 宽只写在 prefab 里」）刻意不同：横幅是**宽度语义**（必须正好 720），
+  这里是**覆盖语义**（必须盖满），长屏/宽屏必须跟着屏幕变。
+- 🔴 HUD 根是 720×1280 且 `_lscale = 0.9` ⇒ 算之前要把可见尺寸**除以父缩放**折算到本地坐标，
+  否则只铺到 648×1152、四周露出 36px 边框。
+
+### 64.2 prefab：与兄弟特效同构的 7 个对象
+
+`assets/bundles/battle/units/effects/神器水浪全屏特效/神器水浪全屏特效.prefab`
+
+| 件 | 值 | 说明 |
+| :--- | :--- | :--- |
+| `UITransform._contentSize` | `330 × 578` | **素材原始像素**，不是 720×1280（那样会拉伸变形） |
+| `_anchorPoint` | (0.5, 0.5) | 全屏层靠 `lpos (0,0)` 居中 |
+| 根 `_lscale` | `2.2145328719723185` | `1280 ÷ 578`，设计基准的 cover |
+| `cc.Sprite` | `_sizeMode = 2`（CUSTOM）+ `_isTrimmedMode = false` | 🔴 每帧 PNG 的 trim 框都不同（in_02 只有 279×210），走 TRIMMED 会让全屏水浪**逐帧抖大小** |
+| `_spriteFrame` | 首帧 `in_02@f9941` | 编辑器里的占位，运行时第一帧就换成 `frames[0]` |
+
+序列帧**不烘进 prefab**（没有 `cc.Animation`）：35 帧由 `ZCGameLoader.loadSortedSpriteFrames`
+扫目录按名排序后交给代码换帧 —— 美术改帧数不用动资源，也不会因为动画曲线和帧率打架。
+
+### 64.3 链路：deferred 到货 → HUD 播放
+
+```
+ZCGameLoader.createDeferredArt  ──artifactWaterFrames(35)──▶ ZCGame.scheduleDeferredArt
+                                                              └─ hudView.setArtifactWaterFrames
+ZCGame.loadArtifactWaterFx (prefab 异步) ──────────────────────▶ hudView.setArtifactWaterEffect
+HUD 神器按钮 CLICK → ZCGameUiEvent.UseArtifact → controller.onUseArtifact
+    model.useArtifact().ok === true ⇒ view.playArtifactWater?.() ⇒ hudView.playArtifactWater()
+```
+
+- 🔴 **只有 `ok === true` 才播**：冷却中 / 没充满（`ok === false`）那一下什么都不该发生 ——
+  吐司已经说明原因，再盖一层全屏转场会读成"技能生效了"。
+- 🔴 **没到货就静默跳过**（`!prefab || frames.length === 0`）：不半播，缺帧的转场比没有转场更像 bug。
+- 35 帧走 **deferred 批次**（不进首包，体积最大，排在辅助序列帧之后）；神器有冷却，
+  真点下去时早到货了。
+- 挂在 HUD 根、`setSiblingIndex(末位)`：压在顶部信息带 / 底部栏 / 首领条之上；HUD 根没有 Mask，
+  子节点可以超出父的 720×1280 范围。
+- **可重入**：连点两次先 `clearArtifactWaterFx()` 再起新的，不叠两层。
+- 不叠 `UIOpacity` 淡出：水浪 out 段素材自己越来越淡（out_32..35 的字节数一路掉到 7.5KB），
+  再叠一层 = 双重淡出、尾巴提前消失。
+- 🔴 **这一拍只播特效、不结算伤害**（2026-11-27 第 61 批改成延迟结算），见 §64.6。
+
+### 64.4 飘字：独立一档 `artifact`，蓝字 + 暴击字号
+
+| 项 | 值 | 位置 |
+| :--- | :--- | :--- |
+| kind | `ZCCombatFloatTextKind.Artifact = 'artifact'` | `model/ZCGameTypes` |
+| 颜色 | `#4495df` = `new Color(0x44, 0x95, 0xdf, 255)` | `ZCFloatTextView.ARTIFACT_COLOR` |
+| 字号 | `CRITICAL_FONT_SIZE`（30 × 1.7 = **51**） | 与暴击共用同一个常量，别写死 |
+| 前缀 | 无（走 `battleText` 的 default 分支） | 神器没有「暴击 / 克制」那种标记 |
+
+- 🔴 **必须独立一档，不能并进 `damage`**：并进去会把玩家普攻一起染蓝（`damage` / `critical` /
+  `restraint` 至今仍是白字，2026-11-20 口径）。
+- 模型侧两个字段都要给：`kind: 'artifact'`（伤害来源，统计用）+ `floatTextKind: 'artifact'`
+  （飘字表现，`source.floatTextKind ?? 'damage'` 才是真源）。
+- `takenFromPlayer`（我方被打）优先于 kind ⇒ 神器打到我方卡牌时仍是红字负号，这是既有口径。
+
+### 64.5 判据
+
+`tests/zcds-artifact-water-batch60.test.ts`（6 条）：
+
+| 分组 | 钉子 |
+| :--- | :--- |
+| ① 适配 | 设计基准 = 1280/578 / 两个方向都真的盖住屏 / 长屏与宽屏各自由谁主导 / 尺寸取不到退回设计基准 |
+| ② 逐帧 | 起点第 0 帧 / 每 1/FPS 进一格 / 末帧夹住 / 播完与未开始都不可见 / 帧数脏值不抛错 |
+| ③ prefab | 7 对象种类与顺序 / `_layer = UI_2D` / 330×578 / 锚点 0.5 / `_lscale = 1280÷578` / CUSTOM + 关 trim / 首帧 uuid |
+| ④ 帧目录 | 恰好 35 张 / 全部 330×578 / 排序首尾 = in_02、out_35 / in 段整段在 out 段之前 |
+| ⑤ 飘字 | `#4495df` 逐通道 / 取色表有 key / 复用暴击字号常量 / 模型两个字段都传 / 不加前缀 |
+| ⑥ 时机 | 挂在 `ok` 上且有 `?.` / 没到货静默跳过 / cover 要先除父缩放 / 排最后 / 可重入 / 走 deferred |
+
+### 64.6 伤害与冻结：等全屏水浪播完才生效（2026-11-27 第 61 批）
+
+需求原文：「神器技能的伤害判定需要在特效播放完才开始计算正式生效」。
+
+原来 `useArtifact()` 是**同步一步做完**（扣次数 → 进冷却 → 上冻结 → 全场扣血）。改成两段：
+
+```
+点击那一拍（useArtifact）        结算那一拍（advance 末尾 flushArtifactImpacts）
+────────────────────────────    ─────────────────────────────────────────────
+ZCArtifactSystem.activate         ZCArtifactSystem.applyEffect   ← 只上冻结
+  ├ 扣 usage                      damageUnit(每个非我方存活单位, artifactDamage,
+  ├ 进冷却（从**点击**起算）                       { kind:'artifact', floatTextKind:'artifact' })
+  └ artifactPendingAt.push(t + 35/24)   removeDeadUnits()
+推一条 FRAME_OP_SKILL 上报
+```
+
+四条落地细节：
+
+1. 🔴 **队列是数组不是单值**。冷却 1s < 特效 1.458s ⇒ 连点两次时第二次进来第一条还没结算；
+   单值会被覆盖，白丢一次伤害。`artifactPendingAt: number[]`，`flush` 用读写双指针原地压实
+   （`pending[write] = at`，最后 `length = write`），不 `splice`、不新建数组。
+2. 🔴 **`activate` 与 `applyEffect` 必须拆开**。冷却要在 `activate` 里从**点击**起算；
+   若挪到结算拍，1.458s 的特效期里冷却其实已经走完了大半，连点会变成「第二次等第三次的冷却」。
+   冻结（`enemyFrozenSeconds`）只在结算拍上，早一秒上都会让怪在特效还没播完时定住。
+3. 🔴 **`flushArtifactImpacts` 放在 `advance` 的本步最后**（`captureSystem.update(...)` 之后、
+   `refreshTileStates()` 之前）。`damageUnit` 的飘字取 `unitPosition(target)` —— 那是「此刻」坐标；
+   若在本步移动之前结算，飘字记的是移动前的点，与同一帧快照里的 `freeX/freeY` 差一步位移
+   （实测 **0.378px**，用例就是靠「飘字坐标 === 同帧快照坐标」这条把它逼出来的）。
+4. **帧数与时长是同一个真源**：`ZC_ARTIFACT_WATER_FRAME_COUNT = 35`、
+   `ZC_ARTIFACT_WATER_IMPACT_SECONDS = 35 / 24`，模型与视图都从这里取。用例钉了
+   「帧目录张数 === `ZC_ARTIFACT_WATER_FRAME_COUNT`」⇒ 美术换帧数只改这一个常量，伤害延迟自动跟上。
+
+其它口径：
+
+- **快照字段 `artifactPendingAt`**：`createInitialState` 给 `[]`、codec 校验 `Array.isArray` + 逐项
+  `nonnegative`、`decode` 缺字段补 `[]` ⇒ 特效播到一半存档/读档，那一下伤害不会丢。
+- **点击文案改成「神器【…】发动！」**：伤害已经不在这一拍了，原文案（"造成 N 点伤害"类）
+  会读成"已经打完了"。
+- 用例里推时间要按**整步**：`ZC_MAX_TICK_SECONDS = 5` / `ZC_SIMULATION_STEP_SECONDS = 0.05`，
+  `tick` 是分步推进的，传 `1.458` 会停在步中间、`elapsedSeconds` 只走到 `1.45` ⇒ 差一点点不结算。
+  正确写法 `ceil(1.458 / 0.05) × 0.05 = 30 × 0.05 = 1.5`（`tests/zcds-model.test.ts` 的
+  `tickArtifactImpact()` helper 就是这个公式）。
+
+### 64.7 本批对拍（相对 12:30 的 `/tmp/full60b.log`，167 红）与本轮的外部断链
+
+分块全量跑（`sh tmp/run_chunks.sh`，8 块）先撞上 **45 条新增红**，与本批改动无关，是外部进程
+16:06 的一次「调参表只留常量、函数搬去 façade」重构留下的悬空 import：
+
+| 断的东西 | 症状 | 处理 |
+| :-- | :-- | :-- |
+| `ZCEffectTuning` 缩成 4 张常量表，`zcBurstEffectScale` / `zcRayBeamEffectScale` 不再从这里出 | `(0, import_ZCEffectTuning.zcBurstEffectScale) is not a function`，只在 **`ZCSkillResolutionSystem` 这一层**炸（用例与 `view/ZCCombatEffectScale` 早直连 façade） | 改 `ZCSkillResolutionSystem` 的 import 指向 `../ZCBurstFx` / `../ZCRayBeamFx` ⇒ 一次补回 7 条 |
+| `ZCStatusResolutionSystem` 只剩 4 个静态（`resolvePeriodicEvent` / `tickLegacyTraction` / `healUnit` / `rescaleUnitMaxHp`），`applySelfShield` / `applyBannerBuff` / `ensureMoveSpeedStatus` / `ensureBannerStatus` 全不在 | 护盾 / 战旗 / 减速提速整族用例红 + `TS2339` 10 条 | **救不回来**：`temp/programming/**/*.js.map` 里 16:20 那份 bundle 已经是残缺版，全工程只有调用点没有定义 ⇒ 属未完成的重构，不是回退 |
+| 卡牌/卡库/阵容/宝石 UI 一簇（`C1/C3` 真表、光圈品级、卡面框、角标、布阵、宝石详情、首屏收起站台…） | 夹具读不到新字段 / 期望值与新产物不符 | 并行会话正在改，不动 |
+| `ZCBattleController` 改成 `services.loader.prepare` 注入，用例还在桩 `./ZCGameLoader` 的 `prepare` | `Cannot read properties of undefined (reading 'pveDefence')` | 并行会话的重构，用例待其收尾 |
+| 配表两份产物互校（`remoteRef` vs `doc/塔防数据配置`） | `pvpCard.1001` 换成「主角铁拳」、`pvpSkill.30262.projectileKey` 不一致 | 三写没同步，按源表重导 |
+
+总结口径：**本批改动零新增红**（`zcds-artifact-water-batch60` 6/6、`zcds-system-extraction` 5/5、
+`zcds-artifact-claim-burst` 10/10、`battle-runtime-controller` 35/35、`zcds-game-preload` 6/6、
+`zcds-settlement` 10/10、`zcds-model` 68/69 —— 唯一红是上面那条配表互校）。
+另外 `zcds-artifact-claim-burst` 的 ② 号守卫原来钉死 `return { hexGroundGlowFrames, hexPulseFrames,
+artifactClaimBurstFrames, decorFrames }` 的字面量，本批往这个返回对象加了 `artifactWaterFrames`
+⇒ **守卫要跟着补名**（它钉的是「具名帧字段不许揉成匿名数组」，不是「字段数不变」）。
+
+## 65. 急冻光线 12 道 / 冰山陨落 27 帧停帧 / 移形换影 60% / 冲刺火船循环（2026-11-27 第 62 批）
+
+四条需求同一批，横跨「配表 → 触发 → 表现 → 资源」。这里只记**别踩哪**，判据与死因逐条给。
+
+### 65.1 「改成 12 道，每次只发一道」不要动 `strikeCount`
+
+`random_strike` 有两个完全不同的量：
+
+| 量 | 含义 | 写错会怎样 |
+| :-- | :-- | :-- |
+| `strikeCount` | **一波同时打几个目标** | 写 12 = 一次点名 12 个敌人（不是「连射 12 道」） |
+| `strikeSeconds` + `strikeInterval` | **持续窗口**：进 `unit.strikeUntil`，窗口内每 `interval` 秒再 `fire(true)` 一次 | 不写就只打一波 |
+
+⇒ 「12 道、每道单独飞」= `strikeCount: 1` + `strikeSeconds: 1.15` + `strikeInterval: 0.1`
+（`1 + floor(1.15 / 0.1) = 12`）。**不需要新造 stagger 机制** —— 这套窗口是现成的，
+弹道雨 / 戈壁狂箭早就在用。
+
+🔴 三个连带口子：
+
+1. **白环会跟着跳 12 次**：`pushStrikeRangeRing` 在窗口内**每波**都调一次（圈心跟着这一发的目标）。
+   不是区域技的车道必须写 `strikeRing: 0`（缺省 1 ⇒ 存量 68008 / 68030 逐字不变）。
+2. **施法姿势不打断普攻**：`markCastAction` 只写 `castActionUntil`（0.5s），1.15s 窗口里普攻照常
+   ⇒ 与「累计 9 次普攻」的触发口径不冲突，别去「顺手」把普攻停了。
+3. **每道单独结算**：`strikeTargets` 走 `pushProjectile`（该单位登记了 `ZC_EFFECT_MISSILE_BY_UNIT`），
+   所以麻痹是按道挂的，不是按技能挂一次。
+
+### 65.2 序列帧「停在某一帧等 N 秒」：秒数必须来自配表
+
+`model/ZCIceSlamFx.ts` 是纯函数（零 `cc`），三段：
+
+```
+前段 0…12  前段时长 = 13 / 20            ← 20fps 是「稍微慢速一点」（24 → 20）
+停顿       配表 auraSeconds              ← 不许写死
+尾段 13…26 尾段时长 = 14 / 20
+事件寿命 = 前段 + 停顿 + 尾段
+```
+
+- **下标不是帧号**：素材跳号（`197_23` / `197_27` 不存在），停帧用**目录排序后的下标**
+  `ZC_ICE_SLAM_HOLD_INDEX = 12`。用例钉住 `names[12] === '197_12.png'`。
+- **视图按时间换帧，不用 `cc.Animation`**：停顿秒数是运行时变量（跟着 `auraSeconds` 变），
+  关键帧写不进 clip。`ZCCombatEffectView.applyIceSlamFrames` 每帧算一次
+  `zcIceSlamFrame(frames.length, now − event.startedAt, hold)`。
+- **帧没到货就别退回占位首帧**：`sprite.enabled = false`。显示第一帧会被读成「冰山已经砸下来了」。
+- **末段留 1e-9 余量**：`headSeconds + hold + tail/FPS` 浮点相减会落在终点前一点点，
+  不留余量会在最后一帧多停一个渲染帧（神器水浪踩过同一个坑）。
+  用例取「最后一帧中点」而不是下边界（`3.65 + 0.65` 会算回 12.999…）。
+
+🔴 **配套的两处必须一起关**，否则两套美术叠着演：
+
+```ts
+holdVisual: !iceSlam,                       // 不画「持续光环」那张贴图
+const landingPath = iceSlam ? null : …;     // 不推第 55 批那批「冰锥雨 + 命中特效」
+```
+
+区域判定 / 跳数 / 减速 / 白环**一个字节没动** —— 换的是皮肤，不是机制。
+白环（`pushSkillRangeRingEvent`）**保留**：它标的是判定范围，不是美术。
+
+### 65.3 帧素材缺 `.meta` = 静默丢帧
+
+美术这次交付 27 张，编辑器那次导入跳过了 `197_16` / `197_19`（PNG 本身没问题）。
+症状：序列帧播到那儿「卡一下跳过去」，**一条报错都没有**（bundle 里那条 frame 压根不存在）。
+
+补法（把已有 25 张当模板反推公式，先**逐位校验**再写）：
+
+```
+trimX = alpha 包围盒 left          offsetX = trimX + w/2 − rawW/2
+trimY = alpha 包围盒 top           offsetY = rawH/2 − trimY − h/2
+width/height = 包围盒 w/h          uv: u = trimX…trimX+w, v = rawH−trimY−h…rawH−trimY
+```
+
+⚠️ `trimY` 存的是**上边**、`offsetY` 用的是 y 向下口径（别按 y-up 推，会全体符号相反）。
+`subMetas` 要 `6c48a`(texture) + `f9941`(sprite-frame) 两层，uuid 各帧唯一。
+
+用例已加守卫：**每张 PNG 必须有 `.meta`、uuid 唯一、带 `@f9941` 子资源**。
+
+### 65.4 叠层特效（`overlayFx`）不亮：先查 `active` 与 `playOnLoad`
+
+用户报障「冲刺阶段没有叠加火船特效」。真因不是 `wrapMode`，是：
+`fx_火船` 在 prefab 里**出厂 `_active = false`**，`cc.Animation.playOnLoad` 只在 onLoad 那一次生效
+—— 而它压根没被加载过。光把 `active` 打开会「亮一下就停在第一帧」。
+
+```ts
+child.active = wanted;
+if (!wanted) return;
+const animation = child.getComponent(Animation) ?? child.getComponentInChildren(Animation);
+const clip = animation?.defaultClip ?? animation?.clips?.[0];
+if (animation && clip) { animation.stop(); animation.play(clip.name); }
+```
+
+🔴 枚举坑：`cc.AnimationClip.WrapMode` = `Loop: 2` / `PingPong: 22` / `Reverse: 36` / `LoopReverse: 38`。
+**2 才是循环**，全工程所有 `-loop` clip 都写 2。把 22 当 Loop 会变成「来回摆」，看着更抖。
+（本批一度改成 22，被 `zcds-magician-skills` 的旧守卫逮回来。）
+
+### 65.5 位移比例 ≠ 索敌半径
+
+`blink_strike` 里两个量别混：
+
+| 量 | 语义 |
+| :-- | :-- |
+| `blinkSearchRadius` | **找谁**（600）—— 缩短它只会「够不到远目标」，近目标照样贴脸闪 |
+| `blinkTravelRatio`（新，缺省 1） | **走多远** = `reach × ratio` |
+
+```
+reach = length > stop ? length − stop : length
+```
+
+🔴 贴脸分支（`length <= stop`）老代码是「落到目标身上」= 走了 `length`，这里同样把 `length`
+当满程 —— 只有这样 `ratio = 1` 才**逐字等于**改造前的落点（用例钉住这条兼容性）。
+
+### 65.6 描述类改动是「六处同改」
+
+`102404` 的描述一变，下面六处都要动，只改一半会被 `zcds-active-pilot` 逮到：
+
+1. `J-技能表.xlsx`（描述 + 参数）2. `K-卡牌升级.xlsx`（玩家可见 desc）
+3. `remoteRef/pvpSkillPlan.json` 4. `client/pvpSkillPlan.json`
+5. `remoteRef/armySkillLevelUp.json` 6. `client/armySkillLevelUp.json`
+
+xlsx 用 **zip 级只换 `sharedStrings.xml`** 的写法（openpyxl 另存会让 eSon 读不出表）；
+两份 json 用「短锚点 + `assert 命中 1 次`」的字符串替换（整份 `json.dump` 会重排全表）。
+
+### 65.7 本批对拍
+
+- 新增 `tests/zcds-batch62-freeze-deer.test.ts` **10/10**。
+- `zcds-active-pilot`（改 ② 与冰山那条）、`zcds-magician-skills`（落点 141 × 0.6）、
+  `zcds-effect-path-parity`（补 `iceSlam` 一条 golden）全绿。
+- `zcds-*` 全量 **2281 条 / 103 红**（分 5 块跑；单进程一把梭会挂住，见下）；
+  与本批相关的两条（打样 ④ 参数、冰山弹道雨）已随改动改写，剩余红全部落在既有四簇外部断链
+  （`ZCStatusResolutionSystem` 10 条 `TS2339`、配表互校、卡牌 UI 一簇、`ZCBattleController` 注入重构）。
+  `tsc --noEmit` 零新增。
+- ⚠️ **`npx tsx --test` 一把梭 221 个文件会挂住**（不是慢，是真的不返回；杀掉重跑分块只要 74s）。
+  分块方式：`ls tests/zcds-*.test.ts | split -l 46 - /tmp/chunklist_` 再逐块 `timeout 420`。
+
+## 66. 运动霸「能量光束」：起点抬到眼睛 + 尾端指向敌人（2026-11-27 / 11-30 第 63 批）
+
+需求原文：「运动霸的射线技能的位置需要在角色眼睛部分，射线尾端要朝向敌人」。
+
+### 66.1 这条技能不是射线车道，是**副轨扇形**
+
+| 层 | 事实 |
+| :-- | :-- |
+| 配表 | `103303 能量光束`，`behaviorKey = skill_params`，三档 `secondaryCooldown / FanDeg / RadiusScale` |
+| 车道 | `ZCSkillTriggerSystem.advanceSecondary` → `ZCSkillResolutionSystem.castFanSkill` |
+| 表现 | `pvpSkill[30852].effectPrefabPath = 镭射飞龙_普攻`（700×73，**锚点在画布左端**，朝 +X 伸出） |
+
+所以别去找 `castRayBeam` —— 那是**射线集束**（科学家 30856 那类）的车道，它本来就会算角度。
+能量光束这条车道把事件贴在**脚点**、`from == to`、也不给 `angleDegrees`
+⇒ 那张「朝 +X 伸出」的红光就永远横在地上：目标在斜上方时方向完全不对。
+
+### 66.2 两处改动（判定一个字节没动）
+
+```ts
+// castFanSkill：只对登记过 ZC_EFFECT_BEAM_SPECS 的 prefab 生效
+const beamSpec = zcEffectBeamOf(activeProfile.effectPrefabPath);
+visualLiftPx: beamSpec ? beamSpec.muzzleLift * definition.prefabSize : undefined,  // 44 × 1.1
+aimAtX: beamSpec ? target.x : undefined,
+aimAtY: beamSpec ? target.y : undefined,
+```
+
+- **眼睛高度**取 `ZC_EFFECT_BEAM_SPECS[镭射飞龙_普攻].muzzleLift = 44`（注释原文「单位根在脚点，
+  龙眼在 +44」），再乘该卡的 `prefabSize`（运动霸 1.1 ⇒ **48.4**）。
+  🔴 别另写一个「眼睛高度」常量 —— 44 已经是这张素材的真源。
+- **朝向**只给「瞄准点」，不给角度，原因见 66.3。
+
+`castFanSkill` 的命中集合仍按 `半径 + 半角` 现算（`heading` 从 origin→target 求），
+所以换朝向不影响打谁；事件本身仍是「贴施法者」的 area，**不能**把 `to` 改成目标坐标
+—— 那会被 `zcCombatEffectSlidePoint` 把节点搬到敌人身上（`to` 是 area 事件的摆放点）。
+
+### 66.3 角度必须在**视图**里算：地面是分轴透视
+
+```
+世界 → 屏幕：x × 2.5625（92.25 / 36）、y × 2.142857（90 / 42）
+世界 45° 的向量，屏幕上只有 39.9° —— 差 5°
+```
+
+700px 长的光束差 5° ⇒ 末端偏 **60px**，肉眼一眼能看出「没对准」。
+所以模型只送世界坐标的 `aimAtX/Y`，视图用
+`atan2(mapToViewY(dy), mapToViewX(dx))` 算屏上角（与 `melee` 飞行段、`projectile` 同一套换算）。
+
+### 66.4 素材左端那 72px 留白：**交给 `applyBeamStretch`，视图里别再退一次**
+
+`镭射飞龙_普攻` 的画布 700 宽，实测 alpha 从 **61~66px** 才开始（spec 写 `contentStart = 72/700`），
+而 UITransform 的锚点是 **x = 0**（画布左端）。所以「节点摆在眼睛上」时，可见线条其实
+从眼睛前面 72px 才开始 —— 看着像浮在空中。
+
+这件事 `zcBeamStretchOf` 已经做了：它返回的 `offsetX = -contentStart × 画布宽 × scaleX`
+（负值）就是把留白推到锚点外，于是「节点原点 = 眼睛、可见线条从眼睛起」。
+
+🔴 **视图里不许再手写一遍 `node = 眼睛 − dir × beamBack`**。第 63 批第一版就是这么写的，
+叠上去正好是**两倍回退**（72 → 144px），表现成「光束从眼睛后面很远的地方才开始」。
+现在的写法是：`setPosition` 摆在眼睛、只调 `applyBeamStretch(长度)`。
+
+「节点原点 = 眼睛」这条只是 66.5 长度上限成立的前提，不是终点 —— 用户要的是**尾端落在敌人身上**。
+
+### 66.5 长度 = min(到敌人的屏上距离, 有效伤害距离)
+
+需求原文：「尾端正好落在敌人身上，最长距离可以达到 90px，但不会穿透，只是该技能的有效伤害距离比较长」。
+
+所以长度有**两个上限**，取小的那个：
+
+```ts
+const aimLength = Math.hypot(mapToViewX(aimAtX - fromX), mapToViewY(aimAtY - fromY));
+const limit = zcBeamAimLimitPx(radius, aimDegrees, mapToViewX(1), mapToViewY(1));
+this.applyBeamStretch(limit > 0 ? Math.min(aimLength, limit) : aimLength, skillId);
+```
+
+`zcBeamAimLimitPx`（`view/ZCBeamEffect.ts`，纯函数）：
+
+```
+limitPx = radiusWorld × hypot(cos θ × scaleX, sin θ × scaleY)
+```
+
+**为什么半径不能直接 × 2.5625**：判定圈是**世界坐标的正圆**（`castFanSkill` 里
+`reachWorld = attackReach × secondaryRadiusScale`），投影到屏幕是椭圆。半径沿某个方向
+走了世界 R 的距离，屏上就要按**该方向**的分轴缩放折算 —— 正右是 × 2.5625、正上是 × 2.142857。
+
+| 档 | `secondaryRadiusScale` | 世界半径 | 正右（90°→0°） | 正上 |
+| :-- | --: | --: | --: | --: |
+| L1 | 1.6 | 27.36 | 70.11px | 58.63px |
+| L2 | 1.8 | 30.78 | 78.87px | 65.96px |
+| L3 | 2.0 | **34.2** | **87.64px** | 73.29px |
+
+L3 正右 **87.64px** 就是用户口径的「最长 90px」（`attackReach = (45 + 12×0.5) × 0.3 = 17.1`，
+再 × 2.0 = 34.2 世界 px）。**数值一个都没改** —— 「有效伤害距离比较长」是既有配表的结果，
+本批只让表现如实画到这个长度、且不越过它。
+
+🔴 别用 `event.angleDegrees` 之外的任何量当 θ：`angleDegrees` 缺省时才走 `aimAt` 的 atan2，
+两条分支算出的是**同一个屏上角**，混用会让「有角度的事件」拿到错的折算方向。
+
+### 66.6 三条老守卫跟着换了锚点（语义没换）
+
+| 用例 | 原来钉的字面量 | 现在 |
+| :-- | :-- | :-- |
+| `zcds-magdi-mushroom` 代码接线 | `event.angleDegrees ?? 0` | `const aimDegrees = event.angleDegrees !== undefined` + `setRotationFromEuler(0,0,aimDegrees)` |
+| `zcds-bullet-drop-batch52` ② | `mapToViewX(slide.x),` 在 `setPosition` 里 | `const baseX = mapToViewX(slide.x);` |
+| `zcds-combat-effect-placement` ⑦ | `setPosition(mapToViewX(slide.x)` | `const baseX = ...` / `setPosition(baseX` |
+
+三处钉的都是「x 的来源是落点」「原地播分支按事件角度转」，不是因为拆了局部变量就失效 ——
+改锚点时把这句话写进注释，别默默删断言。
+
+### 66.7 判据
+
+`tests/zcds-batch63-boxer-beam.test.ts` **8 绿**：
+① 30852 挂的是登记过光束口径的那张图、`muzzleLift = 44`、`contentStart = 72/700`；
+② 事件带 `visualLiftPx = 48.4` + `aimAt = 目标` + **不带** `angleDegrees`，且 `from/to` 仍是脚点；
+② 判定不变（有/无光束 prefab 两次的命中集合与半径逐字相同，防的是「改成瞄准后顺手改了判定」）；
+③ 另外三条副轨（30832 / 30850 / 30856）两样都不带；
+④ 屏幕空间角度（世界 45° → 屏上 39.9°，差 5°）；
+④ 视图接线：钉 `zcBeamAimLimitPx` + `Math.min` + `applyBeamStretch`，并**反向守卫**源码里不许出现 `beamBack`；
+④ 长度上限数值：L3 正右 ≈ 87.6px、正上 ≈ 73.3px、斜着更短、L1 更短、非法半径返回 0；
+④ 103303 三档数值仍在册（本批只动表现）。
+
+`zcds-*` 全量 2289 条 / **103 红，与基线逐条相同（零新增）**；`tsc --noEmit` 仍 10 条（全是
+`ZCStatusResolutionSystem` 族缺定义的既有断链）。
+
+## 67. 榴莲 / 橄榄球 / 篮球：补成同格式的卡牌常用子弹（2026-11-30 第 64 批）
+
+需求原文：「给新加的 榴莲 / 橄榄球 / 篮球 制作格式一致的预制体」（附资源管理器截图）。
+
+### 67.1 脚本一行没改 —— 它本来就扫目录
+
+`tools/build_card_bullet_fx.py` 是 `sorted(os.listdir(SRC_DIR))` 全量扫 png，所以三张新图放进
+`assets/bundles/battle/units/projectiles/卡牌常用子弹物件/` 之后再跑一次就产出三份 prefab：
+
+```
+python tools/build_card_bullet_fx.py
+```
+
+| prefab | 画布 | bbox | scale | 屏上 | 拖尾 startX / length（根半宽） |
+| :-- | :-- | :-- | --: | :-- | :-- |
+| 榴莲 | 215×215 | (41, 43, 174, 171) | 0.258 | 34.3×33.0 | -14.6 / 67.2（13.4） |
+| 橄榄球 | 215×215 | (50, 44, 166, 173) | 0.275 | 31.9×35.5 | -13.6 / 67.2（13.4） |
+| 篮球 | 215×215 | (42, 42, 173, 173) | 0.256 | 33.5×33.5 | -14.3 / 67.2（13.4） |
+
+三颗的内容包围盒都接近正方，`rootHalfWidth` 都顶到上限 `TARGET_EQUIV_DIAMETER × 0.4 = 13.44`
+（打印 13.4）—— **这不是漏改**，别再手调大。
+
+🔴 重跑会**重写目录里全部 prefab**。fileId 与 meta uuid 都是确定性派生（`stable_hex` /
+`uuid5(f'pow-card-bullet:{name}')`），所以既有 7 份逐字不变 —— 但动手前仍要先备份再 `diff`，
+确认「只有新增、没有改写」再继续（本批实测 14 个旧文件 0 处变化）。
+
+### 67.2 三处登记，一处都不能漏
+
+「做出 prefab」不等于「能用」。要让它和那七颗**同格式**，还得补：
+
+| 位置 | 补什么 | 漏了会怎样 |
+| :-- | :-- | :-- |
+| `ZC_EFFECT_PATHS` | `cardBulletDurian` / `cardBulletRugby` / `cardBulletBasket` 三个键 | 代码里只能写路径字面量 ⇒ 撞 `*Fx.ts` 不许出现字面量的守卫 |
+| `ZC_EFFECT_SPECS` | 三条 `{ prefabPath, layer: 'top' }`（不写 `nodeScale`、不写 `flight`） | `zcEffectSpecOfPath` 返回 null，视图落到兜底层/尺寸 |
+| `ZC_EFFECT_TRAIL_SPECS` | 三条白色三角形拖尾 | **静默**：子弹照飞，只是没尾巴，不报错 |
+
+两条 parity 守卫会同时红，**按惯例补 golden 而不是改断言**：
+`zcds-effect-path-parity` 的 `PATH_LITERALS`（`deepEqual(ZC_EFFECT_PATHS, PATH_LITERALS)`）、
+`zcds-effect-catalog-parity` 的 `POST_MIGRATION_PATHS`、
+`zcds-missile-trail` 的 `zcMissileTrailPaths()` 有序 golden（顺序 = 目录书写顺序，新三条在末尾）。
+
+### 67.3 命名：这三颗**不带** `_子弹` 后缀
+
+美术交付的素材就叫 `榴莲.png` / `橄榄球.png` / `篮球.png`，prefab 与素材同名。
+那七颗是 `豌豆游侠_子弹.png` 这种带后缀的名字，所以目录里现在两种命名并存。
+🔴 **不要**为了「看起来整齐」去改素材名 —— 改 `.png` 要连 `.png.meta` 一起改名，
+会动到已进 SVN 的 uuid 关联。要统一命名是另一条需求，一次性连素材一起改。
+
+### 67.4 本批**不绑卡**
+
+三条路径没有进 `ZC_EFFECT_MISSILE_BY_UNIT` —— 用户只说「做预制体」。
+用例 ⑤ 反向守着这一点（`ZC_EFFECT_MISSILE_BY_UNIT` 段里不许出现这三条），
+避免「美术批次顺手接了个单位」这种暗改。绑卡时按 `pvpSkill.effectPrefabPath` 或
+`ZC_EFFECT_MISSILE_BY_UNIT` 各自的口径走，别在 `ZC_EFFECT_SPECS` 里写 `flight` 来代替。
+
+### 67.5 判据
+
+`tests/zcds-card-bullet-batch64.test.ts` **5 绿**：
+① 四个文件齐备（png / png.meta / prefab / prefab.meta）+ 画布必须 215×215；
+② 结构逐字同构（`cc.Prefab / Node / Node / UITransform / CompPrefabInfo / Sprite / CompPrefabInfo /
+PrefabInfo / PrefabInfo`、根 scale 1 且 `_lpos` 0、`body` 名、等比缩放、CUSTOM + `_isTrimmedMode false`、
+spriteFrame uuid = 同目录 png 的 `f9941`）；
+③ 几何复算：`scale = min(33.6/√(w·h), 67.2/max(w,h))`、`_lpos = 画布中心 − 内容中心`（trim 来自 meta，
+不解码 png）、屏上等效直径落在 33.6 ± 0.6；
+④ 路径 / spec（`layer top`、`nodeScale === undefined`）/ 白色拖尾（`length 67.2`、`tip 1.05`、
+`slices 12`、`rootHalfWidth 13.4`、`startX` 各自的值、`startX < 0`）；
+⑤ 没有被接进任何单位。
+
+改动的守卫：`zcds-missile-trail`（golden 加三条 + 白拖尾循环加三个键）、
+`zcds-effect-path-parity`（`PATH_LITERALS` 加三键）、
+`zcds-effect-catalog-parity`（`POST_MIGRATION_PATHS` 加三条）。
+五条一起跑 **39 绿**；`zcds-*` 全量 **103 红，与基线逐条相同（零新增零消失）**；
+`tsc --noEmit` 仍 10 条既有断链。
+
+## 68. 篮球 / 橄榄球 / 榴莲接卡 + 弹体 Z 轴自转（2026-11-30 第 65 批）
+
+需求原文（三条一次给出）：
+
+> ①「篮球少年的普通攻击特效更换成 篮球，子弹移动中带白色拖尾，篮球自身的 Z 轴会持续旋转，
+>   旋转速度 1 秒转 2 圈，命中特效不变」
+> ②「运动霸的破阵术子弹改成 橄榄球，带白色拖尾，自身的 Z 轴会持续旋转，1 秒转 2 圈，命中特效不变」
+> ③「爆锤莲王破阵术子弹改成 榴莲，带白色拖尾，命中特效不变」
+
+### 68.1 两条需求走的是**两条不同的通道**（最容易搞混的一步）
+
+| 需求 | 卡 / 技能 | 车道 | 改哪里 |
+| :-- | :-- | :-- | :-- |
+| ① 篮球 | 篮球天才 68030 普攻 **30702** | `pvpSkill` 行（`mode = projectile`） | 配表 `effectPrefabPath`（三写） |
+| ② 橄榄球 | 运动霸 68033 破阵术 | **投枪**（`lanceProfileOf` 现造表现） | `ZCLanceFx.ZC_LANCE_EFFECT_PREFAB_BY_UNIT` |
+| ③ 榴莲 | 爆锤莲王 68027 破阵术 102702 | 同上 | 同上 |
+
+破阵术不在任何 `pvpSkill` 行里（参数袋只能放 `number`），所以「换弹体」只能走常数表 ——
+见 §59.4。反过来，篮球天才普攻是标准行，改常数表没用（那条表只服务投枪/陷阱飞行段）。
+
+配表三写（第 65 批唯一动到表的一条）：
+
+| 位置 | 值 |
+| :-- | :-- |
+| `doc/塔防数据配置/PVP-技能.xlsx` › 技能配置 › 第 42 行第 10 列（`effectPrefabPath`） | `units/projectiles/卡牌常用子弹物件/篮球` |
+| `assets/remoteRef/pvpSkill.json` | 同上 |
+| `doc/塔防数据配置/json/client/pvpSkill.json` | 同上 |
+
+🔴 **命中特效一个字段都没动**：30702 行本来就没配 `impactEffectPrefabPath`，改完仍是空；
+破阵术的命中走 `lanceProfileOf` 的既有分支，也没碰。用例 ③ 反向守着这一条。
+
+### 68.2 自转：登记在 spec，只写 `body` 的 Z
+
+```ts
+// ZCEffectCatalog：按弹体登记，不是「新子弹都转」
+{ prefabPath: ZC_EFFECT_PATHS.cardBulletBasket, layer: 'top', spin: { turnsPerSecond: 2 } },
+{ prefabPath: ZC_EFFECT_PATHS.cardBulletRugby,  layer: 'top', spin: { turnsPerSecond: 2 } },
+{ prefabPath: ZC_EFFECT_PATHS.cardBulletDurian, layer: 'top' },   // 榴莲不转
+```
+
+纯函数在 `model/ZCBulletSpin.ts`：
+
+```
+角度(度) = −360 × 圈数/秒 × 已活秒数
+```
+
+**为什么是负号**：`cc.Node` 的 Z 欧拉角正值是逆时针，而球往右飞时视觉上该**顺时针**滚。
+所以 1 秒 2 圈 = **−720°/s**：0.25s 时 −180°（半圈）、0.5s 时一圈。取负号放在纯函数里，
+表里只写「圈数」。
+
+### 68.3 三个必须记住的口径（与抖动一模一样，多一条）
+
+1. **每帧写绝对值**，不在 `body.angle` 上累加 —— 累加会随掉帧忽快忽慢，两台机器转的圈数不同。
+2. **换事件先归零**：池化复用下同一份 prefab 共用 `visualNode`，不清就会带着上一任的 630° 起转。
+   所以 `restoreWobble()` 里除了写回缩放，还要 `setRotationFromEuler(0, 0, 0)`，
+   并把 `spinEventId` 一起归位。
+3. 🔴 **只转 `body`，不转宿主**：`this.node` 的 Z 是**飞行朝向**（`setRotationFromEuler(0,0,aimDegrees)`），
+   在那儿转会把整条弹道带歪。用例 ⑥ 用源码守卫钉死「`applyBulletSpin` 方法体里不许出现
+   `this.node.setRotationFromEuler`」。
+4. 自转能「绕自身中心」而不是甩着转，靠的是 prefab 把内容中心补偿到原点（`body._lpos`）——
+   这正是 §59 那条「主体几何中心对齐节点原点」的第 4 个用途（前三个：不偏、拖尾接得上、抖动不跑偏）。
+
+### 68.4 榴莲是**反例**，别把自转做成全局开关
+
+用户只给篮球和橄榄球写了「持续旋转」。三条 spec 里只有两条有 `spin` ——
+哪天有人把 `spin` 提到「所有卡牌常用子弹」的默认值上，榴莲就会跟着转，那是需求外的东西。
+用例 ⑤ 反向守着：豌豆 / 诅咒菇 / 通用箭矢 / 导弹弹体都必须是 `null`。
+
+### 68.5 判据
+
+`tests/zcds-bullet-spin-batch65.test.ts` **9 绿**：
+① 破阵术两个单位映射 + 资源计划能收到 + 另外三张卡与缺省箭矢没被带偏（表里只该有 5 个键）；
+② 破阵术换皮没串到同一张卡的普攻（运动霸 30713 / 爆锤莲王 30241 逐字不变）；
+③ 30702 指向篮球 + `mode` 仍是 `projectile` + 命中特效字段仍为空；
+④ 三写一致（client 那份存在时逐字比对）；
+⑤ 三条拖尾都在且为白色；自转只登记篮球/橄榄球；角度算术（0.25s = −180°）与非法兜底；
+⑥ 视图接线（每帧调用、写 `body`、不碰宿主、换事件归零）。
+
+改动的守卫：`zcds-mage-normal-attack-size`
+（68030 那条换成新弹体、走 `rebaked`；⑦ 的「尺寸节点名」白名单加 `body`）。
+
+八条一起跑 **63 绿**。
+
+### 68.6 回归：本批零新增红，但基线**漂了**（要认清是谁的账）
+
+`zcds-*` 全量 225 个文件跑出 **89 红**（上一轮基线是 103）：
+**变绿 22 条**、**新增 8 条**。两者都**不是本批改动**造成的，逐条确认过：
+
+- **变绿 22 条**：外部在 12:06 把 `ZCStatusResolutionSystem` 那族缺失的静态方法
+  （`applySelfShield` / `applyBannerBuff` / `ensureMoveSpeedStatus` / `ensureBannerStatus` …）
+  补全了 —— 就是 MEMORY 第 20 条记的那个「未完成的重构」，现在完成了。
+  连带 `tsc --noEmit` 从 10 条降到 **0 条**。
+- **新增 8 条 / 全是外部状态**：
+  - `pvpCard.cyclePerTierValue` 半成品 —— `remoteRef/pvpCard.json`（12:06）加了这一列，
+    `doc/…/json/client/pvpCard.json`（11-27）没跟着转 ⇒ parser 抛「必须是有限数字，收到 undefined」，
+    `zcds-model` / `zcds-hex-activation` / `zcds-ruins-income` 三个文件**加载即崩**（exitCode 1/7）。
+  - `pvpCard.prefabSize`：建筑卡 2001 金矿 / 2002 主城 被填成 `1`（应为空）——
+    `zcds-prefab-size` 的 T1/T3。
+  - prefab 被重新导出：`zcds-rank-board-wiring`（`Board.prefab` 的 `VirtualScrollView.itemPrefab` uuid 变了）、
+    `zcds-settlement`（`OwnList` 的 `itemPrefab` uuid 变了）。
+  - 源码被 CRLF 重写并改了写法：`zcds-npc-rarity-modifier`（`gradeProModifier: asGradeProModifier(...)` 那行）。
+
+🔴 结论：**判本批是否引入回归，只能看 `zcds-*` 里与本批相关的 8 个文件**（63 条全绿），
+别拿「89 vs 103」当成本批的功劳，也别把上面 8 条算进本批的账。
+
+
+## 69. 被动技能（破阵术这类）该注册在哪张表（2026-11-30 答疑）
+
+问题原文：「破阵术技能等被动技能需要注册在技能 pvp 技能表中吗，这样会方便配置?」
+
+### 69.1 先说结论
+
+**破阵术已经注册了，只是注册在 `pvpSkillPlan`，不在 `pvpSkill`。** 这两张表分工不同：
+
+| 表 | 一行代表什么 | 关键字段 |
+| :-- | :-- | :-- |
+| `pvpSkill` | **一次打出去的出手**（普攻 / 武将技 / 副轨技）的表现与数值 profile | `mode` / `projectileSpeed` / `areaRadius` / `trigger` / `effectPrefabPath` |
+| `pvpSkillPlan` | **卡牌的技能链**（含被动 / 事件被动 / 主动 CD / 参数袋） | `skillChainId` / `skillLevel` / `unlockHeroLevel` / `behaviorKey` / `skillParamJson` |
+
+破阵术在 `pvpSkillPlan` 里长这样（五张卡 × 三档 = 15 行，`behaviorKey = skill_params`）：
+
+```
+unitId 68033 | skillChainId 103302 | skillName 破阵术 | pvpSkillId 30713
+skillParamJson = { lanceEvery: 4, lancePierceCount: 3, lancePierceFalloff: 0.35,
+                   lanceDamageRate: 0.7, mix.damageRate.addRate: 0.13 }
+```
+
+`pvpSkillId` 指的是**这张卡的普攻行**（运动霸 30713、爆锤莲王 30241、大嘴花 30712、
+仙桃行者 30718、诅咒菇 30667）——这就是设计上的定性：**破阵术是「普攻行的变体」，
+不是一次独立出手**。
+
+### 69.2 为什么不建议塞进 `pvpSkill`
+
+1. **字段语义对不上**：`pvpSkill` 要求的 `mode` / `projectileSpeed` / `areaRadius` / `trigger`
+   对一条被动来说是空的或假的，为了填满它们得编数值。
+2. **节拍已经在普攻解析里**：`ZCAttackResolutionSystem.lanceProfileOf` 按**累计普攻次数**
+   取模 `lanceEvery` 决定「这一击换成投枪」。再注册一条独立行，就得再建一套计数，
+   两套节拍对不上时表现是「两个投枪交替出」或「谁的都不生效」。
+3. **`base` 是派生来的**：投枪 profile 是 `{ ...普攻 profile, mode: projectile, speed: lanceSpeed, … }`。
+   把 `pvpSkillId` 改指一条空壳行，`base` 立刻变成没有数值的 profile —— 要救就得在
+   `lanceProfileOf` 里做「数值取普攻行、表现取这一行」的双源合并，比现在复杂得多。
+
+### 69.3 真正不方便的只有「弹体美术路径」
+
+数值全在参数袋里可配（`lanceEvery` / `lancePierceCount` / `lancePierceFalloff` /
+`lanceDamageRate` / `lanceSpeed`），**唯一不在表里的是美术**：它走
+`ZCLanceFx.ZC_LANCE_EFFECT_PREFAB_BY_UNIT` 这张代码常数表（第 57 批起，5 张卡）。
+第 65 批给运动霸 / 爆锤莲王换橄榄球 / 榴莲时，改的就是这张表。
+
+原因是硬约束：`skillParamJson` 的**值域是 `number`**，塞不进路径字符串。
+
+**要让它可配，推荐给 `pvpCard` 加一列**（例如 `lanceEffectPrefabPath`）：
+
+| 方案 | 改动面 | 风险 |
+| :-- | :-- | :-- |
+| **A. `pvpCard` 加一列**（推荐） | 源表 + 转表 + `ZCPvpTableParser` + `lanceProfileOf` 读 `card.lanceEffectPrefabPath ?? 常数表`；资源计划同一处取值 | 低：pvpCard 每卡一行，已有大量 `unit*` 前缀的表现列（`unitSkillId` / `prefabSize`），字符串列转表天然支持 |
+| B. `pvpSkill` 加「虚拟行」 | 新行 + `pvpSkillPlan.pvpSkillId` 改指 + `lanceProfileOf` 双源合并 | 高：见 69.2 三条，且会让「破阵术是普攻变体」这个前提失效 |
+
+方案 A 不改任何既有数值，只把「代码里的 5 条映射」搬进表；常数表保留为缺省兜底，
+存量卡不填也不会变。
+
+### 69.4 一句话判据：什么时候该加 `pvpSkill` 行
+
+- **该加**：它是一次**独立出手** —— 有自己的 `mode`（投射物/近战/区域）、自己的速度/半径、
+  自己的触发（`every_seconds` / `every_n_attacks`），打完就结束。
+- **不该加**：它是**普攻的变体或被动** —— 靠累计普攻计数触发（破阵术、五雷轰顶、磁电冲击）、
+  或者只在事件上改数值（`event_passive`）。这类一律留在 `pvpSkillPlan`，
+  要加可配字段就往 `pvpCard` 或参数袋里补，别把它们变成空壳出手行。
+
+## 70. 挂身持续表现要跟随单位（2026-11-30 第 66 批，巨力坚果护盾）
+
+需求原文：「巨力坚果的护盾特效没有根据角色移动，停留在了原地」。
+
+### 70.1 判据：这条表现是「挂在他身上」还是「落在地上」
+
+| 形态 | 例子 | 该不该跟随 |
+| :-- | :-- | :-- |
+| 一圈护盾 / 状态光环 / 附着特效 | 刀盾兵_护盾、战神附体 | **要**：人走到哪，圈跟到哪 |
+| 一次性演出 | 命中爆炸、气浪、践踏环、伤害数字 | **不要**：原地播完就该消失，跟着跑像一团烟 |
+
+触发方式：事件里写 `followSourceUnit: true`（`ZCGCombatEvent`，纯表现可选字段，缺省逐字不变）。
+
+### 70.2 为什么不是「把节点挂到单位节点下」
+
+出生光柱就是挂在单位节点下的（`ZCEffectPool.playSpawnFx` → `setParent(host)`），但那套还配套了
+`detachSpawnFxOf(host)`：单位被回收时得主动把光柱摘下来，否则「人没了原地还立着光柱」。
+
+护盾走的是通用特效管道（`renderEffectSystem` + 特效池），节点父级是 `mapLayer`。
+挂到单位节点下会连带引入 detach 维护、层序规则（`zcCombatEffectSiblingIndex`）也要重算。
+所以改成**每帧覆盖位置**：节点不动父级，只在 `view.render` 之后把它的世界坐标改成单位的世界坐标。
+
+### 70.3 三个实现口径
+
+1. **必须在 `view.render` 之后写**：`ZCCombatEffectView.render` 每帧会用事件里的固定坐标
+   `setPosition` 一次，写在它前面等于没写（用例 ④ 用源码顺序守卫钉住）。
+2. **用世界坐标中转**：单位挂在 `CharacterLayer`、特效挂在 `mapLayer`，两层各有自己的
+   缩放/偏移，直接抄局部坐标会错位。
+3. **位置取单位节点，不取快照坐标**：节点上已经含了逐帧插值（`ZCUnitRenderInterpolator`），
+   跟得上传送门飞行与卡顿；用快照 `freeX/freeY` 会在插值帧之间滞后一截，看着像拖尾。
+
+### 70.4 跟的是「被挂上的人」
+
+`event.sourceUnitId` 是**被上盾的单位**，不是施法者：
+
+- 巨力坚果 68002「巨力护盾」—— 施法者自己，两者相同，看不出区别；
+- 波利奥 68006「吃口菠萝」—— 给 `selfCastAllyRadius` 内的**每个队友**各挂一圈，此时
+  `sourceUnitId` 是队友。改成「跟施法者」，这批盾会整片飞到施法者身上。
+
+### 70.5 判据
+
+`tests/zcds-guard-follow-batch66.test.ts` **5 绿**：事件带标记且判定字段不变 /
+巨力坚果链路 / 波利奥链路（跟队友）/ 视图接线（在 `render` 之后、世界坐标、不换父级）/ 字段可选。
+护盾三条老守卫 36 绿；`zcds-*` 全量 89 红与本轮基线逐条相同。
+
+## 71. 巡逻野怪宝箱：胜利结算 = 回主页播一次开箱 + 一条读条（2026-11-30 第 67 批）
+
+需求原文：「巡逻野怪的宝箱奖励胜利结算动画，回到主页播放一次、动画和固定格奖励一致的打开动画
+（奖励动画类型和数量档位以及形式固定格奖励数量一致）；额外增加一个进度条读条（样式使用战斗掉落
+宝箱的绿色进度）。进度条的 100% 值 = 奖励内容里 pro 权重 10000 的实际数量池（itemboxpro 里数量
+最大的项目数）+ 奖励内容里 pro 权重 5000 的实际数量池。比例值 < 100 显示「不错」（绿色进度），
+≥ 100「大奖」（黄色进度），> 500「超级大奖」（红色进度）」。
+
+### 71.1 三条口径（逐条问过用户）
+
+| 问题 | 定案 |
+| :-- | :-- |
+| 「这一局实际掉了多少」从哪来 | **读战斗结果回包**（`CmdBattleResultBroMsg` 的 `goods`），不猜配置池 |
+| 分母要不要乘「箱子道具条数」 | **要**：`itemBoxPro` 里该 `boxResId` 有几行就乘几 |
+| 第二档权重按 5000 还是 3000 | **按「第二档」算**：`chapter_01` 是 5000，`chapter_02~07` 是 **3000**，写死 5000 会让后六章分母只剩保底档 |
+
+公式（`model/TerritoryMonsterBoxSettle.ts`，零 `cc`、可单测）：
+
+```
+100% 值 = 保底档最肥那条(number × 该箱道具条数) + 第二档最肥那条(同口径)
+实际值  = Σ 这一局每条(amount × 该箱道具条数)
+比例    = round(实际值 ÷ 100% 值 × 100)      // 原样可 > 100
+```
+
+- 分母只算**两档**：整池一加，比例恒 > 100%，三档全废；只算这两档时「只吃到保底」恒为 **50%**
+  —— 正好是参考图那一格（140 条 `monsterBox` 行全部一样）。
+- 实测全档全中 190%~627%，135/140 行 ≤ 500 ⇒ 三档都用得上。
+- `chapter_01` 一级：分母 `100×4 + 100×4 = 800`，只吃保底 400/800 = **50%**，全中 3254/800 = **407%**。
+
+### 71.2 为什么必须落盘
+
+`TerritoryBattleRecord` 原来只存胜负/时间；`CmdBattleResultRspMsg.tl_cmd_goods` 全工程无人读。
+唯一看得到物品的时刻是 `BattleResultService` 等到的 `CmdBattleResultBroMsg`，而「回主页播开箱」
+发生在**下一个场景** ⇒ 回包不会重放，必须跟着结算写进存档：
+
+```
+CmdBattleResultBroMsg.goods
+  → ZCBattleSettlementController（PVE_RESULT 带 goods）
+  → ZCBattleController.onPveResult
+  → IZCBattlePveResolver.resolvePveResult(..., goods)
+  → TerritorySaveStore.resolveBattle(..., victory, goods)   // goods 只写胜利那次
+  → TerritoryChapterSave.battle.goods
+```
+
+`resolveBattle` 用 `readBattleGoods` 归一化：`resId<=0 / number<=0` 丢行，**同 resId 合并**
+（协议允许同一资源分多行，不合并会让读条把折算条数算两遍）。空数组**不落键**（老存档 deepEqual 不变）。
+
+### 71.3 链路：Model 一条 `rewards` 输出，页面走同一套开箱
+
+`TerritoryModel.applyStoredBattleResult` 在胜利分支里（`clearBattle` **之前**）调
+`presentPatrolBoxSettle(battle)`：
+
+1. 只认 `site.type === 'patrolChest'`（普通关卡打赢没有宝箱可开）；
+2. 奖励池按 `battle.levelId` **反查**等级行（`gradeByLevelIdOf`，一个组里不同等级可能指向不同关卡），
+   查不到退回 `lowestGradeOf`；
+3. `territoryMonsterBoxSettleReadoutOf(rewards, pool, countOf)` 算读条；
+4. `showRewards(rewards, cellId, { monsterBoxSettle: readout })`。
+
+页面侧 `presentRewards` 的 `chest` 分支把 `presentation.monsterBoxSettle` 透传给
+`presentChestRewards` → `runChestOpening` → `mapView.playChestOpen(..., readout)`。
+**动画就是固定格宝箱那一条**（`chest_seq_*` 三档 + 镜头 + 光柱 + 飞图标），档位由
+`territoryChestTierOfRewards` 按这一局的实际奖励判 ⇒ 天然满足「类型和数量档位与固定格一致」。
+
+三条边界：
+
+- 池子缺失 / 找不到等级行 ⇒ `readout = null` ⇒ **只播开箱、不建条**（绝不能让缺失变成 0% 的红条）；
+- 回包没带物品（老协议）⇒ 不发 `rewards`（没东西可演），胜负照旧落档；
+- 天然只播一次：调用点在 `clearBattle` 之前，存档清掉后不会再进来。
+
+### 71.4 读条怎么画（`TerritoryChestView`）
+
+| 项 | 值 | 理由 |
+| :-- | :-- | :-- |
+| 底槽 | `image/main/chest/chest_time_bg`（133×16） | 与**战斗掉落宝箱**那条进度条同一张底（`TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART`，页面 `setSettleBarArt` 注入） |
+| 填充 | 129×12 圆角药丸（内缩 2） | 底槽里那圈描边是给填充留的 |
+| 整组缩放 | `SETTLE_BAR_SCALE = 1.22`（≈162 宽） | 原生 133 挂在小箱子（可见 84）底下窄一圈 |
+| 位置 | 箱口下 `SETTLE_BAR_OFFSET_Y = -58` | 箱子可见高 67 ⇒ 底沿约 -34，留 24px 缝 |
+| 绿色 | `[148, 240, 76]` | **实测 `chest_time_fill.png` 中心像素**，不是目测的青绿（`[86,214,197]` 是错的） |
+| 黄 / 红 | `[255,199,61]` / `[255,92,84]` | 同明度邻近色，三档一眼分高低 |
+| 读条时长 | `readSeconds = 1.1` | 与「箱子开盖」那一拍同量级 |
+
+两个易错点：
+
+1. **必须反向缩放**：整组挂在 `stage` 里跟着宝箱走（挂根节点会留在原地），而 `stage` 被镜头
+   放大 k 倍 ⇒ 每帧 `scale = 1.22 / stage.scale.x`，否则弱档/强档字号差一倍。
+2. **百分比数字的锚点是 (0, .5)**：`Label` 的文本框以锚点为轴铺开，用居中锚 + `LEFT` 对齐时
+   「50%」会从条心开始写、一半压在填充上。
+3. **回图那一拍要重试**：刚回主页时云还在散，`playChestOpen` 可能拿不到格心 ⇒
+   重试 6×150ms（`CHEST_SETTLE_PLAY_ATTEMPTS` / `CHEST_SETTLE_PLAY_RETRY_MS`），
+   用尽仍失败就交棒发奖（表现失败不能吞奖励）。点开宝箱那一路不需要重试。
+
+### 71.5 判据
+
+- `tests/territory-monster-box-settle.test.ts` **19 绿**：条数按行数/脏行、分母只算两档且乘条数、
+  3000 也认、整池是错口径、只吃保底恒 50%、全中 407%、档位边界 99/100/500/501、读条 50/100/600%。
+- `tests/territory-patrol-box-settle.test.ts` **7 绿**：链路（`rewards` 恰好一次 / 落点 / 50% /
+  100% 大奖 / ×4 件 / 池子缺失给 null 但照发 / 关卡格不播 / 回包无物品不播 / `gradeByLevelIdOf`）。
+- 老守卫同步：`territory-chest-open` E1/E2（`presentChestRewards` 第 4 参、`playChestOpen` 第 5/6 参）、
+  E3（档位判定已移到银币支路之前 ⇒ 右边界改用 `if (!tier) {`）。
+
+## 72. 被前置卡住的地块：点击 = 锁摇一摇 + 只跳那一只前置宝箱（2026-11-30 第 68 批）
+
+需求原文：「前置地块未解锁，点击地块无动画反馈（现在会变色，还会逐个跳动）
+1. 只有对应的前置宝箱会跳动 2. 锁 icon 播放放大缩小的摇晃动画」。
+
+用户举的三个毛病都在同一处：`onStationClick` 无脑走「按压 + 绿色光圈」+ `playChestHint`
+按"所有未领取的前置宝箱"各跳一次。锁住的格要的是**「你打不开，去看这颗锁 / 去开那只箱」**，
+不是「按下去了、好像响应了」。
+
+### 72.1 三条口径（逐条对应用户原话）
+
+| 用户原话 | 定案 | 落在哪 |
+| :-- | :-- | :-- |
+| 「现在会变色」 | 锁住的格**不给** `playTapFeedback`（按压缩放 + 绿色光圈） | `TerritoryMapView.onStationClick` 的二分 |
+| 「还会逐个跳动」 | 全图**只留一只**：目标由 `territoryPrerequisiteChestCell` 单点返回 | `model/TerritoryChestHint` 的挑选口径 |
+| 「锁 icon 放大缩小的摇晃」 | 来回摆 `1 → 1.18 → 0.82 → …→ 1`，不是一次性放大 | `model/TerritoryLockShake` |
+
+判据只有一条：**`playLockShake(cellId)` 是否真的起摇**。起摇 ⇒ 这一格确实被前置卡住 ⇒
+摇锁 + 跳宝箱；没起摇（美术缺锁 / 正解锁中）⇒ 走老那套按压，别让玩家"点了没反应"。
+
+```ts
+if (this.playLockShake(site.cellId)) {
+    this.playChestHint(site.cellId);      // 内部按前置单点定位，全图只有一格在跳
+} else {
+    this.playTapFeedback(site.cellId);
+    this.playChestHint(site.cellId);
+}
+```
+
+### 72.2 为什么不能复用已有的两条锁曲线
+
+同一颗 `hexLocks` 节点身上本来就有两条写 `scale` 的曲线，语义各不同：
+
+| 曲线 | 什么时候播 | 形态 | 拿它当点击反馈会怎样 |
+| :-- | :-- | :-- | :-- |
+| `lockPops` | 过场放开、锁**刚长出来** | `0.55 → 1.12 → 1` | 读成「这格刚变成可解锁」 |
+| `unlockTransitions` | 前置满足、锁**正在消失** | `1 → 1.2 → 0` | 读成「这格正在解锁」—— 恰恰是最不能给错的信号 |
+| **`lockShakes`（本条）** | 玩家**点了它**、前置没满足 | `1 → 1.18 → 0.82 → …` | —— |
+
+三者的让位规则：
+
+- `playLockShake` 起播时 `lockPops.delete(lockCell)`（两条写同一颗节点，先来的让位）；
+- `unlockTransitions.has(lockCell)` ⇒ **直接返回 `false`**（它已经在解了，摇是错信号）；
+- `applyHexLock` 开头调 `stopLockShake(cellId)`，且自愈条件从「没在 `lockPops`」补成
+  「没在 `lockPops` **也没在** `lockShakes`」—— 否则每秒一次的 `applyHexLock` 会边摇边把缩放掰回 1。
+
+### 72.3 为什么不能用 tween
+
+锁节点是 `hexLocks` **池化复用**的：`applyHexLock` 每秒对每格走一遍，发现"没在播"就把
+`scale` 掰回 1。tween 会在被掰回之后继续跑（两套写同一颗节点、互相打架），只能每帧采样：
+
+```
+scale(t) = 1 + A · (1 − t/T) · sin(2π · HOPS · t/T)      t ∈ [0, T)
+```
+
+- `T = 0.55s` / `HOPS = 3` / `A = 0.18`（峰值 1.18、谷值 0.82）。`HOPS` 必须是**整数**，
+  半次会让末帧停在峰值一侧。
+- 包络 `1 − t/T` 让幅度线性收敛，**末帧正好落回 1**。没有 tween 收尾 ⇒ 曲线自己必须在终点
+  落在 1 上，否则那颗锁会永远大一圈或小一圈，池化复用后下一把锁以错尺寸长出来。
+- 非法入参（`NaN` / 负 / 超时）返回 1：调用方是直接写节点缩放，`NaN` 会把整颗锁弄没。
+- 连点同一颗锁 = **重新摇**（`lockShakes.set(cellId, 0)`），不是排队摇 N 次 —— 与宝箱跳动同口径。
+
+### 72.4 「对应的那只」怎么定位（两处都要点到承载格）
+
+1. **锁**：`lockShownCellFor(cellId)` 三级兜底 —— ① 这一格自己的锁 ② 同站点 `cellId`
+   ③ `footprint` 里任一格。一关是一片 5~10 格时锁只画在承载格上，玩家点的往往是兄弟格。
+2. **宝箱**：`territoryPrerequisiteChestCell` 改成**两层挑选**：
+   - 先收「**已激活未领取**」的那只（玩家现在就能点开它，它才是"对应的"）；
+   - 一只都没有才退回「任一未领取的前置宝箱」（还没解锁 / 要花银币，仍然指它 ——
+     点锁住的格时最该知道的就是"先去开那个"）。
+   - 池内定胜负：`unlockId` 最大，同号取 `cellId` 最小（与解锁顺序一致，兄弟格稳定）。
+
+> 旧口径是把两种混在一个池里、按顺序取最后一个 ⇒ 前置有两只未领取宝箱时，先跳 A 再跳 B，
+> 就是用户说的「逐个跳动」。
+
+### 72.5 判据
+
+- `tests/territory-lock-shake.test.ts` **9 绿**：
+  A1 首帧 1 / 峰值 >1.1 / 谷值 <0.95 / **末帧正好 1** / 谷值不压到 −18%；
+  A2 上穿次数 ≈ `HOPS`、相邻帧差 <0.05（不抖成噪声）；A3 脏值返回 1、`active` 边界、时长 0.3~1s；
+  B1 只挑已激活未领取那只 / B2 全未激活退回最大解锁序号 / B3 无宝箱、已领取 ⇒ `null`；
+  C1 点击路径源码守卫（锁摇优先、不再 `playTapFeedback`）；C2 每帧推进 + 三曲线让位；
+  C3 `stopLockShake` 复位 + `applyHexLock` 调它 + `lockShakes.clear()`。
+- `tests/territory-chest-hint.test.ts` **27 绿**（挑选口径改动后仍在）。
+- 待实机确认：`0.55s / 3 次来回 / ±18%` 的体感；锁美术整支缺失时 `lockShownCellFor` 返回
+  `null` ⇒ 回退到老那套按压（这是有意的降级，不是漏改）。
+
+## 73. 奖励卡数量「+N」用绿色：一格两段 Label（2026-11-30 第 69 批）
+
+需求原文：「`TerritoryMonsterBoxPanel` 中 `RewardSection` 的加号和后面的数字使用绿色」——
+也就是 `200+100` 里的 `+100`（底数 `200` 保持白字）。
+
+### 73.1 为什么不用 RichText
+
+项目里「数字按增益/普通两色」的既有做法是 RichText（`CardSkillDescMarkup` + `CardSkillTierView`），
+但这里不行：`RewardItem.prefab` 的 `Num` 是**白字 + 2px 深描边**（`_enableOutline`），
+而 RichText **没有描边** —— 米黄卡底上的白字一旦丢了深边，整串就糊在底色里。换组件类型还会牵动
+7 个内嵌该 prefab 的实例（`ZCSettlement` ×2 / `Hang` / `ShowReward` / `ChestDetailRewardItem` /
+`LevelInfoPanel` / `BigMapPlayerLevelPanel`），不划算。
+
+所以做**两段 Label**：`Num` 仍是那颗白字带描边的 Label，再懒建一颗只放增量的绿色 Label，
+字体 / 字号 / 行高 / 描边全部抄 `Num`，只有颜色与对齐不同。
+
+### 73.2 几何：纯函数在 `common/RewardItemAmountLayout`
+
+`rewardAmountPairLayout(baseWidth, suffixWidth, baseX, anchorX = 0.5)` → `{ groupWidth, numX, suffixX }`
+
+1. `Num` 的框撑到 `baseWidth + suffixWidth`，改**左对齐**；
+2. 框挪到让**组心 = 单段时那段文字的中心**（`baseX + (0.5 − anchorX) × baseWidth`）——
+   锚点不一定是 0.5，所以不能只靠「节点不动」；
+3. 左对齐的底数正好占左半边，增量（左锚点）贴 `left + baseWidth` 处。
+
+两条副作用都是想要的：
+
+- **组宽落回 `Num` 节点** ⇒ 面板扫奖励数字的**闪光带**（`prepareShineNode` 读
+  `view.num` 的 `UITransform.width`）扫的是整串 `200+100`，不是只扫前半截；
+- 两段各自量宽 + 显式摆位 ⇒ 换位数（`9+3` / `1200+350`）都不用改常数。
+
+**量宽必须 `updateRenderData(true)`**：`Overflow.NONE` 的实测宽度是**延迟**写回的，不逼一下读到的是上一次的宽度
+（`TerritoryResourceGainView` / `StoreGoodsCard` 里同一条注释）。量不出来（`0` / `NaN`，字体当帧还没排完）
+⇒ 纯函数返回 `null`，调用方退回**整段白字**：宁可这一帧不绿，也不能把 `+100` 摆到别的数字身上。
+
+### 73.3 数据口径
+
+| 层 | 做什么 |
+| :-- | :-- |
+| `model/TerritoryMonsterBoxDetail.monsterBoxRewardAmounts` | `{ base: '200', add: '+100' }`；增量 ≤ 0 ⇒ `add` 是**空串**（整段不画），不是 `+0` |
+| `monsterBoxRewardText` | 仍是两段拼接（老守卫钉的就是它），两条口径不许各算各的 |
+| `presentation/TerritoryDetailCoordinator.monsterBoxContentOf` | `amountText: base` / `amountSuffix: add \|\| undefined` |
+| `common/RewardItemView` | **只有传了 `amountSuffix` 才建那颗 Label**；没传 ⇒ 老行为逐字不变（其余 7 个宿主零影响） |
+
+### 73.4 颜色
+
+`(24, 115, 30)`：与卡牌页 `GainLabel`、`DEFAULT_SKILL_DESC_COLORS.boost`（`#18731E`）同源的增益绿，
+在米黄卡底（≈`229,217,202`）上对比足够；单格可用 `amountSuffixColor` 覆盖。
+
+### 73.5 判据
+
+- `tests/reward-item-amount-layout.test.ts` **5 绿**：组心 = 单段文字中心（换位数 / 换锚点）、
+  增量紧贴底数右沿、锚点 0.5 时节点不动、组宽 = 两段相加、宽度非法 ⇒ `null`。
+- `tests/territory-monster-box-detail.test.ts` **21 绿**（新增「拆两段」一条：增量 0 / 负数 ⇒ 空串，
+  且两段拼接必须与 `monsterBoxRewardText` 逐字相同）。
+- `tests/reward-item.test.ts` / `chest-detail-panel` / `showreward` / `iteminfo` / `sprite-frame-null`
+  **96 绿**（复用奖励格的宿主全都没被影响）。
+
+> ⚠️ **别在模块作用域 `new Color(...)`**：`RewardItemView` 会被 node 侧用例用 `cc` 桩加载，
+> 桩里没有 `Color` 构造器 ⇒ 13 条用例一起炸在 import 上（`cc_1.Color is not a constructor`）。
+> 默认色改成懒建（`amountSuffixColor()`）。
+
+## 74. 召唤鹿的火船叠层 + 运动霸光束「先转身再发射」（2026-11-30 第 70 批）
+
+需求原文：
+
+> 「魔术师的召唤鹿在冲刺阶段还是没有叠加到火法师火船特效」
+> 「1.火船特效要匹配鹿的大小，并且层级在鹿的上方」
+> 「2.运动霸的能量光束要从面朝向发出，敌人在后方时（另一个水平面，运动霸的朝向需要翻转再发射）」
+
+### 74.1 先认清「没叠上」是谁的账：外部进程在 15:03 整份回退过
+
+查这一批时发现**同一个文件里三个旧结论一起消失**，而且全都在 `11-30 15:03` 那一批：
+
+| 丢的东西 | 归属 | 症状 | 逮住它的用例 |
+| :-- | :-- | :-- | :-- |
+| `applyOverlayFx` 里的 `animation.play` | 第 62 批 §65.4 | 火船亮一下就停在第 5 帧，读起来像「没叠上」 | `zcds-batch62-freeze-deer` ⑥ |
+| `aimAt*` 的视图接线（屏幕空间 atan2 + 截长） | 第 63 批 §66.3 / §66.4 | 光束又横在地上了 | `zcds-batch63-boxer-beam` ④ |
+| `baseX / baseY` 两个局部量 | 第 63 批 | `zcds-combat-effect-placement` ⑦ 红 | 同上 |
+| `ZCLanceFx` 的 `'68027'` / `'68033'` 两条 | 第 65 批 §68 | 破阵术弹体退回通用箭矢 | `zcds-bullet-spin-batch65` ① |
+| `blinkTravelRatio` 的读取 | 第 62 批 §65.5 | 移形换影又「走满 141」而不是 84.6 | `zcds-magician-skills` ④ |
+
+**判断方法**：看 `ls -l` 的 mtime 是不是整批同一个时间戳（`15:03`），再用「新批次的用例整条红」
+反查 —— 这一族红**不是新增的账，是被抹掉的账**。教训与第 1 条老规矩一致：改前必 Read 磁盘最新版。
+
+> **同一次覆盖还抹掉了「冰山陨落 27 帧换帧」**（视图里 `zcIceSlamFrame` 的调用、
+> `ZCVisualResourcePlan` 对 `zcIceSlamPathsForUnit` 的收集、`ZCSelfAuraFx` 的两条常量出口），
+> 以及视图里那个**三选一朝向**（`angleDegrees` → 瞄准点 → 0）的形状 —— 一并在 §74.6 补回了。
+> 冰山那三处 **模型侧没坏**（`iceSlamHoldSeconds` / `zcIceSlamTotalSeconds` 都在）⇒ 不报错、只是不画。
+
+### 74.2 火船要跟小鹿一个大小：量法比「看着调」重要
+
+改前 `fx_火船` 是 `_lscale 1.2`，而宿主整体倍率是 `100/685`（§18 那条「画布高 685 → 100px」），
+于是**可见内容**只有 **35.4 × 19.3 屏上 px** —— 小鹿却是 95.9 × 100。差 2.7 倍，
+读起来就是「脚边一小撮火苗」，很容易被当成「没叠上」。
+
+量法（三个数都别猜）：
+
+```
+画布        396 × 126        （火法师武将_火船_attack_0*.png，prefab 的 _contentSize 同值）
+可见包围盒  x 81..283        （alpha > 8，`tests/helpers/png-alpha.ts` 量；可见宽 202 raw px）
+宿主倍率    100 / 685        （`ZC_EFFECT_SPECS[deerGuard].nodeScale`）
+⇒ 屏上可见宽 = 202 × FIRE_SCALE × 0.145985
+```
+
+用户口径「匹配鹿的大小」按**可见宽度**对齐（小鹿 `657 × 0.145985 = 95.9`）：
+
+```
+FIRE_SCALE = 95.9 / 202 / 0.145985 = 3.25   （1.2 → 3.25，可见宽 35.4 → 95.8）
+```
+
+- 🔴 **改两处**：`tools/build_deer_guard_fx.py` 的 `FIRE_SCALE` + prefab 里 `fx_火船._lscale`。
+  只改 prefab ⇒ 下次重跑脚本就回退；只改脚本 ⇒ 当前 prefab 不变（这批不重跑，见下条）。
+- 🔴 **本批没有重跑脚本**：`build_deer_guard_fx.py` 的 `file_id()` 与 prefab `.meta` 都是
+  `uuid4()`，重跑会把每个 `CompPrefabInfo` 的 fileId 与 prefab uuid 全换一遍（diff 炸开、SVN 噪声）。
+  历史上「重跑重写整目录」只对**确定性生成器**（`build_card_bullet_fx.py`，见 §67）成立。
+- 摆位 **不动**：`_lpos (88.6, 153.6)` 已经把内容中心对在小鹿视觉中心上（本地 +92.2，差 0.5px）。
+  火船放大后落在小鹿 `y ∈ [-5, 48]`（小鹿本体 0~99）——「踏火而行」，且盖住下半身。
+
+### 74.3 层级「在鹿的上方」= `_children` 顺序，不是 z
+
+Cocos UI 同层兄弟按 `_children` 下标绘制。`鹿神守护.prefab` 的根是 `['spine', 'fx_火船']`，
+所以火船本来就画在小鹿之上 —— 用户看不到它，是 74.2 的尺寸 + 74.1 的「不起播」叠在一起的结果，
+不是层级反了。`zcds-magician-skills` ④ 与 `zcds-batch67` ② 各钉一次这个顺序，别再改。
+
+### 74.4 光束「从面朝向发出」：模型写 `facingRadians`，视图只管画
+
+改前 `castFanSkill` **一条朝向都不写**：`facingRadians` 只在走路 / 普攻索敌
+（`ZCTargetingSystem.face`）时更新，而副轨是**独立释放通道**、不推进主攻击轨节拍
+⇒ 敌人绕到背后时，姿势可能已经过期几个身位，光束从**后脑勺**长出来。
+
+```ts
+if (beamSpec) {
+    const raw = Math.atan2(target.y - origin.y, target.x - origin.x);
+    unit.facingRadians = Math.round(raw / (Math.PI / 4)) * (Math.PI / 4);
+}
+```
+
+四个口径：
+
+1. **只在光束车道里转身**（外面那圈 `if (beamSpec)`）：另外三条副轨（30832 / 30850 / 30856）
+   连 `facingRadians` 都不许动 —— 与 §66 的「零外溢」同一条。
+2. **8 方向吸附**：与 `ZCTargetingSystem.face` 同一套算式（那边是实例方法，借不过来，只能照抄）。
+   4 个斜档就是「另一个水平面」那些朝向 —— 不吸附的话美术站在斜档上会左右抽。
+3. **写在 `combatEvents.push` 之前**：事件与渲染同帧，写在后面这一帧就白写了。
+4. 时序上安全：`ZCSkillTriggerSystem.tick` 排在 `updateUnits`（走路 / `face`）**之后**，
+   本帧写进去的朝向不会被当帧的移动覆盖。
+
+⚠️ 与 `aimAt*` 分工别混：
+
+| 谁 | 管什么 |
+| :-- | :-- |
+| `unit.facingRadians` | **人**转不转身（视图 `visualBaseScale.x * facing`） |
+| `event.aimAtX/Y` | **光**朝哪射（视图按屏幕空间 atan2 现算，见 §66.3） |
+
+两者必须同时存在：只转身不瞄准 ⇒ 光歪；只瞄准不转身 ⇒ 光从后脑勺出来。
+
+### 74.5 本批对拍
+
+- 新增 `tests/zcds-batch67-deer-boat-boxer-turn.test.ts` **6 绿**：
+  ① 火船可见宽 95.8 vs 小鹿 95.9（用 `readPngAlphaBox` 从 PNG 量，±3%）+ 生成器常量同步；
+  ② `['spine', 'fx_火船']` 顺序 + 出厂 `_active = false`；
+  ③ 背后偷袭 → `-135°`（cos < -0.5）、正前方 → `+45°` 不翻、另三条副轨 `facingRadians` 恒 0、
+  转身代码在 `push` 之前且包在 `if (beamSpec)` 里。
+- 补回的旧守卫：`zcds-batch62-freeze-deer` ⑥、`zcds-batch63-boxer-beam` ④、
+  `zcds-combat-effect-placement` ⑦、`zcds-bullet-spin-batch65` ①、`zcds-magician-skills` ④。
+- `tsc --noEmit` 0 条。
+
+### 74.6 一并补回冰山陨落：三处接线 + 两条常量出口
+
+用户口径「一并补回」，所以这一节把 §74.1 里剩下的那几笔一起结了。
+
+| # | 位置 | 缺什么 | 症状 |
+| :-- | :-- | :-- | :-- |
+| 1 | `ZCVisualResourcePlan.buildZCVisualResourcePlan` | `paths.push(...zcIceSlamPathsForUnit(unit.unitId))` | 冰山 prefab 不进本局清单 ⇒ `initialize` 拿到 `null` ⇒ **整根冰山都不存在** |
+| 2 | `ZCCombatEffectView.render` | `zcIceSlamFrame(...)` + `sprite.enabled / spriteFrame` | prefab 挂上了，但永远停在那格占位首帧 |
+| 3 | `ZCSelfAuraFx` | `ZC_SELF_AURA_BEHAVIOR_KEY` / `ZC_SELF_AURA_EFFECT_PREFAB_PATH` 两条 export | `tsx` 不做类型检查 ⇒ 常量是 `undefined` ⇒ `behaviorKey !== selfAura` 恒真 ⇒ `zcSelfAuraLandingPath` 一律返回 `null`（`zcds-ice-mage-bullet-batch51` ② / `zcds-dawtianlu-flame-aura` / `zcds-maladi-guo` 三处一起红） |
+| 4 | 同上（view） | 朝向的**三选一形状** | `zcds-magdi-mushroom` 的「代码接线」守卫要 `const aimDegrees = event.angleDegrees !== undefined`，写成「先写 angleDegrees、再被 aim 覆盖」不符合 |
+
+第 4 条顺手把语义也理顺了：`angleDegrees`（模型给的世界角，磁电冲击 / 自身光环矩形这条）
+→ `aimAt*`（屏幕空间现算，光束这条）→ `0`（美术朝哪边就朝哪边，存量逐帧不变），
+三条互斥、只算一次，比「先写一个再覆盖」少一次无用写入。
+
+```ts
+const hasAim = event.aimAtX !== undefined && event.aimAtY !== undefined;
+const aimDegrees = event.angleDegrees !== undefined
+    ? event.angleDegrees
+    : (hasAim
+        ? Math.atan2(mapToViewY(event.aimAtY as number - event.fromY),
+            mapToViewX(event.aimAtX as number - event.fromX)) * 180 / Math.PI
+        : 0);
+this.node.setRotationFromEuler(0, 0, aimDegrees);
+```
+
+冰山的换帧本体（第 2 条）：
+
+```ts
+if (event.iceSlamHoldSeconds !== undefined) {
+    const frames = zcIceSlamFrames();
+    const hold = event.iceSlamHoldSeconds;
+    const step = zcIceSlamFrame(frames.length, now - event.startedAt, hold);
+    const sprite = this.visualNode ? this.visualNode.getComponent(Sprite) : null;
+    if (sprite) { sprite.spriteFrame = zcIceSlamFrameAt(step.index); sprite.enabled = step.visible; }
+}
+```
+
+四条口径：
+
+1. **写在 prefab 自己那颗 Sprite 上**，不是宿主那颗占位 sprite（后者每帧 `render` 第一行就被
+   `spriteFrame = null; enabled = false`）。prefab 的 `_contentSize` 是素材原始 **1665×1623**、
+   `_lscale = 212/1665`，所以换帧不用再算缩放。
+2. **按事件已活秒数求帧**，不用节点寿命：池化复用下节点比事件活得久，用节点时钟会让第二发冰山
+   接上一发的相位（与 `growFactorOf` / 抖动 / 自转同一条理由）。
+3. **帧没到货就静默不画**：`zcIceSlamFrames()` 空 ⇒ `frames.length = 0` ⇒ `step.visible` 恒
+   `false` ⇒ `sprite.enabled = false`。绝不退回 prefab 里那格占位首帧 —— 一张不动的冰山
+   比没有更让人以为技能卡住了。
+4. **整段寿命由模型给**（`zcIceSlamTotalSeconds = 前段 13/20 + hold + 尾段 14/20`），视图只负责
+   「这一秒该第几张」；少一秒尾段就被提前摘掉。
+
+**判据**：`tests/zcds-batch62-freeze-deer.test.ts` **10/10**（④ 同时钉住资源计划、`zcIceSlamFrame`
+调用、`sprite.enabled = step.visible` 三样）；`zcds-ice-mage-bullet-batch51` /
+`zcds-dawtianlu-flame-aura` / `zcds-magdi-mushroom` 复绿。
+
+## 75. 菌盾冲锋：冷却到点还要「有敌人进普攻射程」才冲（2026-11-30 第 71 批）
+
+用户原话：「菇八戒的 菌盾冲锋在无目标的时释放了，这个技能冷却结束也要等待敌人进入攻击距离才触发」。
+
+### 75.1 病灶：`applyChargeShield` 只判冷却，不判射程
+
+`ZCSkillTriggerSystem.tick` 给每条主动车道都留了闸门（`getRelease` / `getSkillGate`），
+但 `charge_shield`（101204 菌盾冲锋）这一条**从来没读过**：`applyChargeShield` 里只有
+`now < readyAt` 一道判断，到点就 `dashHeadingTowardTarget` —— 没有锁定目标时它退回
+「朝面朝方向」，于是空场上也会原地冲一格、白放一发、还把 CD 推满 12 秒。
+
+### 75.2 改法：接 `getRelease`，闸门放在「不消费冷却」的那一侧
+
+```ts
+//  调用点（tick 里）
+this.applyChargeShield(state, unit, params, now, context, getRelease);
+//  函数体：now < readyAt 之后、写 chargeReadyAt 之前
+if (!gate()) return;
+```
+
+口径说明：
+
+- **不用 `getSkillGate`**：那一个走 `selectSkillTarget(unit, gateRadius, mode)`，半径由各车道
+  自己的参数键给；`charge_shield` 没有 `dashSearchRadius` 这类键，凭空造一个半径就是第二套判据。
+  取与普攻同源的 `inAttackRange`（`ZCUnitTargeting.hasTargetInAttackRange`）——含
+  `attackRangePct` 与 `combatDistanceScale`，菇八戒 `unitAttackRange = 45` 表值 ≈ 1 格，正好
+  等于它那一格冲锋的距离。
+- **闸门必须放在 `now < readyAt` 之后**：冷却没到就直接返回，不会因为「场上有敌人」而提前冲。
+- **🔴 拦住不等于消费冷却**：`chargeReadyAt` 只在真正冲出去之后才重写。敌人走进射程的**下一拍**
+  就冲，不会白等一个新 12 秒 —— 这是本条与 `legacy_dash`（102303，靠 `dashSearchRadius` 判
+  「半径内没人就不消费 CD」）一致的语义。
+- `legacy_dash`（冲锋 102303 / 尖刺冲锋 102703）**不动**：它本来就用自己的搜索半径判，
+  这次只修 `charge_shield`。
+
+### 75.3 首次挂 CD 不变
+
+`readyAt === undefined` 时仍然只挂一次 `now + cooldown`（开局倒计时 12 秒），不需要敌人先到位 ——
+否则「第一次见敌人才开始读秒」会让这条技能在整局里的总出手次数变少一个量级。
+
+### 75.4 配表 / 设计案不用改
+
+三档 `desc` 写的是「冷却 12 秒：向目标方向冲撞 1 格…」，本来就没承诺「冷却到点立刻冲」；
+改完之后反而与「向目标方向」对上（没目标就不冲）。`skillParamJson` 六个键一个没动。
+
+### 75.5 判据
+
+`tests/zcds-charge-dash-batch15.test.ts` 新增第 ⑨ 条：
+
+| 断言 | 钉的是什么 |
+| :-- | :-- |
+| 空场上连跑十拍，`landed` 仍为 0 | 闸门真的接上了（回归即红） |
+| `chargeReadyAt` 仍是 12 | 有敌人进来时这一发还在，没被白丢 |
+| 敌人进射程的下一拍就冲，CD 推到 `now + 12` | 不额外等一轮 |
+| CD 到点但射程无人 ⇒ 继续等 | 第二发同样要过闸门 |
+
+同文件另外两条老用例补了 `setInRange(true)`（原来故意 `inAttackRange: () => false`，因为当时
+的定案是「冲锋不许读普攻射程闸门」——这条定案已被本批推翻）；`tests/zcds-warrior-qi-batch49.test.ts`
+的剑气事件用例同样改为放行，它钉的是「冲出去那一刻推哪张图」，与闸门无关。
+
+## 76. 急冻瓜冰山陨落：删光环、真的换帧、冰体等于白圈（2026-11-30 第 68 批）
+
+用户原话（三条一次给出，附三张截图）：
+
+> 1. 隐藏掉/删掉 红圈的持续光环伤害效果
+> 2. 新加的特效【急冻瓜-冰山陨落】没有播放序列者动画
+> 3. 【冰山陨落】特效的大小要匹配白圈大小和伤害范围大小 三个保持一致
+
+### 76.1 先分清截图里那三坨东西各是谁的账
+
+同一帧画面上并排躺着三样东西，它们来自**三个不同的生产点**，改错一个就会牵动另外两个：
+
+| 画面上是什么 | 谁画的 | 真源 |
+| :-- | :-- | :-- |
+| 白圈（范围指示） | `pushSkillRangeRingEvent` 推的 `skillRangeRing` 事件 | 配表 `auraRadius 120` |
+| 圈里那丛小冰晶 | `iceSlam` 那条 area 事件挂的 prefab，视图逐帧换 spriteFrame | 27 帧序列帧 |
+| 圈外上方那团深蓝（红圈） | **区域每 0.5s 推一次的波次事件**，路径是 `持续光环伤害效果` | `castSelfAura` 的 `effectPrefabPath` |
+
+红圈那团的来源要特别记一下：它不是「另一条技能」，而是**冰域这条区域在每波都在铺一张常驻贴图**。
+`holdVisual: false`（第 62 批为冰山定的）只关掉了「整段一条长效 area」，**没有**关掉
+`resolveWave` 里「每波推一条 area」那一段 —— 那个分支一直在拿 `zone.effectPrefabPath` 建事件，
+而它当时指向 `zcSelfAuraEffectPath(...) ?? 持续光环伤害效果`。所以「不画持续光环」这件事
+只做了一半：整段那条关了，逐波那条还在，于是每 0.5s 在圈外上方重新落一团（`dropFromPx`）。
+
+### 76.2 ① 删法：`effectPrefabPath: null` + 新增 `muteWaveVisual`，两个生产点一起关
+
+```ts
+//  模型（ZCSkillResolutionSystem.castSelfAura）
+effectPrefabPath: iceSlam ? null : (zcSelfAuraEffectPath(...) ?? ZC_EFFECT_PATHS.sustainedAura),
+holdVisual: !iceSlam,          // 第 62 批：不持有整段长效事件
+muteWaveVisual: iceSlam,       // 第 68 批：连每波那条也不推
+
+//  区域（ZCGroundZoneSystem.resolveWave）
+if (!zone.holdVisual && !zone.muteWaveVisual) { ...整段波次表现... }
+```
+
+- **不能只改路径指向**：换成任何一张图都还是「每 0.5s 落一坨」，用户要的是删掉。
+- 🔴 **也不能只判 `effectPrefabPath === null`**（第一版这么写，当场踩红）：
+  「空路径」在既有语义里 = **画通用白圈**，不是「不画」。`zcds-ground-zone-system` 的夹具
+  正是一个没登记任何美术的暴风雪区域，它断言 `combatEvents.length === 2` —— 改成
+  `else if (zone.effectPrefabPath)` 之后那条当场变 `0 !== 2`。所以「不画」必须是**一个显式字段**，
+  不能借用 `null`。
+- 为什么另立 `muteWaveVisual` 而不复用 `holdVisual`：语义不同 ——
+  `holdVisual: false` = 不持有长效事件、**改为每波推一条**（绝大多数区域）；`muteWaveVisual: true`
+  = 连每波那条也不推。合并成一个字段就表达不了「每波推但不长效」这个主流形态。
+- 判定、跳数（`auraInterval 0.5`）、减速（`auraSlowRatio 0.5`）、伤害（`auraDamageRate`）**一个字节没动**，
+  白圈也照旧画（它标的是判定范围，不是美术）。
+
+### 76.3 ③ 尺寸：`_lscale` 要对着**可见包围盒**算，不是画布
+
+这是本批最容易做错、而且做错了「看着也像对的」的一处：
+
+| 量 | 值 | 说明 |
+| :-- | :-- | :-- |
+| 画布 | 1665 × 1623 | `.meta` 的 `rawWidth/rawHeight`，四周全是透明留白 |
+| 停帧 `197_12` 的**可见**内容 | **1083 × 995** | PNG alpha 包围盒（`.meta` 的 `f9941.width/height` 同值） |
+| 白圈直径（屏上 px） | **184.5** | `2 × 120(auraRadius) × 0.3(combatDistanceScale) × 2.5625(世界→屏 x)` |
+| 改前 `_lscale` | 212 / 1665 = 0.1273 | 「把**画布**铺成 212px」⇒ 可见冰体只有 **138px** |
+| 改后 `_lscale` | 184.5 / 1083 = **0.17036** | 「把**可见冰体**铺成 184.5px」 |
+
+改前可见 138 / 白圈 184.5 = 75%，看着「小一圈」；而**前段**那几帧可见只有 250~600 raw
+（冰体是在长出来的），乘 0.1273 之后只有 32~76px —— 用户截图正好截在前段，
+圈里就是「一小丛冰晶」，于是他同时报了「太小」和「不像在播」。
+
+🔴 三条口径：
+
+1. **永远不要拿画布算占比**。这份素材的画布有 35% 宽度是透明边（`trimX 284 / trimY 111`），
+   火船那批（§74.2）踩的是同一个坑：`202（alpha 包围盒）` 而不是 `396（画布）`。
+2. 目标值走**配表 + 投影比**，不在 prefab 里留魔数：`ZCIceSlamFx` 里
+   `ZC_ICE_SLAM_VISIBLE_WIDTH / ZC_ICE_SLAM_RANGE_DIAMETER_PX / ZC_ICE_SLAM_PREFAB_SCALE`
+   三个常量把这条算式写死，用例再拿 PNG 实测包围盒 + 配表 `auraRadius` 双向反算。
+3. 配表 `auraRadius` 一改，白圈就变 ⇒ 冰山的 `_lscale` **必须跟着重算**。用例故意把这个
+   不一致判红（不是「宽容 ±10%」），因为两者用户是并排看的。
+
+### 76.4 ② 换帧：三条断腿，以前全是静默
+
+换帧机制本身没换（仍是 `zcIceSlamFrame` 按「已活秒数」算，不碰 `cc.Animation`），
+但把「看起来没播」的三种成因都补成了**会喊一声**：
+
+| 断腿 | 症状 | 以前 | 现在 |
+| :-- | :-- | :-- | :-- |
+| `zcIceSlamFrames()` 空（没到货 / 资源计划没收到） | 冰山完全不出现 | 静默 | `warnIceSlamOnce` + `sprite.enabled=false` |
+| prefab 上找不到 `cc.Sprite`（美术把 Sprite 挪进子节点） | 占位首帧一动不动 | 静默 | 先查根节点、再 `getComponentInChildren` |
+| 帧数 ≠ `ZC_ICE_SLAM_FRAME_COUNT` | 停帧下标错位（提前进尾段） | 静默 | 喊一次张数 |
+
+另外把这段从 `render` 里抽成 `applyIceSlamFrames(event, now)`：`render` 只留一行调用，
+形状固定（两处老守卫钉的 `zcIceSlamFrame(frames.length, now - event.startedAt, hold)` 与
+`sprite.enabled = step.visible` 逐字保留），用例再加四条源码形状断言防回退。
+
+诊断只喊一次（`Set` 去重）：这三条都是「每渲染帧都成立」的条件，逐帧喊会把控制台刷爆，
+真正要看的那一行反而被淹掉。
+
+### 76.5 判据
+
+| 用例 | 断言 |
+| :-- | :-- |
+| `zcds-batch62-freeze-deer` ④ 尺寸（新） | PNG 实测可见宽 = 常量 1083；配表 `auraRadius` = 120；`ringDiameter` = 184.5；`_lscale` = 184.5/1083；`可见宽 × _lscale` = 白圈直径 ±1px；且必须 > 改前的 138px |
+| 同上 ④ 接线（扩） | `effectPrefabPath: iceSlam ? null`；`muteWaveVisual: iceSlam`；`if (!zone.holdVisual && !zone.muteWaveVisual)`；`applyIceSlamFrames` 被 `render` 调到；`getComponent(Sprite) ?? getComponentInChildren(Sprite)`；`warnIceSlamOnce` |
+| `zcds-active-pilot` 冰山那条（扩） | 区域 `effectPrefabPath === null`、`muteWaveVisual === true`；事件流里 `持续光环伤害效果` 出现 0 次 |
+
+对拍口径按 §74.1：**只按用例名 diff**（`tmp/b70` → `tmp/b71`），新增红 0 条才算过。
+
+## 77. 中立野怪被打下：原地溶解 + 改在基地重生（2026-11-30 第 69 批）
+
+用户原话（一条需求里塞了四件事）：
+
+> 中立资源野怪被击败后从播放死亡特效（溶解消失 ）再优先从玩家基地位置生成（沿用生成特效，
+> 放大成 130%，并且播放提醒从0.1变化到1的生成动画
+> 1.如果基地被摧毁 从任意兵营建筑生成
+> 2.如果没有建筑和占据的格子，再原地生成
+
+追问后定案两点：生成对象 = **被收服的那只（替我作战）**；0.1→1 的生成动画作用在**单位本体**。
+
+### 77.1 四条判据一览
+
+| 需求 | 判据落在哪 | 真源 |
+| :-- | :-- | :-- |
+| 原地「溶解消失」 | `ZCGameModel.damageBuilding` 推 `pushMonsterDeath(hexId)`；`ZCGameRenderWorld.renderMonsterDeaths` 按格心调 `playMonsterDeathFx` | 单位那张【死亡特效】prefab |
+| 从基地 / 兵营 / 占据格 / 原地 | `zcReinforcementSpawnHexOf` 四级兜底，结果喂给 `spawnUnit` 的 `hexId` | 纯函数（无 `cc`） |
+| 生成光柱 130% | `playSpawnFx(..., ZC_TAMED_SPAWN_FX_SCALE)` 只对 `unit.neutralReinforcement` | prefab `_lscale × 1.3` |
+| 本体 0.1 → 1 | `ZCUnitView.render` 的 `growScale`，起点与出生抖动同一拍 | `zcTamedSpawnGrowScale`（ease-out quad） |
+
+### 77.2 出生格：为什么必须由模型报一条通知
+
+野怪不是 `snapshot.units` 里的单位，它挂在 `hex.neutralFeature` 上。血量归零那一拍模型**一次写完**
+`feature.claimed = true` + `building.neutralResourceId = null`，地块视图下一帧就把骨骼收掉
+（`hideResourceUnits`）——视图自己**永远看不到**「这格刚有野怪、现在没了」。`ZCHexView` 那条
+`consumeMonsterCapturedFx()` 只有一个 bool，连是哪个 prefab 都说不出来，所以第 53 批只能借它
+在尸体上补一根出生光柱。
+
+第 69 批起沿用建筑摧毁那条通道（`ZCBattlePresentationQueue` 的取走即空队列）：
+
+```ts
+// 模型：neutralResourceId = null 之后、spawnUnit 之前，同一位置推
+this.presentation.pushMonsterDeath(building.id);
+const spawnHexId = zcReinforcementSpawnHexOf(
+    this.state.hexes, unit.owner, building.id, center.x, center.y,
+    hex => this.hexCenter(hex.id));
+const reinforcement = this.spawnUnit(unit.owner, card, 1, spawnHexId, true);
+// 🔴 老代码无条件把落点钉回野怪正中心 ⇒ 「从基地生成」会被它拽回野怪脚下
+if (spawnHexId === building.id) { reinforcement.freeX = center.x; reinforcement.freeY = center.y; }
+```
+
+四级兜底（顺序是产品口径，别调换）：
+
+| 档 | 条件 | 备注 |
+| :-- | :-- | :-- |
+| ① 主城 | 己方 `hq`，`building !== 'none' && hp > 0 && state !== 'ruins'` | 带墙也算活着（只看 `hp`，不看 `wallHp`） |
+| ② 兵营 | 己方任意 `barracks`，多个取 **id 最小** | 确定性：回放与快照重算才会一致 |
+| ③ 占据格 | 己方任意格（`state` 不是 `ruins`）里**离野怪最近**，同距取 id 小 | 位置从 `hexCenter` 取，闭包注入 |
+| ④ 原地 | 三样都没有 | 兜底 |
+
+### 77.3 光柱 130%：池化节点只能写「烘焙值 × 倍率」
+
+`playSpawnFx` 原来是**一个字都不许写** `setScale`（`zcds-spawn-fx.test.ts` 钉着 `_lscale 0.4144`），
+因为池化复用下「读旧值再乘」会逐次缩水。要支持 130% 就只有一条安全写法：
+
+```ts
+// 首次实例化时拍一张快照（池 miss 才走到工厂）
+if (!this.spawnFxBaseScale) this.spawnFxBaseScale = { x: created.scale.x, ... };
+// 每拍都写绝对值：倍率 × 快照
+if (base) node.setScale(base.x * scale, base.y * scale, base.z);
+```
+
+- 🔴 **不能只在倍率 ≠ 1 时写**：复用一个上一轮是 130% 的节点，缺省档就会留着 130%（第一版这么写，
+  新用例「池化复用不累乘」当场红）。
+- 缺省倍率 1 写进去的正好是 prefab 那个值 ⇒ 老守卫的数值断言照旧通过。
+
+### 77.4 本体 0.1 → 1：挂在 `isBirth` 那一拍，只对被收服的那只生效
+
+`renderUnitEntity` 里 `isBirth` 是**唯一**能识别「刚出生」的位置（`entityId === undefined`）。
+抖动与生成动画同源，于是起点记在同一个入口：
+
+```ts
+playSpawnShake(now) { this.spawnShakeStartedAt = now; this.spawnGrowStartedAt = now; }
+
+// render 里（与朝向 / 抖动 / gateScale / bodyScale 相乘，不覆盖任何一项）
+let growScale = 1;
+if (this.spawnGrowStartedAt !== null) {
+    const grown = now - this.spawnGrowStartedAt;
+    if (unit.neutralReinforcement && grown < ZC_TAMED_SPAWN_GROW_SECONDS) growScale = zcTamedSpawnGrowScale(grown);
+    if (grown >= ZC_TAMED_SPAWN_GROW_SECONDS) this.spawnGrowStartedAt = null;
+}
+```
+
+- 起点**对所有单位都记**，但只有 `neutralReinforcement` 才读 ⇒ 普通单位逐帧仍是 1，尺寸不变。
+- `reset()` / `onDestroy` / 播完三处都要清：池化复用会把「长到一半」带到下一个兵身上。
+- 时长 0.45s：需求只给首末值，取「明显短于 1.25s 光柱」的值，否则「先溶解、再长出来」的先后被盖住。
+
+### 77.5 顺带改掉的一条老表现
+
+野怪尸体上那根出生光柱**删掉**了（第 53 批加的）。两边都播就是「尸体一根、基地一根」。
+`consumeMonsterCapturedFx()` 仍要取走（取走即空的一次性标志，不取会一直挂着，下一只判不出「刚打下」），
+`zcds-monster-status-batch53.test.ts` ④ 已改成**反向守卫**：不许再出现
+`if (monsterView.consumeMonsterCapturedFx()) { ... playSpawnFx(host, now) }`。
+
+### 77.6 用例登记（`tests/zcds-batch69-tamed-spawn.test.ts`）
+
+| 用例 | 钉什么 |
+| :-- | :-- |
+| ① 出生格 ×5 | 四级兜底逐档；`ruins` / `hp 0` 不算活；敌方格不算候选；多兵营取 id 小；同距取 id 小 |
+| ② 陨落通知 | 取走即空、`NaN` 丢弃、`CAP = 8` 保留最新、`reset` 清空并重置编号 |
+| ② 陨落特效 | 挂 `mapLayer`、同格去重、**负数键**与真实单位 id 不撞（单位 3 vs 第 4 格）、回收走 `recycleDeathFx` |
+| ② 接线 | 模型推通知 / 走四级兜底 / `freeX` 只在原地档钉回 / `renderDynamic` 里按格心播 / 不许再补出生光柱 |
+| ③ 光柱 | 常量 1.3；渲染层按 `neutralReinforcement` 分档；池化复用不累乘；缺省档仍是 `0.4144` |
+| ④ 曲线 | 首值 0.1、末值 1、非法值回起点、单调递增、不越界、后半段 ease-out |
+| ④ 接线 | 起点与抖动同一拍、只对被收服那只生效、播完清起点、三处 `null` 清理 |
+
+## 78. 集火按钮「可激活即点亮」+ 文案上移（2026-11-30 第 70 批）
+
+需求原文（一条消息两件事，附一张战斗截图）：
+
+> 1. 野怪的按钮可激活颜色要点亮
+> 2. 取消集火的提示文案上移不要遮挡按钮
+
+追问定案：「野怪的按钮」= **野怪头顶那颗交叉双剑的集火特效按钮**（`MonsterFocus/FocusSpine`），
+不是地块上的激活价格牌。
+
+### 78.1 截图里那两件事的成因
+
+| 看到的现象 | 是谁的账 |
+| :-- | :-- |
+| 按钮（交叉双剑）发灰、不像"能点" | `applyMonsterFocusSpine`：`idle` 档（已解锁、野怪没醒）也压 `MONSTER_FOCUS_DIM_TINT` |
+| 「取消集火 2.1s」糊在剑身上 | 文案是按钮的**子节点**，prefab 局部 `y = 5` ⇒ 落在 150×42 的框**正中** |
+
+### 78.2 点亮：灰从此只跟「解锁」走（覆盖第 59 批）
+
+```ts
+// ZCHexView.applyMonsterFocusSpine —— 循环分支（locked 之外）恒原色
+if (visual !== 'locked') {
+    spine.timeScale = 1;
+    spine.color = Color.WHITE;   // 第 70 批：idle 也点亮
+    ...
+}
+// 定格分支仍是 MONSTER_FOCUS_DIM_TINT
+```
+
+- 🔴 **第 59 批「解锁但怪没醒也压灰」作废**。当时的意图是「一眼看出点不动」，但按钮自第 56 批起
+  **恒可点**（能不能集火由模型判、控制器弹吐司解释）⇒ 压灰只会让「可以点」这件事看不出来。
+- `zcMonsterFocusSpineVisualOf` 仍是三档（`locked` / `idle` / `active`），`idle` 与 `active`
+  的区别从此**只留给动画节奏**，不再决定颜色 —— 别顺手把类型改成两档，用例与将来慢速循环还要用。
+- 灰的颜色值与 alpha 不变（`(140,146,158,255)`，第 58 批「改 alpha = 整只变透」的口径继续有效）。
+
+### 78.3 文案上移：底边恒落在「按钮框顶边 + 2px」
+
+```ts
+// model/ZCMonsterPresentation
+export const ZC_MONSTER_FOCUS_LABEL_GAP = 2;
+export function zcMonsterFocusLabelY(halfButton, halfLabel, gap = ZC_MONSTER_FOCUS_LABEL_GAP) {
+    return button + gap + label;   // 三个入参都是屏幕 px
+}
+```
+
+`positionMonsterHeader` 每帧写（与血条 / 按钮同一处排布）：
+
+```ts
+const label = this.monsterFocusLabel ? this.monsterFocusLabel.node : null;
+if (label && label.parent === focus) {          // 🔴 只在它真是按钮的子节点时写
+    this.monsterLabelBase ??= label.position.clone();
+    const halfLabel = label.getComponent(UITransform).contentSize.height / 2;
+    label.setPosition(this.monsterLabelBase.x, zcMonsterFocusLabelY(halfButton, halfLabel), ...);
+}
+```
+
+- 手推（prefab 真值：框 150×42、文案 148×30）⇒ 中心 `21 + 2 + 15 = 38`、底边 23 > 框顶 21。
+- 参数全从 `UITransform` 取 ⇒ **改字号 / 改框高不用再手调 y**；prefab 里那个 `y = 5` 留着不动
+  （运行期每帧被算式覆盖，`restoreMonsterHeader` 按它还原）。
+- 🔴 `label.parent === focus` 这道守卫不能省：老 prefab / 单测桩里文案可能挂在别处，那时局部
+  坐标系不是按钮，硬写会把它甩出屏幕（且不报错）。
+- 🔴 `restoreMonsterHeader` 必须把文案也还原：池化复用会把 +33px 带进下一格。
+
+### 78.4 判据（`tests/zcds-batch70-focus-lit-label-up.test.ts`，5 条）
+
+| 用例 | 钉什么 |
+| :-- | :-- |
+| ① 点亮 | 三档仍在；循环分支恒 `Color.WHITE`；反向守卫「`visual === 'active' ? WHITE`」不许回来；定格分支仍压灰 |
+| ② 几何 | `GAP = 2`；`zcMonsterFocusLabelY(21,15) = 38` 且底边 = 框顶 + 2；`NaN` 兜底成 2；字号变大自动让位 |
+| ② prefab 真值 | 框 150×42、文案 148×30、`y = 5` 居中 ⇒ 与算式闭环 |
+| ② 接线 | `zcMonsterFocusLabelY(halfButton, halfLabel)` / `label.parent === focus` 守卫 / `??=` 捕基准 / 还原 |
+| ② 行为 | 真 `ZCHexView`：文案挂成按钮子节点 ⇒ `y = 38`、血条与按钮各自落位、`restoreMonsterHeader` 回 `5` |
+
+配套改动：`zcds-monster-focus-grey-batch59.test.ts` ①③ 与 `zcds-resource-unit-preview.test.ts` 的
+「集火特效」那条按新口径改写（解锁 ⇒ 循环 + **白**；未解锁才灰）。
+
+## 79. 云层第七轮：底部补云带删掉，改「页面级地形底图」镜像（2026-11-30 第 72 批）
+
+需求原文（附一张截图，绿框标出视口下那一条）：
+
+> 因为云层修改了新的表达，底部的云去掉，直接展示地图，真个背景图要无缝连接，有层次的间隔
+
+两条追问口径（**必须先问清楚再动手**，否则会做成"换一条云"）：
+
+| 问 | 定案 |
+| :-- | :-- |
+| 补云带去掉后，视口下面那一截（原绿框区）显示什么？ | **页面级地形底图跟着地图对齐**（不是黑色 / 不是糊色块 / 不是拉伸一张） |
+| 「有层次的间隔」指哪一层？ | **底图重复铺贴的接缝**（不是云与云之间的空隙） |
+
+### 79.1 真因没变，修法全换
+
+真因仍是 §3.43 那个：`MapViewport` 是 `bottom = 168` 的 rect `Mask`（prefab `_lpos.y = 84`），
+底栏被引导收起后就露出视口底边到屏幕底的那一条橙色裸底图。
+
+变的是**在那儿铺什么**：
+
+- 旧：铺一条云（`CloudBottomStrip` + 影子），只在 `BottomNav.active === false` 时点亮。
+- 新：铺一份**与 `MapBackground` 同图、同世界位置、同世界缩放**的底图。
+
+为什么旧方案作废：云换新表达（密、连片、有层次）之后，补云带和视口里那片云田之间横着一道硬边，
+看起来像两块不相干的东西叠在一起 —— 比露出橙色底图更难看。
+
+### 79.2 「无缝」的唯一判据
+
+> 页面底图与 `MapBackground` **同图、同世界位置、同世界缩放**。
+
+满足这一条，`MapViewport` 那条 `Mask` 边就看不出来 —— 视口里外是同一块地面的延续。
+滚动 / 推镜都**不用单独接线**：每帧把 `MapBackground` 的世界变换抄过来即可。
+
+```ts
+// TerritoryMapView.stepPageBackground()
+const position = background.node.worldPosition;
+layer.setWorldPosition(position.x, position.y, position.z);   // 三数值重载：帧循环里不 new Vec3
+const scale = background.node.worldScale;
+layer.setWorldScale(scale.x, scale.y, scale.z);
+```
+
+### 79.3 为什么铺十几块，而不是一块
+
+一张底图等比 cover 之后**未必盖得住整个页面**：页面比内容层高（1624 vs 1280 量级），
+而底图还跟着地图滚。差的那几块拿同一张图**错缝**拼上：
+
+```ts
+// model/TerritoryMapBackground（零 cc，纯函数，可单测）
+TERRITORY_PAGE_BACKGROUND_MAX_TILES = 48;      // 算出来超过它 ⇒ 直接不铺（入参不对）
+TERRITORY_PAGE_BACKGROUND_STAGGER_MIN = 0.15;  // 错缝占一块宽的比例
+TERRITORY_PAGE_BACKGROUND_STAGGER_MAX = 0.45;
+territoryPageBackgroundStagger(row, tileW);    // 第 0 行 = 0，其余行按确定性噪声取
+territoryPageBackgroundTiles(pageW, pageH, tileW, tileH);
+```
+
+- **错缝必须确定性**（`rowNoise` 是 `Math.imul` 哈希，不是 `Math.random`）：滚动时同一行每帧同值，
+  否则缝会跳。
+- 每行左右各多算一列：错开之后那一侧会空出一条。
+- **覆盖按「世界缩放 = 1」算**。镜头只会拉远（`k ≥ 1`）⇒ 底图更大、更盖得住，
+  所以不用随缩放重建那十几块节点（重建会每帧毁一次 Sprite）。
+- 块数上限存在的意义：尺寸配错时（页面 100000、底图 10）宁可**不铺**，也不要建几千个节点把帧率打死。
+
+### 79.4 三个会让它「看起来没生效」的坑
+
+1. 🔴 **`update` 里不许插到 `hexFlip.step(dt)` 之前**。既有守卫钉着「`update` 第一条语句是
+   `hexFlip.step`」（翻格起播的帧序判据）⇒ 这一句排**第二**，仍在所有早退之前。
+   挤掉它会一次性弄红一整片 hex-flip 用例（本批踩过，`tests/territory-page-background.test.ts` B1 已同步改成
+   「紧跟 `hexFlip.step` 之后」）。
+2. 🔴 **层必须插页面根的第 0 个孩子**（`page.insertChild(layer, 0)`）：`MapViewport` 会盖住同层里后画的兄弟，
+   插在后面等于白铺。
+3. 🔴 **只搬世界变换，不换父级**。把底图节点挂到 `MapBackground` 下面会连带吃到它的 `scale` 与滚动偏移，
+   表现为"铺上去了但一直在错位"。
+
+### 79.5 拆干净了哪些（别在别处复活）
+
+| 位置 | 删掉的东西 |
+| :-- | :-- |
+| `model/TerritoryCloud.ts` | `territoryCloudBottomStripPoints` |
+| `view/TerritoryCloudView.ts` | `TERRITORY_CLOUD_BOTTOM_STRIP_NODE` / `…_SHADOW_NODE`、`bottomStrip*` 6 个字段、`setBottomStripEnabled` / `syncBottomStrip` / `buildBottomStrip` / `syncBottomStripAlpha` |
+| `view/TerritoryMapView.ts` | `setBottomCloudFillVisible` |
+| `main/MainTerritoryMap.ts` | `bottomCloudFillVisible` / `bottomNavNode` / `syncBottomCloudFill()` 及其在 `update` 里的调用 |
+| `tests/` | `territory-cloud-bottom-strip.test.ts`（**整份删除**）、沙盒桩里的 `setBottomStripEnabled` |
+
+> 🔴 这份用例在本批被删之后**又被外部进程整批回写回来过一次**（`tests/` 全体 mtime 同一分钟），
+> 于是 9 条全是「找不到 `territoryCloudBottomStripPoints`」的红。判据见 `MEMORY.md` 第 1 条：
+> 先 `ls -l tests/*.test.ts` 看是不是整批同一时间戳，再判断「是被抹的还是新增的」。
+
+### 79.6 判据（`tests/territory-page-background.test.ts`，6 条）
+
+| 用例 | 钉什么 |
+| :-- | :-- |
+| A1 盖满整页 | 4 组页面尺寸：每块覆盖的并集 ⊇ 页面矩形 |
+| A2 逐行错缝 | 第 0 行 `= 0`；相邻行不撞；落在 `[0.15, 0.45] × 块宽`；同 row 反复调用同值 |
+| A3 错开后仍盖满 | 每行按自己的 stagger 平移后，覆盖区间仍包住页面 |
+| A4 非法入参 | `0` / 负数 / `NaN` / 块数爆表 ⇒ `[]` |
+| B1 视图守卫 | `insertChild(layer, 0)`、`setWorldPosition`、`setWorldScale`、`update` 里排在 `hexFlip.step` 之后 |
+| B2 补云带彻底拆掉 | 三个源文件都不许再出现 `BottomStrip` / `CloudBottomStrip` / `territoryCloudBottomStripPoints` / `setBottomCloudFillVisible` |
+
+## 80. model 层缓动：`core/math/Easing`（与 `cc.easing` 同值、零 `cc`）（2026-11-30 第 72 批）
+
+### 80.1 为什么必须有一份自己的
+
+`model/` 与 `core/` 的纯逻辑会被 node 侧用例**直接 `import` 真源**（`tests/helpers/territory-map-view-sandbox.ts`
+就直连 14 个 model）。只要链路上有一处 `import { easing } from 'cc'`，整棵依赖树在 node 里加载即崩：
+
+```
+Error: Cannot find module 'cc'
+Require stack: - …/territory/model/TerritoryHexSpawn.ts - …/tests/helpers/territory-map-view-sandbox.ts
+```
+
+🔴 **这类红和「算法算错了」长得一模一样**，很容易被误判成逻辑 bug 去改算式（本批亲历：
+`territory-tile-frames` / `-node-ui` / `-map-lifecycle` / `-chapter-switch` / `-monster-box-fx/-roll` /
+`-patrol-chest` / `-battle-prelude` / `-battle-intro` 全片「红」其实只是加载失败）。
+
+### 80.2 口径
+
+- `assets/script/core/math/Easing.ts`：`linear` / `quadIn` / `quadOut` / `cubicIn` / `cubicOut` /
+  `sineIn` / `sineOut` / `sineInOut` / `smooth`，**逐条手抄 `cc.easing` 的同一写法**（不是化简式），
+  保证浮点末位一致。
+- 首帧 `f(0) === 0` 全部精确；末帧 `f(1) === 1` **除 `sineIn`** —— `1 − cos(π/2)` 里的 `cos(π/2)`
+  在 IEEE 下是 `6.1e-17`，落在 `0.9999999999999999`。
+- 🔴 **不许为此在 `k ≥ 1` 处夹紧**：`sineOut(2·phase)` / `sineInOut(2·k)` 这类「呼吸」曲线就是靠
+  参数越界往返的，一夹就把振荡抹平。要精确端点就由调用方自己 `clamp01`。
+- 越界不夹紧是**契约**（与 `core/math/Scalar.ts` 的 `clamp01` / `clamp01Finite` 分工一致）。
+- 视图层的 `tween` / `Tween<Vec3>` 不动：那是"谁来驱动"，不是"曲线长什么样"。
+
+### 80.3 顺手清掉的一串既有红（同一个根因）
+
+model 层还剩 13 个文件挂着 `import { easing } from 'cc'`，本批一次性换成 `core/math/Easing`：
+`TerritoryBattleIntro` / `-ChapterSwitch` / `-ChestAnimation` / `-HeroReward` / `-HexRecolor` / `-HexSpawn` /
+`-MonsterBoxFx` / `-MonsterBoxRoll` / `-PreviewCinema` / `-ResourceGain` / `-SilverChestOpen` / `-TapFeedback` /
+`-UnlockTransition` / `-BattleApproach`，外加 `main/ChestEntryGate`、`main/MainResBarFeedback`、
+`zcds/model/ZCNeutralBurst` 三个非 model 目录里的同类。
+
+### 80.4 附带发现：视图新增一个 import = 必须同步 6 处桩表
+
+这些用例用 `runInNewContext` + **白名单 `require`** 把 `TerritoryMapView.ts` 装进沙箱，遇到不认识的
+模块 id 直接 `throw new Error('Unexpected dependency: …')`。**桩表有 6 份**（不是一份）：
+
+| 文件 | 性质 |
+| :-- | :-- |
+| `tests/helpers/territory-map-view-sandbox.ts` | 共享沙盒（`node-ui` / `map-lifecycle` 等都走它） |
+| `tests/territory-tile-frames.test.ts` | 自带一份 |
+| `tests/territory-random-resource-render.test.ts` | 自带一份 |
+| `tests/territory-resource-gain.test.ts` | 自带一份 |
+| `tests/territory-theme.test.ts` | 自带一份 |
+| `tests/territory-building-shake.test.ts` | 自带一份 |
+
+🔴 桩给「**真模块**」优先（零 `cc` 的纯函数一律如此）：退化成空实现会让「新增 import 忘了接」这类问题更难发现。
+新增 `../model/TerritoryLockShake` 与 `../model/TerritoryMapBackground` 时，本批就是靠这 6 份桩表一个个补齐的。
+
+### 80.5 又一批「字面量钉太死」的守卫（一并修）
+
+上一次重构（怪物箱结算读条）给 `presentChestRewards` / `playChestOpen` 各加了参数，而 4 条源码守卫把
+**右括号**也钉进了 `indexOf` / `match` 的字面量 ⇒ `indexOf === -1`，判据退化成「字符串像不像」：
+
+| 用例 | 原字面量 | 改成 |
+| :-- | :-- | :-- |
+| `territory-chest-hero-flight` ★进度徽标 | `presentChestRewards(rewards, cellId, tier)` | 去掉右括号（`…tier`） |
+| `territory-chest-hero-flight` ★页面接线 | `if (playChestOpen(…handOff)) return;` | 钉统一收尾 `if (started) return;` |
+| `territory-chest-animation` ×2 | 同上两条 | 同上 |
+| `territory-chest-open` E2 ③ | `playChestOpen(…handOff, readout)) return;` | `if (started) return;` 或旧式二者其一 |
+
+教训：**判「接线对不对」就别把参数表钉满**；参数会长，判据不该跟着红。
+
+### 80.6 顺手修掉的两条真 bug（不是用例问题）
+
+1. 🔴 `TerritoryMapView.cancelPreviewCinema()` 清 `unlockTransitions` 时**没把价格系数掰回 1**：
+   秒表一清，这一格就永久停在中途倍率（如 0.4）上，表现为「价格一直小一号」。
+   现在先 `for (cellId of unlockTransitions.keys()) stationViews.get(cellId)?.setConditionSpawnScale(1)` 再 `clear()`；
+   锁节点**不碰**（马上要被 `applyHexLock` 重建）。
+2. 🔴 `tests/territory-unlock-transition` 的 `makeMapStateMachine()` 用 `Object.create(prototype)` 手搭字段，
+   漏了 `lockShakes` ⇒ `applyHexLock → stopLockShake` 报 `Cannot read properties of undefined (reading 'delete')`。
+   手搭夹具**每加一个 Map 字段都要回来登记**，这类失败看不出和"夹具"有关系。
+
+## 81. 碎片徽标「图标与进度条离得老远」= 图标槽空着，不是间距参数（2026-11-30 第 73 批）
+
+需求原文（附截图，绿框圈住「碎片 + 100% 进度条」，红框圈住两者中间那段）：
+
+> 碎片和进度条有制作预制吗，有的话将预制名告诉我，没有的话直接调小他们的间距（红框大小，两个UI相距2px），
+> 并且制作成格式一致的预制体
+
+### 81.1 先回答问题：有预制
+
+| 项 | 值 |
+| :-- | :-- |
+| prefab | `assets/resources/ui/main/HeroFragmentBadge.prefab` |
+| 加载路径常量 | `HERO_FRAGMENT_BADGE_PREFAB = 'ui/main/HeroFragmentBadge'`（`main/HeroFragmentBadge.ts`） |
+| 视图 | `main/HeroFragmentBadge.ts`（**不是 Component**：由 `MainTerritoryMap` 惰性创建，随它的 `update` 推进） |
+| 挂点 | `BottomNav` 的最后一个孩子，摆在「英雄 / 卡牌」按钮**图标顶边 + 10px**（`LiftAnchor`） |
+
+结构（六个节点，格式一致：都有 `UITransform` + `PrefabInfo`、同为 `UI_2D` 层、`UITransform` 都在组件表第 0 位）：
+
+```text
+HeroFragmentBadge   150×44  UITransform + UIOpacity（初始 active=false）
+├ BadgeIcon          44×44  Sprite（RAW，frame 运行期注入碎片图）
+├ BadgeBarBg        100×24  Graphics（槽底，每帧重画）
+├ BadgeBarFill      100×24  Graphics（填充 + 刷光带）
+├ LiftAnchor          0×0  —— 只提供 `y = 10` 这个版面值
+└ BadgePercent      100×24  Label（`0%` / 20px / 白字）
+```
+
+### 81.2 「间距」其实早就是 2px
+
+prefab 实测：`BadgeIcon` 44 宽、`x = −49` ⇒ 右缘 `−27`；`BadgeBarBg` 100 宽、`x = +25` ⇒ 左缘 `−25`。
+**差 2px**，`tests/territory-hero-badge-layout.test.ts`「★ prefab：碎片 icon 与进度条间隔恰好 2px」钉着，
+2026-11-22 那批就是这么定的。所以截图里那一大截空档**不是间距参数**。
+
+### 81.3 真因：图标槽空着，那 44px 还在占位
+
+碎片图来源是 `pcardCost.itemId`（`TerritoryHeroProgressSource`）→ `ensureRewardIcon` → `rewardIcons` 缓存：
+
+```ts
+// MainTerritoryMap.playHeroBadges
+const frames = new Map(items.map((item) => [item.cardId,
+    item.iconResId > 0 ? this.rewardIcons.get(item.iconResId) ?? null : null]));
+```
+
+拿不到图（`itemId` 没配 / 图没进包 / resId 为 0）时 `frame === null`，而**空槽照样占 44px**：
+于是「图标—进度条」之间凭空多出一截 ≈ 44px，用户看到的就是「碎片和进度条离得老远」，
+正好落在截图那个红框里（红框压着的其实是空槽，底下透出来的是地图美术）。
+
+### 81.4 修法：没图就不许留槽
+
+```ts
+// HeroFragmentBadge.applyIconPresence(hasArt)
+if (this.iconNode.active !== hasArt) this.iconNode.active = hasArt;
+const x = hasArt ? this.barHomeX : 0;        // 有图：prefab 原位（2px）；没图：挪到根中心
+this.barNode.setPosition(x, this.barNode.position.y, 0);
+this.fillNode.setPosition(x, this.fillNode.position.y, 0);
+this.percentNode?.setPosition(x, this.percentNode.position.y, 0);
+```
+
+- 起播时先 `applyIconPresence(next.frame !== null)`，再 `apply(...)` —— **顺序不能反**：
+  `apply` 里的 `barLeft` 是从节点位置现算的，反了就会按旧位置画一帧。
+- `barLeft` 从「构造时算死的常量」改成 getter（`barNode.position.x - barWidth / 2`），
+  否则整条挪走了、Graphics 还画在老地方。
+- 🔴 **prefab 不动**：`BadgeIcon` 44 / `BadgeBarBg` 100 / `x = ±` 这些数字是「有图时 2px」的契约，
+  改它会把 2026-11-22 的判据一起推翻。
+- 若实机上**本该有图却是空的**，那不是 UI 问题：去看 `[MainTerritoryMap] 奖励图标加载失败（resId …）`
+  这条 warn，回配表查 `pcardCost.itemId` 有没有配、美术进包没有。
+
+### 81.5 判据（`tests/territory-hero-badge-layout.test.ts` ④ 两条新增）
+
+| 用例 | 钉什么 |
+| :-- | :-- |
+| ★ prefab | 图标槽 44 / 条 100 / `x = −49` / `+25` 这四个数不许动（2px 的算式基础） |
+| ★ 视图 | `startNext` 里 `applyIconPresence(next.frame !== null)` 必须排在 `apply(` 之前；没图时 icon 关掉 + 三个节点一起挪到 0；`barLeft` 是 getter，不许再是构造时写死的字段 |
+
+顺带：第 ③ 组「深灰槽底」那条改成「引用 `COMMON_THEME_COLORS.heroBadgeBg` + 主题里就是这个值」——
+槽底色搬进主题后，钉字面量的守卫会永久假红。
+
+
+
+## 82. 冰山陨落：隐藏白圈 + 序列帧「不播」的第四个根因（2026-11-30 第 71 批）
+
+需求原文（两条）：
+
+> 1. 冰山陨落这种没有随机范围伤害的隐藏掉白色圈
+> 2. 冰山陨落的序列帧动画还是没有播放过程，检查下原因修改
+
+② 是用户**第二次**报「不播」（第 68 批已加固一轮）。这一轮的结论是：前两轮补的守卫全都在，
+但**一条日志都没打出来**，所以定不了位 —— 问题出在「判据」和「诊断可见性」两处，不是换帧本体。
+
+### 82.1 ① 白圈：它标的是「随机落点」，冰山没有
+
+| 车道 | 落点 | 白圈 |
+| :-- | :-- | :-- |
+| 戈壁箭雨 `68008` | `strikeRadius` 内**随机撒**一批箭 | 要（玩家要预判会撒到哪） |
+| 篮球火 `68030` | 同上 | 要 |
+| 冰山陨落 `68024` | `auraAtTarget: 1` ⇒ **固定在受击目标脚下** | **不要** |
+
+而且第 68 批之后冰体已经按 1:1 铺满那个圈（可见宽 184.5px = 白圈直径）⇒ 白圈只是把冰山轮廓
+再描一遍。改法只有一处：`ZC_SKILL_RANGE_RING_UNITS` 去掉 `68024`。
+连带效果：`zcRangeRingPathsForUnit('68024')` 返回空数组 ⇒ 资源计划也不再为它收白环美术。
+
+🔴 顺带补回一处被外部进程抹掉的守卫：`ZCSkillTriggerSystem.applyRandomStrike` 里的
+`const ringEnabled = (params.strikeRing ?? 1) > 0` 与三处 `if (ringEnabled)` 全没了
+（`strikeRing` 在整个 `assets/` 里一个字都不剩）⇒ 急冻光线（`strikeRing: 0`）会重新长出白圈。
+按 `zcds-batch62-freeze-deer` ② 的形状补回，没有改别的。
+
+### 82.2 ② 第四个根因：判据是「可选字段」，字段一丢整段代码不执行
+
+前三个根因（第 68 批）是：帧没到货 / 找不到 Sprite / 帧数不符。这一轮把链路逐段验完 ——
+27 张图都进了 `library`（`loadDir` 的路径表用 `js.isChildClassOf` 过滤，同目录那份 `.prefab`
+不会污染）、`prefab` 根上那颗 `cc.Sprite` 在、时间轴纯函数用例全绿 —— 只剩一个能对上症状的口子：
+
+```ts
+// 改前
+if (event.iceSlamHoldSeconds !== undefined) this.applyIceSlamFrames(event, now);
+```
+
+`iceSlamHoldSeconds` 是 `ZCEventTypes` 里的**可选**字段。它一旦没到视图，整段换帧**一次都不执行**，
+而 prefab 里烘焙着 `197_00` —— 那正好是可见内容只有画布 **15%**、乘 `_lscale 0.17036` 后
+**≈42px** 的一颗小冰晶。于是屏幕上就是「184px 的白圈里一动不动地杵着一颗 42px 冰晶」，
+**零日志、零报错**，和用户描述逐字吻合。
+
+改法两条：
+
+```ts
+// 1. 判据换成路径 —— 它是「这个 prefab 凭什么被建出来」的同一条真源，
+//    只要节点在，判据就成立（`initialize` 就是拿它去 effectVisualPrefabs 里取的）
+if (zcIsIceSlamPrefabPath(event.effectPrefabPath)) this.applyIceSlamFrames(event, now);
+
+// 2. 停顿秒数取不到就从事件寿命反推（前段 13/20s + 尾段 14/20s 都是定值）
+const hold = zcIceSlamHoldSecondsOf(event.iceSlamHoldSeconds, event.durationSeconds);
+```
+
+### 82.3 附带修掉的时间轴错位
+
+视图算「现在第几张」用的是 `frames.length`，而模型算 `durationSeconds` 用的是
+`ZC_ICE_SLAM_FRAME_COUNT`。两者不是同一个数：美术补/删一张，`head` 会跟着变（停帧下标按目录
+排序算），停帧窗口就和区域寿命错开。现在两边统一取常量，`zcIceSlamFrameAt` 负责把下标夹进
+实际到货的数组。
+
+### 82.4 诊断必须能自证（这条是流程教训）
+
+`warnIceSlamOnce` 原来整条挂在 `ZCDC_LOG_WARNINGS` 后面 —— 那个开关**正式包是关的**。
+于是三次反馈拿到的都是「症状 + 一片安静的控制台」。本批改掉：
+
+| 输出 | 内容 | 频率 |
+| :-- | :-- | :-- |
+| `console.warn` | 帧没到货 / 找不到 Sprite / 帧数不符 | 每条一次（`Set` 去重），**不再受开关控制** |
+| `console.info` `[冰山陨落] 开始换帧` | 到货张数 / 时间轴帧数 / 停顿 / 事件寿命 | 每局一次 |
+| `console.info` `[冰山陨落] 已推进到第 N 帧` | 第一次离开第 0 张时的真实帧号与已活秒数 | 每局一次 |
+
+判读口径：**只有第一行** ⇒ 进去了但时间轴没走（或一直第 0 张）；**两行都有** ⇒ 视图侧完全正常，
+问题只可能在「写进 sprite 却没渲染」那一层。两行都是一局一次，正式包里留着。
+
+### 82.5 判据（`tests/zcds-batch71-ice-slam-ring.test.ts`）
+
+| 用例 | 钉什么 |
+| :-- | :-- |
+| ① 名单 | `ZC_SKILL_RANGE_RING_UNITS === ['68008','68030']`；`68024` 不画圈且不收白环美术 |
+| ① 模型侧 | `if (zcRangeRingEnabledForUnit(unit.unitId)) {` 守卫不许拆（拆了 `self_aura` 车道三张卡一起长圈）；`白环照旧画` 字样不许回来 |
+| ② 判据换源 | `zcIsIceSlamPrefabPath` 只认冰山路径；`zcIceSlamHoldSecondsOf` 在 `undefined/NaN/-5/0/'3'` 下都反推出 3s |
+| ② 时间轴 | 视图用 `const count = ZC_ICE_SLAM_FRAME_COUNT`；反向守卫 `zcIceSlamFrame(frames.length` |
+| ② 诊断 | `warnIceSlamOnce` 里不许出现 `ZCDC_LOG_WARNINGS`；两条 `console.info` 必须在 |
+| ③ **行为** | 真跑 `ZCCombatEffectView.render`（视图夹具 + 假 Sprite + 27 张假帧），逐时刻读 `sprite.spriteFrame`：前段单调推进 → 停顿段两次都是 `197_12` → 尾段续到 `197_23` → 末刻 `enabled === false`；整段**不同帧 ≥ 6** |
+| ③ 字段丢失 | 事件里**没有** `iceSlamHoldSeconds` 时，0.3/0.5/2.0s 三拍仍是 `197_06/197_10/197_12` |
+| ③ 帧没到货 | `sprite.enabled === false`，且不改写 `spriteFrame`（不退回占位首帧） |
+
+🔴 第 ③ 条是本批最该记的：**前两轮的用例全是源码正则**（`applyIceSlamFrames` 存在 + 被调用），
+从没断言过「帧真的在换」。写法上要注意浮点 —— `100.1 - 100` 是 `0.0999…`，手抄下标会假红，
+期望值必须走同一条浮点路径算。
+
+### 82.6 夹具的一处必要改动
+
+`tests/helpers/zcds-view-fixtures.ts` 把 `./ZCIceSlamFrames` 挂进 `cache`（真源实例）。
+不挂的话夹具会「转译自己那份」，用例 `setZCIceSlamFrames([...])` 写的是另一个模块实例，
+视图永远读到空数组 ⇒ 行为用例变成「必然不播」的假红。
+
+### 82.7 对拍
+
+按 §74.1 只按用例名 diff（`tmp/b74/fail_all.txt` → `tmp/b75/fail.txt`，113 个受影响文件 / 1345 条）：
+**新增红 0 条**。42 条红里 38 条与基线逐字重合，另 4 条是配表数据漂移
+（`pvpSkillPlan 两份行数不一致 2324 !== 2311`，`assets/remoteRef/pvpSkillPlan.json` mtime 17:48
+晚于基线 17:41 ⇒ 外部重新导出了 remoteRef 但没同步 `doc/塔防数据配置/json/client/`，
+按源表重导即可，别手改 json）。
+
+## 83. 云层消散第六轮：加长到 0.75s + 四次缓出（「快进缓出」）（2026-11-30 第 74 批）
+
+需求原文（附一张云正在散开的截图）：
+
+> 云层散开消失的动画节奏加强，播放时间加长，快进缓出的节奏
+
+三条一起改，缺一条都做不出来（见 83.2）。真源都在 `model/TerritoryCloud.ts`：
+
+| 常量 | 第五轮 | 第六轮 | 干什么 |
+| :-- | :-- | :-- | :-- |
+| `TERRITORY_CLOUD_DISSOLVE_SECONDS` | 0.42 | **0.75** | 消散总时长（云体 / 影子 / 炸开环 / 铺满层淡出全跟着它） |
+| `TERRITORY_CLOUD_DISSOLVE_HOLD` | 0.14 | **0.06** | 云体「原样不动」的**进度比例**（不是秒） |
+| `easeOut()` | `1 − (1−x)²` | **`1 − (1−x)⁴`** | 缩 / 淡 / 环扩张共用的缓出曲线 |
+
+### 83.1 「快进缓出」的量化口径
+
+判断一条曲线是不是"快进缓出"，别看名字，看**前 1/3 与后 1/3 各走完多少行程**：
+
+| 缓出 | 前 1/3 | 后 1/3 | 读起来 |
+| :-- | --: | --: | :-- |
+| 二次（第五轮） | 55% | 11% | 像匀速 |
+| 三次 | 70% | 3.7% | 有"甩"的感觉 |
+| **四次（本轮）** | **80%** | **1.2%** | 甩出去 → 慢慢淡尽 |
+
+`tests/territory-cloud.test.ts` ② 里三条断言钉的就是这个：前 1/3 ≥ 65%、后 1/3 已走掉 93% 以上、
+到 2/3 时不透明度已 < 8%。
+
+### 83.2 🔴 只把时长拉长会让「节奏加强」落空
+
+时长 ×1.8 之后，同一时刻云**缩得更少**了 —— 光改时长，实机会比原来更"肉"。所以三条必须同批调：
+
+| 时刻 | 旧（0.42s / 二次 / hold 0.14） | 新（0.75s / 四次 / hold 0.06） |
+| --: | --: | --: |
+| 100ms | 0.875 | 0.839 |
+| 200ms | 0.635 | 0.635 |
+| 300ms | 0.484 | 0.516 |
+| 420ms | 收工 | 0.448 |
+| 600ms | — | 0.421 |
+| 750ms | — | 收工 |
+
+即「**起手那一下不比原来慢，尾巴拖长了近一倍**」——这才是"节奏加强 + 时间加长"同时成立。
+
+### 83.3 两个不能顺手改的数
+
+- 🔴 `BODY_SCALE 0.42` / `SHADOW_SCALE 0.3` / `BURST_START 0.6` / `BURST_END 1.42` 这一批是**尺寸**，
+  不是节奏。本轮一个都没动：它们各自有"一格宽 / 2.3 格宽 / 影子别比云实"的美术判据（见常量注释）。
+- 🔴 `SHADOW_GONE 0.7` / `BURST_HOLD 0.36` 是**相对进度**，时长加长后它们的绝对时刻自动变长
+  （0.36 × 0.75 = 0.27s 环开始淡），不需要跟着改；真觉得环淡太早再单独动它。
+
+### 83.4 连带影响（已核对）
+
+- `TERRITORY_CLOUD_FILL_FADE_SECONDS = TERRITORY_CLOUD_DISSOLVE_SECONDS` ⇒ 铺满层淡出同长（0.75s），
+  与"最后一朵云"仍然是同一条口径。
+- 章节切换 / 换章清场**不等固定秒数**，等的是「这一朵云的 `elapsed` 走完」这个信号
+  ⇒ 加长不会让状态机提前跑（`territory-chapter-clear-followup` / `-chapter-switch` / `-map-lifecycle` 全绿）。
+- 视图侧注释里那句「0.5s」已同步（`TerritoryCloudView.fillFadeSeconds`）。
+
+### 83.5 判据
+
+`tests/territory-cloud.test.ts`（67 条全绿）② 组：
+时长落在 `0.7~1.2s`、hold 段云体不许动、云体单调缩 + 单调淡、收尾正好 `BODY_SCALE` / `0`、
+影子比云体更小更早归零、环单调外扩且 `BURST_HOLD` 前全实、帧号按进度均分、到点 `null`。
+本轮新增三条「前/后 1/3 行程」断言 —— 换缓出指数时它们会立刻告诉你节奏变强了还是变弱了。
+
+
+## §83 镭射飞龙：分裂弹道数 / 镭射死光 / 追踪导弹弧线（第 61 批，2026-11-30）
+
+用户三条报障（原文）：
+
+> 「1.镭射飞龙为什么有时候是分裂出 2 个额外的有时只分裂了 1 个子弹，不是统一的 3 道
+> 2.镭射飞龙的 镭射死光 技能也分裂成了 3 道，技能不受被动的影响，只是沿用了普通攻击的特效，
+> 机制还是按照设计案的实现
+> 3.追踪导弹的曲线应该加大弧度，更加的弯曲，提前接触到其他目标也会触发伤害和爆炸
+>（同时销毁子弹，就不会继续往后移动了）」
+
+追加口径（同一轮追问）：
+
+> 「分裂子弹的个数每个等级按照设计表的执行，但是发射时，永远有一颗速度方向朝向敌人，
+> 不会因为夹角彻底漏空目标。」
+
+### 83.1 先证伪再动手：发数一直是 3
+
+写了个探针（`tmp/probe-split.ts`，不进交付）跑满 10 拍，`state.projectiles.length` 逐拍全是 **3**
+（第 8 拍强化击也是 3）。所以「发数不统一」不是发数问题：
+
+| 现象 | 真因 |
+| :-- | :-- |
+| 屏上「有时 2 道、有时 1 道」 | 3 道同帧从同一发射口出去、夹角只有 25°，中段几乎叠成一条；中间那道**命中即 0.18s 淡出**，两侧两道继续飞 ⇒ 同时存在的道数在 3→2→1 之间变 |
+| 死光裂成 3 道 | 死光是**强化那一击**（`empoweredEvery 8` → `empoweredSkillId 30845`），`bulletNum` 是按 unit 域累加的，天经地义地加到了它头上 |
+
+🔴 这一条值得记住：**「看起来不对」先量一遍再改**。只看 `projectileCount` 的算式会以为
+`declaredProjectileCount <= 0` 那道判据在吞弹（它其实只在表里显式配了 `projectileCount` 时生效，
+68010 一条都没配），照着改会把死光和普攻一起改坏。
+
+### 83.2 发数：按表 + 0.08s 错峰 + 必有一颗对准目标
+
+- 颗数严格按设计表（`bulletNum`，三档都是 +2 ⇒ 恒 3 道），一个字都不动；
+- 补上设计案第 48 行原文里写了但没实现的「**各带 0.08 秒位移延迟**」：
+  `ZC_BULLET_SPLIT_DELAY_SECONDS = 0.08`，本体与出手同帧、第 n 道额外弹 +n×0.08s。
+  实现走弹道的 `startedAt` 落在未来（`ZCProjectileSystem` 在 `startedAt >= now` 时原样保留不推进，
+  视图 `zcCombatEffectEntered` 同一口径跳过）⇒ 不用另造延迟队列；
+- 「**永远有一颗速度方向朝向敌人**」（用户追加口径）：奇数颗时中间那颗天然是 0°；
+  偶数颗（`bulletNum +1 / +3`）在对称扇形里没有任何一颗是 0°（两侧各偏 1/3、1/5 张角）⇒ 整轮漏空。
+  护栏把**最后一颗**掰回正对目标（`aimedIndex`）。
+  🔴 护栏只对 `bulletNumExtra > 0` 生效：`projectileSpreadDeg` 的固定颗数（凤凰降临 4 颗十字、
+  麻辣铁锅 4 颗 90°）有它自己的设计口径，不能被这条顺手改掉。
+
+### 83.3 死光不吃分裂：判据必须是名单
+
+`ZC_COMBAT_DEFAULTS.skillOverrides[30845] = { penetrateRangeHex: 18, suppressBulletSplit: true }`
++ `zcSkillSuppressesBulletSplit(skillId)`。位置在 `prepareAttack` 里 `bulletNumExtra` 的判据上：
+
+```ts
+const bulletNumExtra = (patch.bulletNumFlat && declaredProjectileCount <= 0
+    && !zcSkillSuppressesBulletSplit(empowered ? (profile.empoweredSkillId ?? 0) : 0))
+    ? Math.max(0, Math.round(patch.bulletNumFlat))
+    : 0;
+```
+
+- 取 `profile.empoweredSkillId`（30845）而不是 `activeProfile.skillId`：后者在投枪那档会被
+  `lanceProfileOf` 换掉，而这里的语义是「这张卡的强化槽指向谁」；
+- 改后死光是**单根**、伤害回到设计案的 200/260/320%（原来被摊成 100/60/36% 各一道），
+  贯穿 `pierceCount 99` / 18 格 / 宽度 ×1.3 / 借普攻那张美术 —— 全都不动；
+- 🔴 为什么不写成「有没有配某个参数」「有没有穿透」这类顺带条件：见 §82.2，可选字段一丢
+  整段代码静默不执行；名单制最差也只是「新卡忘了登记」，一眼能看出来。
+
+### 83.4 追踪导弹：弧线从「纯表现」搬进模型
+
+原来弧线只在视图：`ZCCombatEffectView` 按 `sin(π·flown) × arcOffset` 把**节点**横向推开，
+逻辑弹道仍是一条直线 ⇒ 画面上的导弹与判定线段最多差一个弧高，用户看到的就是
+「明明擦过这只怪却不炸、继续往后飞」。
+
+改法：`ZCProjectileSystem.update` 每步只平移**本拍的增量**
+（`sin(π·t_now) − sin(π·t_prev)`，方向 = 弹道逆时针 90°），累加后的轨迹就是那条弧；
+`t = 1` 时 `sin(π) = 0` ⇒ 增量总和归零，端点仍精确落在 `to`。
+命中判定的整段扫掠吃这条弧线 ⇒「擦到谁就炸谁」自然成立（命中即 `consumed` → 销毁弹体），
+视图那段横推**必须删掉**（留着就是双倍摆幅）。
+
+配套：`ZC_EFFECT_MISSILE_BY_UNIT['68010'].arcOffset` 36 → **96**（一格 = 42 ⇒ ≈2.3 格；
+原值在屏上只有 28px 摆幅，肉眼就是「几乎直线」）。
+
+🔴 `flown` 的分母是 `距离(from→to) ÷ 速度`（再按寿命封顶），**不是** `durationSeconds`：
+后者含「打空续飞」那一截，拿它当分母导弹到瞄准点时只走 0.4 进度，正好横在最大偏移处飘出去。
+
+### 83.5 判据（`tests/zcds-split-laser-batch61.test.ts`，11 条）
+
+| 用例 | 钉什么 |
+| :-- | :-- |
+| ① 发数 | 连跑 5 拍都是 3 颗，朝向 `[-12.5, 0, 12.5]`，且**只有一颗**是 0° |
+| ① 错峰 | `startedAt` 相对出手 = `[0, 0.08, 0.16]`；`bulletNum 0` 的卡仍是 1 颗、与出手同帧 |
+| ② 死光 | `zcSkillSuppressesBulletSplit(30845) === true` / `(30719) === false`；前 7 拍 3 颗，第 8 拍 **1 颗**、`skillId 30845`、`pierces 99`、`baseDamage 200` |
+| ③ 护栏 | `bulletNum +1`（2 颗）必有一颗 0°；固定颗数（`bulletNum 0`）不受影响 |
+| ④ 弧线 | 目录 `arcOffset === 96`；真跑 `ZCProjectileSystem.update`，`t≈0.6` 的横向偏移贴近 96、末端回到 `y=0` |
+| ⑤ 触碰即炸 | 把敌人放在**弧线上**（离直线 90 远）：命中 1 次且弹体被销毁；同一颗去掉 `arcOffset` 则**打不到**（反证是弧线在起作用） |
+| ⑥ 连射导弹 | `castBarrageShot` 仍然 `ignoresMidAirCollision: true` + `explodeOnArrival: true` |
+
+### 83.6 没动的东西
+
+- `pvpSkillPlan` 的 `bulletNum 2` / `bulletAngle 25` / `bulletFalloff 0.4·0.35·0.3`、
+  101003 的 `strike*` 全参数、101004 的 `damageRate` / `pierceCount` —— **一个数值都没改**；
+- 连射导弹（风炮菇 101304，`castBarrageShot`）继续 `ignoresMidAirCollision`：
+  那条车道设计案明写「途中不触碰其他目标」，两条别混；
+- 源表只改了三行**策划描述**（`J-技能表.xlsx` / `PVP技能配置` 第 26 列 94010011 /
+  94010031 / 94010041），把「依次裂开、必有一颗正对目标」「沿弧线飞行、中途触碰即结算并销毁」
+  「不参与普攻被动的分裂弹」写进去；client / sever 两份 json 同步。
+
+## 84. 战场主城外观：`pvpCard.buildIcon` 从来没接过线（2026-11-30 第 73 批）
+
+反馈原话：「战斗中的基地 pvp卡配置了 建筑外观 buildIcon 字段配置了 base_main 图片，但是没生效」。
+
+结论先说：**不是回归，是这条线从没接**。表里配得对、图也在，但战场主城外观在两个
+地方各自断了一次，任意一处都足以让 `buildIcon` 失效 ⇒ 最终永远画通用 `hq-base`。
+
+### 84.1 两次否证（先排掉「表错 / 图没交」）
+
+| 疑点 | 实测 | 结论 |
+| :-- | :-- | :-- |
+| 表里没配 | `remoteRef/pvpCard.json` 行 `2002「主城」`，`buildIcon = "base_main"` | 配了，且是**图名**（不带目录 / 后缀） |
+| 图没入库 | `resources/image/buildings/base_main.png` 存在（212×212，meta 齐全） | 图在 |
+
+顺带排除一个容易混的口径：`baseBuilding.json` 里 `71001 主城` 的 `baseBuildIcon` 是
+`"image/buildings/base_main"`（**带目录的路径**），那是**大世界主城页**（`BigMapArtLoader`）在吃，
+与战场无关。两张表写法不同不是错，但别把带前缀那种写法搬进 `pvpCard` ——
+`frames.get()` 是按图名查的，带前缀必查不到。
+
+### 84.2 两条独立断点（都在「主城不是一张上阵的卡」这件事上）
+
+1. **`isHqCard` 把主城行摘出卡组**（`ZCPvpConfigCompiler` 的 `fallbackDeck = cards.filter(c => !isHqCard(c))`）
+   ⇒ `ZCGame.createGame` 里那个 `for (const deck of collectDecks(...))` 循环扫不到主城
+   ⇒ `buildingFramesByCardId` 里永远没有 `'2002' → base_main`。
+2. **主城格的 `cardId` 恒为 `null`**（`ZCSnapshotCodec` 初始化 `cardId: null`）
+   ⇒ `ZCHexView.resolveBuildingFrame` 传给 resolver 的是 `null`
+   ⇒ 连「这张卡有没有专属外观」都不会问，直接走 `zcBuildingArt` 的 `hq` 分支。
+
+于是：`zcBuildingArt` 那行 `cardId ? buildingFramesByCardId.get(cardId) : null` 对主城
+**恒为 null**，后面只剩 `buildingFrames.get('hq-base')`。
+
+### 84.3 修法：给主城单开一支（假装它是卡的三条路都不通）
+
+| 段 | 位置 | 做什么 |
+| :-- | :-- | :-- |
+| 表 → 规则 | `ZCPvpConfigCompiler` | `hqBuildIcon: hqCard.buildIcon ?? ''`（与 `hqMaxHp` 同源，都取自主城行） |
+| 规则 → 帧 | `ZCGameLoader.resolveHqFrame` | 用图名去 `image/buildings` 那份已加载的 `buildingFrames` 里取（**不另发请求**），取不到**无条件 warn** |
+| 帧 → 表现层 | `ZCGame` / `IZCBattlePresentationArt` | `prepared.hqFrame` → `art.hqFrame` |
+| 表现层 → 视图 | `zcBuildingArt` 的 `hq` 分支 | `art.hqFrame ?? buildingFrames.get('hq-base')` |
+
+三点口径：
+
+- **不用 `getCardBuildIcon`**：它是死代码（只被测试桩引用），且只查 `playerDeck / enemyDeck`
+  —— 主城恰恰不在那里。谁想「复用一下」，等于把断点 ① 又搬回来。
+- **`hqFrame` 必须是可选字段**：视图测试的 `presentationArt` 桩没有这个键，
+  写成必填会让一批夹具用例在 `??` 之前就 `undefined.get`。
+- **取不到必须出声，且不挂 `ZCDC_LOG_WARNINGS`**（同 §82.4）：这条反馈唯一能自证的就是那一行。
+
+### 84.4 副作用：主城会比现在大一圈
+
+`BuildingIcon` 的 `_sizeMode` 是 `TRIMMED(1)` ⇒ 换帧会**把节点尺寸覆写成新帧的 rect**，
+而 `applyBuildingScale` 的基准是常量 `BUILDING_ICON_SCALE = 0.612`，不做尺寸归一化。实测帧尺寸：
+
+| 图 | 帧宽×高（meta 的 `width/height`，非画布） | × 0.612 后 |
+| :-- | :-- | :-- |
+| `hq-base`（现通用图） | 103 × 121 | ≈ 63 × 74 |
+| `base_main`（主城行配的） | 174 × 155 | ≈ 106 × 95 |
+
+⇒ 生效后主城**宽 ×1.69、高 ×1.28**。这是「换了一张更大的图」的必然结果，不是 bug：
+- 想让主城保持现在的大小 ⇒ 让美术按 `hq-base` 的可见尺寸出图；
+- 或改成「按基准宽归一化」（要动 `applyBuildingScale`，那是单一写入口 + 有 golden 卡着，单独一批做）。
+
+### 84.5 判据（`tests/zcds-batch73-hq-build-icon.test.ts`，4 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① | 主城行的 `buildIcon` **必须有同名图片**（`image/buildings/<buildIcon>.png`），且是图名不带目录/后缀；`hq-base.png` 也必须在 |
+| ② | `zcBuildingArt` 的 `hq` 分支：`hqFrame` 优先 → `undefined` / `null` 都回退 `hq-base`；卡牌专属仍最优先；`mine` / `barracks` 不吃 `hqFrame` |
+| ③ | 三段接线源码锚点：`hqBuildIcon: hqCard.buildIcon ?? ''` / `resolveHqFrame(terrain.buildingFrames)` / `hqFrame: prepared.hqFrame` |
+| ④ | 现状锚点：主城格 `cardId: null` + 主城行被 `isHqCard` 摘出卡组 —— 这就是「为什么不走 `buildingFramesByCardId`」 |
+
+另在 `tests/zcds-model.test.ts`（建筑耐久那条）补了 ④：`rules.hqBuildIcon` 必须**等于主城行的
+`buildIcon`**（断言等于表里的值，不写死 `base_main` —— 策划换图后自动跟随）。
+
+### 84.6 没动的东西 / 对拍
+
+- 没动 `baseBuilding.baseBuildIcon`（大世界主城页那条链本来就是通的）。
+- 没动 `_sizeMode`、没动 `BUILDING_ICON_SCALE`（§84.4 的尺寸变化留给美术口径决定）。
+- 对拍：受影响用例清单 144 个文件 / 1710 条 ⇒ 51 红，与本批基线 `tmp/b74/fail_all.txt` 求差集
+  **只多一条** `两份产物逐格一致：pvpSkillPlan / armySkillLevelUp`（`2324 !== 2311`，
+  `remoteRef/pvpSkillPlan.json` mtime 19:39 晚于 `doc` 侧转表产物 ⇒ 外部重导未同步，
+  与本批无关）。
+
+## 85. 中立资源地块的「未激活」两态：灰门 + 冰面（2026-11-30 第 75 批）
+
+需求原话：
+1. 「中立资源地块 强化门 增加一个未激活的状态 使用对应图片的 gray 状态」；
+2. 「未激活的中立资源地块统一更换成 monster_ice 的贴图，激活后再回归占据玩家的颜色和透明地块的颜色」。
+
+### 85.1 唯一的难点是「怎么算未激活」
+
+资源点的「已领取」标记**不在同一个字段上**，判据必须两条都看（`zcNeutralResourceInactiveOf`）：
+
+| 资源类型 | 领取时发生什么 | 判据 |
+| :-- | :-- | :-- |
+| 金币 / 金矿 / 宝箱 / 兵营 / Buff / 号角 / 衍生地块 / 野怪 | `neutralResourceId` 被清空 | 看 id |
+| 强化门 / 传送门 | **保留 id**（要拿它继续画冷却进度），标记落 `neutralFeature.claimed` | 看 `claimed` |
+
+⇒ `未激活 = 有 neutralResourceId && claimed !== true`。只看 id 会把**已激活的门**永远当成未激活
+（灰门与冰面都收不回来），这是这条需求最容易写错的一处。
+
+### 85.2 两条表现的落点
+
+| 表现 | 改哪里 | 判据 |
+| :-- | :-- | :-- |
+| 未激活的门用灰图 | `frameForResource(id, effect, inactive)`，键由 `zcGateIconKeyOf(effect, inactive)` 出 | 未激活 `gate_<effect>_gray`，激活 `gate_<effect>`；**灰图缺失退回彩色**（宁可少一个状态，不能画空白） |
+| 未激活的中立资源格铺冰面 | `renderTerrain` 换 `tileSprite` 的帧 | `ZC_NEUTRAL_INACTIVE_TILE_ART = 'monster_ice'`，从已加载的 `neutralResourceFrames` 取（不再发一次 `resources.load`） |
+
+### 85.3 🔴 冰面必须写**纯白**，不能沿用 tint
+
+中立格的阵营色 alpha 恒 0（`NEUTRAL_FILL_ALPHA`），而 `setSprite` 在 `color.a === 0` 时**直接停用 Sprite**
+—— 照搬 `tint` 等于冰面一张都不显示，症状是「改完跟没改一样」，且零日志。
+
+### 85.4 两段过渡期不插冰面
+
+结算扫场（`sweepOwner`）与开局归属扩散波（`claimWave`）都是靠 `tint` 表达「这一格正从 A 色走到 B 色」。
+换掉 `spriteFrame` 会让这格不参加过渡（别的格子变色、它还是白的）。所以 `neutralInactiveIceFrame`
+在这两段直接返回 null。
+
+### 85.5 尺寸与图集口径（都已核过，不需要动 prefab）
+
+- `TileBackground`（`tileSprite`）是 `sizeMode = CUSTOM`，`_contentSize` **130×119**；
+  `monster_ice.png` 是 **128×117** ⇒ 换帧不改节点尺寸，只被拉伸约 1.6%（看不出来）。
+- `IconSprite` 是 `sizeMode = TRIMMED`，但门图彩色 / 灰版**同为 128×128**，且缩放本来就由
+  `resourceIconScale × NEUTRAL_FEATURE_ICON_SCALE(0.85)` 显式写 ⇒ 不会一大一小。
+- `image/map-resource/auto-atlas.pac` 只是一份空的 `cc.SpriteAtlas`（打包清单在构建期按目录生成），
+  没有需要手工追加的 uid 列表；四张 `gate_<effect>_gray` 与 `monster_ice` 已随该目录一起被
+  `loadNeutralResourceFrames` 的 `loadDir` 全量加载。
+
+### 85.6 判据（`tests/zcds-batch75-neutral-inactive.test.ts`，7 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① | `zcNeutralResourceInactiveOf`：无 id / 0 ⇒ false；有 id + 无 feature ⇒ true；有 id + `claimed:true` ⇒ **false** |
+| ② | `zcGateIconKeyOf`：四张门 × 两态都是两张不同的图 |
+| ③ | 真跑 `render`：未激活门的 `iconSprite` = 灰图、`tileSprite` = 冰面，且冰面 **enabled + alpha 255** |
+| ④ | `claimed:true` 后：门回彩色、地块回 `tileFrame` 且 alpha > 0 |
+| ⑤ | 非门（金币）格同样铺冰面；id 清空后回常规底图 |
+| ⑥ | 灰图缺失 ⇒ 退回彩色门图，不画空白 |
+| ⑦ | 四张 `gate_<effect>.png` / `gate_<effect>_gray.png` / `monster_ice.png` 真实存在于 `image/map-resource` |
+
+对拍：受影响清单 77 文件 / 902 条 ⇒ 23 红，与基线 `tmp/b74/fail_all.txt` 求差集**零新增**。
+
+### 85.7 留待确认的一处
+
+野怪的「激活」标记是**被打下**（`unlockMonster` 不写 `claimed`，`neutralResourceId` 在夺取那格时才清）。
+所以现在**野怪醒来后仍然铺冰面**，直到这一格被玩家占下。若要求「醒来即收冰面」，判据补一条
+`awake !== true` 即可（一行），但那是需求口径问题，不在本批擅自改。

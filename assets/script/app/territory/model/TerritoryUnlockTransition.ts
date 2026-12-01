@@ -5,7 +5,7 @@
  * 使用缩放而非透明度，保留按文本宽度算好的排版，也不与建筑的生成透明度语义冲突。
  */
 
-import { easing } from 'cc';
+import { cubicIn, cubicOut } from '../../../core/math/Easing';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
 /** 两段动画总时长（秒）。 */
@@ -33,10 +33,10 @@ export function territoryUnlockLockScale(elapsedSeconds: number): number {
     if (elapsedSeconds >= TERRITORY_UNLOCK_TRANSITION_SECONDS) return 0;
     const t = elapsedSeconds / TERRITORY_UNLOCK_TRANSITION_SECONDS;
     if (t < LOCK_GROW_PORTION) {
-        return 1 + (TERRITORY_UNLOCK_LOCK_PEAK - 1) * easing.cubicOut(t / LOCK_GROW_PORTION);
+        return 1 + (TERRITORY_UNLOCK_LOCK_PEAK - 1) * cubicOut(t / LOCK_GROW_PORTION);
     }
     const k = (t - LOCK_GROW_PORTION) / (1 - LOCK_GROW_PORTION);
-    return TERRITORY_UNLOCK_LOCK_PEAK * (1 - easing.cubicIn(clamp01(k)));
+    return TERRITORY_UNLOCK_LOCK_PEAK * (1 - cubicIn(clamp01(k)));
 }
 
 /**
@@ -49,8 +49,8 @@ export function territoryUnlockPriceScale(elapsedSeconds: number): number {
     if (elapsedSeconds >= TERRITORY_UNLOCK_TRANSITION_SECONDS) return 1;
     const t = elapsedSeconds / TERRITORY_UNLOCK_TRANSITION_SECONDS;
     if (t < PRICE_RISE_PORTION) {
-        return TERRITORY_UNLOCK_PRICE_PEAK * easing.cubicOut(t / PRICE_RISE_PORTION);
+        return TERRITORY_UNLOCK_PRICE_PEAK * cubicOut(t / PRICE_RISE_PORTION);
     }
     const k = (t - PRICE_RISE_PORTION) / (1 - PRICE_RISE_PORTION);
-    return TERRITORY_UNLOCK_PRICE_PEAK + (1 - TERRITORY_UNLOCK_PRICE_PEAK) * easing.cubicOut(k);
+    return TERRITORY_UNLOCK_PRICE_PEAK + (1 - TERRITORY_UNLOCK_PRICE_PEAK) * cubicOut(k);
 }

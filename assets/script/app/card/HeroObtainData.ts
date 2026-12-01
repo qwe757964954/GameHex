@@ -43,11 +43,11 @@ export interface IHeroObtainData {
 }
 
 /** 设计稿模特（预览 / GM 调试用）。 */
-export const HERO_OBTAIN_DEMO_USER_DATA: IHeroObtainUserData = {
+export const HERO_OBTAIN_DEMO_USER_DATA: IHeroObtainUserData = Object.freeze({
     heroId: 68005,
     progressCurrent: 53,
     progressMax: 53,
-};
+});
 
 function textOf(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';

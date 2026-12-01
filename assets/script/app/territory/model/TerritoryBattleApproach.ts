@@ -3,9 +3,13 @@
  *
  * 复用宝箱镜头的 `{ scale, focus }` 语义：推入 1.35 倍、目标格向屏幕中心对焦，
  * 保持后在地图移交前复位，避免带着放大的 content 计算滚动边界。
+ *
+ * ⚠️ 本文件是 **model**，不许 `import { easing } from 'cc'`：那会让所有直连它的 node 用例
+ * （`tests/helpers/territory-map-view-sandbox.ts` 就引它）加载即崩（`Cannot find module 'cc'`）。
+ * 曲线一律走 `core/math/Easing`（零 `cc`，与 `cc.easing` 逐条同值）。
  */
 
-import { easing } from 'cc';
+import { cubicOut, quadIn } from '../../../core/math/Easing';
 
 
 /** 过场总时长（秒），页面延迟跳战斗也用它。 */
@@ -48,10 +52,10 @@ export function territoryBattleApproachFx(elapsed: number): ITerritoryBattleAppr
     let scale = 1;
     if (t < TERRITORY_BATTLE_APPROACH_HOLD_UNTIL) {
         const push = phase(t, 0, TERRITORY_BATTLE_APPROACH_IN_SECONDS);
-        scale = push === null ? 1 : 1 + span * easing.cubicOut(push);
+        scale = push === null ? 1 : 1 + span * cubicOut(push);
     } else if (t < TERRITORY_BATTLE_APPROACH_SECONDS) {
         const back = phase(t, TERRITORY_BATTLE_APPROACH_HOLD_UNTIL, TERRITORY_BATTLE_APPROACH_OUT_SECONDS);
-        scale = zoom + (1 - zoom) * easing.quadIn(back ?? 0);
+        scale = zoom + (1 - zoom) * quadIn(back ?? 0);
     }
     // 对焦比例由当前推镜进度归一化得到。
     const focus = span > 1e-6 ? Math.min(1, Math.max(0, (scale - 1) / span)) : 0;

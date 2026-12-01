@@ -1,7 +1,8 @@
-import { _decorator, Color, Component, Label, Node, Sprite } from 'cc';
+import { _decorator, Component, Label, Node, Sprite } from 'cc';
 import type { ZCSpawnSelectionSnapshot } from '../model/ZCSpawnSelection';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
 import { EventMgr } from '../../../framework/event/EventMgr';
+import { ZC_SPAWN_SELECTION_COLORS } from './ZCTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -54,12 +55,12 @@ export class ZCSpawnSelectionView extends Component {
     private static readonly SPAWN_URGENT_SECONDS = 3;
 
     /** 倒计时 / 确认勾染色（沿用旧客户端配色）。*/
-    private static readonly WHITE = new Color(255, 255, 255, 255);
-    private static readonly URGENT = new Color(235, 92, 92, 255);
+    private static readonly WHITE = ZC_SPAWN_SELECTION_COLORS.white;
+    private static readonly URGENT = ZC_SPAWN_SELECTION_COLORS.urgent;
     /** 绿勾三态（设计稿只画了「可确认」，另两态靠染色表达，原因一律由吐司说明）。*/
-    private static readonly CONFIRM_READY = new Color(255, 255, 255, 255);
-    private static readonly CONFIRM_INVALID = new Color(176, 96, 96, 255);
-    private static readonly CONFIRM_IDLE = new Color(128, 136, 150, 255);
+    private static readonly CONFIRM_READY = ZC_SPAWN_SELECTION_COLORS.confirmReady;
+    private static readonly CONFIRM_INVALID = ZC_SPAWN_SELECTION_COLORS.confirmInvalid;
+    private static readonly CONFIRM_IDLE = ZC_SPAWN_SELECTION_COLORS.confirmIdle;
 
     @property({ type: Label, group: '节点引用', tooltip: 'SpawnInfoBand/Hint：顶栏文案' })
     hintLabel: Label = null;

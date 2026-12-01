@@ -351,7 +351,23 @@ function fixture(): Fixture {
         dissolveBody: [],
         dissolveShadow: [],
     });
+    // 🔴 2026-11-27：地图云层改成「按**地块格心**平铺未解锁区」⇒ 云块层只认 `sync()` 喂进来的
+    // `cells`（`slotAnchors()` 就是它）。froze 一下：只喂 `setKeepOutPoints` 不够 ——
+    // 那条路只负责"挡云区/重铺置脏"，`cells` 只有 `sync()` 会写。
+    const points = new Map<number, { x: number; y: number }>();
+    const cells: { cellId: number; x: number; y: number }[] = [];
+    for (let row = 0; row < 18; row += 1) {
+        for (let column = 0; column < 15; column += 1) {
+            const point = gridLayout.hexGridViewPoint(row, column, 18, 15);
+            const cellId = row * 15 + column;
+            points.set(cellId, { x: point.x, y: point.y });
+            cells.push({ cellId, x: point.x, y: point.y });
+        }
+    }
+    view.setKeepOutPoints(points);
     view.setFillArea(1421.5, 2315, 18, 15);
+    // 一格都没解锁 ⇒ 整片云块铺在地块上（补云带判据含 `fillSprites.length`，不铺永远不亮）。
+    view.sync(cells, new Set());
     return {
         view, page, viewport,
         strip: () => page.children.find((child) => child.name === 'CloudBottomStrip') ?? null,

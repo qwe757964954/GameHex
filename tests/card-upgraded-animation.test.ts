@@ -55,7 +55,7 @@ const previewSource = readFileSync('assets/script/app/card/CardUnitPreview.ts', 
 
 const PRE_FAB = 'assets/bundles/main-pages/ui/card/CardUpgraded.prefab';
 const FX_PREFAB = 'assets/bundles/main-pages/ui/card/CardUpgradeFx.prefab';
-const FRAME_DIR = 'assets/bundles/main-pages/image/card_effect_levelup';
+const FRAME_DIR = 'assets/bundles/main-pages/image/showReward';
 /** 升级特效用到的骨骼（2026-11-25 起替代旧的 15 帧序列帧）。 */
 const FX_SKEL_DIR = 'assets/resources/skel/ddz_cj_nextlevel';
 const FX_SKEL_NAME = 'ddz_cj_nextlevel';
@@ -437,11 +437,11 @@ test('刷光条贴图存在且已登记到 main-pages 分包（漏了会落回 r
     const shine = `${FRAME_DIR}/shine.png`;
     assert.ok(existsSync(shine), '缺少刷光条贴图 shine.png');
     assert.ok(existsSync(`${shine}.meta`), '缺少 shine.png.meta');
-    assert.match(pageSource, /const SHINE_FRAME_PATH = 'image\/card_effect_levelup\/shine\/spriteFrame';/,
+    assert.match(pageSource, /const SHINE_FRAME_PATH = 'image\/showReward\/shine\/spriteFrame';/,
         '页面里的刷光条路径改了要同步这张用例');
-    assert.equal(bundleForPath('image/card_effect_levelup/shine'), MAIN_PAGES_BUNDLE,
-        'image/card_effect_levelup 没登记进 BUNDLE_DIRECTORIES');
-    assert.ok(BUNDLE_DIRECTORIES[MAIN_PAGES_BUNDLE].includes('image/card_effect_levelup'));
+    assert.equal(bundleForPath('image/showReward/shine'), MAIN_PAGES_BUNDLE,
+        'image/showReward 没登记进 BUNDLE_DIRECTORIES');
+    assert.ok(BUNDLE_DIRECTORIES[MAIN_PAGES_BUNDLE].includes('image/showReward'));
 });
 
 // ============================================================
@@ -671,8 +671,10 @@ test('角色本体发光：剪影副本挂在立绘上、与本体锁相、放�
     assert.match(preview, /const halfHeight = this\.sourceHeight \* Math\.abs\(scale\.y\) \* 0\.5;/);
     assert.match(preview, /const lift = Number\.isFinite\(halfHeight\) \? halfHeight \* \(GLOW_COPY_SCALE - 1\) : 0;/);
     assert.match(preview, /glow\.setPosition\(visual\.position\.x, visual\.position\.y - lift, visual\.position\.z\);/);
+    const cardThemeSource = readFileSync('assets/script/app/card/CardTheme.ts', 'utf8');
     // 颜色是白中带绿黄（用户：「颜色依旧使用与进度相似的白色或绿黄色」）
-    assert.match(pageSource, /const HERO_GLOW_TINT = new Color\(236, 255, 206, 255\);/);
+    assert.match(cardThemeSource, /upgradedHeroGlow:\s*Object\.freeze\(new Color\(236, 255, 206, 255\)\)/);
+    assert.match(pageSource, /const HERO_GLOW_TINT = CARD_THEME_COLORS\.upgradedHeroGlow;/);
     // 骨架顶点色是乘算的（只能压暗），所以本体这一层必须是「另起一层纯色剪影」
     assert.match(pageSource, /this\.heroPreview\?\.attachGlow\(material, HERO_GLOW_TINT\)/);
     // 没有骨骼时用静态立绘兜底（同一张图 + 同一份材质）
@@ -694,7 +696,7 @@ test('进度条边缘发光：柔光压在底条下面，比底条大一圈', ()
     assert.match(pageSource, /parent\.insertChild\(node, 0\);/, '边缘光必须插在底条之前（在它下面）');
     assert.match(pageSource, /const BAR_GLOW_X = -3;/,
         '底条在容器里不是正中（442 装在 450 里），光层要跟着它');
-    assert.match(pageSource, /sprite\.color = new Color\(BAR_GLOW_TINT\.r, BAR_GLOW_TINT\.g, BAR_GLOW_TINT\.b, 255\);/);
+    assert.match(pageSource, /sprite\.color = BAR_GLOW_TINT;/);
     // 光晕在立绘**前一格**：托住角色，又不盖住等级/属性/头部
     assert.match(pageSource, /host\.insertChild\(node, Math\.min\(heroNode\.getSiblingIndex\(\), host\.children\.length\)\);/);
     assert.match(pageSource, /const HERO_HALO_SCALE = 1\.25;/);

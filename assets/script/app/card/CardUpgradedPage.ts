@@ -67,6 +67,7 @@ import {
     type ICardUpgradedSchedule,
     type IShineLayerSpec,
 } from './CardUpgradedTimeline';
+import { CARD_THEME_COLORS } from './CardTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -77,7 +78,7 @@ const HERO_VISIBLE_HEIGHT = 426;
 const FILL_TRACK_WIDTH = 436;
 
 /** 刷光条贴图：横向中间亮、两端全透明的白色光带（128×32）。 */
-const SHINE_FRAME_PATH = 'image/card_effect_levelup/shine/spriteFrame';
+const SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
 
 /**
  * 柔光贴图：径向、中心亮四周淡（200×200）。
@@ -96,11 +97,11 @@ const GLOW_FRAME_PATH = 'image/showReward/sr_glow/spriteFrame';
 const GLOW_COPY_SHADER_PATH = 'shaders/unit-outline-copy';
 
 /** 角色本体发光的颜色：白中带一点绿黄（对着进度条那条绿：`#5CDF68` 的亮部 `#B0FFAA`）。 */
-const HERO_GLOW_TINT = new Color(236, 255, 206, 255);
+const HERO_GLOW_TINT = CARD_THEME_COLORS.upgradedHeroGlow;
 /** 角色身后光晕：更黄一档，和本体那层叠出「白芯 + 绿黄边」。 */
-const HERO_HALO_TINT = new Color(168, 240, 110, 255);
+const HERO_HALO_TINT = CARD_THEME_COLORS.upgradedHeroHalo;
 /** 进度条边缘光的颜色（与光柱最外层同色，才像同一束光打出来的）。 */
-const BAR_GLOW_TINT = new Color(150, 236, 96, 255);
+const BAR_GLOW_TINT = CARD_THEME_COLORS.upgradedBarGlow;
 
 /**
  * 升级特效预制（`ui/card/CardUpgradeFx`）：单节点 `sp.Skeleton`，
@@ -807,7 +808,7 @@ export class CardUpgradedPage extends PopupBase {
             sprite.spriteFrame = frame;
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
             sprite.type = Sprite.Type.SIMPLE;
-            sprite.color = new Color(BAR_GLOW_TINT.r, BAR_GLOW_TINT.g, BAR_GLOW_TINT.b, 255);
+            sprite.color = BAR_GLOW_TINT;
             transform.setContentSize(BAR_GLOW_SIZE.width, BAR_GLOW_SIZE.height);
             const opacity = node.addComponent(UIOpacity);
             opacity.opacity = 0;
@@ -874,7 +875,7 @@ export class CardUpgradedPage extends PopupBase {
         sprite.sizeMode = Sprite.SizeMode.CUSTOM;
         sprite.type = Sprite.Type.SIMPLE;
         sprite.customMaterial = material;
-        sprite.color = new Color(HERO_GLOW_TINT.r, HERO_GLOW_TINT.g, HERO_GLOW_TINT.b, 255);
+        sprite.color = HERO_GLOW_TINT;
         if (transform) nodeTransform.setContentSize(transform.width, transform.height);
         const opacity = node.addComponent(UIOpacity);
         opacity.opacity = 0;
@@ -911,7 +912,7 @@ export class CardUpgradedPage extends PopupBase {
             sprite.spriteFrame = frame;
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
             sprite.type = Sprite.Type.SIMPLE;
-            sprite.color = new Color(HERO_HALO_TINT.r, HERO_HALO_TINT.g, HERO_HALO_TINT.b, 255);
+            sprite.color = HERO_HALO_TINT;
             nodeTransform.setContentSize(width, height);
             const opacity = node.addComponent(UIOpacity);
             opacity.opacity = 0;

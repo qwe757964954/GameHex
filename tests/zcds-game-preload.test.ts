@@ -4,6 +4,7 @@ import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import type { AssetService } from '../assets/script/core/asset/AssetService';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
 import { ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import * as combatDefaults from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import assert from 'node:assert/strict';
 import * as cardArtModule from '../assets/script/app/card/CardArtConfig';
 import { cardArtConfig, readCardArtTables } from './helpers/card-art-config';
@@ -144,6 +145,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         '../model/ZCModifierRuntime': {
             getZCModifierCatalogs: () => ({ adapters: { textOverrides: new Map() } }),
         },
+        '../model/ZCCombatDefaults': combatDefaults,
         '../model/ZCNeutralResourceGroup': {
             // 兵团类资源项要产的兵从完整目录预加载：桩里给空目录（本用例不测那条分支）。
             getZCNeutralResourceCatalog: () => ({ items: new Map() }),
@@ -197,7 +199,8 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     assert.equal(prepared.neutralResourceFrames.get('portal').name, 'portal');
     assert.deepEqual(
         loadedDirectories.slice().sort(),
-        [mapDirectory, buildingDirectory, wallDirectory, 'units/effects', HEX_GROUND_GLOW_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, ARTIFACT_CLAIM_BURST_ART_ROOT, MAP_RESOURCE_ART_ROOT].sort(),
+        [mapDirectory, buildingDirectory, wallDirectory, 'units/effects', HEX_GROUND_GLOW_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, ARTIFACT_CLAIM_BURST_ART_ROOT, resourcePlan.ZC_ARTIFACT_WATER_ART_ROOT, MAP_RESOURCE_ART_ROOT].sort(),
+        '神器全屏水浪那 35 帧也走 loadDir（扫全目录按名排序）',
     );
     assert.deepEqual(configuredMaps, ['preloaded-map']);
     assert.deepEqual(loadedPrefabs.sort(), [

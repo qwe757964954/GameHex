@@ -6,19 +6,23 @@ import {
 } from '../assets/script/app/zcds/model/ZCMonsterPresentation';
 
 /**
- * 野怪集火按钮的灰色跟谁走（2026-11-26 第 59 批）。
+ * 野怪集火按钮的灰色跟谁走（2026-11-26 第 59 批，**2026-11-30 第 70 批改口径**）。
  *
- * 需求原文：「按钮也需要是灰色的」—— 第 58 批把野怪本体的「叠透明」改成「只压亮」之后，
- * 未激活的野怪身体变暗了，但头顶那颗集火按钮还是亮的，一眼看过去像"这只怪能点"。
+ * 第 59 批需求原文：「按钮也需要是灰色的」—— 第 58 批把野怪本体的「叠透明」改成「只压亮」
+ * 之后，未激活的野怪身体变暗了，但头顶那颗集火按钮还是亮的，一眼看过去像"这只怪能点"。
+ * 那时定的口径是：灰跟**野怪三态**走（解锁但没醒也压灰）。
  *
- * 口径拆成两件互不相干的事：
- *   灰（`idle` / `locked`）⇒ 跟**野怪三态**走，未激活就压灰；
- *   定格（`locked`）        ⇒ 跟**解锁**走，这一下点不出结果才停帧。
- * 所以「解锁了但野怪没激活」= 循环播放 + 仍然压灰，这三档缺一档就会退回"解锁即白"。
+ * 🔴 第 70 批用户否掉了后半句：「野怪的按钮可激活颜色要点亮」。按钮自第 56 批起**恒可点**
+ * （能不能集火由模型判、弹吐司解释），所以「灰」只该表达「这一下点不出结果」= 未解锁。
+ * 现在的口径：
+ *   灰（`locked`）  ⇒ 跟**解锁**走，不相邻 / 未解锁才压灰；
+ *   定格（`locked`）⇒ 同上，两件事终于同源；
+ *   `idle`（解锁但野怪没醒）⇒ 循环 + **原色**，不再压灰。
  */
 
 const read = (path: string): string => readFileSync(path, 'utf8');
 const VIEW_SOURCE = read('assets/script/app/zcds/view/ZCHexView.ts');
+const THEME_SOURCE = read('assets/script/app/zcds/view/ZCTheme.ts');
 
 /** 只截 `renderMonsterFocus` + `applyMonsterFocusSpine` 两段：别让文件里别处的同名调用混进来。 */
 function viewFocusSection(): string {
@@ -29,12 +33,12 @@ function viewFocusSection(): string {
     return VIEW_SOURCE.slice(start, end);
 }
 
-test('① 三档：未解锁一律定格，解锁后灰不灰只看野怪三态', () => {
+test('① 三档：未解锁一律定格，解锁后不再按野怪三态压灰', () => {
     //  未解锁：哪怕这只怪已经被别人打醒了（`awake` / `captured`），按钮也是 `locked`。
     assert.equal(zcMonsterFocusSpineVisualOf({ unlocked: false, tintState: 'awake' }), 'locked');
     assert.equal(zcMonsterFocusSpineVisualOf({ unlocked: false, tintState: 'sleep' }), 'locked');
     assert.equal(zcMonsterFocusSpineVisualOf({ unlocked: false, tintState: 'captured' }), 'locked');
-    //  解锁后只有「未激活」才灰。
+    //  解锁后 `idle` / `active` 两档的**颜色都亮**（区别只留给动画节奏，见类型注释）。
     assert.equal(zcMonsterFocusSpineVisualOf({ unlocked: true, tintState: 'sleep' }), 'idle');
     assert.equal(zcMonsterFocusSpineVisualOf({ unlocked: true, tintState: 'awake' }), 'active');
     assert.equal(zcMonsterFocusSpineVisualOf({ unlocked: true, tintState: 'captured' }), 'active');
@@ -54,9 +58,11 @@ test('② 视图侧走的是同一条三态判据，不是"解锁就白"', () =>
     assert.equal(legacy.test(section), false, '`unlocked ? 白 : 灰` 的旧判法已下线');
 });
 
-test('③ 两档灰共用同一个颜色，亮度用乘算压，不许靠 alpha 变透', () => {
-    const tint = VIEW_SOURCE.match(/const MONSTER_FOCUS_DIM_TINT = new Color\((\d+), (\d+), (\d+), (\d+)\)/);
-    assert.ok(tint, '压灰色必须是一个具名常量（locked / idle 共用）');
+test('③ 压灰只落一档：`locked`，亮度用乘算压，不许靠 alpha 变透', () => {
+    assert.match(VIEW_SOURCE, /const MONSTER_FOCUS_DIM_TINT = ZC_MONSTER_FOCUS_COLORS\.dimTint/,
+        '视图压灰常量必须复用 ZCTheme 真源');
+    const tint = THEME_SOURCE.match(/dimTint:\s*Object\.freeze\(new Color\((\d+), (\d+), (\d+), (\d+)\)\)/);
+    assert.ok(tint, '压灰色必须是一个具名常量');
     const [, r, g, b, a] = tint;
     assert.equal(a, '255',
         '🔴 alpha 必须是 255：spine 顶点色改了 alpha 是整只变透（第 58 批用户已否掉）');
@@ -65,11 +71,12 @@ test('③ 两档灰共用同一个颜色，亮度用乘算压，不许靠 alpha 
     for (const channel of [r, g, b]) assert.ok(Number(channel) < 200, '得真的压下去');
     assert.ok(Math.abs(Number(r) - Number(b)) <= 20 && Math.abs(Number(g) - Number(b)) <= 20,
         `压灰色必须落在中性灰附近，实际 (${r}, ${g}, ${b})`);
-    //  `locked` 与 `idle` 都落在这一支上，`active` 才回白。
+    //  🔴 第 70 批：`idle` 不再走这一支 —— 循环分支恒原色，只有定格分支压灰。
     const section = viewFocusSection();
-    assert.match(section, /spine\.color = visual === 'active' \? Color\.WHITE : MONSTER_FOCUS_DIM_TINT/,
-        '两档灰必须走同一个三元式');
-    //  定格那一支也要自己压一次：定格分支不经过上面那行。
+    assert.match(section, /spine\.color = Color\.WHITE;/, '循环分支（locked 之外）必须恒原色');
+    assert.ok(!/spine\.color = visual === 'active' \? Color\.WHITE : MONSTER_FOCUS_DIM_TINT/.test(section),
+        '旧的「只有 active 才白」三元式已下线（它会把 idle 也染灰）');
+    //  定格那一支仍要自己压一次：定格分支不经过循环那一行。
     const lockedBranch = section.slice(section.indexOf("if (visual !== 'locked')"));
     assert.match(lockedBranch, /spine\.color = MONSTER_FOCUS_DIM_TINT/,
         '定格分支必须显式压灰（它走的是另一条 return 路径）');

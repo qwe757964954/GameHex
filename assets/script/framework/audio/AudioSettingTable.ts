@@ -45,7 +45,6 @@ export const ACCOUNT_STORAGE_KEY = 'account_num';
 export interface AudioConfigRow {
     key?: unknown;
     value?: unknown;
-    m4a?: unknown;
 }
 
 /** 把任意输入收成 0..100 的整数（老端滑动条回调里是 `Math.floor(slider.value)`）。 */

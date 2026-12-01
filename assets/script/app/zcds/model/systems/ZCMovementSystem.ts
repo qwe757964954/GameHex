@@ -26,7 +26,7 @@ export interface IZCDashStep {
 export class ZCMovementSystem {
     constructor(private readonly context: ZCMovementContext) {}
     position(unit: ZCUnitState, result = { x: 0, y: 0 }): { x: number; y: number } {
-        // freeX/freeY 是唯一连续坐标；格子插值仅用于兼容旧快照。
+        // freeX 与 freeY 为唯一连续坐标；格子插值仅用于兼容无连续坐标的存量快照格式。
         if (Number.isFinite(unit.freeX) && Number.isFinite(unit.freeY)) {
             result.x = unit.freeX;
             result.y = unit.freeY;
@@ -99,10 +99,7 @@ export class ZCMovementSystem {
     }
 
     /**
-     * 朝任意一点直线走一步（**不寻路**、不占格推进，只改连续坐标）。
-     *
-     * 给「圈内追击」用（2026-11-21 第 36 批 舞王舞伴）：它们不跑 `targetHexId` 那套寻路，
-     * 也不想因为寻路把 `progress` 写脏；拴绳半径比一格大不了多少，直线过去就够了。
+     * 朝目标点直线移动一步（不寻路且不推进格子进度），用于圈内随从短距离追击。
      */
     advanceTowardPoint(
         unit: ZCUnitState, x: number, y: number, dt: number, speedScale = 1,
@@ -155,11 +152,8 @@ export class ZCMovementSystem {
     }
 
     /**
-     * 把单位摆到任意连续坐标：清掉寻路字段，按位移方向取八向朝向，再同步所在格。
-     *
-     * `keepFacing = true` 时不动朝向（2026-11-18 第 17 批 召唤物跟随）：舞伴每帧被钉在
-     * 本体的四个阵位上，阵位随本体朝向旋转 ⇒ 若照位移方向重算朝向，本体一转圈舞伴就会
-     * 各自扭头看自己飞过去的方向，观感是「四个人在原地打转」。缺省 false ⇒ 存量逐字不变。
+     * 将单位放置到指定连续坐标并清除寻路状态，同步所在格；
+     * keepFacing 为 true 时保留原朝向（用于跟随随从）。
     */
     placeAt(unit: ZCUnitState, x: number, y: number, keepFacing = false): void {
         const current = this.position(unit);
@@ -173,7 +167,7 @@ export class ZCMovementSystem {
         this.syncOccupiedHex(unit);
     }
 
-    /** 一步的实际移速（世界 px/s）：面板移速 × 卡组加成 × 冰冻减速 × 本帧倍率。*/
+    /** 计算单步实际移速（世界像素每秒）：面板移速乘以卡组加成、冰冻减速与本帧倍率。*/
     private speedOf(unit: ZCUnitState, speedScale = 1): number {
         const frozenMultiplier = unit.owner !== ZCOwner.Player && this.context.frozenSeconds() > 0
             ? this.context.rules.artifactEnemySpeedMultiplier : 1;

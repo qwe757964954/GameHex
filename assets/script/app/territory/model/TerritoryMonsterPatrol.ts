@@ -14,8 +14,8 @@ export const TERRITORY_MONSTER_PATROL_STEP_MS = 1600;
  *
  * 轮廓渲染规范：通过 shaders/unit-outline-copy 将副本不透明像素着为纯色并适当放大形成外轮廓描边。
  */
-export const TERRITORY_PATROL_DIM_RGB: readonly [number, number, number] = [0x82, 0x82, 0x82];
-export const TERRITORY_PATROL_EDGE_RGB: readonly [number, number, number] = [251, 73, 105];
+export const TERRITORY_PATROL_DIM_RGB: readonly [number, number, number] = Object.freeze([0x82, 0x82, 0x82] as const);
+export const TERRITORY_PATROL_EDGE_RGB: readonly [number, number, number] = Object.freeze([251, 73, 105] as const);
 export const TERRITORY_PATROL_OUTLINE_SCALE = 1.08;
 export const TERRITORY_PATROL_OUTLINE_EFFECT_PATH = 'shaders/unit-outline-copy';
 

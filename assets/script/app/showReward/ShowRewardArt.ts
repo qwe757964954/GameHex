@@ -4,7 +4,7 @@
  */
 
 /** 全部图 key → 相对 `assets/resources/image/` 的路径；compile() 按 FGUI 原尺寸反查，不符即 throw。 */
-export const SR_ART_NAMES: Readonly<Record<string, string>> = {
+export const SR_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 弹窗底 338×280，九宫 border 84,97,86,114；实例显示 648×402。 */
     panelBg: 'showReward/sr_panel_bg',
     /** 标题图「获得奖励」388×97，无九宫；实例显示 456×114（等比放大）。 */
@@ -15,7 +15,7 @@ export const SR_ART_NAMES: Readonly<Record<string, string>> = {
     hintBg: 'common/cu_hint_bg',
     /** 星点 100×100，无九宫；5 处按 27~56 缩放。 */
     star: 'common/cu_star_01',
-};
+});
 
 /** SLICED 图（`.png.meta` border 非 0），生成器会与 `.meta` 双向对账；仅弹窗底是九宫。 */
 export const SR_ART_SLICED: ReadonlySet<string> = new Set<string>([

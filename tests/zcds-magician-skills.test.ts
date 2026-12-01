@@ -241,8 +241,12 @@ test('移形换影：开局不立刻闪，CD 到点闪到最近敌人身前并�
 
     harness.tick(13);
     assert.equal(harness.moves.length, 1, 'L1 单程，只挪一次');
-    //  落点停在目标身前 30 表值 px × 0.3 = 9 世界 px。
-    assert.deepEqual(harness.moves[0], { x: 141, y: 0 });
+    //  落点停在目标身前 30 表值 px × 0.3 = 9 世界 px，再按第 62 批的
+    //  `blinkTravelRatio = 0.6` 只走六成：141 × 0.6 = 84.6。
+    //  （`ratio = 1` 时逐字等于改造前的 141，兼容性由 `zcds-batch62-freeze-deer` ② 单独钉住。）
+    assert.equal(harness.moves[0].y, 0);
+    assert.ok(Math.abs(harness.moves[0].x - 141 * 0.6) < 1e-9,
+        `位移应收到 60%（141 × 0.6），实得 ${harness.moves[0].x}`);
     assert.equal(harness.strikes.length, 1, '落点结算一次');
     assert.deepEqual(
         [harness.strikes[0].count, harness.strikes[0].damageRate, harness.strikes[0].radius],

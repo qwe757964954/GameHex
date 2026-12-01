@@ -32,17 +32,18 @@ import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries } from '../../commo
 import type { IShowRewardEntry as IRewardEntry } from '../../common/RewardEntries';
 import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import {
+    CHEST_OPEN_MIN_ROW_SPACING,
     CHEST_OPEN_REVEAL,
     chestOpenCardVisualOf,
     chestOpenChestVisualOf,
     chestOpenCountTextOf,
-    chestOpenGridScaleOf,
+    chestOpenGridPlanOf,
     chestOpenRevealDoneSecondsOf,
     chestOpenRowsOf,
     chestOpenSkipAlphaOf,
 } from '../model/TerritoryChestOpenLayout';
 import { TerritoryChestOpenCard } from './TerritoryChestOpenCard';
-import { chestOpenArtPathOf, chestOpenCardFrameNameOf } from './TerritoryChestOpenArt';
+import { chestOpenArtPathOf, chestOpenCardFrameNameOf, chestOpenGlowPathOf } from './TerritoryChestOpenArt';
 
 const { ccclass, property } = _decorator;
 
@@ -118,6 +119,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         readonly entries: readonly IRewardEntry[];
         readonly icons: readonly (SpriteFrame | null)[];
         readonly frames: ReadonlyMap<string, SpriteFrame | null>;
+        readonly glow: SpriteFrame | null;
         readonly tables: IRewardGoodsTables;
     } | null = null;
 
@@ -156,8 +158,9 @@ export class TerritoryChestOpenPage extends PopupBase {
             iconPromises.push(this.loadIcon(entries[i]));
         }
         const icons = await Promise.all(iconPromises);
+        const glow = await this.loadFrame(chestOpenGlowPathOf());
         if (!context || context.cancelled) return;
-        this._prepared = { entries, icons, frames, tables };
+        this._prepared = { entries, icons, frames, glow, tables };
     }
 
     /** 首帧 Widget 对齐就绪后由框架调用：排卡时需读取真实屏高做短屏缩放兜底。 */
@@ -165,7 +168,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         const prepared = this._prepared;
         if (!prepared) return;
         this._prepared = null;
-        this.presentCards(prepared.entries, prepared.icons, prepared.frames, prepared.tables);
+        this.presentCards(prepared.entries, prepared.icons, prepared.frames, prepared.glow, prepared.tables);
         this._entries = prepared.entries;
         this._waitingToOpen = true;
         this.bgOpacity.opacity = 255;
@@ -253,11 +256,11 @@ export class TerritoryChestOpenPage extends PopupBase {
         entries: readonly IRewardEntry[],
         icons: readonly (SpriteFrame | null)[],
         frames: ReadonlyMap<string, SpriteFrame | null>,
+        glow: SpriteFrame | null,
         tables: IRewardGoodsTables,
     ): void {
         const columns = Math.max(1, this.gridColumns);
         const rows = chestOpenRowsOf(entries.length, columns);
-        const gridUi = this.cardsRoot.getComponent(UITransform);
         const cardsLayout = this.cardsRoot.getComponent(Layout);
         // onLoad 和 Layout 需要激活的父节点；同一帧铺完后由待开启状态隐藏，不会提前露卡。
         this.cardsRoot.active = true;
@@ -282,6 +285,7 @@ export class TerritoryChestOpenPage extends PopupBase {
                     icons[index],
                     chestOpenCountTextOf(entry.number, chestOpenIsCurrency(tables, entry.resId)),
                 );
+                card.attachEffects(glow);
                 this._cards.push(card);
             }
 
@@ -292,18 +296,44 @@ export class TerritoryChestOpenPage extends PopupBase {
         // 行数决定卡片区高度：纵向 Layout 会按行节点重排。
         cardsLayout.updateLayout();
 
+        // 排卡方案：**先压行距、压不动才缩卡**（判据见 `chestOpenGridPlanOf`）。
+        // 🔴 内容高必须自己按「行数 × 卡高 + 行距」算，不能读 `cardsRoot` 的 UITransform：
+        //    `Layout` 的 CONTAINER 收高不保证在 `updateLayout()` 同步落盘，读到的还是 prefab 的 401，
+        //    于是 `scale = 564/401 > 1` 被夹成 1 ⇒ 3 行原尺寸铺出来正好压在宝箱上。
+        const cardHeight = this.templateHeight();
+        const authoredSpacing = cardsLayout.spacingY;
+        const plan = chestOpenGridPlanOf(
+            rows,
+            cardHeight,
+            this.availableGridHeight(this.rootHeight()),
+            authoredSpacing,
+            CHEST_OPEN_MIN_ROW_SPACING,
+            this.gridMinScale > 0 ? this.gridMinScale : 1,
+        );
+        if (cardsLayout.spacingY !== plan.spacing) {
+            cardsLayout.spacingY = plan.spacing;
+            cardsLayout.updateLayout();
+        }
+        this.cardsRoot.setScale(plan.scale, plan.scale, 1);
+
         // Layout 排完再取动画基准：节点位置是 prefab 的最终位置，运行时只叠加临时偏移。
         for (const card of this._cards) card.captureBase();
-
-        // 短屏兜底：可用高度来自 prefab 的 Widget 边距与宝箱尺寸，不再写死 432/199/277。
-        const rootUi = this.node.getComponent(UITransform);
-        const minScale = this.gridMinScale > 0 ? this.gridMinScale : 1;
-        const scale = chestOpenGridScaleOf(gridUi.height, this.availableGridHeight(rootUi.height), minScale);
-        this.cardsRoot.setScale(scale, scale, 1);
 
         // 模板永远保持 inactive：它是「蓝图」，铺完就藏起来（否则编辑器/预览里会多一张空卡）。
         this.cardTemplate.active = false;
         this.rowTemplate.active = false;
+    }
+
+    /** 卡片模板高（= prefab 里那张卡的最终尺寸；取不到时按 185 兜底）。 */
+    private templateHeight(): number {
+        const transform = this.cardTemplate.getComponent(UITransform);
+        return transform && transform.height > 0 ? transform.height : 185;
+    }
+
+    /** 页面根节点高（= 全屏；Widget 对齐后由框架写入）。 */
+    private rootHeight(): number {
+        const transform = this.node.getComponent(UITransform);
+        return transform ? transform.height : 0;
     }
 
     /** 卡片区底到宝箱顶之间可用于排卡的高度（全部来自 prefab 的 Widget/尺寸）。 */

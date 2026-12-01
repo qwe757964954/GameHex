@@ -12,14 +12,14 @@ import {
 const HEX_TOP_HALF_WIDTH = HEX_GRID_FACE_WIDTH / 2;
 const HEX_TOP_HALF_HEIGHT = HEX_GRID_FACE_HEIGHT / 2;
 
-export const ZC_HEX_TOP_VERTICES: ReadonlyArray<readonly [number, number]> = [
+export const ZC_HEX_TOP_VERTICES: ReadonlyArray<readonly [number, number]> = Object.freeze([
     [HEX_TOP_HALF_WIDTH, HEX_GRID_CONTENT_LIFT],
     [HEX_TOP_HALF_WIDTH / 2, HEX_GRID_CONTENT_LIFT + HEX_TOP_HALF_HEIGHT],
     [-HEX_TOP_HALF_WIDTH / 2, HEX_GRID_CONTENT_LIFT + HEX_TOP_HALF_HEIGHT],
     [-HEX_TOP_HALF_WIDTH, HEX_GRID_CONTENT_LIFT],
     [-HEX_TOP_HALF_WIDTH / 2, HEX_GRID_CONTENT_LIFT - HEX_TOP_HALF_HEIGHT],
     [HEX_TOP_HALF_WIDTH / 2, HEX_GRID_CONTENT_LIFT - HEX_TOP_HALF_HEIGHT],
-];
+] as const);
 
 /** 六条顶面边的外法线（相邻顶点中点的方向），弧度；index 就是墙砖边序。*/
 export const ZC_HEX_TOP_EDGE_NORMALS: ReadonlyArray<number> = ZC_HEX_TOP_VERTICES.map((point, edge) => {

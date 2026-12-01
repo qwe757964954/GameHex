@@ -11,6 +11,11 @@ import {
     neutralResourceVisualOf,
     ZCNeutralResourceVisual,
 } from '../../assets/script/app/zcds/model/ZCNeutralResourceGroup';
+import {
+    setZCIceSlamFrames,
+    zcIceSlamFrameAt,
+    zcIceSlamFrames,
+} from '../../assets/script/app/zcds/view/ZCIceSlamFrames';
 
 export function loadViews() {
     class Color {
@@ -235,6 +240,10 @@ export function loadViews() {
         //  `load()` 只按名字查那两个目录 ⇒ 报「Missing view fixture module ./ZCDCLogSwitch」，
         //  表现是**整组视图用例一起红**（2026-11-05 加导弹日志开关时踩到）。
         //  用例里不需要打这些日志 ⇒ 全关。
+        //  冰山序列帧的持有者是**模块级全局**（`ZCCombatEffectView` 只调 `zcIceSlamFrames()`）。
+        //  夹具对 `./X` 是「转译自己那份」，那样用例 `setZCIceSlamFrames([...])` 写的是另一份
+        //  模块、视图永远读到空数组 ⇒ 行为用例会变成「必然不播」的假红。这里挂真源实例。
+        './ZCIceSlamFrames': { setZCIceSlamFrames, zcIceSlamFrames, zcIceSlamFrameAt },
         './ZCDCLogSwitch': {
             ZCDC_LOG_DIAGNOSTICS: false,
             ZCDC_LOG_WARNINGS: true,
@@ -286,7 +295,9 @@ export function loadViews() {
             '../math/Scalar': 'assets/script/core/math/Scalar.ts',
             // 统计行 / 纯函数组件会从 ui 值导入 model 的伤害格式化模块，后者再取 ZCOwner。
             './ZCMapConfig': 'assets/script/app/zcds/model/ZCMapConfig.ts',
-            '../model/ZCSkillAnnounceStyle': 'assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts',
+            '../model/ZCBattlePresentationQueue': 'assets/script/app/zcds/model/ZCBattlePresentationQueue.ts',
+            '../model/ZCProjectileDropCurve': 'assets/script/app/zcds/model/ZCProjectileDropCurve.ts',
+            '../model/ZCSkillAnnounceRules': 'assets/script/app/zcds/model/ZCSkillAnnounceRules.ts',
         };
         const relative = name.replace(/^\.\//, '');
         const viewPath = join('assets/script/app/zcds/view', `${relative}.ts`);

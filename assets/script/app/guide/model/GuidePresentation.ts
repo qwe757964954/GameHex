@@ -10,11 +10,6 @@ export function guideHintMotion(startedAt: number, now: number): { hintScale: nu
     return { hintScale: 1 + 0.025 * wave, handLift: 7 * wave, ringAlpha: 0.55 + 0.45 * wave };
 }
 
-export function formatGuideContent(content: string): string {
-    return content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/点它/g, '<color=#FFD129>点它</color>');
-}
-
 /** 宿主本地坐标里的一块轴对齐矩形（中心 + 半宽半高）。 */
 export interface IGuideFocusRect {
     readonly x: number;

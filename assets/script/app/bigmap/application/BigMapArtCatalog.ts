@@ -60,13 +60,13 @@ export const BIGMAP_STAMINA_ART = `${BIGMAP_CONCEPT_ROOT}/stamina`;
  * `grain` / `wood` / `iron` / `coin` 指向 `concept/top_*`（与背包道具表 18501–18504 同源），
  * `stamina` 复用上方的 `BIGMAP_STAMINA_ART`。顶栏 `BigMapTopHud` 图标已由 prefab 固定绑定，不读取此表。
  */
-export const BIGMAP_RES_ICON_ART: Readonly<Record<BigMapResType, string>> = {
+export const BIGMAP_RES_ICON_ART: Readonly<Record<BigMapResType, string>> = Object.freeze({
     grain: `${BIGMAP_CONCEPT_ROOT}/top_grain`,
     wood: `${BIGMAP_CONCEPT_ROOT}/top_wood`,
     iron: `${BIGMAP_CONCEPT_ROOT}/top_iron`,
     coin: `${BIGMAP_CONCEPT_ROOT}/top_coin`,
     stamina: BIGMAP_STAMINA_ART,
-};
+});
 
 /**
  * 旧据点概念图（`image/concept/sprites/*`）到真实据点图的分段映射（按 `Math.floor(campId / 100)` 分 1xx–8xx 段）。

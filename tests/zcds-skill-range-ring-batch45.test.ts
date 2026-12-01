@@ -124,13 +124,15 @@ test('zcSkillRangeRingScale：屏上横向半径 = 逻辑半径 × 0.76875', () 
 
 // ────────────────────────────────────────────── 三、按单位登记 + 资源清单
 
-test('只有三张卡画圈，其余单位零新增资源', () => {
-    assert.deepEqual([...ZC_SKILL_RANGE_RING_UNITS], ['68008', '68024', '68030']);
+test('只有两张卡画圈，其余单位零新增资源', () => {
+    //  🔴 2026-11-30 第 71 批：`68024`（急冻瓜 冰山陨落）移出 —— 用户口径
+    //  「冰山陨落这种没有随机范围伤害的隐藏掉白色圈」。它的落点固定、冰体又已铺满该圈。
+    assert.deepEqual([...ZC_SKILL_RANGE_RING_UNITS], ['68008', '68030']);
     for (const unitId of ZC_SKILL_RANGE_RING_UNITS) {
         assert.equal(zcRangeRingEnabledForUnit(unitId), true, `${unitId} 应该画圈`);
         assert.deepEqual([...zcRangeRingPathsForUnit(unitId)], [ZC_SKILL_RANGE_RING_PREFAB_PATH]);
     }
-    for (const unitId of ['68001', '68015', '68014']) {
+    for (const unitId of ['68001', '68015', '68014', '68024']) {
         assert.equal(zcRangeRingEnabledForUnit(unitId), false, `${unitId} 不该被这张表收进来`);
         assert.deepEqual([...zcRangeRingPathsForUnit(unitId)], [], '名单外的卡一个资源都不许多收');
     }

@@ -37,15 +37,25 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
     const view = {
         scheduleOnce(callback: () => void, seconds: number) { calls.push(['schedule', callback, seconds]); },
         unschedule(callback: () => void) { calls.push(['unschedule', callback]); },
+        dispose() {
+            calls.push(['disposeView']);
+        },
     };
     const entry = { pveContext: null, slgBattleType: 1003 } as IZCGameEntry;
+    let mounted: { dispose(): void } | null = null;
     const session = {
         scope: new ResourceScope('battle-services-test'), current: view,
-        mount(options: { createRuntime(): typeof view; createRuntimeController(host: typeof view, entry: IZCGameEntry, resources: IControllerResources): unknown }) {
-            assert.equal(options.createRuntime(), view);
-            options.createRuntimeController(view, entry, resources);
+        mount(options: { createRuntime(entry: IZCGameEntry, resources: IControllerResources): { runtime: typeof view; start(entry: IZCGameEntry, resources: IControllerResources): void; dispose(): void } }) {
+            mounted = options.createRuntime(entry, resources);
+            assert.equal((mounted as { runtime: typeof view }).runtime, view);
+            (mounted as { start(entry: IZCGameEntry, resources: IControllerResources): void }).start(entry, resources);
         },
-        dispose() { this.scope.dispose(); },
+        dispose() {
+            const current = mounted;
+            mounted = null;
+            try { current?.dispose(); }
+            finally { this.scope.dispose(); }
+        },
     };
     const makePopup = (kind: string, options?: { onClose?: (reason?: number) => void }) => ({
         isPopupOpen: true,
@@ -92,6 +102,8 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
                 assert.equal(host, view); runtimeServices = services;
                 if (failRuntime) throw failure;
             }
+            start() {}
+            dispose() {}
         } },
         '../../zcds/application/ZCBattleSettlementController': { ZCBattleSettlementController: class {
             constructor(_context: unknown, services: IZCBattleSettlementServices, host: { owner: object; hasPveContext: boolean }) {
@@ -184,47 +196,47 @@ test('composition binds resource scope, real clock host, caller and service resu
 test('composition popup host orchestrates event-driven popups, audio and manual/force close', async () => {
     const damageStates: unknown[] = [];
     const target = {};
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.DAMAGE_POPUP_STATE, (state: { phase: string; open: boolean }, source) => {
-        if (source) damageStates.push({ phase: state.phase, open: state.open });
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.DAMAGE_POPUP_STATE, (state: { phase: string; open: boolean }) => {
+        damageStates.push({ phase: state.phase, open: state.open });
     }, target);
     const h = fixture();
     try {
         h.composition.mount();
         const options = { victory: true, rewards: [] };
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openSettlement', options, playOutcome: true }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openSettlement', options, playOutcome: true });
         await flush();
         const settlementCall = h.calls.find(call => call[0] === 'settlement')!;
         const config = settlementCall[1] as { userData: unknown; layer: number; closeOnBlank: boolean };
         assert.equal(config.userData, options);
         assert.equal(config.layer, 1); assert.equal(config.closeOnBlank, false);
         assert.ok(h.calls.some(call => call[0] === 'playSound' && call[1] === 'win_sfx'));
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeSettlement', reason: 'manual' }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeSettlement', reason: 'manual' });
         assert.deepEqual(h.calls.at(-1), ['close:settlement', 0]);
 
         const content = { entries: [], params: { panelTitle: 'guide', footerText: '', emptyText: '' }, iconFrames: new Map() };
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openGuide', content }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openGuide', content });
         await flush();
         assert.equal((h.calls.find(call => call[0] === 'guide')![1] as { userData: { content: unknown } }).userData.content, content);
 
         const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 'green' as const, damage: 1, damageTaken: 2 }];
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'runtime', units }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'runtime', units });
         await flush();
         const damageCall = h.calls.find(call => call[0] === 'damage')!;
         assert.equal((damageCall[1] as { userData: { units: unknown } }).userData.units, units);
         assert.equal((damageCall[1] as { closeOnBlank: boolean }).closeOnBlank, true);
         assert.deepEqual(damageStates.at(-1), { phase: 'runtime', open: true });
 
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'refreshDamage', units }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'refreshDamage', units });
         assert.deepEqual(h.calls.at(-1), ['refreshDamage', units]);
 
         const seats: never[] = [], profiles = new Map();
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openRank', seats, profiles }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openRank', seats, profiles });
         await flush();
         const rankCall = h.calls.find(call => call[0] === 'rank')!;
         assert.equal((rankCall[1] as { userData: { seats: unknown } }).userData.seats, seats);
         assert.equal((rankCall[1] as { userData: { profiles: unknown } }).userData.profiles, profiles);
 
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' });
         assert.ok(h.calls.some(call => call[0] === 'close:damage' && call[1] === 3));
         assert.ok(h.calls.some(call => call[0] === 'close:rank' && call[1] === 3));
         assert.ok(h.calls.some(call => call[0] === 'close:guide' && call[1] === 3));
@@ -239,7 +251,7 @@ test('settlement damage panel opens in the SYSTEM layer so it stays above the se
     try {
         h.composition.mount();
         const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 'green' as const, damage: 1, damageTaken: 2 }];
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'settlement', units }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'settlement', units });
         await flush();
         const damageCall = h.calls.find(call => call[0] === 'damage')!;
         // 结算页是 PopupLayer.SYSTEM；层级先比 popupLayer 再比打开先后，面板留 NORMAL 会被压住。
@@ -270,8 +282,8 @@ test('settlement rank closes stale or in-flight runtime rank board and resolves 
     });
     try {
         h.composition.mount();
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openRank', seats: [], profiles: new Map() }, h.view);
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' }, h.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openRank', seats: [], profiles: new Map() });
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' });
 
         let settlementDone = false;
         const presenting = h.settlement.rank.present([], new Map()).then(() => { settlementDone = true; });
@@ -330,12 +342,12 @@ test('late guide/settlement popups arriving after disposal close immediately', a
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
             kind: 'openGuide',
             content: { entries: [], params: { panelTitle: '', footerText: '', emptyText: '' }, iconFrames: new Map() },
-        }, h.view);
+        });
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
             kind: 'openSettlement',
             options: { victory: true, rewards: [] },
             playOutcome: true,
-        }, h.view);
+        });
         await flush();
         h.dispose();
 
@@ -358,11 +370,11 @@ test('popup host closes remaining popups even if one popup close throws during d
         guideOpen: () => Promise.resolve({ isPopupOpen: true, close() { guideClosed++; } }),
     });
     h.composition.mount();
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openRank', seats: [], profiles: new Map() }, h.view);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openRank', seats: [], profiles: new Map() });
     EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
         kind: 'openGuide',
         content: { entries: [], params: { panelTitle: '', footerText: '', emptyText: '' }, iconFrames: new Map() },
-    }, h.view);
+    });
     await flush();
     // ResourceScope 会隔离清理异常，核心是前面弹窗抛错不能阻止后续弹窗与作用域继续清理。
     assert.doesNotThrow(() => h.dispose());
@@ -371,10 +383,10 @@ test('popup host closes remaining popups even if one popup close throws during d
     assert.equal(h.resources.scope.disposed, true);
 });
 
-test('composition releases a constructed settlement when runtime assembly fails', () => {
+test('composition releases the settlement and view when runtime assembly fails', () => {
     const h = fixture(true);
     try {
         assert.throws(() => h.composition.mount(), error => error === h.failure);
-        assert.deepEqual(h.calls, [['listen'], ['disposeSettlement']]);
+        assert.deepEqual(h.calls, [['listen'], ['disposeSettlement'], ['disposeView']]);
     } finally { h.dispose(); }
 });

@@ -14,7 +14,7 @@ import type { IItemIconRef } from '../common/RewardIcon';
 export const GIFT_ART_ROOT = 'image/gift';
 
 /** 礼包要用的全部图（`key` → 文件名，不含扩展名）。 */
-export const GIFT_ART_NAMES: Readonly<Record<string, string>> = {
+export const GIFT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 左下返回按钮 115×119（FGUI 显示 123×123）。 */
     back: 'gf_btn_back',
     /** 主界面底部条 720×120。 */
@@ -55,15 +55,15 @@ export const GIFT_ART_NAMES: Readonly<Record<string, string>> = {
     btnBuy: 'gf_btn_buy',
     /** 灵石小图标（购买按钮上的货币图标，40×40）。 */
     iconStone: 'gf_icon_stone',
-};
+});
 
 /** 子页签 `artKey` → 标题图 key，与 `GiftTable.giftSubTabOf` 对齐。 */
-export const GIFT_SUB_TAB_ART: Readonly<Record<string, string>> = {
+export const GIFT_SUB_TAB_ART: Readonly<Record<string, string>> = Object.freeze({
     daily: 'tabDaily',
     week: 'tabWeek',
     month: 'tabMonth',
     // `once` 未映射：416 未开启，工程里也没有对应标题图。
-};
+});
 
 /**
  * `roleProperty` 资源档 → 图标名。
@@ -71,13 +71,13 @@ export const GIFT_SUB_TAB_ART: Readonly<Record<string, string>> = {
  * 这些 id 不在 `item` 表中，图位于 `icons/resource/`。内容以 `roleProperty.json`
  * 的 `icon` 列为准，`tests/res-types.test.ts` 会逐条校验。
  */
-export const GIFT_RES_ICON_ART: Readonly<Record<number, string>> = {
+export const GIFT_RES_ICON_ART: Readonly<Record<number, string>> = Object.freeze({
     6: '图标_灵石',
     7: '图标_铜币',
     8: '图标_洗炼石',
     9: '图标_体力',
     10: '图标_幻灵玉',
-};
+});
 
 /** 取一个资源档图标的加载参数；没有对应图时返回 `null`。 */
 export function giftResIconRef(resId: number): IItemIconRef | null {

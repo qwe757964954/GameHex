@@ -63,6 +63,19 @@ export interface ZCRuntimeRules {
     initialGuaranteedMine: number;
     wallMaxHp: number;
     hqMaxHp: number;
+    /**
+     * 主城外观图名（`pvpCard` 主城行的 `buildIcon`，如 `base_main`），不带目录、不带后缀。
+     *
+     * 🔴 主城**不是一张上阵的卡**，所以它走不了「按卡牌取建筑图」那条通用链：
+     *  · `isHqCard` 把主城行从 `playerDeck / enemyDeck` 里摘掉
+     *    （`ZCPvpConfigCompiler` 的 `fallbackDeck`）⇒ `ZCGame` 建
+     *    `buildingFramesByCardId` 时根本扫不到它；
+     *  · 主城格的 `cardId` 恒为 `null`（`ZCSnapshotCodec`）⇒
+     *    `ZCHexView.resolveBuildingFrame` 连「这张卡有没有专属外观」都不会问。
+     *  两条各自独立，且任意一条都足以让 `buildIcon` 失效 ⇒ 必须单独拍一个字段下来，
+     *  由 `ZCGameLoader` 在加载期按图名取帧（`hqFrame`）。空串 = 没配，回退 `hq-base`。
+     */
+    hqBuildIcon: string;
     /** 单位受击仇恨保持秒数（默认 5s，可通过 pvpGlobal.hatredSeconds 配置）。*/
     hatredSeconds: number;
     captainSearchRadius: number;
@@ -107,12 +120,9 @@ export interface ZCUnplayableDeckCard {
 }
 
 /**
- * 出战卡 → 单位 的引用完整性：列出所有引用了不可上场单位的出战卡。
+ * 引用完整性检查：列出配置了无效或缺失单位字段的出战卡。
  *
- * 合表后（2026-09-20）单位列内联在卡行上，「卡引用的单位」就是它自己那一行。
- * 缺口的形态因此变成：某个兵种卡行两项单位列都没配（被 `parseUnits` 当建筑卡跳过），
- * 而这张卡却在出战卡组里 —— 场面会在第一次出兵时抛「本局单位有效属性不存在」，
- * 报错点离原因很远。所以由这里提前一次性汇总。
+ * 避免缺少单位列的兵种卡在解析阶段被当成建筑跳过，导致开战出兵时才暴露缺失错误。
 */
 export function findUnplayableDeckCards(): ZCUnplayableDeckCard[] {
     const missing: ZCUnplayableDeckCard[] = [];
@@ -134,17 +144,10 @@ export interface ZCPvpTables {
     pvpArtifact?: Array<Record<string, unknown>>;
     pvpCard?: Array<Record<string, unknown>>;
     /**
-     * 怪物卡牌（`PVP-怪物卡牌.xlsx`）。
-     *
-     * 只服务中立资源点的「随机野怪」（`neutralResourceGroup.resourceType=11`）与
-     * 怪物侧单位目录 —— **不进** `cards` / 出战卡组，玩家抽不到。
-     * 字段与 `pvpCard` 同构，缺 `skillList` / `prefabSize` / `unitValueFactor`，
-     * 由 `parseCard` 按空技能表、缩放 1 处理。
+     * 怪物卡牌表（PVP-怪物卡牌），仅用于中立资源点的随机野怪与怪物单位目录，不进入玩家卡组。
      */
     monsterCard?: Array<Record<string, unknown>>;
-    //  `pvpUnit` 已于 2026-09-20 并入 `pvpCard`（单位列内联、加 `unit` 前缀）——
-    // 表本身已下线，这里也刻意不再留可选字段：留着会让"表没了但代码还读得到空数组"
-    // 变成一种能跑通的假象。
+    // 单位字段已内联在 pvpCard 行内，此处不保留冗余单位表字段。
     pvpSkill?: Array<Record<string, unknown>>;
     pvpCounter?: Array<Record<string, unknown>>;
     pvpBond?: Array<Record<string, unknown>>;
@@ -152,23 +155,15 @@ export interface ZCPvpTables {
     pvpPity?: Array<Record<string, unknown>>;
     pvpTileGen?: Array<Record<string, unknown>>;
     pvpTileGenParams?: Array<{ key: string; value: unknown }>;
-    //  `pvpBaseTeamWeight`（基础阵容权重随机表）已于 2026-11-10 并入 `pvpTile` 并下线：
-    //  weight / initialCountLimit / setCountLimit 现在直接挂在地块行上，读取方是 `createPvpTileTypes`。
+    // 基础阵容权重与数量限制直接读取 pvpTile 配置，由 createPvpTileTypes 消费。
     /**
-     * 中立资源组合（`PVP-中立资源配置.xlsx / 中立资源组合`）。
-     *
-     * 地图资源点只写 `groupId`，组内按 `weight` 抽一个资源项 —— 见 `ZCNeutralResourceGroup`。
-     * 旧表 `neutralResource`（PVP-地块 / 中立资源 sheet）已于 2026-10-26 下线。
+     * 中立资源组合表（PVP-中立资源配置）：地图点位通过 groupId 索引组合并按权重抽取。
     */
     neutralResourceGroup?: Array<Record<string, unknown>>;
     neutralEnhanceGate?: Array<Record<string, unknown>>;
     /**
-     * 金矿升级表（`mineLevelUp`）。
-     *
-     * 对局只取 `id` / `level` / `digGoldNum`：服务端开战回包下发金矿**等级**
-     * （`ZCBattleUnit.buildingLevels.mine`），本局每次产金数量按这张表换算 ——
-     * 编译结果见 `IZCPvpCompiledConfig.mineIncomes`。
-     * 升级消耗与耐久归卡牌界面（`app/card/CardMineUpgrade.ts`），对局不读那两列。
+     * 金矿升级表（mineLevelUp）：对局仅读取 id、level 与 digGoldNum，
+     * 按服务端下发的金矿等级换算每次产金数量；升级消耗与耐久由卡牌界面模块读取。
      */
     mineLevelUp?: Array<Record<string, unknown>>;
     skillAttrModifier?: Array<Record<string, unknown>>;

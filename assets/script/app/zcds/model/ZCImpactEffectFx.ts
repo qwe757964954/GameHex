@@ -1,8 +1,5 @@
 /**
- * 命中附加特效（`pvpSkill.impactEffectPrefabPath`）的落点口径。
- *
- * 落点由表里的 `pvpSkill.impactEffectAnchor`（0~1）定，本文件只把它算成坐标。
- * 锚点比例已迁到 `ZCEffectTuning`，本文件保留原导出名与纯函数。
+ * 命中附加特效落点计算工具，按技能配置中的锚点比例（0 到 1）在起止线段间插值计算展示坐标。
  */
 
 import { ZC_IMPACT_ANCHOR_RATIO } from './ZCEffectTuning';

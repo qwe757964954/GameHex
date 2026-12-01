@@ -19,28 +19,19 @@ export interface ZCProjectileContext extends Pick<IZCModelServices, 'effectiveDe
     ): void;
     hit(projectile: ZCProjectileState, target: ZCCombatTarget): void;
     /**
-     * 弹道本帧扫掠段「穿过」了一个己方单位（2026-11-17 急冻瓜「贯穿滋养」102401）。
-     *
-     * 与 `hit` 是两条互斥的通道：友军不参与碰撞、不消耗穿透次数、不扣伤害，
-     * 只是被路过一次。额度（`allyHealLeft`）与去重（`allyHealIds`）已经由本系统扣好/记好，
-     * 回调只负责「真的把血加上去」。不传 ⇒ 这条弹道对友军完全透明（存量行为）。
+     * 弹道本帧扫掠路径穿过己方单位时的回调；友军不参与碰撞与穿透消耗，由调用方按额度与去重表回血。
     */
     allyPass?(projectile: ZCProjectileState, unit: ZCUnitState): void;
     /**
      * 弹道本帧消失（命中或被丢弃）时的回调；可选，目前用于定格光束与导弹爆炸。*/
     linger?(projectile: ZCProjectileState): void;
     /**
-     * 弹体**飞到落点**那一刻的回调（2026-11-18 第 16 批「连射导弹」101304）。
-     *
-     * 与 `hit` 的分工：`hit` 是「半路撞到谁就结算给谁」，这个只给
-     * `ignoresMidAirCollision` 的弹体用 —— 它整段不碰撞，只在 `startedAt + durationSeconds`
-     * 的那一刻落在 `to` 上，由调用方在落点做范围结算。
-     * 不传 ⇒ 到点即消失（存量「打空续飞」逐字不变）。
+     * 仅落点引爆弹体（ignoresMidAirCollision）抵达终点时刻的回调，用于在落点执行范围结算。
     */
     arrive?(projectile: ZCProjectileState): void;
 }
 
-/** 线段扫掠圆：返回第一次接触的位置比例，双方重叠时为 0。保留原导出签名给 ZCUnitTargeting 与测试用。*/
+/** 线段扫掠圆：返回首次接触的位置比例，双方重叠时返回 0。*/
 export function sweptCircleHit(from: Point, to: Point, center: Point, radius: number): number | null {
     return sweptCircleHitScalars(to.x - from.x, to.y - from.y, from.x - center.x, from.y - center.y, radius);
 }
@@ -79,7 +70,7 @@ export class ZCProjectileSystem {
     private readonly structures: ZCCombatTarget[] = [];
     private readonly cellSize = HEX_GRID_LOGICAL_ROW_STEP;
 
-    // ---- 每帧/每弹道复用的临时量：只读字段引用，写其内部成员，不产生 GC ----
+    // 每帧及每弹道复用的临时数据结构，避免热路径内存分配。
     private readonly fromPoint: Point = { x: 0, y: 0 };
     private readonly toPoint: Point = { x: 0, y: 0 };
     private boundMinX = 0;
@@ -138,12 +129,47 @@ export class ZCProjectileSystem {
             to.y = from.y + projectile.velocityY * travelDt;
             projectile.previousX = from.x; projectile.previousY = from.y;
 
-            //  ── 只走落点引爆的弹体（2026-11-18 第 16 批「连射导弹」101304）──
-            //  设计原话：「炸弹只有达到落点才会爆炸，行径过程不会提前触碰其他目标」。
-            //  所以整段跳过扫掠（单位、墙体、建筑都不收），只按速度推进；
-            //  走到 `startedAt + durationSeconds` 那一拍把弹体钉在 `to` 上（`travelDt` 已被
-            //  钳到剩余时间，`to` 就是落点），然后交给唯一回收出口 `settleProjectile`
-            //  —— 它先 `arrive`（结算落点范围伤害）再 `linger`（爆炸表现）。
+            //  弧线弹道（2026-11-30 第 61 批，追踪导弹 101003）。
+            //
+            //  这条弧线原来只在**视图**里（`ZCCombatEffectView` 按 `sin(π·flown) × arcOffset`
+            //  把节点横推），逻辑弹道仍是一条直线 ⇒ 画面上那颗导弹与判定用的线段最多差
+            //  `arcOffset` 那么远。用户原话「提前接触到其他目标也会触发伤害和爆炸（同时销毁
+            //  子弹，就不会继续往后移动了）」—— 他看到的正是「导弹明明擦过这只怪、却不炸还
+            //  继续飞」，因为判定线在弧线的旁边。
+            //
+            //  现在把同一个位移折进逻辑弹道：每步只平移**本拍的增量**
+            //  `sin(π·t_now) − sin(π·t_prev)`，累加后的轨迹就是那条 `sin` 弧，端点仍精确落在
+            //  `to`（t=1 时 sin(π)=0，增量的总和正好归零）。这样「擦到谁就炸谁」自动成立，
+            //  命中 / 溅射 / 爆炸 / 销毁全部走原有的 `hit` → `consumed` 那条链。
+            //  🔴 `flown` 的分母（瞄准段秒数）= `距离(from→to) ÷ 速度`，再按寿命封顶 ——
+            //  不能用 `durationSeconds`：2026-11-09 起寿命多了「打空续飞」那一截
+            //  （`ZC_PROJECTILE_MISS_DISTANCE`），拿整条寿命当分母会把弧线整条拉长、
+            //  导弹到瞄准点时只走了 0.4 进度，正好横在最大偏移处飘出去（看着像脱靶）。
+            //  命中判定的整段扫掠也吃这条弧线，所以「擦到谁就炸谁」与画面同源。
+            //  缺省 `arcOffset` 不存在 ⇒ 整段不执行，其余弹道逐字不变。
+            const arc = projectile.arcOffset ?? 0;
+            if (arc !== 0 && travelDt > 0) {
+                const arcSpeed = Math.hypot(projectile.velocityX, projectile.velocityY);
+                const aimSpan = Math.hypot(projectile.toX - projectile.fromX, projectile.toY - projectile.fromY);
+                const aimSeconds = arcSpeed > 0 && aimSpan > 0
+                    ? Math.min(aimSpan / arcSpeed, projectile.durationSeconds)
+                    : projectile.durationSeconds;
+                if (aimSeconds > 0) {
+                    const agePrev = Math.max(0, (context.now - travelDt) - projectile.startedAt);
+                    const ageNow = Math.max(0, context.now - projectile.startedAt);
+                    const flownPrev = Math.min(1, agePrev / aimSeconds);
+                    const flownNow = Math.min(1, ageNow / aimSeconds);
+                    const shift = (Math.sin(Math.PI * flownNow) - Math.sin(Math.PI * flownPrev)) * arc;
+                    if (shift !== 0) {
+                        //  横向 = 弹道方向逆时针 90°（与视图那条 `perpX/perpY` 同一个方向约定）。
+                        const inv = arcSpeed > 0 ? 1 / arcSpeed : 0;
+                        to.x += -projectile.velocityY * inv * shift;
+                        to.y += projectile.velocityX * inv * shift;
+                    }
+                }
+            }
+
+            // 仅落点引爆弹体跳过中途单位、墙体与建筑碰撞扫掠，抵达终点后经 settleProjectile 先触发 arrive 结算再触发 linger 表现。
             if (projectile.ignoresMidAirCollision === true) {
                 projectile.x = to.x; projectile.y = to.y;
                 if (context.now + 1e-9 < projectile.startedAt + projectile.durationSeconds) {
@@ -164,10 +190,7 @@ export class ZCProjectileSystem {
             const knownIds = projectile.hitUnitIds;
             if (knownIds) for (let i = 0; i < knownIds.length; i++) this.hitIds.add(knownIds[i]);
 
-            const fraction = travelDt / dt; // 与 unit 无关，提到循环外，原来是每候选算一次
-            //  ── 穿过己方单位（102401「贯穿滋养」）──
-            //  先于敌军扫掠做：友军完全不参与碰撞（不消耗 `remainingPierces`、不改 `baseDamage`），
-            //  只是「被路过」一次，给它回一次血并把这一颗弹道的额度减一。
+            const fraction = travelDt / dt; // 提前在循环外计算时间比例；优先处理穿过己方单位的回血逻辑，不消耗敌军穿透次数。
             if (context.allyPass && (projectile.allyHealPct ?? 0) > 0 && (projectile.allyHealLeft ?? 0) > 0) {
                 this.healAllySweep(projectile, from, to, fraction, context);
             }
@@ -228,7 +251,7 @@ export class ZCProjectileSystem {
                 }
 
                 if (target) {
-                    //  2026-11-03 表现：光柱/弹体末端落到目标模型中心，而不是边界接触点。
+                    // 光柱与弹体末端对齐目标模型中心。
                     projectile.x = target.x;
                     projectile.y = target.y;
                     context.hit(projectile, target);
@@ -238,7 +261,7 @@ export class ZCProjectileSystem {
                         hitUnitIds.length = 0;
                         for (const id of this.hitIds) hitUnitIds.push(id);
                         projectile.remainingPierces = Math.max(0, (projectile.remainingPierces ?? 0) - 1);
-                        //  穿透衰减（2026-10-30 玉林好汉「精英猎手」：每穿一人伤害 -20%）。
+                        // 穿透衰减：每穿透一个目标，后续伤害按比例递减。
                         const falloff = projectile.pierceFalloff ?? 0;
                         if (falloff > 0) {
                             projectile.baseDamage *= Math.max(0, 1 - Math.min(1, falloff));
@@ -263,12 +286,8 @@ export class ZCProjectileSystem {
     }
 
     /**
-     * 弹体的**唯一**回收出口：命中消耗、寿命到点、飞到落点，三条路径都从这里走。
-     *
-     *  ⚠️ 别在别处再写一遍 `context.arrive?.() / context.linger?.()`：
-     *   - 只在「命中 / 到点」两处各写一份的写法，穿透弹会被定格两次、打空的弹会漏掉渐隐；
-     *   - 只走落点的弹体（`ignoresMidAirCollision`）到点时必须先 `arrive` 结算再 `linger`，
-     *     顺序反了就是「特效先炸、伤害后到」，联机两端还会在这一帧分叉。
+     * 弹体唯一回收出口：统一处理命中消耗、寿命到期与抵达落点三条路径，
+     * 确保先执行 arrive 结算再触发 linger 表现，避免重复定格或漏掉渐隐。
      */
     private settleProjectile(projectile: ZCProjectileState, context: ZCProjectileContext): void {
         if (projectile.ignoresMidAirCollision === true) context.arrive?.(projectile);
@@ -289,18 +308,8 @@ export class ZCProjectileSystem {
     }
 
     /**
-     * 一颗弹道本帧扫掠段穿过的己方单位，逐个回血（102401「贯穿滋养」）。
-     *
-     * 三条约束，缺一条就会跑出设计口径：
-     *  · **排除施法者本人**：子弹从自己体内出发，不排除的话每一发都白送一次自愈，
-     *    「穿过己方单位」会退化成「普攻自带吸血」；
-     *  · **同一颗弹道对同一个单位只回一次**（`allyHealIds` 去重）：穿透弹在友军身上
-     *    多帧掠过不能连着回；
-     *  · **额度用完立刻停**（`allyHealLeft` 从 3 / 4 / 5 自减到 0）—— 额度是**每颗弹道**的，
-     *    多弹幕的每一颗各算各的。
-     *
-     * 判定与敌军命中用同一套「相对运动连续碰撞」（调用方已把本帧线段算好），
-     * 因此「子弹从谁身上擦过去」与「打中谁」是同一个物理口径，不会出现「看着穿过了却没回血」。
+     * 为本帧扫掠经过的己方单位依次回血。
+     * 排除施法者本人、按 allyHealIds 对同弹道同单位去重，并在 allyHealLeft 耗尽时停止。
     */
     private healAllySweep(projectile: ZCProjectileState, from: Point, to: Point,
         fraction: number, context: ZCProjectileContext): void {

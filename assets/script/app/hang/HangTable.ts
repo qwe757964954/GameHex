@@ -23,7 +23,7 @@ export const HJ_MIN_CLAIM_MS = 60 * 60 * 1000;
  * 老端注释：*「目前客户端写死：gameConfig 里没有对应配置项（已逐条核对全部 150 项）」*。
  * Demo3.8 的 `gameConfig` 同样没有这一项，**继续写死**，别再去找配置。
  */
-export const HJ_SWEEP_GEARS: readonly number[] = [1, 5, 10, 20, 50];
+export const HJ_SWEEP_GEARS: readonly number[] = Object.freeze([1, 5, 10, 20, 50]);
 
 /** 默认档位下标（= 1 倍）。 */
 export const HJ_DEFAULT_GEAR_INDEX = 0;

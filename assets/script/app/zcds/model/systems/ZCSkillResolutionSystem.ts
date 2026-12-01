@@ -3,24 +3,31 @@ import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import {
     ZC_EFFECT_BEHAVIOR_KEYS,
     ZC_EFFECT_PATHS,
+    zcEffectBeamOf,
     zcSelfAuraLandingPath,
 } from '../ZCEffectCatalog';
-//  façade 模块（2026-11-23 第 43 批把「文明之火」与「自身光环」拆成独立文件）：
-//  🔴 系统侧**直连 façade** —— 目录只放路径与行为组，染色常量与「按单位覆盖造型」的
-//  判据留在各自 façade 里；目录末尾那条转发只给「只 import 目录」的老调用点用。
+// 技能外观与染色配置直连对应样式模块；目录仅维护路径与行为分组。
 import { ZC_FIRE_ZONE_TINT } from '../ZCFireZoneFx';
+import {
+    ZC_ICE_SLAM_FRAME_COUNT, ZC_ICE_SLAM_UNIT_ID, zcIceSlamTotalSeconds,
+} from '../ZCIceSlamFx';
 import { zcSelfAuraEffectPath, ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS } from '../ZCSelfAuraFx';
 import {
     ZC_EFFECT_SCALE,
     ZC_EFFECT_STATUS_PREFIX,
     ZC_EFFECT_TUNING,
 } from '../ZCEffectTuning';
+//  🔴 这两个缩放函数 2026-11-27 16:06 已随「调参表只留常量」的拆分搬到各自的 façade
+//  （`ZCBurstFx` / `ZCRayBeamFx`），`ZCEffectTuning` 只剩常量表。原来从这里 import 等于
+//  拿 `undefined` 当函数调 —— 表现是 `zcBurstEffectScale is not a function`，
+//  且**只在这一层炸**（用例与 `view/ZCCombatEffectScale` 早就直连 façade 了）。
 import { zcBurstEffectScale } from '../ZCBurstFx';
 import { zcRayBeamEffectScale } from '../ZCRayBeamFx';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf,
-} from '../ZCProjectileDropStyle';
+} from '../ZCProjectileDropCurve';
+import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
 import {
     ZC_CHAIN_EFFECT_PREFAB_PATH, ZC_CHAIN_EFFECT_SECONDS,
     zcChainArcPieceLayout, zcChainEffectAlpha,
@@ -61,19 +68,12 @@ const ZC_STORM_GROW_FROM = 0.1;
 const ZC_TRAP_FLIGHT_ARC_PX = 92;
 
 /**
- * 战场主动技能与光环结算系统 (ZCSkillResolutionSystem)
+ * 战场主动技能与光环结算系统（Model 领域层）。
  *
- * 职责划分 (MVC - Model 领域层):
- * 1. 专注承接与结算战场中英雄与怪物的 20+ 种异构主动技能与光环增益（扇形射击、自身光环、落雷连线、
- *    闪电链、陷阱/蘑菇、溅射投射物、飓风召唤、多段弹幕、菌核爆裂、战吼、射线集束、文明之火、
- *    扇形甩击、冲锋、多点打击及全队/自身护盾与光环等）。
- * 2. 纯逻辑领域系统：只对战斗快照状态（ZCSnapshot）进行受限变更并派发 ZCCombatEvent 战斗事件，
- *    绝不持有或调用 Cocos 视图层/引擎节点。
- * 3. 严格遵循战斗数值与规则不变量：
- *    - 统一伤害与暴击计算：baseDamage * criticalMultiplier
- *    - 职业克制乘数：基于攻防双方卡牌与全局克制规则计算，支持目标单位实例的防御降级回退
- *    - 鞭尸防护：对已阵亡（hp <= 0 或 battleState === 'dead'）的目标进行严格过滤拦截
- *    - 战斗高频性能保障：消除热点路径上的闭包临时对象分配，数组随机抽取采用 O(1) swap-pop
+ * 职责与核心不变量：
+ * 1. 承接战场英雄与怪物的各类主动技能与光环增益结算，仅变更战斗快照状态并派发战斗事件，不触碰视图与节点。
+ * 2. 伤害与克制严格遵循暴击乘数与攻防克制规则，过滤已阵亡目标（hp 不大于 0 或 battleState 为 dead）。
+ * 3. 热路径消除闭包与临时对象分配，随机抽取采用 O(1) swap-pop。
  */
 export class ZCSkillResolutionSystem {
     /**
@@ -121,6 +121,32 @@ export class ZCSkillResolutionSystem {
         const counterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(
             unit, targetOwner, target.cardId, context, targetUnitId);
         const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
+        //  射线类副轨（2026-11-27 第 63 批，运动霸 103303「能量光束」30852）：
+        //  用户口径「位置需要在角色眼睛部分，射线尾端要朝向敌人」。
+        //  `castFanSkill` 这条车道原本把事件贴在**脚点**、不给方向 ⇒ `镭射飞龙_普攻` 那张
+        //  锚点在左端的红光就「从地上横着射出去」，目标在斜上方时方向完全不对。
+        //  判定仍是扇形（下面 `hitTargets` 一个字节没动），这里只补两件纯表现：
+        //   ① `visualLiftPx` = 素材登记的「龙眼高度」× `prefabSize`（脚点 → 眼睛）；
+        //   ② `aimAt*` = 目标坐标，由视图在**屏幕空间**算角度（地面是分轴透视的）。
+        //  只对登记过 `ZC_EFFECT_BEAM_SPECS` 的 prefab 生效 ⇒ 另外三条 `secondary`
+        //  （30832 横扫 / 30850 声波 / 30856 射线集束）逐帧不变。
+        const beamSpec = zcEffectBeamOf(activeProfile.effectPrefabPath);
+        //  「从面朝向发出」+「敌人在后方要先翻过来」（2026-11-30 第 67 批）：
+        //  改前这条车道一条朝向都不写 ⇒ 敌人绕到背后时，光束从**后脑勺**长出来。
+        //  原因：`facingRadians` 只在走路 / 普攻索敌（`ZCTargetingSystem.face`）时更新，
+        //  而副轨是**独立释放通道**、不推进主攻击轨的节拍 ⇒ 姿势可能已经过期好几个身位。
+        //  这里在发射前把朝向掰到目标那一侧，视图同一帧按新的 `facingRadians` 翻转美术。
+        //  🔴 只对登记过光束口径（`ZC_EFFECT_BEAM_SPECS`）的这条车道生效：
+        //  另外三条副轨（30832 / 30850 / 30856）连 `facingRadians` 都不许动 ——
+        //  与下面「只补两件纯表现」是同一条零外溢口径。
+        //  8 方向吸附与 `ZCTargetingSystem.face` 同一套算式（那边是实例方法，借不过来）。
+        if (beamSpec) {
+            const raw = Math.atan2(target.y - origin.y, target.x - origin.x);
+            unit.facingRadians = Math.round(raw / (Math.PI / 4)) * (Math.PI / 4);
+        }
+        const muzzleLiftPx = beamSpec
+            ? beamSpec.muzzleLift * Math.max(0.1, definition.prefabSize ?? 1)
+            : 0;
         state.combatEvents.push({
             id: state.nextCombatEventId++,
             type: ZCCombatEventType.Area,
@@ -141,6 +167,10 @@ export class ZCSkillResolutionSystem {
             empowered: false,
             startedAt: state.elapsedSeconds,
             durationSeconds: 0.3,
+            //  缺省不写（`undefined`）⇒ 另外三条副轨与改前逐字一致。
+            visualLiftPx: beamSpec ? muzzleLiftPx : undefined,
+            aimAtX: beamSpec ? target.x : undefined,
+            aimAtY: beamSpec ? target.y : undefined,
         });
         const hitTargets = state.units.filter((candidate) => {
             if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) return false;
@@ -248,6 +278,7 @@ export class ZCSkillResolutionSystem {
             ? Math.max(0, parameters.auraRectHalfLength ?? 0) * context.rules.combatDistanceScale || radius
             : 0;
         const slowRatio = Math.max(0, Math.min(1, parameters.auraSlowRatio ?? 0));
+        const iceSlam = unit.unitId === ZC_ICE_SLAM_UNIT_ID;
         state.groundZones.push({
             x: spawnX,
             y: spawnY,
@@ -256,8 +287,15 @@ export class ZCSkillResolutionSystem {
             sourceUnitId: unit.id,
             skillId: profile.skillId,
             skillName: profile.name,
-            effectPrefabPath: zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId)
-                ?? ZC_EFFECT_PATHS.sustainedAura,
+            //  急冻瓜冰山陨落**整段表现只有** 197 序列帧 + 白圈，区域自己不带任何贴图。
+            //  🔴 `null` 只解决「常驻那张图」这一半；「每波推一条」那一半靠下面的
+            //  `muteWaveVisual` 关（见 `ZCGroundZoneSystem.resolveWave`）——
+            //  两处缺一处，那团「持续光环伤害效果」（用户 2026-11-30 截图红圈里、
+            //  白圈外上方那坨深蓝）就会每 0.5 秒重新落一次。判定、跳数、减速、伤害一个字节没动。
+            effectPrefabPath: iceSlam
+                ? null
+                : (zcSelfAuraEffectPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId)
+                    ?? ZC_EFFECT_PATHS.sustainedAura),
             remainingSeconds: seconds,
             wavesLeft: waves,
             nextWaveAt: state.elapsedSeconds,
@@ -265,7 +303,13 @@ export class ZCSkillResolutionSystem {
             damage,
             floatTextKind,
             slowRatio,
-            holdVisual: true,
+            //  急冻瓜的冰山陨落不画「持续光环」那张图：整段表现换成 197 序列帧
+            //  （2026-11-27 第 62 批），区域判定与跳数一个字节不动。
+            holdVisual: !iceSlam,
+            //  连「每波一条」也不推（2026-11-30 第 68 批）。表达式恒给 `boolean`：
+            //  `undefined` 与 `false` 在这里同义，但类型上是 `boolean | undefined`，
+            //  写成 `iceSlam` 更不容易被后来人误读成「三种状态」。
+            muteWaveVisual: iceSlam,
             growSeconds: 0.2,
             followUnitId: follow ? unit.id : undefined,
             followForward: followForward > 0 ? followForward : undefined,
@@ -281,6 +325,8 @@ export class ZCSkillResolutionSystem {
         //  `auraRadius`、寿命取 `auraSeconds` ⇒ 「圈 = 实际范围，技能结束即消失」。
         //  按单位白名单（`ZC_SKILL_RANGE_RING_UNITS`）而不是车道开关：同一个 `self_aura`
         //  车道上还有 68025 / 68016 / 68026 三张卡，它们不该多出这个圈。
+        //  🔴 2026-11-30 第 71 批：冰山（68024）**退出白名单** —— 用户「冰山陨落这种没有随机
+        //  范围伤害的隐藏掉白色圈」。它的落点固定，且冰体已按 1:1 铺满该圈 ⇒ 白圈纯重复。
         if (zcRangeRingEnabledForUnit(unit.unitId)) {
             pushSkillRangeRingEvent(state, {
                 x: spawnX,
@@ -294,7 +340,44 @@ export class ZCSkillResolutionSystem {
                 skillName: profile.name,
             });
         }
-        const landingPath = zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId);
+        /**
+         * 冰山陨落（102403）的整段表现：一条序列帧事件代替
+         * 「持续光环区域 + 从施法者抛出的冰锥」。
+         *
+         * 三段式（见 `ZCIceSlamFx`）：前段砸下来 → **停在 `197_12` 等 `seconds` 秒**
+         * （= 冰域持续时间，区域每 0.5s 打一跳的那 3 秒）→ 尾段融化。
+         * 🔴 第 71 批起**不再画白环**（`68024` 已移出 `ZC_SKILL_RANGE_RING_UNITS`）：
+         * 冰山的落点固定、冰体又铺满判定圈 ⇒ 白圈只是重复描边（用户口径「隐藏掉白色圈」）。
+         */
+        if (iceSlam) {
+            state.combatEvents.push({
+                id: state.nextCombatEventId++,
+                type: ZCCombatEventType.Area,
+                owner: unit.owner,
+                sourceUnitId: unit.id,
+                targetUnitId,
+                skillId: profile.skillId,
+                skillName: profile.name,
+                effectKey: null,
+                projectileKey: null,
+                effectPrefabPath: ZC_EFFECT_PATHS.iceSlam,
+                fromX: spawnX,
+                fromY: spawnY,
+                toX: spawnX,
+                toY: spawnY,
+                radius: Math.max(1, radius),
+                damage: 0,
+                empowered: false,
+                startedAt: state.elapsedSeconds,
+                //  寿命必须覆盖「前段 + 停顿 + 尾段」，少一秒尾段就被提前摘掉。
+                durationSeconds: zcIceSlamTotalSeconds(ZC_ICE_SLAM_FRAME_COUNT, seconds),
+                //  停顿秒数与冰域持续时间同源（`auraSeconds`），视图据此换帧。
+                iceSlamHoldSeconds: seconds,
+            });
+        }
+        const landingPath = iceSlam
+            ? null
+            : zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId);
         if (landingPath) {
             //  第 55 批「弹道雨」（2026-11-26）：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
             //  改成**一批冰锥从施法者沿贝塞尔抛向圈内各自的随机落点**。
@@ -2023,7 +2106,7 @@ export class ZCSkillResolutionSystem {
 
         if (options.missilePrefabPath) {
             let fired = 0;
-            const speed = options.missileSpeed ?? (profile.projectileSpeed || 500);
+            const speed = options.missileSpeed ?? (profile.projectileSpeed || ZC_COMBAT_DEFAULTS.projectileSpeed);
             const volley = options.missileCount == null
                 ? victims
                 : candidates.slice(0, Math.max(1, Math.round(options.missileCount)));

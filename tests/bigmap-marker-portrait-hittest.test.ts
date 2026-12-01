@@ -104,6 +104,7 @@ function createMarker(): { view: IMarkerView; parts: IMarkerInternals } {
             return { bigMapMarkerLayout: () => ({ ...BASE_LAYOUT }) };
         }
         if (name.endsWith('/MapMarkerBadge')) return { paintMapMarkerBadge: () => undefined };
+        if (name.endsWith('/BigMapTheme')) return { BIGMAP_MARKER_BADGE_OUTLINE: { r: 49, g: 31, b: 26, a: 255 } };
         return {};
     } });
 

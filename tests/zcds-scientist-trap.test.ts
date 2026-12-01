@@ -242,7 +242,7 @@ test('trap_place 必须双登记（行为白名单 + 运行时），漏了就是
     assert.match(schemaSource, /SKILL_BEHAVIORS = new Set\(\[[\s\S]*?'trap_place'[\s\S]*?\]\)/,
         'ZCStatSchema.SKILL_BEHAVIORS 缺 trap_place ⇒ 读表阶段直接抛「未注册 behaviorKey」');
     const runtimeSource = readFileSync(join(ROOT, 'assets', 'script', 'app', 'zcds', 'model', 'ZCSkillRuntime.ts'), 'utf8');
-    assert.match(runtimeSource, /register\('trap_place'/,
+    assert.match(runtimeSource, /key:\s*'trap_place'/,
         'ZCSkillRuntime 没注册 trap_place ⇒ 参数永远进不了运行时');
     assert.equal(zcTrapEffectPath('trap_place'), ZC_TRAP_IDLE_PREFAB_PATH);
     assert.equal(zcTrapEffectPath('skill_params'), null, '不是陷阱就一个资源都不插');

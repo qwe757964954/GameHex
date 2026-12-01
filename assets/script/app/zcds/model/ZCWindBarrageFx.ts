@@ -1,8 +1,6 @@
 /**
- * 风弹 + 命中留飓风（wind_bolt）与连射抛物线炸弹（missile_barrage）的 facade。
- *
- * 路径、行为键、时长与缩放基准已迁到目录/调参表；
- * 本文件只保留原导出名与纯函数。
+ * 风弹飓风（wind_bolt）与连射导弹（missile_barrage）技能表现导出入口。
+ * 路径、行为键、播放时长与缩放基准统一由目录和调参表维护，本文件保留原导出名与纯函数。
  */
 
 import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS } from './ZCEffectCatalog';
@@ -42,11 +40,7 @@ const ZC_BARRAGE_MIN_FLIGHT_SECONDS = ZC_EFFECT_TUNING.barrageMinFlightSeconds;
 const ZC_BARRAGE_IMPACT_REFERENCE_RADIUS = ZC_EFFECT_TUNING.barrageImpactReferenceRadius;
 
 /**
- * 爆炸特效的最终尺寸**再乘 0.5**（2026-11-27 第 60 批用户口径「爆炸特效缩小成 50%」）。
- *
- * 为什么不直接改 `missileImpact` 在目录里的 `nodeScale`：那张 prefab 是镭射飞龙（68010）
- * 的导弹命中特效，目录里那条倍率是**全局**口径 —— 同一张图被两条技能按不同判定半径复用，
- * 只有事件级倍率（`impactEffectScale`）能只改连射导弹这一边；改目录会把镭射飞龙一起缩掉。
+ * 连射导弹命中爆炸特效在判定直径倍率上的附加缩放系数（50%），通过事件级缩放单独调整而不影响其他复用该素材的技能。
  */
 const ZC_BARRAGE_IMPACT_SCALE_RATIO = 0.5;
 
@@ -69,21 +63,21 @@ export function zcIsMissileBarrageBehavior(behaviorKey: string | null | undefine
     return behaviorKey === ZC_BARRAGE_BEHAVIOR_KEY;
 }
 
-/** 风弹车道 → 弹体 + 飓风两条路径；不是该车道返回空数组。*/
+/** 根据行为键返回风弹车道所需的弹体与飓风路径，不匹配时返回空数组。 */
 export function zcWindBoltEffectPaths(behaviorKey: string | null | undefined): readonly string[] {
     return zcIsWindBoltBehavior(behaviorKey)
         ? [ZC_WIND_BOLT_PREFAB_PATH, ZC_WIND_HURRICANE_PREFAB_PATH]
         : [];
 }
 
-/** 连射导弹车道 → 弹体 + 命中爆炸两条路径；不是该车道返回空数组。*/
+/** 根据行为键返回连射导弹车道所需的弹体与爆炸路径，不匹配时返回空数组。 */
 export function zcMissileBarrageEffectPaths(behaviorKey: string | null | undefined): readonly string[] {
     return zcIsMissileBarrageBehavior(behaviorKey)
         ? [ZC_BARRAGE_MISSILE_PREFAB_PATH, ZC_BARRAGE_IMPACT_PREFAB_PATH]
         : [];
 }
 
-/** 行为键 → 这条车道需要的 prefab 路径；不是这条车道返回空数组。*/
+/** 根据行为键返回风弹或连射导弹车道所需全部特效路径，不匹配时返回空数组。 */
 export function zcWindBarrageEffectPaths(behaviorKey: string | null | undefined): readonly string[] {
     if (behaviorKey === ZC_WIND_BOLT_BEHAVIOR_KEY) {
         return [ZC_WIND_BOLT_PREFAB_PATH, ZC_WIND_HURRICANE_PREFAB_PATH];
@@ -95,8 +89,7 @@ export function zcWindBarrageEffectPaths(behaviorKey: string | null | undefined)
 }
 
 /**
- * 爆炸特效的整体尺寸倍率：先让屏上直径等于判定直径，再按 `ZC_BARRAGE_IMPACT_SCALE_RATIO`
- * 收到 50%（2026-11-27 用户口径）。判据与配表半径无关 —— 表里改 `barrageRadius` 仍然同步缩放。
+ * 计算连射导弹命中爆炸特效最终缩放倍率：按配表爆破直径对齐屏幕像素后再乘以收缩系数 ZC_BARRAGE_IMPACT_SCALE_RATIO。
  */
 export function zcBarrageImpactScale(logicRadius: number): number {
     if (!Number.isFinite(logicRadius) || logicRadius <= 0) return 1;
@@ -104,7 +97,7 @@ export function zcBarrageImpactScale(logicRadius: number): number {
     return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
-/** 炸弹的飞行时长（秒）= 世界距离 ÷ 世界速度，保底最短飞行时间。*/
+/** 根据世界距离与速度计算连射炸弹飞行时长（秒），并保证最短保底时长。 */
 export function zcBarrageFlightSeconds(worldDistance: number, speedTable: number, distanceScale: number): number {
     const speedWorld = Math.max(1e-6, speedTable * Math.max(1e-6, distanceScale));
     const seconds = Math.max(0, worldDistance) / speedWorld;

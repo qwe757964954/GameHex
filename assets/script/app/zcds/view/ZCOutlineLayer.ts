@@ -10,7 +10,7 @@
 import { Color, Graphics } from 'cc';
 import type { ZCFaction } from '../model/ZCGameModel';
 import { ZC_HEX_TOP_VERTICES } from '../model/ZCHexTopGeometry';
-import { zcFactionColor } from './ZCTheme';
+import { ZC_OUTLINE_COLORS, zcFactionColor } from './ZCTheme';
 
 /**
  * 轮廓的六个顶点（索引即 `boundaryMask` 的 bit 号），描的是立体地块的顶面：
@@ -27,7 +27,7 @@ const INNER_LINE_WIDTH = 2;
 const OWNED_OUTLINE_LINE_WIDTH = 6;
 // 贴住台面边缘但不取 1.0：留 1px 余量，避免 6px 粗线压在格界上与邻格叠成粗缝。
 export const OWNED_OUTLINE_INSET_SCALE = 0.98;
-const SELECTED_HEX_COLOR = new Color(255, 235, 150, 255);
+const SELECTED_HEX_COLOR = ZC_OUTLINE_COLORS.selectedHex;
 const SELECTED_HEX_LINE_WIDTH = 4;
 const SELECTED_HEX_INSET_SCALE = 0.82;
 
@@ -50,7 +50,7 @@ const SELECTED_HEX_INSET_SCALE = 0.82;
  *（山猫原话「不够深，不够每个线都是均匀一样的」）。加粗到 4（屏上约 2.4px）才稳。
 */
 export const NEUTRAL_GRID_LINE_WIDTH = 4;
-export const NEUTRAL_GRID_LINE_COLOR = new Color(90, 55, 30, 110);
+export const NEUTRAL_GRID_LINE_COLOR = ZC_OUTLINE_COLORS.neutralGrid;
 /**
  * 中立格线的内缩系数：`1` = 精确落在格边界上。
  *
@@ -59,7 +59,7 @@ export const NEUTRAL_GRID_LINE_COLOR = new Color(90, 55, 30, 110);
  * 每条线会朝自己那一格偏约 1.2px，「谁画哪条边」就决定了这条线偏向哪一边，
  * 整片网格看上去就是歪的 / 不匀的。（交界边不由中立格画，两者不会互相打架。）
 */
-export const NEUTRAL_GRID_INSET_SCALE = 1;
+const NEUTRAL_GRID_INSET_SCALE = 1;
 
 /** 棋盘层局部坐标点（不是格内偏移）。*/
 export interface IZCOutlinePoint {

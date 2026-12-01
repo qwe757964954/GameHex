@@ -1,31 +1,32 @@
 /**
- * 自身光环（`behaviorKey = 'self_aura'`）的持续表现 facade。
- *
- * 默认路径与按单位覆盖表已迁到 `ZCEffectCatalog` 的 behavior 组；
- * 本文件只保留原导出名，资源计划与触发系统共用同一判据。
+ * 自身光环（self_aura）表现导出入口。
+ * 路径与单位覆盖表统一由 ZCEffectCatalog 维护，本文件提供兼容查询出口。
  */
 
 import {
     ZC_EFFECT_BEHAVIOR_KEYS,
     ZC_EFFECT_PATHS,
-    zcEffectPathsForBehavior,
     zcSelfAuraEffectPath,
     zcSelfAuraLandingPath as catalogSelfAuraLandingPath,
 } from './ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from './ZCEffectTuning';
 
-/** 自身光环的兜底预制体路径；没有单位覆盖时使用。*/
-export const ZC_SELF_AURA_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.sustainedAura;
-
-/** 触发这条表现的行为键。*/
+/**
+ * 行为键 `self_aura` 的常量出口（第 51 批起测试与模型都从这里取）。
+ *
+ * 🔴 2026-11-30 16:12 那次外部重写把它连同下面那条默认路径一起删了 ——
+ * `tsx` 不做类型检查，于是 `ZC_SELF_AURA_BEHAVIOR_KEY` 变成 `undefined`，
+ * `zcSelfAuraLandingPath(undefined, …)` 恒返回 `null`（`zcds-ice-mage-bullet-batch51` ②、
+ * `zcds-dawtianlu-flame-aura`、`zcds-maladi-guo` 一起红），**一条错都不报**。
+ * 真源在目录里，这里只转发同一个常量，不另写字面量。
+ */
 export const ZC_SELF_AURA_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.selfAura;
 
+/** 自身光环的**通用**造型（没按单位覆盖时用它）；与 `zcSelfAuraEffectPath` 的兜底同一份。 */
+export const ZC_SELF_AURA_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.sustainedAura;
+
 /**
- * 行为键（+ 可选单位 id）→ 自身光环的特效路径；不是自身光环返回 `null`。
- *
- * 判据只有一份，在 `ZCEffectCatalog.zcSelfAuraEffectPath`（和 `zcSelfAuraLandingPath`
- * 摆在一起，方便「常驻 / 落地」两套一眼对上）；这里是同名转发，
- * 给习惯按 façade 取值的调用点用。覆盖表：68025 火焰光环 / 68016 雷电冲击 / 68026 喷射火焰。
+ * 根据行为键和可选单位编号查询自身光环特效路径，未命中返回 null；转发至目录层单一真源（包含火焰光环、雷电冲击与喷射火焰的单位覆盖）。
  */
 export { zcSelfAuraEffectPath };
 

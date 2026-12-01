@@ -135,7 +135,19 @@ export class ZCBattleRuntimeController extends ControllerBase {
             this.selection.tick(dt);
             this.renderSpawn();
             if (this.selection.snapshot.finished && !this.stopShowcase) {
-                this.stopShowcase = this.services.clock.schedule(() => this.finishSpawnSelection(), 1);
+                let active = true;
+                const stop = this.services.clock.schedule(() => this.finishSpawnSelection(), 1);
+                const unown = this.own(() => {
+                    if (!active) return;
+                    active = false;
+                    stop();
+                });
+                this.stopShowcase = () => {
+                    unown();
+                    if (!active) return;
+                    active = false;
+                    stop();
+                };
             }
             return;
         }
@@ -323,7 +335,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
     /**
      * 点击兵营 → 装配并展示兵营信息；返回 `true` 表示这一下被面板消费。
      *
-     * 数据口径：卡（席位卡组 → 本地卡牌目录兜底）、本局生效兵种属性、卡牌英雄等级。
+     * 数据口径：席位卡组（缺失时查本地卡牌目录）、基础兵种属性、卡牌英雄等级。
      * 四阵营兵营都可看（中立营没有归属卡组，直接不弹）。
     */
     private openBarracksInfoFor(hexId: number): boolean {
@@ -342,11 +354,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const heroLevel = entry.heroLevels?.find(([seat]) => seat === owner)?.[1][card.id] ?? 1;
         let definition: ZCUnitDefinition;
         try {
-            definition = model.effectiveDefinitionForUnit(owner, String(card.unitId));
+            definition = model.definitionForUnit(String(card.unitId));
         } catch {
             return false;
         }
-        this.view.showBarracksInfo(buildZCBarracksInfo(card, definition, heroLevel));
+        this.view.showBarracksInfo(buildZCBarracksInfo(card, definition, heroLevel, entry.resources.cardLevels));
         return true;
     }
     private onHexClick(hexId: number): void {
@@ -388,7 +400,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
     private onSpawnToggleHints(): void { this.hints = !this.hints; this.renderSpawn(); }
     private onUseArtifact(): void {
         if (!this.model || !this.phase.isPlaying) return;
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: this.model.useArtifact().message }, this.view);
+        const result = this.model.useArtifact();
+        //  只有真放出去才播全屏水浪：冷却中 / 没充满时模型回 `ok === false`，
+        //  那一下什么都不该发生 —— 吐司已经说明原因，再盖一层全屏转场会读成"技能生效了"。
+        if (result.ok) this.view.playArtifactWater?.();
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: result.message }, this.view);
         this.render();
     }
     private onDebugDrawCard(intent: IZCDebugDrawCardIntent): void {
@@ -429,7 +445,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.damageOpening = false;
         this.damageActive = false;
         this.services.dialogs.cancel();
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' }, this.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' });
         const stats = model.damageStats, unitIds = new Map(entry.seatUnitIds ?? []);
         // ≥3 人局的结算要先过排行榜（需求 11-4）。席位与档案和 HUD 那颗「排行榜」按钮同源，
         // `finished=true` ⇒ 不再出现「比赛中…」态（结算时每方地块数都已是定局）。
@@ -461,7 +477,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
             EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
                 kind: 'openGuide',
                 content,
-            }, this.view);
+            });
         } catch (error) {
             if (!this.isDisposed) this.services.failed(error);
         } finally {
@@ -487,10 +503,10 @@ export class ZCBattleRuntimeController extends ControllerBase {
             phase: 'runtime',
             units,
             seats,
-        }, this.view);
+        });
     }
-    private onDamagePopupState({ phase, open }: IZCBattleDamagePopupState, source: object): void {
-        if (source !== this.view || phase !== 'runtime') return;
+    private onDamagePopupState({ phase, open }: IZCBattleDamagePopupState): void {
+        if (phase !== 'runtime') return;
         this.damageOpening = false;
         this.damageActive = open && !this.phase.isSettled;
         if (this.damageActive) {
@@ -599,7 +615,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
             kind: 'refreshDamage',
             units: this.damageUnits(),
-        }, this.view);
+        });
     }
     private onOpenRank(): void {
         const model = this.model, entry = this.entry;
@@ -609,34 +625,30 @@ export class ZCBattleRuntimeController extends ControllerBase {
             kind: 'openRank',
             seats: buildRankSeats(model.owners, owner => model.territoryCountOf(owner), profiles, model.snapshot.status !== 'playing'),
             profiles,
-        }, this.view);
+        });
     }
     dispose(): void {
         if (this.isDisposed) return;
         this.phase.leave();
         this.releaseInputs();
-        const stopShowcase = this.stopShowcase;
         this.stopShowcase = null;
         this.damageOpening = false;
         this.damageActive = false;
+        this.pendingUnitArt.clear();
+        this.loadedUnitArt.clear();
+        this.pendingEffectArt.clear();
+        this.loadedEffectArt.clear();
+        this.model = null;
+        this.selection = null;
+        this.entry = null;
         try {
-            stopShowcase?.();
+            this.services.dialogs.cancel();
         } finally {
             try {
-                this.services.dialogs.cancel();
+                this.settlement.dispose();
             } finally {
-                try {
-                    this.settlement.dispose();
-                } finally {
-                    try {
-                        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' }, this.view);
-                    } finally {
-                        this.pendingUnitArt.clear(); this.loadedUnitArt.clear();
-                        this.pendingEffectArt.clear(); this.loadedEffectArt.clear();
-                        this.model = null; this.selection = null; this.entry = null;
-                        super.dispose();
-                    }
-                }
+                EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' });
+                super.dispose();
             }
         }
     }

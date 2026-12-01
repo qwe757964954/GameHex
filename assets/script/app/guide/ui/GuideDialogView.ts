@@ -34,7 +34,8 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { getGuidePortraitAsset } from '../model/GuideDialogConfig';
 import type { GuideDialogLine } from '../model/GuideDialogConfig';
 import type { GuideMaskType } from '../model/GuideStepConfig';
-import { fitGuidePortrait, formatGuideContent, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
+import { formatGuideContent } from './GuideDialogText';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 
 const { ccclass, property } = _decorator;

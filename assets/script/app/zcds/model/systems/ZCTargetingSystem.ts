@@ -56,7 +56,7 @@ export interface IZCPathStepOptions {
 
 /** 索敌排序、射程和通用 BFS；不持有对局状态。*/
 export class ZCTargetingSystem {
-    static skillSearchRadius(radius: number, mode = ZCSkillTargetMode.Range): number {
+    static skillSearchRadius(radius: number, mode: ZCSkillTargetMode = ZCSkillTargetMode.Range): number {
         return mode === ZCSkillTargetMode.All ? Infinity : radius;
     }
 

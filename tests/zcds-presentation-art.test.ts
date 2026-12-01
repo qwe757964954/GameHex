@@ -40,6 +40,14 @@ test('card and building art retain match-local priority and late card updates', 
     const buildingArt = load('./ZCGameViewUtil').zcBuildingArt;
     assert.equal(buildingArt(presentationArt, 'probe', 'barracks'), custom);
     assert.equal(buildingArt(presentationArt, 'other', 'hq'), hq);
+    // 主城专属外观（`pvpCard` 主城行的 buildIcon，2026-11-30 第 73 批）压过通用 hq-base；
+    // 没注入时（`hqFrame` 是可选字段）必须原样回退，不能因此拿到 undefined。
+    const hqOwn = {};
+    presentationArt.hqFrame = hqOwn;
+    assert.equal(buildingArt(presentationArt, null, 'hq'), hqOwn, '配了主城外观就画它');
+    assert.equal(buildingArt(presentationArt, 'probe', 'hq'), custom, '卡牌专属仍最优先');
+    presentationArt.hqFrame = undefined;
+    assert.equal(buildingArt(presentationArt, null, 'hq'), hq, '没配主城外观回退 hq-base');
     assert.equal(buildingArt(presentationArt, null, 'barracks'), barracks);
     assert.equal(buildingArt(presentationArt, null, 'mine'), null);
     const view = new (load('./ZCCardRevealView').ZCCardRevealView)();

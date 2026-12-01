@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""画「解锁地块时云消散」的四段过渡预览图（离线验收用，不参与运行时）。
+"""画「解锁地块时云消散」的逐帧预览图（离线验收用，不参与运行时）。
 
 用法（在仓库根目录）：
 
@@ -8,13 +8,13 @@
 流程：先 `npx tsx tools/preview_cloud_dissolve_curves.ts` 按模型逐帧采样（真源 =
 `model/TerritoryCloud`）→ 再用 PIL 把**真美术帧**按姿态合成 → 删掉中间 JSON。
 
-合成的规则与运行时一一对应（`TerritoryCloudView.applyDissolve`）：
+合成的规则与运行时一一对应（`TerritoryCloudView.applyDissolve`，2026-11-30 第五轮）：
 
-    落点 y  = 格面心 + territoryCloudArtOffsetY(1)   ← 节点基准（画布里云偏上，要压回来）
-    云体 y  = 落点 y - liftY                         ← 只有云体上飘
-    影子 y  = 落点 y                                 ← 影子留在原地
-    缩放 / 透明度 = 姿态里的 scale / opacity（体、影同值）
-    帧      = index < 0 → cloud_body_0（整朵）；否则 cloud_dissolve_body_<index>
+    落点 y  = 格面心 + territoryCloudArtOffsetY(1)      ← 云节点基准（画布里云偏上，要压回来）
+    云体    = **原地**（不位移）用 cloud_body_0，按 scale / opacity 缩 + 淡
+    影子    = 原地用 cloud_shadow_0，按 shadowScale / shadowOpacity（比云体更小更早淡）
+    炸开环  = cloud_dissolve_body_<burstIndex>，圆心 = **格面心**，倍率 burstScale
+              ⇒ 环节点 y = 格面心 + 60 × burstScale（美术里环心在画布中心之上 60px，这里换算成屏幕 y）
 
 产物：docs/章节地图云消散预览.png
 """
@@ -60,8 +60,8 @@ DATA = sample()
 SAMPLES = DATA['samples']
 TOTAL = DATA['total']
 
-# 抽 10 帧当胶片：关键节点（起手 / 炸开峰值 / 裂开 / 调头 / 碎块 / 收尾前一帧）都在里面。
-PICKS = [0.0, 0.0333, 0.0667, 0.1, 0.1667, 0.25, 0.2833, 0.35, 0.4333, 0.4833]
+# 抽 10 帧当胶片：起手 / 刚开始缩 / 中段 / 环换帧 / 收尾前都在里面（比例，乘 TOTAL）。
+PICKS = [0.0, 0.05, 0.1, 0.16, 0.24, 0.34, 0.46, 0.58, 0.74, 0.9]
 
 PANEL_W, PANEL_H = 316, 300
 COLS, ROWS = 5, 2
@@ -72,6 +72,8 @@ HEAD = 96
 CELL_W, CELL_H = 123, 90
 # 云节点相对格面心的 y 偏移（= territoryCloudArtOffsetY(1) = -21.5，模型常量）。
 ART_OFFSET_Y = -21.5
+# 炸开环美术的视觉中心相对画布中心的偏移（模型常量 `..._DISSOLVE_BURST_ANCHOR_Y` = 60）。
+BURST_ANCHOR_Y = 60.0
 # 画布 200×240 的中心相对「节点锚点」是 0（anchor 居中）⇒ 只要把节点 y 换成像素中心即可。
 CANVAS_W, CANVAS_H = 200, 240
 
@@ -125,21 +127,26 @@ def draw_panel(pose: dict) -> Image.Image:
 
     draw.polygon(hexagon(0), fill=TILE, outline=TILE_EDGE, width=3)
 
-    index = pose['index']
-    body_art = BODY if index < 0 else DISSOLVE_BODY[min(index, len(DISSOLVE_BODY) - 1)]
-    shadow_art = SHADOW if index < 0 else DISSOLVE_SHADOW[min(index, len(DISSOLVE_SHADOW) - 1)]
+    burst_index = min(pose['burstIndex'], len(DISSOLVE_BODY) - 1)
 
     # 🔴 屏幕坐标是 y 向下：地图里 `-21.5` 的偏移在预览里就是 `+21.5`。
-    base_y = cy - ART_OFFSET_Y          # 节点基准（不随消散变化）
-    # 影子：留在原地，走自己那条曲线（碎块段收小、更早淡没）。
-    place(panel, shadow_art, cx, base_y, pose['shadowScale'], pose['shadowOpacity'])
-    # 云体：上飘 + 自己那条曲线（碎块段向外炸）。
-    place(panel, body_art, cx, base_y - pose['liftY'], pose['scale'], pose['opacity'])
+    base_y = cy - ART_OFFSET_Y          # 云节点基准（不随消散变化）
+    # 炸开环：圆心钉在格面心 ⇒ 节点 y = 格心 + 60 × 倍率（美术里环心在画布中心之上）。
+    # 环画在云**下面**（运行时 = 炸开层排在消散层之前）：白环压白云会糊成一片，
+    # 而且环中间那个洞会把云"挖穿"；放下面就是"环从云里扩出来"，只在超出云轮廓处露头。
+    burst_scale = pose['burstScale']
+    burst_y = cy + BURST_ANCHOR_Y * burst_scale
+    place(panel, DISSOLVE_SHADOW[burst_index], cx, burst_y, burst_scale, pose['burstOpacity'])
+    place(panel, DISSOLVE_BODY[burst_index], cx, burst_y, burst_scale, pose['burstOpacity'])
+    # 云自己的影子 / 云体：都**原地**，只缩 + 淡（新口径不再上飘、不换帧）。
+    place(panel, SHADOW, cx, base_y, pose['shadowScale'], pose['shadowOpacity'])
+    place(panel, BODY, cx, base_y, pose['scale'], pose['opacity'])
 
     draw.text((16, PANEL_H - 36), f"{pose['seconds']:.3f}s", font=F_CAP, fill=(30, 34, 40))
     draw.text((16, PANEL_H - 18),
-              f"帧 {'整朵' if index < 0 else index}  体 ×{pose['scale']:.2f}/α{round(pose['opacity'] * 255)}"
-              f"  影 ×{pose['shadowScale']:.2f}/α{round(pose['shadowOpacity'] * 255)}",
+              f"体 ×{pose['scale']:.2f}/α{round(pose['opacity'] * 255)}"
+              f"  影 ×{pose['shadowScale']:.2f}/α{round(pose['shadowOpacity'] * 255)}"
+              f"  环 {burst_index} ×{burst_scale:.2f}/α{round(pose['burstOpacity'] * 255)}",
               font=F_TINY, fill=(96, 104, 116))
     return panel
 
@@ -150,16 +157,17 @@ def main():
     sheet = Image.new('RGBA', (width, height), (247, 248, 250, 255))
     draw = ImageDraw.Draw(sheet)
 
-    draw.text((MARGIN, 22), '解锁地块：云消散的四段过渡（真美术帧 + 模型姿态合成）', font=F_TITLE, fill=(30, 34, 40))
+    draw.text((MARGIN, 22), '解锁地块：云消散 = 云体原地缩小淡出 + 以地块为圆心的炸开环（真美术帧合成）',
+              font=F_TITLE, fill=(30, 34, 40))
     draw.text((MARGIN, 58),
-              f'总时长 {TOTAL}s ｜ 0~12% 整朵炸一下(×1.06) ｜ 12~56% 裂开、壳收缩(→×0.84) ｜ '
-              '56~100% 碎块炸开(→×1.15) ｜ 云体上飘 12px、影子不动 ｜ 30% 之后开始变透、影子 75% 先归零',
+              f'总时长 {TOTAL}s ｜ 前 14% 云体原样、环从 ×0.60（≈一格宽）起长 ｜ 之后云体缩到 ×0.42 且淡到 0 ｜ '
+              '环扩到 ×1.42（36% 后开始淡）｜ 影子收得更小更早没 ｜ 云体全程不位移、不换帧',
               font=F_SUB, fill=(108, 116, 128))
     draw.text((MARGIN, 76), '数据源：territoryCloudDissolveFrame 逐帧采样（与运行时同一份模型）',
               font=F_TINY, fill=(150, 158, 170))
 
-    for slot, seconds in enumerate(PICKS):
-        pose = nearest(seconds)
+    for slot, ratio in enumerate(PICKS):
+        pose = nearest(ratio * TOTAL)
         panel = draw_panel(pose)
         col, row = slot % COLS, slot // COLS
         x = MARGIN + col * (PANEL_W + 12)

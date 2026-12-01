@@ -127,7 +127,9 @@ export class CardUnitPreview {
 
     clear(): void {
         this.clearGlow();
-        this.visual?.destroy();
+        // 页面销毁时引擎先递归收子树、再收组件（`Node._onPreDestroyBase`），
+        // 走到组件的 onDestroy 时美术节点已经销毁；再 destroy 会打「destroy twice」告警。
+        if (this.visual?.isValid) this.visual.destroy();
         this.visual = null;
         this.visualSkeleton = null;
         this.prefab = null;

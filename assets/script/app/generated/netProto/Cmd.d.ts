@@ -5749,6 +5749,7 @@
         attrs?: (CmdPvpHeroAttrInfo[]|null);
         modifyList?: (Long[]|null);
         wallLevel?: (number|null);
+        skinId?: (number|null);
     }
 
     

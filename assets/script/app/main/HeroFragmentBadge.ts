@@ -12,6 +12,7 @@ import {
     type SpriteFrame,
 } from 'cc';
 import type { TabButton } from '../common/TabButton';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import {
     TERRITORY_HERO_BADGE_TOTAL_SECONDS,
     sortTerritoryHeroBadges,
@@ -32,8 +33,8 @@ import {
 export const HERO_FRAGMENT_BADGE_PREFAB = 'ui/main/HeroFragmentBadge';
 
 /** 槽底深灰：白字百分比压白槽会看不见。 */
-const BAR_BG_COLOR = new Color(62, 64, 72, 255);
-const BAR_FILL_COLOR = new Color(60, 200, 40, 255);
+const BAR_BG_COLOR = COMMON_THEME_COLORS.heroBadgeBg;
+const BAR_FILL_COLOR = COMMON_THEME_COLORS.heroBadgeFill;
 /** 刷光带宽度（逻辑 px），比槽高略窄地横扫，避免硬直角溢出圆角。 */
 const BADGE_SHINE_WIDTH = 26;
 
@@ -56,8 +57,13 @@ export class HeroFragmentBadge {
     private readonly percentLabel: Label | null;
     /** 每帧只改 `.a`，不在 step 里 new Color。 */
     private readonly shineColor = new Color(255, 255, 255, 0);
-    /** 全部版面值来自 prefab：根尺寸、进度条左缘/宽/高、距图标顶边的间隔。 */
-    private readonly barLeft: number;
+    /** 全部版面值来自 prefab：根尺寸、进度条宽/高、距图标顶边的间隔。 */
+    private readonly barNode: Node;
+    private readonly fillNode: Node;
+    private readonly iconNode: Node;
+    private readonly percentNode: Node | null;
+    /** prefab 里进度条 / 百分比的原点 x —— 有碎片图时用它（图标右缘到条左缘恒 2px）。 */
+    private readonly barHomeX: number;
     private readonly barWidth: number;
     private readonly barHeight: number;
     private readonly lift: number;
@@ -79,20 +85,24 @@ export class HeroFragmentBadge {
 
         const rootTransform = this.node.getComponent(UITransform);
         const barNode = this.childNode('BadgeBarBg');
+        this.barNode = barNode;
         this.barBg = barNode.getComponent(Graphics);
         const fillNode = this.childNode('BadgeBarFill');
+        this.fillNode = fillNode;
         this.barFill = fillNode.getComponent(Graphics);
         const barTransform = barNode.getComponent(UITransform);
         this.barWidth = barTransform.width;
         this.barHeight = barTransform.height;
-        this.barLeft = barNode.position.x - this.barWidth / 2;
+        this.barHomeX = barNode.position.x;
 
         const iconNode = this.childNode('BadgeIcon');
+        this.iconNode = iconNode;
         this.iconSprite = iconNode.getComponent(Sprite);
         this.iconSprite.trim = false;
         this.iconSprite.sizeMode = Sprite.SizeMode.CUSTOM;
         this.lift = this.childNode('LiftAnchor').position.y;
         const percentNode = this.node.getChildByName('BadgePercent');
+        this.percentNode = percentNode;
         this.percentLabel = percentNode ? percentNode.getComponent(Label) : null;
 
         this.placeAboveHeroButton(navBar, heroButton, rootTransform);
@@ -102,6 +112,28 @@ export class HeroFragmentBadge {
         const found = this.node.getChildByName(name);
         if (!found) throw new Error(`HeroFragmentBadge.prefab 缺少节点 ${name}`);
         return found;
+    }
+
+    /** 进度条左缘：跟着 `barNode` 的 x 走（没有碎片图时整条会挪到 0 居中）。 */
+    private get barLeft(): number {
+        return this.barNode.position.x - this.barWidth / 2;
+    }
+
+    /**
+     * 有没有碎片图，决定「图标槽要不要占位」。
+     *
+     * 真源是 `frames.get(cardId)`：奖励图标没解析到就是 `null`（缺图只降级、不报错）。
+     * 但**槽位不能跟着留空**：那个槽是 44px 宽，空着会让「图标—进度条」之间凭空多出一截，
+     * 用户看到的是「碎片和进度条离得老远」（2026-11-30 截图，红框里的空档就是这 44px）。
+     * 所以没图时把图标槽关掉、进度条（与百分比）整体挪到根中心；有图时一切按 prefab 的 2px。
+     */
+    private applyIconPresence(hasArt: boolean): void {
+        if (this.iconNode.active !== hasArt) this.iconNode.active = hasArt;
+        const x = hasArt ? this.barHomeX : 0;
+        if (this.barNode.position.x === x) return;
+        this.barNode.setPosition(x, this.barNode.position.y, 0);
+        this.fillNode.setPosition(x, this.fillNode.position.y, 0);
+        this.percentNode?.setPosition(x, this.percentNode.position.y, 0);
     }
 
     /**
@@ -157,6 +189,8 @@ export class HeroFragmentBadge {
         this.elapsed = 0;
         this.node.active = true;
         if (this.iconSprite.spriteFrame !== next.frame) this.iconSprite.spriteFrame = next.frame;
+        // 先定「图标槽占不占位」，再写这一帧 —— `apply` 里的 `barLeft` 是从节点位置现算的。
+        this.applyIconPresence(next.frame !== null);
         this.apply(territoryHeroBadgeFrame(next.item.from, 0)?.progress ?? 0, 1, null);
     }
 

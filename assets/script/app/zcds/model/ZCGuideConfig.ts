@@ -8,7 +8,7 @@ export const ZC_GUIDE_TABLE = 'zcGuide';
 export const ZC_GUIDE_PARAMS_TABLE = 'zcGuideParams';
 
 /** 必须与 ZCGuideItem.prefab 的奖励槽位数一致。 */
-export const ZC_GUIDE_MAX_REWARDS = 4;
+const ZC_GUIDE_MAX_REWARDS = 4;
 
 export interface ZCGuideReward {
     name: string;
@@ -40,12 +40,12 @@ export interface IZCGuidePreparedContent<TFrame = unknown> {
     readonly iconFrames: ReadonlyMap<ZCGuideIconKey, TFrame>;
 }
 
-export const ZC_GUIDE_DEFAULT_PARAMS: Readonly<ZCGuideParams> = {
+export const ZC_GUIDE_DEFAULT_PARAMS: Readonly<ZCGuideParams> = Object.freeze({
     panelTitle: '指南',
     footerText: '',
     emptyText: '暂无指南内容',
     rewardColumns: 2,
-};
+});
 
 const GUIDE_ICON_PATHS = {
     mine: spriteFramePath(BUILDING_ART_ROOT, 'mine'),

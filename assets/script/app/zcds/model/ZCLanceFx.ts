@@ -1,14 +1,6 @@
 /**
- * 破阵术（投枪）的弹体美术 facade。
- *
- * 为什么单独一份文件（2026-11-26 第 57 批）：
- *   · 投枪不是一条 `pvpSkill` 行 —— 它是「每 N 次普攻把这一击换成弹道」，
- *     表现路径在 `ZCAttackResolutionSystem.lanceProfileOf` 里**现造**，
- *     表里唯一的入口是 `skillParamJson`（值域 `number`，塞不进字符串）；
- *   · 但 `ZCVisualResourcePlan` 必须能按阵容收到它（漏收 = 投枪飞出去是一根
- *     **隐形的枪**：伤害照常结算、画面上什么都没有、且不报错）。
- *   资源计划不该 import 攻击系统（分层），所以路径表放在这里，
- *   与 `ZCTrapFx` / `ZCSelfAuraFx` / `ZCBoltStrikeFx` 同一套做法。
+ * 破阵术（投枪）弹体美术路径解析导出。
+ * 由于投枪并非独立技能配置行且参数表只支持数值，因此由本模块集中登记专属单位弹体覆盖表，供攻击结算与资源收集计划共同读取。
  */
 
 import { ZC_EFFECT_PATHS } from './ZCEffectCatalog';
@@ -17,23 +9,23 @@ import { ZC_EFFECT_PATHS } from './ZCEffectCatalog';
 export const ZC_LANCE_DEFAULT_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.lanceArrow;
 
 /**
- * 破阵术弹体：**按单位**覆盖，缺省仍是那把通用箭矢。
- *
- * 用户口径（2026-11-26 第 57 批）：大嘴花 / 仙桃行者 / 诅咒菇 三张卡的破阵术
- * 「从投枪弹体（长条 + 拖尾）改成【xxx_子弹】」，与各自普攻子弹统一成
- * 「一张主体图 + 白色三角形拖尾」。
- *
- * 换皮只改这张表。漏登记不会报错，只会静默用回通用箭矢 ——
- * 所以 `tests/zcds-card-bullet-batch57.test.ts` 钉了三条路径。
+ * 破阵术专属单位弹体覆盖表（默认回退通用箭矢）。
+ * 用于为大嘴花、仙桃行者与诅咒菇等单位指定各自的主题子弹预制体。
  */
-export const ZC_LANCE_EFFECT_PREFAB_BY_UNIT: Readonly<Record<string, string>> = {
+export const ZC_LANCE_EFFECT_PREFAB_BY_UNIT: Readonly<Record<string, string>> = Object.freeze({
     //  吞噬大嘴花 68007 破阵术 100701：蛇形藤（X 轴抖动登记在 spec 的 `wobble`）
     '68007': ZC_EFFECT_PATHS.cardBulletMouth,
     //  仙桃行者 68009 破阵术 100901：红金箭
     '68009': ZC_EFFECT_PATHS.cardBulletPeach,
     //  诅咒菇 68018 破阵术 101802：弯刀（全套里唯一一条紫色拖尾）
     '68018': ZC_EFFECT_PATHS.cardBulletCurse,
-};
+    //  爆锤莲王 68027 破阵术：榴莲（2026-11-30 第 65 批，**不自转**）
+    //  🔴 这两条 2026-11-30 15:03 被外部进程整份回退过一次（`zcds-bullet-spin-batch65` ①
+    //  当场变红），别再删。
+    '68027': ZC_EFFECT_PATHS.cardBulletDurian,
+    //  运动霸 68033 破阵术：橄榄球（自转 1 秒 2 圈，登记在 spec 的 `spin`）
+    '68033': ZC_EFFECT_PATHS.cardBulletRugby,
+});
 
 /** 这张卡的破阵术弹体路径；没登记就沿用通用箭矢。*/
 export function zcLanceEffectPrefabPath(unitId: string | null | undefined): string {
@@ -42,10 +34,7 @@ export function zcLanceEffectPrefabPath(unitId: string | null | undefined): stri
 }
 
 /**
- * 这张卡要不要额外加载一条投枪弹体；`[]` = 用缺省的通用箭矢（它本来就在清单里）。
- *
- * 只收「有覆盖」的那些：把缺省路径也塞进来会让每局都多收一次同一串路径
- * （`ZCVisualResourcePlan` 会去重，但测试里数条数会被多出来的一条骗到）。
+ * 返回指定单位是否需要额外收集专属投枪弹体资源（未覆盖单位走公共清单里的通用箭矢，返回空数组以避免重复统计）。
  */
 export function zcLanceEffectPrefabPathsForUnit(unitId: string | null | undefined): readonly string[] {
     if (!unitId) return [];

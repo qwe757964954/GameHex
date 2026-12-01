@@ -1,25 +1,26 @@
 import { Color, Graphics, Mask, Node, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
 import { HEX_GRID_CONTENT_LIFT } from '../../../core/hex/HexGridLayout';
 import {
+    TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y,
     TERRITORY_CLOUD_DOLLY_FADE_SECONDS,
     TERRITORY_CLOUD_FILL_FADE_SECONDS,
     TERRITORY_CLOUD_POCKET_SCALE,
     TERRITORY_CLOUD_SCALE,
     territoryCloudArtOffsetY,
-    territoryCloudBottomStripPoints,
     territoryCloudClearAction,
     territoryCloudDissolveFrame,
     territoryCloudDollyFadeDue,
     territoryCloudDollyTotalSeconds,
     territoryCloudDollyZoom,
     territoryCloudFillOpacity,
-    territoryCloudFillPoints,
     territoryCloudFillWaveOpacity,
     territoryCloudFillWaveOrder,
     territoryCloudKeepOutPoints,
+    territoryCloudSlots,
     type ITerritoryCloudCell,
     type ITerritoryCloudDissolveFrame,
     type ITerritoryCloudPoint,
+    type ITerritoryCloudSlot,
 } from '../model/TerritoryCloud';
 import { territoryMapContentShiftY } from '../model/TerritoryMapLayout';
 
@@ -29,19 +30,20 @@ export const TERRITORY_CLOUD_LAYER_NODE = 'CloudLayer';
 export const TERRITORY_CLOUD_KEEP_OUT_NODE = 'CloudKeepOut';
 /** 消散层节点名（自带一张"排除自己"的挡云遮罩，压在遮罩之上、站点层之下）。 */
 export const TERRITORY_CLOUD_DISSOLVE_NODE = 'CloudDissolveLayer';
+/**
+ * 炸开层节点名（消散时那圈**以地块为圆心向外扩散**的环）。
+ *
+ * 两个要点：
+ * · **不挂任何遮罩** —— 环会扩散到相邻地块上，而消散层那张反向遮罩正好把"已解锁的邻居"
+ *   挖掉，挂进去就会被擦出一道六边形硬边（同上一轮影子被削）；
+ * · **排在消散层之前**（环画在云下面）—— 环和云都是白云，压在上面会糊成一片，
+ *   而且环中间那个洞会把云"挖穿"；放下面就是"环从云里扩出去"。
+ */
+export const TERRITORY_CLOUD_BURST_NODE = 'CloudBurstLayer';
 /** 「铺满背景」的虚拟云层（在 `CloudLayer` 之下、同一张挡云遮罩里）。 */
 export const TERRITORY_CLOUD_FILL_NODE = 'CloudFillLayer';
 /** 「被地块包围的云洞」顶层节点（挂在**页面根**、压在 UI 之上）。 */
 const TERRITORY_CLOUD_POCKET_NODE = 'TerritoryCloudPocket';
-/**
- * **底部补云带**（挂在页面根、**第 0 个孩子** = 压住橙色裸底图、但仍被 `MapViewport` 盖住）。
- *
- * 为什么排第 0：这条带只负责视口 Mask 裁不到的那一截；一旦有云溢出到视口里，
- * `MapViewport/MapLayer/MapBackground` 是不透明的，会把它盖回去，不需要再挂一层 Mask。
- */
-export const TERRITORY_CLOUD_BOTTOM_STRIP_NODE = 'CloudBottomStrip';
-/** 补云带里的影子分组（第 0 个孩子，保证影子在云体之下）。 */
-const TERRITORY_CLOUD_BOTTOM_STRIP_SHADOW_NODE = 'CloudBottomStripShadow';
 /**
  * 影子层节点名（`CloudKeepOut` 的**第 0 个**孩子）。
  *
@@ -56,6 +58,8 @@ export const TERRITORY_CLOUD_SHADOW_NODE = 'CloudShadow';
 const TERRITORY_CLOUD_FILL_SHADOW_NODE = 'CloudFillShadow';
 /** 影子层里的「真实云层影子」子分组。 */
 const TERRITORY_CLOUD_LAYER_SHADOW_NODE = 'CloudLayerShadow';
+/** 炸开层里的影子子分组（环的影子，第 0 个孩子）。 */
+const TERRITORY_CLOUD_BURST_SHADOW_NODE = 'CloudBurstShadow';
 
 /**
  * 注入的一套云美术。
@@ -66,8 +70,11 @@ const TERRITORY_CLOUD_LAYER_SHADOW_NODE = 'CloudLayerShadow';
  * | --- | --- | --- |
  * | `body` | `cloud_body_0` | 未解锁的静止云体（只用第 1 张） |
  * | `shadow` | `cloud_shadow_0` | 静止云的影子（组内第 0 层） |
- * | `dissolveBody` | `cloud_dissolve_body_0…1` | 解锁消散：云体两帧 |
- * | `dissolveShadow` | `cloud_dissolve_shadow_0…1` | 解锁消散：影子两帧（与云体同 index 同步） |
+ * | `dissolveBody` | `cloud_dissolve_body_0…1` | 解锁消散：**炸开环**两帧（环 → 碎屑） |
+ * | `dissolveShadow` | `cloud_dissolve_shadow_0…1` | 同上，环的影子两帧（同 index 同步） |
+ *
+ * ⚠️ 2026-11-30 起 `dissolve*` 不再写在云体上：云体是"原地缩 + 淡"，用 `body` / `shadow`
+ * 那两张待机图；这两套图给的是**外面那圈炸开环**（见 {@link TERRITORY_CLOUD_BURST_NODE}）。
  */
 export interface ITerritoryCloudFrames {
     readonly body: readonly SpriteFrame[];
@@ -105,20 +112,27 @@ function frameList(frames: readonly SpriteFrame[] | undefined): readonly SpriteF
 /**
  * 一朵正在消散的云（一次消散 = 一条轨道）。
  *
- * · 缩放 / 上飘都是**相对起手**算的（`baseScale × pose.scale`、`baseY + pose.liftY`），
- * 消散过程中节点自己的 `scale` / `position` 一直在变，不能当基准；
+ * · 缩放都是**相对起手**算的（`baseScale × pose.scale`），消散过程中节点自己的 `scale`
+ * 一直在变，不能拿它当基准；
  * · 云洞那朵（0.6 倍）和解锁区的云（1.0 倍）走**同一条**时间轴，只有基准倍率不同；
  * · 云洞那朵是从云洞层"借"过来的临时节点，散完要销毁（解锁区那朵是常驻节点、散完只是收起来），
- * 所以还要一个 `inPocket` 标记 —— 收尾动作不一样。
+ * 所以还要一个 `inPocket` 标记 —— 收尾动作不一样；
+ * · 炸开环（{@link burst}）是**每次消散现建、散完必销毁**的临时节点（跟借来的云不同），
+ * 它圆心固定在地块中心 `(baseX, centerY)`，不随云体的缩放/位置变。
  */
 interface ITerritoryCloudDissolveTrack {
     readonly body: Sprite;
     readonly shadow: Sprite | null;
+    /** 炸开环的云体 / 影子（`null` = 没取到消散帧 ⇒ 不播环，只缩云）。 */
+    readonly burst: Sprite | null;
+    readonly burstShadow: Sprite | null;
     /** 从云洞层借来的临时节点（散完销毁；解锁区那朵散完只收起）。 */
     readonly inPocket: boolean;
-    /** 起手位置（上飘的基准）。 */
+    /** 起手位置（= 炸开环的圆心 x）。 */
     readonly baseX: number;
     readonly baseY: number;
+    /** 地块中心 y（= 布局点 + 格面中心抬升）；炸开环的圆心，**不含**云体那张画布的偏移。 */
+    readonly centerY: number;
     /** 这朵云的基础倍率：解锁区 = {@link TERRITORY_CLOUD_SCALE}；云洞 = 再乘 `POCKET_SCALE`。 */
     readonly baseScale: number;
     elapsed: number;
@@ -134,7 +148,9 @@ interface ITerritoryCloudDissolveTrack {
  * 不遮挡已解锁地块靠 CloudKeepOut 的反向遮罩实现。
  * 影子统一放在全局影子层，保证任何云体都不会压住其他云的影子。
  * 消散时节点移入 CloudDissolveLayer，该层自带排除自身的遮罩，避免第一帧就被擦掉。
- * 待机不换帧，仅使用一张静止云体；解锁按四段过渡：整朵膨胀、裂壳、碎块炸开上飘、淡出。
+ * 待机不换帧，仅使用一张静止云体；解锁那一刻**两个演员**同时演：
+ * 云体原地快速缩小 + 变透明，外面另起一圈以**地块中心**为圆心向外扩散的炸开环
+ * （环走 CloudBurstLayer，不带遮罩，见 {@link TERRITORY_CLOUD_BURST_NODE}）。
  * 云体与影子由美术离线拆图，运行时不做 rect 换算。
  */
 export class TerritoryCloudView {
@@ -155,6 +171,10 @@ export class TerritoryCloudView {
     private dissolveShadowGroup: Node | null = null;
     private dissolveMask: Mask | null = null;
     private dissolveGraphics: Graphics | null = null;
+    /** 炸开层（**不带遮罩**：环要能扩散到相邻地块上，见 {@link TERRITORY_CLOUD_BURST_NODE}）。 */
+    private burstLayer: Node | null = null;
+    /** 炸开层的影子分组（第 0 个孩子 ⇒ 环的影子恒在环之下）。 */
+    private burstShadowGroup: Node | null = null;
     /** 上一版"正在消散的格"（只在变化时重画消散层的遮罩）。 */
     private readonly dissolveIds = new Set<number>();
     /**
@@ -179,25 +199,21 @@ export class TerritoryCloudView {
     /** 铺满层的云体 / 影子（`setFrames` 晚到时要把帧补给它们）。 */
     private readonly fillSprites: Sprite[] = [];
     private readonly fillShadowSprites: Sprite[] = [];
+    /**
+     * 这一帧的云块（未解锁**地块**上方那层云 + 贴着地块的装饰云），与 {@link fillSprites} **同下标**。
+     *
+     * 2026-11-27 起它就是"地图上的云"本体：只铺未解锁地块、白云之间不重叠（1~3px 不规律间隙）。
+     */
+    private slots: readonly ITerritoryCloudSlot[] = [];
+    /**
+     * 已解锁集合 / 地块集合变过 ⇒ 云块要重算（`syncKeepOut` / `setKeepOutPoints` 置位、
+     * `sync` 里消费）。
+     */
+    private slotsDirty = true;
+    /** 这一帧的云洞格（它们由页面顶层那层代班，云块不再补兜底云）。 */
+    private slotPockets: readonly number[] = [];
     /** 铺满区的指纹（内容层尺寸 + 行列）；同指纹不重建那几百个节点。 */
     private fillKey = '';
-    /**
-     * 底部补云带（页面根的第 0 个孩子；底栏被引导收起时才 `active`）。
-     *
-     * 这层**不在 `CloudKeepOut` 里**：它不是格网内的雾，而是补 `MapViewport` 的 Mask
-     * 裁不到的那一截屏幕。所以退场不能靠 `CloudKeepOut` 的反向遮罩，只能跟着铺满层
-     * 的 `active` / 不透明度一起收（见 {@link syncBottomStrip} / {@link syncBottomStripAlpha}）。
-     */
-    private bottomStrip: Node | null = null;
-    /** 补云带的影子分组（层内第 0 个孩子 ⇒ 影子永远在云体之下）。 */
-    private bottomStripShadowGroup: Node | null = null;
-    /** 补云带的云体 / 影子（帧晚到时也要补帧）。 */
-    private readonly bottomStripSprites: Sprite[] = [];
-    private readonly bottomStripShadowSprites: Sprite[] = [];
-    /** 页面注入：底栏是否被收起（= 有没有必要补这条带）。 */
-    private bottomStripEnabled = false;
-    /** 补云带指纹（行列 + 页面宽 + 带高 + 中线）；尺寸没变不重建那几十个节点。 */
-    private bottomStripKey = '';
     /**
      * 铺满层**退场**的已用时（秒）；`< 0` = 没在退场。
      *
@@ -219,7 +235,7 @@ export class TerritoryCloudView {
     /**
      * 本次退场**用多长**（秒）—— 两条档：
      *
-     * · 默认 {@link TERRITORY_CLOUD_FILL_FADE_SECONDS}（0.5s，与最后一朵云的消散同长）；
+     * · 默认 {@link TERRITORY_CLOUD_FILL_FADE_SECONDS}（跟着消散时长走，现在 0.9s —— 与最后一朵云同长）；
      * · 走镜头散场时 {@link TERRITORY_CLOUD_DOLLY_FADE_SECONDS}（2s，镜头已经拉远，
      * 玩家看着整张图，雾要"逐渐"消失才读得出过程）。
      *
@@ -274,19 +290,10 @@ export class TerritoryCloudView {
     private fillWidth = 0;
     private fillHeight = 0;
     /**
-     * 尺寸可用（`setFillArea` 至少调过一次）。
+     * 历史字段：`setFillOccupied` 注入的"这些格配了内容"。
      *
-     * 与 {@link fillKey} **不是一回事**：`fillKey` 是"按这套参数建出来的那批节点还在不在"
-     * 的指纹（`clearFill` 会清空它，逼下一次 `setFillArea` 重建）；而尺寸本身（行列 / 宽高）
-     * 在 `reset()` 之后**仍然有效** —— 换章那一帧 `setFillOccupied` 就靠它把铺满层当场建回来
-     * （见 {@link setFillOccupied}，那条裸底图）。
-     */
-    private fillAreaReady = false;
-    /**
-     * 已经由**真实云层**负责的格（`setFillOccupied` 注入）—— 铺满层要跳过它们。
-     *
-     * 空集合 = 铺满整张格网（含所有空格）。章节图里 400 格只有 ~117 格配了内容，
-     * 剩下的空格全靠铺满层盖云，所以这个集合**只排除有内容的格**，不是"只铺有内容的格"。
+     * ⚠️ 2026-11-27 起**不再参与铺法**（云块层只吃「全量格心 + 已解锁集合」）。见
+     * {@link setFillOccupied} —— 那里只剩记账，触发重铺的职责在 {@link setKeepOutPoints}。
      */
     private fillOccupied: ReadonlySet<number> = new Set<number>();
     /** `MapLayer`（`CloudKeepOut` 的父节点）—— 云洞层每帧对齐它的世界变换。 */
@@ -367,7 +374,13 @@ export class TerritoryCloudView {
     private readonly keepOutFill = new Color(255, 255, 255, 0);
     /** 消散层遮罩的填充色：同样全透明。 */
     private readonly dissolveFill = new Color(255, 255, 255, 0);
-    private readonly scratchKeepOutCell: ITerritoryCloudCell = { cellId: 0, x: 0, y: 0 };
+    /**
+     * `forEachKeepOutCell` 的复用对象（每帧几百次调用，不造垃圾）。
+     *
+     * 类型故意**不加** `ITerritoryCloudCell`：那个接口的字段是 `readonly`（对外只读），
+     * 而这里要就地改写 —— 标成它就变成 `TS2540 Cannot assign to 'cellId'`。
+     */
+    private readonly scratchKeepOutCell = { cellId: 0, x: 0, y: 0 };
     private readonly syncSeen = new Set<number>();
 
     /**
@@ -392,8 +405,26 @@ export class TerritoryCloudView {
             ? insertBefore.getSiblingIndex()
             : hexLayer.getSiblingIndex() + 1;
 
-        // ① 挡云遮罩（`CloudLayer` 的父节点）。
-        const keepOut = this.createLayerNode(TERRITORY_CLOUD_KEEP_OUT_NODE, parent, hexLayer.layer, sibling);
+        // ① **全局影子层** —— 直接挂在内容层上（`CloudKeepOut` 的**前一个兄弟**），**所有**影子都住在这里。
+        //
+        // 影子分组原来是"各层各一个（层里第 0 个孩子）"，那只保证
+        // **层内**影子在云体之下。两层一叠就漏：`CloudLayer` 的影子在层内是第 0，
+        // 但整个 `CloudLayer` 排在 `CloudFillLayer` **之后** ⇒ 真实云层的影子画到了
+        // 铺满层的云体**之上**，地图上出现一条"灰云带"（截图）。
+        // 现在把影子全部抽到一个独立层里、压在两个云体层之下 —— 跨层也不可能有影子压云。
+        //
+        // 🔴 2026-11-27 第四轮（用户「白云以及白云的影子可以覆盖在地块上，轻微重叠，
+        // 不用再做剪切」）：它原来挂在 `CloudKeepOut`（反向 Mask）**里面** ⇒ 影子压到已解锁
+        // 地块上会被"已解锁格 + 15px"擦掉，实机就是紧贴六边形的一道硬边。
+        // 现在搬到遮罩**外面**，遮罩只剩逐格云（消散替身）在用。
+        const shadowLayer = this.createLayerNode(TERRITORY_CLOUD_SHADOW_NODE, parent, hexLayer.layer, sibling);
+        this.shadowLayer = shadowLayer;
+        // 两个子分组各自可清空：重建铺满层 / 换章清真实云层时互不干扰。
+        this.fillShadowGroup = this.createShadowGroup(shadowLayer, TERRITORY_CLOUD_FILL_SHADOW_NODE);
+        this.shadowGroup = this.createShadowGroup(shadowLayer, TERRITORY_CLOUD_LAYER_SHADOW_NODE);
+
+        // ② 挡云遮罩（只剩 `CloudLayer` 一个孩子）——插在影子层之后。
+        const keepOut = this.createLayerNode(TERRITORY_CLOUD_KEEP_OUT_NODE, parent, hexLayer.layer, sibling + 1);
         const mask = keepOut.addComponent(Mask);
         // `GRAPHICS_STENCIL` + `inverted`：画到哪、哪里就**看不见**云。
         // 用反向遮罩而不是"画一张云可以被裁的框"，是因为要擦的区域是"已解锁格的外扩并集"，
@@ -413,31 +444,36 @@ export class TerritoryCloudView {
         this.keepOutMask = mask;
         this.keepOutGraphics = graphics;
 
-        // ①.5 **全局影子层** —— `CloudKeepOut` 的第 0 个孩子，**所有**影子都住在这里。
+        // ②-0 云块层（未解锁地块上方那层云）—— **故意不挂在遮罩里**。
         //
-        // 影子分组原来是"各层各一个（层里第 0 个孩子）"，那只保证
-        // **层内**影子在云体之下。两层一叠就漏：`CloudLayer` 的影子在层内是第 0，
-        // 但整个 `CloudLayer` 排在 `CloudFillLayer` **之后** ⇒ 真实云层的影子画到了
-        // 铺满层的云体**之上**，地图上出现一条"灰云带"（截图）。
-        // 现在把影子全部抽到一个独立层里、压在两个云体层之下 —— 跨层也不可能有影子压云。
-        const shadowLayer = this.createLayerNode(TERRITORY_CLOUD_SHADOW_NODE, keepOut, hexLayer.layer, 0);
-        this.shadowLayer = shadowLayer;
-        // 两个子分组各自可清空：重建铺满层 / 换章清真实云层时互不干扰。
-        this.fillShadowGroup = this.createShadowGroup(shadowLayer, TERRITORY_CLOUD_FILL_SHADOW_NODE);
-        this.shadowGroup = this.createShadowGroup(shadowLayer, TERRITORY_CLOUD_LAYER_SHADOW_NODE);
-
-        // ②-0 铺满层（虚拟格点）—— 画在真实格云之下。
-        // 同一张遮罩 ⇒ 已解锁的地方连它一起擦，不用单独判一遍。
-        const fill = this.createLayerNode(TERRITORY_CLOUD_FILL_NODE, keepOut, hexLayer.layer, 1);
+        // 2026-11-27 第三轮（用户第 1 条「允许云块有轻微的遮挡，不用再做切割」）：
+        // 挂在 `CloudKeepOut` 下意味着每朵云都被"已解锁格 + 15px"的反向模具擦一口，
+        // 实机就是紧贴六边形的那道**直边缺口**（截图两个红圈）。
+        // 现在改成"挑位置"而不是"裁形状"：铺法本身就不收「压到已解锁地块」的朵
+        // （见 `territoryCloudSlots`），矩形边最多探进邻格半格 —— 那点遮挡就是允许的。
+        //
+        // 影子层是本节点的前两个兄弟（`sibling` / `sibling+1` 里的影子层）⇒ 天然压在
+        // 云体之下（用户第 4 条「白云 → 影子 → 地块」不变）。
+        const fill = this.createLayerNode(TERRITORY_CLOUD_FILL_NODE, parent, hexLayer.layer, sibling + 2);
         this.fillLayer = fill;
 
-        // ② 云层（静止云）——挂在遮罩下，才会被擦。
-        const layer = this.createLayerNode(TERRITORY_CLOUD_LAYER_NODE, keepOut, hexLayer.layer, 2);
+        // ② 云层（逐格静止云，现在只当"解锁那一刻的消散替身"）——留在遮罩下（反正平时收起）。
+        const layer = this.createLayerNode(TERRITORY_CLOUD_LAYER_NODE, keepOut, hexLayer.layer, 1);
         this.layer = layer;
 
-        // ③ 消散层 —— 插在遮罩**之后**（遮罩之上、价格层之下，与云层同属"云"这一组）。
+        // ③ 炸开层 —— **不挂遮罩**（环必须能扩散到相邻地块上，挂了会被擦成六边形）。
+        //
+        // 🔴 兄弟序**必须在消散层之前**（环画在云**下面**）：两者都是白云，
+        // 环压在上面时环与云同色直接糊成一片，而且环中间那个洞会把云"挖穿"（预览图里
+        // 一朵云中间露出地块）。放下面 = 环只在超出云轮廓的地方露头，「从云里扩出去」。
+        const burst = this.createLayerNode(TERRITORY_CLOUD_BURST_NODE, parent, hexLayer.layer, sibling + 3);
+        this.burstLayer = burst;
+        // 环也有影子（`cloud_dissolve_shadow_*`），统一收在这个子分组里，恒在环体之下。
+        this.burstShadowGroup = this.createShadowGroup(burst, TERRITORY_CLOUD_BURST_SHADOW_NODE);
+
+        // ④ 消散层 —— 插在遮罩 / 炸开层**之后**（价格层之下，与云层同属"云"这一组）。
         // 别写成 `parent.children.length`：那会跑到 `GainLayer` 之上，把飘字压住。
-        const dissolve = this.createLayerNode(TERRITORY_CLOUD_DISSOLVE_NODE, parent, hexLayer.layer, sibling + 1);
+        const dissolve = this.createLayerNode(TERRITORY_CLOUD_DISSOLVE_NODE, parent, hexLayer.layer, sibling + 4);
         const dissolveMask = dissolve.addComponent(Mask);
         // 同挡云区：反向擦除。区别只有一个 —— 正在消散的那些格**不进**擦除区（见类注释）。
         dissolveMask.type = Mask.Type.GRAPHICS_STENCIL;
@@ -450,7 +486,7 @@ export class TerritoryCloudView {
         this.dissolveGraphics = dissolveGraphics;
         this.dissolveShadowGroup = this.createShadowGroup(dissolve);
 
-        // ④ 云洞层（页面根，压在 UI 之上、被 `TerritoryOverlay` 压住 —— 见字段注释）。
+        // ⑤ 云洞层（页面根，压在 UI 之上、被 `TerritoryOverlay` 压住 —— 见字段注释）。
         this.attachPocket(hexLayer);
     }
 
@@ -531,9 +567,6 @@ export class TerritoryCloudView {
         this.dissolveShadowFrames = frameList(frames?.dissolveShadow);
         this.rebindSprites(this.fillSprites, this.idleFrame);
         this.rebindSprites(this.fillShadowSprites, this.shadowFrame);
-        // 补云带可能先于美术就绪就建了节点（与铺满层 / 云洞层同一个理由）⇒ 帧晚到要补。
-        this.rebindSprites(this.bottomStripSprites, this.idleFrame);
-        this.rebindSprites(this.bottomStripShadowSprites, this.shadowFrame);
         this.rebindSprites(this.pocketSprites, this.idleFrame);
         this.rebindSprites(this.pocketShadowSprites, this.shadowFrame);
         for (const [cellId, sprite] of this.sprites) {
@@ -543,7 +576,6 @@ export class TerritoryCloudView {
         }
         this.rebindSprites(Array.from(this.shadowSprites.values()), this.shadowFrame);
         if (!this.idleFrame) this.reset();
-        this.syncBottomStrip();
     }
 
     /**
@@ -558,6 +590,10 @@ export class TerritoryCloudView {
         if (this.keepOutPoints === points) return;
         this.keepOutPoints = points;
         this.rebuildKeepOut();
+        // 换了布局 ⇒ 地块格心也整批换了（`cloudCells` 由 `layout.points` 派生）⇒ 云块必须重铺。
+        // 换章那条路 `reset()` → `clearFill()` 也会置脏；这里再标一次，防的是"换图但没 reset"
+        // 的路径 —— 铺法锚在旧坐标上，云会整体偏一格。
+        this.slotsDirty = true;
         // 消散层那张「擦邻居」的遮罩也吃同一套格心 ⇒ 判等缓存一并作废，逼它重画。
         this.dissolveIds.clear();
         this.syncDissolveKeepOut();
@@ -601,147 +637,66 @@ export class TerritoryCloudView {
         this.fillColumns = columns > 0 ? columns : 0;
         this.fillWidth = width > 0 ? width : 0;
         this.fillHeight = height > 0 ? height : 0;
-        // 先置位再看指纹：换章那一帧 `syncGrid` 的 `reset()` 就发生在这次 `setFillArea`
-        // **之后**，紧随其后的 `setFillOccupied` 只认这个标记（见 `setFillOccupied`）。
-        this.fillAreaReady = true;
-        // 屏幕尺寸变了但内容层尺寸碰巧没变时，补云带的带高 / 中线也可能已经变了 ⇒
-        // 每次都让它按运行时页面 / 视口尺寸重判一次（同指纹时 buildBottomStrip 自己早退）。
-        this.syncBottomStrip();
         if (key === this.fillKey) return;
         this.fillKey = key;
         this.rebuildFillPoints();
     }
 
     /**
-     * 告诉铺满层：这些格**已经由真实云层盖了**，不要重复铺（否则同一处两朵更亮、边界一眼可见）。
+     * 历史入口：登记"这些格配了内容"（原本用来让铺满层跳过它们）。
      *
-     * 这个集合是**铺满范围的唯一依据**。章节图 20×20 / 400 格里只有 ~117 格
-     * 配了内容，剩下那 280 多格既没有真实云、以前又不在铺满范围（铺满只铺格网外那圈）
-     * ⇒ 地图上出现**整条裸露的沙漠底图**（截图左侧红框）。现在格内空格照铺，
-     * 只跳过这里登记的格。换章换了内容格 ⇒ 必须重算一次。
+     * ⚠️ 2026-11-27 起它**不再参与铺法**。云块层盖的是"**没解锁**的格"（{@link territoryCloudSlots}
+     * 只吃「全量格心 + 已解锁集合」），跟"这格有没有配内容"无关 —— 内容格照样要先盖着雾，
+     * 解锁那一刻靠逐格云播消散 + 挡云区挖孔露出来。
+     *
+     * 保留这个入口只为不打断调用点（`TerritoryMapView.syncClouds` 每章喂一次）与老用例；
+     * 触发重铺的职责已经交给 {@link setKeepOutPoints}（格心整批换了）与 `syncKeepOut`
+     * （已解锁集合变了），所以这里**不重建** —— 重建只会拿同一份输入白造一遍几百个精灵。
      */
     setFillOccupied(cellIds: readonly number[]): void {
         const next = new Set<number>(cellIds ?? []);
         if (sameSet(next, this.fillOccupied)) return;
         this.fillOccupied = next;
-        // 还没 `setFillArea`（尺寸未知）时先记账，等尺寸到了自然重算。
-        //
-        // 判据必须是「**尺寸**知不知道」，不能是「`fillKey` 空不空」：
-        // `TerritoryMapView.renderMap` 的顺序是
-        // ① `syncContentSize` → `setFillArea(新章尺寸)` ← 用旧已盖格白建一套
-        // ② `syncGrid` → `clouds.reset()` ← 清空铺满层、`fillKey = ''`
-        // ③ `syncClouds` → `setFillOccupied(新格)` ← 这一帧**唯一**能重建的机会
-        // 按 `fillKey` 判就会把 ③ 挡掉：铺满层 `active = true` 但一朵都没有 ⇒ 整片背景
-        // 裸沙、零报错「chapter02 地图未通关，用来遮挡背景的云层丢失了」。
-        if (!this.fillAreaReady) return;
-        this.rebuildFillPoints();
     }
 
-    /** 行列 / 尺寸 / 已盖格 任一变化 ⇒ 重算虚拟格点并重建节点。 */
+    /**
+     * 重算云块并重建节点。
+     *
+     * 2026-11-27 起云块**只铺未解锁的地块**（+ 贴着地块的那圈装饰云），不再铺满整块内容层，
+     * 也不再按蜂窝格距密铺 —— 详见 {@link territoryCloudSlots}。锚点是「**地块**格心 +
+     * 已解锁集合」，与内容层尺寸无关；`setFillArea` / `setFillOccupied` 只是历史入口，
+     * 真正触发重建的是 `setKeepOutPoints` / `syncKeepOut` 置的 {@link slotsDirty}。
+     */
     private rebuildFillPoints(): void {
-        this.fillPoints = territoryCloudFillPoints(
-            this.fillRows,
-            this.fillColumns,
-            this.fillWidth,
-            this.fillHeight,
-            this.fillOccupied,
-        );
+        const next = territoryCloudSlots(
+            this.slotAnchors(), this.keepOutIds, TERRITORY_CLOUD_SCALE, this.slotPockets);
+        // 全图激活那一帧：新铺法是 **0 朵**（都解锁了，没有东西可盖），但"雾散"这段演出
+        // 恰恰要拿**现在还在画的这批云**去淡（拉远 1.1s + 淡出 2s + 拉回 0.7s）。
+        // 这一帧冻结重建 —— 不冻结的症状是：全图激活的瞬间云「啪」地全没，2s 雾散变成 0 帧，
+        // 只剩一个空镜头。淡完 `fillDismissed` 之后自然放行（那一帧整层已经 `active = false`）。
+        // 回退 / 撤销解锁同理：那时 `dismiss` 时钟已被 `sync` 收掉，这里不再冻结，按新集合重铺。
+        if (next.length === 0 && this.slots.length > 0 && !this.fillDismissed
+            && (this.dollyElapsed >= 0 || this.fillFadeElapsed >= 0)) return;
+        this.slots = next;
+        // `fillPoints` 与 `fillSprites` 必须**同下标**（`prepareFillWave` 靠它算"离地块多远"）。
+        this.fillPoints = this.slots.map(slot => ({ x: slot.x, y: slot.y }));
         this.rebuildFill();
     }
 
-    // ============================================================
-    // 底部补云带（视口 Mask 裁不到的那一截屏幕）
-    // ============================================================
-
     /**
-     * 设置底部补云带开关。仅在底栏收起时启用以补足视口裁切留白的区域。
+     * 云块铺法的锚点 = **地块**（`cloudCells`）格心。
+     *
+     * 🔴 2026-11-27 第三轮：不再用 `layout.points`（全量格网）。格网里没有地块的空位
+     * （章节图 400 格里 ~280 格没内容）本来就不该有云 —— 用户截图红框
+     * 「这里应该是空的，云层底下没有未解锁的地块」。贴近地块的那一圈由模型自己留（蓝框）。
      */
-    setBottomStripEnabled(enabled: boolean): void {
-        const value = enabled === true;
-        if (value === this.bottomStripEnabled) return;
-        this.bottomStripEnabled = value;
-        this.syncBottomStrip();
-    }
-
-    /** 补云带 `active` 的唯一写入口；跟着铺满层的「有没有云 / 有没有散完」一起收。 */
-    private syncBottomStrip(): void {
-        const show = this.bottomStripEnabled && !!this.idleFrame && !this.fillDismissed
-            && this.fillSprites.length > 0 && this.buildBottomStrip();
-        if (this.bottomStrip?.isValid && this.bottomStrip.active !== show) {
-            this.bottomStrip.active = show;
+    private slotAnchors(): Map<number, ITerritoryCloudPoint> {
+        const map = new Map<number, ITerritoryCloudPoint>();
+        for (const cell of this.cells) {
+            if (!Number.isFinite(cell.x) || !Number.isFinite(cell.y)) continue;
+            map.set(cell.cellId, { x: cell.x, y: cell.y });
         }
-        if (show) this.syncBottomStripAlpha();
-    }
-
-    /**
-     * 按页面/视口运行时边界动态计算底部补充云带尺寸并铺设格网，
-     * 挂载于页面底层，由视口背景遮盖溢出部分。
-     */
-    private buildBottomStrip(): boolean {
-        const map = this.mapLayer;
-        const viewport = map?.parent;
-        const page = viewport?.parent;
-        if (!map?.isValid || !viewport?.isValid || !page?.isValid) return false;
-        const pageTransform = page.getComponent(UITransform);
-        const viewportTransform = viewport.getComponent(UITransform);
-        const pageSize = pageTransform?.contentSize;
-        const viewportSize = viewportTransform?.contentSize;
-        if (!pageSize || !viewportSize) return false;
-        const pageWidth = Number.isFinite(pageSize.width) ? pageSize.width : 0;
-        const pageHeight = Number.isFinite(pageSize.height) ? pageSize.height : 0;
-        const viewportHeight = Number.isFinite(viewportSize.height) ? viewportSize.height : 0;
-        if (!(pageWidth > 0) || !(pageHeight > 0) || !(viewportHeight > 0)) return false;
-        const viewportBottom = (viewport.position?.y ?? 0) - viewportHeight / 2;
-        const pageBottom = -pageHeight / 2;
-        const stripHeight = Math.min(pageHeight, Math.max(0, viewportBottom - pageBottom));
-        if (!(stripHeight > 0) || !(this.fillRows > 0) || !(this.fillColumns > 0)) return false;
-        const centerY = pageBottom + stripHeight / 2;
-        const key = `${this.fillRows}|${this.fillColumns}|${Math.round(pageWidth)}|`
-            + `${Math.round(stripHeight)}|${Math.round(centerY)}`;
-        if (key === this.bottomStripKey && this.bottomStrip?.isValid
-            && this.bottomStripSprites.length > 0) return true;
-        this.bottomStripKey = key;
-        if (!this.bottomStrip?.isValid) {
-            const root = this.createLayerNode(
-                TERRITORY_CLOUD_BOTTOM_STRIP_NODE, page, page.layer, 0);
-            this.bottomStrip = root;
-            this.bottomStripShadowGroup = this.createShadowGroup(
-                root, TERRITORY_CLOUD_BOTTOM_STRIP_SHADOW_NODE);
-        }
-        const root = this.bottomStrip;
-        const group = this.bottomStripShadowGroup;
-        if (!root?.isValid || !group?.isValid) return false;
-        root.getComponent(UITransform)?.setContentSize?.(pageWidth, pageHeight);
-        this.clearLayerNodes(root, group);
-        this.bottomStripSprites.length = 0;
-        this.bottomStripShadowSprites.length = 0;
-        const points = territoryCloudBottomStripPoints(
-            this.fillRows, this.fillColumns, pageWidth, stripHeight, centerY);
-        const offsetY = territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE);
-        for (const point of points) {
-            const y = point.y + HEX_GRID_CONTENT_LIFT + offsetY;
-            const body = this.createSprite(
-                root, 'CloudBottomFill', this.idleFrame, TERRITORY_CLOUD_SCALE);
-            body.node.setPosition(point.x, y, 0);
-            this.bottomStripSprites.push(body);
-            const shadow = this.createSprite(
-                group, 'CloudBottomFillShadow', this.shadowFrame, TERRITORY_CLOUD_SCALE);
-            shadow.node.setPosition(point.x, y, 0);
-            this.bottomStripShadowSprites.push(shadow);
-        }
-        return this.bottomStripSprites.length > 0;
-    }
-
-    /**
-     * 补云带跟着铺满层一起淡出：取铺满层第 0 朵的 `color.a`（整层淡出时同源、波次淡出时
-     * 取最早那朵的读数，宁可早一点收，也不要雾散完了底部还留一条云）。
-     */
-    private syncBottomStripAlpha(): void {
-        if (!this.bottomStrip?.isValid || !this.bottomStrip.active) return;
-        const alpha = this.fillSprites[0]?.color?.a;
-        const value = Number.isFinite(alpha) ? alpha / 255 : 1;
-        for (const sprite of this.bottomStripSprites) this.writeOpacity(sprite, value);
-        for (const sprite of this.bottomStripShadowSprites) this.writeOpacity(sprite, value);
+        return map;
     }
 
     get layerNode(): Node | null {
@@ -758,6 +713,11 @@ export class TerritoryCloudView {
         return this.shadowLayer?.isValid ? this.shadowLayer : null;
     }
 
+    /** 云块层本体（`CloudFillLayer`；2026-11-27 第三轮起**不在** `CloudKeepOut` 里）。 */
+    get fillLayerNode(): Node | null {
+        return this.fillLayer?.isValid ? this.fillLayer : null;
+    }
+
     /** 铺满层的影子子分组（用例核"两层影子都住在影子层里"用）。 */
     get fillShadowGroupNode(): Node | null {
         return this.fillShadowGroup?.isValid ? this.fillShadowGroup : null;
@@ -771,6 +731,11 @@ export class TerritoryCloudView {
     /** 消散层节点（用例核层级用）。 */
     get dissolveLayerNode(): Node | null {
         return this.dissolveLayer?.isValid ? this.dissolveLayer : null;
+    }
+
+    /** 炸开层节点（用例核"不挂遮罩 / 排在消散层之后"用）。 */
+    get burstLayerNode(): Node | null {
+        return this.burstLayer?.isValid ? this.burstLayer : null;
     }
 
     /** 正在盖着的云数（调试 / 用例用）。 */
@@ -940,6 +905,10 @@ export class TerritoryCloudView {
         if (!layer?.isValid) return;
         this.cells = cells;
         this.activatedProbe = isActivated ?? null;
+        // 云块铺法的锚点就是这批地块 ⇒ 换了地块（换章 / 换图）必须重铺。
+        // `cloudCells` 是**复用数组**（引用不变、内容会变），所以比长度 + 首尾 id 也靠不住；
+        // 换章那条路 `setKeepOutPoints`（新 `layout.points` 引用）与 `reset()` 都会置脏，够用。
+        this.slotPockets = pockets;
         if (!this.idleFrame) {
             this.reset();
             return;
@@ -971,6 +940,12 @@ export class TerritoryCloudView {
         this.applyFillActive();
         // 挡云区排在逐格之前：这一帧刚解锁的格子也要立刻进入"云不许碰"的范围。
         this.syncKeepOut(revealed);
+        // 云块重建必须排在 `syncKeepOut` **之后**（它要读这一帧最新的已解锁集合）。
+        // 只在集合变过的那一帧重建：铺法是几百朵 × 几百格的扫描，不能每帧算。
+        if (this.slotsDirty) {
+            this.slotsDirty = false;
+            this.rebuildFillPoints();
+        }
         // 云洞**也要在逐格之前**：洞格解锁时它那朵得原地转成"消散"，而不是跟着洞一起被瞬间销毁。
         this.syncPocket(cells, pockets, revealed, isInitialCellSync);
 
@@ -993,11 +968,11 @@ export class TerritoryCloudView {
                 if (sprite.node.parent !== layer) sprite.node.setParent(layer);
                 this.restoreShadow(cellId);
                 this.applyIdle(cellId);
-                // 云洞格：页面顶层那层已经画了一朵（不裁剪 + 缩到 `POCKET_SCALE`），
-                // 这里只留"待机记账"、把节点收起来 —— 否则洞心叠两朵，正常层那朵被邻格的
-                // 15px 啃掉一圈，看着比别处更亮（就是截图里那块白斑）。
-                // 但它**仍要记进 `shown`**：这一格解锁时要照常播消散（起手会重新点亮）。
-                this.setCloudVisible(cellId, !this.pocketCells.has(cellId));
+                // 🔴 2026-11-27：地图上的云改由**云块层**（{@link slots}，未解锁区平铺）负责，
+                //    这一层的逐格云一律收起 —— 但**节点要留着**：它是解锁消散的替身
+                //    （`startDissolve` 起手会把节点点亮、挪进消散层播两帧，收尾再隐身）。
+                //    删掉这层会连带删掉"雾散"的表现，只留下遮罩硬切。
+                this.setCloudVisible(cellId, false);
                 this.shown.add(cellId);
                 continue;
             }
@@ -1009,7 +984,7 @@ export class TerritoryCloudView {
             }
             this.shown.delete(cellId);
             if (isInitialCellSync) this.setCloudVisible(cellId, false);
-            else this.startDissolve(cellId);
+            else this.startDissolve(cellId, cell);
         }
         // 布局里没有的格（换章后旧图残留）⇒ 回收，别留一堆孤儿节点在图外飘。
         for (const cellId of this.sprites.keys()) {
@@ -1091,8 +1066,6 @@ export class TerritoryCloudView {
         if (this.fillShadowGroup?.isValid && this.fillShadowGroup.active !== show) {
             this.fillShadowGroup.active = show;
         }
-        // 整片雾散完 / 复原时，视口外那条补云带必须一起收 —— 否则底部会孤零零留一条云。
-        this.syncBottomStrip();
     }
 
     /**
@@ -1233,9 +1206,6 @@ export class TerritoryCloudView {
         // 铺满层的退场要排在消散的早退之前：全解锁那一帧可能没有任何朵在消散
         // （存档进来就是全解锁的），此时也得有人把雾淡掉。
         this.stepFillFade(delta);
-        // 底部补云带要跟着铺满层的逐朵淡出一起变淡；排在 `!dissolving` 的早退之前，
-        // 否则全解锁那一帧（没有云在消散）底部会一直亮到下一帧。
-        this.syncBottomStripAlpha();
         if (!this.dissolving.size) return;
         this.batching = true;
         this.stepDissolve(delta);
@@ -1246,7 +1216,10 @@ export class TerritoryCloudView {
     /** 整体复位（换章 / 页面收起）：销毁全部云节点、清空挡云区与铺满层。 */
     reset(): void {
         // 云洞那朵消散中的云已经挪出云洞层（住在消散层里）⇒ 不在这两张表里，得单独销毁。
-        for (const track of this.dissolving.values()) this.destroyTrackNodes(track);
+        for (const track of this.dissolving.values()) {
+            this.destroyTrackNodes(track);
+            this.destroyBurstNodes(track);
+        }
         for (const sprite of this.sprites.values()) {
             if (sprite.node?.isValid) sprite.node.destroy();
         }
@@ -1276,6 +1249,8 @@ export class TerritoryCloudView {
         this.keepOutIds.clear();
         for (const id of revealed) this.keepOutIds.add(id);
         this.rebuildKeepOut();
+        // 云块铺的就是"未解锁区域" ⇒ 已解锁集合一变，铺法整体要重算（见 `rebuildFillPoints`）。
+        this.slotsDirty = true;
     }
 
     /**
@@ -1390,20 +1365,21 @@ export class TerritoryCloudView {
         // 节点换了 ⇒ 上一套波次（与旧数组同下标）作废，等下一次起淡重编。
         this.fillWaveOrders = [];
         const group = this.fillShadowGroup?.isValid ? this.fillShadowGroup : null;
-        const offsetY = territoryCloudArtOffsetY(TERRITORY_CLOUD_SCALE);
-        for (const point of this.fillPoints) {
-            const y = point.y + HEX_GRID_CONTENT_LIFT + offsetY;
+        // 云块坐标已经是**节点坐标**（模型里算好了重心偏移），这里不许再加任何偏移 ——
+        // 加一次就是整片云往下漂 21.5px，正好压在下一排地块上。
+        for (const slot of this.slots) {
             const body = this.createSprite(layer, 'CloudFill', this.idleFrame, TERRITORY_CLOUD_SCALE);
-            body.node.setPosition(point.x, y, 0);
+            body.node.setPosition(slot.x, slot.y, 0);
             this.fillSprites.push(body);
             if (!group) continue;
             // 影子与云体**同坐标同缩放**：两张图同画布 200×240、同锚点，不用任何补偿。
+            // 「一朵白云对一个影子、间隔固定」就是靠这一条（用户 2026-11-27 第 5 条）。
             const shadow = this.createSprite(group, 'CloudFillShadow', this.shadowFrame, TERRITORY_CLOUD_SCALE);
-            shadow.node.setPosition(point.x, y, 0);
+            shadow.node.setPosition(slot.x, slot.y, 0);
             this.fillShadowSprites.push(shadow);
         }
         // 退完场之后再重建（换章后尺寸变了）不许把雾又点亮 —— 与 `applyFillActive` 同口径。
-        const show = this.fillPoints.length > 0 && !this.fillDismissed;
+        const show = this.slots.length > 0 && !this.fillDismissed;
         layer.active = show;
         if (group) group.active = show;
         // 退场**中途**重建（换章同尺寸、只换了已盖格）：新节点是默认全不透明，
@@ -1412,8 +1388,6 @@ export class TerritoryCloudView {
             this.prepareFillWave();
             this.applyFillWave(this.fillFadeElapsed);
         }
-        // 铺满层重建（换章 / 已盖格变了）⇒ 底部补云带也按新的行列 / 雾状态重判一次。
-        this.syncBottomStrip();
     }
 
     private clearFill(): void {
@@ -1422,10 +1396,13 @@ export class TerritoryCloudView {
         this.fillSprites.length = 0;
         this.fillShadowSprites.length = 0;
         this.fillPoints = [];
+        // 云块本身也要作废（节点已经销毁）：留着旧数组会让 `rebuildFillPoints` 的"全解锁冻结"
+        // 判据误判成"还有云在画"，换章后就一直不重铺。
+        this.slots = [];
+        this.slotsDirty = true;
         this.fillKey = '';
-        // `fillAreaReady` / 行列 / 宽高 **都不撤**：它们是"内容层多大"这件事实，换章后又没变。
-        // 撤掉就等于把裸底图放回来 —— `reset()` 在 `renderMap` 里排在 `setFillArea` 之后，
-        // 而这一帧再没人喂尺寸了（见 `setFillOccupied`，）。
+        // 行列 / 宽高 **都不撤**：它们是"内容层多大"这件事实，换章后又没变（底部补云带还要用）。
+        // 但**节点没了** ⇒ 重铺的职责在这一帧的 `setKeepOutPoints`（置 `slotsDirty`）+ `sync`。
         // 铺满层整个作废 ⇒ 退场时间轴也一并回到"从没淡过"（波次同理，节点都换了）。
         this.fillFadeElapsed = -1;
         this.fillDismissed = false;
@@ -1433,9 +1410,6 @@ export class TerritoryCloudView {
         this.fillWaveOrders = [];
         // 快照里没有在演的散场（换章时地图视图会跟着还原镜头）。
         this.dollyElapsed = -1;
-        // 铺满层刚被清空 ⇒ 底部补云带先收起来，等本帧 `setFillArea` / `setFillOccupied`
-        // 把雾建回来时自然重新点亮（判据是 `fillSprites.length`，不是 `fillKey`）。
-        this.syncBottomStrip();
     }
 
     // ============================================================
@@ -1481,7 +1455,9 @@ export class TerritoryCloudView {
             // 只有"变成已解锁"才是解锁消散；洞格只是被挪出洞集合（连通块超过封顶 / 贴到边缘）
             // 时云本来就该消失，不值得播一段消散。
             if (isInitialCellSync || !revealed.has(cellId)) continue;
-            this.startPocketDissolve(cellId);
+            // 炸开环要钉在地块中心 ⇒ 得把这格的坐标带下去（洞格也一定在 `cells` 里）。
+            const cell = cells.find((item) => item.cellId === cellId);
+            if (cell) this.startPocketDissolve(cellId, cell);
         }
         this.rebuildPocket(cells);
     }
@@ -1522,7 +1498,7 @@ export class TerritoryCloudView {
      * · 两个层用的是**同一套地图局部坐标**（`CloudDissolveLayer` 自己也吃了 150 的内容层偏移），
      * 所以 `setParent` 不改局部坐标、云不会跳位（同 {@link startDissolve}）。
      */
-    private startPocketDissolve(cellId: number): void {
+    private startPocketDissolve(cellId: number, cell: ITerritoryCloudCell): void {
         if (this.dissolving.has(cellId)) return;
         const body = this.findSprite(this.pocketNode, `CloudPocket_${cellId}`);
         if (!body?.node?.isValid) return;
@@ -1541,6 +1517,7 @@ export class TerritoryCloudView {
             shadow ?? null,
             true,
             TERRITORY_CLOUD_SCALE * TERRITORY_CLOUD_POCKET_SCALE,
+            cell,
         );
         const pose = this.poseAt(0);
         if (pose) this.applyDissolve(track, pose);
@@ -1710,7 +1687,7 @@ export class TerritoryCloudView {
      * 起手姿态不是"第 0 帧消散图"，而是**整朵云原样**（`index = -1`、缩放 1）——
      * 让"炸一下"的缩放先演，裂开才交给序列帧（见 `territoryCloudDissolveFrame` 的三段表）。
      */
-    private startDissolve(cellId: number): void {
+    private startDissolve(cellId: number, cell: ITerritoryCloudCell): void {
         if (this.dissolving.has(cellId)) return;
         const sprite = this.sprites.get(cellId);
         if (!sprite?.node?.isValid) {
@@ -1735,7 +1712,7 @@ export class TerritoryCloudView {
         // 消散层的挡云区要先把这一格排除，否则起手第一帧就被擦掉。
         this.syncDissolveKeepOutDeferred();
         // 消散帧一张都没有 ⇒ 不播姿态（下一帧 `stepDissolve` 就按时间收掉）。别硬写空帧把云画成白块。
-        const track = this.beginTrack(cellId, sprite, shadow, false, TERRITORY_CLOUD_SCALE);
+        const track = this.beginTrack(cellId, sprite, shadow, false, TERRITORY_CLOUD_SCALE, cell);
         const pose = this.poseAt(0);
         if (pose) this.applyDissolve(track, pose);
     }
@@ -1747,19 +1724,46 @@ export class TerritoryCloudView {
         shadow: Sprite | null,
         inPocket: boolean,
         baseScale: number,
+        cell: ITerritoryCloudCell,
     ): ITerritoryCloudDissolveTrack {
         const position = body.node.position;
+        const scale = Number.isFinite(baseScale) && baseScale > 0 ? baseScale : TERRITORY_CLOUD_SCALE;
+        // 圆心 = **地块中心**（布局点 + 格面中心抬升），不是云节点位置 —— 云节点还额外吃了一张
+        // 200×240 画布的重心偏移，直接拿它当圆心，环会比地块低 20 多 px。
+        const centerY = cell.y + HEX_GRID_CONTENT_LIFT;
+        const burst = this.createBurstSprite(
+            `CloudBurst_${cellId}`, this.burstLayer, scale, this.dissolveFrames[0] ?? null,
+        );
+        const burstShadow = burst
+            ? this.createBurstSprite(
+                `CloudBurstShadow_${cellId}`, this.burstShadowGroup, scale, this.dissolveShadowFrames[0] ?? null,
+            )
+            : null;
         const track: ITerritoryCloudDissolveTrack = {
             body,
             shadow,
+            burst,
+            burstShadow,
             inPocket,
             baseX: position.x,
             baseY: position.y,
-            baseScale: Number.isFinite(baseScale) && baseScale > 0 ? baseScale : TERRITORY_CLOUD_SCALE,
+            centerY,
+            baseScale: scale,
             elapsed: 0,
         };
         this.dissolving.set(cellId, track);
         return track;
+    }
+
+    /** 建一朵「炸开环」（体 / 影各调一次）：没有消散帧 / 没有炸开层 ⇒ 不建（降级成只缩云）。 */
+    private createBurstSprite(
+        name: string,
+        parent: Node | null,
+        scale: number,
+        frame: SpriteFrame | null,
+    ): Sprite | null {
+        if (!parent?.isValid || !frame) return null;
+        return this.createSprite(parent, name, frame, scale);
     }
 
     /** 按已用时取姿态（没有消散帧 ⇒ `null` = 该收了）。 */
@@ -1783,31 +1787,53 @@ export class TerritoryCloudView {
     }
 
     /**
-     * 把一帧姿态写到节点上：**帧 / 缩放 / 上飘 / 不透明度** 一把写，体和影**各写一套**。
+     * 把一帧姿态写到节点上：**云体 / 影子 / 炸开环** 三段各写一套。
      *
-     * 缩放与上飘都乘在**轨道记的起手值**上（不是节点当前值）—— 节点自身一直在变，
+     * 缩放全部乘在**轨道记的起手值**上（不是节点当前值）—— 节点自身一直在变，
      * 拿它当基准会滚雪球（每帧再缩一点，半秒后就没有云了）。
      */
     private applyDissolve(track: ITerritoryCloudDissolveTrack, frame: ITerritoryCloudDissolveFrame): void {
         const body = track.body;
         if (!body?.node?.isValid) return;
-        const intact = frame.index < 0;
-        const art = intact ? this.idleFrame : this.dissolveFrames[frame.index] ?? null;
+        // ① 云体：**原地缩 + 淡**，全程用待机整朵图（不换帧、不位移）。
+        //    用户第 2 条「云层自身同时播放快速缩小变透明的过程」——裂壳 / 碎屑交给外面的环，
+        //    两件事叠在同一个节点上会读成"云先炸开又缩回去"。
+        const art = this.idleFrame;
         if (art && body.spriteFrame !== art) body.spriteFrame = art;
-        const scale = track.baseScale * frame.scale;
-        this.writeScale(body, scale);
-        this.moveNode(body.node, track.baseX, track.baseY + frame.liftY);
+        this.writeScale(body, track.baseScale * frame.scale);
         this.writeOpacity(body, frame.opacity);
 
+        // ② 云自己的影子：跟着缩、比云体更早淡（云缩没了，地上不该还剩一团灰）。
         const shadow = track.shadow;
-        if (!shadow?.node?.isValid) return;
-        // 影子按**同一个 index** 换帧（两套图是同一段动画的两层），但缩放 / 透明度走**自己那条**：
-        // 云升起来、炸开的时候，地上的投影只会更小更淡（跟着放大就是"灰也炸开了"，一眼假）；
-        // 而且它比云体**更早**归零 —— 否则云都散了、地上还剩一大团灰。
-        const shadowArt = intact ? this.shadowFrame : this.dissolveShadowFrames[frame.index] ?? null;
-        if (shadowArt && shadow.spriteFrame !== shadowArt) shadow.spriteFrame = shadowArt;
-        this.writeScale(shadow, track.baseScale * frame.shadowScale);
-        this.writeOpacity(shadow, frame.shadowOpacity);
+        if (shadow?.node?.isValid) {
+            const shadowArt = this.shadowFrame;
+            if (shadowArt && shadow.spriteFrame !== shadowArt) shadow.spriteFrame = shadowArt;
+            this.writeScale(shadow, track.baseScale * frame.shadowScale);
+            this.writeOpacity(shadow, frame.shadowOpacity);
+        }
+
+        // ③ 炸开环：圆心固定在地块中心，**只扩不移**。
+        const burstScale = track.baseScale * frame.burstScale;
+        // 环心在美术画布中心之上（见 `TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y`），
+        // 缩放是绕节点原点做的 ⇒ 每帧按当前倍率把这个偏移压回来，环心才钉在地块中心。
+        const burstY = track.centerY - TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y * burstScale;
+        const burst = track.burst;
+        if (burst?.node?.isValid) {
+            const burstArt = this.dissolveFrames[frame.burstIndex] ?? null;
+            if (burstArt && burst.spriteFrame !== burstArt) burst.spriteFrame = burstArt;
+            this.writeScale(burst, burstScale);
+            this.writeOpacity(burst, frame.burstOpacity);
+            this.moveNode(burst.node, track.baseX, burstY);
+        }
+        // 环的影子：同一帧、同一倍率、同一圆心（美术把两张画在同一张画布上，位移一致才不会歪）。
+        const burstShadow = track.burstShadow;
+        if (burstShadow?.node?.isValid) {
+            const burstShadowArt = this.dissolveShadowFrames[frame.burstIndex] ?? null;
+            if (burstShadowArt && burstShadow.spriteFrame !== burstShadowArt) burstShadow.spriteFrame = burstShadowArt;
+            this.writeScale(burstShadow, burstScale);
+            this.writeOpacity(burstShadow, frame.burstOpacity);
+            this.moveNode(burstShadow.node, track.baseX, burstY);
+        }
     }
 
     /**
@@ -1817,6 +1843,8 @@ export class TerritoryCloudView {
      * · 云洞那朵是从云洞层借的**临时节点** ⇒ 直接销毁（云洞层会自己重建，留着就是一颗孤儿云）。
      */
     private settleDissolve(track: ITerritoryCloudDissolveTrack): void {
+        // 炸开环是每次消散现建的临时节点 ⇒ 不分档，一律销毁。
+        this.destroyBurstNodes(track);
         if (track.inPocket) {
             this.destroyTrackNodes(track);
             this.syncDissolveKeepOutDeferred();
@@ -1843,6 +1871,7 @@ export class TerritoryCloudView {
         const track = this.dissolving.get(cellId);
         if (!track) return;
         this.dissolving.delete(cellId);
+        this.destroyBurstNodes(track);
         if (track.inPocket) {
             this.destroyTrackNodes(track);
             return;
@@ -1865,6 +1894,12 @@ export class TerritoryCloudView {
         if (!track.inPocket) return;
         if (track.body?.node?.isValid) track.body.node.destroy();
         if (track.shadow?.node?.isValid) track.shadow.node.destroy();
+    }
+
+    /** 销毁一条轨道的炸开环（体 + 影）：这两个**永远**是现建的临时节点，任何收尾路径都要清。 */
+    private destroyBurstNodes(track: ITerritoryCloudDissolveTrack): void {
+        if (track.burst?.node?.isValid) track.burst.node.destroy();
+        if (track.burstShadow?.node?.isValid) track.burstShadow.node.destroy();
     }
 
     /** 按名字找一朵云（云洞层按 `CloudPocket_${cellId}` 命名，解锁消散时要靠它定位）。 */

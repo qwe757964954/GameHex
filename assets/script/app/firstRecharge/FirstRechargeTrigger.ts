@@ -22,7 +22,7 @@ export interface IFirstRechargeBattleResult {
     readonly star: number;
 }
 
-export const EMPTY_BATTLE_RESULT: IFirstRechargeBattleResult = { level: 0, result: 0, star: 0 };
+export const EMPTY_BATTLE_RESULT: IFirstRechargeBattleResult = Object.freeze({ level: 0, result: 0, star: 0 });
 
 /** 触发原因：通关第3关 / 跨天保底 / 不弹。 */
 export type FirstRechargeTriggerReason = 'level' | 'newDay' | 'none';

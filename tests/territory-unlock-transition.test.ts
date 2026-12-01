@@ -279,6 +279,9 @@ function makeMapStateMachine() {
     view.unlockTransitions = new Map<number, number>();
     view.lockVanishedCells = new Set<number>();
     view.lockPops = new Map<number, number>();
+    // 「点一下摇锁」的秒表（2026-11-30）：`applyHexLock` 摘锁时会顺手 `stopLockShake`，
+    // 这里漏建 ⇒ `Cannot read properties of undefined (reading 'delete')`。
+    view.lockShakes = new Map<number, number>();
     // 锁层懒建要读 `gridLayer.parent`，这里不搭场景 ⇒ 直接给一个壳（`applyHexLock` 只用它当父节点）。
     view.ensureHexLockLayer = () => ({ layer: 0 });
     return { view, lockNode, priceScales };

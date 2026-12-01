@@ -75,10 +75,9 @@ export interface IZCBattleSettlementServices {
 
 /** 结算编排只依赖服务契约，展示型弹窗通过事件交由组合层托管。*/
 export class ZCBattleSettlementController extends ControllerBase {
-    private started = false;
     private options: IZCSettlementOptions | null = null;
     private returning = false;
-    private stopSwitch: (() => void) | null = null;
+    private detachSwitch: (() => void) | null = null;
     private teamOpening = false;
     private teamActive = false;
     /** 本局逐单位统计的冻结副本（请求在 `start` 时给一次，之后不回读模型）。*/
@@ -106,8 +105,6 @@ export class ZCBattleSettlementController extends ControllerBase {
     }
 
     start(request: IZCBattleSettlementRequest): void {
-        if (this.started || this.isDisposed) return;
-        this.started = true;
         this.units = request.units ?? [];
         this.seats = request.seats;
         // 等待必须早于上报，避免同步广播丢失。
@@ -128,7 +125,13 @@ export class ZCBattleSettlementController extends ControllerBase {
         if (this.isDisposed) return;
         // 广播 code 1 表示获胜；服务端结果覆盖本地模拟结果。
         if (result && this.host.hasPveContext) {
-            EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: result.code === 1 }, this.host.owner);
+            // 物品一起带过去：领地巡逻宝箱要在回图时重播「开箱 + 读条」，
+            // 只给胜负的话回到地图页已经没有这份数据了（存档里只落过一次）。
+            EventMgr.instance.emit(
+                ZC_BATTLE_EVENTS.PVE_RESULT,
+                { victory: result.code === 1, goods: result.goods },
+                this.host.owner,
+            );
         }
         // 需求：≥3 人局的结算先排行榜、后奖励。排行榜是「看过就关」的信息页，
         // 它没关之前不加载奖励、也不弹结算页（否则两页叠在一起，玩家看不到排行榜）。
@@ -172,7 +175,7 @@ export class ZCBattleSettlementController extends ControllerBase {
             kind: 'openSettlement',
             options: this.options,
             playOutcome,
-        }, this.host.owner);
+        });
     }
 
     confirm(): void {
@@ -181,17 +184,30 @@ export class ZCBattleSettlementController extends ControllerBase {
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
             kind: 'closeSettlement',
             reason: 'manual',
-        }, this.host.owner);
-        this.stopSwitch?.();
+        });
+        this.detachSwitch?.();
+        let active = true;
         const stop = this.services.flow.watchSwitch(entered => {
-            stop();
-            if (this.stopSwitch === stop) this.stopSwitch = null;
+            if (!active) return;
+            active = false;
+            this.detachSwitch?.();
+            this.detachSwitch = null;
             if (!this.isDisposed && !entered) {
                 this.returning = false;
                 this.open(false);
             }
         });
-        this.stopSwitch = stop;
+        const unown = this.own(() => {
+            if (!active) return;
+            active = false;
+            stop();
+        });
+        this.detachSwitch = () => {
+            unown();
+            if (!active) return;
+            active = false;
+            stop();
+        };
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, this.host.owner);
     }
 
@@ -208,11 +224,11 @@ export class ZCBattleSettlementController extends ControllerBase {
             phase: 'settlement',
             units: this.units,
             seats: this.seats,
-        }, this.host.owner);
+        });
     }
 
-    private onDamagePopupState({ phase, open }: IZCBattleDamagePopupState, source: object): void {
-        if (source !== this.host.owner || phase !== 'settlement') return;
+    private onDamagePopupState({ phase, open }: IZCBattleDamagePopupState): void {
+        if (phase !== 'settlement') return;
         this.teamOpening = false;
         this.teamActive = open;
     }
@@ -220,8 +236,7 @@ export class ZCBattleSettlementController extends ControllerBase {
     dispose(): void {
         if (this.isDisposed) return;
         this.releaseInputs();
-        const stopSwitch = this.stopSwitch;
-        this.stopSwitch = null;
+        this.detachSwitch = null;
         this.options = null;
         this.units = [];
         this.teamOpening = false;
@@ -229,22 +244,15 @@ export class ZCBattleSettlementController extends ControllerBase {
         // 先解除「等排行榜关闭」的等待，再关弹窗：两条路都要落定，缺一个 present 就悬着。
         this.resolveDisposed();
         try {
-            stopSwitch?.();
+            this.services.results.cancelRequests(this);
         } finally {
             try {
-                this.services.results.cancelRequests(this);
+                this.services.rank.cancel();
             } finally {
-                try {
-                    this.services.rank.cancel();
-                } finally {
-                    try {
-                        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-                            kind: 'closeSettlementPopups',
-                        }, this.host.owner);
-                    } finally {
-                        super.dispose();
-                    }
-                }
+                EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
+                    kind: 'closeSettlementPopups',
+                });
+                super.dispose();
             }
         }
     }

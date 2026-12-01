@@ -1,10 +1,10 @@
 import type { NetworkTransport } from '../../core/network/NetworkTransport';
 
-export const DEFAULT_VERSION_CONFIG: VersionConfig = {
+export const DEFAULT_VERSION_CONFIG: VersionConfig = Object.freeze({
     index: 'tafang-internal',
     url: 'https://cdn-msdf.fdsf675.com/wechatgame/debug/tfneiwang.json',
     version: '0.6.0.0',
-};
+});
 
 export interface VersionConfig {
     index: string;

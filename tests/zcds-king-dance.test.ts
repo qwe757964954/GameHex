@@ -223,7 +223,7 @@ test('同卡另三条链没被带动（这袋共用 68031:30706）', () => {
 
 test('车道注册三处齐全：运行时 / 行为键白名单 / 触发系统', () => {
     const runtime = readFileSync('assets/script/app/zcds/model/ZCSkillRuntime.ts', 'utf8');
-    assert.match(runtime, /register\('summon_unit'/, '参数永远进不了运行时');
+    assert.match(runtime, /key:\s*'summon_unit'/, '参数永远进不了运行时');
     const schema = readFileSync('assets/script/app/zcds/model/ZCStatSchema.ts', 'utf8');
     assert.match(schema, /'summon_unit'/, 'behaviorKey 不在白名单 ⇒ 计划行会被判非法');
     const trigger = readFileSync('assets/script/app/zcds/model/systems/ZCSkillTriggerSystem.ts', 'utf8');

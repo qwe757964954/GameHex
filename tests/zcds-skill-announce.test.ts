@@ -20,6 +20,8 @@ import {
     zcAnnounceActiveNames,
     zcAnnounceSkillNameIndex,
     zcIsAnnounceSkillKind,
+} from '../assets/script/app/zcds/model/ZCSkillAnnounceRules';
+import {
     zcSkillAnnounceSlotCenterY,
     zcSkillAnnounceAnimationOf,
     zcSkillAnnounceArtWidth,
@@ -38,7 +40,7 @@ import {
     ZC_SKILL_ANNOUNCE_SPINE_SCALE,
     ZC_SKILL_ANNOUNCE_STACK_GAP,
     ZC_SKILL_ANNOUNCE_STACK_MAX,
-} from '../assets/script/app/zcds/model/ZCSkillAnnounceStyle';
+} from '../assets/script/app/zcds/view/ZCSkillAnnounceStyle';
 
 /**
  * 传说卡首次放大招的通报（2026-11-25 需求）。
@@ -70,7 +72,8 @@ const MODEL_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCGam
 const QUEUE_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCBattlePresentationQueue.ts'), 'utf8');
 const WORLD_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCGameRenderWorld.ts'), 'utf8');
 const FX_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCSkillAnnounceFx.ts'), 'utf8');
-const STYLE_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts'), 'utf8');
+const RULES_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillAnnounceRules.ts'), 'utf8');
+const STYLE_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCSkillAnnounceStyle.ts'), 'utf8');
 const AUDIO_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/application/ZCBattleAudio.ts'), 'utf8');
 const GAME_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/ZCGame.ts'), 'utf8');
 const PLAN_SOURCE = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCGameResourcePlan.ts'), 'utf8');
@@ -83,9 +86,9 @@ test('① 施法判据必须与战斗音效同源：四个门一个都不能少'
     assert.match(MODEL_SOURCE.slice(start, start + 260), /isZCActiveSkillCast\(event,/, '模型必须复用共享施法判据 isZCActiveSkillCast');
     assert.match(AUDIO_SOURCE, /isZCActiveSkillCast\(event, source\)/, '战斗音效必须与大招通报复用同一施法判据');
 
-    const helperStart = STYLE_SOURCE.indexOf('export function isZCActiveSkillCast(');
-    assert.ok(helperStart > 0, 'ZCSkillAnnounceStyle 必须导出 isZCActiveSkillCast');
-    const body = STYLE_SOURCE.slice(helperStart, helperStart + 700);
+    const helperStart = RULES_SOURCE.indexOf('export function isZCActiveSkillCast(');
+    assert.ok(helperStart > 0, 'ZCSkillAnnounceRules 必须导出 isZCActiveSkillCast');
+    const body = RULES_SOURCE.slice(helperStart, helperStart + 700);
     // `beamHold` / `hit` 是同一发的余韵，不是施法；音效那边也是先挡这两个。
     assert.match(body, /event\.beamHold/, '必须先挡 beamHold（定格光束不是施法）');
     assert.match(body, /effectKey === 'hit'/, "必须先挡 effectKey === 'hit'（命中余韵不是施法）");
@@ -440,7 +443,7 @@ test('⑤ 底光骨架由 prefab 持有：缺骨架数据时跳过起播，形�
     assert.equal(zcSkillAnnounceAnimationOf(null), '');
     assert.equal(zcSkillAnnounceAnimationOf(undefined), '');
     // 动画名必须走 getRuntimeData，`SkeletonData.animations` 在 3.8.8 不存在。
-    const style = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts'), 'utf8');
+    const style = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCSkillAnnounceStyle.ts'), 'utf8');
     assert.match(style, /data\.getRuntimeData\(true\)/, '动画名必须走 getRuntimeData(true)');
     // 底光缩放必须按骨架画布高反算：`landscape_tab_anim` 画布 352×352，照抄 1.35 会把
     // 165 高的卡面整个盖住（实测 352 × 1.35 = 475）。这条是真跑，不是结构守卫。

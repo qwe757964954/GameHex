@@ -39,7 +39,6 @@ export class BattlePopupHost {
     };
 
     constructor(
-        private readonly owner: object,
         private readonly onSettlementOpened: (victory: boolean) => void,
         private readonly onFailed: (error: unknown) => void,
     ) {
@@ -49,8 +48,7 @@ export class BattlePopupHost {
         EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, this.onCommand, this);
     }
 
-    private onCommand(command: ZCBattlePopupCommand, source: object): void {
-        if (source !== this.owner) return;
+    private onCommand(command: ZCBattlePopupCommand): void {
         const report = (error: unknown) => {
             if (!this.scope.disposed) this.onFailed(error);
         };
@@ -155,7 +153,7 @@ export class BattlePopupHost {
 
     private emitDamageState(phase: ZCBattlePopupPhase, open: boolean): void {
         if (this.scope.disposed) return;
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.DAMAGE_POPUP_STATE, { phase, open }, this.owner);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.DAMAGE_POPUP_STATE, { phase, open });
     }
 
     private openRankPreview(seats: readonly IRankSeat[], profiles: RankSeatProfiles): Promise<ZCGameRankBoard | null> {

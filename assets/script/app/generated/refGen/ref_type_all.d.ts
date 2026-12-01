@@ -199,11 +199,9 @@ interface IRefaudioConfig extends IRefBase
 {
 key:string
 value:string
-m4a?:string
 }
 type IRefaudioConfig_key=string
 type IRefaudioConfig_value=string
-type IRefaudioConfig_m4a=string
 
 interface refGen{audioConfig:IRefaudioConfig}
 
@@ -1568,6 +1566,7 @@ exSkillId:any[]
 model:string
 head:string
 rmb:number
+towerSprite:string
 }
 type IRefguards_id=number
 type IRefguards_resId=number
@@ -1585,6 +1584,7 @@ type IRefguards_exSkillId=any[]
 type IRefguards_model=string
 type IRefguards_head=string
 type IRefguards_rmb=number
+type IRefguards_towerSprite=string
 
 interface refGen{guards:IRefguards}
 
@@ -1829,10 +1829,8 @@ costGoldCnt:number
 costItemID:number
 costItemNum:number
 icon:string
-modify?:any[]
 modifyDesc?:string
 Scale?:number
-attrList?:any[]
 }
 type IRefleadLevel_id=number
 type IRefleadLevel_level=number
@@ -1840,10 +1838,8 @@ type IRefleadLevel_costGoldCnt=number
 type IRefleadLevel_costItemID=number
 type IRefleadLevel_costItemNum=number
 type IRefleadLevel_icon=string
-type IRefleadLevel_modify=any[]
 type IRefleadLevel_modifyDesc=string
 type IRefleadLevel_Scale=number
-type IRefleadLevel_attrList=any[]
 
 interface refGen{leadLevel:IRefleadLevel}
 
@@ -2254,9 +2250,9 @@ cycleBaseValue:number
 buildDigGoldNum:number
 baseHp:number
 buildNumLimit:number
-cyclePerTierValue?:number
+cyclePerTierValue:number
 buildIcon?:string
-prefabSize?:number
+prefabSize:number
 unitId?:number
 traits?:any
 unitMaxHp?:number

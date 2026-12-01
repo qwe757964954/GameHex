@@ -18,6 +18,7 @@ import {
     BIGMAP_TABLE, attachBigMapResourceItemIcons, decompressBigMapRows, parseBigMapConfig,
 } from '../assets/script/app/bigmap/model/BigMapConfig';
 import { loadBigMapConfig } from './helpers/bigmap-fixtures';
+import { normalizeRefKvc, rowsOf } from './helpers/ref-kvc';
 
 function currentTables(): Record<string, unknown> {
     return Object.fromEntries(Object.values(BIGMAP_TABLE).map((name) => [name,
@@ -104,6 +105,30 @@ test('真实 item 表已配 18501~18505 的图标，且图真的在 bigmap/conce
     };
     for (const [resType, icon] of Object.entries(expected)) {
         assert.equal(merged.resourceIcons.get(resType as never), icon);
+        assert.ok(existsSync(`assets/bundles/bigmap/${icon}.png`), `缺图：${icon}.png`);
+    }
+});
+
+test('运行时真正读的那份表（refSmallAll.json 的 item 块）也指向 concept/top_* —— 只改 item.json 不生效', () => {
+    // `RefUtil.loadRefSmallAll()` 把 refSmallAll 里出现的表名登记进 `tmMergeRef`，
+    // 之后 `getTable('item')` 只从这份合并表取；`assets/remoteRef/item.json` 只是拆分副本。
+    // 2026-11-30 `concept/ui/` 拍平后只改了拆分副本 ⇒ 运行时仍读 `image/concept/ui/top_*`：
+    // 进大地图每次刷 5 条「资源未命中」，背包 / 奖励侧同 5 个道具同样失图。
+    const small = JSON.parse(readFileSync('assets/remoteRef/refSmallAll.json', 'utf8')) as Record<string, unknown>;
+    const block = small.item;
+    assert.ok(block, 'refSmallAll.json 里没有 item 表');
+    const rows = rowsOf(normalizeRefKvc(block));
+    const expected: Record<number, string> = {
+        18501: 'image/concept/top_grain',
+        18502: 'image/concept/top_wood',
+        18503: 'image/concept/top_iron',
+        18504: 'image/concept/top_coin',
+        18505: 'image/concept/top_stamina',
+    };
+    for (const [id, icon] of Object.entries(expected)) {
+        const row = rows.find((item) => item.resId === Number(id));
+        assert.ok(row, `refSmallAll 的 item 里没有 ${id}`);
+        assert.equal(row.icon, icon, `${id} 的 icon 还是旧路径（重跑 tools/ref/ref_compress_json.py）`);
         assert.ok(existsSync(`assets/bundles/bigmap/${icon}.png`), `缺图：${icon}.png`);
     }
 });

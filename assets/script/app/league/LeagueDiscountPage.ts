@@ -6,13 +6,13 @@ import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompleti
  */
 
 import { TICK_SECONDS } from '../../core/time/TimeMs';
-import { _decorator, Button, Color, Graphics, Label, Node, Sprite, UITransform } from 'cc';
+import { _decorator, Button, Graphics, Label, Node, Sprite, UITransform } from 'cc';
 import { FW } from '../../framework/FW';
 import { CommonTips } from '../common/CommonTips';
 import { RedDot } from '../common/RedDot';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { LEAGUE_STORE_ART, LEAGUE_TINT } from './LeagueArt';
+import { LEAGUE_THEME_COLORS } from './LeagueTheme';
 import { LeagueDiscountRow } from './LeagueDiscountRow';
 import { settleLeagueWrite } from './LeagueWriteFlow';
 import {
@@ -43,10 +43,6 @@ const { ccclass, property } = _decorator;
  * （页名改了 / 页序变了，两处会同时红）。
  */
 export const LEAGUE_DISCOUNT_PAGE = { bargain: 0, buy: 1, bought: 2 } as const;
-
-/** 置灰 / 正常两档（模块级建一次，别放进热路径）。 */
-const GRAY_TINT = new Color(...LEAGUE_TINT.GRAY);
-const NORMAL_TINT = new Color(...LEAGUE_TINT.NORMAL);
 
 /** `n53` 删除线的原始尺寸（FGUI `size="100,3"`）—— prefab 没给尺寸时的兜底。 */
 const STRIKE_FALLBACK_W = 100;
@@ -258,7 +254,9 @@ export class LeagueDiscountPage extends PopupBase {
         this.saleButton.active = page === LEAGUE_DISCOUNT_PAGE.bargain;
         this.buyButton.active = page === LEAGUE_DISCOUNT_PAGE.buy || page === LEAGUE_DISCOUNT_PAGE.bought;
         // FGUI `gearLook pages="2" values="1,0,1,1"` ⇒ 只有「已购买」页 `grayed`
-        this.buyButtonBg.color = page === LEAGUE_DISCOUNT_PAGE.bought ? GRAY_TINT : NORMAL_TINT;
+        this.buyButtonBg.color = page === LEAGUE_DISCOUNT_PAGE.bought
+            ? LEAGUE_THEME_COLORS.gray
+            : LEAGUE_THEME_COLORS.normal;
         // 老端 `(com.tm("btn_sale.组件_红点") as GObjRD).OnRDUpdate(canBeSale() ? 1 : 0)`
         // —— 走共用红点组件（`ui/common/RedDot.prefab`，普通红点 = spine「红点闪闪」）。
         // 红点只在「砍价」页那颗按钮上，`canBargain` 一变就整块收起（`setRedDot(0)` 会 `active=false`）。
@@ -389,9 +387,8 @@ export class LeagueDiscountPage extends PopupBase {
         const size = graphics.node.getComponent(UITransform)?.contentSize;
         const w = size && size.width > 0 ? size.width : STRIKE_FALLBACK_W;
         const h = size && size.height > 0 ? size.height : STRIKE_FALLBACK_H;
-        const [r, g, b] = LEAGUE_STORE_ART.bargainStrikeColor;
         graphics.clear();
-        graphics.fillColor = new Color(r, g, b, 255);
+        graphics.fillColor = LEAGUE_THEME_COLORS.bargainStrike;
         graphics.rect(-w / 2, -h / 2, w, h);
         graphics.fill();
     }

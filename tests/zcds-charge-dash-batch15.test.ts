@@ -266,7 +266,7 @@ test('charge_shield / legacy_dash 必须双登记 + 两个 prefab 都进加载�
     for (const key of [ZC_CHARGE_SHIELD_BEHAVIOR_KEY, ZC_LEGACY_DASH_BEHAVIOR_KEY]) {
         assert.match(schemaSource, new RegExp(`SKILL_BEHAVIORS = new Set\\(\\[[\\s\\S]*?'${key}'[\\s\\S]*?\\]\\)`),
             `ZCStatSchema.SKILL_BEHAVIORS 缺 ${key}`);
-        assert.match(runtimeSource, new RegExp(`register\\('${key}'`),
+        assert.match(runtimeSource, new RegExp(`key:\\s*'${key}'`),
             `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
     }
     assert.equal(zcIsChargeBehavior(ZC_CHARGE_SHIELD_BEHAVIOR_KEY), true);
@@ -495,6 +495,11 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
     const dashOptions: IZCChargeDashOptions[] = [];
     const blocked = new Set<string>();
     let dashHits = 0;
+    //  普攻射程闸门（2026-11-27 改口）：`charge_shield` **要**读它 —— 用户报障「无目标也释放了」，
+    //  现在的口径是「冷却到点 + 有敌人进普攻射程」才冲。缺省 false = 场上没人进射程，冲锋该等；
+    //  用例里用 `setInRange(true)` 模拟「敌人已经走进来」。
+    //  `legacy_dash`（102303 / 102703）不读这个闸门，自己的 `dashSearchRadius` 判据一个字节没动。
+    let inRange = false;
     const context = {
         statusSystem: {
             statModsOf: () => ({}),
@@ -513,8 +518,8 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
         castSplashShot: () => false,
         castBurstSkill: () => false,
         castFanSweep: () => false,
-        //  普攻射程闸门：冲锋**不许**读它，故意给 false。
-        inAttackRange: () => false,
+        //  普攻射程闸门：`charge_shield` 读它（见上）。
+        inAttackRange: () => inRange,
         //  `blocked` 里的坐标视为不可站立（模拟地图边缘 / 城墙外）。
         hexIdAt: (x: number, y: number) => (blocked.has(`${x.toFixed(3)},${y.toFixed(3)}`) ? null : 1),
         blinkTo: (_unit: ZCUnitState, x: number, y: number) => { landed.push({ x, y }); },
@@ -524,12 +529,14 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
         },
         currentTarget: () => null,
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
-    return { caster, state, context, registered, applied, landed, dashOptions, blocked };
+    const setInRange = (value: boolean) => { inRange = value; };
+    return { caster, state, context, registered, applied, landed, dashOptions, blocked, setInRange };
 }
 
 test('菌盾冲锋：首次只挂 CD、到点才冲；朝锁定目标、1 格；残影事件两端都写', () => {
     prepare();
     const tester = harness(CHARGE_PARAMS[2], 'charge_shield', 101204, '68012');
+    tester.setInRange(true);   //  敌人已在普攻射程内（冷却到点那一拍要过射程闸门）
     //  目标在 (100, 0) ⇒ 朝 +x，冲 1 格 = 42 × 0.3 = 12.6 世界 px。
     (tester.context as unknown as { currentTarget: () => { x: number; y: number } | null }).currentTarget =
         () => ({ x: 100, y: 0 });
@@ -563,6 +570,7 @@ test('菌盾冲锋：首次只挂 CD、到点才冲；朝锁定目标、1 格；
 test('菌盾冲锋：没有锁定目标时朝面朝方向；落点不合法就逐步缩短', () => {
     prepare();
     const tester = harness(CHARGE_PARAMS[0], 'charge_shield', 101204, '68012');
+    tester.setInRange(true);                       //  射程里有敌人、但没有锁定目标
     tester.caster.facingRadians = Math.PI;         // 面朝 −x
     const step = (at: number) => {
         tester.state.elapsedSeconds = at;
@@ -576,6 +584,7 @@ test('菌盾冲锋：没有锁定目标时朝面朝方向；落点不合法就�
 
     //  地图边缘：整格不可站 ⇒ 退到 0.75 格。
     const edge = harness(CHARGE_PARAMS[0], 'charge_shield', 101204, '68012');
+    edge.setInRange(true);
     edge.caster.facingRadians = 0;
     edge.blocked.add(`${CELL_WORLD.toFixed(3)},0.000`);
     edge.state.elapsedSeconds = 0;
@@ -585,6 +594,39 @@ test('菌盾冲锋：没有锁定目标时朝面朝方向；落点不合法就�
     assert.equal(edge.landed.length, 1);
     assert.ok(Math.abs(edge.landed[0].x - CELL_WORLD * 0.75) < 1e-9,
         `整格不可站应退到 0.75 格，实际 ${edge.landed[0].x}`);
+});
+
+test('菌盾冲锋：射程内没有敌人时到点也不冲，CD 保持就绪；敌人走进来立刻冲（2026-11-27 用户报障）', () => {
+    prepare();
+    const tester = harness(CHARGE_PARAMS[2], 'charge_shield', 101204, '68012');
+    tester.caster.facingRadians = 0;
+    const step = (at: number) => {
+        tester.state.elapsedSeconds = at;
+        ZCSkillTriggerSystem.tick(tester.state, 0.05, tester.context);
+    };
+    step(0);
+    assert.equal(tester.caster.chargeReadyAt, 12, '开局只挂 CD');
+
+    //  空场：冷却早就到点，但射程里一个人都没有 ⇒ 连跑十拍也不许出手。
+    for (let index = 0; index < 10; index += 1) step(12 + index * 0.05);
+    assert.equal(tester.landed.length, 0, '射程内无敌人不许冲（原来会在空场上白放一发）');
+    assert.equal(tester.dashOptions.length, 0, '没冲就不该进伤害结算');
+    assert.equal(tester.caster.chargeReadyAt, 12,
+        '🔴 闸门拦住不算消费冷却：仍停在 12，敌人进来时这一发还在');
+
+    //  敌人进射程：下一拍照冲，不等新的 12 秒。
+    tester.setInRange(true);
+    step(12.55);
+    assert.equal(tester.landed.length, 1, '敌人进射程的下一拍就要冲');
+    assert.equal(tester.caster.chargeReadyAt, 24.55, '冲完才把 CD 推到 now + 12');
+
+    //  冲完之后把射程清空：CD 未到不连冲；CD 到点但场上没人 ⇒ 继续等（不白放第二发）。
+    tester.setInRange(false);
+    step(24.3);
+    assert.equal(tester.landed.length, 1, 'CD 未到不许连冲');
+    step(24.6);
+    step(24.7);
+    assert.equal(tester.landed.length, 1, 'CD 到点但射程无人 ⇒ 继续等');
 });
 
 test('冲锋 102303：朝最近敌人冲、冲到他身上为止；半径内没人 ⇒ 不消费 CD', () => {

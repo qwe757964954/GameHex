@@ -25,52 +25,52 @@
 */
 
 /** 本工程界面层向外派发的全部意图。*/
-export enum ZCGameUiEvent {
+export const ZCGameUiEvent = {
     /** GM：增加本局我方金币，payload 为数量；同步返回 DebugAddGoldResult（message）。*/
-    DebugAddGold = 'zcgame-debug-add-gold',
-    DebugAddGoldResult = 'zcgame-debug-add-gold-result',
+    DebugAddGold: 'zcgame-debug-add-gold',
+    DebugAddGoldResult: 'zcgame-debug-add-gold-result',
     /** GM：设置本局我方后续翻格的指定卡；同步返回 DebugDrawCardResult。*/
-    DebugDrawCard = 'zcgame-debug-draw-card',
-    DebugDrawCardResult = 'zcgame-debug-draw-card-result',
+    DebugDrawCard: 'zcgame-debug-draw-card',
+    DebugDrawCardResult: 'zcgame-debug-draw-card-result',
     /** HUD：神器（能不能用由模型判 —— 充能 / 冷却）。*/
-    UseArtifact = 'zcgame-ui-use-artifact',
+    UseArtifact: 'zcgame-ui-use-artifact',
     /** HUD：打开战斗指南。*/
-    OpenGuide = 'zcgame-ui-open-guide',
+    OpenGuide: 'zcgame-ui-open-guide',
     /** HUD：打开伤害统计（`GameRunAway`）。*/
-    OpenDamageStats = 'zcgame-ui-open-damage-stats',
+    OpenDamageStats: 'zcgame-ui-open-damage-stats',
     /** HUD：打开对局内排行榜。*/
-    OpenRank = 'zcgame-ui-open-rank',
+    OpenRank: 'zcgame-ui-open-rank',
     /** HUD：撤退（走二次确认 / 结算）。*/
-    Retreat = 'zcgame-ui-retreat',
+    Retreat: 'zcgame-ui-retreat',
     /** HUD：镜头一键复位（回到初始点位，主城落在中心点下方 100px）。*/
-    ResetCamera = 'zcgame-ui-reset-camera',
+    ResetCamera: 'zcgame-ui-reset-camera',
     /** 结算页：点「确定」—— 结算页唯一的收尾动作。*/
-    SettlementConfirm = 'zcgame-ui-settlement-confirm',
+    SettlementConfirm: 'zcgame-ui-settlement-confirm',
     /**
      * 结算页：「双倍奖励」。
      *
      * 本期没有接线（页面按 `hasDoubleReward` 把按钮置灰），事件先占位 ——
      * 接功能时在 `ZCBattleRuntimeController` 里订阅即可，页面不需要改。
     */
-    SettlementDoubleReward = 'zcgame-ui-settlement-double-reward',
+    SettlementDoubleReward: 'zcgame-ui-settlement-double-reward',
     /**
      * 结算页：「查看完整队伍」（MVP 卡片右下）。
      *
      * 不复用运行期的 `OpenDamageStats`：结算时 `phase.isSettled` 已置位，运行期入口会直接 return。
      * 由结算控制器订阅后调 `popup.openDamage(units)` —— 数据取自本局结束时冻结的逐单位统计。
     */
-    SettlementViewTeam = 'zcgame-ui-settlement-view-team',
+    SettlementViewTeam: 'zcgame-ui-settlement-view-team',
     /** 选点：绿勾「确认位置」（失效态也派发，由选点模型给原因文案）。*/
-    SpawnConfirm = 'zcgame-ui-spawn-confirm',
+    SpawnConfirm: 'zcgame-ui-spawn-confirm',
     /** 选点：左下「收回提示 / 显示提示」。*/
-    SpawnToggleHints = 'zcgame-ui-spawn-toggle-hints',
+    SpawnToggleHints: 'zcgame-ui-spawn-toggle-hints',
     /** 伤害统计弹窗（`GameRunAway`）的「返回主界面」按钮。*/
-    ReturnToMain = 'zcgame-ui-return-to-main',
+    ReturnToMain: 'zcgame-ui-return-to-main',
     /** 棋盘：点了某一格（payload = 格子 id）；派发方是 `ZCGameRenderWorld`（它才知道是哪一格）。*/
-    HexClick = 'zcgame-ui-hex-click',
-    MonsterFocus = 'zcgame-ui-monster-focus',
+    HexClick: 'zcgame-ui-hex-click',
+    MonsterFocus: 'zcgame-ui-monster-focus',
     /** 展示缺图请求；owner 为本局 ZCGame，控制器按兵种配置解析资源路径。*/
-    RequestUnitArt = 'zcgame-ui-request-unit-art',
+    RequestUnitArt: 'zcgame-ui-request-unit-art',
     /**
      * 展示缺技能特效美术请求；owner 为本局 ZCGame，payload 直接带 prefab 路径。
      *
@@ -80,8 +80,10 @@ export enum ZCGameUiEvent {
      * 而且连「加载失败」都不会报（压根没被要求加载）。
      * 派发方是 `ZCGameRenderWorld`（它才知道哪条路径取不到）。
     */
-    RequestEffectArt = 'zcgame-ui-request-effect-art',
-}
+    RequestEffectArt: 'zcgame-ui-request-effect-art',
+} as const;
+
+export type ZCGameUiEvent = (typeof ZCGameUiEvent)[keyof typeof ZCGameUiEvent];
 
 export interface IZCDebugDrawCardIntent {
     readonly cardId: string;

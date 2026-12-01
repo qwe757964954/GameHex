@@ -40,7 +40,6 @@ export class TerritoryEntry {
     private readonly scope = new ResourceScope('territory-page');
     private battleSession: ZCBattleController<ZCGame> | null = null;
     private battlePayload: ITerritoryNavigateBattlePayload | null = null;
-    private disposed = false;
 
     constructor(context: IControllerContext, schedule: (callback: () => void, seconds: number) => () => void) {
         const role = readRoleRow();
@@ -129,8 +128,6 @@ export class TerritoryEntry {
     }
     start(): void { this.controller.start(); }
     dispose(): void {
-        if (this.disposed) return;
-        this.disposed = true;
         this.controller.dispose();
         GameNet.instance.removeCaller(this);
         this.scope.dispose();

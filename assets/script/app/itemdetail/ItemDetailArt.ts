@@ -12,7 +12,7 @@
 export const ID_ART_DIR = 'itemdetail';
 
 /** 全部图的 key → 相对 `image/` 的路径。 */
-export const ID_ART_NAMES: Readonly<Record<string, string>> = {
+export const ID_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     // ---------- 本模块自有（image/itemdetail）----------
     /** 主底板 620×656（老端 `tybg`，九宫 155,164,310,328）；登录「选服」弹窗复用，故放 common。 */
     panelBg: 'common/id_panel_bg',
@@ -46,7 +46,7 @@ export const ID_ART_NAMES: Readonly<Record<string, string>> = {
      * 生成器按原图尺寸对账时会因此直接报错。
      */
     arrow: 'itemdetail/id_arrow',
-};
+});
 
 /**
  * 需要 `Sprite._type = SLICED(1)` 的图（即 `.png.meta` 的 border 有非 0 项）。
@@ -69,9 +69,9 @@ export const ID_ART_SLICED: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** 品质缎带的 key（按 `ItemDetailTable.TITLE_ART_STEPS` 的顺序 1:1）。 */
-export const ID_TITLE_KEYS: readonly string[] = [
+export const ID_TITLE_KEYS: readonly string[] = Object.freeze([
     'titleGray', 'titleGreen', 'titleBlue', 'titlePurple', 'titleYellow', 'titleRed', 'titleCaise',
-];
+]);
 
 /**
  * 需要 `Sprite._type = TILED(2)` 的图 —— 本模块一张都没有。

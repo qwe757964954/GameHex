@@ -109,7 +109,7 @@ export const CARD_ITEM_FRAME_STEP_MAX = 5;
  * （没有升级曲线），光靠 `costCardID` 认不出来，只能在这里点名。
  * `英雄·通用`(18000) **不在**其中：它是升星材料，quality 5 走普通道具品质档，不该抬。
  */
-export const BASE_CARD_ITEM_IDS: readonly number[] = [18001, 18002];
+export const BASE_CARD_ITEM_IDS: readonly number[] = Object.freeze([18001, 18002]);
 
 /**
  * 由 `cardLevelUp` 行算出「品质填的是卡牌品阶」的道具集合：全部 `costCardID` ∪ 基础卡。

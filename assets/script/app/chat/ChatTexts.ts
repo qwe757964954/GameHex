@@ -6,13 +6,13 @@
  */
 
 /** 频道页签名（下标 = `ChatChannel` 的数值）。 */
-export const CHAT_TITLE: readonly string[] = [
+export const CHAT_TITLE: readonly string[] = Object.freeze([
     '招募',   // 0 Recruit
     '战区',   // 1 Theater
     '世界',   // 2 World
     '私聊',   // 3 Private
     '联盟',   // 4 Union
-];
+]);
 
 export const CHAT_TEXTS = {
     /** 弹窗标题（FGUI `LayerChat_Title`）。 */

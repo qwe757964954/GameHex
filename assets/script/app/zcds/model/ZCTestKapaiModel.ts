@@ -5,20 +5,12 @@ import type { IZCRuntimeCatalogs } from './ZCRuntimeConfigStore';
 import { ZCCombatSystem } from './systems/ZCCombatSystem';
 
 /**
- * TestKapai 手动验证场景的纯数值层（零 `cc`，可直接被 Node 用例 import）。
+ * TestKapai 手动验证场景的纯数值层（无 Cocos 依赖，可直接被 Node 单测导入）。
  *
- * 两条硬口径：
- * 1. **战斗数值只从运行时编译配置来** —— `pvpCard` / `pvpSkill` / `pvpGlobal` 经
- *    `compilePvpTables` 后落在 `IZCRuntimeCatalogs` 上，本文件不复制任何表字段常量，
- *    也不自带默认数值。伤害一律调 `ZCCombatSystem.unitDamage`（真实公式），不另写一份。
- * 2. **界面版式归场景** —— 节点与位置由 `TestKapai.scene` 承载（Cocos MCP 创建），
- *    本文件只解析舞台倍率、配色和调试默认值；缺字段 / 类型不对时返回可展示的诊断，
- *    绝不静默兜底成"看着正常"的默认值。
+ * 战斗数值均读取运行时编译配置与真实伤害公式；缺字段或类型异常时返回显式诊断信息。
  */
 
-/* ------------------------------------------------------------------ *
- * 诊断
- * ------------------------------------------------------------------ */
+/* 诊断 */
 
 export type ZCTestKapaiIssueLevel = 'error' | 'warn';
 
@@ -130,7 +122,7 @@ class ConfigReader {
         const value = obj[key];
         if (typeof value !== 'string' || !/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
             this.fail(`${section}.${key}`, `应为 #RRGGBB 或 #RRGGBBAA，实际 ${describe(value)}`);
-            return '#FF00FF';
+            return '';
         }
         return value;
     }
@@ -247,20 +239,20 @@ export function parseZCTestKapaiConfig(raw: unknown): { config: ITestKapaiConfig
 }
 
 /** 校验失败时用来先撑住画面；任何尺寸为 0 的字段都不该被真正排版。*/
-export const EMPTY_TEST_KAPAI_CONFIG: ITestKapaiConfig = {
+export const EMPTY_TEST_KAPAI_CONFIG: ITestKapaiConfig = Object.freeze({
     stage: {
         viewScale: 0, scaleOptions: [], groundOffsetY: 0, unitOffsetX: 0, targetOffsetX: 0,
-        effectOffsetY: 0, gridColor: '#FF00FF', gridFillColor: '#FF00FF', guideColor: '#FF00FF',
-        loadingColor: '#FF00FF', errorColor: '#FF00FF',
+        effectOffsetY: 0, gridColor: '', gridFillColor: '', guideColor: '',
+        loadingColor: '', errorColor: '',
     },
     palette: {
-        background: '#FF00FF', panel: '#FF00FF', panelAlt: '#FF00FF', button: '#FF00FF',
-        buttonActive: '#FF00FF', buttonDisabled: '#FF00FF', text: '#FF00FF', muted: '#FF00FF',
-        accent: '#FF00FF', danger: '#FF00FF',
+        background: '', panel: '', panelAlt: '', button: '',
+        buttonActive: '', buttonDisabled: '', text: '', muted: '',
+        accent: '', danger: '',
     },
     debug: { modelScale: 0, effectScale: 0, damageRate: 0 },
     damageTest: { targetMaxHp: 0, targetName: '' },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * 卡牌与技能快照

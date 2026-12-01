@@ -1,6 +1,6 @@
 import { _decorator, Component, instantiate, Node, Prefab, sp, UITransform } from 'cc';
 import { cardPreviewFactor } from '../../card/CardPreviewScale';
-import { calcMvpEffectiveArtHeight, ZC_SETTLEMENT_STYLE } from '../model/ZCSettlementStyle';
+import { calcMvpEffectiveArtHeight, ZC_SETTLEMENT_STYLE } from '../ui/ZCSettlementStyle';
 import { measureSpineArtBounds, type ISpineArtBounds, type ISpineArtSkeleton } from './ZCSpineArtBounds';
 
 const { ccclass } = _decorator;

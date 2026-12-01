@@ -225,85 +225,14 @@ export class MainPageComposition extends ControllerBase {
             },
         });
     }
-    private createRoleGemDialog() {
-        let activeScope: ResourceScope | null = null;
-        const cancel = () => {
-            const scope = activeScope;
-            activeScope = null;
-            scope?.dispose();
-        };
+    private createRoleGemDialog(): {
+        open(data: IRoleGemDialog): Promise<'confirm' | 'alternate' | null>;
+        cancel(): void;
+    } {
+        const dialog = new RoleGemDialogHost(this.scope);
         return {
-            open: (data: IRoleGemDialog) => {
-                cancel();
-                if (this.isDisposed) return Promise.resolve(null);
-                const dialogScope = new ResourceScope('role-gem-dialog');
-                const detachHost = this.scope.defer(() => dialogScope.dispose());
-                activeScope = dialogScope;
-                return new Promise<'confirm' | 'alternate' | null>((resolve, reject) => {
-                    let choice: 'confirm' | 'alternate' | null = null;
-                    let settled = false;
-                    const finish = () => {
-                        if (settled) return;
-                        settled = true;
-                        detachHost();
-                        if (activeScope === dialogScope) activeScope = null;
-                        resolve(choice);
-                    };
-                    dialogScope.defer(() => {
-                        choice = null;
-                        finish();
-                    });
-                    const onSure = () => {
-                        choice = 'confirm';
-                    };
-                    const onCancel = () => {
-                        choice = data.cancelText ? 'alternate' : null;
-                    };
-                    const settleOpen = (opened: PopupBase | null) => {
-                        if (!opened) finish();
-                    };
-                    const failed = (error: unknown) => {
-                        if (settled) return;
-                        settled = true;
-                        detachHost();
-                        if (activeScope === dialogScope) activeScope = null;
-                        dialogScope.dispose();
-                        reject(error);
-                    };
-
-                    // 一键合成：图标台账版弹窗（部位 × 品质），不走通用文本清单。
-                    if (data.compose) {
-                        void RoleComposePopup.open({
-                            scope: dialogScope,
-                            userData: {
-                                view: data.compose,
-                                title: data.title,
-                                sureText: data.sureText,
-                                confirmAgainText: data.confirmAgainText,
-                                onConfirm: onSure,
-                                onCancel,
-                            },
-                            onClose: finish,
-                        }).then(settleOpen, failed);
-                        return;
-                    }
-
-                    void CommonTips.open({
-                        scope: dialogScope,
-                        cache: false,
-                        allowMultiple: true,
-                        userData: {
-                            ...data,
-                            content: data.content ?? '',
-                            showCancel: !!data.sureText,
-                            onSure,
-                            onCancel,
-                        },
-                        onClose: finish,
-                    }).then(settleOpen, failed);
-                });
-            },
-            cancel,
+            open: data => dialog.open(data),
+            cancel: () => dialog.cancel(),
         };
     }
 
@@ -390,8 +319,7 @@ export class MainPageComposition extends ControllerBase {
         if (source !== this.storeController) return;
         if (output.kind === 'failed') reportMainPageFailure(output.error);
     }
-    private onLeagueTabOutput(output: LeagueTabOutput, source: object): void {
-        if (source !== this.leagueController) return;
+    private onLeagueTabOutput(output: LeagueTabOutput): void {
         if (output.kind === 'failed') {
             reportMainPageFailure(output.error);
             return;
@@ -446,7 +374,6 @@ export class MainPageComposition extends ControllerBase {
         else this.roleController.cancel();
     }
     dispose(): void {
-        if (this.isDisposed) return;
         this.releaseInputs();
         this.disposeLeagueJoin();
         this.cardController = null;
@@ -461,3 +388,128 @@ export class MainPageComposition extends ControllerBase {
     }
 }
 function reportMainPageFailure(error: unknown): void { console.warn('[MainPageComposition]', error); }
+
+type RoleGemDialogChoice = 'confirm' | 'alternate' | null;
+
+class RoleGemDialogHost {
+    private active: RoleGemDialogRequest | null = null;
+
+    constructor(private readonly hostScope: ResourceScope) {}
+
+    open(data: IRoleGemDialog): Promise<RoleGemDialogChoice> {
+        this.cancel();
+        if (this.hostScope.disposed) return Promise.resolve(null);
+        const request = new RoleGemDialogRequest(this, this.hostScope, data);
+        this.active = request;
+        request.start();
+        return request.promise;
+    }
+
+    cancel(): void {
+        const current = this.active;
+        this.active = null;
+        current?.dispose();
+    }
+
+    clear(request: RoleGemDialogRequest): void {
+        if (this.active === request) this.active = null;
+    }
+}
+
+class RoleGemDialogRequest {
+    private readonly scope = new ResourceScope('role-gem-dialog');
+    private readonly detachHost: () => void;
+    private resolve!: (choice: RoleGemDialogChoice) => void;
+    private reject!: (error: unknown) => void;
+    readonly promise: Promise<RoleGemDialogChoice>;
+    private choice: RoleGemDialogChoice = null;
+    private settled = false;
+
+    constructor(
+        private readonly owner: RoleGemDialogHost,
+        hostScope: ResourceScope,
+        private readonly data: IRoleGemDialog,
+    ) {
+        this.detachHost = hostScope.defer(() => this.scope.dispose());
+        this.scope.defer(() => this.onScopeDisposed());
+        this.promise = new Promise<RoleGemDialogChoice>((resolve, reject) => {
+            this.resolve = resolve;
+            this.reject = reject;
+        });
+    }
+
+    start(): void {
+        const onSure = () => {
+            this.choice = 'confirm';
+        };
+        const onCancel = () => {
+            this.choice = this.data.cancelText ? 'alternate' : null;
+        };
+        const onClose = () => {
+            this.finish();
+        };
+        const onOpened = (opened: PopupBase | null) => {
+            if (!opened) this.finish();
+        };
+        const onFailed = (error: unknown) => {
+            this.fail(error);
+        };
+
+        // 一键合成：图标台账版弹窗（部位 × 品质），不走通用文本清单。
+        if (this.data.compose) {
+            void RoleComposePopup.open({
+                scope: this.scope,
+                userData: {
+                    view: this.data.compose,
+                    title: this.data.title,
+                    sureText: this.data.sureText,
+                    confirmAgainText: this.data.confirmAgainText,
+                    onConfirm: onSure,
+                    onCancel,
+                },
+                onClose,
+            }).then(onOpened, onFailed);
+            return;
+        }
+
+        void CommonTips.open({
+            scope: this.scope,
+            cache: false,
+            allowMultiple: true,
+            userData: {
+                ...this.data,
+                content: this.data.content ?? '',
+                showCancel: !!this.data.sureText,
+                onSure,
+                onCancel,
+            },
+            onClose,
+        }).then(onOpened, onFailed);
+    }
+
+    dispose(): void {
+        this.scope.dispose();
+    }
+
+    private onScopeDisposed(): void {
+        this.choice = null;
+        this.finish();
+    }
+
+    private finish(): void {
+        if (this.settled) return;
+        this.settled = true;
+        this.detachHost();
+        this.owner.clear(this);
+        this.resolve(this.choice);
+    }
+
+    private fail(error: unknown): void {
+        if (this.settled) return;
+        this.settled = true;
+        this.detachHost();
+        this.owner.clear(this);
+        this.scope.dispose();
+        this.reject(error);
+    }
+}

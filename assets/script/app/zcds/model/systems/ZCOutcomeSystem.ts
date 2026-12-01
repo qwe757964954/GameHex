@@ -26,7 +26,7 @@ export interface IZCOutcomeResult {
     readonly winner: ZCOwner | null;
 }
 
-/** 结算四项的排序优先级（领地 → 主城血量 → 兵种数量 → 兵种总血量）。*/
+/** 结算四项对比优先级：领地数、主城血量、兵种数量、兵种总血量。*/
 const OUTCOME_FIELDS: ReadonlyArray<{ key: keyof ZCScoreBreakdown; label: string }> = [
     { key: 'territory', label: '占领地块' },
     { key: 'mainCityHp', label: '主城血量' },
@@ -67,8 +67,7 @@ export class ZCOutcomeSystem {
                 // 塔防失败没有「PvP 胜方」，扫场仍按敌方色铺（= 现存行为），显式写出来免得被当成漏填。
                 return { status: 'defeat', reason: '塔防失败：我方主城领地已失守。', winner: ZCOwner.Enemy };
             }
-            // 只有击败 BOSS 才算赢：中间波次清空、甚至拆掉敌方主城都不算，否则“提前拆 boss 建筑”
-            // 就成了跳过 BOSS 的捷径。`defenceBoss` 由模型按账本给出，缺省时退回旧口径。
+            // 塔防关卡需击败首领才判胜利，清空中间波次或敌方主城均不提前判胜。
             const boss = defenceBoss ?? {
                 spawned: nextDefenceWaveIndex >= context.pveDefence.waves.length,
                 alive: state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== 'dead'),
@@ -109,7 +108,7 @@ export class ZCOutcomeSystem {
         return owners.map((owner) => ({ owner, score: this.scoreFor(state, owner, context.homeId(owner)) }));
     }
 
-    /** 四项比较后的头名与「与之全等」的席位（`tied.length > 1` ⇒ 平局）。*/
+    /** 四项比较后的榜首及与之全等的平局席位列表。*/
     private static leaderOf(
         entries: ReadonlyArray<{ owner: ZCOwner; score: ZCScoreBreakdown }>,
     ): { best: { owner: ZCOwner; score: ZCScoreBreakdown }; tied: Array<{ owner: ZCOwner; score: ZCScoreBreakdown }> } {

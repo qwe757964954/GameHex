@@ -17,20 +17,15 @@ import { ZC_PORTAL_FLIGHT_SECONDS } from '../model/ZCBattlePresentationQueue';
 export const ZC_MAP_PRESENTATION_SCALE = 1;
 
 /** Grid spacing derived from the 123×90 hex face: columns 92.25px, rows 90px.*/
-export const ZC_HEX_COLUMN_SPACING = HEX_GRID_VIEW_COLUMN_SPACING;
-export const ZC_HEX_ROW_SPACING = HEX_GRID_VIEW_ROW_SPACING;
+const ZC_HEX_COLUMN_SPACING = HEX_GRID_VIEW_COLUMN_SPACING;
+const ZC_HEX_ROW_SPACING = HEX_GRID_VIEW_ROW_SPACING;
 /** Camera bounds use the full tile image, including its transparent padding.*/
 export const ZC_HEX_VIEW_WIDTH = HEX_GRID_IMAGE_WIDTH;
 export const ZC_HEX_VIEW_HEIGHT = HEX_GRID_IMAGE_HEIGHT;
-/** Measured face bounds relative to the image center; regenerate these anchors when tile art changes.*/
-export const ZC_LAND_TOP_HALF_WIDTH = HEX_GRID_FACE_WIDTH / 2;
-// 半高 45（格面 y[2..91] 共 90px，中心 46.5 ⇒ 上下各 44.5…45，按整除取 45 让
-// 格面尺寸 = 123×90 与 anchors.mjs 的 bbox 完全一致）。
-export const ZC_LAND_TOP_HALF_HEIGHT = HEX_GRID_FACE_HEIGHT / 2;
 export const ZC_LAND_TOP_CENTER_LIFT = HEX_GRID_CONTENT_LIFT;
 /** ZCMapConfig.createHexConfig 的逻辑间距换算。*/
-export const ZC_MAP_SCALE_X = ZC_HEX_COLUMN_SPACING / HEX_GRID_LOGICAL_COLUMN_STEP;
-export const ZC_MAP_SCALE_Y = ZC_HEX_ROW_SPACING / HEX_GRID_LOGICAL_ROW_STEP;
+const ZC_MAP_SCALE_X = ZC_HEX_COLUMN_SPACING / HEX_GRID_LOGICAL_COLUMN_STEP;
+const ZC_MAP_SCALE_Y = ZC_HEX_ROW_SPACING / HEX_GRID_LOGICAL_ROW_STEP;
 
 export function mapToViewX(x: number): number { return x * ZC_MAP_SCALE_X; }
 export function mapToViewY(y: number): number { return y * ZC_MAP_SCALE_Y; }
@@ -306,7 +301,7 @@ export const DEVELOPABLE_SPAWN_FROM_SCALE = 0.6;
  * 0.55 ⇒ 只用了 0.5s 里的前 0.275s 在淡入，剩下的时间整段留给「长大 + 落位」：
  * 全程半透明地长大看着发虚，先看清轮廓再收口才像"生成"。
 */
-export const DEVELOPABLE_SPAWN_FADE_END = 0.55;
+const DEVELOPABLE_SPAWN_FADE_END = 0.55;
 
 /**
  * 生成动画的不透明度（纯函数）：`[0, FADE_END)` 由 0 线性淡到 1，之后恒 1。
@@ -465,7 +460,7 @@ export function floatTextGoldDrop(progress: number): IFloatTextGoldFrame {
 /** 建筑产金飘字：从建筑顶部往上升起的距离（像素，用户口径 50px）。*/
 export const FLOAT_TEXT_GOLD_RISE_PX = 50;
 /** 建筑产金飘字：上升段占整条时长的比例（其余时间停在顶端淡出）。*/
-export const FLOAT_TEXT_GOLD_RISE_SPAN = 0.7;
+const FLOAT_TEXT_GOLD_RISE_SPAN = 0.7;
 /** 建筑产金飘字：从这个进度开始淡出（先在上升段前 30% 保持全不透明，看得清数字）。*/
 export const FLOAT_TEXT_GOLD_FADE_START = 0.3;
 /**
@@ -595,7 +590,7 @@ export function zcNeutralHintAlpha(elapsed: number): number {
  * 后画的环会盖在先画的环上，实际观感是「越靠内越亮」的合成结果。
  * 必须严格递增（外淡内浓），否则会在中间出现一道硬边。
 */
-export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = [0.08, 0.11, 0.15, 0.2];
+export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = Object.freeze([0.08, 0.11, 0.15, 0.2]);
 
 // 结算扫场：从胜利方那一侧起，整行同时铺深饱和阵营色（一行接一行），
 // 铺满前再从起点整行推回去、把深色回正成阵营当前色（需求 2026-10-15 row8）。
@@ -1165,11 +1160,52 @@ export function buildDecorPlacements(
 }
 
 
-/** 卡牌专属建筑图优先，随后沿用主城/兵营的通用外观。*/
+// ── 被收服野怪的出生表现（2026-11-30 第 69 批）────────────────────────────────
+//  为什么放在**视图层**：这三条都是「画成什么样」的纯表现参数（倍率 + 曲线），与
+//  `spawnShake*` 同一类；模型侧只负责决定**从哪一格出生**（`zcReinforcementSpawnHexOf`）。
+//  放 model 会让 `ZCUnitView` 多一条跨层值导入（视图夹具按名字装载，跨层模块要另配映射）。
+
+/** 被收服的野怪出生时，生成特效（光柱）相对 prefab 烘焙值的倍率：需求原话「放大成 130%」。*/
+export const ZC_TAMED_SPAWN_FX_SCALE = 1.3;
+
+/** 本体生成动画的起始缩放（需求原话「从 0.1 变化到 1」）。*/
+export const ZC_TAMED_SPAWN_GROW_FROM = 0.1;
+
+/**
+ * 本体生成动画时长（秒）。
+ *
+ * 需求只给了首末值没给时长。取 0.45s：比生成光柱（`SPAWN_FX_TARGET_SECONDS` 1.25s）短得多、
+ * 又不至于一帧顶满 —— 太长会盖住「先溶解、再长出来」的先后关系。
+ */
+export const ZC_TAMED_SPAWN_GROW_SECONDS = 0.45;
+
+/**
+ * 本体生成动画在某一时刻的缩放系数（0.1 → 1，ease-out quad）。
+ *
+ * @param elapsed 出生后经过的秒数（负数 / 非法 ⇒ 起点值，播完 ⇒ 1）
+ */
+export function zcTamedSpawnGrowScale(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed <= 0) return ZC_TAMED_SPAWN_GROW_FROM;
+    if (elapsed >= ZC_TAMED_SPAWN_GROW_SECONDS) return 1;
+    const t = elapsed / ZC_TAMED_SPAWN_GROW_SECONDS;
+    const eased = 1 - (1 - t) * (1 - t);
+    return ZC_TAMED_SPAWN_GROW_FROM + (1 - ZC_TAMED_SPAWN_GROW_FROM) * eased;
+}
+
+/**
+ * 卡牌专属建筑图优先，随后沿用主城/兵营的通用外观。
+ *
+ * 🔴 主城（`hq`）多一层：先看 `art.hqFrame`（`pvpCard` 主城行的 `buildIcon` 取到的那一帧），
+ * 没配再退回 `hq-base`。为什么不能指望上面那行 `buildingFramesByCardId` 兜住它：
+ *  · 主城行被 `isHqCard` 从 `playerDeck / enemyDeck` 摘掉 ⇒ 建表时扫不到；
+ *  · 主城格的 `cardId` 恒 `null`（`ZCSnapshotCodec`）⇒ 这里连 `cardId` 都拿不到。
+ * 于是「表里配了 buildIcon、画面却永远是 hq-base」曾经是一条**没接线**的路（2026-11-30 第 73 批）。
+ */
 export function zcBuildingArt(art: IZCBattlePresentationArt, cardId: string | null, building: string): SpriteFrame | null {
     const configured = cardId ? art.buildingFramesByCardId.get(cardId) : null;
     if (configured) return configured;
-    if (building === 'hq') return art.buildingFrames.get('hq-base') ?? null;
+    // `??` 同时吃掉 null 与 undefined：`hqFrame` 是可选字段（视图测试的 art 桩就没有它）。
+    if (building === 'hq') return art.hqFrame ?? art.buildingFrames.get('hq-base') ?? null;
     if (building === 'barracks') return art.buildingFrames.get('barracks-default') ?? null;
     return null;
 }

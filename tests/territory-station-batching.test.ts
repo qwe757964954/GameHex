@@ -202,6 +202,7 @@ test('station visuals move into contiguous global render layers and preserve pre
         levelBubbleLevelLabel: level.levelLabel,
     });
     bindChestBubble(view, chest);
+    view.onLoad();
 
     const layers: StationLayers = {
         icon: new FakeNode('StationIconLayer'),
@@ -210,7 +211,6 @@ test('station visuals move into contiguous global render layers and preserve pre
         badge: new FakeNode('StationBadgeLayer'),
         hit: new FakeNode('StationHitLayer'),
     };
-    view.initialize(layers);
     view.initialize(layers);
     view.setMapPosition(100, 200, 0);
     const tint = new FakeColor(20, 40, 60, 255);
@@ -224,7 +224,7 @@ test('station visuals move into contiguous global render layers and preserve pre
     assert.equal(badge.parent, level.node, '编号文字跟着气泡子树一起挂角标层');
     assert.deepEqual([root.position.x, root.position.y], [100, 200]);
     assert.deepEqual([caption.position.x, caption.position.y], [100, 252]);
-    assert.equal(root.listenerCount(FakeButton.EventType.CLICK), 1, 'initialize must be idempotent');
+    assert.equal(root.listenerCount(FakeButton.EventType.CLICK), 1, 'onLoad binds the station click once');
     assert.equal(captionSprite.color, tint);
     assert.equal(captionLabel.string, '关卡 1');
     assert.equal(caption.active, false, 'building art hides its name background');
@@ -291,7 +291,10 @@ test('station visuals move into contiguous global render layers and preserve pre
     view.dispose();
     assert.equal(root.listenerCount(FakeButton.EventType.CLICK), 0);
     for (const node of [icon, caption, text]) assert.equal(node.destroyCount, 1);
-    assert.equal(view.levelBubbleNode.destroyCount, 1, '气泡整棵子树由站点头统一销毁');
+    for (const bubble of [view.levelBubbleNode, view.chestBubbleNode]) {
+        assert.equal(bubble.listenerCount(FakeButton.EventType.CLICK), 0);
+        assert.equal(bubble.destroyCount, 1, '共享层里的气泡整棵子树必须被销毁');
+    }
     assert.equal(root.destroyCount, 0, 'owner destroys the station hit root');
 });
 
@@ -377,6 +380,7 @@ test(`locked-cell cost shows icon ×${ICON_SCALE} / value ×${VALUE_SCALE} with 
         levelBubbleLevelLabel: level.levelLabel,
     });
     bindChestBubble(view, chest);
+    view.onLoad();
     view.initialize({
         icon: new FakeNode('StationIconLayer'),
         caption: new FakeNode('StationCaptionLayer'),
@@ -490,6 +494,7 @@ test('station survives the engine destroy order where cc.Button is destructed be
         levelBubbleLevelLabel: level.levelLabel,
     });
     bindChestBubble(view, chest);
+    view.onLoad();
 
     const layers: StationLayers = {
         icon: new FakeNode('StationIconLayer'),

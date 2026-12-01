@@ -14,6 +14,7 @@ import {
 import type { IZCGamePreparedResources } from './application/ZCGamePreparedResources';
 import type { IZCGameEntry } from './application/ZCGameEntry';
 import { getEnemyDeck, getPlayerDeck, type ZCDeckCard, type ZCUnitId } from './model/ZCCombatCatalog';
+import { setZCIceSlamFrames } from './view/ZCIceSlamFrames';
 import { ZCGameHUDView } from './view/ZCGameHUDView';
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { IZCBattleRenderModel, IZCBattlePresentationArt, IZCBattleView } from './application/ZCBattleRuntimeContract';
@@ -39,7 +40,7 @@ import {
     isZCUISpineBannerAlive,
     type IZCUISpineBannerNode,
 } from './view/ZCUISpineBannerFx';
-import { zcOutcomeAnimationOf, zcOutcomeEffectSeconds, ZC_OUTCOME_EFFECT_CENTER_OFFSET_Y } from './model/ZCSettlementOutcomeStyle';
+import { zcOutcomeAnimationOf, zcOutcomeEffectSeconds, ZC_OUTCOME_EFFECT_CENTER_OFFSET_Y } from './view/ZCSettlementOutcomeStyle';
 import { ZC_BATTLE_EVENTS } from './application/ZCBattleEvents';
 import { createIconLoader, type IIconLoader } from '../common/SpriteFrameCache';
 
@@ -99,6 +100,11 @@ export class ZCGame extends Component implements IZCBattleView {
 
     flashInsufficientGold(): void {
         this.hudView.flashInsufficientGold();
+    }
+
+    /** 神器点击成功 → 播一次全屏水浪（见 `ZCGameHUDView.playArtifactWater`）。*/
+    playArtifactWater(): void {
+        this.hudView.playArtifactWater();
     }
 
     renderBattle(model: IZCBattleRenderModel, frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents, mode: 'all' | 'dynamic' | 'static'): void {
@@ -322,6 +328,19 @@ export class ZCGame extends Component implements IZCBattleView {
             this.hudView.setBossWarningEffect(prefab);
         });
     }
+
+    /**
+     * 加载全屏水浪的壳（神器 69001 点击使用）。
+     *
+     * 只加载**壳**：35 帧走战斗资源后补批次（`artifactWaterFrames`），两条通道都到齐才播。
+     * 神器一开局就可能可用，所以这里不和 `loadBossWarningBanner` 一样按模式过滤 —— 所有对局都带。
+     */
+    private loadArtifactWaterFx(): void {
+        this.loadBattlePrefab(ZC_BATTLE_FX_PATHS.artifactWaterFx, '神器水浪全屏特效', (prefab) => {
+            if (!this.hudView) return;
+            this.hudView.setArtifactWaterEffect(prefab);
+        });
+    }
     private matchConfig: ZCMatchConfig | null = null;
     private hudView!: ZCGameHUDView;
     private playerAvatars: Readonly<{ player: string; enemy: string }> | null = null;
@@ -503,6 +522,15 @@ export class ZCGame extends Component implements IZCBattleView {
         this.iconLoader = null;
     }
 
+    /** 同步清理表现子视图并卸载组件；`onDestroy` 命中 `stopped` 后不再重复执行。*/
+    dispose(): void {
+        try {
+            this.shutdown();
+        } finally {
+            this.destroy();
+        }
+    }
+
     /**
      * 传说卡横幅右上角的玩家头像。
      * 头像异步加载；拿到就注入解析器，拿不到就保留头像环。
@@ -640,6 +668,9 @@ export class ZCGame extends Component implements IZCBattleView {
         //  自选地图局不遮蔽这个按钮：它显示的是玩家自己的神器，不是地图里的随机资源
         //   （2026-10-23 首次改错成"自选局用问号"，已回退）。
         this.hudView.setArtifactFrame(prepared.artifactIconFrame);
+        //  全屏水浪的 35 帧：非后补模式下首帧前就到位；后补模式这里是空数组，
+        //  等 `scheduleDeferredArt` 的 `artifactWaterFrames` 到货再补（见那里）。
+        this.hudView.setArtifactWaterFrames(prepared.artifactWaterFrames);
         // 开局镜头停在我方主城那一格，而不是整盘中心（3 / 4 人图的整盘中心落在几块领地
         // 之间的中立空白处）。必须在 initialize 之前给 —— 入场镜头在 initialize 里就播完了。
         // 自选主城图此时还没有主城坐标（`playerHomeId = -1`），落点留空，
@@ -682,6 +713,9 @@ export class ZCGame extends Component implements IZCBattleView {
             legendRoleArtFrames: this.legendRoleArtFrames,
             buildingFramesByCardId: this.buildingFramesByCardId,
             buildingFrames: prepared.buildingFrames,
+            // 主城外观单独一支：主城不在卡组里（`isHqCard` 摘掉）、主城格 cardId 恒 null，
+            // 上面那个 `for (deck)` 循环永远扫不到它 ⇒ 帧由加载期按主城行 `buildIcon` 取好。
+            hqFrame: prepared.hqFrame,
             legendPortraitFrames: this.legendPortraitFrames,
             skillAnnouncePrefab: () => this.skillAnnouncePrefab,
         };
@@ -738,6 +772,7 @@ export class ZCGame extends Component implements IZCBattleView {
         this.loadSkillAnnouncePrefab();
         this.loadSettlementOutcomePrefab();
         this.loadBossWarningBanner();
+        this.loadArtifactWaterFx();
         this.loadDefenceBossArt();
         if (selection) {
             this.renderWorld.initialize(setupConfig.map);
@@ -763,6 +798,12 @@ export class ZCGame extends Component implements IZCBattleView {
             void load(art => {
                 if (!isCurrent()) return;
                 this.renderWorld.applyDeferredArt(art);
+                if (art.artifactWaterFrames && this.hudView) {
+                    this.hudView.setArtifactWaterFrames(art.artifactWaterFrames);
+                }
+                //  冰山陨落（急冻瓜 102403）的 25 帧：交给视图的全局持有者，
+                //  `ZCCombatEffectView` 按事件上的 `iceSlamHoldSeconds` 换帧。
+                if (art.iceSlamFrames) setZCIceSlamFrames(art.iceSlamFrames);
                 if (art.decorFrames !== decorFrames) {
                     decorFrames = art.decorFrames;
                     this.installMapDecor(map, decorFrames);

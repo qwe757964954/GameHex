@@ -95,7 +95,7 @@ test('机制：相乘压黑（改 Sprite.color），不盖黑块、不动 UIOpac
     // 反例守卫：盖黑块 / 调透明度都不是这条需求的做法（前者洗掉圆盘席位色且要多挂节点）。
     assert.ok(!/UIOpacity/.test(rowSource), '不许用 UIOpacity 做压黑（那会把名字一起压暗）');
     assert.ok(!/addChild\(.*[Dd]ead|CreateDeadMask|deadMask/.test(rowSource), '不许新增"黑块"节点');
-    assert.match(themeSource, /export const ZC_HUD_DEAD_AVATAR_TINT = new Color\(72, 72, 72, 255\);/, '深浅只留一处可调');
+    assert.match(themeSource, /export const ZC_HUD_DEAD_AVATAR_TINT = Object\.freeze\(new Color\(72, 72, 72, 255\)\);/, '深浅只留一处可调');
 });
 
 // ============================================================

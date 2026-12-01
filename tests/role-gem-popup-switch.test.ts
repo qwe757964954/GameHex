@@ -130,6 +130,7 @@ function loadPopup() {
                 '/RoleRepository': { roleRepository: repository },
                 '/RoleGemSocketTile': { RoleGemSocketTile: class {} },
                 '/RoleGemReplacePanel': { RoleGemReplacePanel: class {} },
+                '/RoleTheme': { ROLE_THEME_COLORS: { gemLockedTint: {}, white: {} } },
             },
         },
     );

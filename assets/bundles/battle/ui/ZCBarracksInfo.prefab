@@ -1003,7 +1003,7 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 29,
+      "width": 25,
       "height": 25
     },
     "_anchorPoint": {
@@ -1040,7 +1040,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d2f36f0a-9e88-4b86-acb9-127e332df411@f9941",
+      "__uuid__": "2d391e96-c626-4d37-99ca-78fdd5982246@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -1053,7 +1053,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -1765,7 +1765,7 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 29,
+      "width": 25,
       "height": 25
     },
     "_anchorPoint": {
@@ -1802,7 +1802,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d2f36f0a-9e88-4b86-acb9-127e332df411@f9941",
+      "__uuid__": "ec923b80-c9ff-4542-bc4f-7dd19c3c968d@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -1815,7 +1815,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -1937,7 +1937,7 @@
       "b": 50,
       "a": 255
     },
-    "_string": "兵种血量",
+    "_string": "兵种攻击",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 16,
@@ -2527,7 +2527,7 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 29,
+      "width": 25,
       "height": 25
     },
     "_anchorPoint": {
@@ -2564,7 +2564,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d2f36f0a-9e88-4b86-acb9-127e332df411@f9941",
+      "__uuid__": "6649cd34-c862-4190-b2c8-1ed005057a36@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -2577,7 +2577,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -2699,7 +2699,7 @@
       "b": 50,
       "a": 255
     },
-    "_string": "兵种血量",
+    "_string": "攻击间隔",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 16,
@@ -3289,7 +3289,7 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 29,
+      "width": 25,
       "height": 25
     },
     "_anchorPoint": {
@@ -3326,7 +3326,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d2f36f0a-9e88-4b86-acb9-127e332df411@f9941",
+      "__uuid__": "6649cd34-c862-4190-b2c8-1ed005057a36@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -3339,7 +3339,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -3461,7 +3461,7 @@
       "b": 50,
       "a": 255
     },
-    "_string": "兵种血量",
+    "_string": "产兵间隔",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 16,
@@ -4051,7 +4051,7 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 29,
+      "width": 25,
       "height": 25
     },
     "_anchorPoint": {
@@ -4088,7 +4088,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d2f36f0a-9e88-4b86-acb9-127e332df411@f9941",
+      "__uuid__": "736d049b-0c56-48b4-b00e-f107e1ffce87@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -4101,7 +4101,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -4223,7 +4223,7 @@
       "b": 50,
       "a": 255
     },
-    "_string": "兵种血量",
+    "_string": "兵种射程",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 16,
@@ -4813,7 +4813,7 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 29,
+      "width": 25,
       "height": 25
     },
     "_anchorPoint": {
@@ -4850,7 +4850,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d2f36f0a-9e88-4b86-acb9-127e332df411@f9941",
+      "__uuid__": "ea33c788-2435-42a7-ae92-3a866036045d@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -4863,7 +4863,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -4985,7 +4985,7 @@
       "b": 50,
       "a": 255
     },
-    "_string": "兵种血量",
+    "_string": "兵种移速",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 16,

@@ -1,7 +1,7 @@
 import {
     readConfigArray as array, readConfigNumber, readConfigObject as object, readConfigText as text,
 } from '../../../core/config/ConfigValue';
-import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
+import { zcSkillDefaultPenetrateRange } from './ZCCombatDefaults';
 import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import type {
     ZCAttackProfile,
@@ -67,12 +67,8 @@ function optionalPositiveNumber(value: unknown, field: string): number | undefin
 }
 
 /**
- * 命中附加特效的落点比例（`pvpSkill.impactEffectAnchor`）：留空 = 0（受击点）。
- *
- * 0 = 受击点、0.5 = 攻守双方中点、1 = 出手点，中间线性插值。
- * 与 `parsePrefabSize` 的分工一样：**空**是「没配」（走默认 0），**越界**是「配错了」（当场抛）。
- * 不许越界是有原因的 —— 传 1.7 会让气浪落到出手点外侧，看着像「打空了还有一个环」，
- * 而这种事在表里只错一格、画面上却要盯着看半天才发现。
+ * 解析命中附加特效的落点比例（pvpSkill.impactEffectAnchor，范围 0 到 1，留空为 0）；
+ * 越界则抛错以暴露配表异常。
 */
 function parseImpactAnchor(value: unknown, field: string): number | undefined {
     if (value === null || value === undefined || value === '') return undefined;
@@ -84,16 +80,7 @@ function parseImpactAnchor(value: unknown, field: string): number | undefined {
 }
 
 /**
- * 兵种美术的等比缩放系数（`pvpCard.prefabSize` / `monsterCard.prefabSize`）：留空 = 1（不缩放）。
- *
- * 两张卡表同列同口径（`parseUnits` 一次吃两表），领地的巡逻野怪也调它 ——
- * 所以这里是**该列唯一的解析入口**，别在外面另写一份 `Number(raw.prefabSize) || 1`。
- *
- * 为什么不用 `optionalPositiveNumber`：那个把 `0` 当「未配置」，而缩放系数取 0 的后果是
- * 单位在战场上凭空消失（scale 全 0 ⇒ 什么都画不出来，且不报错）。
- * 这里显式区分两件事 —— 空 ⇒ 1（策划没配，用默认）；填了非正数 ⇒ 抛错（配错了，当场炸）。
- *
- * 值域不设上限：将来真要出「巨人」卡（2~3 倍）时不必再改解析层。
+ * 解析兵种美术等比缩放系数（prefabSize），留空默认 1；非正数抛错以防止单位缩放为 0 不可见。
 */
 export function parsePrefabSize(value: unknown, field: string): number {
     if (value === null || value === undefined || value === '') return 1;
@@ -101,22 +88,12 @@ export function parsePrefabSize(value: unknown, field: string): number {
 }
 
 /**
- * 结算页立绘位的体型**上限**（`pvpCard.gameEndPrefabSize`）的兜底值：表里留空就用它。
- *
- * 为什么结算要单开一列、而不是直接用 `prefabSize`：
- * `prefabSize` 是给战场 / 阵容校准的 —— 那两条链路按**骨架 canvas 高**归一，
- * 磁电菇 canvas 1798 里本体只占 980（54.5%），于是要配 1.8 才跟别人一样高。
- * 而结算立绘位按 **idle 首帧美术包围盒** 归一，本身已经对齐到角色本体，
- * 同一个 1.8 搬过去就成了实打实放大 1.8 倍（显示高 = 288.9 × 系数，立绘框只有 265）。
- * ⇒ 结算吃的是「不超过上限」的那个值，上限按卡配在表里，调数值不用改代码。
+ * 结算页立绘位体型上限（pvpCard.gameEndPrefabSize）的默认值，限制按待机包围盒归一化后的最大显示倍率。
  */
 export const GAME_END_PREFAB_SIZE_LIMIT = 1.2;
 
 /**
- * 结算页实际用的体型系数 = `min(prefabSize, 上限)`。
- *
- * 空 ⇒ 兜底上限 {@link GAME_END_PREFAB_SIZE_LIMIT}；填了 0 / 负数 ⇒ 抛错
- * （同 `parsePrefabSize` 的口径：缩放系数取 0 会让模型凭空消失且不报错）。
+ * 解析结算页立绘体型上限，留空使用默认上限，非正数抛错。
  */
 export function parseGameEndPrefabSize(value: unknown, prefabSize: number, field: string): number {
     const limit = value === null || value === undefined || value === ''
@@ -330,7 +307,7 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
             impactEffectAnchor: parseImpactAnchor(raw.impactEffectAnchor, `skills.${skillId}.impactEffectAnchor`),
             durationSeconds: optionalNumber(raw.durationSeconds, `skills.${skillId}.durationSeconds`),
             penetrateRange: optionalPositiveNumber(raw.penetrateRange, `skills.${skillId}.penetrateRange`)
-                ?? (skillId === 30845 ? 18 * HEX_GRID_LOGICAL_ROW_STEP : undefined),
+                ?? zcSkillDefaultPenetrateRange(skillId),
             waves: optionalPositiveNumber(raw.waves, `skills.${skillId}.waves`),
             slowRatio: optionalNumber(raw.slowRatio, `skills.${skillId}.slowRatio`),
             onHitStatusId: optionalText(raw.onHitStatusId, `skills.${skillId}.onHitStatusId`),

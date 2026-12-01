@@ -182,10 +182,12 @@ function createView() {
     }).outputText;
     // 曲线一律转发**真模块**：在本文件里再实现一遍等于把曲线复制成两份，源码改了用例还照样绿。
     const realUtil = util();
+    const theme = loadViews().load('./ZCTheme');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
         if (name.endsWith('/CompactNumber')) return { formatBattleFloatAmount };
+        if (name === './ZCTheme') return theme;
         assert.equal(name, './ZCGameViewUtil');
         return { ...realUtil, mapToViewX: (x: number) => x, mapToViewY: (y: number) => y };
     }, loaded, loaded.exports);

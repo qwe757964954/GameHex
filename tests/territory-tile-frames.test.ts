@@ -19,6 +19,8 @@ import * as territoryCostShortfallModule from '../assets/script/app/territory/mo
 import * as territoryUnlockTransitionModule from '../assets/script/app/territory/model/TerritoryUnlockTransition';
 import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
 import * as territoryPatrolPassedCellsModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
+import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
+import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 
 /**
  * 领地图纸「地皮 + 格面框」的判据（2026-10-16 山猫需求）。
@@ -294,6 +296,11 @@ function loadMapView() {
                 territoryChestHintCell: () => null,
                 territoryPrerequisiteChestCell: () => null,
             };
+            // 锁住的地块「点一下摇锁」（2026-11-30）与页面级地形底图（2026-12-01）：都是零 `cc` 纯函数，
+            // 给**真模块**（专项在 `territory-lock-shake` / `territory-page-background`）。
+            // 这里给退化桩也不影响本文件判据，但会掩盖「视图新加了 import 却没接上」这类问题。
+            if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
+            if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
             // 「银币 / 体力够不够」的纯函数（2026-11-03）：给**真模块**，颜色判据不在这里验
             // （专项在 `territory-wallet-shortfall`），但退化成"永远够"会让颜色断言假绿。
             if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;

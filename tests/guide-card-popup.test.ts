@@ -79,9 +79,10 @@ function fixture() {
     const createComposition = loadPopupComposition({
         CardUpgradePage: { CardUpgradePage }, CardUpgradeModel: { CardUpgradeModel }, CardUpgradeController: { CardUpgradeController },
         CardRepository: { cardRepository: repository }, GuideEvents: { reportGuideComplete },
-        CardPopupEvents: { CardPopupEvent }, EventMgr: { EventMgr }, CardLineupTexts: { CARD_LINEUP_TEXTS },
+        CardPopupEvents: { CardPopupEvent }, EventMgr: { EventMgr },
+        CommonTexts: { COMMON_TEXTS: { ...CARD_LINEUP_TEXTS } },
         LineupBoardPage: { LineupBoardPage: class {} }, CardSkillPage: { CardSkillPage: class {} },
-        CardUpgradedArt: {
+        CardUpgradedLoader: {
             loadCardUpgradedArt: async () => ({ chrome: { background: null, frame: null }, classIcon: null, heroPrefab: null }),
         },
         LoadingPopup: { LoadingPopup: { show: (text: string) => loading.push(text), hide: () => loading.push(null) } },
@@ -224,8 +225,9 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         CardPopupEvents: { CardPopupEvent },
         EventMgr: { EventMgr },
         CardLineupTexts: { CARD_LINEUP_TEXTS },
+        CommonTexts: { COMMON_TEXTS: { ...CARD_LINEUP_TEXTS } },
         CardUpgradedPage: { CardUpgradedPage: { open: async () => {} } },
-        CardUpgradedArt: { loadCardUpgradedArt: async () => ({}) },
+        CardUpgradedLoader: { loadCardUpgradedArt: async () => ({}) },
         LoadingPopup: { LoadingPopup: { show() {}, hide() {} } },
         Toast: { Toast: { show: (text: string) => { toasts.push(text); } } },
     }, {

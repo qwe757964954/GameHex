@@ -3,7 +3,7 @@ import {
     zcUiBannerCenterOf,
     zcUiBannerClipSecondsOf,
     zcUiBannerTimeScale,
-} from '../model/ZCUISpineBannerStyle';
+} from './ZCUISpineBannerStyle';
 
 /**
  * 全屏 UI spine 横幅的预制体实例化与生命周期管理（结算胜负 / 对局开始共用）。

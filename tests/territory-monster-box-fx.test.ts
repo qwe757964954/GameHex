@@ -1,4 +1,3 @@
-import { easing } from 'cc';
 /**
  * 「巡逻宝箱」数字反馈时间轴（成功率滚动 / 奖励数字刷光）的行为网。
  *
@@ -27,6 +26,7 @@ import {
     monsterBoxShineSweepAt,
     monsterBoxShineXAt,
     TERRITORY_MONSTER_BOX_FX,
+    TERRITORY_MONSTER_BOX_GAIN_RGB,
 } from '../assets/script/app/territory/model/TerritoryMonsterBoxFx';
 
 const PANEL_SRC = readFileSync('assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts', 'utf8');
@@ -88,13 +88,18 @@ test('★刷光进度给「结束」信号（-1）：否则光带会常驻在数
 });
 
 test('位移「缓进快出」：中段还没走到一半，末段收干净', () => {
+    // 末帧用容差：`sineIn(1) = 1 − cos(π/2)`，而 `cos(π/2)` 在 IEEE 下是 `6.1e-17` 而不是 0，
+    // 于是末帧落在 `0.9999999999999999`。差 1e-16 对「光带是否已经滑出框」毫无影响，
+    // 但**不能**为此去把缓动函数在 `k >= 1` 处夹紧 —— `sineOut(2·phase)` 这类呼吸曲线
+    // 就是靠参数越界来往返的，一夹就把振荡抹平了。
     assert.equal(monsterBoxShineSweepAt(0), 0);
-    assert.equal(monsterBoxShineSweepAt(1), 1);
-    assert.ok(Math.abs(monsterBoxShineSweepAt(0.5) - easing.sineIn(0.5)) < 1e-9);
+    assert.ok(Math.abs(monsterBoxShineSweepAt(1) - 1) < 1e-12, '末帧要落到行程终点');
+    // 期望值就地把 `sineIn` 写出来（`1 − cos(k·π/2)`），不 import 被测方那份实现，免得自证。
+    assert.ok(Math.abs(monsterBoxShineSweepAt(0.5) - (1 - Math.cos(0.5 * Math.PI / 2))) < 1e-9);
     assert.ok(monsterBoxShineSweepAt(0.5) < 0.5, '中段应该还在框里（慢进）');
     assert.ok(monsterBoxShineSweepAt(0.9) > 0.8, '后段要甩出去（快出）');
     assert.equal(monsterBoxShineSweepAt(-1), 0, '越界收敛，别让带子跑出行程');
-    assert.equal(monsterBoxShineSweepAt(2), 1);
+    assert.ok(Math.abs(monsterBoxShineSweepAt(2) - 1) < 1e-12);
 });
 
 test('亮度梯形包络：两端 0、中段满、没有光带时恒 0', () => {
@@ -184,7 +189,7 @@ test('★★光带尺寸取自数字 Label 的 UITransform（不是写死像素�
 });
 
 test('刷光贴图走 bundleForPath（图在 main-pages 分包，不路由会直接报 doesn\'t contain）', () => {
-    assert.match(PANEL_SRC, /const SHINE_FRAME_PATH = 'image\/card_effect_levelup\/shine\/spriteFrame';/);
+    assert.match(PANEL_SRC, /const SHINE_FRAME_PATH = 'image\/showReward\/shine\/spriteFrame';/);
     assert.match(PANEL_SRC, /this\.assets\.load\(SHINE_FRAME_PATH, SpriteFrame, \{ bundle: bundleForPath\(SHINE_FRAME_PATH\) \}\)/);
 });
 
@@ -201,8 +206,70 @@ test('两条时间轴都在 update 里驱动（不另起 tween / schedule）', (
     assert.match(PANEL_SRC, /TERRITORY_MONSTER_BOX_FX\.rateRollSeconds/);
 });
 
+test('奖励光带在列表绑定和贴图到达时准备，逐帧原地清理', () => {
+    assert.match(PANEL_SRC, /play\.target = target;\s*this\.prepareShineNode\(play\);/);
+    assert.match(PANEL_SRC, /this\.shineFrame = frame;\s*for \(const play of this\.rewardShines\) this\.prepareShineNode\(play\);/);
+    const [, step] = PANEL_SRC.match(/private stepRewardShines\(\): void \{([\s\S]*?)\n    \}/) ?? [];
+    assert.ok(step);
+    assert.doesNotMatch(step, /prepareShineNode|new Node|= \[\]|\.filter\(/);
+    assert.match(step, /this\.rewardShines\.length = activeCount;/);
+});
+
 test('关面板 / 换格子把数字过渡态清干净（不然下次打开带着半截数字和光带）', () => {
     assert.match(PANEL_SRC, /private clearNumberFx\(\): void \{/);
     assert.match(PANEL_SRC, /this\.clearNumberFx\(\);/);
     assert.match(PANEL_SRC, /if \(this\.content && this\.content\.cellId !== content\.cellId\) this\.clearNumberFx\(\);/);
+});
+
+// ------------------------------------------------------------------
+// 奖励卡「绿色增量」字色
+// ------------------------------------------------------------------
+
+/** 相对亮度（Rec.601 加权）：只需比大小，不必走完整的 sRGB 线性化。 */
+function lumaOf(rgb: readonly [number, number, number]): number {
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+/** 色相（度）：判「还是那个绿」，不判明暗。 */
+function hueOf(rgb: readonly [number, number, number]): number {
+    const [r, g, b] = rgb;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max === min) return 0;
+    const delta = max - min;
+    const raw = max === r
+        ? ((g - b) / delta) % 6
+        : max === g
+            ? (b - r) / delta + 2
+            : (r - g) / delta + 4;
+    const deg = raw * 60;
+    return deg < 0 ? deg + 360 : deg;
+}
+
+test('★奖励卡绿色增量够显眼：同绿框色相、但比缺省深绿亮一大截', () => {
+    const gain = TERRITORY_MONSTER_BOX_GAIN_RGB;
+    const legaacy = [24, 115, 30] as const; // `RewardItemView.amountSuffixColor()` 的缺省值
+
+    // 1) 还是「那个绿」：色相贴着用户截图上手绘绿框的实测色 (34,177,76) = 138°，容差 8°
+    assert.ok(Math.abs(hueOf(gain) - hueOf([34, 177, 76])) <= 8,
+        `色相跑到 ${hueOf(gain).toFixed(0)}°，绿框是 138°`);
+    // 2) 绿得正：G 三分量最高、R 与 B 都明显更低
+    assert.ok(gain[1] > gain[0] && gain[1] > gain[2], `G 不是最高分量：${gain.join(',')}`);
+    // 3) 够亮：压在深底 + 高彩度图标上要跳出来
+    assert.ok(lumaOf(gain) >= 150, `亮度只有 ${lumaOf(gain).toFixed(0)}，小字号会跟图标糊在一起`);
+    assert.ok(lumaOf(gain) / lumaOf(legaacy) >= 1.5,
+        `只比缺省深绿亮 ${(lumaOf(gain) / lumaOf(legaacy)).toFixed(2)} 倍，用户看不出差别`);
+});
+
+test('亮绿只作用在本面板：走 `amountSuffixColor` 覆盖，不改公共缺省色', () => {
+    // 面板把色接到奖励数据上（覆盖缺失时才填，内容层显式指定的颜色不被吞掉）
+    assert.match(PANEL_SRC, /reward\.amountSuffixColor \? reward : \{ \.\.\.reward, amountSuffixColor: gain \}/);
+    assert.match(PANEL_SRC, /const gain = rewardGainColor\(\);/);
+    // 懒建：模块级 `new Color` 会让手写 cc 桩的用例在 import 阶段就炸
+    assert.match(PANEL_SRC, /let rewardGainColorCache: Color \| null = null;/);
+    assert.match(PANEL_SRC, /return \(rewardGainColorCache \?\?= new Color\(rgb\[0\], rgb\[1\], rgb\[2\], 255\)\);/);
+
+    // 公共 `RewardItemView` 的缺省绿保持原样 —— 别的弹窗（开箱 / 结算）没被顺带改色
+    const rewardView = readFileSync('assets/script/app/common/RewardItemView.ts', 'utf8');
+    assert.match(rewardView, /new Color\(24, 115, 30, 255\)/);
 });

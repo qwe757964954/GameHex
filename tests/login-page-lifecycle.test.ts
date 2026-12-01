@@ -21,6 +21,7 @@ test('LoginPage restores optional status binding, emits intents and fully render
             EditBox: { InputFlag: { SENSITIVE: 0, PASSWORD: 1 } } };
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name === './LoginEvents') return { LoginUiEvent };
+        if (name === './LoginTheme') return { LOGIN_THEME_COLORS: { statusText: {} } };
         if (name === './ServerSelectItem') return { serverStatusText: () => '流畅' };
         throw new Error(name);
     } });

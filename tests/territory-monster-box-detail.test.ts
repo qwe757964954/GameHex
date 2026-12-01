@@ -17,7 +17,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTerritoryMonsterBoxDetail, monsterBoxRewardText } from '../assets/script/app/territory/model/TerritoryMonsterBoxDetail';
+import { buildTerritoryMonsterBoxDetail, monsterBoxRewardAmounts, monsterBoxRewardText } from '../assets/script/app/territory/model/TerritoryMonsterBoxDetail';
 import { TERRITORY_MONSTER_BOX_SPEC } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 import type { TerritoryCampaignStage, TerritorySite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TERRITORY_SITE_TYPE } from '../assets/script/app/territory/model/TerritoryMapConfig';
@@ -232,6 +232,23 @@ test('奖励文案：有增量写 `当前+增量`，没增量只写当前值', (
     assert.equal(monsterBoxRewardText({ amount: 300, addAmount: -20 }), '300');
     assert.equal(monsterBoxRewardText({ amount: 300.9, addAmount: 99.9 }), '300+99');
     assert.equal(monsterBoxRewardText({ amount: Number.NaN, addAmount: Number.NaN }), '0');
+});
+
+test('奖励文案拆两段：`+N` 单独给出来（面板把它画成绿色）', () => {
+    assert.deepEqual(monsterBoxRewardAmounts({ amount: 200, addAmount: 100 }), { base: '200', add: '+100' });
+    // 没增量 ⇒ 增量段是**空串**（整段不画），不是 `+0`
+    assert.deepEqual(monsterBoxRewardAmounts({ amount: 150, addAmount: 0 }), { base: '150', add: '' });
+    assert.deepEqual(monsterBoxRewardAmounts({ amount: 300, addAmount: -20 }), { base: '300', add: '' });
+    // 两段拼起来必须与整串那条口径逐字相同，不许各算各的
+    for (const reward of [
+        { amount: 200, addAmount: 100 },
+        { amount: 150, addAmount: 0 },
+        { amount: 300.9, addAmount: 99.9 },
+        { amount: Number.NaN, addAmount: Number.NaN },
+    ]) {
+        const parts = monsterBoxRewardAmounts(reward);
+        assert.equal(`${parts.base}${parts.add}`, monsterBoxRewardText(reward));
+    }
 });
 
 // ------------------------------------------------------------------

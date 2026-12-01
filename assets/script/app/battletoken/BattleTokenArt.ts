@@ -47,7 +47,7 @@ const BT_ART_ROOT = 'image/battletoken';
  * ⚠️ `bg` 在磁盘上是 **`.jpg`**（FGUI 源 `zhuangbei_bg.png` 的扩展名骗人，文件头是 `ffd8ffe1`）
  * ⇒ 落成 `bt_bg.jpg`。`resources.load` 按不带扩展名的资源名找，调用方不受影响。
  */
-export const BT_ART_NAMES: Readonly<Record<string, string>> = {
+export const BT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 主背景 720×1280（老端注释未启用，备着）。 */
     bg: 'bt_bg',
     /** 内容页面板底 620×656（FGUI 显示 720×740，九宫 155,164,310,328）。 */
@@ -78,15 +78,15 @@ export const BT_ART_NAMES: Readonly<Record<string, string>> = {
     barBg: 'bt_bar_bg',
     /** 经验条·填充 40×24（九宫 20,11,2,3）。 */
     barFill: 'bt_bar_fill',
-};
+});
 
 /** 页头三件套：每个页签一套（FGUI `gearIcon` 三处 loader 各切一次图）。 */
-export const BT_PAGE_ART: Readonly<Record<string, { title: string; headbg: string; hero: string }>> = {
+export const BT_PAGE_ART: Readonly<Record<string, { title: string; headbg: string; hero: string }>> = Object.freeze({
     txz: { title: 'bt_txz_title', headbg: 'bt_txz_headbg', hero: 'bt_txz_hero' },
     qrdl: { title: 'bt_qrdl_title', headbg: 'bt_qrdl_headbg', hero: 'bt_qrdl_hero' },
     djjj: { title: 'bt_djjj_title', headbg: 'bt_djjj_headbg', hero: 'bt_djjj_hero' },
     ggl: { title: 'bt_ggl_title', headbg: 'bt_ggl_headbg', hero: 'bt_ggl_hero' },
-};
+});
 
 /** 页头三张图的 `part`。 */
 export type BTPageArtPart = 'title' | 'headbg' | 'hero';

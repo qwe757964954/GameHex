@@ -179,7 +179,6 @@ export class TerritoryController extends ControllerBase {
         EventMgr.instance.emit(TerritoryViewEvent.Command, { command });
     }
     dispose(): void {
-        if (this.isDisposed) return;
         this.releaseInputs();
         this.model.dispose();
         this.stopOutput?.();

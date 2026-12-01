@@ -6,7 +6,7 @@ import type { ICardMaterialIcon, ICardUpgradeMaterials } from './CardPresentatio
 import type { ZCUpgradeStatus } from './CardUpgradeCost';
 import type { ICardDetailArt } from './CardArtProvider';
 import type { ICardLineupCatalog } from './CardArtConfig';
-import type { ICardUpgradedArtBundle } from './CardUpgradedArt';
+import type { ICardUpgradedArtBundle } from './CardUpgradedLoader';
 import type { ICardUpgradedContent } from './CardUpgradedPresentation';
 import type { CardDetailPresentation } from './CardDetailPresenter';
 import { formatCritDamageGain } from './CardDetailCritDamage';

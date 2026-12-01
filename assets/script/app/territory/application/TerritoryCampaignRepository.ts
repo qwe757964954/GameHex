@@ -12,6 +12,7 @@ import {
     readTerritoryMonsterBoxGroups,
     type ITerritoryMonsterBoxGroup,
 } from '../../territory/model/TerritoryMonsterBoxConfig';
+import { readTerritoryItemBoxItemCounts } from '../model/TerritoryMonsterBoxSettle';
 
 /** 拉取领地/冒险页用到的全部已发布 PVP 表。 */
 export async function loadTerritoryCampaign(chapterId: number): Promise<{
@@ -41,8 +42,16 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
      * 全表建表（不按章过滤）—— 宝箱组的等级行可能指向本章之外的关卡 id。
      */
     monsterGroupByLevelId: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
+    /**
+     * 道具箱 `boxResId → 这一箱开出几件`（`itemBoxPro` 里该 `boxResId` 有几行）。
+     *
+     * 只服务巡逻宝箱胜利结算的读条分母：奖励池里给的是**道具箱**（`10010` 这种），
+     * 分母 / 实际值都要先折算成件数，否则「100 个箱子」和「100 枚金币」在同一个分母里等价。
+     * 缺这张表 ⇒ 每条按 1 件算（读条仍会画，只是分母偏小），**不阻断**整章加载。
+     */
+    itemBoxItemCounts: ReadonlyMap<number, number>;
 }> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes] = await Promise.all([
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros] = await Promise.all([
         RefUtil.instance.getRefAllAsync('levelInfo'),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
@@ -53,6 +62,8 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         RefUtil.instance.getRefAllAsync(GAME_CONFIG_TABLE),
         // 缺这张表只让巡逻宝箱绑不到关卡（按钮置灰），不阻断整章加载。
         RefUtil.instance.getRefAllAsync('monsterBox').catch(() => []),
+        // 同上：缺 `itemBoxPro` 只让读条分母按 1 件折算，不阻断整章加载。
+        RefUtil.instance.getRefAllAsync('itemBoxPro').catch(() => []),
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
@@ -61,6 +72,7 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         levelAutoStart: readTerritoryLevelAutoStart(gameConfig),
         patrolLevelIdByBattleId: patrolLevelIdMapOf(monsterBoxGroups),
         monsterBoxGroups,
+        itemBoxItemCounts: readTerritoryItemBoxItemCounts(itemBoxPros),
     };
 }
 

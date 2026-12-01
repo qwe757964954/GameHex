@@ -11,6 +11,7 @@ import * as TableNames from '../assets/script/core/config/TableNames';
 import { MatchingModel } from '../assets/script/app/matching/MatchingModel';
 import { componentControllerModule } from './helpers/controller-context';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
+import { computeSpawnSelectionWeight } from '../assets/script/app/zcds/model/ZCCombatDefaults';
 ﻿import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -52,7 +53,7 @@ test('后台准备失败保留原始错误并立即释放单局 scope', async ()
     let released = 0;
     const pending = deferred<IZCGamePreparedResources>();
     const session = new ZCBattleController(createControllerContext(), {
-        prepareDirect: scope => { scope.defer(() => released++); return pending.promise; },
+        prepare: scope => { scope.defer(() => released++); return pending.promise; },
         buildEntry: () => { throw new Error('not mounting'); }, resolvePveResult() {},
     }, { owner: new ResourceScope('matching') });
     const ready = session.ready;
@@ -187,9 +188,12 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
             return new Type();
         } };
         sessionAssets = {};
-        configs = {};
+        configs = { getTable: async () => [] };
         scope: ResourceScope | null = null;
-        host = { addComponent: () => ({ initialize: (entry: any) => { staged = entry; stagedSeed = entry.battleSeed; }, shutdown() {}, destroy() {} }) };
+        host = { addComponent: () => ({
+            initialize: (entry: any) => { staged = entry; stagedSeed = entry.battleSeed; },
+            dispose() {},
+        }) };
         log() {} error() {}
         navigate(route: string, params: unknown) { navigations.push({ route, params }); }
         releaseResourceScope() { this.scope?.dispose(); this.scope = null; }
@@ -428,7 +432,7 @@ test('匹配开始即加载，对局等待同一 Promise，界面退出后战斗
     assert.equal(fixture.loads.length, 1, '切到对局时不能重新加载');
     fixture.matching.onLeave(); assert.equal(fixture.destroyed, 1); assert.equal(fixture.released, 0);
     fixture.battle._adoptResourceScope(scope); fixture.battle.onEnter();
-    assert.equal(fixture.staged.resources, prepared);
+    assert.equal(fixture.staged.resources, await params.session.ready);
     assert.equal(fixture.staged.battleType, BattleStartModel.ZC_BATTLE_TYPE_CHAPTER);
     fixture.battle.onLeave(); assert.equal(fixture.released, 1);
 });
@@ -478,7 +482,7 @@ test('旧匹配回调不能启动新战局，重新匹配创建新预加载，�
     assert.equal(fixture.loads.length, 3);
     assert.equal(fixture.scopes[2].disposed, false);
     fixture.loads[2].resolve(prepared); await ready;
-    fixture.battle.onEnter(); assert.equal(fixture.staged.resources, prepared);
+    fixture.battle.onEnter(); assert.equal(fixture.staged.resources.hudPrefab, prepared.hudPrefab);
     fixture.battle.onLeave(); assert.equal(fixture.scopes[2].disposed, true);
 });
 
@@ -604,7 +608,7 @@ test('对局随机种子：服务端种子交给 ZCGame entry，直接本地入�
     online.loads[0].resolve(prepared); await ready;
     online.battle._adoptResourceScope(scope);
     online.battle.onEnter(params);
-    assert.equal(online.staged.resources, prepared);
+    assert.equal(online.staged.resources.hudPrefab, prepared.hudPrefab);
     assert.equal(online.stagedSeed, seed, '对局组件实例必须收到服务端种子');
 
     const offline = procedures();
@@ -683,6 +687,7 @@ test('后端指定地图按 id 和 version 精确加载，缺图或人数错误�
 function loaderFixture(assets: any, configs = { initialize: async () => {}, getTable: async (_name: string) => [] }) {
     let configured = 0, injected = 0;
     const dependencies: Record<string, unknown> = {
+        '../model/ZCCombatDefaults': { computeSpawnSelectionWeight },
         '../../card/CardArtConfig': {
             CARD_ART_TABLES: { rarity: 'cardRarity', cardClass: 'cardClass', camp: 'cardCamp' },
             parseCardArtConfig: () => ({ paths: new Map(), lineup: { rarities: new Map() } }),

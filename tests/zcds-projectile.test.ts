@@ -623,10 +623,16 @@ test('多发扇形：每颗弹道的 to-from 方向 = 它自己的速度方向�
     //  `to` 的长度保持不变（两颗一样，且等于原来那个瞄准距离）⇒ 视图的 `aimFlightSeconds`
     //  （弧线进度）与「打空续飞」口径都不受影响，只有**方向**被摊开。
     assert.ok(Math.abs(lengths[0] - lengths[1]) < 1e-9, '散开只改方向，不许改长度');
-    //  两发之间正好差一个张角。差 0 就是改前的 bug（四颗全朝同一方向）；
-    //  差 2 倍张角则是把 `spread` 从「首尾摊满」写成了「每发固定偏一半」。
-    const gap = Math.abs(angles[1] - angles[0]);
+    //  2026-11-30 用户口径（分裂弹护栏）：
+    //  > 「分裂子弹的个数每个等级按照设计表的执行，但是发射时，永远有一颗速度方向朝向敌人，
+    //  >  不会因为夹角彻底漏空目标。」
+    //  所以 2 颗（`bulletNum +1`）不再「首尾摊满 ±张角/2」——那样两颗都偏 45°，整轮漏空；
+    //  现在**最后一颗正对目标**，另一颗偏半个张角。
+    const flights = shots.map(shot => Math.atan2(shot.velocityY, shot.velocityX));
+    const aimed = flights.filter(flight => Math.abs(flight) < 1e-9);
+    assert.equal(aimed.length, 1, '必须（且只有）一颗正对目标：否则这一轮分裂彻底漏空');
+    const gap = Math.abs(flights[1] - flights[0]);
     const expected = fan * Math.PI / 180;
-    assert.ok(Math.abs(gap - expected) < 1e-9 || Math.abs(gap - (2 * Math.PI - expected)) < 1e-9,
-        `两发的方向差必须等于张角 ${fan}°（实际 ${gap * 180 / Math.PI}°）`);
+    assert.ok(Math.abs(gap - expected / 2) < 1e-9 || Math.abs(gap - (2 * Math.PI - expected / 2)) < 1e-9,
+        `两颗的方向差 = 半个张角 ${fan / 2}°（实际 ${gap * 180 / Math.PI}°）`);
 });

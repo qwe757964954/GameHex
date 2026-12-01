@@ -112,3 +112,39 @@ export function zcBeamStretchOf(
     const scaleX = Math.max(ZC_BEAM_MIN_LENGTH, length) / contentWidth;
     return { scaleX, offsetX: -spec.contentStart * canvasWidth * scaleX };
 }
+
+/**
+ * 「眼睛 → 敌人」那一截该有多长（屏上 px）：**到目标的距离，但不越过有效伤害距离**。
+ *
+ * 2026-11-30 用户口径（运动霸能量光束）：
+ * > 「尾端正好落在敌人身上，最长距离可以达到 90px，但不会穿透，只是该技能的有效伤害
+ * >  距离比较长」。
+ *
+ * ⇒ 长度取 `min(到目标的屏上距离, 判定半径在该方向上的屏上长度)`：
+ *  - 敌人在半径内（正常情况，`castFanSkill` 的 `currentTarget` 一定在攻击范围内）⇒
+ *    取前者，可见线条的末端**正好压在敌人身上**；
+ *  - 目标贴到半径边缘以外 ⇒ 截到后者，光束停在「打得到的最远处」，不会穿过去。
+ *
+ * 🔴 `radiusWorld` 是**世界坐标**半径，而屏上是分轴透视（横 2.5625、纵 2.142857），
+ * 所以「半径的屏上长度」跟朝向有关：正右 87.6px、正上 73.3px（L3 档）。
+ * 拿一个固定的圆半径当作像素长度，斜着看就会长出一截。
+ *
+ * @param radiusWorld 判定半径（世界坐标；`0` / 非法 ⇒ 返回 0，调用方退回「按目标距离」）
+ * @param aimDegrees 屏上朝向角（度）—— 必须是屏幕空间算出来的那个角，不是世界角
+ * @param scaleX 世界 → 屏 的横向比（`mapToViewX(1)`）
+ * @param scaleY 世界 → 屏 的纵向比（`mapToViewY(1)`）
+ */
+export function zcBeamAimLimitPx(
+    radiusWorld: number,
+    aimDegrees: number,
+    scaleX: number,
+    scaleY: number,
+): number {
+    if (!Number.isFinite(radiusWorld) || radiusWorld <= 0) return 0;
+    if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) return 0;
+    const radians = (Number.isFinite(aimDegrees) ? aimDegrees : 0) * Math.PI / 180;
+    //  单位向量沿朝向投到屏幕上有多长 —— 就是「1 世界 px 的半径」在该方向上的屏上长度。
+    const unit = Math.hypot(Math.cos(radians) * scaleX, Math.sin(radians) * scaleY);
+    const length = radiusWorld * unit;
+    return Number.isFinite(length) && length > 0 ? length : 0;
+}

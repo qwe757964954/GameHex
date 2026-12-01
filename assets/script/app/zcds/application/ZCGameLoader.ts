@@ -1,4 +1,4 @@
-import { ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS } from '../model/ZCGameResourcePlan';
+import { ZC_ARTIFACT_WATER_ART_ROOT, ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS, ZC_ICE_SLAM_ART_ROOT } from '../model/ZCGameResourcePlan';
 import { EffectAsset, JsonAsset, Material, Prefab, SpriteFrame } from 'cc';
 import type { AssetLoadOptions } from '../../../core/asset/AssetService';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
@@ -23,6 +23,7 @@ import { ensureZCRuntimeCompiled } from './ZCRuntimePrecompiler';
 import { buildZCVisualResourcePlan } from '../model/ZCVisualResourcePlan';
 import { ZC_EFFECT_PATHS } from '../model/ZCEffectCatalog';
 import { getZCNeutralResourceCatalog } from '../model/ZCNeutralResourceGroup';
+import { computeSpawnSelectionWeight } from '../model/ZCCombatDefaults';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from '../../card/CardArtConfig';
 
 import { ICON_TABLE } from '../../../core/config/TableNames';
@@ -52,16 +53,6 @@ const UNIT_OUTLINE_COPY_EFFECT_URL = 'shaders/unit-outline-copy';
  * 图名来自表，目录在这里拼 —— 与 `pvpCard.icon` / `unitPrefabPath` 同一口径（规则 137）。
 */
 const ARTIFACT_DIRECTORY = 'image/artifact';
-
-/**
- * 自选主城（cityMode=select）图在随机抽图中的权重倍数。
- *
- * fixed 图权重恒为 1；倍数越大，开局进入「自选出生点」阶段的概率越高。
- * 池里有 N 张 fixed + M 张 select 时，select 图命中概率 = K·M / (N + K·M)。
- * 当前池：11 fixed + 1 select，K=11 ⇒ select 图命中 = 11/(11+11) = 50%。
- * 后续增删 fixed 图时比例会漂移；想保持 50% 就把 K 改成 fixed 图数量。
-*/
-const ZC_SPAWN_SELECTION_WEIGHT = 11;
 
 type IZCShellPrefabs = Pick<IZCGamePreparedResources,
     'hudPrefab' | 'boardPrefab' | 'hexPrefab' | 'unitPrefab' | 'effectPrefab' | 'wallPrefab' |
@@ -149,12 +140,14 @@ export class ZCGameLoader {
             wallMaterial: terrain.wallMaterial,
             unitOutlineCopyEffect: terrain.unitOutlineCopyEffect,
             artifactIconFrame: icons.artifactIconFrame,
+            hqFrame: this.resolveHqFrame(terrain.buildingFrames),
             unknownResourceFrame: icons.unknownResourceFrame,
             goldCoinFrame: icons.goldCoinFrame,
             neutralResourceFrames: icons.neutralResourceFrames,
             hexGroundGlowFrames: sceneEffects.hexGroundGlowFrames,
             hexPulseFrames: sceneEffects.hexPulseFrames,
             artifactClaimBurstFrames: sceneEffects.artifactClaimBurstFrames,
+            artifactWaterFrames: sceneEffects.artifactWaterFrames,
             decorFrames: sceneEffects.decorFrames,
             unitVisualPrefabs: visualPrefabs.units,
             effectVisualPrefabs: visualPrefabs.effects,
@@ -212,15 +205,17 @@ export class ZCGameLoader {
     private async loadInitialSceneEffects(scope: ResourceScope | undefined, progressive: boolean) {
         if (progressive) return {
             hexGroundGlowFrames: [] as SpriteFrame[], hexPulseFrames: [] as SpriteFrame[],
-            artifactClaimBurstFrames: [] as SpriteFrame[], decorFrames: new Map<string, SpriteFrame>(),
+            artifactClaimBurstFrames: [] as SpriteFrame[], artifactWaterFrames: [] as SpriteFrame[],
+            decorFrames: new Map<string, SpriteFrame>(),
         };
-        const [hexGroundGlowFrames, hexPulseFrames, artifactClaimBurstFrames, decorFrames] = await Promise.all([
+        const [hexGroundGlowFrames, hexPulseFrames, artifactClaimBurstFrames, artifactWaterFrames, decorFrames] = await Promise.all([
             this.loadHexGroundGlowFrames(scope),
             this.loadHexPulseFrames(scope),
             this.loadArtifactClaimBurstFrames(scope),
+            this.loadArtifactWaterFrames(scope),
             this.loadDecorFrames(scope),
         ]);
-        return { hexGroundGlowFrames, hexPulseFrames, artifactClaimBurstFrames, decorFrames };
+        return { hexGroundGlowFrames, hexPulseFrames, artifactClaimBurstFrames, artifactWaterFrames, decorFrames };
     }
 
     private async loadCardArtConfig(scope?: ResourceScope): Promise<ICardArtConfig> {
@@ -300,6 +295,13 @@ export class ZCGameLoader {
                 jobs.push(
                     async () => ({ hexGroundGlowFrames: await this.loadSortedSpriteFrames(HEX_GROUND_GLOW_ART_ROOT, scope, BATTLE_DEFERRED_PRIORITY) }),
                     async () => ({ artifactClaimBurstFrames: await this.loadSortedSpriteFrames(ARTIFACT_CLAIM_BURST_ART_ROOT, scope, BATTLE_DEFERRED_PRIORITY) }),
+                    //  全屏水浪（神器 69001）：35 张、体积最大，排在辅助序列帧之后 —— 神器有冷却，
+                    //  真点下去时它早就到货了；万一没到，`ZCGameHUDView.playArtifactWater` 会静默跳过
+                    //  （只出伤害飘字，不出水浪），不会半播一截。
+                    async () => ({ artifactWaterFrames: await this.loadArtifactWaterFrames(scope, BATTLE_DEFERRED_PRIORITY) }),
+                );
+                jobs.push(
+                    async () => ({ iceSlamFrames: await this.loadIceSlamFrames(scope, BATTLE_DEFERRED_PRIORITY) }),
                 );
                 for (const name of decorNames) {
                     jobs.push(async () => {
@@ -368,12 +370,13 @@ export class ZCGameLoader {
             if (ZCDC_LOG_WARNINGS) console.error(`[ZCGameLoader] 地图目录里没有可随机的固定主城图：${this.mapDirectory}`);
             return false;
         }
+        const selectCount = candidates.filter((asset) => (asset.json as ZCMapLayout | null)?.cityMode === 'select').length;
+        const selectWeight = computeSpawnSelectionWeight(candidates.length - selectCount, selectCount);
         while (candidates.length) {
-            // 加权抽样：select 图按倍数放大权重，fixed 图权重 1。
-            // 上一张解析失败被 splice 后，剩余候选重算权重——失败的是哪类图不影响剩余加权。
+            // 加权抽样：select 图按动态倍数放大权重以保持自选与固定概率平衡，fixed 图权重 1。
             const weights = candidates.map((asset) =>
                 (asset.json as ZCMapLayout | null)?.cityMode === 'select'
-                    ? ZC_SPAWN_SELECTION_WEIGHT
+                    ? selectWeight
                     : 1);
             const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
             let cursor = this.random() * totalWeight;
@@ -429,6 +432,27 @@ export class ZCGameLoader {
     private async loadBuildingFrames(scope?: ResourceScope): Promise<ReadonlyMap<string, SpriteFrame>> {
         const frames = await this.resources.assets.loadDir(BUILDING_DIRECTORY, SpriteFrame, { scope, priority: BATTLE_ENTRY_PRIORITY });
         return new Map(frames.filter(frame => !!frame?.name).map(frame => [frame.name, frame]));
+    }
+
+    /**
+     * 主城外观帧：`pvpCard` 主城行的 `buildIcon` → 已按名字收好的 `buildingFrames`。
+     *
+     * 与 `loadArtifactIconFrame` 同一口径（表的列是真源，加载器负责落到资源），差别只在
+     * 这一帧**不走 `resources.load` 单张拉**：`image/buildings` 整个目录本来就为了兵营 /
+     * 金矿 / 废墟全量加载了，主城的图名落在同一张表里，再单拉一次只会多一份请求。
+     *
+     * 🔴 配置了却取不到时**必须出声，且不许挂在 `ZCDC_LOG_WARNINGS` 后面**：
+     * 「表里配了 buildIcon 但画面没变」这类反馈，现场唯一能自证的就是这一行 ——
+     * 挂在正式包默认关掉的开关后面，等于第三次拿到「症状、但没有证据」。
+     */
+    private resolveHqFrame(frames: ReadonlyMap<string, SpriteFrame>): SpriteFrame | null {
+        const iconName = getPvpRuntimeRules().hqBuildIcon;
+        if (!iconName) return null;
+        const frame = frames.get(iconName) ?? null;
+        if (!frame) {
+            console.warn(`[ZCGameLoader] pvpCard 主城行的 buildIcon「${iconName}」在 ${BUILDING_DIRECTORY} 里没有同名图片，主城回退 hq-base`);
+        }
+        return frame;
     }
 
     /** 自选主城阶段用问号遮蔽中立资源。*/
@@ -519,6 +543,26 @@ export class ZCGameLoader {
     /** 加载「神器充能」领取时的格心爆炸序列帧。*/
     private loadArtifactClaimBurstFrames(scope?: ResourceScope): Promise<SpriteFrame[]> {
         return this.loadSortedSpriteFrames(ARTIFACT_CLAIM_BURST_ART_ROOT, scope);
+    }
+
+    /**
+     * 加载神器 69001 点击使用的全屏水浪序列帧（35 张）。
+     *
+     * 🔴 目录是「扫全目录按名排序」⇒ 里面**只许放这一套 35 帧**，混进第 36 张就多播一帧。
+     */
+    private loadArtifactWaterFrames(scope?: ResourceScope, priority = BATTLE_ENTRY_PRIORITY): Promise<SpriteFrame[]> {
+        return this.loadSortedSpriteFrames(ZC_ARTIFACT_WATER_ART_ROOT, scope, priority);
+    }
+
+    /**
+     * 加载「冰山陨落」的 25 帧序列帧（2026-11-27 第 62 批）。
+     *
+     * 与全屏水浪同一套扫描口径：**目录里只许有这 25 张** `197_*.png`。
+     * 停在第几张由 `ZCIceSlamFx.ZC_ICE_SLAM_HOLD_INDEX` 定（下标 12 = `197_12`），
+     * 所以「多一张 / 少一张」不只是多播一帧，停顿点也会跟着错位。
+     */
+    private loadIceSlamFrames(scope?: ResourceScope, priority = BATTLE_ENTRY_PRIORITY): Promise<SpriteFrame[]> {
+        return this.loadSortedSpriteFrames(ZC_ICE_SLAM_ART_ROOT, scope, priority);
     }
 
     /** 仅加载本局地图声明的装饰，资源生命周期交给当前流程。*/

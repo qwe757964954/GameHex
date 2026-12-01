@@ -22,14 +22,22 @@ function fixture(fail = false, input: { owner?: ResourceScope; battle?: Promise<
     let loads = 0;
     let loadedParams: ZCGameEntryParams | undefined;
     const controller = new ZCBattleController(createControllerContext(), {
-        prepareDirect: (_scope, params) => { loads++; loadedParams = params; return pending; },
+        prepare: (_scope, params) => { loads++; loadedParams = params; return pending; },
         buildEntry: prepared => ({ resources: prepared } as IZCGameEntry),
         resolvePveResult: () => calls.push('result'),
     }, { owner: input.owner ?? new ResourceScope('source'), battle: input.battle, params: input.params });
     const runtimeOptions: IZCBattleRuntimeOptions<typeof runtime> = {
-        createRuntime: () => runtime,
-        createRuntimeController: instance => ({
-            start: () => instance.initialize(), dispose: () => { calls.push('controllerDispose'); },
+        createRuntime: () => ({
+            runtime,
+            start: () => runtime.initialize(),
+            dispose: () => {
+                try {
+                    calls.push('controllerDispose');
+                } finally {
+                    runtime.shutdown();
+                    runtime.destroy();
+                }
+            },
         }),
     };
     controller.scope.defer(() => calls.push('release'));
@@ -156,8 +164,16 @@ test('direct session starts with entry params and adoption reuses its preparatio
 test('partial assembly failure releases the view and session without starting a controller', async () => {
     const h = fixture(); h.resolve({}); await h.controller.ready;
     const failure = new Error('assembly failed');
-    assert.throws(() => h.controller.mount({ ...h.runtimeOptions,
-        createRuntimeController: () => { throw failure; },
+    assert.throws(() => h.controller.mount({
+        createRuntime: () => {
+            try {
+                throw failure;
+            } catch (error) {
+                h.runtime.shutdown();
+                h.runtime.destroy();
+                throw error;
+            }
+        },
     }), error => error === failure);
     assert.deepEqual(h.calls, ['shutdown', 'destroy', 'release']);
     h.controller.dispose();
@@ -167,10 +183,21 @@ test('partial assembly failure releases the view and session without starting a 
 test('controller disposal failure still destroys view and releases session resources', async () => {
     const h = fixture(); h.resolve({}); await h.controller.ready;
     const failure = new Error('controller cleanup failed');
-    h.controller.mount({ ...h.runtimeOptions, createRuntimeController: instance => ({
-        start: () => instance.initialize(),
-        dispose: () => { h.calls.push('controllerDispose'); throw failure; },
-    }) });
+    h.controller.mount({
+        createRuntime: () => ({
+            runtime: h.runtime,
+            start: () => h.runtime.initialize(),
+            dispose: () => {
+                try {
+                    h.calls.push('controllerDispose');
+                    throw failure;
+                } finally {
+                    h.runtime.shutdown();
+                    h.runtime.destroy();
+                }
+            },
+        }),
+    });
     assert.throws(() => h.controller.dispose(), error => error === failure);
     h.controller.dispose();
     assert.deepEqual(h.calls, ['initialize', 'controllerDispose', 'shutdown', 'destroy', 'release']);
@@ -179,9 +206,20 @@ test('controller disposal failure still destroys view and releases session resou
 test('initialization failure preserves its cause when controller cleanup also fails', async t => {
     const h = fixture(true); h.resolve({}); await h.controller.ready;
     const log = t.mock.method(console, 'error', () => {});
-    assert.throws(() => h.controller.mount({ ...h.runtimeOptions, createRuntimeController: instance => ({
-        start: () => instance.initialize(), dispose: () => { throw new Error('cleanup failed'); },
-    }) }), /mount failed/);
+    assert.throws(() => h.controller.mount({
+        createRuntime: () => ({
+            runtime: h.runtime,
+            start: () => h.runtime.initialize(),
+            dispose: () => {
+                try {
+                    throw new Error('cleanup failed');
+                } finally {
+                    h.runtime.shutdown();
+                    h.runtime.destroy();
+                }
+            },
+        }),
+    }), /mount failed/);
     assert.equal(log.mock.callCount(), 1);
     assert.deepEqual(h.calls, ['initialize', 'shutdown', 'destroy', 'release']);
 });

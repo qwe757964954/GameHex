@@ -21,9 +21,8 @@ export interface ZCEconomyContext extends Pick<IZCModelServices, 'rules' | 'bonu
     cardById: ZCCardResolver;
     cycleSeconds(hex: ZCHexState, card: ZCDeckCard): number;
     /**
-     * 金矿每次产金数量：服务端按席位下发的等级 → `mineLevelUp.digGoldNum`。
-     *
-     * 系统本身不读升级表；没下发等级 / 表缺该级时由 Model 回落卡表 `buildDigGoldNum`。
+     * 查询金矿每次产金数量（按服务端席位等级读取 mineLevelUp.digGoldNum）；
+     * 缺失等级或配置时回落卡表默认值。
      */
     mineIncomeAmount(owner: ZCOwner, card: ZCDeckCard): number;
     grantGold(owner: ZCOwner, amount: number, hexId: number): void;
@@ -67,8 +66,7 @@ export class ZCEconomySystem {
             this.advanceCycle(state, key, dt);
             while (state.spawnClocks[key] >= interval) {
                 state.spawnClocks[key] -= interval;
-                // 每次产金数量按**服务端下发的等级**换算（Model 里查 `mineLevelUp.digGoldNum`），
-                // 不是卡表基础值：升级后同一张卡在新一局要产更多。
+                // 优先按服务端下发的金矿等级计算产金数量，缺失时回落卡表基础值。
                 context.grantGold(mine.owner, context.mineIncomeAmount(mine.owner, card), mine.id);
             }
         }

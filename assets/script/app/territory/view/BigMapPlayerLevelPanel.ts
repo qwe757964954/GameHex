@@ -1,6 +1,6 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
 import {
-    _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform,
+    _decorator, Button, Label, Node, Sprite, SpriteFrame,
 } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { TerritoryUiEvent } from '../application/TerritoryEvents';
@@ -91,10 +91,6 @@ export class BigMapPlayerLevelPanel extends PopupBase {
 
     @property({ type: Button, group: '节点引用', tooltip: 'Panel/Close：关闭' })
     private closeButton: Button = null!;
-
-    /** 兼容字段（历史留存，不再参与手工尺寸适配与事件监听）。 */
-    panelTransform?: UITransform;
-    dimTransform?: UITransform;
 
     /** 上一次渲染的内容。 */
     private lastContent: IBigMapPlayerLevelContent | null = null;

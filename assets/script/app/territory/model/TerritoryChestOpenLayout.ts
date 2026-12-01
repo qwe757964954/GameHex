@@ -29,6 +29,80 @@ export function chestOpenGridScaleOf(contentHeight: number, availableHeight: num
     return Math.max(minScale, Math.min(1, availableHeight / contentHeight));
 }
 
+/** 行距下限。压到这里还不够就只能缩卡了 —— 再挤下去相邻两行的卡框会糊成一片。 */
+export const CHEST_OPEN_MIN_ROW_SPACING = 6;
+
+/** 一次排卡的结果：写回 Layout 的行距 + 卡片区缩放。 */
+export interface IChestOpenGridPlan {
+    /** 实际要用的行距（写回 `cc.Layout.spacingY`）。 */
+    readonly spacing: number;
+    /** 卡片区缩放；1 = 图标保持 prefab 原尺寸。 */
+    readonly scale: number;
+    /** 排完之后的真实内容高（行数 × 卡高 + 行距 × 间隔数），不再回读 Layout 容器。 */
+    readonly contentHeight: number;
+}
+
+/**
+ * 排卡方案：**先压行距、压不动才缩卡**。
+ *
+ * 判据来自 2026-11-30 的报障（9 个奖励 = 3 行，第 3 行压到宝箱上）：
+ * 设计稿只出了 2 行（401 高），3 行要 617 —— 直接缩卡会得到 0.91 倍的「小一号图标」，
+ * 而玩家要的是「icon 大小不变、间距紧一点」。
+ *
+ * 于是顺序是：
+ *   ① 内容自然高放得下 → 行距原样、缩放 1；
+ *   ② 只压行距就放得下 → 行距按可用高反算（下限 {@link CHEST_OPEN_MIN_ROW_SPACING}），缩放仍为 1；
+ *   ③ 行距压到底还放不下 → 行距取下限，剩余缺口交给缩放（下限 `minScale`）。
+ *
+ * 🔴 **内容高必须自己算**，不能读 `cardsRoot` 的 `UITransform.height`：
+ * `Layout` 的 CONTAINER 收高不保证在 `updateLayout()` 同步落盘，实测读到的还是 prefab 里
+ * 写死的 401 ⇒ `scale = 564/401 > 1` 被夹成 1 ⇒ 3 行原尺寸铺出来正好压住宝箱。
+ */
+export function chestOpenGridPlanOf(
+    rows: number,
+    cardHeight: number,
+    availableHeight: number,
+    maxSpacing: number,
+    minSpacing: number,
+    minScale: number,
+): IChestOpenGridPlan {
+    const spacingCeil = maxSpacing > 0 ? maxSpacing : 0;
+    const spacingFloor = Math.min(spacingCeil, minSpacing > 0 ? minSpacing : 0);
+    if (rows <= 0 || !(cardHeight > 0)) {
+        return { spacing: spacingCeil, scale: 1, contentHeight: 0 };
+    }
+    const gaps = rows - 1;
+    const cardsHeight = rows * cardHeight;
+    const natural = cardsHeight + gaps * spacingCeil;
+    const scaleFloor = minScale > 0 ? minScale : 1;
+    if (!(availableHeight > 0)) {
+        return { spacing: spacingCeil, scale: scaleFloor, contentHeight: natural };
+    }
+    if (natural <= availableHeight) {
+        return { spacing: spacingCeil, scale: 1, contentHeight: natural };
+    }
+    // 只有一行：行距不参与，只剩缩卡一条路。
+    if (gaps <= 0) {
+        return {
+            spacing: spacingCeil,
+            scale: chestOpenGridScaleOf(natural, availableHeight, scaleFloor),
+            contentHeight: natural,
+        };
+    }
+    const fitSpacing = (availableHeight - cardsHeight) / gaps;
+    if (fitSpacing >= spacingFloor) {
+        // 反算出来的行距取整数像素：亚像素行距会让每行的卡框落在半像素上，缩放动画时抖。
+        const spacing = Math.min(spacingCeil, Math.max(spacingFloor, Math.floor(fitSpacing)));
+        return { spacing, scale: 1, contentHeight: cardsHeight + gaps * spacing };
+    }
+    const contentHeight = cardsHeight + gaps * spacingFloor;
+    return {
+        spacing: spacingFloor,
+        scale: chestOpenGridScaleOf(contentHeight, availableHeight, scaleFloor),
+        contentHeight,
+    };
+}
+
 /**
  * 图标等比适配 prefab 的图标位：`scale = min(slotW/w, slotH/h, maxUpscale)`。
  *
@@ -147,6 +221,12 @@ export interface IChestOpenCardVisual {
     readonly opacity: number;
     /** 相对最终位置的竖直偏移（正 = 更低，用于「从下往上落位」）。 */
     readonly rise: number;
+    /** 本卡自己的入场进度 `0..1`（闪点轨迹按它算，`done` 之后恒 1）。 */
+    readonly progress: number;
+    /** 卡后柔光的亮度 `0..1`（落位那一瞬最亮，随后淡掉）。 */
+    readonly flash: number;
+    /** 柔光的扩散倍数（1 = prefab 给的原始尺寸）。 */
+    readonly flashScale: number;
     /** 是否已完成（= 可停更）。 */
     readonly done: boolean;
 }
@@ -155,14 +235,36 @@ export interface IChestOpenCardVisual {
 const CHEST_OPEN_CARD_FROM_SCALE = 0.72;
 const CHEST_OPEN_CARD_RISE = 16;
 
+/** 柔光：起手 0.86 倍 → 收尾 1.32 倍；亮度在前 62% 就淡完（再拖就是「卡上一坨白」）。 */
+const CHEST_OPEN_FLASH_FROM_SCALE = 0.86;
+const CHEST_OPEN_FLASH_TO_SCALE = 1.32;
+const CHEST_OPEN_FLASH_FADE = 0.62;
+
+/** 卡后柔光的亮度与扩散（`progress` = 本卡进度）。 */
+export function chestOpenCardFlashOf(progress: number): { readonly flash: number; readonly flashScale: number } {
+    const p = chestOpenClamp01(progress);
+    if (p >= 1) return { flash: 0, flashScale: CHEST_OPEN_FLASH_TO_SCALE };
+    return {
+        flash: 1 - chestOpenClamp01(p / CHEST_OPEN_FLASH_FADE),
+        flashScale: CHEST_OPEN_FLASH_FROM_SCALE + (CHEST_OPEN_FLASH_TO_SCALE - CHEST_OPEN_FLASH_FROM_SCALE) * p,
+    };
+}
+
 export function chestOpenCardVisualOf(elapsed: number, index: number): IChestOpenCardVisual {
     const progress = chestOpenCardProgressOf(elapsed, index);
+    const flash = chestOpenCardFlashOf(progress);
     // 两端直接返回常量：`easeOutBack` 在 t=0/1 会差 1e-16，落到节点上是亚像素抖动
     if (progress <= 0) {
-        return { scale: CHEST_OPEN_CARD_FROM_SCALE, opacity: 0, rise: CHEST_OPEN_CARD_RISE, done: false };
+        return {
+            scale: CHEST_OPEN_CARD_FROM_SCALE, opacity: 0, rise: CHEST_OPEN_CARD_RISE,
+            progress: 0, flash: flash.flash, flashScale: flash.flashScale, done: false,
+        };
     }
     if (progress >= 1) {
-        return { scale: 1, opacity: 255, rise: 0, done: true };
+        return {
+            scale: 1, opacity: 255, rise: 0,
+            progress: 1, flash: 0, flashScale: CHEST_OPEN_FLASH_TO_SCALE, done: true,
+        };
     }
     const eased = chestOpenEaseOutBack(progress);
     return {
@@ -170,7 +272,51 @@ export function chestOpenCardVisualOf(elapsed: number, index: number): IChestOpe
         // 不透明度比缩放**更快到位**（不然小卡先是最透的，看起来像没弹出来）。
         opacity: Math.round(255 * chestOpenClamp01(progress * 2.2)),
         rise: (1 - chestOpenEaseOutQuad(progress)) * CHEST_OPEN_CARD_RISE,
+        progress,
+        flash: flash.flash,
+        flashScale: flash.flashScale,
         done: false,
+    };
+}
+
+// ============================================================
+// 闪点（2026-11-30：对齐「获得奖励」弹窗的逐个展示动画）
+// ============================================================
+//
+// 参考实现是 `ShowRewardItem`：整格 0.2→1 弹入 + 柔光淡出 + 5 颗星点飞散。
+// 这里只取「柔光 + 四角闪点」两件事 —— 卡本身已经有回弹和上落位，再叠星点会打架。
+
+/** 飞散闪点的数量（柔光是另一层，由 {@link IChestOpenCardVisual.flash} 驱动）。 */
+export const CHEST_OPEN_SPARK_COUNT = 4;
+
+/** 飞散终点（相对卡框中心的四角外侧）。 */
+const CHEST_OPEN_SPARK_TRACKS: readonly (readonly [number, number])[] = [
+    [-74, 96],
+    [74, 96],
+    [-64, -104],
+    [64, -104],
+];
+
+/**
+ * 第 `index` 颗飞散闪点在 `progress` 时刻的样子（`x/y` 是卡节点本地坐标，`scale` 相对 prefab 尺寸）。
+ *
+ * 轨迹口径照 `ShowRewardItem` 的两段式：先在原地放大出现（前 22%），再边飞边缩到 0；
+ * 位置用 `easeOutQuad` 收敛，落点比线性更像「被弹出去」。
+ */
+export function chestOpenSparkOf(
+    progress: number,
+    index: number,
+): { readonly x: number; readonly y: number; readonly scale: number; readonly opacity: number } {
+    const track = CHEST_OPEN_SPARK_TRACKS[index] ?? CHEST_OPEN_SPARK_TRACKS[0];
+    const p = chestOpenClamp01(progress);
+    const fly = chestOpenClamp01((p - 0.04) / 0.72);
+    const appear = chestOpenClamp01(p / 0.22);
+    return {
+        x: track[0] * chestOpenEaseOutQuad(fly),
+        y: track[1] * chestOpenEaseOutQuad(fly),
+        // 先撑大再缩没：`appear` 负责出现，`(1 - 0.75·fly)` 负责飞散途中收细。
+        scale: Math.max(0, appear * (1 - 0.75 * fly)),
+        opacity: Math.round(255 * chestOpenClamp01(1 - fly)),
     };
 }
 

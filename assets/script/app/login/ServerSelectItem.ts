@@ -2,14 +2,15 @@ import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame 
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LoginUiEvent, type ILoginIntent } from './LoginEvents';
 import { ServerInfoData, ServerStatus } from './LoginProtocol';
+import { LOGIN_THEME_COLORS } from './LoginTheme';
 
 const { ccclass, property } = _decorator;
 
-const NORMAL_STATUS_COLOR = new Color(132, 220, 67, 255);
+const NORMAL_STATUS_COLOR = LOGIN_THEME_COLORS.serverNormal;
 const STATUS_COLORS: Record<number, Color> = {
-    [ServerStatus.Maintenance]: new Color(145, 145, 145, 255),
-    [ServerStatus.Full]: new Color(242, 90, 80, 255),
-    [ServerStatus.New]: new Color(248, 205, 78, 255),
+    [ServerStatus.Maintenance]: LOGIN_THEME_COLORS.serverMaintenance,
+    [ServerStatus.Full]: LOGIN_THEME_COLORS.serverFull,
+    [ServerStatus.New]: LOGIN_THEME_COLORS.serverNew,
 };
 
 /**

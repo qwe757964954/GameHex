@@ -1,4 +1,5 @@
-import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, UITransform, Vec3 } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, UITransform, Vec3 } from 'cc';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { RedDot } from '../common/RedDot';
 import type { ActivityBoxPhase } from './LayerActivityTable';
 
@@ -16,8 +17,8 @@ const BREATH_PERIOD = 2;
 const BREATH_SCALE_MAX = 1.1;
 const BREATH_SCALE_MIN = 0.9;
 
-const WHITE = new Color(255, 255, 255, 255);
-const LOCKED_TINT = new Color(190, 190, 190, 255);
+const WHITE = COMMON_THEME_COLORS.white;
+const LOCKED_TINT = COMMON_THEME_COLORS.lockedTint;
 
 /**
  * 周活跃进度条上的**一个宝箱**（72×92，运行时由 `LayerActivityPage` 从模板 clone 出来）。

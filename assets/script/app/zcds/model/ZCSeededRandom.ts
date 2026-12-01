@@ -1,11 +1,10 @@
 /**
- * 服务端种子 → 确定性随机源。
- * xmur3 打散种子、sfc32 出数，全程 32 位整数，Node 和引擎逐位一致；不依赖 cc。
+ * 基于服务端种子的确定性随机源（xmur3 混洗与 sfc32 输出），无 Cocos 依赖。
 */
 
 const UINT32_RANGE = 4294967296;
 
-/** 十进制字符串 → 4 个 32 位种子（xmur3）。*/
+/** 将十进制种子字符串散列为 4 个 32 位初始状态（xmur3）。*/
 function seedWords(text: string): readonly [number, number, number, number] {
     let h = 1779033703 ^ text.length;
     for (let i = 0; i < text.length; i += 1) {
@@ -22,8 +21,7 @@ function seedWords(text: string): readonly [number, number, number, number] {
 }
 
 /**
- * 种子 → () => number（[0,1)），sfc32。
- * 空 / 缺省种子直接回 Math.random，离线对局和编辑器预览不受影响。
+ * 由种子生成返回 [0, 1) 的随机函数；空或缺省种子回落 Math.random。
 */
 export function createSeededRandom(seed: string | null | undefined): () => number {
     const text = typeof seed === 'string' ? seed.trim() : '';

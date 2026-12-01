@@ -1,10 +1,11 @@
-import { _decorator, Button, Color, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 
 const { ccclass, property } = _decorator;
 
-const LABEL_COLOR_ON = new Color(48, 38, 24, 255);
-const LABEL_COLOR_OFF = new Color(255, 255, 255, 255);
-const BACKGROUND_COLOR = new Color(255, 255, 255, 255);
+const LABEL_COLOR_ON = COMMON_THEME_COLORS.tabLabelOn;
+const LABEL_COLOR_OFF = COMMON_THEME_COLORS.tabLabelOff;
+const BACKGROUND_COLOR = COMMON_THEME_COLORS.white;
 
 /**
  * 礼包面板底部的大页签按钮。

@@ -1,44 +1,24 @@
 /**
- * 文明之火（`fire_zone`）的 facade。
- *
- * 2026-11-23 第 43 批：科学家 68035 的原「射线集束」103503 改成「文明之火」——
- * 不再是一条跟着本体转的矩形光束，而是在**目标点**周围随机撒 3 个火焰区域。
- *
- * 美术**直接复用灼热地带那张图**（`火焰树妖_灼热地带技能`），需求原话
- * 「特效使用灼热地带的特效，改成蓝色的」。原图主色是紫品红（≈ rgb(180,60,228)），
- * 乘法染色压掉红通道就能推到蓝紫，所以蓝色走目录里的 `tint`，不另做美术。
- *
- * 🔴 与 `ZCRayBeamFx` 的关系：那一条是「身前矩形光束」，这条是「撒在地上的区域」，
- * 两条车道互不影响 —— 射线集束的旧效果已经整条搬给机甲菇 68015 了。
+ * 文明之火区域技能表现导出入口。
+ * 技能会在目标周围撒落多个持续燃烧区域，复用火焰树妖灼热地带素材并通过目录事件级染蓝调色区分阵营与技能表现。
  */
 
 import {
     ZC_EFFECT_BEHAVIOR_KEYS,
-    ZC_EFFECT_PATHS,
     ZC_FIRE_ZONE_TINT,
     zcEffectPathsForBehavior,
 } from './ZCEffectCatalog';
 
 /** 在目标点周围撒若干块持续燃烧的区域。*/
-export const ZC_FIRE_ZONE_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.fireZone;
-
-/** 火焰区域的表现：灼热地带那张十簇火苗的散图。*/
-export const ZC_FIRE_ZONE_PREFAB_PATH = ZC_EFFECT_PATHS.hotZone;
+const ZC_FIRE_ZONE_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.fireZone;
 
 /**
- * 文明之火的蓝色（`[r, g, b]`，乘算叠色）。
- *
- * 定义在 `ZCEffectCatalog`（目录是**被**本文件引用的那一层，放这边再往目录转发会成环），
- * 这里转发一次，给习惯「按 façade 取值」的调用点用；两处是同一个数组。
- *
- * 原图主色是紫品红（最亮处 ≈ rgb(228,108,252)），乘 `[70,190,255]` 后
- * `228×70/255 ≈ 63`、`108×190/255 ≈ 80`、`252×255/255 = 252` ⇒ 亮蓝 rgb(63,80,252)。
- * 🔴 必须走**事件级 tint**：灼热地带那张图同时被火焰树妖 68003 的 30811 用着，
- * 那边要保持紫品红；乘法只能压通道、不能提亮，想要更亮的蓝得改美术。
+ * 文明之火蓝色乘法叠色参数（定义在 ZCEffectCatalog 并在本文件转发，避免目录反向依赖外观层）。
+ * 仅作用于事件级染色，以免影响同素材的普通紫色灼热地带。
  */
 export { ZC_FIRE_ZONE_TINT };
 
-/** 行为键 → 这条车道需要的 prefab 路径；不是这条车道返回空数组。*/
+/** 根据行为键返回火焰区域车道所需特效路径，不匹配时返回空数组。 */
 export function zcFireZoneEffectPaths(behaviorKey: string | null | undefined): readonly string[] {
     return behaviorKey === ZC_FIRE_ZONE_BEHAVIOR_KEY ? zcEffectPathsForBehavior(behaviorKey) : [];
 }

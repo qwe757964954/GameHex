@@ -1,4 +1,4 @@
-import { easing } from 'cc';
+import { cubicOut } from '../../../core/math/Easing';
 import { TERRITORY_SILVER_RES_ID, TERRITORY_STAMINA_RES_ID } from './TerritoryIdleReward';
 import { clamp01 } from '../../../core/math/Scalar';
 
@@ -8,10 +8,10 @@ import { clamp01 } from '../../../core/math/Scalar';
  * 银币和体力直接进钱包，只走图标加数字飘字；其余奖励进入领地库存，需弹窗提示。
  * 一批奖励同时包含两类时逐条分流。资源 id 来自 TerritoryIdleReward 中的常量。
  */
-export const TERRITORY_WALLET_RES_IDS: readonly number[] = [
+export const TERRITORY_WALLET_RES_IDS: readonly number[] = Object.freeze([
     TERRITORY_SILVER_RES_ID,
     TERRITORY_STAMINA_RES_ID,
-];
+]);
 
 /** 转出真源：飘字要按 id 选图标（银币 / 体力各一张图），别在调用方再抄一份 7 / 9。 */
 export { TERRITORY_SILVER_RES_ID, TERRITORY_STAMINA_RES_ID };
@@ -47,10 +47,10 @@ export function isTerritoryWalletResId(resId: unknown): boolean {
  * 这里是**表现层的落点映射**，不参与发奖（发奖口径是 {@link isTerritoryWalletResId}）；
  * 两者都源自同一对常量，所以改表只改 `TerritoryIdleReward` 一处。
  */
-export const TERRITORY_WALLET_RES_KEY: Readonly<Record<number, string>> = {
+export const TERRITORY_WALLET_RES_KEY: Readonly<Record<number, string>> = Object.freeze({
     [TERRITORY_SILVER_RES_ID]: 'gold',
     [TERRITORY_STAMINA_RES_ID]: 'end',
-};
+});
 
 /** `resId` 对应的资源栏 key；不是银币 / 体力（或脏值）⇒ `null`。 */
 export function territoryWalletResKeyOf(resId: unknown): string | null {
@@ -175,7 +175,7 @@ export interface ITerritoryGainFx {
 }
 
 function easeOutCubicClamped(t: number): number {
-    return easing.cubicOut(clamp01(t));
+    return cubicOut(clamp01(t));
 }
 
 /**
@@ -511,7 +511,7 @@ export function territoryBurstParticle(
     // · 自转：`rotation` 随 local 匀速累加、**不取模**。取模会在 360° 回绕的那一帧
     // 被引擎当成"反向转回去"，观感是转一下卡一下。
     const growProgress = Math.min(1, local / TERRITORY_GAIN_BURST_GROW_SECONDS);
-    const growEased = easing.cubicOut(growProgress);
+    const growEased = cubicOut(growProgress);
     const grow = TERRITORY_GAIN_BURST_GROW_START_SCALE
         + (1 - TERRITORY_GAIN_BURST_GROW_START_SCALE) * growEased;
     return {

@@ -13,6 +13,7 @@ import {
     mapToViewX,
     mapToViewY,
 } from './ZCGameViewUtil';
+import { ZC_FLOAT_TEXT_COLOR_BY_KIND, ZC_FLOAT_TEXT_COLORS } from './ZCTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -45,8 +46,12 @@ export class ZCFloatTextView extends Component {
     /**
      * 伤害类飘字的颜色口径（2026-11-20 用户）：
      * · 我方打出的伤害 / 暴击 / 克制增伤 —— 全白，靠字号与「暴击」前缀区分，不再分色；
+     * · **神器（`kind === 'artifact'`）—— 蓝字 `#4495df` + 暴击字号**（2026-11-27 用户：
+     *   「造成的伤害显示蓝色的字，字体大小和暴击一致」）。这是上面那条"全白"的唯一例外，
+     *   所以它是**独立一档 kind**（`ZCCombatFloatTextKind.Artifact`），不并进 `damage` ——
+     *   并进去会把玩家普攻一起染蓝。
      * · **本机席位**被扣血 —— 红字 + 负号（`takenFromPlayer`，见 `PLAYER_LOSS_COLOR`）。
-     *   攻方是另一个玩家还是 NPC **都一样**：我方被打只有这一种样式；
+     *   攻方是另一个玩家还是 NPC **都一样**：我方被打只有这一种样式（连神器蓝字也压成红）；
      * · 两个非玩家互打 —— 模型侧直接不出飘字，这里没有对应分支。
      *
      * 抵抗（灰）与秒杀（橙）保持原样：需求只点了「伤害 / 暴击 / 克制」三档，
@@ -57,29 +62,18 @@ export class ZCFloatTextView extends Component {
      * 而且**字号也是默认号**（`takenFromPlayer` 压平 kind 的放大，2026-11-23 用户）。
      * 所以取色只看 kind / `takenFromPlayer`，前缀与字号另看 `dealtByPlayer`，两者不能互相替代。
      */
-    private static readonly NORMAL_DAMAGE_COLOR = new Color(255, 255, 255, 255);
-    private static readonly CRITICAL_COLOR = ZCFloatTextView.NORMAL_DAMAGE_COLOR;
-    private static readonly RESTRAINT_COLOR = ZCFloatTextView.NORMAL_DAMAGE_COLOR;
-    /** 本机席位被扣血：红字 + 负号（攻方是玩家或 NPC 都一样）。 */
-    private static readonly PLAYER_LOSS_COLOR = new Color(255, 72, 62, 255);
-    private static readonly HEAL_COLOR = new Color(91, 255, 49, 255);
-    private static readonly RESISTED_COLOR = new Color(150, 150, 150, 255);
-    private static readonly EXECUTE_COLOR = new Color(255, 105, 72, 255);
-    private static readonly MISS_COLOR = new Color(120, 205, 255, 255);
-    private static readonly GOLD_COLOR = new Color(255, 198, 45, 255);
+    /**
+     * 神器（69001 希瓦的守护）那一下：`#4495df`（2026-11-27 用户点名色值）。
+     *
+     * 只给 `kind === 'artifact'` 用 —— 玩家普攻 / 暴击 / 克制仍是白字，别顺手把伤害统一染色。
+     */
+    private static readonly ARTIFACT_COLOR = ZC_FLOAT_TEXT_COLORS.artifact;
 
     /** 按 kind 取色：穷举表，缺 key 会编译失败（新增 kind 必须补色）。*/
-    private static readonly FLOAT_TEXT_COLOR_BY_KIND: Readonly<Record<ZCFloatTextKind, Color>> = {
-        damage: ZCFloatTextView.NORMAL_DAMAGE_COLOR,
-        critical: ZCFloatTextView.CRITICAL_COLOR,
-        heal: ZCFloatTextView.HEAL_COLOR,
-        restraint: ZCFloatTextView.RESTRAINT_COLOR,
-        resisted: ZCFloatTextView.RESISTED_COLOR,
-        execute: ZCFloatTextView.EXECUTE_COLOR,
-        miss: ZCFloatTextView.MISS_COLOR,
-        gold: ZCFloatTextView.GOLD_COLOR,
-        goldincome: ZCFloatTextView.GOLD_COLOR,
-    };
+    private static readonly FLOAT_TEXT_COLOR_BY_KIND: Readonly<Record<ZCFloatTextKind, Color>> = Object.freeze({
+        ...ZC_FLOAT_TEXT_COLOR_BY_KIND,
+        artifact: ZCFloatTextView.ARTIFACT_COLOR,
+    });
 
     /** 连续伤害按中、左、右交替排布；五条轨道正好收在 98px 兵种画布宽度内。*/
     private static readonly DAMAGE_LANES = [0, -1, 1, -2, 2] as const;
@@ -265,7 +259,7 @@ export class ZCFloatTextView extends Component {
         // 放大数字会让人误读成「我方打出暴击」，与「暴击」前缀是同一个战果语义，
         // 所以字号和前缀一起只挂在 `dealtByPlayer` 那一侧（见 battleText 的 mark）。
         const fontSize = text.takenFromPlayer ? ZCFloatTextView.DEFAULT_FONT_SIZE
-            : text.kind === 'critical' ? ZCFloatTextView.CRITICAL_FONT_SIZE
+            : text.kind === 'critical' || text.kind === 'artifact' ? ZCFloatTextView.CRITICAL_FONT_SIZE
                 : text.kind === 'execute' ? ZCFloatTextView.EXECUTE_FONT_SIZE
                     : ZCFloatTextView.DEFAULT_FONT_SIZE;
         this.textLabel.fontSize = fontSize;
@@ -422,7 +416,7 @@ export class ZCFloatTextView extends Component {
         // 「玩家卡牌被别的玩家扣血」优先于 kind：暴击 / 克制在这一档同样是红字，
         // 而且字号也一样（2026-11-23 起 takenFromPlayer 会把 kind 的字号一起压平）。
         const base = text.takenFromPlayer
-            ? ZCFloatTextView.PLAYER_LOSS_COLOR
+            ? ZC_FLOAT_TEXT_COLORS.playerLoss
             : ZCFloatTextView.FLOAT_TEXT_COLOR_BY_KIND[text.kind];
         // 金币有自己的淡出曲线，其余走 floatTextFade。
         const fade = fadeOverride === null ? floatTextFade(progress, this.entranceProgress) : fadeOverride;

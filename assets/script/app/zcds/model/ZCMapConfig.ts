@@ -93,10 +93,7 @@ export interface ZCMapHomeCandidates {
 }
 
 /**
- * 中立资源点位：开局据此抽签生成中立资源的固定格。
- *
- * 2026-10-26 起只写组号：能出哪些资源、各占多少权重全在 `neutralResourceGroup` 表里，
- * 地图不再自带资源池（旧的 `pool` 字段已退役，存量地图由地图编辑器另存迁移）。
+ * 中立资源点位定义：通过 groupId 索引 neutralResourceGroup 配置表按权重抽取开局资源。
 */
 export interface ZCMapResourcePoint {
     row: number;
@@ -120,7 +117,7 @@ export interface ZCMapResolvedResource {
     itemId: number;
 }
 
-/** 可调间距参数（六边形最短路径，单位＝格）。*/
+/** 六边形最短路径可调间距参数（单位为格）。*/
 export interface ZCMapSpacing {
     /** R4：后确定方的主城与其他主城的最小格距；缺省 2。*/
     homeMinDistance?: number;
@@ -198,7 +195,7 @@ export interface ZCMapLayout {
     homes?: ZCMapHome[];
     /** v3：各分区的前 / 中 / 后区域；未圈画时省略。*/
     regions?: ZCMapRegion[];
-    /** 旧版自选主城候选格；仅在地图没有前 / 中 / 后区域时用作兼容范围。*/
+    /** 备用自选主城候选格；仅在地图缺少前中后区域配置时使用。*/
     homeCandidates?: ZCMapHomeCandidates[];
     /** v3：中立格资源点位；无点位时省略。*/
     resourcePoints?: ZCMapResourcePoint[];
@@ -262,8 +259,12 @@ export const ZC_MAP_ZOOM_MAX_DEFAULT = 1.2;
  * 下界 `0.3`：再小就连整盘都糊成一片（且小于多数地图的全景倍率，没有意义）；
  * 上界 `1.5`：地块贴图按 1 倍出图，放到 1.5 已经能看出像素块。
 */
-export const ZC_MAP_ZOOM_HARD_MIN = 0.3;
-export const ZC_MAP_ZOOM_HARD_MAX = 1.5;
+const ZC_MAP_ZOOM_HARD_MIN = 0.3;
+const ZC_MAP_ZOOM_HARD_MAX = 1.5;
+const ZC_MAP_MIN_SIZE = 4;
+const ZC_MAP_MAX_ROWS = 60;
+const ZC_MAP_MAX_COLUMNS_V2 = 30;
+const ZC_MAP_MAX_COLUMNS_V3 = 60;
 
 /** 一局地图的镜头倍率范围（已补默认值、已过校验）。*/
 export interface IZCMapZoom {
@@ -297,14 +298,14 @@ export function resolveZCMapZoom(
     return { min, max };
 }
 
-export const ZC_DEPTH_ORDER: readonly ZCDepth[] = ['front', 'mid', 'back'];
+export const ZC_DEPTH_ORDER: readonly ZCDepth[] = Object.freeze(['front', 'mid', 'back']);
 /** 纵深 → 默认打法倾向（前区速攻、中区控场、后区发育）。*/
-export const ZC_DEPTH_TENDENCY: Readonly<Record<ZCDepth, ZCTendency>> = {
+export const ZC_DEPTH_TENDENCY: Readonly<Record<ZCDepth, ZCTendency>> = Object.freeze({
     front: 'rush', mid: 'control', back: 'develop',
-};
-export const ZC_TENDENCY_TEXT: Readonly<Record<ZCTendency, string>> = {
+});
+export const ZC_TENDENCY_TEXT: Readonly<Record<ZCTendency, string>> = Object.freeze({
     rush: '速攻', control: '控场', develop: '发育',
-};
+});
 
 // 棋盘状态只由本局载入的地图 JSON 设置。
 export let ZC_MAP_COLUMNS = 0;
@@ -312,21 +313,21 @@ export let ZC_MAP_ROWS = 0;
 export let ZC_INITIAL_TERRITORY = 0;
 export let ZC_MAP_ID = '';
 /** 每格的分区归属；0 = 不属于任何分区。*/
-export let ZC_MAP_SECTIONS: readonly ZCSection[] = [];
+export let ZC_MAP_SECTIONS: readonly ZCSection[] = Object.freeze([]);
 /** 固定主城模式下各方主城格 id（下标 0 = 1 区）；自选主城模式为空数组。*/
-export let ZC_MAP_HOMES: readonly number[] = [];
+export let ZC_MAP_HOMES: readonly number[] = Object.freeze([]);
 /** 各方前 / 中 / 后区域；未圈画时为空数组。*/
-export let ZC_MAP_REGIONS: readonly ZCMapRegion[] = [];
-export let ZC_MAP_HOME_CANDIDATES: readonly ZCMapHomeCandidates[] = [];
+export let ZC_MAP_REGIONS: readonly ZCMapRegion[] = Object.freeze([]);
+export let ZC_MAP_HOME_CANDIDATES: readonly ZCMapHomeCandidates[] = Object.freeze([]);
 /** 资源点位；无点位时为空数组。*/
-export let ZC_MAP_RESOURCE_POINTS: readonly ZCMapResourcePoint[] = [];
+export let ZC_MAP_RESOURCE_POINTS: readonly ZCMapResourcePoint[] = Object.freeze([]);
 /** 可调间距参数（已补默认值）。*/
-export let ZC_MAP_SPACING: Readonly<Required<ZCMapSpacing>> = {
+export let ZC_MAP_SPACING: Readonly<Required<ZCMapSpacing>> = Object.freeze({
     homeMinDistance: ZC_DEFAULT_HOME_MIN_DISTANCE,
     resourceMinDistance: ZC_DEFAULT_RESOURCE_MIN_DISTANCE,
-};
+});
 /** 美术配置；未配置时为空对象。*/
-export let ZC_MAP_ART: Readonly<ZCMapArt> = {};
+export let ZC_MAP_ART: Readonly<ZCMapArt> = Object.freeze({});
 
 let mapOwners: readonly ZCFaction[] = [];
 
@@ -414,7 +415,7 @@ function createHexConfig(rows: number, columns: number, playable: readonly boole
     return configs;
 }
 
-export let ZC_HEX_CONFIG: readonly ZCHexConfig[] = [];
+export let ZC_HEX_CONFIG: readonly ZCHexConfig[] = Object.freeze([]);
 export let ZC_PLAYER_HOME_ID = -1;
 export let ZC_ENEMY_HOME_ID = -1;
 /** 本局地图声明的对局人数（分区数）；缺省 2。*/
@@ -434,12 +435,12 @@ export function parseZCMap(layout: ZCMapLayout): ZCMatchMap {
     if (!Number.isInteger(version) || version < 1 || version > 3) throw new Error('地图版本只支持 1、2 或 3');
     // v1/v2 的镜像语义是「存一半」，要求偶数行；v3 起允许奇数行，中线行镜像到自身。
     const requireEvenRows = version <= 2;
-    const maxColumns = version >= 3 ? 60 : 30;
-    if (!Number.isInteger(rows) || rows < 4 || rows > 60 || (requireEvenRows && rows % 2)
-        || !Number.isInteger(columns) || columns < 4 || columns > maxColumns) {
+    const maxColumns = version >= 3 ? ZC_MAP_MAX_COLUMNS_V3 : ZC_MAP_MAX_COLUMNS_V2;
+    if (!Number.isInteger(rows) || rows < ZC_MAP_MIN_SIZE || rows > ZC_MAP_MAX_ROWS || (requireEvenRows && rows % 2)
+        || !Number.isInteger(columns) || columns < ZC_MAP_MIN_SIZE || columns > maxColumns) {
         throw new Error(version >= 3
-            ? '地图尺寸必须为 4~60 列、4~60 行'
-            : '地图尺寸必须为 4~30 列、4~60 偶数行');
+            ? `地图尺寸必须为 ${ZC_MAP_MIN_SIZE}~${ZC_MAP_MAX_COLUMNS_V3} 列、${ZC_MAP_MIN_SIZE}~${ZC_MAP_MAX_ROWS} 行`
+            : `地图尺寸必须为 ${ZC_MAP_MIN_SIZE}~${ZC_MAP_MAX_COLUMNS_V2} 列、${ZC_MAP_MIN_SIZE}~${ZC_MAP_MAX_ROWS} 偶数行`);
     }
     const playerCount = layout.playerCount ?? 2;
     if (playerCount !== 2 && playerCount !== 3 && playerCount !== 4) {

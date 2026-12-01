@@ -9,14 +9,16 @@ import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
 import { toCount, toIdString } from '../net/RequestGuard';
 
 /** 三个页签。数值等于 FGUI `页签` controller 的 index。 */
-export enum FriendTab {
-    List = 0,
-    Add = 1,
-    Black = 2,
-}
+export const FriendTab = {
+    List: 0,
+    Add: 1,
+    Black: 2,
+} as const;
+
+export type FriendTab = (typeof FriendTab)[keyof typeof FriendTab];
 
 /** 页签的稳定 key —— 文案查 `FriendTexts.FRIEND_TAB_LABELS`，不要在这里写中文。 */
-export const FRIEND_TAB_KEYS: readonly string[] = ['list', 'add', 'black'];
+export const FRIEND_TAB_KEYS: readonly string[] = Object.freeze(['list', 'add', 'black']);
 
 /** 页签数（prefab 里必须正好这么多页签按钮，单测比对）。 */
 export const FRIEND_TAB_COUNT = FRIEND_TAB_KEYS.length;
@@ -367,7 +369,7 @@ export interface IFriendConfig {
     readonly suggestPerPage: number;
 }
 
-export const FRIEND_CONFIG_KEYS: Readonly<Record<keyof IFriendConfig, string>> = {
+export const FRIEND_CONFIG_KEYS: Readonly<Record<keyof IFriendConfig, string>> = Object.freeze({
     maxFriends: 'friendMaxCount',
     maxBlacks: 'friendBlackMaxCount',
     maxApplies: 'friendApplyMaxCount',
@@ -375,10 +377,10 @@ export const FRIEND_CONFIG_KEYS: Readonly<Record<keyof IFriendConfig, string>> =
     takeEndTimes: 'friendTakeEndTimes',
     endPerTime: 'friendAddEndPerTime',
     suggestPerPage: 'friendSuggestPerPage',
-};
+});
 
 /** 读不到表时的兜底：全 0（老端每处都是 `… .value || 0`，这里保持同口径）。 */
-export const FRIEND_CONFIG_DEFAULTS: IFriendConfig = {
+export const FRIEND_CONFIG_DEFAULTS: IFriendConfig = Object.freeze({
     maxFriends: 0,
     maxBlacks: 0,
     maxApplies: 0,
@@ -386,7 +388,7 @@ export const FRIEND_CONFIG_DEFAULTS: IFriendConfig = {
     takeEndTimes: 0,
     endPerTime: 0,
     suggestPerPage: 0,
-};
+});
 
 /** `gameConfig` 行（`[{key, value}]`）→ 配置。缺项取 `FRIEND_CONFIG_DEFAULTS`。 */
 export function parseFriendConfig(rows: readonly unknown[]): IFriendConfig {

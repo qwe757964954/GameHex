@@ -63,14 +63,14 @@ export interface IBigMapCitySchedule {
 }
 
 /** 兜底日程（与 `bigmapSchedule` 表首版同值）：测试夹具用，运行时以配置为准。 */
-export const DEFAULT_BIGMAP_CITY_SCHEDULE: IBigMapCitySchedule = {
+export const DEFAULT_BIGMAP_CITY_SCHEDULE: IBigMapCitySchedule = Object.freeze({
     utcOffsetSeconds: 8 * 3600,
     openAt: 9 * 3600,
     lockAt: 21 * 3600,
     settleAt: 21 * 3600 + 10 * 60,
     snapshotAt: 21 * 3600 + 30 * 60,
     crossDayStopMinutes: 60,
-};
+});
 
 /** 阶段中文名（界面直接用；放这里是为了「改文案不用翻 view」）。 */
 const BIGMAP_CITY_PHASE_LABEL: Readonly<Record<BigMapCityPhase, string>> = {

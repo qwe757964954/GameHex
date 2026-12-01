@@ -9,6 +9,7 @@ import type {
     ZCHexActivation,
     ZCHexState,
     ZCHitFx,
+    ZCMonsterDeath,
     ZCNeutralReward,
     ZCSkillAnnounce,
     ZCSnapshot,
@@ -55,4 +56,6 @@ export interface ZCBattlePresentationEvents {
     readonly buildingShakes: readonly DeepReadonly<ZCBuildingShake>[];
     /** 建筑刚被打掉：地块已变废墟，快照里看不出“刚拆”，渲染层靠这条播白烟。*/
     readonly buildingDestructions: readonly DeepReadonly<ZCBuildingDestruction>[];
+    /** 中立资源野怪刚被打下：野怪骨骼当场消失，渲染层靠这条在原地补一团死亡特效。*/
+    readonly monsterDeaths: readonly DeepReadonly<ZCMonsterDeath>[];
 }

@@ -36,7 +36,10 @@ test('map editor preset matches the published chapter and the runtime fallback b
     const preset = JSON.parse(readFileSync(new URL('../tools/map-editor/presets/territory/chapter_01.json', import.meta.url), 'utf8'));
     assert.deepEqual(preset, sample);
     assert.equal(sample.background, '');
-    assert.equal(existsSync(assetUrl('image/gameui/bg_03.png')), true);
+    // 回落真源是 `DEFAULT_TERRITORY_BG_NAME = 'zdbg1'`（`image/` 根目录，不在 image/territory）；
+    // 旧的 `image/gameui/bg_03.png` 已随过期资源清理删除（2026-11-30），别再钉回去。
+    assert.equal(existsSync(assetUrl('image/zdbg1.jpg')), true,
+        '★默认底图 zdbg1 必须在 image/ 根目录');
 });
 
 test('chapter two keeps the current editor site format in sync with the published JSON', () => {

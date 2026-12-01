@@ -24,14 +24,14 @@ export const HJ_ART_ROOT = ART_HANG_ROOT;
  * 其余旧切图（头部底图 / 进度条 / 月卡条 / 奖励区 / 主界面入口…）已随蓝湖稿下线删除；
  * 新稿切图是 `hj_ui_*`，按设计尺寸烘在 prefab 里，不做九宫拉伸。
  */
-export const HJ_ART_NAMES: Readonly<Record<string, string>> = {
+export const HJ_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 「看视频」小图标 39×28（FGUI `公用0/图片/散件_img/img_video.png`），挂在 `SweepBtn/AdIcon`（恒隐藏）。 */
     ad: 'hj_ad',
     /** 倍率切换上的小箭头 34×36（FGUI `公用0/图片/装饰_texture/zhek_2.png`），挂在 `GearSwitch/Arrow/Icon`。 */
     gearIcon: 'hj_gear_icon',
     /** 「MAX」角标 44×21（FGUI `公用0/图片/标签_tag/tag_ZiTi_MAX.png`），挂在 `MaxBadge`（到顶时点亮）。 */
     tagMax: 'hj_tag_max',
-};
+});
 
 /** 自有图的 key 类型。 */
 export type HangArtKey = keyof typeof HJ_ART_NAMES;

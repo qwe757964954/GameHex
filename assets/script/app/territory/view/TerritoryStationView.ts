@@ -136,9 +136,9 @@ export const BUILDING_VISIBLE_WIDTH = 84;
  * `可见高 × scale ÷ 2`（见 `applyIconPlacement` 的 `anchorLiftY`），
  * 再按 {@link TERRITORY_BOTTOM_ANCHOR_DROP_PX} 往下修一点。
  */
-export const TERRITORY_BOTTOM_ANCHOR_BUILD_IDS: readonly number[] = [
+export const TERRITORY_BOTTOM_ANCHOR_BUILD_IDS: readonly number[] = Object.freeze([
     69010, 69011, 69012, 69013,
-];
+]);
 
 /**
  * 底部对齐那一档再**整体往下**偏的像素（`+` 是往下）。
@@ -292,17 +292,7 @@ export interface ITerritoryStationRender {
     readonly chapterEntry?: boolean;
     readonly interactive: boolean;
     readonly isLoading?: boolean;
-    /**
-     * 本帧**整站不显示**（照常摆位、照常算缩放，只是没有可见的节点）。
-     *
-     * 需求（row14）：「建筑展示的时间需要**滞后**，等待地块反转结束」
-     * —— 随机资源格翻开的**那一帧**数据上就已经是「已开启」，但地块还在翻转；
-     * 建筑必须等翻转播完才冒出来（何时解除由 `TerritoryMapView` 决定）。
-     *
-     * 也不能靠 `this.node.active = false`：四个视觉节点在 `initialize` 里被
-     * **reparent 到共享 layer** 上了（站点根节点只剩命中区），关根节点只关掉点击、
-     * 视觉照旧留在屏幕上。
-     */
+    /** 隐藏视觉和点击，保留布局。由地图在随机资源格翻转结束后解除。 */
     readonly hidden?: boolean;
 }
 
@@ -316,20 +306,13 @@ export interface ITerritoryStationLayers {
 }
 
 /**
- * 领地地图上的一个站点条目，由 `ui/territory/TerritoryStation.prefab` 拥有。
- *
- * 节点树 / 尺寸 / 锚点全在 prefab 里（旧实现是 `TerritoryPage.stationNode()` 用
- * `new Node` + `addComponent` 现搭）；本类只负责「换图 + 写文案 + 上色 + 交互开关」。
- *
- * **站点节点是池化复用的**（`TerritoryMapView` 按 cellId 借还）⇒ 两条硬约束：
- * 1. 点击回调里**不能闭包捕获本趟的 site**，必须读 `this.site`（每次 render 更新）——
- * 否则槽位复用到别的站点后，点它会打开上一个站点的详情（且不报错）。
- * 2. `render` 必须**全量幂等赋值**，不能依赖上一次的状态（同一个节点会被不同站点复用）。
+ * 渲染地图站点，并通过 EventMgr 派发点击意图。
+ * 地图按 cellId 复用视图。每次 render 根据当前内容更新显示与点击目标。
  */
 @ccclass('TerritoryStationView')
 export class TerritoryStationView extends Component {
-    @property({ type: Button, group: '节点引用', tooltip: '根节点上的 Button（过渡用 SCALE，命中即整个站点）' })
-    button: Button = null;
+    @property({ type: Button, group: '节点引用', tooltip: '根节点上的 Button（站点命中区）' })
+    button: Button = null!;
 
     @property({ type: Sprite, group: '节点引用', tooltip: 'Icon：站点图标（主城 / 前哨 / 首领）' })
     iconSprite: Sprite = null!;
@@ -341,19 +324,19 @@ export class TerritoryStationView extends Component {
     captionLabel: Label = null!;
 
     @property({ type: Label, group: '节点引用', tooltip: 'BadgeLabel：已解锁关卡编号气泡文字' })
-    badgeLabel: Label = null;
+    badgeLabel: Label = null!;
 
     /** `Icon` 的 `UITransform`（面板拖拽绑定，勿 `getComponent`）：固定 128×128，供可见宽度归一。 */
     @property({ type: UITransform, group: '尺寸绑定', tooltip: 'Icon 的 UITransform（128×128）' })
-    iconTransform: UITransform = null;
+    iconTransform: UITransform = null!;
 
     /** `CaptionBg`（银币图标）的 `UITransform`：条件格排布读宽（40×40）。 */
     @property({ type: UITransform, group: '尺寸绑定', tooltip: 'CaptionBg 的 UITransform（40×40）' })
-    captionIconTransform: UITransform = null;
+    captionIconTransform: UITransform = null!;
 
     /** `CaptionLabel`（数值）的 `UITransform`：条件模式读实测文本宽（`readConditionValueWidth`）；名称底条模式 92×28。 */
     @property({ type: UITransform, group: '尺寸绑定', tooltip: 'CaptionLabel 的 UITransform（条件格实测文本宽）' })
-    captionTextTransform: UITransform = null;
+    captionTextTransform: UITransform = null!;
 
     /**
      * 关卡编号 / PVP 气泡共用的根节点（prefab 里的 `LevelBubble`）。
@@ -455,25 +438,14 @@ export class TerritoryStationView extends Component {
     private mapY = 0;
     private mapZ = 0;
 
-    /**
-     * 关卡编号气泡节点（`1-1` 胶囊 / PVP 头像气泡）当前是否在屏幕上。
-     *
-     * 引导要把气泡和地块**一起**圈进光圈：气泡挂在角标层、
-     * 抬在建筑顶上方，和地块节点不是父子关系 ⇒ 只能把这个节点交给引导层做并集。
-     * 两棵气泡互斥 ⇒ 按「当前显示哪棵」返回（宝箱气泡不在引导范围里，但也不该把隐藏的节点交出去）。
-     */
+    /** 返回当前可见的气泡，供引导层与地块一起计算高亮范围。 */
     getLevelBubbleNode(): Node | null {
         const node = this.chestBubbleNode.active ? this.chestBubbleNode : this.levelBubbleNode;
         if (!node || !node.isValid || !node.activeInHierarchy) return null;
         return node;
     }
 
-    /**
-     * 上一次 `render` 的入参 —— 只给「气泡抑制解除后按原样重画」用。
-     *
-     * 站点每秒才被 `syncStations` 刷一次，而跳跳动只有 1.5s：不存这一份，
-     * 动画播完的气泡要等下一轮刷新才回来（最长 1s 的空窗，看着像"气泡被动画吃掉了"）。
-     */
+    /** 缓存最近一次渲染内容，供宝箱退场结束或气泡抑制解除时立即重绘。 */
     private lastContent: ITerritoryStationRender | null = null;
     /**
      * 宝箱「还没点我」跳动的**纵向偏移**（地图像素，正数向上）。
@@ -592,20 +564,16 @@ export class TerritoryStationView extends Component {
     /** 本帧的 pop 系数，乘进 `Icon` 的基准缩放（非退场期恒 1）。 */
     private silverChestPopScale = 1;
 
-    /**
-     * 「新地块生成」期间整站乘透明度用的四个 `UIOpacity`（`Icon` / `CaptionBg` / `CaptionLabel` /
-     * `Badge`）。惰性创建：只有真播过生成动画的格子才会有，没播过的格子零开销。
-     */
+    /** 缓存生成淡入所需的视觉节点透明度组件，首次淡入时创建。 */
     private spawnOpacities: UIOpacity[] | null = null;
 
-    /**
-     * 绑一次点击（`TerritoryMapView` 在借出节点时调；起始格不传 `clickable`）。
-     *
-     * 点击不再经回调转发：`handleClick` 在**本站点节点**上发 `TERRITORY_EVENTS.STATION_CLICK`，
-     * 由 `TerritoryMapView` 监听后转发到 `mapView.node`（监听随站点节点销毁自动清理）。
-     * 起始格（`clickable = false`）不发事件 —— 且其 `render` 里 `interactive: false`
-     * 双保险关掉 `cc.Button` 的点击。
-     */
+    protected onLoad(): void {
+        this.button.node.on(Button.EventType.CLICK, this.handleClick, this);
+        this.levelBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);
+        this.chestBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);
+    }
+
+    /** 将命中区与视觉节点挂到地图共享层。虚影视图传入 `clickable = false`。 */
     initialize(layers: ITerritoryStationLayers, clickable = true): void {
         this.clickable = clickable;
         if (this.isDisposed) return;
@@ -619,23 +587,16 @@ export class TerritoryStationView extends Component {
         this.defaultCaptionType = this.captionSprite.type;
         this.defaultCaptionOverflow = this.captionLabel.overflow;
         this.defaultCaptionTextColor = this.captionLabel.color.clone();
-        // 宝箱气泡的数字色由 prefab 定为深棕（奶白底上白字不可读），只有「体力不足」才临时染红
-        // ⇒ 缓存一份 prefab 原色，每帧渲染时写回（池化复用不会留上一格的红字）。
+        // 体力充足时恢复 prefab 上的宝箱气泡文字色。
         this.defaultChestBubbleTextColor = this.chestBubbleLabel.color.clone();
-        // 三个 `UITransform` 都是**面板拖拽绑定**的 `@property`（prefab 序列化），不在这里 getComponent。
         this.node.setParent(layers.hit);
         this.iconSprite.node.setParent(layers.icon);
         this.captionSprite.node.setParent(layers.caption);
         this.captionLabel.node.setParent(layers.text);
-        // 气泡整棵子树（头像框 / 头像 / 角标 / 文字）一起进角标层：文字是它的子节点，
-        // 层级顺序由 prefab 的兄弟顺序决定（Label 在最后 = 压在最上）。
+        // 两棵气泡整体移入角标层，子节点的绘制顺序由 prefab 决定。
         this.levelBubbleNode.setParent(layers.badge);
-        // 宝箱气泡是**独立的第二棵**（与上面互斥），同样进角标层；两者不会同时显示。
         this.chestBubbleNode.setParent(layers.badge);
         this.badgeLabel.node.setParent(this.levelBubbleNode);
-        this.button.node.on(Button.EventType.CLICK, this.handleClick, this);
-        this.levelBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);
-        this.chestBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);
     }
 
     setMapPosition(x: number, y: number, z = 0): void {
@@ -652,17 +613,8 @@ export class TerritoryStationView extends Component {
     }
 
     /**
-     * 整站统一透明度（`0 ~ 1`）—— 给「新地块生成」动画用。
-     *
-     * 这四个视觉节点在 `initialize` 里被挂到了
-     * **四个不同的层**（`StationIconLayer` / `CaptionLayer` / `TextLayer` / `BadgeLayer`），
-     * 都不在格节点底下 ⇒ 格节点淡多少都管不到它们。而层节点是**多格共享**的容器，
-     * 也不能在层上写透明度（会连累同层其它站点）。
-     * 所以只能一格一份：每个节点各自懒加一个 `UIOpacity`（一格最多 5 个 —— 第 5 个是
-     * 宝箱图标，才有，且只有真正播过生成动画的格子才会有）。
-     *
-     * 与 `render` 的显隐（`active`）正交：不透明度管「淡」，`active` 管「有没有」，
-     * 两者互不覆盖，所以每秒一次的全量 `render` 不会把淡入状态顶掉。
+     * 用 0 到 1 的透明度淡入本站点。透明度写入各视觉节点，避免影响共享层里的其他站点。
+     * render 单独维护显隐，因此刷新不会重置淡入进度。
      */
     setSpawnOpacity(value: number): void {
         if (this.isDisposed) return;
@@ -914,8 +866,7 @@ export class TerritoryStationView extends Component {
      * 池化复用时会把 0 尺寸带给下一格。
      */
     update(deltaTime: number): void {
-        // `isDisposed` 也要挡：`dispose()` 会把四个视觉节点当场 `destroy()`，
-        // 而站点根节点是**帧末**才销毁的 ⇒ 不挡就会对已销毁的节点写缩放。
+        // 回收先于根节点销毁，停止更新以免继续写入已释放的视觉节点。
         if (this.isDisposed) return;
         this.stepSilverChestPop(deltaTime);
         if (this.buildingShakeElapsed < 0) return;
@@ -1150,9 +1101,7 @@ export class TerritoryStationView extends Component {
         if (!offsets || !defaultTextColor) throw new Error('TerritoryStationView 尚未初始化');
         const isCondition = content.isCondition === true;
         const isLoading = content.isLoading === true;
-        // 「整站不显示」（row14：建筑展示滞后到地块翻转结束）—— 见 `ITerritoryStationRender.hidden`。
-        // 只写四个视觉节点的 active：它们在 `initialize` 里已被 reparent 到共享 layer，
-        // 关站点根节点只会关掉命中区，视觉照旧留在屏幕上。
+        // 视觉节点挂在共享层，隐藏整站时需分别更新视觉节点和命中区。
         const isHidden = content.hidden === true;
         this.site = content.site;
         // 池化复用：银币宝箱的 pop 还没播完，节点已被借给别的格 ⇒ 立刻停表，
@@ -1163,7 +1112,6 @@ export class TerritoryStationView extends Component {
         }
         // 每帧都写：站点节点是池化复用的，不写就会带着上一格的"能点进章节"或反过来。
         this.chapterEntry = content.chapterEntry === true;
-        // 存一份：跳跳动结束 / 气泡抑制解除时按它重画气泡，不用等下一轮 `syncStations`。
         this.lastContent = content;
         this.conditionMode = isCondition;
         // `buildSize` 必须在 `applyIconPlacement` 之前写进来 —— 它是归一系数的第二个因子。
@@ -1449,64 +1397,40 @@ export class TerritoryStationView extends Component {
         this.iconSprite.enabled = frame !== null;
     }
 
-    /**
-     * 回收站点（**只能在节点仍存活时调** —— 换章时 `TerritoryMapView` 淘汰旧格子走这条路）。
-     *
-     * detach 出去的视觉节点挂在共享 layer 上、不在本站点根节点子树里，所以页面还活着时
-     * 必须由这里显式 `destroy`，否则它们会残留在 layer 上。
-     */
+    /** 地图移除站点时先解绑点击并释放共享层的视觉节点，再由地图销毁命中根节点。 */
     dispose(): void {
         if (this.isDisposed) return;
         this.isDisposed = true;
-        // 抖动一并停表（同「池化复用要还原」那一族约束：别把缩放因子留给下一个借到本槽位的站点）。
         this.buildingShakeElapsed = -1;
         this.buildingShakeX = 1;
         this.buildingShakeY = 1;
-        // 同上：价格生成缩放的系数也不许跟着池化槽位走。
         this.conditionSpawnScale = 1;
-        // 银币宝箱退场也要停表：节点马上被 destroy，不能留着一条会写已销毁节点的秒表。
         this.resetSilverChestPop();
-        // 预告气泡锚点帧同理：池化槽位借给下一格时，别把上一格的虚影高度带过去。
         this.levelBubbleAnchorFrame = null;
         this.button.node.off(Button.EventType.CLICK, this.handleClick, this);
         this.levelBubbleButton.node.off(Button.EventType.CLICK, this.handleClick, this);
+        this.chestBubbleButton.node.off(Button.EventType.CLICK, this.handleClick, this);
         for (const visual of [
             this.iconSprite.node,
             this.captionSprite.node,
             this.captionLabel.node,
             this.levelBubbleNode,
+            this.chestBubbleNode,
         ]) {
             if (visual.isValid && visual.parent !== this.node) visual.destroy();
         }
-        // 宝箱图标同样挂在共享的 `StationCaptionLayer` 上（不在根节点底下）⇒ 也要手动销毁。
+        // 价格上方的宝箱图标由视图动态创建，并挂在共享价格层。
         const chest = this.conditionChest;
         if (chest && chest.node.isValid) chest.node.destroy();
         this.conditionChest = null;
         this.conditionChestHeight = 0;
         this.site = null;
-        // 图标 / 头像框 / 等级角标都是 `LevelBubble` 的子树，随气泡根一起销毁；
-        // 这里只复位跳动两项，否则池化复用时会带着上一格的偏移 / 抑制状态借给下一个站点。
         this.lastContent = null;
         this.chestHintOffsetY = 0;
         this.hintBubbleSuppressed = false;
     }
 
-    /**
-     * 这里**只能清业务字段，绝不能**碰监听或 `destroy()`。
-     *
-     * 节点销毁时 `cc.Button` 排在 `TerritoryStationView` **之前**被销毁
-     * （prefab `_components` 数组序：UITransform → Sprite → **cc.Button** → 本脚本），
-     * `CCObject._destruct()` 把 `Button.node` 置 `null` ⇒ 此处再 `this.button.node.off(...)`
-     * 必抛 `TypeError: Cannot read properties of null (reading 'off')`。
-     * 而异常从组件销毁循环里抛出 ⇒ `object.ts` 的 `_objFlags |= Destroyed` 执行不到
-     * ⇒ 节点卡在 Destroying 却未 Destroyed ⇒ 之后重复销毁刷
-     * 「You are trying to destroy a object twice or more」。
-     *
-     * 视觉节点此时也不用手动 `destroy`：它们已被 reparent 到 `TerritoryMapView` 的共享 layer 上，
-     * 属于页面子树的一部分，会随页面一起销毁；监听同样随节点的 `_eventProcessor.destroy()` 清空。
-     *
-     * 同族规则见 `MEMORY.md` 176、`app/chat/ChatEntryButton.ts` 文件头。
-     */
+    /** 页面销毁时，共享层会随页面一起释放。此时 Button 可能已销毁，所以这里只清站点引用。 */
     protected onDestroy(): void {
         this.site = null;
     }

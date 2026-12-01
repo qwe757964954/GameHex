@@ -29,6 +29,7 @@ import type { ITerritoryCellState } from '../model/TerritoryCellBitSet';
 import { territoryRevealedCells } from '../model/TerritoryCellReveal';
 import { territoryPreviewCells } from '../model/TerritoryPreview';
 import type { ITerritoryGrantedReward } from '../model/TerritoryGrantedReward';
+import { readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
 import type {
     TerritoryIdleRewardGain,
     TerritoryIdleRewardSource,
@@ -49,10 +50,17 @@ import type { TerritoryProgressData } from '../model/TerritoryProgress';
 import { TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
 import { buildTerritoryMonsterBoxDetail, type ITerritoryMonsterBoxAttempt, type ITerritoryMonsterBoxDetailContent } from '../model/TerritoryMonsterBoxDetail';
 import type { ITerritoryMonsterBoxGroup } from '../model/TerritoryMonsterBoxConfig';
+import { gradeByLevelIdOf, lowestGradeOf } from '../model/TerritoryMonsterBoxConfig';
+import {
+    territoryMonsterBoxItemCountsMapper,
+    territoryMonsterBoxSettleReadoutOf,
+    type ITerritoryMonsterBoxSettleReadout,
+} from '../model/TerritoryMonsterBoxSettle';
 import type { TerritoryGuardMonster } from '../model/TerritoryCampaignConfig';
 import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure } from '../model/TerritoryRequestStatus';
 import { WRITE_TIMEOUT_MS } from '../../net/Timeouts';
 import type {
+    TerritoryBattleRecord,
     TerritoryBeginBattleResult,
     TerritoryChapterSave,
     TerritoryIdleRewardSaveResult,
@@ -110,6 +118,13 @@ export interface ITerritoryChapterBundle {
          * 可选：老夹具 / 老 bundle 不带它 ⇒ 守护怪只留 prefab 占位图（不阻断面板）。
          */
         readonly monsterGroupByLevelId?: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
+        /**
+         * 道具箱 `boxResId → 开出几件`（`itemBoxPro` 的行数）。
+         *
+         * 巡逻宝箱胜利读条的分母 / 实际值都要拿它把「箱」折成「件」。
+         * 可选：老夹具 / 老 bundle 不带 ⇒ 每条按 1 件算。
+         */
+        readonly itemBoxItemCounts?: ReadonlyMap<number, number>;
     };
     readonly art: ITerritoryBattleArt;
 }
@@ -389,12 +404,25 @@ export interface ITerritoryRewardPresentation {
      * 产出常常只有银币 / 体力，不强制弹就什么都看不到。
      */
     readonly popup?: boolean;
+    /**
+     * **巡逻宝箱**打掉之后回主页那一次结算的读条数据（比例 / 档位 / 文案 / 颜色）。
+     *
+     * 只在这一条路上有值：`applyStoredBattleResult` 认出「这一格是巡逻宝箱 + 这一局赢了
+     * + 战斗回包带了物品」时算出来，页面据此在开箱表演上叠一条进度条。
+     *
+     * `undefined` = 普通固定格宝箱（不画条）；`null` = 是巡逻宝箱但分母算不出来
+     * （`monsterBox` 池子缺失）⇒ **只播开箱、不建条**。
+     */
+    readonly monsterBoxSettle?: ITerritoryMonsterBoxSettleReadout | null;
 }
 
 const EMPTY_CELL_ARRAY: readonly number[] = [];
 
 /** 没有守护怪配置时的空表（老 bundle / 老夹具）；**共用一个实例**，别每次 new。 */
 const EMPTY_GUARD_MONSTERS: ReadonlyMap<number, readonly TerritoryGuardMonster[]> = new Map();
+
+/** 没有 `itemBoxPro` 时的空表（老 bundle / 老夹具）：每条奖励按 1 件折算。 */
+const EMPTY_ITEM_BOX_ITEM_COUNTS: ReadonlyMap<number, number> = new Map();
 
 export interface ITerritoryModelPorts {
     readonly loader: ITerritoryChapterLoader;
@@ -666,6 +694,8 @@ interface ITerritoryChapterContext {
     monsterBoxGroups: ReadonlyMap<number, ITerritoryMonsterBoxGroup>;
     /** 关卡 id → 守护怪（`levelInfo.levelMonsterGroup`）：宝箱面板的守护怪头像。 */
     readonly monsterGroupByLevelId: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
+    /** 道具箱 `boxResId → 开出几件`：巡逻宝箱胜利读条把「箱」折成「件」用（老夹具为空 ⇒ 按 1 件）。 */
+    readonly itemBoxItemCounts: ReadonlyMap<number, number>;
     readonly layout: ITerritoryMapLayout;
     readonly art: ITerritoryBattleArt;
     readonly playerCardCount: number;
@@ -2485,6 +2515,7 @@ export class TerritoryModel {
             stageByCell,
             monsterBoxGroups: bundle.campaign.monsterBoxGroups,
             monsterGroupByLevelId: bundle.campaign.monsterGroupByLevelId ?? EMPTY_GUARD_MONSTERS,
+            itemBoxItemCounts: bundle.campaign.itemBoxItemCounts ?? EMPTY_ITEM_BOX_ITEM_COUNTS,
             layout: buildTerritoryMapLayout(map),
             art,
             playerCardCount: campaign.playerCardCount,
@@ -2782,10 +2813,49 @@ export class TerritoryModel {
             this.resultNotice = result.ok ? TERRITORY_TEXTS.victory : TERRITORY_TEXTS.victoryNoExplore;
             // 这一批格子是"打赢了才归我的"⇒ 记下来，下一次 `settle` 收到它们时走更重的进场节奏。
             if (result.ok) this.victoryPending = true;
+            // 巡逻宝箱：回主页补演「开箱 + 结算读条」。必须在 `clearBattle` **之前**调 ——
+            // 这一局的物品只活在这条存档里，清掉就再也拿不到了。
+            this.presentPatrolBoxSettle(battle);
         } else if (battle.status === TERRITORY_BATTLE_STATUS.defeat) {
             this.resultNotice = TERRITORY_TEXTS.defeat;
         }
         this.requireChapter().saveState = this.ports.store.clearBattle(this.map.chapterId, this.saveState);
+    }
+
+    /**
+     * 巡逻宝箱打赢之后「回主页那一次」的开箱 + 结算读条（用户 2026-11-30 要的那套）。
+     *
+     * 三条口径：
+     * · **动画与固定格宝箱完全同一条链路** —— 这里只发一条 `rewards` 输出，档位由页面按
+     *   这一局的实际奖励算（`territoryChestTierOfRewards`），不另开一套表演；
+     * · **读条用这一局的实际物品当分子** —— 战斗回包 `CmdBattleResultBroMsg.goods` 是唯一
+     *   看得到「这局掉了多少」的时刻，所以它必须先落盘（见 `TerritoryBattleRecord.goods`）；
+     * · 分母算不出来（`monsterBox` 池子缺失 / 这一关找不到等级行）⇒ `readout = null`，
+     *   页面**只播开箱、不建条**。绝不能让缺失变成 0%，那会演成一条红色「超级大奖」。
+     *
+     * 只在「这一格确实是 `patrolChest`」时触发：普通关卡打赢没有宝箱可开。
+     * 天然只播一次 —— 调用点在 `clearBattle` 之前，存档清掉后不会再进来。
+     */
+    private presentPatrolBoxSettle(battle: TerritoryBattleRecord): void {
+        const chapter = this.chapter;
+        if (!chapter) return;
+        if (!battle.goods || battle.goods.length === 0) return;
+        const site = chapter.map.sites.find((item) => item.cellId === battle.cellId);
+        if (!site || site.type !== TERRITORY_SITE_TYPE.patrolChest) return;
+        const rewards = readTerritoryGrantedRewards(battle.goods);
+        if (rewards.length === 0) return;
+        const group = site.battleId === undefined ? undefined : chapter.monsterBoxGroups.get(site.battleId);
+        // 一个组里不同等级可能指向不同关卡 ⇒ 先按「打的是哪一关」反查奖励池，
+        // 查不到（表里没这一关 / 老配置）退回最低级，而不是当作没有池子。
+        const grade = gradeByLevelIdOf(group, battle.levelId) ?? lowestGradeOf(group);
+        const readout = grade
+            ? territoryMonsterBoxSettleReadoutOf(
+                rewards,
+                grade.rewards,
+                territoryMonsterBoxItemCountsMapper(chapter.itemBoxItemCounts),
+            )
+            : null;
+        this.showRewards(rewards, site.cellId, { monsterBoxSettle: readout });
     }
 
     private settleProgress(now: number): number[] {

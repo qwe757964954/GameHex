@@ -17,8 +17,9 @@
  * 所有子节点引用通过 @property 在 Inspector 拖拽绑定，不在运行时按名字查找。
 */
 
-import { _decorator, Color, Component, Label, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Component, Label, Sprite, SpriteFrame, UITransform } from 'cc';
 import type { ZCGuideEntry, ZCGuideParams, ZCGuideReward } from '../model/ZCGuideConfig';
+import { ZC_GUIDE_INK_COLOR, ZC_GUIDE_RARITY_COLORS } from '../view/ZCTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -47,16 +48,10 @@ const ICON_BOX_HEIGHT = 58;
 
 @ccclass('ZCGuideItem')
 export class ZCGuideItem extends Component {
-    /** 正文/标题深棕，与参考图取色一致。原在 `ui/ZCGuideConfig.ts` 导出，仅本类用。*/
-    private static readonly GUIDE_INK = new Color(87, 46, 35, 255);
+    /** 正文/标题深棕，与参考图取色一致。*/
+    private static readonly GUIDE_INK = ZC_GUIDE_INK_COLOR;
 
-    private static readonly RARITY_COLORS: Readonly<Record<ZCGuideReward['rarity'], Color>> = {
-        empty: ZCGuideItem.GUIDE_INK,
-        green: new Color(74, 143, 34, 255),
-        blue: new Color(42, 111, 184, 255),
-        purple: new Color(139, 63, 196, 255),
-        gold: new Color(229, 115, 3, 255),
-    };
+    private static readonly RARITY_COLORS = ZC_GUIDE_RARITY_COLORS;
 
     @property({ type: Label, group: '标题', tooltip: 'TitleLab：卡片标题，如「获得一座金矿」' })
     titleLabel: Label = null!;

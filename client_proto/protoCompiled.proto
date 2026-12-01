@@ -4513,6 +4513,8 @@ message CmdBattleUnitInfo {
    repeated uint64 modifyList = 10;//宝石修改器id   
    //城墙等级
    optional uint32 wallLevel = 11;//城墙等级   
+   //皮肤id
+   optional uint32 skinId = 12;//皮肤id   
 }
 
 // 请求战斗信息

@@ -27,7 +27,7 @@ export interface HeadArtResolver {
     artName(avatarId: string): string;
 }
 
-export const EMPTY_HEAD_ART: HeadArtResolver = { artName: () => '' };
+export const EMPTY_HEAD_ART: HeadArtResolver = Object.freeze({ artName: () => '' });
 
 /** 从 ui:// 路径取资源名（末段）。 */
 export function artNameFromHeadIconPath(path: string): string {
@@ -55,7 +55,7 @@ export interface IconArtResolver {
     resolve(iconKey: string): IconArtTarget | null;
 }
 
-export const EMPTY_ICON_ART: IconArtResolver = { resolve: () => null };
+export const EMPTY_ICON_ART: IconArtResolver = Object.freeze({ resolve: () => null });
 
 /**
  * 允许被当成「图标路径」的根目录：两个头像目录 + `ICON_PACKAGE_ART_ROOT` 的全部目的一起收口。

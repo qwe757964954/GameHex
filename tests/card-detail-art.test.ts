@@ -70,7 +70,10 @@ test('CardUpgrade 蓝湖切图、底部导航与属性图标接线保持完整',
     })) {
         const group = named(detail, name);
         const icon = group._children.map(ref => detail[ref.__id__]).find(n => n._name === 'Icon');
-        assert.equal(component(detail, icon, 'cc.Sprite')._spriteFrame.__uuid__, frame(`upgrade/${art}`));
+        const expectedFrame = name === 'StatBuildHp'
+            ? frame(`upgrade/${art}`)
+            : JSON.parse(readFileSync(`assets/resources/image/common/${art}.png.meta`, 'utf8')).subMetas.f9941.uuid;
+        assert.equal(component(detail, icon, 'cc.Sprite')._spriteFrame.__uuid__, expectedFrame);
         assert.equal(component(detail, group, 'cc.Sprite')._spriteFrame.__uuid__, frame('upgrade/frame_03'));
     }
     const next = named(detail, 'NextBtn');

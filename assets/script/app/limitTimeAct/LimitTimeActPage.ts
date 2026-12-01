@@ -1,7 +1,8 @@
-import { _decorator, Button, Color, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { limitTimeActRepository } from './LimitTimeActRepository';
 import type { ILimitTimeActRepository, LimitTimeRequestResult } from './LimitTimeActRepository';
 import {
@@ -22,8 +23,8 @@ import { LIMIT_TIME_TEXTS } from './LimitTimeActTexts';
 import { LimitTimeActItem } from './LimitTimeActItem';
 
 const { ccclass, property } = _decorator;
-const TAB_LABEL_COLOR_ON = new Color(48, 38, 24, 255);
-const TAB_LABEL_COLOR_OFF = new Color(255, 255, 255, 255);
+const TAB_LABEL_COLOR_ON = COMMON_THEME_COLORS.tabLabelOn;
+const TAB_LABEL_COLOR_OFF = COMMON_THEME_COLORS.tabLabelOff;
 
 /** 页签节点名 → tab id（prefab 既有节点名 = 真源）。 */
 const TAB_NODES: ReadonlyArray<readonly [string, LimitTimeTab]> = [

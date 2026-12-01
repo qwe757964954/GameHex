@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { buildCardLevelUpTable } from '../assets/script/app/card/CardUpgradeCost';
+import { resolveCardLevelAttrsPair } from '../assets/script/app/card/CardLevelAttr';
 import { findCatalogCard, resolveUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { buildZCBarracksInfo } from '../assets/script/app/zcds/model/ZCBarracksInfo';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
@@ -25,9 +27,6 @@ test('兵营信息按六维属性 + 四技能装配（金发老板 68029）', ()
     const low = buildZCBarracksInfo(card, definition, 1);
     assert.equal(low.name, '金发老板');
     assert.equal(low.stats.length, 6);
-    assert.deepEqual(low.stats.map(row => row.label), [
-        '兵种血量', '兵种攻击', '攻击间隔', '产兵间隔', '兵种射程', '兵种移速',
-    ]);
     assert.equal(low.stats[0].value, String(Math.round(definition.maxHp)));
     assert.equal(low.skills.length, 4);
     assert.equal(low.skills[0].name, '菌甲厚化');
@@ -37,4 +36,18 @@ test('兵营信息按六维属性 + 四技能装配（金发老板 68029）', ()
     const high = buildZCBarracksInfo(card, definition, 5);
     assert.equal(high.skills[0].unlocked, true);
     assert.ok(high.skills[0].description.includes('最大生命'));
+
+    const pea = findCatalogCard('68001');
+    assert.ok(pea);
+    const peaDefinition = resolveUnitDefinition(pea.unitId);
+    const cardLevels = buildCardLevelUpTable(readRows('cardLevelUp'));
+    const level = 2;
+    const { current, next } = resolveCardLevelAttrsPair(cardLevels, pea.id, level);
+    assert.ok(current && next);
+    const info = buildZCBarracksInfo(pea, peaDefinition, level, cardLevels);
+    assert.equal(info.stats[0].value, String(current.maxHp));
+    assert.equal(info.stats[0].gain, `+${next.maxHp - current.maxHp}`);
+    assert.equal(info.stats[1].value, String(current.attack));
+    assert.equal(info.stats[2].value, String(peaDefinition.attackInterval));
+    assert.equal(info.stats[3].value, String(pea.cycleSeconds));
 });

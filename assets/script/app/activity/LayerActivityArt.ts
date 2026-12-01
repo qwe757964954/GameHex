@@ -38,7 +38,7 @@ import type { ActivityBoxPhase } from './LayerActivityTable';
 export const ACTIVITY_TITLE_ART_ROOT = COMMON_ART_ROOT;
 
 /** 活动要用的全部图（`key` → 文件名，不含扩展名）。 */
-export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = {
+export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 主底板 720×1020（九宫）。 */
     panelBg: 'act_panel_bg',
     /** 顶部装饰底 673×239（森林景，压在页签/周活跃区后面）。 */
@@ -79,7 +79,7 @@ export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = {
     boxCheck: 'act_box_check',
     /** 右上角关闭按钮 60×60。 */
     btnClose: 'act_btn_close',
-};
+});
 
 /** 标题横幅（`image/common/title_02.png`，461×119）。 */
 export const ACTIVITY_TITLE_ART = 'title_02';

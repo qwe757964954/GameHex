@@ -8,7 +8,7 @@ import {
     zcOutcomeEffectSeconds,
     ZC_OUTCOME_LOSE_ANIMATION,
     ZC_OUTCOME_WIN_ANIMATION,
-} from '../assets/script/app/zcds/model/ZCSettlementOutcomeStyle';
+} from '../assets/script/app/zcds/view/ZCSettlementOutcomeStyle';
 import {
     zcUiBannerCanvasWidthOf,
     zcUiBannerCenterOf,
@@ -16,7 +16,7 @@ import {
     zcUiBannerScale,
     zcUiBannerTimeScale,
     ZC_UI_BANNER_WIDTH,
-} from '../assets/script/app/zcds/model/ZCUISpineBannerStyle';
+} from '../assets/script/app/zcds/view/ZCUISpineBannerStyle';
 
 /**
  * 结算胜负 UI 特效（2026-11-25 需求）。
@@ -32,7 +32,7 @@ const ROOT = process.cwd();
 const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 const GAME_SOURCE = read('assets/script/app/zcds/ZCGame.ts');
 const FX_SOURCE = read('assets/script/app/zcds/view/ZCUISpineBannerFx.ts');
-const STYLE_SOURCE = read('assets/script/app/zcds/model/ZCUISpineBannerStyle.ts');
+const STYLE_SOURCE = read('assets/script/app/zcds/view/ZCUISpineBannerStyle.ts');
 const WORLD_SOURCE = read('assets/script/app/zcds/view/ZCGameRenderWorld.ts');
 const SWEEP_SOURCE = read('assets/script/app/zcds/view/ZCVictorySweep.ts');
 const PLAN_SOURCE = read('assets/script/app/zcds/model/ZCGameResourcePlan.ts');

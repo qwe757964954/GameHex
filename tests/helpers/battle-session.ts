@@ -6,7 +6,7 @@ import { createControllerContext } from './controller-context';
 /** Real session for phase/runtime tests that do not load presentation resources. */
 export function createBattleSession(context = createControllerContext()) {
     return new ZCBattleController(context, {
-        prepareDirect: async () => ({} as IZCGamePreparedResources),
+        prepare: async () => ({} as IZCGamePreparedResources),
         buildEntry: () => { throw new Error('Unexpected session mount'); },
         resolvePveResult: () => {},
     }, { owner: new ResourceScope('test-session') });

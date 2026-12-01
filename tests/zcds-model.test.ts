@@ -35,6 +35,7 @@ import {
     ZCSnapshot,
     ZCUnitState,
 } from '../assets/script/app/zcds/model/ZCGameModel';
+import { ZC_ARTIFACT_WATER_IMPACT_SECONDS } from '../assets/script/app/zcds/model/ZCArtifactWaterFx';
 import { getZCMapOwner, ownersForPlayerCount } from '../assets/script/app/zcds/model/ZCMapConfig';
 import {
     ZC_CARD_REVEAL_SECONDS, ZC_CARD_START_SECONDS, ZC_HEX_PULSE_SECONDS, ZC_HEX_SHRINK_SECONDS,
@@ -149,6 +150,21 @@ test('模型导出渲染帧投影，表现通知通过单独接口取走', () =>
 
 function cloneSnapshot(game: ZCGameModel): ZCSnapshot {
     return JSON.parse(JSON.stringify(game.snapshot)) as ZCSnapshot;
+}
+
+/**
+ * 把时间推到神器那一击的结算点（2026-11-27 起伤害与冻结延后到全屏水浪播完）。
+ *
+ * 延迟量取表现层唯一真源 `ZC_ARTIFACT_WATER_IMPACT_SECONDS`（= 35 帧 ÷ 24fps ≈ 1.458s），
+ * 用例不自己写 1.5 之类的近似值 —— 美术加帧时这里跟着模型一起动。
+ *
+ * 🔴 还要**按整步推进**（`ceil(延迟 / 步长) × 步长`）：结算发生在跨过延迟点的那一步里，
+ * 若多推一小截，目标在结算之后又走了一步，「飘字坐标」与「结算后快照坐标」就对不上
+ * （实测差 0.378px）。推到「结算步的末尾」两边才是同一时刻。
+ */
+function tickArtifactImpact(game: ZCGameModel): void {
+    const steps = Math.ceil(ZC_ARTIFACT_WATER_IMPACT_SECONDS / ZC_SIMULATION_STEP_SECONDS);
+    game.tick(steps * ZC_SIMULATION_STEP_SECONDS);
 }
 
 function firstDevelopable(game: ZCGameModel): number {
@@ -897,11 +913,64 @@ test('神器充满后转换成可用次数，释放后扣除一次并进入 1 �
     assert.equal(game.snapshot.artifactReadyUses, 0);
     assert.equal(game.snapshot.artifactCharge, 0);
     assert.equal(game.snapshot.artifactCooldown, 1);
-    assert.equal(game.snapshot.enemyFrozenSeconds, 3);
-    assert.equal(game.snapshot.units[0].hp, 40);
+    //  🔴 2026-11-27：点击那一拍只「消耗 + 进冷却」，伤害与冻结要等全屏水浪播完才生效。
+    assert.equal(game.snapshot.enemyFrozenSeconds, 0, '特效没播完之前不冻结');
+    assert.equal(game.snapshot.units[0].hp, 100, '特效没播完之前不掉血');
     assert.equal(game.useArtifact().ok, false);
+    tickArtifactImpact(game);
+    assert.equal(game.snapshot.enemyFrozenSeconds, 3, '播完这一拍才冻结');
+    assert.equal(game.snapshot.units[0].hp, 40, '播完这一拍才掉血');
     game.tick(1.1);
     assert.equal(game.snapshot.artifactCooldown, 0);
+});
+
+test('神器伤害要等全屏水浪播完才结算：点击只排队，到点扣血冻结，连点各算一次', () => {
+    const seed = new ZCGameModel(null, () => 0.1);
+    const snapshot = cloneSnapshot(seed);
+    //  200 充能 = 存满两次 ⇒ 才能测「两条 pending 各结算一次」。
+    snapshot.artifactCharge = 200;
+    const victim = makeUnit(7, 'enemy', ZC_HEX_CONFIG[ZC_ENEMY_HOME_ID].neighbors[0]);
+    victim.hp = 500;
+    victim.maxHp = 500;
+    victim.moveSpeed = 0;
+    snapshot.units = [victim];
+    snapshot.nextUnitId = 8;
+    const game = new ZCGameModel(snapshot, () => 0.1);
+    const rules = getPvpRuntimeRules();
+
+    //  ① 点击那一拍：只扣存量 / 进冷却 / 排队，血、冻结、飘字都不动。
+    assert.equal(game.useArtifact().ok, true);
+    assert.equal(game.snapshot.artifactReadyUses, 1);
+    assert.equal(game.snapshot.artifactCooldown, 1);
+    assert.equal(game.snapshot.units[0].hp, 500, '特效还没播完，不许掉血');
+    assert.equal(game.snapshot.enemyFrozenSeconds, 0, '特效还没播完，不许冻结');
+    assert.deepEqual([...game.floatTexts], [], '特效还没播完，不许出飘字');
+    assert.equal(game.snapshot.artifactPendingAt?.length, 1);
+    //  队列里的时刻 = 点击时刻 + 特效总时长（表现层的那个唯一真源）。
+    assert.ok(Math.abs(game.snapshot.artifactPendingAt![0] - ZC_ARTIFACT_WATER_IMPACT_SECONDS) < 1e-9);
+
+    //  ② 还没到点：仍然什么都不发生；冷却已好 ⇒ 可以再点一次（第二条排到后面）。
+    game.tick(1);
+    assert.equal(game.snapshot.units[0].hp, 500);
+    assert.equal(game.snapshot.artifactPendingAt?.length, 1);
+    assert.equal(game.useArtifact().ok, true);
+    assert.equal(game.snapshot.artifactPendingAt?.length, 2, '连点两次 = 两条排队，不能互相覆盖');
+    //  队列在快照里（读档 / 重连不能白丢这一击）。
+    assert.equal(JSON.parse(JSON.stringify(game.snapshot)).artifactPendingAt.length, 2);
+
+    //  ③ 到点才结算：第一条在 1.458s（此刻 1.0 ⇒ 再推 0.5），第二条要等到 2.458s。
+    game.tick(0.5);
+    assert.equal(game.snapshot.artifactReadyUses, 0);
+    assert.equal(game.snapshot.units[0].hp, 500 - rules.artifactDamage);
+    assert.ok(game.snapshot.enemyFrozenSeconds > 0, '结算那一拍同时上冻结');
+    assert.equal(game.snapshot.artifactPendingAt?.length, 1, '第二条还在队里');
+    assert.equal(game.floatTexts.filter((text) => text.kind === 'artifact').length, 1);
+
+    game.tick(1.1);
+    assert.equal(game.snapshot.units[0].hp, 500 - rules.artifactDamage * 2, '第二次也要真的扣');
+    assert.equal(game.snapshot.artifactPendingAt?.length, 0);
+    //  飘字是瞬时的（存活 ~1s，第一条到这时已被清掉）⇒ 累计口径看统计，不看同屏条数。
+    assert.equal(game.damageStats.player.dealt, rules.artifactDamage * 2, '两次都记在我方账上');
 });
 
 test('神器每开发一次固定充能 12.5%，充满归零并最多储存两次', () => {
@@ -2038,6 +2107,9 @@ test('命中产生伤害飘字：显示完整伤害，归属取攻击方', () =>
     enemyUnit.hp = 20;
     enemyUnit.maxHp = 20;
     enemyUnit.battleState = 'idle';
+    //  伤害延后到特效播完（1.458s）才结算，这一段时间里目标会自己移动 ⇒ 把它的速度钉成 0，
+    //  否则「飘字落在目标身上」这条断言量的是两个不同时刻的坐标。
+    enemyUnit.moveSpeed = 0;
     snapshot.units = [enemyUnit];
     snapshot.nextUnitId = 8;
     snapshot.artifactCharge = 100;
@@ -2045,15 +2117,20 @@ test('命中产生伤害飘字：显示完整伤害，归属取攻击方', () =>
 
     const rules = getPvpRuntimeRules();
     game.useArtifact();
+    //  2026-11-27：点击那一拍不出飘字 —— 伤害要等全屏水浪播完才结算。
+    assert.equal(game.floatTexts.filter((text) => text.kind === 'artifact').length, 0);
+    tickArtifactImpact(game);
 
     // 神器伤害来源为空，按我方记功；击杀也显示完整伤害。
-    const damage = game.floatTexts.filter((text) => text.kind === 'damage');
+    //  🔴 2026-11-27 第 60 批起神器那一下是**独立一档** `artifact`（蓝字 #4495df + 暴击字号），
+    //  不再是 `damage` —— 并进 damage 会把玩家普攻一起染蓝。见 `ZCCombatFloatTextKind.Artifact`。
+    const damage = game.floatTexts.filter((text) => text.kind === 'artifact');
     assert.equal(damage.length, 1);
     assert.equal(damage[0].owner, 'player');
     assert.equal(damage[0].value, rules.artifactDamage);
     assert.equal(game.damageStats.player.dealt, 20);
-    assert.equal(damage[0].x, enemyUnit.freeX);
-    assert.equal(damage[0].y, enemyUnit.freeY);
+    //  坐标不在这里对：伤害要等 1.458s 才结算，这段时间目标自己会走几步，
+    //  「构造时的 freeX」已经不是结算那一刻的位置了（下面 survivor 段整段不移动，坐标在那里钉）。
     assert.ok(damage[0].durationSeconds > 0);
 
     // 满血目标只掉血不死：仍然出伤害飘字，但不出击杀奖励。
@@ -2066,8 +2143,13 @@ test('命中产生伤害飘字：显示完整伤害，归属取攻击方', () =>
     survivorSnapshot.artifactCharge = 100;
     const survivorGame = new ZCGameModel(survivorSnapshot, () => 0.1);
     survivorGame.useArtifact();
+    tickArtifactImpact(survivorGame);
     assert.deepEqual(survivorGame.floatTexts.map((text) => [text.kind, text.value]),
-        [['damage', rules.artifactDamage]]);
+        [['artifact', rules.artifactDamage]]);
+    //  飘字必须落在**结算那一刻**目标所在的位置（同一次快照里取，绝对相等）。
+    const survivorNow = survivorGame.snapshot.units.find((unit) => unit.id === 7)!;
+    assert.equal(survivorGame.floatTexts[0].x, survivorNow.freeX);
+    assert.equal(survivorGame.floatTexts[0].y, survivorNow.freeY);
 });
 
 test('Old Client 技能飘字：暴击与秒杀沿命中链透传，治疗显示实际回复量', () => {
@@ -2149,18 +2231,22 @@ test('击杀敌方单位与摧毁敌方建筑都给击杀方加金币，并飘�
     const victim = makeUnit(7, 'enemy', victimHexId);
     victim.hp = 20;
     victim.maxHp = 20;
+    //  同上：结算要等 1.458s，钉住速度才能拿构造时的坐标当断言基准。
+    victim.moveSpeed = 0;
     killSnapshot.units = [victim];
     killSnapshot.nextUnitId = 8;
     killSnapshot.artifactCharge = 100;
     killSnapshot.playerGold = 1000;
     const killGame = new ZCGameModel(killSnapshot, () => 0.1);
     killGame.useArtifact();
+    //  神器那一击要等特效播完才落地（2026-11-27）⇒ 击杀奖励也在那一拍之后。
+    tickArtifactImpact(killGame);
     // 主城同期也在按秒产金，所以金币总量只校验「不少于基础值 + 奖励」；
-    // 击杀那一条靠位置锁定（飘在被击杀单位身上），避免混进周期性收入。
+    // 击杀那一条按「奖励数值」锁定（结算时刻目标已经走过几步，坐标不再是构造时那个）。
     assert.ok(killGame.snapshot.playerGold >= 1000 + rules.killUnitGoldReward);
     assert.deepEqual(
         killGame.floatTexts
-            .filter((text) => text.kind === 'gold' && text.x === victim.freeX && text.y === victim.freeY)
+            .filter((text) => text.kind === 'gold' && text.value === rules.killUnitGoldReward)
             .map((text) => [text.owner, text.value]),
         [['player', rules.killUnitGoldReward]],
     );
@@ -2253,11 +2339,15 @@ test('飘字是瞬时表现：会过期清理，也不写进快照', () => {
     snapshot.artifactCharge = 100;
     const game = new ZCGameModel(snapshot, () => 0.1);
     game.useArtifact();
-    assert.ok(game.floatTexts.length > 0);
+    //  神器那一击要等特效播完才落地 ⇒ 点击那张单据上还没有飘字（2026-11-27）。
     assert.equal(Object.prototype.hasOwnProperty.call(game.snapshot, 'floatTexts'), false, '飘字不进快照，避免牵动 version 与存档兼容');
+    assert.deepEqual([...game.floatTexts], []);
+    tickArtifactImpact(game);
+    assert.ok(game.floatTexts.length > 0);
+    const impactAt = game.snapshot.elapsedSeconds;
 
     game.tick(2);
-    assert.equal(game.floatTexts.filter((text) => text.startedAt === 0).length, 0, '超过存活时长的飘字必须被清掉');
+    assert.equal(game.floatTexts.filter((text) => text.startedAt === impactAt).length, 0, '超过存活时长的飘字必须被清掉');
     game.reset();
     assert.deepEqual([...game.floatTexts], []);
 });
@@ -2327,6 +2417,11 @@ test('建筑耐久与金币产出都走卡表：baseHp + 品级×cyclePerTierVal
 
         // ② 主城开局耐久 = 主城卡 baseHp（3300），与品级无关（cyclePerTierValue=0）
         assert.equal(rules.hqMaxHp, 3300);
+        // ④ 主城外观同样取自主城行 buildIcon（2026-11-30 第 73 批）。
+        //    主城不进卡组、主城格 cardId 恒 null ⇒ `buildingFramesByCardId` 永远看不到它，
+        //    rules 里这一个字段是它唯一的入口。这里断言「等于表里的值」而不是写死 `base_main`：
+        //    策划换图后这条必须自动跟随（写死的话换图必红，且红得没有信息量）。
+        assert.equal(rules.hqBuildIcon, base.pvpCard.find((row) => row.name === '主城')?.buildIcon);
         const game = new ZCGameModel(null, () => 0.1);
         assert.equal(game.snapshot.hexes[ZC_PLAYER_HOME_ID].maxHp, 3300);
 

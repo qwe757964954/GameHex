@@ -220,7 +220,10 @@ test('Presenter 只按 rewardId 打标；卡牌宝箱保持默认开箱调用不
 test('页面：银币宝箱不进 playChestOpen，奖励当场结算（不挂动画回调）', () => {
     const at = PAGE_SRC.indexOf('presentation?.silverChest === true');
     assert.ok(at > 0, 'presentRewards 里要有银币宝箱分支');
-    const body = PAGE_SRC.slice(at, PAGE_SRC.indexOf('const tier =', at));
+    // 切片的**右边界**取 `if (!tier)`：银币分支现在排在 `const tier =` 之后，
+    // 拿 `indexOf('const tier =', at)` 当右界会向后扫到十几 KB 之外的另一个同名语句，
+    // 把整段「领地宝箱 ⇒ chest_seq ⇒ playChestOpen」都圈进来 ⇒ 这条否定式断言永久假红。
+    const body = PAGE_SRC.slice(at, PAGE_SRC.indexOf('if (!tier)', at));
     assert.match(body, /playSilverChestOpen\(cellId\)/);
     assert.match(body, /settleRewards\(rewards, cellId\)/,
         '这次没有飞出图标带 +N，银币要照常飘字');

@@ -110010,6 +110010,7 @@ $root.com = (function() {
                      * @property {Array.<com.xkhy.tafang.cmd.CmdPvpHeroAttrInfo>|null} [attrs] CmdBattleUnitInfo attrs
                      * @property {Array.<Long>|null} [modifyList] CmdBattleUnitInfo modifyList
                      * @property {number|null} [wallLevel] CmdBattleUnitInfo wallLevel
+                     * @property {number|null} [skinId] CmdBattleUnitInfo skinId
                      */
 
                     /**
@@ -110120,6 +110121,14 @@ $root.com = (function() {
                     CmdBattleUnitInfo.prototype.wallLevel = 0;
 
                     /**
+                     * CmdBattleUnitInfo skinId.
+                     * @member {number} skinId
+                     * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
+                     * @instance
+                     */
+                    CmdBattleUnitInfo.prototype.skinId = 0;
+
+                    /**
                      * Creates a new CmdBattleUnitInfo instance using the specified properties.
                      * @function create
                      * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
@@ -110168,6 +110177,8 @@ $root.com = (function() {
                                 writer.uint32(/* id 10, wireType 0 =*/80).uint64(message.modifyList[i]);
                         if (message.wallLevel != null && Object.hasOwnProperty.call(message, "wallLevel"))
                             writer.uint32(/* id 11, wireType 0 =*/88).uint32(message.wallLevel);
+                        if (message.skinId != null && Object.hasOwnProperty.call(message, "skinId"))
+                            writer.uint32(/* id 12, wireType 0 =*/96).uint32(message.skinId);
                         return writer;
                     };
 
@@ -110250,6 +110261,10 @@ $root.com = (function() {
                                 }
                             case 11: {
                                     message.wallLevel = reader.uint32();
+                                    break;
+                                }
+                            case 12: {
+                                    message.skinId = reader.uint32();
                                     break;
                                 }
                             default:

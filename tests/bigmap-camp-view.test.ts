@@ -167,7 +167,13 @@ function makeWorldView() {
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name.endsWith('/BigMapEvents')) return mvcEvents;
         if (name === './BigMapWorldLayout') return geometry;
-        if (name === './BigMapTheme') return { BIGMAP_COLORS: colors };
+        if (name === './BigMapTheme') return {
+            BIGMAP_COLORS: colors,
+            BIGMAP_TERRAIN_TINT: {},
+            BIGMAP_TERRAIN_FILL: {},
+            BIGMAP_TRANSPARENT_TERRAIN_FILL: {},
+            BIGMAP_WORLD_COLORS: { transparentGrid: {}, fallbackGrid: {}, cityUnavailable: {}, monsterRespawning: {} },
+        };
         if (name.endsWith('/BigMapCampRepository')) return { BIGMAP_CAMP_REFRESH_SECONDS };
         if (name.endsWith('/BigMapCampRoleInfo')) return { BIGMAP_CAMP_ROLE_TEXT: { hp: (value: number) => `HP ${value}` } };
         return {};

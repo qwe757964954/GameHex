@@ -15,6 +15,7 @@ import {
 import type { ZCOwner } from '../model/ZCMapConfig';
 import { RUNAWAY_QUALITY_FRAME_NAMES, RUNAWAY_QUALITY_FRAME_ROOT } from './RunAwayQualityArt';
 import { RunAwayUnitItem } from './RunAwayUnitItem';
+import { ZC_EFFECT_COLORS } from '../view/ZCTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -31,9 +32,8 @@ const SEAT_CHIP_GAP = 8;
 const SEAT_RING_WIDTH = 2;
 
 /** 未选中的头像压暗（选中 = 原色）。没有第二套美术，靠明暗 + 白框表达选中。*/
-let idleSeatColor: Color | null = null;
 function seatIdleColor(): Color {
-    return idleSeatColor ??= new Color(120, 122, 128, 255);
+    return ZC_EFFECT_COLORS.idleSeat;
 }
 
 export interface GameRunAwayOptions {

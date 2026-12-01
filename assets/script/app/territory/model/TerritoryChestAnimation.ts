@@ -9,7 +9,7 @@
  * 白光爆点已移除，开箱亮度由放射光条、箱口光晕与星光承担。
  */
 
-import { easing } from 'cc';
+import { cubicIn, cubicOut, linear, quadIn, sineOut } from '../../../core/math/Easing';
 import { TERRITORY_CHEST_TIER, type TerritoryChestTier } from './TerritoryChestTier';
 import { hashNoise01 as chestNoise } from '../../../core/math/DeterministicNoise';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
@@ -39,14 +39,14 @@ export interface ITerritoryChestArtMetrics {
 }
 
 /** 见 {@link ITerritoryChestArtMetrics}（实测值）。 */
-export const TERRITORY_CHEST_ART_METRICS: ITerritoryChestArtMetrics = {
+export const TERRITORY_CHEST_ART_METRICS: ITerritoryChestArtMetrics = Object.freeze({
     canvasWidth: 142,
     canvasHeight: 156,
     closedLeft: 2,
     closedBottom: 2,
     closedWidth: 138,
     closedHeight: 110,
-};
+});
 
 /** 宝箱「画布 → 世界」的落位（视图照抄，不在视图里算几何）。 */
 export interface ITerritoryChestPlacement {
@@ -247,7 +247,7 @@ export interface ITerritoryChestSpec {
  * 单测会逐档比对这三者，填歪了直接红 —— 因为这三个数一旦不同步，
  * 屏幕上就多出一段「开着的空箱子静置」「停止的时间太长了」。
  */
-export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerritoryChestSpec>> = {
+export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerritoryChestSpec>> = Object.freeze({
     /** 弱档：地块原位完成，≈2.3s，镜头 2.3× 推近（**无全屏遮罩 / 无粒子雨**）。 */
     [TERRITORY_CHEST_TIER.weak]: {
         tier: TERRITORY_CHEST_TIER.weak,
@@ -392,7 +392,7 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         fadeOutSeconds: 0.34,
         settleSeconds: 0.22,
     },
-};
+});
 
 // ============================================================
 // 收尾时序（末尾这段**全部由「最后一枚奖励落袋」推出来**，不再手填）
@@ -573,8 +573,8 @@ function phase(t: number, start: number, seconds: number): number | null {
 function springPop(p: number, overshoot: number): number {
     const x = clamp01(p);
     const rise = 0.65;
-    if (x < rise) return overshoot * easing.cubicOut(x / rise);
-    return overshoot + (1 - overshoot) * easing.cubicOut((x - rise) / (1 - rise));
+    if (x < rise) return overshoot * cubicOut(x / rise);
+    return overshoot + (1 - overshoot) * cubicOut((x - rise) / (1 - rise));
 }
 
 // ============================================================
@@ -616,7 +616,7 @@ export function territoryChestBodyFx(spec: ITerritoryChestSpec, t: number): ITer
     const charge = phase(t, spec.chargeStart, spec.chargeSeconds);
     if (charge !== null && charge < 1) {
         // 蓄力：先压/浮到极值再回位（`sin(π·p)` 一个完整来回，两端都是 0）
-        const swing = easing.sineOut(2 * charge);
+        const swing = sineOut(2 * charge);
         offsetY = spec.chargeFloatPx * swing;
         scaleY = 1 + (spec.chargeSquashY - 1) * swing;
     }
@@ -666,7 +666,7 @@ export function territoryChestTailFade(spec: ITerritoryChestSpec, t: number): nu
     if (t <= start) return 1;
     if (t >= end) return 0;
     const p = (t - start) / seconds;
-    return 1 - easing.cubicIn(p);
+    return 1 - cubicIn(p);
 }
 
 // ============================================================
@@ -686,7 +686,7 @@ export interface ITerritoryChestRayFx {
 export function territoryChestRayFx(spec: ITerritoryChestSpec, t: number): ITerritoryChestRayFx | null {
     const local = phase(t, spec.rayStart, spec.raySeconds);
     if (local === null) return null;
-    const eased = easing.cubicOut(local);
+    const eased = cubicOut(local);
     return { scale: 0.5 + 0.9 * eased, alpha: 0.9 * (1 - eased) };
 }
 
@@ -700,18 +700,18 @@ export function territoryChestBeamAlpha(spec: ITerritoryChestSpec, t: number): n
     if (t < spec.beamStart) return 0;
     const down = phase(t, spec.beamStart, spec.beamDownSeconds);
     const holdStart = spec.beamStart + spec.beamDownSeconds;
-    if (down !== null && down < 1) return 0.9 * easing.quadIn(down);
+    if (down !== null && down < 1) return 0.9 * quadIn(down);
     const holdEnd = holdStart + spec.beamHoldSeconds;
     if (t < holdEnd) {
         // 呼吸：强度 ±15%，周期 0.25s（规格「光束做明暗呼吸」）。
-        const breathe = easing.sineOut(4 * (t - holdStart) / 0.25);
+        const breathe = sineOut(4 * (t - holdStart) / 0.25);
         // 夹到 1：呼吸峰值 0.9×1.15 = 1.035，超过 1 的 alpha 没有意义（视图还得再夹一次）。
         return Math.min(1, 0.9 * (1 + 0.15 * breathe));
     }
     const fade = phase(t, holdEnd, spec.beamFadeSeconds);
     // 淡出段走完 ⇒ **归零**（不是留一个底噪）：光柱必须干净消失，否则收尾那一帧还挂着一道白。
     if (fade === null) return 0;
-    return 0.9 * (1 - easing.cubicOut(fade));
+    return 0.9 * (1 - cubicOut(fade));
 }
 
 /** 彩虹光束的强度与转角（度）；**只有强档有**，弱/中档恒 `null`。 */
@@ -785,12 +785,12 @@ export function territoryChestCameraFx(
     if (zoom !== 1 && spec.cameraInSeconds > 0) {
         const zoomIn = phase(t, spec.cameraInStart, spec.cameraInSeconds);
         if (zoomIn !== null && t < spec.cameraOutStart) {
-            scale = 1 + (zoom - 1) * easing.cubicOut(zoomIn);
+            scale = 1 + (zoom - 1) * cubicOut(zoomIn);
         } else {
             const zoomOut = phase(t, spec.cameraOutStart, spec.cameraOutSeconds);
             scale = zoomOut === null
                 ? 1
-                : zoom + (1 - zoom) * easing.quadIn(zoomOut);
+                : zoom + (1 - zoom) * quadIn(zoomOut);
         }
     }
 
@@ -914,7 +914,7 @@ export function territoryChestStarFx(
     const speed = TERRITORY_CHEST_STAR_SPEED_MIN
         + chestNoise(seed, index, 8) * (TERRITORY_CHEST_STAR_SPEED_MAX - TERRITORY_CHEST_STAR_SPEED_MIN);
     // 星光以固定速度扩散，寿命末段淡出。
-    const distance = speed * easing.linear(local);
+    const distance = speed * linear(local);
     const fadeStart = life - 0.6;
     return {
         x: Math.cos(theta) * distance,
@@ -961,9 +961,9 @@ export function territoryChestFlyFx(
     const progress = local / spec.flySeconds;
     // 端点用容差判（见 `PHASE_EPSILON`）：窗口末帧不该再返回一个 `opacity≈1e-15` 的残影。
     if (local < 0 || progress >= 1 - PHASE_EPSILON) return null;
-    const scale = progress < 0.88 ? 1 : 1 + (0.3 - 1) * easing.cubicOut((progress - 0.88) / 0.12);
+    const scale = progress < 0.88 ? 1 : 1 + (0.3 - 1) * cubicOut((progress - 0.88) / 0.12);
     return {
-        progress: easing.cubicOut(progress),
+        progress: cubicOut(progress),
         scale,
         opacity: progress < 0.92 ? 1 : Math.max(0, 1 - (progress - 0.92) / 0.08),
         arcRatio: TERRITORY_CHEST_FLY_ARC_RATIO,

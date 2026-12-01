@@ -1,5 +1,5 @@
 import {
-    _decorator, Button, Color, Label, Node, Sprite,
+    _decorator, Button, Label, Node, Sprite,
 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason, type IPopupOpenParams } from '../../framework/ui/PopupDef';
@@ -12,6 +12,7 @@ import { loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import type { IRoleEquipGrowth, IRoleGemSocket } from './RoleTypes';
 import { RoleEquipGemItem } from './RoleEquipGemItem';
 import { RoleStatRow, splitStatLine, type RoleStatTone } from './RoleStatRow';
+import { ROLE_EQUIP_QUALITY_COLORS, ROLE_THEME_COLORS } from './RoleTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -39,20 +40,12 @@ const QUALITY_NAMES: Readonly<Record<number, string>> = {
     7: '神话',
 };
 
-const CREAM = new Color(255, 243, 218, 255);
-const INK = new Color(58, 35, 19, 255);
-const CHIP_PART = new Color(231, 217, 201, 255);
-const CHIP_GREEN = new Color(169, 195, 154, 255);
-const CHIP_GRAY = new Color(183, 176, 163, 255);
-const QUALITY_CHIP_COLORS: Readonly<Record<number, Color>> = {
-    1: new Color(183, 176, 163, 255),
-    2: new Color(143, 191, 122, 255),
-    3: new Color(111, 168, 214, 255),
-    4: new Color(185, 137, 201, 255),
-    5: new Color(230, 161, 92, 255),
-    6: new Color(217, 122, 108, 255),
-    7: new Color(217, 180, 94, 255),
-};
+const CREAM = ROLE_THEME_COLORS.equipCream;
+const INK = ROLE_THEME_COLORS.equipInk;
+const CHIP_PART = ROLE_THEME_COLORS.equipChipPart;
+const CHIP_GREEN = ROLE_THEME_COLORS.equipChipGreen;
+const CHIP_GRAY = ROLE_THEME_COLORS.equipChipGray;
+const QUALITY_CHIP_COLORS = ROLE_EQUIP_QUALITY_COLORS;
 
 type EquipDetailTab = 'equip' | 'gem';
 

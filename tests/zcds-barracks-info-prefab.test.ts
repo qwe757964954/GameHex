@@ -128,22 +128,35 @@ test('面板尺寸与设计稿一致，技能行与气泡不互相压住', () =>
     const skillBottom = (skillCells[0]._lpos?.y ?? 0) - (uiOf(skillCells[0])._contentSize?.height ?? 0) / 2;
     assert.ok(tipY <= -160, `气泡 y=${tipY} 仍在技能行里（技能底 ${skillBottom}）`);
 
-    // 六行：文字起点必须在红心图标右侧，数值与绿色增量也不重叠。
+    // 六行的图标、文案、数值与绿色增量各占自己的区域。
     const stats = (root!._children ?? []).map((ref) => objects[ref.__id__]).find((child) => child?._name === 'Stats');
     assert.ok(stats, '缺少 Stats 容器');
     const rows = (stats!._children ?? []).map((ref) => objects[ref.__id__]);
     assert.equal(rows.length, 6);
-    for (const row of rows) {
+    const statTitles = ['兵种血量', '兵种攻击', '攻击间隔', '产兵间隔', '兵种射程', '兵种移速'];
+    const statIcons = ['icon_bzxl', 'icon_gjl', 'icon_scsj', 'icon_scsj', 'icon_gjfw', 'icon_ydsd'];
+    const statFrames = statIcons.map(name => {
+        const meta = JSON.parse(readFileSync(`assets/resources/image/common/${name}.png.meta`, 'utf8'));
+        return meta.subMetas.f9941.uuid;
+    });
+    for (const [index, row] of rows.entries()) {
         const icon = childrenNamed(row, 'Icon')[0];
         const label = childrenNamed(row, 'Label')[0];
         const value = childrenNamed(row, 'Value')[0];
         const gain = childrenNamed(row, 'Gain')[0];
         assert.ok(icon && label && value && gain, `${row._name} 行结构不完整`);
+        const titleLabel = label._components?.map(ref => objects[ref.__id__]).find(comp => comp.__type__ === 'cc.Label');
+        assert.equal(titleLabel?._string, statTitles[index]);
+        assert.equal(nodeOf(targetList(viewComponent(), 'statValues')[index]), value);
+        assert.equal(icon._active, true, `${row._name} 的属性图标必须显示`);
+        const iconSprite = icon._components?.map(ref => objects[ref.__id__]).find(comp => comp.__type__ === 'cc.Sprite');
+        assert.equal((iconSprite?._spriteFrame as { __uuid__: string } | undefined)?.__uuid__, statFrames[index]);
+        assert.equal(iconSprite?._isTrimmedMode, false);
         const iconRight = (icon!._lpos?.x ?? 0) + (uiOf(icon!)._contentSize?.width ?? 0) / 2;
         const labelLeft = (label!._lpos?.x ?? 0) - (uiOf(label!)._contentSize?.width ?? 0) / 2;
         const valueRight = (value!._lpos?.x ?? 0) + (uiOf(value!)._contentSize?.width ?? 0) / 2;
         const gainLeft = (gain!._lpos?.x ?? 0) - (uiOf(gain!)._contentSize?.width ?? 0) / 2;
-        assert.ok(labelLeft > iconRight, `${row._name} 的文案压住了红心图标`);
+        assert.ok(labelLeft > iconRight, `${row._name} 的文案压住了属性图标`);
         assert.ok(gainLeft >= valueRight, `${row._name} 的绿色增量与数值重叠`);
         // 五位数以上的血量（满级 14491 / 服务端倍率放大后 7 位）不能折行：42px 宽 + CLAMP + wrap
         // 会把 "5915044" 拆成 "5915"/"044" 两行（2026-11-26 线上截图），这里锁住不换行的配置。
@@ -209,10 +222,18 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
     });
 
     view.onLoad();
+    const stats = [
+        { value: '40', gain: '+2' },
+        { value: '12', gain: '' },
+        { value: '2', gain: '' },
+        { value: '10', gain: '' },
+        { value: '260', gain: '' },
+        { value: '28', gain: '' },
+    ];
     view.show({
         cardId: '68029',
         name: '金发老板',
-        stats: [],
+        stats,
         skills: [
             { name: '菌甲厚化', description: '提升生命', passive: true, unlocked: true, unlockLevel: 1, empty: false },
             { name: '狂暴冲击', description: '待解锁', passive: false, unlocked: false, unlockLevel: 3, empty: false },
@@ -220,6 +241,8 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
         ],
     }, null);
 
+    assert.deepEqual(view.statValues.map((label: { string: string }) => label.string), stats.map(row => row.value));
+    assert.equal(view.statGains[0].string, '+2');
     assert.equal(view.skillItems[0].goldSprite.enabled, true);
     assert.equal(view.skillItems[0].emptyNode.active, false);
     assert.equal(view.skillItems[0].nameLabel.node.active, false);
@@ -254,6 +277,8 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
     view.hide();
     assert.equal(view.tipNode.active, false);
     view.show(secondData, null);
+    assert.equal(view.statValues[0].string, '');
+    assert.equal(view.statGains[0].node.active, false);
     clickListeners[1][0]();
     assert.equal(view.tipTitle.string, '狂暴冲击');
     assert.equal(view.tipDesc.string, '英雄等级 3 级解锁');

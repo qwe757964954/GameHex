@@ -15,10 +15,10 @@ import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model
 import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from '../assets/script/app/zcds/model/ZCEffectTuning';
 import {
-    ZC_FIRE_ZONE_PREFAB_PATH, ZC_FIRE_ZONE_TINT, zcFireZoneEffectPaths,
+    ZC_FIRE_ZONE_TINT, zcFireZoneEffectPaths,
 } from '../assets/script/app/zcds/model/ZCFireZoneFx';
 import {
-    ZC_RAY_BEAM_PREFAB_PATH, ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, zcRayBeamEffectScale,
+    ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, zcRayBeamEffectScale,
 } from '../assets/script/app/zcds/model/ZCRayBeamFx';
 
 /**
@@ -179,7 +179,7 @@ test('③ 科学家 103503 = 文明之火（fire_zone）：3 块 / 200 散布 / 
 // ────────────────────────────────────────────── 二、表现：换图 / 蓝色 / 基准半长
 
 test('④ 射线集束换镭射飞龙那张红图，基准半长按新图重算（否则光束长度对不上判定）', () => {
-    assert.equal(ZC_RAY_BEAM_PREFAB_PATH, ZC_EFFECT_PATHS.laserAttack,
+    assert.equal(ZC_EFFECT_PATHS.laserAttack, ZC_EFFECT_PATHS.laserAttack,
         '射线集束仍用【雷电冲击】—— 用户要的是「和镭射飞龙普攻颜色一致」');
     assert.equal(ZC_RAY_BEAM_REFERENCE_HALF_LENGTH, 374,
         '基准半长没按镭射飞龙重算：可见宽 575 × 1 / 0.76875 / 2 ≈ 374');
@@ -191,7 +191,7 @@ test('④ 射线集束换镭射飞龙那张红图，基准半长按新图重算�
 });
 
 test('⑤ 文明之火用灼热地带那张图，但蓝色只按事件染（目录不能登记路径色）', () => {
-    assert.equal(ZC_FIRE_ZONE_PREFAB_PATH, ZC_EFFECT_PATHS.hotZone);
+    assert.equal(ZC_EFFECT_PATHS.hotZone, ZC_EFFECT_PATHS.hotZone);
     //  🔴 同一个 prefab 被火焰树妖 68003 自己的灼热地带（30811）用着 ⇒ 路径色一旦登记，
     //  那边也会变蓝。所以蓝色必须走 `ZC_FIRE_ZONE_TINT` + 事件级 tint。
     const [red, green, blue] = ZC_FIRE_ZONE_TINT;

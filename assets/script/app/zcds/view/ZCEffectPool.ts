@@ -1,4 +1,4 @@
-import { Animation, Color, Graphics, instantiate, Node, Prefab, Sprite, SpriteFrame, UITransform } from 'cc';
+import { Animation, Graphics, instantiate, Node, Prefab, Sprite, SpriteFrame, UITransform } from 'cc';
 import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
 import type { ZCHitFx } from '../model/ZCGameTypes';
@@ -7,6 +7,7 @@ import { zcHitFxSurfaceLiftY } from './ZCCombatEffectPlacement';
 import { ZCNodePool } from './ZCNodePool';
 import { ZC_PORTAL_FLIGHT_SECONDS } from '../model/ZCBattlePresentationQueue';
 import { HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT, HEX_GRID_CONTENT_LIFT } from '../../../core/hex/HexGridLayout';
+import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 /** 资源在构造前准备好；对象池、挂载层和资源的所有权归调用方。*/
 export interface IZCEffectPoolDeps {
@@ -105,6 +106,14 @@ const GENERIC_HIT_LINE_WIDTH = 3;
 export class ZCEffectPool {
     private readonly portalFxNodes = new Map<number, { node: Node; startedAt: number }>();
     private readonly spawnFxNodes: SpawnFxEntry[] = [];
+    /**
+     * 出生光柱 prefab 烘焙的 `_lscale`，**首次实例化时拍一张快照**。
+     *
+     * 为什么不直接读 `node.scale`：节点是池化复用的，`node.scale` 已经被上一轮按倍率改过，
+     * 再读它乘一次就是「越播越大 / 越播越小」的累乘。快照只在池 miss、真正
+     * `instantiate(prefab)` 的那一拍采一次，之后所有播放都按 `快照 × 倍率` 写绝对值的。
+     */
+    private spawnFxBaseScale: { readonly x: number; readonly y: number; readonly z: number } | null = null;
     private readonly hitFxNodes: HitFxEntry[] = [];
     private readonly deathFxNodes: DeathFxEntry[] = [];
     private readonly buildingDestroyFxNodes: BuildingDestroyFxEntry[] = [];
@@ -202,7 +211,7 @@ export class ZCEffectPool {
         node.layer = this.deps.mapLayer.layer;
         node.addComponent(UITransform).setContentSize(GENERIC_HIT_SIZE, GENERIC_HIT_SIZE);
         const graphics = node.addComponent(Graphics);
-        graphics.strokeColor = new Color(255, 248, 216, 230);
+        graphics.strokeColor = ZC_EFFECT_COLORS.genericHitStroke;
         graphics.lineWidth = GENERIC_HIT_LINE_WIDTH;
         graphics.moveTo(-GENERIC_HIT_RADIUS, 0); graphics.lineTo(GENERIC_HIT_RADIUS, 0);
         graphics.moveTo(0, -GENERIC_HIT_RADIUS); graphics.lineTo(0, GENERIC_HIT_RADIUS);
@@ -379,23 +388,60 @@ export class ZCEffectPool {
     }
 
     /**
+     * 中立资源野怪被打下时在**原地**播一次阵亡特效（溶解消失，2026-11-30 第 69 批）。
+     *
+     * 与 `playDeathFx` 同一套节点/时间轴，只是不按单位 id 去重 —— 野怪没有 unit id，
+     * 它的身份是「那一格」。去重键取 `-(hexId + 1)`：**真实单位 id 恒为正**，负数这一段
+     * 专给地块用，两边永远不会撞（撞了的症状是「某只野怪死不播」或「某个兵不播」）。
+     *
+     * 🔴 复用 `deathFxNodes` 那张表而不是另开一张：节点回收已经逐帧在 `recycleDeathFx` 里推，
+     * 另开一张就要再写一份回收，漏一次就是「死掉的野怪留在场上不走」。
+     * 去重键不会无限涨：一格一次，上限就是棋盘格数，换局 `reset()` 整清。
+     */
+    playMonsterDeathFx(x: number, y: number, hexId: number, now: number): void {
+        const key = -(hexId + 1);
+        this.playDeathFx(x, y, key, now);
+    }
+
+    /**
      * 播放出生光柱。挂单位节点下，跟随宿主插值移动。
      *
-     * 刻意不写 `setPosition`/`setScale`：垂直落位与缩放都烘在 prefab 的 `_lpos`/`_lscale`
-     * 里（美术对着真机调的，比如把光柱重心从头顶压到胸口）。这里 `setPosition(0,0,0)` 会直接
-     * 覆盖掉它，表现为「改了 prefab 完全没效果」且不报错。池化复用天然保留上一次的 `_lpos`。
+     * 刻意不写 `setPosition`：垂直落位烘在 prefab 的 `_lpos` 里（美术对着真机调的，比如把光柱
+     * 重心从头顶压到胸口）。这里 `setPosition(0,0,0)` 会直接覆盖掉它，表现为「改了 prefab
+     * 完全没效果」且不报错。池化复用天然保留上一次的 `_lpos`。
+     *
+     * 缩放**只按倍率写绝对值**（`烘焙值 × scale`，见下方 `spawnFxBaseScale` 与写入点）：
+     * 这样既能让「被收服的野怪」用 130%，又不会在池化复用下逐次累乘，缺省档写进去的
+     * 仍然是 prefab 那个 `_lscale`。
      *
      * 播放速度：整段 clip 压进 `SPAWN_FX_TARGET_SECONDS`（1.25s，speed = 1.6×），
      * 存活时长同步用这个目标值。
+     *
+     * @param scale 光柱整体倍率（缺省 1 = 逐字沿用 prefab 烘焙值）。被收服的野怪出生传
+     *              `ZC_TAMED_SPAWN_FX_SCALE`（130%）。写法上**永远写「烘焙值 × 倍率」的绝对值**、
+     *              绝不读旧 `node.scale` 再乘 —— 池化复用下后者会一次比一次大。
     */
-    playSpawnFx(host: Node, now: number): void {
+    playSpawnFx(host: Node, now: number, scale = 1): void {
         const prefab = this.art.spawnFxPrefab;
         if (!prefab) return;
-        const node = this.deps.pool.acquire('spawnFx', () => instantiate(prefab));
+        const node = this.deps.pool.acquire('spawnFx', () => {
+            const created = instantiate(prefab);
+            //  快照只采一次（池 miss 时才会走到这个工厂）：所有实例都来自同一个 prefab。
+            if (!this.spawnFxBaseScale) {
+                this.spawnFxBaseScale = { x: created.scale.x, y: created.scale.y, z: created.scale.z };
+            }
+            return created;
+        });
         node.setParent(host);
         node.setSiblingIndex(host.children.length - 1);
         node.layer = host.layer;
         node.active = true;
+        //  缩放一律按「烘焙值 × 倍率」写绝对值、且**每一拍都写**：
+        //  · 读旧 `node.scale` 再乘 ⇒ 池化复用时一次比一次大；
+        //  · 只在倍率 ≠ 1 时写 ⇒ 复用一个上轮是 130% 的节点，缺省档会留着 130%。
+        //  倍率缺省 1 时写进去的正好就是 prefab 的 `_lscale`（`zcds-spawn-fx.test.ts` 钉的值）。
+        const base = this.spawnFxBaseScale;
+        if (base) node.setScale(base.x * scale, base.y * scale, base.z);
         const animation = node.getComponent(Animation);
         const clip = animation ? (animation.defaultClip ?? null) : null;
         if (animation && clip) {

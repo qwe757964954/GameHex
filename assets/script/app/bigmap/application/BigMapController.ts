@@ -41,7 +41,6 @@ export interface IBigMapControllerOptions {
 
 /** 唯一的事件编排入口：网络/Model/UI → 状态变更 → 展示事件。 */
 export class BigMapController extends ControllerBase {
-    private started = false;
     private pendingBattleType: IZCSlgBattleType | null = null;
     private visibleCampIds: readonly number[] = [];
     private visibleCampRefreshPending = false;
@@ -61,8 +60,6 @@ export class BigMapController extends ControllerBase {
     get snapshot(): IBigMapViewState { return buildBigMapViewState(this.model, this.ui); }
 
     start(): void {
-        if (this.started || this.isDisposed) return;
-        this.started = true;
         this.bindModelEvents();
         this.bindNetworkEvents();
         this.own(() => GameNet.instance.removeCaller(this));

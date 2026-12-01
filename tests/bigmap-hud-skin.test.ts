@@ -65,9 +65,12 @@ function loadModule(path: string, stubs: Record<string, unknown>): Record<string
 }
 
 function skinModule() {
+    const theme = loadModule('assets/script/app/bigmap/view/BigMapTheme.ts', {
+        cc: CC_STUB,
+    });
     return loadModule('assets/script/app/bigmap/view/BigMapSkin.ts', {
         cc: CC_STUB,
-        './BigMapTheme': { createUiNode: () => null },
+        './BigMapTheme': theme,
     });
 }
 

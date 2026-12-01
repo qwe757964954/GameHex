@@ -126,8 +126,7 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
     EventMgr.instance.on(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, (_payload, source) => { if (source === view) calls.push('navigate'); }, target);
     EventMgr.instance.on(ZC_BATTLE_EVENTS.SHOW_TIP, ({ message }, source) => { if (source === view) calls.push('tip:' + message); }, target);
     EventMgr.instance.on(ZC_BATTLE_EVENTS.PVE_RESULT, ({ victory }, source) => { if (source === view) persisted.push(victory); }, target);
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommand, source: object) => {
-        if (source !== view) return;
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommand) => {
         switch (command.kind) {
             case 'openGuide': {
                 const epoch = runtimeEpoch;

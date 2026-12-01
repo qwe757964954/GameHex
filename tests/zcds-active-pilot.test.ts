@@ -28,7 +28,9 @@ import { ZCAttackResolutionSystem, type IZCAttackResolutionContext } from '../as
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
-import { ZC_BULLET_RAIN_UNITS } from '../assets/script/app/zcds/model/ZCProjectileDropStyle';
+import {
+    ZC_ICE_SLAM_FRAME_COUNT, zcIceSlamTotalSeconds,
+} from '../assets/script/app/zcds/model/ZCIceSlamFx';
 
 const REMOTE = 'assets/remoteRef';
 const CLIENT = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
@@ -132,13 +134,18 @@ test('102403 冰山陨落 / 102404 急冻光线：两条主动的行为、触发
         {
             chain: 102404, name: '急冻光线', kind: 'active_attack', behavior: 'random_strike',
             levels: [7, 24, 36], modifierId: [94024041, 94024042, 94024043],
-            damage: [0.8, 0.95, 1.1],
+            // 2026-11-27 第 62 批：伤害每级减少 20%（0.8 / 0.95 / 1.1 → 0.64 / 0.76 / 0.88）。
+            damage: [0.64, 0.76, 0.88],
             check: (param: Record<string, number>, tier: number) => {
                 assert.equal(param.strikeEvery, 9, '累计 9 次普攻（设计案触发参数）');
-                assert.equal(param.strikeCount, 3, '三道光线');
+                assert.equal(param.strikeCount, 1, '每波只发一道');
+                assert.equal(param.strikeInterval, 0.1, '每 0.1 秒一道');
+                assert.equal(param.strikeSeconds, 1.15, '窗口 1.15s ⇒ 连它自己那一波共 12 道');
+                assert.equal(param.strikeRing, 0, '不是区域技：窗口内不许跟着跳 12 次白环');
                 assert.equal(param.strikeNearest, 1, '就近优先');
                 assert.equal(param.strikeAppliesStatus, 1, '命中要挂状态，必须显式开闸门');
-                assert.ok(Math.abs(param.strikeDamageRate - [0.8, 0.95, 1.1][tier]) < 1e-9, '单道倍率');
+                assert.ok(Math.abs(param.strikeDamageRate - [0.64, 0.76, 0.88][tier]) < 1e-9,
+                    '单道倍率（每级 −20%）');
             },
         },
     ];
@@ -405,7 +412,7 @@ test('冰山陨落：auraSlowRatio 落进区域 slowRatio，不配时为 0（存
     assert.equal(plain[0].slowRatio, 0, '不配就是 0，无尘禁土 / 喷射火焰逐字不变');
 });
 
-test('冰山陨落：auraAtTarget 把圆心搬到受击目标，冰锥同点落地且不跟随本体', () => {
+test('冰山陨落：auraAtTarget 把圆心搬到受击目标，换 27 帧序列帧且不跟随本体', () => {
     const parameters = {
         auraCooldown: 14, auraSeconds: 3, auraInterval: 0.5, auraRadius: 120,
         auraDamageRate: 0.55, auraSlowRatio: 0.5, auraAtTarget: 1,
@@ -423,37 +430,32 @@ test('冰山陨落：auraAtTarget 把圆心搬到受击目标，冰锥同点落�
     assert.equal(zones[0].followUnitId, undefined,
         '🔴 不许跟随本体：跟了会被每帧拽回施法者，看着像「没生效」');
 
-    //  第 55 批起改成**弹道雨**：一批冰锥从施法者抛向圈内各自的落点，
-    //  所以这里要按 `flyToX !== undefined` 把「飞的那批」从区域/命中事件里筛出来。
-    //  ⚠️ 别用 `includes('冰法师_冰锥')` 筛 —— 命中特效 `冰法师通用子弹命中` 也会被一起吃进来。
+    // 第 62 批起冰山陨落改用单条序列帧区域事件，替代旧的冰锥弹道雨与命中特效。
     const events = harness.state.combatEvents as Array<Record<string, unknown>>;
-    const cones = events.filter((event) => Number(event.sourceUnitId) === harness.source.id
-        && event.flyToX !== undefined);
-    const expected = ZC_BULLET_RAIN_UNITS['68024']!.count;
-    //  落点半径上限 = 圈的世界半径 × `spreadRatio`（事件上的 `radius: 1` 只是表现占位，不是半径）。
-    const spread = Number(zones[0].radius) * ZC_BULLET_RAIN_UNITS['68024']!.spreadRatio;
-    assert.equal(cones.length, expected, `落地那一击要真的插 ${expected} 条表现事件（漏了就是「天上什么都不砸」）`);
-    //  圆心搬到受击目标（x=60）⇒ 每颗都飞进以 (60, 0) 为心、`spread` 为半径的圈里。
-    for (const cone of cones) {
-        assert.equal(cone.effectPrefabPath, ZC_EFFECT_PATHS.iceMageBullet, '冰锥弹体（与资源清单同一份口径）');
-        assert.equal(Number(cone.damage), 0, '落地那一击只是表现，伤害由区域波次结算');
-        assert.equal(cone.angleDegrees, undefined, '这批走贝塞尔弧线，不写死 −90° 朝向');
-        assert.equal(cone.durationSeconds, cone.flyInSeconds, '到点即摘：时长就是飞行时长');
-        const reach = Math.hypot(Number(cone.flyToX) - 60, Number(cone.flyToY) - 0);
-        assert.ok(reach <= spread + 1e-6, `落点 ${cone.flyToX},${cone.flyToY} 距圆心 ${reach} 超出 ${spread}`);
-    }
-    //  三颗不能同点：同点就等于又退回「原地摆一根」。
-    const lands = cones.map((cone) => `${cone.flyToX},${cone.flyToY}`);
-    assert.equal(new Set(lands).size, lands.length, '落点两两不同');
-    //  每颗配一条命中原事件，`startedAt` = 起手 + 自己的飞行时长。
-    const impacts = events.filter((event) => Number(event.sourceUnitId) === harness.source.id
-        && event.flyToX === undefined && event.effectPrefabPath === ZC_EFFECT_PATHS.iceMageBulletImpact);
-    for (const cone of cones) {
-        const impact = impacts.find((item) => item.toX === cone.flyToX && item.toY === cone.flyToY);
-        assert.ok(impact, `落点 ${cone.flyToX},${cone.flyToY} 没有命中特效`);
-        assert.ok(Math.abs(Number(impact.startedAt) - (Number(cone.startedAt) + Number(cone.flyInSeconds))) < 1e-6,
-            '命中原事件的时刻 = 起手 + 飞行时长');
-    }
+    const slams = events.filter((event) => event.effectPrefabPath === ZC_EFFECT_PATHS.iceSlam);
+    assert.equal(slams.length, 1, '整段演出只推一条冰山事件');
+    const slam = slams[0];
+    assert.equal(slam.sourceUnitId, harness.source.id);
+    assert.deepEqual([slam.toX, slam.toY], [60, 0], '冰山落在圆心上（受击目标脚下）');
+    assert.equal(slam.radius, zones[0].radius, '表现半径与判定半径同源');
+    assert.equal(Number(slam.damage), 0, '冰山只是表现，伤害由区域波次结算');
+    assert.equal(slam.iceSlamHoldSeconds, 3, '停在 197_12 的秒数 = auraSeconds');
+    assert.ok(Math.abs(Number(slam.durationSeconds) - zcIceSlamTotalSeconds(ZC_ICE_SLAM_FRAME_COUNT, 3)) < 1e-9,
+        '事件寿命 = 前段 + 停顿 + 尾段，少一秒尾段会被提前摘掉');
+    assert.equal(events.filter((event) => event.flyToX !== undefined).length, 0,
+        '不再抛冰锥：落地那一击已经被冰山序列帧取代');
+    assert.equal(events.filter((event) => event.effectPrefabPath === ZC_EFFECT_PATHS.iceMageBullet).length, 0,
+        '冰锥弹体也不许留下');
+    assert.equal(events.filter((event) => event.effectPrefabPath === ZC_EFFECT_PATHS.iceMageBulletImpact).length, 0,
+        '命中特效同样退场');
+    assert.equal(zones[0].holdVisual, false, '急冻瓜的冰域不画持续光环，整段交给序列帧');
+    //  2026-11-30 第 68 批 ①：「隐藏掉/删掉 红圈的持续光环伤害效果」——
+    //  常驻那张图（`effectPrefabPath`）与每波那条（`muteWaveVisual`）必须**同时**关掉，
+    //  只关一个那团深蓝就还在（前者管「整段」，后者管「每 0.5s 一次」）。
+    assert.equal(zones[0].effectPrefabPath, null, '冰域自己不带任何常驻贴图');
+    assert.equal(zones[0].muteWaveVisual, true, '每波的波次表现事件也要关');
+    assert.equal(events.filter((event) => event.effectPrefabPath === ZC_EFFECT_PATHS.sustainedAura).length, 0,
+        '那团「持续光环伤害效果」不许再被建出来（用户截图红圈里、白圈外上方那坨深蓝）');
 
     //  目标没了 ⇒ 拒放、不消费 CD（`castSelfAura` 返回 false，调用方据此不推 `auraReadyAt`）。
     const lost = makeHarness({ parameters });

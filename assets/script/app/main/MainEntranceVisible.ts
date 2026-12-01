@@ -47,7 +47,7 @@ export interface EntrancePlayerState {
 }
 
 /** 什么都没拿到时的兜底：带条件入口一律不显示。 */
-export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = {
+export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = Object.freeze({
     hasRole: false,
     roleLevel: 0,
     createdDays: 0,
@@ -63,7 +63,7 @@ export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = {
     isLevelPassed: () => false,
     isTerritoryLevelPassed: () => false,
     isTerritoryLevelActivated: () => false,
-};
+});
 
 
 export type EntranceConditionVerdict = 'pass' | 'fail' | 'skip';

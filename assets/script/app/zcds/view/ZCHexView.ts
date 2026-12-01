@@ -30,7 +30,9 @@ import type {
     ZCHexState,
 } from '../model/ZCGameModel';
 import {
-    ZC_CLIENT_COLORS, zcDeepFactionColor, zcFactionColor, zcRuinsFactionColor, zcTowardWhite,
+    ZC_CLIENT_COLORS, ZC_GATE_COOLDOWN_TINT, ZC_HEX_PULSE_TINTS, ZC_HEX_UI_COLORS,
+    ZC_MONSTER_FOCUS_COLORS, ZC_MONSTER_TINT_STATES, ZC_TERRITORY_FILL_ALPHA,
+    zcDeepFactionColor, zcFactionColor, zcRuinsFactionColor, zcTowardWhite,
 } from './ZCTheme';
 // 提示描边与领地轮廓共用同一份顶面顶点口径与内缩比例：这条线也要"贴着台面边缘"，
 // 自己抄一份顶点迟早会和轮廓错开半个像素。
@@ -42,6 +44,7 @@ import { neutralResourceVisualOf, ZCNeutralResourceVisual, type IZCGateEffect } 
 import {
     ZC_MONSTER_FOCUS_GAP_ABOVE_BAR,
     zcMonsterFocusButtonY,
+    zcMonsterFocusLabelY,
     zcMonsterFocusSpineArtLiftPx,
     zcMonsterFocusSpineScale,
     zcMonsterFocusSpineVisualOf,
@@ -105,9 +108,9 @@ const MONSTER_FOCUS_STYLE = {
      * `text` 留空串而不是删掉这一支 —— `styleKey` 仍要靠它取色，`renderMonsterFocus`
      * 也仍然整段只走一个分支；真正让它不出现的是那个 `node.active = false`。
      */
-    locked: { text: '', color: new Color(130, 140, 150) },
-    focus: { text: '集火野怪', color: new Color(45, 120, 225) },
-    cancel: { text: '取消集火', color: new Color(235, 145, 55) },
+    locked: { text: '', color: ZC_MONSTER_FOCUS_COLORS.locked },
+    focus: { text: '集火野怪', color: ZC_MONSTER_FOCUS_COLORS.focus },
+    cancel: { text: '取消集火', color: ZC_MONSTER_FOCUS_COLORS.cancel },
 } as const;
 type ZCMonsterFocusStyleKey = keyof typeof MONSTER_FOCUS_STYLE;
 
@@ -157,7 +160,7 @@ const MONSTER_FOCUS_LOCKED_TAIL_SECONDS = 1 / 30;
  * 2026-11-26 用户：「按钮也需要是灰色的」—— 这档灰现在同时盖 `locked`（无相邻地块）
  * 与 `idle`（已解锁但野怪未激活），见 `zcMonsterFocusSpineVisualOf`。
 */
-const MONSTER_FOCUS_DIM_TINT = new Color(140, 146, 158, 255);
+const MONSTER_FOCUS_DIM_TINT = ZC_MONSTER_FOCUS_COLORS.dimTint;
 /** 时间轴形状：只取定格要用的两个字段，避免依赖 `sp.spine` 的具体类型声明。 */
 interface IZCMonsterFocusTimeline {
     readonly frames?: ArrayLike<number>;
@@ -222,9 +225,39 @@ const NEUTRAL_RESOURCE_LABELS: Readonly<Record<string, string>> = {
 */
 const RESOURCE_ICON_TARGET_SIZE = 128;
 const NEUTRAL_FEATURE_ICON_SCALE = 0.85;
+/**
+ * 中立资源图标的**逐表现键**附加倍率，叠在 `NEUTRAL_FEATURE_ICON_SCALE` 之上。
+ *
+ * 为什么需要它：0.85 是按**画布**缩的，而各张图可见内容的占比差很多 —— 实测 alpha 包围盒
+ * 占 128 画布的比例：`horn` 90% / **`portal` 76%** / `gate_add` 63% / `extension` 56% /
+ * `mine` 45% / `chest` 40% / `gold` 27%。所以同一个 0.85 落在「弹簧」上仍然比门大一圈
+ * （118px 高 vs 89px 高），读起来像「传送门比强化门大一号」。
+ *
+ * 2026-11-30 需求「战斗中立资源的弹簧缩小成 85%」⇒ 传送门在当前基础上再压一次，
+ * 实得 `0.85 × 0.85 ≈ 0.7225`。**只登记传送门**：改别的资源不属于这条需求。
+ */
+const NEUTRAL_RESOURCE_ICON_RATIO: Readonly<Record<string, number>> = {
+    portal: 0.85,
+};
+
+/**
+ * 中立资源图标的最终等比缩放 = 画布归一 × 趣味资源基准 × 逐键倍率。
+ *
+ * 纯函数（零 `cc`，用例直接断言）：三个因子分别管「别溢出格子」「趣味资源统一小一号」
+ * 「个别图可见内容占比大、要再压一次」。
+ */
+export function zcNeutralResourceIconScale(
+    visual: string | null | undefined,
+    frame: SpriteFrame | null | undefined,
+    hasFeature: boolean,
+): number {
+    const featureScale = hasFeature ? NEUTRAL_FEATURE_ICON_SCALE : 1;
+    const ratio = (visual && NEUTRAL_RESOURCE_ICON_RATIO[visual]) || 1;
+    return resourceIconScale(frame) * featureScale * ratio;
+}
 /** 中立资源统一上移量随格面高度缩放，图标、Spine 与兵团预览共用。*/
 export const NEUTRAL_RESOURCE_LIFT = HEX_GRID_FACE_HEIGHT * 0.08;
-const GATE_COOLDOWN_TINT = new Color(105, 105, 105, 255);
+const GATE_COOLDOWN_TINT = ZC_GATE_COOLDOWN_TINT;
 
 /**
  * 野怪三态染色的 `Color` 实例（数字真源在 `model/ZCMonsterPresentation`，那边零 `cc`）。
@@ -232,17 +265,17 @@ const GATE_COOLDOWN_TINT = new Color(105, 105, 105, 255);
  * 🔴 `Skeleton.color` 的 setter 内部会拷贝，共享这几个实例是安全的（同 `ZCUnitView` 的写法）。
  * 每次 `renderContent` 都会走一遍，所以实例必须常驻 —— 不要每帧 `new Color`。
  */
-const MONSTER_TINT_COLORS: Readonly<Record<ZCMonsterTintState, Color>> = {
-    sleep: new Color(ZC_MONSTER_TINTS.sleep.r, ZC_MONSTER_TINTS.sleep.g, ZC_MONSTER_TINTS.sleep.b, ZC_MONSTER_TINTS.sleep.a),
-    awake: new Color(ZC_MONSTER_TINTS.awake.r, ZC_MONSTER_TINTS.awake.g, ZC_MONSTER_TINTS.awake.b, ZC_MONSTER_TINTS.awake.a),
+const MONSTER_TINT_COLORS: Readonly<Record<ZCMonsterTintState, Color>> = Object.freeze({
+    sleep: ZC_MONSTER_TINT_STATES.sleep,
+    awake: ZC_MONSTER_TINT_STATES.awake,
     captured: Color.WHITE,
-};
+});
 
 /**
  * 自选阶段的中立资源占位图（`image/gameui/whh`）额外乘的缩放。
  *
  * 为什么不能和其它资源图走同一个系数：`resourceIconScale` 是按最长边归一到 128，
- * 但三张资源图（212×212 画布）的内容只占约 67%，而 `whh`（118×138）的内容几乎占满画布
+ * 但三张资源图（128×128 画布）的内容只占约 67%，而 `whh`（118×138）的内容几乎占满画布
  * ⇒ 同一系数下问号会明显大一圈（实测 110×128 vs 宝箱 85×81，读起来像"问号格子更大"）。
  *
  * 0.7 是把它压回和宝箱同一视觉体量（85×99 外框、可见高约 85）。
@@ -322,16 +355,9 @@ const HEX_ACT_GLOW_RADIUS_MAX = 56;
  * 详见 docs/ZCHexView设计决策.md §3。
 */
 /** 1 档（绿）。0 档与它共用同一个实例 —— 用户口径就是「没获得卡牌 = 绿色」，不是另给一档。*/
-const PULSE_TINT_GREEN = new Color(90, 226, 138, 255);   // #5AE28A
-const PULSE_TINT_BY_RARITY: readonly Color[] = [
-    PULSE_TINT_GREEN,                // 0 = 没抽到卡 ⇒ 绿（与 1 同色同实例）
-    PULSE_TINT_GREEN,                // 1 绿
-    new Color(72, 148, 255, 255),    // 2 蓝 #4894FF
-    new Color(178, 108, 255, 255),   // 3 紫 #B26CFF
-    new Color(255, 196, 60, 255),    // 4 金 #FFC43C
-];
+const PULSE_TINT_BY_RARITY = ZC_HEX_PULSE_TINTS;
 /** 缺省染色（没抽到卡 / 品阶越界）—— 绿。*/
-const PULSE_TINT_DEFAULT = PULSE_TINT_GREEN;
+const PULSE_TINT_DEFAULT = PULSE_TINT_BY_RARITY[0];
 
 /**
  * 脉冲序列帧（`effects/hex_pulse_seq`，320×320 画布）里本体六边形的像素尺寸。
@@ -469,6 +495,42 @@ export function resourceIconScale(frame: SpriteFrame | null | undefined): number
     return Math.min(1, RESOURCE_ICON_TARGET_SIZE / longest);
 }
 
+/**
+ * 未激活中立资源点的地块贴图名（`image/map-resource/monster_ice`，128×117 的六边面）。
+ *
+ * 走 `neutralResourceFrames` 这张已按目录全量加载的表 —— 同目录的 `gate_*` / `gold` 都在里面，
+ * 不必为一个名字再发一次 `resources.load`（也避免"图没入库"变成一次静默的空引用）。
+*/
+export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'monster_ice';
+
+/**
+ * 中立资源点「还没激活」吗（2026-11-30 第 75 批）？
+ *
+ * 两类资源点的「已领取」标记**不在同一个字段**上，判据必须两条都看：
+ *  · 金币 / 金矿 / 宝箱 / 号角 / 衍生地块 / 野怪：领取时 `neutralResourceId` 被清空；
+ *  · 强化门 / 传送门：领取后**仍保留** id（要靠它继续画冷却进度），标记落在 `neutralFeature.claimed`。
+ * 只看 id 会把「已经激活的门」永远当成未激活（灰门与冰面都收不回来）。
+ *
+ * 入参只取两个字段、零 `cc` ⇒ 用例直接断言，不必搭视图。
+ */
+export function zcNeutralResourceInactiveOf(
+    neutralResourceId: number | null | undefined,
+    claimed: boolean | null | undefined,
+): boolean {
+    if (!neutralResourceId) return false;
+    return claimed !== true;
+}
+
+/**
+ * 强化门的图标键：未激活 `<彩色名>_gray`，激活后 `<彩色名>`。
+ *
+ * 两张图都是 128×128、同构图，只是去色 —— 所以这里只换名字，不做任何 tint
+ * （用灰色 tint 近似会让金色柱子变成脏黄，与美术给的灰版对不上）。
+ */
+export function zcGateIconKeyOf(effect: IZCGateEffect, inactive: boolean): string {
+    return inactive ? `gate_${effect}_gray` : `gate_${effect}`;
+}
+
 /** 建筑外观帧解析器：按卡牌 id / 建筑类型取专属外观图，取不到返回 null（回退 prefab 绑的类型通用图）。*/
 type IZCBuildingFrameResolver = (
     cardId: string | null,
@@ -531,12 +593,12 @@ export class ZCHexView extends Component {
      * 填充若 100% 不透明，同色外轮廓会被完全吃掉 —— 必须留半透明（约 60%）。
      * 详见 docs/ZCHexView设计决策.md §6。
     */
-    private static readonly TERRITORY_FILL_ALPHA = 150;
+    private static readonly TERRITORY_FILL_ALPHA = ZC_TERRITORY_FILL_ALPHA;
     /**
      * 选点阶段「基地相邻 6 格」的高亮填充：需求指定的深蓝 `#1D24C8`。
      * 详见 docs/ZCHexView设计决策.md §7。
     */
-    private static readonly SPAWN_BASE_NEIGHBOR_FILL = new Color(0x1D, 0x24, 0xC8, 170);
+    private static readonly SPAWN_BASE_NEIGHBOR_FILL = ZC_HEX_UI_COLORS.spawnBaseNeighborFill;
     /**
      * 开局「点击金矿」提示描边的线宽（需求 2026-10-15 row10；2026-10-26 用户口径
      * 「描边大小增加 2px」⇒ 7 → 9）。领地轮廓是 6px，提示比它粗 3px。
@@ -572,16 +634,15 @@ export class ZCHexView extends Component {
     /** 中立填充的色相：只在"以中立为一端"的过渡色里参与混色（扩散波），常规渲染拿到的 alpha 恒为 0。*/
     private static readonly NEUTRAL_FILL_RGB = { r: 236, g: 232, b: 224 } as const;
     /** 金币不足时的价格/提示色。*/
-    private static readonly INSUFFICIENT_GOLD_COLOR = new Color(255, 91, 91, 255);
+    private static readonly INSUFFICIENT_GOLD_COLOR = ZC_HEX_UI_COLORS.insufficientGold;
     /** 敌方建筑名的淡红提示色。*/
-    private static readonly ENEMY_BUILDING_COLOR = new Color(255, 175, 175, 255);
+    private static readonly ENEMY_BUILDING_COLOR = ZC_HEX_UI_COLORS.enemyBuilding;
     /** 中立资源点已解锁（`developmentResolved`）时的提示色。*/
-    private static readonly RESOURCE_RESOLVED_COLOR = new Color(87, 220, 132, 255);
+    private static readonly RESOURCE_RESOLVED_COLOR = ZC_HEX_UI_COLORS.resourceResolved;
     /** 选点阶段「该格被占住了」的填充色（阵营色之上的红调）。*/
-    private static readonly BLOCKED_FILL_COLOR =
-        new Color(255, 148, 148, ZCHexView.TERRITORY_FILL_ALPHA);
+    private static readonly BLOCKED_FILL_COLOR = ZC_HEX_UI_COLORS.blockedFill;
     /** 自选主城未确认时的半透明主城图；确认后转纯白。*/
-    private static readonly UNCONFIRMED_HQ_COLOR = new Color(255, 255, 255, 205);
+    private static readonly UNCONFIRMED_HQ_COLOR = ZC_HEX_UI_COLORS.unconfirmedHq;
 
     // 敌方可开发图标居中到六边形中心（BuildingLayer 局部 y，见文件头那段换算说明）。
     private static readonly ENEMY_DEVELOP_ICON_POS = { x: 0, y: -2.342, z: 0 } as const;
@@ -803,6 +864,13 @@ export class ZCHexView extends Component {
     private monsterOffsetY = 0;
     private monsterBarBase: Vec3 | null = null;
     private monsterFocusBase: Vec3 | null = null;
+    /**
+     * 集火文案（`MonsterFocus/Text`）进野怪态之前的局部坐标：离开野怪态时按它写回。
+     *
+     * 第 70 批起文案被抬到按钮框上沿之上，池化复用到下一个（非野怪）地块时必须还原，
+     * 否则那块地的按钮（如果被别的逻辑点亮过）会带着一条抬高 30px 的空文案位。
+     */
+    private monsterLabelBase: Vec3 | null = null;
     /** 集火特效（`FocusSpine`）进野怪态之前的局部坐标：离开野怪态时按它写回。*/
     private monsterSpineBase: Vec3 | null = null;
     /** 同上，缩放（第 56 批放大 1.5 倍后要能还原 —— 池化复用会把放大带进下一个地块）。*/
@@ -1131,7 +1199,8 @@ export class ZCHexView extends Component {
     }
 
     /**
-     * 集火特效三档：`locked` = 定格 + 压灰；`idle` = 循环 + 压灰；`active` = 循环 + 原色。
+     * 集火特效三档：`locked` = 定格 + 压灰；`idle` = 循环 + **原色**（可激活，第 70 批点亮）；
+     * `active` = 循环 + 原色。
      *
      * `renderMonsterFocus` 每帧都会进来（全量渲染），所以这里自带 diff：只有档位真的翻转
      * 才碰 `setAnimation` —— 否则每帧重播一次，动画永远停在第 1 帧。
@@ -1144,7 +1213,10 @@ export class ZCHexView extends Component {
         if (!animation) return;
         if (visual !== 'locked') {
             spine.timeScale = 1;
-            spine.color = visual === 'active' ? Color.WHITE : MONSTER_FOCUS_DIM_TINT;
+            //  🔴 灰只跟**解锁**走（2026-11-30 第 70 批用户：「可激活颜色要点亮」）。
+            //  第 59 批是「灰跟野怪三态」，于是解锁了、能集火、按钮却还是灰的 ——
+            //  而按钮自第 56 批起恒可点，灰只在「不相邻、点不出结果」时才有意义。
+            spine.color = Color.WHITE;
             spine.setAnimation(0, MONSTER_FOCUS_SPINE_ANIMATION, true);
             this.monsterFocusSpineVisual = visual;
             return;
@@ -2046,8 +2118,9 @@ export class ZCHexView extends Component {
         // 这一格不自己描，领地轮廓统一由棋盘 OutlineLayer 绘制。
 
         const selectedOwner = presentation.selectedBy;
-        // 主城外观与正式对局同源：走注入的 `buildingFrameResolver`（`hq` → `hq-base`），
-        // 不再在这里另取一套「我方 / 敌方」通用图 —— 那条路径以前让选点阶段和对局显示两种主城。
+        // 主城外观与正式对局同源：走注入的 `buildingFrameResolver`
+        // （主城行的 `buildIcon` → `hq-base` 兜底），不再在这里另取一套「我方 / 敌方」通用图
+        // —— 那条路径以前让选点阶段和对局显示两种主城。
         const hqFrame = selectedOwner && this.buildingFrameResolver
             ? (this.buildingFrameResolver(null, 'hq', selectedOwner) ?? null)
             : null;
@@ -2240,6 +2313,10 @@ export class ZCHexView extends Component {
         const neutral = state.neutralFeature;
         const neutralAwake = neutral ? String(neutral.awake) : 'undefined';
         const neutralEffect = neutral && neutral.effect ? neutral.effect : '';
+        //  `claimed` 进指纹：未激活的强化门画灰图、未激活的中立资源点铺冰面
+        //  （见 `isNeutralResourceInactive`）。领取那一刻 `owner` 一般也会变，
+        //  但那不是契约 —— 把判据自己并进来，换 / 收灰图不依赖别的字段顺带变化。
+        const neutralClaimed = neutral ? String(neutral.claimed === true) : 'undefined';
         const neutralStatus = neutral
             ? (neutral.windowUntil > presentation.now ? 'active' : neutral.readyAt > presentation.now ? 'cooling' : 'ready')
             : 'ready';
@@ -2248,7 +2325,7 @@ export class ZCHexView extends Component {
             + `|${state.developmentCost}|${state.developmentResolved}|${canDevelop}`
             + `|${affordable}|${presentation.hideNeutralResourceLabel === true}`
             + `|${presentation.boundaryMask ?? 0}|${showDevelopable}`
-            + `|${neutralAwake}|${neutralEffect}|${neutralStatus}`;
+            + `|${neutralAwake}|${neutralEffect}|${neutralStatus}|${neutralClaimed}`;
     }
 
     renderMonsterPatrol(x: number, y: number): void {
@@ -2291,6 +2368,19 @@ export class ZCHexView extends Component {
         // 两个半高都加回去，才叫「按钮底边 ↔ 血条顶边」，不是中心距。
         const buttonY = zcMonsterFocusButtonY(barTopY, halfButton);
         focus.setPosition(x, buttonY, this.monsterFocusBase.z);
+        // 🔴 文案压在**按钮框上沿之上**（2026-11-30 第 70 批用户：「取消集火的提示文案上移，
+        // 不要遮挡按钮」）。原来它在按钮框正中（prefab 局部 y = 5），而交叉双剑就画在框里，
+        // 「取消集火 2.1s」正好糊在剑身上。
+        // 几何全由 `zcMonsterFocusLabelY` 算：框高与字高各取一半 ⇒ 改字号 / 改框高都不用再手调。
+        // 只在「文案确实是按钮的子节点」时写：老 prefab / 单测桩里它可能挂在别处，那时局部
+        // 坐标系不是按钮，硬写会把它甩到屏幕外。
+        const label = this.monsterFocusLabel ? this.monsterFocusLabel.node : null;
+        if (label && label.parent === focus) {
+            this.monsterLabelBase ??= label.position.clone();
+            const halfLabel = label.getComponent(UITransform).contentSize.height / 2;
+            label.setPosition(this.monsterLabelBase.x,
+                zcMonsterFocusLabelY(halfButton, halfLabel), this.monsterLabelBase.z);
+        }
         // 🔴 集火**特效**要单独落位。它挂在按钮节点里、美术整体画在**节点原点之上**
         // （骨架 `bounds.y`），所以「原点到可见底边」还差 `bounds.y × 缩放` 那一段 ——
         // 2026-11-26 第 56 批用户实测「特效还在血条上方约 100px」，就是这段没算。
@@ -2322,6 +2412,11 @@ export class ZCHexView extends Component {
     private restoreMonsterHeader(): void {
         if (this.monsterBarBase) this.healthBar.node.setPosition(this.monsterBarBase);
         if (this.monsterFocusBase) this.monsterFocusButton.node.setPosition(this.monsterFocusBase);
+        //  文案的抬高也要还回去（第 70 批）：它同样是借用坐标，池化复用会把 +30px 带进下一格。
+        if (this.monsterLabelBase && this.monsterFocusLabel) {
+            this.monsterFocusLabel.node.setPosition(this.monsterLabelBase);
+        }
+        this.monsterLabelBase = null;
         if (this.monsterSpineBase && this.monsterFocusSpine) this.monsterFocusSpine.node.setPosition(this.monsterSpineBase);
         //  放大 1.5 倍也要还原：池化复用会把放大的特效带进下一个（非野怪）地块。
         if (this.monsterSpineBaseScale && this.monsterFocusSpine) {
@@ -2329,6 +2424,7 @@ export class ZCHexView extends Component {
         }
         this.monsterBarBase = null;
         this.monsterFocusBase = null;
+        this.monsterLabelBase = null;
         this.monsterSpineBase = null;
         this.monsterSpineBaseScale = null;
         //  血条 / 集火按钮只是**借**进角色层参与排序（2026-11-26 第 55 批），退出野怪态
@@ -2434,7 +2530,34 @@ export class ZCHexView extends Component {
         // 缓存给抬升侧面的半透明涂抹用，避免光效再算一遍归属。
         this.terrainTintColor = tint;
         this.applyGroundGlowTint(tint);
-        this.setSprite(this.tileSprite, this.tileFrame, tint);
+        // 未激活的中立资源点整格换成冰面（2026-11-30 第 75 批，需求原话
+        // 「未激活的中立资源地块统一更换成 monster_ice 的贴图」）。
+        // 🔴 冰面必须用 **纯白**：中立格的阵营色 alpha 恒 0，而 `setSprite` 在
+        // `color.a === 0` 时会直接把 Sprite 停用（"不画"与"画一张全透明"在 DC 上是两回事）
+        // —— 照搬 tint 等于冰面一张都不显示。
+        const ice = this.neutralInactiveIceFrame(state);
+        this.setSprite(this.tileSprite, ice ?? this.tileFrame, ice ? Color.WHITE : tint);
+    }
+
+    /**
+     * 中立资源点「还没激活」吗？判据全在 `zcNeutralResourceInactiveOf`（零 `cc`，用例直接断言）。
+     */
+    private isNeutralResourceInactive(state: DeepReadonly<ZCHexState>): boolean {
+        return zcNeutralResourceInactiveOf(state.neutralResourceId, state.neutralFeature?.claimed);
+    }
+
+    /**
+     * 未激活中立资源点的地块帧（`image/map-resource/monster_ice`），其余情况返回 null。
+     *
+     * 两段过渡期**不插冰面**：结算扫场（`sweepOwner`）与开局归属扩散波（`claimWave`）都是
+     * 靠 `tint` 表达「这一格正在从 A 色走到 B 色」，换掉 `spriteFrame` 会让这格不参加过渡。
+     */
+    private neutralInactiveIceFrame(state: DeepReadonly<ZCHexState>): SpriteFrame | null {
+        if (this.sweepOwner !== null || this.claimWave !== null) return null;
+        if (!this.isNeutralResourceInactive(state)) return null;
+        return this.neutralResourceFrames
+            ? (this.neutralResourceFrames.get(ZC_NEUTRAL_INACTIVE_TILE_ART) ?? null)
+            : null;
     }
 
     private territoryTint(state: DeepReadonly<ZCHexState>, canDevelop: boolean): Color {
@@ -2545,8 +2668,10 @@ export class ZCHexView extends Component {
         const useArtifactSpine = resourceVisual === ZCNeutralResourceVisual.ArtifactCharge
             && !hideNeutralResourceLabel && !!this.artifactHexSpine;
         const effect = state.neutralFeature ? state.neutralFeature.effect : undefined;
+        // 未激活的门用灰版图（需求原话「强化门增加一个未激活的状态，使用对应图片的 gray 状态」）。
+        const neutralInactive = this.isNeutralResourceInactive(state);
         const resourceFrame = resourceVisual && !monster && !hideNeutralResourceLabel && !useArtifactSpine
-            ? this.frameForResource(resourceVisual, effect)
+            ? this.frameForResource(resourceVisual, effect, neutralInactive)
             : null;
         const coolingGate = Boolean(state.neutralFeature && state.neutralFeature.effect
             && state.neutralFeature.readyAt > now && !(state.neutralFeature.windowUntil > now));
@@ -2576,7 +2701,8 @@ export class ZCHexView extends Component {
         // 漏写任一条 = 沿用上一格留下的值，表现为「资源点旁边的地块图标大小不一」。
         // 金币图标（`priceIcon`）与数字（`iconLabel`）在另一组节点上，这里不碰它们的 scale。
         if (resourceFrame) {
-            const scale = resourceIconScale(resourceFrame) * (state.neutralFeature ? NEUTRAL_FEATURE_ICON_SCALE : 1);
+            // 三个因子全在这一个纯函数里：画布归一 × 趣味资源 0.85 × 逐键倍率（传送门再压一次）。
+            const scale = zcNeutralResourceIconScale(resourceVisual, resourceFrame, !!state.neutralFeature);
             this.iconSprite.node.setScale(resourceVisual === ZCNeutralResourceVisual.Extension ? -scale : scale, scale, 1);
         } else if (this.iconSprite.node.scale.x !== TILE_ICON_SCALE) {
             this.iconSprite.node.setScale(TILE_ICON_SCALE, TILE_ICON_SCALE, 1);
@@ -2806,7 +2932,8 @@ export class ZCHexView extends Component {
      * 建筑类型的通用外观兜底（只在注入的解析器给不出图时才走）。
      *
      * 这里没有 `hq` 分支：主城外观统一由 `buildingFrameResolver` 提供
-     * （`ZCGameRenderWorld.resolveBuildingFrame` → `hq-base`），选点阶段与正式对局同源。
+     * （`ZCGameRenderWorld.resolveBuildingFrame` → `zcBuildingArt` 的 `hq` 分支：
+     * 主城行 `buildIcon` 优先、`hq-base` 兜底），选点阶段与正式对局同源。
      * 旧的两张通用图（我方 `icon_ymp` / 敌方 `icon_m`）已下线 ——
      * 它们只在选点阶段显示过（那条路径绕过了 resolver），正式对局从来没走到过。
     */
@@ -2831,11 +2958,17 @@ export class ZCHexView extends Component {
     /**
      * 中立资源点 → 图标。未登记的 id（`unit_cap` / `artifact_charge`）返回 null，
      * 调用方会退回 `NEUTRAL_RESOURCE_LABELS` 文字兜底 —— 加新图标只需补一个 `@property` + 一个 `case`。
-    */
-    private frameForResource(id: string, effect?: IZCGateEffect): SpriteFrame | null {
+     *
+     * @param inactive 这一格还没激活（见 `isNeutralResourceInactive`）。只对**强化门**生效：
+     *   未激活画 `<彩色名>_gray`（美术交付口径，四张门各一张），激活后回到彩色版。
+     *   灰图缺失时退回彩色版 —— 宁可少一个状态，也不能把格子画成空白。
+     */
+    private frameForResource(id: string, effect?: IZCGateEffect, inactive = false): SpriteFrame | null {
         if (this.neutralResourceFrames) {
             if (id === 'gate' && effect) {
-                const gate = this.neutralResourceFrames.get(`gate_${effect}`);
+                // 灰图缺失时退回彩色版 —— 宁可少一个状态，也不能把格子画成空白。
+                const gray = inactive ? this.neutralResourceFrames.get(zcGateIconKeyOf(effect, true)) : undefined;
+                const gate = gray ?? this.neutralResourceFrames.get(zcGateIconKeyOf(effect, false));
                 if (gate) return gate;
             }
             const frame = this.neutralResourceFrames.get(id);

@@ -749,8 +749,11 @@ test('页面接线：领地宝箱先播地图开箱表演，再交棒组合层�
     // 旧的「先弹宝箱开启页」已下线；用户要求把**原有奖励粒子动画**放回来。
     assert.doesNotMatch(body, /TerritoryChestOpenPage/, '领地宝箱这一路不再弹「宝箱开启页」');
     assert.doesNotMatch(body, /playChestThenSettle|wireRewardCatch/, '旧的前置表演写法不复存在');
-    assert.match(body, /this\.presentChestRewards\(rewards, cellId, tier\)/, '档位齐了才进开箱链');
-    assert.match(body, /this\.mapView\.playChestOpen\(cellId, tier, entries, handOff\)/, '要真的播 chest_seq 开箱表演');
+    // 参数尾巴留开口：`presentChestRewards` / `playChestOpen` 后来又各多了第 4/6 个参数
+    // （`presentation?.monsterBoxSettle`，怪物箱结算读条）。把右括号也钉进字面量 ⇒ `indexOf`
+    // 直接 -1，判据就退化成「字符串像不像」，而不是「顺序 / 接线对不对」。
+    assert.match(body, /this\.presentChestRewards\(rewards, cellId, tier[,)]/, '档位齐了才进开箱链');
+    assert.match(body, /this\.mapView\.playChestOpen\(cellId, tier, entries, heroEntries, handOff[,)]/, '要真的播 chest_seq 开箱表演');
     assert.match(body, /EventMgr\.instance\.emit\(TerritoryUiEvent\.ChestRewardsReady, \{ rewards: goods \}\)/,
         '演完交给组合层：橙卡英雄页（id 升序）→ 统一奖励弹窗');
 });
@@ -761,8 +764,13 @@ test('页面接线：起播失败也要交棒（表演不能吞奖励）', () =>
     const at = body.indexOf('private async runChestOpening(');
     assert.ok(at > 0, '缺少 runChestOpening');
     const tail = body.slice(at, body.indexOf('private findHeroTabHost(', at));
-    assert.match(tail, /if \(this\.mapView\.playChestOpen\([^)]*\)\) return;\s*handOff\(\);?/,
-        '`playChestOpen` 返回 false（格子挪出视口 / 覆盖层没建）时立刻 handOff');
+    // 加了「回图结算读条」之后，起播分成「点开」（直连 `playChestOpen`）与「回图」
+    // （`playSettleChestOpen` 重试若干拍）两条，但收尾统一收敛到 `started`：
+    // 判据钉「统一收尾」，别钉某一条分支的写法。
+    assert.match(tail, /this\.mapView\.playChestOpen\(cellId, tier, entries, heroEntries, handOff[,)]/,
+        '要真的播 chest_seq 开箱表演');
+    assert.match(tail, /if \(started\) return;\s*publishRewards\(\);?/,
+        '`playChestOpen` 返回 false（格子挪出视口 / 覆盖层没建）时立刻交接奖励');
     assert.match(tail, /catch \(error\)[\s\S]{0,200}?if \(!this\.isValid\) \{/,
         '取图异常不拦路，但要判页面是否还在');
     // 页面先塌 / 演出起不来时演出窗口必须收掉，否则引导层永远让位（下一句台词就不播了）
@@ -868,22 +876,44 @@ test('视图接线：倍率在 `play()` 算一次、每帧传进 `cameraFx`（�
     assert.match(body, /this\.cameraZoom = 1/, 'stop 要复位倍率');
 });
 
-test('视图接线：飞行粒子按 1.35 倍放大（只改 UITransform，不混进飞行的 `setScale`）', () => {
+test('视图接线：飞行粒子 59.4 与数量文字位置只存在 prefab（代码不再回写静态值）', () => {
+    // 2026-10-23 用户：「奖励飞向资源栏：粒子大小放大 1.35 倍」。
+    // 2026-11-30 迁移：基准 44×1.35 与 Amount 的 120×26 / (0,-41.7) 落到 prefab，
+    // 代码只实例化模板；这里同时钉 prefab 真源与「代码不许再写一遍」。
     const src = readFileSync('assets/script/app/territory/view/TerritoryChestView.ts', 'utf8');
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    // 2026-10-23 用户：「奖励飞向资源栏：粒子大小放大 1.35 倍」
-    assert.match(body, /const FLY_ICON_BASE_SIZE = 44;/, '要有明确的基准边长');
-    assert.match(body, /const FLY_ICON_SCALE = 1\.35;/, '放大倍数必须是 1.35');
-    assert.match(body, /const size = FLY_ICON_BASE_SIZE \* FLY_ICON_SCALE;/, '实际边长 = 基准 × 1.35');
-    assert.match(body, /setContentSize\(size, size\)/, '尺寸写在 UITransform 上');
-    assert.doesNotMatch(body, /setContentSize\(44, 44\)/, '旧的 44×44 不许留（会被误当成真源）');
-    // ⚠️ 飞行过程的收小（`fx.scale`：到终点前收到 0.3）是另一件事，
-    //   把 1.35 混进去会把"被吸入"的收小一起放大
-    assert.match(body, /setScale\(fx\.scale, fx\.scale, 1\)/, '飞行缩放保持原样');
-    // 数量文字要跟着放大后的图标下移，别压在图标上（44 → 59.4，固定 -30 会被压住）
-    assert.match(body, /labelNode\.setPosition\(0, -\(size \/ 2 \+ 12\), 0\)/, '数量文字按边长定位');
-    // 44 × 1.35 = 59.4（留档：换基准要重算这个数，不是随手改两处）
+    const items = JSON.parse(readFileSync('assets/resources/ui/territory/TerritoryChest.prefab', 'utf8')) as any[];
+    const nodeOf = (name: string) => items.find((item) => item.__type__ === 'cc.Node' && item._name === name);
+    const compOf = (node: any, type: string) => node._components
+        .map((ref: any) => items[ref.__id__])
+        .find((candidate: any) => candidate.__type__ === type);
+
+    const flySlot = nodeOf('FlySlot');
+    assert.ok(flySlot, 'prefab 缺 Fly/FlySlot 模板');
+    const flyTransform = compOf(flySlot, 'cc.UITransform');
+    assert.ok(flyTransform, 'FlySlot 缺 UITransform');
+    assert.equal(flyTransform._contentSize.width, 59.4, '粒子基准边长 = 44 × 1.35');
+    assert.equal(flyTransform._contentSize.height, 59.4);
+
+    const amount = nodeOf('Amount');
+    assert.ok(amount, 'prefab 缺 FlySlot/Amount');
+    const amountTransform = compOf(amount, 'cc.UITransform');
+    assert.ok(amountTransform, 'Amount 缺 UITransform');
+    assert.equal(amountTransform._contentSize.width, 120, '数量文字宽');
+    assert.equal(amountTransform._contentSize.height, 26, '数量文字高');
+    assert.equal(amount._lpos.y, -41.7, '数量文字挂在图标底边之下');
+
+    // 44 × 1.35 = 59.4（留档：换基准要改 prefab 两处，不是随手改代码）
     assert.ok(Math.abs(44 * 1.35 - 59.4) < 1e-9);
+    // 底边再留 12px：|y| = 59.4 / 2 + 12（改模板尺寸时必须同步改文字位置）
+    assert.ok(Math.abs(-amount._lpos.y - (flyTransform._contentSize.height / 2 + 12)) < 1e-9);
+
+    // 代码只实例化，不写静态值（写回去 = 两处真源，prefab 改了也会被代码盖掉）
+    assert.doesNotMatch(body, /FLY_ICON_BASE_SIZE|FLY_ICON_SCALE/, '旧的 44 / 1.35 常量必须删');
+    assert.doesNotMatch(body, /setContentSize\(size, size\)/, '不许再写 FlySlot 尺寸');
+    assert.doesNotMatch(body, /labelNode\.setPosition\(0, -\(size \/ 2 \+ 12\), 0\)/, '不许再写 Amount 位置');
+    // ⚠️ 飞行过程的收小（`fx.scale`：到终点前收到 0.3）是另一件事，必须保持原样。
+    assert.match(body, /setScale\(fx\.scale, fx\.scale, 1\)/, '飞行缩放保持原样');
 });
 
 // ── 2026-10-26「图标落进资源栏」的到达时刻 ────────────────────────────────

@@ -1,5 +1,6 @@
 import { _decorator, Color, Component, Graphics, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { bigMapMarkerLayout, type IBigMapMarkerHitArea } from './BigMapWorldLayout';
+import { BIGMAP_MARKER_BADGE_OUTLINE } from './BigMapTheme';
 import { paintMapMarkerBadge } from '../../common/MapMarkerBadge';
 
 const { ccclass, property } = _decorator;
@@ -102,7 +103,7 @@ export class BigMapWorldMarker extends Component {
             const bgTransform = this.badgeBackground.node.getComponent(UITransform);
             if (bgTransform) bgTransform.setContentSize(fallbackWidth, fallbackHeight);
             if (badgeTransform) badgeTransform.setContentSize(fallbackWidth, fallbackHeight);
-            paintMapMarkerBadge(this.badgeBackground, tint, new Color(49, 31, 26), fallbackWidth, fallbackHeight);
+            paintMapMarkerBadge(this.badgeBackground, tint, BIGMAP_MARKER_BADGE_OUTLINE, fallbackWidth, fallbackHeight);
         }
 
         //一次性诊断已定位问题（`Badge` 的 Sprite 在 prefab 里 `_enabled=false`），探针移除。

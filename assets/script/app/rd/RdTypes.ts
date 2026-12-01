@@ -82,7 +82,7 @@ export const RD_SERVER_TYPE = {
  * 口径来源：老端 `model/expr/RD/Server/RD*.ts` 各自 `GetRedDotType()` 的返回值。
  * 这些变量的值 = `CacheMgr.getCmdRedDotCache(type).number`。
  */
-export const RD_SERVER_VAR_TYPES: Readonly<Record<string, number>> = {
+export const RD_SERVER_VAR_TYPES: Readonly<Record<string, number>> = Object.freeze({
     RDMail: RD_SERVER_TYPE.MAIL,
     RDContinuityGift: RD_SERVER_TYPE.CONTINUITY_DAYS,
     RDGemCompose: RD_SERVER_TYPE.GEM_COMPOSE,
@@ -90,7 +90,7 @@ export const RD_SERVER_VAR_TYPES: Readonly<Record<string, number>> = {
     RDLimitActivity: RD_SERVER_TYPE.LIMIT_TIME_ACTIVITY,
     RDDaySign: RD_SERVER_TYPE.SIGNIN,
     RDFirstRechargeServer: RD_SERVER_TYPE.FIRST_RECHARGE,
-};
+});
 
 /**
  * 客户端型变量 → 取数来源（**只用于文档 / 单测对账，不参与运行时判定**）。
@@ -107,7 +107,7 @@ export interface RdClientVarSpec {
     readonly impl: 'ready' | 'stub' | 'set';
 }
 
-export const RD_CLIENT_VARS: Readonly<Record<string, RdClientVarSpec>> = {
+export const RD_CLIENT_VARS: Readonly<Record<string, RdClientVarSpec>> = Object.freeze({
     // —— 已接：新工程有对应模块（实现类在 RdVars.ts 的 RD_CLIENT_VAR_CLASSES 里，**键名必须一字不差**） ——
     RDActivity: { source: 'LayerActivityTable.taskHasRedDot（活动每日任务）', impl: 'ready' },
     RDActivityEvenyDayTask: {
@@ -172,13 +172,13 @@ export const RD_CLIENT_VARS: Readonly<Record<string, RdClientVarSpec>> = {
     // —— 聚合型：实现不在这里，看 RD_SET_VARS（注册走 RdRegistry 第 ③ 步） ——
     RDTabGem: { source: '聚合 [RDGemHaveBetter]+[RDGemCompose]（见 RD_SET_VARS）', impl: 'set' },
     RDTabSkill: { source: '聚合 [RDSkillLevelUp]+([RDSkillBreak])（见 RD_SET_VARS）', impl: 'set' },
-};
+});
 
 /** 注册表里**应该**存在的全部变量名（服务端型 + 客户端型）。 */
-export const RD_REGISTERED_VAR_NAMES: readonly string[] = [
+export const RD_REGISTERED_VAR_NAMES: readonly string[] = Object.freeze([
     ...Object.keys(RD_SERVER_VAR_TYPES),
     ...Object.keys(RD_CLIENT_VARS),
-];
+]);
 
 /**
  * 老端额外注册、但 `open.json` 当前没用到的变量（客户端型）。
@@ -189,7 +189,7 @@ export const RD_REGISTERED_VAR_NAMES: readonly string[] = [
  * ⚠️ `RDActivityEvenyDayTask` **不在**这里：它已经有真实现（见 `RD_CLIENT_VARS`），
  * 放这儿会被当成桩，语义反过来。
  */
-export const RD_EXTRA_VAR_NAMES: readonly string[] = [
+export const RD_EXTRA_VAR_NAMES: readonly string[] = Object.freeze([
     'RDGuanKaGift',
     'RDHead',
     'RDPetsStoreAD',
@@ -207,7 +207,7 @@ export const RD_EXTRA_VAR_NAMES: readonly string[] = [
     'RDGemNew',
     'RDDailyShareDayTips',
     'RDDailyShareRewards',
-];
+]);
 
 // ============================================================
 // 聚合型变量（老端 RDClientSet）
@@ -227,12 +227,12 @@ export const RD_EXTRA_VAR_NAMES: readonly string[] = [
  * 注册成监听自己的回调 ⇒ 自己触发自己 ⇒ `ExprMgr.Update()` 里每帧反复标脏。
  * 守卫见 `validateRdAggregation()` 与 `tests/rdExpr.test.ts`。
  */
-export const RD_SET_VARS: Readonly<Record<string, string>> = {
+export const RD_SET_VARS: Readonly<Record<string, string>> = Object.freeze({
     // 老端 RDTabGem / RDTabSkill 是「页签 = 子项求和」。这两个子变量在新工程还没落地，
     // 先把结构放这儿，等宝石 / 技能系统做了直接生效（现在求值恒 0）。
     RDTabGem: '[RDGemHaveBetter]+([RDGemCompose])',
     RDTabSkill: '[RDSkillLevelUp]+([RDSkillBreak])',
-};
+});
 
 /**
  * **运行时会有类的**全部变量名 = 注册表全集（三张表的并集，**去重**）。

@@ -7,7 +7,7 @@ import {
     ZC_BULLET_DROP_UNITS,
     zcBulletDropHeightOf,
     zcBulletDropOffsetPx,
-} from '../assets/script/app/zcds/model/ZCProjectileDropStyle';
+} from '../assets/script/app/zcds/model/ZCProjectileDropCurve';
 import { ZC_SKILL_RANGE_RING_UNITS } from '../assets/script/app/zcds/model/ZCSkillRangeRingFx';
 
 /**
@@ -40,11 +40,12 @@ test('① 只有 68008 杰克藕 / 68024 急冻瓜 会掉（68030 改走飞入�
     for (const other of ['68010', '68025', '68030', '68030 ', '680301', '', null, undefined]) {
         assert.equal(zcBulletDropHeightOf(other as string | null | undefined), 0, `${String(other)} 不该掉`);
     }
-    //  与范围圈**不是**同一张表：圈是「有区域判定」，掉是「从天上掉」。
-    //  第 53 批之后掉只剩两张卡，圈仍是三张 ⇒ 严格包含关系，谁改错立刻红。
-    for (const unitId of ZC_BULLET_DROP_UNITS) {
-        assert.ok(ZC_SKILL_RANGE_RING_UNITS.includes(unitId), `${unitId} 掉就一定画圈`);
-    }
+    //  与范围圈**不是**同一张表：圈是「有随机落点区域」，掉是「从天上掉」。
+    //  🔴 2026-11-30 第 71 批：冰山陨落（68024）退出画圈名单（用户「没有随机范围伤害的
+    //  隐藏掉白色圈」），掉表里虽仍登记着它，但整段表现早就换成序列帧、`landingPath` 恒
+    //  `null` ⇒ 它既不掉也不画圈。所以「掉 ⇒ 画圈」这条包含关系不再成立，逐张按事实断言。
+    assert.ok(ZC_SKILL_RANGE_RING_UNITS.includes('68008'), '戈壁箭雨：又掉又画圈');
+    assert.ok(!ZC_SKILL_RANGE_RING_UNITS.includes('68024'), '冰山陨落：第 71 批起不再画圈');
     assert.ok(ZC_SKILL_RANGE_RING_UNITS.includes('68030'), '篮球火仍要画圈（只是不再从天上掉）');
 });
 
@@ -80,7 +81,9 @@ test('② 事件字段是「可选的竖直起始高度」，缺省 = 既有行�
     //  🔴 落点不许被改写：这一批是表现，不是结算。
     //  第 58 批在白环那一档插了「滑动」插值（§60.3），`slide.x/y` 在**没登记滑动时逐字等于 `to`**
     //  —— 缺省路径由 `ZCCombatEffectSlide` 的纯函数用例钉住，这里跟着改锚点、语义不变。
-    assert.match(VIEW_SOURCE, /mapToViewX\(slide\.x\),/, 'x 仍取落点，不许被 dropFromPx 影响');
+    //  第 63 批（能量光束）把 `slide.x` 先落进 `baseX` 一个局部量：射线要沿朝向前推/回退
+    //  一截素材留白，`x` 的**来源**仍是落点 —— 所以锚点换成 `baseX`，钉的东西不变。
+    assert.match(VIEW_SOURCE, /const baseX = mapToViewX\(slide\.x\);/, 'x 仍取落点，不许被 dropFromPx 影响');
 });
 
 test('② 三条车道各在正确的推送点带上它（且只有它们）', () => {

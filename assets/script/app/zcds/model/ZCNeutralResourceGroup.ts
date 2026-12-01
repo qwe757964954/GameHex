@@ -1,15 +1,7 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 /**
- * 中立资源组合（表 `neutralResourceGroup`，策划表 `PVP-中立资源配置.xlsx / 中立资源组合`）。
- *
- * 口径（2026-10-26 改版）：地图点位不再自带资源池，只写一个 `groupId`；
- * 开局抽签 = 「在组内按 `weight`（万分比）抽一个资源项」，抽中的资源项 id 记进快照，
- * 领取时按该行的 `resourceType` 分派奖励。这样「一点位能出哪几种资源、各占多少」全部
- * 收敛到配置表，地图 JSON 只留点位坐标 + 组号。
- *
- * 奖励数值只此一份真源：金币 / 充能点数 / 卡 id / 兵数 / buff key 全部从表行的
- * `param` 解析出来（见 `parseZCNeutralResourceParam`），代码里不再有第二份数值常量。
- * 旧的 `neutralResource` 表（PVP-地块 / 中立资源 sheet）已下线，别再往回读。
+ * 中立资源组合表（neutralResourceGroup）：地图点位仅配置 groupId，
+ * 开局按 weight（万分比）抽取单个资源项并记录到快照，领取时按 resourceType 与 param 发放。
 */
 import { ZCCardType, type ZCDeckCard } from './ZCCombatCatalog';
 
@@ -103,7 +95,7 @@ export interface ZCNeutralResourceGroup {
     readonly items: readonly ZCNeutralResourceItem[];
 }
 
-/** 编译后的全量组合：`groupId` → 组合，加上 `itemId` 直查。*/
+/** 编译后的全量组合目录：支持按 groupId 查组合以及按 itemId 直查。*/
 export interface ZCNeutralResourceCatalog {
     readonly groups: ReadonlyMap<number, ZCNeutralResourceGroup>;
     readonly items: ReadonlyMap<number, ZCNeutralResourceItem>;
@@ -118,16 +110,10 @@ export function emptyZCNeutralResourceCatalog(): ZCNeutralResourceCatalog {
 }
 
 /**
- * 表行 → 组合目录，并做形状校验。
+ * 将配置表原始行编译为组合目录并执行形状校验。
  *
- * 校验口径按 `resourceType` 分支，不做「统一当对象 / 统一当数组」的宽松处理：
- * 宝箱与充能的 `param` 是数字，建筑与 buff 是单个对象，兵团多一个 `value`。
- * 形状不对就抛 —— 静默吞掉会表现成「资源点领了但什么都没发」。
- *
- * @param rows `neutralResourceGroup` 表的原始行（`configs.getTable` 结果）
- * @param cards 本局卡牌目录（`pvpCard` 编译结果）—— 引用校验与类型校验都查它。
- * 不能在这里用 `findCatalogCard`：目录要等 `loadPvpTables` 才装进全局，
- * 编译期全局还是上一局的。
+ * @param rows neutralResourceGroup 表原始行
+ * @param cards 本局卡牌目录编译结果，用于引用与类型校验
 */
 export function compileZCNeutralResourceCatalog(
     rows: readonly Record<string, unknown>[],
@@ -212,7 +198,7 @@ function neutralVisualOf(
 }
 
 export type IZCGateEffect = 'add' | 'multiply' | 'shrink' | 'enlarge';
-export const ZC_GATE_EFFECTS: readonly IZCGateEffect[] = ['add', 'multiply', 'shrink', 'enlarge'];
+export const ZC_GATE_EFFECTS: readonly IZCGateEffect[] = Object.freeze(['add', 'multiply', 'shrink', 'enlarge']);
 
 export interface IZCNeutralFeatureConfig {
     readonly id?: number;

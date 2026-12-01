@@ -3,6 +3,7 @@ export { TERRITORY_STATION_STATE, type TerritorySiteState } from '../application
 import { Color } from 'cc';
 import type { TerritorySiteType } from '../model/TerritoryMapConfig';
 import { TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
+import { TERRITORY_PATROL_DIM_RGB, TERRITORY_PATROL_EDGE_RGB } from '../model/TerritoryMonsterPatrol';
 
 /**
  * 领地模块的配色真源。
@@ -62,6 +63,32 @@ export const TERRITORY_COLORS = Object.freeze({
 export const TERRITORY_THEME_TOKENS = Object.freeze({
     buttonDim: Object.freeze(new Color(120, 118, 112, 255)),
 });
+
+/** 巡逻怪兽染色 / 描边配色（RGB 真源在 `model/TerritoryMonsterPatrol`）。 */
+export const TERRITORY_PATROL_COLORS = Object.freeze({
+    dim: Object.freeze(new Color(TERRITORY_PATROL_DIM_RGB[0], TERRITORY_PATROL_DIM_RGB[1], TERRITORY_PATROL_DIM_RGB[2], 255)),
+    edge: Object.freeze(new Color(TERRITORY_PATROL_EDGE_RGB[0], TERRITORY_PATROL_EDGE_RGB[1], TERRITORY_PATROL_EDGE_RGB[2], 255)),
+} as const);
+
+/** 章节宝箱开箱光条 / 星光 / 彩虹光束配色。 */
+export const TERRITORY_CHEST_FX_COLORS = Object.freeze({
+    ray: Object.freeze(new Color(255, 226, 138)),
+    stars: Object.freeze([
+        Object.freeze(new Color(126, 232, 255)),
+        Object.freeze(new Color(196, 156, 255)),
+        Object.freeze(new Color(255, 226, 128)),
+        Object.freeze(new Color(150, 240, 168)),
+        Object.freeze(new Color(255, 168, 208)),
+    ]),
+    rainbow: Object.freeze([
+        Object.freeze(new Color(178, 118, 255)),
+        Object.freeze(new Color(96, 158, 255)),
+        Object.freeze(new Color(96, 232, 236)),
+        Object.freeze(new Color(122, 232, 132)),
+        Object.freeze(new Color(255, 226, 110)),
+        Object.freeze(new Color(255, 150, 200)),
+    ]),
+} as const);
 
 const UNBOUND_PVP_TINT = Object.freeze(new Color(148, 92, 60, 255));
 const UNBOUND_RESOURCE_TINT = Object.freeze(new Color(167, 126, 46, 255));

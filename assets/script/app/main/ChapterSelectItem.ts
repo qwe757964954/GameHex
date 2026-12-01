@@ -1,12 +1,13 @@
-import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { CHAPTER_SELECT_STATE } from '../territory/model/ChapterSelectRows';
 import type { IChapterSelectRow } from '../territory/model/ChapterSelectRows';
 
 const { ccclass, property } = _decorator;
 
 /** 状态块文字色：金黄块用深棕字，绿块用米白字（Label.color 是复制，不共享实例）。 */
-const STATUS_INK_GOLD = new Color(92, 56, 28, 255);
-const STATUS_INK_GREEN = new Color(255, 248, 228, 255);
+const STATUS_INK_GOLD = COMMON_THEME_COLORS.chapterInkGold;
+const STATUS_INK_GREEN = COMMON_THEME_COLORS.chapterInkGreen;
 
 /**
  * 「章节选择」弹窗的一行（列表模板，由面板 clone 后渲染）：锁定 / 进行中 / 已通关三套切图，

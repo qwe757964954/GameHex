@@ -33,6 +33,23 @@ test('switching between chapters with the same layout resets presentation before
     assert.deepEqual(operations, ['reset', 'arm', 'arm']);
 });
 
+test('chapter cancellation restores prices on stations reused by cell ID', () => {
+    const View = loadTerritoryMapViewClass();
+    const view = new View();
+    let priceScale = 1;
+    view.stationViews.set(310, {
+        setConditionSpawnScale(scale: number) {
+            priceScale = scale;
+        },
+    });
+    view.lockVanishedCells.add(310);
+    view.startUnlockTransitionIfNeeded(310, true);
+    assert.equal(priceScale, 0);
+    view.cancelPreviewCinema();
+    assert.equal(priceScale, 1);
+    assert.equal(view.unlockTransitions.size, 0);
+});
+
 test('the chapter entry only emits when this map owns the click and input is unlocked', () => {
     const emitted: string[] = [];
     const View = loadTerritoryMapViewClass(event => emitted.push(event));

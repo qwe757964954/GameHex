@@ -23,34 +23,31 @@ import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
 import type { ZCSkillRuntimeDefinition } from '../ZCSkillRuntime';
 import { ZC_EMPOWERED_LOCK_PARAM } from '../ZCSkillRuntime';
 import { ZC_PROJECTILE_MISS_DISTANCE, ZCCombatSystem } from './ZCCombatSystem';
+import { ZC_COMBAT_DEFAULTS, zcSkillSuppressesBulletSplit } from '../ZCCombatDefaults';
 import type { IZCModelServices } from './ZCModelServices';
 import { ZCTargetingSystem } from './ZCTargetingSystem';
 
 /**
- * 投枪（`破阵术`，2026-11-25 前的名字是「破阵投枪」，2026-11-17 落地）的缺省参数。
+ * 分裂弹（`pvpAttrMap.bulletNum` 的额外弹）**逐颗错峰出发**的间隔（秒）。
  *
- * 设计口径「穿透 3 个目标，依次承受 70% / 45% / 30%」= 首目标 `0.7 × 面板`，
- * 之后每穿一人 ×(1 − 0.35)：0.7 → 0.455 → 0.296（四舍五入正是 70% / 45% / 30%）。
- * 这几个缺省值只在表里没写时兜底，`lanceEvery` 缺省 0 ⇒ 整条车道不触发，存量单位不受影响。
+ * 设计案第 48 行「孢群弹幕」的表现列原文：
+ * > 「孢子弹体复用现有法师普攻，**同帧裂成 3 道、各带 0.08 秒位移延迟**」。
+ *
+ * 2026-11-30 用户报障「有时候是分裂出 2 个额外的、有时只分裂了 1 个」就是缺这一段：
+ * 3 道同帧从同一个发射口出去、夹角只有 25°，中段几乎叠在一条线上 —— 中间那道命中后
+ * 0.18s 淡出、两侧两道继续飞，屏上同时存在的道数就在 3→2→1 之间变，看着像「发数不统一」。
+ * 错峰之后三道按 0 / 0.08 / 0.16s 依次裂开，任何一帧都能数清是 3 道。
+ *
+ * 🔴 只作用在**额外弹**上（`index >= baseProjectileCount`）：本体那一颗必须与出手同帧，
+ * 否则「出手 → 命中」的节拍会跟着整体后移，与 `attackHitTime` / 顿帧口径对不上。
+ * 弹道侧靠 `startedAt` 落在未来实现（`ZCProjectileSystem.update` 在 `startedAt >= now` 时
+ * 原样保留、不推进），视图侧 `zcCombatEffectEntered` 同样会跳过 ⇒ 两端口径天然一致。
  */
-const ZC_LANCE_DEFAULT_DAMAGE_RATE = 0.7;
-const ZC_LANCE_DEFAULT_PIERCE_FALLOFF = 0.35;
-/**
- * 缺省穿透**目标总数（含首目标）**。
- *
- * 注意语义：`lancePierceCount` 是「这一枪总共能打到几个人」，剩余穿透 = N − 1；
- * 与 `pierceCount`（额外穿透次数）不是同一个东西，别拿 2 当「穿 2 个」写进表里 —— 那只会打 2 人。
-*/
-const ZC_LANCE_DEFAULT_PIERCE_COUNT = 3;
-/** 投枪是「掷出去的枪」，比普攻弹速快一档（逻辑 px/秒）。 */
-const ZC_LANCE_DEFAULT_SPEED = 700;
-/** 没有专属投枪美术时的占位弹体（可在行参数里用 `lanceEffectPrefabPath` 覆盖）。 */
-const ZC_LANCE_DEFAULT_EFFECT_PREFAB_PATH = 'units/projectiles/子弹_新怪物/通用箭矢';
+export const ZC_BULLET_SPLIT_DELAY_SECONDS = 0.08;
 
-/**
- * 打城墙/打建筑的出手方。用坐标壳而非整只 `ZCUnitState`：投射物离手后施法者可能已被移除。
+/** 打城墙/打建筑的出手方。用坐标壳而非整只 `ZCUnitState`：投射物离手后施法者可能已被移除。
  * `id` 是单位实例 id（不是卡牌 unitId），用于反查攻击方职业播闪白；缺省时只跳过闪白。
-*/
+ */
 export interface IZCStructureDamageSource {
     readonly owner: ZCOwner;
     readonly freeX: number;
@@ -76,18 +73,12 @@ export interface IZCAttackResolutionContext extends Pick<IZCModelServices, 'rule
     damageBuilding(source: IZCStructureDamageSource, building: ZCHexState, damage: number): void;
     unitsInRadius(hexId: number, radiusHex: number): ZCUnitState[];
     /**
-     * 给单位回血（2026-11-04 吸血用）。
-     *
-     * 走 `ZCStatusResolutionSystem.healUnit` 同一条实现：封顶 `maxHp`、死亡不生效、
-     * 真回了才推一条 `heal` 飘字。不要在这里直接 `unit.hp += x`，
-     * 否则同一件事会有两套上限/飘字口径。
+     * 给单位回血，复用 ZCStatusResolutionSystem.healUnit 以统一 maxHp 封顶、死亡过滤与治疗飘字。
     */
     healUnit(unit: ZCUnitState, amount: number): void;
     /**
-     * 旧表口径的击退（`rawDistance` 单位是格，实现里乘 `combatDistanceScale`）。
-     *
-     * 与状态表里的 `legacy_knockback` handler 共用 `ZCGameModel.applyLegacyKnockback`，
-     * 所以「技能表直接推一次击退」和「挂个击退 buff」落点完全一致（撞墙/不可走格子会被吞）。
+     * 击退结算（rawDistance 单位为格，内部乘以 combatDistanceScale），
+     * 复用 ZCGameModel.applyLegacyKnockback 以保持地形阻挡规则一致。
     */
     applyKnockback(target: ZCUnitState, source: ZCUnitState, rawDistance: number): void;
     /**
@@ -114,11 +105,10 @@ export interface IZCStrikeOptions {
     readonly nearest: boolean;
     /** 落点溅射半径（世界坐标）；0 / 缺省 = 不溅射。*/
     readonly splashRadius?: number;
-    /** 溅射伤害 = 直击伤害 × 本系数；0 / 缺省 = 不溅射。*/
+    /** 溅射伤害等于直击伤害乘以本系数；0 或缺省表示不溅射。*/
     readonly splashDamageRate?: number;
     /**
-     * 溅射的多目标递减：旁溅目标按距离由近到远，第 n 个（n 从 0 计）再乘 `(1 - splashFalloff)^n`。
-     * 缺省 0 ⇒ 同额溅射（存量行为）。
+     * 溅射多目标递减系数：旁溅目标按距离由近到远，第 n 个（0 起）乘以 (1 减 splashFalloff) 的 n 次方。
     */
     readonly splashFalloff?: number;
     /**
@@ -137,11 +127,8 @@ export interface IZCStrikeOptions {
     readonly impactPrefabPath?: string;
     readonly arcOffset?: number;
     /**
-     * 导弹自己的飞行速度（逻辑 px/秒）；缺省 = 复用 `profile.projectileSpeed`。
-     *
-     * 为什么单独给：镭射飞龙的普攻是一道光束，`projectileSpeed` 500 是光束的速度；
-     * 导弹要的是「慢速滑翔、看得清弧线」，两者共用一个值就必然二选一。
-     * 2026-11-05 需求：「慢速滑翔、强调弧线」⇒ 200（最远一发约 1.65s）。
+     * 导弹飞行速度（逻辑像素每秒）；缺省复用 profile.projectileSpeed。
+     * 独立于普攻光束速度，用于慢速抛射导弹的弧线表现。
     */
     readonly missileSpeed?: number;
     /**
@@ -150,48 +137,30 @@ export interface IZCStrikeOptions {
     */
     readonly missileCount?: number;
     /**
-     * 「没目标也把表现放完」的保底开关（2026-11-26 第 55 批）。
+     * 持续窗口内无目标时仍补放纯表现弹道的保底开关。
      *
-     * 0 目标时默认整段不发（`return 0`，调用点据此不推进冷却、每帧重试）；
-     * 但**技能已经放出去之后**（戈壁箭雨的 6 秒窗口里）敌人可能被打光 / 走光，
-     * 那一刻如果也停手，玩家会看到「圈还在、箭没了」——用户口径：
-     * 「有目标释放后，即使目标死亡，也会继续播放，一定是整个技能动作做完」。
-     *
-     * 所以窗口内的每一波都带 `forceVisual: true`：没有敌人照样把这一批子弹抛出去
-     * （落点退回散布中心），只是不再产生伤害。首次施法**不带**这个开关，
-     * 「没有目标不释放技能」这条因此不受影响。
+     * 首次施法不启用（无目标不释放）；技能已激活进入多波窗口后，后续波次传入 forceVisual 为 true，
+     * 若目标已清空则向散布中心抛出纯表现弹道且不产生伤害。
      */
     readonly forceVisual?: boolean;
     /**
-     * 回填「这一发实际作用在哪」（世界坐标），2026-11-26 第 57 批。
+     * 回填本发技能的实际作用世界坐标（用于 random_strike 范围指示环同步对齐落点）。
      *
-     * 用途只有一个：`random_strike` 的**范围指示白环**要画在箭落下的地方，而不是施法者脚下。
-     * 圈心必须与子弹同源 —— 挑人带随机（`nearest: false` 时），调用方在外面重算一遍必然算出
-     * 另一个质心，于是「圈在这头、箭落那头」。所以由 `strikeTargets` 在挑完之后把中心写回来。
-     *
-     * 传进来的是一个**可变**对象（不是返回值）：`strikeTargets` 有两条分支（导弹 / 立即结算），
-     * 改返回类型会牵动所有调用点，而这里只有 `applyRandomStrike` 一家在用。
-     * 没写 ⇒ 这一发没落地（0 目标且没有 `forceVisual`），调用方按施法者位置兜底。
+     * 由 strikeTargets 在挑完目标后写入可变对象，避免外部重算质心与随机落点错位。
      */
     readonly centerOut?: { x: number; y: number };
 }
 
 /**
- * 冲锋的一次出手（2026-11-17 第 15 批，「线段命中」）。
- *
- * 几何由触发系统算好（它知道冲刺格数、选向、落点钳制），本结构只描述
- * 「从哪冲到哪、多粗的一条线、撞到的人吃什么」。
- *
- * 与 `IZCStrikeOptions` 分开而不是给它加几个可选字段：那个是「圆形内挑 N 个」，
- * 这个是「一条线上全撞」，两套挑人逻辑混在一个结构里，读代码的人迟早会以为
- * `radius` 也能当冲锋的判定宽度用。
+ * 冲锋线段命中参数：描述起点、终点、路径宽度与命中后结算效果，
+ * 与圆形选敌参数 IZCStrikeOptions 独立。
 */
 export interface IZCChargeDashOptions {
     /** 起冲点（位移前的世界坐标）—— 线段起点，不是施法者当前位置。*/
     readonly origin: { readonly x: number; readonly y: number };
     /** 落点（位移后的世界坐标）—— 线段终点。*/
     readonly destination: { readonly x: number; readonly y: number };
-    /** 路径宽度（世界 px）：敌人到线段的距离 ≤ 它就算撞到。*/
+    /** 路径宽度（世界像素）：敌人到线段的距离不大于该值即判定命中。*/
     readonly hitRadius: number;
     /** 本次冲锋的伤害倍率（相对面板攻击）。*/
     readonly damageRate: number;
@@ -213,15 +182,13 @@ interface IZCPreparedAttack {
     readonly patch: ZCUnitStatPatch;
     readonly activeProfile: ZCAttackProfile;
     /**
-     * 这张卡的**普攻行**（`activeProfile` 的基准档）。
+     * 该卡牌的普攻基准配置。
      *
-     * 强化那一击的 `activeProfile` 会切到武将技行（36xxx），而表现口径统一按普攻行走
-     * （2026-11-19 定案 A）⇒ 需要同时带着原始那一份。投枪例外：它有专属枪形弹体，
-     * 且那份 profile 刻意清空了 `impactEffectPrefabPath`（投枪不该带「气浪」）。
+     * 强化攻击时表现口径沿用普攻配置；投枪攻击则使用专属枪形弹体且清空落地受击特效路径。
      */
     readonly profile: ZCAttackProfile;
     readonly empowered: boolean;
-    /** 这一击是不是「投枪」（每 N 次普攻把本次攻击替换成一枚远程穿透弹，2026-11-17）。 */
+    /** 标记本次攻击是否为投枪（每 N 次普攻替换为远程穿透弹）。 */
     readonly lance: boolean;
     readonly skillRuntime: ZCSkillRuntimeDefinition | undefined;
     projectileCount: number;
@@ -235,11 +202,9 @@ interface IZCPreparedAttack {
     readonly damageRateMultiplier: number;
     readonly skillDamageRate: number;
     /**
-     * 投枪的「首目标折算」（`skillParamJson.lanceDamageRate`，缺省 0.7）；非投枪那一拍恒为 1。
+     * 投枪首目标伤害系数（skillParamJson.lanceDamageRate，缺省 0.7）；非投枪固定为 1。
      *
-     * 🔴 必须单独带出来：近战/区域走本类的 `unitDamage`（把系数直接乘进去），
-     * 而弹道走 `createAttackProjectiles` 里的 `unitDamageBase` —— 那是**另一条**乘法链，
-     * 不显式乘进去就会「事件上写着 70%、真打出去还是 100%」（第 7 批踩过）。
+     * 需同时透传给近战结算与弹道创建逻辑，确保事件与实际伤害一致。
     */
     readonly lanceDamageRate: number;
     readonly legacy: ZCLegacySkillEvaluation;
@@ -263,29 +228,16 @@ export function damageFloatTextKind(critical: boolean, counterMultiplier = 1): Z
 
 /** 读一个 `counter*Pct` / `countered*Pct` 字段；负值按 0（减伤写成负数没有语义）。 */
 function counterPctOf(patch: ZCUnitStatPatch, key: string): number {
-    //  16 个字段都是 `number | undefined`，字段名由 `ZC_COUNTER_STAT_IDS` 生成 ——
-    //  这里只做一次受控窄化，避免为每个判据写一条分支。
+    // 按 ZC_COUNTER_STAT_IDS 声明顺序对 16 个可选克制字段做统一窄化读取。
     const table = patch as unknown as Readonly<Record<string, number | undefined>>;
     return Math.max(0, Number(table[key] ?? 0));
 }
 
 /**
- * 技能级「克制条」乘数（2026-11-17 克制 / 抗性协议 20 条）。
+ * 技能级克制与抗性乘数（基于攻方 counter 增伤与守方 countered 减伤字段）。
  *
- * 与 `cardCounterMultiplier` 的分工：
- *   · 那个是**全局**克制关系（`pvpCounter` 的 8 条规则，×1.3 / ×0.7）；
- *   · 这个是**单卡被动**给的条件加成 —— 攻方 `counter*` 增伤、守方 `countered*` 减伤。
- *
- * 🔴 判据方向别搞反：`counter*X` 看的是**被打的人**是不是 X（我打 X 更疼）；
- * `countered*X` 看的是**打我的人**是不是 X（X 打我我少受伤）。两边各取各自的特征，
- * 所以这个函数必须**同时**拿到攻守两侧的 `traits` —— 只给守方的写法会把「受到法师减伤」
- * 判成「守方自己是法师」，等于整条抗性协议永远不生效。
- *
- * 判据按设计案文案字面取目标（对某阵营 / 某职业），因此**不读** `pvpCounter`：
- * 设计案的职业克制是「射手→战士、法师→坦克、战士→法师」，与表里的
- * 「射手→法师、战士→射手」并不一致，混用会让文案与实际生效对象不符。
- *
- * 两层相乘：`base(全局克制) × (1 + 增伤) × max(0, 1 - 减伤)`。缺省全 0 ⇒ 恒等，存量逐字不变。
+ * 攻方字段检查守方特征，守方字段检查攻方特征，按设计文案目标定义独立计算，
+ * 与全局 pvpCounter 规则分层相乘：全局乘数乘以 (1 加增伤) 乘以 max(0, 1 减减伤)。
  */
 export function zcSkillCounterMultiplier(
     attackerPatch: ZCUnitStatPatch,
@@ -659,7 +611,7 @@ export class ZCAttackResolutionSystem {
         return {
             ...base,
             mode: ZCCombatEventType.Projectile,
-            projectileSpeed: Math.max(1, (params ? params.lanceSpeed : undefined) ?? ZC_LANCE_DEFAULT_SPEED),
+            projectileSpeed: Math.max(1, (params ? params.lanceSpeed : undefined) ?? ZC_COMBAT_DEFAULTS.lance.speed),
             effectPrefabPath: zcLanceEffectPrefabPath(unitId),
             onHitStatusId: undefined,
             impactEffectPrefabPath: undefined,
@@ -921,7 +873,13 @@ export class ZCAttackResolutionSystem {
         //  `pvpAttrMap.bulletNum`（2026-10-13）：正数 = 多打几发，负数 = 少几发，下限 1。
         //  用「增量」而非「绝对值」，才能与技能表原有的 projectileCount / hitCount 叠加。
         //  「显式固定颗数」的那一击不叠（见上面 `declaredProjectileCount` 的注释）。
-        const bulletNumExtra = (patch.bulletNumFlat && declaredProjectileCount <= 0)
+        //  「不吃分裂」的技能也不叠（`zcSkillSuppressesBulletSplit`，2026-11-30 用户报障：
+        //  镭射死光 30845 被普攻被动「孢群弹幕」撑成了 3 道 —— 它只是借普攻那张光束美术，
+        //  机制是单根贯穿，不受被动影响）。
+        //  🔴 判据取 `profile.empoweredSkillId`（30845），不是 `activeProfile.skillId`：后者在
+        //  少数行会被 `lanceProfileOf` 换掉，而这里的语义是「这张卡的强化槽指向谁」。
+        const bulletNumExtra = (patch.bulletNumFlat && declaredProjectileCount <= 0
+            && !zcSkillSuppressesBulletSplit(empowered ? (profile.empoweredSkillId ?? 0) : 0))
             ? Math.max(0, Math.round(patch.bulletNumFlat))
             : 0;
         if (bulletNumExtra > 0) {
@@ -945,7 +903,7 @@ export class ZCAttackResolutionSystem {
         //  投枪的「首目标 70%」：设计口径是相对面板的倍率，不是相对普攻伤害的折扣 ——
         //  与 `damageRate` / `impactDamageRate` 同一条乘法链，所以直接乘进 `skillDamageRate`。
         const lanceDamageRate = lance
-            ? Math.max(0, (skillParams ? skillParams.lanceDamageRate : undefined) ?? ZC_LANCE_DEFAULT_DAMAGE_RATE)
+            ? Math.max(0, (skillParams ? skillParams.lanceDamageRate : undefined) ?? ZC_COMBAT_DEFAULTS.lance.damageRate)
             : 1;
         //  投枪固定走面板伤害，不认旧 skillEffect 的伤害公式（那是近战挥击的算法，套在枪上会跑偏）。
         const damage = legacy.hasDamageFormula && !lance
@@ -1039,7 +997,7 @@ export class ZCAttackResolutionSystem {
             const ny = len > 0 ? dy / len : Math.sin(unit.facingRadians);
             event.toX = from.x + nx * penetrateRange;
             event.toY = from.y + ny * penetrateRange;
-            event.durationSeconds = penetrateRange / (activeProfile.projectileSpeed || 500);
+            event.durationSeconds = penetrateRange / (activeProfile.projectileSpeed || ZC_COMBAT_DEFAULTS.projectileSpeed);
         }
         return { target, definition, patch, profile, activeProfile, empowered, lance, skillRuntime, projectileCount, bulletNumExtra, bulletFalloff, baseProjectileCount, criticalMultiplier, damageRateMultiplier, skillDamageRate, lanceDamageRate, legacy, legacyTargetBuffs, criticalHit, floatTextKind, damage, legacyAreaRadius, effectiveAreaRadius, from, event, onHitStatusId };
     }
@@ -1048,7 +1006,7 @@ export class ZCAttackResolutionSystem {
         state: ZCSnapshot, unit: ZCUnitState, attack: IZCPreparedAttack, context: IZCAttackResolutionContext,
     ): void {
         const { target, definition, patch, activeProfile, empowered, lance, skillRuntime, projectileCount,
-            bulletFalloff, baseProjectileCount, lanceDamageRate,
+            bulletNumExtra, bulletFalloff, baseProjectileCount, lanceDamageRate,
             criticalMultiplier, damageRateMultiplier, skillDamageRate, legacy, legacyTargetBuffs,
             criticalHit, onHitStatusId, legacyAreaRadius, from, event } = attack;
         const { profile } = attack;
@@ -1056,7 +1014,7 @@ export class ZCAttackResolutionSystem {
         const empParams = empowered ? parameters : undefined;
         const dx = target.x - from.x, dy = target.y - from.y;
         const length = Math.hypot(dx, dy);
-        const speed = activeProfile.projectileSpeed || 500;
+        const speed = activeProfile.projectileSpeed || ZC_COMBAT_DEFAULTS.projectileSpeed;
         //  固定弹道寿命（2026-11-09 大威芦「天降神拳」102504：子弹 100px/s、持续 4 秒）。
         //  `event.durationSeconds` 对 projectile 恒为「距离 / 速度」——射程跟着目标远近变，
         //  表达不了「不管打多远都飞 4 秒」。这里让 `skillParamJson.projectileLifeSeconds`
@@ -1143,6 +1101,18 @@ export class ZCAttackResolutionSystem {
             : 0;
         //  表现时长固定取 clip 长度（29 帧 @24fps），不读配表：短了会被事件寿命截断在半路。
         const quakeEffectSeconds = quakeBase > 0 ? ZC_QUAKE_STRIKE_SECONDS : 0;
+        //  分裂弹的「必定有一颗朝敌人」护栏（2026-11-30 用户口径）：
+        //  > 「分裂子弹的个数每个等级按照设计表的执行，但是发射时，永远有一颗速度方向
+        //  >  朝向敌人，不会因为夹角彻底漏空目标。」
+        //  颗数按设计表（`bulletNum`，镭射飞龙三档都是 +2 ⇒ 恒 3 颗）；张角按 `bulletAngle`
+        //  （25° 总张角）对称摊开。奇数颗时中间那颗天然落在 0°（`spread === 0`，正对目标），
+        //  **偶数颗**（`bulletNum` 配成 +1 / +3 的卡）在对称扇形里没有任何一颗是 0°
+        //  （两侧各偏 1/3、1/5 张角）⇒ 整轮漏空。这种情况把最后一颗掰回正对目标。
+        //  🔴 只对「分裂弹」（`bulletNumExtra > 0`）生效：`projectileSpreadDeg` 的固定颗数
+        //  （凤凰降临 4 颗十字 / 麻辣铁锅 4 颗 90°）有它自己的设计口径，不能在这条护栏里改。
+        const aimedIndex = bulletNumExtra > 0 && projectileCount > 1
+            ? (projectileCount % 2 === 1 ? (projectileCount - 1) / 2 : projectileCount - 1)
+            : -1;
         for (let index = 0; index < projectileCount; index += 1) {
             const projectileEvent = index === 0 ? event : { ...event, id: state.nextCombatEventId++ };
             //  多发扇形展开：只有 `bulletAngle > 0` 时才转方向，缺省仍是全部打同一条直线
@@ -1164,7 +1134,9 @@ export class ZCAttackResolutionSystem {
             const halfSpan = spreadTable > 0 && projectileCount > 1 && !fullCircle
                 ? (spreadTable * Math.PI / 180) / 2
                 : 0;
-            const spread = projectileCount > 1 ? (index / (projectileCount - 1)) * 2 - 1 : 0;
+            const spread = projectileCount > 1
+                ? (index === aimedIndex ? 0 : (index / (projectileCount - 1)) * 2 - 1)
+                : 0;
             const aim = length > 0 ? Math.atan2(dy, dx) : unit.facingRadians;
             const heading = fullCircle
                 ? aim + index * (Math.PI * 2 / projectileCount)
@@ -1199,6 +1171,12 @@ export class ZCAttackResolutionSystem {
                     legacyDamage: usesLegacyDamage ? legacy.damage : undefined, baseDamage,
                 });
             }
+            //  分裂弹错峰出发（2026-11-30，见 `ZC_BULLET_SPLIT_DELAY_SECONDS` 的注释）：
+            //  本体（`index < baseProjectileCount`）与出手同帧，第 n 道额外弹延后 n × 0.08s。
+            //  缺省（没有分裂、`baseProjectileCount === projectileCount`）恒为 0 ⇒ 逐字不变。
+            const splitDelay = index >= baseProjectileCount
+                ? (index - baseProjectileCount + 1) * ZC_BULLET_SPLIT_DELAY_SECONDS
+                : 0;
             state.projectiles.push({
                 ...projectileEvent, type: 'projectile', targetKind: target.kind, targetId: target.id,
                 sourceCardId: unit.cardId,
@@ -1210,6 +1188,8 @@ export class ZCAttackResolutionSystem {
                 x: from.x, y: from.y, previousX: from.x, previousY: from.y,
                 velocityX: dirX * speed,
                 velocityY: dirY * speed,
+                //  出发时刻：缺省与事件同帧；分裂出来的额外弹按 0.08s 递增（见上）。
+                startedAt: projectileEvent.startedAt + splitDelay,
                 //  寿命：`projectileLifeSeconds` 有值时固定、否则沿用 travelSeconds（见上）。
                 durationSeconds: projectileSeconds,
                 collisionRadius: (activeProfile.collisionRadius ?? 3)
@@ -1233,7 +1213,7 @@ export class ZCAttackResolutionSystem {
                     //  投枪：`lancePierceCount` 是**目标总数**（含首目标），所以剩余穿透 = N − 1。
                     //  与上面 `pierceCount`（额外穿透次数）语义不同，别混用同一个键。
                     ? Math.max(0, Math.floor(
-                        ((parameters ? parameters.lancePierceCount : undefined) ?? ZC_LANCE_DEFAULT_PIERCE_COUNT) - 1))
+                        ((parameters ? parameters.lancePierceCount : undefined) ?? ZC_COMBAT_DEFAULTS.lance.pierceCount) - 1))
                     : empowered
                     ? Math.max(0, Math.floor((parameters ? parameters.pierceCount : undefined) ?? 0))
                     //  普攻穿透（2026-10-30「穿甲苔刺」100701/100801/103501）：`pierceCount` 原本只服务
@@ -1244,7 +1224,7 @@ export class ZCAttackResolutionSystem {
                 //  缺省 0 = 不衰减，既有穿透弹道（火船等）行为逐字不变。
                 pierceFalloff: lance
                     ? Math.max(0, Math.min(1,
-                        (parameters ? parameters.lancePierceFalloff : undefined) ?? ZC_LANCE_DEFAULT_PIERCE_FALLOFF))
+                        (parameters ? parameters.lancePierceFalloff : undefined) ?? ZC_COMBAT_DEFAULTS.lance.pierceFalloff))
                     : empowered
                     ? Math.max(0, Math.min(1, (parameters ? parameters.pierceFalloff : undefined) ?? 0))
                     : Math.max(0, Math.min(1, (parameters ? parameters.normalPierceFalloff : undefined) ?? 0)),
@@ -1573,7 +1553,7 @@ export class ZCAttackResolutionSystem {
         const dy = target.y - from.y;
         const length = Math.hypot(dx, dy);
         const heading = length > 0 ? Math.atan2(dy, dx) : unit.facingRadians;
-        const speed = profile.projectileSpeed || 500;
+        const speed = profile.projectileSpeed || ZC_COMBAT_DEFAULTS.projectileSpeed;
         const skillId = profile.skillId;
         //  与普通弹道同一口径：`baseDamage` 在出手时定死（含技能倍率与暴击），命中时再乘克制系数。
         //  这份「连发弹」同样要吃到 unit 域伤害倍率（否则同一张卡的两颗子弹伤害不一致）。

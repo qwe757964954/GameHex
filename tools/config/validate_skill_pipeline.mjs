@@ -208,6 +208,9 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
     const tables = {};
     for (const name of REQUIRED_TABLES) tables[name] = readTable(directory, name, true, errors, warnings);
     tables.pvpSkillPlan = readTable(directory, 'pvpSkillPlan', false, errors, warnings);
+    const guardIds = new Set(existsSync(resolve(directory, 'guards.json'))
+        ? readTable(directory, 'guards', false, errors, warnings).map((row) => key(row.id)).filter(Boolean)
+        : []);
 
     assertUnique(tables.pvpSkill, (row) => key(row.skillId), 'pvpSkill.skillId', errors);
     // 技能表的 id 列必须是**数字**（2026-11-04 从表上修掉）：`PVP-技能.xlsx` 的
@@ -394,7 +397,12 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
         const rowKey = `${key(row.unitId)}:${key(row.skillChainId)}:${key(row.skillLevel)}`;
         if (planKeys.has(rowKey)) errors.push(`pvpSkillPlan 升级档重复：${rowKey}`);
         planKeys.add(rowKey);
-        if (!unitIds.has(key(row.unitId))) errors.push(`pvpSkillPlan[${index}].unitId 不存在：${row.unitId}`);
+        const unitId = key(row.unitId);
+        const isGuard = !unitIds.has(unitId) && guardIds.has(unitId);
+        if (!unitIds.has(unitId) && !isGuard) errors.push(`pvpSkillPlan[${index}].unitId 不存在：${row.unitId}`);
+        if (isGuard && (row.skillKind !== 'passive_stat' || !key(row.pvpSkillId))) {
+            errors.push(`pvpSkillPlan[${index}] 守卫塔 ${unitId} 只允许绑定普攻的数值被动`);
+        }
         if (key(row.pvpSkillId) && !skillIds.has(key(row.pvpSkillId))) errors.push(`pvpSkillPlan[${index}].pvpSkillId 不存在：${row.pvpSkillId}`);
         const currentSkillId = unitSkillById.get(key(row.unitId));
         if (currentSkillId && key(row.pvpSkillId) && key(row.pvpSkillId) !== currentSkillId) {
@@ -403,7 +411,7 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
         if (key(row.statusId) && !statusIds.has(key(row.statusId)) && !key(row.statusStatJson)) {
             errors.push(`pvpSkillPlan[${index}].statusId 未在 pvpStatus 定义，且本行没有 statusStatJson：${row.statusId}`);
         }
-        if (key(row.modifierId) && !armyModifierRefs.has(key(row.modifierId))) {
+        if (!isGuard && key(row.modifierId) && !armyModifierRefs.has(key(row.modifierId))) {
             warnings.push(`pvpSkillPlan[${index}].modifierId 尚未被 armySkillLevelUp.modfiy 引用：${row.modifierId}`);
         }
     });

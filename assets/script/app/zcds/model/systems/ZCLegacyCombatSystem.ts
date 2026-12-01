@@ -21,7 +21,7 @@ export interface IZCLegacyCombatContext {
     applyLegacyKnockback(target: ZCUnitState, source: ZCUnitState, distance: number): void;
 }
 
-/** 旧版技能效果公式与状态施加的结算。*/
+/** 兼容技能效果公式与状态施加结算。*/
 export class ZCLegacyCombatSystem {
     static evaluateSkill(source: ZCUnitState, effectKeys: readonly string[],
         target: ZCCombatTarget, isCritical: boolean, context: IZCLegacyCombatContext): ZCLegacySkillEvaluation {

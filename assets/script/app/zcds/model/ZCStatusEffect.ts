@@ -14,9 +14,7 @@ import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 /**
  * 状态对单位属性的数值修正。
  *
- * pct 语义：旧表是「百分比加成」叠加（+80% 再 +10% = +90%），
- * 因此这里 pct 字段统一按「直接相加」聚合（80 表示 +80%，-19 表示 -19%），
- * 不做乘算，避免与表口径漂移。
+ * pct 字段按直接相加聚合（80 表示加 80%，负 19 表示减 19%），保持与配表口径一致。
 */
 export interface ZCStatusStatMods {
     /** 攻击力固定值修正（正=加，负=减）。*/
@@ -31,7 +29,7 @@ export interface ZCStatusStatMods {
     attackRangePct?: number;
     /** 攻击间隔百分比修正（正值 = 间隔缩短，20 = -20% 间隔 = 攻速提升）。*/
     attackIntervalPct?: number;
-    /** 闪避概率（0~1，表里 20% → 0.2）。*/
+    /** 闪避概率（0 到 1，例如 20% 对应 0.2）。*/
     dodgePct?: number;
     /** 暴击率（0~1）。*/
     critPct?: number;
@@ -40,24 +38,15 @@ export interface ZCStatusStatMods {
     /** 受到伤害百分比修正（25 = 受到的伤害 +25%，-10 = -10%）；在受伤结算时一次性乘算。*/
     damageTakenPct?: number;
     /**
-     * 受到远程伤害百分比修正（2026-10-29，藤盾）。
-     *
-     * 与 `damageTakenPct` 分开而不是相加，是因为语义不同：后者对所有伤害生效，
-     * 前者只对「远程投射 / 范围」生效，近战与持续伤害不吃这一层。结算时若伤害来源
-     * 未标记 `ZCDamageSource.ranged`，本字段整份不参与计算 ⇒ 存量状态行为不变。
+     * 受到远程伤害百分比修正，仅对标记 ZCDamageSource.ranged 的投射或范围伤害生效。
     */
     damageTakenRangedPct?: number;
     /**
-     * 造成伤害的百分比修正（2026-10-30，僵尸「嗜血」100703）。
-     *
-     * 与 `attackPct` 的区别同 `ZCUnitStatPatch.damageRatePct`：它不抬面板，只在
-     * `ZCAttackResolutionSystem.unitDamage` 的最终结算处相乘一次。缺省 0 ⇒ 乘 1。
+     * 造成伤害百分比修正，仅在伤害最终结算处乘算，不提升面板攻击力。
     */
     damageRatePct?: number;
     /**
-     * 伤害转生命的比例（2026-10-30，僵尸「嗜血」100703）。比例不是百分数：
-     * 0.10 = 造成伤害的 10% 回血。与 `ZCUnitStatPatch.lifestealRate` 同一口径，
-     * 在 `lifestealRatioOf` 里与 unit 域的值相加。缺省 0 ⇒ 整段不执行。
+     * 伤害转生命比例（小数，0.10 表示造成伤害的 10% 回血），与单位域吸血值累加。
     */
     lifestealRate?: number;
     /**
@@ -66,30 +55,17 @@ export interface ZCStatusStatMods {
     */
     attackDisabled?: number;
     /**
-     * 本体体型缩放（百分点，100 = ×2）。2026-11-18 第 17 批。
-     *
-     * 与 `ZCUnitStatPatch.bodySizePct` 同一口径，两处来源在上限侧相加：
-     * 构筑期修改器走 patch、技能增益走状态（本条），由 `ZCGameModel.syncBodyScale` 合并。
-     * 缺省 0 ⇒ 不缩放。
+     * 本体体型缩放百分点（100 表示放大至 2 倍），与 patch 来源累加后由 syncBodyScale 同步。
     */
     bodySizePct?: number;
     /**
-     * 受到的治疗效果修正（百分点整数，`-50` = 治疗量 ×0.5）。
-     *
-     * 2026-11-18 第 17 批，诅咒菇「毒液喷吐」101803 III 级：中毒期间受到的治疗降低 50%。
-     * 与 `damageTakenPct` 同一类「只在结算点乘一次」的字段，**不进 `ZCStatId`**
-     * —— 那条通道是给面板 / 构筑期修改器用的，而这是挂在被治疗者身上的减益状态。
-     * 消费点 `ZCStatusResolutionSystem.healUnit`；缺省 0 ⇒ 治疗量逐字不变。
+     * 受到的治疗效果修正（百分点整数，负 50 表示治疗量减半），在 healUnit 结算点生效。
     */
     healTakenRate?: number;
     /**
-     * 受伤反弹（百分点，`50` = 把「实际掉的血」的 50% 打回攻击者）。
-     *
-     * 2026-11-18 第 17 批，仙人侍卫「巨型仙人掌」102104：「尖刺风暴期间反弹 50/51/52% 伤害」。
-     * 消费点 `ZCDamageResolutionSystem.damageUnit`：只对**单位打单位**生效，
-     * 反弹出去的那一下**不再吃一遍**双方的减伤 / 闪避，也不会再触发对方的反弹
-     * （否则两个人互弹到天荒地老）。缺省 0 ⇒ 结算路径逐字不变。
-     */
+     * 受伤反弹比例（百分点，50 表示按实际扣血的 50% 反弹给攻击者）；
+     * 反弹伤害不重复触发减伤、闪避或二次反弹。
+    */
     reflectRate?: number;
 }
 
@@ -128,7 +104,7 @@ export type ZCStatusBasis = (typeof ZCStatusBasis)[keyof typeof ZCStatusBasis];
 export type ZCStatusBehavior =
     /** 纯数值状态，无行为钩子。*/
     | { kind: 'none' }
-    /** 连击：每 N 次攻击额外触发一次伤害（额外伤害 = 攻击力 × extraDamagePct%）。*/
+    /** 连击：每 N 次攻击额外触发一次伤害（额外伤害等于攻击力乘以 extraDamagePct%）。*/
     | { kind: 'extraHit'; everyNAttacks: number; extraDamagePct: number }
     /** 周期效果：每 intervalSeconds 秒结算一次 amountPct（%）的伤害/治疗。*/
     | {
@@ -139,14 +115,14 @@ export type ZCStatusBehavior =
         amountPct: number;
         /** 结算基准：目标最大生命 或 施加者攻击力。*/
         basis: ZCStatusBasis;
-        /** 单次结算封顶 = 施加者攻击力 × 该倍数；缺省不封顶。*/
+        /** 单次结算封顶为施加者攻击力乘以该倍数；缺省不封顶。*/
         capAttackMultiplier?: number;
     }
     /** 附带效果：攻击命中时按 chancePct 概率附加效果（冻结/麻痹/点燃等，由效果表名标识）。*/
     | { kind: 'onHitAppend'; chancePct: number; effectName: string }
     /** 条件触发：满足 condition 时一次性执行（如「拒马血量低于 25%」），执行后移除。*/
     | { kind: 'conditionalOneShot'; condition: string; effectName: string }
-    /** 占位：旧表行为无法归类时挂此钩子，由接入方显式实现后替换。*/
+    /** 扩展占位钩子，供未归类的兼容效果显式实现。*/
     | { kind: 'custom'; key: string };
 
 /** Per-instance behavior frozen from legacy skillEffect/skillBuff parameters.*/
@@ -190,7 +166,7 @@ export type ZCStatusRefreshPolicy = (typeof ZCStatusRefreshPolicy)[keyof typeof 
 
 
 export interface ZCStatusEffectDef {
-    /** 稳定 id：旧表按 buff 名（如 '弓兵攻击相同目标伤害增加'）或 buffid 数字；占城新表自定。*/
+    /** 稳定状态标识，来自配置名称或编号。*/
     id: string;
     name: string;
     description?: string;
@@ -206,9 +182,9 @@ export interface ZCStatusEffectDef {
     behavior?: ZCStatusBehavior;
     /** 硬控类别；非空时单位进入受控（停止一切行动），由单位状态机闸门处理。*/
     control?: ZCControlKind;
-    /** 来源旧表 type（'添加兵种buff' 等），溯源/排障用。*/
+    /** 来源配置类型名称，用于溯源与排查。*/
     sourceType?: string;
-    /** 适用目标提示：旧表 data 里的「兵种」键（'弓兵'），供接入方决定挂到哪些单位。*/
+    /** 适用兵种目标提示，供接入方筛选目标单位。*/
     targetUnitHint?: string;
 }
 
@@ -296,7 +272,7 @@ const EMPTY_STATUS_INSTANCES: readonly ZCStatusInstance[] = Object.freeze([]);
 */
 export class ZCStatusSystem {
     private readonly defs = new Map<string, ZCStatusEffectDef>();
-    /** unitId（ZCUnitId 字符串）→ 该单位的全部状态实例（按施加顺序）。*/
+    /** unitId 映射到该单位按施加顺序排列的状态实例列表。*/
     private readonly instances = new Map<string, ZCStatusInstance[]>();
     private nextUid = 1;
     /** 状态实例或剩余时间发生变化后置位；快照读取方在取用时才重新物化。*/

@@ -256,6 +256,7 @@ function createPatrolSandbox(): { view: IPatrolViewLike; nodes: IPatrolFakeNode[
             } },
             '/HexGridLayout': hexLayout,
             '/TerritoryMonsterPatrol': patrolModule,
+            '/TerritoryTheme': { TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) } },
         } });
     assert.deepEqual(loaded.unresolved, []);
     return { view: new loaded.exports.TerritoryMonsterPatrolView({ layer: 1 }), nodes };

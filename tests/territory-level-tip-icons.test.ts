@@ -96,6 +96,56 @@ test('巡逻宝箱预制体尚未加载时收到等级，打开后显示最新�
 });
 
 
+test('关闭详情时取消尚未加载完成的巡逻宝箱弹窗', async () => {
+    const exports: Record<string, any> = {};
+    let finishLoading!: () => void;
+    const loading = new Promise<void>(resolve => { finishLoading = resolve; });
+    let cancelled = false;
+    let opened = false;
+    const MonsterBoxPanel = {
+        async open() {
+            await loading;
+            if (cancelled) return null;
+            opened = true;
+            return { isPopupOpen: true };
+        },
+    };
+    const imports: Record<string, unknown> = {
+        '../../../framework/ui/PopupManager': {
+            PopupManager: {
+                inst: {
+                    get: () => null,
+                    closeByClass(cls: unknown) {
+                        if (cls === MonsterBoxPanel) cancelled = true;
+                    },
+                },
+            },
+        },
+        '../view/TerritoryMonsterBoxPanel': { TerritoryMonsterBoxPanel: MonsterBoxPanel },
+        '../model/TerritoryMonsterBoxDetail': {
+            monsterBoxRewardText: () => '',
+            monsterBoxRewardAmounts: () => ({ base: '', add: '' }),
+        },
+        '../view/BigMapPlayerLevelPanel': { BigMapPlayerLevelPanel: class {} },
+        '../../main/LevelInfoPanel': { LevelInfoPanel: class {} },
+    };
+    const source = ts.transpileModule(readFileSync(
+        'assets/script/app/territory/presentation/TerritoryDetailCoordinator.ts', 'utf8',
+    ), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    runInNewContext(source, { exports, require: (id: string) => imports[id] ?? {} });
+
+    const detail = { guards: [], rewards: [] };
+    const host = { isValid: true, state: { detail: { monsterBox: detail } } };
+    const coordinator = new exports.TerritoryDetailCoordinator(host);
+    coordinator.renderMonsterBox(detail, new Map(), null, null);
+    coordinator.closeDetailPopups();
+    finishLoading();
+    await loading;
+    assert.equal(opened, false, '关闭详情后，未完成的预制体加载不能再打开弹窗');
+});
+
 test('destroyed chapter page ignores late resource icons', async () => {
     const exports: Record<string, any> = {};
     let updates = 0;

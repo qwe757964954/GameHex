@@ -1,4 +1,4 @@
-import { Color, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
+import { Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
 import { ZCOwner } from '../model/ZCMapConfig';
 import {
     ZC_NEUTRAL_REWARD_COIN_COUNT,
@@ -9,6 +9,7 @@ import {
 import { neutralResourceVisualOf, ZCNeutralResourceVisual } from '../model/ZCNeutralResourceGroup';
 import type { ZCNeutralReward } from '../model/ZCGameTypes';
 import { sinNoise01 as pseudoRandom } from '../../../core/math/DeterministicNoise';
+import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 /**
  * 中立资源获取特效（2026-10-20 需求；2026-11-04 恢复金币飞行口径）。
@@ -42,21 +43,21 @@ import { sinNoise01 as pseudoRandom } from '../../../core/math/DeterministicNois
  * 坐标口径：入参 `start` / `target` 都是 host（全屏演出层）局部坐标，由渲染层把
  * 格子世界坐标 / HUD 节点世界坐标换算过来；本类只管在 host 下的局部位移。
 */
-export const ZC_NEUTRAL_REWARD_COIN_SIZE = 34;
+const ZC_NEUTRAL_REWARD_COIN_SIZE = 34;
 /** 每颗金币在起点附近的最大随机偏移（px，双轴）。*/
-export const ZC_NEUTRAL_REWARD_COIN_JITTER_PX = 14;
+const ZC_NEUTRAL_REWARD_COIN_JITTER_PX = 14;
 /** 飞行弧线的上抬量（px，贝塞尔控制点在起终点中点正上方）。*/
-export const ZC_NEUTRAL_REWARD_ARC_PX = 42;
+const ZC_NEUTRAL_REWARD_ARC_PX = 42;
 /** 金币落地后的淡出时长（秒）。*/
 export const ZC_NEUTRAL_REWARD_COIN_FADE_SECONDS = 0.12;
 /** 「+N」上飘的总抬升（px）。*/
 export const ZC_NEUTRAL_REWARD_RISE_LIFT_PX = 40;
-export const ZC_NEUTRAL_REWARD_LABEL_FONT_SIZE = 26;
-export const ZC_NEUTRAL_REWARD_LABEL_WIDTH = 160;
-export const ZC_NEUTRAL_REWARD_LABEL_HEIGHT = 36;
-export const ZC_NEUTRAL_REWARD_ARTIFACT_SIZE = 40;
+const ZC_NEUTRAL_REWARD_LABEL_FONT_SIZE = 26;
+const ZC_NEUTRAL_REWARD_LABEL_WIDTH = 160;
+const ZC_NEUTRAL_REWARD_LABEL_HEIGHT = 36;
+const ZC_NEUTRAL_REWARD_ARTIFACT_SIZE = 40;
 /** 神器落地后的淡出时长（秒）。*/
-export const ZC_NEUTRAL_REWARD_ARTIFACT_FADE_SECONDS = 0.2;
+const ZC_NEUTRAL_REWARD_ARTIFACT_FADE_SECONDS = 0.2;
 /** 神器落地时的小幅放大（相对 1）。*/
 export const ZC_NEUTRAL_REWARD_ARTIFACT_POP = 0.35;
 /**
@@ -518,7 +519,7 @@ export class ZCNeutralRewardFx {
         label.string = `+${Math.max(0, Math.round(amount))}`;
         label.fontSize = ZC_NEUTRAL_REWARD_LABEL_FONT_SIZE;
         label.lineHeight = ZC_NEUTRAL_REWARD_LABEL_HEIGHT;
-        label.color = new Color(255, 205, 90, 255);
+        label.color = ZC_EFFECT_COLORS.neutralRewardLabel;
         const opacity = node.addComponent(UIOpacity);
         opacity.opacity = 0;
         node.active = false;

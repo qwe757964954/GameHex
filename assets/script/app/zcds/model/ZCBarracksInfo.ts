@@ -1,10 +1,12 @@
+import { computeDetailStats, type ZCUnitGrowthRow } from '../../card/CardDetailStats';
+import { resolveCardLevelAttrsPair } from '../../card/CardLevelAttr';
+import type { ZCCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { ZCDeckCard, ZCUnitDefinition } from './ZCCombatCatalog';
 import { getZCModifierCatalogs, type ZCModifierCatalogs } from './ZCModifierRuntime';
-import type { ZCSkillPlanRecord, ZCUnitGrowthRecord } from './ZCStatSchema';
+import type { ZCSkillPlanRecord } from './ZCStatSchema';
 
 /** 兵营信息面板的一行六维属性。 */
 export interface IZCBarracksStatInfo {
-    label: string;
     value: string;
     /** 升到下一级时这项属性的增量（`+160`）；无成长数据或增量为 0 时为空串。*/
     gain: string;
@@ -46,39 +48,35 @@ function displayNameOf(card: ZCDeckCard): string {
     return tail || card.name;
 }
 
-function growthGain(
-    current: ZCUnitGrowthRecord | undefined,
-    next: ZCUnitGrowthRecord | undefined,
-    base: number,
-    flatKey: 'maxHpFlat' | 'attackFlat' | 'attackRangeFlat' | null,
-    rateKey: 'maxHpRate' | 'attackRate' | 'moveSpeedRate' | null,
-): number {
-    if (!next) return 0;
-    const flat = flatKey ? next[flatKey] - (current?.[flatKey] ?? 0) : 0;
-    const rate = rateKey ? next[rateKey] - (current?.[rateKey] ?? 0) : 0;
-    return flat + rate * base;
-}
-
 function buildStats(
+    card: ZCDeckCard,
     definition: ZCUnitDefinition,
-    heroLevel: number,
+    level: number,
     catalogs: ZCModifierCatalogs,
+    cardLevels?: ZCCardLevelUpTable,
 ): IZCBarracksStatInfo[] {
     const unitId = String(definition.unitId);
-    const level = Math.max(1, Math.round(heroLevel) || 1);
     const current = catalogs.adapters.growth.get(`${unitId}:${level}`);
     const next = catalogs.adapters.growth.get(`${unitId}:${level + 1}`);
-    const hpGain = growthGain(current, next, definition.maxHp, 'maxHpFlat', 'maxHpRate');
-    const attackGain = growthGain(current, next, definition.attack, 'attackFlat', 'attackRate');
-    const rangeGain = growthGain(current, next, definition.attackRange, 'attackRangeFlat', null);
-    const speedGain = growthGain(current, next, definition.moveSpeed, null, 'moveSpeedRate');
+    const growthRows: ZCUnitGrowthRow[] = [];
+    if (current) growthRows.push(current);
+    if (next) growthRows.push(next);
+    const attrs = cardLevels ? resolveCardLevelAttrsPair(cardLevels, card.id, level) : null;
+    const stats = computeDetailStats({
+        unitMaxHp: definition.maxHp,
+        unitAttack: definition.attack,
+        unitMoveSpeed: definition.moveSpeed,
+        unitAttackRange: definition.attackRange,
+        spawnSeconds: card.cycleSeconds,
+        baseHp: card.baseHp,
+    }, growthRows, unitId, level, attrs?.current, attrs?.next);
     return [
-        { label: '兵种血量', value: trimNumber(Math.round(definition.maxHp)), gain: gainText(hpGain) },
-        { label: '兵种攻击', value: trimNumber(Math.round(definition.attack)), gain: gainText(attackGain) },
-        { label: '攻击间隔', value: trimNumber(definition.attackInterval, 2), gain: '' },
-        { label: '产兵间隔', value: trimNumber(definition.spawnSeconds), gain: '' },
-        { label: '兵种射程', value: trimNumber(Math.round(definition.attackRange)), gain: gainText(rangeGain) },
-        { label: '兵种移速', value: trimNumber(Math.round(definition.moveSpeed)), gain: gainText(speedGain, 1) },
+        { value: trimNumber(Math.round(stats.unitHp.value)), gain: gainText(stats.unitHp.gain) },
+        { value: trimNumber(Math.round(stats.unitAttack.value)), gain: gainText(stats.unitAttack.gain) },
+        { value: trimNumber(definition.attackInterval, 2), gain: '' },
+        { value: trimNumber(stats.spawnSeconds), gain: '' },
+        { value: trimNumber(Math.round(stats.attackRange.value)), gain: gainText(stats.attackRange.gain) },
+        { value: trimNumber(Math.round(stats.moveSpeed.value)), gain: gainText(stats.moveSpeed.gain, 1) },
     ];
 }
 
@@ -121,14 +119,13 @@ function buildSkill(
 /**
  * 兵营点击面板的唯一数据装配口（纯函数，不碰节点/资源）。
  *
- * 六行口径与卡牌详情 `buildDetailStats` 一致：兵种血量 / 攻击 / 攻击间隔 / 产兵间隔 /
- * 射程 / 移速，取本局生效属性（`effectiveDefinitionForUnit`），所以服务端倍率、卡级、
- * 技能被动都已经算进去。右侧绿色增量取 `pvpGrowth` 本级→下一级的差值，没有成长数据就留空。
+ * 属性及升级增量复用卡牌详情的等级口径。攻击间隔、产兵间隔取基础配置。
 */
 export function buildZCBarracksInfo(
     card: ZCDeckCard,
     definition: ZCUnitDefinition,
     heroLevel: number,
+    cardLevels?: ZCCardLevelUpTable,
     catalogs: ZCModifierCatalogs = getZCModifierCatalogs(),
 ): IZCBarracksInfoPresentation {
     const level = Math.max(1, Math.round(heroLevel) || 1);
@@ -139,7 +136,7 @@ export function buildZCBarracksInfo(
     return {
         cardId: card.id,
         name: displayNameOf(card),
-        stats: buildStats(definition, level, catalogs),
+        stats: buildStats(card, definition, Math.max(0, Math.floor(heroLevel) || 0), catalogs, cardLevels),
         skills,
     };
 }

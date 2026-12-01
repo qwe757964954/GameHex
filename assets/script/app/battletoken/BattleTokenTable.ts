@@ -49,12 +49,12 @@ const BT_TYPE_LOTTERY2 = 6;
  * ⚠️ `childrenIndex` 是 FGUI `displayList` 里的**渲染序**（返回排第 0），
  * 与 `xy` 顺序不同 —— 移植时两样都要对。
  */
-export const BT_TABS: readonly IBTabDef[] = [
+export const BT_TABS: readonly IBTabDef[] = Object.freeze([
     { type: BT_TYPE_LEVEL_FUND, label: '等级基金', artKey: 'djjj', x: 240 },
     { type: BT_TYPE_SIGN_IN, label: '七日登录', artKey: 'qrdl', x: 360 },
     { type: BT_TYPE_END, label: '通行证', artKey: 'txz', x: 480 },
     { type: BT_TYPE_PASS, label: '过关令', artKey: 'ggl', x: 600 },
-];
+]);
 
 /** 默认打开的页签（= 通行证）。 */
 export const BT_DEFAULT_TYPE = BT_TYPE_END;

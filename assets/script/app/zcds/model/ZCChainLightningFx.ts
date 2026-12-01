@@ -16,11 +16,8 @@ export const ZC_CHAIN_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.chainArc;
 /** 单跳表现存活时长（秒）。*/
 export const ZC_CHAIN_EFFECT_SECONDS = ZC_EFFECT_TUNING.chainSeconds;
 
-/** 逐跳的表现间隔（秒）。*/
-export const ZC_CHAIN_STEP_SECONDS = ZC_EFFECT_TUNING.chainStepSeconds;
-
 /** 首跳之后的每一跳透明度递减量。*/
-export const ZC_CHAIN_FADE_STEP = ZC_EFFECT_TUNING.chainFadeStep;
+const ZC_CHAIN_FADE_STEP = ZC_EFFECT_TUNING.chainFadeStep;
 
 /** 透明度下限。*/
 export const ZC_CHAIN_FADE_FLOOR = ZC_EFFECT_TUNING.chainFadeFloor;
@@ -44,7 +41,7 @@ export const ZC_CHAIN_SEGMENT_VISIBLE_SCREEN_LENGTH
  * 贴图两端的笔触边缘是弱像素（半透明），首尾刚好相切时接缝处会透出一条比周围亮的线；
  * 重叠 2px 让两侧的弱像素互相盖住。
  */
-export const ZC_CHAIN_SEGMENT_OVERLAP_SCREEN_LENGTH = 2;
+const ZC_CHAIN_SEGMENT_OVERLAP_SCREEN_LENGTH = 2;
 
 /** 一段的长度（世界 px），段数按它算。*/
 export const ZC_CHAIN_SEGMENT_WORLD_LENGTH

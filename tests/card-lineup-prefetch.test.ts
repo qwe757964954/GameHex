@@ -17,7 +17,7 @@ function fixture(hasSnapshot = true, cachedHeroes: unknown = null, artConfig: Pr
     const requested: string[] = [];
     const afterDraw = new Set<() => void>();
     const deck = [
-        { id: 'a', type: ZCCardType.Barracks, traits: { attack: '战士', camp: '花果' } },
+        { id: 'a', type: ZCCardType.Barracks, traits: { attack: 2, camp: 1 } },
         { id: 'mine', type: ZCCardType.Mine },
     ] as ZCDeckCard[];
     const imports: Record<string, unknown> = {

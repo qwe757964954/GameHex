@@ -1,3 +1,4 @@
+import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
 import { ZCCombatTargetKind, ZCDamageSourceKind } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
@@ -1032,7 +1033,7 @@ export class ZCSkillResolutionSystem {
         const speedWorld = Math.max(1e-3, speedTable * scale);
         context.pushProjectile({
             id: state.nextCombatEventId++,
-            type: 'projectile',
+            type: ZCCombatEventType.Projectile,
             owner: unit.owner,
             sourceUnitId: unit.id,
             targetUnitId: target.kind === 'unit' ? target.id : null,
@@ -1129,7 +1130,7 @@ export class ZCSkillResolutionSystem {
         const seconds = zcBarrageFlightSeconds(length, ZC_BARRAGE_FLIGHT_SPEED, scale);
         context.pushProjectile({
             id: state.nextCombatEventId++,
-            type: 'projectile',
+            type: ZCCombatEventType.Projectile,
             owner: unit.owner,
             sourceUnitId: unit.id,
             targetUnitId: goal.id,
@@ -1452,7 +1453,7 @@ export class ZCSkillResolutionSystem {
                     name: debuffId,
                     durationSeconds: seconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { attackPct },
                     behavior: { kind: 'none' },
                 });
@@ -2131,7 +2132,7 @@ export class ZCSkillResolutionSystem {
                 const heading = length > 0 ? Math.atan2(dy, dx) : unit.facingRadians;
                 context.pushProjectile({
                     id: state.nextCombatEventId++,
-                    type: 'projectile',
+                    type: ZCCombatEventType.Projectile,
                     owner: unit.owner,
                     sourceUnitId: unit.id,
                     targetUnitId: victim.id,

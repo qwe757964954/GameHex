@@ -82,6 +82,14 @@ const PATH_LITERALS = {
     axeBlade: 'units/projectiles/斧盾兵_反击气刃/斧盾兵_反击气刃',
     boxerStrike: 'units/projectiles/消灭学霸_普攻/消灭学霸_普攻',
     laserAttack: 'units/projectiles/镭射飞龙_普攻/镭射飞龙_普攻',
+    // 2026-12-02 第 83 批：守卫塔两条新路径（69001 箭矢 / 69002 落雷）。
+    // 箭矢 = 弓兵 30151 那份带 `body` 的真箭矢；落雷 = 雷法师武将技那张序列帧。
+    // 都不进开战预热（塔是建筑、不在 `ZCVisualResourcePlan` 的按阵容清单里），
+    // 靠 `pvpSkill` 30691/30692 两行的 `effectPrefabPath` 由
+    // `buildZCBattleWarmupPaths` 的 skills 扫描收进首包 —— 那条路径与本用例无关
+    // （它是传空 skills 调用的），但改这两行值时要记得同步。
+    towerArrow: 'units/projectiles/弓兵_通用箭矢/弓兵_通用箭矢',
+    thunderGeneral: 'units/projectiles/雷法师_武将闪电/雷法师_武将闪电',
     blink: 'units/projectiles/瞬间移动特效/瞬间移动特效',
     bolt: 'units/projectiles/磁电菇_劈雷技能/磁电菇_劈雷技能',
     // 2026-11-19 第 23 批：闪电链换【闪电链水墨风】，与落雷分家（快照里也补上这一条）。

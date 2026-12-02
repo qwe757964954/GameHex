@@ -253,7 +253,7 @@ test('菌盾冲锋 101204：冲出去那一刻推的是剑气事件（两端坐�
     const state = makeState([caster]);
     const runtime = {
         skillChainId: 101204, behaviorKey: 'charge_shield',
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const registered = new Map<string, Record<string, unknown>>();
     const landed: Array<{ x: number; y: number }> = [];

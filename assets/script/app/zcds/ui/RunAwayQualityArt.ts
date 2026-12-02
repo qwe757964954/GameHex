@@ -15,8 +15,8 @@ import type { ZCCardRarity } from '../model/ZCCombatCatalog';
 export const RUNAWAY_QUALITY_FRAME_ROOT = FRAME_ART_ROOT;
 
 export const RUNAWAY_QUALITY_FRAME_NAMES: Readonly<Record<ZCCardRarity, string>> = Object.freeze({
-    gold: 'common_img_pzk_01',
-    purple: 'common_img_pzk_02',
-    green: 'common_img_pzk_03',
-    blue: 'common_img_pzk_04',
+    4: 'common_img_pzk_01',
+    3: 'common_img_pzk_02',
+    2: 'common_img_pzk_04',
+    1: 'common_img_pzk_03',
 });

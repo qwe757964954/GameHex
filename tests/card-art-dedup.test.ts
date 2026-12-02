@@ -137,7 +137,7 @@ test('布阵缺少专属图时复用 cardHead 角色，职业角标仍走图标�
     });
     const Provider = moduleExports.CardArtProvider as typeof import('../assets/script/app/card/CardArtProvider').CardArtProvider;
     const provider = new Provider();
-    const card = { id: 'no-dedicated-art', rarity: 'green', traits: { attack: '法师' } } as Parameters<typeof provider.loadBoardSlot>[0];
+    const card = { id: 'no-dedicated-art', rarity: 1, traits: { attack: 3 } } as Parameters<typeof provider.loadBoardSlot>[0];
     await provider.loadBoardSlot(card, cardArtConfig);
     await provider.loadBoardCard(card, cardArtConfig);
     const campIcons = {

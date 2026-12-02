@@ -1,4 +1,5 @@
-import type { ZCAttackTrait, ZCCardRarity, ZCCardType, ZCCombatEventType, ZCUnitId, ZCUnitDefinition } from './ZCCombatCatalog';
+import { ZCCombatEventType } from './ZCCombatCatalog';
+import type { ZCAttackTrait, ZCCardRarity, ZCCardType, ZCUnitId, ZCUnitDefinition } from './ZCCombatCatalog';
 // 转出以保持既有 import 路径兼容
 export type { ZCCombatEventType };
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';
@@ -520,7 +521,7 @@ export interface ZCCombatEvent {
 
 /** 在途弹道状态（可恢复的战斗状态，碰撞后产生伤害，坐标为棋盘逻辑坐标）。 */
 export interface ZCProjectileState extends ZCCombatEvent {
-    type: 'projectile';
+    type: typeof ZCCombatEventType.Projectile;
     targetKind: ZCCombatTargetKind;
     targetId: number;
     sourceCardId: string;
@@ -606,6 +607,14 @@ export interface ZCProjectileState extends ZCCombatEvent {
     hurricanePrefabPath?: string | null;
     /** 命中爆炸特效尺寸倍率；缺省为 1。 */
     impactEffectScale?: number;
+    /**
+     * 命中时按这个职业播受击特效（覆盖「按攻击方卡牌职业」的缺省口径）；留空则不播。
+     *
+     * 守卫塔 69004 用：塔是建筑、没有 `pvpCard.traits`，`resolveProjectileHit` 拿不到职业
+     * ⇒ 受击特效整条链进不去。需求要「命中敌人后敌人身上播法师受击特效」，
+     * 只能由弹道自己带一个职业过来。与 `ZCDamageSource.attackerTrait` 同一个值域。
+     */
+    attackerTrait?: ZCAttackTrait;
 }
 
 /** 战斗飘字数据（纯瞬时表现，不进快照）。 */
@@ -709,6 +718,13 @@ export interface ZCHexActivation {
 export interface ZCBuildingShake {
     id: number;
     hexId: number;
+    /**
+     * 本次抖动的拉伸峰值（倍率）。留空 = `BUILDING_SHAKE_STRETCH`（120%，产兵 / 产金那一档）。
+     *
+     * 守卫塔开火要的是更轻的一档（110%，见 `ZC_TOWER_FIRE_PULSE_STRETCH`）——
+     * 塔每 1.8 秒抖一次、还是四座一起抖，用产金那一档会显得很吵。
+     */
+    stretch?: number;
 }
 
 /** 建筑被摧毁通知（纯表现，取走即空，渲染层据此播爆炸）。 */

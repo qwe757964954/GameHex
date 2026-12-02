@@ -27,6 +27,8 @@ import { ZC_EFFECT_BEHAVIOR_KEYS } from '../assets/script/app/zcds/model/ZCEffec
 import { zcSelfAuraEffectPath } from '../assets/script/app/zcds/model/ZCSelfAuraFx';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { zcGroundZoneBroadRadius, zcGroundZoneReaches } from '../assets/script/app/zcds/model/systems/ZCGroundZoneSystem';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 
 // ────────────────────────────────────────────── 夹具
 
@@ -118,7 +120,7 @@ test('102601 孢群弹幕：弹数固定 2 道额外（共 3 颗），张角 25�
             '本体 1 + 额外 2 = 3 颗（奇数）⇒ 中间那颗 0°，两侧各偏 12.5°');
         for (const row of angle) {
             assert.equal(row.statId, 'bulletAngle');
-            assert.equal(row.operation, 'add');
+            assert.equal(row.operation, ZCStatOperation.Add);
             assert.equal(Number(row.pvpSkillId), PVP_SKILL_ID);
         }
         assert.deepEqual(angle.map((row) => Number(row.unlockHeroLevel ?? 0)), [2, 10, 22],
@@ -265,7 +267,7 @@ test('102604 的「每 8 次普攻」落在 pvpSkill 30181 的强化槽上，武
 
         const phoenix = rows.find((row) => Number(row.skillId) === PHOENIX_SKILL_ID);
         assert.ok(phoenix, '缺 pvpSkill 36182「凤凰降临」');
-        assert.equal(phoenix.mode, 'projectile');
+        assert.equal(phoenix.mode, ZCCombatEventType.Projectile);
         assert.equal(Number(phoenix.projectileSpeed), 150, '子弹速度 150');
         assert.equal(phoenix.effectPrefabPath, 'units/projectiles/麻辣铁锅_凤凰弹/麻辣铁锅_凤凰弹');
         assert.equal(phoenix.impactEffectPrefabPath, 'units/projectiles/麻辣铁锅_爆炸龙卷/麻辣铁锅_爆炸龙卷');

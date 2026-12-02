@@ -7,9 +7,10 @@
  * ③ 生成物是唯一真源，业务模块只做 re-export；改取值先改登记单，再跑生成脚本。
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import { buildEnumMeta, renderEnumMeta } from '../tools/config/gen_config_enum_meta.mjs';
 import { renderModule, validateConfigEnums } from '../tools/config/gen_config_enums.mjs';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '..');
@@ -17,6 +18,9 @@ const MANIFEST_PATH = resolve(REPOSITORY_ROOT, 'tools', 'config', 'config_enums.
 const TABLE_DIRECTORY = resolve(REPOSITORY_ROOT, 'assets', 'remoteRef');
 const GENERATED_PATH = resolve(
     REPOSITORY_ROOT, 'assets', 'script', 'app', 'generated', 'refGen', 'ZCConfigEnums.ts',
+);
+const META_GENERATED_PATH = resolve(
+    REPOSITORY_ROOT, 'assets', 'script', 'app', 'generated', 'refGen', 'ZCConfigEnumMeta.ts',
 );
 
 test('配置表里出现的枚举值全部已在 config_enums.json 登记', () => {
@@ -31,14 +35,51 @@ test('ZCConfigEnums.ts 与登记单渲染结果一致，手改会被发现', () 
     assert.equal(actual, expected, '生成物被手改或未重新生成，跑 npm run config:enums');
 });
 
+test('ZCConfigEnumMeta.ts 与四张卡牌美术表的展示名/资源键一致', () => {
+    const { meta, errors } = buildEnumMeta(TABLE_DIRECTORY, MANIFEST_PATH);
+    assert.deepEqual(errors, [], errors.join('\n'));
+    const actual = readFileSync(META_GENERATED_PATH, 'utf8');
+    assert.equal(actual, renderEnumMeta(meta), '展示元数据被手改或未重新生成，跑 npm run config:enum-meta');
+});
+
+test('数字枚举一律生成 export enum，不再附带 typeof 联合别名', () => {
+    const { manifest } = validateConfigEnums(MANIFEST_PATH, TABLE_DIRECTORY);
+    const generated = readFileSync(GENERATED_PATH, 'utf8');
+    for (const [name, definition] of Object.entries(manifest.enums)) {
+        if (definition.type !== 'number') continue;
+        assert.match(generated, new RegExp(`export enum ${name} \\{`), `${name} 应使用 enum`);
+        assert.doesNotMatch(
+            generated,
+            new RegExp(`export type ${name} = \\(typeof ${name}\\)\\[keyof typeof ${name}\\]`),
+            `${name} 不应再生成 typeof 联合别名`,
+        );
+    }
+});
+
 test('卡牌维度枚举来自生成物，业务模块不再手写第二份', async () => {
     const generated = await import('../assets/script/app/generated/refGen/ZCConfigEnums');
     const catalog = await import('../assets/script/app/zcds/model/ZCCombatCatalog');
     assert.equal(catalog.ZCCardType, generated.ZCCardType, '卡牌类型必须是同一个引用');
     assert.deepEqual(
         catalog.ZC_ATTACK_TRAITS,
-        ['射手', '战士', '法师', '坦克'],
+        [1, 2, 3, 4],
         '职业顺序是受击特效目录的约定顺序，改表时必须同步确认',
     );
-    assert.equal(catalog.ZC_CARD_RARITIES, generated.ZC_CARD_RARITIES, '品级数组必须是同一个引用');
+    assert.deepEqual(catalog.ZC_CARD_RARITIES, [4, 3, 2, 1], '品级从金到绿，值直接是 1..4 档位');
+    assert.deepEqual(catalog.ZC_CAMP_TRAITS, [1, 2, 3, 4], '阵营 1..4');
+    assert.deepEqual(
+        catalog.ZC_CARD_RARITIES,
+        Object.values(generated.ZCCardRarity).filter((value) => typeof value === 'number'),
+        '品级数组必须由枚举派生，不再单独登记',
+    );
+    assert.equal(catalog.ZCBondEffectType, generated.ZCBondEffectType, '羁绊效果枚举必须是同一个引用');
+    assert.deepEqual(catalog.ZC_BOND_EFFECT_TYPES, [1, 2, 3, 4, 5, 6], '羁绊效果 1..6');
+    const generatedSource = readFileSync(GENERATED_PATH, 'utf8');
+    assert.doesNotMatch(generatedSource, /export const ZC_[A-Z_]+: readonly .+\[\] = \[/,
+        '生成物不得再输出枚举数组，业务侧应从枚举派生');
+    assert.doesNotMatch(generatedSource, /export const ZC_\w+_NAMES\b/,
+        'ZCConfigEnums.ts 只放数字枚举，中文标签移到 ZCConfigEnumMeta.ts');
+    assert.ok(existsSync(META_GENERATED_PATH), '展示元数据必须由配置表生成');
+    assert.equal(existsSync(resolve(REPOSITORY_ROOT, 'assets/script/app/zcds/model/ZCConfigEnumLabels.ts')), false,
+        '禁止再新增手写枚举标签模块');
 });

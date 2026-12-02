@@ -8,7 +8,7 @@
  * 本文件必须保持无 `cc` 依赖：`tests/zcds-combat-effect-placement.test.ts` 直接 import。
  */
 // `import type` 在编译后完全擦除 ⇒ 不影响本文件「无运行时依赖」的约束。
-import type { ZCCombatEventType } from '../model/ZCCombatCatalog';
+import { ZCCombatEventType } from '../model/ZCCombatCatalog';
 import type { ZCEffectAnchor, ZCEffectLayer } from '../model/ZCEffectCatalog';
 import type { ZCHitFxSurface } from '../model/ZCGameTypes';
 import {
@@ -68,7 +68,7 @@ export function zcCombatEffectLiftY(effectPrefabPath: string | null | undefined)
  * 必须在角色之上，否则刀光会被自己的身体挡住。
  */
 export function zcCombatEffectLayerOf(type: ZCCombatEventType): ZCEffectLayer {
-    return type === 'area' ? 'ground' : 'top';
+    return type === ZCCombatEventType.Area ? 'ground' : 'top';
 }
 
 /**

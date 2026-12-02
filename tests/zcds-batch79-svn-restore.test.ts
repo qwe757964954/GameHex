@@ -27,6 +27,7 @@ import { readFileSync } from 'node:fs';
 import { loadViews } from './helpers/zcds-view-fixtures';
 import { zcCombatEffectTravelSeconds } from '../assets/script/app/zcds/model/ZCCombatEffectFlight';
 import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
 const ROOT = 'assets/remoteRef';
 const CLIENT = '../doc/塔防数据配置/json/client';
@@ -43,7 +44,7 @@ const CARD_BULLET_DIR = 'units/projectiles/卡牌常用子弹物件';
 test('① 篮球 30702 的弹体路径：remoteRef / client / 目录常量三处一致（不再是「篮球少年_普攻」）', () => {
     const remote = rows('pvpSkill.json').find((row) => row.skillId === 30702)!;
     assert.equal(remote.name, '篮球天才普攻');
-    assert.equal(remote.mode, 'projectile', 'mode 被改了就不是「普攻还是子弹」的问题了');
+    assert.equal(remote.mode, ZCCombatEventType.Projectile, 'mode 被改了就不是「普攻还是子弹」的问题了');
     assert.equal(remote.effectPrefabPath, ZC_EFFECT_PATHS.cardBulletBasket,
         'remoteRef 被 SVN 回退成旧 prefab ⇒ 实机又变成旧的篮球少年_普攻');
     // 旧 prefab 现在一个人都不该引用（美术资源留着，但不许再被配表指到）。
@@ -111,7 +112,7 @@ test('④ 真跑 render：豌豆子弹首帧画出 12 段拖尾四边形（「�
     const renderBilllet = (id: number, skillId: number, path: string, now: number): number => {
         ops.length = 0;
         view.render({
-            id, type: 'projectile', owner: 'player', sourceUnitId: 1, targetUnitId: 2,
+            id, type: 2, owner: 'player', sourceUnitId: 1, targetUnitId: 2,
             skillId, skillName: '普攻', effectKey: null, projectileKey: null,
             effectPrefabPath: path,
             fromX: 0, fromY: 0, toX: 200, toY: 0, radius: 0, damage: 10, empowered: false,

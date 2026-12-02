@@ -20,10 +20,10 @@ export interface ICardDetailArt {
 // 站台光圈与卡库边框按品级使用同色，职业由角标表达。
 // 光圈编号 01–04 对应金、蓝、绿、紫，和卡库边框的编号顺序不同。
 const LINEUP_SLOT_GLOW: Record<ZCCardRarity, string> = {
-    gold: 'image/card_lineup/yx_img_guang_01',
-    blue: 'image/card_lineup/yx_img_guang_02',
-    green: 'image/card_lineup/yx_img_guang_03',
-    purple: 'image/card_lineup/yx_img_guang_04',
+    4: 'image/card_lineup/yx_img_guang_01',
+    2: 'image/card_lineup/yx_img_guang_02',
+    1: 'image/card_lineup/yx_img_guang_03',
+    3: 'image/card_lineup/yx_img_guang_04',
 };
 
 // 羁绊统计条使用独立的职业和阵营图标。

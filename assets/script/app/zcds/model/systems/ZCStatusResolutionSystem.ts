@@ -3,7 +3,7 @@ import { pushDashGuardVisualEvent } from '../ZCDashFx';
 import type { ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPeriodicEvent } from '../ZCStatusEffect';
-import { ZCStatusBasis, ZCStatusEffectKind } from '../ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusEffectKind, ZCStatusRefreshPolicy } from '../ZCStatusEffect';
 import type { IZCModelServices } from './ZCModelServices';
 
 export interface IZCStatusResolutionContext extends Pick<IZCModelServices, 'statusSystem' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
@@ -166,7 +166,7 @@ export class ZCStatusResolutionSystem {
     ): void {
         if (context.statusSystem.hasDef(id)) return;
         context.statusSystem.register({
-            id, name: id, durationSeconds, refreshPolicy: 'refresh',
+            id, name: id, durationSeconds, refreshPolicy: ZCStatusRefreshPolicy.Refresh,
             statMods: { moveSpeedPct }, behavior: { kind: 'none' },
         });
     }
@@ -176,7 +176,7 @@ export class ZCStatusResolutionSystem {
         const id = `__banner:${rate.toFixed(4)}__`;
         if (!context.statusSystem.hasDef(id)) {
             context.statusSystem.register({
-                id, name: id, durationSeconds: 4, refreshPolicy: 'refresh',
+                id, name: id, durationSeconds: 4, refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { critPct: rate * 100, critDamagePct: rate * 100 },
                 behavior: { kind: 'none' },
             });

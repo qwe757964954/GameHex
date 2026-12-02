@@ -89,7 +89,7 @@ function damageContext(statusSystem: ZCStatusSystem, units: ZCUnitState[]) {
 function grantReflect(statusSystem: ZCStatusSystem, unitId: number, mods: Record<string, number>): void {
     const id = `__test_reflect:${JSON.stringify(mods)}__`;
     statusSystem.register({
-        id, name: id, durationSeconds: 6, maxStacks: 1, refreshPolicy: 'refresh',
+        id, name: id, durationSeconds: 6, maxStacks: 1, refreshPolicy: 1,
         statMods: mods, behavior: { kind: 'none' },
     });
     statusSystem.apply(String(unitId), id, { at: 0, durationSeconds: 6 });
@@ -143,7 +143,7 @@ test('反弹不再吃第二遍减伤、不会递归互弹', () => {
     grantReflect(statusSystem, tank.id, { reflectRate: 50 });
     const second = `__test_reflect_b:${attacker.id}__`;
     statusSystem.register({
-        id: second, name: second, durationSeconds: 6, maxStacks: 1, refreshPolicy: 'refresh',
+        id: second, name: second, durationSeconds: 6, maxStacks: 1, refreshPolicy: 1,
         statMods: { reflectRate: 50 }, behavior: { kind: 'none' },
     });
     statusSystem.apply(String(attacker.id), second, { at: 0, durationSeconds: 6 });
@@ -182,7 +182,7 @@ test('光环开出来就把「体型 + 反弹」挂上，6 秒同一条状态', 
     const statusSystem = new ZCStatusSystem();
     const runtimeDefinition = {
         unitId: UNIT_ID, skillId: SKILL_ID, behaviorKey: 'self_aura',
-        trigger: 'every_seconds', stateMode: 'none', parameters: PARAMS,
+        trigger: 2, stateMode: 1, parameters: PARAMS,
     } as unknown as ZCSkillRuntimeDefinition;
 
     let casts = 0;
@@ -204,7 +204,7 @@ test('光环开出来就把「体型 + 反弹」挂上，6 秒同一条状态', 
             attackRange: 45, attackInterval: 1.8, attackDuration: 0.5, attackHitTime: 0.2,
             bodyRadius: 26, spawnSeconds: 0, flying: false, canAttackAir: false, hero: true,
             prefabPath: 'units/units/仙人侍卫', prefabSize: 1,
-            attackProfile: { skillId: SKILL_ID, name: '仙人掌刺', mode: 'melee' },
+            attackProfile: { skillId: SKILL_ID, name: '仙人掌刺', mode: 1 },
         }),
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
 

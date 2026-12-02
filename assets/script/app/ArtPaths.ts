@@ -141,12 +141,12 @@ export const MATCH_CARD_FRAME_ART: Readonly<Record<'gold' | 'purple' | 'blue' | 
     green: 'card_frame_green',
 });
 
-/** 职业角标（`icons/card/yx_zhiye_*`），键与 `pvpCard.traits.attack` 的中文值一致。 */
+/** 职业角标（`icons/card/yx_zhiye_*`），键与 `pvpCard.traits.attack` 的英文 id 一致。 */
 export const CARD_ROLE_ICON_BY_ATTACK: Readonly<Record<string, string>> = Object.freeze({
-    射手: 'yx_zhiye_ss',
-    战士: 'yx_zhiye_zs',
-    法师: 'yx_zhiye_fs',
-    坦克: 'yx_zhiye_tk',
+    archer: 'yx_zhiye_ss',
+    warrior: 'yx_zhiye_zs',
+    mage: 'yx_zhiye_fs',
+    tank: 'yx_zhiye_tk',
 });
 
 /**

@@ -7,6 +7,7 @@ import { ZC_EFFECT_PATHS, zcEffectDurationOf } from '../assets/script/app/zcds/m
 import { ZC_EFFECT_SCALE, ZC_EFFECT_TUNING } from '../assets/script/app/zcds/model/ZCEffectTuning';
 import { zcCombatEffectLayerOf, zcCombatEffectLayerOfPath } from '../assets/script/app/zcds/view/ZCCombatEffectPlacement';
 import type { ZCGroundZoneState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -254,7 +255,7 @@ test('pvpSkill 30853 指向新 prefab，驭兽师 36401 仍用旧 prefab', () =>
     assert.equal(meteor[0].effectPrefabPath, ZC_EFFECT_PATHS.yundongbaMeteor);
     //  判定半径没被顺手改掉：prefab 的尺寸就是按 80 反算的，改了这里尺寸立刻脱钩。
     assert.equal(Number(meteor[0].areaRadius), 80);
-    assert.equal(meteor[0].mode, 'area');
+    assert.equal(meteor[0].mode, ZCCombatEventType.Area);
 
     //  🔴 旧 prefab 是共用的：就地覆盖会让驭兽师武将技也变成「砸花盆」。
     const beast = pick(36401);

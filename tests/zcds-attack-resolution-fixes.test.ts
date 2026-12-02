@@ -30,7 +30,7 @@ function mockContext(overrides: Partial<IZCAttackResolutionContext> = {}): IZCAt
         attackProfile: {
             skillId: 1001,
             name: 'atk',
-            mode: 'melee',
+            mode: 1,
             projectileSpeed: 500,
             areaRadius: 0,
             damageRate: 1,
@@ -72,15 +72,15 @@ function mockContext(overrides: Partial<IZCAttackResolutionContext> = {}): IZCAt
             y: 0,
         } as any),
         counters: [
-            { trait: 'attack', attacker: 'warrior', defender: 'mage', damageMultiplier: 1.3 },
-            { trait: 'attack', attacker: 'mage', defender: 'warrior', damageMultiplier: 0.7 },
+            { trait: 'attack', attacker: 2, defender: 3, damageMultiplier: 1.3 },
+            { trait: 'attack', attacker: 3, defender: 2, damageMultiplier: 0.7 },
         ] as any,
         cards: {
             [ZCOwner.Player]: new Map([
-                ['card_w', { cardId: 'card_w', traits: { camp: 'nature', attack: 'warrior' } } as ZCDeckCard],
+                ['card_w', { cardId: 'card_w', traits: { camp: 'nature', attack: 2 } } as ZCDeckCard],
             ]),
             [ZCOwner.Enemy]: new Map([
-                ['card_m', { cardId: 'card_m', traits: { camp: 'nature', attack: 'mage' } } as ZCDeckCard],
+                ['card_m', { cardId: 'card_m', traits: { camp: 'nature', attack: 3 } } as ZCDeckCard],
             ]),
         } as any,
         skillRuntime: {
@@ -140,7 +140,7 @@ test('P0-1: resolveRadialSkill does not pierce across entire map beyond maxRange
 
     const event: ZCCombatEvent = {
         id: 1,
-        type: 'area' as any,
+        type: 3 as any,
         owner: ZCOwner.Player,
         sourceUnitId: 1,
         targetUnitId: 2,
@@ -281,7 +281,7 @@ test('P1-2: resolveImmediateAttack calculates splash damage independently per by
     });
 
     const activeProfile: any = {
-        mode: 'area',
+        mode: 3,
         areaRadius: 30,
         skillId: 1001,
         name: 'sweep',
@@ -310,7 +310,7 @@ test('P1-2: resolveImmediateAttack calculates splash damage independently per by
         skillDamageRate: 1,
         event: {
             id: 1,
-            type: 'area',
+            type: 3,
             owner: ZCOwner.Player,
             sourceUnitId: 1,
             targetUnitId: 2,

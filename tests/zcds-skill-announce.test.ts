@@ -105,8 +105,8 @@ test('① 施法判据必须与战斗音效同源：四个门一个都不能少'
     assert.equal(isZCActiveSkillCast({ skillId: 100, empowered: true }, source), true);
     assert.equal(isZCActiveSkillCast({ skillId: 100 }, source), false);
     assert.equal(isZCActiveSkillCast({ skillId: 102 }, source), false);
-    assert.equal(isZCActiveSkillCast({ skillId: 101, type: 'area', damage: 0 }, source), false);
-    assert.equal(isZCActiveSkillCast({ skillId: 101, type: 'area', damage: 25 }, source), true);
+    assert.equal(isZCActiveSkillCast({ skillId: 101, type: 3, damage: 0 }, source), false);
+    assert.equal(isZCActiveSkillCast({ skillId: 101, type: 3, damage: 25 }, source), true);
 });
 
 test('① 技能名取技能表真名，不取「普攻名·强化」这类变体后缀', () => {
@@ -720,7 +720,7 @@ function pushCombatEvent(model: ZCGameModel, overrides: Partial<ZCCombatEvent> &
     const id = state.nextCombatEventId++;
     const originX = model.snapshot.units.find((unit) => unit.id === overrides.sourceUnitId)?.freeX ?? 0;
     state.combatEvents.push({
-        id, type: 'area', owner: 'player', sourceUnitId: overrides.sourceUnitId,
+        id, type: 3, owner: 'player', sourceUnitId: overrides.sourceUnitId,
         targetUnitId: null, skillId: overrides.skillId, skillName: overrides.skillName,
         effectKey: null, projectileKey: null, fromX: originX, fromY: 0, toX: originX, toY: 0,
         radius: 10, damage: 100, empowered: false, startedAt: state.elapsedSeconds, durationSeconds: 0.3,

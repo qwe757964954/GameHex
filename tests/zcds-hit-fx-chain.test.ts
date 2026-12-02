@@ -58,11 +58,11 @@ interface ICombatHarness {
 }
 
 /** 打一局「一个法师 vs 一个靶子」，返回期间观测到的受击事件。 */
-function runMageDuel(trait: '法师' | '射手') {
+function runMageDuel(trait: 3 | 1) {
     const game = new ZCGameModel(null, () => 0.5);
     const harness = game as unknown as ICombatHarness;
     const mage = getPlayerDeck().find((card) => card.traits?.attack === trait);
-    const target = getEnemyDeck().find((card) => card.traits?.attack === '战士');
+    const target = getEnemyDeck().find((card) => card.traits?.attack === 2);
     assert.ok(mage, `卡组里必须有 ${trait}：受击特效就是按这个字段选图的`);
     assert.ok(target, '卡组里必须有战士靶子');
 
@@ -75,7 +75,7 @@ function runMageDuel(trait: '法师' | '射手') {
     Object.assign(attacker, { freeX: point.x - 5, freeY: point.y });
     Object.assign(victim, { freeX: point.x + 5, freeY: point.y });
 
-    const seen = new Map<number, { trait: string; x: number; y: number; durationSeconds: number }>();
+    const seen = new Map<number, { trait: number; x: number; y: number; durationSeconds: number }>();
     for (let step = 0; step < 200 && seen.size < 2; step += 1) {
         game.tick(0.05);
         for (const fx of game.hitFxs) {
@@ -92,10 +92,10 @@ function runMageDuel(trait: '法师' | '射手') {
 }
 
 test('法师普攻命中：模型层必须推出 trait=法师 的受击事件，且坐标是目标所在点', () => {
-    const { seen, victim, victimPos } = runMageDuel('法师');
+    const { seen, victim, victimPos } = runMageDuel(3);
     assert.ok(seen.length > 0, '法师普攻命中一次受击特效都没推 —— 渲染层再对也演不出来');
     for (const fx of seen) {
-        assert.equal(fx.trait, '法师', '受击特效按攻击方职业选图，法师必须推法师');
+        assert.equal(fx.trait, 3, '受击特效按攻击方职业选图，法师必须推 3');
         // 需求原话：「在目标的中点(心)播放」——坐标必须是被打目标，不是施法者
         assert.equal(fx.x, victimPos.x, '受击特效 x 必须落在目标身上');
         assert.equal(fx.y, victimPos.y, '受击特效 y 必须落在目标身上');
@@ -105,14 +105,14 @@ test('法师普攻命中：模型层必须推出 trait=法师 的受击事件，
 });
 
 test('射手普攻命中：同一套链路对别的职业也成立（不是法师特例）', () => {
-    const { seen } = runMageDuel('射手');
+    const { seen } = runMageDuel(1);
     assert.ok(seen.length > 0, '射手也没推事件 —— 那问题不在单一职业的 prefab 上');
-    for (const fx of seen) assert.equal(fx.trait, '射手');
+    for (const fx of seen) assert.equal(fx.trait, 1);
 });
 
 test('卡表里四个职业的 traits.attack 都有人用 —— 少一个那组受击图就是死资源', () => {
     const traits = new Set(getPlayerDeck().map((card) => card.traits?.attack).filter(Boolean));
-    for (const trait of ['射手', '战士', '法师', '坦克']) {
-        assert.ok(traits.has(trait as never), `卡表里没有 ${trait}，那组受击特效永远演不出来`);
+    for (const trait of [1, 2, 3, 4]) {
+        assert.ok(traits.has(trait), `卡表里没有 ${trait}，那组受击特效永远演不出来`);
     }
 });

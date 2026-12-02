@@ -1,3 +1,4 @@
+import { ZCCardRarity, ZCCombatEventType } from './ZCCombatCatalog';
 import { ZCBuildingType, ZCCombatFloatTextKind, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState } from './ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
 import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_MINE_INCOME, ZCDC_LOG_SKILL_ANNOUNCE } from '../ZCDCLogSwitch';
@@ -25,7 +26,9 @@ import {
     ZC_CHAIN_SEGMENT_ANGLE_OFFSET_DEGREES, zcChainArcPieceLayout,
 } from './ZCChainLightningFx';
 import { zcCombatEffectFadeSecondsOf } from './ZCCombatEffectFlight';
-import { ZC_EFFECT_PATHS, ZC_EFFECT_BEHAVIOR_KEYS, zcEffectDurationOf } from './ZCEffectCatalog';
+import { ZC_EFFECT_PATHS, ZC_EFFECT_BEHAVIOR_KEYS, zcEffectDurationOf, zcTowerAttackFxOf } from './ZCEffectCatalog';
+import { ZC_EFFECT_SCALE, ZC_TOWER_FIRE_PULSE_STRETCH } from './ZCEffectTuning';
+import { zcFallbackTowerDefinition, zcTowerRangeHex } from './ZCPvpConfigCompiler';
 import {
     isZCActiveSkillCast, zcAnnounceActiveNames, zcAnnounceSkillNameIndex, type IZCAnnounceSkillPlanLike,
 } from './ZCSkillAnnounceRules';
@@ -107,7 +110,15 @@ import {
     type ZCLegacySkillEvaluation,
 } from './ZCLegacySkillEffect';
 import { compileZCMatchRuntime } from './ZCMatchRuntimeCompiler';
-import type { ZCUnitStatPatch } from './ZCModifierRuntime';
+import {
+    applyZCTowerStatBonus,
+    EMPTY_ZC_TOWER_PASSIVE_BONUSES,
+    resolveZCTowerPassiveBonuses,
+    selectZCTowerPassivePlans,
+    type IZCTowerPassiveBonuses,
+    type IZCTowerPassivePlan,
+    type ZCUnitStatPatch,
+} from './ZCModifierRuntime';
 import type { ZCPvpRarityModifier } from './ZCPvpTileRules';
 import { ZCPvpTileType } from './ZCPvpTileRules';
 import type { ZCSkillRuntimeDefinition } from './ZCSkillRuntime';
@@ -670,7 +681,7 @@ export class ZCGameModel {
         if (projectile.impactEffectPrefabPath) {
             this.state.combatEvents.push({
                 id: this.state.nextCombatEventId++,
-                type: 'area',
+                type: ZCCombatEventType.Area,
                 owner: projectile.owner,
                 sourceUnitId: projectile.sourceUnitId,
                 targetUnitId: null,
@@ -698,7 +709,7 @@ export class ZCGameModel {
         if (!(fadeSeconds > 0)) return;
         this.state.combatEvents.push({
             id: this.state.nextCombatEventId++,
-            type: 'projectile',
+            type: ZCCombatEventType.Projectile,
             owner: projectile.owner,
             sourceUnitId: projectile.sourceUnitId,
             targetUnitId: null,
@@ -789,7 +800,7 @@ export class ZCGameModel {
         const scale = healAuraScaleOf(unit);
         this.state.combatEvents.push({
             id: this.state.nextCombatEventId++,
-            type: 'area',
+            type: ZCCombatEventType.Area,
             owner: unit.owner,
             sourceUnitId: unit.id,
             targetUnitId: unit.id,
@@ -1228,7 +1239,7 @@ export class ZCGameModel {
             const unit = this.units.byId.get(event.sourceUnitId);
             if (!unit) continue;
             const card = playerCards.get(unit.cardId);
-            if (!card || card.rarity !== 'gold') continue;
+            if (!card || card.rarity !== ZCCardRarity.Gold) continue;
             if (!this.isActiveSkillCast(event)) continue;
             if (this.announcedActiveSkills.has(unit.cardId)) continue;
             const skillKey = `skill:${event.skillId}`;
@@ -1324,7 +1335,7 @@ export class ZCGameModel {
             return;
         }
         const card = this.cards[ZCOwner.Player].get(cardId);
-        if (!card || card.rarity !== 'gold') {
+        if (!card || card.rarity !== ZCCardRarity.Gold) {
             announceLogOnce(`${cardId}:notgold`, `车道技不通报：${cardId} 卡面品级 ${card?.rarity ?? '（本局卡池里没有这张卡）'}，只认 gold`);
             return;
         }
@@ -1393,7 +1404,7 @@ export class ZCGameModel {
         if (!ZCDC_LOG_SKILL_ANNOUNCE) return;
         const lines: string[] = [];
         for (const card of this.cards[ZCOwner.Player].values()) {
-            if (card.rarity !== 'gold' || !card.unitId) continue;
+            if (card.rarity !== ZCCardRarity.Gold || !card.unitId) continue;
             const names: string[] = [];
             for (const [key, name] of index) {
                 if (key.startsWith(`${card.unitId}:`)) names.push(`${key.slice(card.unitId.length + 1)}=${name}`);
@@ -1775,36 +1786,54 @@ export class ZCGameModel {
         return { ok: true, hex, item };
     }
 
-    private towerDefinition(towerId: number): {
-        readonly towerId: number;
-        readonly atkBase: number;
-        readonly hpBase: number;
-        readonly atkRange: number;
-        readonly intervalSeconds: number;
-        readonly attackSkillId: number;
-        readonly attackSkill?: ZCAttackProfile;
-    } {
-        const configured = this.config.towerDefinitions?.[String(towerId)];
-        if (configured) return configured;
-        return {
-            towerId,
-            atkBase: 27,
-            hpBase: 530,
-            atkRange: 230,
-            intervalSeconds: 1.8,
-            attackSkillId: 30690 + (towerId - 69000),
-        };
+    private towerDefinition(towerId: number) {
+        return this.config.towerDefinitions?.[String(towerId)] ?? zcFallbackTowerDefinition(towerId);
     }
 
     private towerEntry(owner: ZCOwner, towerId: number) {
         return this.config.ownerDefenceTowers?.[owner]?.find((tower) => tower.towerId === towerId);
     }
 
-    private defenceTowerStats(owner: ZCOwner, towerId: number): { hp: number; attack: number } {
+    private towerPassiveBonuses(
+        owner: ZCOwner,
+        towerId: number,
+        towerDef?: { readonly passivePlans?: readonly IZCTowerPassivePlan[] },
+    ): IZCTowerPassiveBonuses {
         const entry = this.towerEntry(owner, towerId);
-        if (entry && entry.hp > 0) return { hp: entry.hp, attack: entry.attack };
+        const plans = towerDef?.passivePlans ?? this.config.towerDefinitions?.[String(towerId)]?.passivePlans;
+        if (!plans?.length || !entry) return EMPTY_ZC_TOWER_PASSIVE_BONUSES;
+        const selected = selectZCTowerPassivePlans(plans, {
+            unitSkillIds: entry.unitSkillIds,
+            level: entry.level,
+        });
+        return resolveZCTowerPassiveBonuses(selected);
+    }
+
+    private defenceTowerStats(
+        owner: ZCOwner,
+        towerId: number,
+    ): { hp: number; attack: number; damageRateMultiplier: number } {
+        const entry = this.towerEntry(owner, towerId);
         const def = this.towerDefinition(towerId);
-        return { hp: def.hpBase, attack: def.atkBase };
+        const baseHp = entry && entry.hp > 0 ? entry.hp : def.hpBase;
+        const baseAttack = entry && entry.hp > 0 ? entry.attack : def.atkBase;
+        const passives = this.towerPassiveBonuses(owner, towerId, def);
+        return {
+            hp: applyZCTowerStatBonus(baseHp, passives.maxHpFlat, passives.maxHpRate, passives.maxHpMultiplier, 1, true),
+            attack: applyZCTowerStatBonus(baseAttack, passives.attackFlat, passives.attackRate, passives.attackMultiplier, 0, false),
+            damageRateMultiplier: Math.max(0, 1 + passives.damageRate),
+        };
+    }
+
+    /**
+     * 一座塔的索敌半径（格）。
+     *
+     * 有 `towerDefence` 行时听 `atkRange`（2026-12-02 第 83 批接上，公式与换算表见
+     * `zcTowerRangeHex`）；没有塔定义行的是旧卡牌塔路径，继续吃全局 `towerRangeHex`。
+     */
+    private towerRangeHexOf(towerDef: { readonly atkRange: number } | undefined): number {
+        if (!towerDef) return this.rules.towerRangeHex;
+        return zcTowerRangeHex(towerDef.atkRange, this.rules.combatDistanceScale);
     }
 
     private towerAttackSkill(
@@ -1819,7 +1848,6 @@ export class ZCGameModel {
                     ?? (skillId === towerDef.attackSkillId ? towerDef.attackSkill : undefined);
                 if (profile) return { skillId, profile };
             }
-            return { skillId: unitSkillIds[0] };
         }
         return {
             skillId: towerDef.attackSkillId,
@@ -2150,7 +2178,7 @@ export class ZCGameModel {
             // 直接扫描范围桶并保留最小距离（同距离按 id 稳定）。
             let target: ZCUnitState | null = null;
             let targetDistance = Number.POSITIVE_INFINITY;
-            const candidates = this.unitsInRadius(tower.id, this.rules.towerRangeHex);
+            const candidates = this.unitsInRadius(tower.id, this.towerRangeHexOf(towerDef));
             for (const unit of candidates) {
                 if (unit.battleState === 'dead' || unit.owner === tower.owner) continue;
                 const distance = this.geometry.distance(tower.id, unit.sourceHexId);
@@ -2161,13 +2189,20 @@ export class ZCGameModel {
             }
             if (!target) continue;
             this.state.spawnClocks[key] -= interval;
+            //  开火这一拍让整座塔抖一下（2026-12-02 第 83 批，需求「塔的顶部播放缩放动画，
+            //  做不了就按建筑整体抖动做整个塔的抖动」）。塔顶没有独立节点 ⇒ 走整塔脉冲，
+            //  复用产金 / 产兵那条已经不幂等的抖动通道（`pushBuildingShake` → `playBuildingShake`）。
+            //  🔴 只推通知、不写任何状态字段：抖动的起点必须落在**渲染层取走那一帧**，
+            //  模型侧记时间会在暂停 / 追帧时漂。
+            this.presentation.pushBuildingShake(tower.id, ZC_TOWER_FIRE_PULSE_STRETCH);
             const bonuses = this.bonusesFor(tower.owner);
             if (hasTowerId && towerDef) {
-                const baseDamage = this.defenceTowerStats(tower.owner, tower.towerId!).attack;
+                const towerStats = this.defenceTowerStats(tower.owner, tower.towerId!);
                 const { skillId, profile: skillProfile } = this.towerAttackSkill(tower.owner, towerDef);
-                const damage = baseDamage * bonuses.towerAttackMultiplier
-                    * this.rules.combatDamageMultiplier * (skillProfile?.damageRate ?? 1);
-                if (skillProfile?.mode === 'projectile') {
+                const damage = towerStats.attack * bonuses.towerAttackMultiplier
+                    * this.rules.combatDamageMultiplier * (skillProfile?.damageRate ?? 1)
+                    * towerStats.damageRateMultiplier;
+                if (skillProfile?.mode === ZCCombatEventType.Projectile) {
                     this.fireTowerProjectile(tower, target, skillId, skillProfile, damage);
                 } else {
                     if (skillProfile && (skillProfile.effectPrefabPath || skillProfile.effectKey)) {
@@ -2226,9 +2261,25 @@ export class ZCGameModel {
         const dirX = dist > 1e-6 ? dx / dist : 1;
         const dirY = dist > 1e-6 ? dy / dist : 0;
         const durationSeconds = Math.max(0.05, (dist + ZC_PROJECTILE_MISS_DISTANCE) / speed);
+        //  ── 守卫塔的观感参数（2026-12-02 第 83 批）──
+        //  表里只有 mode / 弹速 / 半径 / 特效路径；抛物线、溅射比例、落点特效尺寸、
+        //  受击职业这几项 `pvpSkill` 没有列，统一由 `ZC_TOWER_ATTACK_FX` 按技能号给。
+        const fx = zcTowerAttackFxOf(attackSkillId);
+        //  判定半径：表的 `areaRadius` 是逻辑 px，与 `strikeRadius` 同一套换算
+        //  （× `combatDistanceScale` = 世界 px）。69003 配 60 ⇒ 18 世界 px。
+        const splashRadius = (skillProfile.areaRadius ?? 0) * this.rules.combatDistanceScale;
+        const splashRate = fx?.splashDamageRate ?? 0;
+        const splash = splashRadius > 0 && splashRate > 0;
+        //  69003 的「特效有颜色的部分和判定范围一样大」：目录那条 `nodeScale`（123/202）
+        //  是按它原来的主人（镭射飞龙 68010 的 80 逻辑半径）定的，塔这边只有 60
+        //  ⇒ 只能在事件级补一个倍率。屏上直径 = 2 × 逻辑半径 × 0.76875。
+        const impactEffectScale = splash
+            ? (2 * (skillProfile.areaRadius ?? 0) * ZC_EFFECT_SCALE.screenPxPerLogic)
+                / ZC_EFFECT_SCALE.missileImpactScreenWidth
+            : 1;
         this.state.projectiles.push({
             id: this.state.nextCombatEventId++,
-            type: 'projectile',
+            type: ZCCombatEventType.Projectile,
             owner: tower.owner,
             sourceUnitId: 0,
             targetUnitId: target.id,
@@ -2258,6 +2309,21 @@ export class ZCGameModel {
             velocityY: dirY * speed,
             collisionRadius: (skillProfile.collisionRadius ?? 3) * this.rules.combatDistanceScale,
             canHitAir: true,
+            //  抛物线（69001 箭矢 / 69003 导弹）。位移由 `ZCProjectileSystem` 折进**逻辑弹道**
+            //  本身，「画面上那条弧」与「判定扫掠的那条弧」是同一份坐标 —— 视图不再二次横推
+            //  （`ZCCombatEffectView` 第 567 行那段注释）。
+            ...(fx?.arcOffset ? { arcOffset: fx.arcOffset } : {}),
+            //  落点范围半伤（69003）。直击那一下仍是全额；圈里的**其他**敌人各吃一半，
+            //  主目标不重复吃（`resolveProjectileHit` 里 `splash.id === target.id` 那条 continue）。
+            ...(splash ? { splashRadius, splashDamageRate: splashRate } : {}),
+            //  落点特效（69003 的「导弹技能命中」）。配了它，`lingerBeam` 就走爆炸那条分支：
+            //  弹道消失那一拍在落点补一条 `area` 事件，不淡出、不留光柱。
+            ...(splash && fx?.impactEffectPrefabPath
+                ? { impactEffectPrefabPath: fx.impactEffectPrefabPath, impactEffectScale }
+                : {}),
+            //  命中受击职业（69004 强制法师）。塔是建筑、没有 `traits`，不写这一条
+            //  `pushHitFx` 拿不到职业就直接 return，需求「敌人身上播法师受击」会整条丢。
+            ...(fx?.attackerTrait ? { attackerTrait: fx.attackerTrait } : {}),
         });
     }
 

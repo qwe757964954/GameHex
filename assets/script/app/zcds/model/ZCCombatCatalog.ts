@@ -1,12 +1,13 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import { ZCBuildingType } from './ZCGameTypes';
 import {
-    ZCAttackTrait, ZC_ATTACK_TRAITS,
-    ZCCampTrait, ZC_CAMP_TRAITS,
-    ZCCardRarity, ZC_CARD_RARITIES,
-    ZCCardType, ZC_CARD_TYPE_NAMES,
+    ZCAttackTrait, ZCBondEffectType, ZCCampTrait, ZCCardRarity, ZCCardType,
     ZCCombatEventType, ZCSkillTrigger,
 } from '../../generated/refGen/ZCConfigEnums';
+import { zcNumericEnumValues } from './ZCEnumValues';
+import {
+    ZC_ATTACK_TRAIT_NAMES, ZC_CAMP_TRAIT_NAMES, ZC_CARD_RARITY_META, ZC_CARD_TYPE_NAMES,
+} from '../../generated/refGen/ZCConfigEnumMeta';
 /**
  * 《占城大师》战斗卡牌目录。
  * 人物与基础数值裁剪自 client 的 army/general/monster 表，规则层按三分钟竖屏对局缩放。
@@ -18,14 +19,22 @@ export type ZCUnitId = string;
 /** pvpCard 的独立主角行，同时是战场单位 ID。*/
 export const ZC_CAPTAIN_UNIT_ID = '1001';
 
-// 配置枚举的唯一真源是配置表（登记单 tools/config/config_enums.json），这里只做路径转发，
-// 保持既有 `./ZCCombatCatalog` import 兼容；改取值请改表，不在本文件手写第二份。
+// 配置枚举的唯一真源是配置表（登记单 tools/config/config_enums.json），这里只做路径转发与
+// 运行时投影，保持既有 `./ZCCombatCatalog` import 兼容；改取值请改表，不在本文件手写第二份。
+// 下面的数组只是枚举的运行时投影，顺序即声明顺序，供既有调用方遍历，不再是手写取值清单。
+const ZC_ATTACK_TRAITS: readonly ZCAttackTrait[] = zcNumericEnumValues<ZCAttackTrait>(ZCAttackTrait);
+const ZC_BOND_EFFECT_TYPES: readonly ZCBondEffectType[] = zcNumericEnumValues<ZCBondEffectType>(ZCBondEffectType);
+const ZC_CAMP_TRAITS: readonly ZCCampTrait[] = zcNumericEnumValues<ZCCampTrait>(ZCCampTrait);
+const ZC_CARD_RARITIES: readonly ZCCardRarity[] = zcNumericEnumValues<ZCCardRarity>(ZCCardRarity);
+const ZC_CARD_TYPES: readonly ZCCardType[] = zcNumericEnumValues<ZCCardType>(ZCCardType);
 export {
     ZCAttackTrait, ZC_ATTACK_TRAITS,
+    ZCBondEffectType, ZC_BOND_EFFECT_TYPES,
     ZCCampTrait, ZC_CAMP_TRAITS,
     ZCCardRarity, ZC_CARD_RARITIES,
-    ZCCardType, ZC_CARD_TYPE_NAMES,
+    ZCCardType, ZC_CARD_TYPES,
     ZCCombatEventType, ZCSkillTrigger,
+    ZC_ATTACK_TRAIT_NAMES, ZC_CAMP_TRAIT_NAMES, ZC_CARD_TYPE_NAMES,
 };
 
 /**
@@ -170,7 +179,7 @@ export interface ZCUnitDefinition {
 export type ZCCardBuilding = 'mine' | 'barracks' | 'tower' | 'hq';
 
 /** 集合判定而非区间：加/删类型自动跟随，不用同步上界。*/
-const ZC_CARD_TYPE_VALUES: ReadonlySet<number> = new Set(Object.values(ZCCardType));
+const ZC_CARD_TYPE_VALUES: ReadonlySet<number> = new Set(ZC_CARD_TYPES);
 
 export function isZCCardType(value: unknown): value is ZCCardType {
     return typeof value === 'number' && ZC_CARD_TYPE_VALUES.has(value);
@@ -305,13 +314,8 @@ export interface ZCCardRarityMeta {
     readonly sort: number;
 }
 
-/** 表尚未加载时（纯 model 单测、无 UI 配置的场景）的兜底，与 `cardUiArtRarity` 现值一致。*/
-const DEFAULT_CARD_RARITY_META: readonly ZCCardRarityMeta[] = [
-    { id: 'gold', name: '传说', sort: 0 },
-    { id: 'purple', name: '史诗', sort: 1 },
-    { id: 'blue', name: '稀有', sort: 2 },
-    { id: 'green', name: '普通', sort: 3 },
-];
+/** 表尚未加载时（纯 model 单测、无 UI 配置的场景）的兜底，来自 cardUiArtRarity 生成物。*/
+const DEFAULT_CARD_RARITY_META: readonly ZCCardRarityMeta[] = ZC_CARD_RARITY_META;
 
 /** 已按 `sort` 升序排列，`rarityRank` / `rarityOfTier` 依赖这个不变量。*/
 function rarityMetadata(): readonly ZCCardRarityMeta[] {
@@ -379,8 +383,8 @@ export function luckTextOfTier(tier: number): string {
 type ZCTraitKey = keyof ZCCardTraits;
 export interface ZCCounterRule {
     trait: ZCTraitKey;
-    attacker: string;
-    defender: string;
+    attacker: ZCAttackTrait | ZCCampTrait;
+    defender: ZCAttackTrait | ZCCampTrait;
     damageMultiplier: number;
 }
 
@@ -410,20 +414,12 @@ export interface ZCDeckBonuses {
     spawnIntervalMultiplier: number;
 }
 
-export type ZCBondEffectType =
-    | 'unitHp'
-    | 'unitAttack'
-    | 'spawnInterval'
-    | 'moveSpeed'
-    | 'income'
-    | 'towerAttack';
-
 export interface ZCBondRule {
-    id: string;
+    id: number;
     name: string;
     trait: keyof ZCCardTraits;
-    /** 目标标签值；'any' = 任一相同标签计数。*/
-    target: string;
+    /** 目标标签数字 id；'any' = 任一相同标签计数。*/
+    target: ZCAttackTrait | ZCCampTrait | 'any';
     threshold: number;
     effectType: ZCBondEffectType;
     effectValue: number;
@@ -436,7 +432,8 @@ export function getBondRules(): readonly ZCBondRule[] {
 /** 由八卡阵容按 pvpBond 规则实时计算羁绊。*/
 export function calculateDeckBonuses(deck: readonly ZCDeckCard[], rules = getBondRules()): ZCDeckBonuses {
     const cards = deck.filter((card): card is ZCDeckCard & { traits: ZCCardTraits } => card.traits != null);
-    const count = (key: keyof ZCCardTraits, value: string) => cards.filter((card) => card.traits[key] === value).length;
+    const count = (key: keyof ZCCardTraits, value: ZCAttackTrait | ZCCampTrait) =>
+        cards.filter((card) => card.traits[key] === value).length;
     const result: ZCDeckBonuses = {
         activeBonds: [], unitHpMultiplier: 1, unitAttackMultiplier: 1,
         moveSpeedMultiplier: 1, towerAttackMultiplier: 1,
@@ -444,17 +441,17 @@ export function calculateDeckBonuses(deck: readonly ZCDeckCard[], rules = getBon
     };
     for (const rule of rules) {
         const matched = rule.target === 'any'
-            ? Math.max(0, ...Array.from(new Set(cards.map((card) => card.traits[rule.trait] ?? '')), (value) => count(rule.trait, value)))
+            ? Math.max(0, ...Array.from(new Set(cards.map((card) => card.traits[rule.trait])), (value) => count(rule.trait, value)))
             : count(rule.trait, rule.target);
         if (matched < rule.threshold) continue;
         result.activeBonds.push(rule.name);
         switch (rule.effectType) {
-            case 'unitHp': result.unitHpMultiplier += rule.effectValue; break;
-            case 'unitAttack': result.unitAttackMultiplier += rule.effectValue; break;
-            case 'spawnInterval': result.spawnIntervalMultiplier += rule.effectValue; break;
-            case 'moveSpeed': result.moveSpeedMultiplier += rule.effectValue; break;
-            case 'income': result.incomeBonus += rule.effectValue; break;
-            case 'towerAttack': result.towerAttackMultiplier += rule.effectValue; break;
+            case ZCBondEffectType.UnitHp: result.unitHpMultiplier += rule.effectValue; break;
+            case ZCBondEffectType.UnitAttack: result.unitAttackMultiplier += rule.effectValue; break;
+            case ZCBondEffectType.SpawnInterval: result.spawnIntervalMultiplier += rule.effectValue; break;
+            case ZCBondEffectType.MoveSpeed: result.moveSpeedMultiplier += rule.effectValue; break;
+            case ZCBondEffectType.Income: result.incomeBonus += rule.effectValue; break;
+            case ZCBondEffectType.TowerAttack: result.towerAttackMultiplier += rule.effectValue; break;
         }
     }
     return result;

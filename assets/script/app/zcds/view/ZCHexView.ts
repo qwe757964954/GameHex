@@ -42,7 +42,10 @@ import { ZC_OUTLINE_HEX_POINTS } from './ZCOutlineLayer';
 import { ZCHealthBarDamageTrail } from './ZCHealthBarDamageTrail';
 import { tileTypeFromLegacyHex, ZCPvpTileType } from '../model/ZCPvpTileRules';
 import { ZCOwner } from '../model/ZCMapConfig';
-import { neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceType, ZCNeutralResourceVisual, type ZCGateEffect } from '../model/ZCNeutralResourceGroup';
+import {
+    neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceType, ZCNeutralResourceVisual,
+    type IZCNeutralResourceItem, type ZCGateEffect,
+} from '../model/ZCNeutralResourceGroup';
 import {
     ZC_MONSTER_FOCUS_GAP_ABOVE_BAR,
     zcMonsterFocusButtonY,
@@ -209,6 +212,11 @@ function monsterFocusInkFrames(animation: IZCMonsterFocusAnimation): ArrayLike<n
 const BUILDING_SYMBOLS: Readonly<Record<ZCBuildingType, string>> = {
     none: '', hq: '城', mine: '金', barracks: '兵', tower: '塔',
 };
+
+function towerUnlockSecondsRemaining(item: IZCNeutralResourceItem | null | undefined, now: number): number {
+    if (item?.resourceType !== ZCNeutralResourceType.Tower) return 0;
+    return Math.max(0, (item.unlockSeconds ?? 0) - now);
+}
 /**
  * 中立资源点 → 文字兜底。有 `resourceFrame` 的走图标（见 `frameForResource`），
  * 只有还没出美术图的这两类（`unit_cap` / `artifact_charge`）才落到这里。
@@ -1088,6 +1096,15 @@ export class ZCHexView extends Component {
     */
     private buildingShakeScaleX = 1;
     private buildingShakeScaleY = 1;
+    /**
+     * 本次抖动的拉伸峰值（倍率），由 `playBuildingShake` 的入参写进来。
+     *
+     * 缺省 `BUILDING_SHAKE_STRETCH`（120%，产兵 / 产金那一档）；守卫塔开火传 110%
+     * （`ZC_TOWER_FIRE_PULSE_STRETCH`）—— 塔每 1.8 秒抖一次、四座一起抖，用产金档太吵。
+     * 🔴 必须留在实例上、不能在 `advanceBuildingShake` 里写死常量：那个方法每帧跑，
+     * 拿不到"这一次是谁触发的"。
+    */
+    private buildingShakeStretch = BUILDING_SHAKE_STRETCH;
     /**
      * 本格建筑类型的基准倍率（查 `BUILDING_ICON_TYPE_SCALE`），由 `render` 每拍按
      * `state.building` 写入。默认 1 = 不登记的类型。
@@ -2061,8 +2078,9 @@ export class ZCHexView extends Component {
      * 只记起点；曲线与推进在 `advanceBuildingShake`（同 `ZCGameViewUtil.spawnShake*`）。
      * 起点重置为 1 号相位：连续两次触发离得近时，后一次要从头播，不能接着上一段的尾巴。
     */
-    playBuildingShake(now: number): void {
+    playBuildingShake(now: number, stretch?: number): void {
         this.buildingShakeStartedAt = now;
+        this.buildingShakeStretch = stretch !== undefined && stretch > 1 ? stretch : BUILDING_SHAKE_STRETCH;
         this.buildingShakeScaleX = 1;
         this.buildingShakeScaleY = 1;
     }
@@ -2086,8 +2104,10 @@ export class ZCHexView extends Component {
         }
         // 建筑抖动的拉伸量走 `BUILDING_SHAKE_STRETCH`（120%）—— 与单位自己出生那一下的
         // 110% 分开（需求 row12「建筑模型放大比例从 110% 改成 120%」，只点建筑模型）。
-        this.buildingShakeScaleX = spawnShakeScaleX(elapsed, BUILDING_SHAKE_STRETCH);
-        this.buildingShakeScaleY = spawnShakeScaleY(elapsed, BUILDING_SHAKE_STRETCH);
+        // 2026-12-02 起峰值可以由 `playBuildingShake(now, stretch)` 逐次指定：守卫塔开火
+        // 传 110%，产兵 / 产金不传 ⇒ 仍是 120%。
+        this.buildingShakeScaleX = spawnShakeScaleX(elapsed, this.buildingShakeStretch);
+        this.buildingShakeScaleY = spawnShakeScaleY(elapsed, this.buildingShakeStretch);
         this.applyBuildingScale(1);
         return true;
     }
@@ -2470,7 +2490,7 @@ export class ZCHexView extends Component {
             : 'ready';
         const towerItem = state.neutralResourceId ? neutralResourceItemOf(state.neutralResourceId) : undefined;
         const towerKey = towerItem?.resourceType === ZCNeutralResourceType.Tower
-            ? `${Math.max(0, Math.ceil((towerItem.unlockSeconds ?? 0) - presentation.now))}:${presentation.canBuildTower === true}:${presentation.playerGold >= (towerItem.towerCost ?? 0)}`
+            ? `${Math.ceil(towerUnlockSecondsRemaining(towerItem, presentation.now))}:${presentation.canBuildTower === true}:${presentation.playerGold >= (towerItem.towerCost ?? 0)}`
             : '';
         return `${state.owner}|${this.sweepKey}|${state.state}|${state.building}`
             + `|${state.tileType}|${state.neutralResourceId ?? 0}|${state.towerId ?? 0}|${state.tier}`
@@ -2874,7 +2894,7 @@ export class ZCHexView extends Component {
         const neutralInactive = this.isNeutralResourceInactive(state);
         const towerItem = resourceVisual === ZCNeutralResourceVisual.Tower && !hideNeutralResourceLabel
             ? neutralResourceItemOf(state.neutralResourceId) : undefined;
-        const towerUnlockRemaining = towerItem ? Math.max(0, (towerItem.unlockSeconds ?? 0) - now) : 0;
+        const towerUnlockRemaining = towerUnlockSecondsRemaining(towerItem, now);
         const towerLocked = !!towerItem && towerUnlockRemaining > 1e-9;
         const towerCost = towerItem?.towerCost ?? 0;
         const towerAffordable = !towerItem || playerGold >= towerCost;

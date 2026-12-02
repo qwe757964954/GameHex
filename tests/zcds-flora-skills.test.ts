@@ -62,11 +62,11 @@ function skillRow(id: number): Record<string, unknown> {
 test('花果五卡：普攻行各归各家，遗留的武将技线全部摘掉', () => {
     prepare();
     const expect: Record<string, { row: number; mode: string; trigger: string; skill: number }> = {
-        '68006': { row: 30703, mode: 'melee', trigger: 'every_seconds', skill: 30841 },
-        '68007': { row: 30712, mode: 'melee', trigger: 'every_n_attacks', skill: 30842 },
-        '68008': { row: 30717, mode: 'projectile', trigger: 'every_seconds', skill: 30843 },
-        '68009': { row: 30718, mode: 'melee', trigger: 'every_n_attacks', skill: 30844 },
-        '68010': { row: 30719, mode: 'projectile', trigger: 'every_n_attacks', skill: 30845 },
+        '68006': { row: 30703, mode: 1, trigger: 2, skill: 30841 },
+        '68007': { row: 30712, mode: 1, trigger: 1, skill: 30842 },
+        '68008': { row: 30717, mode: 2, trigger: 2, skill: 30843 },
+        '68009': { row: 30718, mode: 1, trigger: 1, skill: 30844 },
+        '68010': { row: 30719, mode: 2, trigger: 1, skill: 30845 },
     };
     const cards = new Map(readRows('pvpCard').map((row) => [String(row.id), row]));
     for (const [unitId, meta] of Object.entries(expect)) {
@@ -190,7 +190,7 @@ function makeHarness(options: IHarnessOptions = {}) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68010', skillId: 30719, behaviorKey: 'skill_params',
-        trigger: 'none', stateMode: 'none',
+        trigger: 'none', stateMode: 1,
         parameters: options.parameters ?? {},
     };
 
@@ -325,7 +325,7 @@ test('三叶小丑的飓风缩到 50%：视觉倍率与判定半径必须同步'
     assert.equal(attack.empoweredSkillId, 36251, '68020 的强化那一击必须是「飓风」36251');
 
     const hurricane = skillRow(36251);
-    assert.equal(hurricane.mode, 'area', '飓风必须是 area 模式才会建持续区域');
+    assert.equal(hurricane.mode, ZCCombatEventType.Area, '飓风必须是 area 模式才会建持续区域');
     assert.equal(hurricane.areaRadius, 30,
         'areaRadius 必须跟着视觉一起砍半（60 → 30）；改它等于改判定范围，别只改特效倍率');
     assert.equal(hurricane.effectPrefabPath, PREFAB, '判定行的特效路径必须就是被缩的那张 prefab');
@@ -354,7 +354,7 @@ test('椰蛋战士的暴风缩到 70%：视觉倍率与判定半径必须同步'
     //  ② 判定：半径按同一比例收 —— 30 × 0.7 / 0.8 = 26.25 ⇒ 取整 26。
     //     只改视觉的症状是「看着小了一圈、打到的还是原来那么大」，实机看不出来。
     const storm = skillRow(30831);
-    assert.equal(storm.mode, 'area', '暴风必须是 area 模式才会建持续区域');
+    assert.equal(storm.mode, ZCCombatEventType.Area, '暴风必须是 area 模式才会建持续区域');
     assert.equal(storm.effectPrefabPath, PREFAB, '判定行的特效路径必须就是被缩的那张 prefab');
     assert.equal(storm.areaRadius, 26,
         `areaRadius 必须跟着视觉一起收（${BEFORE_RADIUS} → 26）；改它等于改判定范围，别只改特效倍率`);

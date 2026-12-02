@@ -17,7 +17,7 @@ function planRow(overrides: Record<string, unknown> = {}): Record<string, unknow
         unitId: '68003',
         skillLevel: 1,
         statId: 'critDamage',
-        operation: 'add',
+        operation: 1,
         value: 1,
         ...overrides,
     };
@@ -41,8 +41,8 @@ describe('buildCritDamageGainTable', () => {
 
     it('addRate 按比例折算成百分点，坏行跳过', () => {
         const table = buildCritDamageGainTable([
-            planRow({ skillLevel: 9, operation: 'addRate', value: 0.03 }),
-            planRow({ skillLevel: 10, operation: 'addRate', value: 0.07 }),
+            planRow({ skillLevel: 9, operation: 2, value: 0.03 }),
+            planRow({ skillLevel: 10, operation: 2, value: 0.07 }),
             planRow({ skillLevel: 0, value: 1 }),
             null,
             { unitId: '68003' },

@@ -266,7 +266,7 @@ function makeHarness(options: IHarnessOptions = {}) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68024', skillId: 30671, behaviorKey: 'skill_params',
-        trigger: 'none', stateMode: 'none', parameters: { ...(options.parameters ?? {}) },
+        trigger: 'none', stateMode: 1, parameters: { ...(options.parameters ?? {}) },
     };
 
     const state = {

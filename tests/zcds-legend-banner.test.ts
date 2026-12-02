@@ -864,9 +864,9 @@ function buildArtHost(cards: readonly Raw[]): Raw {
 
 test('横幅预扫复用阵容立绘，缺 headIcon / 缺图的卡不回退雕像，也不阻断其他卡', async () => {
     const cards = [
-        { id: '68001', headIcon: 'old-head', traits: { attack: '战士' } },
-        { id: 'missing', traits: { attack: '法师' } },
-        { id: '68002', headIcon: 'failed-head', traits: { attack: '坦克' } },
+        { id: '68001', headIcon: 'old-head', traits: { attack: 2 } },
+        { id: 'missing', traits: { attack: 3 } },
+        { id: '68002', headIcon: 'failed-head', traits: { attack: 4 } },
     ];
     const host = buildArtHost(cards);
     const requests: string[] = [];

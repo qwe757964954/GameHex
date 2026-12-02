@@ -3,6 +3,8 @@
 import { ZC_EFFECT_TUNING } from './ZCEffectTuning';
 import type { IZCBulletSpin } from './ZCBulletSpin';
 import type { IZCBulletWobble } from './ZCBulletWobble';
+//  只借类型（`import type` 编译期擦除，不会把 `ZCCombatCatalog` 拉进运行时依赖图）。
+import { ZCAttackTrait } from './ZCCombatCatalog';
 
 /** 特效锚点：`caster` = 出手方（既有口径）、`midpoint` = 攻击者与受击目标的连线中点、
  *  `target` = 受击方（「一定落在目标坐标」的重击类）。*/
@@ -124,6 +126,22 @@ export const ZC_EFFECT_PATHS = {
     axeBlade: 'units/projectiles/斧盾兵_反击气刃/斧盾兵_反击气刃',
     boxerStrike: 'units/projectiles/消灭学霸_普攻/消灭学霸_普攻',
     laserAttack: 'units/projectiles/镭射飞龙_普攻/镭射飞龙_普攻',
+    /**
+     * 守卫塔 69001 的普攻弹体（2026-12-02 第 83 批）：通用的弓兵箭矢。
+     *
+     * 与 `splashMissile` / `lanceArrow`（`子弹_新怪物/通用箭矢`）**不是同一份素材** ——
+     * 那两个是旧怪物包里的弩矢贴图，这里是弓兵 30151 那份带 `body` 子节点的真箭矢，
+     * 能跟着弹道转角、也能挂拖尾。表侧写在 `pvpSkill` 30691 的 `effectPrefabPath`。
+     */
+    towerArrow: 'units/projectiles/弓兵_通用箭矢/弓兵_通用箭矢',
+    /**
+     * 守卫塔 69002 的落雷（2026-12-02 第 83 批）：雷法师武将技那张序列帧。
+     *
+     * 表侧写在 `pvpSkill` 30692 的 `effectPrefabPath`；那一行的 `mode` 必须是 `melee`
+     * （不是 `projectile`）—— 需求是「敌人进入射程就直接在敌人坐标播闪电」，不要让电球飞。
+     * 目录这边靠 `anchor: 'target'` 把落点钉在受击者身上。
+     */
+    thunderGeneral: 'units/projectiles/雷法师_武将闪电/雷法师_武将闪电',
     blink: 'units/projectiles/瞬间移动特效/瞬间移动特效',
     bolt: 'units/projectiles/磁电菇_劈雷技能/磁电菇_劈雷技能',
     burstImpact: 'units/projectiles/普攻爆炸/普攻爆炸',
@@ -640,6 +658,27 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         anchor: 'target',
         notes: '水手菇命中：10 帧 @24 一次性（0.417s），屏上 85×100',
     },
+    // ── 守卫塔（2026-12-02 第 83 批）────────────────────────────────────────────
+    // 三条塔的弹体（箭矢 / 导弹 / 光束）复用既有素材，不新登记尺寸：
+    // 箭矢与光束的缩放烘在 prefab 自身，导弹走 `missileBody` 的 `nodeScale: 0.8`。
+    // 只有下面这两条是新路径，理由是「塔要的落点/层序与它们原来的主人不同」。
+    {
+        // 69001 普通箭塔的箭矢。走 `projectile` 事件被带着飞 ⇒ `anchor` 不参与
+        // （回落 `caster`，别读成「贴在塔身上」）；置顶才不会被弹道上的角色挡住。
+        // 拖尾在 `ZC_EFFECT_TRAIL_SPECS`（白色三角形，与 68010 导弹同一族）。
+        prefabPath: ZC_EFFECT_PATHS.towerArrow,
+        layer: 'top',
+        notes: '69001 箭塔弹体：弓兵通用箭矢，`pvpSkill` 30691；白三角拖尾在拖尾表',
+    },
+    {
+        // 69002 电塔的落雷。需求原话「敌人进入守卫塔的攻击距离时，**直接在敌人的坐标位置**
+        // 播放雷武将的闪电特效（序列帧）」⇒ 锚点必须是 `target`，不是 `caster`。
+        // 层置顶：雷电从天上劈在单位身上，压地面层会被单位自己盖住。
+        prefabPath: ZC_EFFECT_PATHS.thunderGeneral,
+        layer: 'top',
+        anchor: 'target',
+        notes: '69002 电塔落雷：雷法师武将闪电序列帧，`pvpSkill` 30692（mode=melee）',
+    },
 ]);
 
 /** 未登记的弹体不画拖尾；数值为宿主本地 px */
@@ -716,6 +755,14 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
     },
     [ZC_EFFECT_PATHS.cardBulletBasket]: {
         startX: -14.3, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
+        color: [255, 255, 255], alpha: 0.55,
+    },
+    //  2026-12-02 第 83 批：守卫塔 69001 的箭矢（用户「带白色三角形拖尾」）。
+    //  宿主不设 `nodeScale`（目录里那条 spec 只有 `layer`）⇒ 下列几何就是屏幕像素。
+    //  箭身比卡牌子弹长而细，所以根部半宽收到 7、长度给到 55 —— 再长会拖到塔身上，
+    //  看起来像「箭后面还挂着一根杆」。
+    [ZC_EFFECT_PATHS.towerArrow]: {
+        startX: -19, length: 55, rootHalfWidth: 7, tipHalfWidth: 0.9, slices: 12,
         color: [255, 255, 255], alpha: 0.55,
     },
 });
@@ -931,6 +978,73 @@ export function zcEffectMissilePaths(): readonly string[] {
         paths.add(fx.impactPrefabPath);
     }
     return [...paths];
+}
+
+/**
+ * 守卫塔攻击的「观感参数」（2026-12-02 第 83 批），按 `pvpSkill.skillId` 索引。
+ *
+ * 为什么按技能号而不是按塔号：四座塔的攻击档案就是 `30691~30694`（表由
+ * `ZCPvpConfigCompiler` 的 `30690 + (towerId - 69000)` 推出来，与
+ * `towerDefence.unitSkillId` 同源），一套塔换技能行就换表现，键跟着技能走才不错位。
+ * 与 `ZC_EFFECT_MISSILE_BY_UNIT`（按 `unitId`）是同一套写法 —— 塔不是单位，另开一张。
+ *
+ * 🔴 这里**只放观感 / 表现**，不放数值：判定半径（`areaRadius`）、弹速
+ * （`projectileSpeed`）、伤害倍率（`damageRate`）全部在 `PVP-技能.xlsx` 里配，
+ * 表是唯一真源。`splashDamageRate` 之所以落在代码，是因为 `pvpSkill` 没有这一列，
+ * 而为了它给全表加一列不值当（83 行都要补空）。
+ */
+export interface IZCTowerAttackFx {
+    /** 弹道中段最大横向偏移（世界 px）。缺省 0 = 直线飞；算法见 `ZCProjectileSystem`。*/
+    readonly arcOffset?: number;
+    /** 落点溅射相对直击的伤害比例；与表里的 `areaRadius` 配套使用。*/
+    readonly splashDamageRate?: number;
+    /** 命中 / 落点播放的特效 prefab；缺省不播。*/
+    readonly impactEffectPrefabPath?: string;
+    /**
+     * 命中特效的整体倍率。用来让「特效有颜色的部分」正好等于判定直径 ——
+     * 目录里的 `nodeScale` 是按它原来的主人（镭射飞龙 68010）定的，塔的判定半径不同，
+     * 只能在事件级补差（`area` 事件从不按 `radius` 自动缩放）。
+    */
+    readonly impactEffectScale?: number;
+    /** 命中时按这个职业播受击特效（覆盖「按攻击方卡牌职业」的缺省口径）；缺省不播。*/
+    readonly attackerTrait?: ZCAttackTrait;
+}
+
+export const ZC_TOWER_ATTACK_FX: Readonly<Record<number, IZCTowerAttackFx>> = Object.freeze({
+    // 69001 普通箭塔：抛物线箭矢。
+    //  `arcOffset` 取 22 而不是导弹的 96 —— 箭塔射程只有 2 格（`pvpSkill` 无关，
+    //  是 `towerDefence.atkRange` 230 逻辑 ≈ 84 世界 px），摆幅再大会变成「绕着塔画圈」。
+    //  `22 / 84 ≈ 26%` 的弦高，肉眼看得出是条弧、又不至于偏出目标。
+    30691: {
+        arcOffset: 22,
+    },
+    // 69002 电塔：无弹体。落点在目录用 `anchor: 'target'` 钉死，这里不需要任何弹道参数。
+    //  留空对象而不是不登记：让「这座塔有档案」这件事在表里显式可见。
+    30692: {},
+    // 69003 守卫塔：抛物线导弹 + 落点范围半伤。
+    30693: {
+        arcOffset: 30,
+        /**
+         * 需求「特效范围内敌人受到该塔的一半伤害」。
+         * 直击那一下是全额（走 `resolveProjectileHit` 的 `baseDamage`），
+         * 溅射圈里的**其他**敌人各吃一半 —— 主目标不重复吃，见 `resolveProjectileHit` 里
+         * `splash.id === target.id` 那条 continue。
+         */
+        splashDamageRate: 0.5,
+        impactEffectPrefabPath: ZC_EFFECT_PATHS.missileImpact,
+    },
+    // 69004 机器守卫：镭射飞龙普攻那道红光束（`ZC_EFFECT_BEAM_SPECS` 里有它）。
+    //  需求「命中敌人，敌人身上播放法师受击特效」⇒ 强制按法师播，不看塔本身有没有职业。
+    //  塔是建筑、没有 `traits`，不写这一条的话受击特效整条链都进不去（`ZCGameModel.pushHitFx`
+    //  第 2573 行拿不到职业就直接 return）。
+    30694: {
+        attackerTrait: ZCAttackTrait.Mage,
+    },
+});
+
+export function zcTowerAttackFxOf(skillId: number | null | undefined): IZCTowerAttackFx | null {
+    if (skillId == null) return null;
+    return ZC_TOWER_ATTACK_FX[skillId] ?? null;
 }
 
 /** 与资源计划共用行为组路径查找（优先单位覆盖） */

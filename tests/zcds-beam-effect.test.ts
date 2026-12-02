@@ -338,7 +338,7 @@ test('弹道被丢弃时回调一次 linger：命中即丢、到点即丢；穿�
         const system = new ZCProjectileSystem();
         const units = [makeUnit(1, 'enemy', 80)];
         const projectile = {
-            id: 7, type: 'projectile', owner: 'player', sourceUnitId: 2, sourceCardId: 'c',
+            id: 7, type: 2, owner: 'player', sourceUnitId: 2, sourceCardId: 'c',
             targetKind: 'unit', targetId: 1, targetUnitId: 1,
             x: 0, y: 0, previousX: 0, previousY: 0, velocityX: 100, velocityY: 0,
             collisionRadius: 2, canHitAir: true, baseDamage: 10, radius: 0, damage: 10,
@@ -405,7 +405,7 @@ test('定格光束：按命中点画满长、随进度淡到全透明（不掉�
     const { mapToViewX, mapToViewY } = loadViewUtils();
     view.initialize(null, false, PREFAB_PATH);
     const hold = {
-        id: 1, type: 'projectile' as const, owner: 'player', sourceUnitId: 1, targetUnitId: null,
+        id: 1, type: 2 as const, owner: 'player', sourceUnitId: 1, targetUnitId: null,
         skillId: 30719, skillName: 'x', effectKey: null, projectileKey: null,
         effectPrefabPath: PREFAB_PATH,
         fromX: 0, fromY: 0, toX: 100, toY: 0,

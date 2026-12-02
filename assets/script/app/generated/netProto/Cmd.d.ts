@@ -5751,6 +5751,8 @@
         wallLevel?: (number|null);
         skinId?: (number|null);
         towerInfos?: (CmdDefenceTowerInfo[]|null);
+        wallId?: (number|null);
+        wallSkinId?: (number|null);
     }
 
     
@@ -5888,7 +5890,7 @@
     declare class ChapterInfo {
         idleTime: number;
         chapters?: (number[]|null);
-        selectChapter: number;
+        selectChapter?: (number|null);
     }
 
     
@@ -6436,6 +6438,87 @@
 
     
 
+    declare class CmdPvpWall {
+        level: number;
+        selectType: number;
+    }
+
+    
+
+    declare class CmdPvpWallSkill {
+        id: number;
+        level: number;
+    }
+
+    
+
+    declare class CmdPvpWallSkinStar {
+        type: number;
+        star: number;
+    }
+
+    
+
+    declare class CmdPvpWallInfoListReqMsg {
+    }
+
+    
+
+    declare class CmdPvpWallInfoListRspMsg {
+        wall: CmdPvpWall;
+        skills?: (CmdPvpWallSkill[]|null);
+        skinStars?: (CmdPvpWallSkinStar[]|null);
+    }
+
+    
+
+    declare class CmdPvpWallUpLevelReqMsg {
+    }
+
+    
+
+    declare class CmdPvpWallUpLevelRspMsg {
+        wall: CmdPvpWall;
+    }
+
+    
+
+    declare class CmdPvpWallUpSkillLevelReqMsg {
+        id: number;
+    }
+
+    
+
+    declare class CmdPvpWallUpSkillLevelRspMsg {
+        skill: CmdPvpWallSkill;
+    }
+
+    
+
+    declare class CmdPvpWallSkinUpStarReqMsg {
+        wallType: number;
+    }
+
+    
+
+    declare class CmdPvpWallSkinUpStarRspMsg {
+        skinStar: CmdPvpWallSkinStar;
+    }
+
+    
+
+    declare class CmdPvpWallSelectReqMsg {
+        type: number;
+    }
+
+    
+
+    declare class CmdPvpWallSelectRspMsg {
+        wall: CmdPvpWall;
+    }
+
+    
+
     declare enum MessageId {
         CmdTakeDayChallengeActRewardRspMsg = 1731012380,
         CmdTakeDayActProgressRewardRspMsg = 381806326,
@@ -6611,6 +6694,11 @@
         CmdPvpArtifactInfoListRspMsg = 214080977,
         CmdPvpArtifactUpLevelRspMsg = 1929634442,
         CmdPvpArtifactSelectRspMsg = 1344720097,
+        CmdPvpWallInfoListRspMsg = 1162231753,
+        CmdPvpWallUpLevelRspMsg = 990388626,
+        CmdPvpWallUpSkillLevelRspMsg = 1691080821,
+        CmdPvpWallSkinUpStarRspMsg = 427088953,
+        CmdPvpWallSelectRspMsg = 1452969177,
         CmdPvpInfoRspMsg = 45368353,
         CmdPvpGradeRewardRspMsg = 1849483705,
         CmdStartBattleRspMsg = 1785200541,
@@ -7788,6 +7876,19 @@ declare type MessageProtoName =
 | "CmdTowerDefence"
 | "CmdTowerDefenceInfoListReqMsg"
 | "CmdTowerDefenceInfoListRspMsg"
+| "CmdPvpWall"
+| "CmdPvpWallSkill"
+| "CmdPvpWallSkinStar"
+| "CmdPvpWallInfoListReqMsg"
+| "CmdPvpWallInfoListRspMsg"
+| "CmdPvpWallUpLevelReqMsg"
+| "CmdPvpWallUpLevelRspMsg"
+| "CmdPvpWallUpSkillLevelReqMsg"
+| "CmdPvpWallUpSkillLevelRspMsg"
+| "CmdPvpWallSkinUpStarReqMsg"
+| "CmdPvpWallSkinUpStarRspMsg"
+| "CmdPvpWallSelectReqMsg"
+| "CmdPvpWallSelectRspMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -8086,6 +8187,11 @@ declare type ReqMsgProtoName =
 | "CmdTowerDefenceGradeUpReqMsg"
 | "CmdTowerDefenceUpReqMsg"
 | "CmdTowerDefenceInfoListReqMsg"
+| "CmdPvpWallInfoListReqMsg"
+| "CmdPvpWallUpLevelReqMsg"
+| "CmdPvpWallUpSkillLevelReqMsg"
+| "CmdPvpWallSkinUpStarReqMsg"
+| "CmdPvpWallSelectReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

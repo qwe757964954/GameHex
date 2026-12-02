@@ -60,12 +60,12 @@ interface ICombatHarness {
  * @param wallHp `> 0` ⇒ 打城墙；`0` ⇒ 直接打建筑（建筑只有在墙破之后才吃伤害）。
  */
 function runStructureDuel(wallHp: number): {
-    fxs: Array<{ trait: string; surface: string; x: number; y: number; targetScale: number }>;
+    fxs: Array<{ trait: number; surface: string; x: number; y: number; targetScale: number }>;
     center: { x: number; y: number };
-    trait: string;
+    trait: number;
     damaged: boolean;
 } {
-    const warrior = getPlayerDeck().find((card) => card.traits?.attack === '战士');
+    const warrior = getPlayerDeck().find((card) => card.traits?.attack === 2);
     assert.ok(warrior, '卡组里必须有战士，需求原话就是「城墙被战士职业角色攻击」');
     assert.ok(getEnemyDeck().length > 0);
 
@@ -88,7 +88,7 @@ function runStructureDuel(wallHp: number): {
     assert.ok(attacker, '战士必须能摆上去');
 
     const center = { x: ZC_HEX_CONFIG[enemyHexId].x, y: ZC_HEX_CONFIG[enemyHexId].y };
-    const fxs = new Map<number, { trait: string; surface: string; x: number; y: number; targetScale: number }>();
+    const fxs = new Map<number, { trait: number; surface: string; x: number; y: number; targetScale: number }>();
     //  ⚠️ 必须读 `game.snapshot` 上那一份：`ZCGameModel` 会把传进来的快照**深拷**一份自己用，
     //  手上这份 `snapshot` 从此不再变化（读它就永远是"没掉血"）。
     const live = game.snapshot.hexes[enemyHexId];
@@ -165,12 +165,12 @@ test('视图补偿：建筑 +15.651px、城墙与单位都是 0，且与 ZCGameH
 test('打单位的既有调用点不传 surface 时仍是 unit（老行为不变）', () => {
     const queue = new ZCBattlePresentationQueue();
     const fx = queue.pushHitFx({
-        now: 1, trait: '法师', owner: 'player', x: 10, y: 20, durationSeconds: 0.15,
+        now: 1, trait: 3, owner: 'player', x: 10, y: 20, durationSeconds: 0.15,
     });
     assert.ok(fx);
     assert.equal(fx!.surface, 'unit', '缺省口径必须是打单位，否则老调用点会被当结构物抬高');
     const wall = queue.pushHitFx({
-        now: 2, trait: '战士', owner: 'enemy', surface: 'wall', x: 10, y: 20, durationSeconds: 0.15,
+        now: 2, trait: 2, owner: 'enemy', surface: 'wall', x: 10, y: 20, durationSeconds: 0.15,
     });
     assert.equal(wall!.surface, 'wall');
 });

@@ -22,10 +22,10 @@ test('战斗翻地块的抽卡音按品阶四选一：抽空 / 蓝绿 / 紫 / �
     // 抽出紫卡播紫卡音效；抽出金卡播金卡音效」——四颗是**按品阶**分档，
     // 与领地那三颗（按奖励数量分大小）不是一套刻度。
     assert.equal(battleDrawSoundOf(undefined), GAME_AUDIO.drawEmpty);
-    assert.equal(battleDrawSoundOf('green'), GAME_AUDIO.drawGreenBlue);
-    assert.equal(battleDrawSoundOf('blue'), GAME_AUDIO.drawGreenBlue);
-    assert.equal(battleDrawSoundOf('purple'), GAME_AUDIO.drawPurple);
-    assert.equal(battleDrawSoundOf('gold'), GAME_AUDIO.drawGold);
+    assert.equal(battleDrawSoundOf(1), GAME_AUDIO.drawGreenBlue);
+    assert.equal(battleDrawSoundOf(2), GAME_AUDIO.drawGreenBlue);
+    assert.equal(battleDrawSoundOf(3), GAME_AUDIO.drawPurple);
+    assert.equal(battleDrawSoundOf(4), GAME_AUDIO.drawGold);
     // 四颗互不相同，别把两颗映射到同一个键上（尤其蓝绿与紫）。
     assert.equal(new Set([GAME_AUDIO.drawEmpty, GAME_AUDIO.drawGreenBlue, GAME_AUDIO.drawPurple, GAME_AUDIO.drawGold]).size, 4);
 });
@@ -41,7 +41,7 @@ test('战斗内点击地块按实际抽到的卡牌品阶播音，开发不了 /
         // 不能是控制器自己猜的 —— 所以同时验 `cardReveals` 里真有这张卡。
         const deck = getPlayerDeck().filter(card => card.unitId);
         let verified = 0;
-        for (const rarity of ['gold', 'purple', 'blue', 'green'] as const) {
+        for (const rarity of [4, 3, 2, 1] as const) {
             const card = deck.find(entry => entry.rarity === rarity);
             if (!card || !model.setDebugDrawCard(card.id, 1).ok) continue;
             const hex = model.snapshot.hexes.find(cell => model.canPlayerDevelop(cell.id));
@@ -217,7 +217,7 @@ test('伤害面板按实际席位逐人显示，打开时追平并按静态节�
             assert.deepEqual(opened[0].slice(0, count).map(unit => unit.owner), owners);
             assert.deepEqual(opened[0].slice(0, count).map(unit => unit.damage), [10, 20, 30, 40].slice(0, count));
             assert.deepEqual(openedSeats[0]?.owners, owners);
-            assert.equal(opened[0][0].rarity, deckCard?.rarity ?? 'green', '头像底框的品级取席位卡池那张卡');
+            assert.equal(opened[0][0].rarity, deckCard?.rarity ?? 1, '头像底框的品级取席位卡池那张卡');
             assert.equal(updates[updates.length - 1][1].damage, 25, '加载期间发生的伤害在打开后追平');
             assert.equal(updates[updates.length - 1][1].name, '豌豆游侠');
             const before = updates.length;

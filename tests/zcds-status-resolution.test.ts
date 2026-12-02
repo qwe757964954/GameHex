@@ -49,7 +49,7 @@ test('状态到期当拍仍结算最后一次周期伤害，随后移除状态�
     const { state, statusSystem, context, events, resolution } = setup([source, target]);
     statusSystem.register({
         id: 'burn', name: 'burn', durationSeconds: 1,
-        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 10, basis: 'targetMaxHp' },
+        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 10, basis: 1 },
     });
     statusSystem.apply('2', 'burn', { at: 0, sourceUnitId: '1' });
 
@@ -87,7 +87,7 @@ test('周期治疗只呈现实际回复量，状态过期后按生命比例恢�
     const { state, statusSystem, context, events, resolution } = setup([target]);
     statusSystem.register({
         id: 'blessing', name: 'blessing', durationSeconds: 1, statMods: { maxHpPct: 100 },
-        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'heal', amountPct: 10, basis: 'targetMaxHp' },
+        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'heal', amountPct: 10, basis: 1 },
     });
     statusSystem.apply('2', 'blessing', { at: 0 });
 
@@ -165,7 +165,7 @@ test('状态查询可复用输出缓冲，默认返回仍独立；空状态实�
     assert.equal(system.instancesOf('1'), system.instancesOf('2'));
     assert.equal(Object.isFrozen(system.instancesOf('1')), true);
     system.register({ id: 'burn', name: 'burn', durationSeconds: 2,
-        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 10, basis: 'targetMaxHp' } });
+        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 10, basis: 1 } });
     system.apply('1', 'burn', { at: 0 });
     const ids = ['stale'];
     assert.equal(system.unitIdsWithStatuses(ids), ids);

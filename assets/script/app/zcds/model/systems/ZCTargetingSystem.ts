@@ -6,6 +6,14 @@ import { ZCSkillTargetMode } from '../ZCSkillRuntime';
 import type { IZCModelServices } from './ZCModelServices';
 
 export interface ZCPoint { readonly x: number; readonly y: number }
+export interface ZCAuraShape {
+    x: number;
+    y: number;
+    radius: number;
+    rectHalfLength: number;
+    rectHalfHeight: number;
+    angleDegrees: number | undefined;
+}
 export interface ZCTargetSelection { readonly kind: ZCCombatTargetKind; readonly id: number }
 /** acquire 的复用出参；只在当次调用内有效，调用方不得跨拍保留。*/
 export interface ZCTargetSelectionSink { kind: ZCCombatTargetKind; id: number }
@@ -68,8 +76,14 @@ export class ZCTargetingSystem {
             || Math.max(0, params?.auraForward ?? 0) + Math.hypot(halfLength, halfHeight)) * scale;
     }
 
-    static auraShape(origin: ZCPoint, facing: number, params: Readonly<Record<string, number>>,
-        scale: number, target?: ZCPoint | null) {
+    static auraShape(
+        origin: ZCPoint,
+        facing: number,
+        params: Readonly<Record<string, number>>,
+        scale: number,
+        target?: ZCPoint | null,
+        out?: ZCAuraShape,
+    ): ZCAuraShape {
         const radius = Math.max(0, params.auraRadius ?? 0) * scale;
         const rectHalfHeight = Math.max(0, params.auraRectHalfHeight ?? 0) * scale;
         const rectHalfLength = rectHalfHeight > 0 ? Math.max(0, params.auraRectHalfLength ?? 0) * scale || radius : 0;
@@ -78,12 +92,17 @@ export class ZCTargetingSystem {
             ? Math.atan2(target.y - origin.y, target.x - origin.x) : facing;
         const forward = Math.max(0, params.auraForward ?? 0) * scale;
         const anchor = (params.auraAtTarget ?? 0) > 0 && target;
-        return {
-            x: anchor ? target.x : origin.x + Math.cos(facingTarget) * forward,
-            y: anchor ? target.y : origin.y + Math.sin(facingTarget) * forward,
-            radius, rectHalfLength, rectHalfHeight,
-            angleDegrees: faceTarget ? facingTarget * 180 / Math.PI : undefined,
-        };
+        const x = anchor ? target.x : origin.x + Math.cos(facingTarget) * forward;
+        const y = anchor ? target.y : origin.y + Math.sin(facingTarget) * forward;
+        const angleDegrees = faceTarget ? facingTarget * 180 / Math.PI : undefined;
+        if (!out) return { x, y, radius, rectHalfLength, rectHalfHeight, angleDegrees };
+        out.x = x;
+        out.y = y;
+        out.radius = radius;
+        out.rectHalfLength = rectHalfLength;
+        out.rectHalfHeight = rectHalfHeight;
+        out.angleDegrees = angleDegrees;
+        return out;
     }
 
     static isSkillEnemy(unit: ZCUnitState, candidate: ZCUnitState,

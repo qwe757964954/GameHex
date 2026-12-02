@@ -27,7 +27,7 @@ const unit: ZCUnitDefinition = {
     bodyRadius: 10, spawnSeconds: 7.5, flying: false, canAttackAir: true, hero: true,
     prefabPath: 'unit/test',
     prefabSize: 1,
-    attackProfile: { skillId: 30151, name: '弓兵普攻', mode: 'projectile' },
+    attackProfile: { skillId: 30151, name: '弓兵普攻', mode: 2 },
 };
 
 function actualCatalogs() {
@@ -102,7 +102,7 @@ test('技能参数进入显式行为注册表，计数技能不执行旧脚本',
     const loadout = compileZCGeneralStarLoadout({ generalId: 68001, star: 1 }, [unit], catalogs);
     const binding = catalogs.adapters.skillBindings[0];
     const runtime = new ZCSkillRuntimeRegistry().compile(binding, loadout.typedModifiers);
-    assert.equal(runtime.stateMode, 'counter');
+    assert.equal(runtime.stateMode, 2);
     assert.equal(runtime.parameters.projectileCount, 10);
 });
 
@@ -111,7 +111,7 @@ test('68006 升星护盾参数绑定到当前普攻行为', () => {
     const shieldUnit: ZCUnitDefinition = {
         ...unit,
         unitId: '68006',
-        attackProfile: { skillId: 30703, name: '波利奥普攻', mode: 'melee' },
+        attackProfile: { skillId: 30703, name: '波利奥普攻', mode: 1 },
     };
     const loadout = compileZCGeneralStarLoadout({ generalId: 68006, star: 1 }, [shieldUnit], catalogs);
     const binding = catalogs.adapters.skillBindings.find((item) => item.targetUnitId === '68006');
@@ -126,7 +126,7 @@ test('68013 一星技能伤害参数进入当前 PVP 强化攻击', () => {
     const summoner: ZCUnitDefinition = {
         ...unit,
         unitId: '68013',
-        attackProfile: { skillId: 30401, name: '驭兽师普攻', mode: 'projectile' },
+        attackProfile: { skillId: 30401, name: '驭兽师普攻', mode: 2 },
     };
     const loadout = compileZCGeneralStarLoadout({ generalId: 68013, star: 1 }, [summoner], catalogs);
     const binding = catalogs.adapters.skillBindings.find((item) => item.targetUnitId === '68013');
@@ -141,24 +141,24 @@ test('同一武将的多技能参数按技能绑定隔离，不会整包串值',
     const bindings = [
         {
             legacySkillId: 1, pvpSkillId: 101, targetUnitId: '68001',
-            behaviorKey: 'empowered_attack', trigger: 'every_n_attacks', stateMode: 'counter' as const,
+            behaviorKey: 'empowered_attack', trigger: 1, stateMode: 2 as const,
             parameterKey: '撞击伤害', parameterStatId: 'damageRate' as const, enabled: true,
         },
         {
             legacySkillId: 2, pvpSkillId: 102, targetUnitId: '68001',
-            behaviorKey: 'empowered_attack', trigger: 'every_n_attacks', stateMode: 'counter' as const,
+            behaviorKey: 'empowered_attack', trigger: 1, stateMode: 2 as const,
             parameterKey: '爆炸伤害', parameterStatId: 'damageRate' as const, enabled: true,
         },
     ];
     const modifiers = [
         {
-            sourceId: 1, sourceKind: 'generalStar' as const, targetUnitId: '68001', domain: 'skill' as const,
-            statId: 'damageRate' as const, operation: 'override' as const, value: 1.5, priority: 1,
+            sourceId: 1, sourceKind: 'generalStar' as const, targetUnitId: '68001', domain: 2 as const,
+            statId: 'damageRate' as const, operation: 4 as const, value: 1.5, priority: 1,
             legacyKey: '撞击伤害',
         },
         {
-            sourceId: 2, sourceKind: 'generalStar' as const, targetUnitId: '68001', domain: 'skill' as const,
-            statId: 'damageRate' as const, operation: 'override' as const, value: 2.5, priority: 1,
+            sourceId: 2, sourceKind: 'generalStar' as const, targetUnitId: '68001', domain: 2 as const,
+            statId: 'damageRate' as const, operation: 4 as const, value: 2.5, priority: 1,
             legacyKey: '爆炸伤害',
         },
     ];
@@ -216,9 +216,9 @@ test('原有单属性覆盖行继续兼容', () => {
             modifierId: 103,
             legacyKey: '攻击力',
             targetUnitId: '68001',
-            domain: 'unit',
+            domain: 1,
             statId: 'attack',
-            operation: 'add',
+            operation: 1,
             value: 7,
             sourceKind: 'equipment',
             enabled: 1,
@@ -239,9 +239,9 @@ test('修改器覆盖禁止混填单属性列和多属性 JSON', () => {
             modifierId: 102,
             legacyKey: '攻击力',
             targetUnitId: '68001',
-            domain: 'unit',
+            domain: 1,
             statId: 'attack',
-            operation: 'add',
+            operation: 1,
             value: 99,
             targetUnitIds: '["68001"]',
             valuesJson: '{"攻击力":8}',
@@ -288,8 +288,7 @@ test('pvpAttrMap 占位行跳过、文本字段单独收录、纯拷贝重复折
     //   ③ 同 legacyKey 的纯拷贝（2348 行只有 2132 个不同 key）—— 内容一致就覆盖。
     const rows = readRows('pvpAttrMap');
     const blank = rows.filter((row) => row.statId == null || row.statId === '');
-    const textOnly = rows.filter((row) => typeof row.sourceUnit === 'string'
-        && row.sourceUnit === 'text'
+    const textOnly = rows.filter((row) => Number(row.sourceUnit) === 8
         && typeof row.statId === 'string'
         && !['attack', 'maxHp', 'moveSpeed', 'attackRange', 'attackInterval', 'attackSpeed',
             'attackDuration', 'attackHitTime', 'projectileCount', 'damageRate', 'pierceCount',
@@ -329,12 +328,12 @@ test('pvpAttrMap 占位行跳过、文本字段单独收录、纯拷贝重复折
 test('文本覆盖值保留为字符串，单属性与多属性行都按目标单位展开', () => {
     const catalogs = parseZCModifierAdapterCatalogs({
         pvpAttrMap: [
-            { legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 },
-            { legacyKey: '普攻类型', domain: 'skill', statId: 'attackType', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 },
-            { legacyKey: '攻击力', domain: 'unit', statId: 'attack', operation: 'add', sourceUnit: 'flat', scale: 1, enabled: 1 },
+            { legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 },
+            { legacyKey: '普攻类型', domain: 2, statId: 'attackType', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 },
+            { legacyKey: '攻击力', domain: 1, statId: 'attack', operation: 1, sourceUnit: 1, scale: 1, enabled: 1 },
         ],
         pvpModifierOverride: [
-            { modifierId: 1, legacyKey: '子弹模型', targetUnitId: '68001', domain: 'skill', statId: 'model', operation: 'override', value: 'units/projectiles/ice_arrow/ice_arrow', enabled: 1 },
+            { modifierId: 1, legacyKey: '子弹模型', targetUnitId: '68001', domain: 2, statId: 'model', operation: 4, value: 'units/projectiles/ice_arrow/ice_arrow', enabled: 1 },
             { modifierId: 2, targetUnitIds: '["68001","68002"]', valuesJson: '{"普攻类型":"projectile","攻击力":8}', enabled: 1 },
         ],
     });
@@ -346,13 +345,13 @@ test('文本覆盖值保留为字符串，单属性与多属性行都按目标�
 });
 
 test('文本 schema 拒绝非法操作与非字符串覆盖值', () => {
-    const textMapping = { legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 };
+    const textMapping = { legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 };
     assert.throws(() => parseZCModifierAdapterCatalogs({
-        pvpAttrMap: [{ ...textMapping, operation: 'add' }],
+        pvpAttrMap: [{ ...textMapping, operation: 1 }],
     }), /pvpAttrMap\[0\]\.operation/);
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [textMapping],
-        pvpModifierOverride: [{ modifierId: 1, legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', value: 3, enabled: 1 }],
+        pvpModifierOverride: [{ modifierId: 1, legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, value: 3, enabled: 1 }],
     }), /pvpModifierOverride\[0\]\.value/);
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [textMapping],
@@ -360,13 +359,13 @@ test('文本 schema 拒绝非法操作与非字符串覆盖值', () => {
     }), /valuesJson\.子弹模型/);
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [textMapping],
-        pvpModifierOverride: [{ modifierId: 1, legacyKey: '子弹模型', domain: 'skill', statId: 'attackType', operation: 'override', value: 'projectile', enabled: 1 }],
+        pvpModifierOverride: [{ modifierId: 1, legacyKey: '子弹模型', domain: 2, statId: 'attackType', operation: 4, value: 'projectile', enabled: 1 }],
     }), /文本覆盖与属性映射不一致/);
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [textMapping],
         pvpModifierOverride: [
-            { modifierId: 1, legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', value: 'units/effects/ice/ice', enabled: 1 },
-            { modifierId: 1, legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', value: 'units/effects/fire/fire', enabled: 1 },
+            { modifierId: 1, legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, value: 'units/effects/ice/ice', enabled: 1 },
+            { modifierId: 1, legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, value: 'units/effects/fire/fire', enabled: 1 },
         ],
     }), /修改器覆盖重复/);
 });
@@ -375,7 +374,7 @@ test('文本多属性覆盖支持 model.override 选择器且不混入数值覆�
     const catalogs = parseZCModifierCatalogs([
         { id: 3, modify: [{ type: '修改属性', data: { 子弹模型: 'old_arrow' } }] },
     ], [], {
-        pvpAttrMap: [{ legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 }],
+        pvpAttrMap: [{ legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 }],
         pvpModifierOverride: [{ modifierId: 3, targetUnitIds: '["68001"]', valuesJson: '{"model.override":"units/projectiles/frost_arrow/frost_arrow"}', enabled: 1 }],
     });
     assert.equal(catalogs.adapters.textOverrides.get('3:子弹模型:68001:')?.value, 'units/projectiles/frost_arrow/frost_arrow');
@@ -383,14 +382,14 @@ test('文本多属性覆盖支持 model.override 选择器且不混入数值覆�
 });
 
 test('文本覆盖拒绝旧数字编码和旧资源名', () => {
-    const mapping = { legacyKey: '普攻类型', domain: 'skill', statId: 'attackType', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 };
+    const mapping = { legacyKey: '普攻类型', domain: 2, statId: 'attackType', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 };
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [mapping],
-        pvpModifierOverride: [{ modifierId: 1, legacyKey: '普攻类型', domain: 'skill', statId: 'attackType', operation: 'override', value: '0', enabled: 1 }],
+        pvpModifierOverride: [{ modifierId: 1, legacyKey: '普攻类型', domain: 2, statId: 'attackType', operation: 4, value: '0', enabled: 1 }],
     }), /pvpModifierOverride\[0\]\.value/);
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [{ ...mapping, legacyKey: '子弹模型', statId: 'model' }],
-        pvpModifierOverride: [{ modifierId: 1, legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', value: '旧资源名', enabled: 1 }],
+        pvpModifierOverride: [{ modifierId: 1, legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, value: '旧资源名', enabled: 1 }],
     }), /pvpModifierOverride\[0\]\.value/);
 });
 
@@ -400,46 +399,46 @@ test('文本覆盖按技能绑定修改本局攻击模式和特效路径', () =>
         { id: 31, modify: [{ type: '替换属性', data: { 普攻类型: '0', 子弹模型: '旧模型', 强化类型: '0' } }] },
     ], [], {
         pvpAttrMap: [
-            { legacyKey: '普攻类型', domain: 'skill', statId: 'attackType', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 },
-            { legacyKey: '子弹模型', domain: 'skill', statId: 'model', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 },
-            { legacyKey: '强化类型', domain: 'skill', statId: 'type', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 },
+            { legacyKey: '普攻类型', domain: 2, statId: 'attackType', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 },
+            { legacyKey: '子弹模型', domain: 2, statId: 'model', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 },
+            { legacyKey: '强化类型', domain: 2, statId: 'type', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 },
         ],
         pvpModifierOverride: [
             { modifierId: 31, targetUnitIds: '["68001"]', valuesJson: JSON.stringify({ 'attackType.override': 'melee', 'model.override': path, 'type.override': 'area' }), enabled: 1 },
         ],
         pvpSkillBinding: [
-            { legacySkillId: 1, pvpSkillId: 30151, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 'every_n_attacks', stateMode: 'counter', parameterKey: '普攻类型', enabled: 1 },
-            { legacySkillId: 1, pvpSkillId: 30151, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 'every_n_attacks', stateMode: 'counter', parameterKey: '子弹模型', enabled: 1 },
-            { legacySkillId: 2, pvpSkillId: 30152, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 'every_n_attacks', stateMode: 'counter', parameterKey: '强化类型', enabled: 1 },
+            { legacySkillId: 1, pvpSkillId: 30151, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 1, stateMode: 2, parameterKey: '普攻类型', enabled: 1 },
+            { legacySkillId: 1, pvpSkillId: 30151, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 1, stateMode: 2, parameterKey: '子弹模型', enabled: 1 },
+            { legacySkillId: 2, pvpSkillId: 30152, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 1, stateMode: 2, parameterKey: '强化类型', enabled: 1 },
         ],
     });
-    const base = { ...unit, empoweredProfile: { ...unit.attackProfile, skillId: 30152, mode: 'projectile' as const } };
+    const base = { ...unit, empoweredProfile: { ...unit.attackProfile, skillId: 30152, mode: 2 as const } };
     const loadouts = compileZCCombatBuild({ unitId: '68001', equipmentModifierIds: [31] }, [base], catalogs);
     const effective = resolveZCUnitDefinition(base, loadouts);
-    assert.equal(effective.attackProfile.mode, 'melee');
+    assert.equal(effective.attackProfile.mode, 1);
     assert.equal(effective.attackProfile.effectPrefabPath, path);
-    assert.equal(effective.empoweredProfile?.mode, 'area');
-    assert.equal(base.attackProfile.mode, 'projectile');
+    assert.equal(effective.empoweredProfile?.mode, 3);
+    assert.equal(base.attackProfile.mode, 2);
 });
 
 test('技能升级档引用旧修改器时也保留文本覆盖', () => {
     const catalogs = parseZCModifierCatalogs([
         { id: 32, modify: [{ type: '替换属性', data: { 普攻类型: '0' } }] },
     ], [], {
-        pvpAttrMap: [{ legacyKey: '普攻类型', domain: 'skill', statId: 'attackType', operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1 }],
-        pvpModifierOverride: [{ modifierId: 32, legacyKey: '普攻类型', domain: 'skill', statId: 'attackType', operation: 'override', value: 'melee', enabled: 1 }],
-        pvpSkillBinding: [{ legacySkillId: 1, pvpSkillId: 30151, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 'every_n_attacks', stateMode: 'counter', parameterKey: '普攻类型', enabled: 1 }],
-        pvpSkillPlan: [{ enabled: 1, modifierId: 32, unitId: '68001', skillChainId: 1, skillLevel: 1, unlockHeroLevel: 1, progressionMode: 'replace', pvpSkillId: 30151 }],
+        pvpAttrMap: [{ legacyKey: '普攻类型', domain: 2, statId: 'attackType', operation: 4, sourceUnit: 8, scale: 1, enabled: 1 }],
+        pvpModifierOverride: [{ modifierId: 32, legacyKey: '普攻类型', domain: 2, statId: 'attackType', operation: 4, value: 'melee', enabled: 1 }],
+        pvpSkillBinding: [{ legacySkillId: 1, pvpSkillId: 30151, targetUnitId: '68001', behaviorKey: 'empowered_attack', trigger: 1, stateMode: 2, parameterKey: '普攻类型', enabled: 1 }],
+        pvpSkillPlan: [{ enabled: 1, modifierId: 32, unitId: '68001', skillChainId: 1, skillLevel: 1, unlockHeroLevel: 1, progressionMode: 1, pvpSkillId: 30151 }],
     });
     const loadouts = compileZCCombatBuild({ unitId: '68001', heroLevel: 1 }, [unit], catalogs);
-    assert.equal(resolveZCUnitDefinition(unit, loadouts).attackProfile.mode, 'melee');
+    assert.equal(resolveZCUnitDefinition(unit, loadouts).attackProfile.mode, 1);
 });
 
 test('未知文本 statId 报配置错误，不能被历史文本字段的容错规则吞掉', () => {
     assert.throws(() => parseZCModifierAdapterCatalogs({
         pvpAttrMap: [{
-            legacyKey: '未来文本属性', domain: 'skill', statId: 'futureTextStat',
-            operation: 'override', sourceUnit: 'text', scale: 1, enabled: 1,
+            legacyKey: '未来文本属性', domain: 2, statId: 'futureTextStat',
+            operation: 4, sourceUnit: 8, scale: 1, enabled: 1,
         }],
     }), /pvpAttrMap\[0\]\.statId 非法：futureTextStat/);
 });

@@ -144,7 +144,7 @@ test('两个 statId 能从修改器折进 statPatch（登记链路完整）', ()
     } as unknown as ZCUnitDefinition;
     const typed = (['hpRegenPct', 'bulletSizeScale'] as const).map((statId, index) => ({
         sourceId: 94006011 + index, sourceKind: 'skill' as never, targetUnitId: '68006',
-        domain: 'unit' as never, statId, operation: 'add' as never,
+        domain: 1 as never, statId, operation: 1 as never,
         value: [1.5, 1.6][index], priority: 1,
     }));
     const patch = applyZCTypedUnitModifiers(definition, typed).statPatch;

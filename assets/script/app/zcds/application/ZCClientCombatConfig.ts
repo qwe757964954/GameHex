@@ -480,18 +480,11 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
                 const raw = attrs[key];
                 return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : undefined;
             };
-            // shortcut: translate the shipped legacy payloads by their wall modifier IDs until v0.3 is published.
-            const isLegacyHpSkill = id >= 36761101 && id <= 36761111 && value('拒马继承城池血量百分比') !== undefined;
-            const legacySkinHpPct = id >= 36760001 && id <= 36760005 ? (value('城墙基础血量增加') ?? 0) / 500 : 0;
-            hpPct += value('城墙生命值提升百分比')
-                ?? (isLegacyHpSkill ? Math.round(5 + 9.5 * (id - 36761101)) : legacySkinHpPct);
-            damageReductionPct += value('城墙受到伤害降低')
-                ?? (id >= 36761201 && id <= 36761211 ? value('拒马受到伤害降低') ?? 0 : 0);
-            const explosion = value('死亡爆炸伤害百分比') ?? 0;
-            if (id >= 36761301 && id <= 36761311) burstPct += explosion >= 200 ? explosion / 10 : explosion;
-            const isLegacyReflect = id >= 36761401 && id <= 36761411 && value('拒马反伤概率') !== undefined;
-            reflectChancePct += value('城墙反伤概率') ?? (isLegacyReflect ? Math.round(5 + 3.5 * (id - 36761401)) : 0);
-            reflectDamagePct += value('城墙反弹伤害百分比') ?? (isLegacyReflect ? value('拒马反弹伤害百分比') ?? 0 : 0);
+            hpPct += value('城墙生命值提升百分比') ?? 0;
+            damageReductionPct += value('城墙受到伤害降低') ?? 0;
+            if (runtime.wallSkillModifierIds?.has(id)) burstPct += value('死亡爆炸伤害百分比') ?? 0;
+            reflectChancePct += value('城墙反伤概率') ?? 0;
+            reflectDamagePct += value('城墙反弹伤害百分比') ?? 0;
         }
     }
     if (!(hpPct || damageReductionPct || burstPct || reflectChancePct)) return undefined;
@@ -515,7 +508,7 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
         burstDamage = Math.round(lineupAttackTotal(inputs, parseGrowthRows((tables?.pvpUnitGrowth ?? []) as unknown as readonly IRefpvpUnitGrowth[])) * burstPct / 100);
     }
     const radius = runtime.legacySkillEffects?.attributes['死亡爆炸范围'];
-    // 旧表的 100 早于占城格距口径，缺省仍按一格结算。
+    // skillAttr 的爆炸范围每 130 单位对应一格。
     const burstRadius = typeof radius === 'number' ? Math.max(1, Math.floor(radius / 130)) : 1;
     return { hpPct, damageReductionPct: Math.min(100, damageReductionPct), burstDamage, burstRadius,
         reflectChancePct: Math.min(100, reflectChancePct), reflectDamagePct };

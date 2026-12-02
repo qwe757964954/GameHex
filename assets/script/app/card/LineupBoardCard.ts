@@ -1,4 +1,4 @@
-import { _decorator, Component, EventTouch, Label, Node, Sprite, SpriteFrame, Vec2 } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import type { ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 
@@ -15,7 +15,7 @@ export interface ZCBoardCardFrames {
 }
 
 /**
- * 卡池单卡的点击宿主（由 `LineupBoardPage` 实现）。
+ * 布阵面板里卡面被点到的宿主（由 `LineupBoardPage` 实现，目前站台在用）。
  *
  * 卡看得见的是自己，决定「上阵 / 下阵」的是页面 —— 这里只上报点击，不碰草稿。
  */
@@ -37,8 +37,9 @@ export interface IBoardCardHost {
  * 别把 `cardUiArt.face` 拿来这里用。
  *
  * ── 交互 ─────────────────────────────────────────────────────────────
- * 只保留短按点击：按下后位移超过 `pressSlop` 判定为滑动列表，不触发；
- * 否则松手上报 `onCardTap`，由页面决定上阵 / 下阵。
+ * 卡片自己**不收触摸**：卡池挂在 `VirtualScrollView` 上，条的按下-抬起位移判定
+ * 由 `VScrollViewItem` 做（滑动列表不误触发），页面的 `onItemClickFn` 按下标取卡
+ * 上报 —— 与 `CardLineupPage` 的卡库同一套。
  */
 @ccclass('LineupBoardCard')
 export class LineupBoardCard extends Component {
@@ -63,30 +64,6 @@ export class LineupBoardCard extends Component {
     @property({ tooltip: '等级占位值：养成表落地前统一用这个数' })
     fallbackLevel = 1;
 
-    @property({ tooltip: '按下后位移超过多少像素就当成滑动列表，不再触发点击' })
-    pressSlop = 16;
-
-    /** 点击宿主，由 `LineupBoardPage` 在灌数据时注入（不是 @property，不落 prefab）。 */
-    tapHost: IBoardCardHost | null = null;
-
-    private currentCard: ZCDeckCard | null = null;
-    private readonly pressStart = new Vec2();
-    /** 已按下、等待松开判定是否为点按。 */
-    private pressing = false;
-
-    protected onEnable(): void {
-        this.node.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
-        this.node.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-        this.node.on(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
-    }
-
-    protected onDisable(): void {
-        this.node.off(Node.EventType.TOUCH_START, this.onTouchStart, this);
-        this.node.off(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-        this.node.off(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
-        this.pressing = false;
-    }
-
     /**
      * 填入一张卡池卡。
      *
@@ -103,36 +80,11 @@ export class LineupBoardCard extends Component {
         this.hero.spriteFrame = frames.hero;
         this.levelLabel.string = `${Math.max(1, Math.round(level ?? this.fallbackLevel))}${CARD_LINEUP_TEXTS.levelSuffix}`;
         this.setOnField(onField);
-        this.currentCard = card;
     }
 
     /** 只切「已上阵」态（面板做一键下阵时用它整列刷新）。 */
     setOnField(onField: boolean): void {
         this.dim.active = onField;
         this.check.active = onField;
-    }
-
-    // 手势
-
-    private onTouchStart(event: EventTouch): void {
-        if (!this.tapHost || !this.currentCard) return;
-        event.getUILocation(this.pressStart);
-        this.pressing = true;
-    }
-
-    private onTouchEnd(event: EventTouch): void {
-        if (!this.pressing) return;
-        this.pressing = false;
-        if (!this.currentCard || !this.tapHost) return;
-        // 位移太大算滑动列表，不触发点击
-        const loc = event.getUILocation();
-        const dx = loc.x - this.pressStart.x;
-        const dy = loc.y - this.pressStart.y;
-        if (dx * dx + dy * dy > this.pressSlop * this.pressSlop) return;
-        this.tapHost.onCardTap(this.currentCard);
-    }
-
-    private onTouchCancel(): void {
-        this.pressing = false;
     }
 }

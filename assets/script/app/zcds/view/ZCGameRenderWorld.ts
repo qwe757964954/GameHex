@@ -5,7 +5,7 @@ import { zcMonsterPosition } from '../model/systems/ZCNeutralFeatureSystem';
 import type { IZCDeferredBattleArt } from '../application/ZCGamePreparedResources';
 import { Color, EffectAsset, Graphics, instantiate, Material, Node, Prefab, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
 import { buildHexGridLayout } from '../../../core/hex/HexGridLayout';
-import { findCatalogCard, resolveUnitDefinition, ZCUnitId } from '../model/ZCCombatCatalog';
+import { findCatalogCard, resolveUnitDefinition, ZCCombatEventType, ZCUnitId } from '../model/ZCCombatCatalog';
 import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
 import {
     neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceVisual,
@@ -1486,10 +1486,10 @@ export class ZCGameRenderWorld {
      *
      * 取不到视图（换图 / 换局）就当没发生 —— 抖动是纯表现，不值得为它兜错。
     */
-    private triggerBuildingShake(hexId: number, now: number): void {
+    private triggerBuildingShake(hexId: number, now: number, stretch?: number): void {
         const view = this.hexViewOf(hexId);
         if (!view) return;
-        view.playBuildingShake(now);
+        view.playBuildingShake(now, stretch);
         this.buildingShakeHexes.add(hexId);
     }
 
@@ -1508,7 +1508,7 @@ export class ZCGameRenderWorld {
         const shakes = events.buildingShakes;
         if (!shakes.length && !this.buildingShakeHexes.size) return;
         const now = this.visualTime(frame);
-        for (const event of shakes) this.triggerBuildingShake(event.hexId, now);
+        for (const event of shakes) this.triggerBuildingShake(event.hexId, now, event.stretch);
         for (const hexId of this.buildingShakeHexes) {
             const view = this.hexViewOf(hexId);
             // 视图没了（换图 / 换局）或抖动播完 ⇒ 出队。
@@ -2887,7 +2887,7 @@ export class ZCGameRenderWorld {
                         + ` sibling=${node.getSiblingIndex()} active=${node.active}`);
                 }
             }
-            const projectile = event.type === 'projectile' && 'velocityX' in event ? event as Readonly<ZCProjectileState> : undefined;
+            const projectile = event.type === ZCCombatEventType.Projectile && 'velocityX' in event ? event as Readonly<ZCProjectileState> : undefined;
             const alpha = frame.interpolationAlpha;
             const view = this.effectViews.get(entityId);
             if (view && !view.hasVisual && event.effectPrefabPath) {

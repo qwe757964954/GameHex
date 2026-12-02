@@ -4515,7 +4515,10 @@ message CmdBattleUnitInfo {
    optional uint32 wallLevel = 11;//城墙等级   
    //皮肤id
    optional uint32 skinId = 12;//皮肤id   
+   //防御塔集合
    repeated CmdDefenceTowerInfo towerInfos = 13;//防御塔集合
+   optional uint32 wallId = 14;//城墙id
+   optional uint32 wallSkinId = 15;//城墙皮肤id   
 }
 
 // 防御塔的对象
@@ -4640,7 +4643,7 @@ message CmdBattleResultBroMsg {
 message ChapterInfo {
    required uint32 idleTime = 1;//上次挂机时间戳(秒)
    repeated uint32 chapters = 2;//章节集合
-   required uint32 selectChapter = 3;//选择的章节数
+   optional uint32 selectChapter = 3;//选择的章节数（旧服未下发时按 0：客户端回落可切首章）
 }
 
 // 占城 章节怪物宝箱信息
@@ -5103,6 +5106,77 @@ message CmdTowerDefenceInfoListRspMsg {
   repeated CmdTowerDefence infos = 1; // 塔列表集合
 }
 
+// ==================== PVP 城墙 ====================
+
+// pvp城墙信息
+message CmdPvpWall {
+   required uint32 level      = 1;//城墙等级
+   required uint32 selectType = 2;//当前选中生效的城墙皮肤ID
+}
+
+// pvp城墙技能
+message CmdPvpWallSkill {
+   required uint32 id    = 1;//技能ID
+   required uint32 level = 2;//技能等级
+}
+
+// pvp城墙皮肤星级
+message CmdPvpWallSkinStar {
+   required uint32 type = 1;//皮肤ID
+   required uint32 star = 2;//星级
+}
+
+// 请求pvp城墙信息列表
+message CmdPvpWallInfoListReqMsg {
+}
+
+// 响应pvp城墙信息列表
+message CmdPvpWallInfoListRspMsg {
+   required CmdPvpWall wall              = 1;//城墙信息
+   repeated CmdPvpWallSkill skills       = 2;//技能列表
+   repeated CmdPvpWallSkinStar skinStars = 3;//皮肤星级列表
+}
+
+// 请求pvp城墙升级
+message CmdPvpWallUpLevelReqMsg {
+}
+
+// 响应pvp城墙升级
+message CmdPvpWallUpLevelRspMsg {
+   required CmdPvpWall wall = 1;//城墙信息
+}
+
+// 请求pvp城墙技能升级
+message CmdPvpWallUpSkillLevelReqMsg {
+   required uint32 id = 1;//技能ID
+}
+
+// 响应pvp城墙技能升级
+message CmdPvpWallUpSkillLevelRspMsg {
+   required CmdPvpWallSkill skill = 1;//技能信息
+}
+
+// 请求pvp城墙皮肤升星
+message CmdPvpWallSkinUpStarReqMsg {
+   required uint32 wallType = 1;//皮肤ID
+}
+
+// 响应pvp城墙皮肤升星
+message CmdPvpWallSkinUpStarRspMsg {
+   required CmdPvpWallSkinStar skinStar = 1;//皮肤星级信息
+}
+
+// 请求pvp城墙选择外形
+message CmdPvpWallSelectReqMsg {
+   required uint32 type = 1;//皮肤ID
+}
+
+// 响应pvp城墙选择外形
+message CmdPvpWallSelectRspMsg {
+   required CmdPvpWall wall = 1;//城墙信息
+}
+
+
 // 游戏接口ID类型枚举
 enum MessageId {
 	CmdTakeDayChallengeActRewardRspMsg = 1731012380; //领取每日挑战活动奖励
@@ -5278,7 +5352,12 @@ enum MessageId {
     CmdPvpHeroUpSkillRspMsg = 473853329; //请求pvp英雄技能升级
     CmdPvpArtifactInfoListRspMsg = 214080977; //请求pvp神器列表
     CmdPvpArtifactUpLevelRspMsg = 1929634442; //请求升级pvp神器
-    CmdPvpArtifactSelectRspMsg = 1344720097; //请求选中pvp神器	
+    CmdPvpArtifactSelectRspMsg = 1344720097; //请求选中pvp神器
+    CmdPvpWallInfoListRspMsg = 1162231753; //请求pvp城墙信息列表
+    CmdPvpWallUpLevelRspMsg = 990388626; //请求pvp城墙升级
+    CmdPvpWallUpSkillLevelRspMsg = 1691080821; //请求pvp城墙技能升级
+    CmdPvpWallSkinUpStarRspMsg = 427088953; //请求pvp城墙皮肤升星
+    CmdPvpWallSelectRspMsg = 1452969177; //请求pvp城墙选择外形	
     CmdPvpInfoRspMsg = 45368353; //请求pvp玩法信息
     CmdPvpGradeRewardRspMsg = 1849483705; //请求领取pvp段位奖励
     CmdStartBattleRspMsg = 1785200541; //请求开始战斗

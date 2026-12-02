@@ -152,6 +152,10 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         this.saveButton.node.on(Button.EventType.CLICK, this.onSave, this);
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
 
+        //  卡池条的点击交给列表：`VScrollViewItem` 已做按下-抬起位移判定，
+        //  滑动列表不会误触发，卡片自己不用再收一份 TOUCH_*。
+        this.poolList.onItemClickFn = this.onPoolItemClick;
+
         const presets = LineupBoardPage.gridOrder(
             this.presetBar.children.map((node) => ({ node })),
         );
@@ -280,14 +284,20 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     }
 
     /**
+     * 卡池条目短按：滑动已被列表挡掉，这里按池内下标取当前卡。
+     */
+    private readonly onPoolItemClick = (_node: Node, index: number): void => {
+        const card = this.poolCards[index];
+        if (card) this.onCardTap(card);
+    };
+
+    /**
      * 把第 `index` 张卡灌进一个行节点（新建或回收来的）。必须同步。
      */
     private readonly applyPoolItem = (node: Node, index: number): void => {
         const card = this.poolCards[index];
         const view = node.getComponent(LineupBoardCard);
         if (!view || !card) return;
-        // 行节点会被回收复用，宿主每轮都要重新指一次（视图实例可能换了卡）。
-        view.tapHost = this;
         const frames = this.poolArt.get(card.id);
         if (frames) {
             view.render(card, frames, this.deployedIds.has(card.id), this.levelOf(card, this.fallbackPoolLevel));

@@ -131,7 +131,7 @@ function upgradeFixture(upgraded = false, initialLevel = 0) {
         upgradeHero: async (_id: number, caller: object) => { calls++; assert.equal(caller, controller); return pending.promise; },
         applyHeroLevel: (id: number, level: number) => applied.push({ id, level }) };
     const dataCard = upgraded
-        ? { ...card('1'), unitPrefabPath: 'skel/豌豆射手/豌豆射手', rarity: 'green' } as ZCDeckCard
+        ? { ...card('1'), unitPrefabPath: 'skel/豌豆射手/豌豆射手', rarity: 1 } as ZCDeckCard
         : card('1');
     const controller = new CardUpgradeController(createControllerContext({
         callbackOwners: {
@@ -452,7 +452,7 @@ test('切页签：阵容不满编或品级不全时只做本地切换，不发�
         // 满编差一张：加一张才满，但这里只在 7 张的基础上再删一张，始终保持不满编
         { deck: fullDeck(7), edits: ['1'] },
         // 满编但清一色 gold：删一张再加回来，仍是 8 张、仍然只有一个品级
-        { deck: fullDeck(8).map((entry) => ({ ...entry, rarity: 'gold' as const })), edits: ['1', '1'] },
+        { deck: fullDeck(8).map((entry) => ({ ...entry, rarity: 4 as const })), edits: ['1', '1'] },
     ];
     for (const entry of cases) {
         const h = boardFixture(); try {

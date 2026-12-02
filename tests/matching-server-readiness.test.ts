@@ -100,7 +100,7 @@ test('信息条仍存活时正常应用异步图标', async () => {
 
 test('信息条把八张卡牌交给虚拟列表，滚到末尾时同一个条目可重绘', async () => {
     const h = playerFixture();
-    const cards = Array.from({ length: 8 }, (_, index) => ({ rarity: 'blue', headRoot: 'heads', headIcon: `hero-${index}` }));
+    const cards = Array.from({ length: 8 }, (_, index) => ({ rarity: 2, headRoot: 'heads', headIcon: `hero-${index}` }));
     await h.item.refresh({ name: '我方', trophy: 0, power: 0, avatarIcon: 'avatar', cards });
     assert.equal(h.writes, 1);
     assert.equal(h.cardList.count, 8);
@@ -128,7 +128,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     slot.levelLabel = { node: { active: false }, string: '' };
 
     await Promise.all([
-        slot.render({ id: 'current', rarity: 'blue', headRoot: 'heads', headIcon: 'current', roleIcon: 'role', level: 3 }, h.icons.load),
+        slot.render({ id: 'current', rarity: 2, headRoot: 'heads', headIcon: 'current', roleIcon: 'role', level: 3 }, h.icons.load),
         h.item.refresh({ name: '我方', trophy: 0, power: 0, avatarRoot: 'heads', avatarIcon: 'current', cards: [] }),
     ]);
     assert.equal(h.paths.filter(path => path === 'heads/current/spriteFrame').length, 1);
@@ -136,7 +136,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     assert.equal(slot.frame.spriteFrame.assetPath, 'matching/frame/spriteFrame');
     assert.equal(slot.badge.spriteFrame.assetPath, 'icons/role/spriteFrame');
     assert.equal(slot.badge.node.active, true);
-    const last = slot.render({ id: 'last', rarity: 'blue', headRoot: 'heads', headIcon: 'last', roleIcon: '', level: 0 }, h.icons.load);
+    const last = slot.render({ id: 'last', rarity: 2, headRoot: 'heads', headIcon: 'last', roleIcon: '', level: 0 }, h.icons.load);
     assert.equal(slot.hero.spriteFrame, null);
     assert.equal(slot.frame.spriteFrame, null);
     assert.equal(slot.badge.spriteFrame, null);
@@ -180,7 +180,7 @@ test('虚拟列表复用卡牌格后，旧图标晚到不能覆盖新卡牌', as
     slot.frame = { spriteFrame: null };
     slot.badge = { spriteFrame: null, node: { active: false } };
     slot.levelLabel = { node: { active: false }, string: '' };
-    const card = { id: 'old', rarity: 'blue', headRoot: 'heads', headIcon: 'old', roleIcon: '', level: 5 };
+    const card = { id: 'old', rarity: 2, headRoot: 'heads', headIcon: 'old', roleIcon: '', level: 5 };
     const old = slot.render(card, h.icons.load);
     await h.started;
     await slot.render({ ...card, id: 'next', headIcon: 'next', level: 6 }, h.icons.load);
@@ -200,12 +200,12 @@ test('卡牌右下角等级只认服务端：有值拼「N级」，0 整块隐�
     slot.badge = { spriteFrame: null, node: { active: false } };
     slot.levelLabel = { node: { active: false }, string: '' };
 
-    await slot.render({ id: 'a', rarity: 'blue', headRoot: 'heads', headIcon: 'a', roleIcon: '', level: 12 }, h.icons.load);
+    await slot.render({ id: 'a', rarity: 2, headRoot: 'heads', headIcon: 'a', roleIcon: '', level: 12 }, h.icons.load);
     assert.equal(slot.levelLabel.string, '12级');
     assert.equal(slot.levelLabel.node.active, true);
 
     // 0 = 服务端还没回包（搜索阶段的我方条目）：不显示、不留空角标、不拿本地等级兜底。
-    await slot.render({ id: 'b', rarity: 'blue', headRoot: 'heads', headIcon: 'b', roleIcon: '', level: 0 }, h.icons.load);
+    await slot.render({ id: 'b', rarity: 2, headRoot: 'heads', headIcon: 'b', roleIcon: '', level: 0 }, h.icons.load);
     assert.equal(slot.levelLabel.string, '');
     assert.equal(slot.levelLabel.node.active, false);
     h.scope.dispose();

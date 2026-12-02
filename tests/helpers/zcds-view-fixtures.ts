@@ -269,6 +269,10 @@ export function loadViews() {
             resolveUnitDefinition: () => ({}),
             luckTextOfTier: () => '',
             rarityNameOfTier: (tier: number) => `tier-${tier}`,
+            ZCAttackTrait: { Archer: 1, Warrior: 2, Mage: 3, Tank: 4 },
+            ZCCardRarity: { Gold: 4, Purple: 3, Blue: 2, Green: 1 },
+            ZC_ATTACK_TRAIT_NAMES: { 1: '射手', 2: '战士', 3: '法师', 4: '坦克' },
+            ZCCombatEventType: { Melee: 1, Projectile: 2, Area: 3 },
             // `ZCGameRenderWorld.resolveBuildingFrame` 会问卡表的 buildIcon；桩里给空串
             // ⇒ 回退到「兵营 / 主城」的通用图分支，不抛错。
             getCardBuildIcon: () => '',

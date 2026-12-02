@@ -13,6 +13,8 @@ import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRu
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import { zcCombatEffectNodeScaleOf } from '../assets/script/app/zcds/view/ZCCombatEffectScale';
+import { ZCCombatEventType, ZCSkillTrigger } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { assetPath } from './helpers/asset-paths';
 import { withoutLineupCrit } from './helpers/lineup-crit';
@@ -74,14 +76,14 @@ test('大威天芦：普攻换成自己的 30858，强化那一击是 30859「�
 
     const normal = skills.get(30858);
     assert.ok(normal, '30858 必须存在');
-    assert.equal(normal!.mode, 'melee', '大威天芦本体是近战，普攻不出弹');
-    assert.equal(normal!.trigger, 'every_n_attacks');
+    assert.equal(normal!.mode, ZCCombatEventType.Melee, '大威天芦本体是近战，普攻不出弹');
+    assert.equal(normal!.trigger, ZCSkillTrigger.everyNAttacks);
     assert.equal(Number(normal!.empoweredEvery), 8, '设计案「主动-累计普攻 8」');
     assert.equal(Number(normal!.empoweredSkillId), 30859);
 
     const fist = skills.get(30859);
     assert.ok(fist, '30859 必须存在');
-    assert.equal(fist!.mode, 'projectile', '天降神拳是「子弹类的攻击」');
+    assert.equal(fist!.mode, ZCCombatEventType.Projectile, '天降神拳是「子弹类的攻击」');
     assert.equal(Number(fist!.projectileSpeed), 100, '设计案「移动速度 100px」');
     assert.equal(fist!.effectPrefabPath,
         'units/projectiles/大拳飞冲子弹类特效/大拳飞冲子弹类特效', '表现描述「大拳飞冲」');
@@ -470,7 +472,7 @@ test('成长表补齐：68025 的 1~50 级按 cardLevelUp 反推，且真的进�
         const growth = loadouts.find((item) => item.sourceKey === `growth:68025:${level}`);
         assert.ok(growth, `${level} 级必须编出成长 loadout（实际：${loadouts.map((item) => item.sourceKey).join(' , ')}）`);
         //  2026-11-10 起攻击走 `add`（绝对值）而不是 `addRate`（比例）。
-        const flat = growth!.typedModifiers.find((item) => item.statId === 'attack' && item.operation === 'add');
+        const flat = growth!.typedModifiers.find((item) => item.statId === 'attack' && item.operation === ZCStatOperation.Add);
         assert.ok(flat, '攻击成长必须以 add 落进 unit 域');
         assert.equal(flat!.value, levelUp(level) - base, `${level} 级攻击 +${levelUp(level) - base}`);
         assert.ok(loadouts.some((item) => item.sourceKey.startsWith('skillPlan:')), '技能计划不该被成长挤掉');

@@ -48,7 +48,7 @@ const unit: ZCUnitDefinition = {
     attackRange: 300, attackInterval: 1, attackDuration: .6, attackHitTime: .3,
     bodyRadius: 10, spawnSeconds: 1, flying: false, canAttackAir: true, hero: true,
     prefabPath: 'unit/test',
-    attackProfile: { skillId: 30151, name: '普攻', mode: 'projectile' },
+    attackProfile: { skillId: 30151, name: '普攻', mode: 2 },
 };
 
 test('generalStar 编译为指定武将的通用数值与后续技能效果', () => {

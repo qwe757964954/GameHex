@@ -12,7 +12,7 @@ import type { ZCCombatTarget, ZCSnapshot, ZCUnitState } from '../assets/script/a
 import type { ZCSkillRuntimeDefinition } from '../assets/script/app/zcds/model/ZCSkillRuntime';
 import { ZCSkillRuntimeRegistry } from '../assets/script/app/zcds/model/ZCSkillRuntime';
 import type { ZCUnitStatPatch } from '../assets/script/app/zcds/model/ZCModifierRuntime';
-import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZCControlKind, ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import {
     ZCAttackResolutionSystem, type IZCAttackResolutionContext } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
@@ -68,18 +68,18 @@ function skillRow(id: number): Record<string, unknown> {
 test('僵尸八卡：普攻行各归各家，遗留的武将技线全部摘掉', () => {
     prepare();
     const expect: Record<string, { row: number; mode: string; trigger: string; skill: number; secondary?: number }> = {
-        '68028': { row: 30705, mode: 'melee', trigger: 'every_n_attacks', skill: 30846 },
-        '68029': { row: 30704, mode: 'melee', trigger: 'every_n_attacks', skill: 30847 },
-        '68030': { row: 30702, mode: 'projectile', trigger: 'every_seconds', skill: 30848 },
-        '68031': { row: 30706, mode: 'melee', trigger: 'every_seconds', skill: 30849 },
-        '68032': { row: 30708, mode: 'projectile', trigger: 'every_seconds', skill: 30851, secondary: 30850 },
-        '68033': { row: 30713, mode: 'melee', trigger: 'every_seconds', skill: 30853, secondary: 30852 },
+        '68028': { row: 30705, mode: 1, trigger: 1, skill: 30846 },
+        '68029': { row: 30704, mode: 1, trigger: 1, skill: 30847 },
+        '68030': { row: 30702, mode: 2, trigger: 2, skill: 30848 },
+        '68031': { row: 30706, mode: 1, trigger: 2, skill: 30849 },
+        '68032': { row: 30708, mode: 2, trigger: 2, skill: 30851, secondary: 30850 },
+        '68033': { row: 30713, mode: 1, trigger: 2, skill: 30853, secondary: 30852 },
         //  2026-11-06：魔术师按新版设计案改链 —— 强化槽给「鹿神守护」（累计 8 次普攻，
         //  所以 trigger 从 every_seconds 改成 every_n_attacks），原副轨「空间置换」下线
         //  （设计案里的第四条技能换成了「移形换影」，走的是独立的 `blink_strike` 车道，
         //  不占副槽），因此 secondary 变成 null。
-        '68034': { row: 30710, mode: 'projectile', trigger: 'every_n_attacks', skill: 30854 },
-        '68035': { row: 30709, mode: 'projectile', trigger: 'every_seconds', skill: 30857, secondary: 30856 },
+        '68034': { row: 30710, mode: 2, trigger: 1, skill: 30854 },
+        '68035': { row: 30709, mode: 2, trigger: 2, skill: 30857, secondary: 30856 },
     };
     const legacy = [36271, 36211, 36151, 36201, 36241, 36401];
     const cards = new Map(readRows('pvpCard').map((row) => [String(row.id), row]));
@@ -169,7 +169,7 @@ test('眩晕状态必须写进 control 列，否则 controlOf 读不到', () => 
     for (const id of ['stun_1', 'stun_1_5', 'stun_2s', 'stun_2_5', 'stun_3', 'stun_4']) {
         const row = statuses.get(id);
         assert.ok(row, `pvpStatus 缺少 ${id}`);
-        assert.equal(row!.control, 'stun', `${id} 的 control 必须是 stun`);
+        assert.equal(row!.control, ZCControlKind.Stun, `${id} 的 control 必须是 stun`);
     }
     for (const id of ['slow_mucus_l1', 'slow_wave_l3']) {
         const row = statuses.get(id);
@@ -213,7 +213,7 @@ function auraHarness(parameters: Record<string, number>) {
     const statusSystem = new ZCStatusSystem();
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68030', skillId: 30702, behaviorKey: 'team_aura',
-        trigger: 'none', stateMode: 'none', parameters,
+        trigger: 'none', stateMode: 1, parameters,
     };
     ZCSkillTriggerSystem.tick(state, 0.1, {
         statusSystem,
@@ -279,7 +279,7 @@ function fanHarness(options: { appliesHitStatus: number; statusId?: string }) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68032', skillId: 30708, behaviorKey: 'team_aura',
-        trigger: 'none', stateMode: 'none',
+        trigger: 'none', stateMode: 1,
         parameters: {
             secondaryCooldown: 10, secondaryDamageRate: 1.2, secondaryFanDeg: 120,
             secondaryRadiusScale: 0.6, secondaryAppliesHitStatus: options.appliesHitStatus,
@@ -349,7 +349,7 @@ test('team_aura 已进 SKILL_BEHAVIORS 与运行时注册表', () => {
     const registry = new ZCSkillRuntimeRegistry();
     const runtime = registry.compile({
         legacySkillId: 0, pvpSkillId: 30702, targetUnitId: '68030',
-        behaviorKey: 'team_aura', trigger: 'none', stateMode: 'none', enabled: true,
+        behaviorKey: 'team_aura', trigger: 'none', stateMode: 1, enabled: true,
     }, []);
     assert.equal(runtime.behaviorKey, 'team_aura');
 });

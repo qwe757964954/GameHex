@@ -150,7 +150,10 @@ test('③ 急冻光线登记成 missile：直线、不配 count、复用普攻�
     //  2026-11-30 第 61 批：弧线加大到 96（≈2.3 格，用户口径「更加的弯曲」），
     //  并且这段弧线从视图搬进了模型（判定与画面同源）。急冻光线这里必须是 0。
     assert.equal(zcEffectMissileOf('68010')?.arcOffset, 96);
-    assert.equal(zcEffectMissileOf('68010')?.count, 3);
+    //  🔴 2026-12-02 第 82 批：镭射飞龙**也不再登记 count**（原值 3 已删）。
+    //  理由与上面 68024 那段是同一条 —— 恒定发数会整体盖掉配表 `strikeCount` 的等级成长
+    //  （设计案第 50 行 K/L/M 列写死 3/4/5）。这里锁死「不许回退成 3」。
+    assert.equal(zcEffectMissileOf('68010')?.count, undefined);
 });
 
 test('③ 落地一击的路径必须进本局清单（漏收 = 区域照常结算、天上什么都没砸下来）', () => {

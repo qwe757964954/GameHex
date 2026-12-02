@@ -106,19 +106,19 @@ node tools/config/skill_param_schema.mjs --audit    # 报告表里有、代码�
 | 职业 | `cardUiArtClass.json` | `class` | `name` 中文名 / `sort` 列表排序权重 / `badge` 职业角标 / `boardHero` 布阵占位 | 4：`warrior mage archer tank` |
 | 阵营 | `cardUiArtCamp.json` | `camp` | `name` 中文名（阵营图标改由阵容页固定图提供，表内不再存路径） | 4：`huaguo mogu penzai jiangshi` |
 
-三个维度值全部用英文 id，表里不写中文：品级 `gold/purple/blue/green`，职业 `warrior/mage/archer/tank`，阵营 `huaguo/mogu/penzai/jiangshi`。
-品级 id 与运行时 `ZCCardRarity` 是**同一套英文值**，不再有映射层；`pvpCard` 表里品级仍是数字 `1=green 2=blue 3=purple 4=gold`，由 `ZCPvpTableParser.parseCardRarity` 翻成 id。写中文会被判「未知品级」。
+三个维度值在美术表里仍用英文 id：品级 `gold/purple/blue/green`，职业 `warrior/mage/archer/tank`，阵营 `huaguo/mogu/penzai/jiangshi`。它们只作为 `cardUiArt*` 的资源键，不再等于运行时枚举值。
+运行时 `ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait` 已全部数字 id：品级 `4=gold 3=purple 2=blue 1=green`，职业/阵营 `1..4`；`pvpCard` / `monsterCard` 的 `rarity` 与 `traits.attack/camp` 直接存数字，解析时按数字白名单校验。美术键与中文展示名由 `assets/script/app/zcds/model/ZCConfigEnumLabels.ts` 在配置/视图边界转换，生成枚举里不再生成 `*_NAMES`。`pvpTile.rarityWeights` 的键同步改成 `0..4`（0=抽空），`zcGuide.rewards[].rarity` 也改成 `0..4` 数字值，`levelInfo.gradeProModifier` 的键改成 `1..4`；`pvpBond.target` 的 `any` 是语义哨兵，仍保留字符串。生成器对数字枚举输出 `export enum`，不再额外生成 `export type X = (typeof X)[keyof typeof X]`；`ZCStatId` / `ZCTextStatId` 这类字符串标识键仍用 `const + 字面量联合`。
 
 `name` 与 `sort` 是维度元数据，不与美术资源冲突：
 
-- `name` 是中文显示名。职业/阵营的 `name` 同时**就是 `pvpCard.traits.attack` / `traits.camp` 的取值**（职业 `战士/法师/射手/坦克`、阵营 `花果/蘑菇/盆栽/僵尸`），解析时按 `name` 建反向表，`ICardLineupCatalog.classOfTrait / campOfTrait` 直接查；品级的 `name` 只作展示文案（普通/稀有/史诗/传说），不参与 traits。三张表的 `name` 都必须唯一，重复会报「name 重复」。
+- `name` 只作中文显示名（职业 `射手/战士/法师/坦克`、阵营 `花果/蘑菇/盆栽/僵尸`、品级 `普通/稀有/史诗/传说`）。它不再参与 `pvpCard.traits` 解析；`traits.attack/camp` 是数字 id，直接落到 `ZC_ATTACK_TRAITS / ZC_CAMP_TRAITS`。三张表的 `name` 仍必须唯一，重复会报「name 重复」。
 - `sort` 是阵容列表的排序权重（0 最前），与行序无关：品级 `gold 0 / purple 1 / blue 2 / green 3`，职业 `archer 0 / mage 1 / warrior 2 / tank 3`（注意职业行序是 warrior/mage/archer/tank，和排序权重不同）。`sort` 必须是非负整数且同表唯一。
 
 现状：这两列的解析结果挂在 `ICardArtConfig.lineup` 上，表已是唯一数据源。`CardLineupTypes` 里的 `resolveCardClass` / `resolveCardCamp` / `cardClassName` / `cardCampName` / `cardRarityName` / `sortLineupCards` / `tallyDeck*` 都从这里取，代码里不再有职业名、阵营名、品级展示名、traits 中文或排序权重。
 
 品级展示名只有一个可编辑源：表 `name` 列。运行时由 `CardRepository.loadArtConfig()` 与 `ZCGameLoader` 解析后调 `ZCCombatCatalog.setCardRarityMeta(...)` 注入（同时注入 `name` 与 `sort`）；`DEFAULT_CARD_RARITY_META` 只在表尚未加载的纯 model 场景兜底，日常改文案只改表。
 
-品级档位（1=绿 … 4=金，对局里算建筑耐久与产出加成）也不再手写：`rarityRank` 由注入元数据的 `sort` 反序位置派生（绿 sort 3 → 1、金 sort 0 → 4），改表权重档位自动跟随。品级 id 数组只有一份（`ZCCombatCatalog.ZC_CARD_RARITIES`），`CardLineupTypes` 只是 re-export；职业/阵营同理，代码数组是编译期白名单，表行集合必须与它一致，`pvpCard.traits` 的中文取值必须落在 `ZC_ATTACK_TRAITS / ZC_CAMP_TRAITS` 内 —— 三条都有 `tests/card-dimensions-single-source.test.ts` 钉住。
+品级档位（1=绿 … 4=金，对局里算建筑耐久与产出加成）也不再手写：`rarityRank` 由注入元数据的 `sort` 反序位置派生（绿 sort 3 → 1、金 sort 0 → 4），改表权重档位自动跟随。品级 id 数组由 `ZCCardRarity` 枚举在 `ZCCombatCatalog` 派生，`CardLineupTypes` 只是 re-export；职业/阵营同理，数组是枚举的运行时投影，表行集合必须与它一致，`pvpCard.traits` 的数字取值必须落在 `ZC_ATTACK_TRAITS / ZC_CAMP_TRAITS` 内 —— 三条都有 `tests/card-dimensions-single-source.test.ts` 钉住。
 
 纵向一行一个维度值，横向一列一个图种——加一种图只加一列，不用给 24 条键各加一行。
 `path` 都是资源相对路径，不带扩展名或 `/spriteFrame`。每个 sheet 的表头六行：A1 表名、第 2 行类型码、第 3 行中文说明、第 4 行主键（仅首列）、第 5 行字段名、第 6 行类型（资源列 `string`、`sort` 列 `int`）、第 7 行起数据。

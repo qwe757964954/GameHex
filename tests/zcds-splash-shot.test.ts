@@ -245,7 +245,7 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: false, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: 30401, name: '风炮菇普攻', mode: 'projectile',
+        skillId: 30401, name: '风炮菇普攻', mode: 2,
         projectileSpeed: 500, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
@@ -265,7 +265,7 @@ function shotContext(
         //  链号只是标签：这条车道上现在已经没有 101303（它改成 `wind_bolt` 了），
         //  用 101104 更贴近实况 —— 唯一还在 `splash_shot` 上跑的就是孢子凝珠。
         skillChainId: 101104, behaviorKey: 'splash_shot',
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const context = {
         rules: {
@@ -373,7 +373,7 @@ function triggerHarness(params: Record<string, number>) {
     const state = makeState([caster]);
     const runtime = {
         skillChainId: 101104, behaviorKey: 'spore_burst',
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const calls: Array<string | undefined> = [];
     const registered: Array<Record<string, unknown>> = [];

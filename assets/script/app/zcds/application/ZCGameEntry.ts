@@ -98,7 +98,7 @@ export interface ZCGameEntryParams {
         openGrideTime?: number;
         /**
          * `levelInfo.gradeProModifier`：NPC 席位翻地块抽卡的品质权重乘数
-         * （`{ green: 2, blue: 3 }`）。缺省 / 空 ⇒ 抽卡仍走 `pvpTile.rarityWeights` 原表。
+         * （`{ 1: 2, 2: 3 }`，键为 `ZCCardRarity` 数字档位）。缺省 / 空 ⇒ 抽卡仍走 `pvpTile.rarityWeights` 原表。
          *
          * 玩家席位不受它影响；金色保底也不受它影响。
         */

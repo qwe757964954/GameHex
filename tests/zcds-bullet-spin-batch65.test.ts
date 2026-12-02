@@ -14,6 +14,7 @@ import {
     zcLanceEffectPrefabPathsForUnit,
 } from '../assets/script/app/zcds/model/ZCLanceFx';
 import { zcBulletSpinDegrees, zcBulletSpinTurns } from '../assets/script/app/zcds/model/ZCBulletSpin';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
 /**
  * 篮球 / 橄榄球 / 榴莲 接卡 + 弹体 Z 轴自转（2026-11-30 第 65 批）。
@@ -84,7 +85,7 @@ test('③ 篮球天才 30702 的 effectPrefabPath 指向篮球，mode 仍是 pro
     const row = skills.find((item) => item.skillId === 30702)!;
     assert.equal(row.effectPrefabPath, ZC_EFFECT_PATHS.cardBulletBasket,
         '30702 的弹体没换成篮球');
-    assert.equal(row.mode, 'projectile', '换了美术不该顺手改攻击模式');
+    assert.equal(row.mode, ZCCombatEventType.Projectile, '换了美术不该顺手改攻击模式');
     assert.equal(row.name, '篮球天才普攻');
     //  「命中特效不变」：这一行本来就没配命中附加特效，改完也必须还是空。
     assert.ok(!row.impactEffectPrefabPath, `命中附加特效被填上了：${row.impactEffectPrefabPath}`);

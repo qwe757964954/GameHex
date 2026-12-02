@@ -338,12 +338,12 @@ test('受击特效：加载侧只点名四个职业，「中毒」不进映射�
     assert.match(loader, /private createDeferredArt[\s\S]*?this\.loadCommonEffects\(scope, BATTLE_DEFERRED_PRIORITY\)/);
 
     // 词表本身只有四个职业，顺序即受击特效目录（`<职业>受击`）的约定顺序。
-    const catalog = readFileSync('assets/script/app/zcds/model/ZCCombatCatalog.ts', 'utf8');
-    const match = /ATTACK_TRAIT_IDS = \[([^\]]+)\] as const/.exec(catalog);
-    assert.ok(match, '找不到 ATTACK_TRAIT_IDS 词表（ZCAttackTrait 的唯一真源）');
-    const listed = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    assert.deepEqual(listed, ['射手', '战士', '法师', '坦克'], '职业词表必须正好是这四个、且保持目录约定顺序');
-    assert.ok(!listed.includes('中毒'), '「中毒受击」是状态不是职业，不该进职业映射');
+    const enums = readFileSync('assets/script/app/generated/refGen/ZCConfigEnums.ts', 'utf8');
+    const match = /export enum ZCAttackTrait \{([^}]+)\}/.exec(enums);
+    assert.ok(match, '找不到 ZCAttackTrait 枚举（职业的唯一真源）');
+    const listed = [...match[1].matchAll(/\w+\s*=\s*(\d+)/g)].map((m) => Number(m[1]));
+    assert.deepEqual(listed, [1, 2, 3, 4], '职业词表必须正好是这四个、且保持目录约定顺序');
+    assert.ok(!/中毒/.test(match[1]), '「中毒受击」是状态不是职业，不该进职业枚举');
 });
 
 test('公共特效按目录限定 Prefab 类型，首帧与后补共用入口', () => {
@@ -444,7 +444,7 @@ test('受击特效：攻击方职业按「实例 id → byId → cardId → 卡�
 test('受击特效：setPosition 必须过 mapToViewX/Y（不换算就飞出屏幕外）', () => {
     const { FakeNode, makeEffectPool } = loadViews();
     // 夹具默认 mapToViewX = x + 100、mapToViewY = y + 50（非恒等，可辨识）。
-    const { effectPool, mapLayer } = makeEffectPool({ hitFxPrefabs: new Map([['法师', {
+    const { effectPool, mapLayer } = makeEffectPool({ hitFxPrefabs: new Map([[3, {
         make: () => {
             const node = new FakeNode('HitFx');
             node.getComponent = ((type: { name?: string }) => (type?.name === 'Animation'
@@ -454,7 +454,7 @@ test('受击特效：setPosition 必须过 mapToViewX/Y（不换算就飞出屏�
         },
     }]]) });
     effectPool.playHitFx(
-        { id: 1, trait: '法师', owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never,
+        { id: 1, trait: 3, owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never,
         0,
     );
     assert.equal(mapLayer.children.length, 1, '有 prefab 时应播一条');
@@ -466,7 +466,7 @@ test('受击特效：setPosition 必须过 mapToViewX/Y（不换算就飞出屏�
 /** 缺 prefab 的职业要**跳过这一下**，不能崩也不能复用别的职业的闪白。 */
 test('受击特效：这个职业没交 prefab 时跳过，不崩也不借用别的职业', () => {
     const { FakeNode, makeEffectPool } = loadViews();
-    const fx = { id: 1, trait: '法师', owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never;
+    const fx = { id: 1, trait: 3, owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never;
     const hitPrefab = {
         make: () => {
             const node = new FakeNode('HitFx');
@@ -476,13 +476,13 @@ test('受击特效：这个职业没交 prefab 时跳过，不崩也不借用别
             return node;
         },
     };
-    for (const hitFxPrefabs of [new Map(), new Map([['战士', hitPrefab]])]) {
+    for (const hitFxPrefabs of [new Map(), new Map([[2, hitPrefab]])]) {
         const missing = makeEffectPool({ hitFxPrefabs });
         missing.effectPool.playHitFx(fx, 0);
         assert.equal(missing.mapLayer.children.length, 0, '没有对应职业的 prefab 时跳过，不借用其他职业');
     }
 
-    const { effectPool, mapLayer } = makeEffectPool({ hitFxPrefabs: new Map([['法师', hitPrefab]]) });
+    const { effectPool, mapLayer } = makeEffectPool({ hitFxPrefabs: new Map([[3, hitPrefab]]) });
     effectPool.playHitFx(fx, 0);
     assert.equal(mapLayer.children.length, 1, '法师有 prefab 时该播一条');
     assert.equal(mapLayer.children[0].parent, mapLayer,
@@ -515,8 +515,8 @@ test('受击特效：同一个 fx 跨多帧只播一次（不去重会把动画�
             return node;
         },
     };
-    const { effectPool, mapLayer } = makeEffectPool({ hitFxPrefabs: new Map([['法师', hitPrefab]]) });
-    const fx = { id: 1, trait: '法师', owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never;
+    const { effectPool, mapLayer } = makeEffectPool({ hitFxPrefabs: new Map([[3, hitPrefab]]) });
+    const fx = { id: 1, trait: 3, owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never;
 
     // 模型队列在 0.8s 内每帧都还在（60fps ⇒ 48 帧）—— 渲染世界每帧把整条队列送进来。
     for (let frame = 0; frame < 48; frame += 1) effectPool.syncHitFx([fx], frame / 60);
@@ -532,7 +532,7 @@ test('受击特效：同一个 fx 跨多帧只播一次（不去重会把动画�
 
     // fx 离队 ⇒ 去重记录自我清理（否则 Set 只增不减）；随后新的受击必须还能播。
     effectPool.syncHitFx([], 0.9);
-    const next = { id: 2, trait: '法师', owner: 'enemy', x: 10, y: 20, startedAt: 0.95, durationSeconds: 0.8 } as never;
+    const next = { id: 2, trait: 3, owner: 'enemy', x: 10, y: 20, startedAt: 0.95, durationSeconds: 0.8 } as never;
     effectPool.syncHitFx([next], 0.95);
     assert.equal(mapLayer.children.length, 1, 'fx 离队后新受击必须能播（去重表要自我清理）');
 });
@@ -548,10 +548,10 @@ test('受击特效：同一个 fx 跨多帧只播一次（不去重会把动画�
 test('受击特效：总时长锁 0.15s —— 用 state.speed 加速，且回收点跟着 0.15 提前', () => {
     const { FakeNode, makeEffectPool } = loadViews();
     const cases = [
-        { trait: '射手', duration: 0.444444, speed: 0.444444 / HIT_FX_TARGET_SECONDS },
-        { trait: '战士', duration: 0.4444444444, speed: 0.4444444444 / HIT_FX_TARGET_SECONDS },
-        { trait: '法师', duration: 0.722222, speed: 0.722222 / HIT_FX_TARGET_SECONDS },
-        { trait: '坦克', duration: 0.444444, speed: 0.444444 / HIT_FX_TARGET_SECONDS },
+        { trait: 1, duration: 0.444444, speed: 0.444444 / HIT_FX_TARGET_SECONDS },
+        { trait: 2, duration: 0.4444444444, speed: 0.4444444444 / HIT_FX_TARGET_SECONDS },
+        { trait: 3, duration: 0.722222, speed: 0.722222 / HIT_FX_TARGET_SECONDS },
+        { trait: 4, duration: 0.444444, speed: 0.444444 / HIT_FX_TARGET_SECONDS },
     ] as const;
 
     for (const item of cases) {
@@ -646,14 +646,14 @@ test('受击/阵亡/出生特效：destroy() 显式销毁全部在播节点，�
     const { effectPool, mapLayer } = makeEffectPool({
         spawnFxPrefab: { make: () => Object.assign(new FakeNode('SpawnFx'), { getComponent: clip('spawn', 1.5) }) },
         deathFxPrefab: { make: () => Object.assign(new FakeNode('DeathFx'), { getComponent: clip('death', 1.0833) }) },
-        hitFxPrefabs: new Map([['法师', { make: () => Object.assign(new FakeNode('HitFx'), { getComponent: clip('hit', 0.75) }) }]]),
+        hitFxPrefabs: new Map([[3, { make: () => Object.assign(new FakeNode('HitFx'), { getComponent: clip('hit', 0.75) }) }]]),
     });
 
     const host = new FakeNode('ZCGameUnit');
     effectPool.playSpawnFx(host, 0);
     effectPool.playDeathFx(120, -60, 7, 0);
     effectPool.playHitFx(
-        { id: 1, trait: '法师', owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never,
+        { id: 1, trait: 3, owner: 'enemy', x: 10, y: 20, startedAt: 0, durationSeconds: 0.8 } as never,
         0,
     );
 

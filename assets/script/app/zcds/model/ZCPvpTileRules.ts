@@ -1,10 +1,13 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import { ZCCardRarity, ZCCardType, ZCDeckCard } from './ZCCombatCatalog';
-import { ZCPvpTileType, ZC_PVP_TILE_TYPES } from '../../generated/refGen/ZCConfigEnums';
+import { ZCPvpTileType } from '../../generated/refGen/ZCConfigEnums';
+import { zcNumericEnumValues } from './ZCEnumValues';
 import type { ZCHexState } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
 
 // 地块类型真源在 pvpTile / pvpTileGen 表（登记单 tools/config/config_enums.json）。
+// 数组只是枚举的运行时投影，顺序即声明顺序。
+const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = zcNumericEnumValues<ZCPvpTileType>(ZCPvpTileType);
 export { ZCPvpTileType, ZC_PVP_TILE_TYPES };
 
 export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'developmentCost'>): ZCPvpTileType {
@@ -21,11 +24,13 @@ export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'develo
 */
 export const ZC_PVP_TILE_SET_SIZE = 20;
 
-/** 抽牌结果品级：`empty` 是「抽空/空地」，其余是卡牌品级 id。*/
-export type ZCPvpDrawRarity = 'empty' | ZCCardRarity;
+/** 抽牌结果品级：0 是「抽空/空地」，其余是卡牌品级 id。*/
+export type ZCPvpDrawRarity = 0 | ZCCardRarity;
 
-/** 参与权重调整的品级（`empty` 不算品级，不参与）。*/
-export const ZC_PVP_RARITY_KEYS: readonly ZCCardRarity[] = Object.freeze(['green', 'blue', 'purple', 'gold']);
+/** 参与权重调整的品级（0 为空地，不参与）。*/
+export const ZC_PVP_RARITY_KEYS: readonly ZCCardRarity[] = Object.freeze([
+    ZCCardRarity.Green, ZCCardRarity.Blue, ZCCardRarity.Purple, ZCCardRarity.Gold,
+]);
 
 /**
  * 关卡 gradeProModifier 品级权重乘数（仅作用于 NPC 席位）：
@@ -301,11 +306,11 @@ export function applyPvpRarityModifier(
     if (!adjusted || !(base > 0) || !(scaled > 0)) return weights;
     const normalize = base / scaled;
     return {
-        empty: weights.empty,
-        green: (weights.green > 0 ? weights.green : 0) * rarityFactor(modifier.green) * normalize,
-        blue: (weights.blue > 0 ? weights.blue : 0) * rarityFactor(modifier.blue) * normalize,
-        purple: (weights.purple > 0 ? weights.purple : 0) * rarityFactor(modifier.purple) * normalize,
-        gold: (weights.gold > 0 ? weights.gold : 0) * rarityFactor(modifier.gold) * normalize,
+        0: weights[0],
+        1: (weights[1] > 0 ? weights[1] : 0) * rarityFactor(modifier[ZCCardRarity.Green]) * normalize,
+        2: (weights[2] > 0 ? weights[2] : 0) * rarityFactor(modifier[ZCCardRarity.Blue]) * normalize,
+        3: (weights[3] > 0 ? weights[3] : 0) * rarityFactor(modifier[ZCCardRarity.Purple]) * normalize,
+        4: (weights[4] > 0 ? weights[4] : 0) * rarityFactor(modifier[ZCCardRarity.Gold]) * normalize,
     };
 }
 
@@ -354,14 +359,14 @@ export function drawPvpTile(
                 ? [ZCCardType.Mine, ZCCardType.Barracks, ZCCardType.Tower]
                 : [ZCCardType.Barracks]);
     const eligibleCards = deck.filter((card) => eligibleTypes.has(card.type));
-    const goldCards = eligibleCards.filter((card) => card.rarity === 'gold');
+    const goldCards = eligibleCards.filter((card) => card.rarity === ZCCardRarity.Gold);
     const pityTriggered = seatRules?.goldPity !== false
         && tileType === ZCPvpTileType.AllRandom
         && allRandomNonGoldDraws >= goldPity - 1
         && goldCards.length > 0;
     if (pityTriggered) {
         const card = goldCards[Math.floor(clampRandom(random()) * goldCards.length)];
-        return { card, rarity: 'gold', pityTriggered: true, nextAllRandomNonGoldDraws: 0 };
+        return { card, rarity: ZCCardRarity.Gold, pityTriggered: true, nextAllRandomNonGoldDraws: 0 };
     }
 
     const cardsByRarity = new Map<ZCCardRarity, ZCDeckCard[]>();
@@ -371,17 +376,17 @@ export function drawPvpTile(
         cardsByRarity.set(card.rarity, cards);
     }
     const rarities = ZC_PVP_RARITY_KEYS;
-    const configuredTotal = rarityWeights.empty
+    const configuredTotal = rarityWeights[0]
         + rarities.reduce((sum, rarity) => sum + rarityWeights[rarity], 0);
     if (configuredTotal <= 0) {
         const next = tileType === ZCPvpTileType.AllRandom ? allRandomNonGoldDraws + 1 : allRandomNonGoldDraws;
-        return { card: null, rarity: 'empty', pityTriggered: false, nextAllRandomNonGoldDraws: next };
+        return { card: null, rarity: 0, pityTriggered: false, nextAllRandomNonGoldDraws: next };
     }
 
     const roll = clampRandom(random()) * configuredTotal;
-    if (roll < rarityWeights.empty) {
+    if (roll < rarityWeights[0]) {
         const next = tileType === ZCPvpTileType.AllRandom ? allRandomNonGoldDraws + 1 : allRandomNonGoldDraws;
-        return { card: null, rarity: 'empty', pityTriggered: false, nextAllRandomNonGoldDraws: next };
+        return { card: null, rarity: 0, pityTriggered: false, nextAllRandomNonGoldDraws: next };
     }
 
     const availableRarities = rarities.filter((rarity) => (
@@ -403,15 +408,15 @@ export function drawPvpTile(
                     pityTriggered: false,
                     nextAllRandomNonGoldDraws: tileType !== ZCPvpTileType.AllRandom
                         ? allRandomNonGoldDraws
-                        : fallback.rarity === 'gold' ? 0 : allRandomNonGoldDraws + 1,
+                        : fallback.rarity === ZCCardRarity.Gold ? 0 : allRandomNonGoldDraws + 1,
                 };
             }
         }
         const next = tileType === ZCPvpTileType.AllRandom ? allRandomNonGoldDraws + 1 : allRandomNonGoldDraws;
-        return { card: null, rarity: 'empty', pityTriggered: false, nextAllRandomNonGoldDraws: next };
+        return { card: null, rarity: 0, pityTriggered: false, nextAllRandomNonGoldDraws: next };
     }
-    const configuredNonEmptyTotal = configuredTotal - rarityWeights.empty;
-    let rarityRoll = clampRandom((roll - rarityWeights.empty) / configuredNonEmptyTotal) * availableTotal;
+    const configuredNonEmptyTotal = configuredTotal - rarityWeights[0];
+    let rarityRoll = clampRandom((roll - rarityWeights[0]) / configuredNonEmptyTotal) * availableTotal;
     let selectedRarity = availableRarities[availableRarities.length - 1];
     for (const rarity of availableRarities) {
         if (rarityRoll < rarityWeights[rarity]) {
@@ -424,11 +429,11 @@ export function drawPvpTile(
     const selectedCard = rarityCards[Math.floor(clampRandom(random()) * rarityCards.length)];
     if (!selectedCard) {
         const next = tileType === ZCPvpTileType.AllRandom ? allRandomNonGoldDraws + 1 : allRandomNonGoldDraws;
-        return { card: null, rarity: 'empty', pityTriggered: false, nextAllRandomNonGoldDraws: next };
+        return { card: null, rarity: 0, pityTriggered: false, nextAllRandomNonGoldDraws: next };
     }
     const next = tileType !== ZCPvpTileType.AllRandom
         ? allRandomNonGoldDraws
-        : selectedRarity === 'gold' ? 0 : allRandomNonGoldDraws + 1;
+        : selectedRarity === ZCCardRarity.Gold ? 0 : allRandomNonGoldDraws + 1;
     return {
         card: selectedCard,
         rarity: selectedRarity,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import test from 'node:test';
 import type { ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
@@ -234,7 +235,7 @@ test('等距评分时 Hex ID 不会因 ID 较小而踩掉已选中的单位', ()
     assert.equal(selection?.id, f.attacker.id);
 });
 
-test('取消 BOSS 集火后 refreshPriorityTarget 能解绑并重选目标', () => {
+test('取消野怪集火后仅立即反击正在攻击自己的敌军，不因未开战强制撤退', () => {
     ZC_RUNTIME_CONFIG.updateCatalogs({
         neutralResources: compileZCNeutralResourceCatalog([
             { groupId: 1, id: 1400101, groupName: 'monster', resourceType: 11, weight: 10000, param: { resId: 'u', wakeRange: 2, reviveRate: 1 } },
@@ -250,7 +251,7 @@ test('取消 BOSS 集火后 refreshPriorityTarget 能解绑并重选目标', () 
             neutralFeature: {
                 awake: true,
                 claimed: false,
-                focusOwners: [] as string[], // 玩家已取消集火
+                focusOwners: [] as string[],
             },
             hp: 1000,
             maxHp: 1000,
@@ -259,10 +260,15 @@ test('取消 BOSS 集火后 refreshPriorityTarget 能解绑并重选目标', () 
         (f.targeting as any).context.priorityMonster = () => null;
         (f.targeting as any).context.hasFocusableMonster = () => true;
 
+        assert.equal(f.targeting.refreshPriorityTarget(f.me), false, '无人攻击自己时不强制放弃野怪目标');
+        assert.equal(f.me.targetBuildingHexId, 9);
+
+        f.attacker.targetUnitId = f.me.id;
+        f.attacker.battleState = 'attack';
         const refreshed = f.targeting.refreshPriorityTarget(f.me);
-        assert.equal(refreshed, true, '取消集火应返回 true 表示目标发生更新');
-        assert.equal(f.me.targetBuildingHexId, null, 'BOSS 地块应被清空');
-        assert.equal(f.me.targetUnitId, f.attacker.id, '应重新索敌并锁定敌方小兵');
+        assert.equal(refreshed, true, '被敌军攻击时取消集火应返回 true 并转火反击');
+        assert.equal(f.me.targetBuildingHexId, null, '野怪目标应被清空');
+        assert.equal(f.me.targetUnitId, f.attacker.id, '应反击正在攻击自己的敌方小兵');
     } finally {
         ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: undefined });
     }
@@ -307,7 +313,7 @@ test('硬控期间仇恨窗口顺延：受控时间不损耗仇恨寿命，解�
     f.attacker.freeX = 80;
 
     let isStunned = true;
-    (f.context as any).controlOf = () => isStunned ? { kind: 'stun', defId: 's1' } : null;
+    (f.context as any).controlOf = () => isStunned ? { kind: ZCControlKind.Stun, defId: 's1' } : null;
 
     // 模拟被硬控 3 秒 (共 30 帧，每帧 0.1s)
     for (let i = 0; i < 30; i++) {

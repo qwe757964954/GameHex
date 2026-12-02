@@ -123,8 +123,8 @@ test('hero snapshot publishes before authority and only latest refresh survives;
 });
 
 test('卡库进度备齐后按同一轮阵容排序再发布，新刷新或销毁丢弃旧结果', async () => {
-    const deployed: ZCDeckCard = { id: '1', name: '上阵', type: ZCCardType.Barracks, rarity: 'green' };
-    const mine: ZCDeckCard = { id: '2', name: '金矿', type: ZCCardType.Mine, rarity: 'green' };
+    const deployed: ZCDeckCard = { id: '1', name: '上阵', type: ZCCardType.Barracks, rarity: 1 };
+    const mine: ZCDeckCard = { id: '2', name: '金矿', type: ZCCardType.Mine, rarity: 1 };
     const locked: ZCDeckCard = { ...deployed, id: '3', name: '未拥有' };
     const snapshot = { ...lineupData(true), deck: [deployed] };
     const authority = { ...snapshot, deck: [mine, deployed], catalog: [locked, mine, deployed] };

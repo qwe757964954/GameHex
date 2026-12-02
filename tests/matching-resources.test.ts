@@ -125,7 +125,7 @@ test('我方卡牌不拿本地阵容快照兜底等级，等服务端开战快�
         '../zcds/model/ZCCombatCatalog': { getPlayerDeck: () => [] },
         './MatchTypes': MatchTypes,
     });
-    const lookup = { cardInfo: () => ({ rarity: 'blue', roleIcon: '', headIcon: 'head', headRoot: 'icons/head' }) };
+    const lookup = { cardInfo: () => ({ rarity: 2, roleIcon: '', headIcon: 'head', headRoot: 'icons/head' }) };
     const data = buildSelfPlayerData(null, lookup as never);
     assert.equal(data.cards.length, 1);
     assert.equal(data.cards[0].level, 0, '0 = 服务端还没回包，卡面不显示等级');

@@ -133,7 +133,7 @@ test('表内 name / sort 列解析成维度元数据，traits 中文可反查', 
     assert.deepEqual(lineup.rarities.map((meta) => meta.id), cardTypes.ZC_CARD_RARITIES);
     assert.equal(new Set(lineup.rarities.map((meta) => meta.name)).size, 4, '品级名唯一');
     assert.equal(new Set(lineup.rarities.map((meta) => meta.sort)).size, 4, '品级排序权重唯一');
-    assert.equal(lineup.rarities.find((meta) => meta.id === 'gold')?.name, '传说');
+    assert.equal(lineup.rarities.find((meta) => meta.id === 4)?.name, '传说');
     assert.equal(new Set(lineup.camps.map((meta) => meta.name)).size, 4, '阵营名唯一');
     assert.equal(lineup.classOfTrait('战士'), 'warrior');
     assert.equal(lineup.classOfTrait('法师'), 'mage');
@@ -205,7 +205,7 @@ test('详情品质与职业使用新版切图，专属立绘缺失时回退布�
     });
     const provider = new Provider();
     const art = parseCardArtConfig(readCardArtTables(), [{ key: '专属图', path: 'ui://图标_兵种_头像/missing' }]);
-    const card = { id: '1', rarity: 'green', traits: { attack: '法师' }, headIcon: '专属图' } as ZCDeckCard;
+    const card = { id: '1', rarity: 1, traits: { attack: 3 }, headIcon: '专属图' } as ZCDeckCard;
     const result = await provider.loadDetail(card, art);
     assert.equal(result.hero, art.paths.get('boardHero.mage'));
     assert.equal(result.diamond, 'image/carddetail/identity/icon_quality_uncommon');
@@ -224,13 +224,14 @@ test('详情品质与职业使用新版切图，专属立绘缺失时回退布�
     assert.equal((await provider.loadLineupCard(card, different)).badge, 'icons/card/另一个角标');
     assert.equal((await provider.loadLineupSlot(card, different)).badge, 'icons/card/另一个角标');
     assert.equal((await provider.loadDetail(card, art)).hero, art.paths.get('boardHero.mage'), '不同宿主的配置不能串用');
-    for (const [rarity, file] of Object.entries({ gold: 'legendary', purple: 'epic', blue: 'rare', green: 'uncommon' })) {
+    for (const [rarity, file] of [[4, 'legendary'], [3, 'epic'], [2, 'rare'], [1, 'uncommon']] as const) {
         const frames = await provider.loadDetail({ ...card, rarity } as ZCDeckCard, art);
         assert.equal(frames.diamond, `image/carddetail/identity/icon_quality_${file}`);
         assert.ok(assetPath(`${frames.diamond}.png`));
     }
+    const traitByClass: Readonly<Record<string, number>> = { archer: 1, warrior: 2, mage: 3, tank: 4 };
     for (const meta of art.lineup.classes) {
-        const frames = await provider.loadDetail({ ...card, traits: { attack: meta.name } }, art);
+        const frames = await provider.loadDetail({ ...card, traits: { attack: traitByClass[meta.id] } as ZCDeckCard['traits'] }, art);
         assert.equal(frames.classTag, `identity/icon_class_${meta.id}`);
         assert.ok(assetPath(`image/carddetail/${frames.classTag}.png`));
     }

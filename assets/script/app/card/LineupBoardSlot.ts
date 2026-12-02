@@ -1,4 +1,4 @@
-import { _decorator, Component, EventTouch, Label, Node, Prefab, Sprite, SpriteFrame, Vec2 } from 'cc';
+import { _decorator, Button, Component, Label, Node, Prefab, Sprite, SpriteFrame } from 'cc';
 import type { ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import type { IBoardCardHost } from './LineupBoardCard';
@@ -19,11 +19,11 @@ export interface ZCBoardSlotFrames {
  * 与页面 CardLineupSlot 版式不同；角色图复用 cardHead，缺图时清空。
  *
  * ── 交互 ─────────────────────────────────────────────────────────────
- * 点已上阵的卡 → 下阵（复用卡池同一条 `IBoardCardHost.onCardTap`：页面收到
- * 时这张卡已在 `deployedIds` 里，走的就是 remove 分支）。
- * 空站台没有 `currentCard`，抬手直接忽略，不会误下阵。
- * 位移超过 `pressSlop` 判定为滑动（虽然站台不参与滚动，但判定逻辑与
- * `LineupBoardCard` 保持一致，避免后续加拖拽时两套手势不一致）。
+ * 点已上阵的卡 → 下阵（复用 `IBoardCardHost.onCardTap`：页面收到时这张卡已在
+ * `deployedIds` 里，走的就是 remove 分支）。
+ * 空站台没有 `currentCard`，点击直接忽略，不会误下阵。
+ * 点击由 prefab 根节点的 `cc.Button`（NONE、target=null）处理，代码只在 `onLoad`
+ * 绑 `CLICK`，不再自己收 `TOUCH_*`（卡池那边由 `VScrollViewItem` 判定）。
  */
 @ccclass('LineupBoardSlot')
 export class LineupBoardSlot extends Component {
@@ -54,9 +54,6 @@ export class LineupBoardSlot extends Component {
     @property({ tooltip: '拖拽悬停放大倍数' })
     dropTargetScale = 1.08;
 
-    @property({ tooltip: '按下后位移超过多少像素就当成滑动，不再触发点击' })
-    pressSlop = 16;
-
     /** 点击宿主，由 `LineupBoardPage` 在灌数据时注入（不是 @property，不落 prefab）。 */
     tapHost: IBoardCardHost | null = null;
 
@@ -66,27 +63,15 @@ export class LineupBoardSlot extends Component {
     private dropTargetActive = false;
     private preview: CardUnitPreview | null = null;
     private currentCard: ZCDeckCard | null = null;
-    private readonly pressStart = new Vec2();
-    private pressing = false;
 
     protected onLoad(): void {
         const scale = this.node.scale;
         this.baseScaleX = scale.x;
         this.baseScaleY = scale.y;
         this.baseScaleZ = scale.z;
-    }
-
-    protected onEnable(): void {
-        this.node.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
-        this.node.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-        this.node.on(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
-    }
-
-    protected onDisable(): void {
-        this.node.off(Node.EventType.TOUCH_START, this.onTouchStart, this);
-        this.node.off(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-        this.node.off(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
-        this.pressing = false;
+        //  点击交给 prefab 根节点上的 cc.Button（NONE、target=null），代码只绑 CLICK，
+        //  不再自己收 TOUCH_*、记按下位移。
+        this.node.on(Button.EventType.CLICK, this.onClick, this);
     }
 
     /** 拖拽落点高亮（放大，幂等）。 */
@@ -124,26 +109,10 @@ export class LineupBoardSlot extends Component {
         this.unitGroup.active = !empty;
     }
 
-    // 手势，与 LineupBoardCard 同一份实现，避免两套误触判定。
+    // 短按：空站台没有 currentCard，直接忽略，避免把上一张卡的下阵请求发出去。
 
-    private onTouchStart(event: EventTouch): void {
+    private onClick(): void {
         if (!this.tapHost || !this.currentCard) return;
-        event.getUILocation(this.pressStart);
-        this.pressing = true;
-    }
-
-    private onTouchEnd(event: EventTouch): void {
-        if (!this.pressing) return;
-        this.pressing = false;
-        if (!this.currentCard || !this.tapHost) return;
-        const loc = event.getUILocation();
-        const dx = loc.x - this.pressStart.x;
-        const dy = loc.y - this.pressStart.y;
-        if (dx * dx + dy * dy > this.pressSlop * this.pressSlop) return;
         this.tapHost.onCardTap(this.currentCard);
-    }
-
-    private onTouchCancel(): void {
-        this.pressing = false;
     }
 }

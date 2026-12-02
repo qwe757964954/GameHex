@@ -39,7 +39,7 @@ const config: ZCMatchConfig = {
         moveSpeed: 0,
         attackRange: 600,
         attackInterval: 10000,
-        attackProfile: { ...definition.attackProfile, mode: 'projectile' },
+        attackProfile: { ...definition.attackProfile, mode: 2 },
     })),
 };
 const definition = config.units.find(item => !item.flying)!;

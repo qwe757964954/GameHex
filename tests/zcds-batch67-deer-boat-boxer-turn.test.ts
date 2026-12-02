@@ -126,8 +126,8 @@ function fanContext(caster: ZCUnitState, enemies: ZCUnitState[], target: ZCUnitS
         attackRange: 45, attackInterval: 0.7, attackDuration: 0.667, attackHitTime: 0.345,
         bodyRadius: 24, spawnSeconds: 0, flying: false, canAttackAir: true, hero: true,
         prefabPath: 'skel/消灭学霸/消灭学霸', prefabSize: 1.1,
-        attackProfile: { skillId: 30713, name: '运动霸普攻', mode: 'melee' },
-        secondaryProfile: { mode: 'area', areaRadius: 70, ...secondary },
+        attackProfile: { skillId: 30713, name: '运动霸普攻', mode: 1 },
+        secondaryProfile: { mode: 3, areaRadius: 70, ...secondary },
     } as unknown as ZCUnitDefinition;
     const aim = { kind: 'unit' as const, id: target.id, x: target.freeX, y: target.freeY, bodyRadius: 6, cardId: '68001' };
     const context = {

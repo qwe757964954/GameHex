@@ -90,7 +90,7 @@ function trapContext(caster: ZCUnitState, params: Record<string, number>) {
         attackRange: 550, attackInterval: 1.6, attackDuration: 0.5, attackHitTime: 0.2,
         bodyRadius: 26, spawnSeconds: 0, flying: false, canAttackAir: false, hero: true,
         prefabPath: 'units/units/科学家', prefabSize: 1,
-        attackProfile: { skillId: 30709, name: '能量射线', mode: 'projectile' },
+        attackProfile: { skillId: 30709, name: '能量射线', mode: 2 },
     };
     return {
         rules: { combatDistanceScale: 0.3, combatDamageMultiplier: 1, unitAttackPerTier: 0.16, counterDamageMultiplier: 1.3 },
@@ -434,7 +434,7 @@ test('applyTrap：首次只挂 CD；到点才放；不看普攻射程闸门；�
     const state = snapshot([caster]);
     const runtimeDefinition = {
         unitId: UNIT_ID, skillId: 30709, behaviorKey: ZC_TRAP_BEHAVIOR_KEY,
-        trigger: 'every_seconds', stateMode: 'none', parameters: TRAP_PARAMS,
+        trigger: 2, stateMode: 1, parameters: TRAP_PARAMS,
     } as unknown as ZCSkillRuntimeDefinition;
 
     let casts = 0;

@@ -4,184 +4,118 @@
  */
 
 /** 卡牌类型；pvpCard.type 与 pvpTile.eligibleCardTypes 共用。6=主角行，不可上阵。 */
-export const ZCCardType = {
-    Mine: 1,
-    Barracks: 2,
-    Tower: 3,
-    Wall: 4,
-    Hq: 5,
-} as const;
-export type ZCCardType = (typeof ZCCardType)[keyof typeof ZCCardType];
+export enum ZCCardType {
+    Mine = 1,
+    Barracks = 2,
+    Tower = 3,
+    Wall = 4,
+    Hq = 5,
+}
 
-export const ZC_CARD_TYPES: readonly ZCCardType[] = [
-    1,
-    2,
-    3,
-    4,
-    5,
-];
+/** 卡牌品级；pvpCard/monsterCard.rarity 的数字档位，1=普通 2=稀有 3=史诗 4=传说。 */
+export enum ZCCardRarity {
+    Gold = 4,
+    Purple = 3,
+    Blue = 2,
+    Green = 1,
+}
 
-export const ZC_CARD_TYPE_NAMES: Readonly<Record<ZCCardType, string>> = {
-    1: "金矿",
-    2: "兵营",
-    3: "防御塔",
-    4: "城墙",
-    5: "主城",
-};
+/** 职业标签；pvpCard/monsterCard.traits.attack 的数字 id，1=射手 2=战士 3=法师 4=坦克；展示名取 cardUiArtClass.name。 */
+export enum ZCAttackTrait {
+    Archer = 1,
+    Warrior = 2,
+    Mage = 3,
+    Tank = 4,
+}
 
-/** 卡牌品级 id；pvpCard.rarity 为数字档位，由 ZCPvpTableParser 按此顺序映射为 id。 */
-export const ZCCardRarity = {
-    gold: "gold",
-    purple: "purple",
-    blue: "blue",
-    green: "green",
-} as const;
-export type ZCCardRarity = (typeof ZCCardRarity)[keyof typeof ZCCardRarity];
-
-export const ZC_CARD_RARITIES: readonly ZCCardRarity[] = [
-    "gold",
-    "purple",
-    "blue",
-    "green",
-];
-
-/** 职业标签；值即 pvpCard.traits.attack 与 cardUiArtClass.name 的中文原文。 */
-export const ZCAttackTrait = {
-    archer: "射手",
-    warrior: "战士",
-    mage: "法师",
-    tank: "坦克",
-} as const;
-export type ZCAttackTrait = (typeof ZCAttackTrait)[keyof typeof ZCAttackTrait];
-
-export const ZC_ATTACK_TRAITS: readonly ZCAttackTrait[] = [
-    "射手",
-    "战士",
-    "法师",
-    "坦克",
-];
-
-/** 阵营标签；值即 pvpCard.traits.camp 与 cardUiArtCamp.name 的中文原文。 */
-export const ZCCampTrait = {
-    huaguo: "花果",
-    mogu: "蘑菇",
-    penzai: "盆栽",
-    jiangshi: "僵尸",
-} as const;
-export type ZCCampTrait = (typeof ZCCampTrait)[keyof typeof ZCCampTrait];
-
-export const ZC_CAMP_TRAITS: readonly ZCCampTrait[] = [
-    "花果",
-    "蘑菇",
-    "盆栽",
-    "僵尸",
-];
+/** 阵营标签；pvpCard/monsterCard.traits.camp 的数字 id，1=花果 2=蘑菇 3=盆栽 4=僵尸；展示名取 cardUiArtCamp.name。 */
+export enum ZCCampTrait {
+    Huaguo = 1,
+    Mogu = 2,
+    Penzai = 3,
+    Jiangshi = 4,
+}
 
 /** 可开发地块类型；pvpTile.id 与 pvpTileGen.tileType 共用。 */
-export const ZCPvpTileType = {
-    AllRandom: 10001,
-    BarracksCommon: 10002,
-    BarracksMedium: 10003,
-    BarracksAdvanced: 10004,
-    Mine: 10005,
-} as const;
-export type ZCPvpTileType = (typeof ZCPvpTileType)[keyof typeof ZCPvpTileType];
-
-export const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = [
-    10001,
-    10002,
-    10003,
-    10004,
-    10005,
-];
-
-export const ZC_PVP_TILE_TYPE_NAMES: Readonly<Record<ZCPvpTileType, string>> = {
-    10001: "全类型随机",
-    10002: "随机兵营-普通",
-    10003: "随机兵营-中等",
-    10004: "随机兵营-高级",
-    10005: "金矿",
-};
+export enum ZCPvpTileType {
+    AllRandom = 10001,
+    BarracksCommon = 10002,
+    BarracksMedium = 10003,
+    BarracksAdvanced = 10004,
+    Mine = 10005,
+}
 
 /** 中立资源组类型；neutralResourceGroup.resourceType。1 宝箱 / 2 金矿 / 3 兵团 / 4 神器充能 / 5 兵营 / 6 战斗Buff / 7 强化门 / 8 衍生地块 / 9 传送门 / 10 号角 / 11 野怪 / 12 防御塔位。 */
-export const ZCNeutralResourceType = {
-    Chest: 1,
-    Mine: 2,
-    Unit: 3,
-    ArtifactCharge: 4,
-    Barracks: 5,
-    BattleBuff: 6,
-    Gate: 7,
-    Extension: 8,
-    Portal: 9,
-    Horn: 10,
-    Monster: 11,
-    Tower: 12,
-} as const;
-export type ZCNeutralResourceType = (typeof ZCNeutralResourceType)[keyof typeof ZCNeutralResourceType];
+export enum ZCNeutralResourceType {
+    Chest = 1,
+    Mine = 2,
+    Unit = 3,
+    ArtifactCharge = 4,
+    Barracks = 5,
+    BattleBuff = 6,
+    Gate = 7,
+    Extension = 8,
+    Portal = 9,
+    Horn = 10,
+    Monster = 11,
+    Tower = 12,
+}
 
-/** 技能/强化触发方式；pvpSkillBinding.trigger 与 pvpSkill.trigger 共用。 */
-export const ZCSkillTrigger = {
-    everyNAttacks: "every_n_attacks",
-    everySeconds: "every_seconds",
-} as const;
-export type ZCSkillTrigger = (typeof ZCSkillTrigger)[keyof typeof ZCSkillTrigger];
+/** 技能/强化触发方式；pvpSkillBinding.trigger 与 pvpSkill.trigger 共用。1=每 N 次普攻，2=每 X 秒。 */
+export enum ZCSkillTrigger {
+    everyNAttacks = 1,
+    everySeconds = 2,
+}
 
-/** 出手方式与战斗事件类型；pvpSkill.mode 与 ZCAttackProfile.mode 共用。 */
-export const ZCCombatEventType = {
-    Melee: "melee",
-    Projectile: "projectile",
-    Area: "area",
-} as const;
-export type ZCCombatEventType = (typeof ZCCombatEventType)[keyof typeof ZCCombatEventType];
+/** 出手方式与战斗事件类型；pvpSkill.mode 与 ZCAttackProfile.mode 共用。1=近战，2=弹道，3=范围。 */
+export enum ZCCombatEventType {
+    Melee = 1,
+    Projectile = 2,
+    Area = 3,
+}
 
-/** 硬控种类；pvpStatus.control。 */
-export const ZCControlKind = {
-    Stun: "stun",
-    Freeze: "freeze",
-    Paralysis: "paralysis",
-    Blind: "blind",
-} as const;
-export type ZCControlKind = (typeof ZCControlKind)[keyof typeof ZCControlKind];
+/** 硬控种类；pvpStatus.control。1=眩晕，2=冰冻，3=麻痹，4=致盲。 */
+export enum ZCControlKind {
+    Stun = 1,
+    Freeze = 2,
+    Paralysis = 3,
+    Blind = 4,
+}
 
-/** 周期伤害基数；pvpStatus.periodicBasis。 */
-export const ZCStatusBasis = {
-    TargetMaxHp: "targetMaxHp",
-    SenderAttack: "senderAttack",
-} as const;
-export type ZCStatusBasis = (typeof ZCStatusBasis)[keyof typeof ZCStatusBasis];
+/** 周期伤害基数；pvpStatus.periodicBasis。1=目标最大生命，2=施法者攻击。 */
+export enum ZCStatusBasis {
+    TargetMaxHp = 1,
+    SenderAttack = 2,
+}
 
-/** 重复施加状态时的刷新策略；pvpStatus.refreshPolicy。 */
-export const ZCStatusRefreshPolicy = {
-    Refresh: "refresh",
-    Extend: "extend",
-    Keep: "keep",
-} as const;
-export type ZCStatusRefreshPolicy = (typeof ZCStatusRefreshPolicy)[keyof typeof ZCStatusRefreshPolicy];
+/** 重复施加状态时的刷新策略；pvpStatus.refreshPolicy。1=刷新时长，2=叠加时长，3=保持原状。 */
+export enum ZCStatusRefreshPolicy {
+    Refresh = 1,
+    Extend = 2,
+    Keep = 3,
+}
 
-/** 属性修改运算；pvpAttrMap.operation 与 pvpSkillPlan.operation。 */
-export const ZCStatOperation = {
-    Add: "add",
-    AddRate: "addRate",
-    Multiply: "multiply",
-    Override: "override",
-} as const;
-export type ZCStatOperation = (typeof ZCStatOperation)[keyof typeof ZCStatOperation];
+/** 属性修改运算；pvpAttrMap.operation、pvpModifierOverride.operation 与 pvpSkillPlan.operation。1=加法，2=加法百分比，3=乘算，4=覆盖。 */
+export enum ZCStatOperation {
+    Add = 1,
+    AddRate = 2,
+    Multiply = 3,
+    Override = 4,
+}
 
-/** 修改器数值单位；pvpAttrMap.sourceUnit。 */
-export const ZCSourceUnit = {
-    Flat: "flat",
-    Percent: "percent",
-    BasisPoint: "basisPoint",
-    Millisecond: "millisecond",
-    Second: "second",
-    Ratio: "ratio",
-    Count: "count",
-    Text: "text",
-} as const;
-export type ZCSourceUnit = (typeof ZCSourceUnit)[keyof typeof ZCSourceUnit];
+/** 修改器数值单位；pvpAttrMap.sourceUnit。1=固定值，2=百分比，3=万分比，4=毫秒，5=秒，6=比率，7=次数，8=文本。 */
+export enum ZCSourceUnit {
+    Flat = 1,
+    Percent = 2,
+    BasisPoint = 3,
+    Millisecond = 4,
+    Second = 5,
+    Ratio = 6,
+    Count = 7,
+    Text = 8,
+}
 
-/** 文本覆盖属性 id；pvpAttrMap.sourceUnit=text 且走单位文本替换的行。bannerCritRate 属 buff 名称专用 handler，不在此列。 */
+/** 文本覆盖属性 id；pvpAttrMap.sourceUnit=8(text) 且走单位文本替换的行。bannerCritRate 属 buff 名称专用 handler，不在此列。 */
 export const ZCTextStatId = {
     Type: "type",
     Model: "model",
@@ -232,69 +166,35 @@ export const ZCStatId = {
 } as const;
 export type ZCStatId = (typeof ZCStatId)[keyof typeof ZCStatId];
 
-export const ZC_CONFIG_STAT_IDS: readonly ZCStatId[] = [
-    "attack",
-    "attackCount",
-    "attackDuration",
-    "attackHitTime",
-    "attackInterval",
-    "attackRange",
-    "attackSpeed",
-    "bannerCritRate",
-    "bannerTargetCount",
-    "bodySizePct",
-    "buildingHp",
-    "bulletAngle",
-    "bulletNum",
-    "bulletSizeScale",
-    "critDamage",
-    "critRate",
-    "damageRate",
-    "directionCount",
-    "empoweredEvery",
-    "executeChance",
-    "expireDamageRate",
-    "explosionDamageRate",
-    "freezeDuration",
-    "hpRegenPct",
-    "impactDamageRate",
-    "lifestealRate",
-    "maxHp",
-    "moveSpeed",
-    "moveSpeedBoost",
-    "pierceCount",
-    "projectileCount",
-    "recruitCd",
-    "recruitMaxNum",
-    "shieldRatio",
-    "singleRecruitLegionCount",
-    "singleRecruitNum",
-    "slowRatio",
-    "zoneCount",
-];
+/** 属性修改作用域；pvpAttrMap.domain 与 pvpModifierOverride.domain。1=单位，2=技能，3=建筑，4=经济，5=状态。 */
+export enum ZCModifierDomain {
+    Unit = 1,
+    Skill = 2,
+    Building = 3,
+    Economy = 4,
+    Status = 5,
+}
 
-/** 属性修改作用域；pvpAttrMap.domain。 */
-export const ZCModifierDomain = {
-    Unit: "unit",
-    Skill: "skill",
-    Building: "building",
-    Economy: "economy",
-    Status: "status",
-} as const;
-export type ZCModifierDomain = (typeof ZCModifierDomain)[keyof typeof ZCModifierDomain];
+/** 技能状态机模式；pvpSkillPlan.stateMode 与 pvpSkillBinding.stateMode 共用。1=无状态机，2=计数触发，3=施法状态机。 */
+export enum ZCSkillStateMode {
+    None = 1,
+    Counter = 2,
+    CastFsm = 3,
+}
 
-/** 技能状态机模式；pvpSkillPlan.stateMode 与 pvpSkillBinding.stateMode 共用。 */
-export const ZCSkillStateMode = {
-    None: "none",
-    Counter: "counter",
-    CastFsm: "cast-fsm",
-} as const;
-export type ZCSkillStateMode = (typeof ZCSkillStateMode)[keyof typeof ZCSkillStateMode];
+/** 技能升级档推进方式；pvpSkillPlan.progressionMode。1=替换，2=累加，3=分支。 */
+export enum ZCSkillProgressionMode {
+    Replace = 1,
+    Accumulate = 2,
+    Branch = 3,
+}
 
-/** 技能升级档推进方式；pvpSkillPlan.progressionMode。 */
-export const ZCSkillProgressionMode = {
-    Replace: "replace",
-    Accumulate: "accumulate",
-    Branch: "branch",
-} as const;
-export type ZCSkillProgressionMode = (typeof ZCSkillProgressionMode)[keyof typeof ZCSkillProgressionMode];
+/** 羁绊效果类型；pvpBond.effectType。1=单位生命 2=单位攻击 3=防御塔攻击 4=产兵间隔 5=移动速度 6=金币收入。 */
+export enum ZCBondEffectType {
+    UnitHp = 1,
+    UnitAttack = 2,
+    TowerAttack = 3,
+    SpawnInterval = 4,
+    MoveSpeed = 5,
+    Income = 6,
+}

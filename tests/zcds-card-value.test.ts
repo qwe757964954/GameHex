@@ -10,7 +10,7 @@ import { readRefRows } from './helpers/ref-kvc';
 
 const rows = readRefRows('pvpCard');
 const unitRows = rows.filter(row => row.unitPrefabPath);
-const skills = new Map<number, ZCAttackProfile>(unitRows.map(row => [Number(row.unitSkillId), { skillId: Number(row.unitSkillId), name: 'fixture', mode: 'melee' }]));
+const skills = new Map<number, ZCAttackProfile>(unitRows.map(row => [Number(row.unitSkillId), { skillId: Number(row.unitSkillId), name: 'fixture', mode: 1 }]));
 
 test('价值系数解析：旧表空值默认1，有限正数透传，非法值报字段错误', () => {
     assert.ok(unitRows.length > 0);

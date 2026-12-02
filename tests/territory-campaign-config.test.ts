@@ -252,22 +252,22 @@ test('★ gradeProModifier：真表投影成乘数，紫金必须同系数', () 
     const gpm = filled.gradeProModifier;
     assert.ok(gpm, '10004 必须配了乘数');
     // 紫金同系数是「高级兵营 90/10 不被改掉」的唯一前提，单独钉住。
-    assert.equal(gpm.gold, gpm.purple, '紫金系数必须相等，否则高级兵营的 90/10 会被改掉');
+    assert.equal(gpm[4], gpm[3], '紫金系数必须相等，否则高级兵营的 90/10 会被改掉');
     // 第 1 章压绿蓝：系数 > 1 ⇒ 绿蓝占比抬高、紫金被稀释（难度曲线的前段）。
-    assert.ok(gpm.green > 1 && gpm.blue > 1, '第 1 章必须抬高绿蓝');
+    assert.ok(gpm[1] > 1 && gpm[2] > 1, '第 1 章必须抬高绿蓝');
 
     // 开局三关原先留空（`{}` ⇒ undefined），现在也按章节曲线给值。
     for (const levelId of [10001, 10002, 10003, 10006]) {
         const stage = campaign.stages.find((item) => item.levelId === levelId);
         assert.ok(stage, `${levelId} 必须在章节里`);
         assert.ok(stage.gradeProModifier, `${levelId} 现在按章节曲线给值`);
-        assert.equal(stage.gradeProModifier.gold, stage.gradeProModifier.purple,
+        assert.equal(stage.gradeProModifier[4], stage.gradeProModifier[3],
             `${levelId} 紫金系数必须相等`);
     }
     // 塔防关保持原值不重排（10005 是首领关）。
     const defence = campaign.stages.find((stage) => stage.levelId === 10005);
     assert.equal(defence?.mode, 'defence');
-    assert.deepEqual({ ...defence?.gradeProModifier }, { blue: 3, green: 3 });
+    assert.deepEqual({ ...defence?.gradeProModifier }, { 1: 3, 2: 3 });
 });
 
 /**

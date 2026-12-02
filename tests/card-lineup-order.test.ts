@@ -4,8 +4,8 @@ import { deployableLineupCards, sortLineupCards, visibleLineupCards } from '../a
 import { cardArtConfig } from './helpers/card-art-config';
 import { ZCCardType, type ZCDeckCard, type ZCCardRarity, type ZCAttackTrait } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
-function card(id: string, rarity: ZCCardRarity = 'green', attack: ZCAttackTrait = '坦克'): ZCDeckCard {
-    return { id, name: id, type: ZCCardType.Barracks, rarity, traits: { attack, camp: '花果' } };
+function card(id: string, rarity: ZCCardRarity = 1, attack: ZCAttackTrait = 4): ZCDeckCard {
+    return { id, name: id, type: ZCCardType.Barracks, rarity, traits: { attack, camp: 1 } };
 }
 
 test('阵容页排除所有金矿类型，保留其余卡且不改动原阵型', () => {
@@ -18,7 +18,7 @@ test('阵容页排除所有金矿类型，保留其余卡且不改动原阵型',
 });
 
 test('状态优先于品质和等级：已上阵、已解锁、有碎片未解锁、未获得', () => {
-    const cards = [card('missing', 'gold'), card('fragments', 'purple'), card('unlocked', 'blue'), card('deployed')];
+    const cards = [card('missing', 4), card('fragments', 3), card('unlocked', 2), card('deployed')];
     const levels = new Map([['deployed', 1], ['unlocked', 20], ['fragments', 0]]);
     const fragments = new Map([['unlocked', { owned: 100 }], ['fragments', { owned: 1 }]]);
     assert.deepEqual(sortLineupCards(cards, new Set(['deployed']), levels, fragments, cardArtConfig.lineup).map(item => item.id),
@@ -28,13 +28,13 @@ test('状态优先于品质和等级：已上阵、已解锁、有碎片未解�
 
 for (const group of ['deployed', 'unlocked', 'fragments', 'missing']) {
     test(`${group} 同类依次按品质降序、等级降序、射法战坦排序`, () => {
-        const cards = [card('green'), card('blue', 'blue'), card('purple', 'purple'),
-            card('tank', 'gold'), card('warrior', 'gold', '战士'), card('mage', 'gold', '法师'), card('archer', 'gold', '射手')];
+        const cards = [card('green'), card('blue', 2), card('purple', 3),
+            card('tank', 4), card('warrior', 4, 2), card('mage', 4, 3), card('archer', 4, 1)];
         const deployed = group === 'deployed' ? new Set(cards.map(item => item.id)) : new Set<string>();
         const levels = new Map(cards.map(item => [item.id, group === 'unlocked' || group === 'deployed' ? 5 : 0]));
         const fragments = new Map(cards.map(item => [item.id, { owned: group === 'fragments' ? 1 : 0 }]));
         if (group === 'unlocked' || group === 'deployed') {
-            cards.push(card('higher-level', 'gold'));
+            cards.push(card('higher-level', 4));
             levels.set('higher-level', 6);
             levels.set('purple', 99);
             if (group === 'deployed') deployed.add('higher-level');
@@ -53,12 +53,12 @@ test('等级与碎片刷新会重新分组；全条件相同时保留原顺序',
 });
 
 test('后端不可用时沿用离线等级；已上阵的卡不依赖英雄列表是否返回等级', () => {
-    const cards = [card('a', 'gold'), card('b')];
+    const cards = [card('a', 4), card('b')];
     assert.deepEqual(sortLineupCards(cards, new Set(['b']), new Map(), new Map(), cardArtConfig.lineup, 3).map(item => item.id), ['b', 'a']);
 });
 
 test('可升级的卡排在最前，已上阵的也不例外（判据与条目上的升级箭头同源）', () => {
-    const cards = [card('deployed', 'gold'), card('rich'), card('exp-short'), card('not-enough'), card('maxed')];
+    const cards = [card('deployed', 4), card('rich'), card('exp-short'), card('not-enough'), card('maxed')];
     const levels = new Map([['deployed', 5], ['rich', 3], ['exp-short', 4], ['not-enough', 4], ['maxed', 9]]);
     const fragments = new Map([
         // 碎片与种族经验同时够（升级按钮激活）⇒ 排最前，哪怕它没上阵、品质也更低。

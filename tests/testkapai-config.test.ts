@@ -15,7 +15,7 @@ const rules = {
 } as ZCRuntimeRules;
 
 function attack(over: Partial<ZCAttackProfile> = {}): ZCAttackProfile {
-    return { skillId: 1, name: '普攻', mode: 'melee', ...over } as ZCAttackProfile;
+    return { skillId: 1, name: '普攻', mode: 1, ...over } as ZCAttackProfile;
 }
 
 function unit(over: Partial<ZCUnitDefinition> = {}): ZCUnitDefinition {
@@ -46,7 +46,7 @@ function card(over: Partial<ZCDeckCard> = {}): ZCDeckCard & { enabled: boolean }
         id: '68001',
         name: '测试兵',
         type: 2,
-        rarity: 'green',
+        rarity: 1,
         unitId: '68001',
         baseHp: 120,
         cycleSeconds: 10,
@@ -131,7 +131,7 @@ test('视图倍率列表必须保留 1.0，且非法档位要点名下标', () =
 
 test('技能伤害直接复用 ZCCombatSystem.unitDamage，不另立公式', () => {
     const definition = unit({ attack: 130 });
-    const catalog = buildZCTestKapaiCatalog(catalogsOf([card({ rarity: 'gold' })], [definition]));
+    const catalog = buildZCTestKapaiCatalog(catalogsOf([card({ rarity: 4 })], [definition]));
     const skill = catalog.cards[0].skills[0];
     const expected = ZCCombatSystem.unitDamage({ tier: 4, neutralReinforcement: false }, definition, {
         activeBonds: [], unitHpMultiplier: 1, unitAttackMultiplier: 1, moveSpeedMultiplier: 1,
@@ -144,7 +144,7 @@ test('技能伤害直接复用 ZCCombatSystem.unitDamage，不另立公式', () 
 
 test('伤害明细的乘数复算回原值；调试 ×2 必须正好翻倍', () => {
     const definition = unit({ attack: 130, attackProfile: attack({ skillId: 30701, damageRate: 1.5 }) });
-    const catalog = buildZCTestKapaiCatalog(catalogsOf([card({ rarity: 'gold' })], [definition]));
+    const catalog = buildZCTestKapaiCatalog(catalogsOf([card({ rarity: 4 })], [definition]));
     const skill = catalog.cards[0].skills[0];
     const factors = factorsOfSkill(skill, 1);
     assert.equal(Math.round(factors.attack * factors.tier * factors.counter * factors.global * factors.skillRate), skill.damage);
@@ -172,7 +172,7 @@ test('按次数触发的强化技：门槛取自普攻行的 empoweredEvery', ()
     const definition = unit({
         attackProfile: attack({
             skillId: 30704,
-            trigger: 'every_n_attacks',
+            trigger: 1,
             empoweredEvery: 5,
             empoweredSkillId: 30847,
         }),
@@ -190,7 +190,7 @@ test('按时间触发的强化技：用普攻行的 cooldown 当冷却，不再�
     const definition = unit({
         attackProfile: attack({
             skillId: 30701,
-            trigger: 'every_seconds',
+            trigger: 2,
             cooldown: 15,
             empoweredEvery: 12,
             empoweredSkillId: 30801,
@@ -206,8 +206,8 @@ test('按时间触发的强化技：用普攻行的 cooldown 当冷却，不再�
 
 test('建筑卡默认不进切换列表：主城 / 金矿按 type 过滤，并统计隐藏数量', () => {
     const catalog = buildZCTestKapaiCatalog(catalogsOf([
-        card({ id: '2002', name: '主城', type: 5, rarity: 'green', unitId: undefined }),
-        card({ id: '2001', name: '金矿', type: 1, rarity: 'green', unitId: undefined }),
+        card({ id: '2002', name: '主城', type: 5, rarity: 1, unitId: undefined }),
+        card({ id: '2001', name: '金矿', type: 1, rarity: 1, unitId: undefined }),
         card({ id: '68001' }),
     ], [unit()]));
     assert.deepEqual(catalog.cards.map((entry) => entry.id), ['68001']);
@@ -217,7 +217,7 @@ test('建筑卡默认不进切换列表：主城 / 金矿按 type 过滤，并�
 
 test('建筑卡显式纳入时才展示建筑数值行（用例 / 调试用）', () => {
     const catalog = buildZCTestKapaiCatalog(catalogsOf([
-        card({ id: '2002', name: '主城', type: 5, rarity: 'green', unitId: undefined, baseHp: 1500, cycleSeconds: 6, buildDigGoldNum: 10, cyclePerTierValue: 4 }),
+        card({ id: '2002', name: '主城', type: 5, rarity: 1, unitId: undefined, baseHp: 1500, cycleSeconds: 6, buildDigGoldNum: 10, cyclePerTierValue: 4 }),
     ], []), { includeBuildings: true });
     const hq = catalog.cards[0];
     assert.equal(hq.skills.length, 0);

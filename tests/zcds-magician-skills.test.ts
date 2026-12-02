@@ -11,7 +11,7 @@ import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { ZCGroundZoneSystem } from '../assets/script/app/zcds/model/systems/ZCGroundZoneSystem';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { ZCAttackResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
-import { ZCCombatEventType, type ZCAttackProfile, type ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCCombatEventType, ZCSkillTrigger, type ZCAttackProfile, type ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { zcCombatEffectNodeScaleOf } from '../assets/script/app/zcds/view/ZCCombatEffectScale';
@@ -114,14 +114,14 @@ test('移形换影：三档参数与设计案 120 / 100 / 140% 对齐', () => {
 test('鹿神守护：走强化槽的移动区域，伤害按 600/700/800 ÷ 面板反算', () => {
     prepare();
     const attack = readRows('pvpSkill').find((row) => Number(row.skillId) === 30710)!;
-    assert.equal(attack.trigger, 'every_n_attacks', '累计普攻必须走 every_n_attacks 分支');
+    assert.equal(attack.trigger, ZCSkillTrigger.everyNAttacks, '累计普攻必须走 every_n_attacks 分支');
     assert.equal(Number(attack.empoweredEvery), 8, '设计案：累计 8 次普攻');
     assert.equal(Number(attack.empoweredSkillId), 30854);
     assert.equal(attack.secondarySkillId ?? null, null, '空间置换下线后副槽要清空');
 
     const ultimate = readRows('pvpSkill').find((row) => Number(row.skillId) === 30854)!;
     assert.equal(ultimate.name, '鹿神守护');
-    assert.equal(ultimate.mode, 'area');
+    assert.equal(ultimate.mode, ZCCombatEventType.Area);
     assert.equal(Number(ultimate.durationSeconds), 2,
         '30854 是**普攻行**的持续秒数（波次口径），与计划行 zoneDuration 不是同一个字段 —— '
         + '2026-11-27 第 60 批只把计划行的 zoneDuration 改成 4，这一格不动');
@@ -197,7 +197,7 @@ function blinkHarness(level: number, withEnemy = true) {
     const statusSystem = new ZCStatusSystem();
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68034', skillId: 30710, behaviorKey: 'blink_strike',
-        trigger: 'none', stateMode: 'none', parameters: paramsOf(103404, level),
+        trigger: 'none', stateMode: 1, parameters: paramsOf(103404, level),
     };
     const moves: Array<{ x: number; y: number }> = [];
     const strikes: IStrikeCall[] = [];
@@ -306,7 +306,7 @@ test('移形换影：没配 blinkCooldown 时整段不执行', () => {
         statusSystem: new ZCStatusSystem(),
         runtimeOf: () => ({
             unitId: '68034', skillId: 30710, behaviorKey: 'blink_strike',
-            trigger: 'none', stateMode: 'none', parameters: { blinkDamageRate: 1.2 },
+            trigger: 'none', stateMode: 1, parameters: { blinkDamageRate: 1.2 },
         }),
         fireBurst: () => undefined,
         cast: () => false,
@@ -358,7 +358,7 @@ test('blink_strike 已进 SKILL_BEHAVIORS 与运行时注册表', () => {
     const registry = new ZCSkillRuntimeRegistry();
     const runtime = registry.compile({
         legacySkillId: 0, pvpSkillId: 30710, targetUnitId: '68034',
-        behaviorKey: 'blink_strike', trigger: 'none', stateMode: 'none', enabled: true,
+        behaviorKey: 'blink_strike', trigger: 'none', stateMode: 1, enabled: true,
     } as never, []);
     assert.equal(runtime.behaviorKey, 'blink_strike');
 });
@@ -435,7 +435,7 @@ test('整段持有视觉：一只小鹿跟完全程，不再按波次闪成一�
     assert.equal(visual.toX, held.zone.x, '视觉坐标每帧跟着区域走');
     assert.ok(Math.abs(visual.toX - 42) < 1e-6, `1 秒跑到 42，实际 ${visual.toX}`);
     assert.equal(visual.fromX, visual.toX, 'from/to 同点 ⇒ 视图把它当「一片地」而不是一条线');
-    assert.equal(visual.type, 'area');
+    assert.equal(visual.type, ZCCombatEventType.Area);
     assert.equal(visual.damage, 0, '纯表现事件不背伤害，免得下游按 damage 重复结算');
 
     //  同一段时间里老口径（逐波一条）换了多少个 id：这才是「闪」与「一直播」的真正差别 ——
@@ -533,7 +533,7 @@ test('移形换影：闪走的一瞬在**本体位置**闪一次「瞬间移动�
     const flash = flashes[0];
     assert.deepEqual([flash.fromX, flash.fromY, flash.toX, flash.toY], [0, 0, 0, 0],
         '落点 = 施法前的本体坐标；先位移再取就成落点了');
-    assert.equal(flash.type, 'melee', 'melee 才画在角色层；area 会被插到棋盘层被模型盖住');
+    assert.equal(flash.type, ZCCombatEventType.Melee, 'melee 才画在角色层；area 会被插到棋盘层被模型盖住');
     assert.equal(flash.durationSeconds, 0.75, '与 clip 时长一致：18 帧 / 24fps');
     assert.deepEqual([flash.damage, flash.radius], [0, 0], '纯表现事件不背伤害、也不带判定半径');
     assert.equal(flash.startedAt, 13, '与位移同一拍');
@@ -657,7 +657,7 @@ function deerZoneHarness(options: { level?: number; targetX?: number; facing?: n
     } as unknown as ZCUnitDefinition;
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68034', skillId: 30710, behaviorKey: 'skill_params',
-        trigger: 'none', stateMode: 'none', parameters: params,
+        trigger: 'none', stateMode: 1, parameters: params,
     };
     const targetRef = {
         kind: 'unit', id: target.id, x: target.freeX, y: target.freeY, bodyRadius: 6, cardId: null,
@@ -987,7 +987,7 @@ test('鹿神守护：强化那一击必须播【鹿神守护】，不许再借�
         '普攻行就是那颗蓝色火球 —— 强化那一击绝不能借它');
     const empoweredRow = readRows('pvpSkill').find((row) => Number(row.skillId) === 30854)!;
     assert.equal(empoweredRow.name, '鹿神守护');
-    assert.equal(empoweredRow.mode, 'area', '移动区域，不是弹体');
+    assert.equal(empoweredRow.mode, ZCCombatEventType.Area, '移动区域，不是弹体');
     assert.equal(empoweredRow.effectPrefabPath, 'units/projectiles/鹿神守护/鹿神守护');
 
     //  ② 名单：30854 必须显式登记（`undefined` = 没登记 = 回落普攻行 = 又变回蓝色火球）。

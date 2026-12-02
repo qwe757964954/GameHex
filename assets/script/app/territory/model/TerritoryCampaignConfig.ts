@@ -8,7 +8,7 @@ import { asRow } from '../../../core/table/RowParse';
  * 这里单独声明是为了不让 `territory/model` 反向依赖 `zcds/model`。两边都改时必须同改，
  * 守卫见 `tests/zcds-npc-rarity-modifier.test.ts`「品质键词表两处一致」。
  */
-export const TERRITORY_CARD_RARITY_KEYS = ['green', 'blue', 'purple', 'gold'] as const;
+export const TERRITORY_CARD_RARITY_KEYS = [1, 2, 3, 4] as const;
 export type TerritoryCardRarityKey = (typeof TERRITORY_CARD_RARITY_KEYS)[number];
 
 /**
@@ -200,13 +200,20 @@ function readRows<T>(
     });
 }
 
+const TERRITORY_RARITY_BY_KEY: Readonly<Record<string, TerritoryCardRarityKey>> = {
+    green: 1, blue: 2, purple: 3, gold: 4,
+    '1': 1, '2': 2, '3': 3, '4': 4,
+};
+
 function readGradeProModifier(value: unknown): TerritoryGradeProModifier | undefined {
     const raw = asRow(value);
     if (!raw) return undefined;
     const result: TerritoryGradeProModifier = {};
-    for (const rarity of TERRITORY_CARD_RARITY_KEYS) {
-        const factor = raw[rarity];
-        if (typeof factor === 'number' && Number.isFinite(factor) && factor > 0) result[rarity] = factor;
+    for (const [key, factor] of Object.entries(raw)) {
+        const rarity = TERRITORY_RARITY_BY_KEY[key.trim()];
+        if (rarity !== undefined && typeof factor === 'number' && Number.isFinite(factor) && factor > 0) {
+            result[rarity] = factor;
+        }
     }
     return Object.keys(result).length ? result : undefined;
 }

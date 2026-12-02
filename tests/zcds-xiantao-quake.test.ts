@@ -318,8 +318,8 @@ const DEFINITION = {
     flying: false, canAttackAir: true, hero: true, prefabPath: '', prefabSize: 1,
     attackProfile: {
         //  真表：30718 仙桃行者普攻 = 近战、每 5 次普攻触发一次强化。
-        skillId: XIANTAO_ATTACK, name: '仙桃行者普攻', mode: 'melee',
-        areaRadius: 0, damageRate: 1, trigger: 'every_n_attacks',
+        skillId: XIANTAO_ATTACK, name: '仙桃行者普攻', mode: 1,
+        areaRadius: 0, damageRate: 1, trigger: 1,
         empoweredEvery: 5, empoweredSkillId: XIANTAO_EMPOWERED, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
         //  真表 30718 的值（2026-11-23 起）：普通攻击播「长枪兵普攻_刀光」。
@@ -330,7 +330,7 @@ const DEFINITION = {
     //  🔴 `mode` 仍是 `projectile`：新机制在 `prepareAttack` 里就 `return null` 了，这条弹道
     //  分支不会执行；本文件 ⑧~⑬ 的夹具就是要让它照旧跑一遍（那套算法没删）。
     empoweredProfile: {
-        skillId: XIANTAO_EMPOWERED, name: '腾云驾雾', mode: 'projectile',
+        skillId: XIANTAO_EMPOWERED, name: '腾云驾雾', mode: 2,
         projectileSpeed: 800, areaRadius: 0, damageRate: 1, empoweredEvery: 0,
         empoweredSkillId: 0, secondarySkillId: 0, durationSeconds: 0, waves: 1,
         legacyEffectKeys: [], effectPrefabPath: 'units/projectiles/重骑兵_践踏/重骑兵_践踏',
@@ -383,7 +383,7 @@ function attackContext(
         ? ({
             //  🔴 夹具，不是真表：真表里 100904 第 44 批已改成 `dash_chain`。
             //  这里故意还用 `skill_params` —— ⑧~⑬ 守的是重击柱判定链本身。
-            skillChainId: 100904, behaviorKey: 'skill_params', trigger: 'none', stateMode: 'none',
+            skillChainId: 100904, behaviorKey: 'skill_params', trigger: 'none', stateMode: 1,
             parameters: { ...params },
         } as unknown as ZCSkillRuntimeDefinition)
         : null;
@@ -531,7 +531,7 @@ test('⑩ 结算：首目标吃 300%，落点圆内旁人也吃 300%，圆外不
     const state = makeState(units);
     const { context, hits } = attackContext(units, TIER1_PARAMS, null);
     const projectile = {
-        id: 1, type: 'projectile', owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
+        id: 1, type: 2, owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
         targetKind: 'unit', targetId: first.id, skillId: XIANTAO_EMPOWERED, skillName: '大地之力',
         effectPrefabPath: null, fromX: 0, fromY: 0, toX: 40, toY: 0, x: 40, y: 0,
         baseDamage: 120, quakeDamage: 300, quakeRadius: QUAKE_RADIUS_LOGICAL * 0.3,
@@ -573,7 +573,7 @@ test('⑪ 第二个被穿透的目标仍吃 120%，也不再多播一条重击',
     const state = makeState(units);
     const { context, hits } = attackContext(units, TIER1_PARAMS, null);
     const projectile = {
-        id: 1, type: 'projectile', owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
+        id: 1, type: 2, owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
         targetKind: 'unit', targetId: first.id, skillId: XIANTAO_EMPOWERED, skillName: '大地之力',
         effectPrefabPath: null, fromX: 0, fromY: 0, toX: 40, toY: 0, x: 40, y: 0,
         baseDamage: 120, quakeDamage: 300, quakeRadius: QUAKE_RADIUS_LOGICAL * 0.3,
@@ -606,7 +606,7 @@ test('⑫ 先蹭到城墙不算「第一个被攻击的目标」（否则首目�
     const state = makeState(units);
     const { context, hits } = attackContext(units, TIER1_PARAMS, null);
     const projectile = {
-        id: 1, type: 'projectile', owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
+        id: 1, type: 2, owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
         targetKind: 'unit', targetId: first.id, skillId: XIANTAO_EMPOWERED, skillName: '大地之力',
         effectPrefabPath: null, fromX: 0, fromY: 0, toX: 40, toY: 0, x: 40, y: 0,
         baseDamage: 120, quakeDamage: 300, quakeRadius: QUAKE_RADIUS_LOGICAL * 0.3,
@@ -637,7 +637,7 @@ test('⑬ 没有配 quakeFirstRate 的卡（旧弹道）行为逐字不变', () 
     const state = makeState(units);
     const { context, hits } = attackContext(units, { damageRate: 1.2, pierceCount: 99 }, null);
     const projectile = {
-        id: 1, type: 'projectile', owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
+        id: 1, type: 2, owner: ZCOwner.Player, sourceUnitId: caster.id, sourceCardId: '68009',
         targetKind: 'unit', targetId: first.id, skillId: XIANTAO_EMPOWERED, skillName: '大地之力',
         effectPrefabPath: null, fromX: 0, fromY: 0, toX: 40, toY: 0, x: 40, y: 0,
         baseDamage: 120, hitUnitIds: [], remainingPierces: 99, pierceFalloff: 0, empowered: true,

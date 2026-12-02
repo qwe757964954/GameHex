@@ -1,5 +1,5 @@
 import { BUILDING_ART_ROOT, GAMEUI_ART_ROOT, spriteFramePath } from '../../ArtPaths';
-import { ZC_CARD_RARITIES } from './ZCCombatCatalog';
+import { ZC_CARD_RARITIES, ZCCardRarity } from './ZCCombatCatalog';
 import type { ZCPvpDrawRarity } from './ZCPvpTileRules';
 
 /** 指南配置表（对应 `assets/remoteRef/zcGuide.json`）。*/
@@ -112,14 +112,24 @@ function parseEntry(value: unknown): ZCGuideEntry | null {
 function parseRewards(value: unknown): ZCGuideReward[] {
     if (!Array.isArray(value)) return [];
     const result: ZCGuideReward[] = [];
+    const rarityByKey: Readonly<Record<string, ZCCardRarity>> = {
+        green: ZCCardRarity.Green,
+        blue: ZCCardRarity.Blue,
+        purple: ZCCardRarity.Purple,
+        gold: ZCCardRarity.Gold,
+    };
     for (const item of value) {
         if (!item || typeof item !== 'object') continue;
         const raw = item as Record<string, unknown>;
         const rate = typeof raw.rate === 'string' && raw.rate.trim() ? Number(raw.rate) : raw.rate;
         if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 100
             || typeof raw.name !== 'string' || !raw.name.trim()) continue;
-        const rarity = raw.rarity === 'empty' ? 'empty' : ZC_CARD_RARITIES.find(id => id === raw.rarity);
-        if (!rarity) continue;
+        const rarity = raw.rarity === 'empty'
+            ? 0
+            : typeof raw.rarity === 'number'
+                ? raw.rarity as ZCCardRarity
+                : rarityByKey[String(raw.rarity)];
+        if (rarity === undefined || (rarity !== 0 && !ZC_CARD_RARITIES.includes(rarity as ZCCardRarity))) continue;
         result.push({
             name: raw.name,
             rate,

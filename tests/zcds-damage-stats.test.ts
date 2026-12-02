@@ -7,10 +7,10 @@ import {
 } from '../assets/script/app/zcds/model/ZCDamageStats';
 
 const units: readonly IZCDamageStatsUnit[] = [
-    { owner: 'player', unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: 'cardHead/68001', rarity: 'green', damage: 1200, damageTaken: 300 },
-    { owner: 'player', unitId: '68002', cardId: '68002', name: '巨力坚果', iconKey: '', rarity: 'blue', damage: 0, damageTaken: 800 },
-    { owner: 'enemy', unitId: '68003', cardId: '68003', name: '火焰树妖', iconKey: 'cardHead/68003', rarity: 'purple', damage: 900, damageTaken: 100 },
-    { owner: 'enemy2', unitId: '68004', cardId: '68004', name: '玉林好汉', iconKey: 'cardHead/68004', rarity: 'gold', damage: 450, damageTaken: 50 },
+    { owner: 'player', unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: 'cardHead/68001', rarity: 1, damage: 1200, damageTaken: 300 },
+    { owner: 'player', unitId: '68002', cardId: '68002', name: '巨力坚果', iconKey: '', rarity: 2, damage: 0, damageTaken: 800 },
+    { owner: 'enemy', unitId: '68003', cardId: '68003', name: '火焰树妖', iconKey: 'cardHead/68003', rarity: 3, damage: 900, damageTaken: 100 },
+    { owner: 'enemy2', unitId: '68004', cardId: '68004', name: '玉林好汉', iconKey: 'cardHead/68004', rarity: 4, damage: 450, damageTaken: 50 },
 ];
 
 test('战斗统计按我方 / 敌方分栏，阵容外的行仍按页签过滤 0 值、分母取各自全队合计', () => {
@@ -39,7 +39,7 @@ test('战斗统计按我方 / 敌方分栏，阵容外的行仍按页签过滤 0
 test('进局全 0 时按阵容序铺满整副卡组，有数据后按数值降序、同值仍按阵容序', () => {
     const deck = (damage: readonly number[]): IZCDamageStatsUnit[] => damage.map((value, index) => ({
         owner: 'player', unitId: `u${index}`, cardId: `c${index}`, name: `卡${index}`,
-        iconKey: '', rarity: 'green', damage: value, damageTaken: 0, deckOrder: index,
+        iconKey: '', rarity: 1, damage: value, damageTaken: 0, deckOrder: index,
     }));
     const opening = buildDamageStatsColumns(deck([0, 0, 0, 0]), 'damage');
     assert.deepEqual(opening.own.map(unit => unit.cardId), ['c0', 'c1', 'c2', 'c3'],
@@ -62,10 +62,10 @@ test('进局全 0 时按阵容序铺满整副卡组，有数据后按数值降�
 
 test('敌方列只收当前选中的那一方，默认选席位序最小的敌方', () => {
     const units: readonly IZCDamageStatsUnit[] = [
-        { owner: 'player', unitId: 'p', cardId: 'p', name: '我方', iconKey: '', rarity: 'green', damage: 100, damageTaken: 0, deckOrder: 0 },
-        { owner: 'enemy', unitId: 'e1', cardId: 'e1', name: '敌方一', iconKey: '', rarity: 'blue', damage: 300, damageTaken: 0, deckOrder: 0 },
-        { owner: 'enemy2', unitId: 'e2', cardId: 'e2', name: '敌方二', iconKey: '', rarity: 'purple', damage: 900, damageTaken: 0, deckOrder: 0 },
-        { owner: 'enemy3', unitId: 'e3', cardId: 'e3', name: '敌方三', iconKey: '', rarity: 'gold', damage: 500, damageTaken: 0, deckOrder: 0 },
+        { owner: 'player', unitId: 'p', cardId: 'p', name: '我方', iconKey: '', rarity: 1, damage: 100, damageTaken: 0, deckOrder: 0 },
+        { owner: 'enemy', unitId: 'e1', cardId: 'e1', name: '敌方一', iconKey: '', rarity: 2, damage: 300, damageTaken: 0, deckOrder: 0 },
+        { owner: 'enemy2', unitId: 'e2', cardId: 'e2', name: '敌方二', iconKey: '', rarity: 3, damage: 900, damageTaken: 0, deckOrder: 0 },
+        { owner: 'enemy3', unitId: 'e3', cardId: 'e3', name: '敌方三', iconKey: '', rarity: 4, damage: 500, damageTaken: 0, deckOrder: 0 },
     ];
     assert.deepEqual(enemyOwnersOf(units), ['enemy', 'enemy2', 'enemy3'], '按席位序给出敌方列表（不含玩家）');
     assert.equal(defaultEnemyOwner(units), 'enemy', '默认选 id 小的敌方');
@@ -112,7 +112,7 @@ test('进度条 = 本行占全队总量的比例（不是列内第一满格）�
 test('整列各行的占比之和为 1：条长回答「占全队多少」，不是「离第一名多远」', () => {
     const deck = (damage: readonly number[]): IZCDamageStatsUnit[] => damage.map((value, index) => ({
         owner: 'player', unitId: `u${index}`, cardId: `c${index}`, name: `卡${index}`,
-        iconKey: '', rarity: 'green', damage: value, damageTaken: 0, deckOrder: index,
+        iconKey: '', rarity: 1, damage: value, damageTaken: 0, deckOrder: index,
     }));
     const columns = buildDamageStatsColumns(deck([30, 900, 0, 500]), 'damage');
     const ratios = columns.own.map(unit => damageStatsBarRatio(damageValueOf(unit, 'damage'), columns.totalOwn));

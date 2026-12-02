@@ -7,7 +7,8 @@ import {
 } from '../../../../core/hex/HexGridLayout';
 import { skillCastLog, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
 import { ZC_PORTAL_FLIGHT_SECONDS } from '../ZCBattlePresentationQueue';
-import { findCatalogCard, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
+import { findCatalogCard, ZCCombatEventType, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
+import type { ZCControlKind } from '../ZCStatusEffect';
 import { ZC_EFFECT_PATHS } from '../ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from '../ZCEffectTuning';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
@@ -59,7 +60,7 @@ export interface IZCUnitContext extends Pick<IZCModelServices, 'effectiveDefinit
     now(): number;
     readonly rules?: Readonly<ZCRuntimeRules>;
     /** 当前硬控（无则 null）；受控单位由状态机闸门冻结一切行动。*/
-    controlOf(unit: ZCUnitState): { kind: string; defId: string } | null;
+    controlOf(unit: ZCUnitState): { kind: ZCControlKind; defId: string } | null;
     /** 软控：禁普攻，移动与技能照常；缺省不禁。*/
     attackBlockedOf?(unit: ZCUnitState): boolean;
     readonly unitById: ReadonlyMap<number, ZCUnitState>;
@@ -801,7 +802,7 @@ export class ZCSummonSystem {
     ): void {
         state.combatEvents.push({
             id: state.nextCombatEventId++,
-            type: 'area',
+            type: ZCCombatEventType.Area,
             owner: entry.owner,
             sourceUnitId: entry.masterId,
             targetUnitId: null,

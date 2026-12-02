@@ -50,8 +50,8 @@ function snapshot(units: ZCUnitState[]): ZCSnapshot {
 
 function runtime(parameters: Record<string, number>): ZCSkillRuntimeDefinition {
     return {
-        unitId: '68025', skillId: 30251, behaviorKey: 'skill_params', trigger: 'every_seconds',
-        stateMode: 'none', parameters,
+        unitId: '68025', skillId: 30251, behaviorKey: 'skill_params', trigger: 2,
+        stateMode: 1, parameters,
     };
 }
 

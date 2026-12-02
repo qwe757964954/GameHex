@@ -579,7 +579,7 @@ test('未启用渐进表现时缺失 Prefab 保持透明，弹道仍每帧移动
         fill: () => drawn.push(['fill']),
         stroke: () => drawn.push(['stroke']),
     };
-    const event = { id: 1, type: 'projectile', owner: 'player', empowered: false, fromX: 0, fromY: 0, toX: 10, toY: 0, startedAt: 1, durationSeconds: 1 };
+    const event = { id: 1, type: 2, owner: 'player', empowered: false, fromX: 0, fromY: 0, toX: 10, toY: 0, startedAt: 1, durationSeconds: 1 };
     view.initialize(null);
     view.render(event, 1);
     view.render(event, 1.5);
@@ -588,7 +588,7 @@ test('未启用渐进表现时缺失 Prefab 保持透明，弹道仍每帧移动
     assert.deepEqual(drawn, [], '弹道移动不得触发任何矢量绘制');
     assert.equal(view.node.position.x, load('./ZCGameViewUtil').mapToViewX(5));
     // area 型同样不再画椭圆，但仍要清屏、仍要定位到命中点。
-    view.render({ ...event, id: 2, type: 'area', radius: 3 }, 1);
+    view.render({ ...event, id: 2, type: 3, radius: 3 }, 1);
     assert.equal(clears, 3, '非弹道事件仍走一次 clear');
     assert.deepEqual(drawn, [], 'area 型不得再画椭圆');
 });

@@ -5,6 +5,7 @@ import type {
     ZCAttackProfile, ZCDeckBonuses, ZCDeckCard, ZCCardTraits, ZCCounterRule, ZCUnitDefinition,
 } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCSkillProgressionMode, ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import type { ZCCombatTarget, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCUnitStatPatch } from '../assets/script/app/zcds/model/ZCModifierRuntime';
@@ -19,7 +20,7 @@ import {
  * 机制口径：判据编进 statId —— `counterCamp2` = 对「蘑菇」阵营（`ZC_CAMP_TRAITS` 第 2 位）增伤，
  * `counteredRole3` = 受到「法师」职业（`ZC_ATTACK_TRAITS` 第 3 位）伤害降低。
  *
- * 为什么不用参数袋（`skillParamJson` 里的 `counter: {camp: '蘑菇'}`）：参数袋按
+ * 为什么不用参数袋（`skillParamJson` 里的 `counter: {camp: 2}`）：参数袋按
  * `unitId:pvpSkillId` 合并，同一张卡两条克制条（68020 / 68021）会互相覆盖；
  * 而结算点 `ZCAttackResolutionSystem` 只拿得到双方的 `statPatch`，读不到「本行是哪条技能」。
  *
@@ -78,8 +79,8 @@ test('克制条：20 条链 × 3 档全部落表，statId 都在白名单里', (
     const whitelist = new Set<string>(ZC_COUNTER_STAT_IDS);
     for (const row of rows) {
         assert.ok(whitelist.has(String(row.statId)), `${row.modifierId} 的 ${row.statId} 不在白名单`);
-        assert.equal(row.operation, 'add', '值走 add + 百分点（45 = +45%），不是 addRate');
-        assert.equal(row.progressionMode, 'replace', '三档递进只取最高档');
+        assert.equal(row.operation, ZCStatOperation.Add, '值走 add + 百分点（45 = +45%），不是 addRate');
+        assert.equal(row.progressionMode, ZCSkillProgressionMode.Replace, '三档递进只取最高档');
         assert.equal(row.skillKind, 'passive_stat');
     }
     const chains = new Set(rows.map((row) => Number(row.skillChainId)));
@@ -167,8 +168,8 @@ const COUNTER_TRAITS: Record<string, keyof ZCCardTraits> = { 攻击: 'attack', �
 function counterRulesOf(): ZCCounterRule[] {
     return readRows('pvpCounter').map((row) => ({
         trait: COUNTER_TRAITS[String(row.dimension ?? '')],
-        attacker: String(row.attacker ?? ''),
-        defender: String(row.defender ?? ''),
+        attacker: Number(row.attacker),
+        defender: Number(row.defender),
         damageMultiplier: Number(row.damageMultiplier),
     }));
 }
@@ -282,22 +283,22 @@ function makeHarness(options: IHarnessOptions = {}) {
 
 test('克制乘数：缺省（没有卡特征 / 没配克制条）恒为 1', () => {
     assert.equal(zcSkillCounterMultiplier({}, {}, undefined, undefined), 1, '两边都没有特征 ⇒ 无从判断');
-    const traits: ZCCardTraits = { attack: '战士', camp: '僵尸' };
+    const traits: ZCCardTraits = { attack: 2, camp: 4 };
     assert.equal(zcSkillCounterMultiplier({}, {}, traits, traits), 1, '两边都没配 ⇒ 恒等');
 });
 
 test('克制乘数：攻方增伤看目标、守方减伤看打手，各乘一层', () => {
-    const zombieWarrior: ZCCardTraits = { attack: '战士', camp: '僵尸' };
-    const mageFlora: ZCCardTraits = { attack: '法师', camp: '花果' };
+    const zombieWarrior: ZCCardTraits = { attack: 2, camp: 4 };
+    const mageFlora: ZCCardTraits = { attack: 3, camp: 1 };
     //  攻方「对僵尸阵营 +45%」：判据是**被打的人**的阵营
     assert.equal(zcSkillCounterMultiplier({ counterCamp4Pct: 45 }, {}, mageFlora, zombieWarrior), 1.45);
     //  打别的阵营不生效
     assert.equal(
-        zcSkillCounterMultiplier({ counterCamp4Pct: 45 }, {}, mageFlora, { attack: '战士', camp: '蘑菇' }), 1);
+        zcSkillCounterMultiplier({ counterCamp4Pct: 45 }, {}, mageFlora, { attack: 2, camp: 2 }), 1);
     //  守方「受到法师职业 -45%」：判据是**打我的人**的职业（攻方是法师才命中）
     assert.equal(zcSkillCounterMultiplier({}, { counteredRole3Pct: 45 }, mageFlora, zombieWarrior), 0.55);
     assert.equal(
-        zcSkillCounterMultiplier({}, { counteredRole3Pct: 45 }, { attack: '射手', camp: '僵尸' }, zombieWarrior), 1);
+        zcSkillCounterMultiplier({}, { counteredRole3Pct: 45 }, { attack: 1, camp: 4 }, zombieWarrior), 1);
     //  两层同时命中 ⇒ 相乘，不是相加
     assert.equal(
         zcSkillCounterMultiplier({ counterCamp4Pct: 20 }, { counteredCamp4Pct: 50 }, zombieWarrior, zombieWarrior),
@@ -306,13 +307,13 @@ test('克制乘数：攻方增伤看目标、守方减伤看打手，各乘一�
 });
 
 test('近乎战普攻：攻方「对僵尸阵营 +45%」真的抬高结算伤害（100 → 145）', () => {
-    const baseline = makeHarness({ attackerTraits: { attack: '法师', camp: '花果' }, defenderTraits: { attack: '战士', camp: '僵尸' } });
+    const baseline = makeHarness({ attackerTraits: { attack: 3, camp: 1 }, defenderTraits: { attack: 2, camp: 4 } });
     baseline.attack();
     assert.deepEqual(baseline.dealt, [100], '没配克制条时就是面板攻击');
 
     const countered = makeHarness({
-        attackerTraits: { attack: '法师', camp: '花果' },
-        defenderTraits: { attack: '战士', camp: '僵尸' },
+        attackerTraits: { attack: 3, camp: 1 },
+        defenderTraits: { attack: 2, camp: 4 },
         attackerPatch: { counterCamp4Pct: 45 },
     });
     countered.attack();
@@ -321,8 +322,8 @@ test('近乎战普攻：攻方「对僵尸阵营 +45%」真的抬高结算伤害
 
 test('近乎战普攻：守方「受到法师伤害 -45%」压低结算伤害（100 → 55）', () => {
     const harness = makeHarness({
-        attackerTraits: { attack: '法师', camp: '花果' },
-        defenderTraits: { attack: '战士', camp: '僵尸' },
+        attackerTraits: { attack: 3, camp: 1 },
+        defenderTraits: { attack: 2, camp: 4 },
         defenderPatch: { counteredRole3Pct: 45 },
     });
     harness.attack();
@@ -331,9 +332,9 @@ test('近乎战普攻：守方「受到法师伤害 -45%」压低结算伤害（
 
 test('近乎战普攻：目标不是该阵营/职业时克制条不生效', () => {
     const harness = makeHarness({
-        attackerTraits: { attack: '法师', camp: '花果' },
+        attackerTraits: { attack: 3, camp: 1 },
         //  守方是「蘑菇·战士」：阵营不符（克制条指向僵尸），职业相符（战士）—— 两条都要对。
-        defenderTraits: { attack: '战士', camp: '蘑菇' },
+        defenderTraits: { attack: 2, camp: 2 },
         attackerPatch: { counterCamp4Pct: 45, counterRole2Pct: 30 },
     });
     harness.attack();
@@ -342,8 +343,8 @@ test('近乎战普攻：目标不是该阵营/职业时克制条不生效', () =
 
 test('弹道命中：克制条由 `projectile.sourceUnitId` 反查攻方实例后生效', () => {
     const harness = makeHarness({
-        attackerTraits: { attack: '法师', camp: '花果' },
-        defenderTraits: { attack: '战士', camp: '僵尸' },
+        attackerTraits: { attack: 3, camp: 1 },
+        defenderTraits: { attack: 2, camp: 4 },
         attackerPatch: { counterCamp4Pct: 45 },
     });
     harness.projectile(100);
@@ -352,8 +353,8 @@ test('弹道命中：克制条由 `projectile.sourceUnitId` 反查攻方实例�
 
 test('弹道命中：射手已阵亡时退回全局克制（技能级克制条随之失效）', () => {
     const harness = makeHarness({
-        attackerTraits: { attack: '法师', camp: '花果' },
-        defenderTraits: { attack: '战士', camp: '僵尸' },
+        attackerTraits: { attack: 3, camp: 1 },
+        defenderTraits: { attack: 2, camp: 4 },
         attackerPatch: { counterCamp4Pct: 45 },
         keepShooter: false,
     });
@@ -379,20 +380,20 @@ test('pvpCounter：8 条 = 设计案「克制谱系」，职业链 坦克→射�
     //
     //  ⚠️ 用户口述的「射手--坦克--法师--战士--射手」与本表**互为逆环**（那不是方向，是节点罗列）；
     //  以设计案 + Q/R 列为准。
-    const expected: Array<[string, string, string]> = [
-        ['attack', '坦克', '射手'],
-        ['attack', '射手', '战士'],
-        ['attack', '战士', '法师'],
-        ['attack', '法师', '坦克'],
-        ['camp', '花果', '蘑菇'],
-        ['camp', '蘑菇', '盆栽'],
-        ['camp', '盆栽', '僵尸'],
-        ['camp', '僵尸', '花果'],
+    const expected: Array<[string, number, number]> = [
+        ['attack', 4, 1],
+        ['attack', 1, 2],
+        ['attack', 2, 3],
+        ['attack', 3, 4],
+        ['camp', 1, 2],
+        ['camp', 2, 3],
+        ['camp', 3, 4],
+        ['camp', 4, 1],
     ];
     const rules = counterRulesOf();
     //  配表行序不是契约（表里职业块是「坦克/战士/射手/法师」的录入顺序），
     //  所以两边都按 `[维度, 攻方]` 排序后再比，只锁「谁克谁」。
-    const sortKey = (tuple: Array<string>) => `${tuple[0]}|${tuple[1]}`;
+    const sortKey = (tuple: Array<string | number>) => `${tuple[0]}|${tuple[1]}`;
     const actual = rules
         .map((rule) => [rule.trait, rule.attacker, rule.defender])
         .sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'zh-Hans-CN'));
@@ -406,16 +407,16 @@ test('pvpCounter：8 条 = 设计案「克制谱系」，职业链 坦克→射�
 test('pvpCounter：四职业各自只克一个、且没有一条「克自己」', () => {
     const roles = counterRulesOf().filter((rule) => rule.trait === 'attack');
     const attackers = roles.map((rule) => rule.attacker).sort();
-    assert.deepEqual(attackers, ['坦克', '射手', '战士', '法师'].sort(), '四个职业各一条，不重复不遗漏');
+    assert.deepEqual(attackers, [1, 2, 3, 4], '四个职业各一条，不重复不遗漏');
     for (const rule of roles) assert.notEqual(rule.attacker, rule.defender, '不能克自己');
     //  形成单环：从任一点出发跟 4 步回到自己。
-    let current = '坦克';
-    const path: string[] = [current];
+    let current = 4;
+    const path: number[] = [current];
     for (let step = 0; step < 4; step += 1) {
         current = roles.find((rule) => rule.attacker === current)!.defender;
         path.push(current);
     }
-    assert.equal(current, '坦克', `应当是一个 4 环，实际路径 ${path.join('→')}`);
+    assert.equal(current, 4, `应当是一个 4 环，实际路径 ${path.join('→')}`);
     assert.equal(new Set(path).size, 4, '四步必须正好走遍四个职业');
 });
 
@@ -423,8 +424,8 @@ test('全局克制 × 技能级克制条：两套同源后相乘（射手打战�
     //  68001 豌豆游侠是「花果·射手」，克制条 100103 是「对蘑菇阵营 +9%」（阵营向）；
     //  这里把职业向的 `counterRole2`（对战士）也挂上，模拟「职业猎杀协议」那批卡。
     const harness = makeHarness({
-        attackerTraits: { attack: '射手', camp: '花果' },
-        defenderTraits: { attack: '战士', camp: '僵尸' },
+        attackerTraits: { attack: 1, camp: 1 },
+        defenderTraits: { attack: 2, camp: 4 },
         attackerPatch: { counterRole2Pct: 24 },
         counters: counterRulesOf(),
     });
@@ -435,8 +436,8 @@ test('全局克制 × 技能级克制条：两套同源后相乘（射手打战�
 
 test('全局克制 × 技能级克制条：链条以外不生效（射手打法师不再是克制）', () => {
     const harness = makeHarness({
-        attackerTraits: { attack: '射手', camp: '花果' },
-        defenderTraits: { attack: '法师', camp: '花果' },
+        attackerTraits: { attack: 1, camp: 1 },
+        defenderTraits: { attack: 3, camp: 1 },
         counters: counterRulesOf(),
     });
     harness.attack();

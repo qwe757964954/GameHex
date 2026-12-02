@@ -50,10 +50,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 
 判定型、分派型枚举一律用数字 id：状态硬控、修改器域/运算/单位、技能触发/状态机/升级推进、战斗事件类型。这些值在结算闸门和事件流里每帧比较，数字更省，也不会因为表里英文拼写不一致而静默走默认分支。
 
-标识型枚举保留字符串：
-
-- `ZCStatId`、`ZCTextStatId`：属性名同时是 modifier 记录的 key、日志字段和配置列名，改数字会丢掉跨端对齐能力。
-- `ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait`：值就是美术资源后缀（`rarity_gold`）和受击特效路径（`<职业>受击`），字符串即资源键。
+标识型枚举仍保留字符串：`ZCStatId`、`ZCTextStatId` 的属性名同时是 modifier 记录的 key、日志字段和配置列名，改数字会丢掉跨端对齐能力。卡牌品级/职业/阵营不再属于这一类：运行时枚举统一为数字 id，`cardUiArtRarity.rarity`、`cardUiArtClass.class`、`cardUiArtCamp.camp` 的英文值只作为美术资源键，由 `ZCConfigEnumLabels.ts` 的 `ZC_CARD_RARITY_ART_KEYS` / `ZC_ATTACK_TRAIT_ART_KEYS` / `ZC_CAMP_TRAIT_ART_KEYS` 在边界转换；中文展示名同样集中在该文件，生成物里不再生成 `*_NAMES`。`pvpTile.rarityWeights`、`zcGuide.rewards[].rarity`、`levelInfo.gradeProModifier` 也按品级数字 id 存键。生成器对数字枚举输出 `export enum`，不再额外生成 `export type X = (typeof X)[keyof typeof X]`；`ZCStatId` / `ZCTextStatId` 这类字符串标识键仍用 `const + 字面量联合`。
 
 新增字符串枚举必须在登记单写 `stringReason`，否则 `config:validate` 直接失败；判定型枚举标 `numericCandidate: true` 进入迁移排期。
 
@@ -71,15 +68,13 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
         { "table": "pvpCard", "field": "type", "exclude": [{ "field": "id", "value": "1001" }] },
         { "table": "pvpTile", "field": "eligibleCardTypes" }
       ],
-      "array": "ZC_CARD_TYPES",
-      "labels": "ZC_CARD_TYPE_NAMES",
       "values": [{ "key": "Mine", "value": 1, "label": "金矿" }]
     }
   }
 }
 ```
 
-`sources[].where` 圈定行子集，`exclude` 排除已知独立行，`ignoreValues` 排除不属于本枚举的值。表格式同时支持 `{k,v}` 压缩列存与行对象数组。
+`sources[].where` 圈定行子集，`exclude` 排除已知独立行，`ignoreValues` 排除不属于本枚举的值。表格式同时支持 `{k,v}` 压缩列存与行对象数组。`label` 只写入登记单供校验与生成器注释使用；生成物不再生成 `*_NAMES` 映射，中文展示名统一放 `zcds/model/ZCConfigEnumLabels.ts`。
 
 ## 4. 操作流程
 
@@ -87,7 +82,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 2. 只改登记单后重生成：`npm run config:enums`。
 3. 提交前校验：`npm run config:validate`（含 `gen_config_enums.mjs --check`）。
 4. 新增一个配置枚举：登记单加 `enums` 项 → 生成 → 在所属业务模块 `import` 后原路径 `export`，消费方零改动。
-5. 不要把生成物复制进业务文件，也不要新增第二份 `as const` 数组。
+5. 不要把生成物复制进业务文件，也不要新增第二份 `as const` 数组；需要遍历枚举时由业务侧从 `enum` 派生（`ZCEnumValues.zcNumericEnumValues`），不在登记单或生成物里维护数组。
 
 ## 5. 本轮改造
 
@@ -99,13 +94,15 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 
 | 文件 | 保留符号 |
 | --- | --- |
-| `zcds/model/ZCCombatCatalog.ts` | `ZCCardType`、`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait`、`ZCSkillTrigger`、`ZCCombatEventType` |
+| `zcds/model/ZCCombatCatalog.ts` | `ZCCardType`、`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait`、`ZCSkillTrigger`、`ZCCombatEventType`；同时转发 `ZCConfigEnumLabels.ts` 的中文标签 |
 | `zcds/model/ZCStatSchema.ts` | `ZCStatId`、`ZCTextStatId`、`ZCModifierDomain`、`ZCStatOperation`、`ZCSourceUnit`、`ZCSkillStateMode`、`ZCSkillProgressionMode` |
 | `zcds/model/ZCStatusEffect.ts` | `ZCControlKind`、`ZCStatusBasis`、`ZCStatusRefreshPolicy` |
 | `zcds/model/ZCPvpTileRules.ts` | `ZCPvpTileType`、`ZC_PVP_TILE_TYPES` |
 | `zcds/model/ZCNeutralResourceGroup.ts` | `ZCNeutralResourceType` |
 
-护栏：`tests/config-enum-single-source.test.ts` 断言表值全部登记、生成物与登记单逐字一致、卡牌维度数组是同一引用。
+护栏：`tests/config-enum-single-source.test.ts` 断言表值全部登记、生成物与登记单逐字一致、卡牌维度数组由枚举派生且顺序稳定。
+
+2026-12-02 收口：`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait` 全部改为数字 id（品级 `4/3/2/1`、职业与阵营 `1..4`），`pvpCard/monsterCard.rarity` 与 `traits.attack/camp` 直接存数字；`ZCPvpDrawRarity` 的抽空用 `0`，`pvpTile.rarityWeights` 与 `zcGuide.rewards[].rarity` 同步改 `0..4`。中文展示名与英文美术键集中到 `zcds/model/ZCConfigEnumLabels.ts`，生成物只保留数字与注释。
 
 ## 6. 表侧待办（需要策划确认，未单侧修改）
 
@@ -113,12 +110,9 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 2. `pvpAttrMap` 清理 41 行空 `statId` 占位行，或明确标 `enabled = 0`。
 3. `stateMode` 统一语义：`pvpSkillPlan` 与 `pvpSkillBinding` 要么合并成一列，要么改成两个不同名字段。
 4. `pvpAttrMap.sourceUnit = text` 拆分：文本覆盖（`type/model/attackType`）与 buff 名称（`bannerCritRate`）分开。
-5. 卡牌职业/阵营把中文 traits 改为英文 id，`name` 列作为 label；影响 `pvpCounter/pvpBond` 与受击特效路径，需单独排期。
+5. ~~卡牌职业/阵营把中文 traits 改为英文 id~~（2026-12-02 已落地并继续数值化：`pvpCard` 与 `monsterCard` 的 `traits.attack/camp`、`rarity` 全部改数字 id，`pvpCounter/pvpBond` 同步；`cardUiArtClass/Camp/Rarity` 的英文值仅作美术键，由 `ZCConfigEnumLabels.ts` 在边界转换）。
 6. 技能 `behaviorKey` 由表显式引用行为注册表，删除 `validate_skill_pipeline.mjs` 里的第二份 `LEGACY_RUNTIME_SCRIPTS`。
-7. 判定型枚举数值化，按批改表、登记单和测试断言，代码逻辑不动（符号常量不变）：
-   - 第一批：`pvpStatus.control`、`periodicBasis`、`refreshPolicy`
-   - 第二批：`pvpAttrMap.domain`、`operation`、`sourceUnit`
-   - 第三批：`pvpSkillPlan.stateMode`、`progressionMode`、`pvpSkillBinding.trigger`、`pvpSkill.mode`
+7. ~~判定型枚举数值化~~（2026-12-02 已落地：`pvpStatus.control/periodicBasis/refreshPolicy`、`pvpAttrMap.domain/operation/sourceUnit`、`pvpSkillPlan.stateMode/progressionMode/operation`、`pvpSkillBinding.trigger/stateMode`、`pvpSkill.mode/trigger` 已全部改为数字 id；逻辑符号常量不变）。
 
 ## 7. 未纳入本轮
 

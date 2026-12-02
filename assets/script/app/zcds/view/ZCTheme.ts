@@ -208,11 +208,11 @@ export const ZC_SPAWN_SELECTION_COLORS = Object.freeze({
 /** 战斗指南条目的文字与稀有度配色。*/
 export const ZC_GUIDE_INK_COLOR = Object.freeze(new Color(87, 46, 35, 255));
 export const ZC_GUIDE_RARITY_COLORS: Readonly<Record<ZCGuideReward['rarity'], Color>> = Object.freeze({
-    empty: ZC_GUIDE_INK_COLOR,
-    green: Object.freeze(new Color(74, 143, 34, 255)),
-    blue: Object.freeze(new Color(42, 111, 184, 255)),
-    purple: Object.freeze(new Color(139, 63, 196, 255)),
-    gold: Object.freeze(new Color(229, 115, 3, 255)),
+    0: ZC_GUIDE_INK_COLOR,
+    1: Object.freeze(new Color(74, 143, 34, 255)),
+    2: Object.freeze(new Color(42, 111, 184, 255)),
+    3: Object.freeze(new Color(139, 63, 196, 255)),
+    4: Object.freeze(new Color(229, 115, 3, 255)),
 });
 
 /** 野怪集火与状态配色（数值真源仍在 `model/ZCMonsterPresentation`）。*/

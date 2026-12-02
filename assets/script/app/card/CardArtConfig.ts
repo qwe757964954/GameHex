@@ -1,5 +1,10 @@
 import { createIconArtResolver, type IconArtResolver, type IconRow } from '../HeadArtModel';
 import { ZC_CARD_CAMPS, ZC_CARD_CLASSES, ZC_CARD_RARITIES, type ZCCardCamp, type ZCCardClass, type ZCCardRarity, type ZCCardRarityMeta } from './CardLineupTypes';
+import { ZC_CARD_RARITY_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';
+
+const RARITY_BY_ART_KEY: ReadonlyMap<string, ZCCardRarity> = new Map(
+    Object.entries(ZC_CARD_RARITY_ART_KEYS).map(([id, key]) => [key, Number(id) as ZCCardRarity]),
+);
 
 const RARITY_ART_FIELDS = ['face', 'disc', 'frame', 'diamond'] as const;
 const CLASS_ART_FIELDS = ['badge', 'boardHero'] as const;
@@ -130,23 +135,23 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
     const rarities: ICardRarityMeta[] = [];
     const seenRaritySort = new Set<number>();
 
-    const seenRarity = new Set<string>();
+    const seenRarity = new Set<ZCCardRarity>();
     const seenRarityName = new Set<string>();
     for (const value of tables.rarity) {
         const table = CARD_ART_TABLES.rarity;
         const row = asRow(value, table);
-        const rarityId = row.rarity;
-        if (typeof rarityId !== 'string' || !ZC_CARD_RARITIES.includes(rarityId as ZCCardRarity)) {
-            throw new Error(`${table} 未知品级：${String(rarityId)}（只接受 gold/purple/blue/green）`);
+        const rarityKey = String(row.rarity ?? '');
+        const rarity = RARITY_BY_ART_KEY.get(rarityKey);
+        if (!rarity) {
+            throw new Error(`${table} 未知品级：${String(row.rarity)}（只接受 gold/purple/blue/green）`);
         }
-        if (seenRarity.has(rarityId)) throw new Error(`${table} 重复品级：${rarityId}`);
-        seenRarity.add(rarityId);
-        const rarity = rarityId as ZCCardRarity;
-        const name = readName(row, table, rarityId);
+        if (seenRarity.has(rarity)) throw new Error(`${table} 重复品级：${rarityKey}`);
+        seenRarity.add(rarity);
+        const name = readName(row, table, rarityKey);
         if (seenRarityName.has(name)) throw new Error(`${table} name 重复：${name}`);
         seenRarityName.add(name);
-        const sort = readSort(row, table, rarityId);
-        if (seenRaritySort.has(sort)) throw new Error(`${table} sort 重复：${rarityId}=${sort}`);
+        const sort = readSort(row, table, rarityKey);
+        if (seenRaritySort.has(sort)) throw new Error(`${table} sort 重复：${rarityKey}=${sort}`);
         seenRaritySort.add(sort);
         rarities.push({ id: rarity, name, sort });
         for (const field of RARITY_ART_FIELDS) {
@@ -169,6 +174,8 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
         if (seenClass.has(cardClass)) throw new Error(`${table} 重复职业：${cardClass}`);
         seenClass.add(cardClass);
         const name = readName(row, table, cardClass);
+        if (classByTrait.has(cardClass)) throw new Error(`${table} class 重复：${cardClass}（traits 归一化会歧义）`);
+        classByTrait.set(cardClass, cardClass);
         if (classByTrait.has(name)) throw new Error(`${table} name 重复：${name}（traits 归一化会歧义）`);
         classByTrait.set(name, cardClass);
         const sort = readSort(row, table, cardClass);
@@ -194,6 +201,8 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
         if (seenCamp.has(camp)) throw new Error(`${table} 重复阵营：${camp}`);
         seenCamp.add(camp);
         const name = readName(row, table, camp);
+        if (campByTrait.has(camp)) throw new Error(`${table} camp 重复：${camp}（traits 归一化会歧义）`);
+        campByTrait.set(camp, camp);
         if (campByTrait.has(name)) throw new Error(`${table} name 重复：${name}（traits 归一化会歧义）`);
         campByTrait.set(name, camp);
         camps.push({ id: camp, name });

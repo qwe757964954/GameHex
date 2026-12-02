@@ -122,7 +122,7 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: true, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: SKILL_ID, name: '雷蕉普攻', mode: 'projectile',
+        skillId: SKILL_ID, name: '雷蕉普攻', mode: 2,
         projectileSpeed: 0, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
@@ -139,7 +139,7 @@ function chainContext(
     const damaged: Array<{ id: number; damage: number }> = [];
     const runtime = {
         skillChainId: CHAIN, behaviorKey: ZC_CHAIN_BEHAVIOR_KEY,
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const context = {
         rules: {
@@ -614,7 +614,7 @@ test('冷却制：开局首次只挂 CD，12 秒后才放；且复用不了 bolt
     const state = makeState(units);
     const runtime = {
         skillChainId: CHAIN, behaviorKey: ZC_CHAIN_BEHAVIOR_KEY,
-        trigger: 'none', stateMode: 'none', parameters: { ...TIER_PARAMS[0] },
+        trigger: 'none', stateMode: 1, parameters: { ...TIER_PARAMS[0] },
     } as unknown as ZCSkillRuntimeDefinition;
     let casts = 0;
     const params = {
@@ -653,7 +653,7 @@ test('参数不全被拒时不吃 CD（下帧重试）', () => {
     const state = makeState(units);
     const runtime = {
         skillChainId: CHAIN, behaviorKey: ZC_CHAIN_BEHAVIOR_KEY,
-        trigger: 'none', stateMode: 'none', parameters: { ...TIER_PARAMS[0] },
+        trigger: 'none', stateMode: 1, parameters: { ...TIER_PARAMS[0] },
     } as unknown as ZCSkillRuntimeDefinition;
     const params = {
         statusSystem: { statModsOf: () => ({}), hasDef: () => false, apply: () => ({ applied: false }), exportSnapshot: () => ({ nextUid: 1, units: [] }) },

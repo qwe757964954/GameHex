@@ -25,8 +25,8 @@ function snapshot(units: ZCUnitState[]): ZCSnapshot {
 
 function runtime(parameters: Record<string, number>, extra: Partial<ZCSkillRuntimeDefinition> = {}): ZCSkillRuntimeDefinition {
     return {
-        unitId: '68002', skillId: 30802, behaviorKey: 'empowered_attack', trigger: 'every_seconds',
-        stateMode: 'counter', parameters, ...extra,
+        unitId: '68002', skillId: 30802, behaviorKey: 'empowered_attack', trigger: 2,
+        stateMode: 2, parameters, ...extra,
     };
 }
 
@@ -46,7 +46,7 @@ function context(statusSystem: ZCStatusSystem, runtimes: Map<number, ZCSkillRunt
 test('常驻被动状态只挂一次，缺省不挂', () => {
     const statusSystem = new ZCStatusSystem();
     statusSystem.register({
-        id: 'thorn', name: 'thorn', durationSeconds: 0, refreshPolicy: 'refresh',
+        id: 'thorn', name: 'thorn', durationSeconds: 0, refreshPolicy: 1,
         statMods: { damageTakenRangedPct: -10 }, behavior: { kind: 'none' },
     });
     const withPassive = unit(1);

@@ -256,7 +256,7 @@ test('五个召唤字段 + summonReadyAt 都进了快照白名单（漏一个 �
 function triggerParams(overrides: Record<string, unknown>) {
     const runtime = {
         skillChainId: CHAIN, behaviorKey: 'summon_unit',
-        trigger: 'none', stateMode: 'none', parameters: { ...TIER_PARAMS[0] },
+        trigger: 'none', stateMode: 1, parameters: { ...TIER_PARAMS[0] },
     } as unknown as ZCSkillRuntimeDefinition;
     return {
         statusSystem: {
@@ -319,7 +319,7 @@ test('没配 summonCooldown ⇒ 这条车道对这张卡是空的（不刷日志
     let casts = 0;
     const runtime = {
         skillChainId: CHAIN, behaviorKey: 'summon_unit',
-        trigger: 'none', stateMode: 'none', parameters: { summonCount: 4 },
+        trigger: 'none', stateMode: 1, parameters: { summonCount: 4 },
     } as unknown as ZCSkillRuntimeDefinition;
     const params = triggerParams({ runtimeOf: () => runtime, cast: (key) => {
             if (key === 'summon_unit') {
@@ -592,7 +592,7 @@ function combatContext(options: {
             attackRange: 45, attackInterval: 1.8, attackDuration: 1.3, attackHitTime: 0.52,
             bodyRadius: 24, spawnSeconds: 0, flying: false, canAttackAir: true, hero: true,
             prefabPath: '', prefabSize: 1,
-            attackProfile: { skillId: SKILL_ID, name: '普攻', mode: 'melee', projectileSpeed: 0 },
+            attackProfile: { skillId: SKILL_ID, name: '普攻', mode: 1, projectileSpeed: 0 },
             secondaryProfile: undefined,
         }),
         controlOf: () => null,

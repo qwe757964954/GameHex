@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -339,7 +340,7 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: false, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: 30271, name: '菇八戒普攻', mode: 'melee',
+        skillId: 30271, name: '菇八戒普攻', mode: 1,
         projectileSpeed: 0, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
@@ -373,7 +374,7 @@ function dashContext(units: ZCUnitState[], applied: Array<{ unitId: string; id: 
             ...perOwner(() => new Map()),
             [ZCOwner.Player]: new Map([['68012:30271', {
                 skillChainId: 101204, behaviorKey: 'charge_shield',
-                trigger: 'none', stateMode: 'none', parameters: CHARGE_PARAMS[0],
+                trigger: 'none', stateMode: 1, parameters: CHARGE_PARAMS[0],
             } as unknown as ZCSkillRuntimeDefinition]]),
         } as unknown as IZCAttackResolutionContext['skillRuntime'],
         statPatches: perOwner(() => new Map<string, ZCUnitStatPatch>()),
@@ -487,7 +488,7 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
     const state = makeState([caster]);
     const runtime = {
         skillChainId: chain, behaviorKey,
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const registered = new Map<string, Record<string, unknown>>();
     const applied: Array<{ unitId: string; id: string }> = [];
@@ -645,7 +646,7 @@ test('冲锋 102303：朝最近敌人冲、冲到他身上为止；半径内没�
     assert.equal(tester.landed.length, 1);
     assert.ok(Math.abs(tester.landed[0].x - 18) < 1e-9, `应停在目标身上，实际 ${tester.landed[0].x}`);
     assert.equal(tester.dashOptions[0].statusId, singleStrikeStunStatusId(1), '眩晕走参数化硬控签名');
-    assert.equal(tester.registered.get(singleStrikeStunStatusId(1))!.control, 'stun');
+    assert.equal(tester.registered.get(singleStrikeStunStatusId(1))!.control, ZCControlKind.Stun);
 
     //  搜索半径（300 表值 = 90 世界）内没人 ⇒ 不冲、CD 保持就绪。
     const lonely = harness(DASH_2303_PARAMS[0], 'legacy_dash', 102303, '68023');

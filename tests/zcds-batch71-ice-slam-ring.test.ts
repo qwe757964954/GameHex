@@ -154,7 +154,7 @@ function buildIceSlamView(): { view: any; sprite: any } {
 
 function iceSlamEvent(startedAt: number, hold: number | undefined) {
     const event: Record<string, unknown> = {
-        id: 71, type: 'area', owner: 'player', sourceUnitId: 1, targetUnitId: null,
+        id: 71, type: 3, owner: 'player', sourceUnitId: 1, targetUnitId: null,
         skillId: 102403, skillName: '冰山陨落', effectKey: null, projectileKey: null,
         effectPrefabPath: ZC_EFFECT_PATHS.iceSlam,
         fromX: 0, fromY: 0, toX: 0, toY: 0, radius: 36, damage: 0, empowered: false,

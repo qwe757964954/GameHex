@@ -1,3 +1,4 @@
+import { ZCModifierDomain, ZCStatOperation } from '../../generated/refGen/ZCConfigEnums';
 import { ControllerBase, type IControllerContext, type IControllerResources } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { ZC_BATTLE_TYPE_CHAPTER } from '../../battle/BattleStartModel';
@@ -5,7 +6,7 @@ import { buildDamageStatistics } from '../../battle/BattleStatisticsModel';
 import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { GAME_AUDIO } from '../../ResConst';
 import { buildZCBarracksInfo } from '../model/ZCBarracksInfo';
-import { findCatalogCard, type ZCCardRarity, type ZCDeckCard, type ZCUnitDefinition } from '../model/ZCCombatCatalog';
+import { findCatalogCard, ZCCardRarity, type ZCDeckCard, type ZCUnitDefinition } from '../model/ZCCombatCatalog';
 import { ZCGameModel } from '../model/ZCGameModel';
 import { ZCOwner } from '../model/ZCMapConfig';
 import { captureZCMatchConfig, type ZCMatchConfig } from '../model/ZCMatchConfig';
@@ -55,8 +56,8 @@ const MONSTER_FOCUS_TOAST_REPEAT_SECONDS = 1;
  */
 export function battleDrawSoundOf(rarity: ZCCardRarity | undefined): string {
     if (!rarity) return GAME_AUDIO.drawEmpty;
-    if (rarity === 'gold') return GAME_AUDIO.drawGold;
-    if (rarity === 'purple') return GAME_AUDIO.drawPurple;
+    if (rarity === ZCCardRarity.Gold) return GAME_AUDIO.drawGold;
+    if (rarity === ZCCardRarity.Purple) return GAME_AUDIO.drawPurple;
     // 'blue' / 'green' 共用一颗：用户口径「抽出蓝绿卡 都播放 蓝绿卡音效」。
     return GAME_AUDIO.drawGreenBlue;
 }
@@ -212,10 +213,10 @@ export class ZCBattleRuntimeController extends ControllerBase {
                     const attackModifiers = loadouts
                         .filter(loadout => loadout.targetUnitId === unitId)
                         .flatMap(loadout => loadout.typedModifiers.filter(modifier =>
-                            modifier.domain === 'unit' && modifier.statId === 'attack'));
+                            modifier.domain === ZCModifierDomain.Unit && modifier.statId === 'attack'));
                     const unitRate = config.unitRates?.[owner]?.[unitId]?.attackRate;
                     const hasServerOverride = attackModifiers.some(modifier =>
-                        modifier.sourceKind === 'server' && modifier.operation === 'override');
+                        modifier.sourceKind === 'server' && modifier.operation === ZCStatOperation.Override);
                     return [{
                         cardId: card.id, unitId, name: card.name, baseAttack: model.definitionForUnit(unitId).attack,
                         attackModifiers, appliedRate: unitRate ?? (hasServerOverride ? 1 : config.ownerRates?.[owner]?.attackRate ?? 1),
@@ -594,7 +595,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
                 //  回落到单位定义（`parseUnits` 从同一张表的 headIcon / rarity 带过来），
                 //  否则统计里会留一个空头像 + 绿色兜底底框。都查不到才按绿（普通）兜底。
                 iconKey: deckCard?.headIcon ?? definition.headIcon ?? '',
-                rarity: deckCard?.rarity ?? definition.rarity ?? 'green',
+                rarity: deckCard?.rarity ?? definition.rarity ?? ZCCardRarity.Green,
                 damage: card.damage, damageTaken: card.damageTaken,
                 deckOrder: deck.findIndex(entryCard => entryCard.id === card.cardId),
             });

@@ -184,7 +184,7 @@ function splitTriggerParams(options: {
 }) {
     const runtime = {
         skillChainId: SPLIT_CHAIN, behaviorKey: 'summon_unit',
-        trigger: 'none', stateMode: 'none',
+        trigger: 'none', stateMode: 1,
         parameters: {
             summonEvery: 8, summonCount: 3, summonHpInherit: 0.3, summonAttackInherit: 0.3,
         },
@@ -361,7 +361,7 @@ function teamBuffParams(tierIndex: number, statuses: ReturnType<typeof fakeStatu
     }
     const runtime = {
         skillChainId: BANANA_CHAIN, behaviorKey: 'team_buff',
-        trigger: 'none', stateMode: 'none', parameters: bag,
+        trigger: 'none', stateMode: 1, parameters: bag,
     } as unknown as ZCSkillRuntimeDefinition;
     return {
         statusSystem: statuses.statusSystem,
@@ -576,7 +576,7 @@ const ROAR_DEFINITION = {
     attackDuration: 1.3, attackHitTime: 0.52, bodyRadius: 24, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: true, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: 30216, name: '南瓜战神普攻', mode: 'melee',
+        skillId: 30216, name: '南瓜战神普攻', mode: 1,
         projectileSpeed: 0, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
@@ -605,7 +605,7 @@ function castContext(units: ZCUnitState[], params: Record<string, number>,
     const damaged: Array<{ id: number; damage: number }> = [];
     const runtime = {
         skillChainId: spec.chainId, behaviorKey: spec.behaviorKey,
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const context = {
         rules: {
@@ -817,7 +817,7 @@ test('102304 半径内没有敌人 ⇒ 拒放（不白吃 8 秒 CD）', () => {
     //  触发层：被拒不吃 CD，下帧重试。
     let casts = 0;
     const runtime = {
-        skillChainId: PUMPKIN_CHAIN, behaviorKey: 'roar', trigger: 'none', stateMode: 'none',
+        skillChainId: PUMPKIN_CHAIN, behaviorKey: 'roar', trigger: 'none', stateMode: 1,
         parameters: { roarCooldown: 8, roarRadius: 150, roarDamageRate: 1, roarAttackPct: -20, roarSeconds: 3 },
     } as unknown as ZCSkillRuntimeDefinition;
     const tickParams = {
@@ -937,7 +937,7 @@ test('102004 触发：CD 走独立的 stormReadyAt，首次只挂 CD', () => {
     const caster = makeUnit(1, JOKER_UNIT);
     const units = [caster];
     const runtime = {
-        skillChainId: JOKER_CHAIN, behaviorKey: 'storm_zone', trigger: 'none', stateMode: 'none',
+        skillChainId: JOKER_CHAIN, behaviorKey: 'storm_zone', trigger: 'none', stateMode: 1,
         parameters: stormParams(8),
     } as unknown as ZCSkillRuntimeDefinition;
     let casts = 0;

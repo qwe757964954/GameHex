@@ -39,6 +39,7 @@ protected _RefMgrcardLevelUp:RefMgrcardLevelUpBase<IRefcardLevelUp>;
 protected _RefMgrcardUiArtCamp:RefMgrcardUiArtCampBase<IRefcardUiArtCamp>;
 protected _RefMgrcardUiArtClass:RefMgrcardUiArtClassBase<IRefcardUiArtClass>;
 protected _RefMgrcardUiArtRarity:RefMgrcardUiArtRarityBase<IRefcardUiArtRarity>;
+protected _RefMgrcardUiArtType:RefMgrcardUiArtTypeBase<IRefcardUiArtType>;
 protected _RefMgrcelebrationConfig:RefMgrcelebrationConfigBase<IRefcelebrationConfig>;
 protected _RefMgrcelebrationRank:RefMgrcelebrationRankBase<IRefcelebrationRank>;
 protected _RefMgrcelebrationShop:RefMgrcelebrationShopBase<IRefcelebrationShop>;
@@ -128,6 +129,9 @@ protected _RefMgrpvpTile:RefMgrpvpTileBase<IRefpvpTile>;
 protected _RefMgrpvpTileGen:RefMgrpvpTileGenBase<IRefpvpTileGen>;
 protected _RefMgrpvpTileGenParams:RefMgrpvpTileGenParamsBase<IRefpvpTileGenParams>;
 protected _RefMgrpvpUnitGrowth:RefMgrpvpUnitGrowthBase<IRefpvpUnitGrowth>;
+protected _RefMgrpvpWall:RefMgrpvpWallBase<IRefpvpWall>;
+protected _RefMgrpvpWallSkillLevel:RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>;
+protected _RefMgrpvpWallType:RefMgrpvpWallTypeBase<IRefpvpWallType>;
 protected _RefMgrrechargeDaily:RefMgrrechargeDailyBase<IRefrechargeDaily>;
 protected _RefMgrrechargeGiftActPlan:RefMgrrechargeGiftActPlanBase<IRefrechargeGiftActPlan>;
 protected _RefMgrrefToCodeEnum:RefMgrrefToCodeEnumBase<IRefrefToCodeEnum>;
@@ -159,6 +163,9 @@ protected _RefMgrtaskMain:RefMgrtaskMainBase<IReftaskMain>;
 protected _RefMgrtaskType:RefMgrtaskTypeBase<IReftaskType>;
 protected _RefMgrtaskUnion:RefMgrtaskUnionBase<IReftaskUnion>;
 protected _RefMgrtaskUnionProgress:RefMgrtaskUnionProgressBase<IReftaskUnionProgress>;
+protected _RefMgrtowerDefence:RefMgrtowerDefenceBase<IReftowerDefence>;
+protected _RefMgrtowerGrade:RefMgrtowerGradeBase<IReftowerGrade>;
+protected _RefMgrtowerLevel:RefMgrtowerLevelBase<IReftowerLevel>;
 protected _RefMgrunionDiscount:RefMgrunionDiscountBase<IRefunionDiscount>;
 protected _RefMgrunionLevel:RefMgrunionLevelBase<IRefunionLevel>;
 protected _RefMgrunionOfficial:RefMgrunionOfficialBase<IRefunionOfficial>;
@@ -168,9 +175,6 @@ protected _RefMgrwall:RefMgrwallBase<IRefwall>;
 protected _RefMgrwallType:RefMgrwallTypeBase<IRefwallType>;
 protected _RefMgrzcGuide:RefMgrzcGuideBase<IRefzcGuide>;
 protected _RefMgrzcGuideParams:RefMgrzcGuideParamsBase<IRefzcGuideParams>;
-protected _RefMgrpvpWall:RefMgrpvpWallBase<IRefpvpWall>;
-protected _RefMgrpvpWallSkillLevel:RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>;
-protected _RefMgrpvpWallType:RefMgrpvpWallTypeBase<IRefpvpWallType>;
 get RefMgractivity(){if(!this._RefMgractivity){this._RefMgractivity=new RefMgractivityBase<IRefactivity>()}return this._RefMgractivity}
 get RefMgractivityTab(){if(!this._RefMgractivityTab){this._RefMgractivityTab=new RefMgractivityTabBase<IRefactivityTab>()}return this._RefMgractivityTab}
 get RefMgrad(){if(!this._RefMgrad){this._RefMgrad=new RefMgradBase<IRefad>()}return this._RefMgrad}
@@ -209,6 +213,7 @@ get RefMgrcardLevelUp(){if(!this._RefMgrcardLevelUp){this._RefMgrcardLevelUp=new
 get RefMgrcardUiArtCamp(){if(!this._RefMgrcardUiArtCamp){this._RefMgrcardUiArtCamp=new RefMgrcardUiArtCampBase<IRefcardUiArtCamp>()}return this._RefMgrcardUiArtCamp}
 get RefMgrcardUiArtClass(){if(!this._RefMgrcardUiArtClass){this._RefMgrcardUiArtClass=new RefMgrcardUiArtClassBase<IRefcardUiArtClass>()}return this._RefMgrcardUiArtClass}
 get RefMgrcardUiArtRarity(){if(!this._RefMgrcardUiArtRarity){this._RefMgrcardUiArtRarity=new RefMgrcardUiArtRarityBase<IRefcardUiArtRarity>()}return this._RefMgrcardUiArtRarity}
+get RefMgrcardUiArtType(){if(!this._RefMgrcardUiArtType){this._RefMgrcardUiArtType=new RefMgrcardUiArtTypeBase<IRefcardUiArtType>()}return this._RefMgrcardUiArtType}
 get RefMgrcelebrationConfig(){if(!this._RefMgrcelebrationConfig){this._RefMgrcelebrationConfig=new RefMgrcelebrationConfigBase<IRefcelebrationConfig>()}return this._RefMgrcelebrationConfig}
 get RefMgrcelebrationRank(){if(!this._RefMgrcelebrationRank){this._RefMgrcelebrationRank=new RefMgrcelebrationRankBase<IRefcelebrationRank>()}return this._RefMgrcelebrationRank}
 get RefMgrcelebrationShop(){if(!this._RefMgrcelebrationShop){this._RefMgrcelebrationShop=new RefMgrcelebrationShopBase<IRefcelebrationShop>()}return this._RefMgrcelebrationShop}
@@ -298,6 +303,9 @@ get RefMgrpvpTile(){if(!this._RefMgrpvpTile){this._RefMgrpvpTile=new RefMgrpvpTi
 get RefMgrpvpTileGen(){if(!this._RefMgrpvpTileGen){this._RefMgrpvpTileGen=new RefMgrpvpTileGenBase<IRefpvpTileGen>()}return this._RefMgrpvpTileGen}
 get RefMgrpvpTileGenParams(){if(!this._RefMgrpvpTileGenParams){this._RefMgrpvpTileGenParams=new RefMgrpvpTileGenParamsBase<IRefpvpTileGenParams>()}return this._RefMgrpvpTileGenParams}
 get RefMgrpvpUnitGrowth(){if(!this._RefMgrpvpUnitGrowth){this._RefMgrpvpUnitGrowth=new RefMgrpvpUnitGrowthBase<IRefpvpUnitGrowth>()}return this._RefMgrpvpUnitGrowth}
+get RefMgrpvpWall(){if(!this._RefMgrpvpWall){this._RefMgrpvpWall=new RefMgrpvpWallBase<IRefpvpWall>()}return this._RefMgrpvpWall}
+get RefMgrpvpWallSkillLevel(){if(!this._RefMgrpvpWallSkillLevel){this._RefMgrpvpWallSkillLevel=new RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>()}return this._RefMgrpvpWallSkillLevel}
+get RefMgrpvpWallType(){if(!this._RefMgrpvpWallType){this._RefMgrpvpWallType=new RefMgrpvpWallTypeBase<IRefpvpWallType>()}return this._RefMgrpvpWallType}
 get RefMgrrechargeDaily(){if(!this._RefMgrrechargeDaily){this._RefMgrrechargeDaily=new RefMgrrechargeDailyBase<IRefrechargeDaily>()}return this._RefMgrrechargeDaily}
 get RefMgrrechargeGiftActPlan(){if(!this._RefMgrrechargeGiftActPlan){this._RefMgrrechargeGiftActPlan=new RefMgrrechargeGiftActPlanBase<IRefrechargeGiftActPlan>()}return this._RefMgrrechargeGiftActPlan}
 get RefMgrrefToCodeEnum(){if(!this._RefMgrrefToCodeEnum){this._RefMgrrefToCodeEnum=new RefMgrrefToCodeEnumBase<IRefrefToCodeEnum>()}return this._RefMgrrefToCodeEnum}
@@ -329,6 +337,9 @@ get RefMgrtaskMain(){if(!this._RefMgrtaskMain){this._RefMgrtaskMain=new RefMgrta
 get RefMgrtaskType(){if(!this._RefMgrtaskType){this._RefMgrtaskType=new RefMgrtaskTypeBase<IReftaskType>()}return this._RefMgrtaskType}
 get RefMgrtaskUnion(){if(!this._RefMgrtaskUnion){this._RefMgrtaskUnion=new RefMgrtaskUnionBase<IReftaskUnion>()}return this._RefMgrtaskUnion}
 get RefMgrtaskUnionProgress(){if(!this._RefMgrtaskUnionProgress){this._RefMgrtaskUnionProgress=new RefMgrtaskUnionProgressBase<IReftaskUnionProgress>()}return this._RefMgrtaskUnionProgress}
+get RefMgrtowerDefence(){if(!this._RefMgrtowerDefence){this._RefMgrtowerDefence=new RefMgrtowerDefenceBase<IReftowerDefence>()}return this._RefMgrtowerDefence}
+get RefMgrtowerGrade(){if(!this._RefMgrtowerGrade){this._RefMgrtowerGrade=new RefMgrtowerGradeBase<IReftowerGrade>()}return this._RefMgrtowerGrade}
+get RefMgrtowerLevel(){if(!this._RefMgrtowerLevel){this._RefMgrtowerLevel=new RefMgrtowerLevelBase<IReftowerLevel>()}return this._RefMgrtowerLevel}
 get RefMgrunionDiscount(){if(!this._RefMgrunionDiscount){this._RefMgrunionDiscount=new RefMgrunionDiscountBase<IRefunionDiscount>()}return this._RefMgrunionDiscount}
 get RefMgrunionLevel(){if(!this._RefMgrunionLevel){this._RefMgrunionLevel=new RefMgrunionLevelBase<IRefunionLevel>()}return this._RefMgrunionLevel}
 get RefMgrunionOfficial(){if(!this._RefMgrunionOfficial){this._RefMgrunionOfficial=new RefMgrunionOfficialBase<IRefunionOfficial>()}return this._RefMgrunionOfficial}
@@ -338,9 +349,6 @@ get RefMgrwall(){if(!this._RefMgrwall){this._RefMgrwall=new RefMgrwallBase<IRefw
 get RefMgrwallType(){if(!this._RefMgrwallType){this._RefMgrwallType=new RefMgrwallTypeBase<IRefwallType>()}return this._RefMgrwallType}
 get RefMgrzcGuide(){if(!this._RefMgrzcGuide){this._RefMgrzcGuide=new RefMgrzcGuideBase<IRefzcGuide>()}return this._RefMgrzcGuide}
 get RefMgrzcGuideParams(){if(!this._RefMgrzcGuideParams){this._RefMgrzcGuideParams=new RefMgrzcGuideParamsBase<IRefzcGuideParams>()}return this._RefMgrzcGuideParams}
-get RefMgrpvpWall(){if(!this._RefMgrpvpWall){this._RefMgrpvpWall=new RefMgrpvpWallBase<IRefpvpWall>()}return this._RefMgrpvpWall}
-get RefMgrpvpWallSkillLevel(){if(!this._RefMgrpvpWallSkillLevel){this._RefMgrpvpWallSkillLevel=new RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>()}return this._RefMgrpvpWallSkillLevel}
-get RefMgrpvpWallType(){if(!this._RefMgrpvpWallType){this._RefMgrpvpWallType=new RefMgrpvpWallTypeBase<IRefpvpWallType>()}return this._RefMgrpvpWallType}
 
 }
 export class RefMgractivityBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("activity")}}
@@ -381,6 +389,7 @@ export class RefMgrcardLevelUpBase<T extends IRefBase> extends RefMgrBase<T>{con
 export class RefMgrcardUiArtCampBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("cardUiArtCamp")}}
 export class RefMgrcardUiArtClassBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("cardUiArtClass")}}
 export class RefMgrcardUiArtRarityBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("cardUiArtRarity")}}
+export class RefMgrcardUiArtTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("cardUiArtType")}}
 export class RefMgrcelebrationConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("celebrationConfig")}}
 export class RefMgrcelebrationRankBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("celebrationRank")}}
 export class RefMgrcelebrationShopBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("celebrationShop")}}
@@ -470,6 +479,9 @@ export class RefMgrpvpTileBase<T extends IRefBase> extends RefMgrBase<T>{constru
 export class RefMgrpvpTileGenBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTileGen")}}
 export class RefMgrpvpTileGenParamsBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTileGenParams")}}
 export class RefMgrpvpUnitGrowthBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpUnitGrowth")}}
+export class RefMgrpvpWallBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWall")}}
+export class RefMgrpvpWallSkillLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallSkillLevel")}}
+export class RefMgrpvpWallTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallType")}}
 export class RefMgrrechargeDailyBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rechargeDaily")}}
 export class RefMgrrechargeGiftActPlanBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rechargeGiftActPlan")}}
 export class RefMgrrefToCodeEnumBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("refToCodeEnum")}}
@@ -501,6 +513,9 @@ export class RefMgrtaskMainBase<T extends IRefBase> extends RefMgrBase<T>{constr
 export class RefMgrtaskTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskType")}}
 export class RefMgrtaskUnionBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskUnion")}}
 export class RefMgrtaskUnionProgressBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskUnionProgress")}}
+export class RefMgrtowerDefenceBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("towerDefence")}}
+export class RefMgrtowerGradeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("towerGrade")}}
+export class RefMgrtowerLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("towerLevel")}}
 export class RefMgrunionDiscountBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("unionDiscount")}}
 export class RefMgrunionLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("unionLevel")}}
 export class RefMgrunionOfficialBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("unionOfficial")}}
@@ -510,6 +525,3 @@ export class RefMgrwallBase<T extends IRefBase> extends RefMgrBase<T>{constructo
 export class RefMgrwallTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("wallType")}}
 export class RefMgrzcGuideBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("zcGuide")}}
 export class RefMgrzcGuideParamsBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("zcGuideParams")}}
-export class RefMgrpvpWallBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWall")}}
-export class RefMgrpvpWallSkillLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallSkillLevel")}}
-export class RefMgrpvpWallTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallType")}}

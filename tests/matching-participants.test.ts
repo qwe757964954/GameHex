@@ -156,7 +156,7 @@ test('服务端阵容按顺序提供八张卡牌给每名玩家的信息条', ()
     const lookup: MatchProfileLookup = {
         heroStats: () => [], gradeName: () => '', artifactName: () => '', artifactIcon: () => '',
         allArtifactIcons: () => [], headArt: EMPTY_HEAD_ART,
-        cardInfo: heroId => ({ rarity: 'blue', roleIcon: '', headIcon: String(heroId), headRoot: 'head' }),
+        cardInfo: heroId => ({ rarity: 2, roleIcon: '', headIcon: String(heroId), headRoot: 'head' }),
     };
     const model = new MatchingModel(LOCAL_PLAYER, '1', lookup);
     model.acceptBattleResult(normalizeBattleStart({ code: 1, battleId: '9001', seed: '7',

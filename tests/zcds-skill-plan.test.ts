@@ -217,7 +217,7 @@ test('四座守卫塔的技能档位和塔身素材从运行表读取', () => {
         const selected = selectZCSkillPlans(String(tower.id), tower.level, catalogs);
         assert.deepEqual(selected.map(row => [row.statId, row.value]), tower.values.map(value => [tower.stat, value]));
         assert.ok(selected.every(row => row.pvpSkillId === tower.skillId && !row.behaviorKey));
-        assert.equal(skills.find(row => row.skillId === tower.skillId)?.mode, 'projectile');
+        assert.equal(skills.find(row => row.skillId === tower.skillId)?.mode, 2);
         const sprite = guards.find(row => row.id === tower.id)?.towerSprite;
         assert.equal(sprite, `tower-${tower.id}`);
         const meta = JSON.parse(readFileSync(`assets/resources/image/buildings/${sprite}.png.meta`, 'utf8'));
@@ -229,7 +229,7 @@ test('技能 Range / All 通过现有参数袋编译，非法枚举在配置边�
     const config = prepare();
     const row = {
         enabled: 1, modifierId: 99000003, unitId: '68001', skillChainId: 100101, skillLevel: 1,
-        unlockHeroLevel: 1, progressionMode: 'replace', pvpSkillId: 30701,
+        unlockHeroLevel: 1, progressionMode: 1, pvpSkillId: 30701,
         skillParamJson: '{"secondaryTargetMode":1,"strikeTargetMode":2}',
     };
     const catalogs = parseZCModifierCatalogs([], [], { pvpSkillPlan: [row] });
@@ -246,7 +246,7 @@ test('技能 Range / All 通过现有参数袋编译，非法枚举在配置边�
 test('behaviorKey 白名单单一真源：注册表全部键可通过 schema 校验，未注册键在配置边界报错', () => {
     const base = {
         enabled: 1, unitId: '68001', skillChainId: 100101, skillLevel: 1,
-        unlockHeroLevel: 1, progressionMode: 'replace', pvpSkillId: 30701,
+        unlockHeroLevel: 1, progressionMode: 1, pvpSkillId: 30701,
     };
     let index = 0;
     for (const key of ZC_SKILL_BEHAVIOR_KEYS) {
@@ -340,8 +340,8 @@ test('skillParamJson 的 mix.<statId> 编译成第二条单位属性（同条混
     const catalogs = parseZCModifierCatalogs([], [], {
         pvpSkillPlan: [{
             enabled: 1, modifierId: 99000001, unitId: '68001', skillChainId: 100101, skillLevel: 1,
-            unlockHeroLevel: 1, progressionMode: 'replace', pvpSkillId: 30701,
-            statId: 'attack', operation: 'addRate', value: 0.14,
+            unlockHeroLevel: 1, progressionMode: 1, pvpSkillId: 30701,
+            statId: 'attack', operation: 2, value: 0.14,
             skillParamJson: '{"mix.critRate.add":4,"mix.maxHp.addRate":0.06}',
         }],
     });
@@ -352,9 +352,9 @@ test('skillParamJson 的 mix.<statId> 编译成第二条单位属性（同条混
         .filter((item) => item.sourceId === 99000001)
         .map((item) => [item.statId, item]));
     assert.equal(mixed.get('attack')?.value, 0.14, '主属性仍走 statId 那一格');
-    assert.equal(mixed.get('critRate')?.operation, 'add', 'mix.<statId> 缺省 add');
+    assert.equal(mixed.get('critRate')?.operation, 1, 'mix.<statId> 缺省 add');
     assert.equal(mixed.get('critRate')?.value, 4);
-    assert.equal(mixed.get('maxHp')?.operation, 'addRate');
+    assert.equal(mixed.get('maxHp')?.operation, 2);
     assert.equal(mixed.get('maxHp')?.value, 0.06);
 });
 
@@ -364,7 +364,7 @@ test('mix 键写错 statId 时直接抛错，不静默忽略', () => {
         const catalogs = parseZCModifierCatalogs([], [], {
             pvpSkillPlan: [{
                 enabled: 1, modifierId: 99000002, unitId: '68001', skillChainId: 100101, skillLevel: 1,
-                unlockHeroLevel: 1, progressionMode: 'replace', pvpSkillId: 30701,
+                unlockHeroLevel: 1, progressionMode: 1, pvpSkillId: 30701,
                 skillParamJson: '{"mix.attackPct":10}',
             }],
         });

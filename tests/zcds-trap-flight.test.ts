@@ -27,7 +27,7 @@ import test from 'node:test';
 import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCSkillRuntimeDefinition } from '../assets/script/app/zcds/model/ZCSkillRuntime';
-import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZCStatusSystem, ZCStatusBasis } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
 import { ZCGroundZoneSystem } from '../assets/script/app/zcds/model/systems/ZCGroundZoneSystem';
 import { ZCAttackResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
@@ -94,7 +94,7 @@ function trapContext(target: { x: number; y: number } | null, params: Record<str
         attackRange: 550, attackInterval: 1.6, attackDuration: 0.5, attackHitTime: 0.2,
         bodyRadius: 26, spawnSeconds: 0, flying: false, canAttackAir: false, hero: true,
         prefabPath: 'units/units/毒箭蘑菇', prefabSize: 1,
-        attackProfile: { skillId: SKILL_ID, name: '苔针', mode: 'projectile' },
+        attackProfile: { skillId: SKILL_ID, name: '苔针', mode: 2 },
     };
     return {
         rules: { combatDistanceScale: 0.3, combatDamageMultiplier: 1, unitAttackPerTier: 0.16, counterDamageMultiplier: 1.3 },
@@ -344,7 +344,7 @@ test('已经踩响的区域即使这一帧到期，也必须把爆炸结算完',
 function trapTrigger(caster: ZCUnitState, params: Record<string, number> = PARAMS) {
     const runtimeDefinition = {
         unitId: UNIT_ID, skillId: SKILL_ID, behaviorKey: 'trap_place',
-        trigger: 'every_seconds', stateMode: 'none', parameters: params,
+        trigger: 2, stateMode: 1, parameters: params,
     } as unknown as ZCSkillRuntimeDefinition;
     const counters = { casts: 0, accepted: true };
     const state = snapshot([caster]);
@@ -465,7 +465,7 @@ test('三条中毒状态：每秒 15/25/35%、持续 6 秒、按施加者攻击�
             assert.equal(Number(row!.intervalSeconds), 1);
             assert.equal(Number(row!.periodicAmountPct), pct);
             assert.equal(Number(row!.durationSeconds), 6);
-            assert.equal(row!.periodicBasis, 'senderAttack');
+            assert.equal(row!.periodicBasis, ZCStatusBasis.SenderAttack);
         });
     }
 });

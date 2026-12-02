@@ -1,3 +1,4 @@
+import { ZCCombatEventType } from '../ZCCombatCatalog';
 import { ZCDamageSourceKind } from '../ZCGameTypes';
 import { zcEffectDurationOf } from '../ZCEffectCatalog';
 import type { ZCFloatText, ZCGroundZoneState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
@@ -534,7 +535,7 @@ export class ZCGroundZoneSystem {
         const delay = Math.max(0, zone.visualDelaySeconds ?? 0);
         state.combatEvents.push({
             id,
-            type: 'area',
+            type: ZCCombatEventType.Area,
             owner: zone.owner,
             sourceUnitId: zone.sourceUnitId,
             targetUnitId: null,
@@ -594,7 +595,7 @@ export class ZCGroundZoneSystem {
         if (!path) return;
         state.combatEvents.push({
             id: state.nextCombatEventId++,
-            type: 'area',
+            type: ZCCombatEventType.Area,
             owner: zone.owner,
             sourceUnitId: zone.sourceUnitId,
             targetUnitId: null,
@@ -694,7 +695,7 @@ export class ZCGroundZoneSystem {
                     const fireAt = state.elapsedSeconds + index * ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS;
                     state.combatEvents.push({
                         id: state.nextCombatEventId++,
-                        type: 'area',
+                        type: ZCCombatEventType.Area,
                         owner: zone.owner,
                         sourceUnitId: zone.sourceUnitId,
                         targetUnitId: null,
@@ -724,7 +725,7 @@ export class ZCGroundZoneSystem {
                     const impact = zcBulletRainImpactAt(rain, fields, fireAt);
                     state.combatEvents.push({
                         id: state.nextCombatEventId++,
-                        type: 'area',
+                        type: ZCCombatEventType.Area,
                         owner: zone.owner,
                         sourceUnitId: zone.sourceUnitId,
                         targetUnitId: null,
@@ -749,7 +750,7 @@ export class ZCGroundZoneSystem {
                 //  多颗已经发完，不再走下面那条单颗通道（else 分支）
             } else state.combatEvents.push({
                 id: state.nextCombatEventId++,
-                type: 'area',
+                type: ZCCombatEventType.Area,
                 owner: zone.owner,
                 sourceUnitId: zone.sourceUnitId,
                 targetUnitId: null,

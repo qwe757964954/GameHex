@@ -43,7 +43,7 @@ function makeHarness(unitId: string, parameters: Record<string, number>) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId, skillId: 30719, behaviorKey: 'random_strike',
-        trigger: 'none', stateMode: 'none', parameters: { ...parameters },
+        trigger: 'none', stateMode: 1, parameters: { ...parameters },
     };
 
     const state = {
@@ -101,7 +101,7 @@ function fireOnce(harness: ReturnType<typeof makeHarness>): IZCStrikeOptions {
 }
 
 const BASE = {
-    strikeEvery: 1, strikeCount: 3, strikeRadius: 1100,
+    strikeEvery: 1, strikeCount: 3, strikeRadius: 336,
     strikeDamageRate: 3, strikeNearest: 1,
 };
 

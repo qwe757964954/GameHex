@@ -73,7 +73,7 @@ test('升级美术复用卡牌图标入口，骨骼加载失败时保留静态�
         },
     });
     try {
-        const art = await loadCardUpgradedArt(assets, { rarity: 'green', unitPrefabPath: 'skel/hero' } as ZCDeckCard, 'mage', scope);
+        const art = await loadCardUpgradedArt(assets, { rarity: 1, unitPrefabPath: 'skel/hero' } as ZCDeckCard, 'mage', scope);
         assert.deepEqual(prefabPaths, ['skel/hero']);
         assert.deepEqual(spritePaths, [
             'image/carddetail_bg/kpxx_bg_04',

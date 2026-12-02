@@ -79,8 +79,8 @@ function snapshot(units: ZCUnitState[], elapsedSeconds = 0): ZCSnapshot {
 
 function runtime(parameters: Record<string, number>, behaviorKey = 'bolt_strike'): ZCSkillRuntimeDefinition {
     return {
-        unitId: '68016', skillId: 30231, behaviorKey, trigger: 'every_seconds',
-        stateMode: 'none', parameters,
+        unitId: '68016', skillId: 30231, behaviorKey, trigger: 2,
+        stateMode: 1, parameters,
     } as unknown as ZCSkillRuntimeDefinition;
 }
 
@@ -221,7 +221,7 @@ function boltContext(caster: ZCUnitState, target: { id: number; x: number; y: nu
         attackRange: 70, attackInterval: 1.8, attackDuration: 0.5, attackHitTime: 0.2,
         bodyRadius: 26, spawnSeconds: 0, flying: false, canAttackAir: false, hero: true,
         prefabPath: 'units/units/磁电菇', prefabSize: 1,
-        attackProfile: { skillId: 30231, name: '磁电菇普攻', mode: 'projectile' },
+        attackProfile: { skillId: 30231, name: '磁电菇普攻', mode: 2 },
     };
     return {
         rules: { combatDistanceScale: 0.3, combatDamageMultiplier: 1, unitAttackPerTier: 0.16, counterDamageMultiplier: 1.3 },
@@ -642,7 +642,7 @@ test('磁电冲击：每波每个目标各自掷 30% 麻痹，掷中就挂 numb'
 test('软控 numb：attackBlockedOf 为真；硬控闸门照旧只认 control 字段', () => {
     const statusSystem = new ZCStatusSystem();
     statusSystem.register({
-        id: 'numb', name: '麻痹', durationSeconds: 3, maxStacks: 1, refreshPolicy: 'refresh',
+        id: 'numb', name: '麻痹', durationSeconds: 3, maxStacks: 1, refreshPolicy: 1,
         statMods: { moveSpeedPct: -50, attackDisabled: 1 }, behavior: { kind: 'none' },
     });
     statusSystem.apply('7', 'numb', { at: 0 });
@@ -683,7 +683,7 @@ test('软控 numb：被麻痹的单位不进入 attack，但移动分支照常�
             attackInterval: 1.8, attackDuration: 0.5, attackHitTime: 0.2, bodyRadius: 26,
             spawnSeconds: 0, flying: false, canAttackAir: false, hero: true,
             prefabPath: 'units/units/磁电菇', prefabSize: 1,
-            attackProfile: { skillId: 30231, name: '磁电菇普攻', mode: 'projectile' },
+            attackProfile: { skillId: 30231, name: '磁电菇普攻', mode: 2 },
         }),
         random: () => 0.5,
     };

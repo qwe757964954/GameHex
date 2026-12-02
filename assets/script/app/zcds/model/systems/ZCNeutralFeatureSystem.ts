@@ -479,12 +479,27 @@ export class ZCNeutralFeatureSystem {
             && (definition.canAttackAir || !this.context.definition(unit).flying);
         const reachOf = (unit: ZCUnitState) => ZCTargetingSystem.attackReach(definition, this.context.definition(unit).bodyRadius,
             this.context.rules?.combatDistanceScale ?? 1);
-        feature.retaliationUnitIds = (feature.retaliationUnitIds ?? []).filter(id => {
-            const unit = state.units.find(u => u.id === id && eligible(u));
-            if (!unit) return false;
-            const dist = Math.sqrt((unit.freeX - center.x) ** 2 + (unit.freeY - center.y) ** 2);
-            return dist <= reachOf(unit) * 3;
-        });
+        const retaliation = feature.retaliationUnitIds;
+        if (retaliation?.length) {
+            let write = 0;
+            for (let read = 0; read < retaliation.length; read += 1) {
+                const id = retaliation[read];
+                let alive = false;
+                for (const unit of state.units) {
+                    if (unit.id === id && eligible(unit)) {
+                        alive = true;
+                        break;
+                    }
+                }
+                if (alive) {
+                    if (write !== read) retaliation[write] = id;
+                    write += 1;
+                }
+            }
+            retaliation.length = write;
+        } else {
+            feature.retaliationUnitIds = [];
+        }
         const inRange = (unit: ZCUnitState) => eligible(unit) && (feature.retaliationUnitIds.includes(unit.id)
             || Math.sqrt((unit.freeX - center.x) ** 2 + (unit.freeY - center.y) ** 2) <= reachOf(unit));
         let target = state.units.find(unit => unit.id === feature.targetUnitId && inRange(unit));

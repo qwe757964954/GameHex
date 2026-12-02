@@ -5,7 +5,8 @@ import { MATCH_CARD_SLOTS } from '../matching/MatchTypes';
 import { applyHeadArt, createHeadArtResolver, createIconArtResolver } from '../HeadArtModel';
 import type { HeadArtResolver, HeadRow, IconRow } from '../HeadArtModel';
 import { CARD_LEVEL_ATTR_STAT, type ZCCardLevelAttrs } from '../card/CardLevelAttr';
-import { rarityOfTier } from '../zcds/model/ZCCombatCatalog';
+import { rarityOfTier, ZCCardRarity } from '../zcds/model/ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_ART_KEYS, ZC_CARD_RARITY_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';
 
 /**
  * 「开始游戏」数据模型与边界校验 —— 纯函数，零引擎依赖，可单测。
@@ -83,8 +84,10 @@ export interface ZCBattleTower {
     readonly towerId: number;
     readonly hp: number;
     readonly attack: number;
-    /** 服务端下发的防御塔普攻技能 ID 列表（`pvpSkill`）。旧回包缺省。 */
+    /** 服务端下发的防御塔普攻/被动技能 ID 列表（`pvpSkill` / `pvpSkillPlan`）。旧回包缺省。 */
     readonly unitSkillIds?: readonly number[];
+    /** 本地配置或未经过协议折算时的塔等级；缺省时仅按 `unitSkillIds` 结算被动。 */
+    readonly level?: number;
 }
 
 /**
@@ -609,24 +612,25 @@ export function buildMatchProfileLookup(
         if (icon) artifactIcons.set(id, icon);
     }
     const icons = createIconArtResolver(iconRows);
-    const cards = new Map<number, { camp: string; attack: string }>();
+    const cards = new Map<number, { camp: number; attack: number }>();
     const cardInfos = new Map<number, MatchCardInfo>();
     for (const row of cardRows ?? []) {
         if (!row) continue;
         const id = toCount(row.id);
         if (id <= 0) continue;
-        const attack = typeof row.traits?.attack === 'string' ? row.traits.attack : '';
+        const attack = Number(row.traits?.attack);
         cards.set(id, {
-            camp: typeof row.traits?.camp === 'string' ? row.traits.camp : '',
-            attack,
+            camp: Number(row.traits?.camp),
+            attack: Number.isInteger(attack) ? attack : 0,
         });
         const headKey = typeof row.headIcon === 'string' ? row.headIcon : '';
         const head = headKey ? icons.resolve(headKey) : null;
         if (!head) continue;
         const tier = Number(row.rarity);
+        const rarity = (Number.isFinite(tier) ? rarityOfTier(tier) : undefined) ?? ZCCardRarity.Blue;
         cardInfos.set(id, {
-            rarity: (Number.isFinite(tier) ? rarityOfTier(tier) : undefined) ?? 'blue',
-            roleIcon: CARD_ROLE_ICON_BY_ATTACK[attack] ?? '',
+            rarity: ZC_CARD_RARITY_ART_KEYS[rarity] as MatchCardData['rarity'],
+            roleIcon: CARD_ROLE_ICON_BY_ATTACK[ZC_ATTACK_TRAIT_ART_KEYS[attack as 1 | 2 | 3 | 4]] ?? '',
             headIcon: head.art,
             // 匹配条设计稿用的是方头像（icons/head），不是卡牌阵容的全身立绘。
             headRoot: HEAD_ART_ROOT,

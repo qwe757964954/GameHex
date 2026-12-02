@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
-import type { ZCStatusStatMods } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZCStatusBasis, type ZCStatusStatMods } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import {
     ZCStatusResolutionSystem, type IZCStatusResolutionContext,
 } from '../assets/script/app/zcds/model/systems/ZCStatusResolutionSystem';
@@ -168,7 +168,7 @@ test('三条中毒状态：周期伤害形态 + 只有 III 级带 healTakenRate'
             assert.equal(row.handlerKey, 'periodic_damage');
             assert.equal(Number(row.intervalSeconds), 1);
             assert.equal(Number(row.periodicAmountPct), expects[index][0]);
-            assert.equal(row.periodicBasis, 'senderAttack');
+            assert.equal(row.periodicBasis, ZCStatusBasis.SenderAttack);
             assert.equal(Number(row.durationSeconds), expects[index][1]);
         });
         //  前两档的 statJson 必须是空 —— 带上 healTakenRate 会让 I 级也减治疗。

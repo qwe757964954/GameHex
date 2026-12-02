@@ -1,5 +1,5 @@
 import { zcWarmupEffectPaths } from './ZCEffectCatalog';
-import { ZC_ATTACK_TRAITS } from './ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from './ZCCombatCatalog';
 
 /** 战斗外壳路径的唯一声明；预热只取公共子集，不构筑任何对局状态。*/
 export const ZC_BATTLE_SHELL_PATHS = {
@@ -97,7 +97,7 @@ const coreFxPaths: string[] = [
     ZC_BATTLE_FX_PATHS.spawn, ZC_BATTLE_FX_PATHS.death, ZC_BATTLE_FX_PATHS.buildingDestroy,
 ];
 const ZC_BATTLE_COMMON_FX_PREFABS: readonly string[] = coreFxPaths.concat(
-    ZC_ATTACK_TRAITS.map(trait => `${ZC_BATTLE_FX_PATHS.hitDirectory}/${trait}受击/${trait}受击`),
+    ZC_ATTACK_TRAITS.map(trait => `${ZC_BATTLE_FX_PATHS.hitDirectory}/${ZC_ATTACK_TRAIT_NAMES[trait]}受击/${ZC_ATTACK_TRAIT_NAMES[trait]}受击`),
 );
 
 export const ZC_BATTLE_COMMON_PREFABS: readonly string[] = Array.from<string>(ZC_BATTLE_DOWNLOAD_PREFABS).concat(

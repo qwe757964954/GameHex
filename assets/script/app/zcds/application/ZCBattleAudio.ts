@@ -1,5 +1,5 @@
 import { GAME_AUDIO, GAME_AUDIO_ROOT } from '../../ResConst';
-import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_NAMES, ZCCombatEventType, type ZCAttackTrait } from '../model/ZCCombatCatalog';
 import type { ZCCombatEvent } from '../model/ZCGameTypes';
 import { ZCOwner } from '../model/ZCMapConfig';
 import { isZCActiveSkillCast } from '../model/ZCSkillAnnounceRules';
@@ -71,7 +71,7 @@ export class ZCBattleAudio {
         // 只播玩家这方：敌方 / NPC 打出的同职业技能不响（用户 2026-11-23 第 1 条）。
         if (event.owner !== ZCOwner.Player) return '';
         if (event.beamHold || event.effectKey === 'hit') return '';
-        if (event.type === 'area' && (event.effectPrefabPath?.includes('爆炸') || event.effectPrefabPath?.includes('导弹技能命中'))) {
+        if (event.type === ZCCombatEventType.Area && (event.effectPrefabPath?.includes('爆炸') || event.effectPrefabPath?.includes('导弹技能命中'))) {
             return GAME_AUDIO.explosion;
         }
         const source = sourceOf(event.sourceUnitId);
@@ -80,14 +80,14 @@ export class ZCBattleAudio {
         if (event.empowered) return this.skillClipOf(source);
         if (event.skillId === source.attackSkillId) {
             // 普攻只认「出手」这一拍：命中爆炸 / 落点这些 0 伤害的地面表现不重复响。
-            if (event.type === 'area' && event.damage === 0) return '';
-            return `${GAME_AUDIO_ROOT}/${source.trait}普攻`;
+            if (event.type === ZCCombatEventType.Area && event.damage === 0) return '';
+            return `${GAME_AUDIO_ROOT}/${ZC_ATTACK_TRAIT_NAMES[source.trait]}普攻`;
         }
         // 其它技能行：与大招通报共用「主动技能真施法」判据，避免被动表现误触发技能音。
         return isZCActiveSkillCast(event, source) ? this.skillClipOf(source) : '';
     }
 
     private skillClipOf(source: IZCBattleAudioSource): string {
-        return `${GAME_AUDIO_ROOT}/${source.trait}技能`;
+        return `${GAME_AUDIO_ROOT}/${ZC_ATTACK_TRAIT_NAMES[source.trait]}技能`;
     }
 }

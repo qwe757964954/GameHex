@@ -2,7 +2,7 @@ import { ZCTileSystem } from './systems/ZCTileSystem';
 import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
 import { isCaptainAnchor } from './systems/ZCCaptainSystem';
 import { ZCEconomySystem } from './systems/ZCEconomySystem';
-import { ZC_CAPTAIN_UNIT_ID, ZCCardType } from './ZCCombatCatalog';
+import { ZC_CAPTAIN_UNIT_ID, ZCCardType, ZC_CARD_TYPES, ZCCombatEventType } from './ZCCombatCatalog';
 import type { DeepReadonly, OwnerNumberRecord, ZCHexState, ZCSnapshot, ZCUnitState } from './ZCGameTypes';
 import {
     ZCBuildingType, ZCCombatFloatTextKind, ZCCombatTargetKind,
@@ -197,7 +197,7 @@ export class ZCSnapshotCodec {
                 || record(data[key]) && owners.every((owner) => integer(data[key][owner])), key);
         }
         check(record(data.builtTypeCounts) && owners.every((owner) => (
-            record(data.builtTypeCounts[owner]) && Object.values(ZCCardType).every((type) => integer(data.builtTypeCounts[owner][type]))
+            record(data.builtTypeCounts[owner]) && ZC_CARD_TYPES.every((type) => integer(data.builtTypeCounts[owner][type]))
         )), 'builtTypeCounts');
         const validHexId = (id: unknown) => integer(id) && !!config.map.hexes[id as number]?.playable;
         const reference = (id: unknown) => id === null || validHexId(id);
@@ -506,7 +506,7 @@ export class ZCSnapshotCodec {
             if (!record(projectile)) { errors.push(path); return; }
             check(integer(projectile.id) && projectile.id > 0 && !projectileIds.has(projectile.id), `${path}.id`);
             projectileIds.add(projectile.id);
-            check(projectile.type === 'projectile', `${path}.type`);
+            check(projectile.type === ZCCombatEventType.Projectile, `${path}.type`);
             check(ownerSet.has(projectile.owner), `${path}.owner`);
             check(integer(projectile.sourceUnitId) && projectile.sourceUnitId > 0 && projectile.sourceUnitId < data.nextUnitId, `${path}.sourceUnitId`);
             check(typeof projectile.sourceCardId === 'string', `${path}.sourceCardId`);

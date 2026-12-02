@@ -11,6 +11,8 @@ import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRu
 import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCProjectileState, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZCProjectileSystem } from '../assets/script/app/zcds/model/systems/ZCProjectileSystem';
+import { ZCCombatEventType, ZCSkillTrigger } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCStatOperation, ZCSkillProgressionMode } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import { assetPath } from './helpers/asset-paths';
 import { withoutLineupCrit } from './helpers/lineup-crit';
 
@@ -65,11 +67,11 @@ test('玉林好汉：普攻换成 30716（自己的飞镖），强化那一击�
 
     const dart = skills.get(30716);
     assert.ok(dart, '30716 必须存在');
-    assert.equal(dart!.mode, 'projectile');
+    assert.equal(dart!.mode, ZCCombatEventType.Projectile);
     // 设计案 200401：「弹速 500，命中结算 1 次伤害」
     assert.equal(Number(dart!.projectileSpeed), 500);
     // 设计案 100404：「主动-冷却 10 秒」⇒ 走时间触发
-    assert.equal(dart!.trigger, 'every_seconds');
+    assert.equal(dart!.trigger, ZCSkillTrigger.everySeconds);
     assert.equal(Number(dart!.cooldown), 10);
     assert.equal(Number(dart!.empoweredSkillId), 30821);
     // 2026-11-26 第 57 批：普攻弹体换成「卡牌常用子弹物件」里的统一格式（白色三角拖尾）。
@@ -78,7 +80,7 @@ test('玉林好汉：普攻换成 30716（自己的飞镖），强化那一击�
 
     const ultimate = skills.get(30821);
     assert.ok(ultimate, '30821 必须存在');
-    assert.equal(ultimate!.mode, 'projectile', '精英猎手仍是弹道，只是穿透');
+    assert.equal(ultimate!.mode, ZCCombatEventType.Projectile, '精英猎手仍是弹道，只是穿透');
     // 「子弹大小 ×3」不写参数，而是换一张 `_lscale` 更大的同源 prefab（§1.10 尺寸真源唯一）
     assert.equal(ultimate!.effectPrefabPath,
         'units/projectiles/玉林好汉_飞镖普攻_强化/玉林好汉_飞镖普攻_强化');
@@ -120,11 +122,11 @@ test('玉林好汉：12 行技能计划齐备，且 100404 三档的穿透/衰�
     //  `skillParamJson` 的 `mix.critRate` —— 一条技能两个属性只有这样才不互相覆盖。
     for (const [index, tier] of byChain(100401).entries()) {
         assert.equal(tier.statId, 'counterRole2');
-        assert.equal(tier.operation, 'add');
+        assert.equal(tier.operation, ZCStatOperation.Add);
         assert.equal(Number(tier.value), [24, 27, 30][index]);
         assert.equal((JSON.parse(String(tier.skillParamJson)) as Record<string, number>)['mix.critRate'],
             [6, 8, 10][index]);
-        assert.equal(tier.progressionMode, 'replace');
+        assert.equal(tier.progressionMode, ZCSkillProgressionMode.Replace);
     }
     // 100402 废土铁芽：面板攻击 17/20/23%（V5 从「铁质飞镖·伤害倍率」改过来）。
     assert.deepEqual(byChain(100402).map((tier) => [tier.statId, Number(tier.value)]),
@@ -197,7 +199,7 @@ test('100402 / 100403 的 statId 都折进 unit 域 statPatch（不再被 defaul
 
 function makeProjectile(overrides: Partial<ZCProjectileState> = {}): ZCProjectileState {
     return {
-        id: 1, type: 'projectile', owner: ZCOwner.Player,
+        id: 1, type: 2, owner: ZCOwner.Player,
         sourceUnitId: 1, sourceCardId: '68004',
         targetKind: 'unit', targetId: 99, targetUnitId: 99,
         skillId: 30821, skillName: '精英猎手',

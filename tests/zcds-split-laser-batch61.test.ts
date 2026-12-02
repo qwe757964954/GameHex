@@ -97,7 +97,7 @@ function makeHarness(options: IHarnessOptions = {}) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68010', skillId: 30719, behaviorKey: 'skill_params',
-        trigger: 'none', stateMode: 'none',
+        trigger: 'none', stateMode: 1,
         // 与真表一致：孢群弹幕给 bulletFalloff、镭射死光那一行给 damageRate 2.0 / pierceCount 99。
         parameters: { bulletFalloff: 0.4, pierceCount: 99, damageRate: 2 },
     };
@@ -252,7 +252,7 @@ test('④ 追踪导弹的弧线基准加大到 96（≈2.3 格）', () => {
 /** 造一颗走弧线的导弹：从 (0,0) 朝 +x 飞 200，速度 200 ⇒ 瞄准段 1 秒，弧线基准 96。 */
 function makeArcProjectile(): ZCProjectileState {
     return {
-        id: 7, type: 'projectile', owner: ZCOwner.Player, sourceUnitId: 1,
+        id: 7, type: 2, owner: ZCOwner.Player, sourceUnitId: 1,
         targetKind: 'unit', targetId: 99, sourceCardId: '68010',
         effectPrefabPath: null, effectKey: null, projectileKey: null,
         skillId: 30719, skillName: '镭射飞龙普攻',

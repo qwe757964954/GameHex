@@ -6,7 +6,8 @@
 "face",
 "disc",
 "frame",
-"diamond"
+"diamond",
+"enumId"
 ],
 "v":[
 [
@@ -16,7 +17,8 @@
 "image/card/common_img_kp_01",
 "image/card/kpzr_di_01",
 "image/frame/common_img_pzk_01",
-"image/carddetail/identity/icon_quality_legendary"
+"image/carddetail/identity/icon_quality_legendary",
+4
 ],
 [
 "purple",
@@ -25,7 +27,8 @@
 "image/card/common_img_kp_02",
 "image/card/kpzr_di_02",
 "image/frame/common_img_pzk_02",
-"image/carddetail/identity/icon_quality_epic"
+"image/carddetail/identity/icon_quality_epic",
+3
 ],
 [
 "blue",
@@ -34,7 +37,8 @@
 "image/card/common_img_kp_04",
 "image/card/kpzr_di_04",
 "image/frame/common_img_pzk_04",
-"image/carddetail/identity/icon_quality_rare"
+"image/carddetail/identity/icon_quality_rare",
+2
 ],
 [
 "green",
@@ -43,7 +47,8 @@
 "image/card/common_img_kp_03",
 "image/card/kpzr_di_03",
 "image/frame/common_img_pzk_03",
-"image/carddetail/identity/icon_quality_uncommon"
+"image/carddetail/identity/icon_quality_uncommon",
+1
 ]
 ],
 "c":1

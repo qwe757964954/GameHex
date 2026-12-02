@@ -1,2 +1,3 @@
 guideAll
 wallType
+pvpWallType

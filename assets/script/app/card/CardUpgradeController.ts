@@ -12,6 +12,7 @@ import type { CardDetailPresentation } from './CardDetailPresenter';
 import { formatCritDamageGain } from './CardDetailCritDamage';
 import { resolveDetailNeighbor } from './CardDetailPresenter';
 import { cardClassName, resolveCardClass, resolveCardDisplayLevel } from './CardLineupTypes';
+import { ZC_ATTACK_TRAIT_NAMES } from '../zcds/model/ZCCombatCatalog';
 import type { ZCCardClass } from './CardLineupTypes';
 import { CardUpgradeModel } from './CardUpgradeModel';
 import { CardPopupEvent, type CardUpgradeIntent, type CardUpgradeOutput } from './CardPopupEvents';
@@ -253,7 +254,8 @@ export class CardUpgradeController extends ControllerBase {
         if (this.isDisposed || !card) return;
         const lineup = this.lineup;
         const cardClass: ZCCardClass = lineup ? resolveCardClass(card, lineup) : 'tank';
-        const className = lineup ? cardClassName(cardClass, lineup) : card.traits?.attack ?? '';
+        const className = lineup ? cardClassName(cardClass, lineup)
+            : (card.traits?.attack ? ZC_ATTACK_TRAIT_NAMES[card.traits.attack] : '');
         const { chrome, classIcon, heroPrefab } = await prefetchedArt;
         if (this.isDisposed) return;
         if (!chrome.background) {

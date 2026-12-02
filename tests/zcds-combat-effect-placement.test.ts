@@ -227,8 +227,17 @@ test('⑦ 源码守卫：补偿加在 mapToViewY 之后，直线与弧线两条 
         'lift 必须读登记表，不能写死数字');
     assert.match(branch, /setPosition\(mapToViewX\(headX\), mapToViewY\(headY\) \+ liftY, 0\)/,
         '直线段：加在 mapToViewY 之后（视图 px），不是加到 headY 上（那是逻辑 px）');
-    assert.match(branch, /mapToViewY\(headY\) \+ perpY \* mapToViewY\(lateral\) \+ liftY/,
-        '弧线段（追踪导弹）也要吃到同一个 liftY，不能各算一份');
+    /**
+     * 弧线段（追踪导弹）：**不许**在视图里再横推一次。
+     *
+     * 2026-11-30 第 61 批（docs §83）把这条弧线搬进了模型侧 —— `ZCProjectileSystem`
+     * 每步按 `sin(π·flown)` 平移扫掠线段本身，`projectile.x/y` 已经是弧线上的点，
+     * 判定与画面同源。视图再叠一次就是双倍摆幅（且「擦到谁就炸谁」重新失效）。
+     *
+     * 原来这条断言钉的是视图里那段 `perpY * mapToViewY(lateral)`，代码删掉后它就
+     * 一直红着（2026-12-02 修）—— 现在反过来钉「不许再出现」。
+     */
+    assert.doesNotMatch(branch, /perpY|lateral/, '弧线由模型侧负责，视图不许再叠一次横推');
     //  定点段：抬升与落地偏移都必须挂在 `mapToViewY` 之后（视图 px），不是加到 `slide.y` 上
     assert.match(source, /const baseY = mapToViewY\(slide\.y\) \+ \(event\.visualLiftPx \?\? 0\) \+ dropPx/,
         '定点段：`visualLiftPx` 与 `dropPx` 都在屏幕竖直方向上叠');

@@ -313,7 +313,7 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: false, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: 100804, name: '戈壁箭雨', mode: 'projectile',
+        skillId: 100804, name: '戈壁箭雨', mode: 2,
         projectileSpeed: 500, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],

@@ -164,8 +164,8 @@ test('服务端增量属性走累加通道：addRate 按基础值打折、add �
     const loadouts = compileZCCombatBuild({
         unitId: sampleUnit.unitId,
         serverModifiers: [
-            { statId: 'attack', operation: 'addRate', value: -0.2 },
-            { statId: 'maxHp', operation: 'add', value: -10 },
+            { statId: 'attack', operation: 2, value: -0.2 },
+            { statId: 'maxHp', operation: 1, value: -10 },
         ],
     }, [sampleUnit]);
     const actual = resolveZCUnitDefinition(sampleUnit, loadouts);
@@ -177,7 +177,7 @@ test('服务端增量属性走累加通道：addRate 按基础值打折、add �
     const withOverride = compileZCCombatBuild({
         unitId: sampleUnit.unitId,
         serverAttributes: { attack: 42 },
-        serverModifiers: [{ statId: 'attack', operation: 'addRate', value: -0.2 }],
+        serverModifiers: [{ statId: 'attack', operation: 2, value: -0.2 }],
     }, [sampleUnit]);
     const overridden = resolveZCUnitDefinition(sampleUnit, withOverride).attack;
     //  严格相等：叠乘后要收敛 IEEE 尾数，`33.60000000000001` 这种值不允许进面板。

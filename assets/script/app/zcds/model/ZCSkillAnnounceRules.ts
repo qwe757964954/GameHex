@@ -2,6 +2,8 @@
  * 主动技能施法判据与技能名索引纯规则（模型与音频共用，无视图或 UI 样式依赖）。
  */
 
+import { ZCCombatEventType } from './ZCCombatCatalog';
+
 /** 判断事件是否属于「主动技能真正施法那一拍」的最小来源信息。 */
 export interface IZCActiveSkillCastSource {
     readonly attackSkillId: number;
@@ -10,7 +12,7 @@ export interface IZCActiveSkillCastSource {
 
 /** 判断事件是否属于「主动技能真正施法那一拍」的最小事件切片。 */
 export interface IZCActiveSkillCastEvent {
-    readonly type?: string;
+    readonly type?: ZCCombatEventType;
     readonly skillId: number;
     readonly empowered?: boolean;
     readonly beamHold?: boolean;
@@ -32,7 +34,7 @@ export function isZCActiveSkillCast(
     if (!source || event.skillId <= 0) return false;
     if (event.skillId === source.attackSkillId) return false;
     if (!(source.activeSkillIds ?? []).includes(event.skillId)) return false;
-    return event.type !== 'area' || (event.damage ?? 0) > 0;
+    return event.type !== ZCCombatEventType.Area || (event.damage ?? 0) > 0;
 }
 
 const ZC_ANNOUNCE_SKILL_KINDS: readonly string[] = ['active_cd', 'active_attack'];

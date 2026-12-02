@@ -9,7 +9,7 @@ import {
 
 test('指南配置在 model 边界归一化，排序且跳过脏条目', () => {
     const entries = parseGuideEntries([
-        { id: 'tower', order: 2, title: '防御塔', icon: 'tower', price: '80', rewards: [{ name: '蓝', rate: '50', rarity: 'blue' }] },
+        { id: 'tower', order: 2, title: '防御塔', icon: 'tower', price: '80', rewards: [{ name: '蓝', rate: '50', rarity: 2 }] },
         { id: '', order: 1 },
         { id: 'mine', order: 1, title: '金矿', icon: 'mine', price: 40, rewards: [{ name: '坏数据', rate: 'NaN' }] },
     ]);
@@ -17,24 +17,24 @@ test('指南配置在 model 边界归一化，排序且跳过脏条目', () => {
     assert.deepEqual(entries.map((entry) => entry.id), ['mine', 'tower']);
     assert.equal(entries[0].rewards.length, 0);
     assert.equal(entries[1].rewards[0].rate, 50);
-    assert.equal(entries[1].rewards[0].rarity, 'blue');
+    assert.equal(entries[1].rewards[0].rarity, 2);
     assert.equal(getGuideIconPath('mine'), 'image/buildings/mine/spriteFrame');
     assert.equal(getGuideIconPath('tower'), null);
 });
 
 test('指南只接受登记的图标和品级，并拒绝非法概率与超出槽位的奖励组', () => {
-    const reward = (rate: unknown, rarity = 'gold') => ({ name: '奖励', rate, rarity });
+    const reward = (rate: unknown, rarity: unknown = 4) => ({ name: '奖励', rate, rarity });
     const [entry] = parseGuideEntries([
-        { id: 'valid', order: 1, icon: 'barracks', rewards: [reward(0, 'empty'), reward('100')] },
+        { id: 'valid', order: 1, icon: 'barracks', rewards: [reward(0, 0), reward('100')] },
         { id: 'overflow', rewards: Array.from({ length: 5 }, () => reward(20)) },
         { id: 'invalid', order: 2, rewards: [reward(null), reward(-1), reward(101)] },
     ]);
     assert.equal(entry.id, 'valid');
     assert.equal(entry.icon, 'barracks');
-    assert.deepEqual(entry.rewards.map(({ rate, rarity }) => [rate, rarity]), [[0, 'empty'], [100, 'gold']]);
+    assert.deepEqual(entry.rewards.map(({ rate, rarity }) => [rate, rarity]), [[0, 0], [100, 4]]);
     assert.equal(getGuideIconPath('toString'), null);
     assert.equal(getGuideIconPath('金矿'), null);
-    const [unknownIds] = parseGuideEntries([{ id: 'unknown', icon: '兵营', rewards: [reward(100, '金'), reward(100, 'toString')] }]);
+    const [unknownIds] = parseGuideEntries([{ id: 'unknown', icon: '兵营', rewards: [reward(100, 5), reward(100, 'toString')] }]);
     assert.equal(unknownIds.icon, null);
     assert.deepEqual(unknownIds.rewards, []);
     assert.deepEqual(parseGuideEntries([{ id: 'overflow', rewards: Array.from({ length: 5 }, () => reward(20)) }]), []);

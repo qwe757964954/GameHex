@@ -190,7 +190,7 @@ function makeUnit(id: number, owner: string, x: number, hp = 1000, maxHp = 1000)
 
 function makeProjectile(overrides: Partial<ZCProjectileState> = {}): ZCProjectileState {
     return {
-        id: 1, type: 'projectile', owner: ZCOwner.Player,
+        id: 1, type: 2, owner: ZCOwner.Player,
         sourceUnitId: 1, sourceCardId: '68024',
         targetKind: 'unit', targetId: 99, targetUnitId: 99,
         skillId: 30671, skillName: '急冻瓜普攻',
@@ -339,7 +339,7 @@ const matchConfig: ZCMatchConfig = {
     rules: { ...captured.rules, combatDistanceScale: 1, combatDamageMultiplier: 1, enemyAiIntervalSeconds: 10000 },
     units: captured.units.map((definition) => ({
         ...definition, maxHp: 1000, moveSpeed: 0, bodyRadius: 4,
-        attack: 100, attackProfile: { ...definition.attackProfile, mode: 'projectile', projectileSpeed: 100, collisionRadius: 1 },
+        attack: 100, attackProfile: { ...definition.attackProfile, mode: 2, projectileSpeed: 100, collisionRadius: 1 },
     })),
 };
 

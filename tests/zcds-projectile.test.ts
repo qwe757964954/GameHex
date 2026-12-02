@@ -27,7 +27,7 @@ const config: ZCMatchConfig = {
     ...captured,
     rules: { ...captured.rules, combatDistanceScale: 1, combatDamageMultiplier: 1, enemyAiIntervalSeconds: 10000 },
     units: captured.units.map(definition => ({ ...definition, maxHp: 1000, moveSpeed: 0, bodyRadius: 4,
-        attack: 100, attackProfile: { ...definition.attackProfile, mode: 'projectile', projectileSpeed: 100, collisionRadius: 1 },
+        attack: 100, attackProfile: { ...definition.attackProfile, mode: 2, projectileSpeed: 100, collisionRadius: 1 },
     })),
 };
 const definition = config.units.find(definition => !definition.flying)!;
@@ -119,7 +119,7 @@ test('本局文本攻击模式覆盖使远程攻击直接结算', () => {
     launch(model);
     assert.equal(model.snapshot.projectiles.length, 0);
     assert.ok(model.snapshot.units[1].hp < 1000);
-    assert.equal(model.snapshot.combatEvents.at(-1)?.type, 'melee');
+    assert.equal(model.snapshot.combatEvents.at(-1)?.type, 1);
 });
 
 test('同拍穿过多个小兵只命中沿轨迹最先碰到的敌人，忽略友军', () => {
@@ -173,13 +173,13 @@ test('打空后继续飞，路上撞到别的敌人就命中它（打空 ≠ 白
 
 test('续飞距离只加在 projectile 上：近战 0.32s 与固定寿命技能都不受影响', () => {
     assert.equal(
-        ZCCombatSystem.attackTravelSeconds('projectile', 120, 100, ZC_PROJECTILE_MISS_DISTANCE),
+        ZCCombatSystem.attackTravelSeconds(2, 120, 100, ZC_PROJECTILE_MISS_DISTANCE),
         (120 + ZC_PROJECTILE_MISS_DISTANCE) / 100,
         '寿命 = (目标距离 + 续飞距离) / 速度',
     );
-    assert.equal(ZCCombatSystem.attackTravelSeconds('projectile', 120, 100), 1.2, '不传续飞 ⇒ 与改前一致');
-    assert.equal(ZCCombatSystem.attackTravelSeconds('melee', 120, 100, 150), 0.32, '近战恒 0.32s');
-    assert.equal(ZCCombatSystem.attackTravelSeconds('area', 120, 100, 150), 0.32);
+    assert.equal(ZCCombatSystem.attackTravelSeconds(2, 120, 100), 1.2, '不传续飞 ⇒ 与改前一致');
+    assert.equal(ZCCombatSystem.attackTravelSeconds(1, 120, 100, 150), 0.32, '近战恒 0.32s');
+    assert.equal(ZCCombatSystem.attackTravelSeconds(3, 120, 100, 150), 0.32);
     //  续飞距离是「打空后还能飞多远」的唯一来源：100 ≈ 2.4 格（一格 36×42）。
     assert.equal(ZC_PROJECTILE_MISS_DISTANCE, 100);
 });
@@ -265,14 +265,14 @@ test('在途子弹快照拒绝重复 ID、非法半径、零速度、无效目�
 
 test('伤害冻结出手属性，克制系数按实际拦截者计算', () => {
     const match: ZCMatchConfig = { ...config, bonds: [],
-        playerDeck: [{ ...config.playerDeck[0], id: 'source', traits: { attack: '射手', camp: '花果' } }],
+        playerDeck: [{ ...config.playerDeck[0], id: 'source', traits: { attack: 1, camp: 1 } }],
         enemyDeck: [
-            { ...config.enemyDeck[0], id: 'target', traits: { attack: '坦克', camp: '花果' } },
-            { ...config.enemyDeck[0], id: 'blocker', traits: { attack: '法师', camp: '花果' } },
+            { ...config.enemyDeck[0], id: 'target', traits: { attack: 4, camp: 1 } },
+            { ...config.enemyDeck[0], id: 'blocker', traits: { attack: 3, camp: 1 } },
         ],
         counters: [
-            { trait: 'attack', attacker: '射手', defender: '坦克', damageMultiplier: 2 },
-            { trait: 'attack', attacker: '射手', defender: '法师', damageMultiplier: 3 },
+            { trait: 'attack', attacker: 1, defender: 4, damageMultiplier: 2 },
+            { trait: 'attack', attacker: 1, defender: 3, damageMultiplier: 3 },
         ],
     };
     const source = unit(1, 'player', -80); source.cardId = 'source';
@@ -313,7 +313,7 @@ test('同一远程战局在不同帧率下弹道、命中和伤害结果相同',
 
 function projectile(overrides: Partial<ZCProjectileState> = {}): ZCProjectileState {
     return {
-        id: 1, type: 'projectile', owner: 'player', sourceUnitId: 1, targetUnitId: 2, targetKind: 'unit', targetId: 2,
+        id: 1, type: 2, owner: 'player', sourceUnitId: 1, targetUnitId: 2, targetKind: 'unit', targetId: 2,
         sourceCardId: 'test', skillId: 1, skillName: 'test', effectKey: null, projectileKey: null,
         fromX: 0, fromY: 0, toX: 100, toY: 0, x: 0, y: 0, previousX: 0, previousY: 0,
         velocityX: 2000, velocityY: 0, radius: 0, collisionRadius: 1, baseDamage: 10, damage: 10,
@@ -469,7 +469,7 @@ test('multi-direction skill damages each unit on a radial ray once and misses un
     source.facingRadians = 0;
     const model = game([source, east, north, diagonal]);
     const event = {
-        id: 1, type: 'area', owner: 'player', sourceUnitId: 1, targetUnitId: 2,
+        id: 1, type: 3, owner: 'player', sourceUnitId: 1, targetUnitId: 2,
         skillId: 1, skillName: 'radial', effectKey: null, projectileKey: null,
         fromX: 0, fromY: 0, toX: 40, toY: 0, radius: 0, damage: 100,
         empowered: true, startedAt: 0, durationSeconds: 0,
@@ -494,7 +494,7 @@ test('projectile impact and persistent explosion use their separate configured d
 test('ground-zone expiry deals its own damage and applies per-instance freeze duration', () => {
     const center = config.map.hexes[config.map.playerHomeId];
     const model = game([unit(1, 'player', center.x, center.y), unit(2, 'enemy', center.x, center.y)]);
-    (model as any).statusSystem.register({ id: 'freeze', name: 'freeze', durationSeconds: 3, control: 'freeze', behavior: { kind: 'none' } });
+    (model as any).statusSystem.register({ id: 'freeze', name: 'freeze', durationSeconds: 3, control: 2, behavior: { kind: 'none' } });
     (model as any).state.groundZones.push({
         x: center.x, y: center.y, radius: 60, owner: 'player', sourceUnitId: 1,
         skillId: 36201, skillName: 'ice', remainingSeconds: 0, wavesLeft: 0,
@@ -596,8 +596,8 @@ test('多发扇形：每颗弹道的 to-from 方向 = 它自己的速度方向�
         targetUnitId: definition.unitId,
         statPatch: {},
         typedModifiers: [
-            { sourceId: 'test-bullet-num', sourceKind: 'skill', targetUnitId: definition.unitId, domain: 'unit', statId: 'bulletNum', operation: 'add', value: 1, priority: 0 },
-            { sourceId: 'test-bullet-angle', sourceKind: 'skill', targetUnitId: definition.unitId, domain: 'unit', statId: 'bulletAngle', operation: 'add', value: fan, priority: 0 },
+            { sourceId: 'test-bullet-num', sourceKind: 'skill', targetUnitId: definition.unitId, domain: 1, statId: 'bulletNum', operation: 1, value: 1, priority: 0 },
+            { sourceId: 'test-bullet-angle', sourceKind: 'skill', targetUnitId: definition.unitId, domain: 1, statId: 'bulletAngle', operation: 1, value: fan, priority: 0 },
         ],
         skillPlans: [], breakdown: [], effects: [], unsupportedAttributes: [], configHash: 'test',
     } as unknown as ZCCompiledModifierLoadout;

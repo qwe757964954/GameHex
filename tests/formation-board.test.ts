@@ -9,8 +9,8 @@
  *   ① `CmdFormationInfo` 的 `heroId` 是**数字**数组、`pvpCard.id` 是**字符串**，
  *      对齐时必须 `String(heroId)`（同工程 `normalizeCardRow` 的口径）；
  *   ② 「没有后端数据」≠「后端说这一格是空的」：前者三格都用本地卡组，后者必须留空；
- *   ③ 拖拽松手时引擎可能派发的是 `TOUCH_CANCEL`（手指已经离开卡片矩形），
- *      所以「松手上阵」只能挂全局 `input` 监听，不能只听节点上的 `TOUCH_END`；
+ *   ③ 卡池条目的点按由 `VirtualScrollView` 判定（`VScrollViewItem` 做位移过滤），
+ *      站台交给 prefab 的 `cc.Button`；两个组件都不再自己注册 `TOUCH_*`；
  *   ④ 阵型请求必须**兜硬超时**：`GameNet.send` 没有按请求的超时，服务端不回包时
  *      请求永远悬着，而它挂在 `loadBoard` 的 `Promise.all` 上 → 整块面板停在 prefab
  *      占位外观（站台空、计数 0、卡池空白），且**离线复现不出来**（离线根本不发请求）；
@@ -28,7 +28,7 @@ import { LineupDraftStore } from '../assets/script/app/card/LineupDraftStore';
 import { buildPresetDecks, presetFormationId, resolveSelectedDeck } from '../assets/script/app/card/LineupPresets';
 import { assetPath } from './helpers/asset-paths';
 
-const card = (id: string) => ({ id, name: id, rarity: 'green' }) as any;
+const card = (id: string) => ({ id, name: id, rarity: 1 }) as any;
 
 test('运行时 protobuf 包含阵型请求、响应与消息号', () => {
     const schema = JSON.parse(readFileSync(assetPath('config/protoCompiled.json'), 'utf8'));
@@ -253,7 +253,7 @@ test('buildPresetDecks + LineupDraftStore：按阵型组各页签草稿', () => 
     assert.deepEqual(store.snapshot().cards.map((entry) => entry.id), ['68002']);
 });
 
-test('协议名、Repository 接线与两条引擎约束在源码里被写死（改了会回归）', () => {
+test('协议名、Repository 接线与手势约束在源码/prefab 里被写死（改了会回归）', () => {
     const request = readFileSync('assets/script/app/generated/requestMsg/RequestFormationMsg.ts', 'utf8');
     assert.match(request, /return ['"]CmdFormationInfoReqMsg['"]/);
     assert.match(request, /return ['"]CmdFormationOpReqMsg['"]/);
@@ -277,16 +277,31 @@ test('协议名、Repository 接线与两条引擎约束在源码里被写死（
     assert.doesNotMatch(board, /saveFormation|LineupDraftStore/);
     //  原来这里还有两条「拖拽克隆体」断言（`view.enabled = false` /
     //  `ghost.setSiblingIndex(...)`）。2026-10-27 核对：全模块已搜不到 `ghost`、
-    //  `setSiblingIndex`、「克隆」字样 —— 拖拽改成卡片与站台自己处理手势
-    //  （见下面 `LineupBoardCard` 的 TOUCH_END / TOUCH_CANCEL 断言），那两条已失效，删掉。
-
+    //  `setSiblingIndex`、「克隆」字样 —— 拖拽改成卡片与站台自己处理手势，那两条已删除。
+    //  卡池的点按判定后来又收回到虚拟列表：`VScrollViewItem` 已经做按下-抬起的位移
+    //  过滤（滑动列表不误触发），卡片再收一份 TOUCH_* 只会和列表抢触摸。
     const cardView = readFileSync('assets/script/app/card/LineupBoardCard.ts', 'utf8');
-    // 松手可能派发成 TOUCH_CANCEL（手指早已离开卡片矩形）→ 两个都要收尾。
-    //  （2026-10-27 核对：这里是**节点级**监听 `this.node.on(Node.EventType.TOUCH_*)`，
-    //   不是早期的 `input.on(Input.EventType.*)`；`propagationStopped` 那套也随
-    //   克隆体拖拽一起移除了，见上面 `board` 段的说明。）
-    assert.match(cardView, /this\.node\.on\(Node\.EventType\.TOUCH_END/);
-    assert.match(cardView, /this\.node\.on\(Node\.EventType\.TOUCH_CANCEL/);
+    assert.doesNotMatch(cardView, /Node\.EventType\.TOUCH_|getUILocation|pressSlop/,
+        'LineupBoardCard 不再自己收触摸：点按交给列表的 VScrollViewItem');
+    assert.doesNotMatch(cardView, /tapHost|currentCard/, '卡片是纯视图，不持有点击宿主与当前卡');
+    //  页面在 `onInit` 接列表的条目点击，回调按池内下标取当前卡。
+    assert.match(board, /this\.poolList\.onItemClickFn = this\.onPoolItemClick;/);
+    assert.match(board, /private readonly onPoolItemClick = \(_node: Node, index: number\): void => \{/);
+    assert.match(board, /const card = this\.poolCards\[index\];/);
+
+    //  站台不在虚拟列表里：点击交给 prefab 根节点的 `cc.Button`（NONE、target=null），
+    //  组件只在 `onLoad` 绑 `CLICK`，不再自己收 `TOUCH_*`、也不记按下位移。
+    const slotView = readFileSync('assets/script/app/card/LineupBoardSlot.ts', 'utf8');
+    assert.doesNotMatch(slotView, /Node\.EventType\.TOUCH_|getUILocation|pressSlop/,
+        'LineupBoardSlot 不再自己收触摸：点击交给 prefab 的 cc.Button');
+    assert.match(slotView, /this\.node\.on\(Button\.EventType\.CLICK, this\.onClick, this\);/);
+    const slotPrefab = JSON.parse(
+        readFileSync('assets/bundles/main-pages/ui/card/LineupBoardSlot.prefab', 'utf8'),
+    ) as Array<Record<string, any>>;
+    const slotButton = slotPrefab.find((item) => item.__type__ === 'cc.Button');
+    assert.ok(slotButton, '站台 prefab 根节点必须挂 cc.Button');
+    assert.equal(slotButton._transition, 0, 'Button 用 NONE，按下样式不额外叠色/缩放');
+    assert.equal(slotButton._target, null, 'Button target 必须为 null');
 
     // 读取超时和并发去重由 card-runtime-regression 的实际回包用例验证。
     // 保存同理：不兜的话按钮永远停在「保存中」，再也点不动。

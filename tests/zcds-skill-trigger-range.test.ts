@@ -49,8 +49,8 @@ function snapshot(units: ZCUnitState[]): ZCSnapshot {
 
 function runtime(parameters: Record<string, number>, extra: Partial<ZCSkillRuntimeDefinition> = {}): ZCSkillRuntimeDefinition {
     return {
-        unitId: '68025', skillId: 30251, behaviorKey: 'skill_params', trigger: 'every_seconds',
-        stateMode: 'none', parameters, ...extra,
+        unitId: '68025', skillId: 30251, behaviorKey: 'skill_params', trigger: 2,
+        stateMode: 1, parameters, ...extra,
     };
 }
 
@@ -314,7 +314,9 @@ test('多点打击：搜索半径封顶到普攻射程，比普攻近的保持�
     const statusSystem = new ZCStatusSystem();
     const dragon = unit(1);
     const state = snapshot([dragon]);
-    //  镭射飞龙表值 1100 → 世界 330px；普攻射程 148.5px ⇒ 压到 148.5。
+    //  故意给一个远超普攻射程的表值验证「只压不抬」。
+    //  🔴 真实配表不是这个数：镭射飞龙 101003 于 2026-12-02 由 1100 改成 336
+    //  （= 世界 100.8px ≈ 攻击距离 99.6px，见 `zcds-strike-radius-batch83.test.ts`）。
     const ctx = harness(statusSystem, {
         strikeCount: 3, strikeRadius: 1100, strikeCooldown: 12, strikeNearest: 1,
     }, { attackReach: 148.5, lanes: ['random_strike'] });
@@ -609,4 +611,41 @@ test('nearestEnemyDistance：中心到中心，过滤死人 / 打不到的空中
     far.battleState = 'dead';
     assert.equal(targeting.nearestEnemyDistance(soldier), Number.POSITIVE_INFINITY,
         '只剩会飞的（射手不能打空）⇒ 场上没有可打的目标');
+});
+
+test('getSkillGate 复用 scratch 几何缓冲区时，多单位同拍索敌及 auraShape out 参数与新建对象一致', () => {
+    const params = { auraCooldown: 2, auraRadius: 100, auraForward: 40, auraFaceTarget: 1, secondaryCooldown: 2 };
+    const scratch = { x: 0, y: 0, radius: 0, rectHalfLength: 0, rectHalfHeight: 0, angleDegrees: undefined as number | undefined };
+    const origin = { x: 10, y: 20 };
+    const aim = { x: 50, y: 20 };
+    assert.deepEqual(
+        ZCTargetingSystem.auraShape(origin, 0, params, 0.5, aim, scratch),
+        ZCTargetingSystem.auraShape(origin, 0, params, 0.5, aim),
+    );
+
+    const auraCaster = unit(1, { freeX: 0, freeY: 0, auraReadyAt: 0 });
+    const fanCaster = unit(2, { freeX: 1000, freeY: 0, secondaryReadyAt: 0 });
+    const auraTarget = unit(3, { owner: 'enemy', freeX: 35, freeY: 0 });
+    const fanTarget = unit(4, { owner: 'enemy', freeX: 1012, freeY: 0 });
+    const state = snapshot([auraCaster, fanCaster, auraTarget, fanTarget]);
+    state.elapsedSeconds = 5;
+    const h = harness(new ZCStatusSystem(), params, {
+        gate: false, attackReach: 10, lanes: ['self_aura', 'secondary_fan'],
+    });
+    const picked: Array<{ source: number; key: string; target?: number }> = [];
+    const context = {
+        ...h.value,
+        unitPosition: (candidate: ZCUnitState) => ({ x: candidate.freeX, y: candidate.freeY }),
+        selectSkillTarget: (source: ZCUnitState, radius: number, mode?: number, canHit?: (x: number, y: number) => boolean) =>
+            ZCTargetingSystem.acquireSkillUnit(source, state.units, radius, h.value, mode, canHit),
+        cast: (key: string, source: ZCUnitState, _runtime: unknown, args?: { target?: ZCUnitState }) => {
+            picked.push({ source: source.id, key, target: args?.target?.id });
+            return true;
+        },
+    };
+    ZCSkillTriggerSystem.tick(state, 0.1, context);
+    assert.deepEqual(picked, [
+        { source: 1, key: 'self_aura', target: 3 },
+        { source: 2, key: 'secondary_fan', target: 4 },
+    ]);
 });

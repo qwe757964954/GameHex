@@ -127,7 +127,7 @@ test('正式战斗优先使用旧公式，弹道快照恢复不重抽公式与 b
         units: captured.units.map((item) => item.unitId === sourceDefinition.unitId ? {
             ...item,
             attack: 100,
-            attackProfile: { ...item.attackProfile, mode: 'projectile' as const, projectileSpeed: 100 },
+            attackProfile: { ...item.attackProfile, mode: 2 as const, projectileSpeed: 100 },
         } : item),
     });
     const makeUnit = (id: number, owner: ZCOwner, x: number): ZCUnitState => ({
@@ -168,7 +168,7 @@ test('启用旧状态时，燃烧、流血、撕裂、击退和牵引可结算�
     const tables = Object.fromEntries(names.map((name) => [name, rows(name)])) as unknown as ZCPvpTables;
     const enabledLegacyKeys = new Set(['燃烧', '流血', '撕裂', '击退', '牵引']);
     tables.pvpStatus = rows('pvpStatus').map((row) => enabledLegacyKeys.has(String(row.legacyBuffKey))
-        ? { ...row, enabled: 1, periodicBasis: row.handlerKey === 'periodic_damage' ? 'senderAttack' : null }
+        ? { ...row, enabled: 1, periodicBasis: row.handlerKey === 'periodic_damage' ? 2 : null }
         : row);
     loadPvpTables(tables);
     configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')));

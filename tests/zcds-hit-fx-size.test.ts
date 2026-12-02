@@ -84,7 +84,7 @@ test('② 写入值 = 烘焙基准 × 系数（四类受击各自的基准不能
 
 test('③ 队列：targetScale 原样透传，非法值归 1', () => {
     const queue = new ZCBattlePresentationQueue();
-    const base = { now: 1, trait: '法师' as const, owner: 'enemy' as const, x: 0, y: 0, durationSeconds: 0.15 };
+    const base = { now: 1, trait: 3 as const, owner: 'enemy' as const, x: 0, y: 0, durationSeconds: 0.15 };
 
     const good = queue.pushHitFx({ ...base, targetScale: 1.2 })!;
     assert.equal(good.targetScale, 1.2);
@@ -111,7 +111,7 @@ interface ICombatHarness {
 function runDuelWith(victimCard: unknown): Array<{ trait: string; targetScale: number }> {
     const game = new ZCGameModel(null, () => 0.5);
     const harness = game as unknown as ICombatHarness;
-    const mage = getPlayerDeck().find((card) => card.traits?.attack === '法师');
+    const mage = getPlayerDeck().find((card) => card.traits?.attack === 3);
     assert.ok(mage, '卡组里必须有法师');
     const homeId = ZC_PLAYER_HOME_ID;
     const point = ZC_HEX_CONFIG[homeId];
@@ -151,7 +151,7 @@ test('④ 端到端：fx.targetScale = 被打那只的 prefabSize（取受击方
     }
 
     // 反向守卫：攻击方（法师）自己的 prefabSize 若与靶子不同，绝不能串进来。
-    const mage = getPlayerDeck().find((card) => card.traits?.attack === '法师')!;
+    const mage = getPlayerDeck().find((card) => card.traits?.attack === 3)!;
     const attackerSize = resolveUnitDefinition(mage.unitId!).prefabSize;
     if (attackerSize !== expected) {
         assert.notEqual(seen[0].targetScale, attackerSize, '系数取了攻击方的体型');

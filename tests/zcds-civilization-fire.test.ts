@@ -232,8 +232,8 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: true, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: SCI_ATTACK, name: '科学家普攻', mode: 'projectile',
-        projectileSpeed: 800, areaRadius: 0, damageRate: 1, trigger: 'every_seconds',
+        skillId: SCI_ATTACK, name: '科学家普攻', mode: 2,
+        projectileSpeed: 800, areaRadius: 0, damageRate: 1, trigger: 2,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
         effectPrefabPath: 'units/projectiles/科学家_普攻/科学家_普攻',
@@ -281,7 +281,7 @@ function castContext(
 ): IZCAttackResolutionContext {
     let cursor = 0;
     const runtime = {
-        skillChainId: 103503, behaviorKey: 'fire_zone', trigger: 'none', stateMode: 'none',
+        skillChainId: 103503, behaviorKey: 'fire_zone', trigger: 'none', stateMode: 1,
         parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const map = new Map<string, ZCSkillRuntimeDefinition>([[`68035:${SCI_ATTACK}`, runtime]]);

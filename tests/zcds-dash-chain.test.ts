@@ -85,7 +85,7 @@ function triggerContext(
     const blinks: Array<{ id: number; x: number; y: number }> = [];
     const strikes: IZCStrikeOptions[] = [];
     const runtime = params
-        ? ({ skillChainId: 100904, behaviorKey: 'dash_chain', trigger: 'none', stateMode: 'none',
+        ? ({ skillChainId: 100904, behaviorKey: 'dash_chain', trigger: 'none', stateMode: 1,
             parameters: { ...params } } as unknown as ZCSkillRuntimeDefinition)
         : undefined;
     const context = {

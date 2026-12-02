@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ZCBattleAudio } from '../assets/script/app/zcds/application/ZCBattleAudio';
 
-const source = { trait: '法师' as const, attackSkillId: 100, activeSkillIds: [101, 102] };
-const attack = { id: 1, owner: 'player' as const, sourceUnitId: 7, type: 'projectile' as const, skillId: 100, startedAt: 0, empowered: false };
+const source = { trait: 3 as const, attackSkillId: 100, activeSkillIds: [101, 102] };
+const attack = { id: 1, owner: 'player' as const, sourceUnitId: 7, type: 2 as const, skillId: 100, startedAt: 0, empowered: false };
 const skill = { ...attack, skillId: 101 };
 
 test('普攻、强化和爆炸各播一次，飞行和命中不重复播放普攻', () => {
@@ -23,9 +23,9 @@ test('普攻、强化和爆炸各播一次，飞行和命中不重复播放普�
     const played: string[] = [];
     const play = (key: string) => played.push(key);
     audio.present([attack], 0, () => source, play);
-    audio.present([attack, { ...attack, id: 2, type: 'area', effectKey: 'hit' }], 0.2, () => source, play);
+    audio.present([attack, { ...attack, id: 2, type: 3, effectKey: 'hit' }], 0.2, () => source, play);
     audio.present([{ ...attack, id: 3, startedAt: 0.3, empowered: true }], 0.3, () => source, play);
-    audio.present([{ ...attack, id: 4, type: 'area', startedAt: 0.5, effectPrefabPath: 'units/projectiles/爆炸/爆炸' }],
+    audio.present([{ ...attack, id: 4, type: 3, startedAt: 0.5, effectPrefabPath: 'units/projectiles/爆炸/爆炸' }],
         0.5, () => undefined, play);
     assert.deepEqual(played.map(key => key.split('/').pop()), ['法师普攻', '法师技能', '爆炸技能']);
 });
@@ -60,20 +60,20 @@ test('主动技能只在施法那一拍响，被动技能行与末端余韵都�
     // 101 / 102 都是主动技能行 ⇒ 各响一次（间隔超过 0.18s）。
     audio.present([{ ...skill, id: 1 }], 0, () => source, play);
     // 同一发的末端爆炸：带着主动技能 id 但 damage 为 0 ⇒ 不再响第二次。
-    audio.present([{ ...skill, id: 2, type: 'area', startedAt: 0.1, damage: 0 }], 0.6, () => source, play);
+    audio.present([{ ...skill, id: 2, type: 3, startedAt: 0.1, damage: 0 }], 0.6, () => source, play);
     // 被动表现（冲锋护盾）：skillId 既不是普攻也不是主动技能 ⇒ 静音。
-    audio.present([{ ...attack, id: 3, startedAt: 0.7, type: 'melee', skillId: 999 }], 0.7, () => source, play);
+    audio.present([{ ...attack, id: 3, startedAt: 0.7, type: 1, skillId: 999 }], 0.7, () => source, play);
     audio.present([{ ...attack, id: 4, startedAt: 0.8, skillId: 102 }], 0.8, () => source, play);
     assert.deepEqual(played.map(key => key.split('/').pop()), ['法师技能', '法师技能']);
 });
 
 test('四个职业各取自己的普攻 / 技能音效', () => {
-    for (const trait of ['射手', '战士', '法师', '坦克'] as const) {
+    for (const [trait, label] of [[1, '射手'], [2, '战士'], [3, '法师'], [4, '坦克']] as const) {
         const audio = new ZCBattleAudio();
         const played: string[] = [];
         const own = { trait, attackSkillId: 100, activeSkillIds: [101] };
         audio.present([attack], 0, () => own, (key) => played.push(key));
         audio.present([{ ...attack, id: 2, startedAt: 1, skillId: 101 }], 1, () => own, (key) => played.push(key));
-        assert.deepEqual(played.map(key => key.split('/').pop()), [`${trait}普攻`, `${trait}技能`]);
+        assert.deepEqual(played.map(key => key.split('/').pop()), [`${label}普攻`, `${label}技能`]);
     }
 });

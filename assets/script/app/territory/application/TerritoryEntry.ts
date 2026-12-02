@@ -128,8 +128,10 @@ export class TerritoryEntry {
     }
 
     private battleParams(payload: ITerritoryNavigateBattlePayload): ZCGameEntryParams {
-        return { pve: { ...payload.pve, playerCount: TERRITORY_DEFAULT_PLAYER_COUNT, territorySaveOwner: this.saveOwner,
-            mode: payload.pve.mode === 'match' ? ZCGameEntryMode.Match : ZCGameEntryMode.Defence }, battle: payload.battle,
+        const { gradeProModifier, ...pve } = payload.pve;
+        return { pve: { ...pve, ...(gradeProModifier ? { gradeProModifier } : {}),
+            playerCount: TERRITORY_DEFAULT_PLAYER_COUNT, territorySaveOwner: this.saveOwner,
+            mode: pve.mode === 'match' ? ZCGameEntryMode.Match : ZCGameEntryMode.Defence }, battle: payload.battle,
             selfRoleId: this.saveOwner?.roleId };
     }
     start(): void { this.controller.start(); }

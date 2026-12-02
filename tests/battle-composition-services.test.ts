@@ -218,7 +218,7 @@ test('composition popup host orchestrates event-driven popups, audio and manual/
         await flush();
         assert.equal((h.calls.find(call => call[0] === 'guide')![1] as { userData: { content: unknown } }).userData.content, content);
 
-        const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 'green' as const, damage: 1, damageTaken: 2 }];
+        const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 1 as const, damage: 1, damageTaken: 2 }];
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'runtime', units });
         await flush();
         const damageCall = h.calls.find(call => call[0] === 'damage')!;
@@ -250,7 +250,7 @@ test('settlement damage panel opens in the SYSTEM layer so it stays above the se
     const h = fixture();
     try {
         h.composition.mount();
-        const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 'green' as const, damage: 1, damageTaken: 2 }];
+        const units = [{ owner: 'player' as const, unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: '', rarity: 1 as const, damage: 1, damageTaken: 2 }];
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'settlement', units });
         await flush();
         const damageCall = h.calls.find(call => call[0] === 'damage')!;

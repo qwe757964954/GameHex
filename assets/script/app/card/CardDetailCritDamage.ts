@@ -3,6 +3,7 @@
  * 数据源 pvpSkillPlan 的 109001 链：每行是一个等级档的增量，add 的 value 为百分点，addRate 为比例。
  * 详情页只读这一条链，告诉玩家再升一级全队暴击伤害还能加多少。
  */
+import { ZCStatOperation } from '../generated/refGen/ZCConfigEnums';
 
 /** 「全队暴击伤害增幅」在 `pvpSkillPlan` 里的固定技能链。 */
 export const LINEUP_CRIT_CHAIN_ID = 109001;
@@ -39,8 +40,8 @@ export function parseCritDamageGainRow(value: unknown): ZCCritDamageGainRow | nu
     if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) return null;
     const operation = row.operation;
     let points: number;
-    if (operation === 'add') points = rawValue;
-    else if (operation === 'addRate') points = Math.round(rawValue * 100000) / 1000;
+    if (operation === ZCStatOperation.Add) points = rawValue;
+    else if (operation === ZCStatOperation.AddRate) points = Math.round(rawValue * 100000) / 1000;
     else return null;
     if (!Number.isFinite(points) || points <= 0) return null;
     return { unitId, level, points };

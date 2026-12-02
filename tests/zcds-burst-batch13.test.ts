@@ -294,7 +294,7 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: false, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: 30241, name: '菌壶菇普攻', mode: 'melee',
+        skillId: 30241, name: '菌壶菇普攻', mode: 1,
         projectileSpeed: 0, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
@@ -313,7 +313,7 @@ function burstContext(
     const statusApplied: Array<{ unitId: string; id: string; durationSeconds: number }> = [];
     const runtime = {
         skillChainId: chain, behaviorKey: 'burst_aura',
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const context = {
         rules: {
@@ -456,7 +456,7 @@ function triggerHarness(params: Record<string, number>) {
     const state = makeState([caster]);
     const runtime = {
         skillChainId: 101504, behaviorKey: 'burst_aura',
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const calls: Array<string | undefined> = [];
     const registered: Array<Record<string, unknown>> = [];

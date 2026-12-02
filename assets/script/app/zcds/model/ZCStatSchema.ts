@@ -2,20 +2,20 @@ import {
     readConfigArray, readConfigNumber, readConfigObject, readConfigText,
 } from '../../../core/config/ConfigValue';
 import type { ZCUnitDefinition } from './ZCCombatCatalog';
-import { ZCCombatEventType } from './ZCCombatCatalog';
 import type { ZCModifierRecord } from './ZCModifierEngine';
 import { ZC_SKILL_BEHAVIOR_KEYS } from './ZCSkillBehaviors';
-import { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy } from './ZCStatusEffect';
 import {
-    ZC_CONFIG_STAT_IDS,
-    ZCModifierDomain, ZCSourceUnit, ZCStatOperation,
-    ZCSkillProgressionMode, ZCSkillStateMode, ZCTextStatId,
+    ZCCombatEventType, ZCControlKind, ZCModifierDomain,
+    ZCSkillProgressionMode, ZCSkillStateMode, ZCSkillTrigger,
+    ZCSourceUnit, ZCStatOperation, ZCStatId as ZCConfigStatIds,
+    ZCStatusBasis, ZCStatusRefreshPolicy, ZCTextStatId,
 } from '../../generated/refGen/ZCConfigEnums';
+import { zcNumericEnumValues } from './ZCEnumValues';
 
 // 配置枚举真源在表（登记单 tools/config/config_enums.json），这里转发保持既有路径兼容。
 export {
     ZCModifierDomain, ZCSourceUnit, ZCStatOperation,
-    ZCSkillProgressionMode, ZCSkillStateMode, ZCTextStatId,
+    ZCSkillProgressionMode, ZCSkillStateMode, ZCSkillTrigger, ZCTextStatId,
 };
 // 仅作类型引入以避免与 ZCModifierRuntime 形成运行时模块环依赖。
 import type { ZCUnitStatPatch } from './ZCModifierRuntime';
@@ -23,10 +23,10 @@ import type { ZCUnitStatPatch } from './ZCModifierRuntime';
 /**
  * PVP 运行时允许出现的稳定属性 id；禁止把任意中文键直接带进战斗循环。
  *
- * 取值真源 = pvpAttrMap.statId（生成物 ZC_CONFIG_STAT_IDS）+ 代码扩展的克制属性；
+ * 取值真源 = pvpAttrMap.statId（生成物 ZCStatId 常量）+ 代码扩展的克制属性；
  * 表里新增一个属性 id 而代码没实现时，这里会先把它纳入类型，再由 Schema 校验拦下。
 */
-export type ZCConfigStatId = (typeof ZC_CONFIG_STAT_IDS)[number];
+export type ZCConfigStatId = (typeof ZCConfigStatIds)[keyof typeof ZCConfigStatIds];
 export type ZCStatId = ZCConfigStatId | ZCCounterStatId;
 
 /**
@@ -68,10 +68,10 @@ export interface ZCAttributeMapping {
 
 export interface ZCTextAttributeMapping {
     legacyKey: string;
-    domain: 'skill';
+    domain: typeof ZCModifierDomain.Skill;
     statId: ZCTextStatId;
-    operation: 'override';
-    sourceUnit: 'text';
+    operation: typeof ZCStatOperation.Override;
+    sourceUnit: typeof ZCSourceUnit.Text;
     scale: 1;
     priority: number;
     enabled: boolean;
@@ -95,9 +95,9 @@ export interface ZCTextModifierOverride {
     legacyKey: string;
     targetUnitId?: string;
     sourceKind?: ZCModifierSourceKind;
-    domain: 'skill';
+    domain: typeof ZCModifierDomain.Skill;
     statId: ZCTextStatId;
-    operation: 'override';
+    operation: typeof ZCStatOperation.Override;
     value: string;
     enabled: boolean;
 }
@@ -128,7 +128,7 @@ export interface ZCSkillBinding {
     pvpSkillId: number;
     targetUnitId: string;
     behaviorKey: string;
-    trigger: string;
+    trigger: ZCSkillTrigger;
     stateMode: ZCSkillStateMode;
     parameterKey?: string;
     parameterStatId?: ZCStatId;
@@ -191,7 +191,7 @@ export interface ZCStatusConfigRecord {
     /** periodic handler 每周期百分比（1 = 1%）；仅 periodic_damage/heal 使用。*/
     periodicAmountPct?: number;
     /** periodic 结算基准。*/
-    periodicBasis?: 'targetMaxHp' | 'senderAttack';
+    periodicBasis?: ZCStatusBasis;
     /** 周期效果单次结算上限（施加者攻击力乘以该倍数）。*/
     periodicCapMultiplier?: number;
     /** 硬控类别（stun/freeze/paralysis/blind）；非空时单位受控。*/
@@ -250,23 +250,39 @@ export interface ZCModifierAdapterTables {
     pvpSkillPlan?: readonly Record<string, unknown>[];
 }
 
-const DOMAINS = new Set<ZCModifierDomain>(Object.values(ZCModifierDomain));
-const OPERATIONS = new Set<ZCStatOperation>(Object.values(ZCStatOperation));
-const SOURCE_UNITS = new Set<ZCSourceUnit>(Object.values(ZCSourceUnit));
+const DOMAINS = new Set<ZCModifierDomain>(zcNumericEnumValues<ZCModifierDomain>(ZCModifierDomain));
+const OPERATIONS = new Set<ZCStatOperation>(zcNumericEnumValues<ZCStatOperation>(ZCStatOperation));
+const SOURCE_UNITS = new Set<ZCSourceUnit>(zcNumericEnumValues<ZCSourceUnit>(ZCSourceUnit));
 const TEXT_STAT_IDS = new Set<ZCTextStatId>(Object.values(ZCTextStatId));
 const SOURCE_KINDS = new Set<ZCModifierSourceKind>(Object.values(ZCModifierSourceKind));
-const SKILL_STATES = new Set<ZCSkillStateMode>(Object.values(ZCSkillStateMode));
-const REFRESH_POLICIES = new Set<ZCStatusRefreshPolicy>(Object.values(ZCStatusRefreshPolicy));
-const STAT_IDS = new Set<ZCStatId>([...ZC_CONFIG_STAT_IDS, ...ZC_COUNTER_STAT_IDS]);
+const SKILL_STATES = new Set<ZCSkillStateMode>(zcNumericEnumValues<ZCSkillStateMode>(ZCSkillStateMode));
+const SKILL_TRIGGERS = new Set<ZCSkillTrigger>(zcNumericEnumValues<ZCSkillTrigger>(ZCSkillTrigger));
+const REFRESH_POLICIES = new Set<ZCStatusRefreshPolicy>(
+    zcNumericEnumValues<ZCStatusRefreshPolicy>(ZCStatusRefreshPolicy),
+);
+const STAT_IDS = new Set<ZCStatId>([...Object.values(ZCConfigStatIds), ...ZC_COUNTER_STAT_IDS]);
 /** 行为键白名单：与注册表共用 ZCSkillBehaviors 这一份真源，不再手抄一份。 */
 const SKILL_BEHAVIORS: ReadonlySet<string> = ZC_SKILL_BEHAVIOR_KEYS;
 const STATUS_HANDLERS = new Set([
     'none', 'periodic_damage', 'periodic_heal', 'on_hit_status',
     'legacy_dot', 'legacy_knockback', 'legacy_traction',
 ]);
-const PERIODIC_BASES = new Set<string>(Object.values(ZCStatusBasis));
-const CONTROL_KINDS = new Set<ZCControlKind>(Object.values(ZCControlKind));
-const PROGRESSION_MODES = new Set<ZCSkillProgressionMode>(Object.values(ZCSkillProgressionMode));
+const PERIODIC_BASES = new Set<ZCStatusBasis>(zcNumericEnumValues<ZCStatusBasis>(ZCStatusBasis));
+const CONTROL_KINDS = new Set<ZCControlKind>(zcNumericEnumValues<ZCControlKind>(ZCControlKind));
+const PROGRESSION_MODES = new Set<ZCSkillProgressionMode>(
+    zcNumericEnumValues<ZCSkillProgressionMode>(ZCSkillProgressionMode),
+);
+/** 文本覆盖与 skillParamJson 仍以可读运算名书写；这里只做一次文本→数字映射。 */
+const OPERATION_BY_TEXT: Readonly<Record<string, ZCStatOperation>> = {
+    add: ZCStatOperation.Add,
+    addRate: ZCStatOperation.AddRate,
+    multiply: ZCStatOperation.Multiply,
+    override: ZCStatOperation.Override,
+};
+const ATTACK_MODE_TEXT = new Set<string>([
+    ...zcNumericEnumValues<ZCCombatEventType>(ZCCombatEventType).map(String),
+    'melee', 'projectile', 'area',
+]);
 
 function bool(value: unknown): boolean {
     return value === true || value === 1 || value === '1';
@@ -279,7 +295,8 @@ function text(value: unknown, path: string): string {
 export function isZCTextAttackValue(statId: ZCTextStatId, value: unknown): value is string {
     if (typeof value !== 'string' || !value.trim() || value !== value.trim()) return false;
     if (statId !== 'model') {
-        return (Object.values(ZCCombatEventType) as readonly string[]).includes(value);
+        // 文本覆盖仍是字符串；兼容表里已写的 melee/projectile/area 与数字 id。
+        return ATTACK_MODE_TEXT.has(value);
     }
     const segments = value.split('/');
     return segments.length >= 2 && !value.includes('\\') && !/\.[A-Za-z0-9]+$/.test(value)
@@ -376,7 +393,7 @@ export function readZCSkillMixStats(
         if (!match) throw new Error(`[ZCStatSchema] skillParamJson 混搭键非法：${key}；应写 mix.<statId>[.addRate]`);
         const statId = match[1] as ZCStatId;
         if (!STAT_IDS.has(statId)) throw new Error(`[ZCStatSchema] skillParamJson 混搭 statId 不存在：${key}`);
-        out.push({ statId, operation: (match[2] ?? 'add') as ZCStatOperation, value });
+        out.push({ statId, operation: OPERATION_BY_TEXT[match[2] ?? 'add'], value });
     }
     return out;
 }
@@ -394,8 +411,8 @@ function resolveOverrideValueField(
 
     const selector = /^([A-Za-z][A-Za-z0-9]*)\.(add|addRate|multiply|override)$/.exec(field);
     const statId = selector?.[1] as ZCStatId | undefined;
-    const operation = selector?.[2] as ZCStatOperation | undefined;
-    if (!statId || !operation || (!STAT_IDS.has(statId) && !(operation === 'override' && TEXT_STAT_IDS.has(statId as ZCTextStatId)))) {
+    const operation = selector?.[2] ? OPERATION_BY_TEXT[selector[2]] : undefined;
+    if (!statId || !operation || (!STAT_IDS.has(statId) && !(operation === ZCStatOperation.Override && TEXT_STAT_IDS.has(statId as ZCTextStatId)))) {
         throw new Error(`[ZCStatSchema] ${path} 字段非法：${field}；应填写 statId.operation，例如 attack.addRate`);
     }
 
@@ -419,13 +436,20 @@ function resolveOverrideValueField(
     return { legacyKey };
 }
 
-function enumValue<T extends string>(value: unknown, values: ReadonlySet<T>, path: string): T {
-    const result = text(value, path) as T;
-    if (!values.has(result)) throw new Error(`[ZCStatSchema] ${path} 非法：${result}`);
-    return result;
+function enumValue<T extends string | number>(value: unknown, values: ReadonlySet<T>, path: string): T {
+    if (typeof value === 'number') {
+        if (!values.has(value as T)) throw new Error(`[ZCStatSchema] ${path} 非法：${value}`);
+        return value as T;
+    }
+    const raw = text(value, path);
+    if (values.has(raw as T)) return raw as T;
+    // 表列从 string 迁到 int 期间，历史缓存可能仍是 "1" 这类字符串。
+    const numeric = Number(raw);
+    if (raw !== '' && Number.isFinite(numeric) && values.has(numeric as T)) return numeric as T;
+    throw new Error(`[ZCStatSchema] ${path} 非法：${raw}`);
 }
 
-function optionalEnumValue<T extends string>(value: unknown, values: ReadonlySet<T>, path: string): T | undefined {
+function optionalEnumValue<T extends string | number>(value: unknown, values: ReadonlySet<T>, path: string): T | undefined {
     if (value == null || value === '') return undefined;
     return enumValue(value, values, path);
 }
@@ -518,9 +542,9 @@ export function parseZCModifierAdapterCatalogs(
             const domain = enumValue(row.domain, DOMAINS, `${path}.domain`);
             const operation = enumValue(row.operation, OPERATIONS, `${path}.operation`);
             const scale = number(row.scale, `${path}.scale`);
-            if (sourceUnit !== 'text') throw new Error(`[ZCStatSchema] ${path}.sourceUnit 必须是 text`);
-            if (domain !== 'skill') throw new Error(`[ZCStatSchema] ${path}.domain 必须是 skill`);
-            if (operation !== 'override') throw new Error(`[ZCStatSchema] ${path}.operation 必须是 override`);
+            if (sourceUnit !== ZCSourceUnit.Text) throw new Error(`[ZCStatSchema] ${path}.sourceUnit 必须是 text`);
+            if (domain !== ZCModifierDomain.Skill) throw new Error(`[ZCStatSchema] ${path}.domain 必须是 skill`);
+            if (operation !== ZCStatOperation.Override) throw new Error(`[ZCStatSchema] ${path}.operation 必须是 override`);
             if (scale !== 1) throw new Error(`[ZCStatSchema] ${path}.scale 必须是 1`);
             if (hasConfiguredValue(row.min) || hasConfiguredValue(row.max)) {
                 throw new Error(`[ZCStatSchema] ${path} 文本覆盖不能设置 min/max`);
@@ -529,7 +553,8 @@ export function parseZCModifierAdapterCatalogs(
                 throw new Error(`[ZCStatSchema] ${path}.handlerKey 不适用于文本覆盖`);
             }
             const mapping: ZCTextAttributeMapping = {
-                legacyKey, domain, statId: statId as ZCTextStatId, operation, sourceUnit, scale,
+                legacyKey, domain: ZCModifierDomain.Skill, statId: statId as ZCTextStatId,
+                operation: ZCStatOperation.Override, sourceUnit: ZCSourceUnit.Text, scale,
                 priority: number(row.priority, `${path}.priority`, 100), enabled: bool(row.enabled),
             };
             const previous = textAttrMap.get(legacyKey);
@@ -654,13 +679,14 @@ export function parseZCModifierAdapterCatalogs(
             const domain = enumValue(row.domain, DOMAINS, `${path}.domain`);
             const statId = enumValue(row.statId, TEXT_STAT_IDS, `${path}.statId`);
             const operation = enumValue(row.operation, OPERATIONS, `${path}.operation`);
-            if (domain !== textMapping.domain || statId !== textMapping.statId || operation !== 'override') {
+            if (domain !== textMapping.domain || statId !== textMapping.statId || operation !== ZCStatOperation.Override) {
                 throw new Error(`[ZCStatSchema] ${path} 文本覆盖与属性映射不一致`);
             }
             appendTextOverride({
                 modifierId, legacyKey, targetUnitId,
                 sourceKind: optionalEnumValue(row.sourceKind, SOURCE_KINDS, `${path}.sourceKind`),
-                domain, statId, operation,
+                domain: ZCModifierDomain.Skill, statId,
+                operation: ZCStatOperation.Override,
                 value: textOverrideValue(statId, row.value, `${path}.value`), enabled: bool(row.enabled),
             }, path);
             continue;
@@ -706,14 +732,13 @@ export function parseZCModifierAdapterCatalogs(
         const path = `pvpSkillBinding[${index}]`;
         const behaviorKey = text(row.behaviorKey, `${path}.behaviorKey`);
         if (!SKILL_BEHAVIORS.has(behaviorKey)) throw new Error(`[ZCStatSchema] 未注册 behaviorKey：${behaviorKey}`);
-        const stateMode = text(row.stateMode, `${path}.stateMode`) as ZCSkillStateMode;
-        if (!SKILL_STATES.has(stateMode)) throw new Error(`[ZCStatSchema] 非法 stateMode：${stateMode}`);
+        const stateMode = enumValue(row.stateMode, SKILL_STATES, `${path}.stateMode`);
         const record: ZCSkillBinding = {
             legacySkillId: number(row.legacySkillId, `${path}.legacySkillId`),
             pvpSkillId: number(row.pvpSkillId, `${path}.pvpSkillId`),
             targetUnitId: text(String(row.targetUnitId ?? ''), `${path}.targetUnitId`),
             behaviorKey,
-            trigger: text(row.trigger, `${path}.trigger`),
+            trigger: enumValue(row.trigger, SKILL_TRIGGERS, `${path}.trigger`),
             stateMode,
             parameterKey: typeof row.parameterKey === 'string' && row.parameterKey.trim() ? row.parameterKey.trim() : undefined,
             parameterStatId: row.parameterStatId == null || row.parameterStatId === ''
@@ -747,8 +772,7 @@ export function parseZCModifierAdapterCatalogs(
             if (error instanceof Error && error.message.startsWith('[ZCStatSchema]')) throw error;
             throw new Error(`[ZCStatSchema] ${path}.statJson 必须是数字对象 JSON`);
         }
-        const refreshPolicy = text(row.refreshPolicy, `${path}.refreshPolicy`) as ZCStatusConfigRecord['refreshPolicy'];
-        if (!REFRESH_POLICIES.has(refreshPolicy)) throw new Error(`[ZCStatSchema] 非法 refreshPolicy：${refreshPolicy}`);
+        const refreshPolicy = enumValue(row.refreshPolicy, REFRESH_POLICIES, `${path}.refreshPolicy`);
         const durationSeconds = number(row.durationSeconds, `${path}.durationSeconds`, 0);
         const intervalSeconds = number(row.intervalSeconds, `${path}.intervalSeconds`, 0);
         const maxStacks = number(row.maxStacks, `${path}.maxStacks`, 1);
@@ -759,7 +783,7 @@ export function parseZCModifierAdapterCatalogs(
         const periodicAmountPct = number(row.periodicAmountPct, `${path}.periodicAmountPct`, 0);
         const periodicBasis = optionalEnumValue(
             row.periodicBasis, PERIODIC_BASES, `${path}.periodicBasis`,
-        ) as ZCStatusConfigRecord['periodicBasis'];
+        );
         const periodicCapMultiplier = optionalNumber(row.periodicCapMultiplier, `${path}.periodicCapMultiplier`);
         const control = optionalEnumValue(row.control, CONTROL_KINDS, `${path}.control`);
         if (enabled && (handlerKey === 'periodic_damage' || handlerKey === 'periodic_heal')) {
@@ -831,7 +855,7 @@ export function parseZCModifierAdapterCatalogs(
                     durationSeconds: number(row.durationSeconds, `${path}.durationSeconds`, 0),
                     intervalSeconds: 0,
                     maxStacks: number(row.maxStacks, `${path}.maxStacks`, 1),
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     handlerKey: 'none',
                     statMods: statusStatMods,
                     enabled,
@@ -855,7 +879,7 @@ export function parseZCModifierAdapterCatalogs(
             description: typeof row.desc === 'string' && row.desc.trim() ? row.desc.trim() : undefined,
             skillKind: typeof row.skillKind === 'string' && row.skillKind.trim() ? row.skillKind.trim() : undefined,
             triggerEvent: typeof row.triggerEvent === 'string' && row.triggerEvent.trim() ? row.triggerEvent.trim() : undefined,
-            stateMode: (typeof row.stateMode === 'string' && row.stateMode.trim() ? row.stateMode.trim() : 'none') as ZCSkillBinding['stateMode'],
+            stateMode: optionalEnumValue(row.stateMode, SKILL_STATES, `${path}.stateMode`) ?? ZCSkillStateMode.None,
             targetSelector: typeof row.targetSelector === 'string' && row.targetSelector.trim() ? row.targetSelector.trim() : undefined,
             statusId,
             statusStatMods,
@@ -983,7 +1007,7 @@ export function applyZCTypedUnitModifiers(
     modifiers: readonly ZCTypedModifier[],
 ): { definition: ZCUnitDefinition; breakdown: readonly ZCStatBreakdown[]; statPatch: ZCUnitStatPatch } {
     const unitMods = modifiers
-        .filter((item) => item.domain === 'unit' && item.targetUnitId === base.unitId)
+        .filter((item) => item.domain === ZCModifierDomain.Unit && item.targetUnitId === base.unitId)
         .slice()
         .sort((left, right) => left.priority - right.priority || String(left.sourceId).localeCompare(String(right.sourceId)));
     const values = new Map<ZCStatId, number>();
@@ -995,15 +1019,15 @@ export function applyZCTypedUnitModifiers(
         const sources = unitMods.filter((item) => item.statId === statId);
         if (!sources.length && statId === 'attackSpeed') continue;
         const baseStat = baseValue(base, statId);
-        const overrides = sources.filter((item) => item.operation === 'override');
+        const overrides = sources.filter((item) => item.operation === ZCStatOperation.Override);
         const lastOverride = overrides[overrides.length - 1];
         const override = lastOverride?.value ?? null;
         const serverOverride = lastOverride?.sourceKind === 'server';
-        const flat = sources.filter((item) => item.operation === 'add').reduce((sum, item) => sum + item.value, 0);
+        const flat = sources.filter((item) => item.operation === ZCStatOperation.Add).reduce((sum, item) => sum + item.value, 0);
         const rate = sources
-            .filter((item) => item.operation === 'addRate' && (!serverOverride || item.sourceKind === 'server'))
+            .filter((item) => item.operation === ZCStatOperation.AddRate && (!serverOverride || item.sourceKind === 'server'))
             .reduce((sum, item) => sum + item.value, 0);
-        const multiplier = sources.filter((item) => item.operation === 'multiply').reduce((product, item) => product * item.value, 1);
+        const multiplier = sources.filter((item) => item.operation === ZCStatOperation.Multiply).reduce((product, item) => product * item.value, 1);
         let effective = override ?? (baseStat + flat) * (1 + rate) * multiplier;
         if (serverOverride) {
             // 服务端定值已含本地构筑，只再叠加协议下发的比例，并收敛乘法浮点尾数。

@@ -24,6 +24,7 @@ import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import {
     calculateDeckBonuses,
     cardTypeToBuilding,
+    ZCBondEffectType,
     ZCCardType,
     ZCDeckBonuses,
     ZCDeckCard,
@@ -51,13 +52,13 @@ function readPvpRef(name: string): Array<Record<string, unknown>> {
 
 /** 固定八卡夹具验证计数与羁绊；线上卡组已改由后端下发，不再从已删除的 deck 列推导。 */
 function deckRows(): Array<Record<string, unknown>> {
-    const players: Array<[string, string, string, number]> = [
-        ['2001', '金矿', '', 6], ['66001', '熊猫人', '战士', 8],
-        ['60016', '火法师', '法师', 6], ['66003', '精灵弓箭手', '射手', 13],
-        ['66011', '测试射手', '射手', 8], ['66007', '测试战士', '战士', 8],
-        ['68006', '测试坦克', '坦克', 8], ['68004', '骷髅战士', '坦克', 8],
+    const players: Array<[string, string, number, number]> = [
+        ['2001', '金矿', 0, 6], ['66001', '熊猫人', 2, 8],
+        ['60016', '火法师', 3, 6], ['66003', '精灵弓箭手', 1, 13],
+        ['66011', '测试射手', 1, 8], ['66007', '测试战士', 2, 8],
+        ['68006', '测试坦克', 4, 8], ['68004', '骷髅战士', 4, 8],
     ];
-    const row = (id: string, name: string, attack: string, camp: string, cycle: number, index: number) => ({
+    const row = (id: string, name: string, attack: number, camp: number, cycle: number, index: number) => ({
         id, name, enabled: 1, type: id === '2001' ? 1 : 2, rarity: index % 4 + 1,
         unitId: id === '2001' ? null : id, baseHp: 100, prefabSize: 1,
         buildSeconds: 0, cycleBaseValue: 0, buildDigGoldNum: 0, cyclePerTierValue: 0,
@@ -65,9 +66,9 @@ function deckRows(): Array<Record<string, unknown>> {
         goldDigTime: cycle, soilderAddTime: cycle, buildAttackTime: cycle,
     });
     return [
-        ...players.map(([id, name, attack, cycle], index) => row(id, name, attack, '花果', cycle, index)),
+        ...players.map(([id, name, attack, cycle], index) => row(id, name, attack, 1, cycle, index)),
         ...Array.from({ length: 8 }, (_, index) => row(String(69002 + index), `敌方${index}`,
-            index < 2 ? '战士' : index < 6 ? '法师' : '射手', index < 3 ? '花果' : '蘑菇', 40, index)),
+            index < 2 ? 2 : index < 6 ? 3 : 1, index < 3 ? 1 : 2, 40, index)),
         {
             id: '2002', name: '主城', enabled: 1, type: 5, rarity: 1, baseHp: 100,
             prefabSize: 1, buildSeconds: 0, cycleBaseValue: 0, buildDigGoldNum: 0,
@@ -172,7 +173,7 @@ test('type 是数字 1=金矿 2=兵营 3=防御塔 4=城墙 5=主城，且城墙
 
 test('parseUnits 只收「预设 + 技能」齐备的兵种卡行（建筑卡不进单位目录）', () => {
     const skills = new Map([
-        [30151, { skillId: 30151, name: '测试普攻', mode: 'melee' as const }],
+        [30151, { skillId: 30151, name: '测试普攻', mode: 1 as const }],
     ]);
     // 合表（2026-09-20）后单位属性内联在**卡行**上，列名统一加 `unit` 前缀。
     const units = parseUnits([
@@ -240,7 +241,7 @@ test('固定八卡夹具按 traits.attack 推出职业计数 战士2 / 法师1 /
     assert.equal(cardArtConfig.paths.get('badge.mage'), 'icons/card/yx_zhiye_fs');
 
     // 品级是中文色名（表里是 1/2/3/4）
-    assert.deepEqual([...new Set(player.map((card) => card.rarity))].sort(), ['green', 'blue', 'purple', 'gold'].sort() as never);
+    assert.deepEqual([...new Set(player.map((card) => card.rarity))].sort(), [1, 2, 3, 4]);
 });
 
 test('图标行 8 项 = 4 职业 + 4 阵营（阵营按 traits.camp 算，顺序即 ZC_CARD_CAMPS）', () => {
@@ -529,8 +530,8 @@ test('真实 pvpBond + 固定八卡夹具算出两条生效羁绊与 16.00% 合�
     // 于是 `ZCCombatCatalog` 的 `spawnIntervalMultiplier += effectValue` 加了个 0，
     // 这条羁绊在游戏里**完全无效**。这里钉的是代码真正消费的那条规则，
     // 而不是原始行 —— 免得哪天两侧又被改回去还没人发现。
-    const jiangshi = parseBondRules(readPvpRef('pvpBond')).find((rule) => rule.id === 'jiangshi-2')!;
-    assert.equal(jiangshi.effectType, 'spawnInterval');
+    const jiangshi = parseBondRules(readPvpRef('pvpBond')).find((rule) => rule.id === 4)!;
+    assert.equal(jiangshi.effectType, ZCBondEffectType.SpawnInterval);
     assert.equal(jiangshi.effectValue, -0.1);
 });
 

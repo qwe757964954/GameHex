@@ -1,3 +1,4 @@
+import { ZCSkillStateMode } from '../../generated/refGen/ZCConfigEnums';
 import type { ZCDeckBonuses, ZCDeckCard, ZCUnitDefinition } from './ZCCombatCatalog';
 import { calculateDeckBonuses } from './ZCCombatCatalog';
 import { ZCOwner } from './ZCMapConfig';
@@ -78,7 +79,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
                 const key = `${unitId}:${plan.pvpSkillId}`;
                 const runtime: ZCSkillRuntimeDefinition = runtimes.get(key) ?? {
                     unitId, skillId: plan.pvpSkillId, behaviorKey: 'skill_params',
-                    trigger: 'none', stateMode: 'none', parameters: {},
+                    trigger: 'none', stateMode: ZCSkillStateMode.None, parameters: {},
                 };
                 let owners = parameterOwners.get(key);
                 if (!owners) {
@@ -108,7 +109,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
                 behaviorKey: runtime?.behaviorKey ?? 'skill_params',
                 behaviorKeys: runtime?.behaviorKeys ?? Object.freeze([runtime?.behaviorKey ?? 'skill_params']),
                 trigger: runtime?.trigger ?? 'none',
-                stateMode: runtime?.stateMode ?? 'none',
+                stateMode: runtime?.stateMode ?? ZCSkillStateMode.None,
                 ...(runtime?.statusId ? { statusId: runtime.statusId } : {}),
                 ...(runtime?.passiveStatusId ? { passiveStatusId: runtime.passiveStatusId } : {}),
                 parameters: { ...runtime?.parameters, [ZC_EMPOWERED_LOCK_PARAM]: 1 },

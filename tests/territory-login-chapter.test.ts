@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveInitialTerritoryChapter } from '../assets/script/app/territory/application/TerritoryModel';
 import { normalizeChapterInfo, resolveSelectedChapter } from '../assets/script/app/territory/model/TerritoryChapterInfo';
+import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 import { loadTsModule } from './helpers/cc-sandbox';
 import { readSource } from './helpers/source-text';
 import { createHarness, flush } from './helpers/territory-presenter-fixture';
@@ -70,6 +71,16 @@ function loadChapterInfoRepository(response: IChapterInfoShape) {
         reply(payload: IChapterInfoShape) { reply = { info: { idleTime: 0, chapters: [1], ...payload } }; },
     };
 }
+
+test('★★★旧服 ChapterInfo 缺 selectChapter 不再抛 ProtocolError（向后兼容）', () => {
+    const ChapterInfo = protobufRoot.com.xkhy.tafang.cmd.ChapterInfo;
+    // 模拟还在跑旧协议的服：ChapterInfo 只有 idleTime + chapters。
+    const buffer = ChapterInfo.encode({ idleTime: 123, chapters: [1, 2] }).finish();
+    const decoded = ChapterInfo.decode(buffer);
+    assert.equal(decoded.idleTime, 123);
+    assert.deepEqual(Array.from(decoded.chapters ?? []), [1, 2]);
+    assert.equal(decoded.selectChapter, 0, '缺省按 0，Repo 回落可切首章');
+});
 
 test('★★★章节只认服务端 selectChapter：登录进来回到对应章节，且每次进页都跟最新快照', async () => {
     const h = loadChapterInfoRepository({ idleTime: 100, chapters: [1, 2, 3], selectChapter: 2 });

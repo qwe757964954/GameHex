@@ -14,6 +14,8 @@ import { ZCAttackResolutionSystem } from '../assets/script/app/zcds/model/system
 import { ZCSkillResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCSkillResolutionSystem';
 import { ZCGroundZoneSystem } from '../assets/script/app/zcds/model/systems/ZCGroundZoneSystem';
 import { ZC_EMPOWERED_LOCK_PARAM } from '../assets/script/app/zcds/model/ZCSkillRuntime';
+import { ZCCombatEventType, ZCSkillTrigger } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import { zcCombatEffectGrowFactor } from '../assets/script/app/zcds/view/ZCCombatEffectScale';
 import { assetPath } from './helpers/asset-paths';
 import { withoutLineupCrit } from './helpers/lineup-crit';
@@ -65,9 +67,9 @@ test('椰蛋战士：30707 换链（暴风进强化槽、横扫进副轨），30
 
     const attack = skills.get(30707);
     assert.ok(attack, '30707 必须存在');
-    assert.equal(attack!.mode, 'melee', '切割是近战撞击');
+    assert.equal(attack!.mode, ZCCombatEventType.Melee, '切割是近战撞击');
     // 设计案 100504「主动-累计普攻 5」⇒ 强化槽按次数触发，第 5 次换成 30831。
-    assert.equal(attack!.trigger, 'every_n_attacks');
+    assert.equal(attack!.trigger, ZCSkillTrigger.everyNAttacks);
     assert.equal(Number(attack!.empoweredEvery), 5);
     assert.equal(Number(attack!.empoweredSkillId), 30831);
     // 设计案 100502「主动-冷却 8 秒」⇒ 副轨（一条普攻行只有一个强化槽）。
@@ -79,7 +81,7 @@ test('椰蛋战士：30707 换链（暴风进强化槽、横扫进副轨），30
 
     const storm = skills.get(30831);
     assert.ok(storm, '30831（暴风）必须存在');
-    assert.equal(storm!.mode, 'area', '暴风走持续区域分支');
+    assert.equal(storm!.mode, ZCCombatEventType.Area, '暴风走持续区域分支');
     assert.equal(storm!.effectPrefabPath, 'units/projectiles/椰蛋战士_暴风/椰蛋战士_暴风');
 
     const sweep = skills.get(30832);
@@ -115,7 +117,7 @@ test('椰蛋战士：12 行技能计划（4 条链 × 3 档），三档数值逐
     // 设计案 mech 写明「移速不在战士任何档位池」。现在是 1 段连击 + 逐档递减系数。
     for (const [index, tier] of byChain(100501).entries()) {
         assert.equal(tier.statId, 'attackCount');
-        assert.equal(tier.operation, 'add');
+        assert.equal(tier.operation, ZCStatOperation.Add);
         assert.equal(Number(tier.value), 1, '紫卡只有 1 段额外连击（金卡才是 2 段）');
         const params = JSON.parse(String(tier.skillParamJson)) as Record<string, number>;
         assert.equal(params.comboDamage, [60, 65, 70][index], '第 2 段占首段的百分比');
@@ -127,7 +129,7 @@ test('椰蛋战士：12 行技能计划（4 条链 × 3 档），三档数值逐
     //  `lifestealRate` 现在**不该**再出现在这行参数里。
     for (const [index, row] of byChain(100503).entries()) {
         assert.equal(row.statId, 'counterCamp2', '对蘑菇阵营（ZC_CAMP_TRAITS 第 2 位）');
-        assert.equal(row.operation, 'add');
+        assert.equal(row.operation, ZCStatOperation.Add);
         assert.equal(Number(row.value), [45, 50, 55][index]);
         assert.equal(row.behaviorKey, 'skill_params');
         const params = JSON.parse(String(row.skillParamJson)) as Record<string, number>;
@@ -144,7 +146,7 @@ test('椰蛋战士：12 行技能计划（4 条链 × 3 档），三档数值逐
     assert.deepEqual(sweep.map((p) => p.secondaryKnockback), [0, 0, 2]);
     assert.deepEqual(sweep.map((p) => p.secondaryCooldown), [8, 8, 8]);
     assert.deepEqual(sweep.map((p) => p.secondaryFanDeg), [120, 120, 120]);
-    for (const tier of byChain(100502)) assert.equal(tier.behaviorKey, 'skill_params');
+    for (const tier of byChain(100502)) assert.equal(tier.behaviorKey, 'secondary_fan');
 
     // 100504 暴风（2026-11-07 改口径）：3 道、**总夹角 50°**、**三档统一 3 秒**、
     // **100px/s**、最多 3/4/5 人、80/100/120%。
@@ -261,8 +263,8 @@ function fanContext(caster: ZCUnitState, enemies: ZCUnitState[], params: Record<
         attackRange: 70, attackInterval: 1.8, attackDuration: 0.5, attackHitTime: 0.2,
         bodyRadius: 26, spawnSeconds: 0, flying: false, canAttackAir: false, hero: true,
         prefabPath: 'units/units/椰蛋战士', prefabSize: 1.2,
-        attackProfile: { skillId: 30707, name: '椰蛋战士普攻', mode: 'melee' },
-        secondaryProfile: { skillId: 30832, name: '椰蛋战士·横扫', mode: 'area', areaRadius: 60 },
+        attackProfile: { skillId: 30707, name: '椰蛋战士普攻', mode: 1 },
+        secondaryProfile: { skillId: 30832, name: '椰蛋战士·横扫', mode: 3, areaRadius: 60 },
     };
     const context = {
         rules: {
@@ -352,7 +354,7 @@ test('横扫：只打前方 120° 扇形的敌人，扇形外 / 超距一律不�
     // 表现事件：一条 area、锚点在施法者、半径与伤害跟结算一致
     assert.equal(state.combatEvents.length, 1);
     const event = state.combatEvents[0];
-    assert.equal(event.type, 'area');
+    assert.equal(event.type, ZCCombatEventType.Area);
     assert.equal(Number(event.skillId), 30832);
     assert.equal(event.fromX, 0);
     assert.ok(Math.abs(Number(event.radius) - 34.86) < 0.01, `半径应 ≈34.86，实得 ${event.radius}`);
@@ -647,8 +649,8 @@ function stormHarness(options: {
     caster.completedAttackCount = 4;
 
     const attackProfile = {
-        skillId: 30707, name: '椰蛋战士普攻', mode: 'melee' as const,
-        trigger: 'every_n_attacks' as const, cooldown: 5, empoweredEvery: 5, empoweredSkillId: 30831,
+        skillId: 30707, name: '椰蛋战士普攻', mode: 1 as const,
+        trigger: 1 as const, cooldown: 5, empoweredEvery: 5, empoweredSkillId: 30831,
         effectPrefabPath: 'units/projectiles/椰蛋战士_普攻/椰蛋战士_普攻',
     };
     const definition = {
@@ -658,7 +660,7 @@ function stormHarness(options: {
         prefabPath: 'units/units/椰蛋战士', prefabSize: 1.2,
         attackProfile,
         empoweredProfile: {
-            skillId: 30831, name: '椰蛋战士·暴风', mode: 'area' as const, areaRadius: 30,
+            skillId: 30831, name: '椰蛋战士·暴风', mode: 3 as const, areaRadius: 30,
             damageRate: 0.8, durationSeconds: 3, waves: 20,
             effectPrefabPath: 'units/projectiles/椰蛋战士_暴风/椰蛋战士_暴风',
         },

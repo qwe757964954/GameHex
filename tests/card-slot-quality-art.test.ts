@@ -25,29 +25,29 @@ import type { ZCCardClass } from '../assets/script/app/card/CardLineupTypes';
 import type { ZCCardRarity, ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { cardArtConfig } from './helpers/card-art-config';
 
-const RARITIES: readonly ZCCardRarity[] = ['gold', 'purple', 'blue', 'green'];
+const RARITIES: readonly ZCCardRarity[] = [4, 3, 2, 1];
 const CLASSES: readonly ZCCardClass[] = ['warrior', 'mage', 'archer', 'tank'];
 
 /** `traits.attack` 取值 = `cardUiArtClass.name`，也就是表里的中文职业名。 */
-const CLASS_TRAIT: Record<ZCCardClass, string> = { warrior: '战士', mage: '法师', archer: '射手', tank: '坦克' };
+const CLASS_TRAIT: Record<ZCCardClass, number> = { warrior: 2, mage: 3, archer: 1, tank: 4 };
 
 /**
  * 卡面框（`cardUiArtRarity.face`）：01 金 / 02 紫 / 03 绿 / 04 蓝。
  * 注意这个顺序和光效图**不是**同一套 —— 下面单独维护一份，就是为了防止有人按下标搬。
  */
 const FACE_BY_RARITY: Record<ZCCardRarity, string> = {
-    gold: 'image/card/common_img_kp_01',
-    purple: 'image/card/common_img_kp_02',
-    green: 'image/card/common_img_kp_03',
-    blue: 'image/card/common_img_kp_04',
+    4: 'image/card/common_img_kp_01',
+    3: 'image/card/common_img_kp_02',
+    1: 'image/card/common_img_kp_03',
+    2: 'image/card/common_img_kp_04',
 };
 
 /** 光效图下标对着 `yx_img_guang_0X` 的实测主色：01 金 (248,191,10) / 02 蓝 (55,132,247) / 03 绿 (155,231,60) / 04 紫 (189,80,238)。 */
 const GLOW_BY_RARITY: Record<ZCCardRarity, string> = {
-    gold: 'image/card_lineup/yx_img_guang_01',
-    blue: 'image/card_lineup/yx_img_guang_02',
-    green: 'image/card_lineup/yx_img_guang_03',
-    purple: 'image/card_lineup/yx_img_guang_04',
+    4: 'image/card_lineup/yx_img_guang_01',
+    2: 'image/card_lineup/yx_img_guang_02',
+    1: 'image/card_lineup/yx_img_guang_03',
+    3: 'image/card_lineup/yx_img_guang_04',
 };
 
 /** 执行真实模块，只替换引擎与外部 I/O。 */
@@ -142,7 +142,7 @@ test('光圈映射的键必须是品级，不能改回职业', () => {
     const source = readFileSync('assets/script/app/card/CardArtProvider.ts', 'utf8');
     const block = source.match(/const LINEUP_SLOT_GLOW[^{]*\{([\s\S]*?)\};/);
     assert.ok(block, '找不到 LINEUP_SLOT_GLOW 定义');
-    const keys = [...block[1].matchAll(/(\w+)\s*:/g)].map((match) => match[1]).sort();
-    assert.deepEqual(keys, ['blue', 'gold', 'green', 'purple'],
+    const keys = [...block[1].matchAll(/(\d+)\s*:/g)].map((match) => match[1]).sort();
+    assert.deepEqual(keys, ['1', '2', '3', '4'],
         '光圈必须按品级取图；按职业取会和卡库的品级色打架（见文件头）');
 });

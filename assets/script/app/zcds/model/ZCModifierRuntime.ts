@@ -1,3 +1,4 @@
+import { ZCCombatEventType, ZCModifierDomain, ZCSkillProgressionMode, ZCSourceUnit, ZCStatOperation } from '../../generated/refGen/ZCConfigEnums';
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import type { IZCBattleRates } from './ZCMatchConfig';
@@ -26,7 +27,6 @@ import {
     type ZCSkillPlanRecord,
     type ZCStatBreakdown,
     type ZCStatId,
-    type ZCStatOperation,
     type ZCTextAttackModifier,
     type ZCTypedModifier,
 } from './ZCStatSchema';
@@ -284,8 +284,9 @@ function typedToLegacyPatch(modifiers: readonly ZCTypedModifier[]): ZCUnitStatPa
     const patch: ZCUnitStatPatch = {};
     const add = (key: keyof ZCUnitStatPatch, value: number) => { patch[key] = (patch[key] ?? 0) + value; };
     for (const item of modifiers) {
-        if (item.domain !== 'unit' || item.operation === 'multiply' || item.operation === 'override') continue;
-        const rate = item.operation === 'addRate';
+        if (item.domain !== ZCModifierDomain.Unit || item.operation === ZCStatOperation.Multiply
+            || item.operation === ZCStatOperation.Override) continue;
+        const rate = item.operation === ZCStatOperation.AddRate;
         switch (item.statId) {
             case 'attack': add(rate ? 'attackPct' : 'attackFlat', rate ? item.value * 100 : item.value); break;
             case 'maxHp': add(rate ? 'maxHpPct' : 'maxHpFlat', rate ? item.value * 100 : item.value); break;
@@ -359,14 +360,14 @@ function compileTypedModifiers(
                 }
                 if (mode === 'text') continue;
                 const mapping = catalogs.adapters.attrMap.get(legacyKey);
-                if (!mapping?.enabled || (campGem && mapping.domain !== 'unit')) {
+                if (!mapping?.enabled || (campGem && mapping.domain !== ZCModifierDomain.Unit)) {
                     reportUnsupported(legacyKey);
                     continue;
                 }
                 let normalizedRawValue: number;
                 if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
                     normalizedRawValue = rawValue;
-                } else if (mapping.sourceUnit === 'text' && mapping.handlerKey === 'banner_crit_name' && typeof rawValue === 'string') {
+                } else if (mapping.sourceUnit === ZCSourceUnit.Text && mapping.handlerKey === 'banner_crit_name' && typeof rawValue === 'string') {
                     const matched = /([135])星$/.exec(rawValue);
                     normalizedRawValue = matched?.[1] === '5' ? 50 : matched?.[1] === '3' ? 40 : matched?.[1] === '1' ? 30 : NaN;
                     if (!Number.isFinite(normalizedRawValue)) {
@@ -377,13 +378,13 @@ function compileTypedModifiers(
                     reportUnsupported(legacyKey);
                     continue;
                 }
-                if (mapping.domain === 'skill' && !catalogs.adapters.skillBindings.some((binding) => (
+                if (mapping.domain === ZCModifierDomain.Skill && !catalogs.adapters.skillBindings.some((binding) => (
                     binding.enabled && binding.targetUnitId === targetUnitId && binding.parameterKey === legacyKey
                 ))) {
                     throw new Error(`[ZCModifierRuntime] 技能属性缺少技能映射：${targetUnitId}:${legacyKey}`);
                 }
                 const override = findZCModifierOverride(catalogs.adapters, modifierId, legacyKey, targetUnitId, sourceKind);
-                if (campGem && override?.enabled && override.domain !== 'unit') {
+                if (campGem && override?.enabled && override.domain !== ZCModifierDomain.Unit) {
                     reportUnsupported(legacyKey);
                     continue;
                 }
@@ -398,7 +399,8 @@ function compileTypedModifiers(
                     targetUnitId,
                     domain: override?.enabled ? override.domain : mapping.domain,
                     statId: override?.enabled ? override.statId : mapping.statId,
-                    operation: override?.enabled ? override.operation : (operation.type === '替换属性' ? 'override' : mapping.operation),
+                    operation: override?.enabled ? override.operation
+                        : (operation.type === '替换属性' ? ZCStatOperation.Override : mapping.operation),
                     value,
                     priority: mapping.priority,
                     legacyKey,
@@ -408,6 +410,19 @@ function compileTypedModifiers(
         }
     }
     return { modifiers: result, textModifiers, unsupported: [...unsupported] };
+}
+
+/** 文本覆盖的 attackType 仍是可读字符串；兼容旧文本与数字 id。 */
+function attackModeFromText(value: string): ZCCombatEventType {
+    if (value === 'melee') return ZCCombatEventType.Melee;
+    if (value === 'projectile') return ZCCombatEventType.Projectile;
+    if (value === 'area') return ZCCombatEventType.Area;
+    const numeric = Number(value);
+    if (numeric === ZCCombatEventType.Melee || numeric === ZCCombatEventType.Projectile
+        || numeric === ZCCombatEventType.Area) {
+        return numeric as ZCCombatEventType;
+    }
+    throw new Error(`[ZCModifierRuntime] 未知普攻类型：${value}`);
 }
 
 function assertUnit(targetUnitId: string, units: readonly ZCUnitDefinition[]): ZCUnitDefinition {
@@ -560,12 +575,12 @@ function compileGrowthLoadout(
     const row = catalogs.adapters.growth.get(`${unitId}:${level}`);
     if (!row || !row.enabled) throw new Error(`[ZCModifierRuntime] PVP 成长不存在或未启用：${unitId}:${level}`);
     const values: Array<[ZCStatId, ZCStatOperation, number]> = [
-        ['attack', 'add', row.attackFlat],
-        ['attack', 'addRate', row.attackRate],
-        ['maxHp', 'add', row.maxHpFlat],
-        ['maxHp', 'addRate', row.maxHpRate],
-        ['moveSpeed', 'addRate', row.moveSpeedRate],
-        ['attackRange', 'add', row.attackRangeFlat],
+        ['attack', ZCStatOperation.Add, row.attackFlat],
+        ['attack', ZCStatOperation.AddRate, row.attackRate],
+        ['maxHp', ZCStatOperation.Add, row.maxHpFlat],
+        ['maxHp', ZCStatOperation.AddRate, row.maxHpRate],
+        ['moveSpeed', ZCStatOperation.AddRate, row.moveSpeedRate],
+        ['attackRange', ZCStatOperation.Add, row.attackRangeFlat],
     ];
     const typedModifiers: ZCTypedModifier[] = values
         .filter(([, , value]) => value !== 0)
@@ -573,7 +588,7 @@ function compileGrowthLoadout(
             sourceId: `${unitId}:${level}`,
             sourceKind: ZCModifierSourceKind.Growth,
             targetUnitId: unitId,
-            domain: 'unit',
+            domain: ZCModifierDomain.Unit,
             statId,
             operation,
             value,
@@ -595,6 +610,25 @@ function compileGrowthLoadout(
     };
 }
 
+function foldSelectedSkillPlans<
+    T extends Pick<ZCSkillPlanRecord, 'skillChainId' | 'skillLevel' | 'progressionMode'>,
+>(rows: Iterable<T>): readonly T[] {
+    const groups = new Map<number, T[]>();
+    for (const row of rows) {
+        const group = groups.get(row.skillChainId) ?? [];
+        group.push(row);
+        groups.set(row.skillChainId, group);
+    }
+    const selected: T[] = [];
+    for (const group of groups.values()) {
+        group.sort((left, right) => left.skillLevel - right.skillLevel);
+        const current = group[group.length - 1];
+        if (current.progressionMode === ZCSkillProgressionMode.Accumulate) selected.push(...group);
+        else selected.push(current);
+    }
+    return selected.sort((left, right) => left.skillChainId - right.skillChainId || left.skillLevel - right.skillLevel);
+}
+
 /** 按英雄等级选择每条技能链的生效档：replace/branch 取最高档，accumulate 累计所有已解锁档。*/
 export function selectZCSkillPlans(
     unitId: string,
@@ -602,21 +636,136 @@ export function selectZCSkillPlans(
     catalogs: ZCModifierCatalogs = getZCModifierCatalogs(),
 ): readonly ZCSkillPlanRecord[] {
     if (!Number.isSafeInteger(heroLevel) || heroLevel < 1) return [];
-    const groups = new Map<number, ZCSkillPlanRecord[]>();
-    for (const row of catalogs.adapters.skillPlans) {
-        if (!row.enabled || row.unitId !== unitId || row.unlockHeroLevel > heroLevel) continue;
-        const group = groups.get(row.skillChainId) ?? [];
-        group.push(row);
-        groups.set(row.skillChainId, group);
+    return foldSelectedSkillPlans(catalogs.adapters.skillPlans.filter((row) =>
+        row.enabled && row.unitId === unitId && row.unlockHeroLevel <= heroLevel));
+}
+
+/** 冻结进本局塔定义的被动档位行（源自 `pvpSkillPlan` 6900101～6900401）。*/
+export interface IZCTowerPassivePlan {
+    readonly modifierId: number;
+    readonly skillChainId: number;
+    readonly skillLevel: number;
+    readonly unlockHeroLevel: number;
+    readonly progressionMode: ZCSkillProgressionMode;
+    readonly statId: ZCStatId;
+    readonly operation: ZCStatOperation;
+    readonly value: number;
+}
+
+/** 单座防御塔从 `pvpSkillPlan` 结算出的被动数值修正。*/
+export interface IZCTowerPassiveBonuses {
+    readonly maxHpFlat: number;
+    readonly maxHpRate: number;
+    readonly maxHpMultiplier: number;
+    readonly attackFlat: number;
+    readonly attackRate: number;
+    readonly attackMultiplier: number;
+    readonly damageRate: number;
+}
+
+export const EMPTY_ZC_TOWER_PASSIVE_BONUSES: IZCTowerPassiveBonuses = Object.freeze({
+    maxHpFlat: 0,
+    maxHpRate: 0,
+    maxHpMultiplier: 1,
+    attackFlat: 0,
+    attackRate: 0,
+    attackMultiplier: 1,
+    damageRate: 0,
+});
+
+/** 提取并冻结指定防御塔的 `pvpSkillPlan` 数值被动行。*/
+export function compileZCTowerPassivePlans(
+    towerId: number,
+    skillPlans: readonly ZCSkillPlanRecord[],
+): readonly IZCTowerPassivePlan[] {
+    const unitId = String(towerId);
+    const compiled = skillPlans
+        .filter((row) => row.enabled && row.unitId === unitId && row.statId != null && row.operation != null && row.value != null)
+        .map((row): IZCTowerPassivePlan => Object.freeze({
+            modifierId: row.modifierId,
+            skillChainId: row.skillChainId,
+            skillLevel: row.skillLevel,
+            unlockHeroLevel: row.unlockHeroLevel,
+            progressionMode: row.progressionMode,
+            statId: row.statId!,
+            operation: row.operation!,
+            value: row.value!,
+        }))
+        .sort((left, right) => left.skillChainId - right.skillChainId || left.skillLevel - right.skillLevel);
+    return Object.freeze(compiled);
+}
+
+/**
+ * 解析本局生效的防御塔被动档位：
+ * 优先消费服务端下发的 `unitSkillIds`（按 `modifierId` 命中且去重后沿用链的 replace / accumulate 口径）；
+ * 未下发被动 ID 时（本地局 / 测试配置）按塔等级 `unlockHeroLevel <= level` 选择。
+ */
+export function selectZCTowerPassivePlans(
+    plans: readonly IZCTowerPassivePlan[],
+    options?: { readonly unitSkillIds?: readonly number[]; readonly level?: number },
+): readonly IZCTowerPassivePlan[] {
+    if (!plans.length) return [];
+    const skillIds = options?.unitSkillIds;
+    if (skillIds?.length) {
+        const wanted = new Set(skillIds);
+        const matched = plans.filter((plan) => wanted.has(plan.modifierId));
+        if (matched.length) return foldSelectedSkillPlans(matched);
     }
-    const selected: ZCSkillPlanRecord[] = [];
-    for (const group of groups.values()) {
-        group.sort((left, right) => left.skillLevel - right.skillLevel);
-        const current = group[group.length - 1];
-        if (current.progressionMode === 'accumulate') selected.push(...group);
-        else selected.push(current);
+    const level = options?.level;
+    if (level !== undefined && Number.isSafeInteger(level) && level >= 1) {
+        return foldSelectedSkillPlans(plans.filter((plan) => plan.unlockHeroLevel <= level));
     }
-    return selected.sort((left, right) => left.skillChainId - right.skillChainId || left.skillLevel - right.skillLevel);
+    return [];
+}
+
+/** 汇总已选塔被动档位对 `maxHp`、`attack`、`damageRate` 的静态加成。*/
+export function resolveZCTowerPassiveBonuses(
+    plans: readonly IZCTowerPassivePlan[],
+): IZCTowerPassiveBonuses {
+    if (!plans.length) return EMPTY_ZC_TOWER_PASSIVE_BONUSES;
+    let maxHpFlat = 0;
+    let maxHpRate = 0;
+    let maxHpMultiplier = 1;
+    let attackFlat = 0;
+    let attackRate = 0;
+    let attackMultiplier = 1;
+    let damageRate = 0;
+    for (const plan of plans) {
+        if (plan.statId === 'maxHp') {
+            if (plan.operation === ZCStatOperation.Add) maxHpFlat += plan.value;
+            else if (plan.operation === ZCStatOperation.AddRate) maxHpRate += plan.value;
+            else if (plan.operation === ZCStatOperation.Multiply) maxHpMultiplier *= plan.value;
+        } else if (plan.statId === 'attack') {
+            if (plan.operation === ZCStatOperation.Add) attackFlat += plan.value;
+            else if (plan.operation === ZCStatOperation.AddRate) attackRate += plan.value;
+            else if (plan.operation === ZCStatOperation.Multiply) attackMultiplier *= plan.value;
+        } else if (plan.statId === 'damageRate' && plan.operation === ZCStatOperation.AddRate) {
+            damageRate += plan.value;
+        }
+    }
+    return Object.freeze({
+        maxHpFlat,
+        maxHpRate,
+        maxHpMultiplier,
+        attackFlat,
+        attackRate,
+        attackMultiplier,
+        damageRate,
+    });
+}
+
+/** 对塔基础生命或攻击叠入被动修正；全 0/1 缺省时原样返回。*/
+export function applyZCTowerStatBonus(
+    base: number,
+    flat: number,
+    rate: number,
+    multiplier: number,
+    min: number,
+    roundInt: boolean,
+): number {
+    if (flat === 0 && rate === 0 && multiplier === 1) return base;
+    const value = Math.max(min, (base + flat) * Math.max(0, 1 + rate) * multiplier);
+    return roundInt ? Math.max(min, Math.round(value)) : value;
 }
 
 /**
@@ -725,7 +874,7 @@ function compileSkillPlanLoadout(
                 sourceId: row.modifierId,
                 sourceKind: ZCModifierSourceKind.Skill as const,
                 targetUnitId: unitId,
-                domain: 'unit' as const,
+                domain: ZCModifierDomain.Unit,
                 statId: row.statId,
                 operation: row.operation,
                 value: row.value,
@@ -738,7 +887,7 @@ function compileSkillPlanLoadout(
             sourceId: row.modifierId,
             sourceKind: ZCModifierSourceKind.Skill,
             targetUnitId: unitId,
-            domain: 'unit' as const,
+                domain: ZCModifierDomain.Unit,
             statId: entry.statId,
             operation: entry.operation,
             value: entry.value,
@@ -806,7 +955,7 @@ export function compileZCCombatBuild(
             }
             typedModifiers.push({
                 sourceId: selection.unitId, sourceKind: ZCModifierSourceKind.Server, targetUnitId: selection.unitId,
-                domain: 'unit', statId, operation: 'override', value, priority: 1000,
+                domain: ZCModifierDomain.Unit, statId, operation: ZCStatOperation.Override, value, priority: 1000,
             });
         }
         for (const modifier of selection.serverModifiers ?? []) {
@@ -816,7 +965,8 @@ export function compileZCCombatBuild(
             }
             typedModifiers.push({
                 sourceId: selection.unitId, sourceKind: ZCModifierSourceKind.Server, targetUnitId: selection.unitId,
-                domain: 'unit', statId: modifier.statId, operation: modifier.operation,
+                domain: ZCModifierDomain.Unit, statId: modifier.statId,
+                operation: modifier.operation === 'add' ? ZCStatOperation.Add : ZCStatOperation.AddRate,
                 value: modifier.value,
                 //  priority 900：低于 override 的 1000。`addRate` 会在定值之后叠乘（关卡减益），
                 //  `add` 仍被定值压制 —— 详见 `applyZCTypedUnitModifiers` 的合成分支。
@@ -877,7 +1027,7 @@ function resolveZCModifiedUnitDefinition(
         }
         const updated = modifier.statId === 'model'
             ? { ...profile, effectPrefabPath: modifier.value }
-            : { ...profile, mode: modifier.value as typeof profile.mode };
+            : { ...profile, mode: attackModeFromText(modifier.value) };
         if (isNormal) attackProfile = updated;
         else empoweredProfile = updated;
     }
@@ -896,7 +1046,8 @@ export function resolveZCUnitDefinition(
     const serverOverrides = loadouts
         .filter((loadout) => loadout.sourceKind === 'server' && loadout.targetUnitId === base.unitId)
         .flatMap((loadout) => loadout.typedModifiers)
-        .filter((modifier) => modifier.domain === 'unit' && modifier.operation === 'override');
+        .filter((modifier) => modifier.domain === ZCModifierDomain.Unit
+            && modifier.operation === ZCStatOperation.Override);
     const attackRate = unitRates?.attackRate
         ?? (serverOverrides.some((modifier) => modifier.statId === 'attack') ? undefined : rates?.attackRate);
     const hpRate = unitRates?.hpRate

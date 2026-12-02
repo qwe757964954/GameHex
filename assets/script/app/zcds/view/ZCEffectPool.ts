@@ -1,6 +1,6 @@
 import { Animation, Graphics, instantiate, Node, Prefab, Sprite, SpriteFrame, UITransform } from 'cc';
 import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
-import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_NAMES, type ZCAttackTrait } from '../model/ZCCombatCatalog';
 import type { ZCHitFx } from '../model/ZCGameTypes';
 import { zcHitFxNodeScale } from './ZCCombatEffectScale';
 import { zcHitFxSurfaceLiftY } from './ZCCombatEffectPlacement';
@@ -168,7 +168,7 @@ export class ZCEffectPool {
      * - 没有这条 warn 但依然看不到 ⇒ 问题在渲染侧（层级 / 尺寸 / 时长 / 被单位挡住）。
      * 只报一次，不会每帧刷屏。
     */
-    private readonly hitFxMissingWarned = new Set<string>();
+    private readonly hitFxMissingWarned = new Set<ZCAttackTrait>();
 
     private art: Pick<IZCEffectPoolDeps, 'spawnFxPrefab' | 'deathFxPrefab' | 'buildingDestroyFxPrefab' | 'hitFxPrefabs'>;
 
@@ -267,8 +267,8 @@ export class ZCEffectPool {
         // 表现为「特效没做出来」，下一步只能猜。
         if (!prefab && !this.hitFxMissingWarned.has(fx.trait)) {
             this.hitFxMissingWarned.add(fx.trait);
-            if (ZCDC_LOG_WARNINGS) console.warn(`[ZCEffectPool] 受击特效缺失：职业「${fx.trait}」没有加载到 prefab`
-                + `（units/effects/受击特效/${fx.trait}受击/${fx.trait}受击），这一下只能不播`);
+            if (ZCDC_LOG_WARNINGS) console.warn(`[ZCEffectPool] 受击特效缺失：职业「${ZC_ATTACK_TRAIT_NAMES[fx.trait]}」没有加载到 prefab`
+                + `（units/effects/受击特效/${ZC_ATTACK_TRAIT_NAMES[fx.trait]}受击/${ZC_ATTACK_TRAIT_NAMES[fx.trait]}受击），这一下只能不播`);
         }
         if (!prefab && !this.deps.allowGenericHitFx) return;
         const key = prefab ? `hitFx:${fx.trait}` : 'hitFx:generic';

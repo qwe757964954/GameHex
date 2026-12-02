@@ -167,7 +167,8 @@ export interface ZCPvpTables {
      * 按服务端下发的金矿等级换算每次产金数量；升级消耗与耐久由卡牌界面模块读取。
      */
     mineLevelUp?: Array<Record<string, unknown>>;
-    wall?: Array<Record<string, unknown>>;
+    pvpWall?: Array<Record<string, unknown>>;
+    pvpWallSkillLevel?: Array<Record<string, unknown>>;
     cardLevelUp?: Array<Record<string, unknown>>;
     towerDefence?: Array<Record<string, unknown>>;
     skillAttrModifier?: Array<Record<string, unknown>>;

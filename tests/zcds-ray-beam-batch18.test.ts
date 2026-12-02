@@ -116,7 +116,7 @@ function params(seconds = 4, extra: Record<string, number> = {}): Record<string,
 function rayContext(units: ZCUnitState[], bag: Record<string, number>, target: ZCUnitState | null) {
     const runtime = {
         skillChainId: CHAIN, behaviorKey: 'ray_beam',
-        trigger: 'none', stateMode: 'none', parameters: { ...bag },
+        trigger: 'none', stateMode: 1, parameters: { ...bag },
     } as unknown as ZCSkillRuntimeDefinition;
     const damaged: Array<{ id: number; damage: number }> = [];
     const statuses = new ZCStatusSystem();
@@ -383,7 +383,7 @@ test('103503 触发：累计普攻 8 次才射，被拒 / 射程外都不消费�
     const caster = makeUnit(1, UNIT);
     const units = [caster];
     const runtime = {
-        skillChainId: CHAIN, behaviorKey: 'ray_beam', trigger: 'none', stateMode: 'none',
+        skillChainId: CHAIN, behaviorKey: 'ray_beam', trigger: 'none', stateMode: 1,
         parameters: params(4),
     } as unknown as ZCSkillRuntimeDefinition;
     let casts = 0;
@@ -445,7 +445,7 @@ test('103503 没有冷却格：不许顺手写脏同卡其他链的 CD', () => {
     const caster = makeUnit(1, UNIT);
     const units = [caster];
     const runtime = {
-        skillChainId: CHAIN, behaviorKey: 'ray_beam', trigger: 'none', stateMode: 'none',
+        skillChainId: CHAIN, behaviorKey: 'ray_beam', trigger: 'none', stateMode: 1,
         parameters: params(4),
     } as unknown as ZCSkillRuntimeDefinition;
     const state = rayState(units, 0);

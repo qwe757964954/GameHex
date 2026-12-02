@@ -1,9 +1,15 @@
 import { readConfigInteger as integer, readConfigObject as object, readConfigText as text } from '../../../core/config/ConfigValue';
+import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
 import { ZC_CAPTAIN_UNIT_ID } from './ZCCombatCatalog';
 import type { ZCAttackProfile, ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition, ZCUnitId } from './ZCCombatCatalog';
 import type { ZCPvpTables, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import { parseZCLegacySkillEffectConfig, parseZCLegacySkillViewBindings } from './ZCLegacySkillEffect';
-import { parseZCModifierCatalogs } from './ZCModifierRuntime';
+import {
+    compileZCTowerPassivePlans,
+    parseZCModifierCatalogs,
+    type IZCTowerPassivePlan,
+} from './ZCModifierRuntime';
+import type { ZCSkillPlanRecord } from './ZCStatSchema';
 import {
     compileZCNeutralResourceCatalog,
     type IZCNeutralResourceCatalog,
@@ -35,6 +41,7 @@ export interface ZCTowerDefinition {
     readonly intervalSeconds: number;
     readonly attackSkillId: number;
     readonly attackSkill?: ZCAttackProfile;
+    readonly passivePlans?: readonly IZCTowerPassivePlan[];
 }
 
 export interface IZCPvpCompiledConfig {
@@ -62,6 +69,7 @@ export interface IZCPvpCompiledConfig {
      */
     readonly mineIncomes: Readonly<Record<string, Readonly<Record<string, number>>>>;
     readonly towerDefinitions: Readonly<Record<string, ZCTowerDefinition>>;
+    readonly wallSkillModifierIds: ReadonlySet<number>;
     readonly lineupPowerTables: Pick<ZCPvpTables, 'pvpCard' | 'pvpUnitGrowth' | 'cardLevelUp'>;
     readonly attackSkills: Readonly<Record<string, ZCAttackProfile>>;
 }
@@ -154,7 +162,11 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         },
     );
 
-    const towerDefinitions = parseTowerDefinitions(tables.towerDefence ?? [], skills);
+    const towerDefinitions = parseTowerDefinitions(
+        tables.towerDefence ?? [],
+        skills,
+        modifierCatalogs.adapters.skillPlans,
+    );
     const towerIds = tables.towerDefence?.length
         ? new Set(Object.values(towerDefinitions).map((definition) => definition.towerId))
         : undefined;
@@ -251,13 +263,11 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         // 主城耐久取自卡表主城行：`baseHp + 品级 × cyclePerTierValue`，主城格子开局即
         // `developed` 且品级固定为 1，所以这里直接拍下算好的值。
         wallMaxHp: globalNumber(global, 'wallMaxHp'),
-        wallHpByLevel: Object.fromEntries((tables.wall ?? []).flatMap(row => {
+        wallHpByLevel: Object.fromEntries((tables.pvpWall ?? []).flatMap(row => {
             const { level, hp } = row;
             if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 0
                 || typeof hp !== 'number' || !Number.isSafeInteger(hp) || hp <= 0) return [];
-            // shortcut: convert the shipped legacy wall.hp curve until the v0.3 wall table is published.
-            const steps = Math.max(0, level - 1);
-            return [[level, hp === 20000 + 1000 * steps ? 50 + 5 * steps : hp]];
+            return [[level, hp]];
         })),
         hqMaxHp: Math.round(hqCard.baseHp + hqCard.cyclePerTierValue),
         // 主城外观同源：`pvpCard` 主城行的 `buildIcon`。
@@ -280,6 +290,8 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         legacySkillEffects: nextLegacySkillEffects, rules: nextRules,
         mineIncomes: parseMineIncomes(tables.mineLevelUp ?? []),
         towerDefinitions,
+        wallSkillModifierIds: new Set((tables.pvpWallSkillLevel ?? []).flatMap(row =>
+            Array.isArray(row.modify) ? row.modify.filter(id => Number.isSafeInteger(id) && id > 0) : [])),
         lineupPowerTables: { pvpCard: tables.pvpCard, pvpUnitGrowth: tables.pvpUnitGrowth, cardLevelUp: tables.cardLevelUp },
         attackSkills: Object.fromEntries(Array.from(skills, ([id, profile]) => [String(id), profile])),
     };
@@ -292,18 +304,68 @@ function positiveFinite(value: unknown, field: string): number {
     return value;
 }
 
+/**
+ * `towerDefence.atkRange`（逻辑 px）→ 索敌半径（格）。2026-12-02 第 83 批。
+ *
+ * 🔴 这一列在此之前**一个消费方都没有** —— `updateTowers` 一直读全局
+ * `pvpGlobal.towerRangeHex`（现值 2），所以四座塔的射程完全一样，v0.23 配的
+ * 230/230/130/130 从来没生效过。接上之后：
+ *
+ * | 塔 | atkRange | × `combatDistanceScale`(0.3) = 世界 px | ÷ 行距 42 → 格 |
+ * | :-- | --: | --: | --: |
+ * | 69001 / 69002 | 230 | 69 | round(1.64) = **2**（与旧的全局 2 格一致） |
+ * | 69003 / 69004 | 130 | 39 | round(0.93) = **1** |
+ *
+ * 下限钉在 1 格：`atkRange` 130 逻辑只有 0.93 格，若允许四舍五入到 0 就等于
+ * 「塔永远打不到相邻格」—— 配错一个数字变成「塔不出手、还不报错」。
+ * 上限留空：射程想拉多远由表决定，代码不替策划设天花板。
+ */
+export function zcTowerRangeHex(atkRange: number, distanceScale: number): number {
+    const rows = atkRange * distanceScale / HEX_GRID_LOGICAL_ROW_STEP;
+    return Math.max(1, Math.round(rows));
+}
+
+const DEFAULT_TOWER_ID_MIN = 69001;
+const DEFAULT_TOWER_ID_MAX = 69099;
+
+function defaultTowerAttackSkillId(towerId: number): number {
+    if (towerId >= DEFAULT_TOWER_ID_MIN && towerId <= DEFAULT_TOWER_ID_MAX) {
+        return 30690 + (towerId - 69000);
+    }
+    return 30691;
+}
+
+/** 未加载 towerDefence 表时模型侧兜底防御塔定义，避免与编译器各维护一份常数。 */
+export function zcFallbackTowerDefinition(towerId: number): ZCTowerDefinition {
+    return {
+        towerId,
+        name: String(towerId),
+        atkBase: 27,
+        hpBase: 530,
+        atkRange: 230,
+        intervalSeconds: 1.8,
+        attackSkillId: defaultTowerAttackSkillId(towerId),
+    };
+}
+
 function parseTowerDefinitions(
     rows: readonly Record<string, unknown>[],
     skills: ReadonlyMap<number, ZCAttackProfile>,
+    skillPlans: readonly ZCSkillPlanRecord[] = [],
 ): Readonly<Record<string, ZCTowerDefinition>> {
     const definitions: Record<string, ZCTowerDefinition> = {};
     rows.forEach((row, index) => {
         const field = `towerDefence[${index}]`;
         const towerId = integer(row.id, `${field}.id`, 1);
-        const attackSkillId = row.unitSkillId !== undefined && row.unitSkillId !== null
-            ? integer(row.unitSkillId, `${field}.unitSkillId`, 1)
-            : 30690 + (towerId - 69000);
+        const missingSkill = row.unitSkillId === undefined || row.unitSkillId === null;
+        if (missingSkill && (towerId < DEFAULT_TOWER_ID_MIN || towerId > DEFAULT_TOWER_ID_MAX)) {
+            throw new Error(`${field}.unitSkillId 缺失`);
+        }
+        const attackSkillId = missingSkill
+            ? defaultTowerAttackSkillId(towerId)
+            : integer(row.unitSkillId, `${field}.unitSkillId`, 1);
         const attackSkill = skills.get(attackSkillId);
+        const passivePlans = compileZCTowerPassivePlans(towerId, skillPlans);
         definitions[String(towerId)] = {
             towerId,
             name: String(row.guardsName ?? towerId),
@@ -313,6 +375,7 @@ function parseTowerDefinitions(
             intervalSeconds: positiveFinite(row.intervalSeconds, `${field}.intervalSeconds`),
             attackSkillId,
             ...(attackSkill ? { attackSkill } : {}),
+            ...(passivePlans.length ? { passivePlans } : {}),
         };
     });
     return definitions;

@@ -25,6 +25,7 @@ import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS, zcWarmupEffectPaths } from '.
 import { ZC_DASH_GUARD_SECONDS } from '../assets/script/app/zcds/model/ZCDashFx';
 import { ZC_EFFECT_TUNING } from '../assets/script/app/zcds/model/ZCEffectTuning';
 import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
+import { ZCSkillTrigger } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { assetPath } from './helpers/asset-paths';
 
@@ -52,7 +53,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `../doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -169,7 +170,7 @@ test('护盾不吃普攻的造型槽：30803 只有名字，没有 effectPrefabP
     assert.ok(attack);
     //  有 `empoweredEvery = 0` + `trigger = every_seconds` + `cooldown 12` ⇒ 走冷却制的强化那一击。
     assert.equal(Number(attack!.empoweredEvery), 0);
-    assert.equal(String(attack!.trigger), 'every_seconds');
+    assert.equal(Number(attack!.trigger), ZCSkillTrigger.everySeconds);
     assert.equal(Number(attack!.cooldown), 12);
     assert.equal(Number(attack!.empoweredSkillId), 30803);
 });

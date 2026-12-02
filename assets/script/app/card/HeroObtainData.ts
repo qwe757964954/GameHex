@@ -76,12 +76,12 @@ async function headIconPathOf(name: string): Promise<string | null> {
     return null;
 }
 
-/** 读 `cardUiArtClass`，按中文职业名取徽标；查不到返回 null。 */
+/** 读 `cardUiArtClass`，按职业英文 id 或中文展示名取徽标；查不到返回 null。 */
 async function badgePathOf(className: string): Promise<string | null> {
     if (!className) return null;
     const rows = await RefUtil.instance.getRefAllAsync('cardUiArtClass') as readonly Record<string, unknown>[];
     for (const row of rows) {
-        if (textOf(row.name) !== className.trim()) continue;
+        if (textOf(row.class) !== className.trim() && textOf(row.name) !== className.trim()) continue;
         const badge = textOf(row.badge);
         return badge || null;
     }

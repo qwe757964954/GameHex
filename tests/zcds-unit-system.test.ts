@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import test from 'node:test';
 import type { ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCCombatTarget, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
@@ -29,7 +30,7 @@ function context(units: ReadonlyMap<number, ZCUnitState>, options: {
     return {
         now: () => options.now ?? 1,
         effectiveDefinition: () => ({ attackHitTime: 0.2, attackDuration: 0.4, attackInterval: 1 } as ZCUnitDefinition),
-        controlOf: () => options.controlled ? { kind: 'stun', defId: 'stun' } : null,
+        controlOf: () => options.controlled ? { kind: ZCControlKind.Stun, defId: 'stun' } : null,
         random: () => 0.5,
         unitById: units,
         targeting: {

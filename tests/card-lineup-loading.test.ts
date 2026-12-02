@@ -18,7 +18,7 @@ function deferred<T>() {
 
 const settle = () => new Promise<void>(done => setImmediate(done));
 type Card = { id: string; unitId: string; unitPrefabPath: string; type: number; rarity: string };
-const card = (id: string): Card => ({ id, unitId: id, unitPrefabPath: `skel/${id}`, type: ZCCardType.Barracks, rarity: 'green' });
+const card = (id: string): Card => ({ id, unitId: id, unitPrefabPath: `skel/${id}`, type: ZCCardType.Barracks, rarity: 1 });
 
 /**
  * 把真实 `CardLineupCard` 源码跑起来：只替换 `cc` 的基类/装饰器/`Color` 与文本常量。

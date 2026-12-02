@@ -153,7 +153,7 @@ test('全队暴击伤害是 owner 级唯一值：汇总后写回全队，暴击�
     //  只在 68001 身上补一条**逐单位**属性（暴击率），用来证明它不会被汇总到全队。
     const critRate: ZCTypedModifier = {
         sourceId: 'test-crit-rate', sourceKind: 'skill', targetUnitId: '68001',
-        domain: 'unit', statId: 'critRate', operation: 'add', value: 15, priority: 0,
+        domain: 1, statId: 'critRate', operation: 1, value: 15, priority: 0,
     };
     const withRate = green.map((item) => (item.sourceKey.startsWith('skillPlan:')
         ? { ...item, typedModifiers: [...item.typedModifiers, critRate] }

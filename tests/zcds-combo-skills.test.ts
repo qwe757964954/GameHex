@@ -255,7 +255,7 @@ function makeHarness(options: IHarnessOptions = {}) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68025', skillId: 30858, behaviorKey: 'skill_params',
-        trigger: 'none', stateMode: 'none',
+        trigger: 'none', stateMode: 1,
         parameters: options.combo
             ? { comboDamage: options.combo.comboDamage, comboFalloff: options.combo.comboFalloff }
             : {},
@@ -374,7 +374,7 @@ test('区域普攻（area）也吃连击：额外段落点仍是主目标', () =
 test('弹道命中：同一套 comboDamage / comboFalloff 递减', () => {
     const harness = makeHarness({ hits: 1, combo: { comboDamage: 60, comboFalloff: 0.4 } });
     const projectile = {
-        type: 'projectile', owner: ZCOwner.Player, sourceUnitId: harness.source.id,
+        type: 2, owner: ZCOwner.Player, sourceUnitId: harness.source.id,
         skillId: 30858, baseDamage: 100, x: 60, y: 0, previousX: 60, previousY: 0,
         velocityX: 0, velocityY: 0, collisionRadius: 4, canHitAir: false,
         targetKind: 'unit', targetId: harness.target.id, sourceCardId: '2',

@@ -406,7 +406,7 @@ function combatContext(options: { targetId: number; inRange: boolean }) {
             attackRange: 45, attackInterval: 1.8, attackDuration: 1.3, attackHitTime: 0.52,
             bodyRadius: 24, spawnSeconds: 0, flying: false, canAttackAir: true, hero: true,
             prefabPath: '', prefabSize: 1,
-            attackProfile: { skillId: SKILL_ID, name: '普攻', mode: 'melee', projectileSpeed: 0 },
+            attackProfile: { skillId: SKILL_ID, name: '普攻', mode: 1, projectileSpeed: 0 },
             secondaryProfile: undefined,
         }),
         controlOf: () => null,

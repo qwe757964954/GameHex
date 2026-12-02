@@ -1,3 +1,4 @@
+import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
 import { ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
@@ -183,7 +184,7 @@ export class ZCDamageResolutionSystem {
         const id = `__retaliate:${pct.toFixed(4)}__`;
         if (!context.statusSystem.hasDef(id)) {
             context.statusSystem.registerRuntime({
-                id, name: id, durationSeconds: seconds, refreshPolicy: 'refresh',
+                id, name: id, durationSeconds: seconds, refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { attackIntervalPct: -pct }, behavior: { kind: 'none' },
             });
         }

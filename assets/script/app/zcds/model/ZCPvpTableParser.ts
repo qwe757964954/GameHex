@@ -1,11 +1,11 @@
 import {
-    readConfigArray as array, readConfigNumber, readConfigObject as object, readConfigText as text,
+    readConfigArray as array, readConfigInteger, readConfigNumber, readConfigObject as object, readConfigText as text,
 } from '../../../core/config/ConfigValue';
 import { zcSkillDefaultPenetrateRange } from './ZCCombatDefaults';
 import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import type {
     ZCAttackProfile,
-    ZCAttackTrait, ZCBondEffectType, ZCBondRule, ZCCampTrait, ZCCardRarity, ZCCardTraits,
+    ZCAttackTrait, ZCBondRule, ZCCampTrait, ZCCardRarity, ZCCardTraits,
     ZCCounterRule, ZCDeckCard,
     ZCUnitDefinition, ZCUnitId,
 } from './ZCCombatCatalog';
@@ -13,7 +13,13 @@ import {
     isZCCardType,
     ZC_CAPTAIN_UNIT_ID,
     ZC_CARD_TYPE_NAMES,
+    ZC_CARD_RARITIES,
+    ZC_CARD_TYPES,
+    ZC_ATTACK_TRAITS,
+    ZC_BOND_EFFECT_TYPES,
+    ZC_CAMP_TRAITS,
     ZCCardType,
+    ZCCombatEventType,
     ZCSkillTrigger,
 } from './ZCCombatCatalog';
 import type { ZCPvpTileConfig, ZCPvpTileType, ZCPvpTileTypeWeight } from './ZCPvpTileRules';
@@ -53,12 +59,31 @@ function assetPath(value: unknown, field: string): string | undefined {
 }
 
 function optionalTrigger(value: unknown, field: string): ZCSkillTrigger | undefined {
-    const raw = optionalText(value, field);
-    if (raw === undefined) return undefined;
+    if (value === null || value === undefined || value === '') return undefined;
+    const raw = typeof value === 'number' ? value : Number(String(value).trim());
     if (raw !== ZCSkillTrigger.everyNAttacks && raw !== ZCSkillTrigger.everySeconds) {
-        throw new Error(field + ' 只能是 ' + ZCSkillTrigger.everyNAttacks + ' / ' + ZCSkillTrigger.everySeconds + '，收到 ' + JSON.stringify(raw));
+        throw new Error(field + ' 只能是 ' + ZCSkillTrigger.everyNAttacks + ' / ' + ZCSkillTrigger.everySeconds + '，收到 ' + JSON.stringify(value));
     }
     return raw as ZCSkillTrigger;
+}
+
+/** 表列已迁到数字 id；兼容未重新导出的缓存与旧文本 melee/projectile/area。 */
+function combatEventType(value: unknown, field: string): ZCCombatEventType {
+    if (typeof value === 'number') {
+        if (value === ZCCombatEventType.Melee || value === ZCCombatEventType.Projectile || value === ZCCombatEventType.Area) {
+            return value as ZCCombatEventType;
+        }
+        throw new Error(field + ' 非法：' + value);
+    }
+    const raw = text(value, field);
+    if (raw === 'melee') return ZCCombatEventType.Melee;
+    if (raw === 'projectile') return ZCCombatEventType.Projectile;
+    if (raw === 'area') return ZCCombatEventType.Area;
+    const numeric = Number(raw);
+    if (numeric === ZCCombatEventType.Melee || numeric === ZCCombatEventType.Projectile || numeric === ZCCombatEventType.Area) {
+        return numeric as ZCCombatEventType;
+    }
+    throw new Error(field + ' 必须是 melee/projectile/area 或 1/2/3，收到 ' + JSON.stringify(raw));
 }
 
 function optionalPositiveNumber(value: unknown, field: string): number | undefined {
@@ -120,27 +145,31 @@ function parseTraits(value: unknown): ZCCardTraits | undefined {
     const blankCamp = camp === null || camp === undefined || camp === '';
     if (blankAttack && blankCamp) return undefined;
     return {
-        attack: text(attack, 'cards[].traits.attack') as ZCAttackTrait,
-        camp: text(camp, 'cards[].traits.camp') as ZCCampTrait,
+        attack: traitValue(attack, 'cards[].traits.attack', ZC_ATTACK_TRAITS),
+        camp: traitValue(camp, 'cards[].traits.camp', ZC_CAMP_TRAITS),
     };
 }
 
+/** 职业/阵营 id 只认数字档位；旧缓存的数字字符串也在这里归一，中文/英文 id 一律报错。 */
+function traitValue<T extends number>(value: unknown, field: string, options: readonly T[]): T {
+    const raw = typeof value === 'number' ? value : Number(String(value).trim());
+    if (!Number.isInteger(raw) || !options.includes(raw as T)) {
+        throw new Error(`${field} 必须是 ${options.join('/')}，收到 ${JSON.stringify(value)}`);
+    }
+    return raw as T;
+}
+
 function parseCardRarity(value: unknown): ZCCardRarity {
-    const rarities: ZCCardRarity[] = ['green', 'blue', 'purple', 'gold'];
-    if (typeof value === 'number' && Number.isInteger(value)) {
-        const rarity = rarities[value - 1];
-        if (rarity) return rarity;
+    const raw = typeof value === 'number' ? value : Number(String(value).trim());
+    if (Number.isInteger(raw) && ZC_CARD_RARITIES.includes(raw as ZCCardRarity)) {
+        return raw as ZCCardRarity;
     }
-    if (typeof value === 'string') {
-        const rarity = value.trim() as ZCCardRarity;
-        if (rarities.includes(rarity)) return rarity;
-    }
-    throw new Error('cards[].rarity 必须是 1=green、2=blue、3=purple、4=gold');
+    throw new Error('cards[].rarity 必须是 1=普通、2=稀有、3=史诗、4=传说');
 }
 
 /** 数字形式的 type（配表里部读到数字或字符串都要过这关）——从枚举派生，加类型不用同步。*/
-const CARD_TYPE_DIGITS = new RegExp('^[' + Object.values(ZCCardType).join('') + ']$');
-const CARD_TYPE_RANGE_HINT = Object.values(ZCCardType)
+const CARD_TYPE_DIGITS = new RegExp('^[' + ZC_CARD_TYPES.join('') + ']$');
+const CARD_TYPE_RANGE_HINT = ZC_CARD_TYPES
     .map((type) => `${type}=${ZC_CARD_TYPE_NAMES[type]}`)
     .join(' ');
 
@@ -276,10 +305,7 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
         const raw = object(item, 'skills[]');
         const skillId = number(raw.skillId, 'skills[].skillId');
         if (result.has(skillId)) throw new Error(`skills[].skillId 重复：${skillId}`);
-        const mode = text(raw.mode, `skills.${skillId}.mode`);
-        if (mode !== 'melee' && mode !== 'projectile' && mode !== 'area') {
-            throw new Error(`skills.${skillId}.mode 必须是 melee/projectile/area`);
-        }
+        const mode = combatEventType(raw.mode, `skills.${skillId}.mode`);
         result.set(skillId, {
             skillId,
             name: text(raw.name, `skills.${skillId}.name`),
@@ -449,11 +475,11 @@ export function parseTileConfigs(value: unknown): Readonly<Record<ZCPvpTileType,
             name: text(raw.name, `pvpTiles.configs.${type}.name`),
             price: number(raw.price, `pvpTiles.configs.${type}.price`),
             rarityWeights: {
-                empty: number(weights.empty, `${type}.empty`, 0, true),
-                green: number(weights.green, `${type}.green`, 0, true),
-                blue: number(weights.blue, `${type}.blue`, 0, true),
-                purple: number(weights.purple, `${type}.purple`, 0, true),
-                gold: number(weights.gold, `${type}.gold`, 0, true),
+                0: number(weights[0] ?? weights.empty, `${type}.rarityWeights[0]`, 0, true),
+                1: number(weights[1] ?? weights.green, `${type}.rarityWeights[1]`, 0, true),
+                2: number(weights[2] ?? weights.blue, `${type}.rarityWeights[2]`, 0, true),
+                3: number(weights[3] ?? weights.purple, `${type}.rarityWeights[3]`, 0, true),
+                4: number(weights[4] ?? weights.gold, `${type}.rarityWeights[4]`, 0, true),
             },
             eligibleCardTypes: parseCardTypeList(raw.eligibleCardTypes, `${type}.eligibleCardTypes`),
             // 生成权重三列 2026-11-10 从「基础阵容权重随机表」并入本表；上限 `0` = 不限。
@@ -494,10 +520,11 @@ export function parseCounterRules(value: unknown): ZCCounterRule[] {
         const dimension = text(raw.dimension, 'combat.counters[].dimension');
         const trait = traits[dimension];
         if (!trait) throw new Error(`未知克制维度：${dimension}`);
+        const traitOptions: readonly (ZCAttackTrait | ZCCampTrait)[] = trait === 'attack' ? ZC_ATTACK_TRAITS : ZC_CAMP_TRAITS;
         return {
             trait,
-            attacker: text(raw.attacker, 'combat.counters[].attacker'),
-            defender: text(raw.defender, 'combat.counters[].defender'),
+            attacker: traitValue(raw.attacker, 'combat.counters[].attacker', traitOptions),
+            defender: traitValue(raw.defender, 'combat.counters[].defender', traitOptions),
             damageMultiplier: number(raw.damageMultiplier, 'combat.counters[].damageMultiplier'),
         };
     });
@@ -506,20 +533,23 @@ export function parseCounterRules(value: unknown): ZCCounterRule[] {
 /** 解析 pvpBond 全表；配置编译与卡牌阵容页共用。*/
 export function parseBondRules(value: unknown): ZCBondRule[] {
     const bondTraits: ReadonlySet<string> = new Set(['attack', 'camp']);
-    const bondEffects: ReadonlySet<string> = new Set(['unitHp', 'unitAttack', 'spawnInterval', 'moveSpeed', 'income', 'towerAttack']);
     return array(value, 'combat.bonds').map((item) => {
         const raw = object(item, 'combat.bonds[]');
         const trait = text(raw.trait, 'combat.bonds[].trait');
         if (!bondTraits.has(trait)) throw new Error(`未知羁绊维度：${trait}`);
-        const effectType = text(raw.effectType, 'combat.bonds[].effectType');
-        if (!bondEffects.has(effectType)) throw new Error(`未知羁绊效果类型：${effectType}`);
+        const effectType = traitValue(raw.effectType, 'combat.bonds[].effectType', ZC_BOND_EFFECT_TYPES);
+        const rawTarget = raw.target;
+        const traitOptions: readonly (ZCAttackTrait | ZCCampTrait)[] = trait === 'attack' ? ZC_ATTACK_TRAITS : ZC_CAMP_TRAITS;
+        const target = String(rawTarget).trim() === 'any'
+            ? 'any'
+            : traitValue(rawTarget, 'combat.bonds[].target', traitOptions);
         return {
-            id: text(raw.id, 'combat.bonds[].id'),
+            id: readConfigInteger(raw.id, 'combat.bonds[].id', 1),
             name: text(raw.name, 'combat.bonds[].name'),
             trait: trait as keyof ZCCardTraits,
-            target: text(raw.target, 'combat.bonds[].target'),
+            target,
             threshold: number(raw.threshold, 'combat.bonds[].threshold'),
-            effectType: effectType as ZCBondEffectType,
+            effectType,
             effectValue: number(raw.effectValue, 'combat.bonds[].effectValue', -1),
         };
     });

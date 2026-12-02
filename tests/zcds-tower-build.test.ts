@@ -3,17 +3,32 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ZC_RUNTIME_CONFIG } from '../assets/script/app/zcds/model/ZCRuntimeConfigStore';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
-import { configureZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { configureZCMap, parseZCMap, ZCOwner, type ZCMapLayout } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import {
     compileZCNeutralResourceCatalog,
     ZCNeutralResourceType,
 } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
-import { compilePvpTables } from '../assets/script/app/zcds/model/ZCPvpConfigCompiler';
+import { compilePvpTables, zcFallbackTowerDefinition } from '../assets/script/app/zcds/model/ZCPvpConfigCompiler';
 import { ZCSnapshotCodec } from '../assets/script/app/zcds/model/ZCSnapshotCodec';
-import { zcBuildingArt } from '../assets/script/app/zcds/view/ZCGameViewUtil';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import * as hexGridLayout from '../assets/script/core/hex/HexGridLayout';
+import * as shakePresentation from '../assets/script/core/hex/ShakePresentation';
+import * as zcMapConfig from '../assets/script/app/zcds/model/ZCMapConfig';
+import * as zcPresentationQueue from '../assets/script/app/zcds/model/ZCBattlePresentationQueue';
 import { assetPath } from './helpers/asset-paths';
+
+interface ITestModelInternal {
+    spawnUnit(owner: ZCOwner, card: unknown, tier: number, hexId: number, ignoreCap: boolean): { id: number; hp: number; maxHp: number; battleState?: string; sourceHexId?: number } | null;
+    setGold(owner: ZCOwner, gold: number): void;
+    deckBonuses: Record<ZCOwner, { towerAttackMultiplier: number }>;
+}
+
+function modelInternal(model: ZCGameModel): ITestModelInternal {
+    return model as unknown as ITestModelInternal;
+}
 
 function readRows(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8')) as
@@ -28,7 +43,7 @@ function prepareConfig() {
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
-        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'towerDefence',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpSkillPlan', 'pvpStatus', 'mineLevelUp', 'towerDefence',
     ];
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
     configureZCMap(JSON.parse(readFileSync(assetPath('config/maps/standard_4.json'), 'utf8')));
@@ -91,7 +106,7 @@ test('防御塔资源点解析 gold 与 unlockSeconds，并按解锁时间、邻
         // 3. 金币不足时扣费失败且不建塔
         const poorModel = new ZCGameModel(null, () => 0.5, { ...config, rules: { ...config.rules, initialGold: 100 } });
         advanceSeconds(poorModel, 35);
-        (poorModel as unknown as { setGold(owner: ZCOwner, gold: number): void }).setGold(ZCOwner.Player, 100);
+        modelInternal(poorModel).setGold(ZCOwner.Player, 100);
         const poor = poorModel.buildTowerHex(towerHexId);
         assert.equal(poor.ok, false);
         assert.equal(poor.reason, 'insufficientGold');
@@ -122,9 +137,7 @@ test('防御塔资源点解析 gold 与 unlockSeconds，并按解锁时间、邻
         assert.equal(config.towerDefinitions?.['69002']?.attackSkillId, row69002.unitSkillId);
         const enemyCard = config.enemyDeck.find(card => card.unitId);
         assert.ok(enemyCard);
-        const enemyUnit = (model as unknown as {
-            spawnUnit(owner: ZCOwner, card: typeof enemyCard, tier: number, hexId: number, ignoreCap: boolean): { id: number; hp: number } | null;
-        }).spawnUnit(ZCOwner.Enemy, enemyCard, 1, towerHexId, true);
+        const enemyUnit = modelInternal(model).spawnUnit(ZCOwner.Enemy, enemyCard, 1, towerHexId, true);
         assert.ok(enemyUnit);
         const hpBefore = enemyUnit.hp;
         // 0.9s > pvpGlobal.towerAttackInterval(0.8s)，但 < 1.8s，不应开火
@@ -139,31 +152,29 @@ test('防御塔资源点解析 gold 与 unlockSeconds，并按解锁时间、邻
         advanceSeconds(model, 0.6);
         assert.ok(enemyUnit.hp < hpBefore);
 
-        // 6. 服务端下发 unitSkillIds 时优先使用服务端普攻技能 ID（例：69001 下发 [30692]）
+        // 6. 服务端下发 unitSkillIds 时优先使用服务端普攻技能 ID（例：69001 下发 [30694]）
         const overrideState = ZCGameModel.createInitialState(() => 0.5, {
             ...config,
             ownerDefenceTowers: {
-                [ZCOwner.Player]: [{ towerId: 69001, hp: 620, attack: 35, unitSkillIds: [30692] }],
+                [ZCOwner.Player]: [{ towerId: 69001, hp: 620, attack: 35, unitSkillIds: [30694] }],
             },
         });
         overrideState.elapsedSeconds = 35;
         const overrideModel = new ZCGameModel(overrideState, () => 0.5, {
             ...config,
             ownerDefenceTowers: {
-                [ZCOwner.Player]: [{ towerId: 69001, hp: 620, attack: 35, unitSkillIds: [30692] }],
+                [ZCOwner.Player]: [{ towerId: 69001, hp: 620, attack: 35, unitSkillIds: [30694] }],
             },
         });
         overrideModel.addDebugGold(500);
         assert.equal(overrideModel.buildTowerHex(towerHexId).ok, true);
-        const overrideEnemy = (overrideModel as unknown as {
-            spawnUnit(owner: ZCOwner, card: typeof enemyCard, tier: number, hexId: number, ignoreCap: boolean): { id: number; hp: number } | null;
-        }).spawnUnit(ZCOwner.Enemy, enemyCard, 1, towerHexId, true);
+        const overrideEnemy = modelInternal(overrideModel).spawnUnit(ZCOwner.Enemy, enemyCard, 1, towerHexId, true);
         assert.ok(overrideEnemy);
         advanceSeconds(overrideModel, 1.8);
         assert.equal(
-            overrideModel.snapshot.projectiles.some(p => p.skillId === 30692 && p.sourceUnitId === 0),
+            overrideModel.snapshot.projectiles.some(p => p.skillId === 30694 && p.sourceUnitId === 0),
             true,
-            `projs=${JSON.stringify(overrideModel.snapshot.projectiles)}, clock=${overrideModel.snapshot.spawnClocks['tower:' + towerHexId]}, enemy=${JSON.stringify({ hp: overrideEnemy.hp, state: (overrideEnemy as any).battleState, hex: (overrideEnemy as any).sourceHexId })}, tower=${JSON.stringify(overrideModel.snapshot.hexes[towerHexId])}`,
+            `projs=${JSON.stringify(overrideModel.snapshot.projectiles)}, clock=${overrideModel.snapshot.spawnClocks['tower:' + towerHexId]}, enemy=${JSON.stringify({ hp: overrideEnemy.hp, state: overrideEnemy.battleState, hex: overrideEnemy.sourceHexId })}, tower=${JSON.stringify(overrideModel.snapshot.hexes[towerHexId])}`,
         );
     } finally {
         ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
@@ -190,12 +201,12 @@ test('AI 在防御塔点位解锁、邻接且金币充足时自动扣费建塔',
         };
         const model = new ZCGameModel(null, () => 0.5, config);
         // 35s 前未解锁：即使金币充足，AI 也不会建塔
-        (model as unknown as { setGold(owner: ZCOwner, gold: number): void }).setGold(ZCOwner.Enemy, 500);
+        modelInternal(model).setGold(ZCOwner.Enemy, 500);
         advanceSeconds(model, 20);
         assert.equal(model.snapshot.hexes[enemyTowerHexId].building, 'none');
 
         // 到 35s 并补足金币后，下一轮 AI tick 自动扣费建造 69002 电塔
-        (model as unknown as { setGold(owner: ZCOwner, gold: number): void }).setGold(ZCOwner.Enemy, 500);
+        modelInternal(model).setGold(ZCOwner.Enemy, 500);
         advanceSeconds(model, 18);
         const builtHex = model.snapshot.hexes[enemyTowerHexId];
         assert.equal(builtHex.building, 'tower');
@@ -208,7 +219,43 @@ test('AI 在防御塔点位解锁、邻接且金币充足时自动扣费建塔',
     }
 });
 
+function loadZCGameViewUtil(): {
+    zcBuildingArt: (art: unknown, cardId: string | null, building: string, towerId?: number) => unknown;
+} {
+    const code = ts.transpileModule(readFileSync('assets/script/app/zcds/view/ZCGameViewUtil.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    const moduleExports: Record<string, unknown> = {};
+    runInNewContext(code, {
+        exports: moduleExports,
+        require: (name: string) => {
+            if (name === 'cc') {
+                return {
+                    easing: {
+                        smooth: (t: number) => t,
+                        cubicOut: (t: number) => t,
+                        quadInOut: (t: number) => t,
+                        quadOut: (t: number) => t,
+                        quadIn: (t: number) => t,
+                    },
+                    ProgressBar: class {},
+                    SpriteFrame: class {},
+                };
+            }
+            if (name === '../../../core/hex/HexGridLayout') return hexGridLayout;
+            if (name === '../../../core/hex/ShakePresentation') return shakePresentation;
+            if (name === '../model/ZCMapConfig') return zcMapConfig;
+            if (name === '../model/ZCBattlePresentationQueue') return zcPresentationQueue;
+            throw new Error(`未预期依赖 ${name}`);
+        },
+    });
+    return moduleExports as {
+        zcBuildingArt: (art: unknown, cardId: string | null, building: string, towerId?: number) => unknown;
+    };
+}
+
 test('zcBuildingArt 按 towerId 返回对应防御塔贴图', () => {
+    const { zcBuildingArt } = loadZCGameViewUtil();
     const fakeFrame = { name: 'tower-69002' } as never;
     const art = {
         buildingFramesByCardId: new Map(),
@@ -250,4 +297,143 @@ test('塔位配置拒绝未知字段、非法 empty 标志以及不在 towerDefe
         () => compilePvpTables({ ...baseTables, neutralResourceGroup: [{ ...baseRow, param: { towerId: '69999' } }] }),
         /不存在的防御塔：69999/,
     );
+    assert.throws(
+        () => compilePvpTables({
+            ...baseTables,
+            towerDefence: [{ id: 70001, atkBase: 30, hpBase: 400, atkRange: 200, intervalSeconds: 1.5 }],
+        }),
+        /towerDefence\[0\]\.unitSkillId 缺失/,
+    );
+    assert.deepEqual(zcFallbackTowerDefinition(69002), {
+        towerId: 69002,
+        name: '69002',
+        atkBase: 27,
+        hpBase: 530,
+        atkRange: 230,
+        intervalSeconds: 1.8,
+        attackSkillId: 30692,
+    });
+    assert.equal(zcFallbackTowerDefinition(1).attackSkillId, 30691);
+});
+
+test('parseZCMap 支持注入塔组判定，未安装全局中立目录时仍可通过相邻塔位校验', () => {
+    const rawLayout = JSON.parse(readFileSync(assetPath('config/maps/standard_4.json'), 'utf8')) as ZCMapLayout;
+    const baseMap = parseZCMap({ ...rawLayout, resourcePoints: [] });
+    const first = baseMap.hexes.find(hex => hex.playable && baseMap.owners[hex.id] === 'neutral')!;
+    const secondId = first.neighbors.find(id => baseMap.hexes[id].playable && baseMap.owners[id] === 'neutral')!;
+    const second = baseMap.hexes[secondId];
+    const layoutWithAdjacentTowers: ZCMapLayout = {
+        ...rawLayout,
+        resourceMinDistance: 3,
+        resourcePoints: [
+            { row: first.row, column: first.column, groupId: 20001 },
+            { row: second.row, column: second.column, groupId: 20001 },
+        ],
+    };
+    const prior = ZC_RUNTIME_CONFIG.snapshot.neutralResources;
+    ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: { groups: new Map(), items: new Map() } });
+    try {
+        assert.throws(
+            () => parseZCMap(layoutWithAdjacentTowers),
+            /资源点位间距必须不小于 3 格/,
+        );
+        const parsed = parseZCMap(layoutWithAdjacentTowers, groupId => groupId === 20001);
+        assert.equal(parsed.resourcePoints?.length, 2);
+        assert.throws(
+            () => parseZCMap(layoutWithAdjacentTowers, () => false),
+            /资源点位间距必须不小于 3 格/,
+        );
+    } finally {
+        ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
+    }
+});
+
+test('防御塔被动技能链 6900101～6900401 按 unitSkillIds 与塔等级生效，且纯被动列表不破坏普攻弹道', () => {
+    const base = prepareConfig();
+    const rows = readRows('neutralResourceGroup').filter(row => row.groupId === 20001);
+    const prior = ZC_RUNTIME_CONFIG.snapshot.neutralResources;
+    ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: compileZCNeutralResourceCatalog(rows, new Map()) });
+    try {
+        const playerHomeHex = base.map.hexes[base.map.playerHomeId];
+        const towerHexId = playerHomeHex.neighbors[0];
+        const enemyCard = base.enemyDeck.find(card => card.unitId)!;
+        const testFire = (
+            towerId: number,
+            itemId: number,
+            entry: { towerId: number; hp: number; attack: number; unitSkillIds?: number[]; level?: number },
+        ) => {
+            const config = {
+                ...base,
+                map: {
+                    ...base.map,
+                    resolvedResources: [{ hexId: towerHexId, section: 1 as const, itemId }],
+                },
+                ownerDefenceTowers: { [ZCOwner.Player]: [entry] },
+            };
+            const state = ZCGameModel.createInitialState(() => 0.5, config);
+            state.elapsedSeconds = 35;
+            const model = new ZCGameModel(state, () => 0.5, config);
+            model.addDebugGold(500);
+            assert.equal(model.buildTowerHex(towerHexId).ok, true);
+            const builtHex = model.snapshot.hexes[towerHexId];
+            const target = modelInternal(model).spawnUnit(ZCOwner.Enemy, enemyCard, 1, towerHexId, true)!;
+            target.hp = target.maxHp = 1000;
+            advanceSeconds(model, 1.8);
+            const projectile = model.snapshot.projectiles.find(p => p.sourceUnitId === 0);
+            const combatEvent = model.snapshot.combatEvents.find(e => e.sourceUnitId === 0);
+            const towerAttackMultiplier = modelInternal(model).deckBonuses[ZCOwner.Player].towerAttackMultiplier;
+            return {
+                builtHex,
+                hpAfterHit: target.hp,
+                projectile,
+                combatEvent,
+                towerAttackMultiplier,
+                combatDamageMultiplier: config.rules.combatDamageMultiplier,
+            };
+        };
+
+        // 69001（6900101 replace）：下发多档 modifierId 时取最高档（+20%），不重复累加
+        const t69001ByIds = testFire(69001, 2000101, {
+            towerId: 69001, hp: 500, attack: 27, unitSkillIds: [30691, 98001011, 98001013],
+        });
+        assert.equal(t69001ByIds.builtHex.maxHp, 600);
+        // 等级模式：9 级无被动，30 级 +14%
+        const t69001Lv9 = testFire(69001, 2000101, { towerId: 69001, hp: 500, attack: 27, level: 9 });
+        const t69001Lv30 = testFire(69001, 2000101, { towerId: 69001, hp: 500, attack: 27, level: 30 });
+        assert.equal(t69001Lv9.builtHex.maxHp, 500);
+        assert.equal(t69001Lv30.builtHex.maxHp, 570);
+
+        // 69002（6900201 accumulate）：两档累计 +5%（重复 ID 去重），70 级累计 +10%
+        const t69002ByIds = testFire(69002, 2000102, {
+            towerId: 69002, hp: 564, attack: 100, unitSkillIds: [30692, 98002011, 98002012, 98002012],
+        });
+        const expected69002 = Math.round(100 * 1.05 * t69002ByIds.towerAttackMultiplier * t69002ByIds.combatDamageMultiplier);
+        assert.equal(t69002ByIds.combatEvent?.skillId, 30692);
+        assert.equal(t69002ByIds.combatEvent?.damage, expected69002);
+        assert.equal(t69002ByIds.hpAfterHit, 1000 - expected69002);
+        const t69002Lv70 = testFire(69002, 2000102, { towerId: 69002, hp: 564, attack: 100, level: 70 });
+        const expected69002Lv70 = Math.round(100 * 1.1 * t69002Lv70.towerAttackMultiplier * t69002Lv70.combatDamageMultiplier);
+        assert.equal(t69002Lv70.combatEvent?.damage, expected69002Lv70);
+        assert.equal(t69002Lv70.hpAfterHit, 1000 - expected69002Lv70);
+
+        // 69003（6900301 replace）：仅下发被动 modifierId [98003013] 不含 30693 时，仍走 30693 导弹弹道且攻击 +18%
+        const t69003PassiveOnly = testFire(69003, 2000103, {
+            towerId: 69003, hp: 940, attack: 100, unitSkillIds: [98003013],
+        });
+        assert.equal(t69003PassiveOnly.projectile?.skillId, 30693);
+        const expected69003 = 118 * t69003PassiveOnly.towerAttackMultiplier * t69003PassiveOnly.combatDamageMultiplier;
+        assert.ok(Math.abs((t69003PassiveOnly.projectile?.baseDamage ?? 0) - expected69003) < 1e-9);
+
+        // 69004（6900401 replace）：damageRate +12% 乘在「自身攻击 × 队伍塔伤加成」之后，且保留 30694 与法师受击标记
+        const t69004 = testFire(69004, 2000104, {
+            towerId: 69004, hp: 860, attack: 100, unitSkillIds: [98004013],
+        });
+        assert.ok(t69004.towerAttackMultiplier > 1);
+        assert.equal(t69004.projectile?.skillId, 30694);
+        assert.equal(t69004.projectile?.attackerTrait, 3);
+        const expected69004 = 100 * t69004.towerAttackMultiplier * t69004.combatDamageMultiplier * 1.12;
+        assert.ok(Math.abs((t69004.projectile?.baseDamage ?? 0) - expected69004) < 1e-9);
+    } finally {
+        ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
+    }
 });

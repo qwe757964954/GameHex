@@ -153,7 +153,7 @@ function selfCastHarness(parameters: Record<string, number>, now = 1) {
     const statusSystem = new ZCStatusSystem();
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68007', skillId: 30712, behaviorKey: 'self_cast',
-        trigger: 'none', stateMode: 'none', parameters,
+        trigger: 'none', stateMode: 1, parameters,
     };
     const heals: Array<{ unitId: number; amount: number }> = [];
     const tick = (at: number): void => {
@@ -209,11 +209,11 @@ test('自身施法：净化只解减益，增益留着', () => {
         selfCastCooldown: 10, selfCastCleanse: 1,
     });
     harness.statusSystem.register({
-        id: 'slow', name: 'slow', durationSeconds: 30, maxStacks: 1, refreshPolicy: 'refresh',
+        id: 'slow', name: 'slow', durationSeconds: 30, maxStacks: 1, refreshPolicy: 1,
         statMods: { moveSpeedPct: -30 }, behavior: { kind: 'none' },
     });
     harness.statusSystem.register({
-        id: 'buff', name: 'buff', durationSeconds: 30, maxStacks: 1, refreshPolicy: 'refresh',
+        id: 'buff', name: 'buff', durationSeconds: 30, maxStacks: 1, refreshPolicy: 1,
         statMods: { attackPct: 20 }, behavior: { kind: 'none' },
     });
     harness.statusSystem.apply('1', 'slow', { at: 1, durationSeconds: 30 });
@@ -240,7 +240,7 @@ function strikeHarness(parameters: Record<string, number>, opts: { targets?: num
     const statusSystem = new ZCStatusSystem();
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68008', skillId: 30717, behaviorKey: 'random_strike',
-        trigger: 'none', stateMode: 'none', parameters,
+        trigger: 'none', stateMode: 1, parameters,
     };
     const calls: Array<{ count: number; radius: number; nearest: boolean }> = [];
     const hits = opts.hits ?? 1;
@@ -481,7 +481,7 @@ test('self_cast / random_strike 已进 SKILL_BEHAVIORS 与运行时注册表', (
     for (const key of ['self_cast', 'random_strike']) {
         const runtime = registry.compile({
             legacySkillId: 0, pvpSkillId: 30712, targetUnitId: '68007',
-            behaviorKey: key, trigger: 'none', stateMode: 'none', enabled: true,
+            behaviorKey: key, trigger: 'none', stateMode: 1, enabled: true,
         }, []);
         assert.equal(runtime.behaviorKey, key);
     }

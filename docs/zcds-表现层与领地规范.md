@@ -15430,3 +15430,371 @@ fileId 是 `sha1('pow-hex-respawn:<seed>')[:22]`，与本文件既有 fileId 同
    ⇒ 属导表回归，应在表侧修（1001 / 2001 / 2002 三行），**不要**去放宽 `parseTraits` 把错误藏起来。
 2. `ZCGameHex.prefab` 里 `HealthBar` / `Cooldown` 的 Sprite 仍是 `_isTrimmedMode: true`，
    与 AGENTS「CUSTOM Sprite 设 `_isTrimmedMode=false`」不一致；不影响本批（帧与画布同尺寸），未动。
+
+## 95. 镭射飞龙「追踪导弹」：发数归配表、L3 提速 20%（2026-12-02 第 82 批）
+
+来源：设计案《技能设计案2》第 50 行（68010 镭射飞龙 · 技能链 101003 追踪导弹）。
+K/L/M 三列写死发数 **3 / 4 / 5**，M 列另加一句「导弹飞行速度提高 20%」。
+排查时发现这两条**都配了但都没生效**，属于同一类：写在代码目录 / 根本没参数。
+
+### 95.1 为什么要先问「哪个是真源」
+
+`101003` 只在 `J-技能表.xlsx / PVP技能配置`（产物 `pvpSkillPlan`）里，**不在 `PVP-技能.xlsx`**。
+理由：`pvpSkill` 只收 `pvpCard` 直接引用的行（`unitSkillId` / `empoweredSkillId` / `secondarySkillId`），
+而追踪导弹是**按等级解锁的第二主动**，靠 `pvpSkillPlan` 的成长行驱动。
+⇒ 弹体 / 弧线 / 速度在 `ZCEffectCatalog`（代码目录），发数 / 冷却 / 半径在配表，**两边各管一半**。
+查配置时只翻 `pvpSkill` 会得出「这张卡根本没有技能」的错误结论。
+
+### 95.2 发数：删掉 `count`，交给 `strikeCount`
+
+```ts
+//  assets/script/app/zcds/model/ZCEffectCatalog.ts  —— '68010' 条目里现在**没有** count
+speed: 200,
+// 🔴 这里不登记 count（2026-12-02 去掉原值 3）
+```
+
+| 层 | 字段 | L1 | L2 | L3 |
+| :-- | :-- | --: | --: | --: |
+| 配表 `skillParamJson` | `strikeCount` | 3 | 4 | 5 |
+| 代码目录 | `count` | — | — | —（**已删**） |
+| 实际发出 | `volley.length` | 3 | 4 | 5 |
+
+消费链路：
+
+```
+pvpSkillPlan.skillParamJson.strikeCount
+  → ZCSkillTriggerSystem   options.count = Math.round(count)
+  → ZCSkillResolutionSystem  const volley = options.missileCount == null
+                                  ? victims
+                                  : candidates.slice(0, max(1, round(options.missileCount)))
+```
+
+`missileCount == null` 时取 `victims`（**真正被判定命中**的那一批，本身就等于 `strikeCount`），
+登记了 `count` 反而会从 `candidates` 里另外切一刀、把多发砸在同几个人身上 —— 68024 急冻瓜的注释
+早就写了这条，68010 是漏改。
+
+🔴 **历史的 11-05 那次「一次出现 6 颗」根因不是发数**：是**两条龙各自施法**（3 + 3），
+单次施法一直是对的。当时用恒定发数把它压成 3，等于顺手把 L2/L3 的等级成长一起压死。
+
+### 95.3 提速：新参数 `strikeMissileSpeedRate`
+
+```ts
+//  ZCSkillTriggerSystem.ts —— missile 分支
+missileSpeed: missileFx?.speed == null
+    ? undefined
+    : missileFx.speed * Math.max(0, params.strikeMissileSpeedRate ?? 1),
+```
+
+| 口径 | 说明 |
+| :-- | :-- |
+| 🔴 先判空再乘 | 68024 急冻瓜**不登记** `speed`（复用 `attackProfile.projectileSpeed`）。`undefined * 1.2` = `NaN` ⇒ 弹体直接不动，而且不报错 —— 第 82 条那种「配了但静默失效」 |
+| 缺省 1 | 不填 = 逐字沿用登记速度，L1/L2 一个字节都不变 |
+| `Math.max(0, …)` | 负数会把速度翻向 ⇒ 弹体往起点方向飞（配置手滑 / 旧快照都会走到） |
+| 只乘登记速度 | 表里填了倍率但单位没登记 `speed` ⇒ 倍率**不生效也不报错**，这是故意的：宁可退回普攻弹速，也不要出现 NaN |
+
+🔴 `parseSkillParams` **不做键白名单**（`ZCStatSchema.ts:426` 原文「键名不做白名单，写错只是没人读」）
+⇒ 只在表里加 `strikeMissileSpeedRate` 而不改代码 = 静默不生效；反过来只改代码不加参数 = 恒为 1。
+两边必须同批改，这也是一条「先 grep 消费点再配表」的实例。
+
+### 95.4 三写一致性（四个位置）
+
+| # | 位置 | 改动 |
+| :-- | :-- | :-- |
+| ① | `doc/塔防数据配置/J-技能表.xlsx` · `PVP技能配置` row 297 | `skillParamJson` 尾部追加 `"strikeMissileSpeedRate":1.2`（row 295/296 不动） |
+| ② | `assets/remoteRef/pvpSkillPlan.json` | 列存 `k`/`v`，`pvpSkillId 30719` + `skillLevel 3` 那一行的 `skillParamJson` |
+| ③ | `doc/塔防数据配置/json/client/pvpSkillPlan.json` | 对象数组，同上（2324 行，只此 1 行带新键） |
+| ④ | `doc/塔防数据配置/json/sever/pvpSkillPlan.json` | 同 ③ |
+
+核对办法（别只看文件大小）：三份都按 `skillChainId == 101003` 捞出来，逐档比 `strikeCount` = 3/4/5
+且**只有 L3** 带 `strikeMissileSpeedRate`。第一版脚本想当然按 `skillId` 过滤 ⇒ 0 命中 ——
+`pvpSkillPlan` 的身份列是 `pvpSkillId`（引用 `pvpSkill.skillId`），链号叫 `skillChainId`。
+`remoteRef` 是 `{k:[…], v:[[…]]}` 列存，doc 侧是对象数组，`armySkillLevelUp` 又是 `indent=2` + 尾换行 ——
+**四份三种格式**，写回前必须逐份 round-trip 断言。
+
+### 95.5 判据（`tests/zcds-missile-speed-batch63.test.ts`，5 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① | 目录里 `68010` 不再登记 `count` |
+| ② | `strikeMissileSpeedRate: 1.2` ⇒ `missileSpeed = 240`（登记 200 × 1.2） |
+| ③ | 不配倍率 ⇒ 仍是 200（逐字不变） |
+| ④ | `unitId '68024'` 无登记 `speed` ⇒ `undefined`，**且不是 NaN**（乘法的判空顺序） |
+| ⑤ | `strikeCount` 三档 3 / 4 / 5 发，同时 `missileCount === undefined` |
+
+夹具走真 `ZCSkillTriggerSystem.tick`，`behaviorKey` 必须是 **`random_strike`**——
+车道是按 `behaviorKeys` 选的（`SKILL_LANES[RandomStrike].behaviorKeys = ['random_strike']`），
+写成 `skill_params` 一条都触发不了，表现是「0 !== 1」而不是报错。
+开火判定靠 `strikeEvery: 1` + 先把 `completedAttackCount` 推到 1 再 `step`（第一拍只记基线）。
+
+### 95.6 顺带确认：弹速**不改变**飞行距离
+
+```
+位移 = velocity × duration = speed × (distance + ZC_PROJECTILE_MISS_DISTANCE) / speed
+      = distance + 100
+```
+
+速度在分子分母各出现一次 ⇒ 被约掉。把普攻弹速从 500 改成 300，**落点不动、只是飞得慢**。
+唯一例外是 `skillParamJson.projectileLifeSeconds`（当前只有 30859 天降神拳 100px/s + 4s），
+它给 `duration` 设了上限，速度才真的会影响能飞多远 —— 而且只被 `empParams`（强化那一击）读。
+
+## 96. 技能搜索半径必须匹配攻击距离（2026-12-02 第 83 批）
+
+需求原话：「搜索半径要匹配攻击距离」。
+
+### 96.1 越界的那个数
+
+| 项 | 表值 | 世界 px（× `combatDistanceScale` 0.3） | 折合格数（行距 42） |
+| :-- | --: | --: | --: |
+| 镭射飞龙 68010 攻击距离 `unitAttackRange` | 320 | 96 | 2.3 |
+| 追踪导弹 101003 `strikeRadius`（**改前**） | **1100** | **330** | 7.9 |
+| 追踪导弹 101003 `strikeRadius`（**改后**） | **336** | **100.8** | 2.4 |
+
+改前搜索半径是自身攻击距离的 **3.4 倍** —— 导弹能锁到普攻根本打不到的目标，
+「向最近的 3 个敌方单位各发射 1 枚」实际变成了「向半个屏幕内最近的三个人放」。
+
+### 96.2 表值口径的证据链
+
+1. **设计案第 70 行原文**：「`singleSearchRadius`……取 300 表值（≈90 世界 px ≈ 2.5 格）」——
+   300 × 0.3 = 90，表值 → 世界的换算就是乘 `combatDistanceScale`。
+2. **同表其余三张 `random_strike` 卡都在攻击距离以内**：
+
+   | 卡 | 攻击距离（表值） | `strikeRadius`（表值） | 比值 |
+   | :-- | --: | --: | --: |
+   | 杰克藕 68008 | 260 | 210 | 0.81 |
+   | 毒箭菇 68017 | 260 | 252 | 0.97 |
+   | 急冻瓜 68024 | 320 | 260 | 0.81 |
+   | 镭射飞龙 68010（改前） | 320 | **1100** | **3.44** |
+
+   只有 68010 是离群值 ⇒ 1100 是早期「导弹能打很远」口径的遗留，不是有意设计。
+3. **设计案第 50 行 col16 给的就是 336**：336 × 0.3 = 100.8，正好盖住
+   `attackReach = (320 + 24 × 0.5) × 0.3 = 99.6`（`ZCTargetingSystem.attackReach` 的算法：
+   `(attackRange + targetBodyRadius × 0.5) × distanceScale`，自己的普攻也是这个数）。
+   ⇒ 设计案的 336 与攻击距离是**同一把尺子**，不是巧合。
+
+### 96.3 为什么不能指望代码里的「封顶」
+
+```ts
+const reachCap = context.selectSkillTarget || params.strikeTargetMode === 2
+    ? Number.POSITIVE_INFINITY                       // ← 实战走这条
+    : Math.max(0, context.attackReachOf?.(unit) ?? Number.POSITIVE_INFINITY);
+const searchRadius = Math.min(radius * scale, reachCap);
+```
+
+`ZCGameModel` 一直传 `selectSkillTarget`（`ZCTargetingSystem.acquireSkillUnit`），
+所以**实战里 `reachCap` 是 Infinity，封顶不生效**，`searchRadius` 就等于配表算出来的值。
+封顶只在没有 `selectSkillTarget` 的场合（闸门判定 / 用例夹具）才压得住。
+
+⇒ 「搜索半径匹配攻击距离」只能靠**配表值本身**对齐，代码不会替你兜。
+（想让代码兜也行，但要把 `selectSkillTarget` 那一项从 `reachCap` 的判据里拿掉 ——
+那会连带影响 `single_strike` / `legacy_dash` / `blink` 等所有走 `reachCap` 的车道，风险远大于配一格。）
+
+### 96.4 🔴 改这一格的坑：openpyxl 会吃掉公式缓存
+
+第一版用 `openpyxl.load_workbook` + `save` 改表，改完一跑逐页哈希对比，
+`战斗中的技能模型` / `修改器` / `技能升级` / `界面展示` 等 **10 个页全部 DIFF**。
+抽查 `技能升级` 第 7 行：I / J 两列从 `-85 / -13` 变成 `None` ——
+**openpyxl 重写 xlsx 时不保留公式的缓存值**，而 eSon 导表读的正是缓存值。
+
+⇒ 正确改法：**只动 zip 里的一个成员**。
+
+```
+xl/sharedStrings.xml 里 &quot;strikeRadius&quot;:1100 → :336（恰好 3 处，三档各一）
+```
+
+其余成员按原 `compress_type` 原样搬进新 zip，公式、缓存值、样式、条件格式一个字节不动。
+校验方式是改前改后逐页对全部单元格值取 sha1，**只允许 `PVP技能配置` 变化**。
+（本批改完文件从 3088432 → 2732038 字节：只是 deflate 重新压缩，与内容无关。）
+
+### 96.5 三写
+
+| # | 位置 | 改动 |
+| :-- | :-- | :-- |
+| ① | `J-技能表.xlsx / PVP技能配置` row 295/296/297 | `strikeRadius` 1100 → 336（三档同值，设计案只给一个数） |
+| ② | `assets/remoteRef/pvpSkillPlan.json` | 同上 3 行 |
+| ③ | `doc/…/json/{client,sever}/pvpSkillPlan.json` | 同上 3 行 |
+
+脚本 `tmp/apply_batch83_strike_radius.py`：三份 json 各自 `round-trip` 断言通过才落盘
+（remoteRef `indent=0`、doc 侧 `'[' + ',\n'.join(紧凑对象) + ']'`）；
+xlsx 走 `tmp/apply_batch83_xlsx_radius_zip.py`（见 96.4）。
+
+### 96.6 判据（`tests/zcds-strike-radius-batch83.test.ts`，4 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① | 101003 三档 `strikeRadius` 都是 336（不再是 1100） |
+| ② | 336 × 0.3 = 100.8 与 `(320 + 24×0.5) × 0.3 = 99.6` 相差 < 10% |
+| ③ | **全表守卫**：任何 `strikeRadius` 行都不许超过自己卡片的攻击距离 10% 以上（1100 就是被这条拦下的） |
+| ④ | 三写一致：doc 侧 client / sever 两份的 336 与源表逐值相同 |
+
+③ 是这次的真正收获 —— 前面几次都在查「配了没生效」，这次是反过来的「配了但配大了」，
+用「半径 vs 攻击距离」的一条比值就能在无人察觉时抓住。
+
+## 97. 守卫塔四座的开火表现（2026-12-02 第 84 批）
+
+需求原话：
+
+| 塔 | 原话 | 共性 |
+| :-- | :-- | :-- |
+| 69001 箭塔 | 顶部发射子弹，模型用**通用弓兵箭矢**、白色三角形拖尾、**抛物线**飞向目标 | 攻击时**塔顶播放缩放动画**，<br>做不了就整塔抖动 |
+| 69002 电塔 | 敌人进射程时**直接在敌人坐标**播雷武将的闪电序列帧（不出弹体） | 同上 |
+| 69003 导弹塔 | 顶部发射**镭射飞龙的导弹**（飞行中循环帧）+ 白色三角拖尾 + **抛物线**；<br>落地播「导弹技能命中」，**特效有颜色的部分 = 判定范围 60px**；<br>范围内敌人吃**本塔一半伤害** | 同上 |
+| 69004 光束塔 | 顶部发射**镭射飞龙的普攻**，**特效长度匹配攻击距离、尾部落在敌人身上**，<br>命中后敌人播**法师受击** | 同上 |
+
+### 97.1 表早就有，产物是旧的
+
+`pvpSkill` 源表 row 86~89 里 30691~30694 **一直存在**，`effectPrefabPath` 也一直填着
+（弓兵_通用箭矢 / 雷法师_武将闪电 / 镭射飞龙_导弹技能 / 镭射飞龙_普攻），`projectileSpeed` 都是 300。
+但 `json/client/pvpSkill.json` 与 `assets/remoteRef/pvpSkill.json` 停在 **12-01 20:11**，
+这四行的 `effectPrefabPath` 是**空的** ⇒ 塔照常扣血、一点表现都不出。
+
+这就是 MEMORY 第 13 条那个形态：**「配了没生效」先查产物版本，别改代码**。
+判据只看一个数：`remoteRef` 里该行的 `effectPrefabPath` 是否非空。
+
+### 97.2 四条落地在哪
+
+| 塔 | 表（`pvpSkill`） | 代码（`ZC_TOWER_ATTACK_FX`） | 目录（`ZCEffectCatalog`） |
+| :-- | :-- | :-- | :-- |
+| 69001 | `effectPrefabPath`=弓兵_通用箭矢（原有） | `arcOffset: 22` | `towerArrow` 路径 + `layer:'top'` + 拖尾 |
+| 69002 | `mode`: **`projectile` → `melee`**（C87） | `{}`（无弹体参数） | `thunderGeneral` + `layer:'top'` + **`anchor:'target'`** |
+| 69003 | `areaRadius`: **0 → 60**（G88，逻辑 px） | `arcOffset: 30`、`splashDamageRate: 0.5`、`impactEffectPrefabPath: missileImpact`（倍率算出来） | 复用既有 `missileImpact` |
+| 69004 | `effectPrefabPath`=镭射飞龙_普攻（原有） | `attackerTrait: '法师'` | 复用既有光束路径 |
+
+四条共用：`updateTowers` 锁到目标那一拍 `presentation.pushBuildingShake(tower.id, ZC_TOWER_FIRE_PULSE_STRETCH)`
+（`ZCEffectTuning.ts`，= **1.1**，比产金抖动那一档轻）。
+
+观感参数走 `ZC_TOWER_ATTACK_FX`（**按技能号**索引，读不到返回 `null`，不是空对象兜底）——
+放目录而不是硬编码在模型里，是因为后续美术调弧高/倍率不该动逻辑代码。
+
+### 97.3 69002 必须是 melee：`mode` 和 `anchor` 缺一不可
+
+落雷要「直接在敌人坐标播」，需要两件事同时成立：
+
+1. **表侧 `mode: 'melee'`** —— 不发弹体。若仍是 `projectile`，`fireTowerProjectile` 会推一个弹道，
+   闪电就挂在电球上飞过去，落地才炸，看起来像「电球技能」而不是「落雷」。
+2. **目录侧 `anchor: 'target'`** —— 特效锚点钉在**命中点**而不是施法者。若只改 `mode` 不改锚点，
+   雷电会劈在塔自己身上（`layer:'top'` 只是置顶层，不决定位置）。
+
+只改其中一样都会「有特效、位置错」，而两者都不会报错 —— 这条是本批最容易漏的地方。
+
+### 97.4 塔顶缩放做不到：塔没有独立节点
+
+塔在视图层是**整座一个 `ZCHexView.buildingSprite`**，`SpriteFrame` 由
+`ZCGameViewUtil.buildingFrameOf('tower-<id>')` 按表取，**没有「塔顶」子节点**。
+新建子节点的成本远高于收益（要跟建筑换图、层序、`applyBuildingScale` 全都对齐一遍），
+⇒ 按用户给的退路走**整塔缩放脉冲**。
+
+复用既有抖动通道，只加一个「峰值」入参（不新增通道）：
+
+```
+ZCGameModel.updateTowers
+  → presentation.pushBuildingShake(hexId, stretch?)
+  → ZCGameRenderFrame.buildingShakes[].stretch
+  → ZCGameRenderWorld.renderBuildingShakes → triggerBuildingShake(hexId, now, stretch)
+  → ZCHexView.playBuildingShake(now, stretch)   ← 写进实例字段 buildingShakeStretch
+  → advanceBuildingShake 读 this.buildingShakeStretch（不再读模块常量 BUILDING_SHAKE_STRETCH）
+```
+
+🔴 关键在最后一步：**峰值必须逐次传参落进实例字段**。
+如果只在 `playBuildingShake` 里改一个局部变量，`advanceBuildingShake` 仍读模块常量，
+表现是「调用链全对、幅度永远是旧值」—— 这种错没有报错，只能靠源码守卫拦（见 97.8 ⑩）。
+`stretch === undefined` 时**不写字段**（保持产金抖动那一档原样），`<= 1` 的非法值回落常量。
+
+### 97.5 69003 的三段换算：60 逻辑 px → 事件倍率 0.75
+
+需求给的是「判定范围 60px」，口径拍定为**逻辑 px**。特效之所以不能直接把 `60` 塞进 `scale`，
+是因为它要跨三套尺子：
+
+| 步 | 换算 | 结果 |
+| :-- | :-- | :-- |
+| ① 逻辑 → 世界 | `60 × combatDistanceScale(0.3)` | 半径 18 世界 px（直径 36） |
+| ② 世界 → 屏 | `36 × 2.5625` | 屏上直径 **92.25 px** |
+| ③ 屏 → 事件倍率 | `92.25 ÷ missileImpactScreenWidth(123)` | **0.75** |
+
+两步归一成一步就是代码里那一行（`screenPxPerLogic` = 0.3 × 2.5625 = **0.76875**）：
+
+```ts
+impactEffectScale = (2 * areaRadius * ZC_EFFECT_SCALE.screenPxPerLogic) / ZC_EFFECT_SCALE.missileImpactScreenWidth;
+// 2 * 60 * 0.76875 / 123 = 0.75
+```
+
+🔴 分母 **123 不是 prefab 的原始宽 202**：202 是美术画的可见宽，目录里 `nodeScale` 是 `123/202`，
+事件倍率乘在**已经带 nodeScale 的节点**上 ⇒ 分母必须用 123。
+`ZCEffectTuning.ts` 里新加的 `missileImpactScreenWidth: 123` 与目录 `nodeScale`、与用例
+里 `202 × nodeScale === 123` 的断言**三方互咬**，任一处改名都会红。
+
+「有颜色的部分 = 判定范围」是这道需求的真意：特效图自带透明留白，
+若按 prefab 画布宽归一，视觉圈会比实际伤害圈小一圈，玩家会觉得「明明在里面却没掉血」。
+
+### 97.6 69004 为什么要由弹道自带职业
+
+「敌人身上播法师受击」走的是受击职业链：
+
+```
+ZCDamageSource.attackerTrait ← ZCGameModel.traitOfAttacker(攻击方)
+```
+
+而**塔是建筑、没有卡牌 `traits`** ⇒ `traitOfAttacker` 永远拿不到「法师」，受击会退化成默认特效。
+所以给 `ZCProjectileState` 加一个**可选**字段 `attackerTrait`，由 `ZC_TOWER_ATTACK_FX[30694]` 提供，
+`resolveProjectileHit` 在 `damageUnit` 时展开进去：
+
+```ts
+...(projectile.attackerTrait ? { attackerTrait: projectile.attackerTrait } : {}),
+```
+
+**直击与溅射两处都要加**（69003 的溅射伤害同样需要职业，否则范围伤害播的是通用受击）。
+字段是可选、缺省逐字不变 —— 其余 79 行技能走不到这条路径。
+
+69004 的「特效长度匹配攻击距离、尾部落在敌人身上」不需要新参数：
+光束资产本身是「从施法者拉到目标」的画法，命中点由弹道落点决定，
+尾部落在敌人身上是 `anchor:'target'` 那一套的自然结果（塔的攻击距离已在 97.7 对齐）。
+
+### 97.7 `atkRange` 接进索敌
+
+改前 `updateTowers` 读的是全局 `pvpGlobal.towerRangeHex = 2` ⇒ **四座塔射程完全一样**，
+`towerDefence.atkRange`（230/230/130/130）**零消费方** —— 表里写得再细也不进战斗。
+
+新增纯函数（`ZCPvpConfigCompiler.ts`，与其它「表值 → 格数」换算放一起）：
+
+```ts
+export function zcTowerRangeHex(atkRange: number, distanceScale: number): number {
+    const rows = atkRange * distanceScale / HEX_GRID_LOGICAL_ROW_STEP;   // 行距 42
+    return Math.max(1, Math.round(rows));
+}
+```
+
+| 塔 | `atkRange` | 世界 px | 格（`round`） |
+| :-- | --: | --: | --: |
+| 69001 / 69002 | 230 | 69 | **2** |
+| 69003 / 69004 | 130 | 39 | **1** |
+
+下限 1 格：`round(0.14)` 之类的短射程会退化成 0，塔就永远不攻击。
+`towerDefence` 里查不到定义时回落 `rules.towerRangeHex`（全局值）——
+**不要**把回落也写成 1，那是静默削弱。
+
+### 97.8 判据（`tests/zcds-tower-attack.test.ts`，12 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① | 射程换算：230 → 2 格、130 → 1 格，且下限 1 |
+| ② | 四座塔各有一条档案；未登记的技能号返回 `null`（不是空对象） |
+| ③ | 69001 / 69003 `arcOffset` 为正；**箭矢(22) 比导弹(30) 浅** |
+| ④ | 69002 目录锚点 `target`、层级 `top` |
+| ⑤ | 69001 路径置顶层 + 拖尾已登记（白色 `[255,255,255]`） |
+| ⑥ | 69003 半伤 + `impactEffectScale` ≈ 0.75，且与 `202 × nodeScale = 123` 互咬 |
+| ⑦ | 69004 职业由弹道自带（目录值为 `法师`，弹体字段可选） |
+| ⑧ | 开火脉冲 1.1 < 产金抖动那一档 |
+| ⑨ | 源码守卫 `ZCGameModel`：索敌听 `atkRange`、开火推抖动、弹体带上四条观感参数 |
+| ⑩ | 源码守卫 `ZCHexView` / `ZCGameRenderWorld`：峰值**逐次传参**，`advanceBuildingShake` 里不许出现常量 |
+| ⑪ | 三写一致：`pvpSkill` 30691~30694 的 `mode` / 半径 / 特效路径与需求逐条对得上 |
+| ⑫ | `towerDefence` 四行都能换算出 ≥ 1 格 |
+
+⑩ 是本批唯一「必须靠扫源码才有意义」的一条：全链路都通、幅度不变，只有正则能拦。
+
+### 97.9 未做的四条
+
+| 没做 | 原因 |
+| :-- | :-- |
+| 塔顶独立节点 | 塔是单张 `SpriteFrame`，见 97.4 |
+| 69003 飞行中**循环帧** | 复用资产已有帧序列，`Loop` 档位沿用目录登记；没有改 `WrapMode` |
+| 69001 拖尾**二次缩** | 拖尾表 `towerArrow` 按箭矢尺寸登记一次，不跟 `nodeScale` 再缩（MEMORY「两套缩放常量」） |
+| 全量重导 `pvpSkill` | 源表另有 **39 行 `projectileSpeed` 500→300**（他人未提交的平衡改动），<br>本次只并入 4 行塔技能，其余 79 行逐字节不变；那 39 行待拍板后再推 |

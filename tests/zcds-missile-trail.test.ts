@@ -61,6 +61,9 @@ test('拖尾：只给登记过的弹体画，普通弹道一律 null', () => {
         CARD_BULLET_PATHS.cardBulletDurian,
         CARD_BULLET_PATHS.cardBulletRugby,
         CARD_BULLET_PATHS.cardBulletBasket,
+        //  2026-12-02 第 83 批：守卫塔 69001 的箭矢（用户「带白色三角形拖尾」）。
+        //  挂在 `ZC_EFFECT_TRAIL_SPECS` 最末尾，顺序同样是目录书写顺序。
+        CARD_BULLET_PATHS.towerArrow,
     ]);
     //  诅咒菇是整套里唯一一条非白拖尾（用户「紫色三角形的拖尾」）。
     const curse = zcMissileTrailOf(CARD_BULLET_PATHS.cardBulletCurse)!;

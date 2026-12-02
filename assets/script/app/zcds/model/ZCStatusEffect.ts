@@ -7,10 +7,18 @@
 
 import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 import { ZC_EFFECT_STATUS_PREFIX } from './ZCEffectTuning';
-import { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy } from '../../generated/refGen/ZCConfigEnums';
+import {
+    ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy,
+} from '../../generated/refGen/ZCConfigEnums';
+import { zcNumericEnumValues } from './ZCEnumValues';
 
 // 配置枚举真源在表（登记单 tools/config/config_enums.json），这里转发保持既有路径兼容。
 export { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy };
+
+// 运行时投影，顺序即枚举声明顺序；只用于本文件的状态定义校验。
+const ZC_CONTROL_KINDS: readonly ZCControlKind[] = zcNumericEnumValues<ZCControlKind>(ZCControlKind);
+const ZC_STATUS_REFRESH_POLICIES: readonly ZCStatusRefreshPolicy[] =
+    zcNumericEnumValues<ZCStatusRefreshPolicy>(ZCStatusRefreshPolicy);
 
 
 // 数值修正：映射到占城单位属性（ZCUnitDefinition）
@@ -324,11 +332,12 @@ export class ZCStatusSystem {
             if (nextStacks <= 0) return { applied: false, reason: 'max-stacks' };
             const previousStacks = existing.stacks;
             existing.stacks = nextStacks;
-            const refreshPolicy = def.refreshPolicy ?? (def.refreshOnReapply === false ? 'keep' : 'refresh');
+            const refreshPolicy = def.refreshPolicy ?? (def.refreshOnReapply === false
+                ? ZCStatusRefreshPolicy.Keep : ZCStatusRefreshPolicy.Refresh);
             const durationSeconds = options.durationSeconds ?? def.durationSeconds;
-            if (durationSeconds && refreshPolicy === 'refresh') {
+            if (durationSeconds && refreshPolicy === ZCStatusRefreshPolicy.Refresh) {
                 existing.remainingSeconds = durationSeconds;
-            } else if (durationSeconds && refreshPolicy === 'extend') {
+            } else if (durationSeconds && refreshPolicy === ZCStatusRefreshPolicy.Extend) {
                 existing.remainingSeconds = (existing.remainingSeconds ?? 0) + durationSeconds;
             }
             if (!existing.sourceUnitId && options.sourceUnitId) existing.sourceUnitId = options.sourceUnitId;
@@ -786,8 +795,8 @@ function validRuntimeDefinition(value: unknown): value is ZCRuntimeStatusDefinit
         && (def.durationSeconds === undefined || (typeof def.durationSeconds === 'number'
             && Number.isFinite(def.durationSeconds) && def.durationSeconds >= 0))
         && (def.maxStacks === undefined || (Number.isSafeInteger(def.maxStacks) && Number(def.maxStacks) > 0))
-        && (def.refreshPolicy === undefined || Object.values(ZCStatusRefreshPolicy).some(policy => policy === def.refreshPolicy))
-        && (def.control === undefined || Object.values(ZCControlKind).some(control => control === def.control))
+        && (def.refreshPolicy === undefined || ZC_STATUS_REFRESH_POLICIES.some(policy => policy === def.refreshPolicy))
+        && (def.control === undefined || ZC_CONTROL_KINDS.some(control => control === def.control))
         && (def.behavior === undefined || (!!def.behavior && typeof def.behavior === 'object'
             && 'kind' in def.behavior && def.behavior.kind === 'none'))
         && (def.statMods === undefined || (!!def.statMods && typeof def.statMods === 'object'

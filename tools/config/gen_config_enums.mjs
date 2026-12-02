@@ -67,6 +67,14 @@ function matchesWhere(row, source) {
     return (source.where ?? []).every((rule) => String(row[rule.field]) === String(rule.value));
 }
 
+/** 读取字段；`traits.attack` 这类点路径用于 JSON 列里的子键。 */
+function readField(row, field) {
+    if (!field.includes('.')) return row[field];
+    return field.split('.').reduce((value, key) => (
+        value && typeof value === 'object' ? value[key] : undefined
+    ), row);
+}
+
 /** 收集某张表某字段的全部取值。 */
 function collectTableValues(directory, source, kind, cache) {
     const cacheKey = [
@@ -81,8 +89,13 @@ function collectTableValues(directory, source, kind, cache) {
     const values = new Set();
     for (const row of rows) {
         if (isExcludedRow(row, source) || !matchesWhere(row, source)) continue;
-        for (const raw of expandFieldValue(row[source.field])) {
-            const value = normalizeValue(raw, kind);
+        for (const raw of expandFieldValue(readField(row, source.field))) {
+            let value;
+            try {
+                value = normalizeValue(raw, kind);
+            } catch (error) {
+                throw new Error(`${source.table}.${source.field}: ${error.message}`);
+            }
             if (!ignored.has(value)) values.add(value);
         }
     }
@@ -126,14 +139,20 @@ function formatLiteral(value) {
     return typeof value === 'number' ? String(value) : JSON.stringify(value);
 }
 
-/** 生成单个枚举的 TypeScript 片段，保持与既有手写定义同构。 */
+/** 生成单个枚举的 TypeScript 片段；数字枚举用 enum，字符串标识枚举用 const + 字面量联合。 */
 function renderEnum(name, definition, registry) {
     const lines = [];
     lines.push(`/** ${definition.summary ?? name} */`);
-    lines.push(`export const ${name} = {`);
-    for (const entry of registry) lines.push(`    ${entry.key}: ${formatLiteral(entry.value)},`);
-    lines.push('} as const;');
-    lines.push(`export type ${name} = (typeof ${name})[keyof typeof ${name}];`);
+    if (definition.emit === 'constUnion') {
+        lines.push(`export const ${name} = {`);
+        for (const entry of registry) lines.push(`    ${entry.key}: ${formatLiteral(entry.value)},`);
+        lines.push('} as const;');
+        lines.push(`export type ${name} = (typeof ${name})[keyof typeof ${name}];`);
+    } else {
+        lines.push(`export enum ${name} {`);
+        for (const entry of registry) lines.push(`    ${entry.key} = ${formatLiteral(entry.value)},`);
+        lines.push('}');
+    }
     if (definition.array) {
         lines.push('');
         lines.push(`export const ${definition.array}: readonly ${name}[] = [`);

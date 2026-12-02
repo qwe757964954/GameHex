@@ -110012,6 +110012,8 @@ $root.com = (function() {
                      * @property {number|null} [wallLevel] CmdBattleUnitInfo wallLevel
                      * @property {number|null} [skinId] CmdBattleUnitInfo skinId
                      * @property {Array.<com.xkhy.tafang.cmd.CmdDefenceTowerInfo>|null} [towerInfos] CmdBattleUnitInfo towerInfos
+                     * @property {number|null} [wallId] CmdBattleUnitInfo wallId
+                     * @property {number|null} [wallSkinId] CmdBattleUnitInfo wallSkinId
                      */
 
                     /**
@@ -110139,6 +110141,22 @@ $root.com = (function() {
                     CmdBattleUnitInfo.prototype.towerInfos = $util.emptyArray;
 
                     /**
+                     * CmdBattleUnitInfo wallId.
+                     * @member {number} wallId
+                     * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
+                     * @instance
+                     */
+                    CmdBattleUnitInfo.prototype.wallId = 0;
+
+                    /**
+                     * CmdBattleUnitInfo wallSkinId.
+                     * @member {number} wallSkinId
+                     * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
+                     * @instance
+                     */
+                    CmdBattleUnitInfo.prototype.wallSkinId = 0;
+
+                    /**
                      * Creates a new CmdBattleUnitInfo instance using the specified properties.
                      * @function create
                      * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
@@ -110192,6 +110210,10 @@ $root.com = (function() {
                         if (message.towerInfos != null && message.towerInfos.length)
                             for (var i = 0; i < message.towerInfos.length; ++i)
                                 $root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo.encode(message.towerInfos[i], writer.uint32(/* id 13, wireType 2 =*/106).fork(), q + 1).ldelim();
+                        if (message.wallId != null && Object.hasOwnProperty.call(message, "wallId"))
+                            writer.uint32(/* id 14, wireType 0 =*/112).uint32(message.wallId);
+                        if (message.wallSkinId != null && Object.hasOwnProperty.call(message, "wallSkinId"))
+                            writer.uint32(/* id 15, wireType 0 =*/120).uint32(message.wallSkinId);
                         return writer;
                     };
 
@@ -110284,6 +110306,14 @@ $root.com = (function() {
                                     if (!(message.towerInfos && message.towerInfos.length))
                                         message.towerInfos = [];
                                     message.towerInfos.push($root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 14: {
+                                    message.wallId = reader.uint32();
+                                    break;
+                                }
+                            case 15: {
+                                    message.wallSkinId = reader.uint32();
                                     break;
                                 }
                             default:
@@ -112837,7 +112867,7 @@ $root.com = (function() {
                      * @interface IChapterInfo
                      * @property {number} idleTime ChapterInfo idleTime
                      * @property {Array.<number>|null} [chapters] ChapterInfo chapters
-                     * @property {number} selectChapter ChapterInfo selectChapter
+                     * @property {number|null} [selectChapter] ChapterInfo selectChapter
                      */
 
                     /**
@@ -112912,7 +112942,8 @@ $root.com = (function() {
                         if (message.chapters != null && message.chapters.length)
                             for (var i = 0; i < message.chapters.length; ++i)
                                 writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.chapters[i]);
-                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.selectChapter);
+                        if (message.selectChapter != null && Object.hasOwnProperty.call(message, "selectChapter"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.selectChapter);
                         return writer;
                     };
 
@@ -112966,8 +112997,6 @@ $root.com = (function() {
                         }
                         if (!message.hasOwnProperty("idleTime"))
                             throw $util.ProtocolError("missing required 'idleTime'", { instance: message });
-                        if (!message.hasOwnProperty("selectChapter"))
-                            throw $util.ProtocolError("missing required 'selectChapter'", { instance: message });
                         return message;
                     };
 
@@ -123705,6 +123734,1620 @@ $root.com = (function() {
                     return CmdTowerDefenceInfoListRspMsg;
                 })();
 
+                cmd.CmdPvpWall = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWall.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWall
+                     * @property {number} level CmdPvpWall level
+                     * @property {number} selectType CmdPvpWall selectType
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWall.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWall.
+                     * @implements ICmdPvpWall
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWall=} [properties] Properties to set
+                     */
+                    function CmdPvpWall(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWall level.
+                     * @member {number} level
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWall
+                     * @instance
+                     */
+                    CmdPvpWall.prototype.level = 0;
+
+                    /**
+                     * CmdPvpWall selectType.
+                     * @member {number} selectType
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWall
+                     * @instance
+                     */
+                    CmdPvpWall.prototype.selectType = 0;
+
+                    /**
+                     * Creates a new CmdPvpWall instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWall
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWall=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWall} CmdPvpWall instance
+                     */
+                    CmdPvpWall.create = function create(properties) {
+                        return new CmdPvpWall(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWall message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWall.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWall
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWall} message CmdPvpWall message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWall.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.level);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.selectType);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWall message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWall
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWall} CmdPvpWall
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWall.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWall();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.level = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.selectType = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("level"))
+                            throw $util.ProtocolError("missing required 'level'", { instance: message });
+                        if (!message.hasOwnProperty("selectType"))
+                            throw $util.ProtocolError("missing required 'selectType'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWall
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWall
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWall.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWall";
+                    };
+
+                    return CmdPvpWall;
+                })();
+
+                cmd.CmdPvpWallSkill = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallSkill.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallSkill
+                     * @property {number} id CmdPvpWallSkill id
+                     * @property {number} level CmdPvpWallSkill level
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallSkill.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallSkill.
+                     * @implements ICmdPvpWallSkill
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkill=} [properties] Properties to set
+                     */
+                    function CmdPvpWallSkill(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallSkill id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkill
+                     * @instance
+                     */
+                    CmdPvpWallSkill.prototype.id = 0;
+
+                    /**
+                     * CmdPvpWallSkill level.
+                     * @member {number} level
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkill
+                     * @instance
+                     */
+                    CmdPvpWallSkill.prototype.level = 0;
+
+                    /**
+                     * Creates a new CmdPvpWallSkill instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkill
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkill=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkill} CmdPvpWallSkill instance
+                     */
+                    CmdPvpWallSkill.create = function create(properties) {
+                        return new CmdPvpWallSkill(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallSkill message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallSkill.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkill
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallSkill} message CmdPvpWallSkill message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallSkill.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.id);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.level);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallSkill message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkill
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkill} CmdPvpWallSkill
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallSkill.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallSkill();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.level = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        if (!message.hasOwnProperty("level"))
+                            throw $util.ProtocolError("missing required 'level'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallSkill
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkill
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallSkill.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSkill";
+                    };
+
+                    return CmdPvpWallSkill;
+                })();
+
+                cmd.CmdPvpWallSkinStar = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallSkinStar.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallSkinStar
+                     * @property {number} type CmdPvpWallSkinStar type
+                     * @property {number} star CmdPvpWallSkinStar star
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallSkinStar.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallSkinStar.
+                     * @implements ICmdPvpWallSkinStar
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkinStar=} [properties] Properties to set
+                     */
+                    function CmdPvpWallSkinStar(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallSkinStar type.
+                     * @member {number} type
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinStar
+                     * @instance
+                     */
+                    CmdPvpWallSkinStar.prototype.type = 0;
+
+                    /**
+                     * CmdPvpWallSkinStar star.
+                     * @member {number} star
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinStar
+                     * @instance
+                     */
+                    CmdPvpWallSkinStar.prototype.star = 0;
+
+                    /**
+                     * Creates a new CmdPvpWallSkinStar instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinStar
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkinStar=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkinStar} CmdPvpWallSkinStar instance
+                     */
+                    CmdPvpWallSkinStar.create = function create(properties) {
+                        return new CmdPvpWallSkinStar(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallSkinStar message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallSkinStar.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinStar
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallSkinStar} message CmdPvpWallSkinStar message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallSkinStar.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.type);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.star);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallSkinStar message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinStar
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkinStar} CmdPvpWallSkinStar
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallSkinStar.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallSkinStar();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.type = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.star = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("type"))
+                            throw $util.ProtocolError("missing required 'type'", { instance: message });
+                        if (!message.hasOwnProperty("star"))
+                            throw $util.ProtocolError("missing required 'star'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallSkinStar
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinStar
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallSkinStar.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSkinStar";
+                    };
+
+                    return CmdPvpWallSkinStar;
+                })();
+
+                cmd.CmdPvpWallInfoListReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallInfoListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallInfoListReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallInfoListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallInfoListReqMsg.
+                     * @implements ICmdPvpWallInfoListReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallInfoListReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallInfoListReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdPvpWallInfoListReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallInfoListReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg} CmdPvpWallInfoListReqMsg instance
+                     */
+                    CmdPvpWallInfoListReqMsg.create = function create(properties) {
+                        return new CmdPvpWallInfoListReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallInfoListReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg} message CmdPvpWallInfoListReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallInfoListReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallInfoListReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg} CmdPvpWallInfoListReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallInfoListReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallInfoListReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallInfoListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallInfoListReqMsg";
+                    };
+
+                    return CmdPvpWallInfoListReqMsg;
+                })();
+
+                cmd.CmdPvpWallInfoListRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallInfoListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallInfoListRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpWall} wall CmdPvpWallInfoListRspMsg wall
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdPvpWallSkill>|null} [skills] CmdPvpWallInfoListRspMsg skills
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdPvpWallSkinStar>|null} [skinStars] CmdPvpWallInfoListRspMsg skinStars
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallInfoListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallInfoListRspMsg.
+                     * @implements ICmdPvpWallInfoListRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallInfoListRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallInfoListRspMsg(properties) {
+                        this.skills = [];
+                        this.skinStars = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallInfoListRspMsg wall.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpWall} wall
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallInfoListRspMsg.prototype.wall = null;
+
+                    /**
+                     * CmdPvpWallInfoListRspMsg skills.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdPvpWallSkill>} skills
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallInfoListRspMsg.prototype.skills = $util.emptyArray;
+
+                    /**
+                     * CmdPvpWallInfoListRspMsg skinStars.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdPvpWallSkinStar>} skinStars
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallInfoListRspMsg.prototype.skinStars = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdPvpWallInfoListRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallInfoListRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg} CmdPvpWallInfoListRspMsg instance
+                     */
+                    CmdPvpWallInfoListRspMsg.create = function create(properties) {
+                        return new CmdPvpWallInfoListRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallInfoListRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg} message CmdPvpWallInfoListRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallInfoListRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpWall.encode(message.wall, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        if (message.skills != null && message.skills.length)
+                            for (var i = 0; i < message.skills.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdPvpWallSkill.encode(message.skills[i], writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        if (message.skinStars != null && message.skinStars.length)
+                            for (var i = 0; i < message.skinStars.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdPvpWallSkinStar.encode(message.skinStars[i], writer.uint32(/* id 3, wireType 2 =*/26).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallInfoListRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg} CmdPvpWallInfoListRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallInfoListRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.wall = $root.com.xkhy.tafang.cmd.CmdPvpWall.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            case 2: {
+                                    if (!(message.skills && message.skills.length))
+                                        message.skills = [];
+                                    message.skills.push($root.com.xkhy.tafang.cmd.CmdPvpWallSkill.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 3: {
+                                    if (!(message.skinStars && message.skinStars.length))
+                                        message.skinStars = [];
+                                    message.skinStars.push($root.com.xkhy.tafang.cmd.CmdPvpWallSkinStar.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("wall"))
+                            throw $util.ProtocolError("missing required 'wall'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallInfoListRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallInfoListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallInfoListRspMsg";
+                    };
+
+                    return CmdPvpWallInfoListRspMsg;
+                })();
+
+                cmd.CmdPvpWallUpLevelReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallUpLevelReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallUpLevelReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallUpLevelReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallUpLevelReqMsg.
+                     * @implements ICmdPvpWallUpLevelReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpLevelReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallUpLevelReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdPvpWallUpLevelReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpLevelReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg} CmdPvpWallUpLevelReqMsg instance
+                     */
+                    CmdPvpWallUpLevelReqMsg.create = function create(properties) {
+                        return new CmdPvpWallUpLevelReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallUpLevelReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg} message CmdPvpWallUpLevelReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallUpLevelReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallUpLevelReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg} CmdPvpWallUpLevelReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallUpLevelReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallUpLevelReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallUpLevelReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallUpLevelReqMsg";
+                    };
+
+                    return CmdPvpWallUpLevelReqMsg;
+                })();
+
+                cmd.CmdPvpWallUpLevelRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallUpLevelRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallUpLevelRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpWall} wall CmdPvpWallUpLevelRspMsg wall
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallUpLevelRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallUpLevelRspMsg.
+                     * @implements ICmdPvpWallUpLevelRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpLevelRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallUpLevelRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallUpLevelRspMsg wall.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpWall} wall
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallUpLevelRspMsg.prototype.wall = null;
+
+                    /**
+                     * Creates a new CmdPvpWallUpLevelRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpLevelRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg} CmdPvpWallUpLevelRspMsg instance
+                     */
+                    CmdPvpWallUpLevelRspMsg.create = function create(properties) {
+                        return new CmdPvpWallUpLevelRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallUpLevelRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg} message CmdPvpWallUpLevelRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallUpLevelRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpWall.encode(message.wall, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallUpLevelRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg} CmdPvpWallUpLevelRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallUpLevelRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.wall = $root.com.xkhy.tafang.cmd.CmdPvpWall.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("wall"))
+                            throw $util.ProtocolError("missing required 'wall'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallUpLevelRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallUpLevelRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallUpLevelRspMsg";
+                    };
+
+                    return CmdPvpWallUpLevelRspMsg;
+                })();
+
+                cmd.CmdPvpWallUpSkillLevelReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallUpSkillLevelReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallUpSkillLevelReqMsg
+                     * @property {number} id CmdPvpWallUpSkillLevelReqMsg id
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallUpSkillLevelReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallUpSkillLevelReqMsg.
+                     * @implements ICmdPvpWallUpSkillLevelReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpSkillLevelReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallUpSkillLevelReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallUpSkillLevelReqMsg id.
+                     * @member {number} id
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg
+                     * @instance
+                     */
+                    CmdPvpWallUpSkillLevelReqMsg.prototype.id = 0;
+
+                    /**
+                     * Creates a new CmdPvpWallUpSkillLevelReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpSkillLevelReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg} CmdPvpWallUpSkillLevelReqMsg instance
+                     */
+                    CmdPvpWallUpSkillLevelReqMsg.create = function create(properties) {
+                        return new CmdPvpWallUpSkillLevelReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallUpSkillLevelReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg} message CmdPvpWallUpSkillLevelReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallUpSkillLevelReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.id);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallUpSkillLevelReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg} CmdPvpWallUpSkillLevelReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallUpSkillLevelReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.id = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("id"))
+                            throw $util.ProtocolError("missing required 'id'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallUpSkillLevelReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallUpSkillLevelReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelReqMsg";
+                    };
+
+                    return CmdPvpWallUpSkillLevelReqMsg;
+                })();
+
+                cmd.CmdPvpWallUpSkillLevelRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallUpSkillLevelRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallUpSkillLevelRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpWallSkill} skill CmdPvpWallUpSkillLevelRspMsg skill
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallUpSkillLevelRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallUpSkillLevelRspMsg.
+                     * @implements ICmdPvpWallUpSkillLevelRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpSkillLevelRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallUpSkillLevelRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallUpSkillLevelRspMsg skill.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpWallSkill} skill
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallUpSkillLevelRspMsg.prototype.skill = null;
+
+                    /**
+                     * Creates a new CmdPvpWallUpSkillLevelRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallUpSkillLevelRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg} CmdPvpWallUpSkillLevelRspMsg instance
+                     */
+                    CmdPvpWallUpSkillLevelRspMsg.create = function create(properties) {
+                        return new CmdPvpWallUpSkillLevelRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallUpSkillLevelRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg} message CmdPvpWallUpSkillLevelRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallUpSkillLevelRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpWallSkill.encode(message.skill, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallUpSkillLevelRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg} CmdPvpWallUpSkillLevelRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallUpSkillLevelRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.skill = $root.com.xkhy.tafang.cmd.CmdPvpWallSkill.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("skill"))
+                            throw $util.ProtocolError("missing required 'skill'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallUpSkillLevelRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallUpSkillLevelRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallUpSkillLevelRspMsg";
+                    };
+
+                    return CmdPvpWallUpSkillLevelRspMsg;
+                })();
+
+                cmd.CmdPvpWallSkinUpStarReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallSkinUpStarReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallSkinUpStarReqMsg
+                     * @property {number} wallType CmdPvpWallSkinUpStarReqMsg wallType
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallSkinUpStarReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallSkinUpStarReqMsg.
+                     * @implements ICmdPvpWallSkinUpStarReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkinUpStarReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallSkinUpStarReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallSkinUpStarReqMsg wallType.
+                     * @member {number} wallType
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg
+                     * @instance
+                     */
+                    CmdPvpWallSkinUpStarReqMsg.prototype.wallType = 0;
+
+                    /**
+                     * Creates a new CmdPvpWallSkinUpStarReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkinUpStarReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg} CmdPvpWallSkinUpStarReqMsg instance
+                     */
+                    CmdPvpWallSkinUpStarReqMsg.create = function create(properties) {
+                        return new CmdPvpWallSkinUpStarReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallSkinUpStarReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg} message CmdPvpWallSkinUpStarReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallSkinUpStarReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.wallType);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallSkinUpStarReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg} CmdPvpWallSkinUpStarReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallSkinUpStarReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.wallType = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("wallType"))
+                            throw $util.ProtocolError("missing required 'wallType'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallSkinUpStarReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallSkinUpStarReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarReqMsg";
+                    };
+
+                    return CmdPvpWallSkinUpStarReqMsg;
+                })();
+
+                cmd.CmdPvpWallSkinUpStarRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallSkinUpStarRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallSkinUpStarRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpWallSkinStar} skinStar CmdPvpWallSkinUpStarRspMsg skinStar
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallSkinUpStarRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallSkinUpStarRspMsg.
+                     * @implements ICmdPvpWallSkinUpStarRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkinUpStarRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallSkinUpStarRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallSkinUpStarRspMsg skinStar.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpWallSkinStar} skinStar
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallSkinUpStarRspMsg.prototype.skinStar = null;
+
+                    /**
+                     * Creates a new CmdPvpWallSkinUpStarRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSkinUpStarRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg} CmdPvpWallSkinUpStarRspMsg instance
+                     */
+                    CmdPvpWallSkinUpStarRspMsg.create = function create(properties) {
+                        return new CmdPvpWallSkinUpStarRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallSkinUpStarRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg} message CmdPvpWallSkinUpStarRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallSkinUpStarRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpWallSkinStar.encode(message.skinStar, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallSkinUpStarRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg} CmdPvpWallSkinUpStarRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallSkinUpStarRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.skinStar = $root.com.xkhy.tafang.cmd.CmdPvpWallSkinStar.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("skinStar"))
+                            throw $util.ProtocolError("missing required 'skinStar'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallSkinUpStarRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallSkinUpStarRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSkinUpStarRspMsg";
+                    };
+
+                    return CmdPvpWallSkinUpStarRspMsg;
+                })();
+
+                cmd.CmdPvpWallSelectReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallSelectReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallSelectReqMsg
+                     * @property {number} type CmdPvpWallSelectReqMsg type
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallSelectReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallSelectReqMsg.
+                     * @implements ICmdPvpWallSelectReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSelectReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallSelectReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallSelectReqMsg type.
+                     * @member {number} type
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg
+                     * @instance
+                     */
+                    CmdPvpWallSelectReqMsg.prototype.type = 0;
+
+                    /**
+                     * Creates a new CmdPvpWallSelectReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSelectReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg} CmdPvpWallSelectReqMsg instance
+                     */
+                    CmdPvpWallSelectReqMsg.create = function create(properties) {
+                        return new CmdPvpWallSelectReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallSelectReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg} message CmdPvpWallSelectReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallSelectReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.type);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallSelectReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg} CmdPvpWallSelectReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallSelectReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.type = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("type"))
+                            throw $util.ProtocolError("missing required 'type'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallSelectReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallSelectReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSelectReqMsg";
+                    };
+
+                    return CmdPvpWallSelectReqMsg;
+                })();
+
+                cmd.CmdPvpWallSelectRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpWallSelectRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpWallSelectRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpWall} wall CmdPvpWallSelectRspMsg wall
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpWallSelectRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpWallSelectRspMsg.
+                     * @implements ICmdPvpWallSelectRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSelectRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpWallSelectRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpWallSelectRspMsg wall.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpWall} wall
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg
+                     * @instance
+                     */
+                    CmdPvpWallSelectRspMsg.prototype.wall = null;
+
+                    /**
+                     * Creates a new CmdPvpWallSelectRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpWallSelectRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg} CmdPvpWallSelectRspMsg instance
+                     */
+                    CmdPvpWallSelectRspMsg.create = function create(properties) {
+                        return new CmdPvpWallSelectRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpWallSelectRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg} message CmdPvpWallSelectRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpWallSelectRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpWall.encode(message.wall, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpWallSelectRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg} CmdPvpWallSelectRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpWallSelectRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.wall = $root.com.xkhy.tafang.cmd.CmdPvpWall.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("wall"))
+                            throw $util.ProtocolError("missing required 'wall'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpWallSelectRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpWallSelectRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg";
+                    };
+
+                    return CmdPvpWallSelectRspMsg;
+                })();
+
                 /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId
@@ -123883,6 +125526,11 @@ $root.com = (function() {
                  * @property {number} CmdPvpArtifactInfoListRspMsg=214080977 CmdPvpArtifactInfoListRspMsg value
                  * @property {number} CmdPvpArtifactUpLevelRspMsg=1929634442 CmdPvpArtifactUpLevelRspMsg value
                  * @property {number} CmdPvpArtifactSelectRspMsg=1344720097 CmdPvpArtifactSelectRspMsg value
+                 * @property {number} CmdPvpWallInfoListRspMsg=1162231753 CmdPvpWallInfoListRspMsg value
+                 * @property {number} CmdPvpWallUpLevelRspMsg=990388626 CmdPvpWallUpLevelRspMsg value
+                 * @property {number} CmdPvpWallUpSkillLevelRspMsg=1691080821 CmdPvpWallUpSkillLevelRspMsg value
+                 * @property {number} CmdPvpWallSkinUpStarRspMsg=427088953 CmdPvpWallSkinUpStarRspMsg value
+                 * @property {number} CmdPvpWallSelectRspMsg=1452969177 CmdPvpWallSelectRspMsg value
                  * @property {number} CmdPvpInfoRspMsg=45368353 CmdPvpInfoRspMsg value
                  * @property {number} CmdPvpGradeRewardRspMsg=1849483705 CmdPvpGradeRewardRspMsg value
                  * @property {number} CmdStartBattleRspMsg=1785200541 CmdStartBattleRspMsg value
@@ -124222,6 +125870,11 @@ $root.com = (function() {
                     values[valuesById[214080977] = "CmdPvpArtifactInfoListRspMsg"] = 214080977;
                     values[valuesById[1929634442] = "CmdPvpArtifactUpLevelRspMsg"] = 1929634442;
                     values[valuesById[1344720097] = "CmdPvpArtifactSelectRspMsg"] = 1344720097;
+                    values[valuesById[1162231753] = "CmdPvpWallInfoListRspMsg"] = 1162231753;
+                    values[valuesById[990388626] = "CmdPvpWallUpLevelRspMsg"] = 990388626;
+                    values[valuesById[1691080821] = "CmdPvpWallUpSkillLevelRspMsg"] = 1691080821;
+                    values[valuesById[427088953] = "CmdPvpWallSkinUpStarRspMsg"] = 427088953;
+                    values[valuesById[1452969177] = "CmdPvpWallSelectRspMsg"] = 1452969177;
                     values[valuesById[45368353] = "CmdPvpInfoRspMsg"] = 45368353;
                     values[valuesById[1849483705] = "CmdPvpGradeRewardRspMsg"] = 1849483705;
                     values[valuesById[1785200541] = "CmdStartBattleRspMsg"] = 1785200541;

@@ -13,6 +13,7 @@ import {
     setCardRarityMeta,
     resolveUnitDefinition,
     ZC_EMPOWERED_FX_SCALE,
+    ZCBondEffectType,
     ZCCardType,
     type ZCDeckCard,
     type ZCCounterRule,
@@ -59,6 +60,7 @@ import {
 import { parseCardCatalogRow } from '../assets/script/app/zcds/model/ZCPvpTableParser';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { zcEmpoweredFxOverrideOf } from '../assets/script/app/zcds/model/ZCQuakeFx';
+import { ZCCombatEventType, ZCSkillTrigger } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import { assetPath } from './helpers/asset-paths';
 
 function readPvpRef(name: string): Array<Record<string, unknown>> {
@@ -485,30 +487,30 @@ test('PVP 五类地块价格与品级基础概率符合配置表', () => {
 
 test('品级概率不乘同品级卡牌数量，empty=0.7 始终保持七成抽空', () => {
     const barracks = getPlayerDeck().filter((card) => card.type === ZCCardType.Barracks);
-    const green = barracks.find((card) => card.rarity === 'green');
-    const purple = barracks.filter((card) => card.rarity === 'purple').slice(0, 2);
+    const green = barracks.find((card) => card.rarity === 1);
+    const purple = barracks.filter((card) => card.rarity === 3).slice(0, 2);
     assert.ok(green);
     assert.equal(purple.length, 2);
     const quantityDeck = [green, ...purple];
 
-    assert.equal(drawPvpTile(quantityDeck, ZCPvpTileType.AllRandom, 0, () => 0.69).rarity, 'empty');
-    assert.equal(drawPvpTile(quantityDeck, ZCPvpTileType.AllRandom, 0, () => 0.75).rarity, 'green');
+    assert.equal(drawPvpTile(quantityDeck, ZCPvpTileType.AllRandom, 0, () => 0.69).rarity, 0);
+    assert.equal(drawPvpTile(quantityDeck, ZCPvpTileType.AllRandom, 0, () => 0.75).rarity, 1);
 
     // 兵营-高级（紫 0.9 / 金 0.1）先抽品级，再在该品级阵容卡中等概率选一张。
     const advanced = drawPvpTile(getPlayerDeck(), ZCPvpTileType.BarracksAdvanced, 0, () => 0.05);
     assert.equal(advanced.card?.type, ZCCardType.Barracks);
-    assert.equal(advanced.rarity, 'purple');
+    assert.equal(advanced.rarity, 3);
 
     // 金矿地块只抽 mine 卡，且金矿卡是绿品级
     const mine = drawPvpTile(getPlayerDeck(), ZCPvpTileType.Mine, 0, () => 0.5);
     assert.equal(mine.card?.type, ZCCardType.Mine);
-    assert.equal(mine.rarity, 'green');
+    assert.equal(mine.rarity, 1);
 });
 
 test('全类型随机连续 15 次未出金时触发金色保底并重置计数', () => {
     const result = drawPvpTile(getPlayerDeck(), ZCPvpTileType.AllRandom, getAllRandomGoldPity() - 1, () => 0);
     assert.equal(result.pityTriggered, true);
-    assert.equal(result.rarity, 'gold');
+    assert.equal(result.rarity, 4);
     assert.equal(result.nextAllRandomNonGoldDraws, 0);
 });
 
@@ -753,7 +755,7 @@ test('问号地块抽到的卡弹一张小卡牌：入队、按 2.4 秒过期、
 });
 
 test('品级展示名由表注入，覆盖 model 兜底且不再需要两处同步', () => {
-    setCardRarityMeta([{ id: 'gold', name: '金卡', sort: 0 }]);
+    setCardRarityMeta([{ id: 4, name: '金卡', sort: 0 }]);
     assert.equal(rarityNameOfTier(4), '金卡', '注入后 tier 映射跟着表走');
     assert.equal(rarityNameOfTier(1), '普通', '表未提到的品级沿用兜底');
     setCardRarityMeta([]);
@@ -765,7 +767,7 @@ test('运气评语只给问号地块抽得到的绿/紫/金三档：小有收获
     assert.equal(luckTextOfTier(3), '大吉大利');
     assert.equal(luckTextOfTier(4), '欧皇降临');
     // 蓝品级刻意没有评语，依据是地块配置而不是拍脑袋：
-    assert.equal(getPvpTileConfigs()[ZCPvpTileType.AllRandom].rarityWeights.blue, 0,
+    assert.equal(getPvpTileConfigs()[ZCPvpTileType.AllRandom].rarityWeights[2], 0,
         '问号地块的蓝品级权重应当是 0 —— 抽不到蓝卡，所以不需要它的文案');
     assert.equal(luckTextOfTier(2), '', '蓝品级没有评语');
     assert.equal(luckTextOfTier(0), '', '越界品级回退空串，调用方据此换回品级名');
@@ -860,17 +862,17 @@ test('两维卡牌形成循环克制时伤害倍率为 130%，金矿不参与', 
         ...base, traits: { attack, camp },
     });
     const rules: ZCCounterRule[] = [
-        { trait: 'attack', attacker: '射手', defender: '法师', damageMultiplier: 1.3 },
-        { trait: 'attack', attacker: '法师', defender: '坦克', damageMultiplier: 1.3 },
-        { trait: 'attack', attacker: '坦克', defender: '战士', damageMultiplier: 1.3 },
-        { trait: 'camp', attacker: '花果', defender: '蘑菇', damageMultiplier: 1.3 },
+        { trait: 'attack', attacker: 1, defender: 3, damageMultiplier: 1.3 },
+        { trait: 'attack', attacker: 3, defender: 4, damageMultiplier: 1.3 },
+        { trait: 'attack', attacker: 4, defender: 2, damageMultiplier: 1.3 },
+        { trait: 'camp', attacker: 1, defender: 2, damageMultiplier: 1.3 },
     ];
-    const archer = card('射手', '花果'), tank = card('坦克', '花果'), mage = card('法师', '花果');
+    const archer = card(1, 1), tank = card(4, 1), mage = card(3, 1);
     assert.equal(cardCounterMultiplier(archer, mage, rules), 1.3, '射手克法师');
     assert.equal(cardCounterMultiplier(mage, tank, rules), 1.3, '法师克坦克');
     assert.equal(cardCounterMultiplier(tank, archer, rules), 1);
     assert.equal(cardCounterMultiplier(archer, archer, rules), 1);
-    assert.equal(cardCounterMultiplier(archer, card('战士', '蘑菇'), rules), 1.3);
+    assert.equal(cardCounterMultiplier(archer, card(2, 2), rules), 1.3);
     const mine = { ...base, traits: undefined };
     assert.equal(cardCounterMultiplier(mine, archer, rules), 1);
     assert.equal(cardCounterMultiplier(archer, mine, rules), 1);
@@ -883,13 +885,13 @@ test('阵容羁绊按两维标签计算，玩家 / 敌方各自生效', () => {
         ...base, id: String(id), traits: { attack, camp },
     });
     const rules: ZCBondRule[] = [
-        { id: 'hp', name: '花果同心', trait: 'camp', target: '花果', threshold: 3, effectType: 'unitHp', effectValue: .08 },
-        { id: 'attack', name: '蘑菇军团', trait: 'camp', target: '蘑菇', threshold: 3, effectType: 'unitAttack', effectValue: .08 },
-        { id: 'speed', name: '破阵先锋', trait: 'attack', target: 'any', threshold: 2, effectType: 'moveSpeed', effectValue: .08 },
-        { id: 'income', name: '万箭齐发', trait: 'attack', target: 'any', threshold: 3, effectType: 'income', effectValue: 1 },
+        { id: 1, name: '花果同心', trait: 'camp', target: 1, threshold: 3, effectType: ZCBondEffectType.UnitHp, effectValue: .08 },
+        { id: 2, name: '蘑菇军团', trait: 'camp', target: 2, threshold: 3, effectType: ZCBondEffectType.UnitAttack, effectValue: .08 },
+        { id: 3, name: '破阵先锋', trait: 'attack', target: 'any', threshold: 2, effectType: ZCBondEffectType.MoveSpeed, effectValue: .08 },
+        { id: 4, name: '万箭齐发', trait: 'attack', target: 'any', threshold: 3, effectType: ZCBondEffectType.Income, effectValue: 1 },
     ];
-    const player = calculateDeckBonuses([card(1, '射手', '花果'), card(2, '射手', '花果'), card(3, '坦克', '花果')], rules);
-    const enemy = calculateDeckBonuses([card(4, '法师', '蘑菇'), card(5, '法师', '蘑菇'), card(6, '法师', '蘑菇')], rules);
+    const player = calculateDeckBonuses([card(1, 1, 1), card(2, 1, 1), card(3, 4, 1)], rules);
+    const enemy = calculateDeckBonuses([card(4, 3, 2), card(5, 3, 2), card(6, 3, 2)], rules);
     assert.deepEqual(player.activeBonds, ['花果同心', '破阵先锋']);
     assert.equal(player.unitHpMultiplier, 1.08);
     assert.equal(player.moveSpeedMultiplier, 1.08);
@@ -1002,7 +1004,7 @@ test('相邻兵种按原版冷却、等待与攻击命中帧自动交战', () =>
     assert.equal(game.snapshot.units.find((unit) => unit.id === 1)!.battleState, 'attack');
     game.tick(0.4);
     assert.ok(game.snapshot.units.find((unit) => unit.id === 2)!.hp < before);
-    assert.ok(game.snapshot.combatEvents.some((event) => event.skillId === 30216 && event.type === 'melee'));
+    assert.ok(game.snapshot.combatEvents.some((event) => event.skillId === 30216 && event.type === ZCCombatEventType.Melee));
 });
 
 test('人物在格子之间进入攻击状态时保持连续坐标，不瞬移退回格子中心', () => {
@@ -1071,7 +1073,7 @@ test('PVP 技能表驱动近战刀光、远程弹道、范围技与强化计数'
     // ⚠️ 2026-10-21：`projectileKey` 是例外 —— 这 15 行植物卡行的旧技能事件 key **全部清空**
     // （新素材在 skillEffect / skillView 里没有对应事件，继承只会指向别人的弹道资源；
     // 该列无人消费，最终只写进 combatEvent 当 null）。详见「植物占领世界普攻特效接入」用例。
-    assert.deepEqual([archer.skillId, archer.mode, archer.empoweredEvery], [30701, 'projectile', 12]);
+    assert.deepEqual([archer.skillId, archer.mode, archer.empoweredEvery], [30701, ZCCombatEventType.Projectile, 12]);
     assert.ok(!archer.projectileKey, '30701 的 projectileKey 必须为空（不继承 30151 的旧事件 key）');
     const basketball = resolveUnitDefinition('68030').attackProfile;
     assert.equal(basketball.skillId, 30702, '68030 篮球天才用自己的独立行 30702（不再与 68001 共用）');
@@ -1083,9 +1085,9 @@ test('PVP 技能表驱动近战刀光、远程弹道、范围技与强化计数'
         [archer.mode, archer.projectileKey],
         '独立行的战斗形态必须与它复制自的职业行一致');
     assert.deepEqual([basketball.trigger, basketball.cooldown, basketball.empoweredSkillId],
-        ['every_seconds', 14, 30848], '篮球天才的主动链：14 秒冷却 → 绿尸寒警告');
-    assert.deepEqual([areaUnit.skillId, areaUnit.mode, areaUnit.areaRadius], [30667, 'area', 60]);
-    assert.deepEqual([necromancer.skillId, necromancer.mode, necromancer.projectileKey], [30671, 'projectile', '子弹_亡灵']);
+        [ZCSkillTrigger.everySeconds, 14, 30848], '篮球天才的主动链：14 秒冷却 → 绿尸寒警告');
+    assert.deepEqual([areaUnit.skillId, areaUnit.mode, areaUnit.areaRadius], [30667, ZCCombatEventType.Area, 60]);
+    assert.deepEqual([necromancer.skillId, necromancer.mode, necromancer.projectileKey], [30671, ZCCombatEventType.Projectile, '子弹_亡灵']);
 });
 
 test('remoteRef 与转表产物逐格一致：运行时读 remoteRef、用例读 doc 目录，两份必须互校', () => {
@@ -1218,7 +1220,7 @@ test('普攻 / 技能双链：every_seconds 触发 —— 首击不强化，满�
     assert.equal(militia.skillId, 30216);
     assert.equal(militia.empoweredEvery, 6);        // 老节拍列**原值保留**，只是不再参与判定
     assert.equal(militia.empoweredSkillId, 36216);
-    assert.equal(militia.trigger, 'every_seconds');
+    assert.equal(militia.trigger, ZCSkillTrigger.everySeconds);
     const cooldown = militia.cooldown!;             // 策划定值，不锁死数字（见上方说明）
     assert.ok(cooldown > 0, `every_seconds 必须配一个正的冷却秒数，实际 ${militia.cooldown}`);
     assert.equal(militia.effectPrefabPath, 'units/projectiles/民兵普攻_刀光/民兵普攻_刀光');
@@ -1416,7 +1418,7 @@ test('普攻 / 技能双链：真表名单 —— 火法师走次数、冰法师
     const fire = resolveUnitDefinition('68003').attackProfile;   // 火焰树妖（历史名「火法师」）
     // 2026-10-21：火焰树妖 30181 → 30711（独立行，参数整行复制 30181，只换特效预设）。
     assert.equal(fire.skillId, 30711);
-    assert.equal(fire.trigger, 'every_n_attacks');
+    assert.equal(fire.trigger, ZCSkillTrigger.everyNAttacks);
     // 2026-10-30：火焰树妖改成「累计够 6 次普攻放一次灼热地带」，
     // 与下面那条用例（1243 行）保持同一口径 —— 原值 10 是上一轮改动前的节拍。
     assert.equal(fire.empoweredEvery, 6);           // 走次数 → 每 6 次普攻
@@ -1428,7 +1430,7 @@ test('普攻 / 技能双链：真表名单 —— 火法师走次数、冰法师
     // 数值逐字复刻 30261、只把美术换成【水手菇_子弹】+【水手菇_子弹命中】。
     // 拆行的理由：30261 还被射手毒箭菇共用，直接改那一行会让毒箭菇的箭变成蘑菇子弹。
     assert.equal(ice.skillId, 30262);
-    assert.equal(ice.trigger, 'every_seconds');
+    assert.equal(ice.trigger, ZCSkillTrigger.everySeconds);
     // ⚠️ 秒数同上是**策划调参**（2026-09-21 12:33 改成 5）→ 只断言「配了正的冷却值」，不锁死数字。
     assert.ok(typeof ice.cooldown === 'number' && ice.cooldown > 0,
         `冰法师走时间，必须配正的 cooldown，实际 ${ice.cooldown}`);
@@ -1438,7 +1440,7 @@ test('普攻 / 技能双链：真表名单 —— 火法师走次数、冰法师
     // 火法师（远程 projectile，攻击间隔 1.8s）：40 秒 ≈ 22 击 → 强化按每 6 击落在第 6 / 12 / 18 击。
     //
     //  ⚠️ 这条**不能再按「第几次事件」逐击比对**（2026-10-30）：火焰树妖的强化击已经改成 30811
-    //  灼热地带（`mode: area`），它不再产生 `type: 'projectile'` 的出手事件 —— 现在
+    //  灼热地带（`mode: area`），它不再产生 `type: 2` 的出手事件 —— 现在
     //  `combatEvents` 里能看到的只有「命中确认」（`resolveProjectileHit` 推的 radius 4 / 0.18s）
     //  和「区域波次」。所以改成按语义断言：普通击必然是 30711、强化击必然是 30811，
     //  并且强化击的**时间点**落在每 6 击的节拍上（1.8s × 6 = 10.8s 一次）。
@@ -1500,14 +1502,14 @@ test('植物占领世界普攻特效接入：每张卡用自己的独立行，�
     const treant = skillRows.get(30711)!;
     assert.equal(treant.empoweredEvery, 6, '火焰树妖每 6 次普攻强化一次（累计够 6 次放 1 次灼热地带）');
     assert.equal(treant.empoweredSkillId, 30811, '火焰树妖强化击必须指向 30811 灼热地带');
-    assert.equal(String(skillRows.get(30811)!.mode), 'area', '灼热地带必须是 area 模式，才会在目标点建持续区域');
+    assert.equal(Number(skillRows.get(30811)!.mode), ZCCombatEventType.Area, '灼热地带必须是 area 模式，才会在目标点建持续区域');
 
     // 玉林好汉（68004）2026-10-30：换上自己的飞镖普攻 30716 + 精英猎手 30821。
     // 它与上面那批「只换特效」的独立行不同 —— 节拍（每 10 秒）、强化目标（30821）都是角色定制的，
     // 所以这里断言的是**这一条链本身**，而不是与源行逐字段相等。
     const dart = resolveUnitDefinition('68004').attackProfile;
     assert.equal(dart.skillId, 30716, '玉林好汉必须走自己的飞镖普攻行（原 30715 是玉米射手的）');
-    assert.equal(dart.trigger, 'every_seconds', '精英猎手是「主动-冷却 10 秒」，必须走时间触发');
+    assert.equal(dart.trigger, ZCSkillTrigger.everySeconds, '精英猎手是「主动-冷却 10 秒」，必须走时间触发');
     assert.equal(dart.cooldown, 10, '设计案 100404 的冷却就是 10 秒');
     assert.equal(dart.empoweredSkillId, 30821, '强化那一击必须换用精英猎手 30821');
     //  2026-11-26 第 57 批：普攻弹体换成「卡牌常用子弹物件」的统一格式（白色三角拖尾，
@@ -1529,14 +1531,14 @@ test('植物占领世界普攻特效接入：每张卡用自己的独立行，�
     //  它们的特效预设仍是自己的序列帧，源职业行的特效也回退成了 r340 原值。
     const mouth = skillRows.get(30712)!;
     assert.deepEqual([mouth.trigger, mouth.empoweredEvery, mouth.empoweredSkillId],
-        ['every_n_attacks', 5, 30842], '吞噬大嘴花：每 5 次普攻 → 穿刺利刃 30842');
+        [ZCSkillTrigger.everyNAttacks, 5, 30842], '吞噬大嘴花：每 5 次普攻 → 穿刺利刃 30842');
     assert.ok(String(mouth.effectPrefabPath).endsWith('吞噬大嘴花_普攻/吞噬大嘴花_普攻'));
     assert.ok(String(skillRows.get(30221)!.effectPrefabPath).endsWith('长戟兵_撕裂/长戟兵_撕裂'),
         '30221 长戟兵普攻的特效必须还是自己的');
 
     const athlete = skillRows.get(30713)!;
     assert.deepEqual([athlete.trigger, athlete.cooldown, athlete.empoweredSkillId, athlete.secondarySkillId],
-        ['every_seconds', 14, 30853, 30852], '运动霸：14 秒 → 天外飞石 30853，副轨能量光束 30852');
+        [ZCSkillTrigger.everySeconds, 14, 30853, 30852], '运动霸：14 秒 → 天外飞石 30853，副轨能量光束 30852');
     assert.ok(String(athlete.effectPrefabPath).endsWith('消灭学霸_普攻/消灭学霸_普攻'));
     assert.ok(String(skillRows.get(30241)!.effectPrefabPath).endsWith('重骑兵_践踏/重骑兵_践踏'),
         '30241 重骑兵普攻的特效必须还是自己的');
@@ -1563,7 +1565,7 @@ test('普攻 / 技能双链：trigger 只认两个枚举值，拼错当场抛错
             ...oldTables,
             pvpSkill: (oldTables.pvpSkill ?? []).map((row) => (
                 String(row.skillId) === '30216' ? { ...row, trigger: 'every_n_attack' } : row)),
-        }), /every_n_attacks \/ every_seconds/, '拼错的 trigger 必须抛错');
+        }), /只能是 1 \/ 2/, '拼错的 trigger 必须抛错');
     } finally {
         loadPvpTables(oldTables);
     }
@@ -1786,11 +1788,11 @@ test('运行时 JSON 驱动卡组、单位数值、建筑建造及产金倒计�
     assert.equal(game.buildingCooldown(mineId)?.phase, 'income');
 });
 
-test('pvpCard.json 数字 rarity 1/2/3/4 对应绿/蓝/紫/金', () => {
+test('pvpCard.json 数字 rarity 1/2/3/4 原样进入运行时', () => {
     const row = readPvpRows('pvpCard').find(row => Number(row.type) === ZCCardType.Barracks);
     assert.ok(row, '卡表至少包含一张兵营卡');
-    for (const [rarity, name] of [[1, 'green'], [2, 'blue'], [3, 'purple'], [4, 'gold']] as const) {
-        assert.equal(parseCardCatalogRow({ ...row, rarity }).rarity, name);
+    for (const rarity of [1, 2, 3, 4] as const) {
+        assert.equal(parseCardCatalogRow({ ...row, rarity }).rarity, rarity);
     }
     assert.throws(() => parseCardCatalogRow({ ...row, rarity: 5 }), /cards\[\]\.rarity/);
 });
@@ -2480,11 +2482,12 @@ test('卡类型只有一份清单：英文 key + 集合判定 + 无 legacy 别�
         assert.ok(!(CATALOG + CONFIG).includes(`ZCCardType.${cn}`), `不应有 ZCCardType.${cn} 中文引用`);
         assert.ok(!new RegExp(`^\\s*${cn}:`, 'm').test(CATALOG), `不应有中文 key 声明行：${cn}: 1,`);
     }
+    const GENERATED = readFileSync('assets/script/app/generated/refGen/ZCConfigEnums.ts', 'utf8');
     for (const en of ['Mine', 'Barracks', 'Tower', 'Wall', 'Hq']) {
-        assert.ok(CATALOG.includes(`${en}:`), `ZCCardType 应有英文成员 ${en}`);
+        assert.ok(new RegExp(`^\\s*${en}\\s*=`, 'm').test(GENERATED), `ZCCardType 应有英文成员 ${en}`);
     }
     // 判定走集合，不走区间（区间判定在加/删类型时会漏、且不报错）。
-    assert.ok(/Object\.values\(ZCCardType\)/.test(CATALOG), 'isZCCardType 应走集合判定');
+    assert.ok(/new Set\(ZC_CARD_TYPES\)/.test(CATALOG), 'isZCCardType 应走集合判定');
     assert.ok(!/value >= ZCCardType/.test(CATALOG), '不应再有区间判定');
     // 旧表的英文别名与硬编码区间正则都应消失（都是第二份清单）。
     assert.ok(!/LEGACY_CARD_TYPES/.test(CONFIG), '不应再有 LEGACY_CARD_TYPES');

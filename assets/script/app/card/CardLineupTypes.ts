@@ -4,6 +4,7 @@ import type {
 } from '../zcds/model/ZCCombatCatalog';
 import type { ICardLineupCatalog } from './CardArtConfig';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { ZC_ATTACK_TRAIT_ART_KEYS, ZC_CAMP_TRAIT_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';
 
 export { ZCCardType };
 export type {
@@ -39,9 +40,10 @@ export interface ZCCardFragmentProgress {
     readonly upgradeable: boolean;
 }
 
-/** `traits.attack` 的中文名 → 职业，映射来自表内 `cardUiArtClass.name`。 */
-export function resolveCardClass(card: ZCDeckCard, lineup: ICardLineupCatalog): ZCCardClass {
-    return lineup.classOfTrait(card.traits?.attack ?? '') ?? FALLBACK_CARD_CLASS;
+/** `traits.attack` 的数字 id → 职业；映射来自 `cardUiArtClass.class` 同源英文键。 */
+export function resolveCardClass(card: ZCDeckCard, _lineup: ICardLineupCatalog): ZCCardClass {
+    const trait = card.traits?.attack;
+    return (trait ? ZC_ATTACK_TRAIT_ART_KEYS[trait] as ZCCardClass | undefined : undefined) ?? FALLBACK_CARD_CLASS;
 }
 
 /**
@@ -146,9 +148,10 @@ const CARD_CAMP_IDS = ['huaguo', 'mogu', 'penzai', 'jiangshi'] as const;
 export type ZCCardCamp = (typeof CARD_CAMP_IDS)[number];
 export const ZC_CARD_CAMPS: readonly ZCCardCamp[] = CARD_CAMP_IDS;
 
-/** `traits.camp` 的中文名 → 阵营，映射来自表内 `cardUiArtCamp.name`。 */
-export function resolveCardCamp(card: ZCDeckCard, lineup: ICardLineupCatalog): ZCCardCamp | null {
-    return lineup.campOfTrait(card.traits?.camp ?? '');
+/** `traits.camp` 的数字 id → 阵营；映射来自 `cardUiArtCamp.camp` 同源英文键。 */
+export function resolveCardCamp(card: ZCDeckCard, _lineup: ICardLineupCatalog): ZCCardCamp | null {
+    const trait = card.traits?.camp;
+    return trait ? (ZC_CAMP_TRAIT_ART_KEYS[trait] as ZCCardCamp | undefined) ?? null : null;
 }
 
 /** 职业的中文显示名（表 `cardUiArtClass.name`）。 */

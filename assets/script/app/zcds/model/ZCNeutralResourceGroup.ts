@@ -26,8 +26,15 @@ export { ZCNeutralResourceType };
  * 12 防御塔位 —— `param` 是 `{towerId, gold?, unlockSeconds?}` 或 `{empty: true, gold?, unlockSeconds?}`
  */
 
-/** `resourceType` 的合法值集合（外部数据收窄用）。*/
-const ZC_NEUTRAL_RESOURCE_TYPE_SET: ReadonlySet<number> = new Set(Object.values(ZCNeutralResourceType) as number[]);
+/** `resourceType` 的合法值集合；数字枚举的 `Object.values` 含反向名称，按 number 过滤。*/
+const ZC_NEUTRAL_RESOURCE_TYPE_SET: ReadonlySet<number> = new Set(
+    Object.values<unknown>(ZCNeutralResourceType).filter((value): value is number => typeof value === 'number'),
+);
+
+/** 集合判定而非区间：资源类型增减时自动跟随，不在编译处同步上界。*/
+function isZCNeutralResourceType(value: unknown): value is ZCNeutralResourceType {
+    return typeof value === 'number' && ZC_NEUTRAL_RESOURCE_TYPE_SET.has(value);
+}
 
 /**
  * 格子上的表现键（不是业务类型）。
@@ -132,17 +139,16 @@ export function compileZCNeutralResourceCatalog(
         const groupName = typeof row.groupName === 'string' ? row.groupName.trim() : '';
         if (!groupName) throw new Error(`${where}.groupName 不能为空`);
         const resourceType = row.resourceType;
-        if (typeof resourceType !== 'number' || !ZC_NEUTRAL_RESOURCE_TYPE_SET.has(resourceType)) {
+        if (!isZCNeutralResourceType(resourceType)) {
             throw new Error(`${where}.resourceType 不支持：${String(resourceType)}`);
         }
         const weight = row.weight;
         if (typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0) {
             throw new Error(`${where}.weight 必须是非负数`);
         }
-        const typedResourceType = resourceType as ZCNeutralResourceType;
-        const parsed = parseZCNeutralResourceSpec(typedResourceType, row.param, where, cards, gateRows, towerIds);
+        const parsed = parseZCNeutralResourceSpec(resourceType, row.param, where, cards, gateRows, towerIds);
         const icon = typeof row.icon === 'string' && ZC_NEUTRAL_ICON_KEYS.has(row.icon) ? row.icon : null;
-        const territoryIcon = typedResourceType === ZCNeutralResourceType.Monster
+        const territoryIcon = resourceType === ZCNeutralResourceType.Monster
             && row.icon !== 0 && row.icon !== '0' && row.icon !== undefined && row.icon !== null
             ? parseMonsterTerritoryIcon(row.icon, where)
             : undefined;
@@ -150,7 +156,7 @@ export function compileZCNeutralResourceCatalog(
             id: id as number,
             groupId: groupId as number,
             groupName,
-            resourceType: typedResourceType,
+            resourceType,
             weight,
             gold: parsed.gold,
             artifactCharge: parsed.artifactCharge,
@@ -162,7 +168,7 @@ export function compileZCNeutralResourceCatalog(
             ...(parsed.towerCost !== undefined ? { towerCost: parsed.towerCost } : {}),
             ...(parsed.unlockSeconds !== undefined ? { unlockSeconds: parsed.unlockSeconds } : {}),
             ...(territoryIcon !== undefined ? { territoryIcon } : {}),
-            visual: neutralVisualOf(typedResourceType, icon),
+            visual: neutralVisualOf(resourceType, icon),
         };
         items.set(item.id, item);
         const draft = groupDrafts.get(item.groupId);

@@ -3,6 +3,7 @@
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { missileLog, missileLogChanging, missileLogOnce } from '../../ZCMissileSkillDiagnostics';
 import { skillCastLogChanging, skillCastLogOnce, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
+import { ZCControlKind, ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
 import { ZC_BLINK_CAST_EFFECT_PREFAB_PATH, ZC_BLINK_CAST_EFFECT_SECONDS } from '../ZCBlinkCastFx';
 import { burstGuardStatusId } from '../ZCBurstFx';
 import { ZCCombatEventType } from '../ZCCombatCatalog';
@@ -34,7 +35,7 @@ import { selfCastStatusId } from '../ZCSelfCastFx';
 import { ZC_BARRAGE_DEFAULT_INTERVAL } from '../ZCWindBarrageFx';
 import { zcGroundZoneReaches } from './ZCGroundZoneSystem';
 import { ZCSkillResolutionSystem } from './ZCSkillResolutionSystem';
-import { ZCTargetingSystem } from './ZCTargetingSystem';
+import { ZCTargetingSystem, type ZCAuraShape } from './ZCTargetingSystem';
 import type { IZCChargeDashOptions, IZCStrikeOptions } from './ZCAttackResolutionSystem';
 
 export type ZCSkillCastKey =
@@ -194,6 +195,18 @@ function buildBehaviorLaneBits(lanes: readonly ZCSkillLaneSpec[]): ReadonlyMap<s
     return bits;
 }
 
+const SKILL_GATE_FROM = { x: 0, y: 0 };
+const SKILL_GATE_TARGET = { x: 0, y: 0 };
+const SKILL_GATE_SHAPE: ZCAuraShape = {
+    x: 0, y: 0, radius: 0, rectHalfLength: 0, rectHalfHeight: 0, angleDegrees: undefined,
+};
+
+function writeSkillGateOrigin(unit: ZCUnitState, context: IZCSkillTriggerContext): void {
+    const position = context.unitPosition?.(unit);
+    SKILL_GATE_FROM.x = position ? position.x : unit.freeX;
+    SKILL_GATE_FROM.y = position ? position.y : unit.freeY;
+}
+
 export class ZCSkillTriggerSystem {
     static tick(state: ZCSnapshot, dt: number, context: IZCSkillTriggerContext): void {
         if (!state.units.length) return;
@@ -202,9 +215,12 @@ export class ZCSkillTriggerSystem {
         let gateUnit: ZCUnitState = null!;
         let gateSpec: ZCSkillLaneSpec;
         let gateParams: Readonly<Record<string, number>> | undefined;
+        let gateAuraScale = 1;
+        let gateAuraTriggerRange = 0;
+        let gateSecondaryRadius = 0;
         let checkedRelease = false;
         let releaseValue = true;
-        // 整帧共享两个闸门访问器，消除逐单位每拍新建闭包的 GC 压力
+        // 整帧共享闸门访问器与命中谓词，消除逐单位每拍新建闭包及临时几何对象的 GC 压力
         const getRelease = (): boolean => {
             if (!checkedRelease) {
                 checkedRelease = true;
@@ -212,29 +228,46 @@ export class ZCSkillTriggerSystem {
             }
             return releaseValue;
         };
+        const canHitSelfAura = (x: number, y: number): boolean => {
+            if (gateAuraTriggerRange > 0 && Math.hypot(x - SKILL_GATE_FROM.x, y - SKILL_GATE_FROM.y) > gateAuraTriggerRange) {
+                return false;
+            }
+            SKILL_GATE_TARGET.x = x;
+            SKILL_GATE_TARGET.y = y;
+            return zcGroundZoneReaches(
+                ZCTargetingSystem.auraShape(
+                    SKILL_GATE_FROM,
+                    gateUnit.facingRadians,
+                    gateParams!,
+                    gateAuraScale,
+                    SKILL_GATE_TARGET,
+                    SKILL_GATE_SHAPE,
+                ),
+                x,
+                y,
+            );
+        };
+        const canHitSecondary = (x: number, y: number): boolean =>
+            Math.hypot(x - SKILL_GATE_FROM.x, y - SKILL_GATE_FROM.y) <= gateSecondaryRadius;
         const getSkillGate: ZCSkillRelease = () => {
             if (context.selectSkillTarget) {
                 const scale = Math.max(1e-6, context.distanceScale ?? 1);
                 const mode = this.laneGateMode(gateParams, gateSpec);
                 const radius = this.laneGateRadius(gateParams, gateSpec) * scale;
                 if (gateSpec.lane === SKILL_LANE.SelfAura && gateParams) {
-                    const params = gateParams;
-                    const from = context.unitPosition ? { ...context.unitPosition(gateUnit) }
-                        : { x: gateUnit.freeX, y: gateUnit.freeY };
-                    const triggerRange = Math.max(0, params.auraTriggerRange ?? 0) * scale;
-                    const search = ZCTargetingSystem.auraSearchRadius(params, scale) || radius;
-                    return context.selectSkillTarget(gateUnit, search, mode, (x, y) =>
-                        (triggerRange === 0 || Math.hypot(x - from.x, y - from.y) <= triggerRange)
-                        && zcGroundZoneReaches(ZCTargetingSystem.auraShape(from, gateUnit.facingRadians, params, scale, { x, y }), x, y)) ?? false;
+                    writeSkillGateOrigin(gateUnit, context);
+                    gateAuraScale = scale;
+                    gateAuraTriggerRange = Math.max(0, gateParams.auraTriggerRange ?? 0) * scale;
+                    const search = ZCTargetingSystem.auraSearchRadius(gateParams, scale) || radius;
+                    return context.selectSkillTarget(gateUnit, search, mode, canHitSelfAura) ?? false;
                 }
                 if (gateSpec.lane === SKILL_LANE.Secondary && context.attackReachOf && context.unitPosition) {
-                    const hitRadius = Math.max(1, context.attackReachOf(gateUnit)
+                    writeSkillGateOrigin(gateUnit, context);
+                    gateSecondaryRadius = Math.max(1, context.attackReachOf(gateUnit)
                         * Math.max(0.1, gateParams?.secondaryRadiusScale ?? 1.4));
-                    const from = { ...context.unitPosition(gateUnit) };
                     const configured = gateParams?.secondaryRadius ?? gateParams?.fanRadius;
-                    const search = configured === undefined ? hitRadius : Math.min(radius, hitRadius);
-                    return context.selectSkillTarget(gateUnit, search, mode,
-                        (x, y) => Math.hypot(x - from.x, y - from.y) <= hitRadius) ?? false;
+                    const search = configured === undefined ? gateSecondaryRadius : Math.min(radius, gateSecondaryRadius);
+                    return context.selectSkillTarget(gateUnit, search, mode, canHitSecondary) ?? false;
                 }
                 return context.selectSkillTarget(gateUnit, radius, mode) ?? false;
             }
@@ -352,7 +385,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: TEAM_AURA_SECONDS,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
                 behavior: { kind: 'none' },
             });
@@ -416,7 +449,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: TEAM_BUFF_REFRESH_SECONDS,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
                 behavior: { kind: 'none' },
             });
@@ -541,7 +574,7 @@ export class ZCSkillTriggerSystem {
                 id: statusId,
                 name: statusId,
                 durationSeconds: seconds,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { damageTakenPct: -reducePct },
                 behavior: { kind: 'none' },
             });
@@ -601,7 +634,7 @@ export class ZCSkillTriggerSystem {
                     name: statusId,
                     durationSeconds: seconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: mods,
                     behavior: { kind: 'none' },
                 });
@@ -770,7 +803,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: seconds,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
                 behavior: { kind: 'none' },
             });
@@ -822,7 +855,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: seconds,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
                 behavior: { kind: 'none' },
             });
@@ -1048,7 +1081,7 @@ export class ZCSkillTriggerSystem {
                     name: vulnStatusId,
                     durationSeconds: seconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { damageTakenPct: vulnPct },
                     behavior: { kind: 'none' },
                 });
@@ -1450,7 +1483,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: seconds,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { moveSpeedPct: -slowPct },
                 behavior: { kind: 'none' },
             });
@@ -1569,7 +1602,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: seconds,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { damageTakenPct: -reducePct },
                 behavior: { kind: 'none' },
             });
@@ -1631,7 +1664,7 @@ export class ZCSkillTriggerSystem {
                 name: statusId,
                 durationSeconds: seconds,
                 maxStacks: 1,
-                refreshPolicy: 'refresh',
+                refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { moveSpeedPct: -slowPct },
                 behavior: { kind: 'none' },
             });
@@ -2064,8 +2097,8 @@ export class ZCSkillTriggerSystem {
                     name: stunStatusId,
                     durationSeconds: stunSeconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
-                    control: 'stun',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
+                    control: ZCControlKind.Stun,
                     behavior: { kind: 'none' },
                 });
             }
@@ -2084,7 +2117,7 @@ export class ZCSkillTriggerSystem {
                     name: hasteStatusId,
                     durationSeconds: hasteSeconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { attackIntervalPct: hastePct },
                     behavior: { kind: 'none' },
                 });
@@ -2205,7 +2238,7 @@ export class ZCSkillTriggerSystem {
                     name: statusId,
                     durationSeconds: vulnSeconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { damageTakenPct: vulnPct },
                     behavior: { kind: 'none' },
                 });
@@ -2222,7 +2255,7 @@ export class ZCSkillTriggerSystem {
                     name: guardStatusId,
                     durationSeconds: guardSeconds,
                     maxStacks: 1,
-                    refreshPolicy: 'refresh',
+                    refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { damageTakenPct: -guardPct },
                     behavior: { kind: 'none' },
                 });
@@ -2336,8 +2369,8 @@ export class ZCSkillTriggerSystem {
             name: statusId,
             durationSeconds: seconds,
             maxStacks: 1,
-            refreshPolicy: 'refresh',
-            control: 'stun',
+            refreshPolicy: ZCStatusRefreshPolicy.Refresh,
+            control: ZCControlKind.Stun,
             behavior: { kind: 'none' },
         });
     }

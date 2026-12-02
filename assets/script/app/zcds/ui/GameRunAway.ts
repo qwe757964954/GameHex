@@ -145,7 +145,8 @@ export class GameRunAway extends PopupBase {
 
         const scope = this.resourceScope;
         const loadIcon = createIconLoader(this.assets, scope);
-        const rarities = Object.entries(RUNAWAY_QUALITY_FRAME_NAMES) as [ZCCardRarity, string][];
+        const rarities = Object.entries(RUNAWAY_QUALITY_FRAME_NAMES)
+            .map(([rarity, name]) => [Number(rarity) as ZCCardRarity, name] as const);
         const qualityFrames = await Promise.all(rarities.map(([, name]) => loadIcon(name, RUNAWAY_QUALITY_FRAME_ROOT)));
         if (!this.isValid || scope.disposed) return;
         rarities.forEach(([rarity], index) => {

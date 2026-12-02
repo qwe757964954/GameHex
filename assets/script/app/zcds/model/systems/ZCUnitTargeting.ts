@@ -227,18 +227,6 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         }
         const hex = unit.targetBuildingHexId === null ? null : this.context.hex(unit.targetBuildingHexId);
         if (hex && isZCAwakeMonster(hex)) {
-            const isFocused = !!hex.neutralFeature?.focusOwners?.includes(unit.owner);
-            if (!isFocused) {
-                unit.targetBuildingHexId = null;
-                const newTarget = ZCTargetingSystem.acquire(unit, this.targetingContext, false, this.selectionScratch);
-                if (newTarget) {
-                    if (newTarget.kind === 'unit') unit.targetUnitId = newTarget.id;
-                    else if (newTarget.kind === 'wall') unit.targetWallHexId = newTarget.id;
-                    else if (newTarget.kind === 'building') unit.targetBuildingHexId = newTarget.id;
-                }
-                if (zcTargetSwitchWatched()) this.prioritySwitches.add(unit);
-                return true;
-            }
             if (hex.neutralFeature?.focusOwners?.includes(unit.owner)) {
                 const opponent = ZCTargetingSystem.acquire(unit, this.targetingContext, true, this.selectionScratch);
                 if (opponent) {

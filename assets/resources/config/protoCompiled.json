@@ -10372,6 +10372,14 @@
                           "rule": "repeated",
                           "type": "CmdDefenceTowerInfo",
                           "id": 13
+                        },
+                        "wallId": {
+                          "type": "uint32",
+                          "id": 14
+                        },
+                        "wallSkinId": {
+                          "type": "uint32",
+                          "id": 15
                         }
                       }
                     },
@@ -10696,7 +10704,6 @@
                           "id": 2
                         },
                         "selectChapter": {
-                          "rule": "required",
                           "type": "uint32",
                           "id": 3
                         }
@@ -11694,6 +11701,136 @@
                         }
                       }
                     },
+                    "CmdPvpWall": {
+                      "fields": {
+                        "level": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "selectType": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdPvpWallSkill": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "level": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdPvpWallSkinStar": {
+                      "fields": {
+                        "type": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "star": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdPvpWallInfoListReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdPvpWallInfoListRspMsg": {
+                      "fields": {
+                        "wall": {
+                          "rule": "required",
+                          "type": "CmdPvpWall",
+                          "id": 1
+                        },
+                        "skills": {
+                          "rule": "repeated",
+                          "type": "CmdPvpWallSkill",
+                          "id": 2
+                        },
+                        "skinStars": {
+                          "rule": "repeated",
+                          "type": "CmdPvpWallSkinStar",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdPvpWallUpLevelReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdPvpWallUpLevelRspMsg": {
+                      "fields": {
+                        "wall": {
+                          "rule": "required",
+                          "type": "CmdPvpWall",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpWallUpSkillLevelReqMsg": {
+                      "fields": {
+                        "id": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpWallUpSkillLevelRspMsg": {
+                      "fields": {
+                        "skill": {
+                          "rule": "required",
+                          "type": "CmdPvpWallSkill",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpWallSkinUpStarReqMsg": {
+                      "fields": {
+                        "wallType": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpWallSkinUpStarRspMsg": {
+                      "fields": {
+                        "skinStar": {
+                          "rule": "required",
+                          "type": "CmdPvpWallSkinStar",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpWallSelectReqMsg": {
+                      "fields": {
+                        "type": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpWallSelectRspMsg": {
+                      "fields": {
+                        "wall": {
+                          "rule": "required",
+                          "type": "CmdPvpWall",
+                          "id": 1
+                        }
+                      }
+                    },
                     "MessageId": {
                       "values": {
                         "CmdTakeDayChallengeActRewardRspMsg": 1731012380,
@@ -11870,6 +12007,11 @@
                         "CmdPvpArtifactInfoListRspMsg": 214080977,
                         "CmdPvpArtifactUpLevelRspMsg": 1929634442,
                         "CmdPvpArtifactSelectRspMsg": 1344720097,
+                        "CmdPvpWallInfoListRspMsg": 1162231753,
+                        "CmdPvpWallUpLevelRspMsg": 990388626,
+                        "CmdPvpWallUpSkillLevelRspMsg": 1691080821,
+                        "CmdPvpWallSkinUpStarRspMsg": 427088953,
+                        "CmdPvpWallSelectRspMsg": 1452969177,
                         "CmdPvpInfoRspMsg": 45368353,
                         "CmdPvpGradeRewardRspMsg": 1849483705,
                         "CmdStartBattleRspMsg": 1785200541,

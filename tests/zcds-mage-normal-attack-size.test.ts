@@ -176,7 +176,7 @@ const near = (actual: number, expected: number, eps = 1e-6): boolean => Math.abs
 
 test('① 名单：pvpCard 里恰好 8 个法师，全部走投射物（阿尔萨斯 2026-11-15 起改回战士）', () => {
     const cards = readRows('pvpCard');
-    const mages = cards.filter((card) => card.traits && card.traits.attack === '法师');
+    const mages = cards.filter((card) => card.traits && card.traits.attack === 3);
     assert.deepEqual(
         mages.map((card) => card.id).sort((a: number, b: number) => a - b),
         MAGES.map((mage) => mage.unitId).sort((a, b) => a - b),
@@ -190,15 +190,15 @@ test('① 名单：pvpCard 里恰好 8 个法师，全部走投射物（阿尔�
         assert.equal(card.unitSkillId, mage.skillId, `${mage.name} 的普攻技能 id 变了`);
         const row = skills.find((item) => item.skillId === mage.skillId)!;
         assert.equal(row.effectPrefabPath, mage.prefab, `${mage.name} 的普攻特效路径变了`);
-        assert.equal(row.mode, 'projectile', `${mage.name} 不再是投射物，这条用例的前提就没了`);
+        assert.equal(row.mode, 2, `${mage.name} 不再是投射物，这条用例的前提就没了`);
     }
 
     //  阿尔萨斯现在挂在战士档：普攻仍是近战践踏环，不能顺手并进 MAGES。
     const meleeCard = cards.find((item) => item.id === MELEE_MAGE.unitId)!;
-    assert.equal(meleeCard.traits.attack, '战士', '阿尔萨斯要是变回法师了，就得把他并进 MAGES');
+    assert.equal(meleeCard.traits.attack, 2, '阿尔萨斯要是变回法师了，就得把他并进 MAGES');
     assert.equal(meleeCard.unitAttackRange, 45, '战士射程档是 45');
     const melee = skills.find((item) => item.skillId === MELEE_MAGE.skillId)!;
-    assert.equal(melee.mode, 'melee', '阿尔萨斯要是改成投射物了，就得把他并进 MAGES');
+    assert.equal(melee.mode, 1, '阿尔萨斯要是改成投射物了，就得把他并进 MAGES');
 });
 
 test('② 缩放：8 个 prefab 的尺寸节点 = 改前 × 70%（绝对值 + 比例双断言）', () => {

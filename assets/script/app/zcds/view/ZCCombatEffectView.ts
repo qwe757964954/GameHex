@@ -1,6 +1,7 @@
 import { _decorator, Animation, Color, Component, Graphics, instantiate, Node, Prefab, sp, Sprite, UIOpacity, UIRenderer, UITransform, Vec3 } from 'cc';
 import { ZCCombatEvent, ZCProjectileState } from '../model/ZCGameModel';
 import { mapToViewX, mapToViewY } from './ZCGameViewUtil';
+import { ZCCombatEventType } from '../model/ZCCombatCatalog';
 import { zcCombatEffectAnchorOf, zcCombatEffectAnchorPoint, zcCombatEffectLiftY, zcCombatEffectOverlayChild } from './ZCCombatEffectPlacement';
 import { zcCombatEffectFlightOf, zcCombatEffectFacingDegrees, zcCombatEffectHeadingDegrees } from '../model/ZCCombatEffectFlight';
 import { zcBeamAimLimitPx, zcBeamCoreWidthOf, zcBeamFrame, zcBeamOvershootOf, zcBeamSpecOf, zcBeamStretchOf, zcBeamWidthScaleOf } from './ZCBeamEffect';
@@ -424,13 +425,13 @@ export class ZCCombatEffectView extends Component {
             this.spriteNode.setScale(Vec3.ONE);
             this.spriteNode.setRotationFromEuler(0, 0, 0);
         }
-        const hasMissileTrail = event.type === 'projectile' && zcMissileTrailOf(event.effectPrefabPath) !== null;
-        if (firstRender || event.type !== 'projectile' || (this.allowGeneric && !hasMissileTrail)) this.graphics.clear();
+        const hasMissileTrail = event.type === ZCCombatEventType.Projectile && zcMissileTrailOf(event.effectPrefabPath) !== null;
+        if (firstRender || event.type !== ZCCombatEventType.Projectile || (this.allowGeneric && !hasMissileTrail)) this.graphics.clear();
         if (!this.visualPrefab && this.allowGeneric && !hasMissileTrail) {
             this.genericTint.a = Math.round(255 * (1 - progress * GENERIC_FADE_RATIO));
             this.graphics.strokeColor = this.genericTint;
             this.graphics.lineWidth = GENERIC_LINE_WIDTH;
-            if (event.type === 'projectile') {
+            if (event.type === ZCCombatEventType.Projectile) {
                 this.graphics.moveTo(GENERIC_TRAIL_START_X, 0);
                 this.graphics.lineTo(GENERIC_TRAIL_END_X, 0);
             } else {
@@ -481,7 +482,7 @@ export class ZCCombatEffectView extends Component {
         //  弹体体积倍率（2026-11-17 磁电菇「巨囊弹体」101602）：模型把 `bulletSizeScale`
         //  同时乘进了判定半径与这里的 `sizeScale`，所以「看着变大」与「真的更容易擦到」同步。
         //  只在弹道事件上读它（近战/区域没有 `projectile`），缺省 1 ⇒ 既有特效逐字不变。
-        const sizeScale = (event.type === 'projectile' ? projectile?.sizeScale : undefined) ?? 1;
+        const sizeScale = (event.type === ZCCombatEventType.Projectile ? projectile?.sizeScale : undefined) ?? 1;
         //  事件自带的整体倍率（2026-11-17 第 13 批：菌毯爆发 / 菌核爆裂的一次性范围爆炸）。
         //  area 事件从不按 `event.radius` 缩放，而这一个 `普攻爆炸` prefab 被四处共用 ⇒
         //  只能由模型算好「判定直径 ÷ prefab 屏上宽度」带过来。缺省 1 ⇒ 既有特效逐字不变。
@@ -507,7 +508,7 @@ export class ZCCombatEffectView extends Component {
             else this.resetOpacity();
         }
 
-        if (event.type === 'projectile') {
+        if (event.type === ZCCombatEventType.Projectile) {
             //  ── 定格光束（`beamHold`）：命中后那 0.18s 的余韵 ──
             //  这条事件是模型在弹道被摘掉时补的，`to` 就是命中点、`durationSeconds` 就是淡出秒数。
             //  所以这里不插值（长度已经定格在命中点），只把整体透明度压到 0；
@@ -673,7 +674,7 @@ export class ZCCombatEffectView extends Component {
             //  留白推到锚点外面，线条起点才真的落在眼睛上（见 §66.4，别再叠一份补偿）。
             this.applyBeamStretch(Math.min(aimLength, limit), event.skillId);
         }
-        if (event.type === 'melee') {
+        if (event.type === ZCCombatEventType.Melee) {
             // ── 登记了飞行段的近战特效：像子弹一样从出手点飞向目标 ──
             //  需求 2026-11-02「猎头者的攻击特效需要匹配射程，特效改成像子弹一样飞向目标」。
             //  没有这一段时，月牙气刃会「凭空出现在锚点上播一次」，隔着半个屏幕打也看不出过程。

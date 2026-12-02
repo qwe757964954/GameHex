@@ -772,7 +772,7 @@ export class ZCAttackResolutionSystem {
             unit.burstDamageRate = parameters.damageRate ?? activeProfile.damageRate ?? 1;
             attack.projectileCount = 1;
         }
-        if (activeProfile.mode === 'projectile') {
+        if (activeProfile.mode === ZCCombatEventType.Projectile) {
             this.createAttackProjectiles(state, unit, attack, context);
         } else if ((activeProfile.durationSeconds ?? 0) > 0 && attack.effectiveAreaRadius > 0) {
             this.createAttackGroundZones(state, unit, attack, context);
@@ -908,7 +908,7 @@ export class ZCAttackResolutionSystem {
             ? Math.round(legacy.damage * criticalMultiplier * counterMultiplier)
             : Math.round(this.unitDamage(context, unit, targetOwner, target.cardId,
                 skillDamageRate * lanceDamageRate, targetUnitId) * criticalMultiplier);
-        if (ZCDC_LOG_DAMAGE_FLOAT && activeProfile.mode !== 'projectile' && !lance) {
+        if (ZCDC_LOG_DAMAGE_FLOAT && activeProfile.mode !== ZCCombatEventType.Projectile && !lance) {
             console.info('[伤害飘字][技能出手]', {
                 ...this.attackLogFields(unit, definition, context),
                 targetKind: target.kind, targetId: target.id,
@@ -1176,7 +1176,7 @@ export class ZCAttackResolutionSystem {
                 ? (index - baseProjectileCount + 1) * ZC_BULLET_SPLIT_DELAY_SECONDS
                 : 0;
             state.projectiles.push({
-                ...projectileEvent, type: 'projectile', targetKind: target.kind, targetId: target.id,
+                ...projectileEvent, type: ZCCombatEventType.Projectile, targetKind: target.kind, targetId: target.id,
                 sourceCardId: unit.cardId,
                 toX: bulletToX,
                 toY: bulletToY,
@@ -1497,7 +1497,7 @@ export class ZCAttackResolutionSystem {
                     if (comboDamage > 0) {
                         context.damageUnit(targetUnit, comboDamage, {
                             owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id,
-                            floatTextKind: ZCCombatFloatTextKind.Damage, ranged: activeProfile.mode === 'area',
+                            floatTextKind: ZCCombatFloatTextKind.Damage, ranged: activeProfile.mode === ZCCombatEventType.Area,
                         });
                     }
                 }
@@ -1509,7 +1509,7 @@ export class ZCAttackResolutionSystem {
             const targetBuilding = this.hex(state, target.id);
             if (targetBuilding) context.damageBuilding(unit, targetBuilding, damage);
         }
-        if ((activeProfile.mode === 'area' || legacyAreaRadius > 0) && areaRadius > 0) {
+        if ((activeProfile.mode === ZCCombatEventType.Area || legacyAreaRadius > 0) && areaRadius > 0) {
             const targetHexId = context.geometry.hexIdAt(target.x, target.y);
             const radiusHex = targetHexId === null ? 0 : Math.ceil(areaRadius / HEX_GRID_LOGICAL_ROW_STEP) + 1;
             const splashCandidates = targetHexId === null ? [] : context.unitsInRadius(targetHexId, radiusHex);
@@ -1568,7 +1568,7 @@ export class ZCAttackResolutionSystem {
         }
         state.projectiles.push({
             id: state.nextCombatEventId++,
-            type: 'projectile',
+            type: ZCCombatEventType.Projectile,
             owner: unit.owner,
             sourceUnitId: unit.id,
             targetUnitId: target.kind === 'unit' ? target.id : null,
@@ -1653,6 +1653,10 @@ export class ZCAttackResolutionSystem {
                     owner: projectile.owner, kind: projectile.sourceUnitId === 0 ? ZCDamageSourceKind.Building : ZCDamageSourceKind.Unit,
                     unitId: projectile.sourceUnitId,
                     projectileId: projectile.id, floatTextKind, ranged: true,
+                    //  受击特效的职业。单位射出的弹道不带这个字段（留空 ⇒ 由
+                    //  `ZCGameModel.traitOfAttacker` 按攻击方卡牌反查，与改造前逐字一致）；
+                    //  守卫塔 69004 是建筑、查不到卡牌，只能由弹道自带一个「法师」。
+                    ...(projectile.attackerTrait ? { attackerTrait: projectile.attackerTrait } : {}),
                 });
                 if (shooter) this.applyLifesteal(shooter, hitText, context);
                 if (extraHits > 0) {
@@ -1774,6 +1778,8 @@ export class ZCAttackResolutionSystem {
                     projectileId: projectile.id,
                     floatTextKind: damageFloatTextKind(projectile.criticalHit === true, splashMultiplier),
                     ranged: true,
+                    //  同直击：69003 的落点圈里也该有受击特效，职业来源同一份。
+                    ...(projectile.attackerTrait ? { attackerTrait: projectile.attackerTrait } : {}),
                 });
                 if (shooter) this.applyLifesteal(shooter, splashText, context, this.lifestealSpreadRateOf(shooter, context));
                 context.tryExecuteUnit(splash, projectile.executeChance, projectile.owner, projectile.sourceUnitId, splashText);
@@ -1883,7 +1889,7 @@ export class ZCAttackResolutionSystem {
             }
         }
         state.combatEvents.push({
-            id: state.nextCombatEventId++, type: 'area', owner: projectile.owner,
+            id: state.nextCombatEventId++, type: ZCCombatEventType.Area, owner: projectile.owner,
             sourceUnitId: projectile.sourceUnitId, skillId: projectile.skillId, skillName: projectile.skillName,
             empowered: projectile.empowered,
             targetUnitId: target.kind === 'unit' ? target.id : null,

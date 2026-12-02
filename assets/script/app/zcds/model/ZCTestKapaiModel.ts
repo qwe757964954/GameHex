@@ -1,5 +1,5 @@
 import type { ZCAttackProfile, ZCDeckBonuses, ZCDeckCard, ZCUnitDefinition } from './ZCCombatCatalog';
-import { rarityDisplayName, rarityRank, ZC_CARD_TYPE_NAMES, ZCCardType, ZCSkillTrigger } from './ZCCombatCatalog';
+import { rarityDisplayName, rarityRank, ZC_CARD_TYPE_NAMES, ZCCardType, ZCCombatEventType, ZCSkillTrigger } from './ZCCombatCatalog';
 import type { ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import type { IZCRuntimeCatalogs } from './ZCRuntimeConfigStore';
 import { ZCCombatSystem } from './systems/ZCCombatSystem';
@@ -423,18 +423,18 @@ function neutralBonuses(): ZCDeckBonuses {
     };
 }
 
-function modeText(mode: string): string {
-    if (mode === 'melee') return '近战';
-    if (mode === 'projectile') return '弹道';
-    if (mode === 'area') return '范围';
-    return mode;
+function modeText(mode: ZCCombatEventType): string {
+    if (mode === ZCCombatEventType.Melee) return '近战';
+    if (mode === ZCCombatEventType.Projectile) return '弹道';
+    if (mode === ZCCombatEventType.Area) return '范围';
+    return String(mode);
 }
 
 function triggerTextOf(profile: ZCAttackProfile): string {
-    if (profile.trigger === 'every_n_attacks') {
+    if (profile.trigger === ZCSkillTrigger.everyNAttacks) {
         return profile.empoweredEvery ? `每 ${profile.empoweredEvery} 次普攻` : '每 N 次普攻（未配置次数）';
     }
-    if (profile.trigger === 'every_seconds') {
+    if (profile.trigger === ZCSkillTrigger.everySeconds) {
         return profile.cooldown ? `每 ${profile.cooldown} 秒` : '每 X 秒（未配置间隔）';
     }
     return profile.empoweredEvery ? `每 ${profile.empoweredEvery} 次普攻` : '——';
@@ -540,7 +540,7 @@ function skillOf(
         kind,
         skillId: profile.skillId,
         name: profile.name,
-        mode: profile.mode,
+        mode: modeText(profile.mode),
         cooldownSeconds,
         attacksRequired,
         damageRate: factors.skillRate,

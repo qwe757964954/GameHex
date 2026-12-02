@@ -7,7 +7,7 @@ test('通用弹道显式启用；池化后拿到专属 Prefab 清空通用图形
     const view = new (load('./ZCCombatEffectView').ZCCombatEffectView)();
     view.sprite = { enabled: true, spriteFrame: {} };
     view.spriteNode = new FakeNode(); view.graphics = new cc.Graphics();
-    const event = { id: 1, type: 'projectile', startedAt: 0, durationSeconds: 1, fromX: 0, fromY: 0, toX: 100, toY: 0 };
+    const event = { id: 1, type: 2, startedAt: 0, durationSeconds: 1, fromX: 0, fromY: 0, toX: 100, toY: 0 };
     view.initialize(null); view.render(event, .5);
     assert.equal(view.graphics.commands.length, 0, '旧模式缺配置仍不猜表现');
     view.initialize(null, true); view.render(event, .5);
@@ -25,11 +25,11 @@ test('通用命中只播 0.15s；补载后新命中采用职业特效，旧通�
     const effects = new (load('./ZCEffectPool').ZCEffectPool)({ pool, mapLayer, allowGenericHitFx: true,
         spawnFxPrefab: null, deathFxPrefab: null, buildingDestroyFxPrefab: null, hitFxPrefabs: new Map(),
         mapToViewX: (x: number) => x, mapToViewY: (y: number) => y });
-    effects.playHitFx({ trait: '射手', id: 1, x: 10, y: 20, durationSeconds: .15 }, 0);
+    effects.playHitFx({ trait: 1, id: 1, x: 10, y: 20, durationSeconds: .15 }, 0);
     assert.equal(mapLayer.children.length, 1);
     effects.setArt({ spawnFxPrefab: null, deathFxPrefab: null, buildingDestroyFxPrefab: null,
         hitFxPrefabs: new Map([['射手', { make: () => new FakeNode('specific') }]]) });
-    effects.playHitFx({ trait: '射手', id: 2, x: 10, y: 20, durationSeconds: .15 }, .1);
+    effects.playHitFx({ trait: 1, id: 2, x: 10, y: 20, durationSeconds: .15 }, .1);
     assert.equal(mapLayer.children.length, 2);
     effects.update(.15);
     assert.equal(mapLayer.children.filter(n => n.active).length, 1);
@@ -108,8 +108,8 @@ test('后补美术只加不降级：空壳补丁不能冲掉首帧已备好的�
         spawnFxPrefab: prefabOf('spawn'), deathFxPrefab: prefabOf('death'),
         buildingDestroyFxPrefab: prefabOf('building'),
         hitFxPrefabs: new Map([
-            ['射手', prefabOf('hit-射手')], ['战士', prefabOf('hit-战士')],
-            ['法师', prefabOf('hit-法师')], ['坦克', prefabOf('hit-坦克')],
+            [1, prefabOf('hit-射手')], [2, prefabOf('hit-战士')],
+            [3, prefabOf('hit-法师')], [4, prefabOf('hit-坦克')],
         ]),
         mapToViewX: (x: number) => x, mapToViewY: (y: number) => y,
     });
@@ -124,27 +124,27 @@ test('后补美术只加不降级：空壳补丁不能冲掉首帧已备好的�
     assert.ok(art.spawnFxPrefab, '出生光柱被空壳补丁冲掉了');
     assert.ok(art.deathFxPrefab, '死亡特效被空壳补丁冲掉了');
     assert.ok(art.buildingDestroyFxPrefab, '建筑摧毁特效被空壳补丁冲掉了');
-    assert.deepEqual([...art.hitFxPrefabs.keys()].sort(), ['坦克', '射手', '战士', '法师'].sort(),
+    assert.deepEqual([...art.hitFxPrefabs.keys()].sort(), [1, 2, 3, 4],
         '四组受击图被空壳补丁冲掉了');
 
     // 法师这一下必须还能拿到自己的图（不是通用兜底，也不是别人的图）
-    effects.playHitFx({ trait: '法师', id: 1, x: 10, y: 20, durationSeconds: .15 }, 0);
+    effects.playHitFx({ trait: 3, id: 1, x: 10, y: 20, durationSeconds: .15 }, 0);
     assert.equal(mapLayer.children.length, 1);
     assert.deepEqual(made, ['hit-法师'], `实例化的应该是法师那组图，实际 ${JSON.stringify(made)}`);
 
     // 再来一个只含「射手」的增量补丁：法师必须还在
     effects.setArt({
         spawnFxPrefab: null, deathFxPrefab: null, buildingDestroyFxPrefab: null,
-        hitFxPrefabs: new Map([['射手', prefabOf('hit-射手2')]]),
+        hitFxPrefabs: new Map([[1, prefabOf('hit-射手2')]]),
     });
     const after = (effects as unknown as { art: Record<string, any> }).art;
     assert.equal(after.hitFxPrefabs.size, 4, '增量补丁不能把其余职业删掉');
     assert.notEqual(after.hitFxPrefabs, art.hitFxPrefabs, '合并生成独立 Map，保留此前快照');
     made.length = 0;
-    art.hitFxPrefabs.get('射手').make();
+    art.hitFxPrefabs.get(1).make();
     assert.deepEqual(made, ['hit-射手'], '此前快照保留旧的同名资源');
     made.length = 0;
-    after.hitFxPrefabs.get('射手').make();
+    after.hitFxPrefabs.get(1).make();
     assert.deepEqual(made, ['hit-射手2'], '同名键应以新补丁为准');
 });
 

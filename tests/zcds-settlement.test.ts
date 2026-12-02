@@ -61,9 +61,9 @@ test('战斗统计弹窗初始化绑定双页签与双虚拟列表，切页签�
     assert.equal(typeof popup.ownList.renderItemFn, 'function');
     assert.equal(typeof popup.enemyList.renderItemFn, 'function');
     const units = [
-        { owner: ZCOwner.Player, unitId: 'a', cardId: 'a', name: '我方输出', iconKey: '', rarity: 'purple' as const, damage: 300, damageTaken: 10 },
-        { owner: ZCOwner.Player, unitId: 'b', cardId: 'b', name: '我方坦克', iconKey: '', rarity: 'green' as const, damage: 0, damageTaken: 900 },
-        { owner: ZCOwner.Enemy, unitId: 'c', cardId: 'c', name: '敌方输出', iconKey: '', rarity: 'gold' as const, damage: 200, damageTaken: 100 },
+        { owner: ZCOwner.Player, unitId: 'a', cardId: 'a', name: '我方输出', iconKey: '', rarity: 3 as const, damage: 300, damageTaken: 10 },
+        { owner: ZCOwner.Player, unitId: 'b', cardId: 'b', name: '我方坦克', iconKey: '', rarity: 1 as const, damage: 0, damageTaken: 900 },
+        { owner: ZCOwner.Enemy, unitId: 'c', cardId: 'c', name: '敌方输出', iconKey: '', rarity: 4 as const, damage: 200, damageTaken: 100 },
     ];
     await popup.onOpen({ units });
     assert.equal(popup.ownList.total, 1, '伤害页签过滤 0 输出单位');
@@ -116,9 +116,9 @@ test('战斗统计按单位渲染左右虚拟列表：数据刷新原位更新�
     popup.ownList = list(); popup.enemyList = list();
     popup.onInit();
     const units = [
-        { owner: ZCOwner.Player, unitId: 'p1', cardId: 'p1', name: '豌豆游侠', iconKey: '', rarity: 'gold' as const, damage: 600, damageTaken: 100 },
-        { owner: ZCOwner.Player, unitId: 'p2', cardId: 'p2', name: '巨力坚果', iconKey: '', rarity: 'blue' as const, damage: 300, damageTaken: 800 },
-        { owner: ZCOwner.Enemy, unitId: 'e1', cardId: 'e1', name: '火焰树妖', iconKey: '', rarity: 'purple' as const, damage: 200, damageTaken: 50 },
+        { owner: ZCOwner.Player, unitId: 'p1', cardId: 'p1', name: '豌豆游侠', iconKey: '', rarity: 4 as const, damage: 600, damageTaken: 100 },
+        { owner: ZCOwner.Player, unitId: 'p2', cardId: 'p2', name: '巨力坚果', iconKey: '', rarity: 2 as const, damage: 300, damageTaken: 800 },
+        { owner: ZCOwner.Enemy, unitId: 'e1', cardId: 'e1', name: '火焰树妖', iconKey: '', rarity: 3 as const, damage: 200, damageTaken: 50 },
     ];
     await popup.onOpen({ units });
     assert.equal(popup.ownList.total, 2);
@@ -172,7 +172,7 @@ test('敌方列跟随头像栏选中：默认席位序最小的敌方，切换�
     popup.onInit();
     const row = (owner: string, cardId: string, damage: number) => ({
         owner: owner as never, unitId: cardId, cardId, name: cardId, iconKey: '',
-        rarity: 'green' as const, damage, damageTaken: 0, deckOrder: 0,
+        rarity: 1 as const, damage, damageTaken: 0, deckOrder: 0,
     });
     const units = [
         row('player', 'p1', 10),

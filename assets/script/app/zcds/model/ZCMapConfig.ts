@@ -428,7 +428,10 @@ export let ZC_MAP_ZOOM_MIN = ZC_MAP_ZOOM_MIN_DEFAULT;
 export let ZC_MAP_ZOOM_MAX = ZC_MAP_ZOOM_MAX_DEFAULT;
 
 /** 载入编辑器地图；格子 id 仍按 row * columns + column，虚空保留 id 但不可通行。*/
-export function parseZCMap(layout: ZCMapLayout): ZCMatchMap {
+export function parseZCMap(
+    layout: ZCMapLayout,
+    isTowerGroup: (groupId: number) => boolean = isZCTowerResourceGroup,
+): ZCMatchMap {
     if (!layout) throw new Error('缺少地图数据');
     const rows = layout.rows;
     const columns = layout.columns;
@@ -754,7 +757,7 @@ export function parseZCMap(layout: ZCMapLayout): ZCMatchMap {
             if (seen.size !== cells.size) throw new Error('野怪巡逻范围必须连通');
             point.patrolCells = Array.from(cells).sort((a, b) => a - b);
         }
-        const towerFlags = resourcePoints.map(point => isZCTowerResourceGroup(point.groupId));
+        const towerFlags = resourcePoints.map(point => isTowerGroup(point.groupId));
         for (let i = 0; i < resourcePoints.length; i += 1) {
             for (let j = i + 1; j < resourcePoints.length; j += 1) {
                 const from = resourcePoints[i].row * columns + resourcePoints[i].column;

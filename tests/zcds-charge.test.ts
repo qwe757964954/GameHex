@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { ZCAttackProfile, ZCDeckBonuses, ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -708,7 +709,7 @@ test('冲刺中挨硬控 ⇒ 冲刺当场作废，并按冲空同责进 0.7s 待
     system.ZCUnitSystem.update([battle.me], DT, battle.context);
     tick(battle, system);
     const frozenAt = battle.me.freeX;
-    battle.control({ kind: 'stun', defId: 'stun_1' });
+    battle.control({ kind: ZCControlKind.Stun, defId: 'stun_1' });
     tick(battle, system);
     assert.equal(battle.me.dashUntil, undefined, '被硬控打断 ⇒ 冲刺收场');
     assert.equal(battle.me.freeX, frozenAt, '硬控期间不动');
@@ -781,7 +782,7 @@ function makeImpactHarness(options: IImpactHarnessOptions) {
 
     const runtime: ZCSkillRuntimeDefinition = {
         unitId: '68033', skillId: 30713, behaviorKey: 'skill_params',
-        trigger: 'none', stateMode: 'none', parameters: {},
+        trigger: 'none', stateMode: 1, parameters: {},
     };
     const damageCalls: number[] = [];
 
@@ -889,7 +890,7 @@ test('配表：运动霸普攻的冲刺三件套完整，其余冲刺技能参�
     const rows = readPvpRows('pvpSkill');
     const boxer = rows.find((row) => Number(row.skillId) === 30713);
     assert.ok(boxer, 'pvpSkill 里必须有 30713');
-    assert.equal(boxer.mode, 'melee', '拳击冲撞是近战判定');
+    assert.equal(boxer.mode, ZCCombatEventType.Melee, '拳击冲撞是近战判定');
     // 2026-11-02 改成真·撞击后，这个值不再是「开始加速的距离」而是**防守手距离**：
     // 220 × 0.3 = 66 世界单位起点 − 近战 15.3 ⇒ 冲锋段约 0.51s，30fps 下 15 帧。
     assert.equal(boxer.chargeDistance, 220, '起手距离 = 冲锋段长度 / 0.3 + 近战 reach');
@@ -902,7 +903,7 @@ test('配表：运动霸普攻的冲刺三件套完整，其余冲刺技能参�
     for (const row of others) {
         assert.ok(Number(row.chargeDistance) > 0, `${row.skillId} 冲刺距离`);
         assert.ok(Number(row.chargeSpeedScale) >= 1, `${row.skillId} 冲刺倍率`);
-        assert.equal(row.mode, 'melee', `${row.skillId} 冲刺使用近战判定`);
+        assert.equal(row.mode, ZCCombatEventType.Melee, `${row.skillId} 冲刺使用近战判定`);
     }
 });
 
@@ -971,13 +972,13 @@ test('解析层：四个新字段从表里读进 ZCAttackProfile，缺省不产�
     const { parseAttackProfiles } = await import('../assets/script/app/zcds/model/ZCPvpTableParser');
     const parsed = parseAttackProfiles([
         {
-            skillId: 30713, name: '运动霸普攻', mode: 'melee',
+            skillId: 30713, name: '运动霸普攻', mode: 1,
             projectileSpeed: 0, areaRadius: 0, damageRate: null,
             chargeDistance: 220, chargeSpeedScale: 4, impactEffectPrefabPath: IMPACT_FX,
             impactEffectAnchor: 0.5,
         },
         {
-            skillId: 30714, name: '对照普攻', mode: 'melee',
+            skillId: 30714, name: '对照普攻', mode: 1,
             projectileSpeed: 0, areaRadius: 0,
         },
     ]);
@@ -994,7 +995,7 @@ test('解析层：四个新字段从表里读进 ZCAttackProfile，缺省不产�
 
     //  越界必须抛：夹到 0/1 等于把「表里填错」变成「画面上偏了一点」，最难查。
     assert.throws(() => parseAttackProfiles([{
-        skillId: 30715, name: '越界普攻', mode: 'melee',
+        skillId: 30715, name: '越界普攻', mode: 1,
         projectileSpeed: 0, areaRadius: 0, impactEffectAnchor: 1.5,
     }]), /impactEffectAnchor/);
 });

@@ -139,6 +139,12 @@ const POST_MIGRATION_PATHS: Readonly<Record<string, {
     'units/projectiles/风炮菇_子弹命中/风炮菇_子弹命中': { anchor: 'target', layer: 'top' },
     'units/projectiles/水手菇_子弹/水手菇_子弹': { anchor: 'caster', layer: 'top' },
     'units/projectiles/水手菇_子弹命中/水手菇_子弹命中': { anchor: 'target', layer: 'top' },
+    // 2026-12-02 第 83 批：守卫塔四座的表现（`pvpSkill` 30691~30694）。
+    // · 69001 箭矢：走 `projectile` 事件被带着飞 ⇒ `anchor` 不参与（回落 `caster`，
+    //   别读成「贴在塔身上」）；置顶才不会被弹道上的角色挡住。
+    'units/projectiles/弓兵_通用箭矢/弓兵_通用箭矢': { anchor: 'caster', layer: 'top' },
+    // · 69002 落雷：需求「**直接在敌人的坐标位置**播放」⇒ 锚点必须是 `target`。
+    'units/projectiles/雷法师_武将闪电/雷法师_武将闪电': { anchor: 'target', layer: 'top' },
 };
 
 /**

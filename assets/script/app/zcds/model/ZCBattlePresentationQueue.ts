@@ -383,12 +383,17 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推送一条建筑抖动通知，用于主城或金矿产金计时完成时的表现触发。
+     * 推送一条建筑抖动通知，用于主城 / 金矿产金计时完成、以及守卫塔开火时的表现触发。
      * 通知不依赖生命周期计时，由渲染层在取走当帧确定播放起点。
+     *
+     * `stretch` 是这次抖动的拉伸峰值；留空走产金那一档（120%）。守卫塔开火传 110%
+     * （`ZC_TOWER_FIRE_PULSE_STRETCH`）—— 它每 1.8 秒一次、还四座一起抖，用产金档太吵。
      */
-    pushBuildingShake(hexId: number): void {
+    pushBuildingShake(hexId: number, stretch?: number): void {
         if (!Number.isFinite(hexId)) return;
-        this.buildingShakeQueue.push({ id: this.nextBuildingShakeId++, hexId });
+        this.buildingShakeQueue.push(stretch === undefined
+            ? { id: this.nextBuildingShakeId++, hexId }
+            : { id: this.nextBuildingShakeId++, hexId, stretch });
         while (this.buildingShakeQueue.length > BUILDING_SHAKE_CAP) this.buildingShakeQueue.shift();
     }
 

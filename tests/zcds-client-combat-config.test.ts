@@ -33,7 +33,7 @@ function prepare(playerCount: 3 | 4 = 4, includeMonsterCards = false) {
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
-        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'wall', 'cardLevelUp',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'pvpWall', 'pvpWallSkillLevel', 'skillAttr', 'cardLevelUp',
     ];
     if (includeMonsterCards) names.push('monsterCard');
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
@@ -151,7 +151,7 @@ test('开战回包的主城、金矿和城墙等级按席位进入对局，不�
     assert.equal(restored.snapshot.hexes[config.map.enemyHomeId].wallLevel, 8);
 });
 
-test('开局冻结城墙技能与上阵攻击，兼容已导出的旧修改器', () => {
+test('开局从占城城墙表和新版修改器冻结城墙技能与上阵攻击', () => {
     const source = prepare();
     const start = battle();
     const units = start.units.map(unit => unit.roleId === 'self' ? {
@@ -833,7 +833,7 @@ test('领地首领波次卡不在服务端阵容中仍出怪，清空末波后�
     assert.ok(boss);
     const snapshot = model.exportSnapshot();
     snapshot.projectiles.push({
-        id: snapshot.nextCombatEventId++, type: 'projectile', owner: 'player', sourceUnitId: snapshot.nextUnitId++,
+        id: snapshot.nextCombatEventId++, type: 2, owner: 'player', sourceUnitId: snapshot.nextUnitId++,
         targetUnitId: boss.id, targetKind: 'unit', targetId: boss.id, sourceCardId: '68001',
         skillId: 1, skillName: 'test', effectKey: null, projectileKey: null,
         fromX: boss.freeX - 10, fromY: boss.freeY, toX: boss.freeX, toY: boss.freeY,

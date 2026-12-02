@@ -1,5 +1,6 @@
+import { ZCModifierDomain, ZCSkillStateMode, ZCSkillTrigger, ZCStatOperation } from '../../generated/refGen/ZCConfigEnums';
 import { ZC_SKILL_BEHAVIORS } from './ZCSkillBehaviors';
-import type { ZCSkillBinding, ZCSkillStateMode, ZCTypedModifier } from './ZCStatSchema';
+import type { ZCSkillBinding, ZCTypedModifier } from './ZCStatSchema';
 
 /**
  * 技能目标范围模式：Range 限半径，All 全场。
@@ -99,7 +100,7 @@ export class ZCSkillRuntimeRegistry {
             const first = group[0];
             const registered = this.handlers.get(first.behaviorKey);
             if (!registered) throw new Error(`[ZCSkillRuntime] 未注册 behaviorKey：${first.behaviorKey}`);
-            if (first.stateMode !== registered && first.stateMode !== 'none') {
+            if (first.stateMode !== registered && first.stateMode !== ZCSkillStateMode.None) {
                 throw new Error(`[ZCSkillRuntime] ${first.behaviorKey} 需要 ${registered}，表中却是 ${first.stateMode}`);
             }
             for (const binding of group.slice(1)) {
@@ -113,10 +114,10 @@ export class ZCSkillRuntimeRegistry {
             const parameters: Record<string, number> = {};
             for (const binding of group) {
                 for (const modifier of modifiers) {
-                    if (modifier.domain !== 'skill' || modifier.targetUnitId !== binding.targetUnitId) continue;
+                    if (modifier.domain !== ZCModifierDomain.Skill || modifier.targetUnitId !== binding.targetUnitId) continue;
                     if (binding.parameterKey && modifier.legacyKey !== binding.parameterKey) continue;
                     if (binding.parameterStatId && modifier.statId !== binding.parameterStatId) continue;
-                    parameters[modifier.statId] = modifier.operation === 'add'
+                    parameters[modifier.statId] = modifier.operation === ZCStatOperation.Add
                         ? (parameters[modifier.statId] ?? 0) + modifier.value
                         : modifier.value;
                 }
@@ -126,7 +127,7 @@ export class ZCSkillRuntimeRegistry {
                 skillId: first.pvpSkillId,
                 behaviorKey: first.behaviorKey,
                 behaviorKeys: Object.freeze([first.behaviorKey]),
-                trigger: first.trigger ?? 'none',
+                trigger: skillTriggerLaneOf(first.trigger),
                 stateMode: first.stateMode,
                 parameters,
                 //  2026-10-29：把状态 id 透传到运行时。此前这里只吐 `parameters`，而
@@ -148,6 +149,13 @@ function runtimeStatusOf(binding: ZCSkillRuntimeBinding): Pick<ZCSkillRuntimeDef
     return binding.behaviorKey === 'passive_status'
         ? { passiveStatusId: statusId }
         : { statusId };
+}
+
+/** 运行时 lane 仍保留表内可读键名，供诊断与旧构造点比对。*/
+function skillTriggerLaneOf(trigger: ZCSkillTrigger): string {
+    if (trigger === ZCSkillTrigger.everyNAttacks) return 'every_n_attacks';
+    if (trigger === ZCSkillTrigger.everySeconds) return 'every_seconds';
+    return 'none';
 }
 
 /**

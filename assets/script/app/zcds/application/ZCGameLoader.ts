@@ -7,7 +7,7 @@ import { ARTIFACT_CLAIM_BURST_ART_ROOT, decorFramePath, GAMEUI_ART_ROOT, HEX_FLI
 import type { ZCBattleStart } from '../../battle/BattleStartModel';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from '../../card/CardArtConfig';
 import type { ZCAttackTrait, ZCUnitId } from '../model/ZCCombatCatalog';
-import { findCatalogCard, getAllUnitDefinitions, setCardRarityMeta, ZC_ATTACK_TRAITS } from '../model/ZCCombatCatalog';
+import { findCatalogCard, getAllUnitDefinitions, setCardRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../model/ZCCombatCatalog';
 import { computeSpawnSelectionWeight } from '../model/ZCCombatDefaults';
 import { ZC_EFFECT_PATHS } from '../model/ZCEffectCatalog';
 import { ZC_ARTIFACT_WATER_ART_ROOT, ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS, ZC_ICE_SLAM_ART_ROOT } from '../model/ZCGameResourcePlan';
@@ -502,7 +502,7 @@ export class ZCGameLoader {
             deathFxPrefab: getPrefab(ZC_BATTLE_FX_PATHS.death),
             buildingDestroyFxPrefab: getPrefab(ZC_BATTLE_FX_PATHS.buildingDestroy),
             hitFxPrefabs: new Map(ZC_ATTACK_TRAITS.map(trait => [trait,
-                getPrefab(`${ZC_BATTLE_FX_PATHS.hitDirectory}/${trait}受击/${trait}受击`)])),
+                getPrefab(`${ZC_BATTLE_FX_PATHS.hitDirectory}/${ZC_ATTACK_TRAIT_NAMES[trait]}受击/${ZC_ATTACK_TRAIT_NAMES[trait]}受击`)])),
         };
     }
 

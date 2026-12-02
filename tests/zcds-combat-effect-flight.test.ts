@@ -10,6 +10,7 @@ import {
     zcCombatEffectHeadingDegrees,
     zcCombatEffectTravelSeconds,
 } from '../assets/script/app/zcds/model/ZCCombatEffectFlight';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
 /**
  * 猎头者普攻：特效**匹配射程、像子弹一样飞向目标**（需求 2026-11-02）。
@@ -17,7 +18,7 @@ import {
  * ## 为什么问题出在「近战行 + 远射程」这个组合
  *
  * `pvpCard` 68012 猎头者射程 **500**，但它的普攻走 `pvpSkill` 30271 —— 一条
- * `mode: 'melee'` 的行（名字还叫「斧盾兵普攻」，特效是 `斧盾兵_反击气刃` 的月牙气刃）。
+ * `mode: 1` 的行（名字还叫「斧盾兵普攻」，特效是 `斧盾兵_反击气刃` 的月牙气刃）。
  * melee 的表现有两条硬伤：`attackTravelSeconds` 固定 0.32s（不随距离变）、
  * `ZCCombatEffectView` 把特效钉在锚点上播一次（没有飞行过程）。
  *
@@ -59,7 +60,7 @@ function readPvpRows(name: string): Array<Record<string, unknown>> {
 function meleeEvent(fromX: number, fromY: number, toX: number, toY: number, path = HUNTER_EFFECT): Record<string, unknown> {
     const distance = Math.hypot(toX - fromX, toY - fromY);
     return {
-        id: 1, type: 'melee', owner: 'player', sourceUnitId: 1, targetUnitId: 2,
+        id: 1, type: 1, owner: 'player', sourceUnitId: 1, targetUnitId: 2,
         skillId: 30271, skillName: '斧盾兵普攻', effectKey: null, projectileKey: null,
         effectPrefabPath: path,
         fromX, fromY, toX, toY, radius: 0, damage: 10, empowered: false,
@@ -184,7 +185,7 @@ test('⑤ 数据事实：表里 30271 仍是 melee、猎头者射程 500、美�
     // ⚠️ 这条同时是「我们**没有**去改远端表」的守卫：表是下发的，单侧改会被覆盖，
     // 所以飞行只能靠表现配置（`ZCCombatEffectFlight`）。哪天策划真把 mode 改成 projectile，
     // 这条会红 —— 那时该做的是把飞行表这条登记删掉，而不是把断言改成 projectile。
-    assert.equal(row!.mode, 'melee');
+    assert.equal(row!.mode, ZCCombatEventType.Melee);
     assert.equal(row!.effectPrefabPath, HUNTER_EFFECT);
 
     const cards = readPvpRows('pvpCard');

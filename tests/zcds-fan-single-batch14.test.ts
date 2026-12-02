@@ -1,4 +1,5 @@
 import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
+import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -295,7 +296,7 @@ const DEFINITION = {
     attackDuration: 0.667, attackHitTime: 0.345, bodyRadius: 6, spawnSeconds: 0,
     flying: false, canAttackAir: true, hero: false, prefabPath: '', prefabSize: 1,
     attackProfile: {
-        skillId: 30241, name: '机甲菇普攻', mode: 'melee',
+        skillId: 30241, name: '机甲菇普攻', mode: 1,
         projectileSpeed: 0, areaRadius: 0, damageRate: 1,
         empoweredEvery: 0, empoweredSkillId: 0, secondarySkillId: 0,
         durationSeconds: 0, waves: 1, legacyEffectKeys: [],
@@ -315,7 +316,7 @@ function fanContext(
     const damaged: number[] = [];
     const runtime = {
         skillChainId: 101503, behaviorKey: 'fan_slow',
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const context = {
         rules: {
@@ -460,7 +461,7 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
     const state = makeState([caster]);
     const runtime = {
         skillChainId: chain, behaviorKey,
-        trigger: 'none', stateMode: 'none', parameters: { ...params },
+        trigger: 'none', stateMode: 1, parameters: { ...params },
     } as unknown as ZCSkillRuntimeDefinition;
     const registered = new Map<string, Record<string, unknown>>();
     const applied: Array<{ unitId: string; id: string }> = [];
@@ -588,12 +589,12 @@ test('菌丝突刺：贴到目标身边、打一发并挂硬控；III 级命中�
     //  300 表值 × 0.3 = 90 世界 px；目标在 60 ⇒ 落在离目标 `30 表值 × 0.3 = 9` 的位置，即 51。
     assert.ok(landedTo !== null, '必须真的挪人（复用 blinkTo 原语）');
     assert.ok(Math.abs(landedTo!.x - 51) < 1e-6, `落点应为 51，实际 ${landedTo!.x}`);
-    //  眩晕是硬控：control: 'stun'，时长按档位（L3 = 2 秒）
+    //  眩晕是硬控：control: 1，时长按档位（L3 = 2 秒）
     const stunId = singleStrikeStunStatusId(2);
     assert.equal(strikeStatusId, stunId, '命中状态必须随 strike 传给被打的目标');
     const stunDef = tester.registered.get(stunId);
     assert.ok(stunDef, '眩晕状态必须动态注册');
-    assert.equal(stunDef!.control, 'stun', '眩晕是硬控（不要拿软控冒充）');
+    assert.equal(stunDef!.control, ZCControlKind.Stun, '眩晕是硬控（不要拿软控冒充）');
     assert.equal(Number(stunDef!.durationSeconds), 2);
     //  III 级攻速：命中之后才给，且挂在自己身上
     const hasteId = singleStrikeHasteStatusId(30, 4);

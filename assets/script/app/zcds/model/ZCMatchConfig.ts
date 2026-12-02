@@ -1,4 +1,4 @@
-import { ZCStatusEffectKind } from './ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusEffectKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
 import type { IZCBattleBuildingLevels, IZCBattleRates, ZCBattleTower } from '../../battle/BattleStartModel';
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
@@ -211,7 +211,7 @@ function translateStatusBehavior(item: ZCStatusConfigRecord): ZCStatusBehavior {
                 intervalSeconds: item.intervalSeconds,
                 effect: item.handlerKey === 'periodic_heal' ? ZCStatusEffectKind.Heal : ZCStatusEffectKind.Damage,
                 amountPct: item.periodicAmountPct ?? 0,
-                basis: item.periodicBasis ?? 'targetMaxHp',
+                basis: item.periodicBasis ?? ZCStatusBasis.TargetMaxHp,
                 capAttackMultiplier: item.periodicCapMultiplier,
             };
         default:
@@ -233,7 +233,7 @@ export function createZCMatchConfig(map: ZCMatchMap): ZCMatchConfig {
             name: item.name,
             durationSeconds: item.durationSeconds,
             maxStacks: item.maxStacks,
-            refreshOnReapply: item.refreshPolicy === 'refresh',
+            refreshOnReapply: item.refreshPolicy === ZCStatusRefreshPolicy.Refresh,
             refreshPolicy: item.refreshPolicy,
             statMods: item.statMods,
             behavior: translateStatusBehavior(item),

@@ -7,10 +7,10 @@ import { loadArt, loadIconByArtPath } from './CardLineupIcons';
 
 /** 品级 → 蓝湖「卡牌详情」皮肤编号；金/橙=01、蓝=02、紫=03、绿=04。 */
 const RARITY_SKIN: Record<ZCCardRarity, string> = {
-    gold: '01',
-    blue: '02',
-    purple: '03',
-    green: '04',
+    4: '01',
+    2: '02',
+    3: '03',
+    1: '04',
 };
 
 const CLASS_ICON: Record<ZCCardClass, string> = {

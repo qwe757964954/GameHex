@@ -20,7 +20,7 @@ import {
     territoryHeroFlightTotalSeconds,
     type ITerritoryHeroBadgeItem,
     type ITerritoryHeroUpgradeState,
-} from '../assets/script/app/territory/model/TerritoryHeroReward';
+} from '../assets/script/app/territory/view/TerritoryHeroReward';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
@@ -29,7 +29,7 @@ const BADGE = 'assets/script/app/main/HeroFragmentBadge.ts';
 const TAB = 'assets/script/app/common/TabButton.ts';
 const SOURCE = 'assets/script/app/bootstrap/main/TerritoryHeroProgressSource.ts';
 const COMPOSITION = 'assets/script/app/bootstrap/main/MainPageComposition.ts';
-const MODEL = 'assets/script/app/territory/model/TerritoryHeroReward.ts';
+const MODEL = 'assets/script/app/territory/view/TerritoryHeroReward.ts';
 
 const src = (path: string): string => readFileSync(path, 'utf8');
 /** 去掉块注释与行注释，只留真代码 —— 防止「注释里写了就算接线」的假绿。 */

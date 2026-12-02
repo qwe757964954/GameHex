@@ -44,7 +44,7 @@ SAND = (201, 179, 143)
 
 def sample() -> dict:
     """跑真模型拿点阵（不在这里抄常量）。"""
-    out = subprocess.run([NPX, 'tsx', 'tools/preview_battle_intro_curves.ts'], cwd=ROOT,
+    out = subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_battle_intro_curves.ts'], cwd=ROOT,
                          check=True, capture_output=True)
     return json.loads(out.stdout)
 

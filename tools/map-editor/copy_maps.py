@@ -35,6 +35,7 @@ def main():
     parser = argparse.ArgumentParser(description="拷贝地图预设到 Cocos 资源目录")
     parser.add_argument("--id", dest="preset_id", help="只拷贝指定 map-id；省略则拷贝全部")
     parser.add_argument("--dry-run", action="store_true", help="只显示将要拷贝的文件")
+    parser.add_argument("--client-only", action="store_true", help="只更新游戏客户端地图")
     args = parser.parse_args()
     if args.preset_id and not valid_id(args.preset_id):
         parser.error("无效的 map-id")
@@ -52,7 +53,8 @@ def main():
 
     if not args.dry_run:
         TARGET.mkdir(parents=True, exist_ok=True)
-        SEVER_TARGET.mkdir(parents=True, exist_ok=True)
+        if not args.client_only:
+            SEVER_TARGET.mkdir(parents=True, exist_ok=True)
     for file in files:
         target = TARGET / file.name
         sever_path = SEVER_TARGET / file.name
@@ -60,6 +62,8 @@ def main():
         presets_io.assert_no_client_targets([target, sever_path])
         if args.dry_run:
             print(f"将拷贝 {file.name} → {target}")
+            if args.client_only:
+                continue
             print(f"将同步 {file.name} → {sever_path}")
             note = presets_io.purge_client_copy(file.name, True)
             if note:
@@ -76,6 +80,9 @@ def main():
                 "uuid": str(uuid.uuid4()), "files": [".json"],
                 "subMetas": {}, "userData": {},
             }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if args.client_only:
+            print(f"已拷贝 {file.name} → {target}")
+            continue
         # 策划 sever 目录只写 JSON，不生成 .meta（与 bigmap / territory 发布口径一致）。
         shutil.copyfile(file, sever_path)
         note = presets_io.purge_flat_sever_copy(file.name)

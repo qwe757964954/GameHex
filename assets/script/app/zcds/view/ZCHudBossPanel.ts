@@ -1,4 +1,4 @@
-import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { easing, _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
 import type { ZCDefenceWaveProgress } from '../model/ZCGameModel';
 
 const { ccclass, property } = _decorator;
@@ -60,7 +60,7 @@ export function bossHpDrainRatio(from: number, to: number, elapsed: number): num
     if (!Number.isFinite(elapsed) || elapsed <= 0) return from;
     if (elapsed >= ZC_BOSS_HP_DRAIN_SECONDS) return to;
     const progress = elapsed / ZC_BOSS_HP_DRAIN_SECONDS;
-    return from + (to - from) * progress * progress * (3 - 2 * progress);
+    return from + (to - from) * easing.smooth(progress);
 }
 
 /**

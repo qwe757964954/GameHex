@@ -15,20 +15,8 @@ import type { TerritoryIdleRewardSource } from '../model/TerritoryIdleReward';
 export class TerritorySaveStoreAdapter implements ITerritoryChapterStore {
     private readonly store: TerritorySaveStore;
 
-    constructor(
-        owner: ITerritorySaveOwner | null,
-        private readonly availableChapters: readonly number[],
-        private readonly fallbackChapter = 1,
-    ) {
+    constructor(owner: ITerritorySaveOwner | null) {
         this.store = createTerritorySaveStore(owner);
-    }
-
-    loadLastChapter(): number {
-        return this.store.loadLastChapter(this.availableChapters, this.fallbackChapter);
-    }
-
-    saveLastChapter(chapterId: number): void {
-        this.store.saveLastChapter(chapterId);
     }
 
     load(chapterId: number, walletSeed: TerritoryWallet): TerritoryChapterSave {

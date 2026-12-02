@@ -35,12 +35,12 @@ import {
     monsterBoxShineXAt,
     TERRITORY_MONSTER_BOX_FX,
     TERRITORY_MONSTER_BOX_GAIN_RGB,
-} from '../model/TerritoryMonsterBoxFx';
+} from './TerritoryMonsterBoxFx';
 import {
     monsterBoxRollPose,
     TERRITORY_MONSTER_BOX_ROLL,
     type ITerritoryMonsterBoxRollPose,
-} from '../model/TerritoryMonsterBoxRoll';
+} from './TerritoryMonsterBoxRoll';
 import { TERRITORY_THEME_TOKENS } from './TerritoryTheme';
 import { TerritoryMonsterBoxGuardSlot, type ITerritoryMonsterBoxGuard } from './TerritoryMonsterBoxGuardSlot';
 

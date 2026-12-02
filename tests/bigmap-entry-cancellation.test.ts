@@ -53,7 +53,6 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
     };
     let role = { id: '9007199254740993', selectServerId: '1' };
     const owners: unknown[] = [];
-    const chapterOwners: unknown[] = [];
     const nodes: FakeNode[] = [];
     const presenters: FakePresenter[] = [];
     const events = new EventMgr();
@@ -188,16 +187,13 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
         if (name === './BigMapSlgRepository') return { BigMapSlgRepository: class {} };
         if (name === './GameNetBigMapSlgGateway') return { GameNetBigMapSlgGateway: class {} };
         if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: chapterRepo } };
-        if (name.endsWith('/TerritorySaveStoreAdapter')) return { createTerritorySaveStore: (owner: unknown) => {
-            chapterOwners.push(owner); return { loadLastChapter: () => 1 };
-        } };
         return {};
     } });
     const Entry = exports.BigMapEntry as new () => {
         open(configs: object): Promise<void>; close(): void; isOpen: boolean;
     };
     const entry = new Entry();
-    return { entry, context, owners, chapterOwners, presenters, nodes, routes, preloads, detailCallbacks,
+    return { entry, context, owners, presenters, nodes, routes, preloads, detailCallbacks,
         cancelledEnters, assetLoads,
         setChapters(chapters: readonly number[] | null) {
             chapterSnapshot = chapters ? { idleTime: 0, chapters: [...chapters] } : null;
@@ -246,13 +242,11 @@ test('SLG 同步与页面准备并行，缺少服务端回包不阻塞世界显�
     }
 });
 
-test('入口把精确角色与区服交给存储，冒险章节使用同一份身份快照', async () => {
+test('入口把精确角色与区服交给存档', async () => {
     const h = createOwnerHarness();
     await h.entry.open({});
     assert.equal(JSON.stringify(h.owners[0]), JSON.stringify({ roleId: '9007199254740993', serverId: '1' }));
     h.switchRole('B', '2');
-    h.presenters[0].deps.adventureChapter();
-    assert.equal(JSON.stringify(h.chapterOwners[0]), JSON.stringify({ roleId: '9007199254740993', serverId: '1' }));
     await h.entry.open({});
     assert.equal(h.nodes[0].isValid, false, '换号重开时关闭旧角色页面');
     assert.equal(JSON.stringify(h.owners[1]), JSON.stringify({ roleId: 'B', serverId: '2' }));
@@ -360,7 +354,7 @@ test('大地图按服务端章节集合的最高章算冒险进度，不受本�
     h.entry.close();
 });
 
-test('服务端章节还没回包时退回本地上次所在章节，且不低于第 1 章', async () => {
+test('服务端章节还没回包时按第 1 章兜底', async () => {
     const h = createOwnerHarness();
     await h.entry.open({});
     assert.equal(h.presenters[0].deps.adventureChapter(), 1);

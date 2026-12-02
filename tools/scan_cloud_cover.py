@@ -8,7 +8,7 @@
    影子那圈纯黑低 alpha 会把覆盖率算高一点点，但画面上是灰的（见 `TerritoryBattleCover`
    类注释）。2026-11-02 晚上第五版起盖层只用云体。
 
-⚠️ 这里的点阵与 `assets/script/app/territory/model/TerritoryBattleIntro.ts` 的
+⚠️ 这里的点阵与 `assets/script/app/territory/view/TerritoryBattleIntro.ts` 的
    `territoryBattleIntroCoverPuffs` **必须逐字段一致**（位置抖动 / 倍率 / 浓度 / 镜像，
    连 seed 的偏移量都一样）—— 差一个常数，本工具报出来的覆盖率就不代表实机。
    改了模型那边，先回来把 `puffs()` / `scale_of()` 对齐，再重扫。

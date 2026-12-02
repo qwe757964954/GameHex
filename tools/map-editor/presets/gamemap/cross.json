@@ -808,6 +808,26 @@
       "row": 10,
       "column": 14,
       "groupId": 13005
+    },
+    {
+      "row": 10,
+      "column": 6,
+      "groupId": 20001
+    },
+    {
+      "row": 10,
+      "column": 10,
+      "groupId": 20001
+    },
+    {
+      "row": 5,
+      "column": 6,
+      "groupId": 20001
+    },
+    {
+      "row": 5,
+      "column": 10,
+      "groupId": 20001
     }
   ]
 }

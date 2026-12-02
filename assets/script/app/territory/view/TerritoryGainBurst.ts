@@ -3,13 +3,13 @@ import {
     TERRITORY_GAIN_BURST_COUNT,
     territoryBurstParticle,
     territoryBurstTotalSeconds,
-} from '../model/TerritoryResourceGain';
+} from './TerritoryResourceGain';
 
 /**
  * 获得银币或体力时的喷发表现。
  *
  * 12 颗图标从格心按倒锥形喷出，飞行中放大并自转，落地后快速淡出。
- * 曲线在 `model/TerritoryResourceGain`，本类只逐帧写节点；粒子节点现建、池化复用，
+ * 曲线在 `view/TerritoryResourceGain`，本类只逐帧写节点；粒子节点现建、池化复用，
  * 不建 tween。
  */
 

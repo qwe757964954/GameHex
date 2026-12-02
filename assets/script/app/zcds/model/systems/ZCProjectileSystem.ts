@@ -1,3 +1,4 @@
+import { ZCCombatTargetKind } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import type { ZCCombatTarget, ZCProjectileState, ZCUnitState } from '../ZCGameTypes';
 import type { IZCModelServices } from './ZCModelServices';
@@ -233,7 +234,7 @@ export class ZCProjectileSystem {
                 let target: ZCCombatTarget | null = null;
                 if (bestUnit) {
                     target = {
-                        kind: 'unit', id: bestUnit.id, x: bestUnit.freeX, y: bestUnit.freeY,
+                        kind: ZCCombatTargetKind.Unit, id: bestUnit.id, x: bestUnit.freeX, y: bestUnit.freeY,
                         bodyRadius: bestBodyRadius, cardId: bestUnit.cardId,
                     };
                 }

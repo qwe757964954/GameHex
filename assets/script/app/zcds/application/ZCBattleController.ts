@@ -9,15 +9,14 @@ import { ZC_BATTLE_EVENTS, type IZCBattleResult } from './ZCBattleEvents';
 import type { IZCGameEntry, ZCGameEntryParams } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 
-export const ZCBattlePhase = {
-    Idle: 'idle',
-    SpawnSelection: 'spawn-selection',
-    Playing: 'playing',
-    SettlementPresentation: 'settlement-presentation',
-    Settlement: 'settlement',
-    Leaving: 'leaving',
-} as const;
-export type ZCBattlePhase = (typeof ZCBattlePhase)[keyof typeof ZCBattlePhase];
+export enum ZCBattlePhase {
+    Idle = 'idle',
+    SpawnSelection = 'spawn-selection',
+    Playing = 'playing',
+    SettlementPresentation = 'settlement-presentation',
+    Settlement = 'settlement',
+    Leaving = 'leaving',
+}
 
 export type IZCBattlePhase = Pick<ZCBattleController<IZCBattleRuntime>,
     'currentPhase' | 'isPlaying' | 'isLeaving' | 'isSettled' | 'startSpawnSelection' |

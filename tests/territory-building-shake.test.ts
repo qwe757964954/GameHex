@@ -40,10 +40,10 @@ import * as shakeCore from '../assets/script/core/hex/ShakePresentation';
 import * as zcdsUtil from '../assets/script/app/zcds/view/ZCGameViewUtil';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
-import * as territoryPreviewCinemaModule from '../assets/script/app/territory/model/TerritoryPreviewCinema';
+import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import * as territoryCostShortfallModule from '../assets/script/app/territory/model/TerritoryCostShortfall';
-import * as territoryUnlockTransitionModule from '../assets/script/app/territory/model/TerritoryUnlockTransition';
-import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryUnlockTransitionModule from '../assets/script/app/territory/view/TerritoryUnlockTransition';
+import * as territoryBattleApproachModule from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 import { TERRITORY_MONSTER_BOX_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
@@ -341,7 +341,7 @@ function makeMapView() {
                     step() { return false; }
                 },
             };
-            if (id === '../model/TerritoryHexSpawn') return {
+            if (id === '../view/TerritoryHexSpawnCurve' || id === './TerritoryHexSpawnCurve') return {
                 territoryHexSpawnDelays: () => new Map<number, number>(),
                 territoryHexSpawnBatchSeconds: () => 0,
             };
@@ -362,14 +362,14 @@ function makeMapView() {
             // 未解锁云的**格位集合**（2026-10-23）：MapView 多了一条来自 model 的**值导入**
             // （`territoryCloudCells`），不只是 class。本用例的判据与云无关 ⇒ 给空集合
             // （视图那边全是空壳，没人读这些常量）。
-            if (id === '../model/TerritoryCloud') return {
+            if (id === '../view/TerritoryCloud' || id === './TerritoryCloud') return {
                 territoryCloudCells: () => [],
                 TERRITORY_CLOUD_SCALE: 1,
                 TERRITORY_CLOUD_ART_OFFSET_Y: -21,
             };
             // 通关换色（2026-10-23 第三轮）：MapView 的又一条表现层依赖，与本用例关注的
             // 「建筑抖一次」无关 ⇒ 空壳（曲线在 `territory-hex-recolor` 里单独测）。
-            if (id === './TerritoryHexRecolor') return {
+            if (id === './TerritoryHexRecolor' || id === '../view/TerritoryHexRecolor') return {
                 TERRITORY_HEX_RECOLOR_NEW_NODE: 'HexRecolorNew',
                 TERRITORY_HEX_RECOLOR_OLD_NODE: 'HexRecolorOld',
                 TerritoryHexRecolor: class {
@@ -381,7 +381,7 @@ function makeMapView() {
                     hideGround(): void {}
                 },
             };
-            if (id === '../model/TerritoryHexRecolor') return {
+            if (id === '../view/TerritoryHexRecolorCurve' || id === './TerritoryHexRecolorCurve') return {
                 territoryHexRecolorDelays: () => new Map<number, number>(),
             };
             //  事件走 `EventMgr` 全局中控（组件侧 emit、页面侧 on 都经它）。
@@ -399,9 +399,9 @@ function makeMapView() {
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
             // 「预告首领关」过场的时间轴（2026-11-09）：给**真模块**（纯函数、零 cc）。
             // 退化成空实现会让「什么时候推镜 / 什么时候放开压住格」的断言无从断言。
-            if (id === '../model/TerritoryPreviewCinema') return territoryPreviewCinemaModule;
+            if (id === '../view/TerritoryPreviewCinema' || id === './TerritoryPreviewCinema') return territoryPreviewCinemaModule;
             // 战斗过场曲线（2026-11-02）：纯函数、与本文件判据无关 ⇒ 给真模块，别抄一份常量。
-            if (id === '../model/TerritoryBattleApproach') return territoryBattleApproachModule;
+            if (id === '../view/TerritoryBattleApproach' || id === './TerritoryBattleApproach') return territoryBattleApproachModule;
             // 2026-11-02 整页过场：地图视图新增的云盖层依赖。这组用例不演过场 ⇒ 给个空壳，
             // 千万别写 `throw` 兜底就完事（新增 import 必须同步补桩，见 `Unexpected dependency`）。
             if (id === './TerritoryBattleCover') {
@@ -421,7 +421,7 @@ function makeMapView() {
             // （专项在 `territory-wallet-shortfall`），但退化成"永远够"会让颜色断言假绿。
             if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;
             // 「未解锁 → 可激活」的 1s 过渡曲线（2026-11-09）：纯函数、零 cc ⇒ 给**真模块**。
-            if (id === '../model/TerritoryUnlockTransition') return territoryUnlockTransitionModule;
+            if (id === '../view/TerritoryUnlockTransition' || id === './TerritoryUnlockTransition') return territoryUnlockTransitionModule;
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
             throw new Error(`Unexpected dependency: ${id}`);

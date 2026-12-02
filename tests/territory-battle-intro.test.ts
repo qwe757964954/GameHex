@@ -38,7 +38,7 @@ import {
     territoryBattleIntroOutFxAt,
     territoryBattleIntroPushPx,
     type ITerritoryBattleIntroCover,
-} from '../assets/script/app/territory/model/TerritoryBattleIntro';
+} from '../assets/script/app/territory/view/TerritoryBattleIntro';
 
 /**
  * 「进入关卡战斗 / 匹配界面」的整页过场（需求 2026-11-02）：
@@ -57,7 +57,7 @@ import {
  *     半截状态的守卫。
  */
 
-const INTRO_MODEL = 'assets/script/app/territory/model/TerritoryBattleIntro.ts';
+const INTRO_MODEL = 'assets/script/app/territory/view/TerritoryBattleIntro.ts';
 const COVER_VIEW = 'assets/script/app/territory/view/TerritoryBattleCover.ts';
 const MAP_VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';

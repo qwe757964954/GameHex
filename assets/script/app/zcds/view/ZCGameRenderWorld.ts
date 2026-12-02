@@ -58,7 +58,7 @@ import {
 import { ZC_OWNER_ORDER } from '../model/ZCMapConfig';
 import { ZCFaction, ZCHexConfig, ZCOwner } from '../model/ZCMapConfig';
 import type { ZCMapResolvedResource } from '../model/ZCMapConfig';
-import type { ZCBattlePresentationEvents, ZCGameRenderFrame } from '../model/ZCGameRenderFrame';
+import type { ZCBattlePresentationEvents, ZCCaptainRespawn, ZCGameRenderFrame } from '../model/ZCGameRenderFrame';
 import { ZCUnitView } from './ZCUnitView';
 import { ZCUnitRenderInterpolator } from './ZCUnitRenderInterpolator';
 import {
@@ -548,6 +548,7 @@ export class ZCGameRenderWorld {
     private readonly hexRenderArgs: {
         state: DeepReadonly<ZCHexState>;
         canDevelop: boolean;
+        canBuildTower: boolean;
         playerGold: number;
         cooldown: Readonly<ZCBuildingCooldownState> | null;
         now: number;
@@ -555,9 +556,11 @@ export class ZCGameRenderWorld {
         boundaryMask: number;
         activation: Readonly<ZCHexActivation> | null;
         developPulseStartedAt: number | null;
+        captainRespawn: Readonly<ZCCaptainRespawn> | null;
     } = {
         state: null as unknown as DeepReadonly<ZCHexState>,
         canDevelop: false,
+        canBuildTower: false,
         playerGold: 0,
         cooldown: null,
         now: 0,
@@ -565,6 +568,7 @@ export class ZCGameRenderWorld {
         boundaryMask: 0,
         activation: null,
         developPulseStartedAt: null,
+        captainRespawn: null,
     };
     private readonly unitEntityBySource = new Map<number, number>();
     private readonly effectEntityBySource = new Map<number, number>();
@@ -840,7 +844,7 @@ export class ZCGameRenderWorld {
             view.monsterFocusButton.node.active = false;
             view.setMonsterGround(null);
             // 建筑专属外观解析整局不变，新建视图时喂一次（与 unit frame resolver 同口径）。
-            view.setBuildingFrameResolver((cardId, building, owner) => this.resolveBuildingFrame(cardId, building));
+            view.setBuildingFrameResolver((cardId, building, owner, towerId) => this.resolveBuildingFrame(cardId, building, owner, towerId));
             // 抬升动效要临时挂到「所有层之上」= 棋盘根节点的末位（见 `ZCHexView.setRaised`）；
             // 引用整局不变，建视图时喂一次。
             view.setActivationLayer(this.options.board);
@@ -1207,6 +1211,7 @@ export class ZCGameRenderWorld {
         this.renderHexActivations(frame);
         this.renderDevelopableSpawns(frame);
         this.renderHealthBarTrails(frame);
+        this.renderCaptainRespawns(frame);
         this.renderBuildingShakes(frame, events);
         this.renderBuildingDestructions(frame, events);
         this.renderMonsterDeaths(frame, events);
@@ -1990,8 +1995,8 @@ export class ZCGameRenderWorld {
     }
 
     /** 地块、卡牌和横幅共用同一份本局建筑选图规则。*/
-    private resolveBuildingFrame(cardId: string | null, building: string): SpriteFrame | null {
-        return zcBuildingArt(this.options.presentationArt, cardId, building);
+    private resolveBuildingFrame(cardId: string | null, building: string, _owner?: ZCFaction, towerId?: number): SpriteFrame | null {
+        return zcBuildingArt(this.options.presentationArt, cardId, building, towerId);
     }
 
     /** 飘字使用连续表现时间，过期节点进入有界复用池。*/
@@ -2195,6 +2200,7 @@ export class ZCGameRenderWorld {
             if (!view) continue;
             renderArgs.state = state;
             renderArgs.canDevelop = hex.canDevelop;
+            renderArgs.canBuildTower = hex.canBuildTower;
             renderArgs.playerGold = frame.snapshot.playerGold;
             renderArgs.cooldown = hex.cooldown;
             renderArgs.now = now;
@@ -2202,6 +2208,8 @@ export class ZCGameRenderWorld {
             // hideNeutralResourceLabel: frame.mapConfig.cityMode === 'select'
             renderArgs.boundaryMask = boundaryMasks.get(state.id) ?? 0;
             renderArgs.activation = hex.activation;
+            // 复活中的主城：按格 id 直接命中（表里只有真在倒计时的那几格）。
+            renderArgs.captainRespawn = frame.captainRespawns?.get(state.id) ?? null;
             renderArgs.developPulseStartedAt = developPulseStartedAt;
             view.render(renderArgs);
             // 刚点亮 ⇒ 挂进逐帧集合；播完或本来就没在播 ⇒ 出队（集合平时为空，判断极廉价）。
@@ -2246,6 +2254,25 @@ export class ZCGameRenderWorld {
         for (const hexId of this.healthBarTrailHexes) {
             const view = this.hexViewOf(hexId);
             if (!view || !view.advanceHealthBarTrail(now)) this.healthBarTrailHexes.delete(hexId);
+        }
+    }
+
+    /**
+     * 主角复活环每帧推进（第 81 批）。
+     *
+     * 与 `renderHealthBarTrails` 同一套理由：`renderHexSystem` 挂在 0.15s 节流的静态刷新上，
+     * 3 秒倒计时会被切成 20 段 —— 环一跳 5%，看着像卡住的秒表。这里每帧只写一个 `fillRange`。
+     *
+     * 不维护队列：`frame.captainRespawns` 本身就是「本帧谁在复活」的权威列表，
+     * 而且平时是空表（`captainSpawnSeconds <= 0` 或主角都在场时）⇒ 零开销。
+     * 退场也不归这里管：复活结束那一拍列表里就没这一格了，下一次静态刷新会把徽标关掉。
+     */
+    private renderCaptainRespawns(frame: ZCGameRenderFrame): void {
+        const respawns = frame.captainRespawns;
+        if (!respawns || !respawns.size) return;
+        for (const info of respawns.values()) {
+            const view = this.hexViewOf(info.hexId);
+            if (view) view.advanceCaptainRespawn(info.progress);
         }
     }
 
@@ -2573,7 +2600,7 @@ export class ZCGameRenderWorld {
     private injectResourceUnits(view: ZCHexView, hexId: number): void {
         const item = neutralResourceItemOf(this.resourceItemByHex.get(hexId));
         const feature = item ? item.feature : undefined;
-        view.setGateCooldownSeconds(feature && feature.cooldownSeconds !== undefined ? feature.cooldownSeconds : 0);
+        view.setGateCooldownSeconds(feature ? (feature.cooldownSeconds ?? feature.gates?.[0]?.cooldownSeconds ?? 0) : 0);
         view.setPortalUses(feature && feature.uses !== undefined ? feature.uses : 0);
         view.setMowerSpeed(feature && feature.speed !== undefined ? feature.speed : 0);
         const monster = item ? item.visual === ZCNeutralResourceVisual.Monster : false;

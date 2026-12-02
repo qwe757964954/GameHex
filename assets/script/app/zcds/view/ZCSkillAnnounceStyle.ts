@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 import { ZC_SKILL_ANNOUNCE_SECONDS } from '../model/ZCBattlePresentationQueue';
 
 /** 帧尺寸最小结构契约（零 `cc` 依赖，兼容 `SpriteFrame`）。 */
@@ -104,7 +105,7 @@ function clamp01(value: number): number {
  */
 export function zcSkillAnnouncePopScale(progress: number): number {
     const k = clamp01(progress / ZC_SKILL_ANNOUNCE_POP_RATIO);
-    const eased = 1 - (1 - k) ** 3;
+    const eased = easing.cubicOut(k);
     return ZC_SKILL_ANNOUNCE_POP_FROM + (1 - ZC_SKILL_ANNOUNCE_POP_FROM) * eased;
 }
 

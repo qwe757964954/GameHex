@@ -7,7 +7,7 @@
 
 import { Node, UIOpacity } from 'cc';
 import type { Vec3 } from 'cc';
-import { territoryBattleIntroDirVector, type TerritoryBattleIntroDir } from '../model/TerritoryBattleIntro';
+import { territoryBattleIntroDirVector, type TerritoryBattleIntroDir } from './TerritoryBattleIntro';
 
 /** 一件要推出去的 HUD：基准位置 + 方向 + 透明度组件（全部在进过场那一刻定下来）。 */
 export interface ITerritoryBattleIntroHud {

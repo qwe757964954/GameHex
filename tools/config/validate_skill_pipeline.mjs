@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateGemModifiers } from './gem_modifier_config.mjs';
 import { checkPlanParams, loadSchema } from './skill_param_schema.mjs';
 
 const REQUIRED_TABLES = [
@@ -185,7 +186,10 @@ function assertConsistentAttrMappings(rows, errors) {
     rows.forEach((row, index) => {
         const legacyKey = key(row.legacyKey);
         if (!legacyKey || !key(row.statId)) return;
-        const fields = ['domain', 'statId', 'operation', 'sourceUnit', 'scale', 'enabled', 'handlerKey'];
+        //  scope / scopeKey 参与签名：同一个 legacyKey 只能是同一种分发口径，
+        //  否则前端按 key 查表时取到哪一行取决于遍历顺序（静默错）。
+        const fields = ['domain', 'statId', 'operation', 'sourceUnit', 'scale', 'enabled', 'handlerKey',
+            'scope', 'scopeKey'];
         if (['type', 'model', 'attackType'].includes(key(row.statId))) fields.push('priority');
         const signature = fields.map((field) => field === 'enabled'
             ? String(enabled(row)) : key(row[field])).join('\u0000');
@@ -194,6 +198,67 @@ function assertConsistentAttrMappings(rows, errors) {
             errors.push(`pvpAttrMap.legacyKey 映射冲突：${legacyKey}（第 ${previous.index + 1}、${index + 1} 行）`);
         } else if (!previous) {
             seen.set(legacyKey, { signature, index });
+        }
+    });
+}
+
+/**
+ * 校验「分发通道」两列（`scope` / `scopeKey`）。
+ *
+ * 合法词表直接从 `pvpCard.traits` 现收（`camp` / `attack`），改词表时这里自动跟上，
+ * 不硬编码中文 —— 但写错一个字（「花菓」）会被当场拦下，否则只是静默不分发。
+ *
+ * 口径：
+ *   scope 为空 = `unit`（只打给持有者自己，维持历史行为）；
+ *   `+` 表示并集（`unit+race` = 自己和该种族都吃）；
+ *   `race` / `class` 必须配 `scopeKey`，且不能同时出现（一个 scopeKey 只能填一个值）。
+ */
+function assertModifierScopes(rows, cards, errors) {
+    const camps = new Set();
+    const classes = new Set();
+    for (const card of cards ?? []) {
+        const traits = card.traits;
+        if (!traits || typeof traits !== 'object') continue;
+        if (key(traits.camp)) camps.add(key(traits.camp));
+        if (key(traits.attack)) classes.add(key(traits.attack));
+    }
+    const known = !camps.size && !classes.size;
+    rows.forEach((row, index) => {
+        const legacyKey = key(row.legacyKey);
+        const raw = key(row.scope);
+        const scopeKeyValue = key(row.scopeKey);
+        if (!raw && !scopeKeyValue) return;
+        const where = `pvpAttrMap[${index}].scope${legacyKey ? `（${legacyKey}）` : ''}`;
+        if (!key(row.statId)) {
+            errors.push(`${where} 是整行占位（statId 为空），不该填 scope`);
+            return;
+        }
+        const parts = (raw || 'unit').split('+').map((part) => part.trim()).filter(Boolean);
+        const unknown = parts.filter((part) => !['unit', 'race', 'class'].includes(part));
+        if (unknown.length) {
+            errors.push(`${where} 取值只能是 unit / race / class（可用 + 并列），收到：${unknown.join('、')}`);
+            return;
+        }
+        const hasRace = parts.includes('race');
+        const hasClass = parts.includes('class');
+        if (hasRace && hasClass) {
+            errors.push(`${where} 不能同时含 race 与 class（scopeKey 只有一个值）⇒ 拆成两个属性键`);
+            return;
+        }
+        if ((hasRace || hasClass) && !scopeKeyValue) {
+            errors.push(`${where} 含 ${hasRace ? 'race' : 'class'} 却没有 scopeKey`);
+            return;
+        }
+        if (!hasRace && !hasClass && scopeKeyValue) {
+            errors.push(`${where} 只有 unit 却填了 scopeKey：${scopeKeyValue}`);
+            return;
+        }
+        if (known) return;
+        if (hasRace && !camps.has(scopeKeyValue)) {
+            errors.push(`${where}.scopeKey 不是合法的 camp：${scopeKeyValue}（可选：${[...camps].join('、')}）`);
+        }
+        if (hasClass && !classes.has(scopeKeyValue)) {
+            errors.push(`${where}.scopeKey 不是合法的 attack：${scopeKeyValue}（可选：${[...classes].join('、')}）`);
         }
     });
 }
@@ -209,6 +274,10 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
     const tables = {};
     for (const name of REQUIRED_TABLES) tables[name] = readTable(directory, name, true, errors, warnings);
     tables.pvpSkillPlan = readTable(directory, 'pvpSkillPlan', false, errors, warnings);
+    const gems = existsSync(resolve(directory, 'gemAttribute.json'))
+        ? readTable(directory, 'gemAttribute', true, errors, warnings)
+        : [];
+    validateGemModifiers(gems, tables.skillAttrModifier, errors, '客户端');
     const guardIds = new Set(existsSync(resolve(directory, 'guards.json'))
         ? readTable(directory, 'guards', false, errors, warnings).map((row) => key(row.id)).filter(Boolean)
         : []);
@@ -223,6 +292,7 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
     assertNumericSkillIds(tables.pvpSkill, errors);
     assertUnique(tables.pvpStatus, (row) => key(row.statusId), 'pvpStatus.statusId', errors);
     assertConsistentAttrMappings(tables.pvpAttrMap, errors);
+    assertModifierScopes(tables.pvpAttrMap, tables.pvpCard, errors);
     // 旧 J 表里已有少量重复 ID，运行时沿用“后行覆盖前行”。先告警兼容，
     // 新增的 PVP 计划/映射仍在下方按严格错误校验，避免存量问题阻断全量导表。
     assertUnique(tables.skillAttrModifier, (row) => key(row.id), 'skillAttrModifier.id（存量后行覆盖）', warnings);
@@ -425,9 +495,15 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
     if (!tables.pvpSkillPlan.length) warnings.push('未导出 pvpSkillPlan.json；旧表仍可运行，但无法校验技能升级闭环');
 
     if (options.serverDirectory) {
-        const serverRows = readTable(resolve(options.serverDirectory), 'armySkillLevelUp', true, errors, warnings);
+        const serverDirectory = resolve(options.serverDirectory);
+        const serverRows = readTable(serverDirectory, 'armySkillLevelUp', true, errors, warnings);
         if (serverRows.length && !serverRows.some((row) => key(row.skilllevel))) {
             errors.push('服务端 armySkillLevelUp.json 缺少 skilllevel 字段');
+        }
+        if (gems.length) {
+            const serverGems = readTable(serverDirectory, 'gemAttribute', true, errors, warnings);
+            const serverModifiers = readTable(serverDirectory, 'skillAttrModifier', true, errors, warnings);
+            validateGemModifiers(serverGems, serverModifiers, errors, '服务端', gems);
         }
     }
 

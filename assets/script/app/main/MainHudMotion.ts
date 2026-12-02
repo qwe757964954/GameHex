@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 /** 主城 HUD 的纯时间轴函数，供视图按绝对时间取值。 */
 
 /** 宝箱栏开合横向位置：fromX → toX 走缓出三次方，startedAt 为起播时刻（秒）。 */
@@ -10,7 +11,7 @@ export function resolveChestPanelX(
 ): number {
     if (!(duration > 0)) return toX;
     const progress = Math.max(0, Math.min(1, (now - startedAt) / duration));
-    const eased = 1 - (1 - progress) ** 3;
+    const eased = easing.cubicOut(progress);
     return fromX + (toX - fromX) * eased;
 }
 

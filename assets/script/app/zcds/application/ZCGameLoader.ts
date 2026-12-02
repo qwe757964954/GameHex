@@ -18,7 +18,7 @@ import { getZCLocalPlayerCountOverride, isRandomMapCandidate, parseZCMap } from 
 import type { ZCMatchConfig, ZCMatchMap } from '../model/ZCMatchConfig';
 import { captureZCMatchConfig, createZCMatchConfig } from '../model/ZCMatchConfig';
 import { getZCModifierCatalogs } from '../model/ZCModifierRuntime';
-import { getZCNeutralResourceCatalog } from '../model/ZCNeutralResourceGroup';
+import { getZCNeutralResourceCatalog, ZCNeutralResourceVisual } from '../model/ZCNeutralResourceGroup';
 import { buildZCVisualResourcePlan } from '../model/ZCVisualResourcePlan';
 import { ZCDC_LOG_DIAGNOSTICS, ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
@@ -112,6 +112,12 @@ export class ZCGameLoader {
             this.loadCardArtConfig(scope),
         ]);
         this.checkActive(scope);
+        const neutralResourceFrames = new Map(icons.neutralResourceFrames);
+        // shortcut: 专属塔位图标交付前复用普通箭塔图，交付后由地图资源目录覆盖。
+        const towerMarker = terrain.buildingFrames.get('tower-69001');
+        if (towerMarker && !neutralResourceFrames.has(ZCNeutralResourceVisual.Tower)) {
+            neutralResourceFrames.set(ZCNeutralResourceVisual.Tower, towerMarker);
+        }
         if (ZCDC_LOG_DIAGNOSTICS) console.info(`[BattleLoading] ${progressive ? '首帧美术准备' : '战斗美术准备'} ${Date.now() - mapReadyAt}ms`);
         return {
             cardArtConfig,
@@ -143,7 +149,7 @@ export class ZCGameLoader {
             hqFrame: this.resolveHqFrame(terrain.buildingFrames),
             unknownResourceFrame: icons.unknownResourceFrame,
             goldCoinFrame: icons.goldCoinFrame,
-            neutralResourceFrames: icons.neutralResourceFrames,
+            neutralResourceFrames,
             hexGroundGlowFrames: sceneEffects.hexGroundGlowFrames,
             hexPulseFrames: sceneEffects.hexPulseFrames,
             artifactClaimBurstFrames: sceneEffects.artifactClaimBurstFrames,

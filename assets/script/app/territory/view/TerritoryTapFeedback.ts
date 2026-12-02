@@ -5,7 +5,7 @@ import {
     territoryTapGlowFx,
     territoryTapPressScale,
     territoryTapRingFx,
-} from '../model/TerritoryTapFeedback';
+} from './TerritoryTapFeedbackCurve';
 
 /**
  * **点击反馈**：地块按压回弹 + 绿色光圈 + 蓝色圆环（规格 §1 的 0.00~0.05s 那一段）。
@@ -14,7 +14,7 @@ import {
  *
  * 引擎那套是「按下放大到 `zoomScale`、抬起还原」，手感读作"按下去变胖、松手跳一下"；
  * 而规格要的是 **PressBounce（先压 94%、再弹 102%、落回 100%）**，且必须**按下当帧**就有反应。
- * 所以按压由这里自己写（见 `model/TerritoryTapFeedback` 的注释）。
+ * 所以按压由这里自己写（见 `view/TerritoryTapFeedbackCurve` 的注释）。
  *
  * 两层环画在哪
  *

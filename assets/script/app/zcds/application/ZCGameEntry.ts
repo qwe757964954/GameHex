@@ -56,11 +56,10 @@ export interface IZCGameEntry {
 }
 
 /** 对局入口模式：PVP 匹配 或 领地守城 PVE。*/
-export const ZCGameEntryMode = {
-    Match: 'match',
-    Defence: 'defence',
-} as const;
-export type ZCGameEntryMode = (typeof ZCGameEntryMode)[keyof typeof ZCGameEntryMode];
+export enum ZCGameEntryMode {
+    Match = 'match',
+    Defence = 'defence',
+}
 
 export interface ZCGameEntryParams {
     slgBattleType?: IZCSlgBattleType;

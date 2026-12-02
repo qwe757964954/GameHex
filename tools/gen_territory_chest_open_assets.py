@@ -97,7 +97,7 @@ SCRIPT_UUIDS = {
     "assets/script/app/territory/view/TerritoryChestOpenPage.ts": "a7d34c69-2f19-4b52-9c8e-6d1b7f40e3a8",
     "assets/script/app/territory/view/TerritoryChestOpenCard.ts": "c58e21b0-7a4d-4f69-8b2e-91c0d5a34f17",
     "assets/script/app/territory/view/TerritoryChestOpenArt.ts": "e41b9d76-3c58-4a0f-95d2-8b6a7c1e4f30",
-    "assets/script/app/territory/model/TerritoryChestOpenLayout.ts": "f72a58c4-9d06-4117-b8e3-2c5a9d6f1b48",
+    "assets/script/app/territory/view/TerritoryChestOpenLayout.ts": "f72a58c4-9d06-4117-b8e3-2c5a9d6f1b48",
 }
 PAGE_SCRIPT = "assets/script/app/territory/view/TerritoryChestOpenPage.ts"
 CARD_SCRIPT = "assets/script/app/territory/view/TerritoryChestOpenCard.ts"

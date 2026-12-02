@@ -245,11 +245,9 @@ test('常量口径与老端逐条一致', () => {
     assert.equal(HJ_STAR_BITS, 3, '星级掩码只有低 3 位');
 });
 
-test('⚠️ `HJ_END_RES_ID = 9` 的来源是 `RefEnum.roleProperty.end`，**不是 `roleProperty.json` 的列**', () => {
+test('`HJ_END_RES_ID = 9` 对应 `roleProperty.json` 的体力行', () => {
     assert.equal(HJ_END_RES_ID, 9);
-    const enumSrc = readFileSync('assets/script/app/generated/refGen/RefEnum.ts', 'utf8');
-    assert.match(enumSrc, /export enum roleProperty \{[\s\S]*?\bend = 9,/);
-    // 反向：`roleProperty.json` **没有** `end` 列 —— 曾经按 `roleProperty` 表找 `end` 列，找不到
+    // `roleProperty.json` **没有** `end` 列 —— 老端的 `roleProperty.end` 是代码枚举，不是表列
     const props = readRefRows('roleProperty');
     assert.ok(props.length > 0);
     const columns = Object.keys(props[0]!);

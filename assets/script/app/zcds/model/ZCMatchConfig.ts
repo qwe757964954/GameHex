@@ -1,8 +1,11 @@
-import type { IZCBattleBuildingLevels, IZCBattleRates } from '../../battle/BattleStartModel';
+import { ZCStatusEffectKind } from './ZCStatusEffect';
+import type { IZCBattleBuildingLevels, IZCBattleRates, ZCBattleTower } from '../../battle/BattleStartModel';
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
     getAllUnitDefinitions, getBondRules, getCounterRules, getEnemyDeck, getPlayerDeck,
     getZCMineIncomes,
+    getZCAttackSkills,
+    getZCTowerDefinitions,
     ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition,
 } from './ZCCombatCatalog';
 import { getPvpRuntimeRules, getZCLegacySkillEffectConfig, ZCRuntimeRules } from './ZCGameRuntimeConfig';
@@ -62,6 +65,8 @@ export interface ZCMatchMap {
     resourcePoints?: readonly ZCMapResourcePoint[];
     /** 选点结束后从各点位资源池抽出的本局结果。*/
     resolvedResources?: readonly ZCMapResolvedResource[];
+    /** 服务器已冻结普通资源，客户端地图中的塔位尚待开局抽取。 */
+    clientTowerPointsPending?: true;
     /** 可调间距参数（已补默认值）。*/
     spacing?: Readonly<Required<ZCMapSpacing>>;
     /** 美术配置。*/
@@ -104,6 +109,15 @@ export interface ZCPveDefenceConfig {
 }
 
 /** 只包含数据，允许测试、机器人模拟和回放注入独立的配置版本。*/
+export interface IZCWallSkills {
+    readonly hpPct: number;
+    readonly damageReductionPct: number;
+    readonly burstDamage?: number;
+    readonly burstRadius: number;
+    readonly reflectChancePct: number;
+    readonly reflectDamagePct: number;
+}
+
 export interface ZCMatchConfig {
     map: ZCMatchMap;
     rules: Readonly<ZCRuntimeRules>;
@@ -113,12 +127,19 @@ export interface ZCMatchConfig {
     ownerDecks?: Readonly<Partial<Record<ZCOwner, readonly ZCDeckCard[]>>>;
     /** 服务端开战快照中的建筑等级，与局内建筑品级独立。 */
     ownerBuildingLevels?: Readonly<Partial<Record<ZCOwner, IZCBattleBuildingLevels>>>;
+    ownerWallSkills?: Readonly<Partial<Record<ZCOwner, IZCWallSkills>>>;
+    /** 各阵营开战时选定的守卫塔与服务端下发的战斗数值。 */
+    ownerDefenceTowers?: Readonly<Partial<Record<ZCOwner, readonly ZCBattleTower[]>>>;
     /**
      * 金矿每级产金映射（mineLevelUp.digGoldNum）：卡编号映射等级再映射每次产金数。
      *
      * 使用普通对象存储以支持配置深拷贝与冻结；表缺失时回落卡表默认值。
      */
     mineIncomes?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    /** 防御塔基础配置表（towerDefence）；缺省时模型按内置基础值回落。*/
+    towerDefinitions?: Readonly<Record<string, import('./ZCPvpConfigCompiler').ZCTowerDefinition>>;
+    /** 全量 pvpSkill 普攻/技能配置（供服务端 unitSkillIds 动态索引）。*/
+    attackSkills?: Readonly<Record<string, import('./ZCCombatCatalog').ZCAttackProfile>>;
     ownerHqMaxHp?: Readonly<Partial<Record<ZCOwner, number>>>;
     units: readonly ZCUnitDefinition[];
     /** 仅在正式对局入口启用，从主角行 soilderAddTime 冻结。*/
@@ -188,7 +209,7 @@ function translateStatusBehavior(item: ZCStatusConfigRecord): ZCStatusBehavior {
             return {
                 kind: 'periodic',
                 intervalSeconds: item.intervalSeconds,
-                effect: item.handlerKey === 'periodic_heal' ? 'heal' : 'damage',
+                effect: item.handlerKey === 'periodic_heal' ? ZCStatusEffectKind.Heal : ZCStatusEffectKind.Damage,
                 amountPct: item.periodicAmountPct ?? 0,
                 basis: item.periodicBasis ?? 'targetMaxHp',
                 capAttackMultiplier: item.periodicCapMultiplier,
@@ -221,6 +242,8 @@ export function createZCMatchConfig(map: ZCMatchMap): ZCMatchConfig {
         })),
         legacySkillEffects: getZCLegacySkillEffectConfig(),
         mineIncomes: getZCMineIncomes(),
+        towerDefinitions: getZCTowerDefinitions(),
+        attackSkills: getZCAttackSkills(),
         configHash: adapters.configHash,
     };
 }

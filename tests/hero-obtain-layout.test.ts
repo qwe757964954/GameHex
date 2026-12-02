@@ -21,7 +21,7 @@ import {
     heroObtainRaysVisualOf,
     heroObtainTitleVisualOf,
     heroObtainTotalSeconds,
-} from '../assets/script/app/card/model/HeroObtainLayout';
+} from '../assets/script/app/card/view/HeroObtainLayout';
 
 const EPS = 1e-6;
 
@@ -105,4 +105,51 @@ test('时间轴常量：总时长 = 1.72s，各阶段顺序不倒置', () => {
     assert.ok(HERO_OBTAIN_TIMELINE.plateDelay < HERO_OBTAIN_TIMELINE.barDelay);
     assert.ok(HERO_OBTAIN_TIMELINE.barDelay < HERO_OBTAIN_TIMELINE.hintDelay);
     assert.ok(HERO_OBTAIN_TIMELINE.hintDelay + HERO_OBTAIN_TIMELINE.hint < HERO_OBTAIN_TIMELINE.total + EPS);
+});
+
+test('★进度条在「行完全可见」之后才起跑：先看见条，再看着它长', () => {
+    const T = HERO_OBTAIN_TIMELINE;
+    const rowVisible = T.barDelay + T.bar;
+    // 旧值 fillDelay 0.90 < rowVisible 1.06 ⇒ 填充在半透明的行里长，露脸时已走 29%
+    assert.ok(T.fillDelay >= rowVisible - EPS,
+        `填充 ${T.fillDelay}s 起跑，但进度行要到 ${rowVisible}s 才完全不透明`);
+    assert.equal(heroObtainBarVisualOf(rowVisible).fillRange, 0, '行亮透那一刻条必须是空的');
+    // 整段增长都落在入场动画内（留 0.06s 给收尾提示）
+    assert.ok(T.fillDelay + T.fill <= T.total - 0.05,
+        `填充结束 ${T.fillDelay + T.fill} 太贴近总时长 ${T.total}`);
+});
+
+test('★填充单调增长到目标：中途每一帧都比上一帧宽，末帧正好是 current/max', () => {
+    const T = HERO_OBTAIN_TIMELINE;
+    const start = T.fillDelay;
+    const end = T.fillDelay + T.fill;
+    let previous = -1;
+    for (let step = 0; step <= 10; step += 1) {
+        const value = heroObtainBarVisualOf(start + (end - start) * step / 10).fillRange;
+        assert.ok(value > previous, `第 ${step} 个采样点没长：${previous} → ${value}`);
+        previous = value;
+    }
+    const ratio = heroObtainFillRatioOf(10, 20);
+    assert.equal(heroObtainBarVisualOf(end).fillRange * ratio, 0.5, '10/20 的终态是半条');
+});
+
+test('数字滚动与填充同一段时钟：起跑 0/N、到点 current/N、中途取中间值', () => {
+    const T = HERO_OBTAIN_TIMELINE;
+    assert.equal(heroObtainCountUpOf(T.fillDelay, 10, 20), '0/20');
+    assert.equal(heroObtainCountUpOf(T.fillDelay + T.fill, 10, 20), '10/20');
+    const midway = Number(heroObtainCountUpOf(T.fillDelay + T.fill * 0.5, 10, 20).split('/')[0]);
+    assert.ok(midway > 0 && midway < 10, `半程应停在中间值，实际 ${midway}`);
+});
+
+test('★条宽与数字同一口径：任一时刻条宽 ≈ 数字占比（差不超过一个刻度）', () => {
+    const T = HERO_OBTAIN_TIMELINE;
+    const target = 10;
+    const max = 20;
+    for (let step = 1; step < 10; step += 1) {
+        const t = T.fillDelay + T.fill * step / 10;
+        const bar = heroObtainBarVisualOf(t).fillRange;
+        const number = Number(heroObtainCountUpOf(t, target, max).split('/')[0]);
+        assert.ok(Math.abs(bar - number / target) <= 1 / target + EPS,
+            `${t.toFixed(2)}s 条 ${(bar * 100).toFixed(0)}% 却显示 ${number}/${max}`);
+    }
 });

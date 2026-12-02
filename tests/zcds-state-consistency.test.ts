@@ -10,6 +10,7 @@ import { ZCMapGeometry } from '../assets/script/app/zcds/model/ZCMapGeometry';
 import { ZCCardType, ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZCHexState, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZCUnitRegistry } from '../assets/script/app/zcds/model/systems/ZCUnitRegistry';
+import { ZCTileSystem } from '../assets/script/app/zcds/model/systems/ZCTileSystem';
 import { ZCDevelopmentSystem } from '../assets/script/app/zcds/model/systems/ZCDevelopmentSystem';
 import { assetPath } from './helpers/asset-paths';
 
@@ -514,6 +515,72 @@ test('缓存的索敌目标在破墙、摧毁建筑和重开对局后立即更�
     game.reset();
     (game as any).unitTargeting.acquire(actor);
     assert.equal(actor.targetWallHexId, config.map.enemyHomeId);
+});
+
+test('城墙减伤后按实扣反弹，破墙爆炸覆盖一圈且重连重建后不再触发', () => {
+    const match = {
+        ...config,
+        ownerWallSkills: { player: {
+            hpPct: 0, damageReductionPct: 25, burstDamage: 51, burstRadius: 1,
+            reflectChancePct: 40, reflectDamagePct: 100,
+        } },
+    };
+    const home = match.map.playerHomeId;
+    const neighbors = match.map.hexes[home].neighbors;
+    const far = match.map.enemyHomeId;
+    assert.equal(neighbors.length, 6);
+    const snapshot = ZCGameModel.createInitialState(() => .5, match);
+    snapshot.units = [
+        ...[home, ...neighbors, far].map((id, index) => ({ ...unit(index + 1, 'enemy', id), hp: 200, maxHp: 200 })),
+        { ...unit(9, 'player', home), hp: 200, maxHp: 200 },
+    ];
+    snapshot.nextUnitId = 10;
+    let roll = .4;
+    let draws = 0;
+    const random = () => { draws++; return roll; };
+    const game = new ZCGameModel(snapshot, random, match);
+    const model = game as unknown as {
+        state: typeof snapshot;
+        damageWall(source: Pick<ZCUnitState, 'owner' | 'freeX' | 'freeY'> & { id?: number },
+            wall: ZCHexState, amount: number, exposed: boolean): void;
+    };
+    const attacker = model.state.units[0];
+    const wall = model.state.hexes[home];
+    const before = wall.wallHp;
+    const beforeDraws = draws;
+    model.damageWall(attacker, wall, 100, true);
+    assert.equal(draws, beforeDraws + 1);
+    assert.equal(wall.wallHp, before - 75);
+    assert.equal(attacker.hp, 200);
+    assert.equal(game.floatTexts.at(-1)?.value, 75);
+
+    roll = .39;
+    attacker.shield = 100;
+    model.damageWall({ id: attacker.id, owner: attacker.owner, freeX: attacker.freeX, freeY: attacker.freeY }, wall, 100, true);
+    assert.equal(attacker.hp, 125);
+    assert.equal(attacker.shield, 100);
+    const environmentalDraws = draws;
+    model.damageWall({ owner: 'enemy', freeX: attacker.freeX, freeY: attacker.freeY }, wall, 1, true);
+    assert.equal(draws, environmentalDraws + 1);
+    assert.equal(attacker.hp, 125);
+    delete attacker.shield;
+    wall.wallHp = 10;
+    model.damageWall(attacker, wall, 100, true);
+    assert.equal(attacker.hp, 64);
+    assert.deepEqual(model.state.units.slice(1).map(target => target.hp), [149, 149, 149, 149, 149, 149, 200, 200]);
+    assert.equal(wall.wallBurstDone, true);
+    const invalid = game.exportSnapshot();
+    Object.assign(invalid.hexes[home], { wallBurstDone: 'yes' });
+    assert.equal(ZCGameModel.isValidSnapshot(invalid, match), false);
+
+    const restored = new ZCGameModel(game.exportSnapshot(), random, match) as unknown as typeof model;
+    const rebuiltWall = restored.state.hexes[home];
+    ZCTileSystem.finishDevelopment(rebuiltWall, match);
+    restored.damageWall(restored.state.units[0], rebuiltWall, 1000, true);
+    assert.equal(rebuiltWall.wallHp, 0);
+    assert.equal(rebuiltWall.wallBurstDone, true);
+    assert.equal(restored.state.units[0].battleState, 'dead');
+    assert.equal(restored.state.units[1].hp, 149);
 });
 
 test('建筑受击按格心向附近守军广播仇恨', () => {

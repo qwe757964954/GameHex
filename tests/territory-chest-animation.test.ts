@@ -52,7 +52,7 @@ import {
     territoryChestStarFx,
     territoryChestTailFade,
     type ITerritoryChestSpec,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER, type TerritoryChestTier } from '../assets/script/app/territory/model/TerritoryChestTier';
 
 const WEAK = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.weak];
@@ -453,7 +453,7 @@ test('白光爆点整层移除：模型不导出、参数表不带、视图不�
         assert.equal((spec as unknown as Record<string, unknown>).flashStart, undefined, `${spec.tier} 不该再有 flashStart`);
         assert.equal((spec as unknown as Record<string, unknown>).flashPeak, undefined, `${spec.tier} 不该再有 flashPeak`);
     }
-    const modelSrc = readFileSync('assets/script/app/territory/model/TerritoryChestAnimation.ts', 'utf8');
+    const modelSrc = readFileSync('assets/script/app/territory/view/TerritoryChestAnimation.ts', 'utf8');
     const modelBody = modelSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     assert.doesNotMatch(modelBody, /export function territoryChestFlashAlpha/, '模型不许再导出白光时间轴');
     assert.doesNotMatch(modelBody, /readonly flashStart/, '参数表不许再声明 flash 字段');

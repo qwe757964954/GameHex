@@ -9,14 +9,12 @@ import { toCount, withTimeout } from '../net/RequestGuard';
 import { READ_TIMEOUT_MS_SLOW } from '../net/Timeouts';
 
 /** 界面编号 —— 协议 mark 的服务端口径，不要用 MainTab 下标；其他入口统一 = 1。 */
-export const GAME_VIEW_MARK = {
-    /** 其他底栏入口。 */
-    Other: 1,
-    /** 世界（大地图）。 */
-    World: 2,
-} as const;
+export enum GAME_VIEW_MARK {
+    Other = 1,
+    World = 2,
+}
 
-export type GameViewMark = (typeof GAME_VIEW_MARK)[keyof typeof GAME_VIEW_MARK];
+export type GameViewMark = GAME_VIEW_MARK;
 
 /** 上报硬超时（毫秒）。埋点卡住不该拖住调用方，也不该让请求在队列里飘着。 */
 export const GAME_VIEW_CLICK_TIMEOUT_MS = READ_TIMEOUT_MS_SLOW;

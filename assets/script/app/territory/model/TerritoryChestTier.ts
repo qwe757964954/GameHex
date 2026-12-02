@@ -6,13 +6,13 @@
  */
 
 /** 档位常量。 */
-export const TERRITORY_CHEST_TIER = {
-    weak: 'weak',
-    medium: 'medium',
-    strong: 'strong',
-} as const;
+export enum TERRITORY_CHEST_TIER {
+    weak = 'weak',
+    medium = 'medium',
+    strong = 'strong',
+}
 
-export type TerritoryChestTier = typeof TERRITORY_CHEST_TIER[keyof typeof TERRITORY_CHEST_TIER];
+export type TerritoryChestTier = TERRITORY_CHEST_TIER;
 
 /** 弱档上界（不含）。 */
 export const TERRITORY_CHEST_WEAK_BELOW = 100;

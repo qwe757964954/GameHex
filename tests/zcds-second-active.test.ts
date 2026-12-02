@@ -393,24 +393,28 @@ test('多点打击：随机模式用同一套随机序列就能重演出同一�
     assert.deepEqual(run(), run(), '同一随机序列 → 同一批目标');
 });
 
-test('追踪导弹：一次施法恒定 3 颗（配表 strikeCount=5 被登记值钳掉）', () => {
-    //  2026-11-05 用户：「导弹技能有偶尔出现 6 个的情况，不符合技能设计恒定是 3 个」。
-    //  6 个的真实来源是**两条龙各发 3 颗**（挑人上限 = 表里 strikeCount，Lv3 是 5）；
-    //  单次施法本身必须恒定 3 颗，这一条钉住它。
+test('追踪导弹：发数听配表 strikeCount（3/4/5），目录不再登记恒定发数', () => {
+    //  2026-12-02 用户口径变更：「把 count: 3 去掉，其他的按照设计案要求同步」。
+    //  设计案第 50 行 K/L/M 三列写死 3 / 4 / 5 枚，而目录登记的 `count: 3` 会整体盖掉
+    //  `strikeCount` ⇒ L2 的 4 枚、L3 的 5 枚从来发不出来。
+    //
+    //  历史（2026-11-05）：曾用 `count: 3` 治「一次出现 6 颗」。那个 6 的真实来源是
+    //  **两条龙各自施法**（3 + 3），单次施法本身没错；拿恒定发数压掉等级成长属于
+    //  治错了地方，所以本轮撤掉，改回「发数 = 配表 strikeCount」。
     const missile = zcMissileFxOf('68010');
     assert.ok(missile, '镭射飞龙必须登记导弹弹体/爆炸 prefab');
-    assert.equal(missile.count, 3, '策划口径：每次恒定 3 颗');
+    assert.equal(missile.count, undefined, '不再登记恒定发数，发数交给 pvpSkillPlan.strikeCount');
 
     const caster = makeUnit(1, ZCOwner.Player, 0, '68010');
-    //  6 个敌人全在半径内：配表 count=5 时有 5 个候选，钳到 3 之后只该发 3 颗。
+    //  6 个敌人全在半径内：候选足够，发数只该等于传进来的 count。
     const enemies = [2, 3, 4, 5, 6, 7].map((id) => makeUnit(id, ZCOwner.Enemy, (id - 1) * 15, '68028'));
     const units = [caster, ...enemies];
     const state = makeState(units, 5);
     const { context, pushed } = strikeContext(units, () => 0.5);
-    const fire = (missileCount?: number): number => {
+    const fire = (count: number, missileCount?: number): number => {
         pushed.length = 0;
         const fired = ZCSkillResolutionSystem.strikeTargets(state, caster, {
-            count: 5, radius: 336 * 0.3, damageRate: 8, nearest: true,
+            count, radius: 336 * 0.3, damageRate: 8, nearest: true,
             missilePrefabPath: missile.missilePrefabPath,
             impactPrefabPath: missile.impactPrefabPath,
             arcOffset: missile.arcOffset,
@@ -420,12 +424,15 @@ test('追踪导弹：一次施法恒定 3 颗（配表 strikeCount=5 被登记�
         assert.equal(fired, pushed.length, '返回的就是真正推出去的弹体数');
         return fired;
     };
-    assert.equal(fire(missile.count), 3, '恒定发数 3');
+    //  没登记恒定发数 ⇒ 三档各自听配表的 3 / 4 / 5。
+    assert.equal(fire(3), 3, 'L1：3 颗');
+    assert.equal(fire(4), 4, 'L2：4 颗');
+    assert.equal(fire(5), 5, 'L3：5 颗');
     assert.deepEqual(pushed.map((item) => item.effectPrefabPath),
-        [missile.missilePrefabPath, missile.missilePrefabPath, missile.missilePrefabPath]);
-    assert.equal(new Set(pushed.map((item) => item.targetUnitId)).size, 3, '3 颗各瞄一个目标，不重复补发');
-    //  没登记恒定发数 ⇒ 听配表的 5：证明 3 来自登记值，而不是把 count 写死成 3。
-    assert.equal(fire(undefined), 5, '没登记时听配表 count=5');
+        Array(5).fill(missile.missilePrefabPath), '每颗都用同一份弹体美术');
+    assert.equal(new Set(pushed.map((item) => item.targetUnitId)).size, 5, '5 颗各瞄一个目标，不重复补发');
+    //  保留「显式传 missileCount 仍能钳」的能力：目录哪天要恒定发数，还走这条口子。
+    assert.equal(fire(5, 2), 2, '显式恒定发数仍生效');
 });
 
 // ── 五、状态域的两个消费点 ─────────────────────────────────────────────────────

@@ -7,7 +7,7 @@
  * >   玩家只能通过章节按钮播放切换动画，回到已通过的章节」
  *
  * 三层判据：
- * 1. **纯曲线**（`model/TerritoryChapterSwitch`）—— 时长 / 位移方向 / 退化兜底；
+ * 1. **纯曲线**（`view/TerritoryChapterSwitch`）—— 时长 / 位移方向 / 退化兜底；
  * 2. **触发源** —— 只有玩家点章节按钮才发命令（自动推进不许发，这是用户的原话）；
  * 3. **接线** —— 页面/视图里那几根线一根都不能少（少一根就是"点了没动画"或"云永远盖着"）。
  *
@@ -36,8 +36,8 @@ import {
     territoryChapterSwitchSinkOffset,
     territoryChapterSwitchTotalSeconds,
     territoryChapterSwitchWanted,
-} from '../assets/script/app/territory/model/TerritoryChapterSwitch';
-import { territoryCloudClearAction } from '../assets/script/app/territory/model/TerritoryCloud';
+} from '../assets/script/app/territory/view/TerritoryChapterSwitch';
+import { territoryCloudClearAction } from '../assets/script/app/territory/view/TerritoryCloud';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 /** 行尾归一化：SVN 合并后部分文件是 CRLF，接线断言都按 `\n` 写。 */

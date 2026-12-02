@@ -1,5 +1,5 @@
 import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
-import {ProgressBar, SpriteFrame} from 'cc';
+import { easing, ProgressBar, SpriteFrame } from 'cc';
 import {
     HEX_GRID_CONTENT_LIFT,
     HEX_GRID_FACE_HEIGHT,
@@ -217,7 +217,7 @@ export function healthBarDamageTrailScale(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 1;
     if (elapsed >= HEALTH_BAR_DAMAGE_TRAIL_SECONDS) return 0;
     const progress = elapsed / HEALTH_BAR_DAMAGE_TRAIL_SECONDS;
-    return 1 - progress * progress * (3 - 2 * progress);
+    return 1 - easing.smooth(progress);
 }
 
 /**
@@ -272,16 +272,16 @@ export const POP_DIP_AT = 0.82;
 export function elasticPopScale(t: number, from: number = POP_FROM_SCALE): number {
     const k = t < 0 ? 0 : (t > 1 ? 1 : t);
     if (k < POP_PEAK_AT) {
-        const eased = 1 - Math.pow(1 - k / POP_PEAK_AT, 3);
+        const eased = easing.cubicOut(k / POP_PEAK_AT);
         return from + (POP_PEAK_SCALE - from) * eased;
     }
     if (k < POP_DIP_AT) {
         const u = (k - POP_PEAK_AT) / (POP_DIP_AT - POP_PEAK_AT);
-        const eased = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+        const eased = easing.quadInOut(u);
         return POP_PEAK_SCALE + (POP_DIP_SCALE - POP_PEAK_SCALE) * eased;
     }
     const u = (k - POP_DIP_AT) / (1 - POP_DIP_AT);
-    const eased = 1 - (1 - u) * (1 - u);
+    const eased = easing.quadOut(u);
     return POP_DIP_SCALE + (1 - POP_DIP_SCALE) * eased;
 }
 
@@ -340,7 +340,7 @@ export function floatTextEntrance(progress: number, entranceProgress: number = F
     // `entranceProgress <= 0`（瞬时入场）走下面 `progress >= span` 那一支，不必特判。
     const span = entranceProgress > 0 ? entranceProgress : 1e-6;
     const k = progress <= 0 ? 0 : (progress >= span ? 1 : progress / span);
-    return 1 - Math.pow(1 - k, 3);
+    return easing.cubicOut(k);
 }
 
 /**
@@ -376,7 +376,7 @@ export function floatTextDrift(progress: number, entranceProgress: number = FLOA
     const span = 1 - start;
     if (span <= 0) return 0;
     const u = Math.min(1, (progress - start) / span);
-    return u * (2 - u);
+    return easing.quadOut(u);
 }
 
 /**
@@ -434,7 +434,7 @@ export function floatTextGoldDrop(progress: number): IFloatTextGoldFrame {
     const holdEnd = Math.min(1, dropSpan + holdSpan);
     if (p <= dropSpan) {
         const k = p / dropSpan;
-        const fall = k * k;
+        const fall = easing.quadIn(k);
         return {
             drop: FLOAT_TEXT_GOLD_DROP_PX * (1 - fall),
             scale: FLOAT_TEXT_GOLD_POP + (1 - FLOAT_TEXT_GOLD_POP) * fall,
@@ -444,7 +444,7 @@ export function floatTextGoldDrop(progress: number): IFloatTextGoldFrame {
     }
     if (p <= holdEnd) return { drop: 0, scale: 1, fade: 1, spin: 1 };
     const k = holdEnd >= 1 ? 1 : (p - holdEnd) / (1 - holdEnd);
-    const shrink = k * k;
+    const shrink = easing.quadIn(k);
     return { drop: 0, scale: Math.max(0, 1 - shrink), fade: Math.max(0, 1 - shrink), spin: 1 };
 }
 
@@ -497,7 +497,7 @@ export function floatTextGoldRise(progress: number): IFloatTextGoldRiseFrame {
     const p = progress <= 0 ? 0 : progress >= 1 ? 1 : (Number.isFinite(progress) ? progress : 1);
     const riseSpan = FLOAT_TEXT_GOLD_RISE_SPAN > 0 ? Math.min(1, FLOAT_TEXT_GOLD_RISE_SPAN) : 1;
     const k = Math.min(1, p / riseSpan);
-    const rise = FLOAT_TEXT_GOLD_RISE_PX * k * (2 - k);
+    const rise = FLOAT_TEXT_GOLD_RISE_PX * easing.quadOut(k);
     const fadeStart = Math.min(1, Math.max(0, FLOAT_TEXT_GOLD_FADE_START));
     const fadeSpan = 1 - fadeStart;
     const u = fadeSpan <= 0 ? 1 : Math.min(1, Math.max(0, (p - fadeStart) / fadeSpan));
@@ -1188,7 +1188,7 @@ export function zcTamedSpawnGrowScale(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return ZC_TAMED_SPAWN_GROW_FROM;
     if (elapsed >= ZC_TAMED_SPAWN_GROW_SECONDS) return 1;
     const t = elapsed / ZC_TAMED_SPAWN_GROW_SECONDS;
-    const eased = 1 - (1 - t) * (1 - t);
+    const eased = easing.quadOut(t);
     return ZC_TAMED_SPAWN_GROW_FROM + (1 - ZC_TAMED_SPAWN_GROW_FROM) * eased;
 }
 
@@ -1201,9 +1201,10 @@ export function zcTamedSpawnGrowScale(elapsed: number): number {
  *  · 主城格的 `cardId` 恒 `null`（`ZCSnapshotCodec`）⇒ 这里连 `cardId` 都拿不到。
  * 于是「表里配了 buildIcon、画面却永远是 hq-base」曾经是一条**没接线**的路（2026-11-30 第 73 批）。
  */
-export function zcBuildingArt(art: IZCBattlePresentationArt, cardId: string | null, building: string): SpriteFrame | null {
+export function zcBuildingArt(art: IZCBattlePresentationArt, cardId: string | null, building: string, towerId?: number): SpriteFrame | null {
     const configured = cardId ? art.buildingFramesByCardId.get(cardId) : null;
     if (configured) return configured;
+    if (building === 'tower' && towerId) return art.buildingFrames.get(`tower-${towerId}`) ?? null;
     // `??` 同时吃掉 null 与 undefined：`hqFrame` 是可选字段（视图测试的 art 桩就没有它）。
     if (building === 'hq') return art.hqFrame ?? art.buildingFrames.get('hq-base') ?? null;
     if (building === 'barracks') return art.buildingFrames.get('barracks-default') ?? null;

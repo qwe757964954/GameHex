@@ -20,7 +20,7 @@ import {
     TERRITORY_CHEST_ART_METRICS,
     TERRITORY_CHEST_OPEN_FRAMES,
     territoryChestPlacement,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { readPngAlphaBox } from './helpers/png-alpha';
 import { assetPath } from './helpers/asset-paths';
 

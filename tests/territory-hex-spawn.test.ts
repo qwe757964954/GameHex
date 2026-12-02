@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
-import * as model from '../assets/script/app/territory/model/TerritoryHexSpawn';
+import * as model from '../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 import {
     TERRITORY_HEX_SPAWN_FROM_SCALE,
     TERRITORY_HEX_SPAWN_OPACITY_PORTION,
@@ -18,7 +18,7 @@ import {
     territoryHexSpawnBatchSeconds,
     territoryHexSpawnDelays,
     territoryHexSpawnFrame,
-} from '../assets/script/app/territory/model/TerritoryHexSpawn';
+} from '../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 
 test('迟到的首份快照只更新翻格和生成基准，下一次开地照常播', () => {
     const MapView = loadTerritoryMapViewClass();
@@ -68,7 +68,7 @@ function viewClass(): any {
         console,
         require: (name: string) => {
             if (name === 'cc') return { Node: class {}, UIOpacity: class {} };
-            if (name === '../model/TerritoryHexSpawn') return model;
+            if (name === './TerritoryHexSpawnCurve' || name === '../view/TerritoryHexSpawnCurve') return model;
             throw new Error(`未预期依赖 ${name}`);
         },
     });

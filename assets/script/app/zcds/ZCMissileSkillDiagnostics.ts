@@ -1,13 +1,5 @@
 import { ZCDC_LOG_MISSILE } from './ZCDCLogSwitch';
 
-/**
- * 镭射飞龙 68010 的技能计划门槛，0 = 按真实等级。
- * 101003 追踪导弹三档要 9/18/24 级，测试号基本 1 级，整条链会被 selectZCSkillPlans 过滤掉。
- * 这里只抬 68010 的技能计划筛选，单位成长仍用真实等级。上线前必须改回 0。
-*/
-export const ZC_MISSILE_DEBUG_HERO_LEVEL = 24;
-
-/** 需要监视追踪导弹诊断的单位 ID 清单。*/
 const ZC_MISSILE_WATCH_UNIT_IDS: readonly string[] = ['68010'];
 
 export function zcIsMissileWatchUnit(unitId: string | number | null | undefined): boolean {

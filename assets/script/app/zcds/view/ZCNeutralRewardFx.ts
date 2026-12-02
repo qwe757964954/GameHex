@@ -1,4 +1,4 @@
-import { Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
+import { easing, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
 import { ZCOwner } from '../model/ZCMapConfig';
 import {
     ZC_NEUTRAL_REWARD_COIN_COUNT,
@@ -33,7 +33,7 @@ import { ZC_EFFECT_COLORS } from './ZCTheme';
  * 「金币栏」的视觉重心。节点没绑 / 没进场景 ⇒ `coinPanel` 为 `null` ⇒ 金币不播，
  * 排查先看 `ZCGameHUDView.coinPanel` 的 prefab 绑定。
  *
- * `model/ZCNeutralBurst` 那份喷发曲线当前不接线（保留备用），事件时长与视图都按
+ * `ZCNeutralBurst` 那份喷发曲线当前不接线（保留备用），事件时长与视图都按
  * 本文件的飞行 / 读数时间轴走 —— 别再按它那份需求注释把 HUD 落点删掉。
  *
  * 与 `TerritoryGainBurst` 同一套口径：纯类、非 Component、逐帧 `render`、禁 tween，
@@ -229,7 +229,7 @@ export function neutralRewardRiseFrame(startedAt: number, now: number): IZCNeutr
         return { y: 0, opacity: 0, visible: false };
     }
     const t = Math.min(local / ZC_NEUTRAL_REWARD_RISE_SECONDS, 1);
-    const easeOut = 1 - Math.pow(1 - t, 3);
+    const easeOut = easing.cubicOut(t);
     const fadeIn = Math.min(1, t / 0.15);
     const fadeOut = Math.min(1, (1 - t) / 0.3);
     return { y: ZC_NEUTRAL_REWARD_RISE_LIFT_PX * easeOut, opacity: Math.min(fadeIn, fadeOut), visible: true };

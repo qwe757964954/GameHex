@@ -6,7 +6,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 import { loadTsModule } from './helpers/cc-sandbox';
 import * as upgrade from '../assets/script/app/card/CardUpgradeCost';
-import * as layout from '../assets/script/app/territory/model/TerritoryChestOpenLayout';
+import * as layout from '../assets/script/app/territory/view/TerritoryChestOpenLayout';
 
 const COORDINATOR_TS = 'assets/script/app/bootstrap/main/MainChestRewardCoordinator.ts';
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));

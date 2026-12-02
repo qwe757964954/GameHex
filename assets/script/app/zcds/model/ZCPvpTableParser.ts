@@ -111,11 +111,17 @@ export function globalNumberOr(global: Record<string, unknown>, field: string, f
 }
 
 function parseTraits(value: unknown): ZCCardTraits | undefined {
-    if (value === null || value === undefined) return undefined;
+    if (value === null || value === undefined || value === '') return undefined;
     const raw = object(value, 'cards[].traits');
+    const attack = raw.attack;
+    const camp = raw.camp;
+    // 建筑卡留空：导出表里这一列可能是空串，也可能是缺键的空对象 ⇒ 都按「没有特性」处理。
+    const blankAttack = attack === null || attack === undefined || attack === '';
+    const blankCamp = camp === null || camp === undefined || camp === '';
+    if (blankAttack && blankCamp) return undefined;
     return {
-        attack: text(raw.attack, 'cards[].traits.attack') as ZCAttackTrait,
-        camp: text(raw.camp, 'cards[].traits.camp') as ZCCampTrait,
+        attack: text(attack, 'cards[].traits.attack') as ZCAttackTrait,
+        camp: text(camp, 'cards[].traits.camp') as ZCCampTrait,
     };
 }
 
@@ -334,7 +340,7 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
  * `unitId == null` 认建筑卡（`if (!card.unitId) continue;`），填上会把建筑当成
  * 「引用了不存在单位的出战卡」，让 `assertDeckUnitsPlayable()` 在预加载期抛错、整局进不去。
  * 它们不需要单位：建筑耐久来自 `baseHp`（`+ 品级 × cyclePerTierValue`），
- * 城墙走 `PVP-全局.wallMaxHp`。
+ * 城墙等级耐久由城墙表提供，缺少等级时使用全局默认值。
  * - `spawnSeconds` 取 `soilderAddTime` —— 合表后「产兵间隔」只剩这一个来源。
  * 原 `pvpUnit.spawnSeconds` 是与它语义重复的僵尸列（35 行里 34 行数值不同，
  * 且因 `cycleSeconds` 优先取 `soilderAddTime` 而几乎永不生效），已随表废弃。
@@ -395,6 +401,11 @@ export function parseUnits(
             unitId,
             ...(captain ? { captain: true } as const : {}),
             name: text(raw.name, `pvpCard.${label}.name`),
+            // 卡面头像 / 品级跟着单位定义带一份：主角 1001 只进单位目录、不进卡目录，
+            // 战斗统计这类按卡展示的地方只能从这里取（见 `ZCUnitDefinition.headIcon`）。
+            headIcon: optionalText(raw.headIcon, `pvpCard.${label}.headIcon`),
+            // 品级是可选展示字段：单测的最小行可以不带；正式卡表由 `parseCard` 侧照样校验。
+            rarity: raw.rarity == null || raw.rarity === '' ? undefined : parseCardRarity(raw.rarity),
             maxHp: number(raw.unitMaxHp, `pvpCard.${label}.unitMaxHp`),
             attack: number(raw.unitAttack, `pvpCard.${label}.unitAttack`),
             moveSpeed: number(raw.unitMoveSpeed, `pvpCard.${label}.unitMoveSpeed`),

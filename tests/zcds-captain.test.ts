@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readRefRows } from './helpers/ref-kvc';
+import { parseBattleHeroAttrs } from '../assets/script/app/battle/BattleStartModel';
 import { ZC_CAPTAIN_UNIT_ID } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
@@ -216,6 +217,41 @@ test('受击强锁可跨半径，已有锁定不被更近单位或守家求援�
     assert.ok(captain.freeX > before + 250);
     assert.equal(captain.targetBuildingHexId, null);
     assert.equal(captain.targetWallHexId, null);
+});
+
+test('正式进战按席位应用主角的服务端属性，主角仍由主城产出', () => {
+    const heroId = Number(ZC_CAPTAIN_UNIT_ID);
+    const units = ['enemy', 'self'].map((roleId, index) => ({
+        campId: index + 1, roleId, serverId: 1, name: roleId, power: 1,
+        avatarId: '', headFrameId: '', gradeId: 1, gradeScore: 1,
+        heroIds: [68001], artifactId: 1, artifactLevel: 1,
+        heroAttrs: parseBattleHeroAttrs([{ heroId, attrs: roleId === 'self' ? [
+            { attrId: 'attack', value: '200' },
+            { attrId: 'attack.addRate', value: '-25' },
+            { attrId: 'maxHp', value: '500' },
+            { attrId: 'levelHpRatio', value: '1.2' },
+        ] : [
+            { attrId: 'attack', value: '80' },
+            { attrId: 'levelAttackRatio', value: '0' },
+            { attrId: 'maxHp', value: '300' },
+        ] }]),
+    }));
+    const battle = { battleId: 'captain', seed: '42', version: 'test', units };
+    const { matchConfig } = buildZCBattleEntry(prepared, { battle, selfRoleId: 'self' });
+    for (const deck of [matchConfig.playerDeck, matchConfig.enemyDeck]) {
+        assert.equal(deck.some(card => card.id === ZC_CAPTAIN_UNIT_ID), false);
+    }
+    const { game, state } = setup(matchConfig);
+    game.tick(0.05);
+    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Player, ZC_CAPTAIN_UNIT_ID).attack, 150);
+    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Enemy, ZC_CAPTAIN_UNIT_ID).attack, 0);
+    assert.equal(captainOf(state).maxHp, 600);
+    assert.equal(captainOf(state, ZCOwner.Enemy).maxHp, 300);
+
+    const combined = buildZCClientCombatConfig(config, battle, 'self', undefined, {
+        player: { ownedSkinIds: [1], collectionRows: [{ skinCount: 1, attackRate: 10, hpRate: 25 }] },
+    }).config;
+    assert.deepEqual(combined.unitRates?.player?.[ZC_CAPTAIN_UNIT_ID], { attackRate: 1.1, hpRate: 1.5 });
 });
 
 test('主角皮肤收集倍率按席位注入，同一皮肤只计一次', () => {

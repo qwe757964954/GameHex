@@ -16,10 +16,14 @@ export type ITerritoryProgressView = Pick<TerritoryProgress,
     | 'prerequisiteBlockers'
     // 「有没有锁标」的唯一口径（前置关卡没打通 ∪ 前置宝箱解锁了没点开），关卡焦点只认没锁的格。
     | 'isPrerequisitePending'>;
-export const TERRITORY_STATION_STATE = {
-    owned: 'owned', exploring: 'exploring', available: 'available', locked: 'locked',
-} as const;
-export type TerritorySiteState = typeof TERRITORY_STATION_STATE[keyof typeof TERRITORY_STATION_STATE];
+export enum TERRITORY_STATION_STATE {
+    owned = 'owned',
+    exploring = 'exploring',
+    available = 'available',
+    locked = 'locked',
+}
+
+export type TerritorySiteState = TERRITORY_STATION_STATE;
 
 export interface ITerritoryStationState {
     readonly unlocked: boolean;

@@ -43,12 +43,12 @@ import {
     TERRITORY_WALLET_RES_IDS,
     TERRITORY_WALLET_RES_KEY,
     territoryWalletResKeyOf,
-} from '../assets/script/app/territory/model/TerritoryResourceGain';
+} from '../assets/script/app/territory/view/TerritoryResourceGain';
 import { assetPath } from './helpers/asset-paths';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
-import * as territoryPreviewCinemaModule from '../assets/script/app/territory/model/TerritoryPreviewCinema';
-import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
+import * as territoryBattleApproachModule from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 
@@ -794,7 +794,7 @@ function loadBurstModule(): Record<string, unknown> {
             // 未解锁云的**格位集合**（2026-10-23）：MapView 多了一条来自 model 的**值导入**
             // （`territoryCloudCells`），不只是 class。本用例的判据与云无关 ⇒ 给空集合
             // （视图那边全是空壳，没人读这些常量）。
-            if (id === '../model/TerritoryCloud') return {
+            if (id === '../view/TerritoryCloud' || id === './TerritoryCloud') return {
                 territoryCloudCells: () => [],
                 TERRITORY_CLOUD_SCALE: 1,
                 TERRITORY_CLOUD_ART_OFFSET_Y: -21,
@@ -809,9 +809,9 @@ function loadBurstModule(): Record<string, unknown> {
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
             // 「预告首领关」过场的时间轴（2026-11-09）：给**真模块**（纯函数、零 cc）。
             // 退化成空实现会让「什么时候推镜 / 什么时候放开压住格」的断言无从断言。
-            if (id === '../model/TerritoryPreviewCinema') return territoryPreviewCinemaModule;
+            if (id === '../view/TerritoryPreviewCinema' || id === './TerritoryPreviewCinema') return territoryPreviewCinemaModule;
             // 战斗过场曲线（2026-11-02）：纯函数、与本文件判据无关 ⇒ 给真模块，别抄一份常量。
-            if (id === '../model/TerritoryBattleApproach') return territoryBattleApproachModule;
+            if (id === '../view/TerritoryBattleApproach' || id === './TerritoryBattleApproach') return territoryBattleApproachModule;
             // 2026-11-02 整页过场：地图视图新增的云盖层依赖。这组用例不演过场 ⇒ 给个空壳，
             // 千万别写 `throw` 兜底就完事（新增 import 必须同步补桩，见 `Unexpected dependency`）。
             if (id === './TerritoryBattleCover') {

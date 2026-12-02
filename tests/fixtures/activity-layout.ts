@@ -2,13 +2,25 @@
  * Activity 静态/测试对齐用版面真源与夹具。
  * 生产侧 `LayerActivityLayout` 只保留运行时进度条、宝箱位移与预览气泡公式。
  */
-import { fguiTopLeftToCocos } from '../../assets/script/core/layout/FguiLayout';
 import type { ILayoutPoint } from '../../assets/script/app/activity/LayerActivityLayout';
-
-export { fguiTopLeftToCocos };
 
 export const ACTIVITY_CANVAS_WIDTH = 720;
 export const ACTIVITY_CANVAS_HEIGHT = 1280;
+
+/** 归档夹具自带换算：FGUI 左上角原点 → Cocos 中心原点（生产侧已改为成品数值）。 */
+export function fguiTopLeftToCocos(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    parentW: number = ACTIVITY_CANVAS_WIDTH,
+    parentH: number = ACTIVITY_CANVAS_HEIGHT,
+): ILayoutPoint {
+    return {
+        x: x + width / 2 - parentW / 2,
+        y: parentH / 2 - y - height / 2,
+    };
+}
 
 export const ACTIVITY_STRIP_WIDTH = 606;
 export const ACTIVITY_STRIP_HEIGHT = 92;

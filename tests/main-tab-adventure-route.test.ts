@@ -76,9 +76,8 @@ test('territory stations open details and start a table-driven local PVE battle'
     const texts = readFileSync(new URL('../assets/script/app/territory/application/TerritoryTexts.ts', import.meta.url), 'utf8');
     assert.match(texts, /请先通关本章最后一个首领关卡/);
     assert.doesNotMatch(texts, /请先占领本章全部站点/, '占领率口径的旧文案必须删掉，否则提示与判据自相矛盾');
-    // 章节记忆走 store 端口（委托断言读适配器）。
-    assert.match(adapter, /this\.store\.loadLastChapter/);
-    assert.match(adapter, /this\.store\.saveLastChapter/);
+    // 章节记忆收口到服务端 `ChapterInfo.selectChapter`，适配器不再维护本地「上次章节」。
+    assert.doesNotMatch(adapter, /loadLastChapter|saveLastChapter/);
     // 站点详情面板已移除（2026-10-27）⇒ 关卡 / 首领改走 PopupBase 的「关卡界面」。
     assert.match(model, /selectSite\(site: TerritorySite\)/);
     assert.match(page, /LevelInfoPanel/);

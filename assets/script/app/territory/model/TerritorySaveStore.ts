@@ -1,6 +1,5 @@
 import {
     TERRITORY_ACTIVATED_LEVELS_KEY,
-    TERRITORY_LAST_CHAPTER_KEY,
     TERRITORY_PASSED_LEVELS_KEY,
     TERRITORY_STORAGE_PREFIX,
     TERRITORY_TEXTS,
@@ -164,24 +163,6 @@ export class TerritorySaveStore {
             ? `server:${encodeURIComponent(owner.serverId)}:role:${encodeURIComponent(owner.roleId)}:`
             : 'preview:';
         this.storage = owner ? storage : null;
-    }
-
-    loadLastChapter(availableChapters: readonly number[], fallback = 1): number {
-        const key = `${TERRITORY_LAST_CHAPTER_KEY}.${this.namespace}`;
-        const raw = this.readRaw(key);
-        const chapterId = Math.max(1, Math.floor(Number(raw)));
-        return availableChapters.includes(chapterId) ? chapterId : fallback;
-    }
-
-    saveLastChapter(chapterId: number): void {
-        const key = `${TERRITORY_LAST_CHAPTER_KEY}.${this.namespace}`;
-        const raw = String(Math.max(1, Math.floor(chapterId)));
-        TerritorySaveStore.memoryFallback.set(key, raw);
-        try {
-            this.storage?.setItem(key, raw);
-        } catch (error) {
-            console.warn('[TerritorySaveStore] 无法保存最近章节，本次会话改用内存记录', error);
-        }
     }
 
     /**

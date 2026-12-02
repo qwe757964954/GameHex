@@ -5,7 +5,7 @@ import {
     territoryHeroFlightCountOf,
     territoryHeroFlightFx,
     territoryHeroFlightTotalSeconds,
-} from '../model/TerritoryHeroReward';
+} from './TerritoryHeroReward';
 
 /**
  * 随机格「碎片 / 种族经验 → 飞向底部英雄按钮」的**轻量飞行**（②）。
@@ -16,7 +16,7 @@ import {
  * 随机格是「解锁即发奖」，本来就有格心喷发 + 一条合成读数，只需要**补一段**飞行。
  * 借它的壳会把「不弹窗、不锁输入」的随机格语义一起改掉。
  *
- * ⇒ 曲线另立真源 `model/TerritoryHeroReward`，但**贝塞尔公式与固定格同款**
+ * ⇒ 曲线另立真源 `view/TerritoryHeroReward`，但**贝塞尔公式与固定格同款**
  * （`TerritoryChestView.applyFly`），玩家看到的是同一种「奖励被收进按钮」的语言。
  *
  * 与 `TerritoryGainBurst` 同一套路

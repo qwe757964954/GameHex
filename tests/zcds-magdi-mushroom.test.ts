@@ -990,7 +990,9 @@ test('代码接线：施法读 auraRect*、区域两处判定都走同一个形�
     //  🔴 `castSelfAura` 已搬到 `ZCSkillResolutionSystem`（前者只留同名门面转发），
     //  断言必须指真源：指门面文件恒不命中，是那次重构漏改的假红。
     const cast = readFileSync(join(ROOT, 'assets/script/app/zcds/model/systems/ZCSkillResolutionSystem.ts'), 'utf8');
-    assert.match(cast, /auraRectHalfHeight/, 'castSelfAura 没读 auraRectHalfHeight ⇒ 表配了也没用');
+    const targeting = readFileSync(join(ROOT, 'assets/script/app/zcds/model/systems/ZCTargetingSystem.ts'), 'utf8');
+    assert.match(cast, /ZCTargetingSystem\.auraShape\(/);
+    assert.match(targeting, /auraRectHalfHeight/, 'castSelfAura 没读 auraRectHalfHeight ⇒ 表配了也没用');
     assert.match(cast, /rectHalfLength: rectHalfLength > 0/, '半长必须能随 zone 落地');
     assert.match(cast, /rectHalfHeight: rectHalfHeight > 0/, '半宽必须能随 zone 落地');
 
@@ -1057,11 +1059,11 @@ test('朝向与抬升会跟着区域抄进表现事件（视图自己算不出�
 
 test('代码接线：施法算瞄准角、视图读角度与抬升', () => {
     const cast = readFileSync(join(ROOT, 'assets/script/app/zcds/model/systems/ZCSkillResolutionSystem.ts'), 'utf8');
-    assert.match(cast, /auraFaceTarget/, 'castSelfAura 没读 auraFaceTarget ⇒ 永远朝右喷');
-    assert.match(cast, /Math\.atan2\(targetPos\.y - origin\.y, targetPos\.x - origin\.x\)/,
-        '方向必须是「本体 → 目标」的方位角');
-    assert.match(cast, /Math\.cos\(aimRadians\) \* forward/,
-        '出生点偏移必须用同一个角，否则光束中心与矩形朝向对不上');
+    const targeting = readFileSync(join(ROOT, 'assets/script/app/zcds/model/systems/ZCTargetingSystem.ts'), 'utf8');
+    assert.match(cast, /ZCTargetingSystem\.auraShape\(/);
+    assert.match(targeting, /auraFaceTarget/);
+    assert.match(targeting, /Math\.atan2\(target\.y - origin\.y, target\.x - origin\.x\)/);
+    assert.match(targeting, /Math\.cos\(facingTarget\) \* forward/);
     assert.match(cast, /auraVisualLiftPx/, 'castSelfAura 没读 auraVisualLiftPx ⇒ 光束埋在脚下');
     //  2026-11-12「跟随角色移动、固定在角色身前」：跟随距离必须由 `auraForward` 派生落地，
     //  否则区域每帧被 followCaster 拍回本体身上 ⇒ 光束从「身前 160」跳回「贴脚」。

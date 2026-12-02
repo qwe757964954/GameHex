@@ -3,10 +3,10 @@ import './cocos-easing-loader.cjs';
  * 采样「新地块生成」的曲线与错峰档期，输出 JSON 给 `tools/preview_hex_spawn.py` 画图。
  *
  * 与 `preview_chest_curves.ts` 同一套路：**图与代码同一份真源** —— 这里直接调
- * `model/TerritoryHexSpawn` 的真函数采样，改了参数重跑一遍图就跟着变，不会漂。
+ * `view/TerritoryHexSpawnCurve` 的真函数采样，改了参数重跑一遍图就跟着变，不会漂。
  *
  * 用法（在仓库根目录）：
- *     npx tsx tools/preview_hex_spawn_curves.ts
+ *     npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_hex_spawn_curves.ts
  */
 import { writeFileSync } from 'node:fs';
 import {
@@ -18,7 +18,7 @@ import {
     territoryHexSpawnBatchSeconds,
     territoryHexSpawnDelays,
     territoryHexSpawnFrame,
-} from '../assets/script/app/territory/model/TerritoryHexSpawn';
+} from '../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 
 const OUT = 'docs/.tmp-hex-spawn-curves.json';
 /** 采样步长 1/120s：图上曲线要顺，又不至于把 JSON 撑大。 */

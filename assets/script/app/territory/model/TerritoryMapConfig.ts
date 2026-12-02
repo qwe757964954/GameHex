@@ -17,16 +17,16 @@ export const TERRITORY_SILVER_CHEST_REWARD_ID = 1023;
  * 站点类型命名常量。`TerritorySiteType` 与 `TERRITORY_SITE_TYPES` 都由它推导，
  * 业务判定统一使用这里的常量，不再散落字面量。
  */
-export const TERRITORY_SITE_TYPE = {
-    stage: 'stage',
-    boss: 'boss',
-    asyncPvp: 'asyncPvp',
-    fixedResource: 'fixedResource',
-    bonus: 'bonus',
-    patrolChest: 'patrolChest',
-} as const;
+export enum TERRITORY_SITE_TYPE {
+    stage = 'stage',
+    boss = 'boss',
+    asyncPvp = 'asyncPvp',
+    fixedResource = 'fixedResource',
+    bonus = 'bonus',
+    patrolChest = 'patrolChest',
+}
 
-export type TerritorySiteType = typeof TERRITORY_SITE_TYPE[keyof typeof TERRITORY_SITE_TYPE];
+export type TerritorySiteType = TERRITORY_SITE_TYPE;
 
 /** 所有可发起战斗的站点，交互、区域进度与渲染共用。 */
 export function isTerritoryBattleSite(site: Pick<TerritorySite, 'type'>): boolean {

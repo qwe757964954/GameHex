@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 import { componentControllerModule } from './helpers/controller-context';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,6 +22,7 @@ import * as outcomeStyle from '../assets/script/app/zcds/view/ZCSettlementOutcom
  * 波次徽标 `第N/M波` 仍从第一波起常驻，两条口径互不干涉。
  */
 const STUB_CC = {
+    easing,
     // ⚠️ `ccclass` 必须返回**装饰器函数**：`@ccclass('X')` 展开成 `__decorate([ccclass('X')], Y)`，
     //    直接把入参字符串返回会让 `__decorate` 拿字符串当函数调 ⇒ 抛 `d is not a function`。
     _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },

@@ -4,7 +4,7 @@
 用法（在仓库根目录）：
     C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe tools/preview_chest_animation.py
 
-流程：先 `npx tsx tools/preview_chest_curves.ts` 按模型逐帧采样 → 再用 PIL 画 → 删掉中间 JSON。
+流程：先 `npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_curves.ts` 按模型逐帧采样 → 再用 PIL 画 → 删掉中间 JSON。
 产物：docs/章节地图宝箱动画预览.png
 """
 import json
@@ -23,8 +23,8 @@ NPX = shutil.which('npx.cmd') or shutil.which('npx') or 'npx.cmd'
 
 
 def sample() -> list:
-    """跑 TS 采样器（真源 = model/TerritoryChestAnimation），返回三档数据。"""
-    subprocess.run([NPX, 'tsx', 'tools/preview_chest_curves.ts'], cwd=ROOT, check=True)
+    """跑 TS 采样器（真源 = view/TerritoryChestAnimation），返回三档数据。"""
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_chest_curves.ts'], cwd=ROOT, check=True)
     with open(CURVES, encoding='utf-8') as fp:
         return json.load(fp)
 
@@ -194,7 +194,7 @@ for panel in DATA:
     y += panel_h + PANEL_GAP
 
 d.text((36, H - 34),
-       '生成方式：npx tsx 采样 model/TerritoryChestAnimation → PIL 绘制；改参数表后重跑即可复核（单测见 tests/territory-chest-animation.test.ts）。',
+       '生成方式：npx tsx 采样 view/TerritoryChestAnimation → PIL 绘制；改参数表后重跑即可复核（单测见 tests/territory-chest-animation.test.ts）。',
        font=F_TINY, fill=MUTED)
 
 img.save(OUT)

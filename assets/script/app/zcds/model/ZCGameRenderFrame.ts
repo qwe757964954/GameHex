@@ -21,9 +21,27 @@ import type { ZCMatchMap } from './ZCMatchConfig';
 export interface ZCGameRenderHex {
     readonly state: DeepReadonly<ZCHexState>;
     readonly canDevelop: boolean;
+    readonly canBuildTower: boolean;
     readonly cooldown: DeepReadonly<ZCBuildingCooldownState> | null;
     readonly activation: DeepReadonly<ZCHexActivation> | null;
     readonly connectedDevelopedHexIds: readonly number[];
+}
+
+/**
+ * 基地正在重新生产主角时的复活进度（2026-12-02 第 81 批）。
+ *
+ * 真源是 `spawnClocks['captain:<hqId>']`：主角在场时它恒等于间隔（不显示），
+ * 阵亡时被 `ZCCaptainSystem.onDeath` 清零后逐帧累加 ⇒ `progress = 时钟 / 间隔`。
+ * 键**不存在**代表这块基地从没产出过主角（`tick` 会当拍直接出兵），也不显示。
+ */
+export interface ZCCaptainRespawn {
+    readonly owner: ZCOwner;
+    /** 产主角的那座主城格 id（视图按它找到对应地块）。*/
+    readonly hexId: number;
+    /** 0..1，0 = 刚阵亡、1 = 下拍出兵。*/
+    readonly progress: number;
+    /** 剩余秒数（HUD/飘字将来要用，先随进度一起给）。*/
+    readonly secondsLeft: number;
 }
 
 /** 一次逻辑更新对应的只读投影，引用当前快照，不复制整盘可变状态。*/
@@ -49,6 +67,13 @@ export interface ZCGameRenderFrame {
     readonly neutralRewards: readonly DeepReadonly<ZCNeutralReward>[];
     /** 传说卡首次放大招的通报（卡面形象 + 技能名）；走动态层，不进一次性通知。*/
     readonly skillAnnounces: readonly DeepReadonly<ZCSkillAnnounce>[];
+    /**
+     * 本帧正在「复活中」的主城：`hexId → 进度`（第 81 批）。
+     *
+     * 可选：缺省 = 没有基地在产主角（大多数帧）。只放**真的在倒计时**的那几格，
+     * 视图按 `hexId` 直接命中，不必逐格问模型。
+     */
+    readonly captainRespawns?: ReadonlyMap<number, ZCCaptainRespawn>;
 }
 
 /** 一次性通知，对局编排层取走后交给动态渲染，不留在帧投影里。*/

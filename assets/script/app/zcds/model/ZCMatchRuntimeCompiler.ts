@@ -55,30 +55,37 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
         const runtimes = new Map<string, ZCSkillRuntimeDefinition>(skillRegistry
             .compileBindings((config.skillBindings ?? []).filter((binding) => binding.enabled), typed)
             .map((runtime) => [`${runtime.unitId}:${runtime.skillId}`, runtime] as const));
-        //  技能计划在构筑期就选好了（`loadout.skillPlans`），这里只把有行为钩子的登记进运行时。
+        // Seed behavior before merging earlier parameter-only rows in table order.
         for (const loadout of loadouts) {
+            const unitId = loadout.targetUnitId;
             for (const plan of loadout.skillPlans ?? []) {
-                const key = `${loadout.targetUnitId}:${plan.pvpSkillId}`;
-                //  2026-10-29：同一条 `unitId:pvpSkillId` 会有多个计划行（被动 100103 挂命中减益、
-                //  主动 100104 给连发参数），它们共用「普攻 profile」这一个 key。原来 `runtimes.has(key)`
-                //  直接 `continue`，先到的行把后面的参数整份吃掉 —— 表现为「表填了、参数没生效」。
-                //  改成合并：参数叠加、状态各归各槽位，没有参数也没有状态时原样跳过。
-                const merged = mergeSkillPlanIntoRuntime(runtimes.get(key), plan, loadout.targetUnitId);
-                if (merged) {
-                    runtimes.set(key, merged);
-                    continue;
+                const key = `${unitId}:${plan.pvpSkillId}`;
+                if (!runtimes.has(key) && plan.behaviorKey) {
+                    runtimes.set(key, skillRegistry.compile({
+                        targetUnitId: unitId,
+                        pvpSkillId: plan.pvpSkillId,
+                        behaviorKey: plan.behaviorKey,
+                        stateMode: plan.stateMode,
+                    }, typed));
                 }
-                if (runtimes.has(key) || !plan.behaviorKey) continue;
-                const compiled = skillRegistry.compile({ ...plan, targetUnitId: loadout.targetUnitId } as never, typed);
-                //  2026-10-30：没有 `pvpSkillBinding` 行的技能也只有这里一条路。
-                //  `compile` 只从 skill 域修饰器汇聚参数，看不见计划行自己的 `skillParamJson`；
-                //  原来的写法把它整份丢掉，表现是「表里填了 pierceCount / statusEveryNAttacks、运行时读不到」。
-                //  因为 `merge*` 在上面只对「已存在的 runtime」生效，新建这条分支必须自己把参数合进来。
-                if (compiled) {
-                    runtimes.set(key, plan.skillParams
-                        ? { ...compiled, parameters: { ...compiled.parameters, ...plan.skillParams } }
-                        : compiled);
+            }
+        }
+        const parameterOwners = new Map<string, Map<string, number>>();
+        for (const loadout of loadouts) {
+            const unitId = loadout.targetUnitId;
+            for (const plan of loadout.skillPlans ?? []) {
+                if (!plan.skillParams && !plan.statusId) continue;
+                const key = `${unitId}:${plan.pvpSkillId}`;
+                const runtime: ZCSkillRuntimeDefinition = runtimes.get(key) ?? {
+                    unitId, skillId: plan.pvpSkillId, behaviorKey: 'skill_params',
+                    trigger: 'none', stateMode: 'none', parameters: {},
+                };
+                let owners = parameterOwners.get(key);
+                if (!owners) {
+                    owners = new Map();
+                    parameterOwners.set(key, owners);
                 }
+                runtimes.set(key, mergeSkillPlanIntoRuntime(runtime, plan, owners, key));
             }
         }
         //  武将技解锁门控（2026-11-19，用户口径「没到技能解锁等级就别放」）：
@@ -137,28 +144,48 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
     return { definitions, effectiveDefinitions, unitStatPatches, cards, skillRuntime, neutralSkillRuntime, legacyAttributes, deckBonuses };
 }
 
-/**
- * 把一条计划行的「参数 + 状态」并进已存在的技能运行时（2026-10-29）。
- *
- * - 返回 `null` ⇒ 没有可合并的东西（调用方按原逻辑继续）；
- * - 参数叠加在旧参数之上（同名覆盖），状态只在计划声明了才覆盖 ——
- * 这样 100103（命中减速）与 100104（连发参数）可以共用一个 `unitId:pvpSkillId`。
-*/
+const LEGACY_SPLASH_CHAIN_ORDER: ReadonlyMap<string, readonly [number, number]> = new Map([
+    ['68015:30241', [101501, 101502]],
+    ['68016:30231', [101601, 101602]],
+]);
+const SPLASH_PARAMETERS = new Set(['splashDamageRate', 'splashRadius', 'splashFalloff']);
+
 function mergeSkillPlanIntoRuntime(
-    existing: ZCSkillRuntimeDefinition | undefined,
+    existing: ZCSkillRuntimeDefinition,
     plan: ZCSkillPlanRecord,
-    unitId: string,
-): ZCSkillRuntimeDefinition | null {
-    if (!existing || existing.unitId !== unitId) return null;
-    const params = plan.skillParams;
+    owners: Map<string, number>,
+    runtimeKey: string,
+): ZCSkillRuntimeDefinition {
+    const parameters = { ...existing.parameters };
+    for (const [key, value] of Object.entries(plan.skillParams ?? {})) {
+        if (key.startsWith('mix.')) continue;
+        const previous = owners.get(key);
+        if (previous !== undefined && previous !== plan.skillChainId) {
+            const order = SPLASH_PARAMETERS.has(key) ? LEGACY_SPLASH_CHAIN_ORDER.get(runtimeKey) : undefined;
+            // shortcut: two shipped splash pairs share one projectile effect; remove when their data defines distinct effects.
+            if (order && order.includes(previous) && order.includes(plan.skillChainId)) {
+                if (order[1] === previous) continue;
+            } else {
+                throw new Error(`[ZCSkillRuntime] ${runtimeKey} parameter ${key}: skill chains ${previous} and ${plan.skillChainId} conflict`);
+            }
+        }
+        parameters[key] = value;
+        owners.set(key, plan.skillChainId);
+    }
     const statusId = plan.statusId;
-    if (!params && !statusId) return null;
-    const passive = plan.behaviorKey === 'passive_status';
+    const statusSlot = plan.behaviorKey === 'passive_status' ? 'passiveStatusId' : 'statusId';
+    if (statusId) {
+        const key = `status:${statusSlot}`;
+        const previous = owners.get(key);
+        if (previous !== undefined && previous !== plan.skillChainId) {
+            throw new Error(`[ZCSkillRuntime] ${runtimeKey} ${statusSlot}: skill chains ${previous} and ${plan.skillChainId} conflict`);
+        }
+        owners.set(key, plan.skillChainId);
+    }
     return {
         ...existing,
         behaviorKeys: appendZCSkillBehaviorKey(existing.behaviorKeys, existing.behaviorKey, plan.behaviorKey),
-        parameters: params ? { ...existing.parameters, ...params } : existing.parameters,
-        statusId: statusId && !passive ? statusId : existing.statusId,
-        passiveStatusId: statusId && passive ? statusId : existing.passiveStatusId,
+        parameters,
+        ...(statusId ? { [statusSlot]: statusId } : {}),
     };
 }

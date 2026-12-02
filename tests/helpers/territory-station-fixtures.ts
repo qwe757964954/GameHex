@@ -18,7 +18,7 @@ import * as MapMarkerBadge from '../../assets/script/app/common/MapMarkerBadge';
 import * as TerritoryChestBubble from '../../assets/script/app/territory/model/TerritoryChestBubble';
 import * as TerritoryLevelBubble from '../../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as TerritoryConditionBadge from '../../assets/script/app/territory/model/TerritoryConditionBadge';
-import * as TerritorySilverChestOpen from '../../assets/script/app/territory/model/TerritorySilverChestOpen';
+import * as TerritorySilverChestOpen from '../../assets/script/app/territory/view/TerritorySilverChestOpen';
 import * as TerritoryUiEvents from '../../assets/script/app/territory/application/TerritoryEvents';
 
 type Listener = { readonly callback: (...args: unknown[]) => void; readonly target: unknown };

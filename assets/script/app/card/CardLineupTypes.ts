@@ -44,9 +44,18 @@ export function resolveCardClass(card: ZCDeckCard, lineup: ICardLineupCatalog): 
     return lineup.classOfTrait(card.traits?.attack ?? '') ?? FALLBACK_CARD_CLASS;
 }
 
+/**
+ * 可上阵的卡：金矿是编队外自动入场的系统卡 —— 对局构筑（`ZCClientCombatConfig.buildBattleDeck`）
+ * 会把它从本地卡池补进牌堆，占的是英雄位之外的那一格。所以 8 个上阵位都不收金矿：
+ * 阵容页站台不摆、布阵卡池不列；卡库（图鉴）仍保留，升级入口不受影响。
+ */
+export function deployableLineupCards(cards: readonly ZCDeckCard[]): ZCDeckCard[] {
+    return cards.filter(card => card.type !== ZCCardType.Mine);
+}
+
 /** 仅筛选阵容页展示，不修改实际出战阵型与对局卡库。 */
 export function visibleLineupCards(cards: readonly ZCDeckCard[]): ZCDeckCard[] {
-    return cards.filter(card => card.type !== ZCCardType.Mine);
+    return deployableLineupCards(cards);
 }
 
 /**

@@ -1,4 +1,12 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
+import { ZCBuildingType } from './ZCGameTypes';
+import {
+    ZCAttackTrait, ZC_ATTACK_TRAITS,
+    ZCCampTrait, ZC_CAMP_TRAITS,
+    ZCCardRarity, ZC_CARD_RARITIES,
+    ZCCardType, ZC_CARD_TYPE_NAMES,
+    ZCCombatEventType, ZCSkillTrigger,
+} from '../../generated/refGen/ZCConfigEnums';
 /**
  * 《占城大师》战斗卡牌目录。
  * 人物与基础数值裁剪自 client 的 army/general/monster 表，规则层按三分钟竖屏对局缩放。
@@ -10,23 +18,15 @@ export type ZCUnitId = string;
 /** pvpCard 的独立主角行，同时是战场单位 ID。*/
 export const ZC_CAPTAIN_UNIT_ID = '1001';
 
-/**
- * 技能强化（大招）触发方式，值域与 pvpSkillBinding.trigger 一致。
- * 两种节拍都要能配：每 N 次普攻 / 每 X 秒。
-*/
-export const ZCSkillTrigger = {
-    everyNAttacks: 'every_n_attacks',
-    everySeconds: 'every_seconds',
-} as const;
-export type ZCSkillTrigger = typeof ZCSkillTrigger[keyof typeof ZCSkillTrigger];
-
-/** 出手方式与战斗事件类型：近战、弹道、范围（ZCAttackProfile.mode 与 ZCCombatEvent.type 共用）。*/
-export const ZCCombatEventType = {
-    Melee: 'melee',
-    Projectile: 'projectile',
-    Area: 'area',
-} as const;
-export type ZCCombatEventType = typeof ZCCombatEventType[keyof typeof ZCCombatEventType];
+// 配置枚举的唯一真源是配置表（登记单 tools/config/config_enums.json），这里只做路径转发，
+// 保持既有 `./ZCCombatCatalog` import 兼容；改取值请改表，不在本文件手写第二份。
+export {
+    ZCAttackTrait, ZC_ATTACK_TRAITS,
+    ZCCampTrait, ZC_CAMP_TRAITS,
+    ZCCardRarity, ZC_CARD_RARITIES,
+    ZCCardType, ZC_CARD_TYPE_NAMES,
+    ZCCombatEventType, ZCSkillTrigger,
+};
 
 /**
  * 强化攻击的表现缩放倍率。
@@ -105,6 +105,20 @@ export interface ZCUnitDefinition {
     unitId: ZCUnitId;
     captain?: true;
     name: string;
+    /**
+     * 该行的卡面头像（`pvpCard` / `monsterCard.headIcon`；icon.json 图标名或直路径）。
+     *
+     * 只给「不在卡目录里的单位」兜底：主角 1001 在编译期被 `ZCPvpConfigCompiler` 从 `cards`
+     * 里过滤掉，战斗统计这类按卡展示的消费方拿不到 `ZCDeckCard`，只能回单位定义取头像。
+     * 空 = 该行没有头像（建筑行不建单位，走不到这里）。
+     */
+    headIcon?: string;
+    /**
+     * 该行的卡牌品级（`pvpCard.rarity`：1=绿 2=蓝 3=紫 4=金）。
+     *
+     * 与 `headIcon` 同一用途：统计行拿不到卡目录时用它选品级底框，避免一律落绿色兜底。
+     */
+    rarity?: ZCCardRarity;
     maxHp: number;
     attack: number;
     moveSpeed: number;
@@ -151,28 +165,8 @@ export interface ZCUnitDefinition {
 
 /**
  * 卡牌类型：1=金矿 2=兵营 3=防御塔 4=城墙 5=主城。
- * 城墙是边的属性（wallHp），不占 hex.building。
- *
- * 能量名用英文（不用中文 key），中文只留在 `ZC_CARD_TYPE_NAMES` 里作文案。
+ * 城墙是边的属性（wallHp），不占 hex.building；取值来自配置枚举，见 `ZCConfigEnums`。
 */
-export const ZCCardType = {
-    Mine: 1,
-    Barracks: 2,
-    Tower: 3,
-    Wall: 4,
-    Hq: 5,
-} as const;
-export type ZCCardType = (typeof ZCCardType)[keyof typeof ZCCardType];
-
-/** 卡类型对应的中文名称，仅用于玩家可见文案。*/
-export const ZC_CARD_TYPE_NAMES = {
-    [ZCCardType.Mine]: '金矿',
-    [ZCCardType.Barracks]: '兵营',
-    [ZCCardType.Tower]: '防御塔',
-    [ZCCardType.Wall]: '城墙',
-    [ZCCardType.Hq]: '主城',
-} as const satisfies Readonly<Record<ZCCardType, string>>;
-
 export type ZCCardBuilding = 'mine' | 'barracks' | 'tower' | 'hq';
 
 /** 集合判定而非区间：加/删类型自动跟随，不用同步上界。*/
@@ -183,39 +177,13 @@ export function isZCCardType(value: unknown): value is ZCCardType {
 }
 
 /** 卡类型对应的建筑类型；城墙不占用地面建筑位，返回 null。*/
-export function cardTypeToBuilding(type: ZCCardType): ZCCardBuilding | null {
+export function cardTypeToBuilding(type: ZCCardType): ZCBuildingType | null {
     if (type === ZCCardType.Wall) return null;
-    if (type === ZCCardType.Mine) return 'mine';
-    if (type === ZCCardType.Barracks) return 'barracks';
-    if (type === ZCCardType.Tower) return 'tower';
-    return 'hq';
+    if (type === ZCCardType.Mine) return ZCBuildingType.Mine;
+    if (type === ZCCardType.Barracks) return ZCBuildingType.Barracks;
+    if (type === ZCCardType.Tower) return ZCBuildingType.Tower;
+    return ZCBuildingType.Hq;
 }
-
-/**
- * 品级字符串标识（与卡牌美术表首列一致）；pvpCard.rarity 中仍使用数字 1 到 4。
- *
- * 此数组为唯一真源，顺序按展示序排列（金到绿）；对局档位顺序则由配置表的 sort 字段反推。
-*/
-const RARITY_IDS = ['gold', 'purple', 'blue', 'green'] as const;
-export type ZCCardRarity = (typeof RARITY_IDS)[number];
-export const ZC_CARD_RARITIES: readonly ZCCardRarity[] = RARITY_IDS;
-
-/**
- * 卡牌标签两维：attack（职业）、camp（阵营）。
- *
- * 值是 `pvpCard.traits` 的原文，也是 `PVP-卡牌美术.xlsx` 职业 / 阵营 sheet 的 `name` 列；
- * 表里改词表时这里、`pvpCounter`、`pvpBond` 三处一起改（守卫见 `tests/card-dimensions-single-source.test.ts`）。
- *
- * 顺序即受击特效目录的约定顺序（`<职业>受击`）：`ZCGameLoader` 与 `ZCGameResourcePlan`
- * 直接遍历这份数组拼路径，别在别处再手写一遍这四个中文。
-*/
-const ATTACK_TRAIT_IDS = ['射手', '战士', '法师', '坦克'] as const;
-export type ZCAttackTrait = (typeof ATTACK_TRAIT_IDS)[number];
-export const ZC_ATTACK_TRAITS: readonly ZCAttackTrait[] = ATTACK_TRAIT_IDS;
-
-const CAMP_TRAIT_IDS = ['花果', '蘑菇', '盆栽', '僵尸'] as const;
-export type ZCCampTrait = (typeof CAMP_TRAIT_IDS)[number];
-export const ZC_CAMP_TRAITS: readonly ZCCampTrait[] = CAMP_TRAIT_IDS;
 
 export interface ZCCardTraits {
     attack: ZCAttackTrait;
@@ -295,6 +263,17 @@ const EMPTY_MINE_INCOMES: Readonly<Record<string, Readonly<Record<string, number
  */
 export function getZCMineIncomes(): Readonly<Record<string, Readonly<Record<string, number>>>> {
     return ZC_RUNTIME_CONFIG.snapshot.mineIncomes ?? EMPTY_MINE_INCOMES;
+}
+
+const EMPTY_TOWER_DEFINITIONS: Readonly<Record<string, import('./ZCPvpConfigCompiler').ZCTowerDefinition>> = {};
+const EMPTY_ATTACK_SKILLS: Readonly<Record<string, ZCAttackProfile>> = {};
+
+export function getZCTowerDefinitions(): Readonly<Record<string, import('./ZCPvpConfigCompiler').ZCTowerDefinition>> {
+    return ZC_RUNTIME_CONFIG.snapshot.towerDefinitions ?? EMPTY_TOWER_DEFINITIONS;
+}
+
+export function getZCAttackSkills(): Readonly<Record<string, ZCAttackProfile>> {
+    return ZC_RUNTIME_CONFIG.snapshot.attackSkills ?? EMPTY_ATTACK_SKILLS;
 }
 
 /**

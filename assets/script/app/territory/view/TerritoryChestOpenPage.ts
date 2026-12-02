@@ -41,7 +41,7 @@ import {
     chestOpenRevealDoneSecondsOf,
     chestOpenRowsOf,
     chestOpenSkipAlphaOf,
-} from '../model/TerritoryChestOpenLayout';
+} from './TerritoryChestOpenLayout';
 import { TerritoryChestOpenCard } from './TerritoryChestOpenCard';
 import { chestOpenArtPathOf, chestOpenCardFrameNameOf, chestOpenGlowPathOf } from './TerritoryChestOpenArt';
 

@@ -90,6 +90,7 @@
 | 🔴 **SVN 合并后「未通关预告气泡变回蓝色」**（根因**不在**判据 / 路径 / 资源：`TerritoryPageAssets.loadFrame` 用 `assets.has()` 查 bundle 索引、查不到就静默 `return null` ⇒ `levelBubblePendingFrame = null` ⇒ `stationRenderOf` 两条未通关分支一起回退蓝 `frame_03`；改为**只由 `load` 判加载**、`has` 降级成失败后的日志；旧夹具一律 `has: () => true`，所以 12 条专项全绿也盖不住实机；2026-11-11，见 §3.42） | `TerritoryPageAssets.loadFrame` / `common/MapMarkerBadge.MAP_MARKER_BUBBLE_FRAME_{PASSED,PENDING}_PATH` / `TerritoryMapView.stationRenderOf`（`previewBubble` 与 `claimed` 两条分支） | `tests/territory-bubble-red-frame.test.ts`、`tests/territory-preview-bubble.test.ts`、`tests/territory-random-resource-render.test.ts` |
 | ❌ **【已作废，§79 取代】新手引导收起底部 UI 时云层要继续铺到屏幕底**（真因**不是** inset / 留白：`CloudFillLayer` 是 `MapLayer` 的孩子，被 `MapViewport` 的 rect `Mask` 裁在视口底边，而视口 Widget `bottom = 168` ⇒ 底栏一收就露出整条 `zdbg1` 橙色裸底图；须在**页面根第 0 个孩子**建 `CloudBottomStrip` 补 Mask 外那一截，只在底栏 `active = false` 时点亮，淡出跟着铺满层收；2026-11-17，见 §3.43） | `model/TerritoryCloud.territoryCloudBottomStripPoints`（**已删除**）/ `TerritoryCloudView.setBottomStripEnabled`、`buildBottomStrip`、`syncBottomStripAlpha`（**已删除**）/ `TerritoryMapView.setBottomCloudFillVisible`（**已删除**）/ `MainTerritoryMap.syncBottomCloudFill`（**已删除**）⇒ 现改为 `TerritoryMapView.rebuildPageBackground`、`stepPageBackground` + `model/TerritoryMapBackground`（见 §79） | `tests/territory-cloud-bottom-strip.test.ts`（**已删除**）、`tests/territory-page-background.test.ts` |
 | 🔴 **云只铺「未解锁的地块」、白云之间「轻微重叠」（横 76 / 纵 16 恒定 + **隔列上移半个行距**，几乎连成一片且成棱形格）、云和影子都不切割**（老铺法按蜂窝格距 92.25/90 密铺、云体却是 200×120 ⇒ 纵向叠 30px、整片叠成白；现在 `territoryCloudSlots` 按「**地块格心** + 已解锁集合」平铺，**步长 = 云体 − 重叠**（第四轮：包围盒 200×120 里"实"的只有 ~140×104，留 1~3px 缝时视觉缝反而 ~65px）；**等距格**（相位全片唯一、不必试）× **菱形收口**（装饰云按离中心的高度收窄）+ **隔列上移半个行距**（见十三）；压已解锁格只看「云边越过格心 ≤ 16px」（KISS）；`CloudFillLayer` 与 `CloudShadow` 都已搬到 `CloudKeepOut` 外面（影子和云都允许搭在地块上）；逐格云降级成"解锁那一下的消散替身"，平时 `active=false`；**全解锁那一帧必须冻结铺法**，否则 2s 雾散变成 0 帧；2026-11-27 第四轮，见 §3.59 八/九；🔴 **2026-11-30 第五轮：解锁消散 = 云体原地缩小淡出 + 以地块为圆心的炸开环**（`CloudBurstLayer` 不挂遮罩、排在消散层**之前**＝环画在云下面，否则糊成一片且环洞把云挖穿），见 §3.59 十；🔴 **2026-11-30 第六轮：上下排行距 `ROW_OVERLAP` 34~46 → 44~50**（行距 74~86 → 70~76，最宽竖缝 19px → 6px，区间宽度也从 12 收到 6；上限别越过 54），见 §3.59 十一；🔴 **2026-12-01 第九轮：隔列上移半个行距 + 纵向重叠 47 → 16（行距 104，底顶相接）**，见 §3.59 十三） | `model/TerritoryCloud.territoryCloudSlots`、`TERRITORY_CLOUD_SLOT_OVERLAP_MIN/MAX`、`TERRITORY_CLOUD_ROW_OVERLAP_MIN/MAX`、`TERRITORY_CLOUD_KISS_PX`、`TERRITORY_CLOUD_CLAIM_SLACK_PX`、`TERRITORY_CLOUD_SLOT_OVERLAP`、`TERRITORY_CLOUD_ROW_OVERLAP`、`TERRITORY_CLOUD_DIAMOND_RING_COLUMNS`、`TERRITORY_CLOUD_COLUMN_STAGGER`、`TERRITORY_CLOUD_FALLBACK_KISS_PX`、`ITerritoryCloudSlot` / `TerritoryCloudView.attach`、`rebuildFillPoints`、`rebuildFill`、`slotAnchors`、`slotsDirty`、`setKeepOutPoints`、`clearFill`、`fillLayerNode`、`shadowLayerNode`、`burstLayerNode`、`createBurstSprite`、`TERRITORY_CLOUD_BURST_NODE`、`TERRITORY_CLOUD_DISSOLVE_BURST_START/END/HOLD/ANCHOR_Y` / `TerritoryMapView` 无需改动（每帧喂 `setKeepOutPoints`） | `tests/territory-cloud.test.ts`（70 条）、`tests/territory-cloud-idle.test.ts`（24 条）；`tests/territory-cloud-bottom-strip.test.ts` 已删（§79 作废，复活过一次，红 9 条） |
+| 🔴 **云块「让位」：压住已解锁地块 ≥50% ⇒ 按重叠侧换 `cloud_idle_1..4`**（上→2 / 右→3 / 下→1 / 左→4，多侧并列按 上→右→下→左；表里是**反侧**＝吃掉压着地块的那一瓣；变体已按 `tools/split_cloud_layers.py` **拆成体/影两层**，五张影子互不相同 ⇒ 体影只能**同下标配对**；判定必须用**全量格网** `layout.points`，只用 `cloudCells` 会漏掉「预告 footprint」那些画成地块却不在云格里的格；2026-12-01，见 §93） | `model/TerritoryCloud.territoryCloudBlockVariant`、`TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE`、`TERRITORY_CLOUD_BLOCK_COVER_RATIO`、`TERRITORY_CLOUD_COVER_SIDE_PRIORITY`、`revealedCoverCells`、`ITerritoryCloudSlot.variant` / `TerritoryCloudView.setFrames`（`blockBodies` / `blockShadows`）、`blockVariantFrame`、`blockVariantShadow`、`writeBlockVariant`、`applyBlockVariants` / `MainTerritoryMap.loadCloudArt`（`cloud_body_` / `cloud_shadow_` 两组合，`setBattleCloudFrames(body.slice(0, 1))`）/ `tools/split_cloud_layers.py` | `tests/territory-cloud.test.ts`（让位 5 条） |
 | 🔴 **云要「浮在地块之上」：层序改成 白云 → 影子 → 地块（建筑+装饰）→ UI**（老口径把云插在 `GridLayer` 后一位 ⇒ 建筑/装饰压在云上，读成「云在建筑背后」没有体积感。改成整组（挡云遮罩/影子/铺满/云/消散）排在 `StationCaptionLayer` 之前；价格、关卡编号气泡、锁标、命中层是**读信息**的 UI，故意留在云上；`StationGhostLayer` 的懒建锚点也改取 `clouds.keepOutNode`，否则虚影会浮到云上；2026-11-27） | `TerritoryCloudView.attach(hexLayer, insertBefore?)`（跨父锚点忽略、退回 `hexLayer + 1`）/ `TerritoryMapView.initialize`（`attach(this.gridLayer, this.stationCaptionLayer)`）、`ensureGhostLayer` | `tests/territory-cloud.test.ts`（层序 3 条 + 接线 1 条） |
 | **铺满背景的雾（铺满层）**：盖住"没有内容"的空格与内容层那圈留白；换章那一帧必须**当场重建**（2026-10-26 / 11-06） | `model/TerritoryCloud.territoryCloudFillPoints` / `TerritoryCloudView.setFillArea`、`setFillOccupied`（判据是 `fillAreaReady`，**不是** `fillKey`）、`rebuildFill`、`applyFillActive` / `TerritoryMapView.syncContentSize`、`syncClouds`、`syncGrid`（`reset()`） | `tests/territory-cloud.test.ts` |
 | **静态云的待机波动**（常驻"呼吸"：从左往右逐列扫过去，每列抽 2~5 朵左-右-左-右摆 5px、同时缩到 0.8 再回正；2026-12-01，见 §90） | `model/TerritoryCloudIdle`（`territoryCloudIdleColumns` / `-Wave` / `-Pose`，零 `cc`）/ `TerritoryCloudView.stepCloudIdle`、`beginIdleWave`、`applyIdlePose`、`endIdleWave`、`rebindIdleWave`、`resetIdle` | `tests/territory-cloud-idle.test.ts`（24 条）、`tests/territory-cloud.test.ts`（真跑 `step` 那条） |
@@ -13918,9 +13919,14 @@ territoryPageBackgroundTiles(pageW, pageH, tileW, tileH);
 | B1 视图守卫 | `insertChild(layer, 0)`、`setWorldPosition`、`setWorldScale`、`update` 里排在 `hexFlip.step` 之后 |
 | B2 补云带彻底拆掉 | 三个源文件都不许再出现 `BottomStrip` / `CloudBottomStrip` / `territoryCloudBottomStripPoints` / `setBottomCloudFillVisible` |
 
-## 80. model 层缓动：`core/math/Easing`（与 `cc.easing` 同值、零 `cc`）（2026-11-30 第 72 批）
+## 80. model 层缓动：`core/math/Easing`（2026-11-30 第 72 批；2026-12-02 已删除）
 
-### 80.1 为什么必须有一份自己的
+> **2026-12-02 更新**：`assets/script/core/math/Easing.ts` 已删除。动画采样文件已随 model→view
+> 迁移统一改用 `import { easing } from 'cc'`；node 侧由 `--require ./tools/cocos-easing-loader.cjs`
+> 提供 `cc.easing`（`npm test` / `tools/verify/verify.mjs` 已内置）。下文保留为当初「为什么单独抄一份」
+> 的历史依据，不再是现行约束。
+
+### 80.1 为什么当时必须有一份自己的
 
 `model/` 与 `core/` 的纯逻辑会被 node 侧用例**直接 `import` 真源**（`tests/helpers/territory-map-view-sandbox.ts`
 就直连 14 个 model）。只要链路上有一处 `import { easing } from 'cc'`，整棵依赖树在 node 里加载即崩：
@@ -15164,3 +15170,263 @@ export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'lock_gride';   // 第 75 批是 'mo
 - 没动 `monster_ice.png`（同目录还在，别的需求可能回头用）。
 - 没动任何 `.meta`（理由见 92.3）、没动 `ZCGameHex.prefab`、没动 `Sprite.trim`。
 - 没动 `monster_cyclops`：它也是 128×117 + `trimType: none` 的地块图，与本批无关。
+
+## 93. 云块「让位」：压住已解锁地块 ⇒ 换 `cloud_idle_1..4`（2026-12-01 第 87 批）
+
+需求原话：「当云层和已解锁（或者待使用银币激活）地块重叠，遮住地块面积的 50% 以上时，根据重叠的
+位置来更换云块，4 个位置的面积相等…… 上侧重叠 → `cloud_idle_2`、右侧 → `cloud_idle_3`、
+下侧 → `cloud_idle_1`、左侧 → `cloud_idle_4`；同时多侧的比例一致时，按照上右下左的优先级」。
+
+### 93.1 五个变体各缺哪一侧（美术实测，不是命名直觉）
+
+`image/territory/cloud/` 下五张同画布 **200×240**：
+
+| 文件 | alpha 包围盒 | 相对 `cloud_idle_0` 的**丢失像素质心** | 缺哪一侧 |
+| :-- | :-- | :-- | :-- |
+| `cloud_idle_0` | (0, 0, 200, 198) | —（基准） | 完整 |
+| `cloud_idle_1` | (0, 16, 200, 199) | (98, **35**) | **上** |
+| `cloud_idle_2` | (0, 0, 200, 183) | (102, **89**) | **下** |
+| `cloud_idle_3` | (50, 0, 200, 199) | (**52**, 61) | **左** |
+| `cloud_idle_4` | (0, 0, 147, 199) | (**153**, 59) | **右** |
+
+丢失量 1451 / 1493 / 3127 / 3189 像素 —— 上下、左右各自成对，四者大致等量（这就是用户说的
+「4 个位置的面积相等，红圈面积和替换的云块一致」）。
+
+### 93.2 🔴 表里是「反侧」：吃掉的是**压着地块的那一瓣**
+
+| 重叠侧（相对**地块**中心） | 换 | 变体缺哪边 | 读法 |
+| :-- | :-- | :-- | :-- |
+| 上（云压在地块上半） | `cloud_idle_2` | 缺下 | 云在**上方** ⇒ 它的**下瓣**盖着地块 ⇒ 吃下瓣 |
+| 右 | `cloud_idle_3` | 缺左 | 云的**左瓣**盖着 ⇒ 吃左瓣 |
+| 下 | `cloud_idle_1` | 缺上 | 云的**上瓣**盖着 ⇒ 吃上瓣 |
+| 左 | `cloud_idle_4` | 缺右 | 云的**右瓣**盖着 ⇒ 吃右瓣 |
+
+四条都是「**吃掉压着地块的那一瓣**」，所以映射看着像"反的"。**别按直觉改成上→1**：
+云在地块上方时，物理上盖住地块的是它的下沿，改成 `cloud_idle_1`（缺上）会正好把**背对地块**那侧
+切掉，画面变成"云离地块更远、另一边秃了一块"。
+
+映射唯一写入口：`TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE`（用例把它整表钉住了）。
+
+### 93.3 判据三条
+
+`territoryCloudBlockVariant(cloud, revealed, tileWidth?, tileHeight?)`：
+
+1. **面积用矩形**：云 = `TERRITORY_CLOUD_BODY_WIDTH/HEIGHT × scale`（200×120），
+   地块 = `HEX_GRID_FACE_WIDTH/HEIGHT`（123×90）。地块其实是压扁六边形，按矩形会多算约 8%
+   （四个角）；50% 是策划旋钮，这点误差不值得引入多边形裁剪。
+   顺带一提：矩形对**云**是**保守放大**（云体 alpha 实测只占包围盒的 59%，
+   14186 / 24000）⇒ 判"压住"比肉眼略宽，不会漏判。
+2. **重叠侧按地块中心劈四刀**：`x = cell.x`、`y = cell.y` 两条线把重叠矩形切成上/下/左/右四块。
+   四块的理论最大值**都是半个地块面积**（上+下 = 左+右 = 整块）⇒ 直接比原始面积就等于比"比例"，
+   「4 个位置的面积相等」这句话就是这么落到算式上的。
+3. **多侧并列按 上 → 右 → 下 → 左**：赋值顺序 = 优先级顺序，严格大于才换边 ⇒ 并列时靠前的留着。
+   云正对地块中心（四块全等）⇒ 判**上**（`cloud_idle_2`）。
+
+门槛 `TERRITORY_CLOUD_BLOCK_COVER_RATIO = 0.5`，判据是 `ratio >= 0.5`（"50% 以上"含等于）。
+几何锚点：云 200×120、地块 123×90 ⇒ 云的下沿**正好压到地块中心线**那一刻就是 50%。
+
+### 93.4 变体也要拆成「云体 + 影子」两层（`tools/split_cloud_layers.py`）
+
+`cloud_idle_0…4` 是**云体+影子烤在一起**的合并图（`cloud_idle_0` 与「`cloud_shadow_0` 叠在
+`cloud_body_0` 上」逐像素相同，48000 像素 0 差异）。第一版直接拿合并图当「让位」帧、再用
+**收掉影子节点**的办法躲双层影 —— 能看，但把整套双层结构破坏了（影子层不参与待机波、
+层序也不一致）。**用户要求把影子切出来、分成两张图**，于是走既有工具：
+
+```
+python tools/split_cloud_layers.py
+```
+
+| 源 | 云体 | 影子 |
+| :-- | :-- | :-- |
+| `cloud_idle_0` | `cloud_body_0` | `cloud_shadow_0` |
+| `cloud_idle_1..4` | `cloud_body_1..4` | `cloud_shadow_1..4` |
+| `cloud_dissolve_0…1` | `cloud_dissolve_body_0…1` | `cloud_dissolve_shadow_0…1` |
+
+🔴 **五张影子互不相同**（与 `cloud_shadow_0` 差 1597 / 3290 / 3780 / 4001 像素）——
+美术把影子跟着云体一起切了（缺左的 `_3`，影子 bbox 也从 `x=1` 缩到 `x=51`）。
+⇒ **体与影只能同下标配对**，`cloud_shadow_0` 拿去配 `cloud_body_3` 会读成"云缺一块、影子还圆着"。
+`TerritoryCloudView.writeBlockVariant` 是唯一写入口（体帧 + 影帧一起写，两者都缺省时退回
+`cloud_body_0` / `cloud_shadow_0`）。
+
+拆分是**无损**的：体+影叠回去与原图**逐像素相同**（脚本自带 `verify()`，五个变体全 0 差异）。
+脚本重跑**幂等**：已存在的 `.meta` 一律不动（Cocos 会重排 meta 字段顺序，脚本再写一遍就是
+6 个文件的纯格式改动，白动 SVN）。
+
+另：`cloud_idle_*` 合并图仍然**不能**拿来密铺整片（自带影子 ⇒ 整片发灰，§3.59 踩过）。
+密铺只用 `cloud_body_0` + `cloud_shadow_0`；变体那四档只给"压住地块的那几朵"。
+
+⚠️ **`cloud_body_` 这一组现在是 5 张**（0 完整 + 1..4 变体）。战斗云盖
+（`TerritoryBattleCover`）把帧当**轮换池**轮播（`frames[(phase + step) % count]`）⇒
+`setBattleCloudFrames` 必须只喂 `body.slice(0, 1)`，整组喂进去战斗开场会飘出缺瓣的云。
+
+### 93.5 🔴 判定要用**全量格网**，不能只用 `cloudCells`
+
+`territoryCloudSlots` 的第 5 参 `revealPoints` = `layout.points`（全量格心），视图在
+`rebuildFillPoints` 里喂 `this.keepOutPoints`。
+
+原因是 `chapter_02` 起「预告关卡」披露的是**整关 footprint**：那些格 `paintHexes` 会画成地块，
+但**不在** `cloudCells` 里（`sites` / `randomSites.candidateCells` / 起始格才有）。只按云格算，
+那半张图的云会一片都不让位 —— 正是用户看到"云还压着已解锁地块"的主要来源。
+
+实测（`tools/preview_cloud_variant_dump.ts` 的场景，104 地块 / 32 已解锁 / 70 朵云）：
+
+| 口径 | 换图朵数 |
+| :-- | :-- |
+| 只用 `cloudCells` | 5 |
+| 全量格网 | **8** |
+
+差的那 3 朵全在 footprint 上。`tests/territory-cloud.test.ts` 的「预告 footprint 也要参与判定」
+就是钉这条：同一份 `revealed`，不传全量格网 ⇒ 全 0；传了 ⇒ 判得出来，且**云朵数不变**。
+
+### 93.6 触发比例（不是"前沿全换"）
+
+`cloud_body_0` 只有 200 宽、格距 92.25，但 `territoryCloudSlots` 本来就把
+「压进已解锁格心 > 16px」的整朵**丢掉**（`TERRITORY_CLOUD_KISS_PX`）⇒ 幸存下来的云大多只是擦边，
+真正盖过 50% 的只是前沿那一圈里的一小撮：
+
+| 已解锁比例 | 云块数 | 换图朵数 |
+| :-- | :-- | :-- |
+| 15% | 89 | 2（2.2%） |
+| 50% | 56 | 7（12.5%） |
+| 85% | 21 | 7（33.3%） |
+
+（上表是「只用 `cloudCells`」口径跑的，换成全量格网每档再多 2~3 朵。）
+
+雾越少、幸存云越贴近地块，换图比例才起来。**如果实机看着"几乎没变化"是正常的**：
+这条规则本来就只作用在少数几朵上；真要更激进，调小 `TERRITORY_CLOUD_BLOCK_COVER_RATIO`
+（0.5 → 0.35 会让前沿一圈明显让开），**别去动铺法**。
+
+### 93.7 判据（`tests/territory-cloud.test.ts`，6 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① 四向映射 | 云压地块上/下/左/右 ⇒ 2/1/3/4；`TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE` 整表 `deepEqual`（防"按直觉改回去"）；够不着 ⇒ 0 |
+| ② 并列优先级 | `TERRITORY_CLOUD_COVER_SIDE_PRIORITY` 表 = 上/右/下/左；正对中心（四块全等）⇒ 2（上）；右偏 ⇒ 3 |
+| ③ 门槛 | 云下沿压到地块中心线 ⇒ 正好 50% **要换**；59px 换、61px 不换；常量 `=== 0.5` |
+| ④ 无解锁不换 | `revealed` 空 ⇒ 每朵 `variant === 0`；正常铺法每朵 `variant` 落在 `0..BLOCK_VARIANTS-1` |
+| ⑤ footprint | 同一份 `revealed`：不传全量格网全 0、传了判得出来，且**云朵数不变** |
+| ⑥ 视图接线 | 真跑 `sync`：换图那朵 `spriteFrame === cloud_body_N`、影子 `=== cloud_shadow_N`（**同下标**）且 `active === true`；没换的仍是 `cloud_body_0` + `cloud_shadow_0`；再 `setFrames` 去掉变体 ⇒ 两者静默退回 0 号 |
+
+对拍：`tests/territory-*.test.ts` 全量 **1475 条 / 1452 绿 / 23 红**，23 条与基线一致（宝箱 prefab
+几何、塔防真表、campaign 配置、玩家关卡弹窗、金币车），零新增。`npx tsc --noEmit` 0 错。
+
+### 93.8 离线判图工具
+
+```
+npx tsx tools/preview_cloud_variant_dump.ts     # 导出真铺法 → tmp/slots_variants.json
+python tools/preview_cloud_variant.py           # → docs/章节地图云块让位对比.png
+```
+
+两段式是故意的：铺法必须用 `territoryCloudSlots` 的真实现，在 Python 里重写一遍必然漂移
+（老 `preview_cloud_field.py` 就是这么退化成"另一套算法"的）。判图看三件事：红圈里的云是否被切掉
+一瓣且切口朝地块、红圈外的云是否仍是完整圆弧、云与云之间有没有被换出破洞。
+
+### 93.9 没动的东西
+
+- 没动铺法（步长 / 菱形收口 / 隔列上移 / 兜底云全部原样）。
+- 没动**云洞层**（`pocket`）：那层盖的是"被地块包围的未解锁格"，`buries` 对它本来就豁免，
+  这一批不接变体判据。实机若看到洞格那朵压着邻格，再单独开。
+- 没动既有 6 个 `.meta`（重跑拆分脚本会重排格式，已从 SVN pristine 还原）、没动图集：
+  新增的只有 `cloud_body_1..4` / `cloud_shadow_1..4` 八张图 + 八份 `.meta`（uuid 各自新生成，互不重复）。
+  **缺图 ⇒ 静默退回完整云体 + 完整影子**（`blockVariantFrame` / `blockVariantShadow` 兜底），不 warn 也不崩。
+
+## 94. 主角复活徽标：基地上方的头像 + 进度环（2026-12-02 第 81 批）
+
+需求原话：「当主角死亡，基地重新生产主角时，在基地上方展示主角的头像和进度来表示复活进度，
+tx_01 对应默认皮肤 @image#2 tx_02 对应重剑守护 tx_03 对应刺客守护」。
+
+### 94.1 数据链：进度真源就是 `spawnClocks`
+
+```
+ZCCaptainSystem.tick  ──> state.spawnClocks['captain:<hqId>']  (0 → interval 累加)
+        │ onDeath 归零
+        ▼
+ZCGameModel.createRenderFrame ──> frame.captainRespawns: Map<hexId, {owner, progress, secondsLeft}>
+        ▼
+ZCGameRenderWorld.renderHexSystem ──> renderArgs.captainRespawn（按格 id 命中）
+        ▼
+ZCHexView.renderCaptainRespawn ──> RespawnBadge.active + Ring.fillRange
+ZCGameRenderWorld.renderCaptainRespawns（renderDynamic，每帧）──> advanceCaptainRespawn 只写 fillRange
+```
+
+| 位置 | 增量 |
+| :-- | :-- |
+| `ZCCaptainSystem` | `respawnOf(state, owner, interval)` + 纯函数 `captainRespawnOf(hexId, clock, interval)` |
+| `ZCGameRenderFrame` | `ZCCaptainRespawn` 类型 + 可选字段 `captainRespawns`（缺省 = 没人复活） |
+| `ZCGameModel` | `captainRespawnMap()`，在 `createRenderFrame` 里填 |
+| `ZCGameRenderWorld` | 地块入参多一项 + 新增 `renderCaptainRespawns`（挂在 `renderDynamic`） |
+| `ZCHexView` | 3 个节点/Sprite 引用 + `respawnHeadFrame` + `renderCaptainRespawn` / `advanceCaptainRespawn` |
+| `ZCGameHex.prefab` | `RespawnBadge`（`Ring` + `Head`），默认 `_active = false` |
+
+### 94.2 三个「不给画」的条件
+
+1. **只有玩家方**（`state.owner === ZCOwner.Player`）。模型侧不做过滤 —— 敌方也在复活，
+   将来要开只需改视图那一条判据（本批口径：只显我方，4 个徽标会把画面撑乱）。
+2. **格子必须是真建筑**（`building !== 'none'`）。主城被打成废墟后 `hqOf` 就拿不到它了，
+   但 `render` 那一拍可能还没换帧，补一条兜底。
+3. 🔴 **`spawnClocks` 里键不存在 ≠ 进度 0**。开局那块主城从没产出过主角时 `tick` **当拍直接出兵**，
+   不存在「正在生产」的窗口；把它当 0 会让基地在第一帧闪一下满格进度。
+   键只在 `onDeath` 那一刻才被写成 0 —— 这就是「阵亡后复活」与「开局首产」唯一的分界。
+
+进度只夹不猜：`captainRespawnOf` 对 `NaN` / 负数返回 null，视图侧再 `clamp01` 一次，
+宁可停在端点也别让环倒着转（快照被改 / 旧存档都会走到）。
+
+### 94.3 预制体：节点是脚本插的，可重跑
+
+```
+python tools/add_hex_respawn_badge.py          # 幂等：已在就跳过
+python tools/add_hex_respawn_badge.py --check   # 只校验
+```
+
+`RespawnBadge`（`(0, 58)`，`_active = false`）→ `Ring`（`jindutiao_01`，`Sprite` FILLED + RADIAL，
+`fillStart 0.25`）+ `Head`（`tx_01`，SIMPLE / CUSTOM / `trim = false`）。
+fileId 是 `sha1('pow-hex-respawn:<seed>')[:22]`，与本文件既有 fileId 同为 22 位小写十六进制 ——
+手敲会每次都不一样，SVN 里就是一份看不懂的 diff。
+
+圆心抬到 `y = 58`：基地中心约 `15.6`、主城图约 56 高 ⇒ 顶边 ~43，徽标半径 46。
+
+### 94.4 头像目前只上默认皮肤（`tx_01`）
+
+| 图 | 对应 | 现在用不用 |
+| :-- | :-- | :-- |
+| `tx_01` | 默认皮肤 | ✅ 恒用（`respawnHeadFrame`） |
+| `tx_02` | 重剑守护（`leadSkin` 80002） | ❌ 等皮肤链路 |
+| `tx_03` | 刺客守护（`leadSkin` 80001） | ❌ 等皮肤链路 |
+
+为什么先不做：**战斗侧根本拿不到 skinId**。`leadInfo.leadSkinSelect.skinId` 只到主城页
+（`MainPageComposition.presentRoleSkin`），`ZCBattleStart` 里没有任何皮肤字段；而且战斗里主角模型
+固定是 `pvpCard[1001].unitPrefabPath = skel/主角铁拳/主角铁拳` —— 就算把 skinId 带进来，
+也会出现「头像换成了刺客、模型还是铁拳」的不一致。
+
+真要做分两步，别一次混进来：① 把 skinId 随开局带进战斗（`ZCMatchConfig` 加可选字段）；② 主角模型也按
+`leadSkin.model` 换。两步都落地后才轮到「按 skinId 换 `respawnHeadFrame`」。
+
+### 94.5 环的颜色只能是黄绿，别调数字
+
+素材 `jindutiao_01` 是**纯黄** `(252,229,0)`，而 `Sprite.color` 是**乘算** ⇒ 蓝通道乘什么都还是 0。
+所以染色到 `Color(120, 243, 255)` 得到的实际颜色是 `#77DA00`（黄绿），不是参考图那种带蓝的 `#76DA50`。
+要真正偏绿得让美术出一张环，或另做一张换色贴图 —— 继续在这里拧数字只会得到更黄或更暗。
+
+### 94.6 判据（`tests/zcds-batch81-captain-respawn.test.ts`，7 条）
+
+| # | 断言 |
+| :-- | :-- |
+| ① | 纯函数边界：缺键 / 到点 / 越界 / 负数 / `NaN` / 间隔 ≤ 0 都返回 null；`8/16 = 0.5`、`secondsLeft = 8` |
+| ② | 真系统：阵亡后 0 → 0.5 → 到点消失，`hexId` 必须给到主城格 |
+| ③ | 三个不显示：主角活着 / 主城不是 `hq`·废墟·0 血·施工中 / 间隔 0 |
+| ④ | 真跑 `render`：我方基地 `active = true` + `fillRange = progress` + 头像帧写上去；敌方 `active = false`；复活结束收回 |
+| ⑤ | 每帧推进：改 `fillRange` 并回报是否还在显示；越界按 0..1 夹 |
+| ⑥ | 联动锚点：入参按格 id 命中、`renderCaptainRespawns` 挂在 `renderDynamic` 上、且徽标刷新在 `contentKey` 缓存**之前** |
+| ⑦ | 预制体：节点默认关着且挂在根下、环是 FILLED RADIAL `fillStart 0.25` 用 `jindutiao_01`、头像是 `tx_01`、四个引用都指向真实对象 |
+
+对拍：相关 12 个文件 / 123 条 ⇒ 5 红，全部在基线 `tmp/b74/fail_all.txt` 里，**零新增**。
+
+### 94.7 顺手发现的两处（都不属于本批，未改）
+
+1. 🔴 **`doc/塔防数据配置/json/client/pvpCard.json`（12-01 20:11 重导）把「没填 traits」导成了 `{}`**，
+   而 `assets/remoteRef/pvpCard.json`（17:03）是 `null`。`parseTraits({})` 会抛
+   `cards[].traits.attack 必须是非空字符串`，**整个 `zcds-hex-activation.test.ts` 因此在 import 期就红**
+   （该用例读的是 doc 侧那份）。规格 `docs/spec/主角单位规则与研发说明.md` 明确写「traits 必须空单元格（导出 null）」，
+   ⇒ 属导表回归，应在表侧修（1001 / 2001 / 2002 三行），**不要**去放宽 `parseTraits` 把错误藏起来。
+2. `ZCGameHex.prefab` 里 `HealthBar` / `Cooldown` 的 Sprite 仍是 `_isTrimmedMode: true`，
+   与 AGENTS「CUSTOM Sprite 设 `_isTrimmedMode=false`」不一致；不影响本批（帧与画布同尺寸），未动。

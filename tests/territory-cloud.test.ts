@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import * as gridLayout from '../assets/script/core/hex/HexGridLayout';
-import * as cloud from '../assets/script/app/territory/model/TerritoryCloud';
+import * as cloud from '../assets/script/app/territory/view/TerritoryCloud';
 // 视图新增 import ⇒ 这里必须同步登记（漏了就是 `未预期依赖`，三十几条用例一起红，
 // 看起来像"云层整段坏了"，其实只是白名单少一行）。
 import * as cloudIdle from '../assets/script/app/territory/model/TerritoryCloudIdle';
@@ -66,7 +66,7 @@ import {
     territoryCloudPocketCells,
     territoryCloudSlots,
     territoryTileOutlinePoints,
-} from '../assets/script/app/territory/model/TerritoryCloud';
+} from '../assets/script/app/territory/view/TerritoryCloud';
 import { assetExists, assetPath } from './helpers/asset-paths';
 
 /**
@@ -1208,7 +1208,7 @@ function viewClass(): any {
         console,
         require: (name: string) => {
             if (name === 'cc') return ccStub;
-            if (name === '../model/TerritoryCloud') return cloud;
+            if (name === '../view/TerritoryCloud' || name === './TerritoryCloud') return cloud;
             // 待机波动（左边那一列云的"呼吸"）也是视图 import 的真模块。
             if (name === '../model/TerritoryCloudIdle') return cloudIdle;
             // 云洞层要用「内容层偏移」对齐 `MapLayer`（`applyContentShift` 写在孩子上的 150px）。
@@ -1242,6 +1242,21 @@ function cloudFrames() {
         shadow: frames('cloud_shadow_', 1),
         dissolveBody: frames('cloud_dissolve_body_', 2),
         dissolveShadow: frames('cloud_dissolve_shadow_', 2),
+    };
+}
+
+/**
+ * 拆分后的五档云图：体 / 影**各 5 张、同下标配对**（`cloud_body_0…4` / `cloud_shadow_0…4`）。
+ * 与 `tools/split_cloud_layers.py` 的产物一一对应，下标 = `ITerritoryCloudSlot.variant`。
+ */
+function blockFrames() {
+    return {
+        body: frames('cloud_body_', 5),
+        shadow: frames('cloud_shadow_', 5),
+        dissolveBody: frames('cloud_dissolve_body_', 2),
+        dissolveShadow: frames('cloud_dissolve_shadow_', 2),
+        blockBodies: frames('cloud_body_', 5),
+        blockShadows: frames('cloud_shadow_', 5),
     };
 }
 
@@ -2330,7 +2345,7 @@ test('美术拆图：云体 / 影子是**两张同画布** 200×240 的图，且
 // ============================================================
 
 test('四版口径：运行时刻 rect 那套 / 云洞正像遮罩 / 补片 都已整条删除（不留回头路）', () => {
-    const modelSource = stripComments(read('assets/script/app/territory/model/TerritoryCloud.ts'));
+    const modelSource = stripComments(read('assets/script/app/territory/view/TerritoryCloud.ts'));
     assert.doesNotMatch(modelSource, /territoryCloudBandRect/,
         '切片换算必须删掉（`SpriteFrame.rect` 是自上而下的，按"原点在左下"推 y 会把体/影互换）');
     assert.doesNotMatch(modelSource, /TERRITORY_CLOUD_(BODY|SHADOW)_BAND/, '切片行号常量也要删掉');
@@ -2391,7 +2406,11 @@ test('接线：页面按**四个**前缀分组加载（混在一起排序会让�
     //    邻居的白色云体上 ⇒ 整屏发灰（实机整屏均值 147，领地正常页 231）。
     //    换成纯云体后按同一点阵合成为 225 —— 与领地那层云同一个白。
     assert.ok(source.includes('setBattleCloudFrames('), '盖层帧必须注入给过场（不是给地图云）');
-    assert.ok(source.includes('setBattleCloudFrames(body)'), '盖层必须用**云体**那一组（白的那层）');
+    // 🔴 2026-12-01（第 87 批）：`cloud_body_` 这一组现在有 5 张（0 = 完整，1..4 = 让位变体）。
+    //    战斗云盖那层把帧当**轮换池**（`frames[(phase + step) % count]`）——
+    //    整组喂进去，战斗开场会飘出"被切掉一角"的云 ⇒ 必须只给第 0 张。
+    assert.ok(source.includes('setBattleCloudFrames(body.slice(0, 1))'),
+        '盖层只能用**第 0 张云体**（整组喂进去会被当轮换池，播出缺瓣的云）');
     assert.doesNotMatch(source, /idle:\s*'cloud_idle_'/, '盖层不许再走「云体+影子」合并图（会发灰）');
 });
 
@@ -2848,4 +2867,131 @@ test('视图：待机波真的摆起来了 —— 位移 <5px、缩放 <1，且�
     bodies.forEach((node: NodeStub, index: number) => {
         assert.ok(Math.abs(node.position.x - frozen[index]) < 1e-6, '退场期间还在摆待机');
     });
+});
+
+// ============================================================
+// 云块「让位」：压在已解锁地块上 ⇒ 换成缺一侧的变体图
+// ============================================================
+//
+// 用户口径（2026-12-01 第 87 批）：云和已解锁（或待银币激活）地块重叠、盖住地块面积
+// **50% 以上**时按重叠侧换 `cloud_idle_*`：上→2 / 右→3 / 下→1 / 左→4；多侧并列按
+// 上 → 右 → 下 → 左。表里是**反侧**（缺的那瓣正是压着地块的那一瓣），别按直觉"修"成正侧。
+
+const BLOCK_TILE = { x: 0, y: 0 };
+
+function blockVariantAt(dx: number, dy: number): number {
+    return cloud.territoryCloudBlockVariant(
+        { x: BLOCK_TILE.x + dx, y: BLOCK_TILE.y + dy, width: TERRITORY_CLOUD_BODY_WIDTH, height: TERRITORY_CLOUD_BODY_HEIGHT },
+        [BLOCK_TILE]);
+}
+
+test('云块让位：四向映射 上→2 / 右→3 / 下→1 / 左→4（缺的那瓣 = 压着地块的那瓣）', () => {
+    // 云压在地块**上半** ⇒ 云的下瓣盖着地块 ⇒ 换缺下的 `cloud_idle_2`。
+    assert.equal(blockVariantAt(0, 55), 2, '地块上侧被盖 ⇒ cloud_idle_2（缺下）');
+    // 云压在地块**下半** ⇒ 云的上瓣盖着 ⇒ 换缺上的 `cloud_idle_1`。
+    assert.equal(blockVariantAt(0, -55), 1, '地块下侧被盖 ⇒ cloud_idle_1（缺上）');
+    assert.equal(blockVariantAt(90, 0), 3, '地块右侧被盖 ⇒ cloud_idle_3（缺左）');
+    assert.equal(blockVariantAt(-90, 0), 4, '地块左侧被盖 ⇒ cloud_idle_4（缺右）');
+    // 表本身就是"反侧"，钉住它：别有人照着"上→1"改回去。
+    assert.deepEqual({ ...cloud.TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE },
+        { top: 2, right: 3, bottom: 1, left: 4 });
+    // 够不着 ⇒ 一朵都不动（云在 300px 外，重叠面积为 0）。
+    assert.equal(blockVariantAt(300, 0), 0);
+    assert.equal(blockVariantAt(0, -300), 0);
+});
+
+test('云块让位：多侧并列按 上 → 右 → 下 → 左', () => {
+    // 选边就是按这张表扫的（严格大于才换边）⇒ 表本身也得钉住。
+    assert.deepEqual([...cloud.TERRITORY_CLOUD_COVER_SIDE_PRIORITY], ['top', 'right', 'bottom', 'left']);
+    // 云正对地块中心 ⇒ 上下左右四块面积相等 ⇒ 判**上**（= 2）。
+    assert.equal(blockVariantAt(0, 0), 2, '四向并列要判上');
+    // 只往上偏一点 ⇒ 仍是上。
+    assert.equal(blockVariantAt(0, 6), 2);
+    // 往右偏（左下两块基本不沾）⇒ 右。
+    assert.equal(blockVariantAt(96, 0), 3);
+});
+
+test('云块让位：门槛是地块面积的 50%（含等于）', () => {
+    // 云 200×120，地块 123×90（`HEX_GRID_FACE_*`）。地块半高 45、云半高 60
+    // ⇒ 云的下沿正好压到地块**中心线**时，重叠 = 123 × 45 = 地块面积的**一半**。
+    assert.equal(blockVariantAt(0, 60), 2, '正好 50% 要换（"50% 以上"含等于）');
+    assert.equal(blockVariantAt(0, 59), 2, '略多于 50% 要换');
+    assert.equal(blockVariantAt(0, 61), 0, '略少于 50% 不换');
+    assert.ok(cloud.TERRITORY_CLOUD_BLOCK_COVER_RATIO === 0.5, '门槛常量就是 0.5');
+});
+
+test('云块让位：没有已解锁格 ⇒ 一朵都不换；铺法每朵的 variant 都在 0..4', () => {
+    const points = gridPoints(6, 6);
+    const none = cloud.territoryCloudSlots(points, new Set());
+    assert.ok(none.length > 0);
+    assert.ok(none.every((slot) => slot.variant === 0), '一格都没解锁 ⇒ 没有让位可言');
+
+    const half = new Set(Array.from({ length: 18 }, (_, index) => index));
+    const slots = cloud.territoryCloudSlots(points, half);
+    for (const slot of slots) {
+        assert.ok(Number.isInteger(slot.variant) && slot.variant >= 0
+            && slot.variant < cloud.TERRITORY_CLOUD_BLOCK_VARIANTS, `variant=${slot.variant} 越界`);
+    }
+    assert.ok(slots.some((slot) => slot.variant > 0), '解锁了半边却一朵都不让位 ⇒ 判据没接上');
+});
+
+test('云块让位：预告 footprint 的已解锁格（画成地块却不在云格里）也要参与判定', () => {
+    // `chapter_02` 起「预告关卡」披露的是整关 footprint：这些格 `paintHexes` 会画成地块，
+    // 但**不在** `cloudCells` 里。只按云格算，那半张图的云会一片都不让位。
+    const all = gridPoints(6, 6);
+    const footprintId = 14;
+    const points = new Map(all);
+    points.delete(footprintId);
+    const revealed = new Set([footprintId]);
+    const blind = cloud.territoryCloudSlots(points, revealed, 1, [], null);
+    assert.ok(blind.every((slot) => slot.variant === 0), '不知道那块地 ⇒ 无从判断（退回云格口径）');
+    const aware = cloud.territoryCloudSlots(points, revealed, 1, [], all);
+    assert.ok(aware.some((slot) => slot.variant > 0), '注入全量格网后必须判得出来');
+    // 云朵数量不该因为多传一份格网而变（那份只参与"换不换图"）。
+    assert.equal(aware.length, blind.length, '全量格网只影响 variant，不许改动铺法');
+});
+
+test('云块让位：体与影**同下标**换图（云体+影子拆成两层，不靠收影子）', () => {
+    const mod = viewModule();
+    const mapLayer = new NodeStub('MapLayer');
+    const gridLayer = new NodeStub('GridLayer');
+    gridLayer.setParent(mapLayer);
+    const view = new mod.TerritoryCloudView();
+    view.attach(gridLayer);
+    view.setFrames(blockFrames());
+
+    const rows = 4;
+    const columns = 4;
+    const list: { cellId: number; x: number; y: number }[] = [];
+    const points = new Map<number, { x: number; y: number }>();
+    for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+            const cellId = row * columns + column;
+            const point = gridLayout.hexGridViewPoint(row, column, rows, columns);
+            list.push({ cellId, x: point.x, y: point.y });
+            points.set(cellId, { x: point.x, y: point.y });
+        }
+    }
+    view.setKeepOutPoints(points);
+    view.sync(list, new Set([5]));
+
+    const slots = view.slots as { variant: number }[];
+    const swapped = slots.findIndex((slot) => slot.variant > 0);
+    assert.ok(swapped >= 0, '这一版铺法下前沿该有云压住已解锁格（否则下面几条都在验空气）');
+    assert.equal(frameName(view.fillSprites[swapped]), `cloud_body_${slots[swapped].variant}`,
+        '云体必须换成**对应下标**那张（不是随手一张）');
+    assert.equal(frameName(view.fillShadowSprites[swapped]), `cloud_shadow_${slots[swapped].variant}`,
+        '影子必须与云体**同下标配对**（五张影子的缺口各不相同）');
+    assert.equal(view.fillShadowSprites[swapped].node.active, true,
+        '拆成两层之后影子必须照常画（不再靠"收起来"躲双层影）');
+
+    const plain = slots.findIndex((slot) => slot.variant === 0);
+    assert.ok(plain >= 0);
+    assert.equal(frameName(view.fillSprites[plain]), 'cloud_body_0', '没压住地块的仍是完整云体');
+    assert.equal(frameName(view.fillShadowSprites[plain]), 'cloud_shadow_0', '完整云体配完整影子');
+
+    // 缺图降级：美术没给变体那几张 ⇒ 静默退回完整云体 + 完整影子（不许留空帧）。
+    view.setFrames(cloudFrames());
+    assert.equal(frameName(view.fillSprites[swapped]), 'cloud_body_0', '缺变体图要退回 cloud_body_0');
+    assert.equal(frameName(view.fillShadowSprites[swapped]), 'cloud_shadow_0', '影子也退回完整的');
 });

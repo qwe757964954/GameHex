@@ -1,9 +1,11 @@
+import { ZCCombatTargetKind } from '../ZCGameTypes';
 import { ZCDC_LOG_TARGET_SWITCH } from '../../ZCDCLogSwitch';
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCCombatTarget, ZCUnitState } from '../ZCGameTypes';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import type { IZCModelServices } from './ZCModelServices';
-import { isZCAwakeMonster, zcMonsterPosition } from './ZCNeutralFeatureSystem';
+import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
+import { zcMonsterPosition } from './ZCNeutralFeatureSystem';
 import { sweptCircleHitScalars } from './ZCProjectileSystem';
 import { ZCPathWorkspace, ZCTargetingSystem, type ZCTargetingContext, type ZCTargetSelectionSink } from './ZCTargetingSystem';
 import type { IZCUnitTargeting } from './ZCUnitSystem';
@@ -54,7 +56,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
     }>();
     /** 每单位一块索敌结果 scratch：同拍多次 `current()` 不再造字面量。跨调用持有时由调用方传 out。*/
     private readonly targetScratch = new Map<number, ZCCombatTarget>();
-    private readonly selectionScratch: ZCTargetSelectionSink = { kind: 'unit', id: 0 };
+    private readonly selectionScratch: ZCTargetSelectionSink = { kind: ZCCombatTargetKind.Unit, id: 0 };
     private readonly selfPosition = { x: 0, y: 0 };
     private readonly targetPosition = { x: 0, y: 0 };
     private readonly candidatePosition = { x: 0, y: 0 };
@@ -308,7 +310,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
             if (!this.context.effectiveDefinition(unit).canAttackAir && definition.flying) return null;
             const result = out ?? this.scratchFor(unit);
             const position = this.context.unitPosition(target, this.targetPosition);
-            result.kind = 'unit';
+            result.kind = ZCCombatTargetKind.Unit;
             result.id = target.id;
             result.x = position.x;
             result.y = position.y;
@@ -321,7 +323,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
             if (!hex || hex.owner === unit.owner || !this.context.hasExposedWall(hex)) return null;
             const config = this.context.map.hexes[hex.id];
             const result = out ?? this.scratchFor(unit);
-            result.kind = 'wall';
+            result.kind = ZCCombatTargetKind.Wall;
             result.id = hex.id;
             result.x = config.x;
             result.y = config.y;
@@ -335,7 +337,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
                 || hex.wallHp > 0) return null;
             const result = out ?? this.scratchFor(unit);
             const position = zcMonsterPosition(this.context.map, hex, this.context.targeting.now, this.targetPosition);
-            result.kind = 'building';
+            result.kind = ZCCombatTargetKind.Building;
             result.id = hex.id;
             result.x = position.x;
             result.y = position.y;
@@ -349,7 +351,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
     private scratchFor(unit: ZCUnitState): ZCCombatTarget {
         let scratch = this.targetScratch.get(unit.id);
         if (!scratch) {
-            scratch = { kind: 'unit', id: 0, x: 0, y: 0, bodyRadius: 0, cardId: null };
+            scratch = { kind: ZCCombatTargetKind.Unit, id: 0, x: 0, y: 0, bodyRadius: 0, cardId: null };
             this.targetScratch.set(unit.id, scratch);
         }
         return scratch;

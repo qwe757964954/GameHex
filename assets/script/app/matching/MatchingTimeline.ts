@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 /** 视觉时间轴只由经过时间决定，不积累逐帧误差。 */
 export function matchingWaveOffset(elapsed: number, index: number): number {
     const time = Math.max(0, elapsed - index * 0.07);
@@ -5,7 +6,7 @@ export function matchingWaveOffset(elapsed: number, index: number): number {
 }
 export function matchingTipProgress(elapsed: number): number {
     const t = Math.max(0, Math.min(1, elapsed / 0.3));
-    return t * t * (3 - 2 * t);
+    return easing.smooth(t);
 }
 
 /** Tip 淡入淡出透明度：前半段淡出（255 -> 0），后半段淡入（0 -> 255）。 */

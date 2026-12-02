@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as mvcEvents from '../../assets/script/app/territory/application/TerritoryEvents';
-import * as territoryBattleApproachModule from '../../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryBattleApproachModule from '../../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryChestBubbleModule from '../../assets/script/app/territory/model/TerritoryChestBubble';
-import * as territoryHexSpawnModule from '../../assets/script/app/territory/model/TerritoryHexSpawn';
+import * as territoryHexSpawnModule from '../../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 import * as territoryCostShortfallModule from '../../assets/script/app/territory/model/TerritoryCostShortfall';
 import * as territoryLevelBubbleModule from '../../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryNodeUIModule from '../../assets/script/app/territory/model/TerritoryNodeUI';
-import * as territoryPreviewCinemaModule from '../../assets/script/app/territory/model/TerritoryPreviewCinema';
-import * as territoryUnlockTransitionModule from '../../assets/script/app/territory/model/TerritoryUnlockTransition';
+import * as territoryPreviewCinemaModule from '../../assets/script/app/territory/view/TerritoryPreviewCinema';
+import * as territoryUnlockTransitionModule from '../../assets/script/app/territory/view/TerritoryUnlockTransition';
 import * as territoryLockShakeModule from '../../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../../assets/script/app/territory/model/TerritoryMapBackground';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
@@ -198,7 +198,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 step() { return false; }
             },
         };
-        if (id === '../model/TerritoryHexSpawn') return territoryHexSpawnModule;
+        if (id === './TerritoryHexSpawnCurve') return territoryHexSpawnModule;
         // 未解锁云（2026-10-23）：`TerritoryMapView` 又多了一条表现层依赖。本用例关注的
         // 渲染分支与云无关（云的层序 / 帧序 / 消散在 `territory-cloud` 里单独测）⇒ 空壳，
         // 成员按 MapView 实际调用面补齐（`attach` / `setFrames` / `sync` / `step` / `reset`）。
@@ -216,7 +216,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 未解锁云的**格位集合**（2026-10-23）：MapView 多了一条来自 model 的**值导入**
         // （`territoryCloudCells`），不只是 class。本用例的判据与云无关 ⇒ 给空集合
         // （视图那边全是空壳，没人读这些常量）。
-        if (id === '../model/TerritoryCloud') return {
+        if (id === './TerritoryCloud') return {
             territoryCloudCells: () => [],
             TERRITORY_CLOUD_SCALE: 1,
             TERRITORY_CLOUD_ART_OFFSET_Y: -21,
@@ -235,7 +235,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 hideGround(): void {}
             },
         };
-        if (id === '../model/TerritoryHexRecolor') return {
+        if (id === './TerritoryHexRecolorCurve') return {
             territoryHexRecolorDelays: () => new Map<number, number>(),
         };
         //  事件走 `EventMgr` 全局中控（组件侧 emit、页面侧 on 都经它）。
@@ -253,9 +253,9 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
         // 「预告首领关」过场的时间轴（2026-11-09）：给**真模块**（纯函数、零 cc）。
         // 退化成空实现会让「什么时候推镜 / 什么时候放开压住格」的断言无从断言。
-        if (id === '../model/TerritoryPreviewCinema') return territoryPreviewCinemaModule;
+        if (id === './TerritoryPreviewCinema') return territoryPreviewCinemaModule;
         // 战斗过场曲线（2026-11-02）：纯函数、与本文件判据无关 ⇒ 给真模块，别抄一份常量。
-        if (id === '../model/TerritoryBattleApproach') return territoryBattleApproachModule;
+        if (id === './TerritoryBattleApproach') return territoryBattleApproachModule;
         // 2026-11-02 整页过场：地图视图新增的云盖层依赖。这组用例不演过场 ⇒ 给个空壳，
         // 千万别写 `throw` 兜底就完事（新增 import 必须同步补桩，见 `Unexpected dependency`）。
         if (id === './TerritoryBattleCover') {
@@ -274,7 +274,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;
         // 「未解锁 → 可激活」的 1s 过渡曲线（2026-11-09）：纯函数、零 cc ⇒ 给**真模块**。
         // 退化成一个常量会让「锁该缩到几倍 / 价格该不该已经长出来」这类断言失去意义。
-        if (id === '../model/TerritoryUnlockTransition') return territoryUnlockTransitionModule;
+        if (id === './TerritoryUnlockTransition') return territoryUnlockTransitionModule;
         // 锁住的地块「点一下摇锁」（2026-11-30）与页面级地形底图（2026-12-01）：都是零 `cc` 纯函数，
         // 给**真模块**（专项在 `territory-lock-shake` / `territory-page-background`）。
         if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;

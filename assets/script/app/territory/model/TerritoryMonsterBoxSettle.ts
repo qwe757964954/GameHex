@@ -57,14 +57,13 @@ export const TERRITORY_MONSTER_BOX_SETTLE = {
 } as const;
 
 /** 三档。 */
-export const TERRITORY_MONSTER_BOX_SETTLE_TIER = {
-    good: 'good',
-    great: 'great',
-    super: 'super',
-} as const;
+export enum TERRITORY_MONSTER_BOX_SETTLE_TIER {
+    good = 'good',
+    great = 'great',
+    super = 'super',
+}
 
-export type TerritoryMonsterBoxSettleTier =
-    typeof TERRITORY_MONSTER_BOX_SETTLE_TIER[keyof typeof TERRITORY_MONSTER_BOX_SETTLE_TIER];
+export type TerritoryMonsterBoxSettleTier = TERRITORY_MONSTER_BOX_SETTLE_TIER;
 
 /** 三档文案（读条下方那一行）。 */
 export const TERRITORY_MONSTER_BOX_SETTLE_LABEL: Readonly<Record<TerritoryMonsterBoxSettleTier, string>> = {

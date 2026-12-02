@@ -44,53 +44,6 @@
       "column": 12
     }
   ],
-  "resourcePoints": [
-    {
-      "row": 7,
-      "column": 8,
-      "groupId": 14009
-    },
-    {
-      "row": 7,
-      "column": 4,
-      "groupId": 13005
-    },
-    {
-      "row": 7,
-      "column": 12,
-      "groupId": 13005
-    },
-    {
-      "row": 11,
-      "column": 8,
-      "groupId": 13005
-    },
-    {
-      "row": 3,
-      "column": 8,
-      "groupId": 13005
-    },
-    {
-      "row": 11,
-      "column": 2,
-      "groupId": 13001
-    },
-    {
-      "row": 11,
-      "column": 14,
-      "groupId": 13001
-    },
-    {
-      "row": 3,
-      "column": 2,
-      "groupId": 13001
-    },
-    {
-      "row": 3,
-      "column": 14,
-      "groupId": 13001
-    }
-  ],
   "art": {
     "freeDecor": [
       {
@@ -99,7 +52,7 @@
         "x": -737.5,
         "y": 412.1,
         "width": 128.6,
-        "height": 131.0,
+        "height": 131,
         "rotation": 0,
         "flipX": false,
         "flipY": false,
@@ -146,7 +99,7 @@
         "art": "image/decor/wasteland/cao2",
         "x": 93.5,
         "y": 613.2,
-        "width": 146.0,
+        "width": 146,
         "height": 100.9,
         "rotation": 0,
         "flipX": false,
@@ -182,7 +135,7 @@
         "art": "image/decor/wasteland/cao2",
         "x": -743.5,
         "y": -132.4,
-        "width": 107.0,
+        "width": 107,
         "height": 73.9,
         "rotation": 0,
         "flipX": true,
@@ -314,7 +267,7 @@
         "art": "image/decor/wasteland/cao2",
         "x": -174.3,
         "y": -0.1,
-        "width": 142.0,
+        "width": 142,
         "height": 98.1,
         "rotation": 0,
         "flipX": false,
@@ -338,7 +291,7 @@
         "art": "image/decor/wasteland/cao3",
         "x": -330.9,
         "y": 708.1,
-        "width": 90.0,
+        "width": 90,
         "height": 89.1,
         "rotation": 0,
         "flipX": false,
@@ -350,7 +303,7 @@
         "art": "image/decor/wasteland/cao3",
         "x": -289.5,
         "y": 624.4,
-        "width": 66.0,
+        "width": 66,
         "height": 65.3,
         "rotation": 0,
         "flipX": true,
@@ -387,7 +340,7 @@
         "x": 628.2,
         "y": 632.4,
         "width": 104.6,
-        "height": 65.0,
+        "height": 65,
         "rotation": 0,
         "flipX": true,
         "flipY": false,
@@ -409,8 +362,8 @@
         "id": 27,
         "art": "image/decor/wasteland/cao2",
         "x": 596.1,
-        "y": 690.0,
-        "width": 124.0,
+        "y": 690,
+        "width": 124,
         "height": 85.7,
         "rotation": 0,
         "flipX": false,
@@ -432,7 +385,7 @@
       {
         "id": 29,
         "art": "image/decor/wasteland/cao3",
-        "x": 354.0,
+        "x": 354,
         "y": -126.1,
         "width": 76.5,
         "height": 75.8,
@@ -442,5 +395,72 @@
         "locked": false
       }
     ]
-  }
+  },
+  "resourcePoints": [
+    {
+      "row": 7,
+      "column": 8,
+      "groupId": 14009
+    },
+    {
+      "row": 7,
+      "column": 4,
+      "groupId": 13005
+    },
+    {
+      "row": 7,
+      "column": 12,
+      "groupId": 13005
+    },
+    {
+      "row": 11,
+      "column": 8,
+      "groupId": 13005
+    },
+    {
+      "row": 3,
+      "column": 8,
+      "groupId": 13005
+    },
+    {
+      "row": 11,
+      "column": 2,
+      "groupId": 13001
+    },
+    {
+      "row": 11,
+      "column": 14,
+      "groupId": 13001
+    },
+    {
+      "row": 3,
+      "column": 2,
+      "groupId": 13001
+    },
+    {
+      "row": 3,
+      "column": 14,
+      "groupId": 13001
+    },
+    {
+      "row": 5,
+      "column": 6,
+      "groupId": 20001
+    },
+    {
+      "row": 5,
+      "column": 10,
+      "groupId": 20001
+    },
+    {
+      "row": 9,
+      "column": 6,
+      "groupId": 20001
+    },
+    {
+      "row": 9,
+      "column": 10,
+      "groupId": 20001
+    }
+  ]
 }

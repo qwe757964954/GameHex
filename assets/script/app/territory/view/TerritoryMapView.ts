@@ -27,7 +27,7 @@ import {
     TERRITORY_GAIN_STACK_GAP_PX,
     TERRITORY_GAIN_START_LIFT_PX,
     territoryBurstCountForTotal
-} from '../model/TerritoryResourceGain';
+} from './TerritoryResourceGain';
 import { TerritoryResourceGainView } from './TerritoryResourceGainView';
 import { TerritoryGainBurst, TERRITORY_GAIN_BURST_NODE } from './TerritoryGainBurst';
 import {
@@ -71,16 +71,16 @@ import {
     stepTerritoryPreviewCinema,
     territoryPreviewCinema,
     type ITerritoryPreviewCinemaState,
-} from '../model/TerritoryPreviewCinema';
+} from './TerritoryPreviewCinema';
 import { territoryUnlockShortfall } from '../model/TerritoryCostShortfall';
 import {
     TERRITORY_UNLOCK_TRANSITION_SECONDS,
     territoryUnlockLockScale,
     territoryUnlockPriceScale,
-} from '../model/TerritoryUnlockTransition';
+} from './TerritoryUnlockTransition';
 import type { TerritoryWallet } from '../model/TerritorySaveStore';
-import { territoryBattleApproachFx } from '../model/TerritoryBattleApproach';
-import type { ITerritoryBattleIntroFx } from '../model/TerritoryBattleIntro';
+import { territoryBattleApproachFx } from './TerritoryBattleApproach';
+import type { ITerritoryBattleIntroFx } from './TerritoryBattleIntro';
 import { TerritoryBattleCover } from './TerritoryBattleCover';
 import type { ITerritoryProgressView } from '../application/TerritoryViewState';
 import type {
@@ -97,20 +97,20 @@ import {
     TERRITORY_HEX_SPAWN_VICTORY_TIMING,
     territoryHexSpawnBatchSeconds,
     territoryHexSpawnDelays,
-} from '../model/TerritoryHexSpawn';
+} from './TerritoryHexSpawnCurve';
 import {
     territoryCloudCells,
     territoryCloudDollyFitScale,
     type ITerritoryCloudCell,
-} from '../model/TerritoryCloud';
+} from './TerritoryCloud';
 import {
     TERRITORY_HEX_RECOLOR_NEW_NODE,
     TERRITORY_HEX_RECOLOR_OLD_NODE,
     TerritoryHexRecolor,
 } from './TerritoryHexRecolor';
-import { territoryHexRecolorDelays } from '../model/TerritoryHexRecolor';
+import { territoryHexRecolorDelays } from './TerritoryHexRecolorCurve';
 import { TerritoryCloudView, type ITerritoryCloudFrames } from './TerritoryCloudView';
-import { territoryCloudPocketCells } from '../model/TerritoryCloud';
+import { territoryCloudPocketCells } from './TerritoryCloud';
 import { territoryPageBackgroundTiles } from '../model/TerritoryMapBackground';
 import { TERRITORY_COLORS } from './TerritoryTheme';
 import type { ITerritoryStationState } from '../application/TerritoryViewState';
@@ -377,7 +377,7 @@ export interface ITerritoryMapRenderInput {
  * **只出一条**；喷发粒子不受影响（仍按每种奖励各自的图）。
  *
  * 图是 `SpriteFrame`（cc 类型），所以这个接口只能放在 view 层，不能落到
- * `model/TerritoryResourceGain`（那里必须零 `cc`）。
+ * `view/TerritoryResourceGain`。
  */
 export interface ITerritoryGainReadout {
     /** 读数前面那张图；`null` = 没取到图，只飘数字（与逐条模式的降级口径一致）。 */
@@ -545,7 +545,7 @@ export class TerritoryMapView extends Component {
     /**
      * 「新地块生成」表现：整格透明渐显 + 由小变大，多格按簇心错峰。
      *
-     * 与 `hexFlip` 的分工见 `model/TerritoryHexSpawn` 的模块注释：翻格是**玩家点开某一格**，
+     * 与 `hexFlip` 的分工见 `view/TerritoryHexSpawnCurve` 的模块注释：翻格是**玩家点开某一格**，
      * 生成是**进度推进后新露出的一批格**。同一格两件事撞上时以翻格优先。
      */
     private readonly hexSpawn = new TerritoryHexSpawn();
@@ -707,7 +707,7 @@ export class TerritoryMapView extends Component {
 
     /** 页面坐标系覆盖层宿主（点击反馈 + 开箱表演都挂它上面）。 */
     private overlayHost: Node | null = null;
-    /** 开箱表演（懒建在覆盖层上；三档参数走 `model/TerritoryChestAnimation`）。 */
+    /** 开箱表演（懒建在覆盖层上；三档参数走 `view/TerritoryChestAnimation`）。 */
     private chestView: TerritoryChestView | null = null;
     /** 点击反馈（按压回弹 + 绿色光圈 + 蓝色圆环）。 */
     private tapFeedback: TerritoryTapFeedback | null = null;
@@ -803,7 +803,7 @@ export class TerritoryMapView extends Component {
      * 「首次解锁 ⇒ 自动进战斗」的镜头推进过场（`null` = 没在播）。
      *
      * 与开箱**共用**同一套镜头基准与 {@link applyChestCamera}，只是换一条时间曲线
-     * （`model/TerritoryBattleApproach`）。曲线播完把这里置 `null`，
+     * （`view/TerritoryBattleApproach`）。曲线播完把这里置 `null`，
      * 由 `update` 里那条唯一的 `cameraBusy` 收尾路径还原地图并放开输入锁。
      */
     private battleApproach: { elapsed: number; origin: Vec3 } | null = null;
@@ -816,7 +816,7 @@ export class TerritoryMapView extends Component {
      * 正在演的预告过场（`null` = 没在演）。
      *
      * 与开箱 / 推镜 / 过场**共用同一套镜头基准**（`captureChestCamera` + `applyChestCamera`），
-     * 时间轴在 `model/TerritoryPreviewCinema`（纯函数、可单测）。本字段只持「演到哪 + 对着哪」。
+     * 时间轴在 `view/TerritoryPreviewCinema`（纯函数、可单测）。本字段只持「演到哪 + 对着哪」。
      */
     private previewCinema: { state: ITerritoryPreviewCinemaState; cells: number[]; anchor: Vec3 } | null = null;
     /**
@@ -848,7 +848,7 @@ export class TerritoryMapView extends Component {
      * 「未解锁 → 可激活」的 1s 过渡已播秒数（`cellId → elapsed`）。
      *
      * 「锁放大 1.2，再缩小消失，总时间 1s」+「银币和数字 UI 生成动画，总时间 1s」。
-     * 两条曲线都在 `model/TerritoryUnlockTransition`，这里只管计时与写节点。
+     * 两条曲线都在 `view/TerritoryUnlockTransition`，这里只管计时与写节点。
      *
      * 两段**同时起手同时收工**：锁层压在价格层上（`HexLockLayer` 插在 `StationBadgeLayer` 之前），
      * 前半段锁挡住价格、后半段锁缩没了价格已经长好 —— 把价格延后就是 2s，不符合口径。
@@ -1335,7 +1335,7 @@ export class TerritoryMapView extends Component {
      * 与 {@link playChestOpen} 是**两条互不相干的路**：那条给卡牌碎片宝箱用
      * （黄铜藤蔓箱 `chest_seq_*` 开盖补帧 + 三档镜头 / 光柱 / 粒子 / 飞图标 + 覆盖层 + 输入锁）；
      * 这条只让地图上那颗 `coinBox` icon 放大 → 缩小 → 消失（0.4s 纯缩放，曲线在
-     * `model/TerritorySilverChestOpen`），**不建覆盖层、不锁输入、不推镜头、不接管结算**。
+     * `view/TerritorySilverChestOpen`），**不建覆盖层、不锁输入、不推镜头、不接管结算**。
      *
      * 图标能对上的原因：动画直接作用在站点自己的 `Icon` 节点上，那颗节点画的正是
      * `stationRenderOf` 给的 `buildingId = 69020`（`coinBox`）；不需要另找一张图来演开箱。
@@ -1415,7 +1415,7 @@ export class TerritoryMapView extends Component {
     /**
      * 「首次解锁关卡 ⇒ 自动进战斗」的**镜头推进**过场。
      *
-     * 只做镜头那一半：曲线在 `model/TerritoryBattleApproach`（纯函数、可单测），
+     * 只做镜头那一半：曲线在 `view/TerritoryBattleApproach`（纯函数、可单测），
      * 目标格与开箱一样从 `cellPointInOverlay` 拿，基准同样走 `captureChestCamera`。
      * 提示条「遭遇敌人，即将开始战斗」归页面 —— 它才知道 toast 是谁。
      *
@@ -1724,7 +1724,7 @@ export class TerritoryMapView extends Component {
      *
      * 三件事一起起手：镜头 `k: 1 → 0.8`（缩，绕地图中心）、`MapLayer` 的 `UIOpacity`
      * `255 → 0`（透）、云盖层从画面外收拢到就位（盖住）。曲线全在
-     * `model/TerritoryBattleIntro`，这里只负责第一帧的基准与节点。
+     * `view/TerritoryBattleIntro`，这里只负责第一帧的基准与节点。
      *
      * 基准（`MapLayer` 原始 position / scale）**只量一次**：`captureChestCamera` 记的是
      * "动之前"的值，已经推过镜再量一次，收工就会把地图停在被推过的位置上（`stepCloudDolly`

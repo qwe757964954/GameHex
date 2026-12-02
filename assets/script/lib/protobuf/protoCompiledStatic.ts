@@ -51227,6 +51227,7 @@ this.heroInfos = [];
 this.buffInfo = [];
 this.attrs = [];
 this.modifyList = [];
+this.towerInfos = [];
 if (properties)
 for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
 if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -51244,6 +51245,7 @@ CmdBattleUnitInfo.prototype.attrs = $util.emptyArray;
 CmdBattleUnitInfo.prototype.modifyList = $util.emptyArray;
 CmdBattleUnitInfo.prototype.wallLevel = 0;
 CmdBattleUnitInfo.prototype.skinId = 0;
+CmdBattleUnitInfo.prototype.towerInfos = $util.emptyArray;
 CmdBattleUnitInfo.create = function create(properties) {
 return new CmdBattleUnitInfo(properties);
 };
@@ -51277,6 +51279,9 @@ if (message.wallLevel != null && Object.hasOwnProperty.call(message, "wallLevel"
 writer.uint32(  88).uint32(message.wallLevel);
 if (message.skinId != null && Object.hasOwnProperty.call(message, "skinId"))
 writer.uint32(  96).uint32(message.skinId);
+if (message.towerInfos != null && message.towerInfos.length)
+for (let i = 0; i < message.towerInfos.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo.encode(message.towerInfos[i], writer.uint32(  106).fork(), q + 1).ldelim();
 return writer;
 };
 CmdBattleUnitInfo.decode = function decode(reader, length, error, long) {
@@ -51353,6 +51358,12 @@ case 12: {
 message.skinId = reader.uint32();
 break;
 }
+case 13: {
+if (!(message.towerInfos && message.towerInfos.length))
+message.towerInfos = [];
+message.towerInfos.push($root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
 default:
 reader.skipType(tag & 7, long);
 break;
@@ -51377,6 +51388,93 @@ typeUrlPrefix = "type.googleapis.com";
 return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdBattleUnitInfo";
 };
 return CmdBattleUnitInfo;
+})();
+cmd.CmdDefenceTowerInfo = (function() {
+function CmdDefenceTowerInfo(properties) {
+this.unitSkillIds = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdDefenceTowerInfo.prototype.tId = 0;
+CmdDefenceTowerInfo.prototype.hp = 0;
+CmdDefenceTowerInfo.prototype.attack = 0;
+CmdDefenceTowerInfo.prototype.unitSkillIds = $util.emptyArray;
+CmdDefenceTowerInfo.create = function create(properties) {
+return new CmdDefenceTowerInfo(properties);
+};
+CmdDefenceTowerInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.tId);
+writer.uint32(  16).uint32(message.hp);
+writer.uint32(  24).uint32(message.attack);
+if (message.unitSkillIds != null && message.unitSkillIds.length)
+for (let i = 0; i < message.unitSkillIds.length; ++i)
+writer.uint32(  32).uint32(message.unitSkillIds[i]);
+return writer;
+};
+CmdDefenceTowerInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.tId = reader.uint32();
+break;
+}
+case 2: {
+message.hp = reader.uint32();
+break;
+}
+case 3: {
+message.attack = reader.uint32();
+break;
+}
+case 4: {
+if (!(message.unitSkillIds && message.unitSkillIds.length))
+message.unitSkillIds = [];
+if ((tag & 7) === 2) {
+let end2 = reader.uint32() + reader.pos;
+while (reader.pos < end2)
+message.unitSkillIds.push(reader.uint32());
+} else
+message.unitSkillIds.push(reader.uint32());
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("tId"))
+throw $util.ProtocolError("missing required 'tId'", { instance: message });
+if (!message.hasOwnProperty("hp"))
+throw $util.ProtocolError("missing required 'hp'", { instance: message });
+if (!message.hasOwnProperty("attack"))
+throw $util.ProtocolError("missing required 'attack'", { instance: message });
+return message;
+};
+CmdDefenceTowerInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdDefenceTowerInfo";
+};
+return CmdDefenceTowerInfo;
 })();
 cmd.CmdStartBattleInfo = (function() {
 function CmdStartBattleInfo(properties) {
@@ -52496,6 +52594,7 @@ this[keys[i]] = properties[keys[i]];
 }
 ChapterInfo.prototype.idleTime = 0;
 ChapterInfo.prototype.chapters = $util.emptyArray;
+ChapterInfo.prototype.selectChapter = 0;
 ChapterInfo.create = function create(properties) {
 return new ChapterInfo(properties);
 };
@@ -52510,6 +52609,7 @@ writer.uint32(  8).uint32(message.idleTime);
 if (message.chapters != null && message.chapters.length)
 for (let i = 0; i < message.chapters.length; ++i)
 writer.uint32(  16).uint32(message.chapters[i]);
+writer.uint32(  24).uint32(message.selectChapter);
 return writer;
 };
 ChapterInfo.decode = function decode(reader, length, error, long) {
@@ -52540,6 +52640,10 @@ message.chapters.push(reader.uint32());
 message.chapters.push(reader.uint32());
 break;
 }
+case 3: {
+message.selectChapter = reader.uint32();
+break;
+}
 default:
 reader.skipType(tag & 7, long);
 break;
@@ -52547,6 +52651,8 @@ break;
 }
 if (!message.hasOwnProperty("idleTime"))
 throw $util.ProtocolError("missing required 'idleTime'", { instance: message });
+if (!message.hasOwnProperty("selectChapter"))
+throw $util.ProtocolError("missing required 'selectChapter'", { instance: message });
 return message;
 };
 ChapterInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { parseZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { clearZCNeutralTestCatalog, installZCNeutralTestCatalog } from './helpers/zcds-neutral-catalog';
 import {
     configureZCMap, getZCMapSection, ZC_ENEMY_HOME_ID, ZC_HEX_CONFIG, ZC_INITIAL_TERRITORY,
     ZC_MAP_ART, ZC_MAP_CITY_MODE, ZC_MAP_COLUMNS, ZC_MAP_HOMES, ZC_MAP_ID, ZC_MAP_PLAYER_COUNT,
@@ -19,6 +20,25 @@ const legacyLayout = JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.jso
 const fixture = (name: string): ZCMapLayout => (
     JSON.parse(readFileSync(`tests/fixtures/${name}.json`, 'utf8')) as ZCMapLayout
 );
+
+test('塔位彼此可相邻解析，塔位与普通资源仍按最小间距拒绝', () => {
+    installZCNeutralTestCatalog();
+    const source = fixture('zcds-map-v3-neutral-2p');
+    try {
+        const adjacent = [
+            { row: 9, column: 0, groupId: 20001 },
+            { row: 9, column: 1, groupId: 20001 },
+        ];
+        assert.deepEqual(
+            parseZCMap({ ...source, resourcePoints: adjacent }).resourcePoints.map((point) => [point.row, point.column, point.groupId]),
+            [[9, 0, 20001], [9, 1, 20001]],
+        );
+        assert.throws(() => parseZCMap({ ...source, resourcePoints: [
+            { row: 9, column: 0, groupId: 20001 },
+            { row: 9, column: 1, groupId: 13001 },
+        ] }), /防御塔位/);
+    } finally { clearZCNeutralTestCatalog(); }
+});
 
 test('野怪巡逻格保留到对局配置，并拒绝缺出生格、断连和冲突', () => {
     const source = fixture('zcds-map-v3-neutral-2p');

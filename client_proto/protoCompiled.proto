@@ -4515,6 +4515,15 @@ message CmdBattleUnitInfo {
    optional uint32 wallLevel = 11;//城墙等级   
    //皮肤id
    optional uint32 skinId = 12;//皮肤id   
+   repeated CmdDefenceTowerInfo towerInfos = 13;//防御塔集合
+}
+
+// 防御塔的对象
+message CmdDefenceTowerInfo {
+      required uint32 tId       = 1;//塔的id
+      required uint32 hp        = 2;//血量
+      required uint32 attack    = 3;//攻击
+      repeated uint32 unitSkillIds    = 4;//普攻技能id
 }
 
 // 请求战斗信息
@@ -4631,6 +4640,7 @@ message CmdBattleResultBroMsg {
 message ChapterInfo {
    required uint32 idleTime = 1;//上次挂机时间戳(秒)
    repeated uint32 chapters = 2;//章节集合
+   required uint32 selectChapter = 3;//选择的章节数
 }
 
 // 占城 章节怪物宝箱信息

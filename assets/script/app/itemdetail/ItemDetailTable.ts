@@ -162,7 +162,7 @@ export interface IItemRow {
     readonly resId: number;
     readonly name: string;
     readonly desc: string;
-    /** 物品大类（`GoodsType`）。 */
+    /** 物品大类（`item.type`）。 */
     readonly type: number;
     /** 使用类型。 */
     readonly useType: number;

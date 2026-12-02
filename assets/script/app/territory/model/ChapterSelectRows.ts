@@ -7,12 +7,13 @@
  */
 
 /** 单行状态（值对象；UI 只认这三个值，不自己派生）。 */
-export const CHAPTER_SELECT_STATE = {
-    locked: 'locked',
-    progress: 'progress',
-    cleared: 'cleared',
-} as const;
-export type ChapterSelectState = (typeof CHAPTER_SELECT_STATE)[keyof typeof CHAPTER_SELECT_STATE];
+export enum CHAPTER_SELECT_STATE {
+    locked = 'locked',
+    progress = 'progress',
+    cleared = 'cleared',
+}
+
+export type ChapterSelectState = CHAPTER_SELECT_STATE;
 
 export interface IChapterSelectRow {
     readonly chapterId: number;

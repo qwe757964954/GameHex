@@ -308,7 +308,7 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
         // 领地过场云层（`MatchingComposition` 在 `pve` 分支里用）：本文件只验"匹配/战斗资源
         // 所有权"这条线，云层给一个记账用的替身即可 —— 但**必须在白名单里**，否则整个文件的
         // 用例会因为 `Unexpected composition dependency` 一起红。
-        '../territory/model/TerritoryBattleIntro': { TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS: 12 },
+        '../territory/view/TerritoryBattleIntro': { TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS: 12 },
         '../territory/view/TerritoryBattleCover': {
             TerritoryBattleCover: class {
                 layerNode: unknown = null;

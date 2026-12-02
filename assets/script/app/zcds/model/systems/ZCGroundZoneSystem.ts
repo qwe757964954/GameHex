@@ -1,3 +1,4 @@
+import { ZCDamageSourceKind } from '../ZCGameTypes';
 import { zcEffectDurationOf } from '../ZCEffectCatalog';
 import type { ZCFloatText, ZCGroundZoneState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import {
@@ -638,7 +639,7 @@ export class ZCGroundZoneSystem {
             const contactDamage = Math.max(0, zone.contactDamage ?? 0);
             if (contactDamage > 0) {
                 const hitText = context.damageUnit(target, contactDamage, {
-                    owner: zone.owner, kind: 'unit', unitId: zone.sourceUnitId,
+                    owner: zone.owner, kind: ZCDamageSourceKind.Unit, unitId: zone.sourceUnitId,
                     floatTextKind: zone.floatTextKind,
                 });
                 if (context.lifestealFromHit) {
@@ -805,7 +806,7 @@ export class ZCGroundZoneSystem {
                 hitUnitIds.push(target.id);
             }
             const hitText = context.damageUnit(target, this.waveDamage(zone, falloff, hitIndex), {
-                owner: zone.owner, kind: 'unit', unitId: zone.sourceUnitId,
+                owner: zone.owner, kind: ZCDamageSourceKind.Unit, unitId: zone.sourceUnitId,
                 floatTextKind: zone.floatTextKind,
             });
             hitIndex += 1;
@@ -842,7 +843,7 @@ export class ZCGroundZoneSystem {
             const pos = context.unitPosition(target);
             if (!zcGroundZoneReaches(zone, pos.x, pos.y)) continue;
             const hitText = context.damageUnit(target, zone.expireDamage ?? 0, {
-                owner: zone.owner, kind: 'unit', unitId: zone.sourceUnitId,
+                owner: zone.owner, kind: ZCDamageSourceKind.Unit, unitId: zone.sourceUnitId,
                 floatTextKind: zone.floatTextKind,
             });
             if (context.lifestealFromHit) {

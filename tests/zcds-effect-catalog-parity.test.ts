@@ -162,12 +162,12 @@ const POST_MIGRATION_MISSILES: Readonly<Record<string, IMissileBaseline>> = {
     // （`ZCProjectileSystem` 每步平移扫掠线段），`arcOffset` 从 36 抬到 96 —— 36 在屏上
     // 只偏一点点，模型接手后要的是「看得出弧、且判定跟着弧走」的那个摆幅。
     // 基线文件是 P1 改造那一刻的冻结快照（不往里追加），所以这条走迁移后覆盖表。
+    // 2026-12-02：撤掉 `count: 3`（发数改听 pvpSkillPlan.strikeCount 的 3/4/5）。
     '68010': {
         missilePrefabPath: 'units/projectiles/镭射飞龙_导弹技能/镭射飞龙_导弹技能',
         impactPrefabPath: 'units/projectiles/镭射飞龙_导弹技能命中/镭射飞龙_导弹技能命中',
         arcOffset: 96,
         speed: 200,
-        count: 3,
     },
 };
 

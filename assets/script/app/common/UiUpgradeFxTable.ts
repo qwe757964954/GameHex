@@ -13,16 +13,13 @@
 export const UI_UPGRADE_FX_PREFAB = 'ui/territory/TerritoryMonsterBoxUpgradeFx';
 
 /** 动画名（`shengduan.skel` 里就这三条）。 */
-export const UI_UPGRADE_ANIMATION = {
-    /** 升级成功。 */
-    levelUp: 'shengji',
-    /** 升阶成功。 */
-    rankUp: 'shengjie',
-    /** 升星成功。 */
-    starUp: 'shengxing',
-} as const;
+export enum UI_UPGRADE_ANIMATION {
+    levelUp = 'shengji',
+    rankUp = 'shengjie',
+    starUp = 'shengxing',
+}
 
-export type UiUpgradeAnimation = typeof UI_UPGRADE_ANIMATION[keyof typeof UI_UPGRADE_ANIMATION];
+export type UiUpgradeAnimation = UI_UPGRADE_ANIMATION;
 
 /**
  * 收起时刻（秒）。

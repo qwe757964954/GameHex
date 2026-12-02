@@ -6,12 +6,10 @@
 import type { EntranceCondition } from './MainEntranceVisible';
 
 /** open.belond 本页面用到的两个值。 */
-export const EntranceBelond = {
-    left: 2,
-    right: 3,
-} as const;
-
-export type EntranceBelond = (typeof EntranceBelond)[keyof typeof EntranceBelond];
+export enum EntranceBelond {
+    left = 2,
+    right = 3,
+}
 
 /** 条目边长。 */
 export const ENTRANCE_ITEM_SIZE = 66;

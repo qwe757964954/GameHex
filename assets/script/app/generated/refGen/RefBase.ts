@@ -13,6 +13,7 @@ protected _RefMgrartifactLevel:RefMgrartifactLevelBase<IRefartifactLevel>;
 protected _RefMgraudioConfig:RefMgraudioConfigBase<IRefaudioConfig>;
 protected _RefMgrbaseBuilding:RefMgrbaseBuildingBase<IRefbaseBuilding>;
 protected _RefMgrbaseBuildingLevel:RefMgrbaseBuildingLevelBase<IRefbaseBuildingLevel>;
+protected _RefMgrbattleModel:RefMgrbattleModelBase<IRefbattleModel>;
 protected _RefMgrbattleTokenConfig:RefMgrbattleTokenConfigBase<IRefbattleTokenConfig>;
 protected _RefMgrbattleTokenPlan:RefMgrbattleTokenPlanBase<IRefbattleTokenPlan>;
 protected _RefMgrbattleTokenReward:RefMgrbattleTokenRewardBase<IRefbattleTokenReward>;
@@ -139,11 +140,16 @@ protected _RefMgrsevenDayTask:RefMgrsevenDayTaskBase<IRefsevenDayTask>;
 protected _RefMgrshare:RefMgrshareBase<IRefshare>;
 protected _RefMgrshiMengBattleConfig:RefMgrshiMengBattleConfigBase<IRefshiMengBattleConfig>;
 protected _RefMgrsigninTask:RefMgrsigninTaskBase<IRefsigninTask>;
+protected _RefMgrskillAdditionBuff:RefMgrskillAdditionBuffBase<IRefskillAdditionBuff>;
 protected _RefMgrskillAttr:RefMgrskillAttrBase<IRefskillAttr>;
 protected _RefMgrskillAttrModifier:RefMgrskillAttrModifierBase<IRefskillAttrModifier>;
+protected _RefMgrskillBook:RefMgrskillBookBase<IRefskillBook>;
+protected _RefMgrskillBookLevel:RefMgrskillBookLevelBase<IRefskillBookLevel>;
 protected _RefMgrskillBuff:RefMgrskillBuffBase<IRefskillBuff>;
 protected _RefMgrskillEffect:RefMgrskillEffectBase<IRefskillEffect>;
 protected _RefMgrskillEffectDamageType:RefMgrskillEffectDamageTypeBase<IRefskillEffectDamageType>;
+protected _RefMgrskillEffectShow:RefMgrskillEffectShowBase<IRefskillEffectShow>;
+protected _RefMgrskillLevelUP:RefMgrskillLevelUPBase<IRefskillLevelUP>;
 protected _RefMgrskillType:RefMgrskillTypeBase<IRefskillType>;
 protected _RefMgrskillView:RefMgrskillViewBase<IRefskillView>;
 protected _RefMgrskin:RefMgrskinBase<IRefskin>;
@@ -162,6 +168,9 @@ protected _RefMgrwall:RefMgrwallBase<IRefwall>;
 protected _RefMgrwallType:RefMgrwallTypeBase<IRefwallType>;
 protected _RefMgrzcGuide:RefMgrzcGuideBase<IRefzcGuide>;
 protected _RefMgrzcGuideParams:RefMgrzcGuideParamsBase<IRefzcGuideParams>;
+protected _RefMgrpvpWall:RefMgrpvpWallBase<IRefpvpWall>;
+protected _RefMgrpvpWallSkillLevel:RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>;
+protected _RefMgrpvpWallType:RefMgrpvpWallTypeBase<IRefpvpWallType>;
 get RefMgractivity(){if(!this._RefMgractivity){this._RefMgractivity=new RefMgractivityBase<IRefactivity>()}return this._RefMgractivity}
 get RefMgractivityTab(){if(!this._RefMgractivityTab){this._RefMgractivityTab=new RefMgractivityTabBase<IRefactivityTab>()}return this._RefMgractivityTab}
 get RefMgrad(){if(!this._RefMgrad){this._RefMgrad=new RefMgradBase<IRefad>()}return this._RefMgrad}
@@ -174,6 +183,7 @@ get RefMgrartifactLevel(){if(!this._RefMgrartifactLevel){this._RefMgrartifactLev
 get RefMgraudioConfig(){if(!this._RefMgraudioConfig){this._RefMgraudioConfig=new RefMgraudioConfigBase<IRefaudioConfig>()}return this._RefMgraudioConfig}
 get RefMgrbaseBuilding(){if(!this._RefMgrbaseBuilding){this._RefMgrbaseBuilding=new RefMgrbaseBuildingBase<IRefbaseBuilding>()}return this._RefMgrbaseBuilding}
 get RefMgrbaseBuildingLevel(){if(!this._RefMgrbaseBuildingLevel){this._RefMgrbaseBuildingLevel=new RefMgrbaseBuildingLevelBase<IRefbaseBuildingLevel>()}return this._RefMgrbaseBuildingLevel}
+get RefMgrbattleModel(){if(!this._RefMgrbattleModel){this._RefMgrbattleModel=new RefMgrbattleModelBase<IRefbattleModel>()}return this._RefMgrbattleModel}
 get RefMgrbattleTokenConfig(){if(!this._RefMgrbattleTokenConfig){this._RefMgrbattleTokenConfig=new RefMgrbattleTokenConfigBase<IRefbattleTokenConfig>()}return this._RefMgrbattleTokenConfig}
 get RefMgrbattleTokenPlan(){if(!this._RefMgrbattleTokenPlan){this._RefMgrbattleTokenPlan=new RefMgrbattleTokenPlanBase<IRefbattleTokenPlan>()}return this._RefMgrbattleTokenPlan}
 get RefMgrbattleTokenReward(){if(!this._RefMgrbattleTokenReward){this._RefMgrbattleTokenReward=new RefMgrbattleTokenRewardBase<IRefbattleTokenReward>()}return this._RefMgrbattleTokenReward}
@@ -300,11 +310,16 @@ get RefMgrsevenDayTask(){if(!this._RefMgrsevenDayTask){this._RefMgrsevenDayTask=
 get RefMgrshare(){if(!this._RefMgrshare){this._RefMgrshare=new RefMgrshareBase<IRefshare>()}return this._RefMgrshare}
 get RefMgrshiMengBattleConfig(){if(!this._RefMgrshiMengBattleConfig){this._RefMgrshiMengBattleConfig=new RefMgrshiMengBattleConfigBase<IRefshiMengBattleConfig>()}return this._RefMgrshiMengBattleConfig}
 get RefMgrsigninTask(){if(!this._RefMgrsigninTask){this._RefMgrsigninTask=new RefMgrsigninTaskBase<IRefsigninTask>()}return this._RefMgrsigninTask}
+get RefMgrskillAdditionBuff(){if(!this._RefMgrskillAdditionBuff){this._RefMgrskillAdditionBuff=new RefMgrskillAdditionBuffBase<IRefskillAdditionBuff>()}return this._RefMgrskillAdditionBuff}
 get RefMgrskillAttr(){if(!this._RefMgrskillAttr){this._RefMgrskillAttr=new RefMgrskillAttrBase<IRefskillAttr>()}return this._RefMgrskillAttr}
 get RefMgrskillAttrModifier(){if(!this._RefMgrskillAttrModifier){this._RefMgrskillAttrModifier=new RefMgrskillAttrModifierBase<IRefskillAttrModifier>()}return this._RefMgrskillAttrModifier}
+get RefMgrskillBook(){if(!this._RefMgrskillBook){this._RefMgrskillBook=new RefMgrskillBookBase<IRefskillBook>()}return this._RefMgrskillBook}
+get RefMgrskillBookLevel(){if(!this._RefMgrskillBookLevel){this._RefMgrskillBookLevel=new RefMgrskillBookLevelBase<IRefskillBookLevel>()}return this._RefMgrskillBookLevel}
 get RefMgrskillBuff(){if(!this._RefMgrskillBuff){this._RefMgrskillBuff=new RefMgrskillBuffBase<IRefskillBuff>()}return this._RefMgrskillBuff}
 get RefMgrskillEffect(){if(!this._RefMgrskillEffect){this._RefMgrskillEffect=new RefMgrskillEffectBase<IRefskillEffect>()}return this._RefMgrskillEffect}
 get RefMgrskillEffectDamageType(){if(!this._RefMgrskillEffectDamageType){this._RefMgrskillEffectDamageType=new RefMgrskillEffectDamageTypeBase<IRefskillEffectDamageType>()}return this._RefMgrskillEffectDamageType}
+get RefMgrskillEffectShow(){if(!this._RefMgrskillEffectShow){this._RefMgrskillEffectShow=new RefMgrskillEffectShowBase<IRefskillEffectShow>()}return this._RefMgrskillEffectShow}
+get RefMgrskillLevelUP(){if(!this._RefMgrskillLevelUP){this._RefMgrskillLevelUP=new RefMgrskillLevelUPBase<IRefskillLevelUP>()}return this._RefMgrskillLevelUP}
 get RefMgrskillType(){if(!this._RefMgrskillType){this._RefMgrskillType=new RefMgrskillTypeBase<IRefskillType>()}return this._RefMgrskillType}
 get RefMgrskillView(){if(!this._RefMgrskillView){this._RefMgrskillView=new RefMgrskillViewBase<IRefskillView>()}return this._RefMgrskillView}
 get RefMgrskin(){if(!this._RefMgrskin){this._RefMgrskin=new RefMgrskinBase<IRefskin>()}return this._RefMgrskin}
@@ -323,6 +338,9 @@ get RefMgrwall(){if(!this._RefMgrwall){this._RefMgrwall=new RefMgrwallBase<IRefw
 get RefMgrwallType(){if(!this._RefMgrwallType){this._RefMgrwallType=new RefMgrwallTypeBase<IRefwallType>()}return this._RefMgrwallType}
 get RefMgrzcGuide(){if(!this._RefMgrzcGuide){this._RefMgrzcGuide=new RefMgrzcGuideBase<IRefzcGuide>()}return this._RefMgrzcGuide}
 get RefMgrzcGuideParams(){if(!this._RefMgrzcGuideParams){this._RefMgrzcGuideParams=new RefMgrzcGuideParamsBase<IRefzcGuideParams>()}return this._RefMgrzcGuideParams}
+get RefMgrpvpWall(){if(!this._RefMgrpvpWall){this._RefMgrpvpWall=new RefMgrpvpWallBase<IRefpvpWall>()}return this._RefMgrpvpWall}
+get RefMgrpvpWallSkillLevel(){if(!this._RefMgrpvpWallSkillLevel){this._RefMgrpvpWallSkillLevel=new RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>()}return this._RefMgrpvpWallSkillLevel}
+get RefMgrpvpWallType(){if(!this._RefMgrpvpWallType){this._RefMgrpvpWallType=new RefMgrpvpWallTypeBase<IRefpvpWallType>()}return this._RefMgrpvpWallType}
 
 }
 export class RefMgractivityBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("activity")}}
@@ -337,6 +355,7 @@ export class RefMgrartifactLevelBase<T extends IRefBase> extends RefMgrBase<T>{c
 export class RefMgraudioConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("audioConfig")}}
 export class RefMgrbaseBuildingBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("baseBuilding")}}
 export class RefMgrbaseBuildingLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("baseBuildingLevel")}}
+export class RefMgrbattleModelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("battleModel")}}
 export class RefMgrbattleTokenConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("battleTokenConfig")}}
 export class RefMgrbattleTokenPlanBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("battleTokenPlan")}}
 export class RefMgrbattleTokenRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("battleTokenReward")}}
@@ -463,11 +482,16 @@ export class RefMgrsevenDayTaskBase<T extends IRefBase> extends RefMgrBase<T>{co
 export class RefMgrshareBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("share")}}
 export class RefMgrshiMengBattleConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("shiMengBattleConfig")}}
 export class RefMgrsigninTaskBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("signinTask")}}
+export class RefMgrskillAdditionBuffBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillAdditionBuff")}}
 export class RefMgrskillAttrBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillAttr")}}
 export class RefMgrskillAttrModifierBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillAttrModifier")}}
+export class RefMgrskillBookBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillBook")}}
+export class RefMgrskillBookLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillBookLevel")}}
 export class RefMgrskillBuffBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillBuff")}}
 export class RefMgrskillEffectBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillEffect")}}
 export class RefMgrskillEffectDamageTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillEffectDamageType")}}
+export class RefMgrskillEffectShowBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillEffectShow")}}
+export class RefMgrskillLevelUPBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillLevelUP")}}
 export class RefMgrskillTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillType")}}
 export class RefMgrskillViewBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillView")}}
 export class RefMgrskinBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skin")}}
@@ -486,3 +510,6 @@ export class RefMgrwallBase<T extends IRefBase> extends RefMgrBase<T>{constructo
 export class RefMgrwallTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("wallType")}}
 export class RefMgrzcGuideBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("zcGuide")}}
 export class RefMgrzcGuideParamsBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("zcGuideParams")}}
+export class RefMgrpvpWallBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWall")}}
+export class RefMgrpvpWallSkillLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallSkillLevel")}}
+export class RefMgrpvpWallTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallType")}}

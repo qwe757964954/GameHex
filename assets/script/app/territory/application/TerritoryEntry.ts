@@ -2,6 +2,7 @@ import { createZCBattleSession } from '../../zcds/application/ZCBattlePreparatio
 import type { ZCBattleController } from '../../zcds/application/ZCBattleController';
 import type { ZCGame } from '../../zcds/ZCGame';
 import type { ZCGameEntryParams } from '../../zcds/application/ZCGameEntry';
+import { ZCGameEntryMode } from '../../zcds/application/ZCGameEntry';
 import type { ITerritoryCellGateway, ITerritoryNavigateBattlePayload } from './TerritoryModel';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
 import { GameRoute } from '../../../core/runtime/GameRoute';
@@ -47,11 +48,14 @@ export class TerritoryEntry {
         this.resources = createScopedResources(context, this.scope);
         let controller: TerritoryController;
         try {
-            const chapters = TerritoryChapterInfoRepository.instance.availableChapters;
+            const repository = TerritoryChapterInfoRepository.instance;
+            const chapters = repository.availableChapters;
+            // 章节只认服务端 `ChapterInfo.selectChapter`；本地不再记「上次章节」。
+            const selectedChapter = repository.selectedChapter;
             // caller 在构造时注入（本页宿主）：仓储本身就是网关端口，不再套一层转发 lambda。
             const cells = new TerritoryCellRepository(this);
             this.scope.defer(() => cells.cancelBattleStart());
-            const model = this.createModel(this.resources, cells, chapters);
+            const model = this.createModel(this.resources, cells, chapters, selectedChapter);
             // 写请求被服务端拒绝时下发的是 `CmdTips`、**不派发 Rsp 事件** ⇒ 业务侧收不到任何
             // 信号，只能等 5 秒硬超时（玩家看到的是「菊花一直转」）。仓储把 `fErrorCallback`
             // 接出来，这里直接回灌 Model 当场收尾。
@@ -66,11 +70,12 @@ export class TerritoryEntry {
     }
 
     private createModel(resources: IControllerResources, gateway: ITerritoryCellGateway,
-        chapters: readonly number[]): TerritoryModel {
+        chapters: readonly number[], selectedChapter: number): TerritoryModel {
         return new TerritoryModel({
             loader: new TerritoryChapterLoader(resources.assets), gateway,
-            store: new TerritorySaveStoreAdapter(this.saveOwner, chapters, chapters[0] ?? 1),
+            store: new TerritorySaveStoreAdapter(this.saveOwner),
             availableChapters: chapters,
+            selectedChapter,
             walletSeed: () => this.readWallet() ?? { ...TERRITORY_FALLBACK_WALLET },
             readServerWallet: () => this.readWallet(),
             // 章节级挂机起点只读账号单例（登录后已拉过一次），Model 不再重复发 Info 请求。
@@ -123,7 +128,8 @@ export class TerritoryEntry {
     }
 
     private battleParams(payload: ITerritoryNavigateBattlePayload): ZCGameEntryParams {
-        return { pve: { ...payload.pve, playerCount: TERRITORY_DEFAULT_PLAYER_COUNT, territorySaveOwner: this.saveOwner }, battle: payload.battle,
+        return { pve: { ...payload.pve, playerCount: TERRITORY_DEFAULT_PLAYER_COUNT, territorySaveOwner: this.saveOwner,
+            mode: payload.pve.mode === 'match' ? ZCGameEntryMode.Match : ZCGameEntryMode.Defence }, battle: payload.battle,
             selfRoleId: this.saveOwner?.roleId };
     }
     start(): void { this.controller.start(); }

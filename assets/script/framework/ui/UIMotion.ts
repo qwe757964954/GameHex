@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 /**
  * UIMotion — 界面 / 弹窗统一过渡曲线（纯函数，零引擎依赖）
  * ------------------------------------------------------------------
@@ -9,7 +10,7 @@
  * （见 `docs/章节地图动画与点击反馈实现说明.md` 开篇、`ChestBar.setOpen`）。
  * 所以过渡同样拆成两层：
  *
- *   · **本文件**：只描述曲线（档位 → 起止值 + 缓动 + 时长），纯函数、零 `cc`；
+ *   · **本文件**：只描述曲线（档位 → 起止值 + 缓动 + 时长），用 Cocos easing 采样；
  *   · `UIMotionPlayer.ts`：按 `startedAt` + 逐帧 `step()` 把采样值写进节点。
  *
  * 两档的取舍（为什么不是「一种参数打天下」）：
@@ -134,18 +135,11 @@ export function uiMotionSpec(phase: UIMotionPhase, kind: UIMotionKind): IUIMotio
 }
 
 /** 缓动求解。入参先 clamp 到 0~1，越界不抛（脏 dt 最多让动画停在终点）。 */
-export function uiMotionEase(easing: UIMotionEasing, progress: number): number {
+export function uiMotionEase(curve: UIMotionEasing, progress: number): number {
     const t = clamp01(progress);
-    if (easing === 'in-quad') return t * t;
-    if (easing === 'out-back') {
-        // 标准 back-out：c1 决定过冲幅度，1.70158 对应峰值约 +10%。
-        const c1 = 1.70158;
-        const c3 = c1 + 1;
-        const shifted = t - 1;
-        return 1 + c3 * shifted * shifted * shifted + c1 * shifted * shifted;
-    }
-    const inverse = 1 - t;
-    return 1 - inverse * inverse * inverse;
+    if (curve === 'in-quad') return easing.quadIn(t);
+    if (curve === 'out-back') return easing.backOut(t);
+    return easing.cubicOut(t);
 }
 
 /**

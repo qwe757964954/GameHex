@@ -3,7 +3,7 @@
  *
  * 覆盖口径（对应《工程常量泛滥治理方案》§4 Phase 4 的四条拦截规则）：
  *  1. C1/C2 死导出与过度导出：外部零引用才判，`typeof` 派生公共类型时不算过度导出；
- *  2. C4/C5/C6 颜色、enum、冻结：Theme 文件与非 const enum 的边界；
+ *  2. C4/C6 颜色、冻结：Theme 文件与未冻结导出字面量的边界；enum 自 2026-12-02 起为统一写法，不再拦截；
  *  3. C7/C8 MVC 归属：model 层的样式文件/字号色号、跨 feature 直连 Art/Texts；
  *  4. C3/C10 多真源：与公共真源同值、跨文件同名；
  *  5. 基线按 `rule|file|symbol` 比较，行号平移不影响判定；
@@ -87,12 +87,9 @@ test('C4：非 Theme 的裸 new Color 判违规，Theme 与注释豁免', () => 
     assert.equal(countRule(analyzeSource('assets/script/app/demo/view/DemoTheme.ts', theme), 'C4'), 0);
 });
 
-test('C5/C6：非 const enum 与未冻结的导出字面量', () => {
+test('C6：未冻结的导出字面量', () => {
     const enumText = 'export enum DemoKind { A, B }';
-    assert.equal(countRule(analyzeSource('assets/script/app/demo/DemoTable.ts', enumText), 'C5'), 1);
-
-    const constEnum = 'export const enum DemoKind { A, B }';
-    assert.equal(countRule(analyzeSource('assets/script/app/demo/DemoTable.ts', constEnum), 'C5'), 0);
+    assert.equal(countRule(analyzeSource('assets/script/app/demo/DemoTable.ts', enumText), 'C5'), 0);
 
     const mutable = 'export const DEMO_LIST = [1, 2, 3];';
     assert.equal(countRule(analyzeSource('assets/script/app/demo/DemoTable.ts', mutable), 'C6'), 1);
@@ -185,5 +182,5 @@ test('CLI：audit --json 输出可解析统计', () => {
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(result.stdout);
     assert.ok(report.files > 800);
-    assert.ok(report.exportConst > 1500);
+    assert.ok(report.exportConst > 1200);
 });

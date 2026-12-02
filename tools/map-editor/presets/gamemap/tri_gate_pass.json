@@ -44,28 +44,6 @@
       "column": 4
     }
   ],
-  "resourcePoints": [
-    {
-      "row": 9,
-      "column": 12,
-      "groupId": 14008
-    },
-    {
-      "row": 9,
-      "column": 16,
-      "groupId": 13006
-    },
-    {
-      "row": 12,
-      "column": 10,
-      "groupId": 13006
-    },
-    {
-      "row": 6,
-      "column": 10,
-      "groupId": 13006
-    }
-  ],
   "art": {
     "freeDecor": [
       {
@@ -74,7 +52,7 @@
         "x": 359.9,
         "y": -707.5,
         "width": 131.4,
-        "height": 115.0,
+        "height": 115,
         "rotation": 0,
         "flipX": false,
         "flipY": false,
@@ -84,7 +62,7 @@
         "id": 2,
         "art": "image/decor/wasteland/cao3",
         "x": 406.3,
-        "y": -852.0,
+        "y": -852,
         "width": 88.3,
         "height": 87.4,
         "rotation": 0,
@@ -109,7 +87,7 @@
         "art": "image/decor/wasteland/cao1",
         "x": -546.4,
         "y": 301.2,
-        "width": 104.0,
+        "width": 104,
         "height": 64.7,
         "rotation": 0,
         "flipX": true,
@@ -146,7 +124,7 @@
         "x": 277.2,
         "y": 755.7,
         "width": 144.7,
-        "height": 100.0,
+        "height": 100,
         "rotation": 0,
         "flipX": true,
         "flipY": false,
@@ -191,7 +169,7 @@
       {
         "id": 11,
         "art": "image/decor/wasteland/cao3",
-        "x": 874.0,
+        "x": 874,
         "y": -235.1,
         "width": 86.3,
         "height": 85.5,
@@ -216,7 +194,7 @@
         "id": 13,
         "art": "image/decor/wasteland/cao1",
         "x": -491.3,
-        "y": -288.0,
+        "y": -288,
         "width": 70.4,
         "height": 43.8,
         "rotation": 0,
@@ -228,7 +206,7 @@
         "id": 14,
         "art": "image/decor/wasteland/cao3",
         "x": -383.3,
-        "y": -466.0,
+        "y": -466,
         "width": 60.9,
         "height": 60.3,
         "rotation": 0,
@@ -251,8 +229,8 @@
       {
         "id": 16,
         "art": "image/decor/wasteland/cao1",
-        "x": 775.0,
-        "y": 908.0,
+        "x": 775,
+        "y": 908,
         "width": 68.2,
         "height": 42.4,
         "rotation": 0,
@@ -263,7 +241,7 @@
       {
         "id": 17,
         "art": "image/decor/wasteland/cao2",
-        "x": 932.0,
+        "x": 932,
         "y": 717.4,
         "width": 152.8,
         "height": 105.5,
@@ -289,7 +267,7 @@
         "art": "image/decor/wasteland/cao2",
         "x": 804.7,
         "y": -866.7,
-        "width": 122.0,
+        "width": 122,
         "height": 84.3,
         "rotation": 0,
         "flipX": true,
@@ -336,7 +314,7 @@
         "id": 23,
         "art": "image/decor/wasteland/cao3",
         "x": 911.4,
-        "y": 379.0,
+        "y": 379,
         "width": 76.4,
         "height": 75.6,
         "rotation": 0,
@@ -348,7 +326,7 @@
         "id": 24,
         "art": "image/decor/wasteland/cao3",
         "x": 971.8,
-        "y": 312.0,
+        "y": 312,
         "width": 62.7,
         "height": 62.1,
         "rotation": 0,
@@ -360,8 +338,8 @@
         "id": 25,
         "art": "image/decor/wasteland/cao1",
         "x": 887.6,
-        "y": 244.0,
-        "width": 92.0,
+        "y": 244,
+        "width": 92,
         "height": 57.2,
         "rotation": 0,
         "flipX": false,
@@ -385,7 +363,7 @@
         "art": "image/decor/wasteland/cao2",
         "x": -251.2,
         "y": 473.3,
-        "width": 126.0,
+        "width": 126,
         "height": 87.1,
         "rotation": 0,
         "flipX": true,
@@ -405,5 +383,42 @@
         "locked": false
       }
     ]
-  }
+  },
+  "resourcePoints": [
+    {
+      "row": 9,
+      "column": 16,
+      "groupId": 13006
+    },
+    {
+      "row": 12,
+      "column": 10,
+      "groupId": 13006
+    },
+    {
+      "row": 6,
+      "column": 10,
+      "groupId": 13006
+    },
+    {
+      "row": 9,
+      "column": 12,
+      "groupId": 14009
+    },
+    {
+      "row": 10,
+      "column": 7,
+      "groupId": 20001
+    },
+    {
+      "row": 6,
+      "column": 15,
+      "groupId": 20001
+    },
+    {
+      "row": 13,
+      "column": 15,
+      "groupId": 20001
+    }
+  ]
 }

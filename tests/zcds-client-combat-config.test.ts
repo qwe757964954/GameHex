@@ -33,7 +33,7 @@ function prepare(playerCount: 3 | 4 = 4, includeMonsterCards = false) {
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
-        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'wall', 'cardLevelUp',
     ];
     if (includeMonsterCards) names.push('monsterCard');
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
@@ -64,6 +64,31 @@ function battle(
         ],
     };
 }
+
+test('开战防御塔随席位冻结，旧回包不会借用本地阵容', () => {
+    const localTower = { towerId: 69004, hp: 840, attack: 40 };
+    const source = { ...prepare(), ownerDefenceTowers: { player: [localTower] } };
+    const start = battle();
+    const enemyTower = { towerId: 69001, hp: 713, attack: 102, unitSkillIds: [30691] };
+    const playerTower = { towerId: 69001, hp: 821, attack: 136, unitSkillIds: [30691] };
+    const units = start.units.map((unit, index) => ({
+        ...unit, towers: [[enemyTower], [playerTower], [], []][index],
+    }));
+    const config = buildZCClientCombatConfig(source, { ...start, units }, 'self').config;
+    assert.deepEqual(config.ownerDefenceTowers, {
+        player: [playerTower], enemy: [enemyTower], enemy2: [], enemy3: [],
+    });
+    playerTower.attack = 0;
+    playerTower.unitSkillIds[0] = 0;
+    assert.equal(config.ownerDefenceTowers.player?.[0].attack, 136);
+    assert.deepEqual(config.ownerDefenceTowers.player?.[0].unitSkillIds, [30691]);
+    assert.ok(Object.isFrozen(config.ownerDefenceTowers.player?.[0]));
+    assert.ok(Object.isFrozen(config.ownerDefenceTowers.player?.[0].unitSkillIds));
+    assert.deepEqual(buildZCClientCombatConfig(source, start, 'self').config.ownerDefenceTowers, {
+        player: [], enemy: [], enemy2: [], enemy3: [],
+    });
+    assert.deepEqual(buildZCClientCombatConfig(source, null).config.ownerDefenceTowers, { player: [localTower] });
+});
 
 test('开战回包的主城、金矿和城墙等级按席位进入对局，不占英雄卡名额', () => {
     const source = prepare();
@@ -113,17 +138,42 @@ test('开战回包的主城、金矿和城墙等级按席位进入对局，不�
         assert.equal(model.snapshot.hexes[home].maxHp, hp);
         assert.equal(model.snapshot.hexes[home].hp, hp);
         assert.equal(model.snapshot.hexes[home].wallLevel, [0, 8, undefined, 9][index]);
-        assert.equal(model.snapshot.hexes[home].wallMaxHp, source.rules.wallMaxHp);
+        assert.equal(model.snapshot.hexes[home].wallMaxHp, [50, 85, source.rules.wallMaxHp, 90][index]);
     }
     const mineHex = model.snapshot.hexes.find(hex => hex.owner === 'player' && hex.tileType === ZCPvpTileType.Mine);
     assert.ok(mineHex);
     assert.equal(mineHex.wallLevel, undefined);
     assert.equal(model.developHex(mineHex.id).ok, true);
     assert.equal(model.snapshot.hexes[mineHex.id].wallLevel, 0);
-    assert.equal(model.snapshot.hexes[mineHex.id].wallHp, source.rules.wallMaxHp);
+    assert.equal(model.snapshot.hexes[mineHex.id].wallHp, 50);
     const restored = new ZCGameModel(model.exportSnapshot(), () => 0.5, config);
     assert.equal(restored.snapshot.hexes[mineHex.id].wallLevel, 0);
     assert.equal(restored.snapshot.hexes[config.map.enemyHomeId].wallLevel, 8);
+});
+
+test('开局冻结城墙技能与上阵攻击，兼容已导出的旧修改器', () => {
+    const source = prepare();
+    const start = battle();
+    const units = start.units.map(unit => unit.roleId === 'self' ? {
+        ...unit,
+        heroes: [{ heroId: 68001, level: 1 }],
+        buildingLevels: { wall: 182 },
+        modifyIds: [36761111, 36761211, 36761301, 36761411, 36760005, 36760005],
+    } : unit);
+    const config = buildZCClientCombatConfig(source, { ...start, units }, 'self').config;
+    assert.deepEqual(config.ownerWallSkills.player, {
+        hpPct: 150, damageReductionPct: 25, burstDamage: 2, burstRadius: 1,
+        reflectChancePct: 40, reflectDamagePct: 100,
+    });
+    assert.equal(config.ownerWallSkills.enemy, undefined);
+    const { hexes } = ZCGameModel.createInitialState(() => 0.5, config);
+    assert.equal(hexes[config.map.playerHomeId].wallHp, 2388);
+    for (const [wall, hp] of [[1, 50], [2, 55], [50, 295], [182, 955]]) {
+        const initial = ZCGameModel.createInitialState(() => 0.5, {
+            ...source, ownerBuildingLevels: { player: { wall } },
+        });
+        assert.equal(initial.hexes[config.map.playerHomeId].wallHp, hp);
+    }
 });
 
 function serverMapBattle(source: ReturnType<typeof prepare>): ZCBattleStart {
@@ -134,6 +184,46 @@ function serverMapBattle(source: ReturnType<typeof prepare>): ZCBattleStart {
             unitHomeIndexes: [2, 3, 0, 1].map((homeIndex, index) => ({ unitId: 101 + index, homeIndex })) },
     };
 }
+
+test('客户端地图补入防御塔位，普通资源保留后端快照且抽空不入快照', () => {
+    let source = prepare(4);
+    const neutralRows = readRows('neutralResourceGroup').filter(row => row.groupId === 20001);
+    const prior = ZC_RUNTIME_CONFIG.snapshot.neutralResources;
+    ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: compileZCNeutralResourceCatalog([
+        ...neutralRows, { id: 99001, groupId: 99, groupName: '普通资源', resourceType: 1, weight: 1, param: 10 },
+    ], new Map()) });
+    try {
+        const [cell, ordinary] = source.map.hexes.filter(hex => hex.playable && source.map.owners[hex.id] === 'neutral');
+        source = { ...source, map: { ...source.map, resourcePoints: [{ row: cell.row, column: cell.column, groupId: 20001 }] } };
+        const start = serverMapBattle(source);
+        start.mapInfo.resourcePoints.push({ row: ordinary.row, column: ordinary.column, groupId: 99, resourceId: 99001 });
+        const units = start.units.map(unit => ({ ...unit, towers: [{ towerId: 69001, hp: 276, attack: 27 }] }));
+        const config = buildZCClientCombatConfig(source, { ...start, units }, 'self').config;
+        assert.equal(config.map.clientTowerPointsPending, true);
+        assert.deepEqual(config.map.resolvedResources.map(point => point.itemId), [99001]);
+        let draws = 0;
+        const result = resolveZCMapResources(config.map, () => { draws++; return 0.99; }, config.ownerDefenceTowers);
+        assert.deepEqual(result.map(point => [point.hexId, point.itemId]), [[ordinary.id, 99001], [cell.id, 2000101]]);
+        assert.equal(draws, 1);
+        assert.deepEqual(resolveZCMapResources(config.map, () => 0, config.ownerDefenceTowers), config.map.resolvedResources);
+        assert.deepEqual(resolveZCMapResources(config.map, () => 0.99, {}), config.map.resolvedResources);
+        const frozen = { ...config.map, clientTowerPointsPending: undefined, resolvedResources: result };
+        assert.deepEqual(resolveZCMapResources(frozen, () => { throw new Error('冻结点不得再抽'); }), result);
+        const match = { ...config, map: frozen };
+        const initial = ZCGameModel.createInitialState(() => 0.5, match);
+        const neighbor = initial.hexes[cell.neighbors.find(id => initial.hexes[id].building === 'none' && id !== ordinary.id)];
+        assert.ok(neighbor);
+        neighbor.owner = 'player';
+        neighbor.state = 'developed';
+        neighbor.developmentResolved = true;
+        const game = new ZCGameModel(initial, () => 0.5, match);
+        game.tick(0.1);
+        assert.equal(game.snapshot.hexes[cell.id].neutralResourceId, 2000101);
+        assert.equal(game.snapshot.hexes[cell.id].building, 'none');
+    } finally {
+        ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
+    }
+});
 
 test('后端最终出生点按 unitId 映射玩家视角，同步转换分区并跳过自选主城', () => {
     const source = prepare(4);
@@ -463,8 +553,8 @@ test('服务端只下发增量属性时按比例生效，不再被当成无效�
         ...unit,
         heroAttrs: parseBattleHeroAttrs([
             { heroId: 68001, attrs: [
-                { attrId: 'attack.addRate', value: '-0.2' },
-                { attrId: 'maxHp.addRate', value: '-0.2' },
+                { attrId: 'attack.addRate', value: '-20' },
+                { attrId: 'maxHp.addRate', value: '-20' },
             ] },
         ]),
     } : unit) };
@@ -937,15 +1027,15 @@ test('服务端绝对值与关卡减益同时下发：减益在定值之后叠�
             { heroId: 68001, attrs: [
                 { attrId: 'attack', value: '12' },
                 { attrId: 'maxHp', value: '40' },
-                { attrId: 'attack.addRate', value: '-0.2' },
-                { attrId: 'maxHp.addRate', value: '-0.2' },
+                { attrId: 'attack.addRate', value: '-20' },
+                { attrId: 'maxHp.addRate', value: '-20' },
             ] },
             { heroId: 68015, attrs: [
                 { attrId: 'attack', value: '130' },
                 { attrId: 'maxHp', value: '1000' },
                 { attrId: 'buildingHp', value: '2000' },
-                { attrId: 'attack.addRate', value: '-0.2' },
-                { attrId: 'maxHp.addRate', value: '-0.2' },
+                { attrId: 'attack.addRate', value: '-20' },
+                { attrId: 'maxHp.addRate', value: '-20' },
             ] },
         ]),
         buffs: [],
@@ -966,26 +1056,26 @@ test('服务端绝对值与关卡减益同时下发：减益在定值之后叠�
         source.enemyDeck.find((card) => card.unitId === '68001')?.baseHp);
 });
 
-test('开战回包万分倍率应用到最终血量和攻击，兼容 NPC 的 1 倍写法', () => {
+test('开战回包百分比增量应用到最终血量和攻击', () => {
     const start = battle();
     const remote: ZCBattleStart = { ...start, units: start.units.map((unit) => ({
         ...unit,
         heroes: [{ heroId: 68001, level: 9 }],
         heroAttrs: parseBattleHeroAttrs([{ heroId: 68001, attrs: [
-            { attrId: 'buildingHp', value: '326' },
-            { attrId: 'maxHp', value: '109' },
-            { attrId: 'attack', value: '169' },
-            { attrId: 'maxHp.addRate', value: unit.roleId === 'self' ? '13600' : '1' },
-            { attrId: 'attack.addRate', value: unit.roleId === 'self' ? '8000' : '10000' },
+            { attrId: 'buildingHp', value: unit.roleId === 'self' ? '224' : '120' },
+            { attrId: 'maxHp', value: unit.roleId === 'self' ? '75' : '40' },
+            { attrId: 'attack', value: unit.roleId === 'self' ? '102' : '12' },
+            { attrId: 'maxHp.addRate', value: unit.roleId === 'self' ? '80' : '1' },
+            { attrId: 'attack.addRate', value: unit.roleId === 'self' ? '0' : '26' },
         ] }]),
         buffs: [],
     })) };
 
     const result = buildZCClientCombatConfig(prepare(4), remote, 'self');
     const { player, enemy } = compileZCMatchRuntime(result.config).effectiveDefinitions;
-    assert.equal(player.get('68001')?.maxHp, 148.24);
-    assert.equal(player.get('68001')?.attack, 135.2);
-    assert.equal(enemy.get('68001')?.maxHp, 109);
-    assert.equal(enemy.get('68001')?.attack, 169);
-    assert.equal(result.config.playerDeck.find((card) => card.unitId === '68001')?.baseHp, 326);
+    assert.equal(player.get('68001')?.maxHp, 135);
+    assert.equal(player.get('68001')?.attack, 102);
+    assert.equal(enemy.get('68001')?.maxHp, 40.4);
+    assert.equal(enemy.get('68001')?.attack, 15.12);
+    assert.equal(result.config.playerDeck.find((card) => card.unitId === '68001')?.baseHp, 224);
 });

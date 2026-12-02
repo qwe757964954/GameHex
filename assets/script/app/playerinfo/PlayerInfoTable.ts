@@ -24,15 +24,13 @@ export function sanitizePlayerName(raw: unknown): string {
 }
 
 /** 改名输入的三态判定（页面对每种给不同提示）。 */
-export const RenameInputState = {
-    /** 通过，可以往下走「敏感词 → 发请求」。 */
-    Ok: 'ok',
-    /** 过滤后为空。 */
-    Empty: 'empty',
-    /** 与当前名相同。 */
-    Unchanged: 'unchanged',
-} as const;
-export type RenameInputStateValue = typeof RenameInputState[keyof typeof RenameInputState];
+export enum RenameInputState {
+    Ok = 'ok',
+    Empty = 'empty',
+    Unchanged = 'unchanged',
+}
+
+export type RenameInputStateValue = RenameInputState;
 
 /** 判定改名输入。先过滤再判空 / 未改。 */
 export function checkRenameInput(raw: unknown, currentName: unknown): RenameInputStateValue {
@@ -243,15 +241,13 @@ export interface IOtherEquipEntry {
  *
  * 只有 2 / 3 / 4 三类：0（攻击力）与 1（联盟）的数据直接画在主面板上，列表里不重复出现。
  */
-export const OtherListType = {
-    /** 民兵皮肤（`tlArmySkin`）。 */
-    ArmySkin: 2,
-    /** 武将（`tlGeneral`）。 */
-    General: 3,
-    /** 军师（`tlAdvisor`）。 */
-    Advisor: 4,
-} as const;
-export type OtherListTypeValue = typeof OtherListType[keyof typeof OtherListType];
+export enum OtherListType {
+    ArmySkin = 2,
+    General = 3,
+    Advisor = 4,
+}
+
+export type OtherListTypeValue = OtherListType;
 
 /** 列表一行：类型 + 条数。 */
 export interface IOtherListEntry {

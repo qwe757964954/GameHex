@@ -6,17 +6,13 @@ import type { CardLineupData } from './CardRepository';
 import type { ZCCardFragmentProgress, ZCDeckCard } from './CardLineupTypes';
 
 /** 本链条对外派发的事件名。 */
-export const CardLineupEvent = {
-    /** 出战阵型变了，保存成功和切页签选中都会发。 */
-    DeckSaved: 'card-lineup-deck-saved',
-    /** 某张卡升级成功；用事件替代旧回调，谁关心谁订阅。 */
-    HeroUpgraded: 'card-lineup-hero-upgraded',
-    /** 技能行点了上下切换，payload 为 ISkillStepPayload。 */
-    SkillStep: 'card-skill-step',
-} as const;
+export enum CardLineupEvent {
+    DeckSaved = 'card-lineup-deck-saved',
+    HeroUpgraded = 'card-lineup-hero-upgraded',
+    SkillStep = 'card-skill-step',
+}
 
-/** CardLineupEvent 的取值类型。 */
-export type CardLineupEventName = typeof CardLineupEvent[keyof typeof CardLineupEvent];
+export type CardLineupEventName = CardLineupEvent;
 
 /** 出战阵型变更的业务数据。 */
 export interface ICardDeckSavedPayload {

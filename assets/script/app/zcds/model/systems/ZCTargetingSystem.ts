@@ -1,5 +1,5 @@
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
-import type { ZCCombatTargetKind, ZCHexState, ZCUnitState } from '../ZCGameTypes';
+import { ZCCombatTargetKind, type ZCHexState, type ZCUnitState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
 import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
 import { ZCSkillTargetMode } from '../ZCSkillRuntime';
@@ -56,7 +56,7 @@ export interface IZCPathStepOptions {
 
 /** 索敌排序、射程和通用 BFS；不持有对局状态。*/
 export class ZCTargetingSystem {
-    static skillSearchRadius(radius: number, mode: ZCSkillTargetMode = ZCSkillTargetMode.Range): number {
+    static skillSearchRadius(radius: number, mode: number = ZCSkillTargetMode.Range): number {
         return mode === ZCSkillTargetMode.All ? Infinity : radius;
     }
 
@@ -68,6 +68,24 @@ export class ZCTargetingSystem {
             || Math.max(0, params?.auraForward ?? 0) + Math.hypot(halfLength, halfHeight)) * scale;
     }
 
+    static auraShape(origin: ZCPoint, facing: number, params: Readonly<Record<string, number>>,
+        scale: number, target?: ZCPoint | null) {
+        const radius = Math.max(0, params.auraRadius ?? 0) * scale;
+        const rectHalfHeight = Math.max(0, params.auraRectHalfHeight ?? 0) * scale;
+        const rectHalfLength = rectHalfHeight > 0 ? Math.max(0, params.auraRectHalfLength ?? 0) * scale || radius : 0;
+        const faceTarget = (params.auraFaceTarget ?? 0) > 0 && target;
+        const facingTarget = faceTarget && (target.x !== origin.x || target.y !== origin.y)
+            ? Math.atan2(target.y - origin.y, target.x - origin.x) : facing;
+        const forward = Math.max(0, params.auraForward ?? 0) * scale;
+        const anchor = (params.auraAtTarget ?? 0) > 0 && target;
+        return {
+            x: anchor ? target.x : origin.x + Math.cos(facingTarget) * forward,
+            y: anchor ? target.y : origin.y + Math.sin(facingTarget) * forward,
+            radius, rectHalfLength, rectHalfHeight,
+            angleDegrees: faceTarget ? facingTarget * 180 / Math.PI : undefined,
+        };
+    }
+
     static isSkillEnemy(unit: ZCUnitState, candidate: ZCUnitState,
         context: { effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition }): boolean {
         return candidate.id !== unit.id && candidate.owner !== unit.owner && candidate.hp > 0
@@ -77,7 +95,7 @@ export class ZCTargetingSystem {
 
     static acquireSkillUnit(unit: ZCUnitState, units: readonly ZCUnitState[], radius: number,
         context: { unitPosition?(unit: ZCUnitState): ZCPoint; effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition },
-        mode = ZCSkillTargetMode.Range, canHit?: (x: number, y: number) => boolean): ZCUnitState | null {
+        mode: number = ZCSkillTargetMode.Range, canHit?: (x: number, y: number) => boolean): ZCUnitState | null {
         const from = context.unitPosition?.(unit);
         const fromX = from?.x ?? unit.freeX, fromY = from?.y ?? unit.freeY;
         const limit = this.skillSearchRadius(radius, mode);
@@ -118,7 +136,7 @@ export class ZCTargetingSystem {
                     && (!context.canTargetUnit || context.canTargetUnit(unit, hater))) {
                     bestDistance = targetDistanceSquared(fromX, fromY, context.unitPosition(hater, ACQUIRE_POSITION))
                         * 0.25 * (context.baseDefinition(hater.unitId).valueFactor ?? 1);
-                    bestKind = 'unit'; bestId = hater.id; bestCurrent = hater.id === unit.targetUnitId;
+                    bestKind = ZCCombatTargetKind.Unit; bestId = hater.id; bestCurrent = hater.id === unit.targetUnitId;
                 }
             }
         }
@@ -135,7 +153,7 @@ export class ZCTargetingSystem {
                         * (context.baseDefinition(candidate.unitId).valueFactor ?? 1);
                     const current = candidate.id === unit.targetUnitId;
                     if (distance < bestDistance || (distance === bestDistance && (current && !bestCurrent || current === bestCurrent && candidate.id < bestId))) {
-                        bestDistance = distance; bestKind = 'unit'; bestId = candidate.id; bestCurrent = current;
+                        bestDistance = distance; bestKind = ZCCombatTargetKind.Unit; bestId = candidate.id; bestCurrent = current;
                     }
                 }
             }
@@ -149,7 +167,7 @@ export class ZCTargetingSystem {
                     * (context.baseDefinition(candidate.unitId).valueFactor ?? 1);
                 const current = candidate.id === unit.targetUnitId;
                 if (distance < bestDistance || (distance === bestDistance && (current && !bestCurrent || current === bestCurrent && candidate.id < bestId))) {
-                    bestDistance = distance; bestKind = 'unit'; bestId = candidate.id; bestCurrent = current;
+                    bestDistance = distance; bestKind = ZCCombatTargetKind.Unit; bestId = candidate.id; bestCurrent = current;
                 }
             }
         }
@@ -161,11 +179,11 @@ export class ZCTargetingSystem {
             : context.hexes;
         for (const hex of hexCandidates) {
             let kind: ZCCombatTargetKind;
-            if (isZCAwakeMonster(hex)) kind = 'building';
+            if (isZCAwakeMonster(hex)) kind = ZCCombatTargetKind.Building;
             else {
                 if (hex.owner === 'neutral' || hex.owner === unit.owner) continue;
-                if (context.hasExposedWall(hex)) kind = 'wall';
-                else if (hex.building !== 'none' && hex.hp > 0 && hex.wallHp <= 0) kind = 'building';
+                if (context.hasExposedWall(hex)) kind = ZCCombatTargetKind.Wall;
+                else if (hex.building !== 'none' && hex.hp > 0 && hex.wallHp <= 0) kind = ZCCombatTargetKind.Building;
                 else continue;
             }
             const distance = targetDistanceSquared(fromX, fromY, context.hexPosition(hex.id));

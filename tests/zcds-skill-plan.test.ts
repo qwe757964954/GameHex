@@ -5,8 +5,10 @@ import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { ZC_SKILL_BEHAVIOR_KEYS, ZC_SKILL_BEHAVIORS } from '../assets/script/app/zcds/model/ZCSkillBehaviors';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { compileZCCombatBuild, getZCModifierCatalogs, parseZCModifierCatalogs, selectZCSkillPlans } from '../assets/script/app/zcds/model/ZCModifierRuntime';
+import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
+import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
-import { ZC_MISSILE_DEBUG_HERO_LEVEL } from '../assets/script/app/zcds/ZCMissileSkillDiagnostics';
 import { assetPath } from './helpers/asset-paths';
 import { withoutLineupCrit } from './helpers/lineup-crit';
 
@@ -29,6 +31,175 @@ function prepare() {
     configureZCMap(JSON.parse(readFileSync(assetPath('config/maps/normal.json'), 'utf8')));
     return captureZCMatchConfig();
 }
+
+function startSkillDuel(config: ReturnType<typeof prepare>, playerId: string, distance: number,
+    skillState: Partial<ZCUnitState>, lockedEnemyDistance?: number) {
+    const random = () => 0.25;
+    const initial = ZCGameModel.createInitialState(random, config);
+    const makeUnit = (id: number, owner: 'player' | 'enemy', unitId: string, x: number): ZCUnitState => ({
+        id, owner, unitId, cardId: config.playerDeck.find(card => card.unitId === unitId).id,
+        tier: 1, sourceHexId: owner === 'player' ? config.map.playerHomeId : config.map.enemyHomeId,
+        targetHexId: null, progress: 0, hp: 10000, maxHp: 10000, battleState: 'idle', stateTime: 0,
+        targetUnitId: owner === 'player' ? 2 : 1, targetWallHexId: null, targetBuildingHexId: null,
+        nextAttackAt: 999, waitUntil: 999, attackHitDone: false, hatredUnitId: null, hatredUntil: 0,
+        facingRadians: 0, deathRemoveAt: 0, marchAngle: null, completedAttackCount: 0, freeX: x, freeY: 0,
+    });
+    initial.units = [
+        { ...makeUnit(1, 'player', playerId, 0), ...skillState },
+        makeUnit(2, 'enemy', '68021', distance),
+    ];
+    if (lockedEnemyDistance !== undefined) initial.units.push(makeUnit(3, 'enemy', '68021', lockedEnemyDistance));
+    initial.nextUnitId = initial.units.length + 1;
+    return new ZCGameModel(initial, random, config);
+}
+
+test('battle model casts the cactus aura beyond attack range and waits outside its shape', () => {
+    const config = prepare();
+    const unitId = '68021';
+    const player = compileZCCombatBuild({ unitId, heroLevel: 36 }, config.units);
+    const match = captureZCMatchConfig({ ...config, modifiers: { player },
+        rules: { ...config.rules, combatDistanceScale: 1 } });
+    const withinAura = startSkillDuel(match, unitId, 90, { auraReadyAt: 0 });
+    withinAura.tick(0.1);
+    assert.equal(withinAura.snapshot.groundZones.length, 1);
+    assert.equal(withinAura.snapshot.groundZones[0].radius, 120);
+    assert.ok(withinAura.snapshot.units[0].auraReadyAt > 12);
+
+    const outsideAura = startSkillDuel(match, unitId, 240, { auraReadyAt: 0 });
+    outsideAura.tick(0.1);
+    assert.equal(outsideAura.snapshot.groundZones.length, 0);
+    assert.equal(outsideAura.snapshot.units[0].auraReadyAt, 0);
+});
+
+test('bolt strike commits cooldown and announces only after resolution succeeds', () => {
+    const config = prepare();
+    const unitId = '68016';
+    const player = compileZCCombatBuild({ unitId, heroLevel: 36 }, config.units);
+    const match = captureZCMatchConfig({ ...config, modifiers: { player },
+        rules: { ...config.rules, combatDistanceScale: 1 } });
+    const outOfRange = startSkillDuel(match, unitId, 150, { boltReadyAt: 0 });
+    outOfRange.tick(0.1);
+    assert.equal(outOfRange.snapshot.units[0].boltReadyAt, 0);
+    assert.equal(outOfRange.createRenderFrame().skillAnnounces.length, 0);
+
+    const invalidPlayer = player.map(loadout => ({
+        ...loadout,
+        skillPlans: loadout.skillPlans.map(plan => plan.behaviorKey === 'bolt_strike'
+            ? { ...plan, skillParams: { ...plan.skillParams, boltCount: 0 } } : plan),
+    }));
+    const invalid = startSkillDuel(captureZCMatchConfig({ ...match, modifiers: { player: invalidPlayer } }),
+        unitId, 50, { boltReadyAt: 0 });
+    invalid.tick(0.1);
+    assert.equal(invalid.snapshot.units[0].boltReadyAt, 0);
+    assert.equal(invalid.createRenderFrame().skillAnnounces.length, 0);
+
+    const ready = startSkillDuel(match, unitId, 50, { boltReadyAt: 0, targetUnitId: 3 }, 60);
+    ready.tick(0.1);
+    const { skillAnnounces } = ready.createRenderFrame();
+    assert.equal(skillAnnounces.length, 1);
+    assert.match(skillAnnounces[0].skillName, /\u4e94\u96f7/);
+    assert.ok(ready.snapshot.units[0].boltReadyAt > 12);
+    assert.equal(ready.snapshot.units[0].targetUnitId, 3);
+    assert.ok(ready.snapshot.combatEvents.some(event => event.sourceUnitId === 1 && event.targetUnitId === 2));
+    ready.tick(0.1);
+    assert.equal(ready.createRenderFrame().skillAnnounces.length, 1);
+});
+
+test('missile skill uses the actual hero level in a match build', () => {
+    const config = prepare();
+    const unitId = '68010';
+    const chainId = 101003;
+    const tiers = getZCModifierCatalogs().adapters.skillPlans
+        .filter(row => row.enabled && row.unitId === unitId && row.skillChainId === chainId);
+    assert.equal(tiers.length, 3);
+    const firstUnlock = Math.min(...tiers.map(row => row.unlockHeroLevel));
+    const runtimeAt = (heroLevel: number) => {
+        const player = compileZCCombatBuild({ unitId, heroLevel }, config.units);
+        const runtime = compileZCMatchRuntime(captureZCMatchConfig({ ...config, modifiers: { player } }));
+        const profile = runtime.effectiveDefinitions.player.get(unitId).attackProfile;
+        return runtime.skillRuntime.player.get(`${unitId}:${profile.skillId}`);
+    };
+    assert.equal(runtimeAt(1)?.parameters.strikeCooldown, undefined);
+    assert.equal(runtimeAt(firstUnlock - 1)?.parameters.strikeCooldown, undefined);
+    assert.equal(runtimeAt(firstUnlock).parameters.strikeCooldown, tiers.find(row => row.unlockHeroLevel === firstUnlock).skillParams.strikeCooldown);
+});
+
+test('a parameter-only combo keeps damage scaling before the first active skill unlocks', () => {
+    const config = prepare();
+    const unitId = '68005';
+    const player = compileZCCombatBuild({ unitId, heroLevel: 2 }, config.units);
+    const runtime = compileZCMatchRuntime(captureZCMatchConfig({ ...config, modifiers: { player } }));
+    const profile = runtime.effectiveDefinitions.player.get(unitId).attackProfile;
+    assert.equal(runtime.unitStatPatches.player.get(unitId).multiHitFlat, 1);
+    const { parameters } = runtime.skillRuntime.player.get(`${unitId}:${profile.skillId}`);
+    assert.equal(parameters.comboDamage, 60);
+    assert.equal(parameters.comboFalloff, 0.4);
+});
+
+test('runtime parameter conflicts identify both skill chains', () => {
+    const config = prepare();
+    const unitId = '68005';
+    const player = compileZCCombatBuild({ unitId, heroLevel: 2 }, config.units).map(loadout => ({
+        ...loadout,
+        skillPlans: loadout.skillPlans.flatMap(plan => plan.skillChainId === 100501
+            ? [plan, { ...plan, skillChainId: 990005, skillParams: { comboDamage: 80 } }]
+            : [plan]),
+    }));
+    assert.throws(() => compileZCMatchRuntime(captureZCMatchConfig({ ...config, modifiers: { player } })),
+        /68005:30707 parameter comboDamage: skill chains 100501 and 990005 conflict/);
+});
+
+test('existing splash chain precedence does not depend on table row order', () => {
+    const config = prepare();
+    const unitId = '68016';
+    const loadouts = compileZCCombatBuild({ unitId, heroLevel: 36 }, config.units);
+    for (const player of [loadouts, loadouts.map(loadout => ({
+        ...loadout, skillPlans: [...loadout.skillPlans].reverse(),
+    }))]) {
+        const runtime = compileZCMatchRuntime(captureZCMatchConfig({ ...config, modifiers: { player } }));
+        const { parameters } = runtime.skillRuntime.player.get('68016:30231');
+        assert.equal(parameters.splashDamageRate, 0.38);
+        assert.equal(parameters.splashRadius, 55);
+        assert.ok(runtime.effectiveDefinitions.player.get(unitId).attack > config.units.find(unit => unit.unitId === unitId).attack);
+    }
+});
+
+test('an active self-cast survives a round trip through the battle snapshot', () => {
+    const config = prepare();
+    const unitId = '68007';
+    const player = compileZCCombatBuild({ unitId, heroLevel: 36 }, config.units);
+    const match = captureZCMatchConfig({ ...config, modifiers: { player } });
+    const random = () => 0.25;
+    const initial = ZCGameModel.createInitialState(random, match);
+    initial.units = [{
+        id: 1, owner: 'player', unitId, cardId: match.playerDeck.find(card => card.unitId === unitId).id,
+        tier: 1, sourceHexId: match.map.playerHomeId, targetHexId: null, progress: 0,
+        hp: 1000, maxHp: 1000, battleState: 'idle', stateTime: 0,
+        targetUnitId: null, targetWallHexId: null, targetBuildingHexId: null,
+        nextAttackAt: 999, waitUntil: 999, attackHitDone: false, hatredUnitId: null, hatredUntil: 0,
+        facingRadians: 0, deathRemoveAt: 0, marchAngle: null, completedAttackCount: 0, selfCastReadyAt: 0,
+    }];
+    initial.nextUnitId = 2;
+    const model = new ZCGameModel(initial, random, match);
+    model.advance(0.1);
+    const snapshot = model.exportSnapshot();
+    const instance = snapshot.statusEffects.units[0].instances[0];
+    assert.match(instance.defId, /^__selfcast:/);
+    assert.ok(instance.remainingSeconds > 0);
+    const def = snapshot.statusEffects.runtimeDefinitions.find(item => item.id === instance.defId);
+    assert.ok(def.statMods.damageRatePct > 0);
+
+    const restored = new ZCGameModel(snapshot, random, match);
+    assert.deepEqual(restored.exportSnapshot().statusEffects, snapshot.statusEffects);
+    model.advance(0.5);
+    restored.advance(0.5);
+    assert.deepEqual(restored.exportSnapshot().statusEffects, model.exportSnapshot().statusEffects);
+
+    delete snapshot.statusEffects.runtimeDefinitions;
+    const legacy = new ZCGameModel(snapshot, random, match).exportSnapshot().statusEffects;
+    assert.deepEqual(legacy.units, snapshot.statusEffects.units);
+    assert.deepEqual(legacy.runtimeDefinitions[0].statMods, def.statMods);
+});
 
 test('四座守卫塔的技能档位和塔身素材从运行表读取', () => {
     prepare();
@@ -227,10 +398,6 @@ test('武将技解锁门控：全表每张卡的「强化那一击」都按主�
     let checked = 0;
     for (const card of cards) {
         const unitId = String(card.id);
-        //  68010 镭射飞龙被 `ZC_MISSILE_DEBUG_HERO_LEVEL`（当前 24）抬高了技能计划筛选等级，
-        //  低等级也会按 24 级编 ⇒ 门控结果与真实等级不符。这是调试开关的已知副作用，不是门控的漏洞；
-        //  开关改回 0（上线前必做）之后本用例自动覆盖它，所以这里按开关值跳过而不是写死跳过。
-        if (unitId === '68010' && ZC_MISSILE_DEBUG_HERO_LEVEL > 0) continue;
         const rows = mainChainRows(unitId);
         if (!rows.length) continue;
         for (const level of [1, 3, 6, 9, 12, 24, 36, 50]) {

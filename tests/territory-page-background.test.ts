@@ -20,7 +20,7 @@ import {
 
 const VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
 const CLOUD_SRC = readFileSync('assets/script/app/territory/view/TerritoryCloudView.ts', 'utf8');
-const CLOUD_MODEL_SRC = readFileSync('assets/script/app/territory/model/TerritoryCloud.ts', 'utf8');
+const CLOUD_MODEL_SRC = readFileSync('assets/script/app/territory/view/TerritoryCloud.ts', 'utf8');
 
 /** 一块底图的包围盒（锚点 0.5）。 */
 function boxOf(tile: { x: number; y: number }, width: number, height: number) {

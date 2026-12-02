@@ -62,6 +62,7 @@ export interface ZCRuntimeRules {
     /** 每个席位在自己主城邻格里的金矿保底个数（`ZCPvpTileRules.createPvpTileTypes` 阶段 1a）。*/
     initialGuaranteedMine: number;
     wallMaxHp: number;
+    wallHpByLevel?: Readonly<Record<number, number>>;
     hqMaxHp: number;
     /**
      * 主城外观图名（`pvpCard` 主城行的 `buildIcon`，如 `base_main`），不带目录、不带后缀。
@@ -166,6 +167,9 @@ export interface ZCPvpTables {
      * 按服务端下发的金矿等级换算每次产金数量；升级消耗与耐久由卡牌界面模块读取。
      */
     mineLevelUp?: Array<Record<string, unknown>>;
+    wall?: Array<Record<string, unknown>>;
+    cardLevelUp?: Array<Record<string, unknown>>;
+    towerDefence?: Array<Record<string, unknown>>;
     skillAttrModifier?: Array<Record<string, unknown>>;
     generalStar?: Array<Record<string, unknown>>;
     pvpAttrMap?: Array<Record<string, unknown>>;

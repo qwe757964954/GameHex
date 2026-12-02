@@ -1,4 +1,4 @@
-import { _decorator, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
+import { easing, _decorator, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
 import type { ZCCardReveal } from '../model/ZCGameTypes';
 import { ZCOwner } from '../model/ZCMapConfig';
 
@@ -147,7 +147,7 @@ export class ZCGameKillBannerView extends Component {
         // 滑入：从屏幕外一整个横幅宽度滑到落位，缓动 easeOutCubic（与传说卡横幅一致）。
         const startX = -this.viewWidth;
         const slide = Math.min(1, progress / ZCGameKillBannerView.SLIDE_PROGRESS);
-        const eased = 1 - (1 - slide) ** 3;
+        const eased = easing.cubicOut(slide);
         this.node.setPosition(startX + (0 - startX) * eased, killBannerYOf(this.viewHeight), 0);
         const opacity = Math.round(255 * this.alphaOf(progress));
         if (opacity !== this.appliedBannerOpacity) {
@@ -265,8 +265,6 @@ export function killBannerPortraitPopProgress(elapsedSeconds: number): number {
 /** 头像缩放：0.55 → 1，easeOutBack（末尾略过冲再落回）。*/
 export function killBannerPortraitScaleOf(progress: number): number {
     const k = !(progress > 0) ? 0 : progress >= 1 ? 1 : progress;
-    const c1 = 1.70158;
-    const c3 = c1 + 1;
-    const back = 1 + c3 * (k - 1) ** 3 + c1 * (k - 1) ** 2;
+    const back = easing.backOut(k);
     return PORTRAIT_POP_FROM + (1 - PORTRAIT_POP_FROM) * back;
 }

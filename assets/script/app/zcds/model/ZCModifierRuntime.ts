@@ -1,7 +1,7 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import type { IZCBattleRates } from './ZCMatchConfig';
-import { missileLog, ZC_MISSILE_DEBUG_HERO_LEVEL, zcIsMissileWatchUnit } from '../ZCMissileSkillDiagnostics';
+import { missileLog, zcIsMissileWatchUnit } from '../ZCMissileSkillDiagnostics';
 import { skillCastLog, zcSkillCastWatched } from '../ZCSkillCastDiagnostics';
 import {
     executeGeneralStarModifiers,
@@ -17,12 +17,12 @@ import {
     findZCModifierOverride,
     findZCTextModifierOverride,
     isZCTextAttackValue,
+    ZCModifierSourceKind,
     parseZCModifierAdapterCatalogs,
     readZCSkillMixStats,
     STAT_TO_PATCH,
     type ZCModifierAdapterCatalogs,
     type ZCModifierAdapterTables,
-    type ZCModifierSourceKind,
     type ZCSkillPlanRecord,
     type ZCStatBreakdown,
     type ZCStatId,
@@ -153,11 +153,10 @@ export interface ZCUnitStatPatch {
 }
 
 /** 属性操作方式：覆盖或累加。*/
-export const ZCLegacyOperationMode = {
-    Add: 'add',
-    Replace: 'replace',
-} as const;
-export type ZCLegacyOperationMode = (typeof ZCLegacyOperationMode)[keyof typeof ZCLegacyOperationMode];
+export enum ZCLegacyOperationMode {
+    Add = 'add',
+    Replace = 'replace',
+}
 
 export interface ZCLegacyAttributeOperation {
     mode: ZCLegacyOperationMode;
@@ -433,7 +432,7 @@ function compileIdsLoadout(
             if (operation.type !== '修改属性' && operation.type !== '替换属性') return [];
             if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) return [];
             return [{
-                mode: operation.type === '替换属性' ? 'replace' as const : 'add' as const,
+                mode: operation.type === '替换属性' ? ZCLegacyOperationMode.Replace : ZCLegacyOperationMode.Add,
                 values: { ...operation.data as Record<string, unknown> },
             }];
         }));
@@ -502,13 +501,13 @@ export function compileZCCampGemLoadouts(
     const loadouts: ZCCompiledModifierLoadout[] = [];
     for (const unit of units) {
         if (!targetUnitIds.has(unit.unitId)) continue;
-        const typed = compileTypedModifiers(knownIds, unit.unitId, 'gem', catalogs, 'campGem');
+        const typed = compileTypedModifiers(knownIds, unit.unitId, ZCModifierSourceKind.Gem, catalogs, 'campGem');
         for (const key of typed.unsupported) unsupported.add(key);
         if (!typed.modifiers.length) continue;
         const appliedIds = new Set(typed.modifiers.map((item) => item.sourceId));
         loadouts.push({
             sourceKey: `gem:${unit.unitId}`,
-            sourceKind: 'gem',
+            sourceKind: ZCModifierSourceKind.Gem,
             targetUnitId: unit.unitId,
             appliedModifierIds: knownIds.filter((id) => appliedIds.has(id)),
             rawAttributes: {},
@@ -543,7 +542,7 @@ export function compileZCGeneralStarLoadout(
     return compileIdsLoadout(
         targetUnitId,
         [...row.modify, ...row.impactData],
-        'generalStar',
+        ZCModifierSourceKind.GeneralStar,
         `generalStar:${key}`,
         units,
         catalogs,
@@ -572,7 +571,7 @@ function compileGrowthLoadout(
         .filter(([, , value]) => value !== 0)
         .map(([statId, operation, value]) => ({
             sourceId: `${unitId}:${level}`,
-            sourceKind: 'growth',
+            sourceKind: ZCModifierSourceKind.Growth,
             targetUnitId: unitId,
             domain: 'unit',
             statId,
@@ -582,7 +581,7 @@ function compileGrowthLoadout(
         }));
     return {
         sourceKey: `growth:${unitId}:${level}`,
-        sourceKind: 'growth',
+        sourceKind: ZCModifierSourceKind.Growth,
         targetUnitId: unitId,
         appliedModifierIds: [],
         rawAttributes: {},
@@ -681,19 +680,10 @@ function compileSkillPlanLoadout(
     catalogs: ZCModifierCatalogs,
 ): ZCCompiledModifierLoadout | null {
     const unit = assertUnit(unitId, units);
-    //  诊断/验证1.：101003「追踪导弹」三档门槛是 9 / 18 / 24 级（`unlockHeroLevel`）。
-    //  等级不够时 `selectZCSkillPlans` 直接过滤掉整条链 ⇒ 运行时没有 `strikeRadius` 参数
-    //  ⇒ 战场上一枚导弹都不会有，而配表看起来「明明配了」。
-    //  `ZC_MISSILE_DEBUG_HERO_LEVEL` 只抬 68010 的技能计划筛选等级（成长仍按真实等级），
-    //  用于低等级账号验证导弹美术/弹道，默认应改回 0。
     const isMissileUnit = zcIsMissileWatchUnit(unitId);
-    const planLevel = isMissileUnit && ZC_MISSILE_DEBUG_HERO_LEVEL > 0
-        ? Math.max(heroLevel, ZC_MISSILE_DEBUG_HERO_LEVEL)
-        : heroLevel;
-    const skillPlans = selectZCSkillPlans(unitId, planLevel, catalogs);
+    const skillPlans = selectZCSkillPlans(unitId, heroLevel, catalogs);
     if (isMissileUnit) {
         missileLog('配表', `导弹监视单位 ${unitId} heroLevel=${heroLevel}`
-            + (planLevel !== heroLevel ? `（技能按 ${planLevel} 级筛，测试开关）` : '')
             + ` | 命中技能链 ${skillPlans.map(row => `${row.skillChainId}@Lv${row.skillLevel}`).join(' ') || '（空）'}`
             + ` | 含 101003 追踪导弹？${skillPlans.some(row => row.skillChainId === 101003)}`);
     }
@@ -701,9 +691,9 @@ function compileSkillPlanLoadout(
     //  `因等级未解锁` 那段只列表里确实配了、但这一级还没到的链 —— 空的就说明不是等级问题。
     if (zcSkillCastWatched(unitId)) {
         const locked = catalogs.adapters.skillPlans
-            .filter(row => row.enabled && row.unitId === unitId && row.unlockHeroLevel > planLevel)
+            .filter(row => row.enabled && row.unitId === unitId && row.unlockHeroLevel > heroLevel)
             .map(row => `${row.skillChainId}@${row.unlockHeroLevel}级`);
-        skillCastLog('构筑', `${unitId} heroLevel=${planLevel}`
+        skillCastLog('构筑', `${unitId} heroLevel=${heroLevel}`
             + ` | 选中 ${skillPlans.map(row => `${row.skillChainId}/Lv${row.skillLevel}`).join(' ') || '（空）'}`
             + ` | 因等级未解锁 ${locked.join(' ') || '无'}`);
     }
@@ -721,7 +711,7 @@ function compileSkillPlanLoadout(
             if (operation.type !== '修改属性' && operation.type !== '替换属性') return [];
             if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) return [];
             return [{
-                mode: operation.type === '替换属性' ? 'replace' as const : 'add' as const,
+                mode: operation.type === '替换属性' ? ZCLegacyOperationMode.Replace : ZCLegacyOperationMode.Add,
                 values: { ...operation.data as Record<string, unknown> },
             }];
         }));
@@ -733,7 +723,7 @@ function compileSkillPlanLoadout(
         const main: ZCTypedModifier[] = row.statId && row.operation && row.value != null
             ? [{
                 sourceId: row.modifierId,
-                sourceKind: 'skill' as const,
+                sourceKind: ZCModifierSourceKind.Skill as const,
                 targetUnitId: unitId,
                 domain: 'unit' as const,
                 statId: row.statId,
@@ -746,7 +736,7 @@ function compileSkillPlanLoadout(
         //  「溅射 + 攻速」这类一条技能两个属性，走这里补第二条；主属性仍是 `statId` 那一格。
         const mix = readZCSkillMixStats(row.skillParams).map((entry) => ({
             sourceId: row.modifierId,
-            sourceKind: 'skill' as const,
+            sourceKind: ZCModifierSourceKind.Skill,
             targetUnitId: unitId,
             domain: 'unit' as const,
             statId: entry.statId,
@@ -757,11 +747,11 @@ function compileSkillPlanLoadout(
         return [...main, ...mix];
     });
     const textModifiers = legacyModifierIds.length
-        ? compileTypedModifiers(legacyModifierIds, unitId, 'skill', catalogs, 'text').textModifiers
+        ? compileTypedModifiers(legacyModifierIds, unitId, ZCModifierSourceKind.Skill, catalogs, 'text').textModifiers
         : [];
     return {
         sourceKey: `skillPlan:${unitId}:${heroLevel}`,
-        sourceKind: 'skill',
+        sourceKind: ZCModifierSourceKind.Skill,
         targetUnitId: unitId,
         appliedModifierIds: modifierIds,
         rawAttributes: { ...executed.attributes },
@@ -803,9 +793,9 @@ export function compileZCCombatBuild(
         if (!ids?.length) return;
         result.push(compileIdsLoadout(selection.unitId, ids, kind, `${kind}:${selection.unitId}`, units, catalogs));
     };
-    append(selection.equipmentModifierIds, 'equipment');
-    append(selection.gemModifierIds, 'gem');
-    append(selection.skillModifierIds, 'skill');
+    append(selection.equipmentModifierIds, ZCModifierSourceKind.Equipment);
+    append(selection.gemModifierIds, ZCModifierSourceKind.Gem);
+    append(selection.skillModifierIds, ZCModifierSourceKind.Skill);
     if (selection.serverAttributes || selection.serverModifiers?.length) {
         const typedModifiers: ZCTypedModifier[] = [];
         for (const statId of ['attack', 'maxHp'] as const) {
@@ -815,7 +805,7 @@ export function compileZCCombatBuild(
                 throw new Error(`[ZCModifierRuntime] 服务端英雄属性无效：${selection.unitId}:${statId}=${value}`);
             }
             typedModifiers.push({
-                sourceId: selection.unitId, sourceKind: 'server', targetUnitId: selection.unitId,
+                sourceId: selection.unitId, sourceKind: ZCModifierSourceKind.Server, targetUnitId: selection.unitId,
                 domain: 'unit', statId, operation: 'override', value, priority: 1000,
             });
         }
@@ -825,7 +815,7 @@ export function compileZCCombatBuild(
                     + `${selection.unitId}:${modifier.statId}.${modifier.operation}=${modifier.value}`);
             }
             typedModifiers.push({
-                sourceId: selection.unitId, sourceKind: 'server', targetUnitId: selection.unitId,
+                sourceId: selection.unitId, sourceKind: ZCModifierSourceKind.Server, targetUnitId: selection.unitId,
                 domain: 'unit', statId: modifier.statId, operation: modifier.operation,
                 value: modifier.value,
                 //  priority 900：低于 override 的 1000。`addRate` 会在定值之后叠乘（关卡减益），
@@ -834,7 +824,7 @@ export function compileZCCombatBuild(
             });
         }
         if (typedModifiers.length) result.push({
-            sourceKey: `serverAttrs:${selection.unitId}`, sourceKind: 'server', targetUnitId: selection.unitId,
+            sourceKey: `serverAttrs:${selection.unitId}`, sourceKind: ZCModifierSourceKind.Server, targetUnitId: selection.unitId,
             appliedModifierIds: [], rawAttributes: {}, statPatch: {}, typedModifiers,
             skillPlans: [], breakdown: applyZCTypedUnitModifiers(assertUnit(selection.unitId, units), typedModifiers).breakdown,
             effects: [], unsupportedAttributes: [], configHash: catalogs.adapters.configHash,

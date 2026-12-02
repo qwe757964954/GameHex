@@ -5,8 +5,8 @@
 
     C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe tools/preview_cloud_dissolve.py
 
-流程：先 `npx tsx tools/preview_cloud_dissolve_curves.ts` 按模型逐帧采样（真源 =
-`model/TerritoryCloud`）→ 再用 PIL 把**真美术帧**按姿态合成 → 删掉中间 JSON。
+流程：先 `npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_cloud_dissolve_curves.ts` 按模型逐帧采样（真源 =
+`view/TerritoryCloud`）→ 再用 PIL 把**真美术帧**按姿态合成 → 删掉中间 JSON。
 
 合成的规则与运行时一一对应（`TerritoryCloudView.applyDissolve`，2026-11-30 第五轮）：
 
@@ -40,8 +40,8 @@ SAND = (201, 179, 143)
 
 
 def sample() -> dict:
-    """跑 TS 采样器（真源 = model/TerritoryCloud），返回 { total, frameCount, samples }。"""
-    subprocess.run([NPX, 'tsx', 'tools/preview_cloud_dissolve_curves.ts'], cwd=ROOT, check=True)
+    """跑 TS 采样器（真源 = view/TerritoryCloud），返回 { total, frameCount, samples }。"""
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_cloud_dissolve_curves.ts'], cwd=ROOT, check=True)
     with open(CURVES, encoding='utf-8') as fp:
         return json.load(fp)
 

@@ -5,7 +5,7 @@ import {
     TERRITORY_SILVER_CHEST_POP_PEAK,
     TERRITORY_SILVER_CHEST_POP_SECONDS,
     territorySilverChestIconPop,
-} from '../assets/script/app/territory/model/TerritorySilverChestOpen';
+} from '../assets/script/app/territory/view/TerritorySilverChestOpen';
 import { TERRITORY_SILVER_CHEST_REWARD_ID } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import {
     FakeColor,

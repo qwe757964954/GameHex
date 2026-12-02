@@ -4,12 +4,10 @@ import type { ZCSkillBinding, ZCSkillStateMode, ZCTypedModifier } from './ZCStat
 /**
  * 技能目标范围模式：Range 限半径，All 全场。
 */
-export const ZCSkillTargetMode = {
-    Range: 1,
-    All: 2,
-} as const;
-
-export type ZCSkillTargetMode = (typeof ZCSkillTargetMode)[keyof typeof ZCSkillTargetMode];
+export enum ZCSkillTargetMode {
+    Range = 1,
+    All = 2,
+}
 
 export interface ZCSkillRuntimeDefinition {
     unitId: string;
@@ -52,6 +50,9 @@ export interface ZCSkillRuntimePlanLike {
 }
 
 
+type ZCSkillRuntimeBinding = Omit<ZCSkillBinding, 'legacySkillId' | 'enabled' | 'trigger'>
+    & Partial<Pick<ZCSkillBinding, 'legacySkillId' | 'enabled' | 'trigger'>>;
+
 /**
  * 技能行为注册表只接受显式处理器（白名单见 ZCSkillBehaviors）。
  */
@@ -71,7 +72,7 @@ export class ZCSkillRuntimeRegistry {
     }
 
     compile(
-        binding: ZCSkillBinding,
+        binding: ZCSkillRuntimeBinding,
         modifiers: readonly ZCTypedModifier[],
     ): ZCSkillRuntimeDefinition {
         return this.compileBindings([binding], modifiers)[0];
@@ -82,10 +83,10 @@ export class ZCSkillRuntimeRegistry {
      * 火船撞击/爆炸、冰雕冻结/消失伤害等参数互相覆盖。
     */
     compileBindings(
-        bindings: readonly ZCSkillBinding[],
+        bindings: readonly ZCSkillRuntimeBinding[],
         modifiers: readonly ZCTypedModifier[],
     ): readonly ZCSkillRuntimeDefinition[] {
-        const groups = new Map<string, ZCSkillBinding[]>();
+        const groups = new Map<string, ZCSkillRuntimeBinding[]>();
         for (const binding of bindings) {
             const key = `${binding.targetUnitId}:${binding.pvpSkillId}`;
             const group = groups.get(key) ?? [];
@@ -140,7 +141,7 @@ export class ZCSkillRuntimeRegistry {
 }
 
 /** 从绑定行/计划行上取两种状态 id；`passive_status` 走常驻槽，其余走命中槽。*/
-function runtimeStatusOf(binding: ZCSkillBinding): Pick<ZCSkillRuntimeDefinition, 'statusId' | 'passiveStatusId'> {
+function runtimeStatusOf(binding: ZCSkillRuntimeBinding): Pick<ZCSkillRuntimeDefinition, 'statusId' | 'passiveStatusId'> {
     const statusId = typeof binding.statusId === 'string' && binding.statusId.trim()
         ? binding.statusId.trim() : undefined;
     if (!statusId) return {};

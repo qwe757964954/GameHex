@@ -85,6 +85,12 @@ test('玩家关卡弹窗：占领奖励是「公共 RewardItem」的 3 列网格
 
     const tf = (slots!._components ?? []).map(at).find((c) => c?.__type__ === 'cc.UITransform');
     assert.equal(tf!._anchorPoint.y, 1, '视窗锚点必须 (0.5, 1)');
+
+    // 虚拟列表只在 `start()` 里对缺 Mask 发一条告警（VScrollView.ts:897）：不挂也照样跑，
+    // 只是滚动内容画到框外、压住下面的按钮也照画。结构判据钉在这里，别只靠运行时 console。
+    const mask = compOf(slots, 'cc.Mask');
+    assert.ok(mask, 'RewardSlots 必须挂 cc.Mask —— 虚拟列表靠它裁剪滚动内容');
+    assert.equal(mask!._type, 0, '裁剪形状是矩形（RECT），跟视窗 UITransform 尺寸走');
     const content = childrenOf(slots).find((c) => c?._name === 'content');
     assert.equal(content!._lpos.y, 0, 'content.lpos.y 必须为 0');
 });

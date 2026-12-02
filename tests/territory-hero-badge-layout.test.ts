@@ -20,9 +20,9 @@ import {
     territoryHeroBadgeFrame,
     territoryHeroBadgeShineFrame,
     type ITerritoryHeroUpgradeState,
-} from '../assets/script/app/territory/model/TerritoryHeroReward';
+} from '../assets/script/app/territory/view/TerritoryHeroReward';
 
-const MODEL = 'assets/script/app/territory/model/TerritoryHeroReward.ts';
+const MODEL = 'assets/script/app/territory/view/TerritoryHeroReward.ts';
 const VIEW = 'assets/script/app/main/HeroFragmentBadge.ts';
 const SOURCE = 'assets/script/app/bootstrap/main/TerritoryHeroProgressSource.ts';
 const PREFAB = 'assets/resources/ui/main/HeroFragmentBadge.prefab';

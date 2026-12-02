@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sortLineupCards, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { deployableLineupCards, sortLineupCards, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
 import { cardArtConfig } from './helpers/card-art-config';
 import { ZCCardType, type ZCDeckCard, type ZCCardRarity, type ZCAttackTrait } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
@@ -12,6 +12,8 @@ test('阵容页排除所有金矿类型，保留其余卡且不改动原阵型',
     const cards = [card('archer'), { ...card('mine'), type: ZCCardType.Mine },
         { ...card('tower'), type: ZCCardType.Tower }, { ...card('another-mine'), type: ZCCardType.Mine }];
     assert.deepEqual(visibleLineupCards(cards).map(item => item.id), ['archer', 'tower']);
+    assert.deepEqual(deployableLineupCards(cards).map(item => item.id), ['archer', 'tower'],
+        '布阵卡池与阵容页站台共用「可上阵」口径');
     assert.equal(cards.length, 4);
 });
 

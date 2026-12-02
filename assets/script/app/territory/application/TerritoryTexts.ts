@@ -56,7 +56,7 @@ export const TERRITORY_TEXTS = {
      * 首次解锁关卡 ⇒ 自动进战斗时的提示条。
      *
      * 这条入口是**系统替玩家按下的开战**（他没看过关卡界面），所以要在推镜头的同一时刻
-     * 交代一句「进战斗的原因」。与 `model/TerritoryBattleApproach` 的过场时长配套：
+     * 交代一句「进战斗的原因」。与 `view/TerritoryBattleApproach` 的过场时长配套：
      * 页面在起播时弹它，1.2s 后跳战斗页。
      */
     battleApproach: COMMON_TEXTS.territoryBattleApproach,
@@ -230,7 +230,6 @@ export const TERRITORY_ASYNC_SCOUT_STAMINA = 10;
 
 /** 存档 storage key 前缀。 */
 export const TERRITORY_STORAGE_PREFIX = 'territory.chapter.v1.';
-export const TERRITORY_LAST_CHAPTER_KEY = 'territory.lastChapter.v1';
 /**
  * 「已通关的领地关卡」storage key（账号级，不带 chapterId）。
  *

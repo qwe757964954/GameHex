@@ -374,7 +374,6 @@ export interface FakeStoreOptions {
 
 export function createFakeStore(options: FakeStoreOptions = {}) {
     const calls = { saveProgress: 0, beginBattle: 0, settleIdle: 0, clearBattle: 0 };
-    let lastChapter = 1;
     let save: TerritoryChapterSave = {
         version: 1,
         progress: options.ownedCells ? { ownedCells: options.ownedCells } : {},
@@ -385,8 +384,6 @@ export function createFakeStore(options: FakeStoreOptions = {}) {
         ...(options.battle ? { battle: options.battle } : {}),
     };
     const store: ITerritoryChapterStore = {
-        loadLastChapter: () => lastChapter,
-        saveLastChapter: (id) => { lastChapter = id; },
         load: () => save,
         saveProgress: (_id, progress, source) => {
             calls.saveProgress++;
@@ -458,6 +455,8 @@ export function createOutputSpy() {
 
 export interface HarnessOptions {
     chapters?: readonly number[];
+    /** 服务端当前选择的章节（`ITerritoryModelPorts.selectedChapter`）。 */
+    selectedChapter?: number;
     loader?: ReturnType<typeof createFakeLoader>;
     gateway?: ReturnType<typeof createFakeGateway>;
     store?: ReturnType<typeof createFakeStore>;
@@ -482,6 +481,7 @@ export function createHarness(options: HarnessOptions = {}) {
         readServerWallet: () => (options.serverWallet ? options.serverWallet() : null),
         writeServerIdleTimeSeconds: options.writeServerIdleTimeSeconds,
         availableChapters: options.chapters ?? [1],
+        selectedChapter: options.selectedChapter,
     };
     const presenter = new TerritoryModel(ports);
     gateway.bind?.(presenter);

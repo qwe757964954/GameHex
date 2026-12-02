@@ -10,7 +10,7 @@ npm run config:export
 
 1. eSon 批量读取 `D:\City1001\doc\塔防数据配置`。
 2. 自动叠加 `outputs\skill_pipeline_20260926` 中的 J、K、PVP 三份闭环兼容表。
-3. 把 `pvpSkillPlan` 投影到 K 表导出的 `armySkillLevelUp.modfiy`。
+3. 生成宝石试点修改器，把 `pvpSkillPlan` 投影到 K 表导出的 `armySkillLevelUp.modfiy`。
 4. 在临时目录校验技能、状态、修改器、单位和服务端表；校验失败不会发布半套 JSON。
 5. 更新 `doc\塔防数据配置\json`、客户端压缩 JSON 和 TypeScript 类型。
 
@@ -37,7 +37,7 @@ npm run config:validate
 明确同步到本机已编译后端的配置目录：
 
 ```powershell
-npm run config:export -- --sync-server-run
+node tools/config/export_tafang.mjs --sync-server-run
 ```
 
 如果后端源码仓库存在，可另外提供其资源目录：
@@ -45,6 +45,12 @@ npm run config:export -- --sync-server-run
 ```powershell
 npm run config:export -- --server-source-dir "D:\server-source\src\main\resources\tafang"
 ```
+
+### 宝石攻击和生命试点
+
+`B-宝石.xlsx` 的「宝石属性」中，头盔攻击（`type=101`）和生命（`type=102`）七档只在 J 列「生效数值（攻击/生命）」录入各档数值。保留原词条 ID 和修改器引用。J 表「修改器」的原 ID 行保留作为导出记录，效果数据和文案从宝石表生成。
+
+这两组词条使用默认 eSon 命令导出。发布前校验客户端及服务端的宝石修改器引用，并核对试点数值和显示文案。验证源表可先运行 `node tools/config/export_tafang.mjs --no-publish`。
 
 旧 `TFDocGenerator.exe` 仍可手动选择，但它当前对 J 表会报告导出失败，不能作为默认流水线：
 

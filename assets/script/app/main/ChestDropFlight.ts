@@ -1,5 +1,6 @@
+import { easing } from 'cc';
 /**
- * 异步 PVP 战斗结束「掉落宝箱获得」动画的纯函数时间轴（零 `cc`，可单测）。
+ * 异步 PVP 战斗结束「掉落宝箱获得」动画的纯函数时间轴。
  *
  * 只有一枚宝箱（`TerritoryHeroReward` 那套是 8 枚错峰、语义不同），但贝塞尔公式与它同款：
  * `controlX = startX + dx * 0.3` / `controlY = startY + |dy| * arcRatio`，时间曲线用 smoothstep。
@@ -119,7 +120,7 @@ export function chestDropFlightFrame(
         || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return null;
 
     const k = clamp01Finite(elapsed / CHEST_DROP_FLIGHT_SECONDS);
-    const progress = k * k * (3 - 2 * k);
+    const progress = easing.smooth(k);
     const bezier = chestDropBezier(origin, target, progress);
     const inv = 1 - progress;
     // B'(k) = 2(1-k)(C-P0) + 2k(P1-C)

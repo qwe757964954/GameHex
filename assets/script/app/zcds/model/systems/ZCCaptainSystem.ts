@@ -1,6 +1,7 @@
 import { HEX_GRID_LOGICAL_COLUMN_STEP, HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex/HexGridLayout';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { ZCUnitBattleState } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchMap } from '../ZCMatchConfig';
@@ -27,6 +28,30 @@ export function isCaptainAnchor(hex: ZCHexState | undefined, owner: ZCOwner): bo
 
 function captainClockKey(hexId: number): string {
     return `captain:${hexId}`;
+}
+
+/**
+ * 复活进度 = 计数器 / 间隔（零 `cc` 的纯函数，用例直接断言边界）。
+ *
+ * 🔴 「键不存在」必须返回 null，不能当成 0 秒开算：开局那块主城从没产出过主角时
+ * `tick` 当拍就出兵，不存在「正在生产」的窗口。把它当 0 会让我方基地在开局第一帧
+ * 闪一下满格进度。
+ */
+export function captainRespawnOf(
+    hexId: number,
+    clock: number | undefined,
+    interval: number,
+): { readonly hexId: number; readonly progress: number; readonly secondsLeft: number } | null {
+    if (!(interval > 0)) return null;
+    if (clock === undefined) return null;
+    if (!Number.isFinite(clock) || clock < 0) return null;
+    if (clock >= interval) return null;
+    const progress = clock / interval;
+    return {
+        hexId,
+        progress: progress > 1 ? 1 : progress,
+        secondsLeft: interval - clock,
+    };
 }
 
 /** 主城产出的独立守卫，巡逻与复活共享同一个对局状态。*/
@@ -61,6 +86,27 @@ export class ZCCaptainSystem {
         if (hq) state.spawnClocks[captainClockKey(hq.id)] = 0;
     }
 
+    /**
+     * 这块主城正在「重新生产主角」吗（2026-12-02 第 81 批）？给表现层画复活进度用。
+     *
+     * 三个条件缺一不可：主城在且可运作（`hqOf`）、**场上没有活的主角**、计数器真在跑
+     * （键存在且 `0 ≤ clock < interval`）。
+     * · 主角在场时 `tick` 把键写成 `interval` ⇒ 不显示；
+     * · 键不存在 = 这块基地从没产出过主角（`tick` 会当拍直接出兵）⇒ 也不显示 ——
+     *   这是「开局第一次出兵」与「阵亡后复活」唯一的分界（`onDeath` 才把键写成 0）。
+     */
+    respawnOf(state: ZCSnapshot, owner: ZCOwner, interval: number): {
+        readonly hexId: number;
+        readonly progress: number;
+        readonly secondsLeft: number;
+    } | null {
+        if (!(interval > 0)) return null;
+        const hq = this.hqOf(owner);
+        if (!hq) return null;
+        if (this.captainOf(owner)) return null;
+        return captainRespawnOf(hq.id, state.spawnClocks[captainClockKey(hq.id)], interval);
+    }
+
     onBuildingDestroyed(state: ZCSnapshot, owner: ZCOwner, hexId: number): void {
         if (hexId === this.context.homeId(owner)) delete state.spawnClocks[captainClockKey(hexId)];
         const captain = this.captainOf(owner);
@@ -89,25 +135,25 @@ export class ZCCaptainSystem {
         delete unit.captainPatrolWaitUntil;
     }
 
-    patrol(unit: ZCUnitState, now: number, dt: number): 'move' | 'idle' {
+    patrol(unit: ZCUnitState, now: number, dt: number): ZCUnitBattleState {
         const { map, movement, rules } = this.context;
         const anchor = map.hexes[unit.captainAnchorHexId];
         if (anchor && hexGridDistance(anchor, map.hexes[unit.sourceHexId]) > rules.captainPatrolRadiusHex) {
             unit.captainPhase = 'return';
             movement.advanceTowardPoint(unit, anchor.x, anchor.y, dt);
-            return 'move';
+            return ZCUnitBattleState.Move;
         }
         unit.captainPhase = 'patrol';
-        if (now < (unit.captainPatrolWaitUntil ?? 0)) return 'idle';
+        if (now < (unit.captainPatrolWaitUntil ?? 0)) return ZCUnitBattleState.Idle;
         if (unit.captainPatrolX === undefined || unit.captainPatrolY === undefined) this.pickPatrolPoint(unit, anchor);
         const x = unit.captainPatrolX;
         const y = unit.captainPatrolY;
         if (x !== undefined && y !== undefined
-            && movement.advanceTowardPoint(unit, x, y, dt, rules.captainPatrolSpeedScale, this.blockedAt) === 'moving') return 'move';
+            && movement.advanceTowardPoint(unit, x, y, dt, rules.captainPatrolSpeedScale, this.blockedAt) === 'moving') return ZCUnitBattleState.Move;
         delete unit.captainPatrolX;
         delete unit.captainPatrolY;
         unit.captainPatrolWaitUntil = now + rules.captainPatrolIdleSeconds;
-        return 'idle';
+        return ZCUnitBattleState.Idle;
     }
 
     private hqOf(owner: ZCOwner): ZCHexState | null {

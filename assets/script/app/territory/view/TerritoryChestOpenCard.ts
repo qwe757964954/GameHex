@@ -9,12 +9,12 @@
  * 这两层只服务入场那 0.26 秒，留在 prefab 里反而会变成「静止态多了几个空节点」。
  */
 import { _decorator, CCFloat, Color, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
-import type { IChestOpenCardVisual } from '../model/TerritoryChestOpenLayout';
+import type { IChestOpenCardVisual } from './TerritoryChestOpenLayout';
 import {
     CHEST_OPEN_SPARK_COUNT,
     chestOpenIconFitOf,
     chestOpenSparkOf,
-} from '../model/TerritoryChestOpenLayout';
+} from './TerritoryChestOpenLayout';
 
 const { ccclass, property } = _decorator;
 

@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 import { ZC_RUNTIME_CONFIG } from '../../assets/script/app/zcds/model/ZCRuntimeConfigStore';
 import { zcMonsterPosition } from '../../assets/script/app/zcds/model/systems/ZCNeutralFeatureSystem';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { resolveZCSpawnRegionHints } from '../../assets/script/app/zcds/model/ZC
 import {
     neutralResourceItemOf,
     neutralResourceVisualOf,
+    ZCNeutralResourceType,
     ZCNeutralResourceVisual,
 } from '../../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import {
@@ -175,6 +177,7 @@ export function loadViews() {
         constructor(public x: number, public y: number, public z: number, public w: number) {}
     }
     const cc = {
+        easing,
         _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {}, disallowMultiple: (value: unknown) => value },
         Color, Component: class { node = new FakeNode(); }, Animation: class {}, sp: { Skeleton: class {}, SkeletonData: class {} }, Graphics, ProgressBar: class {},
         Sprite: class { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; static Type = { SLICED: 0, TILED: 1, FILLED: 2, SIMPLE: 3 }; },
@@ -253,7 +256,12 @@ export function loadViews() {
         //  并**另跑一份模块**，那份的 `catalog` 是空的 ⇒ 用例 `installZCNeutralTestCatalog()`
         //  装进本进程目录的资源项，视图查不到（表现是资源格子退化成地块图标 / 0.8 缩放）。
         //  与 `ZCMapConfig` 同款处理：挂同一个模块实例，读的就是同一份目录。
-        '../model/ZCNeutralResourceGroup': { neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceVisual },
+        '../model/ZCNeutralResourceGroup': {
+            neutralResourceItemOf,
+            neutralResourceVisualOf,
+            ZCNeutralResourceType,
+            ZCNeutralResourceVisual,
+        },
         //  视图会值导入 `ProcedureGame`（卡面图 / 建筑帧改由控制器按 id 现取，2026-10-16）—— 夹具给一个
         //  **可写的假控制器**：用例按需 `ProcedureGame.current = fakeController`，缺省 null（视图回退建筑图）。
         '../model/ZCCombatCatalog': {
@@ -278,16 +286,9 @@ export function loadViews() {
         // 没有目录信息的裸名字，本夹具的 `load()` 按名字查表 + 只认 `zcds/view|ui` 两个目录，
         // 会落到 `zcds/ui/EventBus.ts` 报「Missing view fixture module」并让整组用例一起红
         // （2026-10-16 事件中控落地时踩到）。显式映射一层，别让它去猜。
-        //  一组**同层 import** 的显式兜底：这些名字在 `zcds/view|ui` 目录下不存在，
-        //  而是别的层（model / framework）里的模块。坑在于 `load()` 只按名字查 `view|ui`，
-        //  于是**被 view 间接加载的 model 文件**（如 `ZCBattlePresentationQueue`）反手
-        //  `import './ZCNeutralBurst'` 时会去 `view/` 找一个不存在的文件 —— 症状是
-        //  「整组用例一起红 + 报 Missing view fixture module」，看起来像产品代码坏了。
-        //  （2026-10-26 金币喷发把 `ZCNeutralBurst` 引进时间轴模块后实测踩到。）
         const FRAMEWORK_FALLBACK: Record<string, string> = {
             './EventBus': 'assets/script/framework/event/EventBus.ts',
             './EventMgr': 'assets/script/framework/event/EventMgr.ts',
-            './ZCNeutralBurst': 'assets/script/app/zcds/model/ZCNeutralBurst.ts',
             // `ZCCombatEffectFlight` 在 model 内引用同层目录，夹具只按 view|ui 查 `./X`。
             './ZCEffectCatalog': 'assets/script/app/zcds/model/ZCEffectCatalog.ts',
             './ZCEffectTuning': 'assets/script/app/zcds/model/ZCEffectTuning.ts',

@@ -5,8 +5,8 @@
 
     C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe tools/preview_battle_intro.py
 
-流程：先 `npx tsx tools/preview_battle_intro_curves.ts` 按模型逐帧采样（真源 =
-`model/TerritoryBattleIntro`）→ 再用 PIL 把**当帧的六个数**画成屏幕示意 → 删掉中间 JSON。
+流程：先 `npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_battle_intro_curves.ts` 按模型逐帧采样（真源 =
+`view/TerritoryBattleIntro`）→ 再用 PIL 把**当帧的六个数**画成屏幕示意 → 删掉中间 JSON。
 
 合成的规则与运行时一一对应（`TerritoryMapView.applyBattleIntro` /
 `TerritoryBattleIntroHud.applyIntroHud` / `TerritoryBattleCover.apply`）：
@@ -71,7 +71,7 @@ DIRS = {'left': (-1, 0), 'right': (1, 0), 'up': (0, 1), 'down': (0, -1)}
 
 def sample() -> dict:
     with open(CURVES, 'w', encoding='utf-8') as fp:
-        subprocess.run([NPX, 'tsx', 'tools/preview_battle_intro_curves.ts'], cwd=ROOT, check=True,
+        subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_battle_intro_curves.ts'], cwd=ROOT, check=True,
                        stdout=fp)
     with open(CURVES, encoding='utf-8') as fp:
         return json.load(fp)

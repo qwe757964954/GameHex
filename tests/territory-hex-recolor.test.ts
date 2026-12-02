@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import * as model from '../assets/script/app/territory/model/TerritoryHexRecolor';
+import * as model from '../assets/script/app/territory/view/TerritoryHexRecolorCurve';
 import {
     TERRITORY_HEX_RECOLOR_IN_FROM_SCALE,
     TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION,
@@ -16,7 +16,7 @@ import {
     territoryHexRecolorBatchSeconds,
     territoryHexRecolorDelays,
     territoryHexRecolorFrame,
-} from '../assets/script/app/territory/model/TerritoryHexRecolor';
+} from '../assets/script/app/territory/view/TerritoryHexRecolorCurve';
 
 /**
  * 「关卡通过后地皮换色」判据（2026-10-23 需求，四句话）：
@@ -39,7 +39,7 @@ function viewClass(): any {
         console,
         require: (name: string) => {
             if (name === 'cc') return ccStub;
-            if (name === '../model/TerritoryHexRecolor') return model;
+            if (name === '../view/TerritoryHexRecolorCurve' || name === './TerritoryHexRecolorCurve') return model;
             throw new Error(`未预期依赖 ${name}`);
         },
     });

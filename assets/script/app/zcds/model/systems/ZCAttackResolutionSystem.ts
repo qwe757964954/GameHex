@@ -6,10 +6,8 @@ import { ZC_COMBAT_DEFAULTS, zcSkillSuppressesBulletSplit } from '../ZCCombatDef
 import { zcCombatEffectTravelSeconds } from '../ZCCombatEffectFlight';
 import { ZC_EFFECT_PATHS, zcEffectDurationOf, zcRangeRingEnabledForUnit } from '../ZCEffectCatalog';
 import { ZC_EFFECT_TUNING } from '../ZCEffectTuning';
-import type {
-    ZCCombatEvent, ZCCombatFloatTextKind, ZCCombatTarget, ZCFloatText,
-    ZCHexState, ZCProjectileState, ZCSnapshot, ZCUnitState
-} from '../ZCGameTypes';
+import type { ZCCombatEvent, ZCCombatTarget, ZCFloatText, ZCHexState, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { ZCCombatFloatTextKind, ZCCombatTargetKind, ZCDamageSourceKind } from '../ZCGameTypes';
 import { zcImpactEffectAnchor } from '../ZCImpactEffectFx';
 import { zcLanceEffectPrefabPath } from '../ZCLanceFx';
 import type { ZCLegacyBuffApplication, ZCLegacySkillEvaluation } from '../ZCLegacySkillEffect';
@@ -93,6 +91,8 @@ export interface IZCAttackResolutionContext extends Pick<IZCModelServices, 'rule
  * 位置参数在调用点读不出哪一个是半径、哪一个是倍率。
 */
 export interface IZCStrikeOptions {
+    readonly targetUnit?: ZCUnitState;
+    readonly attackableTargetsOnly?: boolean;
     /** 这一次最多打几个目标。*/
     readonly count: number;
     /** 挑选半径（世界坐标）。*/
@@ -218,10 +218,10 @@ interface IZCPreparedAttack {
 }
 
 export function damageFloatTextKind(critical: boolean, counterMultiplier = 1): ZCCombatFloatTextKind {
-    if (critical) return 'critical';
-    if (counterMultiplier > 1) return 'restraint';
-    if (counterMultiplier < 1) return 'resisted';
-    return 'damage';
+    if (critical) return ZCCombatFloatTextKind.Critical;
+    if (counterMultiplier > 1) return ZCCombatFloatTextKind.Restraint;
+    if (counterMultiplier < 1) return ZCCombatFloatTextKind.Resisted;
+    return ZCCombatFloatTextKind.Damage;
 }
 
 /** 读一个 `counter*Pct` / `countered*Pct` 字段；负值按 0（减伤写成负数没有语义）。 */
@@ -711,7 +711,7 @@ export class ZCAttackResolutionSystem {
             if (!hit) continue;
             //  扇形方向技按「远程」结算（藤盾这类只减远程的护体要能吃到）。
             context.damageUnit(target, damage, {
-                owner: source.owner, kind: 'unit', unitId: source.id, floatTextKind, ranged: true,
+                owner: source.owner, kind: ZCDamageSourceKind.Unit, unitId: source.id, floatTextKind, ranged: true,
             });
             context.applyHitStatus(target, onHitStatusId, source.id);
             context.applyLegacyBuffs(target, legacyBuffs, source.id);
@@ -1477,7 +1477,7 @@ export class ZCAttackResolutionSystem {
             const targetUnit = context.unitById.get(target.id) ?? null;
             if (targetUnit) {
                 const hitText = context.damageUnit(targetUnit, damage, {
-                    owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                    owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
                 });
                 this.applyLifesteal(unit, hitText, context);
                 context.tryExecuteUnit(targetUnit,
@@ -1496,8 +1496,8 @@ export class ZCAttackResolutionSystem {
                         unit, event.skillId, comboHits, context));
                     if (comboDamage > 0) {
                         context.damageUnit(targetUnit, comboDamage, {
-                            owner: unit.owner, kind: 'unit', unitId: unit.id,
-                            floatTextKind: 'damage', ranged: activeProfile.mode === 'area',
+                            owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id,
+                            floatTextKind: ZCCombatFloatTextKind.Damage, ranged: activeProfile.mode === 'area',
                         });
                     }
                 }
@@ -1521,7 +1521,7 @@ export class ZCAttackResolutionSystem {
                     const splashDamage = Math.round(this.unitDamage(context, unit, splash.owner, splash.cardId, skillDamageRate, splash.id) * criticalMultiplier);
                     const splashFloatKind = damageFloatTextKind(criticalMultiplier > 1, splashCounterMultiplier);
                     const hitText = context.damageUnit(splash, splashDamage, {
-                        owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind: splashFloatKind, ranged: true,
+                        owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind: splashFloatKind, ranged: true,
                     });
                     this.applyLifesteal(unit, hitText, context, this.lifestealSpreadRateOf(unit, context));
                     context.tryExecuteUnit(splash, empowered && skillParams ? skillParams.executeChance : undefined,
@@ -1588,7 +1588,7 @@ export class ZCAttackResolutionSystem {
             durationSeconds: ZCCombatSystem.attackTravelSeconds(
                 ZCCombatEventType.Projectile, distance(from.x, from.y, target.x, target.y), speed,
                 ZC_PROJECTILE_MISS_DISTANCE),
-            targetKind: 'unit',
+            targetKind: ZCCombatTargetKind.Unit,
             targetId: target.id,
             sourceCardId: unit.cardId,
             baseDamage,
@@ -1650,7 +1650,8 @@ export class ZCAttackResolutionSystem {
             const unit = context.unitById.get(target.id);
             if (unit) {
                 const hitText = context.damageUnit(unit, damage, {
-                    owner: projectile.owner, kind: 'unit', unitId: projectile.sourceUnitId,
+                    owner: projectile.owner, kind: projectile.sourceUnitId === 0 ? ZCDamageSourceKind.Building : ZCDamageSourceKind.Unit,
+                    unitId: projectile.sourceUnitId,
                     projectileId: projectile.id, floatTextKind, ranged: true,
                 });
                 if (shooter) this.applyLifesteal(shooter, hitText, context);
@@ -1662,8 +1663,8 @@ export class ZCAttackResolutionSystem {
                     const comboDamage = Math.round(damage * comboTotal);
                     if (comboDamage > 0) {
                         context.damageUnit(unit, comboDamage, {
-                            owner: projectile.owner, kind: 'unit', unitId: projectile.sourceUnitId,
-                            floatTextKind: 'damage', ranged: true,
+                            owner: projectile.owner, kind: ZCDamageSourceKind.Unit, unitId: projectile.sourceUnitId,
+                            floatTextKind: ZCCombatFloatTextKind.Damage, ranged: true,
                         });
                     }
                 }
@@ -1712,7 +1713,7 @@ export class ZCAttackResolutionSystem {
                     }
                     const quakeText = context.damageUnit(victim, quakeDamage, {
                         owner: projectile.owner,
-                        kind: 'unit',
+                        kind: ZCDamageSourceKind.Unit,
                         unitId: projectile.sourceUnitId,
                         projectileId: projectile.id,
                         floatTextKind: damageFloatTextKind(projectile.criticalHit === true, quakeMultiplier),
@@ -1768,7 +1769,7 @@ export class ZCAttackResolutionSystem {
                 }
                 const splashText = context.damageUnit(splash, splashDamage, {
                     owner: projectile.owner,
-                    kind: 'unit',
+                    kind: ZCDamageSourceKind.Unit,
                     unitId: projectile.sourceUnitId,
                     projectileId: projectile.id,
                     floatTextKind: damageFloatTextKind(projectile.criticalHit === true, splashMultiplier),
@@ -1845,7 +1846,7 @@ export class ZCAttackResolutionSystem {
                 const burstText = context.damageUnit(victim,
                     burstDamage, {
                         owner: projectile.owner,
-                        kind: 'unit',
+                        kind: ZCDamageSourceKind.Unit,
                         unitId: projectile.sourceUnitId,
                         projectileId: projectile.id,
                         floatTextKind: damageFloatTextKind(projectile.criticalHit === true, burstMultiplier),

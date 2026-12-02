@@ -1,5 +1,6 @@
+import { hexGridDistance } from '../../../core/hex/HexGridLayout';
 import type { ZCMatchConfig, ZCMatchMap } from './ZCMatchConfig';
-import { drawZCNeutralResourceItem, previewZCNeutralResourceItem, ZCNeutralResourceType } from './ZCNeutralResourceGroup';
+import { drawZCNeutralResourceItem, isZCTowerResourceGroup, previewZCNeutralResourceItem, ZCNeutralResourceType } from './ZCNeutralResourceGroup';
 import {
     defaultZCSectionAt,
     ownersForPlayerCount,
@@ -69,6 +70,7 @@ export class ZCSpawnSelection {
     constructor(
         readonly map: ZCMatchMap,
         private readonly random: () => number = Math.random,
+        private readonly ownerDefenceTowers?: ZCMatchConfig['ownerDefenceTowers'],
     ) {
         if ((map.cityMode ?? 'fixed') !== 'select') throw new Error('只有自选主城地图才能进入选点阶段');
         this.owners = ownersForPlayerCount(map.playerCount ?? 2);
@@ -357,14 +359,11 @@ export class ZCSpawnSelection {
     private finishIfReady(): void {
         if (this.completed || this.owners.some((owner) => this.states[owner].confirmedHexId === null)) return;
         const homes = Object.fromEntries(this.owners.map((owner) => [owner, this.states[owner].confirmedHexId])) as Record<ZCOwner, number>;
-        this.finalResult = { homes, resolvedResources: this.drawResources() };
+        const map = { ...this.map, homes: this.owners.map(owner => homes[owner]) };
+        this.finalResult = { homes, resolvedResources: resolveZCMapResources(map, this.random, this.ownerDefenceTowers) };
         this.completed = true;
         // 阶段结束后 `isPlacing` 变 false ⇒ 高亮与确认按钮要收掉，地图表现也得重算一次。
         this.revisionValue += 1;
-    }
-
-    private drawResources(): ZCMapResolvedResource[] {
-        return resolveZCMapResources(this.map, this.random);
     }
 
     /** 按地图邻接关系做 BFS；虚空造成的绕路也会被正确计入。*/
@@ -396,16 +395,24 @@ export class ZCSpawnSelection {
 /**
  * 在对局开始时冻结地图资源点的抽取结果。固定主城和自选主城共用，避免资源点只在选点流程中生效。
 */
-export function resolveZCMapResources(map: ZCMatchMap, random: () => number): ZCMapResolvedResource[] {
-    if (map.resolvedResources !== undefined) return map.resolvedResources.map(point => ({ ...point }));
-    const resolved: ZCMapResolvedResource[] = [];
+export function resolveZCMapResources(
+    map: ZCMatchMap, random: () => number, ownerDefenceTowers?: ZCMatchConfig['ownerDefenceTowers'],
+): ZCMapResolvedResource[] {
+    const resolved = (map.resolvedResources ?? []).map(point => ({ ...point }));
+    if (map.resolvedResources !== undefined && !map.clientTowerPointsPending) return resolved;
+    const occupied = new Set(resolved.map(point => point.hexId));
     const monsters = new Map<number, number>();
     for (const point of map.resourcePoints ?? []) {
+        const hexId = point.row * map.columns + point.column;
+        const towerGroup = isZCTowerResourceGroup(point.groupId);
+        if (occupied.has(hexId) || map.resolvedResources !== undefined && !towerGroup) continue;
         // 投签 = 组内按 `weight` 抽一个资源项（权重全 0 的草稿组合抽不到东西 ⇒ 该点位本局无资源，
         // 不写进快照，格子上也就没有图标 —— 这不是错误，是配置里的「占位不投放」）。
-        const item = drawZCNeutralResourceItem(point.groupId, random);
+        const towerIds = towerGroup && ownerDefenceTowers
+            ? towerIdsAt(map, point, ownerDefenceTowers) : undefined;
+        const item = drawZCNeutralResourceItem(point.groupId, random, towerIds);
         if (!item || item.resourceType === ZCNeutralResourceType.Portal && (map.playerCount ?? 2) !== 2) continue;
-        const hexId = point.row * map.columns + point.column;
+        if (item.resourceType === ZCNeutralResourceType.Tower && item.towerId === undefined) continue;
         const depth = point.depth ?? depthForZCResource(map, hexId);
         resolved.push({
             hexId,
@@ -416,6 +423,27 @@ export function resolveZCMapResources(map: ZCMatchMap, random: () => number): ZC
         if (item.resourceType === ZCNeutralResourceType.Monster && !monsters.has(point.groupId)) monsters.set(point.groupId, item.id);
     }
     return resolved;
+}
+
+function towerIdsAt(
+    map: ZCMatchMap, point: ZCMapResourcePoint, rosters: NonNullable<ZCMatchConfig['ownerDefenceTowers']>,
+): ReadonlySet<number> {
+    const homes = map.homes?.length ? map.homes : [map.playerHomeId, map.enemyHomeId];
+    const owners = ownersForPlayerCount(map.playerCount ?? 2);
+    let nearestHome = Number.POSITIVE_INFINITY;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    let owner: ZCOwner | undefined;
+    for (const [index, homeId] of homes.entries()) {
+        const home = map.hexes[homeId];
+        if (!home) continue;
+        const distance = hexGridDistance(point, home);
+        // 等距时按物理格 ID 决胜，避免联机的本方视角重排改变最终归属。
+        if (distance > nearestDistance || distance === nearestDistance && homeId >= nearestHome) continue;
+        nearestHome = homeId;
+        nearestDistance = distance;
+        owner = owners[index];
+    }
+    return new Set((owner === undefined ? [] : rosters[owner] ?? []).map(tower => tower.towerId));
 }
 
 function sectionForZCResource(map: ZCMatchMap, hexId: number): number {
@@ -448,6 +476,7 @@ export function resolveZCSpawnMatchConfig(
         playerHomeId: homes[0],
         enemyHomeId: homes[1],
         resolvedResources: result.resolvedResources,
+        clientTowerPointsPending: undefined,
     };
     return { ...source, map };
 }

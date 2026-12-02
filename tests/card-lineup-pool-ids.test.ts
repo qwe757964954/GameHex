@@ -102,6 +102,18 @@ test('图鉴口径不受影响：全表可浏览（含未拥有的卡）', async
     assert.equal(ids.length, tableCount, '图鉴应包含表里每一张非主城的启用卡');
 });
 
+test('金矿（2001）即使出现在后端英雄列表里也不进布阵卡池，图鉴仍保留', async () => {
+    const { module, warnings } = loadDecksModule();
+    const cards = await module.loadPvpHeroCards([{ heroId: 2001 }, { heroId: 68028 }]);
+
+    assert.deepEqual(Array.from(cards, (card) => card.id), ['68028'],
+        '金矿是编队外自动入场的系统卡，不占 8 个上阵位');
+    assert.equal(warnings.length, 0, '金矿是表里有、但不可上阵的卡，不该被当成「表里没有」告警');
+
+    const catalog = await module.loadPvpCatalogCards();
+    assert.ok(catalog.some((card) => card.id === '2001'), '卡库（图鉴）要保留金矿，升级入口还在');
+});
+
 /**
  * 现场症状：「某张卡的站台空着 / 阵容少一格」，看起来像这张卡丢了。
  *

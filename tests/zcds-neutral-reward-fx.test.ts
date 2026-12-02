@@ -19,7 +19,7 @@ import {
     zcNeutralBurstLabelFrame,
     zcNeutralBurstLaunch,
     zcNeutralBurstParticle,
-} from '../assets/script/app/zcds/model/ZCNeutralBurst';
+} from '../assets/script/app/zcds/view/ZCNeutralBurst';
 import { installZCNeutralTestCatalog, ZC_TEST_ITEM } from './helpers/zcds-neutral-catalog';
 
 installZCNeutralTestCatalog();
@@ -197,7 +197,7 @@ test('神器曲线：单飞 + 落地小幅放大淡出', () => {
 // ============================================================
 // 三、备用「格心喷发」曲线自检（2026-11-04 起产品代码不接线）
 //
-// `model/ZCNeutralBurst` 保留备用但视图已改回飞行；这里只验曲线本身没被改坏，
+// `ZCNeutralBurst` 保留备用但视图已改回飞行；这里只验曲线本身没被改坏，
 // **不要**据此把 HUD 落点又删掉 —— 那正是「金币没动画」的事故现场。
 // ============================================================
 

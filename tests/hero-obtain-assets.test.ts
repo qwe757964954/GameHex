@@ -209,3 +209,14 @@ test('E2. 切图 uuid 与 prefab 引用一致（meta 是真源）', () => {
         assert.ok(sprites.length >= 1, `prefab 没有引用 ${entry.file}`);
     }
 });
+
+test('C3. 进度填充：跟行的透明度、按目标比例增长（不自己淡第二次、不写死终态）', () => {
+    const src = readFileSync(`${ROOT}/${PAGE_SCRIPT}`, 'utf8');
+    // 填充与进度行同一个不透明度：否则增长的前半段是在 0%→80% 的淡化里发生的
+    assert.match(src, /this\.barFillOpacity\.opacity = Math\.round\(255 \* bar\.bgAlpha\)/);
+    assert.equal(/this\.barFillOpacity\.opacity = Math\.round\(255 \* bar\.countAlpha\)/.test(src), false,
+        '填充不该再用自己的 0.2s 淡入，会把增长吃掉');
+    // 填充 = 时间轴进度 × 目标比例（既不是 1 也不是恒等于目标值）
+    assert.match(src, /const ratio = this\._progress \? heroObtainFillRatioOf\(this\._progress\.current, this\._progress\.max\) : 0;/);
+    assert.match(src, /this\.barFillSprite\.fillRange = bar\.fillRange \* ratio;/);
+});

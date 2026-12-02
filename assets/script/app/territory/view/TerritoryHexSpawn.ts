@@ -3,7 +3,7 @@ import {
     TERRITORY_HEX_SPAWN_TIMING,
     territoryHexSpawnFrame,
     type ITerritoryHexSpawnTiming,
-} from '../model/TerritoryHexSpawn';
+} from './TerritoryHexSpawnCurve';
 
 /** 一格正在播的生成动画。`elapsed` 从**负的延迟**起算，跨过 0 才开始长。 */
 interface ITerritoryHexSpawnActive {

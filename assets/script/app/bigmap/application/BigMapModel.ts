@@ -105,7 +105,7 @@ export interface IBigMapModelDeps {
     readonly config: IBigMapConfig;
     readonly storage: IBigMapStorage;
     readonly saveKey: string;
-    /** 冒险已通关章节数（`TerritorySaveStoreAdapter.loadLastChapter` 的口径）。 */
+    /** 冒险已通关章节数（`ChapterInfo.chapters` 的最大章）。 */
     readonly adventureChapter: () => number;
     /**
      *背包快照（道具 id → 数量）。由入口注入，不在这里 import `ItemBag` ——

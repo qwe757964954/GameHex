@@ -8,7 +8,7 @@
 时间太长了」。把「最后一枚奖励落袋 → 宝箱开始消失」这一段画成横条，红色斜纹有多长一眼可见，
 比文字里写"空转 0.83s"有效得多。
 
-流程：`npx tsx tools/preview_chest_timeline_curves.ts` 从 model 取数（含改前的对照值）
+流程：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_timeline_curves.ts` 从 model 取数（含改前的对照值）
       → 这里只负责画，不重算任何时序公式。
 产物：docs/章节地图宝箱时间轴-改前改后.png
 """
@@ -69,7 +69,7 @@ HEADER_H = AXIS_Y + 34
 
 
 def sample():
-    subprocess.run([NPX, 'tsx', 'tools/preview_chest_timeline_curves.ts'],
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_chest_timeline_curves.ts'],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     with open(CURVES, encoding='utf-8') as handle:
         return json.load(handle)
@@ -224,7 +224,7 @@ def main():
     notes = [
         '注：末枚落袋时刻（1.78 / 1.90 / 2.67s）两版完全相同 —— 削掉的只是奖励落袋之后的空转，奖励飞行的节奏一点没动。',
         '因此强档 3.23s 低于参考视频的 3.5s 下限，属有意偏离：那 0.5s 本身就是静置。要找回旧节奏只调 settleSeconds 一个数。',
-        '重新生成：npx tsx tools/preview_chest_timeline_curves.ts && python tools/preview_chest_timeline.py（只出图，不动游戏代码）',
+        '重新生成：npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_timeline_curves.ts && python tools/preview_chest_timeline.py（只出图，不动游戏代码）',
     ]
     note_y = y + 10
     for note in notes:

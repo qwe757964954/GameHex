@@ -47,7 +47,7 @@ F_TINY = font(13)
 
 
 def sample() -> dict:
-    subprocess.run([NPX, 'tsx', 'tools/preview_cloud_tile_gap.ts', 'docs/.tmp-cloud-mask.json'],
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_cloud_tile_gap.ts', 'docs/.tmp-cloud-mask.json'],
                    cwd=ROOT, check=True)
     with open(DATA_JSON, encoding='utf-8') as handle:
         return json.load(handle)

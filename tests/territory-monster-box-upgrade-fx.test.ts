@@ -18,7 +18,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { TERRITORY_MONSTER_BOX_FX } from '../assets/script/app/territory/model/TerritoryMonsterBoxFx';
+import { TERRITORY_MONSTER_BOX_FX } from '../assets/script/app/territory/view/TerritoryMonsterBoxFx';
 
 const PREFAB_PATH = 'assets/resources/ui/territory/TerritoryMonsterBoxUpgradeFx.prefab';
 const SKEL_META_PATH = 'assets/resources/skel/UI升级升星升阶特效字/shengduan.skel.meta';

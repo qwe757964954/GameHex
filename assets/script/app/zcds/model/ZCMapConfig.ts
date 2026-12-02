@@ -1,6 +1,7 @@
 /** 地图 JSON 校验、分区 / 镜像配对与六边形棋盘构建；不依赖对局规则。*/
 import { hexGridLogicalPoint } from '../../../core/hex/HexGridLayout';
 import type { ZCMatchMap } from './ZCMatchConfig';
+import { isZCTowerResourceGroup } from './ZCNeutralResourceGroup';
 
 export const ZC_OWNER_ORDER = ['player', 'enemy', 'enemy2', 'enemy3'] as const;
 export type ZCOwner = typeof ZC_OWNER_ORDER[number];
@@ -753,14 +754,18 @@ export function parseZCMap(layout: ZCMapLayout): ZCMatchMap {
             if (seen.size !== cells.size) throw new Error('野怪巡逻范围必须连通');
             point.patrolCells = Array.from(cells).sort((a, b) => a - b);
         }
+        const towerFlags = resourcePoints.map(point => isZCTowerResourceGroup(point.groupId));
         for (let i = 0; i < resourcePoints.length; i += 1) {
             for (let j = i + 1; j < resourcePoints.length; j += 1) {
                 const from = resourcePoints[i].row * columns + resourcePoints[i].column;
                 const to = resourcePoints[j].row * columns + resourcePoints[j].column;
                 const distance = hexDistance(from, to);
                 if (distance < 0) throw new Error('资源点位之间必须可达');
-                if (distance < resourceMinDistance) {
-                    throw new Error(`资源点位间距必须不小于 ${resourceMinDistance} 格`);
+                // 塔位是"可选建造点"，彼此可以相邻；与普通资源之间仍守最小间距。
+                if (!(towerFlags[i] && towerFlags[j]) && distance < resourceMinDistance) {
+                    throw new Error(towerFlags[i] || towerFlags[j]
+                        ? `资源点与防御塔位之间间距必须不小于 ${resourceMinDistance} 格`
+                        : `资源点位间距必须不小于 ${resourceMinDistance} 格`);
                 }
             }
         }

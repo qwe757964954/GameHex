@@ -31,11 +31,19 @@
 
     源             → 云体                    / 影子
     cloud_idle_0   → cloud_body_0           / cloud_shadow_0
+    cloud_idle_1   → cloud_body_1           / cloud_shadow_1
+    cloud_idle_2   → cloud_body_2           / cloud_shadow_2
+    cloud_idle_3   → cloud_body_3           / cloud_shadow_3
+    cloud_idle_4   → cloud_body_4           / cloud_shadow_4
     cloud_dissolve_0 → cloud_dissolve_body_0 / cloud_dissolve_shadow_0
     cloud_dissolve_1 → cloud_dissolve_body_1 / cloud_dissolve_shadow_1
 
-⚠️ 只拆**运行时真的会用到**的 3 张（待机静态图只取 `idle_0`）。想把待机飘动动画放回来，
-   把 `cloud_idle_1..4` 加进下面的 `FRAMES` 再跑一次即可。
+`cloud_idle_1..4` 是**压住已解锁地块时换的「让位」变体**（各缺一侧，见 docs §93）。
+它们的影子与 `cloud_shadow_0` **不一样**（差 1597~4001 像素 —— 美术把影子跟着云体一起切了）
+⇒ 不能共用影子，必须逐张拆出来。
+
+⚠️ 重跑是**幂等**的：已存在的 `.meta` 沿用原 uuid（只刷新显示名），否则重新生成的 uuid
+会把运行时按名取帧以外的引用（prefab / 场景）打断。
 """
 
 import json
@@ -53,6 +61,10 @@ TEMPLATE_NAME = 'cloud_idle_0'
 # 源图 → (云体名, 影子名)
 FRAMES = (
     ('cloud_idle_0', 'cloud_body_0', 'cloud_shadow_0'),
+    ('cloud_idle_1', 'cloud_body_1', 'cloud_shadow_1'),
+    ('cloud_idle_2', 'cloud_body_2', 'cloud_shadow_2'),
+    ('cloud_idle_3', 'cloud_body_3', 'cloud_shadow_3'),
+    ('cloud_idle_4', 'cloud_body_4', 'cloud_shadow_4'),
     ('cloud_dissolve_0', 'cloud_dissolve_body_0', 'cloud_dissolve_shadow_0'),
     ('cloud_dissolve_1', 'cloud_dissolve_body_1', 'cloud_dissolve_shadow_1'),
 )
@@ -92,7 +104,12 @@ def write_meta(path, name):
 
     文本替换而不是"读 json 再改字段"：`redirect` / `imageUuidOrDatabaseUri` / `atlasUuid`
     这些字段里嵌着 uuid 字符串，逐个挑容易漏一个 —— 漏了就是"图导入成功但 spriteFrame 指向别人"。
+
+    **已存在的 `.meta` 一律不动**：Cocos 打开工程时会重排 meta 的字段顺序 / 补默认值，
+    脚本再写一遍就是 6 个文件的纯格式改动（白动 SVN），而 uuid 与导入设置本来就没变。
     """
+    if os.path.exists(path):
+        return
     with open(META_TEMPLATE, encoding='utf-8') as handle:
         text = handle.read()
     old_uuid = json.loads(text)['uuid']

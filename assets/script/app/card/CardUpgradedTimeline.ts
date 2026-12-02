@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 /**
  * CardUpgradedTimeline — 升级成功弹窗的表现时序（纯函数，零引擎依赖）
  * ------------------------------------------------------------------
@@ -453,16 +454,12 @@ export function clamp01(value: number): number {
 }
 
 export function outCubic(p: number): number {
-    const q = 1 - clamp01(p);
-    return 1 - q * q * q;
+    return easing.cubicOut(clamp01(p));
 }
 
 /** 带过冲的收尾（终点 1，途中会冲过 1 再回来）。 */
 export function outBack(p: number): number {
-    const c1 = 1.70158;
-    const c3 = c1 + 1;
-    const q = clamp01(p) - 1;
-    return 1 + c3 * q * q * q + c1 * q * q;
+    return easing.backOut(clamp01(p));
 }
 
 /** 时间轴上的数保留到毫秒，避免 0.30000000000000004 这种值进断言。 */

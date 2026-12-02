@@ -9,10 +9,10 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
-import * as territoryPreviewCinemaModule from '../assets/script/app/territory/model/TerritoryPreviewCinema';
+import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 import * as territoryCostShortfallModule from '../assets/script/app/territory/model/TerritoryCostShortfall';
-import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryBattleApproachModule from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryChestBubbleModule from '../assets/script/app/territory/model/TerritoryChestBubble';
 // 巡逻宝箱 4 档模型图（2026-11-20）：纯常量 + 纯函数，给**真模块**（抄一份路径拼法会两边各改一半）。
 import * as territoryMonsterBoxSpecModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
@@ -326,9 +326,9 @@ test('territory art loads the existing silver icon for random conditions', async
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
             // 「预告首领关」过场的时间轴（2026-11-09）：给**真模块**（纯函数、零 cc）。
             // 退化成空实现会让「什么时候推镜 / 什么时候放开压住格」的断言无从断言。
-            if (id === '../model/TerritoryPreviewCinema') return territoryPreviewCinemaModule;
+            if (id === '../view/TerritoryPreviewCinema' || id === './TerritoryPreviewCinema') return territoryPreviewCinemaModule;
             // 战斗过场曲线（2026-11-02）：纯函数、与本文件判据无关 ⇒ 给真模块，别抄一份常量。
-            if (id === '../model/TerritoryBattleApproach') return territoryBattleApproachModule;
+            if (id === '../view/TerritoryBattleApproach' || id === './TerritoryBattleApproach') return territoryBattleApproachModule;
             // 2026-11-02 整页过场：地图视图新增的云盖层依赖。这组用例不演过场 ⇒ 给个空壳，
             // 千万别写 `throw` 兜底就完事（新增 import 必须同步补桩，见 `Unexpected dependency`）。
             if (id === './TerritoryBattleCover') {

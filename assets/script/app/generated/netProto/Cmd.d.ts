@@ -5750,6 +5750,16 @@
         modifyList?: (Long[]|null);
         wallLevel?: (number|null);
         skinId?: (number|null);
+        towerInfos?: (CmdDefenceTowerInfo[]|null);
+    }
+
+    
+
+    declare class CmdDefenceTowerInfo {
+        tId: number;
+        hp: number;
+        attack: number;
+        unitSkillIds?: (number[]|null);
     }
 
     
@@ -5878,6 +5888,7 @@
     declare class ChapterInfo {
         idleTime: number;
         chapters?: (number[]|null);
+        selectChapter: number;
     }
 
     
@@ -7679,6 +7690,7 @@ declare type MessageProtoName =
 | "CmdPvpGradeRewardRspMsg"
 | "CmdBattleUnitShowInfo"
 | "CmdBattleUnitInfo"
+| "CmdDefenceTowerInfo"
 | "CmdStartBattleInfo"
 | "CmdPveBattleResultInfo"
 | "CmdChapterBattleResultInfo"

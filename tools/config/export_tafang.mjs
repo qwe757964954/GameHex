@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { printValidationResult, validateSkillPipeline } from './validate_skill_pipeline.mjs';
 import { projectSkillPlan } from './project_skill_plan.mjs';
+import { projectGemModifiers } from './gem_modifier_config.mjs';
 import { readUnusedClientTables, removeUnusedClientTables } from './client_table_exclusions.mjs';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -177,6 +178,11 @@ function generateClientRef(jsonClientDirectory) {
             cwd: refDirectory, env, label: script,
         });
     }
+    const configEnumScript = resolve(repositoryRoot, 'tools', 'config', 'gen_config_enums.mjs');
+    console.log('[客户端生成] gen_config_enums.mjs');
+    runCommand('node', [configEnumScript, `--tables=${jsonClientDirectory}`], {
+        cwd: repositoryRoot, env, label: 'gen_config_enums.mjs',
+    });
     runCommand(python, [resolve(repositoryRoot, 'tools', 'pvp_card_check.py')], {
         cwd: repositoryRoot, env, label: 'PVP 卡牌守卫',
     });
@@ -222,6 +228,8 @@ function exportWithEson(options, tempDirectory) {
 
     requirePath(stageClientDirectory, 'eSon 客户端 JSON 输出');
     requirePath(stageServerDirectory, 'eSon 服务端 JSON 输出');
+    projectGemModifiers(stageClientDirectory, true);
+    projectGemModifiers(stageServerDirectory, false);
     const projection = projectSkillPlan(stageClientDirectory);
     if (!projection.skipped) console.log(`[技能投影] 已关联 ${projection.linked} 个 K 表技能等级修改器`);
 

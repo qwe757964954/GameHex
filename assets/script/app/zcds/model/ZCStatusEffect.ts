@@ -6,6 +6,11 @@
 */
 
 import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
+import { ZC_EFFECT_STATUS_PREFIX } from './ZCEffectTuning';
+import { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy } from '../../generated/refGen/ZCConfigEnums';
+
+// 配置枚举真源在表（登记单 tools/config/config_enums.json），这里转发保持既有路径兼容。
+export { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy };
 
 
 // 数值修正：映射到占城单位属性（ZCUnitDefinition）
@@ -69,29 +74,11 @@ export interface ZCStatusStatMods {
     reflectRate?: number;
 }
 
-/** 硬控类别：受控单位不能移动/攻击/施放，差异主要在视觉表现（详见 ZCUnitSystem 受控闸门）。*/
-export const ZCControlKind = {
-    Stun: 'stun',
-    Freeze: 'freeze',
-    Paralysis: 'paralysis',
-    Blind: 'blind',
-} as const;
-export type ZCControlKind = (typeof ZCControlKind)[keyof typeof ZCControlKind];
-
-
 /** 周期效果的结算方式：伤害 / 治疗。*/
-export const ZCStatusEffectKind = {
-    Damage: 'damage',
-    Heal: 'heal',
-} as const;
-export type ZCStatusEffectKind = (typeof ZCStatusEffectKind)[keyof typeof ZCStatusEffectKind];
-
-/** 周期结算基准：目标最大生命 或 施加者攻击力。*/
-export const ZCStatusBasis = {
-    TargetMaxHp: 'targetMaxHp',
-    SenderAttack: 'senderAttack',
-} as const;
-export type ZCStatusBasis = (typeof ZCStatusBasis)[keyof typeof ZCStatusBasis];
+export enum ZCStatusEffectKind {
+    Damage = 'damage',
+    Heal = 'heal',
+}
 
 
 // 行为钩子（行为型 buff）
@@ -151,20 +138,6 @@ export type ZCStatusRuntimeBehavior =
 
 // 定义与实例
 
-/**
- * 重复施加时的刷新策略取值真源。
- *
- * 与 `ZCSkillStateMode` 同样处理：`as const` 数组 + 派生类型，给配置表校验用同一份集合，
- * 别在 `ZCStatSchema` 里再手写 `['refresh','extend','keep']`。
-*/
-export const ZCStatusRefreshPolicy = {
-    Refresh: 'refresh',
-    Extend: 'extend',
-    Keep: 'keep',
-} as const;
-export type ZCStatusRefreshPolicy = (typeof ZCStatusRefreshPolicy)[keyof typeof ZCStatusRefreshPolicy];
-
-
 export interface ZCStatusEffectDef {
     /** 稳定状态标识，来自配置名称或编号。*/
     id: string;
@@ -211,7 +184,12 @@ export interface ZCStatusInstance {
     runtimeBehavior?: ZCStatusRuntimeBehavior;
 }
 
+type ZCRuntimeStatusDefinition = Pick<ZCStatusEffectDef,
+    'id' | 'name' | 'durationSeconds' | 'maxStacks' | 'refreshPolicy' | 'statMods' | 'control'>
+    & { behavior?: { kind: 'none' } };
+
 export interface ZCStatusSystemSnapshot {
+    runtimeDefinitions?: readonly ZCRuntimeStatusDefinition[];
     nextUid: number;
     units: Array<{ unitId: string; instances: ZCStatusInstance[] }>;
 }
@@ -272,6 +250,7 @@ const EMPTY_STATUS_INSTANCES: readonly ZCStatusInstance[] = Object.freeze([]);
 */
 export class ZCStatusSystem {
     private readonly defs = new Map<string, ZCStatusEffectDef>();
+    private runtimeDefinitions: readonly ZCRuntimeStatusDefinition[] = [];
     /** unitId 映射到该单位按施加顺序排列的状态实例列表。*/
     private readonly instances = new Map<string, ZCStatusInstance[]>();
     private nextUid = 1;
@@ -289,6 +268,19 @@ export class ZCStatusSystem {
         }
         this.defs.set(def.id, { ...def, behavior: def.behavior ?? { kind: 'none' } });
         return this;
+    }
+
+    registerRuntime(def: ZCRuntimeStatusDefinition): void {
+        const frozen = Object.freeze({
+            ...def,
+            statMods: def.statMods && Object.freeze({ ...def.statMods }),
+            behavior: def.behavior && Object.freeze({ ...def.behavior }),
+        });
+        this.register(frozen);
+        const existingIndex = this.runtimeDefinitions.findIndex(item => item.id === frozen.id);
+        this.runtimeDefinitions = Object.freeze(existingIndex >= 0
+            ? this.runtimeDefinitions.map((item, index) => index === existingIndex ? frozen : item)
+            : [...this.runtimeDefinitions, frozen]);
     }
 
     hasDef(defId: string): boolean {
@@ -638,27 +630,41 @@ export class ZCStatusSystem {
             units.push({ unitId, instances: cloned });
         }
         this.dirty = false;
-        return { nextUid: this.nextUid, units };
+        return this.runtimeDefinitions.length
+            ? { nextUid: this.nextUid, units, runtimeDefinitions: this.runtimeDefinitions }
+            : { nextUid: this.nextUid, units };
     }
 
     restore(snapshot?: ZCStatusSystemSnapshot | null): void {
+        const errors = snapshot ? ZCStatusSystem.snapshotErrors(snapshot) : [];
+        if (errors.length) throw new Error(`[ZCStatusSystem] 无效状态快照：${errors.join(', ')}`);
+        const previousRuntimeIds = new Set(this.runtimeDefinitions.map(def => def.id));
+        const restoredDefs = new Map((snapshot?.runtimeDefinitions ?? []).map(def => [def.id, def]));
+        for (const id of restoredDefs.keys()) {
+            if (this.defs.has(id) && !previousRuntimeIds.has(id)) {
+                throw new Error(`[ZCStatusSystem] 状态定义重复注册：${id}`);
+            }
+        }
+        for (const row of snapshot?.units ?? []) {
+            for (const { defId } of row.instances) {
+                if (restoredDefs.has(defId) || (this.defs.has(defId) && !previousRuntimeIds.has(defId))) continue;
+                const legacy = legacyRuntimeDefinition(defId);
+                if (!legacy) throw new Error(`[ZCStatusSystem] 状态快照引用未知定义：${defId}`);
+                restoredDefs.set(defId, legacy);
+            }
+        }
+        for (const id of previousRuntimeIds) this.defs.delete(id);
+        this.runtimeDefinitions = [];
+        for (const def of restoredDefs.values()) this.registerRuntime(def);
+
         this.instances.clear();
-        this.nextUid = 1;
         this.revisions.clear();
         this.statModsCache.clear();
         this.dirty = true;
-        if (!snapshot) return;
-        const errors = ZCStatusSystem.snapshotErrors(snapshot);
-        if (errors.length) throw new Error(`[ZCStatusSystem] 无效状态快照：${errors.join(', ')}`);
-        for (const row of snapshot.units) {
-            for (const instance of row.instances) {
-                if (!this.defs.has(instance.defId)) {
-                    throw new Error(`[ZCStatusSystem] 状态快照引用未知定义：${instance.defId}`);
-                }
-            }
+        for (const row of snapshot?.units ?? []) {
             this.instances.set(row.unitId, row.instances.map(cloneStatusInstance));
         }
-        this.nextUid = snapshot.nextUid;
+        this.nextUid = snapshot?.nextUid ?? 1;
     }
 
     static snapshotErrors(value: unknown): string[] {
@@ -667,6 +673,17 @@ export class ZCStatusSystem {
         if (!record(value)) return ['statusEffects'];
         if (!Number.isSafeInteger(value.nextUid) || Number(value.nextUid) < 1) errors.push('statusEffects.nextUid');
         if (!Array.isArray(value.units)) return [...errors, 'statusEffects.units'];
+        if (value.runtimeDefinitions !== undefined) {
+            const ids = new Set<string>();
+            if (!Array.isArray(value.runtimeDefinitions)) errors.push('statusEffects.runtimeDefinitions');
+            else for (const [index, def] of value.runtimeDefinitions.entries()) {
+                if (!validRuntimeDefinition(def) || ids.has(def.id)) {
+                    errors.push(`statusEffects.runtimeDefinitions[${index}]`);
+                } else {
+                    ids.add(def.id);
+                }
+            }
+        }
         const uids = new Set<number>();
         for (const [rowIndex, rawRow] of value.units.entries()) {
             const path = `statusEffects.units[${rowIndex}]`;
@@ -709,6 +726,73 @@ export class ZCStatusSystem {
         for (const uid of uids) if (Number(value.nextUid) <= uid) errors.push('statusEffects.nextUid');
         return errors;
     }
+}
+
+const STATUS_STAT_MOD_KEYS = new Set<keyof ZCStatusStatMods>([
+    'attackFlat', 'attackPct', 'maxHpPct', 'moveSpeedPct', 'attackRangePct', 'attackIntervalPct',
+    'dodgePct', 'critPct', 'critDamagePct', 'damageTakenPct', 'damageTakenRangedPct', 'damageRatePct',
+    'lifestealRate', 'attackDisabled', 'bodySizePct', 'healTakenRate', 'reflectRate',
+]);
+
+const LEGACY_STATUS_STAT_MODS = new Map<string, readonly [keyof ZCStatusStatMods, number]>([
+    ['__lowhp', ['damageTakenPct', -1]],
+    ['__rayvuln', ['damageTakenPct', 1]],
+    ['__roar', ['attackPct', 1]],
+    ['__retaliate', ['attackIntervalPct', -1]],
+    [ZC_EFFECT_STATUS_PREFIX.burstGuard, ['damageTakenPct', -1]],
+    [ZC_EFFECT_STATUS_PREFIX.dashGuard, ['damageTakenPct', -1]],
+    [ZC_EFFECT_STATUS_PREFIX.dashVulnerable, ['damageTakenPct', 1]],
+    [ZC_EFFECT_STATUS_PREFIX.fanSlow, ['moveSpeedPct', -1]],
+    [ZC_EFFECT_STATUS_PREFIX.splashSlow, ['moveSpeedPct', -1]],
+    [ZC_EFFECT_STATUS_PREFIX.singleStrikeHaste, ['attackIntervalPct', 1]],
+]);
+
+// Older snapshots carry runtime status values only in the rounded status ID.
+function legacyRuntimeDefinition(id: string): ZCRuntimeStatusDefinition | undefined {
+    const base = { id, name: id, refreshPolicy: ZCStatusRefreshPolicy.Refresh };
+    const signature = /^__(selfcast|aura):([a-zA-Z0-9=.,-]+)(?:@(\d+\.\d{2}))?__$/.exec(id);
+    if (signature) {
+        const [, kind, fields, duration] = signature;
+        if ((kind === 'selfcast') !== (duration !== undefined)) return undefined;
+        const statMods: ZCStatusStatMods = {};
+        for (const field of fields.split(',')) {
+            const pair = /^([a-zA-Z]+)=(-?\d+\.\d{4})$/.exec(field);
+            const key = pair?.[1] as keyof ZCStatusStatMods;
+            if (!pair || !STATUS_STAT_MOD_KEYS.has(key) || !Number.isFinite(Number(pair[2]))) return undefined;
+            statMods[key] = Number(pair[2]);
+        }
+        const def = { ...base, statMods, durationSeconds: duration === undefined ? undefined : Number(duration) };
+        return validRuntimeDefinition(def) ? def : undefined;
+    }
+    const numeric = /^(__[a-z]+):(-?\d+\.\d+)(?::(\d+\.\d{2}))?__$/.exec(id);
+    if (!numeric) return undefined;
+    const [, prefix, value, duration] = numeric;
+    if (prefix === ZC_EFFECT_STATUS_PREFIX.singleStrikeStun && duration === undefined) {
+        const def = { ...base, control: ZCControlKind.Stun, durationSeconds: Number(value) };
+        return validRuntimeDefinition(def) ? def : undefined;
+    }
+    const property = LEGACY_STATUS_STAT_MODS.get(prefix);
+    if (!property || (duration === undefined && prefix !== '__retaliate')) return undefined;
+    const [key, sign] = property;
+    const def = { ...base, statMods: { [key]: Number(value) * sign },
+        durationSeconds: duration === undefined ? undefined : Number(duration) };
+    return validRuntimeDefinition(def) ? def : undefined;
+}
+
+function validRuntimeDefinition(value: unknown): value is ZCRuntimeStatusDefinition {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const def = value as Record<string, unknown>;
+    return typeof def.id === 'string' && def.id.startsWith('__') && typeof def.name === 'string'
+        && (def.durationSeconds === undefined || (typeof def.durationSeconds === 'number'
+            && Number.isFinite(def.durationSeconds) && def.durationSeconds >= 0))
+        && (def.maxStacks === undefined || (Number.isSafeInteger(def.maxStacks) && Number(def.maxStacks) > 0))
+        && (def.refreshPolicy === undefined || Object.values(ZCStatusRefreshPolicy).some(policy => policy === def.refreshPolicy))
+        && (def.control === undefined || Object.values(ZCControlKind).some(control => control === def.control))
+        && (def.behavior === undefined || (!!def.behavior && typeof def.behavior === 'object'
+            && 'kind' in def.behavior && def.behavior.kind === 'none'))
+        && (def.statMods === undefined || (!!def.statMods && typeof def.statMods === 'object'
+            && !Array.isArray(def.statMods) && Object.entries(def.statMods).every(([key, amount]) =>
+                STATUS_STAT_MOD_KEYS.has(key as keyof ZCStatusStatMods) && Number.isFinite(amount))));
 }
 
 function cloneRuntimeBehavior(value: ZCStatusRuntimeBehavior): ZCStatusRuntimeBehavior {

@@ -9,7 +9,7 @@
 ```bash
 npm test                                        # 全量，分批跑（≈130s），只报结果不比基线
 npm run test:raw                                # 全量，单进程（会挂住，仅排障用）
-npx tsx --test tests/zcds-hit-fx.test.ts        # 单文件
+npx tsx --require ./tools/cocos-easing-loader.cjs --test tests/zcds-hit-fx.test.ts        # 单文件
 node tools/verify/verify.mjs route              # 只打印「你改了这些文件 → 该跑哪些用例」
 node tools/verify/verify.mjs check              # 跑 diff 命中的最小集 + tsc，比基线（日常用这个）
 node tools/verify/verify.mjs full               # 全量 + tsc，比基线
@@ -43,50 +43,50 @@ node tools/verify/verify.mjs reds               # 重新生成基线红清单，
 反向可达与路径字面量两条机械判据兜底）。
 
 <!-- TEST-INDEX:BEGIN -->
-共 668 个测试文件、207,707 行、7,660 条用例（2026-11-16 实测；`npm run index:tests` 可重算）。
+共 698 个测试文件、216,856 行、7,984 条用例（2026-11-16 实测；`npm run index:tests` 可重算）。
 
 | 前缀 | 文件 | 用例 | 已进路由表 |
 | --- | --- | --- | --- |
-| `zcds` | 220 | 2242 | 37 |
-| `territory` | 104 | 1373 | 29 |
-| `bigmap` | 67 | 546 | 11 |
-| `card` | 33 | 363 | 7 |
-| `role` | 26 | 149 | 0 |
+| `zcds` | 241 | 2409 | 37 |
+| `territory` | 110 | 1482 | 29 |
+| `bigmap` | 67 | 548 | 11 |
+| `card` | 34 | 373 | 7 |
+| `role` | 26 | 153 | 0 |
 | `guide` | 19 | 228 | 19 |
 | `main` | 19 | 172 | 3 |
 | `league` | 18 | 494 | 17 |
 | `chest` | 11 | 95 | 2 |
-| `battle` | 9 | 114 | 3 |
-| `matching` | 8 | 59 | 0 |
-| `login` | 6 | 27 | 6 |
-| `map` | 4 | 133 | 0 |
+| `battle` | 9 | 119 | 3 |
+| `matching` | 8 | 61 | 0 |
+| `login` | 6 | 30 | 6 |
+| `map` | 4 | 141 | 0 |
 | `popup` | 4 | 34 | 0 |
 | `pvp` | 4 | 26 | 0 |
 | `common` | 3 | 14 | 0 |
+| `config` | 3 | 12 | 1 |
 | `framework` | 3 | 22 | 0 |
 | `prefab` | 3 | 10 | 0 |
+| `reward` | 3 | 29 | 1 |
 | `sprite` | 3 | 18 | 0 |
 | `store` | 3 | 41 | 0 |
 | `asset` | 2 | 10 | 1 |
 | `auto` | 2 | 10 | 2 |
 | `component` | 2 | 2 | 0 |
-| `config` | 2 | 9 | 0 |
-| `equip` | 2 | 13 | 0 |
+| `equip` | 2 | 14 | 0 |
 | `firstRecharge` | 2 | 43 | 0 |
 | `game` | 2 | 14 | 0 |
-| `hero` | 2 | 16 | 2 |
+| `hero` | 2 | 21 | 2 |
 | `hot` | 2 | 34 | 2 |
 | `militia` | 2 | 26 | 1 |
 | `network` | 2 | 28 | 0 |
-| `post` | 2 | 16 | 0 |
+| `post` | 2 | 17 | 0 |
 | `preview` | 2 | 11 | 0 |
 | `procedure` | 2 | 17 | 1 |
 | `reddot` | 2 | 26 | 0 |
-| `reward` | 2 | 23 | 1 |
 | `tab` | 2 | 14 | 0 |
 | `ui` | 2 | 15 | 0 |
 | `verify` | 2 | 17 | 0 |
-| 其余 63 个单文件前缀 | 63 | 1156 | 15 |
+| 其余 63 个单文件前缀 | 63 | 1154 | 15 |
 <!-- TEST-INDEX:END -->
 
 单文件前缀（一个功能一个文件，按需 grep）：`activity`、`art`、`battletoken`、`bootstrap`、

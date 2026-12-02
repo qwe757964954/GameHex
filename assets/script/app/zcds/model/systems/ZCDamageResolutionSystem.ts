@@ -1,7 +1,10 @@
+import { ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCDamageSource, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { zcHexTopEdgeToward } from '../ZCHexTopGeometry';
+import type { IZCWallSkills } from '../ZCMatchConfig';
+import type { IZCStructureDamageSource } from './ZCAttackResolutionSystem';
 import type { ZCOwner } from '../ZCMapConfig';
 import { ZCCombatSystem } from './ZCCombatSystem';
 import type { IZCModelServices } from './ZCModelServices';
@@ -15,7 +18,7 @@ export interface IZCDamageResolutionContext extends Pick<IZCModelServices, 'stat
     readonly damageDealt: Record<ZCOwner, number>;
     readonly damageTaken: Record<ZCOwner, number>;
     readonly rules?: Readonly<ZCRuntimeRules>;
-    /** 闪避随机源；仅目标 `dodgePct > 0` 时调用，缺省视为无闪避。*/
+    /** 闪避和城墙反伤共用对局随机源，缺省时不抽签。*/
     readonly random?: () => number;
     onCaptainDeath?(unit: ZCUnitState): void;
 }
@@ -82,17 +85,24 @@ export class ZCDamageResolutionSystem {
         return { damageBeforeHpCap: scaledDamage, applied, killed: true };
     }
 
-    static damageWall(wall: ZCHexState, damage: number, attacker: Pick<ZCUnitState, 'owner' | 'freeX' | 'freeY'>,
+    static damageWall(wall: ZCHexState, damage: number, attacker: IZCStructureDamageSource,
         isExposed: boolean, center: { readonly x: number; readonly y: number },
-        context: IZCDamageResolutionContext): IZCDamageResult | null {
-        if (wall.owner === 'neutral' || !isExposed || damage <= 0) return null;
+        context: IZCDamageResolutionContext, skills?: IZCWallSkills, state?: ZCSnapshot): IZCDamageResult | null {
+        if (wall.owner === 'neutral' || !isExposed || wall.wallHp <= 0 || !Number.isFinite(damage) || damage <= 0) return null;
+        const reduction = skills?.damageReductionPct ?? 0;
+        const scaledDamage = reduction > 0 ? Math.ceil(damage * (100 - reduction) / 100) : damage;
         const wallHpBefore = wall.wallHp;
-        wall.wallHp = Math.max(0, wallHpBefore - damage);
+        wall.wallHp = Math.max(0, wallHpBefore - scaledDamage);
         const applied = wallHpBefore - wall.wallHp;
         this.recordDamage(attacker.owner, wall.owner, applied, context);
-        if (wall.wallHp > 0) return { damageBeforeHpCap: damage, applied, killed: false };
-        wall.wallBreachedEdge = this.wallEdgeToward(attacker, center);
-        return { damageBeforeHpCap: damage, applied, killed: true };
+        if (state && applied > 0 && skills?.reflectChancePct > 0 && context.random
+            && context.random() * 100 < skills.reflectChancePct) {
+            const sender = attacker.id === undefined ? undefined : context.units.byId.get(attacker.id);
+            if (sender) this.dealReflectedDamage(state, wall.owner, sender, applied, skills.reflectDamagePct, context);
+        }
+        const killed = wall.wallHp === 0;
+        if (killed) wall.wallBreachedEdge = this.wallEdgeToward(attacker, center);
+        return { damageBeforeHpCap: scaledDamage, applied, killed };
     }
 
     static damageBuilding(state: ZCSnapshot, building: ZCHexState, damage: number,
@@ -103,8 +113,8 @@ export class ZCDamageResolutionSystem {
         const applied = Math.min(damage, Math.max(0, hpBefore));
         this.recordDamage(attacker.owner, building.owner, applied, context);
         if (building.hp > 0) return { damageBeforeHpCap: damage, applied, killed: false };
-        building.building = 'none';
-        building.state = 'ruins';
+        building.building = ZCBuildingType.None;
+        building.state = ZCTileState.Ruins;
         building.owner = attacker.owner;
         building.tier = 0;
         building.hp = 0;
@@ -114,6 +124,7 @@ export class ZCDamageResolutionSystem {
         delete building.wallLevel;
         building.wallBreachedEdge = null;
         building.cardId = null;
+        delete building.towerId;
         building.developmentResolved = false;
         building.constructionRemainingSeconds = 0;
         building.constructionTotalSeconds = 0;
@@ -132,11 +143,15 @@ export class ZCDamageResolutionSystem {
     private static applyReflect(state: ZCSnapshot, target: ZCUnitState, sender: ZCUnitState,
         applied: number, context: IZCDamageResolutionContext): void {
         const pct = Math.max(0, context.statusSystem.statModsOf(String(target.id)).reflectRate ?? 0);
-        if (!(pct > 0) || !(applied > 0)) return;
-        if (sender.battleState === 'dead' || sender.hp <= 0) return;
+        this.dealReflectedDamage(state, target.owner, sender, applied, pct, context);
+    }
+
+    private static dealReflectedDamage(state: ZCSnapshot, owner: ZCOwner, sender: ZCUnitState,
+        applied: number, pct: number, context: IZCDamageResolutionContext): void {
+        if (!(pct > 0) || !(applied > 0) || sender.battleState === 'dead' || sender.hp <= 0) return;
         const reflected = Math.max(1, Math.round(applied * pct / 100));
         const dealt = ZCCombatSystem.applyDamage(sender, reflected);
-        this.recordDamage(target.owner, sender.owner, dealt, context);
+        this.recordDamage(owner, sender.owner, dealt, context);
         if (!(sender.hp > 0)) this.transferDeath(state, sender, context);
     }
 
@@ -153,7 +168,7 @@ export class ZCDamageResolutionSystem {
         target.deathRemoveAt = state.elapsedSeconds + DEATH_SECONDS;
         context.units.markDead(target);
         if (target.captain) context.onCaptainDeath?.(target);
-        ZCCombatSystem.switchState(target, 'dead');
+        ZCCombatSystem.switchState(target, ZCUnitBattleState.Dead);
     }
 
     /**
@@ -167,7 +182,7 @@ export class ZCDamageResolutionSystem {
         const seconds = 3;
         const id = `__retaliate:${pct.toFixed(4)}__`;
         if (!context.statusSystem.hasDef(id)) {
-            context.statusSystem.register({
+            context.statusSystem.registerRuntime({
                 id, name: id, durationSeconds: seconds, refreshPolicy: 'refresh',
                 statMods: { attackIntervalPct: -pct }, behavior: { kind: 'none' },
             });

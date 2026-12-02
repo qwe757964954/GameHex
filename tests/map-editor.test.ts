@@ -1035,6 +1035,186 @@ test('导入地图接受玩家分区上的旧资源点且原样保留资源池',
     assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)), [{ row: 3, column: 3, pool: { chest: 1 } }]);
 });
 
+test('防御塔笔刷保存客户端点位，忽略抽空预览并禁止占领格', async () => {
+    const { editor, element } = createEditor({ fetch: async (path: string) => ({
+        ok: true, json: async () => path === '/api/neutral-resource-groups' ? { groups: [
+            { groupId: 20001, name: '防御塔点位', items: [
+                { resourceType: 12, weight: 8000, empty: true }, { resourceType: 12, weight: 2000 },
+            ] },
+        ] } : { presets: [], assets: [] },
+    }) });
+    await new Promise(resolve => setImmediate(resolve));
+    const ascii = Array(8).fill('000000000000');
+    ascii[3] = '000000100000';
+    editor.applyLayout({ version: 3, rows: 8, columns: 12, cityMode: 'select', ascii });
+    element('btnTowerPlace').listeners.click();
+    assert.equal(element('resourceGroupId').value, '');
+    editor.paint(3, 3);
+    editor.paint(3, 6);
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)), [
+        { row: 3, column: 3, groupId: 20001 },
+    ]);
+    assert.match(editor.resourceMarkup(), /map-resource%2Ftower/);
+});
+
+test('塔位笔刷保护普通资源，可用 Esc 退出，并独立清空、撤销', async () => {
+    const { editor, element, confirmCalls, board, windowEvents } = createEditor({ fetch: async (path: string) => ({
+        ok: true, json: async () => path === '/api/neutral-resource-groups' ? { groups: [
+            { groupId: 20001, name: '防御塔点位', items: [
+                { resourceType: 12, weight: 8000, empty: true }, { resourceType: 12, weight: 2000 },
+            ] },
+            { groupId: 14001, name: '强化门', items: [{ resourceType: 1, weight: 1 }] },
+        ] } : { presets: [], assets: [] },
+    }) });
+    await new Promise(resolve => setImmediate(resolve));
+    editor.applyLayout({ version: 3, rows: 8, columns: 12, cityMode: 'select', ascii: Array(8).fill('000000000000') });
+    editor.addResourceGroupPoint(3, 3, 14001);
+    element('resourceGroupId').value = '14001';
+    element('btnTowerPlace').listeners.click();
+    assert.match(element('btnTowerPlace').textContent, /结束塔位编辑/);
+    assert.equal(element('resourceGroupId').value, '14001');
+    assert.match(element('towerHelp').textContent, /右键删除塔位/);
+    editor.paint(3, 3);
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)),
+        [{ row: 3, column: 3, groupId: 14001 }], '塔位不能顶掉普通资源');
+    assert.match(element('libFlash').textContent, /已有普通资源/);
+    editor.paint(3, 9);
+    assert.equal(editor.state().resourcePoints.length, 2);
+    assert.equal(element('towerStatus').textContent, '已放置 1 个');
+    for (const column of [3, 9]) {
+        const center = editor.hexCenter(3, column);
+        board.listeners.pointerdown({ button: 2, clientX: center.x, clientY: center.y, preventDefault() {} });
+        windowEvents.pointerup.forEach(handler => handler());
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)),
+        [{ row: 3, column: 3, groupId: 14001 }], '右键只删除塔位');
+    assert.equal(editor.undo(), true);
+    element('btnClearTowers').listeners.click();
+    assert.equal(confirmCalls.length, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)),
+        [{ row: 3, column: 3, groupId: 14001 }], '塔位清空不碰普通资源');
+    assert.equal(editor.undo(), true);
+    assert.equal(editor.state().resourcePoints.length, 2);
+    element('helpModal').hidden = true;
+    windowEvents.keydown.forEach(handler => handler({ key: 'Escape', target: element('btnTowerPlace') }));
+    assert.equal(element('btnTowerPlace').textContent, '地图上放置');
+    element('btnTowerPlace').listeners.click();
+    element('categoryResources').listeners.click();
+    element('categoryTerrain').listeners.click();
+    assert.equal(editor.state().brush, 'none');
+    element('categoryResources').listeners.click();
+    element('btnTowerPlace').listeners.click();
+    element('btnResourcePlace').listeners.click();
+    assert.equal(element('btnResourcePlace').textContent, '取消放置资源点');
+});
+
+test('塔位可相邻、按坐标批量放置、按对称复制，并能整点移动', async () => {
+    const { editor, element } = createEditor({ fetch: async (path: string) => ({
+        ok: true, json: async () => path === '/api/neutral-resource-groups' ? { groups: [
+            { groupId: 20001, name: '防御塔点位', items: [
+                { resourceType: 12, weight: 8000, empty: true }, { resourceType: 12, weight: 2000 },
+            ] },
+            { groupId: 14001, name: '强化门', items: [{ resourceType: 1, weight: 1 }] },
+        ] } : { presets: [], assets: [] },
+    }) });
+    await new Promise(resolve => setImmediate(resolve));
+    editor.applyLayout({ version: 3, rows: 8, columns: 12, playerCount: 4, cityMode: 'select', ascii: Array(8).fill('000000000000') });
+    // 输入坐标按"行从下往上、列从左往右"取，落到内部 0 基坐标。
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.parseTowerBatch('1,1 1,2\n2，3'))), {
+        cells: [{ row: 7, column: 0 }, { row: 7, column: 1 }, { row: 6, column: 2 }], invalid: [],
+    });
+    assert.equal(editor.placeTowerBatch('1,1\n1,2'), true, '相邻两格塔位都应放下');
+    assert.equal(editor.state().resourcePoints.length, 2);
+    // 重复 / 越界 / 格式错误都只汇总跳过，不会写坏点位。
+    assert.equal(editor.placeTowerBatch('1,1\n8,13\n9,1\n坏行'), false);
+    assert.match(element('libFlash').textContent, /没有放置任何塔位/);
+    // 拖动：占用格不能重叠，空白格可移，且不改变点数。
+    assert.equal(editor.moveTowerPointAt(7, 0, 5, 5), true);
+    assert.equal(editor.moveTowerPointAt(7, 1, 5, 5), false, '不能把塔位叠到另一个塔位上');
+    assert.equal(editor.moveTowerPointAt(7, 1, 6, 6), true);
+    assert.equal(editor.state().resourcePoints.length, 2);
+    // 4 人：上下、左右、180° 一次补齐其余三个分区。
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.towerMirrorTargets({ row: 7, column: 0 }))), [
+        { row: 0, column: 0 }, { row: 7, column: 11 }, { row: 0, column: 11 },
+    ]);
+    assert.equal(editor.mirrorTowerPoints(), true);
+    const cells = JSON.parse(JSON.stringify(editor.state().resourcePoints))
+        .map((point: any) => point.row + ',' + point.column).sort();
+    assert.deepEqual(cells, ['1,5', '1,6', '2,5', '2,6', '5,5', '5,6', '6,5', '6,6']);
+    assert.match(element('libFlash').textContent, /已对称复制 6 个塔位/);
+    // 2 人只有上下镜像。
+    editor.applyLayout({ version: 3, rows: 8, columns: 12, playerCount: 2, cityMode: 'select', ascii: Array(8).fill('000000000000') });
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.towerMirrorTargets({ row: 1, column: 4 }))), [{ row: 6, column: 4 }]);
+});
+
+test('批量坐标支持两种行号、实时预览与对称补齐，读当前可回填', async () => {
+    const { editor, element } = createEditor({ fetch: async (path: string) => ({
+        ok: true, json: async () => path === '/api/neutral-resource-groups' ? { groups: [
+            { groupId: 20001, name: '防御塔点位', items: [
+                { resourceType: 12, weight: 8000, empty: true }, { resourceType: 12, weight: 2000 },
+            ] },
+            { groupId: 14001, name: '强化门', items: [{ resourceType: 1, weight: 1 }] },
+        ] } : { presets: [], assets: [] },
+    }) });
+    await new Promise(resolve => setImmediate(resolve));
+    editor.applyLayout({ version: 3, rows: 8, columns: 12, playerCount: 4, cityMode: 'select', ascii: Array(8).fill('000000000000') });
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.parseTowerBatch('1,1', { rowFromTop: false }).cells)), [{ row: 7, column: 0 }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.parseTowerBatch('1,1', { rowFromTop: true }).cells)), [{ row: 0, column: 0 }]);
+    // 分号分组保留物理行号：中间空行不能让“第几行”错位。
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.parseTowerBatch('1,1;2,2', { rowFromTop: true }).cells)), [
+        { row: 0, column: 0 }, { row: 1, column: 1 },
+    ]);
+    const blankLine = JSON.parse(JSON.stringify(editor.parseTowerBatch('1,1\n\n坏行', { rowFromTop: true })));
+    assert.equal(blankLine.invalid[0].line, 3);
+    // 预览逐格给原因：可放 / 已有点位 / 贴普通资源 / 越界。
+    editor.addResourceGroupPoint(3, 3, 14001);
+    const plan = editor.towerBatchPlan('1,1\n4,4\n3,4\n9,1', { rowFromTop: true });
+    assert.deepEqual(JSON.parse(JSON.stringify(plan.cells.map((cell: any) => [cell.ok, cell.kind, cell.reason]))), [
+        [true, 'ok', ''],
+        [false, 'existing', '该格已有点位'],
+        [false, 'bad', '资源点与防御塔位之间至少相距 3 格'],
+        [false, 'bad', '越界'],
+    ]);
+    assert.match(editor.towerBatchSummary(plan), /^1 可放 · 1 已存在 · 1 不可放 · 1 越界$/);
+    // 输入框一改就更新预览状态与放置按钮，不必先点一次。
+    element('towerBatchMode').value = 'canvas';
+    element('towerBatch').value = '1,1';
+    editor.updateTowerBatchPreview();
+    assert.match(element('towerBatchStatus').textContent, /1 可放/);
+    assert.equal(element('btnTowerBatch').disabled, false);
+    assert.equal(element('btnTowerBatch').textContent, '放置 1 个塔位');
+    element('categoryResources').listeners.click();
+    assert.doesNotMatch(editor.resourceMarkup(), /towerBatchPreview/);
+    element('towerBatchPanel').open = true;
+    assert.match(editor.resourceMarkup(), /towerBatchPreview/);
+    element('categoryTerrain').listeners.click();
+    assert.doesNotMatch(editor.resourceMarkup(), /towerBatchPreview/);
+    // 对称补齐：4 人一次补到四象限。
+    assert.equal(editor.placeTowerBatch('1,1', { symmetry: true }), true);
+    const symmetryCells = JSON.parse(JSON.stringify(editor.state().resourcePoints))
+        .filter((point: any) => Number(point.groupId) === 20001)
+        .map((point: any) => point.row + ',' + point.column).sort();
+    assert.deepEqual(symmetryCells, ['0,0', '0,11', '7,0', '7,11']);
+    editor.updateTowerBatchPreview();
+    assert.match(element('towerBatchStatus').textContent, /已存在/);
+    assert.equal(element('btnTowerBatch').disabled, true);
+    // 撤销后预览要跟着回到可放，不能还停在“已存在”。
+    assert.equal(editor.undo(), true);
+    assert.match(element('towerBatchStatus').textContent, /1 可放/);
+    assert.equal(element('btnTowerBatch').disabled, false);
+    assert.equal(editor.placeTowerBatch('1,1', { symmetry: true }), true);
+    // 读当前：按当前行号方向回填，方便改几个坐标再放一次。
+    element('towerBatchMode').value = 'top';
+    assert.equal(editor.fillTowerBatchFromMap(), true);
+    assert.deepEqual(element('towerBatch').value.split('\n'), ['1,1', '1,12', '8,1', '8,12']);
+    editor.updateTowerBatchPreview();
+    assert.match(element('towerBatchStatus').textContent, /4 已存在/);
+    // 清空只清输入和预览，不动地图。
+    editor.resetTowerBatch();
+    assert.equal(element('towerBatch').value, '');
+    assert.equal(editor.state().resourcePoints.length, 5);
+});
+
 test('组合预览使用最高正权重资源的图片，并提供组合名候选和画笔预览', async () => {
     const { editor, element } = createEditor({ fetch: async (path: string) => ({
         ok: true, json: async () => path === '/api/neutral-resource-groups' ? { groups: [

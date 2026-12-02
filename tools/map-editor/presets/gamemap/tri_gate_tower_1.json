@@ -1,0 +1,449 @@
+{
+  "id": "tri_gate_tower_1",
+  "name": "三角门径-塔防",
+  "version": 3,
+  "rows": 19,
+  "columns": 20,
+  "playerCount": 3,
+  "cityMode": "fixed",
+  "mirrorVertical": false,
+  "mirrorHorizontal": false,
+  "mirror180": false,
+  "ascii": [
+    "....................",
+    "................0...",
+    "..............00200.",
+    "..............02220.",
+    "............0002220.",
+    "..........00000000..",
+    "........0000000000..",
+    "....0.000000.00000..",
+    "..00300000..00.000..",
+    "..033300000000.000..",
+    "..03330000.000.000..",
+    "...00000000..00000..",
+    ".......00000000000..",
+    ".........000000000..",
+    "...........00000100.",
+    ".............001110.",
+    "..............01110.",
+    "...............000..",
+    "...................."
+  ],
+  "homes": [
+    {
+      "row": 15,
+      "column": 16
+    },
+    {
+      "row": 3,
+      "column": 16
+    },
+    {
+      "row": 9,
+      "column": 4
+    }
+  ],
+  "art": {
+    "freeDecor": [
+      {
+        "id": 1,
+        "art": "image/decor/wasteland/barricade",
+        "x": 359.9,
+        "y": -707.5,
+        "width": 131.4,
+        "height": 115,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 2,
+        "art": "image/decor/wasteland/cao3",
+        "x": 406.3,
+        "y": -852,
+        "width": 88.3,
+        "height": 87.4,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 3,
+        "art": "image/decor/wasteland/tires",
+        "x": -695.1,
+        "y": 297.1,
+        "width": 134.8,
+        "height": 132.9,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 4,
+        "art": "image/decor/wasteland/cao1",
+        "x": -546.4,
+        "y": 301.2,
+        "width": 104,
+        "height": 64.7,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 5,
+        "art": "image/decor/wasteland/cao1",
+        "x": -589.5,
+        "y": 224.5,
+        "width": 68.8,
+        "height": 42.8,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 6,
+        "art": "image/decor/wasteland/st1",
+        "x": 196.2,
+        "y": 656.9,
+        "width": 172.7,
+        "height": 112.2,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 7,
+        "art": "image/decor/wasteland/cao2",
+        "x": 277.2,
+        "y": 755.7,
+        "width": 144.7,
+        "height": 100,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 8,
+        "art": "image/decor/wasteland/cao3",
+        "x": 115.6,
+        "y": 771.6,
+        "width": 89.3,
+        "height": 88.4,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 9,
+        "art": "image/decor/wasteland/cao3",
+        "x": 304.8,
+        "y": 643.3,
+        "width": 88.8,
+        "height": 87.9,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 10,
+        "art": "image/decor/wasteland/helmet",
+        "x": 909.9,
+        "y": -97.4,
+        "width": 190.4,
+        "height": 126.6,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 11,
+        "art": "image/decor/wasteland/cao3",
+        "x": 874,
+        "y": -235.1,
+        "width": 86.3,
+        "height": 85.5,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 12,
+        "art": "image/decor/wasteland/barricade",
+        "x": -396.2,
+        "y": -338.5,
+        "width": 163.7,
+        "height": 143.2,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 13,
+        "art": "image/decor/wasteland/cao1",
+        "x": -491.3,
+        "y": -288,
+        "width": 70.4,
+        "height": 43.8,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 14,
+        "art": "image/decor/wasteland/cao3",
+        "x": -383.3,
+        "y": -466,
+        "width": 60.9,
+        "height": 60.3,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 15,
+        "art": "image/decor/wasteland/st4",
+        "x": 875.7,
+        "y": 824.9,
+        "width": 201.9,
+        "height": 163.5,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 16,
+        "art": "image/decor/wasteland/cao1",
+        "x": 775,
+        "y": 908,
+        "width": 68.2,
+        "height": 42.4,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 17,
+        "art": "image/decor/wasteland/cao2",
+        "x": 932,
+        "y": 717.4,
+        "width": 152.8,
+        "height": 105.5,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 18,
+        "art": "image/decor/wasteland/cao2",
+        "x": 933.3,
+        "y": -872.1,
+        "width": 156.9,
+        "height": 108.4,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 19,
+        "art": "image/decor/wasteland/cao2",
+        "x": 804.7,
+        "y": -866.7,
+        "width": 122,
+        "height": 84.3,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 20,
+        "art": "image/decor/wasteland/cao1",
+        "x": -910.9,
+        "y": -170.5,
+        "width": 110.3,
+        "height": 68.6,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 21,
+        "art": "image/decor/wasteland/cao1",
+        "x": -920.8,
+        "y": -97.7,
+        "width": 79.8,
+        "height": 49.6,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 22,
+        "art": "image/decor/wasteland/cao1",
+        "x": -777.8,
+        "y": -229.8,
+        "width": 96.4,
+        "height": 59.9,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 23,
+        "art": "image/decor/wasteland/cao3",
+        "x": 911.4,
+        "y": 379,
+        "width": 76.4,
+        "height": 75.6,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 24,
+        "art": "image/decor/wasteland/cao3",
+        "x": 971.8,
+        "y": 312,
+        "width": 62.7,
+        "height": 62.1,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 25,
+        "art": "image/decor/wasteland/cao1",
+        "x": 887.6,
+        "y": 244,
+        "width": 92,
+        "height": 57.2,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 26,
+        "art": "image/decor/wasteland/cao2",
+        "x": 928.1,
+        "y": 514.5,
+        "width": 130.1,
+        "height": 89.9,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 27,
+        "art": "image/decor/wasteland/cao2",
+        "x": -251.2,
+        "y": 473.3,
+        "width": 126,
+        "height": 87.1,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 28,
+        "art": "image/decor/wasteland/cao2",
+        "x": -361.9,
+        "y": 470.5,
+        "width": 106.4,
+        "height": 73.5,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      }
+    ]
+  },
+  "resourcePoints": [
+    {
+      "row": 9,
+      "column": 16,
+      "groupId": 13006
+    },
+    {
+      "row": 12,
+      "column": 10,
+      "groupId": 13006
+    },
+    {
+      "row": 6,
+      "column": 10,
+      "groupId": 13006
+    },
+    {
+      "row": 9,
+      "column": 10,
+      "groupId": 20001
+    },
+    {
+      "row": 8,
+      "column": 13,
+      "groupId": 20001
+    },
+    {
+      "row": 11,
+      "column": 13,
+      "groupId": 20001
+    },
+    {
+      "row": 14,
+      "column": 12,
+      "groupId": 20001
+    },
+    {
+      "row": 12,
+      "column": 17,
+      "groupId": 20001
+    },
+    {
+      "row": 7,
+      "column": 17,
+      "groupId": 20001
+    },
+    {
+      "row": 4,
+      "column": 13,
+      "groupId": 20001
+    },
+    {
+      "row": 7,
+      "column": 7,
+      "groupId": 20001
+    },
+    {
+      "row": 12,
+      "column": 7,
+      "groupId": 20001
+    }
+  ]
+}

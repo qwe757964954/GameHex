@@ -21,7 +21,7 @@ import {
     type ITerritoryCloudDissolveFrame,
     type ITerritoryCloudPoint,
     type ITerritoryCloudSlot,
-} from '../model/TerritoryCloud';
+} from './TerritoryCloud';
 import {
     TERRITORY_CLOUD_IDLE_REST_SECONDS,
     territoryCloudIdlePose,
@@ -78,15 +78,26 @@ const TERRITORY_CLOUD_BURST_SHADOW_NODE = 'CloudBurstShadow';
  * | `shadow` | `cloud_shadow_0` | 静止云的影子（组内第 0 层） |
  * | `dissolveBody` | `cloud_dissolve_body_0…1` | 解锁消散：**炸开环**两帧（环 → 碎屑） |
  * | `dissolveShadow` | `cloud_dissolve_shadow_0…1` | 同上，环的影子两帧（同 index 同步） |
+ * | `blockBodies` | `cloud_body_0…4` | 「让位」变体的**云体**，下标 = `variant`（见下） |
+ * | `blockShadows` | `cloud_shadow_0…4` | 同一档的**影子**，与 `blockBodies` **同下标配对** |
  *
  * ⚠️ 2026-11-30 起 `dissolve*` 不再写在云体上：云体是"原地缩 + 淡"，用 `body` / `shadow`
  * 那两张待机图；这两套图给的是**外面那圈炸开环**（见 {@link TERRITORY_CLOUD_BURST_NODE}）。
+ *
+ * ⚠️ `blockBodies` / `blockShadows` 是**拆开的两层**（`tools/split_cloud_layers.py` 离线从
+ *    `cloud_idle_0…4` 拆出来，体+影叠回去与原图逐像素相同）。五个变体各缺一侧，
+ *    **影子也跟着切过**（五张影子之间差 1597~4001 像素）⇒ 体与影只能**同下标**配对用，
+ *    别拿 `blockShadows[0]` 去配 `blockBodies[3]`。
  */
 export interface ITerritoryCloudFrames {
     readonly body: readonly SpriteFrame[];
     readonly shadow: readonly SpriteFrame[];
     readonly dissolveBody: readonly SpriteFrame[];
     readonly dissolveShadow: readonly SpriteFrame[];
+    /** 「让位」变体的云体：下标 = `ITerritoryCloudSlot.variant`（0 = 完整云体）。可缺省。 */
+    readonly blockBodies?: readonly SpriteFrame[];
+    /** 「让位」变体的影子：与 {@link blockBodies} **同下标**。缺省则一律用 {@link shadow} 那张。 */
+    readonly blockShadows?: readonly SpriteFrame[];
 }
 
 /** 两个集合是否完全一样（挡云区 / 云洞只在变化时重画 Graphics）。 */
@@ -112,6 +123,18 @@ function frameList(frames: readonly SpriteFrame[] | undefined): readonly SpriteF
     for (const frame of frames ?? []) {
         if (frame) list.push(frame);
     }
+    return list;
+}
+
+/**
+ * 同 {@link frameList}，但**保留空位**（缺一张就用 `null` 占着）。
+ *
+ * 「让位」变体是按**下标**取帧的（`variant` = 几号图），过掉 `null` 会让 3 号图顶到 2 号位上，
+ * 换出来的云和重叠侧差一格。
+ */
+function frameSlots(frames: readonly SpriteFrame[] | undefined): readonly (SpriteFrame | null)[] {
+    const list: (SpriteFrame | null)[] = [];
+    for (const frame of frames ?? []) list.push(frame ?? null);
     return list;
 }
 
@@ -382,6 +405,14 @@ export class TerritoryCloudView {
     private dissolveFrames: readonly SpriteFrame[] = [];
     /** 消散影子帧（`cloud_dissolve_shadow_0…1`），与 {@link dissolveFrames} **同 index 同步换帧**。 */
     private dissolveShadowFrames: readonly SpriteFrame[] = [];
+    /**
+     * 「让位」变体的两套帧，**同下标**：`[n]` = `variant === n` 的云体 / 影子。
+     *
+     * 空 = 美术没给 / 目录里没有这套图 ⇒ 所有云一律画完整云体（**降级不能崩**：
+     * 缺图只是不换图，前沿那一圈该盖还是盖）。
+     */
+    private blockBodyFrames: readonly (SpriteFrame | null)[] = [];
+    private blockShadowFrames: readonly (SpriteFrame | null)[] = [];
     /** 上一版挡云范围（只在它变化时才重画遮罩 —— 别每秒重画几百个多边形）。 */
     private readonly keepOutIds = new Set<number>();
     /**
@@ -594,6 +625,8 @@ export class TerritoryCloudView {
         this.shadowFrame = firstFrame(frames?.shadow);
         this.dissolveFrames = frameList(frames?.dissolveBody);
         this.dissolveShadowFrames = frameList(frames?.dissolveShadow);
+        this.blockBodyFrames = frameSlots(frames?.blockBodies);
+        this.blockShadowFrames = frameSlots(frames?.blockShadows);
         this.rebindSprites(this.fillSprites, this.idleFrame);
         this.rebindSprites(this.fillShadowSprites, this.shadowFrame);
         this.rebindSprites(this.pocketSprites, this.idleFrame);
@@ -604,6 +637,9 @@ export class TerritoryCloudView {
             this.rebindSprites([sprite], this.idleFrame);
         }
         this.rebindSprites(Array.from(this.shadowSprites.values()), this.shadowFrame);
+        // 变体帧刚到（`setFillArea` 早于美术就绪）⇒ 已经建好的那批云要按新帧重贴一遍。
+        // 只能就地补，**不能** `rebuildFill()`：那条路会清层重建，正在播的波次 / 淡出全丢。
+        this.applyBlockVariants();
         if (!this.idleFrame) this.reset();
     }
 
@@ -698,7 +734,10 @@ export class TerritoryCloudView {
      */
     private rebuildFillPoints(): void {
         const next = territoryCloudSlots(
-            this.slotAnchors(), this.keepOutIds, TERRITORY_CLOUD_SCALE, this.slotPockets);
+            this.slotAnchors(), this.keepOutIds, TERRITORY_CLOUD_SCALE, this.slotPockets,
+            // 全量格网：预告 footprint 的格画成地块却不在 `cloudCells` 里，云照样盖得到它们
+            // ⇒ 「压住 ≥50% 换变体图」必须用这份更宽的集合判（见 `territoryCloudSlots` 第 5 参）。
+            this.keepOutPoints);
         // 全图激活那一帧：新铺法是 **0 朵**（都解锁了，没有东西可盖），但"雾散"这段演出
         // 恰恰要拿**现在还在画的这批云**去淡（拉远 1.1s + 淡出 2s + 拉回 0.7s）。
         // 这一帧冻结重建 —— 不冻结的症状是：全图激活的瞬间云「啪」地全没，2s 雾散变成 0 帧，
@@ -1553,16 +1592,20 @@ export class TerritoryCloudView {
         // 云块坐标已经是**节点坐标**（模型里算好了重心偏移），这里不许再加任何偏移 ——
         // 加一次就是整片云往下漂 21.5px，正好压在下一排地块上。
         for (const slot of this.slots) {
-            const body = this.createSprite(layer, 'CloudFill', this.idleFrame, TERRITORY_CLOUD_SCALE);
+            const body = this.createSprite(layer, 'CloudFill', this.blockVariantFrame(slot.variant), TERRITORY_CLOUD_SCALE);
             body.node.setPosition(slot.x, slot.y, 0);
             this.fillSprites.push(body);
             if (!group) continue;
             // 影子与云体**同坐标同缩放**：两张图同画布 200×240、同锚点，不用任何补偿。
             // 「一朵白云对一个影子、间隔固定」就是靠这一条（用户 2026-11-27 第 5 条）。
-            const shadow = this.createSprite(group, 'CloudFillShadow', this.shadowFrame, TERRITORY_CLOUD_SCALE);
+            // 帧要跟变体**同下标**：`cloud_shadow_N` 是 `cloud_body_N` 同一刀切出来的另一半。
+            const shadow = this.createSprite(group, 'CloudFillShadow', this.blockVariantShadow(slot.variant), TERRITORY_CLOUD_SCALE);
             shadow.node.setPosition(slot.x, slot.y, 0);
             this.fillShadowSprites.push(shadow);
         }
+        // 变体图是「云体+影子」的合并图 ⇒ 用它的那几朵要收掉独立影子（不重建也能对上：
+        // `rebuildFill` 之后下标就稳定了，直接按 `slots` 走一遍）。
+        this.applyBlockVariants();
         // 退完场之后再重建（换章后尺寸变了）不许把雾又点亮 —— 与 `applyFillActive` 同口径。
         const show = this.slots.length > 0 && !this.fillDismissed;
         layer.active = show;
@@ -1575,6 +1618,51 @@ export class TerritoryCloudView {
         if (show && this.fillFadeElapsed >= 0) {
             this.prepareFillWave();
             this.applyFillWave(this.fillFadeElapsed);
+        }
+    }
+
+    /**
+     * 某一朵云块该用哪张**云体**帧。
+     *
+     * `variant = 0` ⇒ 完整云体；`1..4` ⇒ `cloud_body_N`。变体帧缺张 / 美术没给
+     * ⇒ **退回完整云体**（这条路必须静默：缺图时云照样盖住未解锁区，只是不让位）。
+     */
+    private blockVariantFrame(variant: number): SpriteFrame | null {
+        if (!(variant > 0)) return this.idleFrame;
+        return this.blockBodyFrames[variant] ?? this.idleFrame;
+    }
+
+    /** 同一朵的**影子**帧：与云体**同下标**配对（五张影子的缺口各不相同，不能借 0 号）。 */
+    private blockVariantShadow(variant: number): SpriteFrame | null {
+        if (!(variant > 0)) return this.shadowFrame;
+        return this.blockShadowFrames[variant] ?? this.shadowFrame;
+    }
+
+    /**
+     * 把第 `index` 朵云块写成它自己的变体（幂等）。
+     *
+     * 体与影**一起换**：`cloud_body_N` / `cloud_shadow_N` 是同一刀拆出来的两半，
+     * 只换体不换影，露出来的影子会保持完整轮廓 —— 读起来像"云缺了一块、影子还圆着"。
+     */
+    private writeBlockVariant(index: number, variant: number): void {
+        const body = this.fillSprites[index];
+        if (body?.node?.isValid) {
+            const frame = this.blockVariantFrame(variant);
+            if (frame && body.spriteFrame !== frame) body.spriteFrame = frame;
+        }
+        const shadow = this.fillShadowSprites[index];
+        if (shadow?.node?.isValid) {
+            const frame = this.blockVariantShadow(variant);
+            if (frame && shadow.spriteFrame !== frame) shadow.spriteFrame = frame;
+            if (!shadow.node.active) shadow.node.active = true;
+        }
+    }
+
+    /** 按当前 `slots` 把所有云块的变体重贴一遍（重建后 / 变体帧晚到时各走一次）。 */
+    private applyBlockVariants(): void {
+        const count = Math.min(this.slots.length, this.fillSprites.length);
+        for (let i = 0; i < count; i += 1) {
+            this.writeBlockVariant(i, this.slots[i].variant);
         }
     }
 

@@ -74,11 +74,10 @@ export const ROLE_GEM_SOCKET_COUNT = 5;
  *
  * 规则 302：`as const` 对象 + 同名派生类型，不用 `enum`（样板见 `main/ChestTypes`）。
  */
-export const EquipEvolveTab = {
-    Strengthen: 'strengthen',
-    Upgrade: 'upgrade',
-} as const;
-export type EquipEvolveTab = (typeof EquipEvolveTab)[keyof typeof EquipEvolveTab];
+export enum EquipEvolveTab {
+    Strengthen = 'strengthen',
+    Upgrade = 'upgrade',
+}
 
 export interface IRoleGemEntry extends IRoleBagEntry {
     readonly kind: 'gem';

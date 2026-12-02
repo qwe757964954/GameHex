@@ -11,14 +11,12 @@
 /**
  * 统计事件类型。用 as const 对象加同名派生类型，不用 enum。
  */
-export const ZC_BATTLE_STAT_EVENT_TYPE = {
-    /** 怪物波次：kv = ['0', 波次数]。 */
-    Wave: 1,
-    /** 伤害统计：kv = ['harm', 伤害总数]。 */
-    Damage: 2,
-} as const;
+export enum ZC_BATTLE_STAT_EVENT_TYPE {
+    Wave = 1,
+    Damage = 2,
+}
 
-export type ZCBattleStatEventType = (typeof ZC_BATTLE_STAT_EVENT_TYPE)[keyof typeof ZC_BATTLE_STAT_EVENT_TYPE];
+export type ZCBattleStatEventType = ZC_BATTLE_STAT_EVENT_TYPE;
 
 /** 伤害统计的 kv key，协议定死。 */
 export const ZC_BATTLE_STAT_DAMAGE_KEY = 'harm';

@@ -7,7 +7,7 @@ import { CHEST_EVENTS } from '../../main/ChestEvents';
 import { TerritoryUiEvent, type ITerritoryChestRewardEntry } from '../../territory/application/TerritoryEvents';
 import { TerritoryChestOpenPage } from '../../territory/view/TerritoryChestOpenPage';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
-import { chestLegendHeroesOf } from '../../territory/model/TerritoryChestOpenLayout';
+import { chestLegendHeroesOf } from '../../territory/view/TerritoryChestOpenLayout';
 import { HeroObtainPage } from '../../card/view/HeroObtainPage';
 import { loadCardLevelUpRows, loadPvpCardRarities } from '../../card/CardLineupDecks';
 import { createItemCounter } from '../../card/ItemBag';

@@ -6,18 +6,18 @@ import ts from 'typescript';
 import {
     TERRITORY_CHEST_SPECS,
     territoryChestFlyArriveAt,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
-import * as chestAnimationModule from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
+import * as chestAnimationModule from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import {
     isTerritoryHeroRewardResId,
     collectTerritoryHeroRewards,
-} from '../assets/script/app/territory/model/TerritoryHeroReward';
-import * as heroRewardModule from '../assets/script/app/territory/model/TerritoryHeroReward';
+} from '../assets/script/app/territory/view/TerritoryHeroReward';
+import * as heroRewardModule from '../assets/script/app/territory/view/TerritoryHeroReward';
 import * as monsterBoxSettleModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSettle';
 import {
     TERRITORY_SILVER_RES_ID,
     TERRITORY_STAMINA_RES_ID,
-} from '../assets/script/app/territory/model/TerritoryResourceGain';
+} from '../assets/script/app/territory/view/TerritoryResourceGain';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 
 /**
@@ -119,7 +119,7 @@ test('★ 三档起飞时刻都在停播之前，且逐档更晚（钩子不能�
  *
  * 不跑构造函数（prefab 树 / Graphics 全在 prefab 里，夹具搭不出也不该搭）：
  * 用 `Object.create(prototype)` 只填被测方法真正读到的字段，其余方法在实例上覆盖掉。
- * `model/TerritoryChestAnimation` 与 `model/TerritoryHeroReward` 直接给**真模块** ——
+ * `view/TerritoryChestAnimation` 与 `view/TerritoryHeroReward` 直接给**真模块** ——
  * 抄一份判据就变成「两边各改一半还能一起绿」。
  */
 function loadChestViewClass(): any {
@@ -145,8 +145,8 @@ function loadChestViewClass(): any {
                 UITransform: class {},
                 Vec3: class { constructor(public x = 0, public y = 0, public z = 0) {} },
             };
-            if (id === '../model/TerritoryChestAnimation') return chestAnimationModule;
-            if (id === '../model/TerritoryHeroReward') return heroRewardModule;
+            if (id === '../view/TerritoryChestAnimation' || id === './TerritoryChestAnimation') return chestAnimationModule;
+            if (id === '../view/TerritoryHeroReward' || id === './TerritoryHeroReward') return heroRewardModule;
             if (id === '../model/TerritoryMonsterBoxSettle') return monsterBoxSettleModule;
             // 开箱视图的固定引用表（prefab 组件）。本夹具不跑构造函数，给空壳即可。
             if (id === './TerritoryChestViewBinding') return { TerritoryChestViewBinding: class {} };

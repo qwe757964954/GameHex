@@ -28,8 +28,8 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-import * as chapterSwitch from '../assets/script/app/territory/model/TerritoryChapterSwitch';
-import * as battleIntro from '../assets/script/app/territory/model/TerritoryBattleIntro';
+import * as chapterSwitch from '../assets/script/app/territory/view/TerritoryChapterSwitch';
+import * as battleIntro from '../assets/script/app/territory/view/TerritoryBattleIntro';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
@@ -66,8 +66,8 @@ function loadPageClass(): any {
         module: { exports },
         require: (name: string) => {
             if (name === 'cc') return cc;
-            if (name === '../territory/model/TerritoryChapterSwitch') return chapterSwitch;
-            if (name === '../territory/model/TerritoryBattleIntro') return battleIntro;
+            if (name === '../territory/view/TerritoryChapterSwitch') return chapterSwitch;
+            if (name === '../territory/view/TerritoryBattleIntro') return battleIntro;
             if (name === '../../framework/event/EventMgr') {
                 return { EventMgr: { instance: { emit() {}, on() {}, offTarget() {} } } };
             }

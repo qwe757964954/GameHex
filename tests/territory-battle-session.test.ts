@@ -54,6 +54,7 @@ function fixture(failure = false) {
     });
     const modules: Record<string, unknown> = {
         '../../zcds/application/ZCBattlePreparation': preparation,
+        '../../zcds/application/ZCGameEntry': { ZCGameEntryMode: { Match: 'match', Defence: 'defence' } },
         '../../../framework/procedure/ProcedureManager': { ProcedureManager: { navigate: (_route: string, params: ZCGameEntryParams) => routes.push(params) } },
         '../../../core/runtime/GameRoute': { GameRoute: { Battle: 'battle' } },
         '../../../core/asset/ResourceScope': { ResourceScope },
@@ -69,7 +70,8 @@ function fixture(failure = false) {
         './TerritoryController': { TerritoryController },
         './TerritoryChapterLoader': { TerritoryChapterLoader: class {} },
         './TerritoryCellRepository': { TerritoryCellRepository: class { cancelBattleStart() {} } },
-        './TerritoryChapterInfoRepository': { TerritoryChapterInfoRepository: { instance: { availableChapters: [1] } } },
+        './TerritoryChapterInfoRepository': { TerritoryChapterInfoRepository: { instance: {
+            availableChapters: [1], selectedChapter: 0 } } },
         './TerritorySaveStoreAdapter': { TerritorySaveStoreAdapter: class {} },
         './TerritoryTexts': territoryTexts,
     };

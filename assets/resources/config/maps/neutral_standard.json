@@ -744,6 +744,16 @@
       "row": 3,
       "column": 7,
       "groupId": 13001
+    },
+    {
+      "row": 0,
+      "column": 4,
+      "groupId": 20001
+    },
+    {
+      "row": 16,
+      "column": 4,
+      "groupId": 20001
     }
   ]
 }

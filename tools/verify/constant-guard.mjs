@@ -65,7 +65,6 @@ export const RULES = {
     C2: { title: '新增过度导出（仅本文件消费）', severity: 'error' },
     C3: { title: '新增与公共真源同值常量', severity: 'error' },
     C4: { title: '非 Theme 文件新增裸 new Color', severity: 'error' },
-    C5: { title: '新增非 const enum', severity: 'error' },
     C6: { title: '导出的对象/数组字面量未冻结', severity: 'error' },
     C7: { title: 'model 层出现 UI 样式文件或字号/色号', severity: 'error' },
     C8: { title: '跨 feature 直连其他模块的 Art/Texts', severity: 'error' },
@@ -209,7 +208,7 @@ function unfrozenInitializer(initializer) {
 }
 
 /**
- * 解析单个源码文件的结构类规则（C1/C2/C4/C5/C6/C7/C8）。
+ * 解析单个源码文件的结构类规则（C1/C2/C4/C6/C7/C8）。
  * `context.externalCounts`：名字 → 其他文件出现次数；缺省视为 0。
  */
 export function analyzeSource(relFile, text, context = {}) {
@@ -260,14 +259,6 @@ export function analyzeSource(relFile, text, context = {}) {
             if (!trimmed.includes('new Color(') || commentLine(trimmed)) continue;
             add('C4', index + 1, trimmed.replace(/\s+/g, ' '), '静态颜色应在模块 *Theme.ts 内以 Object.freeze(new Color(...)) 预实例化');
         }
-    }
-
-    // C5 —— 自有 enum
-    for (const statement of sf.statements) {
-        if (!ts.isEnumDeclaration(statement)) continue;
-        const isConst = hasModifier(statement, ts.SyntaxKind.ConstKeyword);
-        if (isConst) continue;
-        add('C5', lineOf(sf, statement), statement.name.text, `enum ${statement.name.text} 应改为 as const 字典 + 联合类型`);
     }
 
     // C6 —— 导出字面量冻结

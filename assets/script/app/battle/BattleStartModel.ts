@@ -65,18 +65,26 @@ export function chapterTreasureBattleParams(chapterId: number, cellId: number): 
  * 战斗单元来源类型，对应 CmdBattleUnitInfo.unitType：1 玩家、2 机器人、3 怪物。
  * 协议字段可选，老服务端不下发。缺省不能当成玩家，否则战绩和结算口径都会错。
  */
-export const ZC_BATTLE_UNIT_TYPE = {
-    Player: 1,
-    Robot: 2,
-    Monster: 3,
-} as const;
+export enum ZC_BATTLE_UNIT_TYPE {
+    Player = 1,
+    Robot = 2,
+    Monster = 3,
+}
 
-export type ZCBattleUnitType = (typeof ZC_BATTLE_UNIT_TYPE)[keyof typeof ZC_BATTLE_UNIT_TYPE];
+export type ZCBattleUnitType = ZC_BATTLE_UNIT_TYPE;
 
 /** 服务端下发的单个战斗单元。 */
 export interface ZCBattleHero {
     readonly heroId: number;
     readonly level: number;
+}
+
+export interface ZCBattleTower {
+    readonly towerId: number;
+    readonly hp: number;
+    readonly attack: number;
+    /** 服务端下发的防御塔普攻技能 ID 列表（`pvpSkill`）。旧回包缺省。 */
+    readonly unitSkillIds?: readonly number[];
 }
 
 /**
@@ -155,6 +163,8 @@ export interface ZCBattleUnit {
     readonly artifactLevel: number;
     /** 对局阵营所使用的主角皮肤。旧服务端可能省略。 */
     readonly skinId?: number;
+    /** 此阵营战前的防御塔列表及服务端下发的数值。 */
+    readonly towers?: readonly ZCBattleTower[];
     /** 来源类型；缺省或未知值不能当成玩家。 */
     readonly unitType?: ZCBattleUnitType;
     /** PVP buff；老服务端不下发时为 []。 */
@@ -252,6 +262,28 @@ export function battleBuffRatio(buffs: readonly ZCBattleBuff[] | null | undefine
     return result;
 }
 
+function isBattleUInt32(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+}
+
+function normalizeBattleTowers(infos: readonly CmdDefenceTowerInfo[] | null | undefined): ZCBattleTower[] {
+    const towers: ZCBattleTower[] = [];
+    for (const info of infos ?? []) {
+        if (!info || !isBattleUInt32(info.tId) || info.tId === 0
+            || !isBattleUInt32(info.hp) || !isBattleUInt32(info.attack)) continue;
+        const unitSkillIds = Array.isArray(info.unitSkillIds)
+            ? info.unitSkillIds.filter((id): id is number => isBattleUInt32(id) && id > 0)
+            : [];
+        towers.push({
+            towerId: info.tId,
+            hp: info.hp,
+            attack: info.attack,
+            ...(unitSkillIds.length ? { unitSkillIds } : {}),
+        });
+    }
+    return towers;
+}
+
 /** CmdBattleUnitInfo → ZCBattleUnit；campId / showInfo 缺失返回 null。 */
 export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined): ZCBattleUnit | null {
     if (!info) return null;
@@ -271,9 +303,9 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
     const heroes = roster.filter((hero) => hero !== mine && hero !== hq);
     // Protobuf 的原型默认值是 0，只有解码出的自有属性才表示服务端明确下发。
     const wall = Object.prototype.hasOwnProperty.call(info, 'wallLevel')
-        && Number.isInteger(info.wallLevel) && info.wallLevel >= 0 && info.wallLevel <= 0xffffffff
+        && isBattleUInt32(info.wallLevel)
         ? info.wallLevel : undefined;
-    const skinId = Number.isInteger(info.skinId) && info.skinId > 0 && info.skinId <= 0xffffffff
+    const skinId = isBattleUInt32(info.skinId) && info.skinId > 0
         ? info.skinId : undefined;
     // `campId` / `unitId` / `power` / `gradeId` / `gradeScore` / `artifactId` / `artifactLevel`
     // 在 proto 里都是 `int32` / `uint32` ⇒ 运行时就是 number，不再过一遍 Long 转换；
@@ -299,6 +331,7 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
         artifactId: info.artifactId,
         artifactLevel: info.artifactLevel,
         ...(skinId === undefined ? {} : { skinId }),
+        towers: normalizeBattleTowers(info.towerInfos),
         unitType: normalizeBattleUnitType(info.unitType),
         buffs: parseBattleBuffs(info.buffInfo),
         heroAttrs: parseBattleHeroAttrs(info.attrs),
@@ -339,14 +372,13 @@ export function parseBattleHeroAttrs(infos: CmdPvpHeroAttrInfo[] | null | undefi
                 ? CARD_LEVEL_ATTR_STAT[attrId] : undefined;
             const modifier = key || !Object.prototype.hasOwnProperty.call(BATTLE_HERO_MODIFIER_STATS, attrId)
                 ? undefined : BATTLE_HERO_MODIFIER_STATS[attrId];
-            //  合法性按**目标字段**判，不按 attrId 判：`maxHp.add = 0` 与 `maxHp = 0` 一样没意义，
-            //  `attack` 系列允许 0 / 负数（服务端会下发减法类规则）。
+            // 百分比允许 0 和负值，服务端可明确下发无加成或减益。
             const rateKey = attrId === ZC_BATTLE_RATE_KEYS.attack ? 'attackRate'
                 : attrId === ZC_BATTLE_RATE_KEYS.hp ? 'hpRate' : undefined;
             const statId = key ?? modifier?.statId;
             const value = typeof attr.value === 'string' && attr.value.trim() !== '' ? Number(attr.value) : NaN;
             const valid = rateKey ? value >= 0 && (rateKey === 'attackRate' || value > 0)
-                : statId && (statId === 'attack' || value !== 0);
+                : statId && (modifier?.operation === 'addRate' || statId === 'attack' || value !== 0);
             if (!valid || !Number.isFinite(value)) {
                 console.warn('[BattleStartModel] 无效英雄属性，已跳过', heroId, attr);
                 continue;
@@ -362,9 +394,8 @@ export function parseBattleHeroAttrs(infos: CmdPvpHeroAttrInfo[] | null | undefi
                 }
                 entry.attributes[key] = value;
             } else if (modifier) {
-                // 万分制传最终倍率，旧回包仍可传小数增减量，NPC 用 1 表示不变。
-                const modifierValue = modifier.operation === 'addRate' && value >= 1
-                    ? (value === 1 ? 0 : (value - 10_000) / 10_000) : value;
+                // 回包用百分数表示增减幅度，战斗模型使用小数比例。
+                const modifierValue = modifier.operation === 'addRate' ? value / 100 : value;
                 const previous = entry.modifiers.get(attrId);
                 if (previous && previous.value !== modifierValue) {
                     //  这里按 `attrId` 覆盖，**不是**累加（下游 `applyZCTypedUnitModifiers` 才做累加）。

@@ -22,7 +22,7 @@ import {
     isEntranceRowVisible,
 } from './MainEntranceVisible';
 import type { EntrancePlayerState, EntranceVisibleRow } from './MainEntranceVisible';
-import { cubicOut } from '../../core/math/Easing';
+import { easing } from 'cc';
 import { clamp01Finite } from '../../core/math/Scalar';
 
 
@@ -269,7 +269,7 @@ export function chestEntryPopScale(elapsedSeconds: number): number {
     if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return 0;
     if (elapsedSeconds >= CHEST_ENTRY_POP_SECONDS) return 1;
     const p = elapsedSeconds / CHEST_ENTRY_POP_SECONDS;
-    if (p < POP_RISE_PORTION) return CHEST_ENTRY_POP_OVERSHOOT * cubicOut(clamp01Finite(p / POP_RISE_PORTION));
+    if (p < POP_RISE_PORTION) return CHEST_ENTRY_POP_OVERSHOOT * easing.cubicOut(clamp01Finite(p / POP_RISE_PORTION));
     const fall = (p - POP_RISE_PORTION) / (1 - POP_RISE_PORTION);
-    return CHEST_ENTRY_POP_OVERSHOOT + (1 - CHEST_ENTRY_POP_OVERSHOOT) * cubicOut(clamp01Finite(fall));
+    return CHEST_ENTRY_POP_OVERSHOOT + (1 - CHEST_ENTRY_POP_OVERSHOOT) * easing.cubicOut(clamp01Finite(fall));
 }

@@ -3,10 +3,10 @@ import './cocos-easing-loader.cjs';
  * 采样「地皮换色」的曲线与错峰档期，输出 JSON 给 `tools/preview_hex_recolor.py` 画图。
  *
  * 与 `preview_hex_spawn_curves.ts` 同一套路：**图与代码同一份真源** —— 这里直接调
- * `model/TerritoryHexRecolor` 的真函数采样，改了参数重跑一遍图就跟着变，不会漂。
+ * `view/TerritoryHexRecolorCurve` 的真函数采样，改了参数重跑一遍图就跟着变，不会漂。
  *
  * 用法（在仓库根目录）：
- *     npx tsx tools/preview_hex_recolor_curves.ts
+ *     npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_hex_recolor_curves.ts
  */
 import { writeFileSync } from 'node:fs';
 import {
@@ -21,7 +21,7 @@ import {
     territoryHexRecolorBatchSeconds,
     territoryHexRecolorDelays,
     territoryHexRecolorFrame,
-} from '../assets/script/app/territory/model/TerritoryHexRecolor';
+} from '../assets/script/app/territory/view/TerritoryHexRecolorCurve';
 
 const OUT = 'docs/.tmp-hex-recolor-curves.json';
 /** 采样步长 1/240s：交叉那一段只有 90ms，太粗会看不出"两层同时可见"。 */

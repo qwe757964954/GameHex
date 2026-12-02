@@ -1,22 +1,20 @@
 import { sys } from 'cc';
 import { GameNet } from '../../net/GameNet';
-import { toCount } from '../../net/RequestGuard';
 import { RequestCityChapterInfo } from './RequestTerritoryChapterInfoMsg';
+import {
+    normalizeChapterInfo,
+    resolveSelectedChapter,
+    type ITerritoryChapterInfo,
+} from '../model/TerritoryChapterInfo';
 
 import { READ_TIMEOUT_MS_LONG as READ_TIMEOUT_MS } from '../../net/Timeouts';
 /**
  * 占城（领地）账号级章节汇总 Repository（进程级单例）。
  *
- * 与单章格子的 TerritoryCellRepository 分工：本类只存跨章汇总（上次挂机时间与已开放章节），
- * 登录后拉一次并持久化到本地，冒险页打开时直接读取。
+ * 与单章格子的 TerritoryCellRepository 分工：本类只存跨章汇总（上次挂机时间、已开放章节
+ * 与服务端选择章节），登录后拉一次并持久化到本地，冒险页打开时直接读取。
  * 服务端 Bro 是整包覆盖而非增量，收到后直接替换，不做集合并集，避免回档时本地不收敛。
  */
-
-/** 归一后的章节快照。chapters 已去重、升序、过滤非法项；idleTime 为非负秒。 */
-export interface ITerritoryChapterInfo {
-    readonly idleTime: number;
-    readonly chapters: readonly number[];
-}
 
 /** 读超时：与单章格子 Req 同一档（5s）；登录后并行发，不阻塞主流程。 */
 
@@ -44,6 +42,11 @@ export class TerritoryChapterInfoRepository {
     /** 当前快照；从未拉过 / 未绑定时为 `null`。界面应回落 {@link availableChapters}。 */
     get current(): ITerritoryChapterInfo | null {
         return this.snapshot;
+    }
+
+    /** 服务端当前选择的章节；没快照 / 非法 / 不可切时返回 0。 */
+    get selectedChapter(): number {
+        return resolveSelectedChapter(this.snapshot?.selectChapter ?? 0, this.availableChapters);
     }
 
     /**
@@ -109,7 +112,13 @@ export class TerritoryChapterInfoRepository {
         const raw = Number(seconds);
         if (!Number.isFinite(raw) || raw <= 0) return;
         const idleTime = Math.floor(raw);
-        this.applySnapshot({ idleTime, chapters: this.snapshot?.chapters ?? FALLBACK_CHAPTERS }, true);
+        // `selectChapter` 与挂机起点同属一份快照：写回 idleTime 时必须原样带上，
+        // 否则登录首次进页的章节会在领过一次奖后丢成 0。
+        this.applySnapshot({
+            idleTime,
+            chapters: this.snapshot?.chapters ?? FALLBACK_CHAPTERS,
+            selectChapter: this.snapshot?.selectChapter ?? 0,
+        }, true);
     }
 
     // ============================================================
@@ -184,34 +193,11 @@ export class TerritoryChapterInfoRepository {
 }
 
 // ============================================================
-// 纯函数：归一化（不碰引擎，便于单测）
+// 内部纯函数
 // ============================================================
 
 /** Bro/Rsp 的外层包：`{ info: ChapterInfo }`。剥一层壳。 */
 function readInfoField(msg: unknown): unknown {
     if (!msg || typeof msg !== 'object') return null;
     return (msg as { info?: unknown }).info ?? msg;
-}
-
-/**
- * 把任意形状的 `ChapterInfo` 归一为 {@link ITerritoryChapterInfo}。
- *
- * - `idleTime`：uint32 → 非负整数；非法给 0；
- * - `chapters`：repeated uint32 → 过滤非正整数、去重、升序；
- * - 整个 `info` 形状都不对时返回 `null`（不抛、不落库）。
- */
-export function normalizeChapterInfo(info: unknown): ITerritoryChapterInfo | null {
-    if (!info || typeof info !== 'object') return null;
-    const record = info as { idleTime?: unknown; chapters?: unknown };
-    const idle = toCount(record.idleTime);
-    const rawChapters = Array.isArray(record.chapters) ? record.chapters : [];
-    const chapterSet = new Set<number>();
-    for (let i = 0; i < rawChapters.length; i++) {
-        const n = Math.floor(toCount(rawChapters[i]));
-        if (Number.isSafeInteger(n) && n >= 1) {
-            chapterSet.add(n);
-        }
-    }
-    const chapters = Array.from(chapterSet).sort((a, b) => a - b);
-    return { idleTime: Number.isSafeInteger(idle) && idle >= 0 ? idle : 0, chapters };
 }

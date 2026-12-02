@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
+import { easing, _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
 import type { ZCCardReveal } from '../model/ZCGameTypes';
 import { ZC_OWNER_ORDER, ZCOwner } from '../model/ZCMapConfig';
 
@@ -147,7 +147,7 @@ export function legendRoleProgress(elapsedSeconds: number, slideSeconds: number)
 */
 export function legendRoleEase(progress: number): number {
     const k = !(progress > 0) ? 0 : progress >= 1 ? 1 : progress;
-    return 1 - (1 - k) ** 3;
+    return easing.cubicOut(k);
 }
 
 /** 渲染传说卡出场横幅；位置和动画由 reveal 进度驱动，避免补间状态残留。*/
@@ -311,7 +311,7 @@ export class ZCGameLegendBannerView extends Component {
         const bannerHalfWidth = this.bannerWidth() / 2;
         const startX = -this.viewWidth / 2 - bannerHalfWidth;
         const slide = Math.min(1, progress / ZCGameLegendBannerView.SLIDE_PROGRESS);
-        const eased = 1 - (1 - slide) ** 3;
+        const eased = easing.cubicOut(slide);
         // 终点 x 恒为 0（横幅宽 720 = 竖屏逻辑宽，满宽摆放、不分列）；
         // 终点 y 是各自的竖向格心（按人数均分屏高）。
         const targetY = layoutYOf(reveal.owner, this.playerCount, this.viewHeight);

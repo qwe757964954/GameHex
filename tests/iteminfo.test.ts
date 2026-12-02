@@ -123,7 +123,7 @@ test('A3 面板/底板/行 的宽度关系：底板包住行、面板包住底�
     assert.equal(ITEM_INFO_PLATE_WIDTH - ITEM_INFO_ROW_WIDTH, 23);
 });
 
-test('A4 类型名按 ItemType 枚举口径；未登记/非法返回空串（页面据此藏掉整行）', () => {
+test('A4 类型名按 `itemType.json` 的 `type` 列口径；未登记/非法返回空串（页面据此藏掉整行）', () => {
     assert.equal(itemTypeNameOf(1), '普通');
     assert.equal(itemTypeNameOf(5), '技能书');
     assert.equal(itemTypeNameOf(8), '装备图纸');

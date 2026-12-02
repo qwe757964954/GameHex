@@ -6,8 +6,8 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
-import * as territoryPreviewCinemaModule from '../assets/script/app/territory/model/TerritoryPreviewCinema';
-import * as territoryBattleApproachModule from '../assets/script/app/territory/model/TerritoryBattleApproach';
+import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
+import * as territoryBattleApproachModule from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 import * as territoryMonsterPatrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
@@ -64,9 +64,9 @@ function loadTheme(): IThemeExports {
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
             // 「预告首领关」过场的时间轴（2026-11-09）：给**真模块**（纯函数、零 cc）。
             // 退化成空实现会让「什么时候推镜 / 什么时候放开压住格」的断言无从断言。
-            if (id === '../model/TerritoryPreviewCinema') return territoryPreviewCinemaModule;
+            if (id === '../view/TerritoryPreviewCinema' || id === './TerritoryPreviewCinema') return territoryPreviewCinemaModule;
             // 战斗过场曲线（2026-11-02）：纯函数、与本文件判据无关 ⇒ 给真模块，别抄一份常量。
-            if (id === '../model/TerritoryBattleApproach') return territoryBattleApproachModule;
+            if (id === '../view/TerritoryBattleApproach' || id === './TerritoryBattleApproach') return territoryBattleApproachModule;
             if (id === '../model/TerritoryChestHint') return {
                 TERRITORY_CHEST_HINT_SECONDS: 1.5,
                 territoryChestHintBounceOffset: () => 0,

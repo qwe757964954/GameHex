@@ -20,64 +20,37 @@
  *    数值本身**不要重排** —— 它是配置表里的数字（`dayChallengeActTask.goto` /
  *    `taskUnion.goto`），改了就得同步改表。
  */
-export const JUMP_TYPE = {
-    NONE: 0,
-    /** 英雄 / 角色 —— 老端切底栏「角色」页（`TabRoleMain`）。 */
-    HERO: 1,
-    /** 战斗 —— 老端切底栏「战斗」页（`TabFight`）。 */
-    FIGHT: 2,
-    /** 装备强化 —— 老端 `CtrlAlert.OpenLayerEquipEvolve(0)`（装备进化浮层）。 */
-    EQUIP_BUILD: 3,
-    /** 民兵天赋 */
-    MILTIAATTR: 4,
-    /** 兵营 —— 老端切底栏「兵营」页。 */
-    ARMY: 5,
-    /** 装备升品 —— 老端 `CtrlAlert.OpenLayerEquipEvolve(1)`。 */
-    EQUIP_UPLV: 6,
-    /** 快速战斗 —— 老端 `GotoFight(chapter, stage)` 直接进战斗。 */
-    FAST_FIGHT: 7,
-    /** 商店 —— 老端切底栏「商店」页（`TabStoreMain`）。 */
-    SHOP: 8,
-    /** 征收（挂机）—— 老端 `CtrlHang.openLayerHang()`。 */
-    HANG: 9,
-    /** 联盟 —— 老端切底栏「仙盟」页（`TabLeague`）。 */
-    LEAGUE: 10,
-    /** 联盟商店 —— 老端 `CtrlLeague.OpenLayerLeagueStore()`。 */
-    LEAGUE_SHOP: 11,
-    /** 联盟捐献 —— 老端 `CtrlLeague.OpenLayerLeagueDonate()`。 */
-    LEAGUE_DONATE: 12,
-    /** 每日挑战 —— 老端 `CtrlActivity.openLayerActivity()`（就是本页）。 */
-    DAY_CHALLENGE: 13,
-    /** 神源 —— 老端 `CtrlInstance.openLayerShenYuan()`。 */
-    SHEN_YUAN: 14,
-    /** 装备分解 —— 老端 `CtrlAlert.OpenLayerEquipBreak()`。 */
-    EQUIP_DESTROY: 15,
-    /** 装备副本 —— 老端 `CtrlInstance.openLayerEquipInstance()`。 */
-    EQUIP_INSTANCE: 16,
-    /** 主城建造 —— 老端 `CtrlMainCity.openLayerMainWalledCity()`。 */
-    CITY_BUILD: 17,
-    /** 武将 —— 老端 `CtrlArmy.openGeneeralMain()`。 */
-    GENERAL: 18,
-    /** 军师 —— 老端 `CtrlArmy.openLayerAdvisorMain()`。 */
-    ADVISOR: 19,
-    /** 守卫剑阁 —— 老端**空实现**（代码被注释掉了）。 */
-    GUARD_JIAN_GE: 20,
-    /** 祈神 —— 老端 `CtrlPleaseGod.openPleaseGod()`。 */
-    PLEASGOD: 21,
-    /** 排行榜 —— 老端 `CtrlRank.openLayerMainRank()`。 */
-    RANK: 22,
-    /** 首充 —— 老端 `CtrlFirstRecharge.openLayerFirstRecharge()`。 */
-    FIRST_CHARGE: 23,
-    /** 战令 —— 老端 `CtrlBattleToken.openLayerBattleToken()`。 */
-    BattleToken: 24,
-    /** 守卫 —— 老端 `CtrlGuards.openLayerGuards()`。 */
-    GUARDS: 25,
-    /** 转盘活动 —— 老端 `CtrlActivity.openSpinActivity(args)`。 */
-    SPIN_ACTIVITY: 26,
-} as const;
+export enum JUMP_TYPE {
+    NONE = 0,
+    HERO = 1,
+    FIGHT = 2,
+    EQUIP_BUILD = 3,
+    MILTIAATTR = 4,
+    ARMY = 5,
+    EQUIP_UPLV = 6,
+    FAST_FIGHT = 7,
+    SHOP = 8,
+    HANG = 9,
+    LEAGUE = 10,
+    LEAGUE_SHOP = 11,
+    LEAGUE_DONATE = 12,
+    DAY_CHALLENGE = 13,
+    SHEN_YUAN = 14,
+    EQUIP_DESTROY = 15,
+    EQUIP_INSTANCE = 16,
+    CITY_BUILD = 17,
+    GENERAL = 18,
+    ADVISOR = 19,
+    GUARD_JIAN_GE = 20,
+    PLEASGOD = 21,
+    RANK = 22,
+    FIRST_CHARGE = 23,
+    BattleToken = 24,
+    GUARDS = 25,
+    SPIN_ACTIVITY = 26,
+}
 
-/** `JUMP_TYPE` 的数值联合。 */
-export type JumpType = (typeof JUMP_TYPE)[keyof typeof JUMP_TYPE];
+export type JumpType = JUMP_TYPE;
 
 /**
  * 跳转的「打开方式」。

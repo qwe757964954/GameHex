@@ -38,10 +38,10 @@ export const HJ_FALLBACK_SWEEP_FREE_TIMES = 3;
  * 体力的 `resId`。
  *
  * 老端 `LayerHangUI.init` 里是 `this.ModelMgr.ModelGoods.GetGoodsIconKeyByRefId(roleProperty.end)`，
- * 而 `roleProperty` 是 **`generated/refGen/RefEnum.ts` 里的代码枚举**（不是 `roleProperty.json` 的列！
- * 那张表只有 `resId/key/type/name/quality/describe/showType/unenoughTips/access/useJump` 十列，
- * 根本没有 `end`）。`RefEnum.roleProperty.end = 9`，两端同值（已逐行比对）。
- * 表里 `resId = 9` 那行 `name = 体力`、`icon = 图标_体力`、`quality = 3` ⇒ 常量与图标路径据此。
+ * `roleProperty.end` 是**老端代码枚举值**，不是 `roleProperty.json` 的列
+ * （那张表只有 `resId/key/type/name/quality/describe/showType/unenoughTips/access/useJump` 十列，
+ * 根本没有 `end`）。表里 `resId = 9` 那行 `name = 体力`、`icon = 图标_体力`、`quality = 3`
+ * ⇒ 常量与图标路径据此。
  */
 export const HJ_END_RES_ID = 9;
 

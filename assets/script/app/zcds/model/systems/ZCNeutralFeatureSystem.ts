@@ -6,14 +6,13 @@ import { ownersForPlayerCount, type ZCOwner } from '../ZCMapConfig';
 import { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 import type { ZCMonsterFocusBlock } from '../ZCMonsterPresentation';
-import { neutralResourceItemOf, ZCNeutralResourceType, type IZCNeutralFeatureConfig } from '../ZCNeutralResourceGroup';
+import { isZCAwakeMonster, neutralResourceItemOf, ZCNeutralResourceType, type IZCNeutralFeatureConfig } from '../ZCNeutralResourceGroup';
 import type { IZCBarracksSpawn } from './ZCEconomySystem';
 import { ZCTargetingSystem } from './ZCTargetingSystem';
 import { ZCTileSystem } from './ZCTileSystem';
 
-export interface IZCNeutralFeatureContext {
-    readonly ownerBuildingLevels?: ZCMatchConfig['ownerBuildingLevels'];
-    readonly rules: Pick<ZCRuntimeRules, 'neutralMonsterFocusSwitchCdSeconds' | 'neutralMonsterRegenDelaySeconds' | 'neutralMonsterRegenRate' | 'combatDistanceScale' | 'wallMaxHp'>;
+export interface IZCNeutralFeatureContext extends Pick<ZCMatchConfig, 'ownerBuildingLevels' | 'ownerWallSkills'> {
+    readonly rules: Pick<ZCRuntimeRules, 'neutralMonsterFocusSwitchCdSeconds' | 'neutralMonsterRegenDelaySeconds' | 'neutralMonsterRegenRate' | 'combatDistanceScale' | 'wallMaxHp' | 'wallHpByLevel'>;
     random(): number;
     definition(unit: ZCUnitState): ZCUnitDefinition;
     monsterDefinition(card: ZCDeckCard): ZCUnitDefinition;
@@ -23,11 +22,6 @@ export interface IZCNeutralFeatureContext {
     damageStructure(hex: ZCHexState, damage: number, owner: ZCOwner, fromId: number): void;
     capture(hex: ZCHexState, owner: ZCOwner): void;
     changed(): void;
-}
-
-export function isZCAwakeMonster(hex: Readonly<ZCHexState>): boolean {
-    return neutralResourceItemOf(hex.neutralResourceId)?.resourceType === ZCNeutralResourceType.Monster
-        && hex.neutralFeature?.awake === true && !hex.neutralFeature.claimed && hex.hp > 0;
 }
 
 /** 身份仍是出生格；战斗与渲染共享这一段逻辑时间轴。*/
@@ -84,7 +78,7 @@ export class ZCNeutralFeatureSystem {
                 const feature = hex.neutralFeature;
                 if (feature.claimed && (item.resourceType === ZCNeutralResourceType.Horn || item.resourceType === ZCNeutralResourceType.Extension)) {
                     if (!hex.developmentResolved && hex.owner !== 'neutral') {
-                        ZCTileSystem.finishDevelopment(hex, this.context.rules.wallMaxHp, this.context.ownerBuildingLevels?.[hex.owner]?.wall);
+                        ZCTileSystem.finishDevelopment(hex, this.context);
                     }
                     if (item.resourceType === ZCNeutralResourceType.Horn || feature.lineProgress >= feature.lineHexIds?.length) {
                         hex.neutralResourceId = null;
@@ -152,7 +146,7 @@ export class ZCNeutralFeatureSystem {
             hex.owner = owner;
             feature.claimed = true;
             if (item.resourceType === ZCNeutralResourceType.Extension || item.resourceType === ZCNeutralResourceType.Horn) {
-                ZCTileSystem.finishDevelopment(hex, this.context.rules.wallMaxHp, this.context.ownerBuildingLevels?.[owner]?.wall);
+                ZCTileSystem.finishDevelopment(hex, this.context);
             }
             if (item.resourceType === ZCNeutralResourceType.Extension) this.extend(state, hex, neighborId, owner);
             if (item.resourceType === ZCNeutralResourceType.Horn) {

@@ -4,7 +4,7 @@
 用法（在仓库根目录）：
     C:/Users/Administrator/.workbuddy/binaries/python/envs/default/Scripts/python.exe tools/preview_hex_recolor.py
 
-流程：先 `npx tsx tools/preview_hex_recolor_curves.ts` 按模型逐帧采样 → 再用 PIL 画 → 删掉中间 JSON。
+流程：先 `npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_hex_recolor_curves.ts` 按模型逐帧采样 → 再用 PIL 画 → 删掉中间 JSON。
 产物：docs/章节地图地皮换色预览.png
 
 图里有三块：
@@ -58,7 +58,7 @@ F_NUM = font(13, True)
 
 
 def sample() -> dict:
-    subprocess.run([NPX, 'tsx', 'tools/preview_hex_recolor_curves.ts'], cwd=ROOT, check=True)
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_hex_recolor_curves.ts'], cwd=ROOT, check=True)
     with open(CURVES, 'r', encoding='utf-8') as handle:
         return json.load(handle)
 

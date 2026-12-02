@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { validateSkillPipeline } from '../tools/config/validate_skill_pipeline.mjs';
+import { projectGemModifiers } from '../tools/config/gem_modifier_config.mjs';
 
 const TABLES = [
     'pvpSkill', 'pvpCard', 'pvpAttrMap', 'pvpModifierOverride', 'pvpUnitGrowth',
@@ -32,6 +33,47 @@ test('技能导表校验覆盖老 Client 四表引用链', () => {
     assert.equal(current.ok, true, current.errors.join('\n'));
     assert.equal(current.counts.skillEffect, rows('skillEffect').length);
     assert.match(current.warnings.join('\n'), /老 Client Buff.*仍禁用/);
+});
+
+test('宝石生效数值同步生成两端修改器，校验拒绝缺失、重复和数值漂移', () => {
+    const client = fixture();
+    const server = mkdtempSync(join(tmpdir(), 'gem-modifier-server-'));
+    try {
+        const pilot = { id: 101, type: 101, modify: [90000001], effectValue: 15 };
+        const original = { id: 90000001, name: '', icon: '' };
+        const clientModifiers = rows('skillAttrModifier').filter((row) => row.id !== original.id);
+        const write = (directory: string, name: string, value: unknown) =>
+            writeFileSync(join(directory, `${name}.json`), JSON.stringify(value));
+        write(client, 'gemAttribute', [pilot]);
+        write(client, 'skillAttrModifier', [...clientModifiers, original]);
+        write(server, 'gemAttribute', [pilot]);
+        write(server, 'skillAttrModifier', [{ id: original.id }]);
+        write(server, 'armySkillLevelUp', []);
+
+        projectGemModifiers(client, true);
+        projectGemModifiers(server, false);
+        const actualGem = JSON.parse(readFileSync(join(client, 'gemAttribute.json'), 'utf8'));
+        assert.deepEqual(actualGem, [{ id: 101, type: 101, modify: [90000001], modifyDesc: '攻击力+15' }]);
+        const serverModifier = JSON.parse(readFileSync(join(server, 'skillAttrModifier.json'), 'utf8'))[0];
+        assert.deepEqual(serverModifier, {
+            id: 90000001, desc: '攻击力+15', modify: [{ type: '修改属性', data: { 宝石攻击力: 15 } }],
+        });
+        const validate = () => validateSkillPipeline(client, { serverDirectory: server });
+        const valid = validate();
+        assert.ok(valid.ok, valid.errors.join('\n'));
+
+        write(server, 'skillAttrModifier', [{ ...serverModifier, desc: '攻击力+10' }]);
+        assert.match(validate().errors.join('\n'), /服务端 .*101.*90000001.*不一致/);
+        write(server, 'skillAttrModifier', [serverModifier, serverModifier]);
+        assert.match(validate().errors.join('\n'), /服务端 .*重复：90000001/);
+        write(server, 'skillAttrModifier', []);
+        assert.match(validate().errors.join('\n'), /服务端 .*不存在：90000001/);
+        write(client, 'gemAttribute', [pilot, { id: 102, type: 102, modify: [90000008] }]);
+        assert.throws(() => projectGemModifiers(client, true), /102.*effectValue/);
+    } finally {
+        rmSync(client, { recursive: true, force: true });
+        rmSync(server, { recursive: true, force: true });
+    }
 });
 
 test('守卫定义允许引用普攻的数值被动，并拒绝主动技和未知塔', () => {

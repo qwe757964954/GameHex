@@ -2,9 +2,9 @@ import './cocos-easing-loader.cjs';
 /**
  * 按 `territoryCloudDissolveFrame` 逐帧采样「云消散」姿态，供 `preview_cloud_dissolve.py` 合成预览图。
  *
- * 真源是 `model/TerritoryCloud`（图与代码同一份，不会漂）。用法：
+ * 真源是 `view/TerritoryCloud`（图与代码同一份，不会漂）。用法：
  *
- *     npx tsx tools/preview_cloud_dissolve_curves.ts
+ *     npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_cloud_dissolve_curves.ts
  *
  * 产物：`docs/.tmp-cloud-dissolve.json`（预览脚本读完会删掉）。
  */
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import {
     TERRITORY_CLOUD_DISSOLVE_SECONDS,
     territoryCloudDissolveFrame,
-} from '../assets/script/app/territory/model/TerritoryCloud';
+} from '../assets/script/app/territory/view/TerritoryCloud';
 
 /** 美术实际给的两帧（`cloud_dissolve_body_0…1`）。 */
 const FRAME_COUNT = 2;

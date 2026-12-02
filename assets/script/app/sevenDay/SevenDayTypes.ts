@@ -12,23 +12,21 @@
  */
 
 /** 第几天（1..7，值域与表里的 `days` 一致）。 */
-export const SevenDayDay = {
-    Day1: 1,
-    Day2: 2,
-    Day3: 3,
-    Day4: 4,
-    Day5: 5,
-    Day6: 6,
-    Day7: 7,
-} as const;
-export type SevenDayDay = (typeof SevenDayDay)[keyof typeof SevenDayDay];
+export enum SevenDayDay {
+    Day1 = 1,
+    Day2 = 2,
+    Day3 = 3,
+    Day4 = 4,
+    Day5 = 5,
+    Day6 = 6,
+    Day7 = 7,
+}
 
 /** 宝箱槽位（0..4 = `snapshot.boxes` 的下标，从低档到高档）。 */
-export const SevenDayBoxSlot = {
-    First: 0,
-    Second: 1,
-    Third: 2,
-    Fourth: 3,
-    Fifth: 4,
-} as const;
-export type SevenDayBoxSlot = (typeof SevenDayBoxSlot)[keyof typeof SevenDayBoxSlot];
+export enum SevenDayBoxSlot {
+    First = 0,
+    Second = 1,
+    Third = 2,
+    Fourth = 3,
+    Fifth = 4,
+}

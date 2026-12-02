@@ -44,7 +44,7 @@ OK = (46, 158, 96)
 
 
 def sample() -> dict:
-    subprocess.run([NPX, 'tsx', 'tools/preview_cloud_tile_gap.ts'], cwd=ROOT, check=True)
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_cloud_tile_gap.ts'], cwd=ROOT, check=True)
     with open(DATA_JSON, encoding='utf-8') as fp:
         return json.load(fp)
 

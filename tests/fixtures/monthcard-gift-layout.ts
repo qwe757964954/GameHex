@@ -1,8 +1,5 @@
 /** MonthCardGift 静态/测试对齐用版面真源与逐格摆位夹具（生产侧仅消费 MONTHCARD_ENTRY_LAYOUT 与 entryPosition）。 */
-import { fguiAnchorToCocos, fguiTopLeftToCocos } from '../../assets/script/core/layout/FguiLayout';
 import type { ILayoutPoint } from '../../assets/script/app/monthcard/MonthCardGiftLayout';
-
-export { fguiAnchorToCocos, fguiTopLeftToCocos };
 
 export const MONTHCARD_ENTRY_WIDTH = 633;
 export const MONTHCARD_ENTRY_HEIGHT = 380;

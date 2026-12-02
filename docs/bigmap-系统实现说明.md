@@ -460,7 +460,7 @@ npx tsx tools/preview_bigmap_info_layout_curves.ts && python tools/preview_bigma
 
 | 环节 | 变更 |
 | --- | --- |
-| `readAdventureChapter` | **服务端优先**：取 `TerritoryChapterInfoRepository.current.chapters` 的最大值（`[1,2,3]` ⇒ 3）。`loadLastChapter` 只在服务端快照还没到时兜底 |
+| `readAdventureChapter` | **服务端优先**：取 `TerritoryChapterInfoRepository.current.chapters` 的最大值（`[1,2,3]` ⇒ 3）。快照未到 ⇒ 1 |
 | 口径 | 「能进第 N 章」与配置 `unlockChapter = N` 是同一口径（第 N 章的资源田 / 科技树…），所以直接用最大章 |
 | 晚到补刷新 | `BigMapPresenter.refreshUnlockContext()`（re-emit）。开页时若快照为空，入口自己 `refresh()`，回包到达后叫一声 —— 否则建筑要等下次重进页面才亮 |
 

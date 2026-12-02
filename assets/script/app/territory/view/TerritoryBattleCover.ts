@@ -1,7 +1,7 @@
 /**
  * 过场云盖层：整屏云按 spread 散开或收拢，并按各自 delay 逐朵淡出。
  *
- * 时间轴与数值在 `model/TerritoryBattleIntro`，本类只负责建层、逐帧写位置与透明度、
+ * 时间轴与数值在 `view/TerritoryBattleIntro`，本类只负责建层、逐帧写位置与透明度、
  * 推进待机帧，以及收工时隐藏复用。
  * 只使用纯云体 `cloud_body_0`，不能用带影子的合并图，否则密铺后整屏发灰。
  * 显形与整层淡出共用一个 UIOpacity，逐朵只写自己的额外淡出。
@@ -21,7 +21,7 @@ import {
     territoryBattleIntroCoverPuffs,
     territoryBattleIntroInFx,
     type ITerritoryBattleIntroCover,
-} from '../model/TerritoryBattleIntro';
+} from './TerritoryBattleIntro';
 
 /** 云盖层在覆盖层里的节点名（用例/调试按名字找）。 */
 const TERRITORY_BATTLE_INTRO_COVER_NODE = 'BattleIntroCover';

@@ -38,7 +38,7 @@ import {
 import type { ICardPowerInput } from './CardLineupPower';
 import { cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
 import type { ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
-import { ZCCardType } from './CardLineupTypes';
+import { deployableLineupCards, ZCCardType } from './CardLineupTypes';
 import type { ZCMineLevelUpTable } from './CardMineUpgrade';
 import {
     buildMineCardLevelUpTable,
@@ -359,7 +359,7 @@ export class RuntimeCardRepository implements ICardRepository {
     async loadBoard(autoLoadDecks: boolean): Promise<LineupBoardData> {
         const heroes = this.heroes;
         const cached = heroes?.getCachedPvpHeroInfos() ?? null;
-        const [deck, heroInfos, heroLevelCaps, mineRows, formations, art] = await Promise.all([
+        const [tableDeck, heroInfos, heroLevelCaps, mineRows, formations, art] = await Promise.all([
             autoLoadDecks ? ensureLineupDecks() : Promise.resolve(getPlayerDeck()),
             cached === null ? (heroes?.fetchPvpHeroInfos() ?? Promise.resolve(null)) : Promise.resolve(cached),
             loadPvpHeroLevelCaps(),
@@ -368,6 +368,9 @@ export class RuntimeCardRepository implements ICardRepository {
             this.loadArtConfig(),
         ]);
         if (this.heroes !== heroes) throw new Error('卡牌会话已结束');
+        //  金矿是编队外自动入场的系统卡，不占 8 个上阵位：种子卡组（离线时也当卡池用）
+        //  先按上阵口径摘掉，后端阵型里残留的金矿 id 会在 `buildPresetDecks` 里被跳过。
+        const deck = deployableLineupCards(tableDeck);
         const pool = heroInfos === null ? deck : await loadPvpHeroCards(heroInfos);
         // 卡池为空时日志要能区分「后端列表不可用」和「有英雄但 pvpCard 对不上」。
         if (pool.length === 0) {

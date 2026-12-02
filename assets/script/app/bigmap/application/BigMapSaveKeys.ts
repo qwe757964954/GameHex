@@ -1,7 +1,7 @@
 import type { IBigMapStorage } from './BigMapModel';
 
 /**
- *存档键前缀。与领地章节（`TERRITORY_LAST_CHAPTER_KEY`）分开命名空间，
+ *存档键前缀。与领地章节存档分开命名空间，
  *避免两个玩法的版本号/字段名互相污染 —— 这两个存档的 `version` 语义完全不同。
  */
 export const BIGMAP_SAVE_KEY = 'zhancheng.bigmap.save';

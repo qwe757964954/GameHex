@@ -2,10 +2,10 @@ import './cocos-easing-loader.cjs';
 /**
  * 开箱落位采样器（离线验收用，与 `tools/preview_chest_placement.py` 配对）。
  *
- * 真源 = `model/TerritoryChestAnimation`：这里只把「改前 / 改后」两套缩放与补偿算出来写成 JSON，
+ * 真源 = `view/TerritoryChestAnimation`：这里只把「改前 / 改后」两套缩放与补偿算出来写成 JSON，
  * Python 那边不重算公式，只负责贴图 —— 图与运行时看到的是同一套数。
  *
- *   npx tsx tools/preview_chest_placement_curves.ts
+ *   npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_placement_curves.ts
  *
  * 产物：`docs/.tmp-chest-placement.json`
  */
@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import {
     TERRITORY_CHEST_ART_METRICS,
     territoryChestPlacement,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
 
 /**
  * 地图上静止宝箱的可见宽 —— 与 `TerritoryStationView.BUILDING_VISIBLE_WIDTH` 同值。

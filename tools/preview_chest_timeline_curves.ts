@@ -3,7 +3,7 @@ import './cocos-easing-loader.cjs';
  * 采样「开箱表演时间轴」的改前 / 改后数值，供 `tools/preview_chest_timeline.py` 出图。
  *
  * 用法（在仓库根目录）：
- *     npx tsx tools/preview_chest_timeline_curves.ts
+ *     npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_timeline_curves.ts
  *
  * 这里**只取数，不画图**（与 `preview_chest_placement_curves.ts` 同一分工）：
  * 几何/时序一律从 model 的导出函数算，出图脚本不重算公式 —— 否则图会"自己证明自己"。
@@ -17,7 +17,7 @@ import {
     territoryChestEndSeconds,
     territoryChestFadeStart,
     territoryChestLastRewardAt,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER } from '../assets/script/app/territory/model/TerritoryChestTier';
 
 /** 改前的三档（总时长 / 淡出）——只用于对照，运行时已不再使用。 */

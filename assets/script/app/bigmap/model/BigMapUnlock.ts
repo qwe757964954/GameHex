@@ -22,7 +22,7 @@ import {
 
 /** 解锁判定需要的玩家进度快照。 */
 export interface IBigMapUnlockContext {
-    /** 冒险玩法已通关章节数（`TerritorySaveStoreAdapter.loadLastChapter` 的口径：0 表示一章都没过）。 */
+    /** 冒险已通关章节数（`ChapterInfo.chapters` 的最大章；0 表示一章都没过）。 */
     readonly adventureChapter: number;
     /**
      *开服天数（1 起，开服当天 = 1）。

@@ -20,7 +20,7 @@ import {
     territoryHeroBadgeShineFrame,
     type ITerritoryHeroBadgeItem,
     type ITerritoryHeroBadgeShineFrame,
-} from '../territory/model/TerritoryHeroReward';
+} from '../territory/view/TerritoryHeroReward';
 
 /**
  * 底栏「英雄 / 卡牌」按钮上方的碎片进度徽标（纯表现）。

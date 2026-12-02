@@ -11,7 +11,7 @@ C  重叠对照：三朵云挤在一起，影子必须全部落在所有云体�
 用法：
     python tools/preview_cloud_keepout.py              # 自己跑 tsx 现算一份（推荐）
     python tools/preview_cloud_keepout.py in.json      # 读上一份导出的 json
-    npx tsx tools/preview_cloud_keepout.ts > /tmp/c.json
+    npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_cloud_keepout.ts > /tmp/c.json
     python tools/preview_cloud_keepout.py /tmp/c.json
 """
 

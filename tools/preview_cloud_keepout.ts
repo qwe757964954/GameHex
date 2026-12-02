@@ -11,7 +11,7 @@ import './cocos-easing-loader.cjs';
  *  C. **影子分层** —— 相邻云重叠时，影子必须落在**所有**云体之下（四版口径：云体 / 影子是
  *     美术层拆好的两张同画布图，`cloud_body_0` / `cloud_shadow_0`）。
  *
- * 跑法：`npx tsx tools/preview_cloud_keepout.ts > /tmp/cloud.json && python tools/preview_cloud_keepout.py`
+ * 跑法：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_cloud_keepout.ts > /tmp/cloud.json && python tools/preview_cloud_keepout.py`
  */
 import { buildHexGridLayout } from '../assets/script/core/hex/HexGridLayout';
 import {
@@ -30,7 +30,7 @@ import {
     territoryCloudFillPoints,
     territoryCloudKeepOutPoints,
     territoryCloudPocketCells,
-} from '../assets/script/app/territory/model/TerritoryCloud';
+} from '../assets/script/app/territory/view/TerritoryCloud';
 
 const ROWS = 6;
 const COLUMNS = 7;

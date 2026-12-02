@@ -11,7 +11,7 @@ import { ZC_RUNTIME_CONFIG } from '../../assets/script/app/zcds/model/ZCRuntimeC
  */
 import {
     compileZCNeutralResourceCatalog,
-    type ZCNeutralResourceCatalog,
+    type IZCNeutralResourceCatalog,
 } from '../../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 
 /** 卡目录桩：只有资源项引用到的两张卡（金矿 2001 / 兵营 68001）。 */
@@ -31,13 +31,14 @@ export const ZC_TEST_NEUTRAL_RESOURCE_ROWS: ReadonlyArray<Record<string, unknown
     { groupId: 13005, id: 1300501, groupName: '固定金矿', resourceType: 2, weight: 10000, param: { resId: '2001' }, icon: null },
     { groupId: 13006, id: 1300601, groupName: '固定兵营', resourceType: 5, weight: 0, param: { resId: '68001' }, icon: null },
     { groupId: 13008, id: 1300801, groupName: '固定战斗Buff', resourceType: 6, weight: 0, param: { resId: '中立资源攻击强化' }, icon: null },
+    { groupId: 20001, id: 2000101, groupName: '防御塔点位', resourceType: 12, weight: 10000, param: { empty: true }, icon: null },
 ];
 
 /** 装一份确定的目录，返回它（用例要断言 id / visual 时直接用）。 */
 export function installZCNeutralTestCatalog(
     rows: ReadonlyArray<Record<string, unknown>> = ZC_TEST_NEUTRAL_RESOURCE_ROWS,
     gates: ReadonlyArray<Record<string, unknown>> = [],
-): ZCNeutralResourceCatalog {
+): IZCNeutralResourceCatalog {
     const catalog = compileZCNeutralResourceCatalog(rows, TEST_CARDS as never, gates);
     ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: catalog });
     return catalog;

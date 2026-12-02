@@ -6,16 +6,14 @@ import { FW } from "../FW";
 import { ProtoMgr } from "../net/ProtoMgr";
 import { GameCacheMgr } from "./GameCacheMgr";
 
-export const EventType = {
-    onAdd: 0, // 添加
-    onUpdate: 1, // 更新
-    onRemove: 2, // 删除
-    onChange: 3, // 发送变化后通知, 一帧最多一次
-    onNotify: 4, // 发送后通知, 没数据, 单纯表示服务器发送了
-    onRemoveNoCache: 5, // 删除一个不存在的缓存
-} as const;
-
-export type EventType = (typeof EventType)[keyof typeof EventType];
+export enum EventType {
+    onAdd = 0,
+    onUpdate = 1,
+    onRemove = 2,
+    onChange = 3,
+    onNotify = 4,
+    onRemoveNoCache = 5,
+}
 
 /**字段信息 */
 interface FieldInfo {

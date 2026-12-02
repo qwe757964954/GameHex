@@ -22,6 +22,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import protobuf from 'protobufjs/light.js';
 import { normalizeFormations, withTimeout } from '../assets/script/app/card/FormationModel';
+import { deployableLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { LineupDraftStore } from '../assets/script/app/card/LineupDraftStore';
 import { buildPresetDecks, presetFormationId, resolveSelectedDeck } from '../assets/script/app/card/LineupPresets';
 import { assetPath } from './helpers/asset-paths';
@@ -200,6 +202,34 @@ test('保存阵型即「选中」：Op 请求必须带 select = 1', () => {
     const service = readFileSync('assets/script/app/card/FormationService.ts', 'utf8');
     assert.match(service, /info: \{ formationId, heroId: heroIds, select: 1 \}/);
     assert.doesNotMatch(service, /select: 0/);
+});
+
+test('金矿不占上阵位：卡池不收、老阵型里残留的 id 也会被压缩掉', () => {
+    const mine = { ...card('2001'), type: ZCCardType.Mine };
+    const all = [mine, card('68001'), card('68002')];
+    const deployable = deployableLineupCards(all);
+
+    //  布阵卡池与种子卡组都按同一口径摘金矿（`CardRepository.loadBoard` / `loadPvpHeroCards`）。
+    assert.deepEqual(deployable.map((entry) => entry.id), ['68001', '68002']);
+    assert.equal(all.length, 3, '只过滤展示/上阵口径，不改原数组');
+
+    //  老口径存下来的阵型里带着金矿 2001：解不出上阵卡 ⇒ 跳过并压缩，不会铺到站台上。
+    const warnings: unknown[][] = [];
+    const original = console.warn;
+    console.warn = (...args: unknown[]) => { warnings.push(args); };
+    let decks: readonly (readonly { id: string }[])[];
+    try {
+        decks = buildPresetDecks({
+            deck: deployable,
+            pool: deployable,
+            formations: [{ formationId: 1, heroIds: [2001, 68001, 68002] }],
+        }, 1);
+    } finally {
+        console.warn = original;
+    }
+    assert.deepEqual(decks[0].map((entry) => entry.id), ['68001', '68002']);
+    assert.equal(warnings.length, 1, '要有一条告警说明「站台会少格，不是卡丢了」');
+    assert.match(String(warnings[0][0]), /不能上阵/);
 });
 
 test('buildPresetDecks + LineupDraftStore：按阵型组各页签草稿', () => {

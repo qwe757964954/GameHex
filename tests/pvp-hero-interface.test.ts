@@ -68,6 +68,8 @@ test('卡牌 Tab 通过 Repository 请求英雄数据，并由页面使用等级
     assert.match(page, /heroListKnown/);
     assert.doesNotMatch(page, /loadPvpHeroCards/);
     assert.match(repository, /loadPvpHeroCards\(heroInfos\)/);
+    // 金矿是编队外自动入场的系统卡，布阵种子卡组与卡池都按上阵口径先摘掉（否则会白占一格）。
+    assert.match(repository, /deployableLineupCards\(tableDeck\)/);
     // 2026-09-22：阵容页的八卡改成读服务端**选中阵型**（布阵面板保存时把它置为选中），
     // 拿不到阵型数据才退回本地卡表 —— 所以 `loadLineup` 也必须拉阵型，不能只在 `loadBoard` 里拉。
     assert.match(repository, /resolveSelectedDeck\(/);

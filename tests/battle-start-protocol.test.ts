@@ -85,7 +85,7 @@ test('开战回包保留独立地图快照，homeIndex=0 合法，非法快照�
 
 test('地图快照在真实静态协议与反射协议间完整互通', () => {
     const info = { id: 'standard_4', name: '后端地图', version: 3,
-        resourcePoints: [{ row: 0, column: 1, groupId: 14009, resourceId: 1400901 }],
+        resourcePoints: [{ row: 0, column: 1, groupId: 14009, resourceId: 1400901, dataBytes: Buffer.alloc(0) }],
         unitHomeIndexes: [{ unitId: 87, homeIndex: 0 }] };
     const reflected = root.lookupType(`${CMD}.CmdPvpMapInfo`);
     const compiled = protobufRoot.com.xkhy.tafang.cmd.CmdPvpMapInfo;
@@ -163,6 +163,8 @@ test('运行时 protobuf 含开始战斗的 4 个 message，且字段号/类型�
         'attrs',
         'modifyList',
         'wallLevel',
+        'skinId',
+        'towerInfos',
     ]);
     assert.equal(unit.fields.showInfo.resolvedType, show);
     assert.equal(unit.fields.campId.type, 'uint32');
@@ -255,6 +257,51 @@ test('战前留存服务端下发的主角皮肤，旧包和无效值沿用默�
     for (const skinId of [0, -1, 1.5, 0x100000000]) {
         assert.equal(normalizeBattleUnit(unit({ skinId }) as CmdBattleUnitInfo)?.skinId, undefined);
     }
+});
+
+test('战斗单元 towerInfos=13 可在静态与反射协议间往返', () => {
+    const schema = root.lookupType(`${CMD}.CmdBattleUnitInfo`);
+    const towerSchema = root.lookupType(`${CMD}.CmdDefenceTowerInfo`);
+    const staticUnit = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;
+    assert.equal(schema.fields.towerInfos.id, 13);
+    assert.equal(schema.fields.towerInfos.repeated, true);
+    assert.equal(schema.fields.towerInfos.resolvedType, towerSchema);
+    for (const [name, id] of [['tId', 1], ['hp', 2], ['attack', 3]] as const) {
+        assert.equal(towerSchema.fields[name].id, id);
+        assert.equal(towerSchema.fields[name].type, 'uint32');
+        assert.equal(towerSchema.fields[name].required, true);
+    }
+    assert.equal(towerSchema.fields.unitSkillIds.id, 4);
+    assert.equal(towerSchema.fields.unitSkillIds.type, 'uint32');
+    assert.equal(towerSchema.fields.unitSkillIds.repeated, true);
+    const payload = unit({
+        towerInfos: [
+            { tId: 69001, hp: 276, attack: 27, unitSkillIds: [30691] },
+            { tId: 69004, hp: 840, attack: 0 },
+        ],
+    });
+    const bytes = schema.encode(schema.create(payload)).finish();
+    const decoded = staticUnit.decode(bytes);
+    const redecoded = schema.decode(staticUnit.encode(decoded).finish());
+    assert.deepEqual(normalizeBattleUnit(decoded as CmdBattleUnitInfo)?.towers, [
+        { towerId: 69001, hp: 276, attack: 27, unitSkillIds: [30691] },
+        { towerId: 69004, hp: 840, attack: 0 },
+    ]);
+    assert.deepEqual(normalizeBattleUnit(redecoded as CmdBattleUnitInfo)?.towers, [
+        { towerId: 69001, hp: 276, attack: 27, unitSkillIds: [30691] },
+        { towerId: 69004, hp: 840, attack: 0 },
+    ]);
+    const oldPacket = schema.encode(schema.create(unit())).finish();
+    assert.deepEqual(normalizeBattleUnit(staticUnit.decode(oldPacket) as CmdBattleUnitInfo)?.towers, []);
+    assert.deepEqual(normalizeBattleUnit(unit({
+        towerInfos: [
+            { tId: 0, hp: 276, attack: 27 }, { tId: 69001, hp: -1, attack: 27 },
+            { tId: 69002, hp: 552, attack: 0x100000000 }, { tId: 69003, hp: 920, attack: 1.5 },
+            { tId: 69002, hp: 552, attack: 43, unitSkillIds: [0, -1, 30692, 0x100000000] },
+        ],
+    }) as CmdBattleUnitInfo)?.towers, [
+        { towerId: 69002, hp: 552, attack: 43, unitSkillIds: [30692] },
+    ]);
 });
 
 test('开始战斗请求的编码口径（r259 抽子消息后，字段 1 是 message 不再是 uint32）', () => {
@@ -519,9 +566,9 @@ test('英雄附加属性按卡牌升级表归一化，坏值不覆盖合法值�
 test('英雄增量属性：statId.operation 归一到 modifiers，重复下发后覆盖前，表外 statId 仍丢弃', () => {
     const info = unit({ unitId: 1, attrs: [
         { heroId: 201, attrs: [
-            { attrId: 'attack.addRate', value: '-0.2' },
-            { attrId: 'maxHp.addRate', value: '-0.2' },
-            { attrId: 'attack.addRate', value: '-0.35' },
+            { attrId: 'attack.addRate', value: '-20' },
+            { attrId: 'maxHp.addRate', value: '-20' },
+            { attrId: 'attack.addRate', value: '-35' },
         ] },
         { heroId: 202, attrs: [
             { attrId: 'attack', value: '120' },

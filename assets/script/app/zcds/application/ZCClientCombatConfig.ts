@@ -1,11 +1,15 @@
-import type { IZCBattleBuildingLevels, ZCBattleHero, ZCBattleHeroModifier, ZCBattleStart, ZCBattleUnit } from '../../battle/BattleStartModel';
+import { detailBaseOfRow, parseGrowthRows } from '../../card/CardDetailPresenter';
+import { resolveCardLevelAttrs } from '../../card/CardLevelAttr';
+import { lineupAttackTotal } from '../../card/CardLineupPower';
+import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
+import type { IZCBattleBuildingLevels, ZCBattleHero, ZCBattleHeroAttrs, ZCBattleHeroModifier, ZCBattleStart, ZCBattleUnit } from '../../battle/BattleStartModel';
 import { battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_RATE_KEYS } from '../../battle/BattleStartModel';
 import { findCatalogCard, ZC_CAPTAIN_UNIT_ID, type ZCDeckCard } from '../model/ZCCombatCatalog';
 import { ownersForPlayerCount, ZCOwner, ZCPlayerCount, type ZCSection } from '../model/ZCMapConfig';
-import { captureZCMatchConfig, type IZCBattleRates, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
+import { captureZCMatchConfig, type IZCBattleRates, type IZCWallSkills, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
 import type { ZCCompiledModifierLoadout } from '../model/ZCModifierRuntime';
 import { compileZCCampGemLoadouts, compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans, type ZCModifierCatalogs } from '../model/ZCModifierRuntime';
-import { getZCNeutralResourceCatalog } from '../model/ZCNeutralResourceGroup';
+import { getZCNeutralResourceCatalog, isZCTowerResourceGroup } from '../model/ZCNeutralResourceGroup';
 import { ZC_RUNTIME_CONFIG } from '../model/ZCRuntimeConfigStore';
 
 export { ZC_BATTLE_RATE_KEYS } from '../../battle/BattleStartModel';
@@ -30,6 +34,7 @@ interface IZCCaptainProgression {
 }
 
 const ZC_MAX_BATTLE_HERO_CARDS = 8;
+const ZC_CAPTAIN_HERO_ID = Number(ZC_CAPTAIN_UNIT_ID);
 
 /** 将服务端字段投影为阵营倍率，不读取本地关卡配置，也不补缺失字段。*/
 export function ownerRatesOf(unit: ZCBattleUnit | undefined): IZCBattleRates | undefined {
@@ -101,7 +106,8 @@ function battleMapOf(config: ZCMatchConfig, battle: ZCBattleStart | null | undef
     const sections = map.sections?.map(sectionOf);
     const regions = map.regions?.map(region => Object.assign({}, region, { section: sectionOf(region.section) }));
     const occupied = new Set<number>();
-    const resourcePoints = (info.resourcePoints ?? []).map(point => {
+    const serverResources = (info.resourcePoints ?? []).filter(point => !isZCTowerResourceGroup(point.groupId));
+    const serverPoints = serverResources.map(point => {
         const hexId = point.row * map.columns + point.column;
         if (!Number.isInteger(point.row) || point.row < 0 || point.row >= map.rows
             || !Number.isInteger(point.column) || point.column < 0 || point.column >= map.columns
@@ -117,18 +123,23 @@ function battleMapOf(config: ZCMatchConfig, battle: ZCBattleStart | null | undef
         return { row: point.row, column: point.column, groupId: point.groupId, section: sections?.[hexId] ?? 0,
             ...(patrolCells?.length ? { patrolCells: [...patrolCells] } : {}) };
     });
+    const towerPoints = (map.resourcePoints ?? []).filter(point => {
+        const hexId = point.row * map.columns + point.column;
+        return isZCTowerResourceGroup(point.groupId) && !occupied.has(hexId) && !homes.includes(hexId);
+    });
     return Object.assign({}, map, {
         id: info.id, name: info.name, version: info.version, cityMode: needsSelection ? 'select' : 'fixed',
         homes, playerHomeId: needsSelection ? map.playerHomeId : homes[0],
         enemyHomeId: needsSelection ? map.enemyHomeId : homes[1], sections, regions,
         owners: map.owners.map(owner => owner === 'neutral' ? owner : owners[indexes.indexOf(owners.indexOf(owner))]),
         homeCandidates: map.homeCandidates?.map(region => Object.assign({}, region, { section: sectionOf(region.section) })),
-        resourcePoints,
-        resolvedResources: (info.resourcePoints ?? []).map((point, index) => {
+        resourcePoints: [...serverPoints, ...towerPoints],
+        clientTowerPointsPending: towerPoints.length ? true as const : undefined,
+        resolvedResources: serverResources.map((point, index) => {
             const hexId = point.row * map.columns + point.column;
             const matchRegion = regions ? regions.find(region => region.cells.includes(hexId)) : undefined;
             const depth = matchRegion ? matchRegion.depth : undefined;
-            return Object.assign({ hexId, section: resourcePoints[index].section, itemId: point.resourceId },
+            return Object.assign({ hexId, section: serverPoints[index].section, itemId: point.resourceId },
                 depth === undefined ? {} : { depth });
         }),
     });
@@ -311,6 +322,7 @@ function compileOwnerLoadouts(
     unit: ZCBattleUnit | undefined,
     defenceUnitIds: ReadonlyMap<number, ReadonlySet<string>>,
     unitRates: Readonly<Record<string, IZCBattleRates>> | undefined,
+    captainAttrs: ZCBattleHeroAttrs | undefined,
 ): readonly ZCCompiledModifierLoadout[] {
     const catalogs = getZCModifierCatalogs();
     const loadouts: ZCCompiledModifierLoadout[] = [];
@@ -319,6 +331,7 @@ function compileOwnerLoadouts(
     const knownHeroIds = new Set(heroes.map((hero) => hero.heroId));
     knownHeroIds.add(ZC_BATTLE_BUILDING_IDS.mine);
     knownHeroIds.add(ZC_BATTLE_BUILDING_IDS.hq);
+    knownHeroIds.add(ZC_CAPTAIN_HERO_ID);
     const orphans = (unit?.heroAttrs ?? []).filter((entry) => !knownHeroIds.has(entry.heroId)
         && !(entry.rates && (defenceUnitIds.has(entry.heroId) || unitRates?.[String(entry.heroId)])));
     if (orphans.length) {
@@ -371,6 +384,22 @@ function compileOwnerLoadouts(
             skipped.push({
                 owner,
                 generalId,
+                reason: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
+    if (captainAttrs && (captainAttrs.attributes.attack !== undefined
+        || captainAttrs.attributes.maxHp !== undefined || captainAttrs.modifiers?.length)) {
+        try {
+            loadouts.push(...compileZCCombatBuild({
+                unitId: ZC_CAPTAIN_UNIT_ID,
+                serverAttributes: captainAttrs.attributes,
+                serverModifiers: captainAttrs.modifiers,
+            }, config.units, catalogs));
+        } catch (error) {
+            skipped.push({
+                owner,
+                generalId: ZC_CAPTAIN_HERO_ID,
                 reason: error instanceof Error ? error.message : String(error),
             });
         }
@@ -433,6 +462,65 @@ function captainCollectionRates(captain: IZCCaptainProgression): IZCBattleRates 
     return best ? { attackRate: 1 + best.attackRate / 100, hpRate: 1 + best.hpRate / 100 } : undefined;
 }
 
+function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly ZCBattleHero[],
+    deck: readonly ZCDeckCard[]): IZCWallSkills | undefined {
+    if (!unit?.modifyIds?.length) return undefined;
+    const runtime = ZC_RUNTIME_CONFIG.snapshot;
+    const modifiers = getZCModifierCatalogs().modifiers;
+    let hpPct = 0;
+    let damageReductionPct = 0;
+    let burstPct = 0;
+    let reflectChancePct = 0;
+    let reflectDamagePct = 0;
+    for (const id of new Set(unit.modifyIds)) {
+        for (const operation of modifiers.get(id)?.modify ?? []) {
+            if (operation.type !== '修改属性' || !operation.data || typeof operation.data !== 'object') continue;
+            const attrs = operation.data as Readonly<Record<string, unknown>>;
+            const value = (key: string): number | undefined => {
+                const raw = attrs[key];
+                return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : undefined;
+            };
+            // shortcut: translate the shipped legacy payloads by their wall modifier IDs until v0.3 is published.
+            const isLegacyHpSkill = id >= 36761101 && id <= 36761111 && value('拒马继承城池血量百分比') !== undefined;
+            const legacySkinHpPct = id >= 36760001 && id <= 36760005 ? (value('城墙基础血量增加') ?? 0) / 500 : 0;
+            hpPct += value('城墙生命值提升百分比')
+                ?? (isLegacyHpSkill ? Math.round(5 + 9.5 * (id - 36761101)) : legacySkinHpPct);
+            damageReductionPct += value('城墙受到伤害降低')
+                ?? (id >= 36761201 && id <= 36761211 ? value('拒马受到伤害降低') ?? 0 : 0);
+            const explosion = value('死亡爆炸伤害百分比') ?? 0;
+            if (id >= 36761301 && id <= 36761311) burstPct += explosion >= 200 ? explosion / 10 : explosion;
+            const isLegacyReflect = id >= 36761401 && id <= 36761411 && value('拒马反伤概率') !== undefined;
+            reflectChancePct += value('城墙反伤概率') ?? (isLegacyReflect ? Math.round(5 + 3.5 * (id - 36761401)) : 0);
+            reflectDamagePct += value('城墙反弹伤害百分比') ?? (isLegacyReflect ? value('拒马反弹伤害百分比') ?? 0 : 0);
+        }
+    }
+    if (!(hpPct || damageReductionPct || burstPct || reflectChancePct)) return undefined;
+    let burstDamage: number | undefined;
+    if (burstPct > 0) {
+        const tables = runtime.lineupPowerTables;
+        const rowsById = new Map((tables?.pvpCard ?? []).map(row => [String(row.id), row]));
+        const levels = new Map(heroes.map(hero => [String(hero.heroId), hero.level]));
+        const levelUp = buildCardLevelUpTable(tables?.cardLevelUp ?? []);
+        const inputs = deck.flatMap(card => {
+            const level = levels.get(card.unitId ?? '');
+            if (level === undefined) return [];
+            return [{
+                cardId: card.id,
+                base: detailBaseOfRow(rowsById.get(card.id) ?? null),
+                unitId: card.unitId ?? '',
+                level,
+                levelAttrs: resolveCardLevelAttrs(levelUp, card.id, level),
+            }];
+        });
+        burstDamage = Math.round(lineupAttackTotal(inputs, parseGrowthRows((tables?.pvpUnitGrowth ?? []) as unknown as readonly IRefpvpUnitGrowth[])) * burstPct / 100);
+    }
+    const radius = runtime.legacySkillEffects?.attributes['死亡爆炸范围'];
+    // 旧表的 100 早于占城格距口径，缺省仍按一格结算。
+    const burstRadius = typeof radius === 'number' ? Math.max(1, Math.floor(radius / 130)) : 1;
+    return { hpPct, damageReductionPct: Math.min(100, damageReductionPct), burstDamage, burstRadius,
+        reflectChancePct: Math.min(100, reflectChancePct), reflectDamagePct };
+}
+
 /**
  * 正式客户端开局构筑入口。后端阵容收敛为本局英雄卡池并编译修改器，系统卡继续来自
  * client/remoteRef；尚未完成行为移植的武将会被显式记录为 skipped，不会拖垮整局战斗。
@@ -463,13 +551,21 @@ export function buildZCClientCombatConfig(
         const unit = rosterContext.unitsByOwner[owner];
         const waveUnits = owner === ZCOwner.Enemy ? defenceUnitIds : noDefenceUnits;
         const captain = captainSpawnSeconds > 0 ? captainProgression?.[owner] : undefined;
+        const captainAttrs = captainSpawnSeconds > 0
+            ? unit?.heroAttrs?.find(entry => entry.heroId === ZC_CAPTAIN_HERO_ID) : undefined;
         const rosterRates = unitRatesOf(unit, heroes, waveUnits);
         const collection = captain ? captainCollectionRates(captain) : undefined;
-        const rates = collection ? { ...rosterRates, [ZC_CAPTAIN_UNIT_ID]: collection } : rosterRates;
-        modifiers[owner] = compileOwnerLoadouts(owner, heroes, config, skipped, unit, waveUnits, rates);
+        const serverRates = captainAttrs?.rates;
+        const captainRates = collection && serverRates ? {
+            attackRate: (serverRates.attackRate ?? 1) * collection.attackRate,
+            hpRate: (serverRates.hpRate ?? 1) * collection.hpRate,
+        } : collection ?? serverRates;
+        const rates = captainRates ? { ...rosterRates, [ZC_CAPTAIN_UNIT_ID]: captainRates } : rosterRates;
+        modifiers[owner] = compileOwnerLoadouts(owner, heroes, config, skipped, unit, waveUnits, rates, captainAttrs);
         if (rates) unitRates[owner] = rates;
     }
     const ownerDecks: Partial<Record<ZCOwner, readonly ZCDeckCard[]>> = {};
+    const ownerWallSkills: Partial<Record<ZCOwner, IZCWallSkills>> = { ...config.ownerWallSkills };
     const ownerBuildingLevels: Partial<Record<ZCOwner, IZCBattleBuildingLevels>> = {};
     const ownerHqMaxHp: Partial<Record<ZCOwner, number>> = {};
     const mineId = String(ZC_BATTLE_BUILDING_IDS.mine);
@@ -491,10 +587,15 @@ export function buildZCClientCombatConfig(
         const deck = rosterContext.usesServerRoster && !keepConfiguredDeck
             ? buildBattleDeck(sourceDeck, roster[owner] ?? [], unit, monsterCards)
             : sourceDeck;
+        const wallSkills = compileOwnerWallSkills(unit, roster[owner] ?? [], deck);
+        if (wallSkills) ownerWallSkills[owner] = wallSkills;
         ownerDecks[owner] = mineHp === undefined ? deck
             : deck.map(card => card.id === mineId ? { ...card, baseHp: mineHp } : card);
     }
     const ownerRates = mapClientRosterOwners(rosterContext, (_owner, unit) => ownerRatesOf(unit));
+    const ownerDefenceTowers = rosterContext.usesServerRoster
+        ? mapClientRosterOwners(rosterContext, (_owner, unit) => unit?.towers ?? [])
+        : config.ownerDefenceTowers;
     const playerDeck = ownerDecks.player ?? config.playerDeck;
     const enemyDeck = ownerDecks.enemy ?? config.enemyDeck;
     return {
@@ -502,6 +603,8 @@ export function buildZCClientCombatConfig(
             map: battleMapOf(config, battle, selfRoleId), playerDeck, enemyDeck, ownerDecks, modifiers, ownerRates,
             ...(captainSpawnSeconds === undefined ? {} : { captainSpawnSeconds }),
             ownerBuildingLevels: Object.keys(ownerBuildingLevels).length ? ownerBuildingLevels : undefined,
+            ownerWallSkills: Object.keys(ownerWallSkills).length ? ownerWallSkills : undefined,
+            ownerDefenceTowers,
             ownerHqMaxHp: Object.keys(ownerHqMaxHp).length ? ownerHqMaxHp : undefined,
             unitRates: Object.keys(unitRates).length ? unitRates : undefined,
         }), options),

@@ -42,8 +42,6 @@ import {
     MONTHCARD_SP_SCALE,
     MONTHCARD_SP_SIZE,
     dayRewardSlotPosition,
-    fguiAnchorToCocos,
-    fguiTopLeftToCocos,
     privilegeRowPosition,
 } from './fixtures/monthcard-gift-layout';
 import {
@@ -422,17 +420,6 @@ test('月卡的每张图都在 image/monthcard 下，且两张卡面是两张不
 // ============================================================
 // 版面（FGUI 左上原点 → Cocos 中心原点）
 // ============================================================
-
-test('fgui 坐标换算：左上原点 → 中心原点', () => {
-    // 633×353 的卡面放到 633×380 的条目里、XML 写 `xy="0,0"` ⇒ 水平居中、垂直偏上
-    assert.deepEqual(fguiTopLeftToCocos(0, 0, 633, 353, 633, 380), { x: 0, y: 13.5 });
-    // 满屏元素必然落在原点
-    assert.deepEqual(fguiTopLeftToCocos(0, 0, 720, 1280, 720, 1280), { x: 0, y: 0 });
-    // 右下贴边（720×1280 里的 100×50，贴右下角）
-    assert.deepEqual(fguiTopLeftToCocos(620, 1230, 100, 50, 720, 1280), { x: 310, y: -615 });
-    // 带 anchor 的元素：xy 已经是枢轴点，不再加半个宽高
-    assert.deepEqual(fguiAnchorToCocos(360, 640, 720, 1280), { x: 0, y: 0 });
-});
 
 test('条目内各元素的坐标 = XML 原值换算，且随类型 / 状态位移', () => {
     // XML: bg `0,0 633,353`

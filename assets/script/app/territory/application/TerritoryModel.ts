@@ -144,14 +144,15 @@ export interface ITerritoryWriteFailure {
 }
 
 /** 写请求种类：与回包一一对应，Controller 用它把 Rsp 回灌到对应的 `apply*Rsp`。 */
-export const TERRITORY_WRITE_KIND = {
-    unlock: 'unlock',
-    pass: 'pass',
-    sweep: 'sweep',
-    idleReward: 'idleReward',
-    monsterBox: 'monsterBox',
-} as const;
-export type TerritoryWriteKind = (typeof TERRITORY_WRITE_KIND)[keyof typeof TERRITORY_WRITE_KIND];
+export enum TERRITORY_WRITE_KIND {
+    unlock = 'unlock',
+    pass = 'pass',
+    sweep = 'sweep',
+    idleReward = 'idleReward',
+    monsterBox = 'monsterBox',
+}
+
+export type TerritoryWriteKind = TERRITORY_WRITE_KIND;
 
 /**
  * 写请求协议名 → 写票种类。
@@ -246,8 +247,6 @@ export interface ITerritoryCellGateway {
 
 /** 本地存档端口；落盘实现见 TerritorySaveStoreAdapter。 */
 export interface ITerritoryChapterStore {
-    loadLastChapter(): number;
-    saveLastChapter(chapterId: number): void;
     load(chapterId: number, walletSeed: TerritoryWallet): TerritoryChapterSave;
     saveProgress(
         chapterId: number,
@@ -446,6 +445,27 @@ export interface ITerritoryModelPorts {
      */
     readonly writeServerIdleTimeSeconds?: (seconds: number) => void;
     readonly availableChapters: readonly number[];
+    /**
+     * 服务端当前选择的章节（`ChapterInfo.selectChapter`）。
+     *
+     * 0 / 缺省 / 不在 {@link availableChapters} 内 ⇒ 从第一个可切章节开始。
+     */
+    readonly selectedChapter?: number;
+}
+
+/**
+ * 起始章节：服务端选择优先，其次第一个可切章节（兜底 1）。
+ *
+ * 本地不再记「上次章节」：那与 `ChapterInfo.selectChapter` 重复，且换设备 / 重装后会
+ * 与服务端的账号选择分叉。服务端给了个不可切的章（配置还没跟上）时不能把玩家卡在空地图。
+ */
+export function resolveInitialTerritoryChapter(
+    selectedChapter: number | undefined,
+    availableChapters: readonly number[],
+): number {
+    return selectedChapter !== undefined && availableChapters.includes(selectedChapter)
+        ? selectedChapter
+        : availableChapters[0] ?? 1;
 }
 
 /**
@@ -943,7 +963,9 @@ export class TerritoryModel {
     private readonly cachedOpenedSet = new Set<number>();
 
     constructor(private readonly ports: ITerritoryModelPorts) {
-        this.currentChapterId = ports.store.loadLastChapter();
+        // 章节由服务端 `ChapterInfo.selectChapter` 决定；本地不再维护「上次章节」。
+        this.currentChapterId = resolveInitialTerritoryChapter(
+            ports.selectedChapter, ports.availableChapters);
         // 页面在 start 前注册消息，首次加载也要接住这一小段窗口里的推送。
         this.loadingPushes = { chapterId: this.currentChapterId, passCells: new Set(), cellInfo: null };
         this.loadMonsterBoxFailCounts();
@@ -2413,7 +2435,6 @@ export class TerritoryModel {
         this.currentChapterId = chapterId;
         // Repository 不得复用旧章快照；Controller 旧上下文只留作加载失败回退。
         gateway.clear();
-        store.saveLastChapter(chapterId);
         this.startingBattle = false;
         this.resultNotice = '';
         this.detailStage = null;
@@ -2428,7 +2449,6 @@ export class TerritoryModel {
             if (loadId === this.loadId) {
                 this.showTip(TERRITORY_TEXTS.loadFailed);
                 this.currentChapterId = previousChapterId;
-                store.saveLastChapter(previousChapterId);
                 this.loadingPushes = null;
                 this.emitStateChange();
             }
@@ -2438,7 +2458,6 @@ export class TerritoryModel {
         if (bundle == null) {
             this.showTip(TERRITORY_TEXTS.loadFailed);
             this.currentChapterId = previousChapterId;
-            store.saveLastChapter(previousChapterId);
             this.loadingPushes = null;
             this.emitStateChange();
             return;

@@ -3,7 +3,7 @@
  * 三段都是「时间 → 数值」映射，视图只取 fx 写节点：不用 tween、不逐帧累加，暂停掉帧不漂移。
  */
 
-import { cubicOut } from '../../core/math/Easing';
+import { easing } from 'cc';
 import { clamp01Finite } from '../../core/math/Scalar';
 
 /** 单格跳动（图标弹一下 + 数字滚动）的总时长（秒）。 */
@@ -44,7 +44,7 @@ export function resBarHitFx(elapsed: number): IResBarHitFx | null {
     return {
         iconScale: 1 + RES_BAR_HIT_ICON_POP * pop,
         labelScale: 1 + RES_BAR_HIT_LABEL_POP * pop,
-        countRatio: cubicOut(clamp01Finite(progress)),
+        countRatio: easing.cubicOut(clamp01Finite(progress)),
     };
 }
 
@@ -122,7 +122,7 @@ export function resBarSpendFx(elapsed: number): IResBarSpendFx | null {
         iconScale: 1 + RES_BAR_SPEND_ICON_POP * pop,
         labelScale: 1 + RES_BAR_SPEND_LABEL_POP * pop,
         labelHop: RES_BAR_SPEND_LABEL_HOP * pop,
-        countRatio: cubicOut(countProgress),
+        countRatio: easing.cubicOut(countProgress),
         whiteStrength: resBarSpendWhiteStrength(elapsed),
         labelAlpha: resBarSpendBlinkAlpha(elapsed),
     };
@@ -193,7 +193,7 @@ export function resBarSpendFloatFx(elapsed: number): IResBarSpendFloatFx | null 
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= RES_BAR_SPEND_FLOAT_SECONDS) return null;
     const p = clamp01Finite(elapsed / RES_BAR_SPEND_FLOAT_SECONDS);
     return {
-        rise: cubicOut(p) * RES_BAR_SPEND_FLOAT_RISE,
+        rise: easing.cubicOut(p) * RES_BAR_SPEND_FLOAT_RISE,
         alpha: p <= RES_BAR_SPEND_FLOAT_FADE_FROM
             ? 1
             : clamp01Finite((1 - p) / (1 - RES_BAR_SPEND_FLOAT_FADE_FROM)),

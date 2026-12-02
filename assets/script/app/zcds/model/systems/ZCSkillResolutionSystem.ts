@@ -1,3 +1,4 @@
+import { ZCCombatTargetKind, ZCDamageSourceKind } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import {
@@ -93,13 +94,13 @@ export class ZCSkillResolutionSystem {
      */
     static castFanSkill(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
-        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
+        runtime: ZCSkillRuntimeDefinition | undefined, selected?: ZCUnitState): boolean {
         const definition = context.effectiveDefinition(unit);
         const parameters = runtime?.parameters;
         if (!parameters || !(Math.max(0, parameters.secondaryCooldown ?? 0) > 0)) return false;
         const activeProfile = definition.secondaryProfile;
         if (!activeProfile) return false;
-        const target = context.currentTarget(unit);
+        const target = this.castTarget(unit, context, selected);
         if (!target) return false;
         const origin = context.unitPosition(unit);
         const heading = Math.abs(target.x - origin.x) + Math.abs(target.y - origin.y) > 1e-9
@@ -187,7 +188,7 @@ export class ZCSkillResolutionSystem {
         });
         for (const victim of hitTargets) {
             const hitText = context.damageUnit(victim, damage, {
-                owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
             });
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
@@ -214,7 +215,7 @@ export class ZCSkillResolutionSystem {
      */
     static castSelfAura(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
-        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
+        runtime: ZCSkillRuntimeDefinition | undefined, selected?: ZCUnitState): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
         if (!runtime || !runtime.parameters) return false;
@@ -234,7 +235,7 @@ export class ZCSkillResolutionSystem {
             return false;
         }
 
-        const target = context.currentTarget(unit);
+        const target = this.castTarget(unit, context, selected);
         if (atTarget && !target) {
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`selfaura-losttarget:${unit.id}`, '施法',
@@ -256,29 +257,14 @@ export class ZCSkillResolutionSystem {
         const waves = Math.max(1, Math.round(seconds / interval + 1e-6));
         const origin = context.unitPosition(unit);
         const forward = Math.max(0, parameters.auraForward ?? 0) * context.rules.combatDistanceScale;
-        const faceTarget = (parameters.auraFaceTarget ?? 0) > 0;
-        const targetPos = faceTarget && target ? { x: target.x, y: target.y } : null;
-        const aimRadians = targetPos && (targetPos.x !== origin.x || targetPos.y !== origin.y)
-            ? Math.atan2(targetPos.y - origin.y, targetPos.x - origin.x)
-            : unit.facingRadians;
-        const atTargetPoint = atTarget && target ? { x: target.x, y: target.y } : null;
-        const spawnX = atTargetPoint
-            ? atTargetPoint.x
-            : (forward > 0 ? origin.x + Math.cos(aimRadians) * forward : origin.x);
-        const spawnY = atTargetPoint
-            ? atTargetPoint.y
-            : (forward > 0 ? origin.y + Math.sin(aimRadians) * forward : origin.y);
-        const angleDegrees = targetPos ? aimRadians * 180 / Math.PI : undefined;
+        const atTargetPoint = atTarget ? target : null;
+        const shape = ZCTargetingSystem.auraShape(origin, unit.facingRadians, parameters, context.rules.combatDistanceScale, target);
+        const { x: spawnX, y: spawnY, rectHalfLength, rectHalfHeight, angleDegrees } = shape;
         const visualLiftPx = Math.max(0, parameters.auraVisualLiftPx ?? 0);
         const follow = !atTarget && (parameters.auraFollow ?? 1) > 0;
         const followForward = follow && forward > 0 ? forward : 0;
         const waveMaxTargets = Math.max(0, Math.round(parameters.auraWaveMaxTargets ?? 0));
         const casterLiftPx = Math.max(0, parameters.casterLiftPx ?? 0);
-        const rectHalfHeight = Math.max(0, parameters.auraRectHalfHeight ?? 0)
-            * context.rules.combatDistanceScale;
-        const rectHalfLength = rectHalfHeight > 0
-            ? Math.max(0, parameters.auraRectHalfLength ?? 0) * context.rules.combatDistanceScale || radius
-            : 0;
         const slowRatio = Math.max(0, Math.min(1, parameters.auraSlowRatio ?? 0));
         const iceSlam = unit.unitId === ZC_ICE_SLAM_UNIT_ID;
         state.groundZones.push({
@@ -503,7 +489,7 @@ export class ZCSkillResolutionSystem {
      */
     static castBoltLine(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
-        runtime: ZCSkillRuntimeDefinition | undefined): boolean {
+        runtime: ZCSkillRuntimeDefinition | undefined, selected?: ZCUnitState): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
         const parameters = runtime?.parameters;
@@ -526,7 +512,7 @@ export class ZCSkillResolutionSystem {
             }
             return false;
         }
-        const target = context.currentTarget(unit);
+        const target = ZCSkillResolutionSystem.castTarget(unit, context, selected);
         if (!target) return false;
         const scale = context.rules.combatDistanceScale;
         const radius = radiusTable * scale;
@@ -689,7 +675,7 @@ export class ZCSkillResolutionSystem {
                 damageRate * Math.pow(1 - falloff, index), victim.id) * criticalMultiplier);
             const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
             const hitText = context.damageUnit(victim, damage, {
-                owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
             });
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
@@ -949,7 +935,7 @@ export class ZCSkillResolutionSystem {
      */
     static castSplashShot(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
-        runtime: ZCSkillRuntimeDefinition | undefined, slowStatusId?: string): boolean {
+        runtime: ZCSkillRuntimeDefinition | undefined, slowStatusId?: string, selected?: ZCUnitState): boolean {
         const definition = context.effectiveDefinition(unit);
         const profile = definition.attackProfile;
         const parameters = runtime?.parameters;
@@ -968,14 +954,15 @@ export class ZCSkillResolutionSystem {
         }
         const reach = Math.max(1, ZCTargetingSystem.attackReach(
             definition, definition.bodyRadius, context.rules.combatDistanceScale));
-        const target = context.currentTarget(unit);
-        if (target) {
+        const target = this.castTarget(unit, context, selected);
+        if (target && !selected) {
             const origin = context.unitPosition(unit);
             if (Math.hypot(target.x - origin.x, target.y - origin.y) > reach) return false;
         }
         const fired = this.strikeTargets(state, unit, {
             count: 1,
-            radius: reach,
+            radius: selected ? Infinity : reach,
+            targetUnit: selected,
             damageRate,
             nearest: true,
             splashRadius,
@@ -1063,7 +1050,7 @@ export class ZCSkillResolutionSystem {
             empowered: false,
             startedAt: state.elapsedSeconds,
             durationSeconds: lifeSeconds,
-            targetKind: 'unit',
+            targetKind: ZCCombatTargetKind.Unit,
             targetId: goal.id,
             sourceCardId: unit.cardId,
             baseDamage: ZCAttackResolutionSystem.unitDamage(context, unit, goal.owner, goal.cardId, damageRate, goal.id),
@@ -1160,7 +1147,7 @@ export class ZCSkillResolutionSystem {
             empowered: false,
             startedAt: state.elapsedSeconds,
             durationSeconds: seconds,
-            targetKind: 'unit',
+            targetKind: ZCCombatTargetKind.Unit,
             targetId: goal.id,
             sourceCardId: unit.cardId,
             baseDamage: ZCAttackResolutionSystem.unitDamage(context, unit, goal.owner, goal.cardId, damageRate, goal.id),
@@ -1329,7 +1316,7 @@ export class ZCSkillResolutionSystem {
         let statusApplied = false;
         for (const victim of victims) {
             const hitText = context.damageUnit(victim, damage, {
-                owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
             });
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
@@ -1451,7 +1438,7 @@ export class ZCSkillResolutionSystem {
         });
         for (const victim of victims) {
             const hitText = context.damageUnit(victim, damage, {
-                owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
             });
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
@@ -1460,7 +1447,7 @@ export class ZCSkillResolutionSystem {
         if (attackPct !== 0 && seconds > 0) {
             const debuffId = roarDebuffStatusId(attackPct, seconds);
             if (!context.statusSystem.hasDef(debuffId)) {
-                context.statusSystem.register({
+                context.statusSystem.registerRuntime({
                     id: debuffId,
                     name: debuffId,
                     durationSeconds: seconds,
@@ -1626,7 +1613,7 @@ export class ZCSkillResolutionSystem {
             bestCardId = other.cardId ?? null;
         }
         if (!(bestId > 0)) return null;
-        return { kind: 'unit', id: bestId, x: bestX, y: bestY, bodyRadius: bestRadius, cardId: bestCardId };
+        return { kind: ZCCombatTargetKind.Unit, id: bestId, x: bestX, y: bestY, bodyRadius: bestRadius, cardId: bestCardId };
     }
 
     /**
@@ -1946,7 +1933,7 @@ export class ZCSkillResolutionSystem {
         });
         for (const { unit: victim } of victims) {
             const hitText = context.damageUnit(victim, damage, {
-                owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
             });
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
@@ -2013,7 +2000,7 @@ export class ZCSkillResolutionSystem {
             const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
             for (const { unit: victim } of victims) {
                 const hitText = context.damageUnit(victim, damage, {
-                    owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind,
+                    owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind,
                 });
                 ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
                 context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
@@ -2061,6 +2048,14 @@ export class ZCSkillResolutionSystem {
         return victims.length;
     }
 
+    private static castTarget(unit: ZCUnitState, context: IZCAttackResolutionContext, selected?: ZCUnitState) {
+        if (!selected) return context.currentTarget(unit);
+        return {
+            ...context.unitPosition(selected), kind: ZCCombatTargetKind.Unit, id: selected.id, cardId: selected.cardId,
+            bodyRadius: context.effectiveDefinition(selected).bodyRadius,
+        };
+    }
+
     /**
      * 多点定点打击技能：在攻击范围内选取至多 N 个目标逐个发动打击，并对各受击者周围造成溅射。
      *
@@ -2080,8 +2075,9 @@ export class ZCSkillResolutionSystem {
         const radius = Math.max(1, options.radius);
         const origin = options.origin ?? context.unitPosition(unit);
         const candidates: { unit: ZCUnitState; distance: number }[] = [];
-        for (const candidate of state.units) {
+        for (const candidate of options.targetUnit ? [options.targetUnit] : state.units) {
             if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (options.attackableTargetsOnly && !ZCTargetingSystem.isSkillEnemy(unit, candidate, context)) continue;
             const pos = context.unitPosition(candidate);
             const dist = Math.hypot(pos.x - origin.x, pos.y - origin.y);
             if (dist > radius) continue;
@@ -2090,7 +2086,7 @@ export class ZCSkillResolutionSystem {
         //  `forceVisual`：技能已经放出去之后（戈壁箭雨的 6 秒窗口内）敌人可能被打光 / 走光，
         //  那一刻不能停手 —— 否则圈还在、箭没了。见 `IZCStrikeOptions.forceVisual`。
         if (!candidates.length && !options.forceVisual) return 0;
-        if (options.nearest) candidates.sort((a, b) => a.distance - b.distance);
+        if (options.nearest) candidates.sort((a, b) => a.distance - b.distance || a.unit.id - b.unit.id);
         else {
             for (let index = 0; index < Math.min(count, candidates.length); index += 1) {
                 const pick = index + Math.floor(context.random() * (candidates.length - index));
@@ -2154,7 +2150,7 @@ export class ZCSkillResolutionSystem {
                     startedAt: state.elapsedSeconds,
                     durationSeconds: ZCCombatSystem.attackTravelSeconds(
                         ZCCombatEventType.Projectile, length, speed, ZC_PROJECTILE_MISS_DISTANCE),
-                    targetKind: 'unit',
+                    targetKind: ZCCombatTargetKind.Unit,
                     targetId: victim.id,
                     sourceCardId: unit.cardId,
                     baseDamage: ZCAttackResolutionSystem.unitDamage(context, unit, victim.owner, victim.cardId,
@@ -2333,7 +2329,7 @@ export class ZCSkillResolutionSystem {
                 dropFromPx: dropHeight,
             });
             const hitText = context.damageUnit(victim, damage, {
-                owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind, ranged: true,
+                owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind, ranged: true,
             });
             if (!hitText) continue;
             hits += 1;
@@ -2355,7 +2351,7 @@ export class ZCSkillResolutionSystem {
                 const splashDamage = Math.max(1, Math.round(
                     damage * splashRate * Math.pow(1 - splashFalloff, index)));
                 context.damageUnit(bystanders[index].unit, splashDamage, {
-                    owner: unit.owner, kind: 'unit', unitId: unit.id, floatTextKind, ranged: true,
+                    owner: unit.owner, kind: ZCDamageSourceKind.Unit, unitId: unit.id, floatTextKind, ranged: true,
                 });
             }
         }
@@ -2389,7 +2385,7 @@ export class ZCSkillResolutionSystem {
             const damage = Math.round(Math.max(0, projectile.arriveDamage ?? 0) * multiplier);
             if (!(damage > 0)) continue;
             const hitText = context.damageUnit(victim, damage, {
-                owner: projectile.owner, kind: 'unit', unitId: projectile.sourceUnitId,
+                owner: projectile.owner, kind: ZCDamageSourceKind.Unit, unitId: projectile.sourceUnitId,
                 floatTextKind: damageFloatTextKind(projectile.criticalHit === true, multiplier),
                 ranged: true,
             });

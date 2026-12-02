@@ -39,7 +39,7 @@ import {
     monsterBoxShakeScaleAt,
     monsterBoxShakeXAt,
     monsterBoxShakeYAt,
-} from '../assets/script/app/territory/model/TerritoryMonsterBoxRoll';
+} from '../assets/script/app/territory/view/TerritoryMonsterBoxRoll';
 
 const {
     minSeconds, pulseFastSeconds, pulseSlowSeconds, pulseRampSeconds,

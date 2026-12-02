@@ -889,7 +889,13 @@ export const ZC_EFFECT_MISSILE_BY_UNIT: Readonly<Record<string, IZCEffectMissile
         //  把弹道本身平移 ⇒ 判定与画面完全同源，「擦到谁就炸谁」才成立。视图不再二次横推。
         arcOffset: 96,
         speed: 200,
-        count: 3,
+        //  🔴 这里**不登记 `count`**（2026-12-02 去掉原值 3）。
+        //  `count` 是「恒定发数」，会整体盖掉 `pvpSkillPlan.strikeCount` 的等级成长 ——
+        //  登记 3 之后 L2 的 4 枚、L3 的 5 枚永远发不出来（设计案第 50 行 K/L/M 列写死 3/4/5）。
+        //  去掉后发数 = 表里 `strikeCount`，每枚各锁一个目标，符合「发射 N 枚、每枚独立锁定」。
+        //  历史：2026-11-05 曾用 `count: 3` 治「一次出现 6 颗」—— 那个 6 其实是**两条龙各自
+        //  施法**（3+3），单次施法本身没错；用恒定发数压掉等级成长属于治错了地方。
+        //  同类参照 68024：它的注释也明确「不登记 count」。
     },
     //  2026-11-25 第 51 批：急冻瓜 68024「急冻光线」102404。
     //  它原来是**没有弹体**的 —— `applyRandomStrike` 拿不到 missile spec 就走 else 分支

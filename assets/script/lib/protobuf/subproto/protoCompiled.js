@@ -110011,6 +110011,7 @@ $root.com = (function() {
                      * @property {Array.<Long>|null} [modifyList] CmdBattleUnitInfo modifyList
                      * @property {number|null} [wallLevel] CmdBattleUnitInfo wallLevel
                      * @property {number|null} [skinId] CmdBattleUnitInfo skinId
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdDefenceTowerInfo>|null} [towerInfos] CmdBattleUnitInfo towerInfos
                      */
 
                     /**
@@ -110026,6 +110027,7 @@ $root.com = (function() {
                         this.buffInfo = [];
                         this.attrs = [];
                         this.modifyList = [];
+                        this.towerInfos = [];
                         if (properties)
                             for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                                 if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -110129,6 +110131,14 @@ $root.com = (function() {
                     CmdBattleUnitInfo.prototype.skinId = 0;
 
                     /**
+                     * CmdBattleUnitInfo towerInfos.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdDefenceTowerInfo>} towerInfos
+                     * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
+                     * @instance
+                     */
+                    CmdBattleUnitInfo.prototype.towerInfos = $util.emptyArray;
+
+                    /**
                      * Creates a new CmdBattleUnitInfo instance using the specified properties.
                      * @function create
                      * @memberof com.xkhy.tafang.cmd.CmdBattleUnitInfo
@@ -110179,6 +110189,9 @@ $root.com = (function() {
                             writer.uint32(/* id 11, wireType 0 =*/88).uint32(message.wallLevel);
                         if (message.skinId != null && Object.hasOwnProperty.call(message, "skinId"))
                             writer.uint32(/* id 12, wireType 0 =*/96).uint32(message.skinId);
+                        if (message.towerInfos != null && message.towerInfos.length)
+                            for (var i = 0; i < message.towerInfos.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo.encode(message.towerInfos[i], writer.uint32(/* id 13, wireType 2 =*/106).fork(), q + 1).ldelim();
                         return writer;
                     };
 
@@ -110267,6 +110280,12 @@ $root.com = (function() {
                                     message.skinId = reader.uint32();
                                     break;
                                 }
+                            case 13: {
+                                    if (!(message.towerInfos && message.towerInfos.length))
+                                        message.towerInfos = [];
+                                    message.towerInfos.push($root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
                             default:
                                 reader.skipType(tag & 7, long);
                                 break;
@@ -110301,6 +110320,182 @@ $root.com = (function() {
                     };
 
                     return CmdBattleUnitInfo;
+                })();
+
+                cmd.CmdDefenceTowerInfo = (function() {
+
+                    /**
+                     * Properties of a CmdDefenceTowerInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdDefenceTowerInfo
+                     * @property {number} tId CmdDefenceTowerInfo tId
+                     * @property {number} hp CmdDefenceTowerInfo hp
+                     * @property {number} attack CmdDefenceTowerInfo attack
+                     * @property {Array.<number>|null} [unitSkillIds] CmdDefenceTowerInfo unitSkillIds
+                     */
+
+                    /**
+                     * Constructs a new CmdDefenceTowerInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdDefenceTowerInfo.
+                     * @implements ICmdDefenceTowerInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdDefenceTowerInfo=} [properties] Properties to set
+                     */
+                    function CmdDefenceTowerInfo(properties) {
+                        this.unitSkillIds = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdDefenceTowerInfo tId.
+                     * @member {number} tId
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @instance
+                     */
+                    CmdDefenceTowerInfo.prototype.tId = 0;
+
+                    /**
+                     * CmdDefenceTowerInfo hp.
+                     * @member {number} hp
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @instance
+                     */
+                    CmdDefenceTowerInfo.prototype.hp = 0;
+
+                    /**
+                     * CmdDefenceTowerInfo attack.
+                     * @member {number} attack
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @instance
+                     */
+                    CmdDefenceTowerInfo.prototype.attack = 0;
+
+                    /**
+                     * CmdDefenceTowerInfo unitSkillIds.
+                     * @member {Array.<number>} unitSkillIds
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @instance
+                     */
+                    CmdDefenceTowerInfo.prototype.unitSkillIds = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdDefenceTowerInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdDefenceTowerInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdDefenceTowerInfo} CmdDefenceTowerInfo instance
+                     */
+                    CmdDefenceTowerInfo.create = function create(properties) {
+                        return new CmdDefenceTowerInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdDefenceTowerInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdDefenceTowerInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdDefenceTowerInfo} message CmdDefenceTowerInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdDefenceTowerInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.tId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.hp);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.attack);
+                        if (message.unitSkillIds != null && message.unitSkillIds.length)
+                            for (var i = 0; i < message.unitSkillIds.length; ++i)
+                                writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.unitSkillIds[i]);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdDefenceTowerInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdDefenceTowerInfo} CmdDefenceTowerInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdDefenceTowerInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdDefenceTowerInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.tId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.hp = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.attack = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    if (!(message.unitSkillIds && message.unitSkillIds.length))
+                                        message.unitSkillIds = [];
+                                    if ((tag & 7) === 2) {
+                                        var end2 = reader.uint32() + reader.pos;
+                                        while (reader.pos < end2)
+                                            message.unitSkillIds.push(reader.uint32());
+                                    } else
+                                        message.unitSkillIds.push(reader.uint32());
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("tId"))
+                            throw $util.ProtocolError("missing required 'tId'", { instance: message });
+                        if (!message.hasOwnProperty("hp"))
+                            throw $util.ProtocolError("missing required 'hp'", { instance: message });
+                        if (!message.hasOwnProperty("attack"))
+                            throw $util.ProtocolError("missing required 'attack'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdDefenceTowerInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdDefenceTowerInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdDefenceTowerInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdDefenceTowerInfo";
+                    };
+
+                    return CmdDefenceTowerInfo;
                 })();
 
                 cmd.CmdStartBattleInfo = (function() {
@@ -112642,6 +112837,7 @@ $root.com = (function() {
                      * @interface IChapterInfo
                      * @property {number} idleTime ChapterInfo idleTime
                      * @property {Array.<number>|null} [chapters] ChapterInfo chapters
+                     * @property {number} selectChapter ChapterInfo selectChapter
                      */
 
                     /**
@@ -112677,6 +112873,14 @@ $root.com = (function() {
                     ChapterInfo.prototype.chapters = $util.emptyArray;
 
                     /**
+                     * ChapterInfo selectChapter.
+                     * @member {number} selectChapter
+                     * @memberof com.xkhy.tafang.cmd.ChapterInfo
+                     * @instance
+                     */
+                    ChapterInfo.prototype.selectChapter = 0;
+
+                    /**
                      * Creates a new ChapterInfo instance using the specified properties.
                      * @function create
                      * @memberof com.xkhy.tafang.cmd.ChapterInfo
@@ -112708,6 +112912,7 @@ $root.com = (function() {
                         if (message.chapters != null && message.chapters.length)
                             for (var i = 0; i < message.chapters.length; ++i)
                                 writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.chapters[i]);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.selectChapter);
                         return writer;
                     };
 
@@ -112750,6 +112955,10 @@ $root.com = (function() {
                                         message.chapters.push(reader.uint32());
                                     break;
                                 }
+                            case 3: {
+                                    message.selectChapter = reader.uint32();
+                                    break;
+                                }
                             default:
                                 reader.skipType(tag & 7, long);
                                 break;
@@ -112757,6 +112966,8 @@ $root.com = (function() {
                         }
                         if (!message.hasOwnProperty("idleTime"))
                             throw $util.ProtocolError("missing required 'idleTime'", { instance: message });
+                        if (!message.hasOwnProperty("selectChapter"))
+                            throw $util.ProtocolError("missing required 'selectChapter'", { instance: message });
                         return message;
                     };
 

@@ -8,7 +8,7 @@
 （`chest_seq_0` 闭合 → `chest_seq_5` 全开，中间帧由 `tools/gen_chest_open_frames.py` 合成）。
 补帧能不能读成「盖子被掀开」，只有看实图判断得出来 —— 时间轴图上它只是几根颜色深浅不同的条。
 
-流程：`npx tsx tools/preview_chest_curves.ts` 按模型逐帧采样 → 这里**直接贴真帧图**
+流程：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_curves.ts` 按模型逐帧采样 → 这里**直接贴真帧图**
       （帧号由模型给，不在 python 里重算），所以图与运行时看到的是同一张图。
 产物：docs/章节地图宝箱关键帧.png
 """
@@ -47,8 +47,8 @@ F_TINY = font(12)
 
 
 def sample():
-    """跑 TS 采样器（真源 = model/TerritoryChestAnimation）。"""
-    subprocess.run([NPX, 'tsx', 'tools/preview_chest_curves.ts'], cwd=ROOT, check=True)
+    """跑 TS 采样器（真源 = view/TerritoryChestAnimation）。"""
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_chest_curves.ts'], cwd=ROOT, check=True)
     with open(CURVES, encoding='utf-8') as fp:
         return json.load(fp)
 
@@ -132,7 +132,7 @@ for panel in DATA:
     y += ROW_H
 
 d.text((36, H - 36),
-       '生成方式：npx tsx 采样 model/TerritoryChestAnimation → 直接贴 chest_seq_*.png（帧号来自模型）；'
+       '生成方式：npx tsx 采样 view/TerritoryChestAnimation → 直接贴 chest_seq_*.png（帧号来自模型）；'
        '改参数或改帧后重跑即可复核（单测 tests/territory-chest-animation.test.ts）。',
        font=F_TINY, fill=MUTED)
 

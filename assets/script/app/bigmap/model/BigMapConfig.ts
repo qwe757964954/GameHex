@@ -36,28 +36,24 @@ import {
  *
  *格式沿用项目既有的 `{"k":[字段...],"v":[[值...]]}` 压缩表（`RefUtil` 解压成对象数组）。
  */
-export const BIGMAP_TABLE = {
-    world: 'bigmapWorld',
-    schedule: 'bigmapSchedule',
-    // 建筑/升级走策划表（`DM-建筑配置.xlsx` → `baseBuilding.json` / `DM-建筑升级.xlsx`
-    //→ `baseBuildingLevel.json`），早年 `gen_bigmap_tables.py` 推算的 `bigmapBuilding*`
-    //是另一套 id（8 个建筑 vs 策划 23 个），服务端只认策划表 ⇒ 建造请求会打错建筑。
-    building: 'baseBuilding',
-    buildingLevel: 'baseBuildingLevel',
-    //旧产出表保留读取，但产出优先从 `baseBuildingLevel` 的 resType/producePerHour/produceCap 取。
-    produce: 'bigmapBuildingProduce',
-    resource: 'bigmapResource',
-    queue: 'bigmapQueue',
-    city: 'bigmapCity',
-    camp: 'bigMapCamp',
-    cityLevel: 'bigmapCityLevel',
-    rank: 'bigmapRank',
-    scoreRule: 'bigmapScoreRule',
-    monster: 'bigmapMonster',
-    stamina: 'bigmapStamina',
-} as const;
+export enum BIGMAP_TABLE {
+    world = 'bigmapWorld',
+    schedule = 'bigmapSchedule',
+    building = 'baseBuilding',
+    buildingLevel = 'baseBuildingLevel',
+    produce = 'bigmapBuildingProduce',
+    resource = 'bigmapResource',
+    queue = 'bigmapQueue',
+    city = 'bigmapCity',
+    camp = 'bigMapCamp',
+    cityLevel = 'bigmapCityLevel',
+    rank = 'bigmapRank',
+    scoreRule = 'bigmapScoreRule',
+    monster = 'bigmapMonster',
+    stamina = 'bigmapStamina',
+}
 
-export type BigMapTableName = typeof BIGMAP_TABLE[keyof typeof BIGMAP_TABLE];
+export type BigMapTableName = BIGMAP_TABLE;
 
 /** 原始表集合：表名 → `{k,v}` 压缩载荷，或已经解压好的对象数组。 */
 export type BigMapRawTables = Readonly<Record<string, unknown>>;

@@ -24,7 +24,7 @@ import { TERRITORY_CONDITION_CHEST_SCALE, territoryConditionBlockLayout } from '
 import {
     TERRITORY_SILVER_CHEST_POP_SECONDS,
     territorySilverChestIconPop,
-} from '../model/TerritorySilverChestOpen';
+} from './TerritorySilverChestOpen';
 import { TERRITORY_EVENTS } from '../application/TerritoryEvents';
 
 export interface ITerritoryRandomResourceTarget {
@@ -473,7 +473,7 @@ export class TerritoryStationView extends Component {
     private conditionMode = false;
     /**
      * 「银币图标 + 数字」的**生成缩放系数**（`0 ~ 1` 之外还能过冲，见
-     * `model/TerritoryUnlockTransition`）—— 给「未解锁 → 可激活」那 1s 过渡用。
+     * `view/TerritoryUnlockTransition`）—— 给「未解锁 → 可激活」那 1s 过渡用。
      *
      * 缺省 1 = 完全展开。由 `TerritoryMapView` 每帧经 {@link setConditionSpawnScale} 推进；
      * 视图自己不认识曲线、也不持有秒表（同 `chestHintOffsetY` 那套分工）。
@@ -549,7 +549,7 @@ export class TerritoryStationView extends Component {
      *
      * 银币宝箱（`rewardId=1023` / `coinBox` 蓝银箱）不复用卡牌宝箱的
      * `chest_seq_*` 开盖表演，改为让**地图上这颗 icon 自己**放大 → 缩小 → 消失。
-     * 曲线真源在 `model/TerritorySilverChestOpen`（纯函数），这里只按帧写缩放。
+     * 曲线真源在 `view/TerritorySilverChestOpen`（纯函数），这里只按帧写缩放。
      */
     private silverChestPopElapsed = -1;
     /**
@@ -664,7 +664,7 @@ export class TerritoryStationView extends Component {
     }
 
     /**
-     * 「银币图标 + 数字」的**生成缩放**（`0 ~ 1.15 ~ 1`，见 `model/TerritoryUnlockTransition`）。
+     * 「银币图标 + 数字」的**生成缩放**（`0 ~ 1.15 ~ 1`，见 `view/TerritoryUnlockTransition`）。
      *
      * 「银币和数字 UI 生成动画，总时间 1s」—— 与锁那 1s **同时起手**。
      *

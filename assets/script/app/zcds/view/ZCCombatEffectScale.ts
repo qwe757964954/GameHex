@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 /** 受击闪白与技能特效节点缩放计算 */
 
 import { zcEffectNodeScaleOf, zcEffectSpinOf, zcEffectWobbleOf } from '../model/ZCEffectCatalog';
@@ -80,7 +81,7 @@ export function zcCombatEffectSpinDegreesOf(
         ? Math.max(0, Math.min(1, growFrom))
         : 0;
     const t = Math.max(0, Math.min(1, ageSeconds / growSeconds));
-    return from + (1 - from) * (1 - (1 - t) * (1 - t));
+    return from + (1 - from) * easing.quadOut(t);
 }
 
 export {

@@ -27,7 +27,7 @@ import {
     territoryTapGlowFx,
     territoryTapPressScale,
     territoryTapRingFx,
-} from '../assets/script/app/territory/model/TerritoryTapFeedback';
+} from '../assets/script/app/territory/view/TerritoryTapFeedbackCurve';
 
 /** 按 1/240s 采样一个时长窗口（关键点能落在采样点上）。 */
 function samples(seconds: number, step = 1 / 240): number[] {

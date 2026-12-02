@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compileZCNeutralResourceCatalog } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import { readFileSync, readdirSync } from 'node:fs';
-import { neutralResourceItemOf } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
-import { ZCNeutralFeatureSystem, isZCAwakeMonster, zcMonsterPosition } from '../assets/script/app/zcds/model/systems/ZCNeutralFeatureSystem';
+import { isZCAwakeMonster, neutralResourceItemOf } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
+import { ZCNeutralFeatureSystem, zcMonsterPosition } from '../assets/script/app/zcds/model/systems/ZCNeutralFeatureSystem';
 import { ZCSnapshotCodec } from '../assets/script/app/zcds/model/ZCSnapshotCodec';
 import { ZCPvpTileType } from '../assets/script/app/zcds/model/ZCPvpTileRules';
 import { captureZCMatchConfig, withZCGeneralStarSelections } from '../assets/script/app/zcds/model/ZCMatchConfig';
@@ -400,7 +400,19 @@ test('强化门按独立表引用，拒绝未知ID、重复效果和旧内联结
     const row = { groupId: 1, id: 1, groupName: '门', resourceType: 7, weight: 10000, param: { gateIds: [101] } };
     const gate = { id: 101, name: '加法', effectType: 1, value: 3, scale: 0, hpRate: 0,
         windowSeconds: 0, cooldownSeconds: 8, attackSpeedMultiplier: 0, moveMultiplier: 0, damageMultiplier: 0 };
-    assert.equal(compileZCNeutralResourceCatalog([row], cards, [gate]).items.get(1).feature.gates[0].value, 3);
+    const enlargeGate = { id: 103, name: '放大', effectType: 3, value: 0, scale: 2, hpRate: 2,
+        windowSeconds: 0, cooldownSeconds: 12, attackSpeedMultiplier: 0, moveMultiplier: 0, damageMultiplier: 0 };
+    const shrinkGate = { id: 104, name: '缩小', effectType: 4, value: 0, scale: 0.5, hpRate: 0,
+        windowSeconds: 1, cooldownSeconds: 10, attackSpeedMultiplier: 1.5, moveMultiplier: 1.5, damageMultiplier: 0.5 };
+    const compiled = compileZCNeutralResourceCatalog([
+        row,
+        { ...row, id: 2, param: { gateIds: [103, 104] } },
+    ], cards, [gate, enlargeGate, shrinkGate]);
+    assert.equal(compiled.items.get(1).feature.gates[0].value, 3);
+    assert.equal(compiled.items.get(1).feature.effect, undefined);
+    assert.equal(compiled.items.get(1).feature.cooldownSeconds, undefined);
+    assert.equal('name' in compiled.items.get(1).feature.gates[0], false);
+    assert.deepEqual(compiled.items.get(2).feature.gates.map(option => option.effect), ['enlarge', 'shrink']);
     assert.throws(() => compileZCNeutralResourceCatalog([row], cards), /引用无效/);
     assert.throws(() => compileZCNeutralResourceCatalog([{ ...row, param: gateParam }], cards, [gate]), /未知字段/);
     assert.throws(() => compileZCNeutralResourceCatalog([{ ...row, param: { gateIds: [101, 102] } }], cards,
@@ -1279,6 +1291,10 @@ test('monster params reject invalid multipliers, obsolete independent range and 
     }
     const icon = '野怪_ice-2';
     assert.equal(compile({ resId: card.id, wakeRange: 2, reviveRate: 1 }, icon).items.get(1).territoryIcon, icon);
+    assert.equal(compile({ resId: card.id, wakeRange: 2, reviveRate: 1 }, null).items.get(1).territoryIcon, undefined);
+    assert.throws(() => compileZCNeutralResourceCatalog([
+        { groupId: 1, id: 1, groupName: 'monster', resourceType: 11, weight: 10000, param: { resId: card.id, wakeRange: 2, reviveRate: 1 } },
+    ], new Map([[card.id, { ...card, unitId: undefined }]])), /缺少 unitId/);
     for (const rate of [0.8, 1, 1.2]) assert.equal(compile({ resId: card.id, wakeRange: 2, reviveRate: rate }, 'monster_ice').items.get(1).territoryIcon, 'monster_ice');
 });
 

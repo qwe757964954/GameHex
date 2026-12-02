@@ -3,7 +3,7 @@ import './cocos-easing-loader.cjs';
  * 导出三档开箱动画的逐帧采样（供 `tools/preview_chest_animation.py` /
  * `tools/preview_chest_frames.py` 画验收图）。
  *
- * 运行：`npx tsx tools/preview_chest_curves.ts`（一般由 python 绘制脚本自动调，不用手跑）。
+ * 运行：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_curves.ts`（一般由 python 绘制脚本自动调，不用手跑）。
  * 为什么要先采样再画：预览图必须和 `TerritoryChestAnimation` **同一份真源**，
  * 不能在 python 里再抄一遍参数表 —— 否则改了参数图还是旧的，验收就白看。
  */
@@ -16,7 +16,7 @@ import {
     territoryChestOpenFrame,
     territoryChestRayFx,
     territoryChestRainbowFx,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER } from '../assets/script/app/territory/model/TerritoryChestTier';
 
 const STEP = 0.01;

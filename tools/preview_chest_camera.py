@@ -12,7 +12,7 @@
    同时 `focus` 把视角中心从格心挪到屏幕中心（地图那半由 `TerritoryMapView` 同帧跟上）。
    下图只画宝箱那半（地块固定）—— 是为了让"放大了多少"看得清，不是运行时就这样。
 
-流程：`npx tsx tools/preview_chest_camera_curves.ts` 从 model 逐帧采样
+流程：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_camera_curves.ts` 从 model 逐帧采样
       → 这里只画，不重算缓动。
 产物：docs/章节地图宝箱镜头推进-改前改后.png
 """
@@ -67,7 +67,7 @@ F_CELL_B = font(13, True)
 
 
 def sample():
-    subprocess.run([NPX, 'tsx', 'tools/preview_chest_camera_curves.ts'],
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_chest_camera_curves.ts'],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     with open(CURVES, encoding='utf-8') as handle:
         return json.load(handle)
@@ -210,7 +210,7 @@ def main():
                          label, zoom, note, color, chest, land)
 
     draw.text((MARGIN, height - 30),
-              '重新生成：npx tsx tools/preview_chest_camera_curves.ts && python tools/preview_chest_camera.py'
+              '重新生成：npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_camera_curves.ts && python tools/preview_chest_camera.py'
               '（只出图，不动游戏代码）',
               font=F_TINY, fill=MUTED)
 

@@ -12,12 +12,11 @@ export type DeepReadonly<T> = T extends object
     : T;
 
 /** 伤害来源种类：单位 / 建筑 / 神器。 */
-export const ZCDamageSourceKind = {
-    Unit: 'unit',
-    Building: 'building',
-    Artifact: 'artifact',
-} as const;
-export type ZCDamageSourceKind = (typeof ZCDamageSourceKind)[keyof typeof ZCDamageSourceKind];
+export enum ZCDamageSourceKind {
+    Unit = 'unit',
+    Building = 'building',
+    Artifact = 'artifact',
+}
 
 export interface ZCDamageSource {
     owner: ZCFaction;
@@ -36,72 +35,59 @@ export interface ZCDamageSource {
 }
 
 /** 对局生命周期状态。 */
-export const ZCGameStatus = {
-    Playing: 'playing',
-    Victory: 'victory',
-    Defeat: 'defeat',
-    Draw: 'draw',
-} as const;
-export type ZCGameStatus = (typeof ZCGameStatus)[keyof typeof ZCGameStatus];
+export enum ZCGameStatus {
+    Playing = 'playing',
+    Victory = 'victory',
+    Defeat = 'defeat',
+    Draw = 'draw',
+}
 
-export const ZCBuildingType = {
-    None: 'none',
-    Hq: 'hq',
-    Mine: 'mine',
-    Barracks: 'barracks',
-    Tower: 'tower',
-} as const;
-export type ZCBuildingType = (typeof ZCBuildingType)[keyof typeof ZCBuildingType];
+export enum ZCBuildingType {
+    None = 'none',
+    Hq = 'hq',
+    Mine = 'mine',
+    Barracks = 'barracks',
+    Tower = 'tower',
+}
 
-export const ZCTileState = {
-    Occupied: 'occupied',
-    Occupiable: 'occupiable',
-    Developable: 'developable',
-    Developed: 'developed',
-    Ruins: 'ruins',
-} as const;
-export type ZCTileState = (typeof ZCTileState)[keyof typeof ZCTileState];
+export enum ZCTileState {
+    Occupied = 'occupied',
+    Occupiable = 'occupiable',
+    Developable = 'developable',
+    Developed = 'developed',
+    Ruins = 'ruins',
+}
 
-export const ZCUnitBattleState = {
-    Born: 'born',
-    Target: 'target',
-    MoveForward: 'moveForward',
-    Move: 'move',
-    WaitAttack: 'waitAttack',
-    Attack: 'attack',
-    Idle: 'idle',
-    Dead: 'dead',
-} as const;
-export type ZCUnitBattleState = (typeof ZCUnitBattleState)[keyof typeof ZCUnitBattleState];
+export enum ZCUnitBattleState {
+    Born = 'born',
+    Target = 'target',
+    MoveForward = 'moveForward',
+    Move = 'move',
+    WaitAttack = 'waitAttack',
+    Attack = 'attack',
+    Idle = 'idle',
+    Dead = 'dead',
+}
 
 /** 攻击目标种类：单位 / 城墙 / 建筑。 */
-export const ZCCombatTargetKind = {
-    Unit: 'unit',
-    Wall: 'wall',
-    Building: 'building',
-} as const;
-export type ZCCombatTargetKind = (typeof ZCCombatTargetKind)[keyof typeof ZCCombatTargetKind];
+export enum ZCCombatTargetKind {
+    Unit = 'unit',
+    Wall = 'wall',
+    Building = 'building',
+}
 
 /** 战斗伤害飘字类型。 */
-export const ZCCombatFloatTextKind = {
-    Damage: 'damage',
-    Critical: 'critical',
-    Restraint: 'restraint',
-    Resisted: 'resisted',
-    Execute: 'execute',
-    /**
-     * 神器（`pvpArtifact` 69001「希瓦的守护」）那一下的伤害。
-     *
-     * 2026-11-27 用户：「造成的伤害显示蓝色的字，字体大小和暴击一致，蓝色使用 #4495df」。
-     * 单独一档而不是复用 `damage`：它要自己的颜色（蓝）与字号（暴击号 1.7×），
-     * 而普通伤害 / 暴击 / 克制仍是白字 —— 混进 `damage` 会把玩家普攻也染蓝。
-     */
-    Artifact: 'artifact',
-} as const;
-export type ZCCombatFloatTextKind = (typeof ZCCombatFloatTextKind)[keyof typeof ZCCombatFloatTextKind];
+export enum ZCCombatFloatTextKind {
+    Damage = 'damage',
+    Critical = 'critical',
+    Restraint = 'restraint',
+    Resisted = 'resisted',
+    Execute = 'execute',
+    Artifact = 'artifact',
+}
 
 /** 完整飘字类型，包含伤害、治疗、闪避及金币掉落/产出。 */
-export type ZCFloatTextKind = ZCCombatFloatTextKind | 'heal' | 'miss' | 'gold' | 'goldincome';
+export type ZCFloatTextKind = `${ZCCombatFloatTextKind}` | 'heal' | 'miss' | 'gold' | 'goldincome';
 
 export interface ZCHexState {
     neutralFeature?: IZCNeutralFeatureState;
@@ -117,6 +103,8 @@ export interface ZCHexState {
     wallMaxHp: number;
     /** 该席位建造城墙时使用的等级，旧回包可省略。 */
     wallLevel?: number;
+    /** 每格每局仅能触发一次，重建和易主时保留。*/
+    wallBurstDone?: boolean;
     /** 城墙被击破的单边缺口索引（0 到 5）；null 表示完整或全毁。 */
     wallBreachedEdge?: number | null;
     developmentCost: number;
@@ -125,6 +113,8 @@ export interface ZCHexState {
     /** 本格是否已完成抽取开发（已消耗）。 */
     developmentResolved: boolean;
     cardId: string | null;
+    /** 建成防御塔时的塔配置 ID（如 69001~69004）；非防御塔建筑缺省。 */
+    towerId?: number;
     /** 本局抽中的中立资源项 ID；null 或缺省表示非资源点或已被领取。 */
     neutralResourceId?: number | null;
     /** 建造剩余秒数；> 0 时不可产出或攻击。 */
@@ -366,7 +356,7 @@ export interface IZCNeutralFeatureState {
     lineDamage?: number;
     hitUnitIds?: number[];
     mowerOwner?: ZCOwner;
-    effect?: import('./ZCNeutralResourceGroup').IZCGateEffect;
+    effect?: import('./ZCNeutralResourceGroup').ZCGateEffect;
     readyAt?: number;
     windowUntil?: number;
     insideUnitIds?: readonly number[];
@@ -755,13 +745,12 @@ export interface ZCNeutralReward {
 }
 
 /** 建筑冷却相位（纯表现，用于进度条颜色与文案）。 */
-export const ZCBuildingPhase = {
-    Construction: 'construction',
-    Income: 'income',
-    Spawn: 'spawn',
-    Attack: 'attack',
-} as const;
-export type ZCBuildingPhase = (typeof ZCBuildingPhase)[keyof typeof ZCBuildingPhase];
+export enum ZCBuildingPhase {
+    Construction = 'construction',
+    Income = 'income',
+    Spawn = 'spawn',
+    Attack = 'attack',
+}
 
 export interface ZCBuildingCooldownState {
     phase: ZCBuildingPhase;

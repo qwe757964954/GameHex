@@ -13,7 +13,6 @@ import { HeadArt } from '../../HeadArt';
 import { spriteFramePath } from '../../ArtPaths';
 import { toIdString } from '../../net/RequestGuard';
 import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
-import { createTerritorySaveStore } from '../../territory/application/TerritorySaveStoreAdapter';
 import { loadBigMapConfig } from './BigMapConfigLoader';
 import { loadBigMapLayout } from './BigMapLayoutLoader';
 import { NpcBigMapRankProvider } from './NpcBigMapRankProvider';
@@ -190,7 +189,7 @@ export class BigMapEntry {
                 storage: createBigMapStorage(owner),
                 saveKey: BIGMAP_SAVE_KEY,
                 //每次取实时值：玩家在冒险里推了一章，回到大世界立刻能看到新解锁的建筑。
-                adventureChapter: () => this.readAdventureChapter(owner),
+                adventureChapter: () => this.readAdventureChapter(),
                 //联机态顶栏数量从背包读（`SlgGameInfo` 没有余额字段）；
                 //离线 / 预览态没有背包，Presenter 会退回存档值。
                 itemCounts: () => readItemCounts(),
@@ -339,28 +338,18 @@ export class BigMapEntry {
     }
 
     /**
-     *冒险进度（建筑 / 城池 / 野怪解锁的唯一依据）—— 服务端章节集合优先。
+     *冒险进度（建筑 / 城池 / 野怪解锁的唯一依据）—— 服务端章节集合。
      *
      *真源是 `ChapterInfo.chapters`（`TerritoryChapterInfoRepository`）：`[1,2,3]` = 账号能进到第 3 章。
      *「能进第 N 章」与配置里的 `unlockChapter = N` 是同一口径（第 N 章的资源田 / 科技树…），
      *所以直接取集合里最大那一章。
      *
-     * 别拿 `loadLastChapter` 当主口径（2026-10-26 用户反馈）：那个存的是「上次点开的章节」，
-     *新号 / 从没进过冒险页时恒为 1 —— 服务端明明给了 `[1,2,3]`，大地图仍按第 1 章算，
-     *粮食田（第 2 章解锁）就全是灰的。它只在服务端还没回包时兜底。
-     *
-     *任何异常都退回 1，绝不让大世界因为读进度失败打不开。
+     *服务端快照还没到 / 任何异常都退回第 1 章，绝不让大世界因为读进度失败打不开。
      */
-    private readAdventureChapter(owner: IBigMapSaveOwner | null): number {
+    private readAdventureChapter(): number {
         try {
-            const repository = TerritoryChapterInfoRepository.instance;
-            const serverTop = (repository.current?.chapters ?? [])
-                .reduce((max, chapter) => Math.max(max, chapter), 0);
-            if (serverTop > 0) return serverTop;
-            //服务端快照还没到：退回本地上次所在章节（受 `availableChapters` 限制，新号就是 1）。
-            const chapters = repository.availableChapters;
-            const store = createTerritorySaveStore(owner);
-            return Math.max(1, store.loadLastChapter(chapters, chapters[0] ?? 1));
+            return (TerritoryChapterInfoRepository.instance.current?.chapters ?? [])
+                .reduce((max, chapter) => Math.max(max, chapter), 1);
         } catch (error) {
             console.warn('[BigMapEntry] 读取冒险进度失败，按第 1 章处理', error);
             return 1;

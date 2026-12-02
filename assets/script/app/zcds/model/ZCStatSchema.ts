@@ -5,55 +5,29 @@ import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import { ZCCombatEventType } from './ZCCombatCatalog';
 import type { ZCModifierRecord } from './ZCModifierEngine';
 import { ZC_SKILL_BEHAVIOR_KEYS } from './ZCSkillBehaviors';
-import { ZCControlKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
+import { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy } from './ZCStatusEffect';
+import {
+    ZC_CONFIG_STAT_IDS,
+    ZCModifierDomain, ZCSourceUnit, ZCStatOperation,
+    ZCSkillProgressionMode, ZCSkillStateMode, ZCTextStatId,
+} from '../../generated/refGen/ZCConfigEnums';
+
+// 配置枚举真源在表（登记单 tools/config/config_enums.json），这里转发保持既有路径兼容。
+export {
+    ZCModifierDomain, ZCSourceUnit, ZCStatOperation,
+    ZCSkillProgressionMode, ZCSkillStateMode, ZCTextStatId,
+};
 // 仅作类型引入以避免与 ZCModifierRuntime 形成运行时模块环依赖。
 import type { ZCUnitStatPatch } from './ZCModifierRuntime';
 
-/** PVP 运行时允许出现的稳定属性 id；禁止把任意中文键直接带进战斗循环。*/
-export type ZCStatId =
-    | 'attack'
-    | 'maxHp'
-    | 'buildingHp'
-    | 'moveSpeed'
-    | 'attackRange'
-    | 'attackInterval'
-    | 'attackSpeed'
-    | 'attackDuration'
-    | 'attackHitTime'
-    | 'projectileCount'
-    | 'damageRate'
-    | 'pierceCount'
-    | 'executeChance'
-    | 'impactDamageRate'
-    | 'explosionDamageRate'
-    | 'zoneCount'
-    | 'slowRatio'
-    | 'expireDamageRate'
-    | 'freezeDuration'
-    | 'shieldRatio'
-    | 'directionCount'
-    | 'moveSpeedBoost'
-    | 'bannerTargetCount'
-    | 'bannerCritRate'
-    | 'empoweredEvery'
-    // 生命汲取比例字段，按造成伤害的指定比例回复自身生命。
-    | 'lifestealRate'
-    // 被动技能扩展字段：hpRegenPct 为每秒回复最大生命百分比，bulletSizeScale 为普攻弹体体积倍率。
-    | 'hpRegenPct'
-    | 'bulletSizeScale'
-    // 单位本体体型缩放百分点（100 表示放大至 2 倍），经状态与面板通道生效。
-    | 'bodySizePct'
-    // 以下 9 种为非文本类的数值属性修正字段；文本属性走独立 Schema。
-    | 'attackCount'
-    | 'bulletNum'
-    | 'bulletAngle'
-    | 'critRate'
-    | 'critDamage'
-    | 'recruitCd'
-    | 'recruitMaxNum'
-    | 'singleRecruitNum'
-    | 'singleRecruitLegionCount'
-    | ZCCounterStatId;
+/**
+ * PVP 运行时允许出现的稳定属性 id；禁止把任意中文键直接带进战斗循环。
+ *
+ * 取值真源 = pvpAttrMap.statId（生成物 ZC_CONFIG_STAT_IDS）+ 代码扩展的克制属性；
+ * 表里新增一个属性 id 而代码没实现时，这里会先把它纳入类型，再由 Schema 校验拦下。
+*/
+export type ZCConfigStatId = (typeof ZC_CONFIG_STAT_IDS)[number];
+export type ZCStatId = ZCConfigStatId | ZCCounterStatId;
 
 /**
  * 技能级克制与抗性属性编号，下标 1 到 4 对应 ZC_CAMP_TRAITS 与 ZC_ATTACK_TRAITS 声明顺序。
@@ -67,62 +41,16 @@ export const ZC_COUNTER_STAT_IDS = [
 ] as const;
 export type ZCCounterStatId = (typeof ZC_COUNTER_STAT_IDS)[number];
 
-//  取值真源 = `as const` 对象 + 同名派生类型（同 `ZCCardType`）：
-//  `Object.values(X)` 就是运行时校验集合，新增一个取值只改这里。
-export const ZCTextStatId = {
-    Type: 'type',
-    Model: 'model',
-    AttackType: 'attackType',
-} as const;
-export type ZCTextStatId = (typeof ZCTextStatId)[keyof typeof ZCTextStatId];
-
-export const ZCModifierDomain = {
-    Unit: 'unit',
-    Skill: 'skill',
-    Building: 'building',
-    Economy: 'economy',
-    Status: 'status',
-} as const;
-export type ZCModifierDomain = (typeof ZCModifierDomain)[keyof typeof ZCModifierDomain];
-
-export const ZCStatOperation = {
-    Add: 'add',
-    AddRate: 'addRate',
-    Multiply: 'multiply',
-    Override: 'override',
-} as const;
-export type ZCStatOperation = (typeof ZCStatOperation)[keyof typeof ZCStatOperation];
-
-export const ZCSourceUnit = {
-    Flat: 'flat',
-    Percent: 'percent',
-    BasisPoint: 'basisPoint',
-    Millisecond: 'millisecond',
-    Second: 'second',
-    Ratio: 'ratio',
-    Count: 'count',
-    Text: 'text',
-} as const;
-export type ZCSourceUnit = (typeof ZCSourceUnit)[keyof typeof ZCSourceUnit];
-
-export const ZCModifierSourceKind = {
-    Server: 'server',
-    GeneralStar: 'generalStar',
-    Equipment: 'equipment',
-    Gem: 'gem',
-    Skill: 'skill',
-    Growth: 'growth',
-    Status: 'status',
-} as const;
-export type ZCModifierSourceKind = (typeof ZCModifierSourceKind)[keyof typeof ZCModifierSourceKind];
-
-/** 技能状态机模式：`ZCSkillBinding` 与 `ZCSkillRuntime` 共用的唯一真源。*/
-export const ZCSkillStateMode = {
-    None: 'none',
-    Counter: 'counter',
-    CastFsm: 'cast-fsm',
-} as const;
-export type ZCSkillStateMode = (typeof ZCSkillStateMode)[keyof typeof ZCSkillStateMode];
+/** 属性修正来源；运行时分类，不来自配置表。*/
+export enum ZCModifierSourceKind {
+    Server = 'server',
+    GeneralStar = 'generalStar',
+    Equipment = 'equipment',
+    Gem = 'gem',
+    Skill = 'skill',
+    Growth = 'growth',
+    Status = 'status',
+}
 
 export interface ZCAttributeMapping {
     legacyKey: string;
@@ -208,13 +136,6 @@ export interface ZCSkillBinding {
     statusId?: string;
     enabled: boolean;
 }
-
-export const ZCSkillProgressionMode = {
-    Replace: 'replace',
-    Accumulate: 'accumulate',
-    Branch: 'branch',
-} as const;
-export type ZCSkillProgressionMode = (typeof ZCSkillProgressionMode)[keyof typeof ZCSkillProgressionMode];
 
 /** J-技能表/PVP技能配置的一行。它既可提供被动数值，也可声明命中状态等行为参数。*/
 export interface ZCSkillPlanRecord {
@@ -336,24 +257,14 @@ const TEXT_STAT_IDS = new Set<ZCTextStatId>(Object.values(ZCTextStatId));
 const SOURCE_KINDS = new Set<ZCModifierSourceKind>(Object.values(ZCModifierSourceKind));
 const SKILL_STATES = new Set<ZCSkillStateMode>(Object.values(ZCSkillStateMode));
 const REFRESH_POLICIES = new Set<ZCStatusRefreshPolicy>(Object.values(ZCStatusRefreshPolicy));
-const STAT_IDS = new Set<ZCStatId>([
-    'attack', 'maxHp', 'buildingHp', 'moveSpeed', 'attackRange', 'attackInterval', 'attackSpeed',
-    'attackDuration', 'attackHitTime', 'projectileCount', 'damageRate', 'pierceCount',
-    'executeChance', 'impactDamageRate', 'explosionDamageRate', 'zoneCount', 'slowRatio',
-    'expireDamageRate', 'freezeDuration', 'shieldRatio', 'directionCount', 'moveSpeedBoost',
-    'bannerTargetCount', 'bannerCritRate', 'empoweredEvery', 'lifestealRate',
-    'hpRegenPct', 'bulletSizeScale', 'bodySizePct',
-    'attackCount', 'bulletNum', 'bulletAngle', 'critRate', 'critDamage',
-    'recruitCd', 'recruitMaxNum', 'singleRecruitNum', 'singleRecruitLegionCount',
-    ...ZC_COUNTER_STAT_IDS,
-]);
+const STAT_IDS = new Set<ZCStatId>([...ZC_CONFIG_STAT_IDS, ...ZC_COUNTER_STAT_IDS]);
 /** 行为键白名单：与注册表共用 ZCSkillBehaviors 这一份真源，不再手抄一份。 */
 const SKILL_BEHAVIORS: ReadonlySet<string> = ZC_SKILL_BEHAVIOR_KEYS;
 const STATUS_HANDLERS = new Set([
     'none', 'periodic_damage', 'periodic_heal', 'on_hit_status',
     'legacy_dot', 'legacy_knockback', 'legacy_traction',
 ]);
-const PERIODIC_BASES = new Set(['targetMaxHp', 'senderAttack']);
+const PERIODIC_BASES = new Set<string>(Object.values(ZCStatusBasis));
 const CONTROL_KINDS = new Set<ZCControlKind>(Object.values(ZCControlKind));
 const PROGRESSION_MODES = new Set<ZCSkillProgressionMode>(Object.values(ZCSkillProgressionMode));
 

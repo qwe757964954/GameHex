@@ -1,4 +1,5 @@
 import {
+    easing,
     Color,
     Graphics,
     instantiate,
@@ -33,7 +34,7 @@ import {
     TERRITORY_CHEST_ART_METRICS,
     TERRITORY_CHEST_SPECS,
     type ITerritoryChestSpec,
-} from '../model/TerritoryChestAnimation';
+} from './TerritoryChestAnimation';
 import type { TerritoryChestTier } from '../model/TerritoryChestTier';
 // 巡逻宝箱胜利结算的读条（比例 / 档位 / 文案 / 颜色全在 model 里判，视图只画）。
 import {
@@ -41,14 +42,14 @@ import {
     type ITerritoryMonsterBoxSettleReadout,
 } from '../model/TerritoryMonsterBoxSettle';
 // 非钱包类（卡牌碎片等）改道飞向底部卡牌入口，此处复用统一判断函数。
-import { isTerritoryHeroRewardResId } from '../model/TerritoryHeroReward';
+import { isTerritoryHeroRewardResId } from './TerritoryHeroReward';
 // 建筑归一宽度（唯一真源）：表演里那只箱子必须与地图上静止的那只**同宽**，见 `CHEST_VISIBLE_WIDTH`。
 import { BUILDING_VISIBLE_WIDTH } from './TerritoryStationView';
 import { TerritoryChestViewBinding } from './TerritoryChestViewBinding';
 import { TERRITORY_CHEST_FX_COLORS } from './TerritoryTheme';
 
 /**
- * 章节宝箱开箱的表现层，三档共用一套节点，参数来自 `model/TerritoryChestAnimation`。
+ * 章节宝箱开箱的表现层，三档共用一套节点，参数来自 `view/TerritoryChestAnimation`。
  *
  * prefab 承载固定结构、模板、静态尺寸与节点引用（`TerritoryChestViewBinding`），
  * 代码只做每帧重绘与数据驱动写入：Graphics 光效无法序列化，飞行/喷泉槽位按奖励量实例化。
@@ -513,7 +514,7 @@ export class TerritoryChestView {
         // 读条：`readSeconds` 内爬到目标值，之后定住；收尾跟着整场一起淡。
         const seconds = TERRITORY_MONSTER_BOX_SETTLE.readSeconds;
         const progress = seconds > 0 ? Math.min(1, Math.max(0, t / seconds)) : 1;
-        const eased = 1 - (1 - progress) * (1 - progress);
+        const eased = easing.quadOut(progress);
         this.settleFillShown = readout.fill * eased;
         this.drawSettleFill(readout);
         if (this.settlePercentLabel) this.settlePercentLabel.string = `${Math.round(readout.percent * eased)}%`;

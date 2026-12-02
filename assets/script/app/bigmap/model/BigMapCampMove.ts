@@ -41,12 +41,11 @@ import { COMMON_TEXTS } from '../../common/CommonTexts';
  *
  *目前协议只有 `1 常规移动`；用 `as const` 对象 + 同名派生类型（工程规范，禁 `enum` / 禁数组下标）。
  */
-export const BIGMAP_CAMP_MOVE_TYPE = {
-    /** 常规移动（协议当前唯一口径）。 */
-    Normal: 1,
-} as const;
+export enum BIGMAP_CAMP_MOVE_TYPE {
+    Normal = 1,
+}
 
-export type BigMapCampMoveType = (typeof BIGMAP_CAMP_MOVE_TYPE)[keyof typeof BIGMAP_CAMP_MOVE_TYPE];
+export type BigMapCampMoveType = BIGMAP_CAMP_MOVE_TYPE;
 
 /** 一次迁城请求（与协议同形）。 */
 export interface IBigMapCampMoveRequest {

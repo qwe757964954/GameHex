@@ -31,34 +31,25 @@ import type { IPayChannelBaseRow } from '../common/PayChannelRows';
  * 值必须与老端 `ECelebrationTargetRewardType` 一致：FGUI 控制器 `状态` 的页序就是它
  * （`item1.xml` 的 `1,未领取,0,未达标,2,已完成`），prefab 按这个序号驱动显隐。
  */
-export const ECelebrationTargetRewardType = {
-    /** 可领取（老端 `Reward = 0`）。 */
-    Reward: 0,
-    /** 未完成（老端 `Unfinished = 1`）。 */
-    Unfinished: 1,
-    /** 已领取（老端 `Received = 2`）。 */
-    Received: 2,
-} as const;
-
-export type ECelebrationTargetRewardType = (typeof ECelebrationTargetRewardType)[keyof typeof ECelebrationTargetRewardType];
+export enum ECelebrationTargetRewardType {
+    Reward = 0,
+    Unfinished = 1,
+    Received = 2,
+}
 
 /** FGUI 主界面控制器 `页签` 的页序（`0,庆典目标,1,庆典排名,2,限时特惠`）。 */
-export const ECelebrationTab = {
-    Target: 0,
-    Rank: 1,
-    Shop: 2,
-} as const;
-
-export type ECelebrationTab = (typeof ECelebrationTab)[keyof typeof ECelebrationTab];
+export enum ECelebrationTab {
+    Target = 0,
+    Rank = 1,
+    Shop = 2,
+}
 
 /** 名次分段（FGUI `item2` 控制器 `名次`：`0,第一名 / 1,2-3名 / 2,其他`）。 */
-export const ECelebrationRankSegment = {
-    First: 0,
-    SecondThird: 1,
-    Other: 2,
-} as const;
-
-export type ECelebrationRankSegment = (typeof ECelebrationRankSegment)[keyof typeof ECelebrationRankSegment];
+export enum ECelebrationRankSegment {
+    First = 0,
+    SecondThird = 1,
+    Other = 2,
+}
 
 /** 商品卡的两个分支（FGUI `item3` 控制器 `buyType`：`0,rmb / 1,cost`）。 */
 export type CelebrationPayBranch = 'rmb' | 'cost';

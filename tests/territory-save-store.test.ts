@@ -40,21 +40,18 @@ function harness(unavailable = false) {
 }
 
 for (const unavailable of [false, true]) {
-    test(`role/server isolation includes progress, wallet and last chapter (fallback=${unavailable})`, () => {
+    test(`role/server isolation includes progress and wallet (fallback=${unavailable})`, () => {
         const h = harness(unavailable);
         const a = h.create('9007199254740993');
         const save = a.load(1, { silver: 999, stamina: 88 });
         save.progress = { ownedCells: [0, 1, 2] };
         a.save(1, save);
-        a.saveLastChapter(2);
         const b = h.create('9007199254740994');
         const bSave = b.load(1, { silver: 10, stamina: 5 });
         assert.equal(bSave.wallet.silver, 10);
         assert.equal(bSave.progress.ownedCells?.length ?? 0, 0);
-        assert.equal(b.loadLastChapter([1, 2]), 1);
         assert.equal(h.create('9007199254740993', '2').load(1, { silver: 20, stamina: 6 }).wallet.silver, 20);
         assert.equal(h.create('9007199254740993').load(1).wallet.silver, 999);
-        assert.equal(h.create('9007199254740993').loadLastChapter([1, 2]), 2);
     });
 }
 
@@ -63,10 +60,8 @@ test('unscoped legacy saves are preserved without being imported into an account
     const oldKey = `${texts.TERRITORY_STORAGE_PREFIX}1`;
     const old = JSON.stringify({ version: 1, progress: { ownedCells: [1] }, wallet: { silver: 999, stamina: 99 } });
     h.memory.set(oldKey, old);
-    h.memory.set(texts.TERRITORY_LAST_CHAPTER_KEY, '2');
     const store = h.create('new-role');
     assert.equal(store.load(1, { silver: 10, stamina: 5 }).wallet.silver, 10);
-    assert.equal(store.loadLastChapter([1, 2]), 1);
     assert.equal(h.memory.get(oldKey), old);
 });
 

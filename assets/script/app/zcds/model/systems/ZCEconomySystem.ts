@@ -1,7 +1,7 @@
 import { findCatalogCard, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCBuildingCooldownState, ZCBuildingType, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCBuildingPhase } from '../ZCGameTypes';
+import type { ZCBuildingCooldownState, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { ZCBuildingPhase, ZCBuildingType } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig, ZCPveDefenceWave } from '../ZCMatchConfig';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
@@ -51,14 +51,14 @@ export class ZCEconomySystem {
             for (const owner of context.owners) {
                 // 主城收入先确认主城还在：废墟不再产金币，也不再飘字。
                 const homeId = context.homeId(owner);
-                if (!this.isIncomeSource(this.hexById(state, homeId), 'hq')) continue;
+                if (!this.isIncomeSource(this.hexById(state, homeId), ZCBuildingType.Hq)) continue;
                 context.grantGold(owner, rules.hqIncomeAmount + context.bonuses(owner).incomeBonus * rules.hqIncomeIntervalSeconds,
                     homeId);
             }
         }
         for (const mine of state.hexes) {
             // 与主城同一条闸（`isIncomeSource` = 还是金矿 + 还在运转），废墟金矿不再产出。
-            if (mine.owner === 'neutral' || !this.isIncomeSource(mine, 'mine')) continue;
+            if (mine.owner === 'neutral' || !this.isIncomeSource(mine, ZCBuildingType.Mine)) continue;
             const card = mine.cardId ? context.cardById(mine.owner, mine.cardId) : undefined;
             if (!card) continue;
             const interval = context.cycleSeconds(mine, card);
@@ -188,7 +188,7 @@ export class ZCEconomySystem {
                 ready: false,
             };
         }
-        if (hex.building !== 'hq' && !card) return null;
+        if (hex.building !== 'hq' && !card && !(hex.building === 'tower' && hex.towerId !== undefined)) return null;
         const phase = hex.building === 'hq' ? ZCBuildingPhase.Income
             : hex.building === 'mine' ? ZCBuildingPhase.Income
                 : hex.building === 'barracks' ? ZCBuildingPhase.Spawn : ZCBuildingPhase.Attack;

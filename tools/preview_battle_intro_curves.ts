@@ -4,7 +4,7 @@ import './cocos-easing-loader.cjs';
  *
  * 只打印真实模型算出来的值 —— 预览图要能证明"图上那几帧就是实机那几帧"，
  * 所以一律 `import` 真模块，不在这里抄常量：云团的点阵、逐帧浓度全部由
- * `model/TerritoryBattleIntro` 算，python 那边只负责上色。
+ * `view/TerritoryBattleIntro` 算，python 那边只负责上色。
  */
 import {
     TERRITORY_BATTLE_INTRO_COVER_HEIGHT,
@@ -18,8 +18,8 @@ import {
     territoryBattleIntroInFx,
     territoryBattleIntroOutFx,
     type ITerritoryBattleIntroFx,
-} from '../assets/script/app/territory/model/TerritoryBattleIntro';
-import { territoryFaceOutlinePoints } from '../assets/script/app/territory/model/TerritoryCloud';
+} from '../assets/script/app/territory/view/TerritoryBattleIntro';
+import { territoryFaceOutlinePoints } from '../assets/script/app/territory/view/TerritoryCloud';
 import {
     HEX_GRID_VIEW_COLUMN_SPACING,
     HEX_GRID_VIEW_ROW_SPACING,

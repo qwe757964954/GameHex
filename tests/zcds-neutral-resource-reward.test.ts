@@ -8,7 +8,8 @@ import { captureZCMatchConfig, ZCMatchConfig } from '../assets/script/app/zcds/m
 import { resolveZCMapResources } from '../assets/script/app/zcds/model/ZCSpawnSelection';
 import type { ZCHexState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import {
-    isZCNeutralResourceBuilding, neutralResourceItemOf,
+    compileZCNeutralResourceCatalog, isZCNeutralResourceBuilding, neutralResourceItemOf,
+    ZCNeutralResourceType, ZCNeutralResourceVisual,
 } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import { ZC_TEST_ITEM } from './helpers/zcds-neutral-catalog';
 import { ZC_NEUTRAL_REWARD_TOTAL_SECONDS } from '../assets/script/app/zcds/model/ZCBattlePresentationQueue';
@@ -211,6 +212,25 @@ test('★资源项：按 resourceType 归一出奖励字段，未知 id 返回 n
     for (const bad of [null, undefined, 0, -1, 99999999, 1.5]) {
         assert.equal(neutralResourceItemOf(bad as number | null), null, `${String(bad)} 应当查不到`);
     }
+});
+
+test('表现键映射：兵营与战斗Buff不受 icon 覆盖，宝箱与金矿遵循 icon', () => {
+    const cards = new Map([
+        ['2001', { id: '2001', type: 1 }],
+        ['68001', { id: '68001', type: 2, unitId: '68001' }],
+    ]) as never;
+    const catalog = compileZCNeutralResourceCatalog([
+        { groupId: 1, id: 1, groupName: '金币', resourceType: ZCNeutralResourceType.Chest, weight: 1, param: 50, icon: 'gold' },
+        { groupId: 1, id: 2, groupName: '宝箱', resourceType: ZCNeutralResourceType.Chest, weight: 1, param: 100, icon: 'chest' },
+        { groupId: 1, id: 3, groupName: '金矿', resourceType: ZCNeutralResourceType.Mine, weight: 1, param: { resId: '2001' }, icon: 'gold' },
+        { groupId: 1, id: 4, groupName: '兵营', resourceType: ZCNeutralResourceType.Barracks, weight: 1, param: { resId: '68001' }, icon: 'gold' },
+        { groupId: 1, id: 5, groupName: 'Buff', resourceType: ZCNeutralResourceType.BattleBuff, weight: 1, param: { resId: 'atk' }, icon: 'gold' },
+    ], cards);
+    assert.equal(catalog.items.get(1)?.visual, ZCNeutralResourceVisual.Gold);
+    assert.equal(catalog.items.get(2)?.visual, ZCNeutralResourceVisual.Chest);
+    assert.equal(catalog.items.get(3)?.visual, ZCNeutralResourceVisual.Gold);
+    assert.equal(catalog.items.get(4)?.visual, ZCNeutralResourceVisual.Barracks);
+    assert.equal(catalog.items.get(5)?.visual, ZCNeutralResourceVisual.Buff);
 });
 
 test('一次性资源领取后保留满血城墙，读档不能再开发；建筑奖励保留建筑', () => {

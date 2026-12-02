@@ -59,8 +59,8 @@
     "assets/script/app/card/FormationService.ts": 3,
     "assets/script/app/card/HeroObtainData.ts": 1,
     "assets/script/app/card/LineupSnapshot.ts": 3,
-    "assets/script/app/card/model/HeroObtainLayout.ts": 2,
     "assets/script/app/card/model/UnitGrowthModifier.ts": 2,
+    "assets/script/app/card/view/HeroObtainLayout.ts": 2,
     "assets/script/app/card/view/HeroObtainPage.ts": 1,
     "assets/script/app/celebration/CelebrationArt.ts": 16,
     "assets/script/app/celebration/CelebrationRepository.ts": 2,
@@ -217,44 +217,44 @@
     "assets/script/app/territory/application/TerritoryTexts.ts": 11,
     "assets/script/app/territory/application/TerritoryViewState.ts": 1,
     "assets/script/app/territory/model/ChapterSelectRows.ts": 1,
-    "assets/script/app/territory/model/TerritoryBattleApproach.ts": 9,
-    "assets/script/app/territory/model/TerritoryBattleIntro.ts": 25,
     "assets/script/app/territory/model/TerritoryBattleStatus.ts": 1,
     "assets/script/app/territory/model/TerritoryCampaignConfig.ts": 3,
     "assets/script/app/territory/model/TerritoryCellBitSet.ts": 2,
-    "assets/script/app/territory/model/TerritoryChapterSwitch.ts": 6,
-    "assets/script/app/territory/model/TerritoryChestAnimation.ts": 17,
     "assets/script/app/territory/model/TerritoryChestBubble.ts": 3,
     "assets/script/app/territory/model/TerritoryChestHint.ts": 4,
-    "assets/script/app/territory/model/TerritoryChestOpenLayout.ts": 5,
     "assets/script/app/territory/model/TerritoryChestTier.ts": 5,
-    "assets/script/app/territory/model/TerritoryCloud.ts": 28,
     "assets/script/app/territory/model/TerritoryConditionBadge.ts": 3,
-    "assets/script/app/territory/model/TerritoryHeroReward.ts": 9,
-    "assets/script/app/territory/model/TerritoryHexRecolor.ts": 8,
-    "assets/script/app/territory/model/TerritoryHexSpawn.ts": 14,
     "assets/script/app/territory/model/TerritoryIdleReward.ts": 4,
     "assets/script/app/territory/model/TerritoryLevelBubble.ts": 21,
     "assets/script/app/territory/model/TerritoryMapConfig.ts": 5,
     "assets/script/app/territory/model/TerritoryMapLayout.ts": 8,
-    "assets/script/app/territory/model/TerritoryMonsterBoxFx.ts": 1,
-    "assets/script/app/territory/model/TerritoryMonsterBoxRoll.ts": 1,
     "assets/script/app/territory/model/TerritoryMonsterBoxSpec.ts": 4,
     "assets/script/app/territory/model/TerritoryMonsterPatrol.ts": 5,
-    "assets/script/app/territory/model/TerritoryPreviewCinema.ts": 1,
     "assets/script/app/territory/model/TerritoryRequestStatus.ts": 1,
-    "assets/script/app/territory/model/TerritoryResourceGain.ts": 33,
-    "assets/script/app/territory/model/TerritorySilverChestOpen.ts": 2,
-    "assets/script/app/territory/model/TerritoryTapFeedback.ts": 9,
-    "assets/script/app/territory/model/TerritoryUnlockTransition.ts": 3,
+    "assets/script/app/territory/view/TerritoryBattleApproach.ts": 9,
+    "assets/script/app/territory/view/TerritoryBattleIntro.ts": 25,
+    "assets/script/app/territory/view/TerritoryChapterSwitch.ts": 6,
+    "assets/script/app/territory/view/TerritoryChestAnimation.ts": 17,
     "assets/script/app/territory/view/TerritoryChestOpenArt.ts": 4,
+    "assets/script/app/territory/view/TerritoryChestOpenLayout.ts": 5,
+    "assets/script/app/territory/view/TerritoryCloud.ts": 28,
     "assets/script/app/territory/view/TerritoryCloudView.ts": 10,
     "assets/script/app/territory/view/TerritoryGainBurst.ts": 2,
+    "assets/script/app/territory/view/TerritoryHeroReward.ts": 9,
     "assets/script/app/territory/view/TerritoryHexFlip.ts": 1,
     "assets/script/app/territory/view/TerritoryHexRecolor.ts": 2,
+    "assets/script/app/territory/view/TerritoryHexRecolorCurve.ts": 8,
+    "assets/script/app/territory/view/TerritoryHexSpawnCurve.ts": 14,
     "assets/script/app/territory/view/TerritoryMapView.ts": 3,
+    "assets/script/app/territory/view/TerritoryMonsterBoxFx.ts": 1,
+    "assets/script/app/territory/view/TerritoryMonsterBoxRoll.ts": 1,
+    "assets/script/app/territory/view/TerritoryPreviewCinema.ts": 1,
+    "assets/script/app/territory/view/TerritoryResourceGain.ts": 33,
+    "assets/script/app/territory/view/TerritorySilverChestOpen.ts": 2,
     "assets/script/app/territory/view/TerritoryStationView.ts": 7,
+    "assets/script/app/territory/view/TerritoryTapFeedbackCurve.ts": 9,
     "assets/script/app/territory/view/TerritoryTheme.ts": 2,
+    "assets/script/app/territory/view/TerritoryUnlockTransition.ts": 3,
     "assets/script/app/zcds/application/ZCBattleController.ts": 1,
     "assets/script/app/zcds/application/ZCBattleEvents.ts": 1,
     "assets/script/app/zcds/application/ZCGameEntry.ts": 1,
@@ -287,7 +287,6 @@
     "assets/script/app/zcds/model/ZCMapGeometry.ts": 1,
     "assets/script/app/zcds/model/ZCModifierRuntime.ts": 1,
     "assets/script/app/zcds/model/ZCMonsterPresentation.ts": 10,
-    "assets/script/app/zcds/model/ZCNeutralBurst.ts": 5,
     "assets/script/app/zcds/model/ZCNeutralResourceGroup.ts": 3,
     "assets/script/app/zcds/model/ZCProjectileDropStyle.ts": 13,
     "assets/script/app/zcds/model/ZCPvpTableParser.ts": 1,
@@ -323,6 +322,7 @@
     "assets/script/app/zcds/view/ZCGameViewUtil.ts": 48,
     "assets/script/app/zcds/view/ZCHexView.ts": 1,
     "assets/script/app/zcds/view/ZCHudBossPanel.ts": 1,
+    "assets/script/app/zcds/view/ZCNeutralBurst.ts": 5,
     "assets/script/app/zcds/view/ZCNeutralRewardFx.ts": 14,
     "assets/script/app/zcds/view/ZCOutlineLayer.ts": 5,
     "assets/script/app/zcds/view/ZCSpawnSelectionView.ts": 2,
@@ -338,7 +338,6 @@
     "assets/script/core/hex/HexFlipPresentation.ts": 24,
     "assets/script/core/hex/HexGridLayout.ts": 12,
     "assets/script/core/hex/ShakePresentation.ts": 4,
-    "assets/script/core/layout/FguiLayout.ts": 2,
     "assets/script/core/time/TimeMs.ts": 5,
     "assets/script/core/update/HotUpdateTypes.ts": 2,
     "assets/script/framework/audio/AudioMgr.ts": 2,
@@ -418,7 +417,7 @@
         "STORE_READ_TIMEOUT_MS",
         "STORE_WRITE_TIMEOUT_MS"
       ],
-      "assets/script/app/territory/model/TerritoryHexSpawn.ts": [
+      "assets/script/app/territory/view/TerritoryHexSpawnCurve.ts": [
         "TERRITORY_HEX_SPAWN_VICTORY_FROM_SCALE",
         "TERRITORY_HEX_SPAWN_VICTORY_OPACITY_PORTION",
         "TERRITORY_HEX_SPAWN_VICTORY_PEAK_PORTION",
@@ -592,7 +591,7 @@
         "LINEUP_SNAPSHOT_MAX_AGE_MS",
         "LINEUP_SNAPSHOT_VERSION"
       ],
-      "assets/script/app/card/model/HeroObtainLayout.ts": [
+      "assets/script/app/card/view/HeroObtainLayout.ts": [
         "HERO_OBTAIN_RAYS_SPIN_SECONDS",
         "HERO_OBTAIN_TIMELINE"
       ],
@@ -1141,49 +1140,12 @@
       "assets/script/app/territory/application/TerritoryModel.ts": [
         "TERRITORY_WRITE_KIND"
       ],
-      "assets/script/app/territory/model/TerritoryBattleApproach.ts": [
-        "TERRITORY_BATTLE_APPROACH_HOLD_UNTIL",
-        "TERRITORY_BATTLE_APPROACH_IN_SECONDS",
-        "TERRITORY_BATTLE_APPROACH_OUT_SECONDS",
-        "TERRITORY_BATTLE_APPROACH_ZOOM",
-        "TERRITORY_BATTLE_PRELUDE_APPROACH_TAIL_SECONDS",
-        "TERRITORY_BATTLE_PRELUDE_SPAWN_GRACE_SECONDS",
-        "TERRITORY_BATTLE_PRELUDE_SPAWN_MAX_SECONDS"
-      ],
-      "assets/script/app/territory/model/TerritoryBattleIntro.ts": [
-        "TERRITORY_BATTLE_INTRO_CELL_SCALE",
-        "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MAX",
-        "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MIN",
-        "TERRITORY_BATTLE_INTRO_COVER_ART_HEIGHT",
-        "TERRITORY_BATTLE_INTRO_COVER_ART_WIDTH",
-        "TERRITORY_BATTLE_INTRO_COVER_GAP_X",
-        "TERRITORY_BATTLE_INTRO_COVER_GAP_Y",
-        "TERRITORY_BATTLE_INTRO_COVER_SCALE_MAX",
-        "TERRITORY_BATTLE_INTRO_COVER_SCALE_MIN",
-        "TERRITORY_BATTLE_INTRO_COVER_STAGGER",
-        "TERRITORY_BATTLE_INTRO_OUT_SECONDS",
-        "TERRITORY_BATTLE_INTRO_UI_FADE_FROM",
-        "TERRITORY_BATTLE_INTRO_UI_PUSH_RATIO"
-      ],
       "assets/script/app/territory/model/TerritoryCampaignConfig.ts": [
         "TERRITORY_CARD_RARITY_KEYS"
       ],
       "assets/script/app/territory/model/TerritoryCellBitSet.ts": [
         "MAX_BITSET_WORDS",
         "MAX_EXACT_CELL_IN_NUMBER"
-      ],
-      "assets/script/app/territory/model/TerritoryChapterSwitch.ts": [
-        "TERRITORY_CHAPTER_SWITCH_COVER_SECONDS",
-        "TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS",
-        "TERRITORY_CHAPTER_SWITCH_REVEAL_SECONDS",
-        "TERRITORY_CHAPTER_SWITCH_RISE_RATIO"
-      ],
-      "assets/script/app/territory/model/TerritoryChestAnimation.ts": [
-        "TERRITORY_CHEST_CAMERA_ZOOM_MEDIUM",
-        "TERRITORY_CHEST_CAMERA_ZOOM_STRONG",
-        "TERRITORY_CHEST_CAMERA_ZOOM_WEAK",
-        "TERRITORY_CHEST_FLY_SPREAD",
-        "TERRITORY_CHEST_FLY_STAGGER"
       ],
       "assets/script/app/territory/model/TerritoryChestBubble.ts": [
         "TERRITORY_CHEST_BUBBLE_HEIGHT",
@@ -1198,7 +1160,70 @@
         "TERRITORY_CHEST_MEDIUM_MAX",
         "TERRITORY_CHEST_WEAK_BELOW"
       ],
-      "assets/script/app/territory/model/TerritoryCloud.ts": [
+      "assets/script/app/territory/model/TerritoryConditionBadge.ts": [
+        "TERRITORY_CONDITION_CHEST_GAP",
+        "TERRITORY_CONDITION_FACE_MIN_MARGIN"
+      ],
+      "assets/script/app/territory/model/TerritoryLevelBubble.ts": [
+        "TERRITORY_PVP_BUBBLE_BODY_BOTTOM_ROW",
+        "TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y",
+        "TERRITORY_PVP_BUBBLE_FRAME_HEIGHT",
+        "TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS",
+        "TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_X",
+        "TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_Y",
+        "TERRITORY_PVP_BUBBLE_PORTRAIT_PATH",
+        "TERRITORY_PVP_BUBBLE_PORTRAIT_Y",
+        "TERRITORY_PVP_BUBBLE_TAIL_ROWS"
+      ],
+      "assets/script/app/territory/model/TerritoryMapLayout.ts": [
+        "TERRITORY_MAP_TOP_BREATH",
+        "TERRITORY_MAP_TOP_FACE_RISE",
+        "TERRITORY_MAP_VIEW_LIFT"
+      ],
+      "assets/script/app/territory/view/TerritoryBattleApproach.ts": [
+        "TERRITORY_BATTLE_APPROACH_HOLD_UNTIL",
+        "TERRITORY_BATTLE_APPROACH_IN_SECONDS",
+        "TERRITORY_BATTLE_APPROACH_OUT_SECONDS",
+        "TERRITORY_BATTLE_APPROACH_ZOOM",
+        "TERRITORY_BATTLE_PRELUDE_APPROACH_TAIL_SECONDS",
+        "TERRITORY_BATTLE_PRELUDE_SPAWN_GRACE_SECONDS",
+        "TERRITORY_BATTLE_PRELUDE_SPAWN_MAX_SECONDS"
+      ],
+      "assets/script/app/territory/view/TerritoryBattleIntro.ts": [
+        "TERRITORY_BATTLE_INTRO_CELL_SCALE",
+        "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MAX",
+        "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MIN",
+        "TERRITORY_BATTLE_INTRO_COVER_ART_HEIGHT",
+        "TERRITORY_BATTLE_INTRO_COVER_ART_WIDTH",
+        "TERRITORY_BATTLE_INTRO_COVER_GAP_X",
+        "TERRITORY_BATTLE_INTRO_COVER_GAP_Y",
+        "TERRITORY_BATTLE_INTRO_COVER_SCALE_MAX",
+        "TERRITORY_BATTLE_INTRO_COVER_SCALE_MIN",
+        "TERRITORY_BATTLE_INTRO_COVER_STAGGER",
+        "TERRITORY_BATTLE_INTRO_OUT_SECONDS",
+        "TERRITORY_BATTLE_INTRO_UI_FADE_FROM",
+        "TERRITORY_BATTLE_INTRO_UI_PUSH_RATIO"
+      ],
+      "assets/script/app/territory/view/TerritoryChapterSwitch.ts": [
+        "TERRITORY_CHAPTER_SWITCH_COVER_SECONDS",
+        "TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS",
+        "TERRITORY_CHAPTER_SWITCH_REVEAL_SECONDS",
+        "TERRITORY_CHAPTER_SWITCH_RISE_RATIO"
+      ],
+      "assets/script/app/territory/view/TerritoryChestAnimation.ts": [
+        "TERRITORY_CHEST_CAMERA_ZOOM_MEDIUM",
+        "TERRITORY_CHEST_CAMERA_ZOOM_STRONG",
+        "TERRITORY_CHEST_CAMERA_ZOOM_WEAK",
+        "TERRITORY_CHEST_FLY_SPREAD",
+        "TERRITORY_CHEST_FLY_STAGGER"
+      ],
+      "assets/script/app/territory/view/TerritoryChestOpenArt.ts": [
+        "CHEST_OPEN_FRAME_BLUE",
+        "CHEST_OPEN_FRAME_GREEN",
+        "CHEST_OPEN_FRAME_ORANGE",
+        "CHEST_OPEN_FRAME_PURPLE"
+      ],
+      "assets/script/app/territory/view/TerritoryCloud.ts": [
         "TERRITORY_CLOUD_ART_HEIGHT",
         "TERRITORY_CLOUD_ART_OFFSET_Y",
         "TERRITORY_CLOUD_ART_WIDTH",
@@ -1222,11 +1247,18 @@
         "TERRITORY_CLOUD_FULL_HEIGHT",
         "TERRITORY_CLOUD_KEEP_OUT_PX"
       ],
-      "assets/script/app/territory/model/TerritoryConditionBadge.ts": [
-        "TERRITORY_CONDITION_CHEST_GAP",
-        "TERRITORY_CONDITION_FACE_MIN_MARGIN"
+      "assets/script/app/territory/view/TerritoryCloudView.ts": [
+        "TERRITORY_CLOUD_BOTTOM_STRIP_NODE",
+        "TERRITORY_CLOUD_DISSOLVE_NODE",
+        "TERRITORY_CLOUD_FILL_NODE",
+        "TERRITORY_CLOUD_KEEP_OUT_NODE",
+        "TERRITORY_CLOUD_LAYER_NODE",
+        "TERRITORY_CLOUD_SHADOW_NODE"
       ],
-      "assets/script/app/territory/model/TerritoryHeroReward.ts": [
+      "assets/script/app/territory/view/TerritoryGainBurst.ts": [
+        "TERRITORY_GAIN_BURST_ICON_SIZE"
+      ],
+      "assets/script/app/territory/view/TerritoryHeroReward.ts": [
         "TERRITORY_HERO_BADGE_FADE_SECONDS",
         "TERRITORY_HERO_BADGE_GROW_SECONDS",
         "TERRITORY_HERO_BADGE_HOLD_SECONDS",
@@ -1234,7 +1266,7 @@
         "TERRITORY_HERO_FLIGHT_SECONDS",
         "TERRITORY_HERO_FLIGHT_STAGGER"
       ],
-      "assets/script/app/territory/model/TerritoryHexRecolor.ts": [
+      "assets/script/app/territory/view/TerritoryHexRecolorCurve.ts": [
         "TERRITORY_HEX_RECOLOR_IN_FROM_SCALE",
         "TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION",
         "TERRITORY_HEX_RECOLOR_IN_START",
@@ -1243,7 +1275,7 @@
         "TERRITORY_HEX_RECOLOR_STAGGER_MAX_SECONDS",
         "TERRITORY_HEX_RECOLOR_STAGGER_SECONDS"
       ],
-      "assets/script/app/territory/model/TerritoryHexSpawn.ts": [
+      "assets/script/app/territory/view/TerritoryHexSpawnCurve.ts": [
         "TERRITORY_HEX_SPAWN_FROM_SCALE",
         "TERRITORY_HEX_SPAWN_OPACITY_PORTION",
         "TERRITORY_HEX_SPAWN_SECONDS",
@@ -1252,26 +1284,13 @@
         "TERRITORY_HEX_SPAWN_VICTORY_SECONDS",
         "TERRITORY_HEX_SPAWN_VICTORY_STAGGER_MAX_SECONDS"
       ],
-      "assets/script/app/territory/model/TerritoryLevelBubble.ts": [
-        "TERRITORY_PVP_BUBBLE_BODY_BOTTOM_ROW",
-        "TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y",
-        "TERRITORY_PVP_BUBBLE_FRAME_HEIGHT",
-        "TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS",
-        "TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_X",
-        "TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_Y",
-        "TERRITORY_PVP_BUBBLE_PORTRAIT_PATH",
-        "TERRITORY_PVP_BUBBLE_PORTRAIT_Y",
-        "TERRITORY_PVP_BUBBLE_TAIL_ROWS"
+      "assets/script/app/territory/view/TerritoryMapView.ts": [
+        "TERRITORY_START_BUBBLE_TEXT"
       ],
-      "assets/script/app/territory/model/TerritoryMapLayout.ts": [
-        "TERRITORY_MAP_TOP_BREATH",
-        "TERRITORY_MAP_TOP_FACE_RISE",
-        "TERRITORY_MAP_VIEW_LIFT"
-      ],
-      "assets/script/app/territory/model/TerritoryPreviewCinema.ts": [
+      "assets/script/app/territory/view/TerritoryPreviewCinema.ts": [
         "TERRITORY_PREVIEW_CINEMA"
       ],
-      "assets/script/app/territory/model/TerritoryResourceGain.ts": [
+      "assets/script/app/territory/view/TerritoryResourceGain.ts": [
         "TERRITORY_GAIN_BURST_COUNT_MEDIUM",
         "TERRITORY_GAIN_BURST_COUNT_SPARSE",
         "TERRITORY_GAIN_BURST_DENSE_ABOVE",
@@ -1300,41 +1319,8 @@
         "TERRITORY_WALLET_RES_IDS",
         "TERRITORY_WALLET_RES_KEY"
       ],
-      "assets/script/app/territory/model/TerritorySilverChestOpen.ts": [
+      "assets/script/app/territory/view/TerritorySilverChestOpen.ts": [
         "TERRITORY_SILVER_CHEST_POP_PEAK"
-      ],
-      "assets/script/app/territory/model/TerritoryTapFeedback.ts": [
-        "TERRITORY_TAP_GLOW_FROM",
-        "TERRITORY_TAP_GLOW_TO",
-        "TERRITORY_TAP_PRESS_DOWN",
-        "TERRITORY_TAP_PRESS_SECONDS",
-        "TERRITORY_TAP_PRESS_UP",
-        "TERRITORY_TAP_RING_FROM",
-        "TERRITORY_TAP_RING_TO"
-      ],
-      "assets/script/app/territory/model/TerritoryUnlockTransition.ts": [
-        "TERRITORY_UNLOCK_LOCK_PEAK",
-        "TERRITORY_UNLOCK_PRICE_PEAK"
-      ],
-      "assets/script/app/territory/view/TerritoryChestOpenArt.ts": [
-        "CHEST_OPEN_FRAME_BLUE",
-        "CHEST_OPEN_FRAME_GREEN",
-        "CHEST_OPEN_FRAME_ORANGE",
-        "CHEST_OPEN_FRAME_PURPLE"
-      ],
-      "assets/script/app/territory/view/TerritoryCloudView.ts": [
-        "TERRITORY_CLOUD_BOTTOM_STRIP_NODE",
-        "TERRITORY_CLOUD_DISSOLVE_NODE",
-        "TERRITORY_CLOUD_FILL_NODE",
-        "TERRITORY_CLOUD_KEEP_OUT_NODE",
-        "TERRITORY_CLOUD_LAYER_NODE",
-        "TERRITORY_CLOUD_SHADOW_NODE"
-      ],
-      "assets/script/app/territory/view/TerritoryGainBurst.ts": [
-        "TERRITORY_GAIN_BURST_ICON_SIZE"
-      ],
-      "assets/script/app/territory/view/TerritoryMapView.ts": [
-        "TERRITORY_START_BUBBLE_TEXT"
       ],
       "assets/script/app/territory/view/TerritoryStationView.ts": [
         "CONDITION_GAP",
@@ -1343,6 +1329,19 @@
         "CONDITION_VALUE_SCALE",
         "TERRITORY_BOTTOM_ANCHOR_BUILD_IDS",
         "TERRITORY_BOTTOM_ANCHOR_DROP_PX"
+      ],
+      "assets/script/app/territory/view/TerritoryTapFeedbackCurve.ts": [
+        "TERRITORY_TAP_GLOW_FROM",
+        "TERRITORY_TAP_GLOW_TO",
+        "TERRITORY_TAP_PRESS_DOWN",
+        "TERRITORY_TAP_PRESS_SECONDS",
+        "TERRITORY_TAP_PRESS_UP",
+        "TERRITORY_TAP_RING_FROM",
+        "TERRITORY_TAP_RING_TO"
+      ],
+      "assets/script/app/territory/view/TerritoryUnlockTransition.ts": [
+        "TERRITORY_UNLOCK_LOCK_PEAK",
+        "TERRITORY_UNLOCK_PRICE_PEAK"
       ],
       "assets/script/app/zcds/application/ZCRuntimePrecompiler.ts": [
         "ZC_RUNTIME_TABLE_NAMES"
@@ -1406,13 +1405,6 @@
         "ZC_MONSTER_FOCUS_SPINE_ART_LIFT",
         "ZC_MONSTER_FOCUS_TOAST",
         "ZC_MONSTER_SLEEP_ALPHA"
-      ],
-      "assets/script/app/zcds/model/ZCNeutralBurst.ts": [
-        "ZC_NEUTRAL_BURST_COUNT",
-        "ZC_NEUTRAL_BURST_GRAVITY",
-        "ZC_NEUTRAL_BURST_HALF_ANGLE_DEG",
-        "ZC_NEUTRAL_BURST_LABEL_SECONDS",
-        "ZC_NEUTRAL_BURST_SURFACE_FADE_SECONDS"
       ],
       "assets/script/app/zcds/model/ZCProjectileDropStyle.ts": [
         "ZC_BULLET_DROP_HEIGHT_PX",
@@ -1525,6 +1517,13 @@
       ],
       "assets/script/app/zcds/view/ZCHudBossPanel.ts": [
         "ZC_BOSS_HP_DRAIN_SECONDS"
+      ],
+      "assets/script/app/zcds/view/ZCNeutralBurst.ts": [
+        "ZC_NEUTRAL_BURST_COUNT",
+        "ZC_NEUTRAL_BURST_GRAVITY",
+        "ZC_NEUTRAL_BURST_HALF_ANGLE_DEG",
+        "ZC_NEUTRAL_BURST_LABEL_SECONDS",
+        "ZC_NEUTRAL_BURST_SURFACE_FADE_SECONDS"
       ],
       "assets/script/app/zcds/view/ZCNeutralRewardFx.ts": [
         "ZC_ARTIFACT_CLAIM_BURST_FADE_SECONDS",
@@ -1727,14 +1726,20 @@
       "assets/script/app/role/RoleTexts.ts": [
         "ROLE_QUALITY_NAMES"
       ],
-      "assets/script/app/territory/model/TerritoryBattleIntro.ts": [
+      "assets/script/app/territory/model/TerritoryChestTier.ts": [
+        "TERRITORY_FIXED_TILE_SOUND_LARGE_ABOVE"
+      ],
+      "assets/script/app/territory/model/TerritoryMapConfig.ts": [
+        "TERRITORY_SITE_TYPES"
+      ],
+      "assets/script/app/territory/view/TerritoryBattleIntro.ts": [
         "TERRITORY_BATTLE_INTRO_COVER_JITTER",
         "TERRITORY_BATTLE_INTRO_COVER_MARGIN"
       ],
-      "assets/script/app/territory/model/TerritoryChapterSwitch.ts": [
+      "assets/script/app/territory/view/TerritoryChapterSwitch.ts": [
         "TERRITORY_CHAPTER_SWITCH_SINK_RATIO"
       ],
-      "assets/script/app/territory/model/TerritoryChestAnimation.ts": [
+      "assets/script/app/territory/view/TerritoryChestAnimation.ts": [
         "TERRITORY_CHEST_FLY_ARC_RATIO",
         "TERRITORY_CHEST_FOUNTAIN_GRAVITY",
         "TERRITORY_CHEST_FOUNTAIN_SPEED_MAX",
@@ -1744,26 +1749,14 @@
         "TERRITORY_CHEST_STAR_SPEED_MAX",
         "TERRITORY_CHEST_STAR_SPEED_MIN"
       ],
-      "assets/script/app/territory/model/TerritoryChestOpenLayout.ts": [
+      "assets/script/app/territory/view/TerritoryChestOpenLayout.ts": [
         "CHEST_LEGEND_CARD_RARITY",
         "CHEST_OPEN_CARD_FROM_SCALE",
         "CHEST_OPEN_CARD_RISE",
         "CHEST_OPEN_CHEST_FROM_SCALE"
       ],
-      "assets/script/app/territory/model/TerritoryChestTier.ts": [
-        "TERRITORY_FIXED_TILE_SOUND_LARGE_ABOVE"
-      ],
-      "assets/script/app/territory/model/TerritoryCloud.ts": [
+      "assets/script/app/territory/view/TerritoryCloud.ts": [
         "TERRITORY_CLOUD_ART_CENTER_Y"
-      ],
-      "assets/script/app/territory/model/TerritoryHeroReward.ts": [
-        "TERRITORY_HERO_FLIGHT_ARC_RATIO"
-      ],
-      "assets/script/app/territory/model/TerritoryMapConfig.ts": [
-        "TERRITORY_SITE_TYPES"
-      ],
-      "assets/script/app/territory/model/TerritoryResourceGain.ts": [
-        "TERRITORY_GAIN_BURST_BASE_SCALE"
       ],
       "assets/script/app/territory/view/TerritoryCloudView.ts": [
         "TERRITORY_CLOUD_BOTTOM_STRIP_SHADOW_NODE",
@@ -1771,9 +1764,15 @@
         "TERRITORY_CLOUD_LAYER_SHADOW_NODE",
         "TERRITORY_CLOUD_POCKET_NODE"
       ],
+      "assets/script/app/territory/view/TerritoryHeroReward.ts": [
+        "TERRITORY_HERO_FLIGHT_ARC_RATIO"
+      ],
       "assets/script/app/territory/view/TerritoryMapView.ts": [
         "TERRITORY_GHOST_LAYER",
         "TERRITORY_HEX_LOCK_LAYER"
+      ],
+      "assets/script/app/territory/view/TerritoryResourceGain.ts": [
+        "TERRITORY_GAIN_BURST_BASE_SCALE"
       ],
       "assets/script/app/zcds/ZCMissileSkillDiagnostics.ts": [
         "ZC_MISSILE_WATCH_UNIT_IDS"
@@ -1895,10 +1894,6 @@
         "HEX_FLIP_GROUND_GLOW_FADE_COS",
         "HEX_FLIP_RISE_RATIO",
         "HEX_FLIP_SECONDS"
-      ],
-      "assets/script/core/layout/FguiLayout.ts": [
-        "FGUI_DESIGN_HEIGHT",
-        "FGUI_DESIGN_WIDTH"
       ],
       "assets/script/framework/audio/AudioMgr.ts": [
         "AUDIO_CONFIG_TABLE",
@@ -2050,15 +2045,9 @@
       "assets/script/app/store/StoreAd.ts": [
         "STORE_AD_TYPE_COMMON_BOX"
       ],
-      "assets/script/app/territory/model/TerritoryBattleIntro.ts": [
-        "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MAX"
-      ],
       "assets/script/app/territory/model/TerritoryChestTier.ts": [
         "TERRITORY_CHEST_MEDIUM_MAX",
         "TERRITORY_FIXED_TILE_SOUND_LARGE_ABOVE"
-      ],
-      "assets/script/app/territory/model/TerritoryCloud.ts": [
-        "TERRITORY_CLOUD_SCALE"
       ],
       "assets/script/app/territory/model/TerritoryConditionBadge.ts": [
         "TERRITORY_CONDITION_CHEST_GAP",
@@ -2070,18 +2059,24 @@
       "assets/script/app/territory/model/TerritoryMonsterBoxSpec.ts": [
         "TERRITORY_MONSTER_BOX_MIN_LV"
       ],
-      "assets/script/app/territory/model/TerritoryResourceGain.ts": [
+      "assets/script/app/territory/view/TerritoryBattleIntro.ts": [
+        "TERRITORY_BATTLE_INTRO_COVER_ALPHA_MAX"
+      ],
+      "assets/script/app/territory/view/TerritoryCloud.ts": [
+        "TERRITORY_CLOUD_SCALE"
+      ],
+      "assets/script/app/territory/view/TerritoryResourceGain.ts": [
         "TERRITORY_GAIN_BURST_BASE_SCALE",
         "TERRITORY_GAIN_BURST_HALF_ANGLE_DEG"
       ],
-      "assets/script/app/territory/model/TerritoryTapFeedback.ts": [
-        "TERRITORY_TAP_RING_RADIUS"
-      ],
-      "assets/script/app/territory/model/TerritoryUnlockTransition.ts": [
-        "TERRITORY_UNLOCK_TRANSITION_SECONDS"
-      ],
       "assets/script/app/territory/view/TerritoryStationView.ts": [
         "CONDITION_GAP"
+      ],
+      "assets/script/app/territory/view/TerritoryTapFeedbackCurve.ts": [
+        "TERRITORY_TAP_RING_RADIUS"
+      ],
+      "assets/script/app/territory/view/TerritoryUnlockTransition.ts": [
+        "TERRITORY_UNLOCK_TRANSITION_SECONDS"
       ],
       "assets/script/app/zcds/model/ZCChainLightningFx.ts": [
         "ZC_CHAIN_SEGMENT_LEADING_GAP_SCREEN_LENGTH"
@@ -2092,9 +2087,6 @@
       "assets/script/app/zcds/model/ZCGameModel.ts": [
         "ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS"
       ],
-      "assets/script/app/zcds/model/ZCNeutralBurst.ts": [
-        "ZC_NEUTRAL_BURST_HALF_ANGLE_DEG"
-      ],
       "assets/script/app/zcds/model/ZCSpawnSelection.ts": [
         "ZC_SPAWN_AI_FOLLOW_DELAY_SECONDS"
       ],
@@ -2104,6 +2096,9 @@
       "assets/script/app/zcds/view/ZCGameViewUtil.ts": [
         "ZC_MAP_PRESENTATION_SCALE",
         "ZC_VICTORY_SWEEP_PULSE_BAND_ROWS"
+      ],
+      "assets/script/app/zcds/view/ZCNeutralBurst.ts": [
+        "ZC_NEUTRAL_BURST_HALF_ANGLE_DEG"
       ],
       "assets/script/app/zcds/view/ZCNeutralRewardFx.ts": [
         "ZC_ARTIFACT_CLAIM_BURST_SIZE",
@@ -2876,17 +2871,6 @@
         "STORE_GRID_ROWS",
         "STORE_SECTIONS"
       ],
-      "assets/script/app/territory/model/TerritoryBattleIntro.ts": [
-        "TERRITORY_BATTLE_INTRO_TARGETS"
-      ],
-      "assets/script/app/territory/model/TerritoryChestAnimation.ts": [
-        "TERRITORY_CHEST_ART_METRICS",
-        "TERRITORY_CHEST_SPECS"
-      ],
-      "assets/script/app/territory/model/TerritoryHexSpawn.ts": [
-        "TERRITORY_HEX_SPAWN_TIMING",
-        "TERRITORY_HEX_SPAWN_VICTORY_TIMING"
-      ],
       "assets/script/app/territory/model/TerritoryMonsterPatrol.ts": [
         "TERRITORY_PATROL_DIM_RGB",
         "TERRITORY_PATROL_EDGE_RGB"
@@ -2894,7 +2878,18 @@
       "assets/script/app/territory/model/TerritoryRequestStatus.ts": [
         "TERRITORY_REQUEST_STATUS"
       ],
-      "assets/script/app/territory/model/TerritoryResourceGain.ts": [
+      "assets/script/app/territory/view/TerritoryBattleIntro.ts": [
+        "TERRITORY_BATTLE_INTRO_TARGETS"
+      ],
+      "assets/script/app/territory/view/TerritoryChestAnimation.ts": [
+        "TERRITORY_CHEST_ART_METRICS",
+        "TERRITORY_CHEST_SPECS"
+      ],
+      "assets/script/app/territory/view/TerritoryHexSpawnCurve.ts": [
+        "TERRITORY_HEX_SPAWN_TIMING",
+        "TERRITORY_HEX_SPAWN_VICTORY_TIMING"
+      ],
+      "assets/script/app/territory/view/TerritoryResourceGain.ts": [
         "TERRITORY_WALLET_RES_IDS",
         "TERRITORY_WALLET_RES_KEY"
       ],
@@ -3105,20 +3100,20 @@
       "assets/script/app/store/StoreTable.t": [
         "C9|assets/script/app/store/StoreTable.ts"
       ],
-      "assets/script/app/territory/model/TerritoryBattleIntro.t": [
-        "C9|assets/script/app/territory/model/TerritoryBattleIntro.ts"
-      ],
-      "assets/script/app/territory/model/TerritoryChestAnimation.t": [
-        "C9|assets/script/app/territory/model/TerritoryChestAnimation.ts"
-      ],
-      "assets/script/app/territory/model/TerritoryCloud.t": [
-        "C9|assets/script/app/territory/model/TerritoryCloud.ts"
-      ],
       "assets/script/app/territory/model/TerritoryLevelBubble.t": [
         "C9|assets/script/app/territory/model/TerritoryLevelBubble.ts"
       ],
-      "assets/script/app/territory/model/TerritoryResourceGain.t": [
-        "C9|assets/script/app/territory/model/TerritoryResourceGain.ts"
+      "assets/script/app/territory/view/TerritoryBattleIntro.t": [
+        "C9|assets/script/app/territory/view/TerritoryBattleIntro.ts"
+      ],
+      "assets/script/app/territory/view/TerritoryChestAnimation.t": [
+        "C9|assets/script/app/territory/view/TerritoryChestAnimation.ts"
+      ],
+      "assets/script/app/territory/view/TerritoryCloud.t": [
+        "C9|assets/script/app/territory/view/TerritoryCloud.ts"
+      ],
+      "assets/script/app/territory/view/TerritoryResourceGain.t": [
+        "C9|assets/script/app/territory/view/TerritoryResourceGain.ts"
       ],
       "assets/script/app/zcds/model/ZCBattlePresentationQueue.t": [
         "C9|assets/script/app/zcds/model/ZCBattlePresentationQueue.ts"

@@ -1,7 +1,7 @@
 /**
  * 「获得英雄」全屏展示页（蓝湖 720×1610 → 全屏弹窗）。
  *
- * ## 四段动画（时间轴真源在 `model/HeroObtainLayout.ts`）
+ * ## 四段动画（时间轴真源在 `view/HeroObtainLayout.ts`）
  *
  * 1. **入场**：底图淡入 → 放射光放大淡入（同时回正角度）→ 标题从上方落下回弹；
  * 2. **卡片展示**：英雄从下方浮起 + 淡入（Spine 播 idle，影子随骨骼自带）→ 名牌弹入 →
@@ -54,7 +54,7 @@ import {
     heroObtainRaysVisualOf,
     heroObtainTitleVisualOf,
     heroObtainTotalSeconds,
-} from '../model/HeroObtainLayout';
+} from './HeroObtainLayout';
 
 const { ccclass, property } = _decorator;
 
@@ -362,7 +362,9 @@ export class HeroObtainPage extends PopupBase {
 
         const bar = heroObtainBarVisualOf(elapsed);
         this.progressOpacity.opacity = Math.round(255 * bar.bgAlpha);
-        this.barFillOpacity.opacity = Math.round(255 * bar.countAlpha);
+        // 填充跟**行**的透明度走，不再自己淡第二次：否则填充前半段是在 0%→80% 的
+        // 不透明度里长的，玩家看到的是「条一露脸就已经长了一截」。
+        this.barFillOpacity.opacity = Math.round(255 * bar.bgAlpha);
         const ratio = this._progress ? heroObtainFillRatioOf(this._progress.current, this._progress.max) : 0;
         this.barFillSprite.fillRange = bar.fillRange * ratio;
         this.countOpacity.opacity = Math.round(255 * bar.countAlpha);

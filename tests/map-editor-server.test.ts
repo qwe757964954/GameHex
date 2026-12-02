@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 import { assetExists, assetPath } from './helpers/asset-paths';
 
@@ -224,6 +224,61 @@ test('编辑器从 battle 包提供新旧资源贴图，组合接口保留类型
     });
 });
 
+test('编辑器提供塔位组合和图标，只保存中立格上的塔位', async () => {
+    await withServer(async base => {
+        const { groups } = await (await fetch(`${base}/api/neutral-resource-groups`)).json();
+        const towerGroup = groups.find((group: { groupId: number }) => group.groupId === 20001);
+        assert.equal(towerGroup.items.length, 5);
+        assert.equal(towerGroup.items.find(item => item.empty)?.weight, 1000);
+        const icon = await fetch(`${base}/map-resource/${encodeURIComponent('image/map-resource/tower')}`);
+        assert.equal(icon.status, 200);
+        const bytes = new Uint8Array(await icon.arrayBuffer());
+        assert.deepEqual([...bytes.slice(0, 4)], [137, 80, 78, 71]);
+
+        const id = `tower_slot_probe_${Date.now()}`;
+        const point = { row: 16, column: 5, groupId: 20001 };
+        try {
+            const preset = basePreset(id);
+            const saved = await putPreset(base, id, { ...preset, resourcePoints: [point] });
+            assert.equal(saved.status, 200, JSON.stringify(saved.body));
+            const { presets } = await (await fetch(`${base}/api/presets`)).json();
+            assert.deepEqual(presets.find((row: { id: string }) => row.id === id)?.resourcePoints, [point]);
+            const occupied = { ...preset, ascii: preset.ascii.map((row, index) => index === 6 ? '00000100000' : row) };
+            const invalid = await putPreset(base, id, { ...occupied, resourcePoints: [point] });
+            assert.equal(invalid.status, 400);
+            assert.match(invalid.body.error, /防御塔位只能放在中立格/);
+        } finally {
+            await fetch(`${base}/api/presets/${id}`, { method: 'DELETE' });
+        }
+    });
+});
+
+// 一张坏图曾经会让 /api/presets 整包 400，编辑器于是连好图都载不进来
+// （界面表现就是"地图一张都不显示"）。列表必须降级成"跳过坏图 + 回传原因"。
+test('单张预设校验失败时列表仍返回其它预设并附带失败原因', async () => {
+    await withServer(async (base) => {
+        const id = `broken_probe_${Date.now()}`;
+        const broken = {
+            ...basePreset(id),
+            // (17,5) 与 (17,6) 相邻，违反"资源点至少相距 3 格"。
+            resourcePoints: [{ row: 17, column: 5, groupId: 14001 }, { row: 17, column: 6, groupId: 14001 }],
+        };
+        const path = `tools/map-editor/presets/gamemap/${id}.json`;
+        try {
+            writeFileSync(path, JSON.stringify(broken));
+            const response = await fetch(`${base}/api/presets`);
+            assert.equal(response.status, 200, '坏图不能拖垮整个列表');
+            const body = await response.json();
+            assert.deepEqual(body.warnings.map((row: { id: string }) => row.id), [id]);
+            assert.match(body.warnings[0].error, /至少相距 3 格/);
+            assert.ok(body.presets.every((row: { id: string }) => row.id !== id), '坏图不进入可载入列表');
+            assert.ok(body.presets.some((row: { id: string }) => row.id === 'river'), '好图照旧返回');
+        } finally {
+            unlinkSync(path);
+        }
+    });
+});
+
 test('map editor server preserves weighted neutral-resource pools and home-candidate ranges', async () => {
     await withServer(async (base) => {
         const id = 'probe-map-metadata';
@@ -312,6 +367,32 @@ test('组合点位的间距沿可通行路径计算且镜像压缩图使用绝�
             const response = await putPreset(base, id, mirrored);
             assert.equal(response.status, 200, JSON.stringify(response.body));
             assert.deepEqual(response.body.preset.resourcePoints, mirrored.resourcePoints);
+        } finally {
+            await fetch(`${base}/api/presets/${id}`, { method: 'DELETE' });
+        }
+    });
+});
+
+test('塔位之间允许相邻，塔位与普通资源仍守最小间距', async () => {
+    await withServer(async (base) => {
+        const id = 'probe-tower-adjacent';
+        const neutralMap = (points: unknown[]) => ({
+            ...resourcePreset(id, points), ascii: Array(10).fill('001234012340'),
+        });
+        try {
+            const adjacentTowers = neutralMap([
+                { row: 1, column: 0, groupId: 20001 },
+                { row: 1, column: 1, groupId: 20001 },
+            ]);
+            const accepted = await putPreset(base, id, adjacentTowers);
+            assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+            const mixed = neutralMap([
+                { row: 1, column: 0, groupId: 20001 },
+                { row: 1, column: 1, groupId: 13001 },
+            ]);
+            const rejected = await putPreset(base, id, mixed);
+            assert.equal(rejected.status, 400, '塔位不能贴着普通资源');
+            assert.match(rejected.body.error, /防御塔位/);
         } finally {
             await fetch(`${base}/api/presets/${id}`, { method: 'DELETE' });
         }

@@ -2,7 +2,7 @@ import { Node, Sprite, UIOpacity, type SpriteFrame } from 'cc';
 import {
     TERRITORY_HEX_RECOLOR_SECONDS,
     territoryHexRecolorFrame,
-} from '../model/TerritoryHexRecolor';
+} from './TerritoryHexRecolorCurve';
 
 /** 「旧地皮」临时节点名（`TerritoryMapView.createHex` 挂；缩小 + 淡出写在它身上）。 */
 export const TERRITORY_HEX_RECOLOR_OLD_NODE = 'RecolorOld';

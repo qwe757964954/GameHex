@@ -10,11 +10,11 @@ import {
     TERRITORY_BATTLE_PRELUDE_SPAWN_MAX_SECONDS,
     territoryBattlePreludeApproachSettled,
     territoryBattlePreludeSpawnSettled,
-} from '../assets/script/app/territory/model/TerritoryBattleApproach';
+} from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import {
     TERRITORY_HEX_SPAWN_STAGGER_MAX_SECONDS,
     TERRITORY_HEX_SPAWN_SECONDS,
-} from '../assets/script/app/territory/model/TerritoryHexSpawn';
+} from '../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 
 /**

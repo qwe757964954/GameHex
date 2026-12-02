@@ -30,9 +30,9 @@ export const ITEM_INFO_REWARD_SLOT_SIZE = 100;
 export const ITEM_INFO_REWARD_ITEM_SIZE = 96;
 
 /**
- * `item.type`（`ItemType` 枚举）→ 界面上的「类型」名。
+ * `item.type` → 界面上的「类型」名。
  *
- * 真源是转表产出的 `ItemType`，这里只是显示名表：枚举改名不影响它，但新增类型要两边一起加，
+ * 取值域以 `itemType.json` 的 `type` 列为真源，这里只是显示名表：新增类型要两边一起加，
  * 否则新类型会静默显示成空（页面会把整行藏掉）。11~13（客户端 / 通用 / 军师）暂无界面在用，先不映射。
  */
 const ITEM_TYPE_NAMES: Readonly<Record<number, string>> = {

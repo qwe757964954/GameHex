@@ -77,6 +77,10 @@
   .detailHint[hidden] { display:none; }
   .labelsReduced .regionLabel, .labelsReduced .regionBadge, .labelsReduced .resourceChoiceCount, .labelsReduced .resourceGroupLabel { display:none; }
   .resourceGroupImage { filter:drop-shadow(0 2px 2px #000b) drop-shadow(0 0 1px #fff); }
+  .towerSlotRing { fill:#38bdf81a; stroke:#38bdf8; stroke-width:2; stroke-dasharray:5 4; }
+  .towerSlotImage { filter:drop-shadow(0 2px 2px #000b) drop-shadow(0 0 1px #fff); }
+  .labelsReduced .towerSlotRing { display:none; }
+  #board .cursorCell.blocked { fill:#ef444438; stroke:#ef4444; }
   #board.artHidden .freeDecorLayer, #board.artHidden .resourceLayer { display:none; }
   #board .cursorCell.erasing { fill:#f8717133; stroke:#fca5a5; }
   #paintModeControls { margin-top:7px; }
@@ -226,6 +230,26 @@
   .btn:hover { border-color: #888780; background: #FAFAF8; }
   .btn.primary { background: #2C2C2A; border-color: #2C2C2A; color: #fff; }
   .btn.primary:hover { background: #444441; }
+  .btn.on { background: #E6F0FF; border-color: #93C5FD; color: #1D4ED8; font-weight: 500; }
+  .btn.on:hover { background: #DBEAFE; }
+  #towerBatch { width: 100%; box-sizing: border-box; padding: 5px 7px; border: 1px solid #D3D1C7; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: 11.5px; line-height: 1.5; resize: vertical; font-family: ui-monospace, Consolas, monospace; }
+  #towerBatch::placeholder { color: #A8A69C; }
+  .batchBox { border: 1px solid #E4E3DC; border-radius: 8px; padding: 7px; margin-top: 7px; background: #FAF9F5; }
+  .towerHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+  .towerHeading h2 { margin: 0; font-size: 13px; }
+  .towerHeading .hint { margin: 0; }
+  .towerTools > .btn { width: 100%; }
+  #towerHelp { margin: 6px 0 0; }
+  .batchBox > summary { cursor: pointer; font-weight: 600; }
+  .batchBox[open] > summary { margin-bottom: 6px; }
+  .batchBox > .hint { display: block; margin: 5px 0; }
+  #btnTowerBatch { width: 100%; margin-top: 5px; }
+  .batchRow { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+  .batchRow select { flex: 1; min-width: 0; padding: 3px 4px; border: 1px solid #D3D1C7; border-radius: 5px; background: #fff; color: inherit; font: inherit; font-size: 10.5px; }
+  .batchCheck { display: flex; align-items: center; gap: 3px; font-size: 10.5px; white-space: nowrap; color: #5F5E5A; }
+  .batchCheck input { margin: 0; }
+  .batchButtons { display: flex; gap: 4px; margin-top: 5px; }
+  .batchButtons .btn { flex: 1; padding: 5px 4px; font-size: 11px; }
   .btn.small { padding: 5px 8px; font-size: 11.5px; }
   .btn[disabled] { opacity: .45; cursor: not-allowed; }
   #openServer { display: block; text-align: center; text-decoration: none; }
@@ -440,6 +464,23 @@
   .btn:hover { background:#172033; border-color:var(--accent); }
   .btn.primary { background:#2563eb; border-color:#3b82f6; color:#fff; }
   .btn.primary:hover { background:#1d4ed8; }
+  .btn.on { background:#1d4ed8; border-color:#93c5fd; color:#fff; }
+  .btn.on:hover { background:#2563eb; }
+  #towerBatch { background:#111827; border-color:var(--line-soft); color:var(--text); }
+  #towerBatch::placeholder { color:#64748b; }
+  .batchBox { background:#111827; border-color:var(--line-soft); }
+  .batchCheck { color:var(--muted); }
+  .batchRow select { background:#111827; border-color:var(--line-soft); color:var(--text); }
+  .towerBatchPreview { pointer-events:none; }
+  .towerBatchPreview circle { fill:rgba(34,197,94,.12); stroke:#22c55e; stroke-width:2; stroke-dasharray:4 4; }
+  .towerBatchPreview.bad circle { fill:rgba(239,68,68,.12); stroke:#ef4444; }
+  .towerBatchPreview.existing circle { fill:rgba(148,163,184,.12); stroke:#94a3b8; }
+  .towerBatchPreview text { fill:#22c55e; font-size:18px; font-weight:700; text-anchor:middle; }
+  .towerBatchPreview.bad text { fill:#ef4444; }
+  .towerBatchPreview.existing text { fill:#94a3b8; }
+  .towerSlotMarker { cursor: grab; }
+  .towerSlotMarker.dragging { cursor: grabbing; }
+  .towerSlotMarker.dragging .towerSlotRing { stroke:#f8fafc; stroke-dasharray:none; }
   .btn[disabled] { opacity:.45; }
   .seg { border-color:var(--line-soft); }
   .seg button { background:#111827; color:var(--text); border-color:var(--line-soft); }
@@ -609,6 +650,37 @@
         <p class="hint" style="margin:6px 0 0" id="decorHint"></p>
       </div>
 
+      <section class="group towerTools" id="groupTowers" data-tool-category="resources" aria-labelledby="towerHeading" hidden>
+        <div class="towerHeading">
+          <h2 id="towerHeading">防御塔位</h2>
+          <span class="hint" id="towerStatus" aria-live="polite"></span>
+        </div>
+        <button class="btn primary" id="btnTowerPlace" type="button" aria-pressed="false">地图上放置</button>
+        <p class="hint" id="towerHelp">塔位放在中立格。浏览时可拖动已有塔位。</p>
+        <details class="batchBox" id="towerBatchPanel">
+          <summary>批量坐标</summary>
+          <label class="hint" for="towerBatch">每行输入一组「行,列」</label>
+          <textarea id="towerBatch" rows="4" spellcheck="false" placeholder="例如 7,4&#10;8,6"></textarea>
+          <div class="batchRow">
+            <select id="towerBatchMode" aria-label="坐标行号方向">
+              <option value="canvas">从下往上（画布）</option>
+              <option value="top">从上往下</option>
+            </select>
+            <label class="batchCheck"><input type="checkbox" id="towerBatchMirror"> 对称补齐</label>
+          </div>
+          <p class="hint" id="towerBatchStatus" aria-live="polite">预览标记：＋ 可放，× 不可放，· 已存在</p>
+          <div class="batchButtons">
+            <button class="btn small" id="btnTowerBatchFill" type="button" disabled>读取已有</button>
+            <button class="btn small" id="btnTowerBatchClear" type="button">清空输入</button>
+          </div>
+          <button class="btn primary small" id="btnTowerBatch" type="button" disabled title="Ctrl+Enter">放置塔位</button>
+        </details>
+        <div class="batchButtons">
+          <button class="btn small" id="btnTowerMirror" type="button" disabled>对称复制已有</button>
+          <button class="btn small" id="btnClearTowers" type="button" disabled>清空塔位</button>
+        </div>
+      </section>
+
       <div class="group" id="groupResources" data-tool-category="resources" hidden>
         <div class="groupHeading"><h2>中立资源</h2><details class="helpTip"><summary aria-label="查看中立资源说明">?</summary><div class="helpBubble">地图只配置点位与组合 ID。奖励内容、数量和抽取权重在中立资源配置表中管理；野怪 ID 只用来反查组合，点位仍保存组合 ID。可放在中立格及玩家分区，不能放在虚空或主城上；资源点间距至少 3 格（地图要求更大间距时沿用）。右键删除点位，点击已有点位会替换组合，可撤销。组合 ID 是否存在由程序接表后校验。</div></details></div>
         <label class="row resourceGroupField" for="resourceGroupId">组合 ID <input id="resourceGroupId" type="number" min="1" max="2147483647" step="1" list="resourceGroupOptions" placeholder="选择或填写组合 ID"></label>
@@ -624,7 +696,7 @@
         <button class="btn" id="btnPatrolSelect" type="button" aria-pressed="false">编辑巡逻范围</button>
         <p class="hint" id="patrolStatus" aria-live="polite">先选择地图上的野怪资源点，再涂画巡逻格。</p>
         <button class="btn small" id="btnClearPatrol" type="button" disabled>清空该点巡逻范围</button>
-        <button class="btn small" id="btnClearResources" type="button" style="margin-top:7px">清空全部资源点</button>
+        <button class="btn small" id="btnClearResources" type="button" style="margin-top:7px">清空资源及塔位</button>
       </div>
 
       <div class="group" id="groupHistory">

@@ -9,13 +9,11 @@ import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
 import { toCount, toIdString } from '../net/RequestGuard';
 
 /** 三个页签。数值等于 FGUI `页签` controller 的 index。 */
-export const FriendTab = {
-    List: 0,
-    Add: 1,
-    Black: 2,
-} as const;
-
-export type FriendTab = (typeof FriendTab)[keyof typeof FriendTab];
+export enum FriendTab {
+    List = 0,
+    Add = 1,
+    Black = 2,
+}
 
 /** 页签的稳定 key —— 文案查 `FriendTexts.FRIEND_TAB_LABELS`，不要在这里写中文。 */
 export const FRIEND_TAB_KEYS: readonly string[] = Object.freeze(['list', 'add', 'black']);

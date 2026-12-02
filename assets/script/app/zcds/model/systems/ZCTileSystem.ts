@@ -1,34 +1,44 @@
+import { ZCTileState } from '../ZCGameTypes';
 import type { ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
-import type { ZCMatchMap } from '../ZCMatchConfig';
+import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
+import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 
 /** 地块状态与城墙暴露规则。*/
 export class ZCTileSystem {
-    static finishDevelopment(hex: ZCHexState, wallMaxHp: number, wallLevel?: number): void {
+    static finishDevelopment(hex: ZCHexState, config: Pick<ZCMatchConfig, 'ownerBuildingLevels' | 'ownerWallSkills'> & {
+        readonly rules: Pick<ZCRuntimeRules, 'wallMaxHp' | 'wallHpByLevel'>;
+    }): void {
         hex.developmentResolved = true;
-        hex.state = 'developed';
-        hex.wallMaxHp = hex.wallHp = wallMaxHp;
-        if (wallLevel !== undefined) hex.wallLevel = wallLevel;
+        hex.state = ZCTileState.Developed;
+        const owner = hex.owner;
+        const wallLevel = owner === 'neutral' ? undefined : config.ownerBuildingLevels?.[owner]?.wall;
+        const baseHp = wallLevel === undefined ? undefined : config.rules.wallHpByLevel?.[wallLevel];
+        const hpPct = owner === 'neutral' ? 0 : config.ownerWallSkills?.[owner]?.hpPct ?? 0;
+        hex.wallMaxHp = hex.wallHp = baseHp === undefined
+            ? config.rules.wallMaxHp : Math.ceil(baseHp * (100 + hpPct) / 100);
+        if (wallLevel === undefined) delete hex.wallLevel;
+        else hex.wallLevel = wallLevel;
         hex.wallBreachedEdge = null;
     }
 
     static refresh(state: ZCSnapshot, map: ZCMatchMap): void {
         for (const hex of state.hexes) {
             if (hex.building !== 'none' && hex.hp > 0) {
-                hex.state = 'developed';
+                hex.state = ZCTileState.Developed;
                 continue;
             }
             if (hex.developmentResolved) {
-                hex.state = 'developed';
+                hex.state = ZCTileState.Developed;
                 continue;
             }
             if (hex.state === 'ruins') continue;
             if (hex.owner === 'neutral') {
                 // 中立格只记粗粒度事实：相邻任一方有锚点即 developable；具体哪一方能开发由 canDevelopFor() 按本方复核。
-                hex.state = this.hasAdjacentAnchor(state, map, hex.id) ? 'developable' : 'occupiable';
+                hex.state = this.hasAdjacentAnchor(state, map, hex.id) ? ZCTileState.Developable : ZCTileState.Occupiable;
                 continue;
             }
-            hex.state = this.hasAdjacentDeveloped(state, map, hex.id, hex.owner) ? 'developable' : 'occupied';
+            hex.state = this.hasAdjacentDeveloped(state, map, hex.id, hex.owner) ? ZCTileState.Developable : ZCTileState.Occupied;
         }
     }
 
@@ -53,7 +63,7 @@ export class ZCTileSystem {
         return this.hasAdjacentDeveloped(state, map, hexId, owner);
     }
 
-    private static hasAdjacentDeveloped(state: ZCSnapshot, map: ZCMatchMap, hexId: number, owner: ZCOwner): boolean {
+    static hasAdjacentDeveloped(state: ZCSnapshot, map: ZCMatchMap, hexId: number, owner: ZCOwner): boolean {
         return map.hexes[hexId].neighbors.some((neighborId) => {
             const neighbor = state.hexes[neighborId];
             return neighbor.owner === owner && this.isDevelopedAnchor(neighbor);

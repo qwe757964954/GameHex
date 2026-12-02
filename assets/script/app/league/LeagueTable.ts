@@ -1299,7 +1299,7 @@ export function leagueCreateBannerIndices(count = LEAGUE_CREATE_BANNER_COUNT): n
 }
 
 /**
- * 创建消耗的资源 id = `roleProperty.coin` = **10**（`RefEnum.ts` 的 `roleProperty.coin`）。
+ * 创建消耗的资源 id = **10**（老端 `roleProperty.coin`）。
  *
  * `roleProperty.json` 的 `resId=10` 行：`{ key:"coin", name:"金币", icon:"图标_幻灵玉", isbig:1 }`。
  */

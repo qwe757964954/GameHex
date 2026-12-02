@@ -16,6 +16,13 @@ else:
 
 ref_gen_path = os.path.join(PROJECT_ROOT, "assets", "script", "app", "generated", "refGen")
 
+# 客户端实际引用的枚举。refToCodeEnum.json 是完整目录，这里只落消费方 import 的项：
+# 生成物不是配表枚举清单，未消费的枚举留在源表，避免在工程里维护第二份死定义。
+# 新增客户端使用方时，把 enumName 登记到这里再重跑（漏登记会在编译期直接报找不到）。
+KEEP_ENUMS = {
+    "AdType",
+}
+
 # 定义目录和文件路径
 ref_json_path = os.path.join(config_path, r"refToCodeEnum.json")
 output_file_path = os.path.join(ref_gen_path, r"RefEnum.ts")
@@ -28,9 +35,15 @@ try:
     # 用于存储生成的枚举内容
     enum_contents = []
 
+    skipped = [item["enumName"] for item in ref_data if item["enumName"] not in KEEP_ENUMS]
+    if skipped:
+        print("跳过未引用枚举: " + ", ".join(skipped))
+
     # 遍历 refToCodeEnum.json 中的每个条目
     for item in ref_data:
         enum_name = item["enumName"]
+        if enum_name not in KEEP_ENUMS:
+            continue
         print(enum_name)
         fname = item["fname"]
         key_field = item["key"]

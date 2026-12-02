@@ -1,3 +1,4 @@
+import { ZCDamageSourceKind } from '../ZCGameTypes';
 import { pushDashGuardVisualEvent } from '../ZCDashFx';
 import type { ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
@@ -107,7 +108,7 @@ export class ZCStatusResolutionSystem {
                 ?? context.owners.find((owner) => owner !== target.owner) ?? ZCOwner.Player;
             context.damageUnit(target, amount, {
                 owner,
-                kind: 'unit',
+                kind: ZCDamageSourceKind.Unit,
                 unitId: sourceUnit ? sourceUnit.id : undefined,
             });
         } else {

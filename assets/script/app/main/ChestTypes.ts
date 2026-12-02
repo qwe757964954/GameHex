@@ -6,30 +6,20 @@ export const CHEST_SLOT_COUNT = 4;
 export const CHEST_EMPTY_SLOT_STAMINA_COST = 50;
 
 /** 宝箱格状态；按规则 302 用 as const 对象 + 派生类型，不用 enum。 */
-export const ChestSlotState = {
-    /** 空槽位：花体力开新宝箱。 */
-    Empty: 'empty',
-    /** 宝箱倒计时中。 */
-    Counting: 'counting',
-    /** 倒计时结束，可以开启。 */
-    Ready: 'ready',
-    /** 未解锁（等级 / 前置条件不够）。 */
-    Locked: 'locked',
-} as const;
-export type ChestSlotState = (typeof ChestSlotState)[keyof typeof ChestSlotState];
+export enum ChestSlotState {
+    Empty = 'empty',
+    Counting = 'counting',
+    Ready = 'ready',
+    Locked = 'locked',
+}
 
 /** 格子按钮的行为。 */
-export const ChestSlotAction = {
-    /** 宝箱尚未启动计时：发起激活请求（金色按钮，文案「解锁」）。 */
-    Activate: 'activate',
-    /** 开启宝箱（绿色按钮，文案「开启」；与加速共用一套绿色底）。 */
-    Open: 'open',
-    /** 开始战斗（蓝色按钮，空槽位）。 */
-    Battle: 'battle',
-    /** 加速 30 分钟（绿色按钮）。 */
-    SpeedUp: 'speedUp',
-} as const;
-export type ChestSlotAction = (typeof ChestSlotAction)[keyof typeof ChestSlotAction];
+export enum ChestSlotAction {
+    Activate = 'activate',
+    Open = 'open',
+    Battle = 'battle',
+    SpeedUp = 'speedUp',
+}
 
 /** 一格的数据。 */
 export interface IChestSlotData {
@@ -112,17 +102,12 @@ export function chestActionCaption(action: ChestSlotAction, canActivate = true):
 
 
 /** 格按钮的去向；与 chestActionCaption 配套，可按值单测。 */
-export const ChestActionRoute = {
-    /** 空槽位：进匹配（宿主那边还要先问过场）。 */
-    Battle: 'battle',
-    /** 队列正忙：别的宝箱正在倒计时，这颗写着「等待解锁」⇒ 只给一句提示。 */
-    Blocked: 'blocked',
-    /** 等完了：直接开，不弹详情。 */
-    OpenDirect: 'open-direct',
-    /** 解锁 / 加速：先弹详情，让玩家看清能开出什么、立即开要多少。 */
-    Detail: 'detail',
-} as const;
-export type ChestActionRoute = (typeof ChestActionRoute)[keyof typeof ChestActionRoute];
+export enum ChestActionRoute {
+    Battle = 'battle',
+    Blocked = 'blocked',
+    OpenDirect = 'open-direct',
+    Detail = 'detail',
+}
 
 /**
  * 按 action 决定去向：空槽进匹配、等待解锁只提示、可开启直开、其余弹详情。

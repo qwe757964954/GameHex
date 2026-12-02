@@ -1,0 +1,824 @@
+{
+  "version": 1,
+  "note": "zcds 配置枚举登记单。取值的唯一来源是业务表；本文件只维护三样东西：枚举 key/label、代码扩展的 reserved 值、来源字段的过滤规则（where/exclude/ignoreValues）。策划只改业务表，不维护额外枚举表；表里出现未登记值时校验会报错并给出待补条目。",
+  "enums": {
+    "ZCCardType": {
+      "summary": "卡牌类型；pvpCard.type 与 pvpTile.eligibleCardTypes 共用。6=主角行，不可上阵。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpCard",
+          "field": "type",
+          "exclude": [
+            {
+              "field": "id",
+              "value": "1001",
+              "note": "主角行是独立类型，编译期按 ZC_CAPTAIN_UNIT_ID 排除，不参与卡牌枚举"
+            }
+          ]
+        },
+        {
+          "table": "pvpTile",
+          "field": "eligibleCardTypes"
+        }
+      ],
+      "array": "ZC_CARD_TYPES",
+      "labels": "ZC_CARD_TYPE_NAMES",
+      "values": [
+        {
+          "key": "Mine",
+          "value": 1,
+          "label": "金矿"
+        },
+        {
+          "key": "Barracks",
+          "value": 2,
+          "label": "兵营"
+        },
+        {
+          "key": "Tower",
+          "value": 3,
+          "label": "防御塔",
+          "reserved": true
+        },
+        {
+          "key": "Wall",
+          "value": 4,
+          "label": "城墙",
+          "reserved": true
+        },
+        {
+          "key": "Hq",
+          "value": 5,
+          "label": "主城"
+        }
+      ]
+    },
+    "ZCCardRarity": {
+      "summary": "卡牌品级 id；pvpCard.rarity 为数字档位，由 ZCPvpTableParser 按此顺序映射为 id。",
+      "type": "string",
+      "sources": [
+        {
+          "table": "cardUiArtRarity",
+          "field": "rarity"
+        }
+      ],
+      "array": "ZC_CARD_RARITIES",
+      "values": [
+        {
+          "key": "gold",
+          "value": "gold",
+          "label": "传说"
+        },
+        {
+          "key": "purple",
+          "value": "purple",
+          "label": "史诗"
+        },
+        {
+          "key": "blue",
+          "value": "blue",
+          "label": "稀有"
+        },
+        {
+          "key": "green",
+          "value": "green",
+          "label": "普通"
+        }
+      ],
+      "stringReason": "值即卡牌美术资源后缀（rarity_gold 等），字符串就是资源键，改数字需要同步改名。"
+    },
+    "ZCAttackTrait": {
+      "summary": "职业标签；值即 pvpCard.traits.attack 与 cardUiArtClass.class 的英文 id，label 取 name 列。",
+      "type": "string",
+      "sources": [
+        {
+          "table": "cardUiArtClass",
+          "field": "class"
+        }
+      ],
+      "array": "ZC_ATTACK_TRAITS",
+      "labels": "ZC_ATTACK_TRAIT_NAMES",
+      "values": [
+        {
+          "key": "archer",
+          "value": "archer",
+          "label": "射手"
+        },
+        {
+          "key": "warrior",
+          "value": "warrior",
+          "label": "战士"
+        },
+        {
+          "key": "mage",
+          "value": "mage",
+          "label": "法师"
+        },
+        {
+          "key": "tank",
+          "value": "tank",
+          "label": "坦克"
+        }
+      ],
+      "stringReason": "职业 id 是 pvpCard.traits 与美术表 class 列的配置键；受击特效目录仍按 label 拼中文路径。"
+    },
+    "ZCCampTrait": {
+      "summary": "阵营标签；值即 pvpCard.traits.camp 与 cardUiArtCamp.camp 的英文 id，label 取 name 列。",
+      "type": "string",
+      "sources": [
+        {
+          "table": "cardUiArtCamp",
+          "field": "camp"
+        }
+      ],
+      "array": "ZC_CAMP_TRAITS",
+      "labels": "ZC_CAMP_TRAIT_NAMES",
+      "values": [
+        {
+          "key": "huaguo",
+          "value": "huaguo",
+          "label": "花果"
+        },
+        {
+          "key": "mogu",
+          "value": "mogu",
+          "label": "蘑菇"
+        },
+        {
+          "key": "penzai",
+          "value": "penzai",
+          "label": "盆栽"
+        },
+        {
+          "key": "jiangshi",
+          "value": "jiangshi",
+          "label": "僵尸"
+        }
+      ],
+      "stringReason": "阵营 id 是 pvpCard.traits 与美术表 camp 列的配置键，属于标识型枚举。"
+    },
+    "ZCPvpTileType": {
+      "summary": "可开发地块类型；pvpTile.id 与 pvpTileGen.tileType 共用。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpTile",
+          "field": "id"
+        },
+        {
+          "table": "pvpTileGen",
+          "field": "tileType"
+        }
+      ],
+      "array": "ZC_PVP_TILE_TYPES",
+      "labels": "ZC_PVP_TILE_TYPE_NAMES",
+      "values": [
+        {
+          "key": "AllRandom",
+          "value": 10001,
+          "label": "全类型随机"
+        },
+        {
+          "key": "BarracksCommon",
+          "value": 10002,
+          "label": "随机兵营-普通"
+        },
+        {
+          "key": "BarracksMedium",
+          "value": 10003,
+          "label": "随机兵营-中等"
+        },
+        {
+          "key": "BarracksAdvanced",
+          "value": 10004,
+          "label": "随机兵营-高级"
+        },
+        {
+          "key": "Mine",
+          "value": 10005,
+          "label": "金矿"
+        }
+      ]
+    },
+    "ZCNeutralResourceType": {
+      "summary": "中立资源组类型；neutralResourceGroup.resourceType。1 宝箱 / 2 金矿 / 3 兵团 / 4 神器充能 / 5 兵营 / 6 战斗Buff / 7 强化门 / 8 衍生地块 / 9 传送门 / 10 号角 / 11 野怪 / 12 防御塔位。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "neutralResourceGroup",
+          "field": "resourceType"
+        }
+      ],
+      "values": [
+        {
+          "key": "Chest",
+          "value": 1,
+          "label": "宝箱"
+        },
+        {
+          "key": "Mine",
+          "value": 2,
+          "label": "金矿"
+        },
+        {
+          "key": "Unit",
+          "value": 3,
+          "label": "兵团"
+        },
+        {
+          "key": "ArtifactCharge",
+          "value": 4,
+          "label": "神器充能"
+        },
+        {
+          "key": "Barracks",
+          "value": 5,
+          "label": "兵营"
+        },
+        {
+          "key": "BattleBuff",
+          "value": 6,
+          "label": "战斗Buff"
+        },
+        {
+          "key": "Gate",
+          "value": 7,
+          "label": "强化门"
+        },
+        {
+          "key": "Extension",
+          "value": 8,
+          "label": "衍生地块"
+        },
+        {
+          "key": "Portal",
+          "value": 9,
+          "label": "传送门"
+        },
+        {
+          "key": "Horn",
+          "value": 10,
+          "label": "号角"
+        },
+        {
+          "key": "Monster",
+          "value": 11,
+          "label": "野怪"
+        },
+        {
+          "key": "Tower",
+          "value": 12,
+          "label": "防御塔位"
+        }
+      ]
+    },
+    "ZCSkillTrigger": {
+      "summary": "技能/强化触发方式；pvpSkillBinding.trigger 与 pvpSkill.trigger 共用。1=每 N 次普攻，2=每 X 秒。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpSkillBinding",
+          "field": "trigger"
+        },
+        {
+          "table": "pvpSkill",
+          "field": "trigger"
+        }
+      ],
+      "values": [
+        {
+          "key": "everyNAttacks",
+          "value": 1,
+          "label": "每 N 次普攻"
+        },
+        {
+          "key": "everySeconds",
+          "value": 2,
+          "label": "每 X 秒"
+        }
+      ]
+    },
+    "ZCCombatEventType": {
+      "summary": "出手方式与战斗事件类型；pvpSkill.mode 与 ZCAttackProfile.mode 共用。1=近战，2=弹道，3=范围。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpSkill",
+          "field": "mode"
+        }
+      ],
+      "values": [
+        {
+          "key": "Melee",
+          "value": 1,
+          "label": "近战"
+        },
+        {
+          "key": "Projectile",
+          "value": 2,
+          "label": "弹道"
+        },
+        {
+          "key": "Area",
+          "value": 3,
+          "label": "范围"
+        }
+      ]
+    },
+    "ZCControlKind": {
+      "summary": "硬控种类；pvpStatus.control。1=眩晕，2=冰冻，3=麻痹，4=致盲。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpStatus",
+          "field": "control"
+        }
+      ],
+      "values": [
+        {
+          "key": "Stun",
+          "value": 1,
+          "label": "眩晕"
+        },
+        {
+          "key": "Freeze",
+          "value": 2,
+          "label": "冰冻"
+        },
+        {
+          "key": "Paralysis",
+          "value": 3,
+          "label": "麻痹"
+        },
+        {
+          "key": "Blind",
+          "value": 4,
+          "label": "致盲"
+        }
+      ]
+    },
+    "ZCStatusBasis": {
+      "summary": "周期伤害基数；pvpStatus.periodicBasis。1=目标最大生命，2=施法者攻击。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpStatus",
+          "field": "periodicBasis"
+        }
+      ],
+      "values": [
+        {
+          "key": "TargetMaxHp",
+          "value": 1,
+          "label": "目标最大生命"
+        },
+        {
+          "key": "SenderAttack",
+          "value": 2,
+          "label": "施法者攻击"
+        }
+      ]
+    },
+    "ZCStatusRefreshPolicy": {
+      "summary": "重复施加状态时的刷新策略；pvpStatus.refreshPolicy。1=刷新时长，2=叠加时长，3=保持原状。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpStatus",
+          "field": "refreshPolicy"
+        }
+      ],
+      "values": [
+        {
+          "key": "Refresh",
+          "value": 1,
+          "label": "刷新时长"
+        },
+        {
+          "key": "Extend",
+          "value": 2,
+          "label": "叠加时长",
+          "reserved": true
+        },
+        {
+          "key": "Keep",
+          "value": 3,
+          "label": "保持原状",
+          "reserved": true
+        }
+      ]
+    },
+    "ZCStatOperation": {
+      "summary": "属性修改运算；pvpAttrMap.operation、pvpModifierOverride.operation 与 pvpSkillPlan.operation。1=加法，2=加法百分比，3=乘算，4=覆盖。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpAttrMap",
+          "field": "operation"
+        },
+        {
+          "table": "pvpModifierOverride",
+          "field": "operation"
+        },
+        {
+          "table": "pvpSkillPlan",
+          "field": "operation"
+        }
+      ],
+      "values": [
+        {
+          "key": "Add",
+          "value": 1,
+          "label": "加法"
+        },
+        {
+          "key": "AddRate",
+          "value": 2,
+          "label": "加法百分比"
+        },
+        {
+          "key": "Multiply",
+          "value": 3,
+          "label": "乘算",
+          "reserved": true
+        },
+        {
+          "key": "Override",
+          "value": 4,
+          "label": "覆盖"
+        }
+      ]
+    },
+    "ZCSourceUnit": {
+      "summary": "修改器数值单位；pvpAttrMap.sourceUnit。1=固定值，2=百分比，3=万分比，4=毫秒，5=秒，6=比率，7=次数，8=文本。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpAttrMap",
+          "field": "sourceUnit"
+        }
+      ],
+      "values": [
+        {
+          "key": "Flat",
+          "value": 1,
+          "label": "固定值"
+        },
+        {
+          "key": "Percent",
+          "value": 2,
+          "label": "百分比"
+        },
+        {
+          "key": "BasisPoint",
+          "value": 3,
+          "label": "万分比",
+          "reserved": true
+        },
+        {
+          "key": "Millisecond",
+          "value": 4,
+          "label": "毫秒"
+        },
+        {
+          "key": "Second",
+          "value": 5,
+          "label": "秒"
+        },
+        {
+          "key": "Ratio",
+          "value": 6,
+          "label": "比率",
+          "reserved": true
+        },
+        {
+          "key": "Count",
+          "value": 7,
+          "label": "次数"
+        },
+        {
+          "key": "Text",
+          "value": 8,
+          "label": "文本"
+        }
+      ]
+    },
+    "ZCTextStatId": {
+      "summary": "文本覆盖属性 id；pvpAttrMap.sourceUnit=8(text) 且走单位文本替换的行。bannerCritRate 属 buff 名称专用 handler，不在此列。",
+      "type": "string",
+      "sources": [
+        {
+          "table": "pvpAttrMap",
+          "field": "statId",
+          "where": [
+            {
+              "field": "sourceUnit",
+              "value": 8
+            }
+          ],
+          "ignoreValues": [
+            "bannerCritRate"
+          ]
+        }
+      ],
+      "values": [
+        {
+          "key": "Type",
+          "value": "type",
+          "label": "类型"
+        },
+        {
+          "key": "Model",
+          "value": "model",
+          "label": "模型"
+        },
+        {
+          "key": "AttackType",
+          "value": "attackType",
+          "label": "攻击形态"
+        }
+      ],
+      "stringReason": "文本属性名是配置键与文本替换键，必须保持可读字符串。"
+    },
+    "ZCStatId": {
+      "summary": "PVP 运行时稳定属性 id；pvpAttrMap.statId（文本属性 type/model/attackType 由 ZCTextStatId 单独管理）。标 reserved 的 4 个是运行时代码扩展，表里暂未使用。",
+      "type": "string",
+      "sources": [
+        {
+          "table": "pvpAttrMap",
+          "field": "statId",
+          "ignoreValues": [
+            "type",
+            "model",
+            "attackType"
+          ]
+        }
+      ],
+      "array": "ZC_CONFIG_STAT_IDS",
+      "values": [
+        {
+          "key": "attack",
+          "value": "attack"
+        },
+        {
+          "key": "attackCount",
+          "value": "attackCount"
+        },
+        {
+          "key": "attackDuration",
+          "value": "attackDuration"
+        },
+        {
+          "key": "attackHitTime",
+          "value": "attackHitTime"
+        },
+        {
+          "key": "attackInterval",
+          "value": "attackInterval"
+        },
+        {
+          "key": "attackRange",
+          "value": "attackRange"
+        },
+        {
+          "key": "attackSpeed",
+          "value": "attackSpeed"
+        },
+        {
+          "key": "bannerCritRate",
+          "value": "bannerCritRate"
+        },
+        {
+          "key": "bannerTargetCount",
+          "value": "bannerTargetCount"
+        },
+        {
+          "key": "bodySizePct",
+          "value": "bodySizePct",
+          "reserved": true
+        },
+        {
+          "key": "buildingHp",
+          "value": "buildingHp"
+        },
+        {
+          "key": "bulletAngle",
+          "value": "bulletAngle"
+        },
+        {
+          "key": "bulletNum",
+          "value": "bulletNum"
+        },
+        {
+          "key": "bulletSizeScale",
+          "value": "bulletSizeScale",
+          "reserved": true
+        },
+        {
+          "key": "critDamage",
+          "value": "critDamage"
+        },
+        {
+          "key": "critRate",
+          "value": "critRate"
+        },
+        {
+          "key": "damageRate",
+          "value": "damageRate"
+        },
+        {
+          "key": "directionCount",
+          "value": "directionCount"
+        },
+        {
+          "key": "empoweredEvery",
+          "value": "empoweredEvery",
+          "reserved": true
+        },
+        {
+          "key": "executeChance",
+          "value": "executeChance"
+        },
+        {
+          "key": "expireDamageRate",
+          "value": "expireDamageRate"
+        },
+        {
+          "key": "explosionDamageRate",
+          "value": "explosionDamageRate"
+        },
+        {
+          "key": "freezeDuration",
+          "value": "freezeDuration"
+        },
+        {
+          "key": "hpRegenPct",
+          "value": "hpRegenPct"
+        },
+        {
+          "key": "impactDamageRate",
+          "value": "impactDamageRate"
+        },
+        {
+          "key": "lifestealRate",
+          "value": "lifestealRate",
+          "reserved": true
+        },
+        {
+          "key": "maxHp",
+          "value": "maxHp"
+        },
+        {
+          "key": "moveSpeed",
+          "value": "moveSpeed"
+        },
+        {
+          "key": "moveSpeedBoost",
+          "value": "moveSpeedBoost"
+        },
+        {
+          "key": "pierceCount",
+          "value": "pierceCount"
+        },
+        {
+          "key": "projectileCount",
+          "value": "projectileCount"
+        },
+        {
+          "key": "recruitCd",
+          "value": "recruitCd"
+        },
+        {
+          "key": "recruitMaxNum",
+          "value": "recruitMaxNum"
+        },
+        {
+          "key": "shieldRatio",
+          "value": "shieldRatio"
+        },
+        {
+          "key": "singleRecruitLegionCount",
+          "value": "singleRecruitLegionCount"
+        },
+        {
+          "key": "singleRecruitNum",
+          "value": "singleRecruitNum"
+        },
+        {
+          "key": "slowRatio",
+          "value": "slowRatio"
+        },
+        {
+          "key": "zoneCount",
+          "value": "zoneCount"
+        }
+      ],
+      "stringReason": "属性名是 modifier 记录、日志和配置列的键，数字会丢失可读性与跨端对齐能力。"
+    },
+    "ZCModifierDomain": {
+      "summary": "属性修改作用域；pvpAttrMap.domain 与 pvpModifierOverride.domain。1=单位，2=技能，3=建筑，4=经济，5=状态。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpAttrMap",
+          "field": "domain"
+        },
+        {
+          "table": "pvpModifierOverride",
+          "field": "domain"
+        }
+      ],
+      "values": [
+        {
+          "key": "Unit",
+          "value": 1,
+          "label": "单位"
+        },
+        {
+          "key": "Skill",
+          "value": 2,
+          "label": "技能"
+        },
+        {
+          "key": "Building",
+          "value": 3,
+          "label": "建筑",
+          "reserved": true
+        },
+        {
+          "key": "Economy",
+          "value": 4,
+          "label": "经济",
+          "reserved": true
+        },
+        {
+          "key": "Status",
+          "value": 5,
+          "label": "状态",
+          "reserved": true
+        }
+      ]
+    },
+    "ZCSkillStateMode": {
+      "summary": "技能状态机模式；pvpSkillPlan.stateMode 与 pvpSkillBinding.stateMode 共用。1=无状态机，2=计数触发，3=施法状态机。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpSkillPlan",
+          "field": "stateMode"
+        },
+        {
+          "table": "pvpSkillBinding",
+          "field": "stateMode"
+        }
+      ],
+      "values": [
+        {
+          "key": "None",
+          "value": 1,
+          "label": "无状态机"
+        },
+        {
+          "key": "Counter",
+          "value": 2,
+          "label": "计数触发"
+        },
+        {
+          "key": "CastFsm",
+          "value": 3,
+          "label": "施法状态机",
+          "reserved": true
+        }
+      ]
+    },
+    "ZCSkillProgressionMode": {
+      "summary": "技能升级档推进方式；pvpSkillPlan.progressionMode。1=替换，2=累加，3=分支。",
+      "type": "number",
+      "sources": [
+        {
+          "table": "pvpSkillPlan",
+          "field": "progressionMode"
+        }
+      ],
+      "values": [
+        {
+          "key": "Replace",
+          "value": 1,
+          "label": "替换"
+        },
+        {
+          "key": "Accumulate",
+          "value": 2,
+          "label": "累加"
+        },
+        {
+          "key": "Branch",
+          "value": 3,
+          "label": "分支",
+          "reserved": true
+        }
+      ]
+    }
+  }
+}

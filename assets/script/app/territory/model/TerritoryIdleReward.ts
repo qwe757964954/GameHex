@@ -14,14 +14,13 @@ export const TERRITORY_STAMINA_RES_ID = 9;
  * **键是合法标识符，值是存档里的真实路径**（`save.wallet.silver` / `save.wallet.stamina`）——
  * `TerritorySaveStore` 的 switch 按**值**匹配，存档路径由值携带，改名只动键。
  */
-export const TERRITORY_IDLE_REWARD_DESTINATION = {
-    walletSilver: 'wallet.silver',
-    walletStamina: 'wallet.stamina',
-    inventory: 'inventory',
-} as const;
+export enum TERRITORY_IDLE_REWARD_DESTINATION {
+    walletSilver = 'wallet.silver',
+    walletStamina = 'wallet.stamina',
+    inventory = 'inventory',
+}
 
-export type TerritoryIdleRewardDestination =
-    typeof TERRITORY_IDLE_REWARD_DESTINATION[keyof typeof TERRITORY_IDLE_REWARD_DESTINATION];
+export type TerritoryIdleRewardDestination = TERRITORY_IDLE_REWARD_DESTINATION;
 
 /** 银币 / 体力直接进钱包，其余资源进领地背包。 */
 export function idleRewardDestinationOf(resId: number): TerritoryIdleRewardDestination {

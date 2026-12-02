@@ -60,7 +60,7 @@ import {
     TERRITORY_BATTLE_PRELUDE_APPROACH_SECONDS,
     territoryBattlePreludeApproachSettled,
     territoryBattlePreludeSpawnSettled,
-} from '../territory/model/TerritoryBattleApproach';
+} from '../territory/view/TerritoryBattleApproach';
 import {
     TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS,
     TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS,
@@ -73,7 +73,7 @@ import {
     territoryBattleIntroOutFxAt,
     territoryBattleIntroPushPx,
     type ITerritoryBattleIntroFx,
-} from '../territory/model/TerritoryBattleIntro';
+} from '../territory/view/TerritoryBattleIntro';
 import {
     TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS,
     territoryChapterSwitchCoverProgress,
@@ -85,8 +85,8 @@ import {
     territoryChapterSwitchSinkDistance,
     territoryChapterSwitchSinkOffset,
     territoryChapterSwitchWanted,
-} from '../territory/model/TerritoryChapterSwitch';
-import { TERRITORY_CHEST_OPEN_FRAMES } from '../territory/model/TerritoryChestAnimation';
+} from '../territory/view/TerritoryChapterSwitch';
+import { TERRITORY_CHEST_OPEN_FRAMES } from '../territory/view/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER, territoryChestTierOfRewards, type TerritoryChestTier } from '../territory/model/TerritoryChestTier';
 import {
     TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART,
@@ -96,12 +96,12 @@ import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrante
 import type {
     ITerritoryHeroProgressSource,
     ITerritoryRewardDelta,
-} from '../territory/model/TerritoryHeroReward';
+} from '../territory/view/TerritoryHeroReward';
 import {
     isTerritoryHeroRewardResId,
     territoryHeroFlightCountOf,
     territoryHeroFlightTotalSeconds,
-} from '../territory/model/TerritoryHeroReward';
+} from '../territory/view/TerritoryHeroReward';
 import type {
     TerritoryIdleRewardGain,
 } from '../territory/model/TerritoryIdleReward';
@@ -120,7 +120,7 @@ import {
     TERRITORY_STAMINA_RES_ID,
     territoryBurstCountForTotal,
     territoryBurstTotalSeconds,
-} from '../territory/model/TerritoryResourceGain';
+} from '../territory/view/TerritoryResourceGain';
 import type { ITerritorySaveOwner } from '../territory/model/TerritorySaveStore';
 import { TerritoryDetailCoordinator } from '../territory/presentation/TerritoryDetailCoordinator';
 import type {
@@ -247,7 +247,7 @@ type ITerritoryBattleIntroNav =
     | { readonly route: 'battle'; readonly payload: ITerritoryNavigateBattlePayload }
     | { readonly route: 'matching'; readonly entry: IMatchingEntryParams };
 
-/** 整页过场的运行时状态（时间轴在 page 里推进，曲线在 `model/TerritoryBattleIntro`）。 */
+/** 整页过场的运行时状态（时间轴在 page 里推进，曲线在 `view/TerritoryBattleIntro`）。 */
 interface IBattleIntroState {
     phase: 'out' | 'hold' | 'in';
     /** 当前段的进度秒数。 */
@@ -274,7 +274,7 @@ interface IBattleIntroState {
 }
 
 /**
- * 章节切换转场的运行时状态（时间轴在 page，曲线在 `model/TerritoryChapterSwitch`）。
+ * 章节切换转场的运行时状态（时间轴在 page，曲线在 `view/TerritoryChapterSwitch`）。
  * 三段：`cover`（云合拢 + 旧图下移）→ `wait`（黑场换图）→ `reveal`（新章落回居中，云散）。
  */
 interface IChapterSwitchState {
@@ -400,7 +400,7 @@ export class MainTerritoryMap extends Component {
     /**
      * 「进战斗 / 匹配」整页过场（`null` = 没在演）。
      * 三段：`out`（UI 推出 + 地块隐藏 + 云合拢）→ `hold`（云静止，等回包）→ `in`（云散）。
-     * 时间轴与曲线在 `model/TerritoryBattleIntro`；本页只扣 dt 换段、写 HUD 位移 / 透明度、把 fx 交给地图。
+     * 时间轴与曲线在 `view/TerritoryBattleIntro`；本页只扣 dt 换段、写 HUD 位移 / 透明度、把 fx 交给地图。
      *
      * HUD 基准位置只在开演那一刻量一次：`Widget` 会改 position，每帧重量会越推越远。
      */
@@ -525,9 +525,14 @@ export class MainTerritoryMap extends Component {
     }
 
     /**
-     * 云的三组图（image/territory/cloud/）：静止云体+影子、消散帧、美术合并图。
+     * 云的三组图（image/territory/cloud/）：云体+影子、消散帧、美术合并图。
      * 必须按前缀分开、各自按文件名排序（loadDir 顺序不保证，混排会让消散帧错位）；
      * 盖层用 cloud_body，合并图把影子烤进去，密铺会发灰；一张都取不到就关闭整条表现并 warn。
+     *
+     * `cloud_body_0` / `cloud_body_1..4` + `cloud_shadow_0..4` 是**同画布两两成对**的两层
+     * （由 `tools/split_cloud_layers.py` 从 `cloud_idle_0..4` 离线拆出来）：
+     * 下标就是「让位」变体号（`ITerritoryCloudSlot.variant`），0 = 完整云体。
+     * 五张变体各缺一侧、**影子也跟着切**（影子之间差 1597~4001 像素）⇒ 体与影必须**同下标配对**。
      */
     private async loadCloudArt(): Promise<void> {
         const groups = {
@@ -548,18 +553,22 @@ export class MainTerritoryMap extends Component {
             .sort((a, b) => a.name.localeCompare(b.name));
         if (!this.isValid) return;
         const body = pick(groups.body);
+        const shadow = pick(groups.shadow);
         if (!body.length) {
             console.warn('[MainTerritoryMap] 未解锁云帧缺失（image/territory/cloud/'
                 + 'cloud_body_0 / cloud_shadow_0…），章节地图不盖云；若是刚加的图，请在资源管理器里刷新一次让编辑器导入');
         }
         this.mapView.setCloudFrames({
             body,
-            shadow: pick(groups.shadow),
+            shadow,
             dissolveBody: pick(groups.dissolveBody),
             dissolveShadow: pick(groups.dissolveShadow),
+            blockBodies: body,
+            blockShadows: shadow,
         });
-        // 盖层与地图云体**同一组帧**：要的正是"白的那一层"，不是 `cloud_idle_*` 合并图。
-        this.mapView.setBattleCloudFrames(body);
+        // 战斗云盖那层把帧当**轮换池**（`frames[(phase + step) % count]`）——
+        // 多喂四张缺瓣图，战斗开场就会飘出"被切掉一角"的云。只给它第 0 张。
+        this.mapView.setBattleCloudFrames(body.slice(0, 1));
     }
 
     /**

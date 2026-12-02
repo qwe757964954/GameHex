@@ -36,7 +36,7 @@ import type { ChestEntryTerritoryView } from '../assets/script/app/main/ChestEnt
 import { EMPTY_ENTRANCE_PLAYER_STATE } from '../assets/script/app/main/MainEntranceVisible';
 import type { EntrancePlayerState, EntranceVisibleRow } from '../assets/script/app/main/MainEntranceVisible';
 import { collectEntranceItems, EntranceBelond } from '../assets/script/app/main/MainEntranceTypes';
-import { TERRITORY_CHEST_POP_OVERSHOOT } from '../assets/script/app/territory/model/TerritoryChestAnimation';
+import { TERRITORY_CHEST_POP_OVERSHOOT } from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { assetPath } from './helpers/asset-paths';
 
 const OPEN_TABLE = 'assets/remoteRef/open.json';

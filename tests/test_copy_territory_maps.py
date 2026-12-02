@@ -28,6 +28,25 @@ class CopyTerritoryMapsTests(unittest.TestCase):
         self.assertEqual(publisher.DOC_TARGETS, (sever / 'territorymap',))
         self.assertEqual(copy_bigmap_maps.DOC_TARGETS, (sever / 'slgmap',))
 
+    def test_client_only_battle_map_publish_leaves_server_files_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resources = root / 'resources'
+            old = root / 'sever' / 'river.json'
+            old.parent.mkdir()
+            old.write_text('{"old":true}', encoding='utf-8')
+            with (
+                patch.object(copy_maps, 'TARGET', resources),
+                patch.object(copy_maps, 'SEVER_TARGET', old.parent / 'battlemap'),
+                patch.object(presets_io, 'DOC_SEVER_DIR', old.parent),
+                patch.object(sys, 'argv', ['copy_maps.py', '--id', 'river', '--client-only']),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                copy_maps.main()
+            self.assertEqual((resources / 'river.json').read_bytes(), (copy_maps.SOURCE / 'river.json').read_bytes())
+            self.assertEqual(old.read_text(encoding='utf-8'), '{"old":true}')
+            self.assertFalse((old.parent / 'battlemap').exists())
+
     def test_all_publishers_clean_flat_copies_only_after_success(self):
         for module, folder, preset_id in (
             (copy_maps, 'battlemap', 'river'),

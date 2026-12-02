@@ -8,7 +8,7 @@
 需要与原宝箱静止状态的大小相近（可以轻微的放大），坐标点保持一致不要有明显的偏移」。
 尺寸差 1.4 倍、位置差 18px 这种事文字说不清，必须拿**真美术图**按运行时的缩放贴一遍。
 
-流程：`npx tsx tools/preview_chest_placement_curves.ts` 从 model 里取「改前 / 改后」的缩放与补偿
+流程：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_placement_curves.ts` 从 model 里取「改前 / 改后」的缩放与补偿
       → 这里只负责贴图，不重算公式。
 产物：docs/章节地图宝箱落位-改前改后.png
 """
@@ -62,7 +62,7 @@ F_BIG = font(14, True)
 
 
 def sample():
-    subprocess.run([NPX, 'tsx', 'tools/preview_chest_placement_curves.ts'],
+    subprocess.run([NPX, 'tsx', '--require', './tools/cocos-easing-loader.cjs', 'tools/preview_chest_placement_curves.ts'],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     with open(CURVES, encoding='utf-8') as handle:
         return json.load(handle)

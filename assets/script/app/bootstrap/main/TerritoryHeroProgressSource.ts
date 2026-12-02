@@ -10,7 +10,7 @@ import {
     type ITerritoryHeroProgressSource,
     type ITerritoryHeroUpgradeState,
     type ITerritoryRewardDelta,
-} from '../../territory/model/TerritoryHeroReward';
+} from '../../territory/view/TerritoryHeroReward';
 
 /**
  * 「本次领奖让哪些英雄新达成可升级」的**组合层适配器**（2026-11-10 需求 ③）。

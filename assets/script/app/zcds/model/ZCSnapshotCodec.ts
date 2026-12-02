@@ -1,3 +1,4 @@
+import { ZCTileSystem } from './systems/ZCTileSystem';
 import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
 import { isCaptainAnchor } from './systems/ZCCaptainSystem';
 import { ZCEconomySystem } from './systems/ZCEconomySystem';
@@ -87,7 +88,7 @@ export class ZCSnapshotCodec {
                 if (!homeNeighborOwner.has(neighborId)) homeNeighborOwner.set(neighborId, homeOwner);
             }
         });
-        const hexes: ZCHexState[] = match.map.hexes.map((config) => {
+        const hexes = match.map.hexes.map((config): ZCHexState => {
             const neutralResourceId = resolvedResources.get(config.id) ?? null;
             // 初始中立资源格保持未消费中立状态，由模型层在状态刷新时统一结算相邻自动领取。
             const homeOwner = homeOwnerById.get(config.id);
@@ -95,25 +96,22 @@ export class ZCSnapshotCodec {
             const isHome = homeOwner !== undefined;
             const owner: ZCFaction = neutralResourceId !== null ? 'neutral'
                 : homeOwner ?? neighborOwner ?? match.map.owners[config.id];
-            const building: ZCBuildingType = isHome ? 'hq' : 'none';
+            const building: ZCBuildingType = isHome ? ZCBuildingType.Hq : ZCBuildingType.None;
             const maxHp = homeOwner === undefined ? 0 : match.ownerHqMaxHp?.[homeOwner] ?? rules.hqMaxHp;
-            const wallMaxHp = isHome ? rules.wallMaxHp : 0;
-            const wallLevel = isHome ? match.ownerBuildingLevels?.[homeOwner]?.wall : undefined;
             // 资源格沿用全类型随机地块标记，领取后的开发状态由结算流程写入。
             const tileType = isHome || !config.playable ? null
                 : neutralResourceId !== null ? ZCPvpTileType.AllRandom : tileTypes[config.id];
-            return {
+            const hex: ZCHexState = {
                 id: config.id,
                 owner,
-                state: isHome ? 'developed'
-                    : owner === 'neutral' && config.playable ? 'occupiable' : 'occupied',
+                state: isHome ? ZCTileState.Developed
+                    : owner === 'neutral' && config.playable ? ZCTileState.Occupiable : ZCTileState.Occupied,
                 building,
                 tier: isHome ? 1 : 0,
                 hp: maxHp,
                 maxHp,
-                wallHp: wallMaxHp,
-                wallMaxHp,
-                ...(wallLevel !== undefined ? { wallLevel } : {}),
+                wallHp: 0,
+                wallMaxHp: 0,
                 wallBreachedEdge: null,
                 developmentCost: tileType ? match.tiles[tileType].price : 25,
                 tileType,
@@ -125,6 +123,8 @@ export class ZCSnapshotCodec {
                 captureOwner: null,
                 captureSeconds: 0,
             };
+            if (isHome) ZCTileSystem.finishDevelopment(hex, match);
+            return hex;
         });
         return {
             version: 4,
@@ -141,7 +141,7 @@ export class ZCSnapshotCodec {
             artifactCooldown: 0,
             enemyFrozenSeconds: 0,
             artifactPendingAt: [],
-            status: 'playing',
+            status: ZCGameStatus.Playing,
             resultReason: '',
             hexes,
             units: [],
@@ -211,6 +211,7 @@ export class ZCSnapshotCodec {
             check(oneOf(Object.values(ZCBuildingType), hex.building), `${path}.building`);
             check(integer(hex.tier), `${path}.tier`);
             for (const key of ['hp', 'maxHp', 'developmentCost']) check(nonnegative(hex[key]), `${path}.${key}`);
+            check(optional(hex.wallBurstDone, v => typeof v === 'boolean'), `${path}.wallBurstDone`);
             for (const key of ['wallHp', 'wallMaxHp', 'constructionRemainingSeconds', 'constructionTotalSeconds']) {
                 check(optional(hex[key], nonnegative), `${path}.${key}`);
             }
@@ -222,6 +223,7 @@ export class ZCSnapshotCodec {
             check(optional(hex.captureSeconds, v => nonnegative(v) && v <= captureMax), `${path}.captureSeconds`);
             if (nonnegative(hex.captureSeconds) && hex.captureSeconds > 0) check(typeof hex.captureOwner === 'string' && ownerSet.has(hex.captureOwner), `${path}.captureOwner`);
             check(hex.cardId === null || typeof hex.cardId === 'string', `${path}.cardId`);
+            check(optional(hex.towerId, v => integer(v) && (v as number) > 0 && (v as number) <= 0xffffffff), `${path}.towerId`);
             check(optional(hex.neutralResourceId, (v) => v === null || Number.isInteger(v)), `${path}.neutralResourceId`);
             if (hex.neutralFeature !== undefined) {
                 const feature = hex.neutralFeature;
@@ -771,7 +773,7 @@ export class ZCSnapshotCodec {
                 config.ownerRates?.[unit.owner],
                 config.unitRates?.[unit.owner]?.[unit.unitId],
             );
-            if (!data.battleState) data.battleState = 'target';
+            if (!data.battleState) data.battleState = ZCUnitBattleState.Target;
             if (!Number.isFinite(data.stateTime)) data.stateTime = 0;
             if (unit.captain) {
                 unit.captainPhase ??= 'patrol';

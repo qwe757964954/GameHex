@@ -32,8 +32,8 @@
   var partitionDepth = 'none';
   var RESOURCE_LABELS = { chest: '宝箱', gold: '金币', mine: '金矿', unit_cap: '兵力', artifact_charge: '神器' };
   var RESOURCE_ASSETS = { chest: 'image/map-resource/chest', gold: 'image/map-resource/gold', mine: 'image/map-resource/mine', unit_cap: 'image/map-resource/unit_cap', artifact_charge: 'image/map-resource/artifact_charge' };
-  ['gate', 'gate_add', 'gate_multiply', 'gate_shrink', 'gate_enlarge', 'extension', 'portal', 'horn', 'monster', 'barracks'].forEach(function (id) { RESOURCE_ASSETS[id] = 'image/map-resource/' + id; });
-  var RESOURCE_TYPE_VISUALS = { 1: 'chest', 2: 'mine', 3: 'unit_cap', 4: 'artifact_charge', 5: 'barracks', 7: 'gate', 8: 'extension', 9: 'portal', 10: 'horn', 11: 'monster' };
+  ['gate', 'gate_add', 'gate_multiply', 'gate_shrink', 'gate_enlarge', 'extension', 'portal', 'horn', 'monster', 'barracks', 'tower'].forEach(function (id) { RESOURCE_ASSETS[id] = 'image/map-resource/' + id; });
+  var RESOURCE_TYPE_VISUALS = { 1: 'chest', 2: 'mine', 3: 'unit_cap', 4: 'artifact_charge', 5: 'barracks', 7: 'gate', 8: 'extension', 9: 'portal', 10: 'horn', 11: 'monster', 12: 'tower' };
   var resourceBrush = '';
   var resourceGroupId = null;
   /**
@@ -141,7 +141,7 @@
   var HEX_TOP_R = 61.5, HEX_TOP_HALF_H = 45, HEX_TOP_LIFT = 12.5;
   var MAX_UNDO = 80;
   var undoStack = [], redoStack = [];
-  var stroke = null, panning = null, spaceDown = false, hover = null;
+  var stroke = null, panning = null, spaceDown = false, hover = null, towerDrag = null, batchPreview = [];
   var zoom = 1, panX = 0, panY = 0, baseHalfW = 513, baseHalfH = 1079;
   var centers = [], cursorLayer = null, cursorPaths = [];
   var svg = document.getElementById('board');
@@ -193,7 +193,10 @@
     if (brush === 'patrol-select') return '巡逻范围：请选择野怪资源点';
     if (brush === 'patrol') return '野怪巡逻范围';
     if (brush === 'freeDecor') return decorBrush ? '自由装饰：' + decorBrush : '自由装饰';
-    if (brush === 'resource') return resourceGroupId !== null ? '资源组合：' + resourceGroupId : resourceBrush ? '旧资源池：' + (RESOURCE_LABELS[resourceBrush] || resourceBrush) : '资源点（请填组合 ID）';
+    if (brush === 'resource') {
+      if (resourceGroupId !== null && isTowerResourceGroup(resourceGroupId)) return '防御塔位（组合 ' + resourceGroupId + '）';
+      return resourceGroupId !== null ? '资源组合：' + resourceGroupId : resourceBrush ? '旧资源池：' + (RESOURCE_LABELS[resourceBrush] || resourceBrush) : '资源点（请填组合 ID）';
+    }
     if (brush === 'partition') return regionBrush.section + ' 区 · ' + ({ none: '仅分区', front: '前区', mid: '中区', back: '后区' }[partitionDepth]);
     if (brush === 'region') return '区域：' + regionBrush.section + ' 区 · ' + regionBrush.depth;
     if (brush === 'home') return '主城';
@@ -245,14 +248,47 @@
     }) && ids.some(function (id) { return pool[id] > 0; });
     return valid ? '' : '旧资源池至少需要一种正权重资源，权重不能为负数';
   }
-  function resourcePositionError(row, column, exceptIndex) {
+  function resourcePositionError(row, column, exceptIndex, groupId) {
     if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || row >= ROWS || column < 0 || column >= COLS) return '资源点坐标不在当前地图内';
     if (!Number.isInteger(grid[row][column]) || grid[row][column] < NEUTRAL || grid[row][column] > PLAYER_COUNT) return '资源点只能放在可通行格上，不能放在虚空格';
+    if (isTowerResourceGroup(groupId) && grid[row][column] !== NEUTRAL) return '防御塔位只能放在中立格';
     if (homes.some(function (home) { return home && home.row === row && home.column === column; })) return '资源点不能与主城重叠';
-    if (resourcePoints.some(function (point, index) {
-      return index !== exceptIndex && resourcePointDistance({ row: row, column: column }, point, resourceMinDistance()) < resourceMinDistance();
-    })) return '资源点之间至少相距 ' + resourceMinDistance() + ' 格';
+    var placingTower = isTowerResourceGroup(groupId);
+    var conflict = null;
+    for (var index = 0; index < resourcePoints.length; index += 1) {
+      if (index === exceptIndex) continue;
+      var point = resourcePoints[index];
+      // 塔位是"可选建造点"，彼此可以相邻；与普通资源之间仍守最小间距，避免塔位压住奖励点。
+      if (placingTower && isTowerPoint(point)) continue;
+      if (resourcePointDistance({ row: row, column: column }, point, resourceMinDistance()) < resourceMinDistance()) {
+        conflict = point;
+        break;
+      }
+    }
+    if (conflict) {
+      return placingTower || isTowerPoint(conflict)
+        ? '资源点与防御塔位之间至少相距 ' + resourceMinDistance() + ' 格'
+        : '资源点之间至少相距 ' + resourceMinDistance() + ' 格';
+    }
     return '';
+  }
+  /**
+   * 光标预演：当前资源/塔位笔刷放到这一格会失败的原因，空串表示可放。
+   * 与真正落点共用同一套判定，避免"看着能放、点下去被跳过"。
+   */
+  function placementErrorAt(row, column) {
+    if (brush !== 'resource' || eraseBrush) return '';
+    // 输入框正在改 ID（组合已暂停）时不做预演，免得整片格子无故变红。
+    if (resourceGroupId === null && !resourceBrush) return '';
+    var existingIndex = resourcePoints.findIndex(function (point) {
+      return point.row === row && point.column === column;
+    });
+    if (resourceGroupId === null) return resourcePositionError(row, column, existingIndex);
+    // 塔位不覆盖普通资源：这一条在 resourcePositionError 之外，落点时也会单独拦。
+    if (isTowerResourceGroup(resourceGroupId) && existingIndex >= 0 && !isTowerPoint(resourcePoints[existingIndex])) {
+      return '该格已有普通资源';
+    }
+    return resourcePositionError(row, column, existingIndex, resourceGroupId);
   }
   function cloneRegions(items) {
     return items.map(function (region) {
@@ -268,6 +304,9 @@
     return depth === 'front' ? 'rush' : depth === 'mid' ? 'control' : depth === 'back' ? 'develop' : null;
   }
   function resourceLabel(point) {
+    if (isTowerPoint(point)) {
+      return '防御塔位（组合 ' + point.groupId + '）· 行 ' + (ROWS - point.row) + ' 列 ' + (point.column + 1);
+    }
     if (point && point.groupId !== undefined) {
       var known = neutralGroups[point.groupId];
       var cards = monsterCardsOfGroup(point.groupId);
@@ -289,12 +328,23 @@
   function groupResourceVisual(groupId) {
     var items = (neutralGroups[groupId] || {}).items || [];
     var preview = null;
-    items.forEach(function (item) { if (item.weight > 0 && (!preview || item.weight > preview.weight)) preview = item; });
+    items.forEach(function (item) { if (!item.empty && item.weight > 0 && (!preview || item.weight > preview.weight)) preview = item; });
     if (!preview) return 'chest';
     if (preview.resourceType === 11 && RESOURCE_ASSETS['monster_' + preview.resId]) return 'monster_' + preview.resId;
     if (preview.resourceType === 7 && RESOURCE_ASSETS['gate_' + preview.effect]) return 'gate_' + preview.effect;
     return preview.resourceType === 1 && RESOURCE_ASSETS[preview.icon]
       ? preview.icon : RESOURCE_TYPE_VISUALS[preview.resourceType] || 'chest';
+  }
+  function isTowerResourceGroup(groupId) {
+    var items = (neutralGroups[groupId] || {}).items || [];
+    return items.length > 0 && items[0].resourceType === 12;
+  }
+  /** 塔位也存 resourcePoints，靠组合 ID 区分；塔位不是普通资源，不能互相挤掉。 */
+  function isTowerPoint(point) {
+    return !!point && point.groupId !== undefined && isTowerResourceGroup(point.groupId);
+  }
+  function towerResourcePoints() {
+    return resourcePoints.filter(isTowerPoint);
   }
   /**
    * 组合里“能出野怪”的项：`resourceType === 11` 且权重 > 0。
@@ -353,6 +403,26 @@
   }
   function resourcePointAt(row, column) {
     return resourcePoints.find(function (point) { return point.row === row && point.column === column; }) || null;
+  }
+  function towerPointAt(row, column) {
+    var point = resourcePointAt(row, column);
+    return isTowerPoint(point) ? point : null;
+  }
+  /** 拖动换格：只移动已有点位本身，跳过自身参与间距判断；返回是否真的移动。 */
+  function moveTowerPoint(point, row, column) {
+    if (point.row === row && point.column === column) return false;
+    var index = resourcePoints.indexOf(point);
+    if (index < 0) return false;
+    var occupant = resourcePointAt(row, column);
+    if (occupant && occupant !== point) return false;
+    if (resourcePositionError(row, column, index, point.groupId)) return false;
+    point.row = row;
+    point.column = column;
+    return true;
+  }
+  function moveTowerPointAt(fromRow, fromColumn, toRow, toColumn) {
+    var point = towerPointAt(fromRow, fromColumn);
+    return point ? moveTowerPoint(point, toRow, toColumn) : false;
   }
   function resourceImageUrl(resourceId) {
     var asset = RESOURCE_ASSETS[resourceId];
@@ -434,22 +504,68 @@
     render();
     return commitUndo(before);
   }
+  function isTowerBrush() {
+    return brush === 'resource' && resourceGroupId !== null && isTowerResourceGroup(resourceGroupId);
+  }
+  function endResourcePlacement() {
+    brush = 'none';
+    eraseBrush = false;
+    syncControls();
+    drawCursor([]);
+    updateReadout();
+  }
   function renderResourcePanel() {
     var button = $('btnResourcePlace');
-    var active = brush === 'resource' && resourceGroupId !== null && !eraseBrush;
+    var towerActive = isTowerBrush();
+    var hasResourceGroup = resourceGroupId !== null && !isTowerResourceGroup(resourceGroupId);
+    var active = brush === 'resource' && resourceGroupId !== null && !eraseBrush && !towerActive;
     if (button) {
       button.className = 'btn' + (active ? ' on' : '');
       button.textContent = active ? '取消放置资源点' : '放置资源点';
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
+    var towerButton = $('btnTowerPlace');
+    if (towerButton) {
+      towerButton.className = 'btn ' + (towerActive ? 'on' : 'primary');
+      towerButton.textContent = towerActive ? '结束塔位编辑（Esc）' : '地图上放置';
+      towerButton.setAttribute('aria-pressed', towerActive ? 'true' : 'false');
+    }
+    var towers = towerResourcePoints();
+    var towerStatus = $('towerStatus');
+    if (towerStatus) towerStatus.textContent = '已放置 ' + towers.length + ' 个';
+    var towerHelp = $('towerHelp');
+    if (towerHelp) towerHelp.textContent = towerActive
+      ? (eraseBrush ? '擦除模式：点击或右键删除塔位。' : '左键点中立格放置，右键删除塔位。')
+      : '塔位放在中立格。浏览时可拖动已有塔位。';
+    var batchFill = $('btnTowerBatchFill');
+    if (batchFill) batchFill.disabled = !towers.length;
+    var clearTowers = $('btnClearTowers');
+    if (clearTowers) clearTowers.disabled = !towers.length;
+    var mirrorTowers = $('btnTowerMirror');
+    if (mirrorTowers) {
+      mirrorTowers.disabled = !towers.length || PLAYER_COUNT === 3;
+      mirrorTowers.title = PLAYER_COUNT === 3 ? '3 人地图没有对称关系'
+        : PLAYER_COUNT === 2 ? '把已有塔位按上下对称补齐另一侧'
+          : '按上下、左右、中心对称补齐其余分区';
+    }
+    var batchButton = $('btnTowerBatch');
+    if (batchButton) {
+      batchButton.disabled = defaultTowerGroupId() === null
+        || !batchPreview.some(function (cell) { return cell.ok; });
+    }
+    var batchMirror = $('towerBatchMirror');
+    if (batchMirror) {
+      batchMirror.disabled = PLAYER_COUNT === 3;
+      if (PLAYER_COUNT === 3) batchMirror.checked = false;
+    }
     var status = $('resourceGroupStatus');
     var preview = $('resourceGroupPreview');
     if (preview) {
-      preview.hidden = resourceGroupId === null;
-      if (resourceGroupId !== null) preview.src = resourceImageUrl(groupResourceVisual(resourceGroupId));
+      preview.hidden = !hasResourceGroup;
+      if (hasResourceGroup) preview.src = resourceImageUrl(groupResourceVisual(resourceGroupId));
     }
     var groupName = resourceGroupId === null ? '' : (neutralGroups[resourceGroupId] || {}).name;
-    if (status) status.textContent = resourceGroupId === null ? '填写配置表中的组合 ID，再点击放置。'
+    if (status) status.textContent = !hasResourceGroup ? '填写资源组合 ID，再点击放置。'
       : active ? '当前组合：' + resourceGroupId + (groupName ? '（' + groupName + '）' : '') + ' · 点击格子放置，右键删除。'
         : '当前组合：' + resourceGroupId + (groupName ? '（' + groupName + '）' : '') + ' · 已暂停，点击“放置资源点”继续。';
     var legacy = $('legacyResourceNotice');
@@ -462,7 +578,7 @@
     // 野怪 ID 面板：优先跟随已确认的组合，其次跟随当前选中的巡逻点位。
     var monsterStatus = $('monsterCardStatus');
     if (monsterStatus) {
-      var monsterGroup = resourceGroupId !== null ? resourceGroupId
+      var monsterGroup = hasResourceGroup ? resourceGroupId
         : patrolPoint && patrolPoint.groupId !== undefined ? patrolPoint.groupId : null;
       if (monsterGroup === null) {
         monsterStatus.textContent = '野怪 ID 用来反查组合：填写后自动选中含这只野怪的组合。点位保存的仍是组合 ID，开局按组内权重抽签。';
@@ -488,9 +604,11 @@
     if (!validResourceGroupId(groupId)) throw new Error('资源组合 ID 必须为 1～2147483647 的整数');
     resourceGroupId = groupId;
     resourceBrush = '';
-    $('resourceGroupId').value = String(groupId);
-    // 反向选择（填野怪 ID）时保留输入框，让策划看到自己查的是哪只；直接填组合时清掉失效的野怪 ID。
-    if (!keepMonsterInput && $('monsterCardId')) $('monsterCardId').value = '';
+    if (!isTowerResourceGroup(groupId)) {
+      $('resourceGroupId').value = String(groupId);
+      // 反查选择保留野怪 ID，直接选择组合时清掉旧查询。
+      if (!keepMonsterInput && $('monsterCardId')) $('monsterCardId').value = '';
+    }
     brush = 'resource';
     eraseBrush = false;
     syncControls();
@@ -629,11 +747,13 @@
   function addResourceGroupPoint(row, column, groupId) {
     if (!validResourceGroupId(groupId)) throw new Error('资源组合 ID 必须为 1～2147483647 的整数');
     var index = resourcePoints.findIndex(function (point) { return point.row === row && point.column === column; });
-    var error = resourcePositionError(row, column, index);
+    var error = resourcePositionError(row, column, index, groupId);
     if (error) throw new Error(error);
     var before = snapshot();
     var point = { row: row, column: column, groupId: groupId };
-    if (index >= 0 && resourcePoints[index].patrolCells) point.patrolCells = resourcePoints[index].patrolCells.slice();
+    if (index >= 0 && resourcePoints[index].patrolCells && !isTowerResourceGroup(groupId)) {
+      point.patrolCells = resourcePoints[index].patrolCells.slice();
+    }
     if (index >= 0) resourcePoints[index] = point;
     else resourcePoints.push(point);
     render();
@@ -1320,7 +1440,7 @@
 
   var TOOL_CATEGORY_GROUPS = {
     terrain: ['groupTerrain', 'groupRegions', 'groupBrushSize'],
-    resources: ['groupResources'],
+    resources: ['groupTowers', 'groupResources'],
     decor: ['groupDecor'],
     advanced: ['groupAdvancedMirror', 'groupPresets', 'groupZoom', 'groupOperation'],
   };
@@ -1345,6 +1465,8 @@
         button.setAttribute('aria-selected', name === selected ? 'true' : 'false');
       }
     });
+    if (selected !== 'resources' && isTowerBrush()) endResourcePlacement();
+    if ($('towerBatchPanel').open) drawResources();
   }
 
   /** 分区形状只由「人数 + 行列」决定：改人数或改尺寸后重排归属，虚空与中立原样保留。 */
@@ -1709,7 +1831,7 @@
     }
     for (var resourceIndex = 0; resourceIndex < resourcePoints.length; resourceIndex += 1) {
       var resourcePoint = resourcePoints[resourceIndex];
-      var resourceError = resourcePositionError(resourcePoint.row, resourcePoint.column, resourceIndex) || patrolRangeError(resourcePoint);
+      var resourceError = resourcePositionError(resourcePoint.row, resourcePoint.column, resourceIndex, resourcePoint.groupId) || patrolRangeError(resourcePoint);
       if (resourceError) throw new Error(resourceError);
     }
     var importedFreeDecor = data.art && typeof data.art === 'object' && !Array.isArray(data.art)
@@ -1748,6 +1870,7 @@
     if (data.name !== undefined) $('mapName').value = data.name;
     syncControls();
     syncSizeInputs();
+    resetTowerBatch();
     buildBoard();
     render();
     commitUndo(before);
@@ -1760,6 +1883,7 @@
     newGrid();
     pruneResourcePoints();
     syncControls();
+    resetTowerBatch();
     render();
     var changed = commitUndo(before);
     flash('已清空为全中立底图：只保留各方主城盘（主城 + 6 邻格），其余全部是中立格。');
@@ -1797,11 +1921,232 @@
 
   function clearResourcePoints() {
     if (!resourcePoints.length) return false;
-    if (!window.confirm('清空地图上的全部中立资源点？')) return false;
+    if (!window.confirm('清空地图上的全部中立资源点与防御塔位？')) return false;
     var before = snapshot();
     resourcePoints = [];
     render();
     return commitUndo(before);
+  }
+  function clearTowerPoints() {
+    var towers = towerResourcePoints();
+    if (!towers.length) return false;
+    if (!window.confirm('清空地图上的全部防御塔位（' + towers.length + ' 个）？')) return false;
+    var before = snapshot();
+    resourcePoints = resourcePoints.filter(function (point) { return !isTowerPoint(point); });
+    render();
+    return commitUndo(before);
+  }
+  function defaultTowerGroupId() {
+    var ids = Object.keys(neutralGroups);
+    return ids.find(function (id) { return Number(id) === resourceGroupId && isTowerResourceGroup(id); })
+      || ids.find(isTowerResourceGroup) || null;
+  }
+  /** 塔位的对称落点：2 人上下；4 人再补左右与 180°；3 人没有可用对称。 */
+  function towerMirrorTargets(point) {
+    var targets = [];
+    if (PLAYER_COUNT === 2) {
+      targets.push({ row: ROWS - 1 - point.row, column: point.column });
+    } else if (PLAYER_COUNT === 4) {
+      targets.push({ row: ROWS - 1 - point.row, column: point.column });
+      targets.push({ row: point.row, column: COLS - 1 - point.column });
+      targets.push({ row: ROWS - 1 - point.row, column: COLS - 1 - point.column });
+    }
+    return targets;
+  }
+  /** 把已放的塔位按上下 / 左右 / 中心对称补到其它分区；已有点位和不可放格自动跳过。 */
+  function mirrorTowerPoints() {
+    var towers = towerResourcePoints();
+    if (!towers.length) { flash('地图上没有防御塔位可复制', 'warn'); return false; }
+    if (PLAYER_COUNT === 3) { flash('3 人地图没有可用的对称关系，塔位需手动摆放', 'warn'); return false; }
+    var before = snapshot();
+    var added = 0, existing = 0, blocked = 0;
+    towers.forEach(function (point) {
+      towerMirrorTargets(point).forEach(function (target) {
+        if (target.row === point.row && target.column === point.column) return;
+        if (resourcePointAt(target.row, target.column)) { existing += 1; return; }
+        if (resourcePositionError(target.row, target.column, -1, point.groupId)) { blocked += 1; return; }
+        resourcePoints.push({ row: target.row, column: target.column, groupId: point.groupId });
+        added += 1;
+      });
+    });
+    if (!added) {
+      flash('没有可复制的新位置：已占用 ' + existing + ' 个，不可放 ' + blocked + ' 个', 'warn');
+      return false;
+    }
+    render();
+    commitUndo(before);
+    flash('已对称复制 ' + added + ' 个塔位' + (existing || blocked ? '；跳过 ' + (existing + blocked) + ' 个' : ''), 'ok');
+    return true;
+  }
+  function towerBatchOptions() {
+    var mode = $('towerBatchMode');
+    var mirror = $('towerBatchMirror');
+    return {
+      rowFromTop: !!mode && mode.value === 'top',
+      symmetry: !!mirror && mirror.checked === true,
+    };
+  }
+  /**
+   * 批量坐标：每行一组「行,列」，也支持一行多组、中文逗号和括号。
+   * rowFromTop=false（默认）按画布读数：行 1 在最下面；true 则行 1 在最上面。
+   */
+  function parseTowerBatch(text, options) {
+    var rowFromTop = !!(options && options.rowFromTop);
+    var cells = [], invalid = [];
+    String(text == null ? '' : text).replace(/；/g, ';').split('\n').forEach(function (line, lineIndex) {
+      if (!line.trim()) return;
+      line.split(';').forEach(function (segment) {
+        var source = segment.trim();
+        if (!source) return;
+        var tokens = source.replace(/，/g, ',').replace(/[()\[\]]/g, ' ').split(/[\s,]+/).filter(function (token) { return token !== ''; });
+        if (!tokens.length) return;
+        if (tokens.length % 2 !== 0) { invalid.push({ line: lineIndex + 1, text: source }); return; }
+        for (var index = 0; index < tokens.length; index += 2) {
+          var row = Number(tokens[index]), column = Number(tokens[index + 1]);
+          if (!Number.isInteger(row) || !Number.isInteger(column)) {
+            invalid.push({ line: lineIndex + 1, text: source });
+            return;
+          }
+          cells.push(rowFromTop ? { row: row - 1, column: column - 1 } : { row: ROWS - row, column: column - 1 });
+        }
+      });
+    });
+    return { cells: cells, invalid: invalid };
+  }
+  /**
+   * 预览与落点共用一份计划：去重、逐格给原因，可选按人数补对称。
+   * 塔位之间允许相邻，所以候选格之间不互相判间距；只和已有点位 / 地形 / 主城比较。
+   */
+  function towerBatchPlan(text, options) {
+    var parsed = parseTowerBatch(text, options);
+    var groupId = defaultTowerGroupId();
+    var symmetry = !!(options && options.symmetry) && (PLAYER_COUNT === 2 || PLAYER_COUNT === 4);
+    var cells = [], seen = {};
+    function add(row, column, mirrored) {
+      var key = row + ',' + column;
+      if (seen[key]) return;
+      seen[key] = true;
+      var cell = { row: row, column: column, ok: false, kind: 'bad', reason: '', mirrored: mirrored === true };
+      if (groupId === null) cell.reason = '未加载塔位组合';
+      else if (row < 0 || row >= ROWS || column < 0 || column >= COLS) cell.reason = '越界';
+      else if (resourcePointAt(row, column)) { cell.reason = '该格已有点位'; cell.kind = 'existing'; }
+      else {
+        var error = resourcePositionError(row, column, -1, Number(groupId));
+        if (error) cell.reason = error;
+        else { cell.ok = true; cell.kind = 'ok'; }
+      }
+      cells.push(cell);
+    }
+    parsed.cells.forEach(function (cell) { add(cell.row, cell.column, false); });
+    if (symmetry) {
+      parsed.cells.forEach(function (cell) {
+        if (cell.row < 0 || cell.row >= ROWS || cell.column < 0 || cell.column >= COLS) return;
+        towerMirrorTargets(cell).forEach(function (target) { add(target.row, target.column, true); });
+      });
+    }
+    return { cells: cells, invalid: parsed.invalid, parsedCount: parsed.cells.length, symmetry: symmetry };
+  }
+  function towerBatchSummary(plan) {
+    var ok = 0, existing = 0, blocked = 0, outside = 0;
+    plan.cells.forEach(function (cell) {
+      if (cell.ok) ok += 1;
+      else if (cell.kind === 'existing') existing += 1;
+      else if (cell.reason === '越界') outside += 1;
+      else blocked += 1;
+    });
+    var parts = [ok + ' 可放'];
+    if (existing) parts.push(existing + ' 已存在');
+    if (blocked) parts.push(blocked + ' 不可放');
+    if (outside) parts.push(outside + ' 越界');
+    if (plan.invalid.length) {
+      var lines = plan.invalid.slice(0, 3).map(function (item) { return item.line; }).join('、');
+      parts.push(plan.invalid.length + ' 行格式错误（第 ' + lines + (plan.invalid.length > 3 ? '…' : '') + ' 行）');
+    }
+    return parts.join(' · ');
+  }
+  function placeTowerBatch(text, options) {
+    var groupId = defaultTowerGroupId();
+    if (groupId === null) { flash('未找到可用的防御塔资源组合', 'err'); return false; }
+    var plan = towerBatchPlan(text, options);
+    if (!plan.parsedCount && !plan.invalid.length) {
+      flash('先填坐标：每行「行,列」，例如 18,1', 'err');
+      return false;
+    }
+    var legal = plan.cells.filter(function (cell) { return cell.ok; });
+    if (!legal.length) {
+      flash('没有放置任何塔位：' + towerBatchSummary(plan), 'warn');
+      return false;
+    }
+    var before = snapshot();
+    var mirrored = 0;
+    legal.forEach(function (cell) {
+      resourcePoints.push({ row: cell.row, column: cell.column, groupId: Number(groupId) });
+      if (cell.mirrored) mirrored += 1;
+    });
+    render();
+    commitUndo(before);
+    var skipped = plan.cells.length - legal.length;
+    flash('已放置 ' + legal.length + ' 个塔位' + (mirrored ? '（含对称 ' + mirrored + ' 个）' : '')
+      + (skipped ? '；跳过 ' + skipped + ' 个' : '')
+      + (plan.invalid.length ? '，' + plan.invalid.length + ' 行未解析' : ''), 'ok');
+    return true;
+  }
+  function resetTowerBatch() {
+    var field = $('towerBatch');
+    if (field) field.value = '';
+    updateTowerBatchPreview();
+  }
+  function fillTowerBatchFromMap() {
+    var towers = towerResourcePoints();
+    var field = $('towerBatch');
+    if (!field) return false;
+    if (!towers.length) { flash('地图上还没有塔位可读', 'warn'); return false; }
+    var rowFromTop = towerBatchOptions().rowFromTop;
+    var ordered = towers.slice().sort(function (a, b) {
+      var aRow = rowFromTop ? a.row : ROWS - 1 - a.row;
+      var bRow = rowFromTop ? b.row : ROWS - 1 - b.row;
+      return aRow - bRow || a.column - b.column;
+    });
+    field.value = ordered.map(function (point) {
+      return (rowFromTop ? point.row + 1 : ROWS - point.row) + ',' + (point.column + 1);
+    }).join('\n');
+    updateTowerBatchPreview();
+    flash('已填入 ' + towers.length + ' 个塔位坐标', 'ok');
+    return true;
+  }
+  function updateTowerBatchPreview() {
+    var field = $('towerBatch');
+    var status = $('towerBatchStatus');
+    var button = $('btnTowerBatch');
+    if (!field) return;
+    var plan = towerBatchPlan(field.value, towerBatchOptions());
+    batchPreview = plan.cells;
+    var hasInput = plan.parsedCount > 0 || plan.invalid.length > 0;
+    if (status) {
+      if (!plan.parsedCount && plan.invalid.length) {
+        status.textContent = plan.invalid.length + ' 行格式错误（第 ' + plan.invalid[0].line + ' 行）：每行填「行,列」，例如 18,1';
+      } else {
+        status.textContent = hasInput
+          ? '输入 ' + plan.parsedCount + ' 个坐标' + (plan.symmetry ? '，对称后 ' + plan.cells.length + ' 个落点' : '')
+            + '：' + towerBatchSummary(plan)
+          : '预览标记：＋ 可放，× 不可放，· 已存在';
+      }
+    }
+    if (button) {
+      var count = plan.cells.filter(function (cell) { return cell.ok; }).length;
+      button.disabled = !count;
+      button.textContent = count ? '放置 ' + count + ' 个塔位' : '放置塔位';
+    }
+    drawResources();
+  }
+  /** 一笔里被跳过的格子合并成一条提示，别让"跳过 7 格"看起来像间距问题。 */
+  function blockedPlacementNote(blocked, occupiedTower) {
+    var parts = [];
+    if (occupiedTower) parts.push('已有普通资源的格子不放塔位，跳过 ' + occupiedTower + ' 格');
+    if (blocked) {
+      parts.push('点位需在可通行格、避开主城，且与普通资源相距至少 ' + resourceMinDistance() + ' 格（塔位之间可相邻），跳过 ' + blocked + ' 格');
+    }
+    return parts.join('；');
   }
 
   // ---- 绘制 -------------------------------------------------------------------
@@ -2164,7 +2509,10 @@
       if (i >= cells.length) { cursorPaths[i].setAttribute('d', ''); continue; }
       var center = hexCenter(cells[i].row, cells[i].column);
       cursorPaths[i].setAttribute('d', hexPathD(center.x, center.y));
-      cursorPaths[i].setAttribute('class', 'cursorCell' + (eraseBrush ? ' erasing' : '') + (grid[cells[i].row][cells[i].column] === VOID ? ' on-void' : ''));
+      // 资源/塔位笔刷把"这一格放不下"提前画出来，省得点下去才发现被跳过。
+      var blockedHere = placementErrorAt(cells[i].row, cells[i].column) ? ' blocked' : '';
+      cursorPaths[i].setAttribute('class', 'cursorCell' + (eraseBrush ? ' erasing' : '') +
+        (grid[cells[i].row][cells[i].column] === VOID ? ' on-void' : '') + blockedHere);
     }
   }
   function updateHover(local) {
@@ -2180,8 +2528,11 @@
     if (!hover) { box.textContent = '指针在棋盘外 · 笔刷 ' + size; return; }
     var value = grid[hover.row][hover.column];
     var resourcePoint = resourcePointAt(hover.row, hover.column);
+    var blockReason = placementErrorAt(hover.row, hover.column);
     box.textContent = '列 ' + (hover.column + 1) + ' · 行 ' + (ROWS - hover.row) + ' · ' + sectionLabel(value) +
-      (resourcePoint ? ' · ' + resourceLabel(resourcePoint) : '') + ' · 笔刷 ' + size;
+      (resourcePoint ? ' · ' + resourceLabel(resourcePoint) : '') +
+      (blockReason ? ' · 不可放置' : '') + ' · 笔刷 ' + size;
+    box.title = blockReason || '';
   }
   function buildBoard() {
     var pad = 3;
@@ -2350,6 +2701,18 @@
       var point = resourcePoints[index];
       var center = hexCenter(point.row, point.column);
       if (point.groupId !== undefined) {
+        if (isTowerPoint(point)) {
+          // 塔位不再挂 "20001" 黄牌：一张图十几个塔位时数字会把棋盘糊满。
+          // 用虚线环 + 塔图标表达"可选建造点"，编号与坐标放在悬停提示里。
+          var towerIndex = resourcePoints.filter(isTowerPoint).indexOf(point) + 1;
+          var dragging = towerDrag && towerDrag.point === point ? ' dragging' : '';
+          parts.push('<g class="towerSlotMarker' + dragging + '"><title>' + esc(resourceLabel(point)) + ' · 第 ' + towerIndex + ' 个</title>' +
+            '<circle class="towerSlotRing" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + (HEX_R - 9) + '"></circle>' +
+            '<image class="towerSlotImage" href="' + esc(resourceImageUrl(groupResourceVisual(point.groupId))) +
+            '" x="' + (center.x - 26).toFixed(1) + '" y="' + (center.y - 26).toFixed(1) +
+            '" width="52" height="52" preserveAspectRatio="xMidYMid meet"></image></g>');
+          continue;
+        }
         var labelWidth = Math.max(48, String(point.groupId).length * 7.5 + 12);
         // 预览组内最高权重项，不消耗开局随机源；实际抽取仍由游戏完成。
         parts.push('<g class="resourceGroupMarker"><title>' + esc(resourceLabel(point)) + '</title>' +
@@ -2378,6 +2741,17 @@
       if (choiceCount > 1) parts.push('<text class="resourceChoiceCount" x="' + (center.x + 18).toFixed(1) +
         '" y="' + (center.y - 15).toFixed(1) + '" text-anchor="middle">' + choiceCount + '</text>');
     }
+    // 批量坐标预览：只画环和符号，不写入 resourcePoints，也不算进校验。
+    if (!$('towerBatchPanel').open || $('groupTowers').hidden) return parts.join('');
+    batchPreview.forEach(function (cell) {
+      if (!cell || cell.row < 0 || cell.row >= ROWS || cell.column < 0 || cell.column >= COLS) return;
+      var center = hexCenter(cell.row, cell.column);
+      var symbol = cell.ok ? '+' : cell.kind === 'existing' ? '·' : '×';
+      parts.push('<g class="towerBatchPreview ' + esc(cell.kind || 'bad') + '"><title>' +
+        esc('批量预览：行 ' + (ROWS - cell.row) + ' 列 ' + (cell.column + 1) + (cell.reason ? ' · ' + cell.reason : ' · 可放置')) +
+        '</title><circle cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + (HEX_R - 5) + '"></circle>' +
+        '<text x="' + center.x.toFixed(1) + '" y="' + (center.y + 6).toFixed(1) + '">' + symbol + '</text></g>');
+    });
     return parts.join('');
   }
   function monsterTerritory(point, radius) {
@@ -2696,6 +3070,7 @@
     if (mode === 'partition' || mode === 'partition-clear') return paintPartitionCells(cells, mode === 'partition-clear');
     var changed = false;
     var blocked = 0;
+    var blockedOccupied = 0;
     for (var i = 0; i < cells.length; i += 1) {
       var row = cells[i].row, column = cells[i].column;
       if (!Number.isInteger(row) || !Number.isInteger(column) ||
@@ -2799,12 +3174,13 @@
           targetRegion.cells.sort(function (a, b) { return a - b; });
           changed = true;
         } else if (hadRegion) changed = true;
-      } else if (mode === 'resource' || mode === 'resource-clear') {
+      } else if (mode === 'resource' || mode === 'resource-clear' || mode === 'tower-clear') {
         // 资源点是中立玩法数据，不随分区格镜像：用用户实际点击的坐标，不做 sourceCell 翻转。
         var pointRow = row, pointColumn = column;
-        if (mode === 'resource-clear') {
+        if (mode === 'resource-clear' || mode === 'tower-clear') {
           var resourceIndex = resourcePoints.findIndex(function (point) {
-            return point.row === pointRow && point.column === pointColumn;
+            return point.row === pointRow && point.column === pointColumn &&
+              (mode !== 'tower-clear' || isTowerPoint(point));
           });
           if (resourceIndex >= 0) {
             resourcePoints.splice(resourceIndex, 1);
@@ -2816,21 +3192,30 @@
           var existingIndex = resourcePoints.findIndex(function (entry) {
             return entry.row === pointRow && entry.column === pointColumn;
           });
-          var point = resourceGroupId !== null ? { row: pointRow, column: pointColumn, groupId: resourceGroupId }
-            : existingIndex >= 0 && resourcePoints[existingIndex].pool ? cloneResourcePoints([resourcePoints[existingIndex]])[0]
-              : { row: pointRow, column: pointColumn, pool: {} };
-          if (resourceGroupId === null) point.pool[resourceBrush] = resourceWeight;
-          if (existingIndex >= 0 && resourcePoints[existingIndex].patrolCells) point.patrolCells = resourcePoints[existingIndex].patrolCells.slice();
-          if (resourcePositionError(pointRow, pointColumn, existingIndex)) {
-            blocked += 1;
-          } else if (existingIndex >= 0) {
-            if (JSON.stringify(resourcePoints[existingIndex]) !== JSON.stringify(point)) {
-              resourcePoints[existingIndex] = point;
+          var existingPoint = existingIndex >= 0 ? resourcePoints[existingIndex] : null;
+          var placingTower = resourceGroupId !== null && isTowerResourceGroup(resourceGroupId);
+          if (placingTower && existingPoint && !isTowerPoint(existingPoint)) {
+            // 塔位不能顶掉宝箱/野怪/金矿：旧逻辑会静默覆盖，一误点就丢一个点位。
+            blockedOccupied += 1;
+          } else if (!placingTower || !existingPoint) {
+            var point = resourceGroupId !== null ? { row: pointRow, column: pointColumn, groupId: resourceGroupId }
+              : existingIndex >= 0 && resourcePoints[existingIndex].pool ? cloneResourcePoints([resourcePoints[existingIndex]])[0]
+                : { row: pointRow, column: pointColumn, pool: {} };
+            if (resourceGroupId === null) point.pool[resourceBrush] = resourceWeight;
+            if (existingIndex >= 0 && resourcePoints[existingIndex].patrolCells && !isTowerResourceGroup(point.groupId)) {
+              point.patrolCells = resourcePoints[existingIndex].patrolCells.slice();
+            }
+            if (resourcePositionError(pointRow, pointColumn, existingIndex, point.groupId)) {
+              blocked += 1;
+            } else if (existingIndex >= 0) {
+              if (JSON.stringify(resourcePoints[existingIndex]) !== JSON.stringify(point)) {
+                resourcePoints[existingIndex] = point;
+                changed = true;
+              }
+            } else {
+              resourcePoints.push(point);
               changed = true;
             }
-          } else {
-            resourcePoints.push(point);
-            changed = true;
           }
         }
       } else {
@@ -2846,14 +3231,15 @@
         }
       }
     }
+    var blockedNote = blockedPlacementNote(blocked, blockedOccupied);
     if (!changed) {
-      if (blocked) flash('资源需放在可通行格，避开主城且与其他资源相距至少 ' + resourceMinDistance() + ' 格；已跳过 ' + blocked + ' 格', 'err');
+      if (blockedNote) flash(blockedNote, 'err');
       return false;
     }
     // 用户这一笔可能涂掉主城格或资源点宿主格，所以编辑路径要连带失效检查。
     applyMirrorAndPrune();
     render();
-    if (blocked) flash('资源需放在可通行格，避开主城且与其他资源相距至少 ' + resourceMinDistance() + ' 格；已跳过 ' + blocked + ' 格', 'err');
+    if (blockedNote) flash(blockedNote, 'err');
     return true;
   }
   /** 单格写入：脚本与测试的稳定入口，不扩散笔刷半径。 */
@@ -2938,7 +3324,7 @@
     for (var resourceIndex = 0; resourceIndex < resourcePoints.length; resourceIndex += 1) {
       var resourcePoint = resourcePoints[resourceIndex];
       var resourceKey = resourcePoint.row + ',' + resourcePoint.column;
-      var resourceError = resourceDefinitionError(resourcePoint) || resourcePositionError(resourcePoint.row, resourcePoint.column, resourceIndex) || patrolRangeError(resourcePoint);
+      var resourceError = resourceDefinitionError(resourcePoint) || resourcePositionError(resourcePoint.row, resourcePoint.column, resourceIndex, resourcePoint.groupId) || patrolRangeError(resourcePoint);
       if (resourceCells[resourceKey] || resourceError) {
         invalidResources.push(resourceKey + (resourceError ? '（' + resourceError + '）' : '（重复点位）'));
       }
@@ -3207,6 +3593,7 @@
     if (hover) drawCursor(brushCells(hover.row, hover.column, brushRadius));
     updateReadout();
     syncFreeDecorInspector();
+    updateTowerBatchPreview();
   }
 
   // ---- 服务端 -----------------------------------------------------------------
@@ -3228,6 +3615,15 @@
       undoStack.length = 0;
       redoStack.length = 0;
       syncUndoButtons();
+      // 服务端会把校验失败的预设跳过并回传原因：这里明确说出来，
+      // 否则用户只会看到"少了一张图"，不知道它为什么没出现在列表里。
+      if (result.warnings && result.warnings.length) {
+        var detail = result.warnings.slice(0, 2).map(function (item) {
+          return item.id + '（' + item.error + '）';
+        }).join('；');
+        flash('有 ' + result.warnings.length + ' 张预设未通过校验，已跳过：' + detail +
+          (result.warnings.length > 2 ? ' 等' : ''), 'err');
+      }
     } catch (error) {
       showServerLink();
       flash(serviceError(error), 'err');
@@ -3572,6 +3968,20 @@
       if (commit) commitUndo(before);
       syncFreeDecorInspector();
     }
+    function endTowerDrag(commit) {
+      if (!towerDrag) return;
+      var drag = towerDrag;
+      towerDrag = null;
+      if (!drag.moved) { drawResources(); return; }
+      if (commit) {
+        commitUndo(drag.before);
+        flash('塔位已移动到 行 ' + (ROWS - drag.point.row) + ' 列 ' + (drag.point.column + 1), 'ok');
+      } else {
+        drag.point.row = drag.startRow;
+        drag.point.column = drag.startColumn;
+      }
+      render();
+    }
     function markPanning(on) {
       var stage = $('stage');
       if (!stage || !stage.classList) return;
@@ -3591,6 +4001,23 @@
       var local = pointerLocal(event);
       if (!local) return;
       updateHover(local);
+      // 浏览模式下按住塔位直接拖到别格；一次拖动只记一次撤销。
+      if (brush === 'none' && event.button === 0) {
+        var towerCell = cellAtLocal(local.x, local.y);
+        var towerPoint = towerCell ? towerPointAt(towerCell.row, towerCell.column) : null;
+        if (towerPoint) {
+          towerDrag = {
+            point: towerPoint, before: snapshot(), moved: false,
+            startRow: towerPoint.row, startColumn: towerPoint.column
+          };
+          if (svg.setPointerCapture && event.pointerId !== undefined) {
+            try { svg.setPointerCapture(event.pointerId); } catch (error) { /* 合成事件没有真实 pointerId */ }
+          }
+          drawResources();
+          event.preventDefault();
+          return;
+        }
+      }
       if (brush === 'none') return;
       var target = event.target && event.target.closest ? event.target.closest('[data-free-decor-id]') : null;
       if (target) {
@@ -3641,7 +4068,7 @@
       }
       // 一次按下到抬起 = 一个撤销步；笔画期间只记起点快照。
       // 右键：资源笔刷删除资源点，其余格子笔刷擦成虚空。
-      var eraseMode = brush === 'resource' ? 'resource-clear'
+      var eraseMode = brush === 'resource' ? (isTowerBrush() ? 'tower-clear' : 'resource-clear')
         : brush === 'patrol' ? 'patrol-clear'
         : brush === 'home' ? 'home-clear'
           : brush === 'partition' ? 'partition-clear'
@@ -3659,7 +4086,7 @@
       event.preventDefault();
       // 按住不放：每帧在当前指针位置重复铺色。
       var autoPaintMode = (event.button === 2) ? (stroke.erase || 'void') : stroke.mode;
-      if (autoPaintMode !== 'resource' && autoPaintMode !== 'resource-clear') {
+      if (autoPaintMode !== 'resource' && autoPaintMode !== 'resource-clear' && autoPaintMode !== 'tower-clear') {
         stopPaintLoop();
         var tick = function () {
           if (!stroke) return;
@@ -3689,6 +4116,14 @@
         panY = panning.panY + (origin.y - local.y);
         applyView();
         updateHover(toLocal(event.clientX, event.clientY));
+        return;
+      }
+      if (towerDrag) {
+        var dragCell = cellAtLocal(local.x, local.y);
+        if (dragCell && moveTowerPoint(towerDrag.point, dragCell.row, dragCell.column)) {
+          towerDrag.moved = true;
+          drawResources();
+        }
         return;
       }
       if (freeDecorDrag) {
@@ -3758,8 +4193,9 @@
       var stageRect = $('stage').getBoundingClientRect();
       zoomTo(Number(this.value) / 100, stageRect.left + stageRect.width / 2, stageRect.top + stageRect.height / 2);
     });
-    window.addEventListener('pointerup', function () { endStroke(true); endFreeDecorDrag(true); });
-    window.addEventListener('blur', function () { endStroke(true); endFreeDecorDrag(true); });
+    window.addEventListener('pointerup', function () { endStroke(true); endFreeDecorDrag(true); endTowerDrag(true); });
+    window.addEventListener('pointercancel', function () { endStroke(true); endFreeDecorDrag(true); endTowerDrag(false); });
+    window.addEventListener('blur', function () { endStroke(true); endFreeDecorDrag(true); endTowerDrag(true); });
     window.addEventListener('keydown', function (event) {
       var tag = event.target && event.target.tagName ? String(event.target.tagName).toLowerCase() : '';
       var key = event.key || '';
@@ -3787,6 +4223,7 @@
       if (key === 'Escape') {
         if (event.preventDefault) event.preventDefault();
         if (helpOpen()) { closeHelp(); return; }
+        if (isTowerBrush()) { endResourcePlacement(); return; }
         if (selectedFreeDecorId !== null) {
           selectedFreeDecorId = null;
           render();
@@ -3945,6 +4382,7 @@
     $('btnClearRegion').addEventListener('click', clearSelectedRegion);
     $('btnClearDecorations').addEventListener('click', clearFreeDecor);
     $('btnClearResources').addEventListener('click', clearResourcePoints);
+    $('btnClearTowers').addEventListener('click', clearTowerPoints);
     $('btnPatrolSelect').addEventListener('click', function () {
       brush = 'patrol-select'; eraseBrush = false; selectedFreeDecorId = null;
       syncControls(); render();
@@ -4001,17 +4439,42 @@
       } catch (error) { flash(error.message, 'err'); }
     }
     $('btnResourcePlace').addEventListener('click', function () {
-      if (brush === 'resource' && resourceGroupId !== null && !eraseBrush) {
-        brush = 'none';
-        eraseBrush = false;
-        syncControls();
-        drawCursor([]);
-        updateReadout();
-        flash('已取消资源点放置', 'ok');
+      if (brush === 'resource' && resourceGroupId !== null && !eraseBrush && !isTowerBrush()) {
+        endResourcePlacement();
         return;
       }
       chooseResourceGroup();
     });
+    $('btnTowerPlace').addEventListener('click', function () {
+      if (isTowerBrush()) {
+        endResourcePlacement();
+        return;
+      }
+      var groupId = defaultTowerGroupId();
+      if (groupId === null) { flash('未找到可用的防御塔资源组合', 'err'); return; }
+      setResourceGroup(groupId);
+    });
+    $('towerBatchPanel').addEventListener('toggle', drawResources);
+    $('btnTowerMirror').addEventListener('click', mirrorTowerPoints);
+    $('btnTowerBatch').addEventListener('click', function () {
+      var field = $('towerBatch');
+      placeTowerBatch(field ? field.value : '', towerBatchOptions());
+    });
+    $('btnTowerBatchFill').addEventListener('click', fillTowerBatchFromMap);
+    $('btnTowerBatchClear').addEventListener('click', function () {
+      resetTowerBatch();
+      var field = $('towerBatch');
+      if (field && field.focus) field.focus();
+    });
+    $('towerBatch').addEventListener('input', updateTowerBatchPreview);
+    $('towerBatch').addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      var button = $('btnTowerBatch');
+      if (button && !button.disabled) button.click();
+    });
+    $('towerBatchMode').addEventListener('change', updateTowerBatchPreview);
+    $('towerBatchMirror').addEventListener('change', updateTowerBatchPreview);
     $('resourceGroupId').addEventListener('input', function () {
       // 编辑输入时暂停旧组合，避免尚未确认的新 ID 把上一组合写到地图。
       resourceGroupId = null;
@@ -4073,7 +4536,11 @@
     // 两者都暴露出来，探针/用例才能断言"默认关闭且可手动开启"这件事本身，而不是只测副作用。
     forcedMirror: forcedMirror, defaultMirror: defaultMirror,
     applyLayout: applyLayout, clearGrid: clearGrid,
-    clearSelectedRegion: clearSelectedRegion, clearFreeDecor: clearFreeDecor, clearResourcePoints: clearResourcePoints,
+    clearSelectedRegion: clearSelectedRegion, clearFreeDecor: clearFreeDecor, clearResourcePoints: clearResourcePoints, clearTowerPoints: clearTowerPoints,
+    towerMirrorTargets: towerMirrorTargets, mirrorTowerPoints: mirrorTowerPoints,
+    parseTowerBatch: parseTowerBatch, placeTowerBatch: placeTowerBatch, moveTowerPoint: moveTowerPoint, moveTowerPointAt: moveTowerPointAt,
+    towerBatchPlan: towerBatchPlan, towerBatchSummary: towerBatchSummary, updateTowerBatchPreview: updateTowerBatchPreview,
+    fillTowerBatchFromMap: fillTowerBatchFromMap, resetTowerBatch: resetTowerBatch,
     paint: paintCell, paintCells: paintCells, brushCells: brushCells, hexNeighbors: hexNeighbors,
     toLocal: toLocal, cellAtLocal: cellAtLocal, walkStroke: walkStroke, hexCenter: hexCenter,
     setBrushRadius: setBrushRadius, setPaintMode: setPaintMode, undo: undo, redo: redo, resetView: resetView, zoomAt: zoomAt,

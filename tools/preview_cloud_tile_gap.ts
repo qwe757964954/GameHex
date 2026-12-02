@@ -5,7 +5,7 @@ import './cocos-easing-loader.cjs';
  * 给 `tools/preview_cloud_tile_gap.py` 用：导出挡云多边形、地块轮廓、蜂窝间距与一个
  * "岛屿底部边缘"的格子布局，python 只负责拿真美术合成 + 标注。
  *
- * 跑法：`npx tsx tools/preview_cloud_tile_gap.ts`（一般由 python 脚本自动调）。
+ * 跑法：`npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_cloud_tile_gap.ts`（一般由 python 脚本自动调）。
  */
 import { writeFileSync } from 'node:fs';
 import {
@@ -27,7 +27,7 @@ import {
     territoryCloudKeepOutPoints,
     territoryFaceOutlinePoints,
     territoryTileOutlinePoints,
-} from '../assets/script/app/territory/model/TerritoryCloud';
+} from '../assets/script/app/territory/view/TerritoryCloud';
 
 /** 预览用的小岛：3 列 × 2 行，底部那一排就是用户截图里"云贴着地块"的那一排。 */
 const ROWS = 2;

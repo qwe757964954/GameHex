@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { ZC_RUNTIME_CONFIG } from '../assets/script/app/zcds/model/ZCRuntimeConfigStore';
+import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { compileZCNeutralResourceCatalog } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import { ZCBattleSettlementController } from '../assets/script/app/zcds/application/ZCBattleSettlementController';
 import { createControllerContext } from './helpers/controller-context';
 import type { ZCBattlePopupCommand } from '../assets/script/app/zcds/application/ZCBattleEvents';
@@ -837,6 +841,39 @@ test('实时伤害统计面板只补齐单位卡，纯建筑卡不混入统计�
     } finally { h.dispose(); }
 });
 
+test('主角只有单位定义、没有卡目录行时，统计行仍带出表里的头像与品级', async () => {
+    let openedUnits: readonly IZCDamageStatsUnit[] = [];
+    const h = runtimeFixture({}, false, undefined, {
+        openDamage: async (units) => {
+            openedUnits = units;
+            return { isOpen: true, refresh() {}, close() {} };
+        },
+    });
+    try {
+        const definition = h.entry.matchConfig.units.find(unit => unit.unitId === '1001');
+        assert.ok(definition, '单位目录要能建出主角');
+        assert.match(definition.headIcon ?? '', /^icons\/cardHead\//,
+            'parseUnits 要把表里的 headIcon 带进单位定义（旧实现只有卡目录，主角这列拿不到）');
+        assert.ok(definition.rarity, '品级也随单位定义带出');
+
+        const model = h.runtime.currentModel;
+        assert.ok(model);
+        // 主角是 unit-only 行：cardId=1001 不在卡组、也不在 cardCatalog（编译期被过滤）。
+        // 旧实现只认卡目录 ⇒ iconKey 空串、品级落绿色兜底 ⇒ 统计里只剩一块空白底框。
+        Object.defineProperty(model, 'damageCards', {
+            get: () => [{ owner: 'player', cardId: '1001', unitId: '1001', damage: 473, damageTaken: 0 }],
+        });
+        model.tick = () => {};
+        EventMgr.instance.emit(ZCGameUiEvent.OpenDamageStats);
+        await flush();
+
+        const captain = openedUnits.find(unit => unit.cardId === '1001');
+        assert.ok(captain, '主角要有统计行');
+        assert.equal(captain.iconKey, definition.headIcon, '头像回落到单位定义，不再留空');
+        assert.equal(captain.rarity, definition.rarity, '品级同样取单位定义，不再一律绿色兜底');
+    } finally { h.dispose(); }
+});
+
 test('点击野怪格或进入结算演出时收起兵营面板', () => {
     const h = runtimeFixture();
     try {
@@ -866,4 +903,52 @@ test('点击野怪格或进入结算演出时收起兵营面板', () => {
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 0.1 });
         assert.ok(h.calls.includes('barracks:hide'), '切入结算演出时应收起兵营面板');
     } finally { h.dispose(); }
+});
+
+test('点击未解锁或未邻接的防御塔点位弹出提示文案，且不误建塔或扣费', () => {
+    const source = JSON.parse(readFileSync('assets/remoteRef/neutralResourceGroup.json', 'utf8')) as {
+        k: string[];
+        v: unknown[][];
+    };
+    const neutralRows = source.v
+        .map(values => Object.fromEntries(source.k.map((key, index) => [key, values[index]])))
+        .filter(row => row.groupId === 20001);
+    const h = runtimeFixture();
+    const prior = ZC_RUNTIME_CONFIG.snapshot.neutralResources;
+    ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: compileZCNeutralResourceCatalog(neutralRows, new Map()) });
+    const tips: string[] = [];
+    const target = {};
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.SHOW_TIP, (payload: { message: string }, sourceView: unknown) => {
+        if (sourceView === h.view) tips.push(payload.message);
+    }, target);
+    try {
+        const model = h.runtime.currentModel!;
+        const home = model.snapshot.hexes.find(hex => hex.owner === ZCOwner.Player && hex.building === 'hq')!;
+        const farHex = model.snapshot.hexes.find(hex =>
+            model.mapConfig.hexes[hex.id].playable
+            && hex.owner === 'neutral'
+            && hex.building === 'none'
+            && !model.mapConfig.hexes[home.id].neighbors.includes(hex.id))!;
+        const rawHex = farHex as unknown as { neutralResourceId: number | null };
+        rawHex.neutralResourceId = 2000101;
+        const goldBefore = model.snapshot.goldByOwner![ZCOwner.Player];
+
+        // 1. 未到 35s 解锁时间点击，弹出未解锁提示
+        EventMgr.instance.emit(ZCGameUiEvent.HexClick, farHex.id, h.view);
+        assert.equal(tips.length, 1);
+        assert.match(tips[0], /解锁/);
+        assert.equal(farHex.building, 'none');
+        assert.equal(model.snapshot.goldByOwner![ZCOwner.Player], goldBefore);
+
+        // 2. 推进到 35s 后但未与己方领地相邻点击，弹出需相邻提示
+        for (let i = 0; i < 350; i += 1) model.tick(0.1);
+        EventMgr.instance.emit(ZCGameUiEvent.HexClick, farHex.id, h.view);
+        assert.equal(tips.length, 2);
+        assert.match(tips[1], /相邻/);
+        assert.equal(farHex.building, 'none');
+    } finally {
+        EventMgr.instance.offTarget(target);
+        h.dispose();
+        ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
+    }
 });

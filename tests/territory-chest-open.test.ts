@@ -13,7 +13,7 @@
  *
  * ## 为什么能直接 import 这几个源码
  *
- * `TerritoryChestOpenLayout` / `TerritoryChestOpenArt` / `ArtPaths` 的 import 链上没有 `cc`。
+ * `TerritoryChestOpenLayout` 通过测试加载器使用引擎缓动。
  * ⚠️ `TerritoryChestOpenPage` / `TerritoryChestOpenCard` **带 `cc`** ⇒ 本文件不 import 它们，
  * 只读源码文本 + 解析 prefab（D / E 组）。
  */
@@ -41,7 +41,7 @@ import {
     chestOpenRowsOf,
     chestOpenSkipAlphaOf,
     chestOpenSparkOf,
-} from '../assets/script/app/territory/model/TerritoryChestOpenLayout';
+} from '../assets/script/app/territory/view/TerritoryChestOpenLayout';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import {
     CHEST_OPEN_FRAME_BLUE,
@@ -813,7 +813,7 @@ test('橙卡按**卡牌品级**识别：碎片查升级表拿英雄，再查 pvp
 
 test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只通知一次', async () => {
     const { ccStub, loadTsModule } = await import('./helpers/cc-sandbox');
-    const layout = await import('../assets/script/app/territory/model/TerritoryChestOpenLayout');
+    const layout = await import('../assets/script/app/territory/view/TerritoryChestOpenLayout');
     const entries = await import('../assets/script/app/common/RewardEntries');
     const emitted: unknown[] = [];
     let now = 0;
@@ -882,7 +882,7 @@ test('橙卡特写逐个播放；关闭前一张才开下一张，退出释放�
     const { loadTsModule } = await import('./helpers/cc-sandbox');
     const { ResourceScope } = await import('../assets/script/core/asset/ResourceScope');
     const upgrade = await import('../assets/script/app/card/CardUpgradeCost');
-    const layout = await import('../assets/script/app/territory/model/TerritoryChestOpenLayout');
+    const layout = await import('../assets/script/app/territory/view/TerritoryChestOpenLayout');
     const opened: Array<{ userData: { heroId: string; progressCurrent: number; progressMax: number }; onClose(): void }> = [];
     let closed = 0;
     const chestOpens: unknown[] = [];

@@ -172,14 +172,14 @@ export function formatBigMapCampRoleLines(
  *四种事件都带完整 `SlgGameCameRoleInfo`，所以客户端统一按「按 roleId 覆盖这条角色」处理，
  *不必为每种事件写一套字段合并规则（那样漏一种就会留着过期血量）。
  */
-export const BIGMAP_ROLE_EVENT_TYPE = {
-    Attack: 1,
-    Revive: 2,
-    Move: 3,
-    Spawn: 4,
-} as const;
+export enum BIGMAP_ROLE_EVENT_TYPE {
+    Attack = 1,
+    Revive = 2,
+    Move = 3,
+    Spawn = 4,
+}
 
-export type BigMapRoleEventType = (typeof BIGMAP_ROLE_EVENT_TYPE)[keyof typeof BIGMAP_ROLE_EVENT_TYPE];
+export type BigMapRoleEventType = BIGMAP_ROLE_EVENT_TYPE;
 
 /** 一条角色广播事件。 */
 export interface IBigMapRoleEvent {

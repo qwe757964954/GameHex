@@ -5,7 +5,7 @@ import {
     stepTerritoryPreviewCinema,
     territoryPreviewCinema,
     type ITerritoryPreviewCinemaState,
-} from '../assets/script/app/territory/model/TerritoryPreviewCinema';
+} from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 
 /**

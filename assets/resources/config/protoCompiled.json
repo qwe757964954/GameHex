@@ -10367,6 +10367,35 @@
                         "skinId": {
                           "type": "uint32",
                           "id": 12
+                        },
+                        "towerInfos": {
+                          "rule": "repeated",
+                          "type": "CmdDefenceTowerInfo",
+                          "id": 13
+                        }
+                      }
+                    },
+                    "CmdDefenceTowerInfo": {
+                      "fields": {
+                        "tId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "hp": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "attack": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "unitSkillIds": {
+                          "rule": "repeated",
+                          "type": "uint32",
+                          "id": 4
                         }
                       }
                     },
@@ -10665,6 +10694,11 @@
                           "rule": "repeated",
                           "type": "uint32",
                           "id": 2
+                        },
+                        "selectChapter": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
                         }
                       }
                     },

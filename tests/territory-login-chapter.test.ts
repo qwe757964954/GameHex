@@ -1,0 +1,167 @@
+/**
+ * 占城章节信息 `ChapterInfo.selectChapter` 接线：
+ *
+ * 需求原文：*「selectChapter 首次登录进来返回到对应的章节」*，
+ * 后续口径：*「本地「上次章节」冗余的代码要去掉」*。
+ *
+ * 口径：
+ * 1. 章节只认服务端 `selectChapter`（跨设备 / 重装回到原章）；
+ * 2. 本地 `TerritorySaveStore.loadLastChapter / saveLastChapter` 与 storage key 已删除，不再维护「上次章节」；
+ * 3. 服务端给 0 / 非法 / 不可切的章节 → 从第一个可切章节开始（至少第 1 章），不能把玩家卡在空地图。
+ *
+ * `TerritoryChapterInfoRepository` 经 `cc` / `GameNet`，Node 里不能直接 import，
+ * 因此走 `loadTsModule` 沙箱跑真源码；纯归一函数在 model 层，直接 import 做行为测试。
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { resolveInitialTerritoryChapter } from '../assets/script/app/territory/application/TerritoryModel';
+import { normalizeChapterInfo, resolveSelectedChapter } from '../assets/script/app/territory/model/TerritoryChapterInfo';
+import { loadTsModule } from './helpers/cc-sandbox';
+import { readSource } from './helpers/source-text';
+import { createHarness, flush } from './helpers/territory-presenter-fixture';
+
+interface IChapterInfoShape {
+    readonly idleTime?: number;
+    readonly chapters?: readonly number[];
+    readonly selectChapter?: number;
+}
+
+interface IChapterInfoRepository {
+    bindOwner(roleId: string, serverId: string): void;
+    refresh(): Promise<void>;
+    applyIdleTime(seconds: number): void;
+    readonly current: { idleTime: number; chapters: readonly number[]; selectChapter: number } | null;
+    readonly selectedChapter: number;
+}
+
+/** 在沙箱里跑真 `TerritoryChapterInfoRepository`，桩掉 cc / 网络。 */
+function loadChapterInfoRepository(response: IChapterInfoShape) {
+    const storage = new Map<string, string>();
+    let reply: unknown = { info: { idleTime: 0, chapters: [1], ...response } };
+    class RequestCityChapterInfo {
+        readonly callback: (rsp: unknown) => void;
+        constructor(_payload: unknown, _caller: unknown, callback: (rsp: unknown) => void) {
+            this.callback = callback;
+        }
+    }
+    const loaded = loadTsModule<{ TerritoryChapterInfoRepository: { instance: IChapterInfoRepository } }>(
+        'assets/script/app/territory/application/TerritoryChapterInfoRepository.ts', {
+            modules: {
+                cc: { sys: { localStorage: {
+                    getItem: (key: string) => storage.get(key) ?? null,
+                    setItem: (key: string, value: string) => { storage.set(key, value); },
+                } } },
+                '/GameNet': { GameNet: {
+                    instance: { addEvent() {}, removeCaller() {} },
+                    sendRequest: async (make: () => RequestCityChapterInfo) => {
+                        make().callback(reply);
+                        return 'ok';
+                    },
+                } },
+                '/RequestTerritoryChapterInfoMsg': { RequestCityChapterInfo },
+                '/TerritoryChapterInfo': { normalizeChapterInfo, resolveSelectedChapter },
+                '/Timeouts': { READ_TIMEOUT_MS_LONG: 5000 },
+            },
+        });
+    assert.deepEqual(loaded.unresolved, [], '桩表必须完整，漏桩会在用例里变成静默 undefined');
+    return {
+        repository: loaded.exports.TerritoryChapterInfoRepository.instance,
+        storage,
+        reply(payload: IChapterInfoShape) { reply = { info: { idleTime: 0, chapters: [1], ...payload } }; },
+    };
+}
+
+test('★★★章节只认服务端 selectChapter：登录进来回到对应章节，且每次进页都跟最新快照', async () => {
+    const h = loadChapterInfoRepository({ idleTime: 100, chapters: [1, 2, 3], selectChapter: 2 });
+    h.repository.bindOwner('role-1', 'server-1');
+    await h.repository.refresh();
+
+    assert.equal(h.repository.current?.selectChapter, 2, '快照要保留服务端字段');
+    assert.equal(h.repository.selectedChapter, 2, '登录进来读到第 2 章');
+    assert.equal(h.repository.selectedChapter, 2, '没有一次性消费：重复进页仍读服务端快照');
+
+    // 服务端随后改选第 3 章（Bro / 重拉）⇒ 下一次进页直接跟上。
+    h.reply({ chapters: [1, 2, 3], selectChapter: 3 });
+    await h.repository.refresh();
+    assert.equal(h.repository.selectedChapter, 3);
+});
+
+test('★★★服务端章节不可切 / 非法 ⇒ selectedChapter 返回 0，由模型回落第一个可切章节', async () => {
+    const h = loadChapterInfoRepository({ chapters: [1, 2], selectChapter: 9 });
+    h.repository.bindOwner('role-1', 'server-1');
+    await h.repository.refresh();
+
+    assert.equal(h.repository.selectedChapter, 0, '9 不在可切集合里');
+    assert.equal(resolveInitialTerritoryChapter(h.repository.selectedChapter, h.repository.current!.chapters), 1,
+        '非法值必须回落第 1 章，不能把玩家卡在空地图');
+
+    h.reply({ chapters: [1, 2], selectChapter: 2 });
+    await h.repository.refresh();
+    assert.equal(h.repository.selectedChapter, 2, '晚到的合法值下一次进页直接生效');
+});
+
+test('★★领奖写回 idleTime 时 selectChapter 跟着保留', async () => {
+    const h = loadChapterInfoRepository({ idleTime: 10, chapters: [1, 2, 3], selectChapter: 3 });
+    h.repository.bindOwner('role-1', 'server-1');
+    await h.repository.refresh();
+    h.repository.applyIdleTime(999);
+
+    assert.equal(h.repository.current?.idleTime, 999);
+    assert.equal(h.repository.current?.selectChapter, 3, '写回挂机起点不能把选择章节冲成 0');
+    const values = Array.from(h.storage.values());
+    assert.equal(values.length, 1, '每次落盘都是整包覆盖，只留一条快照');
+    assert.equal(JSON.parse(values[0]).selectChapter, 3, '落盘快照同样带 selectChapter');
+});
+
+test('★normalizeChapterInfo：selectChapter 只收正整数，缺失 / 非法归 0', () => {
+    assert.deepEqual(
+        normalizeChapterInfo({ idleTime: 5, chapters: [3, 1, 2, 2, 0, -1], selectChapter: 2 }),
+        { idleTime: 5, chapters: [1, 2, 3], selectChapter: 2 },
+    );
+    assert.equal(normalizeChapterInfo({ chapters: [1] })?.selectChapter, 0, '旧包缺字段');
+    assert.equal(normalizeChapterInfo({ selectChapter: -3 })?.selectChapter, 0);
+    assert.equal(normalizeChapterInfo({ selectChapter: 'x' })?.selectChapter, 0);
+    assert.equal(normalizeChapterInfo({ selectChapter: 2.5 })?.selectChapter, 0, '非整数不接受');
+    assert.equal(normalizeChapterInfo(null), null);
+    assert.equal(normalizeChapterInfo('not-an-object'), null);
+});
+
+test('★resolveSelectedChapter：只认可切集合里的章节', () => {
+    assert.equal(resolveSelectedChapter(2, [1, 2, 3]), 2);
+    assert.equal(resolveSelectedChapter(9, [1, 2, 3]), 0);
+    assert.equal(resolveSelectedChapter(0, [1, 2, 3]), 0);
+});
+
+test('★resolveInitialTerritoryChapter：服务端章节优先，非法 / 缺省回落第一个可切章节', () => {
+    assert.equal(resolveInitialTerritoryChapter(2, [1, 2, 3]), 2);
+    assert.equal(resolveInitialTerritoryChapter(0, [1, 2, 3]), 1);
+    assert.equal(resolveInitialTerritoryChapter(9, [1, 2, 3]), 1);
+    assert.equal(resolveInitialTerritoryChapter(undefined, [2, 3]), 2);
+    assert.equal(resolveInitialTerritoryChapter(undefined, []), 1);
+});
+
+test('★模型按 selectedChapter 起始并真的加载该章（而不是只改显示）', async () => {
+    const h = createHarness({ chapters: [1, 2, 3], selectedChapter: 2 });
+    assert.equal(h.presenter.state.chapterId, 2, '构造时就落在服务端章节');
+    h.presenter.start();
+    await flush();
+    assert.deepEqual(h.loaderCalls, [2], 'start 加载的必须是第 2 章，不能只改 HUD');
+});
+
+test('★本地「上次章节」代码已删干净：Entry 只读 selectedChapter，存档层无 load/saveLastChapter', () => {
+    const entry = readSource('assets/script/app/territory/application/TerritoryEntry.ts');
+    assert.match(entry, /const selectedChapter = repository\.selectedChapter/);
+    assert.match(entry, /createModel\(this\.resources, cells, chapters, selectedChapter\)/);
+
+    const sources = [
+        entry,
+        readSource('assets/script/app/territory/application/TerritoryModel.ts'),
+        readSource('assets/script/app/territory/application/TerritorySaveStoreAdapter.ts'),
+        readSource('assets/script/app/territory/model/TerritorySaveStore.ts'),
+        readSource('assets/script/app/territory/application/TerritoryTexts.ts'),
+    ];
+    for (const source of sources) {
+        assert.doesNotMatch(source, /loadLastChapter|saveLastChapter|TERRITORY_LAST_CHAPTER_KEY/,
+            '本地「上次章节」的读写与 storage key 必须全部删除');
+    }
+});

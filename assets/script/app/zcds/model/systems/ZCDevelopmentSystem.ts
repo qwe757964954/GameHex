@@ -1,10 +1,11 @@
+import { ZCTileState } from '../ZCGameTypes';
 import { cardTypeToBuilding, findCatalogCard, rarityRank, type ZCDeckCard } from '../ZCCombatCatalog';
 import type { ZCBuildingType, ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 import {
     isZCNeutralResourceBuilding, neutralResourceItemOf, ZCNeutralResourceType,
-    type ZCNeutralResourceItem,
+    type IZCNeutralResourceItem,
 } from '../ZCNeutralResourceGroup';
 import { drawPvpTile, tileTypeFromLegacyHex, type ZCPvpSeatDrawRules, type ZCPvpTileType } from '../ZCPvpTileRules';
 import { ZCArtifactSystem } from './ZCArtifactSystem';
@@ -12,15 +13,15 @@ import { ZCEconomySystem } from './ZCEconomySystem';
 import type { IZCModelServices } from './ZCModelServices';
 import { ZCTileSystem } from './ZCTileSystem';
 
-export interface IZCDevelopmentContext extends Pick<IZCModelServices, 'rules' | 'unitCount' | 'spawnUnit'> {
-    readonly ownerBuildingLevels?: ZCMatchConfig['ownerBuildingLevels'];
+export interface IZCDevelopmentContext extends Pick<IZCModelServices, 'rules' | 'unitCount' | 'spawnUnit'>,
+    Pick<ZCMatchConfig, 'ownerBuildingLevels' | 'ownerWallSkills'> {
     goldOf(owner: ZCOwner): number;
     setGold(owner: ZCOwner, amount: number): void;
     /**
      * 中立资源奖励入袋当拍的通知（金币/充能/产兵/建建筑任一发生回调一次）。
      * 必须在 `neutralResourceId` 清空前发出：渲染层要靠 hexId + 资源项播飞行特效。
     */
-    onNeutralReward?(hexId: number, itemId: number, owner: ZCOwner, item: ZCNeutralResourceItem): void;
+    onNeutralReward?(hexId: number, itemId: number, owner: ZCOwner, item: IZCNeutralResourceItem): void;
     /** 该席位翻地块的抽卡规则；缺省或返回 `null` 时用原表权重并保留金色保底。*/
     drawRulesOf?(owner: ZCOwner): ZCPvpSeatDrawRules | null;
 }
@@ -46,7 +47,7 @@ export class ZCDevelopmentSystem {
         const granted = this.grantNeutralResourceReward(state, owner, hex, context);
         if (granted) hex.neutralResourceId = null;
         const tileType = hex.tileType || tileTypeFromLegacyHex(hex);
-        ZCTileSystem.finishDevelopment(hex, context.rules.wallMaxHp, config.ownerBuildingLevels?.[owner]?.wall);
+        ZCTileSystem.finishDevelopment(hex, config);
         if (granted) {
             grantNeutralBuilding(state, owner, hex, granted);
             return { card: null, building: hex.building === 'none' ? null : hex.building, tier: hex.tier, tileType, pityTriggered: false };
@@ -59,12 +60,12 @@ export class ZCDevelopmentSystem {
         const card = result.card;
         const building = card ? cardTypeToBuilding(card.type) : null;
         if (!card || !building) {
-            hex.state = 'developed';
+            hex.state = ZCTileState.Developed;
             return { card, building, tier: 0, tileType, pityTriggered: result.pityTriggered };
         }
         const tier = rarityRank(card.rarity);
         hex.building = building;
-        hex.state = 'developed';
+        hex.state = ZCTileState.Developed;
         hex.tier = tier;
         hex.cardId = card.id;
         hex.maxHp = Math.round(card.baseHp + tier * card.cyclePerTierValue);
@@ -84,7 +85,7 @@ export class ZCDevelopmentSystem {
         const changedOwner = hex.owner !== owner;
         const developmentResolved = hex.developmentResolved;
         hex.owner = owner;
-        hex.state = developmentResolved ? 'developed' : 'occupied';
+        hex.state = developmentResolved ? ZCTileState.Developed : ZCTileState.Occupied;
         // 出生格的生命值仍由中立野怪战斗结算持有。
         if (neutralResourceItemOf(hex.neutralResourceId)?.resourceType === ZCNeutralResourceType.Monster) {
             return { changed: true, terrainChanged: changedOwner || isRuins };
@@ -107,8 +108,11 @@ export class ZCDevelopmentSystem {
         owners: readonly ZCOwner[], context: IZCDevelopmentContext,
         onClaim: (hexId: number, itemId: number) => void): void {
         const pending: { hex: ZCHexState; claimant: ZCOwner }[] = [];
-        const canClaim = (hex: ZCHexState) => hex.neutralResourceId && !hex.developmentResolved
-            && map.hexes[hex.id]?.playable && !neutralResourceItemOf(hex.neutralResourceId)?.feature;
+        const canClaim = (hex: ZCHexState) => {
+            if (!hex.neutralResourceId || hex.developmentResolved || !map.hexes[hex.id]?.playable) return false;
+            const item = neutralResourceItemOf(hex.neutralResourceId);
+            return !item?.feature && item?.resourceType !== ZCNeutralResourceType.Tower;
+        };
         for (const hex of state.hexes) {
             if (!canClaim(hex)) continue;
             const claimant = owners.find(owner => map.hexes[hex.id].neighbors.some(id => {
@@ -128,7 +132,7 @@ export class ZCDevelopmentSystem {
             const item = this.grantNeutralResourceReward(state, claimant, hex, context);
             // 组合项是「金矿 / 兵营」时，领到即在该格立起那座建筑（属性按领取方养成，未拥有按 1 级）。
             if (item) grantNeutralBuilding(state, claimant, hex, item);
-            ZCTileSystem.finishDevelopment(hex, context.rules.wallMaxHp, context.ownerBuildingLevels?.[claimant]?.wall);
+            ZCTileSystem.finishDevelopment(hex, context);
             // 清空标记同时充当一次性守卫，并让资源图标消失。
             hex.neutralResourceId = null;
             onClaim(hex.id, itemId);
@@ -146,7 +150,7 @@ export class ZCDevelopmentSystem {
      * @returns 抽中的资源项；`null` 表示这格没有可识别的资源项。
     */
     private static grantNeutralResourceReward(state: ZCSnapshot, owner: ZCOwner,
-        hex: ZCHexState, context: IZCDevelopmentContext): ZCNeutralResourceItem | null {
+        hex: ZCHexState, context: IZCDevelopmentContext): IZCNeutralResourceItem | null {
         const item = neutralResourceItemOf(hex.neutralResourceId);
         if (!item) return null;
         // 表现通知先于「清空标记」发出：消费方要靠 hexId + 资源项对齐视图。
@@ -172,7 +176,7 @@ export class ZCDevelopmentSystem {
  * 把「金矿 / 兵营」组合项原地立成建筑。资源点不经过抽卡，品级固定 1 级。
 */
 function grantNeutralBuilding(
-    state: ZCSnapshot, owner: ZCOwner, hex: ZCHexState, item: ZCNeutralResourceItem,
+    state: ZCSnapshot, owner: ZCOwner, hex: ZCHexState, item: IZCNeutralResourceItem,
 ): void {
     if (!isZCNeutralResourceBuilding(item)) return;
     const card = item.cardId ? findCatalogCard(item.cardId) : null;

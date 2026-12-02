@@ -3,7 +3,7 @@ import {
     territoryGainContentX,
     territoryGainFx,
     type ITerritoryGainFx,
-} from '../model/TerritoryResourceGain';
+} from './TerritoryResourceGain';
 
 const { ccclass, property } = _decorator;
 
@@ -17,7 +17,7 @@ const { ccclass, property } = _decorator;
  * 往上 `TERRITORY_GAIN_START_LIFT_PX`(40px)」—— 需求说明「图标和数字 ui 增加上移的动画
  * 放在例子效果坐标点的上方间隔 40px」。喷发那半句在同目录 `TerritoryGainBurst`。
  *
- * 表现参数全部在 `model/TerritoryResourceGain`（纯函数、零 cc），本文件只做**逐帧写节点**，
+ * 表现参数全部在 `view/TerritoryResourceGain`，本文件只做**逐帧写节点**，
  * 不自己算曲线 —— 与 `TerritoryHexFlip` 同一套路（真源单一，单测直接测纯函数）。
  *
  * **不建 tween**：飘字是池化节点，`tween` 挂在复用节点上会在回收后继续跑

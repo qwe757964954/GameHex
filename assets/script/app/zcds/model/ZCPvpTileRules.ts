@@ -1,19 +1,11 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import { ZCCardRarity, ZCCardType, ZCDeckCard } from './ZCCombatCatalog';
+import { ZCPvpTileType, ZC_PVP_TILE_TYPES } from '../../generated/refGen/ZCConfigEnums';
 import type { ZCHexState } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
 
-/**
- * PVP 可开发地块的五种类别，取值与 pvpTile.json 的 id 列保持一致并写入对战快照。
-*/
-export const ZCPvpTileType = {
-    AllRandom: 10001,
-    BarracksCommon: 10002,
-    BarracksMedium: 10003,
-    BarracksAdvanced: 10004,
-    Mine: 10005,
-} as const;
-export type ZCPvpTileType = (typeof ZCPvpTileType)[keyof typeof ZCPvpTileType];
+// 地块类型真源在 pvpTile / pvpTileGen 表（登记单 tools/config/config_enums.json）。
+export { ZCPvpTileType, ZC_PVP_TILE_TYPES };
 
 export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'developmentCost'>): ZCPvpTileType {
     if (hex.building === 'mine') return ZCPvpTileType.Mine;
@@ -22,9 +14,6 @@ export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'develo
     if (hex.developmentCost >= 50) return ZCPvpTileType.BarracksCommon;
     return ZCPvpTileType.AllRandom;
 }
-
-/** 五种地块类型枚举，供运行时配置完整性校验使用（程序逻辑，非策划数值）。*/
-export const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = Object.values(ZCPvpTileType);
 
 /**
  * 单个抽取集合包含的地块数量（每侧 20 格、双方共 40 格），

@@ -1,3 +1,4 @@
+import { easing } from 'cc';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -14,12 +15,17 @@ import {
     HEX_SHRINK_MIN_SCALE,
     hexCollapseProgress,
     hexFlipFoldProgress,
-    hexFlipGroundGlowStrength,
-    hexShatterFx,
-    hexShrinkBackFx,
-    hexShrinkFx,
+    hexFlipGroundGlowStrength as sampleHexFlipGroundGlowStrength,
+    hexShatterFx as sampleHexShatterFx,
+    hexShrinkBackFx as sampleHexShrinkBackFx,
+    hexShrinkFx as sampleHexShrinkFx,
 } from '../assets/script/core/hex/HexFlipPresentation';
 import { assetPath } from './helpers/asset-paths';
+
+const hexShatterFx = (k: number) => sampleHexShatterFx(k, easing.cubicInOut);
+const hexShrinkFx = (k: number) => sampleHexShrinkFx(k, easing.cubicIn);
+const hexShrinkBackFx = (k: number) => sampleHexShrinkBackFx(k, easing.cubicIn);
+const hexFlipGroundGlowStrength = (lift: number, flip: number) => sampleHexFlipGroundGlowStrength(lift, flip, easing.smooth);
 
 /**
  * 领地随机资源格「翻开」的判据。
@@ -372,7 +378,7 @@ test('碎裂的接线：一个时长 + 一个换脸点，每帧重写旧 / 新�
     const flip = stripComments(read('assets/script/app/territory/view/TerritoryHexFlip.ts'));
     // 只有一条曲线 ⇒ 播完判据与进度归一化都直接取 core 的时长。
     assert.match(flip, /elapsed >= HEX_SHATTER_SECONDS/, '播完判据按 core 的时长');
-    assert.match(flip, /hexShatterFx\(elapsed \/ HEX_SHATTER_SECONDS\)/, '进度按 core 的时长归一化');
+    assert.match(flip, /hexShatterFx\(elapsed \/ HEX_SHATTER_SECONDS, easing\.cubicInOut\)/, '进度按 core 的时长归一化');
     // 方案选型的残留必须清掉（随机点将 / 每格方案 / 按时长选择）。
     assert.doesNotMatch(flip, /variant|pickHexFlipVariant|totalSecondsOf|hexTurnFx|tileSin/,
         '方案选型与 tileSin 的残留必须清掉');

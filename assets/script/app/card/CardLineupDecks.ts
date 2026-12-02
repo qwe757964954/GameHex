@@ -7,6 +7,7 @@ import {
     getBondRules,
     getPlayerDeck,
     ZC_CAPTAIN_UNIT_ID,
+    ZCCardType,
     ZCDeckBonuses,
     ZCDeckCard,
 } from '../zcds/model/ZCCombatCatalog';
@@ -84,6 +85,9 @@ const cardRowId = (row: unknown): string => String((row as { readonly id?: unkno
 /**
  * 按后端英雄列表组装布阵卡池。顺序以卡表为准，避免服务端顺序一变 UI 就跳。
  * 阵容页的 CardGrid 不用它，那里看全表图鉴。
+ *
+ * 金矿（`ZCCardType.Mine`）不进卡池：它是编队外自动入场的系统卡，对局构筑会把它
+ * 从本地卡池补进牌堆，不占 8 个上阵位；后端即使把它当英雄下发也不能上阵。
  */
 export async function loadPvpHeroCards(infos: readonly PvpHeroInfo[]): Promise<readonly ZCDeckCard[]> {
     const wanted = new Set(infos.map((info) => String(info.heroId)));
@@ -96,7 +100,7 @@ export async function loadPvpHeroCards(infos: readonly PvpHeroInfo[]): Promise<r
     const cards = rows
         .filter((row) => cardRowId(row) !== ZC_CAPTAIN_UNIT_ID)
         .map((row) => parseCardCatalogRow(row))
-        .filter((card) => card.enabled && !isHqCard(card) && wanted.has(card.id));
+        .filter((card) => card.enabled && !isHqCard(card) && card.type !== ZCCardType.Mine && wanted.has(card.id));
 
     // 别展开 Set，构建器会把它降级成 [].concat(set)，日志内容会变得没法看。
     // 差集用 known，不用已收集卡池。

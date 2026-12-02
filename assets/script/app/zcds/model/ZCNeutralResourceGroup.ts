@@ -1,9 +1,13 @@
-import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 /**
  * 中立资源组合表（neutralResourceGroup）：地图点位仅配置 groupId，
  * 开局按 weight（万分比）抽取单个资源项并记录到快照，领取时按 resourceType 与 param 发放。
-*/
+ */
 import { ZCCardType, type ZCDeckCard } from './ZCCombatCatalog';
+import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
+import { ZCNeutralResourceType } from '../../generated/refGen/ZCConfigEnums';
+
+// 取值真源是 neutralResourceGroup.resourceType（登记单 tools/config/config_enums.json）。
+export { ZCNeutralResourceType };
 
 /**
  * 资源类型 = `neutralResourceGroup.resourceType` 的同值常量。
@@ -14,21 +18,13 @@ import { ZCCardType, type ZCDeckCard } from './ZCCombatCatalog';
  * 4 神器充能 —— `param` 是充能点数，只给充能
  * 5 兵营     —— `param` 是 `{resId}`，领到即在该格盖一座兵营
  * 6 战斗Buff —— `param` 是 `{resId}`，`resId` 是 J 表光环 buff.key
-*/
-export const ZCNeutralResourceType = {
-    Chest: 1,
-    Mine: 2,
-    Unit: 3,
-    ArtifactCharge: 4,
-    Barracks: 5,
-    BattleBuff: 6,
-    Gate: 7,
-    Extension: 8,
-    Portal: 9,
-    Horn: 10,
-    Monster: 11,
-} as const;
-export type ZCNeutralResourceType = (typeof ZCNeutralResourceType)[keyof typeof ZCNeutralResourceType];
+ * 7 强化门   —— `param` 是 `{gateIds}`，引用 `neutralEnhanceGate` 表
+ * 8 衍生地块 —— `param` 是 `{damageRate, speed}`（除草机）
+ * 9 传送门   —— `param` 是 `{range, uses, cooldownSeconds}`
+ * 10 号角    —— `param` 是 `{}`
+ * 11 野怪    —— `param` 是 `{resId, wakeRange, reviveRate}`
+ * 12 防御塔位 —— `param` 是 `{towerId, gold?, unlockSeconds?}` 或 `{empty: true, gold?, unlockSeconds?}`
+ */
 
 /** `resourceType` 的合法值集合（外部数据收窄用）。*/
 const ZC_NEUTRAL_RESOURCE_TYPE_SET: ReadonlySet<number> = new Set(Object.values(ZCNeutralResourceType) as number[]);
@@ -40,21 +36,21 @@ const ZC_NEUTRAL_RESOURCE_TYPE_SET: ReadonlySet<number> = new Set(Object.values(
  * 一个 `type=1` 的资源项既可能画金币图（`gold`）也可能画宝箱图（`chest`），
  * 取决于表里的 `icon` 列。视图只认这个键。
 */
-export const ZCNeutralResourceVisual = {
-    Gold: 'gold',
-    Mine: 'mine',
-    Chest: 'chest',
-    UnitCap: 'unit_cap',
-    ArtifactCharge: 'artifact_charge',
-    Barracks: 'barracks',
-    Buff: 'buff',
-    Gate: 'gate',
-    Extension: 'extension',
-    Portal: 'portal',
-    Horn: 'horn',
-    Monster: 'monster',
-} as const;
-export type ZCNeutralResourceVisual = (typeof ZCNeutralResourceVisual)[keyof typeof ZCNeutralResourceVisual];
+export enum ZCNeutralResourceVisual {
+    Gold = 'gold',
+    Mine = 'mine',
+    Chest = 'chest',
+    UnitCap = 'unit_cap',
+    ArtifactCharge = 'artifact_charge',
+    Barracks = 'barracks',
+    Buff = 'buff',
+    Gate = 'gate',
+    Extension = 'extension',
+    Portal = 'portal',
+    Horn = 'horn',
+    Monster = 'monster',
+    Tower = 'tower',
+}
 
 /** 表里 `icon` 列允许的静态图键（其它值视为没配图，走类型默认）。*/
 const ZC_NEUTRAL_ICON_KEYS: ReadonlySet<string> = new Set<string>([
@@ -64,7 +60,7 @@ const ZC_NEUTRAL_ICON_KEYS: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** 一个资源项 = 表里的一行（同组多行组成一个抽取池）。*/
-export interface ZCNeutralResourceItem {
+export interface IZCNeutralResourceItem {
     readonly feature?: IZCNeutralFeatureConfig;
     /** 资源项 id（表 `id` 列）；全局唯一，快照里存的就是它。*/
     readonly id: number;
@@ -86,42 +82,45 @@ export interface ZCNeutralResourceItem {
     /** 格子上画什么。*/
     readonly territoryIcon?: string;
     readonly visual: ZCNeutralResourceVisual;
+    /** 塔位抽到空项时没有塔 ID。 */
+    readonly towerId?: number;
+    /** 塔位建塔所需对局金币。 */
+    readonly towerCost?: number;
+    /** 塔位解锁所需对局时间（秒）。 */
+    readonly unlockSeconds?: number;
 }
 
 /** 一个组合 = 同一 `groupId` 的若干资源项。*/
-export interface ZCNeutralResourceGroup {
+export interface IZCNeutralResourceGroup {
     readonly groupId: number;
     readonly name: string;
-    readonly items: readonly ZCNeutralResourceItem[];
+    readonly items: readonly IZCNeutralResourceItem[];
 }
 
 /** 编译后的全量组合目录：支持按 groupId 查组合以及按 itemId 直查。*/
-export interface ZCNeutralResourceCatalog {
-    readonly groups: ReadonlyMap<number, ZCNeutralResourceGroup>;
-    readonly items: ReadonlyMap<number, ZCNeutralResourceItem>;
+export interface IZCNeutralResourceCatalog {
+    readonly groups: ReadonlyMap<number, IZCNeutralResourceGroup>;
+    readonly items: ReadonlyMap<number, IZCNeutralResourceItem>;
 }
 
-const EMPTY_CATALOG: ZCNeutralResourceCatalog = { groups: new Map(), items: new Map() };
-
-
-/** 表未加载时的空目录（用例与初始化失败路径共用）。*/
-export function emptyZCNeutralResourceCatalog(): ZCNeutralResourceCatalog {
-    return EMPTY_CATALOG;
-}
+const EMPTY_CATALOG: IZCNeutralResourceCatalog = { groups: new Map(), items: new Map() };
 
 /**
  * 将配置表原始行编译为组合目录并执行形状校验。
  *
  * @param rows neutralResourceGroup 表原始行
  * @param cards 本局卡牌目录编译结果，用于引用与类型校验
-*/
+ * @param gateRows neutralEnhanceGate 表原始行
+ * @param towerIds towerDefence 表合法防御塔 ID 集合（可选，传入时校验塔位引用）
+ */
 export function compileZCNeutralResourceCatalog(
     rows: readonly Record<string, unknown>[],
     cards: ReadonlyMap<string, ZCDeckCard>,
     gateRows: readonly Record<string, unknown>[] = [],
-): ZCNeutralResourceCatalog {
-    const groups = new Map<number, ZCNeutralResourceGroup>();
-    const items = new Map<number, ZCNeutralResourceItem>();
+    towerIds?: ReadonlySet<number>,
+): IZCNeutralResourceCatalog {
+    const groupDrafts = new Map<number, { groupId: number; name: string; items: IZCNeutralResourceItem[] }>();
+    const items = new Map<number, IZCNeutralResourceItem>();
     for (let index = 0; index < rows.length; index += 1) {
         const row = rows[index];
         const where = `neutralResourceGroup[${index}]`;
@@ -140,43 +139,93 @@ export function compileZCNeutralResourceCatalog(
         if (typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0) {
             throw new Error(`${where}.weight 必须是非负数`);
         }
-        const param = row.param;
-        const parsed = parseZCNeutralResourceParam(resourceType as ZCNeutralResourceType, param, where, cards);
+        const typedResourceType = resourceType as ZCNeutralResourceType;
+        const parsed = parseZCNeutralResourceSpec(typedResourceType, row.param, where, cards, gateRows, towerIds);
         const icon = typeof row.icon === 'string' && ZC_NEUTRAL_ICON_KEYS.has(row.icon) ? row.icon : null;
-        const item: ZCNeutralResourceItem = {
+        const territoryIcon = typedResourceType === ZCNeutralResourceType.Monster
+            && row.icon !== 0 && row.icon !== '0' && row.icon !== undefined && row.icon !== null
+            ? parseMonsterTerritoryIcon(row.icon, where)
+            : undefined;
+        const item: IZCNeutralResourceItem = {
             id: id as number,
             groupId: groupId as number,
             groupName,
-            resourceType: resourceType as ZCNeutralResourceType,
+            resourceType: typedResourceType,
             weight,
             gold: parsed.gold,
             artifactCharge: parsed.artifactCharge,
             cardId: parsed.cardId,
             unitCount: parsed.unitCount,
             buffKey: parsed.buffKey,
-            ...(resourceType >= ZCNeutralResourceType.Gate
-                ? { feature: parseNeutralFeature(resourceType, param, where, cards, gateRows) } : {}),
-            ...(resourceType === ZCNeutralResourceType.Monster && row.icon !== 0 && row.icon !== '0' && row.icon !== undefined
-                ? { territoryIcon: parseMonsterTerritoryIcon(row.icon, where) } : {}),
-            visual: neutralVisualOf(resourceType as ZCNeutralResourceType, icon),
+            ...(parsed.feature ? { feature: parsed.feature } : {}),
+            ...(parsed.towerId !== undefined ? { towerId: parsed.towerId } : {}),
+            ...(parsed.towerCost !== undefined ? { towerCost: parsed.towerCost } : {}),
+            ...(parsed.unlockSeconds !== undefined ? { unlockSeconds: parsed.unlockSeconds } : {}),
+            ...(territoryIcon !== undefined ? { territoryIcon } : {}),
+            visual: neutralVisualOf(typedResourceType, icon),
         };
         items.set(item.id, item);
-        const group = groups.get(item.groupId);
-        if (group) {
-            groups.set(item.groupId, { ...group, items: [...group.items, item] });
+        const draft = groupDrafts.get(item.groupId);
+        if (draft) {
+            if ((draft.items[0].resourceType === ZCNeutralResourceType.Tower) !== (item.resourceType === ZCNeutralResourceType.Tower)) {
+                throw new Error(`${where} 防御塔与普通资源不能在同一组合`);
+            }
+            draft.items.push(item);
         } else {
-            groups.set(item.groupId, { groupId: item.groupId, name: groupName, items: [item] });
+            groupDrafts.set(item.groupId, { groupId: item.groupId, name: groupName, items: [item] });
         }
+    }
+    const groups = new Map<number, IZCNeutralResourceGroup>();
+    for (const [groupId, draft] of groupDrafts) {
+        groups.set(groupId, { groupId: draft.groupId, name: draft.name, items: Object.freeze(draft.items) });
     }
     return { groups, items };
 }
 
 /** 当前目录（用例断言用，业务代码请用下面的窄接口）。*/
-export function getZCNeutralResourceCatalog(): ZCNeutralResourceCatalog {
+export function getZCNeutralResourceCatalog(): IZCNeutralResourceCatalog {
     return ZC_RUNTIME_CONFIG.snapshot.neutralResources ?? EMPTY_CATALOG;
 }
 
-/** 表现键：兵种 / 充能 / 兵营 / Buff 由类型固定，宝箱与金矿看 `icon`。*/
+const TOWER_PARAM_KEYS: ReadonlySet<string> = new Set(['towerId', 'empty', 'gold', 'unlockSeconds']);
+
+function parseTowerResource(
+    param: unknown,
+    where: string,
+    towerIds?: ReadonlySet<number>,
+): Pick<IZCNeutralResourceItem, 'towerId' | 'towerCost' | 'unlockSeconds'> {
+    if (!param || typeof param !== 'object' || Array.isArray(param)) throw new Error(`${where}.param 必须配置塔 ID 或空项`);
+    const record = param as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+        if (!TOWER_PARAM_KEYS.has(key)) throw new Error(`${where}.param 出现未知字段：${key}`);
+    }
+    const { towerId, empty, gold, unlockSeconds } = record;
+    const extra: { towerCost?: number; unlockSeconds?: number } = {};
+    if (gold !== undefined) {
+        if (typeof gold !== 'number' || !Number.isInteger(gold) || gold < 0) {
+            throw new Error(`${where}.param.gold 必须是非负整数`);
+        }
+        extra.towerCost = gold;
+    }
+    if (unlockSeconds !== undefined) {
+        if (typeof unlockSeconds !== 'number' || !Number.isFinite(unlockSeconds) || unlockSeconds < 0) {
+            throw new Error(`${where}.param.unlockSeconds 必须是非负数`);
+        }
+        extra.unlockSeconds = unlockSeconds;
+    }
+    if (empty === true && towerId === undefined) return extra;
+    if (empty !== undefined) throw new Error(`${where}.param.empty 无效`);
+    const id = typeof towerId === 'string' && /^\d+$/.test(towerId) ? Number(towerId) : towerId;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || id > 0xffffffff) {
+        throw new Error(`${where}.param.towerId 必须是有效的防御塔 ID`);
+    }
+    if (towerIds && !towerIds.has(id)) {
+        throw new Error(`${where}.param.towerId 引用了不存在的防御塔：${id}`);
+    }
+    return { towerId: id, ...extra };
+}
+
+/** 表现键：除宝箱与金矿读取 `icon` 外，其余类型均由业务类型固定映射。*/
 function neutralVisualOf(
     resourceType: ZCNeutralResourceType,
     icon: string | null,
@@ -187,23 +236,33 @@ function neutralVisualOf(
         case ZCNeutralResourceType.Portal: return ZCNeutralResourceVisual.Portal;
         case ZCNeutralResourceType.Horn: return ZCNeutralResourceVisual.Horn;
         case ZCNeutralResourceType.Monster: return ZCNeutralResourceVisual.Monster;
+        case ZCNeutralResourceType.Tower: return ZCNeutralResourceVisual.Tower;
         case ZCNeutralResourceType.Unit: return ZCNeutralResourceVisual.UnitCap;
         case ZCNeutralResourceType.ArtifactCharge: return ZCNeutralResourceVisual.ArtifactCharge;
-        case ZCNeutralResourceType.Barracks: return icon ? (icon as ZCNeutralResourceVisual) : ZCNeutralResourceVisual.Barracks;
-        case ZCNeutralResourceType.BattleBuff: return icon ? (icon as ZCNeutralResourceVisual) : ZCNeutralResourceVisual.Buff;
+        case ZCNeutralResourceType.Barracks: return ZCNeutralResourceVisual.Barracks;
+        case ZCNeutralResourceType.BattleBuff: return ZCNeutralResourceVisual.Buff;
         case ZCNeutralResourceType.Mine: return icon ? (icon as ZCNeutralResourceVisual) : ZCNeutralResourceVisual.Mine;
-        case ZCNeutralResourceType.Chest:
-        default: return icon ? (icon as ZCNeutralResourceVisual) : ZCNeutralResourceVisual.Chest;
+        case ZCNeutralResourceType.Chest: return icon ? (icon as ZCNeutralResourceVisual) : ZCNeutralResourceVisual.Chest;
+        default: {
+            const exhaustive: never = resourceType;
+            throw new Error(`未处理的中立资源类型：${String(exhaustive)}`);
+        }
     }
 }
 
-export type IZCGateEffect = 'add' | 'multiply' | 'shrink' | 'enlarge';
-export const ZC_GATE_EFFECTS: readonly IZCGateEffect[] = Object.freeze(['add', 'multiply', 'shrink', 'enlarge']);
+export type ZCGateEffect = 'add' | 'multiply' | 'shrink' | 'enlarge';
+const GATE_EFFECT_BY_TYPE: Readonly<Record<number, ZCGateEffect>> = {
+    1: 'add',
+    2: 'multiply',
+    3: 'enlarge',
+    4: 'shrink',
+};
+export const ZC_GATE_EFFECTS: readonly ZCGateEffect[] = Object.freeze(Object.values(GATE_EFFECT_BY_TYPE));
 
 export interface IZCNeutralFeatureConfig {
     readonly id?: number;
     readonly gates?: readonly IZCNeutralFeatureConfig[];
-    readonly effect?: IZCGateEffect;
+    readonly effect?: ZCGateEffect;
     readonly value?: number;
     readonly cooldownSeconds?: number;
     readonly windowSeconds?: number;
@@ -251,7 +310,7 @@ function parseNeutralFeature(type: number, param: unknown, where: string,
             return parseEnhanceGate(matches[0], `${where}.gate[${id}]`);
         });
         if (new Set(gates.map(gate => gate.effect)).size !== gates.length) throw new Error(`${where}.param.gateIds 效果不可重复`);
-        return { ...gates[0], gates };
+        return { gates };
     }
     if (type === ZCNeutralResourceType.Portal || type === ZCNeutralResourceType.Extension) {
         for (const key of allowed) {
@@ -265,23 +324,22 @@ function parseNeutralFeature(type: number, param: unknown, where: string,
         }
     }
     if (type === ZCNeutralResourceType.Monster) {
-        if (typeof data.resId !== 'string') throw new Error(`${where}.param.resId 必须是卡牌ID字符串`);
-        requireCard(String(data.resId ?? ''), ZCCardType.Barracks, where, cards);
+        if (typeof data.resId !== 'string' || !data.resId.trim()) throw new Error(`${where}.param.resId 必须是卡牌ID字符串`);
+        requireCard(data.resId, ZCCardType.Barracks, where, cards, true);
         for (const key of ['wakeRange']) {
             if (!Number.isSafeInteger(data[key]) || (data[key] as number) < 1) throw new Error(`${where}.param.${key} 必须是正整数`);
         }
-    }
-    if (type === ZCNeutralResourceType.Monster
-        && (typeof data.reviveRate !== 'number' || !Number.isFinite(data.reviveRate) || data.reviveRate <= 0)) {
-        throw new Error(`${where}.param.reviveRate 必须大于0`);
+        if (typeof data.reviveRate !== 'number' || !Number.isFinite(data.reviveRate) || data.reviveRate <= 0) {
+            throw new Error(`${where}.param.reviveRate 必须大于0`);
+        }
     }
     return data as IZCNeutralFeatureConfig;
 }
 
 function parseEnhanceGate(row: Record<string, unknown>, where: string): IZCNeutralFeatureConfig {
-    const effects: readonly IZCGateEffect[] = ['add', 'multiply', 'enlarge', 'shrink'];
-    const effect = effects[Number(row.effectType) - 1];
-    if (!Number.isInteger(row.effectType) || !effect) throw new Error(`${where}.effectType 无效`);
+    const effectType = row.effectType;
+    const effect = typeof effectType === 'number' && Number.isInteger(effectType) ? GATE_EFFECT_BY_TYPE[effectType] : undefined;
+    if (!effect) throw new Error(`${where}.effectType 无效`);
     for (const key of ['value', 'scale', 'hpRate', 'windowSeconds', 'cooldownSeconds', 'attackSpeedMultiplier', 'moveMultiplier', 'damageMultiplier']) {
         if (typeof row[key] !== 'number' || !Number.isFinite(row[key]) || (row[key] as number) < 0) throw new Error(`${where}.${key} 必须是非负数`);
     }
@@ -292,18 +350,33 @@ function parseEnhanceGate(row: Record<string, unknown>, where: string): IZCNeutr
             || Number(row.attackSpeedMultiplier) <= 0 || Number(row.moveMultiplier) <= 0 || Number(row.damageMultiplier) <= 0))) {
         throw new Error(`${where} 效果参数无效`);
     }
-    return { ...row, effect } as IZCNeutralFeatureConfig;
+    return {
+        id: row.id as number,
+        effect,
+        value: row.value as number,
+        scale: row.scale as number,
+        hpRate: row.hpRate as number,
+        windowSeconds: row.windowSeconds as number,
+        cooldownSeconds: row.cooldownSeconds as number,
+        attackSpeedMultiplier: row.attackSpeedMultiplier as number,
+        moveMultiplier: row.moveMultiplier as number,
+        damageMultiplier: row.damageMultiplier as number,
+    };
 }
 
-interface IZCParsedParam {
+interface IZCParsedSpec {
     readonly gold: number;
     readonly artifactCharge: number;
     readonly cardId: string | null;
     readonly unitCount: number;
     readonly buffKey: string | null;
+    readonly feature?: IZCNeutralFeatureConfig;
+    readonly towerId?: number;
+    readonly towerCost?: number;
+    readonly unlockSeconds?: number;
 }
 
-const NO_PARAM: IZCParsedParam = {
+const NO_PARAM: IZCParsedSpec = {
     gold: 0, artifactCharge: 0, cardId: null, unitCount: 0, buffKey: null,
 };
 
@@ -332,12 +405,14 @@ function parseParamObject(param: unknown, where: string, allowValue: boolean): {
     return { resId, value: nonNegativeInt(record.value, `${where}.value`) };
 }
 
-function parseZCNeutralResourceParam(
+function parseZCNeutralResourceSpec(
     resourceType: ZCNeutralResourceType,
     param: unknown,
     where: string,
     cards: ReadonlyMap<string, ZCDeckCard>,
-): IZCParsedParam {
+    gateRows: readonly Record<string, unknown>[],
+    towerIds?: ReadonlySet<number>,
+): IZCParsedSpec {
     switch (resourceType) {
         case ZCNeutralResourceType.Chest:
             return { ...NO_PARAM, gold: nonNegativeInt(param, `${where}.param（宝箱金币）`) };
@@ -360,39 +435,53 @@ function parseZCNeutralResourceParam(
             const { resId } = parseParamObject(param, `${where}.param（战斗Buff）`, false);
             return { ...NO_PARAM, buffKey: resId };
         }
-        default:
-            return NO_PARAM;
+        case ZCNeutralResourceType.Gate:
+        case ZCNeutralResourceType.Extension:
+        case ZCNeutralResourceType.Portal:
+        case ZCNeutralResourceType.Horn:
+        case ZCNeutralResourceType.Monster:
+            return { ...NO_PARAM, feature: parseNeutralFeature(resourceType, param, where, cards, gateRows) };
+        case ZCNeutralResourceType.Tower:
+            return { ...NO_PARAM, ...parseTowerResource(param, where, towerIds) };
+        default: {
+            const exhaustive: never = resourceType;
+            throw new Error(`${where}.resourceType 不支持：${String(exhaustive)}`);
+        }
     }
 }
 
 /**
  * 引用的卡牌必须存在且类型对得上。
  *
- * 「兵团」（`type=3`）引用的必须是兵营卡（`pvpCard.type=2`）而不是建筑卡 ——
- * 兵团要 `unitId` 才能出兵；「金矿」「兵营」各自引用同级建筑卡。
-*/
+ * 「兵团」（`type=3`）与「野怪」（`type=11`）引用的必须是兵营/怪物卡（`type=2`）而不是建筑卡 ——
+ * 它们要 `unitId` 才能产兵或创建野怪；「金矿」「兵营」各自引用同级建筑卡。
+ */
 function requireCard(
     resId: string,
     expected: ZCCardType,
     where: string,
     cards: ReadonlyMap<string, ZCDeckCard>,
+    requireUnitId = false,
 ): string {
     const card = cards.get(resId);
     if (!card) throw new Error(`${where}.param.resId 引用了不存在的卡牌：${resId}`);
     if (card.type !== expected) {
         throw new Error(`${where}.param.resId（${resId}）卡牌类型应为 ${expected}，实际是 ${card.type}`);
     }
+    if (requireUnitId && Object.prototype.hasOwnProperty.call(card, 'unitId') && !card.unitId) {
+        throw new Error(`${where}.param.resId（${resId}）缺少 unitId`);
+    }
     return resId;
 }
 
 /** 取组合；未知 groupId 返回 null（地图配错时由编辑器侧拦，运行时不当成崩溃）。*/
-export function neutralResourceGroupOf(groupId: number | null | undefined): ZCNeutralResourceGroup | null {
+export function neutralResourceGroupOf(groupId: number | null | undefined): IZCNeutralResourceGroup | null {
     if (!Number.isInteger(groupId)) return null;
     return getZCNeutralResourceCatalog().groups.get(groupId as number) ?? null;
 }
 
 /** 取资源项；`null` / 未知 id 返回 null（调用侧不必判空两层）。*/
-export function neutralResourceItemOf(itemId: number | null | undefined): ZCNeutralResourceItem | null {
+export function neutralResourceItemOf(itemId: number | null | undefined): IZCNeutralResourceItem | null {
     if (!Number.isInteger(itemId)) return null;
     return getZCNeutralResourceCatalog().items.get(itemId as number) ?? null;
 }
@@ -408,16 +497,18 @@ export function neutralResourceVisualOf(itemId: number | null | undefined): ZCNe
  * 全部权重为 0（表里标注「草稿」的组合）⇒ 返回 `null`：该点位本局不出资源，
  * 这不是错误，但别把它当成"抽到了空"去发奖。
  * 权重合计不等于 10000 时按实际合计归一（改名中值不抛，避免策划调数值就炸对局）。
-*/
+ */
 export function drawZCNeutralResourceItem(
     groupId: number | null | undefined,
     random: () => number,
-): ZCNeutralResourceItem | null {
+    towerIds?: ReadonlySet<number>,
+): IZCNeutralResourceItem | null {
     const group = neutralResourceGroupOf(groupId);
     if (!group) return null;
-    const pool = group.items.filter((item) => item.weight > 0);
+    const pool = group.items.filter(item => item.weight > 0 && (item.resourceType !== ZCNeutralResourceType.Tower
+        || item.towerId === undefined || towerIds === undefined || towerIds.has(item.towerId)));
     if (!pool.length) return null;
-    //  单项也要消耗一次随机数：整局的随机序列是共享的，这里少抽一次会让后面的
+    // 单项也要消耗一次随机数：整局的随机序列是共享的，这里少抽一次会让后面的
     // 地块类型 / 抽卡序列整体偏移（对局表现会跟改版前不一致，且固定 seed 的用例会莫名变红）。
     const total = pool.reduce((sum, item) => sum + item.weight, 0);
     let cursor = clampZCNeutralRandom(random) * total;
@@ -432,21 +523,27 @@ export function drawZCNeutralResourceItem(
  * 选点阶段/未抽签时的预览项：组内权重最高者（并列取靠前的行）。
  *
  * 选点阶段资源还没落地（进游戏才抽），只能按这个"最可能的那个"显示图标；
- * 与旧实现「取 pool 里权重最高的资源 id」同口径。
-*/
-export function previewZCNeutralResourceItem(groupId: number | null | undefined): ZCNeutralResourceItem | null {
+ * 与旧实现「取 pool 里权重最高的资源 id」同口径。非塔组合若全部 `weight === 0`（草稿池），
+ * 为兼容旧预览表现仍回退首行（与正式开局 `drawZCNeutralResourceItem` 返回 `null` 不同）。
+ */
+export function previewZCNeutralResourceItem(groupId: number | null | undefined): IZCNeutralResourceItem | null {
     const group = neutralResourceGroupOf(groupId);
     if (!group) return null;
-    let best: ZCNeutralResourceItem | null = null;
+    let best: IZCNeutralResourceItem | null = null;
     for (const item of group.items) {
-        if (item.weight <= 0) continue;
+        if (item.weight <= 0 || (item.resourceType === ZCNeutralResourceType.Tower && item.towerId === undefined)) continue;
         if (!best || item.weight > best.weight) best = item;
     }
-    return best ?? group.items[0] ?? null;
+    return best ?? group.items.find(item => item.resourceType !== ZCNeutralResourceType.Tower) ?? null;
+}
+
+/** 塔位组由客户端地图提供，普通资源组合仍可由后端冻结。 */
+export function isZCTowerResourceGroup(groupId: number): boolean {
+    return neutralResourceGroupOf(groupId)?.items[0]?.resourceType === ZCNeutralResourceType.Tower;
 }
 
 /** 该资源项领取后要盖一座建筑（金矿 / 兵营）；其余类型只发资源。*/
-export function isZCNeutralResourceBuilding(item: ZCNeutralResourceItem | null | undefined): boolean {
+export function isZCNeutralResourceBuilding(item: IZCNeutralResourceItem | null | undefined): boolean {
     return item?.resourceType === ZCNeutralResourceType.Mine || item?.resourceType === ZCNeutralResourceType.Barracks;
 }
 

@@ -3,7 +3,7 @@ import './cocos-easing-loader.cjs';
  * 采样「开箱镜头推近」曲线，供 `tools/preview_chest_camera.py` 出图。
  *
  * 用法（在仓库根目录）：
- *     npx tsx tools/preview_chest_camera_curves.ts
+ *     npx tsx --require ./tools/cocos-easing-loader.cjs tools/preview_chest_camera_curves.ts
  *
  * 只取数不画图（同 `preview_chest_timeline_curves.ts`）：曲线必须由 model 的
  * `territoryChestCameraFx` 逐帧算出来，出图脚本不重算缓动 —— 否则图会"自己证明自己"。
@@ -24,7 +24,7 @@ import {
     territoryChestCameraZoomOf,
     territoryChestEndSeconds,
     territoryChestFadeStart,
-} from '../assets/script/app/territory/model/TerritoryChestAnimation';
+} from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER } from '../assets/script/app/territory/model/TerritoryChestTier';
 
 /** 宝箱在地图上的静止可见宽（`CHEST_VISIBLE_WIDTH` = `BUILDING_VISIBLE_WIDTH`）。 */

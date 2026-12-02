@@ -96,12 +96,14 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.random = createSeededRandom(entry.battleSeed);
         const config = entry.matchConfig;
         if ((config.map.cityMode ?? 'fixed') === 'select') {
-            this.selection = new ZCSpawnSelection(config.map, this.random);
+            this.selection = new ZCSpawnSelection(config.map, this.random, config.ownerDefenceTowers);
             this.phase.startSpawnSelection();
         } else {
-            const resolved = config.map.resolvedResources ? config : Object.assign({}, config, {
-                map: Object.assign({}, config.map, { resolvedResources: resolveZCMapResources(config.map, this.random) }),
-            });
+            const resolved = config.map.resolvedResources && !config.map.clientTowerPointsPending
+                ? config : { ...config, map: {
+                    ...config.map, clientTowerPointsPending: undefined,
+                    resolvedResources: resolveZCMapResources(config.map, this.random, config.ownerDefenceTowers),
+                } };
             this.model = new ZCGameModel(null, this.random, resolved);
             this.logOpeningConfig(entry, this.model, resolved);
             this.phase.startPlaying();
@@ -375,6 +377,18 @@ export class ZCBattleRuntimeController extends ControllerBase {
         //  野怪格：点整只野怪 = 点集火按钮（2026-11-25 用户）。走 `onMonsterFocus` 而不是在这里
         //  重写一遍，冷却 / 拖拽 / 结算态的守卫都在它那儿。
         if (model && model.isMonsterFocusHex(hexId)) { this.onMonsterFocus(hexId); return; }
+        if (model && model.isTowerBuildHex(hexId)) {
+            const result = model.buildTowerHex(hexId);
+            if (result.reason === 'insufficientGold') {
+                this.view.flashInsufficientGold();
+            } else if (!result.ok) {
+                if (result.message) EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: result.message }, this.view);
+            } else if (this.services.audio?.playSound) {
+                this.services.audio.playSound(battleDrawSoundOf(undefined));
+            }
+            this.render();
+            return;
+        }
         if (model && model.canPlayerDevelop(hexId)) {
             const result = model.developHex(hexId);
             if (result.reason === 'insufficientGold') {
@@ -576,9 +590,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
             rows.push({
                 owner: card.owner, unitId: card.unitId, cardId: card.cardId,
                 name: definition.name || deckCard?.name || card.cardId,
-                iconKey: deckCard?.headIcon ?? '',
-                // 底框按品级换色；目录外的兵（波次怪 / 中立怪）查不到卡就按绿（普通）兜底。
-                rarity: deckCard?.rarity ?? 'green',
+                //  头像 / 品级优先取席位卡池（或卡目录）那一行；主角这类「只有单位、没有卡」的行
+                //  回落到单位定义（`parseUnits` 从同一张表的 headIcon / rarity 带过来），
+                //  否则统计里会留一个空头像 + 绿色兜底底框。都查不到才按绿（普通）兜底。
+                iconKey: deckCard?.headIcon ?? definition.headIcon ?? '',
+                rarity: deckCard?.rarity ?? definition.rarity ?? 'green',
                 damage: card.damage, damageTaken: card.damageTaken,
                 deckOrder: deck.findIndex(entryCard => entryCard.id === card.cardId),
             });

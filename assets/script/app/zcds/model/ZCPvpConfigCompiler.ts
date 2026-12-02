@@ -6,7 +6,7 @@ import { parseZCLegacySkillEffectConfig, parseZCLegacySkillViewBindings } from '
 import { parseZCModifierCatalogs } from './ZCModifierRuntime';
 import {
     compileZCNeutralResourceCatalog,
-    type ZCNeutralResourceCatalog,
+    type IZCNeutralResourceCatalog,
 } from './ZCNeutralResourceGroup';
 import {
     globalNumber, globalNumberOr,
@@ -26,6 +26,17 @@ import {
 import type { ZCPvpTileConfig, ZCPvpTileTypeWeight } from './ZCPvpTileRules';
 import { ZCPvpTileType } from './ZCPvpTileRules';
 
+export interface ZCTowerDefinition {
+    readonly towerId: number;
+    readonly name: string;
+    readonly atkBase: number;
+    readonly hpBase: number;
+    readonly atkRange: number;
+    readonly intervalSeconds: number;
+    readonly attackSkillId: number;
+    readonly attackSkill?: ZCAttackProfile;
+}
+
 export interface IZCPvpCompiledConfig {
     readonly cards: readonly (ZCDeckCard & { enabled: boolean })[];
     /**
@@ -40,7 +51,7 @@ export interface IZCPvpCompiledConfig {
     readonly tileConfigs: Readonly<Record<ZCPvpTileType, ZCPvpTileConfig>>;
     readonly tileWeights: readonly ZCPvpTileTypeWeight[];
     /** 中立资源组合目录（`neutralResourceGroup` 表）；表缺失时为空目录。*/
-    readonly neutralResources: ZCNeutralResourceCatalog;
+    readonly neutralResources: IZCNeutralResourceCatalog;
     readonly goldPity: number;
     readonly modifierCatalogs: ReturnType<typeof parseZCModifierCatalogs>;
     readonly legacySkillEffects: ReturnType<typeof parseZCLegacySkillEffectConfig>;
@@ -50,6 +61,9 @@ export interface IZCPvpCompiledConfig {
      * 缺失时开局构筑回落卡表默认值。
      */
     readonly mineIncomes: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    readonly towerDefinitions: Readonly<Record<string, ZCTowerDefinition>>;
+    readonly lineupPowerTables: Pick<ZCPvpTables, 'pvpCard' | 'pvpUnitGrowth' | 'cardLevelUp'>;
+    readonly attackSkills: Readonly<Record<string, ZCAttackProfile>>;
 }
 
 /** 校验并编译当前 PVP 分表；任何字段失败都不会污染运行时配置。*/
@@ -140,6 +154,11 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         },
     );
 
+    const towerDefinitions = parseTowerDefinitions(tables.towerDefence ?? [], skills);
+    const towerIds = tables.towerDefence?.length
+        ? new Set(Object.values(towerDefinitions).map((definition) => definition.towerId))
+        : undefined;
+
     // 中立资源组合：引用的卡牌必须在本局编译出来的卡目录里（含建筑卡）。
     //  表缺失 ⇒ 空目录（资源点不会出资源，但不会让整局起不来）；表在但配错 ⇒ 编译期抛。
     const neutralResources = compileZCNeutralResourceCatalog(
@@ -147,6 +166,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         //  资源点的卡目录 = 玩家卡 + 怪物卡：`resourceType=11`（随机野怪）引用的是怪物卡。
         new Map([...cards, ...monsterCards].map((card) => [card.id, card])),
         tables.neutralEnhanceGate ?? [],
+        towerIds,
     );
 
     const tileRows = (tables.pvpTile ?? []).map((row) => ({
@@ -231,6 +251,14 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         // 主城耐久取自卡表主城行：`baseHp + 品级 × cyclePerTierValue`，主城格子开局即
         // `developed` 且品级固定为 1，所以这里直接拍下算好的值。
         wallMaxHp: globalNumber(global, 'wallMaxHp'),
+        wallHpByLevel: Object.fromEntries((tables.wall ?? []).flatMap(row => {
+            const { level, hp } = row;
+            if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 0
+                || typeof hp !== 'number' || !Number.isSafeInteger(hp) || hp <= 0) return [];
+            // shortcut: convert the shipped legacy wall.hp curve until the v0.3 wall table is published.
+            const steps = Math.max(0, level - 1);
+            return [[level, hp === 20000 + 1000 * steps ? 50 + 5 * steps : hp]];
+        })),
         hqMaxHp: Math.round(hqCard.baseHp + hqCard.cyclePerTierValue),
         // 主城外观同源：`pvpCard` 主城行的 `buildIcon`。
         //  主城不进卡组、主城格 cardId 恒 null ⇒ `buildingFramesByCardId` 那条链永远看不到它，
@@ -251,7 +279,43 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         tileConfigs, tileWeights, goldPity, modifierCatalogs, neutralResources,
         legacySkillEffects: nextLegacySkillEffects, rules: nextRules,
         mineIncomes: parseMineIncomes(tables.mineLevelUp ?? []),
+        towerDefinitions,
+        lineupPowerTables: { pvpCard: tables.pvpCard, pvpUnitGrowth: tables.pvpUnitGrowth, cardLevelUp: tables.cardLevelUp },
+        attackSkills: Object.fromEntries(Array.from(skills, ([id, profile]) => [String(id), profile])),
     };
+}
+
+function positiveFinite(value: unknown, field: string): number {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+        throw new Error(`${field} 必须是正数`);
+    }
+    return value;
+}
+
+function parseTowerDefinitions(
+    rows: readonly Record<string, unknown>[],
+    skills: ReadonlyMap<number, ZCAttackProfile>,
+): Readonly<Record<string, ZCTowerDefinition>> {
+    const definitions: Record<string, ZCTowerDefinition> = {};
+    rows.forEach((row, index) => {
+        const field = `towerDefence[${index}]`;
+        const towerId = integer(row.id, `${field}.id`, 1);
+        const attackSkillId = row.unitSkillId !== undefined && row.unitSkillId !== null
+            ? integer(row.unitSkillId, `${field}.unitSkillId`, 1)
+            : 30690 + (towerId - 69000);
+        const attackSkill = skills.get(attackSkillId);
+        definitions[String(towerId)] = {
+            towerId,
+            name: String(row.guardsName ?? towerId),
+            atkBase: positiveFinite(row.atkBase, `${field}.atkBase`),
+            hpBase: positiveFinite(row.hpBase, `${field}.hpBase`),
+            atkRange: positiveFinite(row.atkRange, `${field}.atkRange`),
+            intervalSeconds: positiveFinite(row.intervalSeconds, `${field}.intervalSeconds`),
+            attackSkillId,
+            ...(attackSkill ? { attackSkill } : {}),
+        };
+    });
+    return definitions;
 }
 
 /**

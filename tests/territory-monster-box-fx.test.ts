@@ -27,7 +27,7 @@ import {
     monsterBoxShineXAt,
     TERRITORY_MONSTER_BOX_FX,
     TERRITORY_MONSTER_BOX_GAIN_RGB,
-} from '../assets/script/app/territory/model/TerritoryMonsterBoxFx';
+} from '../assets/script/app/territory/view/TerritoryMonsterBoxFx';
 
 const PANEL_SRC = readFileSync('assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts', 'utf8');
 

@@ -3,7 +3,6 @@ import test from 'node:test';
 import { toCount, toIdString, toPositiveInt, toText } from '../assets/script/core/value/Coerce';
 import { MS_PER_DAY, TICK_SECONDS, formatHmsMs, pad2, startOfDay, startOfDayMs, toMillis } from '../assets/script/core/time/TimeMs';
 import { clamp01, clamp01Finite, clampUint32, isUint32 } from '../assets/script/core/math/Scalar';
-import { fguiAnchorToCocos, fguiTopLeftToCocos } from '../assets/script/core/layout/FguiLayout';
 import { asRow, collectParsed, parseRows, parseRowsToMap } from '../assets/script/core/table/RowParse';
 import { parseRewardAmounts } from '../assets/script/core/table/RewardRows';
 import type { IRewardAmount } from '../assets/script/core/types/Reward';
@@ -58,11 +57,6 @@ test('Scalar: 数值范围与 NaN 语义', () => {
     assert.equal(isUint32(-1), false);
     assert.equal(isUint32(4294967296), false);
     assert.equal(clampUint32(4294967296), 4294967295);
-});
-
-test('FguiLayout: 左上角与 anchor 换算', () => {
-    assert.deepEqual(fguiTopLeftToCocos(0, 0, 100, 50, 720, 1280), { x: -310, y: 615 });
-    assert.deepEqual(fguiAnchorToCocos(360, 640, 720, 1280), { x: 0, y: 0 });
 });
 
 test('RowParse: null 安全、脏行跳过、first/last 键策略', () => {

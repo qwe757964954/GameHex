@@ -180,8 +180,9 @@ function withoutComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 }
 
-test('守卫：真源在零 cc 的纯函数模型，视图不复制曲线、不建 tween', () => {
-    assert.doesNotMatch(model, /from 'cc'|require\('cc'\)/);
+test('守卫：时间轴使用引擎缓动，视图复用时间轴和拖尾计算', () => {
+    assert.match(model, /import \{ easing \} from 'cc'/);
+    assert.match(model, /easing\.smooth\(k\)/);
     assert.doesNotMatch(withoutComments(view), /cc\.tween|tween\(/);
     assert.doesNotMatch(withoutComments(page), /cc\.tween/);
     assert.match(view, /chestDropFlightFrame\(/);

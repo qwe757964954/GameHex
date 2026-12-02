@@ -1,4 +1,4 @@
-import { EffectAsset, Material, Node, Sprite, UITransform, Vec2, Vec4, type SpriteFrame } from 'cc';
+import { easing, EffectAsset, Material, Node, Sprite, UITransform, Vec2, Vec4, type SpriteFrame } from 'cc';
 import { HEX_GRID_IMAGE_HEIGHT, HEX_GRID_IMAGE_WIDTH } from '../../../core/hex/HexGridLayout';
 import {
     HEX_FLIP_GLOW_MASK_OFFSET_Y,
@@ -198,7 +198,7 @@ export class TerritoryHexFlip {
      */
     private fxAt(elapsed: number): IZCHexFlipFx | null {
         if (elapsed >= HEX_SHATTER_SECONDS) return null;
-        return hexShatterFx(elapsed / HEX_SHATTER_SECONDS);
+        return hexShatterFx(elapsed / HEX_SHATTER_SECONDS, easing.cubicInOut);
     }
 
     private apply(active: ITerritoryHexFlipActive, fx: IZCHexFlipFx): void {
@@ -287,7 +287,7 @@ export class TerritoryHexFlip {
         const glow = active.glow;
         if (!glow) return;
         const frames = this.groundGlowFrames;
-        const lit = frames.length > 0 && hexFlipGroundGlowStrength(fx.tileLift, fx.tileFlip) > 0.001;
+        const lit = frames.length > 0 && hexFlipGroundGlowStrength(fx.tileLift, fx.tileFlip, easing.smooth) > 0.001;
         if (glow.node.active !== lit) glow.node.active = lit;
         if (!lit) return;
         glow.node.setPosition(0, HEX_FLIP_GLOW_MASK_OFFSET_Y - fx.tileLift, 0);

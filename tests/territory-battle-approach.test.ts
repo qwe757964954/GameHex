@@ -9,7 +9,7 @@ import {
     TERRITORY_BATTLE_APPROACH_SECONDS,
     TERRITORY_BATTLE_APPROACH_ZOOM,
     territoryBattleApproachFx,
-} from '../assets/script/app/territory/model/TerritoryBattleApproach';
+} from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 
 /**

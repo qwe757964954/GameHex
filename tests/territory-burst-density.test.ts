@@ -25,7 +25,7 @@ import {
     territoryBurstLaunch,
     territoryBurstParticle,
     territoryBurstTotalSeconds,
-} from '../assets/script/app/territory/model/TerritoryResourceGain';
+} from '../assets/script/app/territory/view/TerritoryResourceGain';
 
 // ============================================================
 // 分级

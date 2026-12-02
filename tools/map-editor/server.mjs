@@ -30,6 +30,7 @@ const mapResourceFallback = {
   artifact_charge: join(resourcesDir, 'image', 'artifact', '阿哈利姆神杖.png'),
   barracks: join(resourcesDir, 'image', 'buildings', 'barracks-peashooter.png'),
   monster: join(resourcesDir, 'image', 'buildings', 'barracks-吞噬大嘴花.png'),
+  tower: join(resourcesDir, 'image', 'buildings', 'tower-69001.png'),
 };
 /** 装饰资源名的固定前缀（相对 resources、不带扩展名）。 */
 const decorPrefix = 'image/decor/';
@@ -443,7 +444,7 @@ function validatePreset(data, id) {
   if (data.resourcePoints !== undefined) {
     if (!Array.isArray(data.resourcePoints)) throw new RequestError('资源点位必须是数组');
     resourcePoints = [];
-    const occupied = new Set();
+    const occupied = new Map(); // cell -> 是否塔位；塔位之间允许相邻，与普通资源仍守间距
     const configuredDistance = Number(data.spacing?.resourceMinDistance);
     const minimumDistance = Number.isFinite(configuredDistance) ? Math.max(3, configuredDistance) : 3;
     for (const point of data.resourcePoints) {
@@ -459,6 +460,9 @@ function validatePreset(data, id) {
         if (!Number.isInteger(point.groupId) || point.groupId <= 0 || point.groupId > 2147483647) {
           throw new RequestError('资源组合 ID 必须是 1～2147483647 的整数');
         }
+        if (towerGroupIds.has(point.groupId) && !['0', 'N'].includes(tokenAt(point.row, point.column))) {
+          throw new RequestError('防御塔位只能放在中立格');
+        }
         if (point.pool !== undefined) throw new RequestError('同一资源点不能同时配置组合 ID 和旧资源池');
       } else {
         const pool = point.pool;
@@ -471,19 +475,28 @@ function validatePreset(data, id) {
       }
       const cell = point.row * columns + point.column;
       if (occupied.has(cell)) throw new RequestError('同一格不能重复配置资源点');
+      const isTower = hasGroup && towerGroupIds.has(point.groupId);
       // 与前端一致，间距按可通行格的最短路径计算，虚空不能作为捷径。
+      // 塔位是"可选建造点"，彼此可以相邻；和普通资源之间仍要满足最小间距。
       const queue = [[cell, 0]], visited = new Set([cell]);
       for (let head = 0; head < queue.length; head += 1) {
         const [current, distance] = queue[head];
         if (distance >= minimumDistance) continue;
-        if (occupied.has(current)) throw new RequestError(`资源点之间至少相距 ${minimumDistance} 格`);
+        if (occupied.has(current)) {
+          const occupantIsTower = occupied.get(current);
+          if (!(isTower && occupantIsTower)) {
+            throw new RequestError(isTower || occupantIsTower
+              ? `资源点与防御塔位之间至少相距 ${minimumDistance} 格`
+              : `资源点之间至少相距 ${minimumDistance} 格`);
+          }
+        }
         for (const adjacent of hexNeighbors(current, rows, columns)) {
           if (visited.has(adjacent) || !isWalkable(Math.floor(adjacent / columns), adjacent % columns)) continue;
           visited.add(adjacent);
           queue.push([adjacent, distance + 1]);
         }
       }
-      occupied.add(cell);
+      occupied.set(cell, isTower);
       resourcePoints.push(hasGroup ? { row: point.row, column: point.column, groupId: point.groupId,
         ...(point.patrolCells !== undefined ? { patrolCells: point.patrolCells } : {}) } : point);
     }
@@ -595,9 +608,10 @@ await mkdir(territoryPresetDir, { recursive: true });
 await mkdir(bigmapPresetDir, { recursive: true });
 
 // 编辑器只预览候选类型；实际对局仍按组合权重随机抽取。
-const monsterRows = (await readRefRows('neutralResourceGroup')) ?? [];
+const neutralRows = (await readRefRows('neutralResourceGroup')) ?? [];
+const towerGroupIds = new Set(neutralRows.filter(row => Number(row.resourceType) === 12).map(row => Number(row.groupId)));
 const previewCards = (await readRefRows('pvpCard')) ?? [];
-for (const row of monsterRows) {
+for (const row of neutralRows) {
   if (Number(row.resourceType) !== 11) continue;
   const resId = String(row.param?.resId ?? '');
   const card = previewCards.find((entry) => String(entry.id) === resId);
@@ -634,11 +648,20 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/presets') {
       const names = (await readdir(presetDir)).filter((name) => name.endsWith('.json') && idPattern.test(name.slice(0, -5)));
       const presets = [];
+      // 单张预设坏掉不能拖垮整包列表：以前这里直接上抛，/api/presets 整包 400，
+      // 编辑器连其它好图都载不进来 —— 界面上表现为「地图一张都不显示」，
+      // 而真正的原因只藏在一条一闪而过的提示里。跳过坏图并把原因回传给前端。
+      const warnings = [];
       for (const name of names) {
         const id = name.slice(0, -5);
-        presets.push(validatePreset(JSON.parse(await readFile(join(presetDir, name), 'utf8')), id));
+        try {
+          presets.push(validatePreset(JSON.parse(await readFile(join(presetDir, name), 'utf8')), id));
+        } catch (error) {
+          if (!(error instanceof RequestError) && !(error instanceof SyntaxError)) throw error;
+          warnings.push({ id, error: error.message });
+        }
       }
-      json(res, 200, { presets });
+      json(res, 200, { presets, warnings });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/territory-presets') {
@@ -812,6 +835,7 @@ const server = createServer(async (req, res) => {
             effect: effects[Number(gates.find(gate => gate.id === row.param?.gateIds?.[0])?.effectType) - 1] ?? null,
             wakeRange: Number(row.param?.wakeRange),
             resId: row.param && typeof row.param === 'object' ? row.param.resId : null,
+            ...(row.param?.empty === true ? { empty: true } : {}),
           });
         }
         json(res, 200, { groups: Array.from(groups.values()).sort((a, b) => a.groupId - b.groupId) });

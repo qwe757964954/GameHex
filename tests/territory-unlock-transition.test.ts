@@ -5,7 +5,7 @@
  *  2. 银币和数字 UI 生成动画，总时间 1s。
  *
  * 三层各钉一段：
- *  · **曲线**（`model/TerritoryUnlockTransition`，纯函数）—— 端点、峰值位置、1s 收工；
+ *  · **曲线**（`view/TerritoryUnlockTransition`，纯函数）—— 端点、峰值位置、1s 收工；
  *  · **视图**（`TerritoryStationView`）—— 系数乘在两个基准缩放上，退出条件模式必须归 1；
  *  · **接线**（`TerritoryMapView`）—— 谁记录「锁刚消失」、谁起播、谁推进、换章怎么清。
  */
@@ -18,7 +18,7 @@ import {
     TERRITORY_UNLOCK_TRANSITION_SECONDS,
     territoryUnlockLockScale,
     territoryUnlockPriceScale,
-} from '../assets/script/app/territory/model/TerritoryUnlockTransition';
+} from '../assets/script/app/territory/view/TerritoryUnlockTransition';
 import { FakeColor, loadTerritoryStationModule, makeStationView } from './helpers/territory-station-fixtures';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 

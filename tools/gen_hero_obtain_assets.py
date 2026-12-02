@@ -8,7 +8,7 @@ xhdpi `sliceScale = 2` 导出的切图是 **1:1 设计像素**（不用再乘 2�
 （幂等：每次都整份重写 meta / prefab，切图只拷贝不修改）
 
 ⚠️ prefab 是**整份重写**的：手改过 prefab 再跑本脚本会被覆盖。
-   布局改动的正确入口是 `assets/script/app/card/model/HeroObtainLayout.ts`
+   布局改动的正确入口是 `assets/script/app/card/view/HeroObtainLayout.ts`
    （本脚本里的 `RECTS` 只是同一套设计稿数字的副本，单测会拿 prefab 坐标和纯函数对账）。
 
 ## 节点树

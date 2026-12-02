@@ -232,8 +232,8 @@ function createEntryHarness() {
             // 开页读冒险章节集合（建筑解锁依据）；桩里给一份「服务端还没回包」的空快照。
             if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: {
                 instance: { current: null, availableChapters: [1], refresh: async () => undefined } } };
-            if (name === '../view/BigMapPage') return { BigMapPage: Page };
-            if (name === '../view/BigMapNavigation') return { mountBigMapNavigation: () => {
+            if (name === '../view/BigMapPage' || name === './BigMapPage') return { BigMapPage: Page };
+            if (name === '../view/BigMapNavigation' || name === './BigMapNavigation') return { mountBigMapNavigation: () => {
                 navigationMounts += 1;
                 return { restore: () => undefined };
             } };

@@ -356,102 +356,102 @@ export class ZCSnapshotCodec {
             check(optional(unit.battleState, (v) => oneOf(Object.values(ZCUnitBattleState), v)), `${path}.battleState`);
             for (const key of ['targetWallHexId', 'targetBuildingHexId']) check(optional(unit[key], reference), `${path}.${key}`);
             for (const key of ['targetUnitId', 'hatredUnitId']) check(optional(unit[key], (v) => v === null || integer(v) && (v as number) > 0), `${path}.${key}`);
-            //  末七项是 2026-10-29 新增（连发 / 单体盾到期 / 低血护体 / 常驻被动）。
+            //  末七项是新增（连发 / 单体盾到期 / 低血护体 / 常驻被动）。
             //   新增的单位可选数值字段必须登记进这个数组，否则回放校验会把脏值放过去。
             for (const key of ['stateTime', 'nextAttackAt', 'waitUntil', 'hatredUntil', 'deathRemoveAt', 'completedAttackCount', 'empoweredReadyAt',
                 'secondaryReadyAt',
                 'shieldExpireAt', 'burstShotsLeft', 'burstNextAt', 'burstInterval', 'burstDamageRate', 'lowHpGuardFiredAt',
                 'retaliateSlowPct', 'retaliateUntil', 'selfCastReadyAt', 'strikeReadyAt', 'strikeFiredCount',
                 'strikeUntil', 'strikeNextAt', 'strikeRetryAt',
-                // 冲刺（真·撞击）：截止时刻 + 终点快照；2026-11-03 再加「撞完原地待机」的
+                // 冲刺（真·撞击）：截止时刻 + 终点快照；再加「撞完原地待机」的
                 // 冷却截止。四个都是可选的，没在冲刺的单位身上不该出现；
                 // 进了快照就要能被校验，否则脏值悄悄过校验。
                 'dashUntil', 'dashRecoverUntil',
-                // 移形换影（魔术师 103404，2026-11-06）：CD 截止 + 分身爆炸时刻。
+                // 移形换影（魔术师 103404）：CD 截止 + 分身爆炸时刻。
                 // 与上面同一套「新增可选字段必须登记」的规矩；坐标在下面那一行按有限数校验。
                 'blinkReadyAt', 'blinkCloneAt',
-                // 自身光环（大威天芦 102503，2026-11-09）：CD 截止。默认 0/缺省 ⇒ 首次推进时
+                // 自身光环（大威天芦 102503）：CD 截止。默认 0/缺省 ⇒ 首次推进时
                 // 初始化为「当前 + CD」，开局不立刻放。
                 'auraReadyAt',
-                // 磁电冲击（磁电菇 101604，2026-11-11）：按累计普攻触发的上次计数。
+                // 磁电冲击（磁电菇 101604）：按累计普攻触发的上次计数。
                 'auraFiredCount',
-                // 生命爆发 / 战神附体（窝瓜人 101904 / 爆锤莲王 102704，2026-11-18 第 17 批）：
+                // 生命爆发 / 战神附体（窝瓜人 101904 / 爆锤莲王 102704）：
                 // 按累计普攻触发的上次计数（另一条车道，别和 `auraFiredCount` 混用）+
                 // 视图用的体型倍数。体型不还原的话读档回来会「状态还在、人变回原大小」。
                 'counterFiredCount', 'bodyScale',
-                // 五雷轰顶（磁电菇 68016，2026-11-11）：CD 截止。同一套口径。
+                // 五雷轰顶（磁电菇 68016）：CD 截止。同一套口径。
                 'boltReadyAt',
-                // 精密陷阱（科学家 68035，2026-11-12）：CD 截止。同一套口径 ——
+                // 精密陷阱（科学家 68035）：CD 截止。同一套口径 ——
                 // 不还原的话读档回来会立刻在白送一个陷阱（`undefined` ⇒ 重新按 CD 起算）。
                 'trapReadyAt',
-                // 穿甲爆矢（毒箭蘑菇 68017，2026-11-18 第 17 批）：陷阱走的是「累计普攻 8 次」，
+                // 穿甲爆矢（毒箭蘑菇 68017）：陷阱走的是「累计普攻 8 次」，
                 // 不是 CD —— 上次计数不还原的话读档回来会立刻白丢一个陷阱。
                 'trapFiredCount',
-                // 闪电链（雷蕉 68022，2026-11-18 第 17 批）：CD 截止。与 `trapReadyAt` 同口径 ——
+                // 闪电链（雷蕉 68022）：CD 截止。与 `trapReadyAt` 同口径 ——
                 // 不还原的话读档回来会白送一条连锁闪电。
                 'chainReadyAt',
-                // 召唤（舞王 68031 / 103103，2026-11-18 第 17 批）：CD 截止。不还原就是
+                // 召唤（舞王 68031 / 103103）：CD 截止。不还原就是
                 // 「读档回来白送一批舞伴」。
                 'summonReadyAt',
-                // 孢爆箭 / 孢子凝珠（风炮菇 101303 / 水手菇 101104，2026-11-17 第 12 批）：
+                // 孢爆箭 / 孢子凝珠（风炮菇 101303 / 水手菇 101104）：
                 // CD 截止。不还原的话读档回来会白送一发（`undefined` ⇒ 重新按 CD 起算）。
                 'splashReadyAt',
-                // 菌核爆裂 / 同车道爆发（菌王菇 101804 / 101803，2026-11-17 第 13 批）：
+                // 菌核爆裂 / 同车道爆发（菌王菇 101804 / 101803）：
                 // CD 截止。同一套口径 —— 不还原就是「读档回来白送一次范围爆发」。
  //  原本列在这里的「菌毯爆发」101504 已在第 43 批换成射线集束（走 `fireFiredCount`）。
                 'burstReadyAt',
-                // 毒液喷吐（诅咒菇 101803，2026-11-18 第 17 批）：独立 CD，不还原 = 读档白送一次喷吐。
+                // 毒液喷吐（诅咒菇 101803）：独立 CD，不还原 = 读档白送一次喷吐。
                 'venomReadyAt',
-                // 菌丝绞杀 / 菌丝突刺（机甲菇 101503 / 分裂菇 101403，2026-11-17 第 14 批）：
+                // 菌丝绞杀 / 菌丝突刺（机甲菇 101503 / 分裂菇 101403）：
                 // 同样是 CD 截止，不还原就是「读档回来白送一次扇形 / 一次突刺」。
                 'fanReadyAt', 'singleReadyAt',
                 // 菌盾冲锋 / 冲锋（菇八戒 101204 / 南瓜战神 102303 / 爆锤莲王 102703，
-                // 2026-11-17 第 15 批）：同样是 CD 截止，不还原就是「读档回来白送一次冲锋」。
+                // ）：同样是 CD 截止，不还原就是「读档回来白送一次冲锋」。
                 'chargeReadyAt', 'dashReadyAt',
-                // 孢爆箭（风炮菇 101303，2026-11-18 第 16 批改成「风弹 + 飓风」）：
+                // 孢爆箭（风炮菇 101303，改成「风弹 + 飓风」）：
                 // 独立的 CD 截止。不还原就是读档回来白送一发风弹。
                 'windReadyAt',
-                // 连射导弹（风炮菇 101304，2026-11-18 第 16 批）：按累计普攻触发的上次计数。
+                // 连射导弹（风炮菇 101304）：按累计普攻触发的上次计数。
                 // 不还原的话读档回来「已经打了 7 次普攻」会被当成从 0 开始，白送一轮连射。
                 'barrageFiredCount',
                 // 同一轮里「还剩几颗 / 下一颗几时」：不还原就会出现「读档后这一轮永远发不完」
                 // 或者「多发一颗」——`barrageNextAt` 是绝对时刻，与 CD 那一批同口径。
                 'barrageShotsLeft', 'barrageNextAt',
-                // 施法动作（用户需求）：动作窗口截止 + buff 类原地锁截止。
+                // 施法动作：动作窗口截止 + buff 类原地锁截止。
                 // 两个都是「绝对时刻」，只影响表现与「这一秒能不能挪窝」，不进任何伤害算式。
                 'castActionUntil', 'castHoldUntil',
                 // 召唤物（舞王 103103「舞王召唤」）：
                 //  · `summonUntil` = 到期时刻，不还原则读档回来舞伴永不过期；
-                //  · `summonMasterId` = 跟随谁，不还原则读档后舞伴**原地站着不再跟本体**
+                //  · `summonMasterId` = 跟随谁，不还原则读档后舞伴原地站着不再跟本体
                 //    （位置每帧由本体算，丢了本体 id 就再也对不上）；
                 //  · `summonSlot` = 第几个阵位，不还原则四个舞伴读档后挤到同一个角；
                 //  · `summonAlpha` = 半透明度，纯表现，但不还原会让读档后的舞伴突然变实心。
                 //  · `summonLeashRadius` / `summonLeashRadiusY` = 拴绳椭圆的横 / 纵半轴
-                //    （世界 px，2026-11-21 第 36 批 + 2026-11-22 第 41 批）：不还原则读档回来
+                //    （世界 px， +）：不还原则读档回来
                 //    又退回「每帧钉死阵位」，舞伴再次寸步不移、够不到站在本体旁边的敌人。
                 //    纵向那一格缺省时按圆形处理 ⇒ 老快照照样能读。
                 'summonUntil', 'summonMasterId', 'summonSlot', 'summonSlotRadius', 'summonAlpha',
                 'summonLeashRadius', 'summonLeashRadiusY',
-                // 累计普攻制召唤（分裂菇 101404，2026-11-18 第 17 批）：上次计数。
+                // 累计普攻制召唤（分裂菇 101404）：上次计数。
                 // 不还原的话读档回来「已经打了 7 次」会被当成从 0 开始，白送一批分身。
                 'summonFiredCount',
-                // 团队增益（雷蕉 102204，2026-11-18 第 17 批）：施法者的 CD / 窗口截止，
+                // 团队增益（雷蕉 102204）：施法者的 CD / 窗口截止，
                 // 受惠者的截止 / 击杀基线 / 已延长秒数。五个都是绝对时刻或计数量 ——
                 // 不还原则读档回来会「白送一次嗜血术」，或者「延长额度被清零、之后再也延不动」。
                 'teamBuffReadyAt', 'teamBuffWindowEnd', 'teamBuffUntil',
                 'teamBuffKillBase', 'teamBuffExtendUsed',
                 // 击杀计数（102204 III 级的延长靠它算增量）：不还原就是读档后延长从 0 重算。
                 'killCount',
-                // 怒吼（南瓜战神 102304，2026-11-18 第 17 批）：CD 截止。不还原 = 读档白送一次。
+                // 怒吼（南瓜战神 102304）：CD 截止。不还原 = 读档白送一次。
                 'roarReadyAt',
-                // 飓风（三叶小丑 102004，2026-11-18 第 17 批）：CD 截止。同上。
+                // 飓风（三叶小丑 102004）：CD 截止。同上。
                 'stormReadyAt',
-                // 射线集束（科学家 103503，2026-11-19）：累计普攻计数。不还原 =
+                // 射线集束（科学家 103503）：累计普攻计数。不还原 =
                 // 读档回来「已经打了 7 次」被当成 0，白送一发射线。
                 'rayFiredCount',
-                // 文明之火（科学家 103503 改造，2026-11-23 第 43 批）：同上的累计普攻计数。
+                // 文明之火（科学家 103503 改造）：同上的累计普攻计数。
                 'fireFiredCount',
-                // 腾云驾雾（仙桃行者 68009，2026-11-24 第 44 批）：起手时刻 + 目标 1 的 id +
+                // 腾云驾雾（仙桃行者 68009）：起手时刻 + 目标 1 的 id +
                 // 当前段号。不还原的后果是「读档回来四段突进停在半路」——单位被 `ZCUnitSystem`
                 // 冻结（`dashChainIndex` 有值就 return），却再没人推进它，整局站着不动。
                 'dashChainPendingAt', 'dashChainTargetId', 'dashChainIndex']) {
@@ -464,7 +464,7 @@ export class ZCSnapshotCodec {
                 && v.every(id => integer(id) && (id as number) > 0)
                 && new Set(v).size === v.length), `${path}.dashChainIds`);
             check(optional(unit.passiveStatusApplied, (v) => typeof v === 'boolean'), `${path}.passiveStatusApplied`);
-            //  独立分身（分裂菇 101404，2026-11-19 第 26 批）：布尔标记，不走上面那串数值白名单
+            //  独立分身（分裂菇 101404）：布尔标记，不走上面那串数值白名单
             //  （`nonnegative` 会把 `true` 判成脏值）。不还原 ⇒ 读档后分身退化成跟随型：
             //  钉在本体脚下不动，本体一死集体消失。
             check(optional(unit.summonIndependent, (v) => typeof v === 'boolean'), `${path}.summonIndependent`);
@@ -517,10 +517,10 @@ export class ZCSnapshotCodec {
             for (const key of ['x', 'y', 'previousX', 'previousY', 'fromX', 'fromY', 'toX', 'toY', 'velocityX', 'velocityY']) check(Number.isFinite(projectile[key]), `${path}.${key}`);
             check(Number.isFinite(projectile.velocityX) && Number.isFinite(projectile.velocityY) && Number.isFinite(Math.hypot(projectile.velocityX, projectile.velocityY)) && Math.hypot(projectile.velocityX, projectile.velocityY) > 0, `${path}.velocity`);
             for (const key of ['baseDamage', 'damage', 'radius', 'collisionRadius', 'startedAt']) check(nonnegative(projectile[key]), `${path}.${key}`);
-            //  🔴 `startedAt` 允许落在**未来**：分裂弹按设计案「各带 0.08 秒
+            //   `startedAt` 允许落在未来：分裂弹按设计案「各带 0.08 秒
             //  位移延迟」错峰出发，第 2 道额外弹的 `startedAt = 出手 + 0.16`，存档正好落在这 0.16s
             //  窗口里时它就在未来。原来这里钉的是 `<= elapsedSeconds`，会把合法存档判成脏数据。
-            //  与 `nextAttackAt` / `nextWaveAt` 一类**排程时间**同一口径：非负即可，上界给一个
+            //  与 `nextAttackAt` / `nextWaveAt` 一类排程时间同一口径：非负即可，上界给一个
             //  小窗口兜住（`ZC_BULLET_SPLIT_DELAY_SECONDS` 两档额外弹 = 0.16，留 0.2 的余量）。
             check(nonnegative(projectile.startedAt)
                 && projectile.startedAt <= data.elapsedSeconds + PROJECTILE_LAUNCH_HORIZON_SECONDS,
@@ -568,7 +568,7 @@ export class ZCSnapshotCodec {
             check(optional(projectile.quakeDamage, nonnegative), `${path}.quakeDamage`);
             check(optional(projectile.quakeRadius, nonnegative), `${path}.quakeRadius`);
             check(optional(projectile.quakeEffectSeconds, nonnegative), `${path}.quakeEffectSeconds`);
-            //  2026-11-18 第 16 批「连射导弹」101304：只走落点引爆的弹体。
+            //  「连射导弹」101304：只走落点引爆的弹体。
             //  两个开关 + 落点爆炸的半径/伤害都必须进快照 —— 退不出去的话，
             //  联机两端会在「这一颗炸没炸、炸多大」上分叉。
             for (const key of ['ignoresMidAirCollision', 'explodeOnArrival']) {
@@ -576,7 +576,7 @@ export class ZCSnapshotCodec {
             }
             check(optional(projectile.arriveRadius, nonnegative), `${path}.arriveRadius`);
             check(optional(projectile.arriveDamage, nonnegative), `${path}.arriveDamage`);
-            //  2026-11-18 第 16 批「孢爆箭」101303：命中点留下的飓风（半径/秒/伤害/表现）。
+            //  「孢爆箭」101303：命中点留下的飓风（半径/秒/伤害/表现）。
             check(optional(projectile.hurricaneRadius, nonnegative), `${path}.hurricaneRadius`);
             check(optional(projectile.hurricaneSeconds, nonnegative), `${path}.hurricaneSeconds`);
             check(optional(projectile.hurricaneDamage, nonnegative), `${path}.hurricaneDamage`);
@@ -605,18 +605,18 @@ export class ZCSnapshotCodec {
             check(optional(zone.expireStatusId, v => typeof v === 'string'), `${path}.expireStatusId`);
             check(optional(zone.expireStatusDuration, nonnegative), `${path}.expireStatusDuration`);
             check(optional(zone.casterLiftPx, nonnegative), `${path}.casterLiftPx`);
-            //  2026-11-04 移动区域（椰蛋战士「暴风」）：速度可负（朝左上），命中名额是正整数。
+            //  移动区域（椰蛋战士「暴风」）：速度可负（朝左上），命中名额是正整数。
             check(optional(zone.moveVelocityX, Number.isFinite), `${path}.moveVelocityX`);
             check(optional(zone.moveVelocityY, Number.isFinite), `${path}.moveVelocityY`);
             check(optional(zone.maxHits, v => integer(v) && (v as number) >= 0), `${path}.maxHits`);
             check(optional(zone.hitUnitIds, v => Array.isArray(v)
                 && v.every(id => integer(id) && (id as number) > 0)), `${path}.hitUnitIds`);
-            //  2026-11-18 第 16 批（孢爆箭的飓风 101303）：同一个敌人只挨一次。
+            //  （孢爆箭的飓风 101303）：同一个敌人只挨一次。
             //  必须进快照 —— 不还原的话读档回来，站在飓风里的人会白挨第二下。
             check(optional(zone.hitOncePerUnit, v => typeof v === 'boolean'), `${path}.hitOncePerUnit`);
-            //  2026-11-06 逐目标递减（魔术师「鹿神守护」103405）：0~1 的比例。
+            //  逐目标递减（魔术师「鹿神守护」103405）：0~1 的比例。
             check(optional(zone.damageFalloff, v => nonnegative(v) && (v as number) <= 1), `${path}.damageFalloff`);
-            //  2026-11-07 鹿神守护「先走近、再冲刺」：两段速度都要能还原，否则存档回来小鹿会
+            //  鹿神守护「先走近、再冲刺」：两段速度都要能还原，否则存档回来小鹿会
             //  从出生点重新走一遍（或者把已经冲过的两秒再冲一次）。
             check(optional(zone.approachSpeed, nonnegative), `${path}.approachSpeed`);
             check(optional(zone.approachTargetId, v => integer(v) && (v as number) > 0), `${path}.approachTargetId`);
@@ -624,17 +624,17 @@ export class ZCSnapshotCodec {
             check(optional(zone.sprintSpeed, nonnegative), `${path}.sprintSpeed`);
             check(optional(zone.sprinting, v => typeof v === 'boolean'), `${path}.sprinting`);
             check(optional(zone.visualAnimation, v => typeof v === 'string'), `${path}.visualAnimation`);
-            //  2026-11-09 自身光环（大威天芦「无尘禁土」102503）：跟随本体的绑定单位 id。
+            //  自身光环（大威天芦「无尘禁土」102503）：跟随本体的绑定单位 id。
             //  必须进快照 —— 不还原的话存档回来光环会停在原地，人走了它还留在那儿打空气。
             check(optional(zone.followUnitId, v => integer(v) && (v as number) > 0), `${path}.followUnitId`);
-            //  2026-11-12 磁电冲击「固定在角色身前」：跟随本体时保持的前移距离（世界 px）。
+            //  磁电冲击「固定在角色身前」：跟随本体时保持的前移距离（世界 px）。
             //  同样必须进快照 —— 少了它，存档回来光柱会从「身前 160」跳回「贴脚」。
             check(optional(zone.followForward, nonnegative), `${path}.followForward`);
-            //  2026-11-11 命中挂状态（磁电菇「五雷轰顶」101603）：状态 id + 概率(0~1) + 秒数。
+            //  命中挂状态（磁电菇「五雷轰顶」101603）：状态 id + 概率(0~1) + 秒数。
             check(optional(zone.hitStatusId, v => typeof v === 'string'), `${path}.hitStatusId`);
             check(optional(zone.hitStatusChance, v => nonnegative(v) && (v as number) <= 1), `${path}.hitStatusChance`);
             check(optional(zone.hitStatusSeconds, nonnegative), `${path}.hitStatusSeconds`);
-            //  2026-11-12 科学家「精密陷阱」103504：触碰半径 / 触碰伤害 / 死亡那一拍的表现 /
+            //  科学家「精密陷阱」103504：触碰半径 / 触碰伤害 / 死亡那一拍的表现 /
             //  常驻视觉的延迟出场。四条都必须进快照 —— 少了 `contactRadius` 存档回来陷阱
             //  就变成「摆着不响的装饰」，少了 `visualDelaySeconds` 常驻光环会在读档后提前出现。
             check(optional(zone.contactRadius, nonnegative), `${path}.contactRadius`);
@@ -646,27 +646,27 @@ export class ZCSnapshotCodec {
             check(optional(zone.expireEffectScale, v => nonnegative(v) && (v as number) > 0), `${path}.expireEffectScale`);
             check(optional(zone.visualDelaySeconds, nonnegative), `${path}.visualDelaySeconds`);
             check(optional(zone.waveMaxTargets, v => integer(v) && (v as number) >= 0), `${path}.waveMaxTargets`);
-            //  2026-11-11 矩形判定（磁电菇「磁电冲击」101604）：两条半边长，都是正数世界 px。
+            //  矩形判定（磁电菇「磁电冲击」101604）：两条半边长，都是正数世界 px。
             check(optional(zone.rectHalfLength, nonnegative), `${path}.rectHalfLength`);
             check(optional(zone.rectHalfHeight, nonnegative), `${path}.rectHalfHeight`);
-            //  2026-11-11 磁电冲击：区域朝向（度，可负）+ 表现竖直抬升（屏上 px）。
+            //  磁电冲击：区域朝向（度，可负）+ 表现竖直抬升（屏上 px）。
             check(optional(zone.angleDegrees, Number.isFinite), `${path}.angleDegrees`);
             //  左右镜像（鹿神守护「面朝目标方向」）：布尔，缺省不翻。
             check(optional(zone.facingLeft, v => typeof v === 'boolean'), `${path}.facingLeft`);
             check(optional(zone.visualLiftPx, nonnegative), `${path}.visualLiftPx`);
-            //  2026-11-18 第 17 批「穿甲爆矢」101704：投掷段的剩余飞行秒数 / 是否只炸被踩响的
+            //  「穿甲爆矢」101704：投掷段的剩余飞行秒数 / 是否只炸被踩响的
             //  那一下 / 是否已经踩响。三条都会改变「这片区域还飞不飞、到期炸不炸」，
             //  退不出快照的话读档回来会当场落地 + 直接消失（一片形同虚设的陷阱）。
             check(optional(zone.flightSeconds, nonnegative), `${path}.flightSeconds`);
             //  抛掷弧线：没有总时长就算不出进度，没有峰高就是平飞，两条都要还原。
             check(optional(zone.flightTotalSeconds, nonnegative), `${path}.flightTotalSeconds`);
             check(optional(zone.flightArcPx, nonnegative), `${path}.flightArcPx`);
-            //  2026-11-19 蘑菇爆炸 101704：飞行段的持有表现（「生成」），落地后换回
+            //  蘑菇爆炸 101704：飞行段的持有表现（「生成」），落地后换回
             //  `effectPrefabPath`。不还原的话读档回来的投掷物会一路带着落地那张图在飞。
             check(optional(zone.flightVisualPath, v => v === null || typeof v === 'string'), `${path}.flightVisualPath`);
             check(optional(zone.expireRequiresContact, v => typeof v === 'boolean'), `${path}.expireRequiresContact`);
             check(optional(zone.contactTriggered, v => typeof v === 'boolean'), `${path}.contactTriggered`);
-            //  2026-11-18 第 17 批「飓风」102004：随机游走 + 牵引。
+            //  「飓风」102004：随机游走 + 牵引。
             //  四条都会改变区域「往哪飘、拽不拽人」—— 不还原的话读档回来风向归零、
             //  牵引直接断掉（一片只掉血、不拽人的风），而且一条错都不报。
             check(optional(zone.wanderSpeed, nonnegative), `${path}.wanderSpeed`);
@@ -674,14 +674,14 @@ export class ZCSnapshotCodec {
             check(optional(zone.wanderNextTurnAt, nonnegative), `${path}.wanderNextTurnAt`);
             //  朝向可负（-π~π），按有限数校验，不能用 nonnegative。
             check(optional(zone.wanderAngleRadians, Number.isFinite), `${path}.wanderAngleRadians`);
-            //  转向角速度**可负**（左转 / 右转），所以按有限数校，不能用 nonnegative。
+            //  转向角速度可负（左转 / 右转），所以按有限数校，不能用 nonnegative。
             check(optional(zone.wanderTurnRate, Number.isFinite), `${path}.wanderTurnRate`);
             check(optional(zone.pullSpeed, nonnegative), `${path}.pullSpeed`);
             check(optional(zone.pullRadius, nonnegative), `${path}.pullRadius`);
-            //  2026-11-19 射线集束 103503：事件级缩放（正数，缺省不写）。
+            //  射线集束 103503：事件级缩放（正数，缺省不写）。
             //  不还原的后果是读档后光束缩回 prefab 原尺寸 —— 判定仍是长的，看着是短的。
             check(optional(zone.effectScale, v => nonnegative(v) && (v as number) > 0), `${path}.effectScale`);
-            //  2026-11-20 第 28 批 102004 飓风「先从本体飞到目标」：到点交还游走的阶段标记。
+            //  102004 飓风「先从本体飞到目标」：到点交还游走的阶段标记。
             //  不还原的后果是读档回来这阵风又变回「追到就停」—— 飞到目标后定在半空、
             //  剩余寿命一直不减、一波都不结算（画面上一片不散也不打人的风）。
             check(optional(zone.arriveWander, v => typeof v === 'boolean'), `${path}.arriveWander`);
@@ -710,7 +710,7 @@ export class ZCSnapshotCodec {
                 check(integer(entry.masterId) && (entry.masterId as number) > 0, `${path}.masterId`);
                 check(integer(entry.skillId) && (entry.skillId as number) >= 0, `${path}.skillId`);
                 check(typeof entry.skillName === 'string', `${path}.skillName`);
-                //  坐标是棋盘逻辑坐标，**可负**，只能按有限数校。
+                //  坐标是棋盘逻辑坐标，可负，只能按有限数校。
                 check(Number.isFinite(entry.x) && Number.isFinite(entry.y), `${path}.x`);
                 for (const key of ['maxHp', 'attack', 'moveSpeed', 'attackInterval', 'attackRange', 'bodyRadius']) {
                     check(nonnegative(entry[key]), `${path}.${key}`);
@@ -792,7 +792,7 @@ export class ZCSnapshotCodec {
             if (!Number.isFinite(data.hatredUntil)) data.hatredUntil = 0;
             if (!Number.isFinite(data.facingRadians)) data.facingRadians = unit.owner === ZCOwner.Player ? Math.PI / 2 : -Math.PI / 2;
             if (!Number.isFinite(data.deathRemoveAt)) data.deathRemoveAt = 0;
-            //  旧 version 4 快照用 `attackCount`（已完成的普攻次数）——2026-10-13 改名 `completedAttackCount`，
+            //  旧 version 4 快照用 `attackCount`（已完成的普攻次数）——改名 `completedAttackCount`，
             //  该名字现在归「一次普攻打几段」所有。读侧两种都认，写侧只写新名。
             if (data.completedAttackCount === undefined && Number.isFinite(data.attackCount)) {
                 data.completedAttackCount = data.attackCount as number;

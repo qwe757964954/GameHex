@@ -18,49 +18,18 @@ import { ZC_FLOAT_TEXT_COLOR_BY_KIND, ZC_FLOAT_TEXT_COLORS } from './ZCTheme';
 const { ccclass, property } = _decorator;
 
 /**
- * 飘字表现由 ZCGameFloatText.prefab 拥有：脚本只把 [ZCFloatText] 翻译成文字 / 颜色 / 位移，
- * 按进度每帧重算（非 tween），切流程 / 暂停不残留。
- *
- * 普通飘字是「快进慢出」：前 entranceProgress 完成入场（位移 + 缩放），之后线性淡出并带少量同向漂移，
- * 曲线真源在 ZCGameViewUtil.floatTextEntrance / floatTextFade / floatTextDrift。
- *
- * 伤害类那条的**纵向方向分两档**（ 用户：「玩家方造成的伤害数字是往上飞的，
- * 运动路径和现在的相反，受到伤害的数字运动路径保持不变」）：
- * · 我方打出去（`dealtByPlayer`）—— 起点在目标头顶，**向上飞**：
- *   `y = headY + row × 行距 + (入场位移 + 收尾漂移)`；
- * · 我方挨打 / 无标记 —— 起点同上，**原路向下坠**：`y = headY + row × 行距 − (入场位移 + 收尾漂移)`。
- * 两条**只有符号相反**，起点、距离、时序、轨道散落、弹出缩放全部共用 —— 判据见 `damageTravelSign`。
- *
- * 金币是例外，而且分两条完全相反的路（`ZCFloatTextKind` 已按来处拆开）：
- * · `gold`（击杀 / 拆建筑的掉落）—— `floatTextGoldDrop`：无数字，硬币从角色中心上方落到地面、
- * 停一下、原地缩小消失；不使用 riseDistance / driftDistance / popScale。
- * · `goldincome`（主城 / 金矿的产出）—— `floatTextGoldRise`：有数字，硬币 + 数字一起从
- * 建筑顶部往上升 50px 并淡出。锚点仍是格心，建筑高度由 FLOAT_TEXT_GOLD_INCOME_TOP_PX 补。
- *
- * **治疗（`heal`）自成一档**：绿字带 `+`、字号与伤害一致，
- * 轨迹是**竖直向上的直线 75px**、0.2s 匀速走完 —— 不套伤害那套「按 id 散横轨 + 方向符号」。
- * 距离在 `healRiseDistance`，时长在模型侧 `FLOAT_TEXT_HEAL_SECONDS`（视图只管比例）。
-*/
+ * 飘字表现由 ZCGameFloatText.prefab 拥有：脚本只把 `[ZCFloatText]` 翻译成文字 / 颜色 / 位移，按进度每帧重算。
+ * 普通飘字「快进慢出」：前 `entranceProgress` 入场（位移 + 缩放），之后线性淡出并带同向漂移（曲线真源 `ZCGameViewUtil`）。
+ * 四档各自一条路：伤害（上下两向，判据 `damageTravelSign`）/ `gold` 掉落 / `goldincome` 上升 50px / `heal` 绿字直线 75px、0.2s。
+ * 禁 tween：切流程 / 暂停都不残留。
+ */
 @ccclass('ZCFloatTextView')
 export class ZCFloatTextView extends Component {
     /**
- * 伤害类飘字的颜色口径（用户）：
-     * · 我方打出的伤害 / 暴击 / 克制增伤 —— 全白，靠字号与「暴击」前缀区分，不再分色；
- * · **神器（`kind === 'artifact'`）—— 蓝字 `#4495df` + 暴击字号**（ 用户：
-     *   「造成的伤害显示蓝色的字，字体大小和暴击一致」）。这是上面那条"全白"的唯一例外，
-     *   所以它是**独立一档 kind**（`ZCCombatFloatTextKind.Artifact`），不并进 `damage` ——
-     *   并进去会把玩家普攻一起染蓝。
-     * · **本机席位**被扣血 —— 红字 + 负号（`takenFromPlayer`，见 `PLAYER_LOSS_COLOR`）。
-     *   攻方是另一个玩家还是 NPC **都一样**：我方被打只有这一种样式（连神器蓝字也压成红）；
-     * · 两个非玩家互打 —— 模型侧直接不出飘字，这里没有对应分支。
-     *
-     * 抵抗（灰）与秒杀（橙）保持原样：需求只点了「伤害 / 暴击 / 克制」三档，
-     * 这两个是提示语义（少受伤 / 处决），并进白字会丢掉信息。
-     *
-     * **前缀（暴击 / 克制 / 抵抗 / 秒杀）只挂在「我方打出去」的那条上**（`dealtByPlayer`）：
-     * 我方被扣血 —— 红字负号那档、以及被 NPC 打的白字那档 —— 只有「负号 + 血量」，
- * 而且**字号也是默认号**（`takenFromPlayer` 压平 kind 的放大， 用户）。
-     * 所以取色只看 kind / `takenFromPlayer`，前缀与字号另看 `dealtByPlayer`，两者不能互相替代。
+     * 伤害类飘字的颜色口径：我方打出全白（靠字号与「暴击」前缀区分）；**神器**蓝字 `#4495df` 是唯一例外，独立 kind。
+     * **本机席位**被扣血红字 + 负号，攻方是谁都一样（连神器蓝字也压成红）；两个非玩家互打 ⇒ 模型侧直接不出飘字。
+     * 抵抗（灰）与秒杀（橙）保持原样：它们是指示语义，并进白字会丢信息。
+     * 前缀只挂在「我方打出去」那条；取色只看 kind / `takenFromPlayer`，前缀与字号另看 `dealtByPlayer`，不能互相替代。
      */
     /**
  * 神器（69001 希瓦的守护）那一下：`#4495df`（用户点名色值）。
@@ -134,24 +103,10 @@ export class ZCFloatTextView extends Component {
     }
 
     /**
- * 伤害飘字的纵向方向：`+1` 向上飞 / `−1` 向下坠（用户）。
-     *
-     * > 「战斗中，玩家方造成的伤害数字是往上飞的，运动路径和现在的相反，
-     * >  受到伤害的数字运动路径保持不变」
-     *
-     * 判据直接用模型已经算好的两个正交标记，**视图不拿 `owner` 反推**：PVP 四人局里另外三个
-     * 席位也是真人，按 owner 判会把「我方打出去」和「我方挨打」两档都判错
-     * （真源是 `ZCMatchConfig.npcOwners`，见 ZCGameTypes 里两个字段的注释）：
-     * · `dealtByPlayer` ⇒ 我方打出的一击，向上飞；
-     * · `takenFromPlayer` ⇒ 我方掉的血，**原样向下**（红字负号那档一个像素都不动）。
-     * 两个同时出现时以 `takenFromPlayer` 为准 —— 挨打那条的样式是「我掉了多少血」，
-     * 方向跟着它走才和颜色 / 字号 / 负号是同一档语义。
-     *
-     * 无标记（`miss` / 测试里的裸伤害文本）保持旧行为：向下坠。
-     * 运行时不会出现「无标记的伤害」—— 非玩家互打模型侧直接不推飘字。
-     *
- * 起 `heal` **不再走这里**：治疗是「直线上升 75px、0.2s」，见 `render` 的
-     * `heal` 分支（它连横轨与摇摆都不用）。这条判据只剩伤害类语义。
+     * 伤害飘字的纵向方向：`+1` 向上飞 / `−1` 向下坠。口径：「玩家方造成的伤害往上飞，受到的伤害路径保持不变」。
+     * 判据用模型算好的两个正交标记，**视图不拿 `owner` 反推**：PVP 四人局另外三席也是真人，按 owner 判会两边都判错。
+     * `dealtByPlayer` ⇒ 向上；`takenFromPlayer` ⇒ 原样向下；同时出现以 `takenFromPlayer` 为准。
+     * 无标记（`miss` / 测试裸文本）保持旧行为向下；`heal` 不走这里（直线上升 75px、0.2s）。
      */
     private static damageTravelSign(text: Readonly<ZCFloatText>): 1 | -1 {
         return text.dealtByPlayer === true && text.takenFromPlayer !== true ? 1 : -1;
@@ -187,11 +142,9 @@ export class ZCFloatTextView extends Component {
     damageHeadPadding = 6;
 
     /**
- * 伤害数字的纵向位移距离 —— **两档共用同一个距离、只有方向相反**（ 用户
-     * 「运动路径和现在的相反」）：我方打出去的往上飞这么远，挨打的往下坠这么远。
-     *
-     * 名字停在 Drop 是因为 prefab 按字段名绑值（改名会丢序列化值、静默退回缺省），
-     * 语义已经是「纵向位移」；要两档走不同距离再拆一个新字段，别改这个。
+     * 伤害数字的纵向位移距离 —— **两档共用同一个距离、只有方向相反**。
+     * 名字停在 Drop 是因为 prefab 按字段名绑值（改名会丢序列化值、静默退回缺省），语义已是「纵向位移」；
+     * 要两档走不同距离再拆新字段，别改这个。
      */
     @property({ group: '数值表现', tooltip: '伤害数字的纵向位移距离：我方造成向上飞 / 挨打向下坠（同一距离、方向相反）' })
     damageDropDistance = 100;
@@ -227,10 +180,8 @@ export class ZCFloatTextView extends Component {
     /**
      * `gold`（击杀 / 拆建筑掉落）的落点高度 = 兵种画布中心（单位根节点是逻辑脚点，
      * 画布中心在其上方约 49px，取 offsetY=26 只到下半身）。
-     *
-     * 只服务 `gold`。建筑产金（`goldincome`）的基准是建筑顶部，不走这里 ——
-     * 见 `FLOAT_TEXT_GOLD_INCOME_TOP_PX`。
-    */
+     * 只服务 `gold`；建筑产金（`goldincome`）的基准是建筑顶部，见 `FLOAT_TEXT_GOLD_INCOME_TOP_PX`。
+     */
     private get goldCenterY(): number {
         return this.damageTargetSize * 0.5;
     }
@@ -356,11 +307,10 @@ export class ZCFloatTextView extends Component {
 
     /**
      * 金币图标的落位与透明度。
-     *
-     * `x` 默认 0 = 居中压在落点上（`gold` 掉落：没有数字可对齐，再按文字宽度往左偏只会让硬币凭空偏左）；
-     * `goldincome` 传数字左缘再往左半个硬币宽 —— 那条有数字，硬币要在左边排成一排。
-     * 自转只在掉落段（两种情况都用的 `spin`，产金传 0）。
-    */
+     * `x` 默认 0 = 居中压在落点上（`gold` 没有数字可对齐，往左偏只会让硬币凭空偏左）；
+     * `goldincome` 传数字左缘再往左半个硬币宽（那条有数字，硬币要在左边排成一排）。
+     * 自转只在掉落段（两种情况都用 `spin`，产金传 0）。
+     */
     private renderGoldIcon(spin: number, fade: number, x = 0): void {
         const icon = this.goldIcon;
         icon.node.setPosition(x, 0, 0);

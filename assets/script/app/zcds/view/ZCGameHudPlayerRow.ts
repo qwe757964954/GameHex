@@ -3,14 +3,11 @@ import { ZC_CLIENT_COLORS, ZC_HUD_DEAD_AVATAR_TINT, zcFactionColor } from './ZCT
 import { ZCOwner } from '../model/ZCMapConfig';
 
 /**
- * 对局 HUD 左侧的玩家行（设计稿条目 308×88）。
- *
- * 三处「按席位」（由 `owner` 决定，不再用行号）：
+ * 对局 HUD 左侧的玩家行（设计稿条目 308×88）。三处「按席位」（由 `owner` 决定，不用行号）：
  * 1. 圆盘图：`player → zd_txk_01`，`enemy/2/3 → zd_txk_02/03/04`；
- * 2. 圆盘/头像尺寸两档：我方 88/74，其余三席 77/66（必须跟着换，否则小图被撑或圆环只剩 1.5px）；
- * 3. 名字颜色：取 `zcFactionColor(owner)`（工程「席位色」唯一真源；设计稿四行都是深藏青，
- * 按席位配色是产品要求，便于把行和棋盘上的颜色对上）。
-*/
+ * 2. 圆盘 / 头像尺寸两档：我方 88/74，其余三席 77/66（必须跟着换，否则小图被撑或圆环只剩 1.5px）；
+ * 3. 名字颜色取 `zcFactionColor(owner)`（席位色唯一真源；设计稿四行都是深藏青，按席位配色是产品要求）。
+ */
 const { ccclass, property } = _decorator;
 
 /** 一行的渲染数据。字段都可空 —— 空就是"这一行没有这个信息"。*/

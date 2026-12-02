@@ -3,16 +3,10 @@ import { tween, type Tween } from 'cc';
 
 /**
  * 对局 HUD 顶部一格：各席位保留自己的 `frame_01~04` 底图。
- * 横向 Layout 根据在场席位居中；唯一领先者 110×77，其余 94×66。
- * 地块数为 0 时显示红 X，数字必须同时隐藏。
- *
- * 领先状态切换时尺寸补间过渡：新领先者放大（backOut 轻微回弹）、
- * 原领先者缩回（quadInOut）；逐帧写真实尺寸，Layout 监听 size-changed 自动重排。
- *
- * 变化反馈：领先状态切换（新领先者登场）时整格弹跳（放大 1.2 → 弹回 1），
- * 与尺寸补间叠加强化「这格变大了」；失去领先不弹 —— 缩回那一格已有 contentSize 补间表达。
- * 数字增减（大小状态不变）时只有数字本身跳、方块不动 —— 见 `playNumberPulse`。
-*/
+ * 横向 Layout 根据在场席位居中；唯一领先者 110×77，其余 94×66；地块数为 0 时显示红 X、数字隐藏。
+ * 领先切换时尺寸补间：新领先者放大（backOut 回弹）、原领先者缩回（quadInOut），逐帧写真实尺寸、Layout 监听 size-changed 重排。
+ * 新领先者登场整格弹跳（1.2 → 1），失去领先不弹；数字增减只跳数字（`playNumberPulse`）。
+ */
 const { ccclass, property } = _decorator;
 
 /** 弹跳峰值（相对基准缩放 1）与两段时长：先放大、再带回弹地缩回。*/
@@ -132,11 +126,9 @@ export class ZCGameHudScoreSlot extends Component {
 
     /**
      * 从当前真实尺寸补间到目标 —— 动画中途领先方再翻转，也能无缝反向，不会跳一下。
-     *
-     * target 必须是节点（规则 104：裸对象 target 推不出停机时机，组件销毁后回调必崩）；
-     * 空 props + `onUpdate` 拿 eased ratio，逐帧 `setContentSize`：
-     * 每次尺寸变化都触发 size-changed，父级 Layout 自动标脏重排，无需上层逐帧 updateLayout。
-    */
+     * target 必须是节点（裸对象 target 推不出停机时机，组件销毁后回调必崩）；
+     * 空 props + `onUpdate` 拿 eased ratio，逐帧 `setContentSize`：每次都触发 size-changed，Layout 自动重排。
+     */
     private playSizeTween(
         rect: UITransform,
         targetWidth: number,
@@ -165,12 +157,10 @@ export class ZCGameHudScoreSlot extends Component {
     }
 
     /**
-     * 整格弹跳：scale 1 → 1.2 → 1（放大用 sineOut 出去、缩回用 backOut 带一点回弹）。
-     *
-     * 只在新领先者登场时调用（领先状态切换那一下）—— 与 contentSize 放大补间叠加。
-     * 为什么要走 `scale` 而不是再改一次 contentSize：contentSize 会触发父级 Layout 重排，
-     * 弹跳是瞬时视觉强调，不该把旁边几格挤来挤去；scale 不参与 Layout，弹完即走。
-    */
+     * 整格弹跳：scale 1 → 1.2 → 1（放大 sineOut、缩回 backOut 带回弹）。
+     * 只在新领先者登场时调用，与 contentSize 放大补间叠加。
+     * 走 `scale` 而不是再改 contentSize：后者会触发 Layout 重排，弹跳是瞬时强调，不该把旁边几格挤来挤去。
+     */
     private playPulse(): void {
         if (this.pulseTween) this.pulseTween.stop();
         this.node.setScale(1, 1, 1);
@@ -183,11 +173,9 @@ export class ZCGameHudScoreSlot extends Component {
 
     /**
      * 数字弹跳：只动 `Value` 节点（scale 1 → 1.2 → 1）。
-     *
-     * 什么时候用：地块数增减但领先状态没变（方块大小没切换）—— 此时方块不该跳，
-     * 只让数字本身跳一下，作为「这个数变了」的轻反馈。目标节点是 `value.node`，
-     * 不碰 Score 根节点，所以底板 / 红 X 不会跟着一起跳。
-    */
+     * 用于地块数增减但领先状态没变时 —— 方块不该跳，只让数字跳一下作为轻反馈。
+     * 目标节点是 `value.node`，不碰 Score 根节点，所以底板 / 红 X 不会跟着跳。
+     */
     private playNumberPulse(): void {
         if (this.numberPulseTween) this.numberPulseTween.stop();
         this.value.node.setScale(1, 1, 1);

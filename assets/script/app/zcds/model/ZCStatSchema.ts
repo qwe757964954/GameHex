@@ -370,9 +370,9 @@ function parseSkillParams(value: unknown, path: string): Readonly<Record<string,
 
 /**
  * skillParamJson 里的「同条混搭」属性：一条技能既加主属性、又加第二条。
- * 一行计划只有一个 statId/operation/value 槽，而设计案的克制条、金卡混搭尾都是「主机制 + 1~2 条尾巴」。
- * 不改表结构，改用保留前缀：`"mix.critRate": 4` → critRate.add；`"mix.maxHp.addRate": 0.06` → maxHp.addRate。
- * 只有 mix. 开头才当属性解析，其余键仍是技能参数。后缀缺省 add。
+ * 一行计划只有一个 statId/operation/value 槽，而克制条、金卡混搭尾都是「主机制 + 1~2 条尾巴」。
+ * 用保留前缀表达：`"mix.critRate": 4` → critRate.add；`"mix.maxHp.addRate": 0.06` → maxHp.addRate。
+ * 只有 mix. 开头才当属性解析，其余键仍是技能参数；后缀缺省 add。
  * 写错 statId 一律抛错：静默忽略会变成「配了但没生效」，更难查。
 */
 export function readZCSkillMixStats(
@@ -905,16 +905,16 @@ const UNIT_STAT_IDS: readonly ZCStatId[] = [
     'critRate', 'critDamage', 'bulletNum', 'bulletAngle',
     'attackCount', 'recruitCd', 'recruitMaxNum',
     'singleRecruitNum', 'singleRecruitLegionCount',
-    //  2026-11-04：同样没有基础值，表里用 `add` 直接给比例（0.02 = 2%）。
+    //  同样没有基础值，表里用 `add` 直接给比例（0.02 = 2%）。
     'lifestealRate',
-    //  2026-11-17 第 8 批：同样没有基础值，表里用 `add` 直接给绝对值
+    //  同样没有基础值，表里用 `add` 直接给绝对值
     //  （`hpRegenPct` 1.5 = 1.5%/秒；`bulletSizeScale` 1.6 = ×1.6）。
  //   两个都不能写 `addRate`：rate 分支要乘 `baseValue`，而它们没有基础值 ⇒ 恒 0。
     'hpRegenPct', 'bulletSizeScale', 'bodySizePct',
 ];
 
 /**
- * 2026-10-13 新增的 8 种 statId → ZCUnitStatPatch 字段；第二个是 addRate 的去处（null = 无百分数口径）。
+ * 新增的 8 种 statId → ZCUnitStatPatch 字段；第二个是 addRate 的去处（null = 无百分数口径）。
  * 已有的 8 种由 typedToLegacyPatch 负责。
 */
 export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyof ZCUnitStatPatch | null]>> = Object.freeze({
@@ -927,19 +927,19 @@ export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyo
     recruitMaxNum: ['recruitMaxNumFlat', null],
     singleRecruitNum: ['singleRecruitNumFlat', null],
     singleRecruitLegionCount: ['singleRecruitLegionCountFlat', null],
-    //  2026-11-04：`add` 直接写比例（0.02 = 2%），不要写成 2 —— 这个字段是比例不是百分数，
+    //  `add` 直接写比例（0.02 = 2%），不要写成 2 —— 这个字段是比例不是百分数，
     //  与 `critRatePct` 那批「20 = +20%」的口径不同。`addRate` 在这里没有意义
     //  （rate 分支要乘 `baseValue`，而它没有基础值 ⇒ 恒 0）。
     lifestealRate: ['lifestealRate', null],
-    //  第 8 批：同样是「没有基础值、`add` 直接给绝对值」，所以第二个槽位是 null。
+    //  同样是「没有基础值、`add` 直接给绝对值」，所以第二个槽位是 null。
     hpRegenPct: ['hpRegenPct', null],
     bulletSizeScale: ['bulletSizeScale', null],
-    //  第 17 批：体型。同样是「没有基础值、`add` 直接给百分点」（100 = ×2），
+    //  体型。同样是「没有基础值、`add` 直接给百分点」（100 = ×2），
     //  所以第二个槽位是 null —— 写 `addRate` 会乘一个不存在的 baseValue，恒 0。
     bodySizePct: ['bodySizePct', null],
 
     //  克制条（判据即 statId）：`counter*` 是攻方增伤、`countered*` 是守方减伤。
-    //  序号 = `ZC_CAMP_TRAITS` / `ZC_ATTACK_TRAITS` 的下标 + 1，值走 `add` + **百分点**
+    //  序号 = `ZC_CAMP_TRAITS` / `ZC_ATTACK_TRAITS` 的下标 + 1，值走 `add` + 百分点
     //  （45 = +45%，与 `critRate` 同口径），结算处 `zcSkillCounterMultiplier` 再除 100。
     //  `addRate` 在这里没有意义：这一列没有基础值，`rate` 分支要乘 baseValue ⇒ 恒 0。
     counterCamp1: ['counterCamp1Pct', null],
@@ -1006,7 +1006,7 @@ export function applyZCTypedUnitModifiers(
     const breakdown: ZCStatBreakdown[] = [];
     const statPatch: ZCUnitStatPatch = {};
     for (const statId of UNIT_STAT_IDS) {
-        //   只折叠 2026-10-13 新增的 8 种；已有 8 种（attack/maxHp/…）由 `typedToLegacyPatch`
+        //   只折叠新增的 8 种；已有 8 种（attack/maxHp/…）由 `typedToLegacyPatch`
         //     负责（两条路径各自消费：前者进 `statPatch`、后者改 `definition`）。
         const sources = unitMods.filter((item) => item.statId === statId);
         if (!sources.length && statId === 'attackSpeed') continue;

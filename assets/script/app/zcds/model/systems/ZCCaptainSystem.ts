@@ -89,11 +89,9 @@ export class ZCCaptainSystem {
     /**
      * 这块主城正在「重新生产主角」吗？给表现层画复活进度用。
      *
-     * 三个条件缺一不可：主城在且可运作（`hqOf`）、场上没有活的主角、计数器真在跑
-     * （键存在且 `0 ≤ clock < interval`）。
-     * · 主角在场时 `tick` 把键写成 `interval` ⇒ 不显示；
-     * · 键不存在 = 这块基地从没产出过主角（`tick` 会当拍直接出兵）⇒ 也不显示 ——
-     *   这是「开局第一次出兵」与「阵亡后复活」唯一的分界（`onDeath` 才把键写成 0）。
+     * 三个条件缺一不可：主城在且可运作、场上没有活的主角、计数器真在跑（键存在且 0 ≤ clock < interval）。
+     * 主角在场时 tick 把键写成 interval；键不存在 = 从没产出过主角（tick 会当拍直接出兵），两者都不显示。
+     * 键是否存在也是「开局第一次出兵」与「阵亡后复活」的分界（onDeath 才把键写成 0）。
      */
     respawnOf(state: ZCSnapshot, owner: ZCOwner, interval: number): {
         readonly hexId: number;

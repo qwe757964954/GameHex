@@ -130,7 +130,7 @@ export class ZCSkillRuntimeRegistry {
                 trigger: skillTriggerLaneOf(first.trigger),
                 stateMode: first.stateMode,
                 parameters,
-                //  2026-10-29：把状态 id 透传到运行时。此前这里只吐 `parameters`，而
+                //  把状态 id 透传到运行时。此前这里只吐 `parameters`，而
                 //  `ZCAttackResolutionSystem.sendAttack` 早就在读 `skillRuntime?.statusId`，
                 //  结果是「计划行按等级挂命中减益」永远不生效（只认 profile 上那个定死的 onHitStatusId）。
                 //  缺省 undefined ⇒ 所有既有行行为不变。

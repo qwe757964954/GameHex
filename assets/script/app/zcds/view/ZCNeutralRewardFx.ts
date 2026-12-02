@@ -12,37 +12,11 @@ import { sinNoise01 as pseudoRandom } from '../../../core/math/DeterministicNois
 import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 /**
- * 中立资源获取特效（需求； 恢复金币飞行口径）。
- *
- * · 金币（金币堆 / 宝箱）：一把金币从格子飞向 HUD 金币栏 `CoinPanel`，落地后
- * 「+N」在金币栏上方升起并淡出；
- * · 神器（神器充能）：格心原地炸一下蓝色爆炸（18 帧序列帧），同时神器图标从格子
- * 飞向神器按钮，落地小幅放大后淡出；
- * · 金矿：走「建筑被开发」的激活动画（模型推 `hexActivation`），不进本类；
- * · 兵力：直接产兵、走出生表现，不进本类。
- *
- * 金币落点为什么必须是 `CoinPanel`
- *
- * 曾把金币改成「格心就地喷发」（曲线在 `model/ZCNeutralBurst`）并删掉 HUD 挂点，
- * 但视图金币分支仍按旧口径读 `targets.goldCounter` ⇒ `null` ⇒ 整条 `continue`，
- * 实机上金币一条都没播、零报错。 口径明确「金币粒子飞到金币栏
- * `ZCGameHUD` / `CoinPanel`」⇒ 恢复飞行曲线，落点由 `ZCGameRenderWorld` 把
- * `BottomInfoPanel/CoinPanel` 的世界坐标换算成 overlay 局部坐标后传进来。
- *
- * 目标是整个 CoinPanel 面板，不是 `GoldLabel` / `coin` 子图标：面板中心才是
- * 「金币栏」的视觉重心。节点没绑 / 没进场景 ⇒ `coinPanel` 为 `null` ⇒ 金币不播，
- * 排查先看 `ZCGameHUDView.coinPanel` 的 prefab 绑定。
- *
- * `ZCNeutralBurst` 那份喷发曲线当前不接线（保留备用），事件时长与视图都按
- * 本文件的飞行 / 读数时间轴走 —— 别再按它那份需求注释把 HUD 落点删掉。
- *
- * 与 `TerritoryGainBurst` 同一套口径：纯类、非 Component、逐帧 `render`、禁 tween，
- * 曲线全部写成可复现的纯函数（同一 seed 每帧结果一致），节点在构造时建好、动画里只写
- * position / scale / opacity。
- *
- * 坐标口径：入参 `start` / `target` 都是 host（全屏演出层）局部坐标，由渲染层把
- * 格子世界坐标 / HUD 节点世界坐标换算过来；本类只管在 host 下的局部位移。
-*/
+ * 中立资源获取特效。金币（金币堆 / 宝箱）：一把金币飞向 HUD `CoinPanel`，落地后「+N」升起淡出；
+ * 神器（神器充能）：格心原地炸蓝色 18 帧序列，同时图标飞向神器按钮、落地放大淡出。金矿走激活动画、兵力走出生表现，都不进本类。
+ * 🔴 金币落点必须是 `CoinPanel`：曾改成格心喷发并删掉挂点 ⇒ `targets.goldCounter` 为 `null`、整条 `continue`，实机零播放零报错。
+ * 与 `TerritoryGainBurst` 同套：纯类、逐帧 `render`、禁 tween；`start` / `target` 都是 host 局部坐标。
+ */
 const ZC_NEUTRAL_REWARD_COIN_SIZE = 34;
 /** 每颗金币在起点附近的最大随机偏移（px，双轴）。*/
 const ZC_NEUTRAL_REWARD_COIN_JITTER_PX = 14;
@@ -68,30 +42,11 @@ export const ZC_NEUTRAL_REWARD_ARTIFACT_POP = 0.35;
 */
 export const ZC_ARTIFACT_CLAIM_BURST_FPS = 24;
 /**
- * 爆炸在屏上的边长（px）。
- *
- * 口径「缩小成 0.6，不超过一个单元格」⇒ 150 → 90（0.6 × 150）。
- * 一格顶面是 `core/hex/HexGridLayout` 的 123×90、整块地砖脚印 130×119
- * （`ZCGameHex.prefab` 的 `TileBackground`），90 稳在一格之内（0.73 个顶面宽），
- * 美术四周还带留白 ⇒ 屏上真正看得见的那团雾约 0.6 个格子，
- * 不会盖住邻格的资源图标与造价数字。
- *
- * 这个值只决定屏上大小，与图片像素无关（`Sprite` 是 `CUSTOM` + `trim=false`，
- * 按 `UITransform` 拉满）。当前序列帧为 90×90、四周留白很足 ——
- * 别拿「图多大」当「显示多大」，也别为了"把画面补回来"把这里放大。
- * 更别再按 220 算比例：那是 之前的旧值。
- *
- * 220 / 150 / 90 三次改动在屏上全都没生效过（二次返工才查出来）：
- * `createSprite` 里「先赋 `spriteFrame`、后设 `sizeMode = CUSTOM`」的顺序，
- * 让引擎在赋图那一刻按 TRIMMED 把 `contentSize` 回写成原图 300×300，之后再设 CUSTOM
- * 不会把尺寸还回来 ⇒ 看到的永远是 300（≈2.4 格），所以他两次都说"没改小"。
- * 现在 `createSprite` 已改成「先 CUSTOM → 再赋图 → 最后兜一次 setContentSize」，
- * 90 才真的落到屏上。判据是 `tests/zcds-artifact-claim-burst.test.ts` 里那条赋值顺序断言
- * —— 只断言 `contentSize` 是假绿（夹具的 Sprite 桩不模拟这条引擎行为）。
- *
- * 🟢 问号状态（`ArtifactHexSpine`：六边形底 + 问号指示器，prefab 里 168×166.8，走 Spine 循环动画）
- * 不随这里变 —— 明确要求「问号状态下的特效大小保持不变」。
-*/
+ * 爆炸在屏上的边长（px）：口径「缩小成 0.6，不超过一个单元格」⇒ 150 → 90（0.73 个顶面宽，不盖邻格）。
+ * 🔴 `createSprite` 必须「先 CUSTOM → 再赋图 → 最后兜 `setContentSize`」：赋图那刻 TRIMMED 会把 contentSize 回写成原图 300×300。
+ * 220 / 150 / 90 三次「没生效」都是这个顺序问题；判据是 `tests/zcds-artifact-claim-burst.test.ts` 的赋值顺序断言（只断言 contentSize 是假绿）。
+ * 🟢 问号状态（`ArtifactHexSpine`，168×166.8）不随这里变。
+ */
 export const ZC_ARTIFACT_CLAIM_BURST_SIZE = 90;
 /**
  * 收尾淡出时长（秒）。 
@@ -115,10 +70,8 @@ export interface IZCArtifactClaimBurstFrame {
 /**
  * 爆炸序列在 `now` 的表现帧：`[startedAt, startedAt + frameCount/FPS)` 内按 24fps 选帧，
  * 末 `ZC_ARTIFACT_CLAIM_BURST_FADE_SECONDS` 线性淡出。
- *
- * 纯函数（同一个 `now` 每帧结果一致）—— 视图只按它写 `spriteFrame` / `opacity`，
- * 不许在节点上另叠 tween 或靠 `dt` 累加。
-*/
+ * 纯函数（同一个 `now` 结果一致）—— 视图只按它写 `spriteFrame` / `opacity`，不许叠 tween 或累加 `dt`。
+ */
 export function artifactClaimBurstFrame(
     frameCount: number,
     startedAt: number,
@@ -185,11 +138,9 @@ export interface IZCNeutralRewardCoinFrame {
 
 /**
  * 第 `index` 颗金币在 `now` 的表现帧。
- *
- * 时间轴（错峰出发）：`local = now - startedAt - index × STAGGER`；
- * 飞行段 `[0, FLY)` 走弧线、整体收缩；到达后 `[FLY, FLY + FADE)` 位置冻在落点、
- * 线性淡出（与领地喷发「落地后位置冻结」同一口径）。
-*/
+ * 时间轴（错峰出发）：`local = now - startedAt - index × STAGGER`；飞行段 `[0, FLY)` 走弧线、整体收缩；
+ * 到达后 `[FLY, FLY + FADE)` 位置冻在落点、线性淡出（与领地喷发「落地后冻结」同一口径）。
+ */
 export function neutralRewardCoinFrame(
     seed: number,
     index: number,
@@ -330,11 +281,10 @@ export class ZCNeutralRewardFx {
 
     /**
      * 每帧对齐事件队列并推进动画。
-     *
      * @param events 本帧存活的中立资源领取事件（`frame.neutralRewards`）。
      * @param now 与模型共用的对局时钟（`visualTime`）。
      * @param resolveStart 格子中心 → host 局部坐标；格子视图不在场景里时返回 null（跳过）。
-    */
+     */
     render(
         events: readonly Readonly<ZCNeutralReward>[],
         now: number,
@@ -462,23 +412,10 @@ export class ZCNeutralRewardFx {
 
     /**
      * 建一个「无 prefab、纯代码」的 Sprite 节点，屏上边长恒为 `size`。
-     *
-     * 顺序铁律：`sizeMode` 必须先设成 CUSTOM，再赋 `spriteFrame`，最后再兜一遍
-     * `setContentSize`。`Sprite._sizeMode` 出厂是 `TRIMMED`（引擎 `sprite.ts`：
-     * `protected _sizeMode = SizeMode.TRIMMED`），`spriteFrame` 的 setter 会走
-     * `_applySpriteFrame() → _applySpriteSize()`，TRIMMED 分支直接
-     * `setContentSize(frame.rect.width, frame.rect.height)` —— 把节点尺寸回写成原图尺寸；
-     * 而 `sizeMode = CUSTOM` 的 setter 只在 非 CUSTOM 时才重算，不会把尺寸还回来。
-     *
-     * 所以旧写法（先赋图、后 CUSTOM）里 `transform.setContentSize(size, size)` 是死代码：
- * · 爆炸 `artifact_claim_burst` 原图 300×300 ⇒ 一直画 300px（口径"没改小"的真因），
-     * 常量从 220 → 150 → 90 三次都没落到屏上；
-     * · 神器图标原图最大 655×557 ⇒ 飞行图标一直是原图大小，从没按 40px 画过；
-     * · 金币 `34` 也从没生效（原图 43×43）。
-     *
-     * 仓库里同一条坑：`app/gm/GMManager.ts`（"旧代码里写的 104×44 从来没生效过"）、
-     * `app/activity/ActivityProgressBox.ts`（"不关掉这个回写，render() 每次换脸都会把尺寸冲回 100"）。
-    */
+     * 🔴 顺序铁律：`sizeMode` 先设 CUSTOM → 再赋 `spriteFrame` → 最后兜一遍 `setContentSize`。
+     * `Sprite._sizeMode` 出厂 `TRIMMED`，`spriteFrame` setter 会按原图回写 `contentSize`；`sizeMode = CUSTOM` setter 只在非 CUSTOM 时重算，不会还回来。
+     * 旧写法里 `setContentSize` 是死代码：爆炸一直画 300px、神器图标原图大小、金币 34 没生效。同坑 `GMManager.ts`、`ActivityProgressBox.ts`。
+     */
     private createSprite(
         root: Node,
         frame: SpriteFrame | null,

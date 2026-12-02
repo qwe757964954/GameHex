@@ -350,7 +350,7 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
 
 /**
  * pvpCard 一行 → 单位定义，按 unitId 建目录。
- * 2026-09-20 起 PVP-单位.xlsx 并入 PVP-卡牌.xlsx，单位属性内联在卡行（unitMaxHp / unitAttack / unitPrefabPath …）。
+ * PVP-单位.xlsx 并入 PVP-卡牌.xlsx，单位属性内联在卡行（unitMaxHp / unitAttack / unitPrefabPath …）。
  * 两表原本严格 1:1，内联零冗余，也消灭了「卡 id 与单位 id 同值」的跨表约定。
  * unitId = 本行产出的兵种引用：兵种卡填本行 id；将来多卡共用一个兵种就指向另一卡行。
  * 建筑卡（主城/金矿）没有单位列，unitId 必须留空 —— findUnplayableDeckCards 以 unitId == null 认建筑卡，
@@ -466,7 +466,7 @@ export function parseTileConfigs(value: unknown): Readonly<Record<ZCPvpTileType,
                 4: number(weights[4] ?? weights.gold, `${type}.rarityWeights[4]`, 0, true),
             },
             eligibleCardTypes: parseCardTypeList(raw.eligibleCardTypes, `${type}.eligibleCardTypes`),
-            // 生成权重三列 2026-11-10 从「基础阵容权重随机表」并入本表；上限 `0` = 不限。
+            // 生成权重三列从「基础阵容权重随机表」并入本表；上限 `0` = 不限。
             weight: number(raw.weight, `pvpTiles.configs.${type}.weight`, 0, true),
             initialCountLimit: number(raw.initialCountLimit, `pvpTiles.configs.${type}.initialCountLimit`, 0, true),
             setCountLimit: number(raw.setCountLimit, `pvpTiles.configs.${type}.setCountLimit`, 0, true),
@@ -492,7 +492,7 @@ export function parseTileWeights(
 
 /**
  * 克制表：维度列写的是中文维度名，这里翻译成 ZCCardTraits 的键。
- * 2026-09-16 起只有攻击 / 阵营两维；旧「情绪 / 植物」再出现会抛错 ——
+ * 只有攻击 / 阵营两维；旧「情绪 / 植物」再出现会抛错 ——
  * 宁可进不去对局，也不要静默变成永不生效的死规则。
 */
 export function parseCounterRules(value: unknown): ZCCounterRule[] {
@@ -564,7 +564,7 @@ export function kvToObject(kv: Array<{ key: string; value: unknown }> | undefine
 */
 export function normalizeCardRow(row: unknown): Record<string, unknown> {
     const raw = object(row, 'pvpCard[]');
-    //  2026-09-20 起表里 `id` 是整数（`2002` / `68001`），而工程运行时的 id 一律按
+    //  表里 `id` 是整数（`2002` / `68001`），而工程运行时的 id 一律按
     // 字符串走（`hex.cardId`、存档、后端 `heroId` 关联都靠 `String()` 对齐）。
     // 所以这里就把类型归一掉，别让下游拿到 `number | string` 混合：
     // `id` 缺失时会退回 `name`（字符串），那就是混合的来源。

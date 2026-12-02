@@ -13,7 +13,7 @@ import { zcTrapFlightPathsForUnit } from './ZCTrapFx';
 import { zcZoneExpirePathsForUnit } from './ZCZoneExpireFx';
 import { zcBulletRainImpactPathsForUnit } from './ZCProjectileDropCurve';
 //  冰山陨落（急冻瓜 68024）的 27 帧序列帧壳。
-// 这一条 2026-11-30 15:03 被外部进程抹掉过一次 —— 后果是「区域照常结算、天上一片空白」，
+// 这一条被外部进程抹掉过一次 —— 后果是「区域照常结算、天上一片空白」，
 //  而且一条错都不报（`effects` 是每帧 push 出来的静默开关）。
 //  `zcds-batch62-freeze-deer` ④ 守着它。
 import { zcIceSlamPathsForUnit } from './ZCIceSlamFx';

@@ -414,11 +414,9 @@ export class ZCGameHUDView extends Component {
 
     /**
      * 注入本局全部席位档案（2~4 席）。名字与头像都从这里取。
-     * 头像必须走 `HeadArt.loadHeadFrame`：`headKey` 存的是角色 id（如 `70001`），要先经 `head` 表翻成图标名，
-     * 直接拼 `icons/head/<id>` 会报 `Bundle resources doesn't contain ...`（排行榜踩过同样的坑）。
-     * 必须自己把四行刷出来：自选主城局在选点阶段 `ZCGame.update` 会提前 return，`render` 一次都不跑，
-     * 只存不画的话左侧永远停在 prefab 默认态（四个圆盘 + 空名字）。
-     * 席位序 = `Map` 插入序，与 `ownersForPlayerCount`（= `model.owners`）同序。
+     * 头像必须走 `HeadArt.loadHeadFrame`：`headKey` 是角色 id（如 `70001`），要先经 `head` 表翻成图标名，直接拼 `icons/head/<id>` 会报 `Bundle resources doesn't contain ...`。
+     * 必须自己把四行刷出来：自选主城局在选点阶段 `ZCGame.update` 会提前 return、`render` 一次都不跑，只存不画的话左侧永远停在 prefab 默认态。
+     * 席位序 = `Map` 插入序，与 `model.owners` 同序。
      */
     setSeatProfiles(
         profiles: Map<ZCOwner, IRankSeatProfile>,
@@ -443,11 +441,9 @@ export class ZCGameHUDView extends Component {
 
     /**
      * 只刷左侧四行玩家 —— 不依赖 `model`。
-     * 这样选点阶段（`ZCGame.update` 提前 return、`this.model` 都还没建）也能把玩家显示出来；
-     * 对局阶段由 `render` 每 0.15 秒调一次。
-     * @param owners     席位序（第 i 行 ↔ `owners[i]`）
-     * @param unitTextOf 兵力文案；缺省 ⇒ 四行的兵力整组收掉
-     * @param deadOf     该席位是否已被击杀；缺省 ⇒ 四行都不压黑
+     * 这样选点阶段（`this.model` 都还没建）也能把玩家显示出来；对局阶段由 `render` 每 0.15 秒调一次。
+     * @param owners 席位序（第 i 行 ↔ `owners[i]`）
+     * @param unitTextOf 兵力文案，缺省 ⇒ 四行兵力整组收掉；@param deadOf 是否已被击杀，缺省 ⇒ 都不压黑
      */
     private paintPlayerRows(
         owners: readonly ZCOwner[],
@@ -593,8 +589,7 @@ private fillPlayerRow(node: Node, index: number): void {
      * 金币栏「钱不够」反馈：金币图标跳动 + 数字闪红。
      * 由 `ZCGame.onHexClick` 在 `developHex` 因金币不足失败时调（判据是 `ZCActionFailureReason`，不是中文文案）。
      * 棋盘上给不出这段反馈 —— 那一格的图标与价格照旧，让底部金币栏自己说「钱不够」。
-     * `render()` 只写 `goldLabel.string`、从不写 color / scale，所以这段表现不会被打断；
-     * 但连点必须能重来：两个入口都先停上一次的动画，收尾一律落回静止态。
+     * `render()` 只写 `goldLabel.string`、不碰 color / scale；连点必须能重来，收尾落回静止态。
      */
     flashInsufficientGold(): void {
         if (!this.playing) return;
@@ -737,8 +732,7 @@ private fillPlayerRow(node: Node, index: number): void {
     /**
      * 显示本局携带的那件神器的图标。
      * prefab 上 `ArtifactIcon` 原硬绑 `image/gameui/zd_faqi.png`（通用「神器」按钮图），
-     * 表现为资源格显示「霜封冰刃」、HUD 却显示一把石锤。帧来源与资源格同一份
-     * （`ZCGameLoader` 预加载的 `image/artifact/<icon>`），不额外加载、不硬绑。
+     * 表现为资源格显示「霜封冰刃」、HUD 却显示一把石锤。帧来源与资源格同一份（`ZCGameLoader` 预加载）。
      * `null` = 没加载到 ⇒ 保留 prefab 原帧，别留空白。
      */
     setArtifactFrame(frame: SpriteFrame | null): void {
@@ -1027,10 +1021,9 @@ private fillPlayerRow(node: Node, index: number): void {
 
     /**
      * 播一次全屏水浪（神器「希瓦的守护」点击成功的唯一播放入口）。
-     * - **cover 铺满**：缩放按 `zcArtifactWaterScale` 算，入参先把可见尺寸换算到 HUD 本地坐标
-     *   （HUD 根 720×1280 且 `_lscale = 0.9`，不除就只铺到 648×1152、四周露边框）。
-     * - **挂 HUD 根、排最后**：压住顶部信息带 / 底部栏 / 首领条；HUD 根没有 Mask，子节点可超出 720×1280。
-     * - **可重入**：连点两次先把旧的那层收掉再起新的，不叠两层。
+     * **cover 铺满**：缩放按 `zcArtifactWaterScale`，入参先把可见尺寸换算到 HUD 本地坐标（HUD 根 720×1280 且 `_lscale = 0.9`，不除只铺到 648×1152）。
+     * **挂 HUD 根、排最后**：压住顶部信息带 / 底部栏 / 首领条；HUD 根没有 Mask，子节点可超出 720×1280。
+     * **可重入**：连点两次先收掉旧的那层再起新的，不叠两层。
      */
     playArtifactWater(): void {
         const prefab = this.artifactWaterPrefab;
@@ -1073,10 +1066,8 @@ private fillPlayerRow(node: Node, index: number): void {
 
     /**
      * 视口（`MapScrollView/view`）的 `UITransform`。
-     * prefab 上静态挂着且无人赋值 ⇒ 取不到就是 prefab 错，直接 `!` 爆掉，不留降级分支
-     * （降级会把 prefab 错误伪装成「镜头有点怪」）。
-     * 缓存：视口尺寸由 Widget 决定、`UITransform` 实例不换，所以全类只查一次；
-     * 全景倍率、背景铺满、拖动约束、双指锚点四处都要它，收敛成一处后用例可按「只出现一次」钉死。
+     * prefab 上静态挂着且无人赋值 ⇒ 取不到就是 prefab 错，直接 `!` 爆掉，不留降级分支。
+     * 缓存：视口尺寸由 Widget 决定、实例不换，全类只查一次；四处都要它，收敛成一处后用例可按「只出现一次」钉死。
      */
     private get mapViewportTransform(): UITransform {
         if (!this.viewportTransform) this.viewportTransform = this.mapViewport.getComponent(UITransform);
@@ -1110,10 +1101,9 @@ private fillPlayerRow(node: Node, index: number): void {
 
     /**
      * 背景和棋盘继续共用 `content` 的平移与缩放，但背景尺寸要覆盖全面屏视口。
-     * prefab 的 Background 原靠 Widget 固定在 720×1280 内容区中心（局部 y=-640），
-     * 而镜头把整个 content 当地图坐标系缩放平移；窄长屏的全景缩放受地图宽度限制，
-     * 1660×2916 的背景缩下来后上下会露出视口。这里关掉 Widget 重定位，令背景中心对齐地图包围盒，
-     * 并按全景缩放下的视口尺寸 + 最大拖动范围等比 cover。
+     * prefab 的 Background 原靠 Widget 固定在 720×1280 中心（局部 y=-640），而镜头把整个 content 当地图坐标系缩放平移；
+     * 窄长屏的全景缩放受地图宽度限制，1660×2916 的背景缩下来后上下会露出视口。
+     * 这里关掉 Widget 重定位，令背景中心对齐地图包围盒，并按视口尺寸 + 最大拖动范围等比 cover。
      */
     private fitMapBackground(): void {
         // 由 prefab 绑定（曾按名 `getChildByName('Background')` 取 —— 每帧字符串查表，
@@ -1172,10 +1162,9 @@ private fillPlayerRow(node: Node, index: number): void {
 
     /**
      * 对局期间的停靠点：`-focus * scale` 正好让落点落在视口正中。
-     * 没给落点时退回整盘中心（3 / 4 人图上差别是「自己家」与「中立空白」）；拖动边界仍按整盘算，
-     * 所以停在自家主城也不会把棋盘拖出可视区。
-     * 给了落点再按需求把主城往下让 100px（`ZC_MAP_HOME_CENTER_OFFSET_Y`）：
-     * 屏幕 y 向上为正 ⇒ 让主城落在 `(0, -100)` 等价于镜头中心落在 `focus + 100`，即 `mapOffsetY = -(focus.y * scale) - 100`。
+     * 没给落点时退回整盘中心；拖动边界仍按整盘算，所以停在自家主城也不会把棋盘拖出可视区。
+     * 给了落点再按需求把主城往下让 100px：屏幕 y 向上为正 ⇒ 让主城落在 `(0, -100)` 等价于镜头中心落在 `focus + 100`，
+     * 即 `mapOffsetY = -(focus.y * scale) - 100`。
      */
     private mapRestCenterAtScale(scale: number): { x: number; y: number } {
         const focus = this.mapFocus;
@@ -1230,9 +1219,8 @@ private fillPlayerRow(node: Node, index: number): void {
     /**
      * 双指缩放：把两指间距的变化换算成倍率，锚点是两指中点。
      * 必须用 `getAllTouches()` 而不是 `getTouches()`：后者只报「这一帧有变动的触点」，
-     * 第一根按住不动、第二根刚落下时只报第二根 ⇒ 拿不到指间距，永远起不了缩放。
-     * 返回 true = 这一帧由缩放接管，调用方不要再走棋盘拖动（否则捏合会顺带把地图拖走）。
-     * 参照在 `beginPinch` 落指时就记好，第一帧 move 就能缩放，不中途「吃一帧」。
+     * 第一根按住不动、第二根刚落下时拿不到指间距，永远起不了缩放。
+     * 返回 true = 这一帧由缩放接管，调用方不要再走棋盘拖动；参照在 `beginPinch` 落指时已记好，不中途「吃一帧」。
      */
     private stepPinch(event: EventTouch): boolean {
         const touches = typeof event.getAllTouches === 'function' ? event.getAllTouches() : [];

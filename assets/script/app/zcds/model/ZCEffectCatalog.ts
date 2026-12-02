@@ -660,7 +660,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         notes: '69001 箭塔弹体：弓兵通用箭矢，`pvpSkill` 30691；白三角拖尾在拖尾表',
     },
     {
-        // 69002 电塔的落雷。需求原话「敌人进入守卫塔的攻击距离时，**直接在敌人的坐标位置**
+        // 69002 电塔的落雷。需求原话「敌人进入守卫塔的攻击距离时，直接在敌人的坐标位置
         // 播放雷武将的闪电特效（序列帧）」⇒ 锚点必须是 `target`，不是 `caster`。
         // 层置顶：雷电从天上劈在单位身上，压地面层会被单位自己盖住。
         prefabPath: ZC_EFFECT_PATHS.thunderGeneral,
@@ -746,7 +746,7 @@ export const ZC_EFFECT_TRAIL_SPECS: Readonly<Record<string, IZCEffectTrailSpec>>
         startX: -14.3, length: 67.2, rootHalfWidth: 13.4, tipHalfWidth: 1.05, slices: 12,
         color: [255, 255, 255], alpha: 0.55,
     },
-    //  2026-12-02 第 83 批：守卫塔 69001 的箭矢（用户「带白色三角形拖尾」）。
+    //  守卫塔 69001 的箭矢（「带白色三角形拖尾」）。
     //  宿主不设 `nodeScale`（目录里那条 spec 只有 `layer`）⇒ 下列几何就是屏幕像素。
     //  箭身比卡牌子弹长而细，所以根部半宽收到 7、长度给到 55 —— 再长会拖到塔身上，
     //  看起来像「箭后面还挂着一根杆」。
@@ -913,27 +913,27 @@ export const ZC_EFFECT_MISSILE_BY_UNIT: Readonly<Record<string, IZCEffectMissile
         missilePrefabPath: ZC_EFFECT_PATHS.missileBody,
         impactPrefabPath: ZC_EFFECT_PATHS.missileImpact,
         //  弧线中段最大横向偏移（世界 px）。一格 = `HEX_GRID_LOGICAL_ROW_STEP` 42 ⇒ 96 ≈ 2.3 格。
-        //  2026-11-30 用户口径「追踪导弹的曲线应该加大弧度，更加的弯曲」（附红线示意：
+        //  口径「追踪导弹的曲线应该加大弧度，更加的弯曲」（附红线示意：
         //  导弹先向下兜出去、再抬回目标）。原值 36（≈0.86 格）在屏上只有 28px 摆幅，
         //  肉眼看就是「几乎直线」，所以 96 是照红线那张图的兜幅给的。
-        //  🔴 这条弧线现在是**模型侧**的：`ZCProjectileSystem` 每步按同一个 `sin(π·flown)`
+        //   这条弧线现在是模型侧的：`ZCProjectileSystem` 每步按同一个 `sin(π·flown)`
         //  把弹道本身平移 ⇒ 判定与画面完全同源，「擦到谁就炸谁」才成立。视图不再二次横推。
         arcOffset: 96,
         speed: 200,
-        //  🔴 这里**不登记 `count`**（去掉原值 3）。
+        //   这里不登记 `count`（去掉原值 3）。
         //  `count` 是「恒定发数」，会整体盖掉 `pvpSkillPlan.strikeCount` 的等级成长 ——
         //  登记 3 之后 L2 的 4 枚、L3 的 5 枚永远发不出来（设计案第 50 行 K/L/M 列写死 3/4/5）。
         //  去掉后发数 = 表里 `strikeCount`，每枚各锁一个目标，符合「发射 N 枚、每枚独立锁定」。
-        //  历史：2026-11-05 曾用 `count: 3` 治「一次出现 6 颗」—— 那个 6 其实是**两条龙各自
-        //  施法**（3+3），单次施法本身没错；用恒定发数压掉等级成长属于治错了地方。
+        //  历史：曾用 `count: 3` 治「一次出现 6 颗」—— 那个 6 其实是两条龙各自
+        //  施法（3+3），单次施法本身没错；用恒定发数压掉等级成长属于治错了地方。
         //  同类参照 68024：它的注释也明确「不登记 count」。
     },
-    //  2026-11-25 第 51 批：急冻瓜 68024「急冻光线」102404。
-    //  它原来是**没有弹体**的 —— `applyRandomStrike` 拿不到 missile spec 就走 else 分支
+    //  急冻瓜 68024「急冻光线」102404。
+    //  它原来是没有弹体的 —— `applyRandomStrike` 拿不到 missile spec 就走 else 分支
     //  「目标身上原地闪一下 + 立刻结算」。用户要「普通子弹飞行时箭头方向朝向目标」⇒
     //  必须真的飞，于是登记成 missile：`pushProjectile` 生成弹道，命中时结算伤害 + 麻痹。
     //  · `arcOffset: 0`：直线飞（弧线是镭射飞龙 68010 的口径，冰弹不需要）。
-    //  · **不登记 `count`**：`strikeCount = 3` 要「三个目标各一发」，登记了 count 反而会
+    //  · 不登记 `count`：`strikeCount = 3` 要「三个目标各一发」，登记了 count 反而会
     //    从候选里重复取、把 3 发都砸在同几个人身上（见 `ZCSkillResolutionSystem` 的 volley）。
     //  · 不给 `speed`：复用 `attackProfile.projectileSpeed`，与普攻弹速一致。
     //  · `warmup: false`：两颗 prefab 合计 ~8MB 美术（13 帧命中帧每张 300~600KB），
@@ -966,9 +966,9 @@ export function zcEffectMissilePaths(): readonly string[] {
 
 /**
  * 守卫塔攻击的观感参数，按 pvpSkill.skillId 索引。
- * 四座塔的攻击档案是 30691~30694（ZCPvpConfigCompiler 按 30690 + (towerId - 69000) 推出来，
+ * 四座塔的攻击档案是 30691~30694（ZCPvpConfigCompiler 按 30690 + (towerId - 69000) 推出，
  * 与 towerDefence.unitSkillId 同源），一套塔换技能行就换表现，键跟着技能走才不错位。
- * 这里只放表现，不放数值：areaRadius / projectileSpeed / damageRate 都在 PVP-技能.xlsx，表是唯一真源。
+ * 这里只放表现：areaRadius / projectileSpeed / damageRate 以 PVP-技能.xlsx 为唯一真源；
  * splashDamageRate 例外落在代码，因为 pvpSkill 没有这一列。
  */
 export interface IZCTowerAttackFx {

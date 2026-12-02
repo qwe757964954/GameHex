@@ -19,10 +19,8 @@ export interface IZCSkillAnnounceSkeletonLike {
 
 /**
  * 卡面形象的目标高度（逻辑 px）。
- *
- * 取自参考图比例：323×691 的手机截图上形象约 90×73（原图 px），按 720 宽设计稿归一
- * ⇒ 高约 165、占屏高约 13%。别再放大：通报挂在全屏演出层（`overlayLayer`），
- * 不跟棋盘缩放走，改大就会压住左侧玩家列表。
+ * 取自参考图比例：323×691 截图上形象约 90×73，按 720 宽归一 ⇒ 高约 165、占屏高约 13%。
+ * 别再放大：通报挂全屏演出层、不跟棋盘缩放走，改大就会压住左侧玩家列表。
  */
 export const ZC_SKILL_ANNOUNCE_ART_HEIGHT = 165;
 
@@ -144,9 +142,7 @@ export function zcSkillAnnounceArtWidth(
 
 /**
  * 骨架里的第一条动画名。
- *
- * `sp.SkeletonData` 本身不带动画列表（3.8.8 里 `animations` 不在公开字段上），必须走
- * `getRuntimeData(true)` —— 与 `ZCTestKapaiStage` 读骨架高度是同一条公开出口。
+ * `sp.SkeletonData` 不带动画列表（3.8.8 里 `animations` 不在公开字段上），必须走 `getRuntimeData(true)`。
  * 取不到返回空串，调用方就不播（底光停在第 0 帧，仍可见），不抛错。
  */
 export function zcSkillAnnounceAnimationOf(data: IZCSkillAnnounceSkeletonLike | null | undefined): string {
@@ -161,12 +157,10 @@ export function zcSkillAnnounceAnimationOf(data: IZCSkillAnnounceSkeletonLike | 
 }
 
 /**
- * 底光节点的缩放：把骨架的**画布高**折算到「形象高 × {@link ZC_SKILL_ANNOUNCE_SPINE_SCALE}」。
- *
- * 不能直接 `setScale(1.35)`：`landscape_tab_anim` 的画布是 352×352，而卡面只有 165 高，
- * 照抄倍率会把底光放大到 475 高、把形象整个盖住（而且不报错，只是"看起来不对"）。
- * 画布高度走 `getRuntimeData(true).height`（`ZCUnitView.spineCanvasHeight` /
- * `CardUnitPreview` 同一条路）；拿不到就退回 1 —— 宁可按原尺寸，也不能返回 0（0 缩放在屏上就是没有）。
+ * 底光节点的缩放：把骨架的**画布高**折算到「形象高 × `ZC_SKILL_ANNOUNCE_SPINE_SCALE`」。
+ * 不能直接 `setScale(1.35)`：`landscape_tab_anim` 画布 352×352、卡面只有 165 高，
+ * 照抄倍率会把底光放大到 475 高、把形象整个盖住（且不报错）。画布高走 `getRuntimeData(true).height`；
+ * 拿不到就退回 1 —— 宁可按原尺寸，也不能返回 0（0 缩放在屏上就是没有）。
  */
 export function zcSkillAnnounceGlowScale(
     data: IZCSkillAnnounceSkeletonLike | null | undefined,

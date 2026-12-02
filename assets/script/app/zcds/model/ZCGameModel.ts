@@ -859,7 +859,7 @@ export class ZCGameModel {
                 const center = this.hexCenter(hexId);
                 this.grantGold(owner, amount, center.x, center.y,
                     FLOAT_TEXT_GOLD_INCOME_SECONDS, 'goldincome');
-                //  需求 2026-10-15 row12 / row13：「建筑生成金币的倒计时结束也播放一次
+                //  需求row12 / row13：「建筑生成金币的倒计时结束也播放一次
                 //【建筑生成单位动画】」「基地和金矿建筑生成金币时，也播放一次建筑的抖动效果，
                 // 效果和已经做好的【建筑生成单位角色】动画一致」。
                 //
@@ -886,7 +886,7 @@ export class ZCGameModel {
             },
             spawnHex: hex => this.neutralFeatures.spawnHex(this.state, hex),
             //  产兵四项修正（`pvpAttrMap` 的 recruitCd/recruitMaxNum/singleRecruitNum/
-            //  singleRecruitLegionCount，2026-10-13）。建筑按卡的 `unitId` 找所属单位。
+            //  singleRecruitLegionCount，）。建筑按卡的 `unitId` 找所属单位。
             recruitPatch: (owner, card) => (card.unitId
                 ? this.unitStatPatches[owner]?.get(card.unitId) ?? {}
                 : {}),
@@ -956,7 +956,7 @@ export class ZCGameModel {
             strike: (unit, options) => ZCSkillResolutionSystem.strikeTargets(
                 this.state, unit, options, this.attackResolutionContext),
             // 经 placeAt 更新坐标与地块索引
-            //  「移形换影」这类闪现车道是**内联**在触发系统里的（不用 castXxx 回调），
+            //  「移形换影」这类闪现车道是内联在触发系统里的（不用 castXxx 回调），
             //  唯一的外呼就是这个 `blinkTo` ⇒ 通报只能挂在这里。
             //  往返闪现会调第二次，被 `announcedActiveSkills`（每卡每车道一次）挡掉。
  //   行为键必须由调用方透传：这条回调同时服务 `blink_strike`（移形换影）与
@@ -1036,7 +1036,7 @@ export class ZCGameModel {
             }
         } else {
             this.state = ZCSnapshotCodec.createInitialState(this.config, this.random);
-            //  `openGrideTime` 约束的是「两次点击之间的最小间隔」，计时从第一次翻格之后开始（用户 2026-11-11）：
+            //  `openGrideTime` 约束的是「两次点击之间的最小间隔」，计时从第一次翻格之后开始：
             //  新建快照时把 AI 时钟预置成一个完整间隔，第一次 `advance` 立刻给一拍（NPC 有钱且
             //  有相邻可翻格就当场动第一格），之后每 `aiDevelopIntervalSeconds` 秒一拍。
             //  若从 0 起算，这一列就变成了「开局干等 N 秒」的首刀延迟 —— 配 18 秒要等 18 秒才动，语义不符。
@@ -1225,7 +1225,7 @@ export class ZCGameModel {
             }
  //   只认「主动技能名字」：事件上写的可能是「豌豆普攻」/「·强化」变体 / `behaviorKey`
             //  原文。名单来自同一次技能计划扫描（`active_cd` / `active_attack` 才有），
-            //  不在名单里就不播 —— 这是用户口径「普通攻击和特效名字不需要」的唯一实现处。
+            //  不在名单里就不播 —— 这是口径「普通攻击和特效名字不需要」的唯一实现处。
             if (!this.announceNameAllowed(skillName)) {
                 announceLogOnce(`${unit.cardId}:${skillKey}:passive`,
                     `事件路径不通报（不是主动技名字）：${unit.cardId}「${skillName}」skillId=${event.skillId}`);
@@ -1283,7 +1283,7 @@ export class ZCGameModel {
         const cardId = unit.cardId;
         if (!cardId) return;
         const skillKey = `behavior:${behaviorKey}`;
-        //  用户口径「同卡只放 1 次」⇒ 记账键只有 cardId（这张卡第一条主动技播完就静音）。
+        //  口径「同卡只放 1 次」⇒ 记账键只有 cardId（这张卡第一条主动技播完就静音）。
         if (this.announcedActiveSkills.has(cardId)) {
             announceLogOnce(`${cardId}:announced`, `本卡已通报过：${cardId}（${behaviorKey} 不再弹）`);
             return;
@@ -1294,7 +1294,7 @@ export class ZCGameModel {
             return;
         }
  //   必须走 `.get()`：`announceSkillNamesOf()` 是 `ReadonlyMap`，写成 `map[key]`
-        //  编译器不报、运行期恒 `undefined` ⇒ 三道门全过、一条都不播（本批实测踩到）。
+        //  编译器不报、运行期恒 `undefined` ⇒ 三道门全过、一条都不播（实测踩到）。
         const nameKey = `${unit.unitId}:${behaviorKey}`;
         const skillName = this.announceSkillNamesOf().get(nameKey);
         if (!skillName) {
@@ -1856,7 +1856,7 @@ export class ZCGameModel {
         (this.state.artifactPendingAt ??= []).push(
             Math.round((this.state.elapsedSeconds + ZC_ARTIFACT_WATER_IMPACT_SECONDS) * 1e9) / 1e9);
         // 释放技能：神器是全局技，没有落点 ⇒ `params` 不传（协议注明「如无不用传」）。
-        //  这一拍**照常**现在发：协议里的"施法"是玩家动作，不是结算时刻。
+        //  这一拍照常现在发：协议里的"施法"是玩家动作，不是结算时刻。
         this.pushFrameEvent(ZCOwner.Player, FRAME_OP_SKILL, []);
         return this.success(`神器【${this.rules.artifactName}】发动！`);
     }
@@ -1995,7 +1995,7 @@ export class ZCGameModel {
         this.captureSystem.update(this.state, dt, (hex, owner) => this.captureEmptyTile(hex, owner),
             this.neutralFeatures.monsterTerritory);
         //  到点的神器结算（伤害与冻结要等全屏水浪播完才正式生效）。
-        //  🔴 放在本步**最后**（`refreshTileStates` 之前）而不是 `ZCArtifactSystem.tick` 之后：
+        //   放在本步最后（`refreshTileStates` 之前）而不是 `ZCArtifactSystem.tick` 之后：
         //  `damageUnit` 的飘字取 `unitPosition(target)`，那是"此刻"的坐标；若在本步移动之前结算，
         //  飘字记的是移动前的点，与同一帧快照里的 `freeX/freeY` 差一步位移（实测 0.378px）。
         //  冻结晚 0.05s 生效无感 —— 换来的是"飘字就在兵身上"这条能绝对相等地钉住。
@@ -2003,7 +2003,7 @@ export class ZCGameModel {
         this.refreshTileStates();
         // 首领关默认由配置的波次出怪、跳过通用敌方翻格；但只要本关配了 NPC 卡组
         // （`npcDeckFromTeam` = `npcTeam.npcCard` 投影），防守方仍要按卡组翻地块发育 ——
-        // 否则 NPC 整局站着不动，配表里的卡组一张都用不上（用户 2026-11-23）。
+        // 否则 NPC 整局站着不动，配表里的卡组一张都用不上。
         if (!this.pveDefence || this.config.npcDeckFromTeam) {
             this.state.aiClock = Math.round((this.state.aiClock + dt) * 1e9) / 1e9;
             if (this.state.aiClock >= this.aiDevelopIntervalSeconds) {
@@ -2112,10 +2112,10 @@ export class ZCGameModel {
             }
             if (!target) continue;
             this.state.spawnClocks[key] -= interval;
-            //  开火这一拍让整座塔抖一下（2026-12-02 第 83 批，需求「塔的顶部播放缩放动画，
+            //  开火这一拍让整座塔抖一下（需求「塔的顶部播放缩放动画，
             //  做不了就按建筑整体抖动做整个塔的抖动」）。塔顶没有独立节点 ⇒ 走整塔脉冲，
             //  复用产金 / 产兵那条已经不幂等的抖动通道（`pushBuildingShake` → `playBuildingShake`）。
-            //  🔴 只推通知、不写任何状态字段：抖动的起点必须落在**渲染层取走那一帧**，
+            //   只推通知、不写任何状态字段：抖动的起点必须落在渲染层取走那一帧，
             //  模型侧记时间会在暂停 / 追帧时漂。
             this.presentation.pushBuildingShake(tower.id, ZC_TOWER_FIRE_PULSE_STRETCH);
             const bonuses = this.bonusesFor(tower.owner);
@@ -2232,11 +2232,11 @@ export class ZCGameModel {
             velocityY: dirY * speed,
             collisionRadius: (skillProfile.collisionRadius ?? 3) * this.rules.combatDistanceScale,
             canHitAir: true,
-            //  抛物线（69001 箭矢 / 69003 导弹）。位移由 `ZCProjectileSystem` 折进**逻辑弹道**
+            //  抛物线（69001 箭矢 / 69003 导弹）。位移由 `ZCProjectileSystem` 折进逻辑弹道
             //  本身，「画面上那条弧」与「判定扫掠的那条弧」是同一份坐标 —— 视图不再二次横推
             //  （`ZCCombatEffectView` 第 567 行那段注释）。
             ...(fx?.arcOffset ? { arcOffset: fx.arcOffset } : {}),
-            //  落点范围半伤（69003）。直击那一下仍是全额；圈里的**其他**敌人各吃一半，
+            //  落点范围半伤（69003）。直击那一下仍是全额；圈里的其他敌人各吃一半，
             //  主目标不重复吃（`resolveProjectileHit` 里 `splash.id === target.id` 那条 continue）。
             ...(splash ? { splashRadius, splashDamageRate: splashRate } : {}),
             //  落点特效（69003 的「导弹技能命中」）。配了它，`lingerBeam` 就走爆炸那条分支：
@@ -2702,7 +2702,7 @@ export class ZCGameModel {
                 floatTextId: floatText?.id, kind: floatText?.kind, value: floatText?.value ?? null,
             });
         }
-        //  城墙受击特效：与飘字同一坐标（格心），职业取攻击方（需求）。
+        //  城墙受击特效：与飘字同一坐标（格心），职业取攻击方。
         this.pushStructureHitFx(unit.id, wall.owner, result.applied, center, 'wall');
         if (!result.killed) return;
         this.invalidateTerrain();
@@ -2777,13 +2777,13 @@ export class ZCGameModel {
                 delete feature.attackTargetUnitId;
                 delete feature.disengagedAt;
                 delete feature.regenUpdatedAt;
-                //  野怪「先溶解、再重生」（用户口径 2026-11-30）：这一拍 `neutralResourceId`
-                //  刚被清空，格内骨骼当场消失 —— 由模型专门报一条通知，渲染层在**野怪原地**
+                //  野怪「先溶解、再重生」：这一拍 `neutralResourceId`
+                //  刚被清空，格内骨骼当场消失 —— 由模型专门报一条通知，渲染层在野怪原地
                 //  补一团死亡特效（沿用单位那张【死亡特效】），否则就是「东西凭空没了」。
  //   必须在 `neutralResourceId = null` 之后、`spawnUnit` 之前的同一个位置推，
                 //  顺序反了也看不出来，但通知的语义是「这一格刚空出来」。
                 this.presentation.pushMonsterDeath(building.id);
-                //  收服后在本方的**主城**出生，主城没了退兵营、再退己方占据格、最后原地
+                //  收服后在本方的主城出生，主城没了退兵营、再退己方占据格、最后原地
                 //  （`zcReinforcementSpawnHexOf` 的四级兜底，产品口径见那里的注释）。
                 const spawnHexId = zcReinforcementSpawnHexOf(
                     this.state.hexes, unit.owner, building.id, center.x, center.y,
@@ -2835,7 +2835,7 @@ export class ZCGameModel {
             });
         }
         //  建筑受击特效：锚点仍是格心，视图按 `surface = 'building'` 抬到建筑图中心
-        //  （`ZCGameHex.prefab` 的 `BuildingIcon` 在 +15.65px）—— 2026-11-06 需求。
+        //  （`ZCGameHex.prefab` 的 `BuildingIcon` 在 +15.65px）——需求。
         //  `defender` 必须在伤害结算之前抓（拆掉那一拍 `building.owner` 已被改成攻方）。
         this.pushStructureHitFx(unit.id, defender, result.applied, center, 'building');
         if (!result.killed) return;
@@ -3309,7 +3309,7 @@ export class ZCGameModel {
                 this.tileStatesDirty = true;
                 this.invalidateTerrain();
                 // 金矿 / 兵营「被开发」：这两类资源领取后原地立起一座建筑，走「建筑被开发」的
-                // 点击动画（脉冲 ∥ 缩没、无卡牌），与「开出一块地」同一种观感（需求）。
+                // 点击动画（脉冲 ∥ 缩没、无卡牌），与「开出一块地」同一种观感。
                 if (isZCNeutralResourceBuilding(neutralResourceItemOf(itemId))) {
                     this.pushHexActivation(hexId, false, 0);
                 }

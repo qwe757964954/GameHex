@@ -595,7 +595,7 @@ export function buildZCTestKapaiCatalog(
     for (const card of sourceCards) {
         // 建筑卡（主城 / 金矿 / 塔 / 城墙）不出兵、没有技能行，默认不进切换列表。
         // 判定用 `type` 而不是「有没有兵种定义」：兵营卡若 unitId 配错，
-        // 必须**留在列表里**把诊断显示出来，不能悄悄消失。
+        // 必须留在列表里把诊断显示出来，不能悄悄消失。
         if (!options.includeBuildings && isBuildingCard(card.type)) {
             hiddenCount += 1;
             continue;

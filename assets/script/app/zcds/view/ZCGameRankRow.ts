@@ -4,28 +4,10 @@ import { RANK_PLAYING_TEXT } from '../model/ZCRankBoard';
 
 /**
  * 对局内排行榜的一行（prefab `ui/ZCGameRankRow`，628×128，行高 138 = 128 + 10 间距）。
- *
- * 行内元素与切图（设计稿坐标）：行底板 `phb_list_01/02`（黄色那张只给本机玩家自己，
- * 玩家排第几就贴第几行 —— 需求，改前是按「第一名」贴）、
- * 名次徽章 `icon_01/02/03`（只有前三名有图）、头像圆框 `common_txk` 96×96 + `icons/head` 头像、
- * 玩家名 Label（24.5px 深藏青 rgb(58,53,81)、左对齐不换行）、地块图标 `icon_tile` 48×50、
- * 右侧底板 `di_01`（地块数）/ `di_02`（比赛中…）。
- *
- * 地块数与「比赛中…」必须拆两个 Label
- *
- * 设计稿实测两者样式差异大：地块数 = 白字 24px +黑描边（压在 `di_01` 米色底上），
- * 「比赛中…」 = 深藏青 32px（压在 `di_02` 上）⇒ 各占一个 prefab 节点、由代码切 `enabled`。
- * 曾经共用一个 Label 按状态改 `fontSize`/`color` —— prefab 只存得下一套，
- * 虚拟列表回收复用时会残留上一态的样式。
- *
- * 两条易踩口径
- *
- * - `isPlaying` 为 true 时地块数一律不显示（不是显示 0）：对局中数字会跳变，画出来等于给假承诺。
- * - 第四名起没有徽章图 ⇒ `badgeRoot` 关掉、`rankText` 显出来；别拿第 3 张图糊过去
- * （那会让 4~N 名看起来都是铜牌）。
- *
- * 规则 162：视图与结构一律由 prefab 承载，这里只做全量赋值，不 `addComponent`、不 `new Node`。
-*/
+ * 行内元素：底板 `phb_list_01/02`（黄色只给本机玩家）、名次徽章 `icon_01/02/03`（只有前三）、头像圆框 `common_txk` + `icons/head`、名字 Label（24.5px rgb(58,53,81)）、地块图标 `icon_tile` 48×50、右侧底板 `di_01` / `di_02`。
+ * 地块数与「比赛中…」必须拆两个 Label（白字 24px + 黑描边 vs 深藏青 32px），各占一个节点由代码切 `enabled`，共用会在虚拟列表回收时残留上一态样式。
+ * 🔴 `isPlaying` 时地块数一律不显示（不是显示 0）；第四名起没有徽章图 ⇒ 关 `badgeRoot`、显 `rankText`。视图与结构一律由 prefab 承载。
+ */
 const { ccclass, property } = _decorator;
 
 @ccclass('ZCGameRankRow')
@@ -96,11 +78,10 @@ export class ZCGameRankRow extends Component {
 
 /**
  * 一次打开期间加载好的全部帧。
- *
  * `render` 拿到帧表才能跑 ⇒ 弹窗 `onOpen` 要先加载完再 `setTotalCount`，
  * 否则虚拟列表会用空帧渲染一遍再刷（表现为先闪一帧默认头像）。
- * 帧表挂在行组件上（而不是当参数层层传）是为了让 `render` 签名保持一行。
-*/
+ * 帧表挂在行组件上是为了让 `render` 签名保持一行。
+ */
 export interface IRankRowFrames {
     readonly rowBg: { readonly first: SpriteFrame | null; readonly normal: SpriteFrame | null };
     readonly rankBadge: Readonly<Record<number, SpriteFrame | null>>;

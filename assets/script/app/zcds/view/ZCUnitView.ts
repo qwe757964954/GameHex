@@ -15,11 +15,8 @@ const { ccclass, property } = _decorator;
 
 /**
  * spine 骨架 canvas 高 → 目标「等效画布高」（69.4），给 spine 单位定缩放。
- * 实测口径（`tmp/_spine_unit_scale.mjs`）：spine 可见高/骨架 canvas 高 = 0.970，
- * 要对齐序列帧可见高 67.27 ⇒ 目标 canvas 高 69.4。
- *
- * 导出是为了让离线/验证工具按**同一个数**摆模型（卡牌验证台的舞台），
- * 自己抄一份 69.4 迟早会漂移成「战场上大、预览里小」。
+ * 实测：spine 可见高 / canvas 高 = 0.970，要对齐序列帧可见高 67.27 ⇒ 目标 canvas 高 69.4。
+ * 导出是让离线验证工具按同一个数摆模型，自己抄一份迟早漂移成「战场上大、预览里小」。
  */
 export const ZC_SPINE_CANVAS_TARGET_HEIGHT = 69.4;
 export const ZC_MONSTER_HEALTH_BAR_GAP = 6;
@@ -32,23 +29,18 @@ export interface IZCUnitPresentation {
     /** 表现时间（秒），用于判断血条是否还在「被攻击后 3 秒」的显示窗口内。*/
     now: number;
     /**
- * 施法期间把美术整体上抬多少（屏上 px， 麻辣铁锅「喷射火焰」102603
-     * 「播放攻击动画时，角色上移 30px，触发特效时，角色在空中循环播放攻击动作」）。
-     *
-     * 来源是地面区域的 `casterLiftPx`（`self_aura` 施法者整段悬空）——
-     * 缺省 0 ⇒ 不抬，所有既有单位行为逐字不变。
-    */
+     * 施法期间把美术整体上抬多少（屏上 px）。
+     * 来源是地面区域的 `casterLiftPx`（`self_aura` 施法者整段悬空）；缺省 0 ⇒ 不抬，既有单位行为逐字不变。
+     */
     castLiftPx?: number;
 }
 
 /**
  * Rendering behaviour owned by ZCGameUnit.prefab.
- *
- * 七个引用（`rootTransform` / `visualRoot` / `sprite` / `fallback` / `fallbackTransform` / `fallbackLabel` / `healthBar`）
- * 连同 `VisualRoot`、`HealthBar` 两个容器节点都声明在 `ZCGameUnit.prefab` 里 ——
- * 这里不再 `getChildByName` 兜底，也不为「旧场景」现建 `VisualRoot`：
- * 那种兼容分支只会让一个「Inspector 全空」的视图静默存活。
-*/
+ * 七个引用（`rootTransform` / `visualRoot` / `sprite` / `fallback` / `fallbackTransform` / `fallbackLabel` /
+ * `healthBar`）连同 `VisualRoot`、`HealthBar` 两个容器都声明在 prefab 里 —— 不再 `getChildByName` 兜底，
+ * 也不为「旧场景」现建 `VisualRoot`：那种兼容分支只会让「Inspector 全空」的视图静默存活。
+ */
 @ccclass('ZCUnitView')
 export class ZCUnitView extends Component {
     /**
@@ -65,11 +57,9 @@ export class ZCUnitView extends Component {
 
     /**
      * 兵种美术 prefab 的固定骨架子节点与动画契约。
-     *
-     * 36 套上阵单位 prefab 统一为「根节点 + 子节点 `spine`」，SkeletonData 都提供
- * `idle` / `move` / `attack`（ 逐份 `getRuntimeData` 核实）。
+     * 36 套上阵单位统一为「根节点 + 子节点 `spine`」，SkeletonData 都提供 `idle` / `move` / `attack`。
      * 不再按后缀 / 大小写探测，也不再保留序列帧 `Animation` 分支。
-    */
+     */
     private static readonly VISUAL_SPINE_NODE_NAME = 'spine';
     private static readonly UNIT_ANIMATION_IDLE = 'idle';
     private static readonly UNIT_ANIMATION_MOVE = 'move';
@@ -85,11 +75,9 @@ export class ZCUnitView extends Component {
 
     /**
      * 顶点色染色的三种状态（`applyVisualTint`）。
-     *
-     * 用枚举值而不是 `boolean`：这一态同时承载「我方原色 / 其他玩家取灰 / 阵亡」，
-     * 折成布尔就表达不了「其他玩家且阵亡」该走哪一档。优先级：阵亡 > 其他玩家 > 原色
-     *（阵亡的 alpha 190 已经在表达「躺下」，再叠一层灰没有额外信息）。
-    */
+     * 用枚举而不是 `boolean`：这一态同时承载「我方原色 / 其他玩家取灰 / 阵亡」，折成布尔表达不了
+     * 「其他玩家且阵亡」。优先级：阵亡 > 其他玩家 > 原色（阵亡的 alpha 190 已在表达「躺下」）。
+     */
     private static readonly TINT_WHITE = 0;
     private static readonly TINT_OTHER_PLAYER = 1;
     private static readonly TINT_DEAD = 2;
@@ -107,26 +95,20 @@ export class ZCUnitView extends Component {
     private static readonly SPINE_CANVAS_TARGET_HEIGHT = ZC_SPINE_CANVAS_TARGET_HEIGHT;
     /**
      * 「整体外轮廓」副本的放大倍数。
-     *
-     * 副本绕脚点放大 ⇒ 脚底基本不动、越往上外扩越多（69px 高的兵头顶约 5px、脚底 ≈0），
-     * 正是站在地上的角色该有的样子。用倍数而不是固定像素：材质全局共用，而各兵种骨架的
-     * canvas 高差一个数量级（292~916），只有比例口径能让一套值通吃。
-    */
+     * 副本绕脚点放大 ⇒ 脚底基本不动、越往上外扩越多，正是站在地上的角色该有的样子。
+     * 用倍数而不是固定像素：材质全局共用，而各兵种 canvas 高差一个数量级（292~916）。
+     */
     private static readonly OUTLINE_COPY_SCALE = 1.08;
 
     /** 朝向判定的死区滞回阈值（避免在 ~90°/270° 附近微调角度时每帧左右闪烁翻转）。*/
     private static readonly FACING_HYSTERESIS_COS = 0.15;
 
     /**
- * 「首屏清单里没有这个兵的美术」要说一声（运动霸 68033）。
-     *
-     * 这条路径原本一条日志都没有：`ZCGameLoader` 的告警只覆盖「load 抛了」，覆盖不到
-     * 「压根没被要求加载」（`heroIds` 过滤 / GM 工具临时加兵），于是「美术没交图」「表配错路径」
-     * 「预加载漏了」三种故障在战场上长得一模一样 —— 都是一个「将」字占位色块。
-     *
-     * 缺图意图由运行控制器按需补载，所以这里只留一行 info
-     * （一次/兵种，静态集合跨局去重），把 `prefabPath` 打出来便于对表；补载真失败由控制器告警。
-    */
+     * 「首屏清单里没有这个兵的美术」要说一声。
+     * 原本一条日志都没有：`ZCGameLoader` 的告警只覆盖「load 抛了」，覆盖不到「压根没被要求加载」，
+     * 于是「美术没交图」「表配错路径」「预加载漏了」三种故障长得一模一样 —— 都是一个「将」字占位色块。
+     * 缺图意图由控制器按需补载，这里只留一行 info（一次/兵种，静态集合跨局去重），把 `prefabPath` 打出来对表。
+     */
     private static readonly reportedMissingPrefabs = new Set<string>();
 
     private static reportMissingPrefab(definition: Readonly<ZCUnitDefinition>): void {
@@ -217,13 +199,10 @@ export class ZCUnitView extends Component {
     /** 骨架脚点对齐原点，基准偏移为 0；悬空高度叠加在其上。*/
     private readonly visualBaseOffsetY = 0;
     /**
-     * 整体外轮廓 = 同一份美术 prefab 的第二个实例（放大 `OUTLINE_COPY_SCALE`、
-     * 只画不透明像素，排在美术后面 ⇒ 大出来的那一圈就是顺着角色外形的描边）。
-     *
-     * 不声明进 `ZCGameUnit.prefab`：它和 `visualNode` 一样是「按兵种不同」的美术实例，
-     * 进 prefab 反而要按兵种各建一份；这里与 `attachVisual` 同一条路径 `instantiate`。
-     * 所有上阵单位都是 spine 美术，轮廓副本始终按同一份 prefab 建。
-    */
+     * 整体外轮廓 = 同一份美术 prefab 的第二个实例（放大 `OUTLINE_COPY_SCALE`、只画不透明像素，
+     * 排在美术后面 ⇒ 大出来的那一圈就是顺着角色外形的描边）。
+     * 不声明进 prefab：它和 `visualNode` 一样是「按兵种不同」的美术实例，进 prefab 要按兵种各建一份。
+     */
     private outlineCopyMaterial: Material | null = null;
     private outlineCopyNode: Node | null = null;
     private outlineCopySkeleton: sp.Skeleton | null = null;
@@ -269,12 +248,9 @@ export class ZCUnitView extends Component {
     private appliedRootY = Number.NaN;
     /**
      * 朝向缩放用的复用 `Vec3` + 上次写入值 + 朝向滞回状态。
-     *
-     * 原先每帧 `setScale(new Vec3(...))`，46 个单位 × 60 帧 = 每秒近 3 千个短命对象，
-     * 正是 AGENTS.md 明令禁止的「update 路径分配临时对象」——表现为 GC 尖刺、
-     * 帧时间忽高忽低。这里改成复用实例，并且值没变就不写（setScale 会触发引擎侧
-     * 变换脏标记，没必要的写入本身也花钱）。
-    */
+     * 原先每帧 `setScale(new Vec3(...))`，46 单位 × 60 帧 ≈ 每秒 3 千个短命对象，会在 update 里造 GC 尖刺。
+     * 改成复用实例，且值没变就不写（setScale 会触发引擎侧变换脏标记，没必要的写入本身也花钱）。
+     */
     private readonly visualScale = new Vec3(1, 1, 1);
     private appliedVisualScaleX = Number.NaN;
     private appliedVisualScaleY = Number.NaN;
@@ -287,11 +263,9 @@ export class ZCUnitView extends Component {
     private appliedCastLift = Number.NaN;
     /**
      * 已写入的整棵子树透明度（0~255）；`-1` = 还没写过。
-     *
-     * 召唤物（舞王 103103 的舞伴）走 `unit.summonAlpha` 半透明；普通单位恒为 255。
-     * 单独记一份是因为池化：上一任舞伴淡到 128 回池，下一个普通单位必须被复位，
-     * 否则会「凭空出现一个半透明的敌人」。
-    */
+     * 召唤物走 `unit.summonAlpha` 半透明，普通单位恒 255。单独记一份是因为池化：
+     * 上一任舞伴淡到 128 回池，下一个普通单位必须被复位，否则会「凭空出现一个半透明的敌人」。
+     */
     private appliedSummonAlpha = -1;
     /** 懒挂的整棵子树 `UIOpacity`（与特效淡出同一条通道：一次级联，不逐层改 Sprite）。*/
     private summonOpacity: UIOpacity | null = null;
@@ -299,12 +273,9 @@ export class ZCUnitView extends Component {
     private spawnShakeStartedAt: number | null = null;
     /**
      * 本体生成动画（10% → 100%）的起点，与出生抖动**同一拍**由 `playSpawnShake` 记下。
-     *
-     * 为什么合在 `playSpawnShake` 里设：两个都由渲染层在「单位首次出现在快照那一帧」（`isBirth`）
-     * 各调一次，起点必然相同；拆成两个入口只会多一条「谁先谁后」的坑。
-     * 本字段对**所有**单位都会被记，但只有 `unit.neutralReinforcement === true`（被收服的野怪）
-     * 才真去读它 —— 普通单位逐帧拿到的仍是 1，尺寸与老版本逐字一致。
-    */
+     * 两者都在「单位首次出现在快照那一帧」（`isBirth`）各调一次，起点必然相同；拆两个入口只会多一条顺序坑。
+     * 本字段对所有单位都记，但只有 `unit.neutralReinforcement === true`（被收服的野怪）才读它。
+     */
     private spawnGrowStartedAt: number | null = null;
 
     /** 整体外轮廓（放大副本）的材质；null ⇒ 不出轮廓。*/
@@ -369,11 +340,9 @@ export class ZCUnitView extends Component {
 
     /**
      * 取这个兵种的美术 prefab；取不到就向控制器要一次补载（同一兵种只发一次）。
-     *
-     * 为什么不能只靠 `initialize` 那一刻：首屏清单是按后端英雄名单生成的，GM 工具临时加兵、
-     * 召唤链/波次漏登记的兵都不在里面 ⇒ 出生时必然取不到。补载是异步的，到货后由
-     * {@link attachDeferredVisual} 在下一帧 `render` 里接上。
-    */
+     * 不能只靠 `initialize`：首屏清单按后端英雄名单生成，GM 临时加兵、召唤链 / 波次漏登记的兵都不在里面。
+     * 补载异步，到货后由 `attachDeferredVisual` 在下一帧 `render` 里接上。
+     */
     private resolveVisual(definition: Readonly<ZCUnitDefinition>): Prefab | null {
         const prefab = this.presentationArt ? (this.presentationArt.unitVisualPrefabs.get(definition.unitId) ?? null) : null;
         if (prefab) return prefab;
@@ -498,11 +467,9 @@ export class ZCUnitView extends Component {
     /**
      * 建「整体外轮廓」副本：同一份美术 prefab 的第二个实例，同动画、放大 `OUTLINE_COPY_SCALE`、
      * 只画不透明像素（`shaders/unit-outline-copy`），排在美术后面 ⇒ 大出来的那一圈 = 描边。
-     *
-     * 子序：美术先在 `attachVisual` 里占 0（那时它是独子），副本后到会把它挤到 1 ⇒
-     * 最终 `[副本, 美术]`。改这里的下标要同步改 `attachVisual` 里那一行，否则副本会盖到角色身上
-     * （整只兵变成一个色块）。
-    */
+     * 子序：美术先在 `attachVisual` 里占 0，副本后到会把它挤到 1 ⇒ 最终 `[副本, 美术]`。
+     * 改这里的下标要同步改 `attachVisual` 那一行，否则副本会盖到角色身上（整只兵变成一个色块）。
+     */
     private attachOutlineCopy(prefab: Prefab): void {
         const copy = instantiate(prefab);
         copy.setParent(this.visualRoot);
@@ -683,11 +650,9 @@ export class ZCUnitView extends Component {
 
     /**
      * 把副本的动画对齐到美术当前那一拍。
-     *
-     * 只在代次变化（或刚恢复显示）时 `setAnimation`：它会让轨道从头计时，每帧调一次等于副本永远停在第一帧。
-     * 起播后同步主骨架当前的 `trackTime`，确保任何时刻激活副本都能与本体严丝合缝地锁相。
-     * `setAnimation` 返回 null = 骨架还没就绪（与 `playClip` 同一条自愈路径）⇒ 不记代次，下一帧再来。
-    */
+     * 只在代次变化（或刚恢复显示）时 `setAnimation`：它会让轨道从头计时，每帧调等于副本永远停在第一帧。
+     * 起播后同步主骨架的 `trackTime`；`setAnimation` 返回 null = 骨架还没就绪 ⇒ 不记代次，下一帧再来。
+     */
     private syncOutlineCopyClip(): void {
         const skeleton = this.outlineCopySkeleton;
         if (!skeleton || !this.currentClip || this.outlineSyncedEpoch === this.outlineClipEpoch) return;
@@ -700,20 +665,11 @@ export class ZCUnitView extends Component {
     }
 
     /**
-     * 把 `visualAssetScale`（资产客观缩放）与 `visualSize`（策划配的 `pvpCard.prefabSize`）
-     * 相乘写进 `visualBaseScale`，并立刻刷到节点上。
-     *
-     * 为什么要拆成两层而不是直接在 `initialize` 里乘一次：
-     * 节点是对象池复用的，`initialize` 有一条「同一个 prefab 直接复用美术子树」的早退分支。
-     * 如果系数只在建节点时算一次，那条早退分支就会沿用上一次的系数 ——
-     * 表里把某个兵的 `prefabSize` 从 1 改成 1.2，复用同一个 prefab 的另一个单位时
-     * 就会带着错的尺寸渲染，且不报错。拆开后早退分支重算一次即可自愈。
-     *
-     * 顺序不能反：是「先按 canvas 归一（技术性），再乘 prefabSize（表现性）」。
-     * 反过来的话 spine 单位会被自己的 canvas 高再抵消一次策划的意图。
-     *
-     * 复用同一个 `Vec3` 实例写入 —— 每帧/每次都 `new Vec3` 是 AGENTS.md 明令禁止的短命对象。
-    */
+     * 把 `visualAssetScale`（资产客观缩放）与 `visualSize`（`pvpCard.prefabSize`）相乘写进 `visualBaseScale`。
+     * 必须拆两层：`initialize` 有「同一 prefab 直接复用美术子树」的早退分支，系数只算一次的话早退会沿用上一次的
+     * （改 `prefabSize` 后带错尺寸渲染且不报错）。
+     * 顺序不能反：先按 canvas 归一（技术性），再乘 `prefabSize`（表现性）。复用 `Vec3` 实例写入。
+     */
     private applyVisualSize(): void {
         const asset = this.visualAssetScale;
         const size = this.visualSize;
@@ -742,26 +698,16 @@ export class ZCUnitView extends Component {
     }
 
     /**
-     * 血条：一格一根，尺寸按英雄/普通两档，只在尺寸变化时写一次。
-     *
-     * - 尺寸只在变化时写，绝不能每帧写 —— 这是「打一下血条先短一下、下一帧又变回满血」的根因。
-     *
-     * 引擎 `ProgressBar._updateBarStatus` 有两个陷阱：
-     * 1. totalLength / progress 的 setter 都在「值没变」时直接 return，不会重算；
-     * 2. 重算时 宽度 = totalLength × progress，高度取填充条当时的 contentSize。
-     * 老代码每次 render 都先把填充条 contentSize 写回 (width, height)（本意只想改高度）：
-     * 宽度被抹成满条之后，紧接着的 totalLength / progress 双双因为值没变而早退、
-     * 不再重算 → 满血前的那一帧看起来"闪"了一下，下一帧就停在满条（颜色仍按 ratio 走）。
-    */
+     * 血条：一格一根，尺寸按英雄 / 普通两档，只在尺寸变化时写一次。
+     * 尺寸绝不能每帧写 —— 那是「打一下血条先短一下、下一帧又变回满血」的根因。
+     * `ProgressBar._updateBarStatus`：totalLength / progress 的 setter 在值没变时直接 return；
+     * 老代码每次把填充条 contentSize 写回 (width, height)，宽度被抹成满条后两个 setter 双双早退 ⇒ 闪一下后停在满条。
+     */
     /**
- * 召唤物半透明（舞王 103103「舞王召唤」的舞伴）。
-     *
-     * 设计口径「半透明的艺术加工」⇒ 模型给 `summonAlpha = 0.5`，这里只负责落到节点上。
-     * 走宿主节点的 `UIOpacity` 级联整棵子树（与 `ZCCombatEffectView` 的淡出同一条通道）：
-     * 单位美术是 spine + 血条 + 轮廓三套节点，逐层改 `Sprite.color` 会漏掉 spine。
-     *
-     * 缺省 `undefined` ⇒ 255（普通单位），且**必须复位** —— 对象池复用下这一任可能是
-     * 刚淡到一半就回池的舞伴，不复位会让下一个普通单位凭空半透明。
+     * 召唤物半透明（舞王 103103 的舞伴）。
+     * 口径「半透明的艺术加工」⇒ 模型给 `summonAlpha = 0.5`，这里只负责落到节点上。
+     * 走宿主节点的 `UIOpacity` 级联整棵子树：单位美术是 spine + 血条 + 轮廓三套节点，
+     * 逐层改 `Sprite.color` 会漏掉 spine。缺省 255，且**必须复位**，否则池化后下一个单位凭空半透明。
      */
     private applySummonAlpha(alpha: number | undefined): void {
         const target = alpha === undefined ? 255 : Math.round(255 * Math.max(0, Math.min(1, alpha)));

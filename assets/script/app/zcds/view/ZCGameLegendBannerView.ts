@@ -72,25 +72,10 @@ export const LEGEND_ROLE_DROP_Y = 80;
 export const LEGEND_ROLE_GENERATE_SECONDS = 0.7;
 
 /**
- * 立绘的目标画布高（px）：兼容方形旧图及 390×300 等宽幅阵容立绘，
- * 放大后都占这么高（ 需求「磁电菇（原「萨尔」）等旧角色，模型也要匹配 banner 的高度，
- * 放大对应的模型让它与 UI 等高」）。
- *
- * 为什么是 280 而不是底板的 417
- *
- * 底板是一张右边高、左边斜切的丝带（`legend_banner_02` 实测：`x = 0` 处可见 252 高、
- * `x = 719` 处 363 高）。立绘落在 `x = -192`（`png x = 168`），那一列的可见区是
- * `y ∈ [-189, 101]`、291 高 —— 拿 417 定高，狼头会顶穿丝带、脚也挂到框外。
- * 280 = 291 × 96%，留 11px 余量给斜切与放大取整。
- *
- * 为什么按画布高归一，而不是按可见高
- *
- * 运行时的 `SpriteFrame` 只给 `rect` / `originalSize`（这些图的 `.meta` 是
- * `trimType: none` ⇒ 两者都等于整块画布），拿不到 alpha 包围盒。而卡面图的画布
- * 存在多种规格，按画布归一的误差就是
- * 「同一画布内可见高的差异」：256 那批 221~249（12%）、84 那批 81~84（4%）——
- * 属于美术本身的高矮（巨力坚果就该比吉他手矮），不是需要抹平的偏差。
-*/
+ * 立绘的目标画布高（px）：兼容方形旧图及 390×300 等宽幅阵容立绘，放大后都占这么高。
+ * 为什么是 280 而不是 417：底板是右高左斜的丝带（x=0 处 252 高、x=719 处 363 高），立绘落在 x=-192，那一列可见区 291 高 —— 拿 417 定高，狼头会顶穿丝带、脚也挂到框外。
+ * 为什么按画布高归一：`SpriteFrame` 只给 `rect` / `originalSize`，拿不到 alpha 包围盒；误差就是美术本身的高矮（巨力坚果就该比吉他手矮），不需要抹平。
+ */
 export const LEGEND_ROLE_TARGET_HEIGHT = 280;
 
 /**
@@ -101,36 +86,29 @@ export const LEGEND_ROLE_BOTTOM_Y = -188;
 
 /**
  * 立绘缩放系数 = 目标高 / 画布高。
- *
  * 非法值（解析器还没注入、`spriteFrame` 为空、画布高为 0）一律返回 `1` ——
- * 此时立绘画成原尺寸（256 高）而不是 `NaN`／`Infinity`：
- * `setScale(NaN)` 会让节点整个消失且不报错。
-*/
+ * 此时画成原尺寸而不是 NaN / Infinity：`setScale(NaN)` 会让节点整个消失且不报错。
+ */
 export function legendRoleScaleOf(frameHeight: number | null | undefined): number {
     if (typeof frameHeight !== 'number' || !Number.isFinite(frameHeight) || frameHeight <= 0) return 1;
     return LEGEND_ROLE_TARGET_HEIGHT / frameHeight;
 }
 
 /**
- * 立绘的静止位 y：底边贴在 [`LEGEND_ROLE_BOTTOM_Y`]、往上长目标那么高。
- *
- * 中心锚点 ⇒ `底边 + 高 / 2`，而「高」恒为 `画布高 × 缩放系数 = 目标高`，
- * 所以它是个常量，不随卡面图规格变（84 与 256 放大后底边对齐、顶边也齐）。
- *
+ * 立绘的静止位 y：底边贴在 `LEGEND_ROLE_BOTTOM_Y`、往上长目标那么高。
+ * 中心锚点 ⇒ `底边 + 高 / 2`，而「高」恒为 `画布高 × 缩放系数 = 目标高` ⇒ 常量，不随卡面图规格变。
  * 它取代了 prefab 里 `Role.y = -21.798`：那是「256 原生不缩放」时代的位置，
  * 放大到 280 之后沿用会让立绘整体上浮 26px、狼头戳出丝带上沿。
-*/
+ */
 export function legendRoleRestY(): number {
     return LEGEND_ROLE_BOTTOM_Y + LEGEND_ROLE_TARGET_HEIGHT / 2;
 }
 
 /**
  * role 生成段的进度（`0` = 还没开始 ⇒ 透明 + 高悬 80px；`1` = 落位 + 全不透明）。
- *
  * `elapsedSeconds` 从横幅弹出那一刻起算、`slideSeconds` 是扇入段时长：
- * 扇入没播完时进度恒 0（需求「当生成动画完成时，再展示 role 节点生成动画」），
- * 扇入结束后 0.7s 内线性推到 1。
-*/
+ * 扇入没播完时进度恒 0（需求「生成动画完成时，再展示 role 节点生成动画」），之后 0.7s 内线性推到 1。
+ */
 export function legendRoleProgress(elapsedSeconds: number, slideSeconds: number): number {
     if (!Number.isFinite(elapsedSeconds) || !Number.isFinite(slideSeconds)) return 0;
     const local = (elapsedSeconds - slideSeconds) / LEGEND_ROLE_GENERATE_SECONDS;
@@ -219,14 +197,9 @@ export class ZCGameLegendBannerView extends Component {
     private portraitResolver: ((owner: ZCOwner) => SpriteFrame | null) | null = null;
     /**
      * 落位用的本局人数、屏幕宽度与屏幕高度，由渲染层在横幅弹出前注入。
-     *
-     * 视图不自己猜人数：`ZCGameModel.activeOwners` 是唯一真源，而模型对象不传给视图
-     * （视图只拿到 `ZCCardReveal`）。人数没注入时按 2 人兜底 —— 与 `ZCMapConfig` 里
-     * 「未声明 playerCount 按 2 人」的既有口径一致。
-     *
-     * `viewHeight` 是竖排均分的唯一真源（每格高 = 它 / 人数）；
-     * `viewWidth` 只用于滑入动画的起止位置（弹出方式保持原样，仍是横向滑入）。
-    */
+     * 视图不自己猜人数：`ZCGameModel.activeOwners` 是唯一真源，而模型不传给视图；缺省按 2 人兜底。
+     * `viewHeight` 是竖排均分的唯一真源（每格高 = 它 / 人数）；`viewWidth` 只用于滑入动画的起止位置。
+     */
     private playerCount = 2;
     private viewWidth = ZCGameLegendBannerView.FALLBACK_VIEW_WIDTH;
     private viewHeight = FALLBACK_VIEW_HEIGHT;
@@ -240,12 +213,9 @@ export class ZCGameLegendBannerView extends Component {
     private plateHeight: number | null = null;
     /**
      * Role 节点当前的静止位 y，生成动画是相对它做偏移。
-     *
- * 起不再是「懒捕 prefab 原值」：立绘要放大到 [`LEGEND_ROLE_TARGET_HEIGHT`]，
-     * 静止位必须跟着缩放走（脚踩底板下沿），由 [`legendRoleRestY`] 算出。
-     * 仍然缓存一份，是为了让 `renderRoleGenerate` 每帧不必重算、也防止哪天有人
-     * 把 prefab 的 y 又调回去。
-    */
+     * 不再「懒捕 prefab 原值」：立绘要放大到 `LEGEND_ROLE_TARGET_HEIGHT`，静止位必须跟着缩放走，
+     * 由 `legendRoleRestY` 算出。仍缓存一份，是为了让 `renderRoleGenerate` 每帧不必重算。
+     */
     private roleRestY: number | null = null;
     /** 已写进 Role Sprite 的透明度；变了才写（透明度每帧都在变，但不必每帧都赋值）。*/
     private appliedRoleOpacity = -1;
@@ -255,15 +225,11 @@ export class ZCGameLegendBannerView extends Component {
     private readonly roleColorScratch = new Color(255, 255, 255, 255);
 
     /**
-     * 注入落位上下文。渲染层每帧都会调一次（`renderLegendBanners` 在循环里对每条
-     * 已存在的横幅重算落位上下文，好让人数变化时立刻重排），所以这里
-     * 绝不能顺手作废 `appliedWidth` / `appliedHeight` —— 那会让 `applyLayout` 每帧都判定"尺寸变了"，
-     * 每帧 `setContentSize`，等于把引擎变换脏标记按帧置满（AGENTS.md 禁update 路径的无谓写入）。
-     *
-     * 尺寸是否真变了由 `applyLayout` 自己按数值比对决定，人数 / 屏幕宽度变化时它自然会发现。
-     *
-     * 不用作废内容键 —— 落位上下文不影响选图选字。
-    */
+     * 注入落位上下文。渲染层每帧都会调一次（`renderLegendBanners` 对每条横幅重算），
+     * 所以这里绝不能顺手作废 `appliedWidth` / `appliedHeight` —— 那会让 `applyLayout` 每帧都判定
+     * 「尺寸变了」、每帧 `setContentSize`，把引擎变换脏标记按帧置满。
+     * 尺寸是否真变了由 `applyLayout` 按数值比对决定。落位上下文不影响选图选字，不用作废内容键。
+     */
     setLayout(placement: {
         readonly playerCount: number;
         readonly viewWidth: number;
@@ -324,13 +290,10 @@ export class ZCGameLegendBannerView extends Component {
     }
 
     /**
-     * role 节点的生成动画：扇入完成后，0.7s 内从静止位上方 80px 落回静止位、同时淡入
- * （需求 row11）。
-     *
-     * 透明度走 `Sprite.color` 的 alpha 而不是给角色节点加 `UIOpacity`：这条链上
-     * `renderContent` 只写 `spriteFrame` / `enabled`、从不碰 `color`，互不干扰；
-     * 而加组件要改 prefab 序列化（编辑器一存就可能被覆盖掉）。
-    */
+     * role 节点的生成动画：扇入完成后，0.7s 内从静止位上方 80px 落回静止位、同时淡入（需求 row11）。
+     * 透明度走 `Sprite.color` 的 alpha 而不是给角色节点加 `UIOpacity`：`renderContent` 只写
+     * `spriteFrame` / `enabled`、从不碰 `color`，互不干扰；加组件还要改 prefab 序列化。
+     */
     private renderRoleGenerate(elapsedSeconds: number, slideSeconds: number): void {
         const sprite = this.roleSprite;
         const ease = legendRoleEase(legendRoleProgress(elapsedSeconds, slideSeconds));
@@ -350,24 +313,10 @@ export class ZCGameLegendBannerView extends Component {
 
     /**
      * 让立绘统一占满横幅的立绘区：`scale = 目标高 / 画布高`。
-     *
- * 为什么必须缩放（需求）
-     *
-     * 横幅优先取阵容立绘，画布包含 390×300；回退图也可能是 256×256 或 84×84。
-     * `sizeMode = RAW` 会把节点直接定成画布尺寸 ⇒ 旧角色只有 84 高，
-     * 在 417 高的横幅里占 20%，截图里「磁电菇（原萨尔）小得像个图标」就是这么来的。
-     *
-     * 等比，不按单一轴
-     *
-     * 这里是 `setScale(s, s)`：方形原图等比放大不会拉扁 ——
-     * 早前废弃的那条口径（「按 `frame.height` 缩放到高度 333」）把固定框 × 方形图
-     * 拼在一起，才会纵向压扁 30%。别再退回「写死 UITransform 尺寸」的写法。
-     *
-     * 节点来自对象池 ⇒ 每次都绝对赋值
-     *
-     * `ZCNodePool.release` 只置 `active = false`，scale 残留；下一张卡若是另一档画布，
-     * 累乘会得到 `1.09^N`。所以解析器拿不到图（`frame = null`）时也要显式写回 1。
-    */
+     * `sizeMode = RAW` 会把节点定成画布尺寸 ⇒ 旧角色只有 84 高，在 417 高的横幅里占 20%。
+     * 等比、不按单一轴：早前「按 `frame.height` 缩放到 333」才会纵向压扁 30%。
+     * 节点来自对象池 ⇒ 每次都绝对赋值：`release` 只置 `active = false`，scale 残留，累乘会得到 1.09^N。
+     */
     private applyRoleScale(): void {
         const sprite = this.roleSprite;
         const frame = sprite.spriteFrame;
@@ -386,27 +335,20 @@ export class ZCGameLegendBannerView extends Component {
     }
 
     /**
-     * 横幅当前应占的宽度 = 屏幕宽度。
-     *
- * 用户 反馈：「传说牌弹出的 UI 提示应该对齐屏幕的宽度」——
-     * 之前是固定 720（设计稿宽），且底板在 prefab 里整体左移 62.6 ⇒ 左边贴边、右边空一截。
-     * `setLayout` 已把非法值兜成设计稿宽，这里直接用；单独抽一个方法是为了让
-     * 「滑入起点」和「实际尺寸」读同一个数（两处各写一个 720 迟早对不上）。
-    */
+     * 横幅当前应占的宽度 = 屏幕宽度（反馈：「传说牌弹出的 UI 提示应该对齐屏幕的宽度」）。
+     * 之前固定 720，且底板在 prefab 里整体左移 62.6 ⇒ 左边贴边、右边空一截。
+     * `setLayout` 已把非法值兜成设计稿宽；单独抽方法是为了让「滑入起点」和「实际尺寸」读同一个数。
+     */
     private bannerWidth(): number {
         return this.viewWidth > 0 ? this.viewWidth : DESIGN_WIDTH;
     }
 
     /**
-     * 把宽 / 高落到节点上：根节点与底板同时铺满屏幕宽度，立绘等其他子节点保持原尺寸。
-     *
-     * 底板必须跟着改宽：底图是 `_sizeMode = CUSTOM` 的 720×417 图，只改根不改底板的话
-     * 图片仍是 720 宽、右边留一条缝 —— 那正是本次反馈的画面。
-     * 底板必须回到 `x = 0`：它曾在 prefab 里被整体左移 62.6（连同标题 / 头像 / 卡名）。
-     * prefab 已改回设计位，这里再兜一次，免得哪天又被挪回去。
-     *
+     * 把宽 / 高落到节点上：根节点与底板同时铺满屏幕宽度，其他子节点保持原尺寸。
+     * 底板必须跟着改宽：底图是 `_sizeMode = CUSTOM` 的 720×417，只改根会右边留一条缝。
+     * 底板必须回到 `x = 0`：它曾在 prefab 里被整体左移 62.6；prefab 已改回设计位，这里再兜一次。
      * 跳过重复写入：`render` 每帧都调，`setContentSize` 会置引擎变换脏标记。
-    */
+     */
     private applyLayout(): void {
         const width = this.bannerWidth();
         const height = bannerHeightOf(this.viewHeight, this.playerCount);

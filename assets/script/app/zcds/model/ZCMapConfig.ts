@@ -699,7 +699,7 @@ export function parseZCMap(
             if (point.section !== undefined && point.section !== 0) throw new Error('中立资源点的分区必须为 0');
             if (homes.indexOf(id) >= 0) throw new Error('资源点位不能落在主城上');
             if (occupied.has(id)) throw new Error('资源点位不能重复');
-            // 2026-10-26：点位只认组合号（组内权重在 neutralResourceGroup 表里）。
+            // 点位只认组合号（组内权重在 neutralResourceGroup 表里）。
             // 旧 `pool` 地图必须用地图编辑器另存一次迁移 —— 静默兼容两套会让
             // 「点位抽了什么」有两处真源。
             if ((point as ZCMapResourcePoint & { pool?: unknown }).pool !== undefined) {

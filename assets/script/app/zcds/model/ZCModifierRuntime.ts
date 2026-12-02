@@ -1010,7 +1010,7 @@ export function resolveZCUnitDefinition(
 }
 
 /**
- * 与 resolveZCUnitDefinition 同输入，额外返回 2026-10-13 新增 9 种 statId 的累加 patch。
+ * 与 resolveZCUnitDefinition 同输入，额外返回新增 9 种 statId 的累加 patch。
  * 这 9 种不在 ZCUnitDefinition 上（没有基础值），只能以 patch 传给战斗结算；已有 8 种已改过 definition。
 */
 export function resolveZCUnitStatPatch(

@@ -8,7 +8,7 @@
 
 /** 一条弹体的自转配置；不登记 = 不转（绝大多数弹体）。*/
 export interface IZCBulletSpin {
-    /** 每秒转几圈。用户口径「1 秒转 2 圈」⇒ 2。*/
+    /** 每秒转几圈。口径「1 秒转 2 圈」⇒ 2。*/
     readonly turnsPerSecond: number;
 }
 

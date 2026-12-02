@@ -24,19 +24,10 @@ class ZCSettlementMvpActorPlayer extends Component {
 
 /**
  * 结算页 MVP 立绘位：把「本局输出最高的卡」的骨骼模型摆进 `MvpActor` 宿主节点播 `idle`。
- *
- * 与对局内兵种同一个 prefab 契约（36 套单位都是「根节点 + 子节点 `spine`」+ `idle`），
- * 高度按 **idle 首帧美术包围盒** 归一（设计稿 288 可见高 / 265 宿主高），再乘
- * `pvpCard.prefabSize` 的体型系数；脚点用包围盒 `minY` 对齐宿主底边，影子不会压出框。
- * 宿主持久、每局只换模型 —— 换数据时 `clear()` 掉上一只，不重建宿主。
- *
- * ⚠️ 只负责**立绘**：`MvpBlock` 里其它节点（尤其 `MvpIcon` 徽标）的坐标一律归 prefab，
- * 本类一个字都不写。曾按「角色头顶 + 间距」自适应挪徽标，prefab 改成「徽标与 Lv/名字 同一行、
- * 贴区左沿」后那套自适应会把徽标拽回旧坐标，实机就和预制体对不上（现场）。
- *
- * 不复用 `app/card/CardUnitPreview`：那个绑定 `Hero` 的 `cc.Sprite` 且会 `enabled=false`，
- * 结算立绘位是裸 `Node`（不带 Sprite），跨 feature 借用运行期组件也会破坏分层。
-*/
+ * 与对局内兵种同一 prefab 契约（根节点 + 子节点 `spine` + `idle`），高度按 **idle 首帧美术包围盒** 归一（288 / 265），再乘 `pvpCard.prefabSize`；脚点用包围盒 `minY` 对齐宿主底边。
+ * 宿主持久、每局只换模型；⚠️ 只负责立绘：`MvpBlock` 里其它节点（尤其 `MvpIcon` 徽标）坐标一律归 prefab，曾按「角色头顶 + 间距」自适应挪徽标，prefab 改成同一行后会把徽标拽回旧坐标。
+ * 不复用 `app/card/CardUnitPreview`：它绑定 `Hero` 的 `cc.Sprite` 且会 `enabled=false`，跨 feature 借用也破坏分层。
+ */
 export class ZCSettlementMvpActor {
     private visual: Node | null = null;
     private prefab: Prefab | null = null;

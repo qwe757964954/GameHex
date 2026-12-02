@@ -41,11 +41,9 @@ export function formatZCDefenceHpRate(hpRate: number): string {
 
 /**
  * 结算扣血动画时长（秒）。
- *
- * 与结算镜头拉远（`ZCGameHUDView.MAP_SETTLEMENT_ZOOM_SECONDS` 0.55s）同一拍：
- * 血条先降完、镜头再拉远、然后才扫场。取 0.5s 是因为这段要「看得出是个过程」
- * （BOSS 被打死那一下一条满血条瞬间归零很像卡帧），又不能拖住结算节奏。
-*/
+ * 与结算镜头拉远（0.55s）同一拍：血条先降完、镜头再拉远、然后才扫场。
+ * 取 0.5s 是要「看得出是个过程」（满血条瞬间归零很像卡帧），又不能拖住结算节奏。
+ */
 export const ZC_BOSS_HP_DRAIN_SECONDS = 0.5;
 
 /**
@@ -62,23 +60,11 @@ export function bossHpDrainRatio(from: number, to: number, elapsed: number): num
 }
 
 /**
- * 波次怪守城（塔防）模式左上角的首领条：骷髅 + `第4/8波` + 首领头像框 + 名字 + 红血条 + `X4`。
- *
- * 几何、尺寸与全部美术都在 `ZCBossPanel.prefab` 里（蓝湖「BOSS」稿，画布 720×1610，切片 1:1），
- * 代码只按数据刷「文案 / 头像 / 血量比例」。面板整体由 `ZCGame` 在守城局实例化并注入数据
- * （与 `ZCSpawnSelection` 同一条路子：`ZCGameLoader` 预加载 → `ZCGame` 实例化）。
- *
- * 两块文案的格式化（`formatZCDefenceWaveText` / `formatZCDefenceHpRate`）就放在本文件：
- * 它们只服务这一块面板（合并前在 `ZCDefenceWaveText.ts`， 山猫让合进来删掉那个模块）。
- *
- * 数据口径（山猫 定）：
- * · 血条 = 本波剩余总血量 / 本波总血量（按波聚合，不是取某只代表怪）
- * · `X{n}` = 该波的血量倍率（`wave.hpRate`）
- * · 头像与名字 = 当前波（`currentWaveId`）那波的怪
- *
- * 🔴 头像框 / 名字 / 血条 / 倍率这整组只在 **BOSS 波** 显示（`setBossBarVisible`），
- * 非 BOSS 波只留骷髅 + `第N/M波` 徽标；普通小怪走自己的头顶血条。
-*/
+ * 波次怪守城（塔防）模式左上角的首领条：骷髅 + `第4/8波` + 头像框 + 名字 + 红血条 + `X4`。
+ * 几何、尺寸与全部美术都在 `ZCBossPanel.prefab` 里（蓝湖「BOSS」稿，720×1610），代码只按数据刷「文案 / 头像 / 血量比例」；面板由 `ZCGame` 在守城局实例化并注入数据。
+ * 数据口径：血条 = 本波剩余总血量 / 本波总血量（按波聚合）；`X{n}` = `wave.hpRate`；头像与名字 = 当前波那波的怪。
+ * 🔴 头像框 / 名字 / 血条 / 倍率整组只在 **BOSS 波** 显示；非 BOSS 波只留骷髅 + `第N/M波` 徽标。两块文案格式化只服务这块面板，就放在本文件。
+ */
 @ccclass('ZCHudBossPanel')
 export class ZCHudBossPanel extends Component {
     @property({ type: Label, group: '节点引用', tooltip: 'WaveText：第N/M波（白字黑描边，压在沙地上）' })
@@ -109,17 +95,9 @@ export class ZCHudBossPanel extends Component {
 
     /**
      * 当前波的头像 / 名字 / 总血条显隐（「大血条」整组）。
-     *
- * 🔴 只在 BOSS 波为 true（恢复 SVN 回退）：非 BOSS 怪只有头顶血条，
-     * 这一组三者一起收起，普通波不再挂首领头像框 / 名字 / 总血条。
-     *
- * 波次徽标（`IconBoss` + `WaveText`）不在这里控制：它从第一波起常驻（用户）。
-     * 三处引用都取自本组件已绑定的 Inspector 引用，不需要在 prefab 上再加容器节点：
-     * · 头像框 = `Portrait`（`portraitIcon` 绑在它的子节点 `Icon` 上 ⇒ 要收的是父节点，
-     *   只藏 `Icon` 会在普通波留下一个空头像框）
-     * · 名字 = `BossName`
-     * · 血条 = `Bar`（`Fill` / `Rate` 的父节点）
-    */
+     * 🔴 只在 BOSS 波为 true：非 BOSS 怪只有头顶血条，这一组三者一起收起。波次徽标（`IconBoss` + `WaveText`）不在这里控制，它从第一波起常驻。
+     * 三处引用都取本组件已绑定的 Inspector 引用：头像框 = `Portrait`（要收父节点，只藏 `Icon` 会留个空框）、名字 = `BossName`、血条 = `Bar`。
+     */
     setBossBarVisible(visible: boolean): void {
         const portrait = this.portraitIcon.node.parent ?? this.portraitIcon.node;
         portrait.active = visible;
@@ -132,13 +110,10 @@ export class ZCHudBossPanel extends Component {
 
     /**
      * 全量赋值（每次渲染都会被调）。
-     *
      * 头像帧异步取得；切波尚未加载时清空旧图，避免把上一波的怪当作当前波。
-     *
-     * 血条分两条路：平时（对局中）按最新血量**直接落地**；只有在结算扣血动画期间
-     * （`beginHpDrain` 之后）才只记目标、由 `advanceHpDrain` 逐帧把条降下去 ——
-     * 这样「打怪时血条跟手」和「结算时看得见扣血」两件事互不影响。
-    */
+     * 血条分两条路：平时按最新血量**直接落地**；结算扣血动画期间（`beginHpDrain` 之后）只记目标、
+     * 由 `advanceHpDrain` 逐帧降 —— 「打怪时跟手」与「结算时看得见扣血」互不影响。
+     */
     render(progress: Readonly<ZCDefenceWaveProgress>, name: string, portrait: SpriteFrame | null): void {
         const wave = formatZCDefenceWaveText(progress);
         this.waveLabel.string = wave.text;
@@ -157,13 +132,11 @@ export class ZCHudBossPanel extends Component {
     }
 
     /**
-     * 结算起手：把血条钉在「死前那一刻的比例」上，随后的新血量改成补间落地。
-     *
+     * 结算起手：把血条钉在「死前那一刻的比例」上，随后新血量改成补间落地。
      * **必须在把最终血量 `render` 进面板之前调**，否则条已经跳到 0，起点就丢了。
-     * 这里不判「有没有真的掉血」—— 那一刻面板拿到的还是旧数据（新血量在随后的
-     * `render` 里才进来），判定统一放到 `advanceHpDrain` 的第一帧：没掉血 / 回血 /
-     * 条是隐藏的，就当场放行，调用方不会为空动画白等。
-    */
+     * 这里不判「有没有真的掉血」—— 那一刻面板还是旧数据；判定放到 `advanceHpDrain` 第一帧：
+     * 没掉血 / 回血 / 条隐藏就当场放行，调用方不会为空动画白等。
+     */
     beginHpDrain(): void {
         this.drainFrom = this.displayedRatio;
         this.drainElapsed = 0;

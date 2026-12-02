@@ -1,12 +1,8 @@
 /**
- * 弹道拖尾（锥形 + 渐隐）——纯几何，不 import 任何 `cc`。
- *
- * 形状是「宽端贴弹体、往外收成尖」：宽度从 `rootHalfWidth` 线性收到 `tipHalfWidth`，
- * 透明度从 `alpha` 衰减到 0。配置数据在 `ZCEffectCatalog.ZC_EFFECT_TRAIL_SPECS`，
- * 本文件只保留切段算法与兼容导出。
- *
- * 坐标：拖尾画在特效宿主节点的 `Graphics` 上，宿主已按「本地 +X = 飞行方向」旋转，
- * 所以沿 -X 伸展。所有长度都是本地 px，屏上还要乘宿主缩放。
+ * 弹道拖尾（锥形 + 渐隐）—— 纯几何，不 import 任何 `cc`。
+ * 形状「宽端贴弹体、往外收成尖」：宽度从 `rootHalfWidth` 线性收到 `tipHalfWidth`，透明度从 `alpha` 衰减到 0。
+ * 配置数据在 `ZCEffectCatalog.ZC_EFFECT_TRAIL_SPECS`，本文件只保留切段算法与兼容导出。
+ * 坐标：拖尾画在宿主节点的 `Graphics` 上，宿主已按「本地 +X = 飞行方向」旋转，所以沿 -X 伸展。
  */
 
 import { type IZCEffectTrailSpec, zcEffectTrailOf, zcEffectTrailPaths } from '../model/ZCEffectCatalog';
@@ -40,11 +36,8 @@ export function zcMissileTrailPaths(): readonly string[] {
 
 /**
  * 把一条拖尾切成 `slices` 段梯形。
- *
- * 宽度取线性：锥形的两条边必须是直线，缓动会把边画成外凸的弧形。
- * 渐隐的平滑程度靠段数解决，不靠曲线。
- *
- * @param alphaScale 额外的整体透明度倍率（0~1）；非法值按 1，不允许负数或 NaN。
+ * 宽度取线性：锥形的两条边必须是直线，缓动会把边画成外凸的弧形。渐隐平滑靠段数，不靠曲线。
+ * @param alphaScale 额外整体透明度倍率（0~1）；非法值按 1，不允许负数或 NaN。
  */
 export function zcMissileTrailQuads(
     spec: IZCMissileTrailSpec,

@@ -1721,8 +1721,8 @@ export class ZCSkillTriggerSystem {
                 missilePrefabPath: missileFx?.missilePrefabPath,
                 impactPrefabPath: missileFx?.impactPrefabPath,
                 arcOffset: missileFx?.arcOffset ?? 0,
-                //  L3「导弹飞行速度提高 20%」（设计案第 50 行 M 列，2026-12-02 落地）：
-                //  倍率只乘在**登记速度**上。没登记 `speed` 的（68024 急冻瓜）保持
+                //  L3「导弹飞行速度提高 20%」（设计案第 50 行 M 列，落地）：
+                //  倍率只乘在登记速度上。没登记 `speed` 的（68024 急冻瓜）保持
                 //  `undefined`，继续回落 `attackProfile.projectileSpeed` —— 先乘再判空会
                 //  把 undefined 变成 NaN，弹体直接不动（配了但静默失效，第 82 条那种坑）。
                 missileSpeed: missileFx?.speed == null
@@ -1731,7 +1731,7 @@ export class ZCSkillTriggerSystem {
                 missileCount: missileFx?.count,
                 forceVisual: forceVisual || undefined,
                 //  这一发实际作用在哪 —— 范围指示白环的圆心。
-                //  由 `strikeTargets` 挑完人之后写回，与子弹**同一份计算结果**。
+                //  由 `strikeTargets` 挑完人之后写回，与子弹同一份计算结果。
                 centerOut: strikeCenter,
             };
             const hits = context.strike!(unit, options);
@@ -1763,7 +1763,7 @@ export class ZCSkillTriggerSystem {
             //  否则玩家看到的是「圈还在、箭没了」。见 `IZCStrikeOptions.forceVisual`。
             fire(true);
             unit.strikeNextAt = now + interval;
-            //  🔴 每波把圈**挪到这一波的散布中心**：敌人会走，
+            //   每波把圈挪到这一波的散布中心：敌人会走，
             //  圈不跟就会出现「第一秒的圈、第五秒的箭」。`followCenter = true` ⇒
             //  复用同一条事件（原地改坐标 + 续命），不会叠成年轮。
             if (ringEnabled) this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
@@ -1830,9 +1830,8 @@ export class ZCSkillTriggerSystem {
     /**
      * 戈壁箭雨的持续窗口一开就画一圈范围指示。
      * 半径取实际搜索半径换回表值，不是裸 strikeRadius：被射程闸门收窄时圈要跟着小，
-     * 否则会出现「圈画到 210、实际只打到射程内」的假圈。寿命 = strikeSeconds，窗口关圈就没。
-     * 圆心是「这一发打在哪」而不是施法者脚下：由 strikeTargets 挑完人后回填 centerOut，
-     * 与子弹同一份计算结果；外面重算会因随机挑人得到另一个质心。
+     * 否则是「圈画到 210、实际只打到射程内」的假圈。寿命 = strikeSeconds，窗口关圈就没。
+     * 圆心是「这一发打在哪」，由 strikeTargets 挑完人后回填；外面重算会因随机挑人得到另一个质心。
      * 0 目标且非保底时 center 是 NaN，退回施法者。
      */
     private static pushStrikeRangeRing(
@@ -1848,7 +1847,7 @@ export class ZCSkillTriggerSystem {
         if (!zcRangeRingEnabledForUnit(unit.unitId)) return;
         const seconds0 = Math.max(0, params?.strikeSeconds ?? 0);
         if (!(seconds0 > 0)) return;
-        //  🔴 窗口内每波都会调到这里（为了跟随圆心），寿命必须取**剩余窗口**而不是整段
+        //   窗口内每波都会调到这里（为了跟随圆心），寿命必须取剩余窗口而不是整段
         //  `strikeSeconds`：否则最后一波会把圈续到技能结束之后，玩家对着一个空圈继续等。
         const remaining = unit.strikeUntil != null ? Math.max(0, unit.strikeUntil - state.elapsedSeconds) : undefined;
         const seconds = remaining != null ? Math.min(seconds0, remaining) : seconds0;
@@ -2127,7 +2126,7 @@ export class ZCSkillTriggerSystem {
         const readyAt = unit.chargeReadyAt;
         if (readyAt === undefined) { unit.chargeReadyAt = now + cooldown; return; }
         if (now < readyAt) return;
-        //  射程闸门（2026-11-27 用户报障「无目标也释放了」）：冷却到点时**必须**有敌人进
+        //  射程闸门（踩坑「无目标也释放了」）：冷却到点时必须有敌人进
         //  普攻射程才冲。本条车道没有 `dashSearchRadius`，所以口径取与普攻同源的
         //  `inAttackRange`（含 `attackRangePct` 与 `distanceScale`），不再自己定一个半径。
  //   位置必须在 `now < readyAt` 之后、`chargeReadyAt` 重写之前：闸门只挡住「这一拍要不要出手」，

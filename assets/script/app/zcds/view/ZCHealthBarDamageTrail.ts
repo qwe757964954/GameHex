@@ -15,21 +15,11 @@ const DAMAGE_TRAIL_FALLBACK_HEIGHT = 8;
 const DAMAGE_TRAIL_NODE_NAME = 'ZCDamageTrail';
 
 /**
- * 血条扣血白条（需求）：被扣掉的那一段先显示成白色，0.13s 内从右往左缩短消失，
- * 露出黑色底框。
- *
- * 单位条（`ZCUnitView`）与城墙/建筑条（`ZCHexView`）共用这一份实现 —— 两边都是
- * 「一根 `cc.ProgressBar` + 左侧锚点 (0, 0.5) 的填充条」，几何口径完全一致。
- *
- * 三条设计约束，改之前先读：
- *
- * 1. 白条是「被扣掉的那段」，不是「旧血量」：左缘钉在填充条的当前右缘上，
- * 右缘是「扣血前那条边」。所以宽度收窄时只有右缘往左走 —— 正是需求要的方向。
- * 2. 纯函数时间轴：只记 `startedAt`，每帧按 `now - startedAt` 算宽度（同 `ZCNeutralRewardFx`），
- * 不建 tween、不按 `dt` 累加，掉帧也不会跑偏。
- * 3. 画布懒建、只建一次：`Graphics` 挂在 `HealthBar` 的第一个子节点上（垫在填充条下面），
- * 这样「白条左缘」与「填充右缘」重合处的亚像素重叠永远由填充条盖住，不会出现白条吃掉一点血。
-*/
+ * 血条扣血白条（需求）：被扣掉的那一段先显示成白色，0.13s 内从右往左缩短消失，露出黑色底框。
+ * 单位条（`ZCUnitView`）与城墙 / 建筑条（`ZCHexView`）共用：都是「`ProgressBar` + 左侧锚点 (0, 0.5) 填充条」。
+ * 白条左缘钉在填充条当前右缘，右缘是扣血前那条边 ⇒ 收窄时只有右缘往左走；纯函数时间轴只记 `startedAt`，不建 tween、不累加 `dt`。
+ * 画布懒建、只建一次，挂在 `HealthBar` 第一个子节点（垫在填充条下）⇒ 重叠处由填充条盖住。
+ */
 export class ZCHealthBarDamageTrail {
     private node: Node | null = null;
     private graphics: Graphics | null = null;

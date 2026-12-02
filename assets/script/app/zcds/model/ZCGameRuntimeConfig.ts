@@ -64,9 +64,9 @@ export interface ZCRuntimeRules {
     hqMaxHp: number;
     /**
      * 主城外观图名（pvpCard 主城行的 buildIcon，如 base_main），不带目录与后缀。
-     * 主城不是上阵卡，走不了「按卡牌取建筑图」：isHqCard 把主城行从 playerDeck / enemyDeck 摘掉，
-     * ZCGame 建 buildingFramesByCardId 时扫不到它；主城格 cardId 恒为 null，ZCHexView 也不会问。
-     * 所以单独拍一个字段，由 ZCGameLoader 加载期按图名取帧（hqFrame）。空串 = 没配，回退 hq-base。
+     * 主城不是上阵卡：isHqCard 把主城行从卡组摘掉，按卡牌取建筑图扫不到它；
+     * 主城格 cardId 恒为 null，ZCHexView 也不会问。因此单独拍一个字段，
+     * 由 ZCGameLoader 加载期按图名取帧（hqFrame）。空串 = 没配，回退 hq-base。
      */
     hqBuildIcon: string;
     /** 单位受击仇恨保持秒数（默认 5s，可通过 pvpGlobal.hatredSeconds 配置）。*/

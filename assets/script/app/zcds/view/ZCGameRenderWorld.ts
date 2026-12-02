@@ -1211,9 +1211,8 @@ export class ZCGameRenderWorld {
 
     /**
      * 开局「点击金矿」提示：给金矿那一格套一圈整体描边，一直呼吸到它被点。
-     * 旧口径只闪 4 个周期就收手，玩家慢一拍就看不到；现在曲线没有窗口，收手只看「还能不能点」。
-     * 目标优先金矿地块（`tileType = mine`），再退到中立金矿资源点；id 第一次找到后缓存，不每帧全盘 find。
-     * 绘制落点是棋盘最上层的共享画布（`ensureHintOutlineGraphics`），不在格子的 `TerritoryOutline` 上。
+     * 曲线没有窗口，收手只看「还能不能点」；目标优先金矿地块（`tileType = mine`），再退到中立金矿资源点。
+     * id 第一次找到后缓存；绘制落点是棋盘最上层的共享画布（`ensureHintOutlineGraphics`）。
      * 必须挂 `renderDynamic`：呼吸要 60fps，走静态刷新会变成频闪。
      */
     private renderNeutralHint(frame: ZCGameRenderFrame): void {
@@ -2622,8 +2621,7 @@ export class ZCGameRenderWorld {
      * 把「挂在身上的持续表现」搬到**被挂单位**的当前坐标（需求：「护盾特效没有根据角色移动，停留在了原地」）。
      * ① 用世界坐标中转：单位在 `CharacterLayer`、特效在 `mapLayer`，直接抄局部坐标会错位。
      * ② 位置取单位节点而非快照 `freeX/freeY`：节点已有逐帧插值，用快照会在插值帧间滞后。
-     * ③ 不换父级：层序规则与 `pool.release` 的回收路径都不用改，单位被回收也不会把特效带走。
-     * 单位已离场 / 还没建出来 ⇒ 保持第一帧落位（不要跳到 0,0）。
+     * ③ 不换父级：层序规则与回收路径都不用改，单位被回收也不会把特效带走；单位已离场 ⇒ 保持第一帧落位。
      */
     private followSourceUnitPosition(
         event: Readonly<ZCCombatEvent> | Readonly<ZCProjectileState>,
@@ -2642,10 +2640,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 特效美术「到货即挂」+「没在清单就按需补载」，两个缺口合在这一个入口。
-     * 1. 后补没挂：渐进局首帧 `effectVisualPrefabs` 为空 Map，节点以 `visualNode === null` 建出；原逻辑只在建节点时
-     *    `initialize` 一次，后补到货也没人再挂。
-     * 2. 压根没被要求加载：特效清单按后端英雄名单过滤，兵营产兵 / 波次兵 / GM 临时兵不在名单里 ⇒ 永久消失且不报错。
-     * 单位侧早有同型按需补载（`ZCUnitView.resolveVisual` → `RequestUnitArt`），特效侧对齐它。
+     * 1. 后补没挂：渐进局首帧 `effectVisualPrefabs` 为空 Map，节点以 `visualNode === null` 建出；原逻辑只在建节点时 `initialize` 一次，后补到货没人再挂。
+     * 2. 压根没被要求加载：清单按后端英雄名单过滤，兵营产兵 / 波次兵 / GM 临时兵不在名单里 ⇒ 永久消失且不报错。
+     * 单位侧早有同型按需补载（`ZCUnitView.resolveVisual`），特效侧对齐它。
      */
     private resolveMissingEffectArt(view: ZCCombatEffectView, path: string, now: number): void {
         const late = this.effectVisualPrefabs.get(path);

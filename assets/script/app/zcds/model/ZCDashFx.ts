@@ -73,7 +73,7 @@ export function pushDashGuardVisualEvent(
         empowered: false,
         startedAt: now,
         durationSeconds: ZC_DASH_GUARD_SECONDS,
-        //  第 66 批：这圈护盾挂在人身上，角色移动时要跟着走（见上方注释）。
+        //  这圈护盾挂在人身上，角色移动时要跟着走（见上方注释）。
         followSourceUnit: true,
     });
 }

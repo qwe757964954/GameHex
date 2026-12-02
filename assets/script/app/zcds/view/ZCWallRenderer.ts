@@ -42,12 +42,10 @@ interface ZCVisibleWallSegment {
 
 /**
  * 城墙渲染器：把每个已开发领地的外墙按「砖沿六边形边、全盘按屏幕 y 排序」铺成节点。
- *
- * 墙砖是渲染派生的固定下标池（没有对应 model 实体，不参与 ECS 快照对账），所以本类
- * 自己持有 `wallSprites` 节点池，而不是塞进渲染世界的 scene：
- * - 重绘（terrainRevision 变化）时先把整池 `enabled=false`，再按可见段逐块取/建并启用；
- * - 多出的池节点保持隐藏；`destroy()` 时显式销毁（墙层由调用方持有，这里不销毁 layer）。
-*/
+ * 墙砖是渲染派生的固定下标池（没有 model 实体、不参与 ECS 快照对账），所以本类自己持有 `wallSprites`：
+ * 重绘（terrainRevision 变化）时先把整池 `enabled=false`，再按可见段逐块取 / 建并启用；多出的保持隐藏。
+ * `destroy()` 时显式销毁池节点（墙层由调用方持有，这里不销毁 layer）。
+ */
 export class ZCWallRenderer {
     /** 墙砖节点池，按可见段下标（y 降序）索引；空洞为 undefined（某段缺 prefab 时不挤位）。*/
     private readonly wallSprites: Array<Sprite | undefined> = [];

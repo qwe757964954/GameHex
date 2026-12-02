@@ -25,28 +25,17 @@ const GENERIC_FADE_RATIO = 0.7;
 /** 光束兜底线的颜色：偏青白的激光色，与镭射飞龙那根光束同色系。*/
 const BEAM_FALLBACK_COLOR = new Color(150, 240, 255);
 /**
- * 弹体 `body` 子节点名。
- *
- * 「卡牌常用子弹」那几份 prefab 由 `tools/build_card_bullet_fx.py` 统一生成，
- * 结构固定为「根 + `body`」；**抖动只改 `body` 的缩放、自转只改 `body` 的旋转**，都不动宿主 ——
- * 宿主 scale 已经被 `nodeScale / grow / sizeScale / effectScale` 用掉了，
- * 宿主 Z 又已经被飞行朝向用掉了（在那里再转会把弹道带歪）。
- * 找不到这个名字就静默不抖不转（存量弹体一根都不是这个结构）。
- *
- * 🔴 自转能「绕自身中心」而不是甩着转，靠的是 prefab 把内容中心补偿到原点（`body._lpos`）。
+ * 弹体 `body` 子节点名。「卡牌常用子弹」prefab 由 `tools/build_card_bullet_fx.py` 统一生成，结构固定为「根 + `body`」。
+ * **抖动只改 `body` 的缩放、自转只改 `body` 的旋转**：宿主 scale 已被 `nodeScale / grow / sizeScale` 用掉，宿主 Z 又已被飞行朝向用掉。
+ * 找不到这个名字就静默不抖不转。🔴 自转能「绕自身中心」靠的是 prefab 把内容中心补偿到原点（`body._lpos`）。
  */
 const BULLET_BODY_NODE_NAME = 'body';
 
 /**
  * 冰山换帧的诊断只喊一次。
- *
- * 这几条都是「每渲染帧都会成立」的条件（帧没到货、找不到 Sprite），逐帧喊会把控制台刷爆、
- * 反而让真正要看的那一行淹掉；而同一条毛病一旦出现就不会自己好，喊一次足够定位。
- *
- * 🔴 **不再挂在 `ZCDC_LOG_WARNINGS` 后面**。
- * 历史上为「序列帧不播」报过三次，前两轮补的三道守卫一条日志都没打出来 ——
- * 因为那条开关在正式包里是关的：症状是「一帧不动的占位首帧」，而控制台一片安静，
- * 只能靠猜。失败诊断本来就该一直开着（一次一条、不逐帧），这不是调试输出。
+ * 这几条都是「每渲染帧都会成立」的条件（帧没到货、找不到 Sprite），逐帧喊会把控制台刷爆、淹掉真正要看的那一行。
+ * 🔴 **不再挂在 `ZCDC_LOG_WARNINGS` 后面**：那条开关在正式包里是关的，症状是「一帧不动的占位首帧」而控制台一片安静。
+ * 失败诊断本来就该一直开着（一次一条、不逐帧）。
  */
 const warnedIceSlam = new Set<string>();
 function warnIceSlamOnce(message: string): void {
@@ -57,12 +46,9 @@ function warnIceSlamOnce(message: string): void {
 
 /**
  * 「开始换帧 / 帧真的在推进」各打一行。
- *
- * 这两行回答的是完全不同的两件事，缺谁都定不了位：
- *  · 只有第一行 ⇒ 换帧代码进去了、但 `now - startedAt` 没往前走（或一直停在前段第 0 张）；
- *  · 两行都有 ⇒ 视图侧完全正常，问题只可能在「写进 sprite 却没渲染」那一层。
- *
- * 每局各一次，正式包里留着（反馈时一行日志胜过一次远程调试）；定位完要删也安全。
+ * 只有第一行 ⇒ 换帧代码进去了、但 `now - startedAt` 没往前走；
+ * 两行都有 ⇒ 视图侧正常，问题只可能在「写进 sprite 却没渲染」那一层。
+ * 每局各一次，正式包里留着（反馈时一行日志胜过一次远程调试）。
  */
 let iceSlamTraceStart = false;
 let iceSlamTraceAdvance = false;
@@ -105,10 +91,9 @@ export class ZCCombatEffectView extends Component {
     /** 诊断用：本节点对应的特效资源路径（只有 `initialize` 知道）。*/
     private diagEffectPath = '';
     /**
- * 事件级染色覆盖（文明之火 103503）。
-     *
+     * 事件级染色覆盖（文明之火 103503）。
      * 文明之火复用灼热地带那张图但要求蓝色，而火焰树妖自己的灼热地带必须保持紫品红 ——
-     * 同一个 prefab 路径两种颜色，路径表给不出来，只能由事件带进来。
+     * 同一 prefab 路径两种颜色，路径表给不出来，只能由事件带进来。
      * `null` ⇒ 回落 `zcCombatEffectTintOf(path)`（绝大多数特效走这一档）。
      */
     private diagEffectTint: [number, number, number] | null = null;
@@ -122,11 +107,10 @@ export class ZCCombatEffectView extends Component {
     /** 混色用的临时 `Color`（避免每个渲染器 new 一个，每帧分配在热路径上）。*/
     private readonly tintScratch = new Color(255, 255, 255, 255);
     /**
- * 弹体抖动的承载节点与它的**基准缩放**。
-     *
-     * 🔴 基准必须自己记：抖动是「每帧写绝对值」，读到被上一任改过的 `body.scale`
-     * 就会越抖越大（池化复用下同一份 prefab 共用同一个 `visualNode`，
-     * `initialize` 根本不会重建它）。所以换事件时先把基准写回去、再从干净的节点读。
+     * 弹体抖动的承载节点与它的**基准缩放**。
+     * 🔴 基准必须自己记：抖动是「每帧写绝对值」，读到被上一任改过的 `body.scale` 就会越抖越大
+     * （池化复用下同一份 prefab 共用 `visualNode`，`initialize` 根本不会重建它）。
+     * 换事件时先把基准写回去、再从干净的节点读。
      */
     private wobbleNode: Node | null = null;
     private wobbleBaseX = 1;
@@ -225,14 +209,11 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
- * 按 `ZCCombatEffectTint` 的表给整棵子树叠色。
-     *
-     * 三条口径：
-     *  1. **乘算而不是覆盖**：保留美术调好的明暗层次，只推色相（见 `ZCCombatEffectTint`）。
-     *  2. **原始色只快照一次**：池化复用下 `renderer.color` 是上一任写过的值，直接再乘会越乘越黑。
-     *  3. **没登记就复位**：同一张池里借出来的节点可能上一任是绿色飓风、这一任是原色的龙卷风，
-     *     不复位就会「绿着出场」—— 症状是「只有第一次是对的」。
-    */
+     * 按 `ZCCombatEffectTint` 的表给整棵子树叠色。
+     * 1. **乘算而不是覆盖**：保留美术调好的明暗层次，只推色相。
+     * 2. **原始色只快照一次**：池化复用下 `renderer.color` 是上一任写过的值，直接再乘会越乘越黑。
+     * 3. **没登记就复位**：不复位会「绿着出场」（上一任是绿色飓风、这一任是原色龙卷风），症状是「只有第一次是对的」。
+     */
     private applyTint(): void {
         const visual = this.visualNode;
         if (!visual?.isValid) {
@@ -286,33 +267,21 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
- * 入场「由小变大」的缩放系数（椰蛋战士「暴风」100504）。
-     *
-     * 需求：「生成后由小变大到当前的大小」。缓动与钳位都在 `zcCombatEffectGrowFactor`（纯函数、可单测），
-     * 这里只负责把「事件年龄」换算出来。
-     *
+     * 入场「由小变大」的缩放系数（椰蛋战士「暴风」100504，需求「生成后由小变大到当前的大小」）。
+     * 缓动与钳位都在 `zcCombatEffectGrowFactor`（纯函数、可单测），这里只把「事件年龄」换算出来。
      * 走 `event.startedAt` 而不是节点创建时刻：池化复用下节点寿命比事件长得多，
      * 用节点自身的时间会让第二个复用它的飓风「一上来就是满尺寸」。
-    */
+     */
     private growFactorOf(event: Readonly<ZCCombatEvent>, now: number): number {
         //  `growFrom` 缺省 ⇒ 当成 0（从看不见长到满），存量逐字不变；给了就是「出生即 N%」。
         return zcCombatEffectGrowFactor(event.growSeconds, now - event.startedAt, event.growFrom);
     }
 
     /**
- * 按事件给的阶段动画名切骨架动画（鹿神守护 103405 需求 2「播放对应的移动动画」）。
-     *
-     * 只在名字变化时才 `setAnimation`：它会把播放头拉回 0，每帧调一次等于把动画钉死在
-     * 第一帧 —— 小鹿会原地抽搐而不是走路。
-     *
-     * 用 `getComponentInChildren`：鹿神守护那份预制的骨架在子节点 `spine` 上，根节点只有一个
-     * UITransform。没有骨架的特效（磁电菇 / 雷弹那一类）直接跳过，不会被这条影响。
-     *
- * 循环位：原来硬编码 `true`。持续型特效（鹿神守护走 / 待机）本来就要循环，
-     * 但一次性演出（通用治疗光环 `eff_buff_heal` 1.0s）循环了就没有「播完」这回事 ——
-     * 事件寿命到点回池时正好卡在重播帧上，看起来像抽了一下。所以改成由事件带 `spineLoop`，
-     * 缺省 `true` ⇒ 存量全部逐字不变。
-     * 判「要不要重设」必须连循环位一起比：同一个 clip 名、两种循环位是两个不同的播放状态。
+     * 按事件给的阶段动画名切骨架动画（鹿神守护 103405 需求 2「播放对应的移动动画」）。
+     * 只在名字变化时才 `setAnimation`：它会把播放头拉回 0，每帧调等于把动画钉死在第一帧（小鹿原地抽搐）。
+     * 用 `getComponentInChildren`：骨架在子节点 `spine` 上；没有骨架的特效直接跳过。
+     * 循环位由事件带 `spineLoop`（缺省 true）：一次性演出循环了就没有「播完」，回池时正好卡在重播帧。
      */
     private applySpineAnimation(clip: string | null | undefined, loop = true): void {
         if (!clip) return;
@@ -325,13 +294,10 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
- * 按阶段点亮 / 熄灭叠层子节点（鹿神守护：火船只在小鹿提速段亮）。
-     *
-     * 🔴 **点亮之后必须自己起播一次**：`fx_火船` 在 prefab 里出厂 `_active = false`，
-     * 而 `cc.Animation.playOnLoad` 只在节点**第一次 onLoad** 那一次生效 —— 它压根没被加载过，
-     * 所以光把 `active` 打开只会「亮一下就停在序列化那一帧」（视觉上等于没亮）。
- * 这一段 加过，随后被外部进程整份回退过一次（`zcds-batch62-freeze-deer` ⑥
-     * 当场变红），别再删。
+     * 按阶段点亮 / 熄灭叠层子节点（鹿神守护：火船只在小鹿提速段亮）。
+     * 🔴 **点亮之后必须自己起播一次**：`fx_火船` 出厂 `_active = false`，而 `playOnLoad` 只在节点
+     * 第一次 onLoad 生效 —— 它压根没被加载过，光把 `active` 打开只会「亮一下就停在序列化那一帧」。
+     * 这一段加过、又被整份回退过一次（`zcds-batch62-freeze-deer` ⑥ 当场变红），别再删。
      */
     private applyOverlayFx(active: boolean | undefined): void {
         const name = this.overlayChildName;
@@ -353,25 +319,10 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
- * 冰山陨落（102403）的三段式换帧（；第 68 / 71 批各加固一轮）。
-     *
- * 口径：「新加的特效【急冻瓜-冰山陨落】没有播放序列帧动画」；
- * 第三次反馈：「还是没有播放过程，检查下原因修改」。
-     *
-     * 五条可能断掉的腿，各有一道守卫 / 诊断，**任何一条断掉都不再是「一帧不动的占位图 + 零日志」**：
-     *
- * 1. 压根没进这个方法（根因）：判据曾是可选字段 `event.iceSlamHoldSeconds`，
-     *    字段丢了整段一次都不执行 ⇒ 现在判**路径**（`zcIsIceSlamPrefabPath`），见 `render`；
-     * 2. `frames` 没到货（`ZC_ICE_SLAM_ART_ROOT` 加载失败 / 被资源计划漏收）⇒ 喊一次并关掉 sprite；
-     * 3. `frames` 到货但 prefab 上找不到 `cc.Sprite`（美术把 Sprite 挪进子节点 / 骨架被改）
-     *    ⇒ **先查根节点、再查子节点**，都找不到才喊；
-     * 4. 帧数 ≠ `ZC_ICE_SLAM_FRAME_COUNT` ⇒ 停帧下标会错位（少一张就提前进尾段），喊一次；
- * 5. 时间轴帧数曾取 `frames.length`：它与模型算 `durationSeconds` 用的常量
-     *    不是同一个数，美术补删一张就会让停顿窗口和区域寿命错开。
-     *
-     * 换帧本身仍走 `zcIceSlamFrame`（纯函数、按「已活秒数」算），不碰 `cc.Animation`。
-     * 行为判据在 `tests/zcds-batch71-ice-slam-ring.test.ts` ③：逐时刻读 sprite 上真实的
-     * `spriteFrame`，把「有没有播放过程」本身钉成断言（前两轮只钉了「方法存在 + 被调用」）。
+     * 冰山陨落（102403）的三段式换帧。五条断腿各有一道守卫 / 诊断，任何一条断掉都不再是「一帧不动的占位图 + 零日志」：
+     * 判据曾是可选的 `event.iceSlamHoldSeconds` ⇒ 现在判**路径**（`zcIsIceSlamPrefabPath`）；`frames` 没到货、找不到 `cc.Sprite`、
+     * 帧数 ≠ `ZC_ICE_SLAM_FRAME_COUNT` 各喊一次；时间轴帧数曾取 `frames.length` 与模型常量不一致 ⇒ 改用常量。
+     * 换帧走 `zcIceSlamFrame`（纯函数、按已活秒数算）；判据在 `tests/zcds-batch71-ice-slam-ring.test.ts` ③。
      */
     private applyIceSlamFrames(event: Readonly<ZCCombatEvent>, now: number): void {
         const frames = zcIceSlamFrames();
@@ -729,17 +680,10 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
- * 弹体飞行抖动（毒箭菇 Y 轴 / 大嘴花 X 轴，`1-1.05-0.95-1`）。
-     *
-     * 三个容易写错的地方：
-     *  ① **每帧写绝对值**（`基准 × 倍率`），不在 `body.scale` 上累乘 —— 累乘在 60fps 下
-     *    半秒就撑到几倍，看着像子弹在膨胀；
-     *  ② **换事件时先把基准写回去再读**：同一份 prefab 池化复用不会重建 `visualNode`，
-     *    直接读会读到上一任抖到一半的缩放，于是「第一颗是 0.95、第二颗从 0.95 起抖」；
-     *  ③ 只认 `body` 这个子节点名。存量弹体没有它 ⇒ 一次都不进这条分支（连查找都跳过）。
-     *
-     * 时间基准是 `event.startedAt` 而不是节点寿命：池化复用后节点比事件活得久，
-     * 用节点自己的时钟会让第二颗子弹接上一颗的相位（与 `growFactorOf` 同一条理由）。
+     * 弹体飞行抖动（毒箭菇 Y 轴 / 大嘴花 X 轴，`1-1.05-0.95-1`）。
+     * ① **每帧写绝对值**（`基准 × 倍率`），不在 `body.scale` 上累乘 —— 累乘半秒就撑到几倍；
+     * ② **换事件时先把基准写回去再读**：池化复用不重建 `visualNode`，直接读会带上上一任抖到一半的缩放；
+     * ③ 只认 `body` 子节点名，存量弹体没有它 ⇒ 一次都不进这条分支。时间基准是 `event.startedAt`。
      */
     private applyBulletWobble(event: Readonly<ZCCombatEvent>, now: number): void {
         if (this.wobbleEventId !== event.id) {
@@ -757,17 +701,9 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
- * 弹体自转（篮球 / 橄榄球「自身的 Z 轴持续旋转，1 秒 2 圈」）。
-     *
-     * 与抖动的三处踩坑一模一样，另外多一条：
-     *  ① **每帧写绝对值**（由事件已活时间算出的角度），不在 `body.angle` 上累加 —— 累加在 60fps
-     *    下会因为掉帧而忽快忽慢，同一颗子弹在两台机器上转的圈数都不一样；
-     *  ② **换事件先归零再读**：池化复用下同一份 prefab 共用 `visualNode`，不清就会带着
-     *    上一任的 630° 起转；
-     *  ③ 只认 `body` —— 宿主（`this.node`）的 Z 是**飞行朝向**，在那儿转会把弹道整条带歪；
-     *  ④ 换「有自转 → 无自转」的事件（篮球 → 榴莲）也要复位，所以 `restoreWobble` 一并清角度。
-     *
-     * 角度口径：负值 = 顺时针（球往右飞时视觉上该顺时针滚），见 `ZCBulletSpin`。
+     * 弹体自转（篮球 / 橄榄球「自身的 Z 轴持续旋转，1 秒 2 圈」）。
+     * ① **每帧写绝对值**（由事件已活时间算出的角度），不在 `body.angle` 上累加 —— 累加会因掉帧忽快忽慢；② **换事件先归零再读**。
+     * ③ 只认 `body` —— 宿主 Z 是**飞行朝向**，在那儿转会把弹道整条带歪；④ 换「有自转 → 无自转」的事件也要复位。
      */
     private applyBulletSpin(event: Readonly<ZCCombatEvent>, now: number): void {
         const spin = zcCombatEffectSpinOf(event.effectPrefabPath);
@@ -840,12 +776,11 @@ export class ZCCombatEffectView extends Component {
     }
 
     /**
-     * 把光束拉到 `length` 长（两条路径共用：正常飞行段 / 命中后的定格淡出）。
-     *
-     * 有美术时拉 `visualNode.scaleX`；美术没加载（或缺 `UITransform` 算不出画布宽）时
-     * 必须画兜底线 —— 这条分支原来会掉回「通用弹道」，而 `allowGenericEffects=false`
- * 的关卡里通用弹道也不画 ⇒ 整条光束凭空消失、一条错都不报（截图）。
-    */
+     * 把光束拉到 `length` 长（正常飞行段 / 命中后的定格淡出共用）。
+     * 有美术时拉 `visualNode.scaleX`；美术没加载（或缺 `UITransform` 算不出画布宽）时必须画兜底线 ——
+     * 这条分支原来会掉回通用弹道，而 `allowGenericEffects=false` 的关卡里通用弹道也不画
+     * ⇒ 整条光束凭空消失、一条错都不报。
+     */
     private applyBeamStretch(length: number, skillId: number): void {
         if (!this.beamSpec) return;
         if (this.visualNode && this.beamCanvasWidth > 0) {

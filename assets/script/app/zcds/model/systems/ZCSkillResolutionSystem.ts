@@ -18,7 +18,7 @@ import {
     ZC_ICE_SLAM_FRAME_COUNT, ZC_ICE_SLAM_UNIT_ID, zcIceSlamTotalSeconds,
 } from '../ZCIceSlamFx';
 import { ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS, zcSelfAuraEffectPath } from '../ZCSelfAuraFx';
-// 这两个缩放函数 2026-11-27 16:06 已随「调参表只留常量」的拆分搬到各自的 façade
+// 这两个缩放函数已随「调参表只留常量」的拆分搬到各自的 façade
 //  （`ZCBurstFx` / `ZCRayBeamFx`），`ZCEffectTuning` 只剩常量表。原来从这里 import 等于
 //  拿 `undefined` 当函数调 —— 表现是 `zcBurstEffectScale is not a function`，
 //  且只在这一层炸（用例与 `view/ZCCombatEffectScale` 早就直连 façade 了）。
@@ -114,8 +114,8 @@ export class ZCSkillResolutionSystem {
             unit, targetOwner, target.cardId, context, targetUnitId);
         const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
         //  射线类副轨（运动霸 103303「能量光束」30852）：
-        //  用户口径「位置需要在角色眼睛部分，射线尾端要朝向敌人」。
-        //  `castFanSkill` 这条车道原本把事件贴在**脚点**、不给方向 ⇒ `镭射飞龙_普攻` 那张
+        //  口径「位置需要在角色眼睛部分，射线尾端要朝向敌人」。
+        //  `castFanSkill` 这条车道原本把事件贴在脚点、不给方向 ⇒ `镭射飞龙_普攻` 那张
         //  锚点在左端的红光就「从地上横着射出去」，目标在斜上方时方向完全不对。
         //  判定仍是扇形（下面 `hitTargets` 一个字节没动），这里只补两件纯表现：
         //   ① `visualLiftPx` = 素材登记的「龙眼高度」× `prefabSize`（脚点 → 眼睛）；
@@ -124,9 +124,9 @@ export class ZCSkillResolutionSystem {
         //  （30832 横扫 / 30850 声波 / 30856 射线集束）逐帧不变。
         const beamSpec = zcEffectBeamOf(activeProfile.effectPrefabPath);
         //  「从面朝向发出」+「敌人在后方要先翻过来」：
-        //  改前这条车道一条朝向都不写 ⇒ 敌人绕到背后时，光束从**后脑勺**长出来。
+        //  改前这条车道一条朝向都不写 ⇒ 敌人绕到背后时，光束从后脑勺长出来。
         //  原因：`facingRadians` 只在走路 / 普攻索敌（`ZCTargetingSystem.face`）时更新，
-        //  而副轨是**独立释放通道**、不推进主攻击轨的节拍 ⇒ 姿势可能已经过期好几个身位。
+        //  而副轨是独立释放通道、不推进主攻击轨的节拍 ⇒ 姿势可能已经过期好几个身位。
         //  这里在发射前把朝向掰到目标那一侧，视图同一帧按新的 `facingRadians` 翻转美术。
  //   只对登记过光束口径（`ZC_EFFECT_BEAM_SPECS`）的这条车道生效：
         //  另外三条副轨（30832 / 30850 / 30856）连 `facingRadians` 都不许动 ——
@@ -256,10 +256,10 @@ export class ZCSkillResolutionSystem {
             sourceUnitId: unit.id,
             skillId: profile.skillId,
             skillName: profile.name,
-            //  急冻瓜冰山陨落**整段表现只有** 197 序列帧 + 白圈，区域自己不带任何贴图。
+            //  急冻瓜冰山陨落整段表现只有 197 序列帧 + 白圈，区域自己不带任何贴图。
  //   `null` 只解决「常驻那张图」这一半；「每波推一条」那一半靠下面的
             //  `muteWaveVisual` 关（见 `ZCGroundZoneSystem.resolveWave`）——
-            //  两处缺一处，那团「持续光环伤害效果」（用户 2026-11-30 截图红圈里、
+            //  两处缺一处，那团「持续光环伤害效果」（红圈里、
             //  白圈外上方那坨深蓝）就会每 0.5 秒重新落一次。判定、跳数、减速、伤害一个字节没动。
             effectPrefabPath: iceSlam
                 ? null
@@ -273,7 +273,7 @@ export class ZCSkillResolutionSystem {
             floatTextKind,
             slowRatio,
             //  急冻瓜的冰山陨落不画「持续光环」那张图：整段表现换成 197 序列帧
-            //  ，区域判定与跳数一个字节不动。
+            //  区域判定与跳数一个字节不动。
             holdVisual: !iceSlam,
             //  连「每波一条」也不推。表达式恒给 `boolean`：
             //  `undefined` 与 `false` 在这里同义，但类型上是 `boolean | undefined`，
@@ -289,12 +289,12 @@ export class ZCSkillResolutionSystem {
             angleDegrees,
             visualLiftPx: visualLiftPx > 0 ? visualLiftPx : undefined,
         });
-        //  2026-11-25 第 45 批：冰山陨落（102403）开冰域的同时画一圈范围指示（用户口径）。
-        //  中心与冰域**同一个点**（`auraAtTarget` 时就是受击目标脚下），半径取表值
+        //  冰山陨落（102403）开冰域的同时画一圈范围指示。
+        //  中心与冰域同一个点（`auraAtTarget` 时就是受击目标脚下），半径取表值
         //  `auraRadius`、寿命取 `auraSeconds` ⇒ 「圈 = 实际范围，技能结束即消失」。
         //  按单位白名单（`ZC_SKILL_RANGE_RING_UNITS`）而不是车道开关：同一个 `self_aura`
         //  车道上还有 68025 / 68016 / 68026 三张卡，它们不该多出这个圈。
-        //  🔴 2026-11-30 第 71 批：冰山（68024）**退出白名单** —— 用户「冰山陨落这种没有随机
+        //   冰山（68024）退出白名单 —— 用户「冰山陨落这种没有随机
         //  范围伤害的隐藏掉白色圈」。它的落点固定，且冰体已按 1:1 铺满该圈 ⇒ 白圈纯重复。
         if (zcRangeRingEnabledForUnit(unit.unitId)) {
             pushSkillRangeRingEvent(state, {
@@ -312,7 +312,7 @@ export class ZCSkillResolutionSystem {
         /**
          * 冰山陨落（102403）的整段表现：一条序列帧事件代替「持续光环 + 冰锥」。
          * 三段式（见 ZCIceSlamFx）：砸下 → 停在 197_12 等 seconds 秒（= 冰域持续时间）→ 融化。
-         * 第 71 批起不再画白环：落点固定、冰体铺满判定圈，白圈只是重复描边。
+         * 不再画白环：落点固定、冰体铺满判定圈，白圈只是重复描边。
          */
         if (iceSlam) {
             state.combatEvents.push({
@@ -344,9 +344,9 @@ export class ZCSkillResolutionSystem {
             ? null
             : zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId);
         if (landingPath) {
-            //  第 55 批「弹道雨」：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
-            //  改成**一批冰锥从施法者沿贝塞尔抛向圈内各自的随机落点**。
-            //  🔴 落点写 `flyTo*`（表现坐标），`spawnX/spawnY` 与区域判定一个字节不动。
+            //  「弹道雨」：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
+            //  改成一批冰锥从施法者沿贝塞尔抛向圈内各自的随机落点。
+            //   落点写 `flyTo*`（表现坐标），`spawnX/spawnY` 与区域判定一个字节不动。
             const rain = zcBulletRainStyleOf(unit.unitId, 'aura');
             if (rain) {
                 const originX = origin.x;
@@ -356,7 +356,7 @@ export class ZCSkillResolutionSystem {
                     const fields = zcBulletRainFieldsAt(rain, index, {
                         originX, originY, centerX: spawnX, centerY: spawnY, radiusWorld: radius,
                     }, seed);
-                    //  2026-11-26 第 58 批：逐颗出手，0.1s 一颗（三根冰锥不再同一拍冒出来）。
+                    //  逐颗出手，0.1s 一颗（三根冰锥不再同一拍冒出来）。
                     const fireAt = state.elapsedSeconds + index * ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS;
                     state.combatEvents.push({
                         id: state.nextCombatEventId++,
@@ -377,13 +377,13 @@ export class ZCSkillResolutionSystem {
                         damage: 0,
                         empowered: false,
                         startedAt: fireAt,
-                        //  2026-11-26 第 56 批：到点即摘 —— 「命中指定坐标消失」。
+                        //  到点即摘 —— 「命中指定坐标消失」。
                         durationSeconds: fields.flyInSeconds,
-                        //  第 58 批：起点抬到「角色图片中心 +5px」。
+                        //  起点抬到「角色图片中心 +5px」。
                         visualLiftPx: ZC_BULLET_RAIN_ORIGIN_LIFT_PX,
                         ...fields,
                     });
-                    //  落地那一点播受击特效（独立事件，`startedAt` 排在**这颗**的到达时刻）
+                    //  落地那一点播受击特效（独立事件，`startedAt` 排在这颗的到达时刻）
                     const impact = zcBulletRainImpactAt(rain, fields, fireAt);
                     state.combatEvents.push({
                         id: state.nextCombatEventId++,
@@ -429,7 +429,7 @@ export class ZCSkillResolutionSystem {
                     startedAt: state.elapsedSeconds,
                     durationSeconds: ZC_SELF_AURA_LANDING_SECONDS,
                     angleDegrees: ZC_SELF_AURA_LANDING_ANGLE_DEGREES,
-                    //  2026-11-25 第 52 批：「从区域上方垂直掉下来」而不是在落点原地摆一根。
+                    //  「从区域上方垂直掉下来」而不是在落点原地摆一根。
                     //  只改表现位置（`to` 与区域判定不变），见 `ZCProjectileDropStyle`。
                     dropFromPx: zcBulletDropHeightOf(unit.unitId),
                 });
@@ -796,7 +796,7 @@ export class ZCSkillResolutionSystem {
             skillName: profile.name,
             effectPrefabPath: ZC_TRAP_IDLE_PREFAB_PATH,
             holdVisual: true,
-            //  2026-11-26 第 57 批：飞行段按**单位**取美术（毒箭菇换成蘑菇子弹、带三角拖尾）。
+            //  飞行段按单位取美术（毒箭菇换成蘑菇子弹、带三角拖尾）。
  //   别退回 `ZC_TRAP_SPAWN_PREFAB_PATH` —— 那样「丢出去」的过程又变成陷阱生成的图，
             //     `tests/zcds-card-bullet-batch57.test.ts` 有一条守卫钉着这行。
             flightVisualPath: flying ? zcTrapFlightPath(unit.unitId) : undefined,
@@ -1769,7 +1769,7 @@ export class ZCSkillResolutionSystem {
         const damage = Math.round(ZCAttackResolutionSystem.unitDamage(context, unit, primary.owner, primary.cardId,
             damageRate, primary.id) * criticalMultiplier);
         const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
-        //  2026-11-25 第 45 批：扇形甩击改成**一条**扇形挥击特效（用户口径「使用新特效
+        //  扇形甩击改成一条扇形挥击特效（口径「使用新特效
         //  【机甲菇-武器绞杀】」）。改前是「扇形里铺 3 发爆点」，玩家看到的是三团烟，
         //  既看不出朝向也看不出扇形边界。
         //
@@ -1777,7 +1777,7 @@ export class ZCSkillResolutionSystem {
         //  视图按 `from → to` 算转角（目录登记 `facingDegrees: 0`，美术尖端在 +X），
         //  同时锚点默认 `caster` ⇒ 节点就落在施法者脚下，尖端才指向目标。
         //  写成 `from == to` 会因为两端的视图位移都是 0 而退回 0°（永远朝右）。
-        //  🔴 尺寸烘焙在 prefab 里（前伸 = fanRadius），事件**不**再带 `effectScale`：
+        //   尺寸烘焙在 prefab 里（前伸 = fanRadius），事件不再带 `effectScale`：
         //  这条特效只有这一档半径，按判定重算一遍反而会和美术口径打架。
         const fanX = origin.x + Math.cos(heading) * radius;
         const fanY = origin.y + Math.sin(heading) * radius;
@@ -1948,9 +1948,9 @@ export class ZCSkillResolutionSystem {
         }
         const victims = candidates.slice(0, count);
         //  这一发实际作用在哪，回填给调用方画范围指示白环用。
-        //  🔴 必须是**这里**的 `victims`、而不是调用方在外面重算：`nearest: false` 时挑人带随机，
+        //   必须是这里的 `victims`、而不是调用方在外面重算：`nearest: false` 时挑人带随机，
         //  外面重算一次会得到另一个目标 ⇒ 「圈在这头、箭落那头」。
-        //  第 58 批改成取**第一个**目标（用户口径「光圈切换到下个目标」）：光圈标的是
+        //  改成取第一个目标（口径「光圈切换到下个目标」）：光圈标的是
         //  「这一发打谁」，取质心会让圈飘在敌群中间、谁身上都不对。
         if (options.centerOut && victims.length > 0) {
             const spot = context.unitPosition(victims[0].unit);
@@ -2032,10 +2032,10 @@ export class ZCSkillResolutionSystem {
         }
 
         let hits = 0;
-        //  第 55 批「弹道雨」：杰克藕的戈壁箭雨改成「一批箭从自己身上抛向圈内
-        //  各自随机的落点」，**表现与结算解耦** —— 箭落哪由 `flyTo*` 决定，伤害仍按
+        //  「弹道雨」：杰克藕的戈壁箭雨改成「一批箭从自己身上抛向圈内
+        //  各自随机的落点」，表现与结算解耦 —— 箭落哪由 `flyTo*` 决定，伤害仍按
         //  上面挑出来的 `victims` 逐个结算（否则每一颗都要改命中判定，等于重做这套技能）。
-        //  散布中心取**敌群质心**（有敌人时）⇒ 箭雨朝敌群方向撒，不会一半扎在自己脚下。
+        //  散布中心取敌群质心（有敌人时）⇒ 箭雨朝敌群方向撒，不会一半扎在自己脚下。
         const rain = zcBulletRainStyleOf(unit.unitId, 'strike');
         if (rain) {
             const origin = context.unitPosition(unit);
@@ -2058,7 +2058,7 @@ export class ZCSkillResolutionSystem {
                 centerY = sumY / victims.length;
             } else {
                 //  这一波一个敌人都没有（窗口内敌人被打光 / 走光，`forceVisual` 放行的那几波）：
-                //  往**朝向前方半个半径**撒 —— 直接以自己为圆心的话，几支箭会全扎在自己脚上，
+                //  往朝向前方半个半径撒 —— 直接以自己为圆心的话，几支箭会全扎在自己脚上，
                 //  比「不播」更难看。散布半径同时收到同样的半个半径，保证落点仍然落在
                 //  那张白色范围圈里（圈的圆心由下面的 `centerOut` 回填，与这里同一个点）。
                 //  半径在这里可能被算成 `Infinity`（`strikeTargetMode === 2`）⇒ 按 0 处理。
@@ -2067,7 +2067,7 @@ export class ZCSkillResolutionSystem {
                 centerY = originY + Math.sin(unit.facingRadians) * forward;
                 spreadWorld = forward;
             }
-            //  🔴 圈心用**散布中心**、不是 `victims` 质心：上面那个 `else` 分支（0 目标）会把中心
+            //   圈心用散布中心、不是 `victims` 质心：上面那个 `else` 分支（0 目标）会把中心
             //  推到身前半个半径，此时盘质心根本不存在；两处口径必须在这一个点上收口，
             //  否则「圈还在、箭撒在圈外」。
             if (options.centerOut) {
@@ -2075,14 +2075,14 @@ export class ZCSkillResolutionSystem {
                 options.centerOut.y = centerY;
             }
             const seed = state.nextCombatEventId;
-            //  颗数以**配表 `strikeCount`** 为准（三档 5/6/8），表里那个值只是缺省 ——
+            //  颗数以配表 `strikeCount` 为准（三档 5/6/8），表里那个值只是缺省 ——
             //  `ZC_BULLET_RAIN_UNITS['68008'].count` 写死 5 的话，L3 配表说 8 却只画 5 支。
             const shots = Math.max(1, Math.round(count));
             for (let index = 0; index < shots; index += 1) {
                 const fields = zcBulletRainFieldsAt(rain, index, {
                     originX, originY, centerX, centerY, radiusWorld: spreadWorld,
                 }, seed, shots);
-                //  2026-11-26 第 58 批：**逐颗**出手（0.1s 一颗），不是一批齐射。
+                //  逐颗出手（0.1s 一颗），不是一批齐射。
  //   只错开表现时刻 —— 伤害仍在上面 `victims` 那一段一次性结算完。
                 const fireAt = state.elapsedSeconds + index * ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS;
                 state.combatEvents.push({
@@ -2106,15 +2106,15 @@ export class ZCSkillResolutionSystem {
                     damage: 0,
                     empowered: false,
                     startedAt: fireAt,
-                    //  2026-11-26 第 56 批：子弹**到点即摘**（原来 `max(0.3, 飞行时长)` 会让它
+                    //  子弹到点即摘（原来 `max(0.3, 飞行时长)` 会让它
                     //  在落点上多停一会儿，看起来像「箭插在地上」）。命中特效另起一条事件。
                     durationSeconds: fields.flyInSeconds,
-                    //  第 58 批：起点抬到「角色图片中心 +5px」，不再贴着脚点飞出去。
+                    //  起点抬到「角色图片中心 +5px」，不再贴着脚点飞出去。
                     visualLiftPx: ZC_BULLET_RAIN_ORIGIN_LIFT_PX,
                     ...fields,
                 });
                 //  「命中指定坐标消失，在坐标处播放受击特效」—— 独立的 `area` 事件，
-                //  `startedAt` 排在**这颗**的到达时刻（起手 + 飞行），渲染层到点才建节点
+                //  `startedAt` 排在这颗的到达时刻（起手 + 飞行），渲染层到点才建节点
                 //  （见 `zcBulletRainImpactAt`）。逐颗出手后这里必须跟着 `fireAt` 走，
                 //  否则命中特效会全部挤在第一颗落地那一刻。
                 const impact = zcBulletRainImpactAt(rain, fields, fireAt);
@@ -2171,7 +2171,7 @@ export class ZCSkillResolutionSystem {
                 empowered: false,
                 startedAt: state.elapsedSeconds,
                 durationSeconds: 0.3,
-                //  2026-11-25 第 52 批：杰克藕「戈壁箭雨」每波的那几支箭从目标**上方**掉下来。
+                //  杰克藕「戈壁箭雨」每波的那几支箭从目标上方掉下来。
                 //  原来它们是「贴在敌人身上闪一下」，读不出「被打了一箭」。
                 //  · 箭头朝下：素材固有 +Y，prefab 的 `arc` / `offset` 子节点已预转 −90（合成 +X）
                 //    ⇒ 根节点再转 180 就是「头朝下」。

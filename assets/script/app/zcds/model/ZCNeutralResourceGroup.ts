@@ -11,9 +11,9 @@ export { ZCNeutralResourceType };
 
 /**
  * 资源类型 = neutralResourceGroup.resourceType 的同值常量。
- * 1 宝箱（金币数）  2 金矿（{resId}）  3 兵团（{resId, value}）  4 神器充能（点数）
- * 5 兵营（{resId}）  6 战斗 Buff（{resId}，J 表光环 key）  7 强化门（{gateIds}）
- * 8 衍生地块（{damageRate, speed}）  9 传送门（{range, uses, cooldownSeconds}）  10 号角（{}）
+ * 1 宝箱（金币数） 2 金矿（{resId}） 3 兵团（{resId, value}） 4 神器充能（点数）
+ * 5 兵营（{resId}） 6 战斗 Buff（{resId}，J 表光环 key） 7 强化门（{gateIds}）
+ * 8 衍生地块（{damageRate, speed}） 9 传送门（{range, uses, cooldownSeconds}） 10 号角（{}）
  * 11 野怪（{resId, wakeRange, reviveRate}）
  * 12 防御塔位（{towerId, gold?, unlockSeconds?} 或 {empty: true, gold?, unlockSeconds?}）
  */

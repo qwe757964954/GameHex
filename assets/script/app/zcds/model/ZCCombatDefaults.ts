@@ -37,13 +37,9 @@ export function zcSkillDefaultPenetrateRange(skillId: number): number | undefine
 /**
  * 这一击不吃分裂弹（`pvpAttrMap.bulletNum` 灌进来的额外弹）。
  *
- * 2026-11-30 用户口径：镭射死光 30845「技能不受被动的影响，只是沿用了普通攻击的特效」——
- * 它借的确实是普攻那张光束美术，但机制是设计案第 51 行写死的「单根贯穿全场
- * 200% / 260% / 320%」。分裂是「孢群弹幕 101001」这个普攻被动的效果，不该跟着技能走。
- *
- * 判据只能写成按技能号的名单（本表就是），不能改成「有没有配某个参数」「有没有
- * 穿透」这类顺带条件：一旦那条判据的输入没到，整段分裂会静默关掉或静默打开，零日志
- * （第 82 条）。名单制的代价只是「新卡要记得登记一行」，收益是行为可读、可测。
+ * 镭射死光 30845 借的是普攻那张光束美术，机制却是设计案写死的单根贯穿全场 200% / 260% / 320%；
+ * 分裂是「孢群弹幕 101001」的普攻被动效果，不该跟着技能走。
+ * 判据只写成按技能号的名单：改成「有没有配某个参数」这类顺带条件，输入没到时会静默开关且零日志。
  */
 export function zcSkillSuppressesBulletSplit(skillId: number): boolean {
     return ZC_COMBAT_DEFAULTS.skillOverrides[skillId]?.suppressBulletSplit === true;

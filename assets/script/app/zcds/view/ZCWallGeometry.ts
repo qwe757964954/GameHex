@@ -77,11 +77,9 @@ export function wallEndpointOwnerKey(owner: ZCFaction, x: number, y: number): st
 
 /**
  * 把图集 UV 还原成墙砖轴向坐标（第一端 0、第二端 1）的仿射变换。
- *
- * Cocos simple assembler 的四角顺序固定为 left-bottom / right-bottom /
- * left-top / right-top；先逆解局部 x/y，再投影到墙砖自身轴向。不能从
- * `a_position` 推局部坐标：UI 批处理会在进 shader 前把它写成世界坐标。
-*/
+ * Cocos simple assembler 的四角顺序固定为 left-bottom / right-bottom / left-top / right-top；
+ * 先逆解局部 x/y，再投影到墙砖自身轴向。不能从 `a_position` 推局部坐标：UI 批处理会在进 shader 前写成世界坐标。
+ */
 export function wallAxisTransform(
     frame: Readonly<{ uv: readonly number[] }>,
     axisX: number,
@@ -133,13 +131,10 @@ export class ZCWallGeometry {
 
     /**
      * 计算某格六条边的几何（端点、中点、角度、长度、朝外的邻格 id）。
-     *
-     * 这是 flat-top 六边形，顶点在左右（angle 0/π）。
-     * 顶点取 `ZC_OUTLINE_HEX_POINTS`（与轮廓层同一份几何），而不是在这里
-     * 另写一套 `R·cos/R·sin` 圆参数化 —— 正六边形下两者等价，但写死的那份
-     * 不会跟着地块尺寸变，墙砖就会画到格子外面（零报错）。
+     * flat-top 六边形，顶点在左右（angle 0/π）。顶点取 `ZC_OUTLINE_HEX_POINTS`（与轮廓层同一份），
+     * 不另写 `R·cos/R·sin` 参数化 —— 写死那份不会跟着地块尺寸变，墙砖会画到格子外（零报错）。
      * 法线取该边中点的方向（角平分），与逐边描线同一套。
-    */
+     */
     edges(hexId: number): ReadonlyArray<ZCWallSegmentGeometry> {
         const cached = this.cache.get(hexId);
         if (cached) return cached;

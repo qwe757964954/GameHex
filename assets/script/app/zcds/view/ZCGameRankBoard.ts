@@ -20,26 +20,11 @@ export interface IZCRankBoardParams {
 }
 
 /**
- * 对局内排行榜弹窗（prefab `ui/ZCGameRankBoard`，628×579 + 居中）。
- *
- * 对应蓝湖「排行榜」设计稿。不是开服冲榜那一套（那走 `CmdGetRankReqMsg` 查服务端）——
- * 本弹窗是纯本地数据，来源见 `model/ZCRankBoard`。
- *
- * 弹窗骨架全部在 prefab 上（规则 162）
- *
- * `Bg` / `Title` / 列头三格 / `List` 都在 prefab 声明；本类只做赋值，不 `new Node`。
- *
- * `setTotalCount` 必须等一帧（规则 86）
- *
- * `VirtualScrollView` 的槽位在它自己的 `start()` 里建，而 `onOpen` 早于 `start()`
- * ⇒ 不 `await this.nextPopupFrame()` 就设条数，列表一片空白。
- *
- * 美术要先加载完再设条数
- *
- * 行的 `render(seat, frames)` 依赖帧表；帧没到位就设条数 ⇒ 虚拟列表先用空帧渲染一遍
- * 再刷，表现为先闪一帧默认头像。缺失切图使用空帧，资源批次结束后统一设置条数；
- * 已关闭的加载批次不再更新列表。
-*/
+ * 对局内排行榜弹窗（prefab `ui/ZCGameRankBoard`，628×579 + 居中），对应蓝湖「排行榜」稿。
+ * 不是开服冲榜那一套（那走 `CmdGetRankReqMsg` 查服务端）—— 本弹窗是纯本地数据（`model/ZCRankBoard`）。
+ * 弹窗骨架全部在 prefab 上（`Bg` / `Title` / 列头三格 / `List`），本类只做赋值。
+ * `setTotalCount` 必须等一帧：`VirtualScrollView` 的槽位在它自己的 `start()` 里建，而 `onOpen` 早于 `start()`；帧没到位就设条数 ⇒ 先闪一帧默认头像。
+ */
 @ccclass('ZCGameRankBoard')
 export class ZCGameRankBoard extends PopupBase {
     static prefabPath = 'ui/ZCGameRankBoard';

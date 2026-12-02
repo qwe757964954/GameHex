@@ -1,16 +1,8 @@
 /**
- * 结算「胜负 UI 特效」的样式口径（零 `cc` 运行时依赖）。
- *
- * 需求（用户）：「判定出胜负时，地块翻转的结算动画同步播放，胜利播放胜利 UI，
- * 失败播放失败 UI 特效，特效需要匹配屏幕宽度 720px，填充整个宽度，持续的时间和地块翻转
- * 结算动画时间一致」。
- *
- * 尺寸 / 时长 / 居中的换算在 `ZCUISpineBannerStyle`（与「开局对战」特效共用一份），
- * 这里只留**结算独有**的两件事：播哪一段、播多久。
- *
- * 「地块翻转的结算动画」= `ZCVictorySweep` 的三段式扫场（铺场 / 回正 / 脉冲），总时长由
- * `ZCGameViewUtil.victorySweepDuration(stepCount)` 给（随地图行数变）。**不复制**那段公式 ——
- * 由渲染世界 `victorySweepSeconds` 现取，改扫场参数时特效自动跟着变。
+ * 结算「胜负 UI 特效」的样式口径（零 `cc` 运行时依赖）。需求：「判定出胜负时，地块翻转的结算动画同步播放，胜利 / 失败播对应 UI，
+ * 特效匹配屏宽 720、填充整个宽度，持续时间和地块翻转结算动画一致」。
+ * 尺寸 / 时长 / 居中的换算在 `ZCUISpineBannerStyle`（与「开局对战」共用），这里只留结算独有的：播哪一段、播多久。
+ * 「地块翻转的结算动画」= `ZCVictorySweep` 三段式扫场，总时长由 `victorySweepDuration(stepCount)` 给；**不复制**那段公式。
  */
 
 /**
@@ -21,10 +13,8 @@ export const ZC_OUTCOME_EFFECT_CENTER_OFFSET_Y = 0;
 
 /**
  * 胜利 / 失败的动画名。
- *
- * 来自 `胜利失败UI特效/ddz_sgfc_sl_ani` 骨架本身：`.skel` 里只有两段动画
- * `ddz_sgfc_sl_ani` / `ddz_sgfc_sb_ani`，与 atlas 的 `sl` / `sb` 两个 slot 对应
- * （`sl` = 胜利 shengli、`sb` = 失败 shibai）。**不是**按文件名猜的。
+ * 来自 `胜利失败UI特效/ddz_sgfc_sl_ani` 骨架本身：`.skel` 里只有 `ddz_sgfc_sl_ani` / `ddz_sgfc_sb_ani` 两段，
+ * 与 atlas 的 `sl`（shengli）/ `sb`（shibai）两个 slot 对应。**不是**按文件名猜的。
  */
 export const ZC_OUTCOME_WIN_ANIMATION = 'ddz_sgfc_sl_ani';
 export const ZC_OUTCOME_LOSE_ANIMATION = 'ddz_sgfc_sb_ani';

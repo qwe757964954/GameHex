@@ -187,7 +187,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
     }));
     const tileConfigs = parseTileConfigs(tileRows);
     // 抽取权重直接来自 `pvpTile` 每行的 weight / initialCountLimit / setCountLimit
-    // （并入；旧的「基础阵容权重随机表」pvpBaseTeamWeight 已废弃）。
+    // （旧的「基础阵容权重随机表」pvpBaseTeamWeight 已废弃）。
     const tileWeights = parseTileWeights(tileConfigs);
 
     const pityRules = (tables.pvpPity ?? []).map((row) => object(row, 'pvpPity[]'));
@@ -304,11 +304,10 @@ function positiveFinite(value: unknown, field: string): number {
 
 /**
  * towerDefence.atkRange（逻辑 px）→ 索敌半径（格）。
- * 这一列此前没有消费方，updateTowers 一直读全局 pvpGlobal.towerRangeHex（现值 2），
- * 所以四座塔射程完全一样，v0.23 配的 230/230/130/130 从未生效。
+ * 这一列此前没有消费方：updateTowers 读全局 pvpGlobal.towerRangeHex（现值 2），四座塔射程完全一样，
+ * v0.23 配的 230/230/130/130 从未生效。
  * 换算：atkRange × combatDistanceScale(0.3) ÷ 行距 42 → 69001/69002 得 2 格、69003/69004 得 1 格。
- * 下限钉在 1 格：130 逻辑只有 0.93 格，四舍五入到 0 等于「塔永远打不到相邻格」。
- * 上限不设，射程由表决定。
+ * 下限钉 1 格：130 逻辑只有 0.93 格，取整到 0 等于塔永远打不到相邻格。
  */
 export function zcTowerRangeHex(atkRange: number, distanceScale: number): number {
     const rows = atkRange * distanceScale / HEX_GRID_LOGICAL_ROW_STEP;

@@ -390,8 +390,8 @@ export function drawPvpTile(
     const availableTotal = availableRarities.reduce((sum, rarity) => sum + rarityWeights[rarity], 0);
     if (availableTotal <= 0) {
  //  � 缺档兜底（`rarityFallback`，只给 NPC）：本块要求的档位在卡池里一张都没有时，
-        //  从**要求的最高档往下降**，取第一个真有卡的档 —— 「等级最接近的卡牌」。
-        //  地块本身不换（用户 2026-11-23：地块保持一致），只把这格的产出救回来。
+        //  从要求的最高档往下降，取第一个真有卡的档 —— 「等级最接近的卡牌」。
+        //  地块本身不换（地块保持一致），只把这格的产出救回来。
         const fallback = seatRules?.rarityFallback ? closestLowerRarity(rarityWeights, cardsByRarity, rarities) : null;
         if (fallback) {
             const fallbackCards = cardsByRarity.get(fallback.rarity) ?? [];

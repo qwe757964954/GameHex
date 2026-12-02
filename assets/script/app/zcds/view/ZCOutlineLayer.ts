@@ -1,12 +1,8 @@
 /**
- * 地块轮廓的共享绘制层：整盘一个 `cc.Graphics`。
- *
- * `cc.Graphics` 每次 `stroke()` 提交一个独立 subModel，且进入时自动断批 ——
- * 每格一个 Graphics 的真实代价约 6 DC/格；合并后整盘只画 1 笔。
- *
- * 逐边描线而不是画闭合多边形：同阵营相邻格的共享边不画，否则内部出双线。
- * `boundaryMask` 的位约定见 `buildTerritoryBoundaryMasks`，本模块只负责画，不碰判据。
-*/
+ * 地块轮廓的共享绘制层：整盘一个 `cc.Graphics`。`stroke()` 每次提交独立 subModel、自动断批 —— 每格一个 Graphics 约 6 DC/格，合并后整盘只画 1 笔。
+ * 逐边描线而不是闭合多边形：同阵营相邻格的共享边不画，否则内部出双线。
+ * `boundaryMask` 的位约定见 `buildTerritoryBoundaryMasks`，本模块只负责画。
+ */
 import { Color, Graphics } from 'cc';
 import type { ZCFaction } from '../model/ZCGameModel';
 import { ZC_HEX_TOP_VERTICES } from '../model/ZCHexTopGeometry';
@@ -33,32 +29,18 @@ const SELECTED_HEX_INSET_SCALE = 0.82;
 
 /**
  * 中立格的矢量格线（口径：「中立没有任何显示，只做矢量绘制」）。
- *
- * 背景：中立格原来靠 `hex_flat` 底图铺满 —— 白色约 60% 的蒙版把格子内部提亮、
- * 格与格之间留下约 1px 的缝，整片中立区看上去就是一张暖棕色网格。
- * 贴图下线（`ZCHexView.NEUTRAL_FILL_ALPHA = 0`）后这层网格随之消失、中立区变光秃，
- * 所以在这里用矢量把它画回来。
- *
- * 与 去掉的那版不是一回事：那版走 `INNER_GRID` 口径
- * （阵营色混 160 灰）⇒ 中立格混出来是灰蓝线，山猫当时说「灰色的线去掉」。
- * 这里要的是暖棕，所以用「半透明深色叠在底图上」：颜色自动跟着底图走，
- * 换成雪地 / 草地也仍然是"更深的底色"，不会凭空冒出一条冷色线。
- *
- * 线宽必须够大（`4`）， 第二轮实测踩过：先取 `2` 时颜色与深度其实都对
- * （暗端 58/255 vs 参考图 55/255），但屏幕上线宽只剩约 1.2px ——
- * 被抗锯齿摊成两个半透明像素 ⇒ 整片网格忽隐忽现、看着深浅不一
- *（山猫原话「不够深，不够每个线都是均匀一样的」）。加粗到 4（屏上约 2.4px）才稳。
-*/
+ * `hex_flat` 底图贴图下线（`NEUTRAL_FILL_ALPHA = 0`）后网格消失、中立区变光秃，所以在这里用矢量画回来。
+ * 用「半透明深色叠在底图上」：颜色自动跟着底图走，换雪地 / 草地仍是「更深的底色」（那版 `INNER_GRID` 灰蓝线已按要求去掉）。
+ * 线宽必须 4：取 2 时屏上只剩约 1.2px，被抗锯齿摊成两个半透明像素 ⇒ 网格忽隐忽现。
+ */
 export const NEUTRAL_GRID_LINE_WIDTH = 4;
 export const NEUTRAL_GRID_LINE_COLOR = ZC_OUTLINE_COLORS.neutralGrid;
 /**
  * 中立格线的内缩系数：`1` = 精确落在格边界上。
- *
- * 与阵营格的 `OWNED_OUTLINE_INSET_SCALE (0.98)` 故意不同：阵营粗线内缩是为了别把 6px
- * 压到邻格上；而格线要的是「相邻两格的共享边完全重合」—— 一旦跟着 0.98 内缩，
- * 每条线会朝自己那一格偏约 1.2px，「谁画哪条边」就决定了这条线偏向哪一边，
- * 整片网格看上去就是歪的 / 不匀的。（交界边不由中立格画，两者不会互相打架。）
-*/
+ * 与阵营格的 `OWNED_OUTLINE_INSET_SCALE (0.98)` 故意不同：阵营粗线内缩是为了别压到邻格；
+ * 格线要的是「相邻两格共享边完全重合」—— 跟着 0.98 内缩会让每条线偏约 1.2px，
+ * 「谁画哪条边」决定线偏向哪边，整片网格看上去就是歪的。（交界边不由中立格画，不会打架。）
+ */
 const NEUTRAL_GRID_INSET_SCALE = 1;
 
 /** 棋盘层局部坐标点（不是格内偏移）。*/
@@ -190,30 +172,11 @@ export function appendSelectedHexOutlineSegments(centerX: number, centerY: numbe
 }
 
 /**
- * 结算收尾的线条脉冲：把一格的六条边全部按给定样式追加一笔亮线
- * （需求 ：「回正动画结束再增加一个线条波动的脉冲效果，类似回正动画的」）。
- *
- * 不看 `boundaryMask`，六条边全描，理由有两条：
- *
- * 1. 共享边只由 id 小的那一格画（`buildTerritoryBoundaryMasks` 的 `hex.id < adjacentId` 分支）。
- * 波带是按行走的，而行号与 id 大小毫无关系 ⇒ 按 mask 描的话，波带前沿 / 后沿那一圈里，
- * 一半的共享边会落在「该由邻居画、可邻居不在带里」的状态上 —— 亮线变成一圈断断续续的边，
- * 读起来是「有的格子亮了、有的没亮」，而不是「一道波扫过」。
- * 六条边全描则每个在带里的格都是一圈完整的亮环，波带是连续的一条。
- *
- * 2. 内部分隔线（`mask >> 8`）在 `appendHexOutlineSegments` 里是 2px 的混色细线，
- * 而脉冲要的是一条统一的 7px 亮线。走 mask 就得为同一格备两套样式（外 6px / 内 2px），
- * 既多占共享层的桶，也画不出「整圈一起亮」的重量感。
- *
- * 六条边全描会让相邻格的共享边写两遍。这里安全：两遍的坐标与样式完全相同，
- * 又落在同一条路径里的一次 `stroke()`（`flushOutlineSegments` 按同色同宽分桶）——
- * 描边叠描同一段实色线是幂等的，而该模块开头警告的「双线」只在颜色或宽度不同时才可见。
- * 也不能拿它替 `appendHexOutlineSegments`：那只会在整盘上把每格都变成重复描边。
- * 它只给波带里那 1~2 行用（见 `ZC_VICTORY_SWEEP_PULSE_BAND_ROWS`）。
- *
- * `style.color` 由调用方按档位预建、同档复用：`flushOutlineSegments` 按「同色同宽」分桶，
- * 逐格现算一个不同强度的颜色会让每格各占一个 subModel，共享层就白合了。
-*/
+ * 结算收尾的线条脉冲：把一格的六条边全部按给定样式追加一笔亮线（不看 `boundaryMask`）。
+ * 共享边只由 id 小的那格画，而波带按行走、与 id 无关 ⇒ 按 mask 描会让前沿 / 后沿一半的边断掉；六条全描每格都是一圈完整亮环。
+ * 内部分隔线（`mask >> 8`）是 2px 混色细线，脉冲要统一 7px 亮线，走 mask 得为同一格备两套样式。
+ * 共享边写两遍安全：坐标样式相同、同一次 `stroke()` 里叠描实色线幂等。`style.color` 由调用方按档位预建复用，逐格现算会每格各占一个 subModel。
+ */
 export function appendHexPulseOutlineSegments(
     centerX: number,
     centerY: number,
@@ -227,13 +190,11 @@ export function appendHexPulseOutlineSegments(
 }
 
 /**
- * 桶容量：四阵营各有外/内线，加已选格高亮，再留结算线条脉冲的几个亮档。
- *
- * 12 是「四阵营 × 2 + 已选格」时代的容量； 加入线条脉冲后要再让出
- * `ZC_VICTORY_SWEEP_PULSE_LEVELS = 4` 档（虽然脉冲期间整盘同属一方、实际只用到 2 档，
- * 但不能靠「那时恰好只有一个阵营」来省容量 —— 一旦将来脉冲期间归属不同，
+ * 桶容量：四阵营各有外 / 内线，加已选格高亮，再留结算线条脉冲的几个亮档。
+ * 12 是「四阵营 × 2 + 已选格」时代的容量；加入脉冲后要让出 `PULSE_LEVELS = 4` 档
+ * （脉冲期间整盘同属一方、实际只用 2 档，但不能靠「那时恰好只有一个阵营」省容量 ——
  * 溢出的桶会被静默并进最后一桶，亮线颜色全糊在一起）。
-*/
+ */
 const MAX_BUCKETS = 16;
 const bucketOf: number[] = [];
 const bucketSegments: number[][] = [[], [], [], [], [], [], [], [], [], [], [], []];

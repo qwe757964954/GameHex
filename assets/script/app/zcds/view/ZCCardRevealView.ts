@@ -12,28 +12,18 @@ const { ccclass, property } = _decorator;
 
 /**
  * 翻牌小卡牌的整体 UI 缩放（需求：「展示的小牌 UI 整体放大 125%」）。
- *
- * 为什么不写进 `ZCGameCardReveal.prefab` 的根 `_lscale`：`render` 每帧按弹跳曲线
- * `setScale` 写绝对值，prefab 上的值一帧就被覆盖（同 `BUILDING_ICON_SCALE` 的口径）。
- * 乘在这里 = 卡框 / 卡面 / 卡名 / 运气评语一起放大，弹跳曲线的相对幅度不变
- * （0.2 → 1.2 → 0.92 → 1 变成 0.25 → 1.5 → 1.15 → 1.25）。
-*/
+ * 不写进 prefab 根 `_lscale`：`render` 每帧按弹跳曲线 `setScale` 写绝对值，prefab 上的值一帧就被覆盖。
+ * 乘在这里 = 卡框 / 卡面 / 卡名 / 评语一起放大，弹跳曲线相对幅度不变
+ * （0.2→1.2→0.92→1 变成 0.25→1.5→1.15→1.25）。
+ */
 export const ZC_CARD_REVEAL_UI_SCALE = 1.25;
 
 /**
  * 「抽到卡牌」的小卡牌表现，由 `ZCGameCardReveal.prefab` 拥有。
- *
- * 和 `ZCFloatTextView` / `ZCCombatEffectView` 一样是按进度计算、不是 tween：
- * 每帧重算，切流程 / 暂停 / 快照回放都不会留下补间残影；过期回收由渲染层按 id 对齐完成
- * （`ZCGameRenderWorld.renderCardReveals`）。
- *
- * 卡框由 prefab 绑定；建筑图由渲染层按卡表 `buildIcon` 注入解析，
- * 本脚本只负责「选哪张图 + 文字 + 位移 / 缩放 / 透明度」。
- *
- * 时间结构：`startedAt` 之前整卡不渲染，到点才出现并立刻开始变大 ——
- * 卡牌的起点是「地块收场段结束」那一刻（`ZCBattlePresentationQueue.pushCardReveal`），
- * 中间没有「可见但不动」的等待段。
-*/
+ * 按进度计算、不是 tween：每帧重算，切流程 / 暂停 / 快照回放都不留补间残影；过期回收由渲染层按 id 对齐。
+ * 卡框由 prefab 绑定；建筑图由渲染层按卡表 `buildIcon` 注入，本脚本只管「选哪张图 + 文字 + 位移 / 缩放 / 透明度」。
+ * `startedAt` 之前整卡不渲染，到点才出现并立刻变大 —— 起点是「地块收场段结束」那一刻，中间没有等待段。
+ */
 @ccclass('ZCCardRevealView')
 export class ZCCardRevealView extends Component {
     @property(GuideFocusAnchor) guideAnchor: GuideFocusAnchor = null!;
@@ -159,13 +149,10 @@ export class ZCCardRevealView extends Component {
     }
 
     /**
-     * 生成动画曲线（进度式）：弹出段内把 `progress / POP_PROGRESS` 喂给共用的
-     * `elasticPopScale`（`popScale` → 1.2 → 0.92 → 1）。
-     *
-     * 不要在这里另写一条曲线：建筑生成（`ZCHexView` 的建筑段）用的就是同一条
-     * —— 需求要求两处「节奏类似」，共用才不会再分开跑。POP 段之外本函数恒为 1
-     * （卡牌的整体 125% 在 `render` 里另乘，不进这条共用曲线，否则建筑那边也会跟着变大）。
-    */
+     * 生成动画曲线（进度式）：弹出段内把 `progress / POP_PROGRESS` 喂给共用的 `elasticPopScale`
+     * （`popScale` → 1.2 → 0.92 → 1）。不要另写一条：建筑生成段用的就是同一条（需求要求两处「节奏类似」）。
+     * POP 段之外恒为 1（卡牌的整体 125% 在 `render` 里另乘，不进这条共用曲线，否则建筑也会跟着变大）。
+     */
     private popScaleAt(progress: number): number {
         const t = progress / ZCCardRevealView.POP_PROGRESS;
         return t >= 1 ? 1 : elasticPopScale(t, this.popScale);

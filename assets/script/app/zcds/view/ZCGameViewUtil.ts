@@ -31,9 +31,8 @@ export function mapToViewX(x: number): number { return x * ZC_MAP_SCALE_X; }
 export function mapToViewY(y: number): number { return y * ZC_MAP_SCALE_Y; }
 
 /**
- * 战斗表现项「到点了没」的唯一判据：`startedAt` 落在未来 ⇒ `false`。
- * 逻辑层允许把 `startedAt` 推到未来（逐道落雷 / 延迟出发），视图必须照它整条不建节点，
- * 否则未到点的特效会在负进度时被钳制提前渲染。取不到 `startedAt` 一律视为已到点。
+ * 战斗表现项「到点了没」的唯一判据：`startedAt` 落在未来 ⇒ `false`。逻辑层允许把 `startedAt` 推到未来（逐道落雷 / 延迟出发），
+ * 视图必须照它整条不建节点，否则未到点的特效会在负进度时被钳制提前渲染。取不到 `startedAt` 一律视为已到点。
  */
 export function zcCombatEffectEntered(startedAt: number | undefined | null, now: number): boolean {
     if (typeof startedAt !== 'number' || !Number.isFinite(startedAt)) return true;
@@ -51,8 +50,7 @@ export function portalFlightLift(progress: number): number {
 
 /**
  * 开局镜头的落点：我方主城那一格的视图坐标；地图还没定主城时为 `null`。
- * 口径与 `ZCGameModel.homeId(Player)` 一致：`homes[0]` 优先、缺省退回 `playerHomeId`（与人数无关）。
- * `cityMode === 'select'` 一律返回 `null`：主城要待选点确认后才确定。
+ * 口径与 `ZCGameModel.homeId(Player)` 一致：`homes[0]` 优先、缺省退回 `playerHomeId`；`cityMode === 'select'` 一律 `null`。
  */
 export function buildPlayerHomeFocus(
     map: Readonly<{
@@ -71,10 +69,8 @@ export function buildPlayerHomeFocus(
 
 /**
  * 计算每格需要绘制的六边，保证每条边只由一个格子画（避免两边叠线颜色加深）。
- * bit 0..5 = boundary：无邻居、或 owner 与邻居不同（阵营交界 / vs 中立），由阵营方画外轮廓；
- *           中立格之间共享的褐色网格线也放这里。bit 8..13 = internal：同阵营邻居，按 id 小的画细线。
- * edge 顺序与六边顶点一致：右上、上、左上、左下、下、右下。
- * 传入 `out` 时复用该 Map（先 clear 再重填），供高频路径消除每帧分配。
+ * bit 0..5 = boundary：无邻居、或 owner 与邻居不同（阵营交界 / vs 中立），由阵营方画外轮廓；中立格之间共享的褐色网格线也放这里。
+ * bit 8..13 = internal：同阵营邻居，按 id 小的画细线。edge 顺序：右上、上、左上、左下、下、右下；传入 `out` 时复用该 Map。
  */
 export function buildTerritoryBoundaryMasks(
     map: ReadonlyArray<Readonly<{ id: number; playable: boolean; x: number; y: number; neighbors: readonly number[] }>>,
@@ -138,9 +134,8 @@ export function isHealthBarVisible(lastDamagedAt: number | null, now: number): b
 }
 
 /**
- * 阵营 → 血条填充图。四家各一张：我方蓝 / 敌红 / 敌2 黄 / 敌3 紫。
- * 第 4 家原本与 `enemy` 共用红图，四家同场分不清；紫色取自既有但没用的 `buildings/jindutiao_p.png`
- * （#8b5af5，与 `enemy3Edge` #bd49fb 同色相系），不需要新美术。
+ * 阵营 → 血条填充图。四家各一张：我方蓝 / 敌红 / 敌2 黄 / 敌3 紫（第 4 家原与 `enemy` 共用红图，四家同场分不清）。
+ * 紫色直接用既有但没用的 `buildings/jindutiao_p.png`（#8b5af5，与 `enemy3Edge` #bd49fb 同色相系），不需要新美术。
  * 穷举写 `switch` 而不是 `if` 链：新增席位时这里是唯一要动的地方；`default` 只兜 `neutral` 与野怪席位。
  */
 export function pickHealthBarFill(
@@ -159,11 +154,9 @@ export function pickHealthBarFill(
 }
 
 /**
- * 血条比例（`0~1`）。
- *
- * `maxHp` 非法（`0` / `NaN` / 负）一律 `0` —— 与 `updateHealthBar` 的 `valid` 判据同一口径，
+ * 血条比例（`0~1`）。`maxHp` 非法（`0` / `NaN` / 负）一律 `0` —— 与 `updateHealthBar` 的 `valid` 判据同一口径。
  * 血条本体、扣血白条、可见性判断都从这一个函数取比例，避免三处各写一遍钳位。
-*/
+ */
 export function healthBarRatio(hp: number, maxHp: number): number {
     if (!Number.isFinite(maxHp) || maxHp <= 0) return 0;
     if (!Number.isFinite(hp)) return 0;
@@ -190,10 +183,8 @@ export const HEALTH_BAR_DAMAGE_TRAIL_SECONDS = 0.13;
 
 /**
  * 白条的收缩比例：`1` = 刚挨打（白条满宽），`0` = 播完（收干净）。
- *
- * 用 smoothstep（`t²(3−2t)`）而不是线性：0.13s 太短，线性在起停两端各有一帧硬边，
- * smoothstep 两端速度都是 0，看上去才像被「吸」回去而不是被「切」掉。
-*/
+ * 用 smoothstep（`t²(3−2t)`）而不是线性：0.13s 太短，线性在起停两端各有一帧硬边；两端速度都是 0 才像被「吸」回去。
+ */
 export function healthBarDamageTrailScale(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 1;
     if (elapsed >= HEALTH_BAR_DAMAGE_TRAIL_SECONDS) return 0;
@@ -203,10 +194,8 @@ export function healthBarDamageTrailScale(elapsed: number): number {
 
 /**
  * 白条这一帧该画的像素宽 = `totalLength ×（扣血前 − 当前）× 收缩比例`。
- *
- * 白条的左缘钉在填充条的右缘上（宽度变化只让右缘往左走），所以 width 就是它盖住的那段。
- * 血量回升 / 没掉血 / 参数脏 ⇒ `0`（不画）。
-*/
+ * 白条左缘钉在填充条右缘上（宽度变化只让右缘往左走），所以 width 就是它盖住的那段；血量回升 / 没掉血 / 参数脏 ⇒ `0`。
+ */
 export function healthBarDamageTrailWidth(
     totalLength: number,
     progress: number,
@@ -240,10 +229,8 @@ export const POP_DIP_AT = 0.82;
 
 /**
  * 生成动画曲线（纯函数）：`from → 1.2 → 0.92 → 1`，`t ∈ [0,1]`。
- * - `[0, 0.5)` easeOutCubic：出手快、有力量感地冲出峰值；
- * - `[0.5, 0.82)` easeInOutQuad：回落并穿过 1，把弹性做出来；
- * - `[0.82, 1]` easeOutQuad：从下探点柔顺落回 1。
- * 卡牌与建筑生成段共用这一条（需求：「建筑生成动画节奏类似卡牌生成」），各写一套迟早会分开跑。
+ * `[0,0.5)` easeOutCubic 冲出峰值；`[0.5,0.82)` easeInOutQuad 回落并穿过 1；`[0.82,1]` easeOutQuad 落回 1。
+ * 卡牌与建筑生成段共用（需求：「建筑生成动画节奏类似卡牌生成」），各写一套迟早会分开跑。
  */
 export function elasticPopScale(t: number, from: number = POP_FROM_SCALE): number {
     const k = t < 0 ? 0 : (t > 1 ? 1 : t);
@@ -264,8 +251,7 @@ export function elasticPopScale(t: number, from: number = POP_FROM_SCALE): numbe
 // 新点亮邻格的「生成动画」：由小到大 + 淡入，与地块脉冲同起同收（需求）。
 
 /**
- * 生成动画的起手缩放。
- * 比卡牌的 0.2 大得多：邻格长出来的是地块图标 + 价格数字，0.2 起步像「远处飞进来」，
+ * 生成动画的起手缩放。比卡牌的 0.2 大得多：邻格长出来的是地块图标 + 价格数字，0.2 起步像「远处飞进来」，
  * 0.6 才读得出「这一格刚被点亮、正在长齐」。峰值 / 回落复用 `elasticPopScale` 同一条曲线。
  */
 export const DEVELOPABLE_SPAWN_FROM_SCALE = 0.6;
@@ -288,14 +274,13 @@ export function developableSpawnOpacity(progress: number): number {
 
 /**
  * 飘字入场段占整条时长的比例（缺省值；真源是 `ZCFloatTextView.entranceProgress` property）。
- * 需求：「前 35% 完成入场，后 65% 缓慢淡出，总时长不变」；后放宽到 45% —— 35% 时入场太急，
- * 读不出数字是从目标头顶飘出来的，慢出仍占 55%。
+ * 需求：「前 35% 入场、后 65% 淡出」，后放宽到 45%（35% 太急，读不出数字从头顶飘出来）。
  * 要么别调，要么连 `ZCGameFloatText.prefab` 上的序列化值一起调（面板值会顶掉代码缺省）。
  */
 export const FLOAT_TEXT_ENTRANCE_PROGRESS = 0.45;
 
 /**
- * 飘字的入场进度（`0 → 1`）：位移、缩放、金币图标自转共用它。纯函数。
+ * 飘字的入场进度（`0 → 1`）：位移、缩放、金币图标自转共用它。
  * 前 `entranceProgress` 段套 easeOutCubic（起步最快、末段收稳），之后恒 1，剩余时长整段留给淡出。
  * 别退回「位移铺满整条时长」：那样数字全程都在飘，会抢走淡出的注意力。
  */
@@ -319,10 +304,8 @@ export function floatTextFade(progress: number, entranceProgress: number = FLOAT
 }
 
 /**
- * 飘字「慢出」段的收尾漂移进度（`0 → 1`）。纯函数。
- * 入场段恒 0（那段位移由 `floatTextEntrance` 走完），之后 easeOutQuad 慢慢推到 1，
- * 只在整条飘字里多出 5~10px 位移，避免「贴图卡在那儿被调透明度」的死板感。
- * 幅度必须留在像素级：几十像素就会跟淡出抢注意力，等于把快进慢出又退回去。
+ * 飘字「慢出」段的收尾漂移进度（`0 → 1`）。入场段恒 0（那段位移由 `floatTextEntrance` 走完），之后 easeOutQuad 推到 1。
+ * 只在整条飘字里多出 5~10px 位移，避免「贴图卡在那儿被调透明度」的死板感；幅度必须留在像素级，几十像素会跟淡出抢注意力。
  */
 export function floatTextDrift(progress: number, entranceProgress: number = FLOAT_TEXT_ENTRANCE_PROGRESS): number {
     const start = entranceProgress < 0 ? 0 : (entranceProgress > 1 ? 1 : entranceProgress);
@@ -335,10 +318,8 @@ export function floatTextDrift(progress: number, entranceProgress: number = FLOA
 
 /**
  * 慢出段收尾漂移的默认距离（像素），真源是 `ZCFloatTextView.driftDistance` 这个 property。
- *
- * 由 4 提到 7（需求区间 5~10 的中值）：4px 在 720×1280 上太含蓄，
- * 慢出段那 55% 里几乎看不出在动，惯性收尾的感觉没出来。7px 能看见「还在飘」，又不至于抢淡出的戏。
-*/
+ * 4 → 7（需求区间 5~10 的中值）：4px 在 720×1280 上慢出段几乎看不出在动；7px 能看见「还在飘」又不抢淡出的戏。
+ */
 export const FLOAT_TEXT_DRIFT_DISTANCE = 7;
 
 // 金币飘字（击杀掉落 / 矿区产出）不走「快进慢出」：掉落原地 + 迅速缩小消失。
@@ -368,10 +349,9 @@ export interface IFloatTextGoldFrame {
 
 /**
  * 金币飘字的掉落曲线（纯函数）：`掉落 → 停住 → 迅速缩小消失`。
- * | 掉落 | `0~30%` | 从落点上方 18px 加速落到落点（`k²`），同时 1.18 → 1、图标转一圈 |
- * | 停住 | `30%~45%` | 完全静止（`drop = 0`、`scale = 1`） |
- * | 缩小消失 | `45%~100%` | 边长按 `1 - k²` 加速缩到 0，同时 `1 - k²` 淡出 |
- * `drop` 恒 `>= 0`（只向下），与伤害飘字「下沉」、旧金币「上飘」最本质的区别；出现负值就是又飘起来了。
+ * | 掉落 `0~30%`：从落点上方 18px 加速落到落点（`k²`），同时 1.18 → 1、图标转一圈 |
+ * | 停住 `30%~45%`：完全静止 | 缩小消失 `45%~100%`：边长按 `1 - k²` 加速缩到 0，同时淡出 |
+ * `drop` 恒 `>= 0`（只向下），与伤害飘字「下沉」、旧金币「上飘」最本质的区别。
  */
 export function floatTextGoldDrop(progress: number): IFloatTextGoldFrame {
     const p = progress <= 0 ? 0 : progress >= 1 ? 1 : (Number.isFinite(progress) ? progress : 1);
@@ -410,8 +390,7 @@ const FLOAT_TEXT_GOLD_RISE_SPAN = 0.7;
 /** 建筑产金飘字：从这个进度开始淡出（先在上升段前 30% 保持全不透明，看得清数字）。*/
 export const FLOAT_TEXT_GOLD_FADE_START = 0.3;
 /**
- * 建筑顶部相对格心的偏移（像素）。
- * = `ZCGameHex.prefab` 里 `buildingSprite` 节点的上边缘：`lpos.y 15.651 + 90 × 0.612 / 2 = 43.19`。
+ * 建筑顶部相对格心的偏移（像素）= `ZCGameHex.prefab` 里 `buildingSprite` 节点的上边缘：`lpos.y 15.651 + 90 × 0.612 / 2`。
  * 飘字锚点是格心 ⇒「建筑顶部」= 格心 + 本值；换建筑图尺寸 / 位置或改 `BUILDING_ICON_SCALE` 时要重标。
  */
 export const FLOAT_TEXT_GOLD_INCOME_TOP_PX = 43;
@@ -426,7 +405,7 @@ export interface IFloatTextGoldRiseFrame {
 
 /**
  * 建筑产金飘字的上升曲线（纯函数）：`边升边淡出`。
- * | 上升 | `0~70%` | `rise: 0 → 50px`，缓动 `k(2-k)`（起手快、到顶收住）；前 30% 不动 alpha |
+ * | 上升 | `0~70%` | `rise: 0 → 50px`，缓动 `k(2-k)`；前 30% 不动 alpha |
  * | 淡出 | `30%~100%` | `rise` 停在 50，alpha 按 `1 - u²` 加速收到 0 |
  * `rise` 恒 `>= 0`（只向上），与 `floatTextGoldDrop` 的 `drop >= 0` 互为镜像。
  */
@@ -469,10 +448,8 @@ export const SPAWN_BASE_CONFIRM_ROW_OFFSET = 2;
 
 /**
  * 按钮中心相对基地中心的偏移（棋盘层局部坐标，y 上为正 ⇒ 负值 = 屏幕下方）。
- *
- * 取「中心到中心」而不是「基地底边到按钮顶边」：基地是随卡面尺寸变化的
- * Sprite，按边距算就得先知道它此刻多高，基地一换外观按钮就会跳；中心距与基地外观无关。
-*/
+ * 取「中心到中心」而不是「基地底边到按钮顶边」：基地是随卡面尺寸变化的 Sprite，按边距算就得先知道它此刻多高；中心距与基地外观无关。
+ */
 export function spawnBaseConfirmOffsetY(): number {
     return -SPAWN_BASE_CONFIRM_ROW_OFFSET * HEX_GRID_VIEW_ROW_SPACING;
 }
@@ -494,8 +471,7 @@ export const ZC_NEUTRAL_HINT_MIN_ALPHA = 0.15;
 
 /**
  * 提示描边的透明度（纯函数）：`elapsed` 是进入对局后的秒数。
- * 需求从「闪 4 个周期就停」改成「一直呼吸到金矿被点」⇒ 本函数不再有窗口，
- * 只要 `elapsed >= 0` 就在 `[MIN, 1]` 之间，「何时收手」只由目标还在不在决定。
+ * 需求从「闪 4 个周期就停」改成「一直呼吸到金矿被点」⇒ 本函数没有窗口，只要 `elapsed >= 0` 就在 `[MIN, 1]` 之间，「何时收手」只由目标还在不在决定。
  * 曲线仍是 `cos` 相位（`elapsed = 0` 最亮）；负值 / NaN / Infinity 一律返回 0。
  */
 export function zcNeutralHintAlpha(elapsed: number): number {
@@ -507,8 +483,7 @@ export function zcNeutralHintAlpha(elapsed: number): number {
 
 /**
  * 提示线外发光的每一环透明度系数：由外到内，索引 0 = 最外一圈。
- * `cc.Graphics` 描边没有渐变、项目也没有适用于矢量线的发光材质，所以按「叠加透明度过渡到边缘」
- * 实现：同一圈六边形由粗到细描若干笔，越靠外越透明，叠出 2px 柔边。
+ * `cc.Graphics` 描边没有渐变，所以按「叠加透明度过渡到边缘」实现：同一圈六边形由粗到细描若干笔，越靠外越透明，叠出 2px 柔边。
  * 数值是每环自己的系数（还要乘呼吸值），必须严格递增（外淡内浓），否则中间会出现硬边。
  */
 export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = Object.freeze([0.08, 0.11, 0.15, 0.2]);
@@ -539,17 +514,14 @@ export const ZC_VICTORY_SWEEP_STEP_SECONDS = 0.06;
  */
 export const ZC_VICTORY_SWEEP_REVERT_STEP_SECONDS = 0.06;
 /**
- * 回正段在填充铺过几行之后起跑。
- * 需求：「铺场动画播了 1~3 行，就播放回正动画」⇒ 取 2（屏幕上看到「已铺 1~2 行」，落在区间中间；
- * 取 1 几乎没有铺色铺垫，取 3 是上一轮的 3~4 行）。
+ * 回正段在填充铺过几行之后起跑。需求「铺场动画播了 1~3 行，就播放回正动画」⇒ 取 2（屏幕看到「已铺 1~2 行」）。
  * 起跑时刻 = `LEAD_ROWS × 填充步长`，与整盘行数无关；行数不足的盘退化成「铺满即起跑」。
  * 之后填充波前与回正游标同速 ⇒ 中间恒定留一条 `LEAD_ROWS` 行宽的深色带（见 `tests/zcds-progress.test.ts`）。
  */
 export const ZC_VICTORY_SWEEP_REVERT_LEAD_ROWS = 2;
 /**
  * 铺场闪烁的一个完整来回的时长（需求：「铺场的颜色格子会闪烁，颜色在同色系偏白色的范围内快速变化」）。
- * 0.15s ≈ 6.7Hz：比一帧（16.7ms）慢一个量级 ⇒ 每帧取到不同相位（真的在闪）；
- * 又比填充步长（0.06s/行）长一倍多，肉眼不会和「铺过去」混起来。
+ * 0.15s ≈ 6.7Hz：比一帧慢一个量级 ⇒ 每帧取到不同相位（真的在闪）；又比填充步长（0.06s/行）长一倍多，肉眼不会和「铺过去」混起来。
  */
 export const ZC_VICTORY_SWEEP_SHIMMER_CYCLE_SECONDS = 0.15;
 /**
@@ -565,37 +537,31 @@ export const ZC_VICTORY_SWEEP_SHIMMER_MAX = 0.5;
 export const ZC_VICTORY_SWEEP_SHIMMER_ROW_PHASE = 1 / 3;
 /**
  * 闪烁相位的量化档数（每周期）。用来判「这一帧要不要重画」：档位没变就不重画。
- *
  * 16 档 / 0.15s ≈ 107 档每秒 > 60fps ⇒ 闪烁期间事实上每帧都会重画（这正是「闪」的来源）；
- * 但一旦周期被调到很长（> 0.27s）它就真的省下重画 —— 闸门留着，不是为了现在。
-*/
+ * 但周期被调到 > 0.27s 时它就真的省下重画 —— 闸门留着，不是为了现在。
+ */
 export const ZC_VICTORY_SWEEP_SHIMMER_STEPS = 16;
 
 /**
- * 线条脉冲在铺色波前后面几行起跑。
- * 需求：「高亮边框脉冲应该早一点播放，紧跟在叠色格子后 1~2 行即可」；改前要等回正整段收手，
- * 结算弹窗还得为它多等 0.7s。
- * 取 2 ⇒ 「铺到第 2~3 行时亮线从起点压上来」；口径与 `REVERT_LEAD_ROWS` 一致，按行不按秒。
+ * 线条脉冲在铺色波前后面几行起跑。需求：「高亮边框脉冲应该早一点播放，紧跟在叠色格子后 1~2 行即可」。
+ * 取 2 ⇒「铺到第 2~3 行时亮线从起点压上来」；口径与 `REVERT_LEAD_ROWS` 一致，按行不按秒。
+ * 改前要等回正整段收手，结算弹窗还得为它多等 0.7s。
  */
 export const ZC_VICTORY_SWEEP_PULSE_LEAD_ROWS = 2;
 /**
- * 线条脉冲波前每推进一行的时长。
- * 与填充 / 回正同速（0.06s）：三道波前一起走，亮线恒定落在铺色后 `PULSE_LEAD_ROWS` 行。
+ * 线条脉冲波前每推进一行的时长。与填充 / 回正同速（0.06s）：三道波前一起走，亮线恒定落在铺色后 `PULSE_LEAD_ROWS` 行。
  * 改前是 0.035（故意更快），那时脉冲独立占最后一段；嵌进铺场后比铺色快就会一路超车，变成第二条波。
  */
 export const ZC_VICTORY_SWEEP_PULSE_STEP_SECONDS = 0.06;
 /**
  * 波带的半宽（行）：波前左右各 `BAND` 行内非零，峰在波前正压过的那一行。
- * 取 1 ⇒ 任何时刻最多 2~3 行在亮，是一条窄亮带。调大它不只是变宽：共享轮廓层按「同色同宽」
- * 分桶，同时亮的行越多、每帧 subModel 越多，加宽请同时看 `ZC_OUTLINE_*` 的桶数。
+ * 取 1 ⇒ 任何时刻最多 2~3 行在亮，是一条窄亮带。调大它不只是变宽：共享轮廓层按「同色同宽」分桶，加宽请同时看 `ZC_OUTLINE_*` 的桶数。
  */
 export const ZC_VICTORY_SWEEP_PULSE_BAND_ROWS = 1;
 /**
  * 脉冲强度的量化档数（见 `victorySweepPulseLevel`）。
- *
- * 4 档 ⇒ 每帧新增的 `Graphics` 桶数 ≤ 4（全盘同属一个阵营时它连底色一共只要 6 个桶）。
- * 档数再高收益递减：波带扫得快（0.035s/行），屏幕上根本分不出更多灰阶。
-*/
+ * 4 档 ⇒ 每帧新增的 `Graphics` 桶数 ≤ 4（全盘同属一个阵营时连底色一共只要 6 个桶）；档数再高收益递减，波带扫得快，屏幕分不出更多灰阶。
+ */
 export const ZC_VICTORY_SWEEP_PULSE_LEVELS = 4;
 
 export interface ZCVictorySweepPlan {
@@ -607,8 +573,7 @@ export interface ZCVictorySweepPlan {
 
 /**
  * 给每个可玩格排步号：按行分层，同一行所有格共用一个步号 —— 整行同时铺 / 回正，一行接一行。
- * 方向由胜利方决定：我方 ⇒ 起点在最下方那行往上推（`maxRow - row`）；
- * 其他玩家 ⇒ 起点在最上方那行往下推（`row - minRow`）。
+ * 方向由胜利方决定：我方 ⇒ 起点在最下方那行往上推（`maxRow - row`）；其他玩家 ⇒ 起点在最上方那行往下推（`row - minRow`）。
  * 判据必须是 `winner === ZCOwner.Player`：四人局里 enemy2 / enemy3 也是「其他玩家」。
  */
 export function buildVictorySweepPlan(
@@ -655,8 +620,7 @@ export function victorySweepRevertStartSeconds(stepCount: number): number {
 }
 
 /**
- * 回正游标（单位 = 步）：整数部分 = 已整行回正到第几步，小数部分 = 当前行的过渡比例；
- * `-1` = 还没开始，`stepCount` = 整盘完毕。
+ * 回正游标（单位 = 步）：整数部分 = 已整行回正到第几步，小数部分 = 当前行的过渡比例；`-1` = 还没开始，`stepCount` = 整盘完毕。
  * 用带小数的游标而不是「整数步 + 单独过渡量」：一行内比例只有一个来源，不会出现行号与比例错位。
  */
 export function victorySweepRevertCursor(elapsed: number, stepCount: number): number {
@@ -679,8 +643,8 @@ export function victorySweepRevertMix(cursor: number, step: number): number {
 
 /**
  * 回正段收手时刻（秒）= 回正起点 + 回正段总长。
- * 单独一个函数而不是反推 `victorySweepDuration`：后者现在是「回正收手」与「脉冲结束」的较晚者，
- * 拿它当某一段的边界就成自引用了。它也不再等于脉冲起跑时刻（脉冲已提前到铺色 2 行处）。
+ * 单独一个函数而不是反推 `victorySweepDuration`：后者现在是「回正收手」与「脉冲结束」的较晚者，拿它当某一段的边界就成自引用了。
+ * 它也不再等于脉冲起跑时刻（脉冲已提前到铺色 2 行处）。
  */
 export function victorySweepRevertEndSeconds(stepCount: number): number {
     if (!(stepCount > 0)) return 0;
@@ -689,8 +653,7 @@ export function victorySweepRevertEndSeconds(stepCount: number): number {
 }
 
 /**
- * 线条脉冲段总长（秒）。
- * 波前从第 0 行走到最后一行，再往外走 `PULSE_BAND_ROWS` 行让末行彻底淡掉
+ * 线条脉冲段总长（秒）。波前从第 0 行走到最后一行，再往外走 `PULSE_BAND_ROWS` 行让末行彻底淡掉
  * ⇒ `stepCount - 1 + PULSE_BAND_ROWS` 个脉冲步；空盘 / 单行盘由 `Math.max` 兜住。
  */
 export function victorySweepPulseSeconds(stepCount: number): number {
@@ -723,10 +686,9 @@ export function victorySweepDuration(stepCount: number): number {
 
 /**
  * 线条脉冲的波前位置（单位 = 行，连续）；`-1` = 还没起跑。
- *
  * 与回正游标同一个「带小数游标」范式：整数部分 = 波前压在第几行，小数部分 = 行内推进比例。
  * 起跑那一刻波前正好在第 0 行（起点那一行），与填充 / 回正都从起点出发，方向天然一致。
-*/
+ */
 export function victorySweepPulseCursor(elapsed: number, stepCount: number): number {
     if (!(stepCount > 0)) return -1;
     const start = victorySweepPulseStartSeconds(stepCount);
@@ -762,10 +724,8 @@ export function victorySweepPulseLevel(mix: number): number {
 
 /**
  * 铺场闪烁量（纯函数）：某一格此刻该往白里偏多少，`0` = 纯深色、`0.5` = 最白。
- * 形状是三角波不是正弦：三角波顶点是折角，看上去是「啪一下亮起来」；正弦读起来是「慢慢呼吸」。
- * 整周期 0 → 峰值 → 0 恒非负 ⇒ `elapsed = 0` 是纯深色，起手不会先白一下。
- * `step` 把相位按 `SHIMMER_ROW_PHASE` 错开，高光斜着跑过整盘，而不是全盘同拍呼吸。
- * 只作用在深色那一端：回正越接近 1、深色权重越低，闪烁自动淡出，不需要第二套停止规则。
+ * 三角波不是正弦：三角波顶点是折角，看上去是「啪一下亮起来」；正弦读起来是「慢慢呼吸」。整周期恒非负 ⇒ `elapsed = 0` 是纯深色。
+ * `step` 把相位按 `SHIMMER_ROW_PHASE` 错开，高光斜着跑过整盘；只作用在深色端，回正越接近 1 闪得越淡。
  */
 export function victorySweepShimmer(elapsed: number, step: number): number {
     if (!Number.isFinite(elapsed) || elapsed < 0) return 0;
@@ -778,10 +738,9 @@ export function victorySweepShimmer(elapsed: number, step: number): number {
 
 /**
  * 闪烁相位的量化档位：档位没变就不必重画（`ZCVictorySweep.advance` 拿它当第三个变化量）。
- *
  * 只跟 `elapsed` 走、不含 `step` —— 各行的相位差是固定偏移，同一帧里所有行一起跨档；
- * 含 `step` 的话「要不要重画」这个判断就得逐格做，反而更贵。
-*/
+ * 含 `step` 的话「要不要重画」就得逐格做，反而更贵。
+ */
 export function victorySweepShimmerTick(elapsed: number): number {
     if (!(elapsed > 0)) return 0;
     return Math.floor(elapsed / ZC_VICTORY_SWEEP_SHIMMER_CYCLE_SECONDS * ZC_VICTORY_SWEEP_SHIMMER_STEPS);
@@ -809,17 +768,14 @@ export const ZC_CLAIM_WAVE_SECONDS = 1.0;
 /** 单格自己的换色过渡时长（秒）：半区色 → 战斗底色。*/
 export const ZC_CLAIM_WAVE_FADE_SECONDS = 0.1;
 /**
- * 波前推进的加速指数（< 1 = 缓入快出、越往外越快）。
- * `rank` 归一化成 `r = rank / (总数 − 1)`，到达时刻 = `ZC_CLAIM_WAVE_SECONDS × r^POWER`。
+ * 波前推进的加速指数（< 1 = 缓入快出、越往外越快）。`rank` 归一化成 `r = rank / (总数 − 1)`，到达时刻 = `ZC_CLAIM_WAVE_SECONDS × r^POWER`。
  * `POWER < 1` 上凸 ⇒ 起手几格等得久、越往外越密；`= 1` 匀速；`> 1` 变「快入缓出」，与需求相反。
  */
 export const ZC_CLAIM_WAVE_ACCEL_POWER = 0.65;
 
 /**
- * 一格底色该按谁的归属色画 —— 全工程唯一一处口径。
- * 中立且这一拍可开发 ⇒ 按「可开发方」（玩家）的颜色点亮；其余情况按真实归属。
- * 三个调用点必须同源，否则同一格会出现「底图一个色、轮廓另一个色」：
- * `ZCHexView.territoryTint`、`ZCGameRenderWorld.renderHexSystem`、开局扩散波的终点色。
+ * 一格底色该按谁的归属色画 —— 全工程唯一一处口径。中立且这一拍可开发 ⇒ 按「可开发方」（玩家）的颜色点亮；其余按真实归属。
+ * 三个调用点必须同源，否则同一格会「底图一个色、轮廓另一个色」：`ZCHexView.territoryTint`、`ZCGameRenderWorld.renderHexSystem`、开局扩散波终点色。
  */
 export function territoryTintOwner(owner: ZCFaction, canDevelop: boolean): ZCFaction {
     return owner === 'neutral' && canDevelop ? ZCOwner.Player : owner;
@@ -852,11 +808,9 @@ export interface ZCClaimWavePlan {
 }
 
 /**
- * 排「开局归属扩散」的逐格时间表。
- * 从每座主城做 BFS：落在自己半区里的中立格才有条目，按到主城的距离分环（最内环是「邻格的邻格」）。
- * 同一环等距，环内再按相对主城的极角升序 —— 视觉上就是「以主城为圆心扫一圈、半径越来越大」。
- * 到达时刻 = `ZC_CLAIM_WAVE_SECONDS × r^ACCEL_POWER`，名次 0 恒为 0 秒。
- * 每座主城各排各的（名次重新从 0 起）⇒ 对称地图不会一边先亮完。本函数不查模型，只负责排波前。
+ * 排「开局归属扩散」的逐格时间表。从每座主城做 BFS：落在自己半区里的中立格才有条目，按到主城的距离分环（最内环是「邻格的邻格」）。
+ * 同一环等距，环内再按相对主城的极角升序 —— 「以主城为圆心扫一圈、半径越来越大」。
+ * 到达时刻 = `ZC_CLAIM_WAVE_SECONDS × r^ACCEL_POWER`，名次 0 恒为 0 秒；每座主城各排各的。
  */
 export function buildClaimWavePlan(
     map: ReadonlyArray<Readonly<{
@@ -1007,7 +961,6 @@ export const ZC_TAMED_SPAWN_GROW_SECONDS = 0.45;
 
 /**
  * 本体生成动画在某一时刻的缩放系数（0.1 → 1，ease-out quad）。
- *
  * @param elapsed 出生后经过的秒数（负数 / 非法 ⇒ 起点值，播完 ⇒ 1）
  */
 export function zcTamedSpawnGrowScale(elapsed: number): number {
@@ -1020,8 +973,7 @@ export function zcTamedSpawnGrowScale(elapsed: number): number {
 
 /**
  * 卡牌专属建筑图优先，随后沿用主城 / 兵营的通用外观。
- * 🔴 主城（`hq`）多一层：先看 `art.hqFrame`，没配再退回 `hq-base`。不能指望 `buildingFramesByCardId` 兜住：
- * 主城行被 `isHqCard` 从 deck 摘掉 ⇒ 建表时扫不到；主城格 `cardId` 恒 `null` ⇒ 这里连 id 都拿不到。
+ * 🔴 主城（`hq`）多一层：先看 `art.hqFrame`，没配再退回 `hq-base`。不能指望 `buildingFramesByCardId` 兜住：主城行被 `isHqCard` 从 deck 摘掉 ⇒ 建表时扫不到；主城格 `cardId` 恒 `null` ⇒ 连 id 都拿不到。
  */
 export function zcBuildingArt(art: IZCBattlePresentationArt, cardId: string | null, building: string, towerId?: number): SpriteFrame | null {
     const configured = cardId ? art.buildingFramesByCardId.get(cardId) : null;

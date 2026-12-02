@@ -1,11 +1,8 @@
 /**
  * 战斗特效的播放锚点（纯表现配置，刻意不进 `ZCSnapshot`）。
- *
  * 锚点只影响「画在哪」，不影响结算；混进模型 / 快照会牵动 `version` 与存档兼容。
- * 本文件只保留纯函数与受击特效的「按表面抬升」表；路径表已迁到
- * `ZCEffectCatalog`，这里只做 facade。
- *
- * 本文件必须保持无 `cc` 依赖：`tests/zcds-combat-effect-placement.test.ts` 直接 import。
+ * 本文件只保留纯函数与受击特效的「按表面抬升」表；路径表已迁到 `ZCEffectCatalog`，这里只做 facade。
+ * 必须保持无 `cc` 依赖：`tests/zcds-combat-effect-placement.test.ts` 直接 import。
  */
 // `import type` 在编译后完全擦除 ⇒ 不影响本文件「无运行时依赖」的约束。
 import { ZCCombatEventType } from '../model/ZCCombatCatalog';
@@ -80,12 +77,9 @@ export function zcCombatEffectOverlayChild(effectPrefabPath: string | null | und
 
 /**
  * 层级 → `mapLayer` 里的 `siblingIndex`。
- *
- * `mapLayer` 里所有动态对象都是平铺的兄弟节点，规则是「谁后创建谁在上」；特效一旦先建、
- * 角色后建，遮挡关系就反过来。所以地面的东西必须显式插队到棋盘之后。
- *
- * @param boardIndex `ZCGameBoard` 在 `mapLayer` 里的下标（地块全在它内部）
- * @param siblingCount 含自己的兄弟数（节点已 `setParent` 到末尾）
+ * `mapLayer` 里动态对象都是平铺兄弟、谁后创建谁在上；特效先建、角色后建时遮挡就反过来，
+ * 所以地面的东西必须显式插队到棋盘之后。
+ * @param boardIndex `ZCGameBoard` 在 `mapLayer` 里的下标；@param siblingCount 含自己的兄弟数。
  */
 export function zcCombatEffectSiblingIndex(
     layer: ZCEffectLayer,

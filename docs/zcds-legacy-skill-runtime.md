@@ -42,6 +42,8 @@
 
 `pvpAttrMap` 的 `type`、`attackType`、`model` 是技能文本属性。要让覆盖进入本局攻击档案，旧属性必须出现在所选 `skillAttrModifier` 的操作中，并由启用的 `pvpSkillBinding.parameterKey` 指向对应的 `pvpSkillId`。`pvpModifierOverride` 可按 `statId.override` 填值：`type` 和 `attackType` 使用 `melee`、`projectile`、`area`，映射到该技能的攻击模式；`model` 使用 resources 内不带扩展名的 Prefab 路径，映射到该技能的 `effectPrefabPath`。旧数字编码与旧资源名没有自动转换；这些值留在旧公式属性包，但不改新对局攻击档案。启用的模型覆盖路径在开局资源准备时预加载。
 
+`pvpAttrMap` 是中文键进入数值属性的唯一入口：`ZCModifierRuntime` 不再保留代码内字典；适配表缺失时，含数字属性的构筑会在编译期直接报错，只有纯公式属性（字符串/无映射）会留在 `rawAttributes`。新增中文属性键必须补 `pvpAttrMap` 行，或只作为 `skillEffect` 的公式变量使用。
+
 ## 公式安全边界
 
 表达式支持数字、字符串、属性/方法访问、函数调用、括号、四则运算、比较、逻辑运算和三元表达式。允许上下文包括：

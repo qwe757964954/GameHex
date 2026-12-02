@@ -130,7 +130,7 @@ export class ZCProjectileSystem {
             to.y = from.y + projectile.velocityY * travelDt;
             projectile.previousX = from.x; projectile.previousY = from.y;
 
-            //  弧线弹道（2026-11-30 第 61 批，追踪导弹 101003）。
+            //  弧线弹道（追踪导弹 101003）。
             //
             //  这条弧线原来只在**视图**里（`ZCCombatEffectView` 按 `sin(π·flown) × arcOffset`
             //  把节点横推），逻辑弹道仍是一条直线 ⇒ 画面上那颗导弹与判定用的线段最多差
@@ -142,7 +142,7 @@ export class ZCProjectileSystem {
             //  `sin(π·t_now) − sin(π·t_prev)`，累加后的轨迹就是那条 `sin` 弧，端点仍精确落在
             //  `to`（t=1 时 sin(π)=0，增量的总和正好归零）。这样「擦到谁就炸谁」自动成立，
             //  命中 / 溅射 / 爆炸 / 销毁全部走原有的 `hit` → `consumed` 那条链。
-            //  🔴 `flown` 的分母（瞄准段秒数）= `距离(from→to) ÷ 速度`，再按寿命封顶 ——
+ //   `flown` 的分母（瞄准段秒数）= `距离(from→to) ÷ 速度`，再按寿命封顶 ——
             //  不能用 `durationSeconds`：2026-11-09 起寿命多了「打空续飞」那一截
             //  （`ZC_PROJECTILE_MISS_DISTANCE`），拿整条寿命当分母会把弧线整条拉长、
             //  导弹到瞄准点时只走了 0.4 进度，正好横在最大偏移处飘出去（看着像脱靶）。
@@ -368,7 +368,7 @@ export class ZCProjectileSystem {
 
     /**
      * 两个 int16 格坐标打包进一个 int32：结果恒为 V8 小整数（Smi），不产生堆对象。
-     * 用位运算而非算术乘除，避免 `/` 结果被装箱成 HeapNumber 反而制造 GC 垃圾。
+     * 用位运算而非算术乘除，避免 / 的结果被装箱成 HeapNumber 制造 GC 垃圾。
     */
     private cellKey(x: number, y: number): number {
         return ((x & 0xffff) << 16) | (y & 0xffff);

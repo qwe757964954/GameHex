@@ -21,6 +21,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { cardPreviewFactor } from '../assets/script/app/card/CardPreviewScale';
+import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { parseCardCatalogRow } from '../assets/script/app/zcds/model/ZCPvpTableParser';
 
 // ==================== A. 纯函数 ====================
@@ -329,7 +330,7 @@ function readRows(name: string): Record<string, unknown>[] {
 
 test('C1 真表：每一行的 prefabSize 都如实进到 ZCDeckCard（留空 = 1）', () => {
     // type=6 的主角行只服务 parseUnits，不进 parseCard；其余卡型才走阵容卡解析。
-    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== 6);
+    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== ZCCardType.Captain);
     const mismatched: string[] = [];
     let sized = 0;
     for (const row of rows) {
@@ -349,7 +350,7 @@ test('C1 真表：每一行的 prefabSize 都如实进到 ZCDeckCard（留空 = 
 });
 
 test('C2 真表：这次调的两个值没被回滚（爆锤莲王 1.5 / 魔术师 0.85）', () => {
-    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== 6);
+    const rows = readRows('pvpCard').filter((row) => Number(row.type) !== ZCCardType.Captain);
     const byId = new Map(rows.map((row) => [String(row.id), row]));
     const lily = byId.get('68027');
     const magician = byId.get('68034');

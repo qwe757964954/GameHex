@@ -29,11 +29,8 @@ export interface IZCEffectMissileSpec {
     readonly speed?: number;              // 缺省复用技能 projectileSpeed
     readonly count?: number;              // 缺省取配表 strikeCount
     /**
-     * 是否进「开战预热」（首包预下载）。缺省 `true` = 进（既有镭射飞龙的状态）。
-     *
-     * 置 `false` 的场合：素材体积大、且只属于少数单位 —— 这类靠
-     * `ZCVisualResourcePlan` 按本局阵容收（第 97 行 `zcEffectMissilePathsForUnit`），
-     * 有那位单位才加载，不该让每一局都白下几 MB。
+     * 是否进「开战预热」（首包预下载），缺省 true。
+     * 体积大且只属于少数单位的素材置 false，由 ZCVisualResourcePlan 按本局阵容收，不该每局白下几 MB。
      */
     readonly warmup?: boolean;
 }
@@ -57,14 +54,9 @@ export interface IZCEffectSpec {
      */
     readonly wobble?: IZCBulletWobble;
     /**
-     * 飞行途中绕**自身 Z 轴**持续自转（2026-11-30 第 65 批）。
-     *
-     * 只对**有飞行段**的弹体有意义：视图按事件已活时间算角度，写在 prefab 的 `body`
-     * 子节点上（不写宿主 —— 宿主的 Z 是飞行朝向，转了会把弹道带歪）。
-     * 不登记 = 不转，存量弹体一次都不碰。算法见 `ZCBulletSpin`。
-     *
-     * 🔴 能不能「绕自身中心」转，取决于 `body` 的 `_lpos` 有没有把内容中心补偿到原点 ——
-     *    这正是第 57 批那七颗子弹（以及第 64 批三颗）的做法，别换成宿主自转。
+     * 飞行途中绕自身 Z 轴持续自转。只对有飞行段的弹体有意义：视图按事件已活时间算角度，
+     * 写在 prefab 的 body 子节点上（宿主 Z 是飞行朝向，转了会把弹道带歪）。不登记 = 不转。
+     * 绕自身中心的前提是 body 的 _lpos 已把内容中心补偿到原点，别改成宿主自转。
      */
     readonly spin?: IZCBulletSpin;
     readonly notes?: string;
@@ -127,19 +119,16 @@ export const ZC_EFFECT_PATHS = {
     boxerStrike: 'units/projectiles/消灭学霸_普攻/消灭学霸_普攻',
     laserAttack: 'units/projectiles/镭射飞龙_普攻/镭射飞龙_普攻',
     /**
-     * 守卫塔 69001 的普攻弹体（2026-12-02 第 83 批）：通用的弓兵箭矢。
-     *
-     * 与 `splashMissile` / `lanceArrow`（`子弹_新怪物/通用箭矢`）**不是同一份素材** ——
-     * 那两个是旧怪物包里的弩矢贴图，这里是弓兵 30151 那份带 `body` 子节点的真箭矢，
-     * 能跟着弹道转角、也能挂拖尾。表侧写在 `pvpSkill` 30691 的 `effectPrefabPath`。
+     * 守卫塔 69001 的普攻弹体：通用的弓兵箭矢。
+     * 与 splashMissile / lanceArrow（旧怪物包的弩矢贴图）不是同一份素材 ——
+     * 这里是弓兵 30151 那份带 body 子节点的真箭矢，能跟弹道转角、能挂拖尾。
+     * 表侧写在 pvpSkill 30691 的 effectPrefabPath。
      */
     towerArrow: 'units/projectiles/弓兵_通用箭矢/弓兵_通用箭矢',
     /**
-     * 守卫塔 69002 的落雷（2026-12-02 第 83 批）：雷法师武将技那张序列帧。
-     *
-     * 表侧写在 `pvpSkill` 30692 的 `effectPrefabPath`；那一行的 `mode` 必须是 `melee`
-     * （不是 `projectile`）—— 需求是「敌人进入射程就直接在敌人坐标播闪电」，不要让电球飞。
-     * 目录这边靠 `anchor: 'target'` 把落点钉在受击者身上。
+     * 守卫塔 69002 的落雷：雷法师武将技那张序列帧。表侧写在 pvpSkill 30692 的 effectPrefabPath；
+     * 该行 mode 必须是 melee（不是 projectile），需求是敌人进射程就在其坐标播闪电。
+     * 目录靠 anchor: 'target' 把落点钉在受击者身上。
      */
     thunderGeneral: 'units/projectiles/雷法师_武将闪电/雷法师_武将闪电',
     blink: 'units/projectiles/瞬间移动特效/瞬间移动特效',
@@ -658,7 +647,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         anchor: 'target',
         notes: '水手菇命中：10 帧 @24 一次性（0.417s），屏上 85×100',
     },
-    // ── 守卫塔（2026-12-02 第 83 批）────────────────────────────────────────────
+    // ── 守卫塔────────────────────────────────────────────
     // 三条塔的弹体（箭矢 / 导弹 / 光束）复用既有素材，不新登记尺寸：
     // 箭矢与光束的缩放烘在 prefab 自身，导弹走 `missileBody` 的 `nodeScale: 0.8`。
     // 只有下面这两条是新路径，理由是「塔要的落点/层序与它们原来的主人不同」。
@@ -891,11 +880,9 @@ export function zcEffectTintOf(
 }
 
 /**
- * 弹体的飞行抖动配置；未登记 / 形态非法 ⇒ `null`（不抖）。
- *
- * 三处逐字段校验而不是直接把对象扔给视图：`amount` / `periodSeconds` 写错一个
- * （0 / 负数 / 字符串）在视图侧会变成 `Infinity` 或 `NaN` 写进 `setScale`，
- * 整颗子弹从屏幕上消失且**不报错** —— 这类「美术突然没了」最难查。
+ * 弹体的飞行抖动配置；未登记 / 形态非法返回 null。
+ * 逐字段校验而不是把对象直接扔给视图：amount / periodSeconds 写错会变成 Infinity / NaN 写进 setScale，
+ * 整颗子弹从屏幕消失且不报错。
  */
 export function zcEffectWobbleOf(
     effectPrefabPath: string | null | undefined,
@@ -909,11 +896,8 @@ export function zcEffectWobbleOf(
 }
 
 /**
- * 弹体的 Z 轴自转配置；未登记 / 形态非法 ⇒ `null`（不转）。
- *
- * 与 `zcEffectWobbleOf` 同一条理由：`turnsPerSecond` 写成 0 / 负数 / 字符串时，
- * 视图侧会拿到 `Infinity` 或 `NaN` 角度，整颗子弹的变换矩阵变成 NaN ——
- * **子弹从屏幕上消失，且一行报错都没有**。
+ * 弹体的 Z 轴自转配置；未登记 / 形态非法返回 null。
+ * 与 zcEffectWobbleOf 同理：turnsPerSecond 非法会让角度变成 Infinity / NaN，变换矩阵坏掉，子弹消失且无报错。
  */
 export function zcEffectSpinOf(
     effectPrefabPath: string | null | undefined,
@@ -936,7 +920,7 @@ export const ZC_EFFECT_MISSILE_BY_UNIT: Readonly<Record<string, IZCEffectMissile
         //  把弹道本身平移 ⇒ 判定与画面完全同源，「擦到谁就炸谁」才成立。视图不再二次横推。
         arcOffset: 96,
         speed: 200,
-        //  🔴 这里**不登记 `count`**（2026-12-02 去掉原值 3）。
+        //  🔴 这里**不登记 `count`**（去掉原值 3）。
         //  `count` 是「恒定发数」，会整体盖掉 `pvpSkillPlan.strikeCount` 的等级成长 ——
         //  登记 3 之后 L2 的 4 枚、L3 的 5 枚永远发不出来（设计案第 50 行 K/L/M 列写死 3/4/5）。
         //  去掉后发数 = 表里 `strikeCount`，每枚各锁一个目标，符合「发射 N 枚、每枚独立锁定」。
@@ -981,17 +965,11 @@ export function zcEffectMissilePaths(): readonly string[] {
 }
 
 /**
- * 守卫塔攻击的「观感参数」（2026-12-02 第 83 批），按 `pvpSkill.skillId` 索引。
- *
- * 为什么按技能号而不是按塔号：四座塔的攻击档案就是 `30691~30694`（表由
- * `ZCPvpConfigCompiler` 的 `30690 + (towerId - 69000)` 推出来，与
- * `towerDefence.unitSkillId` 同源），一套塔换技能行就换表现，键跟着技能走才不错位。
- * 与 `ZC_EFFECT_MISSILE_BY_UNIT`（按 `unitId`）是同一套写法 —— 塔不是单位，另开一张。
- *
- * 🔴 这里**只放观感 / 表现**，不放数值：判定半径（`areaRadius`）、弹速
- * （`projectileSpeed`）、伤害倍率（`damageRate`）全部在 `PVP-技能.xlsx` 里配，
- * 表是唯一真源。`splashDamageRate` 之所以落在代码，是因为 `pvpSkill` 没有这一列，
- * 而为了它给全表加一列不值当（83 行都要补空）。
+ * 守卫塔攻击的观感参数，按 pvpSkill.skillId 索引。
+ * 四座塔的攻击档案是 30691~30694（ZCPvpConfigCompiler 按 30690 + (towerId - 69000) 推出来，
+ * 与 towerDefence.unitSkillId 同源），一套塔换技能行就换表现，键跟着技能走才不错位。
+ * 这里只放表现，不放数值：areaRadius / projectileSpeed / damageRate 都在 PVP-技能.xlsx，表是唯一真源。
+ * splashDamageRate 例外落在代码，因为 pvpSkill 没有这一列。
  */
 export interface IZCTowerAttackFx {
     /** 弹道中段最大横向偏移（世界 px）。缺省 0 = 直线飞；算法见 `ZCProjectileSystem`。*/
@@ -1001,9 +979,9 @@ export interface IZCTowerAttackFx {
     /** 命中 / 落点播放的特效 prefab；缺省不播。*/
     readonly impactEffectPrefabPath?: string;
     /**
-     * 命中特效的整体倍率。用来让「特效有颜色的部分」正好等于判定直径 ——
-     * 目录里的 `nodeScale` 是按它原来的主人（镭射飞龙 68010）定的，塔的判定半径不同，
-     * 只能在事件级补差（`area` 事件从不按 `radius` 自动缩放）。
+     * 命中特效的整体倍率，让「有颜色的部分」正好等于判定直径。
+     * 目录里的 nodeScale 是按镭射飞龙 68010 定的，塔的判定半径不同，只能在事件级补差
+     * （area 事件从不按 radius 自动缩放）。
     */
     readonly impactEffectScale?: number;
     /** 命中时按这个职业播受击特效（覆盖「按攻击方卡牌职业」的缺省口径）；缺省不播。*/
@@ -1025,10 +1003,8 @@ export const ZC_TOWER_ATTACK_FX: Readonly<Record<number, IZCTowerAttackFx>> = Ob
     30693: {
         arcOffset: 30,
         /**
-         * 需求「特效范围内敌人受到该塔的一半伤害」。
-         * 直击那一下是全额（走 `resolveProjectileHit` 的 `baseDamage`），
-         * 溅射圈里的**其他**敌人各吃一半 —— 主目标不重复吃，见 `resolveProjectileHit` 里
-         * `splash.id === target.id` 那条 continue。
+         * 需求：特效范围内敌人受到该塔的一半伤害。直击那一下全额（走 resolveProjectileHit 的 baseDamage），
+         * 溅射圈里其他敌人各吃一半；主目标不重复吃。
          */
         splashDamageRate: 0.5,
         impactEffectPrefabPath: ZC_EFFECT_PATHS.missileImpact,
@@ -1127,16 +1103,10 @@ export function zcSelfAuraLandingPath(
 }
 
 /**
- * 技能范围指示白环的按单位名单。
- *
- * 白环标的是「这次技能的落点是**随机撒**出来的那一片」，所以只有「随机落点」的车道才该画。
- *
- * 🔴 2026-11-30 第 71 批：`68024`（急冻瓜【冰山陨落】）**移出**。
- * 用户原话：「冰山陨落这种没有随机范围伤害的隐藏掉白色圈」。
- * 冰山的落点是确定的（`auraAtTarget: 1` ⇒ 就是受击目标脚下），而且第 68 批之后冰体已经按
- * 1:1 铺满那个圈（可见宽 184.5px = 白圈直径）⇒ 白圈只是把冰山轮廓再描一遍，纯噪声。
- *
- * 留在名单里的两张都是真·随机撒：戈壁箭雨 `68008`、篮球火 `68030`。
+ * 技能范围指示白环的按单位名单。白环标的是「落点随机撒出来的那一片」，只有随机落点车道才画。
+ * 68024（急冻瓜冰山陨落）已移出：落点确定（auraAtTarget: 1 即受击目标脚下），
+ * 冰体又已 1:1 铺满那个圈，白圈只是重复描边。
+ * 名单里剩两张真随机：戈壁箭雨 68008、篮球火 68030。
  */
 export const ZC_SKILL_RANGE_RING_UNITS: readonly string[] = Object.freeze(['68008', '68030']);
 
@@ -1151,28 +1121,17 @@ export function zcRangeRingPathsForUnit(unitId: string): readonly string[] {
 }
 
 /**
- * 「文明之火」（`fire_zone`）的蓝色（`[r, g, b]`，乘算叠色）。
- *
- * 原图主色是紫品红（最亮处 ≈ rgb(228,108,252)），乘这组数：
- * `228×70/255 ≈ 63`、`108×190/255 ≈ 80`、`252×255/255 = 252` ⇒ 亮蓝 rgb(63,80,252)。
- *
- * 🔴 为什么是「事件级 tint」而不是上面 `ZC_EFFECT_GROUPS` 里的路径色：灼热地带那张图
- * **同时**被火焰树妖 68003 自己的灼热地带（30811）用着，那边必须保持紫品红。
- * 同一张图两种颜色，染色只能跟着事件走（`ZCCombatEvent.tint` / `ZCGroundZoneState.tint`）。
- * 乘法只能压通道、不能提亮 —— 想要更亮的蓝得改美术，不是调这里。
- *
- * 🔴 常量本身放目录、不放 `ZCFireZoneFx`：目录是**被** façade 引用的那一层，
- * 反过来往目录里 `export ... from './ZCFireZoneFx'` 会形成编排器把 require 提到
- * 模块顶部的环，实测直接 TDZ 崩（`Cannot access 'ZC_EFFECT_BEHAVIOR_KEYS' before initialization`）。
- * façade 那边对同名常量做了转发，两处引用的是同一个数组。
+ * 「文明之火」的蓝色（[r, g, b]，乘算叠色）。原图主色是紫品红（最亮 ≈ rgb(228,108,252)），
+ * 乘这组数后 ≈ rgb(63,80,252)。
+ * 用事件级 tint 而不是路径色：同一张「灼热地带」还被火焰树妖 68003（30811）用着，那边要保留紫品红，
+ * 染色只能跟着事件走（ZCCombatEvent.tint / ZCGroundZoneState.tint）。乘法只能压通道不能提亮。
+ * 常量放目录而非 ZCFireZoneFx：反向 export 会形成环，实测 TDZ 崩。
  */
 export const ZC_FIRE_ZONE_TINT: readonly [number, number, number] = Object.freeze([70, 190, 255] as const);
 
 /**
- * 自身光环按单位覆盖造型：登记了就返回该单位的路径，否则退回通用光环图；不是这条车道返回 null。
- *
- * 与 `zcSelfAuraLandingPath` 的区别：这个是**常驻**光环（整段挂着），
- * 那个是落地那一刻的一次性表现。
+ * 自身光环按单位覆盖造型：登记了返回该单位路径，否则退回通用光环图；不是这条车道返回 null。
+ * 与 zcSelfAuraLandingPath 的区别：这个是常驻光环，那个是落地那一刻的一次性表现。
  */
 export function zcSelfAuraEffectPath(
     behaviorKey: string | null | undefined,

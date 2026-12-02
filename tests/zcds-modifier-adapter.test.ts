@@ -285,7 +285,7 @@ test('pvpAttrMap 占位行跳过、文本字段单独收录、纯拷贝重复折
     //  三类都是真实表里存在的形态，任何一类回归都会让登录期抛错、整局进不去：
     //   ① 整行占位（只有 legacyKey、statId 空）—— 跳过；
     //   ② 文本覆盖类（type/model/attackType）—— 收入独立的文本 schema；
-    //   ③ 同 legacyKey 的纯拷贝（2348 行只有 2132 个不同 key）—— 内容一致就覆盖。
+    //   ③ 同 legacyKey 的纯拷贝（2607 行只有 2391 个不同 key）—— 内容一致就覆盖。
     const rows = readRows('pvpAttrMap');
     const blank = rows.filter((row) => row.statId == null || row.statId === '');
     const textOnly = rows.filter((row) => Number(row.sourceUnit) === 8
@@ -323,6 +323,7 @@ test('pvpAttrMap 占位行跳过、文本字段单独收录、纯拷贝重复折
     assert.ok(attrMap.size + textAttrMap.size < rows.length);
     assert.ok(attrMap.size + textAttrMap.size > distinctKeys * 0.7);
     assert.ok(attrMap.size > 1500, `attrMap 应有 1500+ 条有效映射，实际 ${attrMap.size}`);
+    assert.equal(attrMap.get('移速')?.statId, 'moveSpeed', '旧字典里的移速别名必须仍在基表');
 });
 
 test('文本覆盖值保留为字符串，单属性与多属性行都按目标单位展开', () => {

@@ -20,34 +20,13 @@ export interface IZCBattleSettlementRequest {
     readonly commands: readonly CmdBattleFrameInfo[];
     readonly statistics: readonly CmdBattleStatisticsInfo[];
     readonly battleType: number | null;
-    /**
-     * 结算前的排行榜（≥3 人局才有，`<3` 人或数据缺失时给 `null`）。
-     *
-     * 需求（11-4 测试包反馈）：多人结算先展示排行榜、再展示奖励界面。
-     * 判定放在调用方（运行期控制器按 `model.owners.length`），这里只负责「有就弹、关掉再结算」。
-    */
+    /** 结算前的排行榜（≥3 人局才有，否则 `null`）；判定在调用方，这里只负责有就弹、关掉再结算。*/
     readonly rank: IZCBattleSettlementRank | null;
-    /**
-     * 本局逐单位（卡）战斗统计，用于「查看完整队伍」的战斗统计弹窗。
-     *
-     * 结算后模型不再推进，运行期在 `start` 时冻结转交，结算期不再回头读模型
-     * （`phase.isSettled` 之后运行期的入口一律 return）。
-     * 缺省 ⇒ 不出来源数据（老调用方 / 空统计）。
-    */
+    /** 本局逐单位（卡）战斗统计，`start` 时冻结转交，结算期不回读模型；缺省表示老调用方 / 空统计。*/
     readonly units?: readonly IZCDamageStatsUnit[];
-    /**
-     * 席位上下文（敌方头像栏 + 默认选中），与 {@link units} 一起冻结在 `start`。
-     *
-     * 结算期不再回读模型，所以头像 / 名字必须在 `start` 时随请求一起交过来；缺省 ⇒
-     * 「查看完整队伍」的统计面板不画头像栏、敌方列按老口径合并。
-    */
+    /** 席位上下文，与 {@link units} 一起在 `start` 冻结；缺省时统计面板不画头像栏。*/
     readonly seats?: IZCDamageStatsSeats;
-    /**
-     * 本局 MVP 卡片（赢家阵营输出最高的卡：骨骼模型 + 卡名 + 等级 + 输出/承伤占比）。
-     *
-     * 由运行期在冻结统计时一次算好（`buildSettlementMvp`），结算期不再回读模型；
-     * 缺省 / 空 ⇒ 页面整组收起（老调用方、单席局、全员 0 输出）。
-    */
+    /** 本局 MVP（`buildSettlementMvp` 算好随请求传入）；缺省 / 空时页面整组收起。*/
     readonly mvp?: IZCSettlementMvp | null;
 }
 
@@ -80,14 +59,11 @@ export class ZCBattleSettlementController extends ControllerBase {
     private detachSwitch: (() => void) | null = null;
     private teamOpening = false;
     private teamActive = false;
-    /** 本局逐单位统计的冻结副本（请求在 `start` 时给一次，之后不回读模型）。*/
+    /** 本局逐单位统计的冻结副本。*/
     private units: readonly IZCDamageStatsUnit[] = [];
-    /** 席位上下文（敌方头像栏），与 {@link units} 同一时点冻结。*/
+    /** 席位上下文，与 {@link units} 同一时点冻结。*/
     private seats: IZCDamageStatsSeats | undefined;
-    /**
-     * 关停信号：`present` 里在等排行榜关掉，玩家可能直接退局 ⇒ dispose 时必须让这个 await 落定，
-     * 否则整条结算流程悬着，谁也不会再推进（表现为「撤退后再也弹不出结算」）。
-    */
+    /** 关停信号：`present` 可能在等排行榜，dispose 时必须让 await 落定，否则结算流程一直悬着。*/
     private readonly disposed: Promise<void>;
     private resolveDisposed: () => void = () => {};
     constructor(
@@ -125,16 +101,14 @@ export class ZCBattleSettlementController extends ControllerBase {
         if (this.isDisposed) return;
         // 广播 code 1 表示获胜；服务端结果覆盖本地模拟结果。
         if (result && this.host.hasPveContext) {
-            // 物品一起带过去：领地巡逻宝箱要在回图时重播「开箱 + 读条」，
-            // 只给胜负的话回到地图页已经没有这份数据了（存档里只落过一次）。
+            // 物品一起带过去：领地巡逻宝箱要在回图时重播开箱与读条，只给胜负回到地图页就没数据了。
             EventMgr.instance.emit(
                 ZC_BATTLE_EVENTS.PVE_RESULT,
                 { victory: result.code === 1, goods: result.goods },
                 this.host.owner,
             );
         }
-        // 需求：≥3 人局的结算先排行榜、后奖励。排行榜是「看过就关」的信息页，
-        // 它没关之前不加载奖励、也不弹结算页（否则两页叠在一起，玩家看不到排行榜）。
+        // ≥3 人局先排行榜后奖励；排行榜没关之前不加载奖励、不弹结算页，否则两页会叠在一起。
         await this.presentRank(request.rank);
         if (this.isDisposed) return;
         let rewards: IZCSettlementReward[] = [];
@@ -145,7 +119,7 @@ export class ZCBattleSettlementController extends ControllerBase {
         this.options = Object.assign({
             victory: result ? result.code === 1 : request.localVictory,
             rewards,
-            // 运行期已算好 MVP（空 ⇒ 页面整组收起，不留空框）。
+            // 运行期已算好 MVP（空则页面整组收起，不留空框）。
             mvp: request.mvp ?? null,
         }, result?.warScore !== undefined ? {
             rankName: '战功',
@@ -156,11 +130,7 @@ export class ZCBattleSettlementController extends ControllerBase {
         this.open(true);
     }
 
-    /**
-     * 弹结算前的排行榜并等玩家关掉。
-     *
-     * 三个出口都必须落定：弹窗打开失败、玩家关掉、本局被 dispose。
-    */
+    /** 弹结算前的排行榜并等玩家关掉；打开失败、关掉、dispose 三个出口都要落定。*/
     private async presentRank(rank: IZCBattleSettlementRank | null): Promise<void> {
         if (!rank || rank.seats.length < 3) return;
         await Promise.race([
@@ -211,11 +181,7 @@ export class ZCBattleSettlementController extends ControllerBase {
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, this.host.owner);
     }
 
-    /**
-     * 「查看完整队伍」：用本局冻结的单位统计数据弹战斗统计面板。
-     *
-     * 连点两下与已展开态由 `teamOpening` / `teamActive` 挡住（结算页不关，弹窗会叠在它上面）。
-    */
+    /** 「查看完整队伍」：用冻结的单位统计弹战斗统计面板；连点与已展开态由 `teamOpening` / `teamActive` 挡住。*/
     private onViewTeam(): void {
         if (!this.options || this.teamOpening || this.teamActive) return;
         this.teamOpening = true;
@@ -241,7 +207,7 @@ export class ZCBattleSettlementController extends ControllerBase {
         this.units = [];
         this.teamOpening = false;
         this.teamActive = false;
-        // 先解除「等排行榜关闭」的等待，再关弹窗：两条路都要落定，缺一个 present 就悬着。
+        // 先解除等排行榜的等待，再关弹窗，两条路缺一个 `present` 就悬着。
         this.resolveDisposed();
         try {
             this.services.results.cancelRequests(this);

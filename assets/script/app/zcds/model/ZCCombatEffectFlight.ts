@@ -64,9 +64,8 @@ export function zcCombatEffectFacingDegrees(
 }
 
 /**
- * 计算一次攻击特效事件的表现时长（秒）：
- * 带飞行配置的近战特效按世界距离与速度计算并夹紧在上下限区间内；其余近战与区域类默认固定 0.32 秒；弹道类按弹道射程与弹速计算。
- * 入参 distance 须为与速度配对的世界坐标距离。
+ * 计算一次攻击特效事件的表现时长（秒）：带飞行配置的近战特效按世界距离与速度算并夹在上下限内；
+ * 其余近战与区域类固定 0.32 秒；弹道类按射程与弹速算。distance 须为与速度配对的世界坐标距离。
  */
 export function zcCombatEffectTravelSeconds(
     mode: ZCCombatEventType,
@@ -88,10 +87,8 @@ export function zcCombatEffectTravelSeconds(
 }
 
 /**
- * 这张特效消失前要淡出多少秒；`0` = 当场消失（不补表现事件）。
- *
- * 非法值（`NaN` / 负数 / 非数字）一律当 `0`：宁可闪没，也不能让一条 `NaN` 寿命的事件
- * 永远挂在 `state.combatEvents` 里。
+ * 这张特效消失前淡出多少秒；0 = 当场消失。非法值（NaN / 负数 / 非数字）一律当 0：
+ * 宁可闪没，也不能让一条 NaN 寿命的事件永远挂在 combatEvents 里。
  */
 export function zcCombatEffectFadeSecondsOf(effectPrefabPath: string | null | undefined): number {
     return zcEffectFadeSecondsOf(effectPrefabPath);

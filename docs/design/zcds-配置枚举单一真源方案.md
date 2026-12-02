@@ -50,7 +50,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 
 判定型、分派型枚举一律用数字 id：状态硬控、修改器域/运算/单位、技能触发/状态机/升级推进、战斗事件类型。这些值在结算闸门和事件流里每帧比较，数字更省，也不会因为表里英文拼写不一致而静默走默认分支。
 
-标识型枚举仍保留字符串：`ZCStatId`、`ZCTextStatId` 的属性名同时是 modifier 记录的 key、日志字段和配置列名，改数字会丢掉跨端对齐能力。卡牌品级/职业/阵营不再属于这一类：运行时枚举统一为数字 id，`cardUiArtRarity.rarity`、`cardUiArtClass.class`、`cardUiArtCamp.camp` 的英文值只作为美术资源键，由 `ZCConfigEnumLabels.ts` 的 `ZC_CARD_RARITY_ART_KEYS` / `ZC_ATTACK_TRAIT_ART_KEYS` / `ZC_CAMP_TRAIT_ART_KEYS` 在边界转换；中文展示名同样集中在该文件，生成物里不再生成 `*_NAMES`。`pvpTile.rarityWeights`、`zcGuide.rewards[].rarity`、`levelInfo.gradeProModifier` 也按品级数字 id 存键。生成器对数字枚举输出 `export enum`，不再额外生成 `export type X = (typeof X)[keyof typeof X]`；`ZCStatId` / `ZCTextStatId` 这类字符串标识键仍用 `const + 字面量联合`。
+标识型枚举仍保留字符串：`ZCStatId`、`ZCTextStatId` 的属性名同时是 modifier 记录的 key、日志字段和配置列名，改数字会丢掉跨端对齐能力。卡牌品级/职业/阵营不再属于这一类：运行时枚举统一为数字 id，`cardUiArtRarity.rarity`、`cardUiArtClass.class`、`cardUiArtCamp.camp` 的英文值只作为美术资源键；三张表用 `enumId` 显式对齐数字 id，`name` 提供中文展示名。`tools/config/gen_config_enum_meta.mjs` 从 `cardUiArtType` / `cardUiArtClass` / `cardUiArtCamp` / `cardUiArtRarity` 生成 `ZCConfigEnumMeta.ts`，业务侧只消费生成物；`ZCConfigEnums.ts` 不再生成 `*_NAMES`。`pvpTile.rarityWeights`、`zcGuide.rewards[].rarity`、`levelInfo.gradeProModifier` 也按品级数字 id 存键。生成器对数字枚举输出 `export enum`，不再额外生成 `export type X = (typeof X)[keyof typeof X]`；`ZCStatId` / `ZCTextStatId` 这类字符串标识键仍用 `const + 字面量联合`。
 
 新增字符串枚举必须在登记单写 `stringReason`，否则 `config:validate` 直接失败；判定型枚举标 `numericCandidate: true` 进入迁移排期。
 
@@ -74,7 +74,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 }
 ```
 
-`sources[].where` 圈定行子集，`exclude` 排除已知独立行，`ignoreValues` 排除不属于本枚举的值。表格式同时支持 `{k,v}` 压缩列存与行对象数组。`label` 只写入登记单供校验与生成器注释使用；生成物不再生成 `*_NAMES` 映射，中文展示名统一放 `zcds/model/ZCConfigEnumLabels.ts`。
+`sources[].where` 圈定行子集，`exclude` 排除已知独立行，`ignoreValues` 排除不属于本枚举的值。表格式同时支持 `{k,v}` 压缩列存与行对象数组。`label` 只写入登记单供校验与生成器注释使用；枚举生成物不再生成 `*_NAMES` 映射，展示名由卡牌美术表生成 `ZCConfigEnumMeta.ts`。
 
 ## 4. 操作流程
 
@@ -94,7 +94,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 
 | 文件 | 保留符号 |
 | --- | --- |
-| `zcds/model/ZCCombatCatalog.ts` | `ZCCardType`、`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait`、`ZCSkillTrigger`、`ZCCombatEventType`；同时转发 `ZCConfigEnumLabels.ts` 的中文标签 |
+| `zcds/model/ZCCombatCatalog.ts` | `ZCCardType`、`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait`、`ZCSkillTrigger`、`ZCCombatEventType`；同时转发 `ZCConfigEnumMeta.ts` 的展示标签 |
 | `zcds/model/ZCStatSchema.ts` | `ZCStatId`、`ZCTextStatId`、`ZCModifierDomain`、`ZCStatOperation`、`ZCSourceUnit`、`ZCSkillStateMode`、`ZCSkillProgressionMode` |
 | `zcds/model/ZCStatusEffect.ts` | `ZCControlKind`、`ZCStatusBasis`、`ZCStatusRefreshPolicy` |
 | `zcds/model/ZCPvpTileRules.ts` | `ZCPvpTileType`、`ZC_PVP_TILE_TYPES` |
@@ -102,7 +102,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 
 护栏：`tests/config-enum-single-source.test.ts` 断言表值全部登记、生成物与登记单逐字一致、卡牌维度数组由枚举派生且顺序稳定。
 
-2026-12-02 收口：`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait` 全部改为数字 id（品级 `4/3/2/1`、职业与阵营 `1..4`），`pvpCard/monsterCard.rarity` 与 `traits.attack/camp` 直接存数字；`ZCPvpDrawRarity` 的抽空用 `0`，`pvpTile.rarityWeights` 与 `zcGuide.rewards[].rarity` 同步改 `0..4`。中文展示名与英文美术键集中到 `zcds/model/ZCConfigEnumLabels.ts`，生成物只保留数字与注释。
+2026-12-02 收口：`ZCCardRarity`、`ZCAttackTrait`、`ZCCampTrait` 全部改为数字 id（品级 `4/3/2/1`、职业与阵营 `1..4`），`pvpCard/monsterCard.rarity` 与 `traits.attack/camp` 直接存数字；`ZCPvpDrawRarity` 的抽空用 `0`，`pvpTile.rarityWeights` 与 `zcGuide.rewards[].rarity` 同步改 `0..4`。中文展示名与英文美术键由 `cardUiArtType` / `cardUiArtClass` / `cardUiArtCamp` / `cardUiArtRarity` 生成到 `ZCConfigEnumMeta.ts`，`ZCConfigEnums.ts` 只保留数字与注释。
 
 ## 6. 表侧待办（需要策划确认，未单侧修改）
 
@@ -110,7 +110,7 @@ zcds 过去把配置表的取值域在代码里手写一份：`ZCCardType`、`ZC
 2. `pvpAttrMap` 清理 41 行空 `statId` 占位行，或明确标 `enabled = 0`。
 3. `stateMode` 统一语义：`pvpSkillPlan` 与 `pvpSkillBinding` 要么合并成一列，要么改成两个不同名字段。
 4. `pvpAttrMap.sourceUnit = text` 拆分：文本覆盖（`type/model/attackType`）与 buff 名称（`bannerCritRate`）分开。
-5. ~~卡牌职业/阵营把中文 traits 改为英文 id~~（2026-12-02 已落地并继续数值化：`pvpCard` 与 `monsterCard` 的 `traits.attack/camp`、`rarity` 全部改数字 id，`pvpCounter/pvpBond` 同步；`cardUiArtClass/Camp/Rarity` 的英文值仅作美术键，由 `ZCConfigEnumLabels.ts` 在边界转换）。
+5. ~~卡牌职业/阵营把中文 traits 改为英文 id~~（2026-12-02 已落地并继续数值化：`pvpCard` 与 `monsterCard` 的 `traits.attack/camp`、`rarity` 全部改数字 id，`pvpCounter/pvpBond` 同步；`cardUiArtClass/Camp/Rarity` 用 `enumId` 对齐数字 id，英文值仅作美术键，展示名由表生成 `ZCConfigEnumMeta.ts`）。
 6. 技能 `behaviorKey` 由表显式引用行为注册表，删除 `validate_skill_pipeline.mjs` 里的第二份 `LEGACY_RUNTIME_SCRIPTS`。
 7. ~~判定型枚举数值化~~（2026-12-02 已落地：`pvpStatus.control/periodicBasis/refreshPolicy`、`pvpAttrMap.domain/operation/sourceUnit`、`pvpSkillPlan.stateMode/progressionMode/operation`、`pvpSkillBinding.trigger/stateMode`、`pvpSkill.mode/trigger` 已全部改为数字 id；逻辑符号常量不变）。
 

@@ -12,17 +12,14 @@ import {
 import { ZC_EFFECT_SCALE } from './ZCEffectTuning';
 
 /**
- * 行为键 `self_aura` 的常量出口（第 51 批起测试与模型都从这里取）。
- *
- * 🔴 2026-11-30 16:12 那次外部重写把它连同下面那条默认路径一起删了 ——
- * `tsx` 不做类型检查，于是 `ZC_SELF_AURA_BEHAVIOR_KEY` 变成 `undefined`，
- * `zcSelfAuraLandingPath(undefined, …)` 恒返回 `null`（`zcds-ice-mage-bullet-batch51` ②、
- * `zcds-dawtianlu-flame-aura`、`zcds-maladi-guo` 一起红），**一条错都不报**。
+ * 行为键 self_aura 的常量出口（测试与模型都从这里取）。
+ * 曾因外部重写被删，tsx 不做类型检查 ⇒ ZC_SELF_AURA_BEHAVIOR_KEY 变成 undefined，
+ * zcSelfAuraLandingPath 恒返回 null，三条用例一起红且不报错。
  * 真源在目录里，这里只转发同一个常量，不另写字面量。
  */
 export const ZC_SELF_AURA_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.selfAura;
 
-/** 自身光环的**通用**造型（没按单位覆盖时用它）；与 `zcSelfAuraEffectPath` 的兜底同一份。 */
+/** 自身光环的通用造型（没按单位覆盖时用它）；与 `zcSelfAuraEffectPath` 的兜底同一份。 */
 export const ZC_SELF_AURA_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.sustainedAura;
 
 /**

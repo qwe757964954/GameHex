@@ -6,7 +6,7 @@ import { compilePvpTables } from './ZCPvpConfigCompiler';
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 export { compilePvpTables } from './ZCPvpConfigCompiler';
 export {
-    isHqCard, normalizeCardRow, parseBondRules, parseCard, parseCardCatalogRow, parseUnits
+    isCaptainCardRow, isHqCard, normalizeCardRow, parseBondRules, parseCard, parseCardCatalogRow, parseUnits,
 } from './ZCPvpTableParser';
 
 export interface ZCConfigLoadResult {
@@ -28,10 +28,8 @@ export interface ZCRuntimeRules {
     artifactMaxStored: number;
     artifactName: string;
     /**
-     * 本局神器的图标名（`pvpArtifact[].icon`，如「霜封冰刃」），不带目录与后缀。
-     *
-     * 渲染层按 `image/artifact/<icon>` 拼路径加载（规则 137）；中立资源点「神器充能」
-     * 格的图标显示的就是玩家携带的这件神器，所以换神器后格子图标会自动跟着变。
+     * 本局神器的图标名（pvpArtifact[].icon），不带目录与后缀。
+     * 渲染层按 image/artifact/<icon> 拼路径加载；中立资源点「神器充能」显示当前携带的神器，换神器自动跟随。
     */
     artifactIcon: string;
     artifactCooldownSeconds: number;
@@ -65,16 +63,10 @@ export interface ZCRuntimeRules {
     wallHpByLevel?: Readonly<Record<number, number>>;
     hqMaxHp: number;
     /**
-     * 主城外观图名（`pvpCard` 主城行的 `buildIcon`，如 `base_main`），不带目录、不带后缀。
-     *
-     * 🔴 主城**不是一张上阵的卡**，所以它走不了「按卡牌取建筑图」那条通用链：
-     *  · `isHqCard` 把主城行从 `playerDeck / enemyDeck` 里摘掉
-     *    （`ZCPvpConfigCompiler` 的 `fallbackDeck`）⇒ `ZCGame` 建
-     *    `buildingFramesByCardId` 时根本扫不到它；
-     *  · 主城格的 `cardId` 恒为 `null`（`ZCSnapshotCodec`）⇒
-     *    `ZCHexView.resolveBuildingFrame` 连「这张卡有没有专属外观」都不会问。
-     *  两条各自独立，且任意一条都足以让 `buildIcon` 失效 ⇒ 必须单独拍一个字段下来，
-     *  由 `ZCGameLoader` 在加载期按图名取帧（`hqFrame`）。空串 = 没配，回退 `hq-base`。
+     * 主城外观图名（pvpCard 主城行的 buildIcon，如 base_main），不带目录与后缀。
+     * 主城不是上阵卡，走不了「按卡牌取建筑图」：isHqCard 把主城行从 playerDeck / enemyDeck 摘掉，
+     * ZCGame 建 buildingFramesByCardId 时扫不到它；主城格 cardId 恒为 null，ZCHexView 也不会问。
+     * 所以单独拍一个字段，由 ZCGameLoader 加载期按图名取帧（hqFrame）。空串 = 没配，回退 hq-base。
      */
     hqBuildIcon: string;
     /** 单位受击仇恨保持秒数（默认 5s，可通过 pvpGlobal.hatredSeconds 配置）。*/

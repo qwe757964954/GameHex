@@ -7,9 +7,7 @@ import {
     type ZCClaimWavePlan,
 } from './ZCGameViewUtil';
 
-/**
- * 开局归属扩散波所需的外部访问能力。由渲染世界注入，避免本模块直接持有地块视图表的内部引用。
-*/
+/** 开局归属扩散波所需的外部访问能力。由渲染世界注入，避免本模块直接持有地块视图表的内部引用。 */
 export interface ZCClaimWaveDeps {
     /** 地块视图注册表；归调用方持有，claim wave 只读查找。*/
     hexViews: ReadonlyMap<number, ZCHexView>;
@@ -103,10 +101,7 @@ export class ZCClaimWave {
         return false;
     }
 
-    /**
-     * 中止并把所有已覆盖的格交还常规渲染。
-     * 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局中途的过渡色出场。
-    */
+    /** 中止并把所有已覆盖的格交还常规渲染。 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局中途的过渡色出场。 */
     clear(): void {
         const state = this.state;
         if (!state) return;

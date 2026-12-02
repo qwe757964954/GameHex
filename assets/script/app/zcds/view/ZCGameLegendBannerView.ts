@@ -52,7 +52,7 @@ export function layoutYOf(owner: ZCOwner, playerCount: number, viewHeight: numbe
     return -height / 2 + (height * (slotOf(owner, total) + 0.5)) / total;
 }
 
-// role（立绘）的「生成动画」：整条横幅扇入完成之后才开始播（需求 2026-10-15 row11）。
+// role（立绘）的「生成动画」：整条横幅扇入完成之后才开始播（需求 row11）。
 //
 // 需求原文：「预制体从屏幕外生成，从左往右快速扇入屏幕，当生成动画完成时，再展示 role 节点生成动画
 //（role 初始透明度为 0 或不加载显示），role 节点初始位置 Y 轴为 80，0.7s 内降至 0，
@@ -73,7 +73,7 @@ export const LEGEND_ROLE_GENERATE_SECONDS = 0.7;
 
 /**
  * 立绘的目标画布高（px）：兼容方形旧图及 390×300 等宽幅阵容立绘，
- * 放大后都占这么高（2026-11-02 需求「磁电菇（原「萨尔」）等旧角色，模型也要匹配 banner 的高度，
+ * 放大后都占这么高（ 需求「磁电菇（原「萨尔」）等旧角色，模型也要匹配 banner 的高度，
  * 放大对应的模型让它与 UI 等高」）。
  *
  * 为什么是 280 而不是底板的 417
@@ -94,11 +94,9 @@ export const LEGEND_ROLE_GENERATE_SECONDS = 0.7;
 export const LEGEND_ROLE_TARGET_HEIGHT = 280;
 
 /**
- * 立绘底边该贴的 y（相对横幅根节点）。
- *
- * 底板可见区的下沿在四张图里是平的（`-186 ~ -191`，取 `-188`），
- * 所以立绘一律「脚踩下沿往上长」，[`legendRoleRestY`] 由它 + 目标高算出静止位。
-*/
+ * 立绘底边该贴的 y（相对横幅根节点）。 
+ * 底板可见区的下沿在四张图里是平的（`-186 ~ -191`，取 `-188`）， 所以立绘一律「脚踩下沿往上长」，[`legendRoleRestY`] 由它 + 目标高算出静止位。
+ */
 export const LEGEND_ROLE_BOTTOM_Y = -188;
 
 /**
@@ -236,15 +234,14 @@ export class ZCGameLegendBannerView extends Component {
     private appliedWidth = -1;
     private appliedHeight = -1;
     /**
-     * 底板（`Banner`）的原生高度（prefab 的 417），第一次用到时从节点上读一次。
-     *
+     * 底板（`Banner`）的原生高度（prefab 的 417），第一次用到时从节点上读一次。 
      * 底板只跟屏幕宽度走，高度永远是它自己的设计值 —— 见 `applyLayout` 里的说明。
-    */
+     */
     private plateHeight: number | null = null;
     /**
      * Role 节点当前的静止位 y，生成动画是相对它做偏移。
      *
-     * 2026-11-02 起不再是「懒捕 prefab 原值」：立绘要放大到 [`LEGEND_ROLE_TARGET_HEIGHT`]，
+ * 起不再是「懒捕 prefab 原值」：立绘要放大到 [`LEGEND_ROLE_TARGET_HEIGHT`]，
      * 静止位必须跟着缩放走（脚踩底板下沿），由 [`legendRoleRestY`] 算出。
      * 仍然缓存一份，是为了让 `renderRoleGenerate` 每帧不必重算、也防止哪天有人
      * 把 prefab 的 y 又调回去。
@@ -303,11 +300,11 @@ export class ZCGameLegendBannerView extends Component {
         this.renderContent(reveal);
         // 尺寸先定：位置（滑入起止点）依赖它。
         this.applyLayout();
-        // ── 扇形入场：恒从屏幕外左侧滑到落位（需求 2026-10-15 row11 原文
+ // ── 扇形入场：恒从屏幕外左侧滑到落位（需求 row11 原文
         //「预制体从屏幕外生成，从左往右快速扇入屏幕」）──
         // 从屏幕外一整个横幅宽度滑到落位（左缘贴左屏缘外）⇒ 无论屏幕多宽，横幅整个宽度
         // 都经历完整滑入。不因为落位是竖排就换成上下滑入。
-        //  旧口径是「我方从左、敌方从右」，2026-10-15 row11 明确改成「一律从左往右」。
+ // 旧口径是「我方从左、敌方从右」， row11 明确改成「一律从左往右」。
         const bannerHalfWidth = this.bannerWidth() / 2;
         const startX = -this.viewWidth / 2 - bannerHalfWidth;
         const slide = Math.min(1, progress / ZCGameLegendBannerView.SLIDE_PROGRESS);
@@ -328,7 +325,7 @@ export class ZCGameLegendBannerView extends Component {
 
     /**
      * role 节点的生成动画：扇入完成后，0.7s 内从静止位上方 80px 落回静止位、同时淡入
-     * （需求 2026-10-15 row11）。
+ * （需求 row11）。
      *
      * 透明度走 `Sprite.color` 的 alpha 而不是给角色节点加 `UIOpacity`：这条链上
      * `renderContent` 只写 `spriteFrame` / `enabled`、从不碰 `color`，互不干扰；
@@ -354,7 +351,7 @@ export class ZCGameLegendBannerView extends Component {
     /**
      * 让立绘统一占满横幅的立绘区：`scale = 目标高 / 画布高`。
      *
-     * 为什么必须缩放（2026-11-02 需求）
+ * 为什么必须缩放（需求）
      *
      * 横幅优先取阵容立绘，画布包含 390×300；回退图也可能是 256×256 或 84×84。
      * `sizeMode = RAW` 会把节点直接定成画布尺寸 ⇒ 旧角色只有 84 高，
@@ -391,7 +388,7 @@ export class ZCGameLegendBannerView extends Component {
     /**
      * 横幅当前应占的宽度 = 屏幕宽度。
      *
-     * 用户 2026-10-19 反馈：「传说牌弹出的 UI 提示应该对齐屏幕的宽度」——
+ * 用户 反馈：「传说牌弹出的 UI 提示应该对齐屏幕的宽度」——
      * 之前是固定 720（设计稿宽），且底板在 prefab 里整体左移 62.6 ⇒ 左边贴边、右边空一截。
      * `setLayout` 已把非法值兜成设计稿宽，这里直接用；单独抽一个方法是为了让
      * 「滑入起点」和「实际尺寸」读同一个数（两处各写一个 720 迟早对不上）。
@@ -421,7 +418,7 @@ export class ZCGameLegendBannerView extends Component {
         const plate = this.bannerSprite.node;
         //  底板只跟着改宽，高度必须保持 prefab 的 417：
         // 「格子高」是多人分屏用的，2 人局是 640 —— 把底板也拉到 640，横幅会平白长高一截、
-        // 底边掉到屏幕中间去（2026-10-19 反馈「横幅底部的高度被修改了」就是这个）。
+ // 底边掉到屏幕中间去（反馈「横幅底部的高度被修改了」就是这个）。
         if (this.plateHeight === null) {
             const transform = plate.getComponent(UITransform);
             this.plateHeight = transform.contentSize.height;

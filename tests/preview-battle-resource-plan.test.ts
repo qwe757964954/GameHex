@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 import { buildZCVisualResourcePlan, resolveZCVisualUnitIds } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
-import { ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as cardArtModule from '../assets/script/app/card/CardArtConfig';
+import * as combatDefaults from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import { readCardArtTables } from './helpers/card-art-config';
 
 test('本局英雄表现依赖沿召唤、换兵种传递闭包，循环引用终止，不加载无关单位', () => {
@@ -47,7 +48,8 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
         cc: { JsonAsset: class {}, Prefab: class {}, Material: class { initialize(): void {} } },
         '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
         '../../ArtPaths': { ...ArtPaths, spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`, decorFramePath: (name: string) => `image/decor/${name}/spriteFrame` },
-        '../model/ZCCombatCatalog': { ZC_ATTACK_TRAITS, setCardRarityMeta: () => {}, getAllUnitDefinitions: () => definitions, findCatalogCard: (id: string) => ({ unitId: id === '91001' ? '68003' : '68005' }) },
+        '../model/ZCCombatCatalog': { ZC_ATTACK_TRAITS, ZC_ATTACK_TRAIT_NAMES, setCardRarityMeta: () => {}, getAllUnitDefinitions: () => definitions, findCatalogCard: (id: string) => ({ unitId: id === '91001' ? '68003' : '68005' }) },
+        '../model/ZCCombatDefaults': combatDefaults,
         '../model/ZCNeutralResourceGroup': { getZCNeutralResourceCatalog: () => ({ items: new Map([
             [1, { cardId: '92001', unitCount: 3 }],
         ]) }) },

@@ -114,11 +114,9 @@ export function wallAxisTransform(
 }
 
 /**
- * 城墙每格六条边的几何计算器（纯计算，不碰节点 / 材质 / 对象池）。
- *
- * 结果按 hexId 缓存：几何只取决于地图声明（邻居、坐标），同一局内不变，
- * 每帧重绘墙砖时复用。`setMap`（换局）或 `clear`（销毁）时清空缓存。
-*/
+ * 城墙每格六条边的几何计算器（纯计算，不碰节点 / 材质 / 对象池）。 
+ * 结果按 hexId 缓存：几何只取决于地图声明（邻居、坐标），同一局内不变， 每帧重绘墙砖时复用。`setMap`（换局）或 `clear`（销毁）时清空缓存。
+ */
 export class ZCWallGeometry {
     private map: readonly ZCHexConfig[] = [];
     private readonly cache = new Map<number, ReadonlyArray<ZCWallSegmentGeometry>>();

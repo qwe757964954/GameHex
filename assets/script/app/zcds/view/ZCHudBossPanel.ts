@@ -4,11 +4,9 @@ import type { ZCDefenceWaveProgress } from '../model/ZCGameModel';
 const { ccclass, property } = _decorator;
 
 /**
- * 波次徽标的排版结果。
- *
- * 这三块文字必须带描边：这一版面板没有深色底板，白字是直接压在地图沙地上的
- * （设计稿渲染图里沙地亮度 230+，纯白字不加描边糊成一片）。
-*/
+ * 波次徽标的排版结果。 
+ * 这三块文字必须带描边：这一版面板没有深色底板，白字是直接压在地图沙地上的 （设计稿渲染图里沙地亮度 230+，纯白字不加描边糊成一片）。
+ */
 export interface IZCHudBossWaveText {
     text: string;
     fontSize: number;
@@ -24,7 +22,7 @@ const ZC_BOSS_LABEL_OUTLINE_WIDTH = 3;
 
 /** 波次徽标：`第4/8波`（设计稿这一帧就这一行，不再塞「下 Ns / 敌 M」）。*/
 export function formatZCDefenceWaveText(progress: Readonly<ZCDefenceWaveProgress>): IZCHudBossWaveText {
-    //  徽标常驻（2026-11-09 用户：波次数字信息要从第一波开始一直挂着）：
+ // 徽标常驻（用户：波次数字信息要从第一波开始一直挂着）：
     //  第 1 波还没出场时 `spawnedWaves` 是 0，直接显示「第0/8波」很怪，钳到 1 起。
     const spawned = Math.max(1, Math.min(progress.spawnedWaves, progress.totalWaves));
     return {
@@ -71,14 +69,14 @@ export function bossHpDrainRatio(from: number, to: number, elapsed: number): num
  * （与 `ZCSpawnSelection` 同一条路子：`ZCGameLoader` 预加载 → `ZCGame` 实例化）。
  *
  * 两块文案的格式化（`formatZCDefenceWaveText` / `formatZCDefenceHpRate`）就放在本文件：
- * 它们只服务这一块面板（合并前在 `ZCDefenceWaveText.ts`，2026-10-13 山猫让合进来删掉那个模块）。
+ * 它们只服务这一块面板（合并前在 `ZCDefenceWaveText.ts`， 山猫让合进来删掉那个模块）。
  *
- * 数据口径（山猫 2026-10-13 定）：
+ * 数据口径（山猫 定）：
  * · 血条 = 本波剩余总血量 / 本波总血量（按波聚合，不是取某只代表怪）
  * · `X{n}` = 该波的血量倍率（`wave.hpRate`）
  * · 头像与名字 = 当前波（`currentWaveId`）那波的怪
  *
- * 🔴 2026-11-20：头像框 / 名字 / 血条 / 倍率这整组只在 **BOSS 波** 显示（`setBossBarVisible`），
+ * 🔴 头像框 / 名字 / 血条 / 倍率这整组只在 **BOSS 波** 显示（`setBossBarVisible`），
  * 非 BOSS 波只留骷髅 + `第N/M波` 徽标；普通小怪走自己的头顶血条。
 */
 @ccclass('ZCHudBossPanel')
@@ -112,10 +110,10 @@ export class ZCHudBossPanel extends Component {
     /**
      * 当前波的头像 / 名字 / 总血条显隐（「大血条」整组）。
      *
-     * 🔴 只在 BOSS 波为 true（2026-11-20 恢复 SVN 回退）：非 BOSS 怪只有头顶血条，
+ * 🔴 只在 BOSS 波为 true（恢复 SVN 回退）：非 BOSS 怪只有头顶血条，
      * 这一组三者一起收起，普通波不再挂首领头像框 / 名字 / 总血条。
      *
-     * 波次徽标（`IconBoss` + `WaveText`）不在这里控制：它从第一波起常驻（2026-11-09 用户）。
+ * 波次徽标（`IconBoss` + `WaveText`）不在这里控制：它从第一波起常驻（用户）。
      * 三处引用都取自本组件已绑定的 Inspector 引用，不需要在 prefab 上再加容器节点：
      * · 头像框 = `Portrait`（`portraitIcon` 绑在它的子节点 `Icon` 上 ⇒ 要收的是父节点，
      *   只藏 `Icon` 会在普通波留下一个空头像框）
@@ -173,11 +171,9 @@ export class ZCHudBossPanel extends Component {
     }
 
     /**
-     * 推进扣血动画。返回 `true` = 还在播（调用方先别开结算演出）。
-     *
-     * 按 `dt` 累加而不是取绝对时间：它与扫场（`ZCVictorySweep.advance(dt)`）同处结算分支、
-     * 同一个 `dt` 源，两者不会互相错位。
-    */
+     * 推进扣血动画。返回 `true` = 还在播（调用方先别开结算演出）。 
+     * 按 `dt` 累加而不是取绝对时间：它与扫场（`ZCVictorySweep.advance(dt)`）同处结算分支、 同一个 `dt` 源，两者不会互相错位。
+     */
     advanceHpDrain(dt: number): boolean {
         if (!this.draining) return false;
         // 起手之后的第一次推进才拿得到真正的目标：没掉血（相等 / 回血）或条藏着 ⇒

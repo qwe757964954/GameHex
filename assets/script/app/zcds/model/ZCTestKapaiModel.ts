@@ -25,16 +25,11 @@ export function formatZCTestKapaiIssue(issue: ITestKapaiIssue): string {
     return `[${issue.level === 'error' ? '错误' : '提示'}] ${issue.scope}：${issue.detail}`;
 }
 
-/* ------------------------------------------------------------------ *
- * 配置（config/testkapai.json）
- * ------------------------------------------------------------------ */
-
 export interface ITestKapaiStageLayout {
     /**
-     * 视图倍率：默认 2 倍用于看清细节，`scaleOptions` 里的 1.0 就是战场 1:1。
-     *
-     * 单位 = `69.4 / 骨架 canvas 高 × prefabSize × viewScale`，
-     * 特效 = `zcEffectNodeScaleOf(path) × viewScale` —— 两者同乘一个数，比例才不会走样。
+     * 视图倍率：默认 2 倍看清细节，scaleOptions 里的 1.0 就是战场 1:1。
+     * 单位 = 69.4 / 骨架 canvas 高 × prefabSize × viewScale，特效 = zcEffectNodeScaleOf(path) × viewScale，
+     * 两者同乘一个数，比例才不会走样。
      */
     readonly viewScale: number;
     /** 可切换的视图倍率；必须包含 1.0（战场 1:1），否则"实战多大"无法核对。*/
@@ -173,10 +168,8 @@ function describe(value: unknown): string {
 }
 
 /**
- * 解析并校验 `config/testkapai.json`。
- *
- * 返回值里 `config` 永远非空（缺项填 0 / 占位色），这样场景可以先撑住骨架、再把
- * `issues` 原样显示在诊断条上；绘制前必须检查 `issues`，不要拿 0 倍率当有效尺寸。
+ * 解析并校验 config/testkapai.json。config 永远非空（缺项填 0 / 占位色），
+ * 场景可先撑住骨架再显示 issues；绘制前必须检查 issues，不要拿 0 倍率当有效尺寸。
  */
 export function parseZCTestKapaiConfig(raw: unknown): { config: ITestKapaiConfig; issues: ITestKapaiIssue[] } {
     const issues: ITestKapaiIssue[] = [];
@@ -253,10 +246,6 @@ export const EMPTY_TEST_KAPAI_CONFIG: ITestKapaiConfig = Object.freeze({
     debug: { modelScale: 0, effectScale: 0, damageRate: 0 },
     damageTest: { targetMaxHp: 0, targetName: '' },
 });
-
-/* ------------------------------------------------------------------ *
- * 卡牌与技能快照
- * ------------------------------------------------------------------ */
 
 export class ZCTestKapaiRound {
     paused = false;
@@ -335,10 +324,9 @@ export interface ITestKapaiSkill {
     readonly name: string;
     readonly mode: string;
     /**
-     * 这个技能"多快能再放一次"（秒），按**真实节拍**取值，不是无脑用 `pvpSkill.cooldown`：
-     * - 普攻：`pvpCard.unitAttackInterval`（`cooldown` 那一列记的是强化技间隔，不是普攻冷却）
-     * - 强化技 `every_n_attacks`：0（改用 `attacksRequired` 计次）
-     * - 强化技 `every_seconds` / 副轨：`pvpSkill.cooldown`
+     * 这个技能多快能再放一次（秒），按真实节拍取值，不是无脑用 pvpSkill.cooldown：
+     * 普攻取 unitAttackInterval（cooldown 那列是强化技间隔）；强化技 every_n_attacks 取 0（改用 attacksRequired）；
+     * every_seconds / 副轨取 pvpSkill.cooldown。
      */
     readonly cooldownSeconds: number;
     /** 强化技的普攻次数门槛（`pvpSkill.empoweredEvery`）；0 表示不按次数触发。*/
@@ -359,9 +347,8 @@ export interface ITestKapaiSkill {
     /** 范围 / 波数 / 减速 / 弹速等摘要。*/
     readonly detail: string;
     /**
-     * `pvpSkill.effectPrefabPath`（battle bundle 内的 `units/projectiles/...`）。
-     * 舞台按 `zcEffectNodeScaleOf` 乘视图倍率播放，尺寸口径与战场一致。
-     * 留空 = 这个技能没有登记特效，按钮只做数值演示。
+     * pvpSkill.effectPrefabPath。舞台按 zcEffectNodeScaleOf 乘视图倍率播放，尺寸口径与战场一致。
+     * 留空 = 该技能没登记特效，按钮只做数值演示。
     */
     readonly effectPrefabPath: string;
 }
@@ -402,10 +389,8 @@ export interface ITestKapaiCatalog {
 /** 目录构建选项。*/
 export interface ITestKapaiCatalogOptions {
     /**
-     * 是否把建筑卡（主城 / 金矿 / 塔 / 城墙）也放进切换列表。
-     *
-     * 默认 `false`：「看卡牌与技能」这件事里，建筑卡没有兵种也没有技能行，
-     * 占一个切换位只会让人多按几十下方向键。用例要验证建筑卡分支时显式传 `true`。
+     * 是否把建筑卡（主城 / 金矿 / 塔 / 城墙）也放进切换列表，默认 false。
+     * 建筑卡没有兵种也没有技能行，占一个切换位只会让人多按方向键。用例要验证建筑分支时显式传 true。
      */
     readonly includeBuildings?: boolean;
 }
@@ -464,11 +449,9 @@ function statOrNull(label: string, value: number | undefined, source: string): I
 }
 
 /**
- * 构造一条可释放的技能行。
- *
- * `gate` 是**触发门槛的来源行**，不等于 `profile` 自己：
- * 强化那一击的 `empoweredEvery` / `trigger` / `cooldown` 都写在普攻行（`unit.attackProfile`）上，
- * 强化行（`empoweredProfile`）只带倍率与表现。取错行会让"每 N 次普攻"静默退化成可连点。
+ * 构造一条可释放的技能行。gate 是触发门槛的来源行，不等于 profile 自己：
+ * 强化那一击的 empoweredEvery / trigger / cooldown 都写在普攻行（unit.attackProfile）上，
+ * 强化行只带倍率与表现。取错行会让「每 N 次普攻」静默退化成可连点。
  */
 function skillOf(
     kind: ZCTestKapaiSkillKind,
@@ -564,10 +547,8 @@ export function factorsOfSkill(skill: ITestKapaiSkill, rateMultiplier = 1): ITes
 }
 
 /**
- * 按调试覆盖值复算一次伤害（真实公式，不另写一份）。
- *
- * `rateMultiplier` 是调试条上的「伤害 ×N」，乘在技能自身的 `damageRate` 上；
- * 1 表示不改。返回值与 `skill.damage` 使用同一套乘数。
+ * 按调试覆盖值复算一次伤害（真实公式，不另写一份）。rateMultiplier 是调试条上的「伤害 ×N」，
+ * 乘在技能自身的 damageRate 上，1 表示不改。
  */
 export function damageOfSkill(
     skill: ITestKapaiSkill,

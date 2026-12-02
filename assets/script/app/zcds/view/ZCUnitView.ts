@@ -15,7 +15,7 @@ const { ccclass, property } = _decorator;
 
 /**
  * spine 骨架 canvas 高 → 目标「等效画布高」（69.4），给 spine 单位定缩放。
- * 实测口径（2026-09-24，`tmp/_spine_unit_scale.mjs`）：spine 可见高/骨架 canvas 高 = 0.970，
+ * 实测口径（`tmp/_spine_unit_scale.mjs`）：spine 可见高/骨架 canvas 高 = 0.970，
  * 要对齐序列帧可见高 67.27 ⇒ 目标 canvas 高 69.4。
  *
  * 导出是为了让离线/验证工具按**同一个数**摆模型（卡牌验证台的舞台），
@@ -32,7 +32,7 @@ export interface IZCUnitPresentation {
     /** 表现时间（秒），用于判断血条是否还在「被攻击后 3 秒」的显示窗口内。*/
     now: number;
     /**
-     * 施法期间把美术整体上抬多少（屏上 px，2026-11-11 麻辣铁锅「喷射火焰」102603
+ * 施法期间把美术整体上抬多少（屏上 px， 麻辣铁锅「喷射火焰」102603
      * 「播放攻击动画时，角色上移 30px，触发特效时，角色在空中循环播放攻击动作」）。
      *
      * 来源是地面区域的 `casterLiftPx`（`self_aura` 施法者整段悬空）——
@@ -67,7 +67,7 @@ export class ZCUnitView extends Component {
      * 兵种美术 prefab 的固定骨架子节点与动画契约。
      *
      * 36 套上阵单位 prefab 统一为「根节点 + 子节点 `spine`」，SkeletonData 都提供
-     * `idle` / `move` / `attack`（2026-11-17 逐份 `getRuntimeData()` 核实）。
+ * `idle` / `move` / `attack`（ 逐份 `getRuntimeData` 核实）。
      * 不再按后缀 / 大小写探测，也不再保留序列帧 `Animation` 分支。
     */
     private static readonly VISUAL_SPINE_NODE_NAME = 'spine';
@@ -75,16 +75,12 @@ export class ZCUnitView extends Component {
     private static readonly UNIT_ANIMATION_MOVE = 'move';
     private static readonly UNIT_ANIMATION_ATTACK = 'attack';
 
-    /**
-     * 阵亡后的骨架染色。`Skeleton.color` 的 setter 内部是拷贝，共享这一个实例安全。
-    */
+    /** 阵亡后的骨架染色。`Skeleton.color` 的 setter 内部是拷贝，共享这一个实例安全。 */
     private static readonly UNIT_DEAD_TINT = ZC_EFFECT_COLORS.unitDeadTint;
     /**
-     * 其他玩家（非我方席位）单位的暗色叠加色（#828282）。
-     *
-     * 与阵亡灰同一机制：走骨架顶点色相乘（`Skeleton.color`），
-     * 保留原画色相、整体压暗成灰调。乘 0.51 灰而不是 0（全黑），是为了还看得出体积与明暗。
-    */
+     * 其他玩家（非我方席位）单位的暗色叠加色（#828282）。 
+     * 与阵亡灰同一机制：走骨架顶点色相乘（`Skeleton.color`）， 保留原画色相、整体压暗成灰调。乘 0.51 灰而不是 0（全黑），是为了还看得出体积与明暗。
+     */
     private static readonly OTHER_PLAYER_TINT = ZC_EFFECT_COLORS.otherPlayerTint;
 
     /**
@@ -122,7 +118,7 @@ export class ZCUnitView extends Component {
     private static readonly FACING_HYSTERESIS_COS = 0.15;
 
     /**
-     * 「首屏清单里没有这个兵的美术」要说一声（2026-11-02 运动霸 68033）。
+ * 「首屏清单里没有这个兵的美术」要说一声（运动霸 68033）。
      *
      * 这条路径原本一条日志都没有：`ZCGameLoader` 的告警只覆盖「load 抛了」，覆盖不到
      * 「压根没被要求加载」（`heroIds` 过滤 / GM 工具临时加兵），于是「美术没交图」「表配错路径」
@@ -189,7 +185,7 @@ export class ZCUnitView extends Component {
     // 单位根节点现在是逻辑脚点，VisualRoot 上移 45.7px 后，美术脚底正好落在原点；
     // 头顶相对脚点约 +69~+74，所以血条放在 +80（离头顶 6~11）。
     // 尺寸取蓝湖「多队伍」稿：外框 76×17（内容区 72×12），填充 8 高、左右各内缩 4。
-    // 2026-10-26 表现层调整：高度按原稿不动，宽度统一缩到原稿的 80%
+ // 表现层调整：高度按原稿不动，宽度统一缩到原稿的 80%
     // （76 → 60.8、86 → 68.8）。战场里单位挨得近，原宽的条会互相糊在一起、
     // 也比角色本体宽；缩 20% 后仍能读出比例，头顶也清爽。
     // 宽度必须改这里而不是只改 prefab：`renderHealthBar` 是「脚本值变了才写 prefab」，
@@ -391,10 +387,7 @@ export class ZCUnitView extends Component {
         return null;
     }
 
-    /**
-     * 把一份美术真挂上去：`initialize` 与「补载到货」共用这一段，避免两处顺序漂移
-     * （`attachVisual` 建子树+建轮廓副本 → 写缩放 → 探测动作名 → 起播 idle）。
-    */
+    /** 把一份美术真挂上去：`initialize` 与「补载到货」共用这一段，避免两处顺序漂移 （`attachVisual` 建子树+建轮廓副本 → 写缩放 → 探测动作名 → 起播 idle）。 */
     private mountVisual(prefab: Prefab): void {
         this.visualPrefab = prefab;
         this.attachVisual(prefab);
@@ -534,7 +527,7 @@ export class ZCUnitView extends Component {
     }
 
     private configureAnimationClips(): void {
-        // 36 套上阵单位 prefab 的 SkeletonData 都提供 idle / move / attack（2026-11-17 逐份核实），
+ // 36 套上阵单位 prefab 的 SkeletonData 都提供 idle / move / attack（逐份核实），
         // 不再从资产名表探测、也不再保留序列帧 Animation 分支；契约不符时直接报出 prefab 名。
         const runtime = this.visualSkeleton.skeletonData.getRuntimeData(true);
         const names = runtime.animations.map((clip) => clip.name);
@@ -579,7 +572,7 @@ export class ZCUnitView extends Component {
             else if (cos > ZCUnitView.FACING_HYSTERESIS_COS) this.lastFacing = 1;
             const facing = this.lastFacing;
 
-            // 施法悬空（2026-11-11 麻辣铁锅 102603「角色上移 30px」）：只抬美术根节点，
+ // 施法悬空（麻辣铁锅 102603「角色上移 30px」）：只抬美术根节点，
             // 不动单位坐标 —— 判定 / 索敌 / 格子占用都还在脚下那个点上。
             const castLift = presentation.castLiftPx ?? 0;
             if (castLift !== this.appliedCastLift) {
@@ -600,10 +593,10 @@ export class ZCUnitView extends Component {
                     this.spawnShakeStartedAt = null;
                 }
             }
-            //  `bodyScale` = 技能驱动的体型（生命爆发 / 战神附体 / 巨型仙人掌，2026-11-18 第 17 批），
+ // `bodyScale` = 技能驱动的体型（生命爆发 / 战神附体 / 巨型仙人掌），
             //  由 `ZCGameModel.syncBodyScale` 每帧折算；与格子效果 `gateScale` 相乘，两条来源互不干扰。
-            //  本体生成动画（2026-11-30 第 69 批）：被收服的野怪从 10% 长到 100%
-            //  （用户口径「播放提醒从 0.1 变化到 1 的生成动画」）。只对这一类生效 ——
+ // 本体生成动画：被收服的野怪从 10% 长到 100%
+ // （口径「播放提醒从 0.1 变化到 1 的生成动画」）。只对这一类生效 ——
             //  普通单位这里恒为 1，尺寸行为与老版本逐字一致。
             let growScale = 1;
             if (this.spawnGrowStartedAt !== null) {
@@ -639,7 +632,7 @@ export class ZCUnitView extends Component {
             // 悬空施法（`castLift > 0`）也播攻击动作，理由同 `charging`：设计案要求
             // 「触发特效时，角色在空中循环播放攻击动作」。spine 的 `setAnimation(0, name, true)`
             // 本身就是循环，这里只需要把片段选对。
-            // 施法动作窗口（2026-11-13 用户需求）：「角色在移动中，释放任意的主动技能
+ // 施法动作窗口（用户需求）：「角色在移动中，释放任意的主动技能
             // 都需要角色要播放攻击动作（当前已经是攻击动作就无需打断）」——
             // 主动技能落地那半秒里即使 `battleState` 还是 `move`，也切成攻击动作，
             // 否则边走边放技能看起来就是「一路小跑过去顺手扔了个雷」。
@@ -666,10 +659,7 @@ export class ZCUnitView extends Component {
         this.renderFallback(unit, definition);
     }
 
-    /**
-     * 整体外轮廓：只给「非我方席位 + 没阵亡 + 有 spine 外形可描」的单位显示。
-     * 材质缺失（effect 没加载成功）时整层关掉，不影响其余表现。
-    */
+    /** 整体外轮廓：只给「非我方席位 + 没阵亡 + 有 spine 外形可描」的单位显示。 材质缺失（effect 没加载成功）时整层关掉，不影响其余表现。 */
     private renderOutline(unit: DeepReadonly<ZCUnitState>): void {
         const copy = this.outlineCopyNode;
         const skeleton = this.outlineCopySkeleton;
@@ -764,7 +754,7 @@ export class ZCUnitView extends Component {
      * 不再重算 → 满血前的那一帧看起来"闪"了一下，下一帧就停在满条（颜色仍按 ratio 走）。
     */
     /**
-     * 召唤物半透明（舞王 103103「舞王召唤」的舞伴，2026-11-18 第 17 批）。
+ * 召唤物半透明（舞王 103103「舞王召唤」的舞伴）。
      *
      * 设计口径「半透明的艺术加工」⇒ 模型给 `summonAlpha = 0.5`，这里只负责落到节点上。
      * 走宿主节点的 `UIOpacity` 级联整棵子树（与 `ZCCombatEffectView` 的淡出同一条通道）：
@@ -853,10 +843,7 @@ export class ZCUnitView extends Component {
         this.damageTrail.render(this.healthBar, healthBarRatio(unit.hp, unit.maxHp), now);
     }
 
-    /**
-     * 没有可用美术 prefab 时的兜底：white 色块 + 「兵 / 弓 / 将」字。
-     * 形态与归属没变就不重复赋值（`fallbackKey` 是这三者的指纹）。
-    */
+    /** 没有可用美术 prefab 时的兜底：white 色块 + 「兵 / 弓 / 将」字。 形态与归属没变就不重复赋值（`fallbackKey` 是这三者的指纹）。 */
     private renderFallback(unit: DeepReadonly<ZCUnitState>, definition: Readonly<ZCUnitDefinition>): void {
         // 指纹用位掩码而不是模板字符串：这段每帧每单位都会跑，
         // `${a}|${b}|${c}` 每次都新建一个字符串（46 单位 × 60 帧 ≈ 2800 个/秒），
@@ -891,9 +878,7 @@ export class ZCUnitView extends Component {
         this.applyVisualTint(ZCUnitView.TINT_WHITE);
     }
 
-    /**
-     * 给骨架上色：阵亡灰 / 其他玩家的灰都走 `Skeleton.color` 顶点色相乘。
-    */
+    /** 给骨架上色：阵亡灰 / 其他玩家的灰都走 `Skeleton.color` 顶点色相乘。 */
     private applyVisualTint(tint: number): void {
         if (this.appliedTint === tint) return;
         const color = tint === ZCUnitView.TINT_DEAD ? ZCUnitView.UNIT_DEAD_TINT

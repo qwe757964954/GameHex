@@ -29,7 +29,7 @@ const META_PATH = `${OUTPUT_PATH}.meta`;
 const DEFAULT_TABLE_DIRECTORY = resolve(REPOSITORY_ROOT, 'assets', 'remoteRef');
 
 const SOURCES = {
-    ZCCardType: { table: 'cardUiArtType', artField: null },
+    ZCCardType: { table: 'cardUiArtType', artField: null, optionalIds: [6] },
     ZCAttackTrait: { table: 'cardUiArtClass', artField: 'class' },
     ZCCampTrait: { table: 'cardUiArtCamp', artField: 'camp' },
     ZCCardRarity: { table: 'cardUiArtRarity', artField: 'rarity' },
@@ -109,7 +109,8 @@ export function buildEnumMeta(tableDirectory = DEFAULT_TABLE_DIRECTORY, manifest
                 errors.push(error.message);
             }
         }
-        const missing = [...expected].filter((id) => !seen.has(id));
+        const optional = new Set(source.optionalIds ?? []);
+        const missing = [...expected].filter((id) => !seen.has(id) && !optional.has(id));
         for (const id of missing) errors.push(`${source.table} 缺少 ${enumName}=${id} 的行`);
         const key = enumName === 'ZCCardType' ? 'types'
             : enumName === 'ZCAttackTrait' ? 'attacks'
@@ -120,8 +121,9 @@ export function buildEnumMeta(tableDirectory = DEFAULT_TABLE_DIRECTORY, manifest
     return { meta, errors };
 }
 
-function renderRecord(name, typeName, entries, field) {
-    const lines = [`export const ${name}: Readonly<Record<${typeName}, string>> = {`];
+function renderRecord(name, typeName, entries, field, partial = false) {
+    const recordType = partial ? `Partial<Record<${typeName}, string>>` : `Record<${typeName}, string>`;
+    const lines = [`export const ${name}: Readonly<${recordType}> = {`];
     for (const entry of entries) lines.push(`    ${entry.id}: ${JSON.stringify(entry[field])},`);
     lines.push('};');
     return lines.join('\n');
@@ -132,7 +134,7 @@ export function renderEnumMeta(meta) {
     const blocks = [
         [
             '/** 卡牌类型展示名：cardUiArtType.name。 */',
-            renderRecord('ZC_CARD_TYPE_NAMES', 'ZCCardType', meta.types, 'name'),
+            renderRecord('ZC_CARD_TYPE_NAMES', 'ZCCardType', meta.types, 'name', Boolean(SOURCES.ZCCardType.optionalIds?.length)),
         ].join('\n'),
         [
             '/** 职业展示名：cardUiArtClass.name。 */',

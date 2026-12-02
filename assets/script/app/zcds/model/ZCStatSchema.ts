@@ -21,10 +21,9 @@ export {
 import type { ZCUnitStatPatch } from './ZCModifierRuntime';
 
 /**
- * PVP 运行时允许出现的稳定属性 id；禁止把任意中文键直接带进战斗循环。
- *
- * 取值真源 = pvpAttrMap.statId（生成物 ZCStatId 常量）+ 代码扩展的克制属性；
- * 表里新增一个属性 id 而代码没实现时，这里会先把它纳入类型，再由 Schema 校验拦下。
+ * PVP 运行时允许出现的稳定属性 id；禁止把任意中文键带进战斗循环。
+ * 取值真源 = pvpAttrMap.statId（生成物 ZCStatId）+ 代码扩展的克制属性；
+ * 表里新增而代码没实现的 id 会先被纳入类型，再由 Schema 校验拦下。
 */
 export type ZCConfigStatId = (typeof ZCConfigStatIds)[keyof typeof ZCConfigStatIds];
 export type ZCStatId = ZCConfigStatId | ZCCounterStatId;
@@ -240,8 +239,7 @@ export interface ZCModifierAdapterTables {
     /**
      * 支持两种输入：
      * 1. 单属性行：legacyKey + targetUnitId + domain/statId/operation/value；
-     * 2. 多属性行：targetUnitIds + valuesJson。valuesJson 优先使用 `statId.operation`
-     * 字段选择器（如 attack.add / attack.addRate），同时兼容旧中文 legacyKey。
+     * 2. 多属性行：targetUnitIds + valuesJson。优先用 statId.operation 选择器（如 attack.add），兼容旧中文 legacyKey。
     */
     pvpModifierOverride?: readonly Record<string, unknown>[];
     pvpUnitGrowth?: readonly Record<string, unknown>[];
@@ -371,16 +369,11 @@ function parseSkillParams(value: unknown, path: string): Readonly<Record<string,
 }
 
 /**
- * `skillParamJson` 里的「同条混搭」属性：一条技能既加主属性、又加第二条。
- *
- * 表结构里一行计划只有 `statId / operation / value` 一个槽，而设计案的克制条、
- * 金卡混搭尾都是「主机制 + 1~2 条尾巴」。这里不改表结构，改用参数里的保留前缀：
- *   `"mix.critRate": 4`          → critRate.add     = 4
- *   `"mix.maxHp.addRate": 0.06`  → maxHp.addRate    = 0.06
- * 只有 `mix.` 开头才被当属性解析；其余键仍是技能参数（`burstCount` 等），互不干扰。
- * 后缀缺省 = `add`（与既有 `attackCount`/`critRate` 那批「没有百分比口径」的口径一致）。
- *
- * 写错 statId 一律抛错：静默忽略会变成「配了但没生效」，比报错更难查。
+ * skillParamJson 里的「同条混搭」属性：一条技能既加主属性、又加第二条。
+ * 一行计划只有一个 statId/operation/value 槽，而设计案的克制条、金卡混搭尾都是「主机制 + 1~2 条尾巴」。
+ * 不改表结构，改用保留前缀：`"mix.critRate": 4` → critRate.add；`"mix.maxHp.addRate": 0.06` → maxHp.addRate。
+ * 只有 mix. 开头才当属性解析，其余键仍是技能参数。后缀缺省 add。
+ * 写错 statId 一律抛错：静默忽略会变成「配了但没生效」，更难查。
 */
 export function readZCSkillMixStats(
     params: Readonly<Record<string, number>> | undefined,
@@ -916,14 +909,13 @@ const UNIT_STAT_IDS: readonly ZCStatId[] = [
     'lifestealRate',
     //  2026-11-17 第 8 批：同样没有基础值，表里用 `add` 直接给绝对值
     //  （`hpRegenPct` 1.5 = 1.5%/秒；`bulletSizeScale` 1.6 = ×1.6）。
-    //  🔴 两个都不能写 `addRate`：rate 分支要乘 `baseValue`，而它们没有基础值 ⇒ 恒 0。
+ //   两个都不能写 `addRate`：rate 分支要乘 `baseValue`，而它们没有基础值 ⇒ 恒 0。
     'hpRegenPct', 'bulletSizeScale', 'bodySizePct',
 ];
 
 /**
- * 2026-10-13 新增的 8 种 statId → `ZCUnitStatPatch` 字段。
- * 第二个是 `addRate` 的去处（`null` = 该 statId 没有百分数口径）。
- * 已有的 8 种不在这里 —— 它们由 `typedToLegacyPatch` 负责。
+ * 2026-10-13 新增的 8 种 statId → ZCUnitStatPatch 字段；第二个是 addRate 的去处（null = 无百分数口径）。
+ * 已有的 8 种由 typedToLegacyPatch 负责。
 */
 export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyof ZCUnitStatPatch | null]>> = Object.freeze({
     critRate: ['critRatePct', null],
@@ -939,10 +931,10 @@ export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyo
     //  与 `critRatePct` 那批「20 = +20%」的口径不同。`addRate` 在这里没有意义
     //  （rate 分支要乘 `baseValue`，而它没有基础值 ⇒ 恒 0）。
     lifestealRate: ['lifestealRate', null],
-    //  第 8 批（2026-11-17）：同样是「没有基础值、`add` 直接给绝对值」，所以第二个槽位是 null。
+    //  第 8 批：同样是「没有基础值、`add` 直接给绝对值」，所以第二个槽位是 null。
     hpRegenPct: ['hpRegenPct', null],
     bulletSizeScale: ['bulletSizeScale', null],
-    //  第 17 批（2026-11-18）：体型。同样是「没有基础值、`add` 直接给百分点」（100 = ×2），
+    //  第 17 批：体型。同样是「没有基础值、`add` 直接给百分点」（100 = ×2），
     //  所以第二个槽位是 null —— 写 `addRate` 会乘一个不存在的 baseValue，恒 0。
     bodySizePct: ['bodySizePct', null],
 

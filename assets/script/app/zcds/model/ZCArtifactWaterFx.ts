@@ -1,35 +1,12 @@
 /**
- * 神器「希瓦的守护」（`pvpArtifact` 69001）点击使用时那颗**全屏水浪序列帧**的表现口径
- * （零 `cc` 运行时依赖，纯函数，可直接单测）。
- *
- * 需求（2026-11-27 用户）：「69001 【希瓦的守护】神器 点击使用时，播放特效全屏序列帧特效
- * 【全屏_水浪】，特效大小适配整个屏幕（做完描述下你的适配方案），制作格式一致的预制体」。
- *
- * ## 素材事实
- *
- * 35 张 `330 × 578` 透明底 PNG（目录 `全屏特效_水浪/`，完整路径由目录常量提供），文件名
- * `tower_water_transition-in_02..09`（涌上来）+ `out_01..35`（退下去）。
- * 编号**不连续**（没有 in_01、out_02/04/07/10…），但两位补零 ⇒ `localeCompare` 排序
- * 就是播放顺序（`ZCGameLoader.loadSortedSpriteFrames` 用的正是这一条）。
- *
- * ## 适配方案：cover（等比铺满、溢出裁掉）
- *
- * `scale = max(canvasWidth / 330, canvasHeight / 578)`
- *
- * 为什么是 cover 而不是另外两种：
- * - **contain**（取小者）：设计 720×1280 下 = 720/330 = 2.1818 ⇒ 高只有 1261，屏幕
- *   上下各露 9.5px 底。全屏转场露底是硬伤，直接否掉。
- * - **stretch**（宽高各自拉）：素材 330:578 = 0.571、设计屏 720:1280 = 0.5625，看似只差
- *   1.5%，但换到 20:9 长屏（720×1600，比 0.45）会拉到 27% 变形，水纹会被拉成竖条。
- * - **cover**：等比 + 取大 ⇒ 短边一定够，长边溢出部分被屏幕裁掉，永远不露底。
- *
- * 具体数值（设计基准 720×1280）：`max(2.1818, 2.2145) = 2.2145` ⇒ 显示 731×1280，
- * **左右各溢出 5.5px**（视觉上就是铺满）。prefab 里写的就是这个数（`1280 ÷ 578`）；
- * 运行时再按 Canvas 实际尺寸算一次覆盖（长屏/宽屏都对得上，见 `zcArtifactWaterScale`）。
- *
- * ⚠️ 与全屏 spine 横幅（`ZCUISpineBannerStyle.zcUiBannerScale`，「720 宽只写在 prefab 里」）
- * 的差别：横幅是**宽度语义**（必须正好 720 宽，上下留白无所谓），这里是**覆盖语义**
- * （必须盖满，宽度可以溢 11px）。所以这里运行时必须重算，不能只信 prefab。
+ * 神器「希瓦的守护」（pvpArtifact 69001）的全屏水浪序列帧表现口径（零 cc 依赖，纯函数，可单测）。
+ * 素材：35 张 330×578 透明 PNG（全屏特效_水浪/），文件名 tower_water_transition-in_02..09 + out_01..35；
+ * 编号不连续，但两位补零后 localeCompare 排序就是播放顺序。
+ * 适配用 cover：scale = max(canvasWidth / 330, canvasHeight / 578)。
+ * contain 在 720×1280 下高只有 1261，上下各露 9.5px 底；stretch 在 20:9 长屏会拉到 27% 变形；
+ * cover 等比取大，短边一定够，长边溢出被裁掉。
+ * 设计基准 720×1280 下 scale = 2.2145（prefab 写死 1280 ÷ 578），运行时再按 Canvas 实际尺寸算一次。
+ * 与全屏 spine 横幅的宽度语义不同：这里必须盖满，不能只信 prefab。
  */
 
 /** 单帧素材尺寸（导出 PNG 原始像素，35 帧全部一致）。*/
@@ -40,19 +17,15 @@ export const ZC_ARTIFACT_WATER_ART_HEIGHT = 578;
 export const ZC_ARTIFACT_WATER_FPS = 24;
 
 /**
- * 序列帧的张数（美术交付的固定数）。
- *
- * 🔴 也是**伤害结算的延迟真源**：2026-11-27 用户要求「神器技能的伤害判定需要在特效播放完
- * 才开始正式生效」⇒ 模型把这一击排进 `artifactPendingAt`，到 `elapsedSeconds + 特效总时长`
- * 才扣血 / 冻结。美术加帧时这里要跟着改（用例钉了「= 目录里 PNG 的张数」，会红）。
+ * 序列帧张数（美术交付固定数）。
+ * 也是伤害结算的延迟真源：神器那一击排进 artifactPendingAt，到 elapsedSeconds + 特效总时长 才扣血 / 冻结。
+ * 美术加帧时这里要跟着改（用例钉了「= 目录 PNG 张数」）。
  */
 export const ZC_ARTIFACT_WATER_FRAME_COUNT = 35;
 
 /**
  * 特效总时长（秒）= 帧数 ÷ FPS ≈ 1.4583。
- *
- * 模型（`ZCGameModel.useArtifact`）与视图（`ZCGameHUDView.playArtifactWater`）共用这一个数：
- * 「看到最后一帧」与「伤害落地」必须是同一拍，两边各算一遍迟早错开。
+ * 模型（useArtifact）与视图（playArtifactWater）共用：「看到最后一帧」与「伤害落地」必须同一拍。
  */
 export const ZC_ARTIFACT_WATER_IMPACT_SECONDS = ZC_ARTIFACT_WATER_FRAME_COUNT / ZC_ARTIFACT_WATER_FPS;
 
@@ -61,18 +34,14 @@ export const ZC_ARTIFACT_WATER_DESIGN_WIDTH = 720;
 export const ZC_ARTIFACT_WATER_DESIGN_HEIGHT = 1280;
 
 /**
- * prefab 里写死的设计基准缩放 = `1280 ÷ 578`。
- *
- * 只在 Canvas 尺寸取不到时兜底，以及给美术在编辑器里「所见即所得」用；
- * 正常路径由 {@link zcArtifactWaterScale} 覆盖。
+ * prefab 里写死的设计基准缩放 = 1280 ÷ 578。只在 Canvas 尺寸取不到时兜底，
+ * 正常路径由 zcArtifactWaterScale 覆盖。
  */
 export const ZC_ARTIFACT_WATER_DESIGN_SCALE = ZC_ARTIFACT_WATER_DESIGN_HEIGHT / ZC_ARTIFACT_WATER_ART_HEIGHT;
 
 /**
- * 铺满屏幕的等比缩放（cover）。
- *
- * 入参是 Canvas / HUD 根节点的**实际** `UITransform.contentSize`；任一非正或非有限
- * ⇒ 退回 {@link ZC_ARTIFACT_WATER_DESIGN_SCALE}（宁可略微超采，也不要整层消失）。
+ * 铺满屏幕的等比缩放（cover）。入参是 Canvas / HUD 根节点的 contentSize；
+ * 任一非正或非有限就退回设计基准（宁可略超采，也不要整层消失）。
  */
 export function zcArtifactWaterScale(
     canvasWidth: number | null | undefined,
@@ -97,13 +66,8 @@ export interface IZCArtifactWaterFrame {
 }
 
 /**
- * `now` 时刻应该显示哪一帧。
- *
- * 纯函数：同一个 `now` 每帧结果一致，视图只按它写 `spriteFrame`，不许在节点上叠 tween
- * 或按 `dt` 累加（与 `artifactClaimBurstFrame` 同一条纪律）。
- *
- * 🔴 **不叠淡出**：水浪的 out 段素材自己就越来越淡（out_32..35 的 PNG 字节数一路掉到
- * 7.5KB），再叠一层 `UIOpacity` 线性淡出会变成「双重淡出」，尾巴提前消失。
+ * now 时刻应显示哪一帧。纯函数，视图只按它写 spriteFrame，不许在节点上叠 tween 或累加 dt。
+ * 不叠淡出：out 段素材本身越来越淡，再叠 UIOpacity 会变成双重淡出，尾巴提前消失。
  */
 export function zcArtifactWaterFrame(frameCount: number, startedAt: number, now: number): IZCArtifactWaterFrame {
     const total = zcArtifactWaterTotalSeconds(frameCount);

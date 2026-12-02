@@ -6,7 +6,7 @@ import { RANK_PLAYING_TEXT } from '../model/ZCRankBoard';
  * 对局内排行榜的一行（prefab `ui/ZCGameRankRow`，628×128，行高 138 = 128 + 10 间距）。
  *
  * 行内元素与切图（设计稿坐标）：行底板 `phb_list_01/02`（黄色那张只给本机玩家自己，
- * 玩家排第几就贴第几行 —— 2026-11-11 需求，改前是按「第一名」贴）、
+ * 玩家排第几就贴第几行 —— 需求，改前是按「第一名」贴）、
  * 名次徽章 `icon_01/02/03`（只有前三名有图）、头像圆框 `common_txk` 96×96 + `icons/head` 头像、
  * 玩家名 Label（24.5px 深藏青 rgb(58,53,81)、左对齐不换行）、地块图标 `icon_tile` 48×50、
  * 右侧底板 `di_01`（地块数）/ `di_02`（比赛中…）。
@@ -62,7 +62,7 @@ export class ZCGameRankRow extends Component {
 
     /** 全量赋值。必须同步（虚拟列表按 index 现取行节点，见规则 55/146）。*/
     render(seat: IRankSeat, frames: IRankRowFrames): void {
-        // 黄色高亮底只代表本机玩家自己，玩家排第几就贴在第几行（2026-11-11 需求）。
+ // 黄色高亮底只代表本机玩家自己，玩家排第几就贴在第几行（需求）。
         //  别写成 `seat.rank === 1` —— 那是改前的口径，玩家排第 2 时会去高亮别人。
         this.bg.spriteFrame = frames.rowBg[seat.isSelf ? 'first' : 'normal'];
         // 名次：前三名走徽章图，第 4 名起显数字（同位互斥）。

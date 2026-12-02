@@ -10,20 +10,12 @@ import { ZCNeutralResourceType } from '../../generated/refGen/ZCConfigEnums';
 export { ZCNeutralResourceType };
 
 /**
- * 资源类型 = `neutralResourceGroup.resourceType` 的同值常量。
- *
- * 1 宝箱     —— `param` 是金币数字，只发金币
- * 2 金矿     —— `param` 是 `{resId}`，领到即在该格盖一座金矿（属性复用卡牌）
- * 3 兵团     —— `param` 是 `{resId, value}`，直接产 `value` 个该卡的兵
- * 4 神器充能 —— `param` 是充能点数，只给充能
- * 5 兵营     —— `param` 是 `{resId}`，领到即在该格盖一座兵营
- * 6 战斗Buff —— `param` 是 `{resId}`，`resId` 是 J 表光环 buff.key
- * 7 强化门   —— `param` 是 `{gateIds}`，引用 `neutralEnhanceGate` 表
- * 8 衍生地块 —— `param` 是 `{damageRate, speed}`（除草机）
- * 9 传送门   —— `param` 是 `{range, uses, cooldownSeconds}`
- * 10 号角    —— `param` 是 `{}`
- * 11 野怪    —— `param` 是 `{resId, wakeRange, reviveRate}`
- * 12 防御塔位 —— `param` 是 `{towerId, gold?, unlockSeconds?}` 或 `{empty: true, gold?, unlockSeconds?}`
+ * 资源类型 = neutralResourceGroup.resourceType 的同值常量。
+ * 1 宝箱（金币数）  2 金矿（{resId}）  3 兵团（{resId, value}）  4 神器充能（点数）
+ * 5 兵营（{resId}）  6 战斗 Buff（{resId}，J 表光环 key）  7 强化门（{gateIds}）
+ * 8 衍生地块（{damageRate, speed}）  9 传送门（{range, uses, cooldownSeconds}）  10 号角（{}）
+ * 11 野怪（{resId, wakeRange, reviveRate}）
+ * 12 防御塔位（{towerId, gold?, unlockSeconds?} 或 {empty: true, gold?, unlockSeconds?}）
  */
 
 /** `resourceType` 的合法值集合；数字枚举的 `Object.values` 含反向名称，按 number 过滤。*/
@@ -37,11 +29,8 @@ function isZCNeutralResourceType(value: unknown): value is ZCNeutralResourceType
 }
 
 /**
- * 格子上的表现键（不是业务类型）。
- *
- * 业务类型（`resourceType`）决定发什么，表现键决定画什么：
- * 一个 `type=1` 的资源项既可能画金币图（`gold`）也可能画宝箱图（`chest`），
- * 取决于表里的 `icon` 列。视图只认这个键。
+ * 格子上的表现键（不是业务类型）。resourceType 决定发什么，这个键决定画什么：
+ * type=1 可能画金币也可能画宝箱，取决于表里的 icon 列。视图只认这个键。
 */
 export enum ZCNeutralResourceVisual {
     Gold = 'gold',
@@ -113,12 +102,8 @@ export interface IZCNeutralResourceCatalog {
 const EMPTY_CATALOG: IZCNeutralResourceCatalog = { groups: new Map(), items: new Map() };
 
 /**
- * 将配置表原始行编译为组合目录并执行形状校验。
- *
- * @param rows neutralResourceGroup 表原始行
- * @param cards 本局卡牌目录编译结果，用于引用与类型校验
- * @param gateRows neutralEnhanceGate 表原始行
- * @param towerIds towerDefence 表合法防御塔 ID 集合（可选，传入时校验塔位引用）
+ * 将配置表原始行编译为组合目录并做形状校验。cards 用于引用与类型校验，
+ * towerIds 传入时校验塔位引用。
  */
 export function compileZCNeutralResourceCatalog(
     rows: readonly Record<string, unknown>[],
@@ -457,10 +442,8 @@ function parseZCNeutralResourceSpec(
 }
 
 /**
- * 引用的卡牌必须存在且类型对得上。
- *
- * 「兵团」（`type=3`）与「野怪」（`type=11`）引用的必须是兵营/怪物卡（`type=2`）而不是建筑卡 ——
- * 它们要 `unitId` 才能产兵或创建野怪；「金矿」「兵营」各自引用同级建筑卡。
+ * 引用的卡牌必须存在且类型对得上：「兵团」（type=3）与「野怪」（type=11）必须引用兵营/怪物卡（type=2）
+ * 而不是建筑卡，它们需要 unitId 才能产兵或创建野怪；金矿、兵营各自引用同级建筑卡。
  */
 function requireCard(
     resId: string,
@@ -498,11 +481,9 @@ export function neutralResourceVisualOf(itemId: number | null | undefined): ZCNe
 }
 
 /**
- * 组内按 `weight`（万分比）抽一个资源项。
- *
- * 全部权重为 0（表里标注「草稿」的组合）⇒ 返回 `null`：该点位本局不出资源，
- * 这不是错误，但别把它当成"抽到了空"去发奖。
- * 权重合计不等于 10000 时按实际合计归一（改名中值不抛，避免策划调数值就炸对局）。
+ * 组内按 weight（万分比）抽一个资源项。全部权重为 0（草稿组合）返回 null，
+ * 该点位本局不出资源 —— 不是错误，别当「抽到了空」去发奖。
+ * 权重合计不等于 10000 时按实际合计归一，不抛错。
  */
 export function drawZCNeutralResourceItem(
     groupId: number | null | undefined,
@@ -526,11 +507,9 @@ export function drawZCNeutralResourceItem(
 }
 
 /**
- * 选点阶段/未抽签时的预览项：组内权重最高者（并列取靠前的行）。
- *
- * 选点阶段资源还没落地（进游戏才抽），只能按这个"最可能的那个"显示图标；
- * 与旧实现「取 pool 里权重最高的资源 id」同口径。非塔组合若全部 `weight === 0`（草稿池），
- * 为兼容旧预览表现仍回退首行（与正式开局 `drawZCNeutralResourceItem` 返回 `null` 不同）。
+ * 选点阶段 / 未抽签时的预览项：组内权重最高者（并列取靠前）。
+ * 资源进游戏才抽，选点只能按「最可能的那个」显示图标。非塔组合全部 weight 为 0 时回退首行，
+ * 与正式开局的 drawZCNeutralResourceItem 返回 null 不同。
  */
 export function previewZCNeutralResourceItem(groupId: number | null | undefined): IZCNeutralResourceItem | null {
     const group = neutralResourceGroupOf(groupId);

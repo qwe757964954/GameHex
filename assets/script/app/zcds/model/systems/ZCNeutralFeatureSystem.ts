@@ -406,10 +406,10 @@ export class ZCNeutralFeatureSystem {
      */
     focusBlockReason(state: ZCSnapshot, hex: ZCHexState, owner: ZCOwner): ZCMonsterFocusBlock | null {
         const item = neutralResourceItemOf(hex.neutralResourceId);
-        if (item?.resourceType !== ZCNeutralResourceType.Monster || hex.neutralFeature.claimed) return 'not-adjacent';
+        if (item?.resourceType !== ZCNeutralResourceType.Monster || hex.neutralFeature.claimed) return 'notAdjacent';
         this.unlockMonster(state, hex);
         const feature = hex.neutralFeature;
-        if (!feature.unlockedOwners?.includes(owner)) return 'not-adjacent';
+        if (!feature.unlockedOwners?.includes(owner)) return 'notAdjacent';
         if ((feature.focusReadyAt?.[owner] ?? 0) > state.elapsedSeconds) return 'cooldown';
         return null;
     }

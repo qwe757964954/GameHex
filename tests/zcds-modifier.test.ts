@@ -13,6 +13,14 @@ import {
 } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import type { ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
+function readTable(name: string): Record<string, unknown>[] {
+    const packed = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
+    if (Array.isArray(packed)) return packed as Record<string, unknown>[];
+    return (packed.v as unknown[][]).map((values) => Object.fromEntries(
+        (packed.k as string[]).map((key, index) => [key, values[index]]),
+    ));
+}
+
 test('skillAttrModifier 同 id 多行按顺序合并并执行属性修改', () => {
     const catalog = mergeSkillAttrModifierRows([
         { id: 10, modify: [{ type: '修改属性', data: { 攻击力: 20 } }] },
@@ -55,25 +63,40 @@ test('generalStar 编译为指定武将的通用数值与后续技能效果', ()
     const catalogs = parseZCModifierCatalogs([
         { id: 100, modify: [{ type: '添加武将', data: { monster: 68001, 兵种: '弓兵', 技能: [30151] } }] },
         { id: 101, modify: [{ type: '修改属性', data: { 攻击力: 80, 弓兵武将技能箭矢数量: 10 } }] },
-        { id: 102, modify: [{ type: '修改属性', data: { 攻击速度百分比: 20 } }] },
+        { id: 102, modify: [{ type: '修改属性', data: { 移动速度: 20 } }] },
     ], [
         { id: 68001, star: 1, modify: [100, 101], impactData: [102] },
-    ]);
+    ], {
+        pvpAttrMap: readTable('pvpAttrMap'),
+        pvpSkillBinding: readTable('pvpSkillBinding'),
+    });
     const loadout = compileZCGeneralStarLoadout({ generalId: 68001, star: 1 }, [unit], catalogs);
     assert.deepEqual(loadout.appliedModifierIds, [100, 101, 102]);
     assert.deepEqual(loadout.legacyAttributeOperations, [
         { mode: 'add', values: { 攻击力: 80, 弓兵武将技能箭矢数量: 10 } },
-        { mode: 'add', values: { 攻击速度百分比: 20 } },
+        { mode: 'add', values: { 移动速度: 20 } },
     ]);
-    assert.deepEqual(loadout.statPatch, { attackFlat: 80, attackSpeedPct: 20 });
-    assert.deepEqual(loadout.unsupportedAttributes, ['弓兵武将技能箭矢数量']);
+    assert.deepEqual(loadout.statPatch, { attackFlat: 80, moveSpeedFlat: 10 });
+    assert.deepEqual(loadout.unsupportedAttributes, []);
     assert.equal(loadout.effects[0].kind, 'addUnit');
 
     const resolved = resolveZCUnitDefinition(unit, [loadout]);
     assert.equal(resolved.attack, 92);
-    assert.equal(resolved.attackInterval, .8);
+    assert.equal(resolved.moveSpeed, 110);
     assert.equal(unit.attack, 12, '不得修改全局单位目录');
-    assert.equal(unit.attackInterval, 1);
+    assert.equal(unit.moveSpeed, 100);
+});
+
+test('没有 pvpAttrMap 时数值属性必须报错，不能静默丢属性', () => {
+    const catalogs = parseZCModifierCatalogs([
+        { id: 110, modify: [{ type: '修改属性', data: { 攻击力: 80 } }] },
+    ], [
+        { id: 68001, star: 1, modify: [110] },
+    ]);
+    assert.throws(
+        () => compileZCGeneralStarLoadout({ generalId: 68001, star: 1 }, [unit], catalogs),
+        /pvpAttrMap 未加载/,
+    );
 });
 
 test('显式选择不存在的星级会失败，不会静默生成空修正', () => {
@@ -87,7 +110,10 @@ test('显式选择不存在的星级会失败，不会静默生成空修正', ()
 test('当前 remoteRef 可把 68001 一星攻击力修正编译为有效属性', () => {
     const modifierRows = JSON.parse(readFileSync('assets/remoteRef/skillAttrModifier.json', 'utf8'));
     const generalStarRows = JSON.parse(readFileSync('assets/remoteRef/generalStar.json', 'utf8'));
-    const catalogs = parseZCModifierCatalogs(modifierRows, generalStarRows);
+    const catalogs = parseZCModifierCatalogs(modifierRows, generalStarRows, {
+        pvpAttrMap: readTable('pvpAttrMap'),
+        pvpSkillBinding: readTable('pvpSkillBinding'),
+    });
     const loadout = compileZCGeneralStarLoadout({ generalId: 68001, star: 1 }, [unit], catalogs);
     assert.equal(loadout.rawAttributes.攻击力, 80);
     assert.equal(loadout.statPatch.attackFlat, 80);

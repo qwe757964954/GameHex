@@ -11,7 +11,6 @@ import type {
 } from './ZCCombatCatalog';
 import {
     isZCCardType,
-    ZC_CAPTAIN_UNIT_ID,
     ZC_CARD_TYPE_NAMES,
     ZC_CARD_RARITIES,
     ZC_CARD_TYPES,
@@ -167,16 +166,21 @@ function parseCardRarity(value: unknown): ZCCardRarity {
     throw new Error('cards[].rarity 必须是 1=普通、2=稀有、3=史诗、4=传说');
 }
 
-/** 数字形式的 type（配表里部读到数字或字符串都要过这关）——从枚举派生，加类型不用同步。*/
-const CARD_TYPE_DIGITS = new RegExp('^[' + ZC_CARD_TYPES.join('') + ']$');
-const CARD_TYPE_RANGE_HINT = ZC_CARD_TYPES
-    .map((type) => `${type}=${ZC_CARD_TYPE_NAMES[type]}`)
+/** 可上阵/抽卡卡型（不含主角 type=6）；数字校验从枚举派生，加类型不用同步。*/
+const DECK_CARD_TYPES = ZC_CARD_TYPES.filter((type) => type !== ZCCardType.Captain);
+const CARD_TYPE_DIGITS = new RegExp('^[' + DECK_CARD_TYPES.join('') + ']$');
+const CARD_TYPE_RANGE_HINT = DECK_CARD_TYPES
+    .map((type) => `${type}=${ZC_CARD_TYPE_NAMES[type] ?? String(type)}`)
     .join(' ');
 
-function parseCardType(value: unknown, cardName: string): ZCCardType {
-    if (isZCCardType(value)) return value;
+function parseDeckCardType(value: unknown, errorPrefix: string): ZCCardType {
+    if (isZCCardType(value) && value !== ZCCardType.Captain) return value;
     if (typeof value === 'string' && CARD_TYPE_DIGITS.test(value.trim())) return Number(value) as ZCCardType;
-    throw new Error('卡【' + cardName + '】的 type 必须是 ' + CARD_TYPE_RANGE_HINT + '，当前是 ' + JSON.stringify(value));
+    throw new Error(`${errorPrefix} ${CARD_TYPE_RANGE_HINT}，当前是 ${JSON.stringify(value)}`);
+}
+
+function parseCardType(value: unknown, cardName: string): ZCCardType {
+    return parseDeckCardType(value, `卡【${cardName}】的 type 必须是`);
 }
 
 function parseCardCycleSeconds(raw: Record<string, unknown>, type: ZCCardType): number {
@@ -203,10 +207,8 @@ function parseCardCycleSeconds(raw: Record<string, unknown>, type: ZCCardType): 
 }
 
 /**
- * `pvpCard.skillList`：该卡的技能编号列表（顺序即 UI 顺序）。
- *
- * 留空 / null ⇒ 空数组（主城、金矿这种没有技能的卡）；非法项跳过而不抛错 ——
- * 技能号是展示用数据，一个脏 id 不该让整张卡（乃至整个卡表）解析失败。
+ * pvpCard.skillList：该卡的技能编号列表（顺序即 UI 顺序）。
+ * 留空 / null 归空数组（主城、金矿这类无技能卡）；非法项跳过而不抛错，脏 id 不该让整张表解析失败。
 */
 function parseSkillIds(value: unknown, field: string): number[] {
     if (value === null || value === undefined || value === '') return [];
@@ -228,23 +230,23 @@ function parseSkillIds(value: unknown, field: string): number[] {
 
 function parseCardTypeList(value: unknown, field: string): ZCCardType[] {
     if (value === null || value === undefined || value === '') return [];
-    return array(value, field).map((entry) => {
-        if (isZCCardType(entry)) return entry;
-        if (typeof entry === 'string' && CARD_TYPE_DIGITS.test(entry.trim())) return Number(entry) as ZCCardType;
-        throw new Error(field + ' 只能是 ' + CARD_TYPE_RANGE_HINT + '，当前是 ' + JSON.stringify(entry));
-    });
+    return array(value, field).map((entry) => parseDeckCardType(entry, `${field} 只能是`));
 }
 
 /**
- * 主城是场地固有建筑，不是能打出去的卡。
- *
- * 它必须留在 `PVP-卡牌` 里 —— 转表器只导出首列 `deck` 非空的行，所以现表把它挂在
- * `玩家默认` slot=0（不与任何「卡组」概念冲突，只是让它能被导出来）。
- * 但所有卡组消费方都必须把它摘掉：漏掉任何一处，「玩家默认」就会被数成 9 张 ——
- * `loadPvpTables` 的 `!== 8` 校验会让整局进不去，卡牌阵容页则会多出一个站台。
- *
- * 两处消费方（`loadPvpTables` 与卡牌阵容页 `CardLineupDecks.parseDecks`）都走这里，
- * 别再各写一份 `type !== ZCCardType.Hq` —— 那正是会悄悄漂移的地方。
+ * `pvpCard` 主角行以 `type === 6`（`ZCCardType.Captain`）标识；
+ * 只进单位目录，不上阵、不进随机卡池。
+ */
+export function isCaptainCardRow(row: unknown): boolean {
+    if (!row || typeof row !== 'object') return false;
+    return Number((row as { readonly type?: unknown }).type) === ZCCardType.Captain;
+}
+
+/**
+ * 主城是场地固有建筑，不是能打出去的卡。它必须留在 PVP-卡牌 里（转表器只导出首列 deck 非空的行，
+ * 现表挂在「玩家默认」slot=0 才导得出来），但所有卡组消费方都要摘掉它：
+ * 漏一处「玩家默认」就会被数成 9 张，loadPvpTables 的 !== 8 校验会让整局进不去。
+ * 两处消费方都走这里，别再各写一份 type !== ZCCardType.Hq。
 */
 export function isHqCard(card: { type: ZCCardType }): boolean {
     return card.type === ZCCardType.Hq;
@@ -289,10 +291,8 @@ export function parseCard(value: unknown): ZCDeckCard & { enabled: boolean } {
 }
 
 /**
- * 解析 `pvpCard` 中任意一张可收藏卡牌。
- *
- * 卡池行没有 `deck`，不能直接走只服务于出战卡组的 `parseCard()`；这里补一个仅用于
- * 校验的内部组名，复用完全相同的字段解析口径，返回值不会把该组名暴露给消费方。
+ * 解析 pvpCard 中任意一张可收藏卡牌。卡池行没有 deck，不能直接走只服务出战卡组的 parseCard；
+ * 这里补一个仅用于校验的内部组名，复用同样的字段解析，返回值不暴露该组名。
 */
 export function parseCardCatalogRow(value: unknown): ZCDeckCard & { enabled: boolean } {
     const normalized = normalizeCardRow(value);
@@ -317,7 +317,7 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
             areaRadius: optionalPositiveNumber(raw.areaRadius, `skills.${skillId}.areaRadius`),
             empoweredEvery: optionalPositiveNumber(raw.empoweredEvery, `skills.${skillId}.empoweredEvery`),
             empoweredSkillId: optionalPositiveNumber(raw.empoweredSkillId, `skills.${skillId}.empoweredSkillId`),
-            //  副技能行（2026-11-04）：一条普攻行只有一个强化槽，第二条主动挂这里。
+            //  副技能行：一条普攻行只有一个强化槽，第二条主动挂这里。
             secondarySkillId: optionalPositiveNumber(raw.secondarySkillId, `skills.${skillId}.secondarySkillId`),
             // 留空 = 按次数（`empoweredEvery`）；`'every_seconds'` 才走 CD。值域校验在 `optionalTrigger` 里，
             // 写错拼写会直接抛错而不是静默回落 —— 触发方式是决定战斗节拍的东西，静默回落最难查。
@@ -327,14 +327,14 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
             // 把 `0` 也当「未配置」—— 倍率 0 没有业务含义，静默当成默认比让它把伤害打没更安全。
             damageRate: optionalPositiveNumber(raw.damageRate, `skills.${skillId}.damageRate`),
             effectPrefabPath: assetPath(raw.effectPrefabPath, `skills.${skillId}.effectPrefabPath`),
-            //  冲刺（2026-10-31，运动霸「拳击冲撞」203301）：距敌 `chargeDistance` 内把移速乘
+            //  冲刺（运动霸「拳击冲撞」203301）：距敌 `chargeDistance` 内把移速乘
             //  `chargeSpeedScale`。两个都留空 ⇒ 整段不执行，存量 34 张卡的移动逐字不变。
             //  用 `optionalPositiveNumber`：0 / 负数当「未配置」—— 倍率 0 会让单位当场定住，
             //  距离 0 会让判定恒真（等于永远冲刺），两种都是把配置写错变成「看着像卡了」的怪象。
             chargeDistance: optionalPositiveNumber(raw.chargeDistance, `skills.${skillId}.chargeDistance`),
             chargeSpeedScale: optionalPositiveNumber(raw.chargeSpeedScale, `skills.${skillId}.chargeSpeedScale`),
             impactEffectPrefabPath: assetPath(raw.impactEffectPrefabPath, `skills.${skillId}.impactEffectPrefabPath`),
-            //  命中附加特效的落点（2026-11-18）：0=受击点、0.5=双方中点，留空 = 0。
+            //  命中附加特效的落点：0=受击点、0.5=双方中点，留空 = 0。
             //  从代码常量挪进表里，是因为原来按 prefab 路径登记 —— 美术一换登记就静默失效。
             impactEffectAnchor: parseImpactAnchor(raw.impactEffectAnchor, `skills.${skillId}.impactEffectAnchor`),
             durationSeconds: optionalNumber(raw.durationSeconds, `skills.${skillId}.durationSeconds`),
@@ -349,32 +349,16 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
 }
 
 /**
- * `pvpCard` 一行 → 单位定义，按 `unitId` 建目录。
- *
- * 2026-09-20 合表：`PVP-单位.xlsx` 已并入 `PVP-卡牌.xlsx`，单位属性内联在卡行上
- * （列名统一加 `unit` 前缀：`unitMaxHp` / `unitAttack` / `unitPrefabPath` …）。
- * 两表原本是严格 1:1（35 卡 ↔ 35 单位，无一对多），所以内联零冗余；
- * 同时从根本上消灭了旧口径「卡 id 与单位 id 同值」那个跨表约定 ——
- * 它靠两表行序一致来维系，实际却因两表排序规则不同而在 35 行里错位 29 行
- * （卡面写铜须、数值与立绘来自近卫半人马）。没有 join 就没有 join 错。
- *
- * - `unitId` = 「本行产出的兵种」的引用：兵种卡填本行卡自己的 id（1:1 期间恒等）。
- * 将来若出现「多张卡共用一个兵种」，把它指向另一卡行的 id 即可 —— 变成同表自引用，
- * 仍然不需要外部表。
- * - 建筑卡（主城/金矿）没有单位列，两项都空 → 跳过。
- * 建筑行的 `unitId` 必须留空：`parseCard` 不判空、`findUnplayableDeckCards` 以
- * `unitId == null` 认建筑卡（`if (!card.unitId) continue;`），填上会把建筑当成
- * 「引用了不存在单位的出战卡」，让 `assertDeckUnitsPlayable()` 在预加载期抛错、整局进不去。
- * 它们不需要单位：建筑耐久来自 `baseHp`（`+ 品级 × cyclePerTierValue`），
- * 城墙等级耐久由城墙表提供，缺少等级时使用全局默认值。
- * - `spawnSeconds` 取 `soilderAddTime` —— 合表后「产兵间隔」只剩这一个来源。
- * 原 `pvpUnit.spawnSeconds` 是与它语义重复的僵尸列（35 行里 34 行数值不同，
- * 且因 `cycleSeconds` 优先取 `soilderAddTime` 而几乎永不生效），已随表废弃。
- * - 「碰撞半径」还在调优，允许留空 → 按 0 处理。
- * 注意 `bodyRadius = 0` 会让攻击距离 ≤ 100 的近战单位少算对方的碰撞半径
- * （见 `ZCGameModel.unitAttackReach`），调优完成后策划补上即可。
- *
- * 导出仅为单测直接喂合成行，业务侧一律走 `loadPvpTables`。
+ * pvpCard 一行 → 单位定义，按 unitId 建目录。
+ * 2026-09-20 起 PVP-单位.xlsx 并入 PVP-卡牌.xlsx，单位属性内联在卡行（unitMaxHp / unitAttack / unitPrefabPath …）。
+ * 两表原本严格 1:1，内联零冗余，也消灭了「卡 id 与单位 id 同值」的跨表约定。
+ * unitId = 本行产出的兵种引用：兵种卡填本行 id；将来多卡共用一个兵种就指向另一卡行。
+ * 建筑卡（主城/金矿）没有单位列，unitId 必须留空 —— findUnplayableDeckCards 以 unitId == null 认建筑卡，
+ * 填上会被当成「引用了不存在单位的出战卡」，预加载期抛错、整局进不去。
+ * 建筑耐久来自 baseHp（+ 品级 × cyclePerTierValue）；城墙等级耐久由城墙表提供。
+ * spawnSeconds 取 soilderAddTime（合表后产兵间隔的唯一来源，旧 pvpUnit.spawnSeconds 已废弃）。
+ * bodyRadius 允许留空按 0 处理：体半径为 0 会让攻击距离 ≤ 100 的近战少算对方碰撞半径。
+ * 导出仅给单测喂合成行，业务侧一律走 loadPvpTables。
 */
 export function parseUnits(
     cardRows: unknown,
@@ -395,8 +379,8 @@ export function parseUnits(
         const prefabSize = parsePrefabSize(raw.prefabSize, `pvpCard.${label}.prefabSize`);
         const profile = skills.get(skillId);
         if (!profile) throw new Error(`pvpCard.${label}.unitSkillId 未在 PVP 技能表中定义：${skillId}`);
-        // 1001 借用民兵的普攻资源，民兵强化和主动效果属于原单位。
-        const captain = unitId === ZC_CAPTAIN_UNIT_ID && String(raw.type) === '6';
+        // 主角（type = 6）借用民兵的普攻资源，民兵强化和主动效果属于原单位。
+        const captain = isCaptainCardRow(raw);
         const attackProfile = captain ? {
             ...profile, empoweredEvery: undefined, empoweredSkillId: undefined, secondarySkillId: undefined,
             legacyEffectKeys: undefined,
@@ -412,7 +396,7 @@ export function parseUnits(
                 + '但 PVP 技能表里没有这一行',
             );
         }
-        // 副技能行（2026-11-04 椰蛋战士「横扫」）：与上面同一条口径 —— 指向了就必须存在，
+        // 副技能行（椰蛋战士「横扫」）：与上面同一条口径 —— 指向了就必须存在，
         // 否则「每 8 秒横扫一次」会退化成静默不出手。
         const secondaryProfile = attackProfile.secondarySkillId
             ? skills.get(attackProfile.secondarySkillId)
@@ -427,7 +411,7 @@ export function parseUnits(
             unitId,
             ...(captain ? { captain: true } as const : {}),
             name: text(raw.name, `pvpCard.${label}.name`),
-            // 卡面头像 / 品级跟着单位定义带一份：主角 1001 只进单位目录、不进卡目录，
+            // 卡面头像 / 品级跟着单位定义带一份：主角（type = 6）只进单位目录、不进卡目录，
             // 战斗统计这类按卡展示的地方只能从这里取（见 `ZCUnitDefinition.headIcon`）。
             headIcon: optionalText(raw.headIcon, `pvpCard.${label}.headIcon`),
             // 品级是可选展示字段：单测的最小行可以不带；正式卡表由 `parseCard` 侧照样校验。
@@ -507,11 +491,9 @@ export function parseTileWeights(
 }
 
 /**
- * 克制表：维度列写的是中文维度名，这里翻译成 `ZCCardTraits` 的键。
- *
- * 2026-09-16 起只有「攻击 / 阵营」两维（`PVP-克制羁绊` 同步精简），
- * 旧的「情绪 / 植物」两维连同词表一起废弃 —— 若表里再出现，
- * 会在这里抛错（宁可进不去对局，也不要静默变成一条永不生效的死规则）。
+ * 克制表：维度列写的是中文维度名，这里翻译成 ZCCardTraits 的键。
+ * 2026-09-16 起只有攻击 / 阵营两维；旧「情绪 / 植物」再出现会抛错 ——
+ * 宁可进不去对局，也不要静默变成永不生效的死规则。
 */
 export function parseCounterRules(value: unknown): ZCCounterRule[] {
     const traits: Record<string, keyof ZCCardTraits> = { 攻击: 'attack', 阵营: 'camp' };
@@ -575,16 +557,10 @@ export function kvToObject(kv: Array<{ key: string; value: unknown }> | undefine
 }
 
 /**
- * `pvpCard` 一行 → 归一化后的原始行（ref 里的 `1/0`、空串等换成运行时值）。
- *
- * 必须先过这一步再交给 `parseCard`：`parseCard` 的 `enabled` 判的是严格
- * `raw.enabled === true`，而 remoteRef 表里下发的是数字 `1`
- * （`enabled: refBool(row.enabled) ?? false` 就是为了把它变成布尔）。
- * 漏掉归一化会让 `.filter((card) => card.enabled)` 把整张表清空 ——
- * 而且不报错，只表现为「卡组为空、页面保留占位外观」。
- *
- * `loadPvpTables` 与卡牌阵容页（`CardLineupDecks`）共用本函数，
- * 避免同一张表的字段口径在两处漂移。
+ * pvpCard 一行 → 归一化后的原始行（ref 的 1/0、空串换成运行时值）。
+ * 必须先过这一步：parseCard 判的是严格 raw.enabled === true，而 remoteRef 下发数字 1，
+ * 漏掉归一化会让 .filter(card => card.enabled) 把整表清空，且不报错，只表现为卡组为空。
+ * loadPvpTables 与卡牌阵容页共用本函数，避免字段口径两处漂移。
 */
 export function normalizeCardRow(row: unknown): Record<string, unknown> {
     const raw = object(row, 'pvpCard[]');

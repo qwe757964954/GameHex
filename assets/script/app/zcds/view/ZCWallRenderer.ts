@@ -57,9 +57,7 @@ export class ZCWallRenderer {
 
     constructor(private readonly deps: IZCWallRendererDeps) {}
 
-    /**
-     * 重铺城墙。地形版本（`terrainRevision`）没变就直接复用现有节点；耐久减少不触发重绘。
-    */
+    /** 重铺城墙。地形版本（`terrainRevision`）没变就直接复用现有节点；耐久减少不触发重绘。 */
     render(frame: ZCGameRenderFrame): void {
         if (this.wallRevision === frame.terrainRevision) return;
         this.wallRevision = frame.terrainRevision;
@@ -107,7 +105,7 @@ export class ZCWallRenderer {
                 }
             }
         }
-        // 城墙遮挡顺序（2026-10-14）：2.5D 俯视下「离镜头更近」= 屏幕更下方 = 世界 y 更小。
+ // 城墙遮挡顺序：2.5D 俯视下「离镜头更近」= 屏幕更下方 = 世界 y 更小。
         // 统一按 y 降序布局（y 大的先画、y 小的后画），于是越下方的城墙层级越高，
         // 恒盖住上方的城墙。整盘一起排，不是按格/按簇分段排 —— 跨格的墙才能和格内的墙
         // 用同一条规则，否则「墙环绕一圈」时接角处的上下关系还是随簇遍历顺序漂。
@@ -195,11 +193,9 @@ export class ZCWallRenderer {
     }
 
     /**
-     * 销毁所有墙砖节点（渲染世界 `destroy()` 时调用）。
-     *
-     * 墙砖不进 ECS scene，scene 遍历收不到它，必须在这里显式销毁。
-     * 墙层容器本身由调用方持有、随 HUD 一起销毁，这里不碰。
-    */
+     * 销毁所有墙砖节点（渲染世界 `destroy()` 时调用）。 
+     * 墙砖不进 ECS scene，scene 遍历收不到它，必须在这里显式销毁。 墙层容器本身由调用方持有、随 HUD 一起销毁，这里不碰。
+     */
     destroy(): void {
         for (const sprite of this.wallSprites) {
             if (sprite && sprite.node && sprite.node.isValid) {
@@ -268,10 +264,7 @@ export class ZCWallRenderer {
         return index;
     }
 
-    /**
-     * 取第 index 块墙砖（复用池节点，没有则按 wallPrefab 实例化并挂到墙层）。
-     * wallPrefab / wallLayer 缺失时返回 null（整盘墙都不画，不抛错）。
-    */
+    /** 取第 index 块墙砖（复用池节点，没有则按 wallPrefab 实例化并挂到墙层）。 wallPrefab / wallLayer 缺失时返回 null（整盘墙都不画，不抛错）。 */
     private segment(index: number): Sprite | null {
         const existing = this.wallSprites[index];
         if (existing) return existing.node.isValid ? existing : null;

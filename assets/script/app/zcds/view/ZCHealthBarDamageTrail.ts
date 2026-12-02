@@ -15,7 +15,7 @@ const DAMAGE_TRAIL_FALLBACK_HEIGHT = 8;
 const DAMAGE_TRAIL_NODE_NAME = 'ZCDamageTrail';
 
 /**
- * 血条扣血白条（2026-10-27 需求）：被扣掉的那一段先显示成白色，0.13s 内从右往左缩短消失，
+ * 血条扣血白条（需求）：被扣掉的那一段先显示成白色，0.13s 内从右往左缩短消失，
  * 露出黑色底框。
  *
  * 单位条（`ZCUnitView`）与城墙/建筑条（`ZCHexView`）共用这一份实现 —— 两边都是

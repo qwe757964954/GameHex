@@ -13,8 +13,7 @@ export interface IZCSkillAnnounceSkeletonLike {
 }
 
 /**
- * 大招通报的样式与曲线（零 `cc` 依赖）。
- *
+ * 大招通报的样式与曲线（零 `cc` 依赖）。 
  * 将数值口径、比例与曲线从渲染组装层拆出；施法与取名纯规则位于 `ZCSkillAnnounceRules`。
  */
 
@@ -33,7 +32,7 @@ export const ZC_SKILL_ANNOUNCE_NAME_SIZE = 30;
 /** 名字顶边离形象底边的间距（逻辑 px）。 */
 export const ZC_SKILL_ANNOUNCE_NAME_GAP = 6;
 
-/** 名字描边宽度（用户口径「黑色描边 2px」）。 */
+/** 名字描边宽度（口径「黑色描边 2px」）。 */
 export const ZC_SKILL_ANNOUNCE_OUTLINE_WIDTH = 2;
 
 /** 入场缩放的起始比例（0.72 → 1，弹出感，不遮挡过多棋盘）。 */
@@ -62,25 +61,20 @@ export const ZC_SKILL_ANNOUNCE_BLOCK_HEIGHT = ZC_SKILL_ANNOUNCE_ART_HEIGHT
     + ZC_SKILL_ANNOUNCE_NAME_SIZE + ZC_SKILL_ANNOUNCE_OUTLINE_WIDTH * 2;
 
 /**
- * 纵向排队的项间距（逻辑 px）—— 用户口径 2026-11-25：「往下依次排队不重叠，间隔 3px」。
- *
+ * 纵向排队的项间距（逻辑 px）—— 口径 ：「往下依次排队不重叠，间隔 3px」。
  * 量的是**上一块的底边到下一块的顶边**，不是中心距（中心距 = 块高 + 本值）。
  */
 export const ZC_SKILL_ANNOUNCE_STACK_GAP = 3;
 
 /**
- * 同时最多展示几条（用户口径 2026-11-25：「超过 3 个时，后面的不展示了」）。
- *
- * 超出直接**不播**（不是排队等空位）：通报是「这一下放了什么技能」的即时反馈，
- * 晚两秒再弹出来反而让人对不上是谁放的。
+ * 同时最多展示几条（口径 ：「超过 3 个时，后面的不展示了」）。
+ * 超出直接**不播**（不是排队等空位）：通报是「这一下放了什么技能」的即时反馈， 晚两秒再弹出来反而让人对不上是谁放的。
  */
 export const ZC_SKILL_ANNOUNCE_STACK_MAX = 3;
 
 /**
- * 拿不到玩家列表节点时的兜底锚点（全屏演出层局部坐标）。
- *
- * 720×1280 设计稿里玩家列表占左上角约 280 高 ⇒ 顶边 y ≈ 360。
- * 只有 HUD 还没建好（或单测桩）时才会走到这里，正常局一律按列表真实底边算。
+ * 拿不到玩家列表节点时的兜底锚点（全屏演出层局部坐标）。 
+ * 720×1280 设计稿里玩家列表占左上角约 280 高 ⇒ 顶边 y ≈ 360。 只有 HUD 还没建好（或单测桩）时才会走到这里，正常局一律按列表真实底边算。
  */
 export const ZC_SKILL_ANNOUNCE_STACK_FALLBACK_TOP_Y = 360;
 /** 兜底锚点的横向中心：与玩家列表（设计稿 308 宽、左贴 24）大致对齐。 */
@@ -110,8 +104,7 @@ export function zcSkillAnnouncePopScale(progress: number): number {
 }
 
 /**
- * 整条通报的透明度（0~1）。
- *
+ * 整条通报的透明度（0~1）。 
  * 入场线性淡入、中段恒 1、尾部线性淡出；三段都按占比算，改时长不用改这里。
  */
 export function zcSkillAnnounceOpacity(progress: number): number {
@@ -122,8 +115,7 @@ export function zcSkillAnnounceOpacity(progress: number): number {
 }
 
 /**
- * 通报的进度（0~1）：起点之前 0、超时 1、时长非法按缺省值。
- *
+ * 通报的进度（0~1）：起点之前 0、超时 1、时长非法按缺省值。 
  * 起点由模型给（`startedAt`），视图只负责折算 —— 与飘字 / 受击特效同一套时间口径。
  */
 export function zcSkillAnnounceProgress(now: number, startedAt: number, durationSeconds: number): number {
@@ -134,10 +126,8 @@ export function zcSkillAnnounceProgress(now: number, startedAt: number, duration
 }
 
 /**
- * 形象在目标高度下的宽度。
- *
- * `cardHead` 那批是 256×256 方图，但自动图集切出来的 frame 不一定等宽，所以按
- * `originalSize` 等比算；拿不到尺寸时退回正方形（= 目标高），不返回 0（0 尺寸看不到）。
+ * 形象在目标高度下的宽度。 
+ * `cardHead` 那批是 256×256 方图，但自动图集切出来的 frame 不一定等宽，所以按 `originalSize` 等比算；拿不到尺寸时退回正方形（= 目标高），不返回 0（0 尺寸看不到）。
  */
 export function zcSkillAnnounceArtWidth(
     frame: IZCSpriteFrameSizeLike | null | undefined,

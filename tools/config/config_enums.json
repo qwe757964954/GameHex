@@ -3,19 +3,12 @@
     "note": "zcds 配置枚举登记单。取值的唯一来源是业务表；本文件只维护三样东西：枚举 key/label、代码扩展的 reserved 值、来源字段的过滤规则（where/exclude/ignoreValues）。策划只改业务表，不维护额外枚举表；表里出现未登记值时校验会报错并给出待补条目。",
     "enums": {
         "ZCCardType": {
-            "summary": "卡牌类型；pvpCard.type 与 pvpTile.eligibleCardTypes 共用。6=主角行，不可上阵。",
+            "summary": "卡牌类型；pvpCard.type 与 pvpTile.eligibleCardTypes 共用。6=主角，仅进单位目录，不上阵、不占格子建筑。",
             "type": "number",
             "sources": [
                 {
                     "table": "pvpCard",
-                    "field": "type",
-                    "exclude": [
-                        {
-                            "field": "id",
-                            "value": "1001",
-                            "note": "主角行是独立类型，编译期按 ZC_CAPTAIN_UNIT_ID 排除，不参与卡牌枚举"
-                        }
-                    ]
+                    "field": "type"
                 },
                 {
                     "table": "pvpTile",
@@ -49,6 +42,11 @@
                     "key": "Hq",
                     "value": 5,
                     "label": "主城"
+                },
+                {
+                    "key": "Captain",
+                    "value": 6,
+                    "label": "主角"
                 }
             ]
         },

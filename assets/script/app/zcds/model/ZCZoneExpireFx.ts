@@ -1,6 +1,7 @@
 /**
  * 区域自然消散时原地播放爆炸表现的按单位配置表（不依赖引擎运行时）。
- * 因通用区域技能结算时仅持有 unitId 而非计划链号，且 skillParamJson 仅存数值，因此由本模块集中登记消散爆点路径、时长及按目标体型匹配的事件缩放倍率，并纳入资源收集计划。
+ * 通用区域结算只持有 unitId、skillParamJson 又只存数值，所以由本模块集中登记消散爆点路径、
+ * 时长及按体型匹配的缩放倍率，并纳入资源收集计划。
  */
 
 import { ZC_EFFECT_PATHS } from './ZCEffectCatalog';
@@ -26,9 +27,8 @@ const BURST_IMPACT_SCREEN_HEIGHT = 126 * 2;
 const DEER_GUARD_SCREEN_HEIGHT = 100;
 
 /**
- * 逐单位登记表。当前只有 68034 魔术师的【鹿神守护】103405 一条 ——
- * 全表也只有它一条「配了 `zoneApproachSpeed` 的两段式追踪区域」，别的区域（暴风 / 飓风 /
- * 灼热地带）散场时不需要爆点。
+ * 逐单位登记表。当前只有 68034 魔术师的「鹿神守护」103405 ——
+ * 全表也只有它一条配了 zoneApproachSpeed 的两段式追踪区域，别的区域散场不需要爆点。
  */
 const ZC_ZONE_EXPIRE_FX_BY_UNIT: Readonly<Record<string, IZCZoneExpireFxSpec>> = Object.freeze({
     '68034': {

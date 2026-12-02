@@ -1,8 +1,7 @@
 /**
  * skillAttrModifier 到占城 effect 的纯函数翻译层（不依赖 Cocos API）。
- *
- * 将 ZCModifierEngine 输出的指令翻译为强类型判别联合供对局启动与状态系统消费；
- * 中文名称到单位与卡牌编号的解析由外部注入 resolvers，未识别项显式落为 ignored 以便审计。
+ * 把 ZCModifierEngine 的指令翻译成强类型判别联合，供对局启动与状态系统消费；
+ * 中文名到编号的解析由外部注入 resolvers，未识别项显式落为 ignored 便于审计。
 */
 
 import type { ZCModifierCommand } from './ZCModifierEngine';
@@ -108,10 +107,7 @@ function base<K extends ZCMappedEffectKind>(cmd: ZCModifierCommand, kind: K): ZC
 
 
 /**
- * 将单条修正指令翻译为 0 到多条占城 effect。
- *
- * @param cmd ZCModifierEngine 输出的指令
- * @param resolvers 中文名称映射编号的解析器，缺省时对应编号留为 undefined
+ * 将单条修正指令翻译为 0 到多条占城 effect。resolvers 缺省时对应编号留 undefined。
 */
 export function mapModifierCommand(
     cmd: ZCModifierCommand,
@@ -287,7 +283,7 @@ export interface ZCModifierCoverageEntry {
 
 /**
  * 闭环检查：把表里出现的 type 集合过一遍，返回每个 type 的实现状态。
- * 接入方（启动阶段）调用：表中出现 'unknown' → 报错；'mapped/registered' → 已实现；'ignored' → 显式忽略。
+ * 启动阶段调用：unknown 报错、mapped/registered 已实现、ignored 显式忽略。
 */
 export function classifyModifierTypes(typesInTable: readonly string[]): ZCModifierCoverageEntry[] {
     const seen = new Set<string>();

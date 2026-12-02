@@ -40,11 +40,8 @@ export function zcGroundZoneReaches(zone: IZCZoneShape, x: number, y: number): b
 }
 
 /**
- * 粗筛半径（走格子索引 `unitsInRadius(hexId, radiusHex)` 那一层）。
- *
- * 矩形取外接圆半径：粗筛只负责别漏人，真正的形状由 `zcGroundZoneReaches` 收口。
- * 漏了这一步的话，横向 360 的矩形会被当成半径 180 的圆去筛 —— 正好够用；但 L3 的
- * 半长仍是 `radius`（200）时也对，所以这里是保险而不是必需。
+ * 粗筛半径（走 unitsInRadius(hexId, radiusHex)）。矩形取外接圆半径，
+ * 粗筛只保证别漏人，真正的形状由 zcGroundZoneReaches 收口。
 */
 export function zcGroundZoneBroadRadius(zone: IZCZoneShape): number {
     const halfHeight = zone.rectHalfHeight ?? 0;
@@ -66,8 +63,7 @@ export interface IZCGroundZoneContext extends Pick<IZCModelServices, 'unitPositi
     random?(): number;
     /**
      * 区域伤害的吸血回调：把「源单位 + 这一跳实际掉血」丢回模型，比例与普攻同源。
-     * `hitText` 为 damageUnit 返回值（护盾全吃/溢出/已死时为 0 或 null，不回血）。
-     * 可选：轻量上下文（单测/工具）可不给，缺了只是不吸血。
+     * hitText 为 damageUnit 返回值（0 或 null 不回血）。可选，缺了只是不吸血。
     */
     lifestealFromHit?(sourceUnitId: number, hitText: ZCFloatText | null): void;
     /**
@@ -212,8 +208,7 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 推进两段式追踪弹移动与结算：
-     * 慢档以 approachSpeed 追击且不结算，进入 sprintRange 后切快档并按波次结算。
+     * 推进两段式追踪弹：慢档以 approachSpeed 追击不结算，进入 sprintRange 切快档并按波次结算。
      * 返回 true 表示位移已在本方法内推进。
     */
     private static advanceChase(
@@ -337,7 +332,7 @@ export class ZCGroundZoneSystem {
 
     /**
      * 换目标：在区域当前位置附近找最近的活敌人，找不到返回 undefined。
-     * 搜索半径取 max(sprintRange, ZONE_RETARGET_RANGE)，避免快档转段时漏目标。
+     * 搜索半径取 max(sprintRange, ZONE_RETARGET_RANGE)。
     */
     private static nearestChaseTarget(
         zone: ZCGroundZoneState,
@@ -390,9 +385,8 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 到点后将移动权从追踪阶段交还随机游走：
-     * 扣除接近阶段已耗寿命并按剩余寿命重算波次数、清空接近与冲刺速度、重置下一波计时。
-     * sprinting 保持为 true，确保快照恢复后不会退回接近阶段。
+     * 到点后把移动权交还随机游走：扣除接近阶段已耗寿命，按剩余寿命重算波次，
+     * 清空接近与冲刺速度，重置下一波计时。sprinting 保持 true，读档后不会退回接近阶段。
     */
     private static releaseToWander(zone: ZCGroundZoneState, now: number): void {
         const travelled = Math.max(0, zone.approachSeconds ?? 0);
@@ -415,9 +409,8 @@ export class ZCGroundZoneSystem {
     }
 
     /**
-     * 跟随本体：把圆心拍回施法者当前坐标；给了 followForward 就落到「本体 + 朝向前移」，
-     * 并同时刷新 angleDegrees，避免矩形还朝旧角度。
-     * 施法者阵亡或上下文缺 unitById 时保持最后位置，剩余波次照常打完。
+     * 跟随本体：圆心拍回施法者坐标；给了 followForward 就落到「本体 + 朝向前移」，
+     * 同时刷新 angleDegrees。施法者阵亡或缺 unitById 时保持最后位置，剩余波次照常打完。
     */
     private static followCaster(zone: ZCGroundZoneState, context: IZCGroundZoneContext): void {
         const unitId = zone.followUnitId;
@@ -439,9 +432,8 @@ export class ZCGroundZoneSystem {
 
     /** 随机游走：定期更新朝向写入 moveVelocityX/Y。*/
     /**
-     * 推进随机游走朝向并写回 moveVelocity：
-     * 连续积分转向角并在每个转向周期翻转角速度方向，形成蛇形路径；
-     * wanderSpeed 为 0 的静止区域直接跳过，首帧仅确定初始种子方向不旋转。
+     * 推进随机游走朝向并写回 moveVelocity：连续积分转向角，每个转向周期翻转角速度方向，形成蛇形路径。
+     * wanderSpeed 为 0 时跳过；首帧只确定初始方向。
     */
     private static advanceWander(zone: ZCGroundZoneState, now: number,
         context: IZCGroundZoneContext, dt: number): void {

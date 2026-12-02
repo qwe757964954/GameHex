@@ -20,7 +20,7 @@ export const ZC_LANCE_EFFECT_PREFAB_BY_UNIT: Readonly<Record<string, string>> = 
     //  诅咒菇 68018 破阵术 101802：弯刀（全套里唯一一条紫色拖尾）
     '68018': ZC_EFFECT_PATHS.cardBulletCurse,
     //  爆锤莲王 68027 破阵术：榴莲（2026-11-30 第 65 批，**不自转**）
-    //  🔴 这两条 2026-11-30 15:03 被外部进程整份回退过一次（`zcds-bullet-spin-batch65` ①
+ //   这两条 2026-11-30 15:03 被外部进程整份回退过一次（`zcds-bullet-spin-batch65` ①
     //  当场变红），别再删。
     '68027': ZC_EFFECT_PATHS.cardBulletDurian,
     //  运动霸 68033 破阵术：橄榄球（自转 1 秒 2 圈，登记在 spec 的 `spin`）

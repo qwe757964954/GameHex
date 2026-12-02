@@ -4,10 +4,8 @@ import type { ZCDepth } from '../model/ZCMapConfig';
 const { ccclass, property } = _decorator;
 
 /**
- * 自选主城区域提示气泡（挂在 `SpawnRegionHint.prefab` 根节点）。
- *
- * 尺寸、九宫格、字体排版及各纵深底图帧均在 prefab Inspector 上直接绑定；
- * 运行时只按当前区域纵深与文案刷新显示。
+ * 自选主城区域提示气泡（挂在 `SpawnRegionHint.prefab` 根节点）。 
+ * 尺寸、九宫格、字体排版及各纵深底图帧均在 prefab Inspector 上直接绑定； 运行时只按当前区域纵深与文案刷新显示。
  */
 @ccclass('ZCSpawnRegionHintView')
 export class ZCSpawnRegionHintView extends Component {
@@ -29,9 +27,7 @@ export class ZCSpawnRegionHintView extends Component {
     private appliedDepth: ZCDepth | null = null;
     private appliedText: string | null = null;
 
-    /**
-     * 更新气泡纵深底图与文案；仅在状态发生变化时写入组件，避免每帧触发渲染脏标记。
-     */
+    /** 更新气泡纵深底图与文案；仅在状态发生变化时写入组件，避免每帧触发渲染脏标记。 */
     applyHint(depth: ZCDepth, text: string): void {
         if (this.appliedDepth !== depth) {
             this.backgroundSprite.spriteFrame = this.frameForDepth(depth);

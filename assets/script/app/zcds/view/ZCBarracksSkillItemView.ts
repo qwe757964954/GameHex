@@ -4,8 +4,7 @@ import type { IZCBarracksSkillInfo } from '../model/ZCBarracksInfo';
 const { ccclass, property } = _decorator;
 
 /**
- * 兵营信息面板中的单个技能格视图（挂在 `Skill0..Skill3` 节点）。
- *
+ * 兵营信息面板中的单个技能格视图（挂在 `Skill0..Skill3` 节点）。 
  * 交互由同节点 prefab 上的 `cc.Button`（NONE、target=null）提供，本组件只负责单格显示状态。
  */
 @ccclass('ZCBarracksSkillItemView')

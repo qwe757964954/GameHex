@@ -59,11 +59,11 @@ export interface IZCBattleDamagePopupState {
 export interface IZCBattleResult {
     readonly victory: boolean;
     /**
-     * 本局服务端实际下发的物品（`CmdBattleResultBroMsg` 解出来的那份）。
+     * 本局服务端下发的物品（`CmdBattleResultBroMsg` 解出来的那份）。
      *
-     * 领地巡逻宝箱靠它做「回图结算」：胜负之外还要知道**掉了什么**才能播开箱 + 读条
-     * （见 `TerritoryModel.applyStoredBattleResult` / `TerritoryMonsterBoxSettle`）。
-     * 缺省 ⇒ 老调用方 / 广播没带内容，结算照旧，只是没有物品可播。
+     * 领地巡逻宝箱回图时要靠它重播开箱与读条
+     * （见 `TerritoryModel.applyStoredBattleResult` / `TerritoryMonsterBoxSettle`）；
+     * 缺省表示广播没带内容，结算照旧，只是没有物品可播。
      */
     readonly goods?: readonly ICmdGoodsLike[];
 }

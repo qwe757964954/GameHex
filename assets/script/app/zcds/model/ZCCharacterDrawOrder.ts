@@ -1,6 +1,7 @@
 /**
  * 战斗角色与中立野怪的渲染前后顺序规则（不依赖引擎组件）。
- * 血条随角色节点整体受遮挡，绘制优先级按分层与屏幕纵向坐标排序：屏幕上方坐标较大者先绘，下方较小者后绘压前；同层内近处角色遮挡远处角色，与城墙渲染口径保持一致。
+ * 血条随角色节点整体受遮挡：按分层与屏幕纵向坐标排序，上方（y 大）先绘，下方后绘压前；
+ * 同层内近处遮挡远处，与城墙口径一致。
  */
 
 /**
@@ -17,9 +18,8 @@ export const ZC_CHARACTER_TIER_AIR: ZCCharacterTier = 2;
 
 /**
  * 这一只角色落在哪一层。三个输入都来自模型/配表，不看节点状态：
- * `summon` = 有 `summonMasterId`；`flying` = 卡表 `flying`；`monster` = 中立资源野怪。
- *
- * 分身优先于飞行：一只会飞的分身仍然垫底（用户要的是「分身整体在普通单位之下」）。
+ * summon = 有 summonMasterId；flying = 卡表 flying；monster = 中立资源野怪。
+ * 分身优先于飞行：会飞的分身仍然垫底。
  */
 export function zcCharacterTierOf(input: {
     readonly summon?: boolean;

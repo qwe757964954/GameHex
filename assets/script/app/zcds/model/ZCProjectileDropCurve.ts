@@ -1,9 +1,6 @@
 /**
- * 区域洒弹表现曲线纯函数计算（无 Cocos 依赖）。
- *
- * 按单位名单分流两种纯表现通道（不改变区域判定坐标与伤害结算）：
- * ZC_BULLET_DROP_UNITS 为区域上方垂直下落（杰克藕、急冻瓜）；
- * ZC_BULLET_FLY_UNITS 为从施法者飞向区域圆心（篮球天才）。
+ * 区域洒弹表现曲线的纯函数计算（无 Cocos 依赖）。按单位名单分流两条表现通道，
+ * 不改变区域判定坐标与伤害：ZC_BULLET_DROP_UNITS 从区域上方垂直下落，ZC_BULLET_FLY_UNITS 从施法者飞向圆心。
  */
 
 /**
@@ -97,10 +94,9 @@ export function zcBulletFlyArcOffsetPx(arcPx: number, progress: number): number 
 /* 弹道雨 */
 
 /**
- * 弹道雨纯表现计算：从施法者发射多颗子弹，沿二次贝塞尔曲线落向区域内散布点。
- *
- * 使用独立的表现落点 flyToX 与 flyToY，不改动区域判定圆心 to 与伤害结算逻辑。
- * 控制点取起终点连线中点加上 (2 乘以 sway, 2 乘以 arc)，保证进度 0.5 处偏移等于 (sway, arc)。
+ * 弹道雨表现：从施法者发射多颗子弹，沿二次贝塞尔落向区域内散布点。
+ * 用独立的 flyToX / flyToY，不改区域判定圆心与伤害结算。
+ * 控制点取起终点中点加 (2 × sway, 2 × arc)，保证进度 0.5 处偏移等于 (sway, arc)。
  */
 /**
  * 弹道雨适用的技能通道，按单位与通道共同分流（避免影响同单位其他技能）。
@@ -281,10 +277,8 @@ export const ZC_BULLET_RAIN_ARC_SPREAD = 0.45;
 const ZC_BULLET_RAIN_ARC_STEPS: readonly number[] = [0, 0.8, -0.53, 1, -1, 0.33, -0.8, 0.53];
 
 /**
- * 确定性散列 `[0, 1)`。
- *
- * 不用 `Math.random()`：同一场战斗回放、同一份快照重算必须给出同一组落点 / 同一条曲线，
- * 否则「录像对不上」这类问题永远查不清。`salt` 取不同值让半径、角度、峰高、侧摆互不相关。
+ * 确定性散列 [0, 1)。不用 Math.random()：同一场战斗回放、同一份快照重算必须给出同一组落点，
+ * 否则「录像对不上」永远查不清。salt 取不同值让半径、角度、峰高、侧摆互不相关。
  */
 function zcBulletRainHash(seed: number, index: number, salt: number): number {
     const base = Number.isFinite(seed) ? Math.abs(Math.round(seed)) : 0;
@@ -294,13 +288,7 @@ function zcBulletRainHash(seed: number, index: number, salt: number): number {
 }
 
 /**
- * 生成第 index 颗弹道雨子弹的表现参数。
- *
- * @param style 该单位的弹道雨样式配置
- * @param index 子弹序号（0 起，第 0 颗固定落于散布中心）
- * @param placement 施法者坐标、散布圆心与散布半径（世界坐标）
- * @param seed 本波唯一整数种子
- * @param count 本波实际发射颗数（缺省取 style.count）
+ * 生成第 index 颗弹道雨子弹的表现参数。index 0 固定落于散布中心。
  */
 export function zcBulletRainFieldsAt(
     style: ZCBulletRainStyle, index: number,
@@ -362,14 +350,7 @@ export function zcBulletRainSwayPx(
     return style.swayPx * Math.max(-1, Math.min(1, spread + jitter));
 }
 
-/**
- * 计算第 index 颗子弹的确定性落点偏移（世界坐标，相对区域圆心）；第 0 颗固定为 (0, 0)。
- *
- * @param seed 本波唯一整数种子
- * @param index 子弹序号（0 起）
- * @param radiusWorld 区域半径（世界像素）
- * @param spreadRatio 散布比例
- */
+/** 计算第 index 颗子弹的确定性落点偏移（世界坐标，相对圆心）；第 0 颗固定为 (0, 0)。 */
 export function zcBulletRainOffset(
     seed: number, index: number, radiusWorld: number, spreadRatio: number,
 ): { dx: number; dy: number } {
@@ -395,13 +376,7 @@ export interface ZCBulletRainImpactFields {
     durationSeconds: number;
 }
 
-/**
- * 由「这一颗子弹的表现参数 + 起手时刻」推出命中特效事件的时间与位置。
- *
- * @param style 该单位的弹道雨口径（命中特效 prefab 与时长在这里）
- * @param fields 这一颗子弹的飞行参数（{@link zcBulletRainFieldsAt} 的返回值）
- * @param castAt 起手时刻（`state.elapsedSeconds`）
- */
+/** 由「这一颗子弹的表现参数 + 起手时刻」推出命中特效事件的时间与位置。 */
 export function zcBulletRainImpactAt(
     style: ZCBulletRainStyle, fields: ZCBulletRainFields, castAt: number,
 ): ZCBulletRainImpactFields {

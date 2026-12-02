@@ -27,9 +27,9 @@ export interface ZCSkillRuntimeDefinition {
     */
     passiveStatusId?: string;
     /**
-     * 并入本袋的全部 behaviorKey。同一 `${unitId}:${pvpSkillId}` 袋会并进同一单位的多条技能链
-     * （被动参数行 + 各主动技），触发系统按它汇总车道位，不再按参数键前缀反推。
-     * 缺省 = 只有 `behaviorKey` 一条（旧构造点与测试夹具）。
+     * 并入本袋的全部 behaviorKey。同一 unitId:pvpSkillId 袋会并进该单位的多条技能链
+     * （被动参数行 + 各主动技），触发系统按它汇总车道位，不按参数键前缀反推。
+     * 缺省 = 只有 behaviorKey 一条（旧构造点与测试夹具）。
     */
     behaviorKeys?: readonly string[];
 }

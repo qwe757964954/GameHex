@@ -1,6 +1,5 @@
 import { readConfigInteger as integer, readConfigObject as object, readConfigText as text } from '../../../core/config/ConfigValue';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
-import { ZC_CAPTAIN_UNIT_ID } from './ZCCombatCatalog';
 import type { ZCAttackProfile, ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition, ZCUnitId } from './ZCCombatCatalog';
 import type { ZCPvpTables, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import { parseZCLegacySkillEffectConfig, parseZCLegacySkillViewBindings } from './ZCLegacySkillEffect';
@@ -16,6 +15,7 @@ import {
 } from './ZCNeutralResourceGroup';
 import {
     globalNumber, globalNumberOr,
+    isCaptainCardRow,
     isHqCard,
     kvToObject,
     normalizeCardRow,
@@ -88,8 +88,8 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
 
     const cards = (tables.pvpCard ?? [])
         .map(normalizeCardRow)
-        // 主角行只进单位目录，独立类型不参与卡牌和建筑类型解析。
-        .filter(row => row.id !== ZC_CAPTAIN_UNIT_ID)
+        // 主角行只进单位目录，type=6 不参与卡牌和建筑类型解析。
+        .filter(row => !isCaptainCardRow(row))
         .map(parseCard)
         .filter((card) => card.enabled);
     // 主城也是「金币建筑」：耐久与收入都取自卡表 type=5 的那一行
@@ -97,7 +97,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
     // 主城不进入双方可抽取的卡组。
     const hqCard = cards.find(isHqCard);
     if (!hqCard) throw new Error('pvpCard 缺少已启用的主城卡');
-    // deck/slot 列已删除（2026-09-28）：双方卡组由后端 CmdStartBattleRspMsg.unitInfos 下发，
+    // deck/slot 列已删除：双方卡组由后端 CmdStartBattleRspMsg.unitInfos 下发，
     // 本地 pvpCard 只提供数值模板。这里保留全量 enabled 卡作为 fallback（后端未给 heroIds 时用）。
     // 编译期双方共用同一份只读 fallback 卡池（readonly 共享安全）；PVE 敌方定制在
     // ZCBattleEntryBuilder 里单独替换 enemyDeck，不影响这里的 playerDeck。
@@ -139,7 +139,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         referencedLegacyKeys,
     );
 
-    //  合表后单位属性内联在卡行上（2026-09-20 起 `pvpUnit` 表已下线）：直接用原始卡行
+    //  合表后单位属性内联在卡行上（起 `pvpUnit` 表已下线）：直接用原始卡行
     // 建单位目录。不能复用上面那份 `cards` —— 那是过滤后的出战卡，
     // 而卡池里的兵种同样要能上场（抽到卡池卡 → 进卡组 → 出兵）。
     //  单位目录同时吃玩家卡与怪物卡：中立资源点的野怪要能建单位
@@ -187,7 +187,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
     }));
     const tileConfigs = parseTileConfigs(tileRows);
     // 抽取权重直接来自 `pvpTile` 每行的 weight / initialCountLimit / setCountLimit
-    // （2026-11-10 并入；旧的「基础阵容权重随机表」pvpBaseTeamWeight 已废弃）。
+    // （并入；旧的「基础阵容权重随机表」pvpBaseTeamWeight 已废弃）。
     const tileWeights = parseTileWeights(tileConfigs);
 
     const pityRules = (tables.pvpPity ?? []).map((row) => object(row, 'pvpPity[]'));
@@ -225,11 +225,9 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         artifactMaxStored: number(artifact.maxStored, 'pvpArtifact[].maxStored'),
         artifactName: text(artifact.name, 'pvpArtifact[].name'),
         /**
-         * 本局神器的图标名（`pvpArtifact[].icon`，如「霜封冰刃」），不带目录、不带后缀。
-         *
-         * 渲染层按 `image/artifact/<icon>` 拼路径去 `resources.load`（与 `pvpCard.icon` 同一口径，
-         * 规则 137）。中立资源点「神器充能」图标要显示玩家当前携带的这件神器，
-         * 用的就是这个字段 —— 换神器（改表的第一行）后图标会自动跟着变。
+         * 本局神器的图标名（pvpArtifact[].icon），不带目录、不带后缀。
+         * 渲染层按 image/artifact/<icon> 拼路径加载；中立资源点「神器充能」图标显示当前携带的神器，
+         * 换神器后图标自动跟随。
         */
         artifactIcon: text(artifact.icon, 'pvpArtifact[].icon'),
         artifactCooldownSeconds: number(artifact.cooldownSeconds, 'pvpArtifact[].cooldownSeconds', 0, true),
@@ -305,20 +303,12 @@ function positiveFinite(value: unknown, field: string): number {
 }
 
 /**
- * `towerDefence.atkRange`（逻辑 px）→ 索敌半径（格）。2026-12-02 第 83 批。
- *
- * 🔴 这一列在此之前**一个消费方都没有** —— `updateTowers` 一直读全局
- * `pvpGlobal.towerRangeHex`（现值 2），所以四座塔的射程完全一样，v0.23 配的
- * 230/230/130/130 从来没生效过。接上之后：
- *
- * | 塔 | atkRange | × `combatDistanceScale`(0.3) = 世界 px | ÷ 行距 42 → 格 |
- * | :-- | --: | --: | --: |
- * | 69001 / 69002 | 230 | 69 | round(1.64) = **2**（与旧的全局 2 格一致） |
- * | 69003 / 69004 | 130 | 39 | round(0.93) = **1** |
- *
- * 下限钉在 1 格：`atkRange` 130 逻辑只有 0.93 格，若允许四舍五入到 0 就等于
- * 「塔永远打不到相邻格」—— 配错一个数字变成「塔不出手、还不报错」。
- * 上限留空：射程想拉多远由表决定，代码不替策划设天花板。
+ * towerDefence.atkRange（逻辑 px）→ 索敌半径（格）。
+ * 这一列此前没有消费方，updateTowers 一直读全局 pvpGlobal.towerRangeHex（现值 2），
+ * 所以四座塔射程完全一样，v0.23 配的 230/230/130/130 从未生效。
+ * 换算：atkRange × combatDistanceScale(0.3) ÷ 行距 42 → 69001/69002 得 2 格、69003/69004 得 1 格。
+ * 下限钉在 1 格：130 逻辑只有 0.93 格，四舍五入到 0 等于「塔永远打不到相邻格」。
+ * 上限不设，射程由表决定。
  */
 export function zcTowerRangeHex(atkRange: number, distanceScale: number): number {
     const rows = atkRange * distanceScale / HEX_GRID_LOGICAL_ROW_STEP;
@@ -382,11 +372,8 @@ function parseTowerDefinitions(
 }
 
 /**
- * 金矿升级表 → 每级产金。
- *
- * 只取 `id` / `level` / `digGoldNum` 三列：升级消耗与耐久由卡牌界面的
- * `CardMineUpgrade` 自己读，对局这边不复制。等级/卡 id 必须是安全整数，
- * 产金允许 0（配 0 等于该级不产），配错在配置边界直接抛。
+ * 金矿升级表 → 每级产金。只取 id / level / digGoldNum 三列：升级消耗与耐久由 CardMineUpgrade 自己读。
+ * 等级和卡 id 必须是安全整数，产金允许 0（等于该级不产），配错在配置边界直接抛。
  */
 function parseMineIncomes(rows: readonly Record<string, unknown>[]): Readonly<Record<string, Readonly<Record<string, number>>>> {
     const levelsOfCard: Record<string, Record<string, number>> = {};

@@ -537,8 +537,8 @@ export interface IZCSummonContext {
 /** 召唤分身、延迟队列、阵位拴绳与门复制单位系统。 */
 export class ZCSummonSystem {
     /**
-     * 召出 `master` 的随从：按主技能行读 `summonCount` / `summonHpInherit` / `summonAttackInherit` 等。
-     * 返回 `true` = 至少召出一个（含排队中），调用方才消费 CD / 累计次数。
+     * 召出 master 的随从：按主技能行读 summonCount / summonHpInherit / summonAttackInherit 等。
+     * 返回 true = 至少召出一个（含排队中），调用方才消费 CD / 累计次数。
      */
     static summonUnits(master: ZCUnitState, context: IZCSummonContext,
         runtime: ZCSkillRuntimeDefinition | undefined): boolean {
@@ -551,7 +551,7 @@ export class ZCSummonSystem {
         //  三项缺一不可：漏配任何一项都按「参数不全」拒放（不消费 CD），
         //  而不是召出一群「0 血 / 0 攻击」的摆设 —— 那种错在场上完全看不出来。
         if (!(count >= 1) || !(hpInherit > 0) || !(attackInherit > 0)) return false;
-        //  场上同种召唤物的同时存在上限（2026-11-19 第 26 批 101404）：
+        //  场上同种召唤物的同时存在上限（101404）：
         //  设计原话「场上最多同时存在 12 个技能召唤出来的分裂菇；超过这个个数限制时不释放该技能」。
         //  口径取「这一批 + 现有 ≤ 上限才放」—— 不是「放到 12 为止」的截断。
         const maxAlive = Math.max(0, Math.round(params?.summonMaxAlive ?? 0));

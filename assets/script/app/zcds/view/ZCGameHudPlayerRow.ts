@@ -26,10 +26,7 @@ export interface IHudPlayerRowData {
     /** 两个 buff 的帧（null 各自隐藏）。*/
     readonly buffA: SpriteFrame | null;
     readonly buffB: SpriteFrame | null;
-    /**
-     * 该玩家已被击杀（地块清零）⇒ 头像与席位圆盘压黑（2026-10-27 需求）。
-     * 只改颜色，不改名字色：名字仍按席位色，「这是谁」不会因为出局而丢失。
-    */
+ /** 该玩家已被击杀（地块清零）⇒ 头像与席位圆盘压黑（需求）。 只改颜色，不改名字色：名字仍按席位色，「这是谁」不会因为出局而丢失。 */
     readonly dead: boolean;
     /**
      * 是否展示「基础信息」三件套：头像（`HeadFrame`）、名字（`NameText`）、兵力（`Info/UnitIcon`+`UnitText`）。
@@ -90,17 +87,12 @@ export class ZCGameHudPlayerRow extends Component {
     disc04: SpriteFrame = null;
 
     /**
-     * 上一次写进去的「已出局」状态（`null` = 还没写过）。
-     *
-     * 颜色是乘进顶点色的：每帧重写同一个值也会把材质标脏，所以只在状态翻转时写一次。
-     * 行节点由虚拟列表复用，缓存与节点上实际颜色永远同步（一起被复用、一起被重写）。
-    */
+     * 上一次写进去的「已出局」状态（`null` = 还没写过）。 
+     * 颜色是乘进顶点色的：每帧重写同一个值也会把材质标脏，所以只在状态翻转时写一次。 行节点由虚拟列表复用，缓存与节点上实际颜色永远同步（一起被复用、一起被重写）。
+     */
     private appliedDead: boolean | null = null;
 
-    /**
-     * 全量赋值（列表刷新每帧调）。条目复用（虚拟列表回收），字段必须显式写、
-     * 不能"没变就跳过"，否则残留上一席的显示。
-    */
+    /** 全量赋值（列表刷新每帧调）。条目复用（虚拟列表回收），字段必须显式写、 不能"没变就跳过"，否则残留上一席的显示。 */
     render(data: IHudPlayerRowData): void {
         // 圆盘：图与尺寸都按席位换。
         const frame = this.discOf(data.owner);

@@ -9,8 +9,7 @@ export const ZC_RUNTIME_TABLE_NAMES = [
     'gameConfig',
     'pvpArtifact',
     'pvpCard',
-    //  怪物卡牌：中立资源点「随机野怪」（`neutralResourceGroup.resourceType=11`）
-    //  按 `resId` 引用怪物卡，单位目录与卡目录都要能看到它们。
+    // 怪物卡牌：中立资源点「随机野怪」（`resourceType=11`）按 `resId` 引用，单位目录与卡目录都要能看到。
     'monsterCard',
     'pvpSkill',
     'pvpCounter',
@@ -21,7 +20,7 @@ export const ZC_RUNTIME_TABLE_NAMES = [
     'pvpTileGenParams',
     'neutralResourceGroup',
     'neutralEnhanceGate',
-    //  金矿升级表：对局里的金矿产金数量按服务端下发的等级查这张表（`mineIncomes`）。
+    // 金矿升级表：对局按服务端下发的等级查金矿产金量（`mineIncomes`）。
     'mineLevelUp',
     'pvpWall',
     'pvpWallSkillLevel',

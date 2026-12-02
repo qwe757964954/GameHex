@@ -32,7 +32,7 @@ export function zcCombatEffectNodeScaleOf(
 }
 
 /**
- * 弹体飞行抖动（2026-11-26 第 57 批）：这条特效登记过抖动才返回配置。
+ * 弹体飞行抖动：这条特效登记过抖动才返回配置。
  *
  * 视图侧只需要「有没有」——具体倍率走 {@link zcCombatEffectWobbleScaleOf}，
  * 两者分开是为了让「查找」每帧只做一次 map 命中、「求值」是纯算术。
@@ -52,7 +52,7 @@ export function zcCombatEffectWobbleScaleOf(
 }
 
 /**
- * 弹体自转（2026-11-30 第 65 批）：这条特效登记过自转才返回配置。
+ * 弹体自转：这条特效登记过自转才返回配置。
  *
  * 与 {@link zcCombatEffectWobbleOf} 同一条分工：查找每帧只做一次 map 命中，求值是纯算术。
  */

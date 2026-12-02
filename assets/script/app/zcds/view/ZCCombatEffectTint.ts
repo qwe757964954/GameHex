@@ -24,10 +24,8 @@ export function zcCombatEffectTintOf(
 }
 
 /**
- * 乘算混色。`alpha` 原样保留（透明度不在这条链上）。
- *
- * 逐通道 `Math.round(base * tint / 255)` 并夹在 0~255：先夹一次可以让单测直接比整数，
- * 不必关心引擎侧的截断行为。
+ * 乘算混色。`alpha` 原样保留（透明度不在这条链上）。 
+ * 逐通道 `Math.round(base * tint / 255)` 并夹在 0~255：先夹一次可以让单测直接比整数， 不必关心引擎侧的截断行为。
  */
 export function zcBlendCombatEffectTint(
     base: readonly [number, number, number],

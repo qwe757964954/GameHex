@@ -12,7 +12,7 @@ import { sinNoise01 as pseudoRandom } from '../../../core/math/DeterministicNois
 import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 /**
- * 中立资源获取特效（2026-10-20 需求；2026-11-04 恢复金币飞行口径）。
+ * 中立资源获取特效（需求； 恢复金币飞行口径）。
  *
  * · 金币（金币堆 / 宝箱）：一把金币从格子飞向 HUD 金币栏 `CoinPanel`，落地后
  * 「+N」在金币栏上方升起并淡出；
@@ -23,9 +23,9 @@ import { ZC_EFFECT_COLORS } from './ZCTheme';
  *
  * 金币落点为什么必须是 `CoinPanel`
  *
- * 2026-10-26 曾把金币改成「格心就地喷发」（曲线在 `model/ZCNeutralBurst`）并删掉 HUD 挂点，
+ * 曾把金币改成「格心就地喷发」（曲线在 `model/ZCNeutralBurst`）并删掉 HUD 挂点，
  * 但视图金币分支仍按旧口径读 `targets.goldCounter` ⇒ `null` ⇒ 整条 `continue`，
- * 实机上金币一条都没播、零报错。2026-11-04 用户口径明确「金币粒子飞到金币栏
+ * 实机上金币一条都没播、零报错。 口径明确「金币粒子飞到金币栏
  * `ZCGameHUD` / `CoinPanel`」⇒ 恢复飞行曲线，落点由 `ZCGameRenderWorld` 把
  * `BottomInfoPanel/CoinPanel` 的世界坐标换算成 overlay 局部坐标后传进来。
  *
@@ -70,7 +70,7 @@ export const ZC_ARTIFACT_CLAIM_BURST_FPS = 24;
 /**
  * 爆炸在屏上的边长（px）。
  *
- * 2026-10-27 用户口径「缩小成 0.6，不超过一个单元格」⇒ 150 → 90（0.6 × 150）。
+ * 口径「缩小成 0.6，不超过一个单元格」⇒ 150 → 90（0.6 × 150）。
  * 一格顶面是 `core/hex/HexGridLayout` 的 123×90、整块地砖脚印 130×119
  * （`ZCGameHex.prefab` 的 `TileBackground`），90 稳在一格之内（0.73 个顶面宽），
  * 美术四周还带留白 ⇒ 屏上真正看得见的那团雾约 0.6 个格子，
@@ -79,26 +79,24 @@ export const ZC_ARTIFACT_CLAIM_BURST_FPS = 24;
  * 这个值只决定屏上大小，与图片像素无关（`Sprite` 是 `CUSTOM` + `trim=false`，
  * 按 `UITransform` 拉满）。当前序列帧为 90×90、四周留白很足 ——
  * 别拿「图多大」当「显示多大」，也别为了"把画面补回来"把这里放大。
- * 更别再按 220 算比例：那是 2026-10-26 之前的旧值。
+ * 更别再按 220 算比例：那是 之前的旧值。
  *
- * 220 / 150 / 90 三次改动在屏上全都没生效过（2026-10-27 二次返工才查出来）：
+ * 220 / 150 / 90 三次改动在屏上全都没生效过（二次返工才查出来）：
  * `createSprite` 里「先赋 `spriteFrame`、后设 `sizeMode = CUSTOM`」的顺序，
  * 让引擎在赋图那一刻按 TRIMMED 把 `contentSize` 回写成原图 300×300，之后再设 CUSTOM
- * 不会把尺寸还回来 ⇒ 用户看到的永远是 300（≈2.4 格），所以他两次都说"没改小"。
+ * 不会把尺寸还回来 ⇒ 看到的永远是 300（≈2.4 格），所以他两次都说"没改小"。
  * 现在 `createSprite` 已改成「先 CUSTOM → 再赋图 → 最后兜一次 setContentSize」，
  * 90 才真的落到屏上。判据是 `tests/zcds-artifact-claim-burst.test.ts` 里那条赋值顺序断言
  * —— 只断言 `contentSize` 是假绿（夹具的 Sprite 桩不模拟这条引擎行为）。
  *
  * 🟢 问号状态（`ArtifactHexSpine`：六边形底 + 问号指示器，prefab 里 168×166.8，走 Spine 循环动画）
- * 不随这里变 —— 2026-10-27 明确要求「问号状态下的特效大小保持不变」。
+ * 不随这里变 —— 明确要求「问号状态下的特效大小保持不变」。
 */
 export const ZC_ARTIFACT_CLAIM_BURST_SIZE = 90;
 /**
- * 收尾淡出时长（秒）。
- *
- * 末两帧原图已经基本透明，这一段只负责防硬切：万一换了一套尾帧不透明的图，
- * 也不会出现「啪一下没了」。
-*/
+ * 收尾淡出时长（秒）。 
+ * 末两帧原图已经基本透明，这一段只负责防硬切：万一换了一套尾帧不透明的图， 也不会出现「啪一下没了」。
+ */
 export const ZC_ARTIFACT_CLAIM_BURST_FADE_SECONDS = 0.1;
 
 /** 一次爆炸的总时长（秒）= `frameCount / FPS`；帧数非正 ⇒ `0`（不播）。*/
@@ -217,10 +215,7 @@ export interface IZCNeutralRewardRiseFrame {
     readonly visible: boolean;
 }
 
-/**
- * 「+N」在 `now` 的表现帧：等最后一颗金币到达才开始，`[0, RISE)` 内
- * `easeOutCubic` 向上飘 `RISE_LIFT_PX`，前 15% 淡入、后 30% 淡出。
-*/
+/** 「+N」在 `now` 的表现帧：等最后一颗金币到达才开始，`[0, RISE)` 内 `easeOutCubic` 向上飘 `RISE_LIFT_PX`，前 15% 淡入、后 30% 淡出。 */
 export function neutralRewardRiseFrame(startedAt: number, now: number): IZCNeutralRewardRiseFrame {
     const labelStart = ZC_NEUTRAL_REWARD_FLY_SECONDS
         + ZC_NEUTRAL_REWARD_COIN_STAGGER * (ZC_NEUTRAL_REWARD_COIN_COUNT - 1);
@@ -319,11 +314,9 @@ export class ZCNeutralRewardFx {
         private readonly goldCoinFrame: SpriteFrame | null,
         private readonly artifactFrame: SpriteFrame | null,
         /**
-         * 神器领取的格心爆炸序列帧（`image/effects/artifact_claim_burst`，已按帧序）。
-         *
-         * 空数组 ⇒ 这一层整条跳过（神器图标照常飞），不报错。缺省空数组是为了让只关心
-         * 金币 / 飞行曲线的用例不必构造这套帧。
-        */
+         * 神器领取的格心爆炸序列帧（`image/effects/artifact_claim_burst`，已按帧序）。 
+         * 空数组 ⇒ 这一层整条跳过（神器图标照常飞），不报错。缺省空数组是为了让只关心 金币 / 飞行曲线的用例不必构造这套帧。
+         */
         private burstFrames: readonly SpriteFrame[] = [],
     ) {}
 
@@ -358,7 +351,7 @@ export class ZCNeutralRewardFx {
             }
         }
         for (const event of events) {
-            // 非玩家领取不播飞行：金币 / 神器目标都在玩家自己的 HUD 上（2026-10-20 口径）。
+ // 非玩家领取不播飞行：金币 / 神器目标都在玩家自己的 HUD 上（口径）。
             if (event.owner !== ZCOwner.Player) continue;
             const kind = this.kindOf(event.itemId);
             if (!kind) continue;
@@ -478,7 +471,7 @@ export class ZCNeutralRewardFx {
      * 而 `sizeMode = CUSTOM` 的 setter 只在 非 CUSTOM 时才重算，不会把尺寸还回来。
      *
      * 所以旧写法（先赋图、后 CUSTOM）里 `transform.setContentSize(size, size)` 是死代码：
-     * · 爆炸 `artifact_claim_burst` 原图 300×300 ⇒ 一直画 300px（用户口径"没改小"的真因），
+ * · 爆炸 `artifact_claim_burst` 原图 300×300 ⇒ 一直画 300px（口径"没改小"的真因），
      * 常量从 220 → 150 → 90 三次都没落到屏上；
      * · 神器图标原图最大 655×557 ⇒ 飞行图标一直是原图大小，从没按 40px 画过；
      * · 金币 `34` 也从没生效（原图 43×43）。

@@ -37,21 +37,11 @@ const BUILDING_DIRECTORY = 'image/buildings';
 
 /** 城墙砖帧目录（按方向：up/down/rightUp/rightDown）。*/
 const WALL_TILE_DIRECTORY = 'image/buildings/walls';
-/** 城墙砖接缝 shader（按各透视砖端帽范围取内部颜色覆盖交叉描边，保持原 alpha）。*/
+/** 城墙砖接缝 shader：按透视砖端帽范围取内部颜色覆盖交叉描边，保持原 alpha。*/
 const WALL_TILE_EFFECT_URL = 'shaders/wall-tile';
-/**
- * 兵种整体外轮廓的放大副本 shader（`shaders/unit-outline-copy.effect`）。
- *
- * 口径 = 顺着整只角色外形（所有散件拼出来的边缘）的描边：同一份美术 prefab 放大 8%、
- * 只画不透明像素，排在角色后面。
-*/
+/** 兵种整体外轮廓的放大副本 shader：同一份 prefab 放大 8%、只画不透明像素，排在角色后面。*/
 const UNIT_OUTLINE_COPY_EFFECT_URL = 'shaders/unit-outline-copy';
-/**
- * 神器图标目录（`pvpArtifact[].icon`，如「霜封冰刃」）。
- *
- * 中立资源点里「神器充能」那格的图标要显示玩家本局携带的那件神器，而不是写死一张图；
- * 图名来自表，目录在这里拼 —— 与 `pvpCard.icon` / `unitPrefabPath` 同一口径（规则 137）。
-*/
+/** 神器图标目录：图名来自 `pvpArtifact[].icon`，与 `pvpCard.icon` / `unitPrefabPath` 同一拼接方式。*/
 const ARTIFACT_DIRECTORY = 'image/artifact';
 
 type IZCShellPrefabs = Pick<IZCGamePreparedResources,
@@ -59,12 +49,7 @@ type IZCShellPrefabs = Pick<IZCGamePreparedResources,
     'wallLayerPrefab' | 'floatTextPrefab' | 'cardRevealPrefab' | 'legendBannerPrefab' | 'killBannerPrefab' |
     'decorPrefab' | 'spawnSelectionPrefab' | 'spawnRegionHintPrefab' | 'bossPanelPrefab'>;
 
-/**
- * 对局应用层加载器。
- *
- * 它完成配置注入、地图选择和显示资源准备，但不持有任何场景节点。流程取消时，
- * ProcedureManager 释放传入的 ResourceScope，加载器无需了解页面生命周期。
-*/
+/** 对局应用层加载器：完成配置注入、地图选择和显示资源准备，不持有场景节点；取消由 ResourceScope 处理。*/
 export class ZCGameLoader {
     private selectedMap: ZCMatchMap | null = null;
 
@@ -80,7 +65,7 @@ export class ZCGameLoader {
 
     async prepare(scope?: ResourceScope, battle?: ZCBattleStart | null, waveCardIds: readonly number[] = []): Promise<IZCGamePreparedResources> {
         const startedAt = Date.now();
-        // 文件读取不依赖战斗表；地图筛选与解析 仍在本局配置应用后执行。
+        // 文件读取不依赖战斗表，地图筛选与解析仍在本局配置应用后执行。
         const mapFiles = this.resources.assets.loadDir(this.mapDirectory, JsonAsset, { scope, priority: BATTLE_ENTRY_PRIORITY });
         // 配置较慢或先失败时，提前失败的地图请求也必须立即有人处理拒绝。
         void mapFiles.catch(() => {});
@@ -95,8 +80,7 @@ export class ZCGameLoader {
         if (ZCDC_LOG_DIAGNOSTICS) console.info(`[BattleLoading] 地图准备 ${mapReadyAt - configReadyAt}ms`);
         const baseMatchConfig = captureZCMatchConfig(createZCMatchConfig(this.selectedMap), { allowUnresolvedSelect: true });
         const { heroIds, modifiers } = this.buildVisualInputs(battle, waveCardIds, baseMatchConfig);
-        // 后补机制只依赖 scope 做资源归属与取消检查，不依赖 battle；
-        // PVE 本地局（battle=null）同样首帧快进，特效、序列帧与装饰在首帧后补齐。
+        // 后补机制只依赖 scope，PVE 本地局同样首帧快进，特效、序列帧与装饰在首帧后补齐。
         const progressive = !!scope;
         // 在任何后补 await 之前捕获地图声明，避免下一局重配污染本局。
         const decorNames = Array.from(new Set((this.selectedMap?.art?.freeDecor ?? [])
@@ -113,7 +97,7 @@ export class ZCGameLoader {
         ]);
         this.checkActive(scope);
         const neutralResourceFrames = new Map(icons.neutralResourceFrames);
-        // shortcut: 专属塔位图标交付前复用普通箭塔图，交付后由地图资源目录覆盖。
+        // 专属塔位图标交付前复用普通箭塔图，交付后由地图资源目录覆盖。
         const towerMarker = terrain.buildingFrames.get('tower-69001');
         if (towerMarker && !neutralResourceFrames.has(ZCNeutralResourceVisual.Tower)) {
             neutralResourceFrames.set(ZCNeutralResourceVisual.Tower, towerMarker);
@@ -286,7 +270,7 @@ export class ZCGameLoader {
                     spawnFxPrefab: null, deathFxPrefab: null, buildingDestroyFxPrefab: null,
                 };
                 const jobs: Array<() => Promise<Partial<IZCDeferredBattleArt>>> = [
-                    // 点击地块马上会用到的5帧脉冲先补齐，其余辅助序列帧排在战斗特效后。
+                    // 点击地块马上要用到的 5 帧脉冲先补齐，其余辅助序列帧排在战斗特效后。
                     async () => ({ hexPulseFrames: await this.loadSortedSpriteFrames(HEX_FLIP_PULSE_ART_ROOT, scope, BATTLE_DEFERRED_PRIORITY) }),
                     () => this.loadCommonEffects(scope, BATTLE_DEFERRED_PRIORITY),
                 ];
@@ -301,9 +285,7 @@ export class ZCGameLoader {
                 jobs.push(
                     async () => ({ hexGroundGlowFrames: await this.loadSortedSpriteFrames(HEX_GROUND_GLOW_ART_ROOT, scope, BATTLE_DEFERRED_PRIORITY) }),
                     async () => ({ artifactClaimBurstFrames: await this.loadSortedSpriteFrames(ARTIFACT_CLAIM_BURST_ART_ROOT, scope, BATTLE_DEFERRED_PRIORITY) }),
-                    //  全屏水浪（神器 69001）：35 张、体积最大，排在辅助序列帧之后 —— 神器有冷却，
-                    //  真点下去时它早就到货了；万一没到，`ZCGameHUDView.playArtifactWater` 会静默跳过
-                    //  （只出伤害飘字，不出水浪），不会半播一截。
+                    // 全屏水浪（神器 69001）：35 张、体积最大，排在辅助序列帧之后；没到货时视图静默跳过。
                     async () => ({ artifactWaterFrames: await this.loadArtifactWaterFrames(scope, BATTLE_DEFERRED_PRIORITY) }),
                 );
                 jobs.push(
@@ -365,8 +347,7 @@ export class ZCGameLoader {
             return false;
         }
 
-        // 2 / 3 / 4 人固定主城、自选主城图都进入随机池；多人图由本机玩家 + 本地 AI 席位运行。
-        // 判据在 `isRandomMapCandidate` 一处，别在这里另写一份人数判断。
+        // 2 / 3 / 4 人固定主城与自选主城图都进随机池；人数判据只在 `isRandomMapCandidate` 一处。
         const requestedPlayerCount = battlePlayerCount ?? this.playerCountOverride ?? getZCLocalPlayerCountOverride();
         const candidates = maps.filter((asset) => isRandomMapCandidate(
             asset.json as ZCMapLayout | null,
@@ -379,7 +360,7 @@ export class ZCGameLoader {
         const selectCount = candidates.filter((asset) => (asset.json as ZCMapLayout | null)?.cityMode === 'select').length;
         const selectWeight = computeSpawnSelectionWeight(candidates.length - selectCount, selectCount);
         while (candidates.length) {
-            // 加权抽样：select 图按动态倍数放大权重以保持自选与固定概率平衡，fixed 图权重 1。
+            // 加权抽样：select 图按动态倍数放大权重，fixed 图权重 1。
             const weights = candidates.map((asset) =>
                 (asset.json as ZCMapLayout | null)?.cityMode === 'select'
                     ? selectWeight
@@ -441,15 +422,10 @@ export class ZCGameLoader {
     }
 
     /**
-     * 主城外观帧：`pvpCard` 主城行的 `buildIcon` → 已按名字收好的 `buildingFrames`。
+     * 主城外观帧：`pvpCard` 主城行的 `buildIcon` 从已收好的 `buildingFrames` 里取。
      *
-     * 与 `loadArtifactIconFrame` 同一口径（表的列是真源，加载器负责落到资源），差别只在
-     * 这一帧**不走 `resources.load` 单张拉**：`image/buildings` 整个目录本来就为了兵营 /
-     * 金矿 / 废墟全量加载了，主城的图名落在同一张表里，再单拉一次只会多一份请求。
-     *
-     * 🔴 配置了却取不到时**必须出声，且不许挂在 `ZCDC_LOG_WARNINGS` 后面**：
-     * 「表里配了 buildIcon 但画面没变」这类反馈，现场唯一能自证的就是这一行 ——
-     * 挂在正式包默认关掉的开关后面，等于第三次拿到「症状、但没有证据」。
+     * `image/buildings` 本来就整目录加载，不再单张拉。配置了却取不到时必须出声，
+     * 且不能挂在 `ZCDC_LOG_WARNINGS` 后面：正式包默认关掉，现场就没有证据可查。
      */
     private resolveHqFrame(frames: ReadonlyMap<string, SpriteFrame>): SpriteFrame | null {
         const iconName = getPvpRuntimeRules().hqBuildIcon;
@@ -469,15 +445,14 @@ export class ZCGameLoader {
 
     /** 加载本局神器图标，未配置神器时返回 null。*/
     private async loadArtifactIconFrame(scope?: ResourceScope): Promise<SpriteFrame | null> {
-        // 图名真源= `pvpArtifact` 第一行的 `icon` 列（已拍进 rules.artifactIcon）。
+        // 图名真源是 `pvpArtifact` 第一行的 `icon` 列（已拍进 rules.artifactIcon）。
         const iconName = getPvpRuntimeRules().artifactIcon;
         if (!iconName) {
             if (ZCDC_LOG_WARNINGS) console.warn('[ZCGameLoader] pvpArtifact[].icon 为空，神器充能格将退回文字兜底');
             return null;
         }
-        //  必须走 `spriteFramePath` 补 `/spriteFrame` 后缀 —— Cocos 把每张 png 导成
-        // SpriteFrame 子资源，裸路径（`image/artifact/霜封冰刃`）在bundle 里查不到，
-        // 报错形态是 `Bundle resources doesn't contain ...`（不是 404，容易误判成「美术没交图」）。
+        // 必须用 `spriteFramePath` 补 `/spriteFrame` 后缀：Cocos 把 png 导成 SpriteFrame 子资源，
+        // 裸路径在 bundle 里查不到，报 `Bundle resources doesn't contain ...`，容易误判成美术没交图。
         const path = spriteFramePath(ARTIFACT_DIRECTORY, iconName);
         return this.resources.assets.load(path, SpriteFrame, { scope, priority: BATTLE_ENTRY_PRIORITY });
     }
@@ -551,22 +526,12 @@ export class ZCGameLoader {
         return this.loadSortedSpriteFrames(ARTIFACT_CLAIM_BURST_ART_ROOT, scope);
     }
 
-    /**
-     * 加载神器 69001 点击使用的全屏水浪序列帧（35 张）。
-     *
-     * 🔴 目录是「扫全目录按名排序」⇒ 里面**只许放这一套 35 帧**，混进第 36 张就多播一帧。
-     */
+    /** 加载神器 69001 的全屏水浪序列帧（35 张）；目录整目录扫描，只许放这一套，多一张就多播一帧。*/
     private loadArtifactWaterFrames(scope?: ResourceScope, priority = BATTLE_ENTRY_PRIORITY): Promise<SpriteFrame[]> {
         return this.loadSortedSpriteFrames(ZC_ARTIFACT_WATER_ART_ROOT, scope, priority);
     }
 
-    /**
-     * 加载「冰山陨落」的 25 帧序列帧（2026-11-27 第 62 批）。
-     *
-     * 与全屏水浪同一套扫描口径：**目录里只许有这 25 张** `197_*.png`。
-     * 停在第几张由 `ZCIceSlamFx.ZC_ICE_SLAM_HOLD_INDEX` 定（下标 12 = `197_12`），
-     * 所以「多一张 / 少一张」不只是多播一帧，停顿点也会跟着错位。
-     */
+    /** 加载「冰山陨落」的 25 帧序列帧；整目录扫描，只许有这 25 张 `197_*.png`，多一张 / 少一张都会让停顿点错位。*/
     private loadIceSlamFrames(scope?: ResourceScope, priority = BATTLE_ENTRY_PRIORITY): Promise<SpriteFrame[]> {
         return this.loadSortedSpriteFrames(ZC_ICE_SLAM_ART_ROOT, scope, priority);
     }

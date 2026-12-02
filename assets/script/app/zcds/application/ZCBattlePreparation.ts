@@ -24,7 +24,7 @@ async function prepareBattleResources(
 ): Promise<IZCGamePreparedResources> {
     const battle = entry ? entry.battle : undefined;
     const extraCards = entry && entry.pve ? entry.pve.waves.map(wave => wave.pvpCardId) : undefined;
-    // 会话允许不带入口参数启动（`IZCBattleSessionInput.params` 可缺省），缺省时沿用本地人数口径。
+    // 会话可以不带入口参数启动，缺省时沿用本地人数配置。
     const playerCount = entry ? resolveZCBattlePlayerCount(entry) : undefined;
     const loader = new ZCGameLoader(resources, MAP_DIRECTORY, Math.random, playerCount);
     const [prepared, cardLevels] = await Promise.all([
@@ -40,9 +40,8 @@ async function prepareBattleResources(
 /**
  * 把 PVE 结果写回领地存档。
  *
- * `goods` 必须一起带进去：巡逻宝箱的奖励只在战斗结束那一刻（`CmdBattleResultBroMsg`）
- * 看得到，而「回主页播开箱 + 读条」发生在下一个场景 —— 所以它得跟着结算一起落盘
- * （见 `TerritoryBattleRecord.goods` / `TerritoryModel.presentPatrolBoxSettle`）。
+ * `goods` 必须一起落盘：巡逻宝箱的奖励只在战斗结束那一刻（`CmdBattleResultBroMsg`）可见，
+ * 开箱与读条发生在下一个场景（见 `TerritoryBattleRecord.goods` / `TerritoryModel.presentPatrolBoxSettle`）。
  */
 function resolveBattlePveResult(
     pve: NonNullable<ZCGameEntryParams['pve']>,

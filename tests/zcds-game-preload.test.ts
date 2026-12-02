@@ -3,7 +3,7 @@ import { ResourceLoadManager } from '../assets/script/core/asset/ResourceLoadMan
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import type { AssetService } from '../assets/script/core/asset/AssetService';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
-import { ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as combatDefaults from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import assert from 'node:assert/strict';
 import * as cardArtModule from '../assets/script/app/card/CardArtConfig';
@@ -137,6 +137,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
             // 受击特效 prefab 清单按这份词表拼路径（`<职业>受击`），桩必须透传真值，
             // 漏给时 loader 拿到 undefined，`ZCGameResourcePlan` 展开就会抛 TypeError。
             ZC_ATTACK_TRAITS,
+            ZC_ATTACK_TRAIT_NAMES,
             getAllUnitDefinitions: () => {
                 assert.equal(pvpTablesLoaded, true, '单位表现资源必须在数值表注入后解析');
                 return definitions;
@@ -263,7 +264,7 @@ function resourceLoader(assets: AssetService, configs = {}, onRarityMeta = (_met
             if (name === '../model/ZCGameResourcePlan') return resourcePlan;
             if (name === 'cc') return { Prefab: class {} };
             if (name === '../../card/CardArtConfig') return cardArtModule;
-            if (name === '../model/ZCCombatCatalog') return { setCardRarityMeta: onRarityMeta };
+            if (name === '../model/ZCCombatCatalog') return { setCardRarityMeta: onRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS };
             if (name.endsWith('/BundleCatalog')) return { BATTLE_BUNDLE: 'battle' };
             return {};
         },

@@ -1,5 +1,5 @@
 import { ZCStatusBasis, ZCStatusEffectKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
-import type { IZCBattleBuildingLevels, IZCBattleRates, ZCBattleTower } from '../../battle/BattleStartModel';
+import type { IZCBattleBuildingLevels, IZCBattleRates, IZCBattleWallIds, ZCBattleTower } from '../../battle/BattleStartModel';
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
     getAllUnitDefinitions, getBondRules, getCounterRules, getEnemyDeck, getPlayerDeck,
@@ -72,10 +72,8 @@ export interface ZCMatchMap {
     /** 美术配置。*/
     art?: Readonly<ZCMapArt>;
     /**
-     * 局内镜头的倍率范围（R22 相机：「每个地图配置对应的最大和最小倍率」）。
-     *
-     * 真源是地图 JSON 的 `zoomMin` / `zoomMax`，经 `resolveZCMapZoom` 补默认值后带到这里，
-     * 由 `ZCGame` 交给 HUD。缺省 `0.6 / 1.2`。
+     * 局内镜头的倍率范围（R22 相机）。真源是地图 JSON 的 zoomMin / zoomMax，
+     * 经 resolveZCMapZoom 补默认值后带到这里，由 ZCGame 交给 HUD。缺省 0.6 / 1.2。
     */
     zoomMin?: number;
     zoomMax?: number;
@@ -127,6 +125,7 @@ export interface ZCMatchConfig {
     ownerDecks?: Readonly<Partial<Record<ZCOwner, readonly ZCDeckCard[]>>>;
     /** 服务端开战快照中的建筑等级，与局内建筑品级独立。 */
     ownerBuildingLevels?: Readonly<Partial<Record<ZCOwner, IZCBattleBuildingLevels>>>;
+    ownerWallIds?: Readonly<Partial<Record<ZCOwner, IZCBattleWallIds>>>;
     ownerWallSkills?: Readonly<Partial<Record<ZCOwner, IZCWallSkills>>>;
     /** 各阵营开战时选定的守卫塔与服务端下发的战斗数值。 */
     ownerDefenceTowers?: Readonly<Partial<Record<ZCOwner, readonly ZCBattleTower[]>>>;
@@ -163,16 +162,14 @@ export interface ZCMatchConfig {
     /** 仅领地塔防局存在；普通 PVP / 异步匹配均为空。*/
     pveDefence?: Readonly<ZCPveDefenceConfig>;
     /**
-     * 塔防关卡标志：表示 NPC 席位卡池已按本地 npcTeam.npcCard 确定，不按服务端花名册裁剪。
-     *
-     * 为真时非玩家席位直接使用裁剪后的 enemyDeck，并跳过服务端 heroAttrs 耐久覆盖。
+     * 塔防关卡标志：NPC 席位卡池已按本地 npcTeam.npcCard 确定，不按服务端花名册裁剪。
+     * 为真时非玩家席位直接用裁剪后的 enemyDeck，并跳过服务端 heroAttrs 耐久覆盖。
      */
     npcDeckFromTeam?: boolean;
     /**
-     * 本局属于非真人玩家的 NPC 席位列表，用于伤害飘字按玩家与非玩家阵营区分配色。
-     *
-     * 缺省为空表示全员为真人玩家（如 PVP 匹配局），不可直接以非 player 席位反推 NPC。
-    */
+     * 本局属于非真人玩家的 NPC 席位列表，用于伤害飘字按阵营区分配色。
+     * 缺省为空 = 全员真人（如 PVP 匹配），不能直接以非 player 席位反推 NPC。
+     */
     npcOwners?: readonly ZCOwner[];
     /**
      * NPC 两次翻地块之间的最小间隔（秒，0 表示按全局节奏）。

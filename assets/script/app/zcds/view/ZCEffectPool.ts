@@ -53,7 +53,7 @@ interface BuildingDestroyFxEntry {
 }
 
 /**
- * 出生特效的目标总时长（秒）—— 2026-10-19 用户口径两改：
+ * 出生特效的目标总时长（秒）—— 口径两改：
  * 先是「播放速度加快，动画总时长缩短成 80%」（2.0s → 1.6s），紧接着「再加速，1.6s → 1.25s」。
  *
  * 与受击特效的 `HIT_FX_TARGET_SECONDS` 同一套做法：锁总时长，播放倍速由
@@ -77,7 +77,7 @@ const DEATH_FX_FALLBACK_DURATION = 1.1;
 */
 const BUILDING_DESTROY_FX_FALLBACK_DURATION = 0.35;
 /**
- * 受击特效的固定总时长（秒）—— 2026-10-17 需求「所有职业受击效果总时长固定 0.15s」。
+ * 受击特效的固定总时长（秒）—— 需求「所有职业受击效果总时长固定 0.15s」。
  *
  * 加速只动 `AnimationState.speed`，不改资产：四条 anim 的 `_duration` 仍是
  * 「帧数 / 18fps」的美术真值（射手 0.4444s、法师 0.7222s），播放时把 speed 设成
@@ -122,14 +122,14 @@ export class ZCEffectPool {
     /**
      * 受击去重：已经播过的那几条 fx（存对象引用，不存 `fx.id`）。
      *
-     * 不去重会停顿（2026-10-16 山猫「受击会停顿在角色上」）：模型层的 `hitFxQueue` 是
+ * 不去重会停顿（山猫「受击会停顿在角色上」）：模型层的 `hitFxQueue` 是
      * 按帧判定过期的（`now >= startedAt + durationSeconds` 才出队），而渲染世界每帧把
      * 整条队列送进来 ⇒ 同一个 fx 至少在队列里出现两帧。每帧对它 `animation.play()` 一次，
      * 而 `play()` → `AnimationState.onPlay()` → `setTime(0)` 无条件把动画 seek 回 0
      * （真引擎实测：每 tick 重播 ⇒ 8 帧只出现第 0 帧；只播一次 ⇒ 8 帧全出）⇒ 动画被钉死在
      * 起始帧，看着就是一坨静止的特效。
      *
-     * 2026-10-17 起队列与动画同为 0.15s，去重依然必需：0.15s 在 60fps 下是 9 帧、
+ * 起队列与动画同为 0.15s，去重依然必需：0.15s 在 60fps 下是 9 帧、
      * 30fps 下也有 4~5 帧，同一个 fx 一定被推进来好几帧。别因为"两边时长相等"就把这一层删掉。
      *
      * 两个约束：
@@ -142,7 +142,7 @@ export class ZCEffectPool {
     /**
      * 受击特效 prefab 的烘焙基准缩放（键 = 池的 key，如 `hitFx:法师`）。
      *
-     * 2026-10-31「各类受击特效需要匹配受击目标的模型大小」之后，节点缩放不再是死的：
+ * 「各类受击特效需要匹配受击目标的模型大小」之后，节点缩放不再是死的：
      * 实际写入 = 本表里的烘焙基准 × `zcHitFxScale(fx.targetScale)`。
      *
      * 为什么要存基准、而不是在节点当前缩放上乘：节点是池化复用的，
@@ -160,7 +160,7 @@ export class ZCEffectPool {
     /**
      * 已经报过「这个职业没有受击 prefab」的 trait。
      *
-     * 2026-11-04 补：这一条原来是完全静默的 return（"少一层表现，绝不阻塞结算"是本意），
+ * 补：这一条原来是完全静默的 return（"少一层表现，绝不阻塞结算"是本意），
      * 代价是「美术交了图、代码也接了，但资源没打进包 / 加载失败」这种情形在游戏里表现为
      * 法师受击一次都没出现，而控制台干干净净 —— 只能靠翻代码猜。
      * 现在按职业各报一次（`console.warn`）：
@@ -177,7 +177,7 @@ export class ZCEffectPool {
     /**
      * 应用后补美术。按字段合并，不是整对象替换。
      *
-     * 2026-11-04 修正（这条 bug 的表象是「法师受击一次都不出现」）：
+ * 修正（这条 bug 的表象是「法师受击一次都不出现」）：
      * `ZCGameLoader.createDeferredArt` 的初始壳是
      * `spawnFxPrefab/deathFxPrefab/buildingDestroyFxPrefab = null`、`hitFxPrefabs = 空 Map`，
      * 每跑完一个 job 才 `{...art, ...patch}` 并 `onUpdate`。原来这里是 `this.art = art` 直接替换 ——
@@ -219,9 +219,7 @@ export class ZCEffectPool {
         return node;
     }
 
-    /**
-     * 每帧调用：回收所有播完的特效。
-    */
+    /** 每帧调用：回收所有播完的特效。 */
     update(now: number): void {
         this.recycleSpawnFx(now);
         this.recycleHitFx(now);
@@ -256,7 +254,7 @@ export class ZCEffectPool {
      * 动画每帧被 seek 回 0。走 `syncHitFx`。
      *
      * 尺寸（需求「统一缩小 0.7」）不在这里手写：烘在 prefab 根的 `_lscale` 里。
-     * 2026-10-31 起再叠一层「跟着被打的体型走」—— 写入的是烘焙基准 × `fx.targetScale`，
+ * 起再叠一层「跟着被打的体型走」—— 写入的是烘焙基准 × `fx.targetScale`，
      * 每次从基准重算（见 `hitFxBakedScales`），不在节点当前缩放上累乘。
      * 同 `playDeathFx` 的坑 —— 累乘会在池化复用下逐次缩水。
     */
@@ -293,7 +291,7 @@ export class ZCEffectPool {
             );
         }
         // 必须过 mapToViewX/Y：ZCHitFx.x/y 是模型的棋盘坐标，node.setPosition 吃的是视图局部坐标。
-        // 建筑 / 城墙的锚点补偿见 `zcHitFxSurfaceLiftY`（建筑图比格心高 15.65px，2026-11-06）。
+ // 建筑 / 城墙的锚点补偿见 `zcHitFxSurfaceLiftY`（建筑图比格心高 15.65px）。
         node.setPosition(
             this.deps.mapToViewX(fx.x),
             this.deps.mapToViewY(fx.y) + zcHitFxSurfaceLiftY(fx.surface),
@@ -388,7 +386,7 @@ export class ZCEffectPool {
     }
 
     /**
-     * 中立资源野怪被打下时在**原地**播一次阵亡特效（溶解消失，2026-11-30 第 69 批）。
+ * 中立资源野怪被打下时在**原地**播一次阵亡特效（溶解消失）。
      *
      * 与 `playDeathFx` 同一套节点/时间轴，只是不按单位 id 去重 —— 野怪没有 unit id，
      * 它的身份是「那一格」。去重键取 `-(hexId + 1)`：**真实单位 id 恒为正**，负数这一段
@@ -471,10 +469,7 @@ export class ZCEffectPool {
         });
     }
 
-    /**
-     * 单位实体被移除时，摘掉挂在它身上的出生特效。
-     * 不摘的话光柱会跟着宿主进池，直到计时到了才消失 —— 表现为「人没了原地还立着光柱」。
-    */
+    /** 单位实体被移除时，摘掉挂在它身上的出生特效。 不摘的话光柱会跟着宿主进池，直到计时到了才消失 —— 表现为「人没了原地还立着光柱」。 */
     detachSpawnFxOf(host: Node): void {
         for (let i = this.spawnFxNodes.length - 1; i >= 0; i--) {
             if (this.spawnFxNodes[i].host === host) this.recycleSpawnFxEntry(i);

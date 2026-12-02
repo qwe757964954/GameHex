@@ -1,5 +1,5 @@
 import { ZCTileState } from '../ZCGameTypes';
-import { cardTypeToBuilding, findCatalogCard, rarityRank, type ZCDeckCard } from '../ZCCombatCatalog';
+import { cardTypeToBuilding, findCatalogCard, rarityRank, ZCCardType, type ZCDeckCard } from '../ZCCombatCatalog';
 import type { ZCBuildingType, ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
@@ -73,7 +73,7 @@ export class ZCDevelopmentSystem {
         hex.constructionTotalSeconds = Math.max(0, card.buildSeconds || 0);
         hex.constructionRemainingSeconds = hex.constructionTotalSeconds;
         state.spawnClocks[ZCEconomySystem.cycleKey(hex)] = 0;
-        state.builtTypeCounts[owner][card.type] += 1;
+        if (card.type !== ZCCardType.Captain) state.builtTypeCounts[owner][card.type] += 1;
         return { card, building, tier, tileType, pityTriggered: result.pityTriggered };
     }
 
@@ -192,5 +192,5 @@ function grantNeutralBuilding(
     hex.constructionRemainingSeconds = hex.constructionTotalSeconds;
     // 产金 / 产兵时钟归零：从领取这一刻开始计时，与抽卡建出来的建筑同口径。
     state.spawnClocks[ZCEconomySystem.cycleKey(hex)] = 0;
-    state.builtTypeCounts[owner][card.type] += 1;
+    if (card.type !== ZCCardType.Captain) state.builtTypeCounts[owner][card.type] += 1;
 }

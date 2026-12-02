@@ -36,10 +36,8 @@ const MONSTER_DEATH_CAP = 8;
 /** 空野怪陨落队列的共享实例（同上）。*/
 const EMPTY_MONSTER_DEATHS: readonly Readonly<ZCMonsterDeath>[] = [];
 /**
- * 中立资源领取通知队列的上限。
- *
- * 比飘字小：一局里「同时段被领的中立资源」撑死个位数（`claimAdjacentNeutralResources`
- * 一轮最多领一圈邻格），上限只兜「渲染层整段没在跑还持续领」的极端情况 —— 丢最旧。
+ * 中立资源领取通知队列的上限。一局里同时段被领的中立资源撑死个位数，
+ * 上限只兜「渲染层没在跑还持续领」的极端情况 —— 丢最旧。
 */
 const NEUTRAL_REWARD_CAP = 16;
 /**
@@ -77,9 +75,8 @@ export const ZC_NEUTRAL_REWARD_TOTAL_SECONDS = Math.max(
 );
 
 /**
- * 地块脉冲段时长（秒），点击动画第 1 段：播一道美术脉冲序列帧。
- * 它是整条时间轴的锚（卡牌弹出、首批兵、邻格生成都按它推），不随美术波长短变化。
- * 波本身是 `HEX_PULSE_WAVE_SECONDS` 0.5s，段内剩下 0.2s 留给缩没收尾。
+ * 地块脉冲段时长（秒），点击动画第 1 段。它是整条时间轴的锚（卡牌弹出、首批兵、邻格生成都按它推），
+ * 不随美术波长短变化。波本身 0.5s，段内剩下 0.2s 留给缩没收尾。
 */
 export const ZC_HEX_PULSE_SECONDS = 0.7;
 /**
@@ -244,11 +241,8 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推一条受击特效。
-     *
-     * 坐标 / 时长非有限值一律拒收 —— 这两个值渲染层是逐帧拿去算节点位置的，
-     * 混进 `NaN` 会让那个节点永远算不出「过期」，直接变成永驻的幽灵节点（不报错，只是
-     * 永不回收、跨局累积）。飘字那边不需要这道闸是因为它只用于飘字文案、不参与回收判定。
+     * 推一条受击特效。坐标 / 时长非有限值一律拒收：渲染层逐帧用它们算节点位置，
+     * 混进 NaN 会让节点永远算不出过期，变成不报错、不回收、跨局累积的幽灵节点。
     */
     pushHitFx(input: Readonly<IZCHitFxOptions>): ZCHitFx | null {
         if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) return null;
@@ -274,10 +268,8 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 入队一条大招通报。
-     *
-     * 非有限数值的坐标或时长与空技能名直接拒收，防止视图侧出现无法过期或空内容的节点。
-     * 所有可用通报均以当前时刻同时起跳并由视图纵向排队；入队前先清理过期项，队列已满时丢弃新条目以保护正在播放的通报。
+     * 入队一条大招通报。非有限值坐标 / 时长与空技能名直接拒收，防止视图出现无法过期或空内容的节点。
+     * 入队前清理过期项；队列满时丢弃新条目，保护正在播放的通报。
      */
     pushSkillAnnounce(input: Readonly<IZCSkillAnnounceOptions>): ZCSkillAnnounce | null {
         if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) return null;
@@ -299,10 +291,8 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 摘掉已经过期的通报（保序，就地压缩）。
-     *
-     * 对外暴露给渲染层做同样的准入判断没意义 —— 视图看的是同一份队列，跳过过期即可；
-     * 这里只保证队列长度等价于「当前还在屏幕上的条数」。
+     * 摘掉已过期的通报（保序，就地压缩）。只保证队列长度等于「当前还在屏幕上的条数」，
+     * 视图看同一份队列，跳过过期即可。
      */
     private pruneSkillAnnounces(now: number): void {
         const queue = this.skillAnnounceQueue;
@@ -361,8 +351,7 @@ export class ZCBattlePresentationQueue {
 
     /**
      * 推一条「中立资源被领取」的通知，发奖当拍调用；带起点、时长，参与 prune。
-     * 非玩家领取同样入队，由视图决定是否只对玩家播飞行动画。
-     * 金额/充能非有限或为负直接拒收。
+     * 非玩家领取同样入队，视图自行决定是否只给玩家播飞行动画。金额 / 充能非有限或为负拒收。
     */
     pushNeutralReward(input: Readonly<IZCNeutralRewardOptions>): ZCNeutralReward | null {
         if (!Number.isFinite(input.gold) || input.gold < 0) return null;
@@ -383,11 +372,9 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推送一条建筑抖动通知，用于主城 / 金矿产金计时完成、以及守卫塔开火时的表现触发。
-     * 通知不依赖生命周期计时，由渲染层在取走当帧确定播放起点。
-     *
-     * `stretch` 是这次抖动的拉伸峰值；留空走产金那一档（120%）。守卫塔开火传 110%
-     * （`ZC_TOWER_FIRE_PULSE_STRETCH`）—— 它每 1.8 秒一次、还四座一起抖，用产金档太吵。
+     * 推送建筑抖动通知（主城 / 金矿产金完成、守卫塔开火）。不依赖生命周期计时，
+     * 渲染层取走当帧确定播放起点。stretch 为拉伸峰值，留空走产金档 120%；
+     * 守卫塔传 110%（ZC_TOWER_FIRE_PULSE_STRETCH），否则四座塔每 1.8 秒一起抖会很吵。
      */
     pushBuildingShake(hexId: number, stretch?: number): void {
         if (!Number.isFinite(hexId)) return;
@@ -398,9 +385,8 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 取走全部待播的建筑抖动，返回后队列即空。
-     * 抖动不幂等且只有 0.24s，读-清必须原子；交出原数组、内部换新数组，避免遍历时被清空。
-     * 空队列返回共享空数组，常态零分配。
+     * 取走全部待播的建筑抖动，返回后队列即空。抖动只有 0.24s，读-清必须原子：
+     * 交出原数组、内部换新数组。空队列返回共享空数组，常态零分配。
     */
     drainBuildingShakes(): readonly Readonly<ZCBuildingShake>[] {
         if (!this.buildingShakeQueue.length) return EMPTY_BUILDING_SHAKES;
@@ -431,10 +417,8 @@ export class ZCBattlePresentationQueue {
     }
 
     /**
-     * 推送一条「中立资源野怪被打下」的通知（`damageBuilding` 把野怪血量打到 0 的那一拍）。
-     *
-     * 与 `pushBuildingDestruction` 一样不参与时长裁剪：渲染层取走当帧播一次死亡特效
-     * （沿用单位那张「死亡特效」，见 `ZCEffectPool.playDeathFx`）。
+     * 推送一条「中立资源野怪被打下」的通知（damageBuilding 把野怪血量打到 0 那一拍）。
+     * 与 pushBuildingDestruction 一样不参与时长裁剪，渲染层取走当帧播一次死亡特效。
      */
     pushMonsterDeath(hexId: number): void {
         if (!Number.isFinite(hexId)) return;

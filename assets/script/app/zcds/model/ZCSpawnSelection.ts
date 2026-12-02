@@ -42,14 +42,10 @@ export interface ZCSpawnActionResult {
 }
 
 /**
- * 开局自选主城的纯逻辑状态机。
- *
- * 它不创建战斗快照，因此选点耗时不会进入单局时长。所有 AI 与资源抽取都消费调用方
- * 注入的同一随机源，服务端种子仍能完整复现「选点 + 正式对局」。
- *
- * 玩家一进来就带一个默认落点（`defaultHexFor`，通常 = 地图声明的默认主城）：
- * 需求要求「进入时在该位置展示基地建筑模型 + 高亮周边 6 格」，没有落点就无从展示。
- * 所以玩家侧的 `selectedHexId` 在构造后即非空，「请先选择落点」只对没预置的 AI 生效。
+ * 开局自选主城的纯逻辑状态机。不创建战斗快照，选点耗时不计入单局时长。
+ * AI 与资源抽取共用调用方注入的同一随机源，服务端种子可完整复现「选点 + 正式对局」。
+ * 玩家一进来就带默认落点（defaultHexFor，通常 = 地图默认主城），因为进入时就要展示基地与 6 格高亮；
+ * 「请先选择落点」只对没预置的 AI 生效。
 */
 export class ZCSpawnSelection {
     private readonly owners: readonly ZCOwner[];
@@ -129,11 +125,9 @@ export class ZCSpawnSelection {
     isResourcePoint(hexId: number): boolean { return this.resourceByHex.has(hexId); }
 
     /**
-     * 该席位当前落点相邻的六边形格子（选点阶段把基地周围高亮成深蓝用的）。
-     *
-     * 返回地图上真实存在的邻格：贴着地图边缘的落点只有 3~4 个，往里才是 6 个
-     * —— 需求写的「相邻的 6 个」是内圈的满值，边缘格没有第 6 个邻格可指。
-     * 地图关系只由 `map.hexes[].neighbors` 给出，渲染层别自己按行列推。
+     * 该席位当前落点相邻的六边形格子（选点阶段把基地周围高亮成深蓝）。
+     * 返回地图上真实存在的邻格：边缘落点只有 3~4 个，往里才是 6 个。
+     * 邻接关系只由 map.hexes[].neighbors 给出，渲染层别按行列推。
     */
     baseNeighborIds(owner: ZCOwner): readonly number[] {
         const hexId = this.states[owner]?.selectedHexId ?? null;
@@ -143,9 +137,7 @@ export class ZCSpawnSelection {
 
     /**
      * 该席位是否还在「摆基地」—— 高亮与跟随按钮的显示判据。
-     *
-     * 一旦确认（或选点阶段整体结束）就不再是「正在选」，玩家点【确认位置】后
-     * 高亮与按钮要一起收掉（需求 4：「退出选基地模式，基地落定，高亮消失」）。
+     * 确认或选点结束后一起收掉（需求：退出选基地模式，基地落定，高亮消失）。
     */
     isPlacing(owner: ZCOwner): boolean {
         const state = this.states[owner];
@@ -154,10 +146,8 @@ export class ZCSpawnSelection {
     }
 
     /**
-     * 资源点在选点阶段的预览资源项 id（组内权重最高者）。
-     *
-     * 选点阶段还没抽签（抽签在 `resolveZCMapResources` 一局只做一次），所以只能拿
-     * 「最可能的那个」显示图标；与旧实现「取池里权重最高的资源」同口径。
+     * 资源点在选点阶段的预览项 id（组内权重最高者）。选点阶段还没抽签，
+     * 只能拿「最可能的那个」显示图标；与旧实现同口径。
     */
     resourceItemIdAt(hexId: number): number | null {
         const point = this.resourceByHex.get(hexId);
@@ -166,8 +156,8 @@ export class ZCSpawnSelection {
     }
 
     /**
-     * 该格属于哪个分区（1 ~ playerCount）。地图自己画了分区就以地图为准；没有画时按布局
-     * 推导半区（`defaultZCSectionAt`，与地图编辑器同口径）。返回 0 = 不属于任何分区。
+     * 该格属于哪个分区（1 ~ playerCount）。地图画了分区以地图为准，否则按 defaultZCSectionAt 推导。
+     * 返回 0 = 不属于任何分区。
     */
     regionSectionOf(hexId: number): ZCSection {
         const painted = this.map.sections?.[hexId] ?? 0;
@@ -290,14 +280,10 @@ export class ZCSpawnSelection {
     }
 
     /**
-     * 该席位的默认落点（进选点阶段就摆出来的那一座基地）。
-     *
-     * 优先用地图声明的默认主城（`homes` 下标对应分区，与 `autoConfirm` 的兜底同源）——
-     * 自选图的 `homes` 就是策划摆好的「默认位置」，镜头落点 `buildPlayerHomeFocus` 也读它。
-     * 地图没声明（或声明的那格被资源点 / 分区规则否掉）时退到本席位候选集的第一格。
-     *
-     * 退路必须确定，不能摇随机数：整局只有一条随机源，在这里多消耗一次会把
-     * AI 的确认时机与资源点抽取的次序整体错开（表现是「换个默认落点，资源就变了」）。
+     * 该席位的默认落点（进选点阶段就摆出来的基地）。
+     * 优先地图声明的默认主城（homes 下标对应分区，与 autoConfirm 兜底同源）；地图没声明或那格被否掉时，
+     * 退到本席位候选集第一格。
+     * 退路必须确定，不能摇随机数：整局只有一条随机源，多消耗一次会把 AI 确认时机与资源抽取次序整体错开。
     */
     private defaultHexFor(owner: ZCOwner): number | null {
         const declared = this.map.homes?.[this.owners.indexOf(owner)];

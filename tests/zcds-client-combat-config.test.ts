@@ -99,6 +99,8 @@ test('开战回包的主城、金矿和城墙等级按席位进入对局，不�
         unitId: index + 1,
         showInfo: { roleId: unit.roleId },
         wallLevel: [8, 0, -1, 9][index],
+        wallId: [7, 0, undefined, 9][index],
+        wallSkinId: [2, 0, 1, undefined][index],
         heroInfos: [
             ...(index < 3 ? [{ heroId: 2001, level: index + 2 }, { heroId: 2002, level: index + 5 }] : []),
             ...heroIds.map(heroId => ({ heroId, level: 1 })),
@@ -121,6 +123,13 @@ test('开战回包的主城、金矿和城墙等级按席位进入对局，不�
         enemy2: { mine: 4, hq: 7 },
         enemy3: { wall: 9 },
     });
+    assert.deepEqual(config.ownerWallIds, {
+        player: { wallId: 0, wallSkinId: 0 },
+        enemy: { wallId: 7, wallSkinId: 2 },
+        enemy2: { wallSkinId: 1 },
+        enemy3: { wallId: 9 },
+    });
+    assert.ok(Object.isFrozen(config.ownerWallIds.player));
     const localMine = source.enemyDeck.find(card => card.id === '2001');
     assert.equal(config.enemyDeck.find(card => card.id === '2001').baseHp, 777);
     assert.equal(config.ownerDecks.enemy2.find(card => card.id === '2001').baseHp, localMine.baseHp);

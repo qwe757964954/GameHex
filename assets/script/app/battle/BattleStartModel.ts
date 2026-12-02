@@ -143,7 +143,12 @@ export interface ZCBattleBuff {
     readonly entries: readonly ZCBattleBuffEntry[];
 }
 
-export interface ZCBattleUnit {
+export interface IZCBattleWallIds {
+    readonly wallId?: number;
+    readonly wallSkinId?: number;
+}
+
+export interface ZCBattleUnit extends IZCBattleWallIds {
     readonly campId: number;
     /** 服务端战斗单元 id；与阵营席位 campId 不是一回事。 */
     readonly unitId: number;
@@ -288,6 +293,12 @@ function normalizeBattleTowers(infos: readonly CmdDefenceTowerInfo[] | null | un
 }
 
 /** CmdBattleUnitInfo → ZCBattleUnit；campId / showInfo 缺失返回 null。 */
+function readBattleWallField(info: CmdBattleUnitInfo, field: 'wallLevel' | 'wallId' | 'wallSkinId'): number | undefined {
+    // Protobuf 的原型默认值是 0，只有自有属性才表示服务端明确下发。
+    const value = info[field];
+    return Object.prototype.hasOwnProperty.call(info, field) && isBattleUInt32(value) ? value : undefined;
+}
+
 export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined): ZCBattleUnit | null {
     if (!info) return null;
     const campId = toPositiveInt(info.campId);
@@ -304,10 +315,9 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
     const mine = roster.find((hero) => hero.heroId === ZC_BATTLE_BUILDING_IDS.mine);
     const hq = roster.find((hero) => hero.heroId === ZC_BATTLE_BUILDING_IDS.hq);
     const heroes = roster.filter((hero) => hero !== mine && hero !== hq);
-    // Protobuf 的原型默认值是 0，只有解码出的自有属性才表示服务端明确下发。
-    const wall = Object.prototype.hasOwnProperty.call(info, 'wallLevel')
-        && isBattleUInt32(info.wallLevel)
-        ? info.wallLevel : undefined;
+    const wall = readBattleWallField(info, 'wallLevel');
+    const wallId = readBattleWallField(info, 'wallId');
+    const wallSkinId = readBattleWallField(info, 'wallSkinId');
     const skinId = isBattleUInt32(info.skinId) && info.skinId > 0
         ? info.skinId : undefined;
     // `campId` / `unitId` / `power` / `gradeId` / `gradeScore` / `artifactId` / `artifactLevel`
@@ -334,6 +344,8 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
         artifactId: info.artifactId,
         artifactLevel: info.artifactLevel,
         ...(skinId === undefined ? {} : { skinId }),
+        ...(wallId === undefined ? {} : { wallId }),
+        ...(wallSkinId === undefined ? {} : { wallSkinId }),
         towers: normalizeBattleTowers(info.towerInfos),
         unitType: normalizeBattleUnitType(info.unitType),
         buffs: parseBattleBuffs(info.buffInfo),

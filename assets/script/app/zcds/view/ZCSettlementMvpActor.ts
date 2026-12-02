@@ -32,7 +32,7 @@ class ZCSettlementMvpActorPlayer extends Component {
  *
  * ⚠️ 只负责**立绘**：`MvpBlock` 里其它节点（尤其 `MvpIcon` 徽标）的坐标一律归 prefab，
  * 本类一个字都不写。曾按「角色头顶 + 间距」自适应挪徽标，prefab 改成「徽标与 Lv/名字 同一行、
- * 贴区左沿」后那套自适应会把徽标拽回旧坐标，实机就和预制体对不上（2026-11-24 现场）。
+ * 贴区左沿」后那套自适应会把徽标拽回旧坐标，实机就和预制体对不上（现场）。
  *
  * 不复用 `app/card/CardUnitPreview`：那个绑定 `Hero` 的 `cc.Sprite` 且会 `enabled=false`，
  * 结算立绘位是裸 `Node`（不带 Sprite），跨 feature 借用运行期组件也会破坏分层。

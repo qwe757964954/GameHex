@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readRefRows } from './helpers/ref-kvc';
 import { parseBattleHeroAttrs } from '../assets/script/app/battle/BattleStartModel';
-import { ZC_CAPTAIN_UNIT_ID } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { configureZCMap, parseZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { captureZCMatchConfig, type ZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { ZCMapGeometry } from '../assets/script/app/zcds/model/ZCMapGeometry';
-import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
+import { isCaptainCardRow, loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { buildZCBattleEntry } from '../assets/script/app/zcds/application/ZCBattleEntryBuilder';
 import { buildZCClientCombatConfig } from '../assets/script/app/zcds/application/ZCClientCombatConfig';
 import { ZC_RUNTIME_TABLE_NAMES } from '../assets/script/app/zcds/application/ZCRuntimePrecompiler';
@@ -61,9 +61,11 @@ function setup(input: ZCMatchConfig = config, snapshot?: ZCSnapshot) {
 }
 
 test('主角专用行能开局、准备首屏美术，主城仍使用原有产金和建筑属性', () => {
+    const captainRow = readRefRows('pvpCard').find(isCaptainCardRow);
+    assert.ok(captainRow);
     const definition = config.units.find(unit => unit.captain);
     assert.ok(definition);
-    assert.equal(definition.unitId, ZC_CAPTAIN_UNIT_ID);
+    assert.equal(definition.unitId, String(captainRow.unitId ?? captainRow.id));
     assert.equal(definition.attackProfile.empoweredSkillId, undefined);
     assert.equal(definition.empoweredProfile, undefined);
     assert.equal(config.captainSpawnSeconds, 30);
@@ -220,7 +222,10 @@ test('受击强锁可跨半径，已有锁定不被更近单位或守家求援�
 });
 
 test('正式进战按席位应用主角的服务端属性，主角仍由主城产出', () => {
-    const heroId = Number(ZC_CAPTAIN_UNIT_ID);
+    const captainDef = config.units.find(unit => unit.captain);
+    assert.ok(captainDef);
+    const captainUnitId = captainDef.unitId;
+    const heroId = Number(captainUnitId);
     const units = ['enemy', 'self'].map((roleId, index) => ({
         campId: index + 1, roleId, serverId: 1, name: roleId, power: 1,
         avatarId: '', headFrameId: '', gradeId: 1, gradeScore: 1,
@@ -239,22 +244,25 @@ test('正式进战按席位应用主角的服务端属性，主角仍由主城�
     const battle = { battleId: 'captain', seed: '42', version: 'test', units };
     const { matchConfig } = buildZCBattleEntry(prepared, { battle, selfRoleId: 'self' });
     for (const deck of [matchConfig.playerDeck, matchConfig.enemyDeck]) {
-        assert.equal(deck.some(card => card.id === ZC_CAPTAIN_UNIT_ID), false);
+        assert.equal(deck.some(card => card.id === captainUnitId || card.type === ZCCardType.Captain), false);
     }
     const { game, state } = setup(matchConfig);
     game.tick(0.05);
-    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Player, ZC_CAPTAIN_UNIT_ID).attack, 150);
-    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Enemy, ZC_CAPTAIN_UNIT_ID).attack, 0);
+    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Player, captainUnitId).attack, 150);
+    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Enemy, captainUnitId).attack, 0);
     assert.equal(captainOf(state).maxHp, 600);
     assert.equal(captainOf(state, ZCOwner.Enemy).maxHp, 300);
 
     const combined = buildZCClientCombatConfig(config, battle, 'self', undefined, {
         player: { ownedSkinIds: [1], collectionRows: [{ skinCount: 1, attackRate: 10, hpRate: 25 }] },
     }).config;
-    assert.deepEqual(combined.unitRates?.player?.[ZC_CAPTAIN_UNIT_ID], { attackRate: 1.1, hpRate: 1.5 });
+    assert.deepEqual(combined.unitRates?.player?.[captainUnitId], { attackRate: 1.1, hpRate: 1.5 });
 });
 
 test('主角皮肤收集倍率按席位注入，同一皮肤只计一次', () => {
+    const captainDef = config.units.find(unit => unit.captain);
+    assert.ok(captainDef);
+    const captainUnitId = captainDef.unitId;
     const collectionRows = readRefRows('leadSkinCollect').map(row => ({
         skinCount: Number(row.skinCount), attackRate: Number(row.attackRate), hpRate: Number(row.hpRate),
     }));
@@ -266,6 +274,6 @@ test('主角皮肤收集倍率按席位注入，同一皮肤只计一次', () =>
     const { game, state } = setup(result.config);
     game.tick(0.05);
     assert.ok(captainOf(state).maxHp > captainOf(state, ZCOwner.Enemy).maxHp);
-    assert.equal(result.config.unitRates?.player?.[ZC_CAPTAIN_UNIT_ID].attackRate, 1.03);
-    assert.equal(result.config.unitRates?.enemy?.[ZC_CAPTAIN_UNIT_ID], undefined);
+    assert.equal(result.config.unitRates?.player?.[captainUnitId].attackRate, 1.03);
+    assert.equal(result.config.unitRates?.enemy?.[captainUnitId], undefined);
 });

@@ -54,10 +54,8 @@ function percentText(rate: number): string {
 }
 
 /**
- * 由本局逐卡统计构筑 MVP 卡片数据；不满足出卡条件返回 `null`。
- *
- * @param cards 逐卡统计（同一张卡的多个实例已合并；顺序 = 席位序 + 卡表序）
- * @param winner 本局胜方；`null`（平局 / 撤退）时退化为全场最高
+ * 由本局逐卡统计构筑 MVP 卡片数据；不满足出卡条件返回 null。
+ * cards 为逐卡统计（多实例已合并，顺序 = 席位序 + 卡表序）；winner 为 null（平局 / 撤退）时退化为全场最高。
  */
 export function buildSettlementMvp(
     cards: readonly IZCSettlementMvpCard[],

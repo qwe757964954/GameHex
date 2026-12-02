@@ -11252,7 +11252,7 @@ origin.y = barTop + 3 − |bounds.y| × scale
 
 | 结局 | 提示 |
 | :--- | :--- |
-| `not-adjacent` | 相邻地块才能集火野怪 |
+| `notAdjacent` | 相邻地块才能集火野怪 |
 | `cooldown` | 集火冷却中，请稍候 |
 | `started` | 开始激活野怪 |
 | `cancelled` | 集火取消 |
@@ -11268,7 +11268,7 @@ origin.y = barTop + 3 − |bounds.y| × scale
 - 判据只有一份：`ZCNeutralFeatureSystem.focusBlockReason()`，`toggleFocus()` 内部也走它，
   不会出现「按钮说不能集火、模型却切了」。
 - 🔴 `focusBlockReason` 会顺手跑 `unlockMonster`：解锁是**按棋盘实时算**的（相邻地块有我方已建成地块就解锁），
-  刚建好的房子这一拍就该生效，不刷这一遍会被误判成 `not-adjacent`。`unlockMonster` 幂等。
+  刚建好的房子这一拍就该生效，不刷这一遍会被误判成 `notAdjacent`。`unlockMonster` 幂等。
 
 ### 57.5 吐司走依赖注入，不直接 import
 
@@ -11285,7 +11285,7 @@ origin.y = barTop + 3 − |bounds.y| × scale
 
 | 分组 | 钉子 |
 | :--- | :--- |
-| ① 拦截原因 | 不相邻 ⇒ `not-adjacent` 且**不偷着唤醒**；建好邻居立刻可切 ⇒ `started`；同拍再点 ⇒ `cooldown` 且状态不动；3s 后 ⇒ `cancelled`；非对局中 ⇒ 两个都 `null` |
+| ① 拦截原因 | 不相邻 ⇒ `notAdjacent` 且**不偷着唤醒**；建好邻居立刻可切 ⇒ `started`；同拍再点 ⇒ `cooldown` 且状态不动；3s 后 ⇒ `cancelled`；非对局中 ⇒ 两个都 `null` |
 | ② 文案 | 三句逐字对齐需求 + 冷却那句 |
 | ③ 锚点 | 可见底边 = `barTop + 3`（放大前后都成立）/ 抬升 = `\|bounds.y\| × scale` / 符号无关 / 兜底 200 |
 | ④ 视图 | 旧的 `interactable = unlocked && remaining <= 0` 必须删干净 / 恒可点 / 基准缩放存了要还原、退出要清 |

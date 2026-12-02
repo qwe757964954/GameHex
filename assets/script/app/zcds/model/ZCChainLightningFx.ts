@@ -76,10 +76,8 @@ export interface ZCChainArcPieceLayout {
 }
 
 /**
- * 计算闪电链从起点到终点的分段参数。
- * 跟随目标模式下传入建链时锁定的 pieceCount，目标拉远时只拉伸既有电弧而不增减段数。
- *
- * @param fallbackRadians 两端坐标重合时使用的保底弧度，通常传入上一帧朝向
+ * 计算闪电链从起点到终点的分段参数。跟随目标时传入建链锁定的 pieceCount，
+ * 目标拉远只拉伸既有电弧，不增减段数。fallbackRadians 是两端重合时的保底弧度。
  */
 export function zcChainArcPieceLayout(
     fromX: number,

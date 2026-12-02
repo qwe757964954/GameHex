@@ -47,22 +47,15 @@ export function compareRankSeats(a: IRankSeat, b: IRankSeat): number {
 }
 
 /**
- * 席位序（与 `ZC_OWNER_ORDER` 保持一致）。
- *
- * 自己另存一份而不 import `ZC_OWNER_ORDER`：那个常量在 `ZCMapConfig` 里，
- * 而 `zcds-view-fixtures` 的 `load` 只认 `./X`，跨到 `../model/…` 的值导入会落进
- * 兜底分支报 ENOENT（规则 167）。这里复制一份并在单测里断言两者一致。
+ * 席位序（与 ZC_OWNER_ORDER 一致）。不直接 import：那个常量在 ZCMapConfig 里，
+ * zcds-view-fixtures 的 load 只认 ./X，跨到 ../model 的值导入会落进兜底分支报 ENOENT。
+ * 这里复制一份并在单测里断言两者一致。
 */
 export const RANK_SEAT_ORDER: readonly ZCOwner[] = Object.freeze([ZCOwner.Player, ZCOwner.Enemy, ZCOwner.Enemy2, ZCOwner.Enemy3]);
 
 /**
- * 排出本局排行榜。
- *
- * @param owners 本局参赛席位（`model.owners`）
- * @param territoryCountOf 取某方已占领地块数（`model.territoryCountOf`）
- * @param profiles 席位档案；缺项时名字与头像留空，渲染层保留 prefab 默认
- * @param finished 对局是否已结束。进行中的席位标 `isPlaying`（设计稿的提示态）。
- * @returns 按名次升序的排行（名次从 1 开始）
+ * 排出本局排行榜。进行中的席位标 isPlaying。
+ * 返回按名次升序（从 1 开始）；profiles 缺项时名字与头像留空，渲染层保留 prefab 默认。
 */
 export function buildRankSeats(
     owners: readonly ZCOwner[],
@@ -99,12 +92,8 @@ interface ISeatCandidate {
 }
 
 /**
- * 将后端下发对战席位稳定映射到本地 ZCOwner 槽位。
- * 规则为先将与 selfRoleId 匹配的本机席位固定放入 player 槽并从池中摘除，再把其余合法 campId 席位按升序依次填入剩余空槽，保证排行榜头像与战斗伤害统计席位归属一致。
- *
- * @param units 后端下发对战单元列表
- * @param selfRoleId 本机玩家角色编号
- * @returns 键为本地 ZCOwner、值为对应后端席位数据的只读映射
+ * 把后端下发的对战席位映射到本地 ZCOwner 槽位：先把 selfRoleId 对应的本机席位固定到 player 槽，
+ * 其余合法 campId 按升序填入空槽，保证排行榜头像与伤害统计席位一致。
  */
 function assignSeatUnits<T extends ISeatCandidate>(
     units: readonly T[],
@@ -130,16 +119,8 @@ function assignSeatUnits<T extends ISeatCandidate>(
 }
 
 /**
- * 由「后端下发的席位」建席位档案表（键 = `ZCOwner`）。
- *
- * 两槽昵称不够承载 3~4 人局的排行榜；完整档案随单局 entry 交接。
- * HUD 顶部与传说卡横幅只显示两栏所以看不出来，但排行榜要按 2~4 席逐行渲染。
- *
- * 席位归属见 {@link assignSeatUnits}（唯一分配逻辑）。
- *
- * @param units 后端席位（已按 campId 排序最佳，函数内也会再排一次保证确定性）
- * @param selfRoleId 自己的 roleId；用来把「我方」标成 `player` 槽（否则第 1 席未必是自己）
- * @returns 键 = `ZCOwner` 的档案表；`campId` 非法的席位跳过（不猜它属于谁）
+ * 由后端席位建席位档案表（键 = ZCOwner）。两槽昵称不够 3~4 人局排行榜用，完整档案随单局 entry 交接。
+ * 席位归属见 assignSeatUnits（唯一分配逻辑）。campId 非法的席位跳过，不猜它属于谁。
 */
 export function buildSeatProfiles(
     units: readonly { readonly campId: number; readonly roleId: string; readonly name: string; readonly avatarId: string }[],
@@ -154,13 +135,9 @@ export function buildSeatProfiles(
 }
 
 /**
- * 由「后端下发的席位」建服务端单元 id 表（键 = `ZCOwner`）。
- *
- * 只给战斗统计（`CmdBattleStatisticsInfo.unitId`）用：服务端靠这个 id 把伤害归属到单元，
- * 填 0 就等于把所有人的伤害堆进同一个桶。席位归属与 {@link buildSeatProfiles} 同一份逻辑
- * （{@link assignSeatUnits}），所以两边不会漂。
- *
- * 缺字段（本地局 / 老回包没带 `unitId`）收敛成 0 —— 那是「不知道」，不是「0 号单元」。
+ * 由后端席位建服务端单元 id 表（键 = ZCOwner），只给战斗统计用：服务端靠这个 id 归伤害，
+ * 填 0 等于把所有人的伤害堆进同一个桶。缺字段（本地局 / 老回包）收敛成 0，
+ * 表示「不知道」而不是「0 号单元」。
 */
 export function buildSeatUnitIds(
     units: readonly { readonly campId: number; readonly roleId: string; readonly unitId?: unknown }[],

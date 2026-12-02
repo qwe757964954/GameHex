@@ -138,17 +138,12 @@ const SKILL_LANE = {
 } as const;
 
 /**
- * 触发车道规格：一条车道 = 车道位 + 触发策略 + 签名键 + 闸门种类 + 推进器。真源是配表声明的 behaviorKey，
- * 不再按参数键前缀反推。
- * · attack / status / passive 车道不进触发循环；team_aura / passive_status 由 tick 无条件段推进。
- * · 表序 = tick 内推进顺序（I1 不变量）：调序会改变 RNG 消费顺序，回放会断。
- * · `burst_aura` 同时开 Burst / Venom：101803 毒液喷吐在表里登记为 burst_aura，
- *   两条车道各看自己的签名键（burstCooldown / venomCooldown），缺省的那条整段早退。
- * · `secondary_fan` / `low_hp_guard` 已登记独立 behaviorKey（2026-12-01 起），策划表 J-技能表 PVP技能配置
- *   的 9 行副轨扇形已改为 `secondary_fan`，但导表尚未发布（`npm run config:export` 被策划表 WIP 阻塞），
- *   因此保留 `skill_params` 兼容行让工作树旧数据继续开 Secondary / LowHpGuard 车道；发布后删此行。
- * · 普攻溅射三件套（splashRadius / splashDamageRate / splashFalloff）与连发（burstCount）
- *   由攻击系统消费，不再误开 SplashShot / Burst 车道。
+ * 触发车道规格：车道位 + 触发策略 + 签名键 + 闸门种类 + 推进器。真源是配表声明的 behaviorKey。
+ * attack / status / passive 不进触发循环；team_aura / passive_status 由 tick 无条件段推进。
+ * 表序 = tick 内推进顺序（I1）：调序会改变 RNG 消费顺序，回放会断。
+ * burst_aura 同时开 Burst / Venom：101803 登记为 burst_aura，两条车道各看签名键，缺省的那条早退。
+ * secondary_fan / low_hp_guard 已登记独立 behaviorKey，但导表未发布，暂留 skill_params 兼容行；发布后删。
+ * 普攻溅射三件套与连发由攻击系统消费，不再误开 SplashShot / Burst 车道。
  */
 /** 三种触发策略：cd = 冷却就绪放一次；perAttack = 按次数 / 间隔推进；always = 每拍无条件推进 */
 export type ZCSkillTriggerKind = 'cd' | 'perAttack' | 'always';
@@ -702,7 +697,7 @@ export class ZCSkillTriggerSystem {
 
     /**
      * 自身光环：到点在脚下开一片跟随本体的周期伤害区域，III 级附带自身增伤状态。
-     * 与 `applySelfCast` 的区别：主体是区域，增益是附带；两条车道各有 readyAt。
+     * 与 applySelfCast 的区别：主体是区域、增益是附带；两条车道各有 readyAt。
      * 参数：auraCooldown / auraEvery / auraSeconds / auraInterval / auraRadius / auraDamageRate。
     */
     private static applySelfAura(
@@ -1703,14 +1698,13 @@ export class ZCSkillTriggerSystem {
                 + ` | 弹体=${missileFx.missilePrefabPath} 爆炸=${missileFx.impactPrefabPath}`);
         }
         /**
-         * 这一发的作用中心（世界坐标），由 `fire` 通过 `options.centerOut` 回填。
-         * `Number.NaN` = 这一发没落地（0 目标且非保底），圈心退回施法者。
+         * 这一发的作用中心（世界坐标），由 fire 通过 options.centerOut 回填。
+         * NaN = 这一发没落地（0 目标且非保底），圈心退回施法者。
          */
         const strikeCenter = { x: Number.NaN, y: Number.NaN };
         /**
-         * @param forceVisual 技能**已经放出去之后**的那几波带 `true`：敌人被打光 / 走光时
-         *   照样把这一批子弹抛完（`strikeTargets` 收 `options.forceVisual` 跳过 0 目标早退）。
-         *   首次施法不带 ⇒ 搜索半径内一个敌人都没有时整段不发、冷却不推进（「没目标不释放」）。
+         * @param forceVisual 技能放出去之后的波次带 true：敌人被打光也把子弹抛完
+         *   （strikeTargets 跳过 0 目标早退）。首次施法不带，没目标整段不发、冷却不推进。
          */
         const fire = (forceVisual = false): boolean => {
             const options: IZCStrikeOptions = {
@@ -1736,7 +1730,7 @@ export class ZCSkillTriggerSystem {
                     : missileFx.speed * Math.max(0, params.strikeMissileSpeedRate ?? 1),
                 missileCount: missileFx?.count,
                 forceVisual: forceVisual || undefined,
-                //  这一发实际作用在哪 —— 范围指示白环的圆心（2026-11-26 第 57 批）。
+                //  这一发实际作用在哪 —— 范围指示白环的圆心。
                 //  由 `strikeTargets` 挑完人之后写回，与子弹**同一份计算结果**。
                 centerOut: strikeCenter,
             };
@@ -1756,12 +1750,9 @@ export class ZCSkillTriggerSystem {
         const windowSeconds = Math.max(0, params.strikeSeconds ?? 0);
         const interval = Math.max(0.05, params.strikeInterval ?? 1);
         /**
-         * 要不要画范围指示白环（2026-11-27 第 62 批）。
-         *
-         * 🔴 白环只标「随机洒一片」的车道，缺省 1 = 画（戈壁箭雨）；急冻光线配 `strikeRing: 0`
-         * 关掉 —— 它是「朝目标连射 12 道」，没有需要预示的散布区域。
-         * 三条推环分支（窗口内 / 冷却中 / 首次施法）都要过这个开关，漏一条就会在
-         * 窗口外补出一圈没有箭的环。
+         * 要不要画范围指示白环。白环只标「随机洒一片」的车道，缺省 1；
+         * 急冻光线配 strikeRing: 0 —— 它是朝目标连射，没有需要预示的散布区域。
+         * 三条推环分支都要过这个开关。
          */
         const ringEnabled = (params.strikeRing ?? 1) > 0;
 
@@ -1772,7 +1763,7 @@ export class ZCSkillTriggerSystem {
             //  否则玩家看到的是「圈还在、箭没了」。见 `IZCStrikeOptions.forceVisual`。
             fire(true);
             unit.strikeNextAt = now + interval;
-            //  🔴 每波把圈**挪到这一波的散布中心**（2026-11-26 第 57 批）：敌人会走，
+            //  🔴 每波把圈**挪到这一波的散布中心**：敌人会走，
             //  圈不跟就会出现「第一秒的圈、第五秒的箭」。`followCenter = true` ⇒
             //  复用同一条事件（原地改坐标 + 续命），不会叠成年轮。
             if (ringEnabled) this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
@@ -1837,21 +1828,12 @@ export class ZCSkillTriggerSystem {
     }
 
     /**
-     * 戈壁箭雨（`random_strike`，2026-11-25 前叫「戈壁狂箭」）的持续窗口
-     * 一开就画一圈范围指示（2026-11-25 第 45 批）。
-     *
-     * 🔴 半径取**实际搜索半径**换回表值，不是裸 `strikeRadius`：`applyRandomStrike` 里
-     * `searchRadius = min(strikeRadius × scale, attackReach)`，被射程闸门收窄时圈要跟着小，
-     * 否则会出现「圈画到 210、实际只打到射程内」的假圈。
-     * 🔴 寿命 = `strikeSeconds`（6/7/8 秒）：窗口一关圈就得没，否则玩家会对着空气等。
-     * 同一个单位在窗口内反复开火不会叠圈 —— 去重逻辑在 `pushSkillRangeRingEvent` 里。
-     *
-     * 🔴 **圆心是「这一发打在哪」，不是施法者脚下**（2026-11-26 第 57 批，用户口径）：
-     * 原来这里写死 `unitPosition(unit)`，于是戈壁箭雨的圈画在杰克藕身上、箭却撒在敌群里，
-     * 玩家看到的是「圈和技能不相干」。现在圆心由 `strikeTargets` 挑完人之后回填进
-     * `centerOut`（= 散布中心 / 挑中目标质心），与子弹**同一份计算结果** ——
-     * 在外面重算一遍会因随机挑人得到另一个质心，圈与箭又会错开。
-     * 没打出去（0 目标且非保底）时 `center` 是 `NaN` ⇒ 退回施法者，不留一个到处乱飘的圈。
+     * 戈壁箭雨的持续窗口一开就画一圈范围指示。
+     * 半径取实际搜索半径换回表值，不是裸 strikeRadius：被射程闸门收窄时圈要跟着小，
+     * 否则会出现「圈画到 210、实际只打到射程内」的假圈。寿命 = strikeSeconds，窗口关圈就没。
+     * 圆心是「这一发打在哪」而不是施法者脚下：由 strikeTargets 挑完人后回填 centerOut，
+     * 与子弹同一份计算结果；外面重算会因随机挑人得到另一个质心。
+     * 0 目标且非保底时 center 是 NaN，退回施法者。
      */
     private static pushStrikeRangeRing(
         state: ZCSnapshot,
@@ -1946,10 +1928,10 @@ export class ZCSkillTriggerSystem {
         const dy = target.y - self.y;
         const length = Math.hypot(dx, dy);
         const stop = Math.max(0, params.blinkStopDistance ?? 30) * scale;
-        //  位移比例（2026-11-27 第 62 批）：`blinkSearchRadius` 管「找谁」、这一只管「走多远」。
+        //  位移比例：`blinkSearchRadius` 管「找谁」、这一只管「走多远」。
         //  两者别混 —— 缩短索敌半径只会「够不到远目标」，近目标照样贴脸闪。
         //  缺省 1 ⇒ 逐字等于改前的落点（`reach = length − stop`）。
-        //  🔴 贴脸分支（`length <= stop`）旧代码是「落到目标身上」= 走了 `length`，
+ //   贴脸分支（`length <= stop`）旧代码是「落到目标身上」= 走了 `length`，
         //  这里同样把 `length` 当满程，ratio = 1 才会与改前一个像素都不差。
         const ratio = Math.max(0, Math.min(1, params.blinkTravelRatio ?? 1));
         const reach = length > stop ? length - stop : length;
@@ -2148,7 +2130,7 @@ export class ZCSkillTriggerSystem {
         //  射程闸门（2026-11-27 用户报障「无目标也释放了」）：冷却到点时**必须**有敌人进
         //  普攻射程才冲。本条车道没有 `dashSearchRadius`，所以口径取与普攻同源的
         //  `inAttackRange`（含 `attackRangePct` 与 `distanceScale`），不再自己定一个半径。
-        //  🔴 位置必须在 `now < readyAt` 之后、`chargeReadyAt` 重写之前：闸门只挡住「这一拍要不要出手」，
+ //   位置必须在 `now < readyAt` 之后、`chargeReadyAt` 重写之前：闸门只挡住「这一拍要不要出手」，
         //  不消费冷却 —— 敌人走进来时同一发还在，玩家不会因为空等而白丢一轮。
         if (!gate()) return;
         const damageRate = Math.max(0, params.chargeDamageRate ?? 0);
@@ -2382,8 +2364,8 @@ export class ZCSkillTriggerSystem {
     });
 
     /**
-     * 触发车道表：顺序即 tick 推进顺序（I1），与 SKILL_LANE 位序一致；每条车道的闸门、半径与签名键只在此声明一次。
-     * 新增车道 = 加一位 + 加一行，tick 不再改。签名键来自各推进器的早退条件，S6 以此做参数袋 schema。
+     * 触发车道表：顺序即 tick 推进顺序（I1），与 SKILL_LANE 位序一致；
+     * 每条车道的闸门、半径与签名键只在这里声明一次。新增车道 = 加一位 + 加一行。
      */
     static readonly LANES: readonly ZCSkillLaneSpec[] = Object.freeze([
         {

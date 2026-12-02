@@ -1,8 +1,8 @@
 /**
- * 《占城大师》状态系统：Def 是表驱动只读配置，Instance 是对局运行时，两者分离。
- * 状态按战斗实例 id 索引，快照里独立成块，不塞进 `ZCUnitState`。
- * 数值修正由结算方读取时聚合（flat 相加、pct 相加），行为型状态走 behavior 钩子。
- * 本文件只依赖 TS 标准库，可独立单测。
+ * 状态系统：Def 是表驱动只读配置，Instance 是对局运行时，两者分离。
+ * 状态按战斗实例 id 索引，快照里独立成块，不塞进 ZCUnitState。
+ * 数值修正由消费方读取时聚合（flat 相加、pct 相加），行为型状态走 behavior 钩子。
+ * 只依赖 TS 标准库，可独立单测。
 */
 
 import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
@@ -251,10 +251,8 @@ export interface ZCPeriodicEvent {
 const EMPTY_STATUS_INSTANCES: readonly ZCStatusInstance[] = Object.freeze([]);
 
 /**
- * 状态系统：按 unitId 维护单位实例集合，提供 注册 / 施加 / 移除 / 过期结算 / 修正聚合。
- *
- * 注意：本系统只管理「状态」，不读单位属性——聚合结果由消费方取走后自行应用，
- * 避免系统间循环依赖。
+ * 状态系统：按 unitId 维护单位实例集合，提供注册 / 施加 / 移除 / 过期结算 / 修正聚合。
+ * 只管理状态，不读单位属性；聚合结果由消费方取走自行应用，避免系统间循环依赖。
 */
 export class ZCStatusSystem {
     private readonly defs = new Map<string, ZCStatusEffectDef>();
@@ -449,9 +447,9 @@ export class ZCStatusSystem {
     }
 
     /**
-     * 推进周期效果：返回自上次调用以来到点（now）的全部 periodic 结算事件，并把每个实例的
-     * lastFiredAt 推进到最后一个触发点（确定性，可随快照回放）。调用方应在过期 tick 之前调用，
-     * 使本帧到期的状态仍结算最后一次（与旧 update 先伤害后移除一致）。传入输出缓冲时会先清空。
+     * 推进周期效果：返回到点（now）的全部 periodic 结算事件，并把每个实例的 lastFiredAt
+     * 推进到最后一个触发点（确定性，可回放）。调用方应在过期 tick 之前调用，使本帧到期的状态仍结算最后一次。
+     * 传入输出缓冲时先清空。
     */
     collectPeriodicEvents(now: number, events: ZCPeriodicEvent[] = []): ZCPeriodicEvent[] {
         events.length = 0;
@@ -526,11 +524,9 @@ export class ZCStatusSystem {
     // ---- 聚合 ----
 
     /**
-     * 聚合单位全部状态的数值修正（flat 相加、pct 相加；返回 0/缺省 的键不写出）。
-     *
-     * **返回值是缓存中的共享只读对象，调用方不得修改字段。** 同一版本内多次调用返回同一引用；
-     * 需要派生态（如 effectiveDefinition 的临时覆盖）时，请读取字段后自建新对象，不要就地改 `mods`。
-     * `Object.freeze` 在缓存生成时执行一次，版本失效后由下一次调用重建。
+     * 聚合单位全部状态的数值修正（flat / pct 相加；0 或缺省的键不写出）。
+     * 返回值是缓存中的共享只读对象，调用方不得修改。同一版本内返回同一引用；
+     * 需要派生值就读取字段后自建新对象。Object.freeze 在缓存生成时执行一次，版本失效后重建。
      */
     statModsOf(unitId: string): ZCStatusStatMods {
         const revision = this.revisionOf(unitId);
@@ -580,10 +576,9 @@ export class ZCStatusSystem {
     }
 
     /**
-     * 聚合单位当前的软控：`statMods.attackDisabled > 0` ⇒ 禁普攻（移动/技能不受影响）。
-     *
-     * 与 `controlOf` 分开而不是并进硬控：并进去会让单位机在 `updateUnit` 开头整段 return，
-     * 连移动都停 —— 那是「麻痹」硬控，不是 2026-11-11 磁电菇要的「只禁攻击 + 移速 −50%」。
+     * 聚合单位当前的软控：statMods.attackDisabled > 0 即禁普攻（移动/技能不受影响）。
+     * 与 controlOf 分开而不是并进硬控：并进去会让 updateUnit 开头整段 return，连移动都停，
+     * 那是麻痹，不是磁电菇要的「只禁攻击 + 移速 -50%」。
     */
     attackBlockedOf(unitId: string): boolean {
         return (this.statModsOf(unitId).attackDisabled ?? 0) > 0;

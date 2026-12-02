@@ -32,25 +32,21 @@ export function ownersForPlayerCount(playerCount: ZCPlayerCount): readonly ZCOwn
 export type ZCPlayerCount = 2 | 3 | 4;
 
 /**
- * 主城模式：
- * fixed  —— 地图内直接指定各方主城坐标，开局就位后进入对局；
- * select —— 开局先进入选点阶段，由玩家在本方分区内自选，地图不产出主城坐标。
- * 缺省 fixed（与既有全部地图一致）。
+ * 主城模式：fixed 为地图内指定各方主城坐标，开局就位；
+ * select 为开局先选点，玩家在本方分区内自选，地图不产出主城坐标。缺省 fixed。
 */
 export type ZCCityMode = 'fixed' | 'select';
 
 /**
  * 分区编号：0 = 不属于任何分区（可通行时即中立格）；1~4 = 第 N 分区。
- *
- * 编号按象限编码（0-based 的 bit0 = 上下、bit1 = 左右）：
- * 1 = 下左、2 = 上左、3 = 下右、4 = 上右。
- * 这个编码让「镜像后落到哪个分区」退化成一次异或，见 buildSectionMirrorTable。
+ * 按象限编码（0-based bit0 = 上下、bit1 = 左右）：1 下左、2 上左、3 下右、4 上右。
+ * 编码让「镜像后落到哪个分区」退化成一次异或，见 buildSectionMirrorTable。
 */
 export type ZCSection = 0 | 1 | 2 | 3 | 4;
 
 /**
- * 自选主城地图的默认半区划分（只在开局选点阶段起作用）。
- * 2/4 人上下二分再左右分；3 人上带归 2 区、其余按列分左右。口径与地图编辑器 `sectionAt()` 同步。
+ * 自选主城地图的默认半区划分（只在选点阶段起作用）。
+ * 2/4 人上下二分再左右分；3 人上带归 2 区、其余按列分左右。与地图编辑器 sectionAt() 同步。
  * 地图自己画了 1~4 区就以地图数据为准。
 */
 export function defaultZCSectionAt(
@@ -168,10 +164,8 @@ export interface ZCHexConfig {
 export interface ZCMapLayout {
     id: string;
     /**
-     * v1: #/./-
-     * v2: 增加 N（可通行、开局无主）
-     * v3: 增加 0~4（分区归属），支持 playerCount / cityMode / homes / regions / resourcePoints / spacing / art
-     * 省略时按 v1 处理。
+     * v1: #/./- ；v2 增加 N（可通行、开局无主）；v3 增加 0~4（分区归属），
+     * 支持 playerCount / cityMode / homes / regions / resourcePoints / spacing / art。省略按 v1。
     */
     version?: number;
     rows: number;
@@ -247,10 +241,8 @@ export const ZC_DEFAULT_RESOURCE_MIN_DISTANCE = 3;
 /** 点位最小间距的下限：不足 3 格时两点位会存在共同相邻格。*/
 export const ZC_RESOURCE_MIN_DISTANCE_FLOOR = 3;
 /**
- * 地图没写 `zoomMin` / `zoomMax` 时的兜底倍率（R22 相机）。
- *
- * 取 `0.6 / 1.2` 是有意的：旧工程 `NodeMoveScale` 就是「最小 0.6、最大 1.2」的手感，
- * 老玩家对这个范围的肌肉记忆可以直接沿用；`1`（`ZC_MAP_PRESENTATION_SCALE`）是默认机位。
+ * 地图没写 zoomMin / zoomMax 时的兜底倍率（R22 相机）。
+ * 0.6 / 1.2 沿用旧工程 NodeMoveScale 的手感；1（ZC_MAP_PRESENTATION_SCALE）是默认机位。
 */
 export const ZC_MAP_ZOOM_MIN_DEFAULT = 0.6;
 export const ZC_MAP_ZOOM_MAX_DEFAULT = 1.2;
@@ -274,11 +266,9 @@ export interface IZCMapZoom {
 }
 
 /**
- * 解析地图声明的镜头倍率范围 —— 只此一处，`configureZCMap` 与地图编辑器共用同一口径。
- *
- * 规则：缺省整个走默认；只配一半时另一半走默认（不是「不生效」）；
- * 越界（含 NaN / 非数字 / 上下限颠倒）直接抛，不静默夹取 ——
- * 静默夹取会让「地图配错了」表现成「缩放偶尔不动」，排查成本极高。
+ * 解析地图声明的镜头倍率范围，configureZCMap 与地图编辑器共用这一处口径。
+ * 缺省整体走默认；只配一半时另一半走默认；越界（NaN / 非数字 / 上下限颠倒）直接抛，
+ * 不静默夹取 —— 否则「配错了」会表现成「缩放偶尔不动」。
 */
 export function resolveZCMapZoom(
     layout: { zoomMin?: unknown; zoomMax?: unknown } | null | undefined,
@@ -334,10 +324,8 @@ let mapOwners: readonly ZCFaction[] = [];
 
 /**
  * 邻居方向（offset 坐标：dq = column、dr = row）。
- *
- * 竖直矩形摆法里奇偶列的垂直相位不同：奇列整体 +10.5、偶列 -10.5，两者相差正好
- * 半行（21）。于是"相邻列"的格子落在同 row 还是落在上下各半行处，取决于当前列的
- * 奇偶——必须按奇偶各用一套方向表，不能共用。
+ * 竖直矩形摆法里奇偶列垂直相位不同（相差半行 21），相邻列落在同 row 还是上下半行取决于当前列奇偶，
+ * 必须按奇偶各用一套方向表。
 */
 const DIRECTIONS: ReadonlyArray<readonly [number, number]> = [
     [0, -1], [1, 0], [1, 1], [0, 1], [-1, 0], [-1, 1],
@@ -371,9 +359,8 @@ function parseSectionToken(token: string): { playable: boolean; section: ZCSecti
 
 /**
  * 分区镜像配对表：索引 = 分区号，值 = 镜像后的分区号（-1 = 本局无伙伴）。
- *
- * 2 人与 3 人只有上下镜像（3 人地图不做 120° 旋转对称，3 区由策划手动圈画、无伙伴）；
- * 4 人按实际开启的镜像位翻转象限，于是上下 → 1↔2 / 3↔4，左右 → 1↔3 / 2↔4，180° → 1↔4 / 2↔3。
+ * 2/3 人只有上下镜像（3 人地图不做旋转对称，3 区无伙伴）；4 人按开启的镜像位翻转象限：
+ * 上下 1↔2 / 3↔4，左右 1↔3 / 2↔4，180° 1↔4 / 2↔3。
 */
 function buildSectionMirrorTable(
     playerCount: ZCPlayerCount, vertical: boolean, horizontal: boolean, rotate180: boolean,
@@ -495,9 +482,8 @@ export function parseZCMap(
             let sourceRow: number;
             let sourceColumn: number;
             /**
-             * 该格相对「存储侧」翻掉了几位：bit0 = 上下、bit1 = 左右。
-             * 必须逐格算，不能取全局开关——四象限只存 1/4 时，上半场左半场那格
-             * 只翻了上下一位（1→2 区），只有同时翻上下与左右才是对角（1→4 区）。
+             * 该格相对存储侧翻掉的位：bit0 = 上下、bit1 = 左右。必须逐格算：
+             * 四象限只存 1/4 时，同一半场的格只翻了上下一位（1→2），两个方向都翻才是对角（1→4）。
             */
             let flip: number;
             if (mirror180) {

@@ -10,10 +10,9 @@ const { ccclass, property } = _decorator;
 const COUNTDOWN_SECONDS = 10;
 
 /**
- * 顶栏文案的两个 y（同一 prefab 的两态）：
- * 选择态是三行式（1. 倒计时数字 2. 标题 3. 进度条），标题落在第二行；
+ * 顶栏文案的两个 y（同一 prefab 的两态）： 选择态是三行式（1. 倒计时数字 2. 标题 3. 进度条），标题落在第二行；
  * 等待态数字与进度条都收掉、只剩这一行字，回到垂直居中。
-*/
+ */
 export const SPAWN_HINT_PICKING_Y = -9;
 export const SPAWN_HINT_CENTER_Y = 0;
 

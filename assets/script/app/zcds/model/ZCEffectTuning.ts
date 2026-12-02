@@ -45,11 +45,9 @@ export const ZC_EFFECT_SCALE = {
     rangeRingReferenceRadius: 256,
     beamMinLength: 6,                // 视图 px，防止贴脸缩成 0 不可见
     /**
-     * `镭射飞龙_导弹技能命中` 在目录 `nodeScale` 下的屏上可见宽（px）。
-     *
-     * 推法：prefab 可见宽 202 × 目录 `nodeScale`（123/202）= 123。改目录那条 `nodeScale`
-     * 必须同步这里，否则守卫塔 69003 的落点特效会和判定圆对不上（`zcds-tower-attack.test.ts`
-     * 有一条用例把两个数字钉在一起）。
+     * 镭射飞龙_导弹技能命中 在目录 nodeScale 下的屏上可见宽（px）。
+     * 推法：prefab 可见宽 202 × 目录 nodeScale（123/202）= 123。改目录 nodeScale 必须同步这里，
+     * 否则守卫塔 69003 的落点特效会和判定圆对不上（有用例把两个数字钉在一起）。
      */
     missileImpactScreenWidth: 123,
     summonAuraCoverScale: 1.99,
@@ -77,13 +75,8 @@ export const ZC_IMPACT_ANCHOR_RATIO = {
 } as const;
 
 /**
- * 守卫塔开火时整座塔的缩放脉冲峰值（2026-12-02 第 83 批）。
- *
- * 需求原话是「塔的**顶部**播放缩放动画，做不了就按建筑整体抖动做整个塔的抖动」——
- * 塔在视图层没有独立节点（整座塔就是 `ZCHexView.buildingSprite` 一张 `SpriteFrame`，
- * 见 `docs/zcds-表现层与领地规范.md` §92.2），切不出「顶部」，所以走整塔脉冲。
- *
- * 110% 是用户拍的档位：比产兵 / 产金的建筑抖动（`BUILDING_SHAKE_STRETCH` 120%）轻一档 ——
- * 塔每 `intervalSeconds`（1.8s）就要抖一次，四座塔一起播，120% 会吵。
+ * 守卫塔开火时整座塔的缩放脉冲峰值。塔在视图层没有独立节点（整座塔就是一张 SpriteFrame），
+ * 切不出「顶部」，所以走整塔脉冲。
+ * 110% 比产兵/产金抖动（120%）轻一档：塔每 1.8s 抖一次、四座一起播，120% 会吵。
  */
 export const ZC_TOWER_FIRE_PULSE_STRETCH = 1.1;

@@ -2,7 +2,7 @@ import { ZCTileSystem } from './systems/ZCTileSystem';
 import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
 import { isCaptainAnchor } from './systems/ZCCaptainSystem';
 import { ZCEconomySystem } from './systems/ZCEconomySystem';
-import { ZC_CAPTAIN_UNIT_ID, ZCCardType, ZC_CARD_TYPES, ZCCombatEventType } from './ZCCombatCatalog';
+import { ZCCardType, ZC_CARD_TYPES, ZCCombatEventType } from './ZCCombatCatalog';
 import type { DeepReadonly, OwnerNumberRecord, ZCHexState, ZCSnapshot, ZCUnitState } from './ZCGameTypes';
 import {
     ZCBuildingType, ZCCombatFloatTextKind, ZCCombatTargetKind,
@@ -20,18 +20,18 @@ export type ZCSnapshotLoadResult =
     | { ok: false; errors: readonly string[] };
 
 /**
- * 在途弹道的 `startedAt` 允许落后于「当前时间」多远（秒）。
- *
- * 2026-11-30 第 61 批：分裂弹按设计案「各带 0.08 秒位移延迟」错峰出发，第 n 道额外弹的
- * `startedAt = 出手 + n × 0.08`。存档正好落在这段窗口里时，它的 `startedAt` 是**未来时刻** ——
- * 原来这里钉 `<= elapsedSeconds`，会把这种合法存档判成脏数据（整局读不回来）。
- * 与 `nextAttackAt` / `nextWaveAt` 一类排程时间同口径：非负 + 一个小上界。
- * 镭射飞龙两档额外弹 ⇒ 0.16，这里留 0.2 的余量。
+ * 在途弹道的 startedAt 允许落后于「当前时间」多远（秒）。
+ * 分裂弹按 0 / 0.08 / 0.16s 错峰出发，存档落在窗口里时 startedAt 是未来时刻；
+ * 若钉成 <= elapsedSeconds 会把合法存档判成脏数据。留 0.2 余量。
  */
 const PROJECTILE_LAUNCH_HORIZON_SECONDS = 0.2;
 
 /** 存档的校验、version 4 字段迁移和独立拷贝。*/
-function createTypeCounts(): Record<ZCCardType, number> {
+const BUILT_CARD_TYPES = ZC_CARD_TYPES.filter(
+    (type): type is Exclude<ZCCardType, ZCCardType.Captain> => type !== ZCCardType.Captain,
+);
+
+function createTypeCounts(): Record<Exclude<ZCCardType, ZCCardType.Captain>, number> {
     return {
         [ZCCardType.Mine]: 0,
         [ZCCardType.Barracks]: 0,
@@ -50,10 +50,8 @@ function ownerTypeCounts(owners: readonly ZCOwner[]): ZCSnapshot['builtTypeCount
 }
 
 /**
- * 外部快照字段是否落在取值真源里。
- *
- * `value` 是 `unknown`（快照来自存档 / 网络，不可信），所以不带类型收窄、只做布尔判定；
- * 取值集合一律来自 `ZCGameTypes` 的 `as const` 数组，别在调用处再手写一份字面量数组。
+ * 外部快照字段是否落在取值真源里。value 是 unknown（来自存档/网络，不可信），只做布尔判定；
+ * 取值集合一律来自 ZCGameTypes 的 as const 数组，别在调用处再手写一份。
 */
 function oneOf(values: readonly string[], value: unknown): boolean {
     return typeof value === 'string' && values.includes(value);
@@ -197,7 +195,7 @@ export class ZCSnapshotCodec {
                 || record(data[key]) && owners.every((owner) => integer(data[key][owner])), key);
         }
         check(record(data.builtTypeCounts) && owners.every((owner) => (
-            record(data.builtTypeCounts[owner]) && ZC_CARD_TYPES.every((type) => integer(data.builtTypeCounts[owner][type]))
+            record(data.builtTypeCounts[owner]) && BUILT_CARD_TYPES.every((type) => integer(data.builtTypeCounts[owner][type]))
         )), 'builtTypeCounts');
         const validHexId = (id: unknown) => integer(id) && !!config.map.hexes[id as number]?.playable;
         const reference = (id: unknown) => id === null || validHexId(id);
@@ -302,6 +300,7 @@ export class ZCSnapshotCodec {
         const ids = new Set<number>();
         const livingCaptainOwners = new Set<string>();
         const definitions = new Set(config.units.map((unit) => unit.unitId));
+        const captainDefinitions = new Set(config.units.filter((unit) => unit.captain).map((unit) => unit.unitId));
         if (!Array.isArray(data.units)) errors.push('units');
         else data.units.forEach((unit: unknown, index: number) => {
             const path = `units[${index}]`;
@@ -332,7 +331,7 @@ export class ZCSnapshotCodec {
                 }
             }
             check(optional(unit.captain, v => typeof v === 'boolean'), `${path}.captain`);
-            check(!unit.captain || unit.unitId === ZC_CAPTAIN_UNIT_ID, `${path}.captain.unitId`);
+            check(!unit.captain || captainDefinitions.has(unit.unitId), `${path}.captain.unitId`);
             if (unit.captain === true && unit.hp > 0 && unit.battleState !== 'dead') {
                 check(!livingCaptainOwners.has(unit.owner), `${path}.captain.owner`);
                 livingCaptainOwners.add(unit.owner);
@@ -364,7 +363,7 @@ export class ZCSnapshotCodec {
                 'shieldExpireAt', 'burstShotsLeft', 'burstNextAt', 'burstInterval', 'burstDamageRate', 'lowHpGuardFiredAt',
                 'retaliateSlowPct', 'retaliateUntil', 'selfCastReadyAt', 'strikeReadyAt', 'strikeFiredCount',
                 'strikeUntil', 'strikeNextAt', 'strikeRetryAt',
-                // 冲刺（2026-11-02 真·撞击）：截止时刻 + 终点快照；2026-11-03 再加「撞完原地待机」的
+                // 冲刺（真·撞击）：截止时刻 + 终点快照；2026-11-03 再加「撞完原地待机」的
                 // 冷却截止。四个都是可选的，没在冲刺的单位身上不该出现；
                 // 进了快照就要能被校验，否则脏值悄悄过校验。
                 'dashUntil', 'dashRecoverUntil',
@@ -399,7 +398,7 @@ export class ZCSnapshotCodec {
                 'splashReadyAt',
                 // 菌核爆裂 / 同车道爆发（菌王菇 101804 / 101803，2026-11-17 第 13 批）：
                 // CD 截止。同一套口径 —— 不还原就是「读档回来白送一次范围爆发」。
-                // 🔴 原本列在这里的「菌毯爆发」101504 已在第 43 批换成射线集束（走 `fireFiredCount`）。
+ //  原本列在这里的「菌毯爆发」101504 已在第 43 批换成射线集束（走 `fireFiredCount`）。
                 'burstReadyAt',
                 // 毒液喷吐（诅咒菇 101803，2026-11-18 第 17 批）：独立 CD，不还原 = 读档白送一次喷吐。
                 'venomReadyAt',
@@ -418,10 +417,10 @@ export class ZCSnapshotCodec {
                 // 同一轮里「还剩几颗 / 下一颗几时」：不还原就会出现「读档后这一轮永远发不完」
                 // 或者「多发一颗」——`barrageNextAt` 是绝对时刻，与 CD 那一批同口径。
                 'barrageShotsLeft', 'barrageNextAt',
-                // 施法动作（2026-11-13 用户需求）：动作窗口截止 + buff 类原地锁截止。
+                // 施法动作（用户需求）：动作窗口截止 + buff 类原地锁截止。
                 // 两个都是「绝对时刻」，只影响表现与「这一秒能不能挪窝」，不进任何伤害算式。
                 'castActionUntil', 'castHoldUntil',
-                // 召唤物（2026-11-18 第 17 批 舞王 103103「舞王召唤」）：
+                // 召唤物（舞王 103103「舞王召唤」）：
                 //  · `summonUntil` = 到期时刻，不还原则读档回来舞伴永不过期；
                 //  · `summonMasterId` = 跟随谁，不还原则读档后舞伴**原地站着不再跟本体**
                 //    （位置每帧由本体算，丢了本体 id 就再也对不上）；
@@ -518,7 +517,7 @@ export class ZCSnapshotCodec {
             for (const key of ['x', 'y', 'previousX', 'previousY', 'fromX', 'fromY', 'toX', 'toY', 'velocityX', 'velocityY']) check(Number.isFinite(projectile[key]), `${path}.${key}`);
             check(Number.isFinite(projectile.velocityX) && Number.isFinite(projectile.velocityY) && Number.isFinite(Math.hypot(projectile.velocityX, projectile.velocityY)) && Math.hypot(projectile.velocityX, projectile.velocityY) > 0, `${path}.velocity`);
             for (const key of ['baseDamage', 'damage', 'radius', 'collisionRadius', 'startedAt']) check(nonnegative(projectile[key]), `${path}.${key}`);
-            //  🔴 `startedAt` 允许落在**未来**（2026-11-30 第 61 批）：分裂弹按设计案「各带 0.08 秒
+            //  🔴 `startedAt` 允许落在**未来**：分裂弹按设计案「各带 0.08 秒
             //  位移延迟」错峰出发，第 2 道额外弹的 `startedAt = 出手 + 0.16`，存档正好落在这 0.16s
             //  窗口里时它就在未来。原来这里钉的是 `<= elapsedSeconds`，会把合法存档判成脏数据。
             //  与 `nextAttackAt` / `nextWaveAt` 一类**排程时间**同一口径：非负即可，上界给一个
@@ -529,7 +528,7 @@ export class ZCSnapshotCodec {
             check(nonnegative(projectile.durationSeconds) && projectile.durationSeconds > 0, `${path}.durationSeconds`);
             for (const key of ['canHitAir', 'empowered']) check(typeof projectile[key] === 'boolean', `${path}.${key}`);
             check(optional(projectile.remainingPierces, integer), `${path}.remainingPierces`);
-            //  弹体体积倍率（2026-11-17 磁电菇 101602）：正数，缺省 1。漏了这条的话脏值会悄悄过校验。
+            //  弹体体积倍率（磁电菇 101602）：正数，缺省 1。漏了这条的话脏值会悄悄过校验。
             check(optional(projectile.sizeScale, v => nonnegative(v) && (v as number) > 0), `${path}.sizeScale`);
             check(optional(projectile.pierceFalloff, v => nonnegative(v) && (v as number) <= 1), `${path}.pierceFalloff`);
             check(optional(projectile.executeChance, v => nonnegative(v) && (v as number) <= 1), `${path}.executeChance`);
@@ -546,7 +545,7 @@ export class ZCSnapshotCodec {
             check(optional(projectile.hitUnitIds, v => Array.isArray(v)
                 && v.every(id => integer(id) && (id as number) > 0 && (id as number) < data.nextUnitId)
                 && new Set(v).size === v.length), `${path}.hitUnitIds`);
-            //  穿过己方单位回血（2026-11-17 急冻瓜「贯穿滋养」102401）：比例 / 剩余额度 / 已治 id。
+            //  穿过己方单位回血（急冻瓜「贯穿滋养」102401）：比例 / 剩余额度 / 已治 id。
             //  额度是「每颗弹道还剩几次」，还原时必须原样带回 —— 丢了就等于读档后白重算一遍。
             check(optional(projectile.allyHealPct, v => nonnegative(v) && (v as number) <= 1), `${path}.allyHealPct`);
             check(optional(projectile.allyHealLeft, nonnegative), `${path}.allyHealLeft`);
@@ -557,14 +556,14 @@ export class ZCSnapshotCodec {
             for (const key of ['skillName']) check(typeof projectile[key] === 'string', `${path}.${key}`);
             for (const key of ['effectKey', 'projectileKey']) check(projectile[key] === null || typeof projectile[key] === 'string', `${path}.${key}`);
             check(optional(projectile.effectPrefabPath, v => v === null || typeof v === 'string'), `${path}.effectPrefabPath`);
-            //  命中后爆炸（2026-11-11 麻辣铁锅「凤凰降临」102604）：半径 / 两段伤害 / 延迟 / 表现时长。
+            //  命中后爆炸（麻辣铁锅「凤凰降临」102604）：半径 / 两段伤害 / 延迟 / 表现时长。
             //  必须进校验 —— 这几项决定伤害，退不出快照就等于联机两端结算不一致。
             check(optional(projectile.burstRadius, nonnegative), `${path}.burstRadius`);
             check(optional(projectile.burstDamage, nonnegative), `${path}.burstDamage`);
             check(optional(projectile.burstSecondDamage, nonnegative), `${path}.burstSecondDamage`);
             check(optional(projectile.burstSecondDelay, nonnegative), `${path}.burstSecondDelay`);
             check(optional(projectile.burstEffectSeconds, nonnegative), `${path}.burstEffectSeconds`);
-            //  首目标重击（2026-11-23 仙桃行者「大地之力」100904）：伤害基数 / 落点圆半径 / 表现时长。
+            //  首目标重击（仙桃行者「大地之力」100904）：伤害基数 / 落点圆半径 / 表现时长。
             //  三项都决定「谁掉多少血」，退不出快照就会让联机两端在这一击上分叉。
             check(optional(projectile.quakeDamage, nonnegative), `${path}.quakeDamage`);
             check(optional(projectile.quakeRadius, nonnegative), `${path}.quakeRadius`);
@@ -642,7 +641,7 @@ export class ZCSnapshotCodec {
             check(optional(zone.contactDamage, nonnegative), `${path}.contactDamage`);
             check(optional(zone.expirePrefabPath, v => v === null || typeof v === 'string'), `${path}.expirePrefabPath`);
             check(optional(zone.expireFxSeconds, nonnegative), `${path}.expireFxSeconds`);
-            //  散场爆炸的独立尺寸倍率（2026-11-27 第 60 批 鹿神守护「大小匹配小鹿模型」）：
+            //  散场爆炸的独立尺寸倍率（鹿神守护「大小匹配小鹿模型」）：
             //  不进快照的话，读档回来这只鹿炸得比原来大一圈（回落到常驻的 `effectScale`）。
             check(optional(zone.expireEffectScale, v => nonnegative(v) && (v as number) > 0), `${path}.expireEffectScale`);
             check(optional(zone.visualDelaySeconds, nonnegative), `${path}.visualDelaySeconds`);
@@ -652,14 +651,14 @@ export class ZCSnapshotCodec {
             check(optional(zone.rectHalfHeight, nonnegative), `${path}.rectHalfHeight`);
             //  2026-11-11 磁电冲击：区域朝向（度，可负）+ 表现竖直抬升（屏上 px）。
             check(optional(zone.angleDegrees, Number.isFinite), `${path}.angleDegrees`);
-            //  左右镜像（2026-11-27 第 60 批 鹿神守护「面朝目标方向」）：布尔，缺省不翻。
+            //  左右镜像（鹿神守护「面朝目标方向」）：布尔，缺省不翻。
             check(optional(zone.facingLeft, v => typeof v === 'boolean'), `${path}.facingLeft`);
             check(optional(zone.visualLiftPx, nonnegative), `${path}.visualLiftPx`);
             //  2026-11-18 第 17 批「穿甲爆矢」101704：投掷段的剩余飞行秒数 / 是否只炸被踩响的
             //  那一下 / 是否已经踩响。三条都会改变「这片区域还飞不飞、到期炸不炸」，
             //  退不出快照的话读档回来会当场落地 + 直接消失（一片形同虚设的陷阱）。
             check(optional(zone.flightSeconds, nonnegative), `${path}.flightSeconds`);
-            //  抛掷弧线（2026-11-20）：没有总时长就算不出进度，没有峰高就是平飞，两条都要还原。
+            //  抛掷弧线：没有总时长就算不出进度，没有峰高就是平飞，两条都要还原。
             check(optional(zone.flightTotalSeconds, nonnegative), `${path}.flightTotalSeconds`);
             check(optional(zone.flightArcPx, nonnegative), `${path}.flightArcPx`);
             //  2026-11-19 蘑菇爆炸 101704：飞行段的持有表现（「生成」），落地后换回
@@ -693,7 +692,7 @@ export class ZCSnapshotCodec {
             //  所以按比例收口（`growSeconds` 一直没登记：它是纯时长、区间写宽了也只是快慢）。
             check(optional(zone.growFrom, v => nonnegative(v) && (v as number) <= 1), `${path}.growFrom`);
         });
-        // 排队中的召唤物（2026-11-20 第 33 批 101404 分裂菇「先特效后出现 + 0.1s 间隔」）。
+        // 排队中的召唤物（101404 分裂菇「先特效后出现 + 0.1s 间隔」）。
         //  不校验整列的后果：读档回来这几只要么永远不出生（队列被清）、要么出生成
         //  「0 血 0 攻击」的空壳 —— 两种都不报错。
         check(optional(data.pendingSummons, Array.isArray), 'pendingSummons');
@@ -722,7 +721,7 @@ export class ZCSnapshotCodec {
                 check(optional(entry.effectPrefabPath, (v) => typeof v === 'string'), `${path}.effectPrefabPath`);
             });
         }
-        // 排着队、还没结算的神器（2026-11-27：伤害要等全屏水浪播完才生效）。
+        // 排着队、还没结算的神器（伤害要等全屏水浪播完才生效）。
         //  不校验的后果：读档回来这几条要么被当垃圾清掉（白丢一次神器），要么在
         //  `flushArtifactImpacts` 里读到 `NaN` 永远不触发 —— 两种都不报错。
         check(optional(data.artifactPendingAt, Array.isArray), 'artifactPendingAt');
@@ -810,7 +809,7 @@ export class ZCSnapshotCodec {
                 data.freeX = source.x + (target.x - source.x) * progress;
                 data.freeY = source.y + (target.y - source.y) * progress;
             }
-            //  冲刺（2026-11-02）：三个字段是一个整体 —— 没有截止时刻就没有这次冲刺，
+            //  冲刺：三个字段是一个整体 —— 没有截止时刻就没有这次冲刺，
             //  残留的终点快照必须一起清掉，否则下次起冲会沿用上一场的旧终点。
             //  `dashRecoverUntil` 同理：不在冲刺也没有待机窗口时留着它，单位会一直站桩。
             if (!Number.isFinite(data.dashUntil)) {

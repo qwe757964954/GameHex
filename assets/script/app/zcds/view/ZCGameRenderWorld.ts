@@ -98,28 +98,21 @@ type ZCRenderEntityKind = 'hex' | 'unit' | 'effect' | 'float' | 'cardReveal' | '
 /** 旧测试 frame 缺 `neutralRewards` 字段时的共享空数组（渲染层只读，永不修改）。*/
 const EMPTY_NEUTRAL_REWARDS: readonly Readonly<ZCNeutralReward>[] = [];
 
-/**
- * 同理：老快照 / 测试桩构的帧没有 `skillAnnounces` 时的共享空数组。
- * 不能在每帧那里写 `?? []` —— 那等于每帧 new 一个数组（工程禁 update 路径分配）。
- */
+/** 同理：老快照 / 测试桩构的帧没有 `skillAnnounces` 时的共享空数组。 不能在每帧那里写 `?? []` —— 那等于每帧 new 一个数组（工程禁 update 路径分配）。 */
 const EMPTY_SKILL_ANNOUNCES: readonly Readonly<ZCSkillAnnounce>[] = [];
 
 /**
  * 一条技能特效路径「第一次取不到美术」之后，等多久还没到货才值得告警（战斗秒）。
- *
- * 不能一取不到就 warn：渐进局首帧 `effectVisualPrefabs` 必然是空 Map，后补 job 还要排十几个
- * 才轮到特效 ⇒ 一开局就刷一屏「技能特效美术取不到」全是假告警（2026-11-04 用户截图里就是它）。
- * 3s 足够覆盖后补队列 + 一次按需补载；超过它还没到，才是真故障（没交图 / 路径错 / 加载失败）。
-*/
+ * 不能一取不到就 warn：渐进局首帧 `effectVisualPrefabs` 必为空 Map，后补 job 还要排十几个才轮到特效。
+ * 3s 覆盖后补队列 + 一次按需补载；超过它还没到，才是真故障（没交图 / 路径错 / 加载失败）。
+ */
 const EFFECT_ART_MISSING_WARN_SECONDS = 3;
 
 /**
  * 开局「点击金矿」提示挂在哪一类格子上。
- *
- * - `tile`：金矿地块（`tileType = mine`，格上画 `icon_jk` + 造价）—— 玩家开局看到的那一圈里
- * 「金矿图标 + 50」就是它。这是「点击金矿」的主口径：点它就是开发金矿。
- * - `resource`：中立金矿资源点（格上站的就是一堆金子）—— 有些地图的金矿是资源点而不是地块类型。
-*/
+ * - `tile`：金矿地块（`tileType = mine`，画 `icon_jk` + 造价），主口径 —— 点它就是开发金矿；
+ * - `resource`：中立金矿资源点（格上站着一堆金子），部分地图用它代替地块类型。
+ */
 type ZCHintTargetKind = 'tile' | 'resource';
 
 /** 这一格是不是「金矿地块」（`icon_jk` + 造价那种）。*/
@@ -141,17 +134,11 @@ function hintTargetStillValid(
 }
 
 /**
- * 找开局要提示的那一格金矿，以及它属于哪一类。没有就返回 `null`。
- *
- * 优先级按「玩家点了算不算数」排：先找现在就能开发的金矿地块（开局那圈，点下去立刻变成
- * 己方金矿），再退到中立金矿资源点。
- *
- * 2026-10-26 修：原来只认 `neutralResourceId` 的金矿 资源点，但「金矿」在这套地图里
- * 主要表现成 地块类型（`tileType = mine` ⇒ 画 `icon_jk` + 造价），玩家的原话「初始生成的
- * 金矿图标」指的正是它 —— 于是描边一直挂在一个地图上根本不存在的目标上，一格都没闪过。
- *
+ * 找开局要提示的那一格金矿，以及它属于哪一类；没有返回 `null`。
+ * 优先级按「玩家点了算不算数」：先找现在就能开发的金矿地块（开局那圈），再退到中立金矿资源点。
+ * 只看 `neutralResourceId` 会永远找不到目标 —— 这套地图的金矿主要表现成地块类型。
  * 只在通道第一次找到目标时调一次（之后缓存 id），不做每帧全盘 find。
-*/
+ */
 function findMineHintTarget(
     hexesById: ReadonlyMap<number, Readonly<{
         canDevelop: boolean;
@@ -168,12 +155,9 @@ function findMineHintTarget(
 }
 
 /**
- * 本帧「最近一次开发点击」的脉冲起点（秒）；没有激活事件返回 null。
- *
- * 用途只有一个：给新点亮邻格的生成动画当锚点（需求 2026-10-26「与地块脉冲同步」）。
- * 同一拍通常只有一个激活事件；玩家在 1.856s 内连点两格时取最新那个 —— 刚好是
- * 正在点亮邻格的那一次。
-*/
+ * 本帧「最近一次开发点击」的脉冲起点（秒）；没有激活事件返回 `null`。
+ * 只给新点亮邻格的生成动画当锚点：1.856s 内连点两格时取最新那个，正好是正在点亮邻格的那次。
+ */
 function latestHexActivationStartedAt(activations: readonly Readonly<ZCHexActivation>[]): number | null {
     let latest: number | null = null;
     for (const activation of activations) {
@@ -188,13 +172,9 @@ interface ZCIdentityComponent {
 }
 
 /**
- * `unitPosition` 的复用返回值，以及每帧传给 `ZCUnitView.render` 的复用 presentation。
- *
- * 两者都是每帧每单位各用一次、用完即弃（视图同步解构取字段，不持有引用），
- * 所以单例复用一个 scratch 是安全的。原先两处都返回新对象 / 新字面量，
- * 46 个单位 × 60 帧 ≈ 5500 个短命对象/秒，直接违反 AGENTS.md
- * 「禁止在 update 里创建临时数组/对象」，表现为 GC 尖刺与帧时间抖动。
-*/
+ * `unitPosition` 与 presentation 的复用 scratch：每帧每单位各用一次、用完即弃（视图不持有引用）。
+ * 必须复用 —— 46 单位 × 60 帧 ≈ 5500 个短命对象/秒，会在 update 里造 GC 尖刺。
+ */
 // 类型从 `ZCUnitView.render` 的签名反推，避免为了一个 scratch 再引一个类型导入。
 // 视图侧的 `IZCUnitPresentation` 字段是 readonly（对外 immutability），
 // 这里用 `-readonly` 剥掉：scratch 是内部复用缓冲，不交给任何调用方持有。
@@ -241,22 +221,14 @@ interface ZCRenderWorldOptions {
     wallMaterial?: Material | null;
     /** 所有非己方 Spine 共享的整体外轮廓（放大副本）effect；缺省 ⇒ 只关闭该表现。*/
     unitOutlineCopyEffect?: EffectAsset | null;
-    /**
-     * 地块抬起后原位地面的底部发光序列帧（`image/effects/hex_ground_glow`，已按帧序）。
-     * 缺省 / 空数组 ⇒ 不画光（其余表现不受影响）。
-    */
+    /** 地块抬起后原位地面的底部发光序列帧（`image/effects/hex_ground_glow`，已按帧序）。 缺省 / 空数组 ⇒ 不画光（其余表现不受影响）。 */
     hexGroundGlowFrames?: readonly SpriteFrame[];
-    /**
-     * 翻格脉冲段的序列帧（`image/effects/hex_pulse_seq`，已按帧序，5 帧）。
-     * 缺省 / 空数组 ⇒ 脉冲段只剩「原地缩没」，其余表现不受影响。
-    */
+    /** 翻格脉冲段的序列帧（`image/effects/hex_pulse_seq`，已按帧序，5 帧）。 缺省 / 空数组 ⇒ 脉冲段只剩「原地缩没」，其余表现不受影响。 */
     hexPulseFrames?: readonly SpriteFrame[];
     /**
-     * 「神器充能」被领取那一刻、格心原地炸开的序列帧
-     * （`image/effects/artifact_claim_burst`，已按帧序，18 帧）。
-     *
-     * 缺省 / 空数组 ⇒ 这一层表现整条跳过（神器图标照常飞向神器栏），不影响对局。
-    */
+     * 「神器充能」被领取那一刻、格心原地炸开的序列帧 （`image/effects/artifact_claim_burst`，已按帧序，18 帧）。
+     *  缺省 / 空数组 ⇒ 这一层表现整条跳过（神器图标照常飞向神器栏），不影响对局。
+     */
     artifactClaimBurstFrames?: readonly SpriteFrame[];
     effectPrefab: Prefab | null;
     effectVisualPrefabs: ReadonlyMap<string, Prefab>;
@@ -282,12 +254,8 @@ interface ZCRenderWorldOptions {
     overlayLayer: Node;
     /**
      * 大招通报纵向队列的锚点（通常就是 HUD 左侧的玩家列表节点）。
-     *
-     * 用户口径 2026-11-25：「播报放在玩家名字的下方，往下依次排队不重叠，间隔 3px，
-     * 超过 3 个时后面的不展示」。所以通报不再跟着施法者贴棋盘，而是贴在 HUD 上、
-     * 以**这个节点的底边**为起点往下排（见 `skillAnnounceAnchorLocal`）。
-     *
-     * 缺省 / 拿不到 `UITransform` ⇒ 用样式里的兜底坐标（正常局不会走到）。
+     * 口径：「播报放在玩家名字的下方，往下依次排队不重叠，间隔 3px，超过 3 个时后面的不展示」。
+     * 以这个节点的底边为起点往下排（见 `skillAnnounceAnchorLocal`）；拿不到 `UITransform` 用样式兜底。
      */
     skillAnnounceAnchor?: Node | null;
     /**
@@ -299,11 +267,9 @@ interface ZCRenderWorldOptions {
     artifactIconFrame?: SpriteFrame | null;
     /**
      * 自选地图局中立资源格的占位图（`image/gameui/whh`，金色问号）。
-     *
-     * `cityMode: 'select'` 时这盘的中立资源是进游戏才随机的 ⇒ 选点阶段不能让玩家
-     * 看出哪格是宝箱 / 金矿 / 金币 / 神器点，一律盖问号（见 `ZCHexView` 的
-     * `hideNeutralResourceLabel` 分支）。缺省 ⇒ 退回"只显示地块图标"（旧表现）。
-    */
+     * `cityMode: 'select'` 时资源进游戏才随机 ⇒ 选点阶段一律盖问号，不让玩家提前看出是什么。
+     * `null` ⇒ 退回「只显示地块图标」。
+     */
     unknownResourceFrame?: SpriteFrame | null;
     neutralResourceFrames?: ReadonlyMap<string, SpriteFrame>;
     /**
@@ -317,59 +283,43 @@ interface ZCRenderWorldOptions {
     spawnRegionHintPrefab?: Prefab | null;
     /**
      * HUD 金币栏面板（`BottomInfoPanel/CoinPanel`）：金币粒子的目标挂点；缺省 ⇒ 不播金币飞行。
-     *
-     * 必须是面板节点，不是 `GoldLabel` / `coin` 子图标 —— 用户口径（2026-11-04）
-     * 「金币粒子飞到金币栏 `ZCGameHUD` `CoinPanel`」。绑错 / 没绑 ⇒ `overlayLocalOf`
-     * 返回 `null` ⇒ 金币事件整条 `continue`，零报错。
-    */
+     * 必须是面板节点而非 `GoldLabel` / `coin` 子图标；绑错会让 `overlayLocalOf` 返回 `null`，金币事件静默跳过。
+     */
     coinPanelNode?: Node | null;
     /** HUD 神器按钮（`BottomInfoPanel/ArtifactButton`）：神器飞行的目标挂点；缺省 ⇒ 不播神器飞行。*/
     artifactButtonNode?: Node | null;
     /** 场景装饰条目 prefab（`sizeMode=CUSTOM` + 不裁边烘在它身上）；缺失时只少一层表现。*/
     decorPrefab?: Prefab | null;
     /**
-     * 单位出生特效 prefab（`units/effects/出生特效`，老客户端 `兵种生成` 那套：
-     * 16 帧 @8fps = 2.0s，原始像素 208×376 × `_lscale 0.4`）。
-     *
-     * 缺失时为 `null` —— 单位照常出现，只是少一层出生表现。
-     * 时长不写死：播放一次所需时间从 clip 读（见 `spawnFxDuration`），改帧率不会让特效提前消失。
-    */
+     * 单位出生特效 prefab（`units/effects/出生特效`：16 帧 @8fps = 2.0s，208×376 × `_lscale 0.4`）。
+     * 缺失 ⇒ 单位照常出现，只少一层出生表现；时长从 clip 读（`spawnFxDuration`），改帧率不会提前消失。
+     */
     spawnFxPrefab?: Prefab | null;
     /**
      * 单位阵亡特效 prefab（`units/effects/死亡特效`，13 帧 @12fps）。
-     *
-     * 挂在阵亡单位自己的节点下（与出生特效同一套 `host` 范式），所以人物倒下时特效
-     * 跟着一起走、不用另算坐标。prefab 自带 `cc.Animation` + `playOnLoad`。
-     * 缺失时为 `null` —— 阵亡退回"只有染灰 + alpha 190"。
-    */
+     * 挂在阵亡单位自己的节点下（与出生特效同一套 `host` 范式），人物倒下时跟着走、不用另算坐标。
+     * 缺失 ⇒ 阵亡退回「染灰 + alpha 190」。
+     */
     deathFxPrefab?: Prefab | null;
     /**
      * 建筑被拆掉时的白烟雾爆炸（`units/effects/建筑死亡特效`，4 帧 @12fps）。
-     *
-     * 建筑 HP 归零那一步地块会直接转 `ruins`，快照里看不出「刚被打掉」——
-     * 所以由模型发一条一次性的 `buildingDestructions` 通知，这里按 hexId 取格心播一次。
-     * 缺失时为 `null`：建筑照常变废墟，只是少这团烟。
-    */
+     * 建筑 HP 归零那一步地块直接转 `ruins`，快照看不出「刚被打掉」⇒ 模型发一次性 `buildingDestructions`。
+     * 缺失 ⇒ 建筑照常变废墟，只少这团烟。
+     */
     buildingDestroyFxPrefab?: Prefab | null;
     /**
      * 受击特效 prefab，按攻击方职业索引（`units/effects/受击特效/<职业>受击`）。
-     *
-     * 挂在 `mapLayer` 上（不是宿主节点）：受击是"贴在被打者身上的一下闪白"，
-     * 而被打单位可能在同一帧被移除 —— 挂宿主会导致特效跟着消失，只闪半下。
-     * 坐标每帧按 `hitFx.x / y` 写，不依赖宿主存活。
-     *
-     * `get(trait)` 拿不到就是"这个职业没交资源" ⇒ 跳过这一下，不猜默认职业。
-    */
+     * 挂在 `mapLayer` 而不是宿主节点：被打单位可能同帧被移除，挂宿主会让特效只闪半下。
+     * 坐标每帧按 `hitFx.x/y` 写，不依赖宿主存活；`get(trait)` 拿不到就跳过，不猜默认职业。
+     */
     hitFxPrefabs?: ReadonlyMap<ZCAttackTrait, Prefab>;
     wallPrefab: Prefab | null;
 }
 
 /**
  * 一个参与前后排序的「角色」：一个单位，或一整个野怪（身体 + 血条 + 集火按钮）。
- *
- * 为什么野怪要成组而不是各排各的：血条画在头顶、按钮画在血条之上，按 y 单独排的话
- * 血条的 y 更大 ⇒ 会被判成「更远」先画，结果被自己的身体盖住。所以它们必须跟着身体
- * 一起走、组内层序恒为「身体 → 血条 → 按钮」（用户口径 2026-11-26：血条不独立于单位）。
+ * 野怪必须成组：血条在头顶、y 更大，单独按 y 排会被判成「更远」先画，结果被身体盖住。
+ * 组内层序恒为「身体 → 血条 → 按钮」。
  */
 interface IZCCharacterSlot {
     tier: ZCCharacterTier;
@@ -389,10 +339,7 @@ interface IZCCharacterSlot {
 */
 export class ZCGameRenderWorld {
 
-    /**
-     * 阵营的稳定序号 —— 只用于共享轮廓的「内容探针」（把 `ZCFaction` 压成一个数字好比对）。
-     * 顺序变了会导致探针数值错位；追加新阵营时只许往后加。
-    */
+    /** 阵营的稳定序号 —— 只用于共享轮廓的「内容探针」（把 `ZCFaction` 压成一个数字好比对）。 顺序变了会导致探针数值错位；追加新阵营时只许往后加。 */
     private static readonly FACTION_ORDER: readonly ZCFaction[] = ['neutral', ZCOwner.Player, ZCOwner.Enemy, ZCOwner.Enemy2, ZCOwner.Enemy3];
     private static readonly SWEEP_PULSE_STYLES = ZCGameRenderWorld.FACTION_ORDER.map(owner =>
         Array.from({ length: ZC_VICTORY_SWEEP_PULSE_LEVELS + 1 }, (_, level) => ({
@@ -400,24 +347,16 @@ export class ZCGameRenderWorld {
             color: zcTowardWhite(zcFactionColor(owner), 0.55 * level / ZC_VICTORY_SWEEP_PULSE_LEVELS),
         })));
 
-    /**
-     * 触发传说卡出场横幅的品级。`rarityRank` 把 `gold` 排到档位 4（`rarityNameOfTier(4)` 叫「传说」），
-     * 也是设计稿那四组横幅上写死的「传说卡牌」。
-    */
+    /** 触发传说卡出场横幅的品级。`rarityRank` 把 `gold` 排到档位 4（`rarityNameOfTier(4)` 叫「传说」）， 也是设计稿那四组横幅上写死的「传说卡牌」。 */
     private static readonly LEGEND_BANNER_TIER = 4;
 
     /**
-     * `unitPosition` 的复用返回值。
-     *
-     * 每帧每单位各用一次、用完即弃（视图同步解构取字段，不持有引用），单例复用安全；
-     * 原先返回新对象，46 个单位 × 60 帧 ≈ 2700 个短命对象/秒，直接违反 AGENTS.md
-     * 「禁止在 update 里创建临时数组/对象」，表现为 GC 尖刺与帧时间抖动。
-    */
+     * `unitPosition` 的复用返回值：每帧每单位各用一次、用完即弃（视图不持有引用）。
+     * 原先返回新对象（46 单位 × 60 帧 ≈ 2700 个/秒），会在 update 里造 GC 尖刺。
+     */
     private static readonly UNIT_POSITION_SCRATCH = { x: 0, y: 0 };
 
-    /**
-     * 每帧传给 `ZCUnitView.render` 的复用 presentation（与位置 scratch 同口径，见上）。
-    */
+    /** 每帧传给 `ZCUnitView.render` 的复用 presentation（与位置 scratch 同口径，见上）。 */
     private static readonly UNIT_PRESENTATION_SCRATCH: { -readonly [K in keyof ZCUnitPresentation]: ZCUnitPresentation[K] } = {
         unit: null as never,
         definition: null as never,
@@ -436,42 +375,26 @@ export class ZCGameRenderWorld {
     private spawnRegionHintOverlay: ZCSpawnRegionHintOverlay | null = null;
     private spawnRegionHints: readonly IZCSpawnRegionHint[] = [];
     /**
-     * 整盘共享的领地轮廓画布（`ZCGameBoard.prefab` 的 `OutlineLayer` 上那个 `cc.Graphics`）。
-     *
-     * 2026-10-08：从「每格一个 `cc.Graphics`」合并到这一个。`cc.Graphics` 走引擎
-     * `commitModel`，既不合批又是断批点，所以一格一个的真实代价约6 DC/格
-     * （实测 200 格 = 1228 DC）。合并后上限 1 DC，且地块底图不再被切段。
-    */
+     * 整盘共享的领地轮廓画布（`ZCGameBoard.prefab` 的 `OutlineLayer` 上的 `cc.Graphics`）。
+     * 从「每格一个 Graphics」合并而来：`commitModel` 既不合批又是断批点，200 格实测 1228 DC；
+     * 合并后上限 1 DC，地块底图也不再被切段。
+     */
     private outlineGraphics: Graphics | null = null;
     /**
      * 中立资源图标专属的棋盘级图层（`ZCGameBoard.prefab` 的 `ResourceLayer`）。
-     *
-     * 地块整图 130×119、格距只有 92.25×90 ⇒ 相邻格整图互相重叠，后画的整格盖先画的。
-     * 资源图标节点 128×128 比地块顶面 123×90 还大，压在格节点里伸进邻格的那一段就会被
-     * 邻格整图沿格边线切掉。抬到这一层之后没有地块能盖它。
-     *
-     * `null`（prefab 还没这一层 / 取不到）⇒ 视图不抬层、图标留在 `BuildingLayer`：
-     * 表现退回修之前的样子，但不崩。层序事实仍以 prefab 为准（见 `options.board` 的注释）。
-    */
+     * 资源图标 128×128 比地块顶面 123×90 还大，压在格节点里伸进邻格的那段会被邻格整图切掉。
+     * `null`（prefab 没这层）⇒ 不抬层、图标留在 `BuildingLayer`，表现退回旧样子但不崩。
+     */
     private resourceLayer: Node | null = null;
     /**
-     * 角色层（2026-11-26 第 55 批）：**单位与野怪（连同血条、集火按钮）都挂在这一层里**，
-     * 每帧按「层次 + 屏幕 y」重排兄弟序，口径见 `ZCCharacterDrawOrder`。
-     *
-     * 为什么要独立一层：此前单位是平铺在 `mapLayer` 上的兄弟节点，顺序 = 出生先后，
-     * 于是「站得更靠下（更近镜头）的角色」可能反被后出生的角色盖住 —— 用户的原始反馈
-     * 就是「更底下的角色模型在上层，包括他的描边层和血条」。层内只有角色，
-     * 兄弟下标可以直接当排序结果用，不用和飘字 / 特效 / 卡牌抢位置。
-     *
-     * 位置：贴在棋盘之后第一位。地面特效走 `zcCombatEffectSiblingIndex('ground')` = `boardIndex + 1`，
-     * 插进来会把本层顶到 `+2` ⇒ 地上的火圈仍在角色脚底（不会被这层挡住）。
+     * 角色层：单位与野怪（连同血条、集火按钮）都挂在这一层，每帧按「层次 + 屏幕 y」重排。
+     * 此前单位平铺在 `mapLayer`，顺序 = 出生先后 ⇒ 站得更靠下的角色可能反被盖住。
+     * 层内只有角色，兄弟下标可直接当排序结果；位置贴在棋盘之后第一位，地面特效在 `+1`。
      */
     private characterLayer: Node | null = null;
     /**
-     * 排序用的复用槽位（本帧前 `count` 个是有效的）。
-     *
-     * 复用理由：这条通道每帧都跑、单位数 ≈ 46 —— 每帧新建 46 个 `{tier, y, id}` 正是
-     * AGENTS.md 禁止的「update 路径分配临时对象」。
+     * 排序用的复用槽位（本帧前 `count` 个是有效的）。 
+     * 复用理由：这条通道每帧都跑、单位数 ≈ 46 —— 每帧新建 46 个 `{tier, y, id}` 正是 AGENTS.md 禁止的「update 路径分配临时对象」。
      */
     private readonly characterOrderSlots: IZCCharacterSlot[] = [];
     /** 本帧参与排序的那一段（`sort` 只能排整段，所以单独摊一份引用视图；不新建对象）。*/
@@ -483,21 +406,15 @@ export class ZCGameRenderWorld {
 
     /**
      * 共享轮廓的「内容探针」与「上次已画快照」，两个复用数组做逐项比对。
-     *
-     * 存在的理由：`Graphics.clear()` + 重新 stroke 会重建整盘渲染数据，而 `renderStatic`
-     * 每 0.15s 就要跑一次 —— 不比对就等于每 0.15s 白上传一次。
-     * 见 `redrawSharedOutline`。
-    */
+     * `Graphics.clear()` + 重描会重建整盘渲染数据，而 `renderStatic` 每 0.15s 跑一次 —— 不比对就是白上传。
+     */
     private readonly outlineProbe: number[] = [];
     private readonly outlineDrawn: number[] = [];
     private readonly unitViews = new Map<number, ZCUnitView>();
     /**
-     * 一次性表现件（出生光柱 / 受击闪白 / 阵亡特效）统一由特效池管理，不进 ECS。
-     *
-     * 它们都是「本地一次性动画」，不来自模型快照、不参与网络同步，按时间轴回收就够
-     * （塞进 ECS 只会让 `removeEntity` 多一条分支）。挂点差异（出生光柱挂单位节点跟随、
-     * 受击/阵亡挂 mapLayer 与宿主存活解耦）与去重/回收判据都在 `ZCEffectPool` 内。
-    */
+     * 一次性表现件（出生光柱 / 受击闪白 / 阵亡特效）统一由 `ZCEffectPool` 管理，不进 ECS。
+     * 它们不来自快照、不参与同步，按时间轴回收即可；挂点差异与去重 / 回收判据都在池内。
+     */
     private effectVisualPrefabs: ReadonlyMap<string, Prefab>;
     private readonly effectPool: ZCEffectPool;
     private readonly effectViews = new Map<number, ZCCombatEffectView>();
@@ -507,11 +424,8 @@ export class ZCGameRenderWorld {
     private readonly missingEffectArtWarned = new Set<string>();
     /**
      * 「这条技能特效路径还没取到美术」已经请求过按需补载（一路径一次）。
-     *
-     * 与 {@link missingEffectArtWarned} 分开是必须的：请求要在第一次取不到时就发（否则第一发
-     * 子弹早飞完了），但告警要等到「补载也该到货了」还没到才发 —— 否则渐进局里首帧必然刷一堆
-     * 假告警（后补 job 本来就还没轮到这条路径）。
-    */
+     * 必须与 `missingEffectArtWarned` 分开：请求要在第一次取不到时就发，告警要等补载该到货了才发。
+     */
     private readonly missingEffectArtRequested = new Set<string>();
     /** 每条路径第一次取不到美术的时刻（战斗秒）；配合 {@link missingEffectArtWarned} 判超时。*/
     private readonly missingEffectArtSince = new Map<string, number>();
@@ -528,11 +442,9 @@ export class ZCGameRenderWorld {
     private killBannerNode: Node | null = null;
     private killBannerView: ZCGameKillBannerView | null = null;
     /**
-     * 大招通报的节点，按通报 id 一对一。
-     *
-     * 不进对象池：一局最多 8 次、每次结构都随卡面/技能名变，池化反而要额外重置三层节点；
-     * 节点随通报过期就地销毁，天然不会跨局残留。
-    */
+     * 大招通报的节点，按通报 id 一对一。 
+     * 不进对象池：一局最多 8 次、每次结构都随卡面/技能名变，池化反而要额外重置三层节点； 节点随通报过期就地销毁，天然不会跨局残留。
+     */
     private readonly skillAnnounceNodes = new Map<number, IZCSkillAnnounceNode>();
     /** 本帧仍有效的通报 id（复用容器，避免每帧新建 Set）。*/
     private readonly skillAnnounceLive = new Set<number>();
@@ -577,11 +489,9 @@ export class ZCGameRenderWorld {
     private readonly legendBannerEntityBySource = new Map<number, number>();
     /**
      * 中立资源获取特效（格心喷发金币 / 神器飞向神器按钮）。
-     *
-     * 与飘字同型：按事件 id 对齐、新增即建、事件过期即销毁；只对玩家领取播（神器目标
-     * 在玩家 HUD 上，金币是"我拿到了多少"）。挂在 `options.overlayLayer`（HUD 根）下，
-     * 坐标由渲染层换算。缺帧 ⇒ 特效类内部静默跳过，不影响对局。
-    */
+     * 与飘字同型：按事件 id 对齐、新增即建、过期即销毁；只对玩家领取播。
+     * 挂在 `overlayLayer` 下，坐标由渲染层换算；缺帧时特效类内部静默跳过。
+     */
     private readonly neutralRewardFx: ZCNeutralRewardFx;
     /** 棋盘上的纯表现装饰节点；不属于 ECS，销毁时显式清理。*/
     private readonly decorNodes: Node[] = [];
@@ -611,34 +521,21 @@ export class ZCGameRenderWorld {
     private readonly buildingShakeHexes = new Set<number>();
     /**
      * 正在播「新点亮邻格生成动画」的格子（hexId 集合，平时为空）。
-     *
-     * 与 `buildingShakeHexes` 同一套机制：状态存在 `ZCHexView` 上（起点 + 曲线），
-     * 渲染世界只维护「哪些格子还要每帧推」——`renderHexSystem` 静态刷新时入队，
-     * `advanceDevelopableSpawn` 返回 false（播完）时出队。
-    */
+     * 与 `buildingShakeHexes` 同一套：状态存在 `ZCHexView` 上，渲染世界只维护「哪些格子还要每帧推」。
+     */
     private readonly developableSpawnHexes = new Set<number>();
     /**
      * 血条正在播「扣血白条」的地块（hexId 集合，平时为空）。
-     *
-     * 白条只活 0.13s，而 `renderHexSystem` 挂在 `renderStatic` 上（0.15s 节流）——
-     * 挂在静态刷新里会「闪一帧就没」（甚至一帧都看不到）。所以照 `developableSpawnHexes`
-     * 那一套：静态刷新时登记，`renderHealthBarTrails` 每帧推进，播完出队。
-     *
-     * 单位条不用进这个集合：`ZCUnitView.renderHealthBar` 由 `renderUnitSystem` 每帧调，
-     * 白条天然逐帧。只有地块条需要在动的时候把它从 0.15s 的节流里「捞」出来。
-    */
+     * 白条只活 0.13s，而 `renderHexSystem` 是 0.15s 节流 ⇒ 必须在静态刷新时登记、每帧推进、播完出队。
+     * 单位条不进这个集合：`ZCUnitView.renderHealthBar` 本来就每帧调。
+     */
     private readonly healthBarTrailHexes = new Set<number>();
 
 
     /**
-     * 兵种 id → idle 立绘缓存，传说横幅的回退链用（见 `resolveLegendArt` 2. / `resolveUnitFrame`）。
-     *
-     * 惰性填充，不在构造期预扫 `options.unitVisualPrefabs`：视图测试会直接
-     * `new ZCGameRenderWorld({...})` 并塞手写的 options 桩，构造期遍历那张表会在桩上抛
-     * `prefabs is not iterable`，把飘字/单位这些与卡牌毫不相干的用例一起带崩。
-     *
-     * 小卡牌（`ZCCardRevealView`）2026-10-12 起不再用它 —— 卡面走角色卡牌图。
-    */
+     * 兵种 id → idle 立绘缓存，传说横幅回退链用（`resolveLegendArt` / `resolveUnitFrame`）。
+     * 惰性填充：视图测试会用桩 options 直接构造，构造期遍历 `unitVisualPrefabs` 会在桩上抛错。
+     */
     private readonly unitFrames = new Map<string, SpriteFrame>();
     private map: readonly ZCHexConfig[] = [];
     /** 本局各资源点抽中的资源项（`hexId → itemId`）；建视图时按格取兵团骨骼用。*/
@@ -657,21 +554,13 @@ export class ZCGameRenderWorld {
      * 铺满前再从起点推回去、把深饱和色回正成阵营当前色（row8）。
     */
     private readonly sweep: ZCVictorySweep;
-    /**
-     * 开局「归属扩散」波：主城 + 周围邻格的底色从中立观感逐个换成归属色。
-     * 纯表现层，不回写模型 —— 归属在开局那一刻就已经分配好了，这里只决定它何时显示。
-    */
+    /** 开局「归属扩散」波：主城 + 周围邻格的底色从中立观感逐个换成归属色。 纯表现层，不回写模型 —— 归属在开局那一刻就已经分配好了，这里只决定它何时显示。 */
     private readonly claimWave: ZCClaimWave;
     /**
-     * 开局「点击金矿」提示的共享画布：惰性建在棋盘最上层 `CooldownOverlay` 上，整局复用一份。
-     *
-     * 为什么不画在格子自带的 `TerritoryOutline` 上（2026-10-15 row10 的旧做法）：那份 Graphics
-     * 和地块同层，相邻格的底色与建筑会按绘制顺序盖掉提示线 —— 用户 2026-10-26 截图里线被切掉
-     * 半圈，要求「描边需要覆盖在最上层」。抬到棋盘最后一个图层（prefab 子节点序：…、
-     * `BuildingOverlay`、`CooldownOverlay`）⇒ 一定压在所有地块、城墙、资源图标、建筑与冷却环之上。
-     *
-     * 代价仍是 6 条边、一格一画布变成一份共享画布（比 per-cell 更省）。
-    */
+     * 开局「点击金矿」提示的共享画布：惰性建在棋盘最上层 `CooldownOverlay`，整局复用一份。
+     * 不能画在格子的 `TerritoryOutline` 上（同层会被邻格底色与建筑盖掉半圈）。
+     * 挂最后一层 ⇒ 压在所有地块、城墙、资源图标、建筑与冷却环之上。
+     */
     private hintOutlineNode: Node | null = null;
     private hintOutlineGraphics: Graphics | null = null;
     /** 上一次写进提示画布的透明度（`0` = 没开）；2% 死区靠它挡噪声，`Graphics` 上读不到。*/
@@ -679,7 +568,7 @@ export class ZCGameRenderWorld {
     /**
      * 提示目标的 hexId（`null` = 还没找到 / 已经收手）。
      *
-     * 2026-10-26 起提示要一直呼吸到金矿被点，所以"每帧全盘 find 金矿"不能再用：
+ * 起提示要一直呼吸到金矿被点，所以"每帧全盘 find 金矿"不能再用：
      * 找到一次就缓存 id，之后每帧只查这一格还值不值得提示（`hexesById` 一跳）。
     */
     private hintTargetHexId: number | null = null;
@@ -687,14 +576,9 @@ export class ZCGameRenderWorld {
     private hintTargetKind: ZCHintTargetKind = 'tile';
     /**
      * 提示通道是否已经收工（目标被点掉 / 对局结束 / 换局复位）。
-     *
-     * 收工后整条通道直接返回：目标被点掉之后 `renderDynamic` 仍然每帧都在跑，
-     * 不结账就等于整局白扫一遍。
-     *
-     * 「这一刻还没找到目标」不能结账：开局头几帧（归属扩散波还没铺完）目标格的
-     * `canDevelop` 还没翻成 true，一收手就再也起不来 —— 这正是 2026-10-26 那次
-     * 「描边呼吸看不到」的成因之一。
-    */
+     * 收工后整条通道直接返回：`renderDynamic` 每帧都跑，不结账就是整局白扫。
+     * 「这一刻还没找到目标」不能结账：开局头几帧目标格 `canDevelop` 还没翻成 true。
+     */
     private hintOutlineSettled = false;
     /** 整体外轮廓（放大副本）材质；所有非己方 Spine 共用一份，靠顶点色区分阵营。*/
     private readonly unitOutlineCopyMaterial: Material | null;
@@ -772,10 +656,7 @@ export class ZCGameRenderWorld {
         );
     }
 
-    /**
-     * 选点阶段传 ZCMatchMap（无 model），按 select 地图的 playable 格建实体；
-     * 正式战斗传入明确的地图配置，按该 map 建实体。
-    */
+    /** 选点阶段传 ZCMatchMap（无 model），按 select 地图的 playable 格建实体； 正式战斗传入明确的地图配置，按该 map 建实体。 */
     initialize(mapConfig: ZCMatchMap): void {
         this.clearSpawnRegionHints();
         // 换局 / 换图后选点缓存键必须失效，否则新一局的首次整盘渲染会被上一局的键挡掉。
@@ -814,7 +695,7 @@ export class ZCGameRenderWorld {
         //  prefab 上必须挂 `cc.Graphics`：不挂则整层零报错地什么都不画。
         this.outlineGraphics = this.boardLayer('OutlineLayer').getComponent(Graphics) ?? null;
         const outlineLayer = this.boardLayer('OutlineLayer');
-        // 中立资源图标层（2026-10-14 加）。不带 `!` 断言：棋盘 prefab 万一还没补这一层，
+ // 中立资源图标层。不带 `!` 断言：棋盘 prefab 万一还没补这一层，
         // 退化成「图标留在格节点里」就行 —— 表现为图标仍会被邻格切，但不该整局开不起来。
         this.resourceLayer = this.options.board.getChildByName('ResourceLayer') ?? null;
         // 角色层（单位 + 野怪一起排序，见 `characterLayer`）：建完棋盘就先立起来，
@@ -855,7 +736,7 @@ export class ZCGameRenderWorld {
             // 角色层同理整局不变：野怪要跟单位一起按 y 排序，就必须能搬进同一个父节点。
             view.setCharacterLayer(characterLayer);
             // 地面光斑的序列帧（抬升期点亮）。取不到时降级为「不画光」。
-            //  地块收场已改成「原地缩到最小」（2026-10-14），不再压扁 ⇒ 不再注入
+ // 地块收场已改成「原地缩到最小」，不再压扁 ⇒ 不再注入
             // `shaders/hex-flip` 那份透视材质（领地地图的翻格仍自带一份）。
             view.setGroundGlowFrames(this.hexGroundGlowFrames);
             // 脉冲段的序列帧：中间层播，按地块类型染色（兵营蓝紫 / 金矿绿）。
@@ -900,7 +781,7 @@ export class ZCGameRenderWorld {
         // 装饰与建筑之下：墙线要压过地块底图与领地轮廓，但建筑要压过墙线。
         //
         //  锚点必须是 `OutlineLayer` 而不是 `HexLayer`：`OutlineLayer` 是共享轮廓的 Graphics
-        // （2026-10-08 加在 HexLayer 之后）。按 `HexLayer + 1` 插会把城墙塞到轮廓之下 ——
+ // （加在 HexLayer 之后）。按 `HexLayer + 1` 插会把城墙塞到轮廓之下 ——
         // 墙砖压在轮廓线上，视觉上像"轮廓从墙里穿出来"。锚点跟着"地块之上最靠下的那层"走。
         this.options.wallLayer.setParent(this.options.board);
         this.options.wallLayer.setSiblingIndex(outlineLayer.getSiblingIndex() + 1);
@@ -991,9 +872,7 @@ export class ZCGameRenderWorld {
         }
     }
 
-    /**
-     * 将自由装饰铺到 prefab 的常驻 `DecorLayer`。调用方提供帧；重复调用会先清空旧节点。
-    */
+    /** 将自由装饰铺到 prefab 的常驻 `DecorLayer`。调用方提供帧；重复调用会先清空旧节点。 */
     installDecor(
         placements: readonly ZCDecorPlacement[],
         frames: ReadonlyMap<string, SpriteFrame>,
@@ -1170,15 +1049,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 选点阶段的【确认位置】按钮：定位到基地正下方 `SPAWN_BASE_CONFIRM_ROW_OFFSET` 格，随基地走。
-     *
-     * 坐标口径与地块完全一致（`mapToViewX/Y` 的棋盘层局部坐标）—— 按钮已被 `ZCGame` 改挂到
-     * `mapLayer` 下，和基地建筑同层同缩放，所以「2 格间距」在世界坐标里恒成立，不随地图缩放漂移。
-     *
-     * 只有我方正在选点时才显示：玩家一确认（`isPlacing(ZCOwner.Player)` 转 false，尽管整体阶段
-     * 要等我方与 AI 都确认才结束）按钮就收起来 —— 需求 4「点击【确认位置】后退出选基地模式」。
-     * 显隐之外的一切（绿勾染色、点击回调）仍归 `ZCSpawnSelectionView`，这里不重复管，
-     * 避免同一个按钮出现两套判据。
-    */
+     * 坐标与地块同一口径（`mapToViewX/Y` 的棋盘层局部坐标），按钮与基地同层同缩放，「2 格间距」不漂移。
+     * 只有我方正在选点时显示（`isPlacing(Player)` 转 false 就收起）；显隐之外的染色 / 回调归 `ZCSpawnSelectionView`。
+     */
     private renderSpawnConfirmButton(baseHexId: number | null): void {
         const node = this.spawnConfirmButton;
         if (!node || !node.isValid) return;
@@ -1237,7 +1110,7 @@ export class ZCGameRenderWorld {
                 monsterView.renderMonsterFocus(hex, now);
                 monsterView.renderMonsterAttack(feature.claimed ? undefined : feature.attackStartedAt, now, feature.monsterFacing);
                 //  野怪刚被玩家方打下：视图形色已经回正常（`zcMonsterTintStateOf` 的 `captured`）。
-                //  🔴 这里**不再**补出生光柱（2026-11-30 第 69 批改口径）：野怪原地只播「溶解消失」
+ // 🔴 这里**不再**补出生光柱（改口径）：野怪原地只播「溶解消失」
                 //  （走 `events.monsterDeaths` 那条），被收服的那只改在**主城 / 兵营 / 己方占据格**
                 //  出生，光柱由它自己的 `isBirth` 那一路播（见 `renderUnitEntity`，倍率 130%）。
                 //  两边都播就会变成「尸体上立一根光柱、基地上又立一根」。
@@ -1301,15 +1174,10 @@ export class ZCGameRenderWorld {
 
     /**
      * 中立资源获取特效（金币 / 神器飞向 HUD 栏位）每帧推进。
-     *
-     * 为什么单开一条：飞行只有 0.6s ~ 1.5s，走 `renderStatic` 的 0.15s 节流会一顿一顿
-     * （与飘字 / 激活 / 抖动同一批「必须逐帧」的通道对齐）。
-     *
-     * 只消费 `frame.neutralRewards`（模型在发奖那一拍入队）；事件被模型 `prune` 摘掉后
-     * 特效类在同一帧销毁对应节点。金矿（激活）、兵力（出生）不进这条通道。
-    */
+     * 飞行只有 0.6~1.5s，走 `renderStatic` 的 0.15s 节流会一顿一顿；只消费 `frame.neutralRewards`。
+     */
     private renderNeutralRewards(frame: ZCGameRenderFrame): void {
-        // 旧测试手搓的 frame 没有 `neutralRewards` 字段（该字段 2026-10-20 才加）——
+ // 旧测试手搓的 frame 没有 `neutralRewards` 字段（该字段 才加）——
         // 拿不到就按「本帧无事件」处理，而不是 `undefined.length` 崩掉。
         const rewards = frame.neutralRewards ?? EMPTY_NEUTRAL_REWARDS;
         if (!rewards.length && this.neutralRewardFx.size === 0) return;
@@ -1342,27 +1210,12 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 开局「点击金矿」提示：给金矿那一格套一圈整体描边一直呼吸到它被点（需求 2026-10-26）。
-     *
-     * 旧口径（2026-10-15 row10）只闪 4 个周期（4.4s）就自动收手 —— 玩家进对局慢一拍 /
-     * 先看了别处，提示就已经消失，等于没提示。现在改成：
-     * - 曲线没有窗口（`zcNeutralHintAlpha` 只要 `elapsed >= 0` 就一直 `1 ↔ 0.15` 呼吸）；
-     * - 什么时候收手只看"还能不能点"：目标被开发 / 被领走（地块不再 `canDevelop`、
-     * 资源点不再是金矿）或对局已经结束（结算演出，提示不该压在胜利扫场上）⇒ 收掉描边并结账
-     * （`hintOutlineSettled`），之后不再每帧查。
-     *
-     * 目标口径 2026-10-26 修：优先金矿地块（`tileType = mine`，画 `icon_jk` + 造价 ——
-     * 开局那圈里的「金矿图标 + 50」），退而求其次才是中立金矿资源点。原来只认资源点，
-     * 而这张图的金矿表现成地块类型 ⇒ 目标永远找不到，描边一格都没闪过。见 `findMineHintTarget`。
-     *
-     * 目标 id 只在第一次找到之后缓存（`hintTargetHexId`），不做每帧全盘 find ——
-     * 提示现在是"整局常驻到被点"，`renderDynamic` 又是每帧都跑的。
-     *
-     * 绘制落点：棋盘最上层的共享画布（`ensureHintOutlineGraphics`），不在格子自带的
-     * `TerritoryOutline` 上 —— 那份会被邻格底色与建筑盖掉半圈。
-     *
-     * 必须挂在 `renderDynamic` 上：呼吸要 60fps，走 `renderStatic` 的 0.15s 节流会变成频闪。
-    */
+     * 开局「点击金矿」提示：给金矿那一格套一圈整体描边，一直呼吸到它被点。
+     * 旧口径只闪 4 个周期就收手，玩家慢一拍就看不到；现在曲线没有窗口，收手只看「还能不能点」。
+     * 目标优先金矿地块（`tileType = mine`），再退到中立金矿资源点；id 第一次找到后缓存，不每帧全盘 find。
+     * 绘制落点是棋盘最上层的共享画布（`ensureHintOutlineGraphics`），不在格子的 `TerritoryOutline` 上。
+     * 必须挂 `renderDynamic`：呼吸要 60fps，走静态刷新会变成频闪。
+     */
     private renderNeutralHint(frame: ZCGameRenderFrame): void {
         if (this.hintOutlineSettled) return;
         // 对局已经结束（结算演出 / 扫场）⇒ 直接收手：提示是给"还能点"的阶段用的，
@@ -1426,13 +1279,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 提示画布（惰性建在棋盘最上层 `CooldownOverlay` 上，整局复用）。
-     *
-     * 图层顺序见 `ZCGameBoard.prefab` 的子节点序：`MapWater / HexLayer / OutlineLayer /
-     * ResourceLayer / DecorLayer / BuildingOverlay / CooldownOverlay`。挂最后一层并在
-     * `setParent` 时追加到子节点序末尾 ⇒ 一定压在所有地块、城墙、资源图标、建筑与冷却环之上。
-     * 城墙层是运行时插到 `OutlineLayer + 1` 的，也在它之下。
-    */
+     * 提示画布（惰性建在棋盘最上层 `CooldownOverlay`，整局复用）。
+     * 图层序：`MapWater / HexLayer / OutlineLayer / ResourceLayer / DecorLayer / BuildingOverlay / CooldownOverlay`；
+     * 追加到末位 ⇒ 压在所有地块、城墙、资源图标、建筑与冷却环之上。
+     */
     private ensureHintOutlineGraphics(): Graphics | null {
         // 判活看节点：画布是节点的子组件，节点没了组件必然一起失效；反过来只查组件
         // 在自己的桩/老版本上不一定有 `isValid`，会每帧重建一份画布。
@@ -1476,16 +1326,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 给某一格的建筑登记一次抖动（见 `ZCHexView.playBuildingShake`）。
-     *
-     * 三个来源共用它：
-     * · 产兵（需求 row5）：兵营 `spawnClocks` 走到 `recruitIntervalSeconds` 就产一批兵，
-     * 那批新兵首次出现在快照的帧正是「倒计时结束」这一拍（调用点在 `renderUnitEntity` 的
-     * `isBirth` 分支）。一波多只新兵同帧出生 ⇒ 每只都登记一次、起点相同 ⇒ 建筑只抖一下。
-     * · 产金（需求 row12 / row13）：主城 / 金矿的金币倒计时结束时模型推来一条通知，
-     * 由 `renderBuildingShakes` 取走后再调这里。
-     *
-     * 取不到视图（换图 / 换局）就当没发生 —— 抖动是纯表现，不值得为它兜错。
-    */
+     * 三个来源共用：产兵（`renderUnitEntity` 的 `isBirth`）、产金（`renderBuildingShakes` 取通知）。
+     * 一波多只新兵同帧出生时起点相同 ⇒ 建筑只抖一下。取不到视图就当没发生。
+     */
     private triggerBuildingShake(hexId: number, now: number, stretch?: number): void {
         const view = this.hexViewOf(hexId);
         if (!view) return;
@@ -1494,16 +1337,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 每帧推进所有正在抖的建筑（挂 `renderDynamic`，与单位 / 卡牌同拍），
-     * 并先取走本帧模型攒下的产金抖动通知。
-     *
-     * 为什么单开一条：`renderHexSystem` 挂在 `renderStatic` 上、由 `ZCGame.update` 按 0.15s 节流，
-     * 而抖动只有 2 × `SPAWN_SHAKE_PHASE_SECONDS` = 0.24s —— 6.7fps 根本播不出「先 Y 后 X」。
-     * 通知通道平时是空的、抖动集合平时也是空的，两处都只多一次 `length` / `size` 判断。
-     *
-     * 抖动通知由 `ZCGame` 在本帧显式取走后传入：抖动不幂等，攒着不取
-     * 或者取两遍就会一直重头抖。起点用这口与单位 / 卡牌共用的时钟（通知本身不带时间）。
-    */
+     * 每帧推进所有正在抖的建筑（挂 `renderDynamic`），并先取走本帧模型攒下的产金抖动通知。
+     * 抖动只有 0.24s，`renderStatic` 的 0.15s 节流播不出「先 Y 后 X」。
+     * 通知必须每帧取走：抖动不幂等，攒着或取两遍会一直重头抖。
+     */
     private renderBuildingShakes(frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents): void {
         const shakes = events.buildingShakes;
         if (!shakes.length && !this.buildingShakeHexes.size) return;
@@ -1517,14 +1354,9 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 每帧推进建筑摧毁特效，并取走本帧模型攒下的「建筑被打掉」通知。
-     *
-     * 挂着 `renderDynamic`（与单位 / 卡牌同拍）：烟雾只活 `clip.duration`（4 帧 @12fps ≈ 0.33s），
-     * 走 `renderStatic` 的 0.15s 节流会漏掉帧、看着像掉帧爆炸。
-     *
-     * 回收必须写在「有无通知」的判空之前 —— 不然没有新拆楼的那些帧就永远不回收，
-     * 播完的烟雾节点会一直挂在 mapLayer 上。
-    */
+     * 每帧推进建筑摧毁特效，并取走本帧「建筑被打掉」通知。
+     * 烟雾只活 `clip.duration`（≈0.33s），走静态刷新会漏帧。回收必须写在「有无通知」判空之前。
+     */
     private renderBuildingDestructions(frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents): void {
         const now = this.visualTime(frame);
         this.effectPool.recycleBuildingDestroyFx(now);
@@ -1541,15 +1373,9 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 中立资源野怪被打下时，在**它自己那一格**补一团阵亡特效（溶解消失，2026-11-30 第 69 批）。
-     *
-     * 为什么必须由模型报一条通知：野怪不是 `snapshot.units` 里的单位，它挂在
-     * `hex.neutralFeature` 上；模型一拍内就写了 `claimed = true` + `neutralResourceId = null`，
-     * 地块视图下一帧就把骨骼收掉 —— 视图自己永远看不到「刚才这格有野怪、现在没了」。
-     *
-     * 挂着 `renderDynamic`（与单位同拍）：阵亡特效只活 1.1s，走 `renderStatic` 的 0.15s
-     * 节流会晚到一两拍，看着就是「人先没了、特效后补」。
-     * 回收不在这里做 —— 它和单位阵亡共用 `deathFxNodes`，由 `renderEffectSystem` 逐帧推。
+     * 中立资源野怪被打下时，在**它自己那一格**补一团阵亡特效（溶解消失）。
+     * 野怪挂在 `hex.neutralFeature` 上，模型一拍内就清掉 ⇒ 视图看不到「刚才有野怪、现在没了」，必须由模型报通知。
+     * 挂 `renderDynamic`：特效只活 1.1s，静态刷新会「人先没了、特效后补」。
      */
     private renderMonsterDeaths(frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents): void {
         const deaths = events.monsterDeaths;
@@ -1565,24 +1391,18 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 每帧推进「开局归属扩散」波（挂 `renderDynamic`，与单位 / 卡牌同拍）。
-     *
-     * 为什么单开一条：`renderHexSystem` 挂在 `renderStatic` 上、由 `ZCGame.update` 按 0.15s 节流，
-     * 而每格自己的换色过渡只有 `ZC_CLAIM_WAVE_FADE_SECONDS = 0.1s` —— 6.7fps 会把它压成
-     * 一帧硬切，看不到"过渡"。这里逐格写色（`ZCClaimWave` 内部会跳过没变化的格，所以
-     * 每格整段只写十来次），平时不在播就只多一次 `active` 判断。
-    */
+     * 每帧推进「开局归属扩散」波（挂 `renderDynamic`）。
+     * 每格换色只有 0.1s，静态刷新会压成一帧硬切；`ZCClaimWave` 内部跳过没变化的格。
+     */
     private renderTerritoryClaimWave(frame: ZCGameRenderFrame): void {
         if (!this.claimWave.active) return;
         this.claimWave.advance(this.visualTime(frame));
     }
 
     /**
-     * 抽卡小卡牌：与飘字同一套「按 id 对齐、新增即建、过期即回收」的池化写法。
-     *
-     * 必须每帧刷（同 renderFloatTexts）：卡牌只活 2 秒多，跟棋盘重建的
-     * 0.15s 节流会一卡一卡。
-    */
+     * 抽卡小卡牌：与飘字同一套「按 id 对齐、新增即建、过期即回收」的池化写法。 
+     * 必须每帧刷（同 renderFloatTexts）：卡牌只活 2 秒多，跟棋盘重建的 0.15s 节流会一卡一卡。
+     */
     renderCardReveals(frame: ZCGameRenderFrame): void {
         // 全局缺 prefab ⇒ 整条通道不生效，方法开头就退（循环内 return 会截断后续实体渲染）。
         const cardRevealPrefab = this.options.cardRevealPrefab;
@@ -1624,15 +1444,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 传说卡出场横幅：与小卡牌同源（都读渲染帧的卡牌事件），只筛出金卡（tier 4）。
-     *
-     * 为什么不再建一条模型层队列：横幅要展示的东西（owner / 卡名 / 兵种 / 时长）与小卡牌逐字相同，
-     * 多一条队列就多一处会跟 `pushCardReveal` 脱节的状态。这里按 id 对齐的池化写法与
-     * `renderCardReveals` 完全一致，只是换了挂载层与对象池 key。
-     *
-     * 挂全屏层而不是 `mapLayer`：横幅的落位按本局人数在屏幕上等分（横向跟着人数变），
-     * 跟着棋盘滚动 / 被 view 的 Mask 裁掉都不对。
-    */
+     * 传说卡出场横幅：与小卡牌同源（都读渲染帧的卡牌事件），只筛金卡（tier 4）。
+     * 不再建模型层队列：展示内容与小卡牌逐字相同，多一条队列就多一处会脱节的状态。
+     * 挂全屏层：落位按本局人数等分，跟棋盘滚动或被 Mask 裁掉都不对。
+     */
     renderLegendBanners(frame: ZCGameRenderFrame): void {
         // 全局缺 prefab ⇒ 整条通道不生效，方法开头就退（循环内 return 会截断后续横幅渲染）。
         const prefab = this.options.legendBannerPrefab;
@@ -1690,12 +1505,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 横幅竖排均分的落位上下文：本局人数 + 全屏层宽高。
-     *
-     * 竖排的每格高 = 层高 / 人数（见 `ZCGameLegendBannerView.bannerHeightOf`），
-     * 所以层高是落位与高度的唯一真源；层宽只用于滑入动画的起止位置
-     * （弹出方式保持原来的横向滑入）。都取 `overlayLayer` 的 `UITransform`（HUD 根就是全屏），
-     * 拿不到就返回 0 —— 视图会回退到设计稿 720×1280（工程 `designResolution`）。
-    */
+     * 每格高 = 层高 / 人数，层宽只用于滑入动画的起止位置；都取 `overlayLayer` 的 `UITransform`。
+     * 拿不到返回 0 ⇒ 视图回退到设计稿 720×1280。
+     */
     private legendBannerPlacement(frame: ZCGameRenderFrame): {
         readonly playerCount: number;
         readonly viewWidth: number;
@@ -1713,14 +1525,9 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 野怪击杀横栏（挂 `renderDynamic`，与卡牌 / 传说卡横幅同拍）。
-     *
-     * 与 `renderLegendBanners` 的三点不同：
-     *  - 同一时刻只显示一条：取 `monsterClaim` 里 id 最大的那条；模型队列在 1.156s 后自己走完，
-     *    这条横栏没有下一帧就 `active = false` —— 重复击杀会因 id 变大而重新滑入。
-     *  - 单例常驻：不借对象池，节点建好后一直挂在全屏层上（隐藏时留着，省掉每次击杀的实例化）。
-     *  - 落位在屏幕上部（见 `ZCGameKillBannerView`），不需要按人数分格。
-    */
+     * 野怪击杀横栏（挂 `renderDynamic`）。
+     * 与传说横幅三点不同：同一时刻只显示 id 最大的一条；单例常驻不走对象池；落位在屏幕上部，不按人数分格。
+     */
     renderKillBanners(frame: ZCGameRenderFrame): void {
         const prefab = this.options.killBannerPrefab;
         if (!prefab) {
@@ -1765,20 +1572,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 传说卡首次放大招的通报：**在玩家名字列表下方纵向排队**，形象 + 技能名一块。
-     *
-     * 位置口径变过（用户 2026-11-25）：
-     *
-     * - 旧：贴施法者格心（`mapLayer` + `mapToViewX/Y`），棋盘一拖、单位一跑就对不上，
-     *   而且换到群战里三条通报会互相盖住（截图里的「警兵武将技」压在单位身上）；
-     * - 新：挂全屏演出层（`overlayLayer`），锚点在玩家列表底边，按 0/1/2 号位往下排，
-     *   项间距 `ZC_SKILL_ANNOUNCE_STACK_GAP`、最多 `ZC_SKILL_ANNOUNCE_STACK_MAX` 条。
-     *
-     * 槽位**每帧按存活顺序重排**：这一批通报时长相同、几乎同时入队，重排只在末尾那条
-     * 到期时发生一次（等于「上面空出来，下面往上补一格」），比固定槽位留下的空洞更好看。
-     *
-     * 队列已在模型侧按「同时最多 3 条」拒收多余的那条（`pushSkillAnnounce`），
-     * 这里再按 `ZC_SKILL_ANNOUNCE_STACK_MAX` 兜一道，防止老快照 / 测试桩塞超过 3 条。
+     * 传说卡首次放大招的通报：在玩家名字列表下方纵向排队，形象 + 技能名一块。
+     * 旧做法贴施法者格心，棋盘一拖就对不上、群战里三条会互相盖住；现在挂全屏演出层，锚点在列表底边。
+     * 按 0/1/2 号位往下排，项间距 `ZC_SKILL_ANNOUNCE_STACK_GAP`、最多 `ZC_SKILL_ANNOUNCE_STACK_MAX` 条。
+     * 槽位每帧按存活顺序重排（末尾到期时整体上补一格）；模型侧已按 3 条拒收，这里再兜一道。
      */
     renderSkillAnnounces(frame: ZCGameRenderFrame): void {
         const now = this.visualTime(frame);
@@ -1823,11 +1620,8 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 通报队列的锚点：玩家列表**底边**在全屏演出层里的局部坐标。
-     *
-     * `anchorY` 是「第一条通报的顶边」—— 再往上就是玩家名字最后一行，正好接着排。
-     * 拿不到锚点节点时退回样式里的兜底值（不返回 null：那样这条通报就永远不显示，
-     * 而且零报错，比位置差一点难查得多）。
+     * 通报队列的锚点：玩家列表**底边**在全屏演出层里的局部坐标（`anchorY` = 第一条通报的顶边）。
+     * 拿不到锚点时退回样式兜底值，不返回 `null` —— 那样通报永远不显示且零报错，比位置差一点难查得多。
      */
     private skillAnnounceAnchorLocal(): { x: number; topY: number } {
         const fallback = {
@@ -1852,10 +1646,7 @@ export class ZCGameRenderWorld {
 
     /**
      * 建一条通报节点（挂全屏演出层；位置由 `renderSkillAnnounces` 每帧按槽位写）。
-     *
-     * 卡面图取 `presentationArt.cardArtFrames`（= 卡表 `headIcon` → `icons/cardHead/**`，
-     * 整局预加载、与翻牌 / 传说卡横幅同一份），不另开一条加载通道；还没有图时也照常建节点
-     * （只显示名字），`refreshLegendCardArt` 之后新建的通报自然带上图。
+     * 卡面图取 `presentationArt.cardArtFrames`（整局预加载，与翻牌 / 传说横幅同一份）；还没图时照常建节点，之后 `refreshLegendCardArt` 补。
      */
     private createSkillAnnounce(announce: Readonly<ZCSkillAnnounce>): IZCSkillAnnounceNode | null {
         const layer = this.options.overlayLayer;
@@ -1882,20 +1673,14 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 注入 / 摘除选点阶段的【确认位置】按钮节点。
-     *
-     * 进 `startSpawnSelection`、出 `finishSpawnSelection` / `shutdown` —— 都是 `ZCGame` 调
-     * （借出时注入、归还时摘除）。摘除时必须显式置 `null`：`Node.destroy()` 当帧 `isValid`
-     * 仍为 true，只靠下面的 `isValid` 守卫会多写一帧坐标到一个正在销毁的节点上。
-    */
+     * 注入 / 摘除选点阶段的【确认位置】按钮节点（`ZCGame` 借出时注入、归还时摘除）。
+     * 摘除时必须显式置 `null`：`Node.destroy()` 当帧 `isValid` 仍为 true，只靠守卫会多写一帧坐标到正在销毁的节点。
+     */
     setSpawnConfirmButton(node: Node | null): void {
         this.spawnConfirmButton = node;
     }
 
-    /**
-     * 卡面帧到齐后补刷已经弹出来的横幅与小卡牌（帧表本身在控制器上，视图按 id 现取）。
-     * 卡视图要作废内容键，否则它缓存着"当时没有卡面图"的那一帧、会一直停在建筑图上。
-    */
+    /** 卡面帧到齐后补刷已经弹出来的横幅与小卡牌（帧表本身在控制器上，视图按 id 现取）。 卡视图要作废内容键，否则它缓存着"当时没有卡面图"的那一帧、会一直停在建筑图上。 */
     refreshLegendCardArt(): void {
         for (const view of this.legendBannerViews.values()) {
             if (view.isValid) view.setArtResolver((item) => this.resolveLegendArt(item));
@@ -1922,25 +1707,17 @@ export class ZCGameRenderWorld {
         return this.resolveBuildingFrame(reveal.cardId, reveal.building);
     }
 
-    /**
-     * 本帧快照（描边染色用）。与 `UNIT_PRESENTATION_SCRATCH` 同口径：复用字段，
-     * 不在调用点新建闭包／对象。
-    */
+    /** 本帧快照（描边染色用）。与 `UNIT_PRESENTATION_SCRATCH` 同口径：复用字段， 不在调用点新建闭包／对象。 */
     private territoryFrame: ZCGameRenderFrame | null = null;
 
     /** 逐格归属的稳定引用（整局一份，每帧直接传）。*/
     private readonly ownerForHex = this.territoryOwnerForHex.bind(this);
 
     /**
-     * 逐格归属：领地底图与描边共用同一处实现（分开算就会出现「底图一个色、轮廓另一个色」）。
-     *
-     * 1. 扫场期间用胜利方覆盖真实归属（纯表现层，不回写模型）；
-     * 2. 中立且可开发的格子按可开发方染色。
-     *
-     * 2026-10-26 起不再有「按住窗」这一层：新点亮邻格的图标 / 价格在点击那一拍就跟脉冲一起
-     * 出现（生成动画只做缩放 + 淡入，不改归属），所以描边与图标天然同帧 —— row9 的
-     * 「描边不许比图标先变色」由「同一处判据 + 同一次静态刷新」保证。
-    */
+     * 逐格归属：领地底图与描边共用同一处实现（分开算会出现「底图一个色、轮廓另一个色」）。
+     * 扫场期间用胜利方覆盖真实归属（纯表现，不回写模型）；中立且可开发的格子按可开发方染色。
+     * 描边与图标天然同帧：同一处判据 + 同一次静态刷新。
+     */
     private territoryOwnerForHex(id: number): ZCFaction {
         const sweepOwner = this.sweep.ownerForHex(id);
         if (sweepOwner) return sweepOwner;
@@ -1982,14 +1759,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 兵种 id → 该兵种的 idle 立绘（带缓存），小卡牌卡面用。
-     *
-     * 单位视觉 Prefab 的形状是约定死的：1 个节点 + 1 个 `cc.Sprite`，`spriteFrame` 静态绑到
-     * `units/<兵种>/atlas/<兵种>-idle_0`（实测 28 个兵种全部如此），所以 `initialize` 时直接从
-     * 模板节点读组件即可，不必另建「兵种 → 图路径」表 —— 多一张表就多一处会跟美术改路径脱节的地方。
-     *
-     * 取不到就当这个兵种没有立绘，卡面回退建筑图；连 `unitVisualPrefabs` 不是 Map
-     * （视图测试的 options 桩就是普通对象）也算取不到，绝不抛错。
-    */
+     * 单位视觉 prefab 形状约定死：1 节点 + 1 `cc.Sprite`，`spriteFrame` 静态绑 `units/<兵种>/atlas/<兵种>-idle_0`。
+     * 取不到就当没有立绘，卡面回退建筑图；`unitVisualPrefabs` 不是 Map 也算取不到，绝不抛错。
+     */
     private resolveUnitFrame(unitId: string): SpriteFrame | null {
         return this.unitFrames.get(unitId) ?? null;
     }
@@ -2036,18 +1808,14 @@ export class ZCGameRenderWorld {
 
     /**
      * 受击特效：与飘字同一套「按 id 对齐、新增即建、过期即回收」的池化写法。
-     *
-     * 必须每帧刷（不能跟棋盘重建的 0.15s 节流）：受击总共只有 0.15s，
-     * 一卡一卡会看到「闪一下、消失、再闪一下」。
-     *
-     * 播放 / 回收 / 挂点（挂 mapLayer、不挂被打单位）/ 棋盘坐标换算都在 `ZCEffectPool` 内。
-    */
+     * 必须每帧刷：受击总共只有 0.15s，走 0.15s 节流会「闪一下、消失、再闪一下」。
+     */
     renderHitFxs(frame: ZCGameRenderFrame): void {
         const now = this.visualTime(frame);
         this.effectPool.recycleHitFx(now);
         //  走 `syncHitFx` 而不是逐个 `playHitFx`：`frame.hitFxs` 是模型层整条存活队列
         // （0.15s 内每帧都在），逐帧重新 `play()` 会把动画 seek 回第 0 帧
-        // ⇒ 受击特效「停顿在角色身上、播不动」（2026-10-16 山猫反馈）。
+ // ⇒ 受击特效「停顿在角色身上、播不动」（山猫反馈）。
         this.effectPool.syncHitFx(frame.hitFxs, now);
     }
 
@@ -2155,15 +1923,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 地块激活表现（开发成功后的「Y 上移 + 翻转」）每帧推进。
-     *
-     * 为什么单开一条：`renderHexSystem` 挂在 `renderStatic` 上、由 `ZCGame.update`
-     * 按 0.15s 节流 —— 6.7fps 播不出翻面，会一卡一卡（卡牌 / 特效 / 飘字都在
-     * `renderDynamic` 里每帧刷，这里对齐它们）。
-     *
-     * 只遍历当前有激活事件的格子，平时队列为空 ⇒ 零开销。事件过期由模型侧
-     * `prune` 摘掉，摘掉那一刻这里不再调它 ⇒ 要复位的话靠 `ZCHexView.render` 的
-     * 0.15s 兜底（同一条 `applyActivationFx`，幂等）。
-    */
+     * `renderHexSystem` 是 0.15s 节流，6.7fps 播不出翻面；只遍历当前有激活事件的格子，平时零开销。
+     * 事件过期由模型 `prune` 摘掉，复位靠 `ZCHexView.render` 的 0.15s 兜底（同一条 `applyActivationFx`，幂等）。
+     */
     private renderHexActivations(frame: ZCGameRenderFrame): void {
         const activations = frame.hexActivations;
         if (!activations.length) return;
@@ -2222,13 +1984,9 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 新点亮邻格的生成动画（需求 2026-10-26：「新格子的生成动画和地块脉冲动画同步播放」）
-     * 每帧推进。
-     *
-     * 为什么单开一条：`renderHexSystem` 挂在 `renderStatic` 上（0.15s 节流），生成动画只有
-     * `ZC_HEX_NEIGHBOR_SPAWN_SECONDS`（0.5s）—— 走静态刷新只剩 3~4 帧，"长大"会变成"跳大"。
-     * 队列平时为空 ⇒ 零开销；视图没了（换图 / 换局）也当播完处理。
-    */
+     * 新点亮邻格的生成动画每帧推进（需求：「新格子的生成动画和地块脉冲动画同步播放」）。
+     * 动画只有 0.5s，走 0.15s 静态刷新只剩 3~4 帧，「长大」会变成「跳大」。
+     */
     private renderDevelopableSpawns(frame: ZCGameRenderFrame): void {
         if (!this.developableSpawnHexes.size) return;
         const now = this.visualTime(frame);
@@ -2239,15 +1997,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 地块血条的扣血白条每帧推进（需求 2026-10-27：「被扣掉那段变白、0.13s 从右往左缩没」）。
-     *
-     * 为什么单开一条：白条只有 `HEALTH_BAR_DAMAGE_TRAIL_SECONDS`（0.13s），而
-     * `renderHexSystem` 挂在 `renderStatic` 上（0.15s 节流）—— 留在静态刷新里会「闪一帧就没」，
-     * 甚至一帧都看不到。与 `renderDevelopableSpawns` 完全同一套机制：集合平时为空 ⇒ 零开销。
-     *
-     * 这条通道不读模型：`advanceHealthBarTrail` 只用 `ZCHexView` 缓存的
-     * `lastBarRatio` + 时间轴重算宽度，不碰 `ProgressBar`、不改血量，纯表现。
-    */
+     * 地块血条的扣血白条每帧推进（需求：「被扣掉那段变白、0.13s 从右往左缩没」）。
+     * 白条只有 0.13s，静态刷新会「闪一帧就没」；与 `renderDevelopableSpawns` 同一套集合机制。
+     * 不读模型：只用 `ZCHexView` 缓存的 `lastBarRatio` + 时间轴重算宽度。
+     */
     private renderHealthBarTrails(frame: ZCGameRenderFrame): void {
         if (!this.healthBarTrailHexes.size) return;
         const now = this.visualTime(frame);
@@ -2258,14 +2011,9 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 主角复活环每帧推进（第 81 批）。
-     *
-     * 与 `renderHealthBarTrails` 同一套理由：`renderHexSystem` 挂在 0.15s 节流的静态刷新上，
-     * 3 秒倒计时会被切成 20 段 —— 环一跳 5%，看着像卡住的秒表。这里每帧只写一个 `fillRange`。
-     *
-     * 不维护队列：`frame.captainRespawns` 本身就是「本帧谁在复活」的权威列表，
-     * 而且平时是空表（`captainSpawnSeconds <= 0` 或主角都在场时）⇒ 零开销。
-     * 退场也不归这里管：复活结束那一拍列表里就没这一格了，下一次静态刷新会把徽标关掉。
+     * 主角复活环每帧推进。
+     * 3 秒倒计时走 0.15s 静态刷新会被切成 20 段，环一跳 5%，像卡住的秒表。
+     * 不维护队列：`frame.captainRespawns` 就是「本帧谁在复活」的权威列表，平时为空。
      */
     private renderCaptainRespawns(frame: ZCGameRenderFrame): void {
         const respawns = frame.captainRespawns;
@@ -2278,17 +2026,10 @@ export class ZCGameRenderWorld {
 
     /**
      * 把整盘领地轮廓汇总到 `OutlineLayer` 的单个 `cc.Graphics` 上。
-     *
-     * 逐边描线的判据（`boundaryMask` 的 bit 含义）全在 `buildTerritoryBoundaryMasks` 里，
-     * 这里只负责把同一份 mask 画到共享画布上，不碰判据。
-     *
-     * 复用 `ownerForHex` + `boundaryMasks`（与地块底图染色同一套口径），保证
-     * 「底图颜色」和「轮廓颜色」永远一致 —— 分成两处算就会在某帧对不上。
-     *
-     * 调用点：`renderHexSystem`（正式对局）和 `renderSpawnSelection`（选点阶段）。
-     * 两者都只在内容变化时被调（见各自的 `contentKey` / 选点状态机），
-     * 不是每帧。`ZCHexView` 不再挂载逐格轮廓画布。
-    */
+     * 逐边判据（`boundaryMask` 的 bit 含义）在 `buildTerritoryBoundaryMasks`，这里只负责画。
+     * 复用 `ownerForHex` + `boundaryMasks`（与地块底图同一套口径），保证底图与轮廓永远同色。
+     * 调用点：`renderHexSystem` 与 `renderSpawnSelection`，都只在内容变化时调。
+     */
     private redrawSharedOutline(
         //  具名类型用现成的 `ZCHexConfig`（两个调用点传的就是它）—— 不再内联形状、
         // 也不套 `Readonly<…>`（元素字段没人改，那层包装只是噪音；数组本身仍是只读视图）。
@@ -2378,13 +2119,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 开始结算扫场：建步号表，但一格都不染。幂等 —— 已在播时忽略。
-     * 返回 false 表示这一盘没有可染的格子（全是虚空），调用方别等它。
-     *
-     * 起手不留亮格（`litStep = -1`，等第一次 `advanceVictorySweep` 才推到 0）是故意的：
-     * 镜头要先拉远到看得见整盘，如果这里就把起手那一格染上，玩家在原视角下会先看到
-     * 屏幕边上莫名变了一格、几百毫秒后镜头才动 —— 顺序反了。
-    */
+     * 开始结算扫场：建步号表，但一格都不染；幂等。
+     * 起手不留亮格（`litStep = -1`）：镜头要先拉远到看得见整盘，否则玩家会先看到屏幕边莫名变了一格。
+     * 返回 false = 这盘没有可染的格子（全是虚空），调用方别等它。
+     */
     startVictorySweep(frame: ZCGameRenderFrame, winner: ZCOwner): boolean {
         const wasActive = this.sweep.active;
         const started = this.sweep.start(this.map, winner);
@@ -2393,12 +2131,9 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 推进扫场。返回 true = 还在播，调用方要继续等、先别弹结算。
-     *
-     * 只在「点亮到新的一格」时才重画：整盘 200 来格的 spriteFrame 赋值，每帧无条件
-     * 刷会白白吃掉结算这几秒。逐格后重画频率高了一档，但 `ZCHexView.render` 自己用
-     * `contentKey` 挡掉了无变化的格，实际只有刚跨过边界的那一两格会真的换图。
-    */
+     * 推进扫场；返回 true = 还在播，调用方要继续等、先别弹结算。
+     * 只在点亮到新的一格时才重画：整盘 200 来格每帧无条件刷会白吃结算这几秒。
+     */
     advanceVictorySweep(frame: ZCGameRenderFrame, dt: number): boolean {
         if (this.sweep.advance(dt)) this.renderHexSystem(frame);
         return this.sweep.isPlaying;
@@ -2406,38 +2141,24 @@ export class ZCGameRenderWorld {
 
     /**
      * 这段扫场的总时长（秒）；没在播返回 0。
-     *
-     * 唯一用途：让「结算胜负 UI 特效」与地块翻转动画**同起同落**（用户 2026-11-25 口径
-     * 「持续的时间和地块翻转结算动画时间一致」）。与 {@link advanceVictorySweep} 的返回值
-     * 同源（都读 `ZCVictorySweep`），调用方不要另算一份时长。
+     * 唯一用途：让结算胜负 UI 特效与地块翻转**同起同落**，与 `advanceVictorySweep` 同源，调用方不要另算。
      */
     get victorySweepSeconds(): number {
         return this.sweep.durationSeconds;
     }
 
-    /**
-     * 中止扫场并把所有格子还原成真实归属的底色。
-     * 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局胜利方的颜色出场。
-    */
+    /** 中止扫场并把所有格子还原成真实归属的底色。 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局胜利方的颜色出场。 */
     clearVictorySweep(): void {
         this.sweep.clear();
         for (const view of this.hexViews.values()) view.setSweepOwner(null);
     }
 
     /**
-     * 开始播「开局归属扩散」波：两座主城各自为圆心，把中立格的底色从选点阶段铺的
-     * 半区色逐个换成战斗底色（半径越来越大、越往外越快）。
-     *
-     * 调用点在选点确认、正式对局建好之后（`ZCGame.finishSpawnSelection`）—— 那一刻模型里
-     * 的主城与邻格已经归属好了（它们不入波，一帧直接到位），而整盘底色还停在选点观感上。
-     *
-     * `selection` 只为取「这一格属于哪个半区」：那份分区口径（地图画的分区 / 按布局推导）
-     * 全在 `ZCSpawnSelection.regionOwnerOf` 里，这里不自己拼第二份。 必须在调用方把
-     * `spawnSelection` 置空之前调（`finishSpawnSelection` 里那个局部 `selection` 仍有效）。
-     *
-     * 返回 `false` = 这一盘没有要染的格（没有主城 / 主城全是中立 / 查不到半区），调用方不必等。
-     * 幂等 —— 已在播时直接返回 true，重复调用不会重排时间表。
-    */
+     * 开始播「开局归属扩散」波：两座主城各自为圆心，把中立格底色从半区色逐个换成战斗底色。
+     * 调用点在选点确认、正式对局建好之后；主城与邻格不入波，一帧直接到位。
+     * `selection` 只为取「这一格属于哪个半区」，分区口径全在 `ZCSpawnSelection.regionOwnerOf`。
+     * 必须在调用方把 `spawnSelection` 置空之前调。返回 false = 没有要染的格；已在播时幂等返回 true。
+     */
     startTerritoryClaimWave(frame: ZCGameRenderFrame, selection: ZCSpawnSelection): boolean {
         const map = frame.mapConfig;
         if (!map.homes || map.homes.length === 0) return false;
@@ -2461,10 +2182,7 @@ export class ZCGameRenderWorld {
         );
     }
 
-    /**
-     * 中止扩散波并把所有格交还常规渲染。
-     * 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局中途的过渡色出场。
-    */
+    /** 中止扩散波并把所有格交还常规渲染。 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局中途的过渡色出场。 */
     clearTerritoryClaimWave(): void {
         this.claimWave.clear();
     }
@@ -2475,7 +2193,7 @@ export class ZCGameRenderWorld {
         this.effectPool.recycleDeathFx(now);
         const activeIds = this.unitIds;
         activeIds.clear();
-        //  本帧「悬空施法」的单位（`self_aura` 区域上的 `casterLiftPx`，2026-11-11 麻辣铁锅 102603
+ // 本帧「悬空施法」的单位（`self_aura` 区域上的 `casterLiftPx`， 麻辣铁锅 102603
         //  「角色上移 30px」）。每帧重建：区域到期 ⇒ 下一帧就落回地面，不需要任何收尾逻辑。
         //  同一单位可能有多片区域（理论上），取最大值，不做累加 —— 累加会让叠两层时角色飞出画面。
         const liftByUnit = this.castLiftByUnit;
@@ -2528,7 +2246,7 @@ export class ZCGameRenderWorld {
             this.unitViews.set(entityId, view);
             this.unitEntityBySource.set(unit.id, entityId);
             //  绘制顺序不在这里摆：出生顺序不再是层序，`renderCharacterOrder` 每帧按
-            //  「层 + 屏幕 y」重排（2026-11-26 第 55 批）。分身的「垫在普通单位之下」
+ // 「层 + 屏幕 y」重排。分身的「垫在普通单位之下」
             //  已经由 `zcCharacterTierOf` 的 tier 0 承接，不再需要出生时插队。
         }
         const currentPosition = this.unitPosition(unit);
@@ -2555,13 +2273,13 @@ export class ZCGameRenderWorld {
         if (unitView) unitView.render(presentation);
         // 出生光柱挂到单位节点下（不是 mapLayer 的兄弟），这样它自动跟着插值后的位置走。
         if (isBirth) {
-            //  被收服的野怪：沿用同一套出生光柱，但放大到 130%（用户口径 2026-11-30 第 69 批
+ // 被收服的野怪：沿用同一套出生光柱，但放大到 130%（口径
             //  「沿用生成特效，放大成 130%」）。其余单位传 1 ⇒ 一个像素都不变。
             this.effectPool.playSpawnFx(this.scene.get(entityId).node, presentation.now,
                 unit.neutralReinforcement ? ZC_TAMED_SPAWN_FX_SCALE : 1);
             // 新兵自己原地抖一下（Y 拉 110% 回落、再 X 拉 110% 回落）。
             if (unitView) unitView.playSpawnShake(presentation.now);
-            // 生成它的建筑也抖一下（需求 2026-10-15 row5）：兵营产兵倒计时结束时，
+ // 生成它的建筑也抖一下（需求 row5）：兵营产兵倒计时结束时，
             // 建筑模型（根下的 BuildingIcon）同样「先 Y 后 X」抖一次。
             //
             // 判据用「出生单位的 `sourceHexId` 这一格的建筑是不是兵营」，不用「有没有冷却环」——
@@ -2592,11 +2310,9 @@ export class ZCGameRenderWorld {
 
     /**
      * 把「兵团」资源点要站的骨骼喂给地块视图。
-     *
-     * 卡 id 与数量逐格取自该格抽中的资源项（`neutralResourceGroup` 的 `param.resId` / `param.value`）；
-     * 骨骼 prefab 走既有 `unitVisualPrefabs`（已随首屏预加载），不额外加载。
-     * 不是兵团项 / 卡没单位 prefab ⇒ 喂 `null`，视图退回图标或文字兜底而不是留空格。
-    */
+     * 卡 id 与数量逐格取自资源项（`param.resId` / `param.value`），骨骼 prefab 走既有 `unitVisualPrefabs`。
+     * 不是兵团项 / 卡没单位 prefab ⇒ 喂 `null`，视图退回图标或文字兜底。
+     */
     private injectResourceUnits(view: ZCHexView, hexId: number): void {
         const item = neutralResourceItemOf(this.resourceItemByHex.get(hexId));
         const feature = item ? item.feature : undefined;
@@ -2642,22 +2358,17 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 动态对象挂到 `mapLayer` 的末尾（新建即置顶）并继承其 layer。
-     *
-     * 三处调用点（卡牌揭示 / 飘字 / 单位）都是「池里取出来 → 挂到棋盘层」的同一步，
-     * 顺序固定：先 `setParent`（此时 `children.length` 才包含本节点）→ 置顶 → 同步 layer。
+     * 动态对象挂到 `mapLayer` 末尾（新建即置顶）并继承 layer。
+     * 顺序固定：先 `setParent`（此时 `children.length` 才含本节点）→ 置顶 → 同步 layer。
      * 地面特效不走这里（要插到棋盘之后，见 `zcCombatEffectSiblingIndex`）。
-    */
+     */
     private attachToMapLayer(node: Node): void {
         node.setParent(this.options.mapLayer);
         node.setSiblingIndex(this.options.mapLayer.children.length - 1);
         node.layer = this.options.mapLayer.layer;
     }
 
-    /**
-     * 角色（单位 / 野怪）挂到角色层。层不可用（单测桩没走 `initialize`）时退回 `mapLayer`，
-     * 此时不排序 —— 宁可维持「出生顺序」的旧样子，也不要按猜的父节点乱挂。
-     */
+    /** 角色（单位 / 野怪）挂到角色层。层不可用（单测桩没走 `initialize`）时退回 `mapLayer`， 此时不排序 —— 宁可维持「出生顺序」的旧样子，也不要按猜的父节点乱挂。 */
     private attachToCharacterLayer(node: Node): void {
         const layer = this.characterLayer;
         if (!layer || !layer.isValid) {
@@ -2684,24 +2395,16 @@ export class ZCGameRenderWorld {
         layer.setParent(mapLayer);
         layer.setPosition(Vec3.ZERO);
         //  棋盘之后第一位。地面特效（`ground`）插到 `boardIndex + 1` 会把本层顶到 `+2`
-        //  ⇒ 地上的火圈 / 光斑仍在角色脚底，与第 30 批的层序口径一致。
+ // ⇒ 地上的火圈 / 光斑仍在角色脚底，与的层序口径一致。
         layer.setSiblingIndex(board.getSiblingIndex() + 1);
         this.characterLayer = layer;
         return layer;
     }
 
     /**
-     * 角色之间谁盖谁（2026-11-26 第 55 批，用户四条口径）：
-     * 1. 分身（`summonMasterId`）垫在最底；2. 地面按 y；3. 飞行与中立野怪整体在地面之上；
-     * 4. 「y 大的先画」（= 远者先画，近者压上来），与城墙砖同口径。
-     *
-     * 每帧重排而不是排一次：单位在走、野怪在巡逻，y 一直在变；顺序一变遮挡关系就变。
-     * 但**顺序没变就一个 `setSiblingIndex` 都不写** —— 写一次会让 cc 重建这份渲染数据，
-     * 46 个单位每帧全量写等于白扔一半帧。
-     *
-     * 血条 / 描边不单独排：单位的血条与描边本来就是单位节点的子节点，跟着自己走；
-     * 野怪的血条与集火按钮由 `ZCHexView` 搬进角色层并挂在身体之后（`extras`），
-     * 作为一整个角色参与排序。
+     * 角色之间谁盖谁（四条口径）：分身垫最底；地面按 y；飞行与中立野怪在地面之上；y 大的先画。
+     * 每帧重排而不是排一次：单位在走、野怪在巡逻，y 一直在变；但顺序没变就一个 `setSiblingIndex` 都不写。
+     * 血条 / 描边不单独排：单位的跟着子节点走，野怪的血条与按钮由 `ZCHexView` 挂进角色层（`extras`）。
      */
     private renderCharacterOrder(frame: ZCGameRenderFrame): void {
         const layer = this.characterLayer;
@@ -2727,7 +2430,7 @@ export class ZCGameRenderWorld {
             if (!view) continue;
             const body = view.monsterBodyNode;
             if (!body || !body.isValid || !body.active || body.parent !== layer) continue;
-            //  野怪整体算「空中层」（用户口径 2）：不参与地面单位的 y 混排。
+ // 野怪整体算「空中层」（口径 2）：不参与地面单位的 y 混排。
             //  id 取负数 ⇒ 同 y 时垫在单位之下，且与 `unit.id`（正数）不会撞。
             count = this.pushCharacterSlot(count, -(hex.id + 1),
                 zcCharacterTierOf({ monster: true }), body.position.y, body, view.monsterTrailingNodes);
@@ -2810,14 +2513,14 @@ export class ZCGameRenderWorld {
         const activeIds = this.effectIds;
         activeIds.clear();
         this.effectStates.length = 0;
-        //   「还没到点」的事件整条不建节点（2026-11-12 五雷轰顶「逐道出现」）。
+ // 「还没到点」的事件整条不建节点（五雷轰顶「逐道出现」）。
         //
         //  `startedAt` 允许落在未来：`ZCAttackResolutionSystem.castBoltLine` 一口气推 5 条
         //  `area` 事件，只靠 `startedAt = now + index × boltInterval` 排先后（判伤
         //  `nextWaveAt` 也各自错开）。这里原来无条件 `acquire` + `initialize`，而
         //  `initialize → mountVisual` 会立刻 `animation.stop()/play(默认 clip)` ⇒ 5 道雷在
         //  同一帧全部亮起、动画同拍，`ZCCombatEffectView.render` 又把负进度钳成 0
-        //  ⇒ 用户看到的就是「视觉上同时出现」（2026-11-12 第三次反馈；间隔改 0.15s 只改到了判伤）。
+ // ⇒ 看到的就是「视觉上同时出现」（第三次反馈；间隔改 0.15s 只改到了判伤）。
         //  到点后才建节点：出现时刻自然逐道错开，动画也从第 0 帧起播。
         const now = this.visualTime(frame);
         for (const event of frame.snapshot.combatEvents) {
@@ -2845,11 +2548,11 @@ export class ZCGameRenderWorld {
                 const key = `effect:${event.effectPrefabPath ?? ''}`;
                 const node = this.pool.acquire(key, () => instantiate(effectPrefab));
                 node.setParent(this.options.mapLayer);
-                // 层序：地面区域特效要压在所有角色之下（2026-10-30「形成火焰在脚底的视角」）。
+ // 层序：地面区域特效要压在所有角色之下（「形成火焰在脚底的视角」）。
                 // `mapLayer` 里没有「单位层」这种容器，单位 / 飘字 / 卡牌 / 受击特效全是平铺的兄弟节点，
                 // 规则是「新建就置顶」= 谁后创建谁在上 ⇒ 地面特效必须显式插队到棋盘之后，
                 // 靠创建顺序会出现"角色晚一帧出生就把火盖回去"的抖动。
-                // 2026-11-07：`area` 里也会出现生物本体（鹿神守护的小鹿），按路径登记了例外，
+ // `area` 里也会出现生物本体（鹿神守护的小鹿），按路径登记了例外，
                 // 所以走 `zcCombatEffectLayerOfPath`；未登记路径的结果与只看事件类型逐字相同。
                 node.setSiblingIndex(zcCombatEffectSiblingIndex(
                     zcCombatEffectLayerOfPath(event.type, event.effectPrefabPath),
@@ -2870,7 +2573,7 @@ export class ZCGameRenderWorld {
                     //  光束类特效（镭射飞龙）按路径认：同一份美术被普攻与「镭射死光」共用，
                     //  配一次两条都对；见 `ZCBeamEffect`。
                     event.effectPrefabPath,
-                    //  事件级染色（2026-11-23 第 43 批）：文明之火复用灼热地带的图但要蓝色，
+ // 事件级染色：文明之火复用灼热地带的图但要蓝色，
                     //  而火焰树妖自己的灼热地带保持紫 ⇒ 颜色跟着事件走，不覆盖路径表。
                     event.tint);
                 entityId = this.createEntity('effect', event.id, node);
@@ -2894,7 +2597,7 @@ export class ZCGameRenderWorld {
                 this.resolveMissingEffectArt(view, event.effectPrefabPath, now);
             }
             if (view) view.render(event, now, projectile, alpha);
-            //  跟随被挂上的单位（2026-11-30 第 66 批，巨力坚果「巨力护盾」停在原地）。
+ // 跟随被挂上的单位（巨力坚果「巨力护盾」停在原地）。
             //  🔴 必须在 `view.render` **之后**写：它每帧会用事件里的固定坐标重设一次位置。
             if (event.followSourceUnit) this.followSourceUnitPosition(event, entityId);
             //  诊断5.：首帧渲染后的节点真实状态（挂上了却在屏幕外 / 缩放 0 / 子节点不激活，
@@ -2916,22 +2619,11 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 把「挂在身上的持续表现」搬到**被挂单位**的当前坐标（2026-11-30 第 66 批）。
-     *
-     * 需求原文：「巨力坚果的护盾特效没有根据角色移动，停留在了原地」。
-     * 护盾那条事件是 `Melee`（`from == to`，`damage/radius` 全 0），`ZCCombatEffectView.render`
-     * 每帧按固定坐标摆位 ⇒ 圈自己不会动。这里在 render 之后补一次位置覆盖。
-     *
-     * 三个口径：
-     *  ① **用世界坐标中转**：单位挂在 `CharacterLayer`、特效挂在 `mapLayer`，两个父节点不同；
-     *     直接抄局部坐标会按两层各自的缩放/偏移错位。
-     *  ② 位置取**单位节点**而不是快照里的 `freeX/freeY`：节点上已经有逐帧插值，
-     *     跟得上移动与传送门飞行；用快照坐标会在插值帧之间滞后一截（看着像拖尾）。
-     *  ③ **不换父级**（节点仍留 `mapLayer`）：层序规则（`zcCombatEffectSiblingIndex`）与
-     *     `pool.release` 的回收路径一个字节都不用改 —— 挂到单位节点下虽然也能跟随，
-     *     但单位被回收时会把特效一起带走，还要额外维护 detach。
-     *
-     * 单位已离场 / 还没建出来 ⇒ 保持第一帧的落位（不要跳到 0,0）。
+     * 把「挂在身上的持续表现」搬到**被挂单位**的当前坐标（需求：「护盾特效没有根据角色移动，停留在了原地」）。
+     * ① 用世界坐标中转：单位在 `CharacterLayer`、特效在 `mapLayer`，直接抄局部坐标会错位。
+     * ② 位置取单位节点而非快照 `freeX/freeY`：节点已有逐帧插值，用快照会在插值帧间滞后。
+     * ③ 不换父级：层序规则与 `pool.release` 的回收路径都不用改，单位被回收也不会把特效带走。
+     * 单位已离场 / 还没建出来 ⇒ 保持第一帧落位（不要跳到 0,0）。
      */
     private followSourceUnitPosition(
         event: Readonly<ZCCombatEvent> | Readonly<ZCProjectileState>,
@@ -2949,21 +2641,12 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 特效美术「到货即挂」＋「没在清单就按需补载」，两个缺口合在这一个入口。
-     *
-     * 它们在战场上的表现完全一样（子弹整段飞行只剩一条 18px 通用短线，或彻底不可见），
-     * 但成因不同，必须分别处理：
-     *
-     * 1. 后补没挂：渐进局首帧 `effectVisualPrefabs` 是空 Map，节点以 `visualNode === null`
-     * 建出来，而本方法所在的渲染循环原来只在建节点那一刻调一次 `initialize` ⇒ 后补 job 到货
-     * 也没有任何人再挂。（2026-11-04 上午）
-     * 2. 压根没被要求加载：本局特效清单由 `buildZCVisualResourcePlan(heroIds)` 按后端英雄
-     * 名单过滤，兵营产兵 / 波次兵 / GM 临时加的兵不在名单里 ⇒ 路径一条都没进清单，后补也
-     * 永远不会到货。单位模型早就有同型的按需补载（`ZCUnitView.resolveVisual` → `RequestUnitArt`），
-     * 特效侧一直空着 —— 所以那两类兵的子弹是永久消失，且连「加载失败」都不报。
-     * （2026-11-04 下午：`ZCUnitView` 已报「兵种 68022 不在首屏美术清单里」，同一只兵的
-     * `磁电菇_子弹攻击` / `雷法师_武将闪电` 两条特效路径也同时取不到，就是这条。）
-    */
+     * 特效美术「到货即挂」+「没在清单就按需补载」，两个缺口合在这一个入口。
+     * 1. 后补没挂：渐进局首帧 `effectVisualPrefabs` 为空 Map，节点以 `visualNode === null` 建出；原逻辑只在建节点时
+     *    `initialize` 一次，后补到货也没人再挂。
+     * 2. 压根没被要求加载：特效清单按后端英雄名单过滤，兵营产兵 / 波次兵 / GM 临时兵不在名单里 ⇒ 永久消失且不报错。
+     * 单位侧早有同型按需补载（`ZCUnitView.resolveVisual` → `RequestUnitArt`），特效侧对齐它。
+     */
     private resolveMissingEffectArt(view: ZCCombatEffectView, path: string, now: number): void {
         const late = this.effectVisualPrefabs.get(path);
         if (late) { view.attachVisualPrefab(late); return; }

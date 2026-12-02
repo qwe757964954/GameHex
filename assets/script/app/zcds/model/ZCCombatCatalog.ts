@@ -16,9 +16,6 @@ import {
 /** 单位标识 = pvpCard.json 卡行 unitId 列。一律以表 id 为准，客户端不自带兵种命名。*/
 export type ZCUnitId = string;
 
-/** pvpCard 的独立主角行，同时是战场单位 ID。*/
-export const ZC_CAPTAIN_UNIT_ID = '1001';
-
 // 配置枚举的唯一真源是配置表（登记单 tools/config/config_enums.json），这里只做路径转发与
 // 运行时投影，保持既有 `./ZCCombatCatalog` import 兼容；改取值请改表，不在本文件手写第二份。
 // 下面的数组只是枚举的运行时投影，顺序即声明顺序，供既有调用方遍历，不再是手写取值清单。
@@ -38,11 +35,8 @@ export {
 };
 
 /**
- * 强化攻击的表现缩放倍率。
- *
- * 全部卡牌（含怪物卡）的强化攻击与普通攻击共用同一套特效预制体，仅在表现尺寸上放大 20%，
- * 避免同一张卡外观突变及重复维护两份资源。
- * 该倍率仅作用于视图层事件缩放 effectScale，不影响 collisionRadius 或 areaRadius 等判定半径。
+ * 强化攻击的表现缩放倍率。所有卡（含怪物）的强化攻击与普攻共用同一套 prefab，只放大 20%，
+ * 避免外观突变和双份资源。仅作用于视图 effectScale，不影响 collisionRadius / areaRadius 等判定。
  */
 export const ZC_EMPOWERED_FX_SCALE = 1.2;
 
@@ -73,29 +67,24 @@ export interface ZCAttackProfile {
     damageRate?: number;
     effectPrefabPath?: string;
     /**
-     * 冲刺触发距离（逻辑像素，需乘以 rules.combatDistanceScale 换算为世界坐标）；留空表示不冲刺。
-     *
-     * 按到当前目标的距离不大于 chargeDistance 判定，不设滞回，超出距离即切回普通移速。
+     * 冲刺触发距离（逻辑像素，乘 rules.combatDistanceScale 得世界坐标）；留空不冲刺。
+     * 按到当前目标距离不大于 chargeDistance 判定，不设滞回，超出即回普通移速。
     */
     chargeDistance?: number;
     /**
-     * 冲刺阶段的移速倍率（4 = 四倍速）。`chargeDistance` 生效期间乘在各条移动推进上，
-     * 与 `moveSpeed`、卡组加成、冰冻减速相乘（不是覆盖），所以「被冻住时冲锋」仍然慢。
-     * 留空 / 1 = 不加速；< 1 会被 `optionalPositiveNumber` 之外的守卫挡掉（见 parser）。
+     * 冲刺阶段的移速倍率（4 = 四倍）。与 moveSpeed、卡组加成、冰冻减速相乘（不覆盖），
+     * 所以「被冻住时冲锋」仍然慢。留空 / 1 不加速。
     */
     chargeSpeedScale?: number;
     /**
-     * 命中时额外播一次的表现（pvpSkill「命中附加特效」）。只影响表现、不参与伤害，
-     * 由 `ZCAttackResolutionSystem` 在真正的命中事件之后补一条 `area` 事件，
-     * 默认落在受击点、走地面层（`zcCombatEffectLayerOf('area') = 'ground'`）。
-     * 运动霸用 `重骑兵_践踏` 当「气浪」—— 项目里没有名为「气浪」的美术资源；
-     * 这块美术是以自身为中心摊开的地面冲击环，所以它的落点改由下面的 `impactEffectAnchor` 定。
+     * 命中时额外播一次的表现（pvpSkill 命中附加特效）。只做表现、不参与伤害：
+     * ZCAttackResolutionSystem 在命中事件后补一条 area 事件，默认落受击点、走地面层。
+     * 运动霸借「重骑兵_践踏」当气浪 —— 那是自身为中心的地面冲击环，落点由 impactEffectAnchor 定。
     */
     impactEffectPrefabPath?: string;
     /**
-     * 命中附加特效的圆心落点比例（pvpSkill.impactEffectAnchor，范围 0 到 1，留空为 0）。
-     *
-     * 0 表示受击点，0.5 表示攻守双方中点，1 表示出手点，中间按比例线性插值；配置随技能行生效。
+     * 命中附加特效的圆心落点比例（pvpSkill.impactEffectAnchor，0~1，留空 0）。
+     * 0 受击点 / 0.5 双方中点 / 1 出手点，中间线性插值。
     */
     impactEffectAnchor?: number;
     /** area 持续秒数；0=一次性。*/
@@ -115,18 +104,12 @@ export interface ZCUnitDefinition {
     captain?: true;
     name: string;
     /**
-     * 该行的卡面头像（`pvpCard` / `monsterCard.headIcon`；icon.json 图标名或直路径）。
-     *
-     * 只给「不在卡目录里的单位」兜底：主角 1001 在编译期被 `ZCPvpConfigCompiler` 从 `cards`
-     * 里过滤掉，战斗统计这类按卡展示的消费方拿不到 `ZCDeckCard`，只能回单位定义取头像。
-     * 空 = 该行没有头像（建筑行不建单位，走不到这里）。
+     * 该行的卡面头像（pvpCard / monsterCard.headIcon，icon.json 图标名或直路径）。
+     * 只给「不在卡目录里的单位」兜底：主角（type = 6）在编译期被过滤出 cards，
+     * 统计这类按卡展示的消费方拿不到 ZCDeckCard，只能回单位定义取头像。
      */
     headIcon?: string;
-    /**
-     * 该行的卡牌品级（`pvpCard.rarity`：1=绿 2=蓝 3=紫 4=金）。
-     *
-     * 与 `headIcon` 同一用途：统计行拿不到卡目录时用它选品级底框，避免一律落绿色兜底。
-     */
+    /** 该行的卡牌品级（1=绿 2=蓝 3=紫 4=金）。与 headIcon 同用途：拿不到卡目录时选品级底框。 */
     rarity?: ZCCardRarity;
     maxHp: number;
     attack: number;
@@ -144,37 +127,30 @@ export interface ZCUnitDefinition {
     hero: boolean;
     prefabPath: string;
     /**
-     * 兵种美术的等比缩放系数（`pvpCard` / `monsterCard` 同名列，策划按美术实际体量配 0.8~1.5）。
-     *
-     * 必填、解析层永远给值（表里留空按 1 兜底）：它直接乘进战场单位的美术缩放，
-     * 缺省成可选会让每个消费方都要写一遍 `?? 1`，而漏一处就是「有的兵放大、有的兵没放大」。
-     *
-     * 与 `SPINE_CANVAS_TARGET_HEIGHT`（`ZCUnitView`）不是同一个东西：
-     * 那是把 spine 骨架 canvas 归一到序列帧画布的技术性补偿（每个 spine 都不同），
-     * 这里是策划给的表现性系数（在归一之后叠加）。两者相乘，顺序不能反。
+     * 兵种美术的等比缩放系数（pvpCard / monsterCard 同名列，策划按实际体量配 0.8~1.5）。
+     * 必填、解析层永远给值（留空按 1），避免每个消费方各写一遍 ?? 1 而漏掉一处。
+     * 与 ZCUnitView 的 SPINE_CANVAS_TARGET_HEIGHT 不是一回事：那是骨架画布归一化的技术补偿，
+     * 这里是策划的表现系数，在归一之后叠加，两者相乘。
     */
     prefabSize: number;
     /**
-     * 结算页立绘位实际使用的体型系数（取 prefabSize 与 pvpCard.gameEndPrefabSize 的较小值）。
-     *
-     * 战场按骨架画布归一化，而结算立绘按待机首帧美术包围盒归一化，因此需按表内上限约束以避免过度放大。
+     * 结算页立绘位使用的体型系数（取 prefabSize 与 pvpCard.gameEndPrefabSize 的较小值）。
+     * 战场按骨架画布归一化，结算立绘按待机首帧包围盒归一化，需要表内上限约束避免过度放大。
      */
     gameEndPrefabSize: number;
     attackProfile: ZCAttackProfile;
     /** 强化那击对应技能行档案；未配置强化时 undefined。*/
     empoweredProfile?: ZCAttackProfile;
     /**
-     * 副技能行档案（`attackProfile.secondarySkillId` 指过去的那一行）；没配副轨时 undefined。
-     *
-     * 只给 `ZCAttackResolutionSystem.castFanSkill` 取表现路径 / 半径 / 名字用 ——
-     * 它的数值一律走技能计划行的 `skillParamJson`（三档不同），不读这里的 `damageRate`。
+     * 副技能行档案（attackProfile.secondarySkillId 指向的行）；没配副轨为 undefined。
+     * 只给 castFanSkill 取表现路径 / 半径 / 名字；数值一律走技能计划行的 skillParamJson。
     */
     secondaryProfile?: ZCAttackProfile;
 }
 
 /**
- * 卡牌类型：1=金矿 2=兵营 3=防御塔 4=城墙 5=主城。
- * 城墙是边的属性（wallHp），不占 hex.building；取值来自配置枚举，见 `ZCConfigEnums`。
+ * 卡牌类型：1=金矿 2=兵营 3=防御塔 4=城墙 5=主城 6=主角。
+ * 城墙（4）是边的属性（wallHp），主角（6）只进单位目录，均不占 hex.building。
 */
 export type ZCCardBuilding = 'mine' | 'barracks' | 'tower' | 'hq';
 
@@ -185,13 +161,13 @@ export function isZCCardType(value: unknown): value is ZCCardType {
     return typeof value === 'number' && ZC_CARD_TYPE_VALUES.has(value);
 }
 
-/** 卡类型对应的建筑类型；城墙不占用地面建筑位，返回 null。*/
+/** 卡类型对应的建筑类型；城墙与主角不占用地面建筑位，返回 null。*/
 export function cardTypeToBuilding(type: ZCCardType): ZCBuildingType | null {
-    if (type === ZCCardType.Wall) return null;
     if (type === ZCCardType.Mine) return ZCBuildingType.Mine;
     if (type === ZCCardType.Barracks) return ZCBuildingType.Barracks;
     if (type === ZCCardType.Tower) return ZCBuildingType.Tower;
-    return ZCBuildingType.Hq;
+    if (type === ZCCardType.Hq) return ZCBuildingType.Hq;
+    return null;
 }
 
 export interface ZCCardTraits {
@@ -212,12 +188,8 @@ export interface ZCDeckCard {
     /** 本卡兵种的 resources 预制体路径；阵容上阵预览与对局使用同一资产。*/
     unitPrefabPath?: string;
     /**
-     * 本卡兵种美术的等比缩放（`pvpCard` / `monsterCard` 的 `prefabSize`）。表内必填：
-     * 非兵种卡（主城 / 金矿 / 塔 / 墙）统一填 1，兵种卡按实际美术填。
-     *
-     * 只给表现层的预览用：阵容页站台按它体现「这张卡的兵有多大」，否则所有兵种都被
-     * 归一到同一个高度、看不出体型差。对局里同一个系数由 `ZCUnitView.applyVisualSize`
-     * 乘在美术节点上 —— 两边同源（同一列），别在预览这边另立一套数值。
+     * 本卡兵种美术的等比缩放（pvpCard / monsterCard.prefabSize）。表内必填，非兵种卡统一填 1。
+     * 只给表现层预览用：阵容页站台按它体现体型差；对局里同一系数由 ZCUnitView.applyVisualSize 乘在美术节点上。
     */
     prefabSize: number;
     traits?: ZCCardTraits;
@@ -234,9 +206,8 @@ export interface ZCDeckCard {
     /** 建筑每次产金数量（固定值，不随品级变）；无产金语义的卡填 0。表内必填。*/
     buildDigGoldNum: number;
     /**
-     * 卡牌头像，值是 icon.json 图标名（不是资源名）。
-     * 包名决定目录（兵种头像 cardHead / 玩家头像 head），用 HeadArt.loadHeadIconFrame 加载。
-     * 留空 = 暂无头像。
+     * 卡牌头像，值是 icon.json 图标名。包名决定目录（兵种 cardHead / 玩家 head），
+     * 用 HeadArt.loadHeadIconFrame 加载。留空 = 暂无头像。
     */
     headIcon?: string;
     /**
@@ -245,11 +216,9 @@ export interface ZCDeckCard {
     */
     buildIcon?: string;
     /**
-     * 该卡的技能编号列表（`pvpCard.skillList`，顺序即 UI 顺序）。
-     *
-     * 编号与后端 `CmdPvpHeroSkillInfo.id` / 技能升级请求体的 `skillId` 同一套，
-     * 技能名与各档解锁等级在 `armySkillLevelUp`（见 `card/CardSkillList`）。
-     * 空数组 = 这张卡没有技能（主城 / 金矿），不是"还没加载"；表内必填。
+     * 该卡的技能编号列表（pvpCard.skillList，顺序即 UI 顺序）。
+     * 编号与后端 CmdPvpHeroSkillInfo.id / 技能升级请求体一致；名字与解锁等级在 armySkillLevelUp。
+     * 空数组 = 这张卡没有技能（主城 / 金矿），不是「还没加载」。
     */
     skillIds: readonly number[];
 }
@@ -265,10 +234,8 @@ export function getEnemyDeck(): readonly ZCDeckCard[] {
 const EMPTY_MINE_INCOMES: Readonly<Record<string, Readonly<Record<string, number>>>> = {};
 
 /**
- * 金矿每级产金表：卡编号映射等级字符串再映射 digGoldNum（mineLevelUp 编译产物）。
- *
- * 对局中金矿等级由服务端按席位下发，本表随 ZCMatchConfig 冻结进当前对局；
- * 表缺失时回落卡表 pvpCard.buildDigGoldNum。
+ * 金矿每级产金表：卡编号 → 等级字符串 → digGoldNum（mineLevelUp 编译产物）。
+ * 对局中金矿等级由服务端下发，本表随 ZCMatchConfig 冻结；表缺失时回落 pvpCard.buildDigGoldNum。
  */
 export function getZCMineIncomes(): Readonly<Record<string, Readonly<Record<string, number>>>> {
     return ZC_RUNTIME_CONFIG.snapshot.mineIncomes ?? EMPTY_MINE_INCOMES;
@@ -303,10 +270,9 @@ export function getCardBuildIcon(cardId: string | null | undefined): string {
 }
 
 /**
- * 品级元数据，与表 `cardUiArtRarity` 的 `rarity / name / sort` 三列同形。
- *
- * `sort` 是列表展示权重（0 最前）；对局里的品级档位（1=绿 … 4=金，用于建筑耐久与产出加成）
- * 由它在表里的反序位置派生（`rarityRank`），代码不再单独维护一份 rank 常量 —— 改表 `sort`，档位自动跟随。
+ * 品级元数据，与 cardUiArtRarity 的 rarity / name / sort 三列同形。
+ * sort 是列表展示权重；对局里的品级档位（1=绿 … 4=金）由它在表里的反序位置派生，
+ * 改表 sort 档位自动跟随，代码不另维护 rank 常量。
 */
 export interface ZCCardRarityMeta {
     readonly id: ZCCardRarity;
@@ -459,10 +425,8 @@ export function calculateDeckBonuses(deck: readonly ZCDeckCard[], rules = getBon
 
 //#region PVP 单位目录
 /**
- * 查全量卡目录。
- *
- * 取不到返回 `null`（不抛错）：奖励发放是玩法表现，查不到卡就不发这一项，
- * 不该让整局对局崩在领奖那一刻。配置真错了要靠 `pvp_card_check.py` 那类守卫暴露，不靠这里。
+ * 查全量卡目录。取不到返回 null 而不抛错：奖励发放是玩法表现，查不到就不发这一项，
+ * 不该让整局崩在领奖那一刻。配置错误靠 pvp_card_check.py 那类守卫暴露。
 */
 export function findCatalogCard(cardId: string | null | undefined): ZCDeckCard | null {
     if (!cardId) return null;

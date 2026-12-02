@@ -35,10 +35,8 @@ export interface IZCombatEffectSpan {
 }
 
 /**
- * 锚点 → 逻辑坐标。
- *
- * `midpoint` 是两端坐标的算术中点，不做高度补偿 —— 高度补偿留在 prefab 根节点。
- * 每次调用返回新对象：调用点是「每帧 × 个位数特效」，不值得引入可变 scratch。
+ * 锚点 → 逻辑坐标。 
+ * `midpoint` 是两端坐标的算术中点，不做高度补偿 —— 高度补偿留在 prefab 根节点。 每次调用返回新对象：调用点是「每帧 × 个位数特效」，不值得引入可变 scratch。
  */
 export function zcCombatEffectAnchorPoint(
     span: Readonly<IZCombatEffectSpan>,
@@ -52,29 +50,22 @@ export function zcCombatEffectAnchorPoint(
 }
 
 /**
- * 特效路径 → 弹道竖直补偿（视图 px）。
- *
- * 单位根节点是逻辑脚点，子弹直接贴脚点会「擦着地面飞出去」；补偿加在 `mapToViewY`
- * 之后，是屏幕竖直方向，不跟弹道旋转。未登记 / 非法值 = `0`。
+ * 特效路径 → 弹道竖直补偿（视图 px）。 
+ * 单位根节点是逻辑脚点，子弹直接贴脚点会「擦着地面飞出去」；补偿加在 `mapToViewY` 之后，是屏幕竖直方向，不跟弹道旋转。未登记 / 非法值 = `0`。
  */
 export function zcCombatEffectLiftY(effectPrefabPath: string | null | undefined): number {
     return zcEffectLiftYOf(effectPrefabPath);
 }
 
 /**
- * 事件类型 → 特效层级。
- *
- * `area` 是「铺在地上的一片火」，必须在角色之下；`melee` / `projectile` 是「打在空中的一下」，
- * 必须在角色之上，否则刀光会被自己的身体挡住。
+ * 事件类型 → 特效层级。 
+ * `area` 是「铺在地上的一片火」，必须在角色之下；`melee` / `projectile` 是「打在空中的一下」， 必须在角色之上，否则刀光会被自己的身体挡住。
  */
 export function zcCombatEffectLayerOf(type: ZCCombatEventType): ZCEffectLayer {
     return type === ZCCombatEventType.Area ? 'ground' : 'top';
 }
 
-/**
- * 按特效路径覆盖层级。`area` 也可以是会跑的生物（鹿神守护），不能一律压在地面层；
- * 未登记 = 走 `zcCombatEffectLayerOf(事件类型)`。
- */
+/** 按特效路径覆盖层级。`area` 也可以是会跑的生物（鹿神守护），不能一律压在地面层； 未登记 = 走 `zcCombatEffectLayerOf(事件类型)`。 */
 export function zcCombatEffectLayerOfPath(
     type: ZCCombatEventType,
     effectPrefabPath: string | null | undefined,

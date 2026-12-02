@@ -79,7 +79,7 @@ export class ZCUnitRegistry {
         if (bucket?.size === 0) this.byOwner.delete(unit.owner);
     }
 
-    /** 普通单位数（**不含召唤物和主角**）—— `unitCapPerSide` 判的就是它。*/
+    /** 普通单位数（不含召唤物和主角）—— `unitCapPerSide` 判的就是它。*/
     count(owner: ZCOwner): number { return this.regularCounts[owner]; }
 
     /** 场上存活总数（含召唤物）。*/

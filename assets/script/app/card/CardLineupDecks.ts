@@ -6,12 +6,12 @@ import {
     calculateDeckBonuses,
     getBondRules,
     getPlayerDeck,
-    ZC_CAPTAIN_UNIT_ID,
     ZCCardType,
     ZCDeckBonuses,
     ZCDeckCard,
 } from '../zcds/model/ZCCombatCatalog';
 import {
+    isCaptainCardRow,
     isHqCard,
     normalizeCardRow,
     parseBondRules,
@@ -46,7 +46,7 @@ function parseDecks(rows: unknown[]): { player: ZCDeckCard[]; enemy: ZCDeckCard[
         try {
             // normalizeCardRow 不能省：表里 enabled 是 1，parseCard 只认 === true。
             const normalized = normalizeCardRow(row);
-            if (normalized.id === ZC_CAPTAIN_UNIT_ID) continue;
+            if (isCaptainCardRow(normalized)) continue;
             card = parseCard(normalized);
         } catch (error) {
             console.warn('[CardLineupDecks] pvpCard 有一行解析失败，已跳过', error);
@@ -79,7 +79,7 @@ export async function ensureLineupDecks(): Promise<readonly ZCDeckCard[]> {
     return player;
 }
 
-/** 取原始行的卡 id；只用于表级集合和主角过滤，解析仍交给 `parseCardCatalogRow`。 */
+/** 取原始行的卡 id；只用于表级集合核对，主角过滤按 `isCaptainCardRow`（`type === 6`）。 */
 const cardRowId = (row: unknown): string => String((row as { readonly id?: unknown } | null)?.id ?? '');
 
 /**
@@ -98,7 +98,7 @@ export async function loadPvpHeroCards(infos: readonly PvpHeroInfo[]): Promise<r
      */
     const known = new Set(rows.map(cardRowId));
     const cards = rows
-        .filter((row) => cardRowId(row) !== ZC_CAPTAIN_UNIT_ID)
+        .filter((row) => !isCaptainCardRow(row))
         .map((row) => parseCardCatalogRow(row))
         .filter((card) => card.enabled && !isHqCard(card) && card.type !== ZCCardType.Mine && wanted.has(card.id));
 
@@ -119,7 +119,7 @@ export async function loadPvpHeroCards(infos: readonly PvpHeroInfo[]): Promise<r
 export async function loadPvpCatalogCards(): Promise<readonly ZCDeckCard[]> {
     const rows = await readRows(PVP_CARD_TABLE);
     return rows
-        .filter((row) => cardRowId(row) !== ZC_CAPTAIN_UNIT_ID)
+        .filter((row) => !isCaptainCardRow(row))
         .map((row) => parseCardCatalogRow(row))
         .filter((card) => card.enabled && !isHqCard(card));
 }

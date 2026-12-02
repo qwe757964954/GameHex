@@ -2272,7 +2272,7 @@ interface IRefmonsterCard extends IRefBase
 {
 id:number
 name:string
-type:string
+type:number
 rarity:number
 traits:any
 enabled:number
@@ -2310,7 +2310,7 @@ headIcon?:string
 }
 type IRefmonsterCard_id=number
 type IRefmonsterCard_name=string
-type IRefmonsterCard_type=string
+type IRefmonsterCard_type=number
 type IRefmonsterCard_rarity=number
 type IRefmonsterCard_traits=any
 type IRefmonsterCard_enabled=number
@@ -3164,23 +3164,23 @@ type:number
 star:number
 costs:any[]
 name:string
+modify:any[]
+modify2:any[]
 icon:string
 desc:string
 desc2:string
 model:string
-modify?:any[]
-modify2?:any[]
 }
 type IRefpvpWallType_type=number
 type IRefpvpWallType_star=number
 type IRefpvpWallType_costs=any[]
 type IRefpvpWallType_name=string
+type IRefpvpWallType_modify=any[]
+type IRefpvpWallType_modify2=any[]
 type IRefpvpWallType_icon=string
 type IRefpvpWallType_desc=string
 type IRefpvpWallType_desc2=string
 type IRefpvpWallType_model=string
-type IRefpvpWallType_modify=any[]
-type IRefpvpWallType_modify2=any[]
 
 interface refGen{pvpWallType:IRefpvpWallType}
 

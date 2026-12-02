@@ -39,21 +39,16 @@ export const ZC_PVP_RARITY_KEYS: readonly ZCCardRarity[] = Object.freeze([
 export type ZCPvpRarityModifier = Readonly<Partial<Record<ZCCardRarity, number>>>;
 
 /**
- * 单个席位在本局的抽卡规则（关卡难度旋钮）。
- *
- * 目前两项都只由 NPC 席位使用：玩家恒传 `null`，即「原表权重 + 保留金色保底」。
- * 判定归属放在模型层（`ZCGameModel.buildDevelopmentContext().drawRulesOf`），
- * 抽卡内核只负责「拿到什么规则就怎么算」，不判断谁是 NPC。
+ * 单个席位在本局的抽卡规则（关卡难度旋钮）。目前两项只给 NPC 用：玩家恒传 null。
+ * 判定归属放在 ZCGameModel.buildDevelopmentContext().drawRulesOf，抽卡内核只按拿到的规则算。
 */
 export interface ZCPvpSeatDrawRules {
     /** 品级权重乘数（levelInfo.gradeProModifier）；缺省或空对象按原表抽取。*/
     rarityModifier?: ZCPvpRarityModifier | null;
     /**
-     * 是否允许「全类型随机」的金色保底；缺省 `true`。
-     *
-     * NPC 传 `false`：保底本质是给玩家的体验补偿（连续 N 次不出金就必送一张），
-     * 对 AI 就等于「无论关卡多难，隔固定次数必得金卡」，会把关卡难度拉平；
-     * 且它绕过 `rarityWeights`，与本关的 `gradeProModifier` 目的直接冲突。
+     * 是否允许「全类型随机」的金色保底，缺省 true。
+     * NPC 传 false：保底是给玩家的体验补偿，对 AI 等于「隔固定次数必得金卡」，会把难度拉平，
+     * 而且绕过 rarityWeights，与本关 gradeProModifier 的目的冲突。
     */
     goldPity?: boolean;
     /**
@@ -394,7 +389,7 @@ export function drawPvpTile(
     ));
     const availableTotal = availableRarities.reduce((sum, rarity) => sum + rarityWeights[rarity], 0);
     if (availableTotal <= 0) {
-        //  🟡 缺档兜底（`rarityFallback`，只给 NPC）：本块要求的档位在卡池里一张都没有时，
+ //  � 缺档兜底（`rarityFallback`，只给 NPC）：本块要求的档位在卡池里一张都没有时，
         //  从**要求的最高档往下降**，取第一个真有卡的档 —— 「等级最接近的卡牌」。
         //  地块本身不换（用户 2026-11-23：地块保持一致），只把这格的产出救回来。
         const fallback = seatRules?.rarityFallback ? closestLowerRarity(rarityWeights, cardsByRarity, rarities) : null;

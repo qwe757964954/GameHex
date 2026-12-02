@@ -27,7 +27,7 @@ interface VictorySweepState {
  * 所以战报与领地统计读到的仍是真实归属。
  *
  * 深色铺场与回正重叠；共享轮廓脉冲从铺色第 2 行起就跟上来
- * （2026-11-07 需求：「紧跟叠色格子后 1~2 行」），不再在末尾单独占一段。时序统一取自
+ * （需求：「紧跟叠色格子后 1~2 行」），不再在末尾单独占一段。时序统一取自
  * `ZCGameViewUtil`。
 */
 export class ZCVictorySweep {
@@ -67,10 +67,9 @@ export class ZCVictorySweep {
     }
 
     /**
-     * 推进扫场，返回视图覆盖是否变化；调用方据此重绘，播放状态通过 isPlaying 查询。
-     *
+     * 推进扫场，返回视图覆盖是否变化；调用方据此重绘，播放状态通过 isPlaying 查询。 
      * 填充、回正、闪烁相位或脉冲波前变化时重画；各格再用 contentKey 跳过未变的内容。
-    */
+     */
     advance(dt: number): boolean {
         const sweep = this.state;
         if (!sweep) return false;
@@ -91,10 +90,7 @@ export class ZCVictorySweep {
         return false;
     }
 
-    /**
-     * 中止扫场并把所有格子还原成真实归属的底色。
-     * 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局胜利方的颜色出场。
-    */
+    /** 中止扫场并把所有格子还原成真实归属的底色。 重开一局、退出对局都要调 —— 否则下一局的格子会带着上一局胜利方的颜色出场。 */
     clear(): void {
         if (!this.state) return;
         this.state = null;
@@ -102,11 +98,9 @@ export class ZCVictorySweep {
     }
 
     /**
-     * 查询某格在扫场期间应显示的阵营归属。
-     * 返回 `null` = 不覆盖（用真实归属）；返回阵营 = 用扫场胜利方覆盖。
-     *
-     * 由 `renderHexSystem` 的 `ownerForHex` 回调调用，用来决定领地轮廓边界与地块染色。
-    */
+     * 查询某格在扫场期间应显示的阵营归属。 返回 `null` = 不覆盖（用真实归属）；返回阵营 = 用扫场胜利方覆盖。
+     *  由 `renderHexSystem` 的 `ownerForHex` 回调调用，用来决定领地轮廓边界与地块染色。
+     */
     ownerForHex(hexId: number): ZCOwner | null {
         const sweep = this.state;
         if (!sweep) return null;

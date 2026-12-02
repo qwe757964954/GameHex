@@ -50,21 +50,16 @@ export function zcMonsterFocusButtonY(barTopY: number, halfButton: number,
 }
 
 /**
- * 集火按钮「文案底边」与「按钮框顶边」之间留的空隙（屏幕 px）。
- *
- * 2026-11-30 用户（第 70 批，附截图）：「取消集火的提示文案上移，不要遮挡按钮」。
- *
- * 文案原本摆在按钮框的**正中**（prefab 局部 y = 5，框高 42 ⇒ 覆盖 −16~+26），
- * 而交叉双剑就画在框里，于是「取消集火 2.1s」正好压在剑身上。
- * 🔴 只留 2px：文案在框外紧贴即可，留太多会飘到血条 / 野怪头上，看着断了关系。
+ * 集火按钮「文案底边」与「按钮框顶边」之间的空隙（屏幕 px）。
+ * 文案原本在按钮框正中，会压在交叉双剑上，所以移到框外紧贴。只留 2px：
+ * 太多会飘到血条 / 野怪头上，看着断了关系。
  */
 export const ZC_MONSTER_FOCUS_LABEL_GAP = 2;
 
 /**
- * 集火文案节点的局部 y（它是按钮节点的子节点，原点 = 按钮中心）。
- *
- * 三个入参都是屏幕 px（框高 / 文字高各取一半），因此结果与 prefab 里的字号、框高解耦：
- * 改字号不用再手调这个 y —— 文案底边恒定落在「按钮框顶边 + `gap`」之上。
+ * 集火文案节点的局部 y（按钮节点的子节点，原点 = 按钮中心）。
+ * 三个入参都是屏幕 px（框高 / 文字高各取一半），结果与 prefab 字号、框高解耦：
+ * 改字号不用再手调，文案底边恒定落在「按钮框顶边 + gap」之上。
  */
 export function zcMonsterFocusLabelY(halfButton: number, halfLabel: number,
     gap = ZC_MONSTER_FOCUS_LABEL_GAP): number {
@@ -143,10 +138,10 @@ export function zcMonsterIdleTimeScale(state: ZCMonsterTintState | null): number
 
 /**
  * 集火按钮不可用原因码，null 表示允许切换集火：
- * not-adjacent 表示周围尚无己方已建成相邻地块；
+ * notAdjacent 表示周围尚无己方已建成相邻地块；
  * cooldown 表示切换冷却时间尚未结束。
  */
-export type ZCMonsterFocusBlock = 'not-adjacent' | 'cooldown';
+export type ZCMonsterFocusBlock = 'notAdjacent' | 'cooldown';
 
 /** 这一下真的切成功了，是「开」还是「关」。 */
 export type ZCMonsterFocusToggleKind = 'started' | 'cancelled';
@@ -168,8 +163,8 @@ export interface IZCMonsterFocusToggleResult {
  * 集中放这里而不是散在视图 / 控制器里：同一句话既可能被别处复用，
  * 也是用例唯一要断言的字符串。
  */
-export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | 'started' | 'cancelled', string>> = Object.freeze({
-    'not-adjacent': '相邻地块才能集火野怪',
+export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | ZCMonsterFocusToggleKind, string>> = Object.freeze({
+    notAdjacent: '相邻地块才能集火野怪',
     cooldown: '集火冷却中，请稍候',
     started: '开始激活野怪',
     cancelled: '集火取消',
@@ -179,22 +174,16 @@ export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | 'star
 
 /**
  * 集火按钮特效的三档视觉态：
- * locked 无相邻我方地块，定格展示并压灰；
- * idle 地块相邻可集火（可激活），循环动画 —— **不压灰**（第 70 批改口径）；
- * active 野怪已进入激活状态，同样循环、原色。
- *
- * 🔴 第 70 批（2026-11-30）用户：「野怪的按钮可激活颜色要点亮」⇒ 灰只跟**解锁**走，
- * 不再跟野怪三态走。此前（第 59 批）「解锁但野怪没醒也压灰」的口径**已作废** ——
- * 那会儿的意图是「一眼看出点不动」，但按钮自第 56 批起**恒可点**（能不能集火由模型判、
- * 弹吐司解释），视觉上再压灰只会让"可以点"这件事看不出来。
+ * locked 无相邻己方地块，定格并压灰；
+ * idle 可集火（可激活），循环动画，不压灰；
+ * active 野怪已激活，同样循环、原色。
+ * 灰只跟解锁走，不跟野怪三态走：按钮恒可点，能不能集火由模型判并弹吐司，再压灰会让人看不出能点。
  */
 export type ZCMonsterFocusSpineVisual = 'locked' | 'idle' | 'active';
 
 /**
- * 根据解锁条件与野怪身体状态计算集火按钮视觉档位，确保按钮与野怪保持一致的激活感观。
- *
- * `tintState` 仍然参与判断：它是「野怪醒没醒」的唯一真源，`idle` / `active` 的区别
- * 留给将来的表现用（例如 idle 用慢速循环）。**颜色**不再由它决定，见类型注释。
+ * 按解锁条件与野怪状态算按钮视觉档位。tintState 仍是「野怪醒没醒」的唯一真源，
+ * idle / active 的区别留给将来的表现用，颜色不由它决定。
  */
 export function zcMonsterFocusSpineVisualOf(input: {
     readonly unlocked: boolean;
@@ -204,24 +193,13 @@ export function zcMonsterFocusSpineVisualOf(input: {
     return input.tintState === 'sleep' ? 'idle' : 'active';
 }
 
-// 野怪被收服后的「重生点」与出生表现（2026-11-30 第 69 批）
+// 野怪被收服后的「重生点」与出生表现
 
 /**
- * 被收服的野怪从哪一格出生（用户口径：「优先从玩家基地位置生成」）。
- *
- * 四级兜底，顺序是**产品口径**不是实现细节，别调换：
- * ```
- * ① 玩家主城（`hq`）      —— 需求原话「优先从玩家基地位置生成」
- * ② 任意兵营（`barracks`） —— 「如果基地被摧毁，从任意兵营建筑生成」
- * ③ 已占据的格子           —— 「如果没有建筑和占据的格子，再原地生成」里被点名的中间档
- * ④ 野怪自己那一格（原地） —— 兜底：三样都没有
- * ```
- *
- * 判据只看「这一格还是不是那栋楼」：`owner` 对得上、`building` 是目标类型、`hp > 0`
- * 且不是废墟。城墙（`wallHp`）不影响 —— 基地带墙也还是基地。
- *
- * ③ 取**离野怪最近**的占据格（同距按 id 小优先）：确定性结果，回放与快照重算一致。
- * 纯函数、零 `cc`，用例直接喂数组断言。
+ * 被收服的野怪从哪一格出生，四级兜底（产品口径，别调换）：
+ * ① 玩家主城 hq → ② 任意兵营 barracks → ③ 已占据的格子 → ④ 野怪自己那一格（原地）。
+ * 判据只看「这一格还是不是那栋楼」：owner 对得上、building 是目标类型、hp > 0 且不是废墟；
+ * 城墙不影响。③ 取离野怪最近的占据格（同距 id 小优先），保证回放一致。纯函数、零 cc。
  */
 export function zcReinforcementSpawnHexOf(
     hexes: readonly {

@@ -5,6 +5,7 @@
  *    否则说明策划新加了一个值、代码还没跟进，运行时只会静默走默认分支。
  * ② `ZCConfigEnums.ts` 必须与登记单渲染结果逐字一致：它是生成物，手改会在下次导表被覆盖。
  * ③ 生成物是唯一真源，业务模块只做 re-export；改取值先改登记单，再跑生成脚本。
+ * ④ 展示名/美术资源键由 `cardUiArt*` 四张表生成 `ZCConfigEnumMeta.ts`，不再维护手写标签模块。
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

@@ -2483,7 +2483,7 @@ test('卡类型只有一份清单：英文 key + 集合判定 + 无 legacy 别�
         assert.ok(!new RegExp(`^\\s*${cn}:`, 'm').test(CATALOG), `不应有中文 key 声明行：${cn}: 1,`);
     }
     const GENERATED = readFileSync('assets/script/app/generated/refGen/ZCConfigEnums.ts', 'utf8');
-    for (const en of ['Mine', 'Barracks', 'Tower', 'Wall', 'Hq']) {
+    for (const en of ['Mine', 'Barracks', 'Tower', 'Wall', 'Hq', 'Captain']) {
         assert.ok(new RegExp(`^\\s*${en}\\s*=`, 'm').test(GENERATED), `ZCCardType 应有英文成员 ${en}`);
     }
     // 判定走集合，不走区间（区间判定在加/删类型时会漏、且不报错）。

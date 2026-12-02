@@ -318,19 +318,13 @@ export interface ZCUnitState {
     /** 分身原地爆炸世界坐标 Y。 */
     blinkCloneY?: number;
     /**
-     * 腾云驾雾连击的起手待运行时间戳。
-     *
-     * prepareAttack 在强化攻击时记录该时刻与首个目标，同一帧由 ZCSkillTriggerSystem.applyDashChain 启动序列；
-     * 缺省表示当前不在该技能序列中。
+     * 腾云驾雾连击的起手待运行时刻。prepareAttack 强化攻击时记录时刻与首个目标，
+     * 同帧由 ZCSkillTriggerSystem.applyDashChain 启动序列；缺省表示不在该序列中。
     */
     dashChainPendingAt?: number;
     /** 连击起手锁定的首个目标实例编号；后续 3 个目标从其周围选取。*/
     dashChainTargetId?: number;
-    /**
-     * 四段突进的访问目标编号序列，dashChainIndex 指向当前正在逼近的段位。
-     *
-     * 当索引不小于序列长度时进入回程阶段；序列空闲时上述三个字段一并清除。
-    */
+    /** 四段突进的目标编号序列，dashChainIndex 指向当前逼近的段位；索引越界进入回程，序列空闲时三个字段一并清除。 */
     dashChainIds?: number[];
     dashChainIndex?: number;
     /** 回程落点坐标：固定取起手时刻首个目标所在的位置。*/
@@ -409,65 +403,40 @@ export interface ZCCombatEvent {
     /** 指定播放的 Spine 动画名；缺省保留预制体默认动画。 */
     spineAnimation?: string;
     /**
-     * `spineAnimation` 是否循环。缺省 `true`（既有行为逐字不变）。
-     *
-     * 一次性演出（通用治疗光环）必须给 `false`：循环会让「播完」这件事不存在，
-     * 事件寿命一到节点回池，中途那次重播就是一次肉眼可见的抽帧。
+     * spineAnimation 是否循环，缺省 true。一次性演出（通用治疗光环）必须给 false：
+     * 循环会让「播完」不存在，事件寿命一到节点回池，中途重播就是一次可见抽帧。
      */
     spineLoop?: boolean;
     /** 是否点亮叠加层子节点；缺省不改变预制体自身状态。 */
     overlayFx?: boolean;
     /**
-     * 这条表现**挂在单位身上**，每帧跟着他走（缺省 = 落在事件坐标上不动）。
-     *
-     * 判据一句话：「贴在他身上 → 跟随，落在地上 → 不跟随」。护盾 / 状态光环这类是前者，
-     * 区域圈（火圈 / 冰域 / 领域）是后者，别给区域加这个。
-     *
-     * 🔴 跟的是 `sourceUnitId` = **被挂上的那个人**（波利奥给队友上盾时不是施法者），
-     * 位置由 `ZCGameRenderWorld.followSourceUnitPosition` 在 `view.render` **之后**、
-     * 用世界坐标中转覆盖 —— 单位在 `CharacterLayer`、特效在 `mapLayer`，
-     * 直接抄局部坐标会按两层各自的缩放错位。缺省不写 ⇒ 存量事件一个字节不变。
+     * 这条表现挂在单位身上，每帧跟着走（缺省落在事件坐标上不动）。
+     * 护盾 / 状态光环这类贴身表现用；区域圈（火圈 / 冰域）不用。
+     * 跟的是 sourceUnitId（被挂上的人，不是施法者）；位置由 ZCGameRenderWorld 在 view.render 之后
+     * 用世界坐标覆盖 —— 单位和特效在不同层，直接抄局部坐标会错位。
      */
     followSourceUnit?: boolean;
     /**
-     * 序列帧特效「停在中间那一帧」的秒数（2026-11-27 第 62 批：冰山陨落 102403）。
-     *
-     * 只有登记了这条序列帧的事件才带。视图据此走 `ZCIceSlamFx.zcIceSlamFrame`：
-     * 前段播到 `197_12` → 停这么久 → 再播尾段。缺省 ⇒ 普通 prefab 事件，一个字节不变。
-     *
-     * 🔴 值取**冰域的 `auraSeconds`**，不是另一个写死的时长：两段必须是同一个数，
-     * 否则会出现「圈还在、冰山已经化完」或者反过来的空等。
+     * 序列帧特效「停在中间那一帧」的秒数（冰山陨落 102403）。
+     * 只有登记了这条序列帧的事件才带，视图据 ZCIceSlamFx.zcIceSlamFrame 分段播放。
+     * 值取冰域的 auraSeconds：两段必须是同一个数，否则会出现圈还在、冰山已化完。
      */
     iceSlamHoldSeconds?: number;
     /**
-     * 纯表现的**瞄准点**（世界坐标）：素材的「长轴 +X」要指向这里（2026-11-27 第 63 批，运动霸能量光束）。
-     *
-     * 与 {@link angleDegrees} 的分工：
-     * - `angleDegrees` 是**模型算好的世界角**（射线集束那条车道自己会写，矩形判定也用它）；
-     * - `aimAt*` 只给「位置在施法者身上、方向要指着目标」这一档（能量光束是扇形 `castFanSkill`，
-     *   事件本身贴在脚点、`from == to`，没有方向可算）。
-     *
-     * 🔴 角度由**视图**在屏幕空间换算（`atan2(mapToViewY(dy), mapToViewX(dx))`）：
-     * 地面透视是分轴的（横向 2.5625、纵向 2.142857），模型侧只有一条世界角，
-     * 直接拿来转 700px 长的光束，末端会偏出 40~50px。缺省不写 ⇒ 存量事件一个字节不变。
+     * 纯表现的瞄准点（世界坐标）：素材长轴 +X 指向这里（运动霸能量光束）。
+     * 只给「位置在施法者身上、方向要指着目标」这一档；angleDegrees 是模型算好的世界角。
+     * 角度由视图在屏幕空间换算：地面透视分轴（横向 2.5625、纵向 2.142857），
+     * 直接用世界角转长光束，末端会偏出 40~50px。
      */
     aimAtX?: number;
     aimAtY?: number;
     /** 特效朝向角度（度，逆时针，0 为 +X 方向）。 */
     angleDegrees?: number;
-    /**
-     * 水平镜像开关（true 表示左右翻转朝 -X 方向）。
-     *
-     * 仅做水平翻转而不旋转朝向，避免地面单位移动时出现倾倒旋转；旋转角度请使用 angleDegrees。
-     */
+    /** 水平镜像（true 为朝 -X）。只翻转不旋转，避免地面单位移动时倾倒；旋转用 angleDegrees。 */
     flipX?: boolean;
     /** 特效竖直抬升高度（屏幕 px）。 */
     visualLiftPx?: number;
-    /**
-     * 弹道从区域上方垂直下落的起始竖直高度（屏幕像素）。
-     *
-     * 视图按播放进度从正值线性降至 0，仅作用于表现位置而不改变区域判定坐标。
-     */
+    /** 弹道从区域上方垂直下落的起始高度（屏幕 px）。视图按进度线性降到 0，只改表现不改判定。 */
     dropFromPx?: number;
     /**
      * 飞入段起点（世界坐标）：设置后视图从该施法者坐标插值飞向落点，
@@ -485,21 +454,16 @@ export interface ZCCombatEvent {
      */
     flyToX?: number;
     flyToY?: number;
-    /**
-     * 二次贝塞尔控制点的横向偏移（屏幕像素，相对起终点连线中点）。
-     *
-     * 正值向右摆动、负值向左摆动，与 flyArcPx 共同决定弧线形状；缺省 0 表示无横向偏摆。
-     */
+    /** 二次贝塞尔控制点的横向偏移（屏幕 px，相对起终点中点）。正右负左，与 flyArcPx 共同决定弧线。 */
     flySwayPx?: number;
     /**
-     * 定点表现平滑移动的起点与时长（世界坐标与秒），用于技能范围指示环在目标间切换时平移，
-     * 与一次性子弹飞入段独立以保持指示环在到达后持续显示；缺省直接出现在 to。
+     * 定点表现平滑移动的起点（世界坐标），用于技能范围指示环在目标间平移；缺省直接出现在 to。
      */
     slideFromX?: number;
     slideFromY?: number;
-    /** 这一段滑动的起始时刻（秒）；缺省退回 `startedAt`。 */
+    /** 滑动起始时刻（秒）；缺省用 startedAt。 */
     slideStartAt?: number;
-    /** 范围指示环平移所需时长（秒，按距离除以 150 像素每秒计算）；0 或缺省表示不滑动。 */
+    /** 平移时长（秒，按距离 / 150 px 每秒）；0 或缺省不滑动。 */
     slideSeconds?: number;
     /** 特效整体尺寸缩放倍率；缺省为 1。 */
     effectScale?: number;
@@ -608,11 +572,8 @@ export interface ZCProjectileState extends ZCCombatEvent {
     /** 命中爆炸特效尺寸倍率；缺省为 1。 */
     impactEffectScale?: number;
     /**
-     * 命中时按这个职业播受击特效（覆盖「按攻击方卡牌职业」的缺省口径）；留空则不播。
-     *
-     * 守卫塔 69004 用：塔是建筑、没有 `pvpCard.traits`，`resolveProjectileHit` 拿不到职业
-     * ⇒ 受击特效整条链进不去。需求要「命中敌人后敌人身上播法师受击特效」，
-     * 只能由弹道自己带一个职业过来。与 `ZCDamageSource.attackerTrait` 同一个值域。
+     * 命中时按这个职业播受击特效，覆盖「按攻击方卡牌职业」的缺省口径；留空不播。
+     * 守卫塔 69004 用：塔是建筑、没有 pvpCard.traits，resolveProjectileHit 拿不到职业。
      */
     attackerTrait?: ZCAttackTrait;
 }
@@ -660,9 +621,8 @@ export interface ZCHitFx {
 }
 
 /**
- * 大招通报展示项（纯表现，不进快照）。
- *
- * 玩家传说卡每局首次释放主动技能时触发一次，由 ZCGameModel 按 cardId 统一去重记账。
+ * 大招通报展示项（纯表现，不进快照）。玩家传说卡每局首次放主动技能时触发一次，
+ * 由 ZCGameModel 按 cardId 去重。
  */
 export interface ZCSkillAnnounce {
     id: number;
@@ -719,10 +679,8 @@ export interface ZCBuildingShake {
     id: number;
     hexId: number;
     /**
-     * 本次抖动的拉伸峰值（倍率）。留空 = `BUILDING_SHAKE_STRETCH`（120%，产兵 / 产金那一档）。
-     *
-     * 守卫塔开火要的是更轻的一档（110%，见 `ZC_TOWER_FIRE_PULSE_STRETCH`）——
-     * 塔每 1.8 秒抖一次、还是四座一起抖，用产金那一档会显得很吵。
+     * 本次抖动的拉伸峰值（倍率）。留空 = BUILDING_SHAKE_STRETCH（120%，产兵/产金那档）；
+     * 守卫塔开火用更轻的 110%（ZC_TOWER_FIRE_PULSE_STRETCH），塔每 1.8 秒抖一次，用产金档会吵。
      */
     stretch?: number;
 }
@@ -735,13 +693,9 @@ export interface ZCBuildingDestruction {
 
 /**
  * 中立资源野怪被打下的一次性通知（纯表现，不进快照）。
- *
- * 与 {@link ZCBuildingDestruction} 同构、同一个用途：模型只报「哪一格」，屏幕坐标由渲染层
- * 按地图取格心 —— 表现事件里塞屏幕坐标会让「换图 / 缩放」时对不上。
- *
- * 为什么必须由模型专门报一条：野怪被打下那一拍 `neutralResourceId` 就被清空了，
- * 格内骨骼（`ZCHexView` 的 `resourceUnitNodes`）当场隐藏，视图侧只看得到一个「东西没了」，
- * 看不到是谁没的、也没法知道该在哪儿补一团死亡特效。
+ * 与 ZCBuildingDestruction 同构：模型只报「哪一格」，屏幕坐标由渲染层取格心。
+ * 必须专门报一条：野怪被打下那一拍 neutralResourceId 就清空，格内骨骼当场隐藏，
+ * 视图只看得到「东西没了」，不知道该在哪儿补死亡特效。
  */
 export interface ZCMonsterDeath {
     id: number;
@@ -777,7 +731,7 @@ export interface ZCBuildingCooldownState {
 }
 
 export type OwnerNumberRecord = Record<ZCOwner, number>;
-type OwnerTypeRecord = Record<ZCOwner, Record<ZCCardType, number>>;
+type OwnerTypeRecord = Record<ZCOwner, Record<Exclude<ZCCardType, ZCCardType.Captain>, number>>;
 
 export interface ZCCombatTarget {
     kind: ZCCombatTargetKind;
@@ -830,12 +784,9 @@ export interface ZCSnapshot {
     /** 排队待生成的召唤物队列（保证定时间隔和延迟生成在重连/读档后不丢失）。 */
     pendingSummons?: IZCPendingSummon[];
     /**
-     * 已发动、但**还没结算**的神器次数（每条 = 该次的结算时刻，`elapsedSeconds` 秒）。
-     *
-     * 2026-11-27：神器那一击要等全屏水浪播完才正式生效，所以点击只「排队」，
-     * 到点由 `ZCGameModel.flushArtifactImpacts` 扣血 + 冻结。
-     * 🔴 是数组而不是单个时间戳：冷却（1s）比特效（1.458s）短，连点两次时第一条还没落地，
-     * 单值会被第二条覆盖 ⇒ 白丢一次神器的伤害。进快照是为了读档/重连后那一击不凭空消失。
+     * 已发动、还没结算的神器次数（每条 = 该次的结算时刻，elapsedSeconds 秒）。
+     * 神器那一击要等全屏水浪播完才生效，点击只排队，到点由 ZCGameModel.flushArtifactImpacts 扣血 + 冻结。
+     * 用数组而不是单值：冷却 1s 比特效 1.458s 短，连点两次时单值会被覆盖，白丢一次伤害。
      */
     artifactPendingAt?: number[];
 }
@@ -920,17 +871,9 @@ export interface ZCGroundZoneState {
     /** 是否整段持有单一表现事件（跟随移动，避免每波刷新）。 */
     holdVisual?: boolean;
     /**
-     * 区域**一条波次表现事件都不建**（整段画面交给另一条独立事件）。
-     *
-     * 现在只给急冻瓜冰山陨落（68024）用：它的整段表现是 27 帧序列帧那条独立事件，
-     * 区域再去铺「持续光环伤害效果」就是白圈外上方那团深蓝。2026-11-30 第 68 批用户要求删掉。
-     *
-     * 🔴 与 `holdVisual` 是**两件事**、不要合并：
-     *  - `holdVisual: false` = 不持有长效事件，改为**每波**推一条（绝大多数区域走这档）；
-     *  - `muteWaveVisual: true` = 连每波那条也不推（本档）。
-     * 也不能靠 `effectPrefabPath === null` 表达「不画」—— 空路径的区域仍会推一条
-     * 「无美术」事件，渲染侧照旧画通用白圈（`zcds-ground-zone-system` 那条
-     * 「按绝对时刻结算多波」就是拿这种区域当夹具的）。判据必须是本字段。
+     * 区域一条波次表现事件都不建（整段画面交给另一条独立事件）。目前只给急冻瓜冰山陨落 68024 用。
+     * 与 holdVisual 是两件事：holdVisual=false 是改为每波推一条；muteWaveVisual=true 是连每波都不推。
+     * 不能用 effectPrefabPath === null 表达「不画」—— 空路径仍会推一条无美术事件，渲染侧照旧画白圈。
      */
     muteWaveVisual?: boolean;
     /** 持有的长效表现事件 ID（纯运行时维护，不进快照）。 */
@@ -979,14 +922,9 @@ export interface ZCGroundZoneState {
     rectHalfHeight?: number;
     /** 区域朝向角度（度，逆时针）。 */
     angleDegrees?: number;
-    /**
-     * 区域是否水平镜像朝左，由 ZCGroundZoneSystem.updateFacing 按移动速度及滞回死区计算。
-     */
+    /** 区域是否水平镜像朝左，由 ZCGroundZoneSystem.updateFacing 按移动速度与滞回死区计算。 */
     facingLeft?: boolean;
-    /**
-     * 区域消散爆炸特效的独立尺寸倍率（缺省回落 effectScale），
-     * 避免常驻表现拉伸倍率影响到期爆炸特效尺寸。
-     */
+    /** 区域消散爆炸特效的独立尺寸倍率（缺省回落 effectScale），避免常驻拉伸影响到期爆炸。 */
     expireEffectScale?: number;
     /** 表现竖直抬升高度（屏幕 px）。 */
     visualLiftPx?: number;
@@ -1047,9 +985,7 @@ export interface ZCActionResult {
 
 /**
  * 玩家点击地块开垦的结果（ZCGameModel.developHex）。
- *
- * 额外携带翻出的卡牌品阶以区分抽空与各品阶翻牌音效；
- * 抽到卡牌但无法建造时仍保留品阶字段。
+ * 额外带翻出的卡牌品阶，用于区分抽空与各品阶的翻牌音效；抽到卡但无法建造时仍保留品阶。
 */
 export interface ZCDevelopResult extends ZCActionResult {
     /** 翻出来的卡牌品阶；抽空 / 失败时 `undefined`。*/

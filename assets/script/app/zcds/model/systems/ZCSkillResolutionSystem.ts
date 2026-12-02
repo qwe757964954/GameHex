@@ -18,10 +18,10 @@ import {
     ZC_ICE_SLAM_FRAME_COUNT, ZC_ICE_SLAM_UNIT_ID, zcIceSlamTotalSeconds,
 } from '../ZCIceSlamFx';
 import { ZC_SELF_AURA_LANDING_ANGLE_DEGREES, ZC_SELF_AURA_LANDING_SECONDS, zcSelfAuraEffectPath } from '../ZCSelfAuraFx';
-//  🔴 这两个缩放函数 2026-11-27 16:06 已随「调参表只留常量」的拆分搬到各自的 façade
+// 这两个缩放函数 2026-11-27 16:06 已随「调参表只留常量」的拆分搬到各自的 façade
 //  （`ZCBurstFx` / `ZCRayBeamFx`），`ZCEffectTuning` 只剩常量表。原来从这里 import 等于
 //  拿 `undefined` 当函数调 —— 表现是 `zcBurstEffectScale is not a function`，
-//  且**只在这一层炸**（用例与 `view/ZCCombatEffectScale` 早就直连 façade 了）。
+//  且只在这一层炸（用例与 `view/ZCCombatEffectScale` 早就直连 façade 了）。
 import { missileLog } from '../../ZCMissileSkillDiagnostics';
 import { skillCastLog, skillCastLogChanging, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
 import { zcBurstEffectScale } from '../ZCBurstFx';
@@ -73,25 +73,13 @@ const ZC_STORM_GROW_FROM = 0.1;
 const ZC_TRAP_FLIGHT_ARC_PX = 92;
 
 /**
- * 战场主动技能与光环结算系统（Model 领域层）。
- *
- * 职责与核心不变量：
- * 1. 承接战场英雄与怪物的各类主动技能与光环增益结算，仅变更战斗快照状态并派发战斗事件，不触碰视图与节点。
- * 2. 伤害与克制严格遵循暴击乘数与攻防克制规则，过滤已阵亡目标（hp 不大于 0 或 battleState 为 dead）。
- * 3. 热路径消除闭包与临时对象分配，随机抽取采用 O(1) swap-pop。
+ * 战场主动技能与光环结算（Model 领域层）。只改战斗快照、派发战斗事件，不碰视图。
+ * 伤害按暴击乘数与攻防克制计算，过滤已阵亡目标。热路径不建闭包，随机抽取用 O(1) swap-pop。
  */
 export class ZCSkillResolutionSystem {
     /**
-     * 副轨主动技能：朝当前目标方向清一次扇形区域（伤害 + 击退 + 表现事件）。
-     *
-     * 特性与约束：
-     * - 属于副轨独立释放通道，不推进主攻击轨普攻节拍。
-     * - 具备施法前提校验：若未配置副轨参数或当前无合法目标，返回 false（调用方不扣除技能 CD）。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功释放
+     * 副轨主动技能：朝当前目标方向清一次扇形（伤害 + 击退 + 表现）。
+     * 不推进主攻击轨节拍；没配参数或没有合法目标返回 false，调用方不扣 CD。
      */
     static castFanSkill(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -125,22 +113,22 @@ export class ZCSkillResolutionSystem {
         const counterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(
             unit, targetOwner, target.cardId, context, targetUnitId);
         const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
-        //  射线类副轨（2026-11-27 第 63 批，运动霸 103303「能量光束」30852）：
+        //  射线类副轨（运动霸 103303「能量光束」30852）：
         //  用户口径「位置需要在角色眼睛部分，射线尾端要朝向敌人」。
         //  `castFanSkill` 这条车道原本把事件贴在**脚点**、不给方向 ⇒ `镭射飞龙_普攻` 那张
         //  锚点在左端的红光就「从地上横着射出去」，目标在斜上方时方向完全不对。
         //  判定仍是扇形（下面 `hitTargets` 一个字节没动），这里只补两件纯表现：
         //   ① `visualLiftPx` = 素材登记的「龙眼高度」× `prefabSize`（脚点 → 眼睛）；
-        //   ② `aimAt*` = 目标坐标，由视图在**屏幕空间**算角度（地面是分轴透视的）。
+        //   ② `aimAt*` = 目标坐标，由视图在屏幕空间算角度（地面是分轴透视的）。
         //  只对登记过 `ZC_EFFECT_BEAM_SPECS` 的 prefab 生效 ⇒ 另外三条 `secondary`
         //  （30832 横扫 / 30850 声波 / 30856 射线集束）逐帧不变。
         const beamSpec = zcEffectBeamOf(activeProfile.effectPrefabPath);
-        //  「从面朝向发出」+「敌人在后方要先翻过来」（2026-11-30 第 67 批）：
+        //  「从面朝向发出」+「敌人在后方要先翻过来」：
         //  改前这条车道一条朝向都不写 ⇒ 敌人绕到背后时，光束从**后脑勺**长出来。
         //  原因：`facingRadians` 只在走路 / 普攻索敌（`ZCTargetingSystem.face`）时更新，
         //  而副轨是**独立释放通道**、不推进主攻击轨的节拍 ⇒ 姿势可能已经过期好几个身位。
         //  这里在发射前把朝向掰到目标那一侧，视图同一帧按新的 `facingRadians` 翻转美术。
-        //  🔴 只对登记过光束口径（`ZC_EFFECT_BEAM_SPECS`）的这条车道生效：
+ //   只对登记过光束口径（`ZC_EFFECT_BEAM_SPECS`）的这条车道生效：
         //  另外三条副轨（30832 / 30850 / 30856）连 `facingRadians` 都不许动 ——
         //  与下面「只补两件纯表现」是同一条零外溢口径。
         //  8 方向吸附与 `ZCTargetingSystem.face` 同一套算式（那边是实例方法，借不过来）。
@@ -202,17 +190,9 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 自身光环技能：在施法者脚下（或指定目标点）生成跟随/站桩的周期性范围伤害区域。
-     *
-     * 特性与约束：
-     * - 支持站桩或随单位位移（followUnitId），支持矩形或圆形伤害判定。
-     * - 校验 radius、seconds、damageRate 等参数合法性，不满足时不产生区域、不扣 CD。
-     * - 落地时若有专属美术配置，会额外派发 Area 落地表现事件。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功激活光环区域
+     * 自身光环：在施法者脚下或指定点生成周期性范围伤害区域。
+     * 可跟随单位（followUnitId），支持矩形/圆形判定；radius / seconds / damageRate 非法时不建区域、不扣 CD。
+     * 配了专属美术时额外派发 Area 落地表现。
      */
     static castSelfAura(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -277,7 +257,7 @@ export class ZCSkillResolutionSystem {
             skillId: profile.skillId,
             skillName: profile.name,
             //  急冻瓜冰山陨落**整段表现只有** 197 序列帧 + 白圈，区域自己不带任何贴图。
-            //  🔴 `null` 只解决「常驻那张图」这一半；「每波推一条」那一半靠下面的
+ //   `null` 只解决「常驻那张图」这一半；「每波推一条」那一半靠下面的
             //  `muteWaveVisual` 关（见 `ZCGroundZoneSystem.resolveWave`）——
             //  两处缺一处，那团「持续光环伤害效果」（用户 2026-11-30 截图红圈里、
             //  白圈外上方那坨深蓝）就会每 0.5 秒重新落一次。判定、跳数、减速、伤害一个字节没动。
@@ -293,9 +273,9 @@ export class ZCSkillResolutionSystem {
             floatTextKind,
             slowRatio,
             //  急冻瓜的冰山陨落不画「持续光环」那张图：整段表现换成 197 序列帧
-            //  （2026-11-27 第 62 批），区域判定与跳数一个字节不动。
+            //  ，区域判定与跳数一个字节不动。
             holdVisual: !iceSlam,
-            //  连「每波一条」也不推（2026-11-30 第 68 批）。表达式恒给 `boolean`：
+            //  连「每波一条」也不推。表达式恒给 `boolean`：
             //  `undefined` 与 `false` 在这里同义，但类型上是 `boolean | undefined`，
             //  写成 `iceSlam` 更不容易被后来人误读成「三种状态」。
             muteWaveVisual: iceSlam,
@@ -330,13 +310,9 @@ export class ZCSkillResolutionSystem {
             });
         }
         /**
-         * 冰山陨落（102403）的整段表现：一条序列帧事件代替
-         * 「持续光环区域 + 从施法者抛出的冰锥」。
-         *
-         * 三段式（见 `ZCIceSlamFx`）：前段砸下来 → **停在 `197_12` 等 `seconds` 秒**
-         * （= 冰域持续时间，区域每 0.5s 打一跳的那 3 秒）→ 尾段融化。
-         * 🔴 第 71 批起**不再画白环**（`68024` 已移出 `ZC_SKILL_RANGE_RING_UNITS`）：
-         * 冰山的落点固定、冰体又铺满判定圈 ⇒ 白圈只是重复描边（用户口径「隐藏掉白色圈」）。
+         * 冰山陨落（102403）的整段表现：一条序列帧事件代替「持续光环 + 冰锥」。
+         * 三段式（见 ZCIceSlamFx）：砸下 → 停在 197_12 等 seconds 秒（= 冰域持续时间）→ 融化。
+         * 第 71 批起不再画白环：落点固定、冰体铺满判定圈，白圈只是重复描边。
          */
         if (iceSlam) {
             state.combatEvents.push({
@@ -368,7 +344,7 @@ export class ZCSkillResolutionSystem {
             ? null
             : zcSelfAuraLandingPath(ZC_EFFECT_BEHAVIOR_KEYS.selfAura, unit.unitId);
         if (landingPath) {
-            //  第 55 批「弹道雨」（2026-11-26）：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
+            //  第 55 批「弹道雨」：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
             //  改成**一批冰锥从施法者沿贝塞尔抛向圈内各自的随机落点**。
             //  🔴 落点写 `flyTo*`（表现坐标），`spawnX/spawnY` 与区域判定一个字节不动。
             const rain = zcBulletRainStyleOf(unit.unitId, 'aura');
@@ -477,16 +453,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 落雷连线技能（五雷轰顶）：在目标方向生成一条按间隔依次落下的雷击地面区域序列。
-     *
-     * 特性与约束：
-     * - 每道雷产生一个独立的单波（wavesLeft=1）地面区域，并带有逐道延迟与麻痹判定。
-     * - 统一计算克制乘数与暴击乘数，保证各道落雷伤害与飘字类型一致。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功施法
+     * 五雷轰顶：在目标方向按间隔依次落下雷击，每道雷一个单波地面区域，带延迟与麻痹判定。
+     * 各道共用同一套克制与暴击乘数。
      */
     static castBoltLine(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -590,18 +558,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 闪电链技能（雷蕉 68022 / 102203）：首跳命中目标后在跳跃半径内寻找下一最近敌人连续弹射。
-     *
-     * 特性与约束：
-     * - 【P0-2 修复】：向 counterMultiplierFor 传入 victim.cardId 计算克制，彻底修复传 unitId 导致克制失效缺陷。
-     * - 【GC 优化】：首目标寻址采用 context.unitById.get(target.id) O(1) 检索，替代全场线性遍历与闭包。
-     * - 首跳全额伤害，后续每一跳按 falloff 递减，终跳保证暴击。
-     * - 命中判定时对麻痹几率进行随机检定，对每一跳受击者通过 pushChainArc 派发电弧表现事件。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功施法
+     * 闪电链（雷蕉 68022 / 102203）：首跳后在小半径内找最近的敌人连续弹射。
+     * 首跳全额，后续每跳按 falloff 递减；每跳单独判定麻痹并派发电弧表现。
      */
     static castChainLightning(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -681,7 +639,7 @@ export class ZCSkillResolutionSystem {
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
         }
-        // ── 表现：从卡牌中心起，逐个目标铺电弧（2026-11-19 第 21 批示意图口径）──
+        // ── 表现：从卡牌中心起，逐个目标铺电弧（示意图口径）──
         const points = victims.map((victim) => context.unitPosition(victim));
         const anchors = [unit.id, ...victims.map((victim) => victim.id)];
         const ends = [origin, ...points];
@@ -707,18 +665,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 派发闪电链视觉电弧表现事件（分段多边形电弧）。
-     *
-     * 特性与约束：
-     * - 计算起始单位到终点单位之间的角度与分段偏移（zcChainArcPieceLayout）。
-     * - 循环推入 Area 类型战斗事件，供表现层电弧节点平滑拉伸呈现。
-     */
-    /**
-     * 派发闪电链视觉电弧表现事件（分段多边形电弧）。
-     *
-     * 特性与约束：
-     * - 计算起始单位到终点单位之间的角度与分段偏移（zcChainArcPieceLayout）。
-     * - 循环推入 Area 类型战斗事件，供表现层电弧节点平滑拉伸呈现。
+     * 派发闪电链的分段电弧表现事件。角度与分段偏移由 zcChainArcPieceLayout 计算，
+     * 按段推入 Area 事件，供表现层拉伸电弧。
      */
     private static pushChainArc(
         state: ZCSnapshot,
@@ -767,16 +715,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 精密陷阱 / 蘑菇爆炸技能：在目标点或自身脚下生成陷阱地面区域。
-     *
-     * 特性与约束：
-     * - 支持原地生成或弧线投掷（带有 visualLiftPx 抛物线抬升视觉）。
-     * - 敌人踩入触碰半径后触发引爆，对爆炸半径内所有敌方单位造成均等伤害与可选状态附加。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功布置陷阱
+     * 精密陷阱 / 蘑菇爆炸：在目标点或脚下生成陷阱区域。
+     * 支持原地生成或弧线投掷（visualLiftPx 抬升）；敌人踩入触碰半径引爆，对爆炸半径内敌人均等伤害并可附加状态。
      */
     static castTrap(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -832,7 +772,7 @@ export class ZCSkillResolutionSystem {
 
         let velocityX = 0;
         let velocityY = 0;
-        //  投掷段的朝向（2026-11-26 第 57 批）：飞在空中的那颗子弹要「头朝飞的方向」，
+        //  投掷段的朝向：飞在空中的那颗子弹要「头朝飞的方向」，
         //  否则三角形拖尾永远指着正左方，看不出是往右上抛出去。
         //  只服务飞行段 —— `settleFlight` 落地时会清掉，免得常驻陷阱图歪着躺在地上。
         let flightAngleDegrees: number | undefined;
@@ -857,7 +797,7 @@ export class ZCSkillResolutionSystem {
             effectPrefabPath: ZC_TRAP_IDLE_PREFAB_PATH,
             holdVisual: true,
             //  2026-11-26 第 57 批：飞行段按**单位**取美术（毒箭菇换成蘑菇子弹、带三角拖尾）。
-            //  🔴 别退回 `ZC_TRAP_SPAWN_PREFAB_PATH` —— 那样「丢出去」的过程又变成陷阱生成的图，
+ //   别退回 `ZC_TRAP_SPAWN_PREFAB_PATH` —— 那样「丢出去」的过程又变成陷阱生成的图，
             //     `tests/zcds-card-bullet-batch57.test.ts` 有一条守卫钉着这行。
             flightVisualPath: flying ? zcTrapFlightPath(unit.unitId) : undefined,
             flightTotalSeconds: flying ? flightSeconds : undefined,
@@ -922,17 +862,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 孢爆箭 / 孢子凝珠技能：朝锁定目标射出一枚高速溅射投射物。
-     *
-     * 特性与约束：
-     * - 命中目标后原地引发范围溅射伤害，并可附带减速状态。
-     * - 弹道飞行速度快，命中时派发 Splash 命中特效。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @param slowStatusId 可选的命中减速状态 ID
-     * @returns 是否成功发射
+     * 孢爆箭 / 孢子凝珠：朝锁定目标射一枚高速投射物，命中后原地溅射，可附带减速状态。
      */
     static castSplashShot(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -985,15 +915,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 孢爆风弹技能（新口径）：朝目标射出一枚慢速风暴弹，命中后在目标点驻留飓风区域。
-     *
-     * 特性与约束：
-     * - 弹速较慢（慢速风弹），飞行过程中不穿透，命中单体后生成多波飓风伤害区域。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功施法
+     * 孢爆风弹：朝目标射一枚慢速风暴弹，不穿透；命中单体后在目标点留下多波飓风区域。
      */
     static castWindBolt(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1080,16 +1002,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 连射导弹技能：向目标范围发射多枚抛物线范围炸弹。
-     *
-     * 特性与约束：
-     * - 落点由目标当前坐标根据散布半径随机抖动生成，呈现乱弹轰炸效果。
-     * - 每一枚炸弹落地时对爆炸半径内敌人结算范围伤害。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功发射
+     * 连射导弹：向目标范围发射多枚抛物线炸弹，落点在散布半径内随机抖动，每枚落地各自结算范围伤害。
      */
     static castBarrageShot(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1215,19 +1128,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 菌毯爆发 / 菌核爆裂技能：以施法者自身为圆心产生强力单次范围爆炸。
-     *
-     * 特性与约束：
-     * - 【P0-2 修复】：向 counterMultiplierFor 传入 primary.cardId 计算克制，彻底修复错传 unitId 的缺陷。
-     * - 【GC 优化】：通过单次 for 循环遍历寻找最近敌人，彻底消除 .reduce() 产生的箭头函数闭包及开方计算。
-     * - 可为自身施加护卫防御状态（guardStatusId）。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @param guardStatusId 可选的施法后护盾/防御状态 ID
-     * @param lane 技能子类型（'burst' | 'venom'）
-     * @returns 是否成功引爆
+     * 菌毯爆发 / 菌核爆裂：以施法者为圆心的单次范围爆炸，可给自身施加防御状态（guardStatusId）。
      */
     static castBurstSkill(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1351,9 +1252,7 @@ export class ZCSkillResolutionSystem {
 
     /**
      * 狮子吼 / 怒吼：以自身为圆心的一圈冲击波。
-     * GC 优化：循环寻找 primary 消除箭头函数分配与开方。
-     * 修复 P0-2：传 primary.cardId。
-     * 修复 P1-4：shieldExpireAt 取 Math.max 避免覆盖更长护盾。
+     * shieldExpireAt 取 Math.max，避免覆盖更长的护盾。
      */
     static castRoar(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1618,17 +1517,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 聚能射线技能（科学家 103503）：朝目标方向射出贯穿性持续高频切割射线及末端光斑。
-     *
-     * 特性与约束：
-     * - 【P1-1 修复】：射线主矩形区域与末端圆形光斑均补齐 criticalMultiplier 暴击倍率与 floatTextKind，修复伤害缩水与飘字异常。
-     * - 支持对击中敌人附加易伤状态（vulnStatusId）。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @param vulnStatusId 可选的易伤状态 ID
-     * @returns 是否成功发射射线
+     * 聚能射线（科学家 103503）：朝目标方向射出贯穿性高频切割射线，末端带光斑。
+     * 主矩形与末端圆形都按暴击倍率结算并使用同一飘字类型；可对命中敌人附加易伤状态。
      */
     static castRayBeam(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1745,16 +1635,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 文明之火技能：在目标及其周围散布多块持续灼烧的地火地面区域。
-     *
-     * 特性与约束：
-     * - 【P1-1 修复】：火区补齐 criticalMultiplier 暴击乘数与 floatTextKind，确保每跳持续伤害正确体现暴击与克制飘字。
-     * - 地火以多块随机散布形式生成，支持多跳持续伤害判定。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @returns 是否成功铺设地火
+     * 文明之火：在目标及其周围散布多块持续灼烧的地火区域，多跳持续伤害，每跳按暴击与克制结算。
      */
     static castFireZone(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1826,18 +1707,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 扇形甩击技能：向目标方向扇形区域发动强力范围打击。
-     *
-     * 特性与约束：
-     * - 【P0-2 修复】：克制计算修复为传入主目标的真实 cardId。
-     * - 【P1-3 修复】：判定命中目标时增加 hp <= 0 守卫，杜绝鞭尸。
-     * - 命中人数受 maxTargets 限制，并可对受击者附加减速状态（slowStatusId）。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @param slowStatusId 可选的减速状态 ID
-     * @returns 是否成功发动甩击
+     * 扇形甩击：向目标方向扇形区域发动范围打击，命中人数受 maxTargets 限制，可附加减速状态。
      */
     static castFanSweep(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext,
@@ -1903,7 +1773,7 @@ export class ZCSkillResolutionSystem {
         //  【机甲菇-武器绞杀】」）。改前是「扇形里铺 3 发爆点」，玩家看到的是三团烟，
         //  既看不出朝向也看不出扇形边界。
         //
-        //  🔴 `from` 必须是施法者、`to` 必须是「施法者沿扇形中轴走满半径」那一点：
+ //   `from` 必须是施法者、`to` 必须是「施法者沿扇形中轴走满半径」那一点：
         //  视图按 `from → to` 算转角（目录登记 `facingDegrees: 0`，美术尖端在 +X），
         //  同时锚点默认 `caster` ⇒ 节点就落在施法者脚下，尖端才指向目标。
         //  写成 `from == to` 会因为两端的视图位移都是 0 而退回 0°（永远朝右）。
@@ -1950,18 +1820,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 冲锋打击技能：施法者向指定目标直线冲刺，对沿途穿越的敌人造成打击并获得防守护盾。
-     *
-     * 特性与约束：
-     * - 【P0-2 修复】：克制乘数传入主目标的真实 cardId。
-     * - 【P1-3 修复】：沿途判定命中时严格过滤已死亡单位。
-     * - 冲刺结束时为自身提供短期护盾，并推入冲锋表现事件。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param context 攻击与数值上下文
-     * @param options 冲锋配置选项
-     * @returns 命中的敌方单位总数
+     * 冲锋打击：向目标直线冲刺，对沿途敌人造成伤害并获得短期护盾，同时推入冲锋表现事件。
+     * 返回命中的敌方单位数。
      */
     static castChargeDash(state: ZCSnapshot, unit: ZCUnitState,
         context: IZCAttackResolutionContext, options: IZCChargeDashOptions): number {
@@ -2058,17 +1918,7 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 多点定点打击技能：在攻击范围内选取至多 N 个目标逐个发动打击，并对各受击者周围造成溅射。
-     *
-     * 特性与约束：
-     * - 严格按距离排序挑选目标，逐个计算主目标伤害与旁及目标的衰减溅射伤害。
-     * - 包含已死亡单位过滤，确保不产生无效攻击。
-     *
-     * @param state 战斗运行时快照
-     * @param unit 施法单位状态
-     * @param options 打击配置选项
-     * @param context 攻击与数值上下文
-     * @returns 成功命中的目标数
+     * 多点定点打击：在攻击范围内按距离选至多 N 个目标逐个打击，并对各自周围造成衰减溅射。
      */
     static strikeTargets(state: ZCSnapshot, unit: ZCUnitState, options: IZCStrikeOptions,
         context: IZCAttackResolutionContext): number {
@@ -2097,7 +1947,7 @@ export class ZCSkillResolutionSystem {
             }
         }
         const victims = candidates.slice(0, count);
-        //  这一发实际作用在哪，回填给调用方画范围指示白环用（2026-11-26 第 57 批）。
+        //  这一发实际作用在哪，回填给调用方画范围指示白环用。
         //  🔴 必须是**这里**的 `victims`、而不是调用方在外面重算：`nearest: false` 时挑人带随机，
         //  外面重算一次会得到另一个目标 ⇒ 「圈在这头、箭落那头」。
         //  第 58 批改成取**第一个**目标（用户口径「光圈切换到下个目标」）：光圈标的是
@@ -2182,7 +2032,7 @@ export class ZCSkillResolutionSystem {
         }
 
         let hits = 0;
-        //  第 55 批「弹道雨」（2026-11-26）：杰克藕的戈壁箭雨改成「一批箭从自己身上抛向圈内
+        //  第 55 批「弹道雨」：杰克藕的戈壁箭雨改成「一批箭从自己身上抛向圈内
         //  各自随机的落点」，**表现与结算解耦** —— 箭落哪由 `flyTo*` 决定，伤害仍按
         //  上面挑出来的 `victims` 逐个结算（否则每一颗都要改命中判定，等于重做这套技能）。
         //  散布中心取**敌群质心**（有敌人时）⇒ 箭雨朝敌群方向撒，不会一半扎在自己脚下。
@@ -2233,7 +2083,7 @@ export class ZCSkillResolutionSystem {
                     originX, originY, centerX, centerY, radiusWorld: spreadWorld,
                 }, seed, shots);
                 //  2026-11-26 第 58 批：**逐颗**出手（0.1s 一颗），不是一批齐射。
-                //  🔴 只错开表现时刻 —— 伤害仍在上面 `victims` 那一段一次性结算完。
+ //   只错开表现时刻 —— 伤害仍在上面 `victims` 那一段一次性结算完。
                 const fireAt = state.elapsedSeconds + index * ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS;
                 state.combatEvents.push({
                     id: state.nextCombatEventId++,
@@ -2360,10 +2210,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 连射导弹（`explodeOnArrival`）飞抵落点后在半径内结算一次性范围伤害。
-     *
-     * 伤害基数取 `arriveDamage`（出手时计算的面板伤害），逐目标按克制乘数结算，
-     * 与命中爆炸共用同一套吸血 / 处决 / 命中状态通道。
+     * 连射导弹飞抵落点后结算一次性范围伤害。基数取 arriveDamage，
+     * 逐目标按克制乘数结算，共用命中爆炸的吸血 / 处决 / 命中状态通道。
      */
     static resolveProjectileArrival(
         state: ZCSnapshot,
@@ -2403,14 +2251,8 @@ export class ZCSkillResolutionSystem {
     }
 
     /**
-     * 战旗：随机为己方 N 个存活单位施加暴击增益。
-     *
-     * 实现已经整体搬到 `ZCStatusResolutionSystem`（2026-11-25 第 52 批把「挂状态」这一族
-     * 静态方法集中到状态系统，见那边的 `applyBannerBuff`），这里保留同名转发：
-     *
-     * - 战旗这条车道**没有**生产调用点（配表里还没人用），只有
-     *   `tests/zcds-attack-resolution-fixes.test.ts` 那条 GC 用例从旧位置点进来；
-     * - 🔴 别在这里再写第二份实现 —— 两份 swap-pop 一旦分叉，战力就跟着分叉。
+     * 战旗：随机给己方 N 个存活单位施加暴击增益。实现已搬到 ZCStatusResolutionSystem.applyBannerBuff，
+     * 这里只做同名转发。目前没有生产调用点，仅测试从旧位置点进来，不要再写第二份实现。
      */
     static applyBannerBuff(state: ZCSnapshot, owner: ZCOwner, rawCount: number,
         rawRate: number, context: IZCAttackResolutionContext): void {

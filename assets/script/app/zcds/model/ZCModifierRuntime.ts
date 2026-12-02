@@ -38,10 +38,8 @@ export interface ZCGeneralStarSelection {
 }
 
 /**
- * 服务端下发的增量属性。
- *
- * 字段与 `app/battle/BattleStartModel` 的 `ZCBattleHeroModifier` 一致，这里重复声明是为了
- * 不让 `zcds/model` 反向 import `app/battle`（structural 类型，调用方直接传即可）。
+ * 服务端下发的增量属性。字段与 app/battle/BattleStartModel 的 ZCBattleHeroModifier 一致，
+ * 这里重复声明是为了不反向 import app/battle（structural 类型，调用方直接传）。
 */
 export interface IZCServerStatModifier {
     readonly statId: 'attack' | 'maxHp';
@@ -57,9 +55,7 @@ export interface ZCCombatBuildSelection {
     serverAttributes?: Readonly<Partial<Pick<ZCUnitDefinition, 'attack' | 'maxHp'>>>;
     /**
      * 服务端增量属性（attack.add 与 attack.addRate），优先级 900。
-     *
-     * 未配置绝对值覆写时按 (base + add) 乘以 (1 + addRate) 合成；
-     * 存在绝对值覆写时，定值后再乘以服务端 addRate，本地成长倍率不叠加。
+     * 无绝对值覆写时按 (base + add) × (1 + addRate)；有覆写时定值后再乘服务端 addRate，本地成长不叠加。
      */
     serverModifiers?: readonly IZCServerStatModifier[];
     level?: number;
@@ -114,9 +110,8 @@ export interface ZCUnitStatPatch {
     /** 暴击伤害修正（50 = +50% 暴伤）。*/
     critDamagePct?: number;
     /**
-     * 技能级克制与抗性修正（百分数整数）：攻方 counter 字段按目标特征增伤，守方 countered 字段按来源特征减伤。
-     *
-     * 编号 1 到 4 依次对应 ZC_CAMP_TRAITS 与 ZC_ATTACK_TRAITS 声明顺序；缺省 0 表示无修正。
+     * 技能级克制与抗性修正（百分数整数）：攻方 counter 按目标特征增伤，守方 countered 按来源特征减伤。
+     * 1~4 依次对应 ZC_CAMP_TRAITS 与 ZC_ATTACK_TRAITS 的声明顺序；缺省 0。
     */
     counterCamp1Pct?: number;
     counterCamp2Pct?: number;
@@ -179,14 +174,13 @@ export interface ZCCompiledModifierLoadout {
     /** 本次构筑实际选中的技能计划行；战斗层据此挂命中状态/未来事件被动。*/
     skillPlans: readonly ZCSkillPlanRecord[];
     /**
-     * 强化攻击解锁门控：为 true 时本局该单位不触发 pvpSkill.empoweredSkillId，全部按普通普攻结算。
-     *
-     * 用于按 pvpSkillPlan 的等级条件屏蔽尚未解锁的强化技能。
+     * 强化攻击解锁门控：true 时本局该单位不触发 pvpSkill.empoweredSkillId，全按普通普攻结算。
+     * 用于按 pvpSkillPlan 的等级条件屏蔽未解锁的强化技能。
     */
     empoweredLocked?: boolean;
     /**
-     * 上面那个门控要写进的参数袋 key（`${unitId}:${pvpSkillId}`，即该单位普攻行的运行时）。
-     * 未解锁时 `skillPlans` 里未必有行能取到 `pvpSkillId`，所以构筑期就把它一起带出来。
+     * 门控要写进的参数袋 key（unitId:pvpSkillId，即该单位普攻行的运行时）。
+     * 未解锁时 skillPlans 里未必有行能取到 pvpSkillId，所以构筑期一起带出来。
     */
     empoweredBagKey?: string;
     breakdown: readonly ZCStatBreakdown[];
@@ -236,48 +230,6 @@ export function parseZCModifierCatalogs(
 
 export function getZCModifierCatalogs(): ZCModifierCatalogs {
     return ZC_RUNTIME_CONFIG.snapshot.modifierCatalogs ?? EMPTY_CATALOGS;
-}
-
-const ATTRIBUTE_TO_PATCH: Readonly<Record<string, keyof ZCUnitStatPatch>> = {
-    攻击力: 'attackFlat',
-    攻击力百分比: 'attackPct',
-    生命值: 'maxHpFlat',
-    最大生命值: 'maxHpFlat',
-    血量: 'maxHpFlat',
-    生命值百分比: 'maxHpPct',
-    最大生命值百分比: 'maxHpPct',
-    血量百分比: 'maxHpPct',
-    移动速度: 'moveSpeedFlat',
-    移速: 'moveSpeedFlat',
-    移动速度百分比: 'moveSpeedPct',
-    移速百分比: 'moveSpeedPct',
-    攻击距离: 'attackRangeFlat',
-    射程: 'attackRangeFlat',
-    攻击距离百分比: 'attackRangePct',
-    射程百分比: 'attackRangePct',
-    攻击间隔: 'attackIntervalFlat',
-    攻击速度百分比: 'attackSpeedPct',
-    攻速百分比: 'attackSpeedPct',
-    攻击持续时间: 'attackDurationFlat',
-    攻击命中时间: 'attackHitTimeFlat',
-};
-
-/** 无 PVP 适配表时的兼容入口，供旧测试/旧回放继续读取百分数整数口径。*/
-export function compileZCUnitStatPatch(attributes: Readonly<Record<string, unknown>>): {
-    statPatch: ZCUnitStatPatch;
-    unsupportedAttributes: string[];
-} {
-    const statPatch: ZCUnitStatPatch = {};
-    const unsupportedAttributes: string[] = [];
-    for (const [name, rawValue] of Object.entries(attributes)) {
-        const key = ATTRIBUTE_TO_PATCH[name];
-        if (!key || typeof rawValue !== 'number' || !Number.isFinite(rawValue)) {
-            unsupportedAttributes.push(name);
-            continue;
-        }
-        statPatch[key] = (statPatch[key] ?? 0) + rawValue;
-    }
-    return { statPatch, unsupportedAttributes };
 }
 
 function typedToLegacyPatch(modifiers: readonly ZCTypedModifier[]): ZCUnitStatPatch {
@@ -457,7 +409,18 @@ function compileIdsLoadout(
     }));
 
     if (!catalogs.adapters.attrMap.size && !catalogs.adapters.textAttrMap.size) {
-        const legacy = compileZCUnitStatPatch(executed.attributes);
+        const unsupportedAttributes: string[] = [];
+        const numericAttributes: string[] = [];
+        for (const [name, value] of Object.entries(executed.attributes)) {
+            if (typeof value === 'number' && Number.isFinite(value)) numericAttributes.push(name);
+            else unsupportedAttributes.push(name);
+        }
+        //  没有 pvpAttrMap 就只剩「公式属性」能活：它们只进 rawAttributes，不参与数值结算。
+        //  一旦出现数字属性，说明这条构筑需要映射却拿不到基表，必须报错而不是静默丢属性。
+        if (numericAttributes.length) {
+            throw new Error(`[ZCModifierRuntime] pvpAttrMap 未加载，无法编译 ${sourceKey} 的数值属性：`
+                + numericAttributes.join(', '));
+        }
         return {
             sourceKey,
             sourceKind,
@@ -466,12 +429,12 @@ function compileIdsLoadout(
             appliedModifierIds: [...executed.appliedModifierIds],
             rawAttributes: { ...executed.attributes },
             legacyAttributeOperations,
-            statPatch: legacy.statPatch,
+            statPatch: {},
             typedModifiers: [],
             skillPlans: [],
             breakdown: [],
             effects,
-            unsupportedAttributes: legacy.unsupportedAttributes,
+            unsupportedAttributes,
             configHash: catalogs.adapters.configHash,
         };
     }
@@ -696,9 +659,8 @@ export function compileZCTowerPassivePlans(
 }
 
 /**
- * 解析本局生效的防御塔被动档位：
- * 优先消费服务端下发的 `unitSkillIds`（按 `modifierId` 命中且去重后沿用链的 replace / accumulate 口径）；
- * 未下发被动 ID 时（本地局 / 测试配置）按塔等级 `unlockHeroLevel <= level` 选择。
+ * 解析本局生效的防御塔被动档位：优先用服务端下发的 unitSkillIds（按 modifierId 命中并去重，
+ * 沿用链的 replace / accumulate 口径）；未下发时（本地局 / 测试）按塔等级 unlockHeroLevel <= level 选。
  */
 export function selectZCTowerPassivePlans(
     plans: readonly IZCTowerPassivePlan[],
@@ -769,26 +731,17 @@ export function applyZCTowerStatBonus(
 }
 
 /**
- * 「主链」的 id 区间（2026-11-19）。
- *
- * 设计案里每张卡 4 条主链，id 落在 `100000~109999`（`100501` 蔓生连打 / `102604` 凤凰降临 …）；
- * 辅助链是 `19xxxx` / `28xxxx` / `37xxxx`（老版残留，按兵种等级一路解锁到 22~23 级）。
- * 门控只能看主链：拿辅助链一起判，会让 12 级就该解锁的武将技被 22 级那条拴住。
+ * 「主链」的 id 区间：每张卡 4 条主链，id 在 100000~109999；辅助链是 19xxxx / 28xxxx / 37xxxx
+ * （老版残留，按兵种等级一路解锁到 22~23 级）。门控只看主链，混入辅助链会让 12 级该解锁的技能被 22 级拴住。
 */
 const ZC_MAIN_CHAIN_MIN = 100000;
 const ZC_MAIN_CHAIN_MAX = 110000;
 
 /**
- * 「强化那一击」该不该锁（2026-11-19 用户口径：**没到解锁等级就别放技能**）。
- *
- * 规则：**主链里只要还有一条没解锁，这个单位的武将技（`pvpSkill.empoweredSkillId`）就不许放。**
- *
- * 数据依据（全表实测）：每张卡 `pvpSkillPlan` 的最后一条主链都是 `100x04`，解锁等级 12 / 24 / 36，
- * 而它的 `skillParamJson` 恰好就是那个武将技的行为参数（暴风 `zone*` / 豌豆机关枪 `burst*` /
- * 迪斯科旋风 `zoneSelfCentered` / 飓风 `storm*` / 大吼大叫 `roar*` …）。
- * 也就是说「武将技解锁了没有」在表结构层面等价于「主链全解锁了没有」，
- * 不需要「技能 id ↔ 链 id」的映射列（`pvpSkill` 与 `pvpSkillPlan` 之间本来就没有这一列，
- * 按名字或参数前缀硬推等于把表知识搬进代码，换一张卡就静默失效）。
+ * 「强化那一击」该不该锁：主链里只要还有一条没解锁，该单位的武将技（pvpSkill.empoweredSkillId）就不放。
+ * 依据：每张卡 pvpSkillPlan 的最后一条主链都是 100x04（解锁 12 / 24 / 36 级），
+ * 它的 skillParamJson 就是武将技的行为参数，所以「武将技解锁」在表结构上等价于「主链全解锁」。
+ * 不另做「技能 id ↔ 链 id」映射：pvpSkill 与 pvpSkillPlan 本来没有这一列，按名字硬推换张卡就静默失效。
 */
 function isZCEmpoweredLocked(
     unitId: string,
@@ -805,11 +758,8 @@ function isZCEmpoweredLocked(
 }
 
 /**
- * 强化门控要写进的参数袋 key（`${unitId}:${pvpSkillId}`，即该单位普攻行的运行时）。
- *
- * 同一单位的全部链共用一个普攻袋（`68005:30707` 住五条链），所以取哪一行都一样；
- * 优先取已选中的行，它为空时（等级低到只剩成长）退到表里第一条 —— 但等级再低也总有
- * `109001`「全队暴击」那一批，所以正常情况下走不到兜底。
+ * 门控要写进的参数袋 key（unitId:pvpSkillId，即该单位普攻行的运行时）。
+ * 同一单位的全部链共用一个普攻袋，取哪行都一样；优先已选中行，为空退到表里第一条。
 */
 function zcEmpoweredBagKey(
     unitId: string,
@@ -1060,10 +1010,8 @@ export function resolveZCUnitDefinition(
 }
 
 /**
- * 与 `resolveZCUnitDefinition` 同输入，额外返回 2026-10-13 新增的 9 种 statId 所累加出的 patch。
- *
- * 拆成并列是因为这 9 种不在 `ZCUnitDefinition` 上（没有基础值），只能以 patch 形式传给战斗结算。
- * 已有 8 种（attack/maxHp/…）不在这里——它们已经改过 `definition`。
+ * 与 resolveZCUnitDefinition 同输入，额外返回 2026-10-13 新增 9 种 statId 的累加 patch。
+ * 这 9 种不在 ZCUnitDefinition 上（没有基础值），只能以 patch 传给战斗结算；已有 8 种已改过 definition。
 */
 export function resolveZCUnitStatPatch(
     base: ZCUnitDefinition,

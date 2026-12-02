@@ -6,10 +6,8 @@ import type { RankSeatProfiles } from './ZCRankBoard';
 export type ZCDamageStatsMetric = 'damage' | 'taken';
 
 /**
- * 战斗统计的一行（= 一张卡在某一席位的合并数据）。
- *
- * 同一张卡的多只兵合并成一行（与 `ZCGameModel.damageCards` 同口径）；
- * 不同席位即使抽到同一张卡也各占一行，避免把敌我数据混在一起。
+ * 战斗统计的一行（= 一张卡在某一席位的合并数据）。同一张卡的多只兵合并成一行（与 damageCards 同口径）；
+ * 不同席位即使抽到同一张卡也各占一行，避免敌我混在一起。
  */
 export interface IZCDamageStatsUnit {
     readonly owner: ZCOwner;
@@ -91,10 +89,8 @@ export function compareDamageStatsRows(
 }
 
 /**
- * 按指定维度拆分我方与敌方统计行并排序。
- * 阵容内卡牌即使尚无数值也始终展示；阵容外单位仅在当前维度有数据时收录。
- *
- * @param enemyOwner 指定过滤的敌方席位；传 null 时合并统计全部非玩家席位
+ * 按维度拆分我方与敌方统计行并排序。阵容内卡牌即使无数值也始终展示；阵容外单位只在当前维度有数据时收录。
+ * enemyOwner 传 null 时合并统计全部非玩家席位。
  */
 export function buildDamageStatsColumns(
     units: readonly IZCDamageStatsUnit[],
@@ -123,10 +119,8 @@ export function buildDamageStatsColumns(
 }
 
 /**
- * 本局敌方席位（按席位序，从「id 小」到「id 大」）。
- *
- * 头像栏的显示顺序与默认选中都走这里。`owners` 是权威来源（席位表固定，某方还没打
- * 出伤害时也要列出它、也能切过去）；缺省时退回「`units` 里出现过的非玩家席位」。
+ * 本局敌方席位（按席位序 id 从小到大）。头像栏顺序与默认选中都走这里：
+ * owners 是权威来源（某方还没打出伤害也要列出、能切过去）；缺省退回 units 里出现过的非玩家席位。
  */
 export function enemyOwnersOf(
     units: readonly IZCDamageStatsUnit[],

@@ -11,7 +11,7 @@ import { ZC_EFFECT_COLORS } from './ZCTheme';
 const { ccclass, property } = _decorator;
 
 /**
- * 翻牌小卡牌的整体 UI 缩放（2026-11-11 需求：「展示的小牌 UI 整体放大 125%」）。
+ * 翻牌小卡牌的整体 UI 缩放（需求：「展示的小牌 UI 整体放大 125%」）。
  *
  * 为什么不写进 `ZCGameCardReveal.prefab` 的根 `_lscale`：`render` 每帧按弹跳曲线
  * `setScale` 写绝对值，prefab 上的值一帧就被覆盖（同 `BUILDING_ICON_SCALE` 的口径）。
@@ -30,7 +30,7 @@ export const ZC_CARD_REVEAL_UI_SCALE = 1.25;
  * 卡框由 prefab 绑定；建筑图由渲染层按卡表 `buildIcon` 注入解析，
  * 本脚本只负责「选哪张图 + 文字 + 位移 / 缩放 / 透明度」。
  *
- * 时间结构（2026-10-15 定）：`startedAt` 之前整卡不渲染，到点才出现并立刻开始变大 ——
+ * 时间结构：`startedAt` 之前整卡不渲染，到点才出现并立刻开始变大 ——
  * 卡牌的起点是「地块收场段结束」那一刻（`ZCBattlePresentationQueue.pushCardReveal`），
  * 中间没有「可见但不动」的等待段。
 */
@@ -38,10 +38,7 @@ export const ZC_CARD_REVEAL_UI_SCALE = 1.25;
 export class ZCCardRevealView extends Component {
     @property(GuideFocusAnchor) guideAnchor: GuideFocusAnchor = null!;
     
-    /**
-     * 弹出段占整张卡牌生命周期的比例（2.4s ⇒ 0.24s）：这段时间内走完
-     * `elasticPopScale` 的「0.2 → 1.2 → 0.92 → 1」。
-    */
+    /** 弹出段占整张卡牌生命周期的比例（2.4s ⇒ 0.24s）：这段时间内走完 `elasticPopScale` 的「0.2 → 1.2 → 0.92 → 1」。 */
     private static readonly POP_PROGRESS = 0.1;
 
     /**
@@ -134,7 +131,7 @@ export class ZCCardRevealView extends Component {
         //
         //  这段必须整卡不渲染，不能只把进度 clamp 到 0：进度 0 对应 `popScale = 0.2`
         // 且 alpha 满 —— 那就是一张小卡可见却一动不动地干等，读作「卡牌卡住了」。
-        // 需求方口径（2026-10-15）：「卡牌生成阶段不需要等待静止不动的阶段，
+ // 需求方口径：「卡牌生成阶段不需要等待静止不动的阶段，
         // 出现小卡后马上播放卡片变大的动画」⇒ 出现的那一刻就是开始变大的那一刻。
         //
         // 写绝对 active（不是缩成 0 留着占一次绘制），与建筑 `buildingPopScale = 0` 同一套惯例。

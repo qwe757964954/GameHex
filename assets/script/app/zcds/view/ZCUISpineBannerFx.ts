@@ -19,8 +19,7 @@ export interface IZCUISpineBannerNode {
 
 export interface IZCUISpineBannerOptions {
     /**
-     * 让这段动画正好铺满多少秒（`timeScale = duration / clip`）。
-     *
+     * 让这段动画正好铺满多少秒（`timeScale = duration / clip`）。 
      * 缺省 / `<= 0` = 原速播一遍；结算那条传扫场总时长，好让横幅与地块翻转同起同落。
      */
     readonly durationSeconds?: number;
@@ -37,9 +36,7 @@ function applyLayerRecursive(node: Node, layer: number): void {
     }
 }
 
-/**
- * 实例化一条横幅 prefab 并起播指定动画。
- */
+/** 实例化一条横幅 prefab 并起播指定动画。 */
 export function createZCUISpineBannerNode(
     prefab: Prefab,
     animation: string,
@@ -69,9 +66,7 @@ export function createZCUISpineBannerNode(
     return { root, skeleton };
 }
 
-/**
- * 收掉横幅：先停播放再销毁节点，避免 destroy 生效前的尾帧继续吃 update。
- */
+/** 收掉横幅：先停播放再销毁节点，避免 destroy 生效前的尾帧继续吃 update。 */
 export function destroyZCUISpineBanner(node: IZCUISpineBannerNode | null): void {
     if (!node) return;
     node.skeleton.clearTracks();

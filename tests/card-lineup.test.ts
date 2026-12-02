@@ -30,6 +30,7 @@ import {
     ZCDeckCard,
 } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import {
+    isCaptainCardRow,
     isHqCard,
     normalizeCardRow,
     parseCardCatalogRow,
@@ -160,18 +161,20 @@ test('type 是数字 1=金矿 2=兵营 3=防御塔 4=城墙 5=主城，且城墙
         assert.throws(() => parseCard(normalizeCardRow({ ...byId('2001'), type })), /type 必须是/);
     }
 
-    // 卡类型 → 格子建筑：城墙的耐久挂在「边」上，不占 hex.building
+    // 卡类型 → 格子建筑：城墙的耐久挂在「边」上，主角不占地面建筑，均返回 null
     assert.equal(cardTypeToBuilding(ZCCardType.Mine), 'mine');
     assert.equal(cardTypeToBuilding(ZCCardType.Barracks), 'barracks');
     assert.equal(cardTypeToBuilding(ZCCardType.Tower), 'tower');
     assert.equal(cardTypeToBuilding(ZCCardType.Hq), 'hq');
     assert.equal(cardTypeToBuilding(ZCCardType.Wall), null);
+    assert.equal(cardTypeToBuilding(ZCCardType.Captain), null);
 
-    // 认不出的类型要当场报错，别静默当成兵营
+    // 主角 type=6 与认不出的类型都不能过卡组/地块解析
+    assert.throws(() => parseCard(normalizeCardRow({ ...byId('2001'), type: ZCCardType.Captain })), /type 必须是/);
     assert.throws(() => parseCard(normalizeCardRow({ ...byId('2001'), type: 9 })), /type 必须是/);
 });
 
-test('parseUnits 只收「预设 + 技能」齐备的兵种卡行（建筑卡不进单位目录）', () => {
+test('parseUnits 只收「预设 + 技能」齐备的兵种卡行（建筑卡不进单位目录，主角按 type=6 判定）', () => {
     const skills = new Map([
         [30151, { skillId: 30151, name: '测试普攻', mode: 1 as const }],
     ]);
@@ -183,14 +186,21 @@ test('parseUnits 只收「预设 + 技能」齐备的兵种卡行（建筑卡不
             unitAttackRange: 300, unitAttackInterval: 2, unitAttackDuration: 0.667, unitAttackHitTime: 0.345,
             unitPrefabPath: 'units/测试射手/测试射手', unitSkillId: 30151,
         },
+        {
+            id: '9001', name: '独立主角', unitId: '9001', type: ZCCardType.Captain,
+            unitMaxHp: 120, unitAttack: 20, unitMoveSpeed: 36,
+            unitAttackRange: 100, unitAttackInterval: 1.5, unitAttackDuration: 0.6, unitAttackHitTime: 0.3,
+            unitPrefabPath: 'units/主角/主角', unitSkillId: 30151,
+        },
         // 建筑卡（主城 / 金矿）单位列两列都空 → 照旧跳过；建筑耐久已改由卡表 `baseHp` 提供，
         // 单位目录里不再有「建筑行」这条岔路。
         { id: '2001', name: '金矿', unitId: null, baseHp: 420 },
     ], skills);
 
-    assert.equal(units.size, 1, '建筑卡不进单位目录');
+    assert.equal(units.size, 2, '建筑卡不进单位目录，主角按 type=6 进入');
     assert.equal(units.has('2001'), false);
-    assert.equal(units.has('1001'), true);
+    assert.equal(units.get('1001')?.captain, undefined, '未配 type=6 时 id=1001 不算主角');
+    assert.equal(units.get('9001')?.captain, true, 'type=6 应识别为主角');
 
     // 「只填一半」必须当场抛错 —— 这是合表后最容易犯的错（加新卡时漏一列），
     // 且崩点会被推到很远（第一次出兵才炸）。守卫见 `tests/pvp-card-unit-columns.test.ts`。
@@ -561,16 +571,22 @@ test('编辑器预览读取真实卡表，跳过主城、主角、禁用与损�
     const script = ts.transpileModule(declaration.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
     const warnings: unknown[][] = [];
     const parse = runInNewContext(`${script}; parseDecks`, {
-        ZC_CAPTAIN_UNIT_ID: combatCatalog.ZC_CAPTAIN_UNIT_ID,
+        isCaptainCardRow: runtimeConfig.isCaptainCardRow,
         normalizeCardRow, parseCard, isHqCard, console: { warn: (...args: unknown[]) => warnings.push(args) },
     }) as (rows: unknown[]) => { player: ZCDeckCard[]; enemy: ZCDeckCard[] };
     const rows = readPvpRef('pvpCard');
-    const expected = rows.map(normalizeCardRow).filter(row => row.enabled).map(parseCard).filter(card => !isHqCard(card));
-    const { player, enemy } = parse([...rows, { ...rows[0], enabled: 0 }, { type: 9 }]);
+    const expected = rows
+        .map(normalizeCardRow)
+        .filter(row => !runtimeConfig.isCaptainCardRow(row) && row.enabled)
+        .map(parseCard)
+        .filter(card => !isHqCard(card));
+    const captainRow = rows.find(runtimeConfig.isCaptainCardRow);
+    assert.ok(captainRow);
+    const { player, enemy } = parse([...rows, { ...captainRow, enabled: 1 }, { ...rows[0], enabled: 0 }, { type: 9 }]);
     assert.deepEqual(Array.from(player, (card) => card.id), expected.map((card) => card.id));
     assert.deepEqual(Array.from(enemy, (card) => card.id), expected.map((card) => card.id));
     assert.notEqual(player, enemy);
-    assert.ok(player.every(card => card.id !== combatCatalog.ZC_CAPTAIN_UNIT_ID));
+    assert.ok(player.every(card => card.type !== combatCatalog.ZCCardType.Captain));
     assert.equal(warnings.length, 1);
 });
 

@@ -99,7 +99,7 @@ test('① 集火拦截原因与开关同一条判据：不相邻 → 相邻可�
 
     //  不相邻：按钮可点，但模型必须回原因（不是"静默什么都没发生"）。
     assert.equal(model.toggleMonsterFocus(f.hex.id), false);
-    assert.deepEqual(model.toggleMonsterFocusResult(f.hex.id), { ok: false, kind: null, reason: 'not-adjacent' });
+    assert.deepEqual(model.toggleMonsterFocusResult(f.hex.id), { ok: false, kind: null, reason: 'notAdjacent' });
     assert.deepEqual(monster.neutralFeature.focusOwners ?? [], [], '被拦时不能偷着把野怪唤醒');
 
     //  相邻地块建好 ⇒ 立刻可切（解锁是按棋盘实时算的，不用等下一拍）。
@@ -124,7 +124,7 @@ test('① 集火拦截原因与开关同一条判据：不相邻 → 相邻可�
 });
 
 test('② 三句提示文案逐字对齐需求', () => {
-    assert.equal(ZC_MONSTER_FOCUS_TOAST['not-adjacent'], '相邻地块才能集火野怪');
+    assert.equal(ZC_MONSTER_FOCUS_TOAST.notAdjacent, '相邻地块才能集火野怪');
     assert.equal(ZC_MONSTER_FOCUS_TOAST.started, '开始激活野怪');
     assert.equal(ZC_MONSTER_FOCUS_TOAST.cancelled, '集火取消');
     //  冷却也点了按钮 ⇒ 必须给一句，否则玩家以为点漏了。

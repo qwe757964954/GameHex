@@ -28,11 +28,9 @@ export interface ZCGameRenderHex {
 }
 
 /**
- * 基地正在重新生产主角时的复活进度（2026-12-02 第 81 批）。
- *
- * 真源是 `spawnClocks['captain:<hqId>']`：主角在场时它恒等于间隔（不显示），
- * 阵亡时被 `ZCCaptainSystem.onDeath` 清零后逐帧累加 ⇒ `progress = 时钟 / 间隔`。
- * 键**不存在**代表这块基地从没产出过主角（`tick` 会当拍直接出兵），也不显示。
+ * 基地重新生产主角时的复活进度。真源是 spawnClocks['captain:<hqId>']：
+ * 主角在场时它恒等于间隔（不显示），阵亡时清零后逐帧累加 ⇒ progress = 时钟 / 间隔。
+ * 键不存在代表这块基地从没产出过主角，也不显示。
  */
 export interface ZCCaptainRespawn {
     readonly owner: ZCOwner;
@@ -53,9 +51,8 @@ export interface ZCGameRenderFrame {
     readonly interpolationAlpha: number;
     readonly owners: readonly ZCOwner[];
     /**
-     * 本局胜方；未定或平局为 null。
-     * 胜利扫场按它的本色铺地 —— status 只有 victory / defeat，4 人局里我方出局可能是任意对手赢，
-     * 拿 status 反推会一律铺成 2 号色。
+     * 本局胜方；未定或平局为 null。胜利扫场按它的本色铺地 —— status 只有 victory / defeat，
+     * 4 人局里我方出局可能是任意对手赢，拿 status 反推会一律铺成 2 号色。
     */
     readonly winner: ZCOwner | null;
     readonly hexesById: ReadonlyMap<number, ZCGameRenderHex>;
@@ -68,10 +65,8 @@ export interface ZCGameRenderFrame {
     /** 传说卡首次放大招的通报（卡面形象 + 技能名）；走动态层，不进一次性通知。*/
     readonly skillAnnounces: readonly DeepReadonly<ZCSkillAnnounce>[];
     /**
-     * 本帧正在「复活中」的主城：`hexId → 进度`（第 81 批）。
-     *
-     * 可选：缺省 = 没有基地在产主角（大多数帧）。只放**真的在倒计时**的那几格，
-     * 视图按 `hexId` 直接命中，不必逐格问模型。
+     * 本帧正在「复活中」的主城：hexId → 进度。可选，缺省 = 没有基地在产主角；
+     * 只放真的在倒计时的格，视图按 hexId 直接命中。
      */
     readonly captainRespawns?: ReadonlyMap<number, ZCCaptainRespawn>;
 }

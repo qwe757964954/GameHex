@@ -46,9 +46,7 @@ function applyHeadFrame(node: IZCSkillAnnounceNode, frame: SpriteFrame | null): 
     if (rootTransform) rootTransform.setContentSize(Math.max(artWidth, 1), rootTransform.height);
 }
 
-/**
- * 实例化大招通报预制体并注入运行时卡面与技能名。
- */
+/** 实例化大招通报预制体并注入运行时卡面与技能名。 */
 export function createZCSkillAnnounceNode(
     prefab: Prefab,
     cardId: string,
@@ -90,9 +88,7 @@ export function createZCSkillAnnounceNode(
     return node;
 }
 
-/**
- * 卡面帧异步到货后补刷已上屏的通报节点，避免整段 2.3s 只显示文字。
- */
+/** 卡面帧异步到货后补刷已上屏的通报节点，避免整段 2.3s 只显示文字。 */
 export function refreshZCSkillAnnounceFrame(
     node: IZCSkillAnnounceNode,
     frame: SpriteFrame | null,
@@ -101,9 +97,7 @@ export function refreshZCSkillAnnounceFrame(
     applyHeadFrame(node, frame);
 }
 
-/**
- * 把一帧的进度写到节点上（缩放 + 透明度），中间全显段数值未变时跳过组件赋值。
- */
+/** 把一帧的进度写到节点上（缩放 + 透明度），中间全显段数值未变时跳过组件赋值。 */
 export function renderZCSkillAnnounce(
     node: IZCSkillAnnounceNode,
     progress: number,

@@ -165,6 +165,8 @@ test('运行时 protobuf 含开始战斗的 4 个 message，且字段号/类型�
         'wallLevel',
         'skinId',
         'towerInfos',
+        'wallId',
+        'wallSkinId',
     ]);
     assert.equal(unit.fields.showInfo.resolvedType, show);
     assert.equal(unit.fields.campId.type, 'uint32');
@@ -257,6 +259,26 @@ test('战前留存服务端下发的主角皮肤，旧包和无效值沿用默�
     for (const skinId of [0, -1, 1.5, 0x100000000]) {
         assert.equal(normalizeBattleUnit(unit({ skinId }) as CmdBattleUnitInfo)?.skinId, undefined);
     }
+});
+
+test('开战城墙 ID 和皮肤 ID 保留显式零值，旧包保持缺省', () => {
+    const schema = root.lookupType(`${CMD}.CmdBattleUnitInfo`);
+    const staticUnit = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;
+    for (const [field, id] of [['wallId', 14], ['wallSkinId', 15]] as const) {
+        assert.equal(schema.fields[field].id, id);
+        assert.equal(schema.fields[field].type, 'uint32');
+        assert.equal(schema.fields[field].optional, true);
+    }
+    for (const payload of [unit(), unit({ wallId: 0 }), unit({ wallSkinId: 2 }), unit({ wallId: 7, wallSkinId: 0, skinId: 80006 })]) {
+        const decoded = staticUnit.decode(schema.encode(schema.create(payload)).finish());
+        const state = normalizeBattleUnit(decoded as CmdBattleUnitInfo);
+        for (const field of ['wallId', 'wallSkinId', 'skinId'] as const) {
+            assert.equal(state?.[field], payload[field]);
+        }
+    }
+    const invalid = normalizeBattleUnit(unit({ wallId: -1, wallSkinId: 0x100000000 }) as CmdBattleUnitInfo);
+    assert.equal(invalid?.wallId, undefined);
+    assert.equal(invalid?.wallSkinId, undefined);
 });
 
 test('战斗单元 towerInfos=13 可在静态与反射协议间往返', () => {

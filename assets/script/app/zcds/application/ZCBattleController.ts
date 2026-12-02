@@ -31,8 +31,7 @@ export interface IZCBattleRuntime {
 export interface IZCBattleControllerOptions {
     prepare(scope: ResourceScope, params: ZCGameEntryParams | undefined, resources: IControllerResources, caller: object): Promise<IZCGamePreparedResources>;
     /**
-     * @param goods 本局服务端下发的物品（缺省 = 广播没带 / 老调用方）。
-     *   领地巡逻宝箱要把它带进存档，回图时重播开箱与读条。
+     * @param goods 本局服务端下发的物品；领地巡逻宝箱要带进存档，回图时重播开箱与读条。
      */
     resolvePveResult?(
         pve: NonNullable<ZCGameEntryParams['pve']>,
@@ -48,7 +47,7 @@ export interface IZCBattleSessionInput {
     readonly params?: ZCGameEntryParams;
     readonly battle?: Promise<ZCBattleStart | null>;
 }
-/** 组合层返回的运行期归属句柄；会话先持有，再启动，最后统一释放。*/
+/** 组合层返回的运行期归属句柄；会话先持有、再启动，最后统一释放。*/
 export interface IZCBattleMountedRuntime<T extends IZCBattleRuntime> {
     readonly runtime: T;
     start(entry: IZCGameEntry, resources: IControllerResources): void;
@@ -58,7 +57,7 @@ export interface IZCBattleRuntimeOptions<T extends IZCBattleRuntime> {
     readonly createRuntime: (entry: IZCGameEntry, resources: IControllerResources) => IZCBattleMountedRuntime<T>;
 }
 
-/** 单局会话拥有对局阶段、运行期与显示资源；流程取消、初始化失败和正常离开走同一收尾路径。*/
+/** 单局会话持有对局阶段、运行期与显示资源；取消、初始化失败与正常离开走同一收尾路径。*/
 export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBase {
     private phase: ZCBattlePhase = ZCBattlePhase.Idle;
     private mountedRuntime: IZCBattleMountedRuntime<T> | null = null;

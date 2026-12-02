@@ -89,7 +89,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
                 runtimes.set(key, mergeSkillPlanIntoRuntime(runtime, plan, owners, key));
             }
         }
-        //  武将技解锁门控（2026-11-19，用户口径「没到技能解锁等级就别放」）：
+        //  武将技解锁门控（用户口径「没到技能解锁等级就别放」）：
         //  见 `ZCCompiledModifierLoadout.empoweredLocked`。
         //  基表 `pvpSkill.empoweredEvery` / `empoweredSkillId` 与等级无关，1 级就会放那一击；
         //  参数却全在按等级分档的计划行里 —— 没解锁时轻则形状退化（暴风静立在目标点），

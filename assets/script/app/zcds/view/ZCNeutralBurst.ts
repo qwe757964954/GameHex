@@ -22,9 +22,7 @@ const ZC_NEUTRAL_BURST_SPEED_JITTER = 0.12;
 /** 粒子重力加速度（每秒每秒像素）。 */
 export const ZC_NEUTRAL_BURST_GRAVITY = 1500;
 
-/**
- * 相邻两枚粒子的错峰发射间隔（秒），使 12 枚粒子依次出发而不挤在同一帧生成。
- */
+/** 相邻两枚粒子的错峰发射间隔（秒），使 12 枚粒子依次出发而不挤在同一帧生成。 */
 const ZC_NEUTRAL_BURST_STAGGER_SECONDS = 0.025;
 
 /** 单枚粒子的存活时长基准（秒）。*/
@@ -61,9 +59,7 @@ const ZC_NEUTRAL_BURST_LABEL_ENTRANCE_RATIO = 0.32;
 const ZC_NEUTRAL_BURST_LABEL_POP_SCALE = 1.18;
 const ZC_NEUTRAL_BURST_LABEL_FROM_SCALE = 0.6;
 
-/**
- * 基于种子与下标生成的确定性哈希（返回 0 到 1 区间），用于回放一致的粒子形态抖动。
- */
+/** 基于种子与下标生成的确定性哈希（返回 0 到 1 区间），用于回放一致的粒子形态抖动。 */
 /** 同一 `(seed, index, salt)` 的确定性噪声由 `core/math/DeterministicNoise` 提供。 */
 
 /** 单枚粒子的出射参数（一次喷发内恒定，逐帧只需要时间）。*/
@@ -86,9 +82,7 @@ export interface IZCNeutralBurstLaunch {
     readonly life: number;
 }
 
-/**
- * 生成第 index 枚粒子的确定性出射参数；下标越界或非整数时返回 null。
- */
+/** 生成第 index 枚粒子的确定性出射参数；下标越界或非整数时返回 null。 */
 export function zcNeutralBurstLaunch(
     seed: number,
     index: number,
@@ -178,10 +172,7 @@ export interface IZCNeutralBurstLabel {
     readonly opacity: number;
 }
 
-/**
- * 计算资源增益数值飘字在经过 elapsed 秒后的瞬时位置、缩放与透明度，播完返回 null。
- * 与粒子发射同时起播，采用先快后慢的抬升位移配合先弹后落并淡出的缩放曲线。
- */
+/** 计算资源增益数值飘字在经过 elapsed 秒后的瞬时位置、缩放与透明度，播完返回 null。 与粒子发射同时起播，采用先快后慢的抬升位移配合先弹后落并淡出的缩放曲线。 */
 export function zcNeutralBurstLabelFrame(elapsed: number): IZCNeutralBurstLabel | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= ZC_NEUTRAL_BURST_LABEL_SECONDS) return null;
     const progress = elapsed / ZC_NEUTRAL_BURST_LABEL_SECONDS;

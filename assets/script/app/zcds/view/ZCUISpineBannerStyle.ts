@@ -70,10 +70,8 @@ export function zcUiBannerScale(canvasWidth: number | null | undefined): number 
 }
 
 /**
- * 让动画正好铺满 `durationSeconds` 的播放倍速（`duration / clip`）。
- *
- * 只有结算那条用（要和地块翻转同起同落）；开局那条传 0 = 原速播一次。
- * 片段时长取不到时返回 1。
+ * 让动画正好铺满 `durationSeconds` 的播放倍速（`duration / clip`）。 
+ * 只有结算那条用（要和地块翻转同起同落）；开局那条传 0 = 原速播一次。 片段时长取不到时返回 1。
  */
 export function zcUiBannerTimeScale(clipSeconds: number | null | undefined, durationSeconds: number): number {
     if (typeof clipSeconds !== 'number' || !Number.isFinite(clipSeconds) || clipSeconds <= 0) return 1;

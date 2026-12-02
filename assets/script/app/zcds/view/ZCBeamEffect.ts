@@ -54,10 +54,8 @@ export interface IZCBeamFrame {
 }
 
 /**
- * 端点（弹头当前位置）→ 一帧光束。
- *
- * 传入的 `from` / `to` 必须已经是视图坐标：地图逻辑 x/y 与视图不等比，
- * 在地图坐标里算角度会把斜向光束掰歪。
+ * 端点（弹头当前位置）→ 一帧光束。 
+ * 传入的 `from` / `to` 必须已经是视图坐标：地图逻辑 x/y 与视图不等比， 在地图坐标里算角度会把斜向光束掰歪。
  */
 export function zcBeamFrame(
     from: Readonly<{ x: number; y: number }>,
@@ -98,10 +96,8 @@ export interface IZCBeamStretch {
 }
 
 /**
- * 「发射口 → 弹头」这一段长度 → 预制体的 `scaleX` 与横向位移。
- *
- * 画布里线条只占 `[contentStart, contentEnd]`，按可见段归一化才能让
- * 「节点原点 = 发射口、线条末端 = 弹头」同时成立。
+ * 「发射口 → 弹头」这一段长度 → 预制体的 `scaleX` 与横向位移。 
+ * 画布里线条只占 `[contentStart, contentEnd]`，按可见段归一化才能让 「节点原点 = 发射口、线条末端 = 弹头」同时成立。
  */
 export function zcBeamStretchOf(
     spec: IZCBeamSpec,
@@ -116,7 +112,7 @@ export function zcBeamStretchOf(
 /**
  * 「眼睛 → 敌人」那一截该有多长（屏上 px）：**到目标的距离，但不越过有效伤害距离**。
  *
- * 2026-11-30 用户口径（运动霸能量光束）：
+ * 口径（运动霸能量光束）：
  * > 「尾端正好落在敌人身上，最长距离可以达到 90px，但不会穿透，只是该技能的有效伤害
  * >  距离比较长」。
  *

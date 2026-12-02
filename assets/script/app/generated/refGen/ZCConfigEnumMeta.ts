@@ -7,7 +7,7 @@
 import { ZCAttackTrait, ZCCampTrait, ZCCardRarity, ZCCardType } from './ZCConfigEnums';
 
 /** 卡牌类型展示名：cardUiArtType.name。 */
-export const ZC_CARD_TYPE_NAMES: Readonly<Record<ZCCardType, string>> = {
+export const ZC_CARD_TYPE_NAMES: Readonly<Partial<Record<ZCCardType, string>>> = {
     1: "金矿",
     2: "兵营",
     3: "防御塔",

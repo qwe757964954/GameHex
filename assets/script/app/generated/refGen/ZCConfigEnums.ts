@@ -3,13 +3,14 @@
  * 取值登记在 tools/config/config_enums.json；改枚举先改登记单，再跑导表或本脚本。
  */
 
-/** 卡牌类型；pvpCard.type 与 pvpTile.eligibleCardTypes 共用。6=主角行，不可上阵。 */
+/** 卡牌类型；pvpCard.type 与 pvpTile.eligibleCardTypes 共用。6=主角，仅进单位目录，不上阵、不占格子建筑。 */
 export enum ZCCardType {
     Mine = 1,
     Barracks = 2,
     Tower = 3,
     Wall = 4,
     Hq = 5,
+    Captain = 6,
 }
 
 /** 卡牌品级；pvpCard/monsterCard.rarity 的数字档位，1=普通 2=稀有 3=史诗 4=传说。 */

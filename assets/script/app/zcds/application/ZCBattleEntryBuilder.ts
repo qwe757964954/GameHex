@@ -29,16 +29,12 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     const captureOptions = { allowUnresolvedSelect: true } as const;
     const baseConfig = prepared.baseMatchConfig;
     const requestedEnemyCards = new Set((pve && pve.enemyCardIds ? pve.enemyCardIds : []).map(String));
-    // 本地关卡名单仅供离线使用；提前裁剪会让正式回包中的英雄在构筑前就被丢掉。
-    //
-    //  例外是塔防（首领）关：它拿到 `battle` 也必须裁，否则「触发 npcCard 卡组」形同虚设 ——
-    //    整份敌方卡池（36 张）全上，羁绊 / 卡组加成按整池算，`extraCards.enemy → npcTeam.npcCard`
-    //    那套配置根本读不到（用户 2026-11-07）。塔防的敌人只有出怪表里的怪 + 首领，不靠玩家式英雄，
-    //    裁掉不会丢服务端阵容：出怪卡由 `pveDefence.cards` 兜底查表，见 `ZCMatchRuntimeCompiler`。
+    // 本地关卡名单只在离线时使用；提前裁剪会把正式回包里的英雄在构筑前丢掉。
+    // 塔防（首领）关是例外：拿到 `battle` 也要裁，否则整份敌方卡池全上，`npcTeam.npcCard`
+    // 配的卡组读不到；出怪卡由 `pveDefence.cards` 兜底，裁掉不丢服务端阵容。
     const clipToLevelCards = requestedEnemyCards.size > 0 && (!battle || (pve && pve.mode === 'defence'));
-    //  塔防关的抽卡池只认**卡牌组**（`enemyTeamCardIds` = `npcTeam.npcCard` 的投影），不认
-    //  `enemyCardIds`：后者把出怪表的波次怪也并进来了，pool 里混进波次怪 ⇒ NPC 会把它们当兵种建出来。
-    //  卡牌组为空时退回 `enemyCardIds`（旧口径），保证没有队伍配置的关卡行为不变。
+    // 塔防关的抽卡池只认卡牌组（`npcTeam.npcCard` 的投影）；`enemyCardIds` 混着出怪表的波次怪，
+    // NPC 会把它们当兵种建出来。卡牌组为空时退回 `enemyCardIds`，无队伍配置的关卡行为不变。
     const defenceTeamCards = new Set((pve?.enemyTeamCardIds ?? []).flat().map(String));
     const poolCardIds = defenceTeamCards.size > 0 ? defenceTeamCards : requestedEnemyCards;
     const pveEnemyDeck = clipToLevelCards
@@ -69,11 +65,11 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     const matchConfig = pve ? { ...baseConfig } : baseConfig;
     if (pve) {
         if (pve.mode === 'defence') matchConfig.captainSpawnSeconds = 0;
-        // 关卡 PVE：除本机席位外的都是 NPC 队伍 ⇒ 伤害飘字按「玩家 / 非玩家」分流
-        //（见 `ZCMatchConfig.npcOwners`）。PVP 匹配不写这一格，4 个席位都按真人算。
+        // 关卡 PVE 除本机席位外都是 NPC 队伍，伤害飘字按「玩家 / 非玩家」分流
+        //（见 `ZCMatchConfig.npcOwners`）；PVP 匹配不写这一格。
         matchConfig.npcOwners = ownersForPlayerCount(pve.playerCount)
             .filter((owner) => owner !== ZCOwner.Player);
-        // 关卡「翻地块频率」：只压 NPC 的翻地块速度（对局内 `runEnemyAI` 的最小间隔）。
+        // 关卡翻地块频率：只压 NPC 翻地块的最小间隔（对局内 `runEnemyAI`）。
         const openGrideTime = Number(pve.openGrideTime);
         if (Number.isFinite(openGrideTime) && openGrideTime > 0) {
             matchConfig.openGrideTime = openGrideTime;
@@ -81,9 +77,8 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
         // 关卡「NPC 抽卡品质乘数」：有配置就带上，缺省不写（对局内按原表权重抽）。
         if (pve.gradeProModifier) matchConfig.gradeProModifier = pve.gradeProModifier;
         if (pveEnemyDeck.length > 0) matchConfig.enemyDeck = pveEnemyDeck;
-        //  塔防关的敌方阵容是本地卡牌组，服务端回包里 NPC 席位没有 heroIds ⇒
-        //  必须显式声明「别再按花名册重建」，否则抽卡池会被削成只剩系统卡（金矿）。
-        //  见 `ZCMatchConfig.npcDeckFromTeam`。
+        // 塔防关的敌方阵容来自本地卡牌组，服务端回包里 NPC 席位没有 heroIds，
+        // 必须声明不再按花名册重建，否则抽卡池只剩系统卡（金矿）。见 `ZCMatchConfig.npcDeckFromTeam`。
         if (pve.mode === 'defence' && defenceTeamCards.size > 0 && pveEnemyDeck.length > 0) {
             matchConfig.npcDeckFromTeam = true;
         }
@@ -126,8 +121,8 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
         playerAvatars, seatProfiles, seatUnitIds, heroLevels,
         pveContext: pve ? { chapterId: pve.chapterId, territoryCellId: pve.territoryCellId, levelId: pve.levelId } : null,
         slgBattleType: entry ? (entry.slgBattleType ?? null) : null,
-        // 结算等广播认这个字段：匹配入口的 battleType（宝箱栏「开始战斗」= 1002）必须一路带到这里，
-        // 否则运行时 `battleType` 落到 null ⇒ 不等 `CmdBattleResultBroMsg` ⇒ 结算页奖励区空着。
+        // 结算广播认这个字段：入口的 battleType（如宝箱栏「开始战斗」= 1002）必须带到这里，
+        // 否则运行时落到 null，不等 `CmdBattleResultBroMsg`，结算页奖励区为空。
         battleType: entry ? (entry.battleType ?? entry.slgBattleType ?? null) : null,
     };
 }

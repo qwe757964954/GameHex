@@ -93,6 +93,12 @@ import {
     type ITerritoryMonsterBoxSettleReadout,
 } from '../territory/model/TerritoryMonsterBoxSettle';
 import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrantedReward';
+import { territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
+import {
+    TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS,
+    territoryGuideAdvance,
+    territoryGuideShakeModeOf,
+} from '../territory/model/TerritoryGuideShake';
 import type {
     ITerritoryHeroProgressSource,
     ITerritoryRewardDelta,
@@ -391,6 +397,26 @@ export class MainTerritoryMap extends Component {
      */
     private chapterSwitch: IChapterSwitchState | null = null;
     private focusCell: { readonly chapterId: number; readonly cellId: number } | null = null;
+    /**
+     * 页面视角的「正在播放引导抖动的那一格」（第 104 批）。
+     *
+     * 与视图里的 `guideShakeCellId` **不是同一份**：视图那份会被开箱 / 换章 / 收目标清掉，
+     * 而「这一格做完了没有」只在状态刷新时由页面判 —— 视图清掉了，页面仍要知道刚才抖的是谁，
+     * 才能接着把镜头挪到下一格。
+     */
+    private guideCell: number | null = null;
+    /**
+     * 「上一个引导格做完了 ⇒ 镜头该挪到这一格」的排队值（`null` = 没排队）。
+     *
+     * 只排队不立刻挪：开箱表演 / 云散 / 转场都在写地图节点，`scrollToOffset` 会把它们的落点带走。
+     * 由 `update` 里的 {@link stepGuideAdvance} 等演出空下来再执行。
+     */
+    private guidePendingCell: number | null = null;
+    /**
+     * 排队里的「还要等多久才挪」（秒）。只有「打赢回城」那条路会给延迟（见
+     * `TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS`）：先让玩家看清这一格打下来了。
+     */
+    private guidePendingDelay = 0;
     /** 首次完整绘制后报告 presented，组合层据此确认首屏就绪。 */
     private firstReadyNotified = false;
     private controllerResources: IControllerResources = null;
@@ -754,7 +780,13 @@ export class MainTerritoryMap extends Component {
             case 'rewards': this.onShowRewards(command.payload); break;
             case 'busy': this.onSetBusy(command.payload); break;
             case 'prepareBattle': this.sessionAssets.pauseWarmup?.(); break;
-            case 'focusCell': if (this.state) this.scrollToCell(command.cellId, this.state.layout); break;
+            case 'focusCell':
+                if (this.state) {
+                    this.scrollToCell(command.cellId, this.state.layout);
+                    // 回城 / 引导指定的这一格：打赢了就接着指路下一格（第 104 批）。
+                    this.queueVictoryAdvance(command.cellId);
+                }
+                break;
             // 玩家点了章节按钮（含章节选择弹窗里回到已通过的章节）⇒ 播「镜头上移、新章居中」。
             case 'chapterSwitch': this.beginChapterSwitch(command.fromChapterId, command.toChapterId); break;
         }
@@ -1199,6 +1231,11 @@ export class MainTerritoryMap extends Component {
             this.renderAll();
             if (!this.isValid) return;
         }
+        // ③.5 上一个引导格做完了 ⇒ 镜头挪到下一个（第 104 批）。
+        // 排在①②③之后：那三段正在换章 / 盖云，挪镜头会把它们的落点带走；
+        // 它自己也会再挡一遍过场（前奏 / 云盖 / 开箱 / 云散），所以这段时间只是原地等。
+        this.stepGuideAdvance(step);
+        if (!this.isValid) return;
         // 「首次解锁直开」的前奏（地块生成 → 推镜 → 盖云）排在整页过场之前：
         // 它跑的时候 `battleIntro` 还没建，两段不会同时写 `MapLayer`。
         const prelude = this.battlePrelude;
@@ -1496,7 +1533,14 @@ export class MainTerritoryMap extends Component {
         }
         // 数据就绪即挂 tick（进入页面/切章后只需一次；加载中 state.ready=false 不会走到这里）。
         const resetScroll = state.chapterId !== this.lastRenderedChapter;
-        if (resetScroll) this.guideFocusCell = null;
+        if (resetScroll) {
+            this.guideFocusCell = null;
+            // 换章 / 进页面：引导格与排队都由下面那一次 `scrollToCell` 重新定，先清干净
+            // （不然会拿旧章的格子去判"做完了没有"）。
+            this.guideCell = null;
+            this.guidePendingCell = null;
+            this.guidePendingDelay = 0;
+        }
         this.lastRenderedChapter = state.chapterId;
         this.lastRenderedChapterCleared = state.chapterCleared;
 
@@ -1542,10 +1586,31 @@ export class MainTerritoryMap extends Component {
         if (resetScroll) {
             const focus = this.focusCell;
             this.focusCell = null;
+            // 进页面 / 换章的第一拍：镜头落到「接下来该做的那一格」上，不再死板地回初始建筑。
+            //   ① 外部显式指定的返回格（战斗回城 / 引导）优先，章节号对得上才算数；
+            //   ② 否则按 `territoryHomeFocusCell` 的六档优先级挑（未通过的关卡 → 随机格 →
+            //      固定宝箱 → 异步据点 → 巡逻野怪 → 初始建筑），口径只在那一个模型文件里；
+            //   ③ 全都没有才回初始建筑（保底那一档由模型自己给，页面不再写一遍 `?? 初始格`）。
+            // 「居中」不在这里算：`scrollToCell` 内部走 `territoryMapOffsetForCell`，
+            // 留白与内容层同源（`contentPaddingBottom/Top`），不会出现"居中了但偏一截"。
+            // `renderAll` 已经守住 `state.map && state.progress`，这两个在这里一定是对象。
             const cellId = focus && focus.chapterId === state.chapterId
-                ? focus.cellId : state.map.startCellId;
+                ? focus.cellId
+                : territoryHomeFocusCell({
+                    map: state.map,
+                    progress: state.progress,
+                    stageByCell: state.stageByCell,
+                    randomResourceOpenableCells: state.randomResourceOpenableCells,
+                }).cellId;
             this.scrollToCell(cellId, state.layout);
+            // 回城落在战果格上：这一格打完之后就不再是"接下来该做的事"（第 104 批）。
+            // 不停表也不当帧走 —— 交给 `stepGuideAdvance` 先停 1.2s（让收地 / 换色演完）再挪。
+            if (focus && focus.chapterId === state.chapterId) this.queueVictoryAdvance(cellId);
         }
+        // 状态变了 ⇒ 复核「还在抖的那一格」是否已经做完（第 104 批）。
+        // 必须排在 `resetScroll` 那一段**之后**：那一拍的目标刚由 `scrollToCell` 定下，
+        // 这一句只做"复核"，不会跟它抢。不刷新的帧不跑（只在状态刷新那一刻看一次）。
+        if (!resetScroll) this.syncGuideAdvance(state);
         // 战斗胜利回城的那一拍：把「这局打赢的格心」交给主界面去演掉落宝箱。
         // 必须排在 `scrollToCell` **之后**：回城会立刻把镜头滚到战斗格，`scrollToOffset(0)`
         // 之前量到的世界坐标是旧镜头下的，起飞点会整段漂移。
@@ -1567,7 +1632,7 @@ export class MainTerritoryMap extends Component {
         if (!claimCells?.length) return;
         const cells = sites ?? [];
         const pvpCell = claimCells.find((cellId) => cells.some(
-            (site) => site.cellId === cellId && site.type === TERRITORY_SITE_TYPE.asyncPvp));
+            (site) => site.cellId === cellId && site.type === TERRITORY_SITE_TYPE.AsyncPvp));
         if (pvpCell === undefined) {
             // 排查锚点：塔防 / 普通关回城走这一行是**正常**的；异步 PVP 打赢也走这里
             // ⇒ 那一格的 `type` 没配成 `asyncPvp`（配表问题，不是表现问题）。
@@ -1829,12 +1894,137 @@ export class MainTerritoryMap extends Component {
         });
         this.mapScrollView.stopAutoScroll();
         this.mapScrollView.scrollToOffset(new Vec2(offset.x, offset.y), 0);
+        // 镜头停在这一格 ⇒ 给这一格挂「引导抖动」（第 102 批）。
+        // 只有这一处：**镜头居中**是唯一触发条件（需求「只有居中的那个才有引导抖动动画」），
+        // 所以放在滚动的收口处，进页面 / 换章 / 快速寻敌 / 回城四条路径自动一致。
+        this.applyGuideShakeTarget(cellId);
         // 首屏 Widget 可能尚未撑开视口；组件调度随销毁取消，换章后丢弃旧布局。
         if ((size.width <= 0 || size.height <= 0) && retry < 3) {
             this.scheduleOnce(() => {
                 if (this.state?.layout === layout) this.scrollToCell(cellId, layout, retry + 1);
             }, 0);
         }
+    }
+
+    /**
+     * 镜头停稳在 `cellId` 之后，决定这一格要不要「引导抖动」、抖哪一种形态。
+     *
+     * 判据全部在 `model/TerritoryGuideShake`（与「进领地镜头落点」同源，见
+     * `territoryHomeFocusTierOf`）：未通过的关卡 ⇒ 抖编号气泡；未打开的随机格 ⇒ 整块位移；
+     * 未打开的固定宝箱 ⇒ 宝箱原地跳；**其余格一律不抖**（异步据点 / 巡逻野怪 / 已通过 /
+     * 初始建筑）。
+     *
+     * 回城那一趟会自动落到"不抖"：刚打完的格子 `isAreaPassed` 为真 ⇒ 不在候选里。
+     */
+    private applyGuideShakeTarget(cellId: number): void {
+        const mapView = this.mapView;
+        if (!mapView) return;
+        const state = this.state;
+        const mode = state && state.map && state.progress
+            ? territoryGuideShakeModeOf({
+                map: state.map,
+                progress: state.progress,
+                stageByCell: state.stageByCell,
+                randomResourceOpenableCells: state.randomResourceOpenableCells,
+            }, cellId)
+            : null;
+        // 页面自己也留一份「正在抖哪一格」（第 104 批）：视图那边开箱 / 换章会把它清掉，
+        // 但"这一格做完了没有"只有页面能在状态刷新时判 —— 两边各记一份，语义不同。
+        this.guideCell = mode === null ? null : cellId;
+        // 目标已由别的入口定下（快速寻敌 / 回城 / 换章）⇒ 排队中的"挪到下一格"作废。
+        this.guidePendingCell = null;
+        this.guidePendingDelay = 0;
+        mapView.setGuideShakeTarget(mode === null ? null : cellId, mode);
+    }
+
+    /**
+     * 状态一刷新就复核「还在抖的那一格」（第 104 批）。
+     *
+     * 用户原话：「**当地块改变状态之后，就不再播放引导抖动动画，切换下一个地块播放，同时自动挪动**」。
+     * 开箱（随机格 / 固定宝箱变已领取）、通关（关卡变已通过）、收地都会让它的判据**当场**失效。
+     *
+     * 两件事分开做，理由见 `model/TerritoryGuideShake.territoryGuideAdvance`：
+     *
+     * - **停**：立刻调 `setGuideShakeTarget(null, null)`。让玩家看着一件已经做完的事继续抖是纯错；
+     * - **挪**：只排队（`guidePendingCell`），由 {@link stepGuideAdvance} 等演出空下来再挪 ——
+     *   开箱表演 / 云散 / 转场都在写同一批节点，这时候 `scrollToOffset` 会把它们的落点全带走。
+     *
+     * 不每帧算：只在 `renderAll`（状态刷新）那一刻看一眼。还该抖就**什么都不做**（尤其不重起表），
+     * 否则每刷新一次动画就回到第一帧。
+     */
+    private syncGuideAdvance(state: ITerritoryRenderState): void {
+        const cellId = this.guideCell;
+        if (cellId === null) return;
+        const mapView = this.mapView;
+        if (!mapView || !state.map || !state.progress) return;
+        const step = territoryGuideAdvance({
+            map: state.map,
+            progress: state.progress,
+            stageByCell: state.stageByCell,
+            randomResourceOpenableCells: state.randomResourceOpenableCells,
+        }, cellId);
+        if (step.keepShaking) return;
+        mapView.setGuideShakeTarget(null, null);
+        this.guideCell = null;
+        if (step.nextCellId !== null) this.guidePendingCell = step.nextCellId;
+    }
+
+    /**
+     * 「这一格刚打赢」⇒ 排队把镜头挪到下一个该做的地方（第 104 批）。
+     *
+     * 只认 `state.victoryBattleCells` 里点名的格：撤退 / 打输 / 只是点进去看一眼，都不该把镜头带走
+     * —— §105 那条「回城停在战果格」在**没赢**的时候照旧成立。
+     *
+     * 只排队不立刻挪，而且比"开箱那条路"多等一个
+     * {@link TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS}：收地动画（地皮换色 / 建筑冒出来 / 宝箱起飞）
+     * 就在这一格上演，镜头立刻走等于把战果演出掐掉。
+     */
+    private queueVictoryAdvance(cellId: number): void {
+        const state = this.state;
+        const mapView = this.mapView;
+        if (!state || !mapView || !state.map || !state.progress) return;
+        const claims = state.victoryBattleCells;
+        if (!claims || claims.indexOf(cellId) < 0) return;
+        const step = territoryGuideAdvance({
+            map: state.map,
+            progress: state.progress,
+            stageByCell: state.stageByCell,
+            randomResourceOpenableCells: state.randomResourceOpenableCells,
+        }, cellId);
+        // 还该抖（比如打的是异步据点，它本来就不抖）或没有下一格 ⇒ 原地不动。
+        if (step.keepShaking || step.nextCellId === null) return;
+        mapView.setGuideShakeTarget(null, null);
+        this.guideCell = null;
+        this.guidePendingCell = step.nextCellId;
+        this.guidePendingDelay = TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS;
+    }
+
+    /**
+     * 把镜头挪到「下一个该抖的格」（`update` 每帧调，演出没空下来就原地等）。
+     *
+     * 四条"别动"的口子，都是正在写地图节点 / 正盖着屏幕的段落：换章转场（含云散压住的新章）、
+     * 进战斗过场（前奏 + 云盖）、开箱表演、整章云散。等它们演完的下一帧自然会挪过去
+     * —— 排队值不清，所以**不会漏**，玩家看到的只是"演完再走"。
+     */
+    private stepGuideAdvance(dt: number): void {
+        const cellId = this.guidePendingCell;
+        if (cellId === null) return;
+        const state = this.state;
+        const mapView = this.mapView;
+        if (!state || !mapView || !state.layout) return;
+        if (this.chapterSwapPending || this.chapterSwitch || this.chapterClearSwitch) return;
+        if (this.battlePrelude || this.battleIntro) return;
+        if (mapView.isChestPlaying || mapView.chapterClearPlaying) return;
+        // 打赢回城那条路先站住：让收地 / 换色 / 宝箱起飞演完再走（开箱那条路延迟是 0）。
+        if (this.guidePendingDelay > 0) {
+            const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+            this.guidePendingDelay = Math.max(0, this.guidePendingDelay - step);
+            return;
+        }
+        this.guidePendingCell = null;
+        this.guidePendingDelay = 0;
+        // 走同一个 `scrollToCell`：居中、留白、以及"到了就把抖动挂给这一格"全都在里面。
+        this.scrollToCell(cellId, state.layout);
     }
 
     /**
@@ -2131,7 +2321,7 @@ export class MainTerritoryMap extends Component {
         // 这次没有飞出图标带 +N，suppressGain = false 让银币照常飘字。
         const tier = cellId !== null && cellId >= 0 ? territoryChestTierOfRewards(rewards) : null;
         if (tier) {
-            const key = tier === TERRITORY_CHEST_TIER.weak ? GAME_AUDIO.largeFixedTile : GAME_AUDIO.smallFixedTile;
+            const key = tier === TERRITORY_CHEST_TIER.Weak ? GAME_AUDIO.largeFixedTile : GAME_AUDIO.smallFixedTile;
             void AudioMgr.instance.playSound(key, this.controllerResources.scope);
         }
         if (presentation?.silverChest === true) {

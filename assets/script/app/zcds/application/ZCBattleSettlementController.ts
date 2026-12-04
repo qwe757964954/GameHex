@@ -6,7 +6,7 @@ import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
 import type { IZCSettlementOptions, IZCSettlementReward } from '../ui/ZCSettlementPage';
 import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
-import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState } from './ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, ZCBattlePopupPhase } from './ZCBattleEvents';
 
 /** 结算前的排行榜数据（`ZCGameRankBoard` 的入参）。*/
 export interface IZCBattleSettlementRank {
@@ -69,7 +69,7 @@ export class ZCBattleSettlementController extends ControllerBase {
     constructor(
         context: IControllerContext,
         private readonly services: IZCBattleSettlementServices,
-        private readonly host: { readonly owner: object; readonly hasPveContext: boolean },
+        private readonly host: { readonly hasPveContext: boolean },
     ) {
         super(context, 'battle-settlement');
         this.disposed = new Promise<void>(resolve => {
@@ -105,7 +105,6 @@ export class ZCBattleSettlementController extends ControllerBase {
             EventMgr.instance.emit(
                 ZC_BATTLE_EVENTS.PVE_RESULT,
                 { victory: result.code === 1, goods: result.goods },
-                this.host.owner,
             );
         }
         // ≥3 人局先排行榜后奖励；排行榜没关之前不加载奖励、不弹结算页，否则两页会叠在一起。
@@ -178,7 +177,7 @@ export class ZCBattleSettlementController extends ControllerBase {
             active = false;
             stop();
         };
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, this.host.owner);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN);
     }
 
     /** 「查看完整队伍」：用冻结的单位统计弹战斗统计面板；连点与已展开态由 `teamOpening` / `teamActive` 挡住。*/
@@ -187,14 +186,14 @@ export class ZCBattleSettlementController extends ControllerBase {
         this.teamOpening = true;
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
             kind: 'openDamage',
-            phase: 'settlement',
+            phase: ZCBattlePopupPhase.Settlement,
             units: this.units,
             seats: this.seats,
         });
     }
 
     private onDamagePopupState({ phase, open }: IZCBattleDamagePopupState): void {
-        if (phase !== 'settlement') return;
+        if (phase !== ZCBattlePopupPhase.Settlement) return;
         this.teamOpening = false;
         this.teamActive = open;
     }

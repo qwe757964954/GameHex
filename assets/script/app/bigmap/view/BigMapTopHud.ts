@@ -15,6 +15,7 @@ import type { IBigMapViewState } from '../application/BigMapViewState';
 import { MainResBar } from '../../main/MainResBar';
 import { BigMapResourceFeedback } from './BigMapResourceFeedback';
 import { buildBigMapTopHudView } from './BigMapTopHudTypes';
+import { BigMapMode } from '../application/BigMapViewState';
 
 const { ccclass, property } = _decorator;
 
@@ -84,7 +85,7 @@ export class BigMapTopHud extends Component {
         this.buildQueueValue.string = view.buildQueueText;
         this.researchQueueValue.string = view.researchQueueText;
         // 研究队列没有数据源，保留设计稿占位（与基地原貌一致），不伪造进度。
-        const base = data.ui.mode === 'base';
+        const base = data.ui.mode === BigMapMode.Base;
         // 基地设计稿是 4 格资源 + 绿色加号；世界是 5 格含金币，保持旧世界顶栏的无加号样式。
         for (const node of this.coinNodes) node.active = !base;
         for (const node of this.plusNodes) node.active = base;

@@ -5,7 +5,7 @@
  */
 
 import { ZCCombatEventType } from './ZCCombatCatalog';
-import type { ZCSnapshot } from './ZCGameTypes';
+import { ZCCombatAudioCue, type ZCSnapshot } from './ZCGameTypes';
 import {
     ZC_EFFECT_PATHS,
     ZC_SKILL_RANGE_RING_UNITS,
@@ -116,6 +116,7 @@ export function pushSkillRangeRingEvent(
         radius: worldRadius,
         damage: 0,
         empowered: false,
+        audioCue: ZCCombatAudioCue.Mute,
         startedAt: now,
         durationSeconds: seconds,
         effectScale: zcSkillRangeRingScale(logicRadius),

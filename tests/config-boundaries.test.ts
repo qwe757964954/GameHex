@@ -40,11 +40,11 @@ test('PVP 配置错误包含表、行标识、字段与实际值', () => {
 
 test('SLG 旧表数字转换、取整、候选字段与缺列默认值保持原样', () => {
     const raw = bigMapTables();
-    raw[BIGMAP_TABLE.world][0].npcBaseCount = '3.6';
-    raw[BIGMAP_TABLE.world][0].cityRing1 = 'broken';
+    raw[BIGMAP_TABLE.World][0].npcBaseCount = '3.6';
+    raw[BIGMAP_TABLE.World][0].cityRing1 = 'broken';
     assert.throws(() => parseBigMapConfig(raw), /cityRing1/);
-    raw[BIGMAP_TABLE.world][0].cityRing1 = rows(BIGMAP_TABLE.world)[0].cityRing1;
-    const building = raw[BIGMAP_TABLE.building][0];
+    raw[BIGMAP_TABLE.World][0].cityRing1 = rows(BIGMAP_TABLE.World)[0].cityRing1;
+    const building = raw[BIGMAP_TABLE.Building][0];
     delete building.baseBuildSize;
     building.occupyHex = '2.6';
     delete building.unlockType;
@@ -61,7 +61,7 @@ test('SLG 旧表数字转换、取整、候选字段与缺列默认值保持原�
 
 test('SLG 新表继续拒绝字符串、非整数和越界数值，允许合法零值', () => {
     const raw = bigMapTables();
-    const camp = raw[BIGMAP_TABLE.camp][0];
+    const camp = raw[BIGMAP_TABLE.Camp][0];
     camp.warScoreRate = 0;
     assert.equal(parseBigMapConfig(raw).camps.get(Number(camp.campId)).warScoreRate, 0);
     for (const value of ['1', 1.5, 0, Number.MAX_SAFE_INTEGER + 1]) {
@@ -72,8 +72,8 @@ test('SLG 新表继续拒绝字符串、非整数和越界数值，允许合法�
 });
 
 test('据点与野怪掉落共享结构校验，错误定位到所属表和数组元素', () => {
-    for (const [tableName, field] of [[BIGMAP_TABLE.camp, 'firstReward'],
-        [BIGMAP_TABLE.monster, 'normalDropId']]) {
+    for (const [tableName, field] of [[BIGMAP_TABLE.Camp, 'firstReward'],
+        [BIGMAP_TABLE.Monster, 'normalDropId']]) {
         const raw = bigMapTables();
         const row = raw[tableName][0];
         row[field] = [{ resId: 18501, number: 0, pro: 10000 }];

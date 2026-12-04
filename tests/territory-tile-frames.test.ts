@@ -13,6 +13,7 @@ import {
 } from '../assets/script/app/common/MapMarkerBadge';
 import { assetPath } from './helpers/asset-paths';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import * as territoryCostShortfallModule from '../assets/script/app/territory/model/TerritoryCostShortfall';
@@ -21,6 +22,11 @@ import * as territoryBattleApproachModule from '../assets/script/app/territory/v
 import * as territoryPatrolPassedCellsModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
+import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
+// 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
+import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
 
 /**
  * 领地图纸「地皮 + 格面框」的判据（2026-10-16 山猫需求）。
@@ -34,13 +40,17 @@ import * as territoryMapBackgroundModule from '../assets/script/app/territory/mo
  * 逐条落成的实现口径：
  * | 格子状态 | 地皮 | 格面框 |
  * |---|---|---|
- * | **未解锁（被前置卡住）** | **`tileGrey`（`img_land_01_gray` 灰版，2026-11-10）** | 无（「解锁」就是框出现的那一刻） |
- * | 已解锁未通关 · 中立格 | `tileLocked`（`img_land_02` 泥土） | 无 |
- * | 已解锁未通关 · 首领 | `tileLocked` | `frameBoss`（`frame_01`） |
+ * | **未解锁（被前置卡住）** | `tileLocked`（`img_land_02` 橙台面） | **`frameLocked`（`frame_04` 灰，2026-12-02）** + 承载格白锁 |
+ * | 已解锁未通关 · 中立格 | `tileLocked`（`img_land_02` 橙台面） | 无 |
+ * | 已解锁未通关 · 首领 | `tileLocked` | `frameBoss`（`frame_01` 红） |
  * | 已解锁未通关 · 普通关卡 | `tileLocked` | `frameStage`（**2026-10-28 起同首领那张 `frame_01` 红**，原 `frame_03` 紫） |
- * | 已解锁未通关 · 异步关卡 | `tileLocked` | `frameAsyncPvp`（`frame_04`） |
+ * | 已解锁未通关 · 异步关卡 | `tileLocked` | `frameAsyncPvp`（**`frame_02` 橙，2026-12-02 前是 `frame_04` 金**） |
  * | 已解锁未通关 · 宝箱 | `tileLocked` | `frameChest`（`fram_02`，美术少写一个 e） |
  * | **已通关 / 已领取** | **`tileCleared`（`img_land_01` 草地）** | **无** |
+ *
+ * 2026-12-02 换图：地皮 126×117 → **128×126**、格面框 124×92 → **126×95**，且「锁住的格」
+ * 从「换一张整块灰地皮」改成「在格面框那层压一张灰」—— 新美术只给了格面（126×95 半透明），
+ * 塞进地皮槽会让格面比邻居低 15px、2.5D 侧壁整块消失。状态语义一字未改。
  *
  * ⚠️ 这张表是**行为**口径，只能用 vm 桩跑真 `paintHexes` 验；源码正则只能当补充。
  * 早先「一张灰图 + 三色 tint」的实现整段删了，反向断言会挡住它回流。
@@ -156,7 +166,7 @@ function loadMapView() {
                     randomConditionText: 'red', randomAvailableText: 'white',
                 },
                 TERRITORY_STATION_STATE: {
-                    owned: 'owned', exploring: 'exploring', available: 'available', locked: 'locked',
+                    Owned: 'owned', Exploring: 'exploring', Available: 'available', Locked: 'locked',
                 },
                 territoryStationTint: () => 'gold',
                 territoryBossTint: () => 'danger',
@@ -185,8 +195,8 @@ function loadMapView() {
                 isTerritoryBattleSite,
                 isTerritoryChestSite,
                 TERRITORY_SITE_TYPE: {
-                    stage: 'stage', boss: 'boss', asyncPvp: 'asyncPvp',
-                    fixedResource: 'fixedResource', bonus: 'bonus', patrolChest: 'patrolChest',
+                    Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp',
+                    FixedResource: 'fixedResource', Bonus: 'bonus', PatrolChest: 'patrolChest',
                 },
             };
             // 内容层留白（2026-10-21）：`syncContentSize` 现在把「地图包围盒 + 四周留白」写进
@@ -277,6 +287,7 @@ function loadMapView() {
             // 气泡文案真源（2026-11-02 起搬进 model）：直接给**真模块**，别抄一份拼法 ——
             // 抄一遍就等于两边各改一半也能一起绿。
             if (id === '../model/TerritoryLevelBubble') return territoryLevelBubbleModule;
+            if (id === '../model/TerritoryTapShake') return territoryTapShakeModule;
             // 「一个节点只在一块地上长 UI」的分组判据（2026-11-09）：给**真模块** ——
             // 退化成空集合会让「兄弟格被隐掉」的断言假绿，抄一份分组规则又会两边各改一半。
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
@@ -301,6 +312,9 @@ function loadMapView() {
             // 这里给退化桩也不影响本文件判据，但会掩盖「视图新加了 import 却没接上」这类问题。
             if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
             if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
+            // 序列帧建筑清单（木马玩具 69006）：syncStations 按 buildingId 查「点一次播几轮」。
+            if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+            if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             // 「银币 / 体力够不够」的纯函数（2026-11-03）：给**真模块**，颜色判据不在这里验
             // （专项在 `territory-wallet-shortfall`），但退化成"永远够"会让颜色断言假绿。
             if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;
@@ -308,6 +322,7 @@ function loadMapView() {
             if (id === '../view/TerritoryUnlockTransition' || id === './TerritoryUnlockTransition') return territoryUnlockTransitionModule;
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
+        if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });
@@ -426,21 +441,23 @@ test('气泡层排在透明站点命中层之后，避免相邻行抢走编号�
     assert.equal(badgeIndex, 5, '从前方移除并插入原 hitIndex 后，气泡层位于命中层之上');
 });
 
-const TILE_LOCKED = { name: 'img_land_02', originalSize: { width: 126, height: 117 } };
-const TILE_CLEARED = { name: 'img_land_01', originalSize: { width: 126, height: 117 } };
-/** 灰版地皮**还是旧的 130×119**（新地皮 126×117）。锁着的格不画格面框，所以只多 2px 交叠。 */
-const TILE_GREY = { name: 'img_land_01_gray', originalSize: { width: 130, height: 119 } };
-const FRAME_BOSS = { name: 'frame_01', originalSize: { width: 124, height: 92 } };
-const FRAME_STAGE = { name: 'frame_03', originalSize: { width: 124, height: 92 } };
-const FRAME_ASYNC = { name: 'frame_04', originalSize: { width: 124, height: 92 } };
-const FRAME_CHEST = { name: 'fram_02', originalSize: { width: 124, height: 92 } };
+const TILE_LOCKED = { name: 'img_land_02', originalSize: { width: 128, height: 126 } };
+const TILE_CLEARED = { name: 'img_land_01', originalSize: { width: 128, height: 126 } };
+/** 锁格压的灰面：`frame_04`（126×95，与其它格面框同一套半透明图，**不是地皮**）。 */
+const FRAME_LOCKED = { name: 'frame_04', originalSize: { width: 126, height: 95 } };
+const FRAME_BOSS = { name: 'frame_01', originalSize: { width: 126, height: 95 } };
+/** 夹具里用 `frame_03` 只为和首领那张区分开（证明走的是槽位、不是同一张图）；
+ *  真机 `frameStage` 加载的是 `frame_01` —— 见 `TerritoryPageAssets`。 */
+const FRAME_STAGE = { name: 'frame_03', originalSize: { width: 126, height: 95 } };
+const FRAME_ASYNC = { name: 'frame_02', originalSize: { width: 126, height: 95 } };
+const FRAME_CHEST = { name: 'fram_02', originalSize: { width: 126, height: 95 } };
 
 /** 一张含全部状态的图：起始格 / 四种站点 × 解锁与否 / 通关与否 / 随机格 / 中立格 / 未探索格。 */
 function paintSampleMap(options: {
     /** 逐格「被前置卡住」（模型侧 `lockBlockedCells`）；不传 = 一个都不卡。 */
     lockBlockedCells?: number[];
-    /** 灰版地皮；`null` = 美术没交（验降级）。 */
-    tileGrey?: unknown;
+    /** 锁格那层灰面；`null` = 美术没交（验降级）。 */
+    frameLocked?: unknown;
 } = {}) {
     const MapView = loadMapView();
     const mapView = new MapView();
@@ -489,7 +506,7 @@ function paintSampleMap(options: {
         },
         art: {
             tileLocked: TILE_LOCKED, tileCleared: TILE_CLEARED,
-            tileGrey: options.tileGrey === null ? null : options.tileGrey ?? TILE_GREY,
+            frameLocked: options.frameLocked === null ? null : options.frameLocked ?? FRAME_LOCKED,
             frameBoss: FRAME_BOSS, frameStage: FRAME_STAGE,
             frameAsyncPvp: FRAME_ASYNC, frameChest: FRAME_CHEST,
         },
@@ -516,57 +533,66 @@ test('★★★未通关格用 img_land_02、已通关格用 img_land_01（起�
 /**
  * 需求（2026-11-10 用户，配图圈住一片未解锁地块 + 灰色色块）：
  * 「未解锁的地块整个地块图片都置灰，等待切换成可激活的状态（银币 icon + 数字）时再重新加载颜色」。
- *
- * 三条口径：
+ * 2026-12-02 换图后美术只给**格面那一层灰**（126×95），于是「置灰」从「换地皮」改成「压灰面」，
+ * 三条口径一条没变：
  *  1. **整片灰** —— 判据是逐格的 `lockBlockedCells`，不是"一个节点一把锁"的收敛集合：
- *     7 格的首领节点只有承载格画锁，但 7 格都灰（只灰一格会读成"这格特殊"）。
+ *     7 格的首领节点只有承载格画锁，但 7 格都压灰（只灰一格会读成"这格特殊"）。
  *  2. **通关 / 已解锁 / pending 不灰** —— 灰只是"被前置卡住"的表现，别把已开的格也压灰。
- *  3. **锁一消失就换回来** —— 不需要额外的"上色"动作，`lockBlockedCells` 少一格，那一格
- *     下一帧就是泥土（`shouldRecolor` 还会顺手播一段换色，读作"重新加载颜色"）。
+ *  3. **锁一消失就摘掉灰面** —— `lockBlockedCells` 少一格，那一格下一帧就换成站点自己的框
+ *     （红/橙/蓝）或者干脆没有框；锁标的 1s 放大-缩小负责那一拍的动感。
  */
-test('★★★被前置卡住的格整片置灰（img_land_01_gray），解锁那一刻换回泥土', () => {
+test('★★★被前置卡住的格整片压灰（frame_04），解锁那一刻灰面摘掉、地皮始终是 img_land_02', () => {
     const tileOf = (painted: ReturnType<typeof paintSampleMap>, id: number) =>
         painted.cells.get(id)!.component.spriteFrame;
+    const frameOf = (painted: ReturnType<typeof paintSampleMap>, id: number) =>
+        painted.frames.get(id)!.spriteFrame;
 
     // 2=已解锁首领 / 3=未解锁首领 / 4=已通关首领 / 11=未开启随机格 / 12=中立格，全部塞进"被卡住"。
     const locked = paintSampleMap({ lockBlockedCells: [2, 3, 4, 11, 12] });
-    assert.equal(tileOf(locked, 3), TILE_GREY, '未解锁的关卡格 ⇒ 灰版地皮');
-    assert.equal(tileOf(locked, 11), TILE_GREY, '没开的随机格同样被卡住 ⇒ 灰');
-    assert.equal(tileOf(locked, 12), TILE_GREY, '中立空格也灰（它同样"打不开"）');
+    assert.equal(frameOf(locked, 3), FRAME_LOCKED, '未解锁的关卡格 ⇒ 压灰色 frame_04');
+    assert.equal(frameOf(locked, 11), FRAME_LOCKED, '没开的随机格同样被卡住 ⇒ 压灰');
+    assert.equal(frameOf(locked, 12), FRAME_LOCKED, '中立空格也压灰（它同样"打不开"）');
+    assert.equal(tileOf(locked, 3), TILE_LOCKED, '锁住的格地皮仍是 img_land_02（灰只压在框那层）');
+    assert.equal(frameOf(locked, 2), FRAME_BOSS, '已解锁 ⇒ 不压灰，改为站点自己的红框');
+    assert.equal(frameOf(locked, 4), null, '已通关 ⇒ 草地优先，灰面与框都不许留');
+    assert.equal(tileOf(locked, 4), TILE_CLEARED, '已通关 ⇒ 草地');
+    assert.equal(tileOf(locked, 5), TILE_LOCKED, '没被卡住的已解锁格 ⇒ 橙台面');
 
-    // footprint 铺开：只把锚点格 3 列进 `lockBlockedCells`，它的 footprint 格 12 也得灰。
+    // footprint 铺开：只把锚点格 3 列进 `lockBlockedCells`，它的 footprint 格 12 也得压灰。
     const footprint = paintSampleMap({ lockBlockedCells: [3] });
-    assert.equal(tileOf(footprint, 3), TILE_GREY, '锚点格灰');
-    assert.equal(tileOf(footprint, 12), TILE_GREY, 'footprint 里的空地跟着灰（否则整片只灰一格）');
-    assert.equal(tileOf(footprint, 4), TILE_CLEARED, '别人的 footprint 不受牵连');
-    assert.equal(tileOf(locked, 2), TILE_LOCKED, '已解锁 ⇒ 不灰（哪怕还在 lockBlockedCells 里）');
-    assert.equal(tileOf(locked, 4), TILE_CLEARED, '已通关 ⇒ 草地优先，绝不压灰');
-    assert.equal(tileOf(locked, 5), TILE_LOCKED, '没被卡住的已解锁格 ⇒ 泥土');
+    assert.equal(frameOf(footprint, 3), FRAME_LOCKED, '锚点格压灰');
+    assert.equal(frameOf(footprint, 12), FRAME_LOCKED, 'footprint 里的空地跟着压灰（否则整片只灰一格）');
+    assert.equal(frameOf(footprint, 4), null, '别人的 footprint 不受牵连');
 
     // 「重新加载颜色」：前置一满足，模型就不再把这格列进 `lockBlockedCells`。
     const unlockedNow = paintSampleMap({ lockBlockedCells: [] });
-    assert.equal(tileOf(unlockedNow, 3), TILE_LOCKED, '锁消失 ⇒ 立刻换回泥土（不需要额外的上色动作）');
-    assert.equal(tileOf(unlockedNow, 11), TILE_LOCKED);
-    assert.equal(tileOf(unlockedNow, 12), TILE_LOCKED);
+    for (const cellId of [3, 11, 12]) {
+        assert.equal(frameOf(unlockedNow, cellId), null, `cell ${cellId} 锁消失 ⇒ 灰面立刻摘掉`);
+        assert.equal(tileOf(unlockedNow, cellId), TILE_LOCKED);
+    }
 });
 
-test('★★灰版地皮取不到 ⇒ 退回泥土（宁可这一格不置灰，也不能没地皮）', () => {
-    const { cells } = paintSampleMap({ lockBlockedCells: [3], tileGrey: null });
+test('★★灰面取不到 ⇒ 这一格不压灰（地皮照旧，不能留空洞）', () => {
+    const { cells, frames } = paintSampleMap({ lockBlockedCells: [3], frameLocked: null });
     const cell = cells.get(3)!.component;
-    assert.equal(cell.spriteFrame, TILE_LOCKED, '灰图缺失时锁格退回 img_land_02，不能留空洞');
+    assert.equal(cell.spriteFrame, TILE_LOCKED, '灰图缺失时锁格仍是 img_land_02 台面');
     assert.equal(cell.enabled, true);
+    assert.equal(frames.get(3)!.spriteFrame, null, '没有灰面就收起框节点，不退回别的图');
 });
 
-test('★★锁只画一处、地皮却是整片灰：两条判据各取各的集合', () => {
+test('★★锁只画一处、灰面却是整片：两条判据各取各的集合', () => {
     const code = stripComments(readFileSync(MAP_VIEW_PATH, 'utf8'));
     // 锁：收敛集合（`territoryNodeLockCells`，一个节点一把）。
     assert.match(code, /this\.nodeLockCells = territoryNodeLockCells\(input\.map\.sites, input\.lockBlockedCells\)/);
-    // 地皮：逐格集合（原样吃 `lockBlockedCells`），否则 7 格的首领节点只会灰掉一格。
+    // 灰面：逐格集合（原样吃 `lockBlockedCells`），否则 7 格的首领节点只会灰掉一格。
     assert.match(code, /const blockedCells = new Set(<number>)?\(input\.lockBlockedCells \?\? \[\]\)/);
     // 还要铺开 footprint：chapter_02 起一关一块 5~10 格，只把锚点格置灰等于没做。
     assert.match(code, /for \(const cell of site\.footprint \?\? \[\]\) blockedCells\.add\(cell\)/);
-    assert.match(code, /input\.art\.tileGrey \?\? input\.art\.tileLocked/,
-        '灰图缺失要能退回泥土');
+    // 灰面挂在框节点上（`frameLocked`），而且**不是**换成灰地皮 —— 地皮只有通没通关两态。
+    assert.match(code, /greyCell\s*\?\s*input\.art\.frameLocked \?\? null/,
+        '灰面缺失要能退成"不压灰"，不能退回某张地皮');
+    assert.match(code, /const nextFrame = passed \? input\.art\.tileCleared : input\.art\.tileLocked/,
+        '地皮只剩二态：通关草地 / 其余橙台面');
     // 共用底座：`passed` / `pending` / 已解锁 / 已占领四条排除只写一份。
     assert.match(code, /private isStructurallyBlocked\(/);
     assert.equal((code.match(/isStructurallyBlocked\(/g) ?? []).length, 3,
@@ -577,8 +603,8 @@ test('★★★格面框按站点类型四选一，且只给「已解锁未通�
     const { frames } = paintSampleMap();
     const frameOf = (id: number) => frames.get(id)!.spriteFrame;
     assert.equal(frameOf(2), FRAME_BOSS, '首领已解锁 ⇒ frame_01');
-    assert.equal(frameOf(5), FRAME_STAGE, '普通关卡已解锁 ⇒ frame_03');
-    assert.equal(frameOf(6), FRAME_ASYNC, '异步关卡已解锁 ⇒ frame_04');
+    assert.equal(frameOf(5), FRAME_STAGE, '普通关卡已解锁 ⇒ frameStage 槽位');
+    assert.equal(frameOf(6), FRAME_ASYNC, '异步关卡已解锁 ⇒ frame_02 橙');
     assert.equal(frameOf(7), FRAME_CHEST, '宝箱已解锁未领 ⇒ fram_02');
 });
 
@@ -593,7 +619,8 @@ test('★★★通关后 frame 必须去掉（需求原文：通关了，fram �
     assert.equal(frameOf(10), null, '随机资源格不叠格面框');
 });
 
-test('★★未解锁格不叠框、「解锁」这个动作才是框出现的那一刻', () => {
+test('★★没被卡住的未解锁格不叠框、「解锁」这个动作才是框出现的那一刻', () => {
+    // 注意：这三格都没进 `lockBlockedCells`（不是"被前置卡住"），所以既不压灰也不叠站点框。
     const { frames } = paintSampleMap();
     const frameOf = (id: number) => frames.get(id)!.spriteFrame;
     assert.equal(frameOf(3), null, '未解锁首领不得提前出现 frame_01');
@@ -615,20 +642,20 @@ test('★★未探索格仍然整格隐藏（与旧 tintHexes 行为一致）', 
     assert.equal(frames.get(13)!.node.active, false, '连框也不该被点亮');
 });
 
-test('★★地皮不再三色染色：颜色恒写绝对白，且尺寸跟帧走（126×117 不再被拉伸到 130×119）', () => {
+test('★★地皮不再三色染色：颜色恒写绝对白，且尺寸跟帧走（128×126 不再被拉伸到 130×119）', () => {
     const { cells } = paintSampleMap();
     const cell = cells.get(2)!.component;
     assert.equal(cell.color.r, 255);
     assert.equal(cell.color.g, 255);
     assert.equal(cell.color.b, 255);
-    // 🔴 尺寸必须等于帧的画布尺寸：钉死 130×119 会把新图（126×117）非等比拉伸，
-    //    而格面框（124×92）是照实际格面画的 ⇒ 框会缩在格子中间。
-    assert.deepEqual(cell.contentSize, { width: 126, height: 117 });
+    // 🔴 尺寸必须等于帧的画布尺寸：钉死 130×119 会把新图（128×126）非等比拉伸，
+    //    而格面框（126×95）是照实际格面画的 ⇒ 框会缩在格子中间。
+    assert.deepEqual(cell.contentSize, { width: 128, height: 126 });
 });
 
-test('★★格面框的尺寸也按帧 1:1（124×92），不写 0 也不写 0×0', () => {
+test('★★格面框的尺寸也按帧 1:1（126×95），不写 0 也不写 0×0', () => {
     const { frames } = paintSampleMap();
-    assert.deepEqual(frames.get(2)!.contentSize, { width: 124, height: 92 });
+    assert.deepEqual(frames.get(2)!.contentSize, { width: 126, height: 95 });
 });
 
 // ── 源码守卫：口径别回流 / 美术别丢 ─────────────────────────────────────
@@ -655,14 +682,15 @@ test('★类型→框的映射表：四类站点逐个对上，bonus 不在表�
 test('★★美术引用与磁盘：六张图都在、尺寸与代码口径一致（换图必须回来重算贴合）', () => {
     const source = readFileSync(ASSETS_PATH, 'utf8');
     // 名字逐字对照美术文件名 —— `fram_02` 少一个 e 是**美术的原始拼写**，别"顺手改对"。
+    // 2026-12-02 换图：地皮 126×117 → 128×126、框 124×92 → 126×95（台面 95 高，框正好盖住）。
     const expected: Record<string, [number, number]> = {
-        img_land_02: [126, 117],
-        img_land_01: [126, 117],
-        // 灰版地皮（锁住的格用）：还是 2026-10-16 换图前的 **130×119**。
-        // 锁着的格不画格面框（框只给「已解锁未通关」）⇒ 那 4×2 的差只表现为与邻居 2px 交叠。
-        img_land_01_gray: [130, 119],
-        frame_01: [124, 92],
-        frame_04: [124, 92],
+        img_land_02: [128, 126],
+        img_land_01: [128, 126],
+        frame_01: [126, 95],
+        frame_02: [126, 95],
+        frame_04: [126, 95],
+        // 宝箱蓝框**仍是旧图 124×92**（这一批美术没重出它）⇒ 比新台面小 1~2px，
+        // 表现为框比邻居略微缩进（半透明软边，肉眼几乎看不出）。等美术补 126×95 再改这里。
         fram_02: [124, 92],
     };
     for (const [name, [width, height]] of Object.entries(expected)) {
@@ -679,14 +707,17 @@ test('★★美术引用与磁盘：六张图都在、尺寸与代码口径一�
     // 图还留在美术目录里，但**代码不许再引用** —— 否则"地表又变紫了"会静默回流。
     assert.doesNotMatch(stripComments(source), /'frame_03'/,
         '普通关卡已改用 frame_01 红框，紫框 frame_03 不该再被引用');
-    // 灰图**回来了，但只许当「锁住那格」的地皮**（需求 2026-11-10）。
-    // 旧口径是「一张灰图 + 三色 tint」，那一套仍然不许回流（tint 已删，见上面那条断言）。
-    const greyUses = stripComments(source).match(/'img_land_01_gray'/g) ?? [];
-    assert.equal(greyUses.length, 1, '灰图只许在 tileGrey 那一条 loadFrame 里出现一次');
-    assert.match(stripComments(source), /img_land_01_gray'\)\),\s*\n?/,
-        '灰图必须走 loadFrame 进美术表');
-    assert.match(stripComments(source), /tileGrey/,
-        '灰图要落到 tileGrey 槽位（不是塞回 tileLocked）');
+    // 旧的「整块灰地皮」退役（2026-12-02）：锁格改成压 `frame_04` 灰面。
+    // 图还留在美术目录（`ZCGameHex` 等地方另有引用），但**领地这套不许再引用它** ——
+    // 一旦回流，锁住的格会按整图居中对齐 ⇒ 格面比邻居低 15px、侧壁整块消失。
+    assert.doesNotMatch(stripComments(source), /'img_land_01_gray'/,
+        '锁格已改用 frame_04 灰面，旧的整块灰地皮不该再被领地引用');
+    assert.match(stripComments(source), /frameLocked/,
+        '灰面要落到 frameLocked 槽位（格面框那层），不是地皮槽位');
+    // 异步据点的框换成 `frame_02`（橙）：`frame_04` 现在归「锁住」用，别再互相换回去。
+    assert.match(stripComments(source),
+        /frame_02'\)\),\s*\n\s*loadFrame\(assets, spriteFramePath\(BUILDING_ART_ROOT, 'fram_02'\)\)/,
+        '异步框（frame_02）与宝箱框（fram_02）必须各自在自己那条 loadFrame 上');
 });
 
 // ── 2026-11-18：同一关卡节点的地块要一起换状态色 ────────────────────────────
@@ -737,7 +768,7 @@ function paintLevelNodeMap(options: {
             isAreaPassed: (id: number) => areaPassed.has(id),
         },
         art: {
-            tileLocked: TILE_LOCKED, tileCleared: TILE_CLEARED, tileGrey: TILE_GREY,
+            tileLocked: TILE_LOCKED, tileCleared: TILE_CLEARED, frameLocked: FRAME_LOCKED,
             frameBoss: FRAME_BOSS, frameStage: FRAME_STAGE,
             frameAsyncPvp: FRAME_ASYNC, frameChest: FRAME_CHEST,
         },
@@ -781,15 +812,16 @@ test('★★★整片一起置灰：组内任一格被卡住，兄弟格与 foot
         multi as never, new Set([1])).size, 0);
 });
 
-test('★★★待解锁：1-1 的三格一起灰（承载格被卡住也带得动兄弟格 / footprint 格）', () => {
+test('★★★待解锁：1-1 的三格一起压灰（承载格被卡住也带得动兄弟格 / footprint 格）', () => {
     const { cells, frames } = paintLevelNodeMap({ lockBlockedCells: [328] });
     for (const cellId of [327, 328, 329]) {
-        assert.equal(cells.get(cellId)!.component.spriteFrame, TILE_GREY,
-            `cell ${cellId} 属于 1-1 ⇒ 待解锁时整片灰，不许留一块褐色`);
-        assert.equal(frames.get(cellId)!.spriteFrame, null, '未解锁不许提前出现红框');
+        assert.equal(frames.get(cellId)!.spriteFrame, FRAME_LOCKED,
+            `cell ${cellId} 属于 1-1 ⇒ 待解锁时整片压灰，不许留一块橙色`);
+        assert.equal(cells.get(cellId)!.component.spriteFrame, TILE_LOCKED,
+            `cell ${cellId} 地皮仍是 img_land_02（灰只压在框那层）`);
     }
-    assert.equal(cells.get(900)!.component.spriteFrame, TILE_LOCKED,
-        '节点外的宝箱格不跟着置灰');
+    assert.equal(frames.get(900)!.spriteFrame, null,
+        '节点外的宝箱格不跟着压灰');
 });
 
 test('★★★可激活（已解锁未通关）：三格一起换回泥土并同时挂红色 frame_01', () => {
@@ -835,7 +867,7 @@ test('★★paintHexes 的状态判据必须走节点代表格，不许退回逐
 
 test('★TerritoryPresenter 的默认 art 字面量必须与接口同步（漏字段会静默退成 undefined）', () => {
     const presenter = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
-    for (const field of ['tileLocked', 'tileCleared', 'tileGrey', 'frameBoss', 'frameStage', 'frameAsyncPvp', 'frameChest']) {
+    for (const field of ['tileLocked', 'tileCleared', 'frameLocked', 'frameBoss', 'frameStage', 'frameAsyncPvp', 'frameChest']) {
         assert.match(presenter, new RegExp(`${field}: null`), `Presenter 默认 art 缺字段：${field}`);
     }
     assert.doesNotMatch(stripComments(presenter), /\btile: null/, '旧的单张 tile 字段已删除');
@@ -885,7 +917,7 @@ function paintPatrolMap(options: {
             isAreaPassed: (id: number) => owned.has(id),
         },
         art: {
-            tileLocked: TILE_LOCKED, tileCleared: TILE_CLEARED, tileGrey: TILE_GREY,
+            tileLocked: TILE_LOCKED, tileCleared: TILE_CLEARED, frameLocked: FRAME_LOCKED,
             frameBoss: FRAME_BOSS, frameStage: FRAME_STAGE,
             frameAsyncPvp: FRAME_ASYNC, frameChest: FRAME_CHEST,
         },

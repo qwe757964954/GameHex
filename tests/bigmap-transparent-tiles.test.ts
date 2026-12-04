@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as geometry from '../assets/script/app/bigmap/view/BigMapWorldLayout';
 import * as territoryColor from '../assets/script/app/bigmap/model/BigMapTerritoryColor';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 
 class Color {
     static WHITE = new Color(255, 255, 255);
@@ -58,9 +59,9 @@ function fixture(ground: unknown = { name: 'opaque-ground' }) {
     const cc = { Color, Sprite, UITransform, Node, Component: class {}, Vec2: class {
         constructor(public x = 0, public y = 0) {}
     }, instantiate: () => new Node(), _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} } };
-    const theme = load('assets/script/app/bigmap/view/BigMapTheme.ts', { cc });
+    const theme = load('assets/script/app/bigmap/view/BigMapTheme.ts', { cc, '../model/BigMapTypes': bigMapTypes });
     const { BigMapWorldView } = load('assets/script/app/bigmap/view/BigMapWorldView.ts', {
-        cc, '../../../framework/event/EventMgr': { EventMgr }, '../application/BigMapEvents': mvcEvents, '../model/BigMapWorld': {}, '../model/BigMapTerritoryColor': territoryColor,
+        cc, '../../../framework/event/EventMgr': { EventMgr }, '../application/BigMapEvents': mvcEvents, '../model/BigMapWorld': {}, '../model/BigMapTerritoryColor': territoryColor, '../model/BigMapTypes': bigMapTypes,
         // 名单角色标记要读血量文案（`BIGMAP_CAMP_ROLE_TEXT.hp`）；真模块依赖链在最小 cc 桩下不可用，给等价桩。
         '../model/BigMapCampRoleInfo': { BIGMAP_CAMP_ROLE_TEXT: { hp: (value: number) => `HP ${value}` } },
         './BigMapWorldLayout': geometry, './BigMapTheme': theme, './BigMapWorldMarker': {},

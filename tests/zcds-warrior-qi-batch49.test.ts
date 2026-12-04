@@ -20,48 +20,51 @@ import {
 } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import {
     ZC_DASH_EFFECT_LIFT_PX, ZC_DASH_EFFECT_PREFAB_PATH, ZC_DASH_EFFECT_SECONDS,
-    ZC_DASH_GUARD_PREFAB_PATH,
+    ZC_DASH_EFFECT_TOTAL_SECONDS, ZC_DASH_GUARD_PREFAB_PATH,
 } from '../assets/script/app/zcds/model/ZCDashFx';
+import {
+    ZC_WARRIOR_QI_FRAME_COUNT, ZC_WARRIOR_QI_HEAD_FRAMES, ZC_WARRIOR_QI_HOLD_INDEX,
+    zcIsWarriorQiPrefabPath, zcWarriorQiFrame, zcWarriorQiHeadSeconds,
+    zcWarriorQiTailSeconds, zcWarriorQiTotalSeconds,
+} from '../assets/script/app/zcds/model/ZCWarriorQiFx';
 import { assetPath } from './helpers/asset-paths';
 import { readSource } from './helpers/source-text';
 
 /**
- * 第 49 批 · 冲锋三卡统一换【战士通用剑气】（2026-11-25）。
+ * 第 49 批 · 冲锋三卡统一换【战士通用剑气】（2026-11-25）／序列帧改版（2026-12-03）。
  *
- * 用户口径原文：
- *   「现有卡牌的角色技能效果中使用了轻骑兵冲锋的统一换成【战士通用剑气】特效，
- *     并制作格式一致的预制，飞行中的定格帧选择 skill_1_24，
- *     子弹的朝向目标的方向参考示例图。」
+ * 用户口径原文（改版）：
+ *   「菇八戒的【战士通用剑气】技能没有播放后续的序列帧动画，只有飞行中的第 1-24 动画阶段。
+ *     生成 1_23~1_24 / 持续飞行 1_24 定格 / 接触目标或达到极限距离 1_24~1_34。」
  *
- * 涉及的三条技能（都在冲锋车道上，原来共播 `轻骑兵_冲锋` 那张骑兵残影）：
+ * 涉及的三条技能（都在冲锋车道上）：
  *   · 菇八戒 68012「菌盾冲锋」101204 —— `charge_shield`，朝目标方向定长 1 格；
  *   · 南瓜战神 68023「冲锋」102303 —— `legacy_dash`，朝最近敌人冲 3 格；
  *   · 爆锤莲王 68027「尖刺冲锋」102703 —— `legacy_dash`，朝面朝方向冲 2 格。
  *
- * 🔴 三个「照直觉写就会静默错」的点：
- *   ① 这是**子弹**不是贴图：必须在目录里登记 `flight`。只登记 `facingDegrees` 也能转对角度，
- *      但位置会退化成「贴锚点播一次」—— 屏幕上看着像剑气凭空出现在半路。
- *   ② 朝向偏移是 **180°**。素材是 C 形月牙、凸面朝 −X（示例图红箭头 = 飞行方向正是凸面指向），
- *      漏了就是「剑气横着飞」，而且一帧都不报错。
- *   ③ 尺寸烘焙在 prefab 子节点的 `_lscale`（0.55），目录里**不再**写 `nodeScale`。
- *      两处都写就是 0.55×nodeScale，改一次大小要动两个地方。
+ * 🔴 四个「照直觉写就会静默错」的点：
+ *   ① 这是**子弹**不是贴图：必须在目录里登记 `flight`，否则剑气「凭空出现在半路」。
+ *   ② 朝向偏移是 **180°**：素材是 C 形月牙、凸面朝 −X，漏了就是「剑气横着飞」。
+ *   ③ 三段式的**飞行段时长**由事件的 `flightSeconds` 给，事件总寿命 = 飞行 + 命中尾段。
+ *      两个数混成一个，位置插值会被尾段拖慢（飞 0.7s 才到落点）。
+ *   ④ 帧是**散图**不是图集：`.pac` 的 `removeImageInBundle` 会把原图移出 bundle，
+ *      运行时扫目录一张都拿不到 —— 症状是剑气整段不出现、零报错。
  */
 
 const SET_DIR = 'units/projectiles/战士通用剑气';
 const PREFAB_NAME = '战士通用剑气';
-/** 飞行定格帧（用户指定）：序列 23~37 里的第 24 张。*/
-const FLIGHT_FRAME = '070-1-Skill_1_24.png';
-/** 图集画布：内容框 382×437 等比缩到高 256 ⇒ 224×256。*/
-const CANVAS_W = 224;
-const CANVAS_H = 256;
-/** prefab 子节点烘焙缩放（屏上 = 224 × 0.55 ≈ 123 px 宽）。*/
-const BAKED_SCALE = 0.55;
+/** 三段帧：1_23 起、1_24 定格、1_34 收尾。*/
+const FRAMES = Array.from({ length: 12 }, (_, index) => `070-1-Skill_1_${23 + index}.png`);
+const HOLD_FRAME = '070-1-Skill_1_24.png';
+/** 并集框 1379×580 × 0.322（= 1_24 内容 382 宽 → 屏上 123）。*/
+const CANVAS_W = 444;
+const CANVAS_H = 187;
+/** 1_24 内容中心在画布内偏右 151 px ⇒ 根节点左移同样距离，剑光中心对准弹体。*/
+const PREFAB_POS_X = -151.2;
 
 const PREFAB_FILE = assetPath(`${SET_DIR}/${PREFAB_NAME}.prefab`);
-const ATLAS_FRAME = assetPath(`${SET_DIR}/atlas/${FLIGHT_FRAME}`);
-const ATLAS_META = `${ATLAS_FRAME}.meta`;
-const ANIM_FILE = assetPath(`${SET_DIR}/anim/${PREFAB_NAME}-loop.anim`);
-const PAC_FILE = assetPath(`${SET_DIR}/atlas/${PREFAB_NAME}.pac`);
+const HOLD_FRAME_FILE = assetPath(`${SET_DIR}/${HOLD_FRAME}`);
+const HOLD_FRAME_META = `${HOLD_FRAME_FILE}.meta`;
 const ROOT = process.cwd();
 
 interface IPrefabNode {
@@ -82,39 +85,41 @@ const findOne = (type: string): IPrefabItem => {
     return hit!;
 };
 
-// ────────────────────────────────────────────── 一、预制体（与既有投射物同构）
+// ────────────────────────────────────────────── 一、预制体（序列帧壳）
 
-test('战士通用剑气 prefab：两级结构，尺寸真源在子节点 `_lscale`', () => {
-    //  与全工程 40+ 个投射物 prefab 一致：根 Node 只做分组（无组件、`_lscale = 1`），
-    //  子节点 `offset` 承载 UITransform / Sprite / Animation，尺寸写在它的 `_lscale` 上。
-    //  单层手写也能跑（视图用 `getComponent` / `getComponentInChildren` 都找得到），
-    //  但「格式一致」这件事上会留一个肉眼可见的差异。
-    assert.equal(nodes.length, 2, '两级结构：根 Node + 子 Node `offset`');
+test('战士通用剑气 prefab：单节点壳，没有 cc.Animation（三段由视图按事件秒数换帧）', () => {
+    //  与 `急冻瓜_冰山陨落` 同构：根 Node 自己承载 UITransform / Sprite。
+    //  🔴 不能再挂 `cc.Animation`：飞行段多长由逻辑层的事件时长决定，clip 表达不了
+    //  （挂了就会自己从 1_23 播到 1_34，飞行定格帧根本停不住）。
+    assert.equal(nodes.length, 1, '单节点壳：根 Node + UITransform + Sprite');
     assert.equal(nodes[0]._name, PREFAB_NAME);
-    assert.equal(nodes[1]._name, 'offset');
-    assert.deepEqual(nodes[0]._children, [{ __id__: 2 }]);
-    assert.deepEqual(nodes[0]._components, [], '根节点不挂组件');
-    assert.equal(nodes[0]._lscale!.x, 1);
-    assert.equal(nodes[0]._lpos!.x, 0);
-    assert.equal(nodes[0]._lpos!.y, 0);
-    assert.equal(nodes[1]._lscale!.x, BAKED_SCALE, '尺寸只改这一格（重跑 tools/build_warrior_qi_fx.py）');
-    assert.equal(nodes[1]._lscale!.y, BAKED_SCALE);
+    assert.deepEqual(nodes[0]._children, []);
+    assert.equal(rawPrefab.some((item) => item.__type__ === 'cc.Animation'), false,
+        '有 Animation 就会自己播完整段，飞行定格帧停不住');
+    assert.equal(nodes[0]._lscale!.x, 1, '贴图就是屏上尺寸（生成脚本已按 0.322 缩过）');
+    assert.equal(nodes[0]._lscale!.y, 1);
+    assert.equal(nodes[0]._lpos!.y, 0, '不许带纵向摆位（会被转角转成侧移）');
 
     const transform = findOne('cc.UITransform');
     assert.deepEqual(transform._contentSize, { __type__: 'cc.Size', width: CANVAS_W, height: CANVAS_H });
     assert.deepEqual(transform._anchorPoint, { __type__: 'cc.Vec2', x: 0.5, y: 0.5 });
 });
 
-test('定格帧就是 skill_1_24：Sprite 指向图集里那一张，且按整帧对齐', () => {
+test('根节点横向补偿：让 1_24 的剑光中心对准弹体（画布比剑光宽得多）', () => {
+    //  并集框把 12 帧的斩击轨迹都包进来了，1_24 的内容中心落在画布右侧 151 px。
+    //  不补偿就是「剑气跑在弹体前面 151px」，而且命中段还会再往前扫 —— 看着像另一颗子弹。
+    assert.ok(Math.abs(nodes[0]._lpos!.x - PREFAB_POS_X) < 0.05,
+        `根节点 _lpos.x 应为 ${PREFAB_POS_X}，实际 ${nodes[0]._lpos!.x}`);
+});
+
+test('占位帧就是 skill_1_24：Sprite 指向它，且按整帧对齐', () => {
     //  🔴 `_sizeMode = 0 (CUSTOM)` + `_isTrimmedMode = false`：取整帧画布、不裁剪。
-    //  图集帧是 224×256 的**已裁空白**画布（裁切发生在生成脚本里），所以这里「不裁剪」
-    //  只是锁住「按画布 1:1 贴」，不是把 1646×673 的原始留白再带回来。
+    //  帧已经在生成脚本里按**统一并集框**裁过空白，这里「不裁剪」只是锁住「按画布 1:1 贴」。
     const sprite = findOne('cc.Sprite');
-    const frameMeta = JSON.parse(readFileSync(ATLAS_META, 'utf8')) as {
+    const frameMeta = JSON.parse(readFileSync(HOLD_FRAME_META, 'utf8')) as {
         uuid: string;
         subMetas: Record<string, { uuid: string; displayName: string }>;
     };
-    //  帧名 = 用户点名的 skill_1_24（文件被搬进 atlas/ 时 uuid 保留，名字没改）。
     assert.equal(frameMeta.subMetas.f9941.displayName, '070-1-Skill_1_24');
     assert.deepEqual(sprite._spriteFrame, {
         __uuid__: `${frameMeta.uuid}@f9941`,
@@ -122,36 +127,73 @@ test('定格帧就是 skill_1_24：Sprite 指向图集里那一张，且按整�
     });
     assert.equal(sprite._sizeMode, 0);
     assert.equal(sprite._isTrimmedMode, false);
-    assert.equal(sprite._color, undefined, '不烘染色：颜色就是美术原样');
+    //  壳 prefab 的 `_color` 是默认白（与冰山同一份结构），不烘染色：颜色就是美术原样。
+    assert.deepEqual(sprite._color, { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 });
 });
 
-test('预制体带单帧 clip 且**循环**（单帧只播一次会在部分机型闪一下）', () => {
-    const animMeta = JSON.parse(readFileSync(`${ANIM_FILE}.meta`, 'utf8')) as { uuid: string };
-    const anim = findOne('cc.Animation');
-    assert.deepEqual(anim._clips, [{ __uuid__: animMeta.uuid, __expectedType__: 'cc.AnimationClip' }]);
-    assert.deepEqual(anim._defaultClip, { __uuid__: animMeta.uuid, __expectedType__: 'cc.AnimationClip' });
-    //  起播交给 `ZCCombatEffectView.mountVisual`（它读 defaultClip 再 play），prefab 里不自动播。
-    assert.equal(anim.playOnLoad, false);
-
-    const clip = JSON.parse(readFileSync(ANIM_FILE, 'utf8')) as {
-        wrapMode: number; _duration: number; sample: number;
-        _tracks: Array<{ _channel: { _curve: { _times: number[]; _values: unknown[] } } }>;
-    };
-    assert.equal(clip.wrapMode, 2, 'WrapMode Loop');
-    assert.equal(clip._tracks[0]._channel._curve._values.length, 1, '只有一帧 —— 飞行途中定格');
-    assert.ok(Math.abs(clip._duration - 1 / 24) < 1e-9, `单帧时长 1/24，实际 ${clip._duration}`);
+test('12 张帧都在、都是 444×187，且目录里没有 .pac / anim（散图口径）', () => {
+    for (const name of FRAMES) {
+        const file = assetPath(`${SET_DIR}/${name}`);
+        assert.ok(existsSync(file), `缺帧 ${name} ⇒ 命中段会提前收`);
+        assert.ok(existsSync(`${file}.meta`), `缺 ${name}.meta ⇒ 帧不进 bundle`);
+        const png = readFileSync(file);
+        assert.equal(png.readUInt32BE(16), CANVAS_W, `${name} PNG 宽`);
+        assert.equal(png.readUInt32BE(20), CANVAS_H, `${name} PNG 高`);
+    }
+    //  🔴 `.pac` 的 `removeImageInBundle` 会把原图移出 bundle，`loadDir` 一张都拿不到。
+    const setRoot = join(ROOT, 'assets/bundles/battle', SET_DIR);
+    assert.equal(existsSync(join(setRoot, 'atlas')), false, '图集目录必须清掉（散图 + 扫目录口径）');
+    assert.equal(existsSync(join(setRoot, 'anim')), false, '单帧 clip 已无用，留在包里只会误导');
 });
 
-test('图集存在且已裁空白：帧就是 224×256、不透明区域满幅', () => {
-    assert.ok(existsSync(ATLAS_FRAME), '图集帧缺失 ⇒ 剑气不可见且不报错');
-    assert.ok(existsSync(PAC_FILE), '缺 .pac 就没有自动图集，散图会各自成一张 texture');
-    assert.ok(existsSync(ANIM_FILE), '缺 anim 则 Sprite 只有静态帧（本次可以接受，但格式不一致）');
-    const png = readFileSync(ATLAS_FRAME);
-    assert.equal(png.readUInt32BE(16), CANVAS_W, 'PNG 宽');
-    assert.equal(png.readUInt32BE(20), CANVAS_H, 'PNG 高');
+// ────────────────────────────────────────────── 二、时间轴（三段）
+
+test('时间轴：生成 1_23→1_24 / 飞行定格 1_24 / 命中 1_24→1_34', () => {
+    const count = ZC_WARRIOR_QI_FRAME_COUNT;
+    const flight = ZC_DASH_EFFECT_SECONDS;
+    const head = zcWarriorQiHeadSeconds();
+    const tail = zcWarriorQiTailSeconds();
+
+    assert.equal(count, 12, '1_23 … 1_34');
+    assert.equal(ZC_WARRIOR_QI_HEAD_FRAMES, 2, '生成段就是 1_23、1_24 两张');
+    assert.equal(ZC_WARRIOR_QI_HOLD_INDEX, 1, '定格帧下标 = 1_24');
+    assert.ok(Math.abs(head - 2 / 24) < 1e-9);
+    assert.ok(Math.abs(tail - 11 / 24) < 1e-9, '1_24 … 1_34 共 11 张，每张停 1 帧');
+
+    //  生成段：第 0 帧起，不越过定格帧。
+    assert.deepEqual(zcWarriorQiFrame(count, 0, flight), { index: 0, visible: true });
+    assert.deepEqual(zcWarriorQiFrame(count, 0.05, flight), { index: 1, visible: true });
+    //  飞行段：整段钉在 1_24。
+    assert.deepEqual(zcWarriorQiFrame(count, head, flight), { index: 1, visible: true });
+    assert.deepEqual(zcWarriorQiFrame(count, flight - 1e-6, flight), { index: 1, visible: true });
+    //  命中段：从 1_24 接着往后走。
+    assert.deepEqual(zcWarriorQiFrame(count, flight, flight), { index: 1, visible: true });
+    assert.deepEqual(zcWarriorQiFrame(count, flight + 1 / 24, flight), { index: 2, visible: true });
+    assert.deepEqual(zcWarriorQiFrame(count, flight + tail - 1e-6, flight), { index: 11, visible: true });
+    //  播完：藏起来（事件到点回池，不会留在末帧）。
+    assert.deepEqual(zcWarriorQiFrame(count, flight + tail, flight), { index: 11, visible: false });
 });
 
-// ────────────────────────────────────────────── 二、目录：冲锋车道改播剑气
+test('时间轴：飞行段被配表调短时，生成段压进飞行内、绝不提前进命中段', () => {
+    const count = ZC_WARRIOR_QI_FRAME_COUNT;
+    //  飞行只有 0.02s（比生成段 0.0833s 还短）：0.01s 仍在生成段，0.03s 已经在命中段之前
+    //  必须落在 1_24（而不是 1_25）。
+    assert.deepEqual(zcWarriorQiFrame(count, 0.01, 0.02), { index: 0, visible: true });
+    assert.deepEqual(zcWarriorQiFrame(count, 0.02, 0.02), { index: 1, visible: true });
+    //  非法飞行时长按 0 处理：整段退化成「立刻命中」，不会除以 0（起点就是 1_24）。
+    assert.deepEqual(zcWarriorQiFrame(count, 0, 0), { index: 1, visible: true });
+});
+
+test('事件寿命 = 飞行段 + 命中尾段，两个数各自独立', () => {
+    assert.ok(Math.abs(ZC_DASH_EFFECT_SECONDS - 0.3) < 1e-9, '飞行段仍是 0.3s');
+    assert.ok(Math.abs(ZC_DASH_EFFECT_TOTAL_SECONDS - (0.3 + 11 / 24)) < 1e-9,
+        '总寿命少了尾段就是「永远停在 1_24」——正是这次报障的症状');
+    assert.ok(Math.abs(zcWarriorQiTotalSeconds(0.3) - ZC_DASH_EFFECT_TOTAL_SECONDS) < 1e-9);
+    assert.equal(zcIsWarriorQiPrefabPath(ZC_EFFECT_PATHS.warriorQi), true);
+    assert.equal(zcIsWarriorQiPrefabPath(ZC_EFFECT_PATHS.dashGuard), false);
+});
+
+// ────────────────────────────────────────────── 三、目录：冲锋车道改播剑气
 
 test('两条冲锋车道都换成剑气，护盾那条不动', () => {
     assert.equal(ZC_DASH_EFFECT_PREFAB_PATH, ZC_EFFECT_PATHS.warriorQi, '冲锋出口只能有一个真源');
@@ -177,12 +219,9 @@ test('目录登记：flight（而非 facingDegrees）+ 180° 朝向 + 置顶 + �
         facingOffsetDegrees: 180,
     }, '不登记 flight 就只是「贴锚点播一次」，剑气不会飞');
     assert.equal(zcEffectLayerOfPath(path), 'top', '剑气要从角色身前掠过，压地面层会被挡住');
-    assert.equal(zcEffectNodeScaleOf(path), 1, '尺寸烘焙在 prefab 的 0.55 里，目录再乘就是两处真源');
-    //  🔴 飞行分支在锚点逻辑之前就 return，`anchor` 对这条不生效 —— 必须保持默认 `caster`，
-    //  写成 `midpoint` 会让人以为它还在贴线段中点（第 15 批的旧口径）。
+    assert.equal(zcEffectNodeScaleOf(path), 1, '尺寸烘焙在贴图里（444×187），目录再乘就是两处真源');
+    //  🔴 飞行分支在锚点逻辑之前就 return，`anchor` 对这条不生效 —— 必须保持默认 `caster`。
     assert.equal(zcEffectAnchorOf(path), 'caster');
-    //  寿命不在这里给：冲锋事件自带 `dashSeconds = 0.3`。
-    assert.ok(Math.abs(ZC_DASH_EFFECT_SECONDS - 0.3) < 1e-9);
 });
 
 test('旧残影的目录口径保留（配表 30191「轻骑兵普攻」仍按字面量取它）', () => {
@@ -193,7 +232,7 @@ test('旧残影的目录口径保留（配表 30191「轻骑兵普攻」仍按�
     assert.equal(zcEffectFlightOf(ZC_EFFECT_PATHS.chargeDash), null, '旧图不飞，保持残影口径');
 });
 
-// ────────────────────────────────────────────── 三、全链路：技能真的推出剑气事件
+// ────────────────────────────────────────────── 四、全链路：技能真的推出剑气事件
 
 const TABLE_NAMES = [
     'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
@@ -243,7 +282,7 @@ function makeState(units: ZCUnitState[]): ZCSnapshot {
     } as unknown as ZCSnapshot;
 }
 
-test('菌盾冲锋 101204：冲出去那一刻推的是剑气事件（两端坐标 + 0.3s）', () => {
+test('菌盾冲锋 101204：冲出去那一刻推的是剑气事件（两端坐标 + 飞行段 + 总寿命）', () => {
     prepare();
     const params = {
         chargeCooldown: 12, chargeDamageRate: 1.2, chargeCells: 1,
@@ -288,30 +327,33 @@ test('菌盾冲锋 101204：冲出去那一刻推的是剑气事件（两端坐�
         false, '残影不该再出现在任何一条事件里');
     assert.equal(fx[0].fromX, 0, 'from = 起冲点');
     assert.ok(Math.abs(fx[0].toX - 42 * 0.3) < 1e-9, `to = 落点（1 格 = 42×0.3 = 12.6），实际 ${fx[0].toX}`);
-    assert.ok(Math.abs(Number(fx[0].durationSeconds) - ZC_DASH_EFFECT_SECONDS) < 1e-9);
+    assert.ok(Math.abs(Number(fx[0].durationSeconds) - ZC_DASH_EFFECT_TOTAL_SECONDS) < 1e-9,
+        '寿命必须含命中尾段，否则序列帧播到 1_24 就被摘掉');
+    assert.ok(Math.abs(Number(fx[0].flightSeconds) - ZC_DASH_EFFECT_SECONDS) < 1e-9,
+        '飞行段单独给，位置插值不能走总寿命');
     assert.equal(fx[0].damage, 0, '纯表现：伤害由 castChargeDash 结算');
     assert.equal(fx[0].visualLiftPx, ZC_DASH_EFFECT_LIFT_PX, '剑气要抬到腰线，不能一半插进地面');
     assert.equal(landed.length, 1, '人照样冲过去（换的只是表现）');
 });
 
-test('抬升只走事件级 `visualLiftPx`：prefab 里不许带纵向摆位', () => {
-    //  🔴 写进 prefab 的 `_lpos.y` 会被宿主转角带跑（剑气朝右时整体转 180°，
-    //  本地 +Y 就变成「往下沉」）⇒ 四个方向的相对高度各不相同，且不报错。
-    //  正确位置是视图：`mapToViewY(headY) + event.visualLiftPx`（屏幕竖直，与转角无关）。
+test('视图：飞行分支读 `flightSeconds`，换帧按事件秒数（源码守卫）', () => {
     const view = readSource('assets/script/app/zcds/view/ZCCombatEffectView.ts');
     assert.ok(view.includes('mapToViewY(headY) + (event.visualLiftPx ?? 0)'),
         '飞行分支没读事件级抬升 ⇒ 141px 高的剑气会有一半在地面以下');
-    assert.equal(nodes[0]._lpos!.y, 0, '根节点不许带摆位');
-    assert.equal(nodes[1]._lpos!.y, 0, '子节点不许带摆位（会被转角转成侧移）');
-    assert.equal(nodes[1]._lpos!.x, 0);
+    assert.ok(view.includes('const flightSeconds = event.flightSeconds ?? event.durationSeconds;'),
+        '位置插值必须走飞行段；用总寿命会拖成 0.7s 才到落点');
+    assert.ok(view.includes('zcIsWarriorQiPrefabPath(event.effectPrefabPath)'),
+        '换帧判据要用路径（可选字段会半路丢）');
+    assert.ok(view.includes('this.applyWarriorQiFrames(event, now)'), '换帧没接进 render ⇒ 永远定格首帧');
 });
 
-// ────────────────────────────────────────────── 四、生成脚本（改尺寸/换帧的唯一入口）
+// ────────────────────────────────────────────── 五、生成脚本（改尺寸/换帧的唯一入口）
 
-test('生成脚本仍是唯一入口：帧名、画布与缩放写在脚本里', () => {
+test('生成脚本仍是唯一入口：帧范围、并集框与缩放写在脚本里', () => {
     const source = readSource(join(ROOT, 'tools/build_warrior_qi_fx.py'));
-    assert.match(source, /FLIGHT_FRAME = '070-1-Skill_1_24\.png'/, '定格帧写死在脚本里');
-    assert.match(source, /UNION_BOX = \(1215, 124, 1597, 561\)/, '内容框来自实测 alpha bbox');
-    assert.match(source, /base\.PREFAB_SCALE = 0\.55/, '尺寸只改这一格');
-    assert.match(source, /base\.CACHE_UNUSED_FRAMES = True/, '其余 14 帧不进 bundle');
+    assert.match(source, /FRAMES = \[f'070-1-Skill_1_\{i\}\.png' for i in range\(23, 35\)\]/,
+        '三段帧 1_23 … 1_34 写死在脚本里');
+    assert.match(source, /UNION_BOX = \(247, 62, 1626, 642\)/, '并集框来自 12 帧 alpha bbox 实测');
+    assert.match(source, /CONTENT_SCALE = 123 \/ 382/, '缩放只改这一格（1_24 内容 382 → 屏上 123）');
+    assert.match(source, /def drop_legacy/, '图集 / 单帧 clip 必须由脚本清理，不能留在 bundle 里');
 });

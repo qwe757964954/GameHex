@@ -5,6 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as feedbackReal from '../assets/script/app/main/MainResBarFeedback';
 import * as topHudTypes from '../assets/script/app/bigmap/view/BigMapTopHudTypes';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 
 class Vec { constructor(public x = 0, public y = 0, public z = 0) {} }
 class MockNode {
@@ -69,6 +70,7 @@ function loadFeedback(): any {
         if (id.endsWith('/MainResBarFeedback')) return feedbackReal;
         // 金额格式化已从反馈类搬到纯函数模块；这里加载真实实现，避免测试里再抄一份口径。
         if (id.endsWith('/BigMapTopHudTypes')) return topHudTypes;
+        if (id.endsWith('/BigMapTypes')) return bigMapTypes;
         return {};
     } });
     return exports;

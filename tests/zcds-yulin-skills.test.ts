@@ -5,6 +5,7 @@ import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import {
     compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans,
+    resolveZCUnitCombatStats,
 } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
@@ -26,9 +27,7 @@ import { withoutLineupCrit } from './helpers/lineup-crit';
  *     玉林好汉没有 30716 的 binding 行，所以走的是「新建 runtime」那条分支 ——
  *     那条分支原本不合并 `skillParams`，表现为「表里填了 pierceCount、运行时读不到」。
  *  2. **`pierceFalloff` 是新增参数**：穿透弹道本来只扣人数、不扣伤害。
- *  3. **`damageRate` 在 unit 域原本是空转**：`ZCStatSchema` 认得这个 statId，
- *     但 `ZCUnitStatPatch` 没有对应字段、`typedToLegacyPatch` 也没有 case，
- *     所以 `pvpSkillPlan.statId = damageRate` 会被 `default: break` 静默吃掉。
+ *  3. **单位属性和战斗补丁**：同时验证有效定义与攻击结算使用的单位补丁。
  */
 
 const TABLE_NAMES = [
@@ -176,23 +175,26 @@ test('100404 没有 pvpSkillBinding 行时，skillParamJson 仍进得到 skillRu
     assert.equal(skill!.parameters.pierceFalloff, 0.2);
 });
 
-test('100402 / 100403 的 statId 都折进 unit 域 statPatch（不再被 default 吞掉）', () => {
+test('100402 / 100403 进入有效定义，克制和暴击进入战斗补丁', () => {
     const config = prepare();
     const catalogs = getZCModifierCatalogs();
     const loadout = compileZCCombatBuild({
         unitId: '68004', heroLevel: 36, generalStar: { generalId: 68004, star: 1 },
     }, config.units, catalogs).find((item) => item.sourceKey.startsWith('skillPlan:'));
     assert.ok(loadout, '必须编译出技能计划 loadout');
+    const unit = config.units.find((item) => item.unitId === '68004');
+    assert.ok(unit);
+    const { definition, statPatch } = resolveZCUnitCombatStats(unit, [loadout]);
     // 100402 III 级 = 攻击 +23%，100403 III 级 = 攻击范围 +32%，
     // 100401 III 级 = 对战士职业 +30% + 暴击率 +10%（2026-11-17 换成克制条）。
-    assert.equal(loadout!.statPatch.attackPct, 23, 'attack 必须折成 attackPct');
-    assert.equal(loadout!.statPatch.attackRangePct, 32, 'attackRange 必须折成 attackRangePct');
-    assert.equal(loadout!.statPatch.counterRole2Pct, 30, 'counterRole2 必须折成 counterRole2Pct');
-    assert.equal(loadout!.statPatch.critRatePct, 10, 'mix.critRate 必须折成 critRatePct');
+    assert.equal(definition.attack, unit.attack * 1.23);
+    assert.equal(definition.attackRange, unit.attackRange * 1.32);
+    assert.equal(statPatch.counterRole2Pct, 30, 'counterRole2 必须折成 counterRole2Pct');
+    assert.equal(statPatch.critRatePct, 10, 'mix.critRate 必须折成 critRatePct');
     //  V5 起 68004 不再有攻速 / 伤害倍率（100401 从灵巧投掷改成克制条，100402 从铁质飞镖改面板攻击）；
     //  `damageRate → damageRatePct` 的折叠由 `tests/zcds-flora-skills.test.ts` 钉住。
-    assert.equal(loadout!.statPatch.attackSpeedPct, undefined);
-    assert.equal(loadout!.statPatch.damageRatePct, undefined);
+    assert.equal(definition.attackInterval, unit.attackInterval);
+    assert.equal(statPatch.damageRatePct, undefined);
 });
 
 // ── 三、穿透衰减（新增 pierceFalloff） ────────────────────────────────────────

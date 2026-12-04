@@ -1,4 +1,5 @@
 import { sp, type Node } from 'cc';
+import { OPEN_TABLE } from '../../../core/config/TableNames';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -21,6 +22,13 @@ import { leagueRepository } from '../../league/LeagueRepository';
 import { LeagueTabController } from '../../league/LeagueTabController';
 import { LeagueTabEvent, type LeagueTabOutput } from '../../league/LeagueTabEvents';
 import { LeagueTabPage } from '../../league/LeagueTabPage';
+import { isLevelPassed } from '../../main/BattleLevelPassed';
+import {
+    EMPTY_ENTRANCE_PLAYER_STATE,
+    indexOpenRowsByRefId,
+    isEntranceRowVisible,
+    type EntranceVisibleRow,
+} from '../../main/MainEntranceVisible';
 import { MainPage } from '../../main/MainPage';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { MainTerritoryMap } from '../../main/MainTerritoryMap';
@@ -44,8 +52,10 @@ import { StoreEvent, type StoreOutput } from '../../store/StoreEvents';
 import { StorePage } from '../../store/StorePage';
 import { TerritoryEntry } from '../../territory/application/TerritoryEntry';
 import { TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
+import { WallPage } from '../../wall/view/WallPage';
 import { GuideComposition } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
+import { NetRequestStatus } from '../../../core/types/NetResult';
 
 
 /** One mounted tab owns one composition; views receive only presentation resources. */
@@ -202,7 +212,7 @@ export class MainPageComposition extends ControllerBase {
                 // 卸下（`down`）不播 —— 需求只要「镶嵌成功」这一拍。页面自己那几处（宝石详情）另外播。
                 async change(change, caller) {
                     const status = await roleRepository.changeGem(change, caller);
-                    if (status === 'ok' && change.kind !== 'down') FW.playSound(GAME_AUDIO.upgradeSuccess);
+                    if (status === NetRequestStatus.Ok && change.kind !== 'down') FW.playSound(GAME_AUDIO.upgradeSuccess);
                     return status;
                 },
                 async preview(caller) {
@@ -291,6 +301,9 @@ export class MainPageComposition extends ControllerBase {
             case 'openTalent':
                 this.openPopup(MilitiaTalentPage);
                 return;
+            case 'openWall':
+                void this.openRoleWall().catch(reportMainPageFailure);
+                return;
             case 'openEquipInfo':
                 this.openPopup(RoleEquipInfoPopup, {
                     userData: {
@@ -303,7 +316,7 @@ export class MainPageComposition extends ControllerBase {
                 this.openPopup(EquipEvolvePage, { userData: { partId: output.partId, tab: output.tab } });
                 return;
             case 'decomposeDone':
-                if (output.status === 'ok' && output.rewards.length) FW.ShowReward([...output.rewards]);
+                if (output.status === NetRequestStatus.Ok && output.rewards.length) FW.ShowReward([...output.rewards]);
                 void this.rolePage.finishDecompose(output).catch(reportMainPageFailure);
                 return;
             case 'openGemInfo':
@@ -319,6 +332,22 @@ export class MainPageComposition extends ControllerBase {
                 reportMainPageFailure(output.error);
                 return;
         }
+    }
+    private async openRoleWall(): Promise<void> {
+        const rows = await this.context.configs.getTable<EntranceVisibleRow & { url: string; tipShow?: string }>(OPEN_TABLE);
+        if (this.isDisposed || !this.rolePage?.enabledInHierarchy) return;
+        const row = rows.find(entry => entry.url === 'TabWalls');
+        if (!row) throw new Error('open 表缺少城墙入口 TabWalls');
+
+        const role = readRoleRow();
+        const canOpen = isEntranceRowVisible(row, indexOpenRowsByRefId(rows), {
+            ...EMPTY_ENTRANCE_PLAYER_STATE,
+            hasRole: !!role,
+            roleLevel: toCount(role?.lv),
+            isLevelPassed,
+        });
+        if (canOpen) this.openPopup(WallPage);
+        else if (row.tipShow) FW.showTip(row.tipShow);
     }
     private onStoreOutput(output: StoreOutput, source: object): void {
         if (source !== this.storeController) return;

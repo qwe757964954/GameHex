@@ -17,13 +17,13 @@
       "userData": {
         "wrapModeS": "clamp-to-edge",
         "wrapModeT": "clamp-to-edge",
-        "imageUuidOrDatabaseUri": "59db350f-894d-4501-bd8a-cfbb8730727f",
-        "isUuid": true,
-        "visible": false,
         "minfilter": "linear",
         "magfilter": "linear",
         "mipfilter": "none",
-        "anisotropy": 0
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "59db350f-894d-4501-bd8a-cfbb8730727f",
+        "visible": false
       },
       "ver": "1.0.22",
       "imported": true,
@@ -129,10 +129,6 @@
     "type": "sprite-frame",
     "fixAlphaTransparencyArtifacts": false,
     "hasAlpha": false,
-    "redirect": "59db350f-894d-4501-bd8a-cfbb8730727f@6c48a",
-    "compressSettings": {
-      "useCompressTexture": true,
-      "presetId": "aabpi/bUVNypEx52HEp8vu"
-    }
+    "redirect": "59db350f-894d-4501-bd8a-cfbb8730727f@6c48a"
   }
 }

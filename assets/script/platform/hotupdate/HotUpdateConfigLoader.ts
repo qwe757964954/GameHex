@@ -1,11 +1,12 @@
 import { JsonAsset, resources } from 'cc';
-import type { IHotUpdateConfig, HotUpdatePlatform } from '../../core/update/HotUpdateTypes';
+import type { IHotUpdateConfig } from '../../core/update/HotUpdateTypes';
+import { HotUpdatePlatform, NativeVersionCompareMode } from '../../core/update/HotUpdateTypes';
 
 const CONFIG_PATH = 'config/hot_update';
 
 const DEFAULT_HOT_UPDATE_CONFIG: IHotUpdateConfig = {
     enabled: false,
-    enabledPlatforms: ['android', 'ios'],
+    enabledPlatforms: [HotUpdatePlatform.Android, HotUpdatePlatform.Ios],
     channel: 'dev',
     clientVersion: '0.6.0.0',
     latestUrlTemplate: 'https://cdn.example.invalid/hotupdate/{platform}/{channel}/latest.json',
@@ -16,7 +17,7 @@ const DEFAULT_HOT_UPDATE_CONFIG: IHotUpdateConfig = {
     requireRemoteOnFirstInstall: false,
     nativeStorageDir: '',
     nativeMaxConcurrentTask: 3,
-    nativeVersionCompare: 'release-stamp',
+    nativeVersionCompare: NativeVersionCompareMode.ReleaseStamp,
     nativeRestartDelayMs: 1_200,
 };
 
@@ -65,8 +66,8 @@ function integerOrUndefined(value: unknown): number | undefined {
     return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-function isVersionCompareMode(value: unknown): value is 'release-stamp' | 'strict' {
-    return value === 'release-stamp' || value === 'strict';
+function isVersionCompareMode(value: unknown): value is NativeVersionCompareMode {
+    return value === NativeVersionCompareMode.ReleaseStamp || value === NativeVersionCompareMode.Strict;
 }
 
 
@@ -79,6 +80,8 @@ function positiveNumber(value: unknown, fallback: number): number {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+const VALID_PLATFORMS = new Set<unknown>(Object.values(HotUpdatePlatform));
+
 function isPlatform(value: unknown): value is HotUpdatePlatform {
-    return value === 'web' || value === 'wechat' || value === 'douyin' || value === 'android' || value === 'ios';
+    return VALID_PLATFORMS.has(value);
 }

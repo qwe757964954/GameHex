@@ -3,7 +3,7 @@
  * 模型侧据此推送目标脚下重击纯表现事件，视图侧按目标锚点配置定位播放。
  */
 
-import type { ZCSnapshot } from './ZCGameTypes';
+import { ZCCombatAudioCue, type ZCSnapshot } from './ZCGameTypes';
 import type { ZCOwner } from './ZCMapConfig';
 import { ZCCombatEventType } from './ZCCombatCatalog';
 import { ZC_EFFECT_PATHS } from './ZCEffectCatalog';
@@ -66,6 +66,7 @@ export function pushQuakeStrikeVisualEvent(
         radius: 0,
         damage: 0,
         empowered: false,
+        audioCue: ZCCombatAudioCue.Mute,
         startedAt: now,
         durationSeconds: ZC_QUAKE_STRIKE_SECONDS,
     });

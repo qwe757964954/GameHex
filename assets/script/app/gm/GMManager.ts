@@ -103,7 +103,7 @@ export class GMManager extends Component {
     // ============================================================
 
     openPanel(): void {
-        void PopupManager.inst.openAsync(GMPanel, { layer: PopupLayer.SYSTEM, userData: {} });
+        void PopupManager.inst.openAsync(GMPanel, { layer: PopupLayer.System, userData: {} });
     }
 
     togglePanel(): void {

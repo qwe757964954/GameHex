@@ -1,5 +1,5 @@
 import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
-import type { ZCDepth } from '../model/ZCMapConfig';
+import { ZCDepth } from '../model/ZCMapConfig';
 
 const { ccclass, property } = _decorator;
 
@@ -40,8 +40,8 @@ export class ZCSpawnRegionHintView extends Component {
     }
 
     private frameForDepth(depth: ZCDepth): SpriteFrame {
-        if (depth === 'front') return this.frontFrame;
-        if (depth === 'mid') return this.midFrame;
+        if (depth === ZCDepth.Front) return this.frontFrame;
+        if (depth === ZCDepth.Mid) return this.midFrame;
         return this.backFrame;
     }
 }

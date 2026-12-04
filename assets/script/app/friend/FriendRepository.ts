@@ -221,7 +221,7 @@ export class RuntimeFriendRepository implements IFriendRepository {
 
     async remove(targetIds: readonly string[], caller?: object): Promise<FriendRequestResult> {
         const ids = this.cleanIds(targetIds);
-        if (ids.length === 0) return 'failed';
+        if (ids.length === 0) return NetRequestStatus.Failed;
         // 本地也把「申请过」的记录清掉：删掉的人不该再显示「已申请」
         for (const id of ids) this.appliedIds.delete(id);
         return this.send(() => new RequestFriendsRemove({ targetId: ids }, caller));
@@ -236,7 +236,7 @@ export class RuntimeFriendRepository implements IFriendRepository {
     }
 
     async search(parsed: SearchParse, caller?: object): Promise<FriendRequestResult> {
-        if (parsed.kind !== 'id' && parsed.kind !== 'name') return 'failed';
+        if (parsed.kind !== 'id' && parsed.kind !== 'name') return NetRequestStatus.Failed;
         // 先清空推荐列表，再把结果放进去（搜不到就是空列表）
         this.suggestRaw = [];
         const body = parsed.kind === 'id'
@@ -303,7 +303,7 @@ export class RuntimeFriendRepository implements IFriendRepository {
         targetId: string,
     ): Promise<FriendRequestResult> {
         const id = toIdString(targetId);
-        if (!id) return Promise.resolve('failed');
+        if (!id) return Promise.resolve(NetRequestStatus.Failed);
         return this.send(() => make(id));
     }
 

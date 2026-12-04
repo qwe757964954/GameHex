@@ -17,7 +17,7 @@ function currentTables(): Record<string, unknown> {
 
 test('最新真实野怪表完整解析：占格、战斗、解锁、集结、掉落和美术字段均来自新表', () => {
     const tables = currentTables();
-    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.monster]);
+    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.Monster]);
     const config = parseBigMapConfig(tables);
     assert.equal(config.monsters.size, rows.length);
     for (const row of rows) {
@@ -43,13 +43,13 @@ test('最新真实野怪表完整解析：占格、战斗、解锁、集结、�
 
 test('最新表不要求旧字段；缺失或非法的新字段仍会报告配置错误', () => {
     const tables = currentTables();
-    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.monster]);
+    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.Monster]);
     assert.equal(rows[0].occupyHex, undefined);
     assert.equal(rows[0].defenseHp, undefined);
     assert.doesNotThrow(() => parseBigMapConfig(tables));
     for (const [field, value] of [['monsterSize', undefined], ['monsterBattle', 'broken'],
         ['normalDropId', [{ resId: 18501, number: 500, pro: 10001 }]]] as const) {
-        assert.throws(() => parseBigMapConfig({ ...tables, [BIGMAP_TABLE.monster]: [{ ...rows[0], [field]: value }] }),
+        assert.throws(() => parseBigMapConfig({ ...tables, [BIGMAP_TABLE.Monster]: [{ ...rows[0], [field]: value }] }),
             new RegExp(field));
     }
 });
@@ -115,8 +115,8 @@ test('新版多格野怪完整落位且整块不越过地图允许的环带，�
 
 test('同一行存在旧字段时新版字段优先；未知解锁类型不被静默当成已解锁', () => {
     const tables = currentTables();
-    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.monster]);
-    const config = parseBigMapConfig({ ...tables, [BIGMAP_TABLE.monster]: [
+    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.Monster]);
+    const config = parseBigMapConfig({ ...tables, [BIGMAP_TABLE.Monster]: [
         { ...rows[0], occupyHex: 99, preLevel: 0, defenseHp: 999, unlockType: 99 },
     ] });
     const monster = config.monsters.get(8001)!;

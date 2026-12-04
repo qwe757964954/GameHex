@@ -1,5 +1,7 @@
 import type { ZCScoreBreakdown, ZCSnapshot } from '../ZCGameTypes';
-import { ZCGameStatus } from '../ZCGameTypes';
+//  `ZCGameStatus` 是 enum，这里按**值**用（`ZCGameStatus.Defeat`）⇒ 不能塞进上面的 `import type`，
+//  类型导入会在编译期被整条擦掉，运行到判负那一刻才炸 `ZCGameStatus is not defined`。
+import { ZCGameStatus, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig } from '../ZCMatchConfig';
 
@@ -18,7 +20,7 @@ export interface IZCDefenceBossState {
 }
 
 export interface IZCOutcomeResult {
-    readonly status: Exclude<ZCGameStatus, ZCGameStatus.Playing>;
+    readonly status: Exclude<ZCGameStatus, 'playing'>;
     readonly reason: string;
     /**
      * 真正的胜方（平局为 `null`）。`status` 只是我方视角的二值，4 人局无法反推是谁赢；
@@ -46,7 +48,7 @@ function compareScores(left: ZCScoreBreakdown, right: ZCScoreBreakdown): number 
 /** 只读快照给出结算结果；写入对局状态由模型负责。*/
 export class ZCOutcomeSystem {
     static scoreFor(state: IZCOutcomeState, owner: ZCOwner, homeId: number): ZCScoreBreakdown {
-        const units = state.units.filter((unit) => unit.owner === owner && unit.battleState !== 'dead' && !unit.captain);
+        const units = state.units.filter((unit) => unit.owner === owner && unit.battleState !== ZCUnitBattleState.Dead && !unit.captain);
         return {
             territory: state.hexes.filter((hex) => hex.owner === owner).length,
             mainCityHp: Math.max(0, state.hexes[homeId]?.hp || 0),
@@ -61,24 +63,24 @@ export class ZCOutcomeSystem {
         nextDefenceWaveIndex: number,
         defenceBoss?: IZCDefenceBossState,
     ): IZCOutcomeResult | null {
-        if (state.status !== 'playing') return null;
+        if (state.status !== ZCGameStatus.Playing) return null;
         if (context.pveDefence) {
             const playerHome = state.hexes[context.homeId(ZCOwner.Player)];
-            if (!playerHome || playerHome.owner !== ZCOwner.Player || playerHome.building !== 'hq' || playerHome.hp <= 0) {
+            if (!playerHome || playerHome.owner !== ZCOwner.Player || playerHome.building !== ZCBuildingType.Hq || playerHome.hp <= 0) {
                 // 塔防失败没有「PvP 胜方」，扫场仍按敌方色铺（= 现存行为），显式写出来免得被当成漏填。
                 return { status: ZCGameStatus.Defeat, reason: '塔防失败：我方主城领地已失守。', winner: ZCOwner.Enemy };
             }
             // 塔防关卡需击败首领才判胜利，清空中间波次或敌方主城均不提前判胜。
             const boss = defenceBoss ?? {
                 spawned: nextDefenceWaveIndex >= context.pveDefence.waves.length,
-                alive: state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== 'dead'),
+                alive: state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead),
             };
             return boss.spawned && !boss.alive
                 ? { status: ZCGameStatus.Victory, reason: '塔防胜利：BOSS 已被击败。', winner: ZCOwner.Player }
                 : null;
         }
         const developedCount = (owner: ZCOwner): number => state.hexes.filter((hex) =>
-            hex.owner === owner && hex.building !== 'none' && hex.hp > 0).length;
+            hex.owner === owner && hex.building !== ZCBuildingType.None && hex.hp > 0).length;
         if (context.activeOwners.slice(1).every((owner) => developedCount(owner) === 0)) {
             return { status: ZCGameStatus.Victory, reason: '强攻胜利：全部对手的已开发地块归零！', winner: ZCOwner.Player };
         }

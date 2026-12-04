@@ -6,8 +6,8 @@
  * 从 level 升到 level+1 读的是 level+1 那一行。
  *
  * 金矿走 `mineLevelUp`：同一套行结构，但第二条材料是**金币**（`costCoinID/costCoinNum`）
- * 而不是经验 —— 行里带了金币配置时，判定出 `[card, coin]` 两行，不再读经验列。
- * 见 `CardMineUpgrade`（它负责把 mineLevelUp 翻译成这里的行）。
+ * 而不是经验 —— `CardMineUpgrade` 把 mineLevelUp 翻译成这里的行，带金币的行判定出
+ * `[card, coin]` 两行，不再读经验列。
  *
  * 解锁（level 0 → 1）也走同一套判定：按钮叫「解锁」只是说法（`upgradeButtonText()`），
  * 经验照样按 `costArmyLevelNum` 判 —— 表里 level=1 那行配了多少经验就得有多少。
@@ -68,8 +68,8 @@ export interface ZCCardLevelUpRow {
     /** 经验消耗（通用 + 兵种合计）。 */
     costArmyLevelNum?: number;
     /**
-     * 金币消耗列（`mineLevelUp`）。配了就说明第二条件用金币，不用经验。
-     * 两个字段必须成对出现，只有一半的行按坏行丢弃。
+     * 金币消耗列（只有 `CardMineUpgrade.buildMineCardLevelUpTable` 产出）。
+     * 配了就说明第二条件用金币，不用经验；`cardLevelUp` 表没有这两列。
      */
     costCoinID?: string;
     costCoinNum?: number;
@@ -142,18 +142,6 @@ export function parseCardLevelUpRow(value: unknown): ZCCardLevelUpRow | null {
     if (id === null || level === null || costCardID === null || costCardNum === null) return null;
 
     const attrList = parseCardAttrList(row.attrList);
-    const coinId = toId(row.costCoinID);
-    const coinNum = toCount(row.costCoinNum);
-    // 金币模式：两个字段必须成对；配了就说明这张卡的第二材料是货币，经验列不参与。
-    if (coinId !== null || coinNum !== null) {
-        if (coinId === null || coinNum === null) return null;
-        return {
-            id, name, level, costCardID, costCardNum,
-            costCoinID: coinId, costCoinNum: coinNum,
-            ...(attrList.length > 0 ? { attrList } : {}),
-        };
-    }
-
     const armyId = toId(row.costArmyLevelID);
     const generalId = toId(row.costGeneralLevelID);
     const costArmyLevelNum = toCount(row.costArmyLevelNum);

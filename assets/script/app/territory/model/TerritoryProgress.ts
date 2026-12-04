@@ -584,7 +584,7 @@ export class TerritoryProgress {
         const site = this.siteForCell(cellId);
         // 宝箱（固定资源据点 / 巡逻宝箱）只进入 unlockCells，不进入 passCells；后继站点仍需把它视为已完成。
         if (site && isTerritoryChestSite(site) && this.unlockable.has(site.cellId)) return true;
-        if (site && (site.type === TERRITORY_SITE_TYPE.stage || site.type === TERRITORY_SITE_TYPE.boss || site.type === TERRITORY_SITE_TYPE.asyncPvp)) {
+        if (site && (site.type === TERRITORY_SITE_TYPE.Stage || site.type === TERRITORY_SITE_TYPE.Boss || site.type === TERRITORY_SITE_TYPE.AsyncPvp)) {
             return this.isAreaPassed(site.cellId);
         }
         // 关卡前置遵循区域口径（同 configId 任一格 owned 即算完成），与显示侧 isAreaPassed 对齐。

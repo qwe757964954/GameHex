@@ -6,6 +6,7 @@ import {
     BATTLE_START_SETTLED, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER,
     normalizeBattleStart,
 } from './BattleStartModel';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /**
  * 开始战斗网络层。载荷必须放在 startBattleInfo 里：
@@ -137,7 +138,7 @@ async function sendFinishBattle(
             caller,
             (rsp) => { response = rsp; },
         ), { timeoutMs: BATTLE_FINISH_TIMEOUT_MS, tag: 'BattleStartService' });
-        if (status !== 'ok' || !response) return null;
+        if (status !== NetRequestStatus.Ok || !response) return null;
     } catch (error) {
         console.warn('[BattleStartService] 完成战斗上报失败', error);
         return null;

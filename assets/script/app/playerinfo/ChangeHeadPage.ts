@@ -9,6 +9,7 @@ import { PLATFORM_HEAD_ID, writeFailText } from './PlayerInfoTable';
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { playerInfoRepository } from './PlayerInfoRepository';
 import type { IHeadEntry, IPlayerInfoRepository } from './PlayerInfoRepository';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -244,7 +245,7 @@ export class ChangeHeadPage extends PopupBase {
         try {
             const result = await this.repo.changeHead(this.selectId);
             if (!this.alive) return;
-            if (result === 'ok') this.close(PopupCloseReason.Manual);
+            if (result === NetRequestStatus.Ok) this.close(PopupCloseReason.Manual);
             else Toast.show(writeFailText(result, PLAYER_INFO_TEXTS.changeHeadFailed));
         } finally {
             this.confirming = false;

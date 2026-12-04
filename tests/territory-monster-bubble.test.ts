@@ -1,0 +1,423 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+    TERRITORY_MONSTER_BUBBLE_GAP,
+    TERRITORY_MONSTER_BUBBLE_HEAD_RATIO,
+    TERRITORY_MONSTER_BUBBLE_HEIGHT,
+    TERRITORY_MONSTER_BUBBLE_HIDE_SECONDS,
+    TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS,
+    territoryMonsterBubbleLift,
+    territoryMonsterBubbleVisible,
+    territoryMonsterBubbleWidth,
+} from '../assets/script/app/territory/model/TerritoryMonsterBubble';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import {
+    TERRITORY_DECORATION_BUBBLE_MAX_WIDTH,
+    TERRITORY_DECORATION_BUBBLE_MIN_WIDTH,
+} from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
+import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import { loadTsModule } from './helpers/cc-sandbox';
+import * as hexLayout from '../assets/script/core/hex/HexGridLayout';
+import * as patrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
+
+/**
+ * 2026-12-03 需求：「怪物增加对话，白色气泡UI，文案【打赢我才能拿奖励】」；
+ * 同日二改：**不再常驻** —— 每轮露 3 秒、藏 12 秒，且文字改成**纯黑、不描边**。
+ *
+ * 四个判据（缺一条就是「加了但玩家看不见」）：
+ *   ① **文案与几何**：一句话、白底、挂在头顶上方一点点（不是贴脸也不是飘两格）；
+ *   ② **跟着怪走**：气泡不是怪物节点的子节点（那会被 `setScale(±s)` 翻面 + 缩字），
+ *      位置由 `step` 每拍按怪物落点算 ⇒ 巡逻时不能脱拍；
+ *   ③ **打赢就闭嘴**：通关片区那只怪已经转成原色、不再是敌人，气泡必须收起；
+ *   ④ **露 3 藏 12**：一轮 15 秒只有前 3 秒露脸，藏起来时也要继续跟拍。
+ */
+
+const VIEW_PATH = 'assets/script/app/territory/view/TerritoryMonsterPatrolView.ts';
+const VIEW_SRC = readFileSync(VIEW_PATH, 'utf8');
+const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
+const PAGE_ASSETS_SRC = readFileSync('assets/script/app/territory/application/TerritoryPageAssets.ts', 'utf8');
+
+/** 桩里 8 个中文字的实测宽（引擎里由 `updateRenderData` 写进 UITransform）。 */
+const MEASURED_TEXT_WIDTH = 128;
+
+// ── 一、模型：文案 / 落点 / 宽度 ───────────────────────────────────────────
+
+test('★ 文案就是需求给的那句，且只写在文案表里（视图 / 模型都不许再写一遍）', () => {
+    assert.equal(TERRITORY_TEXTS.monsterTaunt, '打赢我才能拿奖励');
+    assert.ok(VIEW_SRC.includes('TERRITORY_TEXTS.monsterTaunt'), '视图从文案表取字，不许自己写');
+    assert.equal(VIEW_SRC.split('打赢我才能拿奖励').length, 1, '视图里不许出现字面文案（两处写死就会只改一半）');
+    const modelSrc = readFileSync('assets/script/app/territory/model/TerritoryMonsterBubble.ts', 'utf8');
+    assert.ok(!modelSrc.includes('打赢我才能拿奖励'), 'model 层不许抄一份文案（它还要保持零 application 依赖）');
+});
+
+test('★ 落点：头顶 + 4px 空隙 + 半个气泡高；体型系数放大时跟着抬', () => {
+    const body = hexLayout.HEX_GRID_FACE_HEIGHT * 0.8;   // 归一后身高 72
+    assert.equal(territoryMonsterBubbleLift(body),
+        body * TERRITORY_MONSTER_BUBBLE_HEAD_RATIO + TERRITORY_MONSTER_BUBBLE_GAP + TERRITORY_MONSTER_BUBBLE_HEIGHT / 2);
+    const big = territoryMonsterBubbleLift(body * 1.5);
+    assert.ok(big > territoryMonsterBubbleLift(body), '体型 1.5 倍的怪，气泡必须更高（否则被吞进胸腔）');
+    // 非法入参不许产出 NaN：`setPosition(NaN)` 会让节点整块消失且控制台零报错。
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const lift = territoryMonsterBubbleLift(bad);
+        assert.ok(Number.isFinite(lift) && lift > 0, `bodyHeight=${bad} 时落点要有限`);
+        assert.equal(lift, TERRITORY_MONSTER_BUBBLE_GAP + TERRITORY_MONSTER_BUBBLE_HEIGHT / 2);
+    }
+});
+
+test('★ 宽度：8 个字要撑到 160（94 的原图装不下），上下限与装饰气泡同一把尺', () => {
+    assert.equal(territoryMonsterBubbleWidth(MEASURED_TEXT_WIDTH), 160, '128 文本 + 左右各 16 留白');
+    assert.equal(territoryMonsterBubbleWidth(0), TERRITORY_DECORATION_BUBBLE_MIN_WIDTH, '量不到宽 ⇒ 退回最小宽');
+    assert.equal(territoryMonsterBubbleWidth(Number.NaN), TERRITORY_DECORATION_BUBBLE_MIN_WIDTH);
+    assert.equal(territoryMonsterBubbleWidth(9999), TERRITORY_DECORATION_BUBBLE_MAX_WIDTH, '再长也截住（该改的是文案）');
+    assert.ok(territoryMonsterBubbleWidth(MEASURED_TEXT_WIDTH) > TERRITORY_MONSTER_BUBBLE_HEIGHT,
+        '撑宽后的气泡必须比原图宽：八连字挤在 94 宽里会压住圆角');
+});
+
+test('★ 露 3 藏 12：一轮 15 秒里只有前 3 秒露脸，非法入参照 0 算（出生即露）', () => {
+    assert.equal(TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS, 3);
+    assert.equal(TERRITORY_MONSTER_BUBBLE_HIDE_SECONDS, 12);
+    const cycle = TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS + TERRITORY_MONSTER_BUBBLE_HIDE_SECONDS;
+    assert.equal(cycle, 15);
+
+    // 一轮里的四个采样点：刚露面 / 快收 / 刚收 / 差一点回来。
+    assert.equal(territoryMonsterBubbleVisible(0), true, '出生这一拍就得露脸');
+    assert.equal(territoryMonsterBubbleVisible(2.9), true);
+    assert.equal(territoryMonsterBubbleVisible(3), false, '满 3 秒就收');
+    assert.equal(territoryMonsterBubbleVisible(14.9), false, '12 秒间歇里一直藏着');
+    // 取模：第二轮、第 N 轮照样「露 3 藏 12」。
+    assert.equal(territoryMonsterBubbleVisible(15), true);
+    assert.equal(territoryMonsterBubbleVisible(15 + 2.9), true);
+    assert.equal(territoryMonsterBubbleVisible(15 + 3), false);
+    assert.equal(territoryMonsterBubbleVisible(60 + 1), true);
+    // 非法 / 负数：按 0 算，宁可早一帧露脸，也不要因为 NaN 永远不显示。
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        assert.equal(territoryMonsterBubbleVisible(bad), true, `elapsed=${bad} 时按 0 处理`);
+    }
+});
+
+test('★ 底图复用装饰气泡那一张，且真的在包里', () => {
+    assert.ok(PAGE_ASSETS_SRC.includes('TERRITORY_DECORATION_BUBBLE_FRAME_PATH'),
+        '页面装配要加载米白底图');
+    assert.ok(existsSync('assets/bundles/battle/image/spawn-region/decor_bubble.png'));
+    // 只有一张：模型里不许再冒一个独立路径（两条常量指向同一张图 = 「改这张忘了那张」）。
+    assert.ok(!VIEW_SRC.includes('image/spawn-region'), '视图不许自己拼资源路径');
+});
+
+// ── 二、视图：建节点 / 跟拍 / 通关收起 ─────────────────────────────────────
+
+class FakeTransform {
+    contentSize = { width: 0, height: 0 };
+    get width() { return this.contentSize.width; }
+    get height() { return this.contentSize.height; }
+    setContentSize(width: number, height: number) {
+        this.contentSize = { width, height };
+    }
+    setAnchorPoint() {}
+}
+
+class FakeSprite {
+    static Type = { SIMPLE: 0, SLICED: 1, TILED: 2, FILLED: 3 };
+    static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 };
+    node: FakeNode | null = null;
+    spriteFrame: unknown = null;
+    type = 0;
+    sizeMode = 0;
+}
+
+class FakeLabel {
+    static Overflow = { NONE: 0, CLAMP: 1, SHRINK: 2, RESIZE_HEIGHT: 3 };
+    static HorizontalAlign = { LEFT: 0, CENTER: 1, RIGHT: 2 };
+    static VerticalAlign = { TOP: 0, CENTER: 1, BOTTOM: 2 };
+    node: FakeNode | null = null;
+    string = '';
+    fontSize = 0;
+    lineHeight = 0;
+    isBold = false;
+    horizontalAlign = 0;
+    verticalAlign = 0;
+    overflow = 0;
+    color: unknown = null;
+    enableOutline = false;
+    outlineColor: unknown = null;
+    outlineWidth = 0;
+    /** 模拟引擎：`NONE` 时把「文本自然宽」写回 UITransform（视图就是靠它量宽的）。 */
+    updateRenderData() {
+        if (this.overflow !== FakeLabel.Overflow.NONE) return;
+        const transform = this.node?.getComponent(FakeTransform);
+        transform?.setContentSize(MEASURED_TEXT_WIDTH, this.lineHeight);
+    }
+}
+
+class FakeColor {
+    static WHITE = new FakeColor(255, 255, 255, 255);
+    static BLACK = new FakeColor(0, 0, 0, 255);
+    constructor(public r = 0, public g = 0, public b = 0, public a = 255) {}
+}
+
+class FakeSkeleton {
+    skeletonData = { getRuntimeData: () => ({ height: 100, animations: [{ name: 'idle' }, { name: 'move' }] }) };
+    color: FakeColor | null = null;
+    customMaterial: unknown = null;
+    premultipliedAlpha = false;
+    animation = '';
+    trackTime = 0;
+    setAnimation(_track: number, animation: string) {
+        this.animation = animation;
+        return { trackTime: 0 };
+    }
+    getCurrent(_track?: number) {
+        return { trackTime: this.trackTime };
+    }
+}
+
+class FakeNode {
+    layer = 1;
+    active = true;
+    isValid = true;
+    siblingIndex = -1;
+    parent: FakeNode | null = null;
+    children: FakeNode[] = [];
+    comps: Array<FakeTransform | FakeSprite | FakeLabel | FakeSkeleton> = [];
+    skeleton = new FakeSkeleton();
+    position = { x: 0, y: 0, z: 0 };
+    scale = { x: 1, y: 1, z: 1 };
+    destroyed = 0;
+    constructor(public name = '') {}
+    addComponent(type: new () => object) {
+        const component = new type() as FakeTransform | FakeSprite | FakeLabel;
+        (component as { node?: FakeNode }).node = this;
+        this.comps.push(component);
+        return component;
+    }
+    getComponent(type: new () => object) {
+        return this.comps.find((item) => item instanceof type) ?? null;
+    }
+    getComponentInChildren(type: new () => object) {
+        return type === FakeSkeleton ? this.skeleton : this.getComponent(type);
+    }
+    setParent(parent: FakeNode) {
+        this.parent = parent;
+        parent.children.push(this);
+    }
+    setSiblingIndex(index: number) {
+        this.siblingIndex = index;
+    }
+    setPosition(x: number, y: number, z = 0) {
+        this.position = { x, y, z };
+    }
+    setScale(x: number, y: number, z = 1) {
+        this.scale = { x, y, z };
+    }
+    destroy() {
+        this.destroyed += 1;
+        this.isValid = false;
+        return true;
+    }
+}
+
+interface IViewLike {
+    sync(map: object, layout: unknown, patrols: unknown, prefabs: unknown, now: number, options?: object): void;
+    step(now: number): void;
+    clear(): void;
+}
+
+interface IBubbleHarness {
+    view: IViewLike;
+    /** 每只怪本体（`instantiate` 出来的）。 */
+    monsters: FakeNode[];
+    /** 气泡层（构造时传的第二参）。 */
+    badgeLayer: FakeNode;
+    /** 本体层。 */
+    iconLayer: FakeNode;
+}
+
+/** `TerritoryMonsterPatrolView` 的 cc 桩：本文件要同时看见「怪物节点」与「气泡节点」。 */
+function createHarness(): IBubbleHarness {
+    const monsters: FakeNode[] = [];
+    const created: FakeNode[] = [];
+    const loaded = loadTsModule<{ TerritoryMonsterPatrolView: new (parent: FakeNode, bubbleLayer?: FakeNode) => IViewLike }>(
+        VIEW_PATH, { modules: {
+            cc: {
+                Color: FakeColor,
+                sp: { Skeleton: FakeSkeleton },
+                UITransform: FakeTransform,
+                Sprite: FakeSprite,
+                Label: FakeLabel,
+                // 气泡节点是 `new Node(...)`；怪物是 `instantiate(prefab)` —— 两条都记账。
+                Node: class extends FakeNode {
+                    constructor(name?: string) {
+                        super(name);
+                        created.push(this);
+                    }
+                },
+                instantiate: () => {
+                    const node = new FakeNode('Monster');
+                    monsters.push(node);
+                    return node;
+                },
+            },
+            '/HexGridLayout': hexLayout,
+            '/TerritoryMonsterPatrol': patrolModule,
+            // 文案 / 尺寸 / 留白：给**真模块**（抄一份等于用例自己跟自己对答案）。
+            '/TerritoryMonsterBubble': monsterBubbleModule,
+            '/TerritoryLevelBubble': levelBubbleModule,
+            '/TerritoryTexts': { TERRITORY_TEXTS },
+            '/TerritoryTheme': {
+                TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) },
+            },
+        } });
+    assert.deepEqual(loaded.unresolved, []);
+    const iconLayer = new FakeNode('StationIconLayer');
+    const badgeLayer = new FakeNode('StationBadgeLayer');
+    const view = new loaded.exports.TerritoryMonsterPatrolView(iconLayer, badgeLayer);
+    // `created` 与返回值同生命周期：用例直接按「非怪物节点」找气泡。
+    (view as unknown as { __created: FakeNode[] }).__created = created;
+    return { view, monsters, badgeLayer, iconLayer };
+}
+
+const MAP = {};
+const LAYOUT = { points: new Map<number, { x: number; y: number }>([[1, { x: 100, y: 200 }], [2, { x: 160, y: 200 }]]) };
+const PATROLS = [{ cellId: 1, monsterId: 50021, route: [1, 2] }];
+const PREFABS = new Map<number, unknown>([[50021, {}]]);
+const BUBBLE_FRAME = { name: 'decor_bubble' };
+
+function bubblesOf(harness: IBubbleHarness): FakeNode[] {
+    const created = (harness.view as unknown as { __created: FakeNode[] }).__created;
+    return created.filter((node) => node.name === 'MonsterBubble');
+}
+
+function labelOf(bubble: FakeNode): FakeLabel {
+    const textNode = bubble.children[0] as FakeNode;
+    return textNode.getComponent(FakeLabel) as FakeLabel;
+}
+
+test('★★ 建气泡：白底九宫格 + 纯黑字不描边，挂在徽标层（不是怪物节点下面）', () => {
+    const harness = createHarness();
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
+    const bubbles = bubblesOf(harness);
+    assert.equal(bubbles.length, 1, '一只怪一个气泡');
+    const bubble = bubbles[0];
+    assert.equal(bubble.parent, harness.badgeLayer, '气泡要落在徽标层：与关卡编号气泡同层、压在怪物之上');
+    assert.ok(!harness.iconLayer.children.includes(bubble), '不许留在本体层');
+
+    const sprite = bubble.getComponent(FakeSprite) as FakeSprite;
+    assert.equal(sprite.spriteFrame, BUBBLE_FRAME, '底图必须是那张米白对话气泡');
+    assert.equal(sprite.type, FakeSprite.Type.SLICED, '九宫格：94 宽的原图要靠拉中间段撑到 160');
+    assert.equal(sprite.sizeMode, FakeSprite.SizeMode.CUSTOM, '尺寸听 UITransform 的（不是原图尺寸）');
+    const transform = bubble.getComponent(FakeTransform) as FakeTransform;
+    assert.equal(transform.width, 160, '八连字撑到 160');
+    assert.equal(transform.height, TERRITORY_MONSTER_BUBBLE_HEIGHT);
+
+    const label = labelOf(bubble);
+    assert.equal(label.string, TERRITORY_TEXTS.monsterTaunt);
+    assert.equal(label.color, FakeColor.BLACK, '白底上要纯黑字（深棕字在奶白底上发灰）');
+    assert.equal(label.enableOutline, false, '黑字不要描边：1px 描边会把 16 号字的笔画糊成一团');
+    assert.equal(label.outlineWidth, 0, '关掉描边时宽度也要归零，别留个「关不干净」的尾数');
+    assert.equal(label.overflow, FakeLabel.Overflow.SHRINK, '量完宽要切回 SHRINK 兜底，别让长文案溢出圆角');
+    assert.ok(label.fontSize > 0 && label.lineHeight >= label.fontSize, '字号 / 行高都要写死，不能吃默认值');
+
+    harness.view.clear();
+});
+
+test('★★ 跟拍：气泡按同一拍的怪物落点算高度，巡逻时不许脱拍', () => {
+    const harness = createHarness();
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
+    const bubble = bubblesOf(harness)[0];
+    const lift = territoryMonsterBubbleLift(hexLayout.HEX_GRID_FACE_HEIGHT * 0.8);
+    const start = LAYOUT.points.get(1)!;
+    assert.equal(bubble.position.x, start.x);
+    assert.equal(bubble.position.y, start.y + hexLayout.HEX_GRID_CONTENT_LIFT + lift, '出生格：头顶正上方');
+
+    // 半拍：怪物走到两格中间，气泡必须跟到同一个 x（差一帧就会「话追着怪跑」）。
+    harness.view.step(1000 + patrolModule.TERRITORY_MONSTER_PATROL_STEP_MS / 2);
+    const monster = harness.monsters[0];
+    assert.equal(bubble.position.x, monster.position.x);
+    assert.equal(bubble.position.y, monster.position.y + lift, '高度差恒等于 lift（不随格子起伏）');
+    harness.view.clear();
+});
+
+test('★★ 露 3 藏 12：到点自己收、到点自己回来，藏起来的 12 秒仍然跟拍', () => {
+    const harness = createHarness();
+    const born = 1000;
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, born, { bubbleFrame: BUBBLE_FRAME });
+    const bubble = bubblesOf(harness)[0];
+    assert.equal(bubble.active, true, '建出来先露脸（不是常驻，但也不能一出生就藏）');
+
+    // 2.9s：还在那 3 秒里。
+    harness.view.step(born + 2900);
+    assert.equal(bubble.active, true);
+    // 3.1s：过点就收 —— 不能等到下一次 `sync` 才收（sync 只在模型变了才来）。
+    harness.view.step(born + 3100);
+    assert.equal(bubble.active, false, '满 3 秒必须自己收');
+    // 藏起来时位置照样跟着怪物走，否则下一轮露脸会从老位置「飞」过来。
+    const monster = harness.monsters[0];
+    assert.equal(bubble.position.x, monster.position.x);
+    assert.equal(bubble.position.y,
+        monster.position.y + territoryMonsterBubbleLift(hexLayout.HEX_GRID_FACE_HEIGHT * 0.8));
+    // 14.9s：间歇还没完。
+    harness.view.step(born + 14900);
+    assert.equal(bubble.active, false);
+    // 15.1s：第二轮露脸。
+    harness.view.step(born + 15100);
+    assert.equal(bubble.active, true, '一轮 15 秒后要自己回来');
+    harness.view.clear();
+});
+
+test('★★ 打赢就闭嘴：已通过片区的怪转原色，气泡同时收起', () => {
+    const harness = createHarness();
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
+    const bubble = bubblesOf(harness)[0];
+    assert.equal(bubble.active, true, '没打赢 ⇒ 一直挂着那句话');
+
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME, clearedCells: new Set([1]) });
+    assert.equal(bubble.active, false, '通关片区的怪已经转原色 ⇒ 不再说「打赢我才能拿奖励」');
+    assert.deepEqual(harness.monsters[0].skeleton.color, FakeColor.WHITE);
+
+    // 反向：这一帧又回到未通过（回退进度 / 换章重算）要能重新说。
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME, clearedCells: new Set() });
+    assert.equal(bubble.active, true);
+    harness.view.clear();
+});
+
+test('★★ 生命周期：底图缺席不建空壳、收摊时连气泡一起销毁', () => {
+    const empty = createHarness();
+    empty.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, {});
+    assert.equal(bubblesOf(empty).length, 0, '图没加载到就不建气泡（半个白方块比没有更糟）');
+    empty.view.clear();
+
+    const harness = createHarness();
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: null });
+    assert.equal(bubblesOf(harness).length, 0);
+    // 图晚到：下一拍补上（章节加载是并行的，早一帧拿到模型是常态）。
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
+    const bubble = bubblesOf(harness)[0];
+    assert.ok(bubble, '底图到了要补建');
+    harness.view.clear();
+    assert.equal(bubble.destroyed, 1, '气泡不在怪物节点下面 ⇒ 必须单独销毁（否则地图上飘一句没主的话）');
+});
+
+test('★★ 整树销毁后再 clear：已 Destroyed 的怪与气泡不许二次 destroy', () => {
+    const harness = createHarness();
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
+    const monster = harness.monsters[0];
+    const bubble = bubblesOf(harness)[0];
+    // 引擎销毁地图节点树时先 `_destroyImmediate` 子节点、再销毁组件（Node._onPreDestroyBase）
+    // ⇒ `TerritoryMapView.onDestroy → clear` 跑到时，怪与气泡已经 isValid === false；
+    // 这时再 destroy() 就是控制台那条「You are trying to destroy a object twice or more」。
+    monster.destroy();
+    bubble.destroy();
+    harness.view.clear();
+    assert.equal(monster.destroyed, 1, '已随整树销毁的怪不许再 destroy（warnID 5000）');
+    assert.equal(bubble.destroyed, 1, '气泡挂在徽标层，同样随整树销毁，也不许再 destroy');
+});
+
+// ── 三、接线：地图把底图与图层交下去 ───────────────────────────────────────
+
+test('★ 接线：地图把徽标层与米白底图一起交给巡逻视图', () => {
+    assert.ok(MAP_VIEW_SRC.includes('new TerritoryMonsterPatrolView(this.stationIconLayer, this.stationBadgeLayer)'),
+        '气泡要落在徽标层（`StationBadgeLayer`），不是怪物本体层');
+    assert.match(MAP_VIEW_SRC, /bubbleFrame: input\.art\.decorationBubbleFrame \?\? null/,
+        '地图要把装配好的米白底图交给巡逻视图');
+});

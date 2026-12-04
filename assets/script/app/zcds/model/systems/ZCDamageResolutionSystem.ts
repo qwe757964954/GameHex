@@ -1,5 +1,6 @@
 import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
-import { ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCStatusBehaviorKind } from '../ZCStatusEffect';
+import { ZCBuildingType, ZCTileState, ZCUnitBattleState, ZCDamageSourceKind } from '../ZCGameTypes';
 import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCDamageSource, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
@@ -34,11 +35,11 @@ export interface IZCDamageResult {
 export class ZCDamageResolutionSystem {
     static damageUnit(state: ZCSnapshot, target: ZCUnitState, damage: number,
         source: ZCDamageSource, context: IZCDamageResolutionContext): IZCDamageResult | null {
-        if (target.battleState === 'dead' || damage <= 0) return null;
+        if (target.battleState === ZCUnitBattleState.Dead || damage <= 0) return null;
         const takenMods = context.statusSystem.statModsOf(String(target.id));
         // 闪避只对单位打单位的伤害生效；dodgePct 缺省 0 时不抽随机，既有随机序列不变。
         const dodgeChance = Math.max(0, Math.min(1, takenMods.dodgePct ?? 0));
-        if (dodgeChance > 0 && source.kind === 'unit' && context.random && context.random() < dodgeChance) {
+        if (dodgeChance > 0 && source.kind === ZCDamageSourceKind.Unit && context.random && context.random() < dodgeChance) {
             if (ZCDC_LOG_DAMAGE_FLOAT) {
                 console.info('[伤害飘字][受击结算]', {
                     sourceId: source.unitId, projectileId: source.projectileId, targetId: target.id,
@@ -64,12 +65,12 @@ export class ZCDamageResolutionSystem {
             });
         }
         this.recordDamage(source.owner, target.owner, applied, context);
-        const sender = source.kind === 'unit' && source.unitId !== undefined && source.unitId !== null
+        const sender = source.kind === ZCDamageSourceKind.Unit && source.unitId !== undefined && source.unitId !== null
             ? context.units.byId.get(source.unitId) : undefined;
         if (sender) {
             const hatredUnit = target.hatredUnitId !== null
                 ? context.units.byId.get(target.hatredUnitId) ?? null : null;
-            const oldHatred = hatredUnit && hatredUnit.battleState !== 'dead' ? hatredUnit : null;
+            const oldHatred = hatredUnit && hatredUnit.battleState !== ZCUnitBattleState.Dead ? hatredUnit : null;
             if (target.hatredUnitId === sender.id || !oldHatred || state.elapsedSeconds > target.hatredUntil) {
                 target.hatredUnitId = sender.id;
             }
@@ -149,7 +150,7 @@ export class ZCDamageResolutionSystem {
 
     private static dealReflectedDamage(state: ZCSnapshot, owner: ZCOwner, sender: ZCUnitState,
         applied: number, pct: number, context: IZCDamageResolutionContext): void {
-        if (!(pct > 0) || !(applied > 0) || sender.battleState === 'dead' || sender.hp <= 0) return;
+        if (!(pct > 0) || !(applied > 0) || sender.battleState === ZCUnitBattleState.Dead || sender.hp <= 0) return;
         const reflected = Math.max(1, Math.round(applied * pct / 100));
         const dealt = ZCCombatSystem.applyDamage(sender, reflected);
         this.recordDamage(owner, sender.owner, dealt, context);
@@ -185,7 +186,7 @@ export class ZCDamageResolutionSystem {
         if (!context.statusSystem.hasDef(id)) {
             context.statusSystem.registerRuntime({
                 id, name: id, durationSeconds: seconds, refreshPolicy: ZCStatusRefreshPolicy.Refresh,
-                statMods: { attackIntervalPct: -pct }, behavior: { kind: 'none' },
+                statMods: { attackIntervalPct: -pct }, behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         context.statusSystem.apply(String(sender.id), id, { at: state.elapsedSeconds, durationSeconds: seconds });

@@ -66,6 +66,10 @@ class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeContro
             case 'openSkills':
                 void CardSkillPage.open({ userData: output.data }).catch(reportCardPopupFailure);
                 break;
+            case 'holdSkillUnlock':
+                // 成功弹窗要盖上来：详情页先把解锁演出押后，等弹窗关掉、页面重新露出再播。
+                this.view.holdSkillUnlock();
+                break;
             case 'openUpgraded':
                 void CardUpgradedPage.open({ userData: output.data }).catch(reportCardPopupFailure);
                 break;

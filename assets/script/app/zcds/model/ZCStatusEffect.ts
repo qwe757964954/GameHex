@@ -93,17 +93,37 @@ export enum ZCStatusEffectKind {
 
 
 /**
+ * 状态行为种类。表驱动定义与实例覆写共用这一套枚举，不再另写字符串联合。
+ * `legacyDot` / `legacyTraction` 只由旧快照读回时产生，新定义不写这两个值。
+*/
+export enum ZCStatusBehaviorKind {
+    /** 纯数值状态，无行为钩子。*/
+    None = 'none',
+    /** 连击：每 N 次攻击额外触发一次伤害（额外伤害等于攻击力乘以 extraDamagePct%）。*/
+    ExtraHit = 'extraHit',
+    /** 周期效果：每 intervalSeconds 秒结算一次 amountPct（%）的伤害/治疗。*/
+    Periodic = 'periodic',
+    /** 附带效果：攻击命中时按 chancePct 概率附加效果（冻结/麻痹/点燃等，由效果表名标识）。*/
+    OnHitAppend = 'onHitAppend',
+    /** 条件触发：满足 condition 时一次性执行（如「拒马血量低于 25%」），执行后移除。*/
+    ConditionalOneShot = 'conditionalOneShot',
+    /** 扩展占位钩子，供未归类的兼容效果显式实现。*/
+    Custom = 'custom',
+    /** 旧快照持续伤害参数。*/
+    LegacyDot = 'legacyDot',
+    /** 旧快照牵引光环参数。*/
+    LegacyTraction = 'legacyTraction',
+}
+
+/**
  * 行为型状态的钩子声明。具体结算由战斗事件流（ZCGameModel）按 kind 分发；
  * 本文件只负责定义与携带，不实现结算，避免状态系统反向依赖战斗模型。
 */
 export type ZCStatusBehavior =
-    /** 纯数值状态，无行为钩子。*/
-    | { kind: 'none' }
-    /** 连击：每 N 次攻击额外触发一次伤害（额外伤害等于攻击力乘以 extraDamagePct%）。*/
-    | { kind: 'extraHit'; everyNAttacks: number; extraDamagePct: number }
-    /** 周期效果：每 intervalSeconds 秒结算一次 amountPct（%）的伤害/治疗。*/
+    | { kind: ZCStatusBehaviorKind.None }
+    | { kind: ZCStatusBehaviorKind.ExtraHit; everyNAttacks: number; extraDamagePct: number }
     | {
-        kind: 'periodic';
+        kind: ZCStatusBehaviorKind.Periodic;
         intervalSeconds: number;
         effect: ZCStatusEffectKind;
         /** 每周期百分比数值（1 = 1%）。*/
@@ -113,35 +133,26 @@ export type ZCStatusBehavior =
         /** 单次结算封顶为施加者攻击力乘以该倍数；缺省不封顶。*/
         capAttackMultiplier?: number;
     }
-    /** 附带效果：攻击命中时按 chancePct 概率附加效果（冻结/麻痹/点燃等，由效果表名标识）。*/
-    | { kind: 'onHitAppend'; chancePct: number; effectName: string }
-    /** 条件触发：满足 condition 时一次性执行（如「拒马血量低于 25%」），执行后移除。*/
-    | { kind: 'conditionalOneShot'; condition: string; effectName: string }
-    /** 扩展占位钩子，供未归类的兼容效果显式实现。*/
-    | { kind: 'custom'; key: string };
-
-/** Per-instance behavior frozen from legacy skillEffect/skillBuff parameters.*/
-export type ZCStatusRuntimeBehavior =
+    | { kind: ZCStatusBehaviorKind.OnHitAppend; chancePct: number; effectName: string }
+    | { kind: ZCStatusBehaviorKind.ConditionalOneShot; condition: string; effectName: string }
+    | { kind: ZCStatusBehaviorKind.Custom; key: string }
+    /** 实例覆写：旧 skillEffect/skillBuff 冻结下来的持续伤害参数。*/
     | {
-        kind: 'legacyDot';
+        kind: ZCStatusBehaviorKind.LegacyDot;
         intervalSeconds: number;
-        /** Direct damage per stack, already based on the cast-time sender attack.*/
+        /** 已按施法时攻击力冻结的每层直接伤害。*/
         flatDamagePerStack: number;
-        /** Optional target-max-HP damage per stack (1 = 1%).*/
+        /** 每层按目标最大生命扣血的百分比（1 = 1%）。*/
         targetMaxHpPctPerStack: number;
         capAttackMultiplier?: number;
         senderAttack: number;
         sourceOwner: ZCOwner;
-        /** Old bleed blood-explosion: add this flat damage every N periodic ticks.*/
+        /** 旧流血血爆：每 N 次周期结算追加一笔固定伤害。*/
         extraEveryTicks?: number;
         extraFlatDamage?: number;
     }
-    | {
-        /** Aura carried by the caster; pulls hostile units in range every fixed simulation step.*/
-        kind: 'legacyTraction';
-        range: number;
-        speed: number;
-    };
+    /** 实例覆写：施法者携带的牵引光环，每个固定逻辑拍把范围内敌人拉向自身。*/
+    | { kind: ZCStatusBehaviorKind.LegacyTraction; range: number; speed: number };
 
 
 // 定义与实例
@@ -155,9 +166,7 @@ export interface ZCStatusEffectDef {
     durationSeconds?: number;
     /** 叠加上限；缺省 1。*/
     maxStacks?: number;
-    /** 重复施加时是否刷新剩余时间（默认 true）。*/
-    refreshOnReapply?: boolean;
-    /** 新表优先使用的刷新策略；兼容字段 refreshOnReapply 仍可读取。*/
+    /** 重复施加时的刷新策略；缺省 Refresh。*/
     refreshPolicy?: ZCStatusRefreshPolicy;
     statMods?: ZCStatusStatMods;
     behavior?: ZCStatusBehavior;
@@ -189,12 +198,12 @@ export interface ZCStatusInstance {
     /** Independent remaining lifetime of each legacy DOT stack.*/
     stackRemainingSeconds?: number[];
     /** Dynamic legacy behavior parameters frozen at application time.*/
-    runtimeBehavior?: ZCStatusRuntimeBehavior;
+    runtimeBehavior?: ZCStatusBehavior;
 }
 
 type ZCRuntimeStatusDefinition = Pick<ZCStatusEffectDef,
     'id' | 'name' | 'durationSeconds' | 'maxStacks' | 'refreshPolicy' | 'statMods' | 'control'>
-    & { behavior?: { kind: 'none' } };
+    & { behavior?: { kind: ZCStatusBehaviorKind.None } };
 
 export interface ZCStatusSystemSnapshot {
     runtimeDefinitions?: readonly ZCRuntimeStatusDefinition[];
@@ -220,7 +229,7 @@ export interface ZCStatusApplyOptions {
     /** Overrides the registered duration for this concrete status instance.*/
     durationSeconds?: number;
     /** Runtime behavior override for this concrete legacy status instance.*/
-    runtimeBehavior?: ZCStatusRuntimeBehavior;
+    runtimeBehavior?: ZCStatusBehavior;
     /** Legacy burn/bleed/rend stacks expire independently instead of refreshing as one block.*/
     independentStackDuration?: boolean;
 }
@@ -272,7 +281,7 @@ export class ZCStatusSystem {
         if (this.defs.has(def.id)) {
             throw new Error(`[ZCStatusSystem] 状态定义重复注册：${def.id}`);
         }
-        this.defs.set(def.id, { ...def, behavior: def.behavior ?? { kind: 'none' } });
+        this.defs.set(def.id, { ...def, behavior: def.behavior ?? { kind: ZCStatusBehaviorKind.None } });
         return this;
     }
 
@@ -330,15 +339,13 @@ export class ZCStatusSystem {
             if (nextStacks <= 0) return { applied: false, reason: 'max-stacks' };
             const previousStacks = existing.stacks;
             existing.stacks = nextStacks;
-            const refreshPolicy = def.refreshPolicy ?? (def.refreshOnReapply === false
-                ? ZCStatusRefreshPolicy.Keep : ZCStatusRefreshPolicy.Refresh);
+            const refreshPolicy = def.refreshPolicy ?? ZCStatusRefreshPolicy.Refresh;
             const durationSeconds = options.durationSeconds ?? def.durationSeconds;
             if (durationSeconds && refreshPolicy === ZCStatusRefreshPolicy.Refresh) {
                 existing.remainingSeconds = durationSeconds;
             } else if (durationSeconds && refreshPolicy === ZCStatusRefreshPolicy.Extend) {
                 existing.remainingSeconds = (existing.remainingSeconds ?? 0) + durationSeconds;
             }
-            if (!existing.sourceUnitId && options.sourceUnitId) existing.sourceUnitId = options.sourceUnitId;
             if (options.sourceUnitId) existing.sourceUnitId = options.sourceUnitId;
             if (options.runtimeBehavior) existing.runtimeBehavior = cloneRuntimeBehavior(options.runtimeBehavior);
             if (options.independentStackDuration && durationSeconds && durationSeconds > 0) {
@@ -458,14 +465,18 @@ export class ZCStatusSystem {
             for (const inst of instances) {
                 const def = this.defs.get(inst.defId);
                 const runtime = inst.runtimeBehavior;
-                const behavior = runtime && runtime.kind === 'legacyDot' ? runtime : (def ? def.behavior : undefined);
-                if (!behavior || (behavior.kind !== 'periodic' && behavior.kind !== 'legacyDot')) continue;
+                const behavior = runtime && (runtime.kind === ZCStatusBehaviorKind.Periodic
+                    || runtime.kind === ZCStatusBehaviorKind.LegacyDot)
+                    ? runtime : (def ? def.behavior : undefined);
+                if (!behavior) continue;
+                if (behavior.kind !== ZCStatusBehaviorKind.Periodic
+                    && behavior.kind !== ZCStatusBehaviorKind.LegacyDot) continue;
                 const intervalSeconds = behavior.intervalSeconds;
                 if (!(intervalSeconds > 0)) continue;
                 let nextAt = (inst.lastFiredAt ?? inst.appliedAt) + intervalSeconds;
                 while (nextAt <= now) {
                     inst.periodicCount = (inst.periodicCount ?? 0) + 1;
-                    if (behavior.kind === 'legacyDot') {
+                    if (behavior.kind === ZCStatusBehaviorKind.LegacyDot) {
                         const extra = behavior.extraEveryTicks && inst.periodicCount % behavior.extraEveryTicks === 0
                             ? behavior.extraFlatDamage : undefined;
                         events.push({
@@ -589,7 +600,7 @@ export class ZCStatusSystem {
         const result: (ZCStatusBehavior & { defId: string; stacks: number })[] = [];
         for (const inst of this.instancesOf(unitId)) {
             const def = this.defs.get(inst.defId);
-            if (!def || !def.behavior || def.behavior.kind === 'none') continue;
+            if (!def || !def.behavior || def.behavior.kind === ZCStatusBehaviorKind.None) continue;
             result.push({ ...def.behavior, defId: inst.defId, stacks: inst.stacks });
         }
         return result;
@@ -793,13 +804,13 @@ function validRuntimeDefinition(value: unknown): value is ZCRuntimeStatusDefinit
         && (def.refreshPolicy === undefined || ZC_STATUS_REFRESH_POLICIES.some(policy => policy === def.refreshPolicy))
         && (def.control === undefined || ZC_CONTROL_KINDS.some(control => control === def.control))
         && (def.behavior === undefined || (!!def.behavior && typeof def.behavior === 'object'
-            && 'kind' in def.behavior && def.behavior.kind === 'none'))
+            && 'kind' in def.behavior && def.behavior.kind === ZCStatusBehaviorKind.None))
         && (def.statMods === undefined || (!!def.statMods && typeof def.statMods === 'object'
             && !Array.isArray(def.statMods) && Object.entries(def.statMods).every(([key, amount]) =>
                 STATUS_STAT_MOD_KEYS.has(key as keyof ZCStatusStatMods) && Number.isFinite(amount))));
 }
 
-function cloneRuntimeBehavior(value: ZCStatusRuntimeBehavior): ZCStatusRuntimeBehavior {
+function cloneRuntimeBehavior(value: ZCStatusBehavior): ZCStatusBehavior {
     return { ...value };
 }
 
@@ -811,19 +822,42 @@ function cloneStatusInstance(instance: ZCStatusInstance): ZCStatusInstance {
     };
 }
 
-function validRuntimeBehavior(value: unknown): value is ZCStatusRuntimeBehavior {
+function validRuntimeBehavior(value: unknown): value is ZCStatusBehavior {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const record = value as Record<string, unknown>;
     const finiteNonNegative = (child: unknown) => typeof child === 'number' && Number.isFinite(child) && child >= 0;
-    if (record.kind === 'legacyTraction') return finiteNonNegative(record.range) && finiteNonNegative(record.speed);
-    if (record.kind !== 'legacyDot') return false;
-    if (!(typeof record.intervalSeconds === 'number' && Number.isFinite(record.intervalSeconds) && record.intervalSeconds > 0)
-        || !finiteNonNegative(record.flatDamagePerStack)
-        || !finiteNonNegative(record.targetMaxHpPctPerStack)
-        || !finiteNonNegative(record.senderAttack)
-        || !ZC_OWNER_ORDER.some((owner) => owner === record.sourceOwner)) return false;
-    if (record.capAttackMultiplier != null && !finiteNonNegative(record.capAttackMultiplier)) return false;
-    if (record.extraEveryTicks != null
-        && (!Number.isSafeInteger(record.extraEveryTicks) || Number(record.extraEveryTicks) < 1)) return false;
-    return record.extraFlatDamage == null || finiteNonNegative(record.extraFlatDamage);
+    const finitePositive = (child: unknown) => typeof child === 'number' && Number.isFinite(child) && child > 0;
+    switch (record.kind) {
+        case ZCStatusBehaviorKind.None:
+            return true;
+        case ZCStatusBehaviorKind.ExtraHit:
+            return Number.isSafeInteger(record.everyNAttacks) && Number(record.everyNAttacks) > 0
+                && finiteNonNegative(record.extraDamagePct);
+        case ZCStatusBehaviorKind.Periodic:
+            return finitePositive(record.intervalSeconds)
+                && (record.effect === ZCStatusEffectKind.Damage || record.effect === ZCStatusEffectKind.Heal)
+                && finiteNonNegative(record.amountPct)
+                && (record.basis === ZCStatusBasis.TargetMaxHp || record.basis === ZCStatusBasis.SenderAttack)
+                && (record.capAttackMultiplier == null || finiteNonNegative(record.capAttackMultiplier));
+        case ZCStatusBehaviorKind.OnHitAppend:
+            return finiteNonNegative(record.chancePct) && typeof record.effectName === 'string';
+        case ZCStatusBehaviorKind.ConditionalOneShot:
+            return typeof record.condition === 'string' && typeof record.effectName === 'string';
+        case ZCStatusBehaviorKind.Custom:
+            return typeof record.key === 'string';
+        case ZCStatusBehaviorKind.LegacyTraction:
+            return finiteNonNegative(record.range) && finiteNonNegative(record.speed);
+        case ZCStatusBehaviorKind.LegacyDot:
+            return finitePositive(record.intervalSeconds)
+                && finiteNonNegative(record.flatDamagePerStack)
+                && finiteNonNegative(record.targetMaxHpPctPerStack)
+                && finiteNonNegative(record.senderAttack)
+                && ZC_OWNER_ORDER.some((owner) => owner === record.sourceOwner)
+                && (record.capAttackMultiplier == null || finiteNonNegative(record.capAttackMultiplier))
+                && (record.extraEveryTicks == null
+                    || (Number.isSafeInteger(record.extraEveryTicks) && Number(record.extraEveryTicks) >= 1))
+                && (record.extraFlatDamage == null || finiteNonNegative(record.extraFlatDamage));
+        default:
+            return false;
+    }
 }

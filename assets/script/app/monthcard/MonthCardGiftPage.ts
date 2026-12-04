@@ -22,6 +22,7 @@ import {
 } from './MonthCardGiftTable';
 import type { IMonthCardGiftSnapshot, IMonthCardGiftView } from './MonthCardGiftTable';
 import { MONTHCARD_TEXTS } from './MonthCardGiftTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -263,8 +264,8 @@ export class MonthCardGiftPage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'offline') { this.setHint(MONTHCARD_TEXTS.offline); return; }
-        if (result === 'failed') { this.setHint(MONTHCARD_TEXTS.failed); return; }
+        if (result === NetRequestStatus.Offline) { this.setHint(MONTHCARD_TEXTS.offline); return; }
+        if (result === NetRequestStatus.Failed) { this.setHint(MONTHCARD_TEXTS.failed); return; }
         // 'ok' 只表示「已开单、支付已触发」，真正发货等 `CmdCardBuyBroMsg` 广播（`onBuySettled`）。
         // 这里**不**再 `presentAll()`：支付成功前界面保持「未购买」，避免闪一下又没变化。
     }
@@ -300,8 +301,8 @@ export class MonthCardGiftPage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'offline') FW.showTip(MONTHCARD_TEXTS.offline);
-        else if (result === 'failed') FW.showTip(MONTHCARD_TEXTS.failed);
+        if (result === NetRequestStatus.Offline) FW.showTip(MONTHCARD_TEXTS.offline);
+        else if (result === NetRequestStatus.Failed) FW.showTip(MONTHCARD_TEXTS.failed);
         await this.presentAll();
     }
 

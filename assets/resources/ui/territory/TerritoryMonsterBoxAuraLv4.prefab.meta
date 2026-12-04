@@ -1,0 +1,13 @@
+{
+  "ver": "1.1.50",
+  "importer": "prefab",
+  "imported": true,
+  "uuid": "85396e44-9d0e-4cb5-b4f4-fc6c87b8d585",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "syncNodeName": "TerritoryMonsterBoxAuraLv4"
+  }
+}

@@ -9,6 +9,7 @@ import type { LeagueCreateModel } from './LeagueCreateModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import type { ILeagueCostView } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export interface ILeagueCreateControllerOptions {
     readonly model: LeagueCreateModel;
@@ -97,12 +98,12 @@ export class LeagueCreateController extends ControllerBase {
             }
             const result = await repository.requestCreat(model.banner, name, quickJoin, this);
             if (this.isDisposed || model.name !== name) return;
-            if (result === 'ok') {
+            if (result === NetRequestStatus.Ok) {
                 this.emitOutput({ kind: 'close' });
                 this.emitOutput({ kind: 'joined' });
                 return;
             }
-            this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+            this.emitOutput({ kind: 'tip', text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
         } catch (error) {
             if (!this.isDisposed && model.name === name) {
                 console.warn('[LeagueCreateController] 创建请求失败', error);

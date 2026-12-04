@@ -1,5 +1,6 @@
 import { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
+import { NetRequestStatus } from '../../../core/types/NetResult';
 
 const GUIDE_FUNCTION_ID = 1;
 
@@ -59,7 +60,7 @@ export class GameNetGuideGateway implements IGuideGateway {
             const status = await GameNet.instance.request(request, { tag: 'GuideProto' });
             if (this.disposed) return null;
             const info = response?.infos;
-            if (status !== 'ok' || !info || info.funcId !== GUIDE_FUNCTION_ID) {
+            if (status !== NetRequestStatus.Ok || !info || info.funcId !== GUIDE_FUNCTION_ID) {
                 console.warn('[GuideProto] 查询失败或回包字段非法');
                 return null;
             }
@@ -95,7 +96,7 @@ export class GameNetGuideGateway implements IGuideGateway {
             request.canSend = () => !this.disposed;
             const status = await GameNet.instance.request(request, { tag: 'GuideProto' });
             if (this.disposed) return 'retry';
-            const succeeded = status === 'ok' && response?.succ === 1;
+            const succeeded = status === NetRequestStatus.Ok && response?.succ === 1;
             if (!succeeded) console.warn(`[GuideProto] 更新未确认 localCompletedStep=${completedStepId}`);
             return succeeded ? 'ok' : 'retry';
         } catch (error) {

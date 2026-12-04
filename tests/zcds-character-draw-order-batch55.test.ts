@@ -24,7 +24,7 @@ import {
 
 const RENDER_WORLD = 'assets/script/app/zcds/view/ZCGameRenderWorld.ts';
 const HEX_VIEW = 'assets/script/app/zcds/view/ZCHexView.ts';
-const WALL_RENDERER = 'assets/script/app/zcds/view/ZCWallRenderer.ts';
+const WALL_GEOMETRY = 'assets/script/app/zcds/view/ZCWallGeometry.ts';
 const codeOf = (path: string) => readFileSync(path, 'utf8');
 
 /**
@@ -82,12 +82,11 @@ test('② 比较器：层小的先画、同层 y 大的先画、同 y 用 id 兜
     assert.ok(Number.isFinite(zcCharacterDrawOrder({ tier: ZC_CHARACTER_TIER_GROUND, y: Number.NaN, id: 1 },
         { tier: ZC_CHARACTER_TIER_GROUND, y: 60, id: 2 })), 'NaN 不许让比较器跟着变 NaN');
 
-    // ④ 与墙砖同口径：墙砖是 `b.segment.y - a.segment.y`，单位这边必须是同一条式子。
-    const wall = codeOf(WALL_RENDERER);
-    assert.match(wall, /sort\(\(a, b\) => b\.segment\.y - a\.segment\.y\)/,
-        '墙砖口径：y 大的先画');
+    const wall = codeOf(WALL_GEOMETRY);
+    assert.match(wall, /sort\(\(a, b\) => b\.y - a\.y/,
+        '城墙口径：y 大的先画');
     const order = codeOf('assets/script/app/zcds/model/ZCCharacterDrawOrder.ts');
-    assert.match(order, /return by - ay;/, '单位沿用墙砖同一条式子（y 大的先画）');
+    assert.match(order, /return by - ay;/, '单位与城墙的排序口径一致（y 大的先画）');
 });
 
 /**

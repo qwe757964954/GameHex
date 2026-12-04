@@ -1,6 +1,7 @@
 import { reportGuideComplete, reportBattleGuideSettled } from '../../assets/script/app/guide/application/GuideEvents';
 import { ownersForPlayerCount, ZCOwner } from '../../assets/script/app/zcds/model/ZCMapConfig';
-import { ZC_BATTLE_EVENTS } from '../../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, ZCBattlePopupPhase } from '../../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZCGameEntryMode } from '../../assets/script/app/zcds/application/ZCGameEntry';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -41,6 +42,9 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
     if (!('../zcds/model/ZCMapConfig' in dependencies)) {
         dependencies['../zcds/model/ZCMapConfig'] = { ownersForPlayerCount, ZCOwner };
     }
+    if (!('../zcds/application/ZCGameEntry' in dependencies)) {
+        dependencies['../zcds/application/ZCGameEntry'] = { ZCGameEntryMode };
+    }
     const builder = loadModule('assets/script/app/zcds/application/ZCBattleEntryBuilder.ts', name => {
         const key = name.startsWith('./') ? '../zcds/application/' + name.slice(2) : '../zcds/' + name.slice(3);
         if (!(key in dependencies)) throw new Error(`Missing entry dependency ${key}`);
@@ -65,9 +69,9 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         } };
         if (name.endsWith('/ZCBattleSettlementController')) return { ZCBattleSettlementController: class {} };
         if (name.endsWith('/BattleResultService')) return { BattleResultService: { ensureListening() {} } };
-        if (name.endsWith('/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { SYSTEM: 1 } };
+        if (name.endsWith('/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { System: 1 } };
         if (name.endsWith('/EventMgr')) return { EventMgr };
-        if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_EVENTS };
+        if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_EVENTS, ZCBattlePopupPhase };
         if (name.endsWith('/GameRoute')) return { GameRoute: { Main: 'main' } };
         if (name.endsWith('/FW')) return dependencies['../../framework/FW'] ?? { FW: { showTip() {} } };
         // 投降二次确认走通用提示框；这条夹具不验弹窗本身，只要求模块能求值。

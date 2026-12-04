@@ -38,7 +38,7 @@ import {
 import type { ICardPowerInput } from './CardLineupPower';
 import { cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
 import type { ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
-import { deployableLineupCards, ZCCardType } from './CardLineupTypes';
+import { deployableLineupCards, lineupCritDamageBonus, resolveCardDisplayLevel, ZCCardType } from './CardLineupTypes';
 import type { ZCMineLevelUpTable } from './CardMineUpgrade';
 import {
     buildMineCardLevelUpTable,
@@ -74,6 +74,8 @@ export interface CardLineupData {
     /** 服务端阵型这次是否拿到；false 时 deck 为空，上阵区留空等数据。 */
     readonly formationsKnown: boolean;
     readonly bonuses: ZCDeckBonuses;
+    /** 上阵卡按等级累计的全队暴击伤害加成（百分点）；快照命中缓存时也会带上，未就绪则留空。 */
+    readonly critDamageBonus?: number;
 }
 
 export type CardDetailNavigationData = Pick<CardLineupData, 'catalog' | 'heroLevels' | 'heroListKnown'>;
@@ -127,7 +129,7 @@ export interface ICardRepository {
     loadDetailArt(card: ZCDeckCard | null): Promise<ICardDetailArt>;
     /** 按优先级取首个加载成功的物品图标；无可用图标时返回 null。 */
     loadMaterialIcon(itemIds: readonly string[]): Promise<ICardMaterialIcon | null>;
-    loadLineup(autoLoadDecks: boolean, refreshFormations?: boolean): Promise<CardLineupData>;
+    loadLineup(autoLoadDecks: boolean, refreshFormations?: boolean, fallbackLevel?: number): Promise<CardLineupData>;
     /** 首帧用的本地阵容快照；命中才返回值，否则返回 null。 */
     loadLineupSnapshot(): CardLineupData | null;
     loadBoard(autoLoadDecks: boolean): Promise<LineupBoardData>;
@@ -267,18 +269,18 @@ export class RuntimeCardRepository implements ICardRepository {
     private critGainTable: { readonly rows: readonly unknown[]; readonly table: ZCCritDamageGainTable } | null = null;
 
     /** mineLevelUp 建表结果（金矿不在 cardLevelUp 里，单独一张表）。 */
-    private mineTable: { readonly rows: readonly unknown[]; readonly table: ZCMineLevelUpTable } | null = null;
-    private mineUpgradeTable: { readonly rows: readonly unknown[]; readonly table: ZCCardLevelUpTable } | null = null;
+    private mineTable: { readonly rows: readonly IRefmineLevelUp[]; readonly table: ZCMineLevelUpTable } | null = null;
+    private mineUpgradeTable: { readonly rows: readonly IRefmineLevelUp[]; readonly table: ZCCardLevelUpTable } | null = null;
 
     /**
      * 卡牌阵容页取数：优先用服务端选中阵型的 heroIds；拿不到阵型数据时退回本地卡表，
      * 阵型为空数组则保持空阵容。catalog 用全表，阵型里的英雄可能不在本地八卡中。
      */
-    async loadLineup(autoLoadDecks: boolean, refreshFormations = true): Promise<CardLineupData> {
+    async loadLineup(autoLoadDecks: boolean, refreshFormations = true, fallbackLevel = 0): Promise<CardLineupData> {
         const heroes = this.heroes;
         // 缓存命中就不再拉英雄列表；升级成功时 applyPvpHeroLevel 已经写回新等级。
         const cached = heroes?.getCachedPvpHeroInfos() ?? null;
-        const [tableDeck, heroInfos, heroLevelCaps, catalogCards, mineRows, formations, art] = await Promise.all([
+        const [tableDeck, heroInfos, heroLevelCaps, catalogCards, mineRows, formations, art, plans] = await Promise.all([
             autoLoadDecks ? ensureLineupDecks() : Promise.resolve(getPlayerDeck()),
             cached === null ? (heroes?.fetchPvpHeroInfos() ?? Promise.resolve(null)) : Promise.resolve(cached),
             loadPvpHeroLevelCaps(),
@@ -289,10 +291,11 @@ export class RuntimeCardRepository implements ICardRepository {
                 ? fetchFormations({ label: '阵容页首屏阵型', maxAgeMs: FORMATION_PREFETCH_FRESH_MS })
                 : Promise.resolve(getCachedFormations()),
             this.loadArtConfig(),
+            RefUtil.instance.getRefAllAsync('pvpSkillPlan'),
         ]);
         if (this.heroes !== heroes) throw new Error('卡牌会话已结束');
         const mine = this.mineTableOf(mineRows);
-        const catalog = this.catalogOf(catalogCards, mine);
+        const catalog = this.catalogOf(catalogCards);
         const heroLevels = this.levels(heroInfos, mine);
         const selectedDeck = resolveSelectedDeck({ deck: tableDeck, pool: catalog, formations });
         const deck = formations === null ? [] : (selectedDeck ?? tableDeck);
@@ -304,16 +307,21 @@ export class RuntimeCardRepository implements ICardRepository {
             writeLineupSnapshot(owner, selectedDeck, heroLevels, Date.now(), undefined, power);
         }
         if (power !== undefined && power > 0) this.cachedPower = power;
+        const heroListKnown = heroInfos !== null;
+        const critDamageBonus = lineupCritDamageBonus(
+            deck, heroLevels, heroListKnown, fallbackLevel, this.critGainTableOf(plans ?? []),
+        );
         return {
             art,
             deck,
             catalog,
             heroLevels,
             heroLevelCaps,
-            heroListKnown: heroInfos !== null,
+            heroListKnown,
             formationsKnown: formations !== null,
             power,
             bonuses: currentDeckBonuses(deck),
+            critDamageBonus,
         };
     }
 
@@ -331,6 +339,9 @@ export class RuntimeCardRepository implements ICardRepository {
         if (typeof snapshot.power === 'number' && snapshot.power > 0 && this.cachedPower === null) {
             this.cachedPower = snapshot.power;
         }
+        // 配置已就绪时首帧就能给出暴击伤害合计；没就绪就留空，等 loadLineup 的权威数据。
+        // 必须走 tryGetRefAll：pvpSkillPlan 不在 refSmallAll 里，首帧正常未加载，getRefAll 会当成配置错误打日志。
+        const plans = RefUtil.instance.tryGetRefAll('pvpSkillPlan');
         return {
             art,
             deck: snapshot.cards,
@@ -342,18 +353,25 @@ export class RuntimeCardRepository implements ICardRepository {
             formationsKnown: true,
             power: snapshot.power,
             bonuses: currentDeckBonuses(snapshot.cards),
+            critDamageBonus: plans
+                ? lineupCritDamageBonus(snapshot.cards, heroLevels, true, 0, this.critGainTableOf(plans))
+                : undefined,
         };
     }
 
     /**
-     * 详情页左右切卡的目录与卡库同源：金矿只有配了 `mineLevelUp` 才进目录，
-     * 主城这类场地建筑照旧摘掉。
+     * 详情页左右切卡的目录与卡库同源：主城这类场地建筑已摘掉，金矿走独立入口也不进列表，
+     * 所以切卡时不会再翻到它（金矿自己的详情仍可从独立入口打开）。
      */
     async loadDetailNavigation(): Promise<CardDetailNavigationData> {
         const [cards, mineRows] = await Promise.all([loadPvpCatalogCards(), loadMineLevelUpRows()]);
         const mine = this.mineTableOf(mineRows);
         const infos = this.heroes?.getCachedPvpHeroInfos() ?? null;
-        return { catalog: this.catalogOf(cards, mine), heroLevels: this.levels(infos, mine), heroListKnown: infos !== null };
+        return {
+            catalog: this.catalogOf(cards),
+            heroLevels: this.levels(infos, mine),
+            heroListKnown: infos !== null,
+        };
     }
 
     async loadBoard(autoLoadDecks: boolean): Promise<LineupBoardData> {
@@ -512,7 +530,7 @@ export class RuntimeCardRepository implements ICardRepository {
         return table;
     }
 
-    private mineTableOf(rows: readonly unknown[]): ZCMineLevelUpTable {
+    private mineTableOf(rows: readonly IRefmineLevelUp[]): ZCMineLevelUpTable {
         const cached = this.mineTable;
         if (cached && cached.rows === rows) return cached.table;
         const table = buildMineLevelUpTable(rows);
@@ -521,7 +539,7 @@ export class RuntimeCardRepository implements ICardRepository {
     }
 
     /** 金矿表翻译成通用升级行（材料 = 碎片 + 金币），同样按 rows 引用缓存。 */
-    private mineUpgradeTableOf(rows: readonly unknown[]): ZCCardLevelUpTable {
+    private mineUpgradeTableOf(rows: readonly IRefmineLevelUp[]): ZCCardLevelUpTable {
         const cached = this.mineUpgradeTable;
         if (cached && cached.rows === rows) return cached.table;
         const table = buildMineCardLevelUpTable(this.mineTableOf(rows));
@@ -530,11 +548,11 @@ export class RuntimeCardRepository implements ICardRepository {
     }
 
     /**
-     * 卡库 / 详情目录：主城照旧摘掉；金矿只有配了 `mineLevelUp` 才进目录，
-     * 否则是张升不了级、点进详情也是空的灰卡。
+     * 卡库 / 详情目录：主城这类场地建筑已在取数时摘掉，这里再摘金矿 ——
+     * 金矿（2001）走独立入口，不进卡牌列表，左右切卡也就不会再翻到它。
      */
-    private catalogOf(cards: readonly ZCDeckCard[], mine: ZCMineLevelUpTable): readonly ZCDeckCard[] {
-        return cards.filter(card => card.type !== ZCCardType.Mine || mine.has(card.id));
+    private catalogOf(cards: readonly ZCDeckCard[]): readonly ZCDeckCard[] {
+        return cards.filter(card => card.type !== ZCCardType.Mine);
     }
 
     /**

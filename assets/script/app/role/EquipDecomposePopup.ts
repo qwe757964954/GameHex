@@ -22,6 +22,7 @@ import { ROLE_TEXTS, roleQualityName } from './RoleTexts';
 import { bagRankText } from './RoleTable';
 import { loadRoleBagIcon, loadRoleQualityFrame } from './RoleArtLoader';
 import type { IRoleBagEntry } from './RoleTypes';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -415,7 +416,7 @@ export class EquipDecomposePopup extends PopupBase {
     private onRoleOutput(output: RoleOutput): void {
         if (!this.decomposePending || output.kind !== 'decomposeDone') return;
         this.decomposePending = false;
-        if (output.status === 'ok') {
+        if (output.status === NetRequestStatus.Ok) {
             this.close();
             return;
         }

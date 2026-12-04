@@ -23,11 +23,11 @@ test('client territory config keeps runtime progress out of static map', () => {
 
 test('client territory config retains fixed resource reward IDs per site', () => {
     const input = structuredClone(sample);
-    const resources = input.sites.filter((site: { type: string }) => site.type === TERRITORY_SITE_TYPE.fixedResource);
+    const resources = input.sites.filter((site: { type: string }) => site.type === TERRITORY_SITE_TYPE.FixedResource);
     resources[0].rewardId = 101;
     resources[1].rewardId = 202;
     const config = configureTerritoryMap(input);
-    const output = config.sites.filter((site) => site.type === TERRITORY_SITE_TYPE.fixedResource);
+    const output = config.sites.filter((site) => site.type === TERRITORY_SITE_TYPE.FixedResource);
     assert.equal(output[0].rewardId, 101);
     assert.equal(output[1].rewardId, 202);
 });
@@ -61,11 +61,11 @@ test('chapter two keeps the current editor site format in sync with the publishe
     // `^(fixedResource|stage|asyncPvp)_\d+$` 一刀切 —— 那会把 stage/boss 全判死。
     // 巡逻宝箱（`patrolChest`）**没有 configId**：一片区靠 `site.id` + `patrolId` 收敛，
     // 不挂关卡 `configId`（`TerritoryNodeUI` 的分组判据里也没有这一路）⇒ 不参与这条检查。
-    const configIdOf = (type: string, configId: unknown) => (type === TERRITORY_SITE_TYPE.fixedResource
+    const configIdOf = (type: string, configId: unknown) => (type === TERRITORY_SITE_TYPE.FixedResource
         ? /^fixedResource_\d+$/.test(String(configId))
         : /^\d+$/.test(String(configId)));
     for (const site of config.sites) {
-        if (site.type === TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (site.type === TERRITORY_SITE_TYPE.PatrolChest) continue;
         assert.ok(configIdOf(site.type, site.configId),
             `${site.type} 的 configId 不合口径：${String(site.configId)}`);
     }

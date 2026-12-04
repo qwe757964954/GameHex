@@ -78,12 +78,7 @@ test('② 事件字段是「可选的竖直起始高度」，缺省 = 既有行�
         /mapToViewY\(slide\.y\) \+ \(event\.visualLiftPx \?\? 0\) \+ dropPx/,
         '叠加在同一个竖直轴上（屏幕 y），与 visualLiftPx 同口径',
     );
-    //  🔴 落点不许被改写：这一批是表现，不是结算。
-    //  第 58 批在白环那一档插了「滑动」插值（§60.3），`slide.x/y` 在**没登记滑动时逐字等于 `to`**
-    //  —— 缺省路径由 `ZCCombatEffectSlide` 的纯函数用例钉住，这里跟着改锚点、语义不变。
-    //  第 63 批（能量光束）把 `slide.x` 先落进 `baseX` 一个局部量：射线要沿朝向前推/回退
-    //  一截素材留白，`x` 的**来源**仍是落点 —— 所以锚点换成 `baseX`，钉的东西不变。
-    assert.match(VIEW_SOURCE, /const baseX = mapToViewX\(slide\.x\);/, 'x 仍取落点，不许被 dropFromPx 影响');
+    assert.match(VIEW_SOURCE, /this\.applyHostPose\(mapToViewX\(slide\.x\),/, 'x 仍取落点');
 });
 
 test('② 三条车道各在正确的推送点带上它（且只有它们）', () => {

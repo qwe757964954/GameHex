@@ -12,9 +12,9 @@ import { territoryPatrolAnchorByCell } from './TerritoryMonsterPatrol';
 
 /** 会在地图上「长得像一个节点」的战斗站点类型（与 `stationRenderOf` 的三个分支同源）。 */
 const NODE_SITE_TYPES: readonly TerritorySiteType[] = [
-    TERRITORY_SITE_TYPE.stage,
-    TERRITORY_SITE_TYPE.boss,
-    TERRITORY_SITE_TYPE.asyncPvp,
+    TERRITORY_SITE_TYPE.Stage,
+    TERRITORY_SITE_TYPE.Boss,
+    TERRITORY_SITE_TYPE.AsyncPvp,
 ];
 
 export function isTerritoryNodeSite(site: TerritorySite): boolean {

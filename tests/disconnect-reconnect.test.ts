@@ -7,7 +7,7 @@ test('断线先弹顶层共用弹窗，确认后才走 Socket + 角色登录恢�
 
     assert.match(gameNet, /addListener\('trtReconnect', this, this\.onTransportDisconnected\)/);
     assert.match(gameNet, /CommonTips\.open\(\{/);
-    assert.match(gameNet, /layer:\s*PopupLayer\.TOP/);
+    assert.match(gameNet, /layer:\s*PopupLayer\.Top/);
     assert.match(gameNet, /closeOnBlank:\s*false/);
     assert.match(gameNet, /showCancel:\s*false/);
     assert.match(gameNet, /showClose:\s*false/);

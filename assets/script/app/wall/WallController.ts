@@ -1,0 +1,156 @@
+import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
+import { EventMgr } from '../../framework/event/EventMgr';
+import * as PvpWallService from '../battle/PvpWallService';
+import { readItemCounts } from '../card/ItemBag';
+import { CacheMgr } from '../net/CacheMgr';
+import { GameNet } from '../net/GameNet';
+import { WallEvent, type WallIntent, type WallOutput } from './WallEvents';
+import * as WallRepository from './WallRepository';
+import { WallModel, type IWallAction } from './model/WallModel';
+
+const TEXT = {
+    loadFailed: '城墙数据加载失败，请重试',
+    writeFailed: '操作未确认，已重新查询城墙数据',
+    writeRefreshFailed: '操作未确认，请重新加载城墙数据',
+    cost: '材料不足',
+};
+
+export class WallController extends ControllerBase {
+    private model: WallModel | null = null;
+    private pending = false;
+
+    constructor(context: IControllerContext, private readonly caller: object) {
+        super(context, 'wall');
+    }
+
+    start(): void {
+        this.listen(WallEvent.Intent, this.onIntent);
+        CacheMgr.instance.setEventChange('CmdItem', this, this.render);
+        this.own(() => CacheMgr.instance.removeEventChange('CmdItem', this, this.render));
+        this.own(() => GameNet.instance.removeCaller(this.caller));
+        void this.load();
+    }
+
+    private readonly onIntent = (intent: WallIntent, source: object): void => {
+        if (source !== this.caller) return;
+        if (intent.kind === 'item') {
+            this.emit({ kind: 'item', id: intent.id });
+            return;
+        }
+        if (this.pending) return;
+        if (intent.kind === 'retry') {
+            void this.load();
+            return;
+        }
+        const model = this.model;
+        if (!model) return;
+        if (intent.kind === 'tab') {
+            model.tab = intent.tab;
+            this.render();
+            return;
+        }
+        const state = model.present(readItemCounts());
+        if (intent.kind === 'preview') {
+            if (state.cards.some(card => card.type === intent.id)) model.previewType = intent.id;
+            this.render();
+            return;
+        }
+        const action = intent.kind === 'upgrade' ? state.upgrade : intent.kind === 'upgradeSkin' ? state.upgradeSkin
+            : intent.kind === 'equip' ? state.equip : intent.kind === 'skill'
+                ? state.skillRows.find(row => row.id === intent.id)?.action : undefined;
+        if (!action?.enabled) return;
+        if (!action.affordable) {
+            const cost = action.costs.find(entry => entry.owned < entry.number);
+            if (intent.kind === 'upgradeSkin' && !state.preview.owned && cost) {
+                this.emit({ kind: 'item', id: cost.id });
+            } else {
+                this.tip(TEXT.cost);
+            }
+            return;
+        }
+        switch (intent.kind) {
+            case 'upgrade':
+                void this.write(action, () => PvpWallService.upgradeWall(this.caller), wall => model.applyWall(wall));
+                break;
+            case 'skill':
+                void this.write(action, () => PvpWallService.upgradeWallSkill(intent.id, this.caller),
+                    skill => model.applySkill(skill));
+                break;
+            case 'upgradeSkin':
+                void this.write(action, () => PvpWallService.upgradeWallSkin(state.preview.type, this.caller),
+                    skin => model.applySkin(skin));
+                break;
+            case 'equip':
+                void this.write(action, () => PvpWallService.selectWallSkin(state.preview.type, this.caller),
+                    wall => model.applyWall(wall));
+                break;
+        }
+    };
+
+    private async load(): Promise<void> {
+        this.pending = true;
+        this.render();
+        try {
+            const tables = await WallRepository.loadTables(this.resources.configs);
+            if (this.isDisposed) return;
+            const info = await PvpWallService.fetchWallInfo(this.caller);
+            if (this.isDisposed) return;
+            if (!info) throw new Error(TEXT.loadFailed);
+            this.model = new WallModel(tables, info);
+        } catch (error) {
+            if (this.isDisposed) return;
+            console.warn('[WallController] load', error);
+            this.tip(TEXT.loadFailed);
+        } finally {
+            if (!this.isDisposed) {
+                this.pending = false;
+                this.render();
+            }
+        }
+    }
+
+    private async write<T>(action: IWallAction, request: () => Promise<T | null>, apply: (result: T) => void): Promise<void> {
+        this.pending = true;
+        this.render();
+        try {
+            const previousHp = this.model?.present(readItemCounts()).hp;
+            const result = await request();
+            if (this.isDisposed) return;
+            if (result === null) throw new Error(TEXT.writeFailed);
+            apply(result);
+            const hp = this.model?.present(readItemCounts()).hp;
+            if (hp != null && previousHp != null && hp > previousHp) {
+                this.tip(`耐久 +${hp - previousHp}`);
+            }
+        } catch (error) {
+            if (this.isDisposed) return;
+            console.warn('[WallController] write', action.text, error);
+            const old = this.model;
+            this.model = null;
+            await this.load();
+            if (this.isDisposed) return;
+            if (this.model && old) {
+                this.model.tab = old.tab;
+                this.model.previewType = old.previewType;
+            }
+            this.tip(this.model ? TEXT.writeFailed : TEXT.writeRefreshFailed);
+        } finally {
+            if (!this.isDisposed) {
+                this.pending = false;
+                this.render();
+            }
+        }
+    }
+
+    private readonly render = (): void => {
+        this.emit({ kind: 'render', state: this.model?.present(readItemCounts()) ?? null, pending: this.pending });
+    };
+
+    private tip(text: string): void {
+        this.emit({ kind: 'tip', text });
+    }
+
+    private emit(output: WallOutput): void {
+        EventMgr.instance.emit(WallEvent.Output, output, this);
+    }
+}

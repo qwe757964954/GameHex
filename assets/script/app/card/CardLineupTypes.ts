@@ -3,7 +3,8 @@ import type {
     ZCAttackTrait, ZCBondRule, ZCCampTrait, ZCCardRarity, ZCCardRarityMeta, ZCCardTraits, ZCDeckBonuses, ZCDeckCard,
 } from '../zcds/model/ZCCombatCatalog';
 import type { ICardLineupCatalog } from './CardArtConfig';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import type { ZCCritDamageGainTable } from './CardDetailCritDamage';
+import { critDamageTotalAt } from './CardDetailCritDamage';
 import { ZC_ATTACK_TRAIT_ART_KEYS, ZC_CAMP_TRAIT_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';
 
 export { ZCCardType };
@@ -40,24 +41,25 @@ export interface ZCCardFragmentProgress {
     readonly upgradeable: boolean;
 }
 
+/** `traits.attack` 的数字 id → 职业美术键；无 traits 或未知值返回 null。 */
+export function cardClassOfTrait(trait: ZCAttackTrait | undefined): ZCCardClass | null {
+    return trait ? (ZC_ATTACK_TRAIT_ART_KEYS[trait] as ZCCardClass | undefined) ?? null : null;
+}
+
 /** `traits.attack` 的数字 id → 职业；映射来自 `cardUiArtClass.class` 同源英文键。 */
-export function resolveCardClass(card: ZCDeckCard, _lineup: ICardLineupCatalog): ZCCardClass {
-    const trait = card.traits?.attack;
-    return (trait ? ZC_ATTACK_TRAIT_ART_KEYS[trait] as ZCCardClass | undefined : undefined) ?? FALLBACK_CARD_CLASS;
+export function resolveCardClass(card: ZCDeckCard): ZCCardClass {
+    return cardClassOfTrait(card.traits?.attack) ?? FALLBACK_CARD_CLASS;
 }
 
 /**
  * 可上阵的卡：金矿是编队外自动入场的系统卡 —— 对局构筑（`ZCClientCombatConfig.buildBattleDeck`）
  * 会把它从本地卡池补进牌堆，占的是英雄位之外的那一格。所以 8 个上阵位都不收金矿：
- * 阵容页站台不摆、布阵卡池不列；卡库（图鉴）仍保留，升级入口不受影响。
+ * 阵容页站台不摆、布阵卡池不列；卡库也不列（金矿有独立入口，`CardRepository.catalogOf` 同口径摘掉）。
+ *
+ * 阵容页展示也走这一份口径，不再另包一层同义函数。
  */
 export function deployableLineupCards(cards: readonly ZCDeckCard[]): ZCDeckCard[] {
     return cards.filter(card => card.type !== ZCCardType.Mine);
-}
-
-/** 仅筛选阵容页展示，不修改实际出战阵型与对局卡库。 */
-export function visibleLineupCards(cards: readonly ZCDeckCard[]): ZCDeckCard[] {
-    return deployableLineupCards(cards);
 }
 
 /**
@@ -78,6 +80,26 @@ export function resolveCardDisplayLevel(
         return level;
     }
     return heroListKnown ? 0 : fallbackLevel;
+}
+
+/**
+ * 阵容页「暴击伤害加成」：上阵卡按各自英雄等级累计 109001 链的增量后求和。
+ * 只算可上阵卡；金矿这类没有该链的卡（`unitId` 为空）天然贡献 0。
+ */
+export function lineupCritDamageBonus(
+    deck: readonly ZCDeckCard[],
+    heroLevels: ReadonlyMap<string, number> | undefined | null,
+    heroListKnown: boolean,
+    fallbackLevel: number,
+    table: ZCCritDamageGainTable,
+): number {
+    let total = 0;
+    for (const card of deployableLineupCards(deck)) {
+        if (!card.unitId) continue;
+        const level = resolveCardDisplayLevel(card.id, heroLevels, heroListKnown, fallbackLevel);
+        total += critDamageTotalAt(table, String(card.unitId), level);
+    }
+    return total;
 }
 
 const catalogRankCache = new WeakMap<ICardLineupCatalog, {
@@ -101,44 +123,51 @@ function getCatalogRanks(lineup: ICardLineupCatalog) {
  * 排序分组：**可升级 > 已上阵 > 已解锁 > 解锁中（未解锁但有碎片）> 未获得**；
  * 同组依次比较品质、等级、职业。
  *
- * 可升级排最前是用户 2026-11-17 第 16 条 ③ 的要求：引导第 6-2 步要在卡库里指出豌豆游侠，
- * 而卡库是横向列表 —— 目标卡排在后面就压根不在渲染窗口里，光圈挖不出来（表现为「没有高亮」）。
- * 判据与条目上的「可升级箭头」完全同源（`CardLineupCard.render`）：
- * 已解锁 + `upgradeable`（升级按钮激活 = **碎片与种族经验同时够**）。
- * 不再自己比 `owned >= need` —— 碎片够了但兵种经验还差一截时，那是个点不动的灰按钮
- * （用户 2026-11-20 口径），不该被当成「可升级」排到最前面。
+ * 「可升级」判据必须与条目上的升级箭头同源：已解锁 + `upgradeable`
+ * （碎片与种族经验同时够）。不能只看 `owned >= need` —— 差经验时是灰按钮，
+ * 不该排到最前（用户 2026-11-20 口径）；可升级组必须最前来自 2026-11-17 第 16 条 ③，
+ * 卡库横向列表要把目标卡排进渲染窗口，详见 docs。
  */
-export function sortLineupCards(
-    cards: readonly ZCDeckCard[],
-    deployedIds: ReadonlySet<string>,
-    heroLevels: ReadonlyMap<string, number>,
-    fragments: ReadonlyMap<string, {
-        readonly owned: number;
-        readonly need?: number;
-        readonly maxed?: boolean;
-        /** 升级按钮是否激活（`evaluateUpgrade().canUpgrade`）；缺省按「不可升级」。*/
-        readonly upgradeable?: boolean;
-    }>,
-    lineup: ICardLineupCatalog,
-    fallbackLevel = 0,
-): ZCDeckCard[] {
-    const levelOf = (card: ZCDeckCard): number => heroLevels.get(card.id) ?? fallbackLevel;
-    const upgradable = (card: ZCDeckCard): boolean =>
-        levelOf(card) > 0 && fragments.get(card.id)?.upgradeable === true;
-    const groupOf = (card: ZCDeckCard): number => {
-        if (upgradable(card)) return 0;
-        if (deployedIds.has(card.id)) return 1;
-        if (levelOf(card) > 0) return 2;
-        return (fragments.get(card.id)?.owned ?? 0) > 0 ? 3 : 4;
-    };
+export interface ILineupSortOptions {
+    readonly cards: readonly ZCDeckCard[];
+    readonly deployedIds: ReadonlySet<string>;
+    readonly heroLevels: ReadonlyMap<string, number>;
+    readonly fragments: ReadonlyMap<string, ZCCardSortFragment>;
+    readonly lineup: ICardLineupCatalog;
+    readonly fallbackLevel?: number;
+}
+
+/** 排序只消费「已拥有碎片数」和「升级按钮是否激活」，不复制完整进度结构。 */
+export interface ZCCardSortFragment {
+    readonly owned: number;
+    readonly upgradeable?: boolean;
+}
+
+export function sortLineupCards(options: ILineupSortOptions): ZCDeckCard[] {
+    const { cards, deployedIds, heroLevels, fragments, lineup } = options;
+    const fallbackLevel = options.fallbackLevel ?? 0;
     // 权重来自表 `sort` 列；缓存避免每次排序重构 Map
     const { rarityRank, classRank } = getCatalogRanks(lineup);
     const rankOf = (ranks: ReadonlyMap<ZCCardRarity | ZCCardClass, number>, key: ZCCardRarity | ZCCardClass): number =>
         ranks.get(key) ?? Number.MAX_SAFE_INTEGER;
-    return cards.slice().sort((a, b) => groupOf(a) - groupOf(b)
-        || rankOf(rarityRank, a.rarity) - rankOf(rarityRank, b.rarity)
-        || levelOf(b) - levelOf(a)
-        || rankOf(classRank, resolveCardClass(a, lineup)) - rankOf(classRank, resolveCardClass(b, lineup)));
+    const decorated = cards.map((card) => {
+        const level = heroLevels.get(card.id) ?? fallbackLevel;
+        const owned = fragments.get(card.id)?.owned ?? 0;
+        const upgradable = level > 0 && fragments.get(card.id)?.upgradeable === true;
+        const group = upgradable ? 0 : deployedIds.has(card.id) ? 1 : level > 0 ? 2 : owned > 0 ? 3 : 4;
+        return {
+            card,
+            group,
+            rarityRank: rankOf(rarityRank, card.rarity),
+            level,
+            classRank: rankOf(classRank, resolveCardClass(card)),
+        };
+    });
+    decorated.sort((a, b) => a.group - b.group
+        || a.rarityRank - b.rarityRank
+        || b.level - a.level
+        || a.classRank - b.classRank);
+    return decorated.map((entry) => entry.card);
 }
 
 /**
@@ -149,7 +178,7 @@ export type ZCCardCamp = (typeof CARD_CAMP_IDS)[number];
 export const ZC_CARD_CAMPS: readonly ZCCardCamp[] = CARD_CAMP_IDS;
 
 /** `traits.camp` 的数字 id → 阵营；映射来自 `cardUiArtCamp.camp` 同源英文键。 */
-export function resolveCardCamp(card: ZCDeckCard, _lineup: ICardLineupCatalog): ZCCardCamp | null {
+export function resolveCardCamp(card: ZCDeckCard): ZCCardCamp | null {
     const trait = card.traits?.camp;
     return trait ? (ZC_CAMP_TRAIT_ART_KEYS[trait] as ZCCardCamp | undefined) ?? null : null;
 }
@@ -174,7 +203,7 @@ export interface ZCClassTally {
 /** 遍历顺序即表行序（`lineup.classes`）。 */
 export function tallyDeckClasses(deck: readonly ZCDeckCard[], lineup: ICardLineupCatalog): ZCClassTally[] {
     return lineup.classes.map((meta) => {
-        const count = deck.filter((card) => resolveCardClass(card, lineup) === meta.id).length;
+        const count = deck.filter((card) => resolveCardClass(card) === meta.id).length;
         return { cardClass: meta.id, count, reached: count > 0 };
     });
 }
@@ -200,12 +229,11 @@ export interface ZCCardTally {
 
 /** 图标行全部条目：先职业、再阵营（顺序取表行序）。卡数之和不等于 8（一张卡同时贡献两类）。 */
 export function tallyDeckIcons(deck: readonly ZCDeckCard[], lineup: ICardLineupCatalog): ZCCardTally[] {
-    const classItems: ZCCardTally[] = lineup.classes.map((meta) => {
-        const count = deck.filter((card) => resolveCardClass(card, lineup) === meta.id).length;
-        return { kind: 'class', key: meta.id, name: meta.name, count, reached: count > 0 };
-    });
+    const classItems: ZCCardTally[] = tallyDeckClasses(deck, lineup).map(({ cardClass, count, reached }) => ({
+        kind: 'class', key: cardClass, name: cardClassName(cardClass, lineup), count, reached,
+    }));
     const campItems: ZCCardTally[] = lineup.camps.map((meta) => {
-        const count = deck.filter((card) => resolveCardCamp(card, lineup) === meta.id).length;
+        const count = deck.filter((card) => resolveCardCamp(card) === meta.id).length;
         return { kind: 'camp', key: meta.id, name: meta.name, count, reached: count > 0 };
     });
     return classItems.concat(campItems);
@@ -214,22 +242,4 @@ export function tallyDeckIcons(deck: readonly ZCDeckCard[], lineup: ICardLineupC
 /** 列表实际显示条目：滤掉卡数为 0 的。条目数跟着阵容变，不能写死。 */
 export function visibleIconTallies(deck: readonly ZCDeckCard[], lineup: ICardLineupCatalog): ZCCardTally[] {
     return tallyDeckIcons(deck, lineup).filter((item) => item.count > 0);
-}
-
-/**
- * 羁绊加成条标题：取第一条生效羁绊名 + 冒号；无生效羁绊退回通用标题。
- * activeBonds 存的是羁绊名（rule.name），不是 id。
- */
-export function activeBondTitle(bonuses: ZCDeckBonuses): string {
-    const first = bonuses.activeBonds[0];
-    return first ? `${first}${CARD_LINEUP_TEXTS.bondTitleSuffix}` : CARD_LINEUP_TEXTS.bondBonusTitle;
-}
-
-/** 羁绊百分比合计：生命/攻击/移速/产兵间隔/塔攻击倍率。 */
-export function bondPercentTotal(bonuses: ZCDeckBonuses): number {
-    return bonuses.unitHpMultiplier - 1
-        + (bonuses.unitAttackMultiplier - 1)
-        + (bonuses.moveSpeedMultiplier - 1)
-        + (1 - bonuses.spawnIntervalMultiplier)
-        + (bonuses.towerAttackMultiplier - 1);
 }

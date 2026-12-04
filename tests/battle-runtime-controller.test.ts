@@ -336,9 +336,9 @@ test('effect art is loaded on demand, deduplicated per path and published to the
 test('settlement waits before report, closes before navigation and restores on cancelled switch', async t => {
     const calls: string[] = [], pages: object[] = [];
     let settled = (_entered: boolean) => {};
-    const owner = {}, target = {};
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.PVE_RESULT, (_payload, source) => { if (source === owner) calls.push('record'); }, target);
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, (_payload, source) => { if (source === owner) calls.push('navigate'); }, target);
+    const target = {};
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.PVE_RESULT, () => { calls.push('record'); }, target);
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, () => { calls.push('navigate'); }, target);
     EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommand) => {
         if (command.kind === 'openSettlement') {
             pages.push(command.options);
@@ -362,7 +362,7 @@ test('settlement waits before report, closes before navigation and restores on c
         },
         flow: { watchSwitch: callback => { settled = callback; return () => calls.push('unwatch'); } },
         failed: () => {},
-    }, { owner, hasPveContext: true });
+    }, { hasPveContext: true });
     controller.start({ localVictory: true, elapsedSeconds: 1, commands: [], statistics: [], battleType: 1002, rank: null });
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls.slice(0, 3), ['wait', 'finish', 'record']);
@@ -378,7 +378,7 @@ test('settlement waits before report, closes before navigation and restores on c
 test('runtime consumes frame, drains events once and keeps static cadence', () => {
     const h = runtimeFixture();
     try {
-        assert.equal(h.session.currentPhase, 'playing');
+        assert.equal(h.phase.currentPhase, 'playing');
         let ticks = 0, drained = 0;
         const model = h.runtime.currentModel;
         model.tick = () => ticks++;
@@ -390,7 +390,7 @@ test('runtime consumes frame, drains events once and keeps static cadence', () =
         assert.equal(h.calls.filter(call => call === 'dynamic').length, 10);
         assert.equal(h.calls.filter(call => call === 'static').length, 3);
         h.dispose();
-        assert.equal(h.session.currentPhase, 'leaving');
+        assert.equal(h.phase.currentPhase, 'leaving');
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 1 });
         assert.equal(ticks, 10);
     } finally { h.dispose(); }
@@ -406,14 +406,14 @@ test('terminal tick waits for presentation before settlement; retreat reports on
                 h.forceStatus('victory'); h.holdSweep(true);
                 EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 0.1 });
                 assert.equal(h.requests.length, 0); assert.equal(ticks, 1);
-                assert.equal(h.session.currentPhase, 'settlement-presentation');
+                assert.equal(h.phase.currentPhase, 'settlement-presentation');
                 h.holdSweep(false);
                 EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 0.1 });
             } else EventMgr.instance.emit(ZCGameUiEvent.Retreat);
             EventMgr.instance.emit(ZCGameUiEvent.Retreat);
             // 投降是「两次确认」的异步流程；这里等它落定再断言阶段与冻结效果。
             await flush();
-            assert.equal(h.session.currentPhase, 'settlement');
+            assert.equal(h.phase.currentPhase, 'settlement');
             const frozenTicks = ticks;
             EventMgr.instance.emit(ZCGameUiEvent.UseArtifact);
             EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 1 });
@@ -446,12 +446,12 @@ test('settlement commands identify player and each AI by server unitId', async (
 test('spawn selection has no battle model, resolves once, then renders before regular ticks', () => {
     const h = runtimeFixture({}, true);
     try {
-        assert.equal(h.session.currentPhase, 'spawn-selection');
+        assert.equal(h.phase.currentPhase, 'spawn-selection');
         assert.equal(h.runtime.currentModel, null);
         EventMgr.instance.emit(ZCGameUiEvent.SpawnConfirm);
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 20 });
         h.finishShowcase();
-        assert.equal(h.session.currentPhase, 'playing');
+        assert.equal(h.phase.currentPhase, 'playing');
         assert.ok(h.runtime.currentModel);
         assert.equal(h.calls.filter(call => call === 'startPlaying').length, 1);
         EventMgr.instance.emit(ZCGameUiEvent.SpawnConfirm); h.finishShowcase();
@@ -566,7 +566,7 @@ test('one auxiliary popup close failure does not retain other popups or runtime 
     } finally { h.dispose(); }
 });
 
-test('runtime publishes return and tip notifications with the real view as source', async t => {
+test('runtime publishes return and tip notifications without view source and stops after disposal', async t => {
     const h = runtimeFixture();
     const notifications: unknown[] = [], target = {};
     t.after(() => { EventMgr.instance.offTarget(target); h.dispose(); });
@@ -575,7 +575,10 @@ test('runtime publishes return and tip notifications with the real view as sourc
     h.runtime.currentModel.useArtifact = () => ({ ok: true, message: 'artifact tip' });
     EventMgr.instance.emit(ZCGameUiEvent.UseArtifact);
     EventMgr.instance.emit(ZCGameUiEvent.ReturnToMain);
-    assert.deepEqual(notifications, [{ payload: { message: 'artifact tip' }, source: h.view }, { payload: undefined, source: h.view }]);
+    assert.deepEqual(notifications, [
+        { payload: { message: 'artifact tip' }, source: undefined },
+        { payload: undefined, source: undefined },
+    ]);
     h.dispose();
     EventMgr.instance.emit(ZCGameUiEvent.ReturnToMain);
     assert.equal(notifications.length, 2);
@@ -779,7 +782,7 @@ test('结算演出期无法触发撤退，且在途确认框在进入演出时�
         h.forceStatus('victory');
         h.holdSweep(true);
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 0.1 });
-        assert.equal(h.session.currentPhase, 'settlement-presentation');
+        assert.equal(h.phase.currentPhase, 'settlement-presentation');
         assert.equal(cancelCalls, 1, '进入结算演出瞬间应主动取消在途确认框');
 
         // 3. 在途确认框即使延迟兑现为 true，也不得触发投降结算覆盖胜利
@@ -796,7 +799,7 @@ test('结算演出期无法触发撤退，且在途确认框在进入演出时�
         h.holdSweep(false);
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 0.1 });
         await flush();
-        assert.equal(h.session.currentPhase, 'settlement');
+        assert.equal(h.phase.currentPhase, 'settlement');
         assert.equal(h.requests.length, 1);
         assert.equal(h.requests[0].localVictory, true, '胜利结果未被撤退覆盖');
     } finally { h.dispose(); }
@@ -918,8 +921,8 @@ test('点击未解锁或未邻接的防御塔点位弹出提示文案，且不�
     ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: compileZCNeutralResourceCatalog(neutralRows, new Map()) });
     const tips: string[] = [];
     const target = {};
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.SHOW_TIP, (payload: { message: string }, sourceView: unknown) => {
-        if (sourceView === h.view) tips.push(payload.message);
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.SHOW_TIP, (payload: { message: string }) => {
+        tips.push(payload.message);
     }, target);
     try {
         const model = h.runtime.currentModel!;

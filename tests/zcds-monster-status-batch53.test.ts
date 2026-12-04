@@ -148,7 +148,7 @@ test('④ 视图接线：三态染色走纯函数、特效单独落位、被打�
 
     //  「刚被玩家方打下」→ 一次性标志：上一帧中立、这一帧不是、归属是玩家。
     assert.match(HEX_SOURCE, /if \(this\.monsterNeutralLastFrame === true && !neutralNow/, '只认「中立 → 非中立」那一拍');
-    assert.match(HEX_SOURCE, /&& tintState === 'captured' && owner === ZCOwner\.Player\) \{/, '只给玩家方，敌方打下不播我方特效');
+    assert.match(HEX_SOURCE, /&& tintState === ZCMonsterTintState\.Captured && owner === ZCOwner\.Player\) \{/, '只给玩家方，敌方打下不播我方特效');
     assert.match(HEX_SOURCE, /this\.monsterCapturedFxPending = true;/);
     //  取走即空：先清标志再 return true（顺序反了会连播两帧）。
     assert.match(HEX_SOURCE,

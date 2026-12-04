@@ -24,7 +24,7 @@
     "removeImageInBundle": true,
     "removeSpriteAtlasInBundle": true,
     "compressSettings": {
-      "useCompressTexture": true,
+      "useCompressTexture": false,
       "presetId": "aabpi/bUVNypEx52HEp8vu"
     },
     "textureSetting": {

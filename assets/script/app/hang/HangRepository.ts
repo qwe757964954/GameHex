@@ -55,6 +55,7 @@ export {
 import { GUANKA_REWARD_TABLE, ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { toMillis } from '../../core/time/TimeMs';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 福利月卡特权 `type`：无限次快速扫荡（老端 `PrivilegeType.NoCountSweep = 4`）。 */
 const HJ_PRIVILEGE_NO_COUNT_SWEEP = 4;
 
@@ -476,8 +477,8 @@ export class RuntimeHangRepository implements IHangRepository {
             () => new RequestHangGetReward({}, caller, callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Hang' },
         );
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     /**
@@ -500,8 +501,8 @@ export class RuntimeHangRepository implements IHangRepository {
             () => new RequestBattleSweep({ level, type }, caller, callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Hang' },
         );
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     /**
@@ -522,8 +523,8 @@ export class RuntimeHangRepository implements IHangRepository {
             () => new RequestRoleWatchAdvert({ type }, caller, callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Hang' },
         );
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 }
 

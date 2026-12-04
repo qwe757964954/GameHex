@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { decodePngRgba } from './helpers/png-alpha';
 import {
     zcMissileTrailOf, zcMissileTrailPaths, zcMissileTrailQuads,
 } from '../assets/script/app/zcds/view/ZCMissileTrail';
@@ -190,16 +191,30 @@ test('雷蕉电弹（2026-11-19 第二轮）：三角形拖尾保留，弹体仍
         '命中爆点自己的倍率（2026-11-20 需求：缩到 50%）');
 });
 
-test('视图：拖尾在「位置 + 转角都定好之后」才画，且每帧清一次 graphics', () => {
-    const source = readFileSync('assets/script/app/zcds/view/ZCCombatEffectView.ts', 'utf8');
-    const headingAt = source.indexOf('this.node.setRotationFromEuler(0, 0, angle);');
-    const trailAt = source.indexOf('this.drawMissileTrail(event.effectPrefabPath);');
-    assert.ok(headingAt >= 0 && trailAt >= 0, '两处锚点都要在');
-    assert.ok(headingAt < trailAt, '拖尾必须在转角之后画，否则第一帧会甩在错误方向');
-    const methodAt = source.indexOf('private drawMissileTrail(');
-    assert.ok(methodAt > trailAt, '方法本体放在调用点之后（同文件的写法习惯）');
-    const body = source.slice(methodAt, source.indexOf('把光束拉到', methodAt));
-    assert.ok(body.includes('graphics.clear()'),
-        '每帧必须 clear：render 只在首帧清 graphics，不清会一层层叠上去糊成实心');
-    assert.ok(body.includes('new Color('), '每段独立 Color：Graphics 是按路径记填充色的');
+test('自动图集保留动态加载的全部拖尾 PNG 及其颜色、收尖与渐隐', () => {
+    const root = 'assets/bundles/battle/image/projectile-trails';
+    const atlas = JSON.parse(readFileSync(root + '/auto-atlas.pac.meta', 'utf8')) as {
+        importer: string;
+        userData: { filterUnused: boolean };
+    };
+    assert.equal(atlas.importer, 'auto-atlas');
+    assert.equal(atlas.userData.filterUnused, false);
+    const entries = Object.entries(ZC_EFFECT_PATHS).filter(([, path]) => zcMissileTrailOf(path));
+    assert.equal(entries.length, zcMissileTrailPaths().length);
+    for (const [name, path] of entries) {
+        const spec = zcMissileTrailOf(path);
+        const { width, height, pixels } = decodePngRgba(`${root}/${name}.png`);
+        const pixel = (x: number, y: number) => {
+            const offset = (y * width + x) * 4;
+            return [...pixels.subarray(offset, offset + 4)];
+        };
+        const midY = Math.floor(height / 2);
+        const base = pixel(width - 1, midY);
+        const tip = pixel(0, midY);
+        assert.deepEqual(base.slice(0, 3), [...spec.color], name);
+        assert.ok(base[3] > pixel(Math.floor(width / 2), midY)[3], name);
+        assert.ok(base[3] > tip[3] && tip[3] > 0, name);
+        assert.equal(pixel(0, 4)[3], 0, name);
+        assert.ok(pixel(width - 1, 4)[3] > 0, name);
+    }
 });

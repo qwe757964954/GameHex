@@ -69,6 +69,28 @@ const MAX_VISIBLE_HEIGHT_RATIO = 0.85;
  */
 const DECOR_MAX_VISIBLE_HEIGHT_RATIO = 1.4;
 
+/**
+ * **按装饰件口径量**、但名字不带 `territory_decor_` 前缀的三张图（2026-12-02）。
+ *
+ * 随机据点的新装饰：推土机 `extension_down`（128 见方、trim 89×94 ⇒ 归一后 **84 × 88.7**，
+ * 台面高 98.6%）、添加门 / 放大门 `gate_add` / `gate_enlarge`（116×89 ⇒ 84 × 64.4）、
+ * 收音机 `syj`（归一后 84 × 77.0，台面高 85.6% —— 只比 0.85 的上限高 0.5px，
+ * 那是「按 17 号字量出来的四舍五入」，不值得为它改尺寸）。
+ *
+ * 为什么放进装饰件那档：它们是**场景道具**（一张推土机 / 一道可穿过的门），不是功能建筑；
+ * 车辆占满格是美术本意。套功能建筑那档 0.85（= 76.5）会让这条长期红着而失去意义
+ * —— 与 2026-11-03 把 `territory_decor_*` 单列出来是同一个理由。
+ *
+ * 🔴 名字是**美术给的**（表里 `buildresource` 直接用），所以这里按白名单认，不靠前缀猜。
+ * 真觉得压格就调表里的 `buildSize`，别放宽上限。
+ */
+const DECOR_LIKE_ART: ReadonlySet<string> = new Set(['extension_down', 'gate_add', 'gate_enlarge', 'syj']);
+
+/** 归到「装饰件」口径的图（装饰前缀 + 上面那三张随机据点装饰）。 */
+function isDecorArt(name: string): boolean {
+    return name.startsWith('territory_decor_') || DECOR_LIKE_ART.has(name);
+}
+
 interface MetaTrim {
     readonly rawWidth: number;
     readonly rawHeight: number;
@@ -336,6 +358,12 @@ test('★★归一后建筑必须明显小于台面（不许「顶满格子」�
     //    天生比功能建筑高，实测 5 件在 100%~137% 之间（最狠 decor_06 = 136.6%）。
     //    把它们塞进 0.85 会让这条长期红着而失去意义 —— 但它们也不能无限长，
     //    所以单列一条 `DECOR_MAX_VISIBLE_HEIGHT_RATIO` 硬上限（当前最高值 + 余量）。
+    //    2026-12-02 又把随机据点的三张新装饰（推土机 / 两道门）与 `syj` 归进这一档，见 `DECOR_LIKE_ART`。
+    //
+    // ⚠️ 2026-12-02 改成**先收齐再断**：原先逐张 `assert` 会在第一张超限处抛错，
+    //    后面超限的图全被挡住（`extension_down` 修好后才露出后面的 `宝箱3开`）。
+    //    一次把名单列全，才看得出「是这一张要改，还是整批都要改」。
+    const offenders: string[] = [];
     for (const name of buildingNames) {
         const meta = readTrim(name);
         const placement = visiblePlacement(meta);
@@ -344,14 +372,17 @@ test('★★归一后建筑必须明显小于台面（不许「顶满格子」�
         const scale = (TARGET_VISIBLE_WIDTH / placement.visibleWidth) * artScale;
         const width = placement.visibleWidth * scale;
         const height = placement.visibleHeight * scale;
-        assert.ok(width <= FACE_WIDTH * 0.95,
-            `${name} 归一后可见宽 ${width.toFixed(1)} 超出台面宽 123 的九成五，会压到邻格`);
-        const isDecor = name.startsWith('territory_decor_');
+        if (width > FACE_WIDTH * 0.95) {
+            offenders.push(`${name} 归一后可见宽 ${width.toFixed(1)} 超出台面宽 ${FACE_WIDTH} 的九成五，会压到邻格`);
+        }
+        const isDecor = isDecorArt(name);
         const ceiling = isDecor ? DECOR_MAX_VISIBLE_HEIGHT_RATIO : MAX_VISIBLE_HEIGHT_RATIO;
-        assert.ok(height <= FACE_HEIGHT * ceiling,
-            `${name} 归一后可见高 ${height.toFixed(1)} 超过台面高 ${FACE_HEIGHT} 的 `
-            + `${(ceiling * 100).toFixed(0)}%（截图上会读成「顶满格子 / 偏下」）`);
+        if (height > FACE_HEIGHT * ceiling) {
+            offenders.push(`${name} 归一后可见高 ${height.toFixed(1)} 超过台面高 ${FACE_HEIGHT} 的 `
+                + `${(ceiling * 100).toFixed(0)}%（截图上会读成「顶满格子 / 偏下」）`);
+        }
     }
+    assert.deepEqual(offenders, [], `以下建筑超出体量上限：\n  ${offenders.join('\n  ')}`);
     // 装饰件单独一组：至少要把当前最矮/最高摸清楚，别让「反正 exempt」变成没人看的数
     const decorHeights = buildingNames
         .filter((name) => name.startsWith('territory_decor_'))

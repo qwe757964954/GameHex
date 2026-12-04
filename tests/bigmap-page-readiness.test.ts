@@ -7,6 +7,9 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
+import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 
 test('页面初始化的完成信号必须等待美术加载，而不是仅完成线框搭建', async () => {
     let finishArt: () => void = () => undefined;
@@ -24,6 +27,9 @@ test('页面初始化的完成信号必须等待美术加载，而不是仅完�
         // 世界入口开页时会读冒险章节集合（建筑解锁的唯一依据），需给一份空快照。
         if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: {
             instance: { current: null, availableChapters: [1], refresh: async () => undefined } } };
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         return {};
     } });
     const Page = exports.BigMapPage as new () => {
@@ -61,6 +67,9 @@ test('页面模板、世界地图与美术并行准备，完整美术就绪前�
         // 世界入口开页时会读冒险章节集合（建筑解锁的唯一依据），需给一份空快照。
         if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: {
             instance: { current: null, availableChapters: [1], refresh: async () => undefined } } };
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         return {};
     } });
     const Page = exports.BigMapPage as new () => {
@@ -103,6 +112,9 @@ for (const cancelledBy of ['page', 'scope'] as const) for (const fails of [false
         // 世界入口开页时会读冒险章节集合（建筑解锁的唯一依据），需给一份空快照。
         if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: {
             instance: { current: null, availableChapters: [1], refresh: async () => undefined } } };
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         return {};
     } });
     const Page = exports.BigMapPage as new () => {

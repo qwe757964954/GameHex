@@ -9,6 +9,10 @@
  * 本模块把每一行翻译成 {@link ZCCardLevelUpRow}（`costCoin*` + `attrList.buildingHp`），
  * 交给 `CardUpgradeCost.evaluateUpgrade` 出「卡牌 + 金币」两行材料，不另写一套判定。
  *
+ * 列类型由导表保证（`IRefmineLevelUp` 全是 number），这里不再逐列做 typeof / 安全整数
+ * 二次校验，只保留「等级 ≥ 1」这一业务不变量；id 列统一转成字符串 —— 背包与货币计数
+ * 都按 `String(resId)` 查，与 `CardUpgradeCost` 同口径。
+ *
  * 金矿是常驻系统卡：1 级行就是基础值（消耗 0）。后端没下发 2001 的等级时按
  * {@link MINE_MIN_LEVEL} 兜底，见 `CardRepository`。
  */
@@ -35,43 +39,28 @@ export interface ZCMineLevelUpRow {
 
 export type ZCMineLevelUpTable = ReadonlyMap<string, ReadonlyMap<number, ZCMineLevelUpRow>>;
 
-/** 校验非负安全整数；非法值返回 null（与 `CardUpgradeCost` 同口径）。 */
-function toCount(value: unknown): number | null {
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
-function toId(value: unknown): string | null {
-    if (value === null || value === undefined) return null;
-    const text = String(value).trim();
-    return text.length === 0 ? null : text;
-}
-
-/** 解析一行；坏行返回 null。等级必须 ≥ 1（0 级不在这张表里）。 */
-export function parseMineLevelUpRow(value: unknown): ZCMineLevelUpRow | null {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const row = value as Record<string, unknown>;
-
-    const id = toId(row.id);
-    const level = toCount(row.level);
-    const costCardID = toId(row.costCardID);
-    const costCardNum = toCount(row.costCardNum);
-    const costCoinID = toId(row.costCoinID);
-    const costCoinNum = toCount(row.costCoinNum);
-    const digGoldNum = toCount(row.digGoldNum);
-    const buildHp = toCount(row.buildHp);
-    if (id === null || level === null || level < MINE_MIN_LEVEL || costCardID === null || costCardNum === null
-        || costCoinID === null || costCoinNum === null || digGoldNum === null || buildHp === null) {
-        return null;
-    }
-    return { id, level, costCardID, costCardNum, costCoinID, costCoinNum, digGoldNum, buildHp };
+/** 解析一行：等级必须 ≥ 1（0 级不在这张表里），其余列按导表类型直读。 */
+export function parseMineLevelUpRow(row: IRefmineLevelUp): ZCMineLevelUpRow | null {
+    const level = row.level;
+    if (!(level >= MINE_MIN_LEVEL)) return null;
+    return {
+        id: String(row.id),
+        level,
+        costCardID: String(row.costCardID),
+        costCardNum: row.costCardNum,
+        costCoinID: String(row.costCoinID),
+        costCoinNum: row.costCoinNum,
+        digGoldNum: row.digGoldNum,
+        buildHp: row.buildHp,
+    };
 }
 
 /** 建「卡牌 → (等级 → 行)」两级表；重复行后值覆盖。 */
-export function buildMineLevelUpTable(rows: readonly unknown[]): ZCMineLevelUpTable {
+export function buildMineLevelUpTable(rows: readonly IRefmineLevelUp[]): ZCMineLevelUpTable {
     const table = new Map<string, Map<number, ZCMineLevelUpRow>>();
     for (const raw of rows) {
         const row = parseMineLevelUpRow(raw);
-        if (!row) continue;
+        if (row === null) continue;
         let levels = table.get(row.id);
         if (!levels) {
             levels = new Map<number, ZCMineLevelUpRow>();
@@ -88,8 +77,7 @@ export function mineRowAt(
     cardId: string,
     level: number,
 ): ZCMineLevelUpRow | null {
-    const lv = Math.max(MINE_MIN_LEVEL, Math.floor(Number(level) || 0));
-    return table.get(String(cardId))?.get(lv) ?? null;
+    return table.get(String(cardId))?.get(normalizeMineLevel(level)) ?? null;
 }
 
 /** 金矿等级下限：后端 0 / 非法值都当 1 级（常驻系统卡，不存在「未拥有」）。 */

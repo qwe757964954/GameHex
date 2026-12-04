@@ -2377,7 +2377,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 720,
-      "height": 1280
+      "height": 850
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -3515,7 +3515,7 @@
     "__prefab": {
       "__id__": 150
     },
-    "_resizeMode": 1,
+    "_resizeMode": 0,
     "_layoutType": 2,
     "_cellSize": {
       "__type__": "cc.Size",

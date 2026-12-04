@@ -7,9 +7,6 @@ import { test } from 'node:test';
 /**
  * 帧循环堆分配守卫：20 Hz 逻辑步 / 60 fps update 里的临时数组、闭包与对象字面量。
  * 口径见 docs/AI架构与代码规范.md §3.4（严禁 update 每帧 new 临时数组/对象/节点）。
- *
- * 注意：ZCCombatEffectView.drawMissileTrail 的 `new Color(` **不在本守卫内** ——
- * 本次保留拖尾颜色写法；现有 new Color 源码断言不能代替真实引擎的颜色复制语义验证。
  */
 
 /** 按方法签名切片，避免 `indexOf` 命中调用点导致切出空串 ⇒ 断言恒绿的假绿。 */

@@ -134,7 +134,7 @@ test('异步据点的气泡文案必须是 PVP，不许再显示章节-关卡编
     assert.equal(textConst(source, 'TERRITORY_ASYNC_PVP_BUBBLE_TEXT'), 'PVP');
     // 判据必须在**编号之前**：异步据点也绑了 `stage`（configId 2000x），
     // 先算编号的话只有"没绑关卡"的异步据点才会变 —— 看起来像没改。
-    const at = source.indexOf('site?.type === TERRITORY_SITE_TYPE.asyncPvp');
+    const at = source.indexOf('site?.type === TERRITORY_SITE_TYPE.AsyncPvp');
     assert.ok(at > 0, '异步据点的判定要排在章节-关卡的模板串之前');
     assert.ok(at < source.indexOf('`${stage.chapterId}-${stage.stage}`'),
         '一旦把 `isAsyncPvp` 挪到编号后面，线上还是显示 `1-4`');

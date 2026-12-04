@@ -1,14 +1,19 @@
 
 import { Container } from "../container/Container";
 import { FSM } from "../fsm/FSM";
-import { Socket } from "./Socket";
+import { Socket, SocketEventType } from "./Socket";
 import { BaseNetState } from "./state/BaseNetState";
 import { ConnectedNetState } from "./state/ConnectedNetState";
 import { ConnectingNetState } from "./state/ConnectingNetState";
 import { IdleNetState } from "./state/IdleNetState";
 import { ReconnectNetState } from "./state/ReconnectNetState";
 
-export type NetStateType = | "idle" | "connected" | "reconnect" | "connecting"
+export enum NetStateType {
+    Idle = 'idle',
+    Connected = 'connected',
+    Reconnect = 'reconnect',
+    Connecting = 'connecting',
+}
 export abstract class NetSocketBase extends FSM<NetStateType, BaseNetState> {
     public static __cname: string = "NetSocketBase";
     private _connectUrl: string;
@@ -48,10 +53,10 @@ export abstract class NetSocketBase extends FSM<NetStateType, BaseNetState> {
     init() {
         let socket = new Socket();
         this.socket = socket;
-        socket.eventProxy.addListener("open", this, this.onSocketConnect)
-        socket.eventProxy.addListener("error", this, this.onSocketError)
-        socket.eventProxy.addListener("close", this, this.onSocketClose)
-        socket.eventProxy.addListener("message", this, this.onSocketMessage)
+        socket.eventProxy.addListener(SocketEventType.Open, this, this.onSocketConnect)
+        socket.eventProxy.addListener(SocketEventType.Error, this, this.onSocketError)
+        socket.eventProxy.addListener(SocketEventType.Close, this, this.onSocketClose)
+        socket.eventProxy.addListener(SocketEventType.Message, this, this.onSocketMessage)
     }
 
     destroy() {

@@ -1,44 +1,64 @@
 import { BigMapQueueState, type IBigMapBaseState, type IBigMapConfig } from './BigMapTypes';
 
-export type BigMapSlgResultStatus =
-    | 'ok'
-    | 'rejected'
-    | 'offline'
-    | 'loading'
-    | 'syncFailed'
-    | 'busy'
-    | 'disposed'
-    | 'invalid'
-    | 'failed';
+export enum BigMapSlgResultStatus {
+    Ok = 'ok',
+    Rejected = 'rejected',
+    Offline = 'offline',
+    Loading = 'loading',
+    SyncFailed = 'syncFailed',
+    Busy = 'busy',
+    Disposed = 'disposed',
+    Invalid = 'invalid',
+    Failed = 'failed',
+}
 
-export type BigMapSlgActionKind = 'built' | 'upgraded' | 'cancelled' | 'moved' | 'collected' | 'unlocked';
+export enum BigMapSlgActionKind {
+    Built = 'built',
+    Upgraded = 'upgraded',
+    Cancelled = 'cancelled',
+    Moved = 'moved',
+    Collected = 'collected',
+    Unlocked = 'unlocked',
+}
+
+export enum BigMapSlgRequestName {
+    CmdSlgActionUpdateReqMsg = 'CmdSlgActionUpdateReqMsg',
+    CmdSlgGameInfoReqMsg = 'CmdSlgGameInfoReqMsg',
+    CmdSlgBuildInfoReqMsg = 'CmdSlgBuildInfoReqMsg',
+    CmdSlgBuildReqMsg = 'CmdSlgBuildReqMsg',
+    CmdSlgBuildUpgradeReqMsg = 'CmdSlgBuildUpgradeReqMsg',
+    CmdSlgBuildCancelReqMsg = 'CmdSlgBuildCancelReqMsg',
+    CmdSlgBuildMoveReqMsg = 'CmdSlgBuildMoveReqMsg',
+    CmdSlgBuildCollectReqMsg = 'CmdSlgBuildCollectReqMsg',
+    CmdSlgBuildUnlockQueueReqMsg = 'CmdSlgBuildUnlockQueueReqMsg',
+}
 
 /** SLG 基地操作结果文案（`rejected` 由服务端 `CmdTips` 提示，客户端留空以避免二次弹 Toast）。 */
 export const BIGMAP_SLG_TEXT: Readonly<Record<
-    Exclude<BigMapSlgResultStatus, 'ok'> | BigMapSlgActionKind,
+    Exclude<BigMapSlgResultStatus, BigMapSlgResultStatus.Ok> | BigMapSlgActionKind,
     string
->> = {
-    failed: '服务器未确认操作，请刷新后重试',
-    offline: '网络未连接，请稍后重试',
-    rejected: '',
-    loading: '正在同步基地信息',
-    busy: '操作处理中，请稍候',
+>> = Object.freeze({
+    [BigMapSlgResultStatus.Failed]: '服务器未确认操作，请刷新后重试',
+    [BigMapSlgResultStatus.Offline]: '网络未连接，请稍后重试',
+    [BigMapSlgResultStatus.Rejected]: '',
+    [BigMapSlgResultStatus.Loading]: '正在同步基地信息',
+    [BigMapSlgResultStatus.Busy]: '操作处理中，请稍候',
     /**
      *首帧同步确实失败过（不是还在路上）时的文案。
      *
      *只用 `loading` 的话，玩家看到的是「正在同步基地信息」，等十秒也没变化，
      *既不知道是不是卡死、也不知道该不该重试 —— 2026-11-11 用户反馈的正是这个。
      */
-    syncFailed: '基地信息同步失败，请检查网络后重试',
-    disposed: '页面已关闭',
-    invalid: '操作参数无效',
-    built: '已提交建造',
-    upgraded: '已提交升级',
-    cancelled: '已取消建造或升级',
-    moved: '建筑已移动',
-    collected: '已领取产出',
-    unlocked: '建造队列已解锁',
-} as const;
+    [BigMapSlgResultStatus.SyncFailed]: '基地信息同步失败，请检查网络后重试',
+    [BigMapSlgResultStatus.Disposed]: '页面已关闭',
+    [BigMapSlgResultStatus.Invalid]: '操作参数无效',
+    [BigMapSlgActionKind.Built]: '已提交建造',
+    [BigMapSlgActionKind.Upgraded]: '已提交升级',
+    [BigMapSlgActionKind.Cancelled]: '已取消建造或升级',
+    [BigMapSlgActionKind.Moved]: '建筑已移动',
+    [BigMapSlgActionKind.Collected]: '已领取产出',
+    [BigMapSlgActionKind.Unlocked]: '建造队列已解锁',
+});
 
 export function formatBigMapSlgMessage(result: {
     readonly ok: boolean;
@@ -48,7 +68,7 @@ export function formatBigMapSlgMessage(result: {
     if (result.ok) {
         return result.action ? BIGMAP_SLG_TEXT[result.action] : '';
     }
-    const key = result.status && result.status !== 'ok' ? result.status : 'failed';
+    const key = result.status && result.status !== BigMapSlgResultStatus.Ok ? result.status : BigMapSlgResultStatus.Failed;
     return BIGMAP_SLG_TEXT[key];
 }
 

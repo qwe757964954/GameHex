@@ -22,8 +22,8 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 import { configureZCMap, ZCMapLayout } from '../assets/script/app/zcds/model/ZCGameModel';
 import { ZCPvpTileType } from '../assets/script/app/zcds/model/ZCPvpTileRules';
 import { ZC_HEX_ACTIVATION_SECONDS } from '../assets/script/app/zcds/model/ZCBattlePresentationQueue';
-import { installZCNeutralTestCatalog, ZC_TEST_ITEM } from './helpers/zcds-neutral-catalog';
-import { HEX_GRID_FACE_HEIGHT } from '../assets/script/core/hex/HexGridLayout';
+import { installZCNeutralTestCatalog, ZC_TEST_ITEM, ZC_TEST_NEUTRAL_RESOURCE_ROWS } from './helpers/zcds-neutral-catalog';
+import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT } from '../assets/script/core/hex/HexGridLayout';
 
 configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')) as ZCMapLayout);
 installZCNeutralTestCatalog();
@@ -91,6 +91,78 @@ function tileTypePresentation(): any {
 }
 
 const near = (actual: number, expected: number, eps = 1e-6): boolean => Math.abs(actual - expected) <= eps;
+
+test('防御塔塔位复用圆形解锁进度，解锁后显示费用，翻开后切换塔身', (t) => {
+    const towerPointId = 2000102;
+    installZCNeutralTestCatalog([
+        ...ZC_TEST_NEUTRAL_RESOURCE_ROWS,
+        { groupId: 20001, id: towerPointId, groupName: '箭塔', resourceType: 12, weight: 1000,
+            param: { towerId: '69001', gold: 200, unlockSeconds: 30 } },
+    ]);
+    t.after(() => {
+        installZCNeutralTestCatalog();
+    });
+    const { load, cc, bar } = loadViews();
+    cc.Label.Overflow = { NONE: 0 };
+    const view = stubHexView(load, cc, bar);
+    view.priceIcon.node.setPosition(-25, PRICE_ICON_Y, 0);
+    view.priceIcon.node.size = { width: 43, height: 43 };
+    view.priceIcon.node.setScale(0.65, 0.65, 1);
+    view.iconSprite.node.size = { width: 50, height: 50 };
+    view.iconLabel.node.setPosition(10, PRICE_ICON_Y, 0);
+    view.iconLabel.updateRenderData = () => {
+        view.iconLabel.node.size.width = view.iconLabel.string.length * 12;
+    };
+    const towerFrame = { name: 'tower-69001' };
+    const layer = new cc.Node('ResourceLayer');
+    view.setResourceIconLayer(layer);
+    view.towerSiteFrame = { name: 'common_img_shouweita' };
+    view.setBuildingFrameResolver(() => towerFrame);
+    const presentation = resourcePresentation();
+    presentation.state.neutralResourceId = towerPointId;
+    presentation.now = 15;
+    view.render(presentation);
+    assert.equal(view.cooldownBar.node.active, true);
+    assert.equal(view.cooldownBar.progress, 0.5);
+    assert.equal(view.iconLabel.string, '');
+    assert.equal(view.iconSprite.node.parent, layer);
+    assert.ok(near(view.iconSprite.node.position.x, view.node.position.x));
+    assert.ok(near(view.iconSprite.node.position.y, view.node.position.y + HEX_GRID_CONTENT_LIFT));
+    presentation.now = 15.1;
+    view.render(presentation);
+    assert.ok(view.cooldownBar.progress > 0.5);
+    presentation.hideNeutralResourceLabel = true;
+    view.render(presentation);
+    assert.equal(view.cooldownBar.node.active, false);
+
+    presentation.now = 30;
+    presentation.hideNeutralResourceLabel = false;
+    presentation.canBuildTower = true;
+    presentation.playerGold = 200;
+    view.render(presentation);
+    assert.equal(view.buildingSprite.spriteFrame, null);
+    assert.equal(view.iconSprite.spriteFrame, view.towerSiteFrame);
+    assert.equal(view.iconLabel.string, '200');
+    const coinLeft = view.priceIcon.node.position.x - view.priceIcon.node.size.width * view.priceIcon.node.scale.x / 2;
+    const priceRight = view.iconLabel.node.position.x + 36 / 2;
+    assert.ok(near(coinLeft + priceRight, 0), '金币与三位数价格整体居中');
+    assert.equal(view.cooldownBar.node.active, false);
+    assert.ok(near(view.iconSprite.node.position.x, view.node.position.x));
+    const iconBottom = view.iconSprite.node.position.y - view.iconSprite.node.size.height / 2;
+    const coinTop = view.node.position.y + BUILDING_LAYER_Y + PRICE_ICON_Y
+        + view.priceIcon.node.size.height * view.priceIcon.node.scale.y / 2;
+    assert.ok(iconBottom > coinTop, '塔图标与金币行之间留有间距');
+
+    presentation.state.building = 'tower';
+    presentation.state.towerId = 69001;
+    presentation.state.neutralResourceId = null;
+    view.render(presentation);
+    assert.equal(view.buildingSprite.spriteFrame, towerFrame);
+    assert.equal(view.iconSprite.spriteFrame, null);
+    assert.equal(view.iconLabel.string, '');
+    assert.equal(view.priceIcon.node.position.x, -25);
+    assert.equal(view.iconLabel.node.position.x, 10);
+});
 
 test('资源图标抬到 ResourceLayer，坐标换算成棋盘层局部坐标（格心 + BuildingLayer 偏移）', () => {
     const { load, cc, bar } = loadViews();

@@ -6,6 +6,7 @@ import { mainTaskRepository, subscribeMainTaskChange } from './MainTaskRepositor
 import type { IMainTaskRepository, IMainTaskSnapshot } from './MainTaskRepository';
 import { MAIN_TASK_TEXTS } from './MainTaskTexts';
 import { GameNet } from '../net/GameNet';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -115,13 +116,13 @@ export class MainTaskEntry extends Component {
         try {
             const result = await this.repo.claim(snapshot.resId, this);
             if (!this.isAlive()) return;
-            if (result === 'ok') {
+            if (result === NetRequestStatus.Ok) {
                 Toast.show(MAIN_TASK_TEXTS.claimed);
                 await this.refresh();
                 return;
             }
             // offline 与 failed 分开提示：前者一个包都没发，说「领取失败」会以为服务端拒了。
-            Toast.show(result === 'offline' ? MAIN_TASK_TEXTS.offlineWarn : MAIN_TASK_TEXTS.claimFailed);
+            Toast.show(result === NetRequestStatus.Offline ? MAIN_TASK_TEXTS.offlineWarn : MAIN_TASK_TEXTS.claimFailed);
         } finally {
             this.busy = false;
         }

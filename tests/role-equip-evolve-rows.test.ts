@@ -102,7 +102,7 @@ function createStrengthenPage(): IStubPage {
                 '/FW': { FW: { showTip() {} } },
                 '/ResConst': { GAME_AUDIO: { upgradeSuccess: 'upgradeSuccess' } },
                 '/common/UiUpgradeFx': { UiUpgradeFx: class { load() {} play() {} step() {} reset() {} } },
-                '/common/UiUpgradeFxTable': { UI_UPGRADE_ANIMATION: { levelUp: 'shengji', rankUp: 'shengjie', starUp: 'shengxing' } },
+                '/common/UiUpgradeFxTable': { UI_UPGRADE_ANIMATION: { LevelUp: 'shengji', RankUp: 'shengjie', StarUp: 'shengxing' } },
                 '/RoleRepository': { roleRepository: {} },
                 '/RoleEvents': { RoleEvent: {} },
                 '/RoleTypes': RoleTypes,

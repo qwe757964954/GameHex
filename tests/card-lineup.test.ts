@@ -10,8 +10,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import {
-    activeBondTitle,
-    bondPercentTotal,
+    lineupCritDamageBonus,
     resolveCardCamp,
     resolveCardClass,
     tallyDeckClasses,
@@ -20,13 +19,13 @@ import {
     ZC_CARD_CAMPS,
     ZC_CARD_CLASSES,
 } from '../assets/script/app/card/CardLineupTypes';
+import { buildCritDamageGainTable } from '../assets/script/app/card/CardDetailCritDamage';
 import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import {
     calculateDeckBonuses,
     cardTypeToBuilding,
     ZCBondEffectType,
     ZCCardType,
-    ZCDeckBonuses,
     ZCDeckCard,
 } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import {
@@ -82,11 +81,6 @@ function buildFixtureDecks(): { player: ZCDeckCard[]; enemy: ZCDeckCard[] } {
     const parse = (row: Record<string, unknown>) => parseCard(normalizeCardRow(row));
     return { player: deckRows().slice(0, 8).map(parse), enemy: deckRows().slice(8, 16).map(parse) };
 }
-
-const neutral = (): ZCDeckBonuses => ({
-    activeBonds: [], unitHpMultiplier: 1, unitAttackMultiplier: 1,
-    moveSpeedMultiplier: 1, towerAttackMultiplier: 1, incomeBonus: 0, spawnIntervalMultiplier: 1,
-});
 
 test('normalizeCardRow 把表里的数字 enabled 归一化成布尔（否则整表被过滤空）', () => {
     const rows = readPvpRef('pvpCard');
@@ -224,13 +218,13 @@ test('固定八卡夹具按 traits.attack 推出职业计数 战士2 / 法师1 /
     assert.deepEqual(tallies.map((entry) => entry.count), [2, 1, 2, 3]);
     assert.ok(tallies.every((entry) => entry.reached));
 
-    // 分类口径：表里 traits.attack 直接就是职业名（一一对应），不再按 type 推导
+    // 分类口径：traits.attack 是数字档位，经生成的资源键映射到职业（一一对应），不再按 type 推导
     const byName = (name: string) => player.find((card) => card.name === name)!;
-    assert.equal(resolveCardClass(byName('熊猫人'), cardArtConfig.lineup), 'warrior', 'attack=战士 → 战士');
-    assert.equal(resolveCardClass(byName('火法师'), cardArtConfig.lineup), 'mage', 'attack=法师 → 法师');
-    assert.equal(resolveCardClass(byName('精灵弓箭手'), cardArtConfig.lineup), 'archer', 'attack=射手 → 射手');
-    assert.equal(resolveCardClass(byName('骷髅战士'), cardArtConfig.lineup), 'tank', 'attack=坦克 → 坦克');
-    assert.equal(resolveCardClass(byName('金矿'), cardArtConfig.lineup), 'tank', '没有 traits 的卡（金矿）归坦克占位');
+    assert.equal(resolveCardClass(byName('熊猫人')), 'warrior', 'attack=战士 → 战士');
+    assert.equal(resolveCardClass(byName('火法师')), 'mage', 'attack=法师 → 法师');
+    assert.equal(resolveCardClass(byName('精灵弓箭手')), 'archer', 'attack=射手 → 射手');
+    assert.equal(resolveCardClass(byName('骷髅战士')), 'tank', 'attack=坦克 → 坦克');
+    assert.equal(resolveCardClass(byName('金矿')), 'tank', '没有 traits 的卡（金矿）归坦克占位');
 
     // 八张卡各自引用的单位 id（2026-09-17 起 **卡 id == 它代表的单位源表 id**：
     // 武将卡=general.id、兵种卡=army.id、怪物卡=monster.id、近卫卡=guards.id、建筑=2001/2002）
@@ -278,10 +272,10 @@ test('图标行 8 项 = 4 职业 + 4 阵营（阵营按 traits.camp 算，顺序
     assert.deepEqual(tallyDeckIcons(enemy, cardArtConfig.lineup).slice(4).map((item) => item.count), [3, 5, 0, 0]);
 
     // 取维度值的口径
-    assert.equal(resolveCardCamp(player.find((card) => card.name === '熊猫人')!, cardArtConfig.lineup), 'huaguo');
+    assert.equal(resolveCardCamp(player.find((card) => card.name === '熊猫人')!), 'huaguo');
     const noTraits = player.find((card) => card.name === '金矿')!;
-    assert.equal(resolveCardCamp(noTraits, cardArtConfig.lineup), null, '没有 traits 的卡没有阵营');
-    assert.equal(resolveCardCamp({ ...noTraits, traits: { camp: '没这个阵营' } } as unknown as ZCDeckCard, cardArtConfig.lineup), null,
+    assert.equal(resolveCardCamp(noTraits), null, '没有 traits 的卡没有阵营');
+    assert.equal(resolveCardCamp({ ...noTraits, traits: { camp: '没这个阵营' } } as unknown as ZCDeckCard), null,
         '认不出的 camp 取值不落默认档（宁可空着，也不要瞎归一类）');
 
     // 四个阵营均有新版统计条图标，不与职业角标混用。
@@ -486,32 +480,23 @@ test('图标行虚拟列表：节奏 82px（40 图标 + 42 间距），条目模
     assert.equal(strayLayer.length, 0, 'UI 节点必须落在 33554432（UI_2D），否则编辑器里看不见 / 排序错乱');
 });
 
-test('加成条标题取 activeBonds 里的羁绊名（不是按 pvpBond.id 查）', () => {
-    const bonuses = neutral();
-    bonuses.activeBonds = ['王国军阵', '森林同盟'];
-    assert.equal(activeBondTitle(bonuses), `王国军阵${CARD_LINEUP_TEXTS.bondTitleSuffix}`);
-
-    // 回归点：activeBonds 存的是名字，若按 id 查会恒定退回兜底文案
-    assert.notEqual(activeBondTitle(bonuses), CARD_LINEUP_TEXTS.bondBonusTitle);
-    assert.equal(neutral().activeBonds.length, 0);
-    assert.equal(activeBondTitle(neutral()), CARD_LINEUP_TEXTS.bondBonusTitle);
+test('阵容页加成条用固定文案「暴击伤害加成：」', () => {
+    assert.equal(CARD_LINEUP_TEXTS.critDamageBonusTitle, '暴击伤害加成：');
 });
 
-test('加成条百分比只累加倍率型效果，金币收入不进百分比', () => {
-    const bonuses = neutral();
-    assert.equal(bondPercentTotal(bonuses), 0);
-
-    bonuses.unitHpMultiplier = 1.08;
-    bonuses.unitAttackMultiplier = 1.08;
-    bonuses.moveSpeedMultiplier = 1.08;
-    bonuses.towerAttackMultiplier = 1.12;
-    bonuses.incomeBonus = 1;              // 绝对值，不应影响百分比
-    bonuses.spawnIntervalMultiplier = 1;  // 未生效
-    assert.ok(Math.abs(bondPercentTotal(bonuses) - 0.36) < 1e-9);
-    assert.equal((bondPercentTotal(bonuses) * 100).toFixed(2), '36.00');
-
-    bonuses.spawnIntervalMultiplier = 0.9;  // -10% 产兵间隔 → 计 +10%
-    assert.ok(Math.abs(bondPercentTotal(bonuses) - 0.46) < 1e-9);
+test('阵容页暴击伤害加成：上阵卡按等级累计后求和，未拥有/建筑卡不计', () => {
+    const table = buildCritDamageGainTable(readPvpRef('pvpSkillPlan'));
+    const deck = [
+        { id: '68003', unitId: '68003', type: ZCCardType.Barracks },
+        { id: '68007', unitId: '68007', type: ZCCardType.Barracks },
+        { id: '2001', type: ZCCardType.Mine },
+    ] as ZCDeckCard[];
+    // 蓝卡 68003 每级 +1%，12 级累计 12；金卡 68007 每级 +3%，2 级累计 6。
+    assert.equal(lineupCritDamageBonus(deck, new Map([['68003', 12], ['68007', 2]]), true, 0, table), 18);
+    // 未拥有（等级表里没有）按 0 级，金矿没有 unitId，直接跳过。
+    assert.equal(lineupCritDamageBonus(deck, new Map(), true, 0, table), 0);
+    // 离线 / 编辑器预览：英雄列表未知时按 fallbackLevel 兜底（68003 +3，68007 +9）。
+    assert.equal(lineupCritDamageBonus(deck, new Map(), false, 3, table), 12);
 });
 
 test('真实 pvpBond + 固定八卡夹具算出两条生效羁绊与 16.00% 合计', () => {
@@ -524,10 +509,6 @@ test('真实 pvpBond + 固定八卡夹具算出两条生效羁绊与 16.00% 合�
     assert.deepEqual([...bonuses.activeBonds], ['花果同心', '破阵先锋']);
     assert.equal(bonuses.incomeBonus, 0, '「万箭齐发」要任一攻击标签满 3 张，玩家只有 2');
     assert.ok(!bonuses.activeBonds.includes('蘑菇军团'), '玩家阵容里没有蘑菇标签');
-
-    // 页面横幅实际显示的两个值：生命 +8% + 移速 +8% = 16%
-    assert.equal(activeBondTitle(bonuses), `花果同心${CARD_LINEUP_TEXTS.bondTitleSuffix}`);
-    assert.equal(`${(bondPercentTotal(bonuses) * 100).toFixed(2)}%`, '16.00%');
 
     // 敌方八卡：花果 3 / 蘑菇 5，法系 4 张 → 四条生效，其中「万箭齐发」+1 金币/秒
     const enemyBonuses = calculateDeckBonuses(enemy);

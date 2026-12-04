@@ -82,10 +82,10 @@ export class BattleComposition extends ControllerBase {
         BattleResultService.ensureListening();
         this.returnParams = buildZCBattleReturnParams(entry);
         const popups = this.createPopupHost(resources);
-        const settlement = this.createSettlementController(view, entry, resources, popups);
+        const settlement = this.createSettlementController(entry, resources, popups);
         try {
             const runtime = new ZCBattleRuntimeController(this.context, view, settlement,
-                this.createRuntimeServices(view, resources, popups), this.controller);
+                this.createRuntimeServices(view, resources, popups), this.controller.phase);
             if (entry.pveContext?.levelId === 10001) {
                 const guide = new GuideComposition(this.context, this.host, 'battle');
                 this.own(() => guide.dispose());
@@ -149,13 +149,12 @@ export class BattleComposition extends ControllerBase {
     }
 
     private createSettlementController(
-        view: ZCGame,
         entry: IZCGameEntry,
         resources: IControllerResources,
         popups: BattlePopupHost,
     ): ZCBattleSettlementController {
         return new ZCBattleSettlementController(this.context, this.createSettlementServices(resources, popups),
-            { owner: view, hasPveContext: !!entry.pveContext });
+            { hasPveContext: !!entry.pveContext });
     }
 
     private createSettlementServices(
@@ -179,8 +178,8 @@ export class BattleComposition extends ControllerBase {
         };
     }
 
-    private onReturnToMain(_payload: undefined, source: object): void {
-        if (!this.controller.current || source !== this.controller.current) return;
+    private onReturnToMain(): void {
+        if (!this.controller.current) return;
         // 🔴 不能只报 `backToMap`：玩家「跳过战斗 / 提前返回」时可能连抽卡演出都没看完
         //    （`cardRevealFinished` 不上报），引导会永久停在 5-3、回主界面后什么都不显示
         //    —— 用户 2026-11-24「打完 1-1 出来没引导升级卡牌」。离开对局即把战斗步一并了结，
@@ -189,8 +188,8 @@ export class BattleComposition extends ControllerBase {
         ProcedureManager.navigate(GameRoute.Main, this.returnParams);
     }
 
-    private onShowTip({ message }: IZCBattleShowTip, source: object): void {
-        if (!this.controller.current || source !== this.controller.current) return;
+    private onShowTip({ message }: IZCBattleShowTip): void {
+        if (!this.controller.current) return;
         FW.showTip(message);
     }
 

@@ -6,7 +6,7 @@
  * ① 非 `click` 步（翻地块 / 抽卡 / 确认按钮）最后一句点了没反应 ⇒ 对话条常驻屏幕底部，
  *    玩家以为还要继续点，实际该点光圈里的目标；
  * ② 反过来，焦点解析不出来（光圈没显示）时**也必须能收起**：那一步世界本来就没被挡，
- *    收起只会让玩家更自由；旧判据「没有孔就不许收」让 6-2 那种步永远收不掉（第 19 条）。
+ *    收起只会让玩家更自由；旧判据「没有孔就不许收」让 5-2 那种步永远收不掉（第 19 条）。
  */
 
 import test from 'node:test';
@@ -97,7 +97,7 @@ test('光圈还没显示（焦点未就绪）时也能收起：那一步的世�
     const view = fixture(2, false);
     view.index = 1;
     view.onTap();
-    // 旧行为是「不收」：6-2 的 `CardList/Card_68001` 解析不出来时，对话条就此钉在屏幕底部 ——
+    // 旧行为是「不收」：5-2 的 `CardList/Card_68001` 解析不出来时，对话条就此钉在屏幕底部 ——
     // 玩家点不掉、8s 超时那条也点不掉。
     assert.equal(view.dialogBox.active, false, '焦点没就绪也必须收得掉');
     assert.equal(view.portraits, 1, '立绘跟着收');
@@ -138,31 +138,31 @@ interface IHoldView {
 
 function holdFixture(): IHoldView {
     return Object.assign(new holdExports.View!(), {
-        stepId: '5-3', queue: [{}, {}, {}], dialogClosed: false, focusKey: 'Battle/DrawnCard',
+        stepId: '4-3', queue: [{}, {}, {}], dialogClosed: false, focusKey: 'Battle/DrawnCard',
     }) as IHoldView;
 }
 
-test('战斗抽卡：卡牌 1.156s 就没了，切 5-4 时台词必须留在屏幕上（第 20 条）', () => {
+test('战斗抽卡：卡牌 1.156s 就没了，切 4-4 时台词必须留在屏幕上（第 20 条）', () => {
     const view = holdFixture();
-    // `5-3` 的 D06 有 3 句、`5-4` 没有台词 ⇒ 挡住，等台词按 8s/句播完（或点掉）再切画面。
-    assert.equal(view.shouldHoldForDialog({ stepId: '5-4', dialogId: '' }), true);
+    // `4-3` 的 D06 有 3 句、`4-4` 没有台词 ⇒ 挡住，等台词按 8s/句播完（或点掉）再切画面。
+    assert.equal(view.shouldHoldForDialog({ stepId: '4-4', dialogId: '' }), true);
     // 上一步的台词已经收起 ⇒ 立刻切。
     view.dialogClosed = true;
-    assert.equal(view.shouldHoldForDialog({ stepId: '5-4', dialogId: '' }), false);
+    assert.equal(view.shouldHoldForDialog({ stepId: '4-4', dialogId: '' }), false);
 });
 
 test('新的一步自己有台词时不挡：否则下一步的推进点击会被吞掉（`cardLevelUp` 落在旧步上）', () => {
     const view = holdFixture();
-    assert.equal(view.shouldHoldForDialog({ stepId: '6-3', dialogId: 'D09' }), false);
+    assert.equal(view.shouldHoldForDialog({ stepId: '5-3', dialogId: 'D09' }), false);
     // 同一步重刷（弹窗开关 / 事件回流）绝不挡。
-    assert.equal(view.shouldHoldForDialog({ stepId: '5-3', dialogId: '' }), false);
+    assert.equal(view.shouldHoldForDialog({ stepId: '4-3', dialogId: '' }), false);
 });
 
-test('玩家自己点出来的换步不挡（5-1 点关卡 → 5-2）：只拦战斗内的完成判定', () => {
+test('玩家自己点出来的换步不挡（4-1 点关卡 → 4-2）：只拦战斗内的完成判定', () => {
     const view = holdFixture();
-    view.stepId = '5-1';
+    view.stepId = '4-1';
     view.focusKey = 'Map/Level_10001';
-    assert.equal(view.shouldHoldForDialog({ stepId: '5-2', dialogId: '' }), false);
+    assert.equal(view.shouldHoldForDialog({ stepId: '4-2', dialogId: '' }), false);
 });
 
 test('`render` 先判「要不要等台词」，`hide` 丢掉暂存状态', () => {

@@ -41,7 +41,7 @@ const LINEUP_TALLY_ICON: Record<string, string> = {
 /** 组合卡牌用图，单图请求去重与缓存由 SpriteFrameCache 负责。 */
 export class CardArtProvider {
     loadLineupSlot(card: ZCDeckCard, art: ICardArtConfig): Promise<ZCSlotFrames> {
-        const cardClass = resolveCardClass(card, art.lineup);
+        const cardClass = resolveCardClass(card);
         return Promise.all([
             this.loadPath(LINEUP_SLOT_GLOW[card.rarity]),
             this.loadHeroArt(card, art, cardClass),
@@ -50,7 +50,7 @@ export class CardArtProvider {
     }
 
     loadLineupCard(card: ZCDeckCard, art: ICardArtConfig): Promise<ZCCardFrames> {
-        const cardClass = resolveCardClass(card, art.lineup);
+        const cardClass = resolveCardClass(card);
         return Promise.all([
             this.load(art, `face.${card.rarity}`),
             this.loadHeroArt(card, art, cardClass),
@@ -59,7 +59,7 @@ export class CardArtProvider {
     }
 
     loadBoardSlot(card: ZCDeckCard, art: ICardArtConfig): Promise<ZCBoardSlotFrames> {
-        const cardClass = resolveCardClass(card, art.lineup);
+        const cardClass = resolveCardClass(card);
         return Promise.all([
             this.load(art, `disc.${card.rarity}`),
             this.loadHeroArt(card, art, cardClass),
@@ -68,7 +68,7 @@ export class CardArtProvider {
     }
 
     loadBoardCard(card: ZCDeckCard, art: ICardArtConfig): Promise<ZCBoardCardFrames> {
-        const cardClass = resolveCardClass(card, art.lineup);
+        const cardClass = resolveCardClass(card);
         return Promise.all([
             this.load(art, `frame.${card.rarity}`),
             this.loadHeroArt(card, art, cardClass),
@@ -104,7 +104,7 @@ export class CardArtProvider {
 
     loadDetail(card: ZCDeckCard | null, art: ICardArtConfig): Promise<ICardDetailArt> {
         if (!card) return Promise.resolve({ hero: null, diamond: null, classTag: null });
-        const cardClass = resolveCardClass(card, art.lineup);
+        const cardClass = resolveCardClass(card);
         return Promise.all([
             this.loadHeroArt(card, art, cardClass),
             this.load(art, `diamond.${card.rarity}`),

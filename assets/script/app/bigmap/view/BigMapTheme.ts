@@ -1,5 +1,5 @@
 import { Color, Label, Node, SpriteFrame } from 'cc';
-import type { BigMapTerrain } from '../model/BigMapTypes';
+import { BigMapTerrain } from '../model/BigMapTypes';
 
 /**
  *大世界地图／基地建造的配色与 UI 构建工具。
@@ -213,24 +213,24 @@ export const BIGMAP_BUTTON_COLORS = Object.freeze({
 
 /** 世界地貌贴图乘算染色 / 兜底纯色 / 透明网格配色。 */
 export const BIGMAP_TERRAIN_TINT: Readonly<Record<BigMapTerrain, Color>> = Object.freeze({
-    plain: Object.freeze(new Color(255, 255, 255, 255)),
-    forest: Object.freeze(new Color(248, 244, 226)),
-    rock: Object.freeze(new Color(240, 238, 234)),
-    water: Object.freeze(new Color(228, 240, 244)),
+    [BigMapTerrain.Plain]: Object.freeze(new Color(255, 255, 255, 255)),
+    [BigMapTerrain.Forest]: Object.freeze(new Color(248, 244, 226)),
+    [BigMapTerrain.Rock]: Object.freeze(new Color(240, 238, 234)),
+    [BigMapTerrain.Water]: Object.freeze(new Color(228, 240, 244)),
 });
 
 export const BIGMAP_TERRAIN_FILL: Readonly<Record<BigMapTerrain, Color>> = Object.freeze({
-    plain: Object.freeze(new Color(206, 175, 138)),
-    forest: Object.freeze(new Color(190, 198, 152)),
-    rock: Object.freeze(new Color(190, 186, 178)),
-    water: Object.freeze(new Color(152, 190, 202)),
+    [BigMapTerrain.Plain]: Object.freeze(new Color(206, 175, 138)),
+    [BigMapTerrain.Forest]: Object.freeze(new Color(190, 198, 152)),
+    [BigMapTerrain.Rock]: Object.freeze(new Color(190, 186, 178)),
+    [BigMapTerrain.Water]: Object.freeze(new Color(152, 190, 202)),
 });
 
 export const BIGMAP_TRANSPARENT_TERRAIN_FILL: Readonly<Record<BigMapTerrain, Color>> = Object.freeze({
-    plain: Object.freeze(new Color(0, 0, 0, 0)),
-    forest: Object.freeze(new Color(96, 170, 104, 24)),
-    rock: Object.freeze(new Color(120, 122, 132, 24)),
-    water: Object.freeze(new Color(92, 138, 208, 40)),
+    [BigMapTerrain.Plain]: Object.freeze(new Color(0, 0, 0, 0)),
+    [BigMapTerrain.Forest]: Object.freeze(new Color(96, 170, 104, 24)),
+    [BigMapTerrain.Rock]: Object.freeze(new Color(120, 122, 132, 24)),
+    [BigMapTerrain.Water]: Object.freeze(new Color(92, 138, 208, 40)),
 });
 
 export const BIGMAP_WORLD_COLORS = Object.freeze({

@@ -1,9 +1,9 @@
-import { ZCDamageSourceKind } from '../ZCGameTypes';
+import { ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
 import { pushDashGuardVisualEvent } from '../ZCDashFx';
 import type { ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPeriodicEvent } from '../ZCStatusEffect';
-import { ZCStatusBasis, ZCStatusEffectKind, ZCStatusRefreshPolicy } from '../ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy } from '../ZCStatusEffect';
 import type { IZCModelServices } from './ZCModelServices';
 
 export interface IZCStatusResolutionContext extends Pick<IZCModelServices, 'statusSystem' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
@@ -36,7 +36,7 @@ export class ZCStatusResolutionSystem {
                 return;
             }
             for (const unit of state.units) {
-                if (unit.battleState === 'dead') continue;
+                if (unit.battleState === ZCUnitBattleState.Dead) continue;
                 const unitId = String(unit.id);
                 alive.set(unitId, unit);
                 aliveIds.push(unitId);
@@ -73,7 +73,7 @@ export class ZCStatusResolutionSystem {
 
     private static resolvePeriodicEvent(event: ZCPeriodicEvent, context: IZCStatusResolutionContext): void {
         const target = context.unitById.get(Number(event.targetId));
-        if (!target || target.battleState === 'dead') return;
+        if (!target || target.battleState === ZCUnitBattleState.Dead) return;
         const sourceUnit = event.sourceUnitId ? context.unitById.get(Number(event.sourceUnitId)) : undefined;
         let amount: number;
         if (event.flatDamagePerStack != null) {
@@ -123,11 +123,11 @@ export class ZCStatusResolutionSystem {
         for (const source of sources) {
             for (const instance of context.statusSystem.instancesOf(String(source.id))) {
                 const runtime = instance.runtimeBehavior;
-                if (!runtime || runtime.kind !== 'legacyTraction') continue;
+                if (!runtime || runtime.kind !== ZCStatusBehaviorKind.LegacyTraction) continue;
                 const origin = context.unitPosition(source);
                 const minimumDistance = 20 * context.combatDistanceScale;
                 for (const target of sources) {
-                    if (target.owner === source.owner || target.battleState === 'dead') continue;
+                    if (target.owner === source.owner || target.battleState === ZCUnitBattleState.Dead) continue;
                     const position = context.unitPosition(target);
                     const dx = origin.x - position.x, dy = origin.y - position.y;
                     const currentDistance = Math.hypot(dx, dy);
@@ -140,7 +140,7 @@ export class ZCStatusResolutionSystem {
     }
 
     static healUnit(target: ZCUnitState, amount: number, context: IZCStatusResolutionContext): void {
-        if (target.battleState === 'dead' || !(amount > 0)) return;
+        if (target.battleState === ZCUnitBattleState.Dead || !(amount > 0)) return;
         // 治疗削弱：读取被治疗单位的 healTakenRate 修正（负值减疗，不产生反转伤害）。
         const rate = context.statusSystem.statModsOf(String(target.id)).healTakenRate ?? 0;
         const effective = rate === 0 ? amount : amount * Math.max(0, 1 + rate / 100);
@@ -167,7 +167,7 @@ export class ZCStatusResolutionSystem {
         if (context.statusSystem.hasDef(id)) return;
         context.statusSystem.register({
             id, name: id, durationSeconds, refreshPolicy: ZCStatusRefreshPolicy.Refresh,
-            statMods: { moveSpeedPct }, behavior: { kind: 'none' },
+            statMods: { moveSpeedPct }, behavior: { kind: ZCStatusBehaviorKind.None },
         });
     }
 
@@ -178,7 +178,7 @@ export class ZCStatusResolutionSystem {
             context.statusSystem.register({
                 id, name: id, durationSeconds: 4, refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { critPct: rate * 100, critDamagePct: rate * 100 },
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         return id;
@@ -187,7 +187,7 @@ export class ZCStatusResolutionSystem {
     static applyShieldAura(state: ZCSnapshot, source: ZCUnitState, ratio: number): void {
         const normalized = Math.max(0, Math.min(5, ratio));
         for (const ally of state.units) {
-            if (ally.owner !== source.owner || ally.battleState === 'dead') continue;
+            if (ally.owner !== source.owner || ally.battleState === ZCUnitBattleState.Dead) continue;
             ally.shield = Math.max(ally.shield ?? 0, ally.maxHp * normalized);
         }
     }
@@ -224,7 +224,7 @@ export class ZCStatusResolutionSystem {
         const id = `__haste:${normalized.toFixed(4)}__`;
         this.ensureMoveSpeedStatus(context, id, normalized * 100, durationSeconds);
         for (const ally of state.units) {
-            if (ally.owner !== owner || ally.battleState === 'dead') continue;
+            if (ally.owner !== owner || ally.battleState === ZCUnitBattleState.Dead) continue;
             context.statusSystem.apply(String(ally.id), id, { at: state.elapsedSeconds, durationSeconds });
         }
         state.statusEffects = context.statusSystem.exportSnapshot();
@@ -239,7 +239,7 @@ export class ZCStatusResolutionSystem {
     ): void {
         const id = this.ensureBannerStatus(context, rawRate);
         const candidates = state.units
-            .filter((unit) => unit.owner === owner && unit.battleState !== 'dead')
+            .filter((unit) => unit.owner === owner && unit.battleState !== ZCUnitBattleState.Dead)
             .sort((a, b) => a.id - b.id);
         const count = Math.min(candidates.length, Math.max(0, Math.round(rawCount)));
         for (let index = 0; index < count; index += 1) {

@@ -17,10 +17,10 @@ export type ITerritoryProgressView = Pick<TerritoryProgress,
     // 「有没有锁标」的唯一口径（前置关卡没打通 ∪ 前置宝箱解锁了没点开），关卡焦点只认没锁的格。
     | 'isPrerequisitePending'>;
 export enum TERRITORY_STATION_STATE {
-    owned = 'owned',
-    exploring = 'exploring',
-    available = 'available',
-    locked = 'locked',
+    Owned = 'owned',
+    Exploring = 'exploring',
+    Available = 'available',
+    Locked = 'locked',
 }
 
 export type TerritorySiteState = TERRITORY_STATION_STATE;
@@ -77,7 +77,7 @@ function territoryChestPendingCells(state: Pick<ITerritoryRenderState, 'map' | '
     const result: number[] = [];
     for (let i = 0; i < sites.length; i++) {
         const site = sites[i];
-        if (site.type === TERRITORY_SITE_TYPE.fixedResource
+        if (site.type === TERRITORY_SITE_TYPE.FixedResource
             && progress.isCellUnlocked(site.cellId)
             && !progress.isOwned(site.cellId)) {
             result.push(site.cellId);
@@ -109,7 +109,7 @@ export function isTerritoryChestActionable(
     }
     if (!site || !isTerritoryChestSite(site)) return false;
     if (state.siteOpenableCells.includes(cellId)) return true;
-    if (site.type === TERRITORY_SITE_TYPE.patrolChest) return false;
+    if (site.type === TERRITORY_SITE_TYPE.PatrolChest) return false;
     const progress = state.progress;
     return !!progress && progress.isCellUnlocked(cellId) && !progress.isOwned(cellId);
 }
@@ -186,10 +186,10 @@ export function buildTerritoryStationStates(state: TerritoryStationSource): Read
         const openable = openableCells.has(site.cellId);
         const short = territoryUnlockShortfall(state.wallet, site.unlock);
         // 地图忽略战力门槛，详情中的开战按钮仍按真实战力判断。
-        const phase = owned ? TERRITORY_STATION_STATE.owned
-            : progress.explorationAt(site.cellId) ? TERRITORY_STATION_STATE.exploring
+        const phase = owned ? TERRITORY_STATION_STATE.Owned
+            : progress.explorationAt(site.cellId) ? TERRITORY_STATION_STATE.Exploring
                 : progress.checkUnlock(site.cellId, Number.MAX_SAFE_INTEGER).ok
-                    ? TERRITORY_STATION_STATE.available : TERRITORY_STATION_STATE.locked;
+                    ? TERRITORY_STATION_STATE.Available : TERRITORY_STATION_STATE.Locked;
         states.set(site.cellId, Object.freeze({
             unlocked, owned, opened: unlocked || owned,
             battle: isTerritoryBattleSite(site), areaPassed: progress.isAreaPassed(site.cellId),

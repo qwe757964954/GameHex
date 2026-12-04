@@ -3,6 +3,7 @@ import { ResourceLoadManager } from '../assets/script/core/asset/ResourceLoadMan
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import type { AssetService } from '../assets/script/core/asset/AssetService';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
+import { ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as combatDefaults from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import assert from 'node:assert/strict';
@@ -13,10 +14,9 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ARTIFACT_CLAIM_BURST_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, SPAWN_REGION_ART_ROOT, GAMEUI_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME } from '../assets/script/app/ArtPaths';
-import { assetPath } from './helpers/asset-paths';
-import { ZC_EFFECT_PATHS } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZC_EFFECT_PATHS, zcEffectTrailOf, zcEffectTrailPaths } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 
-test('建筑 prefab 不保留已删除的固定兵营/防御塔帧，城墙 prefab 使用现有墙砖', () => {
+test('建筑 prefab 不保留已删除的固定兵营和防御塔帧', () => {
     const revealPrefab = readFileSync('assets/bundles/battle/ui/ZCGameCardReveal.prefab', 'utf8');
     const hexPrefab = readFileSync('assets/bundles/battle/ui/ZCGameHex.prefab', 'utf8');
     for (const source of [revealPrefab, hexPrefab]) {
@@ -24,10 +24,6 @@ test('建筑 prefab 不保留已删除的固定兵营/防御塔帧，城墙 pref
         assert.equal(source.includes('towerFrame'), false);
     }
 
-    const wallPrefab = readFileSync('assets/bundles/battle/ui/ZCGameWall.prefab', 'utf8');
-    // 墙砖目录已随 Loader 的 WALL_TILE_DIRECTORY 迁到 image/buildings/walls（旧 image/walls 从未入库）。
-    const downMeta = JSON.parse(readFileSync(assetPath('image/buildings/walls/down.png.meta'), 'utf8')) as { uuid: string };
-    assert.ok(wallPrefab.includes(`${downMeta.uuid}@f9941`), 'ZCGameWall 应绑定现有 down 墙砖作为加载兜底');
 });
 
 test('对局流程在进入前准备地图、配置和全部首屏 Prefab', async () => {
@@ -37,8 +33,6 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     const mapDirectory = gameSource.match(/MAP_DIRECTORY = '([^']+)'/)![1];
     /** 建筑外观目录在 Loader 里定义一次，同样读回来，避免路径在测试里漂移。 */
     const buildingDirectory = source.match(/BUILDING_DIRECTORY = '([^']+)'/)![1];
-    /** 城墙砖目录同理（WALL_TILE_DIRECTORY）。 */
-    const wallDirectory = source.match(/WALL_TILE_DIRECTORY = '([^']+)'/)![1];
     const code = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText;
@@ -52,7 +46,6 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     let guideLoads = 0;
     const guideFailure = new Error('guide unavailable');
     class EffectAsset {}
-    class Material { initialize(): void {} }
     const assetService = {
         load: async (path: string, _type: unknown) => {
             loadedPrefabs.push(path);
@@ -73,15 +66,15 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
             if (path === buildingDirectory) {
                 return [new SpriteFrame('hq-base'), new SpriteFrame('barracks-peashooter')];
             }
-            // 城墙砖目录返回 4 方向假 SpriteFrame。
-            if (path === wallDirectory) {
-                return ['up', 'down', 'rightUp', 'rightDown'].map((name) => new SpriteFrame(name));
+            if (path === 'image/projectile-trails') {
+                return Object.entries(ZC_EFFECT_PATHS).filter(([, path]) => zcEffectTrailOf(path))
+                    .map(([name]) => new SpriteFrame(name));
             }
             return [{ name: 'preloaded-map', json: { id: 'preloaded-map' } }];
         },
     };
     const cc = {
-        JsonAsset: class {}, Prefab, SpriteFrame, EffectAsset, Material,
+        JsonAsset: class {}, Prefab, SpriteFrame, EffectAsset,
     };
     const definitions = [
         // `empoweredProfile` = 强化那一击的技能行（普攻 / 技能双链）。漏收它的 prefab，
@@ -103,6 +96,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         '../../card/CardArtConfig': cardArtModule,
         '../ZCDCLogSwitch': { ZCDC_LOG_DIAGNOSTICS: false, ZCDC_LOG_WARNINGS: true },
         '../model/ZCGameResourcePlan': resourcePlan,
+        '../model/ZCEffectCatalog': { ZC_EFFECT_PATHS, zcEffectTrailOf },
         '../model/ZCVisualResourcePlan': { buildZCVisualResourcePlan },
         cc,
         '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
@@ -152,6 +146,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
             getZCNeutralResourceCatalog: () => ({ items: new Map() }),
         },
         '../model/ZCMapConfig': {
+            ZCCityMode,
             parseZCMap: (map: { id: string }) => { configuredMaps.push(map.id); return map; },
             // `loadRandomMap` 的随机池判据（新增依赖，桩里缺符号会在调用时抛 TypeError）。
             getZCLocalPlayerCountOverride: () => null,
@@ -200,7 +195,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     assert.equal(prepared.neutralResourceFrames.get('portal').name, 'portal');
     assert.deepEqual(
         loadedDirectories.slice().sort(),
-        [mapDirectory, buildingDirectory, wallDirectory, 'units/effects', HEX_GROUND_GLOW_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, ARTIFACT_CLAIM_BURST_ART_ROOT, resourcePlan.ZC_ARTIFACT_WATER_ART_ROOT, MAP_RESOURCE_ART_ROOT].sort(),
+        [mapDirectory, buildingDirectory, 'units/effects', 'image/projectile-trails', HEX_GROUND_GLOW_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, ARTIFACT_CLAIM_BURST_ART_ROOT, resourcePlan.ZC_ARTIFACT_WATER_ART_ROOT, MAP_RESOURCE_ART_ROOT].sort(),
         '神器全屏水浪那 35 帧也走 loadDir（扫全目录按名排序）',
     );
     assert.deepEqual(configuredMaps, ['preloaded-map']);
@@ -214,8 +209,6 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         'effects/arrow',
         'effects/empowered',
         'effects/slash',
-        // 城墙砖接缝 shader（重叠区边缘带暗色淡化）。
-        'shaders/wall-tile',
         // 兵种整体外轮廓（放大副本）shader。
         'shaders/unit-outline-copy',
         'ui/ZCGameBoard',
@@ -229,7 +222,6 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         'ui/ZCGameKillBanner',
         'ui/ZCGameLegendBanner',
         'ui/ZCGameUnit',
-        'ui/ZCGameWall',
         'ui/ZCGameWallLayer',
         'units/archer',
         'units/militia',
@@ -242,9 +234,6 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     assert.equal(prepared.effectVisualPrefabs.size, 4);
     assert.equal(prepared.buildingFrames.size, 2);
     assert.ok(prepared.buildingFrames.has('hq-base'), '建筑外观帧按图片名索引');
-    assert.equal(prepared.wallFrames.size, 4);
-    assert.ok(prepared.wallFrames.has('rightUp'), '城墙砖帧按图片名索引');
-    assert.ok(prepared.wallMaterial, '城墙砖接缝材质随对局资源预加载');
     assert.equal(guideLoads, 0, '指南不进入首帧预加载');
     await assert.rejects(prepared.loadGuide(), error => error === guideFailure);
     const guideTask = prepared.loadGuide();
@@ -254,6 +243,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
 });
 
 function resourceLoader(assets: AssetService, configs = {}, onRarityMeta = (_meta: unknown) => {}): {
+    loadProjectileTrailFrames(scope: ResourceScope): Promise<ReadonlyMap<string, { name: string }>>;
     loadCardArtConfig(scope: ResourceScope): Promise<cardArtModule.ICardArtConfig>;
     loadShellPrefabs(scope: ResourceScope, selectSpawn: boolean, hasBossPanel: boolean): Promise<Record<string, { path: string } | null>>;
 } {
@@ -262,7 +252,8 @@ function resourceLoader(assets: AssetService, configs = {}, onRarityMeta = (_met
         exports: {} as { ZCGameLoader: new (resources: unknown, directory: string) => ReturnType<typeof resourceLoader> },
         require: (name: string): unknown => {
             if (name === '../model/ZCGameResourcePlan') return resourcePlan;
-            if (name === 'cc') return { Prefab: class {} };
+            if (name === 'cc') return { Prefab: class {}, SpriteFrame: class SpriteFrame {} };
+            if (name === '../model/ZCEffectCatalog') return { ZC_EFFECT_PATHS, zcEffectTrailOf };
             if (name === '../../card/CardArtConfig') return cardArtModule;
             if (name === '../model/ZCCombatCatalog') return { setCardRarityMeta: onRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS };
             if (name.endsWith('/BundleCatalog')) return { BATTLE_BUNDLE: 'battle' };
@@ -274,6 +265,25 @@ function resourceLoader(assets: AssetService, configs = {}, onRarityMeta = (_met
     }).outputText, context);
     return new context.exports.ZCGameLoader({ assets, configs }, 'maps');
 }
+
+test('拖尾散图通过 battle 资源服务加载，按弹体路径索引 SpriteFrame', async () => {
+    const scope = new ResourceScope('projectile-trails');
+    const loader = resourceLoader({
+        async loadDir<T>(path, type, options): Promise<T[]> {
+            assert.equal(path, 'image/projectile-trails');
+            assert.equal(type.name, 'SpriteFrame');
+            assert.equal(options.bundle, 'battle');
+            assert.equal(options.scope, scope);
+            return Object.entries(ZC_EFFECT_PATHS)
+                .filter(([, effectPath]) => zcEffectTrailOf(effectPath))
+                .map(([name]) => ({ name })) as T[];
+        },
+    } as AssetService);
+    const frames = await loader.loadProjectileTrailFrames(scope);
+    assert.equal(frames.size, zcEffectTrailPaths().length);
+    assert.equal(frames.get(ZC_EFFECT_PATHS.missileBody)?.name, 'missileBody');
+    assert.equal(frames.get(ZC_EFFECT_PATHS.cardBulletCurse)?.name, 'cardBulletCurse');
+});
 
 function shellAssets(beforeLoad = async (_path: string): Promise<void> => {}) {
     const loaded: string[] = [];
@@ -302,12 +312,12 @@ test('首屏外壳复用资源管理器批次，保留条件槽位并随战斗�
         h.assets.loadBatch = (requests, options) => { batches++; return loadBatch(requests, options); };
         const values = await resourceLoader(h.assets).loadShellPrefabs(scope, selectSpawn, hasBossPanel);
         assert.equal(batches, 1);
-        assert.equal(Object.keys(values).length, 15);
+        assert.equal(Object.keys(values).length, 14);
         assert.equal(values.hudPrefab?.path, resourcePlan.ZC_BATTLE_SHELL_PATHS.hud);
         assert.equal(values.spawnSelectionPrefab?.path ?? null, selectSpawn ? resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnSelection : null);
         assert.equal(values.spawnRegionHintPrefab?.path ?? null, selectSpawn ? resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnRegionHint : null);
         assert.equal(values.bossPanelPrefab?.path ?? null, hasBossPanel ? resourcePlan.ZC_BATTLE_SHELL_PATHS.bossPanel : null);
-        assert.equal(h.loaded.length, 12 + 2 * Number(selectSpawn) + Number(hasBossPanel));
+        assert.equal(h.loaded.length, 11 + 2 * Number(selectSpawn) + Number(hasBossPanel));
         assert.equal(h.released(), 0);
         scope.dispose();
         assert.equal(h.released(), h.loaded.length);

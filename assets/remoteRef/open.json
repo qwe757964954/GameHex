@@ -33,7 +33,7 @@
 {"refId":401,"belond":0,"order":1,"resShowType":[10,7],"url":"TabForging","type":3,"icon":"主城_图标_锻造","preResId":4,"isShowOpen":0,"name":"炼器坊","RDExpr":"[RDTabWorkShop]","visibleCondition":[{"param":{"resId":10},"type":"battleLevel"}],"condition":[]},
 {"refId":402,"belond":0,"order":2,"resShowType":[10,7],"url":"TabMonsterManual","type":3,"icon":"主城_图标_图鉴","preResId":4,"isShowOpen":0,"name":"怪物图鉴","visibleCondition":[],"condition":[]},
 {"refId":403,"belond":0,"order":3,"resShowType":[10,7],"url":"TabPets","type":3,"icon":"主城_图标_灵兽","preResId":4,"isShowOpen":0,"name":"灵宠","visibleCondition":[{"param":{"value":12},"type":"roleLevel"}],"condition":[]},
-{"refId":404,"belond":0,"order":4,"resShowType":[10,7],"url":"TabWalls","type":3,"icon":"主城_图标_城墙","tipShow":"30级解锁","preResId":4,"isShowOpen":0,"name":"阵法","visibleCondition":[{"param":{"value":30},"type":"roleLevel"}],"condition":[]},
+{"refId":404,"belond":0,"order":4,"resShowType":[10,7],"url":"TabWalls","type":3,"icon":"主城_图标_城墙","tipShow":"5级解锁","preResId":4,"isShowOpen":0,"name":"阵法","visibleCondition":[{"param":{"value":5},"type":"roleLevel"}],"condition":[]},
 {"refId":405,"belond":0,"order":1,"resShowType":[10,7],"url":"TabGemStore","type":3,"preResId":1,"ShowPreResId":1,"name":"宝石商店","RDExpr":"[RDGemStore]","visibleCondition":[],"condition":[]},
 {"refId":406,"belond":0,"order":2,"resShowType":[10,7],"url":"TabResStore","type":3,"preResId":1,"ShowPreResId":1,"name":"资源商店","visibleCondition":[],"condition":[]},
 {"refId":407,"belond":0,"order":3,"resShowType":[10,7],"url":"TabCoinStore","type":3,"preResId":1,"ShowPreResId":1,"name":"铜钱商店","RDExpr":"[RDCoinStore]","visibleCondition":[],"condition":[]},

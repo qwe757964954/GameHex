@@ -7,6 +7,7 @@ import { RequestGameViewClick } from '../generated/requestMsg/RequestSystemMsg';
 import { GameNet } from '../net/GameNet';
 import { toCount, withTimeout } from '../net/RequestGuard';
 import { READ_TIMEOUT_MS_SLOW } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /** 界面编号 —— 协议 mark 的服务端口径，不要用 MainTab 下标；其他入口统一 = 1。 */
 export enum GAME_VIEW_MARK {
@@ -44,7 +45,7 @@ async function sendGameViewClick(mark: GameViewMark, caller?: object): Promise<b
         request.allowRetry = false;
         // 埋点绝不能弹转圈。
         const status = await GameNet.sendRequest(() => request, { timeoutMs: GAME_VIEW_CLICK_TIMEOUT_MS, tag: 'GameViewClick' });
-        if (status !== 'ok') return false;
+        if (status !== NetRequestStatus.Ok) return false;
     } catch (error) {
         console.warn('[GameViewClick] 界面点击上报失败', error);
         return false;

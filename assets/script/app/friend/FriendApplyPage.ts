@@ -25,6 +25,7 @@ import {
     FRIEND_ROW_TEXTS,
     FRIEND_TEXTS,
 } from './FriendTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -220,11 +221,11 @@ export class FriendApplyPage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             FW.showTip(FRIEND_TEXTS.tips.offline);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             FW.showTip(FRIEND_TEXTS.tips.requestFailed);
             return;
         }

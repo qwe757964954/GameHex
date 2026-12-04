@@ -13,6 +13,7 @@ import type {
     IHotUpdateProgress,
     IHotUpdateResult,
 } from '../../core/update/HotUpdateTypes';
+import { HotUpdatePhase, HotUpdatePlatform, HotUpdateResultStatus } from '../../core/update/HotUpdateTypes';
 
 /**
  * 与具体平台无关的热更新编排器。
@@ -34,16 +35,16 @@ export class HotUpdateManager {
         const emit = (progress: IHotUpdateProgress) => onProgress?.(progress);
         const actualPlatform = this.dependencies.platform;
         const platform = config.platformOverride ?? actualPlatform;
-        const isNativeRuntime = actualPlatform === 'android' || actualPlatform === 'ios';
-        const isNativeTarget = platform === 'android' || platform === 'ios';
+        const isNativeRuntime = actualPlatform === HotUpdatePlatform.Android || actualPlatform === HotUpdatePlatform.Ios;
+        const isNativeTarget = platform === HotUpdatePlatform.Android || platform === HotUpdatePlatform.Ios;
         if (!config.enabled || !isNativeRuntime || !isNativeTarget || !config.enabledPlatforms.includes(platform)) {
-            emit({ phase: 'done', message: '资源热更新未启用，使用随包资源' });
-            return { status: 'disabled', canContinue: true, message: '资源热更新未启用' };
+            emit({ phase: HotUpdatePhase.Done, message: '资源热更新未启用，使用随包资源' });
+            return { status: HotUpdateResultStatus.Disabled, canContinue: true, message: '资源热更新未启用' };
         }
 
         const stored = this.dependencies.store.read();
         const latestUrl = expandLatestUrl(config.latestUrlTemplate, platform, config.channel);
-        emit({ phase: 'checking', message: '正在检查资源版本' });
+        emit({ phase: HotUpdatePhase.Checking, message: '正在检查资源版本' });
 
         try {
             const pointerRaw = await this.dependencies.network.requestJson<unknown>({
@@ -55,7 +56,7 @@ export class HotUpdateManager {
             if (!isRolloutEligible(stored.clientId, pointer)) {
                 await this.activateFallback(stored.activeManifest, config, emit);
                 return {
-                    status: 'rollout-deferred',
+                    status: HotUpdateResultStatus.RolloutDeferred,
                     canContinue: true,
                     message: '当前设备未进入本次灰度',
                     releaseId: stored.activeManifest?.releaseId,
@@ -67,7 +68,7 @@ export class HotUpdateManager {
                 method: 'GET',
                 timeoutMs: config.requestTimeoutMs,
             });
-            emit({ phase: 'validating', message: '正在校验资源版本' });
+            emit({ phase: HotUpdatePhase.Validating, message: '正在校验资源版本' });
             const manifest = parseHotUpdateManifest(
                 manifestRaw,
                 platform,
@@ -79,7 +80,7 @@ export class HotUpdateManager {
             }
             if (compareVersion(config.clientVersion, manifest.minClientVersion) < 0) {
                 return {
-                    status: 'mandatory-client-update',
+                    status: HotUpdateResultStatus.MandatoryClientUpdate,
                     canContinue: false,
                     message: `客户端版本过低，需要升级到 ${manifest.minClientVersion} 或以上`,
                     releaseId: manifest.releaseId,
@@ -94,9 +95,9 @@ export class HotUpdateManager {
 
             if (stored.activeManifest?.releaseId === manifest.releaseId) {
                 await this.dependencies.runtime.apply(manifest, config.startupBundles, emit);
-                emit({ phase: 'done', message: '资源已经是最新版本' });
+                emit({ phase: HotUpdatePhase.Done, message: '资源已经是最新版本' });
                 return {
-                    status: 'up-to-date',
+                    status: HotUpdateResultStatus.UpToDate,
                     canContinue: true,
                     message: '资源已经是最新版本',
                     releaseId: manifest.releaseId,
@@ -104,18 +105,18 @@ export class HotUpdateManager {
             }
 
             await this.dependencies.runtime.apply(manifest, config.startupBundles, emit);
-            emit({ phase: 'applying', message: '正在提交资源版本' });
+            emit({ phase: HotUpdatePhase.Applying, message: '正在提交资源版本' });
             this.dependencies.store.commit(manifest);
-            emit({ phase: 'done', message: '资源更新完成' });
+            emit({ phase: HotUpdatePhase.Done, message: '资源更新完成' });
             return {
-                status: 'applied',
+                status: HotUpdateResultStatus.Applied,
                 canContinue: true,
                 message: '资源更新完成',
                 releaseId: manifest.releaseId,
             };
         } catch (error) {
             const integrityFailure = error instanceof IntegrityError;
-            emit({ phase: 'rolling-back', message: '更新未完成，正在恢复可用版本' });
+            emit({ phase: HotUpdatePhase.RollingBack, message: '更新未完成，正在恢复可用版本' });
             try {
                 await this.activateFallback(stored.activeManifest, config, emit);
             } catch (fallbackError) {
@@ -123,7 +124,7 @@ export class HotUpdateManager {
             }
             if (stored.activeManifest) {
                 return {
-                    status: integrityFailure ? 'fatal-integrity-error' : 'degraded',
+                    status: integrityFailure ? HotUpdateResultStatus.FatalIntegrityError : HotUpdateResultStatus.Degraded,
                     canContinue: true,
                     message: integrityFailure ? '新版本校验失败，已恢复上一可用版本' : '更新失败，已使用上一可用版本',
                     releaseId: stored.activeManifest.releaseId,
@@ -151,7 +152,7 @@ export class HotUpdateManager {
     ): IHotUpdateResult {
         const canContinue = !config.requireRemoteOnFirstInstall;
         return {
-            status: integrityFailure ? 'fatal-integrity-error' : 'degraded',
+            status: integrityFailure ? HotUpdateResultStatus.FatalIntegrityError : HotUpdateResultStatus.Degraded,
             canContinue,
             message: canContinue
                 ? '远端资源不可用，使用随包资源继续'

@@ -30,7 +30,6 @@ const mapResourceFallback = {
   artifact_charge: join(resourcesDir, 'image', 'artifact', '阿哈利姆神杖.png'),
   barracks: join(resourcesDir, 'image', 'buildings', 'barracks-peashooter.png'),
   monster: join(resourcesDir, 'image', 'buildings', 'barracks-吞噬大嘴花.png'),
-  tower: join(resourcesDir, 'image', 'buildings', 'tower-69001.png'),
 };
 /** 装饰资源名的固定前缀（相对 resources、不带扩展名）。 */
 const decorPrefix = 'image/decor/';

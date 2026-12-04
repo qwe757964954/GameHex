@@ -146,6 +146,7 @@ import {
 } from './RequestLeagueMsg';
 
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 联盟商店的档位号（`CmdShopType.union = 8`）。 */
 export { LEAGUE_SHOP_TYPE_UNION };
 /** 联盟活动类型（`LeagueACT_TYPE`）。 */
@@ -817,7 +818,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      */
     async search(unionId: string, caller?: object): Promise<LeagueRequestResult> {
         const id = toIdString(unionId);
-        if (!id || id === '0') return 'failed';
+        if (!id || id === '0') return NetRequestStatus.Failed;
         return this.send(() => new RequestUnionSearch({ id } as any, caller, (rsp: any) => {
             const row = normalizeLeagueUnion(rsp?.union);
             if (row) this.searchCache.set(unionId, row);
@@ -870,7 +871,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             const id = toIdString(raw);
             if (id && id !== '0') ids.push(id);
         }
-        if (!ids.length) return 'failed';
+        if (!ids.length) return NetRequestStatus.Failed;
         return this.send(() => new RequestUnionJoin({ unionIds: ids } as any, caller));
     }
 
@@ -886,7 +887,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      */
     async requestCreat(icon: number, name: string, quick: boolean, caller?: object): Promise<LeagueRequestResult> {
         const leagueName = typeof name === 'string' ? name : '';
-        if (!isLeagueNameUsable(leagueName)) return 'failed';
+        if (!isLeagueNameUsable(leagueName)) return NetRequestStatus.Failed;
         return this.send(() => new RequestUnionCreate({
             icon: leagueCreateBannerIndexOf(icon),
             name: leagueName,
@@ -928,7 +929,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     }
 
     async edit(type: number, content: string, caller?: object): Promise<LeagueRequestResult> {
-        if (!Number.isFinite(type)) return 'failed';
+        if (!Number.isFinite(type)) return NetRequestStatus.Failed;
         return this.send(() => new RequestUnionEdit({ type, content } as any, caller));
     }
 
@@ -972,7 +973,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      */
     async buyStoreGoods(id: number, caller?: object): Promise<ILeagueRewardResult> {
         const goodsId = Number.isFinite(id) ? Math.trunc(id) : 0;
-        if (goodsId <= 0) return { status: 'failed', rewards: [] };
+        if (goodsId <= 0) return { status: NetRequestStatus.Failed, rewards: [] };
         return this.sendWithRewards<CmdShopBuyRspMsg>(
             (onRsp) => new RequestShopBuy({
                 id: goodsId,
@@ -1196,7 +1197,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
 
     async requestTaskReward(resId: number, caller?: object): Promise<ILeagueRewardResult> {
         const id = Number.isFinite(resId) ? Math.trunc(resId) : 0;
-        if (id <= 0) return { status: 'failed', rewards: [] };
+        if (id <= 0) return { status: NetRequestStatus.Failed, rewards: [] };
         return this.sendWithRewards<CmdTaskUnionGetRewardRspMsg>(
             (onRsp) => new RequestTaskUnionGetReward({ resId: id } as any, caller, onRsp),
             (rsp) => rsp.ret ? rsp.tlCmdGoods ?? [] : null,
@@ -1205,7 +1206,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
 
     async requestTaskAdvert(resId: number, caller?: object): Promise<LeagueRequestResult> {
         const id = Number.isFinite(resId) ? Math.trunc(resId) : 0;
-        if (id <= 0) return 'failed';
+        if (id <= 0) return NetRequestStatus.Failed;
         return this.send(() => new RequestRoleWatchAdvert(
             { type: LEAGUE_AD_TYPE_UNION_TASK, id } as any,
             caller,
@@ -1214,7 +1215,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
 
     async requestTaskProgressReward(subType: number, caller?: object): Promise<ILeagueRewardResult> {
         const value = Number.isFinite(subType) ? Math.trunc(subType) : 0;
-        if (value <= 0) return { status: 'failed', rewards: [] };
+        if (value <= 0) return { status: NetRequestStatus.Failed, rewards: [] };
         return this.sendWithRewards<CmdTaskUnionGetProgressRewardRspMsg>(
             (onRsp) => new RequestTaskUnionGetProgressReward({ subType: value } as any, caller, onRsp),
             (rsp) => rsp.ret ? rsp.tlCmdGoods ?? [] : null,
@@ -1362,7 +1363,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const status = await GameNet.sendRequest(() => make(
             rsp => { response = rsp; }, () => { response = null; },
         ), { timeoutMs: WRITE_TIMEOUT_MS, tag: 'League' });
-        return status === 'ok' ? response : null;
+        return status === NetRequestStatus.Ok ? response : null;
     }
 
     /**
@@ -1498,7 +1499,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      */
     private memberRequest(make: (id: string) => any, memberId: string): Promise<LeagueRequestResult> {
         const id = toIdString(memberId);
-        if (!id || id === '0') return Promise.resolve('failed');
+        if (!id || id === '0') return Promise.resolve(NetRequestStatus.Failed);
         return this.send(() => make(id));
     }
 
@@ -1513,8 +1514,8 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     ): Promise<ILeagueRewardResult> {
         let rewards: CmdGoods[] | null = null;
         const status = await this.sendWithResponse(make, rsp => { rewards = rewardsOf(rsp); });
-        if (status !== 'ok') return { status, rewards: [] };
-        return rewards === null ? { status: 'failed', rewards: [] } : { status: 'ok', rewards };
+        if (status !== NetRequestStatus.Ok) return { status, rewards: [] };
+        return rewards === null ? { status: NetRequestStatus.Failed, rewards: [] } : { status: NetRequestStatus.Ok, rewards };
     }
 
     /** 保留响应数据；离线、超时和异常都收口为请求状态。 */
@@ -1527,8 +1528,8 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             applied = true;
             onResponse(rsp);
         }), { timeoutMs: WRITE_TIMEOUT_MS, tag: 'League' });
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 }
 

@@ -245,7 +245,7 @@ export class PopupBase extends Component {
     // ============================================================
 
     @property({ group: '弹窗', tooltip: '所属层级：数值越大越靠上（0 普通 / 1 系统 / 2 顶层）' })
-    popupLayer: PopupLayer = PopupLayer.NORMAL;
+    popupLayer: PopupLayer = PopupLayer.Normal;
 
     @property({
         group: '弹窗',
@@ -514,7 +514,7 @@ export class PopupBase extends Component {
     /** @internal 由 PopupManager 调用。 */
     public async _internalOpen(serialId: number, params: IPopupOpenParams, layer: PopupLayer): Promise<void> {
         const prefabPath = (this.constructor as typeof PopupBase).prefabPath || '(dynamic)';
-        const layerLabel = layer === PopupLayer.NORMAL ? 'NORMAL' : layer === PopupLayer.SYSTEM ? 'SYSTEM' : 'TOP';
+        const layerLabel = layer === PopupLayer.Normal ? 'NORMAL' : layer === PopupLayer.System ? 'SYSTEM' : 'TOP';
         console.log(`[PopupBase] 弹窗加载就绪: ${this.className} | layer: ${layerLabel} | prefab: ${prefabPath} | serial: ${serialId}`);
         this._openContext?.cancel();
         this._resourceScope.dispose();

@@ -1,11 +1,11 @@
 import { _decorator, Component, Label, Sprite, SpriteFrame, UIOpacity } from 'cc';
+import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
+import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
+import { ZC_CARD_FADE_START_PROGRESS } from '../model/ZCBattlePresentationQueue';
+import { rarityOfTier, ZCCardRarity } from '../model/ZCCombatCatalog';
 import { ZCBuildingType, type ZCCardReveal } from '../model/ZCGameTypes';
 import type { ZCOwner } from '../model/ZCMapConfig';
-import { ZC_CARD_FADE_START_PROGRESS } from '../model/ZCBattlePresentationQueue';
-import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
-import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
-import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
-import { zcBuildingArt, elasticPopScale, mapToViewX, mapToViewY, POP_FROM_SCALE } from './ZCGameViewUtil';
+import { elasticPopScale, mapToViewX, mapToViewY, POP_FROM_SCALE, zcBuildingArt } from './ZCGameViewUtil';
 import { ZC_EFFECT_COLORS } from './ZCTheme';
 
 const { ccclass, property } = _decorator;
@@ -204,16 +204,17 @@ export class ZCCardRevealView extends Component {
 
     /** 卡框选图：资源点优先用灰蓝专用框（表达「资源点」而非品级），缺图退回按品级。*/
     private frameFor(reveal: Readonly<ZCCardReveal>): SpriteFrame | null {
-        if (reveal.building === 'mine' && this.resourceFrame) return this.resourceFrame;
+        if (reveal.building === ZCBuildingType.Mine && this.resourceFrame) return this.resourceFrame;
         return this.frameForTier(reveal.tier);
     }
 
+    /** 对局档位还原成品级后选图：档位由品级表反序派生，不在这里手写 1~4。*/
     private frameForTier(tier: number): SpriteFrame | null {
-        switch (tier) {
-            case 1: return this.greenFrame;
-            case 2: return this.blueFrame;
-            case 3: return this.purpleFrame;
-            case 4: return this.goldFrame;
+        switch (rarityOfTier(tier)) {
+            case ZCCardRarity.Green: return this.greenFrame;
+            case ZCCardRarity.Blue: return this.blueFrame;
+            case ZCCardRarity.Purple: return this.purpleFrame;
+            case ZCCardRarity.Gold: return this.goldFrame;
             default: return null;
         }
     }
@@ -240,21 +241,21 @@ export class ZCCardRevealView extends Component {
     */
     private frameForBuilding(building: ZCBuildingType, _owner: ZCOwner): SpriteFrame | null {
         switch (building) {
-            case 'mine': return this.mineFrame;
+            case ZCBuildingType.Mine: return this.mineFrame;
             default: return null;
         }
     }
 
     /**
-     * 运气评语切图，按品级；蓝品级（2）暂借绿品级那张（美术只导了 3 张）。
-     * 美术补出蓝评语切图后把 `case 2` 拆成独立字段即可（卡框 `frameForTier` 的 `case 2` 别一起动）。
+     * 运气评语切图，按品级；蓝品级暂借绿品级那张（美术只导了 3 张）。
+     * 美术补出蓝评语切图后把 `ZCCardRarity.Blue` 拆成独立字段即可（卡框的蓝色分支别一起动）。
     */
     private luckTextFrameForTier(tier: number): SpriteFrame | null {
-        switch (tier) {
-            case 1:
-            case 2: return this.luckTextGreenFrame;
-            case 3: return this.luckTextPurpleFrame;
-            case 4: return this.luckTextGoldFrame;
+        switch (rarityOfTier(tier)) {
+            case ZCCardRarity.Green:
+            case ZCCardRarity.Blue: return this.luckTextGreenFrame;
+            case ZCCardRarity.Purple: return this.luckTextPurpleFrame;
+            case ZCCardRarity.Gold: return this.luckTextGoldFrame;
             default: return null;
         }
     }

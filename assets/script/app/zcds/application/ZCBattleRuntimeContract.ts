@@ -71,7 +71,7 @@ export interface IZCBattleView {
      *
      * 可选：纯表现，用例夹具与未接 UI 的入口不必实现；实现方是 `ZCGameHUDView.playArtifactWater`。
      */
-    playArtifactWater?(): void;
+    playArtifactWater?(preservePlaying?: boolean): void;
     resetCamera(): void;
     /** 点击兵营：在战斗 HUD 左上角展开兵营信息（数据由模型层装配）。*/
     showBarracksInfo(info: IZCBarracksInfoPresentation): void;

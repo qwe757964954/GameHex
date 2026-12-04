@@ -926,6 +926,27 @@ test('神器充满后转换成可用次数，释放后扣除一次并进入 1 �
     assert.equal(game.snapshot.artifactCooldown, 0);
 });
 
+test('敌方神器延迟结算，只伤害其他阵营，且读档保留待结算施法', () => {
+    const config = { ...captureZCMatchConfig(), aiArtifactIds: { enemy: 69001 } };
+    const snapshot = ZCGameModel.createInitialState(() => 0.1, config);
+    snapshot.aiArtifacts = {
+        enemy: { artifactReadyUses: 1, artifactCharge: 0, artifactCooldown: 0, effectUntil: 0, pendingAt: [] },
+    };
+    snapshot.units = [makeUnit(1, 'player', ZC_PLAYER_HOME_ID), makeUnit(2, 'enemy', ZC_ENEMY_HOME_ID)];
+    snapshot.nextUnitId = 3;
+    const model = new ZCGameModel(snapshot, () => 0.1, config);
+    model.tick(ZC_SIMULATION_STEP_SECONDS);
+    const cast = model.exportSnapshot();
+    assert.equal(cast.units[0].hp, 95);
+    assert.equal(cast.aiArtifacts.enemy.pendingAt.length, 1);
+    const restored = new ZCGameModel(cast, () => 0.1, config);
+    tickArtifactImpact(restored);
+    assert.equal(restored.snapshot.units.find(unit => unit.id === 1)?.hp, 35);
+    assert.equal(restored.snapshot.units.find(unit => unit.id === 2)?.hp, 100);
+    assert.ok(restored.snapshot.aiArtifacts.enemy.effectUntil > restored.snapshot.elapsedSeconds);
+    assert.equal(restored.snapshot.enemyFrozenSeconds, 0);
+});
+
 test('神器伤害要等全屏水浪播完才结算：点击只排队，到点扣血冻结，连点各算一次', () => {
     const seed = new ZCGameModel(null, () => 0.1);
     const snapshot = cloneSnapshot(seed);
@@ -1502,7 +1523,18 @@ test('植物占领世界普攻特效接入：每张卡用自己的独立行，�
     const treant = skillRows.get(30711)!;
     assert.equal(treant.empoweredEvery, 6, '火焰树妖每 6 次普攻强化一次（累计够 6 次放 1 次灼热地带）');
     assert.equal(treant.empoweredSkillId, 30811, '火焰树妖强化击必须指向 30811 灼热地带');
-    assert.equal(Number(skillRows.get(30811)!.mode), ZCCombatEventType.Area, '灼热地带必须是 area 模式，才会在目标点建持续区域');
+    //  `mode` 列已从数字 1/2/3 迁到英文 id（`area`），两种写法都算 —— 与 `combatEventType` 同口径。
+    const MODE_IDS: Record<string, number> = {
+        melee: ZCCombatEventType.Melee,
+        projectile: ZCCombatEventType.Projectile,
+        area: ZCCombatEventType.Area,
+    };
+    const scorchedMode = skillRows.get(30811)!.mode;
+    assert.equal(
+        typeof scorchedMode === 'number' ? scorchedMode : MODE_IDS[String(scorchedMode)],
+        ZCCombatEventType.Area,
+        '灼热地带必须是 area 模式，才会在目标点建持续区域',
+    );
 
     // 玉林好汉（68004）2026-10-30：换上自己的飞镖普攻 30716 + 精英猎手 30821。
     // 它与上面那批「只换特效」的独立行不同 —— 节拍（每 10 秒）、强化目标（30821）都是角色定制的，
@@ -1529,15 +1561,25 @@ test('植物占领世界普攻特效接入：每张卡用自己的独立行，�
     //  2026-10-30（花果 / 僵尸技能落地）：吞噬大嘴花 30712 与运动霸 30713 也变成了
     //  「角色定制链」—— 独立行不再只是换特效，节拍与强化目标都指向自己的主动技。
     //  它们的特效预设仍是自己的序列帧，源职业行的特效也回退成了 r340 原值。
+    //  `trigger` 列可能导成英文 id（`every_n_attacks`）也可能导成数字 1/2，这里比的是**原始表值**
+    //  （不是解析后的 profile），所以先按 `optionalTrigger` 的口径归一，免得把某一种导出形态写死。
+    const triggerIdOf = (value: unknown): number => {
+        if (typeof value === 'number') return value;
+        const raw = String(value ?? '').trim();
+        if (raw === 'every_seconds') return ZCSkillTrigger.everySeconds;
+        if (raw === 'every_n_attacks') return ZCSkillTrigger.everyNAttacks;
+        return Number(raw);
+    };
+
     const mouth = skillRows.get(30712)!;
-    assert.deepEqual([mouth.trigger, mouth.empoweredEvery, mouth.empoweredSkillId],
+    assert.deepEqual([triggerIdOf(mouth.trigger), mouth.empoweredEvery, mouth.empoweredSkillId],
         [ZCSkillTrigger.everyNAttacks, 5, 30842], '吞噬大嘴花：每 5 次普攻 → 穿刺利刃 30842');
     assert.ok(String(mouth.effectPrefabPath).endsWith('吞噬大嘴花_普攻/吞噬大嘴花_普攻'));
     assert.ok(String(skillRows.get(30221)!.effectPrefabPath).endsWith('长戟兵_撕裂/长戟兵_撕裂'),
         '30221 长戟兵普攻的特效必须还是自己的');
 
     const athlete = skillRows.get(30713)!;
-    assert.deepEqual([athlete.trigger, athlete.cooldown, athlete.empoweredSkillId, athlete.secondarySkillId],
+    assert.deepEqual([triggerIdOf(athlete.trigger), athlete.cooldown, athlete.empoweredSkillId, athlete.secondarySkillId],
         [ZCSkillTrigger.everySeconds, 14, 30853, 30852], '运动霸：14 秒 → 天外飞石 30853，副轨能量光束 30852');
     assert.ok(String(athlete.effectPrefabPath).endsWith('消灭学霸_普攻/消灭学霸_普攻'));
     assert.ok(String(skillRows.get(30241)!.effectPrefabPath).endsWith('重骑兵_践踏/重骑兵_践踏'),

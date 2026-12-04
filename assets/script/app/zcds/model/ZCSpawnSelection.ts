@@ -9,7 +9,7 @@ import {
     type ZCMapResourcePoint,
     ZCOwner,
     type ZCPlayerCount,
-    type ZCSection,
+    type ZCSection, ZCCityMode,
 } from './ZCMapConfig';
 
 const ZC_SPAWN_SELECTION_SECONDS = 10;
@@ -68,7 +68,7 @@ export class ZCSpawnSelection {
         private readonly random: () => number = Math.random,
         private readonly ownerDefenceTowers?: ZCMatchConfig['ownerDefenceTowers'],
     ) {
-        if ((map.cityMode ?? 'fixed') !== 'select') throw new Error('只有自选主城地图才能进入选点阶段');
+        if ((map.cityMode ?? ZCCityMode.Fixed) !== 'select') throw new Error('只有自选主城地图才能进入选点阶段');
         this.owners = ownersForPlayerCount(map.playerCount ?? 2);
         this.hasPaintedSections = (map.sections ?? []).some((section) => section > 0);
         this.usesDepthRegionsForHomeSelection = !!map.regions?.length;
@@ -145,10 +145,7 @@ export class ZCSpawnSelection {
             && state.confirmedHexId === null && state.selectedHexId !== null;
     }
 
-    /**
-     * 资源点在选点阶段的预览项 id（组内权重最高者）。选点阶段还没抽签，
-     * 只能拿「最可能的那个」显示图标；与旧实现同口径。
-    */
+    /** 选点阶段的预览项 ID，用于渲染资源图标。*/
     resourceItemIdAt(hexId: number): number | null {
         const point = this.resourceByHex.get(hexId);
         if (!point) return null;
@@ -457,7 +454,7 @@ export function resolveZCSpawnMatchConfig(
     }
     const map: ZCMatchMap = {
         ...source.map,
-        cityMode: 'fixed',
+        cityMode: ZCCityMode.Fixed,
         homes,
         playerHomeId: homes[0],
         enemyHomeId: homes[1],

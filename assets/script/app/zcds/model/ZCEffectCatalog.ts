@@ -2,18 +2,26 @@
 
 import { ZC_EFFECT_TUNING } from './ZCEffectTuning';
 import type { IZCBulletSpin } from './ZCBulletSpin';
-import type { IZCBulletWobble } from './ZCBulletWobble';
+import { ZCBulletWobbleAxis, type IZCBulletWobble } from './ZCBulletWobble';
+import { ZCCombatTargetKind } from './ZCGameTypes';
 //  只借类型（`import type` 编译期擦除，不会把 `ZCCombatCatalog` 拉进运行时依赖图）。
 import { ZCAttackTrait } from './ZCCombatCatalog';
 
 /** 特效锚点：`caster` = 出手方（既有口径）、`midpoint` = 攻击者与受击目标的连线中点、
  *  `target` = 受击方（「一定落在目标坐标」的重击类）。*/
-export type ZCEffectAnchor = 'caster' | 'midpoint' | 'target';
+export enum ZCEffectAnchor {
+    Caster = 'caster',
+    Midpoint = 'midpoint',
+    Target = 'target',
+}
 
 /** 特效层级：`ground` = 铺在地上（棋盘之上、动态对象之下）；`top` = 动态对象最上层。*/
-export type ZCEffectLayer = 'ground' | 'top';
+export enum ZCEffectLayer {
+    Ground = 'ground',
+    Top = 'top',
+}
 export type ZCEffectTint = readonly [number, number, number];
-export type ZCEffectHitSurface = 'unit' | 'wall' | 'building';
+export type ZCEffectHitSurface = ZCCombatTargetKind;
 
 export interface IZCEffectFlight {
     readonly speed: number;               // 世界坐标 px/s
@@ -407,7 +415,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
     {
         prefabPath: ZC_EFFECT_PATHS.deerGuard,
         nodeScale: 100 / 685,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         overlayChild: 'fx_火船',
         notes: '画布高 685->100px；层序按 area 置顶',
     },
@@ -429,7 +437,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
     {
         prefabPath: ZC_EFFECT_PATHS.chargeDash,
         nodeScale: 0.4,
-        anchor: 'midpoint',
+        anchor: ZCEffectAnchor.Midpoint,
         // 轻骑兵冲锋残影保留在此处仅用于给轻骑兵普攻配表路径提供锚点，三类冲锋技能已统一使用 warriorQi。
         notes: '线段中点残影（仅 30191 配表路径在用，已不在冲锋车道上）',
     },
@@ -440,7 +448,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
     },
     {
         prefabPath: ZC_EFFECT_PATHS.nutAttack,
-        anchor: 'midpoint',
+        anchor: ZCEffectAnchor.Midpoint,
         notes: '30802/30803 播在出手与受击中点',
     },
     {
@@ -491,9 +499,9 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
     },
     {
         prefabPath: ZC_EFFECT_PATHS.quakeStrike,
-        anchor: 'target',
+        anchor: ZCEffectAnchor.Target,
         // area 默认压地面，重击柱需置顶
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         // 重击特效尺寸已按判定范围直接烘焙在画布中，改动判定半径时需同步更新构建脚本与技能参数。
         notes: '68009 重击；地面裂纹匹配判定圆',
         durationSeconds: ZC_EFFECT_TUNING.quakeStrikeSeconds,
@@ -502,7 +510,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         // 机甲菇武器绞杀扇形挥击配置；贴图尖端朝横向正轴，必须显式设置 facingDegrees 为 0 才能按施法方向旋转。
         prefabPath: ZC_EFFECT_PATHS.jiajiguFan,
         facingDegrees: 0,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         // 一次性 19 帧 = 0.792s，与 `ZC_FAN_SWEEP_SECONDS` 同源（见 ZCFanSweepFx）。
         durationSeconds: ZC_EFFECT_TUNING.fanSweepSeconds,
         notes: '扇形挥击：前伸 = fanRadius（150 逻辑 = 115.31 屏上 px）',
@@ -510,13 +518,13 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
     {
         // 技能范围白环配置于地面层且不跟随单位，显示尺寸完全由事件级 effectScale 决定。
         prefabPath: ZC_EFFECT_PATHS.skillRangeRing,
-        layer: 'ground',
+        layer: ZCEffectLayer.Ground,
         notes: '技能范围圈：scale 1 = 横向半径 256 屏上 px，纵向 214（透视 0.8361）',
     },
     {
         // 运动霸天外飞石特效配置，由技能配置表路径直接驱动；因表现包含空中坠落与火柱，需置于 top 层防止被落点单位遮挡，尺寸已烘焙在预制体内部。
         prefabPath: ZC_EFFECT_PATHS.yundongbaMeteor,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         // 天外飞石完整动画为 33 帧（1.375 秒），通过指定固定播放时长覆盖区域零间隔配置导致的瞬时回收。
         durationSeconds: ZC_EFFECT_TUNING.meteorSlamSeconds,
         notes: '天外飞石：爆点外沿 = 判定圆（areaRadius 80 → 123 屏上 px）',
@@ -527,7 +535,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         // 设置全局 nodeScale 为 0.5 使光环直径匹配半个角色身位，且不随缩放压低垂直抬升量 49，保持中心落在身体腰线。
         prefabPath: ZC_EFFECT_PATHS.healAura,
         nodeScale: 0.5,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         durationSeconds: ZC_EFFECT_TUNING.healAuraSeconds,
         notes: '通用治疗光环：动画 eff_buff_heal（一次性 1.0s），基准 0.5 × 体型半程跟随',
     },
@@ -535,7 +543,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         // 战士通用剑气配置：
         // 启用 flight 使其按起止点逐帧飞行并旋转；贴图凸面朝横向负轴，故朝向偏移设为 180 度；尺寸已烘焙在画布中，寿命沿用冲锋时间常数。
         prefabPath: ZC_EFFECT_PATHS.warriorQi,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         flight: {
             speed: 420,
             minSeconds: 0.14,
@@ -549,7 +557,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         // 启用 flight 以便弹道与落点表现都能读取朝向偏移；素材正向为纵向正轴，故朝向偏移设为负 90 度使弹头始终朝前；
         // 尺寸已在预制体内完成缩印，且禁用按距离拉伸以维持固定冰弹形态。
         prefabPath: ZC_EFFECT_PATHS.iceMageBullet,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         flight: {
             speed: 420,
             minSeconds: 0.12,
@@ -562,89 +570,89 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         //  命中爆炸与弹体同一个 prefab 家族（13 帧一次性 1.083s @12）。
         //  不给 `flight`：命中是原地播的一次性演出，没有"飞行方向"可言。
         prefabPath: ZC_EFFECT_PATHS.iceMageBulletImpact,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '冰法师通用子弹命中；13 帧一次性，尺寸烘焙在 prefab（0.5 ⇒ 屏上 88×128）',
     },
     // 七款通用卡牌子弹均已在预制体内烘焙缩放且素材正向为横向正轴，故目录不设 nodeScale 与 flight 偏移。
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletPea,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '豌豆游侠子弹：绿球，屏上 23.5×23.5（第 58 批在整批口径上再 ×0.7）；普攻 30701 + 机关枪连发共用',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletDujuan,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         // 毒箭菇子弹飞行中沿纵轴做挤压缩放抖动。
-        wobble: { axis: 'y', amount: 0.05, periodSeconds: 0.28 },
+        wobble: { axis: ZCBulletWobbleAxis.Y, amount: 0.05, periodSeconds: 0.28 },
         notes: '毒箭菇子弹：蘑菇，屏上 48×48；蘑菇爆炸 101704 的**飞行段**（落地仍播陷阱）',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletJack,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '杰克藕子弹：橙子弹头，屏上 63×37；普攻 30717 + 戈壁箭雨弹道雨共用',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletMouth,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         // 杰克藕弹体飞行中沿横轴做伸缩摆动。
-        wobble: { axis: 'x', amount: 0.05, periodSeconds: 0.28 },
+        wobble: { axis: ZCBulletWobbleAxis.X, amount: 0.05, periodSeconds: 0.28 },
         notes: '大嘴花子弹：蛇形藤，屏上 79×29；破阵术 100701 的投枪弹体',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletPeach,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '仙桃行者子弹：红金箭，屏上 96×21；破阵术 100901 的投枪弹体',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletYulin,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '玉林好汉子弹：玉米粒，屏上 59×39；普攻 30716',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletCurse,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '诅咒菇子弹：弯刀，屏上 84×28；破阵术 101802 的投枪弹体（拖尾染紫）',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletDurian,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '榴莲子弹：带刺球，屏上 34×33',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletRugby,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         //  2 圈/秒：与篮球同一句需求（「1 秒转 2 圈」）。负号在纯函数里加，这里只写圈数。
         spin: { turnsPerSecond: 2 },
         notes: '橄榄球子弹：椭圆球，屏上 32×36',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.cardBulletBasket,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         spin: { turnsPerSecond: 2 },
         notes: '篮球子弹：球，屏上 34×34',
     },
     // 风炮菇与水手菇子弹素材正向为横向正轴，因此无需配置飞行朝向偏移；缩放已烘焙在预制体内部。
     {
         prefabPath: ZC_EFFECT_PATHS.windCannonBullet,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '风炮菇子弹：12 帧 @12fps 循环（1.0s），屏上 31.8×35.6；普攻 30401',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.windCannonBulletImpact,
-        layer: 'top',
-        anchor: 'target',
+        layer: ZCEffectLayer.Top,
+        anchor: ZCEffectAnchor.Target,
         //  12 帧 @28 = 0.429s：命中事件只活 0.35s（`pushImpactEffect`），按 12fps 播只会看见 4 帧。
         notes: '风炮菇命中：12 帧 @28 一次性（0.429s），屏上 85×100',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.sailorBullet,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '水手菇子弹：6 帧 @12fps 循环（0.5s），屏上 45.9×24.6；普攻 30262',
     },
     {
         prefabPath: ZC_EFFECT_PATHS.sailorBulletImpact,
-        layer: 'top',
-        anchor: 'target',
+        layer: ZCEffectLayer.Top,
+        anchor: ZCEffectAnchor.Target,
         notes: '水手菇命中：10 帧 @24 一次性（0.417s），屏上 85×100',
     },
     // ── 守卫塔────────────────────────────────────────────
@@ -656,7 +664,7 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         // （回落 `caster`，别读成「贴在塔身上」）；置顶才不会被弹道上的角色挡住。
         // 拖尾在 `ZC_EFFECT_TRAIL_SPECS`（白色三角形，与 68010 导弹同一族）。
         prefabPath: ZC_EFFECT_PATHS.towerArrow,
-        layer: 'top',
+        layer: ZCEffectLayer.Top,
         notes: '69001 箭塔弹体：弓兵通用箭矢，`pvpSkill` 30691；白三角拖尾在拖尾表',
     },
     {
@@ -664,8 +672,8 @@ export const ZC_EFFECT_SPECS: readonly IZCEffectSpec[] = Object.freeze([
         // 播放雷武将的闪电特效（序列帧）」⇒ 锚点必须是 `target`，不是 `caster`。
         // 层置顶：雷电从天上劈在单位身上，压地面层会被单位自己盖住。
         prefabPath: ZC_EFFECT_PATHS.thunderGeneral,
-        layer: 'top',
-        anchor: 'target',
+        layer: ZCEffectLayer.Top,
+        anchor: ZCEffectAnchor.Target,
         notes: '69002 电塔落雷：雷法师武将闪电序列帧，`pvpSkill` 30692（mode=melee）',
     },
 ]);
@@ -773,9 +781,9 @@ export const ZC_EFFECT_BEAM_SPECS: Readonly<Record<string, IZCEffectBeamSpec>> =
 
 /** 受击特效的锚点纵向补偿（视图 px），按受击表面而不是 prefab 路径。*/
 const ZC_HIT_FX_SURFACE_LIFT_Y: Readonly<Record<ZCEffectHitSurface, number>> = {
-    unit: 0,
-    wall: 0,
-    building: 15.651,
+    [ZCCombatTargetKind.Unit]: 0,
+    [ZCCombatTargetKind.Wall]: 0,
+    [ZCCombatTargetKind.Building]: 15.651,
 };
 
 const SPEC_BY_PATH = new Map<string, IZCEffectSpec>();
@@ -812,7 +820,7 @@ export function zcEffectNodeScaleOf(
 export function zcEffectAnchorOf(
     effectPrefabPath: string | null | undefined,
 ): ZCEffectAnchor {
-    return zcEffectSpecOfPath(effectPrefabPath)?.anchor ?? 'caster';
+    return zcEffectSpecOfPath(effectPrefabPath)?.anchor ?? ZCEffectAnchor.Caster;
 }
 
 export function zcEffectLiftYOf(
@@ -889,7 +897,7 @@ export function zcEffectWobbleOf(
 ): IZCBulletWobble | null {
     const wobble = zcEffectSpecOfPath(effectPrefabPath)?.wobble;
     if (!wobble) return null;
-    if (wobble.axis !== 'x' && wobble.axis !== 'y') return null;
+    if (wobble.axis !== ZCBulletWobbleAxis.X && wobble.axis !== ZCBulletWobbleAxis.Y) return null;
     if (!Number.isFinite(wobble.amount) || wobble.amount <= 0) return null;
     if (!Number.isFinite(wobble.periodSeconds) || wobble.periodSeconds <= 0) return null;
     return wobble;

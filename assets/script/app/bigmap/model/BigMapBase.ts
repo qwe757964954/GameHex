@@ -16,7 +16,7 @@ import { hexGridNeighborIds } from '../../../core/hex/HexGridLayout';
 import {
     BigMapQueueState,
     BIGMAP_BUILD_RES,
-    type BigMapResType,
+    BigMapResType,
     type IBigMapBuildingInstance,
     type IBigMapConfig,
     type IBigMapBaseState,
@@ -41,7 +41,13 @@ export function bigMapPlotNeighbors(hexId: number, plotRows: number, plotCols: n
 }
 
 function emptyRes(): Record<BigMapResType, number> {
-    return { grain: 0, wood: 0, iron: 0, coin: 0, stamina: 0 };
+    return {
+        [BigMapResType.Grain]: 0,
+        [BigMapResType.Wood]: 0,
+        [BigMapResType.Iron]: 0,
+        [BigMapResType.Coin]: 0,
+        [BigMapResType.Stamina]: 0,
+    };
 }
 
 /** 新号初始状态：资源取 `startAmount`，主城自动落在中心格（避免开局空场地寸步难行）。 */
@@ -112,8 +118,8 @@ export function bigMapBuildingCountWithQueue(state: IBigMapBaseState, buildingId
 
 /** 资源栏上限：主城 `resCap` 控制建造三种资源；货币与行动力各有自己的上限。 */
 export function bigMapResCap(config: IBigMapConfig, state: IBigMapBaseState, res: BigMapResType): number {
-    if (res === 'stamina') return config.stamina.staminaMax;
-    if (res === 'coin') return Number.POSITIVE_INFINITY;
+    if (res === BigMapResType.Stamina) return config.stamina.staminaMax;
+    if (res === BigMapResType.Coin) return Number.POSITIVE_INFINITY;
     const level = bigMapMainLevel(config, state);
     const levelConfig = config.levels.get(config.mainBuildingId)?.get(level);
     return levelConfig ? levelConfig.resCap : Number.POSITIVE_INFINITY;
@@ -322,7 +328,7 @@ export function bigMapMissingResList(
     cost: { readonly costGrain: number; readonly costWood: number; readonly costIron: number },
 ): readonly IBigMapMissingRes[] {
     const need: [BigMapResType, number][] = [
-        ['grain', cost.costGrain], ['wood', cost.costWood], ['iron', cost.costIron],
+        [BigMapResType.Grain, cost.costGrain], [BigMapResType.Wood, cost.costWood], [BigMapResType.Iron, cost.costIron],
     ];
     const lack: IBigMapMissingRes[] = [];
     for (const [res, amount] of need) {
@@ -672,8 +678,8 @@ export function bigMapCanAfford(
     cost: { readonly costGrain: number; readonly costWood: number; readonly costIron: number },
 ): boolean {
     return BIGMAP_BUILD_RES.every((res) => {
-        if (res === 'grain') return state.res.grain >= cost.costGrain;
-        if (res === 'wood') return state.res.wood >= cost.costWood;
+        if (res === BigMapResType.Grain) return state.res.grain >= cost.costGrain;
+        if (res === BigMapResType.Wood) return state.res.wood >= cost.costWood;
         return state.res.iron >= cost.costIron;
     });
 }

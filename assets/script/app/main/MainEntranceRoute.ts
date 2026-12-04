@@ -1,7 +1,7 @@
 /** 主界面入口 open.url → 要打开的界面；只登记已落地界面的白名单，未登记返回 none。 */
 
 // 这个联合必须写成单行：`tests/seven-day.test.ts` 用字面正则钉住它，改多行前先同步守卫。
-export type EntrancePopupKey = 'firstRecharge' | 'sevenDay' | 'monthCardGift' | 'gift' | 'activity' | 'battleToken' | 'friend' | 'mail' | 'chat' | 'role' | 'limitTimeBuy';
+export type EntrancePopupKey = 'firstRecharge' | 'sevenDay' | 'monthCardGift' | 'gift' | 'activity' | 'battleToken' | 'friend' | 'mail' | 'chat' | 'role' | 'limitTimeBuy' | 'wall';
 
 export type EntranceRoute =
     | { readonly kind: 'popup'; readonly key: EntrancePopupKey }
@@ -28,6 +28,7 @@ const POPUP_URLS: Readonly<Record<string, EntrancePopupKey>> = {
     TabRoleMain: 'role',
     // 限时礼包（open refId=421）→ 限时活动三页签。
     LayerLimitTimeBuy: 'limitTimeBuy',
+    TabWalls: 'wall',
 };
 
 /** url → 路由。未登记 / 空值返回 none，不抛。 */

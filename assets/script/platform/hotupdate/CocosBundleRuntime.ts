@@ -6,6 +6,7 @@ import type {
     IHotUpdateProgress,
 } from '../../core/update/HotUpdateTypes';
 import { CocosBundleRegistry } from './CocosBundleRegistry';
+import { BundleRequiredAt, HotUpdatePhase } from '../../core/update/HotUpdateTypes';
 
 /** 使用 Creator 的远程 Bundle 管线统一覆盖小游戏和原生平台。 */
 export class CocosBundleRuntime implements IHotUpdateBundleRuntime {
@@ -23,14 +24,14 @@ export class CocosBundleRuntime implements IHotUpdateBundleRuntime {
             const roots = startupBundles.length
                 ? startupBundles
                 : Object.entries(manifest.bundles)
-                    .filter(([, bundle]) => bundle.requiredAt === 'startup')
+                    .filter(([, bundle]) => bundle.requiredAt === BundleRequiredAt.Startup)
                     .map(([name]) => name);
             const order = resolveBundleLoadOrder(manifest.bundles, roots);
             for (let index = 0; index < order.length; index += 1) {
                 const name = order[index];
                 const descriptor = manifest.bundles[name];
                 onProgress?.({
-                    phase: 'loading-bundles',
+                    phase: HotUpdatePhase.LoadingBundles,
                     message: `正在准备资源 ${name}`,
                     completed: index,
                     total: order.length,
@@ -39,7 +40,7 @@ export class CocosBundleRuntime implements IHotUpdateBundleRuntime {
                 await this.loadBundle(name, descriptor.url, descriptor.version);
                 loadedThisAttempt.push(name);
                 onProgress?.({
-                    phase: 'loading-bundles',
+                    phase: HotUpdatePhase.LoadingBundles,
                     message: `资源 ${name} 已就绪`,
                     completed: index + 1,
                     total: order.length,

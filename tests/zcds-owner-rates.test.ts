@@ -164,8 +164,8 @@ test('服务端增量属性走累加通道：addRate 按基础值打折、add �
     const loadouts = compileZCCombatBuild({
         unitId: sampleUnit.unitId,
         serverModifiers: [
-            { statId: 'attack', operation: 2, value: -0.2 },
-            { statId: 'maxHp', operation: 1, value: -10 },
+            { statId: 'attack', operation: 'addRate', value: -0.2 },
+            { statId: 'maxHp', operation: 'add', value: -10 },
         ],
     }, [sampleUnit]);
     const actual = resolveZCUnitDefinition(sampleUnit, loadouts);
@@ -177,7 +177,7 @@ test('服务端增量属性走累加通道：addRate 按基础值打折、add �
     const withOverride = compileZCCombatBuild({
         unitId: sampleUnit.unitId,
         serverAttributes: { attack: 42 },
-        serverModifiers: [{ statId: 'attack', operation: 2, value: -0.2 }],
+        serverModifiers: [{ statId: 'attack', operation: 'addRate', value: -0.2 }],
     }, [sampleUnit]);
     const overridden = resolveZCUnitDefinition(sampleUnit, withOverride).attack;
     //  严格相等：叠乘后要收敛 IEEE 尾数，`33.60000000000001` 这种值不允许进面板。
@@ -192,7 +192,7 @@ test('服务端增量属性走累加通道：addRate 按基础值打折、add �
     const localRate = {
         sourceKey: 'skill', sourceKind: 'skill' as const, targetUnitId: sampleUnit.unitId,
         appliedModifierIds: [], rawAttributes: {}, statPatch: { attackPct: 50 },
-        typedModifiers: [], skillPlans: [], breakdown: [], effects: [], unsupportedAttributes: [],
+        typedModifiers: [], skillPlans: [], unsupportedAttributes: [],
         configHash: 'test',
     };
     const stacked = resolveZCUnitDefinition(sampleUnit, [...withOverride, localRate]).attack;
@@ -204,7 +204,7 @@ test('阵营倍率在普通成长之后相乘，不覆盖技能参数', () => {
         sourceKey: 'growth', sourceKind: 'growth' as const, targetUnitId: sampleUnit.unitId,
         appliedModifierIds: [], rawAttributes: { skillDamage: 123 },
         statPatch: { attackFlat: 10, attackPct: 50, maxHpFlat: 20 },
-        typedModifiers: [], skillPlans: [], breakdown: [], effects: [], unsupportedAttributes: [], configHash: 'test',
+        typedModifiers: [], skillPlans: [], unsupportedAttributes: [], configHash: 'test',
     };
     const extra = { ...growth, rawAttributes: { skillDuration: 3 }, statPatch: {} };
     const rates = ownerRatesOf(battleUnit([['levelAttackRatio', '0.8', 'levelHpRatio', '0.5']]));

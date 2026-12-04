@@ -152,7 +152,130 @@ export function territoryLevelBubbleText(
     site: TerritoryBubbleSite | null | undefined,
     stage: TerritoryCampaignStage | null | undefined,
 ): string | undefined {
-    if (site?.type === TERRITORY_SITE_TYPE.asyncPvp) return TERRITORY_ASYNC_PVP_BUBBLE_TEXT;
+    if (site?.type === TERRITORY_SITE_TYPE.AsyncPvp) return TERRITORY_ASYNC_PVP_BUBBLE_TEXT;
     if (!stage) return undefined;
     return `${stage.chapterId}-${stage.stage}`;
+}
+
+/**
+ * 装饰建筑**点击气泡**的默认展示秒数（2026-12-02：推土机 / 添加门 / 放大门）。
+ *
+ * 口径：「气泡默认展示 3 秒，再次点击气泡提前关闭」⇒ 3 是**自动收起**的时间，
+ * 手动关闭走的是同一个出口（`TerritoryStationView.toggleDecorationBubble`），不是第二条计时器。
+ */
+export const TERRITORY_DECORATION_BUBBLE_SECONDS = 3;
+
+/**
+ * 说明气泡的**底图**：2026-12-03 美术新给的米白色对话气泡（黑描边 + 底部小尖角）。
+ *
+ * 需求原话：「点击领地装饰建筑弹出的对话使用白色的对话框」。
+ *
+ * 与关卡编号胶囊 `frame_03`（蓝）/ `frame_02`（红）**同尺寸 94×45、同形状**，所以
+ * `MAP_MARKER_BUBBLE_HEIGHT`、气泡落点、文字基线全部不用动 —— 换的只是「哪张图」。
+ * 但语义要分清：编号胶囊是**常驻**的关卡标识，这张只给「点了才弹」的说明气泡用
+ * （判据在 `TerritoryStationView.renderLevelBubble` 的 `tapBubble`）。
+ *
+ * 底图是奶白（`#F6F2E5`），**白字等于没字** ⇒ 文字用**纯黑 + 加粗 + 不描边**，
+ * 字号 / 行高 / 字重与巡逻野怪头顶那只白气泡**完全同源**（`TERRITORY_MONSTER_BUBBLE_*`，
+ * 2026-12-03 口径：领地里所有「米白底对话」只有一种字）。描边在 16 号字上只会糊掉笔画，
+ * 白底黑字的对比度本来就够。
+ */
+export const TERRITORY_DECORATION_BUBBLE_FRAME_PATH = 'image/spawn-region/decor_bubble/spriteFrame';
+
+/**
+ * 说明气泡底图的自然尺寸（94×45，与蓝胶囊一致）。
+ *
+ * 按原尺寸渲染，九宫格只拉中间段：高度必须等于 `MAP_MARKER_BUBBLE_HEIGHT`，
+ * 否则 `applyLevelBubblePosition` 按 45 抬的高度会和实际图对不上（气泡要么扎进地块要么悬空）。
+ */
+export const TERRITORY_DECORATION_BUBBLE_FRAME_WIDTH = 94;
+export const TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT = 45;
+
+/**
+ * 说明气泡底图的**主体 / 尖角**分界（逐行量 PNG，不是照抄 `frame_02` 的数字）。
+ *
+ * `alpha > 60` 逐行量 `decor_bubble.png`（94×45）：row `0..36` 是圆角主体
+ * （row 36 行宽 71，已经是下边缘带圆角的那一行），row `37..44` 只剩中间那条
+ * 从 16px 收到 6px 的尖角 —— 与红胶囊 `frame_02` 的分界**碰巧一样**，
+ * 但两张图各量各的：换底图时这条尾巴必须重测，抄错了表现是「字整体偏下」。
+ */
+export const TERRITORY_DECORATION_BUBBLE_BODY_BOTTOM_ROW = 36;
+
+/** 尖角占掉的行数（含中间那行「既不属于主体也不属于尖角」的分界行）。 */
+export const TERRITORY_DECORATION_BUBBLE_TAIL_ROWS =
+    TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT - TERRITORY_DECORATION_BUBBLE_BODY_BOTTOM_ROW - 1;
+
+/**
+ * 说明气泡里**文字的中心**相对气泡节点中心的抬升（地图像素）。
+ *
+ * 九宫格按 1:1 渲染上下切边 ⇒ 「节点顶边 ↔ raw 0」「节点底边 ↔ raw 45」恒成立，
+ * 主体（raw 0..36）的可见中心就比**节点中心**高 `TAIL_ROWS / 2 = 4`。
+ *
+ * 🔴 不能沿用编号胶囊的 `MAP_MARKER_BADGE_TEXT_Y`（5）：那个数是给 `1-1` 这种两三个字
+ * 「给小尾巴让位」手调的，而说明气泡是整句话，玩家看的是「字有没有坐在白框正中」。
+ * 改用这条尾巴量出来的 4，字块中心 = 白框中心，与尾巴高低、气泡高度都无关。
+ */
+export const TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y =
+    TERRITORY_DECORATION_BUBBLE_TAIL_ROWS / 2;
+
+/**
+ * 手调偏移（地图像素）：真机上觉得字「差一两像素」时只改这一个数。
+ *
+ * 与上面的**几何值**分开的原因：`BODY_CENTER_LIFT_Y` 是从 PNG 量出来的真值（改它等于改事实），
+ * 而这一条是「系统字体的基线比几何中心略高」这类**字体侧**的补偿 ——
+ * 混在一起写，下次换底图重测尾巴时会把人工补偿一起当成测量结果抄走。
+ *
+ * 正数 = 字往上抬。文字的宽度 / 撑开 / 气泡落点都不受它影响。
+ */
+export const TERRITORY_DECORATION_BUBBLE_TEXT_NUDGE_Y = 0;
+
+/** 视图真正写进 `Label.node` 的那个 y：几何中心 + 手调。 */
+export const TERRITORY_DECORATION_BUBBLE_TEXT_Y =
+    TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y + TERRITORY_DECORATION_BUBBLE_TEXT_NUDGE_Y;
+
+/**
+ * 说明气泡的最小宽度 —— 与关卡编号胶囊同宽（88），保证「短文案不会缩成一小坨」。
+ *
+ * ⚠️ 不复用 `MAP_MARKER_BADGE_WIDTH`：那个常量在 `common/MapMarkerBadge`（带 `cc` 类型导入），
+ * 这个模型文件要保持零引擎依赖（判据直接在 Node 里跑）。
+ */
+export const TERRITORY_DECORATION_BUBBLE_MIN_WIDTH = 88;
+
+/**
+ * 说明气泡的宽度上限。
+ *
+ * 文案是整句中文（12~13 字，16 号字 ≈ 195px），按字宽撑开会横向跨 2~3 个格子。
+ * 超过 300 之后九宫格拉得再长也读不清，索性截住 —— 真到那一步该改的是文案，不是气泡。
+ */
+export const TERRITORY_DECORATION_BUBBLE_MAX_WIDTH = 300;
+
+/** 文字左右各留的空白（两侧圆角吃掉的部分 + 一点呼吸感；字不描边，所以不用再给描边留位置）。 */
+export const TERRITORY_DECORATION_BUBBLE_PADDING_X = 16;
+
+/**
+ * 按实测文本宽算气泡宽（纯函数，零 `cc`）。
+ *
+ * 九宫格胶囊（`frame_03`，94×45）拉伸中间段不会变形，所以宽度可以随文字走；
+ * 高度恒 45（一行 20 的行高装得下）。文本量不到（0 / NaN）时退回最小宽，
+ * **不产出 NaN** —— 宽度 NaN 会让 `setContentSize` 静默把节点弄成 0 尺寸。
+ */
+export function territoryDecorationBubbleWidth(textWidth: number): number {
+    if (!(textWidth > 0) || !Number.isFinite(textWidth)) return TERRITORY_DECORATION_BUBBLE_MIN_WIDTH;
+    const width = Math.ceil(textWidth + TERRITORY_DECORATION_BUBBLE_PADDING_X * 2);
+    return Math.min(TERRITORY_DECORATION_BUBBLE_MAX_WIDTH,
+        Math.max(TERRITORY_DECORATION_BUBBLE_MIN_WIDTH, width));
+}
+
+/**
+ * 这一格该不该弹说明气泡：**只给装饰格**（没有 `site` 的随机资源格）。
+ *
+ * 与「木马点播」同一条边界：站点格点下去要派发战斗 / 领取，被气泡吞掉就是「点了没反应」。
+ * `bubbleText` 为空 ⇒ 不弹（表里没配，退化成纯装饰）。
+ */
+export function territoryDecorationBubbleText(
+    site: unknown,
+    bubbleText: string | null | undefined,
+): string {
+    if (site !== null && site !== undefined) return '';
+    return typeof bubbleText === 'string' ? bubbleText.trim() : '';
 }

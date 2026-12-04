@@ -37,7 +37,7 @@ export function territoryChestUnlockId(site: TerritorySite): number {
  * 巡逻宝箱（patrolChest）后续为战斗，不展示体力气泡；按单格状态判定，不作区域扩散。
  */
 export function territoryChestShowsHint(site: TerritorySite, progress: ITerritoryChestHintProgress): boolean {
-    if (site.type !== TERRITORY_SITE_TYPE.fixedResource) return false;
+    if (site.type !== TERRITORY_SITE_TYPE.FixedResource) return false;
     return progress.isCellUnlocked(site.cellId) && !progress.isOwned(site.cellId);
 }
 

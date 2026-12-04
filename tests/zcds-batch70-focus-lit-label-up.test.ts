@@ -58,10 +58,10 @@ test('① 点亮：三档仍在，但灰只落 `locked` 一档（循环分支恒
     assert.match(section, /spine\.color = Color\.WHITE;/,
         '可激活（已解锁）必须回原色 —— 用户原话「按钮可激活颜色要点亮」');
     //  🔴 反向守卫：旧的「只有 active 才白」三元式不许回来（它会把 idle 一起染灰）。
-    assert.equal(/visual === 'active' \? Color\.WHITE/.test(section), false,
+    assert.equal(/visual === ZCMonsterFocusSpineVisual\.Active \? Color\.WHITE/.test(section), false,
         'idle 也被染灰的三元式已下线（第 59 批口径）');
     //  定格分支仍要自己压一次灰：它走另一条 return 路径，不经过上面那行。
-    const lockedBranch = section.slice(section.indexOf("if (visual !== 'locked')"));
+    const lockedBranch = section.slice(section.indexOf('if (visual !== ZCMonsterFocusSpineVisual.Locked)'));
     assert.match(lockedBranch, /spine\.color = MONSTER_FOCUS_DIM_TINT/,
         '未解锁（点不出结果）才压灰');
 });

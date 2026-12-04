@@ -29,6 +29,7 @@ import {
 import type { SevenDayListRow } from './SevenDayTable';
 import type { SevenDayDay } from './SevenDayTypes';
 import { SEVEN_DAY_TEXTS } from './SevenDayTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -534,11 +535,11 @@ export class SevenDayPage extends PopupBase {
         const result = await write();
         this.busy = false;
         if (!this.alive) return;
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             this.setHint(SEVEN_DAY_TEXTS.offline, true);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             this.setHint(SEVEN_DAY_TEXTS.failed, true);
             return;
         }

@@ -1035,11 +1035,11 @@ test('导入地图接受玩家分区上的旧资源点且原样保留资源池',
     assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)), [{ row: 3, column: 3, pool: { chest: 1 } }]);
 });
 
-test('防御塔笔刷保存客户端点位，忽略抽空预览并禁止占领格', async () => {
+test('防御塔笔刷保存客户端点位，空签也使用通用预览并禁止占领格', async () => {
     const { editor, element } = createEditor({ fetch: async (path: string) => ({
         ok: true, json: async () => path === '/api/neutral-resource-groups' ? { groups: [
             { groupId: 20001, name: '防御塔点位', items: [
-                { resourceType: 12, weight: 8000, empty: true }, { resourceType: 12, weight: 2000 },
+                { resourceType: 12, weight: 8000, empty: true },
             ] },
         ] } : { presets: [], assets: [] },
     }) });
@@ -1054,7 +1054,7 @@ test('防御塔笔刷保存客户端点位，忽略抽空预览并禁止占领�
     assert.deepEqual(JSON.parse(JSON.stringify(editor.buildJSON().resourcePoints)), [
         { row: 3, column: 3, groupId: 20001 },
     ]);
-    assert.match(editor.resourceMarkup(), /map-resource%2Ftower/);
+    assert.match(editor.resourceMarkup(), /map-resource%2Ftower_empty"/);
 });
 
 test('塔位笔刷保护普通资源，可用 Esc 退出，并独立清空、撤销', async () => {

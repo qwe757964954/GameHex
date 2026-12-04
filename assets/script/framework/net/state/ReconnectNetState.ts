@@ -2,6 +2,7 @@ import { FW } from "../../FW";
 import { Timer } from "../../utils/Timer";
 import { ToolSet } from "../../utils/Toolset";
 import { BaseNetState } from "./BaseNetState";
+import { NetStateType } from '../NetSocketBase';
 
 export class ReconnectNetState extends BaseNetState {
     public static __cname: string = "ReconnectNetState";
@@ -17,7 +18,7 @@ export class ReconnectNetState extends BaseNetState {
      */
     private _failHandled: boolean = false
     constructor() {
-        super("reconnect")
+        super(NetStateType.Reconnect)
         this._reconnectTime = 0
         this._toolSet = ToolSet.createToolSet()
     }
@@ -35,7 +36,7 @@ export class ReconnectNetState extends BaseNetState {
         let socket = t.socket
         if (t._reconnectTime >= t._maxReconnectTime) {
             t.log("switchTo_idle onConnectTimeOut: " + socket.socketName)
-            await socket.switchTo("idle");
+            await socket.switchTo(NetStateType.Idle);
             t._isSwitchFinish = true
         } else {
             await t.reconnect()
@@ -45,7 +46,7 @@ export class ReconnectNetState extends BaseNetState {
     async onConnect(suc: boolean) {
         let t = this
         t.clearTimer()
-        await t.socket.switchTo("connected")
+        await t.socket.switchTo(NetStateType.Connected)
     }
 
     async onError() {
@@ -70,7 +71,7 @@ export class ReconnectNetState extends BaseNetState {
         if (t._reconnectTime >= t._maxReconnectTime) {
             t.warn("switchTo_idle " + flag + ": " + socket.socketName)
             t.clearTimer()
-            await socket.switchTo("idle")
+            await socket.switchTo(NetStateType.Idle)
             return
         }
         t.log("connect fail, retry immediately " + flag + ": " + socket.socketName)

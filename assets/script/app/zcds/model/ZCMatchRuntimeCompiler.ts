@@ -1,3 +1,4 @@
+import { applyZCFormulaModifiers } from './ZCModifierEngine';
 import { ZCSkillStateMode } from '../../generated/refGen/ZCConfigEnums';
 import type { ZCDeckBonuses, ZCDeckCard, ZCUnitDefinition } from './ZCCombatCatalog';
 import { calculateDeckBonuses } from './ZCCombatCatalog';
@@ -5,7 +6,7 @@ import { ZCOwner } from './ZCMapConfig';
 import { ZC_OWNER_ORDER } from './ZCMapConfig';
 import type { ZCMatchConfig } from './ZCMatchConfig';
 import type { ZCCompiledModifierLoadout, ZCUnitStatPatch } from './ZCModifierRuntime';
-import { resolveZCUnitDefinition, resolveZCUnitStatPatch, shareLineupCritDamage } from './ZCModifierRuntime';
+import { resolveZCUnitCombatStats, shareLineupCritDamage } from './ZCModifierRuntime';
 import type { ZCSkillPlanRecord } from './ZCStatSchema';
 import type { ZCSkillRuntimeDefinition } from './ZCSkillRuntime';
 import { appendZCSkillBehaviorKey, ZCSkillRuntimeRegistry, ZC_EMPOWERED_LOCK_PARAM } from './ZCSkillRuntime';
@@ -43,15 +44,17 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
     for (const owner of ZC_OWNER_ORDER) {
         const loadouts = loadoutsFor(owner);
         const deck = deckFor(owner);
-        effectiveDefinitions[owner] = new Map(config.units.map((unit) => [
-            unit.unitId,
-            resolveZCUnitDefinition(unit, loadouts, config.ownerRates?.[owner], config.unitRates?.[owner]?.[unit.unitId]),
-        ]));
-        unitStatPatches[owner] = shareLineupCritDamage(new Map(config.units.map((unit) => [
-            unit.unitId,
-            resolveZCUnitStatPatch(unit, loadouts),
-        ])));
-        // 全队暴击伤害为席位级共享值，汇总阵容内全部卡牌的 critDamage 后写回每个单位；暴击率仍逐单位独立累加。
+        const ownerDefinitions = new Map<string, ZCUnitDefinition>();
+        const ownerPatches = new Map<string, ZCUnitStatPatch>();
+        for (const unit of config.units) {
+            const { definition, statPatch } = resolveZCUnitCombatStats(
+                unit, loadouts, config.ownerRates?.[owner], config.unitRates?.[owner]?.[unit.unitId],
+            );
+            ownerDefinitions.set(unit.unitId, definition);
+            ownerPatches.set(unit.unitId, statPatch);
+        }
+        effectiveDefinitions[owner] = ownerDefinitions;
+        unitStatPatches[owner] = shareLineupCritDamage(ownerPatches);
         const typed = loadouts.flatMap((loadout) => loadout.typedModifiers);
         const runtimes = new Map<string, ZCSkillRuntimeDefinition>(skillRegistry
             .compileBindings((config.skillBindings ?? []).filter((binding) => binding.enabled), typed)
@@ -125,12 +128,13 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
                 + ` behaviorKey=${runtime.behaviorKey ?? 'null'}`
                 + ` 参数=${JSON.stringify(runtime.parameters)}`);
         }
-        const attributes = new Map<string, Readonly<Record<string, unknown>>>();
+        const attributes = new Map<string, Record<string, unknown>>();
         for (const loadout of loadouts) {
-            attributes.set(loadout.targetUnitId, {
-                ...attributes.get(loadout.targetUnitId),
-                ...loadout.rawAttributes,
-            });
+            if (!loadout.rawAttributes && !loadout.formulaModifiers?.length) continue;
+            const attr = attributes.get(loadout.targetUnitId) ?? {};
+            if (loadout.rawAttributes) Object.assign(attr, loadout.rawAttributes);
+            if (loadout.formulaModifiers) applyZCFormulaModifiers(attr, loadout.formulaModifiers);
+            attributes.set(loadout.targetUnitId, attr);
         }
         legacyAttributes[owner] = attributes;
         deckBonuses[owner] = calculateDeckBonuses(deck);

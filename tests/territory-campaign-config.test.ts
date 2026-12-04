@@ -47,9 +47,9 @@ test('territory campaign joins chapter levels, NPC teams and monster cards', () 
     const firstBoss = campaign.stages.find((stage) => stage.levelId === 10005)!;
     assert.equal(firstBoss.isBoss, true);
     assert.equal(firstBoss.mode, 'defence');
-    assert.equal(firstBoss.enemyTeamId, 1001);
+    assert.equal(firstBoss.enemyTeamIds[0], 1001);
     assert.equal(firstBoss.waves.length, 7);
-    assert.equal(firstBoss.waves[0].monsterName, '豌豆游侠');
+    assert.ok(firstBoss.enemies.some((enemy) => enemy.name === '豌豆游侠'), '波次怪应经 monsterCard 映射出名字');
     assert.ok(firstBoss.enemies.length >= 4);
     // 🔴 真实缺口（2026-11-03 发现）：`pvpCard` 只补到 68001~68035 的 18 只，
     //    新怪（狼骑兵 50021 / 乌瑞恩 50025 / 冰霜巨龙 50012…）只进了 `monsterCard`，
@@ -98,12 +98,15 @@ test('territory campaign builds chapter two with independent configured opponent
     ]);
     assert.deepEqual(campaign.stages[0].enemyTeamIds, [2015]);
     // ⚠️ 按 levelId 取，别用下标：上面插进 3 个副本之后 `stages[4]` 已经不是 10015 了。
-    assert.equal(campaign.stages.find((stage) => stage.levelId === 10015)?.enemyTeamId, 1003);
+    assert.equal(campaign.stages.find((stage) => stage.levelId === 10015)?.enemyTeamIds[0], 1003);
 });
 
 test('territory idle accumulation cap comes from the current gameConfig JSON shape', () => {
     assert.equal(readTerritoryIdleRewardMaxHours(rows('gameConfig')), 8);
     assert.equal(readTerritoryIdleRewardMaxHours([]), 8);
+    // 先 floor 再判正：0.5 不能被判成「0 小时」（那等于静默关掉挂机收益）。
+    assert.equal(readTerritoryIdleRewardMaxHours([{ key: 'idleRewardMaxHour', value: 0.5 }]), 8);
+    assert.equal(readTerritoryIdleRewardMaxHours([{ key: 'idleRewardMaxHour', value: 12.9 }]), 12);
 });
 
 // ============================================================
@@ -116,7 +119,7 @@ const levelRow = (over: Record<string, unknown>) => ({
 });
 const waveRow = (over: Record<string, unknown>) => ({
     startId: 9001, waveId: 1, waveShowTime: 3, monsterId: 50003, monsterSize: 1,
-    monsterNum: 5, hpRate: 1, atkRate: 1, restMonsterNum: 1, ...over,
+    monsterNum: 5, hpRate: 1, atkRate: 1, ...over,
 });
 
 test('塔防每组只有最后一波是 BOSS：带 monsterType 时认 3，缺列时按最后一波兜底', () => {
@@ -363,4 +366,19 @@ test('★ 表行数字：只认有限 number，数字字符串/非有限/缺失�
 
     assert.equal(build([101], [{ cardID: 70001 }]).enemies[0].level, 1, '缺失等级走非零默认 1');
     assert.equal(build([101], [{ cardID: 70001, level: 3 }]).enemies[0].level, 3);
+});
+
+test('奖励名缺失或为空串不阻断整章：回落「资源 <id>」', () => {
+    const idleReward = [{ resId: 60001, number: 2, pro: 10000 }];
+    for (const items of [[{ resId: 60001 }], [{ resId: 60001, name: '' }], [{ resId: 60001, name: 42 }]]) {
+        const [stage] = buildTerritoryCampaign(
+            [levelRow({ levelChapter: 99, chapterStage: 1, idleReward })],
+            [], [], [], 99, [], items, [],
+        ).stages;
+        assert.deepEqual(
+            stage.idleRewards,
+            [{ resId: 60001, name: '资源 60001', amount: 2, probability: 10000 }],
+            `items=${JSON.stringify(items)} 应走展示兜底而不是让整章抛错`,
+        );
+    }
 });

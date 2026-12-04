@@ -143,9 +143,9 @@ test('解析计划只含公共外壳与启用单位模型，不构筑或解析�
 });
 
 
-test('静默窗口先保留八个核心外壳，单位先于可后补特效', () => {
+test('静默窗口先保留核心外壳，单位先于可后补特效', () => {
     const paths = resourcePlan.buildZCBattleWarmupPaths([{ enabled: 1, unitPrefabPath: 'units/player/model' }], [], []);
-    assert.deepEqual(paths.slice(0, 8), [...resourcePlan.ZC_BATTLE_DOWNLOAD_PREFABS]);
+    assert.deepEqual(paths.slice(0, resourcePlan.ZC_BATTLE_DOWNLOAD_PREFABS.length), [...resourcePlan.ZC_BATTLE_DOWNLOAD_PREFABS]);
     assert.ok(paths.indexOf('units/player/model') < paths.indexOf(resourcePlan.ZC_BATTLE_FX_PATHS.death));
     assert.equal(new Set(paths).size, paths.length);
     for (const path of resourcePlan.ZC_BATTLE_COMMON_PREFABS) assert.ok(paths.includes(path));

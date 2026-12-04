@@ -119,7 +119,7 @@ test('命中时按计划行的 statusId 给圈内目标挂状态', () => {
     const source = readSource('assets/script/app/zcds/model/systems/ZCSkillResolutionSystem.ts');
     assert.match(source, /const hitStatusId = runtime\?\.statusId/, '读计划行的 statusId');
     assert.match(source, /statusSystem\.apply\(String\(victim\.id\), hitStatusId/, '挂给被打的人，不是施法者');
-    assert.match(source, /hitStatusId && victim\.hp > 0 && victim\.battleState !== 'dead'/, '死人不挂毒');
+    assert.match(source, /hitStatusId && victim\.hp > 0 && victim\.battleState !== ZCUnitBattleState\.Dead/, '死人不挂毒');
     assert.match(source, /else if \(statusApplied\)[\s\S]{0,120}exportSnapshot/, '中毒也要进快照，否则图标不出现');
 });
 

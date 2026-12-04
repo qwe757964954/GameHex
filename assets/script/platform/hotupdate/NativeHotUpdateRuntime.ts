@@ -14,6 +14,7 @@ import type {
     INativeHotUpdateResult,
 } from '../../core/update/HotUpdateTypes';
 import type { INativeAssetsManager, INativeAssetsManagerEvent, INativeHotUpdateHost } from './NativeHotUpdateHost';
+import { NativeHotUpdatePhase, NativeHotUpdateStatus, NativeVersionCompareMode } from '../../core/update/HotUpdateTypes';
 
 export interface INativeHotUpdateDependencies {
     readonly network: NetworkTransport;
@@ -59,15 +60,15 @@ export class NativeHotUpdateRuntime {
         const emit = (progress: INativeHotUpdateProgress) => onProgress?.(progress);
         const platform = this.dependencies.platform;
         if (!config.enabled) {
-            emit({ phase: 'done', message: '资源热更新未启用，使用随包资源' });
+            emit({ phase: NativeHotUpdatePhase.Done, message: '资源热更新未启用，使用随包资源' });
             return disabled('资源热更新未启用');
         }
         if (!isNativeHotUpdatePlatform(platform) || !config.enabledPlatforms.includes(platform)) {
-            emit({ phase: 'done', message: '当前平台未开启资源热更新' });
+            emit({ phase: NativeHotUpdatePhase.Done, message: '当前平台未开启资源热更新' });
             return disabled('当前平台未开启资源热更新');
         }
         if (!this.dependencies.host.supported) {
-            emit({ phase: 'done', message: '资源热更新未启用，使用随包资源' });
+            emit({ phase: NativeHotUpdatePhase.Done, message: '资源热更新未启用，使用随包资源' });
             return disabled('当前运行环境不支持原生热更新（仅 Android / iOS 原生包）');
         }
 
@@ -77,16 +78,16 @@ export class NativeHotUpdateRuntime {
         this.storagePath = host.resolveStoragePath(resolveNativeStorageDirName(config));
         this.resetCacheOnClientVersionChange(config);
 
-        emit({ phase: 'checking', message: '正在检查资源版本' });
+        emit({ phase: NativeHotUpdatePhase.Checking, message: '正在检查资源版本' });
         const outcome = await this.loadPlan(config, emit);
         if (outcome.kind === 'stop') return outcome.result;
         this.plan = outcome.plan;
 
         if (this.plan) {
             if (!isRolloutEligible(this.dependencies.clientId(), this.plan)) {
-                emit({ phase: 'done', message: '当前设备未进入本次灰度' });
+                emit({ phase: NativeHotUpdatePhase.Done, message: '当前设备未进入本次灰度' });
                 return {
-                    status: 'deferred',
+                    status: NativeHotUpdateStatus.Deferred,
                     canContinue: true,
                     message: '当前设备未进入本次灰度，继续使用当前资源',
                     releaseId: this.plan.releaseId,
@@ -94,7 +95,7 @@ export class NativeHotUpdateRuntime {
             }
         }
 
-        emit({ phase: 'validating', message: '正在校验本地资源版本' });
+        emit({ phase: NativeHotUpdatePhase.Validating, message: '正在校验本地资源版本' });
         const prepared = this.prepareManager(config);
         if (prepared) return prepared;
 
@@ -104,22 +105,22 @@ export class NativeHotUpdateRuntime {
                 return this.finishUpdate(config, emit);
             }
             if (check === 'up-to-date') {
-                emit({ phase: 'done', message: '资源已经是最新版本' });
+                emit({ phase: NativeHotUpdatePhase.Done, message: '资源已经是最新版本' });
                 return {
-                    status: 'up-to-date',
+                    status: NativeHotUpdateStatus.UpToDate,
                     canContinue: true,
                     message: '资源已经是最新版本',
                     releaseId: this.plan?.releaseId,
                 };
             }
-            emit({ phase: 'downloading', message: '正在下载资源更新' });
+            emit({ phase: NativeHotUpdatePhase.Downloading, message: '正在下载资源更新' });
             await this.runUpdatePhase(onProgress, () => this.manager?.update());
         } catch (error) {
             this.retryEnabled = true;
             host.warn('资源更新失败', error);
-            emit({ phase: 'failed', message: '资源更新失败，可点击重试' });
+            emit({ phase: NativeHotUpdatePhase.Failed, message: '资源更新失败，可点击重试' });
             return {
-                status: 'failed',
+                status: NativeHotUpdateStatus.Failed,
                 canContinue: true,
                 message: '资源更新失败，已保留已下载分片，点击重试',
                 releaseId: this.plan?.releaseId,
@@ -139,18 +140,18 @@ export class NativeHotUpdateRuntime {
     ): Promise<INativeHotUpdateResult> {
         const emit = (progress: INativeHotUpdateProgress) => onProgress?.(progress);
         if (!this.canRetryFailedAssets) {
-            return { status: 'failed', canContinue: true, message: '当前没有可续传的资源' };
+            return { status: NativeHotUpdateStatus.Failed, canContinue: true, message: '当前没有可续传的资源' };
         }
         this.retryEnabled = false;
-        emit({ phase: 'downloading', message: '正在续传失败的资源' });
+        emit({ phase: NativeHotUpdatePhase.Downloading, message: '正在续传失败的资源' });
         try {
             await this.runUpdatePhase(onProgress, () => this.manager?.downloadFailedAssets());
         } catch (error) {
             this.retryEnabled = true;
             this.dependencies.host.warn('续传仍然失败', error);
-            emit({ phase: 'failed', message: '资源续传失败，可再次重试' });
+            emit({ phase: NativeHotUpdatePhase.Failed, message: '资源续传失败，可再次重试' });
             return {
-                status: 'failed',
+                status: NativeHotUpdateStatus.Failed,
                 canContinue: true,
                 message: '资源续传失败，已保留已下载分片，点击重试',
                 releaseId: this.plan?.releaseId,
@@ -163,7 +164,7 @@ export class NativeHotUpdateRuntime {
     /** 更新成功后：前置搜索路径 + 持久化 + 重启。 */
     private finishUpdate(config: IHotUpdateConfig, emit: (progress: INativeHotUpdateProgress) => void): INativeHotUpdateResult {
         const host = this.dependencies.host;
-        emit({ phase: 'applying', message: '正在应用资源更新' });
+        emit({ phase: NativeHotUpdatePhase.Applying, message: '正在应用资源更新' });
         const manager = this.manager;
         const manifest = manager ? manager.getLocalManifest() : null;
         const declared = manifest && typeof manifest.getSearchPaths === 'function' ? manifest.getSearchPaths() : [];
@@ -173,10 +174,10 @@ export class NativeHotUpdateRuntime {
         host.applySearchPaths(merged);
         host.persistSearchPaths(merged);
         host.info(`热更缓存已前置到搜索路径：${this.storagePath}`);
-        emit({ phase: 'done', message: '资源更新完成，正在重启游戏' });
+        emit({ phase: NativeHotUpdatePhase.Done, message: '资源更新完成，正在重启游戏' });
         host.restartGame(config.nativeRestartDelayMs ?? 1200);
         return {
-            status: 'restart-required',
+            status: NativeHotUpdateStatus.RestartRequired,
             canContinue: false,
             message: '资源更新完成，游戏即将重启以生效',
             releaseId: this.plan?.releaseId,
@@ -208,24 +209,24 @@ export class NativeHotUpdateRuntime {
                 return {
                     kind: 'stop',
                     result: {
-                        status: 'failed',
+                        status: NativeHotUpdateStatus.Failed,
                         canContinue: false,
                         message: '首次资源准备失败，请检查网络后重试',
                         error,
                     },
                 };
             }
-            emit({ phase: 'validating', message: '未取到版本控制文件，按随包清单校验' });
+            emit({ phase: NativeHotUpdatePhase.Validating, message: '未取到版本控制文件，按随包清单校验' });
             return { kind: 'plan', plan: null };
         }
 
         if (config.clientVersion && plan.minClientVersion) {
             if (this.compareClientVersion(config.clientVersion, plan.minClientVersion) < 0) {
-                emit({ phase: 'failed', message: `客户端版本过低，需要升级到 ${plan.minClientVersion} 或以上` });
+                emit({ phase: NativeHotUpdatePhase.Failed, message: `客户端版本过低，需要升级到 ${plan.minClientVersion} 或以上` });
                 return {
                     kind: 'stop',
                     result: {
-                        status: 'mandatory-client-update',
+                        status: NativeHotUpdateStatus.MandatoryClientUpdate,
                         canContinue: false,
                         message: `客户端版本过低，需要升级到 ${plan.minClientVersion} 或以上`,
                         releaseId: plan.releaseId,
@@ -237,7 +238,7 @@ export class NativeHotUpdateRuntime {
             return {
                 kind: 'stop',
                 result: {
-                    status: 'integrity-error',
+                    status: NativeHotUpdateStatus.IntegrityError,
                     canContinue: false,
                     message: '正式环境 latest.json 缺少签名，已拒绝本次更新',
                 },
@@ -248,7 +249,7 @@ export class NativeHotUpdateRuntime {
             return {
                 kind: 'stop',
                 result: {
-                    status: 'integrity-error',
+                    status: NativeHotUpdateStatus.IntegrityError,
                     canContinue: false,
                     message: '版本控制文件签名校验失败，已拒绝本次更新',
                     releaseId: plan.releaseId,
@@ -264,7 +265,7 @@ export class NativeHotUpdateRuntime {
         const localManifestPath = host.resolveLocalManifestPath(config.localManifestPath);
         if (!localManifestPath) {
             return {
-                status: 'failed',
+                status: NativeHotUpdateStatus.Failed,
                 canContinue: !config.requireRemoteOnFirstInstall,
                 message: '找不到随包 project.manifest，无法进行原生热更（请确认构建扩展已在构建时执行）',
             };
@@ -277,7 +278,7 @@ export class NativeHotUpdateRuntime {
         const manager = host.createAssetsManager(this.storagePath);
         if (!manager) {
             return {
-                status: 'failed',
+                status: NativeHotUpdateStatus.Failed,
                 canContinue: !config.requireRemoteOnFirstInstall,
                 message: '无法创建原生热更新管理器（AssetsManager 不可用）',
             };
@@ -292,7 +293,7 @@ export class NativeHotUpdateRuntime {
         // 被当 Manifest* 解引用，同步 SIGSEGV。存储路径已在构造器里给过。
         if (!manager.loadLocalManifest(localManifestPath)) {
             return {
-                status: 'failed',
+                status: NativeHotUpdateStatus.Failed,
                 canContinue: !config.requireRemoteOnFirstInstall,
                 message: `载入随包清单失败：${localManifestPath}`,
             };
@@ -300,7 +301,7 @@ export class NativeHotUpdateRuntime {
         this.manager = manager;
         host.info(`随包清单：${localManifestPath}；缓存目录：${this.storagePath}`);
         // 取证哨兵：这行打出来说明 prepareManager 已走完，崩溃点在 checkUpdate 之后。
-        host.info(`热更管理器就绪：versionCompare=${config.nativeVersionCompare ?? 'release-stamp'}；`
+        host.info(`热更管理器就绪：versionCompare=${config.nativeVersionCompare ?? NativeVersionCompareMode.ReleaseStamp}；`
             + `远端=${this.plan ? this.plan.remoteManifestUrl : '(随包清单)'}`);
         return null;
     }
@@ -342,7 +343,7 @@ export class NativeHotUpdateRuntime {
                     const total = event.getTotalBytes?.() ?? 0;
                     if (total > 0) {
                         emit({
-                            phase: 'validating',
+                            phase: NativeHotUpdatePhase.Validating,
                             message: `正在获取更新信息 ${formatKb(downloaded)} / ${formatKb(total)}`,
                         });
                     }
@@ -402,7 +403,7 @@ export class NativeHotUpdateRuntime {
                     const ratio = event.getPercent?.();
                     const fileRatio = event.getPercentByFile?.();
                     onProgress?.({
-                        phase: 'downloading',
+                        phase: NativeHotUpdatePhase.Downloading,
                         message: message ? `正在更新：${message}` : '正在下载资源更新',
                         percent: ratio === undefined ? undefined : ratio * 100,
                         percentByFile: fileRatio === undefined ? undefined : fileRatio * 100,
@@ -455,7 +456,7 @@ export class NativeHotUpdateRuntime {
 }
 
 function disabled(message: string): INativeHotUpdateResult {
-    return { status: 'disabled', canContinue: true, message };
+    return { status: NativeHotUpdateStatus.Disabled, canContinue: true, message };
 }
 
 type PlanOutcome =

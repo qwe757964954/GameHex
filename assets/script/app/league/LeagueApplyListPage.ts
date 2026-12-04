@@ -43,6 +43,7 @@ import {
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { CommonTips } from '../common/CommonTips';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -135,7 +136,7 @@ export class LeagueApplyListPage extends PopupBase {
         this.present();
 
         // 拉失败仍然把缓存里的东西铺出来（离线时界面不该是空的），另给一条提示。
-        if (result !== 'ok') FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
+        if (result !== NetRequestStatus.Ok) FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     private present(): void {

@@ -1,15 +1,12 @@
-import { HOT_UPDATE_NATIVE_SCHEMA_VERSION } from './HotUpdateTypes';
-import type {
-    IHotUpdateNativePlan,
-    HotUpdatePlatform
-} from './HotUpdateTypes';
+import { HOT_UPDATE_NATIVE_SCHEMA_VERSION, HotUpdatePlatform } from './HotUpdateTypes';
+import type { IHotUpdateNativePlan } from './HotUpdateTypes';
 import { assertRemoteUrl, compareVersion } from './HotUpdateManifest';
 
 const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]{1,96}$/;
-const SUPPORTED_PLATFORMS = new Set<HotUpdatePlatform>(['web', 'wechat', 'douyin', 'android', 'ios']);
+const SUPPORTED_PLATFORMS = new Set<HotUpdatePlatform>(Object.values(HotUpdatePlatform));
 
 export function isNativeHotUpdatePlatform(platform: HotUpdatePlatform): boolean {
-    return platform === 'android' || platform === 'ios';
+    return platform === HotUpdatePlatform.Android || platform === HotUpdatePlatform.Ios;
 }
 
 function requireObject(value: unknown, name: string): Record<string, any> {

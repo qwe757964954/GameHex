@@ -223,34 +223,34 @@ function nodeOf(name: string, width: number, height: number): FakeNode {
 // ---------------------------------------------------------------- 1. 曲线
 
 test('统一过渡：进场从全透明起，关闭一律比进场更短更急', () => {
-    for (const kind of ['panel', 'screen'] as const) {
-        const enter = UIMotion.uiMotionSpec('enter', kind);
-        const exit = UIMotion.uiMotionSpec('exit', kind);
+    for (const kind of [UIMotion.UIMotionKind.Panel, UIMotion.UIMotionKind.Screen] as const) {
+        const enter = UIMotion.uiMotionSpec(UIMotion.UIMotionPhase.Enter, kind);
+        const exit = UIMotion.uiMotionSpec(UIMotion.UIMotionPhase.Exit, kind);
         assert.equal(enter.opacityFrom, 0, `${kind} 进场必须从透明起，否则会先闪一下`);
         assert.equal(enter.opacityTo, 1, `${kind} 进场透明度的终点是不透明`);
         assert.equal(enter.offsetYTo, 0, `${kind} 进场必须落回原位`);
         assert.equal(enter.scaleTo, 1, `${kind} 进场缩放的终点是原始尺寸`);
         assert.equal(exit.opacityTo, 0, `${kind} 关闭终点是全透明`);
         assert.ok(exit.seconds < enter.seconds, `${kind} 关闭必须比进场短`);
-        assert.equal(exit.easing, 'in-quad', `${kind} 关闭用加速离场，方向感才清楚`);
+        assert.equal(exit.easing, UIMotion.UIMotionEasing.InQuad, `${kind} 关闭用加速离场，方向感才清楚`);
         assert.ok(exit.scaleTo < 1, `${kind} 关闭往里收一点`);
     }
 });
 
 test('统一过渡：两档只差幅度，整屏档的缩放必须收敛', () => {
-    const panel = UIMotion.uiMotionSpec('enter', 'panel');
-    const screen = UIMotion.uiMotionSpec('enter', 'screen');
+    const panel = UIMotion.uiMotionSpec(UIMotion.UIMotionPhase.Enter, UIMotion.UIMotionKind.Panel);
+    const screen = UIMotion.uiMotionSpec(UIMotion.UIMotionPhase.Enter, UIMotion.UIMotionKind.Screen);
     assert.equal(panel.scaleFrom, UIMotion.UI_MOTION_PANEL_SCALE_FROM);
     assert.equal(screen.scaleFrom, UIMotion.UI_MOTION_SCREEN_SCALE_FROM);
     assert.ok(panel.scaleFrom < screen.scaleFrom, '整页缩放要比面板收敛，否则边缘露底');
     assert.ok(panel.offsetYFrom < 0, '面板从下方浮起');
     assert.equal(screen.offsetYFrom, 0, '整页不做位移：整页平移会露出底下的页面');
-    assert.equal(panel.easing, 'out-back', '面板带一点过冲，手感才是「弹出来」');
-    assert.equal(screen.easing, 'out-cubic', '整页不许过冲');
+    assert.equal(panel.easing, UIMotion.UIMotionEasing.OutBack, '面板带一点过冲，手感才是「弹出来」');
+    assert.equal(screen.easing, UIMotion.UIMotionEasing.OutCubic, '整页不许过冲');
 });
 
 test('统一过渡：缓动单调、过冲只作用在缩放上', () => {
-    for (const easing of ['out-cubic', 'in-quad'] as const) {
+    for (const easing of [UIMotion.UIMotionEasing.OutCubic, UIMotion.UIMotionEasing.InQuad] as const) {
         let previous = -1;
         for (let step = 0; step <= 20; step += 1) {
             const value = UIMotion.uiMotionEase(easing, step / 20);
@@ -260,9 +260,12 @@ test('统一过渡：缓动单调、过冲只作用在缩放上', () => {
         assert.equal(UIMotion.uiMotionEase(easing, 0), 0);
         assert.equal(UIMotion.uiMotionEase(easing, 1), 1);
     }
-    assert.ok(UIMotion.uiMotionEase('out-back', 0.7) > 1, 'out-back 在尾段应当过冲');
+    assert.ok(UIMotion.uiMotionEase(UIMotion.UIMotionEasing.OutBack, 0.7) > 1, 'out-back 在尾段应当过冲');
 
-    const overshoot = UIMotion.uiMotionSample(UIMotion.uiMotionSpec('enter', 'panel'), 0.7);
+    const overshoot = UIMotion.uiMotionSample(
+        UIMotion.uiMotionSpec(UIMotion.UIMotionPhase.Enter, UIMotion.UIMotionKind.Panel),
+        0.7,
+    );
     assert.ok(overshoot.scale > 1, '过冲应当体现在缩放上');
     assert.equal(overshoot.opacity, 255, '透明度必须 clamp 到 255，不能被过冲写成 285');
 });
@@ -273,7 +276,7 @@ test('统一过渡：进度与采样在边界上不抛、不留半格', () => {
     assert.equal(UIMotion.uiMotionProgress(10, 10.1, 0), 1, '时长为 0 视为没有动画');
     assert.equal(UIMotion.uiMotionProgress(Number.NaN, 10, 0.2), 1, '脏 startedAt 直接落终点');
 
-    const spec = UIMotion.uiMotionSpec('enter', 'screen');
+    const spec = UIMotion.uiMotionSpec(UIMotion.UIMotionPhase.Enter, UIMotion.UIMotionKind.Screen);
     const start = UIMotion.uiMotionSample(spec, 0);
     assert.deepEqual(
         { opacity: start.opacity, scale: start.scale, offsetY: start.offsetY, done: start.done },
@@ -376,7 +379,7 @@ function buildManagerFixture() {
 
     class MotionPopup {
         static prefabPath = 'ui/test/MotionPopup';
-        popupLayer = PopupDef.PopupLayer.NORMAL;
+        popupLayer = PopupDef.PopupLayer.Normal;
         motionEnabled = true;
         className = 'MotionPopup';
         node!: FakeNode;

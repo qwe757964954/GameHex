@@ -98,7 +98,7 @@ test('② 视图：废墟格真的用 `state.owner` 取色，且 alpha 与普通
 
 test('③ 源码守卫：废墟分支不许再写死中立灰', () => {
     const body = codeOf(HEX_VIEW);
-    assert.match(body, /if \(state\.state === 'ruins'\) \{\s*[\s\S]{0,700}?zcRuinsFactionColor\(state\.owner\)/,
+    assert.match(body, /if \(state\.state === ZCTileState\.Ruins\) \{\s*[\s\S]{0,700}?zcRuinsFactionColor\(state\.owner\)/,
         '废墟分支必须按 state.owner 取色');
     assert.doesNotMatch(body, /ZC_CLIENT_COLORS\.ruins\.[rgb]/,
         '写死 ZC_CLIENT_COLORS.ruins 的 RGB 就是把"谁的地"这条信息丢了（老 bug 的样子）');

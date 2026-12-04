@@ -18,6 +18,8 @@ import {
     chestDropHitScale,
     chestDropTrailQuads,
 } from '../assets/script/app/main/ChestDropFlight';
+import { CHEST_ENTRY_IDLE_SHAKE_DEG } from '../assets/script/app/main/ChestEntryGate';
+import * as uiIdleShake from '../assets/script/framework/ui/IdleShake';
 import {
     BUILDING_SHAKE_STRETCH,
     SPAWN_SHAKE_TOTAL_SECONDS,
@@ -200,7 +202,7 @@ test('守卫：事件边沿来自 victoryBattleCells（战斗结算存档），�
     assert.match(map, /emitChestDropFlight\(state\.victoryBattleCells, state\.map\.sites\)/);
     assert.doesNotMatch(map, /emitChestDropFlight\(state\.victoryClaimCells/);
     assert.match(map, /CHEST_EVENTS\.DROP_FLIGHT/);
-    assert.match(map, /TERRITORY_SITE_TYPE\.asyncPvp/);
+    assert.match(map, /TERRITORY_SITE_TYPE\.AsyncPvp/);
     assert.match(map, /cellWorldPoint\(cellId\)/);
     assert.match(map, /origin: origin \? \{ x: origin\.x, y: origin\.y \} : null/);
     // 回城会立刻把镜头滚到战斗格；起飞点必须在滚动之后量，否则世界坐标是旧镜头下的。
@@ -215,7 +217,7 @@ test('守卫：模型把「战斗赢了」与「本地收地」分成两条独�
     const presenter = readSource('assets/script/app/territory/application/TerritoryModel.ts');
     assert.match(presenter, /readonly victoryBattleCells\?: readonly number\[\]/, '老快照 / 夹具可不带这个字段');
     assert.match(presenter, /private victoryBattleCells: number\[\] = \[\];/);
-    assert.match(presenter, /if \(battle\.status === TERRITORY_BATTLE_STATUS\.victory\) \{\s*[\s\S]{0,800}this\.victoryBattleCells = \[battle\.cellId\];/,
+    assert.match(presenter, /if \(battle\.status === TERRITORY_BATTLE_STATUS\.Victory\) \{\s*[\s\S]{0,800}this\.victoryBattleCells = \[battle\.cellId\];/,
         '胜利边沿必须直接落在结算存档分支里，不许依赖 startExplore 的返回值');
     assert.match(presenter, /victoryBattleCells: this\.victoryBattleCells,/, '视图状态要真的透出来');
     // 两处清空：切章 / dispose 都不许把上一局的胜利标记漏到下一章。
@@ -297,6 +299,11 @@ function createPageHarness() {
         if (name === './ChestDropFlight') return {
             chestDropHitScale,
         };
+        // 2026-12-03：入口 icon 的常驻摇晃（「有可开启宝箱」时晃 / 停 3s 循环）。
+        // 本条只验掉落飞行，给**真模块**即可 —— 曲线是纯函数，抄一份反而会与真曲线漂。
+        if (name === '../../framework/ui/IdleShake') return uiIdleShake;
+        // 拍子参数（摇摆幅度，度）：`renderChests` 之后 `update` 会用到它。给**真常量**，别抄数。
+        if (name === './ChestEntryGate') return { CHEST_ENTRY_IDLE_SHAKE_DEG };
         if (name === './NewTreasureRepository') return { NewTreasureRepository: class {
             get slots() { return slots; }
             async load(_caller: object, listener: (value: readonly chestTypes.IChestSlotData[]) => void) {

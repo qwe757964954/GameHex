@@ -5,6 +5,7 @@ import type {
     ZCBuildingDestruction,
     ZCBuildingShake,
     ZCCardReveal,
+    ZCCombatAudioCueEvent,
     ZCFloatText,
     ZCHexActivation,
     ZCHexState,
@@ -73,9 +74,12 @@ export interface ZCGameRenderFrame {
 
 /** 一次性通知，对局编排层取走后交给动态渲染，不留在帧投影里。*/
 export interface ZCBattlePresentationEvents {
+    readonly aiArtifactWaterStarted?: boolean;
     readonly buildingShakes: readonly DeepReadonly<ZCBuildingShake>[];
     /** 建筑刚被打掉：地块已变废墟，快照里看不出“刚拆”，渲染层靠这条播白烟。*/
     readonly buildingDestructions: readonly DeepReadonly<ZCBuildingDestruction>[];
     /** 中立资源野怪刚被打下：野怪骨骼当场消失，渲染层靠这条在原地补一团死亡特效。*/
     readonly monsterDeaths: readonly DeepReadonly<ZCMonsterDeath>[];
+    /** 逻辑层施法/开火当拍产生的独立战斗音效提示；取走即空，避免污染持久事件。 */
+    readonly audioCues?: readonly DeepReadonly<ZCCombatAudioCueEvent>[];
 }

@@ -23,7 +23,7 @@ test('DM 新建筑表八种类型与枚举一致，23 个格子 ID 保留配置�
 
 test('旧表缺少图片和初始格子字段时归一化为空值', () => {
     const raw = tables();
-    for (const building of raw[BIGMAP_TABLE.building]) {
+    for (const building of raw[BIGMAP_TABLE.Building]) {
         delete building.baseBuildIcon;
         delete building.basebuildPositon;
     }
@@ -34,7 +34,7 @@ test('旧表缺少图片和初始格子字段时归一化为空值', () => {
 test('明确配置非法类型或初始格子 ID 时在边界拒绝', () => {
     for (const [field, value] of [['baseBuildType', 9], ['basebuildPositon', -1], ['basebuildPositon', 'invalid']] as const) {
         const raw = tables();
-        raw[BIGMAP_TABLE.building][0][field] = value;
+        raw[BIGMAP_TABLE.Building][0][field] = value;
         assert.throws(() => parseBigMapConfig(raw), /baseBuildType|basebuildPositon/);
     }
 });

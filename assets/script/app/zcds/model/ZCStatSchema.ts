@@ -386,7 +386,9 @@ export function readZCSkillMixStats(
         if (!match) throw new Error(`[ZCStatSchema] skillParamJson 混搭键非法：${key}；应写 mix.<statId>[.addRate]`);
         const statId = match[1] as ZCStatId;
         if (!STAT_IDS.has(statId)) throw new Error(`[ZCStatSchema] skillParamJson 混搭 statId 不存在：${key}`);
-        out.push({ statId, operation: OPERATION_BY_TEXT[match[2] ?? 'add'], value });
+        const operation = OPERATION_BY_TEXT[match[2] ?? 'add'];
+        assertZCUnitPatchOperation(statId, operation, key);
+        out.push({ statId, operation, value });
     }
     return out;
 }
@@ -828,6 +830,9 @@ export function parseZCModifierAdapterCatalogs(
         if (enabled && ((statId == null) !== (operation == null) || (statId == null) !== (value == null))) {
             throw new Error(`[ZCStatSchema] ${path} 的 statId/operation/value 必须同时填写或同时留空`);
         }
+        if (enabled && statId != null && operation != null) {
+            assertZCUnitPatchOperation(statId, operation, path);
+        }
         const behaviorKey = typeof row.behaviorKey === 'string' && row.behaviorKey.trim()
             ? row.behaviorKey.trim() : undefined;
         if (enabled && behaviorKey && !SKILL_BEHAVIORS.has(behaviorKey)) {
@@ -898,26 +903,12 @@ export function parseZCModifierAdapterCatalogs(
     };
 }
 
-const UNIT_STAT_IDS: readonly ZCStatId[] = [
-    'attack', 'maxHp', 'moveSpeed', 'attackRange', 'attackInterval',
-    'attackSpeed', 'attackDuration', 'attackHitTime',
-    //  以下 8 种不在 `ZCUnitDefinition` 上（没有基础值），`baseValue` 一律给0 ⇒ 纯由修改器累加。
-    'critRate', 'critDamage', 'bulletNum', 'bulletAngle',
-    'attackCount', 'recruitCd', 'recruitMaxNum',
-    'singleRecruitNum', 'singleRecruitLegionCount',
-    //  同样没有基础值，表里用 `add` 直接给比例（0.02 = 2%）。
-    'lifestealRate',
-    //  同样没有基础值，表里用 `add` 直接给绝对值
-    //  （`hpRegenPct` 1.5 = 1.5%/秒；`bulletSizeScale` 1.6 = ×1.6）。
- //   两个都不能写 `addRate`：rate 分支要乘 `baseValue`，而它们没有基础值 ⇒ 恒 0。
-    'hpRegenPct', 'bulletSizeScale', 'bodySizePct',
-];
-
-/**
- * 新增的 8 种 statId → ZCUnitStatPatch 字段；第二个是 addRate 的去处（null = 无百分数口径）。
- * 已有的 8 种由 typedToLegacyPatch 负责。
-*/
-export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyof ZCUnitStatPatch | null]>> = Object.freeze({
+/** 扩展属性的战斗字段。比例修正交由持有基础伤害或招募间隔的系统消费。 */
+const STAT_TO_PATCH: Readonly<Partial<Record<ZCStatId, readonly [
+    keyof ZCUnitStatPatch | null,
+    keyof ZCUnitStatPatch | null,
+]>>> = Object.freeze({
+    damageRate: [null, 'damageRatePct'],
     critRate: ['critRatePct', null],
     critDamage: ['critDamagePct', null],
     bulletNum: ['bulletNumFlat', null],
@@ -960,18 +951,19 @@ export const STAT_TO_PATCH: Readonly<Record<string, [keyof ZCUnitStatPatch, keyo
     counteredRole4: ['counteredRole4Pct', null],
 });
 
-/** 把一次结算出的 statId 明细折成 `ZCUnitStatPatch`；空 patch 不写键（下游按缺省走）。*/
-function foldStatPatch(
-    statId: ZCStatId,
-    flat: number,
-    rate: number,
-    into: ZCUnitStatPatch,
-): void {
-    const entry = STAT_TO_PATCH[statId];
-    if (!entry) return;
-    const [flatKey, pctKey] = entry;
-    if (flat !== 0) into[flatKey] = (into[flatKey] ?? 0) + flat;
-    if (pctKey && rate !== 0) into[pctKey] = (into[pctKey] ?? 0) + rate * 100;
+const UNIT_STAT_IDS: readonly ZCStatId[] = [
+    'attack', 'maxHp', 'moveSpeed', 'attackRange', 'attackInterval',
+    'attackSpeed', 'attackDuration', 'attackHitTime',
+    ...Object.keys(STAT_TO_PATCH) as ZCStatId[],
+];
+
+export function assertZCUnitPatchOperation(statId: ZCStatId, operation: ZCStatOperation, path: string): void {
+    const fields = STAT_TO_PATCH[statId];
+    if (!fields) return;
+    if ((fields[0] === null && operation !== ZCStatOperation.AddRate)
+        || (fields[1] === null && operation === ZCStatOperation.AddRate)) {
+        throw new Error(`[ZCStatSchema] ${path} 的 ${statId} 不支持 ${ZCStatOperation[operation]}`);
+    }
 }
 
 function baseValue(definition: ZCUnitDefinition, statId: ZCStatId): number {
@@ -993,52 +985,83 @@ function clampStat(statId: ZCStatId, value: number): number {
     }
 }
 
-/** 按固定层级计算单位定义，同时生成 UI 可直接消费的基础值/绿色加成明细。*/
+/** 单位定义与战斗补丁使用同一次修正折叠，属性来源明细按需生成。 */
 export function applyZCTypedUnitModifiers(
     base: ZCUnitDefinition,
     modifiers: readonly ZCTypedModifier[],
+    includeBreakdown = true,
 ): { definition: ZCUnitDefinition; breakdown: readonly ZCStatBreakdown[]; statPatch: ZCUnitStatPatch } {
     const unitMods = modifiers
         .filter((item) => item.domain === ZCModifierDomain.Unit && item.targetUnitId === base.unitId)
-        .slice()
         .sort((left, right) => left.priority - right.priority || String(left.sourceId).localeCompare(String(right.sourceId)));
+    const sourcesByStat = new Map<ZCStatId, ZCTypedModifier[]>();
+    for (const item of unitMods) {
+        const sources = sourcesByStat.get(item.statId);
+        if (sources) sources.push(item);
+        else sourcesByStat.set(item.statId, [item]);
+    }
+
     const values = new Map<ZCStatId, number>();
     const breakdown: ZCStatBreakdown[] = [];
     const statPatch: ZCUnitStatPatch = {};
     for (const statId of UNIT_STAT_IDS) {
-        //   只折叠新增的 8 种；已有 8 种（attack/maxHp/…）由 `typedToLegacyPatch`
-        //     负责（两条路径各自消费：前者进 `statPatch`、后者改 `definition`）。
-        const sources = unitMods.filter((item) => item.statId === statId);
-        if (!sources.length && statId === 'attackSpeed') continue;
+        const sources = sourcesByStat.get(statId) ?? [];
+        if (!sources.length && (statId === 'attackSpeed' || (!includeBreakdown && STAT_TO_PATCH[statId]))) continue;
         const baseStat = baseValue(base, statId);
-        const overrides = sources.filter((item) => item.operation === ZCStatOperation.Override);
-        const lastOverride = overrides[overrides.length - 1];
+        let lastOverride: ZCTypedModifier | undefined;
+        let flat = 0;
+        let rate = 0;
+        let serverRate = 0;
+        let multiplier = 1;
+        for (const source of sources) {
+            assertZCUnitPatchOperation(statId, source.operation, `修改器 ${source.sourceId}`);
+            switch (source.operation) {
+                case ZCStatOperation.Override: lastOverride = source; break;
+                case ZCStatOperation.Add: flat += source.value; break;
+                case ZCStatOperation.AddRate:
+                    rate += source.value;
+                    if (source.sourceKind === ZCModifierSourceKind.Server) serverRate += source.value;
+                    break;
+                case ZCStatOperation.Multiply: multiplier *= source.value; break;
+            }
+        }
         const override = lastOverride?.value ?? null;
-        const serverOverride = lastOverride?.sourceKind === 'server';
-        const flat = sources.filter((item) => item.operation === ZCStatOperation.Add).reduce((sum, item) => sum + item.value, 0);
-        const rate = sources
-            .filter((item) => item.operation === ZCStatOperation.AddRate && (!serverOverride || item.sourceKind === 'server'))
-            .reduce((sum, item) => sum + item.value, 0);
-        const multiplier = sources.filter((item) => item.operation === ZCStatOperation.Multiply).reduce((product, item) => product * item.value, 1);
-        let effective = override ?? (baseStat + flat) * (1 + rate) * multiplier;
+        const serverOverride = lastOverride?.sourceKind === ZCModifierSourceKind.Server;
+        if (serverOverride) rate = serverRate;
+        // 攻速自身是比例，折成攻击间隔时才应用于基础值。
+        let effective = override ?? (statId === 'attackSpeed' ? flat + rate : (baseStat + flat) * (1 + rate)) * multiplier;
         if (serverOverride) {
             // 服务端定值已含本地构筑，只再叠加协议下发的比例，并收敛乘法浮点尾数。
             if (rate !== 0) effective = Number((effective * (1 + rate)).toPrecision(15));
         } else {
             effective = clampStat(statId, effective);
         }
-        values.set(statId, effective);
-        foldStatPatch(statId, override ?? flat, override === null ? rate * baseStat : 0, statPatch);
-        breakdown.push({
-            statId,
-            base: baseStat,
-            flat,
-            rate,
-            multiplier,
-            override,
-            effective,
-            sources: sources.map(({ sourceId, sourceKind, operation, value }) => ({ sourceId, sourceKind, operation, value })),
-        });
+
+        const fields = STAT_TO_PATCH[statId];
+        if (fields) {
+            const [flatKey, pctKey] = fields;
+            if (statId === 'damageRate') effective = rate;
+            const flatPatch = statId === 'recruitCd' ? override ?? flat : effective;
+            const pctPatch = statId === 'recruitCd'
+                ? (override === null ? rate * multiplier + (multiplier - 1) : 0)
+                : rate;
+            if (flatKey && flatPatch !== 0) statPatch[flatKey] = flatPatch;
+            if (pctKey && pctPatch !== 0) statPatch[pctKey] = Number((pctPatch * 100).toPrecision(15));
+        } else {
+            values.set(statId, effective);
+        }
+        if (includeBreakdown) {
+            breakdown.push({
+                statId,
+                base: baseStat,
+                flat,
+                rate,
+                multiplier,
+                override,
+                effective,
+                sources: sources.map(({ sourceId, sourceKind, operation, value }) => ({ sourceId, sourceKind, operation, value })),
+            });
+        }
     }
 
     const attackSpeedRate = values.get('attackSpeed') ?? 0;

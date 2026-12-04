@@ -6,7 +6,7 @@ import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model
 import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { parseZCModifierAdapterCatalogs } from '../assets/script/app/zcds/model/ZCStatSchema';
-import { ZCStatusSystem, ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusSystem, ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { assetPath } from './helpers/asset-paths';
 
 function readRows(name: string): Array<Record<string, unknown>> {
@@ -100,8 +100,8 @@ test('客户端技能命中状态与本局状态定义形成闭环', () => {
     }
     const frostbite = match.statusDefinitions?.find((definition) => definition.id === 'frostbite');
     assert.deepEqual(frostbite?.behavior, {
-        kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 1,
-        basis: 1, capAttackMultiplier: 2,
+        kind: ZCStatusBehaviorKind.Periodic, intervalSeconds: 1, effect: ZCStatusEffectKind.Damage, amountPct: 1,
+        basis: ZCStatusBasis.TargetMaxHp, capAttackMultiplier: 2,
     });
 });
 

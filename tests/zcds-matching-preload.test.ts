@@ -53,7 +53,10 @@ test('后台准备失败保留原始错误并立即释放单局 scope', async ()
     let released = 0;
     const pending = deferred<IZCGamePreparedResources>();
     const session = new ZCBattleController(createControllerContext(), {
-        prepare: scope => { scope.defer(() => released++); return pending.promise; },
+        prepare: resources => {
+            resources.scope.defer(() => released++);
+            return pending.promise;
+        },
         buildEntry: () => { throw new Error('not mounting'); }, resolvePveResult() {},
     }, { owner: new ResourceScope('matching') });
     const ready = session.ready;
@@ -808,42 +811,40 @@ test('直接进入已取消或已释放的战斗流程不启动资源加载', as
     }
 });
 
-test('战斗流程只消费本局通知，销毁和换局后旧宿主事件失效', async () => {
+test('战斗流程只在挂载后消费通知，销毁和换局后旧通知失效', async () => {
     const h = procedures();
-    const enter = async () => {
+    const preload = async () => {
         const scope = new ResourceScope('event-battle');
         const pending = h.battle.onPreload(undefined, { resources: scope, cancelled: false });
         h.loads.at(-1).resolve(prepared); await pending;
-        h.battle.onEnter();
-        return h.battle.composition.current;
     };
-    const owner = await enter();
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'wrong' }, {});
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'current' }, owner);
-    assert.deepEqual(h.tips, ['current']);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, {});
+    await preload();
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'before-enter' });
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN);
+    assert.deepEqual(h.tips, []);
     assert.equal(h.navigations.length, 0);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, owner);
+    h.battle.onEnter();
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'current' });
+    assert.deepEqual(h.tips, ['current']);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN);
     assert.equal(h.navigations.length, 1);
     assert.equal(h.navigations[0].route, 'main');
     EventMgr.instance.emit(ZC_BATTLE_EVENTS.RUNTIME_DESTROYED);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'after destroy' }, owner);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'after destroy' });
     assert.deepEqual(h.tips, ['current'], '会话销毁后立即停止接收通知');
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, owner);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN);
     assert.equal(h.navigations.length, 1);
     h.battle.onLeave();
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'destroyed' }, owner);
-    const nextOwner = await enter();
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'old' }, owner);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'next' }, nextOwner);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'destroyed' });
+    await preload();
+    h.battle.onEnter();
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'next' });
     assert.deepEqual(h.tips, ['current', 'next']);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, owner);
-    assert.equal(h.navigations.length, 1);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, nextOwner);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN);
     assert.equal(h.navigations.length, 2);
     h.battle.onLeave();
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, nextOwner);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN);
     assert.equal(h.navigations.length, 2);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'left' }, nextOwner);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: 'left' });
     assert.deepEqual(h.tips, ['current', 'next']);
 });

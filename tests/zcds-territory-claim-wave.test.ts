@@ -85,7 +85,6 @@ test('buildClaimWavePlan：归属格不入表（红框「直接切换」），�
     assert.equal(entry.fromOwner, 'player', '起点 = 这一格在选点阶段铺的半区色');
     assert.equal(entry.toOwner, 'neutral', '终点缺省 = 开局真实归属（中立格 ⇒ 中立观感）');
     assert.equal(entry.startSeconds, 0, '离主城最近的那一环（中立格第 0 名）恒为 0 秒');
-    assert.equal(plan.durationSeconds, ZC_CLAIM_WAVE_SECONDS);
 });
 
 test('buildClaimWavePlan：没有可染的中立格 ⇒ 空表，调用方不必等', () => {
@@ -96,7 +95,6 @@ test('buildClaimWavePlan：没有可染的中立格 ⇒ 空表，调用方不必
     assert.equal(buildClaimWavePlan(map, [-1], all).entries.size, 0, 'select 图未配置的默认主城是 -1');
     assert.equal(buildClaimWavePlan(map, [0], callbacks({ 0: 'player' }, { 1: 'enemy' })).entries.size, 0,
         '半区对不上（这一方没有自己的半区）⇒ 不排波');
-    assert.equal(buildClaimWavePlan(map, [0], callbacks({})).durationSeconds, 0);
 });
 
 test('buildClaimWavePlan：同一环内按极角排序 ⇒ 6 个等距中立格「逐个」而不是同时', () => {
@@ -402,7 +400,7 @@ test('ZCClaimWave：起手把所有中立格压到半区色，播完自动交还
 
     // 推进到 1 秒：名次 0 的那一格已经到位，排在后面的仍是半区色。
     writes.length = 0;
-    assert.equal(wave.advance(ZC_CLAIM_WAVE_SECONDS * 0.5), true, '还有格没到 1，得继续播');
+    assert.equal(wave.advance(ZC_CLAIM_WAVE_FADE_SECONDS * 0.5), true, '还有格没到 1，得继续播');
     assert.deepEqual(writes.map((write) => write.id), [2], '只有名次 0 的那一格在动');
 
     // 走完全程：全部到 1，并且自动交还控制权。

@@ -39,6 +39,7 @@ import {
 } from './GiftTable';
 import type { IGiftShopRow, GiftMainTabKey } from './GiftTable';
 import { GIFT_TEXTS, RECHARGE_TEXTS } from './GiftTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -503,11 +504,11 @@ export class GiftPage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'ok') {
+        if (result === NetRequestStatus.Ok) {
             await this.present(++this.revision);
             return;
         }
-        this.setHint(result === 'offline' ? GIFT_TEXTS.offline : GIFT_TEXTS.failed, true);
+        this.setHint(result === NetRequestStatus.Offline ? GIFT_TEXTS.offline : GIFT_TEXTS.failed, true);
     }
 
     /**
@@ -534,11 +535,11 @@ export class GiftPage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             this.setHint(GIFT_TEXTS.offline, true);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             this.setHint(GIFT_TEXTS.failed, true);
             return;
         }
@@ -555,7 +556,7 @@ export class GiftPage extends PopupBase {
             : await rechargeDailyRepository.claimDay(round, day, this);
         this.busy = false;
         if (!this.alive) return;
-        if (result === 'ok') {
+        if (result === NetRequestStatus.Ok) {
             await this.present(++this.revision);
         } else {
             this.setHint(GIFT_TEXTS.failed, true);

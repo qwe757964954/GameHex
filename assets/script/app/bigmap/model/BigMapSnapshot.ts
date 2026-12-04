@@ -14,7 +14,7 @@
  *的仍是昨天那一份（见 `bigMapSnapshotDay`）。
  */
 import type { IBigMapBattleProgress } from './BigMapBattle';
-import { bigMapCityTimeline, type IBigMapCitySchedule } from './BigMapCitySchedule';
+import { bigMapCityTimeline, type IBigMapCitySchedule, BigMapCityPhase } from './BigMapCitySchedule';
 import { SECONDS_PER_DAY } from '../../../core/time/TimeMs';
 
 /** 一座城在当日快照里的成绩。 */
@@ -52,7 +52,7 @@ export function bigMapLocalDay(schedule: IBigMapCitySchedule, nowSeconds: number
 export function bigMapSnapshotDay(schedule: IBigMapCitySchedule, nowSeconds: number): number {
     const timeline = bigMapCityTimeline(schedule, nowSeconds);
     const day = bigMapLocalDay(schedule, nowSeconds);
-    const beforeOpen = timeline.phase === 'closed' && timeline.secondsOfDay < schedule.openAt;
+    const beforeOpen = timeline.phase === BigMapCityPhase.Closed && timeline.secondsOfDay < schedule.openAt;
     return beforeOpen ? day - 1 : day;
 }
 
@@ -68,7 +68,7 @@ export function bigMapSnapshotDue(
     last: IBigMapDaySnapshot | null,
 ): boolean {
     const timeline = bigMapCityTimeline(schedule, nowSeconds);
-    if (timeline.phase !== 'closed') return false;
+    if (timeline.phase !== BigMapCityPhase.Closed) return false;
     const passedSnapshot = timeline.secondsOfDay >= schedule.snapshotAt;
     const beforeOpen = timeline.secondsOfDay < schedule.openAt;
     if (!passedSnapshot && !beforeOpen) return false;

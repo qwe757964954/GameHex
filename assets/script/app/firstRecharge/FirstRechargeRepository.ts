@@ -35,6 +35,7 @@ import {
     RequestFirstRechargeOpen,
     RequestFirstRechargeReward,
 } from './RequestFirstRechargeMsg';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /** 一次界面刷新要的全部数据。 */
 export interface IFirstRechargeSnapshot {
@@ -115,7 +116,7 @@ export class RuntimeFirstRechargeRepository implements IFirstRechargeRepository 
 
     async refreshFromServer(caller?: object): Promise<boolean> {
         // 空响应只触发公共缓存同步。
-        return await GameNet.sendRequest(() => new RequestFirstRechargeOpen({}, caller), { tag: 'FirstRecharge' }) === 'ok';
+        return await GameNet.sendRequest(() => new RequestFirstRechargeOpen({}, caller), { tag: 'FirstRecharge' }) === NetRequestStatus.Ok;
     }
 
     async buy(rmb: number, caller?: object): Promise<FirstRechargeRequestResult> {
@@ -128,7 +129,7 @@ export class RuntimeFirstRechargeRepository implements IFirstRechargeRepository 
                 new RequestFirstRechargeBuy({ id: rmb }, caller, (rsp) => { ret = rsp?.ret === true; }),
                 { tag: 'FirstRecharge' },
             );
-            if (status !== 'ok') return status;
+            if (status !== NetRequestStatus.Ok) return status;
         } catch (error) {
             console.warn('[FirstRecharge] 购买请求失败', error);
             return 'failed';
@@ -155,7 +156,7 @@ export class RuntimeFirstRechargeRepository implements IFirstRechargeRepository 
                 ),
                 { tag: 'FirstRecharge' },
             );
-            if (status !== 'ok') return status;
+            if (status !== NetRequestStatus.Ok) return status;
         } catch (error) {
             console.warn('[FirstRecharge] 领取请求失败', error);
             return 'failed';

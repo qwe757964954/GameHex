@@ -8,6 +8,7 @@ import {
 import type { LeagueDonateModel } from './LeagueDonateModel';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export interface ILeagueDonateControllerOptions {
     readonly model: LeagueDonateModel;
@@ -148,13 +149,13 @@ export class LeagueDonateController extends ControllerBase {
     /** 写完后按三态收口；成功则重读一次。关闭后的回包一律丢弃。 */
     private async afterWrite(result: ILeagueRewardResult): Promise<void> {
         if (this.isDisposed) return;
-        if (result.status === 'ok') {
+        if (result.status === NetRequestStatus.Ok) {
             this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.donate.success });
             if (result.rewards.length > 0) this.emitOutput({ kind: 'reward', goods: result.rewards });
             await this.reload();
             return;
         }
-        this.emitOutput({ kind: 'tip', text: result.status === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+        this.emitOutput({ kind: 'tip', text: result.status === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
     }
 
     /** 防连点：写操作在飞时直接拒掉。 */

@@ -4,10 +4,10 @@ import { EventProxy } from "./EventProxy";
 
 /**如果要执行异步操作,事件的使用要慎重 */
 export enum FWEventType {
-    theNextDay = 0,
-    onHide = 1,
-    onShow = 2,
-    viewResize = 3,
+    TheNextDay = 0,
+    OnHide = 1,
+    OnShow = 2,
+    ViewResize = 3,
 }
 
 
@@ -44,37 +44,37 @@ export class FWEventCenter extends ScriptObject {
     }
 
     public dispatchNextDayEvent() {
-        this._eventProxy.execute(FWEventType.theNextDay)
+        this._eventProxy.execute(FWEventType.TheNextDay)
     }
 
     public setViewResizeEvent(caller: object, listener: Function) {
-        this._eventProxy.addListener(FWEventType.viewResize, caller, listener)
+        this._eventProxy.addListener(FWEventType.ViewResize, caller, listener)
     }
     public removeViewResizeEvent(caller: object, listener: Function) {
-        this._eventProxy.removeListener(FWEventType.viewResize, caller, listener)
+        this._eventProxy.removeListener(FWEventType.ViewResize, caller, listener)
     }
     public dispatchViewResizeEvent() {
-        this._eventProxy.execute(FWEventType.viewResize)
+        this._eventProxy.execute(FWEventType.ViewResize)
     }
 
     public addOnHide(caller: object, listener: Function) {
-        this._eventProxy.addListener(FWEventType.onHide, caller, listener)
+        this._eventProxy.addListener(FWEventType.OnHide, caller, listener)
     }
     public removeOnHide(caller: object, listener: Function) {
-        this._eventProxy.removeListener(FWEventType.onHide, caller, listener)
+        this._eventProxy.removeListener(FWEventType.OnHide, caller, listener)
     }
     public dispatchOnHide() {
-        this._eventProxy.execute(FWEventType.onHide)
+        this._eventProxy.execute(FWEventType.OnHide)
     }
 
     public addOnShow(caller: object, listener: Function) {
-        this._eventProxy.addListener(FWEventType.onShow, caller, listener)
+        this._eventProxy.addListener(FWEventType.OnShow, caller, listener)
     }
     public removeOnShow(caller: object, listener: Function) {
-        this._eventProxy.removeListener(FWEventType.onShow, caller, listener)
+        this._eventProxy.removeListener(FWEventType.OnShow, caller, listener)
     }
     public dispatchOnShow() {
-        this._eventProxy.execute(FWEventType.onShow)
+        this._eventProxy.execute(FWEventType.OnShow)
     }
 
 }

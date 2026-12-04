@@ -5,7 +5,7 @@ import { CommonTips } from '../../common/CommonTips';
 import {
     ZC_BATTLE_EVENTS,
     type ZCBattlePopupCommand,
-    type ZCBattlePopupPhase,
+    ZCBattlePopupPhase,
 } from '../../zcds/application/ZCBattleEvents';
 import type { IZCBattleConfirmOptions, IZCBattleDialogPort } from '../../zcds/application/ZCBattleRuntimeContract';
 import type { IZCBattleRankDialogPort } from '../../zcds/application/ZCBattleSettlementController';
@@ -60,7 +60,7 @@ export class BattlePopupHost {
                 void this.openDamage(command.phase, command.units, command.seats).catch(report);
                 return;
             case 'refreshDamage':
-                if (this.damagePhase === 'runtime' && this.damagePopup?.isPopupOpen) {
+                if (this.damagePhase === ZCBattlePopupPhase.Runtime && this.damagePopup?.isPopupOpen) {
                     this.damagePopup.refresh(command.units);
                 }
                 return;
@@ -94,7 +94,7 @@ export class BattlePopupHost {
         units: readonly IZCDamageStatsUnit[],
         seats?: IZCDamageStatsSeats,
     ): Promise<void> {
-        const phaseScope = phase === 'runtime' ? this.runtimeScope : this.settlementScope;
+        const phaseScope = phase === ZCBattlePopupPhase.Runtime ? this.runtimeScope : this.settlementScope;
         if (phaseScope.disposed) {
             this.emitDamageState(phase, false);
             return;
@@ -103,7 +103,7 @@ export class BattlePopupHost {
             this.emitDamageState(phase, this.damagePopup?.isPopupOpen ?? false);
             return;
         }
-        if (phase === 'settlement' && this.damagePhase === 'runtime') {
+        if (phase === ZCBattlePopupPhase.Settlement && this.damagePhase === ZCBattlePopupPhase.Runtime) {
             this.damageScope?.dispose();
         }
         const openScope = new ResourceScope(`battle-damage-${phase}`);
@@ -128,9 +128,9 @@ export class BattlePopupHost {
             popup = await GameRunAway.open({
                 scope: openScope,
                 closeOnBlank: true,
-                //  结算页本身是 `PopupLayer.SYSTEM`（见 `openSettlement`），层级先比 `popupLayer`
+                //  结算页本身是 `PopupLayer.System`（见 `openSettlement`），层级先比 `popupLayer`
                 //  再比打开先后 —— 统计面板留在 NORMAL 会被压在结算页下面，看起来就是「点了没反应」。
-                layer: phase === 'settlement' ? PopupLayer.SYSTEM : undefined,
+                layer: phase === ZCBattlePopupPhase.Settlement ? PopupLayer.System : undefined,
                 userData: { units, seats },
                 onClose: () => {
                     release();
@@ -242,7 +242,7 @@ export class BattlePopupHost {
         if (this.settlementScope.disposed || this.settlementPopup?.isPopupOpen) return;
         const popup = await ZCSettlementPage.open({
             scope: this.settlementScope,
-            layer: PopupLayer.SYSTEM,
+            layer: PopupLayer.System,
             closeOnBlank: false,
             userData: options,
             onClose: () => {

@@ -1,12 +1,12 @@
 import { instantiate, Node, Prefab } from 'cc';
-import type { ZCDepth } from '../model/ZCMapConfig';
+import { ZCDepth } from '../model/ZCMapConfig';
 import type { IZCSpawnRegionHint } from '../model/ZCSpawnRegionHint';
 import { ZCSpawnRegionHintView } from './ZCSpawnRegionHintView';
 
 const DEPTH_LABEL: Readonly<Record<ZCDepth, string>> = {
-    front: '前区',
-    mid: '中区',
-    back: '后区',
+    [ZCDepth.Front]: '前区',
+    [ZCDepth.Mid]: '中区',
+    [ZCDepth.Back]: '后区',
 };
 
 function applyLayerRecursive(node: Node, layer: number): void {

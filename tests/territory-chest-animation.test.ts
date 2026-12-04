@@ -55,9 +55,9 @@ import {
 } from '../assets/script/app/territory/view/TerritoryChestAnimation';
 import { TERRITORY_CHEST_TIER, type TerritoryChestTier } from '../assets/script/app/territory/model/TerritoryChestTier';
 
-const WEAK = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.weak];
-const MEDIUM = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.medium];
-const STRONG = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.strong];
+const WEAK = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.Weak];
+const MEDIUM = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.Medium];
+const STRONG = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.Strong];
 const ALL_SPECS: readonly ITerritoryChestSpec[] = [WEAK, MEDIUM, STRONG];
 
 /** 按 1/120s 采样整段（含收尾一帧）：能抓住「某个窗口漏出区间外」这种边界 bug。 */
@@ -637,9 +637,9 @@ test('收尾紧跟最后一枚奖励落袋：空转恒为 settleSeconds，不再
 test('回归护栏：老口径的总时长会留下空转（数值留档，防有人改回去）', () => {
     // 2026-10-22 之前：弱 3.0 / 中 2.6 / 强 4.0，收尾起点 = total - fadeOut
     const legacy: readonly [TerritoryChestTier, number, number][] = [
-        [TERRITORY_CHEST_TIER.weak, 3.0, 0.55],
-        [TERRITORY_CHEST_TIER.medium, 2.6, 0.40],
-        [TERRITORY_CHEST_TIER.strong, 4.0, 0.50],
+        [TERRITORY_CHEST_TIER.Weak, 3.0, 0.55],
+        [TERRITORY_CHEST_TIER.Medium, 2.6, 0.40],
+        [TERRITORY_CHEST_TIER.Strong, 4.0, 0.50],
     ];
     for (const [tier, total, fade] of legacy) {
         const spec = TERRITORY_CHEST_SPECS[tier];

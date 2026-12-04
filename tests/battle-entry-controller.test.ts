@@ -22,7 +22,11 @@ function fixture(fail = false, input: { owner?: ResourceScope; battle?: Promise<
     let loads = 0;
     let loadedParams: ZCGameEntryParams | undefined;
     const controller = new ZCBattleController(createControllerContext(), {
-        prepare: (_scope, params) => { loads++; loadedParams = params; return pending; },
+        prepare: (_resources, params) => {
+            loads++;
+            loadedParams = params;
+            return pending;
+        },
         buildEntry: prepared => ({ resources: prepared } as IZCGameEntry),
         resolvePveResult: () => calls.push('result'),
     }, { owner: input.owner ?? new ResourceScope('source'), battle: input.battle, params: input.params });
@@ -66,14 +70,16 @@ test('battle initialization failure releases runtime and resources', async () =>
     assert.throws(() => h.controller.mount(h.runtimeOptions), /mount failed/);
     assert.deepEqual(h.calls, ['initialize', 'controllerDispose', 'shutdown', 'destroy', 'release']);
 });
-test('battle result is scoped to runtime, persisted once, and disconnected after exit', async () => {
+test('battle result requires mounted runtime, persists once, and disconnects after exit', async () => {
     const h = fixture(), pending = h.controller.adopt({ pve: { chapterId: 1 } } as ZCGameEntryParams, h.context);
-    h.resolve({}); await pending; h.controller.mount(h.runtimeOptions);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true }, {});
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true }, h.runtime);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: false }, h.runtime);
+    h.resolve({}); await pending;
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true });
+    assert.equal(h.calls.filter(call => call === 'result').length, 0);
+    h.controller.mount(h.runtimeOptions);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true });
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: false });
     h.controller.dispose();
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: false }, h.runtime);
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: false });
     assert.equal(h.calls.filter(call => call === 'result').length, 1);
 });
 
@@ -120,7 +126,7 @@ test('source exit before battle response cancels the same session without loadin
     const ready = h.controller.ready;
     source.dispose(); reply(null);
     await assert.rejects(ready, /取消/);
-    assert.equal(h.controller.currentPhase, 'leaving');
+    assert.equal(h.controller.phase.currentPhase, 'leaving');
     assert.equal(h.loads, 0);
     assert.deepEqual(h.calls, ['release']);
 });
@@ -139,13 +145,20 @@ test('destination cancellation releases a still-loading adopted session and reje
     assert.throws(() => h.controller.mount(h.runtimeOptions));
 });
 
-test('creation under an expired owner rejects readiness without loading', async () => {
+test('creation under an expired owner rejects readiness immediately without loading or awaiting battle', async () => {
     const source = new ResourceScope('expired');
     source.dispose();
-    const h = fixture(false, { owner: source });
+    let resolveBattle: (value: null) => void = () => {};
+    const battle = new Promise<null>(resolve => {
+        resolveBattle = resolve;
+    });
+    const h = fixture(false, { owner: source, battle });
     await assert.rejects(h.controller.ready, /取消/);
     assert.equal(h.loads, 0);
     assert.equal(h.controller.isDisposed, true);
+    assert.equal(h.controller.phase.currentPhase, 'leaving');
+    assert.deepEqual(h.calls, []);
+    resolveBattle(null);
 });
 
 test('direct session starts with entry params and adoption reuses its preparation', async () => {

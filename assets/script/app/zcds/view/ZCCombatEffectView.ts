@@ -1,4 +1,4 @@
-import { _decorator, Animation, Color, Component, Graphics, instantiate, Node, Prefab, sp, Sprite, UIOpacity, UIRenderer, UITransform, Vec3 } from 'cc';
+import { _decorator, Animation, Color, Component, Graphics, instantiate, Node, Prefab, sp, Sprite, type SpriteFrame, UIOpacity, UIRenderer, UITransform, Vec3 } from 'cc';
 import { ZCCombatEvent, ZCProjectileState } from '../model/ZCGameModel';
 import { mapToViewX, mapToViewY } from './ZCGameViewUtil';
 import { ZCCombatEventType } from '../model/ZCCombatCatalog';
@@ -10,7 +10,7 @@ import { ZC_ICE_SLAM_FRAME_COUNT, zcIceSlamFrame, zcIceSlamHoldSecondsOf, zcIsIc
 import { zcIceSlamFrameAt, zcIceSlamFrames } from './ZCIceSlamFrames';
 import { zcCombatEffectGrowFactor, zcCombatEffectNodeScaleOf, zcCombatEffectSpinDegreesOf, zcCombatEffectSpinOf, zcCombatEffectWobbleOf, zcCombatEffectWobbleScaleOf } from './ZCCombatEffectScale';
 import { zcBlendCombatEffectTint, zcCombatEffectTintOf } from './ZCCombatEffectTint';
-import { zcMissileTrailOf, zcMissileTrailQuads } from './ZCMissileTrail';
+import { zcMissileTrailOf } from './ZCMissileTrail';
 import { zcCombatEffectSlidePoint } from './ZCCombatEffectSlide';
 import { zcBezierTangentDegrees, zcBezierXAt, zcBezierYAt, zcBulletDropOffsetPx, zcBulletFlyProgress, zcBulletRainPath } from '../model/ZCProjectileDropCurve';
 import { missileLog } from '../ZCMissileSkillDiagnostics';
@@ -68,7 +68,9 @@ export class ZCCombatEffectView extends Component {
     @property({ type: Graphics })
     graphics: Graphics = null!;
 
+    private trailFrame: SpriteFrame | null = null;
     private visualNode: Node | null = null;
+    private visualVisible = true;
     private visualPrefab: Prefab | null = null;
     private renderedEventId = -1;
     private allowGeneric = false;
@@ -121,19 +123,17 @@ export class ZCCombatEffectView extends Component {
     private spinEventId = -1;
 
     initialize(prefab: Prefab | null, allowGeneric = false, effectPrefabPath?: string | null,
-        tint?: readonly [number, number, number] | null): void {
+        tint?: readonly [number, number, number] | null, trailFrame?: SpriteFrame): void {
+        this.trailFrame = trailFrame ?? null;
         this.allowGeneric = allowGeneric && !prefab;
         //  🔴 染色必须在 `mountVisual` 之前定好：那一段末尾会 `applyTint()`，
         //  它同 prefab 复用（灼热地带紫 → 文明之火蓝）时不会重建节点，晚赋值就还是上一任的颜色。
         this.diagEffectTint = tint && tint.length === 3 ? [tint[0], tint[1], tint[2]] : null;
         this.graphics.clear();
-        //  上一任的抖动必须还原：同一个 prefab 复用同一个 `visualNode`，
-        //  不还原就会带着「抖到 0.97」的缩放进入下一任（而且是永久偏小）。
-        this.restoreWobble();
+        this.resetVisualPlayback();
         this.renderedEventId = -1;
-        this.appliedSpineAnimation = '';
+        this.visualVisible = true;
         this.overlayChildName = zcCombatEffectOverlayChild(effectPrefabPath);
-        this.appliedOverlayFx = null;
         this.node.setRotationFromEuler(0, 0, 0);
         this.resetOpacity();
         if (this.visualPrefab !== prefab || !this.visualNode || !this.visualNode.isValid) {
@@ -162,13 +162,24 @@ export class ZCCombatEffectView extends Component {
 
     /** 渐进加载资源就绪后补挂 prefab。*/
     attachVisualPrefab(prefab: Prefab): void {
-        if (this.visualPrefab === prefab && this.visualNode && this.visualNode.isValid) return;
-        if (this.visualNode && this.visualNode.isValid) {
-            this.visualNode.destroy();
-        }
+        if (this.visualPrefab === prefab && this.hasVisual) return;
+        this.resetVisualPlayback();
+        if (this.hasVisual) this.visualNode.destroy();
         this.visualNode = null;
+        this.tintBaseColor.clear();
         this.visualPrefab = prefab;
         this.mountVisual(prefab);
+        // 正式美术接管后，清除 Graphics 中的兜底线。
+        if (this.beamCanvasWidth > 0 || this.allowGeneric) {
+            this.graphics.clear();
+        }
+        this.allowGeneric = false;
+    }
+
+    private resetVisualPlayback(): void {
+        this.restoreWobble();
+        this.appliedSpineAnimation = '';
+        this.appliedOverlayFx = null;
     }
 
     /**
@@ -177,13 +188,13 @@ export class ZCCombatEffectView extends Component {
     */
     private mountVisual(prefab: Prefab): void {
         const visual = this.visualNode ?? instantiate(prefab);
+        visual.active = this.visualVisible;
         visual.setParent(this.node);
         // 根节点位置不清零：老客户端把特效的摆位偏移压在 prefab 的 `position` 层，转 prefab 时
         // 只带回了 scale/rotZ，那份偏移只能落在根节点的 `_lpos` 上（见
         // outputs/技能特效摆位取证_20260921.md）。清零会把它抹掉 → 特效下陷/悬空。
         // 世界定位仍由宿主 this.node 承担（见 render()），这里只管「相对宿主的摆位」。
         visual.layer = this.node.layer;
-        visual.active = true;
         this.visualNode = visual;
         if (this.beamSpec) {
             // 光束预制体的锚点在左端（发射口），所以 `scaleX` 只拉长不两头长。
@@ -220,20 +231,9 @@ export class ZCCombatEffectView extends Component {
             this.tintBaseColor.clear();
             return;
         }
- // **没登记过染色的 prefab 直接走人**（占绝大多数）。
-        //  两个作用：省掉一次全子树遍历；更关键的是无引擎的视图夹具（`zcds-progressive-art` /
-        //  `zcds-render-performance` 里的假节点只有 `isValid` / `children`）连
-        //  `getComponentsInChildren` 都没有 ⇒ 先判 tint 再判方法，夹具路径一次都不碰它。
         const tint = this.diagEffectTint ?? zcCombatEffectTintOf(this.diagEffectPath);
         if (!tint) {
-            //  先从上一任的染色里退回来再清表：池化复用下同一个 visual 节点会换 prefab，
-            //  不还原就等于「染过绿的飓风借给别的特效用，还是绿的」。
             this.restoreTint();
-            return;
-        }
-        const probe = visual as unknown as { getComponentsInChildren?: unknown };
-        if (typeof probe.getComponentsInChildren !== 'function') {
-            this.tintBaseColor.clear();
             return;
         }
         const renderers = visual.getComponentsInChildren(UIRenderer);
@@ -366,7 +366,6 @@ export class ZCCombatEffectView extends Component {
     }
 
     render(event: Readonly<ZCCombatEvent>, now: number, projectile?: Readonly<ZCProjectileState>, alpha = 1): void {
-        const progress = Math.max(0, Math.min(1, (now - event.startedAt) / event.durationSeconds));
         const firstRender = this.renderedEventId !== event.id;
         if (firstRender) {
             this.renderedEventId = event.id;
@@ -376,307 +375,179 @@ export class ZCCombatEffectView extends Component {
             this.spriteNode.setScale(Vec3.ONE);
             this.spriteNode.setRotationFromEuler(0, 0, 0);
         }
-        const hasMissileTrail = event.type === ZCCombatEventType.Projectile && zcMissileTrailOf(event.effectPrefabPath) !== null;
-        if (firstRender || event.type !== ZCCombatEventType.Projectile || (this.allowGeneric && !hasMissileTrail)) this.graphics.clear();
-        if (!this.visualPrefab && this.allowGeneric && !hasMissileTrail) {
-            this.genericTint.a = Math.round(255 * (1 - progress * GENERIC_FADE_RATIO));
-            this.graphics.strokeColor = this.genericTint;
-            this.graphics.lineWidth = GENERIC_LINE_WIDTH;
-            if (event.type === ZCCombatEventType.Projectile) {
-                this.graphics.moveTo(GENERIC_TRAIL_START_X, 0);
-                this.graphics.lineTo(GENERIC_TRAIL_END_X, 0);
-            } else {
-                this.graphics.circle(0, 0, GENERIC_RING_RADIUS + GENERIC_RING_GROWTH * progress);
-            }
-            this.graphics.stroke();
-        }
-        if (this.visualNode) this.visualNode.active = true;
- // 阶段动画（鹿神守护：走过去播 `move`、提速扑击播 `attack`）。
-        //  只有模型给了名字才切；没给的一次都不碰，预制体自带的 `defaultAnimation` 照旧播。
- // 循环位跟着事件走：一次性演出带 `spineLoop: false`，缺省仍是循环。
-        this.applySpineAnimation(event.spineAnimation, event.spineLoop !== false);
- // 叠层（鹿神守护：火船只在提速段覆盖在身上）。没登记叠层的特效不做任何事。
-        this.applyOverlayFx(event.overlayFx);
- // 弹体抖动：不登记抖动的特效只会在换事件时走一次解绑，
-        //  逐帧零开销。放在所有分支之前 —— projectile / melee 飞行 / area 三条路都会 return，
-        //  挂在分支里就得写三份。
-        this.applyBulletWobble(event, now);
- // 弹体自转（篮球 / 橄榄球「自身的 Z 轴持续旋转，1 秒 2 圈」）。
-        //  与抖动并列放在所有分支之前、共用同一个 `body` 节点（一个改缩放、一个改旋转，互不打架）。
-        this.applyBulletSpin(event, now);
- // 序列帧换帧（急冻瓜「冰山陨落」102403）：
-        //  这份 prefab 里**没有 `cc.Animation`** —— 三段式（砸下来 → 停在 `197_12` 等冰域走完
-        //  → 尾段融化）的停顿秒数来自配表 `auraSeconds`，`cc.Animation` 表达不了。
-        //  帧由这里按「事件已活秒数」查 `ZCIceSlamFx.zcIceSlamFrame` 现算，写在 prefab 自己那颗
-        //  Sprite 上（它按素材原始 1665×1623 定尺寸、`_lscale` 烘焙成「可见冰体 = 白圈直径」）。
-        //  🔴 帧没到货（`zcIceSlamFrames()` 空）时 `step.visible` 恒 `false` ⇒ **静默不画**，
-        //  绝不退回 prefab 里那格占位首帧：一张不动的冰山比没有更让人以为技能卡住了。
- // 🔴 判据是**路径**不是 `iceSlamHoldSeconds`：后者是可选字段，
-        //  它丢了的时候整段换帧一次都不执行，屏幕上就钉死在 prefab 烘焙的 `197_00`（可见内容
- // 只有画布 15%），而控制台一片安静 —— 为这条报了三次。路径是「这个 prefab 为什么
-        //  会被建出来」的同一条真源，只要节点在，判据就成立。
-        if (zcIsIceSlamPrefabPath(event.effectPrefabPath)) this.applyIceSlamFrames(event, now);
 
-        // ── 整体尺寸（按 prefab 路径登记的倍率，未登记 = 1）──
- // 需求 「龙卷风的特效范围和预制大小整体缩小成 80%」；
- // 追加「椰蛋战士的暴风，3 个飓风调成 70%」⇒ 表里那条已改成 0.7。
-        //  area 类地面区域的视觉尺寸完全来自 prefab 的烘焙缩放，视图从不按 `event.radius`
-        //  缩放，所以「缩到 N%」只能在这里乘一个倍率；碰撞半径跟着改的是配表 `areaRadius`。
-        //   只缩宿主节点：光束分支改的是子节点（`visualNode`）的 scaleX/scaleY，
-        //  两者相乘正是期望行为（宿主 0.7 × 光束自己的宽度倍率）。
-        const nodeScale = zcCombatEffectNodeScaleOf(event.effectPrefabPath);
- // 入场「由小变大」（椰蛋战士「暴风」：生成后由小变大到当前大小）。
-        //  `growSeconds` 缺省 ⇒ 系数恒 1，所有既有特效逐字不变。
-        //  缓动用 ease-out quad（`1-(1-t)^2`）：0.3s 这种短入场里，线性会显得"一顿"，
-        //  out-back 又会在末段过冲、把飓风撑得比最终尺寸还大一圈。
-        const growFactor = this.growFactorOf(event, now);
- // 弹体体积倍率（磁电菇「巨囊弹体」101602）：模型把 `bulletSizeScale`
-        //  同时乘进了判定半径与这里的 `sizeScale`，所以「看着变大」与「真的更容易擦到」同步。
-        //  只在弹道事件上读它（近战/区域没有 `projectile`），缺省 1 ⇒ 既有特效逐字不变。
-        const sizeScale = (event.type === ZCCombatEventType.Projectile ? projectile?.sizeScale : undefined) ?? 1;
- // 事件自带的整体倍率（菌毯爆发 / 菌核爆裂的一次性范围爆炸）。
-        //  area 事件从不按 `event.radius` 缩放，而这一个 `普攻爆炸` prefab 被四处共用 ⇒
-        //  只能由模型算好「判定直径 ÷ prefab 屏上宽度」带过来。缺省 1 ⇒ 既有特效逐字不变。
-        const eventScale = event.effectScale ?? 1;
- // **只沿长轴**的倍率（闪电链「复制后压缩」）：预制体长轴 = 本地 +y、
-        //  锚点在底端 ⇒ 乘在 `scaleY` 上就是「从起点往终点方向变长 / 变短」，而 `scaleX`
-        //  （闪电的粗细）一个像素都不动。缺省 undefined ⇒ 1，所有既有特效逐字不变 ——
-        //  🔴 别把它并进 `eventScale`：那个是等比的，拉长一段闪电会把它一起拉粗。
-        const axisScale = event.stretchAlongAxis ?? 1;
- // 水平镜像（鹿神守护）：整只素材左右翻过来，**与卡牌角色同一套口径**
-        //  （`ZCUnitView` 的 `visualBaseScale.x * facing`，只翻左右、不转身）。
-        //  折进宿主 `scaleX` 的符号而不是另建子节点：翻的是整棵子树 —— 小鹿身下那层
-        //  `fx_火船` 叠层、以及图形层的朝向都得跟着一起翻，否则火船会留在反方向。
-        //  缺省不给 ⇒ 符号恒 +1，存量特效一个像素都不动。
-        const flipSign = event.flipX === true ? -1 : 1;
-        const uniformScale = nodeScale * growFactor * sizeScale * eventScale;
-        this.node.setScale(uniformScale * flipSign, uniformScale * axisScale, 1);
-        //  除「定格光束」外一律复位到全不透明：池化节点上一任可能正好淡到 0 才回池。
-        //  例外是模型**显式**要求某个透明度（闪电链 102203 的「逐跳降透明度」）：
-        //  那种事件每一跳都要自己定档，复位成全不透明会把整条链画成一样亮。
-        if (!event.beamHold) {
-            if (event.effectAlpha !== undefined) this.applyOpacity(event.effectAlpha);
-            else this.resetOpacity();
-        }
-
-        if (event.type === ZCCombatEventType.Projectile) {
-            //  ── 定格光束（`beamHold`）：命中后那 0.18s 的余韵 ──
-            //  这条事件是模型在弹道被摘掉时补的，`to` 就是命中点、`durationSeconds` 就是淡出秒数。
-            //  所以这里不插值（长度已经定格在命中点），只把整体透明度压到 0；
- // 需求 「触碰到第一个敌人时就会停止延长…特效缓慢变透消失，0.18s 内消失」。
-            if (event.beamHold && this.beamSpec) {
-                const hold = zcBeamFrame(
-                    { x: mapToViewX(event.fromX), y: mapToViewY(event.fromY) },
-                    { x: mapToViewX(event.toX), y: mapToViewY(event.toY) },
-                    this.beamSpec,
-                    event.skillId,
-                );
-                this.node.setPosition(hold.x, hold.y, 0);
-                this.node.setRotationFromEuler(0, 0, hold.angleDegrees);
-                this.applyBeamStretch(hold.length, event.skillId);
-                //  线性淡出：0.18s 这么短，缓动曲线肉眼分辨不出来，别为此再引入一条曲线表。
-                this.applyOpacity(1 - progress);
-                return;
-            }
-            //  弹头位置：有 `projectile` 时按上一个逻辑步插值，没有（已经命中、只剩事件）时按事件进度。
-            const headX = projectile ? projectile.previousX + (projectile.x - projectile.previousX) * alpha : event.fromX + (event.toX - event.fromX) * progress;
-            const headY = projectile ? projectile.previousY + (projectile.y - projectile.previousY) * alpha : event.fromY + (event.toY - event.fromY) * progress;
-            //  光束（镭射飞龙）：不"飞"，而是从发射口一路连到弹头 —— 节点摆在发射口、转角对住弹道，
-            //  `scaleX` 拉成"发射口→弹头"的长度。锚点在预制体左端，所以只有远端在长。
-            if (this.beamSpec) {
-                // 超长射线（在 ZCEffectCatalog.overShootBySkill 登记的技能，如 30845）方向固定朝向目标，
-                // 必须传 event.to（终点）而不是弹头坐标，否则首帧方向会退化；普通光束只按「发射口→弹头」逐帧长。
-                const isFixedRay = zcBeamOvershootOf(this.beamSpec, event.skillId) > 0;
-                const toX = isFixedRay ? event.toX : headX;
-                const toY = isFixedRay ? event.toY : headY;
-                const frame = zcBeamFrame(
-                    { x: mapToViewX(event.fromX), y: mapToViewY(event.fromY) },
-                    { x: mapToViewX(toX), y: mapToViewY(toY) },
-                    this.beamSpec,
-                    event.skillId,
-                );
-                this.node.setPosition(frame.x, frame.y, 0);
-                this.node.setRotationFromEuler(0, 0, frame.angleDegrees);
-                this.applyBeamStretch(frame.length, event.skillId);
-                return;
-            }
- // 发射高度补偿：单位根节点是逻辑脚点，子弹贴在弹道逻辑坐标上
-            //  就是「从脚下擦着地面飞出去」。加在 `mapToViewY` 之后 ⇒ 视图 px、屏幕竖直、
-            //  不跟弹道旋转（与光束的 `muzzleLift` 同一口径；写进 prefab 的 `_lpos` 会被
-            //  `setRotationFromEuler` 转成侧移）。数值表见 `ZCCombatEffectPlacement.zcCombatEffectLiftY`。
-            const liftY = zcCombatEffectLiftY(event.effectPrefabPath);
-            this.node.setPosition(mapToViewX(headX), mapToViewY(headY) + liftY, 0);
-            //  转角 = 弹道方向 + 登记的朝向偏移，与 melee 的飞行分支**同一套算式**
-            //  （`zcCombatEffectFacingDegrees`）。两处不要各写一份。
- // 补上偏移：原来这里只给纯弹道角度，于是「素材正前方不与 +X
-            //  重合」的弹体（冰法师通用子弹正前方是 +Y）会横着飞 —— 冰爆头指着侧面、
-            //  且不报错。没登记朝向的路径 `flight` 为 null ⇒ 偏移 0，存量逐帧不变。
-            const angle = zcCombatEffectFacingDegrees(
-                Math.atan2(mapToViewY(event.toY - event.fromY), mapToViewX(event.toX - event.fromX)) * 180 / Math.PI,
-                zcCombatEffectFlightOf(event.effectPrefabPath),
-            );
-            this.node.setRotationFromEuler(0, 0, angle);
- // 追踪导弹的弧线：**已迁到模型侧**。
-            //  原来这里按 `sin(π·flown) × arcOffset` 把节点横向推开，逻辑弹道仍是直线 ——
-            //  画面上那颗导弹与判定线段最多差 `arcOffset`，于是「明明擦过那只怪却不炸」。
-            //  现在 `ZCProjectileSystem` 每步把扫掠线段平移同一份增量，`projectile.x/y` 本身
-            //  就是弧线上的点 ⇒ 这里直接用 `headX/headY`，**不要再叠一次**（叠了就是双倍摆幅）。
- // 锥形拖尾（需求，11-06 纠正方向：宽端贴弹体、往外收成尖）：
-            //  画在这一帧的最终位置 + 转角定好之后，
-            //  所以必须放在所有 `setPosition` / `setRotationFromEuler` 之后 —— 它是本地坐标系里的
-            //  图形，跟宿主节点一起转、一起缩，位置写死在这里就自动跟着弧线飞。
-            // 局部几何不随帧变化，后续只变换宿主节点；新事件与 initialize 会重画。
-            if (firstRender) this.drawMissileTrail(event.effectPrefabPath);
-            return;
-        }
-
- // 竖直抬升（磁电冲击「起始位置要在角色的中心点」）：加在 `mapToViewY` 之后，
-        //  就是屏幕竖直方向、不跟下面那行转角走 —— 与 `zcCombatEffectLiftY`（弹道补偿）同口径。
-        //  缺省 0 ⇒ 所有既有特效位置逐字不变。
- // 「从上方落下」（`ZCProjectileDropStyle`）：在同一个竖直轴上再叠
-        //  `dropFromPx × (1 − progress)` —— 开头在上方、落地那一拍归 0。
-        //  🔴 只动**位置**，`to` 坐标与伤害判定一个字节都不变：这一批是表现，不是结算。
-        //
- // 「从施法者飞入」（篮球火）：`flyFrom*` / `flyInSeconds` 齐了
-        //  就按**自己的时长**插值（不是事件进度 —— 事件要活满区域寿命 3 秒，飞只占开头一段）。
- // 改成「命中即消失」：飞到 t=1 就把可视节点藏掉，落点上的
-        //  受击特效是**另一条独立事件**（`zcBulletRainImpactAt` 排在到达时刻）。
- // 原来飞完还钉在 `to` 上播到事件结束 —— 看到的就是「火球停在地上不炸」。
+        const isProjectile = event.type === ZCCombatEventType.Projectile;
+        if (firstRender && isProjectile && !this.beamSpec) this.applyMissileTrail(event.effectPrefabPath);
         const flySeconds = event.flyInSeconds ?? 0;
         const flyingIn = flySeconds > 0 && event.flyFromX !== undefined && event.flyFromY !== undefined;
-        if (flyingIn) {
+        let flyProgress: number | null = null;
+        if (!isProjectile && flyingIn) {
             const t = zcBulletFlyProgress(now - event.startedAt, flySeconds);
-            //  到点 → 整颗子弹消失（下一帧事件被回收、节点回池）
             if (t >= 1) {
-                if (this.visualNode) this.visualNode.active = false;
-                else this.graphics.clear();
+                if (firstRender || this.visualVisible) this.graphics.clear();
+                this.setVisualVisible(false);
                 return;
             }
-            const originX = event.flyFromX as number;
-            const originY = event.flyFromY as number;
-            //  表现落点优先 `flyTo*`（弹道雨：区域内随机点），缺省退回判定圆心 `to`
-            //  —— 只影响这颗子弹看起来落在哪，`to` 与区域判定一个字节都不动。
-            const landX = event.flyToX ?? event.toX;
-            const landY = event.flyToY ?? event.toY;
-            //  🔴 整条曲线在**屏幕空间**求值：`flyArcPx` / `flySwayPx` 本来就是屏幕 px 量。
-            //  先在世界坐标插值再 `mapToView` 会把弧线按 x/y 换算比拉扁（横向 0.76875、
-            //  纵向另一档），「峰高 120」量出来就不是 120。
-            const path = zcBulletRainPath(
-                mapToViewX(originX), mapToViewY(originY),
-                mapToViewX(landX), mapToViewY(landY),
-                event.flyArcPx ?? 0,
-                event.flySwayPx ?? 0,
+            flyProgress = t;
+        }
+
+        const progress = Math.max(0, Math.min(1, (now - event.startedAt) / event.durationSeconds));
+        this.renderGenericEffect(event, progress, firstRender);
+        this.setVisualVisible(true);
+        this.applySpineAnimation(event.spineAnimation, event.spineLoop !== false);
+        this.applyOverlayFx(event.overlayFx);
+        this.applyBulletWobble(event, now);
+        this.applyBulletSpin(event, now);
+        if (zcIsIceSlamPrefabPath(event.effectPrefabPath)) this.applyIceSlamFrames(event, now);
+        this.applyHostAppearance(event, now, projectile);
+
+        if (isProjectile) {
+            this.renderProjectile(event, progress, projectile, alpha);
+        } else if (flyProgress !== null) {
+            this.renderFlyIn(event, flyProgress);
+        } else {
+            this.renderGrounded(event, now, progress);
+        }
+    }
+
+    private setVisualVisible(visible: boolean): void {
+        this.visualVisible = visible;
+        if (this.visualNode && this.visualNode.active !== visible) this.visualNode.active = visible;
+    }
+
+    private renderGenericEffect(event: Readonly<ZCCombatEvent>, progress: number, firstRender: boolean): void {
+        const isProjectile = event.type === ZCCombatEventType.Projectile;
+        const hasMissileTrail = isProjectile && this.sprite.enabled;
+        if (firstRender || !isProjectile || (this.allowGeneric && !hasMissileTrail)) this.graphics.clear();
+        if (this.visualPrefab || !this.allowGeneric || hasMissileTrail) return;
+        this.genericTint.a = Math.round(255 * (1 - progress * GENERIC_FADE_RATIO));
+        this.graphics.strokeColor = this.genericTint;
+        this.graphics.lineWidth = GENERIC_LINE_WIDTH;
+        if (isProjectile) {
+            this.graphics.moveTo(GENERIC_TRAIL_START_X, 0);
+            this.graphics.lineTo(GENERIC_TRAIL_END_X, 0);
+        } else {
+            this.graphics.circle(0, 0, GENERIC_RING_RADIUS + GENERIC_RING_GROWTH * progress);
+        }
+        this.graphics.stroke();
+    }
+
+    private applyHostAppearance(
+        event: Readonly<ZCCombatEvent>,
+        now: number,
+        projectile?: Readonly<ZCProjectileState>,
+    ): void {
+        const nodeScale = zcCombatEffectNodeScaleOf(event.effectPrefabPath);
+        const growFactor = this.growFactorOf(event, now);
+        const sizeScale = (event.type === ZCCombatEventType.Projectile ? projectile?.sizeScale : undefined) ?? 1;
+        const eventScale = event.effectScale ?? 1;
+        const axisScale = event.stretchAlongAxis ?? 1;
+        const flipSign = event.flipX === true ? -1 : 1;
+        // 闪电链只拉长本地 Y 轴。镜像作用于整个子树，包括叠层。
+        const uniformScale = nodeScale * growFactor * sizeScale * eventScale;
+        this.node.setScale(uniformScale * flipSign, uniformScale * axisScale, 1);
+        if (event.beamHold) return;
+        if (event.effectAlpha !== undefined) this.applyOpacity(event.effectAlpha);
+        else this.resetOpacity();
+    }
+
+    private renderProjectile(
+        event: Readonly<ZCCombatEvent>,
+        progress: number,
+        projectile: Readonly<ZCProjectileState> | undefined,
+        alpha: number,
+    ): void {
+        // 有逻辑弹体就用插值坐标（导弹坐标已含弧线），否则按事件进度补间。
+        const headX = projectile ? projectile.previousX + (projectile.x - projectile.previousX) * alpha : event.fromX + (event.toX - event.fromX) * progress;
+        const headY = projectile ? projectile.previousY + (projectile.y - projectile.previousY) * alpha : event.fromY + (event.toY - event.fromY) * progress;
+        if (this.beamSpec) {
+            // 命中定格和超长射线都取目标点，普通光束连到插值弹头。
+            const useTarget = event.beamHold || zcBeamOvershootOf(this.beamSpec, event.skillId) > 0;
+            const toX = useTarget ? event.toX : headX;
+            const toY = useTarget ? event.toY : headY;
+            const frame = zcBeamFrame(
+                { x: mapToViewX(event.fromX), y: mapToViewY(event.fromY) },
+                { x: mapToViewX(toX), y: mapToViewY(toY) },
+                this.beamSpec,
+                event.skillId,
             );
-            this.node.setPosition(
-                zcBezierXAt(path, t),
-                zcBezierYAt(path, t) + (event.visualLiftPx ?? 0),
-                0,
-            );
-            //  朝向 = 切线方向（子弹头朝飞的方向），再叠素材自身登记的朝向偏移。
-            //  与 projectile / melee 飞行段同一套 `zcCombatEffectFacingDegrees`，三处不要各写一份。
-            this.node.setRotationFromEuler(0, 0, zcCombatEffectFacingDegrees(
-                zcBezierTangentDegrees(path, t),
-                zcCombatEffectFlightOf(event.effectPrefabPath),
-            ));
-            //  转角已经在上面定死，不能再走后面的 `angleDegrees` 与 heading 两段（会覆盖）。
+            this.applyHostPose(frame.x, frame.y, frame.angleDegrees);
+            this.applyBeamStretch(frame.length, event.skillId);
+            if (event.beamHold) this.applyOpacity(1 - progress);
             return;
         }
-        const dropPx = zcBulletDropOffsetPx(event.dropFromPx ?? 0, progress);
- // 定点表现「平滑移过去」而不是瞬移（技能范围指示白环）：
-        //  模型层每换一批目标就把 `to` 改到新位置，并在 `slideFrom*` 里记下上一次的位置。
- // 这里按 `slideSeconds` 线性插值 —— 口径「150px 速度，不要直接瞬移」。
-        //  🔴 与上面 `flyingIn` 那一档**不是一回事**：那个是子弹，t=1 就整颗消失；
-        //  这里飞到之后还要停在新位置上活满整个技能窗口，所以不能复用 `flyFrom*`。
-        const slide = zcCombatEffectSlidePoint(event, now);
- // 屏幕落点先落成两个局部量：下面的瞄准点分支要在
-        //  **定完转角之后**才好算长度，位置与朝向拆开后，三项相加（`mapToViewY` +
-        //  `visualLiftPx` + `dropPx`）只写一遍，改一处不会漏一处。
-        //  🔴 `visualLiftPx` 与 `dropPx` 都挂在 `mapToViewY` 之后（屏幕竖直方向），
-        //  不是加到 `slide.y` 上（那是逻辑 px）—— 见 `zcds-combat-effect-placement` ⑦。
-        const baseX = mapToViewX(slide.x);
-        const baseY = mapToViewY(slide.y) + (event.visualLiftPx ?? 0) + dropPx;
-        this.node.setPosition(baseX, baseY, 0);
-        //  ── 原地播分支的朝向：三选一 ──────────────────────────────────────────────
-        //  ① 事件自带世界角（`angleDegrees`）：模型算好的，磁电冲击 / 自身光环矩形走这条；
-        //  ② 瞄准点（`aimAt*`，运动霸 103303「能量光束」30852）：这类事件 `from == to`，
-        //     弹道方向给不出来 ⇒ 只能拿目标世界坐标现算；
-        //  ③ 都没有 ⇒ 0（美术朝哪边就朝哪边，存量逐帧不变）。
-        //  🔴 ② 必须在**屏幕空间**算：地面是分轴透视（横向 92.25/36 = 2.5625、
-        //  纵向 90/42 = 2.142857），世界 45° 在屏上只有 39.9° —— 700px 长的光束
-        //  末端偏 60px，肉眼一眼看出「没对准」。与 melee 飞行段同一套换算，别各写一份。
-        const hasAim = event.aimAtX !== undefined && event.aimAtY !== undefined;
-        const aimDegrees = event.angleDegrees !== undefined
-            ? event.angleDegrees
-            : (hasAim
-                ? Math.atan2(mapToViewY(event.aimAtY as number - event.fromY),
-                    mapToViewX(event.aimAtX as number - event.fromX)) * 180 / Math.PI
-                : 0);
-        this.node.setRotationFromEuler(0, 0, aimDegrees);
+        const liftY = zcCombatEffectLiftY(event.effectPrefabPath);
+        const flight = zcCombatEffectFlightOf(event.effectPrefabPath);
+        this.applyHostPose(mapToViewX(headX), mapToViewY(headY) + liftY, zcCombatEffectFacingDegrees(
+            this.trajectoryDegrees(event),
+            flight,
+        ));
+    }
+
+    private renderFlyIn(event: Readonly<ZCCombatEvent>, t: number): void {
+        const landX = event.flyToX ?? event.toX;
+        const landY = event.flyToY ?? event.toY;
+        // 弧高和横向偏移以屏幕像素计，曲线在分轴坐标换算之后计算。
+        const path = zcBulletRainPath(
+            mapToViewX(event.flyFromX), mapToViewY(event.flyFromY),
+            mapToViewX(landX), mapToViewY(landY),
+            event.flyArcPx ?? 0,
+            event.flySwayPx ?? 0,
+        );
+        this.applyHostPose(
+            zcBezierXAt(path, t),
+            zcBezierYAt(path, t) + (event.visualLiftPx ?? 0),
+            zcCombatEffectFacingDegrees(zcBezierTangentDegrees(path, t), zcCombatEffectFlightOf(event.effectPrefabPath)),
+        );
+    }
+
+    private renderGrounded(event: Readonly<ZCCombatEvent>, now: number, progress: number): void {
+        const aimAtX = event.aimAtX;
+        const aimAtY = event.aimAtY;
+        const hasAim = aimAtX !== undefined && aimAtY !== undefined;
+        let angle = event.angleDegrees ?? 0;
         if (hasAim) {
-            //  长度：到敌人的屏上距离，再截到「有效伤害距离（`event.radius`，世界 px）
- // 在该方向上的屏上长度」—— 口径「尾端正好落在敌人身上，最长 90px，不穿透」。
-            //  `event.radius` 是**世界**半径，两个换算比不同，所以不能直接当像素用。
-            const aimLength = Math.hypot(
-                mapToViewX(event.aimAtX as number - event.fromX),
-                mapToViewY(event.aimAtY as number - event.fromY),
-            );
-            const limit = zcBeamAimLimitPx(event.radius, aimDegrees, mapToViewX(1), mapToViewY(1));
-            //  复用光束那条路：`zcBeamStretchOf` 的负 `offsetX` 顺带把画布左端那 72px
-            //  留白推到锚点外面，线条起点才真的落在眼睛上（见 §66.4，别再叠一份补偿）。
-            this.applyBeamStretch(Math.min(aimLength, limit), event.skillId);
+            // 瞄准角和可见长度都按屏幕空间计算。
+            const dx = mapToViewX(aimAtX - event.fromX);
+            const dy = mapToViewY(aimAtY - event.fromY);
+            angle = event.angleDegrees ?? Math.atan2(dy, dx) * 180 / Math.PI;
+            const limit = zcBeamAimLimitPx(event.radius, angle, mapToViewX(1), mapToViewY(1));
+            this.applyBeamStretch(Math.min(Math.hypot(dx, dy), limit), event.skillId);
+        } else if (event.angleDegrees === undefined) {
+            angle = zcCombatEffectHeadingDegrees(
+                mapToViewX(event.toX - event.fromX),
+                mapToViewY(event.toY - event.fromY),
+                event.effectPrefabPath,
+            ) ?? 0;
         }
+
         if (event.type === ZCCombatEventType.Melee) {
-            // ── 登记了飞行段的近战特效：像子弹一样从出手点飞向目标 ──
- // 需求 「猎头者的攻击特效需要匹配射程，特效改成像子弹一样飞向目标」。
-            //  没有这一段时，月牙气刃会「凭空出现在锚点上播一次」，隔着半个屏幕打也看不出过程。
-            //  时长由逻辑层按「距离 / 速度」给（`ZCCombatEffectFlight`），所以这里只用进度插值：
-            //  进度走完 = 正好到目标，与命中视觉同拍。
             const flight = zcCombatEffectFlightOf(event.effectPrefabPath);
             if (flight) {
                 const headX = event.fromX + (event.toX - event.fromX) * progress;
                 const headY = event.fromY + (event.toY - event.fromY) * progress;
- // 竖直抬升同上面那条口径：加在 `mapToViewY` 之后、
-                //  是屏幕竖直方向，**不跟下面那行转角走**。写进 prefab 的 `_lpos` 会被转成侧移。
-                //  缺省 0 ⇒ 存量（斧盾兵反击气刃 30271）一个像素都不动。
-                this.node.setPosition(mapToViewX(headX), mapToViewY(headY) + (event.visualLiftPx ?? 0), 0);
-                //  转角 = 弹道方向 + 登记的朝向偏移（`facingOffsetDegrees`）。
-                //  猎头者那条登记 90°：长轴垂直弹道，长轴的法线正好指着目标 —— 顺着弹道摆
- // 法线会甩向侧下方，看着像"斜着飘过去"（口径）。
-                //  与 projectile 分支同一套角度算式，两处不要各写一份。
-                const angle = zcCombatEffectFacingDegrees(
-                    Math.atan2(
-                        mapToViewY(event.toY - event.fromY),
-                        mapToViewX(event.toX - event.fromX),
-                    ) * 180 / Math.PI,
-                    flight,
-                );
-                this.node.setRotationFromEuler(0, 0, angle);
-                return;
+                this.applyHostPose(mapToViewX(headX), mapToViewY(headY) + (event.visualLiftPx ?? 0),
+                    zcCombatEffectFacingDegrees(this.trajectoryDegrees(event), flight));
+            } else {
+                const anchor = zcCombatEffectAnchorOf(event.effectPrefabPath);
+                const point = zcCombatEffectAnchorPoint(event, anchor);
+                this.applyHostPose(mapToViewX(point.x), mapToViewY(point.y), angle);
             }
-            // 近战特效默认贴出手点（与 projectile 走 from→to 的口径不同）；
-            // 个别特效改贴「攻击者 ↔ 受击目标」的连线中点，口径见 `ZCCombatEffectPlacement`
- // （需求 ：巨力坚果普攻砸在两者中间，而不是砸在自己身上）。
-            const anchor = zcCombatEffectAnchorOf(event.effectPrefabPath);
-            const point = zcCombatEffectAnchorPoint(event, anchor);
-            this.node.setPosition(mapToViewX(point.x), mapToViewY(point.y), 0);
+            return;
         }
-        // ── 朝向 ──
- // 需求 「运动霸技能特效没有朝向目标，现在的朝向是反的」。
-        //  改前这里的转角恒 0 ⇒ 美术朝哪边就朝哪边：运动霸普攻那把朝右扇开的绿气刃，
-        //  目标站左边时正好朝反、站上下时是「横着扫」。
-        //  只有登记过朝向的特效才转身（`FACING_BY_PREFAB_PATH`），没登记的与改前逐字一致。
-        //  飞行段那条分支自带偏移（`zcCombatEffectFacingDegrees`）且已经在上面 `return`，
-        //  不会走到这里 —— 两处不要各写一份「转角 = 弹道 + 偏移」。
- // 事件自己带角度时（`area` 原地特效， 磁电冲击）以它为准：
-        //  那一类事件 `from == to`，下面这条算式本来就只会返回 `null`；但万一某张图
-        //  同时登记了 `FACING_BY_PREFAB_PATH`，模型给的角度才是对的，不能被覆盖。
-        //  带瞄准点时（光束）同理：角度已经在上面按屏幕空间定死，这里必须让位。
-        const heading = event.angleDegrees !== undefined || hasAim ? null : zcCombatEffectHeadingDegrees(
-            mapToViewX(event.toX - event.fromX),
-            mapToViewY(event.toY - event.fromY),
-            event.effectPrefabPath,
-        );
-        if (heading !== null) this.node.setRotationFromEuler(0, 0, heading);
+
+        const dropPx = zcBulletDropOffsetPx(event.dropFromPx ?? 0, progress);
+        const slide = zcCombatEffectSlidePoint(event, now);
+        this.applyHostPose(mapToViewX(slide.x), mapToViewY(slide.y) + (event.visualLiftPx ?? 0) + dropPx, angle);
+    }
+
+    private trajectoryDegrees(event: Readonly<ZCCombatEvent>): number {
+        return Math.atan2(mapToViewY(event.toY - event.fromY), mapToViewX(event.toX - event.fromX)) * 180 / Math.PI;
+    }
+
+    private applyHostPose(x: number, y: number, angle: number): void {
+        this.node.setPosition(x, y, 0);
+        this.node.setRotationFromEuler(0, 0, angle);
     }
 
     /**
@@ -731,10 +602,6 @@ export class ZCCombatEffectView extends Component {
     private bindWobbleNode(): void {
         const visual = this.visualNode;
         if (!visual?.isValid) return;
-        //  无引擎夹具的假节点没有 `getChildByName`（`zcds-progressive-art` 那一类）：
-        //  先判方法再调，别让「没有抖动这条功能」变成夹具崩掉。
-        const probe = visual as unknown as { getChildByName?: unknown };
-        if (typeof probe.getChildByName !== 'function') return;
         const body = visual.getChildByName(BULLET_BODY_NODE_NAME);
         if (!body) return;
         this.wobbleNode = body;
@@ -755,24 +622,17 @@ export class ZCCombatEffectView extends Component {
         body.setRotationFromEuler(0, 0, 0);
     }
 
-    /** 固定局部几何每事件画一次，后续随宿主变换；重画前清屏避免池化残留。*/
-    private drawMissileTrail(prefabPath: string | null | undefined): void {
-        const trail = zcMissileTrailOf(prefabPath);
-        if (!trail) return;
-        const graphics = this.graphics;
-        if (!graphics.isValid) return;
-        graphics.clear();
-        const [red, green, blue] = trail.color;
-        for (const quad of zcMissileTrailQuads(trail)) {
-            if (quad.alpha <= 0.004) continue;
-            graphics.fillColor = new Color(red, green, blue, Math.round(255 * quad.alpha));
-            graphics.moveTo(quad.x0, quad.halfWidth0);
-            graphics.lineTo(quad.x1, quad.halfWidth1);
-            graphics.lineTo(quad.x1, -quad.halfWidth1);
-            graphics.lineTo(quad.x0, -quad.halfWidth0);
-            graphics.close();
-            graphics.fill();
-        }
+    private applyMissileTrail(prefabPath: string | null | undefined): void {
+        const frame = this.trailFrame;
+        if (!frame) return;
+        const spec = zcMissileTrailOf(prefabPath);
+        if (!spec) return;
+
+        this.sprite.trim = false;
+        this.sprite.spriteFrame = frame;
+        this.spriteTransform.setContentSize(spec.length, spec.rootHalfWidth * 2);
+        this.spriteNode.setPosition(spec.startX - spec.length / 2, 0, 0);
+        this.sprite.enabled = true;
     }
 
     /**
@@ -804,13 +664,11 @@ export class ZCCombatEffectView extends Component {
     */
     private applyOpacity(alpha: number): void {
         const opacity = this.ensureOpacity();
-        if (opacity) opacity.opacity = Math.round(255 * Math.max(0, Math.min(1, alpha)));
+        opacity.opacity = Math.round(255 * Math.max(0, Math.min(1, alpha)));
     }
 
-    private ensureOpacity(): UIOpacity | null {
+    private ensureOpacity(): UIOpacity {
         if (this.nodeOpacity && this.nodeOpacity.isValid) return this.nodeOpacity;
-        const host = this.node as unknown as { getComponent?: unknown; addComponent?: unknown };
-        if (typeof host.getComponent !== 'function' || typeof host.addComponent !== 'function') return null;
         this.nodeOpacity = this.node.getComponent(UIOpacity) ?? this.node.addComponent(UIOpacity);
         return this.nodeOpacity;
     }

@@ -1,4 +1,4 @@
-import { ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCCombatAudioCue, ZCUnitBattleState, ZCCombatTargetKind } from '../ZCGameTypes';
 import {
     HEX_GRID_LOGICAL_COLUMN_STEP,
     HEX_GRID_LOGICAL_ROW_STEP,
@@ -191,8 +191,8 @@ export class ZCUnitSystem {
     private static tryStartDash(unit: ZCUnitState, dt: number, context: IZCUnitContext): boolean {
         // 冲刺属于普攻序列，受禁攻控制期间禁止起冲。
         if (context.attackBlockedOf?.(unit)) return false;
-        if (unit.battleState === 'attack' || unit.battleState === 'born'
-            || unit.battleState === 'moveForward' || unit.battleState === 'dead') return false;
+        if (unit.battleState === ZCUnitBattleState.Attack || unit.battleState === ZCUnitBattleState.Born
+            || unit.battleState === ZCUnitBattleState.MoveForward || unit.battleState === ZCUnitBattleState.Dead) return false;
         if (context.now() < unit.nextAttackAt) return false;
         const movement = context.movement;
         if (!movement.dashStep || !movement.placeAt) return false;
@@ -211,7 +211,7 @@ export class ZCUnitSystem {
         unit.targetBuildingHexId = null;
         if (unit.targetUnitId !== null && unit.disengagedUnitIds?.includes(unit.targetUnitId)) unit.targetUnitId = null;
         let target = unit.targetUnitId === null ? null : context.targeting.current(unit);
-        if (unit.battleState === 'attack') {
+        if (unit.battleState === ZCUnitBattleState.Attack) {
             if (target && !unit.attackHitDone && unit.stateTime >= definition.attackHitTime) context.sendAttack(unit);
             if (unit.stateTime >= definition.attackDuration) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             return;
@@ -235,16 +235,16 @@ export class ZCUnitSystem {
         }
         if (context.targeting.isInAttackRange(unit)) {
             context.targeting.face(unit);
-            if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+            if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             if (context.now() >= unit.nextAttackAt) this.startAttack(unit, context);
             return;
         }
         context.movement.advanceTowardPoint?.(unit, target.x, target.y, dt);
-        if (unit.battleState !== 'move') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Move);
+        if (unit.battleState !== ZCUnitBattleState.Move) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Move);
     }
 
     private static updateUnit(unit: ZCUnitState, dt: number, context: IZCUnitContext): void {
-        if (unit.battleState === 'dead' || unit.hp <= 0) {
+        if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) {
             this.endDash(unit);   // 冲刺中被打死：别把 dead 状态的终点快照留在快照里
             return;
         }
@@ -257,7 +257,7 @@ export class ZCUnitSystem {
                 unit.hatredUntil = 0;
             } else {
                 const hater = context.unitById.get(unit.hatredUnitId);
-                if (!hater || hater.battleState === 'dead' || hater.hp <= 0 || hater.owner === unit.owner) {
+                if (!hater || hater.battleState === ZCUnitBattleState.Dead || hater.hp <= 0 || hater.owner === unit.owner) {
                     unit.hatredUnitId = null;
                     unit.hatredUntil = 0;
                 }
@@ -288,7 +288,7 @@ export class ZCUnitSystem {
         unit.stateTime = Math.round((unit.stateTime + dt) * 1e9) / 1e9;
         const definition = context.effectiveDefinition(unit);
 
-        if (unit.battleState === 'born') {
+        if (unit.battleState === ZCUnitBattleState.Born) {
             if (unit.stateTime >= BORN_SECONDS && (!unit.portalFlight
                 || context.now() >= unit.portalFlight.startedAt + ZC_PORTAL_FLIGHT_SECONDS)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
@@ -298,7 +298,7 @@ export class ZCUnitSystem {
         // 冲刺冷却期间原地待机，不索敌也不挪窝。
         if (unit.dashRecoverUntil !== undefined) {
             if (context.now() < unit.dashRecoverUntil) {
-                if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+                if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
                 return;
             }
             unit.dashRecoverUntil = undefined;
@@ -311,7 +311,7 @@ export class ZCUnitSystem {
             ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
         }
         if (unit.chase && context.targeting.isInAttackRange(unit)) delete unit.chase;
-        if (unit.battleState === 'attack') {
+        if (unit.battleState === ZCUnitBattleState.Attack) {
             if (!unit.attackHitDone && unit.stateTime >= definition.attackHitTime) context.sendAttack(unit);
             if (unit.stateTime >= definition.attackDuration) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             return;
@@ -319,7 +319,7 @@ export class ZCUnitSystem {
         // buff 施法原地锁：停移动但保留攻击，射程内有目标且冷却到点照常出手。
         if (unit.castHoldUntil !== undefined) {
             if (context.now() < unit.castHoldUntil) {
-                if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+                if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
                 if (context.targeting.current(unit) && context.targeting.isInAttackRange(unit)
                     && context.now() >= unit.nextAttackAt) {
                     this.startAttack(unit, context);
@@ -336,7 +336,7 @@ export class ZCUnitSystem {
             context.targeting.acquire(unit);
             const target = context.targeting.current(unit);
             if (!target) {
-                if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+                if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
                 return;
             }
             if (context.targeting.isInAttackRange(unit) && context.now() >= unit.nextAttackAt) {
@@ -354,16 +354,16 @@ export class ZCUnitSystem {
                 const withinLeash = !masterPos || Math.hypot(target.x - masterPos.x, target.y - masterPos.y) <= leashLimit;
                 if (withinLeash) {
                     context.movement.advanceTowardPoint(unit, target.x, target.y, dt);
-                    if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+                    if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
                     return;
                 }
             }
-            if (unit.battleState !== 'idle') ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+            if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             return;
         }
         // 优先判定普攻冲刺，抢在近身攻击、冷却等待与常规追击先于执行。
         if (this.tryStartDash(unit, dt, context)) return;
-        if (unit.battleState === 'waitAttack') {
+        if (unit.battleState === ZCUnitBattleState.WaitAttack) {
             if (!context.targeting.current(unit) || context.targeting.isOutOfAttackRange(unit)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
             } else if (context.now() >= unit.waitUntil && context.now() >= unit.nextAttackAt) {
@@ -372,7 +372,7 @@ export class ZCUnitSystem {
             return;
         }
 
-        if (unit.battleState === 'target') {
+        if (unit.battleState === ZCUnitBattleState.Target) {
             context.targeting.acquire(unit);
             if (!context.targeting.current(unit)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.MoveForward);
@@ -391,7 +391,7 @@ export class ZCUnitSystem {
         const target = context.targeting.current(unit);
         const hasActiveHatred = unit.hatredUnitId !== null && context.now() <= unit.hatredUntil;
         const notInAttackRange = !target || !context.targeting.isInAttackRange(unit);
-        let canBreakLock = hasActiveHatred && target && (target.kind !== 'unit' || notInAttackRange);
+        let canBreakLock = hasActiveHatred && target && (target.kind !== ZCCombatTargetKind.Unit || notInAttackRange);
         if (!canBreakLock && notInAttackRange && context.targeting.findNearbyStructureBreaker) {
             const breaker = context.targeting.findNearbyStructureBreaker(unit);
             if (breaker) {
@@ -400,15 +400,15 @@ export class ZCUnitSystem {
                 canBreakLock = true;
             }
         }
-        const lockedAndFighting = (unit.battleState === 'idle' || unit.battleState === 'move')
+        const lockedAndFighting = (unit.battleState === ZCUnitBattleState.Idle || unit.battleState === ZCUnitBattleState.Move)
             && !!target && !canBreakLock;
         if (!lockedAndFighting) {
             context.targeting.acquire(unit);
             if (context.targeting.current(unit)) ZCCombatSystem.switchState(unit, context.targeting.isInAttackRange(unit) ? ZCUnitBattleState.Idle : ZCUnitBattleState.Move);
-            else if (unit.battleState !== 'moveForward') ZCCombatSystem.switchState(unit, ZCUnitBattleState.MoveForward);
+            else if (unit.battleState !== ZCUnitBattleState.MoveForward) ZCCombatSystem.switchState(unit, ZCUnitBattleState.MoveForward);
         }
 
-        if (unit.battleState === 'idle') {
+        if (unit.battleState === ZCUnitBattleState.Idle) {
             if (!context.targeting.current(unit)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
             } else if (context.targeting.isOutOfAttackRange(unit)) {
@@ -419,7 +419,7 @@ export class ZCUnitSystem {
             return;
         }
 
-        if (unit.battleState === 'move') {
+        if (unit.battleState === ZCUnitBattleState.Move) {
             const target = context.targeting.current(unit);
             if (!target) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
@@ -431,7 +431,7 @@ export class ZCUnitSystem {
                 else ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
                 return;
             }
-            if (target.kind === 'unit') {
+            if (target.kind === ZCCombatTargetKind.Unit) {
                 unit.chase ??= { x: unit.freeX, y: unit.freeY, startedAt: context.now() };
                 const maxChaseSeconds = context.rules?.chaseMaxSeconds ?? CHASE_MAX_SECONDS;
                 if (context.now() - unit.chase.startedAt >= maxChaseSeconds
@@ -448,7 +448,7 @@ export class ZCUnitSystem {
                 }
             } else delete unit.chase;
             // 冲刺已在 tryStartDash 统一处理，走到这里说明没配冲刺或不在冲刺距离内。
-            if (target.kind === 'unit') {
+            if (target.kind === ZCCombatTargetKind.Unit) {
                 const targetUnit = context.unitById.get(target.id);
                 if (targetUnit && targetUnit.sourceHexId === unit.sourceHexId) {
                     context.movement.advanceTowardUnit(unit, targetUnit, dt);
@@ -457,7 +457,7 @@ export class ZCUnitSystem {
             }
             if (unit.targetHexId === null) unit.targetHexId = context.targeting.findStepToward(unit);
             if (unit.targetHexId === null) {
-                if (target.kind === 'unit') {
+                if (target.kind === ZCCombatTargetKind.Unit) {
                     if (!unit.disengagedUnitIds?.includes(target.id)) {
                         unit.disengagedUnitIds = [...(unit.disengagedUnitIds ?? []), target.id];
                     }
@@ -473,7 +473,7 @@ export class ZCUnitSystem {
             return;
         }
 
-        if (unit.battleState === 'moveForward') {
+        if (unit.battleState === ZCUnitBattleState.MoveForward) {
             if (unit.marchAngle === null) context.movement.startMarch(unit);
             context.movement.advanceMarch(unit, dt);
             return;
@@ -691,7 +691,7 @@ export class ZCSummonSystem {
         const now = state.elapsedSeconds;
         for (const unit of state.units) {
             if (unit.summonMasterId === undefined) continue;
-            if (unit.battleState === 'dead' || unit.hp <= 0) continue;
+            if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) continue;
             const expired = unit.summonUntil !== undefined && now >= unit.summonUntil - 1e-9;
             if (expired) {
                 unit.battleState = ZCUnitBattleState.Dead;
@@ -701,7 +701,7 @@ export class ZCSummonSystem {
             }
             if (unit.summonIndependent === true) continue;
             const master = context.unitsById.get(unit.summonMasterId);
-            if (!master || master.battleState === 'dead' || master.hp <= 0) {
+            if (!master || master.battleState === ZCUnitBattleState.Dead || master.hp <= 0) {
                 unit.battleState = ZCUnitBattleState.Dead;
                 unit.hp = 0;
                 unit.deathRemoveAt = now;
@@ -818,6 +818,7 @@ export class ZCSummonSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: state.elapsedSeconds,
             durationSeconds: ZC_SUMMON_SPAWN_FX_SECONDS,
         });
@@ -850,7 +851,7 @@ export class ZCSummonSystem {
         for (const unit of state.units) {
             if (unit.summonMasterId === undefined) continue;
             if (unit.owner !== master.owner || unit.unitId !== master.unitId) continue;
-            if (unit.battleState === 'dead' || unit.hp <= 0) continue;
+            if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) continue;
             total += 1;
         }
         return total;

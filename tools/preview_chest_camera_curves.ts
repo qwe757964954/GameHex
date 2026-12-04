@@ -43,7 +43,7 @@ const BUCKETS: readonly { readonly key: string; readonly total: number; readonly
 ];
 
 /** 共同的时间轴（弱档）：推近窗口 = 开盖那一刻起、与开盖同长。 */
-const SPEC = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.weak];
+const SPEC = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.Weak];
 const END = territoryChestEndSeconds(SPEC);
 
 const rows = BUCKETS.map((bucket) => {

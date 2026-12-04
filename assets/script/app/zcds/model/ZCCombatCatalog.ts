@@ -152,7 +152,7 @@ export interface ZCUnitDefinition {
  * 卡牌类型：1=金矿 2=兵营 3=防御塔 4=城墙 5=主城 6=主角。
  * 城墙（4）是边的属性（wallHp），主角（6）只进单位目录，均不占 hex.building。
 */
-export type ZCCardBuilding = 'mine' | 'barracks' | 'tower' | 'hq';
+export type ZCCardBuilding = Exclude<ZCBuildingType, ZCBuildingType.None>;
 
 /** 集合判定而非区间：加/删类型自动跟随，不用同步上界。*/
 const ZC_CARD_TYPE_VALUES: ReadonlySet<number> = new Set(ZC_CARD_TYPES);

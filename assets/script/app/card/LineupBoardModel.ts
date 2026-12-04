@@ -1,4 +1,5 @@
 import type { LineupBoardData } from './CardRepository';
+import { FormationSaveOutcome } from './FormationModel';
 import { LineupDraftStore } from './LineupDraftStore';
 import { buildPresetDecks, presetFormationId } from './LineupPresets';
 import { isCompleteLineup } from './CardLineupTypes';
@@ -82,12 +83,18 @@ export class LineupBoardModel {
         this.saving = true; this.saveText = CARD_LINEUP_TEXTS.boardSaving;
         return { formationId: this.draft.selectedFormationId, heroIds, revision: this.revision };
     }
-    finishSave(submission: FormationSubmission, result: 'success' | 'offline' | 'failed'): boolean {
+    finishSave(submission: FormationSubmission, result: FormationSaveOutcome): boolean {
         this.saving = false;
         const unchanged = submission.revision === this.revision;
-        if (result === 'success' && unchanged) this.draft?.commit();
-        this.saveText = result === 'success' ? (unchanged ? CARD_LINEUP_TEXTS.boardSaved : CARD_LINEUP_TEXTS.boardSave)
-            : result === 'offline' ? CARD_LINEUP_TEXTS.boardSaveOffline : CARD_LINEUP_TEXTS.boardSaveFailed;
+        if (result === FormationSaveOutcome.Success && unchanged) this.draft?.commit();
+        this.saveText = saveResultText(result, unchanged);
         return unchanged;
     }
+}
+
+/** 保存结束后按钮的文案：成功且期间没有新改动才算「已保存」，否则回到「保存」。 */
+function saveResultText(result: FormationSaveOutcome, unchanged: boolean): string {
+    if (result === FormationSaveOutcome.Offline) return CARD_LINEUP_TEXTS.boardSaveOffline;
+    if (result === FormationSaveOutcome.Failed) return CARD_LINEUP_TEXTS.boardSaveFailed;
+    return unchanged ? CARD_LINEUP_TEXTS.boardSaved : CARD_LINEUP_TEXTS.boardSave;
 }

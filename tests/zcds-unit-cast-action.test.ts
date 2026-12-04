@@ -295,7 +295,7 @@ test('原地锁不打断正在播的那一拳（attack 分支在锁之前）', (
 
 test('ZCUnitView：施法窗口必须参与片段选择，且不参与「重播」判定', () => {
     const source = readSource('assets/script/app/zcds/view/ZCUnitView.ts');
-    assert.match(source, /const casting = unit\.castActionUntil !== undefined && now < unit\.castActionUntil\s*\n?\s*&& unit\.battleState !== 'dead';/,
+    assert.match(source, /const casting = unit\.castActionUntil !== undefined && now < unit\.castActionUntil\s*\n?\s*&& unit\.battleState !== ZCUnitBattleState\.Dead;/,
         '★视图要读 castActionUntil：移动中放技能得播攻击动作；阵亡不许保持出拳姿势');
     assert.match(source, /attacking \|\| charging \|\| castLift > 0 \|\| casting\s*\n?\s*\? this\.attackClip/,
         '★casting 必须进这条三元，否则配了字段也没人读');

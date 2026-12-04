@@ -1,7 +1,8 @@
 import { readConfigInteger as integer, readConfigObject as object, readConfigText as text } from '../../../core/config/ConfigValue';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
 import type { ZCAttackProfile, ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition, ZCUnitId } from './ZCCombatCatalog';
-import type { ZCPvpTables, ZCRuntimeRules } from './ZCGameRuntimeConfig';
+import type { IZCCarriedArtifact, ZCPvpTables, ZCRuntimeRules } from './ZCGameRuntimeConfig';
+import { ZCArtifactEffectType } from './systems/ZCArtifactSystem';
 import { parseZCLegacySkillEffectConfig, parseZCLegacySkillViewBindings } from './ZCLegacySkillEffect';
 import {
     compileZCTowerPassivePlans,
@@ -69,7 +70,8 @@ export interface IZCPvpCompiledConfig {
      */
     readonly mineIncomes: Readonly<Record<string, Readonly<Record<string, number>>>>;
     readonly towerDefinitions: Readonly<Record<string, ZCTowerDefinition>>;
-    readonly wallSkillModifierIds: ReadonlySet<number>;
+    /** 仅城墙技能与皮肤被动修正，装备皮肤的阵容词条仍走阵营属性通道。 */
+    readonly wallModifierIds: ReadonlySet<number>;
     readonly lineupPowerTables: Pick<ZCPvpTables, 'pvpCard' | 'pvpUnitGrowth' | 'cardLevelUp'>;
     readonly attackSkills: Readonly<Record<string, ZCAttackProfile>>;
 }
@@ -149,7 +151,8 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         ...(tables.pvpCard ?? []),
         ...(tables.monsterCard ?? []),
     ].map(normalizeCardRow), skills);
-    const modifierCatalogs = parseZCModifierCatalogs(
+    const wallSkins = tables.pvpWallType ?? [];
+    const modifierCatalogs = Object.assign(parseZCModifierCatalogs(
         tables.skillAttrModifier ?? [],
         tables.generalStar ?? [],
         {
@@ -160,7 +163,10 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
             pvpStatus: tables.pvpStatus ?? [],
             pvpSkillPlan: tables.pvpSkillPlan ?? [],
         },
-    );
+    ), {
+        wallSkinEquipModifierIds: new Set(wallSkins.flatMap(row =>
+            Array.isArray(row.modify) ? row.modify.filter(id => Number.isSafeInteger(id) && id > 0) : [])),
+    } satisfies Pick<ReturnType<typeof parseZCModifierCatalogs>, 'wallSkinEquipModifierIds'>);
 
     const towerDefinitions = parseTowerDefinitions(
         tables.towerDefence ?? [],
@@ -205,6 +211,22 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
     const artifact = artifactRows.find((row) => row.unlocked && row.effectType === 'freezeDamage')
         ?? artifactRows.find((row) => row.unlocked);
     if (!artifact) throw new Error('pvpArtifact 至少需要一个已解锁神器');
+    const carriedArtifacts: Record<number, IZCCarriedArtifact> = {};
+    for (const row of artifactRows) {
+        const effectType = row.effectType;
+        if (!row.unlocked || (effectType !== ZCArtifactEffectType.FreezeDamage
+            && effectType !== ZCArtifactEffectType.MoveSpeed && effectType !== ZCArtifactEffectType.Attack)) continue;
+        const id = number(row.artifactId, 'pvpArtifact[].artifactId');
+        carriedArtifacts[id] = {
+            artifactChargePerDevelopment: number(row.chargePerGoldSpend, 'pvpArtifact[].chargePerGoldSpend'),
+            artifactChargeFull: number(row.chargeFull, 'pvpArtifact[].chargeFull'),
+            artifactMaxStored: number(row.maxStored, 'pvpArtifact[].maxStored'),
+            artifactCooldownSeconds: number(row.cooldownSeconds, 'pvpArtifact[].cooldownSeconds', 0, true),
+            effectType,
+            effectValue: number(row.effectValue, 'pvpArtifact[].effectValue', 0, true),
+            effectSeconds: number(row.effectSeconds, 'pvpArtifact[].effectSeconds', 0, true),
+        };
+    }
 
     const tileParameters = kvToObject(tables.pvpTileGenParams);
     const nextRules: ZCRuntimeRules = {
@@ -234,6 +256,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         artifactFreezeSeconds: number(artifact.effectSeconds, 'pvpArtifact[].effectSeconds', 0, true),
         artifactEnemySpeedMultiplier: globalNumber(global, 'artifactEnemySpeedMultiplier'),
         artifactDamage: number(artifact.effectValue, 'pvpArtifact[].effectValue', 0, true),
+        carriedArtifacts,
         unitCapPerSide: globalNumber(global, 'unitCapPerSide'),
         unitHpPerTier: globalNumber(global, 'unitHpPerTier', 0, true),
         unitAttackPerTier: globalNumber(global, 'unitAttackPerTier', 0, true),
@@ -288,8 +311,10 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         legacySkillEffects: nextLegacySkillEffects, rules: nextRules,
         mineIncomes: parseMineIncomes(tables.mineLevelUp ?? []),
         towerDefinitions,
-        wallSkillModifierIds: new Set((tables.pvpWallSkillLevel ?? []).flatMap(row =>
-            Array.isArray(row.modify) ? row.modify.filter(id => Number.isSafeInteger(id) && id > 0) : [])),
+        wallModifierIds: new Set([
+            ...(tables.pvpWallSkillLevel ?? []).map(row => row.modify),
+            ...wallSkins.map(row => row.modify2),
+        ].flatMap(ids => Array.isArray(ids) ? ids.filter(id => Number.isSafeInteger(id) && id > 0) : [])),
         lineupPowerTables: { pvpCard: tables.pvpCard, pvpUnitGrowth: tables.pvpUnitGrowth, cardLevelUp: tables.cardLevelUp },
         attackSkills: Object.fromEntries(Array.from(skills, ([id, profile]) => [String(id), profile])),
     };

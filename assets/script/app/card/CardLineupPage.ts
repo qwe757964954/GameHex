@@ -6,6 +6,7 @@ import { ResourceScope } from '../../core/asset/ResourceScope';
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { ICardArtConfig } from './CardArtConfig';
 import { cardArtProvider } from './CardArtProvider';
+import { formatCritDamageGain } from './CardDetailCritDamage';
 import { CardLineupBond } from './CardLineupBond';
 import type { ZCCardArtLoader, ZCCardFrames } from './CardLineupCard';
 import { CardLineupCard } from './CardLineupCard';
@@ -14,13 +15,11 @@ import { formatPowerText } from './CardLineupPower';
 import type { ZCSlotFrames } from './CardLineupSlot';
 import { CardLineupSlot } from './CardLineupSlot';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
-import type { ZCCardTally, ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
+import type { ZCCardTally, ZCDeckCard } from './CardLineupTypes';
 import {
-    activeBondTitle,
-    bondPercentTotal,
+    deployableLineupCards,
     resolveCardDisplayLevel,
     visibleIconTallies,
-    visibleLineupCards,
 } from './CardLineupTypes';
 import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
 
@@ -78,10 +77,10 @@ export class CardLineupPage extends Component {
     @property({ type: Label, tooltip: 'TopBar/Ribbon/PowerLabel：队力数值' })
     powerLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'Banner/BondTitleLabel：加成条左侧标题（写第一条生效羁绊的名字）' })
+    @property({ type: Label, tooltip: 'Banner/BondTitleLabel：固定标题「暴击伤害加成：」' })
     bondTitleLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'Banner/BondValueLabel：加成条右侧百分比' })
+    @property({ type: Label, tooltip: 'Banner/BondValueLabel：全队暴击伤害加成合计百分比' })
     bondValueLabel: Label = null;
 
     @property({ type: Node, tooltip: 'TeamArea：8 个站台由 Grid Layout 排列' })
@@ -116,7 +115,8 @@ export class CardLineupPage extends Component {
 
     protected onLoad(): void {
         this.qualityLabel.string = CARD_LINEUP_TEXTS.qualityBonus;
-        this.bondTitleLabel.string = CARD_LINEUP_TEXTS.bondBonusTitle;
+        this.bondTitleLabel.string = CARD_LINEUP_TEXTS.critDamageBonusTitle;
+        this.bondValueLabel.string = '--';
         const cachedPower = this.cachedPower;
         this.powerLabel.string = cachedPower !== null && cachedPower > 0 ? formatPowerText(cachedPower) : '--';
         this.bindTeamEdit();
@@ -173,14 +173,14 @@ export class CardLineupPage extends Component {
             console.warn('[CardLineupPage] 卡表未读到（deck / catalog 都为空且后端英雄列表不可用），保持空台');
             return;
         }
-        const deck = visibleLineupCards(data.deck);
+        const deck = deployableLineupCards(data.deck);
         const fallbackLevel = this.fallbackLevel;
         const levelOf = (card: ZCDeckCard) => resolveCardDisplayLevel(card.id, data.heroLevels, data.heroListKnown, fallbackLevel);
         this.powerLabel.string = data.power === undefined ? '--' : formatPowerText(data.power);
         this.commitSlots(this.prepareSlots(deck), levelOf);
         if (pool) this.commitPool(pool, levelOf);
         this.commitIcons(visibleIconTallies(deck, data.art.lineup));
-        this.renderBondBanner(data.bonuses);
+        this.renderCritDamageBanner(data.critDamageBonus);
     }
 
     // 上阵站台：prepare 只取已就绪的图，commit 同步画等级和空台，图后台补。
@@ -341,7 +341,7 @@ export class CardLineupPage extends Component {
     };
 
     /**
-     * 上一次提交给卡库的数据指纹。`null` = 从未提交过（不能用空串：纯金矿卡库的
+     * 上一次提交给卡库的数据指纹。`null` = 从未提交过（不能用空串：空卡库的
      * 指纹就是空串，那样会把「清空旧列表」误判成「没变化」而跳过 `refreshList`）。
      *
      * `refreshList` 会 `setTotalCount` → `_updateVisible(true)` 强制重画所有可见槽位；
@@ -437,9 +437,9 @@ export class CardLineupPage extends Component {
         this.iconList.refreshList(items.length);
     }
 
-    /** 加成条：左侧写第一条生效羁绊的名字，右侧写当前阵容触发的合计百分比。 */
-    private renderBondBanner(bonuses: ZCDeckBonuses): void {
-        this.bondTitleLabel.string = activeBondTitle(bonuses);
-        this.bondValueLabel.string = `${(bondPercentTotal(bonuses) * 100).toFixed(2)}%`;
+    /** 加成条：固定标题「暴击伤害加成：」，数值是上阵卡按等级累计的全队暴击伤害合计。 */
+    private renderCritDamageBanner(total: number | undefined): void {
+        this.bondTitleLabel.string = CARD_LINEUP_TEXTS.critDamageBonusTitle;
+        this.bondValueLabel.string = total === undefined ? '--' : formatCritDamageGain(total) || '0%';
     }
 }

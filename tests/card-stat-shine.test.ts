@@ -99,8 +99,9 @@ test('B1｜同一个「卡 + 等级」只扫一次，换卡换档才重扫', () 
     assert.match(body, /if \(key === this\.statShineKey\) return;/, '同 key 直接返回 —— 每次状态刷新都重放会变成频闪');
     assert.match(body, /this\.statShineKey = key;/);
     const code = stripComments(PAGE_SRC);
-    assert.match(code, /this\.startStatShine\(`\$\{data\.cardId\}:\$\{data\.level\}`\)/,
+    assert.match(code, /const key = `\$\{data\.cardId\}:\$\{data\.level\}`;/,
         'key 必须同时带卡 id 与等级：只带卡 id 时「升级成功回到本页」不会重扫');
+    assert.match(code, /this\.startStatShine\(key\);/, '起扫用的是这一对 key');
 });
 
 test('B2｜光带插在属性行内部的下标 0：压着底色、又被数值文字盖住', () => {
@@ -115,7 +116,7 @@ test('B3｜贴图晚到要补扫：首帧 render 早于资源到位', () => {
     const body = PAGE_SRC.slice(PAGE_SRC.indexOf('private async prepareStatShine('), PAGE_SRC.indexOf('private ensureStatShines('));
     assert.match(body, /if \(scope\.disposed \|\| !this\.alive\) return;/, 'await 之后要判失效');
     assert.match(body, /this\.ensureStatShines\(\);/);
-    assert.match(body, /if \(this\.statShineKey\) this\.beginStatShine\(\);/, '已经 render 过就补一次');
+    assert.match(body, /if \(this\.statShineKey && !this\.unlockHeld\) this\.beginStatShine\(\);/, '已经 render 过就补一次（且要守成功弹窗那道闸门）');
     assert.match(body, /\.catch\(\(\) => null\)/, '柔光拿不到要降级成纯白带，不能整段没有刷光');
 });
 
@@ -124,7 +125,40 @@ test('B4｜update 有门闩：只在那 0.9 秒里跑，跑完停更', () => {
     const body = PAGE_SRC.slice(start, PAGE_SRC.indexOf('private renderDetail(', start));
     assert.match(body, /if \(!this\.statShinePlaying\) return;/, '常态不许每帧算');
     assert.match(body, /statShineSecondsOf\(this\.statShines\.length\)/, '总时长按条数算，不写死');
+    // 换数字也压在同一个时间点上：扫完才写，不能和起扫同拍。
+    const sweepEnd = body.indexOf('statShineSecondsOf(this.statShines.length)');
+    assert.ok(body.indexOf('this.applyPendingStatSwap();') > sweepEnd,
+        '`applyPendingStatSwap` 必须排在「扫完」那个判断之后 —— 否则又变回「先换数再扫光」');
     assert.match(stripComments(PAGE_SRC), /protected update\(\): void/, '不能收窄成 private（基类同签名）');
+});
+
+test('B6｜升级回场：数值先夹住，扫完再换（口径见 card-detail-layout 的行为用例）', () => {
+    const render = PAGE_SRC.slice(PAGE_SRC.indexOf('render(data: ICardUpgradeViewState)'),
+        PAGE_SRC.indexOf('private get alive'));
+    assert.match(render, /if \(data\.level > this\.renderedLevel\) this\.statSwapArmed = true;/,
+        '只有「同一张卡、等级涨了」才夹数值 —— 换卡 / 常态刷新都照写');
+    assert.match(render, /this\.renderDetail\(data\.detail, holdStats\);/,
+        '夹住的开关要传进 renderDetail，否则数字照样立刻换新');
+    assert.match(render, /if \(holdStats && data\.detail\) this\.pendingStatSwap = data\.detail\.stats;/);
+
+    const detail = PAGE_SRC.slice(PAGE_SRC.indexOf('private renderDetail('),
+        PAGE_SRC.indexOf('private renderChain('));
+    assert.match(detail, /private renderDetail\(detail: CardDetailPresentation \| null, deferStats = false\): void/);
+    assert.match(detail, /if \(!deferStats\) \{\n\s+const values = this\.statValueLabels\(\);/,
+        '六个框的写入必须整块受 deferStats 管');
+    assert.match(detail, /if \(!deferStats\) \{\n\s+for \(const label of this\.statValueLabels\(\)\.values\(\)\) label\.string = '--';/,
+        '详情没到时也不许先写 `--`：那一拍正是「升级确认、旧值该留着」的时候');
+
+    const reset = PAGE_SRC.slice(PAGE_SRC.indexOf('private resetStatShine('),
+        PAGE_SRC.indexOf('private async prepareStatShine('));
+    assert.match(reset, /this\.pendingStatSwap = null;/, '关窗 / 重开要把上一轮夹着的数值一起丢掉');
+
+    // 成功弹窗盖着时不许起扫，否则光连数字一起换在弹窗底下。
+    const prepare = PAGE_SRC.slice(PAGE_SRC.indexOf('private async prepareStatShine('),
+        PAGE_SRC.indexOf('private ensureStatShines('));
+    assert.match(prepare, /if \(this\.statShineKey && !this\.unlockHeld\) this\.beginStatShine\(\);/,
+        '贴图晚到的补扫也要守闸门');
+    assert.match(prepare, /this\.applyPendingStatSwap\(\);/, '贴图彻底失败时不能把数字永久压在旧值上');
 });
 
 test('B5｜关窗拆条：贴图随资源作用域释放，留着就是「帧已销毁」的僵尸', () => {

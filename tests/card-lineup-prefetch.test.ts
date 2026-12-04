@@ -8,7 +8,7 @@ import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab } from '../assets/script/app/main/MainTabModel';
 import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { visibleIconTallies, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { deployableLineupCards, visibleIconTallies } from '../assets/script/app/card/CardLineupTypes';
 import { cardArtConfig } from './helpers/card-art-config';
 import { ZCCardType, type ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { createControllerContext } from './helpers/controller-context';
@@ -29,7 +29,7 @@ function fixture(hasSnapshot = true, cachedHeroes: unknown = null, artConfig: Pr
             loadArtConfig: () => artConfig,
             loadLineupSnapshot: () => hasSnapshot ? { deck } : null,
         } },
-        CardLineupTypes: { visibleIconTallies, visibleLineupCards },
+        CardLineupTypes: { visibleIconTallies, deployableLineupCards },
         CardArtProvider: { cardArtProvider: {
             loadLineupSlot: async (card: ZCDeckCard) => { requested.push(`slot:${card.id}`); },
             loadTallyFrames: async (item: { kind: string; key: string }) => { requested.push(`icon:${item.kind}:${item.key}`); },
@@ -69,7 +69,7 @@ test('点击英雄页签即并行预取阵型、英雄列表和快照静态图�
         const pageIndex = f.requested.indexOf('page');
         assert.ok(pageIndex >= 0);
         for (const request of ['formations', 'heroes', 'slot:a',
-            ...visibleIconTallies(visibleLineupCards(f.deck), cardArtConfig.lineup).map(item => `icon:${item.kind}:${item.key}`)]) {
+            ...visibleIconTallies(deployableLineupCards(f.deck), cardArtConfig.lineup).map(item => `icon:${item.kind}:${item.key}`)]) {
             const index = f.requested.indexOf(request);
             assert.ok(index >= 0, `${request} 应在页面加载期间预取`);
         }

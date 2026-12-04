@@ -141,7 +141,7 @@ test('PopupBase 在 onOpen 尚未完成时关闭，也会结束 open 并取消�
     const released: object[] = [];
     assert.equal(typeof popup._bindCallbackOwners, 'function');
     popup._bindCallbackOwners({ removeCallerListener: (owner: object) => released.push(owner) });
-    const opening = popup._internalOpen(7, {}, PopupDef.PopupLayer.NORMAL);
+    const opening = popup._internalOpen(7, {}, PopupDef.PopupLayer.Normal);
     await Promise.resolve();
     assert.equal(popup.lifecycleState, PopupDef.PopupLifecycleState.Opening);
 
@@ -151,7 +151,7 @@ test('PopupBase 在 onOpen 尚未完成时关闭，也会结束 open 并取消�
     assert.equal(popup.isPopupOpen, false);
     assert.deepEqual(released, [popup]);
     assert.equal(popup.node.isValid, true, '缓存关闭时节点仍有效，也必须解除回调');
-    const reopening = popup._internalOpen(9, {}, PopupDef.PopupLayer.NORMAL);
+    const reopening = popup._internalOpen(9, {}, PopupDef.PopupLayer.Normal);
     await Promise.resolve();
     popup._internalClose(PopupDef.PopupCloseReason.Manual);
     await reopening;
@@ -251,7 +251,7 @@ test('PopupManager 默认合并同类打开，打开中关闭后仍可重新打�
     let closeFinished = 0;
     class HangingPopup {
         static prefabPath = 'ui/test/HangingPopup';
-        popupLayer = PopupDef.PopupLayer.NORMAL;
+        popupLayer = PopupDef.PopupLayer.Normal;
         node!: Node;
         className = 'HangingPopup';
         private finishOpen!: () => void;
@@ -411,7 +411,7 @@ test('PopupManager 支持 params.scope 取消在途打开、关闭已开弹窗�
 
     class ScopedPopup {
         static prefabPath = 'ui/test/ScopedPopup';
-        popupLayer = PopupDef.PopupLayer.NORMAL;
+        popupLayer = PopupDef.PopupLayer.Normal;
         node!: Node;
         className = 'ScopedPopup';
 
@@ -558,7 +558,7 @@ test('PopupManager 缓存实例时保留 prefab 资源到缓存节点销毁', as
     };
     class CachedPopup {
         static prefabPath = 'ui/test/CachedPopup';
-        popupLayer = PopupDef.PopupLayer.NORMAL;
+        popupLayer = PopupDef.PopupLayer.Normal;
         node!: Node;
         className = 'CachedPopup';
         _bindCallbackOwners(): void {}
@@ -683,7 +683,7 @@ test('PopupBase 管理动态资源，缓存关闭即释放，重开取得独立�
         options?.scope?.defer(() => releases++);
         return new Type();
     };
-    await h.popup._internalOpen(1, {}, PopupDef.PopupLayer.NORMAL);
+    await h.popup._internalOpen(1, {}, PopupDef.PopupLayer.Normal);
     const oldScope = h.popup.ownedScope, oldAssets = h.popup.ownedAssets;
     assert.equal(h.popup.ownedConfigs, h.context.configs);
     assert.equal(h.popup.ownedSession, h.context.sessionAssets);
@@ -692,7 +692,7 @@ test('PopupBase 管理动态资源，缓存关闭即释放，重开取得独立�
     assert.equal(releases, 1);
     assert.equal(oldScope.disposed, true);
     await assert.rejects(oldAssets.load('preview', class {}), /释放/);
-    await h.popup._internalOpen(2, {}, PopupDef.PopupLayer.NORMAL);
+    await h.popup._internalOpen(2, {}, PopupDef.PopupLayer.Normal);
     assert.notEqual(h.popup.ownedScope, oldScope);
     assert.equal(h.popup.ownedScope.disposed, false);
     await h.popup.ownedAssets.load('preview', class {});
@@ -708,7 +708,7 @@ test('有离场过渡的弹窗关闭时不放资源，交还节点时才放（�
         options?.scope?.defer(() => releases++);
         return new Type();
     };
-    await h.popup._internalOpen(1, {}, PopupDef.PopupLayer.NORMAL);
+    await h.popup._internalOpen(1, {}, PopupDef.PopupLayer.Normal);
     const scope = h.popup.ownedScope;
     await h.popup.ownedAssets.load('preview', class {});
 
@@ -733,10 +733,10 @@ test('PopupBase 旧打开的迟到资源被释放并拒绝，不占用重开后�
         options?.scope?.defer(() => releases++);
         return new Type();
     };
-    await h.popup._internalOpen(1, {}, PopupDef.PopupLayer.NORMAL);
+    await h.popup._internalOpen(1, {}, PopupDef.PopupLayer.Normal);
     const pending = h.popup.ownedAssets.load('preview', class {});
     h.popup._internalClose(PopupDef.PopupCloseReason.Manual);
-    await h.popup._internalOpen(2, {}, PopupDef.PopupLayer.NORMAL);
+    await h.popup._internalOpen(2, {}, PopupDef.PopupLayer.Normal);
     const newScope = h.popup.ownedScope;
     complete();
     await assert.rejects(pending, /释放/);
@@ -811,7 +811,7 @@ test('PopupBase 架构级生命周期：支持 onViewReady 并在首帧渲染就
 
     const popup = new ReadyPopup();
     assert.equal(popup.readyFlag, false);
-    const opening = popup._internalOpen(10, { userData: 'hero' }, PopupDef.PopupLayer.NORMAL);
+    const opening = popup._internalOpen(10, { userData: 'hero' }, PopupDef.PopupLayer.Normal);
     await flushMicrotasks();
     assert.deepEqual(steps, ['onOpen:hero'], 'onOpen 先行执行');
 
@@ -840,7 +840,7 @@ test('PopupBase 架构级生命周期：支持 onViewReady 并在首帧渲染就
         }
     }
     const slowPopup = new SlowOpenPopup();
-    const slowOpening = slowPopup._internalOpen(12, {}, PopupDef.PopupLayer.NORMAL);
+    const slowOpening = slowPopup._internalOpen(12, {}, PopupDef.PopupLayer.Normal);
     await flushMicrotasks();
     assert.equal(frameListeners.size, 1, '首帧监听随 onOpen 并行注册');
     frameListeners.forEach(fn => fn());
@@ -865,7 +865,7 @@ test('PopupBase 架构级生命周期：支持 onViewReady 并在首帧渲染就
         }
     }
     const cancelPopup = new CancelledPopup();
-    const cancelOpening = cancelPopup._internalOpen(11, {}, PopupDef.PopupLayer.NORMAL);
+    const cancelOpening = cancelPopup._internalOpen(11, {}, PopupDef.PopupLayer.Normal);
     await flushMicrotasks();
     assert.deepEqual(steps, ['onOpen']);
     cancelPopup._internalClose(PopupDef.PopupCloseReason.Manual);
@@ -929,7 +929,7 @@ test('PopupBase.nextPopupFrame 契约：关闭、取消、销毁或作用域释�
     assert.equal(await popup.waitFrame(), false, '未 open 时直接返回 false');
 
     // 正常 open
-    const opening = popup._internalOpen(1, {}, PopupDef.PopupLayer.NORMAL);
+    const opening = popup._internalOpen(1, {}, PopupDef.PopupLayer.Normal);
     await flushMicrotasks();
     const waitTask = popup.waitFrame();
     assert.equal(frameListeners.size, 1);

@@ -422,9 +422,9 @@ test('据点结算真实字节未携带 optional warScore 时，不把 protobuf 
 
 test('C6 仅服务端结果驱动领地回写，退出后不消费迟到结果', () => {
     assert.match(settlementSource, /if \(result && this\.host\.hasPveContext\)/);
-    assert.match(settlementSource, /emit\(ZC_BATTLE_EVENTS\.PVE_RESULT, \{ victory: result\.code === 1 \}, this\.host\.owner\)/);
+    assert.match(settlementSource, /emit\(\s*ZC_BATTLE_EVENTS\.PVE_RESULT,\s*\{\s*victory:\s*result\.code === 1,\s*goods:\s*result\.goods\s*\},?\s*\)/);
     const guard = settlementSource.indexOf('if (this.isDisposed) return;');
-    assert.ok(guard >= 0 && guard < settlementSource.indexOf('emit(ZC_BATTLE_EVENTS.PVE_RESULT'));
+    assert.ok(guard >= 0 && guard < settlementSource.indexOf('ZC_BATTLE_EVENTS.PVE_RESULT'));
 });
 
 test('结算等待按真实 caller 取消，旧局取消不解除新局等待', async () => {

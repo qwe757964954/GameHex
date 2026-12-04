@@ -13,6 +13,7 @@ import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { toIdString } from '../net/RequestGuard';
 import { playerInfoRepository } from './PlayerInfoRepository';
 import type { IPlayerInfoRepository, IPlayerInfoSnapshot } from './PlayerInfoRepository';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -185,7 +186,7 @@ export class PlayerInfoOtherPage extends PopupBase {
         ]);
         if (!this.alive || revision !== this.loadRevision) return;
 
-        if (other.status !== 'ok' || !other.snapshot) {
+        if (other.status !== NetRequestStatus.Ok || !other.snapshot) {
             // 断线（`offline`）= 包没发出去，与「发出去了拿不到」分开提示（同 `writeFailText`）。
             Toast.show(writeFailText(other.status, PLAYER_INFO_TEXTS.otherLoadFailed));
             this.close(PopupCloseReason.Manual);
@@ -266,7 +267,7 @@ export class PlayerInfoOtherPage extends PopupBase {
             if (this.isFriend) {
                 const result = await this.friendRepo.remove([this.roleId]);
                 if (!this.alive) return;
-                if (result !== 'ok') {
+                if (result !== NetRequestStatus.Ok) {
                     Toast.show(PLAYER_INFO_TEXTS.otherActionFailed);
                     return;
                 }
@@ -280,7 +281,7 @@ export class PlayerInfoOtherPage extends PopupBase {
             if (this.isApplied) return;
             const result = await this.friendRepo.apply(this.roleId);
             if (!this.alive) return;
-            if (result !== 'ok') Toast.show(PLAYER_INFO_TEXTS.otherActionFailed);
+            if (result !== NetRequestStatus.Ok) Toast.show(PLAYER_INFO_TEXTS.otherActionFailed);
             else await this.reload();
         } finally {
             this.acting = false;
@@ -296,7 +297,7 @@ export class PlayerInfoOtherPage extends PopupBase {
                 ? await this.friendRepo.blackRemove(this.roleId)
                 : await this.friendRepo.black(this.roleId);
             if (!this.alive) return;
-            if (result !== 'ok') {
+            if (result !== NetRequestStatus.Ok) {
                 Toast.show(PLAYER_INFO_TEXTS.otherActionFailed);
                 return;
             }

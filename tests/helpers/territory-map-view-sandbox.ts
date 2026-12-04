@@ -8,11 +8,18 @@ import * as territoryChestBubbleModule from '../../assets/script/app/territory/m
 import * as territoryHexSpawnModule from '../../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 import * as territoryCostShortfallModule from '../../assets/script/app/territory/model/TerritoryCostShortfall';
 import * as territoryLevelBubbleModule from '../../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryTapShakeModule from '../../assets/script/app/territory/model/TerritoryTapShake';
 import * as territoryNodeUIModule from '../../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../../assets/script/app/territory/view/TerritoryPreviewCinema';
 import * as territoryUnlockTransitionModule from '../../assets/script/app/territory/view/TerritoryUnlockTransition';
 import * as territoryLockShakeModule from '../../assets/script/app/territory/model/TerritoryLockShake';
+import * as territoryGuideShakeModule from '../../assets/script/app/territory/model/TerritoryGuideShake';
 import * as territoryMapBackgroundModule from '../../assets/script/app/territory/model/TerritoryMapBackground';
+// 序列帧建筑清单（木马玩具 `69006` 的「点一次播几轮」）：给**真模块** ——
+// 用例要按真值断言「站点格不给点播 / 装饰格给 2 轮」，桩里抄一份数字就会两边各改一半也一起绿。
+import * as territorySeriesBuildingModule from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
+import * as territoryBuildingLiftModule from '../../assets/script/app/territory/model/TerritoryBuildingLift';
+import * as territoryMonsterBoxAuraModule from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
 
 /** 旧渲染夹具使用最小进度桩；仍由真实投影生成 Controller 提供的发布数据。 */
@@ -131,7 +138,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 randomAvailableText: 'white',
             },
             TERRITORY_STATION_STATE: {
-                owned: 'owned', exploring: 'exploring', available: 'available', locked: 'locked',
+                Owned: 'owned', Exploring: 'exploring', Available: 'available', Locked: 'locked',
             },
             territoryStationTint: () => 'gold',
             territoryBossTint: () => 'danger',
@@ -162,8 +169,8 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
             // 桩里缺这个函数会直接 `undefined is not a function`。
             isTerritoryChestSite,
             TERRITORY_SITE_TYPE: {
-                stage: 'stage', boss: 'boss', asyncPvp: 'asyncPvp',
-                fixedResource: 'fixedResource', bonus: 'bonus', patrolChest: 'patrolChest',
+                Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp',
+                FixedResource: 'fixedResource', Bonus: 'bonus', PatrolChest: 'patrolChest',
             },
         };
         // 内容层留白（2026-10-21）：`syncContentSize` 现在把「地图包围盒 + 四周留白」写进
@@ -248,6 +255,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 气泡文案真源（2026-11-02 起搬进 model）：直接给**真模块**，别抄一份拼法 ——
         // 抄一遍就等于两边各改一半也能一起绿。
         if (id === '../model/TerritoryLevelBubble') return territoryLevelBubbleModule;
+        if (id === '../model/TerritoryTapShake') return territoryTapShakeModule;
         // 「一个节点只在一块地上长 UI」的分组判据（2026-11-09）：给**真模块** ——
         // 退化成「空集合」会让「兄弟格被隐掉」的断言假绿，抄一份分组规则又会两边各改一半。
         if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
@@ -279,6 +287,16 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 给**真模块**（专项在 `territory-lock-shake` / `territory-page-background`）。
         if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
         if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
+        // 序列帧建筑清单（木马玩具 `69006`）：`syncStations` 按 buildingId 查「点一次播几轮」。
+        if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+        if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+        // 巡逻宝箱 3/4 级光环的档位映射 / 地图侧局部缩放（2026-12-03）：纯函数、零 cc ⇒ 真模块。
+        if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
+        // 镜头居中格的「引导抖动」（2026-12-03 第 102 批）：抖 1.5s → 歇 4s → 再抖。
+        // 零 `cc` 纯函数 ⇒ 给**真模块**（退化成一个常量会让「间歇期必须归零」这类断言假绿）。
+        // ⚠️ 它自己也 import 了 `TerritoryChestHint`（纵向曲线复用宝箱跳动那条），
+        // 那份是真 Node 模块，与本文件上面那个"全 0 桩"互不影响。
+        if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
         throw new Error(`Unexpected dependency: ${id}`);
     }
 

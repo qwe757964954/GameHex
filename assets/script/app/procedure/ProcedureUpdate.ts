@@ -9,9 +9,14 @@ import type { NativeHotUpdateRuntime } from '../../platform/hotupdate/NativeHotU
 import { loadHotUpdateConfig } from '../../platform/hotupdate/HotUpdateConfigLoader';
 import { LAUNCH_UPDATE_WEIGHT, LaunchProgressUI } from '../loading/LaunchProgressUI';
 import { HotUpdateManager } from '../update/HotUpdateManager';
+import { NativeHotUpdatePhase, NativeHotUpdateStatus } from '../../core/update/HotUpdateTypes';
 
 /** 失败后点击状态文字要做什么。 */
-type RetryKind = 'none' | 'rerun' | 'native-resume';
+enum RetryKind {
+    None = 'none',
+    Rerun = 'rerun',
+    NativeResume = 'native-resume',
+}
 
 /**
  * 启动首流程：在任何远端业务资源加载前完成版本收敛。
@@ -34,7 +39,7 @@ export class ProcedureUpdate extends ProcedureBase {
     private launchUI: LaunchProgressUI | null = null;
     private generation = 0;
     private running = false;
-    private retryKind: RetryKind = 'none';
+    private retryKind: RetryKind = RetryKind.None;
     private nativeRuntime: NativeHotUpdateRuntime | null = null;
     private lastConfig: IHotUpdateConfig | null = null;
 
@@ -69,7 +74,7 @@ export class ProcedureUpdate extends ProcedureBase {
         this.launchUI = null;
         this.launchPrefab = null;
         this.running = false;
-        this.retryKind = 'none';
+        this.retryKind = RetryKind.None;
         this.nativeRuntime = null;
         this.lastConfig = null;
         this.releaseResourceScope();
@@ -79,7 +84,7 @@ export class ProcedureUpdate extends ProcedureBase {
         if (this.running) return;
         const generation = ++this.generation;
         this.running = true;
-        this.retryKind = 'none';
+        this.retryKind = RetryKind.None;
         this.setStatus('正在检查资源版本…');
         void this.run(generation).finally(() => {
             if (generation === this.generation) this.running = false;
@@ -111,7 +116,7 @@ export class ProcedureUpdate extends ProcedureBase {
             if (generation !== this.generation) return;
             console.error('[ProcedureUpdate] 热更新流程异常', error);
             if (requireRemoteOnFirstInstall) {
-                this.retryKind = 'rerun';
+                this.retryKind = RetryKind.Rerun;
                 this.setStatus('必需资源更新失败，请检查网络后点击重试');
                 return;
             }
@@ -130,26 +135,26 @@ export class ProcedureUpdate extends ProcedureBase {
         if (result.error) console.warn('[ProcedureUpdate]', result.message, result.error);
         this.setStatus(result.message);
 
-        if (result.status === 'failed' && runtime.canRetryFailedAssets) {
+        if (result.status === NativeHotUpdateStatus.Failed && runtime.canRetryFailedAssets) {
             // 失败但已下载分片仍在，点击只续传失败项，不从零重来。
-            this.retryKind = 'native-resume';
+            this.retryKind = RetryKind.NativeResume;
             this.setStatus(`${result.message}\n点击重试`);
             return;
         }
-        if (result.status === 'mandatory-client-update' || result.status === 'integrity-error') {
-            this.retryKind = 'rerun';
+        if (result.status === NativeHotUpdateStatus.MandatoryClientUpdate || result.status === NativeHotUpdateStatus.IntegrityError) {
+            this.retryKind = RetryKind.Rerun;
             this.setStatus(`${result.message}\n点击重试检查更新`);
             return;
         }
         if (result.canContinue) {
-            this.retryKind = 'none';
+            this.retryKind = RetryKind.None;
             // 热更完成：进度停在热更权重段终点，登录后加载（ProcedurePostLogin）从同一点续走。
             this.launchUI?.setProgress(LAUNCH_UPDATE_WEIGHT);
             this.navigate(GameRoute.Login);
             return;
         }
         // restart-required：更新线程已经安排好 game.restart()，这里保持停留即可。
-        this.retryKind = 'none';
+        this.retryKind = RetryKind.None;
     }
 
     /** 其他平台：沿用远程 Bundle 收敛（不含脚本）。 */
@@ -165,16 +170,16 @@ export class ProcedureUpdate extends ProcedureBase {
             this.navigate(GameRoute.Login);
             return;
         }
-        this.retryKind = 'rerun';
+        this.retryKind = RetryKind.Rerun;
         this.setStatus(`${result.message}\n点击重试`);
     }
 
     private onRetry(): void {
-        if (this.retryKind === 'rerun') {
+        if (this.retryKind === RetryKind.Rerun) {
             this.startRun();
             return;
         }
-        if (this.retryKind === 'native-resume') void this.resumeNative();
+        if (this.retryKind === RetryKind.NativeResume) void this.resumeNative();
     }
 
     private async resumeNative(): Promise<void> {
@@ -183,15 +188,15 @@ export class ProcedureUpdate extends ProcedureBase {
         if (!runtime || !config || this.running) return;
         const generation = this.generation;
         this.running = true;
-        this.retryKind = 'none';
+        this.retryKind = RetryKind.None;
         this.setStatus('正在续传失败资源…');
         try {
             const result = await runtime.retryFailedAssets(config, (progress) => this.onNativeProgress(generation, progress));
             if (generation !== this.generation) return;
             this.setStatus(result.message);
             if (result.error) console.warn('[ProcedureUpdate]', result.message, result.error);
-            if (result.status === 'failed' && runtime.canRetryFailedAssets) {
-                this.retryKind = 'native-resume';
+            if (result.status === NativeHotUpdateStatus.Failed && runtime.canRetryFailedAssets) {
+                this.retryKind = RetryKind.NativeResume;
                 this.setStatus(`${result.message}\n点击重试`);
                 return;
             }
@@ -201,7 +206,7 @@ export class ProcedureUpdate extends ProcedureBase {
                 this.navigate(GameRoute.Login);
                 return;
             }
-            this.retryKind = 'none';
+            this.retryKind = RetryKind.None;
         } finally {
             if (generation === this.generation) this.running = false;
         }
@@ -222,7 +227,7 @@ export class ProcedureUpdate extends ProcedureBase {
 
     private onNativeProgress(generation: number, progress: INativeHotUpdateProgress): void {
         if (generation !== this.generation) return;
-        if (progress.phase !== 'downloading') {
+        if (progress.phase !== NativeHotUpdatePhase.Downloading) {
             this.setStatus(progress.message);
             this.launchUI?.setProgress(null);
             return;

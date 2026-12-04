@@ -2,7 +2,7 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { CmdRankType } from '../../generated/netProto/CmdInterface';
 import { RequestGetRank } from '../../generated/requestMsg/RequestRankMsg';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, toCount, toIdString } from '../../net/RequestGuard';
+import { ScopedNetSender, toCount, toIdString, ScopedRequestStatus } from '../../net/RequestGuard';
 import type { IBigMapCityRankBoard, IBigMapCityRankEntry, IBigMapRankProvider } from '../model/BigMapRank';
 
 /** 城池伤害榜按城去重并串行查询，共用真实宿主，避免视野预取相互取消。 */
@@ -59,7 +59,7 @@ export class RemoteBigMapRankProvider implements IBigMapRankProvider {
                 releaseCallerOnSettled: true,
             },
         );
-        const info = outcome.status === 'ok' ? (outcome.response?.rankInfo ?? null) : null;
+        const info = outcome.status === ScopedRequestStatus.Ok ? (outcome.response?.rankInfo ?? null) : null;
         if (!info) return null;
         const entry = (role: CmdRankRole): IBigMapCityRankEntry => ({
             roleId: toIdString(role.roleId), name: role.roleName ?? '', avatarId: toIdString(role.roleImg),

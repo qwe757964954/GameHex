@@ -9,6 +9,7 @@ import {
     resBarSpendFloatFx,
     resBarSpendFx,
 } from '../../main/MainResBarFeedback';
+import { BigMapResType } from '../model/BigMapTypes';
 
 /** 飘字描边宽度（px）：飘字悬在资源卡上方，白字需要一圈黑边压住。 */
 const FLOAT_OUTLINE_WIDTH = 2;
@@ -150,7 +151,7 @@ export class BigMapResourceFeedback {
     }
 
     private suffixOf(view: IBigMapTopResourceSource): string {
-        if (view.type !== 'stamina' || !Number.isFinite(view.cap)) return '';
+        if (view.type !== BigMapResType.Stamina || !Number.isFinite(view.cap)) return '';
         return `/${Math.floor(view.cap)}`;
     }
 

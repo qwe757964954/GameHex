@@ -2,12 +2,12 @@ import { _decorator, Component, instantiate, Prefab, SpriteFrame, UITransform, v
 import { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { loadBigMapArt, type IBigMapArt } from '../application/BigMapArtLoader';
-import type { BigMapMode, IBigMapCityView, IBigMapViewState } from '../application/BigMapViewState';
+import type { IBigMapCityView, IBigMapViewState } from '../application/BigMapViewState';
 import { BIGMAP_PRESENTATION_TEXT, formatBigMapCityOpening, formatBigMapMonsterDetail, formatBigMapPlotDetail } from './BigMapPresentationText';
 import { BigMapWorldView } from './BigMapWorldView';
 import { HeadArt } from '../../HeadArt';
 import { spriteFramePath } from '../../ArtPaths';
-import { BIGMAP_CAMP_ROLE_TEXT, formatBigMapCampRoleDetail } from '../model/BigMapCampRoleInfo';
+import { BIGMAP_CAMP_ROLE_TEXT, formatBigMapCampRoleDetail, BigMapCampRoleStatus } from '../model/BigMapCampRoleInfo';
 import { BIGMAP_CAMP_MOVE_TEXT } from '../model/BigMapCampMove';
 
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
@@ -22,6 +22,8 @@ import { BIGMAP_TOP_HUD_HEIGHT } from './BigMapTopHudTypes';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BigMapUiEvent, BigMapViewEvent, type BigMapIntent, type IBigMapRenderEvent, type IBigMapViewCommandEvent } from '../application/BigMapEvents';
+import { BigMapCityState } from '../model/BigMapTypes';
+import { BigMapMode } from '../application/BigMapViewState';
 
 const { ccclass } = _decorator;
 
@@ -39,7 +41,7 @@ const BIGMAP_WORLD_PREFAB_PATH = 'ui/BigMapWorldView';
 export class BigMapPage extends Component {
     private data: IBigMapViewState | null = null;
     private ready = false;
-    private mode: BigMapMode = 'world';
+    private mode: BigMapMode = BigMapMode.World;
     private navigationHeight = FOOTER_HEIGHT;
     private controllerResources: IControllerResources = null;
     //资源域由 Controller 释放，可能早于 Cocos 帧末销毁；两者都约束 await 后的结果。
@@ -177,14 +179,14 @@ export class BigMapPage extends Component {
         const insets = { top: BIGMAP_TOP_HUD_HEIGHT, bottom: this.navigationHeight };
         this.worldView.build(data, width, height, insets);
         ui.buildBase(data, width, height, (insets.bottom - insets.top) / 2);
-        this.mode = 'world';
+        this.mode = BigMapMode.World;
         this.applyMode();
     }
 
     //-------------------------------------------------------------- 模式切换
 
     private applyMode(): void {
-        this.worldView.node.active = this.mode === 'world';
+        this.worldView.node.active = this.mode === BigMapMode.World;
     }
 
     //-------------------------------------------------------------- 交互
@@ -260,7 +262,7 @@ export class BigMapPage extends Component {
         this.cityPopupOpened = true;
         void BigMapCityPopup.open({ userData: content }).then((popup) => {
             const data = this.data;
-            if (!this.isValid || !data || data.ui.campRolesVisible || data.ui.selectedCityId === 0 || data.ui.mode !== 'world') {
+            if (!this.isValid || !data || data.ui.campRolesVisible || data.ui.selectedCityId === 0 || data.ui.mode !== BigMapMode.World) {
                 if (popup) popup.close(PopupCloseReason.Force);
                 return;
             }
@@ -293,7 +295,7 @@ export class BigMapPage extends Component {
         return {
             hasPlayerActions: city.isServerCamp,
             title: city.name,
-            openingText: city.state === 'unavailable' || city.state === 'locked'
+            openingText: city.state === BigMapCityState.Unavailable || city.state === BigMapCityState.Locked
                 ? formatBigMapCityOpening(city.campConfig?.openDay ?? 0) : '',
             buffs: desc ? [{ title: BIGMAP_PRESENTATION_TEXT.buffTitle, desc }] : [],
             ranks: city.rankEntries.filter((row) => !lordId || row.roleId !== lordId).map((row) => ({ rank: row.rank, name: row.name ?? '',
@@ -313,14 +315,14 @@ export class BigMapPage extends Component {
         //基地建筑一律走贴底卡（非模态，地图不下线）；野怪 / 迁城确认仍走居中 InfoPopup。
         //每帧只写一遍：`buildPlotCardContent` 返回 null 就是收起。
         this.layout.renderPlotCard(this.buildPlotCardContent(data));
-        const city = this.mode === 'world' && this.selectedCityId !== 0 ? data.cities.get(this.selectedCityId) : null;
+        const city = this.mode === BigMapMode.World && this.selectedCityId !== 0 ? data.cities.get(this.selectedCityId) : null;
         if (city && data.ui.campRolesVisible) {
             this.closeCityPopup();
             const roles = city.campRoles;
             const index = roles.length > 0 ? data.ui.campRoleIndex % roles.length : 0;
             const role = roles[index];
-            const empty = city.campRolesStatus === 'failed' ? BIGMAP_CAMP_ROLE_TEXT.failed
-                : city.campRolesStatus === 'ready' ? BIGMAP_CAMP_ROLE_TEXT.empty : BIGMAP_CAMP_ROLE_TEXT.pending;
+            const empty = city.campRolesStatus === BigMapCampRoleStatus.Failed ? BIGMAP_CAMP_ROLE_TEXT.failed
+                : city.campRolesStatus === BigMapCampRoleStatus.Ready ? BIGMAP_CAMP_ROLE_TEXT.empty : BIGMAP_CAMP_ROLE_TEXT.pending;
             this.showInfoPopup({
                 title: `${city.name} · 驻守玩家${role ? `（${index + 1}/${roles.length}）` : ''}`,
                 body: role ? formatBigMapCampRoleDetail(role) : empty,
@@ -354,7 +356,7 @@ export class BigMapPage extends Component {
      */
     private buildPlotCardContent(data: IBigMapViewState): IBigMapPlotCardContent | null {
         //用页面自己的 `mode`（`render` 里从 `ui.mode` 同步过来），与 `buildInfoPopupContent` 同口径。
-        if (this.mode !== 'base' || this.selectedPlotHexId < 0) return null;
+        if (this.mode !== BigMapMode.Base || this.selectedPlotHexId < 0) return null;
         const detail = data.plotDetails.get(this.selectedPlotHexId);
         if (!detail) return null;
         const busy = detail.queueSlotIndex >= 0;
@@ -390,7 +392,7 @@ export class BigMapPage extends Component {
                 secondary: { text: BIGMAP_CAMP_MOVE_TEXT.cancel, enabled: !this.baseActionPending },
             };
         }
-        if (this.mode === 'base') return null;
+        if (this.mode === BigMapMode.Base) return null;
         const monster = this.selectedMonsterId !== 0 ? data.monsters.get(this.selectedMonsterId) : null;
         if (!monster) return null;
         return {

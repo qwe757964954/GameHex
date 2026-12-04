@@ -1,5 +1,5 @@
 /**
- * 「巡逻宝箱」面板的两条数字反馈时间轴 —— 成功率滚动、奖励数字刷光。
+ * 「巡逻宝箱」面板的三条数字反馈时间轴 —— 成功率滚动、奖励数字刷光、奖励数字弹跳。
  *
  * ## 为什么单独一条文件
  *
@@ -21,6 +21,11 @@
  *    这一对函数的形状与卡牌升级页（`card/CardUpgradedTimeline.ts`）同源，刻意复制而不是 import：
  *    territory 不该为了一个包络把整个 card 模块拖进依赖。
  *
+ * 3. **奖励数字「弹一下」**（{@link monsterBoxRewardPunchAt}）：数量文案变了（升级到下一级、
+ *    下一级多给变了）除了扫光，数字本身还要 `1 → 1.2 → 1` 跳一下。它与刷光是**同一条记录**
+ *    驱动的两笔表现（同一次「数值变了」），但**时长不同**：弹跳 0.3s 就收干净，光带要扫 0.46s，
+ *    所以两者各用各的曲线，别把弹跳并进光带的 `progress` 里（那样弹跳会被拉长到 0.46s）。
+ *
  * ## 尺寸口径（用户 11-25 原话：「刷光特效的大小要匹配数字UI大小」）
  *
  * 光带的宽高**全部由目标 Label 的 `UITransform` 反算**（{@link monsterBoxShineBandOf}），
@@ -38,6 +43,19 @@ export const TERRITORY_MONSTER_BOX_FX = {
     ratePunchPeak: 1.12,
     /** 这一弹的时长（秒）；超过就恒为 1。 */
     ratePunchSeconds: 0.34,
+
+    /**
+     * 奖励卡数字（`300` / `70` / `7`）变化时的弹跳峰值 —— 用户原话：
+     * 「数字发生变化时，放大1.2跳动，再缩回原大小」。
+     */
+    rewardPunchPeak: 1.2,
+    /**
+     * 奖励数字弹跳的时长（秒）。
+     *
+     * 比光带（0.46s）短：光带是「扫过」的位移演出，弹跳是「数字被顶了一下」的瞬时反馈，
+     * 一样长就会读成「数字一路涨到 0.46s 才停」。
+     */
+    rewardPunchSeconds: 0.3,
 
     /** 一条光带从框外扫到框外用的时间（秒）。 */
     shineSeconds: 0.46,
@@ -112,6 +130,23 @@ export function monsterBoxRatePunchAt(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 1;
     if (elapsed >= ratePunchSeconds) return 1;
     return 1 + (ratePunchPeak - 1) * easing.sineOut(2 * elapsed / ratePunchSeconds);
+}
+
+/**
+ * 奖励卡数量的弹跳：`1 → rewardPunchPeak(1.2) → 1`，到 `rewardPunchSeconds` 恒为 1。
+ *
+ * 与 {@link monsterBoxRatePunchAt} 同一条 `sin` 曲线、不同常量：两端导数为 0 ⇒ 收尾不「啪」地停；
+ * 半程正好是峰值 ⇒ 「放大 1.2 再缩回」的观感落在整段时间的正中间，不会看起来像「涨得慢、掉得快」。
+ *
+ * 返回的是**缩放系数**（不是绝对尺寸）：调用方 `node.setScale(v, v, 1)`。
+ * 非有限 / 非正的 `elapsed` 一律给 `1` —— 宁可「这一帧没弹」，也不许把 `NaN` 写进节点缩放
+ * （`setScale(NaN)` 会让整张卡在画面上消失，且控制台零报错）。
+ */
+export function monsterBoxRewardPunchAt(elapsed: number): number {
+    const { rewardPunchPeak, rewardPunchSeconds } = TERRITORY_MONSTER_BOX_FX;
+    if (!Number.isFinite(elapsed) || elapsed <= 0) return 1;
+    if (elapsed >= rewardPunchSeconds) return 1;
+    return 1 + (rewardPunchPeak - 1) * easing.sineOut(2 * elapsed / rewardPunchSeconds);
 }
 
 /**

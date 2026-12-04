@@ -123,7 +123,7 @@ test('保留功能归属与本地 stepId 校验；succ 非 1、断线和异常�
         request.fCallback({ succ: 1 });
         return true;
     });
-    for (const id of ['skip', '', '0-0', '0-1', '1-0', '-1-1', '1.5-1', '1-1-extra', '4294967296-1', '1-4294967296']) {
+    for (const id of ['skip', '', '0-0', '0-1', '1-0', '-1-1', '1.4-1', '1-1-extra', '4294967296-1', '1-4294967296']) {
         assert.equal(await local.gateway.update(id), 'invalid');
     }
     assert.equal(sent.length, 0);

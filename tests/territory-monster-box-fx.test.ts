@@ -20,6 +20,7 @@ import test from 'node:test';
 import {
     monsterBoxRatePunchAt,
     monsterBoxRateRollAt,
+    monsterBoxRewardPunchAt,
     monsterBoxShineAlphaAt,
     monsterBoxShineBandOf,
     monsterBoxShineProgressAt,
@@ -72,6 +73,50 @@ test('滚动的「弹一下」：两端都是 1，中间高于 1（收尾不能�
     // 两端附近的导数接近 0（sin 的形状）：不会「瞬间放大 / 瞬间归位」
     assert.ok(monsterBoxRatePunchAt(ratePunchSeconds * 0.05) < 1.05);
     assert.ok(monsterBoxRatePunchAt(ratePunchSeconds * 0.95) < 1.05);
+});
+
+// ------------------------------------------------------------------
+// 奖励数字弹跳（用户 12-03 原话：「数字发生变化时，放大1.2跳动，再缩回原大小」）
+// ------------------------------------------------------------------
+
+test('★★奖励数字弹跳：1 → 1.2 → 1，半程正是峰值，到时长恒 1', () => {
+    const { rewardPunchPeak, rewardPunchSeconds } = TERRITORY_MONSTER_BOX_FX;
+    assert.equal(rewardPunchPeak, 1.2, '峰值就是用户要的 1.2 倍（120%），别顺手调成 1.12');
+    assert.equal(monsterBoxRewardPunchAt(0), 1, '起手是原大小，不能一上来就是 1.2');
+    assert.equal(monsterBoxRewardPunchAt(rewardPunchSeconds), 1);
+    assert.equal(monsterBoxRewardPunchAt(rewardPunchSeconds * 3), 1, '超时也必须回到 1，不许留半截放大');
+
+    const peak = monsterBoxRewardPunchAt(rewardPunchSeconds / 2);
+    assert.ok(Math.abs(peak - rewardPunchPeak) < 1e-9, `半程应是峰值 ${rewardPunchPeak}，实际 ${peak}`);
+
+    // 前半段单调涨、后半段单调降，且全程**不越过**峰值（越过就是「弹太大」）
+    let prev = 0;
+    for (let step = 0; step <= 10; step += 1) {
+        const value = monsterBoxRewardPunchAt((rewardPunchSeconds / 2) * (step / 10));
+        assert.ok(value >= prev, `涨的那半段第 ${step} 帧回落了：${prev} → ${value}`);
+        assert.ok(value <= rewardPunchPeak + 1e-9, `第 ${step} 帧 ${value} 越过了峰值 ${rewardPunchPeak}`);
+        prev = value;
+    }
+    prev = rewardPunchPeak;
+    for (let step = 1; step <= 10; step += 1) {
+        const value = monsterBoxRewardPunchAt(rewardPunchSeconds / 2 + (rewardPunchSeconds / 2) * (step / 10));
+        assert.ok(value <= prev, `缩回的那半段第 ${step} 帧又涨了：${prev} → ${value}`);
+        prev = value;
+    }
+});
+
+test('★奖励数字弹跳：脏 `elapsed` 一律给 1（`setScale(NaN)` 会让整张卡从画面消失且零报错）', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0.5]) {
+        const value = monsterBoxRewardPunchAt(bad);
+        assert.equal(value, 1, `elapsed = ${String(bad)} 应回落到 1，实际 ${value}`);
+    }
+    assert.ok(Number.isFinite(monsterBoxRewardPunchAt(0.001)) && Number.isFinite(monsterBoxRewardPunchAt(0.29)));
+});
+
+test('弹跳比光带短：两条曲线各用各的时长，别把弹跳并进 `progress` 里', () => {
+    // 并进去的后果：数字被一路「撑着」到光带扫完（0.46s），读成「涨了很久才回原样」
+    assert.ok(TERRITORY_MONSTER_BOX_FX.rewardPunchSeconds < TERRITORY_MONSTER_BOX_FX.shineSeconds,
+        `弹跳 ${TERRITORY_MONSTER_BOX_FX.rewardPunchSeconds}s 必须短于光带 ${TERRITORY_MONSTER_BOX_FX.shineSeconds}s`);
 });
 
 // ------------------------------------------------------------------
@@ -219,6 +264,26 @@ test('关面板 / 换格子把数字过渡态清干净（不然下次打开带�
     assert.match(PANEL_SRC, /private clearNumberFx\(\): void \{/);
     assert.match(PANEL_SRC, /this\.clearNumberFx\(\);/);
     assert.match(PANEL_SRC, /if \(this\.content && this\.content\.cellId !== content\.cellId\) this\.clearNumberFx\(\);/);
+});
+
+test('★★数字弹跳只动缩放、弹完必归 1（池化节点不许带着 1.2 去下一张卡）', () => {
+    // 与刷光同一条记录驱动：`stepRewardShines` 里用**各自的** elapsed 推进
+    assert.match(PANEL_SRC, /const elapsed = \(now - play\.startedAt\) \/ 1000;\s*\n\s*const progress = monsterBoxShineProgressAt\(elapsed\);/);
+    assert.match(PANEL_SRC, /this\.applyRewardPunch\(play, elapsed\);/);
+
+    const [, punch] = PANEL_SRC.match(/private applyRewardPunch\(play: IMonsterBoxShinePlay, elapsed: number\): void \{([\s\S]*?)\n    \}/) ?? [];
+    assert.ok(punch, '`applyRewardPunch` 要能定位');
+    assert.match(punch, /const scale = monsterBoxRewardPunchAt\(elapsed\);/);
+    assert.match(punch, /target\.setScale\(scale, scale, 1\);/);
+    // 只写缩放：`RewardItemView` 的排布读 `contentSize`（不吃 scale），动位置反而会把绿色增量排歪
+    assert.doesNotMatch(punch, /setPosition|setContentSize/);
+
+    // 收尾归一：换格转绑 / 关面板 / 同一格连变两次都走 destroyShine 这一个出口
+    const [, destroy] = PANEL_SRC.match(/private destroyShine\(play: IMonsterBoxShinePlay\): void \{([\s\S]*?)\n    \}/) ?? [];
+    assert.ok(destroy, '`destroyShine` 要能定位');
+    assert.match(destroy, /target\.setScale\(1, 1, 1\);/);
+    // 贴图没加载到也要弹（弹跳不依赖光带节点）
+    assert.doesNotMatch(punch, /this\.shineFrame|play\.node/);
 });
 
 // ------------------------------------------------------------------

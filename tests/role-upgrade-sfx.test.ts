@@ -151,10 +151,10 @@ test('C3｜装备升级用「升级成功」字、装备强化用「升阶成功
         EQUIP_PAGE_SRC.indexOf('private async onBuildClick'),
         EQUIP_PAGE_SRC.indexOf('private async onUpClick'),
     );
-    assert.match(buildBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.rankUp\)/,
+    assert.match(buildBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.RankUp\)/,
         '「强化」要播「升阶成功」');
     const upBlock = EQUIP_PAGE_SRC.slice(EQUIP_PAGE_SRC.indexOf('private async onUpClick'));
-    assert.match(upBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.levelUp\)/,
+    assert.match(upBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.LevelUp\)/,
         '「升级」要播「升级成功」');
     // 统一出口：音效 + 字特效一把起
     assert.match(EQUIP_PAGE_SRC,
@@ -180,7 +180,7 @@ test('C4｜宝石镶嵌成功播通用成功音；卸下不播', () => {
     // 组合层包一层，落定成功后播；卸下不播。控制器本身不引 `AudioMgr`（链上带 cc，node 用例会跑不起来）。
     const composition = read('assets/script/app/bootstrap/main/MainPageComposition.ts');
     assert.match(composition,
-        /async change\(change, caller\) \{[\s\S]{0,400}?const status = await roleRepository\.changeGem\(change, caller\);[\s\S]{0,200}?if \(status === 'ok' && change\.kind !== 'down'\) FW\.playSound\(GAME_AUDIO\.upgradeSuccess\);/,
+        /async change\(change, caller\) \{[\s\S]{0,400}?const status = await roleRepository\.changeGem\(change, caller\);[\s\S]{0,200}?if \(status === NetRequestStatus\.Ok && change\.kind !== 'down'\) FW\.playSound\(GAME_AUDIO\.upgradeSuccess\);/,
         '组合层必须把「镶嵌成功」接到真实播放，且卸下不响');
     assert.doesNotMatch(ROLE_CONTROLLER_SRC, /AudioMgr|playSound/,
         '控制器不许自己引音频（`AudioMgr` 带 cc）');

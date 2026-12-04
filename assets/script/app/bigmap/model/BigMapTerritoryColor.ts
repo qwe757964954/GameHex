@@ -33,7 +33,11 @@ export interface ITerritoryColorRegion {
  *「被占」和「我占的」在联机档是两件事 —— 服务端 `CmdSlgCampInfo` 只给 `opType = 1`（有人占），
  *归属要看 `SlgGameInfo.toCampId`。放在纯模型里，三种归属的口径只有一处。
  */
-export type BigMapTerritoryOwner = 'self' | 'other' | 'neutral';
+export enum BigMapTerritoryOwner {
+    Self = 'self',
+    Other = 'other',
+    Neutral = 'neutral',
+}
 
 /**
  *一座城的势力范围该归属到哪一类颜色。
@@ -46,8 +50,8 @@ export type BigMapTerritoryOwner = 'self' | 'other' | 'neutral';
  *合成一个 bool 就没法区分「我占的」和「别人占的」，红绿必然反过来。
  */
 export function bigMapTerritoryOwnerOf(mine: boolean, occupied: boolean): BigMapTerritoryOwner {
-    if (mine) return 'self';
-    return occupied ? 'other' : 'neutral';
+    if (mine) return BigMapTerritoryOwner.Self;
+    return occupied ? BigMapTerritoryOwner.Other : BigMapTerritoryOwner.Neutral;
 }
 
 /**

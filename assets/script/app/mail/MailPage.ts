@@ -44,6 +44,7 @@ import {
     formatText,
     MAIL_TEXTS,
 } from './MailTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -250,12 +251,12 @@ export class MailPage extends PopupBase {
     private async runDelete(ids: readonly string[]): Promise<void> {
         const result = await this.repo.deleteMails(ids, this);
         if (!this.isValid) return;
-        if (result === 'ok') {
+        if (result === NetRequestStatus.Ok) {
             FW.showTip(MAIL_TEXTS.tips.deleteOk);
             await this.reload();
             return;
         }
-        FW.showTip(result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+        FW.showTip(result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
     }
 
     /** 一键领取：收所有**还没领**的（老端 `!cmd.take`）。 */
@@ -267,8 +268,8 @@ export class MailPage extends PopupBase {
         }
         const outcome = await this.repo.takeRewards(ids, this);
         if (!this.isValid) return;
-        if (outcome.result !== 'ok') {
-            FW.showTip(outcome.result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+        if (outcome.result !== NetRequestStatus.Ok) {
+            FW.showTip(outcome.result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
             return;
         }
         // 领到了东西才提示成功（`rewards` 为空 = 服务端认为没有可领的，也算成功一次请求）
@@ -283,8 +284,8 @@ export class MailPage extends PopupBase {
         try {
             const outcome = await this.repo.takeRewards([id], this);
             if (!this.isValid) return;
-            if (outcome.result !== 'ok') {
-                FW.showTip(outcome.result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+            if (outcome.result !== NetRequestStatus.Ok) {
+                FW.showTip(outcome.result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
                 return;
             }
             FW.showTip(MAIL_TEXTS.tips.takeOk);

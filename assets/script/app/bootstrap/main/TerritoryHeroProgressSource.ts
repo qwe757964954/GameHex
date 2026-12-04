@@ -1,6 +1,6 @@
 import { buildCardLevelUpTable, evaluateUpgrade, type ZCCardLevelUpTable } from '../../card/CardUpgradeCost';
 import { loadCardLevelUpRows } from '../../card/CardLineupDecks';
-import { sortLineupCards, visibleLineupCards, type ZCDeckCard } from '../../card/CardLineupTypes';
+import { deployableLineupCards, sortLineupCards, type ZCDeckCard } from '../../card/CardLineupTypes';
 import type { ICardArtConfig } from '../../card/CardArtConfig';
 import { cardRepository } from '../../card/CardRepository';
 import { createItemCounter } from '../../card/ItemBag';
@@ -101,8 +101,13 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
         });
 
         const deployedIds = new Set(lineup.deck.map((card) => card.id));
-        const sorted = sortLineupCards(
-            lineup.cards, deployedIds, lineup.heroLevels, fragments, lineup.art.lineup);
+        const sorted = sortLineupCards({
+            cards: lineup.cards,
+            deployedIds,
+            heroLevels: lineup.heroLevels,
+            fragments,
+            lineup: lineup.art.lineup,
+        });
         const priority = new Map<string, number>();
         sorted.forEach((card, index) => priority.set(card.id, index));
 
@@ -129,7 +134,7 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
     private lineup(): Promise<ILineupSnapshot> {
         if (!this.lineupTask) {
             this.lineupTask = cardRepository.loadLineup(false).then((data) => ({
-                cards: visibleLineupCards(data.catalog),
+                cards: deployableLineupCards(data.catalog),
                 deck: data.deck,
                 heroLevels: data.heroLevels,
                 art: data.art,

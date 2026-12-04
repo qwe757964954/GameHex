@@ -120,20 +120,25 @@ test('卡牌小卡牌：蓝卡暂借绿卡评语切图，但卡框仍按各自�
         return src.slice(start, next > 0 ? next : src.length);
     };
 
-    // 绿/蓝 共用一张：写成 `case 1:` 紧跟 `case 2:` 两个标签，return 同一个字段
+    // 品级一律经 `rarityOfTier` 还原成 `ZCCardRarity` 再分支，视图里不手写 1~4
     const fn = methodBody('luckTextFrameForTier');
-    assert.match(fn, /case 1:\s*\n\s*case 2:\s*return this\.luckTextGreenFrame;/,
+    assert.match(fn, /switch \(rarityOfTier\(tier\)\)/,
+        '评语切图应先经 rarityOfTier 把对局档位还原成品级，再按 ZCCardRarity 分支');
+    // 绿/蓝 共用一张：两个 case 标签紧跟，return 同一个字段
+    assert.match(fn, /case ZCCardRarity\.Green:\s*\n\s*case ZCCardRarity\.Blue:\s*return this\.luckTextGreenFrame;/,
         '蓝品级应与绿品级共用 luckTextGreenFrame（美术没出蓝色评语切图，2026-10-10 口径）');
 
     // 卡框不能跟着借：四个品级必须各走各的字段
     const frameFn = methodBody('frameForTier');
-    for (const [field, label] of [['greenFrame', 'green'], ['blueFrame', 'blue'], ['purpleFrame', 'purple'], ['goldFrame', 'gold']] as const) {
-        assert.match(frameFn, new RegExp(`case [1-4]: return this\\.${field};`),
-            `卡框 ${label} 品级应返回自己的 ${field}（卡框按各自评级，不跟评语一起借）`);
+    assert.match(frameFn, /switch \(rarityOfTier\(tier\)\)/,
+        '卡框也应先经 rarityOfTier 还原成品级，再按 ZCCardRarity 分支');
+    for (const [member, field] of [['Green', 'greenFrame'], ['Blue', 'blueFrame'], ['Purple', 'purpleFrame'], ['Gold', 'goldFrame']] as const) {
+        assert.match(frameFn, new RegExp(`case ZCCardRarity\\.${member}: return this\\.${field};`),
+            `卡框 ${member} 品级应返回自己的 ${field}（卡框按各自评级，不跟评语一起借）`);
     }
+    assert.doesNotMatch(frameFn, /case [1-4]:/, '卡框分支还在用数字品级 —— 品级判断统一走 ZCCardRarity');
     // 蓝卡仍要有蓝框：出现两次 greenFrame 说明借错了
     assert.equal((frameFn.match(/return this\.greenFrame;/g) ?? []).length, 1, '蓝卡不能借用绿色卡框');
-    assert.match(frameFn, /case 2: return this\.blueFrame;/, '蓝卡必须用蓝色卡框');
 });
 
 test('卡牌小卡牌：切图与prefab 绑定一致（品级 4 + 资源点 + 评语 3）', () => {

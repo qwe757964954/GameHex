@@ -26,6 +26,7 @@ import type {
 } from './CelebrationRepository';
 import { CL_TEXTS } from './CelebrationTexts';
 import { ECelebrationTab, ECelebrationTargetRewardType } from './CelebrationTable';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -327,11 +328,11 @@ export class OSRankPage extends PopupBase {
 
         // id 是 celebrationConfig.id（= snapshot.celebrationId），不是 rankType。
         const result = await celebrationRepository.claimTargetReward(snapshot.celebrationId, row.subId, this);
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             Toast.show(CL_TEXTS.offlineTip);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             Toast.show(CL_TEXTS.failedTip);
             return;
         }

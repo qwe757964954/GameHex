@@ -8,7 +8,7 @@ import type { IRewardAmount } from '../../core/types/Reward';
  */
 
 /** 页签枚举（下标即老端 `ActType`，也是页签栏顺序）。 */
-export const enum LimitTimeTab {
+export enum LimitTimeTab {
     /** 每日任务（配置 `limitTimeTask`，进度 `tlCmdTask`）。 */
     Task = 0,
     /** 每日礼包（配置 `limitTimeDay`，购买次数 `tlLimitTimeDay`）。 */

@@ -83,16 +83,3 @@ export function zcCombatEffectSpinDegreesOf(
     const t = Math.max(0, Math.min(1, ageSeconds / growSeconds));
     return from + (1 - from) * easing.quadOut(t);
 }
-
-export {
-    zcBurstEffectScale,
-} from '../model/ZCBurstFx';
-export {
-    zcRayBeamEffectScale,
-} from '../model/ZCRayBeamFx';
-export {
-    zcBarrageImpactScale,
-} from '../model/ZCWindBarrageFx';
-export {
-    ZC_EFFECT_SCALE,
-} from '../model/ZCEffectTuning';

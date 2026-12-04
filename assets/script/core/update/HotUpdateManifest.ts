@@ -1,15 +1,14 @@
-import { HOT_UPDATE_SCHEMA_VERSION } from './HotUpdateTypes';
+import { BundleRequiredAt, HOT_UPDATE_SCHEMA_VERSION, HotUpdatePlatform } from './HotUpdateTypes';
 import type {
     IHotUpdateBundleDescriptor,
     IHotUpdateManifest,
-    HotUpdatePlatform,
     IHotUpdateReleasePointer,
 } from './HotUpdateTypes';
 
 const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]{1,96}$/;
 const BUNDLE_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const VERSION_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-const SUPPORTED_PLATFORMS = new Set<HotUpdatePlatform>(['web', 'wechat', 'douyin', 'android', 'ios']);
+const SUPPORTED_PLATFORMS = new Set<HotUpdatePlatform>(Object.values(HotUpdatePlatform));
 
 function requireObject(value: unknown, name: string): Record<string, any> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -119,7 +118,7 @@ export function parseHotUpdateManifest(
         bundles[name] = {
             url,
             version,
-            requiredAt: bundle.requiredAt ?? 'onDemand',
+            requiredAt: bundle.requiredAt ?? BundleRequiredAt.OnDemand,
             dependencies,
             size,
         };

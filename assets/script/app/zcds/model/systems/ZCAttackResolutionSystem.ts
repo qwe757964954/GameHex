@@ -6,8 +6,11 @@ import { ZC_COMBAT_DEFAULTS, zcSkillSuppressesBulletSplit } from '../ZCCombatDef
 import { zcCombatEffectTravelSeconds } from '../ZCCombatEffectFlight';
 import { ZC_EFFECT_PATHS, zcEffectDurationOf, zcRangeRingEnabledForUnit } from '../ZCEffectCatalog';
 import { ZC_EFFECT_TUNING } from '../ZCEffectTuning';
-import type { ZCCombatEvent, ZCCombatTarget, ZCFloatText, ZCHexState, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCCombatFloatTextKind, ZCCombatTargetKind, ZCDamageSourceKind } from '../ZCGameTypes';
+import type {
+    ZCCombatEvent, ZCCombatTarget, ZCFloatText, ZCHexState,
+    ZCProjectileState, ZCSnapshot, ZCUnitState,
+} from '../ZCGameTypes';
+import { ZCCombatAudioCue, ZCCombatFloatTextKind, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
 import { zcImpactEffectAnchor } from '../ZCImpactEffectFx';
 import { zcLanceEffectPrefabPath } from '../ZCLanceFx';
 import type { ZCLegacyBuffApplication, ZCLegacySkillEvaluation } from '../ZCLegacySkillEffect';
@@ -72,6 +75,8 @@ export interface IZCAttackResolutionContext extends Pick<IZCModelServices, 'rule
      * 复用 `sendAttack` 的构造口径，避免两套 push 代码漂移。
     */
     pushProjectile(projectile: ZCProjectileState): void;
+    /** 持续地面区域无独立即时 combatEvent，建区当拍经由这里上报一次音效语义。 */
+    emitAudioCue?(unit: ZCUnitState, kind: Exclude<ZCCombatAudioCue, ZCCombatAudioCue.Mute>): void;
 }
 
 /**
@@ -368,7 +373,7 @@ export class ZCAttackResolutionSystem {
     }
 
     public static targetOwner(state: ZCSnapshot, target: ZCCombatTarget, context: IZCAttackResolutionContext): ZCOwner {
-        if (target.kind === 'unit') {
+        if (target.kind === ZCCombatTargetKind.Unit) {
             const unit = context.unitById.get(target.id);
             return unit ? unit.owner : ZCOwner.Enemy;
         }
@@ -572,6 +577,7 @@ export class ZCAttackResolutionSystem {
             radius: 1,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: event.startedAt,
             // 与近战主特效的 0.3s 对齐：多出来的那一点是给冲击环留的余波，不要长到盖住下一次普攻。
             durationSeconds: 0.35,
@@ -596,7 +602,7 @@ export class ZCAttackResolutionSystem {
         const maxRange = Math.max(eventRange, defRange);
         state.combatEvents.push(event);
         for (const target of state.units) {
-            if (target.owner === source.owner || target.battleState === 'dead' || target.hp <= 0) continue;
+            if (target.owner === source.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
             const pos = context.unitPosition(target);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             const targetBodyRadius = context.effectiveDefinition(target).bodyRadius * context.rules.combatDistanceScale;
@@ -716,7 +722,7 @@ export class ZCAttackResolutionSystem {
         //  否则「每 5 次普攻」这条节拍永远等不到第 5 次。
  //   序列本身归触发系统：`blinkTo` / `strike` 只接在 `ZCSkillTriggerContext` 那一侧
         //  （与 `blink_strike` / `single_strike` 同一个理由）。同一帧的 `applyDashChain` 接手。
-        if (empowered && target.kind === 'unit' && skillParams && (skillParams.dashChainSpeed ?? 0) > 0) {
+        if (empowered && target.kind === ZCCombatTargetKind.Unit && skillParams && (skillParams.dashChainSpeed ?? 0) > 0) {
             unit.dashChainPendingAt = state.elapsedSeconds;
             unit.dashChainTargetId = target.id;
             if (zcSkillCastWatched(unit.unitId)) {
@@ -794,7 +800,7 @@ export class ZCAttackResolutionSystem {
         const bulletFalloff = Math.max(0, Math.min(1, skillParams ? (skillParams.bulletFalloff ?? 0) : 0));
         const baseProjectileCount = Math.max(1, projectileCount - bulletNumExtra);
         const targetOwner = this.targetOwner(state, target, context);
-        const targetUnitId = target.kind === 'unit' ? target.id : undefined;
+        const targetUnitId = target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
         const counterMultiplier = this.counterMultiplierFor(
             unit, targetOwner, target.cardId, context, targetUnitId);
         const criticalHit = criticalMultiplier > 1;
@@ -860,7 +866,7 @@ export class ZCAttackResolutionSystem {
             type: activeProfile.mode,
             owner: unit.owner,
             sourceUnitId: unit.id,
-            targetUnitId: target.kind === 'unit' ? target.id : null,
+            targetUnitId: target.kind === ZCCombatTargetKind.Unit ? target.id : null,
             skillId: empowered && profile.empoweredSkillId ? profile.empoweredSkillId : profile.skillId,
             skillName: empowered ? `${profile.name}·强化` : (lance ? `${profile.name}·投枪` : profile.name),
             effectKey: activeProfile.effectKey ?? profile.effectKey ?? null,
@@ -1106,7 +1112,7 @@ export class ZCAttackResolutionSystem {
                 zoneDamage: empowered && parameters && parameters.explosionDamageRate != null
                     ? this.unitDamage(context, unit, this.targetOwner(state, target, context), target.cardId,
                         parameters.explosionDamageRate,
-                        target.kind === 'unit' ? target.id : undefined) * criticalMultiplier
+                        target.kind === ZCCombatTargetKind.Unit ? target.id : undefined) * criticalMultiplier
                     : undefined,
                 remainingPierces: lance
                     //  投枪：`lancePierceCount` 是目标总数（含首目标），所以剩余穿透 = N − 1。
@@ -1168,7 +1174,7 @@ export class ZCAttackResolutionSystem {
     private static createAttackGroundZones(
         state: ZCSnapshot, unit: ZCUnitState, attack: IZCPreparedAttack, context: IZCAttackResolutionContext,
     ): void {
-        const { target, activeProfile, empowered, skillRuntime, criticalMultiplier, damage,
+        const { target, activeProfile, profile, empowered, skillRuntime, criticalMultiplier, damage,
             floatTextKind, onHitStatusId, effectiveAreaRadius, from, event } = attack;
         const skillParams = skillRuntime ? skillRuntime.parameters : undefined;
         const durationSeconds = activeProfile.durationSeconds ?? 0;
@@ -1191,7 +1197,7 @@ export class ZCAttackResolutionSystem {
         //  · `moving`（暴风 / 鹿神守护小鹿）从施法者出发沿中轴飞，拆墙时也有意义，不动。
         const zoneSelfCenteredEarly = skillParams ? (skillParams.zoneSelfCentered ?? 0) > 0 : false;
         const zoneMovingEarly = empowered && skillParams ? (skillParams.zoneMoveSpeed ?? 0) > 0 : false;
-        if (!zoneMovingEarly && !zoneSelfCenteredEarly && target.kind !== 'unit') {
+        if (!zoneMovingEarly && !zoneSelfCenteredEarly && target.kind !== ZCCombatTargetKind.Unit) {
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`ground-zone-target:${unit.id}`, '施法',
                     `${unit.unitId}#${unit.id} 区域技能没有敌方单位目标（目标 = ${target.kind}#${target.id}）`
@@ -1205,7 +1211,7 @@ export class ZCAttackResolutionSystem {
         //  区域技能同样是「一次出手」：命中状态照挂。
         //  不补这一句的话，第 N 次普攻既触发区域、又该附带点燃时，点燃会被这条提前 return 吞掉
         //  （火焰树妖：每 6 次普攻放灼热地带、每 3 次命中挂点燃，第 6 次两者重合）。
-        if (onHitStatusId && target.kind === 'unit') {
+        if (onHitStatusId && target.kind === ZCCombatTargetKind.Unit) {
             const zoneTarget = context.unitById.get(target.id);
             if (zoneTarget) context.applyHitStatus(zoneTarget, onHitStatusId, unit.id);
         }
@@ -1213,7 +1219,7 @@ export class ZCAttackResolutionSystem {
         const expireDamage = empowered && skillParams && skillParams.expireDamageRate != null
             ? this.unitDamage(context, unit, this.targetOwner(state, target, context), target.cardId,
                 skillParams.expireDamageRate,
-                target.kind === 'unit' ? target.id : undefined) * criticalMultiplier
+                target.kind === ZCCombatTargetKind.Unit ? target.id : undefined) * criticalMultiplier
             : 0;
         //  会移动的区域（椰蛋战士「暴风」）：给了 `zoneMoveSpeed` 才走这条口径 ——
         //  从施法者出发、朝目标方向扇形抛出、路径上每个敌人只吃一次、命中名额满了提前散。
@@ -1255,6 +1261,12 @@ export class ZCAttackResolutionSystem {
         //  按 unitId 从 `ZCZoneExpireFx` 取，只对登记过的单位生效 ⇒ 暴风 / 飓风 / 灼热地带
         //  一个字节都不变（它们散场时本来就该安安静静消失）。
         const expireFx = moving ? zcZoneExpireFxOf(unit.unitId) : null;
+        context.emitAudioCue?.(
+            unit,
+            event.empowered || activeProfile.skillId !== profile.skillId
+                ? ZCCombatAudioCue.Skill
+                : ZCCombatAudioCue.Attack,
+        );
         for (let index = 0; index < zoneCount; index += 1) {
             //  扇形夹角：移动区域的三条围绕 `axis`（攻击朝向）对称张开；
             //  原地多道（迪斯科旋风一类）仍然绕着施法者均分一圈。
@@ -1326,7 +1338,7 @@ export class ZCAttackResolutionSystem {
                 approachSpeed: approachSpeed > 0 ? approachSpeed : undefined,
                 //  追的目标就是这一击的攻击目标；目标是城墙 / 建筑（没有单位 id）时不给，
                 //  区域会在第一帧自己找最近的敌人再提速。
-                approachTargetId: approachSpeed > 0 && target.kind === 'unit' ? target.id : undefined,
+                approachTargetId: approachSpeed > 0 && target.kind === ZCCombatTargetKind.Unit ? target.id : undefined,
                 sprintRange: approachSpeed > 0 ? sprintRange : undefined,
                 sprintSpeed: approachSpeed > 0 ? moveSpeed * context.rules.combatDistanceScale : undefined,
                 sprinting: approachSpeed > 0 ? false : undefined,
@@ -1374,7 +1386,7 @@ export class ZCAttackResolutionSystem {
         //  路径一律按普攻行（`profile`）取，强化那一击跟着一起回来；投枪例外 ——
         //  `lanceProfileOf` 刻意把 `impactEffectPrefabPath` 清成 undefined（投枪不带气浪）。
         this.pushImpactEffect(state, event, lance ? activeProfile : profile);
-        if (target.kind === 'unit') {
+        if (target.kind === ZCCombatTargetKind.Unit) {
             const targetUnit = context.unitById.get(target.id) ?? null;
             if (targetUnit) {
                 const hitText = context.damageUnit(targetUnit, damage, {
@@ -1403,7 +1415,7 @@ export class ZCAttackResolutionSystem {
                     }
                 }
             }
-        } else if (target.kind === 'wall') {
+        } else if (target.kind === ZCCombatTargetKind.Wall) {
             const targetWall = this.hex(state, target.id);
             if (targetWall) context.damageWall(unit, targetWall, damage);
         } else {
@@ -1415,7 +1427,7 @@ export class ZCAttackResolutionSystem {
             const radiusHex = targetHexId === null ? 0 : Math.ceil(areaRadius / HEX_GRID_LOGICAL_ROW_STEP) + 1;
             const splashCandidates = targetHexId === null ? [] : context.unitsInRadius(targetHexId, radiusHex);
             for (const splash of splashCandidates) {
-                if ((target.kind === 'unit' && splash.id === target.id) || splash.owner === unit.owner || splash.battleState === 'dead' || splash.hp <= 0) continue;
+                if ((target.kind === ZCCombatTargetKind.Unit && splash.id === target.id) || splash.owner === unit.owner || splash.battleState === ZCUnitBattleState.Dead || splash.hp <= 0) continue;
                 const pos = context.unitPosition(splash);
                 if (distance(target.x, target.y, pos.x, pos.y) <= areaRadius) {
                     const splashCounterMultiplier = this.counterMultiplierFor(unit, splash.owner, splash.cardId, context, splash.id);
@@ -1472,7 +1484,7 @@ export class ZCAttackResolutionSystem {
             type: ZCCombatEventType.Projectile,
             owner: unit.owner,
             sourceUnitId: unit.id,
-            targetUnitId: target.kind === 'unit' ? target.id : null,
+            targetUnitId: target.kind === ZCCombatTargetKind.Unit ? target.id : null,
             skillId,
             skillName: profile.name,
             effectKey: profile.effectKey ?? null,
@@ -1520,10 +1532,10 @@ export class ZCAttackResolutionSystem {
         //  它还停在上一发的结果上；首击时它是空数组。墙体 / 建筑不记 id ⇒ 再补
         //  `target.kind === 'unit'`，否则「先蹭到一段城墙」会把首目标的那份让给墙。
         const quakeBase = projectile.quakeDamage ?? 0;
-        const isQuakeHit = quakeBase > 0 && target.kind === 'unit'
+        const isQuakeHit = quakeBase > 0 && target.kind === ZCCombatTargetKind.Unit
             && (projectile.hitUnitIds?.length ?? 0) === 0;
         const multiplier = this.projectileCounterMultiplier(projectile, targetOwner, target.cardId, context,
-            target.kind === 'unit' ? target.id : undefined);
+            target.kind === ZCCombatTargetKind.Unit ? target.id : undefined);
         //  首目标吃 `quakeDamage`，其余穿透目标仍是 `baseDamage` —— 这就是「其他效果保持不变」。
         const damage = Math.round((isQuakeHit ? quakeBase : projectile.baseDamage) * multiplier);
         const floatTextKind = damageFloatTextKind(projectile.criticalHit === true, multiplier);
@@ -1547,7 +1559,7 @@ export class ZCAttackResolutionSystem {
         //  只加伤害，不重复触发处决 / 状态挂载 / 顿帧 —— 那些按「一次出手」算，多打几段不该重复给。
         //  第一段仍走下面原有的完整链路（含暴击文本），额外段在它之后静默补上。
         const extraHits = this.extraHitCountOf(projectile, context);
-        if (target.kind === 'unit') {
+        if (target.kind === ZCCombatTargetKind.Unit) {
             const unit = context.unitById.get(target.id);
             if (unit) {
                 const hitText = context.damageUnit(unit, damage, {
@@ -1580,7 +1592,7 @@ export class ZCAttackResolutionSystem {
         } else {
             const hex = this.hex(state, target.id);
             if (hex) {
-                if (target.kind === 'wall') context.damageWall(sender, hex, damage);
+                if (target.kind === ZCCombatTargetKind.Wall) context.damageWall(sender, hex, damage);
                 else context.damageBuilding(sender, hex, damage);
             }
         }
@@ -1601,7 +1613,7 @@ export class ZCAttackResolutionSystem {
                 const quakeCandidates = quakeHexId == null ? [] : context.unitsInRadius(quakeHexId, quakeHexRadius);
                 for (const victim of quakeCandidates) {
                     if (victim.id === target.id) continue;
-                    if (victim.owner === projectile.owner || victim.battleState === 'dead' || victim.hp <= 0) continue;
+                    if (victim.owner === projectile.owner || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
                     const position = context.unitPosition(victim);
                     if (distance(projectile.x, projectile.y, position.x, position.y) > quakeRadius) continue;
                     //  与首目标同一份基数（`quakeBase` = 该档 ×300%/370%/450%），按受击者自己的克制结算。
@@ -1651,8 +1663,8 @@ export class ZCAttackResolutionSystem {
             const splashFalloff = Math.max(0, Math.min(1, projectile.splashFalloff ?? 0));
             const splashTargets: { unit: ZCUnitState; distance: number }[] = [];
             for (const splash of candidates) {
-                if ((target.kind === 'unit' && splash.id === target.id)
-                    || splash.owner === projectile.owner || splash.battleState === 'dead' || splash.hp <= 0) continue;
+                if ((target.kind === ZCCombatTargetKind.Unit && splash.id === target.id)
+                    || splash.owner === projectile.owner || splash.battleState === ZCUnitBattleState.Dead || splash.hp <= 0) continue;
                 const position = context.unitPosition(splash);
                 const gap = distance(projectile.x, projectile.y, position.x, position.y);
                 if (gap > radius) continue;
@@ -1738,7 +1750,7 @@ export class ZCAttackResolutionSystem {
                 ? 0 : Math.ceil(burstRadius / HEX_GRID_LOGICAL_ROW_STEP) + 1;
             const burstCandidates = burstHexId == null ? [] : context.unitsInRadius(burstHexId, burstHexRadius);
             for (const victim of burstCandidates) {
-                if (victim.owner === projectile.owner || victim.battleState === 'dead' || victim.hp <= 0) continue;
+                if (victim.owner === projectile.owner || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
                 const position = context.unitPosition(victim);
                 if (distance(projectile.x, projectile.y, position.x, position.y) > burstRadius) continue;
                 const burstMultiplier = this.projectileCounterMultiplier(
@@ -1793,7 +1805,7 @@ export class ZCAttackResolutionSystem {
             id: state.nextCombatEventId++, type: ZCCombatEventType.Area, owner: projectile.owner,
             sourceUnitId: projectile.sourceUnitId, skillId: projectile.skillId, skillName: projectile.skillName,
             empowered: projectile.empowered,
-            targetUnitId: target.kind === 'unit' ? target.id : null,
+            targetUnitId: target.kind === ZCCombatTargetKind.Unit ? target.id : null,
             fromX: projectile.x, fromY: projectile.y, toX: projectile.x, toY: projectile.y,
             //  追踪导弹：命中后播爆炸（`镭射飞龙_导弹技能命中`）而不是通用受击；
             //  普通弹道仍是 `effectKey: 'hit'` + null（走通用命中表现）。
@@ -1803,7 +1815,11 @@ export class ZCAttackResolutionSystem {
             //  命中表现的时长：配了爆炸（`burstEffectSeconds`）就活够整段序列帧动画
             //  （爆炸龙卷 32 帧 @30fps = 1.0667s），否则沿用 0.5 / 0.18 的老口径。
             //  短一截会被 `ZCGameModel` 按 `startedAt + durationSeconds` 提前摘掉 —— 同 §14.5。
-            radius: 4, damage, startedAt: state.elapsedSeconds,
+            radius: 4, damage,
+            audioCue: projectile.impactEffectPrefabPath && damage > 0
+                ? ZCCombatAudioCue.Explosion
+                : ZCCombatAudioCue.Mute,
+            startedAt: state.elapsedSeconds,
             //  强化那一击的命中表现同样 ×1.2（定案 A）。走 `effectScale` 而不是 `impactEffectScale`：
             //  后者是「追踪导弹同一份爆炸被两条技能按不同半径复用」的标定值，两件事别混。
             effectScale: projectile.empowered ? ZC_EMPOWERED_FX_SCALE : undefined,

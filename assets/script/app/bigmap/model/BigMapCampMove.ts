@@ -54,12 +54,20 @@ export interface IBigMapCampMoveRequest {
     readonly moveType: BigMapCampMoveType;
 }
 
-export type BigMapCampMoveStatus = 'ok' | 'rejected' | 'offline' | 'busy' | 'disposed' | 'invalid' | 'failed';
+export enum BigMapCampMoveStatus {
+    Ok = 'ok',
+    Rejected = 'rejected',
+    Offline = 'offline',
+    Busy = 'busy',
+    Disposed = 'disposed',
+    Invalid = 'invalid',
+    Failed = 'failed',
+}
 
 /** 迁城结构化结论（仓储/模型只传状态，展示文案由 Controller 查表决定）。 */
 export type IBigMapCampMoveResult =
-    | { readonly ok: true; readonly status: 'ok' }
-    | { readonly ok: false; readonly status: Exclude<BigMapCampMoveStatus, 'ok'> };
+    | { readonly ok: true; readonly status: BigMapCampMoveStatus.Ok }
+    | { readonly ok: false; readonly status: Exclude<BigMapCampMoveStatus, BigMapCampMoveStatus.Ok> };
 
 /** 迁城相关文案。 */
 export const BIGMAP_CAMP_MOVE_TEXT = {
@@ -78,15 +86,15 @@ export const BIGMAP_CAMP_MOVE_TEXT = {
     cancel: COMMON_TEXTS.cancel,
 } as const;
 
-const BIGMAP_CAMP_MOVE_STATUS_TEXT: Readonly<Record<BigMapCampMoveStatus, string>> = {
-    ok: BIGMAP_CAMP_MOVE_TEXT.moved,
-    rejected: BIGMAP_CAMP_MOVE_TEXT.rejected,
-    offline: BIGMAP_CAMP_MOVE_TEXT.offline,
-    busy: BIGMAP_CAMP_MOVE_TEXT.busy,
-    disposed: BIGMAP_CAMP_MOVE_TEXT.disposed,
-    invalid: BIGMAP_CAMP_MOVE_TEXT.invalid,
-    failed: BIGMAP_CAMP_MOVE_TEXT.failed,
-};
+const BIGMAP_CAMP_MOVE_STATUS_TEXT: Readonly<Record<BigMapCampMoveStatus, string>> = Object.freeze({
+    [BigMapCampMoveStatus.Ok]: BIGMAP_CAMP_MOVE_TEXT.moved,
+    [BigMapCampMoveStatus.Rejected]: BIGMAP_CAMP_MOVE_TEXT.rejected,
+    [BigMapCampMoveStatus.Offline]: BIGMAP_CAMP_MOVE_TEXT.offline,
+    [BigMapCampMoveStatus.Busy]: BIGMAP_CAMP_MOVE_TEXT.busy,
+    [BigMapCampMoveStatus.Disposed]: BIGMAP_CAMP_MOVE_TEXT.disposed,
+    [BigMapCampMoveStatus.Invalid]: BIGMAP_CAMP_MOVE_TEXT.invalid,
+    [BigMapCampMoveStatus.Failed]: BIGMAP_CAMP_MOVE_TEXT.failed,
+});
 
 export function formatBigMapCampMoveMessage(status: BigMapCampMoveStatus): string {
     return BIGMAP_CAMP_MOVE_STATUS_TEXT[status];

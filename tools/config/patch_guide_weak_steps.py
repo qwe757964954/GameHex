@@ -38,7 +38,9 @@ REMOTE = os.path.join(PROJECT, 'assets', 'remoteRef', 'guideStep.json')
 CLIENT = os.path.join(DOC, 'json', 'client', 'guideStep.json')
 BACKUP = os.path.join(os.environ.get('TEMP', '.'), 'guide_step_backup')
 
-WEAK_STEPS = ('2-2', '3-1', '4-1')
+# 2026-12-03：弱引导里的「翻第2块地」已删，原 4-1 顺延成 3-1；
+# ⚠️ 别把 4-1 写回来 —— 现在它是「攻打第一关」的强制步，改成 none 会把战斗锁屏全放开。
+WEAK_STEPS = ('2-2', '3-1')
 WEAK_MASK = 'none'
 HINT_ADD = ' / none 无遮罩（弱引导）'
 

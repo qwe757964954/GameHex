@@ -23,7 +23,7 @@ test('81 条城池参数完整进入配置，图片、尺寸和积分不再丢�
     const raw = tables();
     const config = parseBigMapConfig(raw);
     assert.equal(config.camps.size, 81);
-    for (const row of raw[BIGMAP_TABLE.camp]) {
+    for (const row of raw[BIGMAP_TABLE.Camp]) {
         const camp = config.camps.get(Number(row.campId));
         assert.ok(camp);
         for (const field of ['chapter', 'gateNo', 'occupyType', 'campSize', 'openDay', 'dailyBattleLimit',
@@ -50,9 +50,9 @@ test('81 条城池参数完整进入配置，图片、尺寸和积分不再丢�
 
 test('新城池显示改读策划表，所有城池锚点与占格沿用现有布局', () => {
     const raw = tables();
-    raw[BIGMAP_TABLE.camp][0].campName = '新营地';
-    raw[BIGMAP_TABLE.camp][0].campDesc = '新的城池说明';
-    raw[BIGMAP_TABLE.camp][0].minOccupyScore = 9876;
+    raw[BIGMAP_TABLE.Camp][0].campName = '新营地';
+    raw[BIGMAP_TABLE.Camp][0].campDesc = '新的城池说明';
+    raw[BIGMAP_TABLE.Camp][0].minOccupyScore = 9876;
     const config = parseBigMapConfig(raw);
     const layout = loadBigMapLayout();
     const presenter = new BigMapModel({ config, layout, storage: createMemoryBigMapStorage(),
@@ -75,14 +75,14 @@ test('城池必填参数非法或缺失在配置边界报告对应字段', () =>
         ['campDefenceEffect', [{ 'attack.addRate': Infinity }]],
         ['adjacentcampIds', '[broken'], ['buffGroupId', [-1]]] as const) {
         const raw = tables();
-        raw[BIGMAP_TABLE.camp][0][field] = value;
+        raw[BIGMAP_TABLE.Camp][0][field] = value;
         assert.throws(() => parseBigMapConfig(raw), new RegExp(field));
     }
 });
 
 test('据点属性效果保留负数与空数组，旧字段不参与解析', () => {
     const raw = tables();
-    Object.assign(raw[BIGMAP_TABLE.camp][0], {
+    Object.assign(raw[BIGMAP_TABLE.Camp][0], {
         occupyBuffEffectId: [], campDefenceEffect: [{ 'attack.addRate': -0.2 }],
         buffEffectId: 'obsolete', buffRate: 'obsolete',
     });
@@ -93,7 +93,7 @@ test('据点属性效果保留负数与空数组，旧字段不参与解析', ()
 
 test('未提供布局时仍用原种子摆放算法，城池占格大小取策划表', () => {
     const raw = tables();
-    raw[BIGMAP_TABLE.camp][0].campSize = 6;
+    raw[BIGMAP_TABLE.Camp][0].campSize = 6;
     const config = parseBigMapConfig(raw);
     const first = buildBigMapWorld(config, 123);
     const second = buildBigMapWorld(config, 123);

@@ -230,10 +230,9 @@ test('编辑器提供塔位组合和图标，只保存中立格上的塔位', as
         const towerGroup = groups.find((group: { groupId: number }) => group.groupId === 20001);
         assert.equal(towerGroup.items.length, 5);
         assert.equal(towerGroup.items.find(item => item.empty)?.weight, 1000);
-        const icon = await fetch(`${base}/map-resource/${encodeURIComponent('image/map-resource/tower')}`);
+        const icon = await fetch(`${base}/map-resource/${encodeURIComponent('image/map-resource/tower_empty')}`);
         assert.equal(icon.status, 200);
-        const bytes = new Uint8Array(await icon.arrayBuffer());
-        assert.deepEqual([...bytes.slice(0, 4)], [137, 80, 78, 71]);
+        assert.deepEqual(Buffer.from(await icon.arrayBuffer()), readFileSync(assetPath('image/map-resource/tower_empty.png')));
 
         const id = `tower_slot_probe_${Date.now()}`;
         const point = { row: 16, column: 5, groupId: 20001 };

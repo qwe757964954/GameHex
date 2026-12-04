@@ -253,6 +253,68 @@ test('关弹窗销毁奖励格：取消在途加载是收尾，不报缺图；�
     alive.onDestroy();
 });
 
+/**
+ * 复刻 `CCObject._destruct`：Cocos 销毁组件时会把所有对象 / 函数字段置成 `null`
+ * （`controller`、`frameCache` 都在内），随后才打 `Destroyed` 标记 ⇒ `isValid = false`。
+ * 这正是浏览器里 `Cannot read properties of null (reading 'scope')` 的来源。
+ */
+function destructLikeCocos(view: Record<string, unknown>): void {
+    for (const key of Object.keys(view)) {
+        const value = view[key];
+        if (value !== null && (typeof value === 'object' || typeof value === 'function')) view[key] = null;
+    }
+    view.isValid = false;
+}
+
+test('取消在途加载的拒绝晚于组件析构：不能再读 controller，也不能变成未处理拒绝', async () => {
+    const warnings: unknown[][] = [];
+    const queue = new ResourceLoadQueue(1);
+    let complete: () => void = () => {};
+    const pending = new Promise<{ isValid: boolean }>(resolve => { complete = () => resolve({ isValid: true }); });
+    const queueAssets: AssetService = {
+        load<T>(_path: string, _type: unknown, options?: AssetLoadOptions): Promise<T> {
+            return queue.run(() => pending as Promise<T>, options?.scope);
+        },
+        loadDir: async () => [], has: async () => true,
+    };
+    const ViewClass = loadClass(
+        { '../../framework/controller/ComponentController': componentControllerModule({ ...createControllerContext(), assets: queueAssets }) },
+        { console: { warn: (...args: unknown[]) => warnings.push(args) } },
+    );
+    const view = new ViewClass();
+    Object.assign(view, { isValid: true, node: { active: true },
+        frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
+        num: { string: '' }, rate: { string: '', node: { active: false } } });
+
+    view.render({ resId: 7, amount: 1 });
+    await flushFrames();
+    const task = [...view.frameCache.values()][0] as Promise<unknown>;
+    assert.ok(task, '渲染应发起帧加载');
+
+    view.onDestroy();
+    destructLikeCocos(view);
+    complete();
+    await assert.doesNotReject(task, '析构后的取消必须落定为 null，而不是 null.scope 的 TypeError');
+    assert.deepEqual(warnings, [], '析构后的取消是收尾，不是缺图');
+});
+
+test('加载晚于组件析构才成功：回调同样不能再读 controller', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = () => resolve(); });
+    const h = createRewardLifecycleFixture(gate);
+    const view = h.createView();
+
+    view.render({ resId: 7, amount: 1 });
+    await flushFrames();
+    const task = [...view.frameCache.values()][0] as Promise<unknown>;
+    assert.ok(task, '渲染应发起帧加载');
+
+    view.onDestroy();
+    destructLikeCocos(view);
+    release();
+    await assert.doesNotReject(task, '晚到的成功结果在析构后只能丢弃');
+});
+
 test('RewardItemView：只喂 {resId, amount} —— 数量/概率同步写，帧由组件自己解析', () => {
     const ViewClass = loadClass();
     const view = new ViewClass();
@@ -319,7 +381,7 @@ test('奖励详情由组合根响应，层级覆盖结算、预览不伪造背�
         if (name.endsWith('/CardRepository')) return { cardRepository: { bindHeroSession() {} } };
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name.endsWith('/RewardItemEvents')) return { REWARD_ITEM_DETAIL_INTENT, REWARD_GEM_DETAIL_INTENT };
-        if (name.endsWith('/PopupDef')) return { PopupLayer: { SYSTEM: 1 } };
+        if (name.endsWith('/PopupDef')) return { PopupLayer: { System: 1 } };
         if (name.endsWith('/ItemInfoPage')) return { ItemInfoPage: { open: async options => { opened.push(options); } } };
         if (name.endsWith('/RoleGemInfoPopup')) {
             return { RoleGemInfoPopup: { open: async options => { openedGems.push(options); return null; } } };

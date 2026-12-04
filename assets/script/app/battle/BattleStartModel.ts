@@ -1,5 +1,5 @@
 import { toCount, toIdString, toPositiveInt } from '../net/RequestGuard';
-import { CARD_ROLE_ICON_BY_ATTACK, HEAD_ART_ROOT } from '../ArtPaths';
+import { CARD_ROLE_ICON_BY_CLASS, HEAD_ART_ROOT } from '../ArtPaths';
 import type { MatchCardData, MatchPlayerData, MatchStat } from '../matching/MatchTypes';
 import { MATCH_CARD_SLOTS } from '../matching/MatchTypes';
 import { applyHeadArt, createHeadArtResolver, createIconArtResolver } from '../HeadArtModel';
@@ -642,7 +642,7 @@ export function buildMatchProfileLookup(
         const rarity = (Number.isFinite(tier) ? rarityOfTier(tier) : undefined) ?? ZCCardRarity.Blue;
         cardInfos.set(id, {
             rarity: ZC_CARD_RARITY_ART_KEYS[rarity] as MatchCardData['rarity'],
-            roleIcon: CARD_ROLE_ICON_BY_ATTACK[ZC_ATTACK_TRAIT_ART_KEYS[attack as 1 | 2 | 3 | 4]] ?? '',
+            roleIcon: CARD_ROLE_ICON_BY_CLASS[ZC_ATTACK_TRAIT_ART_KEYS[attack as 1 | 2 | 3 | 4]] ?? '',
             headIcon: head.art,
             // 匹配条设计稿用的是方头像（icons/head），不是卡牌阵容的全身立绘。
             headRoot: HEAD_ART_ROOT,

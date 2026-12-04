@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusSystem } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import type { ZCPeriodicEvent } from '../assets/script/app/zcds/model/ZCStatusEffect';
+import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { ZCStatusResolutionSystem, type IZCStatusResolutionContext } from '../assets/script/app/zcds/model/systems/ZCStatusResolutionSystem';
 import type { ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
@@ -49,7 +50,7 @@ test('状态到期当拍仍结算最后一次周期伤害，随后移除状态�
     const { state, statusSystem, context, events, resolution } = setup([source, target]);
     statusSystem.register({
         id: 'burn', name: 'burn', durationSeconds: 1,
-        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 10, basis: 1 },
+        behavior: { kind: ZCStatusBehaviorKind.Periodic, intervalSeconds: 1, effect: ZCStatusEffectKind.Damage, amountPct: 10, basis: ZCStatusBasis.TargetMaxHp },
     });
     statusSystem.apply('2', 'burn', { at: 0, sourceUnitId: '1' });
 
@@ -87,7 +88,7 @@ test('周期治疗只呈现实际回复量，状态过期后按生命比例恢�
     const { state, statusSystem, context, events, resolution } = setup([target]);
     statusSystem.register({
         id: 'blessing', name: 'blessing', durationSeconds: 1, statMods: { maxHpPct: 100 },
-        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'heal', amountPct: 10, basis: 1 },
+        behavior: { kind: ZCStatusBehaviorKind.Periodic, intervalSeconds: 1, effect: ZCStatusEffectKind.Heal, amountPct: 10, basis: ZCStatusBasis.TargetMaxHp },
     });
     statusSystem.apply('2', 'blessing', { at: 0 });
 
@@ -104,7 +105,7 @@ test('旧牵引按源单位 ID 顺序，在周期状态过期前移动敌方单�
     statusSystem.register({ id: 'pull', name: 'pull' });
     statusSystem.apply('1', 'pull', {
         at: 0,
-        runtimeBehavior: { kind: 'legacyTraction', range: 200, speed: 40 },
+        runtimeBehavior: { kind: ZCStatusBehaviorKind.LegacyTraction, range: 200, speed: 40 },
     });
 
     resolution.tick(state, .5, context);
@@ -119,9 +120,9 @@ test('旧持续伤害在施加者已移除后仍使用冻结攻击力与来源�
         at: 0,
         sourceUnitId: '99',
         runtimeBehavior: {
-            kind: 'legacyDot', intervalSeconds: 1,
+            kind: ZCStatusBehaviorKind.LegacyDot, intervalSeconds: 1,
             flatDamagePerStack: 5, targetMaxHpPctPerStack: 10,
-            capAttackMultiplier: 2, senderAttack: 3, sourceOwner: 'player',
+            capAttackMultiplier: 2, senderAttack: 3, sourceOwner: ZCOwner.Player,
             extraEveryTicks: 1, extraFlatDamage: 2,
         },
     });
@@ -165,7 +166,7 @@ test('状态查询可复用输出缓冲，默认返回仍独立；空状态实�
     assert.equal(system.instancesOf('1'), system.instancesOf('2'));
     assert.equal(Object.isFrozen(system.instancesOf('1')), true);
     system.register({ id: 'burn', name: 'burn', durationSeconds: 2,
-        behavior: { kind: 'periodic', intervalSeconds: 1, effect: 'damage', amountPct: 10, basis: 1 } });
+        behavior: { kind: ZCStatusBehaviorKind.Periodic, intervalSeconds: 1, effect: ZCStatusEffectKind.Damage, amountPct: 10, basis: ZCStatusBasis.TargetMaxHp } });
     system.apply('1', 'burn', { at: 0 });
     const ids = ['stale'];
     assert.equal(system.unitIdsWithStatuses(ids), ids);

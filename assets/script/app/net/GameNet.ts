@@ -13,6 +13,7 @@ import { CacheMgr } from './CacheMgr';
 import { RequestHeartbeat } from './HeartbeatMsg';
 import type { CancellableRequest, GameRequestStatus, IGameRequestOptions, IGameRequestResultOptions } from './RequestGuard';
 import { sendGameRequest, sendGameRequestResult } from './RequestGuard';
+import { NetStateType } from '../../framework/net/NetSocketBase';
 
 export interface ReconnectLoginResult {
     ok: boolean;
@@ -171,7 +172,7 @@ export class GameNet extends ScriptObject {
 
         netSocket.showDisconnectDialog = true;
         void CommonTips.open({
-            layer: PopupLayer.TOP,
+            layer: PopupLayer.Top,
             closeOnBlank: false,
             allowMultiple: true,
             userData: {
@@ -211,14 +212,14 @@ export class GameNet extends ScriptObject {
             // 把未完成请求移回待发送队列，不能传 true（true 会走清理分支，积压请求无法恢复）。
             const connected = await Promise.race([netSocket.reconnect('reconnect'), guard]);
             if (!connected) {
-                await netSocket.switchTo('idle');
+                await netSocket.switchTo(NetStateType.Idle);
                 return false;
             }
 
             const result = await login();
             if (!result.ok) {
                 if (result.reason) FW.showTip(result.reason);
-                await netSocket.switchTo('idle');
+                await netSocket.switchTo(NetStateType.Idle);
                 return false;
             }
 
@@ -229,7 +230,7 @@ export class GameNet extends ScriptObject {
             return true;
         } catch (error) {
             this.error('断线重连失败', error);
-            await netSocket.switchTo('idle');
+            await netSocket.switchTo(NetStateType.Idle);
             return false;
         } finally {
             if (timer != null) clearTimeout(timer);
@@ -260,7 +261,7 @@ export class GameNet extends ScriptObject {
             this.error('connectServer 失败：NetSocket 未创建');
             return false;
         }
-        await netSocket.switchTo('idle');
+        await netSocket.switchTo(NetStateType.Idle);
         netSocket.setConnectInfo(host, port, isWss);
 
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -278,7 +279,7 @@ export class GameNet extends ScriptObject {
         }
         if (!ok) {
             this.error('连接游戏服失败：' + netSocket.connectUrl);
-            await netSocket.switchTo('idle');
+            await netSocket.switchTo(NetStateType.Idle);
         }
         return ok;
     }
@@ -295,7 +296,7 @@ export class GameNet extends ScriptObject {
     async resetNetState(): Promise<void> {
         const netSocket = this._netSocket;
         if (netSocket != null) {
-            await netSocket.switchTo('idle');
+            await netSocket.switchTo(NetStateType.Idle);
         }
     }
 

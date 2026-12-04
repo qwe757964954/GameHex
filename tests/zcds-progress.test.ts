@@ -363,6 +363,8 @@ test('Old Client 战斗飘字按轨道下落，金币掉落原地（不再上飘
     const root: any = view.node;   // 根节点 = 世界定位
     const node = bar().node;       // Text 子节点 = 只在父节点内做偏移
     view.textLabel = { node, string: '', enabled: true, color: null as any };
+    view.goldIcon = { enabled: false, node: bar().node };
+    view.prefixLabel = { node: bar().node, string: '', enabled: true, color: null as any, fontSize: 15 };
     const base = { id: 1, kind: 'damage', owner: 'player', value: 25, x: 126, y: 117, startedAt: 10, durationSeconds: 1 };
 
     view.render(base, 10);
@@ -442,6 +444,8 @@ test('慢出段带 5~10px 同向收尾漂移：伤害继续下沉，金币落地
     const view = new (load('./ZCFloatTextView').ZCFloatTextView)();
     const node = bar().node;
     view.textLabel = { node, string: '', enabled: true, color: null as any };
+    view.goldIcon = { enabled: false, node: bar().node };
+    view.prefixLabel = { node: bar().node, string: '', enabled: true, color: null as any, fontSize: 15 };
     const base = { id: 1, kind: 'damage', owner: 'player', value: 25, x: 0, y: 0, startedAt: 0, durationSeconds: 1 };
     const entrance = view.entranceProgress;
 
@@ -489,6 +493,7 @@ test('Old Client 技能飘字覆盖暴击、回复、MISS、秒杀、克制和�
     const prefixNode = bar().node;
     view.textLabel = { node, string: '', enabled: true, color: null as any, fontSize: 30 };
     view.prefixLabel = { node: prefixNode, string: '', enabled: true, color: null as any, fontSize: 15 };
+    view.goldIcon = { enabled: false, node: bar().node };
     // `dealtByPlayer` = 「我方打出去的」：前缀只挂在这一档上（2026-11-20 用户）。
     const base = { id: 1, owner: 'player', value: 25, x: 0, y: 0, startedAt: 0, durationSeconds: 1, dealtByPlayer: true };
     const cases = [
@@ -514,8 +519,8 @@ test('Old Client 技能飘字覆盖暴击、回复、MISS、秒杀、克制和�
         assert.equal(view.prefixLabel.fontSize, Math.round(fontSize * 0.5), '前缀字号 = 数字字号的一半');
         assert.deepEqual([view.prefixLabel.color.r, view.prefixLabel.color.g, view.prefixLabel.color.b],
             color, '前缀与数字同色（克制就是那支红）');
-        // 位置按数字实际宽度反推；桩里读不到 UITransform ⇒ 走兜底宽 40。
-        assert.equal(prefixNode.position.x, -((40 / 2) + 6 + (prefix.length * view.prefixLabel.fontSize) / 2),
+        // 位置按数字实际宽度反推；夹具的 UITransform 直接读 `node.size.width`。
+        assert.equal(prefixNode.position.x, -((node.size.width / 2) + 6 + (prefix.length * view.prefixLabel.fontSize) / 2),
             '前缀整块落在数字左侧，不压字');
     }
 });
@@ -538,6 +543,8 @@ test('同一位置连续伤害左右分散并错开高度，轨迹稳定不随�
     const view = new (load('./ZCFloatTextView').ZCFloatTextView)();
     const node = bar().node;
     view.textLabel = { node, string: '', enabled: true, color: null as any };
+    view.goldIcon = { enabled: false, node: bar().node };
+    view.prefixLabel = { node: bar().node, string: '', enabled: true, color: null as any, fontSize: 15 };
     const base = { kind: 'damage', owner: 'player', value: 25, x: 0, y: 0, startedAt: 0, durationSeconds: 1 };
     const positions = [1, 2, 3, 4, 5, 6].map((id) => {
         view.render({ ...base, id }, 0);
@@ -616,6 +623,8 @@ test('飘字整链：节点世界位置就是目标格坐标，不因子节点�
             const view = new (load('./ZCFloatTextView').ZCFloatTextView)();
             (view as any).node = node;
             view.textLabel = { node: label, string: '', enabled: true, color: null } as any;
+            view.goldIcon = { enabled: false, node: new FakeNode('GoldIcon') } as any;
+            view.prefixLabel = { node: new FakeNode('Prefix'), string: '', enabled: true, color: null, fontSize: 15 } as any;
             node.getComponent = (() => view) as any;
             return node;
         },
@@ -1112,33 +1121,25 @@ test('血条填充宽度只由 totalLength × progress 决定，血量没变的�
     assert.equal(fixture.fill.height, view.barFillHeight);
 });
 
-test('兵种视觉 prefab 关闭 Sprite 裁剪模式，画布统一 256 使各兵种同比例、共用同一血条偏移', () => {
-    // 扫整个 units 目录，**不写死名单**：兵种会增删（2026-09-30 有 5 个换成 spine 后删了目录），
-    // 硬编码名单在删目录时只会抛 ENOENT —— 而这条用例真正要守的是「渲染比例统一」。
-    // 只认「有同名 prefab + 有 atlas 目录」的序列帧单位（`projectiles` 这类目录自然被排除）。
+test('兵种视觉统一走 Spine：units 下不再保留序列帧兵种目录', () => {
+    // 2026-11 起兵种全部迁到 `resources/skel/<名>/<名>.prefab`（pvpCard.unitPrefabPath 同步），
+    // units 下只剩 effects / projectiles。原「序列帧画布统一 256」的用例已失去对象；
+    // 这里改守迁移结果：配置里的每个兵种预制体都要能找到，旧的 atlas 序列帧目录不许回流。
     const unitsRoot = assetPath('units');
-    const units = readdirSync(unitsRoot).filter((name) =>
+    const spriteUnits = readdirSync(unitsRoot).filter((name) =>
         existsSync(`${unitsRoot}/${name}/${name}.prefab`) && existsSync(`${unitsRoot}/${name}/atlas`));
-    assert.ok(units.length > 0, '至少要扫到一个序列帧兵种');
-    const canvasSizes = new Set<string>();
-    for (const unit of units) {
-        const dir = `${unitsRoot}/${unit}`;
-        const data = JSON.parse(readFileSync(`${dir}/${unit}.prefab`, 'utf8'));
-        const rootNode = data.find((o: any) => o.__type__ === 'cc.Node' && o._parent === null);
-        const comps = rootNode._components.map((r: any) => data[r.__id__]);
-        const sprite = comps.find((c: any) => c.__type__ === 'cc.Sprite');
-        // 开着裁剪模式时 Sprite 会把「每一帧自己的裁剪框」拉伸铺满节点尺寸：
-        // 民兵（裁剪框 193×180）渲染 98×98，亡灵法师（未裁剪）只有 56×69，
-        // 且攻击帧裁剪框 188→240 会让角色横向被压扁 —— 血条偏移不可能同时对上。
-        assert.equal(sprite._isTrimmedMode, false, unit);
-        for (const file of readdirSync(`${dir}/atlas`).filter((n) => n.endsWith('.png.meta'))) {
-            const meta = JSON.parse(readFileSync(`${dir}/atlas/${file}`, 'utf8'));
-            const sf = (Object.values(meta.subMetas) as any[]).find((s) => s.importer === 'sprite-frame')!;
-            canvasSizes.add(`${sf.userData.rawWidth}x${sf.userData.rawHeight}`);
-        }
+    assert.deepEqual(spriteUnits, [], '兵种视觉应只保留 Spine prefab，不再新增序列帧目录');
+
+    const table = JSON.parse(readFileSync('assets/remoteRef/pvpCard.json', 'utf8')) as { k: string[]; v: unknown[][] };
+    const pathColumn = table.k.indexOf('unitPrefabPath');
+    assert.ok(pathColumn >= 0, 'pvpCard 必须有 unitPrefabPath 列');
+    const prefabPaths = table.v
+        .map((row) => row[pathColumn])
+        .filter((path): path is string => typeof path === 'string' && path.length > 0 && path !== '0');
+    assert.ok(prefabPaths.length > 0, '至少要配置一个兵种预制体');
+    for (const path of prefabPaths) {
+        assert.ok(existsSync(assetPath(`${path}.prefab`)), `${path} 的兵种预制体必须存在`);
     }
-    // 裁剪关闭后渲染比例只由画布尺寸决定，所以必须全项目统一，否则又得给每个兵种单独配偏移。
-    assert.deepEqual([...canvasSizes], ['256x256']);
 });
 
 test('RunAwayUnitItem 按单位刷新数值与进度条，复用时清空旧头像', () => {

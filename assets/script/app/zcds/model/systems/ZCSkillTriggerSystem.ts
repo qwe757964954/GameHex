@@ -10,13 +10,13 @@ import { ZCCombatEventType } from '../ZCCombatCatalog';
 import { zcMissileFxOf } from '../ZCCombatEffectFlight';
 import {
     ZC_DASH_EFFECT_LIFT_PX,
-    ZC_DASH_EFFECT_PREFAB_PATH, ZC_DASH_EFFECT_SECONDS,
+    ZC_DASH_EFFECT_PREFAB_PATH, ZC_DASH_EFFECT_SECONDS, ZC_DASH_EFFECT_TOTAL_SECONDS,
     dashGuardStatusId, dashVulnerableStatusId, pushDashGuardVisualEvent,
 } from '../ZCDashFx';
 import { ZC_EFFECT_BEHAVIOR_KEYS } from '../ZCEffectCatalog';
 import { ZC_EFFECT_STATUS_PREFIX } from '../ZCEffectTuning';
 import { fanSweepSlowStatusId } from '../ZCFanSweepFx';
-import type { ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { ZCCombatAudioCue, type ZCSnapshot, type ZCUnitState, ZCUnitBattleState } from '../ZCGameTypes';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
 import { ZC_QUAKE_STRIKE_PREFAB_PATH, ZC_QUAKE_STRIKE_SECONDS } from '../ZCQuakeFx';
 import {
@@ -27,7 +27,7 @@ import { pushSkillRangeRingEvent, zcRangeRingEnabledForUnit } from '../ZCSkillRa
 import type { ZCSkillRuntimeDefinition } from '../ZCSkillRuntime';
 import { rayBeamVulnerabilityStatusId } from '../ZCRayBeamFx';
 import { splashShotSlowStatusId } from '../ZCSplashShotFx';
-import { type ZCStatusStatMods, type ZCStatusSystem } from '../ZCStatusEffect';
+import { ZCStatusBehaviorKind, type ZCStatusStatMods, type ZCStatusSystem } from '../ZCStatusEffect';
 import { ZC_SELF_CAST_HOLD_SECONDS, ZC_SKILL_CAST_ACTION_SECONDS } from '../ZCUnitCastAction';
 import { teamAuraStatusId } from '../ZCTeamAuraFx';
 import { lowHpGuardStatusId } from '../ZCLowHpGuardFx';
@@ -38,12 +38,25 @@ import { ZCSkillResolutionSystem } from './ZCSkillResolutionSystem';
 import { ZCTargetingSystem, type ZCAuraShape } from './ZCTargetingSystem';
 import type { IZCChargeDashOptions, IZCStrikeOptions } from './ZCAttackResolutionSystem';
 
-export type ZCSkillCastKey =
-    | 'secondary_fan' | 'self_aura' | 'bolt_strike' | 'chain_damage'
-    | 'summon_unit' | 'roar' | 'storm_zone' | 'ray_beam'
-    | 'fire_zone' | 'trap_place' | 'splash_shot' | 'wind_bolt'
-    | 'missile_barrage' | 'spore_burst' | 'fan_slow' | 'charge_shield'
-    | 'burst_aura';
+export enum ZCSkillCastKey {
+    SecondaryFan = 'secondary_fan',
+    SelfAura = 'self_aura',
+    BoltStrike = 'bolt_strike',
+    ChainDamage = 'chain_damage',
+    SummonUnit = 'summon_unit',
+    Roar = 'roar',
+    StormZone = 'storm_zone',
+    RayBeam = 'ray_beam',
+    FireZone = 'fire_zone',
+    TrapPlace = 'trap_place',
+    SplashShot = 'splash_shot',
+    WindBolt = 'wind_bolt',
+    MissileBarrage = 'missile_barrage',
+    SporeBurst = 'spore_burst',
+    FanSlow = 'fan_slow',
+    ChargeShield = 'charge_shield',
+    BurstAura = 'burst_aura',
+}
 
 type ZCSkillRelease = () => boolean | ZCUnitState;
 
@@ -78,6 +91,8 @@ export interface IZCSkillTriggerContext {
      * 主动技能释放通报钩子，仅用于无专用 cast 回调的车道（self_cast 与 random_strike）。
      */
     announceCast?(unit: ZCUnitState, behaviorKey: string): void;
+    /** 行为车道真实施法当拍上报一次技能音效（与大招品级通报解耦，全品级单位可用）。 */
+    emitSkillAudio?(unit: ZCUnitState): void;
     /** 世界坐标，缺省用 freeX/freeY */
     unitPosition?(unit: ZCUnitState): { readonly x: number; readonly y: number };
     /** 普攻射程闸门：范围内有目标时才消耗 CD */
@@ -146,7 +161,11 @@ const SKILL_LANE = {
  * 普攻溅射三件套与连发由攻击系统消费，不再误开 SplashShot / Burst 车道。
  */
 /** 三种触发策略：cd = 冷却就绪放一次；perAttack = 按次数 / 间隔推进；always = 每拍无条件推进 */
-export type ZCSkillTriggerKind = 'cd' | 'perAttack' | 'always';
+export enum ZCSkillTriggerKind {
+    Cd = 'cd',
+    PerAttack = 'perAttack',
+    Always = 'always',
+}
 
 /** 推进器统一签名：位置参数对各车道一致，返回 true 表示状态系统有变更 */
 export type ZCSkillLaneAdvance = (
@@ -270,7 +289,7 @@ export class ZCSkillTriggerSystem {
         };
 
         for (const unit of state.units) {
-            if (unit.battleState === 'dead' || unit.hp <= 0) continue;
+            if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) continue;
             const runtime = context.runtimeOf(unit);
             const params = runtime?.parameters;
             gateUnit = unit;
@@ -382,13 +401,13 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         const reach = radius * Math.max(1e-6, context.distanceScale ?? 1);
         let applied = false;
         for (const ally of state.units) {
-            if (ally.owner !== unit.owner || ally.battleState === 'dead' || ally.hp <= 0) continue;
+            if (ally.owner !== unit.owner || ally.battleState === ZCUnitBattleState.Dead || ally.hp <= 0) continue;
             if (Math.hypot(ally.freeX - unit.freeX, ally.freeY - unit.freeY) > reach) continue;
             const result = context.statusSystem.apply(String(ally.id), statusId, {
                 at: state.elapsedSeconds,
@@ -433,6 +452,7 @@ export class ZCSkillTriggerSystem {
             unit.teamBuffReadyAt = now + cooldown;
             // 原地锁定播放前摇
             this.markCastAction(unit, now, true);
+            context.emitSkillAudio?.(unit);
         }
         const windowEnd = unit.teamBuffWindowEnd ?? 0;
         if (!(windowEnd > now)) return false;
@@ -446,7 +466,7 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         const reach = radiusTable * Math.max(1e-6, context.distanceScale ?? 1);
@@ -454,7 +474,7 @@ export class ZCSkillTriggerSystem {
         const extendMax = Math.max(0, params.teamBuffKillExtendMaxSeconds ?? 0);
         let applied = false;
         for (const ally of state.units) {
-            if (ally.owner !== unit.owner || ally.battleState === 'dead' || ally.hp <= 0) continue;
+            if (ally.owner !== unit.owner || ally.battleState === ZCUnitBattleState.Dead || ally.hp <= 0) continue;
             if (Math.hypot(ally.freeX - unit.freeX, ally.freeY - unit.freeY) > reach) continue;
             if (!((ally.teamBuffUntil ?? 0) > now)) {
                 ally.teamBuffUntil = windowEnd;
@@ -533,7 +553,7 @@ export class ZCSkillTriggerSystem {
         if (now < readyAt) return;
         const selection = typeof release === 'function' ? release() : release;
         if (!selection) return;
-        if (!context.cast('secondary_fan', unit, runtime,
+        if (!context.cast(ZCSkillCastKey.SecondaryFan, unit, runtime,
             typeof selection === 'object' ? { target: selection } : undefined)) return;
         unit.secondaryReadyAt = now + cooldown;
         this.markCastAction(unit, now, false);
@@ -571,7 +591,7 @@ export class ZCSkillTriggerSystem {
                 durationSeconds: seconds,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { damageTakenPct: -reducePct },
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         unit.lowHpGuardFiredAt = now;
@@ -606,6 +626,7 @@ export class ZCSkillTriggerSystem {
         if (now < readyAt) return false;
         unit.selfCastReadyAt = now + cooldown;
         this.markCastAction(unit, now, true);
+        context.emitSkillAudio?.(unit);
         //  CD 已消费 = 技能放出去了（判据与其它车道一致），补一条通报机会。
         context.announceCast?.(unit, ZC_EFFECT_BEHAVIOR_KEYS.selfCast);
 
@@ -631,7 +652,7 @@ export class ZCSkillTriggerSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: mods,
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
             const result = context.statusSystem.apply(String(unit.id), statusId, {
@@ -652,7 +673,7 @@ export class ZCSkillTriggerSystem {
         if (allyReach > 0 && allyHealPct > 0 && context.healUnit) {
             for (const ally of state.units) {
                 if (ally === unit) continue;
-                if (ally.owner !== unit.owner || ally.battleState === 'dead' || ally.hp <= 0) continue;
+                if (ally.owner !== unit.owner || ally.battleState === ZCUnitBattleState.Dead || ally.hp <= 0) continue;
                 if (Math.hypot(ally.freeX - unit.freeX, ally.freeY - unit.freeY) > allyReach) continue;
                 context.healUnit(ally, ally.maxHp * allyHealPct / 100);
             }
@@ -661,7 +682,7 @@ export class ZCSkillTriggerSystem {
         if (allyReach > 0) {
             for (const target of state.units) {
                 if (target !== unit) {
-                    if (target.owner !== unit.owner || target.battleState === 'dead' || target.hp <= 0) continue;
+                    if (target.owner !== unit.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
                     if (Math.hypot(target.freeX - unit.freeX, target.freeY - unit.freeY) > allyReach) continue;
                 }
                 if (!Number.isFinite(target.freeX) || !Number.isFinite(target.freeY)) continue;
@@ -678,7 +699,7 @@ export class ZCSkillTriggerSystem {
                     if (allyReach > 0) continue;
                 } else {
                     if (allyReach <= 0) continue;
-                    if (target.owner !== unit.owner || target.battleState === 'dead' || target.hp <= 0) continue;
+                    if (target.owner !== unit.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
                     const dx = target.freeX - unit.freeX;
                     const dy = target.freeY - unit.freeY;
                     if (dx * dx + dy * dy > reachSquared) continue;
@@ -768,7 +789,7 @@ export class ZCSkillTriggerSystem {
                 return false;
             }
         }
-        const cast = context.cast('self_aura', unit, runtime,
+        const cast = context.cast(ZCSkillCastKey.SelfAura, unit, runtime,
             typeof selection === 'object' ? { target: selection } : undefined);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`aura-cast:${unit.id}`, '触发', cast
@@ -800,7 +821,7 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         const result = context.statusSystem.apply(String(unit.id), statusId, {
@@ -843,6 +864,7 @@ export class ZCSkillTriggerSystem {
 
         unit.counterFiredCount = done;
         this.markCastAction(unit, now, true);
+        context.emitSkillAudio?.(unit);
         const statusId = selfCastStatusId(mods, seconds);
         if (!context.statusSystem.hasDef(statusId)) {
             context.statusSystem.registerRuntime({
@@ -852,7 +874,7 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: mods,
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         const result = context.statusSystem.apply(String(unit.id), statusId, {
@@ -916,6 +938,7 @@ export class ZCSkillTriggerSystem {
         if (!cast) return;
         unit.boltReadyAt = now + cooldown;
         this.markCastAction(unit, now, false);
+        context.emitSkillAudio?.(unit);
         context.announceCast?.(unit, this.BOLT_STRIKE.key);
     }
 
@@ -950,7 +973,7 @@ export class ZCSkillTriggerSystem {
             }
             return;
         }
-        const cast = context.cast('chain_damage', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.ChainDamage, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`chain-cast:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 闪电链放出，CD 推到 ${(now + cooldown).toFixed(1)}s`
@@ -981,7 +1004,7 @@ export class ZCSkillTriggerSystem {
             return;
         }
         if (now < readyAt) return;
-        const cast = context.cast('roar', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.Roar, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`roar-cd:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 怒吼放出，CD 推到 ${(now + cooldown).toFixed(1)}s`
@@ -1030,7 +1053,7 @@ export class ZCSkillTriggerSystem {
             }
             return;
         }
-        const cast = context.cast('storm_zone', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.StormZone, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`storm-cd:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 放出飓风，CD 推到 ${(now + cooldown).toFixed(1)}s`
@@ -1078,11 +1101,11 @@ export class ZCSkillTriggerSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { damageTakenPct: vulnPct },
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
         }
-        const cast = context.cast('ray_beam', unit, runtime, { statusId: vulnStatusId });
+        const cast = context.cast(ZCSkillCastKey.RayBeam, unit, runtime, { statusId: vulnStatusId });
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`ray-cast:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 射出射线，次数记到 ${done}`
@@ -1117,7 +1140,7 @@ export class ZCSkillTriggerSystem {
             }
             return;
         }
-        const cast = context.cast('fire_zone', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.FireZone, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`fire-cast:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 撒下火焰区域，次数记到 ${done}`
@@ -1152,7 +1175,7 @@ export class ZCSkillTriggerSystem {
             ? { ...context.unitPosition(target) }
             : { x: target.freeX, y: target.freeY });
         const alive = (target: ZCUnitState | undefined): target is ZCUnitState => !!target
-            && target.battleState !== 'dead' && target.hp > 0;
+            && target.battleState !== ZCUnitBattleState.Dead && target.hp > 0;
 
         if (unit.dashChainPendingAt !== undefined) {
             const targetId = unit.dashChainTargetId;
@@ -1190,6 +1213,7 @@ export class ZCSkillTriggerSystem {
             unit.dashChainIndex = 0;
             unit.dashChainReturnX = origin.x;
             unit.dashChainReturnY = origin.y;
+            context.emitSkillAudio?.(unit);
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`dash-begin:${unit.id}`, '施法',
                     `${unit.unitId}#${unit.id} 腾云驾雾起手：${ids.length} 段（${ids.join('→')}），`
@@ -1257,6 +1281,7 @@ export class ZCSkillTriggerSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: now,
             durationSeconds: ZC_QUAKE_STRIKE_SECONDS,
         });
@@ -1317,7 +1342,7 @@ export class ZCSkillTriggerSystem {
             return;
         }
         if (now < readyAt) return;
-        const cast = context.cast('summon_unit', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.SummonUnit, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`summon-cast:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 召唤成功，CD 推到 ${(now + cooldown).toFixed(1)}s`
@@ -1342,7 +1367,7 @@ export class ZCSkillTriggerSystem {
             return;
         }
         if (done - fired < every) return;
-        const cast = context.cast('summon_unit', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.SummonUnit, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`summon-count:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} 累计普攻 ${done} 次（阈值 ${every}）⇒ 召唤成功`
@@ -1395,7 +1420,7 @@ export class ZCSkillTriggerSystem {
             return;
         }
         if (now < readyAt) return;
-        const cast = context.cast('trap_place', unit, runtime);
+        const cast = context.cast(ZCSkillCastKey.TrapPlace, unit, runtime);
         if (zcSkillCastWatched(unit.unitId)) {
             skillCastLogChanging(`trap-cast:${unit.id}`, '触发', cast
                 ? `${unit.unitId}#${unit.id} ${now.toFixed(1)}s 放下陷阱，CD 推到 ${(now + cooldown).toFixed(1)}s`
@@ -1420,7 +1445,7 @@ export class ZCSkillTriggerSystem {
             return;
         }
         if (done - fired < every) return;
-        if (!context.cast('trap_place', unit, runtime)) {
+        if (!context.cast(ZCSkillCastKey.TrapPlace, unit, runtime)) {
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`trap-partial:${unit.id}`, '触发',
                     `${unit.unitId}#${unit.id} 攒满 ${every} 次但陷阱参数不全 ⇒ 不消费次数，下帧重试`);
@@ -1458,7 +1483,7 @@ export class ZCSkillTriggerSystem {
         const selection = typeof release === 'function' ? release() : release;
         if (!selection) return;
         const slowStatusId = this.splashShotSlowStatusId(params, context);
-        if (!context.cast('splash_shot', unit, runtime, { statusId: slowStatusId, target: typeof selection === 'object' ? selection : undefined })) return;
+        if (!context.cast(ZCSkillCastKey.SplashShot, unit, runtime, { statusId: slowStatusId, target: typeof selection === 'object' ? selection : undefined })) return;
         unit.splashReadyAt = now + cooldown;
         this.markCastAction(unit, now, false);
     }
@@ -1480,7 +1505,7 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { moveSpeedPct: -slowPct },
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         return statusId;
@@ -1506,7 +1531,7 @@ export class ZCSkillTriggerSystem {
         }
         if (now < readyAt) return;
         if (typeof release === 'function' ? !release() : !release) return;
-        if (!context.cast('wind_bolt', unit, runtime)) return;
+        if (!context.cast(ZCSkillCastKey.WindBolt, unit, runtime)) return;
         unit.windReadyAt = now + cooldown;
         this.markCastAction(unit, now, false);
     }
@@ -1526,7 +1551,7 @@ export class ZCSkillTriggerSystem {
         const left = unit.barrageShotsLeft ?? 0;
         if (left > 0) {
             if (now < (unit.barrageNextAt ?? 0)) return;
-            context.cast('missile_barrage', unit, runtime);
+            context.cast(ZCSkillCastKey.MissileBarrage, unit, runtime);
             unit.barrageShotsLeft = left - 1;
             unit.barrageNextAt = now + interval;
             if (unit.barrageShotsLeft <= 0) {
@@ -1542,7 +1567,7 @@ export class ZCSkillTriggerSystem {
         if (fired === undefined) { unit.barrageFiredCount = done; return; }
         if (done - fired < every) return;
         if (typeof release === 'function' ? !release() : !release) return;
-        if (!context.cast('missile_barrage', unit, runtime)) return;
+        if (!context.cast(ZCSkillCastKey.MissileBarrage, unit, runtime)) return;
         unit.barrageFiredCount = done;
         const count = Math.max(1, Math.round(params.barrageCount ?? 1));
         if (count > 1) {
@@ -1576,7 +1601,7 @@ export class ZCSkillTriggerSystem {
         }
         if (now < readyAt) return;
         const guardStatusId = lane === 'burst' ? this.burstGuardStatusId(params, context) : undefined;
-        if (!context.cast(lane === 'venom' ? 'burst_aura' : 'spore_burst', unit, runtime, { statusId: guardStatusId })) return;
+        if (!context.cast(lane === 'venom' ? ZCSkillCastKey.BurstAura : ZCSkillCastKey.SporeBurst, unit, runtime, { statusId: guardStatusId })) return;
         unit[readyField] = now + cooldown;
         this.markCastAction(unit, now, false);
     }
@@ -1599,7 +1624,7 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { damageTakenPct: -reducePct },
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         return statusId;
@@ -1639,7 +1664,7 @@ export class ZCSkillTriggerSystem {
             }
         }
         const slowStatusId = this.fanSweepSlowStatusId(params, context);
-        if (!context.cast('fan_slow', unit, runtime, { statusId: slowStatusId })) return;
+        if (!context.cast(ZCSkillCastKey.FanSlow, unit, runtime, { statusId: slowStatusId })) return;
         unit.fanReadyAt = now + cooldown;
         this.markCastAction(unit, now, false);
     }
@@ -1661,7 +1686,7 @@ export class ZCSkillTriggerSystem {
                 maxStacks: 1,
                 refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                 statMods: { moveSpeedPct: -slowPct },
-                behavior: { kind: 'none' },
+                behavior: { kind: ZCStatusBehaviorKind.None },
             });
         }
         return statusId;
@@ -1743,7 +1768,10 @@ export class ZCSkillTriggerSystem {
                         : `单位 ${unit.unitId}#${unit.id} 开火失败：搜索半径 ${options.radius.toFixed(1)} 内没有可用目标`
                         + `（包围盒内敌人不足 / 全在半径外）⇒ strike() 返回 0 ⇒ 冷却不推进，会每帧重试`);
             }
-            if (hits > 0) this.markCastAction(unit, now, false);
+            if (hits > 0) {
+                this.markCastAction(unit, now, false);
+                if (!forceVisual) context.emitSkillAudio?.(unit);
+            }
             if (hits > 0) context.announceCast?.(unit, ZC_EFFECT_BEHAVIOR_KEYS.randomStrike);
             return hits > 0;
         };
@@ -1912,7 +1940,7 @@ export class ZCSkillTriggerSystem {
         if (!victim) {
             let best = Number.POSITIVE_INFINITY;
             for (const candidate of state.units) {
-                if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+                if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
                 const pos = posOf(candidate);
                 const gap = Math.hypot(pos.x - self.x, pos.y - self.y);
                 if (gap > searchRadius || gap >= best) continue;
@@ -1959,11 +1987,13 @@ export class ZCSkillTriggerSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: now,
             durationSeconds: ZC_BLINK_CAST_EFFECT_SECONDS,
         });
         context.blinkTo(unit, landX, landY, ZC_EFFECT_BEHAVIOR_KEYS.blinkStrike);
         this.markCastAction(unit, now, false);
+        context.emitSkillAudio?.(unit);
         if (damageRate > 0) {
             context.strike(unit, { count: 1, radius: hitRadius, damageRate, nearest: true });
         }
@@ -2023,7 +2053,7 @@ export class ZCSkillTriggerSystem {
         let victim: ZCUnitState | undefined;
         let best = Number.POSITIVE_INFINITY;
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = posOf(candidate);
             const gap = Math.hypot(pos.x - self.x, pos.y - self.y);
             if (gap > searchRadius || gap >= best) continue;
@@ -2062,11 +2092,13 @@ export class ZCSkillTriggerSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: now,
             durationSeconds: ZC_SINGLE_STRIKE_EFFECT_SECONDS,
         });
         context.blinkTo(unit, landX, landY, ZC_EFFECT_BEHAVIOR_KEYS.singleStrike);
         this.markCastAction(unit, now, false);
+        context.emitSkillAudio?.(unit);
 
         const stunSeconds = Math.max(0, params.singleStunSeconds ?? 0);
         let stunStatusId: string | undefined;
@@ -2080,7 +2112,7 @@ export class ZCSkillTriggerSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     control: ZCControlKind.Stun,
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
         }
@@ -2100,7 +2132,7 @@ export class ZCSkillTriggerSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { attackIntervalPct: hastePct },
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
             context.statusSystem.apply(String(unit.id), hasteStatusId,
@@ -2143,12 +2175,13 @@ export class ZCSkillTriggerSystem {
         this.pushDashCastEvent(state, unit, origin, destination, now, 'charge_shield');
         context.blinkTo(unit, destination.x, destination.y, ZC_EFFECT_BEHAVIOR_KEYS.chargeShield);
         this.markCastAction(unit, now, false);
+        context.emitSkillAudio?.(unit);
 
         const shieldRatio = Math.max(0, params.chargeShieldRatio ?? 0);
         const shieldSeconds = Math.max(0, params.chargeShieldSeconds ?? 0);
         const hitRadius = Math.max(1, Math.max(0, params.chargeHitRadius ?? 40)
             * Math.max(1e-6, context.distanceScale ?? 1));
-        context.cast('charge_shield', unit, runtime, { dash: {
+        context.cast(ZCSkillCastKey.ChargeShield, unit, runtime, { dash: {
             origin,
             destination,
             hitRadius,
@@ -2201,6 +2234,7 @@ export class ZCSkillTriggerSystem {
         this.pushDashCastEvent(state, unit, origin, destination, now, 'legacy_dash');
         context.blinkTo(unit, destination.x, destination.y, ZC_EFFECT_BEHAVIOR_KEYS.legacyDash);
         this.markCastAction(unit, now, false);
+        context.emitSkillAudio?.(unit);
 
         // 易伤对目标（damageTakenPct 正），自减伤对自己（damageTakenPct 负）
         let statusId: string | undefined;
@@ -2221,7 +2255,7 @@ export class ZCSkillTriggerSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { damageTakenPct: vulnPct },
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
         }
@@ -2238,11 +2272,11 @@ export class ZCSkillTriggerSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { damageTakenPct: -guardPct },
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
         }
-        context.cast('charge_shield', unit, runtime, { dash: {
+        context.cast(ZCSkillCastKey.ChargeShield, unit, runtime, { dash: {
             origin,
             destination,
             hitRadius: Math.max(1, Math.max(0, params.dashHitRadius ?? 40) * scale),
@@ -2279,7 +2313,7 @@ export class ZCSkillTriggerSystem {
         let best = Number.POSITIVE_INFINITY;
         let found: { readonly x: number; readonly y: number } | null = null;
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition ? context.unitPosition(candidate)
                 : { x: candidate.freeX, y: candidate.freeY };
             const gap = Math.hypot(pos.x - self.x, pos.y - self.y);
@@ -2334,8 +2368,12 @@ export class ZCSkillTriggerSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: now,
-            durationSeconds: ZC_DASH_EFFECT_SECONDS,
+            //  寿命 = 飞行段 + 命中段（1_24 → 1_34）。只给飞行段就是「永远停在定格帧」。
+            durationSeconds: ZC_DASH_EFFECT_TOTAL_SECONDS,
+            //  位置插值只走飞行段：尾段这 0.42s 剑气停在落点劈，不该继续往前飘。
+            flightSeconds: ZC_DASH_EFFECT_SECONDS,
             //  剑气画布 123×141（≈1.4 个兵种高），压着冲锋线放会一半插进地面 ⇒ 抬到腰线。
             //  见 `ZCDashFx.ZC_DASH_EFFECT_LIFT_PX`（屏幕竖直方向，不跟弹道转角）。
             visualLiftPx: ZC_DASH_EFFECT_LIFT_PX,
@@ -2352,12 +2390,12 @@ export class ZCSkillTriggerSystem {
             maxStacks: 1,
             refreshPolicy: ZCStatusRefreshPolicy.Refresh,
             control: ZCControlKind.Stun,
-            behavior: { kind: 'none' },
+            behavior: { kind: ZCStatusBehaviorKind.None },
         });
     }
 
     static readonly BOLT_STRIKE = Object.freeze({
-        key: 'bolt_strike' as const,
+        key: ZCSkillCastKey.BoltStrike,
         resolve: ZCSkillResolutionSystem.castBoltLine,
         advance: ZCSkillTriggerSystem.applyBoltStrike,
     });
@@ -2368,120 +2406,120 @@ export class ZCSkillTriggerSystem {
      */
     static readonly LANES: readonly ZCSkillLaneSpec[] = Object.freeze([
         {
-            lane: SKILL_LANE.TeamBuff, behaviorKeys: ['team_buff'], trigger: 'cd',
+            lane: SKILL_LANE.TeamBuff, behaviorKeys: ['team_buff'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['teamBuffCooldown', 'teamBuffSeconds', 'teamBuffRadius', 'teamBuffDamagePct'],
             gate: 'none', advance: ZCSkillTriggerSystem.applyTeamBuff,
         },
         {
-            lane: SKILL_LANE.SelfCast, behaviorKeys: ['self_cast'], trigger: 'cd',
+            lane: SKILL_LANE.SelfCast, behaviorKeys: ['self_cast'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['selfCastCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applySelfCast,
         },
         {
-            lane: SKILL_LANE.CounterBuff, behaviorKeys: ['counter_self_buff'], trigger: 'perAttack',
+            lane: SKILL_LANE.CounterBuff, behaviorKeys: ['counter_self_buff'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['counterEvery', 'counterSeconds'], gate: 'none', advance: ZCSkillTriggerSystem.applyCounterBuff,
         },
         {
-            lane: SKILL_LANE.SelfAura, behaviorKeys: ['self_aura'], trigger: 'cd',
+            lane: SKILL_LANE.SelfAura, behaviorKeys: ['self_aura'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['auraCooldown', 'auraEvery', 'auraSeconds', 'auraInterval'],
             gate: 'skill', radiusKeys: ['auraTriggerRange', 'auraRadius'], radiusFallback: 100, radiusZeroish: true,
             modeKeys: ['auraTargetMode'], advance: ZCSkillTriggerSystem.applySelfAura,
         },
         {
-            lane: SKILL_LANE.Bolt, behaviorKeys: [ZCSkillTriggerSystem.BOLT_STRIKE.key], trigger: 'cd',
+            lane: SKILL_LANE.Bolt, behaviorKeys: [ZCSkillTriggerSystem.BOLT_STRIKE.key], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['boltCooldown', 'boltCount', 'boltDamageRate', 'boltRadius'],
             gate: 'skill', radiusKeys: ['boltSearchRadius', 'boltRadius'], radiusFallback: 150, modeKeys: ['boltTargetMode'],
             advance: ZCSkillTriggerSystem.BOLT_STRIKE.advance,
         },
         {
-            lane: SKILL_LANE.Chain, behaviorKeys: ['chain_damage'], trigger: 'cd',
+            lane: SKILL_LANE.Chain, behaviorKeys: ['chain_damage'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['chainCooldown'], gate: 'release', advance: ZCSkillTriggerSystem.applyChainLightning,
         },
         {
-            lane: SKILL_LANE.Summon, behaviorKeys: ['summon_unit'], trigger: 'perAttack',
+            lane: SKILL_LANE.Summon, behaviorKeys: ['summon_unit'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['summonEvery', 'summonCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applySummonUnit,
         },
         {
-            lane: SKILL_LANE.Roar, behaviorKeys: ['roar'], trigger: 'cd',
+            lane: SKILL_LANE.Roar, behaviorKeys: ['roar'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['roarCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applyRoar,
         },
         {
-            lane: SKILL_LANE.Storm, behaviorKeys: ['storm_zone'], trigger: 'cd',
+            lane: SKILL_LANE.Storm, behaviorKeys: ['storm_zone'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['stormCooldown'], gate: 'release', advance: ZCSkillTriggerSystem.applyStorm,
         },
         {
-            lane: SKILL_LANE.RayBeam, behaviorKeys: ['ray_beam'], trigger: 'perAttack',
+            lane: SKILL_LANE.RayBeam, behaviorKeys: ['ray_beam'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['rayEvery'], gate: 'release', advance: ZCSkillTriggerSystem.applyRayBeam,
         },
         {
-            lane: SKILL_LANE.FireZone, behaviorKeys: ['fire_zone'], trigger: 'perAttack',
+            lane: SKILL_LANE.FireZone, behaviorKeys: ['fire_zone'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['fireEvery'], gate: 'release', advance: ZCSkillTriggerSystem.applyFireZone,
         },
         {
-            lane: SKILL_LANE.DashChain, behaviorKeys: ['dash_chain'], trigger: 'perAttack',
+            lane: SKILL_LANE.DashChain, behaviorKeys: ['dash_chain'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['dashChainSpeed'], gate: 'none', advance: ZCSkillTriggerSystem.applyDashChain,
         },
         {
-            lane: SKILL_LANE.Trap, behaviorKeys: ['trap_place'], trigger: 'perAttack',
+            lane: SKILL_LANE.Trap, behaviorKeys: ['trap_place'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['trapEvery', 'trapCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applyTrap,
         },
         {
-            lane: SKILL_LANE.SplashShot, behaviorKeys: ['splash_shot', 'spore_burst'], trigger: 'cd',
+            lane: SKILL_LANE.SplashShot, behaviorKeys: ['splash_shot', 'spore_burst'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['shotCooldown'],
             gate: 'skill', radiusKeys: ['shotSearchRadius', 'shotRadius', 'splashRadius'], radiusFallback: 150,
             modeKeys: ['shotTargetMode', 'splashTargetMode'], advance: ZCSkillTriggerSystem.applySplashShot,
         },
         {
-            lane: SKILL_LANE.WindShot, behaviorKeys: ['wind_bolt'], trigger: 'cd',
+            lane: SKILL_LANE.WindShot, behaviorKeys: ['wind_bolt'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['windCooldown'], gate: 'release', advance: ZCSkillTriggerSystem.applyWindShot,
         },
         {
-            lane: SKILL_LANE.MissileBarrage, behaviorKeys: ['missile_barrage'], trigger: 'perAttack',
+            lane: SKILL_LANE.MissileBarrage, behaviorKeys: ['missile_barrage'], trigger: ZCSkillTriggerKind.PerAttack,
             signatureKeys: ['barrageEvery', 'barrageInterval', 'barrageCount'], gate: 'release', advance: ZCSkillTriggerSystem.applyMissileBarrage,
         },
         {
-            lane: SKILL_LANE.Burst, behaviorKeys: ['burst_aura', 'burst_knockback'], trigger: 'cd',
+            lane: SKILL_LANE.Burst, behaviorKeys: ['burst_aura', 'burst_knockback'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['burstCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applyBurstSkill, burstLane: 'burst',
         },
         {
-            lane: SKILL_LANE.Venom, behaviorKeys: ['burst_aura'], trigger: 'cd',
+            lane: SKILL_LANE.Venom, behaviorKeys: ['burst_aura'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['venomCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applyBurstSkill, burstLane: 'venom',
         },
         {
-            lane: SKILL_LANE.FanSweep, behaviorKeys: ['fan_slow'], trigger: 'cd',
+            lane: SKILL_LANE.FanSweep, behaviorKeys: ['fan_slow'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['fanCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applyFanSweep,
         },
         {
-            lane: SKILL_LANE.ChargeShield, behaviorKeys: ['charge_shield'], trigger: 'cd',
+            lane: SKILL_LANE.ChargeShield, behaviorKeys: ['charge_shield'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['chargeCooldown'], gate: 'release', advance: ZCSkillTriggerSystem.applyChargeShield,
         },
         {
-            lane: SKILL_LANE.RandomStrike, behaviorKeys: ['random_strike'], trigger: 'cd',
+            lane: SKILL_LANE.RandomStrike, behaviorKeys: ['random_strike'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['strikeCooldown', 'strikeEvery', 'strikeCount', 'strikeRadius'],
             gate: 'skill', radiusKeys: ['strikeRadius'], radiusFallback: 300, modeKeys: ['strikeTargetMode'],
             advance: ZCSkillTriggerSystem.applyRandomStrike,
         },
         {
-            lane: SKILL_LANE.BlinkStrike, behaviorKeys: ['blink_strike'], trigger: 'cd',
+            lane: SKILL_LANE.BlinkStrike, behaviorKeys: ['blink_strike'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['blinkCooldown', 'blinkSearchRadius'],
             gate: 'skill', radiusKeys: ['blinkSearchRadius'], radiusFallback: 300, modeKeys: ['blinkTargetMode'],
             advance: ZCSkillTriggerSystem.applyBlinkStrike,
         },
         {
-            lane: SKILL_LANE.SingleStrike, behaviorKeys: ['single_strike'], trigger: 'cd',
+            lane: SKILL_LANE.SingleStrike, behaviorKeys: ['single_strike'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['singleCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applySingleStrike,
         },
         {
-            lane: SKILL_LANE.LegacyDash, behaviorKeys: ['legacy_dash'], trigger: 'cd',
+            lane: SKILL_LANE.LegacyDash, behaviorKeys: ['legacy_dash'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['dashCooldown'], gate: 'none', advance: ZCSkillTriggerSystem.applyLegacyDash,
         },
         {
-            lane: SKILL_LANE.Secondary, behaviorKeys: ['secondary_fan', 'skill_params'], trigger: 'cd',
+            lane: SKILL_LANE.Secondary, behaviorKeys: ['secondary_fan', 'skill_params'], trigger: ZCSkillTriggerKind.Cd,
             signatureKeys: ['secondaryCooldown'],
             gate: 'skill', radiusKeys: ['secondaryRadius', 'fanRadius'], radiusFallback: 150, modeKeys: ['secondaryTargetMode'],
             advance: ZCSkillTriggerSystem.advanceSecondary,
         },
         {
-            lane: SKILL_LANE.LowHpGuard, behaviorKeys: ['low_hp_guard', 'skill_params'], trigger: 'always',
+            lane: SKILL_LANE.LowHpGuard, behaviorKeys: ['low_hp_guard', 'skill_params'], trigger: ZCSkillTriggerKind.Always,
             signatureKeys: ['lowHpThreshold', 'lowHpCooldown', 'lowHpReducePct', 'lowHpSeconds'],
             gate: 'none', advance: ZCSkillTriggerSystem.applyLowHpGuard,
         },

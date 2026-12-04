@@ -1,8 +1,8 @@
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, type ScopedRequestStatus } from '../../net/RequestGuard';
-import { bigMapServerInstanceId, bigMapServerUint } from '../model/BigMapServerState';
+import { ScopedNetSender, ScopedRequestStatus } from '../../net/RequestGuard';
+import { bigMapServerInstanceId, bigMapServerUint, BigMapSlgRequestName } from '../model/BigMapServerState';
 import type {
     IBigMapSlgGateway, IBigMapSlgRequestBody, IBigMapSlgRequestName, IBigMapSlgRequestOutcome,
 } from './BigMapSlgRepository';
@@ -48,8 +48,8 @@ export class GameNetBigMapSlgGateway implements IBigMapSlgGateway {
     }
 
     request(name: IBigMapSlgRequestName, body: IBigMapSlgRequestBody): Promise<IBigMapSlgRequestOutcome> {
-        const allowRetry = name === 'CmdSlgGameInfoReqMsg' || name === 'CmdSlgActionUpdateReqMsg'
-            || name === 'CmdSlgBuildInfoReqMsg';
+        const allowRetry = name === BigMapSlgRequestName.CmdSlgGameInfoReqMsg || name === BigMapSlgRequestName.CmdSlgActionUpdateReqMsg
+            || name === BigMapSlgRequestName.CmdSlgBuildInfoReqMsg;
         return this.sender.send(
             (receive) => this.buildRequest(name, body, receive),
             {
@@ -90,19 +90,19 @@ export class GameNetBigMapSlgGateway implements IBigMapSlgGateway {
             });
         };
         switch (name) {
-            case 'CmdSlgActionUpdateReqMsg': return new RequestSlgActionUpdate({}, this, receive);
-            case 'CmdSlgGameInfoReqMsg': return new RequestSlgGameInfo({}, this, receive);
-            case 'CmdSlgBuildInfoReqMsg': return new RequestSlgBuildInfo({}, this, receive);
-            case 'CmdSlgBuildReqMsg':
+            case BigMapSlgRequestName.CmdSlgActionUpdateReqMsg: return new RequestSlgActionUpdate({}, this, receive);
+            case BigMapSlgRequestName.CmdSlgGameInfoReqMsg: return new RequestSlgGameInfo({}, this, receive);
+            case BigMapSlgRequestName.CmdSlgBuildInfoReqMsg: return new RequestSlgBuildInfo({}, this, receive);
+            case BigMapSlgRequestName.CmdSlgBuildReqMsg:
                 return new RequestSlgBuild({
                     buildingId: uint('buildingId'), position: uint('position'), instant: uint('instant'),
                 }, this, receive);
-            case 'CmdSlgBuildUpgradeReqMsg':
+            case BigMapSlgRequestName.CmdSlgBuildUpgradeReqMsg:
                 return new RequestSlgBuildUpgrade({ buildInstId: id(), instant: uint('instant') }, this, receive);
-            case 'CmdSlgBuildCancelReqMsg': return new RequestSlgBuildCancel({ buildInstId: id() }, this, receive);
-            case 'CmdSlgBuildMoveReqMsg': return new RequestSlgBuildMove({ buildInstId: id(), position: uint('position') }, this, receive);
-            case 'CmdSlgBuildCollectReqMsg': return new RequestSlgBuildCollect({ buildInstIds: ids() }, this, receive);
-            case 'CmdSlgBuildUnlockQueueReqMsg': return new RequestSlgBuildUnlockQueue({ queueId: uint('queueId') }, this, receive);
+            case BigMapSlgRequestName.CmdSlgBuildCancelReqMsg: return new RequestSlgBuildCancel({ buildInstId: id() }, this, receive);
+            case BigMapSlgRequestName.CmdSlgBuildMoveReqMsg: return new RequestSlgBuildMove({ buildInstId: id(), position: uint('position') }, this, receive);
+            case BigMapSlgRequestName.CmdSlgBuildCollectReqMsg: return new RequestSlgBuildCollect({ buildInstIds: ids() }, this, receive);
+            case BigMapSlgRequestName.CmdSlgBuildUnlockQueueReqMsg: return new RequestSlgBuildUnlockQueue({ queueId: uint('queueId') }, this, receive);
         }
     }
 
@@ -111,7 +111,7 @@ export class GameNetBigMapSlgGateway implements IBigMapSlgGateway {
         status: Exclude<ScopedRequestStatus, 'ok'>,
         failure: string | null,
     ): void {
-        if (status === 'rejected') {
+        if (status === ScopedRequestStatus.Rejected) {
             console.warn(`[BigMap] SLG ${name} 被服务端拒绝：CmdTips 已提示原因，基地快照不变`);
             return;
         }

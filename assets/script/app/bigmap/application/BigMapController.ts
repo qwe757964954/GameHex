@@ -8,11 +8,11 @@ import { GameNet } from '../../net/GameNet';
 import { BIGMAP_BATTLE_TEXT } from '../model/BigMapBattle';
 import { bigMapOccupantOf } from '../model/BigMapWorld';
 import { normalizeBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
-import { BIGMAP_CAMP_MOVE_TEXT, formatBigMapCampMoveMessage } from '../model/BigMapCampMove';
-import { formatBigMapSlgMessage } from '../model/BigMapServerState';
+import { BIGMAP_CAMP_MOVE_TEXT, BigMapCampMoveStatus, formatBigMapCampMoveMessage } from '../model/BigMapCampMove';
+import { formatBigMapSlgMessage, BigMapSlgResultStatus } from '../model/BigMapServerState';
 import { BIGMAP_BATTLE_READY, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, type BigMapIntent, type IBigMapBattleReady, type IBigMapIntentEvent,
     type BigMapViewCommand } from './BigMapEvents';
-import { buildBigMapViewState, type BigMapMode, type IBigMapUiState, type IBigMapViewState } from './BigMapViewState';
+import { buildBigMapViewState, BigMapMode, type IBigMapUiState, type IBigMapViewState } from './BigMapViewState';
 import type { BigMapModel, IBigMapActionFeedback, IBigMapAttackResult } from './BigMapModel';
 import type { BigMapCampRepository } from './BigMapCampRepository';
 import type { BigMapSlgRepository } from './BigMapSlgRepository';
@@ -47,7 +47,7 @@ export class BigMapController extends ControllerBase {
     /** 上一轮可见据点查询的时间戳（限速用；`-Infinity` = 还没发过，首轮立即发）。 */
     private lastVisibleRefreshAt = -Infinity;
     private ui: { -readonly [K in keyof IBigMapUiState]: IBigMapUiState[K] } = {
-        mode: 'world', selectedCityId: 0, selectedMonsterId: 0, selectedPlotHexId: -1, selectedBaseHexId: -1,
+        mode: BigMapMode.World, selectedCityId: 0, selectedMonsterId: 0, selectedPlotHexId: -1, selectedBaseHexId: -1,
         pendingBuildingId: 0, pendingMoveInstanceId: 0, baseActionPending: false,
         enteringBattle: false, buildMenuVisible: false,
         campRolesVisible: false, campRoleIndex: 0, pendingCampMoveId: 0,
@@ -112,7 +112,7 @@ export class BigMapController extends ControllerBase {
     }
     private feedback(result: IBigMapActionFeedback): void {
         const message = this.resolveFeedbackMessage(result);
-        if (result.status !== 'rejected' && message) {
+        if (result.status !== BigMapSlgResultStatus.Rejected && message) {
             this.command({ kind: 'feedback', ok: result.ok, message });
         }
         if (result.ok && result.rewards?.length) {
@@ -186,7 +186,7 @@ export class BigMapController extends ControllerBase {
         this.clearSelection();
         //进基地只把镜头对准主城，不选中它：`selectedPlotHexId` 一旦有值，
         //`refreshInfoContent` 会立刻弹详情，玩家还没看清布局就被一张模态糊住。
-        const main = mode === 'base' ? this.model.plotCells().find((plot) => plot.buildingId === this.model.mainBuildingId) : null;
+        const main = mode === BigMapMode.Base ? this.model.plotCells().find((plot) => plot.buildingId === this.model.mainBuildingId) : null;
         this.publish();
         if (main) this.command({ kind: 'focusBase', hexId: main.hexId });
     }
@@ -229,7 +229,7 @@ export class BigMapController extends ControllerBase {
         }
         if (occupant.kind === 'monster') this.ui.selectedMonsterId = occupant.instanceId;
         if (occupant.kind === 'base') {
-            if (occupant.base.isPlayer) { this.switchMode('base'); this.feedback({ ok: true, message: '回到自己的基地' }); return; }
+            if (occupant.base.isPlayer) { this.switchMode(BigMapMode.Base); this.feedback({ ok: true, message: '回到自己的基地' }); return; }
             this.feedback({ ok: false, message: '该玩家据点暂未开放' });
         }
         this.publish();
@@ -288,7 +288,11 @@ export class BigMapController extends ControllerBase {
                 const result = await this.model.requestMoveCamp(campId, pos);
                 return {
                     ok: result.ok,
-                    status: result.status,
+                    status: result.status === BigMapCampMoveStatus.Rejected
+                        ? BigMapSlgResultStatus.Rejected
+                        : result.ok
+                            ? BigMapSlgResultStatus.Ok
+                            : BigMapSlgResultStatus.Failed,
                     message: formatBigMapCampMoveMessage(result.status),
                 };
             }, () => this.clearSelection());
@@ -303,7 +307,7 @@ export class BigMapController extends ControllerBase {
             this.feedback({ ok: true, message: BIGMAP_CAMP_MOVE_TEXT.pickHint });
             return;
         }
-        if (this.ui.mode === 'base') {
+        if (this.ui.mode === BigMapMode.Base) {
             const detail = this.model.plotDetail(this.ui.selectedPlotHexId);
             if (detail) void this.runAction(() => detail.queueSlotIndex >= 0
                 ? this.model.requestCancelQueue(detail.queueSlotIndex) : this.model.requestUpgrade(detail.instanceId));
@@ -355,7 +359,7 @@ export class BigMapController extends ControllerBase {
             this.publish();
             return;
         }
-        if (this.ui.mode === 'base') {
+        if (this.ui.mode === BigMapMode.Base) {
             const detail = this.model.plotDetail(this.ui.selectedPlotHexId);
             if (!detail) return;
             if (detail.stored > 0 || this.model.canCollectBuilding(detail.buildingId)) {
@@ -383,7 +387,7 @@ export class BigMapController extends ControllerBase {
         }
         this.clearSelection();
         this.ui.selectedMonsterId = target.instanceId;
-        this.ui.mode = 'world';
+        this.ui.mode = BigMapMode.World;
         this.ui.pendingBuildingId = 0;
         this.ui.buildMenuVisible = false;
         this.publish();
@@ -417,7 +421,7 @@ export class BigMapController extends ControllerBase {
         this.model.tick(false);
         //500ms 时钟只合并「新视野」触发的那一次查询，不再周期性重拉据点列表；
         //时钟本身仍负责 SLG 倒计时 / 本地时序与视图发布。
-        if (this.ui.mode === 'world' && !this.ui.enteringBattle && this.visibleCampRefreshPending) {
+        if (this.ui.mode === BigMapMode.World && !this.ui.enteringBattle && this.visibleCampRefreshPending) {
             void this.refreshVisibleCamps();
         }
         this.publish();

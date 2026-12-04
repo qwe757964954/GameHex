@@ -1,6 +1,6 @@
 import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, Vec3 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../ArtPaths';
+import { ARTIFACT_ART_ROOT, MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../ArtPaths';
 import { MatchCardSlot } from './MatchCardSlot';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { MATCH_REVEAL_POP_SCALE, MATCH_REVEAL_POP_SECONDS } from './MatchReveal';
@@ -35,6 +35,9 @@ export class MatchPlayerItem extends Component {
     @property({ type: Sprite, tooltip: 'Avatar：玩家头像' })
     avatar: Sprite = null!;
 
+    @property(Sprite)
+    artifactIcon: Sprite = null!;
+
     @property({ type: Sprite, tooltip: 'PowerBg：战力数值底（frame_01..04）' })
     powerBg: Sprite = null!;
 
@@ -55,7 +58,7 @@ export class MatchPlayerItem extends Component {
 
     private cards: readonly MatchCardData[] = [];
     private loader: IIconLoader = null!;
-    private avatarRevision = 0;
+    private contentRevision = 0;
     private slotRevision = 0;
 
     /** 在 onLoad 保存 prefab 原位，进入和退出搜索时共用。 */
@@ -130,14 +133,23 @@ export class MatchPlayerItem extends Component {
         this.cards = data.cards;
         this.cardList.refreshList(Math.min(this.cards.length, MATCH_CARD_SLOTS));
 
-        const revision = ++this.avatarRevision;
-        const avatarFrame = await this.loader(data.avatarIcon, data.avatarRoot || MATCH_ART_ROOT);
-        if (!this.isValid || revision !== this.avatarRevision) return;
+        const revision = ++this.contentRevision;
+        this.artifactIcon.node.active = false;
+        this.artifactIcon.spriteFrame = null;
+        const [avatarFrame, artifactFrame] = await Promise.all([
+            this.loader(data.avatarIcon, data.avatarRoot || MATCH_ART_ROOT),
+            data.artifactIcon ? this.loader(data.artifactIcon, ARTIFACT_ART_ROOT) : null,
+        ]);
+        if (!this.isValid || revision !== this.contentRevision) return;
         if (avatarFrame) this.avatar.spriteFrame = avatarFrame;
+        this.artifactIcon.spriteFrame = artifactFrame;
+        this.artifactIcon.node.active = artifactFrame !== null;
     }
 
     clear(): void {
-        this.avatarRevision++;
+        this.contentRevision++;
+        this.artifactIcon.node.active = false;
+        this.artifactIcon.spriteFrame = null;
         this.nameLabel.string = '';
         this.trophyLabel.string = '0';
         this.powerValueLabel.string = '0';

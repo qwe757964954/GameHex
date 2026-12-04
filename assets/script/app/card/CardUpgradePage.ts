@@ -23,6 +23,7 @@ import type {
     CardDetailMilestone,
     CardDetailPresentation,
     CardDetailSkillSlot,
+    CardDetailStatLine,
 } from './CardDetailPresenter';
 import { formatCritDamageGain } from './CardDetailCritDamage';
 import type {
@@ -51,6 +52,25 @@ const HERO_PREVIEW_HEIGHT = 318;
 
 /** 同一拍解开多个技能时，「已解锁」提示之间的间隔（秒），别叠成一条。 */
 const SKILL_UNLOCK_TIP_GAP = 0.34;
+
+/**
+ * 「成功弹窗挡住了解锁演出」的兜底等待（秒）。
+ *
+ * 正常路径是等成功弹窗关掉、本页 `onReveal` 回来时再放行（2026-12-03 用户：
+ * 「升级解锁技能的动画再关闭升级界面后回到卡牌详情再播放」）。但成功弹窗可能
+ * 因美术缺失（控制器里 `!chrome.background` 直接 return）根本没弹出来 ——
+ * 那样就永远等不到 `onReveal`，演出会被永久压住。这条兜底保证最坏也能自己播。
+ */
+const SKILL_UNLOCK_HOLD_FALLBACK = 3.0;
+
+/**
+ * 成功弹窗关掉后，隔多久才起解锁演出（秒）。
+ *
+ * `PopupManager` 关弹窗时先播 0.16s 离场淡出，`onReveal` 在淡出**开始**那一帧就回调了。
+ * 不留这一拍的话，玩家会同时看到「弹窗在淡出」和「锁在抖」；错开之后读起来才是
+ * 「关掉 → 回到详情 → 锁碎掉」。
+ */
+const SKILL_UNLOCK_REVEAL_DELAY = 0.2;
 
 /**
  * 属性条刷光的贴图（与「升级成功」页同一对：`shine` = 横向中间亮两端透明的白色光带，
@@ -285,6 +305,16 @@ export class CardUpgradePage extends PopupBase {
     private lockedCardId = '';
     /** 已判定「刚解锁」但格子还没被虚拟列表建出来的技能，等 `renderHexSlot` 认领。 */
     private readonly pendingSkillUnlock = new Set<number>();
+    /**
+     * 升级成功弹窗马上要盖上来 ⇒ 解锁演出这一拍只登记、不播。
+     *
+     * 升级成功弹窗是**盖在本页上面**的：演出要是在弹窗打开前起播（刷新详情那一拍），
+     * 等玩家关掉弹窗回到详情页时早就播完了，只能看到一把已经消失的锁。
+     * 所以控制器在刷新前先把闸门关上，等本页 `onReveal`（弹窗关掉、重新露出）再放行。
+     */
+    private unlockHeld = false;
+    /** 被成功弹窗挡住、还没播的「刚解锁」技能，等回到详情页再认领。 */
+    private readonly heldSkillUnlock = new Set<number>();
     /** 本次刷新里已经排了几条解锁提示（同一拍解开两个技能时错开，别叠成一条）。 */
     private skillUnlockTipCount = 0;
 
@@ -308,6 +338,12 @@ export class CardUpgradePage extends PopupBase {
     private statShinePlaying = false;
     private statShineStartedAt = 0;
     private statShineElapsed = 0;
+    /** 升级后的新数值：从「等级涨了」那一拍起夹住，刷光扫完才写进六个框。 */
+    private pendingStatSwap: readonly CardDetailStatLine[] | null = null;
+    /** 「这一轮是升级」的闩：等级涨了置位，换数 / 换卡 / 关窗复位。 */
+    private statSwapArmed = false;
+    /** 上一次画出去的等级：和当前等级一比就知道这一拍是升级还是普通刷新。 */
+    private renderedLevel = 0;
 
     protected onInit(): void {
         this.statValuesMap = new Map<StatKey, Label>([
@@ -355,6 +391,11 @@ export class CardUpgradePage extends PopupBase {
     protected onOpen(): void {
         this.hasRenderedStatus = false;
         this.renderedCardId = '';
+        //  上一轮弹窗可能带着「还没播的解锁演出」一起关掉了（成功弹窗没弹出来、
+        //  玩家又把详情页关了），重开时不能把上一张卡的待播清单带进来。
+        this.unlockHeld = false;
+        this.heldSkillUnlock.clear();
+        this.unschedule(this.releaseSkillUnlocks);
         this.previousButton.interactable = false;
         this.nextButton.interactable = false;
         this.setUpgradeEnabled(false);
@@ -401,7 +442,17 @@ export class CardUpgradePage extends PopupBase {
 
     /** 唯一的写 UI 入口：头部 + 详情区 + 升级状态。 */
     render(data: ICardUpgradeViewState): void {
-        this.renderedCardId = String(data.cardId ?? '');
+        const cardId = String(data.cardId ?? '');
+        if (cardId === this.renderedCardId) {
+            // 同一张卡等级涨了 ⇒ 这是一次升级：新数值先夹住，等刷光扫完再换。
+            if (data.level > this.renderedLevel) this.statSwapArmed = true;
+        } else {
+            // 换卡：上一张卡夹住的待换数值作废，绝不能落到新卡身上。
+            this.pendingStatSwap = null;
+            this.statSwapArmed = false;
+        }
+        this.renderedCardId = cardId;
+        this.renderedLevel = data.level;
         this.skillUnlockTipCount = 0;
         this.renderHeader(data);
         this.levelBigLabel.string = String(data.level);
@@ -409,9 +460,25 @@ export class CardUpgradePage extends PopupBase {
         const navigating = data.phase !== 'loading' && data.phase !== 'submitting';
         this.previousButton.interactable = navigating;
         this.nextButton.interactable = navigating;
-        this.renderDetail(data.detail);
-        // 「同一次升级」才重扫：卡或等级一变就是新的一档属性，扫光当作「这排数字刚换了」的提示。
-        this.startStatShine(`${data.cardId}:${data.level}`);
+        // 夹住的那份一旦在，后续任何刷新（材料回包、状态重发）都不许抢先写数字。
+        // 详情还在路上时也要继续压着（否则先闪一排 `--`）；真的取不到就不再压 ——
+        // 等级已经涨了、数字一直停在旧档，比退回占位更容易被当成「升级没生效」。
+        const awaitingDetail = data.phase === 'loading' || data.phase === 'submitting';
+        const holdStats = this.statSwapArmed
+            && (data.detail !== null || this.pendingStatSwap !== null || awaitingDetail);
+        if (holdStats && data.detail) this.pendingStatSwap = data.detail.stats;
+        this.renderDetail(data.detail, holdStats);
+        const key = `${data.cardId}:${data.level}`;
+        if (this.unlockHeld) {
+            // 成功弹窗还盖在上面：只记下这一档，回场（`onReveal` 放行）时才起扫。
+            this.statShineKey = key;
+        } else if (data.detail) {
+            // 详情还没到（升级确认那一拍 `confirm()` 把它清空了）不起扫：扫一排 `--` 没有意义。
+            this.startStatShine(key);
+            // 已经记过档却没真的扫起来（贴图晚到、或上一拍只有等级没有详情）⇒ 补一次：
+            // 数字还夹在旧值上，光不扫就永远换不出去。
+            if (this.pendingStatSwap && !this.statShinePlaying) this.beginStatShine();
+        }
         if (data.status) {
             this.renderStatus(data.status, data.phase);
             const { card, exp } = data.materials;
@@ -454,10 +521,10 @@ export class CardUpgradePage extends PopupBase {
         this.renderedCardName = card?.name ?? '';
         if (card) {
             const lineup = data.lineup;
-            const camp = lineup ? resolveCardCamp(card, lineup) : null;
+            const camp = lineup ? resolveCardCamp(card) : null;
             this.campTagRoot.active = camp !== null;
             if (camp && lineup) this.tagCampLabel.string = cardCampName(camp, lineup);
-            this.tagClassLabel.string = lineup ? cardClassName(resolveCardClass(card, lineup), lineup) : '';
+            this.tagClassLabel.string = lineup ? cardClassName(resolveCardClass(card), lineup) : '';
         } else {
             this.campTagRoot.active = false;
             this.tagClassLabel.string = '';
@@ -533,6 +600,10 @@ export class CardUpgradePage extends PopupBase {
         this.statShineKey = '';
         this.statShinePlaying = false;
         this.statShineElapsed = 0;
+        //  上一轮没扫完的「待换数值」一起作废：重开时数据会重新铺。
+        this.pendingStatSwap = null;
+        this.statSwapArmed = false;
+        this.renderedLevel = 0;
     }
 
     /**
@@ -548,9 +619,12 @@ export class CardUpgradePage extends PopupBase {
             if (scope.disposed || !this.alive) return;
             this.statShineFrames = { shine, glow };
             this.ensureStatShines();
-            if (this.statShineKey) this.beginStatShine();
+            //  成功弹窗还盖着时不许补扫：那样光会连着数字一起换在弹窗底下，玩家什么都看不到。
+            if (this.statShineKey && !this.unlockHeld) this.beginStatShine();
         } catch (error) {
             if (!scope.disposed) console.warn('[CardUpgradePage] 属性条刷光贴图加载失败，跳过刷光', error);
+            //  没有光也不能把数字一直压在旧值上。
+            this.applyPendingStatSwap();
         }
     }
 
@@ -625,7 +699,11 @@ export class CardUpgradePage extends PopupBase {
 
     private beginStatShine(): void {
         this.ensureStatShines();
-        if (this.statShines.length === 0) return;
+        if (this.statShines.length === 0) {
+            //  贴图还没到 ⇒ 等 `prepareStatShine` 补扫；条真建不出来 ⇒ 别把数字永久压在旧值上。
+            if (this.statShineFrames) this.applyPendingStatSwap();
+            return;
+        }
         this.statShineStartedAt = performance.now();
         this.statShineElapsed = 0;
         this.statShinePlaying = true;
@@ -650,6 +728,28 @@ export class CardUpgradePage extends PopupBase {
         return done;
     }
 
+    /**
+     * 把升级后的新数值写进六个属性框 —— **刷光扫完那一拍**才调。
+     *
+     * 2026-12-03 用户：「属性框也需要播放刷光特效，刷光，再刷新新的 UI 数字」。
+     * 反过来的顺序（先换数字再扫光）读起来就是「数字自己跳了一下，光在后面追」。
+     * 闩一律复位：即使这次没夹住数值，也不能让下一拍继续压着。
+     */
+    private applyPendingStatSwap(): void {
+        const stats = this.pendingStatSwap;
+        this.pendingStatSwap = null;
+        this.statSwapArmed = false;
+        if (!stats) return;
+        const values = this.statValueLabels();
+        const gains = this.statGainLabels();
+        for (const line of stats) {
+            const valueLabel = values.get(line.key);
+            if (valueLabel) valueLabel.string = line.value;
+            const gainLabel = gains.get(line.key);
+            if (gainLabel) gainLabel.string = line.gain;
+        }
+    }
+
     /** 刷光只在演出的那 0.9 秒里跑；跑完就停更（不在常态 update 里做算术）。 */
     protected update(): void {
         if (!this.statShinePlaying) return;
@@ -657,13 +757,23 @@ export class CardUpgradePage extends PopupBase {
         this.applyStatShine();
         if (this.statShineElapsed >= statShineSecondsOf(this.statShines.length)) {
             this.statShinePlaying = false;
+            //  光扫完这一拍才换数字：整段演出期间框里一直是升级前的旧值。
+            this.applyPendingStatSwap();
         }
     }
 
-    private renderDetail(detail: CardDetailPresentation | null): void {
+    /**
+     * 铺六维属性 / 技能链 / 里程碑。
+     *
+     * `deferStats` = 这一拍只换技能链与里程碑，**六个属性框留着旧值**：
+     * 升级回场要先让光扫过旧数字，扫完才换新的（{@link applyPendingStatSwap}）。
+     */
+    private renderDetail(detail: CardDetailPresentation | null, deferStats = false): void {
         if (!detail) {
-            for (const label of this.statValueLabels().values()) label.string = '--';
-            for (const label of this.statGainLabels().values()) label.string = '';
+            if (!deferStats) {
+                for (const label of this.statValueLabels().values()) label.string = '--';
+                for (const label of this.statGainLabels().values()) label.string = '';
+            }
             this.levelBigLabel.string = this.levelBigLabel.string || '0';
             this.renderChain([]);
             this.renderMilestones([]);
@@ -672,13 +782,15 @@ export class CardUpgradePage extends PopupBase {
             this.critDamageGain = 0;
             return;
         }
-        const values = this.statValueLabels();
-        const gains = this.statGainLabels();
-        for (const line of detail.stats) {
-            const valueLabel = values.get(line.key);
-            if (valueLabel) valueLabel.string = line.value;
-            const gainLabel = gains.get(line.key);
-            if (gainLabel) gainLabel.string = line.gain;
+        if (!deferStats) {
+            const values = this.statValueLabels();
+            const gains = this.statGainLabels();
+            for (const line of detail.stats) {
+                const valueLabel = values.get(line.key);
+                if (valueLabel) valueLabel.string = line.value;
+                const gainLabel = gains.get(line.key);
+                if (gainLabel) gainLabel.string = line.gain;
+            }
         }
         this.renderChain(detail.chain);
         this.renderMilestones(detail.milestones);
@@ -703,6 +815,8 @@ export class CardUpgradePage extends PopupBase {
             this.lockedCardId = this.renderedCardId;
             this.lockedSkillIds.clear();
             this.pendingSkillUnlock.clear();
+            //  换卡 ⇒ 上一张卡的待播清单作废（技能 id 对不上，留着也不会误播，但会一直占着）。
+            this.heldSkillUnlock.clear();
         }
         for (const slot of chain) {
             if (slot.empty || slot.skillId <= 0) continue;
@@ -765,9 +879,18 @@ export class CardUpgradePage extends PopupBase {
         if (slot.badgeSprite) slot.badgeSprite.node.active = showBadge;
         if (slot.badgeLabel) slot.badgeLabel.string = showBadge ? String(data.unlockLevel) : '';
         // 数据先画成「已解锁」，再让演出把锁重新亮出来播一遍消失（`playUnlock` 会自己把锁打开）。
-        if (configured && unlocked && this.pendingSkillUnlock.delete(nextSkillId)) {
-            slot.playUnlock(nextSkillId);
-            this.queueSkillUnlockTip(data.name);
+        //  「刚解锁」有两个来源：本拍刚判定出来的（`pendingSkillUnlock`），以及上一拍被成功
+        //  弹窗挡住、现在才放行的（`heldSkillUnlock`）—— 两者都先取出来，再从闸门决定播不播。
+        const justUnlocked = this.pendingSkillUnlock.delete(nextSkillId);
+        const heldUnlock = this.heldSkillUnlock.delete(nextSkillId);
+        if (configured && unlocked && (justUnlocked || heldUnlock)) {
+            if (this.unlockHeld) {
+                // 成功弹窗马上要盖上来：这一拍只登记，等弹窗关掉、回到详情页再播。
+                this.heldSkillUnlock.add(nextSkillId);
+            } else {
+                slot.playUnlock(nextSkillId);
+                this.queueSkillUnlockTip(data.name);
+            }
         }
     }
 
@@ -880,7 +1003,58 @@ export class CardUpgradePage extends PopupBase {
         EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: 'submit' });
     };
 
+    /**
+     * 升级成功弹窗马上要盖上来：本页的「回场演出」先按兵不动。
+     *
+     * 管两件事，都在 `onReveal` 放行时一起起：技能解锁演出，以及六个属性框的
+     * 「刷光 → 换新数字」。由控制器在**刷新详情之前**发来 —— 刷新那一拍
+     * `trackSkillUnlocks` 就会判出「刚解锁」、等级也已经换新，闸门必须在那之前关上，
+     * 否则演出会在弹窗底下播完、玩家只看到数字已经变了。
+     */
+    holdSkillUnlock(): void {
+        if (this.unlockHeld) return;
+        this.unlockHeld = true;
+        //  判定可能已经发生过（同一拍里刷新抢在前面），一起搬进待播清单。
+        for (const skillId of this.pendingSkillUnlock) this.heldSkillUnlock.add(skillId);
+        this.pendingSkillUnlock.clear();
+        //  兜底：成功弹窗因美术缺失没弹出来时，等不到 `onReveal`，不能把演出永久压住。
+        this.unschedule(this.releaseSkillUnlocks);
+        this.scheduleOnce(this.releaseSkillUnlocks, SKILL_UNLOCK_HOLD_FALLBACK);
+    }
+
+    /** 重新露出（成功弹窗关掉了）：把压在手里的解锁演出放出去。 */
+    protected onReveal(): void {
+        if (!this.unlockHeld) return;
+        //  弹窗还在淡出（0.16s），演出晚一拍起，别让「关窗」和「锁在抖」挤在同一帧。
+        //  顺便把兜底定时换成这一拍 —— 回调是同一个，`unschedule` 一次就够。
+        this.unschedule(this.releaseSkillUnlocks);
+        this.scheduleOnce(this.releaseSkillUnlocks, SKILL_UNLOCK_REVEAL_DELAY);
+    }
+
+    /**
+     * 放行待播的回场演出（技能解锁 + 属性刷光换数）。
+     *
+     * 技能解锁不直接拿格子引用去播 —— 虚拟列表会把节点复用给别的技能，能播的时候那一格
+     * 可能已经不在屏幕上了。重刷一遍技能链是唯一稳的入口：同一份数据重画，
+     * 一个值都不改，`renderHexSlot` 认领时闸门已开，就会自己起演出。
+     * 属性刷光同一拍起：旧数字这时还在框里，扫完由 `applyPendingStatSwap` 换新。
+     */
+    private readonly releaseSkillUnlocks = (): void => {
+        if (!this.unlockHeld) return;
+        this.unlockHeld = false;
+        this.unschedule(this.releaseSkillUnlocks);
+        //  先起光再刷技能链：两件事都要在这一拍放行，没有解锁技能时也不能把光漏掉。
+        if (this.pendingStatSwap) this.beginStatShine();
+        if (this.heldSkillUnlock.size === 0) return;
+        //  这一批从零开始错开提示（关闸期间没人排过，但计数是上一轮留下的）。
+        this.skillUnlockTipCount = 0;
+        this.chainScroll.refreshList(this.chain.length);
+    };
+
     protected onClose(): void {
+        this.unschedule(this.releaseSkillUnlocks);
+        this.heldSkillUnlock.clear();
+        this.unlockHeld = false;
         this.preview?.clear();
         this.preview = null;
         this.previewAssets = null;

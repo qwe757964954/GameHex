@@ -4,6 +4,7 @@ import { ZCPvpTileType } from '../../generated/refGen/ZCConfigEnums';
 import { zcNumericEnumValues } from './ZCEnumValues';
 import type { ZCHexState } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
+import { ZCBuildingType } from './ZCGameTypes';
 
 // 地块类型真源在 pvpTile / pvpTileGen 表（登记单 tools/config/config_enums.json）。
 // 数组只是枚举的运行时投影，顺序即声明顺序。
@@ -11,7 +12,7 @@ const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = zcNumericEnumValues<ZCPvpTil
 export { ZCPvpTileType, ZC_PVP_TILE_TYPES };
 
 export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'developmentCost'>): ZCPvpTileType {
-    if (hex.building === 'mine') return ZCPvpTileType.Mine;
+    if (hex.building === ZCBuildingType.Mine) return ZCPvpTileType.Mine;
     if (hex.developmentCost >= 250) return ZCPvpTileType.BarracksAdvanced;
     if (hex.developmentCost >= 100) return ZCPvpTileType.BarracksMedium;
     if (hex.developmentCost >= 50) return ZCPvpTileType.BarracksCommon;

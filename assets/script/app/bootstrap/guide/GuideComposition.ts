@@ -36,21 +36,21 @@ export interface IGuideHudRefs {
     readonly bottomHud: Node | null;
     readonly beginGame: Node | null;
     readonly taskEntry: Node | null;
-    /** `TopHud` 下 5-4 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
+    /** `TopHud` 下 4-4 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
     readonly topEntries: readonly Node[];
 }
 
-/** 主界面 HUD 解锁步骤：该步完成后（5-4 -> 6-1）才允许显示常驻 HUD。 */
-const HUD_UNLOCK_AFTER_STEP = '5-4';
+/** 主界面 HUD 解锁步骤：该步完成后（4-4 -> 5-1）才允许显示常驻 HUD。 */
+const HUD_UNLOCK_AFTER_STEP = '4-4';
 
 /** 主线任务入口解锁步骤。 */
-const TASK_ENTRY_UNLOCK_STEP = '8-1';
+const TASK_ENTRY_UNLOCK_STEP = '7-1';
 
 /**
  * 需等待奖励演出与弹窗全部结束才展示的步骤。
  * 该步仅在领地界面生效，避免切页后因缺失入口节点导致焦点遮罩阻断输入。
  */
-const REWARD_HOLD_STEP = '8-1';
+const REWARD_HOLD_STEP = '7-1';
 
 /** 奖励演出未触发或网络丢包时的等待兜底超时（毫秒）。 */
 const REWARD_HOLD_FALLBACK_MS = 2600;
@@ -85,17 +85,17 @@ export class GuideComposition extends ControllerBase {
     private chestPresenting = false;
     /** 配置表步骤顺序，用于基于下标比较推进进度。 */
     private stepOrder: readonly string[] = [];
-    /** 5-4 之后主界面常驻 HUD 是否已解锁。 */
+    /** 4-4 之后主界面常驻 HUD 是否已解锁。 */
     private hudUnlocked = false;
-    /** 8-1 任务入口是否已解锁并完成首次刷新。 */
+    /** 7-1 任务入口是否已解锁并完成首次刷新。 */
     private taskEntryUnlocked = false;
-    /** 8-1 奖励演出等待状态机：放行后保持 released，避免台词重复播放。 */
+    /** 7-1 奖励演出等待状态机：放行后保持 released，避免台词重复播放。 */
     private rewardHold: 'idle' | 'armed' | 'released' = 'idle';
     private rewardHoldSawPlaying = false;
     private rewardHoldTimer: ReturnType<typeof setTimeout> | null = null;
     /** 受引导进度门控压制的节点集合，常规 HUD 恢复逻辑不得重新激活。 */
     private readonly gateHidden = new Set<Node>();
-    /** 8-1 任务入口无配置兜底暂缓标记，待遮罩关闭后补开面板。 */
+    /** 7-1 任务入口无配置兜底暂缓标记，待遮罩关闭后补开面板。 */
     private taskEntryFallbackPending = false;
     /** 单次 renderState 期间复用焦点解析节点，避免 syncDialogHud 重复遍历节点树。 */
     private renderFocusCacheKey: string | null = null;
@@ -176,7 +176,7 @@ export class GuideComposition extends ControllerBase {
         if (this.isDisposed || source !== this.controller) return;
         if (output.kind === 'render') {
             this.renderState(output.state);
-            // 8-1 完成时后端已发奖；由控制器在 Output 中明确确认完成步，不依赖监听器注册顺序。
+            // 7-1 完成时后端已发奖；由控制器在 Output 中明确确认完成步，不依赖监听器注册顺序。
             if (output.completedStepId === REWARD_HOLD_STEP) {
                 Toast.show(GUIDE_FINISH_REWARD_TOAST);
             }
@@ -384,7 +384,7 @@ export class GuideComposition extends ControllerBase {
         const focus = this.renderFocusCacheHit && this.renderFocusCacheKey === state.focusNode
             ? this.renderFocusCacheNode
             : (this.resolveFocusTarget(state.focusNode)?.node ?? null);
-        // 焦点位于主导航（如 6-1 英雄格）时保留底栏，避免切页初帧锚点未就绪被误隐藏
+        // 焦点位于主导航（如 5-1 英雄格）时保留底栏，避免切页初帧锚点未就绪被误隐藏
         const navBar = this.canvas?.isValid
             ? this.canvas.getComponentInChildren(MainTabHost)?.navBar ?? null : null;
         const keepNav = state.focusNode.startsWith('Main/') && !!navBar?.isValid;
@@ -428,8 +428,8 @@ export class GuideComposition extends ControllerBase {
 
     /**
      * 主界面常驻 HUD 进度门控：
-     * - 5-4 完成前锁定右上角入口排、底栏、导航栏与快速寻敌；
-     * - 8-1 到达前单独隐藏主线任务入口。
+     * - 4-4 完成前锁定右上角入口排、底栏、导航栏与快速寻敌；
+     * - 7-1 到达前单独隐藏主线任务入口。
      */
     private applyHudGate(state: IGuideViewState): void {
         if (this.phase !== 'main') return;
@@ -459,7 +459,7 @@ export class GuideComposition extends ControllerBase {
         );
     }
 
-    /** 控制任务入口显隐；在 8-1 领地页若因无配置等原因无法显示图标，退回代开面板兜底。 */
+    /** 控制任务入口显隐；在 7-1 领地页若因无配置等原因无法显示图标，退回代开面板兜底。 */
     private applyTaskEntryGate(unlocked: boolean, allowFallback: boolean): void {
         const node = this.taskEntryNode();
         MainTaskEntry.guideUnlocked = unlocked;
@@ -501,7 +501,7 @@ export class GuideComposition extends ControllerBase {
     }
 
     private openTaskFallback(): void {
-        console.warn('[GuideComposition] 8-1 任务入口不可见（无任务配置），改由引导代开主线面板');
+        console.warn('[GuideComposition] 7-1 任务入口不可见（无任务配置），改由引导代开主线面板');
         void MainTaskDetailPage.open({});
     }
 
@@ -521,7 +521,7 @@ export class GuideComposition extends ControllerBase {
     }
 
     /**
-     * 同步 8-1 奖励等待门控：
+     * 同步 7-1 奖励等待门控：
      * 等待粒子演出（presenting）与奖励弹窗（popupOpen）全部结束后才放行；
      * 演出期间清除超时计时器，避免弹窗停留时超时强行放行遮挡视图。
      *
@@ -579,7 +579,7 @@ export class GuideComposition extends ControllerBase {
         this.rewardHoldTimer = null;
     }
 
-    /** 获取 5-4 之前锁定的主界面 HUD 节点列表（GMButton 调试节点除外）。 */
+    /** 获取 4-4 之前锁定的主界面 HUD 节点列表（GMButton 调试节点除外）。 */
     private guideLockedHudNodes(): Node[] {
         const out: Node[] = [];
         const refs = this.hudRefs;

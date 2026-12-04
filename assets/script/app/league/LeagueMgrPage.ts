@@ -26,6 +26,7 @@ import {
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -320,8 +321,8 @@ export class LeagueMgrPage extends PopupBase {
 
     private async sendQuickJoin(quick: boolean): Promise<void> {
         const result: LeagueRequestResult = await this.repository.setQuickJoin(quick, this);
-        if (result === 'ok') return;
-        FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
+        if (result === NetRequestStatus.Ok) return;
+        FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     // 杂项

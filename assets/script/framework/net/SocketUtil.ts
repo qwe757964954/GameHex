@@ -7,7 +7,15 @@ if (!Uint8Array.prototype.slice) {
     }
 };
 
-export type SocketEvent = "open" | "close" | "error" | "msg" | "msgerror" | "flusherror" | "timeout";
+export enum SocketEvent {
+    Open = 'open',
+    Close = 'close',
+    Error = 'error',
+    Msg = 'msg',
+    MsgError = 'msgerror',
+    FlushError = 'flusherror',
+    Timeout = 'timeout',
+}
 // type endianType = "bigEndian" | "littleEndian";
 export class SocketUtil {
 
@@ -264,7 +272,7 @@ export class SocketUtil {
             t._connected = true;
             isOpen = true
             // console.log("Send Text WS was opened.");
-            t.event("open", null, event);
+            t.event(SocketEvent.Open, null, event);
             connectState = 0;
         };
         // 接收到新消息时被触发
@@ -304,7 +312,7 @@ export class SocketUtil {
                 return
             }
             console.log("ws onerror:", event);
-            t.eventError("onerror", true, "error", event);
+            t.eventError("onerror", true, SocketEvent.Error, event);
         };
         // 当网络出错时，会先调用onerror再调用onclose，无论何种原因的连接关闭，onclose都会被调用。
         // readyState 变为 CLOSED时被调用
@@ -325,7 +333,7 @@ export class SocketUtil {
                 return
             }
             console.log('ws onclose:', event);
-            t.eventError("onclose", true, "close", event)
+            t.eventError("onclose", true, SocketEvent.Close, event)
         };
 
         // ws.addEventListener('error', function (event) {
@@ -399,7 +407,7 @@ export class SocketUtil {
         t.clearCallback();
         t.closeSocket()
         if (event) {
-            t.eventError("close", true, "close")
+            t.eventError("close", true, SocketEvent.Close)
         }
     }
 
@@ -636,7 +644,7 @@ export class SocketUtil {
         }
 
         if (t.disableInput && data) {
-            t.event("msg", null, data);
+            t.event(SocketEvent.Msg, null, data);
             return;
         }
 
@@ -663,7 +671,7 @@ export class SocketUtil {
         }
         */
 
-        t.event("msg", null, data);
+        t.event(SocketEvent.Msg, null, data);
     }
 
     // 处理接收的数据
@@ -715,7 +723,7 @@ export class SocketUtil {
             t.showState(msg, true)
         }
         msg = t.getStatusInfo(msg)
-        t.event(msgType || "error", msg, data);
+        t.event(msgType || SocketEvent.Error, msg, data);
     }
 
     public clear() {

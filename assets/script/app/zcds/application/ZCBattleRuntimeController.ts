@@ -7,8 +7,9 @@ import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { GAME_AUDIO } from '../../ResConst';
 import { buildZCBarracksInfo } from '../model/ZCBarracksInfo';
 import { findCatalogCard, ZCCardRarity, type ZCDeckCard, type ZCUnitDefinition } from '../model/ZCCombatCatalog';
+import { ZCActionFailureReason, ZCBuildingType, ZCGameStatus } from '../model/ZCGameTypes';
 import { ZCGameModel } from '../model/ZCGameModel';
-import { ZCOwner } from '../model/ZCMapConfig';
+import { ZCOwner, ZCCityMode } from '../model/ZCMapConfig';
 import { captureZCMatchConfig, type ZCMatchConfig } from '../model/ZCMatchConfig';
 import { ZC_MONSTER_FOCUS_TOAST } from '../model/ZCMonsterPresentation';
 import { buildRankSeats } from '../model/ZCRankBoard';
@@ -19,10 +20,11 @@ import { ZCGameUiEvent, type IZCDebugDrawCardIntent } from '../view/ZCGameHudEve
 import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { ZCBattleAudio } from './ZCBattleAudio';
 import type { IZCBattlePhase } from './ZCBattleController';
-import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, type IZCBattleFrame } from './ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, type IZCBattleFrame, ZCBattlePopupPhase } from './ZCBattleEvents';
 import type { IZCBattleRuntimeServices, IZCBattleView, IZCDamageStatsSeats, IZCDamageStatsUnit } from './ZCBattleRuntimeContract';
 import { ZCBattleSettlementController } from './ZCBattleSettlementController';
 import type { IZCGameEntry } from './ZCGameEntry';
+import { ZCModifierSourceKind } from '../model/ZCStatSchema';
 
 /**
  * 投降（提前退出）的确认文案。
@@ -84,7 +86,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.entry = entry;
         this.random = createSeededRandom(entry.battleSeed);
         const config = entry.matchConfig;
-        if ((config.map.cityMode ?? 'fixed') === 'select') {
+        if ((config.map.cityMode ?? ZCCityMode.Fixed) === 'select') {
             this.selection = new ZCSpawnSelection(config.map, this.random, config.ownerDefenceTowers);
             this.phase.startSpawnSelection();
         } else {
@@ -146,12 +148,20 @@ export class ZCBattleRuntimeController extends ControllerBase {
         if (!model || this.phase.isSettled) return;
         model.tick(dt);
         const frame = model.createRenderFrame(), events = model.drainPresentationEvents();
-        if (this.services.audio?.playSound) {
+        if (events.aiArtifactWaterStarted) this.view.playArtifactWater?.(true);
+        if (model.snapshot.status === ZCGameStatus.Playing && this.services.audio?.playSound) {
             const { combatEvents, projectiles, elapsedSeconds } = frame.snapshot;
-            this.battleAudio.present(combatEvents, elapsedSeconds, this.audioSourceOf, this.services.audio.playSound, projectiles);
+            this.battleAudio.present(
+                combatEvents,
+                elapsedSeconds,
+                this.audioSourceOf,
+                this.services.audio.playSound,
+                projectiles,
+                events.audioCues,
+            );
         }
         this.view.renderBattle(model, frame, events, 'dynamic');
-        if (model.snapshot.status === 'playing') {
+        if (model.snapshot.status === ZCGameStatus.Playing) {
             this.renderClock += dt;
             if (this.renderClock >= 0.15) {
                 this.renderClock = 0;
@@ -204,7 +214,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
                             modifier.domain === ZCModifierDomain.Unit && modifier.statId === 'attack'));
                     const unitRate = config.unitRates?.[owner]?.[unitId]?.attackRate;
                     const hasServerOverride = attackModifiers.some(modifier =>
-                        modifier.sourceKind === 'server' && modifier.operation === ZCStatOperation.Override);
+                        modifier.sourceKind === ZCModifierSourceKind.Server && modifier.operation === ZCStatOperation.Override);
                     return [{
                         cardId: card.id, unitId, name: card.name, baseAttack: model.definitionForUnit(unitId).attack,
                         attackModifiers, appliedRate: unitRate ?? (hasServerOverride ? 1 : config.ownerRates?.[owner]?.attackRate ?? 1),
@@ -212,14 +222,15 @@ export class ZCBattleRuntimeController extends ControllerBase {
                     }];
                 }));
             }
-            const home = model.snapshot.hexes.find(hex => hex.owner === owner && hex.building === 'hq');
+            const home = model.snapshot.hexes.find(hex => hex.owner === owner && hex.building === ZCBuildingType.Hq);
             const heroLevels = entry.heroLevels?.find(([seat]) => seat === owner)?.[1];
             return {
                 owner,
                 unitId: entry.seatUnitIds?.find(([seat]) => seat === owner)?.[1] ?? null,
                 gold: model.snapshot.goldByOwner?.[owner] ?? config.rules.initialGold,
                 buildingLevels: config.ownerBuildingLevels?.[owner] ?? {},
-                wallIds: config.ownerWallIds?.[owner],
+                wallIds: config.ownerWallIds?.[owner] ?? null,
+                wallSkills: config.ownerWallSkills?.[owner] ?? null,
                 home: home ? {
                     hexId: home.id, maxHp: home.maxHp, wallMaxHp: home.wallMaxHp, wallLevel: home.wallLevel ?? null,
                 } : null,
@@ -245,7 +256,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
                 battleType: entry.battleType ?? entry.slgBattleType ?? null,
                 pveContext: entry.pveContext,
                 configHash: config.configHash,
-                map: { id, name, version, rows, columns, spawnMode: entry.matchConfig.map.cityMode ?? 'fixed',
+                map: { id, name, version, rows, columns, spawnMode: entry.matchConfig.map.cityMode ?? ZCCityMode.Fixed,
                     resources: resolvedResources ?? [] },
                 rules: config.rules,
                 seats,
@@ -322,7 +333,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const entry = this.entry;
         if (!model || !entry || !this.phase.isPlaying) return false;
         const hex = model.snapshot.hexes[hexId];
-        if (!hex || hex.building !== 'barracks' || !hex.cardId || hex.owner === 'neutral') return false;
+        if (!hex || hex.building !== ZCBuildingType.Barracks || !hex.cardId || hex.owner === 'neutral') return false;
         const owner = hex.owner as ZCOwner;
         const config = entry.matchConfig;
         const deck = config.ownerDecks?.[owner] ?? (owner === ZCOwner.Player ? config.playerDeck : config.enemyDeck);
@@ -355,10 +366,10 @@ export class ZCBattleRuntimeController extends ControllerBase {
         if (model && model.isMonsterFocusHex(hexId)) { this.onMonsterFocus(hexId); return; }
         if (model && model.isTowerBuildHex(hexId)) {
             const result = model.buildTowerHex(hexId);
-            if (result.reason === 'insufficientGold') {
+            if (result.reason === ZCActionFailureReason.InsufficientGold) {
                 this.view.flashInsufficientGold();
             } else if (!result.ok) {
-                if (result.message) EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: result.message }, this.view);
+                if (result.message) EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: result.message });
             } else if (this.services.audio?.playSound) {
                 this.services.audio.playSound(battleDrawSoundOf(undefined));
             }
@@ -367,7 +378,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         }
         if (model && model.canPlayerDevelop(hexId)) {
             const result = model.developHex(hexId);
-            if (result.reason === 'insufficientGold') {
+            if (result.reason === ZCActionFailureReason.InsufficientGold) {
                 this.view.flashInsufficientGold();
             } else if (result.ok && this.services.audio?.playSound) {
                 // 只在开发真的落地那一拍响：不可开发的格、金币不足都静默（后者已有金栏闪红）。
@@ -391,7 +402,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const result = this.model.useArtifact();
         // 只有真正放出去才播全屏水浪；冷却中 / 没充满时吐司已说明原因，再播会读成技能生效。
         if (result.ok) this.view.playArtifactWater?.();
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: result.message }, this.view);
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.SHOW_TIP, { message: result.message });
         this.render();
     }
     private onDebugDrawCard(intent: IZCDebugDrawCardIntent): void {
@@ -419,11 +430,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
     }
     private onResetCamera(): void { this.view.resetCamera(); }
     private onSettlementConfirm(): void { this.settlement.confirm(); }
-    private onReturnToMain(): void { EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, undefined, this.view); }
+    private onReturnToMain(): void { EventMgr.instance.emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN); }
     private openSettlement(retreated: boolean): void {
         const model = this.model, entry = this.entry;
         if (!model || !entry || this.phase.isSettled) return;
-        if (!retreated && model.snapshot.status === 'playing') return;
+        if (!retreated && model.snapshot.status === ZCGameStatus.Playing) return;
         if (!this.phase.openSettlement()) return;
         this.damageOpening = false;
         this.damageActive = false;
@@ -437,7 +448,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
             ? buildRankSeats(model.owners, owner => model.territoryCountOf(owner), profiles, true)
             : [];
         this.settlement.start({
-            localVictory: !retreated && model.snapshot.status === 'victory', elapsedSeconds: model.snapshot.elapsedSeconds,
+            localVictory: !retreated && model.snapshot.status === ZCGameStatus.Victory, elapsedSeconds: model.snapshot.elapsedSeconds,
             commands: model.frameEvents.map(event => ({ frameId: event.frameId, unitId: unitIds.get(event.owner) ?? 0, op: event.op, params: event.params })),
             statistics: buildDamageStatistics(model.owners.map(owner => ({ unitId: unitIds.get(owner) ?? 0, harm: stats[owner].dealt }))),
             // 入口声明的 battleType 优先（宝箱栏 1002 / PVP 1001）；只给 slgBattleType 的老入口与领地 PVE 各留退路。
@@ -481,7 +492,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         });
     }
     private onDamagePopupState({ phase, open }: IZCBattleDamagePopupState): void {
-        if (phase !== 'runtime') return;
+        if (phase !== ZCBattlePopupPhase.Runtime) return;
         this.damageOpening = false;
         this.damageActive = open && !this.phase.isSettled;
         if (this.damageActive) {
@@ -585,7 +596,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const profiles = new Map(entry.seatProfiles);
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
             kind: 'openRank',
-            seats: buildRankSeats(model.owners, owner => model.territoryCountOf(owner), profiles, model.snapshot.status !== 'playing'),
+            seats: buildRankSeats(model.owners, owner => model.territoryCountOf(owner), profiles, model.snapshot.status !== ZCGameStatus.Playing),
             profiles,
         });
     }
@@ -600,6 +611,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.loadedUnitArt.clear();
         this.pendingEffectArt.clear();
         this.loadedEffectArt.clear();
+        this.battleAudio.reset();
         this.model = null;
         this.selection = null;
         this.entry = null;

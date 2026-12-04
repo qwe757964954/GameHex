@@ -1,23 +1,15 @@
 import { readConfigArray, readConfigInteger, readConfigNumber, readConfigObject, readConfigText } from '../../../core/config/ConfigValue';
-import { asRow } from '../../../core/table/RowParse';
-
-/**
- * 参与抽卡权重调整的品质键。
- *
- * 与 `pvpTile.rarityWeights` / `pvpCard.rarity` 是同一套词表（`ZCCardRarity`），
- * 这里单独声明是为了不让 `territory/model` 反向依赖 `zcds/model`。两边都改时必须同改，
- * 守卫见 `tests/zcds-npc-rarity-modifier.test.ts`「品质键词表两处一致」。
- */
-export const TERRITORY_CARD_RARITY_KEYS = [1, 2, 3, 4] as const;
-export type TerritoryCardRarityKey = (typeof TERRITORY_CARD_RARITY_KEYS)[number];
+import { asRow, parseRows } from '../../../core/table/RowParse';
+import { ZCCardRarity } from '../../generated/refGen/ZCConfigEnums';
 
 /**
  * `levelInfo.gradeProModifier`：品级 → 抽卡权重**乘数**。
  *
- * 缺省 / 0 / 非正数 ⇒ 1（表说明的「0 = 没变化」）。只作用于 **NPC 席位**，
- * 计算方式见 `applyPvpRarityModifier`（`zcds/model/ZCPvpTileRules.ts`）。
+ * 键与 `pvpTile.rarityWeights` / `pvpCard.rarity` 共用生成的 `ZCCardRarity`，
+ * 领地模块不再另建词表。缺省 / 0 / 非正数 ⇒ 1（表说明的「0 = 没变化」）。
+ * 只作用于 **NPC 席位**，计算方式见 `applyPvpRarityModifier`（`zcds/model/ZCPvpTileRules.ts`）。
  */
-export type TerritoryGradeProModifier = Partial<Record<TerritoryCardRarityKey, number>>;
+export type TerritoryGradeProModifier = Partial<Record<ZCCardRarity, number>>;
 
 /** 领地/冒险入口用到的 PVE 表行投影。 */
 interface TerritoryLevelRow {
@@ -58,7 +50,6 @@ interface TerritoryDefenceWaveRow {
     monsterNum: number;
     hpRate: number;
     atkRate: number;
-    restMonsterNum: number;
     monsterType?: number;
 }
 
@@ -89,7 +80,7 @@ export const TERRITORY_IDLE_REWARD_MAX_HOURS_FALLBACK = 8;
 export const TERRITORY_LEVEL_AUTO_START_FALLBACK = true;
 
 function readGameConfigNumber(rows: unknown, key: string): number | undefined {
-    const row = optionalList(rows).map(asRow).find((entry) => entry?.key === key);
+    const row = parseRows(rows, (entry) => (entry.key === key ? entry : null))[0];
     const raw = row?.value;
     const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -100,7 +91,9 @@ export function readTerritoryIdleRewardMaxHours(
     fallback = TERRITORY_IDLE_REWARD_MAX_HOURS_FALLBACK,
 ): number {
     const value = readGameConfigNumber(rows, 'idleRewardMaxHour');
-    return value > 0 ? Math.floor(value) : fallback;
+    if (value === undefined) return fallback;
+    const hours = Math.floor(value);
+    return hours > 0 ? hours : fallback;
 }
 
 export function readTerritoryLevelAutoStart(
@@ -128,12 +121,10 @@ export interface TerritoryCampaignWave {
     showAtSeconds: number;
     monsterId: number;
     pvpCardId?: number;
-    monsterName: string;
     monsterSize: number;
     monsterCount: number;
     hpRate: number;
     attackRate: number;
-    restMonsterNum: number;
     /** 本波是不是 BOSS 波（`monsterType=3`；表里没这一列时按「最后一波」兜底）。 */
     isBoss: boolean;
 }
@@ -151,8 +142,7 @@ export interface TerritoryCampaignStage {
     stage: number;
     mode: 'match' | 'defence';
     isBoss: boolean;
-    /** 本关实际参战的 NPC 队伍。 */
-    enemyTeamId: number | null;
+    /** 本关实际参战的 NPC 队伍 ID（当前每关一支）。 */
     enemyTeamIds: number[];
     /** 本关唯一 NPC 队伍映射出的 PVP 卡牌 ID。 */
     enemyTeamCardIds: number[][];
@@ -183,10 +173,6 @@ export interface TerritoryCampaignStage {
     attackRate: number;
 }
 
-function optionalList(value: unknown): readonly unknown[] {
-    return Array.isArray(value) ? value : [];
-}
-
 function isPositiveInteger(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
@@ -200,9 +186,9 @@ function readRows<T>(
     });
 }
 
-const TERRITORY_RARITY_BY_KEY: Readonly<Record<string, TerritoryCardRarityKey>> = {
-    green: 1, blue: 2, purple: 3, gold: 4,
-    '1': 1, '2': 2, '3': 3, '4': 4,
+const TERRITORY_RARITY_BY_KEY: Readonly<Record<string, ZCCardRarity>> = {
+    green: ZCCardRarity.Green, blue: ZCCardRarity.Blue, purple: ZCCardRarity.Purple, gold: ZCCardRarity.Gold,
+    '1': ZCCardRarity.Green, '2': ZCCardRarity.Blue, '3': ZCCardRarity.Purple, '4': ZCCardRarity.Gold,
 };
 
 function readGradeProModifier(value: unknown): TerritoryGradeProModifier | undefined {
@@ -232,18 +218,15 @@ function readLevel(row: Record<string, unknown>, path: string): TerritoryLevelRo
         openGrideTime: Math.max(0, readConfigNumber(row.openGrideTime, `${path}.openGrideTime`)),
         gradeProModifier: readGradeProModifier(row.gradeProModifier),
         bossTeamId: isPositiveInteger(bossTeamId) ? bossTeamId : null,
-        levelMonsterGroup: optionalList(row.levelMonsterGroup).flatMap((value) => {
-            const monster = asRow(value);
-            if (!monster || !isPositiveInteger(monster.monsterId)) return [];
+        levelMonsterGroup: parseRows<{ monsterId: number; count?: number }>(row.levelMonsterGroup, (monster) => {
             const { monsterId, number: count } = monster;
-            return [isPositiveInteger(count) ? { monsterId, count } : { monsterId }];
+            if (!isPositiveInteger(monsterId)) return null;
+            return isPositiveInteger(count) ? { monsterId, count } : { monsterId };
         }),
-        idleReward: optionalList(row.idleReward).flatMap((value) => {
-            const reward = asRow(value);
-            if (!reward) return [];
+        idleReward: parseRows<TerritoryRewardRow>(row.idleReward, (reward) => {
             const { resId, number, pro } = reward;
             return isPositiveInteger(resId) && isPositiveInteger(number) && isPositiveInteger(pro)
-                ? [{ resId, number, pro }] : [];
+                ? { resId, number, pro } : null;
         }),
     };
 }
@@ -265,7 +248,7 @@ function readNpcTeam(row: Record<string, unknown>, path: string): TerritoryNpcTe
     return {
         npcTeamId,
         npcTeamType: readConfigInteger(row.npcTeamType, `${path}.npcTeamType`, 1, 3),
-        npcTeamMatch: optionalList(row.npcTeamMatch).filter(isPositiveInteger),
+        npcTeamMatch: (Array.isArray(row.npcTeamMatch) ? row.npcTeamMatch : []).filter(isPositiveInteger),
         npcCard: readConfigArray(row.npcCard, `${path}.npcCard`).map((value, index) => {
             const field = `${path}.npcCard[${index}]`;
             const card = readConfigObject(value, field);
@@ -290,7 +273,6 @@ function readWave(row: Record<string, unknown>, path: string): TerritoryDefenceW
         monsterNum: readConfigInteger(row.monsterNum, `${path}.monsterNum`, 0),
         hpRate: readConfigNumber(row.hpRate, `${path}.hpRate`),
         atkRate: readConfigNumber(row.atkRate, `${path}.atkRate`),
-        restMonsterNum: readConfigInteger(row.restMonsterNum, `${path}.restMonsterNum`, 0),
         monsterType: row.monsterType == null ? undefined
             : readConfigInteger(row.monsterType, `${path}.monsterType`, 1, 3),
     };
@@ -299,18 +281,17 @@ function readWave(row: Record<string, unknown>, path: string): TerritoryDefenceW
 function teamMatchesLevel(team: TerritoryNpcTeamRow, levelId: number): boolean {
     const values = team.npcTeamMatch;
     if (!values.length) return false;
-    if (values.length === 1) return values[0] === levelId;
-    const min = Math.min(values[0], values[1]);
-    const max = Math.max(values[0], values[1]);
-    return levelId >= min && levelId <= max;
+    const from = values[0];
+    const to = values.length > 1 ? values[1] : from;
+    return levelId >= Math.min(from, to) && levelId <= Math.max(from, to);
 }
 
 // Keep the final wave as the boss when older rows omit an explicit boss.
 function projectDefenceWaves(
-    rows: readonly TerritoryDefenceWaveRow[],
+    rows: TerritoryDefenceWaveRow[],
     projectCard: (cardId: number, level?: number) => TerritoryCampaignEnemy,
 ): TerritoryCampaignWave[] {
-    const sorted = rows.slice().sort((a, b) => a.waveId - b.waveId);
+    const sorted = rows.sort((a, b) => a.waveId - b.waveId);
     const declared = sorted.some((wave) => wave.monsterType === 3);
     const lastIndex = sorted.length - 1;
     return sorted.map((wave, index): TerritoryCampaignWave => {
@@ -320,12 +301,10 @@ function projectDefenceWaves(
             showAtSeconds: wave.waveShowTime,
             monsterId: wave.monsterId,
             ...(enemy.pvpCardId ? { pvpCardId: enemy.pvpCardId } : {}),
-            monsterName: enemy.name,
             monsterSize: wave.monsterSize,
             monsterCount: wave.monsterNum,
             hpRate: wave.hpRate,
             attackRate: wave.atkRate,
-            restMonsterNum: wave.restMonsterNum,
             isBoss: declared ? wave.monsterType === 3 : index === lastIndex,
         };
     });
@@ -358,7 +337,8 @@ export function buildTerritoryCampaign(
 
     const readResource = (row: Record<string, unknown>, path: string): [number, string] => {
         const id = readConfigInteger(row.resId, `${path}.resId`, 1);
-        return [id, readConfigText(row.name, `${path}(resId=${id}).name`)];
+        // 只用于展示的奖励名：缺名/非字符串走调用处的「资源 <id>」兜底，不阻断整章加载。
+        return [id, typeof row.name === 'string' ? row.name.trim() : ''];
     };
     const resourceNames = new Map([
         ...readRows(items, 'item', readResource),
@@ -385,7 +365,7 @@ export function buildTerritoryCampaign(
             name,
             level,
             headIcon: pvpCard?.headIcon || monster?.headIcon || '',
-            description: battleCard?.description ?? '',
+            ...(battleCard ? { description: battleCard.description } : {}),
         };
     };
 
@@ -416,7 +396,6 @@ export function buildTerritoryCampaign(
                 stage: row.chapterStage,
                 mode,
                 isBoss: mode === 'defence',
-                enemyTeamId: team?.npcTeamId ?? null,
                 enemyTeamIds: team ? [team.npcTeamId] : [],
                 enemyTeamCardIds: team ? [[...teamCardIds]] : [],
                 opponentCount: 1,
@@ -424,7 +403,7 @@ export function buildTerritoryCampaign(
                 waves,
                 idleRewards: row.idleReward.map((reward) => ({
                     resId: reward.resId,
-                    name: resourceNames.get(reward.resId) ?? `资源 ${reward.resId}`,
+                    name: resourceNames.get(reward.resId) || `资源 ${reward.resId}`,
                     amount: reward.number,
                     probability: reward.pro,
                 })),

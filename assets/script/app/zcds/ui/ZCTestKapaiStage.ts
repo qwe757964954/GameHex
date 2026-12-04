@@ -1,5 +1,5 @@
 import { Animation, AssetManager, assetManager, Color, Graphics, instantiate, Node, Prefab, resources, sp, UITransform, Vec3 } from 'cc';
-import { zcEffectAnchorOf, zcEffectLiftYOf, zcEffectNodeScaleOf } from '../model/ZCEffectCatalog';
+import { zcEffectAnchorOf, zcEffectLiftYOf, zcEffectNodeScaleOf, ZCEffectAnchor } from '../model/ZCEffectCatalog';
 import type { ITestKapaiStageLayout } from '../model/ZCTestKapaiModel';
 import { ZC_SPINE_CANVAS_TARGET_HEIGHT } from '../view/ZCUnitView';
 
@@ -401,7 +401,7 @@ export class ZCTestKapaiStage {
         if (generation !== this.effectGeneration || this.disposed || !this.effectRoot?.isValid) return null;
 
         // 锚点与战场同源：`caster` 落在单位脚点，`midpoint` 落在两者中点。
-        const anchor = zcEffectAnchorOf(effectPrefabPath) === 'caster' ? this.refs.unitAnchor : this.refs.effectAnchor;
+        const anchor = zcEffectAnchorOf(effectPrefabPath) === ZCEffectAnchor.Caster ? this.refs.unitAnchor : this.refs.effectAnchor;
         const node = instantiate(prefab);
         node.setParent(anchor);
         node.setPosition(0, zcEffectLiftYOf(effectPrefabPath) * this.viewScale, 0);

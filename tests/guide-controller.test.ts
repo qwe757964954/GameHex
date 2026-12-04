@@ -85,45 +85,45 @@ test('章节战斗从进入、当前抽卡展示结束到结算返回，按实�
     try {
         controller.start();
         for (const step of STEPS) {
-            if (step.stepId === '5-2') break;
+            if (step.stepId === '4-2') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
         }
-        assert.equal(controller.currentStepId, '5-2');
+        assert.equal(controller.currentStepId, '4-2');
         assert.equal(controller.notify('siteTap'), false);
         assert.equal(controller.notify('battleEntered'), true);
-        assert.equal(controller.currentStepId, '5-3');
+        assert.equal(controller.currentStepId, '4-3');
         assert.equal(controller.notify('deploy'), false);
         assert.equal(controller.notify('cardRevealFinished'), true);
-        assert.equal(controller.currentStepId, '5-4');
+        assert.equal(controller.currentStepId, '4-4');
         assert.equal(controller.notify('click'), false);
         assert.equal(controller.notify('backToMap'), true);
-        assert.equal(controller.currentStepId, '6-1');
+        assert.equal(controller.currentStepId, '5-1');
     } finally { controller.dispose(); }
 });
 
-test('战斗提前退出（跳过战斗）也要把战斗步了结：卡在 5-3 也能直接走到 6-1', () => {
+test('战斗提前退出（跳过战斗）也要把战斗步了结：卡在 4-3 也能直接走到 5-1', () => {
     const { controller } = makeController('battle-skip-settle');
     try {
         controller.start();
-        // 推进到 5-3 = 抽卡演出还没播完，玩家一秒就「跳过战斗」进结算。
+        // 推进到 4-3 = 抽卡演出还没播完，玩家一秒就「跳过战斗」进结算。
         for (const step of STEPS) {
-            if (step.stepId === '5-3') break;
+            if (step.stepId === '4-3') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
         }
-        assert.equal(controller.currentStepId, '5-3');
-        // 现场就是这样：只报 backToMap 对不上当前步，引导永久停在 5-3，
+        assert.equal(controller.currentStepId, '4-3');
+        // 现场就是这样：只报 backToMap 对不上当前步，引导永久停在 4-3，
         // 回主界面后焦点 `Battle/DrawnCard` 解析不出来 ⇒ 什么都不显示。
         assert.equal(controller.notify('backToMap'), false);
-        assert.equal(controller.currentStepId, '5-3');
-        // 离开对局统一报一遍 ⇒ 5-3 → 5-4 → 6-1。
+        assert.equal(controller.currentStepId, '4-3');
+        // 离开对局统一报一遍 ⇒ 4-3 → 4-4 → 5-1。
         reportBattleGuideSettled();
-        assert.equal(controller.currentStepId, '6-1');
+        assert.equal(controller.currentStepId, '5-1');
     } finally { controller.dispose(); }
 });
 
-test('离开对局的战斗步了结：停在 5-2 / 5-4 都能到 6-1，已过 6-1 则是 no-op', () => {
+test('离开对局的战斗步了结：停在 4-2 / 4-4 都能到 5-1，已过 5-1 则是 no-op', () => {
     const pushTo = (controller: GuideController, stopAt: string) => {
         for (const step of STEPS) {
             if (step.stepId === stopAt) return;
@@ -131,23 +131,23 @@ test('离开对局的战斗步了结：停在 5-2 / 5-4 都能到 6-1，已过 6
             assert.equal(controller.notify(name, arg), true);
         }
     };
-    for (const stopAt of ['5-2', '5-4']) {
+    for (const stopAt of ['4-2', '4-4']) {
         const { controller } = makeController(`battle-settle-${stopAt}`);
         try {
             controller.start();
             pushTo(controller, stopAt);
             assert.equal(controller.currentStepId, stopAt);
             reportBattleGuideSettled();
-            assert.equal(controller.currentStepId, '6-1', `停在 ${stopAt} 时离开对局也要接到 6-1`);
+            assert.equal(controller.currentStepId, '5-1', `停在 ${stopAt} 时离开对局也要接到 5-1`);
         } finally { controller.dispose(); }
     }
     const { controller } = makeController('battle-settle-past');
     try {
         controller.start();
-        pushTo(controller, '6-2');
-        assert.equal(controller.currentStepId, '6-2');
+        pushTo(controller, '5-2');
+        assert.equal(controller.currentStepId, '5-2');
         reportBattleGuideSettled();
-        assert.equal(controller.currentStepId, '6-2', '已经过了战斗步就不许往回带');
+        assert.equal(controller.currentStepId, '5-2', '已经过了战斗步就不许往回带');
     } finally { controller.dispose(); }
 });
 
@@ -181,9 +181,9 @@ test('事件匹配：名字不符不推进，名字相符推进并发布下一�
 test('带参事件：notify(name, arg) 匹配 completeCond 的 name:arg', () => {
     const { controller } = makeController('c-arg');
     controller.start();
-    // 直接跳到 6-3（cardLevelUp:68001）：先手动推完前面所有步
+    // 直接跳到 5-3（cardLevelUp:68001）：先手动推完前面所有步
     let guard = 0;
-    while (controller.currentStepId !== '6-3' && guard++ < 32) {
+    while (controller.currentStepId !== '5-3' && guard++ < 32) {
         const state = controller.currentStepId;
         assert.ok(state);
         // 按当前步的 requireAction / completeCond 喂事件
@@ -192,15 +192,15 @@ test('带参事件：notify(name, arg) 匹配 completeCond 的 name:arg', () => 
         const [name, arg] = step.completeCond.split(':');
         assert.equal(controller.notify(name, arg), true);
     }
-    assert.equal(controller.currentStepId, '6-3');
+    assert.equal(controller.currentStepId, '5-3');
 
     // 参数不对：不推进
     assert.equal(controller.notify('cardLevelUp', 99999), false);
-    assert.equal(controller.currentStepId, '6-3');
+    assert.equal(controller.currentStepId, '5-3');
 
     // 参数正确：推进
     assert.equal(controller.notify('cardLevelUp', 68001), true);
-    assert.equal(controller.currentStepId, '7-1');
+    assert.equal(controller.currentStepId, '6-1');
     controller.dispose();
 });
 
@@ -258,16 +258,16 @@ test('跳过：非强制步才生效，只保存结束进度，不模拟补发�
     controller.start();
     assert.equal(controller.skip(), false);   // 1-1 是强制步
 
-    // 推到 8-1
+    // 推到 7-1
     let guard = 0;
-    while (controller.currentStepId !== '8-1' && guard++ < 32) {
+    while (controller.currentStepId !== '7-1' && guard++ < 32) {
         const id = controller.currentStepId;
         const step = STEPS.find((s) => s.stepId === id);
         assert.ok(step);
         const [name, arg] = step.completeCond.split(':');
         assert.equal(controller.notify(name, arg), true);
     }
-    assert.equal(controller.currentStepId, '8-1');
+    assert.equal(controller.currentStepId, '7-1');
 
     assert.equal(controller.skip(), true);
     assert.equal(controller.isFinished, true);
@@ -400,23 +400,23 @@ test('完成判定通道：空 cond / 非法 payload 不炸', () => {
 test('卡牌升级：已有的 HeroUpgraded 自动转成 cardLevelUp:<heroId>', () => {
     const { controller } = makeController('c-hero');
     controller.start();
-    // 直接推到 6-3（要 cardLevelUp:68001）
+    // 直接推到 5-3（要 cardLevelUp:68001）
     let guard = 0;
-    while (controller.currentStepId !== '6-3' && guard++ < 32) {
+    while (controller.currentStepId !== '5-3' && guard++ < 32) {
         const step = STEPS.find((s) => s.stepId === controller.currentStepId);
         assert.ok(step);
         const [name, arg] = step.completeCond.split(':');
         assert.equal(controller.notify(name, arg), true);
     }
-    assert.equal(controller.currentStepId, '6-3');
+    assert.equal(controller.currentStepId, '5-3');
 
     // heroId 不对：不推进
     EventMgr.instance.emit(CardLineupEvent.HeroUpgraded, { heroId: 99999, level: 1 });
-    assert.equal(controller.currentStepId, '6-3');
+    assert.equal(controller.currentStepId, '5-3');
 
     // heroId 正确：推进
     EventMgr.instance.emit(CardLineupEvent.HeroUpgraded, { heroId: 68001, level: 1 });
-    assert.equal(controller.currentStepId, '7-1');
+    assert.equal(controller.currentStepId, '6-1');
     controller.dispose();
 });
 
@@ -457,10 +457,11 @@ test('2-3（翻地奖励对话）的判据是 click（工程没有翻地奖励�
     controller.dispose();
 });
 
-test('奖励对话之后的两步翻地是弱引导：无遮罩、无气泡，只留手指', () => {
+test('奖励对话之后的翻地是弱引导：无遮罩、无气泡，只留手指', () => {
     // 用户 2026-11-17 第 12 条：2-3 的奖励对话结束后，「翻第2/3块地」不压暗、不弹气泡文案，
     // 只用手指点在地块上。配置口径 = `maskType: none`，焦点必须还是地块。
-    for (const stepId of ['3-1', '4-1']) {
+    // 2026-12-03：弱引导里的第一块地（原 3-1 翻第2块地）已删，只剩 3-1 翻第3块地。
+    for (const stepId of ['3-1']) {
         const step = STEPS.find((one) => one.stepId === stepId);
         assert.ok(step, `${stepId} 不存在`);
         assert.equal(step.maskType, 'none',
@@ -470,18 +471,18 @@ test('奖励对话之后的两步翻地是弱引导：无遮罩、无气泡，�
     }
 });
 
-test('5-1 点地图关卡格，5-2 必须实际进入战斗后才完成', () => {
-    const s51 = STEPS.find((step) => step.stepId === '5-1');
+test('4-1 点地图关卡格，4-2 必须实际进入战斗后才完成', () => {
+    const s51 = STEPS.find((step) => step.stepId === '4-1');
     assert.ok(s51);
     // 关卡列表入口不存在 ⇒ 判据换成 siteTap（点地图上的关卡格）
     assert.equal(s51.completeCond, 'siteTap');
-    // 用户 2026-11-17 第 21 条：5-1 要「全屏遮罩 + 高亮关卡地块与编号气泡 + 手指点击」。
+    // 用户 2026-11-17 第 21 条：4-1 要「全屏遮罩 + 高亮关卡地块与编号气泡 + 手指点击」。
     // `full` 与 `hole` 的差别只有两处：压暗 60% vs 40%、以及**立绘**（hole 一律藏立绘）。
     // 「全屏点击区把地图吃掉」那个旧顾虑已经不成立：`needsFullScreenBlock()` 要求
     // `completeCond === 'click'`，本步是 `siteTap` ⇒ Blocker 只盖对话条，点击照旧落到地块上。
-    assert.equal(s51.maskType, 'full', '5-1 要全屏遮罩；点击区由 needsFullScreenBlock 收窄到对话条');
+    assert.equal(s51.maskType, 'full', '4-1 要全屏遮罩；点击区由 needsFullScreenBlock 收窄到对话条');
 
-    const s52 = STEPS.find((step) => step.stepId === '5-2');
+    const s52 = STEPS.find((step) => step.stepId === '4-2');
     assert.ok(s52);
     // 由战斗组合层在挂载引导后上报，重复点击关卡格不能误推进。
     assert.equal(s52.completeCond, 'battleEntered');
@@ -690,17 +691,17 @@ test('老玩家迁移：服务端无游标而本地有进度时，启动把最�
         dispose: () => {},
     };
     const { controller, store } = makeController('c-migrate', { storage, outbox, gateway });
-    const lastDone = STEPS.findIndex((step) => step.stepId === '6-3');
+    const lastDone = STEPS.findIndex((step) => step.stepId === '5-3');
     assert.ok(lastDone >= 0);
     store.save({
-        currentStepId: '7-1',
+        currentStepId: '6-1',
         completedSteps: STEPS.slice(0, lastDone + 1).map((step) => step.stepId),
         grantedSteps: [],
         skipped: false,
     }, 900);
     controller.start();
     await tick();
-    assert.deepEqual(updates, ['6-3']);
+    assert.deepEqual(updates, ['5-3']);
     assert.equal(outbox.size, 0);
     controller.dispose();
 });
@@ -710,25 +711,25 @@ test('远端落后于本地：启动时补推最后完成步，服务端不会�
     const outbox = new GuideSyncOutbox({ roleId: 'c-remote-behind-sync', serverId: 's1' }, storage);
     const updates: string[] = [];
     const gateway: IGuideGateway = {
-        // 服务端只收到 2-1，本地已走到 5-1（完成到 4-1）。
+        // 服务端只收到 2-1，本地已走到 4-1（完成到 3-1）。
         load: async () => ({ funcId: 1, step1: 2, step2: 1 }),
         update: async id => { updates.push(id); return 'ok'; },
         dispose: () => {},
     };
     const { controller, store } = makeController('c-remote-behind-sync', { storage, outbox, gateway });
-    const done4 = STEPS.findIndex((step) => step.stepId === '4-1');
+    const done4 = STEPS.findIndex((step) => step.stepId === '3-1');
     assert.ok(done4 >= 0);
     store.save({
-        currentStepId: '5-1',
+        currentStepId: '4-1',
         completedSteps: STEPS.slice(0, done4 + 1).map((step) => step.stepId),
         grantedSteps: [],
         skipped: false,
     }, 900);
     controller.start();
     await tick();
-    // 不倒退、只补推：一步 4-1 在「最后已完成」语义下等价整条前缀。
-    assert.equal(controller.currentStepId, '5-1');
-    assert.deepEqual(updates, ['4-1']);
+    // 不倒退、只补推：一步 3-1 在「最后已完成」语义下等价整条前缀。
+    assert.equal(controller.currentStepId, '4-1');
+    assert.deepEqual(updates, ['3-1']);
     controller.dispose();
 });
 
@@ -879,14 +880,14 @@ test('无 outbox 直连模式也补推本地进度', async () => {
     };
     const { controller, store } = makeController('c-migrate-direct', { gateway });
     store.save({
-        currentStepId: '7-1',
-        completedSteps: ['1-1', '1-2', '2-1', '2-2', '2-3', '3-1', '4-1', '5-1', '5-2', '5-3', '5-4', '6-1', '6-2', '6-3'],
+        currentStepId: '6-1',
+        completedSteps: ['1-1', '1-2', '2-1', '2-2', '2-3', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1', '5-2', '5-3'],
         grantedSteps: [],
         skipped: false,
     }, 900);
     controller.start();
     await tick();
-    assert.deepEqual(updates, ['6-3']);
+    assert.deepEqual(updates, ['5-3']);
     controller.dispose();
 });
 
@@ -914,16 +915,16 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
         controller.start();
         assert.equal(emitted.at(-1)?.completedStepId, undefined, 'start 不应带 completedStepId');
         for (const step of STEPS) {
-            if (step.stepId === '8-1') break;
+            if (step.stepId === '7-1') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
             assert.equal(emitted.at(-1)?.completedStepId, step.stepId);
         }
-        assert.equal(controller.currentStepId, '8-1');
+        assert.equal(controller.currentStepId, '7-1');
         assert.equal(controller.notify('pageOpened', 'task'), true);
         const last = emitted.at(-1);
         assert.equal(last?.finished, true);
-        assert.equal(last?.completedStepId, '8-1', '8-1 真实完成时必须带 completedStepId');
+        assert.equal(last?.completedStepId, '7-1', '7-1 真实完成时必须带 completedStepId');
     } finally {
         EventMgr.instance.offTarget(owner);
         controller.dispose();

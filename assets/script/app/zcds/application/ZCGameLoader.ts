@@ -1,4 +1,4 @@
-import { EffectAsset, JsonAsset, Material, Prefab, SpriteFrame } from 'cc';
+import { EffectAsset, JsonAsset, Prefab, SpriteFrame } from 'cc';
 import type { AssetLoadOptions } from '../../../core/asset/AssetService';
 import { BATTLE_BUNDLE } from '../../../core/asset/BundleCatalog';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
@@ -9,12 +9,12 @@ import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from '../../
 import type { ZCAttackTrait, ZCUnitId } from '../model/ZCCombatCatalog';
 import { findCatalogCard, getAllUnitDefinitions, setCardRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../model/ZCCombatCatalog';
 import { computeSpawnSelectionWeight } from '../model/ZCCombatDefaults';
-import { ZC_EFFECT_PATHS } from '../model/ZCEffectCatalog';
-import { ZC_ARTIFACT_WATER_ART_ROOT, ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS, ZC_ICE_SLAM_ART_ROOT } from '../model/ZCGameResourcePlan';
+import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../model/ZCEffectCatalog';
+import { ZC_ARTIFACT_WATER_ART_ROOT, ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS, ZC_ICE_SLAM_ART_ROOT, ZC_WARRIOR_QI_ART_ROOT } from '../model/ZCGameResourcePlan';
 import { getPvpRuntimeRules } from '../model/ZCGameRuntimeConfig';
 import type { IZCGuidePreparedContent } from '../model/ZCGuideConfig';
 import type { ZCMapLayout } from '../model/ZCMapConfig';
-import { getZCLocalPlayerCountOverride, isRandomMapCandidate, parseZCMap } from '../model/ZCMapConfig';
+import { getZCLocalPlayerCountOverride, isRandomMapCandidate, parseZCMap, ZCCityMode } from '../model/ZCMapConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../model/ZCMatchConfig';
 import { captureZCMatchConfig, createZCMatchConfig } from '../model/ZCMatchConfig';
 import { getZCModifierCatalogs } from '../model/ZCModifierRuntime';
@@ -35,17 +35,13 @@ const COMMON_EFFECT_DIRECTORY = ZC_BATTLE_FX_PATHS.effectsDirectory;
 /** 建筑外观帧目录（buildIcon 指向的图片都在此目录）。*/
 const BUILDING_DIRECTORY = 'image/buildings';
 
-/** 城墙砖帧目录（按方向：up/down/rightUp/rightDown）。*/
-const WALL_TILE_DIRECTORY = 'image/buildings/walls';
-/** 城墙砖接缝 shader：按透视砖端帽范围取内部颜色覆盖交叉描边，保持原 alpha。*/
-const WALL_TILE_EFFECT_URL = 'shaders/wall-tile';
 /** 兵种整体外轮廓的放大副本 shader：同一份 prefab 放大 8%、只画不透明像素，排在角色后面。*/
 const UNIT_OUTLINE_COPY_EFFECT_URL = 'shaders/unit-outline-copy';
 /** 神器图标目录：图名来自 `pvpArtifact[].icon`，与 `pvpCard.icon` / `unitPrefabPath` 同一拼接方式。*/
 const ARTIFACT_DIRECTORY = 'image/artifact';
 
 type IZCShellPrefabs = Pick<IZCGamePreparedResources,
-    'hudPrefab' | 'boardPrefab' | 'hexPrefab' | 'unitPrefab' | 'effectPrefab' | 'wallPrefab' |
+    'hudPrefab' | 'boardPrefab' | 'hexPrefab' | 'unitPrefab' | 'effectPrefab' |
     'wallLayerPrefab' | 'floatTextPrefab' | 'cardRevealPrefab' | 'legendBannerPrefab' | 'killBannerPrefab' |
     'decorPrefab' | 'spawnSelectionPrefab' | 'spawnRegionHintPrefab' | 'bossPanelPrefab'>;
 
@@ -85,8 +81,8 @@ export class ZCGameLoader {
         // 在任何后补 await 之前捕获地图声明，避免下一局重配污染本局。
         const decorNames = Array.from(new Set((this.selectedMap?.art?.freeDecor ?? [])
             .flatMap(item => typeof item?.art === 'string' && item.art.trim() ? [item.art.trim()] : [])));
-        const selectSpawn = baseMatchConfig.map.cityMode === 'select';
-        const [shellPrefabs, effects, visualPrefabs, terrain, icons, sceneEffects, cardArtConfig] = await Promise.all([
+        const selectSpawn = baseMatchConfig.map.cityMode === ZCCityMode.Select;
+        const [shellPrefabs, effects, visualPrefabs, terrain, icons, sceneEffects, cardArtConfig, projectileTrailFrames] = await Promise.all([
             this.traceArt('公共外壳', this.loadShellPrefabs(scope, selectSpawn, !battle || waveCardIds.length > 0)),
             this.traceArt('公共特效', this.loadInitialEffects(scope, progressive)),
             this.loadVisualPrefabs(scope, heroIds, modifiers, progressive),
@@ -94,14 +90,9 @@ export class ZCGameLoader {
             this.traceArt('地图图标', this.loadMapIcons(scope, selectSpawn)),
             this.traceArt('场景表现', this.loadInitialSceneEffects(scope, progressive)),
             this.loadCardArtConfig(scope),
+            this.loadProjectileTrailFrames(scope),
         ]);
         this.checkActive(scope);
-        const neutralResourceFrames = new Map(icons.neutralResourceFrames);
-        // 专属塔位图标交付前复用普通箭塔图，交付后由地图资源目录覆盖。
-        const towerMarker = terrain.buildingFrames.get('tower-69001');
-        if (towerMarker && !neutralResourceFrames.has(ZCNeutralResourceVisual.Tower)) {
-            neutralResourceFrames.set(ZCNeutralResourceVisual.Tower, towerMarker);
-        }
         if (ZCDC_LOG_DIAGNOSTICS) console.info(`[BattleLoading] ${progressive ? '首帧美术准备' : '战斗美术准备'} ${Date.now() - mapReadyAt}ms`);
         return {
             cardArtConfig,
@@ -111,7 +102,6 @@ export class ZCGameLoader {
             hexPrefab: shellPrefabs.hexPrefab,
             unitPrefab: shellPrefabs.unitPrefab,
             effectPrefab: shellPrefabs.effectPrefab,
-            wallPrefab: shellPrefabs.wallPrefab,
             wallLayerPrefab: shellPrefabs.wallLayerPrefab,
             floatTextPrefab: shellPrefabs.floatTextPrefab,
             cardRevealPrefab: shellPrefabs.cardRevealPrefab,
@@ -126,14 +116,12 @@ export class ZCGameLoader {
             buildingDestroyFxPrefab: effects.buildingDestroyFxPrefab,
             hitFxPrefabs: effects.hitFxPrefabs,
             buildingFrames: terrain.buildingFrames,
-            wallFrames: terrain.wallFrames,
-            wallMaterial: terrain.wallMaterial,
             unitOutlineCopyEffect: terrain.unitOutlineCopyEffect,
             artifactIconFrame: icons.artifactIconFrame,
             hqFrame: this.resolveHqFrame(terrain.buildingFrames),
             unknownResourceFrame: icons.unknownResourceFrame,
             goldCoinFrame: icons.goldCoinFrame,
-            neutralResourceFrames,
+            neutralResourceFrames: icons.neutralResourceFrames,
             hexGroundGlowFrames: sceneEffects.hexGroundGlowFrames,
             hexPulseFrames: sceneEffects.hexPulseFrames,
             artifactClaimBurstFrames: sceneEffects.artifactClaimBurstFrames,
@@ -141,9 +129,24 @@ export class ZCGameLoader {
             decorFrames: sceneEffects.decorFrames,
             unitVisualPrefabs: visualPrefabs.units,
             effectVisualPrefabs: visualPrefabs.effects,
+            projectileTrailFrames,
             loadGuide: this.createGuideTask(scope),
             loadDeferredArt: progressive ? this.createDeferredArt(scope, visualPrefabs.effectPaths, decorNames) : undefined,
         };
+    }
+
+    private async loadProjectileTrailFrames(scope?: ResourceScope): Promise<ReadonlyMap<string, SpriteFrame>> {
+        const spriteFrames = await this.resources.assets.loadDir('image/projectile-trails', SpriteFrame, this.battleOptions(scope));
+        this.checkActive(scope);
+        const framesByName = new Map(spriteFrames.map(frame => [frame.name, frame]));
+        const frames = new Map<string, SpriteFrame>();
+        for (const [name, path] of Object.entries(ZC_EFFECT_PATHS)) {
+            if (!zcEffectTrailOf(path)) continue;
+            const frame = framesByName.get(name);
+            if (!frame) throw new Error(`战斗拖尾图集缺少帧：${name}`);
+            frames.set(path, frame);
+        }
+        return frames;
     }
 
     private buildVisualInputs(battle: ZCBattleStart | null | undefined, waveCardIds: readonly number[], baseMatchConfig: ZCMatchConfig) {
@@ -173,13 +176,11 @@ export class ZCGameLoader {
     }
 
     private async loadTerrainArt(scope?: ResourceScope) {
-        const [buildingFrames, wallFrames, wallMaterial, unitOutlineCopyEffect] = await Promise.all([
+        const [buildingFrames, unitOutlineCopyEffect] = await Promise.all([
             this.loadBuildingFrames(scope),
-            this.loadWallFrames(scope),
-            this.loadWallMaterial(scope),
             this.loadUnitOutlineCopyEffect(scope),
         ]);
-        return { buildingFrames, wallFrames, wallMaterial, unitOutlineCopyEffect };
+        return { buildingFrames, unitOutlineCopyEffect };
     }
 
     private async loadMapIcons(scope: ResourceScope | undefined, selectSpawn: boolean) {
@@ -235,7 +236,7 @@ export class ZCGameLoader {
     private async loadShellPrefabs(scope: ResourceScope | undefined, selectSpawn: boolean, hasBossPanel: boolean): Promise<IZCShellPrefabs> {
         const paths = {
             hudPrefab: ZC_BATTLE_SHELL_PATHS.hud, boardPrefab: ZC_BATTLE_SHELL_PATHS.board, hexPrefab: ZC_BATTLE_SHELL_PATHS.hex, unitPrefab: ZC_BATTLE_SHELL_PATHS.unit,
-            effectPrefab: ZC_BATTLE_SHELL_PATHS.effect, wallPrefab: ZC_BATTLE_SHELL_PATHS.wall, wallLayerPrefab: ZC_BATTLE_SHELL_PATHS.wallLayer,
+            effectPrefab: ZC_BATTLE_SHELL_PATHS.effect, wallLayerPrefab: ZC_BATTLE_SHELL_PATHS.wallLayer,
             floatTextPrefab: ZC_BATTLE_SHELL_PATHS.floatText, cardRevealPrefab: ZC_BATTLE_SHELL_PATHS.cardReveal,
             legendBannerPrefab: ZC_BATTLE_SHELL_PATHS.legendBanner, decorPrefab: ZC_BATTLE_SHELL_PATHS.decor,
             killBannerPrefab: ZC_BATTLE_SHELL_PATHS.killBanner,
@@ -290,6 +291,8 @@ export class ZCGameLoader {
                 );
                 jobs.push(
                     async () => ({ iceSlamFrames: await this.loadIceSlamFrames(scope, BATTLE_DEFERRED_PRIORITY) }),
+                    // 剑气三段序列帧：冲锋三卡共用，没到货时视图静默不画（不会退回占位帧）。
+                    async () => ({ warriorQiFrames: await this.loadWarriorQiFrames(scope, BATTLE_DEFERRED_PRIORITY) }),
                 );
                 for (const name of decorNames) {
                     jobs.push(async () => {
@@ -357,12 +360,12 @@ export class ZCGameLoader {
             if (ZCDC_LOG_WARNINGS) console.error(`[ZCGameLoader] 地图目录里没有可随机的固定主城图：${this.mapDirectory}`);
             return false;
         }
-        const selectCount = candidates.filter((asset) => (asset.json as ZCMapLayout | null)?.cityMode === 'select').length;
+        const selectCount = candidates.filter((asset) => (asset.json as ZCMapLayout | null)?.cityMode === ZCCityMode.Select).length;
         const selectWeight = computeSpawnSelectionWeight(candidates.length - selectCount, selectCount);
         while (candidates.length) {
             // 加权抽样：select 图按动态倍数放大权重，fixed 图权重 1。
             const weights = candidates.map((asset) =>
-                (asset.json as ZCMapLayout | null)?.cityMode === 'select'
+                (asset.json as ZCMapLayout | null)?.cityMode === ZCCityMode.Select
                     ? selectWeight
                     : 1);
             const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
@@ -412,10 +415,10 @@ export class ZCGameLoader {
     /** 中立资源图标由本局 scope 持有。*/
     private async loadNeutralResourceFrames(scope?: ResourceScope): Promise<ReadonlyMap<string, SpriteFrame>> {
         const frames = await this.resources.assets.loadDir(MAP_RESOURCE_ART_ROOT, SpriteFrame, this.battleOptions(scope));
-        return new Map(frames.map(frame => [frame.name, frame]));
+        return new Map(frames.map(frame => [frame.name === 'tower_empty' ? ZCNeutralResourceVisual.Tower : frame.name, frame]));
     }
 
-    /** 按图片名索引建筑外观帧。*/
+    /** 按图片名索引建筑外观和城墙散图。*/
     private async loadBuildingFrames(scope?: ResourceScope): Promise<ReadonlyMap<string, SpriteFrame>> {
         const frames = await this.resources.assets.loadDir(BUILDING_DIRECTORY, SpriteFrame, { scope, priority: BATTLE_ENTRY_PRIORITY });
         return new Map(frames.filter(frame => !!frame?.name).map(frame => [frame.name, frame]));
@@ -481,21 +484,6 @@ export class ZCGameLoader {
         };
     }
 
-    /** 按方向加载城墙砖帧。*/
-    private async loadWallFrames(scope?: ResourceScope): Promise<ReadonlyMap<string, SpriteFrame>> {
-        const frames = await this.resources.assets.loadDir(WALL_TILE_DIRECTORY, SpriteFrame, { scope, priority: BATTLE_ENTRY_PRIORITY });
-        return new Map(frames.filter(frame => !!frame?.name).map(frame => [frame.name, frame]));
-    }
-
-    /** 按墙砖透视端帽范围融合接缝，保持原 alpha。*/
-    private async loadWallMaterial(scope?: ResourceScope): Promise<Material> {
-        const effect = await this.resources.assets.load(WALL_TILE_EFFECT_URL, EffectAsset, { scope, priority: BATTLE_ENTRY_PRIORITY });
-        this.checkActive(scope);
-        const material = new Material();
-        material.initialize({ effectAsset: effect });
-        return material;
-    }
-
     /** 兵种整体外轮廓（放大副本）。*/
     private async loadUnitOutlineCopyEffect(scope?: ResourceScope): Promise<EffectAsset> {
         return this.resources.assets.load(UNIT_OUTLINE_COPY_EFFECT_URL, EffectAsset, { scope, priority: BATTLE_ENTRY_PRIORITY });
@@ -534,6 +522,11 @@ export class ZCGameLoader {
     /** 加载「冰山陨落」的 25 帧序列帧；整目录扫描，只许有这 25 张 `197_*.png`，多一张 / 少一张都会让停顿点错位。*/
     private loadIceSlamFrames(scope?: ResourceScope, priority = BATTLE_ENTRY_PRIORITY): Promise<SpriteFrame[]> {
         return this.loadSortedSpriteFrames(ZC_ICE_SLAM_ART_ROOT, scope, priority);
+    }
+
+    /** 加载「战士通用剑气」的 12 帧（1_23 … 1_34）；整目录扫描，多一张 / 少一张都会让命中段提前收。*/
+    private loadWarriorQiFrames(scope?: ResourceScope, priority = BATTLE_ENTRY_PRIORITY): Promise<SpriteFrame[]> {
+        return this.loadSortedSpriteFrames(ZC_WARRIOR_QI_ART_ROOT, scope, priority);
     }
 
     /** 仅加载本局地图声明的装饰，资源生命周期交给当前流程。*/

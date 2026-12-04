@@ -4,10 +4,12 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { CardUnitPreviewAssets } from '../assets/script/app/card/CardUnitPreviewAssets';
-import { resolveCardDisplayLevel, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { deployableLineupCards, resolveCardDisplayLevel } from '../assets/script/app/card/CardLineupTypes';
 import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
+import { formatCritDamageGain } from '../assets/script/app/card/CardDetailCritDamage';
 import { formatPowerText } from '../assets/script/app/card/CardLineupPower';
+import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import { cardArtConfig } from './helpers/card-art-config';
 
 function deferred<T>() {
@@ -94,10 +96,11 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
             loadLineupSlot: loadArt, loadLineupCard: loadCardArt, loadTallyFrames: async () => null,
         } },
         './CardLineupEvents': { CardLineupUiEvent },
+        './CardDetailCritDamage': { formatCritDamageGain },
+        './CardLineupTexts': { CARD_LINEUP_TEXTS },
         './CardLineupPower': { formatPowerText },
         './CardUnitPreviewAssets': { CardUnitPreviewAssets: previewAssetsOverride ?? CardUnitPreviewAssets },
-        './CardLineupTypes': { visibleIconTallies: () => [], activeBondTitle: () => '', bondPercentTotal: () => 0,
-            resolveCardDisplayLevel, visibleLineupCards },
+        './CardLineupTypes': { visibleIconTallies: () => [], resolveCardDisplayLevel, deployableLineupCards },
         '../../framework/event/EventMgr': { EventMgr: { instance: { offTarget() {}, emit(_event: string, payload: { kind?: string; card?: Card }) {
             if (payload.kind === 'upgrade' && payload.card) upgrades.push(payload.card.id);
         } } } },
@@ -113,6 +116,8 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
     interface Page {
         isValid: boolean;
         powerLabel: { string: string };
+        bondTitleLabel: { string: string };
+        bondValueLabel: { string: string };
         initialize(resources: unknown, cachedPower: number | null): void;
         presentLineup(event: unknown): void;
         onDestroy(): void;
@@ -134,9 +139,10 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
         bondValueLabel: { string: '' },
         powerLabel: { string: '--' },
     });
-    const present = (deck: Card[], cards: Card[] = [], heroLevels = new Map<string, number>(), power?: number) => page.presentLineup({
-        data: { deck, heroListKnown: true, heroLevels, bonuses: {}, art: cardArtConfig, power },
-        pool: cards.length > 0 ? { cards, fragments: new Map(), deployedIds: new Set(visibleLineupCards(deck).map(value => value.id)) } : null,
+    const present = (deck: Card[], cards: Card[] = [], heroLevels = new Map<string, number>(), power?: number,
+        critDamageBonus?: number) => page.presentLineup({
+        data: { deck, heroListKnown: true, heroLevels, bonuses: {}, art: cardArtConfig, power, critDamageBonus },
+        pool: cards.length > 0 ? { cards, fragments: new Map(), deployedIds: new Set(deployableLineupCards(deck).map(value => value.id)) } : null,
     });
     const flush = () => { for (const callback of scheduled) callback(); };
     const startModels = () => {
@@ -158,6 +164,18 @@ test('阵容页战力随渲染更新，空阵容清零，快照未计算时显�
     assert.equal(f.page.powerLabel.string, '--');
 });
 
+test('加成条固定「暴击伤害加成：」，数值为全队合计；快照未带值显示占位', () => {
+    const f = fixture(async () => ({}));
+    f.present([card('1')], [], new Map(), undefined, 8.5);
+    assert.equal(f.page.bondTitleLabel.string, '暴击伤害加成：');
+    assert.equal(f.page.bondValueLabel.string, '8.5%');
+    f.present([card('1')], [], new Map(), undefined, 0);
+    assert.equal(f.page.bondTitleLabel.string, '暴击伤害加成：');
+    assert.equal(f.page.bondValueLabel.string, '0%');
+    f.present([card('1')]);
+    assert.equal(f.page.bondValueLabel.string, '--');
+});
+
 test('卡库按收到的展示顺序同步渲染与派发点击，快照保留卡库', () => {
     const f = fixture(async () => ({}));
     const mine = { ...card('mine'), type: ZCCardType.Mine };
@@ -166,8 +184,8 @@ test('卡库按收到的展示顺序同步渲染与派发点击，快照保留�
     const catalog = [deployed, card('unlocked'), card('unlocking'), card('missing'), mine];
     f.present(deck, catalog, new Map([['deployed', 1], ['unlocked', 1]]));
     assert.deepEqual(f.renders, ['deployed'], '上阵站台仍不摆金矿');
-    // 卡库不再由页面过滤：能进目录的金矿（带 mineLevelUp）必须渲染出来；
-    // 「没配 mineLevelUp 的金矿」在 CardRepository.catalogOf 里就被摘掉了。
+    // 卡库不由页面过滤：目录给什么就渲染什么。金矿（走独立入口）在 CardRepository.catalogOf
+    // 就被摘掉了，真实链路下面不会出现在这里；这条夹具只验证「页面照单全收」。
     assert.deepEqual(f.poolRenders, ['deployed', 'unlocked', 'unlocking', 'missing', 'mine']);
     f.cardGrid.onItemClickFn({}, 0);
     f.cardGrid.onItemClickFn({}, 2);

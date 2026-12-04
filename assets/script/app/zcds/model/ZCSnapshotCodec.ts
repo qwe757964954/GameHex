@@ -5,7 +5,7 @@ import { ZCEconomySystem } from './systems/ZCEconomySystem';
 import { ZCCardType, ZC_CARD_TYPES, ZCCombatEventType } from './ZCCombatCatalog';
 import type { DeepReadonly, OwnerNumberRecord, ZCHexState, ZCSnapshot, ZCUnitState } from './ZCGameTypes';
 import {
-    ZCBuildingType, ZCCombatFloatTextKind, ZCCombatTargetKind,
+    ZCBuildingType, ZCCombatAudioCue, ZCCombatFloatTextKind, ZCCombatTargetKind,
     ZCGameStatus, ZCTileState, ZCUnitBattleState,
 } from './ZCGameTypes';
 import { ownersForPlayerCount, type ZCFaction, ZCOwner } from './ZCMapConfig';
@@ -25,6 +25,9 @@ export type ZCSnapshotLoadResult =
  * 若钉成 <= elapsedSeconds 会把合法存档判成脏数据。留 0.2 余量。
  */
 const PROJECTILE_LAUNCH_HORIZON_SECONDS = 0.2;
+
+/** 存档中允许出现的可选弹道音效标记。 */
+const COMBAT_AUDIO_CUES = Object.values(ZCCombatAudioCue);
 
 /** 存档的校验、version 4 字段迁移和独立拷贝。*/
 const BUILT_CARD_TYPES = ZC_CARD_TYPES.filter(
@@ -583,6 +586,7 @@ export class ZCSnapshotCodec {
             check(optional(projectile.hurricanePrefabPath, v => v === null || typeof v === 'string'), `${path}.hurricanePrefabPath`);
             //  爆炸特效的事件级倍率（同一份 prefab 被两条技能以不同半径复用时只能走这一格）。
             check(optional(projectile.impactEffectScale, v => nonnegative(v) && (v as number) > 0), `${path}.impactEffectScale`);
+            check(optional(projectile.audioCue, v => oneOf(COMBAT_AUDIO_CUES, v)), `${path}.audioCue`);
         });
         check(optional(data.groundZones, v => Array.isArray(v)), 'groundZones');
         if (Array.isArray(data.groundZones)) data.groundZones.forEach((zone: unknown, index: number) => {
@@ -730,6 +734,24 @@ export class ZCSnapshotCodec {
                 check(nonnegative(at), `artifactPendingAt[${index}]`);
             });
         }
+        check(optional(data.aiArtifacts, record), 'aiArtifacts');
+        if (record(data.aiArtifacts)) {
+            for (const [owner, artifact] of Object.entries(data.aiArtifacts)) {
+                const path = `aiArtifacts.${owner}`;
+                const id = config.aiArtifactIds?.[owner as ZCOwner];
+                const rules = config.rules.carriedArtifacts?.[id];
+                if (!ownerSet.has(owner) || owner === ZCOwner.Player || !rules || !record(artifact)) {
+                    errors.push(path);
+                    continue;
+                }
+                check(integer(artifact.artifactReadyUses) && artifact.artifactReadyUses <= rules.artifactMaxStored, `${path}.artifactReadyUses`);
+                check(nonnegative(artifact.artifactCharge) && artifact.artifactCharge <= rules.artifactChargeFull, `${path}.artifactCharge`);
+                check(nonnegative(artifact.artifactCooldown) && artifact.artifactCooldown <= rules.artifactCooldownSeconds, `${path}.artifactCooldown`);
+                check(nonnegative(artifact.effectUntil), `${path}.effectUntil`);
+                check(Array.isArray(artifact.pendingAt) && artifact.pendingAt.every((at, index, times) =>
+                    nonnegative(at) && (index === 0 || at >= times[index - 1])), `${path}.pendingAt`);
+            }
+        }
         // 在途弹道复用战斗事件 ID，恢复时不能与后续表现事件冲突。
         check(optional(data.nextCombatEventId, (v) => integer(v) && (v as number) > 0), 'nextCombatEventId');        for (const id of projectileIds) check(integer(data.nextCombatEventId) && data.nextCombatEventId > id, 'nextCombatEventId');
         if (data.statusEffects !== undefined) errors.push(...ZCStatusSystem.snapshotErrors(data.statusEffects));
@@ -847,17 +869,24 @@ export class ZCSnapshotCodec {
                 hex.constructionTotalSeconds = hex.constructionRemainingSeconds;
             }
             const legacyClock = snapshot.spawnClocks[String(hex.id)];
-            if (Number.isFinite(legacyClock) && hex.building !== 'none') {
+            if (Number.isFinite(legacyClock) && hex.building !== ZCBuildingType.None) {
                 const key = ZCEconomySystem.cycleKey(hex);
                 if (!Number.isFinite(snapshot.spawnClocks[key])) snapshot.spawnClocks[key] = legacyClock;
                 delete snapshot.spawnClocks[String(hex.id)];
             }
             if (typeof hex.developmentResolved !== 'boolean') {
-                hex.developmentResolved = hex.building !== 'none' || hex.state === 'developed';
+                hex.developmentResolved = hex.building !== ZCBuildingType.None || hex.state === ZCTileState.Developed;
             }
-            const hasDefendedDevelopment = hex.developmentResolved || hex.building !== 'none';
+            const hasDefendedDevelopment = hex.developmentResolved || hex.building !== ZCBuildingType.None;
             if (!Number.isFinite(hex.wallMaxHp) || hex.wallMaxHp < 0) {
-                hex.wallMaxHp = hasDefendedDevelopment ? config.rules.wallMaxHp : 0;
+                const owner = hex.owner;
+                if (hasDefendedDevelopment && owner !== 'neutral') {
+                    const wallLevel = hex.wallLevel ?? config.ownerBuildingLevels?.[owner]?.wall;
+                    if (wallLevel !== undefined) hex.wallLevel = wallLevel;
+                    hex.wallMaxHp = ZCTileSystem.wallMaxHp(wallLevel, config.ownerWallSkills?.[owner]?.hpPct ?? 0, config.rules);
+                } else {
+                    hex.wallMaxHp = 0;
+                }
             }
             if (!Number.isFinite(hex.wallHp) || hex.wallHp < 0) {
                 hex.wallHp = hex.wallMaxHp;
@@ -868,7 +897,7 @@ export class ZCSnapshotCodec {
                 || breachedEdge < 0 || breachedEdge > 5 || hex.wallHp > 0) {
                 hex.wallBreachedEdge = null;
             }
-            if (hex.building === 'hq') {
+            if (hex.building === ZCBuildingType.Hq) {
                 hex.tileType = null;
                 continue;
             }

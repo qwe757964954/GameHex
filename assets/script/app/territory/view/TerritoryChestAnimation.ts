@@ -249,8 +249,8 @@ export interface ITerritoryChestSpec {
  */
 export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerritoryChestSpec>> = Object.freeze({
     /** 弱档：地块原位完成，≈2.3s，镜头 2.3× 推近（**无全屏遮罩 / 无粒子雨**）。 */
-    [TERRITORY_CHEST_TIER.weak]: {
-        tier: TERRITORY_CHEST_TIER.weak,
+    [TERRITORY_CHEST_TIER.Weak]: {
+        tier: TERRITORY_CHEST_TIER.Weak,
         // 末枚落袋 1.78 + 0.16 + 0.32（老值 3.0：末枚落袋后还静置 0.67s 才动手）
         totalSeconds: 2.26,
         popStart: 0,
@@ -298,8 +298,8 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         settleSeconds: 0.16,
     },
     /** 中档：光柱贯穿屏幕 + 金币喷泉 + 彩色星光，≈2.4s，镜头 2.3×。 */
-    [TERRITORY_CHEST_TIER.medium]: {
-        tier: TERRITORY_CHEST_TIER.medium,
+    [TERRITORY_CHEST_TIER.Medium]: {
+        tier: TERRITORY_CHEST_TIER.Medium,
         // 末枚落袋 1.90 + 0.18 + 0.30（老值 2.6：静置 0.30s）
         totalSeconds: 2.38,
         popStart: 0,
@@ -347,8 +347,8 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         settleSeconds: 0.18,
     },
     /** 强档：镜头拉近 2.3x + 暗角 + 彩虹旋转光束 + 高密度奖励，≈3.2s。 */
-    [TERRITORY_CHEST_TIER.strong]: {
-        tier: TERRITORY_CHEST_TIER.strong,
+    [TERRITORY_CHEST_TIER.Strong]: {
+        tier: TERRITORY_CHEST_TIER.Strong,
         // 末枚落袋 2.67 + 0.22 + 0.34（老值 4.0：静置 0.83s，镜头还一直怼着空箱子）
         totalSeconds: 3.23,
         popStart: 0.30,

@@ -185,10 +185,12 @@ function createView() {
     const views = loadViews();
     const util = views.load('./ZCGameViewUtil');
     const theme = views.load('./ZCTheme');
+    const gameTypes = views.load('./ZCGameTypes');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
         if (name.endsWith('/CompactNumber')) return { formatBattleFloatAmount };
+        if (name === '../model/ZCGameTypes') return gameTypes;
         if (name === './ZCTheme') return theme;
         assert.equal(name, './ZCGameViewUtil');
         return { ...util, mapToViewX: (x: number) => x, mapToViewY: (y: number) => y };
@@ -203,10 +205,12 @@ function createView() {
         setScale: () => {},
     };
     const prefixNode = { active: true, setPosition() {} };
+    const iconNode = { setPosition() {}, setRotationFromEuler() {}, getComponent: () => null, addComponent: (type: any) => new type() };
     const view = new loaded.exports.ZCFloatTextView();
     view.node = { setPosition() {} };
     view.textLabel = { string: '', fontSize: 30, color: null, enabled: true, node: textNode };
     view.prefixLabel = { string: '', fontSize: 15, color: null, enabled: true, node: prefixNode };
+    view.goldIcon = { enabled: false, node: iconNode };
     return { view, textLabel: view.textLabel, prefixLabel: view.prefixLabel, positions };
 }
 

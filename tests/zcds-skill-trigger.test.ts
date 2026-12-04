@@ -47,7 +47,7 @@ test('常驻被动状态只挂一次，缺省不挂', () => {
     const statusSystem = new ZCStatusSystem();
     statusSystem.register({
         id: 'thorn', name: 'thorn', durationSeconds: 0, refreshPolicy: 1,
-        statMods: { damageTakenRangedPct: -10 }, behavior: { kind: 'none' },
+        statMods: { damageTakenRangedPct: -10 },
     });
     const withPassive = unit(1);
     const withoutPassive = unit(2);

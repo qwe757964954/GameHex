@@ -90,7 +90,7 @@ function grantReflect(statusSystem: ZCStatusSystem, unitId: number, mods: Record
     const id = `__test_reflect:${JSON.stringify(mods)}__`;
     statusSystem.register({
         id, name: id, durationSeconds: 6, maxStacks: 1, refreshPolicy: 1,
-        statMods: mods, behavior: { kind: 'none' },
+        statMods: mods,
     });
     statusSystem.apply(String(unitId), id, { at: 0, durationSeconds: 6 });
 }
@@ -144,7 +144,7 @@ test('反弹不再吃第二遍减伤、不会递归互弹', () => {
     const second = `__test_reflect_b:${attacker.id}__`;
     statusSystem.register({
         id: second, name: second, durationSeconds: 6, maxStacks: 1, refreshPolicy: 1,
-        statMods: { reflectRate: 50 }, behavior: { kind: 'none' },
+        statMods: { reflectRate: 50 },
     });
     statusSystem.apply(String(attacker.id), second, { at: 0, durationSeconds: 6 });
 

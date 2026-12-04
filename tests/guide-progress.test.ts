@@ -44,13 +44,13 @@ function walkTo(progress: GuideProgress, stopAt: string): string[] {
     return walked;
 }
 
-test('真实表：从首登入口走到 end，16 步全覆盖且顺序与行序一致', () => {
+test('真实表：从首登入口走到 end，15 步全覆盖且顺序与行序一致', () => {
     const progress = new GuideProgress(STEPS);
     assert.equal(progress.current?.stepId, '1-1');
 
     const walked = walkTo(progress, '__never__');
     assert.deepEqual(walked, STEPS.map((step: GuideStep) => step.stepId));
-    assert.equal(walked.length, 16);
+    assert.equal(walked.length, 15);
     assert.equal(progress.isFinished, true);
     assert.equal(progress.current, null);
     assert.equal(progress.wasSkipped, false);
@@ -83,25 +83,25 @@ test('幂等：同一步重复完成返回 null，完成不等于服务端已发
 
 test('乱序回调拒绝：非当前步的完成事件不推进、不发奖', () => {
     const progress = new GuideProgress(STEPS);
-    assert.equal(progress.complete('5-3'), null);
-    assert.equal(progress.complete('8-1'), null);
+    assert.equal(progress.complete('4-3'), null);
+    assert.equal(progress.complete('7-1'), null);
     assert.equal(progress.current?.stepId, '1-1');
     assert.deepEqual(progress.completedSteps, []);
 });
 
 test('断线续跑：从存档步接着跑，不重放已完成的步，也不重复发奖', () => {
     const progress = new GuideProgress(STEPS, {
-        currentStepId: '5-3',
-        completedSteps: ['1-1', '1-2', '2-1', '2-2', '3-1', '4-1', '5-1', '5-2'],
-        grantedSteps: ['2-2', '3-1', '4-1'],
+        currentStepId: '4-3',
+        completedSteps: ['1-1', '1-2', '2-1', '2-2', '3-1', '4-1', '4-2'],
+        grantedSteps: ['2-2', '3-1'],
         skipped: false,
     });
 
-    assert.equal(progress.current?.stepId, '5-3');
+    assert.equal(progress.current?.stepId, '4-3');
 
-    const done = progress.complete('5-3');
-    assert.equal(done?.next?.stepId, '5-4');
-    assert.deepEqual(progress.grantedSteps, ['2-2', '3-1', '4-1'], '旧标记只兼容读取，不增加到账记录');
+    const done = progress.complete('4-3');
+    assert.equal(done?.next?.stepId, '4-4');
+    assert.deepEqual(progress.grantedSteps, ['2-2', '3-1'], '旧标记只兼容读取，不增加到账记录');
 });
 
 test('存档里的步已失效（策划删/改名）：回退到首个未完成步，不卡死', () => {
@@ -143,8 +143,8 @@ test('强制步不可跳过：当前步 skipAble=0 时 skip 无效', () => {
 
 test('跳过收尾步只标记完成，不在客户端生成奖励', () => {
     const progress = new GuideProgress(STEPS);
-    walkTo(progress, '8-1');
-    assert.equal(progress.current?.stepId, '8-1');
+    walkTo(progress, '7-1');
+    assert.equal(progress.current?.stepId, '7-1');
     assert.equal(progress.canSkip, true);
 
     progress.skip();
@@ -168,12 +168,12 @@ test('走完整条引导也不计算奖励或写入本地已发奖标记', () =>
 
 test('存档往返：toSave 再恢复，状态与奖励台账一致', () => {
     const progress = new GuideProgress(STEPS);
-    walkTo(progress, '6-1');
+    walkTo(progress, '5-1');
     const saved = progress.toSave();
-    assert.equal(saved.currentStepId, '6-1');
+    assert.equal(saved.currentStepId, '5-1');
 
     const restored = new GuideProgress(STEPS, saved);
-    assert.equal(restored.current?.stepId, '6-1');
+    assert.equal(restored.current?.stepId, '5-1');
     assert.deepEqual(restored.completedSteps.sort(), progress.completedSteps.sort());
     assert.deepEqual(restored.grantedSteps.sort(), progress.grantedSteps.sort());
 });
@@ -246,20 +246,20 @@ test('2-2「打开宝箱」是纯引导步：弱引导（不压暗）、不带�
     assert.equal(reward.dialogId, 'D03');
     // 奖励对话在宝箱页关掉之后才播 ⇒ 这一步不再指向弹窗（也就不会把立绘挡掉）。
     assert.equal(reward.focusNode, '');
-    // 2026-11-17 表改版：卡牌碎片奖励挪到 5-4（通关结算那一步），2-3 只播台词。
+    // 2026-11-17 表改版：卡牌碎片奖励挪到 4-4（通关结算那一步），2-3 只播台词。
     assert.deepEqual(reward.rewards, []);
 });
 
 /**
- * 8-1 收尾：**挖孔高亮不变，孔外点击穿透**（用户 2026-11-25）。
+ * 7-1 收尾：**挖孔高亮不变，孔外点击穿透**（用户 2026-11-25）。
  *
  * 表里写的是 `holeThrough`。`parseStep` 对**不认识的值一律回落 `full`**
- * （宁可多压一层也不能静默变成不挡点击）⇒ 解析器漏接这个新值的话，8-1 会变成
+ * （宁可多压一层也不能静默变成不挡点击）⇒ 解析器漏接这个新值的话，7-1 会变成
  * 「全屏压暗 + 点哪都推不动台词」，玩家永远点不到任务入口。这条守的就是那个回落。
  */
-test('8-1 的遮罩解析成 holeThrough（新值没被解析器接住就会回落 full）', () => {
-    const step = STEPS.find((item: GuideStep) => item.stepId === '8-1');
-    assert.ok(step, '表里必须有 8-1');
+test('7-1 的遮罩解析成 holeThrough（新值没被解析器接住就会回落 full）', () => {
+    const step = STEPS.find((item: GuideStep) => item.stepId === '7-1');
+    assert.ok(step, '表里必须有 7-1');
     assert.equal(step.maskType, 'holeThrough');
-    assert.equal(step.nextStep, GUIDE_STEP_END, '8-1 是最后一步');
+    assert.equal(step.nextStep, GUIDE_STEP_END, '7-1 是最后一步');
 });

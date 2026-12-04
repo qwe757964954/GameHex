@@ -9,7 +9,7 @@ import {
     ART_ROOT, COMMON_ART_ROOT, DECOR_ART_ROOT, MAIN_ART_ROOT,
     MAIN_CITY_ART_ROOT, TERRITORY_BUILDING_ART_ROOT,
 } from '../../ArtPaths';
-import type { BigMapResType } from '../model/BigMapTypes';
+import { BigMapResType } from '../model/BigMapTypes';
 
 /**
  * bundle 内已移除外层 `bigmap/` 前缀（现直接挂在 `image/` 下）；
@@ -29,8 +29,9 @@ export function toBigMapArtPath(path: string): string {
 /** `bigmap` 分包概念根目录（具体打包条目由 `BundleCatalog.ts` 维护）。 */
 export const BIGMAP_CONCEPT_ROOT = 'image/concept';
 /**
- * 基地地皮切片（草地 / 泥土六边形，126×117、台面 123×90）。
+ * 基地地皮切片（草地 / 橙色台面六边形，128×126、台面 95 高）。
  *
+ * 与领地页共用这两张图（2026-12-02 换图，原 126×117）—— 改图两处一起变，尺寸别只改一边。
  * 资源位于首包 `resources/image/buildings/`，与 `BIGMAP_TILED_BG_ART` 平铺底图叠用；
  * 绘图尺寸常量见 `BigMapBasePresentation.ts`（`BIGMAP_BASE_TILE_IMAGE_WIDTH` / `HEIGHT`）。
  */
@@ -61,11 +62,11 @@ export const BIGMAP_STAMINA_ART = `${BIGMAP_CONCEPT_ROOT}/stamina`;
  * `stamina` 复用上方的 `BIGMAP_STAMINA_ART`。顶栏 `BigMapTopHud` 图标已由 prefab 固定绑定，不读取此表。
  */
 export const BIGMAP_RES_ICON_ART: Readonly<Record<BigMapResType, string>> = Object.freeze({
-    grain: `${BIGMAP_CONCEPT_ROOT}/top_grain`,
-    wood: `${BIGMAP_CONCEPT_ROOT}/top_wood`,
-    iron: `${BIGMAP_CONCEPT_ROOT}/top_iron`,
-    coin: `${BIGMAP_CONCEPT_ROOT}/top_coin`,
-    stamina: BIGMAP_STAMINA_ART,
+    [BigMapResType.Grain]: `${BIGMAP_CONCEPT_ROOT}/top_grain`,
+    [BigMapResType.Wood]: `${BIGMAP_CONCEPT_ROOT}/top_wood`,
+    [BigMapResType.Iron]: `${BIGMAP_CONCEPT_ROOT}/top_iron`,
+    [BigMapResType.Coin]: `${BIGMAP_CONCEPT_ROOT}/top_coin`,
+    [BigMapResType.Stamina]: BIGMAP_STAMINA_ART,
 });
 
 /**

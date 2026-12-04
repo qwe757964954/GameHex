@@ -7,8 +7,15 @@ import ts from 'typescript';
 import * as MapMarkerBadge from '../assets/script/app/common/MapMarkerBadge';
 import * as TerritoryChestBubble from '../assets/script/app/territory/model/TerritoryChestBubble';
 import * as TerritoryLevelBubble from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 // 巡逻宝箱 4 档模型图（2026-11-20）：纯常量 + 纯函数 ⇒ 给**真模块**，不在桩里抄一份路径拼法。
 import * as TerritoryMonsterBoxSpec from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
+// 序列帧建筑清单（2026-12-02，篝火 69009）：`loadBuildAssets` 按它决定要不要预载预制体。
+// 给**真模块**（零 `cc` 纯表）—— 抄一份 id 会让「表里改了、用例还绿」。
+import * as TerritorySeriesBuilding from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 巡逻宝箱 3/4 级光环的路径表（2026-12-03）：`loadTerritoryBattleArt` 照着它预载两个预制。
+import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import { BATTLE_BUNDLE, bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 
 /**
@@ -56,12 +63,17 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             if (id.endsWith('/MapMarkerBadge')) return MapMarkerBadge;
             if (id === '../model/TerritoryChestBubble') return TerritoryChestBubble;
             if (id === '../model/TerritoryLevelBubble') return TerritoryLevelBubble;
+            if (id === '../model/TerritoryTapShake') return territoryTapShakeModule;
             // 巡逻宝箱模型图的路径函数（2026-11-20），与本用例的气泡链路无关 ⇒ 给真模块即可。
             if (id === '../model/TerritoryMonsterBoxSpec') return TerritoryMonsterBoxSpec;
+            if (id === '../model/TerritorySeriesBuilding') return TerritorySeriesBuilding;
+            if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             // 建筑表走 RefUtil，不是 AssetService；给空表让这轮只验气泡链路。
             if (id === '../../../framework/ref/RefUtil') return {
                 RefUtil: { instance: { getRefAllAsync: async () => ([]) } },
             };
+            // 光环路径表：纯常量、零 cc ⇒ 真模块（本文件只验帧加载，光环由 aura 专项判）。
+            if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
             if (id === '../../ArtPaths') return {
                 ART_ROOT: 'image',
                 BUILDING_ART_ROOT: 'image/buildings',

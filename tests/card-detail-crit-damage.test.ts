@@ -6,6 +6,7 @@ import {
     LINEUP_CRIT_CHAIN_ID,
     buildCritDamageGainTable,
     critDamageGainAt,
+    critDamageTotalAt,
     formatCritDamageGain,
     parseCritDamageGainRow,
 } from '../assets/script/app/card/CardDetailCritDamage';
@@ -99,6 +100,27 @@ describe('critDamageGainAt', () => {
     });
 });
 
+describe('critDamageTotalAt', () => {
+    const table = buildCritDamageGainTable([
+        planRow({ skillLevel: 1, value: 0.5 }),
+        planRow({ skillLevel: 2, value: 0.5 }),
+        planRow({ skillLevel: 3, value: 1 }),
+        planRow({ skillLevel: 4, value: 2 }),
+    ]);
+
+    it('从 1 级累加到当前等级，不是只取当前档', () => {
+        assert.equal(critDamageTotalAt(table, '68003', 1), 0.5);
+        assert.equal(critDamageTotalAt(table, '68003', 3), 2);
+        assert.equal(critDamageTotalAt(table, '68003', 4), 4);
+    });
+
+    it('0 级 / 没这个 unit 时是 0，超过最高档按已有行累计', () => {
+        assert.equal(critDamageTotalAt(table, '68003', 0), 0);
+        assert.equal(critDamageTotalAt(table, '68999', 10), 0);
+        assert.equal(critDamageTotalAt(table, '68003', 99), 4);
+    });
+});
+
 describe('formatCritDamageGain', () => {
     it('整数不带小数点，半档保留一位', () => {
         assert.equal(formatCritDamageGain(2), '2%');
@@ -132,5 +154,10 @@ describe('真表：pvpSkillPlan 的 109001 链', () => {
         assert.equal(critDamageGainAt(table, '68003', 12), 1);
         assert.equal(formatCritDamageGain(critDamageGainAt(table, '68003', 12)), '1%');
         assert.equal(critDamageGainAt(table, '68003', 50), 0, '50 级已满，没有下一档');
+    });
+
+    it('12 级的累计量是 1..12 每级 +1% 的和', () => {
+        assert.equal(critDamageTotalAt(table, '68003', 12), 12);
+        assert.equal(formatCritDamageGain(critDamageTotalAt(table, '68003', 12)), '12%');
     });
 });

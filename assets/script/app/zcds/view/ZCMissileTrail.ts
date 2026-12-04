@@ -2,7 +2,7 @@
  * 弹道拖尾（锥形 + 渐隐）—— 纯几何，不 import 任何 `cc`。
  * 形状「宽端贴弹体、往外收成尖」：宽度从 `rootHalfWidth` 线性收到 `tipHalfWidth`，透明度从 `alpha` 衰减到 0。
  * 配置数据在 `ZCEffectCatalog.ZC_EFFECT_TRAIL_SPECS`，本文件只保留切段算法与兼容导出。
- * 坐标：拖尾画在宿主节点的 `Graphics` 上，宿主已按「本地 +X = 飞行方向」旋转，所以沿 -X 伸展。
+ * 坐标：Sprite 宽端贴在 startX，宿主已按本地 +X = 飞行方向旋转。
  */
 
 import { type IZCEffectTrailSpec, zcEffectTrailOf, zcEffectTrailPaths } from '../model/ZCEffectCatalog';
@@ -60,3 +60,4 @@ export function zcMissileTrailQuads(
     }
     return quads;
 }
+

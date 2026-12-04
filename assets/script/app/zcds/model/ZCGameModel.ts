@@ -1,5 +1,8 @@
 import { ZCCardRarity, ZCCombatEventType } from './ZCCombatCatalog';
-import { ZCBuildingType, ZCCombatFloatTextKind, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState } from './ZCGameTypes';
+import {
+    ZCActionFailureReason, ZCBuildingType, ZCCombatAudioCue, ZCCombatFloatTextKind, ZCCombatTargetKind,
+    ZCDamageSourceKind, ZCUnitBattleState, ZCGameStatus, ZCTileState, ZCExtraFloatTextKind, type ZCFloatTextKind,
+} from './ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
 import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_MINE_INCOME, ZCDC_LOG_SKILL_ANNOUNCE } from '../ZCDCLogSwitch';
 import { missileLog, zcIsMissileWatchUnit } from '../ZCMissileSkillDiagnostics';
@@ -34,7 +37,7 @@ import {
 } from './ZCSkillAnnounceRules';
 import type { ZCBattlePresentationEvents, ZCGameRenderFrame, ZCGameRenderHex, ZCCaptainRespawn } from './ZCGameRenderFrame';
 import { ZCMapGeometry } from './ZCMapGeometry';
-import { zcReinforcementSpawnHexOf } from './ZCMonsterPresentation';
+import { zcReinforcementSpawnHexOf, ZCMonsterFocusToggleKind } from './ZCMonsterPresentation';
 import type { IZCMonsterFocusToggleResult } from './ZCMonsterPresentation';
 import { captureZCMatchConfig, ZCMatchConfig, ZCPveDefenceConfig, type ZCMatchMap } from './ZCMatchConfig';
 import { ZCSnapshotCodec } from './ZCSnapshotCodec';
@@ -54,6 +57,13 @@ export const ZC_MAX_TICK_SECONDS = 5;
 */
 const ZC_AI_MIN_DEVELOP_INTERVAL_SECONDS = 1;
 const EMPTY_CONNECTED_DEVELOPED_HEXES: readonly number[] = [];
+/** 守卫塔开火音效按技能行定职业；未登记时近战兜底战士、远程/范围兜底射手。 */
+const ZC_TOWER_AUDIO_TRAITS: Readonly<Record<number, ZCAttackTrait>> = Object.freeze({
+    30691: ZCAttackTrait.Archer,
+    30692: ZCAttackTrait.Mage,
+    30693: ZCAttackTrait.Archer,
+    30694: ZCAttackTrait.Mage,
+});
 
 /** 投影对象的内部可变版本：对外仍经 `ZCGameRenderHex` 的只读视图暴露。*/
 interface ZCMutableRenderHex {
@@ -65,7 +75,7 @@ interface ZCMutableRenderHex {
     connectedDevelopedHexIds: readonly number[];
 }
 
-import { ZCArtifactSystem } from './systems/ZCArtifactSystem';
+import { ZCArtifactEffectType, ZCArtifactSystem, type IZCAiArtifactState } from './systems/ZCArtifactSystem';
 // 神器「希瓦的守护」的伤害要等全屏水浪播完才生效 ⇒ 延迟量取特效总时长（唯一真源）。
 import { ZC_ARTIFACT_WATER_IMPACT_SECONDS } from './ZCArtifactWaterFx';
 import { ZCAttackResolutionSystem, type IZCAttackResolutionContext, type IZCStructureDamageSource } from './systems/ZCAttackResolutionSystem';
@@ -81,7 +91,7 @@ import {
 import { ZCGroundZoneSystem, type IZCGroundZoneContext } from './systems/ZCGroundZoneSystem';
 import { ZCLegacyCombatSystem, type IZCLegacyCombatContext } from './systems/ZCLegacyCombatSystem';
 import { ZCOutcomeSystem, type IZCOutcomeContext } from './systems/ZCOutcomeSystem';
-import { ZCSkillTriggerSystem, type IZCSkillCastArgs, type IZCSkillTriggerContext, type ZCSkillCastKey } from './systems/ZCSkillTriggerSystem';
+import { ZCSkillTriggerSystem, type IZCSkillCastArgs, type IZCSkillTriggerContext, ZCSkillCastKey } from './systems/ZCSkillTriggerSystem';
 import { ZCStatusResolutionSystem, type IZCStatusResolutionContext } from './systems/ZCStatusResolutionSystem';
 import { ZCTargetingSystem, type ZCTargetingContext } from './systems/ZCTargetingSystem';
 import {
@@ -102,7 +112,7 @@ import {
     ZCDeckCard,
     ZCUnitDefinition,
 } from './ZCCombatCatalog';
-import type { ZCRuntimeRules } from './ZCGameRuntimeConfig';
+import type { IZCCarriedArtifact, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import {
     ZCLegacySkillEffectRuntime,
     type ZCLegacyBuffApplication,
@@ -129,8 +139,8 @@ import {
     isZCAwakeMonster, isZCNeutralResourceBuilding, neutralResourceItemOf, ZCNeutralResourceType,
     type IZCNeutralResourceItem,
 } from './ZCNeutralResourceGroup';
+export { ZCActionFailureReason } from './ZCGameTypes';
 export type {
-    ZCActionFailureReason,
     ZCActionResult,
     ZCBuildingCooldownState,
     ZCBuildingType,
@@ -180,14 +190,14 @@ export type {
 
 import type {
     DeepReadonly,
-    ZCActionFailureReason,
     ZCActionResult,
-    ZCBuildingCooldownState, ZCCardReveal,
+    ZCBuildingCooldownState,
+    ZCCardReveal,
     ZCCombatEvent,
     ZCCombatTarget,
     ZCDamageSource,
     ZCDevelopResult,
-    ZCFloatText, ZCGameStatus,
+    ZCFloatText,
     ZCHexActivation,
     ZCHexState,
     ZCHitFx,
@@ -195,7 +205,7 @@ import type {
     ZCProjectileState,
     ZCScoreBreakdown,
     ZCSnapshot,
-    ZCUnitState
+    ZCUnitState,
 } from './ZCGameTypes';
 
  /** 《占城大师》PVE 对局纯逻辑层，不依赖 Cocos API。
@@ -288,6 +298,7 @@ const HIT_FX_SECONDS = 0.15;
 */
 const SPAWN_OFFSET_RADIUS = HEX_GRID_LOGICAL_ROW_STEP / 2 - 1;
 interface ZCEffectiveDefinitionCacheEntry {
+    artifact: IZCCarriedArtifact | undefined;
     readonly revision: number;
     readonly inherited: ZCUnitState['inheritedStats'];
     readonly gateSize: ZCUnitState['gateSize'];
@@ -317,6 +328,7 @@ export class ZCGameModel {
     /** 模型能力表：各系统 context 从这里取子集，见 `IZCModelServices`。*/
     private readonly services: IZCModelServices;
     private readonly movement: ZCMovementSystem;
+    private aiArtifactWaterStarted = false;
     private readonly economyContext: ZCEconomyContext;
     private readonly definitions: ReadonlyMap<string, ZCUnitDefinition>;
     /** 静态技能/星级修正按阵营隔离并预计算，tick 内不再分配临时对象。*/
@@ -396,6 +408,7 @@ export class ZCGameModel {
             //  追踪导弹：把攻击系统构造好的弹体写进对局状态（复用既有 `state.projectiles` 口径，
             //  弹道飞行 / 碰撞 / 命中结算都在 `ZCProjectileSystem` + `resolveProjectileHit` 里完成）。
             pushProjectile: (projectile) => { this.state.projectiles.push(projectile); },
+            emitAudioCue: (unit, kind) => this.emitUnitAudioCue(unit, kind),
         };
     }
     private readonly legacyCombatContext: IZCLegacyCombatContext = {
@@ -607,7 +620,7 @@ export class ZCGameModel {
             // 区域波次的吸血需回溯源单位并校验其仍在场；注意 attackResolutionContext 在此之后构造，需通过闭包延迟访问。
             lifestealFromHit: (sourceUnitId, hitText) => {
                 const source = this.units.byId.get(sourceUnitId);
-                if (!source || source.battleState === 'dead') return;
+                if (!source || source.battleState === ZCUnitBattleState.Dead) return;
                 ZCAttackResolutionSystem.applyLifesteal(source, hitText, this.attackResolutionContext);
             },
         };
@@ -688,6 +701,9 @@ export class ZCGameModel {
                 radius: 0,
                 damage: 0,
                 empowered: projectile.empowered,
+                audioCue: projectile.explodeOnArrival === true && (projectile.arriveDamage ?? 0) > 0
+                    ? ZCCombatAudioCue.Explosion
+                    : ZCCombatAudioCue.Mute,
                 startedAt: this.state.elapsedSeconds,
                 // 配置了 burstEffectSeconds 时按动画整段时长保留表现，否则使用默认 0.5 秒。
                 durationSeconds: projectile.burstEffectSeconds ?? 0.5,
@@ -717,6 +733,7 @@ export class ZCGameModel {
             radius: 0,
             damage: 0,
             empowered: projectile.empowered,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: this.state.elapsedSeconds,
             durationSeconds: fadeSeconds,
             beamHold: true,
@@ -749,6 +766,12 @@ export class ZCGameModel {
             ownerBuildingLevels: this.config.ownerBuildingLevels,
             ownerWallSkills: this.config.ownerWallSkills,
             onNeutralReward: (hexId, itemId, owner, item) => {
+                const artifact = this.aiArtifactFor(owner);
+                if (artifact && item.artifactCharge > 0) {
+                    const state = this.aiArtifactState(owner);
+                    state.artifactCharge += item.artifactCharge;
+                    ZCArtifactSystem.normalizeCharge(state, artifact);
+                }
                 this.pushNeutralReward(hexId, itemId, owner, item);
             },
         };
@@ -768,7 +791,7 @@ export class ZCGameModel {
                 const position = this.unitPosition(unit);
                 // 治疗飘字使用独立上升时长（0.2 秒上升 75 像素），与伤害飘字保持不同节奏。
                 this.pushFloatText({
-                    kind: 'heal', owner: unit.owner, value: amount,
+                    kind: ZCExtraFloatTextKind.Heal, owner: unit.owner, value: amount,
                     x: position.x, y: position.y,
                     durationSeconds: FLOAT_TEXT_HEAL_SECONDS,
                 });
@@ -805,6 +828,7 @@ export class ZCGameModel {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: now,
             //  寿命 = clip 时长（目录里的 `healAuraSeconds`）。短了会「播一半没了」，
             //  长了会在末帧停住 —— 两个方向都不报错，所以只认目录那一格。
@@ -829,7 +853,6 @@ export class ZCGameModel {
                             name: `减速${Math.round(p.slowRatio * 100)}%`,
                             statMods: { moveSpeedPct: -p.slowRatio * 100 },
                             durationSeconds: 1,
-                            refreshOnReapply: true,
                         });
                     }
                 }
@@ -858,7 +881,7 @@ export class ZCGameModel {
             grantGold: (owner, amount, hexId) => {
                 const center = this.hexCenter(hexId);
                 this.grantGold(owner, amount, center.x, center.y,
-                    FLOAT_TEXT_GOLD_INCOME_SECONDS, 'goldincome');
+                    FLOAT_TEXT_GOLD_INCOME_SECONDS, ZCExtraFloatTextKind.GoldIncome);
                 //  需求row12 / row13：「建筑生成金币的倒计时结束也播放一次
                 //【建筑生成单位动画】」「基地和金矿建筑生成金币时，也播放一次建筑的抖动效果，
                 // 效果和已经做好的【建筑生成单位角色】动画一致」。
@@ -900,6 +923,7 @@ export class ZCGameModel {
             bonuses: this.services.bonuses,
             goalHomeId: (owner, fromHexId) => this.goalHomeId(owner, fromHexId),
             frozenSeconds: () => this.state.enemyFrozenSeconds,
+            frozenByAiArtifact: owner => this.isFrozenByAiArtifact(owner),
             hex: this.services.hex, hasExposedWall: this.services.hasExposedWall,
             moveUnitToHex: (unit, id) => this.moveUnitToHex(unit, id),
         });
@@ -969,6 +993,7 @@ export class ZCGameModel {
             //  self_cast / random_strike 没有 castXxx 回调（一个自己挂增益、一个走 strike），
             //  由触发系统在「CD 已消费 / 开火命中」那一拍回调过来，口径与其它车道一致。
             announceCast: (unit, behaviorKey) => this.announceActiveCast(unit, behaviorKey),
+            emitSkillAudio: (unit) => this.emitUnitAudioCue(unit, ZCCombatAudioCue.Skill),
             unitPosition: (unit) => this.services.unitPosition(unit),
             selectSkillTarget: (unit, radius, mode, canHit) => ZCTargetingSystem.acquireSkillUnit(
                 unit, this.state.units, radius, this.targetingContext, mode, canHit),
@@ -1030,7 +1055,7 @@ export class ZCGameModel {
                 const item = neutralResourceItemOf(point.itemId);
                 if (item && !item.feature && !isZCNeutralResourceBuilding(item)
                     && hex && hex.owner !== 'neutral' && !hex.neutralResourceId && !hex.developmentResolved
-                    && hex.building === 'none' && hex.state !== 'ruins') {
+                    && hex.building === ZCBuildingType.None && hex.state !== ZCTileState.Ruins) {
                     ZCTileSystem.finishDevelopment(hex, this.config);
                 }
             }
@@ -1090,7 +1115,7 @@ export class ZCGameModel {
             mapConfig: this.config.map,
             terrainRevision: this.topologyRevision,
             simulationStepSeconds: ZC_SIMULATION_STEP_SECONDS,
-            interpolationAlpha: this.state.status === 'playing'
+            interpolationAlpha: this.state.status === ZCGameStatus.Playing
                 ? Math.max(0, Math.min(1, (this.state.pendingSeconds ?? 0) / ZC_SIMULATION_STEP_SECONDS))
                 : 1,
             owners: this.activeOwners,
@@ -1168,10 +1193,14 @@ export class ZCGameModel {
 
     /** 一次性表现通知的唯一消费入口；由对局编排层取走后交给动态渲染。*/
     drainPresentationEvents(): ZCBattlePresentationEvents {
+        const aiArtifactWaterStarted = this.aiArtifactWaterStarted;
+        this.aiArtifactWaterStarted = false;
         return {
+            ...(aiArtifactWaterStarted ? { aiArtifactWaterStarted } : {}),
             buildingShakes: this.presentation.drainBuildingShakes(),
             buildingDestructions: this.presentation.drainBuildingDestructions(),
             monsterDeaths: this.presentation.drainMonsterDeaths(),
+            audioCues: this.presentation.drainAudioCues(),
         };
     }
 
@@ -1180,18 +1209,20 @@ export class ZCGameModel {
     definitionForUnit(id: string): ZCUnitDefinition { return this.unitDefinition(id); }
     /**
      * 战斗音效取「攻击方职业 + 普攻/主动技能行」，是 `ZCBattleAudio` 的唯一数据源。
-     * `activeSkillIds` 只装武将技 / 副轨两行：被动表现事件也带 skillId，不区分会在没施法时响技能音。
+     * 支持存活单位、已退场单位滞留事件（经 `unitCards` 兜底）、收服野怪及主角（1001）。
     */
     attackInfoForUnit(id: number): {
         readonly trait: ZCAttackTrait;
         readonly attackSkillId: number;
         readonly activeSkillIds: readonly number[];
     } | undefined {
-        const unit = this.units.byId.get(id);
-        if (!unit) return undefined;
-        const trait = this.traitOfAttackerUnitId(id);
+        const identity = this.units.byId.get(id) ?? this.unitCards.get(id);
+        if (!identity) return undefined;
+        const definition = this.definitions.get(identity.unitId);
+        if (!definition) return undefined;
+        const trait = this.traitForUnitIdentity(identity.owner, identity.cardId, definition);
         if (!trait) return undefined;
-        const profile = this.unitDefinition(unit.unitId).attackProfile;
+        const profile = definition.attackProfile;
         const activeSkillIds: number[] = [];
         if (Number.isFinite(profile.empoweredSkillId) && (profile.empoweredSkillId as number) > 0) {
             activeSkillIds.push(profile.empoweredSkillId as number);
@@ -1200,6 +1231,39 @@ export class ZCGameModel {
             activeSkillIds.push(profile.secondarySkillId as number);
         }
         return { trait, attackSkillId: profile.skillId, activeSkillIds };
+    }
+
+    private traitForUnitIdentity(
+        owner: ZCOwner,
+        cardId: string,
+        definition: ZCUnitDefinition,
+    ): ZCAttackTrait | undefined {
+        if (definition.captain) return ZCAttackTrait.Warrior;
+        const card = this.cardById(owner, cardId) ?? findCatalogCard(cardId);
+        if (card?.traits?.attack) return card.traits.attack;
+        for (const candidateOwner of this.activeOwners) {
+            const candidate = this.cards[candidateOwner].get(cardId);
+            if (candidate?.traits?.attack) return candidate.traits.attack;
+        }
+        return undefined;
+    }
+
+    private towerAudioTrait(skillId: number, mode: ZCCombatEventType): ZCAttackTrait {
+        const explicit = ZC_TOWER_AUDIO_TRAITS[skillId];
+        if (explicit) return explicit;
+        return mode === ZCCombatEventType.Melee ? ZCAttackTrait.Warrior : ZCAttackTrait.Archer;
+    }
+
+    private emitUnitAudioCue(unit: ZCUnitState, kind: Exclude<ZCCombatAudioCue, ZCCombatAudioCue.Mute>): void {
+        if (unit.owner !== ZCOwner.Player) return;
+        const info = this.attackInfoForUnit(unit.id);
+        if (!info) return;
+        this.presentation.pushAudioCue({
+            owner: unit.owner,
+            trait: info.trait,
+            kind,
+            startedAt: this.state.elapsedSeconds,
+        });
     }
     /**
      * 玩家方传说卡放主动技能时，推一条「卡面形象 + 技能名」通报（事件路径）。
@@ -1369,55 +1433,58 @@ export class ZCGameModel {
         const context = this.attackResolutionContext;
         let casted: boolean;
         switch (key) {
-        case 'secondary_fan':
+        case ZCSkillCastKey.SecondaryFan:
             return ZCSkillResolutionSystem.castFanSkill(state, unit, context, runtime, args?.target);
-        case 'self_aura':
+        case ZCSkillCastKey.SelfAura:
             casted = ZCSkillResolutionSystem.castSelfAura(state, unit, context, runtime, args?.target);
             break;
         case ZCSkillTriggerSystem.BOLT_STRIKE.key:
             return ZCSkillTriggerSystem.BOLT_STRIKE.resolve(state, unit, context, runtime, args?.target);
-        case 'chain_damage':
+        case ZCSkillCastKey.ChainDamage:
             casted = ZCSkillResolutionSystem.castChainLightning(state, unit, context, runtime);
             break;
-        case 'summon_unit':
+        case ZCSkillCastKey.SummonUnit:
             casted = ZCSummonSystem.summonUnits(unit, this.summonContext, runtime);
             break;
-        case 'roar':
+        case ZCSkillCastKey.Roar:
             return ZCSkillResolutionSystem.castRoar(state, unit, context, runtime);
-        case 'storm_zone':
+        case ZCSkillCastKey.StormZone:
             casted = ZCSkillResolutionSystem.castStorm(state, unit, context, runtime);
             break;
-        case 'ray_beam':
+        case ZCSkillCastKey.RayBeam:
             casted = ZCSkillResolutionSystem.castRayBeam(state, unit, context, runtime, args?.statusId);
             break;
-        case 'fire_zone':
+        case ZCSkillCastKey.FireZone:
             casted = ZCSkillResolutionSystem.castFireZone(state, unit, context, runtime);
             break;
-        case 'trap_place':
+        case ZCSkillCastKey.TrapPlace:
             casted = ZCSkillResolutionSystem.castTrap(state, unit, context, runtime);
             break;
-        case 'splash_shot':
+        case ZCSkillCastKey.SplashShot:
             casted = ZCSkillResolutionSystem.castSplashShot(state, unit, context, runtime, args?.statusId, args?.target);
             break;
-        case 'wind_bolt':
+        case ZCSkillCastKey.WindBolt:
             casted = ZCSkillResolutionSystem.castWindBolt(state, unit, context, runtime);
             break;
-        case 'missile_barrage':
+        case ZCSkillCastKey.MissileBarrage:
             casted = ZCSkillResolutionSystem.castBarrageShot(state, unit, context, runtime);
             break;
-        case 'burst_aura':
-        case 'spore_burst':
+        case ZCSkillCastKey.BurstAura:
+        case ZCSkillCastKey.SporeBurst:
             casted = ZCSkillResolutionSystem.castBurstSkill(
-                state, unit, context, runtime, args?.statusId, key === 'burst_aura' ? 'venom' : 'burst');
+                state, unit, context, runtime, args?.statusId, key === ZCSkillCastKey.BurstAura ? 'venom' : 'burst');
             break;
-        case 'fan_slow':
+        case ZCSkillCastKey.FanSlow:
             casted = ZCSkillResolutionSystem.castFanSweep(state, unit, context, runtime, args?.statusId);
             break;
-        case 'charge_shield':
+        case ZCSkillCastKey.ChargeShield:
             casted = !!args?.dash && ZCSkillResolutionSystem.castChargeDash(state, unit, context, args.dash) > 0;
             break;
         }
         if (casted) this.announceActiveCast(unit, key);
+        if (casted && key !== ZCSkillCastKey.BurstAura && key !== ZCSkillCastKey.SporeBurst && key !== ZCSkillCastKey.ChargeShield) {
+            this.emitUnitAudioCue(unit, ZCCombatAudioCue.Skill);
+        }
         return casted;
     }
 
@@ -1530,7 +1597,7 @@ export class ZCGameModel {
     */
     private grantGold(
         owner: ZCOwner, amount: number, x: number, y: number, floatSeconds: number,
-        kind: 'gold' | 'goldincome' = 'gold',
+        kind: ZCFloatTextKind = ZCExtraFloatTextKind.Gold,
     ): void {
         if (!Number.isFinite(amount) || amount <= 0) return;
         this.setGold(owner, this.goldOf(owner) + amount);
@@ -1602,15 +1669,15 @@ export class ZCGameModel {
     /** 建筑建造/工作周期的圆形进度条数据。*/
     buildingCooldown(hexId: number): ZCBuildingCooldownState | null {
         const hex = this.hex(hexId);
-        if (!hex || hex.building === 'none') return null;
-        const card = hex.building !== 'hq' && hex.cardId && hex.owner !== 'neutral'
+        if (!hex || hex.building === ZCBuildingType.None) return null;
+        const card = hex.building !== ZCBuildingType.Hq && hex.cardId && hex.owner !== 'neutral'
             ? this.cardById(hex.owner, hex.cardId)
             : undefined;
-        const cycleSeconds = hex.building === 'hq'
+        const cycleSeconds = hex.building === ZCBuildingType.Hq
             ? this.rules.hqIncomeIntervalSeconds
-            : hex.building === 'tower' && hex.towerId !== undefined
+            : hex.building === ZCBuildingType.Tower && hex.towerId !== undefined
                 ? this.towerDefinition(hex.towerId).intervalSeconds
-                : card ? (hex.building === 'barracks'
+                : card ? (hex.building === ZCBuildingType.Barracks
                     ? ZCEconomySystem.recruitIntervalSeconds(hex, card, this.economyContext)
                     : this.buildingCycleSeconds(hex, card)) : 0;
         return ZCEconomySystem.buildingCooldown(this.state, hex, card, cycleSeconds);
@@ -1625,7 +1692,7 @@ export class ZCGameModel {
         const cached = this.connectedDevelopedCache.get(hexId);
         if (cached) return cached;
         const start = this.hex(hexId);
-        if (!start || (!start.developmentResolved && start.building === 'none')) {
+        if (!start || (!start.developmentResolved && start.building === ZCBuildingType.None)) {
             this.connectedDevelopedCache.set(hexId, EMPTY_CONNECTED_DEVELOPED_HEXES);
             return EMPTY_CONNECTED_DEVELOPED_HEXES;
         }
@@ -1637,7 +1704,7 @@ export class ZCGameModel {
                 if (connected.has(neighborId)) continue;
                 const neighbor = this.hex(neighborId);
                 if (neighbor.owner !== start.owner
-                    || (!neighbor.developmentResolved && neighbor.building === 'none')) continue;
+                    || (!neighbor.developmentResolved && neighbor.building === ZCBuildingType.None)) continue;
                 connected.add(neighborId);
                 queue.push(neighborId);
             }
@@ -1674,7 +1741,7 @@ export class ZCGameModel {
         const { hex, item } = site;
         const cost = item.towerCost ?? 0;
         if (this.goldOf(owner) < cost) {
-            return this.fail(`金币不足，需要 ${cost}。`, 'insufficientGold');
+            return this.fail(`金币不足，需要 ${cost}。`, ZCActionFailureReason.InsufficientGold);
         }
         this.clearHexRenderMap();
         this.setGold(owner, this.goldOf(owner) - cost);
@@ -1699,11 +1766,11 @@ export class ZCGameModel {
     private towerPointAt(
         hexId: number,
     ): { hex: ZCHexState; item: IZCNeutralResourceItem & { towerId: number } } | null {
-        if (this.state.status !== 'playing') return null;
+        if (this.state.status !== ZCGameStatus.Playing) return null;
         const hex = this.hex(hexId);
         const config = this.config.map.hexes[hexId];
         if (!hex || !config?.playable) return null;
-        if (hex.building !== 'none' || hex.state === 'ruins' || hex.developmentResolved) return null;
+        if (hex.building !== ZCBuildingType.None || hex.state === ZCTileState.Ruins || hex.developmentResolved) return null;
         const item = neutralResourceItemOf(hex.neutralResourceId);
         if (!item || item.resourceType !== ZCNeutralResourceType.Tower || item.towerId === undefined) return null;
         return { hex, item: item as IZCNeutralResourceItem & { towerId: number } };
@@ -1713,7 +1780,7 @@ export class ZCGameModel {
         owner: ZCOwner,
         hexId: number,
     ): { ok: true; hex: ZCHexState; item: IZCNeutralResourceItem & { towerId: number } } | { ok: false; message: string } {
-        if (this.state.status !== 'playing') return { ok: false, message: '本局已经结束。' };
+        if (this.state.status !== ZCGameStatus.Playing) return { ok: false, message: '本局已经结束。' };
         const point = this.towerPointAt(hexId);
         if (!point) return { ok: false, message: '该地块当前不可建造防御塔。' };
         const { hex, item } = point;
@@ -1803,7 +1870,7 @@ export class ZCGameModel {
     }
 
     addDebugGold(amount: number): ZCActionResult {
-        if (this.state.status !== 'playing') return this.fail('本局已经结束。');
+        if (this.state.status !== ZCGameStatus.Playing) return this.fail('本局已经结束。');
         const gold = this.goldOf(ZCOwner.Player) + amount;
         if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(gold)) {
             return this.fail('金币数量必须为正整数，且增加后不能超出安全整数范围。');
@@ -1814,7 +1881,7 @@ export class ZCGameModel {
 
     /** GM 覆盖本局后续我方抽卡；不改卡组、金币费用或 AI 抽卡。*/
     setDebugDrawCard(cardId: string, count: number): ZCActionResult {
-        if (this.state.status !== 'playing') return this.fail('本局已经结束。');
+        if (this.state.status !== ZCGameStatus.Playing) return this.fail('本局已经结束。');
         if (!Number.isSafeInteger(count) || count <= 0) return this.fail('翻格次数必须为正整数。');
         const card = this.cards[ZCOwner.Player].get(cardId) ?? findCatalogCard(cardId);
         if (!card || !cardTypeToBuilding(card.type)) return this.fail(`战斗卡不存在或不能翻格生成：${cardId}`);
@@ -1825,14 +1892,14 @@ export class ZCGameModel {
     }
 
     developHex(hexId: number): ZCDevelopResult {
-        if (this.state.status !== 'playing') return this.fail('本局已经结束。');
+        if (this.state.status !== ZCGameStatus.Playing) return this.fail('本局已经结束。');
         const hex = this.hex(hexId);
         if (!hex) return this.fail('地块不存在。');
         if (!this.canPlayerDevelop(hexId)) return this.fail('该地块当前不可开发。');
         // 这一条带结构化原因：棋盘上给不出「钱不够」的可见反馈（那格的图标与价格照旧），
         // 只能由 HUD 的金币栏表达 ⇒ 表现层要看 `reason` 而不是这段中文。
         if (this.goldOf(ZCOwner.Player) < hex.developmentCost) {
-            return this.fail(`金币不足，需要 ${hex.developmentCost}。`, 'insufficientGold');
+            return this.fail(`金币不足，需要 ${hex.developmentCost}。`, ZCActionFailureReason.InsufficientGold);
         }
         this.clearHexRenderMap();
         this.setGold(ZCOwner.Player, this.goldOf(ZCOwner.Player) - hex.developmentCost);
@@ -1846,7 +1913,7 @@ export class ZCGameModel {
      * 点击到结算隔 `ZC_ARTIFACT_WATER_IMPACT_SECONDS`（35 帧 / 24fps ≈ 1.458s）。
     */
     useArtifact(): ZCActionResult {
-        if (this.state.status !== 'playing') return this.fail('本局已经结束。');
+        if (this.state.status !== ZCGameStatus.Playing) return this.fail('本局已经结束。');
         const activation = ZCArtifactSystem.activate(this.state, this.rules);
         if (activation.ok === false) {
             return this.fail(activation.reason === 'cooldown' ? '神器正在冷却。' : '神器尚未充满。');
@@ -1887,24 +1954,76 @@ export class ZCGameModel {
     }
 
     /** 一次神器结算的实际效果。 */
-    private resolveArtifactImpact(): void {
-        ZCArtifactSystem.applyEffect(this.state, this.rules);
+    private resolveArtifactImpact(owner: ZCOwner = ZCOwner.Player, damage = this.rules.artifactDamage): void {
+        if (owner === ZCOwner.Player) ZCArtifactSystem.applyEffect(this.state, this.rules);
         this.clearHexRenderMap();
         for (const unit of this.state.units) {
-            if (unit.owner === ZCOwner.Player || unit.battleState === 'dead') continue;
+            if (unit.owner === owner || unit.battleState === ZCUnitBattleState.Dead) continue;
             //  神器那一下单独一档飘字：蓝字（#4495df）+ 暴击字号，见 `ZCCombatFloatTextKind.Artifact`。
-            this.damageUnit(unit, this.rules.artifactDamage, {
-                owner: ZCOwner.Player, kind: ZCDamageSourceKind.Artifact, floatTextKind: ZCCombatFloatTextKind.Artifact,
+            this.damageUnit(unit, damage, {
+                owner, kind: ZCDamageSourceKind.Artifact, floatTextKind: ZCCombatFloatTextKind.Artifact,
             });
         }
         this.removeDeadUnits();
     }
 
+    private aiArtifactFor(owner: ZCOwner) {
+        if (owner === ZCOwner.Player) return undefined;
+        const id = this.config.aiArtifactIds?.[owner];
+        return id ? this.rules.carriedArtifacts?.[id] : undefined;
+    }
+
+    private aiArtifactState(owner: ZCOwner): IZCAiArtifactState {
+        const artifacts = this.state.aiArtifacts ??= {};
+        return artifacts[owner] ??= {
+            artifactReadyUses: 0,
+            artifactCharge: 0,
+            artifactCooldown: 0,
+            pendingAt: [],
+            effectUntil: 0,
+        };
+    }
+
+    private isFrozenByAiArtifact(owner: ZCOwner): boolean {
+        const states = this.state.aiArtifacts;
+        if (!states) return false;
+        for (const caster of this.activeOwners) {
+            if (caster !== owner && states[caster]?.effectUntil > this.state.elapsedSeconds
+                && this.aiArtifactFor(caster)?.effectType === ZCArtifactEffectType.FreezeDamage) return true;
+        }
+        return false;
+    }
+
+    private advanceAiArtifacts(dt: number): void {
+        const states = this.state.aiArtifacts;
+        if (!states) return;
+        const now = this.state.elapsedSeconds;
+        for (const owner of this.activeOwners) {
+            const state = states[owner];
+            const artifact = state && this.aiArtifactFor(owner);
+            if (!artifact) continue;
+            state.artifactCooldown = Math.max(0, state.artifactCooldown - dt);
+            while (state.pendingAt.length && state.pendingAt[0] <= now + 1e-9) {
+                state.pendingAt.shift();
+                state.effectUntil = now + artifact.effectSeconds;
+                this.resolveArtifactImpact(owner, artifact.effectValue);
+            }
+            if (this.developedCount(owner) === 0 || !ZCArtifactSystem.activate(state, artifact).ok) continue;
+            this.pushFrameEvent(owner, FRAME_OP_SKILL, []);
+            if (artifact.effectType === ZCArtifactEffectType.FreezeDamage) {
+                state.pendingAt.push(now + ZC_ARTIFACT_WATER_IMPACT_SECONDS);
+                this.aiArtifactWaterStarted = true;
+            } else {
+                state.effectUntil = now + artifact.effectSeconds;
+            }
+        }
+    }
+
     // 时间推进：建筑、经济、单位与胜负结算都从这里进入。
     tick(deltaSeconds: number): void {
-        if (this.state.status !== 'playing' || !Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
+        if (this.state.status !== ZCGameStatus.Playing || !Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
         this.state.pendingSeconds = (this.state.pendingSeconds ?? 0) + Math.min(deltaSeconds, ZC_MAX_TICK_SECONDS);
-        while (this.state.pendingSeconds + 1e-9 >= ZC_SIMULATION_STEP_SECONDS && this.state.status === 'playing') {
+        while (this.state.pendingSeconds + 1e-9 >= ZC_SIMULATION_STEP_SECONDS && this.state.status === ZCGameStatus.Playing) {
             this.state.pendingSeconds = Math.max(0, this.state.pendingSeconds - ZC_SIMULATION_STEP_SECONDS);
             this.advance(ZC_SIMULATION_STEP_SECONDS);
         }
@@ -1918,6 +2037,7 @@ export class ZCGameModel {
         this.matchWinner = null;
         this.territoryCountsReady = false;
         this.territoryCounts.clear();
+        this.aiArtifactWaterStarted = false;
         this.state = ZCSnapshotCodec.createInitialState(this.config, this.random);
         // 同 `restoreOrCreateState`：新开一局，AI 时钟预置成一个完整间隔，首格不被 openGrideTime 拖后。
         this.state.aiClock = this.aiDevelopIntervalSeconds;
@@ -1999,7 +2119,8 @@ export class ZCGameModel {
         //  `damageUnit` 的飘字取 `unitPosition(target)`，那是"此刻"的坐标；若在本步移动之前结算，
         //  飘字记的是移动前的点，与同一帧快照里的 `freeX/freeY` 差一步位移（实测 0.378px）。
         //  冻结晚 0.05s 生效无感 —— 换来的是"飘字就在兵身上"这条能绝对相等地钉住。
-        if (this.state.status === 'playing') this.flushArtifactImpacts();
+        if (this.state.status === ZCGameStatus.Playing) this.flushArtifactImpacts();
+        if (this.state.status === ZCGameStatus.Playing) this.advanceAiArtifacts(dt);
         this.refreshTileStates();
         // 首领关默认由配置的波次出怪、跳过通用敌方翻格；但只要本关配了 NPC 卡组
         // （`npcDeckFromTeam` = `npcTeam.npcCard` 投影），防守方仍要按卡组翻地块发育 ——
@@ -2086,7 +2207,7 @@ export class ZCGameModel {
 
     private updateTowers(dt: number): void {
         for (const tower of this.state.hexes) {
-            if (tower.building !== 'tower' || tower.owner === 'neutral' || !this.isBuildingOperational(tower)) continue;
+            if (tower.building !== ZCBuildingType.Tower || tower.owner === 'neutral' || !this.isBuildingOperational(tower)) continue;
             const towerCard = tower.cardId ? this.cardById(tower.owner, tower.cardId) : undefined;
             const hasTowerId = tower.towerId !== undefined;
             if (!hasTowerId && !towerCard) continue;
@@ -2103,7 +2224,7 @@ export class ZCGameModel {
             let targetDistance = Number.POSITIVE_INFINITY;
             const candidates = this.unitsInRadius(tower.id, this.towerRangeHexOf(towerDef));
             for (const unit of candidates) {
-                if (unit.battleState === 'dead' || unit.owner === tower.owner) continue;
+                if (unit.battleState === ZCUnitBattleState.Dead || unit.owner === tower.owner) continue;
                 const distance = this.geometry.distance(tower.id, unit.sourceHexId);
                 if (distance < targetDistance || (distance === targetDistance && target && unit.id < target.id)) {
                     target = unit;
@@ -2149,11 +2270,20 @@ export class ZCGameModel {
                             radius: (skillProfile.areaRadius ?? 0) * this.rules.combatDistanceScale,
                             damage: Math.round(damage),
                             empowered: false,
+                            audioCue: ZCCombatAudioCue.Mute,
                             startedAt: this.state.elapsedSeconds,
                             durationSeconds: 0.32,
                         });
                     }
                     this.damageUnit(target, Math.round(damage), { owner: tower.owner, kind: ZCDamageSourceKind.Building });
+                }
+                if (tower.owner === ZCOwner.Player) {
+                    this.presentation.pushAudioCue({
+                        owner: tower.owner,
+                        trait: this.towerAudioTrait(skillId, skillProfile?.mode ?? ZCCombatEventType.Melee),
+                        kind: ZCCombatAudioCue.Attack,
+                        startedAt: this.state.elapsedSeconds,
+                    });
                 }
             } else {
                 const targetCard = this.cardById(target.owner, target.cardId);
@@ -2163,6 +2293,14 @@ export class ZCGameModel {
                 const damage = baseDamage * bonuses.towerAttackMultiplier
                     * cardCounterMultiplier(towerCard!, targetCard, this.config.counters) * this.rules.combatDamageMultiplier;
                 this.damageUnit(target, Math.round(damage), { owner: tower.owner, kind: ZCDamageSourceKind.Building });
+                if (tower.owner === ZCOwner.Player && towerCard?.traits?.attack) {
+                    this.presentation.pushAudioCue({
+                        owner: tower.owner,
+                        trait: towerCard.traits.attack,
+                        kind: ZCCombatAudioCue.Attack,
+                        startedAt: this.state.elapsedSeconds,
+                    });
+                }
             }
         }
     }
@@ -2297,7 +2435,7 @@ export class ZCGameModel {
         const seen = this.structureHexScratch;
         seen.clear();
         //  1. 锁定格（子弹原本要打的那一格）—— 与改前逐字一致。
-        if (projectile.targetKind !== 'unit') {
+        if (projectile.targetKind !== ZCCombatTargetKind.Unit) {
             const locked = this.structureTargetOfHex(projectile.targetId, projectile.owner);
             if (locked) { out.push(locked); seen.add(locked.id); }
         }
@@ -2309,7 +2447,7 @@ export class ZCGameModel {
         }
         //  目标单位的落脚格：跳过（见上面「目标所在的格不算障碍」）。
         let targetHexId = -1;
-        if (projectile.targetKind === 'unit') {
+        if (projectile.targetKind === ZCCombatTargetKind.Unit) {
             const target = this.units.byId.get(projectile.targetId);
             if (target) targetHexId = this.geometry.hexIdAt(target.freeX, target.freeY) ?? -1;
         }
@@ -2336,7 +2474,7 @@ export class ZCGameModel {
         if (isZCAwakeMonster(hex)) return { kind: ZCCombatTargetKind.Building, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: null };
         if (hex.owner === 'neutral' || hex.owner === owner) return null;
         if (this.hasExposedWall(hex)) return { kind: ZCCombatTargetKind.Wall, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: null };
-        if (hex.building !== 'none' && hex.hp > 0 && hex.wallHp <= 0) return { kind: ZCCombatTargetKind.Building, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: hex.cardId };
+        if (hex.building !== ZCBuildingType.None && hex.hp > 0 && hex.wallHp <= 0) return { kind: ZCCombatTargetKind.Building, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: hex.cardId };
         return null;
     }
 
@@ -2449,7 +2587,7 @@ export class ZCGameModel {
         sourceUnitId: number,
         precedingHitText: ZCFloatText | null = null,
     ): void {
-        if (target.battleState === 'dead' || !chance || chance <= 0) return;
+        if (target.battleState === ZCUnitBattleState.Dead || !chance || chance <= 0) return;
         if (this.random() >= Math.min(1, chance)) return;
         // Old Client marks the whole hit as Seckill. Remove the numeric hit queued just before
         // this roll and merge its actual damage into one execute battle text.
@@ -2495,7 +2633,7 @@ export class ZCGameModel {
         if (!result) return null;
         if (result.applied > 0) {
             //  逐卡归属：攻击方必须是单位（塔 / 神器没有卡身份），承受方按目标兵的卡记。
-            if (source.kind === 'unit') this.creditCardDamage(source.unitId, result.applied);
+            if (source.kind === ZCDamageSourceKind.Unit) this.creditCardDamage(source.unitId, result.applied);
             this.creditCardTaken(target, result.applied);
         }
         const position = this.unitPosition(target);
@@ -2505,7 +2643,7 @@ export class ZCGameModel {
         // 但攻方不是玩家 ⇒ 不带前缀；我方被另一个玩家扣血 ⇒ 也不带，只要负号 + 血量。
         const dealtByPlayer = tone === 'normal' && this.isPlayerSeat(source.owner);
         const floatText = tone === 'none' ? null : this.pushFloatText({
-            kind: source.floatTextKind ?? 'damage',
+            kind: source.floatTextKind ?? ZCCombatFloatTextKind.Damage,
             owner: source.owner === 'neutral' ? target.owner : source.owner,
             ...(tone === 'playerLoss' ? { takenFromPlayer: true as const } : {}),
             ...(dealtByPlayer ? { dealtByPlayer: true as const } : {}),
@@ -2551,7 +2689,7 @@ export class ZCGameModel {
             now: this.state.elapsedSeconds,
             trait,
             owner: target.owner,
-            surface: 'unit',
+            surface: ZCCombatTargetKind.Unit,
             // 受击特效跟着被打的那只的体型走。取不到定义就按 1（= 烘焙原样），
             // 绝不因为查不到而把闪白缩成 0。
             targetScale: this.definitions.get(target.unitId)?.prefabSize ?? 1,
@@ -2646,7 +2784,7 @@ export class ZCGameModel {
             }
             const exposed = ZCTileSystem.hasExposedWall(this.state, this.config.map, hex);
             if (exposed) this.exposedWalls.add(hex.id);
-            if (!exposed && (hex.owner === 'neutral' || hex.building === 'none' || hex.hp <= 0 || hex.wallHp > 0)) continue;
+            if (!exposed && (hex.owner === 'neutral' || hex.building === ZCBuildingType.None || hex.hp <= 0 || hex.wallHp > 0)) continue;
             this.targetHexes.push(hex);
             if (hex.owner === 'neutral') continue;
             for (const [owner, bucket] of this.candidateHexesByOwner) {
@@ -2658,14 +2796,14 @@ export class ZCGameModel {
     private broadcastStructureGuardAggro(attacker: IZCStructureDamageSource, defenderOwner: ZCOwner | 'neutral', hexId: number): void {
         if (!attacker || attacker.id === undefined || defenderOwner === 'neutral' || attacker.owner === defenderOwner) return;
         const attackerUnit = this.units.byId.get(attacker.id);
-        if (!attackerUnit || attackerUnit.battleState === 'dead' || attackerUnit.hp <= 0) return;
+        if (!attackerUnit || attackerUnit.battleState === ZCUnitBattleState.Dead || attackerUnit.hp <= 0) return;
         const center = this.hexCenter(hexId);
         if (!center || typeof center.x !== 'number' || typeof center.y !== 'number') return;
         const GUARD_RADIUS_SQ = 150 * 150; // 约 1.5 格守家求援半径
         for (const unit of this.state.units) {
-            if (unit.owner !== defenderOwner || unit.captain || unit.battleState === 'dead' || unit.hp <= 0) continue;
+            if (unit.owner !== defenderOwner || unit.captain || unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) continue;
             // 若当前正在与目标贴身肉搏交战（普攻前摇或等待），不打断既有决斗
-            const inCombat = (unit.battleState === 'attack' || unit.battleState === 'waitAttack')
+            const inCombat = (unit.battleState === ZCUnitBattleState.Attack || unit.battleState === ZCUnitBattleState.WaitAttack)
                 && this.unitTargeting.isInAttackRange(unit);
             if (inCombat) continue;
             const distSq = (unit.freeX - center.x) ** 2 + (unit.freeY - center.y) ** 2;
@@ -2693,7 +2831,7 @@ export class ZCGameModel {
         this.broadcastStructureGuardAggro(unit, wall.owner, wall.id);
         this.creditCardDamage(unit.id, result.applied);
         // 同 `damageBuilding`：飘字按完整命中伤害，扣血/统计按实际值。
-        const floatText = this.pushFloatText({ kind: 'damage', owner: unit.owner, value: result.damageBeforeHpCap,
+        const floatText = this.pushFloatText({ kind: ZCCombatFloatTextKind.Damage, owner: unit.owner, value: result.damageBeforeHpCap,
             appliedDamage: result.applied,
             x: center.x, y: center.y, durationSeconds: this.rules.floatTextDamageSeconds ?? FLOAT_TEXT_DAMAGE_SECONDS });
         if (ZCDC_LOG_DAMAGE_FLOAT) {
@@ -2703,7 +2841,7 @@ export class ZCGameModel {
             });
         }
         //  城墙受击特效：与飘字同一坐标（格心），职业取攻击方。
-        this.pushStructureHitFx(unit.id, wall.owner, result.applied, center, 'wall');
+        this.pushStructureHitFx(unit.id, wall.owner, result.applied, center, ZCCombatTargetKind.Wall);
         if (!result.killed) return;
         this.invalidateTerrain();
         if (skills?.burstDamage === undefined || wall.wallBurstDone) return;
@@ -2736,7 +2874,7 @@ export class ZCGameModel {
     toggleMonsterFocusResult(hexId: number, owner: ZCOwner = ZCOwner.Player): IZCMonsterFocusToggleResult {
         const idle: IZCMonsterFocusToggleResult = { ok: false, kind: null, reason: null };
         const hex = this.state.hexes[hexId];
-        if (this.state.status !== 'playing' || !this.activeOwners.includes(owner) || !hex) return idle;
+        if (this.state.status !== ZCGameStatus.Playing || !this.activeOwners.includes(owner) || !hex) return idle;
         const wasFocused = hex.neutralFeature?.focusOwners?.includes(owner) === true;
         const reason = this.neutralFeatures.focusBlockReason(this.state, hex, owner);
         if (reason !== null) return { ok: false, kind: null, reason };
@@ -2746,7 +2884,7 @@ export class ZCGameModel {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
             }
         }
-        return { ok: true, kind: wasFocused ? 'cancelled' : 'started', reason: null };
+        return { ok: true, kind: wasFocused ? ZCMonsterFocusToggleKind.Cancelled : ZCMonsterFocusToggleKind.Started, reason: null };
     }
 
     private damageBuilding(unit: IZCStructureDamageSource, building: ZCHexState, damage: number): void {
@@ -2813,9 +2951,9 @@ export class ZCGameModel {
             }
             return;
         }
-        if (building.building === 'none' || building.hp <= 0) return;
+        if (building.building === ZCBuildingType.None || building.hp <= 0) return;
         const summonsDefenceBoss = this.pveDefence && building.owner === ZCOwner.Enemy
-            && building.id === this.homeId(ZCOwner.Enemy) && building.building === 'hq';
+            && building.id === this.homeId(ZCOwner.Enemy) && building.building === ZCBuildingType.Hq;
         const defender = building.owner;
         const result = ZCDamageResolutionSystem.damageBuilding(
             this.state, building, damage, unit, this.damageResolutionContext);
@@ -2825,7 +2963,7 @@ export class ZCGameModel {
         this.creditCardDamage(unit.id, result.applied);
         // 飘字显示「完整命中伤害」（`damageBeforeHpCap`），统计与吸血走实际扣血（`applied`）——
         // 击杀那一下如果按实际扣血显示，玩家会看到「打了 60、只跳 20」。
-        const floatText = this.pushFloatText({ kind: 'damage', owner: unit.owner, value: result.damageBeforeHpCap,
+        const floatText = this.pushFloatText({ kind: ZCCombatFloatTextKind.Damage, owner: unit.owner, value: result.damageBeforeHpCap,
             appliedDamage: result.applied,
             x: center.x, y: center.y, durationSeconds: this.rules.floatTextDamageSeconds ?? FLOAT_TEXT_DAMAGE_SECONDS });
         if (ZCDC_LOG_DAMAGE_FLOAT) {
@@ -2837,7 +2975,7 @@ export class ZCGameModel {
         //  建筑受击特效：锚点仍是格心，视图按 `surface = 'building'` 抬到建筑图中心
         //  （`ZCGameHex.prefab` 的 `BuildingIcon` 在 +15.65px）——需求。
         //  `defender` 必须在伤害结算之前抓（拆掉那一拍 `building.owner` 已被改成攻方）。
-        this.pushStructureHitFx(unit.id, defender, result.applied, center, 'building');
+        this.pushStructureHitFx(unit.id, defender, result.applied, center, ZCCombatTargetKind.Building);
         if (!result.killed) return;
         if (defender !== 'neutral') this.captainSystem.onBuildingDestroyed(this.state, defender, building.id);
         if (summonsDefenceBoss) this.spawnDueDefenceWaves(true);
@@ -2888,6 +3026,8 @@ export class ZCGameModel {
             const affordableTop = choices.slice(0, Math.min(4, choices.length));
             const choice = affordableTop[Math.floor(this.random() * affordableTop.length)];
             this.setGold(owner, this.goldOf(owner) - choice.developmentCost);
+            const artifact = this.aiArtifactFor(owner);
+            if (artifact) ZCArtifactSystem.chargeFromDevelopment(this.aiArtifactState(owner), artifact);
             this.developFor(owner, choice);
         }
     }
@@ -3147,10 +3287,13 @@ export class ZCGameModel {
     }
 
     private effectiveUnitDefinition(unit: ZCUnitState): ZCUnitDefinition {
+        const artifactActive = !unit.captain && this.state.aiArtifacts?.[unit.owner]?.effectUntil > this.state.elapsedSeconds;
+        const artifact = artifactActive ? this.aiArtifactFor(unit.owner) : undefined;
         const revision = this.statusSystem.revisionOf(String(unit.id));
         const cached = this.effectiveCache.get(unit.id);
         if (cached
             && cached.revision === revision
+            && cached.artifact === artifact
             && cached.gateSize === unit.gateSize
             && cached.gateScale === unit.gateScale
             && cached.gateMove === unit.gateMoveMultiplier
@@ -3186,7 +3329,16 @@ export class ZCGameModel {
                 attackHitTime: Math.min(attackDuration, base.attackHitTime),
             };
         }
+        if (artifact?.effectType === ZCArtifactEffectType.Attack) {
+            def = { ...def, attack: def.attack * (1 + artifact.effectValue) };
+        } else if (artifact?.effectType === ZCArtifactEffectType.MoveSpeed) {
+            def = {
+                ...def,
+                moveSpeed: def.moveSpeed * (1 + artifact.effectValue),
+            };
+        }
         this.effectiveCache.set(unit.id, {
+            artifact,
             revision,
             inherited: unit.inheritedStats,
             gateSize: unit.gateSize,
@@ -3222,7 +3374,7 @@ export class ZCGameModel {
     private removeDeadUnits(): void {
         let write = 0;
         for (const unit of this.state.units) {
-            if (unit.battleState === 'dead' && unit.deathRemoveAt <= this.state.elapsedSeconds) {
+            if (unit.battleState === ZCUnitBattleState.Dead && unit.deathRemoveAt <= this.state.elapsedSeconds) {
                 this.units.remove(unit);
                 this.statusSystem.removeAll(String(unit.id));
                 this.effectiveCache.delete(unit.id);
@@ -3406,7 +3558,7 @@ export class ZCGameModel {
     private developedCount(owner: ZCOwner): number {
         let count = 0;
         for (const hex of this.state.hexes) {
-            if (hex.owner === owner && hex.building !== 'none' && hex.hp > 0) count++;
+            if (hex.owner === owner && hex.building !== ZCBuildingType.None && hex.hp > 0) count++;
         }
         return count;
     }

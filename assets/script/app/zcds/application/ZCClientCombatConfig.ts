@@ -3,9 +3,9 @@ import { resolveCardLevelAttrs } from '../../card/CardLevelAttr';
 import { lineupAttackTotal } from '../../card/CardLineupPower';
 import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { IZCBattleBuildingLevels, IZCBattleWallIds, ZCBattleHero, ZCBattleHeroAttrs, ZCBattleHeroModifier, ZCBattleStart, ZCBattleUnit } from '../../battle/BattleStartModel';
-import { battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_RATE_KEYS } from '../../battle/BattleStartModel';
+import { battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_RATE_KEYS, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
 import { findCatalogCard, type ZCDeckCard } from '../model/ZCCombatCatalog';
-import { ownersForPlayerCount, ZCOwner, ZCPlayerCount, type ZCSection } from '../model/ZCMapConfig';
+import { ownersForPlayerCount, ZCOwner, ZCPlayerCount, type ZCSection, ZCCityMode } from '../model/ZCMapConfig';
 import { captureZCMatchConfig, type IZCBattleRates, type IZCWallSkills, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
 import type { ZCCompiledModifierLoadout } from '../model/ZCModifierRuntime';
 import { compileZCCampGemLoadouts, compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans, type ZCModifierCatalogs } from '../model/ZCModifierRuntime';
@@ -82,7 +82,7 @@ function battleMapOf(config: ZCMatchConfig, battle: ZCBattleStart | null | undef
     const owners = ownersForPlayerCount(map.playerCount ?? 2);
     const units = battleUnitsByOwner(map.playerCount ?? 2, battle, selfRoleId);
     const assignments = info.unitHomeIndexes ?? [];
-    const needsSelection = map.cityMode === 'select' && assignments.length === 0;
+    const needsSelection = map.cityMode === ZCCityMode.Select && assignments.length === 0;
     if (battle.units.length !== owners.length
         || new Set(battle.units.map(unit => unit.unitId)).size !== owners.length
         || !needsSelection && (assignments.length !== owners.length
@@ -389,8 +389,10 @@ function compileOwnerLoadouts(
         }
     }
     if (unit?.modifyIds?.length) {
+        const { wallModifierIds } = ZC_RUNTIME_CONFIG.snapshot;
+        const campModifierIds = unit.modifyIds.filter(id => !wallModifierIds?.has(id));
         const targetUnitIds = new Set(heroes.map((hero) => String(hero.heroId)));
-        loadouts.push(...compileZCCampGemLoadouts(unit.modifyIds, targetUnitIds, config.units, catalogs));
+        loadouts.push(...compileZCCampGemLoadouts(campModifierIds, targetUnitIds, config.units, catalogs));
     }
     return loadouts;
 }
@@ -457,6 +459,7 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
     let reflectChancePct = 0;
     let reflectDamagePct = 0;
     for (const id of new Set(unit.modifyIds)) {
+        if (!runtime.wallModifierIds?.has(id)) continue;
         for (const operation of modifiers.get(id)?.modify ?? []) {
             if (operation.type !== '修改属性' || !operation.data || typeof operation.data !== 'object') continue;
             const attrs = operation.data as Readonly<Record<string, unknown>>;
@@ -466,7 +469,7 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
             };
             hpPct += value('城墙生命值提升百分比') ?? 0;
             damageReductionPct += value('城墙受到伤害降低') ?? 0;
-            if (runtime.wallSkillModifierIds?.has(id)) burstPct += value('死亡爆炸伤害百分比') ?? 0;
+            burstPct += value('死亡爆炸伤害百分比') ?? 0;
             reflectChancePct += value('城墙反伤概率') ?? 0;
             reflectDamagePct += value('城墙反弹伤害百分比') ?? 0;
         }
@@ -546,7 +549,8 @@ export function buildZCClientCombatConfig(
     }
     const ownerDecks: Partial<Record<ZCOwner, readonly ZCDeckCard[]>> = {};
     const ownerWallIds: Partial<Record<ZCOwner, IZCBattleWallIds>> = {};
-    const ownerWallSkills: Partial<Record<ZCOwner, IZCWallSkills>> = { ...config.ownerWallSkills };
+    const ownerWallSkills: Partial<Record<ZCOwner, IZCWallSkills>> = rosterContext.usesServerRoster
+        ? {} : { ...config.ownerWallSkills };
     const ownerBuildingLevels: Partial<Record<ZCOwner, IZCBattleBuildingLevels>> = {};
     const ownerHqMaxHp: Partial<Record<ZCOwner, number>> = {};
     const mineId = String(ZC_BATTLE_BUILDING_IDS.mine);
@@ -578,11 +582,19 @@ export function buildZCClientCombatConfig(
     const ownerDefenceTowers = rosterContext.usesServerRoster
         ? mapClientRosterOwners(rosterContext, (_owner, unit) => unit?.towers ?? [])
         : config.ownerDefenceTowers;
+    const aiArtifactIds: Partial<Record<ZCOwner, number>> = {};
+    for (const owner of rosterContext.owners) {
+        const unit = rosterContext.unitsByOwner[owner];
+        if (owner === ZCOwner.Player || !unit || unit.unitType !== ZC_BATTLE_UNIT_TYPE.Robot
+            || !(unit.artifactLevel > 0) || !config.rules.carriedArtifacts?.[unit.artifactId]) continue;
+        aiArtifactIds[owner] = unit.artifactId;
+    }
     const playerDeck = ownerDecks.player ?? config.playerDeck;
     const enemyDeck = ownerDecks.enemy ?? config.enemyDeck;
     return {
         config: captureZCMatchConfig(Object.assign({}, config, {
             map: battleMapOf(config, battle, selfRoleId), playerDeck, enemyDeck, ownerDecks, modifiers, ownerRates,
+            aiArtifactIds: rosterContext.usesServerRoster ? aiArtifactIds : config.aiArtifactIds,
             ...(captainSpawnSeconds === undefined ? {} : { captainSpawnSeconds }),
             ownerBuildingLevels: Object.keys(ownerBuildingLevels).length ? ownerBuildingLevels : undefined,
             ownerWallIds: rosterContext.usesServerRoster ? ownerWallIds : config.ownerWallIds,

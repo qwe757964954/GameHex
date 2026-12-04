@@ -1354,36 +1354,38 @@ test('D. 文案：宝箱空奖励提示', () => {
 test('E. ⚠️ JUMP_TYPE 数值与老端 ModelJump.ts 逐字一致', () => {
     // 值是**配置表里的数字**（dayChallengeActTask.goto / taskUnion.goto），
     // 重排会让「前往」跳到别的系统上，且不报错。
-    assert.equal(JUMP_TYPE.NONE, 0);
-    assert.equal(JUMP_TYPE.HERO, 1);
-    assert.equal(JUMP_TYPE.FIGHT, 2);
-    assert.equal(JUMP_TYPE.EQUIP_BUILD, 3);
-    assert.equal(JUMP_TYPE.MILTIAATTR, 4);
-    assert.equal(JUMP_TYPE.ARMY, 5);
-    assert.equal(JUMP_TYPE.EQUIP_UPLV, 6);
-    assert.equal(JUMP_TYPE.FAST_FIGHT, 7);
-    assert.equal(JUMP_TYPE.SHOP, 8);
-    assert.equal(JUMP_TYPE.HANG, 9);
-    assert.equal(JUMP_TYPE.LEAGUE, 10);
-    assert.equal(JUMP_TYPE.LEAGUE_SHOP, 11);
-    assert.equal(JUMP_TYPE.LEAGUE_DONATE, 12);
-    assert.equal(JUMP_TYPE.DAY_CHALLENGE, 13);
-    assert.equal(JUMP_TYPE.SHEN_YUAN, 14);
-    assert.equal(JUMP_TYPE.EQUIP_DESTROY, 15);
-    assert.equal(JUMP_TYPE.EQUIP_INSTANCE, 16);
-    assert.equal(JUMP_TYPE.CITY_BUILD, 17);
-    assert.equal(JUMP_TYPE.GENERAL, 18);
-    assert.equal(JUMP_TYPE.ADVISOR, 19);
-    assert.equal(JUMP_TYPE.GUARD_JIAN_GE, 20);
-    assert.equal(JUMP_TYPE.PLEASGOD, 21);
-    assert.equal(JUMP_TYPE.RANK, 22);
-    assert.equal(JUMP_TYPE.FIRST_CHARGE, 23);
+    assert.equal(JUMP_TYPE.None, 0);
+    assert.equal(JUMP_TYPE.Hero, 1);
+    assert.equal(JUMP_TYPE.Fight, 2);
+    assert.equal(JUMP_TYPE.EquipBuild, 3);
+    assert.equal(JUMP_TYPE.MilitiaAttr, 4);
+    assert.equal(JUMP_TYPE.Army, 5);
+    assert.equal(JUMP_TYPE.EquipUplv, 6);
+    assert.equal(JUMP_TYPE.FastFight, 7);
+    assert.equal(JUMP_TYPE.Shop, 8);
+    assert.equal(JUMP_TYPE.Hang, 9);
+    assert.equal(JUMP_TYPE.League, 10);
+    assert.equal(JUMP_TYPE.LeagueShop, 11);
+    assert.equal(JUMP_TYPE.LeagueDonate, 12);
+    assert.equal(JUMP_TYPE.DayChallenge, 13);
+    assert.equal(JUMP_TYPE.ShenYuan, 14);
+    assert.equal(JUMP_TYPE.EquipDestroy, 15);
+    assert.equal(JUMP_TYPE.EquipInstance, 16);
+    assert.equal(JUMP_TYPE.CityBuild, 17);
+    assert.equal(JUMP_TYPE.General, 18);
+    assert.equal(JUMP_TYPE.Advisor, 19);
+    assert.equal(JUMP_TYPE.GuardJianGe, 20);
+    assert.equal(JUMP_TYPE.PleasGod, 21);
+    assert.equal(JUMP_TYPE.Rank, 22);
+    assert.equal(JUMP_TYPE.FirstCharge, 23);
     assert.equal(JUMP_TYPE.BattleToken, 24);
-    assert.equal(JUMP_TYPE.GUARDS, 25);
-    assert.equal(JUMP_TYPE.SPIN_ACTIVITY, 26);
-    // 全枚举 0..26 无空洞
+    assert.equal(JUMP_TYPE.Guards, 25);
+    assert.equal(JUMP_TYPE.SpinActivity, 26);
+    // 全枚举 0..26 无空洞（数值枚举的 `Object.values` 会带成员名反查，只取数字）
     assert.deepEqual(
-        Object.values(JUMP_TYPE).slice().sort((a, b) => a - b),
+        Object.values(JUMP_TYPE)
+            .filter((value): value is number => typeof value === 'number')
+            .sort((a, b) => a - b),
         Array.from({ length: 27 }, (_v, i) => i),
     );
 });
@@ -1391,10 +1393,10 @@ test('E. ⚠️ JUMP_TYPE 数值与老端 ModelJump.ts 逐字一致', () => {
 test('E. ⚠️ 已登记目标：往哪跳 + 怎么打开（stack / switch / self）', () => {
     // `switch` = 切 tab / 切流程 ⇒ 必须先关发起页，否则弹窗盖住新页面（看着像没反应）
     for (const [goto, target] of [
-        [JUMP_TYPE.HERO, 'roleMain'],
-        [JUMP_TYPE.FIGHT, 'arenaTab'],
-        [JUMP_TYPE.EQUIP_BUILD, 'roleMain'],
-        [JUMP_TYPE.FAST_FIGHT, 'matching'],
+        [JUMP_TYPE.Hero, 'roleMain'],
+        [JUMP_TYPE.Fight, 'arenaTab'],
+        [JUMP_TYPE.EquipBuild, 'roleMain'],
+        [JUMP_TYPE.FastFight, 'matching'],
     ] as const) {
         const route = resolveActivityJump(goto);
         assert.ok(route, `goto=${goto} 没登记`);
@@ -1404,9 +1406,9 @@ test('E. ⚠️ 已登记目标：往哪跳 + 怎么打开（stack / switch / se
 
     // `stack` = 弹窗目标，叠在发起页之上（关掉目标就回到每日任务）
     for (const [goto, target] of [
-        [JUMP_TYPE.HANG, 'hang'],
-        [JUMP_TYPE.LEAGUE_SHOP, 'leagueShop'],
-        [JUMP_TYPE.LEAGUE_DONATE, 'leagueDonate'],
+        [JUMP_TYPE.Hang, 'hang'],
+        [JUMP_TYPE.LeagueShop, 'leagueShop'],
+        [JUMP_TYPE.LeagueDonate, 'leagueDonate'],
         [JUMP_TYPE.BattleToken, 'battleToken'],
     ] as const) {
         const route = resolveActivityJump(goto);
@@ -1416,7 +1418,7 @@ test('E. ⚠️ 已登记目标：往哪跳 + 怎么打开（stack / switch / se
     }
 
     // 每日挑战就是本页 ⇒ self（不关窗、不做动作）
-    const self = resolveActivityJump(JUMP_TYPE.DAY_CHALLENGE);
+    const self = resolveActivityJump(JUMP_TYPE.DayChallenge);
     assert.ok(self, 'goto=13 没登记');
     assert.equal(self!.kind, 'self');
     assert.equal(self!.target, 'self');
@@ -1426,7 +1428,7 @@ test('E. ⚠️ 装备强化（3）不能接 CardUpgradePage —— 它要卡牌
     // `CardUpgradePage.onOpen(userData)` 必须有卡牌实例，凭空打开拿不到数据。
     // ⇒ 本端降级成「角色主界面（领地 tab，装备栏所在页）」，
     //    这也正是老端那个「装备进化」浮层的常规入口（`TabRoleMain.ts:224`）。
-    const route = resolveActivityJump(JUMP_TYPE.EQUIP_BUILD);
+    const route = resolveActivityJump(JUMP_TYPE.EquipBuild);
     assert.equal(route!.target, 'roleMain');
     const upgradePage = readFileSync('assets/script/app/card/CardUpgradeModel.ts', 'utf8');
     assert.ok(

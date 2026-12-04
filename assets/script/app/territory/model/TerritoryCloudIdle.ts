@@ -72,8 +72,37 @@ export const TERRITORY_CLOUD_IDLE_LOOPS = 2;
 /** 相邻两列起手的间隔（秒）—— 越小，那一道波扫得越急。 */
 export const TERRITORY_CLOUD_IDLE_COLUMN_STEP = 0.9;
 
-/** 一波演完到下一波起手之间的休息（秒）。常驻动画，别连着播。 */
-export const TERRITORY_CLOUD_IDLE_REST_SECONDS = 12;
+/**
+ * **交叠**：下一波在前一波还剩这么多秒时起手（2026-12-03 第 96 批）。
+ *
+ * 用户原话：「云层的呼吸动画是无缝循环的，现在是播了 1 次中间会等待冷却吗」——
+ * 旧口径是「演一波 → 歇 12s → 换一批云」，休息期整片**完全静止**，看起来就是「播一次、停一下」。
+ * 现在改成两波交叠：前一波还在右边收尾，后一波已经从左边起手，屏幕上**没有全静的帧**。
+ *
+ * 直接给 0（不交叠、首尾硬接）不行：新波一定从最左列起手，那道「从左往右」的扫动规律会外露，
+ * 读作「云在被同一阵风反复吹」。留这一小截尾巴，两波在两端重叠，节奏就藏起来了。
+ */
+export const TERRITORY_CLOUD_IDLE_OVERLAP_SECONDS = 3;
+
+/**
+ * 交叠时长的**上限比例**：`min(OVERLAP_SECONDS, 一波时长 × 这个比例)`。
+ *
+ * 列少的时候一波本身只有 8~9s，固定交叠 3s 已经占三分之一；再短的场上（一两列）
+ * 若还按 3s 交叠，会出现「刚起手就已经到期」⇒ 一帧起一波，屏幕上飘满云。
+ */
+export const TERRITORY_CLOUD_IDLE_OVERLAP_RATIO = 0.25;
+
+/** 同时最多几条波在跑。`2` 就够：再多也不会更"无缝"，只会成倍烧 CPU。 */
+export const TERRITORY_CLOUD_IDLE_MAX_WAVES = 2;
+
+/** 一波都没编出来（云刚好全被另一波占着 / 坐标全废）时隔这么久再试，别每帧空转。 */
+export const TERRITORY_CLOUD_IDLE_RETRY_SECONDS = 1;
+
+/** 这一波实际用多长的交叠（秒）：`0` 表示不交叠（波太短 / 入参非法）。 */
+export function territoryCloudIdleOverlap(seconds: number): number {
+    if (!Number.isFinite(seconds) || !(seconds > 0)) return 0;
+    return Math.min(TERRITORY_CLOUD_IDLE_OVERLAP_SECONDS, seconds * TERRITORY_CLOUD_IDLE_OVERLAP_RATIO);
+}
 
 /** 分列的桶宽（逻辑 px）：约云图宽的 1/3 ⇒ 屏幕宽度上十来列，"逐列"才看得出来。 */
 export const TERRITORY_CLOUD_IDLE_COLUMN_WIDTH = 66;
@@ -158,21 +187,26 @@ export function territoryCloudIdleColumns(
  * 起点按列号依次后延（"从左往右的逐列过渡"）。
  *
  * `round` 是"第几波"：换一波就换一批云，否则玩家会发现每次都是同样那几朵在动。
+ * `exclude` 是**已经被别的波占着的云**（两波交叠时传前一波的全部 `index`）——
+ * 一朵云同一时刻只能有一条波在写它的坐标 / 缩放，撞上就是两个时间轴抢同一只节点
+ * （症状：云一边往左一边往右，抖成一团）。整列被排空时这列这波就不动。
  * 入参不合法 ⇒ `{ units: [], seconds: 0 }`（视图据此不动）。
  */
 export function territoryCloudIdleWave(
     xs: readonly number[],
     round: number,
     columnWidth: number = TERRITORY_CLOUD_IDLE_COLUMN_WIDTH,
+    exclude?: ReadonlySet<number>,
 ): ITerritoryCloudIdleWave {
     const columns = territoryCloudIdleColumns(xs, columnWidth);
     if (!columns.length) return { units: [], seconds: 0 };
+    const skip = exclude && typeof exclude.has === 'function' ? exclude : null;
     const turn = Number.isFinite(round) ? Math.floor(round) : 0;
     const units: ITerritoryCloudIdleUnit[] = [];
     for (const { column, indexes } of columns) {
         // 种子里带列号 ⇒ 同一波里每列的"抽哪几朵"和"起手抖多少"各不相干。
         const seed = column * 131 + turn * 7919;
-        for (const index of pickColumnIndexes(indexes, seed)) {
+        for (const index of pickColumnIndexes(indexes, seed, skip)) {
             units.push({
                 index,
                 column,
@@ -201,13 +235,23 @@ function scaleMinOf(seed: number, index: number): number {
  *
  * 用**排序取前 k** 而不是"逐个掷骰子"：后者在 10 朵的列里有概率一朵都不选
  * （`0.6^10 ≈ 0.6%`，几百列一屏每秒都在抽，总能看到空列）。
+ *
+ * `exclude` 命中的云先剔掉再抽；`k` 仍按**整列原始朵数**算（不按剩下的算），
+ * 于是「这一列本来动 3 朵」这件事不会因为另一波占了 1 朵就变成动 3 朵里极少的那档 ——
+ * 少了就少动一朵，不会全列静止。
  */
-function pickColumnIndexes(indexes: readonly number[], seed: number): readonly number[] {
+function pickColumnIndexes(
+    indexes: readonly number[],
+    seed: number,
+    exclude: ReadonlySet<number> | null = null,
+): readonly number[] {
+    const pool = exclude ? indexes.filter((index) => !exclude.has(index)) : indexes;
+    if (!pool.length) return [];
     const span = TERRITORY_CLOUD_IDLE_PICK_MAX - TERRITORY_CLOUD_IDLE_PICK_MIN + 1;
     const want = TERRITORY_CLOUD_IDLE_PICK_MIN
         + Math.floor(hash01(seed, indexes.length, 11) * span);
-    const count = Math.min(indexes.length, Math.max(0, want));
-    const scored = indexes.map((index) => ({ index, noise: hash01(seed, index, 23) }));
+    const count = Math.min(pool.length, Math.max(0, want));
+    const scored = pool.map((index) => ({ index, noise: hash01(seed, index, 23) }));
     scored.sort((a, b) => (a.noise === b.noise ? a.index - b.index : a.noise - b.noise));
     return scored.slice(0, count).map((item) => item.index);
 }
@@ -254,4 +298,128 @@ export function territoryCloudIdlePose(
         started: true,
         done: false,
     };
+}
+
+// ============================================================
+// 波次调度（两波交叠 ⇒ 无缝）
+// ============================================================
+
+/**
+ * 一条**在跑**的波。
+ *
+ * 与 {@link ITerritoryCloudIdleWave} 的区别：那个是「这一波动哪些云」（纯数据、由 `round` 决定），
+ * 这个是「它演到哪了」—— 后者是随时间变的，所以只在调度里出现。
+ */
+export interface ITerritoryCloudIdleWaveState {
+    readonly round: number;
+    readonly units: readonly ITerritoryCloudIdleUnit[];
+    /** 这一波总共多长（秒），到点就收工。 */
+    readonly seconds: number;
+    /** 已经演了多久（秒）。 */
+    elapsed: number;
+    /** 已经写过 `done` 的云（按 {@link units} 下标）：免终态每帧重写一遍。 */
+    readonly done: boolean[];
+}
+
+/**
+ * 当前有几条波在跑 + 下一波什么时候能起手。
+ *
+ * 视图只持有这一个对象（而不是散着的 `idleElapsed` / `idleUnits` / `idleSeconds` / `idleDone`）：
+ * 两波交叠之后「当前这一波」不再唯一，散字段表达的其实是「只有一波」这个旧前提。
+ */
+export interface ITerritoryCloudIdleSchedule {
+    readonly waves: readonly ITerritoryCloudIdleWaveState[];
+    /** 已经发到第几波（喂给 `territoryCloudIdleWave` 的 `round`）。 */
+    readonly round: number;
+    /** 离下次尝试起手还有几秒（`<= 0` = 立刻）。 */
+    readonly retryAfter: number;
+}
+
+/** 空调度：开局用一个空档 + `retryAfter 0` ⇒ 第一个 `tick` 立刻起第一波。 */
+export const TERRITORY_CLOUD_IDLE_SCHEDULE_EMPTY: ITerritoryCloudIdleSchedule = Object.freeze({
+    waves: Object.freeze([]) as readonly ITerritoryCloudIdleWaveState[],
+    round: 0,
+    retryAfter: 0,
+});
+
+/** 推进一拍的返回值：新调度 + 这一拍**收工**的波（视图要把它们的云批回基准位）。 */
+export interface ITerritoryCloudIdleTickResult {
+    readonly schedule: ITerritoryCloudIdleSchedule;
+    readonly finished: readonly ITerritoryCloudIdleWaveState[];
+}
+
+/**
+ * 推进一拍波次调度（纯函数，不改入参）。
+ *
+ * 规则（改之前先想清楚，四条互相咬）：
+ *
+ * 1. **先推进、再收工**：`elapsed >= seconds` 的波进 `finished` 并从活波里摘掉；
+ * 2. **只有最年轻那条到期才起手**：`elapsed >= seconds − overlap` ⇒ 起下一波。
+ *    因为最年轻的最后到期，等它到期时老的那条一定已经收工 ⇒ 交叠发生在**前后两波之间**，
+ *    不会出现三条同时跑；
+ * 3. **起手时排除活波占着的云**：一朵云只能被一条波写；
+ * 4. **一条都没有时也起手**（开局 / 刚好全收工）：`retryAfter` 走完就起，别等。
+ *
+ * 交叠是本轮的**需求本身**（用户要"无缝"），不是可选项：置 0 就退回「一波演完停一下」。
+ */
+export function territoryCloudIdleTick(
+    schedule: ITerritoryCloudIdleSchedule,
+    xs: readonly number[],
+    delta: number,
+    columnWidth: number = TERRITORY_CLOUD_IDLE_COLUMN_WIDTH,
+): ITerritoryCloudIdleTickResult {
+    const step = Number.isFinite(delta) && delta > 0 ? delta : 0;
+    const source = schedule && Array.isArray(schedule.waves) ? schedule.waves : [];
+    const live: ITerritoryCloudIdleWaveState[] = [];
+    const finished: ITerritoryCloudIdleWaveState[] = [];
+    for (const wave of source) {
+        if (!wave || !(wave.seconds > 0)) continue;
+        const elapsed = (Number.isFinite(wave.elapsed) ? wave.elapsed : 0) + step;
+        const next: ITerritoryCloudIdleWaveState = {
+            round: wave.round,
+            units: wave.units,
+            seconds: wave.seconds,
+            elapsed,
+            done: wave.done,
+        };
+        if (elapsed >= next.seconds) finished.push(next);
+        else live.push(next);
+    }
+
+    let round = schedule && Number.isFinite(schedule.round) ? Math.floor(schedule.round) : 0;
+    let retryAfter = Math.max(0, (schedule && Number.isFinite(schedule.retryAfter) ? schedule.retryAfter : 0) - step);
+
+    const newest = live.length ? live[live.length - 1] : null;
+    // 有波在跑 ⇒ 只有"最年轻那条快到点了、而且上次尝试失败的重试也已到期"才起下一波；
+    // 一条都没有 ⇒ 立刻起（`retryAfter` 只在「想交叠但云被占着」时有意义，此时已经没人在占）。
+    // 🔴 没有活波时**不受 `retryAfter` 约束**：那一支就是「无缝」本身 —— 宁可多试一次，
+    //    也不要因为上一次失败而留一帧全静。`hasField` 只是别在空场上每帧重算。
+    const hasField = Array.isArray(xs) && xs.length > 0;
+    const due = newest
+        ? live.length < TERRITORY_CLOUD_IDLE_MAX_WAVES
+            && retryAfter <= 0
+            && newest.elapsed >= newest.seconds - territoryCloudIdleOverlap(newest.seconds)
+        : hasField;
+    if (due) {
+        const taken = new Set<number>();
+        for (const wave of live) {
+            for (const unit of wave.units) taken.add(unit.index);
+        }
+        const wave = territoryCloudIdleWave(xs, round + 1, columnWidth, taken);
+        if (wave.units.length && wave.seconds > 0) {
+            round += 1;
+            live.push({
+                round,
+                units: wave.units,
+                seconds: wave.seconds,
+                elapsed: 0,
+                done: new Array(wave.units.length).fill(false),
+            });
+            retryAfter = 0;
+        } else {
+            retryAfter = TERRITORY_CLOUD_IDLE_RETRY_SECONDS;
+        }
+    }
+
+    return { schedule: { waves: live, round, retryAfter }, finished };
 }

@@ -40,6 +40,21 @@ export interface IChestSlotData {
     cost: number;
 }
 
+/**
+ * 队列里现在有没有**「可开启」（`Ready`）的宝箱** —— 入口 icon 该不该「一直晃」的判据。
+ *
+ * 需求 2026-12-03：「当战斗掉落宝箱有可打开（**不是可解锁**）的宝箱时，宝箱播放抖动动画」。
+ * 这两种状态在数据层是分开的两档，别写成 `state !== Empty`：
+ * · `Locked`  = 还没解锁（点一下要花时间/资源去解锁）⇒ **不晃**：那是「可以花体力」，不是「有东西可拿」；
+ * · `Counting`= 解锁倒计时中 ⇒ 也不晃，还没到手；
+ * · `Ready`   = 倒计时结束、点开就给奖励 ⇒ **只有它**该催玩家点。
+ *
+ * 纯函数、零 `cc`：判据放在领域模型这层，视图只管「亮 / 不亮」，单测直接枚举四种状态。
+ */
+export function chestEntryIdleShakeHinted(slots: readonly { readonly state: ChestSlotState }[]): boolean {
+    return slots.some((slot) => slot.state === ChestSlotState.Ready);
+}
+
 export function withChestActivationAvailability(
     slots: readonly Omit<IChestSlotData, 'canActivate'>[],
 ): readonly IChestSlotData[] {

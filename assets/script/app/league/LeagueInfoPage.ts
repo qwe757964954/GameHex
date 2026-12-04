@@ -15,6 +15,7 @@ import {
     type ILeagueUnionView,
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -162,8 +163,8 @@ export class LeagueInfoPage extends PopupBase {
             const result: LeagueRequestResult = await this.repository.join([view.id], this);
             if (!this.alive) return;
             // 老端 `.then()` 里什么都不做（不关面板、不刷新）⇒ 只按三态给提示
-            if (result === 'ok') return;
-            FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
+            if (result === NetRequestStatus.Ok) return;
+            FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
         } finally {
             this.busy = false;
         }

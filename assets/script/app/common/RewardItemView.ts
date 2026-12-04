@@ -200,12 +200,18 @@ export class RewardItemView extends Component {
         const cached = this.frameCache.get(path);
         if (cached) return cached;
         const assets = this.controller.resources.assets;
+        // ⚠️ `isValid` 必须放在读取 `resourceScope` 之前：Cocos 销毁组件时 `_destruct`
+        // 会把对象字段一律置空（`controller` / `frameCache` 变 `null`），而取消加载的拒绝
+        // 要晚一个微任务才到，此时 `this.controller.scope` 就是 `null.scope`。
+        // 顺序反过来会把「关窗取消」升级成未处理 Promise 拒绝（打开控制台就是一条红字）。
         // JS Map 不持有 Cocos 引用；显式租约避免切对局时共用帧被释放成 uv=null。
         const task = assets.load(spriteFramePathOf(path), SpriteFrame, { scope: this.resourceScope })
-            .then((frame) => !this.resourceScope.disposed && frame.isValid ? frame : null, (err) => {
+            .then((frame) => this.isValid && !this.resourceScope.disposed && frame.isValid ? frame : null, (err) => {
                 // 加载失败必须出声：静默吞掉会让奖励格渲染成空框、零报错（结算页看着像「没奖励」）。
                 // 关弹窗时作用域先取消在途加载（`ResourceLoadCancelledError`），那次取消是收尾，不是缺图。
-                if (!this.resourceScope.disposed) console.warn(`[RewardItemView] 奖励格资源加载失败：${path}`, err);
+                if (this.isValid && !this.resourceScope.disposed) {
+                    console.warn(`[RewardItemView] 奖励格资源加载失败：${path}`, err);
+                }
                 // 失败结果同样留在缓存里，避免同一格每次 render 重复请求、重复报警。
                 return null;
             });
@@ -237,7 +243,11 @@ export class RewardItemView extends Component {
 
         this.frame.spriteFrame = null;
         this.icon.spriteFrame = null;
-        void this.applyFrames(data.resId);
+        // 异步填充自带失败兜底：宿主是 `void` 调用，抛出去就是未处理拒绝；
+        // 组件已析构（`_destruct` 清了字段）时 `isValid` 仍可安全读，只静默收尾、不再报错。
+        void this.applyFrames(data.resId).catch((error: unknown) => {
+            if (this.isValid) console.warn('[RewardItemView] 奖励格资源填充失败', error);
+        });
     }
 
     // =====================================================================

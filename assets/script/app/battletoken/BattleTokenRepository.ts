@@ -60,6 +60,7 @@ import {
 
 import { ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 一个档位的服务器状态（老端 `VOBattleToken` 的界面所需子集）。 */
 export interface IPlanState {
     /** 该档位开没开。 */
@@ -219,7 +220,7 @@ export class RuntimeBattleTokenRepository implements IBattleTokenRepository {
             () => new RequestBattleTokenOpen({ resId }, caller, callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'BattleToken' },
         );
-        if (status !== 'ok') return status;
+        if (status !== NetRequestStatus.Ok) return status;
         // `ret === false` ⇒ 服务端说这一档已经开过了（老端此时静默）
         if (ret === false) return 'rejected';
         // 道具付费由游戏服在 Open 请求中直接扣除；只有人民币档继续走中心服支付。
@@ -243,7 +244,7 @@ export class RuntimeBattleTokenRepository implements IBattleTokenRepository {
             ),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'BattleToken' },
         );
-        if (status !== 'ok') return status;
+        if (status !== NetRequestStatus.Ok) return status;
         return applied ? 'ok' : 'failed';
     }
 
@@ -254,7 +255,7 @@ export class RuntimeBattleTokenRepository implements IBattleTokenRepository {
             () => new RequestBattleTokenReset({}, caller, () => { applied = true; }),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'BattleToken' },
         );
-        if (status !== 'ok') return status;
+        if (status !== NetRequestStatus.Ok) return status;
         return applied ? 'ok' : 'failed';
     }
 }

@@ -10,7 +10,7 @@ const { ccclass, property } = _decorator;
 export class CardSkillListView extends Component {
     /** 技能行容器（`Skills/Rows`），其下为 `CardSkillRow` 实例。 */
     @property({ type: Node, tooltip: 'Rows：技能行容器（子节点为 prefab 预建的 CardSkillRow）' })
-    rowsRoot: Node = null;
+    rowsRoot: Node = null!;
 
     /**
      * 空态提示（主城 / 金矿这类没有技能的卡）。
@@ -30,32 +30,19 @@ export class CardSkillListView extends Component {
     @property({ type: Color, tooltip: '未到解锁英雄等级时的文字色（要比背景深、但要与已解锁区分开）' })
     lockedColor: Color = new Color(138, 128, 110, 255);
 
-    private bindRows(): void {
-        if (!this.rowsRoot) return;
-        const colors = this.colors();
-        for (const row of this.rowsRoot.children) {
-            const view = row.getComponent(CardSkillRowView);
-            if (!view) continue;
-            //  行只派发 `CardLineupEvent.SkillStep`，不再需要注入宿主（见 `CardSkillRowView.step`）。
-            view.colors = colors;
-        }
-    }
-
     render(data: CardSkillListPresentation | null): void {
-        this.bindRows();
-        //  绑定缺失（老 prefab / 手工拼装的实例）时整块跳过：技能区是可选模块，
-        //  它挂了不该连带宿主弹窗一起打不开（`PopupBase.onOpen` 会把异常抛给上层）。
-        if (!this.rowsRoot) return;
-
+        //  每个行只查一次组件，在同一轮里完成「配色 + 内容」；空槽只收起，不碰组件。
+        const colors = this.colors();
         const rows = this.rowsRoot.children;
         const list = data?.rows ?? [];
 
         for (let index = 0; index < rows.length; index += 1) {
-            const view = rows[index].getComponent(CardSkillRowView);
-            if (!view) continue;
+            const row = rows[index];
             const item = list[index];
-            rows[index].active = !!item;
+            row.active = !!item;
             if (!item) continue;
+            const view = row.getComponent(CardSkillRowView);
+            view.colors = colors;
             view.render(item, data);
         }
 

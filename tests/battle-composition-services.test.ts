@@ -5,6 +5,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import type { IZCChapterBattleOutcome } from '../assets/script/app/battle/BattleResultService';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZCBattlePhaseState } from '../assets/script/app/zcds/application/ZCBattleController';
 import type { IZCGameEntry } from '../assets/script/app/zcds/application/ZCGameEntry';
 import type { IZCBattleRuntimeServices } from '../assets/script/app/zcds/application/ZCBattleRuntimeContract';
 import type { IZCBattleSettlementServices } from '../assets/script/app/zcds/application/ZCBattleSettlementController';
@@ -43,8 +44,9 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
     };
     const entry = { pveContext: null, slgBattleType: 1003 } as IZCGameEntry;
     let mounted: { dispose(): void } | null = null;
+    const phase = new ZCBattlePhaseState();
     const session = {
-        scope: new ResourceScope('battle-services-test'), current: view,
+        scope: new ResourceScope('battle-services-test'), current: view, phase,
         mount(options: { createRuntime(entry: IZCGameEntry, resources: IControllerResources): { runtime: typeof view; start(entry: IZCGameEntry, resources: IControllerResources): void; dispose(): void } }) {
             mounted = options.createRuntime(entry, resources);
             assert.equal((mounted as { runtime: typeof view }).runtime, view);
@@ -98,16 +100,17 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
         '../zcds/ZCGame': {}, './ZCGameLoader': {}, '../../territory/application/TerritorySaveStoreAdapter': {},
     }, {
         '../../zcds/application/ZCBattleRuntimeController': { ZCBattleRuntimeController: class {
-            constructor(_context: unknown, host: unknown, _settlement: unknown, services: IZCBattleRuntimeServices) {
+            constructor(_context: unknown, host: unknown, _settlement: unknown, services: IZCBattleRuntimeServices, receivedPhase: unknown) {
                 assert.equal(host, view); runtimeServices = services;
+                assert.equal(receivedPhase, phase);
                 if (failRuntime) throw failure;
             }
             start() {}
             dispose() {}
         } },
         '../../zcds/application/ZCBattleSettlementController': { ZCBattleSettlementController: class {
-            constructor(_context: unknown, services: IZCBattleSettlementServices, host: { owner: object; hasPveContext: boolean }) {
-                assert.equal(host.owner, view); assert.equal(host.hasPveContext, false); settlementServices = services;
+            constructor(_context: unknown, services: IZCBattleSettlementServices, host: { hasPveContext: boolean }) {
+                assert.equal(host.hasPveContext, false); settlementServices = services;
             }
             dispose() { calls.push(['disposeSettlement']); }
         } },
@@ -150,7 +153,7 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
             playSound: (key: string, scope: unknown) => { calls.push(['playSound', key, scope]); },
         } } },
         '../../ResConst': { GAME_AUDIO: { battleMusic: 'bgm', victory: 'win_sfx', defeat: 'lose_sfx' } },
-        '../../../framework/ui/PopupDef': { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { SYSTEM: 1 } },
+        '../../../framework/ui/PopupDef': { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { System: 1 } },
         '../../../framework/procedure/ProcedureManager': { ProcedureManager: {
             onSwitchSettled(callback: unknown) { calls.push(['watch', callback]); return () => calls.push(['unwatch']); },
         } },
@@ -254,7 +257,7 @@ test('settlement damage panel opens in the SYSTEM layer so it stays above the se
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'openDamage', phase: 'settlement', units });
         await flush();
         const damageCall = h.calls.find(call => call[0] === 'damage')!;
-        // 结算页是 PopupLayer.SYSTEM；层级先比 popupLayer 再比打开先后，面板留 NORMAL 会被压住。
+        // 结算页是 PopupLayer.System；层级先比 popupLayer 再比打开先后，面板留 Normal 会被压住。
         assert.equal((damageCall[1] as { layer?: number }).layer, 1, '结算期统计面板必须与结算页同层');
         assert.equal((damageCall[1] as { userData: { units: unknown } }).userData.units, units);
     } finally { h.dispose(); }

@@ -31,6 +31,7 @@ export type RoleOutput<T = IRoleSnapshot> =
     | { readonly kind: 'selectBag'; readonly tab: RoleBagTabId }
     | { readonly kind: 'showBag'; readonly tab: RoleBagTabId; readonly filter?: number; readonly filterName?: string }
     | { readonly kind: 'openTalent' }
+    | { readonly kind: 'openWall' }
     | { readonly kind: 'openEquipInfo'; readonly partId: number; readonly bagUniqueId?: string }
     | { readonly kind: 'openEquipEvolve'; readonly partId?: number; readonly tab?: EquipEvolveTab }
     | { readonly kind: 'openGemInfo'; readonly gemId: string }

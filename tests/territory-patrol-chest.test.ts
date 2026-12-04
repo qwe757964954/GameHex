@@ -307,7 +307,7 @@ test('固定据点点击仍走 unlock → passCell', () => {
     assert.match(model,
         /if \(isTerritoryChestSite\(site\)\) \{[\s\S]{0,300}?handleUnlockThenPass\(site, FIXED_RESOURCE_TWO_STEP_TEXTS\)/,
         '固定资源据点仍是「解锁 → 探索 → 领奖」');
-    assert.doesNotMatch(model, /site\.type === TERRITORY_SITE_TYPE\.fixedResource/,
+    assert.doesNotMatch(model, /site\.type === TERRITORY_SITE_TYPE\.FixedResource/,
         '宝箱判定不许退回「只认 fixedResource」—— 那正是这几个格子点不动的根因');
 });
 

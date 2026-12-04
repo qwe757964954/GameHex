@@ -2,7 +2,8 @@ import type { ZCAttackProfile, ZCDeckBonuses, ZCUnitDefinition } from '../ZCComb
 import { ZCCombatEventType, ZCSkillTrigger } from '../ZCCombatCatalog';
 import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCUnitBattleState, ZCUnitState } from '../ZCGameTypes';
+import type { ZCUnitState } from '../ZCGameTypes';
+import { ZCUnitBattleState } from '../ZCGameTypes';
 
 /**
  * 弹道未命中时的续飞距离（世界像素）；命中即销毁，穿透弹命中后保留穿透并在余程结束时按此延长。
@@ -38,8 +39,8 @@ export class ZCCombatSystem {
         if (unit.battleState === state) return;
         unit.battleState = state;
         unit.stateTime = 0;
-        if (state !== 'moveForward') unit.marchAngle = null;
-        if (state !== 'move' && state !== 'moveForward') {
+        if (state !== ZCUnitBattleState.MoveForward) unit.marchAngle = null;
+        if (state !== ZCUnitBattleState.Move && state !== ZCUnitBattleState.MoveForward) {
             unit.targetHexId = null;
             unit.progress = 0;
         }

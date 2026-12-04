@@ -696,7 +696,7 @@ const ANNOUNCE_PLANS = parseZCModifierCatalogs(null, null, { pvpSkillPlan: readT
 const ANNOUNCE_LOADOUT: ZCCompiledModifierLoadout = {
     sourceKey: 'test:announce', sourceKind: 'skill', targetUnitId: '68035',
     appliedModifierIds: [], rawAttributes: {}, statPatch: {}, typedModifiers: [],
-    skillPlans: ANNOUNCE_PLANS, breakdown: [], effects: [], unsupportedAttributes: [], configHash: 'test',
+    skillPlans: ANNOUNCE_PLANS, unsupportedAttributes: [], configHash: 'test',
 };
 
 const ANNOUNCE_CONFIG: ZCMatchConfig = {

@@ -50,7 +50,12 @@ export interface IBigMapCampRoleInfo {
 }
 
 /** 角色列表的查询状态（与据点状态 `campDetailStatus` 分开，两条独立协议）。 */
-export type BigMapCampRoleStatus = 'idle' | 'loading' | 'ready' | 'failed';
+export enum BigMapCampRoleStatus {
+    Idle = 'idle',
+    Loading = 'loading',
+    Ready = 'ready',
+    Failed = 'failed',
+}
 
 /** 详情面板里角色段的文案。{n} 由调用方替换成人数。 */
 export const BIGMAP_CAMP_ROLE_TEXT = {
@@ -149,8 +154,8 @@ export function formatBigMapCampRoleLines(
     status: BigMapCampRoleStatus,
 ): readonly string[] {
     if (roles.length === 0) {
-        if (status === 'failed') return [BIGMAP_CAMP_ROLE_TEXT.failed];
-        if (status === 'loading' || status === 'idle') return [BIGMAP_CAMP_ROLE_TEXT.pending];
+        if (status === BigMapCampRoleStatus.Failed) return [BIGMAP_CAMP_ROLE_TEXT.failed];
+        if (status === BigMapCampRoleStatus.Loading || status === BigMapCampRoleStatus.Idle) return [BIGMAP_CAMP_ROLE_TEXT.pending];
         return [BIGMAP_CAMP_ROLE_TEXT.empty];
     }
     return [

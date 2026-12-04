@@ -18,14 +18,13 @@
  *   本批把 remoteRef 那一格改回 `卡牌常用子弹物件/篮球`。
  *
  * ⇒ 豌豆那条 **不是数据问题**：路径与目录常量逐字节相等、拖尾表命中的 `length = 47`、
- *   真跑 `ZCCombatEffectView.render` 首帧画出 **12 段四边形**（下面第 ④ 条把它钉成可执行判据）。
+ *   真跑 `ZCCombatEffectView.render` 验证拖尾 Sprite 的尺寸、复用和显隐。
  *   「看不到拖尾」只能来自包/缓存（旧 bundle）或运行环境，不是代码与配表。
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { loadViews } from './helpers/zcds-view-fixtures';
-import { zcCombatEffectTravelSeconds } from '../assets/script/app/zcds/model/ZCCombatEffectFlight';
 import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
@@ -89,46 +88,50 @@ test('③ 拖尾表：10 颗卡牌子弹一颗都不缺（含豌豆、篮球）�
     assert.notEqual(pea.length, 67.2);
 });
 
-test('④ 真跑 render：豌豆子弹首帧画出 12 段拖尾四边形（「拖尾丢了」这条从此可执行）', () => {
-    const { load, FakeNode } = loadViews();
-    const view = new (load('./ZCCombatEffectView').ZCCombatEffectView)();
-    view.spriteNode = new FakeNode();
-    view.sprite = {};
-    const ops: string[] = [];
-    view.graphics = {
-        isValid: true,
-        clear() { ops.push('clear'); },
-        moveTo() { ops.push('moveTo'); },
-        lineTo() { ops.push('lineTo'); },
-        close() { ops.push('close'); },
-        fill() { ops.push('fill'); },
-        stroke() { ops.push('stroke'); },
-        circle() { ops.push('circle'); },
-        set fillColor(_v: unknown) {},
-        set strokeColor(_v: unknown) {},
-        set lineWidth(_v: unknown) {},
+test('④ 真跑 render：拖尾按配置对齐，复用预载图集帧，回池后清除旧拖尾', () => {
+    const { load, FakeNode, cc } = loadViews();
+    const View = load('./ZCCombatEffectView').ZCCombatEffectView;
+    const build = () => {
+        const view = new View();
+        view.spriteNode = new FakeNode();
+        view.spriteTransform = new cc.UITransform();
+        view.sprite = {};
+        view.graphics = new cc.Graphics();
+        return view;
     };
 
-    const renderBilllet = (id: number, skillId: number, path: string, now: number): number => {
-        ops.length = 0;
-        view.render({
-            id, type: 2, owner: 'player', sourceUnitId: 1, targetUnitId: 2,
-            skillId, skillName: '普攻', effectKey: null, projectileKey: null,
-            effectPrefabPath: path,
-            fromX: 0, fromY: 0, toX: 200, toY: 0, radius: 0, damage: 10, empowered: false,
-            startedAt: 0,
-            durationSeconds: zcCombatEffectTravelSeconds('projectile', 200, 500, path),
-        } as never, now, undefined, 1);
-        return ops.filter((op) => op === 'fill').length;
-    };
+    const first = build();
+    const second = build();
+    const path = ZC_EFFECT_PATHS.cardBulletPea;
+    const spec = zcEffectTrailOf(path);
+    assert.ok(spec);
+    const shot = { id: 1, type: 2, skillId: 30701, fromX: 0, fromY: 0, toX: 200, toY: 0,
+        effectPrefabPath: path, startedAt: 0, durationSeconds: 1 };
 
-    assert.equal(renderBilllet(1, 30701, ZC_EFFECT_PATHS.cardBulletPea, 0.1), 12,
-        '豌豆普攻首帧必须有 12 段拖尾（slices: 12）');
-    assert.equal(renderBilllet(2, 30702, ZC_EFFECT_PATHS.cardBulletBasket, 0.1), 12,
-        '篮球同理 —— 需求原话「子弹移动中带白色拖尾」');
-    // 第二帧不重画（局部几何只画一次，之后只变换宿主节点）。
-    assert.equal(renderBilllet(2, 30702, ZC_EFFECT_PATHS.cardBulletBasket, 0.12), 0,
-        '同一事件第二帧不该再 fill，否则每帧叠一层糊成实心');
+    const frame = { name: 'cardBulletPea' };
+    first.initialize(null, false, path, null, frame);
+    second.initialize(null, false, path, null, frame);
+    first.render(shot, .1);
+    assert.equal(first.sprite.enabled, true);
+    assert.deepEqual(first.spriteTransform.contentSize, { width: spec.length, height: spec.rootHalfWidth * 2 });
+    assert.equal(first.spriteNode.position.x, spec.startX - spec.length / 2);
+    assert.equal(first.graphics.commands.length, 0);
+
+    first.render(shot, .2);
+    second.render(shot, .2);
+    assert.equal(first.sprite.spriteFrame, frame);
+    assert.equal(second.sprite.spriteFrame, frame);
+
+    const basket = { ...shot, id: 2, effectPrefabPath: ZC_EFFECT_PATHS.cardBulletBasket };
+    const basketFrame = { name: 'cardBulletBasket' };
+    first.initialize(null, false, basket.effectPrefabPath, null, basketFrame);
+    first.render(basket, .2);
+    assert.equal(first.sprite.spriteFrame, basketFrame);
+    assert.equal(first.sprite.enabled, true);
+    first.initialize(null);
+    first.render({ ...shot, id: 3, effectPrefabPath: null }, .2);
+    assert.equal(first.sprite.enabled, false);
+    assert.equal(first.sprite.spriteFrame, null);
 });
 
 test('⑤ 顺手修掉的两处回退：Fx 模块的路径字面量、导弹弧线基线', () => {

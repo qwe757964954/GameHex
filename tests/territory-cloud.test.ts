@@ -122,11 +122,11 @@ test('挡云多边形：6 个点、逆时针、每条边**精确外移 15px**（
     const points = territoryCloudKeepOutPoints();
     assert.equal(points.length, outline.length, '六边形就要 6 个点');
 
-    // 🔴 2026-10-26 七版：基准是**地块可见轮廓**（格面 + 下方 26px 侧壁）。
+    // 🔴 2026-10-26 七版：基准是**地块可见轮廓**（格面 + 下方侧壁）。
     //    只按格面外扩时，遮罩底边比图底还高 11px ⇒ 云压在侧壁上，读成"底部 0 间隙"
     //    （用户：「底部的云层也要和地块有 15px 的间隙」）。
-    assert.equal(gridLayout.HEX_GRID_TILE_SIDE_HEIGHT, 26,
-        '侧壁高度是美术实测（126×117，草地/泥土面 y=0…91）');
+    assert.equal(gridLayout.HEX_GRID_TILE_SIDE_HEIGHT, 31,
+        '侧壁高度是美术实测（2026-12-02 换图后 128×126，台面 + 描边 y=0…95）');
     const hh = gridLayout.HEX_GRID_FACE_HEIGHT / 2;
     const bottomY = -hh - gridLayout.HEX_GRID_TILE_SIDE_HEIGHT;
     // 上面两个顶点不动、下面两个顶点整体下移一段侧壁 —— 网格底部才不会被"当成薄纸"。
@@ -2848,17 +2848,22 @@ test('视图：待机波真的摆起来了 —— 位移 <5px、缩放 <1，且�
     });
     assert.ok(swayed > 0, '30 帧过去一朵云都没动 ⇒ 待机波没接上');
 
-    // 整波走完 ⇒ 每一朵都回正（`idleSeconds` 末尾有抖动尾巴，不能只靠 `p=1` 那一帧）。
+    // 2026-12-03（第 96 批）：改成两波交叠之后**不再有"整片静止"那一拍** ——
+    // 等「所有云同时回正」永远等不到（那正是这次去掉的冷却）。
+    // 判据换成：每朵云都**至少回过一次**基准位 ⇒ 没有一朵被永久卡在半摆。
+    // （收工时 `endIdleWave` 会把那一波的云批量批回基准，所以参与过的云一定出现过基准位。）
     // 预算按**常量**算，不写死秒数：这套参数 2026-12-01 被整体放慢过 5 倍（§90 / 第 82 批）。
     const budget = Math.ceil((TERRITORY_CLOUD_IDLE_SECONDS + 24 * TERRITORY_CLOUD_IDLE_COLUMN_STEP) * 60) + 120;
-    let settled = false;
-    for (let frame = 0; frame < budget && !settled; frame += 1) {
+    const settled = new Array(bodies.length).fill(false);
+    for (let frame = 0; frame < budget; frame += 1) {
         view.step(1 / 60);
-        if (frame < 30) continue;
-        settled = bodies.every((node: NodeStub, index: number) => Math.abs(node.position.x - base[index].x) < 1e-6
-            && Math.abs(node.scale.x - base[index].s) < 1e-6);
+        bodies.forEach((node: NodeStub, index: number) => {
+            if (Math.abs(node.position.x - base[index].x) < 1e-6
+                && Math.abs(node.scale.x - base[index].s) < 1e-6) settled[index] = true;
+        });
     }
-    assert.ok(settled, '整波走完后每一朵都要回正（不许停在半摆的位置）');
+    const stuck = settled.findIndex((ok) => !ok);
+    assert.equal(stuck, -1, `第 ${stuck} 朵云 ${budget} 帧里一次都没回过基准位（卡在半摆）`);
 
     // 退场期间停摆：淡出在写不透明度，此时再摆一套就是两个时间轴抢同一只节点。
     (view as any).fillFadeElapsed = 0.001;

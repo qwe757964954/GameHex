@@ -1,5 +1,6 @@
 import type { ZCUnitState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
+import { ZCUnitBattleState } from '../ZCGameTypes';
 
 const EMPTY_OWNER_BUCKET: ReadonlySet<ZCUnitState> = new Set();
 
@@ -21,7 +22,7 @@ export class ZCUnitRegistry {
         this.byId.set(unit.id, unit);
         this.hexBucket(unit.sourceHexId).add(unit);
         this.ownerBucket(unit.owner).add(unit);
-        if (unit.battleState !== 'dead' && unit.hp > 0) {
+        if (unit.battleState !== ZCUnitBattleState.Dead && unit.hp > 0) {
             this.alive.add(unit.id);
             this.counts[unit.owner] += 1;
             if (unit.summonMasterId === undefined && !unit.captain) this.regularCounts[unit.owner] += 1;

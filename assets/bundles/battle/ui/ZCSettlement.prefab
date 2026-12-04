@@ -6142,6 +6142,22 @@
     "titleText": {
       "__id__": 15
     },
+    "victoryPlate": {
+      "__uuid__": "61883345-05b4-4e55-81ba-24c9359058fb@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "victoryText": {
+      "__uuid__": "6cc50f24-770a-4ffa-8ede-c13486755f06@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "defeatPlate": {
+      "__uuid__": "8d99993d-6130-4c8b-95d9-8791a370e445@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
+    "defeatText": {
+      "__uuid__": "616c50a8-4c11-4b40-a6e6-edfa9a2a6fa4@f9941",
+      "__expectedType__": "cc.SpriteFrame"
+    },
     "mvpGroup": {
       "__id__": 23
     },

@@ -2,11 +2,13 @@ import type { ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import type { IZCModelServices } from './ZCModelServices';
+import { ZCBuildingType } from '../ZCGameTypes';
 
 export interface ZCMovementContext extends Pick<IZCModelServices, 'rules' | 'geometry' | 'effectiveDefinition' | 'bonuses' | 'hex' | 'hasExposedWall'> {
     map: ZCMatchMap;
     goalHomeId(owner: ZCOwner, fromHexId: number): number;
     frozenSeconds(): number;
+    frozenByAiArtifact?(owner: ZCOwner): boolean;
     moveUnitToHex(unit: ZCUnitState, id: number): void;
 }
 
@@ -61,7 +63,7 @@ export class ZCMovementSystem {
             const nextHex = this.context.hex(nextHexId);
             // 敌方城墙或建筑会阻挡自由直行，停下后交给索敌/寻路状态处理。
             if (nextHex && nextHex.owner !== unit.owner
-                && (this.context.hasExposedWall(nextHex) || nextHex.building !== 'none')) return;
+                && (this.context.hasExposedWall(nextHex) || nextHex.building !== ZCBuildingType.None)) return;
         } else {
             return; // 目标点在地图外：停在原地
         }
@@ -145,7 +147,7 @@ export class ZCMovementSystem {
         const hexId = this.context.geometry.hexIdAt(nx, ny);
         const hex = hexId === null ? null : this.context.hex(hexId);
         if (hex && hexId !== targetHexId && hex.owner !== unit.owner
-            && (this.context.hasExposedWall(hex) || hex.building !== 'none')) {
+            && (this.context.hasExposedWall(hex) || hex.building !== ZCBuildingType.None)) {
             return { fromX: current.x, fromY: current.y, x: current.x, y: current.y, landed: true };
         }
         return { fromX: current.x, fromY: current.y, x: nx, y: ny, landed: false };
@@ -169,7 +171,8 @@ export class ZCMovementSystem {
 
     /** 计算单步实际移速（世界像素每秒）：面板移速乘以卡组加成、冰冻减速与本帧倍率。*/
     private speedOf(unit: ZCUnitState, speedScale = 1): number {
-        const frozenMultiplier = unit.owner !== ZCOwner.Player && this.context.frozenSeconds() > 0
+        const frozenMultiplier = ((unit.owner !== ZCOwner.Player && this.context.frozenSeconds() > 0)
+            || this.context.frozenByAiArtifact?.(unit.owner))
             ? this.context.rules.artifactEnemySpeedMultiplier : 1;
         return this.context.effectiveDefinition(unit).moveSpeed
             * this.context.bonuses(unit.owner).moveSpeedMultiplier

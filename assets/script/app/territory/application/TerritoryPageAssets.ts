@@ -4,13 +4,18 @@ import type { AssetService } from '../../../core/asset/AssetService';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { MAP_MARKER_BUBBLE_FRAME_PASSED_PATH, MAP_MARKER_BUBBLE_FRAME_PENDING_PATH } from '../../common/MapMarkerBadge';
 import { TERRITORY_CHEST_BUBBLE_FRAME_PATH } from '../model/TerritoryChestBubble';
-import { TERRITORY_PVP_BUBBLE_AVATAR_FRAME_PATH, TERRITORY_PVP_BUBBLE_LEVEL_FRAME_PATH, TERRITORY_PVP_CLEAR_BUBBLE_FRAME_PATH, TERRITORY_PVP_CLEAR_BUBBLE_ICON_PATH } from '../model/TerritoryLevelBubble';
+import {
+    TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH,
+    type TerritoryMonsterBoxAuraKey,
+} from '../model/TerritoryMonsterBoxAura';
+import { TERRITORY_DECORATION_BUBBLE_FRAME_PATH, TERRITORY_PVP_BUBBLE_AVATAR_FRAME_PATH, TERRITORY_PVP_BUBBLE_LEVEL_FRAME_PATH, TERRITORY_PVP_CLEAR_BUBBLE_FRAME_PATH, TERRITORY_PVP_CLEAR_BUBBLE_ICON_PATH } from '../model/TerritoryLevelBubble';
 import {
     TERRITORY_MONSTER_BOX_ART_SCALE,
     TERRITORY_MONSTER_BOX_MAX_LV,
     TERRITORY_MONSTER_BOX_MIN_LV,
     territoryMonsterBoxArtPath,
 } from '../model/TerritoryMonsterBoxSpec';
+import { territorySeriesBuildingPrefabPath } from '../model/TerritorySeriesBuilding';
 import {
     ART_ROOT,
     BUILDING_ART_ROOT,
@@ -84,21 +89,38 @@ export interface ITerritoryBattleArt {
      */
     readonly chestBubbleFrame?: SpriteFrame | null;
     /**
-     * **未通关**格的地皮（未解锁 / 已解锁未通关 / 中立格都用它）：`img_land_02` 泥土块。
+     * **装饰建筑说明气泡**的底图（2026-12-03 新美术 `image/spawn-region/decor_bubble`）：
+     * 94×45 米白对话气泡，黑描边 + 底部小尖角（`qipao_01` 原图）。
+     *
+     * 需求「点击领地装饰建筑弹出的对话使用白色的对话框」。只有随机格（装饰格）**点了才弹**
+     * 的那句提示用它；关卡编号 / PVP 仍然走 {@link levelBubbleFrame} 那套蓝 / 红胶囊 ——
+     * 两者尺寸形状一致，但语义完全不同（常驻编号 vs 点击说明），别混用。
+     *
+     * 取不到时视图回落到 {@link levelBubbleFrame}：宁可蓝一下，也不能让「点了没字」。
+     */
+    readonly decorationBubbleFrame?: SpriteFrame | null;
+    /**
+     * **未通关**格的地皮（未解锁 / 已解锁未通关 / 中立格都用它）：`img_land_02` 橙色台面。
      *
      * 换口径：地皮由**两张成品美术图**按状态二选一，不再用一张灰度图 + 三色染色。
+     * 「锁住」不再换地皮，而是往格面框那层压一张灰（{@link frameLocked}）。
      */
     readonly tileLocked: SpriteFrame | null;
-    /** **已通关**格的地皮：`img_land_01` 草地块。 */
+    /** **已通关**格的地皮：`img_land_01` 草地块（128×126，台面 95 + 侧壁 31）。 */
     readonly tileCleared: SpriteFrame | null;
     /**
-     * **被锁住**那一格的地皮：`img_land_01_gray` 灰版（「未解锁的地块整个
-     * 地块图片都置灰，等切换成可激活时再重新加载颜色」）。
+     * **被锁住**那一格的「灰面」：`frame_04`（2026-12-02 新美术，126×95 半透明灰六边形）。
      *
-     * 这张是**旧的 130×119**（新地皮 126×117）。锁着的格不画格面框，所以尺寸差只表现为
-     * 与邻居 2px 交叠；**不要**为了对齐去拉伸它（`applyTileFrame` 按帧原样给尺寸）。
+     * 换口径：旧美术给的是**整块灰地皮**（`img_land_01_gray`，130×119 带侧壁），
+     * 新美术只给了**格面那一层**（与 `frame_01` / `frame_02` 同一套 126×95 半透明框，
+     * 中心近乎透明、边缘压深）。所以它**不再进 `tile*` 槽位**：
+     * · 塞进地皮槽会按整图居中对齐 ⇒ 格面比邻居低 15px、侧壁整块消失（读成"塌了一块"）；
+     * · 挂到格面框节点（`HEX_GRID_CONTENT_LIFT` 那层）才和地皮台面重合，也才盖得住 `img_land_02`。
+     *
+     * 语义没变：**被前置卡住 / 随机格四周没开** ⇒ 整片压这一层灰 + 承载格一枚白锁。
+     * 取不到 ⇒ 该格不置灰（照旧是 `tileLocked` 台面），不阻断对局。
      */
-    readonly tileGrey: SpriteFrame | null;
+    readonly frameLocked: SpriteFrame | null;
     /**
      * 未解锁格的锁标：`image/territory/icon_lock`（31×43，蓝湖 `大地图(1)` 同名切片）。
      *
@@ -112,6 +134,9 @@ export interface ITerritoryBattleArt {
     /**
      * 「已解锁但还没通关」的**格面高亮框**，按站点类型四选一，叠在地皮之上。
      *
+     * 2026-12-02 换图后这批框统一是 **126×95**（正好等于台面），半透明、中心近乎透明 ——
+     * 叠在 `img_land_02` 橙色台面上读作「这一格压了一层色」，不是把台面整个换掉。
+     *
      * 通关后**必须摘掉**（`TerritoryMapView.paintHexes` 里 `passed ⇒ frame = null`）——
      * 框的语义就是「这里有东西可打」，打完了再留着会读成「还能再打一次」。
      */
@@ -122,6 +147,7 @@ export interface ITerritoryBattleArt {
      * **与首领同图（红）**：原来的 `frame_03` 紫框已被用户否掉。
      */
     readonly frameStage: SpriteFrame | null;
+    /** 异步关卡（`asyncPvp`）的框：`frame_02`（橙，2026-12-02 前是 `frame_04` 金）。 */
     readonly frameAsyncPvp: SpriteFrame | null;
     /** 宝箱格（`fixedResource`）的框。 美术文件名是 `fram_02`（**少一个 e**），别"顺手改对"。 */
     readonly frameChest: SpriteFrame | null;
@@ -196,6 +222,32 @@ export interface ITerritoryBattleArt {
      * 每个 VM 桩表都得跟着补一个新依赖，纯属噪音。
      */
     readonly patrolChestIconScale: number;
+    /**
+     * 巡逻宝箱 **3/4 级序列帧光环**的预制体（`lv3` 紫 / `lv4` 金，与详情弹窗同一套）。
+     *
+     * 只有锚点格 + 等级 `>= 3` 才挂；取不到（缺文件 / 加载失败）⇒ 这一格只少一层光。
+     * 可选字段：老夹具与沙盒桩表不写它就等于「地图上不发光环」，逐像素同旧版。
+     */
+    readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
+    /**
+     * **序列帧建筑**的预制体（`buildId → Prefab`，目前只有 `69009` 篝火
+     * `ui/territory/TerritoryCampfire`，清单见 `model/TerritorySeriesBuilding`）。
+     *
+     * 与 {@link buildFrames} 是**同一条链上的两档**：`buildFrames` 给静态图（兼几何尺子 + 兜底），
+     * 这份给「会动的那个」。取不到（预制体缺失 / 加载失败）⇒ 那一格照旧画静态图，不阻断页面。
+     *
+     * 可选字段：老夹具 / 沙盒桩表构造美术包时不写这一项 ⇒ 行为与引入序列帧之前逐像素一致。
+     */
+    readonly seriesBuildings?: ReadonlyMap<number, Prefab>;
+    /**
+     * **装饰建筑的点击文案**（`buildId → 文案`，表「气泡文案」列 `bubbleText`）。
+     *
+     * 只有配了文案的建筑才会进这张表：地图侧按 `buildingId` 查，查到就代表「这一格点一下要弹气泡」。
+     * 空串 / 缺列一律不进表（退化成「点了没反应」，与引入气泡之前逐像素一致）。
+     *
+     * 可选字段，理由同 {@link seriesBuildings}：老夹具与沙盒桩表不写它就不弹气泡。
+     */
+    readonly buildBubbles?: ReadonlyMap<number, string>;
 }
 
 /**
@@ -216,6 +268,13 @@ export interface ITerritoryBuildRow {
      * （0 倍 = 建筑凭空消失，且不报错，所以必须在这里夹掉）。
      */
     readonly buildSize: number;
+    /**
+     * 点这一格的建筑时弹出的说明文案（表的「气泡文案」列，`bubbleText`）。
+     *
+     * 空 = 点了不弹。取值走 `trim`：Excel 里手敲的尾随空格会让气泡看起来「多了半个字」的留白。
+     * 可选字段 —— `bubbleText` 是后加的列，老产物 JSON / 老夹具没有它。
+     */
+    readonly bubbleText?: string;
 }
 
 /** 建筑表名（`remoteRef` bundle 里的表名，等于文件名 `build.json` 的 `build`）。 */
@@ -243,18 +302,24 @@ export async function loadTerritoryBuildTable(): Promise<TerritoryBuildTable> {
 /**
  * 把 build 表归一成 buildId 到行的映射。
  *
- * 支持 RefUtil 返回的行对象数组，也兼容转表器原始的 `{c:1,k,v}` 列存结构。
+ * 支持三种形态：
+ * ① `RefUtil` 还原后的**行对象数组**；
+ * ② 转表器压缩产物 `{c:1,k,v}`；
+ * ③ **同类但漏了 `c` 的 `{k,v}`** —— 2026-12-03 事故：`remoteRef/build.json` 被非压缩链路
+ *    整份覆盖后丢了 `"c":1`，而 `RefUtil.compressKeyRefDataFix` **只在 `c === 1` 时**才把
+ *    `{k,v}` 展开成行数组，于是这里再按 `c === 1` 卡一次就得到**空表** ⇒ `buildFrames` 全空
+ *    ⇒ 领地所有随机格（树 / 草丛 / 篝火 / 推土机 / 门这些**装饰建筑**）静默不回图，
+ *    而站点建筑走「按 type 取图」照旧显示，所以只有装饰不见了、零报错。
+ *    ⇒ 列存判据改成**形状**（`k` 全是字符串 + `v` 每行都是数组），不再依赖 `c`。
  */
 export function parseTerritoryBuildTable(raw: unknown): TerritoryBuildTable {
     const table = new Map<number, ITerritoryBuildRow>();
     let rows: unknown[] = [];
     if (Array.isArray(raw)) {
         rows = raw;
-    } else if (raw !== null && typeof raw === 'object' && (raw as { c?: unknown }).c === 1
-        && Array.isArray((raw as { k?: unknown }).k) && Array.isArray((raw as { v?: unknown }).v)) {
-        const rawTable = raw as { k: string[]; v: unknown[][] };
-        const keys = rawTable.k;
-        const valuesList = rawTable.v;
+    } else if (isDenseBuildTable(raw)) {
+        const keys = raw.k;
+        const valuesList = raw.v;
         for (let i = 0; i < valuesList.length; i++) {
             const values = valuesList[i];
             const obj: Record<string, unknown> = {};
@@ -272,15 +337,40 @@ export function parseTerritoryBuildTable(raw: unknown): TerritoryBuildTable {
         const buildId = Number(row.buildId);
         if (!Number.isFinite(buildId) || typeof row.buildresource !== 'string' || !row.buildresource) continue;
         const rawSize = Number(row.buildSize);
+        // 气泡文案：只有**非空字符串**才写进去。`bubbleText` 是后加的列，老产物整行都没有这个键
+        // （eSon 会把空值整个省略，不是导出空串）⇒ 必须容忍 `undefined`。
+        const bubbleText = typeof row.bubbleText === 'string' ? row.bubbleText.trim() : '';
         table.set(buildId, {
             buildId,
             buildType: Number(row.buildType) || 0,
             buildresource: row.buildresource,
             // ≤0 / NaN 夹到 1：倍率 0 会让建筑凭空消失且零报错。
             buildSize: Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 1,
+            bubbleText,
         });
     }
     return table;
+}
+
+/**
+ * 稠密列存形态的形状判据：`{ k: string[], v: unknown[][] }`。
+ *
+ * **不看 `c`**：`RefUtil.compressKeyRefDataFix` 只认 `c === 1`，表被非压缩链路覆盖时会原样
+ * 把 `{k,v}` 交过来；这一层再卡 `c` 就会把整表读空（2026-12-03 装饰建筑消失事故）。
+ * 但也不能只判「有没有 `v`」—— 别的表的 `{k,v}` 结构会被误当数据，所以要求
+ * `k` 每一项都是字符串、`v` 每一项都是数组。
+ */
+function isDenseBuildTable(raw: unknown): raw is { k: string[]; v: unknown[][] } {
+    if (raw === null || typeof raw !== 'object') return false;
+    const table = raw as { k?: unknown; v?: unknown };
+    if (!Array.isArray(table.k) || !Array.isArray(table.v)) return false;
+    for (let i = 0; i < table.k.length; i += 1) {
+        if (typeof table.k[i] !== 'string') return false;
+    }
+    for (let i = 0; i < table.v.length; i += 1) {
+        if (!Array.isArray(table.v[i])) return false;
+    }
+    return true;
 }
 
 /** 章节地图 JSON 的资源路径（`resources` 相对路径，不带扩展名）。 */
@@ -322,7 +412,7 @@ export async function loadTerritoryBattleArt(
     assets: AssetService,
     backgroundPath: string,
 ): Promise<ITerritoryBattleArt> {
-    const [background, tileLocked, tileCleared, tileGrey, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt] = await Promise.all([
+    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, patrolChestAuras] = await Promise.all([
         // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认背景。
         // 默认图 zdbg1 在 `image/` **根目录**（不在 `image/territory/`）⇒ 走 `spriteFramePath(ART_ROOT, …)`；
         // 用 `spriteFramePathOf(TERRITORY_ART_ROOT/…)` 拼会在 bundle 索引里查不到
@@ -331,29 +421,33 @@ export async function loadTerritoryBattleArt(
             ? loadFrame(assets, spriteFramePathOf(backgroundPath))
             : loadFrame(assets, spriteFramePath(ART_ROOT, DEFAULT_TERRITORY_BG_NAME)),
         // 地皮换成**两张成品美术图**（原先是单张 `img_land_01_gray` + 三色 tint）：
-        // · 未通关 ⇒ `img_land_02`（泥土块）；· 已通关 ⇒ `img_land_01`（草地块）。
-        // 两张都是 **126×117** 的 2.5D 立体图（灰图是 130×119，几何口径见
-        // `HexGridLayout` 注释）；台面（可见六边形）占画布上半，下方是侧壁。
+        // · 未通关 ⇒ `img_land_02`（橙色台面，银币 icon + 数字就压在这张上）；· 已通关 ⇒ `img_land_01`（草地）。
+        // 两张都是 **128×126** 的 2.5D 立体图（2026-12-02 换图，原 126×117）：台面（可见六边形）
+        // 占画布上 95px，下面 31px 是侧壁（几何口径见 `HexGridLayout` 注释）。
         // 不再染色（旧 `TERRITORY_COLORS.mapOwned/mapTarget/mapNeutral` 已删）——
         // 绿草地上再乘金色 tint 会发脏，状态全部交给「哪张地皮 + 哪个框」表达。
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_02')),
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_01')),
-        // 「锁住的格」地皮：灰版 `img_land_01_gray`。
-        // 这张图本来就在包里（旧口径的单张地皮），只是 没再被引用 ⇒ 直接复用，
-        // 不新增美术。 它是 **130×119**（新地皮 126×117），锁着的格不画格面框 ⇒ 只多 2px 交叠。
-        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_01_gray')),
+        // 「锁住的格」那一层灰面：`frame_04`（126×95，与其它格面框同一套半透明框）。
+        // 2026-12-02 换图：旧的是整块灰地皮 `img_land_01_gray`，新美术只给格面 ⇒
+        // 它落 `frameLocked` 槽位（挂格面框节点），**不是**地皮槽位（原因见接口注释）。
+        // 原来占 `frame_04` 的「异步据点金框」改吃 `frame_02`（见下面第三条框）。
+        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_04')),
         // 前沿空锁格的锁标（蓝湖 `大地图(1)` 的 `icon_lock`，31×43 一像素不缩）。
         // 放在 `image/territory/` 根目录 ⇒ 与地块同进 `auto-atlas.pac`，同帧的锁和地皮能合批。
         loadFrame(assets, spriteFramePath(TERRITORY_ART_ROOT, 'icon_lock')),
-        // 格面高亮框：124×92 的六边形描边图（正好盖住 123×90 的格面），只在「已解锁未通关」时出现。
+        // 格面高亮框：126×95 的六边形描边图（正好盖住 126×95 的格面），只在「已解锁未通关」时出现。
         // 美术这批命名不统一，**逐字对照**别改：
-        // `frame_01`=首领(红) / `frame_03`=普通关卡(紫) / `frame_04`=异步关卡(金) / **`fram_02`=宝箱(蓝，少一个 e)**。
+        // `frame_01`=首领+普通关卡(红) / `frame_02`=异步关卡(橙) / `frame_04`=锁住(灰，走 `frameLocked`) /
+        // **`fram_02`=宝箱(蓝，少一个 e)**。
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_01')),
         // **普通关卡也用首领那张红框**（原 `frame_03` 紫）。
         // 槽位仍是 `frameStage`（`TERRITORY_SITE_FRAME` 不动），只是换了图 ——
         // `frame_03` 从此不再被引用，美术目录里那张图留着不动。
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_01')),
-        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_04')),
+        // 异步据点的框：2026-12-02 起是 `frame_02`（橙，与地块同色系）。
+        // 旧口径用的是 `frame_04`（金），那张现在归「锁住」用，别再换回去。
+        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_02')),
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'fram_02')),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_home_v1')),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_outpost_v1')),
@@ -379,6 +473,9 @@ export async function loadTerritoryBattleArt(
         // 与上面两张 94×45 的胶囊同目录，但不是同一套：宝箱气泡内是「icon 在上、数字在下」两行，
         // 排版常量全在 `model/TerritoryChestBubble`，别再往 `MapMarkerBadge` 里塞。
         loadFrame(assets, TERRITORY_CHEST_BUBBLE_FRAME_PATH),
+        // 装饰建筑说明气泡的**米白底图**（2026-12-03，94×45，与上面两颗胶囊同尺寸同形状）。
+        // 只有「点了才弹」的说明气泡用它；关卡编号仍然二选一蓝 / 红，别混用（判据在视图的 `tapBubble`）。
+        loadFrame(assets, TERRITORY_DECORATION_BUBBLE_FRAME_PATH),
         // 固定宝箱提示气泡里的体力图标。与「宝箱开出的体力飞进资源栏」
         // 用的是同一张 `图标_体力`，别在领地目录里另存一份。
         loadFrame(assets, spriteFramePath(RESOURCE_ICON_ART_ROOT, '图标_体力')),
@@ -394,8 +491,33 @@ export async function loadTerritoryBattleArt(
         // 是本批新美术（`territory_monsterBox_L{1..4}` / `...Open_L{1..4}`，212×212），
         // 与 `image/main/chest/boxLevel{N}`（100×100 通用宝箱）**不是一套** —— 别混用。
         loadPatrolChestArt(assets),
+        // 巡逻宝箱 3/4 级的序列帧光环（紫 / 金），与详情弹窗**同一套预制**。
+        loadPatrolChestAuras(assets),
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, staminaIcon, tileLocked, tileCleared, tileGrey, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras, seriesBuildings: buildAssets.seriesPrefabs, buildBubbles: buildAssets.bubbles };
+}
+
+/**
+ * 巡逻宝箱 **3/4 级序列帧光环**的预制体（`lv3` 紫 / `lv4` 金）。
+ *
+ * 与详情弹窗用的是**同两个文件**（`model/TerritoryMonsterBoxAura` 的路径表），只是这边按档位
+ * 装进 Map 交给地图视图 —— 两边各抄一份路径就一定会在某次改名后一边亮一边不亮。
+ *
+ * 单档失败只让那一档不发光环（1/2 级本来就没有），不阻断整页：与 `seriesBuildings` 同一条降级口径。
+ */
+async function loadPatrolChestAuras(assets: AssetService): Promise<ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>> {
+    const keys: TerritoryMonsterBoxAuraKey[] = ['lv3', 'lv4'];
+    const map = new Map<TerritoryMonsterBoxAuraKey, Prefab>();
+    await Promise.all(keys.map(async (key) => {
+        const path = TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key];
+        try {
+            const prefab = await assets.load(path, Prefab);
+            if (prefab) map.set(key, prefab);
+        } catch (error) {
+            console.warn(`[TerritoryPage] 巡逻宝箱光环预制体加载失败，跳过光环：${path}`, error);
+        }
+    }));
+    return map;
 }
 
 /**
@@ -438,21 +560,41 @@ async function loadPatrolChestArt(assets: AssetService): Promise<{
 async function loadBuildAssets(assets: AssetService): Promise<{
     frames: ReadonlyMap<number, SpriteFrame | null>;
     scales: ReadonlyMap<number, number>;
+    seriesPrefabs: ReadonlyMap<number, Prefab>;
+    bubbles: ReadonlyMap<number, string>;
 }> {
     const table = await loadTerritoryBuildTable();
     const frames = new Map<number, SpriteFrame | null>();
     const scales = new Map<number, number>();
+    const seriesPrefabs = new Map<number, Prefab>();
+    const bubbles = new Map<number, string>();
     const loadPromises: Promise<void>[] = [];
     for (const row of table.values()) {
         scales.set(row.buildId, row.buildSize);
+        // 气泡文案只是字符串，不需要加载；空串不进表（= 这一格点了不弹）。
+        if (row.bubbleText) bubbles.set(row.buildId, row.bubbleText);
         loadPromises.push(
             loadFrame(assets, spriteFramePathOf(row.buildresource)).then((frame) => {
                 frames.set(row.buildId, frame);
             }),
         );
+        // 「会动的那一档」：清单是代码侧的（`model/TerritorySeriesBuilding`），
+        // 失败只让**这一行**退回静态图 —— 篝火播不出来不该把整页打不开。
+        const seriesPath = territorySeriesBuildingPrefabPath(row.buildId);
+        if (seriesPath) {
+            loadPromises.push(
+                assets.load(seriesPath, Prefab)
+                    .then((prefab) => {
+                        if (prefab) seriesPrefabs.set(row.buildId, prefab);
+                    })
+                    .catch((error: unknown) => {
+                        console.warn(`[TerritoryPage] 序列帧建筑预制体加载失败，退回静态图：${seriesPath}`, error);
+                    }),
+            );
+        }
     }
     await Promise.all(loadPromises);
-    return { frames, scales };
+    return { frames, scales, seriesPrefabs, bubbles };
 }
 
 async function loadFrame(assets: AssetService, path: string): Promise<SpriteFrame | null> {

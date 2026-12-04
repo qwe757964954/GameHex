@@ -8,7 +8,8 @@
  * ④ 展示名/美术资源键由 `cardUiArt*` 四张表生成 `ZCConfigEnumMeta.ts`，不再维护手写标签模块。
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { buildEnumMeta, renderEnumMeta } from '../tools/config/gen_config_enum_meta.mjs';
@@ -41,6 +42,22 @@ test('ZCConfigEnumMeta.ts 与四张卡牌美术表的展示名/资源键一致',
     assert.deepEqual(errors, [], errors.join('\n'));
     const actual = readFileSync(META_GENERATED_PATH, 'utf8');
     assert.equal(actual, renderEnumMeta(meta), '展示元数据被手改或未重新生成，跑 npm run config:enum-meta');
+});
+
+test('配表校验拒绝同一张卡牌美术表内去除空白后重复的展示名', t => {
+    const fixture = mkdtempSync(resolve(tmpdir(), 'demo38-enum-meta-'));
+    t.after(() => rmSync(fixture, { recursive: true, force: true }));
+    for (const table of ['cardUiArtType', 'cardUiArtCamp', 'cardUiArtRarity']) {
+        copyFileSync(resolve(TABLE_DIRECTORY, `${table}.json`), resolve(fixture, `${table}.json`));
+    }
+    writeFileSync(resolve(fixture, 'cardUiArtClass.json'), JSON.stringify([
+        { enumId: 1, class: 'archer', name: '射手' },
+        { enumId: 2, class: 'warrior', name: ' 射手 ' },
+        { enumId: 3, class: 'mage', name: '法师' },
+        { enumId: 4, class: 'tank', name: '坦克' },
+    ]));
+    const { errors } = buildEnumMeta(fixture, MANIFEST_PATH);
+    assert.deepEqual(errors, ['cardUiArtClass[1] name 重复：射手']);
 });
 
 test('数字枚举一律生成 export enum，不再附带 typeof 联合别名', () => {

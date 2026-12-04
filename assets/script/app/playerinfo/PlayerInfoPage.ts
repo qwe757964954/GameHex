@@ -11,6 +11,7 @@ import { playerInfoRepository } from './PlayerInfoRepository';
 import type { IPlayerInfoRepository, IPlayerInfoSnapshot } from './PlayerInfoRepository';
 import { RenamePage } from './RenamePage';
 import { SettingPage } from './SettingPage';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -250,7 +251,7 @@ export class PlayerInfoPage extends PopupBase {
             const code = raw.trim();
             const result = await this.repo.redeem(code);
             if (!this.alive) return;
-            if (result === 'ok') {
+            if (result === NetRequestStatus.Ok) {
                 this.redeemInput.string = '';
                 Toast.show(PLAYER_INFO_TEXTS.redeemSuccess);
             } else {

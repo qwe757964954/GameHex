@@ -3,6 +3,9 @@ import { loadBigMapController } from './helpers/bigmap-controller';
 import { bigMapPlotDetailFixture, bigMapViewStateFixture } from './helpers/bigmap-view-state-fixture';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import * as mvcEvents from '../assets/script/app/bigmap/application/BigMapEvents';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
+import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 
 const { BigMapController } = loadBigMapController();
 /**
@@ -210,6 +213,9 @@ function loadPageClass(): new () => Record<string, unknown> {
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         // 详情正文/按钮文案都走它；桩成 `{}` 会在 `formatBigMapPlotDetail(...)` 上炸。
         if (name.endsWith('/BigMapPresentationText')) return BigMapPresentationText;
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         return {};
     } });
     return exports.BigMapPage as new () => Record<string, unknown>;

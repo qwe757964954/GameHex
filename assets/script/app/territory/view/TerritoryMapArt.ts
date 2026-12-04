@@ -1,4 +1,5 @@
 import type { Material, Prefab, SpriteFrame } from 'cc';
+import type { TerritoryMonsterBoxAuraKey } from '../model/TerritoryMonsterBoxAura';
 
 export interface ITerritoryMapArt {
     readonly monsterPrefabs?: ReadonlyMap<number, Prefab>;
@@ -14,28 +15,30 @@ export interface ITerritoryMapArt {
     /** 地图底图（`MapLayer/MapBackground` 的帧；null = 保持 prefab 默认）。 */
     readonly background: SpriteFrame | null;
     /**
-     * **未通关**格的地皮：`img_land_02` 泥土块。
+     * **未通关**格的地皮：`img_land_02` 橙色台面（128×126）。
      *
      * 换口径：地皮按「通关 / 未通关」二选一，**不再三色染色**。
      * 未解锁、已解锁未通关、中立格**共用这一张** —— 「这一格有东西可打」由叠在上面的
-     * `frameBoss/frameStage/frameAsyncPvp/frameChest` 表达，不靠地皮区分。
+     * `frameBoss/frameStage/frameAsyncPvp/frameChest` 表达，「锁住」由 {@link frameLocked} 表达，
+     * 都不靠地皮区分。
      */
     readonly tileLocked: SpriteFrame | null;
-    /** **已通关**格的地皮：`img_land_01` 草地块。 */
+    /** **已通关**格的地皮：`img_land_01` 草地块（128×126）。 */
     readonly tileCleared: SpriteFrame | null;
     /**
-     * **被锁住**（前置没满足 / 随机格四周没开）那一格的地皮：`img_land_01_gray` 灰版。
+     * **被锁住**（前置没满足 / 随机格四周没开）那一格的**灰面**：`frame_04`（126×95 半透明灰六边形）。
      *
-     * 需求 「未解锁的地块整个地块图片都置灰，等切换成可激活（银币 icon + 数字）
-     * 时再重新加载颜色」。**只换图不染色** —— 与 「成品图自带明暗，再乘色会发脏」
-     * 同一条理由（乘灰只会把泥土压得更黑，读不出"灰"）。
+     * 需求 「未解锁的地块整个地块图片都置灰，等切换成可激活（银币 icon + 数字）时再重新加载颜色」。
+     * 2026-12-02 换图后美术只给**格面那一层**（与其它格面框同一套 126×95 半透明图），
+     * 于是它不再换地皮、而是**压在格面框节点上**（{@link TerritoryMapView} 的 `paintHexes`）：
+     * 地皮仍是 `tileLocked`（橙色台面 + 侧壁），台面上盖这层灰 + 承载格一枚白锁。
      *
-     * 取不到 ⇒ 退回 {@link tileLocked}（宁可这一格不置灰，也不能没地皮）。
-     * 这张灰图是**旧的 130×119**（新地皮是 126×117），比邻居每边多 2px。锁着的格
-     * **不画格面框**（框只给「已解锁未通关」），所以 126→130 那套"框缩在格子中间"的问题
-     * 在这里不成立；真要修的是美术补一张 126×117 的灰版。
+     * 为什么不塞回 `tile*` 槽位：地皮按**整图**居中对齐，这张图只有台面 ⇒ 格面会比邻居
+     * 低 15px、2.5D 侧壁整块消失，读作「塌了一块」。
+     *
+     * 取不到 ⇒ 这一格不置灰（台面照旧），与「美术缺图不能让状态从画面上消失」同一条降级口径。
      */
-    readonly tileGrey?: SpriteFrame | null;
+    readonly frameLocked?: SpriteFrame | null;
     /**
      * 未解锁格的锁标（`image/territory/icon_lock`，31×43 原样显示）。
      *
@@ -47,8 +50,8 @@ export interface ITerritoryMapArt {
     /**
      * 「已解锁但还没通关」的**格面高亮框**，按站点类型四选一；通关后一律摘掉。
      *
-     * 四张框都是 124×92 的六边形描边图，**贴地皮、不贴建筑** —— 它作为格子节点的子节点
-     * （`Frame`）渲染，所以天然在建筑图标之下、地皮之上。
+     * 这批框（含 {@link frameLocked}）都是 **126×95** 的六边形图，**贴地皮、不贴建筑** ——
+     * 它作为格子节点的子节点（`Frame`）渲染，所以天然在建筑图标之下、地皮之上。
      */
     readonly frameBoss: SpriteFrame | null;
     /**
@@ -58,7 +61,7 @@ export interface ITerritoryMapArt {
      * 映射表里 `stage` 仍然指向这个槽位，换图只发生在 `TerritoryPageAssets` 的加载路径上。
      */
     readonly frameStage: SpriteFrame | null;
-    /** 异步关卡（`asyncPvp`）的框。 */
+    /** 异步关卡（`asyncPvp`）的框：`frame_02`（橙，2026-12-02 前是 `frame_04` 金）。 */
     readonly frameAsyncPvp: SpriteFrame | null;
     /** 宝箱（`fixedResource`）的框。 */
     readonly frameChest: SpriteFrame | null;
@@ -144,6 +147,13 @@ export interface ITerritoryMapArt {
      */
     readonly chestBubbleFrame?: SpriteFrame | null;
     /**
+     * **装饰建筑说明气泡**的底图（2026-12-03 新美术 `image/spawn-region/decor_bubble`，94×45 米白）。
+     *
+     * 需求「点击领地装饰建筑弹出的对话使用白色的对话框」。只有随机格的「点一下弹一句」
+     * 用它，关卡编号仍是蓝 / 红胶囊；取不到时回落到 {@link levelBubbleFrame}。
+     */
+    readonly decorationBubbleFrame?: SpriteFrame | null;
+    /**
      * **建筑表按 `buildId` 查到的帧**（`buildId` → 帧）。
      *
      * 这一路优先于上面那组「按站点类型固定取图」的字段：外观由**地图 JSON 配的 `buildingId`**
@@ -158,6 +168,22 @@ export interface ITerritoryMapArt {
      * 查不到 / 缺省一律按 1 —— 与引入该字段之前的表现完全一致。
      */
     readonly buildScales?: ReadonlyMap<number, number>;
+    /**
+     * **序列帧建筑**的预制体：`buildId → Prefab`（目前只有 `69009` 篝火）。
+     *
+     * 命中这份表的格子走「静态图 + 预制体」双轨：`Icon` 节点的静态帧仍当几何尺子用
+     * （`applyIconPlacement` 靠它算缩放 / trim 偏移），**画**的换成预制体实例
+     * （实例挂在 `Icon` 节点下，位置与缩放自动同步）。
+     * 缺省 / 空表 ⇒ 全部走静态图，与引入序列帧之前逐像素一致。
+     */
+    readonly seriesBuildings?: ReadonlyMap<number, Prefab>;
+    /**
+     * 装饰建筑的**点击气泡文案**：`buildId → 文案`（表「气泡文案」列）。
+     *
+     * 命中这份表的格子，点一下在建筑头顶弹胶囊气泡，`TERRITORY_DECORATION_BUBBLE_SECONDS`
+     * 后自动收起，再点一次提前收起。查不到 ⇒ 这一格点了不弹（与引入气泡之前一致）。
+     */
+    readonly buildBubbles?: ReadonlyMap<number, string>;
     /**
      * 巡逻宝箱**锚点格**的模型图（闭合）：`monsterBoxLv`(1~4) →
      * `territory_monsterBox_L{lv}`（212×212，与其它建筑同规格）。
@@ -176,4 +202,12 @@ export interface ITerritoryMapArt {
      * 是为了不让 `TerritoryMapView` 再多一个依赖（每个 VM 桩表都得跟着补，纯属噪音）。
      */
     readonly patrolChestIconScale?: number;
+    /**
+     * 巡逻宝箱 **3/4 级序列帧光环**的预制体（`lv3` 紫 / `lv4` 金，路径见
+     * `model/TerritoryMonsterBoxAura`）。与详情弹窗是**同一套预制**。
+     *
+     * 只有锚点格 + 等级 `>= 3` 才挂；1/2 级、快照没到（`monsterBoxLv = 0`）一律不挂。
+     * 缺省 / 空表 ⇒ 地图上不发光环，与引入光环之前逐像素一致（老夹具与沙盒桩表不必改）。
+     */
+    readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
 }

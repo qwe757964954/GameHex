@@ -1,11 +1,11 @@
 import { ZCCombatEventType } from '../ZCCombatCatalog';
-import { ZCDamageSourceKind } from '../ZCGameTypes';
+import { ZCCombatAudioCue, ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
 import { zcEffectDurationOf } from '../ZCEffectCatalog';
 import type { ZCFloatText, ZCGroundZoneState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletFlyArcPx, zcBulletFlySecondsFor, zcBulletRainFieldsAt,
-    zcBulletRainImpactAt, zcBulletRainStyleOf,
+    zcBulletRainImpactAt, zcBulletRainStyleOf, ZCBulletRainChannel,
 } from '../ZCProjectileDropCurve';
 import type { ZCStatusApplyOptions, ZCStatusSystemSnapshot } from '../ZCStatusEffect';
 import type { IZCModelServices } from './ZCModelServices';
@@ -327,7 +327,7 @@ export class ZCGroundZoneSystem {
 
     /** 这个单位还值得追吗（活着、还没死透）。*/
     private static isChaseable(unit: ZCUnitState | undefined | null): unit is ZCUnitState {
-        return !!unit && unit.hp > 0 && unit.battleState !== 'dead';
+        return !!unit && unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead;
     }
 
     /**
@@ -416,7 +416,7 @@ export class ZCGroundZoneSystem {
         const unitId = zone.followUnitId;
         if (unitId === undefined || !context.unitById) return;
         const caster = context.unitById(unitId);
-        if (!caster || caster.battleState === 'dead' || caster.hp <= 0) return;
+        if (!caster || caster.battleState === ZCUnitBattleState.Dead || caster.hp <= 0) return;
         const pos = context.unitPosition(caster);
         const forward = Math.max(0, zone.followForward ?? 0);
         if (!(forward > 0)) {
@@ -476,7 +476,7 @@ export class ZCGroundZoneSystem {
         const radiusHex = Math.ceil(range / context.hexStep) + 1;
         const minimum = 20 * Math.max(0, context.combatDistanceScale ?? 1);
         for (const target of context.unitsInRadius(hexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === 'dead' || target.hp <= 0) continue;
+            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
             const pos = context.unitPosition(target);
             const dx = zone.x - pos.x;
             const dy = zone.y - pos.y;
@@ -545,6 +545,7 @@ export class ZCGroundZoneSystem {
             //  下游误以为「区域每帧都在打人」。
             damage: 0,
             empowered: true,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: state.elapsedSeconds + delay,
             durationSeconds: delay + zone.remainingSeconds,
             //  入场「由小变大」：视图从 0 缓出到 1 再乘 prefab 烘焙缩放，
@@ -585,6 +586,8 @@ export class ZCGroundZoneSystem {
     private static pushExpireVisual(state: IZCGroundZoneStepState, zone: ZCGroundZoneState): void {
         const path = zone.expirePrefabPath;
         if (!path) return;
+        const detonation = (zone.contactRadius ?? 0) > 0 && (zone.expireDamage ?? 0) > 0
+            && (zone.expireRequiresContact !== true || zone.contactTriggered === true);
         state.combatEvents.push({
             id: state.nextCombatEventId++,
             type: ZCCombatEventType.Area,
@@ -604,6 +607,7 @@ export class ZCGroundZoneSystem {
             //  纯表现：伤害由紧随其后的 `resolveExpiry` 结算。
             damage: 0,
             empowered: true,
+            audioCue: detonation ? ZCCombatAudioCue.Explosion : ZCCombatAudioCue.Mute,
             startedAt: state.elapsedSeconds,
             durationSeconds: Math.max(0.05, zone.expireFxSeconds ?? 0.5),
             angleDegrees: zone.angleDegrees,
@@ -626,7 +630,7 @@ export class ZCGroundZoneSystem {
         if (targetHexId === null) return false;
         const radiusHex = Math.ceil(contact / context.hexStep) + 1;
         for (const target of context.unitsInRadius(targetHexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === 'dead' || target.hp <= 0) continue;
+            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
             const pos = context.unitPosition(target);
             if (Math.hypot(pos.x - zone.x, pos.y - zone.y) > contact) continue;
             const contactDamage = Math.max(0, zone.contactDamage ?? 0);
@@ -672,7 +676,7 @@ export class ZCGroundZoneSystem {
                 }
             }
             // 为弹道雨单位生成多颗二次贝塞尔表现事件并写入 flyTo* 落点，判定圆心保持不变。
-            const rain = zcBulletRainStyleOf(sourceUnitId, 'zone');
+            const rain = zcBulletRainStyleOf(sourceUnitId, ZCBulletRainChannel.Zone);
             if (rain && source) {
                 const origin = context.unitPosition(source);
                 const originX = origin.x;
@@ -703,6 +707,7 @@ export class ZCGroundZoneSystem {
                         radius: zone.radius,
                         damage: zone.damage,
                         empowered: true,
+                        audioCue: ZCCombatAudioCue.Mute,
                         startedAt: fireAt,
                         // 子弹寿命截断为飞行时长，确保抵达落点后即刻消失。
                         durationSeconds: fields.flyInSeconds,
@@ -733,6 +738,7 @@ export class ZCGroundZoneSystem {
                         radius: 1,
                         damage: 0,
                         empowered: true,
+                        audioCue: ZCCombatAudioCue.Mute,
                         startedAt: impact.startedAt,
                         durationSeconds: impact.durationSeconds,
                         //  跟着子弹的抬升走：不然「球在半空消失、爆炸在地上」对不上
@@ -758,6 +764,7 @@ export class ZCGroundZoneSystem {
                 radius: zone.radius,
                 damage: zone.damage,
                 empowered: true,
+                audioCue: ZCCombatAudioCue.Mute,
                 startedAt: state.elapsedSeconds,
                 // 事件寿命取波次间隔与目录登记最小时长的较大值，并至少覆盖飞入时长以防半途消失。
                 durationSeconds: Math.max(zone.waveInterval, zcEffectDurationOf(zone.effectPrefabPath), flySeconds),
@@ -785,7 +792,7 @@ export class ZCGroundZoneSystem {
         const onceIds = hitOnce ? (zone.hitUnitIds ?? (zone.hitUnitIds = [])) : null;
         let hitIndex = 0;
         for (const target of context.unitsInRadius(targetHexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === 'dead') continue;
+            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead) continue;
             const pos = context.unitPosition(target);
             if (!zcGroundZoneReaches(zone, pos.x, pos.y)) continue;
             if (waveCap > 0 && hitIndex >= waveCap) break;
@@ -832,7 +839,7 @@ export class ZCGroundZoneSystem {
         if (targetHexId === null) return;
         const radiusHex = Math.ceil(zcGroundZoneBroadRadius(zone) / context.hexStep) + 1;
         for (const target of context.unitsInRadius(targetHexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === 'dead') continue;
+            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead) continue;
             const pos = context.unitPosition(target);
             if (!zcGroundZoneReaches(zone, pos.x, pos.y)) continue;
             const hitText = context.damageUnit(target, zone.expireDamage ?? 0, {

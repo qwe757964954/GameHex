@@ -14,6 +14,7 @@ import type { IRoleGemEntry, IRoleGemGrowth, IRoleGemSocket, RoleGemChange } fro
 import { RoleGemSocketTile } from './RoleGemSocketTile';
 import { RoleGemReplacePanel } from './RoleGemReplacePanel';
 import { ROLE_THEME_COLORS } from './RoleTheme';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -260,7 +261,7 @@ export class RoleGemInfoPopup extends PopupBase {
             lock: targetLock,
         }, this);
 
-        if (status === 'ok') {
+        if (status === NetRequestStatus.Ok) {
             FW.showTip(targetLock === 1 ? '宝石已锁定' : '宝石已解锁');
             EventMgr.instance.emit(RoleEvent.GemChanged);
             await this.refresh();
@@ -300,8 +301,8 @@ export class RoleGemInfoPopup extends PopupBase {
         this.downBusy = true;
         try {
             const status = await roleRepository.changeGem(change, this);
-            if (status !== 'ok') {
-                if (this.isValid) FW.showTip(status === 'offline' ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+            if (status !== NetRequestStatus.Ok) {
+                if (this.isValid) FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
                 return;
             }
             FW.showTip(ROLE_TEXTS.gemChanged);
@@ -350,8 +351,8 @@ export class RoleGemInfoPopup extends PopupBase {
                     id: gem.gemId,
                 },
             }, this);
-            if (status !== 'ok') {
-                if (this.isValid) FW.showTip(status === 'offline' ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+            if (status !== NetRequestStatus.Ok) {
+                if (this.isValid) FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
                 return;
             }
             FW.showTip(ROLE_TEXTS.gemChanged);
@@ -408,7 +409,7 @@ export class RoleGemInfoPopup extends PopupBase {
             }, this);
             if (context.cancelled) return;
 
-            if (status === 'ok') {
+            if (status === NetRequestStatus.Ok) {
                 FW.showTip(ROLE_TEXTS.gemChanged);
                 this.playInlaidSound();
                 EventMgr.instance.emit(RoleEvent.GemChanged);
@@ -464,9 +465,9 @@ export class RoleGemInfoPopup extends PopupBase {
         this.downBusy = true;
         try {
             const status = await roleRepository.changeGem(change, this);
-            if (status !== 'ok') {
+            if (status !== NetRequestStatus.Ok) {
                 if (this.isValid) {
-                    FW.showTip(status === 'offline' ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+                    FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
                 }
                 return;
             }

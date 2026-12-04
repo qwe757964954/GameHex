@@ -6,12 +6,12 @@
  * 谁删了、改错参数、或者把判据硬编码进代码，这里直接红。
  *
  * 对应关系见 `guideStep.completeCond`：
- *   2-1/3-1/4-1/7-1 → tileFlipped    ← TerritoryController 的 randomTap
- *   5-1/5-2         → siteTap        ← TerritoryController 的 siteTap
- *   6-1             → pageOpened:card ← GuideComposition（英雄卡牌页）
- *   6-2             → cardSelected:<id> ← CardPopupComposition 的实际就绪快照
- *   6-3             → cardLevelUp:<id>  ← Controller 直接订阅 HeroUpgraded
- *   8-1             → pageOpened:task ← MainTaskDetailPage.onOpen
+ *   2-1/3-1/3-1/6-1 → tileFlipped    ← TerritoryController 的 randomTap
+ *   4-1/4-2         → siteTap        ← TerritoryController 的 siteTap
+ *   5-1             → pageOpened:card ← GuideComposition（英雄卡牌页）
+ *   5-2             → cardSelected:<id> ← CardPopupComposition 的实际就绪快照
+ *   5-3             → cardLevelUp:<id>  ← Controller 直接订阅 HeroUpgraded
+ *   7-1             → pageOpened:task ← MainTaskDetailPage.onOpen
  */
 
 import test from 'node:test';
@@ -31,11 +31,11 @@ test('翻格上报：只在受理成功时发（randomTap / siteTap 都要被返
     assert.match(
         src,
         /if \(site && this\.model\.selectSite\(site\)\) \{[\s\S]*?if \(canFlip\) reportGuideComplete\('tileFlipped'\);[\s\S]*?else if \(isTerritoryBattleSite\(site\)\) reportGuideComplete\('siteTap'\)/,
-        'siteTap 必须跟 selectSite 的返回值绑定，否则点"点不动的格子"也会推进 5-1',
+        'siteTap 必须跟 selectSite 的返回值绑定，否则点"点不动的格子"也会推进 4-1',
     );
 });
 
-test('6-1：英雄卡牌页的引导启动后核对页面，队伍编辑弹窗不代替卡牌页', () => {
+test('5-1：英雄卡牌页的引导启动后核对页面，队伍编辑弹窗不代替卡牌页', () => {
     assert.match(
         read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
         /this\.root\.getComponent\(CardLineupPage\)\) controller\.notify\('pageOpened', 'card'\)/,
@@ -43,7 +43,7 @@ test('6-1：英雄卡牌页的引导启动后核对页面，队伍编辑弹窗�
     assert.doesNotMatch(read('assets/script/app/card/LineupBoardPage.ts'), /reportGuideComplete\('pageOpened'/);
 });
 
-test('6-2：选中卡牌上报 cardSelected:<cardId>，不得硬编码 id', () => {
+test('5-2：选中卡牌上报 cardSelected:<cardId>，不得硬编码 id', () => {
     const src = read('assets/script/app/bootstrap/card/CardPopupComposition.ts');
     assert.match(src, /state\.phase === 'ready'[\s\S]*reportGuideComplete\('cardSelected', state\.cardId\)/);
     assert.doesNotMatch(read('assets/script/app/bootstrap/main/MainPageComposition.ts'), /reportGuideComplete\('cardSelected'/);
@@ -51,16 +51,16 @@ test('6-2：选中卡牌上报 cardSelected:<cardId>，不得硬编码 id', () =
     assert.doesNotMatch(src, /reportGuideComplete\('cardSelected',\s*68001\)/);
 });
 
-test('8-1：玩家自己点开主线任务面板就算完成（不再由引导代开、也不等关闭）', () => {
+test('7-1：玩家自己点开主线任务面板就算完成（不再由引导代开、也不等关闭）', () => {
     const src = read('assets/script/app/maintask/MainTaskDetailPage.ts');
     assert.match(src, /protected async onOpen\(\)[\s\S]{0,400}?reportGuideComplete\('pageOpened', 'task'\)/,
-        '面板一开就要上报 pageOpened:task —— 8-1 的完成条件就是「玩家自己把入口点开」');
+        '面板一开就要上报 pageOpened:task —— 7-1 的完成条件就是「玩家自己把入口点开」');
     assert.doesNotMatch(src, /reportGuideComplete\('popupClosed'\)/,
         '旧口径（关闭面板才算完成）已废：玩家要能点开看任务，不该被逼着关掉');
     // 引导侧不许再替玩家开面板（2026-11-18 第 27 条）。
     assert.doesNotMatch(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
         /focusNode === 'Popup\/MainGoal'/,
-        '8-1 的焦点改成底栏任务入口；组合层再代开面板就等于绕过玩家这一下点击');
+        '7-1 的焦点改成底栏任务入口；组合层再代开面板就等于绕过玩家这一下点击');
 });
 
 test('引导奖励由后端推送，组合层和控制器不模拟发奖或弹出本地奖励', () => {
@@ -133,10 +133,10 @@ test('焦点光圈：坐标必须由地图侧提供（View 不得 import 地图�
         '组合层必须把气泡一起交给视图（只查不传等于没做）');
 });
 
-test('离开对局：战斗步一次性了结，顺序必须等于 guideStep 表序（跳过战斗也要接到 6-1）', () => {
+test('离开对局：战斗步一次性了结，顺序必须等于 guideStep 表序（跳过战斗也要接到 5-1）', () => {
     // 现场（用户 2026-11-24）：1-1 里点「跳过战斗」→ 结算 → 回主界面，没有卡牌升级引导。
-    // 根因是 5-3 的 `cardRevealFinished` 来自「抽到的那张卡消失」，提前退出时永远不上报 ⇒
-    // 只报 backToMap 对不上当前步，引导永久停在 5-3，回主界面后整层让位、什么都不显示。
+    // 根因是 4-3 的 `cardRevealFinished` 来自「抽到的那张卡消失」，提前退出时永远不上报 ⇒
+    // 只报 backToMap 对不上当前步，引导永久停在 4-3，回主界面后整层让位、什么都不显示。
     const battle = read('assets/script/app/bootstrap/battle/BattleComposition.ts');
     assert.match(battle, /reportBattleGuideSettled\(\)/, '离开对局必须把战斗步一并了结');
     assert.doesNotMatch(battle, /reportGuideComplete\('backToMap'\)/,
@@ -153,9 +153,9 @@ test('离开对局：战斗步一次性了结，顺序必须等于 guideStep 表
 test('回到主页面：引导要等领地页首帧（第 23 条）', () => {
     const src = readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8');
     // 结算点「确定」= 先上报 backToMap 再 navigate ⇒ 组合层比领地页早建，
-    // 不压住首帧的话 6-1 会浮在一片裸底上开口说话（用户 2026-11-18 第 23 条）。
+    // 不压住首帧的话 5-1 会浮在一片裸底上开口说话（用户 2026-11-18 第 23 条）。
     assert.match(src, /const waitingForMap = !state\.finished && !!this\.territoryView && !this\.mapPresented/,
-        '缺「等地图首帧」的闸门：6-1 会在章节地图出来之前就渲染');
+        '缺「等地图首帧」的闸门：5-1 会在章节地图出来之前就渲染');
     assert.match(src, /\|\| waitingForMap/, '闸门必须真的接进 view.hide() 那条分支，写了不用等于没做');
     assert.match(src, /this\.listen\(TerritoryViewEvent\.Presented, this\.onTerritoryPresented\)/);
     assert.match(src, /if \(source === this\.territoryView\) this\.markMapPresented\(\)/,
@@ -250,7 +250,7 @@ test('焦点格限定在真实视口内，并保持本步选中的格子', () =>
 
 test('焦点格按候选顺序取第一个可见的，不再按「离屏幕中心最近」挑', () => {
     const src = read('assets/script/app/main/MainTerritoryMap.ts');
-    // 按「最近」挑时，3-1 / 4-1 拿到的是同一份候选池 ⇒ 连续两步指向同一格，
+    // 按「最近」挑时，3-1 / 3-1 拿到的是同一份候选池 ⇒ 连续两步指向同一格，
     // 手指看着像没动，要等宝箱被点开、池子变了才跳（用户 2026-11-17 第 13 条 ①）。
     assert.doesNotMatch(src, /bestDistance/, '回到「取最近」会让连续两步指同一格');
     assert.match(src, /if \(previousCell !== null\)/, '同一焦点键内仍要保持已选格，避免光圈每帧乱跳');
@@ -271,7 +271,7 @@ test('焦点晚到会重试：底栏 / 地块节点晚几帧出现时，不靠�
 test('立绘不按 maskType 一刀切：hole 步先换边、两侧都挡才收（2026-11-18 第 25 条）', () => {
     const src = read('assets/script/app/guide/ui/GuideDialogView.ts');
     // 旧口径：`applyPortrait` 开头 `if (currentMaskType === 'hole') hidePortrait()` ——
-    // 6-3（升级按钮，孔在右下）的立绘在对话框上方靠右，根本不重叠，却整段没了形象。
+    // 5-3（升级按钮，孔在右下）的立绘在对话框上方靠右，根本不重叠，却整段没了形象。
     assert.doesNotMatch(src, /if \(this\.currentMaskType === 'hole'\) \{\s*\n\s*this\.hidePortrait\(\);/,
         '立绘不许再按 maskType 一刀切藏掉');
     assert.match(src, /private syncPortraitSuppression\(focusVisible: boolean, halfWidth: number, halfHeight: number\): void \{/,

@@ -27,6 +27,12 @@ const PAGE_SRC = readFileSync('assets/script/app/card/CardUpgradePage.ts', 'utf8
 function loadSlotModule(): {
     lockUnlockAt: (p: number) => { scale: number; degrees: number; alpha: number };
     iconUnlockAt: (p: number) => { lit: number; scale: number };
+    lockShardProgressAt: (p: number) => number;
+    lockShardAt: (p: number, index: number) => { x: number; y: number; angle: number; scale: number; alpha: number };
+    lockShardOutline: (index: number) => readonly (readonly [number, number])[];
+    lockShockRingAt: (p: number) => { radius: number; alpha: number; lineWidth: number };
+    LOCK_SHARD_COUNT: number;
+    LOCK_SHATTER_AT: number;
     SKILL_UNLOCK_SECONDS: number;
     SKILL_UNLOCK_TIP_DELAY: number;
 } {
@@ -42,6 +48,7 @@ function loadSlotModule(): {
         _decorator: { ccclass: () => (target: unknown) => target, property: () => () => undefined },
         Button, Color, UIOpacity: class { }, Node: class { }, Sprite: class { },
         Label: class { }, SpriteFrame: class { }, UITransform: class { }, Widget: class { },
+        Graphics: class { },
     };
     const exports: Record<string, unknown> = {};
     runInNewContext(ts.transpileModule(SLOT_SRC, {
@@ -59,7 +66,7 @@ function loadSlotModule(): {
 
 const slot = loadSlotModule();
 
-test('A1 锁：起点原样、终点透明，缩放一路放大、透明度只降不升', () => {
+test('A1 锁：起点原样、蓄力一路放大、碎开那一拍整颗消失', () => {
     const start = slot.lockUnlockAt(0);
     assert.equal(start.scale, 1, '起手不能已经放大（否则第一帧就是「跳」）');
     assert.equal(start.alpha, 1);
@@ -78,19 +85,23 @@ test('A1 锁：起点原样、终点透明，缩放一路放大、透明度只�
         lastScale = now.scale;
         lastAlpha = now.alpha;
     }
-    assert.ok(lastScale > 1.2, '要真的「放大」，不是原地消失');
+    assert.ok(lastScale > 1.1, '要真的「蓄力放大」，不是原地消失');
+    // 碎开点是硬切：这一拍之后锁不许再露出来（碎片接管），否则会看到「锁和碎片同时在」
+    assert.equal(slot.lockUnlockAt(slot.LOCK_SHATTER_AT - 1e-6).alpha, 1);
+    assert.equal(slot.lockUnlockAt(slot.LOCK_SHATTER_AT).alpha, 0);
+    assert.equal(slot.lockUnlockAt(1).alpha, 0);
 });
 
-test('A2 锁：先摇后淡 —— 前半程不透明，摆幅衰减到 0', () => {
-    // 淡出起点之前必须还是全不透明，否则「摇」和「变透」两件事糊在一起
-    assert.equal(slot.lockUnlockAt(0.3).alpha, 1);
-    assert.equal(slot.lockUnlockAt(0.42).alpha, 1);
-    assert.ok(slot.lockUnlockAt(0.6).alpha < 1, '0.42 之后要开始变透');
+test('A2 锁：先摇后碎 —— 碎开前全不透明，摆幅衰减到 0', () => {
+    // 蓄力阶段整颗锁是实的（「变透」已经交给碎片了，锁本体不许自己淡）
+    for (const p of [0, 0.1, 0.2, 0.3, slot.LOCK_SHATTER_AT - 1e-6]) {
+        assert.equal(slot.lockUnlockAt(p).alpha, 1, `蓄力期 p=${p} 不该变透`);
+    }
 
     const early = Math.max(...[0.05, 0.1, 0.15, 0.2].map(p => Math.abs(slot.lockUnlockAt(p).degrees)));
-    const late = Math.max(...[0.85, 0.9, 0.95].map(p => Math.abs(slot.lockUnlockAt(p).degrees)));
+    const late = Math.max(...[0.28, 0.3, 0.33].map(p => Math.abs(slot.lockUnlockAt(p).degrees)));
     assert.ok(early > 1, '前段要有明显摆幅');
-    assert.ok(late <= early / 2, `尾段摆幅要收（前段 ${early.toFixed(2)}°，尾段 ${late.toFixed(2)}°）`);
+    assert.ok(late < early, `尾段摆幅要收（前段 ${early.toFixed(2)}°，尾段 ${late.toFixed(2)}°）`);
 });
 
 test('A3 图标：从暗到亮单调，中间弹一下再回正', () => {
@@ -112,6 +123,85 @@ test('A4 点亮晚于锁起手：锁先动，图标后亮', () => {
     const p = 0.1;
     assert.ok(Math.abs(slot.lockUnlockAt(p).degrees) > 0, '锁已经开始摇');
     assert.equal(slot.iconUnlockAt(p).lit, 0, '此时图标还没开始亮');
+});
+
+test('A5 碎片：7 片铺满一圈、互不重叠、都在环内（不是一坨）', () => {
+    const count = slot.LOCK_SHARD_COUNT;
+    assert.ok(count >= 6 && count <= 8, `片数 ${count} 太少像没碎、太多像渣`);
+
+    const middles: number[] = [];
+    for (let index = 0; index < count; index += 1) {
+        const outline = slot.lockShardOutline(index);
+        assert.ok(outline.length >= 8, '外弧 + 内弧都要有折线点，否则不是环切片');
+        const radii = outline.map(([x, y]) => Math.hypot(x, y));
+        assert.ok(Math.min(...radii) >= 6, `有顶点跑到环心（半径 ${Math.min(...radii).toFixed(1)}）`);
+        assert.ok(Math.max(...radii) <= 26, `有顶点飞出环外（半径 ${Math.max(...radii).toFixed(1)}）`);
+        const angles = outline.map(([x, y]) => Math.atan2(y, x) * 180 / Math.PI);
+        // 用「相对本片中心角」的偏移量算跨度：直接取 min/max 会在 ±180° 那条线上炸（跨界片）
+        // 中心角用**向量均值**：直接对 atan2 的角度取算术平均，跨 ±180° 的那片会算到 0° 附近
+        const meanX = outline.reduce((sum, [x]) => sum + x, 0) / outline.length;
+        const meanY = outline.reduce((sum, [, y]) => sum + y, 0) / outline.length;
+        const middle = Math.atan2(meanY, meanX) * 180 / Math.PI;
+        const offsets = angles.map(value => ((value - middle + 540) % 360) - 180);
+        const span = Math.max(...offsets) - Math.min(...offsets);
+        assert.ok(span > 20 && span < 360 / count, `第 ${index} 片的角度跨度 ${span.toFixed(0)}°`);
+        middles.push(((middle + 360) % 360));
+    }
+    // 片与片等角度铺满一圈：排序后相邻间隔都约等于 360 / 片数（既不叠、也不漏一整块）
+    middles.sort((a, b) => a - b);
+    for (let index = 1; index < middles.length; index += 1) {
+        const gap = middles[index] - middles[index - 1];
+        assert.ok(Math.abs(gap - 360 / count) < 1e-6, `第 ${index - 1}→${index} 片的间隔 ${gap.toFixed(1)}°`);
+    }
+    const wrapGap = 360 - middles[middles.length - 1] + middles[0];
+    assert.ok(Math.abs(wrapGap - 360 / count) < 1e-6, `收尾那一段漏了 ${wrapGap.toFixed(1)}°`);
+});
+
+test('A6 碎片：碎开前不出现、之后甩出去 + 重力下坠 + 自转 + 变透到 0', () => {
+    const count = slot.LOCK_SHARD_COUNT;
+    // 碎开之前碎片时钟是 0（视图据此整组隐藏），碎开之后才 0→1
+    assert.equal(slot.lockShardProgressAt(slot.LOCK_SHATTER_AT), 0);
+    assert.equal(slot.lockShardProgressAt(0), 0);
+    assert.equal(slot.lockShardProgressAt(1), 1);
+
+    for (let index = 0; index < count; index += 1) {
+        const first = slot.lockShardAt(slot.LOCK_SHATTER_AT + 1e-6, index);
+        assert.ok(Math.hypot(first.x, first.y) < 1, '碎开那一帧碎片还在原位（不能凭空跳出去）');
+        assert.ok(first.alpha > 0.99, `碎开瞬间碎片要实的，实际 ${first.alpha}`);
+        assert.ok(first.scale > 0.99);
+
+        const end = slot.lockShardAt(1, index);
+        // 掉落：先「甩出去」、后「越掉越快」，所以只从甩开那半段起要求单调下落
+        let lastY = Number.POSITIVE_INFINITY;
+        for (let step = 0; step <= 10; step += 1) {
+            const at = slot.LOCK_SHATTER_AT + (1 - slot.LOCK_SHATTER_AT) * (0.55 + 0.45 * step / 10);
+            const y = slot.lockShardAt(at, index).y;
+            assert.ok(y <= lastY + 1e-9, `第 ${index} 片后段 y 回涨了：${lastY.toFixed(2)} → ${y.toFixed(2)}`);
+            lastY = y;
+        }
+        assert.ok(end.y < 0, `第 ${index} 片末帧还没掉到锁心之下（y=${end.y.toFixed(1)}）`);
+        assert.ok(Math.hypot(end.x, end.y) > 30, `第 ${index} 片几乎没动（离原点 ${Math.hypot(end.x, end.y).toFixed(1)}px）`);
+
+        // 旋转：末帧角度明显不等于 0
+        assert.ok(Math.abs(end.angle) > 60, `第 ${index} 片几乎没转（${end.angle.toFixed(0)}°）`);
+        // 变透：末帧必须全透，否则碎片会留在格子上
+        assert.equal(end.alpha, 0, '末帧必须全透，否则碎片会留在格子上');
+        assert.ok(end.scale < 1, '边掉边缩，别越掉越大');
+    }
+});
+
+test('A7 碎片：脏进度不吐 NaN（NaN 会直接写进节点坐标，整格内容消失）', () => {
+    for (const dirty of [Number.NaN, -1, 2, Infinity]) {
+        const visual = slot.lockShardAt(dirty, 3);
+        for (const value of [visual.x, visual.y, visual.angle, visual.scale, visual.alpha]) {
+            assert.ok(Number.isFinite(value), `脏入参 ${dirty} 算出了 ${value}`);
+        }
+        const outline = slot.lockShardOutline(3);
+        for (const [x, y] of outline) assert.ok(Number.isFinite(x) && Number.isFinite(y));
+    }
+    // 越界片号回落到有效片，不许 undefined 崩在视图里
+    assert.ok(slot.lockShardOutline(slot.LOCK_SHARD_COUNT + 3).length > 0);
+    assert.ok(Number.isFinite(slot.lockShardAt(0.7, -1).x));
 });
 
 // ==================== B. 源码顺序与「只播一次」 ====================
@@ -150,9 +240,11 @@ test('B2 「刚解锁」只在同一张卡内部比较：换卡 / 首次打开�
 });
 
 test('B3 一个技能只播一次：靠从待播集合里 delete', () => {
-    assert.match(PAGE_SRC,
-        /if \(configured && unlocked && this\.pendingSkillUnlock\.delete\(nextSkillId\)\) \{/,
+    assert.match(PAGE_SRC, /const justUnlocked = this\.pendingSkillUnlock\.delete\(nextSkillId\);/,
         '认领一次就删，别每次重渲染都重播');
+    assert.match(PAGE_SRC, /const heldUnlock = this\.heldSkillUnlock\.delete\(nextSkillId\);/,
+        '被成功弹窗挡住的那批也要在放行时认领掉');
+    assert.match(PAGE_SRC, /if \(configured && unlocked && \(justUnlocked \|\| heldUnlock\)\) \{/);
     assert.match(PAGE_SRC, /slot\.playUnlock\(nextSkillId\);/);
     assert.match(PAGE_SRC, /this\.queueSkillUnlockTip\(data\.name\);/);
     const body = PAGE_SRC.slice(PAGE_SRC.indexOf('private renderHexSlot'), PAGE_SRC.indexOf('private queueSkillUnlockTip'));
@@ -187,4 +279,157 @@ test('B6 收尾把三样都复位：锁藏起来、缩放角度归零、图标�
     assert.match(stop, /this\.clearTint\(\);/, '图标颜色必须还原，否则未点亮的暗色调会留在格子上');
     const clear = SLOT_SRC.slice(SLOT_SRC.indexOf('private clearTint'), SLOT_SRC.indexOf('private ensureLockOpacity'));
     assert.match(clear, /this\.skillArt\.node\.setScale\(1, 1, 1\);/, '弹一下的缩放要回正');
+});
+
+test('B7 碎片：挂在锁的**同级**、原点对齐锁图标、碎开前整组隐藏、收尾收起', () => {
+    const create = SLOT_SRC.slice(SLOT_SRC.indexOf('private ensureShardRoot'), SLOT_SRC.indexOf('private clearTint'));
+    // 同级而不是子节点：挂在锁下面会跟着蓄力阶段的摇晃/放大一起抖，碎片看起来像「黏在锁上」
+    assert.match(create, /const parent = lockRoot\?\.parent;/);
+    assert.match(create, /parent\.addChild\(root\);/);
+    assert.equal(/lockRoot\.addChild\(root\)/.test(create), false, '碎片不能挂进 lockRoot');
+    // 原点对齐锁图标（lockRoot 的第一个子节点），不是底盘中心
+    assert.match(create, /const icon = lockRoot\.children\.length > 0 \? lockRoot\.children\[0\] : null;/);
+    assert.match(create, /root\.setPosition\(\s*lockRoot\.position\.x \+ \(icon\?\.position\.x \?\? 0\),\s*lockRoot\.position\.y \+ \(icon\?\.position\.y \?\? 0\),/);
+    // 每片一个 Graphics，只画一次（逐帧只动节点，不重画）
+    assert.match(create, /const graphics = node\.addComponent\(Graphics\);/);
+    assert.match(create, /const outline = lockShardOutline\(index\);/);
+
+    const apply = SLOT_SRC.slice(SLOT_SRC.indexOf('private applyShards'), SLOT_SRC.indexOf('private ensureShardRoot'));
+    assert.match(apply, /if \(elapsed <= 0\) \{\s*root\.active = false;\s*return;/, '碎开之前碎片必须整组隐藏');
+    assert.match(apply, /const visual = lockShardAt\(progress, index\);/);
+    assert.match(apply, /shard\.opacity\.opacity = Math\.round\(255 \* visual\.alpha\);/);
+
+    const stop = SLOT_SRC.slice(SLOT_SRC.indexOf('stopUnlock(): void {'), SLOT_SRC.indexOf('private applyUnlock'));
+    assert.match(stop, /if \(this\.shardRoot\?\.isValid\) this\.shardRoot\.active = false;/, '演完要收起碎片');
+    assert.match(SLOT_SRC, /if \(this\.shardRoot\?\.isValid\) this\.shardRoot\.active = false;\s*this\.applyUnlock\(0\);/,
+        '开演时先把上一轮的碎片收掉');
+});
+
+test('A8 冲击环：碎开那一拍才出现、由内向外炸开、同时变细变透', () => {
+    const ring = slot.lockShockRingAt;
+    // 碎开之前一帧都不画（否则格子会在蓄力阶段就闪一下白圈）
+    assert.equal(ring(0).alpha, 0);
+    assert.equal(ring(slot.LOCK_SHATTER_AT).alpha, 0);
+    assert.equal(ring(slot.LOCK_SHATTER_AT - 0.01).alpha, 0);
+
+    const first = ring(slot.LOCK_SHATTER_AT + 1e-4);
+    assert.ok(first.alpha > 0.8, `碎开瞬间要够亮（${first.alpha.toFixed(2)}）`);
+    assert.ok(first.radius < 16, `起手半径要小（${first.radius.toFixed(1)}），否则没有「炸开」的过程`);
+
+    let lastRadius = 0;
+    let lastAlpha = 1;
+    let lastWidth = Number.POSITIVE_INFINITY;
+    for (let step = 0; step <= 20; step += 1) {
+        const at = slot.LOCK_SHATTER_AT + 0.001 + 0.33 * step / 20;
+        const now = ring(at);
+        assert.ok(now.radius >= lastRadius - 1e-9, `半径必须单调外扩：${lastRadius.toFixed(1)} → ${now.radius.toFixed(1)}`);
+        assert.ok(now.alpha <= lastAlpha + 1e-9, '透明度必须单调收');
+        assert.ok(now.lineWidth <= lastWidth + 1e-9, '环要越炸越细');
+        lastRadius = now.radius;
+        lastAlpha = now.alpha;
+        lastWidth = now.lineWidth;
+    }
+    assert.ok(lastRadius > first.radius * 3, `炸开幅度太小（${first.radius.toFixed(1)} → ${lastRadius.toFixed(1)}）`);
+    // 收完就不再画：窗口末尾 alpha 归 0，且不能撑到演出结束还在
+    assert.equal(ring(1).alpha, 0);
+    assert.ok(ring(slot.LOCK_SHATTER_AT + 0.4).alpha === 0, '白环不许比碎片活得久');
+});
+
+test('B8 冲击环：挂在碎片容器下（天然对齐锁心）、窗口外不重画、收尾擦干净', () => {
+    const create = SLOT_SRC.slice(SLOT_SRC.indexOf('private ensureShardRoot'), SLOT_SRC.indexOf('private clearTint'));
+    assert.match(create, /const ring = new Node\('LockShock'\);/);
+    assert.match(create, /root\.addChild\(ring\);/, '环要挂在 shardRoot 下：原点就是锁心，不用再算偏移');
+    assert.match(create, /this\.shockGraphics = ring\.addComponent\(Graphics\);/);
+    assert.match(create, /ring\.active = false;/, '建出来先藏着，等碎开那一拍');
+
+    const apply = SLOT_SRC.slice(SLOT_SRC.indexOf('private applyShockRing'), SLOT_SRC.indexOf('private ensureShardRoot'));
+    assert.match(apply, /const visual = lockShockRingAt\(progress\);/);
+    assert.match(apply, /if \(visual\.alpha <= 0\.004\) \{[\s\S]{0,160}?ring\.active = false;[\s\S]{0,80}?graphics\.clear\(\);/,
+        '窗口外要停手，并把最后一圈擦掉');
+    assert.match(apply, /graphics\.circle\(0, 0, visual\.radius\);[\s\S]{0,40}?graphics\.stroke\(\);/,
+        '每帧重画一个圆（描边宽度不随缩放走，只能重画）');
+
+    const stop = SLOT_SRC.slice(SLOT_SRC.indexOf('stopUnlock(): void {'), SLOT_SRC.indexOf('private applyUnlock'));
+    assert.match(stop, /this\.shockGraphics\?\.clear\(\);/, '演完把白环擦掉');
+});
+
+// ==================== C. 播放时机：等成功弹窗关掉再播（2026-12-03） ====================
+
+/**
+ * 需求原文：「升级解锁技能的动画再关闭升级界面后回到卡牌详情再播放」。
+ *
+ * 现状的病根是**顺序**：升级成功后控制器先 `refresh()`（详情↔技能链重画 ⇒ 判出
+ * 「刚解锁」⇒ 演出立刻起播），再 `openUpgraded` 把成功弹窗盖上来。演出整个在
+ * 弹窗底下演完，玩家关掉弹窗只看到一把已经消失的锁 —— 不报错、不报警，纯观感。
+ *
+ * 所以链路必须变成：**控制器在 refresh 之前关闸 → 页面只登记不播 → 成功弹窗关掉、
+ * 本页 onReveal 回来时放行**。下面这四条钉的就是这条链的每一环，缺一环就静默退回旧行为。
+ */
+const CONTROLLER_SRC = readFileSync('assets/script/app/card/CardUpgradeController.ts', 'utf8');
+const SESSION_SRC = readFileSync('assets/script/app/bootstrap/card/CardPopupComposition.ts', 'utf8');
+
+test('C1 关闸必须早于刷新：hold 排在 refresh 之前，且只在真有成功弹窗时关', () => {
+    const success = CONTROLLER_SRC.slice(
+        CONTROLLER_SRC.indexOf("if (result.kind === 'success')"),
+        CONTROLLER_SRC.indexOf("} else {\n                    model.setPhase(result.kind);"),
+    );
+    const hold = success.indexOf("this.emitOutput({ kind: 'holdSkillUnlock' })");
+    assert.ok(hold >= 0, '成功分支里必须发 holdSkillUnlock');
+    assert.ok(hold < success.indexOf('model.confirm(result.level);'),
+        '闸门要关在「确认新等级」之前 —— 那之后的 publish 就会重画技能链');
+    assert.ok(hold < success.indexOf('this.refresh()'),
+        '闸门要关在 refresh 之前：刷新那一拍就会判出「刚解锁」并认领');
+    // 没有成功弹窗（美术未就绪）时不押后，否则演出要多等一个兜底超时。
+    assert.match(success, /if \(upgradedArt\) this\.emitOutput\(\{ kind: 'holdSkillUnlock' \}\);/,
+        '只在确实要弹成功窗时关闸');
+});
+
+test('C2 会话层原样转发给详情页（不吞、不延迟）', () => {
+    const handle = SESSION_SRC.slice(
+        SESSION_SRC.indexOf('protected handleOutput(output: CardUpgradeOutput)'),
+        SESSION_SRC.indexOf('private hideUpgradeLoading'),
+    );
+    assert.match(handle, /case 'holdSkillUnlock':[\s\S]{0,200}?this\.view\.holdSkillUnlock\(\);/,
+        'output 只在该类的 handleOutput 里消费，漏一个 case 就是静默丢事件');
+});
+
+test('C3 页面：关闸期间只登记，闸门开着才起演出', () => {
+    const body = PAGE_SRC.slice(PAGE_SRC.indexOf('private renderHexSlot'), PAGE_SRC.indexOf('private queueSkillUnlockTip'));
+    const gate = body.indexOf('if (this.unlockHeld) {');
+    assert.ok(gate > 0, '认领时先看闸门');
+    const heldBranch = body.slice(gate, body.indexOf('} else {', gate));
+    assert.match(heldBranch, /this\.heldSkillUnlock\.add\(nextSkillId\);/);
+    assert.ok(heldBranch.indexOf('playUnlock') < 0, '关闸期间绝不能起演出');
+    const playBranch = body.slice(body.indexOf('} else {', gate));
+    assert.match(playBranch, /slot\.playUnlock\(nextSkillId\);/, '闸门开了才播');
+
+    // 关闸本体：把已经判定出来的那批一起搬进去，别让它们留在 pending 里被下一次刷新播掉。
+    const hold = PAGE_SRC.slice(PAGE_SRC.indexOf('holdSkillUnlock(): void {'), PAGE_SRC.indexOf('protected onReveal'));
+    assert.match(hold, /for \(const skillId of this\.pendingSkillUnlock\) this\.heldSkillUnlock\.add\(skillId\);/);
+    assert.match(hold, /this\.pendingSkillUnlock\.clear\(\);/);
+    assert.match(hold, /this\.unlockHeld = true;/);
+});
+
+test('C4 放行靠 onReveal + 兜底：重刷技能链认领，不能永久压住', () => {
+    const reveal = PAGE_SRC.slice(PAGE_SRC.indexOf('protected onReveal'), PAGE_SRC.indexOf('private readonly releaseSkillUnlocks'));
+    assert.match(reveal, /if \(!this\.unlockHeld\) return;/, '没关闸就别白排一次定时');
+    assert.match(reveal, /this\.scheduleOnce\(this\.releaseSkillUnlocks, SKILL_UNLOCK_REVEAL_DELAY\);/,
+        '成功弹窗还在淡出，演出要错开这一拍才起');
+    const revealDelay = Number(/const SKILL_UNLOCK_REVEAL_DELAY = ([\d.]+);/.exec(PAGE_SRC)?.[1]);
+    assert.ok(revealDelay > 0.1 && revealDelay < 0.4,
+        `错开一拍的时长要盖住 0.16s 离场淡出、又不至于让人觉得没反应（${revealDelay}s）`);
+
+    const release = PAGE_SRC.slice(PAGE_SRC.indexOf('private readonly releaseSkillUnlocks'), PAGE_SRC.indexOf('protected onClose'));
+    assert.match(release, /this\.unlockHeld = false;/, '先开闸，重刷时才会真播');
+    assert.match(release, /this\.chainScroll\.refreshList\(this\.chain\.length\);/,
+        '靠重刷技能链让 renderHexSlot 认领，不要直接拿格子引用（节点会被复用）');
+    assert.match(release, /if \(this\.heldSkillUnlock\.size === 0\) return;/, '没有待播的就别白刷一遍');
+
+    // 成功弹窗因美术缺失没弹出来时等不到 onReveal ⇒ 必须有一条兜底。
+    const hold = PAGE_SRC.slice(PAGE_SRC.indexOf('holdSkillUnlock(): void {'), PAGE_SRC.indexOf('protected onReveal'));
+    assert.match(hold, /this\.scheduleOnce\(this\.releaseSkillUnlocks, SKILL_UNLOCK_HOLD_FALLBACK\);/,
+        'hold 必须自带兜底放行，否则演出永久不播');
+    const fallback = Number(/const SKILL_UNLOCK_HOLD_FALLBACK = ([\d.]+);/.exec(PAGE_SRC)?.[1]);
+    assert.ok(fallback > slot.SKILL_UNLOCK_SECONDS && fallback <= 5,
+        `兜底要比一场演出长（${fallback}s），又不能长到玩家以为没反应`);
 });

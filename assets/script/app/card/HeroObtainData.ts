@@ -2,14 +2,16 @@
  * 「获得英雄」页的展示数据解析：heroId 转名字、立绘和职业徽标。
  * 只读表归一，不碰节点；卡数据与阵容页共用同一入口。
  *
+ * 立绘 / 徽标统一走 `ICardArtConfig` 的 `heroIcons` / `paths`，
+ * 不在这里二次读 `icon` / `cardUiArtClass` 表 —— 那会绕过 Repository 的路径校验。
+ *
  * 设计稿里椰蛋战士的职业徽标画的是射手，但 pvpCard 里它是战士，
  * 徽标按数据走，不能按设计稿写死。
  */
-import { RefUtil } from '../../framework/ref/RefUtil';
-import { ICON_PACKAGE_ART_ROOT } from '../ArtPaths';
+import type { ICardArtConfig } from './CardArtConfig';
 import { loadPvpCardRawRow, parseCardCatalogRow } from './CardLineupDecks';
+import { cardClassOfTrait, type ZCCardClass } from './CardLineupTypes';
 
-import { ICON_TABLE } from '../../core/config/TableNames';
 export interface IHeroObtainUserData {
     /** `pvpCard.id`（如 68005 椰蛋战士）；给了才会读表补名字 / 立绘 / 徽标。 */
     readonly heroId?: number | string;
@@ -19,8 +21,6 @@ export interface IHeroObtainUserData {
     readonly headIconPath?: string;
     /** 覆盖兵种预制体路径（`skel/<英雄>/<英雄>`）。 */
     readonly unitPrefabPath?: string;
-    /** 覆盖兵种等比缩放（`pvpCard.prefabSize`）。 */
-    readonly prefabSize?: number;
     /** 覆盖职业徽标（`icons/card/yx_zhiye_*`）。 */
     readonly badgePath?: string;
     /** 碎片进度（缺省则不展示进度条）。 */
@@ -37,7 +37,6 @@ export interface IHeroObtainData {
     readonly name: string;
     readonly headIconPath: string | null;
     readonly unitPrefabPath: string | null;
-    readonly prefabSize: number;
     readonly badgePath: string | null;
     readonly progress: IHeroObtainProgress | null;
 }
@@ -53,39 +52,16 @@ function textOf(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
 }
 
-/** `ui://图标_兵种_头像/yedanzhanshi` → `icons/cardHead/yedanzhanshi`。 */
-function artPathOfIconUrl(url: string): string | null {
-    if (!url.startsWith('ui://')) return null;
-    const slash = url.lastIndexOf('/');
-    if (slash < 0) return null;
-    const packageName = url.slice('ui://'.length, slash);
-    const art = url.slice(slash + 1);
-    const root = ICON_PACKAGE_ART_ROOT[packageName];
-    if (!root || !art) return null;
-    return `${root}/${art}`;
+/** `headIcon` 支持 icon 表键和资源直路径，交给统一解析器；解析不到返回 null。 */
+function headIconPathOf(art: ICardArtConfig, headIcon: string | undefined): string | null {
+    if (!headIcon) return null;
+    const target = art.heroIcons.resolve(headIcon);
+    return target ? `${target.root}/${target.art}` : null;
 }
 
-/** 读 `icon` 表，把 `兵种_头像_*` 换成 `icons/cardHead/*`；查不到返回 null。 */
-async function headIconPathOf(name: string): Promise<string | null> {
-    if (!name) return null;
-    const rows = await RefUtil.instance.getRefAllAsync(ICON_TABLE) as readonly Record<string, unknown>[];
-    for (const row of rows) {
-        if (textOf(row.key) !== name.trim()) continue;
-        return artPathOfIconUrl(textOf(row.path));
-    }
-    return null;
-}
-
-/** 读 `cardUiArtClass`，按职业英文 id 或中文展示名取徽标；查不到返回 null。 */
-async function badgePathOf(className: string): Promise<string | null> {
-    if (!className) return null;
-    const rows = await RefUtil.instance.getRefAllAsync('cardUiArtClass') as readonly Record<string, unknown>[];
-    for (const row of rows) {
-        if (textOf(row.class) !== className.trim() && textOf(row.name) !== className.trim()) continue;
-        const badge = textOf(row.badge);
-        return badge || null;
-    }
-    return null;
+/** 职业美术键 → 表校验过的 badge 路径；无职业返回 null。 */
+function badgePathOf(art: ICardArtConfig, cardClass: ZCCardClass | null): string | null {
+    return cardClass ? art.paths.get(`badge.${cardClass}`) ?? null : null;
 }
 
 function progressOf(userData: IHeroObtainUserData): IHeroObtainProgress | null {
@@ -99,11 +75,13 @@ function progressOf(userData: IHeroObtainUserData): IHeroObtainProgress | null {
 /**
  * `pvpCard.id` → 展示数据。表里查不到 / 解析失败时退回入参覆盖值，页面照样能开。
  */
-export async function resolveHeroObtainData(userData: IHeroObtainUserData): Promise<IHeroObtainData> {
+export async function resolveHeroObtainData(
+    userData: IHeroObtainUserData,
+    art: ICardArtConfig,
+): Promise<IHeroObtainData> {
     let name = textOf(userData.name);
     let headIconPath = userData.headIconPath ? textOf(userData.headIconPath) : null;
     let unitPrefabPath = userData.unitPrefabPath ? textOf(userData.unitPrefabPath) : null;
-    let prefabSize = typeof userData.prefabSize === 'number' && userData.prefabSize > 0 ? userData.prefabSize : 1;
     let badgePath = userData.badgePath ? textOf(userData.badgePath) : null;
 
     const heroId = userData.heroId === undefined || userData.heroId === null ? '' : String(userData.heroId);
@@ -113,9 +91,8 @@ export async function resolveHeroObtainData(userData: IHeroObtainUserData): Prom
             const card = parseCardCatalogRow(row);
             name = name || card.name;
             unitPrefabPath = unitPrefabPath || card.unitPrefabPath || null;
-            prefabSize = card.prefabSize && card.prefabSize > 0 ? card.prefabSize : prefabSize;
-            headIconPath = headIconPath || await headIconPathOf(card.headIcon ?? '');
-            badgePath = badgePath || await badgePathOf(String(card.traits?.attack ?? ''));
+            headIconPath = headIconPath || headIconPathOf(art, card.headIcon);
+            badgePath = badgePath || badgePathOf(art, cardClassOfTrait(card.traits?.attack));
         }
     }
 
@@ -123,7 +100,6 @@ export async function resolveHeroObtainData(userData: IHeroObtainUserData): Prom
         name: name || '英雄',
         headIconPath,
         unitPrefabPath,
-        prefabSize,
         badgePath,
         progress: progressOf(userData),
     };

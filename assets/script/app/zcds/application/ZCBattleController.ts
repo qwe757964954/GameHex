@@ -18,66 +18,23 @@ export enum ZCBattlePhase {
     Leaving = 'leaving',
 }
 
-export type IZCBattlePhase = Pick<ZCBattleController<IZCBattleRuntime>,
-    'currentPhase' | 'isPlaying' | 'isLeaving' | 'isSettled' | 'startSpawnSelection' |
-    'startPlaying' | 'beginSettlementPresentation' | 'openSettlement' | 'leave'>;
-
-export interface IZCBattleRuntime {
-    shutdown(): void;
-    destroy(): void;
+/** 对局运行阶段端口；仅暴露阶段查询与合法状态迁移，与会话资源生命周期解耦。*/
+export interface IZCBattlePhase {
+    readonly currentPhase: ZCBattlePhase;
+    readonly isPlaying: boolean;
+    readonly isLeaving: boolean;
+    readonly isSettled: boolean;
+    startSpawnSelection(): boolean;
+    startPlaying(): boolean;
+    beginSettlementPresentation(): boolean;
+    openSettlement(): boolean;
+    leave(): boolean;
 }
 
-/** 组合层注入给单局会话的服务契约。 */
-export interface IZCBattleControllerOptions {
-    prepare(scope: ResourceScope, params: ZCGameEntryParams | undefined, resources: IControllerResources, caller: object): Promise<IZCGamePreparedResources>;
-    /**
-     * @param goods 本局服务端下发的物品；领地巡逻宝箱要带进存档，回图时重播开箱与读条。
-     */
-    resolvePveResult?(
-        pve: NonNullable<ZCGameEntryParams['pve']>,
-        victory: boolean,
-        caller: object,
-        goods?: readonly ICmdGoodsLike[],
-    ): void;
-    readonly buildEntry?: (prepared: IZCGamePreparedResources, params?: ZCGameEntryParams) => IZCGameEntry;
-}
-
-export interface IZCBattleSessionInput {
-    readonly owner: ResourceScope;
-    readonly params?: ZCGameEntryParams;
-    readonly battle?: Promise<ZCBattleStart | null>;
-}
-/** 组合层返回的运行期归属句柄；会话先持有、再启动，最后统一释放。*/
-export interface IZCBattleMountedRuntime<T extends IZCBattleRuntime> {
-    readonly runtime: T;
-    start(entry: IZCGameEntry, resources: IControllerResources): void;
-    dispose(): void;
-}
-export interface IZCBattleRuntimeOptions<T extends IZCBattleRuntime> {
-    readonly createRuntime: (entry: IZCGameEntry, resources: IControllerResources) => IZCBattleMountedRuntime<T>;
-}
-
-/** 单局会话持有对局阶段、运行期与显示资源；取消、初始化失败与正常离开走同一收尾路径。*/
-export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBase {
+/** 单局阶段状态机；纯 TS 实现，可脱离会话控制器单独驱动与单测。*/
+export class ZCBattlePhaseState implements IZCBattlePhase {
     private phase: ZCBattlePhase = ZCBattlePhase.Idle;
-    private mountedRuntime: IZCBattleMountedRuntime<T> | null = null;
-    private prepared: IZCGamePreparedResources | null = null;
-    private params: ZCGameEntryParams | undefined;
-    private resultRecorded = false;
-    readonly ready: Promise<IZCGamePreparedResources>;
-    private detachOwner: (() => void) | null = null;
-    private adopted = false;
-    get current(): T | null { return this.mountedRuntime?.runtime ?? null; }
-    constructor(context: IControllerContext, private readonly services: IZCBattleControllerOptions, input: IZCBattleSessionInput) {
-        super(context, 'battle-session');
-        this.listen(ZC_BATTLE_EVENTS.PVE_RESULT, this.onPveResult);
-        this.listen(ZC_BATTLE_EVENTS.RUNTIME_DESTROYED, this.onRuntimeDestroyed);
-        this.params = input.params;
-        this.detachOwner = input.owner.defer(() => this.dispose());
-        this.ready = this.prepareResources(input.battle);
-        // 后台失败立即收尾，同时让接管方仍可等待原始错误。
-        void this.ready.catch(() => {});
-    }
+
     get currentPhase(): ZCBattlePhase {
         return this.phase;
     }
@@ -128,17 +85,89 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
         this.phase = to;
         return true;
     }
+}
+
+export interface IZCBattleRuntime {
+    shutdown(): void;
+    destroy(): void;
+}
+
+/** 组合层注入给单局会话的服务契约；资源取消归属由 `resources.scope` 表达。*/
+export interface IZCBattleControllerOptions {
+    prepare(resources: IControllerResources, params?: ZCGameEntryParams): Promise<IZCGamePreparedResources>;
+    /**
+     * @param goods 本局服务端下发的物品；领地巡逻宝箱要带进存档，回图时重播开箱与读条。
+     */
+    resolvePveResult?(
+        pve: NonNullable<ZCGameEntryParams['pve']>,
+        victory: boolean,
+        goods?: readonly ICmdGoodsLike[],
+    ): void;
+    readonly buildEntry?: (prepared: IZCGamePreparedResources, params?: ZCGameEntryParams) => IZCGameEntry;
+}
+
+export interface IZCBattleSessionInput {
+    readonly owner: ResourceScope;
+    readonly params?: ZCGameEntryParams;
+    readonly battle?: Promise<ZCBattleStart | null>;
+}
+/** 组合层返回的运行期归属句柄；会话先持有、再启动，最后统一释放。*/
+export interface IZCBattleMountedRuntime<T extends IZCBattleRuntime> {
+    readonly runtime: T;
+    start(entry: IZCGameEntry, resources: IControllerResources): void;
+    dispose(): void;
+}
+export interface IZCBattleRuntimeOptions<T extends IZCBattleRuntime> {
+    readonly createRuntime: (entry: IZCGameEntry, resources: IControllerResources) => IZCBattleMountedRuntime<T>;
+}
+
+/** 单局会话持有对局阶段、运行期与显示资源；取消、初始化失败与正常离开走同一收尾路径。*/
+export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBase {
+    readonly phase: IZCBattlePhase = new ZCBattlePhaseState();
+    private mountedRuntime: IZCBattleMountedRuntime<T> | null = null;
+    private prepared: IZCGamePreparedResources | null = null;
+    private params: ZCGameEntryParams | undefined;
+    private resultRecorded = false;
+    readonly ready: Promise<IZCGamePreparedResources>;
+    private detachOwner: (() => void) | null = null;
+    private adopted = false;
+    get current(): T | null { return this.mountedRuntime?.runtime ?? null; }
+    constructor(context: IControllerContext, private readonly services: IZCBattleControllerOptions, input: IZCBattleSessionInput) {
+        super(context, 'battle-session');
+        if (input.owner.disposed) {
+            // 来源作用域已释放时直接收敛终态，避免经 defer() 在半构造期同步重入 dispose()。
+            this.phase.leave();
+            this.params = undefined;
+            super.dispose();
+            this.ready = Promise.reject(new Error('对局准备已取消'));
+            void this.ready.catch(() => {});
+            return;
+        }
+        this.params = input.params;
+        this.listen(ZC_BATTLE_EVENTS.PVE_RESULT, this.onPveResult);
+        this.listen(ZC_BATTLE_EVENTS.RUNTIME_DESTROYED, this.onRuntimeDestroyed);
+        this.ready = this.prepareResources(input.battle);
+        // 后台失败立即收尾，同时让接管方仍可等待原始错误。
+        void this.ready.catch(() => {});
+        if (!this.isDisposed) {
+            this.detachOwner = input.owner.defer(() => this.dispose());
+        }
+    }
 
     private async prepareResources(battle?: Promise<ZCBattleStart | null>): Promise<IZCGamePreparedResources> {
         try {
+            if (this.isDisposed) throw new Error('对局准备已取消');
             const result = battle ? await battle : undefined;
             if (this.isDisposed) throw new Error('对局准备已取消');
             if (battle) this.params = Object.assign({}, this.params, { battle: result });
-            const prepared = await this.services.prepare(this.scope, this.params, this.resources, this);
+            const prepared = await this.services.prepare(this.resources, this.params);
             if (this.isDisposed) throw new Error('对局准备已取消');
             this.prepared = prepared;
             return prepared;
-        } catch (error) { this.dispose(); throw error; }
+        } catch (error) {
+            this.dispose();
+            throw error;
+        }
     }
     async adopt(params: ZCGameEntryParams | undefined, context: ProcedurePreloadContext): Promise<void> {
         if (this.adopted) throw new Error('对局会话不可重复接管');
@@ -180,17 +209,17 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
             throw error;
         }
     }
-    private onPveResult({ victory, goods }: IZCBattleResult, source: object): void {
+    private onPveResult({ victory, goods }: IZCBattleResult): void {
         const pve = this.params ? this.params.pve : undefined;
-        if (source !== this.current || !pve || this.resultRecorded) return;
+        if (!this.current || !pve || this.resultRecorded) return;
         this.resultRecorded = true;
-        this.services.resolvePveResult?.(pve, victory, this, goods);
+        this.services.resolvePveResult?.(pve, victory, goods);
     }
     private onRuntimeDestroyed(): void {
         if (this.mountedRuntime) this.dispose();
     }
     dispose(): void {
-        this.leave();
+        this.phase.leave();
         this.releaseInputs();
         if (this.detachOwner) {
             this.detachOwner();

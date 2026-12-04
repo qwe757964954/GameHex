@@ -2,8 +2,8 @@
 
 import { Color } from 'cc';
 import type { ZCFaction } from '../model/ZCMapConfig';
-import { ZC_MONSTER_TINTS } from '../model/ZCMonsterPresentation';
-import type { ZCFloatTextKind } from '../model/ZCGameTypes';
+import { ZC_MONSTER_TINTS, ZCMonsterTintState } from '../model/ZCMonsterPresentation';
+import { ZCCombatFloatTextKind, ZCExtraFloatTextKind, type ZCFloatTextKind } from '../model/ZCGameTypes';
 import type { ZCGuideReward } from '../model/ZCGuideConfig';
 
 /** 配色（语义用途）。*/
@@ -138,16 +138,16 @@ export const ZC_FLOAT_TEXT_COLORS = Object.freeze({
 
 /** 飘字按 kind 映射的复用表（不涵盖 dynamic tint 帧插值）。*/
 export const ZC_FLOAT_TEXT_COLOR_BY_KIND: Readonly<Record<ZCFloatTextKind, Color>> = Object.freeze({
-    damage: ZC_FLOAT_TEXT_COLORS.normalDamage,
-    critical: ZC_FLOAT_TEXT_COLORS.normalDamage,
-    heal: ZC_FLOAT_TEXT_COLORS.heal,
-    restraint: ZC_FLOAT_TEXT_COLORS.normalDamage,
-    resisted: ZC_FLOAT_TEXT_COLORS.resisted,
-    execute: ZC_FLOAT_TEXT_COLORS.execute,
-    miss: ZC_FLOAT_TEXT_COLORS.miss,
-    artifact: ZC_FLOAT_TEXT_COLORS.artifact,
-    gold: ZC_FLOAT_TEXT_COLORS.gold,
-    goldincome: ZC_FLOAT_TEXT_COLORS.gold,
+    [ZCCombatFloatTextKind.Damage]: ZC_FLOAT_TEXT_COLORS.normalDamage,
+    [ZCCombatFloatTextKind.Critical]: ZC_FLOAT_TEXT_COLORS.normalDamage,
+    [ZCExtraFloatTextKind.Heal]: ZC_FLOAT_TEXT_COLORS.heal,
+    [ZCCombatFloatTextKind.Restraint]: ZC_FLOAT_TEXT_COLORS.normalDamage,
+    [ZCCombatFloatTextKind.Resisted]: ZC_FLOAT_TEXT_COLORS.resisted,
+    [ZCCombatFloatTextKind.Execute]: ZC_FLOAT_TEXT_COLORS.execute,
+    [ZCExtraFloatTextKind.Miss]: ZC_FLOAT_TEXT_COLORS.miss,
+    [ZCCombatFloatTextKind.Artifact]: ZC_FLOAT_TEXT_COLORS.artifact,
+    [ZCExtraFloatTextKind.Gold]: ZC_FLOAT_TEXT_COLORS.gold,
+    [ZCExtraFloatTextKind.GoldIncome]: ZC_FLOAT_TEXT_COLORS.gold,
 });
 
 /** 棋盘轮廓 / 中立格线配色。*/
@@ -166,7 +166,7 @@ export const ZC_SPAWN_SELECTION_COLORS = Object.freeze({
 } as const);
 
 /** 战斗指南条目的文字与稀有度配色。*/
-export const ZC_GUIDE_INK_COLOR = Object.freeze(new Color(87, 46, 35, 255));
+const ZC_GUIDE_INK_COLOR = Object.freeze(new Color(87, 46, 35, 255));
 export const ZC_GUIDE_RARITY_COLORS: Readonly<Record<ZCGuideReward['rarity'], Color>> = Object.freeze({
     0: ZC_GUIDE_INK_COLOR,
     1: Object.freeze(new Color(74, 143, 34, 255)),
@@ -185,10 +185,16 @@ export const ZC_MONSTER_FOCUS_COLORS = Object.freeze({
 
 export const ZC_MONSTER_TINT_STATES = Object.freeze({
     sleep: Object.freeze(new Color(
-        ZC_MONSTER_TINTS.sleep.r, ZC_MONSTER_TINTS.sleep.g, ZC_MONSTER_TINTS.sleep.b, ZC_MONSTER_TINTS.sleep.a,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Sleep].r,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Sleep].g,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Sleep].b,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Sleep].a,
     )),
     awake: Object.freeze(new Color(
-        ZC_MONSTER_TINTS.awake.r, ZC_MONSTER_TINTS.awake.g, ZC_MONSTER_TINTS.awake.b, ZC_MONSTER_TINTS.awake.a,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Awake].r,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Awake].g,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Awake].b,
+        ZC_MONSTER_TINTS[ZCMonsterTintState.Awake].a,
     )),
 } as const);
 

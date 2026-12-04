@@ -56,6 +56,7 @@ import {
 
 import { GAME_CONFIG_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 一次界面刷新要的全部数据。 */
 export interface IMailSnapshot {
     /** 排序后的邮件列表（`sortMails`：未处理的置顶、同组新的在前）。 */
@@ -174,17 +175,17 @@ export class RuntimeMailRepository implements IMailRepository {
                 }),
             MAIL_READ_TIMEOUT_MS,
         );
-        return result === 'ok' ? detail : null;
+        return result === NetRequestStatus.Ok ? detail : null;
     }
 
     async deleteMails(ids: readonly string[], caller?: object): Promise<MailRequestResult> {
         const list = this.cleanIds(ids);
-        if (!list.length) return 'failed';
+        if (!list.length) return NetRequestStatus.Failed;
         const result = await this.send(
             () => new RequestMailDelete({ id: list } as any, caller),
             MAIL_WRITE_TIMEOUT_MS,
         );
-        if (result === 'ok') {
+        if (result === NetRequestStatus.Ok) {
             // Rsp 是空消息 ⇒ 本地先摘掉（服务端删除成功才走到这里），再重拉对账
             this.removeLocal(list);
             void this.reload(caller);
@@ -194,7 +195,7 @@ export class RuntimeMailRepository implements IMailRepository {
 
     async takeRewards(ids: readonly string[], caller?: object): Promise<IMailTakeResult> {
         const list = this.cleanIds(ids);
-        if (!list.length) return { result: 'failed', rewards: [] };
+        if (!list.length) return { result: NetRequestStatus.Failed, rewards: [] };
         let rewards: IMailReward[] = [];
         const result = await this.send(
             () =>
@@ -205,7 +206,7 @@ export class RuntimeMailRepository implements IMailRepository {
                 }),
             MAIL_WRITE_TIMEOUT_MS,
         );
-        if (result !== 'ok') return { result, rewards: [] };
+        if (result !== NetRequestStatus.Ok) return { result, rewards: [] };
         void this.reload(caller);
         return { result, rewards };
     }

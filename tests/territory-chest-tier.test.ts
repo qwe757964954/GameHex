@@ -73,30 +73,30 @@ test('合计：脏「条目」不炸（数组里混 null）', () => {
 // ============================================================
 
 test('档位边界：99 弱、100 中、1000 中、1001 强', () => {
-    assert.equal(territoryChestTierOf(99), TERRITORY_CHEST_TIER.weak);
-    assert.equal(territoryChestTierOf(100), TERRITORY_CHEST_TIER.medium);
-    assert.equal(territoryChestTierOf(1000), TERRITORY_CHEST_TIER.medium);
-    assert.equal(territoryChestTierOf(1001), TERRITORY_CHEST_TIER.strong);
+    assert.equal(territoryChestTierOf(99), TERRITORY_CHEST_TIER.Weak);
+    assert.equal(territoryChestTierOf(100), TERRITORY_CHEST_TIER.Medium);
+    assert.equal(territoryChestTierOf(1000), TERRITORY_CHEST_TIER.Medium);
+    assert.equal(territoryChestTierOf(1001), TERRITORY_CHEST_TIER.Strong);
 });
 
 test('档位边界正好等于两个常量（常量改了测试跟着改）', () => {
     assert.equal(TERRITORY_CHEST_WEAK_BELOW, 100);
     assert.equal(TERRITORY_CHEST_MEDIUM_MAX, 1000);
-    assert.equal(territoryChestTierOf(TERRITORY_CHEST_WEAK_BELOW - 1), TERRITORY_CHEST_TIER.weak);
-    assert.equal(territoryChestTierOf(TERRITORY_CHEST_WEAK_BELOW), TERRITORY_CHEST_TIER.medium);
-    assert.equal(territoryChestTierOf(TERRITORY_CHEST_MEDIUM_MAX), TERRITORY_CHEST_TIER.medium);
-    assert.equal(territoryChestTierOf(TERRITORY_CHEST_MEDIUM_MAX + 1), TERRITORY_CHEST_TIER.strong);
+    assert.equal(territoryChestTierOf(TERRITORY_CHEST_WEAK_BELOW - 1), TERRITORY_CHEST_TIER.Weak);
+    assert.equal(territoryChestTierOf(TERRITORY_CHEST_WEAK_BELOW), TERRITORY_CHEST_TIER.Medium);
+    assert.equal(territoryChestTierOf(TERRITORY_CHEST_MEDIUM_MAX), TERRITORY_CHEST_TIER.Medium);
+    assert.equal(territoryChestTierOf(TERRITORY_CHEST_MEDIUM_MAX + 1), TERRITORY_CHEST_TIER.Strong);
 });
 
 test('档位边界：0 与负数走弱档（不是「没有宝箱」）', () => {
-    assert.equal(territoryChestTierOf(0), TERRITORY_CHEST_TIER.weak);
-    assert.equal(territoryChestTierOf(-1), TERRITORY_CHEST_TIER.weak);
+    assert.equal(territoryChestTierOf(0), TERRITORY_CHEST_TIER.Weak);
+    assert.equal(territoryChestTierOf(-1), TERRITORY_CHEST_TIER.Weak);
 });
 
 test('档位边界：NaN / ±Infinity 一律弱档（脏数据不许放大动画）', () => {
-    assert.equal(territoryChestTierOf(Number.NaN), TERRITORY_CHEST_TIER.weak);
-    assert.equal(territoryChestTierOf(Number.POSITIVE_INFINITY), TERRITORY_CHEST_TIER.weak);
-    assert.equal(territoryChestTierOf(Number.NEGATIVE_INFINITY), TERRITORY_CHEST_TIER.weak);
+    assert.equal(territoryChestTierOf(Number.NaN), TERRITORY_CHEST_TIER.Weak);
+    assert.equal(territoryChestTierOf(Number.POSITIVE_INFINITY), TERRITORY_CHEST_TIER.Weak);
+    assert.equal(territoryChestTierOf(Number.NEGATIVE_INFINITY), TERRITORY_CHEST_TIER.Weak);
 });
 
 // ============================================================
@@ -115,16 +115,16 @@ test('条目都在但金额全 0 / 全负 ⇒ null（没有可展示的奖励）
 });
 
 test('奖励 → 档位：三档各取一例（含「一条顶多条」的等价性）', () => {
-    assert.equal(territoryChestTierOfRewards([{ resId: 7, amount: 80 }]), TERRITORY_CHEST_TIER.weak);
+    assert.equal(territoryChestTierOfRewards([{ resId: 7, amount: 80 }]), TERRITORY_CHEST_TIER.Weak);
     assert.equal(territoryChestTierOfRewards([
         { resId: 7, amount: 60 },
         { resId: 9, amount: 60 },
-    ]), TERRITORY_CHEST_TIER.medium);
-    assert.equal(territoryChestTierOfRewards([{ resId: 101, amount: 5000 }]), TERRITORY_CHEST_TIER.strong);
+    ]), TERRITORY_CHEST_TIER.Medium);
+    assert.equal(territoryChestTierOfRewards([{ resId: 101, amount: 5000 }]), TERRITORY_CHEST_TIER.Strong);
     // 1 个「大额」与 50 个「小额」在分档上是同一档 —— 用户口径就是数量相加，没让按稀有度加权
     assert.equal(
         territoryChestTierOfRewards(Array.from({ length: 50 }, () => ({ resId: 7, amount: 30 }))),
-        TERRITORY_CHEST_TIER.strong,
+        TERRITORY_CHEST_TIER.Strong,
     );
 });
 

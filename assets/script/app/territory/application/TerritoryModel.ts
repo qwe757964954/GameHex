@@ -145,11 +145,11 @@ export interface ITerritoryWriteFailure {
 
 /** 写请求种类：与回包一一对应，Controller 用它把 Rsp 回灌到对应的 `apply*Rsp`。 */
 export enum TERRITORY_WRITE_KIND {
-    unlock = 'unlock',
-    pass = 'pass',
-    sweep = 'sweep',
-    idleReward = 'idleReward',
-    monsterBox = 'monsterBox',
+    Unlock = 'unlock',
+    Pass = 'pass',
+    Sweep = 'sweep',
+    IdleReward = 'idleReward',
+    MonsterBox = 'monsterBox',
 }
 
 export type TerritoryWriteKind = TERRITORY_WRITE_KIND;
@@ -162,11 +162,11 @@ export type TerritoryWriteKind = TERRITORY_WRITE_KIND;
  * 与 `TerritoryController` 的 `apply*Rsp` 一一对应，两边都加协议时要一起改。
  */
 const TERRITORY_WRITE_KIND_BY_REQUEST: Readonly<Record<string, TerritoryWriteKind>> = {
-    CmdCityChapterUnlockCellReqMsg: TERRITORY_WRITE_KIND.unlock,
-    CmdCityChapterPassCellReqMsg: TERRITORY_WRITE_KIND.pass,
-    CmdCityChapterSweepReqMsg: TERRITORY_WRITE_KIND.sweep,
-    CmdCityChapterIdleRewardReqMsg: TERRITORY_WRITE_KIND.idleReward,
-    CmdCityChapterUpMonsterBoxLvReqMsg: TERRITORY_WRITE_KIND.monsterBox,
+    CmdCityChapterUnlockCellReqMsg: TERRITORY_WRITE_KIND.Unlock,
+    CmdCityChapterPassCellReqMsg: TERRITORY_WRITE_KIND.Pass,
+    CmdCityChapterSweepReqMsg: TERRITORY_WRITE_KIND.Sweep,
+    CmdCityChapterIdleRewardReqMsg: TERRITORY_WRITE_KIND.IdleReward,
+    CmdCityChapterUpMonsterBoxLvReqMsg: TERRITORY_WRITE_KIND.MonsterBox,
 };
 
 /** 两步式资源点用到的文案组（`handleUnlockThenPass` 的入参原样带进票里）。 */
@@ -817,11 +817,12 @@ export class TerritoryModel {
         pvpBubbleLevelFrame: null,
         // 宝箱提示气泡里的体力 icon（地图还没加载时页面会用这套空图，别让类型少一项）。
         staminaIcon: null,
-        // 地皮三态（未通关 / 已通关 / **被前置卡住时置灰**）+ 四张「已解锁未通关」的格面框，
-        // 口径见 `TerritoryMapView.paintHexes`。灰版取不到 ⇒ 锁着的格退回泥土（不空不裂）。
+        // 地皮二态（未通关 / 已通关）+ 五张格面框（首领红 / 普通关卡红 / 异步橙 / 宝箱蓝 /
+        // **被前置卡住时压的那层灰**），口径见 `TerritoryMapView.paintHexes`。
+        // 灰面取不到 ⇒ 锁着的格只是不置灰（台面照旧），不空不裂。
         tileLocked: null,
         tileCleared: null,
-        tileGrey: null,
+        frameLocked: null,
         // 前沿空锁格的锁标（`image/territory/icon_lock`）；空图 ⇒ 锁格只显示泥土台面。
         lockIcon: null,
         frameBoss: null,
@@ -1074,7 +1075,7 @@ export class TerritoryModel {
         if (!this.progress || !this.map
             || !territoryRevealedCells(this.map, this.progress, this.previewCellsNow()).includes(site.cellId)) return false;
         // 巡逻格先解锁再展示详情，开战由弹窗按钮触发。
-        if (site.type === TERRITORY_SITE_TYPE.patrolChest) {
+        if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
             this.levelTipOpen = false;
             if (this.progress.isOwned(site.cellId)) {
                 this.detailSite = null;
@@ -1273,12 +1274,12 @@ export class TerritoryModel {
         // 绑不到 campaign 行 ⇒ 无从开战（没有 battleParams 语义），退回纯解锁那一步。
         // 这条兜底原来在 `selectSite` 里，关卡改成「先弹界面」后挪到这里。
         if (!stage) {
-            if (site.type === TERRITORY_SITE_TYPE.stage || site.type === TERRITORY_SITE_TYPE.boss) {
+            if (site.type === TERRITORY_SITE_TYPE.Stage || site.type === TERRITORY_SITE_TYPE.Boss) {
                 void this.handleUnlockOnly(site);
             }
             return;
         }
-        if (this.isBattleSite(site) || site.type === TERRITORY_SITE_TYPE.patrolChest) {
+        if (this.isBattleSite(site) || site.type === TERRITORY_SITE_TYPE.PatrolChest) {
             if (this.pendingFixedResourceCells.has(site.cellId)) return;
             void this.handleBattleStationStart(site, stage);
             return;
@@ -1376,10 +1377,10 @@ export class TerritoryModel {
     private battleParamsFor(site: TerritorySite, chapterId: number): readonly string[] {
         // 巡逻宝箱：同片任一格命中，都按「带 `patrolId` 的那一格」上报 ——
         // 怪物配置绑在那格上。
-        if (site.type === TERRITORY_SITE_TYPE.patrolChest) {
+        if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
             return chapterCellBattleParams(chapterId, this.patrolReportCell(site));
         }
-        if (site.type !== TERRITORY_SITE_TYPE.asyncPvp) {
+        if (site.type !== TERRITORY_SITE_TYPE.AsyncPvp) {
             // 主线 stage / boss 恒为格子战斗子类型 1，不参与下面的分流。
             return chapterCellBattleParams(chapterId, site.cellId);
         }
@@ -1443,7 +1444,7 @@ export class TerritoryModel {
         if (!territoryRevealedCells(map, progress, this.previewCellsNow()).includes(site.cellId)) return;
         // 解锁前的「前置满足 + 钱包够」与 `handleUnlockOnly` 同一条校验（失败自带提示）。
         if (!this.canAffordUnlock(site)) return;
-        this.beginWrite(TERRITORY_WRITE_KIND.unlock, site.cellId, this.pendingFixedResourceCells,
+        this.beginWrite(TERRITORY_WRITE_KIND.Unlock, site.cellId, this.pendingFixedResourceCells,
             TERRITORY_TEXTS.busyBattle,
             () => this.ports.gateway.sendUnlockCell(map.chapterId, this.patrolReportCell(site)),
             (result, ticket) => {
@@ -1495,7 +1496,7 @@ export class TerritoryModel {
             || this.pendingFixedResourceCells.has(site.cellId)) return;
         if (!territoryRevealedCells(map, progress, this.previewCellsNow()).includes(site.cellId)) return;
         if (!this.canAffordUnlock(site)) return;
-        this.beginWrite(TERRITORY_WRITE_KIND.unlock, site.cellId, this.pendingFixedResourceCells,
+        this.beginWrite(TERRITORY_WRITE_KIND.Unlock, site.cellId, this.pendingFixedResourceCells,
             TERRITORY_TEXTS.busyUnlock,
             // 巡逻宝箱：请求发「带 `patrolId` 的那一格」（怪物配置绑在那格），
             // 在途标记/回包记账仍按玩家点的这一格 —— 转圈还在手指底下。
@@ -1512,7 +1513,7 @@ export class TerritoryModel {
                 progress.markCellsUnlocked(write.unlockedCellIds ?? [site.cellId]);
                 this.persistProgress();
                 this.refreshWalletFromServer(false);
-                if (site.type === TERRITORY_SITE_TYPE.patrolChest && progress.isCellUnlocked(site.cellId)) {
+                if (site.type === TERRITORY_SITE_TYPE.PatrolChest && progress.isCellUnlocked(site.cellId)) {
                     this.detailSite = site;
                     this.detailStage = this.stageByCell.get(site.cellId) ?? null;
                     this.levelTipOpen = false;
@@ -1552,7 +1553,7 @@ export class TerritoryModel {
         const chapterId = map.chapterId;
         const loadId = this.loadId;
         this.beginInteraction(cellId);
-        this.beginWrite(TERRITORY_WRITE_KIND.monsterBox, cellId, this.pendingMonsterBoxCells,
+        this.beginWrite(TERRITORY_WRITE_KIND.MonsterBox, cellId, this.pendingMonsterBoxCells,
             TERRITORY_TEXTS.busyUpgradeMonsterBox,
             () => this.ports.gateway.sendUpMonsterBoxLv(chapterId, cellId),
             result => {
@@ -1704,7 +1705,7 @@ export class TerritoryModel {
             if (!territoryRevealedCells(map, progress, this.previewCellsNow()).includes(site.cellId)) return;
             if (!this.canAffordUnlock(site)) return;
         }
-        const kind = isUnlocked ? TERRITORY_WRITE_KIND.pass : TERRITORY_WRITE_KIND.unlock;
+        const kind = isUnlocked ? TERRITORY_WRITE_KIND.Pass : TERRITORY_WRITE_KIND.Unlock;
         this.beginWrite(kind, site.cellId, this.pendingFixedResourceCells,
             isUnlocked ? TERRITORY_TEXTS.busyPass : TERRITORY_TEXTS.busyUnlock,
             () => (isUnlocked
@@ -1849,7 +1850,7 @@ export class TerritoryModel {
         // 这里再判是为了覆盖"请求排队期间状态变了"的情况，不会重复弹提示。
         if (!this.tryRandomResourceOpen(cellId)) return;
         const chapterId = map.chapterId;
-        this.beginWrite(TERRITORY_WRITE_KIND.unlock, cellId, this.pendingRandomResourceCells, null,
+        this.beginWrite(TERRITORY_WRITE_KIND.Unlock, cellId, this.pendingRandomResourceCells, null,
             () => this.ports.gateway.sendUnlockCell(chapterId, cellId),
             result => {
                 const failure = readWriteFailure(result);
@@ -1939,27 +1940,27 @@ export class TerritoryModel {
 
     /** 解锁回包（`CmdCityChapterUnlockCellRspMsg`）。 */
     applyUnlockRsp(result: TerritoryWriteResult | ITerritoryWriteFailure): void {
-        this.finishNewest(TERRITORY_WRITE_KIND.unlock, result);
+        this.finishNewest(TERRITORY_WRITE_KIND.Unlock, result);
     }
 
     /** 通关回包（`CmdCityChapterPassCellRspMsg`）。 */
     applyPassRsp(result: TerritoryWriteResult | ITerritoryWriteFailure): void {
-        this.finishNewest(TERRITORY_WRITE_KIND.pass, result);
+        this.finishNewest(TERRITORY_WRITE_KIND.Pass, result);
     }
 
     /** 扫荡回包（`CmdCityChapterSweepRspMsg`）。 */
     applySweepRsp(result: TerritoryWriteResult | ITerritoryWriteFailure): void {
-        this.finishNewest(TERRITORY_WRITE_KIND.sweep, result);
+        this.finishNewest(TERRITORY_WRITE_KIND.Sweep, result);
     }
 
     /** 领挂机奖励回包（`CmdCityChapterIdleRewardRspMsg`，到达即成功）。 */
     applyIdleRewardRsp(result: TerritoryIdleRewardResult | ITerritoryWriteFailure): void {
-        this.finishNewest(TERRITORY_WRITE_KIND.idleReward, result);
+        this.finishNewest(TERRITORY_WRITE_KIND.IdleReward, result);
     }
 
     /** 升级怪物宝箱回包（`CmdCityChapterUpMonsterBoxLvRspMsg`）。 */
     applyMonsterBoxRsp(result: TerritoryMonsterBoxUpgradeResult | ITerritoryWriteFailure): void {
-        this.finishNewest(TERRITORY_WRITE_KIND.monsterBox, result);
+        this.finishNewest(TERRITORY_WRITE_KIND.MonsterBox, result);
     }
 
     /**
@@ -2196,7 +2197,7 @@ export class TerritoryModel {
             return;
         }
 
-        this.beginWrite(TERRITORY_WRITE_KIND.unlock, site.cellId, null, TERRITORY_TEXTS.busyBattle,
+        this.beginWrite(TERRITORY_WRITE_KIND.Unlock, site.cellId, null, TERRITORY_TEXTS.busyBattle,
             () => this.ports.gateway.sendUnlockCell(map.chapterId, site.cellId),
             result => {
                 const failure = readWriteFailure(result);
@@ -2472,7 +2473,7 @@ export class TerritoryModel {
             sourceSites = [];
             for (let i = 0; i < rawMap.sites.length; i++) {
                 const site = rawMap.sites[i];
-                if (site.type !== TERRITORY_SITE_TYPE.patrolChest || site.battleId === undefined) {
+                if (site.type !== TERRITORY_SITE_TYPE.PatrolChest || site.battleId === undefined) {
                     sourceSites.push(site);
                 } else {
                     const levelId = patrolLevelIdByBattleId.get(site.battleId);
@@ -2500,7 +2501,7 @@ export class TerritoryModel {
         const finalSites: TerritorySite[] = [];
         for (let i = 0; i < playableMap.sites.length; i++) {
             const site = playableMap.sites[i];
-            if (site.type === TERRITORY_SITE_TYPE.patrolChest) {
+            if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
                 finalSites.push(site);
                 continue;
             }
@@ -2808,7 +2809,7 @@ export class TerritoryModel {
         // 战斗已有结果 ⇒ 清掉 `bossBattleStart`，否则这一格会被「已开过战」的防重**永久拒绝**。
         // 该字段只在 `loadChapter` 末尾被消费一次（战斗页读它拿 battleId/seed）。
         this.bossBattleStart = null;
-        if (battle.status === TERRITORY_BATTLE_STATUS.pending) {
+        if (battle.status === TERRITORY_BATTLE_STATUS.Pending) {
             // 未收到结算确认时保留记录；下一次进入领地仍可用服务端格子快照核对。
             if (chapter.progress.isOwned(battle.cellId)) {
                 chapter.saveState = this.ports.store.clearBattle(chapter.map.chapterId, chapter.saveState);
@@ -2817,7 +2818,7 @@ export class TerritoryModel {
             }
             return;
         }
-        if (battle.status === TERRITORY_BATTLE_STATUS.victory) {
+        if (battle.status === TERRITORY_BATTLE_STATUS.Victory) {
             // 🔴 §3.54（11-23 修）：「这局打赢了」的一次性边沿只认**战斗结算存档**。
             // 服务端在战斗结束时直接下发 `passCells`，`loadChapter` 的 `mergeServerState`
             // 早于本方法把格子落成 owned ⇒ 下面 `startExplore` 在异步 PVP / 重复挑战里
@@ -2835,7 +2836,7 @@ export class TerritoryModel {
             // 巡逻宝箱：回主页补演「开箱 + 结算读条」。必须在 `clearBattle` **之前**调 ——
             // 这一局的物品只活在这条存档里，清掉就再也拿不到了。
             this.presentPatrolBoxSettle(battle);
-        } else if (battle.status === TERRITORY_BATTLE_STATUS.defeat) {
+        } else if (battle.status === TERRITORY_BATTLE_STATUS.Defeat) {
             this.resultNotice = TERRITORY_TEXTS.defeat;
         }
         this.requireChapter().saveState = this.ports.store.clearBattle(this.map.chapterId, this.saveState);
@@ -2860,7 +2861,7 @@ export class TerritoryModel {
         if (!chapter) return;
         if (!battle.goods || battle.goods.length === 0) return;
         const site = chapter.map.sites.find((item) => item.cellId === battle.cellId);
-        if (!site || site.type !== TERRITORY_SITE_TYPE.patrolChest) return;
+        if (!site || site.type !== TERRITORY_SITE_TYPE.PatrolChest) return;
         const rewards = readTerritoryGrantedRewards(battle.goods);
         if (rewards.length === 0) return;
         const group = site.battleId === undefined ? undefined : chapter.monsterBoxGroups.get(site.battleId);
@@ -3007,8 +3008,8 @@ export class TerritoryModel {
     async claimIdleRewards(now: number): Promise<void> {
         if (this.loadingPushes || !this.chapter) return;
         // 同一种写请求只允许一条在途：回包按种类落地，双发会让先发的那条等到超时才收尾。
-        if (this.hasWriteTicketOf(TERRITORY_WRITE_KIND.idleReward)) return;
-        this.beginWrite(TERRITORY_WRITE_KIND.idleReward, 0, null, TERRITORY_TEXTS.busyIdleReward,
+        if (this.hasWriteTicketOf(TERRITORY_WRITE_KIND.IdleReward)) return;
+        this.beginWrite(TERRITORY_WRITE_KIND.IdleReward, 0, null, TERRITORY_TEXTS.busyIdleReward,
             () => this.ports.gateway.sendIdleReward(),
             result => {
                 const failure = readWriteFailure(result);
@@ -3053,10 +3054,10 @@ export class TerritoryModel {
             this.showTip(TERRITORY_TEXTS.noSweepTarget);
             return;
         }
-        if (this.hasWriteTicketOf(TERRITORY_WRITE_KIND.sweep)) return;
+        if (this.hasWriteTicketOf(TERRITORY_WRITE_KIND.Sweep)) return;
         const chapterId = chapter.map.chapterId;
         const cellId = target.site.cellId;
-        this.beginWrite(TERRITORY_WRITE_KIND.sweep, cellId, null, TERRITORY_TEXTS.busySweep,
+        this.beginWrite(TERRITORY_WRITE_KIND.Sweep, cellId, null, TERRITORY_TEXTS.busySweep,
             () => this.ports.gateway.sendSweep(chapterId, cellId, times),
             result => {
                 const failure = readWriteFailure(result);
@@ -3321,7 +3322,7 @@ export class TerritoryModel {
      */
     private monsterBoxDetail(): ITerritoryMonsterBoxDetail | null {
         const detailSite = this.detailSite;
-        if (!detailSite || detailSite.type !== TERRITORY_SITE_TYPE.patrolChest) return null;
+        if (!detailSite || detailSite.type !== TERRITORY_SITE_TYPE.PatrolChest) return null;
         const chapter = this.chapter;
         const box = this.monsterBoxForSite(detailSite);
         // 数值全部来自 monsterBox 表：battleId 是宝箱组 id，按它取整组的等级行。

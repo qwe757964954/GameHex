@@ -58,9 +58,9 @@ export const TERRITORY_MONSTER_BOX_SETTLE = {
 
 /** 三档。 */
 export enum TERRITORY_MONSTER_BOX_SETTLE_TIER {
-    good = 'good',
-    great = 'great',
-    super = 'super',
+    Good = 'good',
+    Great = 'great',
+    Super = 'super',
 }
 
 export type TerritoryMonsterBoxSettleTier = TERRITORY_MONSTER_BOX_SETTLE_TIER;
@@ -214,9 +214,9 @@ export function territoryMonsterBoxSettlePercent(gained: number, baseline: numbe
 /** 比例 → 档位（边界：100 归「大奖」、500 归「大奖」、501 起「超级大奖」）。 */
 export function territoryMonsterBoxSettleTierOf(percent: number): TerritoryMonsterBoxSettleTier {
     const value = Number.isFinite(percent) ? percent : 0;
-    if (value > TERRITORY_MONSTER_BOX_SETTLE.superPercent) return TERRITORY_MONSTER_BOX_SETTLE_TIER.super;
-    if (value >= TERRITORY_MONSTER_BOX_SETTLE.greatPercent) return TERRITORY_MONSTER_BOX_SETTLE_TIER.great;
-    return TERRITORY_MONSTER_BOX_SETTLE_TIER.good;
+    if (value > TERRITORY_MONSTER_BOX_SETTLE.superPercent) return TERRITORY_MONSTER_BOX_SETTLE_TIER.Super;
+    if (value >= TERRITORY_MONSTER_BOX_SETTLE.greatPercent) return TERRITORY_MONSTER_BOX_SETTLE_TIER.Great;
+    return TERRITORY_MONSTER_BOX_SETTLE_TIER.Good;
 }
 
 /** 读条要画成什么样（视图只读它，不自己判档）。 */

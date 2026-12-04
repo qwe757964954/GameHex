@@ -8,6 +8,7 @@ import { mainTaskRepository } from './MainTaskRepository';
 import type { IHeroTaskSnapshot, IMainTaskRepository } from './MainTaskRepository';
 import { GET_HERO_TEXTS } from './MainTaskTexts';
 import { GameNet } from '../net/GameNet';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -107,13 +108,13 @@ export class GetHeroEntry extends Component {
         try {
             const result = await this.repo.claim(snapshot.resId, this);
             if (!this.isAlive()) return;
-            if (result === 'ok') {
+            if (result === NetRequestStatus.Ok) {
                 Toast.show(texts.claimed);
                 await this.refresh();
                 return;
             }
             // offline 与 failed 分开提示：前者一个包都没发，说「领取失败」会以为服务端拒了。
-            Toast.show(result === 'offline' ? texts.offlineWarn : texts.claimFailed);
+            Toast.show(result === NetRequestStatus.Offline ? texts.offlineWarn : texts.claimFailed);
         } finally {
             this.busy = false;
         }

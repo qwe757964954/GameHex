@@ -9,7 +9,7 @@
  *    代码里的 `on(CLICK)` 绑不上，孔外点击会**直接漏给底栏**——玩家能切页，引导卡死；
  * ② `layoutBlocker` 若退回「按 maskType 判」，焦点未就绪的 hole 步会把整屏点击漏下去；
  * ③ 反过来，点击区连**对话条自己**都不盖的时候（没有孔、又不是「点对话条推进」的步），
- *    对话条就是死区：点不点都没反应、8s 超时也收不掉（2026-11-17 第 19 条，6-2 卡牌页）。
+ *    对话条就是死区：点不点都没反应、8s 超时也收不掉（2026-11-17 第 19 条，5-2 卡牌页）。
  */
 
 import test from 'node:test';
@@ -107,7 +107,7 @@ test('没有焦点孔时点击区铺满全屏：hole 步焦点没就绪也不会
 });
 
 /**
- * 第 19 条现场：6-2 卡牌页的 `CardList/Card_68001` 没解析出来 ⇒ 没有孔、`fullBlock` 也 false，
+ * 第 19 条现场：5-2 卡牌页的 `CardList/Card_68001` 没解析出来 ⇒ 没有孔、`fullBlock` 也 false，
  * 于是点击区整条关掉，对话条成了死区：点它没反应，8s 超时推到末句照样收不掉。
  * 规则改成「有对话条就至少盖住对话条自己」—— 但**绝不许铺满屏**（那一步要等玩家点卡牌）。
  */
@@ -186,7 +186,7 @@ test('点对话条能收起：收起判据不看「有没有孔」，点击区�
 });
 
 /**
- * 弱引导「点任意地方收起对话条」（用户 2026-11-18 第 27 条：7-1 解锁地块）。
+ * 弱引导「点任意地方收起对话条」（用户 2026-11-18 第 27 条：6-1 解锁地块）。
  *
  * 这几步**不能**铺一块全屏点击区来接这个活儿 —— 需求同时要求「可以点其他地块」，
  * 而 Cocos 的 UI 事件命中即止，铺满屏就等于把地块吃掉。所以走全局 `input` 监听：
@@ -249,9 +249,9 @@ test('本层没显示 / 台词已收 / 对话条已关时，全局触摸什么�
 });
 
 /**
- * 挖孔穿透（`maskType: holeThrough`，用户 2026-11-25：8-1 收尾）。
+ * 挖孔穿透（`maskType: holeThrough`，用户 2026-11-25：7-1 收尾）。
  *
- * 原话：「遮罩不屏蔽点击改为弱引导，**挖孔高亮的形式不变**，仅在 8-1 允许点击穿透」。
+ * 原话：「遮罩不屏蔽点击改为弱引导，**挖孔高亮的形式不变**，仅在 7-1 允许点击穿透」。
  * ⇒ 压暗 / 挖孔 / 光圈 / 手指 / 气泡**全留**，只放开孔外那层的点击。
  *
  * 为什么必须真跑 `applyMaskStyle`：`hole` 与 `holeThrough` 的差别**只在
@@ -288,7 +288,7 @@ runInNewContext(ts.transpileModule(
             this.focusMaskSprites = this.maskColors.map(c => ({ get color() { return c; }, set color(v) { c.a = v.a; } }));
             this.dimSprite = { get color() { return dimColor; }, set color(v) { dimColor.a = v.a; } };
             this.maskButtons = [{ enabled: true }, { enabled: true }, { enabled: true }, { enabled: true }];
-            // 下面这批只喂给 layoutBlocker：8-1 有孔 ⇒ 有孔时点击区只盖对话条。
+            // 下面这批只喂给 layoutBlocker：7-1 有孔 ⇒ 有孔时点击区只盖对话条。
             this.focusRing = { active: true };
             this.canAdvance = false;
             this.dialogClosed = false;

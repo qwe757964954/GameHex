@@ -33,13 +33,13 @@ import {
 } from '../../../core/hex/HexGridLayout';
 import { buildBigMapTiles } from './BigMapWorld';
 import type {
-    BigMapTerrain,
     IBigMapBaseSite,
     IBigMapCitySite,
     IBigMapConfig,
     IBigMapMonsterSite,
     IBigMapWorld,
 } from './BigMapTypes';
+import { BigMapTerrain } from './BigMapTypes';
 
 /** 布局文件标识（`kind` 字段），与领地地图的 `territoryChapter` 同性质。 */
 export const BIGMAP_LAYOUT_KIND = 'bigmapWorld';
@@ -48,7 +48,7 @@ export const BIGMAP_LAYOUT_KIND = 'bigmapWorld';
 const BIGMAP_LAYOUT_VERSION = 1;
 
 /** 允许的地形取值，`parseBigMapLayout` 用它挡脏数据。 */
-const TERRAINS: readonly BigMapTerrain[] = ['plain', 'forest', 'rock', 'water'];
+const TERRAINS: readonly BigMapTerrain[] = [BigMapTerrain.Plain, BigMapTerrain.Forest, BigMapTerrain.Rock, BigMapTerrain.Water];
 
 /**
  *编辑器逻辑坐标 → 客户端渲染坐标的缩放，两个轴不一样。

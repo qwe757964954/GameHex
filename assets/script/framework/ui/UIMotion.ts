@@ -26,13 +26,23 @@ import { easing } from 'cc';
  */
 
 /** 过渡的播放方向。 */
-export type UIMotionPhase = 'enter' | 'exit';
+export enum UIMotionPhase {
+    Enter = 'enter',
+    Exit = 'exit',
+}
 
 /** 过渡档位，由 `UIMotionPlayer` 按「根节点是否铺满屏幕」自动判定。 */
-export type UIMotionKind = 'panel' | 'screen';
+export enum UIMotionKind {
+    Panel = 'panel',
+    Screen = 'screen',
+}
 
 /** 缓动曲线标识（不直接存函数：曲线要能被序列化、被用例逐个枚举）。 */
-export type UIMotionEasing = 'out-cubic' | 'out-back' | 'in-quad';
+export enum UIMotionEasing {
+    OutCubic = 'out-cubic',
+    OutBack = 'out-back',
+    InQuad = 'in-quad',
+}
 
 /** 一条过渡曲线的完整参数。 */
 export interface IUIMotionSpec {
@@ -98,11 +108,11 @@ const UI_MOTION_EXIT_OFFSET_Y = -10;
  * @param kind  面板 / 整屏
  */
 export function uiMotionSpec(phase: UIMotionPhase, kind: UIMotionKind): IUIMotionSpec {
-    if (phase === 'enter') {
-        if (kind === 'screen') {
+    if (phase === UIMotionPhase.Enter) {
+        if (kind === UIMotionKind.Screen) {
             return {
                 seconds: UI_MOTION_SCREEN_ENTER_SECONDS,
-                easing: 'out-cubic',
+                easing: UIMotionEasing.OutCubic,
                 opacityFrom: 0,
                 opacityTo: 1,
                 scaleFrom: UI_MOTION_SCREEN_SCALE_FROM,
@@ -113,7 +123,7 @@ export function uiMotionSpec(phase: UIMotionPhase, kind: UIMotionKind): IUIMotio
         }
         return {
             seconds: UI_MOTION_PANEL_ENTER_SECONDS,
-            easing: 'out-back',
+            easing: UIMotionEasing.OutBack,
             opacityFrom: 0,
             opacityTo: 1,
             scaleFrom: UI_MOTION_PANEL_SCALE_FROM,
@@ -124,7 +134,7 @@ export function uiMotionSpec(phase: UIMotionPhase, kind: UIMotionKind): IUIMotio
     }
     return {
         seconds: UI_MOTION_EXIT_SECONDS,
-        easing: 'in-quad',
+        easing: UIMotionEasing.InQuad,
         opacityFrom: 1,
         opacityTo: 0,
         scaleFrom: 1,
@@ -137,8 +147,8 @@ export function uiMotionSpec(phase: UIMotionPhase, kind: UIMotionKind): IUIMotio
 /** 缓动求解。入参先 clamp 到 0~1，越界不抛（脏 dt 最多让动画停在终点）。 */
 export function uiMotionEase(curve: UIMotionEasing, progress: number): number {
     const t = clamp01(progress);
-    if (curve === 'in-quad') return easing.quadIn(t);
-    if (curve === 'out-back') return easing.backOut(t);
+    if (curve === UIMotionEasing.InQuad) return easing.quadIn(t);
+    if (curve === UIMotionEasing.OutBack) return easing.backOut(t);
     return easing.cubicOut(t);
 }
 

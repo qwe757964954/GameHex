@@ -21,9 +21,9 @@ import type { ResourceScope } from '../../core/asset/ResourceScope';
  * 即同层弹窗后开的盖住先开的，高层弹窗永远盖住低层弹窗。
  */
 export enum PopupLayer {
-    NORMAL = 0,
-    SYSTEM = 1,
-    TOP = 2,
+    Normal = 0,
+    System = 1,
+    Top = 2,
 }
 
 /**

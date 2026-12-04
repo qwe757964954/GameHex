@@ -12,10 +12,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     cardRarityMeta, rarityNameOfTier, rarityRank, setCardRarityMeta,
-    ZC_ATTACK_TRAITS, ZC_CAMP_TRAITS, ZC_ATTACK_TRAIT_NAMES, ZC_CAMP_TRAIT_NAMES,
-    type ZCAttackTrait, type ZCCampTrait,
+    ZC_ATTACK_TRAITS, ZC_CAMP_TRAITS, ZC_ATTACK_TRAIT_NAMES, ZC_CAMP_TRAIT_NAMES, ZCAttackTrait,
+    type ZCCampTrait,
 } from '../assets/script/app/zcds/model/ZCCombatCatalog';
-import { ZC_CARD_RARITIES as CARD_RARITIES } from '../assets/script/app/card/CardLineupTypes';
+import {
+    ZC_CARD_RARITIES as CARD_RARITIES, ZC_CARD_CLASSES, ZC_CARD_CAMPS, cardClassOfTrait,
+} from '../assets/script/app/card/CardLineupTypes';
+import {
+    ZC_ATTACK_TRAIT_ART_KEYS, ZC_CAMP_TRAIT_ART_KEYS,
+} from '../assets/script/app/generated/refGen/ZCConfigEnumMeta';
 import { ZC_CARD_RARITIES as MODEL_RARITIES } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { cardArtConfig } from './helpers/card-art-config';
 import { readRefKvc } from './helpers/ref-kvc';
@@ -23,6 +28,28 @@ import { readRefKvc } from './helpers/ref-kvc';
 test('品级 id 数组只有一份：卡牌侧 re-export 的是同一个引用', () => {
     assert.equal(CARD_RARITIES, MODEL_RARITIES, 'CardLineupTypes 里不应再写一份品级数组');
     assert.deepEqual([...MODEL_RARITIES].sort(), [1, 2, 3, 4]);
+});
+
+test('职业 / 阵营白名单与生成的资源键同源', () => {
+    assert.deepEqual(
+        [...ZC_CARD_CLASSES].sort(),
+        [...new Set(Object.values(ZC_ATTACK_TRAIT_ART_KEYS))].sort(),
+        'ZC_CARD_CLASSES 与 cardUiArtClass.class 生成物不一致',
+    );
+    assert.deepEqual(
+        [...ZC_CARD_CAMPS].sort(),
+        [...new Set(Object.values(ZC_CAMP_TRAIT_ART_KEYS))].sort(),
+        'ZC_CARD_CAMPS 与 cardUiArtCamp.camp 生成物不一致',
+    );
+});
+
+test('traits 数字 id 映射到卡牌美术键，不再拿数字去查英文名', () => {
+    assert.equal(cardClassOfTrait(ZCAttackTrait.Archer), 'archer');
+    assert.equal(cardClassOfTrait(ZCAttackTrait.Warrior), 'warrior');
+    assert.equal(cardClassOfTrait(ZCAttackTrait.Mage), 'mage');
+    assert.equal(cardClassOfTrait(ZCAttackTrait.Tank), 'tank');
+    assert.equal(cardClassOfTrait(undefined), null);
+    assert.equal(cardClassOfTrait(99 as ZCAttackTrait), null);
 });
 
 test('品级档位由表 sort 派生，改表权重档位自动跟随', () => {

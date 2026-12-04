@@ -1,6 +1,11 @@
 import { ScriptObject } from "../base/ScriptObject";
 
-export type TmBindEvent = "OnAdd" | "OnRemove" | "OnReplace" | "OnUpdate"
+export enum TmBindEvent {
+    OnAdd = 'OnAdd',
+    OnRemove = 'OnRemove',
+    OnReplace = 'OnReplace',
+    OnUpdate = 'OnUpdate',
+}
 export type TmBindListener<K = any, V = any, E = any> = (k: K, v: V, event: TmBindEvent, extra?: E) => void
 
 /**
@@ -54,12 +59,12 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
     removeAll(extra?: E) {
         if (this.removeCb) {
             for (let [k, v] of (this.tm)) {
-                this.notify(k, v, 'OnRemove', extra)
+                this.notify(k, v, TmBindEvent.OnRemove, extra)
                 this.removeCb(k, v)
             }
         } else {
             for (let [k, v] of (this.tm)) {
-                this.notify(k, v, 'OnRemove', extra)
+                this.notify(k, v, TmBindEvent.OnRemove, extra)
             }
         }
         this.tm.clear()
@@ -83,10 +88,10 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
                 this.removeCb(k, old)
             }
             tm.set(k, v)
-            this.notify(k, v, "OnReplace", extra)
+            this.notify(k, v, TmBindEvent.OnReplace, extra)
         } else {
             tm.set(k, v)
-            this.notify(k, v, "OnAdd", extra)
+            this.notify(k, v, TmBindEvent.OnAdd, extra)
         }
     }
 
@@ -108,7 +113,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
             return
         } else {
             tm.set(k, v)
-            this.notify(k, v, "OnAdd", extra)
+            this.notify(k, v, TmBindEvent.OnAdd, extra)
         }
     }
 
@@ -126,7 +131,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
         }
 
         tm.set(k, null)
-        this.notify(k, v, "OnRemove", extra)
+        this.notify(k, v, TmBindEvent.OnRemove, extra)
         if (this.removeCb) {
             this.removeCb(k, v)
         }
@@ -144,7 +149,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
             return
         }
 
-        this.notify(k, v, "OnUpdate", extra)
+        this.notify(k, v, TmBindEvent.OnUpdate, extra)
     }
 
     /**
@@ -156,7 +161,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
         this.tmListener.add(l)
         for (let [k, v] of (this.tm)) {
             //this.notify(k,v, "OnAdd", extra)
-            l(k, v, "OnAdd", extra)
+            l(k, v, TmBindEvent.OnAdd, extra)
         }
         return l
     }

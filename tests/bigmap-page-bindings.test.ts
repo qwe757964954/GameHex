@@ -8,6 +8,9 @@ import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import * as presentationText from '../assets/script/app/bigmap/view/BigMapPresentationText';
 import * as infoLayout from '../assets/script/app/bigmap/model/BigMapInfoLayout';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
+import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 import * as compactNumber from '../assets/script/core/math/CompactNumber';
 import * as feedbackReal from '../assets/script/app/main/MainResBarFeedback';
 // `BigMapTopHudTypes` 的 `formatBigMapResourceAmount` 落在 `core/math/CompactNumber`（纯 TS、无 cc），
@@ -63,6 +66,7 @@ function loadFeedback(): any {
         // `BigMapResourceFeedback` 从 `./BigMapTopHudTypes` 取 `formatBigMapResourceAmount`；
         // 桩成 `{}` 会在资源格刷数字时炸 `… is not a function`（2026-11-25 补）。
         if (id.endsWith('/BigMapTopHudTypes')) return load('BigMapTopHudTypes');
+        if (id.endsWith('/BigMapTypes')) return bigMapTypes;
         return {};
     } });
     feedbackCache.set('BigMapResourceFeedback', fbExports);
@@ -92,6 +96,9 @@ function load(name: string): any {
         if (id.endsWith('/BigMapInfoLayout')) return infoLayout;
         if (id.endsWith('/CompactNumber')) return compactNumber;
         if (id === './BigMapPresentationText') return presentationText;
+        if (id.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (id.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (id.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         const dependency = id.split('/').pop()!;
         if (['BigMapPageLayout', 'BigMapButton', 'BigMapBuildRow', 'BigMapSkin', 'BigMapTheme', 'BigMapTopHud', 'BigMapTopHudTypes'].includes(dependency)) return load(dependency);
         return {};

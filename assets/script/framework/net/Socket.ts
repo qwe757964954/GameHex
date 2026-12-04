@@ -3,7 +3,12 @@ import { ScriptObject } from "../base/ScriptObject";
 import { EventProxy } from "../event/EventProxy";
 import { Byte } from "../utils/Byte";
 
-export type SocketEventType = "open" | "message" | "close" | "error"
+export enum SocketEventType {
+    Open = 'open',
+    Message = 'message',
+    Close = 'close',
+    Error = 'error',
+}
 type endianType = "bigEndian" | "littleEndian"
 export class Socket extends ScriptObject {
     public static __cname: string = "Socket";
@@ -214,13 +219,13 @@ export class Socket extends ScriptObject {
 
     protected _onOpen(e: any): void {
         this._connected = true;
-        this.event("open", e);
+        this.event(SocketEventType.Open, e);
     }
     protected _onMessage(msg: any): void {
         if (!msg || !msg.data) return;
         let data = msg.data;
         if (this.disableInput && data) {
-            this.event("message", data);
+            this.event(SocketEventType.Message, data);
             return;
         }
         if (this._input.length > 0 && this._input.bytesAvailable < 1) {
@@ -239,14 +244,14 @@ export class Socket extends ScriptObject {
             this._addInputPosition = this._input.pos;
             this._input.pos = pre;
         }
-        this.event("message", data);
+        this.event(SocketEventType.Message, data);
     }
     protected _onClose(e: any): void {
         this._connected = false;
-        this.event("close", e)
+        this.event(SocketEventType.Close, e)
     }
     protected _onError(e: any): void {
-        this.event("error", e)
+        this.event(SocketEventType.Error, e)
     }
     /**
      * 发送数据到服务器。
@@ -268,7 +273,7 @@ export class Socket extends ScriptObject {
             }
             this._output.endian = this.endian;
             this._output.clear();
-            if (evt) this.event("error", evt);
+            if (evt) this.event(SocketEventType.Error, evt);
         }
     }
 

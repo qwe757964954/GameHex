@@ -21,33 +21,33 @@
  *    `taskUnion.goto`），改了就得同步改表。
  */
 export enum JUMP_TYPE {
-    NONE = 0,
-    HERO = 1,
-    FIGHT = 2,
-    EQUIP_BUILD = 3,
-    MILTIAATTR = 4,
-    ARMY = 5,
-    EQUIP_UPLV = 6,
-    FAST_FIGHT = 7,
-    SHOP = 8,
-    HANG = 9,
-    LEAGUE = 10,
-    LEAGUE_SHOP = 11,
-    LEAGUE_DONATE = 12,
-    DAY_CHALLENGE = 13,
-    SHEN_YUAN = 14,
-    EQUIP_DESTROY = 15,
-    EQUIP_INSTANCE = 16,
-    CITY_BUILD = 17,
-    GENERAL = 18,
-    ADVISOR = 19,
-    GUARD_JIAN_GE = 20,
-    PLEASGOD = 21,
-    RANK = 22,
-    FIRST_CHARGE = 23,
+    None = 0,
+    Hero = 1,
+    Fight = 2,
+    EquipBuild = 3,
+    MilitiaAttr = 4,
+    Army = 5,
+    EquipUplv = 6,
+    FastFight = 7,
+    Shop = 8,
+    Hang = 9,
+    League = 10,
+    LeagueShop = 11,
+    LeagueDonate = 12,
+    DayChallenge = 13,
+    ShenYuan = 14,
+    EquipDestroy = 15,
+    EquipInstance = 16,
+    CityBuild = 17,
+    General = 18,
+    Advisor = 19,
+    GuardJianGe = 20,
+    PleasGod = 21,
+    Rank = 22,
+    FirstCharge = 23,
     BattleToken = 24,
-    GUARDS = 25,
-    SPIN_ACTIVITY = 26,
+    Guards = 25,
+    SpinActivity = 26,
 }
 
 export type JumpType = JUMP_TYPE;
@@ -104,25 +104,25 @@ export interface IActivityJumpRoute {
 export const ACTIVITY_JUMP_ROUTES: Readonly<Record<number, IActivityJumpRoute>> = Object.freeze({
     // 本端 `open.json` 的 `TabRoleMain`（老端「角色主界面」）已经映射成
     // `MainEntranceRoute` → `MainTabHost.switchToRoleMain()` ⇒ 复用同一条路，不另起一套。
-    [JUMP_TYPE.HERO]: { label: '角色主界面（领地 tab）', kind: 'switch', target: 'roleMain' },
+    [JUMP_TYPE.Hero]: { label: '角色主界面（领地 tab）', kind: 'switch', target: 'roleMain' },
     // 本端底栏第 2 格「竞技」挂的是 `ui/main/ArenaRoot`，它**就是战斗选关主界面**
     // （`BeginGame`「开始游戏」+ 左右入口列 + 聊天 / 排行榜入口），不是 PvP 天梯页。
-    [JUMP_TYPE.FIGHT]: { label: '战斗主界面（竞技 tab / ArenaRoot）', kind: 'switch', target: 'arenaTab' },
+    [JUMP_TYPE.Fight]: { label: '战斗主界面（竞技 tab / ArenaRoot）', kind: 'switch', target: 'arenaTab' },
     // 老端的「装备进化」浮层本端没有；但它的**常规入口就是角色主界面**
     // （`client/.../main/role/TabRoleMain.ts:224` 是唯一一处非跳转调用）
     // ⇒ 降级成「带你到放装备的那一页」。
     //   不接 `CardUpgradePage`（本端唯一的升级弹窗）的原因：它要一张**卡牌实例**
     //   （`onOpen(userData)`），凭空打开拿不到数据 ⇒ 那不是跳转，是崩溃。
-    [JUMP_TYPE.EQUIP_BUILD]: { label: '角色主界面（装备栏所在页）', kind: 'switch', target: 'roleMain' },
+    [JUMP_TYPE.EquipBuild]: { label: '角色主界面（装备栏所在页）', kind: 'switch', target: 'roleMain' },
     // 本端只有一条战斗流程（`ProcedureMatching`），也是主界面「开始游戏」按钮的目标
     // （`MainPage.onStartGame()`）⇒ 走同一条路。
-    [JUMP_TYPE.FAST_FIGHT]: { label: '战斗流程（GameRoute.Matching）', kind: 'switch', target: 'matching' },
-    [JUMP_TYPE.HANG]: { label: '征收（HangPage）', kind: 'stack', target: 'hang' },
-    [JUMP_TYPE.LEAGUE_SHOP]: { label: '联盟商店（LeagueStorePage）', kind: 'stack', target: 'leagueShop' },
-    [JUMP_TYPE.LEAGUE_DONATE]: { label: '联盟捐献（LeagueDonatePage）', kind: 'stack', target: 'leagueDonate' },
+    [JUMP_TYPE.FastFight]: { label: '战斗流程（GameRoute.Matching）', kind: 'switch', target: 'matching' },
+    [JUMP_TYPE.Hang]: { label: '征收（HangPage）', kind: 'stack', target: 'hang' },
+    [JUMP_TYPE.LeagueShop]: { label: '联盟商店（LeagueStorePage）', kind: 'stack', target: 'leagueShop' },
+    [JUMP_TYPE.LeagueDonate]: { label: '联盟捐献（LeagueDonatePage）', kind: 'stack', target: 'leagueDonate' },
     [JUMP_TYPE.BattleToken]: { label: '战令（BattleTokenPage）', kind: 'stack', target: 'battleToken' },
     // 老端 `CtrlActivity.openLayerActivity()` —— 就是本页（每日挑战 = `LayerActivityPage`）。
-    [JUMP_TYPE.DAY_CHALLENGE]: { label: '每日挑战（本页）', kind: 'self', target: 'self' },
+    [JUMP_TYPE.DayChallenge]: { label: '每日挑战（本页）', kind: 'self', target: 'self' },
 });
 
 /** 解析一个 `goto`；未登记 / `0` / 非法值都返回 `null`（**不抛**）。 */

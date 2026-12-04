@@ -150,13 +150,24 @@ test('切图已导入为 spriteFrame，复用父目录图集，没有重复子�
     assert.ok(imageRefs.filter(id => uuids.has(id)).length >= 20);
 });
 
-test('切卡边界：首尾循环，单卡、空卡库和未知当前卡保持原界面', () => {
+test('切卡边界：首尾循环，单卡、空卡库不跳；当前卡不在目录时落到目录首/尾', () => {
     const cards = [{ id: '1' }, { id: '2' }, { id: '3' }];
     assert.equal(resolveDetailNeighbor(cards, '1', -1), cards[2]);
     assert.equal(resolveDetailNeighbor(cards, '3', 1), cards[0]);
-    assert.equal(resolveDetailNeighbor(cards, 'missing', 1), null);
+    // 金矿已从卡牌列表移除，但它自己的详情还能从别处点开：箭头按方向翻出列表，不能变成哑键。
+    assert.equal(resolveDetailNeighbor(cards, 'missing', 1), cards[0], '向后落到目录首张');
+    assert.equal(resolveDetailNeighbor(cards, 'missing', -1), cards[2], '向前落到目录末张');
     assert.equal(resolveDetailNeighbor([], '1', 1), null);
     assert.equal(resolveDetailNeighbor(cards.slice(0, 1), '1', 1), null);
+});
+
+test('详情切卡：金矿不进目录，站在金矿自己的详情上按箭头落到目录首/尾', () => {
+    // 金矿走独立入口、不进卡牌列表（仓库侧 `catalogOf` 已摘掉），所以切换目录里只有兵种卡。
+    const visible = [{ id: '68001' }, { id: '68002' }, { id: '68003' }];
+    assert.equal(resolveDetailNeighbor(visible, '68001', 1)?.id, '68002', '相邻切换不受影响');
+    assert.equal(resolveDetailNeighbor(visible, '68003', 1)?.id, '68001', '首尾循环仍然成立');
+    assert.equal(resolveDetailNeighbor(visible, '2001', 1)?.id, '68001', '正停在金矿上向后翻，落到目录首张');
+    assert.equal(resolveDetailNeighbor(visible, '2001', -1)?.id, '68003', '正停在金矿上向前翻，落到目录末张');
 });
 
 function createPage() {
@@ -173,6 +184,11 @@ function createPage() {
         node = { isValid: true, on() {}, off() {} };
         resourceScope = { disposed: false, defer: release => releases.push(release) };
         assets = { load: () => new Promise(resolve => modelLoads.push(resolve)) };
+        // 解锁演出的闸门要排定时（`onReveal` 错开一拍、`holdSkillUnlock` 兜底）。
+        // 桩里只记账、不真跑：用例关心的是「关页时有没有排/撤」，不是等 3 秒。
+        timers: Array<{ callback: () => void; delay: number }> = [];
+        scheduleOnce(callback: () => void, delay: number): void { this.timers.push({ callback, delay }); }
+        unschedule(callback: () => void): void { this.timers = this.timers.filter(entry => entry.callback !== callback); }
     }
     const rowExports: Record<string, any> = {};
     // 描述行的数字着色是独立纯模块，行组件直接 require 真实实现（不复制算法）。
@@ -708,4 +724,146 @@ test('技能格子按列表索引复用，切卡后点击当前技能，空态�
     assert.equal((intents.at(-1) as { skillId: number }).skillId, 900, '独立技能入口从当前数据选择技能');
     page.renderDetail(null);
     assert.deepEqual(chainCounts, [5, 1, 0]);
+});
+
+/**
+ * 2026-12-03 用户：「升级解锁技能的动画再关闭升级界面后回到卡牌详情再播放」。
+ *
+ * 病根是**顺序**：升级成功后控制器先刷新详情（技能链重画 ⇒ 判出「刚解锁」⇒ 立刻起播），
+ * 再把成功弹窗盖上来 —— 演出整个在弹窗底下演完，玩家关掉弹窗只看到锁已经没了。
+ * 这条用例把状态机真跑一遍：关闸期间只登记，`onReveal` 放行后才起，且只起一次。
+ */
+test('解锁演出：成功弹窗盖上来时只登记不播，关掉回到详情页才起', () => {
+    const { page } = createPage();
+    for (const field of ['matCardCountLabel', 'matCardItemLabel', 'matExpCountLabel', 'matExpItemLabel',
+        'levelTransitionLabel', 'hintLabel', 'matCardIcon', 'matExpIcon']) page[field] = {};
+
+    const played: number[] = [];
+    const slot: any = {
+        skillId: 0, interactable: false, unlockedColor: 'unlocked',
+        isPlayingUnlock: () => false,
+        playUnlock: (id: number) => { played.push(id); },
+        namePlate: { spriteFrame: null, node: { active: true } },
+        activeNamePlateFrame: 'active-plate', normalNamePlateFrame: 'normal-plate',
+        namePlateTransform: { setContentSize() {} },
+        badgeTransform: { setContentSize() {} },
+        badgeWidget: { left: 10, updateAlignment() {} },
+        skillArt: { node: { active: true }, color: null },
+        hexSprite: { color: null },
+        lockRoot: { active: true },
+        nameTransform: { width: 0 },
+        nameLabel: { string: '', color: null },
+        badgeSprite: { node: { active: true } },
+        badgeLabel: { string: '' },
+    };
+    // 虚拟列表的真实入口：`refreshList` 逐格回调 `renderItemFn`，格子里就是这一格的数据。
+    const renderItemFn = page.chainScroll.renderItemFn;
+    page.chainScroll = {
+        refreshList(count: number) {
+            for (let index = 0; index < count; index += 1) renderItemFn({ getComponent: () => slot }, index);
+        },
+    };
+    // 头部与属性刷光与本用例无关（它们各自有用例钉），这里只留下「技能链 + 演出」这条链。
+    page.renderHeader = () => {};
+    page.startStatShine = () => {};
+
+    const locked = { empty: false, skillId: 101, name: '超视孢子', unlocked: false, unlockLevel: 3 };
+    const unlocked = { ...locked, unlocked: true };
+    const state: any = {
+        cardId: '1', level: 1, phase: 'ready', status: null, materials: { card: null, exp: null },
+        detail: { stats: [], chain: [locked], milestones: [], critDamageGain: 0 },
+    };
+
+    page.render(state);
+    assert.deepEqual(played, [], '首次打开只记录锁定态，不播（玩家没见过这把锁）');
+
+    // 控制器在刷新详情之前关闸（`holdSkillUnlock` output 的落点）。
+    page.holdSkillUnlock();
+    page.render({ ...state, level: 2, detail: { ...state.detail, chain: [unlocked] } });
+    assert.deepEqual(played, [], '成功弹窗马上就要盖上来，这一拍绝不能起播');
+    assert.ok(page.heldSkillUnlock.has(101), '「刚解锁」要攒着等回到详情页');
+
+    // 弹窗关掉、本页重新露出。
+    page.onReveal();
+    const timer = page.timers[page.timers.length - 1];
+    assert.ok(timer && Math.abs(timer.delay - 0.2) < 1e-6, '放行要错开成功弹窗的离场淡出');
+    timer.callback();
+    assert.deepEqual(played, [101], '回到详情页才播，且只播一次');
+    assert.equal(page.heldSkillUnlock.size, 0, '播过就出队');
+    assert.equal(page.unlockHeld, false, '闸门放行后要复位，否则下一次升级永远不播');
+});
+
+/**
+ * 2026-12-03 用户：「卡牌升级界面 生命值和攻击力这类属性框也需要播放刷光特效，刷光，再刷新新的 UI 数字」。
+ *
+ * 病根同样是**顺序**：升级成功后控制器先 `confirm(新等级)` 再 `refresh()`，
+ * 两拍都把新属性写了出去，而刷光在 loading / 成功弹窗底下就扫完了 —— 玩家关掉弹窗
+ * 只看到数字已经变了。口径改成：**成功弹窗盖着不换 → 回场起扫（框里仍是旧值）
+ * → 扫完那一拍才换**。刷光本身在 `card-stat-shine.test.ts` 里钉，这里只钉时序。
+ */
+test('升级回场：属性框先刷光，扫完才刷新新数字', () => {
+    const { page } = createPage();
+    for (const field of ['matCardCountLabel', 'matCardItemLabel', 'matExpCountLabel', 'matExpItemLabel',
+        'levelTransitionLabel', 'hintLabel', 'matCardIcon', 'matExpIcon']) page[field] = {};
+    page.renderHeader = () => {};
+    // 光带要引擎节点，用例里只关心「谁在什么时候写数字」，起扫这一拍按已起扫处理。
+    page.startStatShine = () => {};
+
+    const statLines = (hp: string, attack: string) => [
+        { key: 'hp', value: hp, gain: '' },
+        { key: 'attack', value: attack, gain: '' },
+        { key: 'buildHp', value: '0', gain: '' },
+        { key: 'range', value: '0', gain: '' },
+        { key: 'speed', value: '0', gain: '' },
+    ];
+    const state = (cardId: string, level: number, hp: string, attack: string) => ({
+        cardId, level, phase: 'ready', status: null, materials: { card: null, exp: null },
+        detail: { stats: statLines(hp, attack), chain: [], milestones: [], critDamageGain: 0 },
+    });
+
+    page.render(state('1', 1, '45', '14'));
+    assert.equal(page.statHpValue.string, '45', '常态照写');
+
+    // 控制器在刷新详情之前关闸（与解锁演出同一个 output），随后等级与属性一起换新。
+    page.holdSkillUnlock();
+    page.render(state('1', 2, '60', '21'));
+    assert.equal(page.statHpValue.string, '45', '成功弹窗盖着：属性框必须还是升级前的旧值');
+    assert.equal(page.statAttackValue.string, '14');
+
+    // 材料回包 / 状态重发又刷一拍：夹住期间不许抢先写。
+    page.render(state('1', 2, '60', '21'));
+    assert.equal(page.statHpValue.string, '45', '夹住期间任何刷新都不许换代');
+
+    // 关掉成功弹窗、回到详情页：这一拍起扫，数字仍然不动。
+    page.onReveal();
+    page.timers[page.timers.length - 1].callback();
+    assert.equal(page.statHpValue.string, '45', '光正在扫：框里还是旧值');
+    assert.equal(page.statAttackValue.string, '14');
+
+    // 扫完那一拍（`update` 的落点）。
+    page.applyPendingStatSwap();
+    assert.equal(page.statHpValue.string, '60', '光扫完才换新数字');
+    assert.equal(page.statAttackValue.string, '21');
+    assert.equal(page.pendingStatSwap, null, '换过就出队，下一拍不能再写一遍');
+});
+
+test('升级夹住的待换数值不串到另一张卡上', () => {
+    const { page } = createPage();
+    for (const field of ['matCardCountLabel', 'matCardItemLabel', 'matExpCountLabel', 'matExpItemLabel',
+        'levelTransitionLabel', 'hintLabel', 'matCardIcon', 'matExpIcon']) page[field] = {};
+    page.renderHeader = () => {};
+    page.startStatShine = () => {};
+    const state = (cardId: string, level: number, hp: string) => ({
+        cardId, level, phase: 'ready', status: null, materials: { card: null, exp: null },
+        detail: { stats: [{ key: 'hp', value: hp, gain: '' }], chain: [], milestones: [], critDamageGain: 0 },
+    });
+
+    page.render(state('1', 1, '45'));
+    page.holdSkillUnlock();
+    page.render(state('1', 2, '60'));
+    assert.equal(page.statHpValue.string, '45', '升级途中还夹着旧值');
+
+    page.render(state('2', 1, '88'));
+    assert.equal(page.statHpValue.string, '88', '换卡立刻写新卡的真值 —— 夹住的那份属于上一张卡');
+    assert.equal(page.pendingStatSwap, null, '换卡要作废待换数值');
 });

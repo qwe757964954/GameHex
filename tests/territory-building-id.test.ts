@@ -35,16 +35,26 @@ type Raw = Record<string, any>;
 /**
  * build 表归一：**必须与 `TerritoryPageAssets.parseTerritoryBuildTable` 同规则**。
  * （不能 import 那个模块 —— 它依赖 `cc`，见文件头注释。）
+ *
+ * 2026-12-03：列存判据从 `c === 1` 改成**形状**。原因是 `RefUtil.compressKeyRefDataFix`
+ * 只在 `c === 1` 时展开 `{k,v}`，`build.json` 被非压缩链路覆盖后整表会被当空表读掉
+ * （领地装饰建筑全丢）。照抄的这份实现必须同步，否则这里绿、实机空。
  */
+function isDenseTable(raw: unknown): raw is { k: string[]; v: unknown[][] } {
+    if (raw === null || typeof raw !== 'object') return false;
+    const table = raw as { k?: unknown; v?: unknown };
+    if (!Array.isArray(table.k) || !Array.isArray(table.v)) return false;
+    for (let i = 0; i < table.k.length; i += 1) if (typeof table.k[i] !== 'string') return false;
+    for (let i = 0; i < table.v.length; i += 1) if (!Array.isArray(table.v[i])) return false;
+    return true;
+}
+
 function parseTerritoryBuildTable(raw: unknown): Map<number, { buildId: number; buildType: number; buildresource: string }> {
     const table = new Map<number, { buildId: number; buildType: number; buildresource: string }>();
     const rows: unknown[] = Array.isArray(raw)
         ? raw
-        : typeof raw === 'object' && raw !== null && Array.isArray((raw as { v?: unknown }).v)
-            ? ((raw as { k: string[]; v: unknown[][] }).v).map((values) => {
-                const keys = (raw as { k: string[] }).k;
-                return Object.fromEntries(keys.map((key, index) => [key, values[index]]));
-            })
+        : isDenseTable(raw)
+            ? raw.v.map((values) => Object.fromEntries(raw.k.map((key, index) => [key, values[index]])))
             : [];
     for (const item of rows) {
         if (typeof item !== 'object' || item === null) continue;
@@ -71,7 +81,15 @@ test('build 表：本用例的归一逻辑与 TerritoryPageAssets.parseTerritory
     assert.match(body, /Number\(row\.buildId\)/, '源码侧也必须 Number(buildId) 归一');
     // ② 两种转表形态都认：数组行存 + {k,v} 稠密列存
     assert.match(body, /Array\.isArray\(raw\)/, '要认行存数组');
-    assert.match(body, /Array\.isArray\(\(raw as \{ v\?: unknown \}\)\.v\)/, '要认稠密列存 {k,v}');
+    assert.match(body, /isDenseBuildTable\(raw\)/, '要认稠密列存 {k,v}（判据是形状，不是 c）');
+    // 列存判据的形状要求：表头全字符串 + 每行都是数组（缺 c 也要认，见 2026-12-03 事故）
+    const helperStart = src.indexOf('function isDenseBuildTable');
+    assert.ok(helperStart > 0, '找不到 isDenseBuildTable');
+    const helper = src.slice(helperStart, src.indexOf('\n}', helperStart));
+    assert.match(helper, /Array\.isArray\(table\.k\)/, '列存要认 k 数组');
+    assert.match(helper, /Array\.isArray\(table\.v\)/, '列存要认 v 数组');
+    assert.match(helper, /typeof table\.k\[i\] !== 'string'/, '表头必须是字符串，防误判别的 {k,v} 结构');
+    assert.doesNotMatch(helper, /\.c === 1/, '判据不许再卡 c —— 缺 c 的稠密表会被读空');
     // ③ 脏行丢弃而不是抛
     assert.match(body, /continue;/, '脏行应 continue 跳过');
     // ④ 返回 Map（视图按数字键查）
@@ -92,9 +110,18 @@ test('build 表：两种转表形态都能归一成 buildId → 行', () => {
     assert.equal(fromDense.get(69001)?.buildresource, 'x/one');
     assert.equal(fromDense.get(69002)?.buildType, 2);
 
-    // ②b 缺 `c === 1` 的 `{k,v}` 不认（防误判）
-    assert.equal(parseTerritoryBuildTable({ k: ['buildId'], v: [[69001]] }).size, 0,
-        '没有 c === 1 就不是转表产物，不该被当成数据');
+    // ②b 缺 `c === 1` 的稠密列存**也要认** ——
+    //     `RefUtil.compressKeyRefDataFix` 只在 `c === 1` 时展开，表被非压缩链路覆盖后
+    //     `{k,v}` 会原样落到这里；再卡 `c` 就是整表读空（2026-12-03 装饰建筑全丢）。
+    assert.equal(parseTerritoryBuildTable({
+        k: ['buildId', 'buildresource'],
+        v: [[69010, 'image/territory/buildings/territory_decor_03_v1']],
+    }).size, 1, '缺 c 的稠密列存也要能读（形状对就算数据）');
+
+    // ②c 但形状不对的 `{k,v}` 仍不认（防误判别的配置结构）
+    assert.equal(parseTerritoryBuildTable({ k: ['buildId'], v: 'not-array' }).size, 0);
+    assert.equal(parseTerritoryBuildTable({ k: [{}, 1], v: [[69001, 'x']] }).size, 0, '表头不是字符串不认');
+    assert.equal(parseTerritoryBuildTable({ k: ['buildId', 'buildresource'], v: [69001] }).size, 0, '行不是数组不认');
 
     // ③ 垃圾输入不抛，只丢行
     assert.equal(parseTerritoryBuildTable(null).size, 0);
@@ -322,4 +349,56 @@ test('★★★章节 01~07：用 1023 奖励的宝箱格配 69020（coinBox）�
     }
     // 每格一个独立 `configId`（`fixedResource_<cellId>`）⇒ 逐格填，不像关卡那样「每组一格」。
     assert.equal(total, 135, '七章合计应有 135 个 rewardId=1023 的宝箱格（ch01 本轮减了 10 格）');
+});
+
+/**
+ * 🔴 2026-12-03 事故守卫：`build.json` 必须带 `"c":1`。
+ *
+ * 现象：用户截图「领地的装饰建筑丢失了」—— 站点建筑（按 type 取图）还在，
+ * 但所有随机格的装饰建筑（树 / 草丛 / 篝火 / 推土机 / 门）一个都不画。
+ *
+ * 根因：`remoteRef/build.json` 在 12-03 15:59 被**非压缩链路**整份覆盖，顶层只剩 `{k,v}`。
+ * `RefUtil.compressKeyRefDataFix` 只在 `data_.c == 1` 时才把列存展开成对象数组，
+ * 于是整表原样返回 `{k,v}` → `parseTerritoryBuildTable` 得到空 Map → `buildFrames` 全空
+ * → `TerritoryMapView` 的随机格 `openedFrame === null` → `icon: null`，零报错。
+ *
+ * 修复分两层，这里同时钉住：
+ *  ① 数据层：本表必须与其它 177 张表一样带 `c:1`（导表只走 `tools/ref/ref_compress_json.py`）；
+ *  ② 代码层：`parseTerritoryBuildTable` 认「形状对」的稠密列存（缺 c 也能读），
+ *     避免同一个坑再踩一次时又是**静默**的。
+ */
+test('★★★ build.json 必须带 c:1，否则 RefUtil 不展开 ⇒ 装饰建筑静默全丢（2026-12-03）', () => {
+    const raw = JSON.parse(readFileSync(BUILD_TABLE, 'utf8')) as { c?: unknown; k?: unknown; v?: unknown };
+    assert.ok(Array.isArray(raw.k) && Array.isArray(raw.v), 'build.json 应是 {k,v} 列存');
+    assert.equal(raw.c, 1,
+        'build.json 缺 "c":1 —— RefUtil 会把它原样当 {k,v} 交给上层，整表读空、装饰建筑全部不回图。'
+        + '重导请走 tools/ref/ref_compress_json.py，别手工/普通导出覆盖');
+
+    const table = parseTerritoryBuildTable(raw);
+    assert.ok(table.size >= 25, `build 表行数异常（${table.size}），至少应覆盖 69001~69025`);
+
+    // 装饰建筑（buildType=6）必须逐 id 查得到 —— 领地随机格的外观全指望这张表。
+    const decorIds = [69008, 69009, 69010, 69011, 69012, 69013, 69014, 69015, 69016, 69017, 69018, 69019];
+    for (const id of decorIds) {
+        const row = table.get(id);
+        assert.ok(row, `${id}（装饰建筑）不在 build 表里`);
+        assert.equal(row!.buildType, 6, `${id} 应是 buildType=6（随机据点/装饰）`);
+        assert.match(row!.buildresource, /^image\/territory\/buildings\//,
+            `${id} 的贴图路径应是 resources 相对路径（image/territory/buildings/…）`);
+    }
+    // 三座玩法装饰（推土机 / 添加门 / 放大门）：图 + 点击气泡文案都在。
+    for (const [id, res, text] of [
+        [69023, 'extension_down', '战斗里激活我可以一路推平'],
+        [69024, 'gate_add', '穿过我的角色，会复制多1个'],
+        [69025, 'gate_enlarge', '穿过我的角色，会变大变强'],
+    ] as const) {
+        const row = table.get(id);
+        assert.ok(row, `${id} 不在 build 表里`);
+        assert.equal(row!.buildresource, `image/territory/buildings/${res}`, `${id} 贴图不对`);
+        const dense = raw.v as unknown[][];
+        const keys = raw.k as string[];
+        const index = keys.indexOf('bubbleText');
+        const line = dense.find((values) => Number(values[0]) === id)!;
+        assert.equal(line[index], text, `${id} 的点击气泡文案丢了`);
+    }
 });

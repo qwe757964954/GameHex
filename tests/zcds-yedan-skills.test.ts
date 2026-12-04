@@ -6,6 +6,7 @@ import { configureZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapCo
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import {
     compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans,
+    resolveZCUnitCombatStats,
 } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
@@ -179,24 +180,27 @@ test('36 级：连击段数与 100503 的克制条 / 混搭尾都落进 unit 域
         unitId: '68005', heroLevel: 36, generalStar: { generalId: 68005, star: 1 },
     }, config.units, catalogs).find((item) => item.sourceKey.startsWith('skillPlan:'));
     assert.ok(loadout, '必须编译出技能计划 loadout');
+    const unit = config.units.find((item) => item.unitId === '68005');
+    assert.ok(unit);
+    const { definition, statPatch } = resolveZCUnitCombatStats(unit, [loadout]);
     //  100501 换成连击后不再给移速（旧「高速移动」已整条替换）。
-    assert.equal(loadout!.statPatch.moveSpeedPct, undefined, '移速随「高速移动」一起移除');
-    assert.equal(loadout!.statPatch.multiHitFlat, 1, '1 段额外连击');
+    assert.equal(definition.moveSpeed, unit.moveSpeed, '移速随「高速移动」一起移除');
+    assert.equal(statPatch.multiHitFlat, 1, '1 段额外连击');
     //  100503 换成克制条后不再给攻击范围（那条 30% 是旧「生命汲取」的），
     //  改为「对蘑菇阵营 +55%」+ 暴击率 12% + 混搭尾（攻 7% / 伤害 6% / 攻速 7%）。
-    assert.equal(loadout!.statPatch.attackRangePct, undefined, '旧「生命汲取」的攻击范围已移除');
-    assert.equal(loadout!.statPatch.counterCamp2Pct, 55);
-    assert.equal(loadout!.statPatch.critRatePct, 12);
+    assert.equal(definition.attackRange, unit.attackRange, '旧「生命汲取」的攻击范围已移除');
+    assert.equal(statPatch.counterCamp2Pct, 55);
+    assert.equal(statPatch.critRatePct, 12);
     //  `addRate` 折百分数是 `value * 100`，0.07 会带出 7.000000000000001 ⇒ 比到 1e-9。
     const near = (actual: number | undefined, expected: number) => {
         assert.ok(actual != null && Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`);
     };
-    near(loadout!.statPatch.attackPct, 7);
-    near(loadout!.statPatch.damageRatePct, 6);
-    near(loadout!.statPatch.attackSpeedPct, 7);
+    near(definition.attack, unit.attack * 1.07);
+    near(statPatch.damageRatePct, 6);
+    near(definition.attackInterval, unit.attackInterval * 0.93);
     // 吸血**不在** statPatch 里：它是技能参数而不是常驻补丁 ——
     // 这条卡现在也根本没有吸血了，所以必须是 undefined。
-    assert.equal(loadout!.statPatch.lifestealRate, undefined);
+    assert.equal(statPatch.lifestealRate, undefined);
 });
 
 test('36 级：暴风 / 横扫两套参数都并进同一个运行时（68005:30707）', () => {

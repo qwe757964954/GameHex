@@ -18,21 +18,21 @@ export const TERRITORY_SILVER_CHEST_REWARD_ID = 1023;
  * 业务判定统一使用这里的常量，不再散落字面量。
  */
 export enum TERRITORY_SITE_TYPE {
-    stage = 'stage',
-    boss = 'boss',
-    asyncPvp = 'asyncPvp',
-    fixedResource = 'fixedResource',
-    bonus = 'bonus',
-    patrolChest = 'patrolChest',
+    Stage = 'stage',
+    Boss = 'boss',
+    AsyncPvp = 'asyncPvp',
+    FixedResource = 'fixedResource',
+    Bonus = 'bonus',
+    PatrolChest = 'patrolChest',
 }
 
 export type TerritorySiteType = TERRITORY_SITE_TYPE;
 
 /** 所有可发起战斗的站点，交互、区域进度与渲染共用。 */
 export function isTerritoryBattleSite(site: Pick<TerritorySite, 'type'>): boolean {
-    return site.type === TERRITORY_SITE_TYPE.stage
-        || site.type === TERRITORY_SITE_TYPE.boss
-        || site.type === TERRITORY_SITE_TYPE.asyncPvp;
+    return site.type === TERRITORY_SITE_TYPE.Stage
+        || site.type === TERRITORY_SITE_TYPE.Boss
+        || site.type === TERRITORY_SITE_TYPE.AsyncPvp;
 }
 
 /**
@@ -44,8 +44,8 @@ export function isTerritoryBattleSite(site: Pick<TerritorySite, 'type'>): boolea
  * 各处若各自写 `type === fixedResource`，巡逻宝箱就会表现成「点不动的格子」。
  */
 export function isTerritoryChestSite(site: Pick<TerritorySite, 'type'>): boolean {
-    return site.type === TERRITORY_SITE_TYPE.fixedResource
-        || site.type === TERRITORY_SITE_TYPE.patrolChest;
+    return site.type === TERRITORY_SITE_TYPE.FixedResource
+        || site.type === TERRITORY_SITE_TYPE.PatrolChest;
 }
 
 /** 全量类型数组（配表解析校验用，顺序与常量表一致）。 */
@@ -304,8 +304,8 @@ function parseSite(
 ): TerritorySite {
     assert(isRecord(raw), `sites[${index}] must be an object`);
     assert(typeof raw.id === 'string' && raw.id.length > 0, `sites[${index}].id is invalid`);
-    assert(!ctx.ids.has(raw.id) || raw.type === TERRITORY_SITE_TYPE.patrolChest
-        && ctx.ids.get(raw.id) === TERRITORY_SITE_TYPE.patrolChest, `duplicate site id ${raw.id}`);
+    assert(!ctx.ids.has(raw.id) || raw.type === TERRITORY_SITE_TYPE.PatrolChest
+        && ctx.ids.get(raw.id) === TERRITORY_SITE_TYPE.PatrolChest, `duplicate site id ${raw.id}`);
     ctx.ids.set(raw.id, String(raw.type));
     assert(
         TERRITORY_SITE_TYPES.includes(raw.type as TerritorySiteType),
@@ -349,7 +349,7 @@ function parseSite(
     };
     if (typeof raw.configId === 'string' && raw.configId) site.configId = raw.configId;
     if (typeof raw.buildingId === 'string' && raw.buildingId) site.buildingId = raw.buildingId;
-    if (site.type === TERRITORY_SITE_TYPE.patrolChest) {
+    if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
         assert(Number.isSafeInteger(raw.battleId) && Number(raw.battleId) > 0,
             `sites[${index}].battleId must be a positive integer`);
         // 旧字段 `battleIds`（数组）已废弃：留着会让「同片数值写歪 ⇒ 拆成两片 ⇒ 野怪待机」
@@ -364,14 +364,14 @@ function parseSite(
             `sites[${index}].battleIds is only valid for patrolChest sites`);
     }
     if (raw.patrolId !== undefined) {
-        assert(site.type === TERRITORY_SITE_TYPE.patrolChest,
+        assert(site.type === TERRITORY_SITE_TYPE.PatrolChest,
             `sites[${index}].patrolId is only valid for patrolChest sites`);
         assert(Number.isSafeInteger(raw.patrolId) && Number(raw.patrolId) > 0,
             `sites[${index}].patrolId must be a positive integer`);
         site.patrolId = Number(raw.patrolId);
     }
     if (raw.rewardId !== undefined) {
-        assert(site.type === TERRITORY_SITE_TYPE.fixedResource,
+        assert(site.type === TERRITORY_SITE_TYPE.FixedResource,
             `sites[${index}].rewardId is only valid for fixedResource sites`);
         const rewardId = nonNegative(raw.rewardId, `sites[${index}].rewardId`);
         assert(rewardId > 0, `sites[${index}].rewardId must be a positive integer`);
@@ -465,11 +465,11 @@ export function configureTerritoryMap(input: unknown): TerritoryMapConfig {
         sites.push(parseSite(rawSites[index], ctx, index, defaults));
     }
     for (const [id, type] of ctx.ids) {
-        if (type !== TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
         const cells = new Set<number>();
         for (let i = 0; i < sites.length; i++) {
             const site = sites[i];
-            if (site.type === TERRITORY_SITE_TYPE.patrolChest && site.id === id) {
+            if (site.type === TERRITORY_SITE_TYPE.PatrolChest && site.id === id) {
                 for (let j = 0; j < site.footprint.length; j++) {
                     cells.add(site.footprint[j]);
                 }

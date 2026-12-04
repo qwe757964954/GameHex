@@ -68,9 +68,9 @@ test('item.icon 全为空 / item 表缺失时原样返回，一个空图标都�
 
 test('资源表没有 itemId 列时仍使用背包图标', () => {
     const tables = currentTables();
-    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.resource]) as Array<Record<string, unknown>>;
+    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.Resource]) as Array<Record<string, unknown>>;
     const withoutColumn = rows.map(({ itemId: _drop, ...rest }) => rest);
-    const config = parseBigMapConfig({ ...tables, [BIGMAP_TABLE.resource]: withoutColumn });
+    const config = parseBigMapConfig({ ...tables, [BIGMAP_TABLE.Resource]: withoutColumn });
     for (const res of config.resources.values()) {
         assert.ok(res.itemId > 0, `${res.resType} 缺列时仍须关联背包`);
     }
@@ -80,9 +80,9 @@ test('资源表没有 itemId 列时仍使用背包图标', () => {
 
 test('显式 itemId 优先于缺列约定，0 仍可关闭背包映射', () => {
     const tables = currentTables();
-    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.resource]);
+    const rows = decompressBigMapRows(tables[BIGMAP_TABLE.Resource]);
     for (const itemId of [19999, 0]) {
-        const config = parseBigMapConfig({ ...tables, [BIGMAP_TABLE.resource]: rows.map((row) => ({
+        const config = parseBigMapConfig({ ...tables, [BIGMAP_TABLE.Resource]: rows.map((row) => ({
             ...row, ...(row.resType === 'stamina' ? { itemId } : {}),
         })) });
         assert.equal(config.resources.get('stamina')?.itemId, itemId);

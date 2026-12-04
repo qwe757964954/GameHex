@@ -6,7 +6,10 @@
  */
 
 /** 抖动作用在哪个轴上（只影响一个轴，另一个轴保持 1）。*/
-export type ZCBulletWobbleAxis = 'x' | 'y';
+export enum ZCBulletWobbleAxis {
+    X = 'x',
+    Y = 'y',
+}
 
 /** 一条弹体的抖动配置；不登记 = 不抖（绝大多数弹体）。*/
 export interface IZCBulletWobble {
@@ -69,5 +72,5 @@ export function zcBulletWobbleScaleXY(
 ): readonly [number, number] {
     const scale = zcBulletWobbleScale(wobble, elapsedSeconds);
     if (scale === 1) return [1, 1];
-    return wobble?.axis === 'x' ? [scale, 1] : [1, scale];
+    return wobble?.axis === ZCBulletWobbleAxis.X ? [scale, 1] : [1, scale];
 }

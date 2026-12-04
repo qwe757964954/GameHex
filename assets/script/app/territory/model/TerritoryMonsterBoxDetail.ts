@@ -217,7 +217,7 @@ export function buildTerritoryMonsterBoxDetail(
     input: ITerritoryMonsterBoxDetailInput,
 ): ITerritoryMonsterBoxDetailContent | null {
     const { site, boxCellId, stage, lv, group } = input;
-    if (!site || site.type !== TERRITORY_SITE_TYPE.patrolChest) return null;
+    if (!site || site.type !== TERRITORY_SITE_TYPE.PatrolChest) return null;
 
     const spec = TERRITORY_MONSTER_BOX_SPEC;
     // 数值安全兜底：非有限值一律归零。

@@ -97,9 +97,9 @@ const UNBOUND_BONUS_TINT = Object.freeze(new Color(190, 140, 70, 255));
 /** 站点底条颜色。 */
 export function territoryStationTint(state: TerritorySiteState): Color {
     switch (state) {
-        case TERRITORY_STATION_STATE.owned: return TERRITORY_COLORS.owned;
-        case TERRITORY_STATION_STATE.exploring: return TERRITORY_COLORS.exploring;
-        case TERRITORY_STATION_STATE.available: return TERRITORY_COLORS.available;
+        case TERRITORY_STATION_STATE.Owned: return TERRITORY_COLORS.owned;
+        case TERRITORY_STATION_STATE.Exploring: return TERRITORY_COLORS.exploring;
+        case TERRITORY_STATION_STATE.Available: return TERRITORY_COLORS.available;
         default: return TERRITORY_COLORS.locked;
     }
 }
@@ -112,10 +112,10 @@ export function territoryBossTint(): Color {
 /** 「地图上有格子、但策划还没绑定关卡」的据点：按据点类型给色，好一眼认出是哪一类待补。 */
 export function territoryUnboundTint(type: TerritorySiteType): Color {
     switch (type) {
-        case TERRITORY_SITE_TYPE.asyncPvp: return UNBOUND_PVP_TINT;
-        case TERRITORY_SITE_TYPE.fixedResource:
-        case TERRITORY_SITE_TYPE.patrolChest: return UNBOUND_RESOURCE_TINT;
-        case TERRITORY_SITE_TYPE.bonus: return UNBOUND_BONUS_TINT;
+        case TERRITORY_SITE_TYPE.AsyncPvp: return UNBOUND_PVP_TINT;
+        case TERRITORY_SITE_TYPE.FixedResource:
+        case TERRITORY_SITE_TYPE.PatrolChest: return UNBOUND_RESOURCE_TINT;
+        case TERRITORY_SITE_TYPE.Bonus: return UNBOUND_BONUS_TINT;
         default: return TERRITORY_COLORS.unbound;
     }
 }

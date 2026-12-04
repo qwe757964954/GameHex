@@ -41,6 +41,18 @@ export const CHEST_ENTRY_POP_OVERSHOOT = 1.15;
  */
 const POP_RISE_PORTION = 0.65;
 
+/**
+ * 入口 icon「有可开启宝箱」时的**常驻摇晃幅度**（角度，单边）。
+ *
+ * 需求 2026-12-03：「当战斗掉落宝箱有可打开（不是可解锁）的宝箱时，宝箱播放抖动动画，
+ * 间歇停止 3s」。时间轴在 `framework/ui/IdleShake`（晃 0.3s + 停 3s 无限循环），这里只定摆多大。
+ *
+ * 🔴 走**角度**通道，不是位移 / 缩放：HUD 入场（`MainHudIntroPlayer`）逐帧写这个节点的
+ * `position`，`startChestEntryPop` 与落地受击（`chestDropHitScale`）写 `scale` ——
+ * 再挤进任何一条都会互相覆盖（表现为「入场那一秒抖得乱七八糟」）。`angle` 三条都不碰。
+ */
+export const CHEST_ENTRY_IDLE_SHAKE_DEG = 5;
+
 
 /** 「某 refId 的 open 行开没开」（701 / 702 共用）；rowMissing 与「条件没过」必须分开报。 */
 export interface EntranceRowGate {

@@ -22,7 +22,7 @@ const blockMethod = methodOf('needsFullScreenBlock');
 // 第 25 条：立绘挡不挡孔也在 `placeFocusRing` 末尾判（`hole` 步不再「一律藏立绘」）。
 // 判定要用到立绘的摆放公式，所以这一组方法得一起搬进来。
 // 第 27 条：对话条一关，立绘必须跟着收（`placeFocusRing` 里逐帧兜底）⇒ `hidePortrait` 也要搬。
-// 2026-11-25：`hole` 与 `holeThrough`（8-1 挖孔穿透）共用「挖孔形态」判据 ⇒ `usesFocusHole` 一起搬。
+// 2026-11-25：`hole` 与 `holeThrough`（7-1 挖孔穿透）共用「挖孔形态」判据 ⇒ `usesFocusHole` 一起搬。
 const portraitMethods = ['syncPortraitSuppression', 'usesFocusHole', 'applyPortraitPlacement', 'portraitHitsFocus',
     'placePortrait', 'portraitFoot', 'portraitDropX', 'hidePortrait']
     .map(methodOf).map(node => node.getText(source)).join(' ');
@@ -227,12 +227,12 @@ test('焦点没就绪时「点对话条推进」的步铺满屏；等世界动�
     f.host.canAdvance = false;
     f.place();
     assert.equal(f.host.dimNode.active, false, '不压暗、不铺满屏，否则点屏幕任意地方都无反馈');
-    // 但对话条自己那一块仍要能点：第 19 条现场（6-2 焦点解析不出来）就是这里空着，
+    // 但对话条自己那一块仍要能点：第 19 条现场（5-2 焦点解析不出来）就是这里空着，
     // 点它没反应、8s 超时推到末句也收不掉 —— 尺寸由 `layoutBlocker` 收缩到对话条。
     assert.equal(f.host.blockerNode.active, true, '对话条那一块必须留点击区，否则是死区');
 });
 
-// 第 25 条：`hole` 步不再「一律藏立绘」。6-3（升级按钮）的孔在右下、立绘在对话框上方靠右，
+// 第 25 条：`hole` 步不再「一律藏立绘」。5-3（升级按钮）的孔在右下、立绘在对话框上方靠右，
 // 旧口径下「升级卡牌」整段的 NPC 形象都没了（用户截图：立绘位置空着，只剩气泡和手指）。
 // 新口径三级让位：右侧站得下就站右侧 → 挡住就换左侧 → 两侧都挡才收起来。
 test('hole 步的立绘三级让位：站右侧 → 换左侧 → 两侧都挡才收', () => {
@@ -255,7 +255,7 @@ test('hole 步的立绘三级让位：站右侧 → 换左侧 → 两侧都挡�
     assert.equal(f.host.portraitNode.active, true, '不挡孔就不许藏 —— 旧口径按 maskType 一刀切会白丢立绘');
     assert.equal(f.host.portraitNode.position.x, 276, '默认站右侧');
 
-    // ② 孔挪到右边（6-3 的「升级」按钮就在右下）⇒ 换到左侧，**仍然露脸**。
+    // ② 孔挪到右边（5-3 的「升级」按钮就在右下）⇒ 换到左侧，**仍然露脸**。
     f.host.focusLocal.x = 276;
     f.sync(true, 54, 80);
     assert.equal(f.host.portraitNode.active, true, '换边能站下就不许收');
@@ -345,7 +345,7 @@ test('焦点静止时遮罩不再逐帧重设尺寸/位置，只有真变化才�
 });
 
 /**
- * 第 27 条现场（用户 2026-11-18）：7-1 弱引导把对话条点掉之后，豌豆游侠还杵在右下角 ——
+ * 第 27 条现场（用户 2026-11-18）：6-1 弱引导把对话条点掉之后，豌豆游侠还杵在右下角 ——
  * 「已经没有相关的对话了，这个角色怎么突然出现」。
  *
  * 收对话条的口子不止一处（点哪都收 / 空台词 / 等光圈 / 战斗焦点 / 被全屏弹窗顶掉），
@@ -379,14 +379,14 @@ test('对话条还在时不动立绘（别把「让位」逻辑的输入改没�
 });
 
 /**
- * 8-1（用户 2026-11-19）：主线任务入口在底栏，尺寸 111×79。
+ * 7-1（用户 2026-11-19）：主线任务入口在底栏，尺寸 111×79。
  *
  * 三件事必须同时成立，缺一个玩家就看不到「点这里」：
  * ① 圈和手指真的画出来（入口贴底、靠右，不能因为边界判定被当成「离屏」）；
  * ② 四块遮罩拼出来的孔正好罩住入口，**孔内不许有任何压暗**（不然手指和图标都被盖住）；
  * ③ 全屏 `Dim` 让位（有孔时它是关的，否则孔也白挖）。
  */
-test('8-1 主线任务入口挖孔高亮：圈与手指可见，孔内没有任何遮罩覆盖', () => {
+test('7-1 主线任务入口挖孔高亮：圈与手指可见，孔内没有任何遮罩覆盖', () => {
     const f = fixture(267.5, -86.5);
     f.host.hostTransform.height = 1280;
     // 真实入口尺寸 111×79（`MainTaskEntry.prefab` 根节点）；`resolveFocus` 会按它算出

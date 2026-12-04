@@ -7,6 +7,7 @@ import {
     type LeagueRewardOutput,
 } from './LeagueRewardEvents';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export interface ILeagueRewardControllerOptions {
     readonly repository: Pick<ILeagueRepository, 'buyStoreGoods' | 'requestBargain' | 'requestTaskReward' | 'requestTaskProgressReward' | 'requestSweep'>;
@@ -31,7 +32,7 @@ export class LeagueRewardController extends ControllerBase {
 
     private async execute(action: LeagueRewardAction): Promise<void> {
         this.busy = true;
-        let result: ILeagueRewardResult = { status: 'failed', rewards: [] };
+        let result: ILeagueRewardResult = { status: NetRequestStatus.Failed, rewards: [] };
         try {
             result = await this.request(action);
         } catch (error) {
@@ -40,7 +41,7 @@ export class LeagueRewardController extends ControllerBase {
             this.busy = false;
         }
         if (this.isDisposed) return;
-        if (result.status === 'ok' && result.rewards.length > 0) {
+        if (result.status === NetRequestStatus.Ok && result.rewards.length > 0) {
             EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: 'reward', rewards: result.rewards } satisfies LeagueRewardOutput, this);
         }
         EventMgr.instance.emit(LeagueRewardEvent.Completed, { status: result.status });

@@ -29,7 +29,12 @@
 import { SECONDS_PER_DAY } from '../../../core/time/TimeMs';
 
 /** 攻城日程的四个阶段。 */
-export type BigMapCityPhase = 'closed' | 'prepare' | 'locked' | 'settling';
+export enum BigMapCityPhase {
+    Closed = 'closed',
+    Prepare = 'prepare',
+    Locked = 'locked',
+    Settling = 'settling',
+}
 
 /**
  *日程表 —— 一天内的四个切换时点（均为当日秒）。
@@ -73,12 +78,12 @@ export const DEFAULT_BIGMAP_CITY_SCHEDULE: IBigMapCitySchedule = Object.freeze({
 });
 
 /** 阶段中文名（界面直接用；放这里是为了「改文案不用翻 view」）。 */
-const BIGMAP_CITY_PHASE_LABEL: Readonly<Record<BigMapCityPhase, string>> = {
-    closed: '休战',
-    prepare: '可攻打',
-    locked: '已锁榜',
-    settling: '结算中',
-};
+const BIGMAP_CITY_PHASE_LABEL: Readonly<Record<BigMapCityPhase, string>> = Object.freeze({
+    [BigMapCityPhase.Closed]: '休战',
+    [BigMapCityPhase.Prepare]: '可攻打',
+    [BigMapCityPhase.Locked]: '已锁榜',
+    [BigMapCityPhase.Settling]: '结算中',
+});
 
 /** 某一时刻的攻城时间轴快照 —— 视图只读它，不自己判断时间。 */
 export interface IBigMapCityTimeline {
@@ -177,19 +182,19 @@ export function bigMapCityTimeline(
     let phase: BigMapCityPhase;
     let nextAt: number;
     if (secondsOfDay < schedule.openAt) {
-        phase = 'closed';
+        phase = BigMapCityPhase.Closed;
         nextAt = schedule.openAt;
     } else if (secondsOfDay < schedule.lockAt) {
-        phase = 'prepare';
+        phase = BigMapCityPhase.Prepare;
         nextAt = schedule.lockAt;
     } else if (secondsOfDay < schedule.settleAt) {
-        phase = 'locked';
+        phase = BigMapCityPhase.Locked;
         nextAt = schedule.settleAt;
     } else if (secondsOfDay < schedule.snapshotAt) {
-        phase = 'settling';
+        phase = BigMapCityPhase.Settling;
         nextAt = schedule.snapshotAt;
     } else {
-        phase = 'closed';
+        phase = BigMapCityPhase.Closed;
         nextAt = schedule.openAt + SECONDS_PER_DAY;
     }
 
@@ -203,8 +208,8 @@ export function bigMapCityTimeline(
         phase,
         secondsOfDay,
         remainSeconds: nextAt - secondsOfDay,
-        canAttack: (phase === 'prepare' || phase === 'locked') && !crossDayLock,
-        canScore: phase === 'prepare',
+        canAttack: (phase === BigMapCityPhase.Prepare || phase === BigMapCityPhase.Locked) && !crossDayLock,
+        canScore: phase === BigMapCityPhase.Prepare,
         crossDayLock,
     };
 }

@@ -1,4 +1,8 @@
-export type ZCMatchMode = 'ranked' | 'casual' | 'pve';
+export enum ZCMatchMode {
+    Ranked = 'ranked',
+    Casual = 'casual',
+    Pve = 'pve',
+}
 
 export interface ZCMatchProfile {
     id: string;
@@ -23,10 +27,10 @@ export function selectZCOpponent(
     mode: ZCMatchMode,
 ): ZCMatchProfile | null {
     const pool = candidates.filter((candidate) =>
-        candidate.id !== player.id && (mode === 'pve' ? candidate.isBot : !candidate.isBot));
+        candidate.id !== player.id && (mode === ZCMatchMode.Pve ? candidate.isBot : !candidate.isBot));
     if (!pool.length) return null;
 
-    if (mode === 'pve') {
+    if (mode === ZCMatchMode.Pve) {
         return pool.sort((a, b) =>
             (a.fixedPriority || 0) - (b.fixedPriority || 0) || a.id.localeCompare(b.id))[0];
     }

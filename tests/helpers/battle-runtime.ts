@@ -12,7 +12,7 @@ import { loadPvpTables, type ZCPvpTables } from '../../assets/script/app/zcds/mo
 import { configureZCMap } from '../../assets/script/app/zcds/model/ZCMapConfig';
 import { captureZCMatchConfig } from '../../assets/script/app/zcds/model/ZCMatchConfig';
 import { createControllerContext, createControllerResources } from './controller-context';
-import { createBattleSession } from './battle-session';
+import { ZCBattlePhaseState } from '../../assets/script/app/zcds/application/ZCBattleController';
 import { assetPath } from './asset-paths';
 
 export function deferred<T>() {
@@ -83,7 +83,7 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
         showBarracksInfo: info => calls.push(`barracks:${info.cardId}`), hideBarracksInfo: () => calls.push('barracks:hide'),
     };
     const context = createControllerContext();
-    const session = createBattleSession(context);
+    const phase = new ZCBattlePhaseState();
     const settlementMethods: ISettlementFixtureMethods = {
         waitResult: async type => { calls.push(`wait:${type}`); return null; },
         finish: async request => { calls.push('finish'); requests.push(request); },
@@ -123,9 +123,9 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
     let confirmPopup: ITestBattlePopup | null = null;
 
     const target = {};
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, (_payload, source) => { if (source === view) calls.push('navigate'); }, target);
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.SHOW_TIP, ({ message }, source) => { if (source === view) calls.push('tip:' + message); }, target);
-    EventMgr.instance.on(ZC_BATTLE_EVENTS.PVE_RESULT, ({ victory }, source) => { if (source === view) persisted.push(victory); }, target);
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.RETURN_TO_MAIN, () => { calls.push('navigate'); }, target);
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.SHOW_TIP, ({ message }) => { calls.push('tip:' + message); }, target);
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.PVE_RESULT, ({ victory }) => { persisted.push(victory); }, target);
     EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommand) => {
         switch (command.kind) {
             case 'openGuide': {
@@ -256,7 +256,7 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
         },
         flow: settlementMethods,
         failed: settlementMethods.failed,
-    }, { owner: view, hasPveContext: false });
+    }, { hasPveContext: false });
 
     const runtime = new ZCBattleRuntimeController(context, view, settlement, {
         art: runtimeMethods,
@@ -282,7 +282,7 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
         clock: runtimeMethods,
         failed: runtimeMethods.failed,
         audio: runtimeMethods.playSound ? { playSound: runtimeMethods.playSound } : undefined,
-    }, session);
+    }, phase);
 
     const entry: IZCGameEntry = {
         resources: { loadGuide: async () => ({ entries: [], params: {}, iconFrames: new Map() }) } as IZCGameEntry['resources'],
@@ -292,11 +292,14 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
     const resources = createControllerResources(context);
     resources.scope.defer(() => EventMgr.instance.offTarget(target));
     runtime.start(entry, resources);
-    return { runtime, session, settlement, entry, view, calls, requests, pages, persisted, resources,
+    return { runtime, phase, settlement, entry, view, calls, requests, pages, persisted, resources,
         holdSweep(value: boolean) { hold = value; }, finishShowcase() { scheduled?.(); },
         settleSwitch(entered: boolean) { switchCallback(entered); },
         closeDamagePopup() { damagePopup?.close('manual'); },
-        dispose() { runtime.dispose(); session.dispose(); resources.scope.dispose(); },
+        dispose() {
+            runtime.dispose();
+            resources.scope.dispose();
+        },
         forceStatus(status: 'victory' | 'defeat' | 'draw') {
             const model = runtime.currentModel;
             const snapshot = model.snapshot;

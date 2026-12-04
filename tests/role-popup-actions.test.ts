@@ -58,7 +58,7 @@ function loadPopup<T>(name: string, modules: Record<string, unknown>) {
                     },
                 },
                 '/common/UiUpgradeFxTable': {
-                    UI_UPGRADE_ANIMATION: { levelUp: 'shengji', rankUp: 'shengjie', starUp: 'shengxing' },
+                    UI_UPGRADE_ANIMATION: { LevelUp: 'shengji', RankUp: 'shengjie', StarUp: 'shengxing' },
                     UI_UPGRADE_FX_PREFAB: 'ui/territory/TerritoryMonsterBoxUpgradeFx',
                     UI_UPGRADE_FX_SECONDS: 1.12,
                 },

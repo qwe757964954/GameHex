@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 import { CARD_ART_TABLES, REQUIRED_CARD_ART_KEYS, parseCardArtConfig } from '../assets/script/app/card/CardArtConfig';
+import { CARD_ROLE_ICON_BY_CLASS } from '../assets/script/app/ArtPaths';
 import type { ICardArtTableRows } from '../assets/script/app/card/CardArtConfig';
 import * as configModule from '../assets/script/app/card/CardArtConfig';
 import { cardArtConfig, readCardArtTables } from './helpers/card-art-config';
@@ -117,12 +118,17 @@ for (const [name, change, error] of [
         ...tables,
         rarity: [{ ...(tables.rarity[0] as Record<string, unknown>), face: 'image/../bad' }, ...tables.rarity.slice(1)],
     }), /路径无效/],
+    ['enumId 与职业不一致', (tables: ICardArtTableRows) => ({
+        ...tables,
+        cardClass: tables.cardClass.map((row: Record<string, unknown>) => row.class === 'mage'
+            ? { ...row, enumId: 2 } : row),
+    }), /enumId 与 class 不一致/],
 ] as const) {
     test(`配置${name}在边界明确报错`, () => assert.throws(
         () => parseCardArtConfig(change(readCardArtTables()), []), error));
 }
 
-test('表内 name / sort 列解析成维度元数据，traits 中文可反查', () => {
+test('表内 name / sort 列解析成维度元数据', () => {
     const lineup = cardArtConfig.lineup;
     assert.deepEqual(lineup.classes.map((meta) => meta.id), cardTypes.ZC_CARD_CLASSES);
     assert.deepEqual(lineup.camps.map((meta) => meta.id), cardTypes.ZC_CARD_CAMPS);
@@ -135,19 +141,37 @@ test('表内 name / sort 列解析成维度元数据，traits 中文可反查', 
     assert.equal(new Set(lineup.rarities.map((meta) => meta.sort)).size, 4, '品级排序权重唯一');
     assert.equal(lineup.rarities.find((meta) => meta.id === 4)?.name, '传说');
     assert.equal(new Set(lineup.camps.map((meta) => meta.name)).size, 4, '阵营名唯一');
-    assert.equal(lineup.classOfTrait('战士'), 'warrior');
-    assert.equal(lineup.classOfTrait('法师'), 'mage');
-    assert.equal(lineup.campOfTrait('花果'), 'huaguo');
-    assert.equal(lineup.campOfTrait('僵尸'), 'jiangshi');
-    assert.equal(lineup.classOfTrait('未知'), null);
-    assert.equal(lineup.campOfTrait(''), null);
+});
+
+test('职业角标常量与 cardUiArtClass.badge 同源', () => {
+    const classes = cardArtConfig.lineup.classes;
+    assert.deepEqual(Object.keys(CARD_ROLE_ICON_BY_CLASS).sort(), classes.map((meta) => meta.id).sort());
+    for (const meta of classes) {
+        const badge = cardArtConfig.paths.get(`badge.${meta.id}`);
+        assert.ok(badge, `${meta.id} 缺少 badge 路径`);
+        assert.equal(CARD_ROLE_ICON_BY_CLASS[meta.id], badge.split('/').pop(),
+            `${meta.id} 角标文件名与 cardUiArtClass.badge 不一致`);
+    }
+});
+
+test('运行时按 ID 区分同名的品级、职业和阵营', () => {
+    const tables = readCardArtTables();
+    const sameNames = (rows: readonly unknown[]) => rows.map(row => ({
+        ...(row as Record<string, unknown>),
+        name: '同名',
+    }));
+    const { lineup } = parseCardArtConfig({
+        rarity: sameNames(tables.rarity),
+        cardClass: sameNames(tables.cardClass),
+        camp: sameNames(tables.camp),
+    }, []);
+    for (const entries of [lineup.rarities, lineup.classes, lineup.camps]) {
+        assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
+        assert.ok(entries.every(entry => entry.name === '同名'));
+    }
 });
 
 for (const [name, change, error] of [
-    ['职业名重复', (tables: ICardArtTableRows) => ({
-        ...tables,
-        cardClass: [{ ...(tables.cardClass[0] as Record<string, unknown>), name: (tables.cardClass[1] as any).name }, ...tables.cardClass.slice(1)],
-    }), /name 重复/],
     ['职业排序权重重复', (tables: ICardArtTableRows) => ({
         ...tables,
         cardClass: [{ ...(tables.cardClass[0] as Record<string, unknown>), sort: (tables.cardClass[1] as any).sort }, ...tables.cardClass.slice(1)],

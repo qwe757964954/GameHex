@@ -216,3 +216,17 @@ test('页面只按 `state.slots` 排，源码里不许再出现人数常量', ()
     assert.doesNotMatch(code, /MAX_PARTICIPANTS/, '页面不该再持有"本局几个人"的常量（两轮都栽在这上面）');
     assert.doesNotMatch(render, /'searching' \? \d/, '搜索阶段也不许写死条数');
 });
+
+test('匹配席位使用固定布局，搜索与揭示共用底边和头像位置', () => {
+    const root = JSON.parse(readFileSync('assets/resources/ui/matching/MatchingRoot.prefab', 'utf8'));
+    const list = root.find(node => node._name === 'ItemList');
+    const layout = list._components.map(ref => root[ref.__id__]).find(component => component.__type__ === 'cc.Layout');
+    assert.equal(layout._resizeMode, 0, '可见席位增加时不能改变居中容器的高度');
+    assert.doesNotMatch(readFileSync(PAGE, 'utf8'), /\.spacingY\s*=/, '席位间距由预制体固定');
+
+    const item = JSON.parse(readFileSync('assets/resources/ui/matching/MatchPlayerItem.prefab', 'utf8'));
+    const bar = item.find(node => node._name === 'Bar');
+    const barTransform = bar._components.map(ref => item[ref.__id__]).find(component => component.__type__ === 'cc.UITransform');
+    assert.equal(barTransform._anchorPoint.y, 0, '不同高度的底图沿底边对齐');
+    assert.deepEqual(item.find(node => node._name === 'SearchAvatar')._lpos, item.find(node => node._name === 'Avatar')._lpos);
+});

@@ -39,6 +39,7 @@ import {
 import * as shakeCore from '../assets/script/core/hex/ShakePresentation';
 import * as zcdsUtil from '../assets/script/app/zcds/view/ZCGameViewUtil';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import * as territoryCostShortfallModule from '../assets/script/app/territory/model/TerritoryCostShortfall';
@@ -46,6 +47,11 @@ import * as territoryUnlockTransitionModule from '../assets/script/app/territory
 import * as territoryBattleApproachModule from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
+import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
+// 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
+import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
 import { TERRITORY_MONSTER_BOX_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 import { isTerritoryChestSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 
@@ -273,7 +279,7 @@ function makeMapView() {
                         danger: 'danger', randomConditionText: 'red', randomAvailableText: 'white',
                     },
                     TERRITORY_STATION_STATE: {
-                        owned: 'owned', exploring: 'exploring', available: 'available', locked: 'locked',
+                        Owned: 'owned', Exploring: 'exploring', Available: 'available', Locked: 'locked',
                     },
                     territoryStationTint: () => 'gold',
                     territoryBossTint: () => 'danger',
@@ -301,8 +307,8 @@ function makeMapView() {
             // MapView 按站点类型命名常量判定（2026-10-19 起），需运行时值桩。
             if (id === '../model/TerritoryMapConfig') return {
                 TERRITORY_SITE_TYPE: {
-                    stage: 'stage', boss: 'boss', asyncPvp: 'asyncPvp',
-                    fixedResource: 'fixedResource', bonus: 'bonus', patrolChest: 'patrolChest',
+                    Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp',
+                    FixedResource: 'fixedResource', Bonus: 'bonus', PatrolChest: 'patrolChest',
                 },
                 // 巡逻宝箱走「宝箱」分支（2026-11-20 起），`syncChestSpawnView` 会调它。
                 // 给**真模块**，别在这里再抄一份 fixedResource / patrolChest 名单。
@@ -394,6 +400,7 @@ function makeMapView() {
             // 气泡文案真源（2026-11-02 起搬进 model）：直接给**真模块**，别抄一份拼法 ——
             // 抄一遍就等于两边各改一半也能一起绿。
             if (id === '../model/TerritoryLevelBubble') return territoryLevelBubbleModule;
+            if (id === '../model/TerritoryTapShake') return territoryTapShakeModule;
             // 「一个节点只在一块地上长 UI」的分组判据（2026-11-09）：给**真模块** ——
             // 退化成空集合会让「兄弟格被隐掉」的断言假绿，抄一份分组规则又会两边各改一半。
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
@@ -417,6 +424,9 @@ function makeMapView() {
             // 给**真模块**；本文件只验建筑抖动，不在这里断言这两段。
             if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
             if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
+            // 序列帧建筑清单（木马玩具 69006）：syncStations 按 buildingId 查「点一次播几轮」。
+            if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+            if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             // 「银币 / 体力够不够」的纯函数（2026-11-03）：给**真模块**，颜色判据不在这里验
             // （专项在 `territory-wallet-shortfall`），但退化成"永远够"会让颜色断言假绿。
             if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;
@@ -424,6 +434,7 @@ function makeMapView() {
             if (id === '../view/TerritoryUnlockTransition' || id === './TerritoryUnlockTransition') return territoryUnlockTransitionModule;
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
+        if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

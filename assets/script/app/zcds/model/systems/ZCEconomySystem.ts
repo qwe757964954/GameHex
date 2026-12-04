@@ -1,7 +1,7 @@
 import { findCatalogCard, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCBuildingCooldownState, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCBuildingPhase, ZCBuildingType } from '../ZCGameTypes';
+import { ZCBuildingPhase, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig, ZCPveDefenceWave } from '../ZCMatchConfig';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
@@ -37,7 +37,7 @@ export interface ZCEconomyContext extends Pick<IZCModelServices, 'rules' | 'bonu
 export class ZCEconomySystem {
     static tickConstruction(state: ZCSnapshot, dt: number, context: ZCEconomyContext): void {
         for (const hex of state.hexes) {
-            if (hex.building === 'none' || hex.constructionRemainingSeconds <= 0) continue;
+            if (hex.building === ZCBuildingType.None || hex.constructionRemainingSeconds <= 0) continue;
             hex.constructionRemainingSeconds = Math.max(0, Math.round((hex.constructionRemainingSeconds - dt) * 1e9) / 1e9);
             if (hex.constructionRemainingSeconds === 0) context.constructionComplete(hex);
         }
@@ -75,7 +75,7 @@ export class ZCEconomySystem {
     static tickBarracks(state: ZCSnapshot, dt: number, context: ZCEconomyContext): void {
         const rules = context.rules;
         for (const hex of state.hexes) {
-            if (hex.building !== 'barracks' || hex.owner === 'neutral' || !hex.cardId || !this.isBuildingOperational(hex)) continue;
+            if (hex.building !== ZCBuildingType.Barracks || hex.owner === 'neutral' || !hex.cardId || !this.isBuildingOperational(hex)) continue;
             if (context.unitCount(hex.owner) >= rules.unitCapPerSide) continue;
             const card = context.cardById(hex.owner, hex.cardId) ?? findCatalogCard(hex.cardId);
             if (!card?.unitId) continue;
@@ -98,7 +98,7 @@ export class ZCEconomySystem {
     }
 
     static spawnFirstBarracksUnit(hex: ZCHexState, context: ZCEconomyContext): void {
-        if (hex.building !== 'barracks' || hex.owner === 'neutral' || !hex.cardId || !this.isBuildingOperational(hex)) return;
+        if (hex.building !== ZCBuildingType.Barracks || hex.owner === 'neutral' || !hex.cardId || !this.isBuildingOperational(hex)) return;
         const card = context.cardById(hex.owner, hex.cardId) ?? findCatalogCard(hex.cardId);
         if (!card?.unitId) return;
         this.spawnBarracksBatch(hex, card, context);
@@ -128,7 +128,7 @@ export class ZCEconomySystem {
 
     static isBuildingOperational(hex: ZCHexState): boolean {
         // 有建筑且未成废墟、未在施工。`state` 判断是脏存档的保险。
-        return hex.building !== 'none' && hex.state !== 'ruins'
+        return hex.building !== ZCBuildingType.None && hex.state !== ZCTileState.Ruins
             && hex.hp > 0 && hex.constructionRemainingSeconds <= 0;
     }
 
@@ -158,7 +158,7 @@ export class ZCEconomySystem {
         rules: Readonly<ZCRuntimeRules>,
         resolveUnit: ZCUnitDefinitionResolver,
     ): number {
-        if (hex.building === 'barracks') {
+        if (hex.building === ZCBuildingType.Barracks) {
             // 产兵间隔优先取 card.cycleSeconds，缺失才回落到单位表的 spawnSeconds；
             // 单位定义延迟求值，避免卡表引用未配好的行时第一个 tick 就崩。
             const cycle = card.cycleSeconds || (card.unitId ? resolveUnit(card.unitId).spawnSeconds : 8);
@@ -167,7 +167,7 @@ export class ZCEconomySystem {
                 cycle * bonuses.spawnIntervalMultiplier - hex.tier * rules.spawnTierReduction,
             );
         }
-        return Math.max(0.05, card.cycleSeconds || (hex.building === 'tower' ? rules.towerAttackInterval : 1));
+        return Math.max(0.05, card.cycleSeconds || (hex.building === ZCBuildingType.Tower ? rules.towerAttackInterval : 1));
     }
 
     static buildingCooldown(
@@ -176,7 +176,7 @@ export class ZCEconomySystem {
         card: ZCDeckCard | undefined,
         cycleSeconds: number,
     ): ZCBuildingCooldownState | null {
-        if (hex.building === 'none') return null;
+        if (hex.building === ZCBuildingType.None) return null;
         if (hex.constructionRemainingSeconds > 0) {
             const total = Math.max(0.001, hex.constructionTotalSeconds);
             const remaining = Math.min(total, hex.constructionRemainingSeconds);
@@ -188,12 +188,12 @@ export class ZCEconomySystem {
                 ready: false,
             };
         }
-        if (hex.building !== 'hq' && !card && !(hex.building === 'tower' && hex.towerId !== undefined)) return null;
-        const phase = hex.building === 'hq' ? ZCBuildingPhase.Income
-            : hex.building === 'mine' ? ZCBuildingPhase.Income
-                : hex.building === 'barracks' ? ZCBuildingPhase.Spawn : ZCBuildingPhase.Attack;
+        if (hex.building !== ZCBuildingType.Hq && !card && !(hex.building === ZCBuildingType.Tower && hex.towerId !== undefined)) return null;
+        const phase = hex.building === ZCBuildingType.Hq ? ZCBuildingPhase.Income
+            : hex.building === ZCBuildingType.Mine ? ZCBuildingPhase.Income
+                : hex.building === ZCBuildingType.Barracks ? ZCBuildingPhase.Spawn : ZCBuildingPhase.Attack;
         const total = Math.max(0.001, cycleSeconds);
-        const clock = hex.building === 'hq'
+        const clock = hex.building === ZCBuildingType.Hq
             ? state.incomeClock
             : state.spawnClocks[ZCEconomySystem.cycleKey(hex)] || 0;
         const progress = Math.max(0, Math.min(1, clock / total));
@@ -214,7 +214,7 @@ export class ZCEconomySystem {
         incomeAmount: (owner: ZCOwner, card: ZCDeckCard) => number,
     ): number {
         return hexes
-            .filter((hex) => hex.owner === owner && hex.building === 'mine' && ZCEconomySystem.isBuildingOperational(hex))
+            .filter((hex) => hex.owner === owner && hex.building === ZCBuildingType.Mine && ZCEconomySystem.isBuildingOperational(hex))
             .reduce((total, hex) => {
                 const card = hex.cardId ? resolveCard(owner, hex.cardId) : undefined;
                 if (!card) return total;
@@ -340,11 +340,11 @@ export class ZCTowerDefenceWaveSystem {
         let currentWaveHp = 0;
         for (const id of ledger?.ids ?? []) {
             const unit = context.unitsById.get(id);
-            if (unit && unit.battleState !== 'dead') currentWaveHp += Math.max(0, unit.hp);
+            if (unit && unit.battleState !== ZCUnitBattleState.Dead) currentWaveHp += Math.max(0, unit.hp);
         }
         let aliveEnemies = 0;
         for (const unit of state.units) {
-            if (unit.owner !== ZCOwner.Player && unit.battleState !== 'dead') aliveEnemies += 1;
+            if (unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead) aliveEnemies += 1;
         }
         return {
             totalWaves: pveDefence.waves.length,
@@ -379,11 +379,11 @@ export class ZCTowerDefenceWaveSystem {
         const alive = ids.length
             ? ids.some((id) => {
                 const unit = context.unitsById.get(id);
-                return !!unit && unit.battleState !== 'dead';
+                return !!unit && unit.battleState !== ZCUnitBattleState.Dead;
             })
             : context.state.units.some((unit) => unit.owner !== ZCOwner.Player
                 && unit.cardId === bossCardId
-                && unit.battleState !== 'dead');
+                && unit.battleState !== ZCUnitBattleState.Dead);
         return { spawned: true, alive };
     }
 
@@ -451,7 +451,7 @@ export class ZCTowerDefenceWaveSystem {
 
     private forceOnField(state: ZCSnapshot): boolean {
         if (this.spawnQueue.length) return true;
-        return state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== 'dead');
+        return state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead);
     }
 
     private advanceSpawnQueue(context: IZCTowerDefenceContext): void {

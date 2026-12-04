@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
-import { compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans } from '../assets/script/app/zcds/model/ZCModifierRuntime';
+import { compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans, resolveZCUnitCombatStats } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
 import type { ZCTypedModifier } from '../assets/script/app/zcds/model/ZCStatSchema';
@@ -51,7 +51,9 @@ function critDamagePctOf(unitId: string, level: number): number | null {
     const config = captureZCMatchConfig();
     const loadout = compileZCCombatBuild({ unitId, heroLevel: level }, config.units, getZCModifierCatalogs())
         .find((item) => item.sourceKey.startsWith('skillPlan:'));
-    return loadout?.statPatch.critDamagePct ?? null;
+    const unit = config.units.find((item) => item.unitId === unitId);
+    assert.ok(unit);
+    return loadout ? resolveZCUnitCombatStats(unit, [loadout]).statPatch.critDamagePct ?? null : null;
 }
 
 test('全队暴击伤害增幅：每张可上场卡 50 行，1 级起逐级解锁，每级增量按品质定额', () => {
@@ -180,15 +182,19 @@ test('裂变暴击不再给暴击伤害：68025 的 critDamage 只剩 109001，�
     const catalogs = getZCModifierCatalogs();
     //  取 26 级：102502「裂变暴击」在**第 2 格**，III 档要到 26 级才解锁（2026-11-17 统一档位前是 25）。
     const selected = selectZCSkillPlans('68025', 26, catalogs);
-    const loadout = compileZCCombatBuild({ unitId: '68025', heroLevel: 26 }, captureZCMatchConfig().units, catalogs)
+    const { units } = captureZCMatchConfig();
+    const unit = units.find((item) => item.unitId === '68025');
+    assert.ok(unit);
+    const loadout = compileZCCombatBuild({ unitId: '68025', heroLevel: 26 }, units, catalogs)
         .find((item) => item.sourceKey.startsWith('skillPlan:'));
     assert.ok(loadout, '必须编译出技能计划 loadout');
     //  单卡技能只提暴击率，暴击伤害一个点都不给。
     //  2026-11-10 之前是 90/120/150 的暴伤，用户口径：卡牌自身技能不许带暴击伤害加成。
     //  🔴 V5（2026-11-16）：暴击率收进「克制 / 暴击条」，档位 11/13/15%，III 级正好顶到 15% 卡牌上限。
-    assert.equal(loadout!.statPatch.critRatePct, 15, '裂变暴击 III = +15% 暴击率（卡牌上限）');
+    const { statPatch } = resolveZCUnitCombatStats(unit, [loadout]);
+    assert.equal(statPatch.critRatePct, 15, '裂变暴击 III = +15% 暴击率（卡牌上限）');
     //  109001 是「每级 +3%」的 accumulate 链 ⇒ 数值随英雄等级线性涨：26 级 = 26 × 3 = 78。
-    assert.equal(loadout!.statPatch.critDamagePct, 78, '只剩 26×3（109001 本链），裂变暴击的 150 已删除');
+    assert.equal(statPatch.critDamagePct, 78, '只剩 26×3（109001 本链），裂变暴击的 150 已删除');
     assert.equal(selected.filter((row) => row.skillChainId === LINEUP_CRIT_CHAIN_ID).length, 26,
         '109001 每级一行 ⇒ 26 级选中 26 行（accumulate）');
 });

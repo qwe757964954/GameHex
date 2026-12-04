@@ -4,8 +4,8 @@ import { COMMON_TEXTS } from '../common/CommonTexts';
 export const CARD_LINEUP_TEXTS = {
     qualityBonus: '品质加成',
     teamEdit: '队伍编辑',
-    bondBonusTitle: '羁绊加成',
-    bondTitleSuffix: '：',
+    /** 加成条固定标题；数值是上阵卡按等级累计的全队暴击伤害。 */
+    critDamageBonusTitle: '暴击伤害加成：',
     levelSuffix: '级',
     boardTitle: '布阵',
     boardResetAll: '一键下阵',

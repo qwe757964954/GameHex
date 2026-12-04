@@ -21,7 +21,7 @@ export function loadBigMapConfig(offlineMonsters = false): IBigMapConfig {
     for (const name of Object.values(BIGMAP_TABLE)) tables[name] = readTable(name);
     // 旧版战斗公式测试固定使用历史快照；页面与配置契约测试始终默认读取最新导出表。
     if (offlineMonsters) {
-        tables[BIGMAP_TABLE.monster] = JSON.parse(readFileSync(
+        tables[BIGMAP_TABLE.Monster] = JSON.parse(readFileSync(
             new URL('../fixtures/bigmap-monster-legacy.json', import.meta.url), 'utf8',
         ));
     }

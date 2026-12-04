@@ -668,7 +668,7 @@ test('C12｜`@property` 绑定：Page 的 5 个 + Grid 的 content + 每格的 g
     // `hintLabel` 必须指到 `cc.Label`（不是节点）—— 指错类型在编辑器里表现为属性框空着。
     assert.equal(o[page.grid.__id__].__type__, '544earF5qRLB4JTuTnSr11+', 'grid 应指 VirtualScrollView 组件');
     assert.equal(o[page.hintLabel.__id__].__type__, 'cc.Label', 'hintLabel 应指 cc.Label 组件');
-    // 老端 `LayerOrder.TipsUI` ⇒ 烘 `PopupLayer.SYSTEM(1)`（`PopupManager.openAsync` 读 prefab 上的这个值）
+    // 老端 `LayerOrder.TipsUI` ⇒ 烘 `PopupLayer.System(1)`（`PopupManager.openAsync` 读 prefab 上的这个值）
     assert.equal(page.popupLayer, 1);
     // `closeOnBlank` / `contentNodes` 取默认（留空 = 取全部激活直接子节点）。
     // 🔴 不能断「等于 undefined」：`PopupBase.closeOnBlank` 的基类默认就是 `true`、`contentNodes` 是 `[]`，

@@ -262,8 +262,8 @@
     "assets/script/app/zcds/model/systems/ZCAttackResolutionSystem.ts": 1,
     "assets/script/app/zcds/model/systems/ZCCombatSystem.ts": 1,
     "assets/script/app/zcds/model/systems/ZCDamageResolutionSystem.ts": 1,
+    "assets/script/app/zcds/model/ZCArtifactWaterFx.ts": 8,
     "assets/script/app/zcds/model/ZCBattlePresentationQueue.ts": 18,
-    "assets/script/app/zcds/model/ZCBattleStartStyle.ts": 4,
     "assets/script/app/zcds/model/ZCBlinkCastFx.ts": 3,
     "assets/script/app/zcds/model/ZCBoltStrikeFx.ts": 4,
     "assets/script/app/zcds/model/ZCBossWarningStyle.ts": 3,
@@ -282,12 +282,15 @@
     "assets/script/app/zcds/model/ZCGameTypes.ts": 8,
     "assets/script/app/zcds/model/ZCGuideConfig.ts": 4,
     "assets/script/app/zcds/model/ZCHexTopGeometry.ts": 2,
+    "assets/script/app/zcds/model/ZCIceSlamFx.ts": 9,
     "assets/script/app/zcds/model/ZCImpactEffectFx.ts": 2,
+    "assets/script/app/zcds/model/ZCLanceFx.ts": 2,
     "assets/script/app/zcds/model/ZCMapConfig.ts": 30,
     "assets/script/app/zcds/model/ZCMapGeometry.ts": 1,
     "assets/script/app/zcds/model/ZCModifierRuntime.ts": 1,
-    "assets/script/app/zcds/model/ZCMonsterPresentation.ts": 10,
+    "assets/script/app/zcds/model/ZCMonsterPresentation.ts": 11,
     "assets/script/app/zcds/model/ZCNeutralResourceGroup.ts": 3,
+    "assets/script/app/zcds/model/ZCProjectileDropCurve.ts": 13,
     "assets/script/app/zcds/model/ZCProjectileDropStyle.ts": 13,
     "assets/script/app/zcds/model/ZCPvpTableParser.ts": 1,
     "assets/script/app/zcds/model/ZCPvpTileRules.ts": 4,
@@ -295,11 +298,9 @@
     "assets/script/app/zcds/model/ZCRankBoard.ts": 3,
     "assets/script/app/zcds/model/ZCRayBeamFx.ts": 4,
     "assets/script/app/zcds/model/ZCRuntimeConfigStore.ts": 1,
-    "assets/script/app/zcds/model/ZCSelfAuraFx.ts": 4,
-    "assets/script/app/zcds/model/ZCSettlementOutcomeStyle.ts": 3,
+    "assets/script/app/zcds/model/ZCSelfAuraFx.ts": 2,
     "assets/script/app/zcds/model/ZCSettlementStyle.ts": 1,
     "assets/script/app/zcds/model/ZCSingleStrikeFx.ts": 3,
-    "assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts": 15,
     "assets/script/app/zcds/model/ZCSkillRangeRingFx.ts": 2,
     "assets/script/app/zcds/model/ZCSkillRuntime.ts": 1,
     "assets/script/app/zcds/model/ZCSpawnSelection.ts": 5,
@@ -309,24 +310,26 @@
     "assets/script/app/zcds/model/ZCStormFx.ts": 2,
     "assets/script/app/zcds/model/ZCTestKapaiModel.ts": 1,
     "assets/script/app/zcds/model/ZCTrapFx.ts": 7,
-    "assets/script/app/zcds/model/ZCUISpineBannerStyle.ts": 1,
     "assets/script/app/zcds/model/ZCUnitCastAction.ts": 2,
     "assets/script/app/zcds/model/ZCWindBarrageFx.ts": 13,
-    "assets/script/app/zcds/ui/RunAwayQualityArt.ts": 2,
+    "assets/script/app/zcds/view/ZCBattleStartStyle.ts": 4,
     "assets/script/app/zcds/view/ZCBeamEffect.ts": 1,
     "assets/script/app/zcds/view/ZCCardRevealView.ts": 1,
     "assets/script/app/zcds/view/ZCCombatEffectScale.ts": 1,
     "assets/script/app/zcds/view/ZCGameHUDView.ts": 7,
     "assets/script/app/zcds/view/ZCGameKillBannerView.ts": 5,
     "assets/script/app/zcds/view/ZCGameLegendBannerView.ts": 4,
-    "assets/script/app/zcds/view/ZCGameViewUtil.ts": 48,
-    "assets/script/app/zcds/view/ZCHexView.ts": 1,
+    "assets/script/app/zcds/view/ZCGameViewUtil.ts": 43,
+    "assets/script/app/zcds/view/ZCHexView.ts": 2,
     "assets/script/app/zcds/view/ZCHudBossPanel.ts": 1,
     "assets/script/app/zcds/view/ZCNeutralBurst.ts": 5,
     "assets/script/app/zcds/view/ZCNeutralRewardFx.ts": 14,
     "assets/script/app/zcds/view/ZCOutlineLayer.ts": 5,
+    "assets/script/app/zcds/view/ZCSettlementOutcomeStyle.ts": 3,
+    "assets/script/app/zcds/view/ZCSkillAnnounceStyle.ts": 13,
     "assets/script/app/zcds/view/ZCSpawnSelectionView.ts": 2,
     "assets/script/app/zcds/view/ZCTheme.ts": 5,
+    "assets/script/app/zcds/view/ZCUISpineBannerStyle.ts": 1,
     "assets/script/app/zcds/view/ZCUnitView.ts": 2,
     "assets/script/app/zcds/view/ZCWallGeometry.ts": 1,
     "assets/script/app/zcds/ZCDCLogSwitch.ts": 7,
@@ -433,10 +436,6 @@
       "assets/script/app/zcds/model/ZCWindBarrageFx.ts": [
         "ZC_BARRAGE_SCREEN_PER_LOGIC",
         "ZC_WIND_HURRICANE_TOUCH_SECONDS"
-      ],
-      "assets/script/app/zcds/view/ZCGameViewUtil.ts": [
-        "ZC_LAND_TOP_HALF_HEIGHT",
-        "ZC_LAND_TOP_HALF_WIDTH"
       ],
       "assets/script/core/hex/HexFlipPresentation.ts": [
         "HEX_FLIP_GROUND_GLOW_RADIUS"
@@ -1346,14 +1345,20 @@
       "assets/script/app/zcds/application/ZCRuntimePrecompiler.ts": [
         "ZC_RUNTIME_TABLE_NAMES"
       ],
+      "assets/script/app/zcds/model/ZCArtifactWaterFx.ts": [
+        "ZC_ARTIFACT_WATER_ART_HEIGHT",
+        "ZC_ARTIFACT_WATER_ART_WIDTH",
+        "ZC_ARTIFACT_WATER_DESIGN_HEIGHT",
+        "ZC_ARTIFACT_WATER_DESIGN_SCALE",
+        "ZC_ARTIFACT_WATER_DESIGN_WIDTH",
+        "ZC_ARTIFACT_WATER_FPS",
+        "ZC_ARTIFACT_WATER_FRAME_COUNT"
+      ],
       "assets/script/app/zcds/model/ZCBattlePresentationQueue.ts": [
         "ZC_CARD_AXIS_RATIO",
         "ZC_CARD_START_RATIO",
         "ZC_NEUTRAL_REWARD_TOTAL_SECONDS",
         "ZC_SKILL_ANNOUNCE_HOLD_SECONDS"
-      ],
-      "assets/script/app/zcds/model/ZCBattleStartStyle.ts": [
-        "ZC_BATTLE_START_STATIC_ANIMATION"
       ],
       "assets/script/app/zcds/model/ZCChainLightningFx.ts": [
         "ZC_CHAIN_BEHAVIOR_KEY",
@@ -1391,9 +1396,21 @@
       "assets/script/app/zcds/model/ZCHexTopGeometry.ts": [
         "ZC_HEX_TOP_EDGE_NORMALS"
       ],
+      "assets/script/app/zcds/model/ZCIceSlamFx.ts": [
+        "ZC_ICE_SLAM_ART_HEIGHT",
+        "ZC_ICE_SLAM_ART_WIDTH",
+        "ZC_ICE_SLAM_FPS",
+        "ZC_ICE_SLAM_HOLD_INDEX",
+        "ZC_ICE_SLAM_PREFAB_SCALE",
+        "ZC_ICE_SLAM_RANGE_DIAMETER_PX",
+        "ZC_ICE_SLAM_VISIBLE_WIDTH"
+      ],
       "assets/script/app/zcds/model/ZCImpactEffectFx.ts": [
         "ZC_IMPACT_ANCHOR_MIDPOINT",
         "ZC_IMPACT_ANCHOR_TARGET"
+      ],
+      "assets/script/app/zcds/model/ZCLanceFx.ts": [
+        "ZC_LANCE_DEFAULT_EFFECT_PREFAB_PATH"
       ],
       "assets/script/app/zcds/model/ZCMapGeometry.ts": [
         "ZC_HEX_COLUMN_PHASE"
@@ -1402,9 +1419,22 @@
         "ZC_MONSTER_AWAKE_BLUE",
         "ZC_MONSTER_AWAKE_GREEN",
         "ZC_MONSTER_AWAKE_RED",
+        "ZC_MONSTER_FOCUS_LABEL_GAP",
         "ZC_MONSTER_FOCUS_SPINE_ART_LIFT",
-        "ZC_MONSTER_FOCUS_TOAST",
+        "ZC_MONSTER_FOCUS_SPINE_SCALE",
         "ZC_MONSTER_SLEEP_ALPHA"
+      ],
+      "assets/script/app/zcds/model/ZCProjectileDropCurve.ts": [
+        "ZC_BULLET_DROP_HEIGHT_PX",
+        "ZC_BULLET_DROP_UNITS",
+        "ZC_BULLET_FLY_ARC_PX",
+        "ZC_BULLET_FLY_MAX_SECONDS",
+        "ZC_BULLET_FLY_MIN_SECONDS",
+        "ZC_BULLET_FLY_UNITS",
+        "ZC_BULLET_RAIN_ARC_SPREAD",
+        "ZC_BULLET_RAIN_MAX_SECONDS",
+        "ZC_BULLET_RAIN_MIN_SECONDS",
+        "ZC_BULLET_RAIN_SPEED"
       ],
       "assets/script/app/zcds/model/ZCProjectileDropStyle.ts": [
         "ZC_BULLET_DROP_HEIGHT_PX",
@@ -1435,20 +1465,6 @@
       "assets/script/app/zcds/model/ZCRayBeamFx.ts": [
         "ZC_RAY_BEAM_REFERENCE_HALF_LENGTH"
       ],
-      "assets/script/app/zcds/model/ZCSettlementOutcomeStyle.ts": [
-        "ZC_OUTCOME_LOSE_ANIMATION",
-        "ZC_OUTCOME_WIN_ANIMATION"
-      ],
-      "assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts": [
-        "ZC_SKILL_ANNOUNCE_BLOCK_HEIGHT",
-        "ZC_SKILL_ANNOUNCE_FADE_RATIO",
-        "ZC_SKILL_ANNOUNCE_FALLBACK_SECONDS",
-        "ZC_SKILL_ANNOUNCE_NAME_GAP",
-        "ZC_SKILL_ANNOUNCE_NAME_SIZE",
-        "ZC_SKILL_ANNOUNCE_OUTLINE_WIDTH",
-        "ZC_SKILL_ANNOUNCE_POP_FROM",
-        "ZC_SKILL_ANNOUNCE_SPINE_SCALE"
-      ],
       "assets/script/app/zcds/model/ZCSkillRangeRingFx.ts": [
         "ZC_SKILL_RANGE_RING_PREFAB_PATH",
         "ZC_SKILL_RANGE_RING_REFERENCE_RADIUS"
@@ -1458,12 +1474,12 @@
         "ZC_TRAP_EXPIRE_PREFAB_BY_UNIT",
         "ZC_TRAP_EXPIRE_PREFAB_PATH"
       ],
-      "assets/script/app/zcds/model/ZCUISpineBannerStyle.ts": [
-        "ZC_UI_BANNER_WIDTH"
-      ],
       "assets/script/app/zcds/model/ZCWindBarrageFx.ts": [
         "ZC_BARRAGE_BEHAVIOR_KEY",
         "ZC_WIND_BOLT_BEHAVIOR_KEY"
+      ],
+      "assets/script/app/zcds/view/ZCBattleStartStyle.ts": [
+        "ZC_BATTLE_START_STATIC_ANIMATION"
       ],
       "assets/script/app/zcds/view/ZCBeamEffect.ts": [
         "ZC_BEAM_MIN_LENGTH"
@@ -1498,10 +1514,14 @@
         "POP_DIP_AT",
         "POP_DIP_SCALE",
         "POP_PEAK_AT",
+        "POP_PEAK_SCALE",
         "ZC_CLAIM_WAVE_ACCEL_POWER",
+        "ZC_CLAIM_WAVE_FADE_SECONDS",
         "ZC_CLAIM_WAVE_SECONDS",
         "ZC_NEUTRAL_HINT_CYCLE_SECONDS",
         "ZC_NEUTRAL_HINT_MIN_ALPHA",
+        "ZC_TAMED_SPAWN_GROW_FROM",
+        "ZC_VICTORY_SWEEP_PULSE_BAND_ROWS",
         "ZC_VICTORY_SWEEP_PULSE_LEAD_ROWS",
         "ZC_VICTORY_SWEEP_PULSE_STEP_SECONDS",
         "ZC_VICTORY_SWEEP_REVERT_LEAD_ROWS",
@@ -1513,7 +1533,8 @@
         "ZC_VICTORY_SWEEP_STEP_SECONDS"
       ],
       "assets/script/app/zcds/view/ZCHexView.ts": [
-        "NEUTRAL_RESOURCE_LIFT"
+        "NEUTRAL_RESOURCE_LIFT",
+        "ZC_BUILDING_BASE_WIDTH"
       ],
       "assets/script/app/zcds/view/ZCHudBossPanel.ts": [
         "ZC_BOSS_HP_DRAIN_SECONDS"
@@ -1537,12 +1558,29 @@
         "NEUTRAL_GRID_LINE_COLOR",
         "NEUTRAL_GRID_LINE_WIDTH"
       ],
+      "assets/script/app/zcds/view/ZCSettlementOutcomeStyle.ts": [
+        "ZC_OUTCOME_LOSE_ANIMATION",
+        "ZC_OUTCOME_WIN_ANIMATION"
+      ],
+      "assets/script/app/zcds/view/ZCSkillAnnounceStyle.ts": [
+        "ZC_SKILL_ANNOUNCE_BLOCK_HEIGHT",
+        "ZC_SKILL_ANNOUNCE_FADE_RATIO",
+        "ZC_SKILL_ANNOUNCE_FALLBACK_SECONDS",
+        "ZC_SKILL_ANNOUNCE_NAME_GAP",
+        "ZC_SKILL_ANNOUNCE_NAME_SIZE",
+        "ZC_SKILL_ANNOUNCE_OUTLINE_WIDTH",
+        "ZC_SKILL_ANNOUNCE_POP_FROM",
+        "ZC_SKILL_ANNOUNCE_SPINE_SCALE"
+      ],
       "assets/script/app/zcds/view/ZCSpawnSelectionView.ts": [
         "SPAWN_HINT_CENTER_Y",
         "SPAWN_HINT_PICKING_Y"
       ],
       "assets/script/app/zcds/view/ZCTheme.ts": [
         "ZC_RUINS_GRAY_MIX"
+      ],
+      "assets/script/app/zcds/view/ZCUISpineBannerStyle.ts": [
+        "ZC_UI_BANNER_WIDTH"
       ],
       "assets/script/core/hex/HexFlipPresentation.ts": [
         "HEX_REVEAL_POP",
@@ -1828,10 +1866,6 @@
       "assets/script/app/zcds/model/ZCSingleStrikeFx.ts": [
         "ZC_SINGLE_STRIKE_BEHAVIOR_KEY"
       ],
-      "assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts": [
-        "ZC_ANNOUNCE_SKILL_KINDS",
-        "ZC_SKILL_ANNOUNCE_POP_RATIO"
-      ],
       "assets/script/app/zcds/model/ZCSpawnSelection.ts": [
         "ZC_SPAWN_AI_FOLLOW_DELAY_SECONDS",
         "ZC_SPAWN_AI_MAX_DELAY_SECONDS",
@@ -1864,14 +1898,6 @@
         "KILL_BANNER_PORTRAIT_CENTER_X",
         "KILL_BANNER_TEXT_LEFT",
         "KILL_BANNER_TEXT_RIGHT_MARGIN"
-      ],
-      "assets/script/app/zcds/view/ZCGameViewUtil.ts": [
-        "DEVELOPABLE_SPAWN_FADE_END",
-        "FLOAT_TEXT_GOLD_RISE_SPAN",
-        "ZC_HEX_COLUMN_SPACING",
-        "ZC_HEX_ROW_SPACING",
-        "ZC_MAP_SCALE_X",
-        "ZC_MAP_SCALE_Y"
       ],
       "assets/script/app/zcds/view/ZCNeutralRewardFx.ts": [
         "ZC_NEUTRAL_REWARD_ARC_PX",
@@ -2226,7 +2252,8 @@
         "disabledUpgradeLabelColor: Color = new Color(255, 255, 255, 160);",
         "enoughColor: Color = new Color(104, 218, 59, 255);",
         "idleColor: Color = new Color(176, 168, 150, 255);",
-        "lackColor: Color = new Color(226, 88, 74, 255);"
+        "lackColor: Color = new Color(226, 88, 74, 255);",
+        "sprite.color = new Color(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));"
       ],
       "assets/script/app/card/CardUpgradedPage.ts": [
         "const BAR_GLOW_TINT = new Color(150, 236, 96, 255);",
@@ -2515,31 +2542,14 @@
         "const DAMAGE_TRAIL_COLOR = new Color(255, 255, 255, 255);"
       ],
       "assets/script/app/zcds/view/ZCHexView.ts": [
-        "awake: new Color(ZC_MONSTER_TINTS.awake.r, ZC_MONSTER_TINTS.awake.g, ZC_MONSTER_TINTS.awake.b, ZC_MONSTER_TINTS.awake.a),",
-        "cancel: { text: '取消集火', color: new Color(235, 145, 55) },",
-        "const GATE_COOLDOWN_TINT = new Color(105, 105, 105, 255);",
-        "const MONSTER_FOCUS_LOCKED_TINT = new Color(140, 146, 158, 255);",
-        "const PULSE_TINT_GREEN = new Color(90, 226, 138, 255); // #5AE28A",
-        "focus: { text: '集火野怪', color: new Color(45, 120, 225) },",
         "graphics.strokeColor = new Color(color.r, color.g, color.b, Math.round(255 * value * rings[index]));",
         "graphics.strokeColor = new Color(color.r, color.g, color.b, Math.round(255 * value));",
-        "locked: { text: '', color: new Color(130, 140, 150) },",
-        "new Color(178, 108, 255, 255), // 3 紫 #B26CFF",
-        "new Color(255, 148, 148, ZCHexView.TERRITORY_FILL_ALPHA);",
-        "new Color(255, 196, 60, 255), // 4 金 #FFC43C",
-        "new Color(72, 148, 255, 255), // 2 蓝 #4894FF",
         "private readonly groundGlowTintColor = new Color(255, 255, 255, HEX_FLIP_GROUND_GLOW_ALPHA);",
         "private readonly pulseTintColor = new Color(255, 255, 255, 255);",
-        "private static readonly ENEMY_BUILDING_COLOR = new Color(255, 175, 175, 255);",
-        "private static readonly INSUFFICIENT_GOLD_COLOR = new Color(255, 91, 91, 255);",
-        "private static readonly RESOURCE_RESOLVED_COLOR = new Color(87, 220, 132, 255);",
-        "private static readonly SPAWN_BASE_NEIGHBOR_FILL = new Color(0x1D, 0x24, 0xC8, 170);",
-        "private static readonly UNCONFIRMED_HQ_COLOR = new Color(255, 255, 255, 205);",
         "return new Color(",
         "return new Color(color.r, color.g, color.b, ZCHexView.TERRITORY_FILL_ALPHA);",
         "return new Color(color.r, color.g, color.b, alpha);",
-        "return new Color(shade.r, shade.g, shade.b, ZCHexView.NEUTRAL_FILL_ALPHA);",
-        "sleep: new Color(ZC_MONSTER_TINTS.sleep.r, ZC_MONSTER_TINTS.sleep.g, ZC_MONSTER_TINTS.sleep.b, ZC_MONSTER_TINTS.sleep.a),"
+        "return new Color(shade.r, shade.g, shade.b, ZCHexView.NEUTRAL_FILL_ALPHA);"
       ],
       "assets/script/app/zcds/view/ZCNeutralRewardFx.ts": [
         "label.color = new Color(255, 205, 90, 255);"
@@ -2610,7 +2620,7 @@
     },
     "C6": {
       "assets/script/app/ArtPaths.ts": [
-        "CARD_ROLE_ICON_BY_ATTACK",
+        "CARD_ROLE_ICON_BY_CLASS",
         "ICON_PACKAGE_ART_ROOT",
         "MATCH_CARD_FRAME_ART",
         "MATCH_SEARCH_BARS",
@@ -2936,10 +2946,6 @@
         "ZC_MAP_SPACING",
         "ZC_TENDENCY_TEXT"
       ],
-      "assets/script/app/zcds/model/ZCMonsterPresentation.ts": [
-        "ZC_MONSTER_FOCUS_TOAST",
-        "ZC_MONSTER_TINTS"
-      ],
       "assets/script/app/zcds/model/ZCNeutralResourceGroup.ts": [
         "ZC_GATE_EFFECTS"
       ],
@@ -2958,9 +2964,6 @@
         "RANK_FALLBACK_NAMES",
         "RANK_SEAT_ORDER"
       ],
-      "assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts": [
-        "ZC_ANNOUNCE_SKILL_KINDS"
-      ],
       "assets/script/app/zcds/model/ZCStatSchema.ts": [
         "STAT_TO_PATCH"
       ],
@@ -2969,12 +2972,6 @@
       ],
       "assets/script/app/zcds/model/ZCTrapFx.ts": [
         "ZC_TRAP_EXPIRE_PREFAB_BY_UNIT"
-      ],
-      "assets/script/app/zcds/ui/RunAwayQualityArt.ts": [
-        "RUNAWAY_QUALITY_FRAME_NAMES"
-      ],
-      "assets/script/app/zcds/view/ZCGameViewUtil.ts": [
-        "ZC_HINT_GLOW_RING_ALPHAS"
       ],
       "assets/script/app/zcds/view/ZCWallGeometry.ts": [
         "WALL_TILE_EDGES"
@@ -2999,17 +2996,11 @@
       "assets/script/app/guide/model/GuidePresentation.ts": [
         ".replace(/点它/g, '<color=#FFD129>点它</color>');"
       ],
-      "assets/script/app/zcds/model/ZCBattleStartStyle.ts": [
-        "ZCBattleStartStyle.ts"
-      ],
       "assets/script/app/zcds/model/ZCBossWarningStyle.ts": [
         "ZCBossWarningStyle.ts"
       ],
       "assets/script/app/zcds/model/ZCProjectileDropStyle.ts": [
         "ZCProjectileDropStyle.ts"
-      ],
-      "assets/script/app/zcds/model/ZCSettlementOutcomeStyle.ts": [
-        "ZCSettlementOutcomeStyle.ts"
       ],
       "assets/script/app/zcds/model/ZCSettlementStyle.ts": [
         "ZCSettlementStyle.ts",
@@ -3018,9 +3009,6 @@
         "rewardTitle: '#FFFEFA',",
         "teamLink: '#86C8FF',"
       ],
-      "assets/script/app/zcds/model/ZCSkillAnnounceStyle.ts": [
-        "ZCSkillAnnounceStyle.ts"
-      ],
       "assets/script/app/zcds/model/ZCTestKapaiModel.ts": [
         "accent: '#FF00FF', danger: '#FF00FF',",
         "background: '#FF00FF', panel: '#FF00FF', panelAlt: '#FF00FF', button: '#FF00FF',",
@@ -3028,9 +3016,6 @@
         "effectOffsetY: 0, gridColor: '#FF00FF', gridFillColor: '#FF00FF', guideColor: '#FF00FF',",
         "loadingColor: '#FF00FF', errorColor: '#FF00FF',",
         "return '#FF00FF';"
-      ],
-      "assets/script/app/zcds/model/ZCUISpineBannerStyle.ts": [
-        "ZCUISpineBannerStyle.ts"
       ]
     },
     "C8": {

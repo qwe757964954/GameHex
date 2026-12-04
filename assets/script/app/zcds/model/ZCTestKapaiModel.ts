@@ -12,7 +12,10 @@ import { ZCCombatSystem } from './systems/ZCCombatSystem';
 
 /* 诊断 */
 
-export type ZCTestKapaiIssueLevel = 'error' | 'warn';
+export enum ZCTestKapaiIssueLevel {
+    Error = 'error',
+    Warn = 'warn',
+}
 
 export interface ITestKapaiIssue {
     readonly level: ZCTestKapaiIssueLevel;
@@ -22,7 +25,7 @@ export interface ITestKapaiIssue {
 }
 
 export function formatZCTestKapaiIssue(issue: ITestKapaiIssue): string {
-    return `[${issue.level === 'error' ? '错误' : '提示'}] ${issue.scope}：${issue.detail}`;
+    return `[${issue.level === ZCTestKapaiIssueLevel.Error ? '错误' : '提示'}] ${issue.scope}：${issue.detail}`;
 }
 
 export interface ITestKapaiStageLayout {
@@ -154,7 +157,7 @@ class ConfigReader {
     }
 
     private fail(scope: string, detail: string): void {
-        this.issues.push({ level: 'error', scope: `配置 / ${scope}`, detail });
+        this.issues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `配置 / ${scope}`, detail });
     }
 }
 
@@ -174,7 +177,7 @@ function describe(value: unknown): string {
 export function parseZCTestKapaiConfig(raw: unknown): { config: ITestKapaiConfig; issues: ITestKapaiIssue[] } {
     const issues: ITestKapaiIssue[] = [];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        issues.push({ level: 'error', scope: '配置', detail: `配置文件不是对象：${describe(raw)}` });
+        issues.push({ level: ZCTestKapaiIssueLevel.Error, scope: '配置', detail: `配置文件不是对象：${describe(raw)}` });
         return { config: EMPTY_TEST_KAPAI_CONFIG, issues };
     }
     const root = raw as Record<string, unknown>;
@@ -223,7 +226,7 @@ export function parseZCTestKapaiConfig(raw: unknown): { config: ITestKapaiConfig
 
     if (config.stage.unitOffsetX === config.stage.targetOffsetX) {
         issues.push({
-            level: 'error',
+            level: ZCTestKapaiIssueLevel.Error,
             scope: '配置 / stage',
             detail: `unitOffsetX 与 targetOffsetX 相同（${config.stage.unitOffsetX}），模型会压在靶子上`,
         });
@@ -296,7 +299,11 @@ export class ZCTestKapaiRound {
     }
 }
 
-export type ZCTestKapaiSkillKind = 'basic' | 'empowered' | 'secondary';
+export enum ZCTestKapaiSkillKind {
+    Basic = 'basic',
+    Empowered = 'empowered',
+    Secondary = 'secondary',
+}
 
 export interface ITestKapaiStat {
     readonly label: string;
@@ -466,7 +473,7 @@ function skillOf(
     const rate = profile.damageRate === undefined ? 1 : profile.damageRate;
     if (!Number.isFinite(rate) || rate <= 0) {
         issues.push({
-            level: 'warn',
+            level: ZCTestKapaiIssueLevel.Warn,
             scope: `卡牌[${cardName}] / pvpSkill[${profile.skillId}].damageRate`,
             detail: `应为正数，实际 ${describe(profile.damageRate)}；伤害按 1 倍显示`,
         });
@@ -474,7 +481,7 @@ function skillOf(
     const cooldown = gate.cooldown === undefined ? 0 : gate.cooldown;
     if (!Number.isFinite(cooldown) || cooldown < 0) {
         issues.push({
-            level: 'warn',
+            level: ZCTestKapaiIssueLevel.Warn,
             scope: `卡牌[${cardName}] / pvpSkill[${gate.skillId}].cooldown`,
             detail: `应为非负数，实际 ${describe(gate.cooldown)}`,
         });
@@ -485,18 +492,18 @@ function skillOf(
     const every = gate.empoweredEvery === undefined ? 0 : gate.empoweredEvery;
     let cooldownSeconds = 0;
     let attacksRequired = 0;
-    if (kind === 'basic') {
+    if (kind === ZCTestKapaiSkillKind.Basic) {
         cooldownSeconds = Number.isFinite(unit.attackInterval) && unit.attackInterval > 0 ? unit.attackInterval : 0;
-    } else if (kind === 'empowered' && gate.trigger === ZCSkillTrigger.everyNAttacks && every > 0) {
+    } else if (kind === ZCTestKapaiSkillKind.Empowered && gate.trigger === ZCSkillTrigger.everyNAttacks && every > 0) {
         attacksRequired = Math.max(0, Math.floor(every));
-    } else if (kind === 'empowered') {
+    } else if (kind === ZCTestKapaiSkillKind.Empowered) {
         cooldownSeconds = Number.isFinite(cooldown) && cooldown > 0 ? cooldown : 0;
     } else {
         cooldownSeconds = Number.isFinite(profile.cooldown) && profile.cooldown > 0 ? profile.cooldown : 0;
     }
-    if (kind === 'empowered' && gate.trigger === ZCSkillTrigger.everyNAttacks && every <= 0) {
+    if (kind === ZCTestKapaiSkillKind.Empowered && gate.trigger === ZCSkillTrigger.everyNAttacks && every <= 0) {
         issues.push({
-            level: 'warn',
+            level: ZCTestKapaiIssueLevel.Warn,
             scope: `卡牌[${cardName}] / pvpSkill[${gate.skillId}].empoweredEvery`,
             detail: `按次数触发但次数为空（${describe(gate.empoweredEvery)}），按钮会退化成无门槛可连点`,
         });
@@ -579,16 +586,16 @@ export function buildZCTestKapaiCatalog(
     const issues: ITestKapaiIssue[] = [];
     const rules = catalogs.rules;
     if (!rules) {
-        issues.push({ level: 'error', scope: '运行时配置', detail: 'rules 缺失（pvpGlobal 未装载）' });
+        issues.push({ level: ZCTestKapaiIssueLevel.Error, scope: '运行时配置', detail: 'rules 缺失（pvpGlobal 未装载）' });
         return { cards: [], issues, hiddenCount: 0 };
     }
     const sourceCards = catalogs.cards ?? [];
     const units = catalogs.units;
     if (!units) {
-        issues.push({ level: 'error', scope: '运行时配置', detail: 'units 缺失（pvpCard / pvpSkill 未编译）' });
+        issues.push({ level: ZCTestKapaiIssueLevel.Error, scope: '运行时配置', detail: 'units 缺失（pvpCard / pvpSkill 未编译）' });
     }
     if (!sourceCards.length) {
-        issues.push({ level: 'error', scope: '运行时配置', detail: 'pvpCard 没有任何已启用卡牌' });
+        issues.push({ level: ZCTestKapaiIssueLevel.Error, scope: '运行时配置', detail: 'pvpCard 没有任何已启用卡牌' });
     }
     const cards: ITestKapaiCard[] = [];
     let hiddenCount = 0;
@@ -605,7 +612,7 @@ export function buildZCTestKapaiCatalog(
     }
     if (!cards.length) {
         issues.push({
-            level: 'error',
+            level: ZCTestKapaiIssueLevel.Error,
             scope: '运行时配置',
             detail: hiddenCount > 0
                 ? `过滤掉 ${hiddenCount} 张建筑卡后没有可展示的兵种卡（pvpCard 里没有已启用的兵营卡？）`
@@ -630,13 +637,13 @@ function buildCard(
 ): ITestKapaiCard {
     const name = typeof card.name === 'string' ? card.name : '';
     if (!name) {
-        cardIssues.push({ level: 'error', scope: `卡牌[${card.id}] / pvpCard.name`, detail: '名字为空，无法在切换栏标识这张卡' });
-        globalIssues.push({ level: 'error', scope: `卡牌[${card.id}]`, detail: 'pvpCard.name 缺失' });
+        cardIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${card.id}] / pvpCard.name`, detail: '名字为空，无法在切换栏标识这张卡' });
+        globalIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${card.id}]`, detail: 'pvpCard.name 缺失' });
     }
     const typeLabel = ZC_CARD_TYPE_NAMES[card.type] ?? String(card.type);
     const rarityLabel = rarityDisplayName(card.rarity);
     if (!rarityLabel) {
-        cardIssues.push({ level: 'warn', scope: `卡牌[${name || card.id}] / pvpCard.rarity`, detail: `未知品级 "${card.rarity}"，按最低档取色` });
+        cardIssues.push({ level: ZCTestKapaiIssueLevel.Warn, scope: `卡牌[${name || card.id}] / pvpCard.rarity`, detail: `未知品级 "${card.rarity}"，按最低档取色` });
     }
     const tier = Math.max(1, rarityRank(card.rarity));
     const unit = card.unitId && units ? units.get(card.unitId) : undefined;
@@ -646,10 +653,10 @@ function buildCard(
 
     if (card.type === ZCCardType.Barracks || card.unitId) {
         if (!card.unitId) {
-            cardIssues.push({ level: 'error', scope: `卡牌[${name}] / pvpCard.unitId`, detail: '兵营卡没有 unitId，无法取到兵种定义' });
+            cardIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${name}] / pvpCard.unitId`, detail: '兵营卡没有 unitId，无法取到兵种定义' });
         } else if (!unit) {
             cardIssues.push({
-                level: 'error',
+                level: ZCTestKapaiIssueLevel.Error,
                 scope: `卡牌[${name}] / pvpCard.unitId`,
                 detail: `unitId=${card.unitId} 在已编译兵种目录中不存在（检查 pvpCard.unitPrefabPath / unitSkillId）`,
             });
@@ -658,10 +665,10 @@ function buildCard(
 
     if (unit) {
         if (!Number.isFinite(unit.attack) || unit.attack < 0) {
-            cardIssues.push({ level: 'error', scope: `卡牌[${name}] / pvpCard.unitAttack`, detail: `应为非负数，实际 ${describe(unit.attack)}` });
+            cardIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${name}] / pvpCard.unitAttack`, detail: `应为非负数，实际 ${describe(unit.attack)}` });
         }
         if (!Number.isFinite(unit.maxHp) || unit.maxHp <= 0) {
-            cardIssues.push({ level: 'error', scope: `卡牌[${name}] / pvpCard.unitMaxHp`, detail: `应为正数，实际 ${describe(unit.maxHp)}` });
+            cardIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${name}] / pvpCard.unitMaxHp`, detail: `应为正数，实际 ${describe(unit.maxHp)}` });
         }
         for (const entry of [
             statOrNull('普攻伤害', unit.attack, 'pvpCard.unitAttack'),
@@ -674,12 +681,12 @@ function buildCard(
         ]) {
             if (entry) stats.push(entry);
         }
-        skills.push(skillOf('basic', unit.attackProfile, unit.attackProfile, unit, rules, tier, cardIssues, name || card.id));
+        skills.push(skillOf(ZCTestKapaiSkillKind.Basic, unit.attackProfile, unit.attackProfile, unit, rules, tier, cardIssues, name || card.id));
         if (unit.empoweredProfile) {
-            skills.push(skillOf('empowered', unit.empoweredProfile, unit.attackProfile, unit, rules, tier, cardIssues, name || card.id));
+            skills.push(skillOf(ZCTestKapaiSkillKind.Empowered, unit.empoweredProfile, unit.attackProfile, unit, rules, tier, cardIssues, name || card.id));
         }
         if (unit.secondaryProfile) {
-            skills.push(skillOf('secondary', unit.secondaryProfile, unit.secondaryProfile, unit, rules, tier, cardIssues, name || card.id));
+            skills.push(skillOf(ZCTestKapaiSkillKind.Secondary, unit.secondaryProfile, unit.secondaryProfile, unit, rules, tier, cardIssues, name || card.id));
         }
     } else {
         for (const entry of [
@@ -692,12 +699,12 @@ function buildCard(
             if (entry) stats.push(entry);
         }
         if (!stats.length) {
-            cardIssues.push({ level: 'error', scope: `卡牌[${name || card.id}]`, detail: '既没有兵种定义、也没有任何建筑数值列' });
+            cardIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${name || card.id}]`, detail: '既没有兵种定义、也没有任何建筑数值列' });
         }
     }
 
     if (!stats.length) {
-        globalIssues.push({ level: 'error', scope: `卡牌[${name || card.id}]`, detail: '没有任何可展示的数值行' });
+        globalIssues.push({ level: ZCTestKapaiIssueLevel.Error, scope: `卡牌[${name || card.id}]`, detail: '没有任何可展示的数值行' });
     }
 
     return {

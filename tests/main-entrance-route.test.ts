@@ -133,7 +133,7 @@ test('白名单规模受控 —— belond=2/3 的入口 url 里只有 8 个已�
 
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=101 能走到 popup', () => {
     // 把「读表 → 过滤成条目 → 点它」这条链一次性串起来，避免只测白名单自说自话。
-    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.left);
+    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.Left);
     const item = left.find((entry) => entry.refId === 101);
     assert.ok(item, 'open.json 左侧应当有 refId=101');
     assert.equal(item!.url, 'LayerFirstRecharge');
@@ -141,7 +141,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
 });
 
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=202（七日狂欢）能走到 popup', () => {
-    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.right);
+    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
     const item = right.find((entry) => entry.refId === 202);
     assert.ok(item, 'open.json 右侧应当有 refId=202');
     assert.equal(item!.url, 'LayerSevenDay');
@@ -151,7 +151,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=410（豪华月卡）能走到 popup', () => {
     // 月卡入口在**左列**（belond=2，order=5），老端界面类名 `LayerGiftMonth`。
     // ⚠️ `MainEntranceItem` 里没有 `name`（那列不入条目，只用于调试），能断言的是 `iconKey`。
-    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.left);
+    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.Left);
     const item = left.find((entry) => entry.refId === 410);
     assert.ok(item, 'open.json 左侧应当有 refId=410');
     assert.equal(item!.url, 'LayerGiftMonth');
@@ -161,7 +161,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
 
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=103（礼包）能走到 popup', () => {
     // 礼包入口在**左列**（belond=2，order=2），老端界面类名 `LayerGift`。
-    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.left);
+    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.Left);
     const item = left.find((entry) => entry.refId === 103);
     assert.ok(item, 'open.json 左侧应当有 refId=103');
     assert.equal(item!.url, 'LayerGift');
@@ -172,7 +172,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
     // 活动入口在**右列**（belond=3，order=2），老端界面类名 `LayerActivity`。
     // 可见条件是 `battleLevel(resId=1)` + `notTiShen` —— 都落在 MainEntranceVisible 已支持的类型里
     // （若哪天条件类型改了，这里不会红，得靠 MainEntranceVisible 自己的用例兜）。
-    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.right);
+    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
     const item = right.find((entry) => entry.refId === 102);
     assert.ok(item, 'open.json 右侧应当有 refId=102');
     assert.equal(item!.url, 'LayerActivity');
@@ -183,7 +183,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=206（好友）能走到 popup', () => {
     // 好友入口在**右列**（belond=3，order=6），老端界面类名 `LayerFriend`。
     // `visibleCondition = [{}]` 无条件，所以不带条件类型依赖。
-    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.right);
+    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
     const item = right.find((entry) => entry.refId === 206);
     assert.ok(item, 'open.json 右侧应当有 refId=206');
     assert.equal(item!.url, 'LayerFriend');
@@ -194,7 +194,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=104（战令）能走到 popup', () => {
     // 战令入口在**左列**（belond=2，order=3），老端界面类名 `LayerBattleToken`。
     // 条件是 `battleLevel(resId=1)` + `notTiShen`，都落在 MainEntranceVisible 已支持的类型里。
-    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.left);
+    const left = collectEntranceItems(OPEN_ROWS, EntranceBelond.Left);
     const item = left.find((entry) => entry.refId === 104);
     assert.ok(item, 'open.json 左侧应当有 refId=104');
     assert.equal(item!.url, 'LayerBattleToken');
@@ -205,7 +205,7 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=301（邮件）能走到 popup', () => {
     // 邮件入口在**右列**（belond=3，order=7），老端界面类名 `LayerMail`。
     // `visibleCondition = [{}]` 无条件（红点走 `RDExpr = "[RDMail]"`，与可见性无关）。
-    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.right);
+    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
     const item = right.find((entry) => entry.refId === 301);
     assert.ok(item, 'open.json 右侧应当有 refId=301');
     assert.equal(item!.url, 'LayerMail');
@@ -227,7 +227,7 @@ test('端到端：未接线的入口（转盘 4 条）都还停在 none', () => 
     //    左列 8 条已接线 4 条（首充 / 礼包 / 战令 / 豪华月卡）⇒ 未接线的只剩 4 条转盘战令。
     //    所以这里不能再按「每列都还剩几条」断言，改成全局收集 + 显式钉住右列构成。
     const ROUTED_REF_IDS = new Set([101, 102, 103, 104, 202, 206, 301, 410]);
-    const others = [EntranceBelond.left, EntranceBelond.right]
+    const others = [EntranceBelond.Left, EntranceBelond.Right]
         .flatMap((belond) => collectEntranceItems(OPEN_ROWS, belond))
         .filter((entry) => !ROUTED_REF_IDS.has(entry.refId));
 
@@ -243,6 +243,6 @@ test('端到端：未接线的入口（转盘 4 条）都还停在 none', () => 
     // 右列构成（`collectEntranceItems` 按 `order` 排序，非表序）：
     // 七日狂欢(order=1) → 活动(2) → 好友(6) → 邮件(7)。
     // 变了说明 open.json 加了右列入口 —— 要么去补界面、要么显式更新这条期望。
-    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.right);
+    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
     assert.deepEqual(right.map((entry) => entry.refId), [202, 102, 206, 301]);
 });

@@ -21,6 +21,8 @@ interface ZCClaimWaveState {
     startedAt: number;
     /** 上一拍写进各格的进度：值没变就不碰 Sprite（`Sprite.color` 每次赋值都会标脏重绘）。*/
     written: Map<number, number>;
+    /** 已交还常规渲染的格：进度到 1 就立刻回锁图 / 真实底色，不等整段波收尾。*/
+    released: Set<number>;
 }
 
 /**
@@ -56,14 +58,14 @@ export class ZCClaimWave {
         if (this.state) return true;
         const plan = buildClaimWavePlan(map, homes, callbacks);
         if (!plan.entries.size) return false;
-        this.state = { plan, startedAt, written: new Map() };
+        this.state = { plan, startedAt, written: new Map(), released: new Set() };
         for (const [hexId, entry] of plan.entries) this.write(hexId, entry, 0);
         return true;
     }
 
     /**
      * 推进到 `now`。返回 true = 还在播。
-     * 播完（所有格都到 1）就自动收尾：把所有覆盖清成 `null`，让地块回到按真实归属渲染 ——
+     * 每格进度到 1 就先单独交还一次（锁图 / 废墟帧按格恢复）；全部格到 1 再 `clear()` 兜底 ——
      * 覆盖期的「进度 1」色与常规渲染同值，但 `canDevelop` 那类旁路只有常规路径才算得对。
      */
     advance(now: number): boolean {
@@ -73,7 +75,7 @@ export class ZCClaimWave {
         for (const [hexId, entry] of state.plan.entries) {
             const progress = claimWaveProgress(now, entry.startSeconds, state.startedAt);
             if (progress < 1) pending = true;
-            this.write(hexId, entry, progress);
+            if (this.write(hexId, entry, progress) && progress >= 1) this.release(hexId);
         }
         if (pending) return true;
         this.clear();
@@ -86,29 +88,45 @@ export class ZCClaimWave {
         if (!state) return;
         this.state = null;
         for (const hexId of state.plan.entries.keys()) {
-            const entityId = this.deps.hexEntityBySource.get(hexId);
-            if (entityId === undefined) continue;
-            const view = this.deps.hexViews.get(entityId);
+            if (state.released.has(hexId)) continue;
+            const view = this.viewOf(hexId);
             if (view) view.setClaimWave(null);
         }
         state.written.clear();
+        state.released.clear();
     }
 
-    /** 把某一格的进度写进视图；进度与上一拍相同（且不是首次）就整块跳过。*/
-    private write(hexId: number, entry: ZCClaimWaveEntry, progress: number): void {
+    /**
+     * 把某一格的进度写进视图，返回「这一格此刻是否已经带着该进度」。
+     * 视图还没建时返回 false 且不记账 —— 下一拍重试，别把整段过渡静默吞掉。
+     */
+    private write(hexId: number, entry: ZCClaimWaveEntry, progress: number): boolean {
         const state = this.state;
-        if (!state) return;
+        if (!state) return false;
         const previous = state.written.get(hexId);
-        if (previous !== undefined && previous === progress) return;
+        if (previous !== undefined && previous === progress) return true;
+        const view = this.viewOf(hexId);
+        if (!view) return false;
+        view.setClaimWave({
+            from: entry.fromOwner, to: entry.toOwner, progress,
+        });
         state.written.set(hexId, progress);
-        // 判 `=== undefined` 而不是 falsy：实体序号自增，"没有"是 undefined，0 只表示"当前没用这个号"。
+        return true;
+    }
+
+    /** 本格过渡播完就立刻交还常规渲染：锁图 / 废墟帧这类 `spriteFrame` 分支不必等整段波。*/
+    private release(hexId: number): void {
+        const state = this.state;
+        if (!state || state.released.has(hexId)) return;
+        const view = this.viewOf(hexId);
+        if (!view) return;
+        view.setClaimWave(null);
+        state.released.add(hexId);
+    }
+
+    /** hexId → 地块视图；判 `=== undefined` 而不是 falsy：实体序号可以是 0。*/
+    private viewOf(hexId: number): ZCHexView | undefined {
         const entityId = this.deps.hexEntityBySource.get(hexId);
-        if (entityId === undefined) return;
-        const view = this.deps.hexViews.get(entityId);
-        if (view) {
-            view.setClaimWave({
-                from: entry.fromOwner, to: entry.toOwner, progress,
-            });
-        }
+        return entityId === undefined ? undefined : this.deps.hexViews.get(entityId);
     }
 }

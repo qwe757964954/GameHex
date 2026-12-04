@@ -21,6 +21,7 @@ import {
     plainMailContent,
 } from './MailTable';
 import { MAIL_TEXTS } from './MailTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -187,16 +188,16 @@ export class MailDetailPage extends PopupBase {
             if (detail.take) {
                 const result = await this.repo.deleteMails([detail.id], this);
                 if (!this.isValid) return;
-                if (result !== 'ok') {
-                    FW.showTip(result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+                if (result !== NetRequestStatus.Ok) {
+                    FW.showTip(result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
                     return;
                 }
                 FW.showTip(MAIL_TEXTS.tips.deleteOk);
             } else {
                 const outcome = await this.repo.takeRewards([detail.id], this);
                 if (!this.isValid) return;
-                if (outcome.result !== 'ok') {
-                    FW.showTip(outcome.result === 'offline' ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+                if (outcome.result !== NetRequestStatus.Ok) {
+                    FW.showTip(outcome.result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
                     return;
                 }
                 FW.showTip(MAIL_TEXTS.tips.takeOk);

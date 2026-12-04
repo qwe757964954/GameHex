@@ -200,7 +200,7 @@ test('ZCGameRenderWorld：兵营产兵时登记建筑抖动，并在 renderDynam
 
     // ② 只对兵营触发（主城 / 金矿的抖动走产金那条通知，两者别混）。
     assert.match(body,
-        /building === 'barracks'\)[\s\S]{0,160}?triggerBuildingShake\(barracksHexId, presentation\.now\)/,
+        /building === ZCBuildingType\.Barracks\)[\s\S]{0,160}?triggerBuildingShake\(barracksHexId, presentation\.now\)/,
         '只对兵营格触发产兵抖动');
 
     // ③ renderDynamic 必须每帧推进（renderStatic 是 0.15s 节流，播不出 0.24s 的抖动），

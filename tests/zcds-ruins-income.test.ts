@@ -190,21 +190,21 @@ test('③ 源码守卫：两条产金路都先判「建筑还在运转」再发�
     // 主城：必须先 `isIncomeSource(hexById(homeId), 'hq')` 再 `grantGold`，顺序反了等于没写。
     // 变量名不钉死（`homeId` 只是局部缓存），但「按 homeId 取格 + 判 hq + continue」这三件必须在。
     const hqLoop = body.slice(body.indexOf('for (const owner of context.owners)'));
-    const guard = /if \(!this\.isIncomeSource\(this\.hexById\(state, [A-Za-z_$][\w$]*\), 'hq'\)\) continue;/.exec(hqLoop);
-    assert.ok(guard, "主城收入必须用 `isIncomeSource(hexById(<homeId>), 'hq')` 判「主城还在」，判不过就 continue");
+    const guard = /if \(!this\.isIncomeSource\(this\.hexById\(state, [A-Za-z_$][\w$]*\), ZCBuildingType\.Hq\)\) continue;/.exec(hqLoop);
+    assert.ok(guard, "主城收入必须用 `isIncomeSource(hexById(<homeId>), ZCBuildingType.Hq)` 判「主城还在」，判不过就 continue");
     const guardAt = guard.index;
     const grantAt = hqLoop.indexOf('context.grantGold(owner');
-    assert.ok(guardAt >= 0, '主城收入必须用 `isIncomeSource(..., \'hq\')` 判「主城还在」');
+    assert.ok(guardAt >= 0, '主城收入必须用 `isIncomeSource(..., ZCBuildingType.Hq)` 判「主城还在」');
     assert.ok(grantAt > guardAt, '闸必须在发钱之前（`continue` 之后才轮到 grantGold）');
     assert.match(hqLoop.slice(guardAt, guardAt + 140), /continue;/,
         '判不过必须 `continue` 跳过这一方，而不是继续发');
     // 金矿：同一条闸。
-    assert.match(body, /if \(mine\.owner === 'neutral' \|\| !this\.isIncomeSource\(mine, 'mine'\)\) continue;/,
-        '金矿必须走 `isIncomeSource(mine, \'mine\')`（`building` + `state` + `hp` 三个条件一起判）');
+    assert.match(body, /if \(mine\.owner === 'neutral' \|\| !this\.isIncomeSource\(mine, ZCBuildingType\.Mine\)\) continue;/,
+        '金矿必须走 `isIncomeSource(mine, ZCBuildingType.Mine)`（`building` + `state` + `hp` 三个条件一起判）');
     // `isBuildingOperational` 必须把废墟两种写法都排掉。
     const operational = body.slice(body.indexOf('static isBuildingOperational('));
     const operationalBody = operational.slice(0, operational.indexOf('\n    }'));
-    assert.match(operationalBody, /hex\.building !== 'none'/, '没有建筑 ⇒ 不运转');
-    assert.match(operationalBody, /hex\.state !== 'ruins'/, '废墟态 ⇒ 不运转（存档/回放的脏数据也挡住）');
+    assert.match(operationalBody, /hex\.building !== ZCBuildingType\.None/, '没有建筑 ⇒ 不运转');
+    assert.match(operationalBody, /hex\.state !== ZCTileState\.Ruins/, '废墟态 ⇒ 不运转（存档/回放的脏数据也挡住）');
     assert.match(operationalBody, /hex\.hp > 0/, '耐久归零 ⇒ 不运转');
 });

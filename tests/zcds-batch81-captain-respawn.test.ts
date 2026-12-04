@@ -101,7 +101,7 @@ test('主角还活着 / 主城没了 / 在施工 ⇒ 都不显示（三种「不
     assert.equal(captainSystem(hqHex(), []).respawnOf(snapshot(8), 'player' as any, 0), null);
 });
 
-/** 只补 `renderCaptainRespawn` 会碰的四个引用 + 常规必填项（同 batch75 的桩）。 */
+/** 补复活徽标引用和地块视图的常规必填项。 */
 function stubHexView(load: (name: string) => any, cc: any, bar: () => any): any {
     const view = new (load('./ZCHexView').ZCHexView)();
     const sprite = () => ({ node: new cc.Node(), isValid: true, enabled: true, spriteFrame: null, color: null });
@@ -122,6 +122,7 @@ function stubHexView(load: (name: string) => any, cc: any, bar: () => any): any 
     view.respawnRing = { node: view.respawnBadge, isValid: true, fillRange: -1, spriteFrame: null };
     view.respawnHead = { node: view.respawnBadge, isValid: true, spriteFrame: null };
     view.respawnHeadFrame = { name: 'tx_01' };
+    view.respawnSecondsLabel = { string: '' };
     return view;
 }
 
@@ -149,6 +150,7 @@ test('真跑 render：我方基地冒头像 + 进度环，敌方基地不冒', (
     assert.equal(view.respawnBadge.active, true, '我方基地复活中 ⇒ 显示徽标');
     assert.equal(view.respawnRing.fillRange, 0.25, '环的填充 = 复活进度');
     assert.equal(view.respawnHead.spriteFrame, view.respawnHeadFrame, '头像帧必须写上去（不能留空）');
+    assert.equal(view.respawnSecondsLabel.string, '4');
 
     // 敌方也在复活，但本批口径只给我方看
     view.render(presentation('enemy', { progress: 0.5 }));
@@ -159,21 +161,23 @@ test('真跑 render：我方基地冒头像 + 进度环，敌方基地不冒', (
     assert.equal(view.respawnBadge.active, false, '出兵后要收回');
 });
 
-test('每帧推进：只改 fillRange 并如实回报是否还在显示', () => {
+test('逐帧同步复活环与向上取整的剩余秒数', () => {
     const { load, cc, bar } = loadViews();
     const view = stubHexView(load, cc, bar);
 
     view.render(presentation('player', { progress: 0.1 }));
-    assert.equal(view.advanceCaptainRespawn(0.6), true, '显示中 ⇒ 留在逐帧集合');
+    assert.equal(view.advanceCaptainRespawn(0.6, 2.1), true);
     assert.equal(view.respawnRing.fillRange, 0.6);
+    assert.equal(view.respawnSecondsLabel.string, '3');
     // 越界进度按 0..1 夹（快照被改 / 旧存档），不许让环倒着转
-    view.advanceCaptainRespawn(1.4);
+    view.advanceCaptainRespawn(1.4, 0.1);
     assert.equal(view.respawnRing.fillRange, 1);
-    view.advanceCaptainRespawn(-1);
+    assert.equal(view.respawnSecondsLabel.string, '1');
+    view.advanceCaptainRespawn(-1, 5);
     assert.equal(view.respawnRing.fillRange, 0);
 
     view.render(presentation('player', null));
-    assert.equal(view.advanceCaptainRespawn(0.5), false, '徽标关掉后不再占用逐帧通道');
+    assert.equal(view.advanceCaptainRespawn(0.5, 2), false, '徽标关掉后不再占用逐帧通道');
 });
 
 test('联动：地块渲染把 captainRespawns 按格 id 命中，且每帧推进挂在 renderDynamic 上', () => {
@@ -204,13 +208,19 @@ test('预制体：RespawnBadge 挂在 ZCGameHex 下，环是 FILLED RADIAL，头
 
     // 视图组件的四个引用都要指向真实对象
     const hexView = byType('31b34XeKYpNZ7jBV6AuT2iR')[0].o;
+    const towerSiteMeta = JSON.parse(readFileSync(
+        'assets/bundles/battle/image/gameui/common_img_shouweita.png.meta', 'utf8',
+    ));
+    assert.equal(hexView.towerSiteFrame.__uuid__, towerSiteMeta.subMetas.f9941.uuid);
     assert.equal(prefab[hexView.respawnBadge.__id__]._name, 'RespawnBadge');
     const ringNode = prefab[hexView.respawnRing.__id__].node.__id__;
     const headNode = prefab[hexView.respawnHead.__id__].node.__id__;
     assert.equal(prefab[ringNode]._name, 'Ring');
     assert.equal(prefab[headNode]._name, 'Head');
-    assert.deepEqual(prefab[badge.index]._children.map((c: any) => c.__id__).sort(), [ringNode, headNode].sort(),
-        'Ring / Head 必须都是徽标的子节点');
+    const seconds = prefab[hexView.respawnSecondsLabel.__id__];
+    assert.equal(seconds.__type__, 'cc.Label');
+    assert.equal(prefab[seconds.node.__id__]._name, 'Seconds');
+    assert.deepEqual(prefab[badge.index]._children.map((c: any) => c.__id__), [ringNode, headNode, seconds.node.__id__]);
 
     // 环：FILLED + RADIAL，从 12 点方向顺时针（与神器充能环同一口径）
     const ring = prefab[hexView.respawnRing.__id__];

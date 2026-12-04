@@ -134,7 +134,7 @@ test('运行时真正读的那份表（refSmallAll.json 里的 open）也要有 
 });
 
 test('条件行不会在主界面左右两侧多长出一颗图标', () => {
-    for (const side of [EntranceBelond.left, EntranceBelond.right]) {
+    for (const side of [EntranceBelond.Left, EntranceBelond.Right]) {
         const items = collectEntranceItems(openRows as never, side, () => true);
         assert.equal(
             items.some((item) => item.refId === CHEST_ENTRY_OPEN_REF_ID), false,

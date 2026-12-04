@@ -1,6 +1,8 @@
 import { createIconArtResolver, type IconArtResolver, type IconRow } from '../HeadArtModel';
 import { ZC_CARD_CAMPS, ZC_CARD_CLASSES, ZC_CARD_RARITIES, type ZCCardCamp, type ZCCardClass, type ZCCardRarity, type ZCCardRarityMeta } from './CardLineupTypes';
-import { ZC_CARD_RARITY_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';
+import {
+    ZC_CARD_RARITY_ART_KEYS, ZC_ATTACK_TRAIT_ART_KEYS, ZC_CAMP_TRAIT_ART_KEYS,
+} from '../generated/refGen/ZCConfigEnumMeta';
 
 const RARITY_BY_ART_KEY: ReadonlyMap<string, ZCCardRarity> = new Map(
     Object.entries(ZC_CARD_RARITY_ART_KEYS).map(([id, key]) => [key, Number(id) as ZCCardRarity]),
@@ -13,10 +15,6 @@ export type ICardArtKey =
     | `${(typeof RARITY_ART_FIELDS)[number]}.${ZCCardRarity}`
     | `${(typeof CLASS_ART_FIELDS)[number]}.${ZCCardClass}`;
 
-/**
- * 表内品级 id 与运行时 `ZCCardRarity` 同一套英文值（gold/purple/blue/green），无需映射。
- * 表里写 `金/紫/蓝/绿` 会被判未知品级。
- */
 /** 三张矩阵表的表名（源表 A1 与 remoteRef 文件名）。 */
 export const CARD_ART_TABLES = {
     rarity: 'cardUiArtRarity',
@@ -27,6 +25,9 @@ export const CARD_ART_TABLES = {
 /**
  * 三张矩阵表的原始对象行，由 Repository / 对局加载器分别读取后传入。
  * 每张表首列是维度（rarity / class / camp），其余列是该维度的图种。
+ *
+ * 表内品级/职业仍用英文资源键（gold/purple/blue/green、warrior/mage/archer/tank），
+ * 运行时通过生成的 `ZC_*_ART_KEYS` 与数字枚举互转；`enumId` 是生成期对齐字段。
  */
 export interface ICardArtTableRows {
     /** `cardUiArtRarity`：rarity + face / disc / frame / diamond */
@@ -62,29 +63,25 @@ export const REQUIRED_CARD_ART_KEYS: readonly ICardArtKey[] = buildRequiredCardA
  */
 export type ICardRarityMeta = ZCCardRarityMeta;
 
-/** 职业行（`cardUiArtClass`）：`name` 既是中文显示名，也是 `pvpCard.traits.attack` 的取值。 */
+/** 职业行（`cardUiArtClass`）：`name` 只作中文显示名；运行时数字 id 由 `enumId` 对齐。 */
 export interface ICardClassMeta {
     readonly id: ZCCardClass;
     readonly name: string;
     readonly sort: number;
 }
 
-/** 阵营行（`cardUiArtCamp`）：`name` 既是中文显示名，也是 `pvpCard.traits.camp` 的取值。 */
+/** 阵营行（`cardUiArtCamp`）：`name` 只作中文显示名；运行时数字 id 由 `enumId` 对齐。 */
 export interface ICardCampMeta {
     readonly id: ZCCardCamp;
     readonly name: string;
 }
 
-/** 阵容展示、排序与 traits 反查共用的维度元数据。 */
+/** 阵容展示与排序共用的维度元数据。 */
 export interface ICardLineupCatalog {
     /** 表行顺序。 */
     readonly rarities: readonly ICardRarityMeta[];
     readonly classes: readonly ICardClassMeta[];
     readonly camps: readonly ICardCampMeta[];
-    /** `traits.attack` 中文 → 职业；未知返回 null。 */
-    classOfTrait(name: string): ZCCardClass | null;
-    /** `traits.camp` 中文 → 阵营；未知返回 null。 */
-    campOfTrait(name: string): ZCCardCamp | null;
 }
 
 export interface ICardArtConfig {
@@ -95,7 +92,7 @@ export interface ICardArtConfig {
      * 两套真源在这一处汇合：卡牌固定件取 `paths`，角色专属图取 `heroIcons`。
      */
     readonly heroIcons: IconArtResolver;
-    /** 三个维度的名称与排序（来自表的 `name` / `sort` 列）。 */
+    /** 品级 / 职业 / 阵营的展示元数据（名称与排序；阵营只有名称）。 */
     readonly lineup: ICardLineupCatalog;
 }
 
@@ -129,6 +126,15 @@ function readName(row: Record<string, unknown>, table: string, key: string): str
     return value.trim();
 }
 
+/** 读取 `enumId`，并与运行时数字枚举对齐；缺失或非整数直接报错。 */
+function readEnumId(row: Record<string, unknown>, table: string, key: string): number {
+    const value = row.enumId;
+    if (typeof value !== 'number' || !Number.isInteger(value)) {
+        throw new Error(`${table} enumId 无效：${key}=${String(value)}（需为整数）`);
+    }
+    return value;
+}
+
 /** Repository 边界一次校验三张表并合成映射，渲染只消费已解析的路径。 */
 export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly IconRow[]): ICardArtConfig {
     const paths = new Map<ICardArtKey, string>();
@@ -136,7 +142,6 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
     const seenRaritySort = new Set<number>();
 
     const seenRarity = new Set<ZCCardRarity>();
-    const seenRarityName = new Set<string>();
     for (const value of tables.rarity) {
         const table = CARD_ART_TABLES.rarity;
         const row = asRow(value, table);
@@ -147,9 +152,11 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
         }
         if (seenRarity.has(rarity)) throw new Error(`${table} 重复品级：${rarityKey}`);
         seenRarity.add(rarity);
+        const enumId = readEnumId(row, table, rarityKey);
+        if (enumId !== rarity) {
+            throw new Error(`${table} enumId 与 rarity 不一致：${rarityKey} -> ${enumId}`);
+        }
         const name = readName(row, table, rarityKey);
-        if (seenRarityName.has(name)) throw new Error(`${table} name 重复：${name}`);
-        seenRarityName.add(name);
         const sort = readSort(row, table, rarityKey);
         if (seenRaritySort.has(sort)) throw new Error(`${table} sort 重复：${rarityKey}=${sort}`);
         seenRaritySort.add(sort);
@@ -161,9 +168,8 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
     }
 
     const classes: ICardClassMeta[] = [];
-    const classByTrait = new Map<string, ZCCardClass>();
+    const seenClass = new Set<ZCCardClass>();
     const seenClassSort = new Set<number>();
-    const seenClass = new Set<string>();
     for (const value of tables.cardClass) {
         const table = CARD_ART_TABLES.cardClass;
         const row = asRow(value, table);
@@ -173,11 +179,11 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
         }
         if (seenClass.has(cardClass)) throw new Error(`${table} 重复职业：${cardClass}`);
         seenClass.add(cardClass);
+        const enumId = readEnumId(row, table, cardClass);
+        if (ZC_ATTACK_TRAIT_ART_KEYS[enumId as keyof typeof ZC_ATTACK_TRAIT_ART_KEYS] !== cardClass) {
+            throw new Error(`${table} enumId 与 class 不一致：${cardClass} -> ${enumId}`);
+        }
         const name = readName(row, table, cardClass);
-        if (classByTrait.has(cardClass)) throw new Error(`${table} class 重复：${cardClass}（traits 归一化会歧义）`);
-        classByTrait.set(cardClass, cardClass);
-        if (classByTrait.has(name)) throw new Error(`${table} name 重复：${name}（traits 归一化会歧义）`);
-        classByTrait.set(name, cardClass);
         const sort = readSort(row, table, cardClass);
         if (seenClassSort.has(sort)) throw new Error(`${table} sort 重复：${cardClass}=${sort}`);
         seenClassSort.add(sort);
@@ -189,8 +195,7 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
     }
 
     const camps: ICardCampMeta[] = [];
-    const campByTrait = new Map<string, ZCCardCamp>();
-    const seenCamp = new Set<string>();
+    const seenCamp = new Set<ZCCardCamp>();
     for (const value of tables.camp) {
         const table = CARD_ART_TABLES.camp;
         const row = asRow(value, table);
@@ -200,11 +205,11 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
         }
         if (seenCamp.has(camp)) throw new Error(`${table} 重复阵营：${camp}`);
         seenCamp.add(camp);
+        const enumId = readEnumId(row, table, camp);
+        if (ZC_CAMP_TRAIT_ART_KEYS[enumId as keyof typeof ZC_CAMP_TRAIT_ART_KEYS] !== camp) {
+            throw new Error(`${table} enumId 与 camp 不一致：${camp} -> ${enumId}`);
+        }
         const name = readName(row, table, camp);
-        if (campByTrait.has(camp)) throw new Error(`${table} camp 重复：${camp}（traits 归一化会歧义）`);
-        campByTrait.set(camp, camp);
-        if (campByTrait.has(name)) throw new Error(`${table} name 重复：${name}（traits 归一化会歧义）`);
-        campByTrait.set(name, camp);
         camps.push({ id: camp, name });
     }
     if (camps.length !== ZC_CARD_CAMPS.length) {
@@ -214,12 +219,6 @@ export function parseCardArtConfig(tables: ICardArtTableRows, iconRows: readonly
 
     for (const key of REQUIRED_CARD_ART_KEYS) if (!paths.has(key)) throw new Error(`cardUiArt 缺少映射：${key}`);
 
-    const lineup: ICardLineupCatalog = {
-        rarities,
-        classes,
-        camps,
-        classOfTrait: (name) => classByTrait.get(name) ?? null,
-        campOfTrait: (name) => campByTrait.get(name) ?? null,
-    };
+    const lineup: ICardLineupCatalog = { rarities, classes, camps };
     return { paths, heroIcons: createIconArtResolver(iconRows), lineup };
 }

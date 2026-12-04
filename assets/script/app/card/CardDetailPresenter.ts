@@ -8,12 +8,21 @@ import { computeDetailStats, parseUnitGrowthRow } from './CardDetailStats';
 import type { ZCCardDetailBase, ZCUnitGrowthRow } from './CardDetailStats';
 import type { ZCCardLevelAttrs } from './CardLevelAttr';
 
-/** 卡库顺序循环切换；找不到当前卡或卡库只有一张时不跳转。 */
+/**
+ * 卡库顺序循环切换。
+ *
+ * - 当前卡在目录里：按顺序循环（首尾相接）；
+ * - 当前卡不在目录里（金矿已从卡牌列表移除，但详情仍能从别处点开）：按方向落到目录首 / 尾，
+ *   箭头不能因为「脚下这张不在列表里」就变成哑键；
+ * - 目录为空或只有当前这一张：不跳转。
+ */
 export function resolveDetailNeighbor<T extends { readonly id: string }>(
     catalog: readonly T[], currentId: string, direction: -1 | 1,
 ): T | null {
+    if (catalog.length === 0) return null;
     const index = catalog.findIndex(card => card.id === currentId);
-    if (index < 0 || catalog.length < 2) return null;
+    if (index < 0) return direction > 0 ? catalog[0] : catalog[catalog.length - 1];
+    if (catalog.length < 2) return null;
     return catalog[(index + direction + catalog.length) % catalog.length];
 }
 

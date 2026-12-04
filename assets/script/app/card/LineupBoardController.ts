@@ -2,6 +2,7 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { ICardRepository } from './CardRepository';
 import { LineupBoardModel } from './LineupBoardModel';
+import { FormationSaveOutcome } from './FormationModel';
 import { CardPopupEvent, type LineupBoardIntent, type LineupBoardOutput } from './CardPopupEvents';
 import { CardLineupEvent } from './CardLineupEvents';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
@@ -48,18 +49,22 @@ export class LineupBoardController extends ControllerBase {
         if (!this.options.model.snapshot) {
             return;
         }
-        if (event.kind === 'save') {
-            void this.submit(false);
-            return;
-        }
-        if (event.kind === 'preset') {
-            void this.switchPreset(event.index);
-            return;
-        }
-        if (event.kind === 'toggle') {
-            this.options.model.toggle(event.cardId);
-        } else {
-            this.options.model.reset();
+        switch (event.kind) {
+            case 'save':
+                void this.submit(false);
+                return;
+            case 'preset':
+                void this.switchPreset(event.index);
+                return;
+            case 'toggle':
+                this.options.model.toggle(event.cardId);
+                break;
+            case 'reset':
+                this.options.model.reset();
+                break;
+            default:
+                //  未知意图不碰草稿：漏一个分支不能把整队当成「一键下阵」。
+                return;
         }
         this.publish();
     }
@@ -130,10 +135,10 @@ export class LineupBoardController extends ControllerBase {
                 return false;
             }
             const unchanged = model.finishSave(submission, result.kind);
-            if (result.kind !== 'success') {
+            if (result.kind !== FormationSaveOutcome.Success) {
                 this.emitOutput({
                     kind: 'tip',
-                    text: result.kind === 'offline' ? CARD_LINEUP_TEXTS.boardSaveOffline : CARD_LINEUP_TEXTS.boardSaveFailed,
+                    text: result.kind === FormationSaveOutcome.Offline ? CARD_LINEUP_TEXTS.boardSaveOffline : CARD_LINEUP_TEXTS.boardSaveFailed,
                 });
                 this.publish();
                 return false;
@@ -155,7 +160,7 @@ export class LineupBoardController extends ControllerBase {
             if (this.isDisposed) {
                 return false;
             }
-            model.finishSave(submission, 'failed');
+            model.finishSave(submission, FormationSaveOutcome.Failed);
             this.emitOutput({ kind: 'failed', error });
             this.emitOutput({ kind: 'tip', text: CARD_LINEUP_TEXTS.boardSaveFailed });
             this.publish();

@@ -3,7 +3,7 @@
  * 状态只读（`IZCHexPresentation` 由渲染层给），本文件不写模型；表现参数与几何常量集中在这里。
  * 设计口径与踩坑史见 docs/ZCHexView设计决策.md。
  */
-import { ZCBuildingType } from '../model/ZCGameTypes';
+import { ZCBuildingType, ZCTileState } from '../model/ZCGameTypes';
 import type { ZCUnitDefinition } from '../model/ZCCombatCatalog';
 import {
     easing,
@@ -62,8 +62,8 @@ import {
     zcMonsterIdleTimeScale,
     zcMonsterTintStateOf,
     ZC_MONSTER_TINTS,
-    type ZCMonsterFocusSpineVisual,
-    type ZCMonsterTintState,
+    ZCMonsterFocusSpineVisual,
+    ZCMonsterTintState,
 } from '../model/ZCMonsterPresentation';
 import {
     ZC_CARD_FADE_START_PROGRESS,
@@ -90,7 +90,7 @@ import {
     hexShrinkFx,
 } from '../../../core/hex/HexFlipPresentation';
 import type { IZCHexFlipFx } from '../../../core/hex/HexFlipPresentation';
-import { HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../../../core/hex/HexGridLayout';
+import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../../../core/hex/HexGridLayout';
 import {
     BUILDING_POP_FROM_SCALE,
     BUILDING_SHAKE_STRETCH,
@@ -216,6 +216,16 @@ export function zcNeutralResourceIconScale(
 }
 /** 中立资源统一上移量随格面高度缩放，图标、Spine 与兵团预览共用。*/
 export const NEUTRAL_RESOURCE_LIFT = HEX_GRID_FACE_HEIGHT * 0.08;
+/**
+ * 中立资源格内**单位形象**的统一下移量（设计单位，y 向下为正）。
+ *
+ * 兵团（`unit_cap`）与野怪共用同一个量：两者的脚底原本都落在格心偏上，角色一有身高，
+ * 视觉重心就整个压在上半格（实机看图：兵站在格子上半截、下半截空一片）。
+ * 下移 30 后「角色含身高」的中线与格面中心重合。2026-12-03 需求口径。
+ *
+ * 🔴 只作用于**格内单位**：地块类型图标、价格行、资源图标仍走 `NEUTRAL_RESOURCE_LIFT`，别混。
+ */
+export const RESOURCE_UNIT_DROP_Y = 30;
 const GATE_COOLDOWN_TINT = ZC_GATE_COOLDOWN_TINT;
 
 /**
@@ -256,9 +266,9 @@ const BUILDING_ICON_TYPE_SCALE: Readonly<Partial<Record<ZCBuildingType, number>>
  * 目前只登记 `hq`：`hq-base`(103) 与 `base_main`(174) 同系数画出来宽差 ×1.69；其它类型存量图
  * 彼此不一致，一登记会连带改几十张兵营图。加行取「当前实际渲染宽」；高度不归一。详见 §27。
  */
-export const ZC_BUILDING_BASE_WIDTH: Readonly<Partial<Record<ZCBuildingType, number>>> = {
+export const ZC_BUILDING_BASE_WIDTH: Readonly<Partial<Record<ZCBuildingType, number>>> = Object.freeze({
     hq: 103,
-};
+});
 
 /** 按基准宽算出的归一化倍率；没登记的类型 / 取不到宽度 ⇒ 1（不动画面）。零 `cc`，用例可直接断言。 */
 export function zcBuildingWidthRatio(
@@ -288,6 +298,7 @@ function buildingFrameWidthOf(sprite: Sprite | null | undefined): number {
  * `renderContent` 是 scale 唯一写入口 —— 只改 prefab 会被静默覆盖回 1（表现为「图标比设计稿大一号」）。
  */
 const TILE_ICON_SCALE = 0.8;
+const TOWER_PRICE_GAP = 3;
 
 /**
  * 激活表现时间分段：总长 1.856s = 点击 0.7 + 卡牌 1.156；`tileLift` 别填非零。详见 §2。
@@ -415,7 +426,7 @@ export function resourceIconScale(frame: SpriteFrame | null | undefined): number
  * 🔴 不要为 `trimType` 改导入设置：`Sprite.trim = false` 时引擎会按 `trimmedBorder` 反向撑开，
  * `none` / `auto` 画出来逐像素相同。图从 `neutralResourceFrames` 全量表取，别单独 load。详见 §28。
  */
-export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'lock_gride';
+const ZC_NEUTRAL_INACTIVE_TILE_ART = 'lock_gride';
 
 /**
  * 中立资源点「还没激活」吗？两类「已领取」标记不在同一字段：金币 / 宝箱 / 号角等清空
@@ -534,9 +545,10 @@ export class ZCHexView extends Component {
     private static readonly RESOURCE_UNIT_IDLE_ANIMATION = 'idle';
     /** 多个并排时的横向间距。*/
     private static readonly RESOURCE_UNIT_SPACING = 16;
-    /** 骨骼脚底落点：格心偏下一点，脚底对齐的兵不会被格子下沿的侧壁压住。 */
-    private static readonly RESOURCE_UNIT_POS_Y = 12 + NEUTRAL_RESOURCE_LIFT;
-    private static readonly MONSTER_GROUND_Y = -5;
+    /** 兵团脚底落点：格心基准 + 共享上移量，再叠 `RESOURCE_UNIT_DROP_Y` 让角色整体居中于格面。 */
+    private static readonly RESOURCE_UNIT_POS_Y = 12 + NEUTRAL_RESOURCE_LIFT - RESOURCE_UNIT_DROP_Y;
+    /** 野怪模型下沿落点（同样叠下移量）：与兵团保持同一个「居中于地块」口径。 */
+    private static readonly MONSTER_GROUND_Y = -5 - RESOURCE_UNIT_DROP_Y;
 
     /**
      * 骨架 canvas 高度（设计单位），用来算缩放。必须走 `getRuntimeData()`：
@@ -648,6 +660,12 @@ export class ZCHexView extends Component {
     @property({ type: Sprite, group: '主角复活', tooltip: 'RespawnBadge/Ring：复活进度环（FILLED RADIAL）' })
     respawnRing: Sprite = null;
 
+    @property({ type: Label, group: '主角复活' })
+    respawnSecondsLabel: Label = null!;
+
+    @property({ type: SpriteFrame, tooltip: '翻开前的防御塔地块图标' })
+    towerSiteFrame: SpriteFrame = null!;
+
     /** 徽标里的主角头像（`RespawnBadge/Head`）。帧由下面的 `respawnHeadFrame` 写，便于按皮肤换图。*/
     @property({ type: Sprite, group: '主角复活', tooltip: 'RespawnBadge/Head：主角头像' })
     respawnHead: Sprite = null;
@@ -686,6 +704,8 @@ export class ZCHexView extends Component {
     private mowerVisible = true;
     private portalAnimating = false;
     private readonly mowerOffset = new Vec3();
+    private readonly towerSiteIconPosition = new Vec3();
+    private priceRowPositions: { coinX: number; labelX: number } | null = null;
     /** 兵力资源点表里配的卡 id（`rewardCardId`）与要站几个（`rewardUnitCount`），由渲染层注入。 */
     private resourceUnitKey = '';
     private resourceUnitCount = 0;
@@ -904,7 +924,7 @@ export class ZCHexView extends Component {
             return;
         }
         if (this.monsterNeutralLastFrame === true && !neutralNow
-            && tintState === 'captured' && owner === ZCOwner.Player) {
+            && tintState === ZCMonsterTintState.Captured && owner === ZCOwner.Player) {
             this.monsterCapturedFxPending = true;
         }
         this.monsterNeutralLastFrame = neutralNow;
@@ -967,7 +987,7 @@ export class ZCHexView extends Component {
         const animation = spine.findAnimation(MONSTER_FOCUS_SPINE_ANIMATION);
         // 骨架数据还没就绪（首帧 / prefab 换资源）：不写状态，下一帧再试。
         if (!animation) return;
-        if (visual !== 'locked') {
+        if (visual !== ZCMonsterFocusSpineVisual.Locked) {
             spine.timeScale = 1;
             //  🔴 灰只跟**解锁**走：按钮恒可点，灰只在「不相邻、点不出结果」时才有意义。
             spine.color = Color.WHITE;
@@ -1331,9 +1351,14 @@ export class ZCHexView extends Component {
         this.renderHealthBar(state, now);
         // 复活徽标要在 `contentKey` 缓存**之前**刷（同上：active/环进度不是「内容」）。
         this.renderCaptainRespawn(state, presentation.captainRespawn ?? null);
-        this.renderCooldown(
-            !canDevelop && state.state !== 'ruins' && state.building !== 'none' ? presentation.cooldown : null,
-        );
+        const towerItem = !presentation.hideNeutralResourceLabel && state.neutralResourceId
+            ? neutralResourceItemOf(state.neutralResourceId)
+            : undefined;
+        const towerUnlockRemaining = towerUnlockSecondsRemaining(towerItem, now);
+        const towerLocked = towerUnlockRemaining > 1e-9;
+        const buildingCooldown = !canDevelop && state.state !== ZCTileState.Ruins
+            && state.building !== ZCBuildingType.None ? presentation.cooldown : null;
+        this.renderCooldown(towerLocked ? 1 - towerUnlockRemaining / towerItem.unlockSeconds : buildingCooldown?.progress ?? null);
         const neutral = state.neutralFeature;
         if (((neutral && neutral.effect) || (this.portalUses > 0 && neutral && neutral.claimed))
             && presentation.hideNeutralResourceLabel !== true) {
@@ -1353,10 +1378,11 @@ export class ZCHexView extends Component {
         // 跟着呼吸缩放，而不是让已经落地的建筑提前顶掉它们。建筑要等卡牌淡出那段才换上来。
         const showDevelopable = progress >= 0 && hasCardReveal && !fx.hidden && fx.buildingPopScale === 0;
         const affordable = presentation.playerGold >= state.developmentCost;
-        const key = this.contentSignature(state, presentation, canDevelop, affordable, showDevelopable);
+        const key = this.contentSignature(state, presentation, canDevelop, affordable, showDevelopable, towerLocked);
         if (key === this.contentKey) return;
         this.renderTerrain(state, canDevelop);
-        this.renderContent(state, canDevelop, affordable, presentation.hideNeutralResourceLabel === true, showDevelopable, now, presentation.playerGold, presentation.canBuildTower);
+        this.renderContent(state, canDevelop, affordable, presentation.hideNeutralResourceLabel === true,
+            showDevelopable, now, presentation.playerGold, presentation.canBuildTower, towerLocked);
         this.contentKey = key;
     }
 
@@ -1780,13 +1806,11 @@ export class ZCHexView extends Component {
         const unitPoint = !maskResource && presentation.resourcePoint
             && visual === ZCNeutralResourceVisual.UnitCap;
         const resourceUnits = unitPoint ? this.rebuildResourceUnitsIfNeeded() : this.hideResourceUnits();
-        const spawnTowerId = !maskResource && visual === ZCNeutralResourceVisual.Tower
-            ? neutralResourceItemOf(presentation.resourceItemId)?.towerId : undefined;
         // 骨骼没建出来（表里没配卡 / 没单位 prefab）时才退回兵营图标兜底，别留一格空白。
         const resourceFrame = maskResource
             ? this.unknownResourceFrame
             : presentation.resourcePoint && visual && !(unitPoint && resourceUnits)
-                ? (this.resolveTowerResourceFrame(spawnTowerId, selectedOwner ?? 'neutral') ?? this.frameForSpawnResource(visual))
+                ? this.frameForSpawnResource(visual)
                 : null;
         this.setSprite(this.iconSprite, resourceFrame);
         // 与正式对局同一套落点/抬层口径（见 `renderContent` 那段）：选点阶段的地块同样互相重叠，
@@ -1808,6 +1832,7 @@ export class ZCHexView extends Component {
             this.iconSprite.node.setScale(TILE_ICON_SCALE, TILE_ICON_SCALE, 1);
         }
         this.priceIcon.enabled = false;
+        this.alignTowerPrice(false);
         // 选点阶段不出现神器点 Spine；对象池复用时显式收掉，避免上一局的 Spine 残留在选点场景。
         this.applyArtifactSpineVisible(false);
 
@@ -1915,6 +1940,7 @@ export class ZCHexView extends Component {
         canDevelop: boolean,
         affordable: boolean,
         showDevelopable: boolean,
+        towerLocked: boolean,
     ): string {
         const neutral = state.neutralFeature;
         const neutralAwake = neutral ? String(neutral.awake) : 'undefined';
@@ -1927,7 +1953,7 @@ export class ZCHexView extends Component {
             : 'ready';
         const towerItem = state.neutralResourceId ? neutralResourceItemOf(state.neutralResourceId) : undefined;
         const towerKey = towerItem?.resourceType === ZCNeutralResourceType.Tower
-            ? `${Math.ceil(towerUnlockSecondsRemaining(towerItem, presentation.now))}:${presentation.canBuildTower === true}:${presentation.playerGold >= (towerItem.towerCost ?? 0)}`
+            ? `${towerLocked}:${presentation.canBuildTower === true}:${presentation.playerGold >= (towerItem.towerCost ?? 0)}`
             : '';
         return `${state.owner}|${this.sweepKey}|${state.state}|${state.building}`
             + `|${state.tileType}|${state.neutralResourceId ?? 0}|${state.towerId ?? 0}|${state.tier}`
@@ -2082,26 +2108,26 @@ export class ZCHexView extends Component {
     ): void {
         const badge = this.respawnBadge;
         if (!badge || !badge.isValid) return;
-        const show = !!respawn && state.owner === ZCOwner.Player && state.building !== 'none';
+        const show = !!respawn && state.owner === ZCOwner.Player && state.building !== ZCBuildingType.None;
         if (badge.active !== show) badge.active = show;
         if (!show) return;
         if (this.respawnHead && this.respawnHead.isValid && this.respawnHeadFrame) {
             if (this.respawnHead.spriteFrame !== this.respawnHeadFrame) this.respawnHead.spriteFrame = this.respawnHeadFrame;
         }
-        if (this.respawnRing && this.respawnRing.isValid) {
-            this.respawnRing.fillRange = clamp01(respawn.progress);
-        }
+        this.advanceCaptainRespawn(respawn.progress, respawn.secondsLeft);
     }
 
     /**
      * 复活环每帧推进（0.15s 静态刷新跟不上 3 秒倒计时，每跳 5% 肉眼可见）。
-     * 返回是否还在显示 —— 渲染层拿它维护逐帧集合；**退场不靠这里**：复活结束那一刻
+     * 返回是否还在显示；复活结束那一刻
      * `captainRespawns` 里就没有这一格了，下一次 `render` 会关掉徽标。
      */
-    advanceCaptainRespawn(progress: number): boolean {
+    advanceCaptainRespawn(progress: number, secondsLeft: number): boolean {
         const badge = this.respawnBadge;
         if (!badge || !badge.isValid || !badge.active) return false;
         if (this.respawnRing && this.respawnRing.isValid) this.respawnRing.fillRange = clamp01(progress);
+        const seconds = String(Math.ceil(secondsLeft));
+        if (this.respawnSecondsLabel.string !== seconds) this.respawnSecondsLabel.string = seconds;
         return true;
     }
 
@@ -2182,7 +2208,7 @@ export class ZCHexView extends Component {
         if (this.claimWave !== null) {
             return this.claimWaveTint(this.claimWave.from, this.claimWave.to, this.claimWave.progress);
         }
-        if (state.state === 'ruins') {
+        if (state.state === ZCTileState.Ruins) {
             // 废墟格按归属方上色（阵营色往废墟灰里混 45%，既认得出人、也看得出废）。
             // 取色口径见 `zcRuinsFactionColor`。
             const color = zcRuinsFactionColor(state.owner);
@@ -2230,15 +2256,16 @@ export class ZCHexView extends Component {
         now = 0,
         playerGold = 0,
         canBuildTower?: boolean,
+        towerLocked = false,
     ): void {
-        const enemyCanDevelop = state.owner !== ZCOwner.Player && state.owner !== 'neutral' && state.state === 'developable'
-            && state.building === 'none' && !state.developmentResolved;
-        const ruins = state.state === 'ruins';
-        const hasBuilding = !canDevelop && !ruins && state.building !== 'none';
+        const enemyCanDevelop = state.owner !== ZCOwner.Player && state.owner !== 'neutral' && state.state === ZCTileState.Developable
+            && state.building === ZCBuildingType.None && !state.developmentResolved;
+        const ruins = state.state === ZCTileState.Ruins;
+        const hasBuilding = !canDevelop && !ruins && state.building !== ZCBuildingType.None;
         // 缩没段（建筑还没长出来）仍按「开发前」外观渲染：图标+价格数字，建筑先不显示。
         // 用 `showDevelopable` 把 `canDevelop` 临时抬成 true、`hasBuilding` 压成 false，
         // 图标（`state.tileType` 开发后仍在）与 `developmentCost` 都还能还原出来。
-        const effectiveCanDevelop = showDevelopable ? true : canDevelop;
+        const effectiveCanDevelop = canDevelop || (showDevelopable && state.building !== ZCBuildingType.Tower);
         const showBuilding = !showDevelopable && hasBuilding;
         const buildingFrame = this.resolveBuildingFrame(state, ruins, showBuilding);
         this.setSprite(this.buildingSprite, buildingFrame, this.buildingTint(state, ruins));
@@ -2279,13 +2306,10 @@ export class ZCHexView extends Component {
         const neutralInactive = this.isNeutralResourceInactive(state);
         const towerItem = resourceVisual === ZCNeutralResourceVisual.Tower && !hideNeutralResourceLabel
             ? neutralResourceItemOf(state.neutralResourceId) : undefined;
-        const towerUnlockRemaining = towerUnlockSecondsRemaining(towerItem, now);
-        const towerLocked = !!towerItem && towerUnlockRemaining > 1e-9;
         const towerCost = towerItem?.towerCost ?? 0;
         const towerAffordable = !towerItem || playerGold >= towerCost;
         const resourceFrame = resourceVisual && !monster && !hideNeutralResourceLabel && !useArtifactSpine
-            ? (this.resolveTowerResourceFrame(towerItem?.towerId, state.owner)
-                ?? this.frameForResource(resourceVisual, effect, neutralInactive))
+            ? (towerItem ? this.towerSiteFrame : this.frameForResource(resourceVisual, effect, neutralInactive))
             : null;
         const coolingGate = Boolean(state.neutralFeature && state.neutralFeature.effect
             && state.neutralFeature.readyAt > now && !(state.neutralFeature.windowUntil > now));
@@ -2297,12 +2321,23 @@ export class ZCHexView extends Component {
             coolingGate || towerLocked ? GATE_COOLDOWN_TINT : Color.WHITE);
         // 神器点 Spine 显隐与动画：六边形底播 `animation`（循环），问号指示器播 `ui_indicatorNPC`（循环）。
         this.applyArtifactSpineVisible(useArtifactSpine);
-        // 资源点图标居中；敌方可开发时没有价格/数字，也居中；我方可开发时图标压在地块上半部、价格在底部配对。
-        const iconPos = resourceFrame
+        const showTowerCost = !!towerItem && !towerLocked && towerCost > 0 && (canBuildTower ?? true);
+        let iconPos: Readonly<{ x: number; y: number; z: number }> = resourceFrame
             ? ZCHexView.RESOURCE_ICON_POS
             : enemyCanDevelop
                 ? ZCHexView.ENEMY_DEVELOP_ICON_POS
                 : ZCHexView.DEFAULT_TILE_ICON_POS;
+        if (towerItem) {
+            // 单独显示时对齐可见台面。有价格时按图标尺寸留出下方空间。
+            const base = this.buildingLayer.position;
+            const coin = this.priceIcon.node;
+            const pricedY = showTowerCost
+                ? coin.position.y + (coin.getComponent(UITransform).height * coin.scale.y
+                    + this.iconSprite.node.getComponent(UITransform).height) / 2 + TOWER_PRICE_GAP
+                : HEX_GRID_CONTENT_LIFT - base.y;
+            this.towerSiteIconPosition.set(-base.x, pricedY, 0);
+            iconPos = this.towerSiteIconPosition;
+        }
         //  必须先抬层、再写坐标：`applyIconPosition` 按「图标当前挂在谁下面」决定要不要补偏移。
         //  只有资源点图标需要抬（地块类型图标字形只占节点中段，不会被邻格切到）；神器 Spine 同层。
         this.setResourceIconRaised(resourceFrame !== null || useArtifactSpine);
@@ -2311,24 +2346,23 @@ export class ZCHexView extends Component {
         //  金币图标与数字在另一组节点上，这里不碰。
         if (resourceFrame) {
             // 三个因子全在这一个纯函数里：画布归一 × 趣味资源 0.85 × 逐键倍率（传送门再压一次）。
-            const scale = zcNeutralResourceIconScale(resourceVisual, resourceFrame, !!state.neutralFeature);
+            const scale = towerItem ? 1 : zcNeutralResourceIconScale(resourceVisual, resourceFrame, !!state.neutralFeature);
             this.iconSprite.node.setScale(resourceVisual === ZCNeutralResourceVisual.Extension ? -scale : scale, scale, 1);
         } else if (this.iconSprite.node.scale.x !== TILE_ICON_SCALE) {
             this.iconSprite.node.setScale(TILE_ICON_SCALE, TILE_ICON_SCALE, 1);
         }
-        const showTowerCost = !!towerItem && !towerLocked && towerCost > 0 && (canBuildTower ?? true);
         this.priceIcon.enabled = (effectiveCanDevelop || showTowerCost) && !!this.priceIcon.spriteFrame;
 
         let text = '';
         if (towerItem) {
-            text = towerLocked ? `${Math.ceil(towerUnlockRemaining)}s` : showTowerCost ? String(towerCost) : '';
+            text = showTowerCost ? String(towerCost) : '';
         } else if (resourceVisual && !hideNeutralResourceLabel && !state.neutralFeature && !resourceFrame && !resourceUnits && !useArtifactSpine) {
             text = NEUTRAL_RESOURCE_LABELS[resourceVisual] || '';
         } else if (effectiveCanDevelop) text = String(state.developmentCost);
         else if (showBuilding && !buildingFrame) {
             // 没配外观图（旧存档 / 美术缺图）时才退「城/金/兵/塔」字 + 等级。
             const symbol = BUILDING_SYMBOLS[state.building];
-            text = state.building === 'hq' ? symbol : `${symbol}\n${state.tier}`;
+            text = state.building === ZCBuildingType.Hq ? symbol : `${symbol}\n${state.tier}`;
         }
         // 骨骼挂在 `buildingLayer` 之外（根下），关掉它不影响骨骼；骨骼模式下建筑/价格层
         // 不该继续亮着（那是「可开发」的语义，与本格无关）。神器点 Spine 也挂在 BuildingLayer
@@ -2337,9 +2371,36 @@ export class ZCHexView extends Component {
             : enemyCanDevelop || effectiveCanDevelop || text !== '' || resourceFrame !== null || useArtifactSpine;
         this.iconLabel.enabled = text !== '';
         if (this.iconLabel.string !== text) this.iconLabel.string = text;
+        this.alignTowerPrice(showTowerCost);
         this.iconLabel.color = towerItem
             ? (!towerLocked && !towerAffordable ? ZCHexView.INSUFFICIENT_GOLD_COLOR : ZC_CLIENT_COLORS.white)
             : this.contentTextColor(state, effectiveCanDevelop, affordable);
+    }
+
+    private alignTowerPrice(show: boolean): void {
+        if (!show && !this.priceRowPositions) return;
+        const label = this.iconLabel;
+        const coin = this.priceIcon.node;
+        if (!show) {
+            coin.setPosition(this.priceRowPositions.coinX, coin.position.y, coin.position.z);
+            label.node.setPosition(this.priceRowPositions.labelX, label.node.position.y, label.node.position.z);
+            this.priceRowPositions = null;
+            return;
+        }
+        this.priceRowPositions ??= { coinX: coin.position.x, labelX: label.node.position.x };
+        const rect = label.node.getComponent(UITransform);
+        const { width, height } = rect;
+        const overflow = label.overflow;
+        // 定宽标签需要按自然宽度强制排版一次，才能量出实际数字宽度。
+        label.overflow = Label.Overflow.NONE;
+        label.updateRenderData(true);
+        const textWidth = rect.width;
+        label.overflow = overflow;
+        rect.setContentSize(width, height);
+        const coinWidth = coin.getComponent(UITransform).width * coin.scale.x;
+        const centerX = -this.buildingLayer.position.x;
+        coin.setPosition(centerX - (textWidth + TOWER_PRICE_GAP) / 2, coin.position.y, coin.position.z);
+        label.node.setPosition(centerX + (coinWidth + TOWER_PRICE_GAP) / 2, label.node.position.y, label.node.position.z);
     }
 
     private contentTextColor(state: DeepReadonly<ZCHexState>, canDevelop: boolean, affordable: boolean): Color {
@@ -2500,11 +2561,6 @@ export class ZCHexView extends Component {
     }
 
 
-    private resolveTowerResourceFrame(towerId: number | undefined, owner: ZCFaction): SpriteFrame | null {
-        if (!towerId || !this.buildingFrameResolver) return null;
-        return this.buildingFrameResolver(null, ZCBuildingType.Tower, owner, towerId);
-    }
-
     /** 已建建筑的图：废墟走 `image/buildings/fx`（保持原色）；其余优先卡牌专属外观，再回退类型通用图。*/
     private resolveBuildingFrame(
         state: DeepReadonly<ZCHexState>,
@@ -2538,7 +2594,7 @@ export class ZCHexView extends Component {
     /** 建筑类型的通用外观兜底（只在注入的解析器给不出图时才走）。 这里没有 `hq` 分支：主城统一由 `buildingFrameResolver` 提供，选点与正式对局同源。 */
     private frameForBuildingType(type: ZCBuildingType): SpriteFrame | null {
         switch (type) {
-            case 'mine': return this.mineFrame;
+            case ZCBuildingType.Mine: return this.mineFrame;
             default: return null;
         }
     }
@@ -2582,12 +2638,10 @@ export class ZCHexView extends Component {
         }
     }
 
-    private renderCooldown(cooldown: Readonly<ZCBuildingCooldownState> | null): void {
+    private renderCooldown(progress: number | null): void {
         const bar = this.cooldownBar;
         if (bar.node.scale.x !== 1 || bar.node.scale.y !== 1) bar.node.setScale(1, 1, 1);
-        bar.node.active = cooldown !== null;
-        bar.progress = cooldown && Number.isFinite(cooldown.progress)
-            ? Math.max(0, Math.min(1, cooldown.progress))
-            : 0;
+        bar.node.active = progress !== null;
+        bar.progress = progress !== null && Number.isFinite(progress) ? clamp01(progress) : 0;
     }
 }

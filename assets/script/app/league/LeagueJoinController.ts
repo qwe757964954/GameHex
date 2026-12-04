@@ -10,6 +10,7 @@ import {
     type ILeagueUnionView,
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export type ILeagueJoinRepository = Pick<
     ILeagueRepository,
@@ -110,7 +111,7 @@ export class LeagueJoinController extends ControllerBase {
             const result = await this.options.repository.search(this.searchKey, this);
             if (this.isDisposed || revision !== this.revision) return;
             this.report(result);
-            if (result !== 'ok') return;
+            if (result !== NetRequestStatus.Ok) return;
 
             // 搜索成功后不重新拉列表：老端也只是 updateView() 重铺一遍，
             // GetCmdUnionListBySearch 会命中刚写进缓存的这一条。
@@ -142,7 +143,7 @@ export class LeagueJoinController extends ControllerBase {
             const result = await this.options.repository.join(ids, this);
             if (this.isDisposed) return;
             this.report(result);
-            if (result !== 'ok') return;
+            if (result !== NetRequestStatus.Ok) return;
 
             await this.reload();
             if (this.isDisposed) return;

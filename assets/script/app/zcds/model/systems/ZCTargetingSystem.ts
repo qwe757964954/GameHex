@@ -1,5 +1,7 @@
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
-import { ZCCombatTargetKind, type ZCHexState, type ZCUnitState } from '../ZCGameTypes';
+//  `ZCCombatTargetKind` 当**值**用（`ZCCombatTargetKind.Unit` / `.Wall` / `.Building`），
+//  不能写进 `import type`，否则会被擦掉，索敌一跑就 `ZCCombatTargetKind is not defined`。
+import { ZCCombatTargetKind, type ZCHexState, type ZCUnitState, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
 import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
 import { ZCSkillTargetMode } from '../ZCSkillRuntime';
@@ -108,7 +110,7 @@ export class ZCTargetingSystem {
     static isSkillEnemy(unit: ZCUnitState, candidate: ZCUnitState,
         context: { effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition }): boolean {
         return candidate.id !== unit.id && candidate.owner !== unit.owner && candidate.hp > 0
-            && candidate.battleState !== 'dead' && (!context.effectiveDefinition
+            && candidate.battleState !== ZCUnitBattleState.Dead && (!context.effectiveDefinition
                 || context.effectiveDefinition(unit).canAttackAir || !context.effectiveDefinition(candidate).flying);
     }
 
@@ -148,7 +150,7 @@ export class ZCTargetingSystem {
                 unit.hatredUntil = 0;
             } else {
                 const hater = context.unitById(unit.hatredUnitId);
-                if (!hater || hater.id === unit.id || hater.battleState === 'dead' || hater.hp <= 0 || hater.owner === unit.owner) {
+                if (!hater || hater.id === unit.id || hater.battleState === ZCUnitBattleState.Dead || hater.hp <= 0 || hater.owner === unit.owner) {
                     unit.hatredUnitId = null;
                     unit.hatredUntil = 0;
                 } else if ((definition.canAttackAir || !context.baseDefinition(hater.unitId).flying)
@@ -164,7 +166,7 @@ export class ZCTargetingSystem {
             for (const owner of ZC_OWNER_ORDER) {
                 if (owner === unit.owner) continue;
                 for (const candidate of context.unitsOf(owner)) {
-                    if (candidate.id === unit.id || candidate.battleState === 'dead' || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
+                    if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
                     if (!definition.canAttackAir && context.baseDefinition(candidate.unitId).flying) continue;
                     if (context.canTargetUnit && !context.canTargetUnit(unit, candidate)) continue;
                     const distance = targetDistanceSquared(fromX, fromY, context.unitPosition(candidate, ACQUIRE_POSITION))
@@ -178,7 +180,7 @@ export class ZCTargetingSystem {
             }
         } else {
             for (const candidate of context.units) {
-                if (candidate.id === unit.id || candidate.battleState === 'dead' || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
+                if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
                 if (!definition.canAttackAir && context.baseDefinition(candidate.unitId).flying) continue;
                 if (context.canTargetUnit && !context.canTargetUnit(unit, candidate)) continue;
                 const distance = targetDistanceSquared(fromX, fromY, context.unitPosition(candidate, ACQUIRE_POSITION))
@@ -202,11 +204,11 @@ export class ZCTargetingSystem {
             else {
                 if (hex.owner === 'neutral' || hex.owner === unit.owner) continue;
                 if (context.hasExposedWall(hex)) kind = ZCCombatTargetKind.Wall;
-                else if (hex.building !== 'none' && hex.hp > 0 && hex.wallHp <= 0) kind = ZCCombatTargetKind.Building;
+                else if (hex.building !== ZCBuildingType.None && hex.hp > 0 && hex.wallHp <= 0) kind = ZCCombatTargetKind.Building;
                 else continue;
             }
             const distance = targetDistanceSquared(fromX, fromY, context.hexPosition(hex.id));
-            const current = kind === 'wall' ? unit.targetWallHexId === hex.id : unit.targetBuildingHexId === hex.id;
+            const current = kind === ZCCombatTargetKind.Wall ? unit.targetWallHexId === hex.id : unit.targetBuildingHexId === hex.id;
             if (distance < bestDistance || (distance === bestDistance && (current && !bestCurrent || current === bestCurrent && (bestKind === kind ? hex.id < bestId : false)))) {
                 bestDistance = distance; bestKind = kind; bestId = hex.id; bestCurrent = current;
             }

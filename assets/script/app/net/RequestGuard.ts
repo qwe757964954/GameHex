@@ -2,10 +2,11 @@
  * 网络请求的通用守卫工具，纯函数、零引擎依赖，Node 单测可直接 import。
  */
 import { ResourceScope } from '../../core/asset/ResourceScope';
+import { NetRequestStatus } from '../../core/types/NetResult';
 import { toCount, toIdString, toPositiveInt } from '../../core/value/Coerce';
 import { WRITE_TIMEOUT_MS } from './Timeouts';
 
-export { toCount, toIdString, toPositiveInt };
+export { NetRequestStatus, toCount, toIdString, toPositiveInt };
 
 /** 网络发送端口（不依赖 GameNet，便于 Node 单测注入）。 */
 export interface IGameSendPort {
@@ -19,15 +20,20 @@ export interface IScopedNetPort extends IGameSendPort {
 }
 
 /** 网络请求三态；与 `core/types/NetResult` 同口径。 */
-export type GameRequestStatus = 'ok' | 'offline' | 'failed';
+export type GameRequestStatus = NetRequestStatus;
 export type CancellableRequest<T> = Promise<T> & { cancel(): void };
 
 /** 会话级请求四态：明确区分服务端 `CmdTips` 拒单（`rejected`）与未发/未确认。 */
-export type ScopedRequestStatus = 'ok' | 'rejected' | 'offline' | 'unconfirmed';
+export enum ScopedRequestStatus {
+    Ok = 'ok',
+    Rejected = 'rejected',
+    Offline = 'offline',
+    Unconfirmed = 'unconfirmed',
+}
 
 export type ScopedRequestOutcome<TResponse = unknown> =
-    | { readonly status: 'ok'; readonly response: TResponse }
-    | { readonly status: Exclude<ScopedRequestStatus, 'ok'> };
+    | { readonly status: ScopedRequestStatus.Ok; readonly response: TResponse }
+    | { readonly status: Exclude<ScopedRequestStatus, ScopedRequestStatus.Ok> };
 
 export interface IScopedRequestMessage {
     allowRetry: boolean;
@@ -42,7 +48,7 @@ export interface IScopedRequestOptions {
     readonly allowRetry?: boolean;
     /** 单次请求结束后立即注销宿主（如串行榜单查询在超时的情况下立即释放底层挂起项）。 */
     readonly releaseCallerOnSettled?: boolean;
-    readonly onBlock?: (status: Exclude<ScopedRequestStatus, 'ok'>, failure: string | null) => void;
+    readonly onBlock?: (status: Exclude<ScopedRequestStatus, ScopedRequestStatus.Ok>, failure: string | null) => void;
 }
 
 export interface IScopedNetSenderOptions {
@@ -90,12 +96,12 @@ export class ScopedNetSender {
         options?: IScopedRequestOptions,
     ): Promise<ScopedRequestOutcome<TResponse>> {
         if (this.scope.disposed) {
-            options?.onBlock?.('offline', 'disposed');
-            return { status: 'offline' };
+            options?.onBlock?.(ScopedRequestStatus.Offline, 'disposed');
+            return { status: ScopedRequestStatus.Offline };
         }
         if (!this.isAlive()) {
-            options?.onBlock?.('offline', 'owner_switched');
-            return { status: 'offline' };
+            options?.onBlock?.(ScopedRequestStatus.Offline, 'owner_switched');
+            return { status: ScopedRequestStatus.Offline };
         }
         let response: TResponse | null = null;
         let hasResponse = false;
@@ -128,35 +134,35 @@ export class ScopedNetSender {
                 net.removeCaller(this.caller);
             }
         }
-        if (status === 'offline') {
-            options?.onBlock?.('offline', 'offline');
-            return { status: 'offline' };
+        if (status === NetRequestStatus.Offline) {
+            options?.onBlock?.(ScopedRequestStatus.Offline, 'offline');
+            return { status: ScopedRequestStatus.Offline };
         }
         if (this.scope.disposed || !this.isAlive()) {
             if (failure === 'cancelled' || failure === 'send fail') {
-                options?.onBlock?.('offline', failure);
-                return { status: 'offline' };
+                options?.onBlock?.(ScopedRequestStatus.Offline, failure);
+                return { status: ScopedRequestStatus.Offline };
             }
-            options?.onBlock?.('unconfirmed', failure ?? 'owner_changed');
-            return { status: 'unconfirmed' };
+            options?.onBlock?.(ScopedRequestStatus.Unconfirmed, failure ?? 'owner_changed');
+            return { status: ScopedRequestStatus.Unconfirmed };
         }
         if (failure === 'server_error') {
-            options?.onBlock?.('rejected', failure);
-            return { status: 'rejected' };
+            options?.onBlock?.(ScopedRequestStatus.Rejected, failure);
+            return { status: ScopedRequestStatus.Rejected };
         }
-        if (status !== 'ok') {
+        if (status !== NetRequestStatus.Ok) {
             if (failure === 'cancelled' || failure === 'send fail') {
-                options?.onBlock?.('offline', failure);
-                return { status: 'offline' };
+                options?.onBlock?.(ScopedRequestStatus.Offline, failure);
+                return { status: ScopedRequestStatus.Offline };
             }
-            options?.onBlock?.('unconfirmed', failure);
-            return { status: 'unconfirmed' };
+            options?.onBlock?.(ScopedRequestStatus.Unconfirmed, failure);
+            return { status: ScopedRequestStatus.Unconfirmed };
         }
         if (!hasResponse) {
-            options?.onBlock?.('unconfirmed', 'missing_response');
-            return { status: 'unconfirmed' };
+            options?.onBlock?.(ScopedRequestStatus.Unconfirmed, 'missing_response');
+            return { status: ScopedRequestStatus.Unconfirmed };
         }
-        return { status: 'ok', response: response as TResponse };
+        return { status: ScopedRequestStatus.Ok, response: response as TResponse };
     }
 }
 
@@ -181,12 +187,12 @@ export function sendGameRequestResult<TResponse, TResult>(
     let response: TResponse | null = null;
     const status: Promise<GameRequestStatus> & { cancel?: () => void } = make
         ? sendGameRequest(net, () => make(value => { response = value; }), options)
-        : Promise.resolve('failed');
+        : Promise.resolve(NetRequestStatus.Failed);
     const result = status.then(outcome => {
         if (cancelled) return null;
         let value: TResult | null = null;
         try {
-            if (outcome === 'ok' && response !== null) value = options.decode(response);
+            if (outcome === NetRequestStatus.Ok && response !== null) value = options.decode(response);
         } catch (error) {
             console.warn(`[${options.tag ?? 'Request'}] 响应解析失败`, error);
         }
@@ -213,17 +219,17 @@ export function sendGameRequest(
     options?: IGameRequestOptions,
 ): Promise<GameRequestStatus> & { cancel?: () => void } {
     // strict 关闭、运行时仍可能被 JS 侧传进空值，这里的 `?.` 是运行期防御，不是类型兜底。
-    if (!net?.isConnected) return Promise.resolve('offline');
+    if (!net?.isConnected) return Promise.resolve(NetRequestStatus.Offline);
     try {
         const sent = withTimeout(
             net.send(make(), false),
             options?.timeoutMs ?? WRITE_TIMEOUT_MS,
             () => false,
         );
-        return Object.assign(sent.then((ok): GameRequestStatus => ok === true ? 'ok' : 'failed'), { cancel: sent.cancel });
+        return Object.assign(sent.then((ok): GameRequestStatus => ok === true ? NetRequestStatus.Ok : NetRequestStatus.Failed), { cancel: sent.cancel });
     } catch (error) {
         console.warn(`[${options?.tag ?? 'Request'}] 请求失败`, error);
-        return Promise.resolve('failed');
+        return Promise.resolve(NetRequestStatus.Failed);
     }
 }
 

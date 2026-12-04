@@ -1,17 +1,10 @@
 /**
- * 结算页（蓝湖「结算-MVP」720×1610）的样式与布局 token。
+ * 结算页 MVP 立绘的节点契约与归一参数。
  *
- * 设计稿的数值集中在这里，prefab / 页面 / 测试共用同一份口径：
- * 改字号、颜色、奖励列数或标题套图时只改本文件，不再到处搜数字。
- * 纯 TS（规则 78：不 import `cc`），可被 ui / view / 测试直接引用。
+ * 字号 / 颜色 / 奖励栅格已归 prefab，胜负标题套图归 `ZCSettlementPage` 的 `@property`；
+ * 这里只留运行时算法真正消费的 token。纯 TS（不 import `cc`），可被 view / 测试直接引用。
  */
 export const ZC_SETTLEMENT_STYLE = {
-    /** 胜利 / 失败的标题套图（`image/settlement/` 下的资源 key）。*/
-    title: {
-        victory: { plate: 'settlement/JS_title_bg_01', text: 'settlement/title_text_01' },
-        defeat: { plate: 'settlement/JS_title_02', text: 'settlement/title_text' },
-    } as const,
-
     /** MVP 骨骼立绘的动画契约与归一比例。*/
     mvpArt: {
         /** 所有兵种 prefab 的固定骨骼子节点名。*/
@@ -34,44 +27,7 @@ export const ZC_SETTLEMENT_STYLE = {
          */
         maxHeadTopInBlock: 91,
     } as const,
-
-    /** 文字颜色（prefab 里是 cc.Color，这里是设计稿十六进制）。*/
-    colors: {
-        rankName: '#FFD028',
-        rankAdd: '#57E467',
-        teamLink: '#86C8FF',
-        rewardTitle: '#FFFEFA',
-    } as const,
-
-    /** 字号 / 行高（设计稿 dp，Cocos 直接按同值使用）。*/
-    fonts: {
-        mvpLevel: { size: 26, line: 32 },
-        mvpName: { size: 32, line: 36 },
-        mvpStatLabel: { size: 24, line: 30 },
-        /** 百分比比左侧文案小一号，避免 `51%` 抢过「总输出」。*/
-        mvpStatRate: { size: 22, line: 28 },
-        mvpStatValue: { size: 26, line: 30 },
-        teamLink: { size: 24, line: 28 },
-    } as const,
-
-    /** 通关奖励虚拟列表：设计稿 5 列、列距 15、行距 18、格子 96×96。*/
-    rewardGrid: {
-        columns: 5,
-        spacing: 18,
-        gridSpacing: 15,
-        itemSize: 96,
-    } as const,
-
-    /** 段位行 / 奖励区之间的垂直节奏（运行时只在「段位行收起」时用来补位）。*/
-    layout: {
-        /** 段位行与奖励框之间的设计间距。*/
-        rankRewardGap: 2,
-        /** prefab 里段位行的高度；取不到 UITransform 时兜底。*/
-        rankRowHeight: 91,
-    } as const,
 } as const;
-
-export type ZCSettlementStyle = typeof ZC_SETTLEMENT_STYLE;
 
 /**
  * 根据体型上限与头顶安全线，计算 MVP 立绘的实际允许高度。

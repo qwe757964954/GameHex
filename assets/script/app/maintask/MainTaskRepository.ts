@@ -353,7 +353,7 @@ class MainTaskRepositoryImpl implements IMainTaskRepository {
     }
 
     async claim(resId: number, caller?: object): Promise<MainTaskRequestResult> {
-        if (!Number.isFinite(resId) || resId <= 0) return 'failed';
+        if (!Number.isFinite(resId) || resId <= 0) return NetRequestStatus.Failed;
         return GameNet.sendRequest(
             () => new RequestTakeMainTaskReward(
                 { resId },

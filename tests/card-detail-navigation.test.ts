@@ -1,4 +1,4 @@
-import { visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { deployableLineupCards, lineupCritDamageBonus, resolveCardDisplayLevel } from '../assets/script/app/card/CardLineupTypes';
 import { ZCCardType } from '../assets/script/app/card/CardLineupTypes';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,6 +19,7 @@ test('真实详情仓库返回完整卡库与最新缓存等级，不借用卡�
     const catalog = [{ id: '1' }, { id: '2' }, { id: '3' }];
     const owner = { serverId: '1', roleId: '10' };
     let infos: Array<{ heroId: number; level: number }> | null = [{ heroId: 2, level: 7 }];
+    let plans: Array<Record<string, unknown>> | undefined;
     let networkCalls = 0;
     const heroes = {
         dispose() {},
@@ -31,14 +32,23 @@ test('真实详情仓库返回完整卡库与最新缓存等级，不借用卡�
     }).outputText;
     runInNewContext(code, { exports, console, require: name => {
         if (name === './CardLineupDecks') return { loadPvpCatalogCards: async () => catalog, loadMineLevelUpRows: async () => [], currentDeckBonuses: () => ({}) };
+        if (name === './CardDetailCritDamage') return critDamage;
         if (name === './LineupSnapshot') return {
             readLineupSnapshot: (reader?: typeof owner) => reader?.serverId === owner.serverId && reader?.roleId === owner.roleId
-                ? { cards: [catalog[0]], levels: { '1': 4 }, power: 100 } : null,
+                ? { cards: [{ ...catalog[0], unitId: 'u1' }], levels: { '1': 4 }, power: 100 } : null,
         };
 
-        if (name === './CardLineupTypes') return { visibleLineupCards, ZCCardType };
+        if (name === './CardLineupTypes') return { deployableLineupCards, resolveCardDisplayLevel, lineupCritDamageBonus, ZCCardType };
         if (name === './CardMineUpgrade') return mineUpgrade;
         if (name === './FormationService') return { resetFormationSession: () => {} };
+        if (name === '../../framework/ref/RefUtil') return {
+            // 首帧快照允许 pvpSkillPlan 未就绪：只许走 tryGetRefAll，不能走会打「配置还没有加载」的 getRefAll。
+            RefUtil: { instance: {
+                getRefAll: () => { throw new Error('loadLineupSnapshot 不能用 getRefAll'); },
+                tryGetRefAll: () => plans,
+                getRefAllAsync: async () => [],
+            } },
+        };
         return {};
     } });
     const repository = new exports.RuntimeCardRepository();
@@ -48,6 +58,9 @@ test('真实详情仓库返回完整卡库与最新缓存等级，不借用卡�
     const cached = repository.loadLineupSnapshot();
     assert.ok(cached);
     assert.equal(cached.catalog.length, 0);
+    assert.equal(cached.critDamageBonus, undefined, 'pvpSkillPlan 未就绪时快照可用、暴击伤害留空');
+    plans = [{ skillChainId: 109001, statId: 'critDamage', enabled: 1, unitId: 'u1', skillLevel: 1, operation: 1, value: 2 }];
+    assert.equal(repository.loadLineupSnapshot()?.critDamageBonus, 2, 'pvpSkillPlan 就绪后快照直接给出暴击伤害合计');
     const data = await repository.loadDetailNavigation();
     assert.deepEqual(Array.from(data.catalog), catalog);
     assert.equal(data.heroLevels.get('2'), 7);
@@ -126,7 +139,7 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
             loadPvpUnitGrowthRows: () => growthRead ?? Promise.resolve(growth),
             loadArmySkillLevelUpRows: async () => [],
         };
-        if (name === './CardLineupTypes') return { visibleLineupCards, ZCCardType };
+        if (name === './CardLineupTypes') return { deployableLineupCards, resolveCardDisplayLevel, lineupCritDamageBonus, ZCCardType };
         if (name === './CardMineUpgrade') return mineUpgrade;
         return {};
     } });
@@ -150,9 +163,12 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     assert.equal((await repository.loadCardDetail('68003', 12)).critDamageGain, 1, '蓝卡 68003 升到 13 级 +1%');
     assert.equal((await repository.loadCardDetail('68033', 50)).critDamageGain, 0, '满级没有下一档');
     assert.equal((await repository.loadCardDetail('2001', 1)).critDamageGain, 0, '建筑卡不在暴击链上');
-    assert.equal((await repository.loadLineup(false)).power, 14 + 160, '只统计上阵卡，未上阵的 Lv.50 卡不计入');
+    const lineup = await repository.loadLineup(false);
+    assert.equal(lineup.power, 14 + 160, '只统计上阵卡，未上阵的 Lv.50 卡不计入');
+    assert.equal(lineup.critDamageBonus, 21, '68001 Lv.2 累计 1 + 68005 Lv.10 累计 20');
     heroInfos = [{ heroId: 68001, level: 10 }, ...heroInfos.slice(1)];
     assert.equal((await repository.loadLineup(false, false)).power, 37 + 160, '升级后使用最新等级');
+    assert.equal((await repository.loadLineup(false, false)).critDamageBonus, 25, '升级后按新等级重算暴击伤害');
     assert.equal(formationRequests, 1, '升级重算战力不请求阵型');
     const cachedFormations = formations;
     formations = null;
@@ -163,9 +179,12 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     //  68033 运动霸 Lv.50 攻击：面板 2026-11-16 按花果「金战士 1000/130」校正后是 130 起，
     //  L50 = 4709（校正前是 700/150 档，L50 为 5434）。
     assert.equal((await repository.loadLineup(false)).power, 4709, '切换出战阵容后重算');
+    assert.equal((await repository.loadLineup(false)).critDamageBonus, 150, '68033 Lv.50 金卡累计 150');
     assert.equal(await repository.loadLineupPower(), 4709, '主界面共用同一战力结果');
     formations = [{ formationId: 1, selected: true, heroIds: [] }];
-    assert.equal((await repository.loadLineup(false)).power, 0, '明确下阵后清零');
+    const emptyLineup = await repository.loadLineup(false);
+    assert.equal(emptyLineup.power, 0, '明确下阵后清零');
+    assert.equal(emptyLineup.critDamageBonus, 0, '空阵容的暴击伤害加成为 0');
     const previousWrites = snapshotWrites;
     assert.ok(previousWrites > 0, '当前会话的权威阵容已写入快照');
     const oldLineup = repository.loadLineup(false);

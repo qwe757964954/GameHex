@@ -4,6 +4,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { configureTerritoryMap } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TerritoryProgress } from '../assets/script/app/territory/model/TerritoryProgress';
 import * as patrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
+import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
+import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import { buildTerritoryViewState } from '../assets/script/app/territory/application/TerritoryViewState';
 import type { ITerritoryViewState } from '../assets/script/app/territory/application/TerritoryModel';
 import { loadTsModule } from './helpers/cc-sandbox';
@@ -123,6 +126,7 @@ class FakeNode {
     name = 'Monster';
     layer = 0;
     active = true;
+    isValid = true;
     siblingIndex = -1;
     parent: FakeNode | null = null;
     children: FakeNode[] = [];
@@ -136,7 +140,7 @@ class FakeNode {
     setSiblingIndex(index: number) { this.siblingIndex = index; }
     setPosition(x: number, y: number, z: number) { this.position = { x, y, z }; }
     setScale(x: number, y: number, z: number) { this.scale = { x, y, z }; }
-    destroy() { this.destroyed += 1; }
+    destroy() { this.destroyed += 1; this.isValid = false; }
 }
 
 function loadPatrolView() {
@@ -152,6 +156,10 @@ function loadPatrolView() {
         },
         '/HexGridLayout': hexLayout,
         '/TerritoryMonsterPatrol': patrolModule,
+        // 头顶对话气泡（2026-12-03）：纯模型、零 cc ⇒ 真模块。
+        '/TerritoryMonsterBubble': monsterBubbleModule,
+        '/TerritoryLevelBubble': levelBubbleModule,
+        '/TerritoryTexts': { TERRITORY_TEXTS },
         '/TerritoryTheme': { TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) } },
     } });
     assert.deepEqual(loaded.unresolved, []);

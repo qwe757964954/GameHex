@@ -357,9 +357,7 @@ test('★★★条目预制体：13 个引用全绑、Info 是横排 Layout、�
     // 名字样式：字号 / 左对齐 / 不换行；**占位文字必须空**
     // （虚拟列表在 `render` 之前就实例化条目，占位会漏出首帧）
     const nameLabel = itemComps(itemNode('NameText')!).find((c) => c.__type__ === 'cc.Label')!;
-    // 2026-11-11 需求：「所有玩家的名字字号放大成现在的 1.5 倍」⇒ 24.5 × 1.5 = 36.75。
-    // ⚠️ 兵力（UnitText）不在本次范围内，仍是 24.5，别跟着改。
-    assert.equal(nameLabel._fontSize, 36.75, '★名字字号 36.75（= 设计稿 24.5 × 1.5）');
+    assert.equal(nameLabel._fontSize, 24, '★名字按蓝湖多队伍效果图使用 24px');
     assert.equal(nameLabel._horizontalAlign, 0, '★名字左对齐');
     assert.equal(nameLabel._enableWrapText, false, '★名字不换行');
     assert.equal(nameLabel._string, '', '★名字占位必须空');

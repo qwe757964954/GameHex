@@ -33,6 +33,7 @@ import {
     type ILeagueReward,
 } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -179,7 +180,7 @@ export class LeagueDiscountPage extends PopupBase {
         this.present(snapshot);
 
         // 拉活动列表失败仍然把缓存里的东西铺出来（离线时界面不该是空的），另给一条提示
-        if (act !== 'ok') FW.showTip(act === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
+        if (act !== NetRequestStatus.Ok) FW.showTip(act === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     /**

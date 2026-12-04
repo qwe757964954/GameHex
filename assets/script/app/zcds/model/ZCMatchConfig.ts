@@ -1,4 +1,4 @@
-import { ZCStatusBasis, ZCStatusEffectKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
 import type { IZCBattleBuildingLevels, IZCBattleRates, IZCBattleWallIds, ZCBattleTower } from '../../battle/BattleStartModel';
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
@@ -152,6 +152,7 @@ export interface ZCMatchConfig {
     modifiers?: Readonly<Partial<Record<ZCOwner, readonly ZCCompiledModifierLoadout[]>>>;
     /** 独立于英雄成长和技能参数，在单位静态属性编译完成后相乘。*/
     ownerRates?: Readonly<Partial<Record<ZCOwner, IZCBattleRates>>>;
+    aiArtifactIds?: Readonly<Partial<Record<ZCOwner, number>>>;
     /** 逐单位倍率，按席位和运行时 unitId 冻结。*/
     unitRates?: Readonly<Partial<Record<ZCOwner, Readonly<Record<string, IZCBattleRates>>>>>;
     /** 本局冻结的技能行为绑定与状态定义，不在战斗中读取全局表。*/
@@ -200,11 +201,11 @@ function freezeData<T>(value: T): T {
 function translateStatusBehavior(item: ZCStatusConfigRecord): ZCStatusBehavior {
     switch (item.handlerKey) {
         case 'none':
-            return { kind: 'none' };
+            return { kind: ZCStatusBehaviorKind.None };
         case 'periodic_damage':
         case 'periodic_heal':
             return {
-                kind: 'periodic',
+                kind: ZCStatusBehaviorKind.Periodic,
                 intervalSeconds: item.intervalSeconds,
                 effect: item.handlerKey === 'periodic_heal' ? ZCStatusEffectKind.Heal : ZCStatusEffectKind.Damage,
                 amountPct: item.periodicAmountPct ?? 0,
@@ -212,7 +213,7 @@ function translateStatusBehavior(item: ZCStatusConfigRecord): ZCStatusBehavior {
                 capAttackMultiplier: item.periodicCapMultiplier,
             };
         default:
-            return { kind: 'custom', key: item.handlerKey };
+            return { kind: ZCStatusBehaviorKind.Custom, key: item.handlerKey };
     }
 }
 
@@ -230,7 +231,6 @@ export function createZCMatchConfig(map: ZCMatchMap): ZCMatchConfig {
             name: item.name,
             durationSeconds: item.durationSeconds,
             maxStacks: item.maxStacks,
-            refreshOnReapply: item.refreshPolicy === ZCStatusRefreshPolicy.Refresh,
             refreshPolicy: item.refreshPolicy,
             statMods: item.statMods,
             behavior: translateStatusBehavior(item),
@@ -264,7 +264,7 @@ export function captureZCMatchConfig(
     if (!config.map.hexes.length) throw new Error('地图配置未加载');
     // 自选主城地图不产出主城坐标（ZC_PLAYER_HOME_ID / ZC_ENEMY_HOME_ID = -1），只允许
     // ZCGame 的选点预备阶段显式放行；正式建模仍要求已解析为 fixed，避免 -1 向下游泄漏。
-    if (config.map.cityMode === 'select' && !options?.allowUnresolvedSelect) {
+    if (config.map.cityMode === ZCCityMode.Select && !options?.allowUnresolvedSelect) {
         throw new Error('自选主城地图需要先完成开局选点，当前尚不支持直接开局');
     }
     if (CAPTURED_CONFIGS.has(config)) return config;

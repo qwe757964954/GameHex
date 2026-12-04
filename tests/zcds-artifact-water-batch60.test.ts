@@ -149,18 +149,18 @@ test('⑤ 飘字：神器那一下是独立一档，蓝 #4495df + 暴击字号',
     //  色值按用户点名的 #4495df 逐通道核对（0x44/0x95/0xdf = 68/149/223）。
     assert.match(THEME_SOURCE, /artifact:\s*Object\.freeze\(new Color\(0x44, 0x95, 0xdf, 255\)\)/,
         '颜色必须是 #4495df 且不透明');
-    assert.match(FLOAT_SOURCE, /ARTIFACT_COLOR = ZC_FLOAT_TEXT_COLORS\.artifact/,
-        '飘字必须复用 ZCTheme 真源');
-    assert.match(FLOAT_SOURCE, /artifact: ZCFloatTextView\.ARTIFACT_COLOR/,
-        '取色是穷举表，新 kind 必须补 key');
+    assert.match(THEME_SOURCE, /\[ZCCombatFloatTextKind\.Artifact\]: ZC_FLOAT_TEXT_COLORS\.artifact/,
+        '取色表在 ZCTheme，新 kind 必须在真源补 key');
+    assert.match(FLOAT_SOURCE, /ZC_FLOAT_TEXT_COLOR_BY_KIND\[text\.kind\]/,
+        '飘字直接读 ZCTheme 真源，不再本地覆盖');
     //  字号：和暴击同一档（1.7×），不能自己另开一个数。
-    assert.match(FLOAT_SOURCE, /text\.kind === 'critical' \|\| text\.kind === 'artifact' \? ZCFloatTextView\.CRITICAL_FONT_SIZE/,
+    assert.match(FLOAT_SOURCE, /text\.kind === ZCCombatFloatTextKind\.Critical \|\| text\.kind === ZCCombatFloatTextKind\.Artifact \? ZCFloatTextView\.CRITICAL_FONT_SIZE/,
         '神器伤害要复用暴击字号常量，别写死 51');
     //  模型侧必须带上这一档，否则飘字白字（`source.floatTextKind ?? damage`）。
-    assert.match(MODEL_SOURCE, /kind: 'artifact', floatTextKind: 'artifact'/,
+    assert.match(MODEL_SOURCE, /kind: ZCDamageSourceKind\.Artifact, floatTextKind: ZCCombatFloatTextKind\.Artifact/,
         '`kind` 是伤害来源（伤害统计用），`floatTextKind` 才是飘字表现，两个都要');
     //  前缀：神器没有「暴击 / 克制」那种标记，走 battleText 的 default 分支（只有数字）。
-    assert.doesNotMatch(FLOAT_SOURCE, /case 'artifact': return \{ prefix: mark\(/,
+    assert.doesNotMatch(FLOAT_SOURCE, /case ZCCombatFloatTextKind\.Artifact: return \{ prefix: mark\(/,
         '神器伤害不加前缀标记');
 });
 

@@ -4,8 +4,9 @@ import type { ZCCombatTarget, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCG
 import type { ZCLegacyBuffApplication, ZCLegacySkillEffectRuntime, ZCLegacySkillEvaluation } from '../ZCLegacySkillEffect';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchConfig } from '../ZCMatchConfig';
-import type { ZCStatusApplyOptions, ZCStatusRuntimeBehavior, ZCStatusSystem } from '../ZCStatusEffect';
+import { ZCStatusBehaviorKind, type ZCStatusApplyOptions, type ZCStatusBehavior, type ZCStatusSystem } from '../ZCStatusEffect';
 import { ZCCombatSystem } from './ZCCombatSystem';
+import { ZCCombatTargetKind, ZCUnitBattleState } from '../ZCGameTypes';
 
 export interface IZCLegacyCombatContext {
     rules(): Readonly<ZCRuntimeRules>;
@@ -37,13 +38,13 @@ export class ZCLegacyCombatSystem {
             角色攻击力: baseAttack,
             基础攻击力: baseAttack,
         };
-        const targetUnit = target.kind === 'unit' ? context.unitById(target.id) : undefined;
-        const targetHex = target.kind === 'unit' ? undefined : context.hex(target.id);
+        const targetUnit = target.kind === ZCCombatTargetKind.Unit ? context.unitById(target.id) : undefined;
+        const targetHex = target.kind === ZCCombatTargetKind.Unit ? undefined : context.hex(target.id);
         const targetMaxHp = targetUnit?.maxHp
-            ?? (target.kind === 'wall' ? targetHex?.wallMaxHp : targetHex?.maxHp)
+            ?? (target.kind === ZCCombatTargetKind.Wall ? targetHex?.wallMaxHp : targetHex?.maxHp)
             ?? 0;
         const targetHp = targetUnit?.hp
-            ?? (target.kind === 'wall' ? targetHex?.wallHp : targetHex?.hp)
+            ?? (target.kind === ZCCombatTargetKind.Wall ? targetHex?.wallHp : targetHex?.hp)
             ?? targetMaxHp;
         return context.legacySkillRuntime().evaluate(effectKeys, {
             attributes,
@@ -61,7 +62,7 @@ export class ZCLegacyCombatSystem {
 
     static applyHitStatus(state: ZCSnapshot, target: ZCUnitState, statusId: string | undefined,
         sourceUnitId: number | undefined, context: IZCLegacyCombatContext): void {
-        if (!statusId || target.battleState === 'dead') return;
+        if (!statusId || target.battleState === ZCUnitBattleState.Dead) return;
         const result = context.statusSystem().apply(String(target.id), statusId, {
             at: state.elapsedSeconds,
             sourceUnitId: sourceUnitId == null ? undefined : String(sourceUnitId),
@@ -71,7 +72,7 @@ export class ZCLegacyCombatSystem {
 
     static applyBuffs(state: ZCSnapshot, target: ZCUnitState, buffs: readonly ZCLegacyBuffApplication[],
         sourceUnitId: number | undefined, context: IZCLegacyCombatContext): void {
-        if (target.battleState === 'dead' || !buffs.length) return;
+        if (target.battleState === ZCUnitBattleState.Dead || !buffs.length) return;
         const source = sourceUnitId == null ? undefined : context.unitById(sourceUnitId);
         let changed = false;
         for (const buff of buffs) {
@@ -122,7 +123,7 @@ export class ZCLegacyCombatSystem {
             const range = Math.max(0, legacyNumber(buff.params['牵引范围'])) * context.rules().combatDistanceScale;
             const speed = Math.max(0, legacyNumber(buff.params['牵引力度'])) * context.rules().combatDistanceScale;
             if (!(range > 0) || !(speed > 0)) continue;
-            const runtimeBehavior: ZCStatusRuntimeBehavior = { kind: 'legacyTraction', range, speed };
+            const runtimeBehavior: ZCStatusBehavior = { kind: ZCStatusBehaviorKind.LegacyTraction, range, speed };
             const result = context.statusSystem().apply(String(source.id), statusId, {
                 at: state.elapsedSeconds,
                 sourceUnitId: String(source.id),
@@ -136,7 +137,7 @@ export class ZCLegacyCombatSystem {
     }
 
     private static dotBehavior(buff: ZCLegacyBuffApplication, legacyType: string,
-        sourceOwner: ZCOwner, fallbackSourceAttack: number): ZCStatusRuntimeBehavior {
+        sourceOwner: ZCOwner, fallbackSourceAttack: number): ZCStatusBehavior {
         const params = buff.params;
         const senderAttack = Math.max(0, Number.isFinite(buff.sourceAttack)
             ? buff.sourceAttack : fallbackSourceAttack);
@@ -152,7 +153,7 @@ export class ZCLegacyCombatSystem {
         const extraCoefficient = legacyNumber(params['额外伤害系数'])
             + legacyNumber(params['额外伤害加成属性名值']) * .01;
         return {
-            kind: 'legacyDot',
+            kind: ZCStatusBehaviorKind.LegacyDot,
             intervalSeconds,
             flatDamagePerStack: Math.max(0, senderAttack * attackCoefficient),
             targetMaxHpPctPerStack: isMaxHpBurn ? Math.max(0, legacyNumber(params['扣血百分比'])) : 0,

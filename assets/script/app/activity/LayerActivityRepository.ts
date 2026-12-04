@@ -66,6 +66,7 @@ import {
 
 import { ACTIVITY_TABLE, ACTIVITY_TAB_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 采集一次界面要的全部数据。 */
 export interface IActivitySnapshot {
     /** 已按「可领取 → 未完成 → 已领取」排好序的任务行。 */
@@ -263,9 +264,9 @@ export class RuntimeActivityRepository implements IActivityRepository {
             FW.ShowReward(rsp?.[rewardField] ?? []);
             responded = true;
         }), { timeoutMs: WRITE_TIMEOUT_MS, tag: `Activity:${label}` });
-        if (status !== 'ok') return status;
+        if (status !== NetRequestStatus.Ok) return status;
         // 两条协议都没有 ret 字段，以响应到达判定成功。
-        return responded ? 'ok' : 'failed';
+        return responded ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 }
 

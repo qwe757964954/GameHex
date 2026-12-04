@@ -52,7 +52,7 @@ export interface ICardLineupIntent {
 }
 
 export interface ICardLineupRender {
-    readonly data: Pick<CardLineupData, 'art' | 'deck' | 'heroLevels' | 'heroListKnown' | 'power' | 'bonuses'>;
+    readonly data: Pick<CardLineupData, 'art' | 'deck' | 'heroLevels' | 'heroListKnown' | 'power' | 'bonuses' | 'critDamageBonus'>;
     /** 快照或目录尚未就绪时为 null，保留当前卡库。 */
     readonly pool: ICardLineupPool | null;
 }

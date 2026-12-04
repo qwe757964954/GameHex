@@ -1,5 +1,6 @@
 import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
-import { ZCCombatTargetKind, ZCDamageSourceKind } from '../ZCGameTypes';
+import { ZCStatusBehaviorKind } from '../ZCStatusEffect';
+import { ZCCombatAudioCue, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import {
@@ -38,7 +39,7 @@ import type { ZCCombatTarget, ZCProjectileState, ZCSnapshot, ZCUnitState } from 
 import { ZCOwner } from '../ZCMapConfig';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
-    zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf,
+    zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf, ZCBulletRainChannel,
 } from '../ZCProjectileDropCurve';
 import { zcRayBeamEffectScale } from '../ZCRayBeamFx';
 import { roarDebuffStatusId } from '../ZCRoarFx';
@@ -106,7 +107,7 @@ export class ZCSkillResolutionSystem {
             ? ((runtime ? runtime.statusId : undefined) ?? activeProfile.onHitStatusId)
             : activeProfile.onHitStatusId;
         const targetOwner = ZCAttackResolutionSystem.targetOwner(state, target, context);
-        const targetUnitId = target.kind === 'unit' ? target.id : undefined;
+        const targetUnitId = target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const damage = Math.round(ZCAttackResolutionSystem.unitDamage(context, unit, targetOwner, target.cardId, skillDamageRate,
             targetUnitId) * criticalMultiplier);
@@ -144,7 +145,7 @@ export class ZCSkillResolutionSystem {
             type: ZCCombatEventType.Area,
             owner: unit.owner,
             sourceUnitId: unit.id,
-            targetUnitId: target.kind === 'unit' ? target.id : null,
+            targetUnitId: target.kind === ZCCombatTargetKind.Unit ? target.id : null,
             skillId: activeProfile.skillId,
             skillName: activeProfile.name,
             effectKey: activeProfile.effectKey ?? null,
@@ -157,6 +158,7 @@ export class ZCSkillResolutionSystem {
             radius,
             damage,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Skill,
             startedAt: state.elapsedSeconds,
             durationSeconds: 0.3,
             //  缺省不写（`undefined`）⇒ 另外三条副轨与改前逐字一致。
@@ -165,7 +167,7 @@ export class ZCSkillResolutionSystem {
             aimAtY: beamSpec ? target.y : undefined,
         });
         const hitTargets = state.units.filter((candidate) => {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) return false;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) return false;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             const dist = Math.hypot(dx, dy);
@@ -227,7 +229,7 @@ export class ZCSkillResolutionSystem {
         }
         const targetOwner = target ? ZCAttackResolutionSystem.targetOwner(state, target, context) : unit.owner;
         const targetCardId = target ? target.cardId : null;
-        const targetUnitId = target && target.kind === 'unit' ? target.id : undefined;
+        const targetUnitId = target && target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const damage = Math.round(
             ZCAttackResolutionSystem.unitDamage(context, unit, targetOwner, targetCardId, damageRate, targetUnitId) * criticalMultiplier);
@@ -347,7 +349,7 @@ export class ZCSkillResolutionSystem {
             //  「弹道雨」：冰山陨落不再「在落点原地摆一根 / 从天上掉一根」，
             //  改成一批冰锥从施法者沿贝塞尔抛向圈内各自的随机落点。
             //   落点写 `flyTo*`（表现坐标），`spawnX/spawnY` 与区域判定一个字节不动。
-            const rain = zcBulletRainStyleOf(unit.unitId, 'aura');
+            const rain = zcBulletRainStyleOf(unit.unitId, ZCBulletRainChannel.Aura);
             if (rain) {
                 const originX = origin.x;
                 const originY = origin.y;
@@ -376,6 +378,7 @@ export class ZCSkillResolutionSystem {
                         radius: 1,
                         damage: 0,
                         empowered: false,
+                        audioCue: ZCCombatAudioCue.Mute,
                         startedAt: fireAt,
                         //  到点即摘 —— 「命中指定坐标消失」。
                         durationSeconds: fields.flyInSeconds,
@@ -403,6 +406,7 @@ export class ZCSkillResolutionSystem {
                         radius: 1,
                         damage: 0,
                         empowered: false,
+                        audioCue: ZCCombatAudioCue.Mute,
                         startedAt: impact.startedAt,
                         durationSeconds: impact.durationSeconds,
                     });
@@ -499,10 +503,10 @@ export class ZCSkillResolutionSystem {
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const counterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(
             unit, ZCAttackResolutionSystem.targetOwner(state, target, context), target.cardId, context,
-            target.kind === 'unit' ? target.id : undefined);
+            target.kind === ZCCombatTargetKind.Unit ? target.id : undefined);
         const damage = Math.round(ZCAttackResolutionSystem.unitDamage(context, unit,
             ZCAttackResolutionSystem.targetOwner(state, target, context), target.cardId, damageRate,
-            target.kind === 'unit' ? target.id : undefined) * criticalMultiplier);
+            target.kind === ZCCombatTargetKind.Unit ? target.id : undefined) * criticalMultiplier);
         const floatTextKind = damageFloatTextKind(criticalMultiplier > 1, counterMultiplier);
         for (let index = 0; index < count; index += 1) {
             const x = target.x + dirX * spacing * index;
@@ -513,7 +517,7 @@ export class ZCSkillResolutionSystem {
                 type: ZCCombatEventType.Area,
                 owner: unit.owner,
                 sourceUnitId: unit.id,
-                targetUnitId: target.kind === 'unit' ? target.id : null,
+                targetUnitId: target.kind === ZCCombatTargetKind.Unit ? target.id : null,
                 skillId: profile.skillId,
                 skillName: profile.name,
                 effectKey: null,
@@ -526,6 +530,7 @@ export class ZCSkillResolutionSystem {
                 radius,
                 damage,
                 empowered: false,
+                audioCue: ZCCombatAudioCue.Mute,
                 startedAt: state.elapsedSeconds + index * interval,
                 durationSeconds: delay + ZC_EFFECT_TUNING.boltSeconds,
             });
@@ -590,14 +595,14 @@ export class ZCSkillResolutionSystem {
         }
         const jumpRadius = jumpTable * context.rules.combatDistanceScale;
         const target = context.currentTarget(unit);
-        let firstUnit = target && target.kind === 'unit'
+        let firstUnit = target && target.kind === ZCCombatTargetKind.Unit
             ? context.unitById.get(target.id)
             : undefined;
-        if (!firstUnit && target && target.kind !== 'unit') {
+        if (!firstUnit && target && target.kind !== ZCCombatTargetKind.Unit) {
             const fallback = this.stormDeliveryTarget(unit, context.unitPosition(unit), context, definition, context.rules.combatDistanceScale);
             if (fallback) firstUnit = context.unitById.get(fallback.id);
         }
-        if (!firstUnit || firstUnit.battleState === 'dead' || firstUnit.hp <= 0) {
+        if (!firstUnit || firstUnit.battleState === ZCUnitBattleState.Dead || firstUnit.hp <= 0) {
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`chain-target:${unit.id}`, '施法',
                     `${unit.unitId}#${unit.id} 闪电链没有活着的单位目标 ⇒ 不消费 CD，下帧重试`);
@@ -612,7 +617,7 @@ export class ZCSkillResolutionSystem {
             cursor += 1;
             for (const candidate of state.units) {
                 if (victims.length >= count) break;
-                if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+                if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
                 if (hitIds.has(candidate.id)) continue;
                 const pos = context.unitPosition(candidate);
                 if (Math.hypot(pos.x - center.x, pos.y - center.y) > jumpRadius) continue;
@@ -701,6 +706,7 @@ export class ZCSkillResolutionSystem {
                 radius: 0,
                 damage: 0,
                 empowered: false,
+                audioCue: ZCCombatAudioCue.Mute,
                 startedAt: state.elapsedSeconds,
                 durationSeconds: ZC_CHAIN_EFFECT_SECONDS,
                 angleDegrees: layout.angleDegrees,
@@ -751,7 +757,7 @@ export class ZCSkillResolutionSystem {
         const target = context.currentTarget(unit);
         const targetOwner = target ? ZCAttackResolutionSystem.targetOwner(state, target, context) : unit.owner;
         const targetCardId = target ? target.cardId : null;
-        const targetUnitId = target && target.kind === 'unit' ? target.id : undefined;
+        const targetUnitId = target && target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const counterMultiplier = target
             ? ZCAttackResolutionSystem.counterMultiplierFor(unit, targetOwner, targetCardId, context, targetUnitId)
@@ -844,6 +850,7 @@ export class ZCSkillResolutionSystem {
                 radius: contactTable * scale,
                 damage: 0,
                 empowered: false,
+                audioCue: ZCCombatAudioCue.Mute,
                 startedAt: state.elapsedSeconds,
                 durationSeconds: ZC_TRAP_SPAWN_SECONDS,
             });
@@ -949,7 +956,7 @@ export class ZCSkillResolutionSystem {
         const dy = target.y - origin.y;
         const length = Math.hypot(dx, dy);
         if (length > reach) return false;
-        const goal = target.kind === 'unit' ? context.unitById.get(target.id) : undefined;
+        const goal = target.kind === ZCCombatTargetKind.Unit ? context.unitById.get(target.id) : undefined;
         if (!goal) return false;
         const heading = length > 1e-9 ? Math.atan2(dy, dx) : unit.facingRadians;
         const speedWorld = Math.max(1e-3, speedTable * scale);
@@ -958,7 +965,7 @@ export class ZCSkillResolutionSystem {
             type: ZCCombatEventType.Projectile,
             owner: unit.owner,
             sourceUnitId: unit.id,
-            targetUnitId: target.kind === 'unit' ? target.id : null,
+            targetUnitId: target.kind === ZCCombatTargetKind.Unit ? target.id : null,
             skillId: profile.skillId,
             skillName: profile.name,
             effectKey: null,
@@ -971,6 +978,7 @@ export class ZCSkillResolutionSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: state.elapsedSeconds,
             durationSeconds: lifeSeconds,
             targetKind: ZCCombatTargetKind.Unit,
@@ -1059,6 +1067,7 @@ export class ZCSkillResolutionSystem {
             radius: 0,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: state.elapsedSeconds,
             durationSeconds: seconds,
             targetKind: ZCCombatTargetKind.Unit,
@@ -1104,7 +1113,7 @@ export class ZCSkillResolutionSystem {
         context: IZCAttackResolutionContext): ZCUnitState | null {
         const origin = context.unitPosition(unit);
         const current = context.currentTarget(unit);
-        if (current && current.kind === 'unit') {
+        if (current && current.kind === ZCCombatTargetKind.Unit) {
             const locked = context.unitById.get(current.id);
             if (locked) {
                 const position = context.unitPosition(locked);
@@ -1117,7 +1126,7 @@ export class ZCSkillResolutionSystem {
         let best: ZCUnitState | null = null;
         let bestDistance = Infinity;
         for (const candidate of context.unitsInRadius(hexId, radiusHex)) {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const position = context.unitPosition(candidate);
             const gap = distance(origin.x, origin.y, position.x, position.y);
             if (gap > reach || gap >= bestDistance) continue;
@@ -1156,7 +1165,7 @@ export class ZCSkillResolutionSystem {
         const victims: ZCUnitState[] = [];
         for (let i = 0; i < state.units.length; i++) {
             const candidate = state.units[i];
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             if (dx * dx + dy * dy <= radiusSq) {
@@ -1210,6 +1219,7 @@ export class ZCSkillResolutionSystem {
             radius,
             damage,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Skill,
             startedAt: state.elapsedSeconds,
             durationSeconds: 0.3,
             effectScale: zcBurstEffectScale(radiusTable),
@@ -1222,7 +1232,7 @@ export class ZCSkillResolutionSystem {
             });
             ZCAttackResolutionSystem.applyLifesteal(unit, hitText, context);
             context.tryExecuteUnit(victim, undefined, unit.owner, unit.id, hitText);
-            if (hitStatusId && victim.hp > 0 && victim.battleState !== 'dead') {
+            if (hitStatusId && victim.hp > 0 && victim.battleState !== ZCUnitBattleState.Dead) {
                 const result = context.statusSystem.apply(String(victim.id), hitStatusId,
                     { at: state.elapsedSeconds });
                 if (result.applied) statusApplied = true;
@@ -1281,7 +1291,7 @@ export class ZCSkillResolutionSystem {
         const victims: ZCUnitState[] = [];
         for (let i = 0; i < state.units.length; i++) {
             const candidate = state.units[i];
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             if (dx * dx + dy * dy <= radiusSq) {
@@ -1332,6 +1342,7 @@ export class ZCSkillResolutionSystem {
             radius,
             damage,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Skill,
             startedAt: state.elapsedSeconds,
             durationSeconds: 0.3,
             effectScale: zcBurstEffectScale(radiusTable),
@@ -1354,11 +1365,11 @@ export class ZCSkillResolutionSystem {
                     maxStacks: 1,
                     refreshPolicy: ZCStatusRefreshPolicy.Refresh,
                     statMods: { attackPct },
-                    behavior: { kind: 'none' },
+                    behavior: { kind: ZCStatusBehaviorKind.None },
                 });
             }
             for (const victim of victims) {
-                if (victim.hp <= 0 || victim.battleState === 'dead') continue;
+                if (victim.hp <= 0 || victim.battleState === ZCUnitBattleState.Dead) continue;
                 const result = context.statusSystem.apply(String(victim.id), debuffId,
                     { at: state.elapsedSeconds, durationSeconds: seconds, sourceUnitId: String(unit.id) });
                 if (result.applied) statusApplied = true;
@@ -1367,7 +1378,7 @@ export class ZCSkillResolutionSystem {
         // 修复 P1-4：护盾到期时间不缩短
         if (shieldRatio > 0) {
             for (const ally of state.units) {
-                if (ally.owner !== unit.owner || ally.battleState === 'dead' || ally.hp <= 0) continue;
+                if (ally.owner !== unit.owner || ally.battleState === ZCUnitBattleState.Dead || ally.hp <= 0) continue;
                 const pos = context.unitPosition(ally);
                 if (Math.hypot(pos.x - origin.x, pos.y - origin.y) > radius) continue;
                 ally.shield = Math.max(ally.shield ?? 0, unit.maxHp * shieldRatio);
@@ -1425,7 +1436,7 @@ export class ZCSkillResolutionSystem {
         const pullRadius = Math.max(0, parameters.stormPullRadius ?? 0) * scale;
         const travelSpeed = Math.max(0, definition.moveSpeed);
         const lock = context.currentTarget(unit);
-        const lockedTarget = lock && lock.kind === 'unit' && lock.id > 0 ? lock : null;
+        const lockedTarget = lock && lock.kind === ZCCombatTargetKind.Unit && lock.id > 0 ? lock : null;
         const chaseTarget = lockedTarget ?? this.stormDeliveryTarget(unit, origin, context, definition, scale);
         const arriveRange = radiusTable * scale * 0.25;
         const canTravel = chaseTarget ? travelSpeed > 0 : false;
@@ -1498,7 +1509,7 @@ export class ZCSkillResolutionSystem {
         let bestDistance = Number.POSITIVE_INFINITY;
         for (const other of context.unitById.values()) {
             if (other.id === unit.id || other.owner === unit.owner) continue;
-            if (other.battleState === 'dead' || other.hp <= 0) continue;
+            if (other.battleState === ZCUnitBattleState.Dead || other.hp <= 0) continue;
             const otherDefinition = context.effectiveDefinition(other);
             if (otherDefinition.flying && !definition.canAttackAir) continue;
             const position = context.unitPosition(other);
@@ -1553,7 +1564,7 @@ export class ZCSkillResolutionSystem {
         const targetOwner = target ? ZCAttackResolutionSystem.targetOwner(state, target, context) : (unit.owner === ZCOwner.Player
             ? ZCOwner.Enemy : ZCOwner.Player);
         const targetCardId = target ? target.cardId : null;
-        const targetUnitId = target && target.kind === 'unit' ? target.id : undefined;
+        const targetUnitId = target && target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
         // 修复 P1-1：计算暴击与 floatTextKind
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const counterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(unit, targetOwner, targetCardId, context, targetUnitId);
@@ -1664,7 +1675,7 @@ export class ZCSkillResolutionSystem {
         if (!target) return false;
         const targetOwner = ZCAttackResolutionSystem.targetOwner(state, target, context);
         const targetCardId = target.cardId;
-        const targetUnitId = target.kind === 'unit' ? target.id : undefined;
+        const targetUnitId = target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
         // 修复 P1-1：计算暴击与 floatTextKind
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const counterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(unit, targetOwner, targetCardId, context, targetUnitId);
@@ -1738,7 +1749,7 @@ export class ZCSkillResolutionSystem {
             : unit.facingRadians;
         const inFan: { unit: ZCUnitState; distance: number }[] = [];
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x;
             const dy = pos.y - origin.y;
@@ -1799,6 +1810,7 @@ export class ZCSkillResolutionSystem {
             radius,
             damage: 0,
             empowered: false,
+            audioCue: ZCCombatAudioCue.Mute,
             startedAt: state.elapsedSeconds,
             durationSeconds: ZC_EFFECT_TUNING.fanSweepSeconds,
         });
@@ -1841,7 +1853,7 @@ export class ZCSkillResolutionSystem {
         };
         const victims: { unit: ZCUnitState; distance: number }[] = [];
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const distance = distanceToSegment(pos.x, pos.y);
             if (distance > hitRadius) continue;
@@ -1902,6 +1914,7 @@ export class ZCSkillResolutionSystem {
                 radius: 0,
                 damage: 0,
                 empowered: false,
+                audioCue: ZCCombatAudioCue.Mute,
                 startedAt: state.elapsedSeconds,
                 durationSeconds: ZC_DASH_GUARD_SECONDS,
             });
@@ -1927,7 +1940,7 @@ export class ZCSkillResolutionSystem {
         const origin = options.origin ?? context.unitPosition(unit);
         const candidates: { unit: ZCUnitState; distance: number }[] = [];
         for (const candidate of options.targetUnit ? [options.targetUnit] : state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === 'dead' || candidate.hp <= 0) continue;
+            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             if (options.attackableTargetsOnly && !ZCTargetingSystem.isSkillEnemy(unit, candidate, context)) continue;
             const pos = context.unitPosition(candidate);
             const dist = Math.hypot(pos.x - origin.x, pos.y - origin.y);
@@ -1998,6 +2011,7 @@ export class ZCSkillResolutionSystem {
                     radius: 0,
                     damage: 0,
                     empowered: false,
+                    audioCue: ZCCombatAudioCue.Mute,
                     startedAt: state.elapsedSeconds,
                     durationSeconds: ZCCombatSystem.attackTravelSeconds(
                         ZCCombatEventType.Projectile, length, speed, ZC_PROJECTILE_MISS_DISTANCE),
@@ -2036,7 +2050,7 @@ export class ZCSkillResolutionSystem {
         //  各自随机的落点」，表现与结算解耦 —— 箭落哪由 `flyTo*` 决定，伤害仍按
         //  上面挑出来的 `victims` 逐个结算（否则每一颗都要改命中判定，等于重做这套技能）。
         //  散布中心取敌群质心（有敌人时）⇒ 箭雨朝敌群方向撒，不会一半扎在自己脚下。
-        const rain = zcBulletRainStyleOf(unit.unitId, 'strike');
+        const rain = zcBulletRainStyleOf(unit.unitId, ZCBulletRainChannel.Strike);
         if (rain) {
             const origin = context.unitPosition(unit);
             const originX = origin.x;
@@ -2105,6 +2119,7 @@ export class ZCSkillResolutionSystem {
                     radius: Math.max(1, splashRadius),
                     damage: 0,
                     empowered: false,
+                    audioCue: ZCCombatAudioCue.Mute,
                     startedAt: fireAt,
                     //  子弹到点即摘（原来 `max(0.3, 飞行时长)` 会让它
                     //  在落点上多停一会儿，看起来像「箭插在地上」）。命中特效另起一条事件。
@@ -2136,6 +2151,7 @@ export class ZCSkillResolutionSystem {
                     radius: 1,
                     damage: 0,
                     empowered: false,
+                    audioCue: ZCCombatAudioCue.Mute,
                     startedAt: impact.startedAt,
                     durationSeconds: impact.durationSeconds,
                 });
@@ -2169,6 +2185,7 @@ export class ZCSkillResolutionSystem {
                 radius: Math.max(1, splashRadius),
                 damage,
                 empowered: false,
+                audioCue: ZCCombatAudioCue.Mute,
                 startedAt: state.elapsedSeconds,
                 durationSeconds: 0.3,
                 //  杰克藕「戈壁箭雨」每波的那几支箭从目标上方掉下来。
@@ -2191,7 +2208,7 @@ export class ZCSkillResolutionSystem {
             const bystanders: { unit: ZCUnitState; distance: number }[] = [];
             for (const bystander of state.units) {
                 if (bystander === victim || bystander.owner === unit.owner) continue;
-                if (bystander.battleState === 'dead' || bystander.hp <= 0) continue;
+                if (bystander.battleState === ZCUnitBattleState.Dead || bystander.hp <= 0) continue;
                 const pos = context.unitPosition(bystander);
                 const dist = Math.hypot(pos.x - point.x, pos.y - point.y);
                 if (dist > splashRadius) continue;
@@ -2226,7 +2243,7 @@ export class ZCSkillResolutionSystem {
         const shooter = context.unitById.get(projectile.sourceUnitId);
         let hit = 0;
         for (const victim of context.unitsInRadius(hexId, radiusHex)) {
-            if (victim.owner === projectile.owner || victim.battleState === 'dead' || victim.hp <= 0) continue;
+            if (victim.owner === projectile.owner || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
             const position = context.unitPosition(victim);
             if (distance(projectile.x, projectile.y, position.x, position.y) > radius) continue;
             const multiplier = ZCAttackResolutionSystem.projectileCounterMultiplier(

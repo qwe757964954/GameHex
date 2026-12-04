@@ -64,7 +64,7 @@ export interface ITerritoryLevelInfoOptions {
 export function buildTerritoryLevelInfo(options: ITerritoryLevelInfoOptions): ITerritoryLevelInfoContent | null {
     const { site, stage, progress, pendingFixedResourceCells, startingBattle } = options;
     if (!site) return null;
-    if (site.type !== TERRITORY_SITE_TYPE.stage && site.type !== TERRITORY_SITE_TYPE.boss) return null;
+    if (site.type !== TERRITORY_SITE_TYPE.Stage && site.type !== TERRITORY_SITE_TYPE.Boss) return null;
 
     const title = stage
         ? `${stage.isBoss ? TERRITORY_TEXTS.bossStageTitle : TERRITORY_TEXTS.stageTitle}  ${stage.stage}`
@@ -134,7 +134,7 @@ export interface ITerritoryPlayerStageOptions {
 /** 纯函数：组装异步 PVP 关卡详情展示数据。 */
 export function buildTerritoryPlayerStage(options: ITerritoryPlayerStageOptions): ITerritoryPlayerStageContent | null {
     const { site, stage, pendingFixedResourceCells, startingBattle } = options;
-    if (!site || site.type !== TERRITORY_SITE_TYPE.asyncPvp) return null;
+    if (!site || site.type !== TERRITORY_SITE_TYPE.AsyncPvp) return null;
     const rewards: { resId: number; amount: number }[] = [];
     if (stage) {
         for (let i = 0; i < stage.idleRewards.length; i++) {

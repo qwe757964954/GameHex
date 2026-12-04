@@ -28,7 +28,7 @@ import type { ITerritoryMonsterBoxGroup } from '../assets/script/app/territory/m
 function patrolChestSite(cellId = 42): TerritorySite {
     return {
         id: `patrol_${cellId}`,
-        type: TERRITORY_SITE_TYPE.patrolChest,
+        type: TERRITORY_SITE_TYPE.PatrolChest,
         cellId,
         footprint: [cellId],
         unlock: { silver: 0 },
@@ -54,7 +54,7 @@ const GROUP: ITerritoryMonsterBoxGroup = {
 const STAGE = { levelId: 10001 } as unknown as TerritoryCampaignStage;
 
 test('非巡逻宝箱站点 ⇒ 不出详情（别的站点仍走各自面板）', () => {
-    const stageSite = { ...patrolChestSite(7), type: TERRITORY_SITE_TYPE.stage } as TerritorySite;
+    const stageSite = { ...patrolChestSite(7), type: TERRITORY_SITE_TYPE.Stage } as TerritorySite;
     assert.equal(buildTerritoryMonsterBoxDetail({ site: stageSite, stage: STAGE, group: GROUP, lv: 2 }), null);
     assert.equal(buildTerritoryMonsterBoxDetail({ site: null, stage: STAGE, group: GROUP, lv: 2 }), null);
 });

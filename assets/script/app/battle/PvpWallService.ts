@@ -1,5 +1,6 @@
 import { RequestMsg, type ProtoInput } from '../../framework/net/RequestMsg';
 import { GameNet } from '../net/GameNet';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export interface IPvpWallInfo {
     readonly wall: Readonly<CmdPvpWall>;
@@ -30,7 +31,7 @@ async function send<TRequest, TResponse>(
     const status = await GameNet.instance.request(() => new RequestPvpWall<TRequest, TResponse>(
         protoName, body, caller, value => { response = value; },
     ), { tag: 'PvpWallService' });
-    return status === 'ok' ? response : null;
+    return status === NetRequestStatus.Ok ? response : null;
 }
 
 function isUInt32(value: number): boolean {

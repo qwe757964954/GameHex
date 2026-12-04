@@ -6,6 +6,7 @@ import type { ZCFaction, ZCOwner } from './ZCMapConfig';
 import type { ZCPvpTileType } from './ZCPvpTileRules';
 import type { ZCStatusSystemSnapshot } from './ZCStatusEffect';
 import type { ZCLegacyBuffApplication } from './ZCLegacySkillEffect';
+import type { IZCAiArtifactState } from './systems/ZCArtifactSystem';
 
 /** 渲染读取实时状态；只有 exportSnapshot() 返回可独立修改的存档。 */
 export type DeepReadonly<T> = T extends object
@@ -87,8 +88,16 @@ export enum ZCCombatFloatTextKind {
     Artifact = 'artifact',
 }
 
+/** 非伤害类的战斗飘字类型（与 `ZCCombatFloatTextKind` 共同构成完整 `ZCFloatTextKind`）。 */
+export enum ZCExtraFloatTextKind {
+    Heal = 'heal',
+    Miss = 'miss',
+    Gold = 'gold',
+    GoldIncome = 'goldincome',
+}
+
 /** 完整飘字类型，包含伤害、治疗、闪避及金币掉落/产出。 */
-export type ZCFloatTextKind = `${ZCCombatFloatTextKind}` | 'heal' | 'miss' | 'gold' | 'goldincome';
+export type ZCFloatTextKind = ZCCombatFloatTextKind | ZCExtraFloatTextKind;
 
 export interface ZCHexState {
     neutralFeature?: IZCNeutralFeatureState;
@@ -373,6 +382,23 @@ export interface IZCNeutralFeatureState {
     patrol?: IZCMonsterPatrolState;
 }
 
+/** 短生命周期战斗事件对应的音效口径；缺省由表现层按事件身份兜底判定。 */
+export enum ZCCombatAudioCue {
+    Attack = 'attack',
+    Skill = 'skill',
+    Explosion = 'explosion',
+    Mute = 'mute',
+}
+
+/** 一次性战斗音效事件（逻辑层在施法/开火当拍推入队列，取走即空，不进快照）。 */
+export interface ZCCombatAudioCueEvent {
+    id: number;
+    owner: ZCOwner;
+    trait: ZCAttackTrait;
+    kind: Exclude<ZCCombatAudioCue, ZCCombatAudioCue.Mute>;
+    startedAt: number;
+}
+
 /** 短生命周期战斗表现事件（逻辑层产生，视图层只读消费，不进快照）。 */
 export interface ZCCombatEvent {
     id: number;
@@ -385,6 +411,8 @@ export interface ZCCombatEvent {
     effectKey: string | null;
     projectileKey: string | null;
     effectPrefabPath?: string | null;
+    /** 显式音效语义；技能复用爆炸素材时标 {@link ZCCombatAudioCue.Skill}，纯视觉或持续波次标 {@link ZCCombatAudioCue.Mute}。 */
+    audioCue?: ZCCombatAudioCue;
     fromX: number;
     fromY: number;
     toX: number;
@@ -394,6 +422,12 @@ export interface ZCCombatEvent {
     empowered: boolean;
     startedAt: number;
     durationSeconds: number;
+    /**
+     * 序列帧弹体的**飞行段**时长（秒）；缺省等于 `durationSeconds`。
+     * 「飞行 + 落地演出」两段式的弹体（战士通用剑气）才带：
+     * 位置插值只走这一段，剩下的尾段停在落点劈，不该继续往前飘。
+     */
+    flightSeconds?: number;
     /** 定格光束表现（长度固定，仅淡出，不参与判定与伤害）。 */
     beamHold?: boolean;
     /** 表现由小长大的时长（秒）；缺省为 0（不生长，直接为预制体尺寸）。 */
@@ -599,8 +633,8 @@ export interface ZCFloatText {
     durationSeconds: number;
 }
 
-/** 受击特效挂载目标类型（单位/建筑/城墙）。 */
-export type ZCHitFxSurface = 'unit' | 'building' | 'wall';
+/** 受击特效挂载目标类型（复用 `ZCCombatTargetKind` 单一真源）。 */
+export type ZCHitFxSurface = ZCCombatTargetKind;
 
 /** 受击特效展示项（纯表现，不进快照）。 */
 export interface ZCHitFx {
@@ -762,6 +796,7 @@ export interface ZCSnapshot {
     artifactCharge: number;
     artifactCooldown: number;
     enemyFrozenSeconds: number;
+    aiArtifacts?: Partial<Record<ZCOwner, IZCAiArtifactState>>;
     status: ZCGameStatus;
     resultReason: string;
     hexes: ZCHexState[];
@@ -973,7 +1008,9 @@ export interface ZCGroundZoneState {
 }
 
 /** 动作失败机器可读原因码（表现层据此触发专属反馈，如金币不足抖动）。 */
-export type ZCActionFailureReason = 'insufficientGold';
+export enum ZCActionFailureReason {
+    InsufficientGold = 'insufficientGold',
+}
 
 export interface ZCActionResult {
     ok: boolean;

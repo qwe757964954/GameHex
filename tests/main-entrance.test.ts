@@ -239,37 +239,37 @@ test('indexOpenRowsByRefId：重复 refId 取先出现的那行，非法 refId �
 // ── 真实 open 表 ─────────────────────────────────────────────────────
 
 test('真实 open.json：belond 全量是左 8 / 右 4', () => {
-    assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.left).length, 8);
-    assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.right).length, 4);
+    assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.Left).length, 8);
+    assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.Right).length, 4);
 });
 
 test('真实 open.json：未登录（拿不到 CmdRole）时左 1 / 右 2', () => {
     // 老端 `vo == null ⇒ false`：带条件的全隐藏，只剩 410 月卡 / 206 好友 / 301 邮件
-    assert.deepEqual(visibleRefIds(EntranceBelond.left, GUEST), [410]);
-    assert.deepEqual(visibleRefIds(EntranceBelond.right, GUEST), [206, 301]);
+    assert.deepEqual(visibleRefIds(EntranceBelond.Left, GUEST), [410]);
+    assert.deepEqual(visibleRefIds(EntranceBelond.Right, GUEST), [206, 301]);
 });
 
 test('真实 open.json：新手（1 级 / 没过关）时左 2 / 右 3', () => {
     // 左：首充（没充过 ⇒ 显示）+ 月卡；礼包/战令要过关 1、转盘要活动数据 ⇒ 全隐藏
-    assert.deepEqual(visibleRefIds(EntranceBelond.left, NEWBIE), [101, 410]);
+    assert.deepEqual(visibleRefIds(EntranceBelond.Left, NEWBIE), [101, 410]);
     // 右：七日（第 1 天在 1~7 窗口内）+ 好友 + 邮件；活动要过关 1 ⇒ 隐藏
-    assert.deepEqual(visibleRefIds(EntranceBelond.right, NEWBIE), [202, 206, 301]);
+    assert.deepEqual(visibleRefIds(EntranceBelond.Right, NEWBIE), [202, 206, 301]);
 });
 
 test('真实 open.json：老玩家（100 级 / 全通关 / 第 30 天）时左 4 / 右 3', () => {
     // 左：首充 + 礼包 + 战令 + 月卡；4 个转盘入口仍隐藏（Demo3.8 没有活动数据）
-    assert.deepEqual(visibleRefIds(EntranceBelond.left, VETERAN), [101, 103, 104, 410]);
+    assert.deepEqual(visibleRefIds(EntranceBelond.Left, VETERAN), [101, 103, 104, 410]);
     // 右：活动（过关 1）+ 好友 + 邮件；七日过了 7 天窗口 ⇒ 隐藏
-    assert.deepEqual(visibleRefIds(EntranceBelond.right, VETERAN), [102, 206, 301]);
+    assert.deepEqual(visibleRefIds(EntranceBelond.Right, VETERAN), [102, 206, 301]);
 });
 
 test('真实 open.json：首充买完最后一档后，首充入口消失', () => {
-    assert.equal(visibleRefIds(EntranceBelond.left, FIRST_RECHARGE_DONE).includes(101), false);
-    assert.equal(visibleRefIds(EntranceBelond.left, VETERAN).includes(101), true);
+    assert.equal(visibleRefIds(EntranceBelond.Left, FIRST_RECHARGE_DONE).includes(101), false);
+    assert.equal(visibleRefIds(EntranceBelond.Left, VETERAN).includes(101), true);
 });
 
 test('真实 open.json：左侧 entry 顺序按 order 升序（order 并列时按 refId）', () => {
-    const items = collectEntranceItems(OPEN_ROWS, EntranceBelond.left);
+    const items = collectEntranceItems(OPEN_ROWS, EntranceBelond.Left);
     assert.deepEqual(items.map((i) => i.refId), [101, 103, 104, 410, 422, 424, 425, 426]);
     // 422/424/425/426 全是 order=6，按 refId 升序 —— 不依赖读表返回顺序
     assert.deepEqual(items.slice(4).map((i) => i.order), [6, 6, 6, 6]);

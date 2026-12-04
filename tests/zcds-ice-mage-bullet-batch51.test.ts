@@ -204,12 +204,11 @@ test('④ ~8MB 素材不进首包预热，只按阵容随对局加载', () => {
 /* --------------------------------------------------- ⑤ 弹道分支的接线 */
 
 test('⑤ 弹道分支也吃朝向偏移：否则「正前方不是 +X」的弹体一律横着飞', () => {
-    //  2026-11-25 第 51 批补的：`ZCCombatEffectView` 的 projectile 分支原来只给纯弹道角度。
-    assert.match(
-        VIEW_SOURCE,
-        /const angle = zcCombatEffectFacingDegrees\(\s*Math\.atan2\(mapToViewY\(event\.toY - event\.fromY\), mapToViewX\(event\.toX - event\.fromX\)\) \* 180 \/ Math\.PI,\s*zcCombatEffectFlightOf\(event\.effectPrefabPath\),\s*\);/,
-        'projectile 与 melee 飞行分支必须是同一套「弹道 + 偏移」算式',
-    );
+    const projectile = VIEW_SOURCE.slice(VIEW_SOURCE.indexOf('private renderProjectile('), VIEW_SOURCE.indexOf('private renderFlyIn('));
+    assert.match(projectile, /const flight = zcCombatEffectFlightOf\(event\.effectPrefabPath\);/);
+    assert.match(projectile, /zcCombatEffectFacingDegrees\(\s*this\.trajectoryDegrees\(event\),\s*flight,/);
+    assert.match(VIEW_SOURCE, /Math\.atan2\(mapToViewY\(event\.toY - event\.fromY\), mapToViewX\(event\.toX - event\.fromX\)\)/,
+        '弹道角在屏幕空间计算');
     //  幂等：这三行在文件里只出现三次（别处不许再写一份）。
     //  第 55 批（2026-11-26）从 2 变 3：飞入段改成二次贝塞尔后，朝向要走**切线角**，
     //  但外层仍然是同一个 `zcCombatEffectFacingDegrees(弹道角, 素材偏移)` —— 三处共用一套。

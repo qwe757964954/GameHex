@@ -5,7 +5,7 @@ import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from './ZCCombatCatalog';
 export const ZC_BATTLE_SHELL_PATHS = {
     // 棋盘图层顺序由 prefab 子节点声明。
     hud: 'ui/ZCGameHUD', board: 'ui/ZCGameBoard', hex: 'ui/ZCGameHex',
-    unit: 'ui/ZCGameUnit', effect: 'ui/ZCGameEffect', wall: 'ui/ZCGameWall',
+    unit: 'ui/ZCGameUnit', effect: 'ui/ZCGameEffect',
     wallLayer: 'ui/ZCGameWallLayer', floatText: 'ui/ZCGameFloatText',
     cardReveal: 'ui/ZCGameCardReveal', legendBanner: 'ui/ZCGameLegendBanner',
     killBanner: 'ui/ZCGameKillBanner',
@@ -69,9 +69,18 @@ export const ZC_ARTIFACT_WATER_ART_ROOT = `${BATTLE_PROJECTILES_DIRECTORY}/全�
  */
 export const ZC_ICE_SLAM_ART_ROOT = `${BATTLE_PROJECTILES_DIRECTORY}/急冻瓜_冰山陨落`;
 
+/**
+ * 「战士通用剑气」的序列帧目录（12 张 444×187，`070-1-Skill_1_23 … _34`）。
+ * 与冰山陨落同一套「壳 + 扫目录帧」口径：prefab 只做尺寸/锚点，帧由 loadSortedSpriteFrames
+ * 扫给 `ZCWarriorQiFrames`，视图按 `ZCWarriorQiFx.zcWarriorQiFrame` 分三段换帧。
+ * 🔴 目录里只许有这 12 张，而且**不能放 `.pac`**：auto-atlas 的 `removeImageInBundle`
+ * 会把原图移出 bundle，运行时扫目录一张都拿不到（症状是剑气整段不出现、零报错）。
+ */
+export const ZC_WARRIOR_QI_ART_ROOT = `${BATTLE_PROJECTILES_DIRECTORY}/战士通用剑气`;
+
 export const ZC_BATTLE_DOWNLOAD_PREFABS = [
     ZC_BATTLE_SHELL_PATHS.hud, ZC_BATTLE_SHELL_PATHS.board, ZC_BATTLE_SHELL_PATHS.hex,
-    ZC_BATTLE_SHELL_PATHS.unit, ZC_BATTLE_SHELL_PATHS.effect, ZC_BATTLE_SHELL_PATHS.wall,
+    ZC_BATTLE_SHELL_PATHS.unit, ZC_BATTLE_SHELL_PATHS.effect,
     ZC_BATTLE_SHELL_PATHS.wallLayer, ZC_BATTLE_SHELL_PATHS.floatText,
 ] as const;
 

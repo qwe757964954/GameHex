@@ -143,10 +143,6 @@ export class ZCGuidePanel extends PopupBase {
     private renderItem(itemNode: Node, index: number): void {
         const entry = this.entries[index];
         const item = itemNode.getComponent(ZCGuideItem);
-        if (!entry) {
-            item.clear();
-            return;
-        }
         const iconFrame = entry.icon === null ? null : this.iconFrames.get(entry.icon) ?? null;
         item.render(entry, iconFrame, this.rewardColumns);
     }

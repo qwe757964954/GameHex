@@ -16,6 +16,7 @@ import {
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { playerInfoRepository } from './PlayerInfoRepository';
 import type { IRenameCostInfo, IPlayerInfoRepository } from './PlayerInfoRepository';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -293,7 +294,7 @@ export class RenamePage extends PopupBase {
 
             const result = await this.repo.rename(name);
             if (!this.alive) return;
-            if (result === 'ok') {
+            if (result === NetRequestStatus.Ok) {
                 Toast.show(PLAYER_INFO_TEXTS.renameSuccess);
                 this.close(PopupCloseReason.Manual);
             } else {

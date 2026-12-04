@@ -41,7 +41,7 @@ import { reportGuideComplete } from '../../guide/application/GuideEvents';
 import type { ZCSpawnSelection } from '../model/ZCSpawnSelection';
 import { resolveZCSpawnRegionHints } from '../model/ZCSpawnRegionHint';
 import type { IZCSpawnRegionHint } from '../model/ZCSpawnRegionHint';
-import type { ZCMatchMap } from '../model/ZCMatchConfig';
+import type { ZCMatchConfig, ZCMatchMap } from '../model/ZCMatchConfig';
 import {
     ZCBuildingType,
     type DeepReadonly,
@@ -53,9 +53,9 @@ import {
     type ZCNeutralReward,
     type ZCProjectileState,
     type ZCSkillAnnounce,
-    type ZCUnitState,
+    type ZCUnitState, ZCGameStatus, ZCUnitBattleState,
 } from '../model/ZCGameTypes';
-import { ZC_OWNER_ORDER } from '../model/ZCMapConfig';
+import { ZC_OWNER_ORDER, ZCCityMode } from '../model/ZCMapConfig';
 import { ZCFaction, ZCHexConfig, ZCOwner } from '../model/ZCMapConfig';
 import type { ZCMapResolvedResource } from '../model/ZCMapConfig';
 import type { ZCBattlePresentationEvents, ZCCaptainRespawn, ZCGameRenderFrame } from '../model/ZCGameRenderFrame';
@@ -212,13 +212,6 @@ interface ZCRenderWorldOptions {
     unitVisualPrefabs: ReadonlyMap<ZCUnitId, Prefab>;
     /** image/buildings 下的建筑外观帧（按图片名索引）；缺失时视图回退 prefab 绑定图。*/
     buildingFrames?: ReadonlyMap<string, SpriteFrame>;
-    /** image/walls 下的城墙砖帧（up/down/rightUp/rightDown）；缺失时回退 wall prefab 通用墙砖。*/
-    wallFrames?: ReadonlyMap<string, SpriteFrame>;
-    /**
-     * 城墙砖接缝材质（`shaders/wall-tile.effect` 实例：连接端暗线用砖内颜色覆盖）。
-     * 材质保持墙砖原 alpha，避免重叠不足时露出地块；缺失（null/undefined）时使用默认材质。
-    */
-    wallMaterial?: Material | null;
     /** 所有非己方 Spine 共享的整体外轮廓（放大副本）effect；缺省 ⇒ 只关闭该表现。*/
     unitOutlineCopyEffect?: EffectAsset | null;
     /** 地块抬起后原位地面的底部发光序列帧（`image/effects/hex_ground_glow`，已按帧序）。 缺省 / 空数组 ⇒ 不画光（其余表现不受影响）。 */
@@ -232,6 +225,7 @@ interface ZCRenderWorldOptions {
     artifactClaimBurstFrames?: readonly SpriteFrame[];
     effectPrefab: Prefab | null;
     effectVisualPrefabs: ReadonlyMap<string, Prefab>;
+    projectileTrailFrames?: ReadonlyMap<string, SpriteFrame>;
     allowGenericEffects?: boolean;
     floatTextPrefab: Prefab | null;
     /** 抽卡小卡牌 prefab；缺失时只少一层表现，不影响对局。*/
@@ -313,7 +307,6 @@ interface ZCRenderWorldOptions {
      * 坐标每帧按 `hitFx.x/y` 写，不依赖宿主存活；`get(trait)` 拿不到就跳过，不猜默认职业。
      */
     hitFxPrefabs?: ReadonlyMap<ZCAttackTrait, Prefab>;
-    wallPrefab: Prefab | null;
 }
 
 /**
@@ -640,10 +633,8 @@ export class ZCGameRenderWorld {
         });
         this.wallRenderer = new ZCWallRenderer({
             wallGeometry: this.wallGeometry,
-            wallPrefab: options.wallPrefab,
             wallLayer: options.wallLayer,
-            wallMaterial: options.wallMaterial ?? null,
-            wallFrames: options.wallFrames ?? new Map(),
+            frames: options.buildingFrames ?? new Map(),
         });
         // 中立资源飞行特效挂 HUD 根（全屏演出层）：金币栏 / 神器按钮的坐标才能和格子
         // 世界坐标混算。缺帧 / 缺目标节点 ⇒ 特效类内部静默跳过，不影响对局。
@@ -657,6 +648,10 @@ export class ZCGameRenderWorld {
     }
 
     /** 选点阶段传 ZCMatchMap（无 model），按 select 地图的 playable 格建实体； 正式战斗传入明确的地图配置，按该 map 建实体。 */
+    setWallSkins(ownerWallIds: ZCMatchConfig['ownerWallIds']): void {
+        this.wallRenderer.setWallSkins(ownerWallIds);
+    }
+
     initialize(mapConfig: ZCMatchMap): void {
         this.clearSpawnRegionHints();
         // 换局 / 换图后选点缓存键必须失效，否则新一局的首次整盘渲染会被上一局的键挡掉。
@@ -1099,7 +1094,7 @@ export class ZCGameRenderWorld {
     }
 
     private renderNeutralFeatures(frame: ZCGameRenderFrame): void {
-        if (frame.mapConfig.cityMode === 'select') return;
+        if (frame.mapConfig.cityMode === ZCCityMode.Select) return;
         // 直接调用（单测 / 首帧早于 renderStatic）时先补一次索引；正常帧由静态刷新维护。
         if (!this.neutralFeatureSetReady) this.refreshNeutralFeatureHexIds(frame);
         const now = this.visualTime(frame);
@@ -1219,7 +1214,7 @@ export class ZCGameRenderWorld {
         if (this.hintOutlineSettled) return;
         // 对局已经结束（结算演出 / 扫场）⇒ 直接收手：提示是给"还能点"的阶段用的，
         // 一直呼吸到结算画面里会压在胜利扫场上。这条也顺带把结账做了。
-        if (frame.snapshot.status !== 'playing') {
+        if (frame.snapshot.status !== ZCGameStatus.Playing) {
             this.renderHintOutline(null, 0);
             this.hintOutlineSettled = true;
             return;
@@ -1965,7 +1960,7 @@ export class ZCGameRenderWorld {
             renderArgs.playerGold = frame.snapshot.playerGold;
             renderArgs.cooldown = hex.cooldown;
             renderArgs.now = now;
-            renderArgs.hideNeutralResourceLabel = frame.mapConfig.cityMode === 'select';
+            renderArgs.hideNeutralResourceLabel = frame.mapConfig.cityMode === ZCCityMode.Select;
             // hideNeutralResourceLabel: frame.mapConfig.cityMode === 'select'
             renderArgs.boundaryMask = boundaryMasks.get(state.id) ?? 0;
             renderArgs.activation = hex.activation;
@@ -2019,7 +2014,7 @@ export class ZCGameRenderWorld {
         if (!respawns || !respawns.size) return;
         for (const info of respawns.values()) {
             const view = this.hexViewOf(info.hexId);
-            if (view) view.advanceCaptainRespawn(info.progress);
+            if (view) view.advanceCaptainRespawn(info.progress, info.secondsLeft);
         }
     }
 
@@ -2168,7 +2163,7 @@ export class ZCGameRenderWorld {
             map.homes,
             {
                 ownerOf: (hexId) => ownerById.get(hexId) ?? 'neutral',
-                sectionOwnerOf: (hexId) => (selection.regionOwnerOf(hexId) ?? 'neutral') as ZCFaction,
+                sectionOwnerOf: (hexId) => selection.regionOwnerOf(hexId) ?? 'neutral',
                 // 终点色与底图 / 轮廓同源：开局那一刻中立格都还不可开发，所以事实上全落回中立观感；
                 // 走同一个 `territoryTintOwner` 是为了「万一它已经可开发」也不会在收工那一帧跳色。
                 tintOwnerOf: (hexId) => {
@@ -2262,7 +2257,7 @@ export class ZCGameRenderWorld {
         //  悬空高度带到这个单位身上（表现为随机某个兵凭空浮起来）。
         presentation.castLiftPx = this.castLiftByUnit.get(unit.id) ?? 0;
         const flight = unit.portalFlight;
-        if (flight && unit.battleState !== 'dead' && portalFlightProgress(flight.startedAt, presentation.now) < 1) {
+        if (flight && unit.battleState !== ZCUnitBattleState.Dead && portalFlightProgress(flight.startedAt, presentation.now) < 1) {
             const progress = portalFlightProgress(flight.startedAt, presentation.now);
             const from = frame.mapConfig.hexes[flight.fromHexId];
             presentation.x = mapToViewX(from.x + (unit.freeX - from.x) * progress);
@@ -2286,13 +2281,13 @@ export class ZCGameRenderWorld {
             // 主城 / 金矿的抖动走的是产金那条表现事件，两者别混。
             const barracksHexId = unit.portalFlight ? unit.portalFlight.barracksHexId : unit.sourceHexId;
             const barracksHex = frame.hexesById.get(barracksHexId);
-            if (barracksHex && barracksHex.state.building === 'barracks') {
+            if (barracksHex && barracksHex.state.building === ZCBuildingType.Barracks) {
                 this.triggerBuildingShake(barracksHexId, presentation.now);
             }
         }
         // 阵亡特效：判死那一帧播，坐标取 `presentation.x/y`（视图坐标，已含插值）。
         // 挂 mapLayer 不挂宿主、按 unitId 去重只播一次 —— 口径都在 `ZCEffectPool.playDeathFx`。
-        if (unit.battleState === 'dead') {
+        if (unit.battleState === ZCUnitBattleState.Dead) {
             this.effectPool.playDeathFx(presentation.x, presentation.y, unit.id, this.visualTime(frame));
         }
     }
@@ -2574,7 +2569,8 @@ export class ZCGameRenderWorld {
                     event.effectPrefabPath,
  // 事件级染色：文明之火复用灼热地带的图但要蓝色，
                     //  而火焰树妖自己的灼热地带保持紫 ⇒ 颜色跟着事件走，不覆盖路径表。
-                    event.tint);
+                    event.tint,
+                    event.effectPrefabPath ? this.options.projectileTrailFrames?.get(event.effectPrefabPath) : undefined);
                 entityId = this.createEntity('effect', event.id, node);
                 this.pooledEntityKeys.set(entityId, key);
                 this.effectViews.set(entityId, view);
@@ -2684,7 +2680,7 @@ export class ZCGameRenderWorld {
     }
 
     private visualTime(frame: ZCGameRenderFrame): number {
-        return frame.snapshot.elapsedSeconds + (frame.snapshot.status === 'playing' ? frame.snapshot.pendingSeconds ?? 0 : 0);
+        return frame.snapshot.elapsedSeconds + (frame.snapshot.status === ZCGameStatus.Playing ? frame.snapshot.pendingSeconds ?? 0 : 0);
     }
 
 }

@@ -47,7 +47,7 @@ from patch_guide_weak_steps import (  # noqa: E402
     write_zip,
 )
 
-STEP = '8-1'
+STEP = '7-1'   # 2026-12-03 步骤表顺延：收尾步原 8-1
 MASK = 'holeThrough'
 HINT_ADD = ' / holeThrough 挖孔穿透（压暗与挖孔同 hole，孔外点击不拦截）'
 

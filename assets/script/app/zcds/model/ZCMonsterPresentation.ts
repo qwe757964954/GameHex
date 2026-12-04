@@ -76,7 +76,11 @@ export function zcMonsterFocusLabelY(halfButton: number, halfLabel: number,
  * awake 已激活可集火，叠加暗红色提示正在交战目标；
  * captured 已被玩家方打下并占领，恢复正常亮色。
  */
-export type ZCMonsterTintState = 'sleep' | 'awake' | 'captured';
+export enum ZCMonsterTintState {
+    Sleep = 'sleep',
+    Awake = 'awake',
+    Captured = 'captured',
+}
 
 export interface IZCMonsterTint {
     readonly r: number;
@@ -103,10 +107,10 @@ export const ZC_MONSTER_AWAKE_GREEN = 0x54;
 export const ZC_MONSTER_AWAKE_BLUE = 0x54;
 
 export const ZC_MONSTER_TINTS: Readonly<Record<ZCMonsterTintState, IZCMonsterTint>> = Object.freeze({
-    sleep: { r: ZC_MONSTER_SLEEP_GRAY, g: ZC_MONSTER_SLEEP_GRAY, b: ZC_MONSTER_SLEEP_GRAY, a: ZC_MONSTER_SLEEP_ALPHA },
-    awake: { r: ZC_MONSTER_AWAKE_RED, g: ZC_MONSTER_AWAKE_GREEN, b: ZC_MONSTER_AWAKE_BLUE, a: 255 },
+    [ZCMonsterTintState.Sleep]: { r: ZC_MONSTER_SLEEP_GRAY, g: ZC_MONSTER_SLEEP_GRAY, b: ZC_MONSTER_SLEEP_GRAY, a: ZC_MONSTER_SLEEP_ALPHA },
+    [ZCMonsterTintState.Awake]: { r: ZC_MONSTER_AWAKE_RED, g: ZC_MONSTER_AWAKE_GREEN, b: ZC_MONSTER_AWAKE_BLUE, a: 255 },
     // 已被玩家占领的野怪不再额外染色，返回 null 由视图写入纯白原色。
-    captured: { r: 255, g: 255, b: 255, a: 255 },
+    [ZCMonsterTintState.Captured]: { r: 255, g: 255, b: 255, a: 255 },
 });
 
 /**
@@ -120,9 +124,9 @@ export function zcMonsterTintStateOf(input: {
     readonly hp: number;
 }): ZCMonsterTintState | null {
     if (!input.monster) return null;
-    if (input.owner !== 'neutral') return 'captured';
-    if (input.awake && (input.hp > 0 || !Number.isFinite(input.hp))) return 'awake';
-    return 'sleep';
+    if (input.owner !== 'neutral') return ZCMonsterTintState.Captured;
+    if (input.awake && (input.hp > 0 || !Number.isFinite(input.hp))) return ZCMonsterTintState.Awake;
+    return ZCMonsterTintState.Sleep;
 }
 
 /**
@@ -131,7 +135,7 @@ export function zcMonsterTintStateOf(input: {
  * 另外两态一律 1 —— `captured` 尤其不能留 0.35，否则打下来的野怪像还在睡。
  */
 export function zcMonsterIdleTimeScale(state: ZCMonsterTintState | null): number {
-    return state === 'sleep' ? 0.35 : 1;
+    return state === ZCMonsterTintState.Sleep ? 0.35 : 1;
 }
 
 // 集火操作不可用提示
@@ -141,10 +145,16 @@ export function zcMonsterIdleTimeScale(state: ZCMonsterTintState | null): number
  * notAdjacent 表示周围尚无己方已建成相邻地块；
  * cooldown 表示切换冷却时间尚未结束。
  */
-export type ZCMonsterFocusBlock = 'notAdjacent' | 'cooldown';
+export enum ZCMonsterFocusBlock {
+    NotAdjacent = 'notAdjacent',
+    Cooldown = 'cooldown',
+}
 
 /** 这一下真的切成功了，是「开」还是「关」。 */
-export type ZCMonsterFocusToggleKind = 'started' | 'cancelled';
+export enum ZCMonsterFocusToggleKind {
+    Started = 'started',
+    Cancelled = 'cancelled',
+}
 
 /**
  * 一次集火切换的结果：成功给 `kind`，被拦给 `reason`，什么都不该发生两个都是 `null`。
@@ -164,10 +174,10 @@ export interface IZCMonsterFocusToggleResult {
  * 也是用例唯一要断言的字符串。
  */
 export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | ZCMonsterFocusToggleKind, string>> = Object.freeze({
-    notAdjacent: '相邻地块才能集火野怪',
-    cooldown: '集火冷却中，请稍候',
-    started: '开始激活野怪',
-    cancelled: '集火取消',
+    [ZCMonsterFocusBlock.NotAdjacent]: '相邻地块才能集火野怪',
+    [ZCMonsterFocusBlock.Cooldown]: '集火冷却中，请稍候',
+    [ZCMonsterFocusToggleKind.Started]: '开始激活野怪',
+    [ZCMonsterFocusToggleKind.Cancelled]: '集火取消',
 });
 
 // 集火按钮三档视觉表现
@@ -179,7 +189,11 @@ export const ZC_MONSTER_FOCUS_TOAST: Readonly<Record<ZCMonsterFocusBlock | ZCMon
  * active 野怪已激活，同样循环、原色。
  * 灰只跟解锁走，不跟野怪三态走：按钮恒可点，能不能集火由模型判并弹吐司，再压灰会让人看不出能点。
  */
-export type ZCMonsterFocusSpineVisual = 'locked' | 'idle' | 'active';
+export enum ZCMonsterFocusSpineVisual {
+    Locked = 'locked',
+    Idle = 'idle',
+    Active = 'active',
+}
 
 /**
  * 按解锁条件与野怪状态算按钮视觉档位。tintState 仍是「野怪醒没醒」的唯一真源，
@@ -189,8 +203,8 @@ export function zcMonsterFocusSpineVisualOf(input: {
     readonly unlocked: boolean;
     readonly tintState: ZCMonsterTintState | null;
 }): ZCMonsterFocusSpineVisual {
-    if (!input.unlocked) return 'locked';
-    return input.tintState === 'sleep' ? 'idle' : 'active';
+    if (!input.unlocked) return ZCMonsterFocusSpineVisual.Locked;
+    return input.tintState === ZCMonsterTintState.Sleep ? ZCMonsterFocusSpineVisual.Idle : ZCMonsterFocusSpineVisual.Active;
 }
 
 // 野怪被收服后的「重生点」与出生表现

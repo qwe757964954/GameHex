@@ -1,5 +1,5 @@
 import {
-    ARTIFACT_ART_ROOT, CARD_ROLE_ICON_BY_ATTACK, HEAD_ART_ROOT, ICON_ART_ROOT,
+    ARTIFACT_ART_ROOT, CARD_ROLE_ICON_BY_CLASS, HEAD_ART_ROOT, ICON_ART_ROOT,
     MATCH_ART_ROOT, MATCH_CARD_FRAME_ART, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS,
 } from '../ArtPaths';
 import type { MatchProfileLookup } from '../battle/BattleStartModel';
@@ -38,7 +38,7 @@ export function buildMatchingArtPlan(
     }
 
     // 卡牌职业角标
-    for (const name of Object.values(CARD_ROLE_ICON_BY_ATTACK)) {
+    for (const name of Object.values(CARD_ROLE_ICON_BY_CLASS)) {
         if (name) plan.push({ root: ICON_ART_ROOT, name });
     }
 

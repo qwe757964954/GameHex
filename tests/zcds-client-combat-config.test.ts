@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { ZCBattleStart } from '../assets/script/app/battle/BattleStartModel';
-import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_SLG_MONSTER, normalizeBattleUnit, parseBattleBuffs, parseBattleHeroAttrs } from '../assets/script/app/battle/BattleStartModel';
+import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_SLG_MONSTER, ZC_BATTLE_UNIT_TYPE, normalizeBattleUnit, parseBattleBuffs, parseBattleHeroAttrs } from '../assets/script/app/battle/BattleStartModel';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZCCombatSystem } from '../assets/script/app/zcds/model/systems/ZCCombatSystem';
 import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
@@ -15,6 +15,7 @@ import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchCon
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import { ZCPvpTileType } from '../assets/script/app/zcds/model/ZCPvpTileRules';
 import { assetPath } from './helpers/asset-paths';
+import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 import { compileZCNeutralResourceCatalog } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import { resolveZCMapResources, resolveZCSpawnMatchConfig, ZCSpawnSelection } from '../assets/script/app/zcds/model/ZCSpawnSelection';
 
@@ -33,7 +34,7 @@ function prepare(playerCount: 3 | 4 = 4, includeMonsterCards = false) {
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
-        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'pvpWall', 'pvpWallSkillLevel', 'skillAttr', 'cardLevelUp',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'pvpWall', 'pvpWallSkillLevel', 'pvpWallType', 'skillAttr', 'cardLevelUp',
     ];
     if (includeMonsterCards) names.push('monsterCard');
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
@@ -64,6 +65,42 @@ function battle(
         ],
     };
 }
+
+test('四人战斗各 AI 按回包装备独立充能并施放，玩家只手动施放', () => {
+    const source = prepare();
+    const start = battle();
+    const artifactIds = [69001, 69001, 69002, 69003];
+    const units = start.units.map((unit, index) => ({
+        ...unit,
+        unitType: index === 1 ? ZC_BATTLE_UNIT_TYPE.Player : ZC_BATTLE_UNIT_TYPE.Robot,
+        artifactId: artifactIds[index],
+    }));
+    const { config } = buildZCClientCombatConfig({
+        ...source, openGrideTime: 1, rules: { ...source.rules, initialGold: 10000 },
+    }, { ...start, units }, 'self');
+    assert.deepEqual(config.aiArtifactIds, { enemy: 69001, enemy2: 69002, enemy3: 69003 });
+    const invalid = units.map((unit, index) => ({
+        ...unit,
+        ...(index === 0 ? { artifactId: 0 } : { artifactLevel: 0 }),
+    }));
+    assert.deepEqual(buildZCClientCombatConfig(source, { ...start, units: invalid }, 'self').config.aiArtifactIds, {});
+
+    const model = new ZCGameModel(null, () => 0.5, config);
+    model.tick(4);
+    model.tick(3.25);
+    for (const owner of ['enemy', 'enemy2', 'enemy3']) {
+        const actions = model.frameEvents.filter(event => event.owner === owner);
+        assert.ok(actions.some(event => event.op === 1));
+        assert.equal(actions.filter(event => event.op === 2).length, 1, owner);
+        assert.ok(model.snapshot.aiArtifacts?.[owner].artifactCooldown > 0);
+    }
+    assert.equal(model.snapshot.artifactReadyUses, 0);
+    assert.equal(model.frameEvents.some(event => event.owner === 'player' && event.op === 2), false);
+    assert.equal(model.drainPresentationEvents().aiArtifactWaterStarted, true);
+    assert.equal(model.drainPresentationEvents().aiArtifactWaterStarted, undefined);
+    const restored = new ZCGameModel(model.exportSnapshot(), () => 0.5, config);
+    assert.deepEqual(restored.snapshot.aiArtifacts, model.snapshot.aiArtifacts);
+});
 
 test('开战防御塔随席位冻结，旧回包不会借用本地阵容', () => {
     const localTower = { towerId: 69004, hp: 840, attack: 40 };
@@ -163,20 +200,62 @@ test('开战回包的主城、金矿和城墙等级按席位进入对局，不�
 test('开局从占城城墙表和新版修改器冻结城墙技能与上阵攻击', () => {
     const source = prepare();
     const start = battle();
-    const units = start.units.map(unit => unit.roleId === 'self' ? {
-        ...unit,
-        heroes: [{ heroId: 68001, level: 1 }],
-        buildingLevels: { wall: 182 },
-        modifyIds: [36761111, 36761211, 36761301, 36761411, 36760005, 36760005],
-    } : unit);
-    const config = buildZCClientCombatConfig(source, { ...start, units }, 'self').config;
+    const schema = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;
+    const wallIds = [36761111, 36761211, 36761301, 36761411, 36760005];
+    const arrowTowerIds = [36780501, 36780502, 36780503, 36780504, 36780505, 36780506];
+    const playerModifyIds = [...wallIds, wallIds[4], 36800095];
+    const units = start.units.map((unit, index) => {
+        const mine = unit.roleId === 'self';
+        const packet = {
+            campId: unit.campId, unitId: index + 1, unitType: mine ? 1 : 2,
+            showInfo: { roleId: String(index + 1), serverId: 1, power: 1, name: unit.name, img: 0, headFrame: 0, gradeId: 1, gradeScore: 1 },
+            heroInfos: [{ heroId: 68001, level: 1 }], artifactId: 1, artifactLevel: 1,
+            wallLevel: mine ? 182 : 1,
+            ...(mine ? { wallId: 0, wallSkinId: 2 } : {}),
+            modifyList: mine ? playerModifyIds : arrowTowerIds,
+        };
+        const decoded = normalizeBattleUnit(schema.decode(schema.encode(packet).finish()));
+        assert.deepEqual(decoded?.modifyIds, mine ? playerModifyIds : arrowTowerIds);
+        return decoded;
+    });
+    const config = buildZCClientCombatConfig(source, { ...start, units }, '2').config;
     assert.deepEqual(config.ownerWallSkills.player, {
         hpPct: 150, damageReductionPct: 25, burstDamage: 2, burstRadius: 1,
         reflectChancePct: 40, reflectDamagePct: 100,
     });
     assert.equal(config.ownerWallSkills.enemy, undefined);
+    assert.deepEqual(config.ownerWallIds.player, { wallId: 0, wallSkinId: 2 });
+    assert.ok(config.modifiers.player.every(loadout => loadout.appliedModifierIds.every(id => !wallIds.includes(id))));
+    const ice = compileZCMatchRuntime(config);
+    assert.equal(ice.unitStatPatches.player.get('68001')?.critRatePct, 3);
+    const withoutWallEffects = buildZCClientCombatConfig(config, {
+        ...start, units: units.map(unit => ({ ...unit, modifyIds: arrowTowerIds })),
+    }, '2').config;
+    assert.equal(withoutWallEffects.ownerWallSkills, undefined);
+    const lavaConfig = buildZCClientCombatConfig(source, {
+        ...start, units: units.map(unit => unit.roleId === '2' ? { ...unit, wallSkinId: 1, modifyIds: [36800094] } : unit),
+    }, '2').config;
+    const lava = compileZCMatchRuntime(lavaConfig);
+    assert.equal(lava.effectiveDefinitions.player.get('68001')?.attack,
+        ice.effectiveDefinitions.player.get('68001')?.attack + 30);
     const { hexes } = ZCGameModel.createInitialState(() => 0.5, config);
     assert.equal(hexes[config.map.playerHomeId].wallHp, 2388);
+    assert.equal(hexes[config.map.enemyHomeId].wallHp, 50);
+
+    const legacy = ZCGameModel.createInitialState(() => 0.5, config);
+    const playerWall = legacy.hexes[config.map.playerHomeId];
+    delete playerWall.wallMaxHp;
+    playerWall.wallHp = 0;
+    playerWall.wallBurstDone = true;
+    const enemyWall = legacy.hexes[config.map.enemyHomeId];
+    delete enemyWall.wallMaxHp;
+    delete enemyWall.wallHp;
+    const restored = new ZCGameModel(legacy, () => 0.5, config).snapshot;
+    assert.equal(restored.hexes[playerWall.id].wallMaxHp, 2388);
+    assert.equal(restored.hexes[playerWall.id].wallHp, 0);
+    assert.equal(restored.hexes[playerWall.id].wallBurstDone, true);
+    assert.equal(restored.hexes[enemyWall.id].wallHp, 50);
+
     for (const [wall, hp] of [[1, 50], [2, 55], [50, 295], [182, 955]]) {
         const initial = ZCGameModel.createInitialState(() => 0.5, {
             ...source, ownerBuildingLevels: { player: { wall } },
@@ -346,7 +425,7 @@ test('正式客户端构筑为四个 owner 分别编译并冻结修改器', () =
         assert.equal(loadouts.filter((loadout) => loadout.sourceKind === 'generalStar').length, 0, owner);
         //  「全量重算·去掉补偿」后 1 级 attackFlat=0，过滤器 value !== 0 ⇒ 无 attackFlat 补丁；
         //  品质固定 45 是已废弃的旧口径，别被顺手加回来。
-        assert.equal(growth[0].statPatch.attackFlat ?? 0, 0, owner);
+        assert.equal(growth[0].typedModifiers.some((modifier) => modifier.statId === 'attack'), false, owner);
     }
     assert.equal(Object.isFrozen(result.config), true);
 });
@@ -420,7 +499,7 @@ test('三人本地模式没有服务端阵容时使用客户端默认卡组且�
     );
     assert.ok(spear);
     //  同上：1 级为曲线起点 0，不再补品质固定 45。
-    assert.equal(spear.statPatch.attackFlat ?? 0, 0);
+    assert.equal(spear.typedModifiers.some((modifier) => modifier.statId === 'attack'), false);
 });
 
 test('local PVE keeps distinct configured enemy decks for each AI seat', () => {

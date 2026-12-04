@@ -1,4 +1,5 @@
-import { ZCTileState } from '../ZCGameTypes';
+import { wallDurability } from '../../../../core/combat/WallDurability';
+import { ZCTileState, ZCBuildingType } from '../ZCGameTypes';
 import type { ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
@@ -13,18 +14,22 @@ export class ZCTileSystem {
         hex.state = ZCTileState.Developed;
         const owner = hex.owner;
         const wallLevel = owner === 'neutral' ? undefined : config.ownerBuildingLevels?.[owner]?.wall;
-        const baseHp = wallLevel === undefined ? undefined : config.rules.wallHpByLevel?.[wallLevel];
         const hpPct = owner === 'neutral' ? 0 : config.ownerWallSkills?.[owner]?.hpPct ?? 0;
-        hex.wallMaxHp = hex.wallHp = baseHp === undefined
-            ? config.rules.wallMaxHp : Math.ceil(baseHp * (100 + hpPct) / 100);
+        hex.wallMaxHp = hex.wallHp = this.wallMaxHp(wallLevel, hpPct, config.rules);
         if (wallLevel === undefined) delete hex.wallLevel;
         else hex.wallLevel = wallLevel;
         hex.wallBreachedEdge = null;
     }
 
+    static wallMaxHp(wallLevel: number | undefined, hpPct: number,
+        rules: Pick<ZCRuntimeRules, 'wallMaxHp' | 'wallHpByLevel'>): number {
+        const baseHp = wallLevel === undefined ? undefined : rules.wallHpByLevel?.[wallLevel];
+        return baseHp === undefined ? rules.wallMaxHp : wallDurability(baseHp, hpPct);
+    }
+
     static refresh(state: ZCSnapshot, map: ZCMatchMap): void {
         for (const hex of state.hexes) {
-            if (hex.building !== 'none' && hex.hp > 0) {
+            if (hex.building !== ZCBuildingType.None && hex.hp > 0) {
                 hex.state = ZCTileState.Developed;
                 continue;
             }
@@ -32,7 +37,7 @@ export class ZCTileSystem {
                 hex.state = ZCTileState.Developed;
                 continue;
             }
-            if (hex.state === 'ruins') continue;
+            if (hex.state === ZCTileState.Ruins) continue;
             if (hex.owner === 'neutral') {
                 // 中立格只记粗粒度事实：相邻任一方有锚点即 developable；具体哪一方能开发由 canDevelopFor() 按本方复核。
                 hex.state = this.hasAdjacentAnchor(state, map, hex.id) ? ZCTileState.Developable : ZCTileState.Occupiable;
@@ -57,9 +62,9 @@ export class ZCTileSystem {
         if (!hex || !config?.playable) return false;
         if (hex.neutralResourceId) return false;
         // 废墟是建筑被摧毁后的永久状态，不可重建。
-        if (hex.state === 'ruins' || hex.developmentResolved || hex.building !== 'none') return false;
-        if (hex.owner === owner) return hex.state === 'developable';
-        if (hex.owner !== 'neutral' || hex.state !== 'developable') return false;
+        if (hex.state === ZCTileState.Ruins || hex.developmentResolved || hex.building !== ZCBuildingType.None) return false;
+        if (hex.owner === owner) return hex.state === ZCTileState.Developable;
+        if (hex.owner !== 'neutral' || hex.state !== ZCTileState.Developable) return false;
         return this.hasAdjacentDeveloped(state, map, hexId, owner);
     }
 
@@ -81,18 +86,18 @@ export class ZCTileSystem {
     /** 已开发地块或存活建筑提供锚点；废墟只保留归属。只读标志位，不依赖同趟刚算出的 state。*/
     private static isDevelopedAnchor(neighbor: ZCHexState): boolean {
         return neighbor.developmentResolved
-            || (neighbor.building !== 'none' && neighbor.hp > 0);
+            || (neighbor.building !== ZCBuildingType.None && neighbor.hp > 0);
     }
 
     static hasExposedWall(state: ZCSnapshot, map: ZCMatchMap, hex: ZCHexState): boolean {
         if (hex.owner === 'neutral' || hex.wallHp <= 0
-            || (!hex.developmentResolved && hex.building === 'none')) return false;
+            || (!hex.developmentResolved && hex.building === ZCBuildingType.None)) return false;
         const neighbors = map.hexes[hex.id].neighbors;
         if (neighbors.length < 6) return true;
         return neighbors.some((neighborId) => {
             const neighbor = state.hexes[neighborId];
             return neighbor.owner !== hex.owner
-                || (!neighbor.developmentResolved && neighbor.building === 'none');
+                || (!neighbor.developmentResolved && neighbor.building === ZCBuildingType.None);
         });
     }
 

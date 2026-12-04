@@ -50,10 +50,12 @@ function createView() {
     const views = loadViews();
     const util = views.load('./ZCGameViewUtil');
     const theme = views.load('./ZCTheme');
+    const gameTypes = views.load('./ZCGameTypes');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
         if (name.endsWith('/CompactNumber')) return { formatBattleFloatAmount };
+        if (name === '../model/ZCGameTypes') return gameTypes;
         if (name === './ZCTheme') return theme;
         assert.equal(name, './ZCGameViewUtil');
         return { ...util, mapToViewX: (x: number) => x, mapToViewY: (y: number) => y };
@@ -82,11 +84,13 @@ function createView() {
         setPosition(x: number, y: number) { iconPositions.push({ x, y }); },
         setRotationFromEuler(_x: number, _y: number, z: number) { iconAngles.push(z); },
     });
+    const prefixNode = { setPosition() {} };
 
     const view = new loaded.exports.ZCFloatTextView();
     (view as unknown as { node: unknown }).node = { setPosition() {} };
     view.textLabel = { string: '', fontSize: 30, color: null, enabled: true, node: textNode };
     view.goldIcon = { enabled: false, node: iconNode };
+    view.prefixLabel = { string: '', fontSize: 15, color: null, enabled: true, node: prefixNode };
     return {
         view, textNode, iconNode, iconPositions, iconAngles, uitClass: UITransform,
         entrance: util.FLOAT_TEXT_ENTRANCE_PROGRESS as number,

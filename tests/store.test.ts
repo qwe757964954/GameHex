@@ -612,6 +612,40 @@ function effectiveResBarLayout(): { width: number; height: number; cells: Map<st
     return { width: size.width, height: size.height, cells };
 }
 
+/**
+ * 读某个宿主 prefab 里「实例化 `common/ResBar`」那一份实例的覆盖项：`propertyPath → 值 JSON 列表`。
+ *
+ * 用列表而不是 Set：三格底图 / 三格加号是同一个值，去重后就数不出「3 格都换了」。
+ *
+ * 为什么不用 `shell.shells`：那里按 path 收「后者胜」，分不出「三格底图 / 三格加号」各自的值；
+ * 这里按覆盖项逐条收，才能守「商店与领地顶栏的外观不许分叉」（2026-12-03 统一资源条样式）。
+ */
+function resBarSkinOf(hostPrefab: string): Map<string, string[]> {
+    const entries = JSON.parse(readFileSync(hostPrefab, 'utf8')) as Entry[];
+    const at = (ref: unknown): Entry | null =>
+        (ref && typeof ref === 'object' && '__id__' in (ref as Entry))
+            ? entries[(ref as { __id__: number }).__id__]!
+            : null;
+    const commonUuid = (JSON.parse(readFileSync(`${RESBAR_PREFAB}.meta`, 'utf8')) as { uuid: string }).uuid;
+    const skin = new Map<string, string[]>();
+    for (const node of entries) {
+        if (!node || node.__type__ !== 'cc.Node' || !node._prefab) continue;
+        const info = at(node._prefab);
+        if (!info || info.__type__ !== 'cc.PrefabInfo') continue;
+        if ((info.asset as { __uuid__?: string } | undefined)?.__uuid__ !== commonUuid) continue;
+        const instance = info.instance ? at(info.instance) : null;
+        for (const ref of ((instance?.propertyOverrides ?? []) as unknown[])) {
+            const override = at(ref) as { propertyPath?: string[]; value?: unknown } | null;
+            const path = override?.propertyPath?.join('.');
+            if (!path) continue;
+            const bucket = skin.get(path) ?? [];
+            bucket.push(JSON.stringify(override!.value));
+            skin.set(path, bucket);
+        }
+    }
+    return skin;
+}
+
 test('C1 外壳 `Store`：结构 + 3 层背景 + 资源条 + 滚动区（几何逐位对 FGUI）', () => {
     assert.equal(shell.rootName, 'Store');
     assert.equal(shell.root._parent, null, '根节点没有父节点');
@@ -633,18 +667,20 @@ test('C1 外壳 `Store`：结构 + 3 层背景 + 资源条 + 滚动区（几何�
     expectRect(shell, 'Store/Npc', 1, 61, 720, 329, 'NPC 金发老板 ');
     // ── 顶部资源条 = **公共件 `common/ResBar` 的嵌套实例** ──────────────────
     // 实例壳只有「锚点落点」落盘（尺寸/内部节点在其源 prefab 里）：
-    //   `_lpos=(0,604)`、父原点 (360,640)、整条 424×40 ⇒ 锚点 (360,36)、顶边 16。
-    // 三格（铜币 / 体力 / 幻灵玉）排成 −146 / 0 / +146 ⇒ 盒左 148 / 294 / 440；
+    //   `_lpos=(0,604)`、父原点 (360,640)、整条 444×52 ⇒ 锚点 (360,36)、顶边 10。
+    // 三格（铜币 / 体力 / 幻灵玉）排成 −146 / 0 / +146 ⇒ 盒左 138 / 284 / 430；
     // 原来的两格位置（80 / 226，顶边 86）第三格会落在 NPC 立绘（x≥372）的脑袋上，所以整条上移到贴顶。
+    // 2026-12-03：格子改成领地顶栏同款 152×52（`hud_coin_bg` 119×32 + 44 图标 + 82×36 数值），
+    // 可见底条只占 32 高、上下各留 10 ⇒ 与 NPC 立绘（顶 61）不碰。
     expectRect(shell, 'Store/ResBar', 360, 36, 0, 0, '资源条实例锚点 ');
     const rb = effectiveResBarLayout();
-    assert.equal(rb.width, 424, '实例把整条压成 424（3×132 + 2×14）');
-    assert.equal(rb.height, 40, '整条高 = 单格高 40');
-    for (const [name, expectLeft] of [['Res0', 148], ['Res1', 294], ['Res2', 440]] as const) {
+    assert.equal(rb.width, 444, '实例把整条压成 444（3×152 + 2×146 间距）');
+    assert.equal(rb.height, 52, '整条高 = 单格高 52');
+    for (const [name, expectLeft] of [['Res0', 138], ['Res1', 284], ['Res2', 430]] as const) {
         const cell = rb.cells.get(name);
         assert.ok(cell, `实例覆盖后的 ${RESBAR_PREFAB} 里没有 ${name} —— 药丸会整格消失且不报错`);
-        assert.ok(near(360 + cell!.dx - 66, expectLeft), `${name} 药丸盒左应为 ${expectLeft}（实得 ${360 + cell!.dx - 66}）`);
-        assert.ok(near(36 - cell!.dy - 20, 16), `${name} 药丸顶边应为 16（实得 ${36 - cell!.dy - 20}）`);
+        assert.ok(near(360 + cell!.dx - 76, expectLeft), `${name} 药丸盒左应为 ${expectLeft}（实得 ${360 + cell!.dx - 76}）`);
+        assert.ok(near(36 - cell!.dy - 26, 10), `${name} 药丸顶边应为 10（实得 ${36 - cell!.dy - 26}）`);
     }
     // 滚动区：FGUI `xy="361,385" pivot="0.5,0"` ⇒ 盒左 28、顶 385
     expectRect(shell, 'Store/ScrollView', 28, 385, 666, 738, '滚动区 ');
@@ -682,12 +718,41 @@ test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：三格配置落在覆
     // 不覆盖 `openRefId` ⇒ 继承公共件默认 0（见上面 open.json 的口径说明）
     assert.ok(!('openRefId' in bar!.overrides), '商城暂不走 open.json 真源 ⇒ 不该覆盖 openRefId');
 
-    // 宿主**只许**覆盖「名字 / 位置 / 旋转 / 格数 / 整条尺寸」——多出来的多半是想在这里私有一份布局
+    // 宿主只许覆盖「名字 / 位置 / 旋转 / 旋转 / 格数 / 整条尺寸」+「领地同款外观」
+    // —— 多出来的多半是想在这里私有一份布局（2026-12-03 起外观覆盖是有意为之，见下）
     assert.deepEqual(
         Object.keys(bar!.overrides).sort(),
-        ['_contentSize', '_euler', '_lpos', '_lrot', '_name', 'resKeys'],
+        [
+            '_actualFontSize', '_contentSize', '_enableOutline', '_euler', '_fontFamily', '_fontSize',
+            '_horizontalAlign', '_isBold', '_lineHeight', '_lpos', '_lrot', '_name', '_outlineColor',
+            '_spriteFrame', 'resKeys',
+        ],
         'Store/ResBar 的覆盖项超出预期 ⇒ 确认是有意为之',
     );
+
+    // ── 外观：必须与领地顶栏（`ArenaRoot` 的 `ResBar` 实例）同一套 ─────────────
+    // 2026-12-03 用户：「统一商店和领地界面的资源条样式，统一使用领地的底框」。
+    // 公共件默认仍是老那套（`zjm_huobi_bg` 132×40 半透明药丸 + 24×24 小十字加号 + 75×32 细字），
+    // 领地顶栏在实例上覆盖成 `hud_coin_bg`（119×32 实心深色胶囊）+ `hud_add`（28×29 圆底加号）
+    // + 44 图标 + 82×36 加粗黑描边字；商店照抄同一组覆盖。
+    const COIN_BG = '14bf6f59-1e25-428c-b7be-5c2227e5d5e6@f9941';
+    const HUD_ADD = 'd81867c6-e60b-42af-9766-9a9e28a42933@f9941';
+    const shopSkin = resBarSkinOf(`${PREFAB_DIR}/Store.prefab`);
+    const arenaSkin = resBarSkinOf(assetPath('ui/main/ArenaRoot.prefab'));
+    const frames = [...(shopSkin.get('_spriteFrame') ?? [])]
+        .map((v) => (JSON.parse(v) as { __uuid__?: string }).__uuid__);
+    assert.equal(frames.filter((u) => u === COIN_BG).length, 3, '三格底框都必须换成领地那张 `hud_coin_bg`');
+    assert.equal(frames.filter((u) => u === HUD_ADD).length, 3, '三格加号都必须换成领地那张 `hud_add`');
+    // 字色/字号/描边/字体逐值对齐：领地改了而商店没跟上，这条会直接红
+    for (const path of [
+        '_spriteFrame', '_fontSize', '_lineHeight', '_isBold', '_horizontalAlign',
+        '_enableOutline', '_outlineColor', '_fontFamily',
+    ]) {
+        const theirs = arenaSkin.get(path) ?? [];
+        for (const value of shopSkin.get(path) ?? []) {
+            assert.ok(theirs.includes(value), `商店资源条的 ${path}=${value} 在领地顶栏里没有同款 ⇒ 两处外观已分叉`);
+        }
+    }
 
     // 反向断言：宿主里不许再出现内联形态 —— 内联脚本 cid、内联 Res 格
     for (const ts of [RESBAR_TS, RESBAR_SLOT_TS]) {

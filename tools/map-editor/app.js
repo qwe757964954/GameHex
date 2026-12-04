@@ -32,7 +32,8 @@
   var partitionDepth = 'none';
   var RESOURCE_LABELS = { chest: '宝箱', gold: '金币', mine: '金矿', unit_cap: '兵力', artifact_charge: '神器' };
   var RESOURCE_ASSETS = { chest: 'image/map-resource/chest', gold: 'image/map-resource/gold', mine: 'image/map-resource/mine', unit_cap: 'image/map-resource/unit_cap', artifact_charge: 'image/map-resource/artifact_charge' };
-  ['gate', 'gate_add', 'gate_multiply', 'gate_shrink', 'gate_enlarge', 'extension', 'portal', 'horn', 'monster', 'barracks', 'tower'].forEach(function (id) { RESOURCE_ASSETS[id] = 'image/map-resource/' + id; });
+  ['gate', 'gate_add', 'gate_multiply', 'gate_shrink', 'gate_enlarge', 'extension', 'portal', 'horn', 'monster', 'barracks'].forEach(function (id) { RESOURCE_ASSETS[id] = 'image/map-resource/' + id; });
+  RESOURCE_ASSETS.tower = 'image/map-resource/tower_empty';
   var RESOURCE_TYPE_VISUALS = { 1: 'chest', 2: 'mine', 3: 'unit_cap', 4: 'artifact_charge', 5: 'barracks', 7: 'gate', 8: 'extension', 9: 'portal', 10: 'horn', 11: 'monster', 12: 'tower' };
   var resourceBrush = '';
   var resourceGroupId = null;
@@ -536,7 +537,7 @@
     var towerHelp = $('towerHelp');
     if (towerHelp) towerHelp.textContent = towerActive
       ? (eraseBrush ? '擦除模式：点击或右键删除塔位。' : '左键点中立格放置，右键删除塔位。')
-      : '塔位放在中立格。浏览时可拖动已有塔位。';
+      : '塔位放在中立格，浏览时可拖动。图标为通用预览，联机对局按上阵塔和种子抽取。';
     var batchFill = $('btnTowerBatchFill');
     if (batchFill) batchFill.disabled = !towers.length;
     var clearTowers = $('btnClearTowers');
@@ -2708,7 +2709,7 @@
           var dragging = towerDrag && towerDrag.point === point ? ' dragging' : '';
           parts.push('<g class="towerSlotMarker' + dragging + '"><title>' + esc(resourceLabel(point)) + ' · 第 ' + towerIndex + ' 个</title>' +
             '<circle class="towerSlotRing" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + (HEX_R - 9) + '"></circle>' +
-            '<image class="towerSlotImage" href="' + esc(resourceImageUrl(groupResourceVisual(point.groupId))) +
+            '<image class="towerSlotImage" href="' + esc(resourceImageUrl('tower')) +
             '" x="' + (center.x - 26).toFixed(1) + '" y="' + (center.y - 26).toFixed(1) +
             '" width="52" height="52" preserveAspectRatio="xMidYMid meet"></image></g>');
           continue;

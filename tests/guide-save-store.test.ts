@@ -111,7 +111,7 @@ test('坏档：JSON 损坏时按未开始处理，不抛', () => {
 test('版本不符：整份丢弃，按未开始处理', () => {
     const key = `${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:old-version`;
     const storage = createMemoryGuideStorage({
-        [key]: JSON.stringify({ version: 999, currentStepId: '5-1', completedSteps: ['1-1'] }),
+        [key]: JSON.stringify({ version: 999, currentStepId: '4-1', completedSteps: ['1-1'] }),
     });
     const store = new GuideSaveStore(owner('old-version'), storage);
     assert.equal(store.load(), null);
@@ -161,11 +161,11 @@ test('存储抛异常（隐私模式 / 配额满）：退回内存，本次会�
         setItem(): void { throw new Error('QuotaExceededError'); },
     };
     const store = new GuideSaveStore(owner('throwing'), throwing);
-    assert.equal(store.save(dataOf({ currentStepId: '4-1', completedSteps: ['1-1'] }), 1000), true);
+    assert.equal(store.save(dataOf({ currentStepId: '3-1', completedSteps: ['1-1'] }), 1000), true);
 
     const saved = store.load();
     assert.ok(saved);
-    assert.equal(saved.currentStepId, '4-1');
+    assert.equal(saved.currentStepId, '3-1');
 });
 
 test('跨启动：全新实例从存储冷读上一进程写下的进度', () => {
@@ -175,7 +175,7 @@ test('跨启动：全新实例从存储冷读上一进程写下的进度', () =>
     const storage = createMemoryGuideStorage({
         [key]: JSON.stringify({
             version: GUIDE_SAVE_VERSION,
-            currentStepId: '5-1',
+            currentStepId: '4-1',
             completedSteps: ['1-1', '1-2'],
             grantedSteps: ['1-1'],
             skipped: false,
@@ -187,7 +187,7 @@ test('跨启动：全新实例从存储冷读上一进程写下的进度', () =>
     const store = new GuideSaveStore(owner('cold-start'), storage);
     const saved = store.load();
     assert.ok(saved);
-    assert.equal(saved.currentStepId, '5-1');
+    assert.equal(saved.currentStepId, '4-1');
     assert.deepEqual(saved.completedSteps, ['1-1', '1-2']);
     assert.equal(saved.startedAt, 900);
     assert.equal(saved.updatedAt, 950);
@@ -205,14 +205,14 @@ test('账号隔离：不同 role 的 key 互不干扰', () => {
 test('restoreGuideProgress：按存档恢复到当前步，已完成步不重跑', () => {
     const store = new GuideSaveStore(owner('restore'), createMemoryGuideStorage());
     store.save(dataOf({
-        currentStepId: '6-1',
-        completedSteps: ['1-1', '1-2', '1-3', '2-1', '2-2', '3-1', '4-1', '5-1', '5-2', '5-3', '5-4'],
-        grantedSteps: ['2-2', '3-1', '4-1'],
+        currentStepId: '5-1',
+        completedSteps: ['1-1', '1-2', '1-3', '2-1', '2-2', '3-1', '4-1', '4-2', '4-3', '4-4'],
+        grantedSteps: ['2-2', '3-1'],
     }), 1000);
 
     const progress = restoreGuideProgress(store, STEPS);
     assert.ok(progress);
-    assert.equal(progress.current?.stepId, '6-1');
+    assert.equal(progress.current?.stepId, '5-1');
 });
 
 test('restoreGuideProgress：配置坏掉时返回 null（本次不引导），不让主流程崩', () => {
@@ -232,14 +232,14 @@ test('远端游标：按「最后已完成步」展开成完成前缀与下一�
     assert.equal(first.currentStepId, '1-2');
     assert.deepEqual(first.completedSteps, ['1-1']);
 
-    const middle = remoteCursorToData({ funcId: 1, step1: 6, step2: 3 }, STEPS);
+    const middle = remoteCursorToData({ funcId: 1, step1: 5, step2: 3 }, STEPS);
     assert.ok(middle);
-    assert.equal(middle.currentStepId, '7-1');
-    assert.equal(middle.completedSteps.length, 14);
+    assert.equal(middle.currentStepId, '6-1');
+    assert.equal(middle.completedSteps.length, 13);
 });
 
 test('远端游标：最后一步展开为已结束', () => {
-    const last = remoteCursorToData({ funcId: 1, step1: 8, step2: 1 }, STEPS);
+    const last = remoteCursorToData({ funcId: 1, step1: 7, step2: 1 }, STEPS);
     assert.ok(last);
     assert.equal(last.currentStepId, '');
     assert.equal(last.completedSteps.length, STEPS.length);
@@ -278,11 +278,11 @@ test('远端校正：本地为空时用远端前缀恢复', () => {
     const store = new GuideSaveStore(owner('remote-cold'), createMemoryGuideStorage());
     assert.equal(store.load(), null);
 
-    assert.equal(store.applyRemoteCursor({ funcId: 1, step1: 6, step2: 3 }, STEPS, 500), true);
+    assert.equal(store.applyRemoteCursor({ funcId: 1, step1: 5, step2: 3 }, STEPS, 500), true);
     const saved = store.load();
     assert.ok(saved);
-    assert.equal(saved.currentStepId, '7-1');
-    assert.equal(saved.completedSteps.length, 14);
+    assert.equal(saved.currentStepId, '6-1');
+    assert.equal(saved.completedSteps.length, 13);
     assert.equal(saved.startedAt, 500);
 });
 

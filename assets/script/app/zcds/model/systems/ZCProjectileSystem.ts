@@ -1,4 +1,4 @@
-import { ZCCombatTargetKind } from '../ZCGameTypes';
+import { ZCCombatTargetKind, ZCUnitBattleState } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import type { ZCCombatTarget, ZCProjectileState, ZCUnitState } from '../ZCGameTypes';
 import type { IZCModelServices } from './ZCModelServices';
@@ -108,7 +108,7 @@ export class ZCProjectileSystem {
 
         const units = context.units;
         for (const unit of units) {
-            if (unit.hp <= 0 || unit.battleState === 'dead') continue;
+            if (unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
             const start = this.starts.get(unit.id);
             const startX = start ? start.x : unit.freeX;
             const startY = start ? start.y : unit.freeY;
@@ -207,7 +207,7 @@ export class ZCProjectileSystem {
                 let bestBodyRadius = 0;
 
                 for (const unit of this.candidates) {
-                    if (unit.owner === projectile.owner || unit.hp <= 0 || unit.battleState === 'dead') continue;
+                    if (unit.owner === projectile.owner || unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
                     if (this.hitIds.has(unit.id)) continue;
                     const definition = context.effectiveDefinition(unit);
                     if (definition.flying && !projectile.canHitAir) continue;
@@ -256,7 +256,7 @@ export class ZCProjectileSystem {
                     projectile.x = target.x;
                     projectile.y = target.y;
                     context.hit(projectile, target);
-                    if (target.kind === 'unit' && (projectile.remainingPierces ?? 0) > 0) {
+                    if (target.kind === ZCCombatTargetKind.Unit && (projectile.remainingPierces ?? 0) > 0) {
                         this.hitIds.add(target.id);
                         const hitUnitIds = projectile.hitUnitIds ?? (projectile.hitUnitIds = []);
                         hitUnitIds.length = 0;
@@ -324,7 +324,7 @@ export class ZCProjectileSystem {
             if (left <= 0) break;
             if (unit.owner !== projectile.owner) continue;
             if (unit.id === projectile.sourceUnitId) continue;
-            if (unit.hp <= 0 || unit.battleState === 'dead') continue;
+            if (unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
             if (this.allyIds.has(unit.id)) continue;
             const definition = context.effectiveDefinition(unit);
             //  与敌军扫掠同一套插值：单位在这一帧内是连续移动的，用帧末位置会让擦边判定偏一格。

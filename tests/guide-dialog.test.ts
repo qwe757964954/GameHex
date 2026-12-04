@@ -155,17 +155,17 @@ test('步骤表的 dialogId 全部能在台词表里找到组，且没有孤儿�
 });
 
 
-test('第 18 条：「点击关卡 1-1」的两句挂在 5-1，不再抢在 4-1 翻地时先播', () => {
+test('第 18 条：「点击关卡 1-1」的两句挂在 4-1，不再抢在 3-1 翻地时先播', () => {
     const raw = JSON.parse(readFileSync('assets/remoteRef/guideStep.json', 'utf8')) as { k: string[]; v: unknown[][] };
     const stepColumn = raw.k.indexOf('stepId');
     const dialogColumn = raw.k.indexOf('dialogId');
     const dialogOf = new Map(raw.v.map((row) => [String(row[stepColumn]), String(row[dialogColumn] ?? '')]));
-    // 4-1 是「翻第 3 块地」：只留「再多翻几块」。讲「去点关卡」的号令必须落在 5-1
+    // 3-1 是「翻第 3 块地」：只留「再多翻几块」。讲「去点关卡」的号令必须落在 4-1
     // （那一步的焦点才是 `Map/Level_10001`，光圈画在关卡地块上）。
-    assert.equal(dialogOf.get('4-1'), 'D04');
-    assert.equal(dialogOf.get('5-1'), 'D05');
-    // 卡牌展示（5-3）顺势接下一组，不跟着 5-1 一起前移。
-    assert.equal(dialogOf.get('5-3'), 'D06');
+    assert.equal(dialogOf.get('3-1'), 'D04');
+    assert.equal(dialogOf.get('4-1'), 'D05');
+    // 卡牌展示（4-3）顺势接下一组，不跟着 4-1 一起前移。
+    assert.equal(dialogOf.get('4-3'), 'D06');
 
     const groups = groupGuideDialogLines(LINES);
     const d04 = groups.get('D04');

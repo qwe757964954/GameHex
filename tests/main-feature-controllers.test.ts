@@ -1,5 +1,6 @@
 import { cardArtConfig } from './helpers/card-art-config';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { StoreController } from '../assets/script/app/store/StoreController';
@@ -70,6 +71,25 @@ test('role default loading does not override a bag chosen while loading; cancell
         controller.dispose(); EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 1 });
         assert.deepEqual(shown, [2]);
     } finally { EventMgr.instance.offTarget(observer); controller.dispose(); }
+});
+
+test('role wall button requests the wall popup through the production nav binding', () => {
+    const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/Role/Role.prefab', 'utf8'));
+    const label = prefab.find(entry => entry._string === '城墙');
+    const button = prefab[prefab[label.node.__id__]._parent.__id__];
+    const nav = button._components.map(ref => prefab[ref.__id__]).find(entry => entry.navId !== undefined);
+    const controller = new RoleController(createControllerContext(), { repository: { load: async () => 0 } });
+    const observer = {};
+    const outputs: RoleOutput<number>[] = [];
+    EventMgr.instance.on(RoleEvent.Output, (output: RoleOutput<number>) => outputs.push(output), observer);
+    try {
+        controller.start();
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'nav', navId: nav.navId });
+        assert.deepEqual(outputs, [{ kind: 'openWall' }]);
+    } finally {
+        controller.dispose();
+        EventMgr.instance.offTarget(observer);
+    }
 });
 
 test('league join event rechecks membership for the active container and ignores stale results', async () => {

@@ -8,6 +8,8 @@ import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import {
     compileZCNeutralResourceCatalog,
+    drawZCNeutralResourceItem,
+    previewZCNeutralResourceItem,
     ZCNeutralResourceType,
 } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import { compilePvpTables, zcFallbackTowerDefinition } from '../assets/script/app/zcds/model/ZCPvpConfigCompiler';
@@ -54,6 +56,22 @@ function advanceSeconds(model: ZCGameModel, seconds: number): void {
     const steps = Math.ceil(seconds / 0.1);
     for (let i = 0; i < steps; i += 1) model.tick(0.1);
 }
+
+test('仅含空签的塔位在选点阶段仍可预览，开局仍按空签处理', () => {
+    const prior = ZC_RUNTIME_CONFIG.snapshot.neutralResources;
+    const emptyTower = readRows('neutralResourceGroup').find(row => row.id === 2000100);
+    assert.ok(emptyTower);
+    ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: compileZCNeutralResourceCatalog([emptyTower], new Map()) });
+    try {
+        const preview = previewZCNeutralResourceItem(20001);
+        assert.ok(preview);
+        assert.equal(preview.resourceType, ZCNeutralResourceType.Tower);
+        assert.equal(preview.towerId, undefined);
+        assert.equal(drawZCNeutralResourceItem(20001, () => 0)?.id, emptyTower.id);
+    } finally {
+        ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
+    }
+});
 
 test('防御塔资源点解析 gold 与 unlockSeconds，并按解锁时间、邻接与金币扣费建塔与攻击', () => {
     const base = prepareConfig();
@@ -124,6 +142,8 @@ test('防御塔资源点解析 gold 与 unlockSeconds，并按解锁时间、邻
         assert.equal(builtHex.hp, 620);
         assert.equal(builtHex.maxHp, 620);
         assert.equal(builtHex.neutralResourceId, null);
+        assert.ok(model.hexActivations.some(activation => activation.hexId === towerHexId),
+            '点击塔位建塔后必须进入地块翻开表现');
 
         const decoded = ZCSnapshotCodec.decode(model.snapshot, config);
         assert.equal(decoded.ok, true);

@@ -13,7 +13,7 @@ const state: FocusState = {
 
 test('翻地焦点消费模型的可翻集合：不扫描未拥有的锁定格或关卡格', () => {
     // `Tile_N` 的 N = 「第几块要翻的地」⇒ 候选池是同一份，但会把第 N 个排到最前
-    // （顺序即语义，调用方取第一个可见格；不加这一步 3-1/4-1 会永远指向同一格）。
+    // （顺序即语义，调用方取第一个可见格；不加这一步 3-1/3-1 会永远指向同一格）。
     assert.deepEqual(guideMapFocusCells('Map/Tile_1', state), state.randomResourceOpenableCells);
     assert.deepEqual(guideMapFocusCells('Map/Tile_2', state), [...state.randomResourceOpenableCells].reverse());
     assert.deepEqual(guideMapFocusCells('Map/Tile_3', state), [...state.randomResourceOpenableCells].reverse());
@@ -75,7 +75,7 @@ test('关卡入口按真实 levelId 匹配：只认「点得动」的格，且�
     // 有建筑的排前（就算 cellId 更大），兄弟格留作兜底。
     //
     // 20 没解锁但**没锁标** ⇒ 仍在候选里（用户 2026-11-17 第 21 条）：那一格显示「银币 + 数字」，
-    // 点一下就是「花银币解锁 + 直接开战」，正是 5-1 要让玩家做的那一下。
+    // 点一下就是「花银币解锁 + 直接开战」，正是 4-1 要让玩家做的那一下。
     // 只按 `isCellUnlocked` 筛会漏掉它 ⇒ 光圈不出现、只剩一句台词飘在屏幕底部。
     assert.deepEqual(guideMapFocusCells('Map/Level_10001', data), [18, 12, 20]);
     // 关号只对得上资源点 ⇒ 没有可指的关卡入口。
@@ -110,24 +110,24 @@ test('步骤表补齐关卡入口和卡牌入口，苏醒两步保持无焦点',
     const table = read('assets/remoteRef/guideStep.json');
     const rows = table.v.map((row: unknown[]) => Object.fromEntries(table.k.map((key: string, i: number) => [key, row[i]])));
     for (const id of ['1-1', '1-2']) assert.equal(rows.find(row => row.stepId === id).focusNode, '');
-    assert.equal(rows.find(row => row.stepId === '5-1').focusNode, 'Map/Level_10001');
-    assert.equal(rows.find(row => row.stepId === '6-1').focusNode, 'Main/CardEntry');
-    assert.equal(rows.find(row => row.stepId === '5-2').completeCond, 'battleEntered');
-    assert.equal(rows.find(row => row.stepId === '5-3').focusNode, 'Battle/DrawnCard');
-    assert.equal(rows.find(row => row.stepId === '5-3').requireAction, '');
-    assert.equal(rows.find(row => row.stepId === '5-3').completeCond, 'cardRevealFinished');
-    // 8-1 收尾步：焦点必须是**底栏的任务入口**，不是弹窗内部。
+    assert.equal(rows.find(row => row.stepId === '4-1').focusNode, 'Map/Level_10001');
+    assert.equal(rows.find(row => row.stepId === '5-1').focusNode, 'Main/CardEntry');
+    assert.equal(rows.find(row => row.stepId === '4-2').completeCond, 'battleEntered');
+    assert.equal(rows.find(row => row.stepId === '4-3').focusNode, 'Battle/DrawnCard');
+    assert.equal(rows.find(row => row.stepId === '4-3').requireAction, '');
+    assert.equal(rows.find(row => row.stepId === '4-3').completeCond, 'cardRevealFinished');
+    // 7-1 收尾步：焦点必须是**底栏的任务入口**，不是弹窗内部。
     // 表还指着 `Popup/MainGoal` 那阵子（代码早已改成点入口）⇒ 组合层解析不出焦点 ⇒
     // 底栏被当普通 HUD 收掉，玩家连入口都看不见、光圈手指也没地方挖（用户 2026-11-19）。
-    const last = rows.find(row => row.stepId === '8-1');
-    assert.equal(last.focusNode, 'Main/TaskEntry', '8-1 要高亮主线任务入口');
+    const last = rows.find(row => row.stepId === '7-1');
+    assert.equal(last.focusNode, 'Main/TaskEntry', '7-1 要高亮主线任务入口');
     assert.equal(last.completeCond, 'pageOpened:task', '面板一开就算完成（玩家自己点开）');
-    // 用户 2026-11-25：**挖孔高亮的形式不变，只在 8-1 允许点击穿透**。
-    // `hole` 的孔外那一层同时兼任点击区（点了等于点对话条），8-1 要让玩家自己点任务入口、
+    // 用户 2026-11-25：**挖孔高亮的形式不变，只在 7-1 允许点击穿透**。
+    // `hole` 的孔外那一层同时兼任点击区（点了等于点对话条），7-1 要让玩家自己点任务入口、
     // 点错了也能切页 ⇒ 换成 `holeThrough`（压暗与孔同 `hole`，只把四块遮罩的 Button 停用）。
-    assert.equal(last.maskType, 'holeThrough', '8-1 挖孔高亮照旧，但孔外点击要穿透（弱引导）');
-    assert.ok(!rows.some(row => row.maskType === 'holeThrough' && row.stepId !== '8-1'),
-        'holeThrough 只给 8-1 用：其余步的孔外点击仍要来推进台词');
+    assert.equal(last.maskType, 'holeThrough', '7-1 挖孔高亮照旧，但孔外点击要穿透（弱引导）');
+    assert.ok(!rows.some(row => row.maskType === 'holeThrough' && row.stepId !== '7-1'),
+        'holeThrough 只给 7-1 用：其余步的孔外点击仍要来推进台词');
 });
 
 test('光圈与手指画在遮罩之上：孔外的压暗不许盖住高亮和手指', () => {

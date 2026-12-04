@@ -5,7 +5,8 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { configureZCMap, ZC_HEX_CONFIG } from '../assets/script/app/zcds/model/ZCMapConfig';
-import { ZC_HEX_TOP_VERTICES } from '../assets/script/app/zcds/model/ZCHexTopGeometry';
+import type { buildZCWallPlacements, ZCWallSpritePlacement } from '../assets/script/app/zcds/view/ZCWallGeometry';
+import type { ZCGameRenderFrame } from '../assets/script/app/zcds/model/ZCGameRenderFrame';
 import { ZCNodePool } from '../assets/script/app/zcds/view/ZCNodePool';
 import { ZCPathWorkspace, ZCTargetingSystem } from '../assets/script/app/zcds/model/systems/ZCTargetingSystem';
 import { loadViews } from './helpers/zcds-view-fixtures';
@@ -13,18 +14,20 @@ import { assetPath } from './helpers/asset-paths';
 
 configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')));
 
+type BuildWallPlacements = typeof buildZCWallPlacements;
+
 function makeWallFrame(
     terrainRevision: number,
     hexes: Array<{ id: number }>,
     connectedDevelopedHexIds: (id: number) => readonly number[],
-) {
+): ZCGameRenderFrame {
     return {
         terrainRevision,
         snapshot: { hexes },
         hexesById: new Map(hexes.map(state => [state.id, {
             connectedDevelopedHexIds: connectedDevelopedHexIds(state.id),
         }])),
-    };
+    } as unknown as ZCGameRenderFrame;
 }
 
 test('中立特性索引在真实构造后可首帧刷新，并替换上一静态帧状态', () => {
@@ -53,370 +56,143 @@ test('单位整体轮廓只建一份共享材质，并随对局渲染层销毁',
     assert.equal(material.isValid, false);
 });
 
-test('城墙只在地形变化时重绘，耐久减少不重绘，击破缺口即时更新', () => {
-    const { makeWallRenderer } = loadViews();
-    const { renderer, wallGeometry, tiles } = makeWallRenderer();
-    const hexes = ZC_HEX_CONFIG.map(hex => ({ id: hex.id, owner: 'neutral', building: 'none', developmentResolved: false, wallHp: 0, wallBreachedEdge: null }));
-    const hex = hexes[ZC_HEX_CONFIG.find(hex => hex.playable)!.id];
-    Object.assign(hex, { owner: 'player', developmentResolved: true, wallHp: 100 });
-    let scans = 0;
-    const makeFrame = (terrainRevision: number) => makeWallFrame(terrainRevision, hexes,
-        id => id === hex.id ? (scans++, [id]) : []);
-    let frame = makeFrame(0);
-    renderer.render(frame);
-    const laid = () => tiles().filter(tile => tile.enabled).length;
-    assert.equal(laid(), 6);
-    for (let index = 0; index < 120; index++) renderer.render(frame);
-    hex.wallHp = 50;
-    renderer.render(frame);
-    assert.equal(scans, 1);
-    assert.equal(laid(), 6);
-    const cached = wallGeometry.edges(hex.id);
-    Object.assign(hex, { wallHp: 0, wallBreachedEdge: 2 });
-    frame = makeFrame(frame.terrainRevision + 1);
-    renderer.render(frame);
-    assert.equal(laid(), 5, '击破 edge2 后只显示五段墙，第六块隐藏');
-    assert.equal(tiles().length, 6, '墙砖节点按固定下标池复用：缺口后不新建，只把第六块隐藏');
-    assert.equal(scans, 2);
-    assert.equal(wallGeometry.edges(hex.id), cached);
-    renderer.render({ ...frame });
-    assert.equal(scans, 2, '同地形版本的帧复用已投影的连通区');
-    const tileNodes = tiles().map(tile => tile.node);
-    renderer.destroy();
-    assert.ok(tileNodes.every(node => !node.isValid), '墙砖不进 ECS，自管池在 destroy 时显式销毁');
-});
-
-test('城墙按 6 边方向贴专属墙砖，横向上下墙段预留端点覆盖，缺图回退拉伸', () => {
-    const { makeWallRenderer } = loadViews();
-    const hexes = ZC_HEX_CONFIG.map(hex => ({ id: hex.id, owner: 'neutral', building: 'none', developmentResolved: false, wallHp: 0, wallBreachedEdge: null }));
-    const hex = hexes[ZC_HEX_CONFIG.find(hex => hex.playable)!.id];
-    Object.assign(hex, { owner: 'player', developmentResolved: true, wallHp: 100 });
-    const wallFrames = new Map(['up', 'down', 'rightUp', 'rightDown'].map(name => [name, { name }]));
-    const { renderer, wallGeometry, tiles } = makeWallRenderer({ wallFrames });
-    const frame = {
-        terrainRevision: 0,
-        snapshot: { hexes },
-        hexesById: new Map(hexes.map(state => [state.id, { connectedDevelopedHexIds: [state.id] }])),
-    };
-    renderer.render(frame);
-    const records: any[] = tiles();
-    assert.equal(records.length, 6);
-    // 布局顺序 = 屏幕 y 降序（越下方的砖排在越后面 ⇒ siblingIndex 越大 ⇒ 后画 ⇒ 压住上方砖）。
-    // 单格 6 条的落点 y 次序是 edge1 > edge0/edge2 > edge3/edge5 > edge4，所以 `records` 的下标
-    // **不再等于 edge**；这里按落点反查回边号再逐边断言，既不依赖排序实现细节，
-    // 又顺带把「下方砖层级更高」这条规则本身钉住。
-    const geometry = wallGeometry.edges(hex.id);
-    const edgeOf = (record: any): number => {
-        let best = -1;
-        let bestDistance = Infinity;
-        for (let edge = 0; edge < 6; edge += 1) {
-            const distance = Math.hypot(
-                record.node.position.x - geometry[edge].x,
-                record.node.position.y - geometry[edge].y);
-            if (distance < bestDistance) { bestDistance = distance; best = edge; }
-        }
-        return best;
-    };
-    const laidOut = records.map(record => ({ edge: edgeOf(record), record }));
-    assert.equal(new Set(laidOut.map(item => item.edge)).size, 6, '6 块砖的落点各不相同，能一一反查回边号');
-    const yDescending = Array.from({ length: 6 }, (_, edge) => edge)
-        .sort((a, b) => geometry[b].y - geometry[a].y || a - b);
-    assert.deepEqual(laidOut.map(item => item.edge), yDescending,
-        '墙砖按屏幕 y 降序布局：越下方的城墙层级越高、盖住上方的城墙');
-    const byEdge = new Map(laidOut.map(item => [item.edge, item.record]));
-    const expectedArts = ['rightUp', 'up', 'rightUp', 'rightDown', 'up', 'rightDown'];
-    const expectedFlip = [false, false, true, true, false, false];
-    // 砖以边中点为锚点、RAW 尺寸整图等比缩放；本图块非正六边形，但 6 条边只有**两种长度**
-    // （水平边 = 顶面半宽 61.5px；斜边 = √(30.75² + 45²) ≈ 54.5px，上下斜边**等长**）。
-    // 砖身沿图片对角线（BODY）而非图宽，scale 必须按 BODY 标定：
-    // 砖身显示长 = BODY × scale = 边长 + 两端各伸出 ~6px，让两段砖在顶点外角处叠压闭合
-    // （旧实现误用图宽 96/97/148 推导，斜砖被放大 1.4 倍，砖端伸出 18px 后两个端面
-    // 在顶点外相距近 30px、外角尖反而漏缝——2026-10-12 截图实证）。
-    // 砖图中心还按 offsetX/Y 做法向偏移，让砖顶面中线对齐六边形边；
-    // 重叠处深色端帽描边/端面阴影由 shaders/wall-tile.effect 取墙体内部颜色覆盖。
-    //
-    // 🔴 2026-10-14：这里**不再钉死 scale 数值**，改成按几何真源（顶点表 ⇒ 每条边的长度）
-    // 与实测 BODY 反推期望值。原先钉死的 `[0.420, 0.529, 0.420, 0.491, 0.529, 0.491]`
-    // 把错值一起锁死了 —— 两条斜边明明等长却拿到 0.420 / 0.491 两个值，右上/左上斜墙
-    // 比下斜墙短 10px ⇒ 砖端在顶点处接不上（「城墙断了」）。守机制才挡得住这类回归：
-    // **同长度的边必须得到同一 scale**。
-    const WALL_TILE_OVERHANG_PX = 6;
-    // 实测砖身长（`tmp/_sprite_geo.py` 的 min-area-rect，2026-10-14）：
-    // up 139.00 / rightUp 135.58 / rightDown 135.58。
-    const wallTileBody: Readonly<Record<string, number>> = {
-        up: 139.00, rightUp: 135.58, rightDown: 135.58,
-    };
-    const edgeLengths = ZC_HEX_TOP_VERTICES.map((point, edge) => {
-        const next = ZC_HEX_TOP_VERTICES[(edge + 1) % ZC_HEX_TOP_VERTICES.length];
-        return Math.hypot(next[0] - point[0], next[1] - point[1]);
-    });
-    assert.ok(Math.abs(edgeLengths[0] - edgeLengths[3]) < 1e-9,
-        '上下斜边必须等长（顶面顶点 = CONTENT_LIFT ± 半高，上下对称）');
-    const expectedAngle = [-4.4, 0, 4.4, -4.2, 0, 4.2];
-    for (let edge = 0; edge < 6; edge += 1) {
-        const record = byEdge.get(edge);
-        assert.ok(record, `edge${edge} 应铺到一块墙砖`);
-        assert.equal(record.spriteFrame.name, expectedArts[edge], `edge${edge} 墙砖图`);
-        assert.equal(record.node.scale.x < 0, expectedFlip[edge], `edge${edge} 水平镜像`);
-        const body = wallTileBody[expectedArts[edge]];
-        const expectedScale = (edgeLengths[edge] + WALL_TILE_OVERHANG_PX * 2) / body;
-        assert.ok(Math.abs(record.node.scale.y - expectedScale) < 0.001,
-            `edge${edge} 缩放应 =（边长 ${edgeLengths[edge].toFixed(1)} + 两端伸出 ${WALL_TILE_OVERHANG_PX * 2}）`
-            + `/ 砖身 ${body} = ${expectedScale.toFixed(4)}，实际 ${record.node.scale.y}`);
-        // 🔴 「城墙断了」的**直接**判据：砖身显示长必须比边长多出 2×6px。
-        // 相邻两段砖各越出顶点 6px 才能在顶点外角处叠压闭合；只越出 1px 时
-        // 端面在外角处接不上、露出一条缝（2026-10-14 截图：右上/左上斜墙断开）。
-        const tileLength = body * Math.abs(record.node.scale.y);
-        const overhang = (tileLength - edgeLengths[edge]) / 2;
-        assert.ok(overhang >= 5 && overhang <= 8,
-            `edge${edge} 砖端应越过顶点 5~8px（目标 6：少了接不上、多了端面在顶点外汇聚出错牙），`
-            + `实际 ${overhang.toFixed(2)}px（砖身 ${body} × ${Math.abs(record.node.scale.y)}`
-            + ` = ${tileLength.toFixed(1)}px，边长 ${edgeLengths[edge].toFixed(1)}px）`);
-        assert.ok(Math.abs(record.node.angle - expectedAngle[edge]) < 0.01, `edge${edge} 角度`);
-    }
-    assert.ok(records.every(record => record.customMaterial === null), '材质缺失时显式回退 Sprite 默认材质');
-    assert.ok(records.every(record => record.color.a === 255), '默认材质路径不把 alpha 用作连接编码');
-
-    // 缺某张墙砖图（只给 up）→ 缺图的边走回退拉伸，不抛错。
-    // edge 1/4 都用 up（有帧）；edge 0/2（rightUp）、edge 3/5（rightDown）缺图 → 4 边回退。
-    const fallback = makeWallRenderer({ wallFrames: new Map([['up', { name: 'up' }]]) });
-    fallback.renderer.render(frame);
-    // 缺图回退不设 spriteFrame（保持 null），并按边长 setContentSize；有图的 edge1/4 已挂 up 帧。
-    const stretched = fallback.tiles().filter(tile => tile.spriteFrame === null);
-    assert.equal(stretched.length, 4, '缺图的 4 边回退到通用墙砖拉伸');
-    assert.ok(stretched.every(tile => tile.node.size.width > 30),
-        '回退路径按边长 setContentSize（水平 61.5 / 斜边 54.5），而不是按专属砖图缩放');
-});
-
-test('跨格城墙统一按屏幕 y 降序：下方地块的墙砖全部排在上方地块之后', () => {
-    const { makeWallRenderer } = loadViews();
-    // 同列、上下相邻且互为邻居的一对真实地块（fixture 地图里 row0/row1 的第 0 列）：
-    // 上下格顶面恰好相接（行距 90 = 顶面高 90），于是公共边两侧各只有一条外墙被吃掉，
-    // 两格合起来正好 10 块可见砖 —— 很适合验证「跨格也走同一条 y 排序规则」。
-    const upperId = ZC_HEX_CONFIG.find(hex => hex.row === 0 && hex.column === 0)!.id;
-    const lowerId = ZC_HEX_CONFIG.find(hex => hex.row === 1 && hex.column === 0)!.id;
-    const upper = ZC_HEX_CONFIG[upperId];
-    const lower = ZC_HEX_CONFIG[lowerId];
-    assert.ok(upper.y > lower.y, '前置：上方地块的 y 必须更大（y 向上为正，越大越靠屏幕上方）');
-
-    const hexes = ZC_HEX_CONFIG.map(hex => ({ id: hex.id, owner: 'neutral', building: 'none', developmentResolved: false, wallHp: 0, wallBreachedEdge: null }));
-    for (const id of [upperId, lowerId]) Object.assign(hexes[id], { owner: 'player', developmentResolved: true, wallHp: 100 });
-    const wallFrames = new Map(['up', 'down', 'rightUp', 'rightDown'].map(name => [name, { name }]));
-    const { renderer, wallGeometry, tiles } = makeWallRenderer({ wallFrames });
-    // 两格同属一个连通簇：`connectedDevelopedHexIds` 对任一端都返回这两格。
-    const frame = makeWallFrame(0, hexes, id => [upperId, lowerId].includes(id) ? [upperId, lowerId] : []);
-    renderer.render(frame);
-    const records: any[] = tiles();
-    assert.equal(records.length, 10, '两格各留一圈外墙（公共边被同簇吃掉），共 10 块砖');
-
-    // 按落点反查每块砖属于哪格的哪条边（落点 = 边中点 + 图中心偏移，自己那条边必然最近）。
-    const candidates = [upperId, lowerId].flatMap(hexId => wallGeometry.edges(hexId).map((edge: any, index: number) => ({ hexId, index, x: edge.x, y: edge.y })));
-    const matched = records.map((record) => {
-        let best = candidates[0];
-        let bestDistance = Infinity;
-        for (const candidate of candidates) {
-            const distance = Math.hypot(record.node.position.x - candidate.x, record.node.position.y - candidate.y);
-            if (distance < bestDistance) { bestDistance = distance; best = candidate; }
-        }
-        assert.ok(bestDistance < 15, '落点必须贴近某条边的中点，反查才可信');
-        return { ...best, distance: bestDistance };
-    });
-    assert.equal(new Set(matched.map(item => `${item.hexId}:${item.index}`)).size, 10, '10 块砖一一对应到 10 条不同的边');
-
-    // ① 全局按屏幕 y 降序 ⇒ 后画的砖永远不比先画的更高，即「越下方的城墙层级越高」。
-    for (let i = 1; i < matched.length; i += 1) {
-        assert.ok(matched[i].y <= matched[i - 1].y + 1e-9,
-            `第 ${i} 块砖(y=${matched[i].y.toFixed(1)}) 不该高于第 ${i - 1} 块(y=${matched[i - 1].y.toFixed(1)})`);
-    }
-    // ② 具体到这两格：上方格的砖全部排在下方格之前 —— 跨格的上下遮挡关系也是统一的。
-    const lastUpper = matched.map(item => item.hexId).lastIndexOf(upperId);
-    const firstLower = matched.map(item => item.hexId).indexOf(lowerId);
-    assert.ok(firstLower > lastUpper, '下方地块的墙砖必须全部排在上方地块之后（层级更高）');
-});
-
-test('同阵营连通的无墙地块不能吞掉邻格真实城墙', () => {
-    const { makeWallRenderer } = loadViews();
-    const builtId = ZC_HEX_CONFIG.find(hex => hex.row === 0 && hex.column === 0)!.id;
-    const emptyNeighborId = ZC_HEX_CONFIG.find(hex => hex.row === 1 && hex.column === 0)!.id;
-    const hexes = ZC_HEX_CONFIG.map(hex => ({
-        id: hex.id,
-        owner: 'neutral',
-        building: 'none',
-        developmentResolved: false,
-        wallHp: 0,
-        wallBreachedEdge: null,
+function wallTestHexes() {
+    return ZC_HEX_CONFIG.map(hex => ({
+        id: hex.id, owner: 'neutral', building: 'none', developmentResolved: false, wallHp: 0, wallBreachedEdge: null,
     }));
-    Object.assign(hexes[builtId], { owner: 'player', developmentResolved: true, wallHp: 100 });
-    // 被占领的已开发空格没有墙，但仍属于同阵营的开发连通区。
-    Object.assign(hexes[emptyNeighborId], { owner: 'player', developmentResolved: true });
-    const { renderer, tiles } = makeWallRenderer();
-    const frame = makeWallFrame(0, hexes,
-        id => [builtId, emptyNeighborId].includes(id) ? [builtId, emptyNeighborId] : []);
+}
 
-    renderer.render(frame);
-
-    assert.equal(tiles().length, 6, '无墙邻格没有可见共边，建造格的六条墙边都应保留');
-});
-
-test('城墙接缝材质只标记相连端，断墙裸露端保留完整描边', () => {
+test('城墙只在地形变化时重铺，单边击破后复用 Sprite 节点', () => {
     const { cc, makeWallRenderer } = loadViews();
-    const hexes = ZC_HEX_CONFIG.map(hex => ({
-        id: hex.id,
-        owner: 'neutral',
-        building: 'none',
-        developmentResolved: false,
-        wallHp: 0,
-        wallBreachedEdge: null as number | null,
-    }));
-    const hex = hexes[ZC_HEX_CONFIG.find(config => config.playable)!.id];
-    Object.assign(hex, {
-        owner: 'player',
-        developmentResolved: true,
-        wallHp: 0,
-        wallBreachedEdge: 2,
-    });
-    const wallFrames = new Map(['up', 'rightUp', 'rightDown'].map(name => [name, {
-        name,
-        uv: [0, 0, 1, 0, 0, 1, 1, 1],
-        packable: true,
-    }]));
-    const wallMaterial = new cc.Material();
-    const { renderer, wallGeometry, tiles } = makeWallRenderer({ wallFrames, wallMaterial });
-    const frame = makeWallFrame(0, hexes, id => [id]);
+    const { renderer, wallGeometry, wallLayer } = makeWallRenderer();
+    const hexes = wallTestHexes();
+    const hex = hexes[ZC_HEX_CONFIG.find(hex => hex.playable)!.id];
+    Object.assign(hex, { owner: 'player', developmentResolved: true, wallHp: 100 });
+    const makeFrame = (revision: number) => makeWallFrame(revision, hexes, id => id === hex.id ? [id] : []);
+    const active = () => wallLayer.children.map(node => node.getComponent(cc.Sprite)).filter(sprite => sprite.enabled);
+    const frame = makeFrame(0);
+    renderer.render(frame);
+    assert.equal(active().length, 12);
+    const nodes = [...wallLayer.children];
+    const cached = wallGeometry.edges(hex.id);
+
+    hex.wallHp = 50;
+    for (let i = 0; i < 120; i += 1) renderer.render(frame);
+    assert.deepEqual(wallLayer.children, nodes);
+    Object.assign(hex, { wallHp: 0, wallBreachedEdge: 2 });
+    renderer.render(frame);
+    assert.equal(active().length, 12, '同版本不重铺墙段');
+    renderer.render(makeFrame(1));
+    assert.equal(active().length, 11, '破口移除一段墙，两端改用端帽');
+    assert.deepEqual(wallLayer.children, nodes);
+    assert.equal(wallGeometry.edges(hex.id), cached);
+
+    hex.wallBreachedEdge = null;
+    renderer.render(makeFrame(2));
+    assert.equal(active().length, 0);
+    renderer.destroy();
+    assert.ok(nodes.every(node => !node.isValid));
+    assert.equal(wallLayer.isValid, true);
+});
+
+test('相邻同阵营保留外墙，单边破口的端帽贴到实际缺口', () => {
+    const { load, makeWallRenderer } = loadViews();
+    const build = load('./ZCWallGeometry').buildZCWallPlacements as BuildWallPlacements;
+    const { wallGeometry } = makeWallRenderer();
+    const first = ZC_HEX_CONFIG.find(hex => hex.playable && hex.neighbors.length > 0)!;
+    const second = ZC_HEX_CONFIG[first.neighbors[0]];
+    const hexes = wallTestHexes();
+    const connected = [first.id, second.id];
+    for (const id of connected) Object.assign(hexes[id], { owner: 'player', developmentResolved: true, wallHp: 100 });
+    const frame = makeWallFrame(0, hexes, id => connected.includes(id) ? connected : []);
+    const placements = build(frame, wallGeometry);
+    assert.equal(placements.filter(piece => piece.part.startsWith('edge_')).length, 10);
+    const caps = (pieces: readonly ZCWallSpritePlacement[]) =>
+        pieces.filter(piece => /^join_(1|2|4|8|16|32)$/.test(piece.part));
+    assert.equal(caps(placements).length, 0);
+    assert.ok(placements.every((piece, i) => i === 0 || placements[i - 1].y >= piece.y));
+
+    const shared = wallGeometry.edges(first.id).findIndex(edge => edge.adjacentId === second.id);
+    const brokenEdge = (shared + 3) % 6;
+    Object.assign(hexes[first.id], { wallHp: 0, wallBreachedEdge: brokenEdge });
+    const ends = caps(build(frame, wallGeometry));
+    assert.equal(ends.length, 2);
+    const edge = wallGeometry.edges(first.id)[brokenEdge];
+    for (const [x, y] of [[edge.startX, edge.startY], [edge.endX, edge.endY]]) {
+        assert.ok(ends.some(end => Math.hypot(end.x - x, end.y - y) < 1e-6));
+    }
+});
+
+test('三路交点选择三向接头，无墙邻格保留共边，不同阵营分别拼接', () => {
+    const { load, makeWallRenderer } = loadViews();
+    const build = load('./ZCWallGeometry').buildZCWallPlacements as BuildWallPlacements;
+    const { ZC_WALL_PARTS } = load('./ZCWallGeometry');
+    const { wallGeometry } = makeWallRenderer();
+    const first = ZC_HEX_CONFIG.find(hex => hex.playable && hex.neighbors.length > 0)!;
+    const second = ZC_HEX_CONFIG[first.neighbors[0]];
+    const hexes = wallTestHexes();
+    const connected = [first.id, second.id];
+    for (const id of connected) Object.assign(hexes[id], { owner: 'player', developmentResolved: true });
+    hexes[first.id].wallHp = 100;
+    const frame = makeWallFrame(0, hexes, id => connected.includes(id) ? connected : []);
+    const edges = (pieces: readonly ZCWallSpritePlacement[]) => pieces.filter(piece => piece.part.startsWith('edge_'));
+    assert.equal(edges(build(frame, wallGeometry)).length, 6);
+
+    const shared = wallGeometry.edges(second.id).findIndex(edge => edge.adjacentId === first.id);
+    Object.assign(hexes[second.id], { wallHp: 0, wallBreachedEdge: shared });
+    const junctions = build(frame, wallGeometry);
+    assert.equal(junctions.filter(piece => piece.part === 'join_21' || piece.part === 'join_42').length, 2);
+    assert.ok(junctions.every(piece => ZC_WALL_PARTS.includes(piece.part)));
+
+    Object.assign(hexes[second.id], { wallHp: 100, wallBreachedEdge: null });
+    const split = build(makeWallFrame(1, hexes, id => connected.includes(id) ? [id] : []), wallGeometry);
+    assert.equal(edges(split).length, 11, '两个分组提交的同一条共边只拼一次');
+
+    hexes[second.id].owner = 'enemy';
+    const opposed = build(makeWallFrame(2, hexes, id => connected.includes(id) ? [id] : []), wallGeometry);
+    assert.equal(opposed.filter(piece => piece.owner === 'player').length, 12);
+    assert.equal(opposed.filter(piece => piece.owner === 'enemy').length, 12);
+});
+
+test('城墙按开战席位选择整套皮肤，旧回包、未知和缺件统一回退默认', () => {
+    const { cc, makeWallRenderer } = loadViews();
+    const { renderer, wallLayer } = makeWallRenderer('wallSkin_2_join_1');
+    const hexes = wallTestHexes();
+    const ids = ZC_HEX_CONFIG.filter(hex => hex.playable).slice(0, 2).map(hex => hex.id);
+    Object.assign(hexes[ids[0]], { owner: 'player', developmentResolved: true, wallHp: 100 });
+    Object.assign(hexes[ids[1]], { owner: 'enemy', developmentResolved: true, wallHp: 100 });
+    const frame = makeWallFrame(0, hexes, id => ids.includes(id) ? [id] : []);
+    const count = (skin: number) => wallLayer.children.filter(node =>
+        node.getComponent(cc.Sprite).spriteFrame.name.startsWith('wallSkin_' + skin + '_')).length;
 
     renderer.render(frame);
+    assert.equal(count(0), 24, '旧回包采用默认墙体');
+    renderer.setWallSkins({ player: { wallId: 2, wallSkinId: 1 }, enemy: { wallSkinId: 2 } });
+    renderer.render(frame);
+    assert.equal(count(1), 12);
+    assert.equal(count(0), 12, '缺少任何帧时整套回退，避免异色接头');
+    renderer.setWallSkins({ player: { wallId: 1, wallSkinId: 99 }, enemy: { wallId: 1 } });
+    renderer.render(frame);
+    assert.equal(count(0), 24, '未知皮肤和只含 wallId 的回包采用默认墙体');
 
-    const records: any[] = tiles();
-    assert.equal(records.length, 5, '击破 edge2 后只绘制其余五段墙');
-    // 墙砖统一按屏幕 y 降序布局，`records` 下标不再等于 edge，
-    // 所以先按落点反查边号，再逐边断言连接标记与帧索引。
-    const geometry = wallGeometry.edges(hex.id);
-    const byEdge = new Map<number, any>();
-    for (const record of records) {
-        let edge = -1;
-        let bestDistance = Infinity;
-        for (let candidate = 0; candidate < 6; candidate += 1) {
-            const distance = Math.hypot(record.node.position.x - geometry[candidate].x, record.node.position.y - geometry[candidate].y);
-            if (distance < bestDistance) { bestDistance = distance; edge = candidate; }
+    const complete = makeWallRenderer();
+    complete.renderer.setWallSkins({ player: { wallSkinId: 1 }, enemy: { wallSkinId: 2 } });
+    complete.renderer.render(frame);
+    assert.equal(complete.wallLayer.children.filter(node =>
+        node.getComponent(cc.Sprite).spriteFrame.name.startsWith('wallSkin_2_')).length, 12);
+});
+
+test('默认、熔岩和冰晶城墙散图覆盖同一组直墙和接头', () => {
+    const { load } = loadViews();
+    const { ZC_WALL_PARTS } = load('./ZCWallGeometry');
+    for (const skin of [0, 1, 2]) {
+        for (const part of ZC_WALL_PARTS) {
+            const image = assetPath('image/buildings/walls/skins/wallSkin_' + skin + '_' + part + '.png');
+            const meta = JSON.parse(readFileSync(image + '.meta', 'utf8'));
+            assert.equal(meta.subMetas.f9941.userData.packable, true, image);
         }
-        assert.ok(bestDistance < 15, '落点必须贴近某条边的中点，反查才可信');
-        assert.ok(!byEdge.has(edge), `edge${edge} 不该铺到第二块砖`);
-        byEdge.set(edge, record);
     }
-    const drawnEdges = [0, 1, 3, 4, 5];
-    assert.deepEqual([...byEdge.keys()].sort((a, b) => a - b), drawnEdges, '击破的是 edge2，其余五边都在');
-    // alpha 的 2-bit 标记：两端都接=255、仅一端接=170/85、无连接=0。edge2 被击破后
-    // 与它相邻的 edge1（v2 端裸露）和 edge3（v3 端裸露）各只剩一端连接。
-    const alphaByEdge: Record<number, number> = { 0: 255, 1: 170, 3: 85, 4: 255, 5: 255 };
-    for (const edge of drawnEdges) {
-        assert.equal(byEdge.get(edge).color.a, alphaByEdge[edge],
-            `edge${edge} 的连接标记应区分完整连接、仅右端连接、仅左端连接`);
-    }
-    // 蓝通道编码的是「共享材质里的帧槽」（slot × 85），供 shader 选对应 UV 变换。
-    // ⚠️ 槽号按**首次取用顺序**分配，而这个顺序跟着绘制顺序走（现在墙砖按屏幕 y 降序画），
-    // 所以不能把「哪张图占哪个槽」写死；改成断言槽分配的不变量：同图同槽、三图三槽，
-    // 再用槽号把 joinProfile 和砖图对上（见下）。
-    const artByEdge: Record<number, string> = { 0: 'rightUp', 1: 'up', 3: 'rightDown', 4: 'up', 5: 'rightDown' };
-    const slotByArt = new Map<string, number>();
-    for (const edge of drawnEdges) {
-        const slot = byEdge.get(edge).color.b / 85;
-        assert.ok(Number.isInteger(slot) && slot >= 0 && slot < 3, `edge${edge} 的帧槽必须是 0..2 的整数`);
-        const known = slotByArt.get(artByEdge[edge]);
-        if (known === undefined) slotByArt.set(artByEdge[edge], slot);
-        else assert.equal(slot, known, `同一张砖图必须落在同一个帧槽（edge${edge}）`);
-    }
-    assert.equal(new Set(slotByArt.values()).size, 3, 'rightUp / up / rightDown 三张图必须各占一个不同的帧槽');
-    assert.ok(records.every(record => record.customMaterial === wallMaterial), '所有墙段共享传入材质以保留批处理');
-    const joinProfileOf = (index: number): number[] => {
-        const profile = wallMaterial.properties.get(`wallJoinProfile${index}`) as {
-            x: number;
-            y: number;
-            z: number;
-            w: number;
-        } | undefined;
-        return profile ? [profile.x, profile.y, profile.z, profile.w] : [];
-    };
-    // 端帽范围随槽号走：按槽号取回 profile，必须等于「占这个槽的那张砖图」自己的范围。
-    const profileByArt: Record<string, number[]> = {
-        rightUp: [0.14, 0.30, 0.18, 0.34], // 右端帽明显更长
-        up: [0.08, 0.08, 0.12, 0.12], // edge 1/4 共用，旋转 180°
-        rightDown: [0.30, 0.14, 0.34, 0.18], // 左端帽明显更长
-    };
-    for (const [art, slot] of slotByArt) {
-        assert.deepEqual(joinProfileOf(slot), profileByArt[art],
-            `${art} 的左右端帽范围必须写进它占的帧槽，不能共用一个对称 feather`);
-    }
-    assert.deepEqual(joinProfileOf(3), [], 'down 不再使用，只占 3 个帧槽');
-    assert.ok(
-        Array.from(wallFrames.values()).every(frame => frame.packable === false),
-        '自定义 UV shader 必须禁用动态图集二次搬移；静态 auto-atlas 不受影响',
-    );
 });
-
-test('城墙轴向坐标由 SpriteFrame 四角 UV 还原，兼容图集旋转与斜墙对角线', () => {
-    const { load } = loadViews();
-    const { wallAxisTransform } = load('./ZCWallGeometry');
-    const frame = {
-        // Cocos simple assembler 顺序：left-bottom, right-bottom, left-top, right-top。
-        // 这里局部 x 在旋转图集中沿 atlas v 负方向增长。
-        uv: [0.25, 0.75, 0.25, 0.50, 0.50, 0.75, 0.50, 0.50],
-    };
-    const transform = wallAxisTransform(frame, 1, 0);
-
-    assert.ok(transform);
-    const localX = (u: number, v: number) => transform[0] * u + transform[1] * v + transform[2];
-    assert.ok(Math.abs(localX(0.25, 0.75)) < 1e-6, '左端映射到 0');
-    assert.ok(Math.abs(localX(0.25, 0.50) - 1) < 1e-6, '右端映射到 1');
-
-    const diagonal = wallAxisTransform(frame, 1, -1);
-    assert.ok(diagonal);
-    const axisT = (u: number, v: number) => diagonal[0] * u + diagonal[1] * v + diagonal[2];
-    assert.ok(Math.abs(axisT(0.50, 0.75)) < 1e-6, '斜墙左上端映射到 0');
-    assert.ok(Math.abs(axisT(0.25, 0.50) - 1) < 1e-6, '斜墙右下端映射到 1');
-    assert.ok(Math.abs(axisT(0.25, 0.75) - 0.5) < 1e-6, '非端点角落不能被竖向误切成端部');
-});
-
-test('城墙端点连接统计按阵营隔离，同阵营仅顶点接触也要融合', () => {
-    const { load } = loadViews();
-    const { wallEndpointOwnerKey } = load('./ZCWallGeometry');
-
-    assert.equal(
-        wallEndpointOwnerKey('player', 12, 34),
-        wallEndpointOwnerKey('player', 12 + 1e-4, 34 - 1e-4),
-        '同阵营即使属于不同边连通块，只要几何同点就归并融合',
-    );
-    assert.notEqual(
-        wallEndpointOwnerKey('player', 12, 34),
-        wallEndpointOwnerKey('enemy', 12, 34),
-        '不同阵营即使几何同点也不能互相淡化裸露端',
-    );
-});
-
-test('城墙接缝 shader 保持实体 alpha，用墙体内部颜色覆盖深色端帽', () => {
-    const effect = readFileSync(assetPath('shaders/wall-tile.effect'), 'utf8');
-    const fragment = effect.match(/vec4 frag \(\) \{([\s\S]*?)return result;/)?.[1] ?? '';
-
-    assert.equal(
-        Array.from(fragment.matchAll(/CCSampleWithAlphaSeparated/g)).length,
-        2,
-        '接缝端必须额外采样一次墙体内部颜色',
-    );
-    assert.doesNotMatch(
-        fragment,
-        /\bresult\.a\s*[*+\-/]?=/,
-        '连接端不得降低墙砖实体 alpha，否则底层墙段覆盖不满时会直接露出地块形成断口',
-    );
-    assert.match(
-        fragment,
-        /\bresult\.rgb\s*=/,
-        '深色端帽应替换颜色而不是挖掉像素',
-    );
-});
-
-// 2026-10-15：这条判据已被 `tests/zcds-log-switch.test.ts` 取代并删除。
-// 原因：诊断开关从模块私有 `ZC_WALL_DIAGNOSTICS` 收编成统一 `ZCDC_LOG_DIAGNOSTICS` 后，
-// 只盯 [ZCWall] 前缀就漏了 ZCCapture / ZCGameLoader / ZCGame 等其余日志点；
-// 新判据用同一套 AST 扫描**整个 zcds 目录**，覆盖面更大且不用两处同步前缀口径。
 
 test('有界节点池按类型复用、恢复 active，超容量销毁，场景退出清空', () => {
     const { FakeNode } = loadViews();

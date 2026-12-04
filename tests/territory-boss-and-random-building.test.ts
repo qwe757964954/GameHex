@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 领地「关卡发战斗请求」+「随机格逐格建筑」两条口径的守卫（2026-10-10）。
  *
  * 山猫的原话：
@@ -148,7 +148,7 @@ test('★★所有战斗站点（stage/boss/asyncPvp）都走开战流程，绝�
         '战斗站点必须按类型分流，不再认 cellId 名单');
     assert.match(codeOf(memberOf(src, 'private isBattleSite(site: TerritorySite): boolean')), /return isTerritoryBattleSite\(site\)/);
     const battleSite = codeOf(readFileSync('assets/script/app/territory/model/TerritoryMapConfig.ts', 'utf8'));
-    for (const type of ['stage', 'boss', 'asyncPvp']) {
+    for (const type of ['Stage', 'Boss', 'AsyncPvp']) {
         assert.ok(battleSite.includes(`TERRITORY_SITE_TYPE.${type}`),
             `isBattleSite 必须涵盖 ${type}（漏一个就是「点了没反应」且零报错）`);
     }
@@ -271,7 +271,7 @@ test('★★★★关卡/首领/异步据点没配buildingId 必须 return null�
         'stage/boss/asyncPvp 没配 buildingId 时必须直接 return null（不能落到 TERRITORY_SITE_ART 回退）');
     // 反向守卫：`asyncPvp` **不许**从这条早退里掉队 —— 掉了就是「异步据点又回到按 type 取图」，
     // 症状是没配 id 的 12 个异步据点全部长成同一个敌方主城外观（零报错）。
-    assert.doesNotMatch(code, /site\.type === TERRITORY_SITE_TYPE\.stage \|\| site\.type === TERRITORY_SITE_TYPE\.boss\) return null;/,
+    assert.doesNotMatch(code, /site\.type === TERRITORY_SITE_TYPE\.Stage \|\| site\.type === TERRITORY_SITE_TYPE\.Boss\) return null;/,
         'asyncPvp 必须在这条早退里，别被"精简"回 stage/boss 两条');
 
     // 反向：type 回退仍保留，但只能服务于 fixedResource / bonus。
@@ -279,7 +279,7 @@ test('★★★★关卡/首领/异步据点没配buildingId 必须 return null�
     assert.match(code, /TERRITORY_SITE_ART\[site\.type\]/,
         '非战斗类站点仍按 type 取图（fixedResource/bonus 没配 buildingId 也得有图）');
     // 🔴 早退必须**在** type 回退**之前**，否则等于没改。
-    assert.ok(code.indexOf('site.type === TERRITORY_SITE_TYPE.stage') < code.indexOf('TERRITORY_SITE_ART'),
+    assert.ok(code.indexOf('site.type === TERRITORY_SITE_TYPE.Stage') < code.indexOf('TERRITORY_SITE_ART'),
         '三类战斗站点的 null 早退必须排在 TERRITORY_SITE_ART 回退之前');
 });
 

@@ -18,6 +18,7 @@ import { EquipWashPopup } from './EquipWashPopup';
 import { EquipEvolveAttrItem } from './EquipEvolveAttrItem';
 import { EquipEvolveCostItem } from './EquipEvolveCostItem';
 import { EquipEvolveSlotItem } from './EquipEvolveSlotItem';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -512,10 +513,10 @@ export class EquipEvolvePage extends PopupBase {
             id: this.currentGrowth.baseId,
             type: 0,
         }, this);
-        if (status === 'ok') {
+        if (status === NetRequestStatus.Ok) {
             // 2026-11-27 用户：「关闭装备界面 升级成功 和 强化成功的 系统提示文案，只保留特效即可」
             // ⇒ 成功只出字特效 + 音效，「装备操作成功」那条 toast 三处（单件 / 一键 / 升品）全部去掉。
-            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.rankUp);
+            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
             EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 2 });
@@ -524,9 +525,9 @@ export class EquipEvolvePage extends PopupBase {
 
     private async onBuildAllClick(): Promise<void> {
         const status = await roleRepository.requestGrowth('CmdEquipUpLevelAllReqMsg', {}, this);
-        if (status === 'ok') {
+        if (status === NetRequestStatus.Ok) {
             // 一键强化与单件强化是同一件事，反馈必须一致（同样只出特效，不弹提示，见 `onBuildClick`）
-            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.rankUp);
+            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
             EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 2 });
@@ -538,9 +539,9 @@ export class EquipEvolvePage extends PopupBase {
         const status = await roleRepository.requestGrowth('CmdEquipUpQualityReqMsg', {
             equipId: this.currentGrowth.baseId,
         }, this);
-        if (status === 'ok') {
+        if (status === NetRequestStatus.Ok) {
             // 「升级」（升品页签）⇒ 字特效用「升级成功」（同样不弹提示，见 `onBuildClick`）
-            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.levelUp);
+            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.LevelUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
         }
@@ -582,10 +583,10 @@ export class EquipEvolvePage extends PopupBase {
             });
         });
         if (context.cancelled) return;
-        if (status === 'ok') {
+        if (status === NetRequestStatus.Ok) {
             EventMgr.instance.emit(RoleEvent.EquipChanged);
         } else {
-            FW.showTip(status === 'offline' ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+            FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
         }
     }
 

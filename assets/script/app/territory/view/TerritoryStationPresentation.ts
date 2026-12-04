@@ -1,7 +1,8 @@
-import type { SpriteFrame } from 'cc';
+import type { Prefab, SpriteFrame } from 'cc';
 import type { ITerritoryStationState } from '../application/TerritoryViewState';
 import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import { territoryLevelBubbleText } from '../model/TerritoryLevelBubble';
+import { territoryMonsterBoxAuraKey } from '../model/TerritoryMonsterBoxAura';
 import type { TerritorySite, TerritorySiteType } from '../model/TerritoryMapConfig';
 import { isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import type { ITerritoryMapArt } from './TerritoryMapArt';
@@ -25,7 +26,7 @@ const DEFAULT_STATION_STATE: ITerritoryStationState = Object.freeze({
     areaPassed: false,
     openable: false,
     pending: false,
-    phase: TERRITORY_STATION_STATE.locked,
+    phase: TERRITORY_STATION_STATE.Locked,
     silverRed: false,
     staminaShort: false,
     monsterBoxLv: 0,
@@ -155,7 +156,7 @@ export function stationRenderOf(
             // 不画任何宝箱外观，见下面的宝箱分支）。
             // 前置没满足的宝箱格走的是 `syncStations` 的 `locked` 分支（`isCondition = false`），
             // 到这里的一定是「可激活」⇒ 天然满足「未解锁只显示锁」。
-            conditionChestIcon: site.type === TERRITORY_SITE_TYPE.fixedResource
+            conditionChestIcon: site.type === TERRITORY_SITE_TYPE.FixedResource
                 ? input.art.chestIcon ?? null
                 : null,
             conditionTextColor: station.silverRed
@@ -167,7 +168,7 @@ export function stationRenderOf(
             // 任一缺失就落回「PVP」文字胶囊 —— 别让预告格的气泡变成空白。
             ...pvpAvatarBubbleOf(
                 input,
-                previewBubble && site.type === TERRITORY_SITE_TYPE.asyncPvp
+                previewBubble && site.type === TERRITORY_SITE_TYPE.AsyncPvp
                     && !!input.art.levelBubblePendingFrame,
             ),
             levelBubbleFrame: previewBubble
@@ -190,21 +191,28 @@ export function stationRenderOf(
     if (isTerritoryChestSite(site)) {
         const claimed = station.owned;
         const pending = station.pending;
-        const isPatrol = site.type === TERRITORY_SITE_TYPE.patrolChest;
+        const isPatrol = site.type === TERRITORY_SITE_TYPE.PatrolChest;
         // 普通宝箱挂气泡提示（样式同「章节」那颗：同一张 `levelBubbleFrame` 蓝底、
         // 同一套圆角与尾巴），内容是体力 icon + 消耗数；同屏只留一只（由 `chestHintCell` 给出那一格）。
         // 野怪宝箱不挂：它的第二下是开战，格面只靠地块颜色表达状态。
         const showHintBubble = !isPatrol && !claimed && chestHintCell === site.cellId;
+        // 锚点格的宝箱图（兄弟格 / 这一档没图 ⇒ `null`）。光环挂在它后面判：
+        // **有箱子才有光** —— 兄弟格没有箱子，数据层就不该给出「这一格要发光」。
+        const patrolIcon = isPatrol ? patrolChestIconOf(site, station, input) : null;
         // 普通宝箱领取后清除宝箱图，状态只由地块颜色表达；
         // 野怪宝箱反而**靠这张图**说明「这里是巡逻宝箱」，通过后换开盖版、不摘图。
         return {
             site,
             icon: isPatrol
-                ? patrolChestIconOf(site, station, input)
+                ? patrolIcon
                 : claimed ? null : stationIconOf(site, null, input.art),
             // 巡逻宝箱的体量单独压一档（开盖版顶满格子的问题，见 art 侧的常量注释）；
             // 普通宝箱不传 ⇒ 视图按 1 处理，与改动前完全一致。
             iconScale: isPatrol ? input.art.patrolChestIconScale ?? 1 : undefined,
+            // 3/4 级序列帧光环（紫 / 金）：**只给野怪宝箱**，且等级由服务端快照定
+            // （`monsterBoxLv`）。1/2 级与快照没到（`0`）⇒ `null`，与引入光环之前逐像素一致。
+            // 光环节点挂在 `Icon` 之下、压在宝箱图之上，不顶替宝箱图（与 `seriesPrefab` 相反）。
+            auraPrefab: isPatrol && patrolIcon !== null ? patrolChestAuraOf(station, input.art) : undefined,
             isLoading: pending,
             caption: '',
             levelBubble: showHintBubble ? String(site.unlock.staminaCost) : undefined,
@@ -224,7 +232,7 @@ export function stationRenderOf(
                 && station.staminaShort
                 ? TERRITORY_COLORS.randomConditionText : undefined,
             // 已领取（已通关）的固定资源点不再显示解锁消耗，用「已通关」绿与「可领取」区分开。
-            tint: claimed ? TERRITORY_COLORS.cleared : territoryStationTint(TERRITORY_STATION_STATE.available),
+            tint: claimed ? TERRITORY_COLORS.cleared : territoryStationTint(TERRITORY_STATION_STATE.Available),
             badge: '',
             interactive: !claimed && !pending,
         };
@@ -235,7 +243,7 @@ export function stationRenderOf(
     // 之前两边都写的是「两步式名单 [327,328] 或 isBoss」⇒ 只有关卡 1 会长这样、能点下有反应，
     // 其余关卡外观照旧却已经不可点 ⇒ 「外观说能打、点了没反应」。
     if (station.battle) {
-        const isAsyncPvp = site.type === TERRITORY_SITE_TYPE.asyncPvp;
+        const isAsyncPvp = site.type === TERRITORY_SITE_TYPE.AsyncPvp;
         // 异步据点**不再有「查不到 stage」的特例**（2026-11-23 收口）：
         // 旧特例把 `interactive` 写成 `!isUnlocked && !isOwned` —— 能走到这里的站点
         // 必定 `opened = unlocked || owned`（未解锁已在上面 return），该表达式恒 false，
@@ -254,6 +262,7 @@ export function stationRenderOf(
         return {
             site,
             icon: stationIconOf(site, stage, input.art),
+            ...seriesPrefabOf(site, input.art),
             // 美术稿是 `1-1`：连字符两侧**不留空格**。间距由 `MAP_MARKER_BADGE_SPACING_X` 控，
             // 字符串里塞空格的话，换字号 / 换字体时那个空格宽度会跟着漂。
             // 文案真源在 `model/TerritoryLevelBubble`（异步据点固定 `PVP`，其余拼编号）——
@@ -299,6 +308,7 @@ export function stationRenderOf(
     return {
         site,
         icon: stationIconOf(site, null, input.art),
+        ...seriesPrefabOf(site, input.art),
         caption: '',
         tint: station.owned ? TERRITORY_COLORS.owned : territoryUnboundTint(site.type),
         badge: '',
@@ -330,6 +340,22 @@ function patrolChestIconOf(
     if (!frames) return null;
     const lv = station.monsterBoxLv > 0 ? station.monsterBoxLv : 1;
     return frames.get(lv) ?? null;
+}
+
+/**
+ * 巡逻宝箱锚点格的**序列帧光环**（3 级紫 / 4 级金，与详情弹窗同一套预制）。
+ *
+ * 三条口径，改之前先读：
+ * ① 等级真源是服务端快照 `station.monsterBoxLv`，**不用**「快照没到按 1 档画」那条兜底：
+ *    模型图缺了可以先画 1 档箱子，光环缺了什么都不缺 —— 给 2 级以下的箱子套光圈是**错的**。
+ * ② 只查表不判「有没有静态帧」：视图侧还有一道「`icon` 为 `null` 就不挂」的兜底，
+ *    两处都判会让口径慢慢分叉（同 `seriesPrefabOf` 的注释）。
+ * ③ 表里没这一档（预制体加载失败 / 老夹具）⇒ `null` ⇒ 这一格只少一层光。
+ */
+function patrolChestAuraOf(station: ITerritoryStationState, art: ITerritoryMapArt): Prefab | null {
+    const key = territoryMonsterBoxAuraKey(station.monsterBoxLv);
+    if (key === null) return null;
+    return art.patrolChestAuras?.get(key) ?? null;
 }
 
 /**
@@ -380,4 +406,22 @@ export function buildScaleOf(site: TerritorySite, art: ITerritoryMapArt): number
     if (!Number.isFinite(buildingId) || !site.buildingId) return 1;
     const scale = art.buildScales?.get(buildingId);
     return Number.isFinite(scale) && (scale as number) > 0 ? (scale as number) : 1;
+}
+
+/**
+ * **序列帧建筑**的预制体（`69009` 篝火；清单在 `model/TerritorySeriesBuilding`）。
+ *
+ * 返回**可展开的空对象**而不是 `null`：`ITerritoryStationRender.seriesPrefab` 是可选字段，
+ * 写 `seriesPrefab: null` 与不写语义相同，但前者会让「所有分支都显式声明一遍」，
+ * 而 `mutedCells` / 未解锁那些分支本来就不该有建筑 —— 展开空对象更贴近原意。
+ *
+ * 只在 `stationRenderOf` 里**画建筑的那两条分支**展开；`icon: null` 的分支一个字节不动。
+ * 视图侧还有一道兜底：静态帧为 `null` 时连实例都不建（见 `TerritoryStationView.render`），
+ * 所以这里不做「icon 有没有」的二次判定 —— 两处都判会让口径慢慢分叉。
+ */
+function seriesPrefabOf(site: TerritorySite, art: ITerritoryMapArt): { seriesPrefab?: Prefab | null } {
+    const buildingId = Number(site.buildingId);
+    if (!Number.isFinite(buildingId) || !site.buildingId) return {};
+    const prefab = art.seriesBuildings?.get(buildingId);
+    return prefab ? { seriesPrefab: prefab } : {};
 }

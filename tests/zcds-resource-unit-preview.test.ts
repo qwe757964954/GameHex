@@ -323,7 +323,10 @@ test('野怪通过模型表现沉睡与攻击，转身不影响头顶按钮和�
         assert.equal(body.__skeleton.timeScale, 0.35);
         const unitHeight = load('./ZCUnitView').ZC_SPINE_CANVAS_TARGET_HEIGHT;
         assert.equal(body.scale.y, unitHeight / 916.29 * 1.5);
-        assert.ok(Math.abs(body.position.y - 170 - 90 * body.scale.y + 5) < 1e-6);
+        //  野怪与兵团同一个「居中于地块」口径：模型下沿落在格心下方 `5 + RESOURCE_UNIT_DROP_Y`。
+        const drop = load('./ZCHexView').RESOURCE_UNIT_DROP_Y;
+        assert.ok(Math.abs(body.position.y - (170 + 90 * body.scale.y - 5 - drop)) < 1e-6,
+            `野怪下沿应下移 ${drop}，实际 y=${body.position.y}`);
         const head = body.position.y + (916.29 - 90) * body.scale.y;
         assert.equal(view.healthBar.node.position.x, -240);
         assert.equal(view.monsterFocusButton.node.position.x, -240);
@@ -351,10 +354,11 @@ test('野怪通过模型表现沉睡与攻击，转身不影响头顶按钮和�
         const factor = unitHeight * 1.5 / 916.29;
         assert.ok(Math.abs(centered.scale.x - factor) < 1e-9);
         assert.ok(Math.abs(centered.position.x + 240 + 90 * factor) < 1e-9);
-        assert.ok(Math.abs(centered.position.y - 170 - 90 * factor + 5) < 1e-9);
+        assert.ok(Math.abs(centered.position.y - 170 - 90 * factor + 5 + drop) < 1e-9,
+            '野怪下沿同样叠单位下移量');
         view.renderMonsterPatrol(30, -20);
         assert.ok(Math.abs(centered.position.x + 210 + 90 * factor) < 1e-9);
-        assert.ok(Math.abs(centered.position.y - 150 - 90 * factor + 5) < 1e-9);
+        assert.ok(Math.abs(centered.position.y - 150 - 90 * factor + 5 + drop) < 1e-9);
         view.renderMonsterAttack(0, 0.5, -1);
         assert.equal(centered.scale.x, -centered.scale.y);
         assert.ok(Math.abs(centered.position.x + 210 - 90 * factor) < 1e-9);
@@ -564,9 +568,11 @@ test('unit_cap 不再写中文「兵力」：按配置站N 个中立待机兵，
     // 跨 realm 的 Array 原型不同，deepEqual 必红（规则 167 同族坑）。
     assert.deepEqual(Array.from(nodes, (n) => n.position.x), [-16, 0, 16]);
 
-    const y = 12 + load('./ZCHexView').NEUTRAL_RESOURCE_LIFT;
+    const drop = load('./ZCHexView').RESOURCE_UNIT_DROP_Y;
+    assert.equal(drop, 30, '2026-12-03 口径：中立资源格内单位统一下移 30，让角色整体居中于地块');
+    const y = 12 + load('./ZCHexView').NEUTRAL_RESOURCE_LIFT - drop;
     assert.deepEqual(Array.from(nodes, (n) => n.position.y), [y, y, y],
-        '兵团预览与中立资源图标共用整体上移量');
+        '兵团预览与中立资源图标共用整体上移量，再叠单位下移量');
 });
 
 test('资源点单位缺少 idle 动画时直接抛错，不播空动画或降级', () => {

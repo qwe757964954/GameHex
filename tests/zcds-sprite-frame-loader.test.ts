@@ -1,7 +1,7 @@
 import { scopeAssetService, type AssetService } from '../assets/script/core/asset/AssetService';
 import { ResourceLoadManager } from '../assets/script/core/asset/ResourceLoadManager';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
-import { ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,11 +22,10 @@ function createLoader(assets: unknown, warnings: unknown[][] = []) {
         cc: {
             EffectAsset: class {},
             JsonAsset: class {},
-            Material: class {},
             Prefab: class {},
             SpriteFrame: class {},
         },
-        '../model/ZCCombatCatalog': { ZC_ATTACK_TRAITS, getAllUnitDefinitions: () => [] },
+        '../model/ZCCombatCatalog': { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS, getAllUnitDefinitions: () => [] },
         '../model/ZCGameModel': {
             configureZCMap() {},
             getZCLocalPlayerCountOverride: () => null,
@@ -88,7 +87,7 @@ test('序列帧目录加载失败保留原始错误，不返回空数组', async
 });
 
 for (const method of [
-    'loadWallMaterial', 'loadUnitOutlineCopyEffect', 'loadWallFrames', 'loadBuildingFrames',
+    'loadUnitOutlineCopyEffect', 'loadBuildingFrames',
     'loadNeutralResourceFrames', 'loadGoldCoinFrame', 'loadUnknownResourceFrame',
     'loadCommonEffects',
 ]) {
@@ -164,7 +163,7 @@ test('公共特效按目录和 Prefab 类型一次加载，按名称分配且中
     assert.equal(art.deathFxPrefab, COMMON_PREFABS[1]);
     assert.equal(art.buildingDestroyFxPrefab, COMMON_PREFABS[2]);
     assert.deepEqual(Array.from(art.hitFxPrefabs.keys()), ZC_ATTACK_TRAITS);
-    for (const trait of ZC_ATTACK_TRAITS) assert.equal(art.hitFxPrefabs.get(trait)?.name, `${trait}受击`);
+    for (const trait of ZC_ATTACK_TRAITS) assert.equal(art.hitFxPrefabs.get(trait)?.name, `${ZC_ATTACK_TRAIT_NAMES[trait]}受击`);
     assert.equal(art.hitFxPrefabs.has('中毒'), false);
 });
 

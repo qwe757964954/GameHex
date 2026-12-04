@@ -420,7 +420,7 @@ export class RuntimeChatRepository implements IChatRepository {
 
     async sendMessage(channel: number, id: number, content: string, caller?: object): Promise<ChatRequestResult> {
         const text = content.trim();
-        if (!text) return 'failed';
+        if (!text) return NetRequestStatus.Failed;
         return this.send(() => new RequestChatSend(
             { channel, content: text, id: id ? String(id) : '0' } as never,
             caller,
@@ -429,7 +429,7 @@ export class RuntimeChatRepository implements IChatRepository {
 
     async delTarget(roleId: string, caller?: object): Promise<ChatRequestResult> {
         const id = toIdString(roleId);
-        if (!id) return 'failed';
+        if (!id) return NetRequestStatus.Failed;
         return this.send(() => new RequestChatDelTarget(
             { id } as never,
             caller,

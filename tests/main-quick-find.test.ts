@@ -21,6 +21,7 @@ import {
     territoryMapOffsetForCell,
 } from '../assets/script/app/territory/model/TerritoryMapLayout';
 import { configureTerritoryMap } from '../assets/script/app/territory/model/TerritoryMapConfig';
+import { territoryHomeFocusCell } from '../assets/script/app/territory/model/TerritoryHomeFocus';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import * as chestEntryGate from '../assets/script/app/main/ChestEntryGate';
 import * as quickFindGate from '../assets/script/app/main/QuickFindGate';
@@ -273,6 +274,9 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
         mapView: {
             contentPaddingBottom: territoryMapContentPaddingBottom,
             contentPaddingTop: territoryMapContentPaddingTop,
+            // 引导抖动（§106）：`scrollToCell` 末尾会顺手把「镜头落点」交给视图定抖动目标。
+            // 桩少这一个方法就是 `is not a function`。
+            setGuideShakeTarget() {},
         },
         mapScrollView: {
             node: { getComponent: () => ({ contentSize: viewport }) },
@@ -339,6 +343,9 @@ test('battle return focus survives loading, is consumed once, and ignores anothe
     }>('MainTerritoryMap', {
         cc,
         '../territory/model/TerritoryMapLayout': { territoryMapOffsetForCell },
+        // 首屏镜头落点（第 101 批）：`renderAll` 的 `resetScroll` 分支会调它挑目标格。
+        // 零 `cc` 的纯模型 ⇒ 喂真模块；给 `{}` 会 `not a function` / `.cellId` of undefined。
+        '../territory/model/TerritoryHomeFocus': { territoryHomeFocusCell },
     });
     const page = new MapPage();
     assert.equal(typeof page.setFocusCell, 'function', 'host return path requires this method');
@@ -349,7 +356,18 @@ test('battle return focus survives loading, is consumed once, and ignores anothe
         scrollToCell: (cellId: number) => calls.push(`focus:${cellId}`),
     });
     const render = (chapterId: number, ready = true) => page.onRender({ state: {
-        ready, chapterId, map: { startCellId: 0 }, progress: {}, layout: {}, detail: {},
+        ready, chapterId,
+        // 空章：`sites` 空 / 关卡表空 / 一格都没激活 ⇒ 六档全空 ⇒ 回 `startCellId`(0)。
+        // 这就是本用例的 `focus:0` 期望值（"没有焦点格 ⇒ 回初始点位"的那一条）。
+        map: { sites: [], startCellId: 0 },
+        stageByCell: new Map(),
+        randomResourceOpenableCells: [],
+        progress: {
+            isCellUnlocked: () => false,
+            isAreaPassed: () => false,
+            isDisabled: () => false,
+        },
+        layout: {}, detail: {},
     } });
     page.setFocusCell(1, 327);
     render(1, false);
@@ -386,6 +404,8 @@ test('return focus retries an unlaid-out viewport at most three times and drops 
         mapView: {
             contentPaddingBottom: territoryMapContentPaddingBottom,
             contentPaddingTop: territoryMapContentPaddingTop,
+            // 同上：`scrollToCell` 会调它（§106）。
+            setGuideShakeTarget() {},
         },
         mapScrollView: {
             node: { getComponent: () => ({ contentSize: { width: 0, height: 0 } }) },

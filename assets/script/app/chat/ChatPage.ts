@@ -56,6 +56,7 @@ import {
 import { CHAT_TEXTS, channelTitle, formatText } from './ChatTexts';
 import { FriendTabButton } from '../friend/FriendTabButton';
 import { CacheMgr } from '../net/CacheMgr';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -253,7 +254,7 @@ export class ChatPage extends PopupBase {
             const id = isPrivateChannel(this.channel) ? Number(snapshot.selectedRoleId || 0) : 0;
             const result = await this.repo.initChannel(this.channel, id, 1, this);
             if (!this.alive || revision !== this.revision) return;
-            if (result === 'offline') FW.showTip(CHAT_TEXTS.offline);
+            if (result === NetRequestStatus.Offline) FW.showTip(CHAT_TEXTS.offline);
             snapshot = await this.repo.load(this.channel, this.privateRoleId);
             if (!this.alive || revision !== this.revision) return;
         }
@@ -262,7 +263,7 @@ export class ChatPage extends PopupBase {
         if (this.channel === ChatChannel.Recruit && !this.repo.isRecruitsFetched()) {
             const result = await this.repo.initRecruits(this);
             if (!this.alive || revision !== this.revision) return;
-            if (result === 'offline') FW.showTip(CHAT_TEXTS.offline);
+            if (result === NetRequestStatus.Offline) FW.showTip(CHAT_TEXTS.offline);
             snapshot = await this.repo.load(this.channel, this.privateRoleId);
             if (!this.alive || revision !== this.revision) return;
         }
@@ -530,8 +531,8 @@ export class ChatPage extends PopupBase {
             const id = isPrivate ? Number(this.privateRoleId || 0) : 0;
             const result = await this.repo.sendMessage(this.channel, id, content, this);
             if (!this.alive) return;
-            if (result !== 'ok') {
-                FW.showTip(result === 'offline' ? CHAT_TEXTS.offline : CHAT_TEXTS.requestFailed);
+            if (result !== NetRequestStatus.Ok) {
+                FW.showTip(result === NetRequestStatus.Offline ? CHAT_TEXTS.offline : CHAT_TEXTS.requestFailed);
                 return;
             }
             this.inputBox.string = '';
@@ -599,8 +600,8 @@ export class ChatPage extends PopupBase {
         if (!row) return;
         const result = await this.repo.delTarget(row.roleId, this);
         if (!this.alive) return;
-        if (result !== 'ok') {
-            FW.showTip(result === 'offline' ? CHAT_TEXTS.offline : CHAT_TEXTS.requestFailed);
+        if (result !== NetRequestStatus.Ok) {
+            FW.showTip(result === NetRequestStatus.Offline ? CHAT_TEXTS.offline : CHAT_TEXTS.requestFailed);
             return;
         }
         if (this.privateRoleId === row.roleId) this.privateRoleId = '';

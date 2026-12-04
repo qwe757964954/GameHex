@@ -16,6 +16,14 @@ export const GAME_AUDIO = {
     largeFixedTile: `${GAME_AUDIO_ROOT}/固定格奖励大`,
     goldFragment: `${GAME_AUDIO_ROOT}/金卡碎片展示`,
     explosion: `${GAME_AUDIO_ROOT}/爆炸技能`,
+    archerAttack: `${GAME_AUDIO_ROOT}/射手普攻`,
+    archerSkill: `${GAME_AUDIO_ROOT}/射手技能`,
+    warriorAttack: `${GAME_AUDIO_ROOT}/战士普攻`,
+    warriorSkill: `${GAME_AUDIO_ROOT}/战士技能`,
+    mageAttack: `${GAME_AUDIO_ROOT}/法师普攻`,
+    mageSkill: `${GAME_AUDIO_ROOT}/法师技能`,
+    tankAttack: `${GAME_AUDIO_ROOT}/坦克普攻`,
+    tankSkill: `${GAME_AUDIO_ROOT}/坦克技能`,
     /**
      * 战斗内翻地块的抽卡结果音（用户 2026-11-24），按抽到的卡牌品阶四选一。
      * 与领地那三颗（`randomTile` / `smallFixedTile` / `largeFixedTile`）不是一套：

@@ -7,12 +7,12 @@ import { ProtoMgr } from "../net/ProtoMgr";
 import { GameCacheMgr } from "./GameCacheMgr";
 
 export enum EventType {
-    onAdd = 0,
-    onUpdate = 1,
-    onRemove = 2,
-    onChange = 3,
-    onNotify = 4,
-    onRemoveNoCache = 5,
+    OnAdd = 0,
+    OnUpdate = 1,
+    OnRemove = 2,
+    OnChange = 3,
+    OnNotify = 4,
+    OnRemoveNoCache = 5,
 }
 
 /**字段信息 */
@@ -202,7 +202,7 @@ export class GameCache extends ScriptObject {
             this.update(key, obj)
         } else {
             this.dictionary.set(key, obj);
-            this.eventProxy.execute(EventType.onAdd, obj);
+            this.eventProxy.execute(EventType.OnAdd, obj);
         }
         if (this.cacheName == "CmdTask") {
             return
@@ -216,7 +216,7 @@ export class GameCache extends ScriptObject {
 
     notifyNone()
     {
-        this.eventProxy.execute(EventType.onNotify);
+        this.eventProxy.execute(EventType.OnNotify);
     }
 
 
@@ -294,7 +294,7 @@ export class GameCache extends ScriptObject {
 
 
         // FW.LWX.info("cache updateByField", oldObj, changeFieldMap, changeFieldMapOld)
-        this.eventProxy.execute(EventType.onUpdate, oldObj, changeFieldMap, changeFieldMapOld);
+        this.eventProxy.execute(EventType.OnUpdate, oldObj, changeFieldMap, changeFieldMapOld);
     }
 
     /**
@@ -369,7 +369,7 @@ export class GameCache extends ScriptObject {
         }
 
         // FW.LWX.info("cache onUpdate", oldObj, changeFieldMap, changeFieldMapOld)
-        this.eventProxy.execute(EventType.onUpdate, oldObj, changeFieldMap, changeFieldMapOld);
+        this.eventProxy.execute(EventType.OnUpdate, oldObj, changeFieldMap, changeFieldMapOld);
     }
 
     /**
@@ -386,7 +386,7 @@ export class GameCache extends ScriptObject {
             oldObj = dictionary.get(key);
             if (oldObj != null) {
                 dictionary.remove(key);
-                eventProxy.execute(EventType.onRemove, oldObj)
+                eventProxy.execute(EventType.OnRemove, oldObj)
             }
         }
     }
@@ -402,9 +402,9 @@ export class GameCache extends ScriptObject {
         let oldObj = dictionary.get(hashKey);
         if (oldObj != null) {
             dictionary.remove(hashKey);
-            this.eventProxy.execute(EventType.onRemove, oldObj)
+            this.eventProxy.execute(EventType.OnRemove, oldObj)
         } else {
-            this.eventProxy.execute(EventType.onRemoveNoCache, keyOrval)
+            this.eventProxy.execute(EventType.OnRemoveNoCache, keyOrval)
         }
     }
 
@@ -449,7 +449,7 @@ export class GameCache extends ScriptObject {
 
     public actionAfter() {
         // new_ 下一帧执行，未实现
-        this.eventProxy.execute(EventType.onChange)
+        this.eventProxy.execute(EventType.OnChange)
     }
 
     public hashKey(keyOrval: any): string {

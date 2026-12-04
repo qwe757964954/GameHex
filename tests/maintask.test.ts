@@ -495,6 +495,20 @@ test('D2 详情弹窗：根子序 = Dim → PopBg（除遮罩外全部内容收�
     assert.deepEqual(names, ['Dim', 'PopBg']);
 });
 
+test('D2b 详情弹窗根节点挂全边 cc.Widget —— Dim 才能随常驻层一起撑满长屏', () => {
+    // 常驻 `Popup` 层自带全边 Widget，长屏（如 720×1485）下会被拉到整屏；
+    // 根节点若停在 720×1280，Dim 的 Widget 对齐父节点也只能铺 1280 ——
+    // 表现就是屏幕上、下各留一条没有压暗的缝（2026-12-03 实机截图确认）。
+    const widget = compOf(detail, 1, 'cc.Widget');
+    assert.ok(widget, '根节点缺 cc.Widget：长屏下 Dim 只铺 720×1280，上下露底');
+    assert.equal(widget._alignFlags, 45, '`LEFT|RIGHT|TOP|BOTTOM`（8 | 32 | 1 | 4）—— 四边对齐');
+    assert.equal(widget._alignMode, 2, 'ALWAYS —— 与其它弹窗根节点同口径');
+    assert.equal(widget._target, null, '目标为 null = 相对父节点（Popup 常驻层）');
+    for (const key of ['_left', '_right', '_top', '_bottom']) {
+        assert.equal(widget[key], 0, `${key} 必须为 0`);
+    }
+});
+
 test('D3 详情弹窗：几何逐项对蓝湖「任务弹窗」稿（720×1610，image_id 70bbddae）', () => {
     const rects = collectRects(detail);
     // 蓝湖标注值（左上原点、y 向下）：<元素> x/y/宽/高

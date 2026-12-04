@@ -53,7 +53,7 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
                 Tween: { stopAllByTarget() {} },
                 _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} } };
             if (name.endsWith('/ArtPaths')) return {
-                ICON_ART_ROOT: 'icons', MATCH_ART_ROOT: 'matching', MATCH_SLOT_BARS: ['bar'],
+                ARTIFACT_ART_ROOT: 'artifacts', ICON_ART_ROOT: 'icons', MATCH_ART_ROOT: 'matching', MATCH_SLOT_BARS: ['bar'],
                 MATCH_SLOT_PILLS: ['pill'], MATCH_SEARCH_BARS: [], MATCH_SLOT_TINTS: [[0, 0, 0]],
                 MATCH_CARD_FRAME_ART: { blue: 'frame' },
             };
@@ -70,6 +70,7 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
     const cardList = { count: 0, renderItemFn: (_node: unknown, _index: number) => {},
         refreshList(count: number) { this.count = count; }, scrollToTop() {} };
     Object.assign(item, { barFrame: sprite, powerBg: sprite, trophyBg: sprite, avatar: sprite,
+        artifactIcon: { node: { active: false }, spriteFrame: null },
         searchAvatar: { color: null },
         nameLabel: {}, trophyLabel: {}, powerValueLabel: {}, searchIcon: { node: { position: {} } }, cardList });
     item.initialize(icons.load);
@@ -96,6 +97,21 @@ test('信息条仍存活时正常应用异步图标', async () => {
     const h = playerFixture();
     await h.item.applySlot(0);
     assert.equal(h.writes, 3);
+});
+
+test('匹配信息条按参战方渲染神器，旧请求不能覆盖复用后的槽位', async () => {
+    const h = playerFixture(path => path.includes('old-artifact'));
+    const base = { name: '', trophy: 0, power: 0, avatarIcon: '', cards: [] };
+    const stale = h.item.refresh({ ...base, artifactIcon: 'old-artifact' });
+    await h.started;
+    await h.item.refresh({ ...base, artifactIcon: 'new-artifact' });
+    assert.equal(h.item.artifactIcon.node.active, true);
+    assert.match(h.item.artifactIcon.spriteFrame.assetPath, /^artifacts\/new-artifact\//);
+    await h.item.refresh({ ...base, artifactIcon: '' });
+    h.complete();
+    await stale;
+    assert.equal(h.item.artifactIcon.node.active, false);
+    assert.equal(h.item.artifactIcon.spriteFrame, null);
 });
 
 test('信息条把八张卡牌交给虚拟列表，滚到末尾时同一个条目可重绘', async () => {
@@ -128,7 +144,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     slot.levelLabel = { node: { active: false }, string: '' };
 
     await Promise.all([
-        slot.render({ id: 'current', rarity: 2, headRoot: 'heads', headIcon: 'current', roleIcon: 'role', level: 3 }, h.icons.load),
+        slot.render({ id: 'current', rarity: 'blue', headRoot: 'heads', headIcon: 'current', roleIcon: 'role', level: 3 }, h.icons.load),
         h.item.refresh({ name: '我方', trophy: 0, power: 0, avatarRoot: 'heads', avatarIcon: 'current', cards: [] }),
     ]);
     assert.equal(h.paths.filter(path => path === 'heads/current/spriteFrame').length, 1);
@@ -136,7 +152,7 @@ test('卡牌格复用时先清空图标，并与信息条共用加载器', async
     assert.equal(slot.frame.spriteFrame.assetPath, 'matching/frame/spriteFrame');
     assert.equal(slot.badge.spriteFrame.assetPath, 'icons/role/spriteFrame');
     assert.equal(slot.badge.node.active, true);
-    const last = slot.render({ id: 'last', rarity: 2, headRoot: 'heads', headIcon: 'last', roleIcon: '', level: 0 }, h.icons.load);
+    const last = slot.render({ id: 'last', rarity: 'blue', headRoot: 'heads', headIcon: 'last', roleIcon: '', level: 0 }, h.icons.load);
     assert.equal(slot.hero.spriteFrame, null);
     assert.equal(slot.frame.spriteFrame, null);
     assert.equal(slot.badge.spriteFrame, null);
@@ -180,7 +196,7 @@ test('虚拟列表复用卡牌格后，旧图标晚到不能覆盖新卡牌', as
     slot.frame = { spriteFrame: null };
     slot.badge = { spriteFrame: null, node: { active: false } };
     slot.levelLabel = { node: { active: false }, string: '' };
-    const card = { id: 'old', rarity: 2, headRoot: 'heads', headIcon: 'old', roleIcon: '', level: 5 };
+    const card = { id: 'old', rarity: 'blue', headRoot: 'heads', headIcon: 'old', roleIcon: '', level: 5 };
     const old = slot.render(card, h.icons.load);
     await h.started;
     await slot.render({ ...card, id: 'next', headIcon: 'next', level: 6 }, h.icons.load);
@@ -215,6 +231,12 @@ test('匹配信息条预制体绑定带裁剪的横向虚拟列表和卡牌模�
     const prefab = JSON.parse(readFileSync('assets/resources/ui/matching/MatchPlayerItem.prefab', 'utf8'));
     const item = prefab.find((entry: object) => 'contentRoot' in entry && 'searchIcon' in entry);
     assert.ok(item);
+    const artifact = prefab[item.artifactIcon.__id__];
+    const artifactNode = prefab[artifact.node.__id__];
+    assert.equal(artifact.__type__, 'cc.Sprite');
+    assert.equal(artifact._spriteFrame, null);
+    assert.equal(artifactNode._parent.__id__, item.contentRoot.__id__);
+    assert.equal(artifactNode._active, false);
     const list = prefab[item.cardList.__id__];
     assert.equal(list.useVirtualList, true);
     assert.equal(list.direction, 1);

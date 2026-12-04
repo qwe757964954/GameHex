@@ -11,6 +11,9 @@ import { loadTsModule } from './helpers/cc-sandbox';
 import * as hexLayout from '../assets/script/core/hex/HexGridLayout';
 import * as patrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
 import * as mapConfigModule from '../assets/script/app/territory/model/TerritoryMapConfig';
+import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
+import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import * as tableParserModule from '../assets/script/app/zcds/model/ZCPvpTableParser';
 // @ts-ignore 编辑器与客户端使用同一组输入验证契约。
 import { normalizeTerritoryMap } from '../tools/map-editor/formats/territory-format.js';
@@ -222,6 +225,7 @@ function createPatrolSandbox(): { view: IPatrolViewLike; nodes: IPatrolFakeNode[
     class VisualNode {
         layer = 1;
         active = true;
+        isValid = true;
         siblingIndex = -1;
         children: VisualNode[] = [];
         skeleton = new Skeleton();
@@ -244,6 +248,7 @@ function createPatrolSandbox(): { view: IPatrolViewLike; nodes: IPatrolFakeNode[
         }
         destroy() {
             this.destroyed = true;
+            this.isValid = false;
         }
     }
     const nodes: VisualNode[] = [];
@@ -256,6 +261,11 @@ function createPatrolSandbox(): { view: IPatrolViewLike; nodes: IPatrolFakeNode[
             } },
             '/HexGridLayout': hexLayout,
             '/TerritoryMonsterPatrol': patrolModule,
+            // 头顶气泡的文案 / 尺寸（2026-12-03）：纯模型、零 cc ⇒ 给真模块，
+            // 抄一份常量会让「气泡多高」这类断言自己跟自己对答案。
+            '/TerritoryMonsterBubble': monsterBubbleModule,
+            '/TerritoryLevelBubble': levelBubbleModule,
+            '/TerritoryTexts': { TERRITORY_TEXTS },
             '/TerritoryTheme': { TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) } },
         } });
     assert.deepEqual(loaded.unresolved, []);

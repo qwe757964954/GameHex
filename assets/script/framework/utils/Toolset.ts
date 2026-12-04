@@ -271,7 +271,7 @@ export class ToolSet extends ScriptObject {
     // 事件
     private _tmEventHandler: Map<any, any>
     /**
-    let eventHandler = toolSet.addListener(FW.FWEventCenter.eventProxy, FWEventType.theNextDay, () => {
+    let eventHandler = toolSet.addListener(FW.FWEventCenter.eventProxy, FWEventType.TheNextDay, () => {
     }, this)
 
     toolSet.removeListener(eventHandler)

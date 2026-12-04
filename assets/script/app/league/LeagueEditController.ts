@@ -4,6 +4,7 @@ import { LeagueEditEvent, type ILeagueEditIntent, type LeagueEditOutput } from '
 import type { LeagueEditModel } from './LeagueEditModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export interface ILeagueEditControllerOptions {
     readonly model: LeagueEditModel;
@@ -47,8 +48,8 @@ export class LeagueEditController extends ControllerBase {
         try {
             const result = await repository.edit(model.type, content, this);
             if (this.isDisposed || model.content !== content) return;
-            if (result === 'ok') this.emitOutput({ kind: 'close' });
-            else this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+            if (result === NetRequestStatus.Ok) this.emitOutput({ kind: 'close' });
+            else this.emitOutput({ kind: 'tip', text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
         } catch (error) {
             if (this.isDisposed || model.content !== content) return;
             console.warn('[LeagueEditController] 编辑请求失败', error);

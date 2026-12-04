@@ -14,6 +14,7 @@ import {
     type IRoleComposeQuality,
     type IRoleComposeView,
 } from './RoleComposeView';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export interface IRoleGemDialog {
     readonly title: string;
@@ -136,6 +137,10 @@ export class RoleController<T> extends ControllerBase {
         if (event.kind === 'bag') { this.selectBag(event.tab); return; }
         if (event.navId === 2) { this.emitOutput({ kind: 'openTalent' }); return; }
         if (event.navId === 3) { this.emitOutput({ kind: 'openGongMing' }); return; }
+        if (event.navId === 4) {
+            this.emitOutput({ kind: 'openWall' });
+            return;
+        }
         if (!ROLE_NAV_READY.has(event.navId)) this.tip(ROLE_TEXTS.navMissing);
     }
 
@@ -154,7 +159,7 @@ export class RoleController<T> extends ControllerBase {
         } catch (error) {
             if (this.isGemSession(session)) {
                 if (event.kind === 'decompose') {
-                    this.emitOutput({ kind: 'decomposeDone', status: 'failed', removedIds: [], rewards: [] });
+                    this.emitOutput({ kind: 'decomposeDone', status: NetRequestStatus.Failed, removedIds: [], rewards: [] });
                 }
                 this.emitOutput({ kind: 'failed', error });
                 this.tip(ROLE_TEXTS.failed);
@@ -550,8 +555,8 @@ export class RoleController<T> extends ControllerBase {
     }
 
     private gemSucceeded(status: GameRequestStatus): boolean {
-        if (status === 'ok') return true;
-        this.tip(status === 'offline' ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+        if (status === NetRequestStatus.Ok) return true;
+        this.tip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
         return false;
     }
     private selectBag(tab: RoleBagTabId): void {

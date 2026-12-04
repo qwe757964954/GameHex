@@ -61,6 +61,8 @@ function createView() {
         if (name === '../../guide/ui/GuideFocusAnchor') return { GuideFocusAnchor: class {} };
         // 淡出起点必须取自真源：地块回场时机与它同值（见 `ZC_CARD_FADE_START_PROGRESS`）。
         if (name === '../model/ZCBattlePresentationQueue') return { ZC_CARD_FADE_START_PROGRESS };
+        // 品级选图要 `rarityOfTier` + `ZCCardRarity`；走夹具同一份桩，不在这里另抄映射。
+        if (name === '../model/ZCCombatCatalog') return load('../model/ZCCombatCatalog');
         if (name === '../../procedure/ProcedureGame') return { ProcedureGame: { current: null } };
         if (name === '../ZCDCLogSwitch') return { ZCDC_LOG_WARNINGS: false };
         assert.equal(name, './ZCGameViewUtil');

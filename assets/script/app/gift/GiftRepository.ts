@@ -24,6 +24,7 @@ import { RequestGiftShopBuy } from './RequestGiftMsg';
 import { ITEM_TABLE, PAY_CHANNEL_TABLE } from '../../core/config/TableNames';
 import type { INetRequestStatus } from '../../core/types/NetResult';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 一次界面刷新要的全部数据。 */
 export interface IGiftSnapshot {
     readonly shops: readonly IGiftShopRow[];
@@ -109,8 +110,8 @@ export class RuntimeGiftRepository implements IGiftRepository {
             ),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Gift' },
         );
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 }
 

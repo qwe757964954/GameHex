@@ -19,6 +19,7 @@ import { BattleTokenPage } from '../battletoken/BattleTokenPage';
 import { LayerActivityPage } from '../activity/LayerActivityPage';
 import { LimitTimeActPage } from '../limitTimeAct/LimitTimeActPage';
 import { MailPage } from '../mail/MailPage';
+import { WallPage } from '../wall/view/WallPage';
 import { ChatPage } from '../chat/ChatPage';
 import { MainTabHost } from './MainTabHost';
 import { RedDot } from '../common/RedDot';
@@ -62,7 +63,7 @@ const FIRST_RECHARGE_TABLE = 'firstRechargeNew';
 @ccclass('MainEntranceList')
 export class MainEntranceList extends Component {
     @property({ type: CCInteger, tooltip: 'belond：2=左侧，3=右侧' })
-    belond: number = EntranceBelond.left;
+    belond: number = EntranceBelond.Left;
 
     /** 路由 key → 弹窗类。新增界面只动这里 + Route 白名单。
      *  role（角色主界面）不是弹窗，走 openPopupRoute 开头的切 tab 分支，不在表里。 */
@@ -86,6 +87,7 @@ export class MainEntranceList extends Component {
         // ⇒ 不在 POPUP_CLASSES 里，
         // 由 openPopupRoute 开头的分支切 tab。
         limitTimeBuy: LimitTimeActPage,
+        wall: WallPage,
     };
 
     private items: MainEntranceItem[] = [];

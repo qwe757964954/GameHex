@@ -43,7 +43,7 @@ test('MainTabHost：焦点格交页面前取走并清空（单次消费）', () 
     assert.ok(push > clear && parentAt > push, '注入要早于 setParent（页面 onLoad 之前）');
 });
 
-test('首屏 renderAll：有焦点格就居中它，否则回初始点位；读完即清', () => {
+test('首屏 renderAll：有焦点格就居中它，否则按六档优先级挑，全空才回初始点位；读完即清', () => {
     const source = page();
     const at = source.indexOf('private renderAll(');
     const body = source.slice(at, source.indexOf('\n    private ', at + 10));
@@ -52,8 +52,14 @@ test('首屏 renderAll：有焦点格就居中它，否则回初始点位；读�
         '单次消费：不清的话之后每次章节刷新都会被拽回那颗格子');
     assert.match(body, /focus\.chapterId === state\.chapterId/,
         '章节对不上就别用 —— 拿别的章的地图算坐标只会把相机甩到角落');
-    assert.match(body, /state\.map\.startCellId/,
-        '没有焦点格（普通进页 / 切章）仍旧回初始点位');
+    // 第 101 批（相机位置调整）之后：没有焦点格时不再死板回 `startCellId`，
+    // 而是交给 `model/TerritoryHomeFocus` 按「未通过的关卡 → 随机格 → 固定宝箱 →
+    // 异步据点 → 巡逻野怪 → 初始建筑」挑一格，**初始建筑那一档由模型自己保底**。
+    // 口径与判据分别在 `territory-home-focus.test.ts` 的 20 条里。
+    assert.match(body, /territoryHomeFocusCell\(\{/,
+        '没有焦点格（普通进页 / 切章）时按六档优先级挑目标格，别在这里手写一套顺序');
+    assert.ok(!/startCellId/.test(body),
+        '`startCellId` 的兜底只在模型里（六档最后一档），页面再写一份迟早两头不一致');
     // 顺序：先 renderMap（内容层尺寸在里面落定）再滚，否则算偏移用的还是旧尺寸。
     assert.ok(body.indexOf('this.mapView.renderMap(') < body.indexOf('this.scrollToCell('),
         '滚动必须排在 renderMap 之后');

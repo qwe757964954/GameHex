@@ -1,4 +1,4 @@
-import { _decorator, Button, Component, Label, Layout, Node, UIOpacity } from 'cc';
+import { _decorator, Button, Component, Label, Node, UIOpacity } from 'cc';
 import { MatchPlayerItem } from './MatchPlayerItem';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { matchRevealDelays } from './MatchReveal';
@@ -198,11 +198,6 @@ export class MatchingPage extends Component {
         this.itemList.children.forEach((node, index) => {
             node.active = index < visibleCount;
         });
-        // 设计稿两套行距：匹配成功 4 条=205+10、正在寻找 3 条=205+25；
-        // 两种都是**整体居中**，容器固定在 y=42，不再按人数做旧的 y 补偿。
-        const layout = this.itemList.getComponent(Layout);
-        if (layout) layout.spacingY = visibleCount >= 4 ? 10 : 25;
-        this.itemList.setPosition(0, 42, 0);
     }
 
 }

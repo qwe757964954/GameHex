@@ -13,6 +13,7 @@ import type { IRoleEquipGrowth, IRoleGemSocket } from './RoleTypes';
 import { RoleEquipGemItem } from './RoleEquipGemItem';
 import { RoleStatRow, splitStatLine, type RoleStatTone } from './RoleStatRow';
 import { ROLE_EQUIP_QUALITY_COLORS, ROLE_THEME_COLORS } from './RoleTheme';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -392,7 +393,7 @@ export class RoleEquipInfoPopup extends PopupBase {
                     kind: 'down',
                     payload: { equipId: socket.equipId, page: socket.page, order: socket.order },
                 }, this);
-                if (status === 'ok') removed++;
+                if (status === NetRequestStatus.Ok) removed++;
                 else failure = status;
                 if (context.cancelled || failure) break;
             }

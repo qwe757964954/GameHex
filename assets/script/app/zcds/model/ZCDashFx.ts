@@ -5,10 +5,11 @@
  * 本文件只保留原导出名与纯函数。
  */
 
-import type { ZCSnapshot, ZCUnitState } from './ZCGameTypes';
+import { ZCCombatAudioCue, type ZCSnapshot, type ZCUnitState } from './ZCGameTypes';
 import { ZC_EFFECT_BEHAVIOR_KEYS, ZC_EFFECT_PATHS, zcEffectPathsForBehavior } from './ZCEffectCatalog';
 import { ZC_EFFECT_STATUS_PREFIX, ZC_EFFECT_TUNING } from './ZCEffectTuning';
 import { ZCCombatEventType } from './ZCCombatCatalog';
+import { zcWarriorQiTotalSeconds } from './ZCWarriorQiFx';
 
 /** 菌盾冲锋的行为键。*/
 export const ZC_CHARGE_SHIELD_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.chargeShield;
@@ -23,8 +24,15 @@ export const ZC_LEGACY_DASH_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.legacyDash;
  */
 export const ZC_DASH_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.warriorQi;
 
-/** 冲锋残影时长（秒）。*/
+/** 冲锋残影**飞行段**时长（秒）：剑气从起冲点走到落点。*/
 export const ZC_DASH_EFFECT_SECONDS = ZC_EFFECT_TUNING.dashSeconds;
+
+/**
+ * 剑气事件的**总寿命**（秒）= 飞行段 + 命中段（1_24 … 1_34 共 11 张，每张停 1 帧 @24fps）。
+ * 只给飞行段会把命中帧提前摘掉 —— 屏幕上永远停在 1_24，正是「没有后续序列帧」那次报障。
+ * 视图按 `event.flightSeconds` 单独算位置插值，尾段不会把剑气拖慢。
+ */
+export const ZC_DASH_EFFECT_TOTAL_SECONDS = zcWarriorQiTotalSeconds(ZC_DASH_EFFECT_SECONDS);
 
 /**
  * 剑气在屏幕竖直方向的抬升（视图 px）。
@@ -71,6 +79,7 @@ export function pushDashGuardVisualEvent(
         radius: 0,
         damage: 0,
         empowered: false,
+        audioCue: ZCCombatAudioCue.Mute,
         startedAt: now,
         durationSeconds: ZC_DASH_GUARD_SECONDS,
         //  这圈护盾挂在人身上，角色移动时要跟着走（见上方注释）。

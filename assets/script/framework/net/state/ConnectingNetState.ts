@@ -1,6 +1,7 @@
 import { Timer } from "../../utils/Timer";
 import { ToolSet } from "../../utils/Toolset";
 import { BaseNetState } from "./BaseNetState";
+import { NetStateType } from '../NetSocketBase';
 
 export class ConnectingNetState extends BaseNetState {
     public static __cname: string = "ConnectingNetState";
@@ -10,7 +11,7 @@ export class ConnectingNetState extends BaseNetState {
     private _toolSet: ToolSet
     private _timer: Timer
     constructor() {
-        super("connecting")
+        super(NetStateType.Connecting)
         this._toolSet = ToolSet.createToolSet()
     }
 
@@ -27,28 +28,28 @@ export class ConnectingNetState extends BaseNetState {
     async onConnectTimeOut() {
         let socket = this.socket
         this.log("switchTo_idle onConnectTimeOut: " + socket.socketName)
-        await socket.switchTo("idle");
+        await socket.switchTo(NetStateType.Idle);
         this.finishWork()
     }
 
     async onConnect(suc: boolean) {
         let socket = this.socket
         this.finishWork(suc)
-        await socket.switchTo("connected");
+        await socket.switchTo(NetStateType.Connected);
 
     }
 
     async onError() {
         let socket = this.socket
         this.warn("switchTo_idle onError: " + socket.socketName)
-        await socket.switchTo("idle");
+        await socket.switchTo(NetStateType.Idle);
         this.finishWork()
     }
 
     async onClose() {
         let socket = this.socket
         this.warn("switchTo_idle onClose: " + socket.socketName)
-        await this.socket.switchTo("idle");
+        await this.socket.switchTo(NetStateType.Idle);
         this.finishWork()
     }
 

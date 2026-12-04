@@ -1,14 +1,11 @@
 type IResolve<T> = (value: T | PromiseLike<T>) => void
 type IReject = (reason?: any) => void
 /**状态 pending:待定 fulfilled:已兑现 rejected:已拒绝 */
-// export type IPromiseState = "pending" | "fulfilled" | "rejected";
-const IPromiseState = {
-    pending: 'pending',
-    fulfilled: 'fulfilled',
-    rejected: 'rejected',
-} as const;
-
-type IPromiseState = (typeof IPromiseState)[keyof typeof IPromiseState];
+enum PromiseState {
+    Pending = 'pending',
+    Fulfilled = 'fulfilled',
+    Rejected = 'rejected',
+}
 
 /**
 * PromiseWrap
@@ -18,21 +15,21 @@ export class PromiseWrap<T>{
     promise: Promise<T>;
     resolve: IResolve<T>;
     reject: IReject;
-    state: IPromiseState;
+    state: PromiseState;
     constructor(task?: (resolve: IResolve<T>, reject: IReject) => void) {
         let t = this;
         t.promise = new Promise((resolve, reject) => {
-            t.state = IPromiseState.pending
+            t.state = PromiseState.Pending
             t.resolve = resolve
             t.reject = reject
             if (task) {
                 task(resolve, reject)
             }
         }).then((v: any) => {
-            t.state = IPromiseState.fulfilled
+            t.state = PromiseState.Fulfilled
             return v
         }).catch((reason: any) => {
-            t.state = IPromiseState.rejected
+            t.state = PromiseState.Rejected
             throw reason
         })
     }
@@ -48,12 +45,12 @@ export class PromiseWrap<T>{
     // }
 
     isPending() {
-        return this.state == IPromiseState.pending;
+        return this.state === PromiseState.Pending;
     }
     isFulfilled() {
-        return this.state == IPromiseState.fulfilled;
+        return this.state === PromiseState.Fulfilled;
     }
     isRejected() {
-        return this.state == IPromiseState.rejected;
+        return this.state === PromiseState.Rejected;
     }
 }

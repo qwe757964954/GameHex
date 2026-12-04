@@ -13,7 +13,7 @@ export interface IZCBulletSpin {
 }
 
 /** 一整圈的角度。 */
-export const ZC_BULLET_SPIN_DEGREES_PER_TURN = 360;
+const ZC_BULLET_SPIN_DEGREES_PER_TURN = 360;
 
 /**
  * 第 elapsedSeconds 秒的 Z 欧拉角（度，负值顺时针）。

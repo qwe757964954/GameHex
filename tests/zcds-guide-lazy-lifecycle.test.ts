@@ -18,8 +18,13 @@ test('指南条目支持单列四项并在复用时恢复双列尺寸', () => {
     const { load, FakeNode } = loadViews();
     const { ZCGuideItem } = load('./ZCGuideItem');
     const item = new ZCGuideItem();
-    const makeLabel = () => ({ node: new FakeNode(), string: '' });
+    const makeLabel = () => ({ node: new FakeNode(), string: '', lineHeight: 32 });
     const slots = Array.from({ length: 4 }, makeLabel);
+    // 与 ZCGuideItem.prefab 的 Reward0~3 预摆坐标一致：2 列 × 2 行。
+    slots[0].node.setPosition(-105, -41);
+    slots[1].node.setPosition(125, -41);
+    slots[2].node.setPosition(-105, 5);
+    slots[3].node.setPosition(125, 5);
     [item.reward0, item.reward1, item.reward2, item.reward3] = slots;
     item.titleLabel = makeLabel();
     item.costLabel = makeLabel();
@@ -27,10 +32,11 @@ test('指南条目支持单列四项并在复用时恢复双列尺寸', () => {
     const [entry] = guideConfig.parseGuideEntries([{
         id: 'a', rewards: ['empty', 'green', 'blue', 'gold'].map(rarity => ({ name: '奖励', rarity, rate: 25 })),
     }]);
+    item.onLoad();
 
     item.render(entry, null, 1);
     assert.deepEqual(slots.map(label => label.node.position.x), [-105, -105, -105, -105]);
-    assert.deepEqual(slots.map(label => label.node.position.y), [24, -2, -28, -54]);
+    assert.deepEqual(slots.map(label => label.node.position.y), [20, -5, -31, -56]);
     assert.ok(slots.every(label => label.node.active && label.node.scale.x < 1));
 
     item.render({ ...entry, rewards: entry.rewards.slice(0, 2) }, null, 2);
@@ -38,6 +44,62 @@ test('指南条目支持单列四项并在复用时恢复双列尺寸', () => {
     assert.equal(slots[1].node.position.x, 125);
     assert.equal(slots[1].node.scale.x, 1);
     assert.equal(slots[2].string, '');
+});
+
+test('指南奖励栅格跟随 prefab 预摆坐标，不再写死列位与行距', () => {
+    const { load, FakeNode } = loadViews();
+    const { ZCGuideItem } = load('./ZCGuideItem');
+    const item = new ZCGuideItem();
+    const makeLabel = () => ({ node: new FakeNode(), string: '', lineHeight: 32 });
+    const slots = Array.from({ length: 4 }, makeLabel);
+    // 故意与默认 prefab 坐标不同，证明布局来自预摆节点而不是代码常量。
+    slots[0].node.setPosition(-100, -50);
+    slots[1].node.setPosition(130, -50);
+    slots[2].node.setPosition(-100, 10);
+    slots[3].node.setPosition(130, 10);
+    [item.reward0, item.reward1, item.reward2, item.reward3] = slots;
+    item.titleLabel = makeLabel();
+    item.costLabel = makeLabel();
+    item.iconSprite = { node: new FakeNode() };
+    const [entry] = guideConfig.parseGuideEntries([{
+        id: 'a', rewards: ['green', 'blue', 'purple', 'gold'].map(rarity => ({ name: '奖励', rarity, rate: 25 })),
+    }]);
+    item.onLoad();
+
+    item.render(entry, null, 2);
+    assert.deepEqual(slots.map(label => label.node.position.x), [-100, 130, -100, 130]);
+    assert.deepEqual(slots.map(label => label.node.position.y), [10, 10, -50, -50]);
+});
+
+test('首帧 render 早于 onLoad 时，栅格基准不被首次排版改写', () => {
+    const { load, FakeNode } = loadViews();
+    const { ZCGuideItem } = load('./ZCGuideItem');
+    const item = new ZCGuideItem();
+    const makeLabel = () => ({ node: new FakeNode(), string: '', lineHeight: 32 });
+    const slots = Array.from({ length: 4 }, makeLabel);
+    // 与 prefab 的 Reward0~3 预摆坐标一致：2 列 × 2 行。
+    slots[0].node.setPosition(-105, -41);
+    slots[1].node.setPosition(125, -41);
+    slots[2].node.setPosition(-105, 5);
+    slots[3].node.setPosition(125, 5);
+    [item.reward0, item.reward1, item.reward2, item.reward3] = slots;
+    item.titleLabel = makeLabel();
+    item.costLabel = makeLabel();
+    item.iconSprite = { node: new FakeNode() };
+    const one = guideConfig.parseGuideEntries([{
+        id: 'one', rewards: [{ name: '绿品级', rarity: 'green', rate: 100 }],
+    }])[0];
+    const four = guideConfig.parseGuideEntries([{
+        id: 'four', rewards: ['green', 'blue', 'purple', 'gold'].map(rarity => ({ name: '奖励', rarity, rate: 25 })),
+    }])[0];
+
+    // 虚拟列表首轮：节点未激活，render 先到，onLoad 等到首次激活才跑。
+    item.render(one, null, 2);
+    item.onLoad();
+    item.render(four, null, 2);
+
+    // 仍是 prefab 的 2×2 行距；若 onLoad 重读被 render 改过的坐标，第二行会落到 -18。
+    assert.deepEqual(slots.map(label => label.node.position.y), [5, 5, -41, -41]);
 });
 
 function guideLoader(load: (path: string, scope: ResourceScope) => Promise<object>,

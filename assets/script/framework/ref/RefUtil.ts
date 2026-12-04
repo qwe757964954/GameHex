@@ -144,6 +144,20 @@ export class RefUtil extends ScriptObject {
     }
 
     /**
+     * 同步读取已就绪的配置表；未加载时返回 undefined，不按配置错误上报。
+     * 首帧快照这类「有就带上、没有就留空」的可选数据用这个，别用 getRefAll 把正常未就绪打 console.error。
+     */
+    public tryGetRefAll(resName: string): any[] {
+        let refAsset = this.getRefAssetCache(resName, true)
+        if (!refAsset) {
+            return
+        }
+        refAsset.updateUseTime()
+        this.checkTimeout()
+        return refAsset.data
+    }
+
+    /**
      * 返回配置的某行数据
      * @param resName 配置表名字,不需要后缀
      * @param keyFields 做key的字段["resId"], ["resId", "type"]
@@ -224,11 +238,15 @@ export class RefUtil extends ScriptObject {
         return refAsset.getTlRef(keyFields, key1, key2, key3)
     }
 
-    private getRefAssetCache(resName: string) {
+    /** quiet=true 时未加载直接返回 undefined，不打配置错误日志，供 tryGetRefAll 的可选读使用。 */
+    private getRefAssetCache(resName: string, quiet = false) {
         let refCache = this.tmCache[resName]
         if (!refCache) {
             // let refPath = FW.refPath + resName;
             let data = this.getAssetData(resName)
+            if (data == null && quiet) {
+                return
+            }
             refCache = this.createRefAssetCache(resName, data)
             if (refCache) {
                 this.tmCache[resName] = refCache

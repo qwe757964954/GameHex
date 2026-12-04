@@ -17,6 +17,7 @@ import { createControllerContext } from './helpers/controller-context';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { UpgradeHeroResult, LineupBoardData, CardLineupData } from '../assets/script/app/card/CardRepository';
 import type { FormationSaveResult } from '../assets/script/app/card/FormationService';
+import { FormationSaveOutcome } from '../assets/script/app/card/FormationModel';
 import { buildCardLevelUpTable, evaluateUpgrade, upgradeButtonText } from '../assets/script/app/card/CardUpgradeCost';
 const card = (id: string) => ({ id, name: id }) as ZCDeckCard;
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -413,7 +414,7 @@ test('切页签：当前方案是「有改动的完整阵容」时先提交最�
         assert.equal(h.submissions[0].id, 1);
         assert.deepEqual(h.submissions[0].heroIds, [1, 2, 3, 4, 5, 6, 7, 8]);
         assert.equal(h.states[h.states.length - 1].selectedPreset, 0, '回包前不能切页签');
-        h.pending.resolve({ kind: 'success', formation: { formationId: 1, heroIds: [1, 2, 3, 4, 5, 6, 7, 8], selected: true } });
+        h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [1, 2, 3, 4, 5, 6, 7, 8], selected: true } });
         await tick(); await tick();
         assert.equal(h.states[h.states.length - 1].selectedPreset, 1);
         assert.deepEqual(h.states[h.states.length - 1].cards.map((v: ZCDeckCard) => v.id), fullDeck().map(card => card.id));
@@ -434,7 +435,7 @@ test('切页签：完整阵容切到空阵型或半成品，不发送选中请�
                 await h.controller.start();
                 if (dirty) h.intent('toggle', { cardId: '8' });
                 h.intent('preset', { index: 1 });
-                if (dirty) h.pending.resolve({ kind: 'success', formation: {
+                if (dirty) h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: {
                     formationId: 1, heroIds: fullDeck().map(card => Number(card.id)), selected: true,
                 } });
                 await tick(); await tick();
@@ -482,7 +483,7 @@ test('切页签：保存空阵容后切到完整页签，只做本地切换', as
         h.intent('save');
         assert.equal(h.submissions.length, 1, '一键下阵后保存，空阵容也要走一次 saveFormation');
         assert.deepEqual(h.submissions[0].heroIds, []);
-        h.pending.resolve({ kind: 'success', formation: { formationId: 1, heroIds: [], selected: true } });
+        h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [], selected: true } });
         await tick(); await tick();
         assert.equal(h.states[h.states.length - 1].cards.length, 0);
         h.intent('preset', { index: 1 });
@@ -509,7 +510,7 @@ test('切页签：自动提交失败时停在原方案，草稿与 dirty 都保�
         await h.controller.start();
         h.intent('toggle', { cardId: '8' });
         h.intent('preset', { index: 1 });
-        h.pending.resolve({ kind: 'failed' }); await tick(); await tick();
+        h.pending.resolve({ kind: FormationSaveOutcome.Failed }); await tick(); await tick();
         assert.equal(h.states[h.states.length - 1].selectedPreset, 0, '保存失败不能把页签切走');
         assert.equal(h.states[h.states.length - 1].cards.length, 8);
         assert.equal(h.states[h.states.length - 1].dirty, true);
@@ -520,7 +521,7 @@ test('切页签：自动提交失败时停在原方案，草稿与 dirty 都保�
 test('failed board save preserves dirty draft and restores submission gate', async () => {
     const h = boardFixture(); try {
         await h.controller.start(); h.intent('toggle', { cardId: '2' }); h.intent('save'); h.intent('save');
-        assert.equal(h.submissions.length, 1); h.pending.resolve({ kind: 'failed' }); await tick();
+        assert.equal(h.submissions.length, 1); h.pending.resolve({ kind: FormationSaveOutcome.Failed }); await tick();
         assert.equal(h.states[h.states.length - 1].dirty, true); assert.equal(h.states[h.states.length - 1].canSave, true);
         assert.equal(h.events.length, 0); assert.equal(h.tips.length, 1);
     } finally { h.finish(); }
@@ -531,7 +532,7 @@ test('successful save publishes submitted snapshot; edits or switching while sav
             await h.controller.start(); h.intent('toggle', { cardId: '2' }); h.intent('save');
             if (change === 'toggle') h.intent('toggle', { cardId: '3' });
             if (change === 'preset') h.intent('preset', { index: 1 });
-            h.pending.resolve({ kind: 'success', formation: { formationId: 1, heroIds: [1, 2], selected: true } }); await tick();
+            h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [1, 2], selected: true } }); await tick();
             //  这组卡只有 1~2 张，不满足「满 8 张」，切页签不发任何包（含选中），所以只有保存那一条。
             assert.deepEqual(h.events, [{ formationId: 1, heroIds: [1, 2] }]);
             assert.equal(h.states[h.states.length - 1].dirty, change !== 'none');
@@ -545,7 +546,7 @@ test('board close during load or save removes caller and rejects late view/resul
         const ready = h.controller.start();
         if (stage === 'save') { await ready; h.intent('save'); }
         const count = h.states.length; h.controller.dispose(); h.controller.dispose();
-        load.resolve(boardData()); h.pending.resolve({ kind: 'success', formation: { formationId: 1, heroIds: [1], selected: true } });
+        load.resolve(boardData()); h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [1], selected: true } });
         await ready; await tick(); assert.equal(h.states.length, count); assert.equal(h.events.length, 0); assert.equal(h.removed, 1); h.finish();
     }
 });
@@ -573,7 +574,7 @@ test('upgrade and formation results refresh the live lineup controller; disposed
         upgrade.pending.resolve({ kind: 'success', heroId: 1, level: 1 }); await tick();
         assert.equal(loads, 2);
         await board.controller.start(); board.intent('save');
-        board.pending.resolve({ kind: 'success', formation: { formationId: 1, heroIds: [1], selected: true } }); await tick();
+        board.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [1], selected: true } }); await tick();
         assert.equal(loads, 3);
         assert.deepEqual(formationRefreshes, [true, false, true], '升级复用阵型，首屏和保存布阵仍刷新阵型');
         lineup.dispose(); EventMgr.instance.emit(CardLineupEvent.DeckSaved, { formationId: 1, heroIds: [] });
@@ -612,7 +613,7 @@ test('saving a different preset retains the previously edited draft as unsaved',
     try {
         await h.controller.start(); h.intent('toggle', { cardId: '2' });
         h.intent('preset', { index: 1 }); h.intent('save');
-        h.pending.resolve({ kind: 'success', formation: { formationId: 2, heroIds: [2], selected: true } }); await tick();
+        h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 2, heroIds: [2], selected: true } }); await tick();
         assert.equal(h.states[h.states.length - 1].dirty, true);
         h.intent('preset', { index: 0 });
         assert.deepEqual(h.states[h.states.length - 1].cards.map((entry: ZCDeckCard) => entry.id), ['1', '2']);
@@ -625,7 +626,7 @@ test('closeAfterSave only closes an unchanged submitted draft', async () => {
         try {
             await h.controller.start(); h.intent('save');
             if (edit) h.intent('toggle', { cardId: '2' });
-            h.pending.resolve({ kind: 'success', formation: { formationId: 1, heroIds: [1], selected: true } }); await tick();
+            h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [1], selected: true } }); await tick();
             assert.equal(h.closed, edit ? 0 : 1);
         } finally { h.finish(); }
     }

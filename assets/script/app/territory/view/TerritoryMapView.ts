@@ -61,6 +61,14 @@ import {
     TERRITORY_LOCK_SHAKE_SECONDS,
     territoryLockShakeScale,
 } from '../model/TerritoryLockShake';
+// 镜头居中的那一格「引导抖动」（第 102 批）：抖 1.5s → 歇 4s → 再抖，三条形态各一条曲线。
+import {
+    TERRITORY_GUIDE_SHAKE_MODE,
+    territoryGuideBubbleScale,
+    territoryGuideOffsetY,
+    territoryGuideShakeElapsed,
+    territoryGuideTileOffsetX,
+} from '../model/TerritoryGuideShake';
 import {
     territoryNodeGreyCells,
     territoryNodeLockCells,
@@ -73,6 +81,10 @@ import {
     type ITerritoryPreviewCinemaState,
 } from './TerritoryPreviewCinema';
 import { territoryUnlockShortfall } from '../model/TerritoryCostShortfall';
+// 序列帧建筑「点一次播几轮」（木马玩具 `69006`）：与预制体同一张清单，别在这里再抄一份 id。
+import { territorySeriesBuildingTapLoops } from '../model/TerritorySeriesBuilding';
+// 逐图纵向微调（推土机 / 两道门）：单位是地图像素，只影响这一张图的落点。
+import { territoryBuildingLift } from '../model/TerritoryBuildingLift';
 import {
     TERRITORY_UNLOCK_TRANSITION_SECONDS,
     territoryUnlockLockScale,
@@ -632,6 +644,22 @@ export class TerritoryMapView extends Component {
      * 并把气泡抑制解开 —— 收尾只有这一条路径，不会有"跳完气泡再也回不来"的漏放。
      */
     private chestHint: { cellId: number; elapsed: number } | null = null;
+
+    /**
+     * 「镜头居中的那一格」的**引导抖动**目标（`null` = 不抖）。
+     *
+     * 同一时刻只有一个 —— 需求原话「只有居中的那个才有引导抖动动画，其他的不播」，
+     * 所以这里存的是**单值**而不是集合：页面每次把镜头滚到某一格就调
+     * {@link setGuideShakeTarget}，目标一变旧的立刻收干净。
+     *
+     * 周期（抖 1.5s → 歇 4s → 再抖）由 {@link guideShakeClock} 自己走，
+     * 与 `chestHint` 的**一次性**秒表是两套表：那条是点击触发的一次 1.5s，
+     * 这条是常驻循环，两者可以同时存在（跳的是同一只宝箱，但偏移字段各记各的）。
+     */
+    private guideShakeCellId: number | null = null;
+    private guideShakeMode: TERRITORY_GUIDE_SHAKE_MODE | null = null;
+    /** 引导抖动的周期时钟（秒）。目标一变就归零 ⇒ 新目标从"抖"开始，不用等 4s。 */
+    private guideShakeClock = 0;
 
     /** 地图站点缓存（避免 paintHexes 每秒分配新 Map）。 */
     private cachedMapSites: readonly TerritorySite[] | null = null;
@@ -1344,6 +1372,9 @@ export class TerritoryMapView extends Component {
      * **纯表现**：调用方不要据此决定发不发奖（奖励在页面当场结算）。
      */
     playSilverChestOpen(cellId: number): boolean {
+        // 玩家已经动手了 ⇒ 引导抖动的"指路"使命结束，立刻收（否则开箱那 0.4s 里
+        // 宝箱还在原地跳，和"放大 → 缩小 → 消失"两条曲线抢同一个 `Icon`）。
+        this.clearGuideShake();
         return this.stationViews.get(cellId)?.playSilverChestIconPop() === true;
     }
 
@@ -1368,6 +1399,8 @@ export class TerritoryMapView extends Component {
         if (this.isChestPlaying) return false;
         const point = this.cellPointInOverlay(cellId);
         if (!point) return false;
+        // 开箱表演本身就在"看这一格"，引导抖动留着只会和推镜 / 图标飞行抢画面。
+        this.clearGuideShake();
         this.ensureOverlayHost();
         // 起播**之前**登记待飞：`play()` 内部第一帧就可能走到 `flyStart`（弱档）。
         this.armChestHeroFlight(cellId, heroEntries ?? []);
@@ -2195,6 +2228,9 @@ export class TerritoryMapView extends Component {
         // 「宝箱还没点我」的 1.5s 跳动（第 3 条）：只写**那一只**站点的
         // Icon 偏移，不碰格根、不参与建筑待办那条链，所以排在这里安全。
         this.stepChestHint(dt);
+        // 镜头居中那一格的「引导抖动」（抖 1.5s → 歇 4s → 再抖）。排在 `stepChestHint` 之后、
+        // 但两支互不覆盖（宝箱跳动写 `chestHintOffsetY`，引导写 `guideChestOffsetY`）。
+        this.stepGuideShake(dt);
         this.stepGains(dt);
         this.stepBursts(dt);
         // 随机格「飞向英雄按钮」：与喷发同一帧序推进，只写自己那几个图标节点。
@@ -2464,13 +2500,17 @@ export class TerritoryMapView extends Component {
         this.syncFlip(input);
         this.syncStations(input);
         if (input.monsterPatrols?.length && input.art.monsterPrefabs) {
-            this.monsterPatrolView ??= new TerritoryMonsterPatrolView(this.stationIconLayer);
+            // 气泡单独放徽标层（`StationBadgeLayer`，与关卡编号气泡同层）：它压在怪物与地块之上，
+            // 而且不会被怪物节点每帧的翻面 / 缩放带着镜像。
+            this.monsterPatrolView ??= new TerritoryMonsterPatrolView(this.stationIconLayer, this.stationBadgeLayer);
             this.monsterPatrolView.sync(input.map, input.layout, input.monsterPatrols,
                 input.art.monsterPrefabs, Date.now(), {
                     outlineMaterial: input.art.monsterOutlineMaterial ?? null,
                     prefabSizes: input.art.monsterPrefabSizes,
                     // 与地皮 / 红框同一份「整片通过」集合 ⇒ 胜利那一帧三者一起恢复原色。
                     clearedCells: input.patrolPassedCells ?? EMPTY_CELL_SET,
+                    // 白对话气泡与装饰建筑说明气泡共用同一张米白底图（`decor_bubble`）。
+                    bubbleFrame: input.art.decorationBubbleFrame ?? null,
                 });
         } else this.monsterPatrolView?.clear();
         // 虚影排在站点之后：它只往自己那一层加 `Icon`，与站点视图互不覆盖；
@@ -2844,6 +2884,9 @@ export class TerritoryMapView extends Component {
         // 整页过场同理（云盖层是真的盖住整屏，不作废会一直挡着新章节）。
         this.endBattleIntro();
         this.stopChestPlay();
+        // 换章 ⇒ 引导抖动的目标格指向的是**旧图**的编号（同一编号在新图是另一格），
+        // 必须收干净；页面在新章滚完镜头后会重新设一个。
+        this.clearGuideShake();
         // 网格被重建 ⇒ 上一条转场留下的位移没有意义了（新图要按自己的基准摆）。
         // 转场本身在 `renderAll` **之后**才重新写偏移，所以这里归零不会打架。
         this.resetChapterSwitchOffset();
@@ -2972,7 +3015,7 @@ export class TerritoryMapView extends Component {
         // 2.5D 立体地块整图（**非正方形**），CUSTOM 尺寸必须按宽高分别给，
         // 否则图会被非等比拉伸、立体厚度变形。
         // 这里给的是**设计画布兜底**；帧到位后 `applyTileFrame` 会按帧的 `originalSize`
-        // 覆盖（新美术是 126×117，比设计值 130×119 小一圈）。
+        // 覆盖（现美术是 128×126，设计值 130×119 只当兜底）。
         node.addComponent(UITransform).setContentSize(HEX_GRID_IMAGE_WIDTH, HEX_GRID_IMAGE_HEIGHT);
         const sprite = node.addComponent(Sprite);
         sprite.trim = false;
@@ -2985,7 +3028,7 @@ export class TerritoryMapView extends Component {
         this.createRecolorLayer(node, TERRITORY_HEX_RECOLOR_OLD_NODE);
         // 格面高亮框（「已解锁未通关」才显示）：**必须排在 GroundGlow 之前**，
         // 让翻格底光压在框之上（两者不会同时出现，这个顺序只是观感兜底）。
-        // 尺寸由 `applyHexFrame` 按帧写（现美术 124×92），落点与建筑同轴（`HEX_GRID_CONTENT_LIFT`）。
+        // 尺寸由 `applyHexFrame` 按帧写（现美术 126×95），落点与建筑同轴（`HEX_GRID_CONTENT_LIFT`）。
         const frameNode = new Node(HEX_FRAME_NODE_NAME);
         frameNode.layer = this.gridLayer.layer;
         frameNode.setParent(node);
@@ -3009,7 +3052,7 @@ export class TerritoryMapView extends Component {
         glowSprite.sizeMode = Sprite.SizeMode.RAW;
         // 「新地皮」层（翻格**方案2**「原地快碎裂 → 新地皮从格心放大填充」用）：
         // 作为最后一个子节点 ⇒ 长大的新地皮正好压在正在碎掉的旧地皮之上（其余时候收起）。
-        // `sizeMode = RAW`：尺寸跟帧走（与地皮同为 126×117），不用在这里写死；
+        // `sizeMode = RAW`：尺寸跟帧走（与地皮同为 128×126），不用在这里写死；
         // 放大倍率由 `TerritoryHexFlip.applyReveal` 每帧写，**不动格根**。
         const revealNode = new Node(TERRITORY_HEX_REVEAL_NODE);
         revealNode.layer = this.gridLayer.layer;
@@ -3100,19 +3143,19 @@ export class TerritoryMapView extends Component {
     }
 
     /**
-     * 格子**地皮 + 格面框**：按 cellId 状态二选一地皮、四选一叠框。幂等，可重复调用。
+     * 格子**地皮 + 格面框**：按 cellId 状态二选一地皮、五选一叠框。幂等，可重复调用。
      *
-     * 换口径：
-     * · **地皮**按状态三选一 —— 已通关 ⇒ `tileCleared`（`img_land_01` 草地块）；
-     * **被前置卡住** ⇒ `tileGrey`（`img_land_01_gray` 灰版，
-     * 「未解锁的地块整个地块图片都置灰，等切换成可激活时再重新加载颜色」）；
-     * 其余 ⇒ `tileLocked`（`img_land_02` 泥土块）。原先的「一张灰图 + 三色
-     * tint（已占领绿 / 有站点金 / 中立米）」整体删除：成品美术图自带明暗，再乘色会发脏，
-     * 状态改由「哪张地皮 + 哪个框」表达 —— 灰版是**另一张成品图**，不是给泥土乘灰。
+     * · **地皮**按「通没通关」二选一 —— 已通关 ⇒ `tileCleared`（`img_land_01` 草地块）；
+     * 其余一律 `tileLocked`（`img_land_02` 橙色台面）。
+     * 原先的「一张灰图 + 三色 tint（已占领绿 / 有站点金 / 中立米）」整体删除：成品美术图自带明暗，
+     * 再乘色会发脏，状态改由「哪张地皮 + 哪个框」表达。
      * · **格面框**表达「这里有东西可打」：**已解锁且未通关**才叠，站点类型决定用哪张
      * （首领 `frame_01` 红 / 普通关卡**同样用 `frame_01` 红**（原 `frame_03` 紫）/
-     * 异步关卡 `frame_04` 金 / 宝箱 `fram_02` 蓝）。
+     * 异步关卡 `frame_02` 橙 / 宝箱 `fram_02` 蓝）。
      * 需求原文后半句「**通关了，fram 要去掉，用 img_land_01**」就是这里的 `passed ⇒ 不叠框`。
+     * · **「被前置卡住」不再换地皮**，而是往同一个框节点压一张灰 `frameLocked`（`frame_04`）：
+     * 2026-12-02 换图后美术只给了 126×95 的格面灰，塞进地皮槽会让格面比邻居低 15px、
+     * 侧壁整块消失。灰面与「有东西可打」的框互斥（同一格只能二者之一）。
      */
     private nodeLockInput: ITerritoryMapRenderInput | null = null;
     private nodeLockCells: ReadonlySet<number> = EMPTY_CELL_SET;
@@ -3138,10 +3181,10 @@ export class TerritoryMapView extends Component {
         // 战斗节点承载格 = 配 `buildingId` 的格；2026-11-20 起巡逻野怪片区承载格 =
         // 配 `patrolId` 的格（§3.48），两者都由 `territoryNodeCarrierByCell` 给出。
         const lockCells = this.resolveNodeLockCells(input);
-        // 地皮置灰用的是**逐格**口径，不是上面那份"一个节点一把锁"的收敛集合：
+        // 「压灰」用的是**逐格**口径，不是上面那份"一个节点一把锁"的收敛集合：
         // 7 格的首领节点只有承载格画锁，但这 7 格都得灰 —— 只灰一格会读成"这格特殊"。
         // 还要铺开 `footprint`：`chapter_02` 起「一关 = 一块 5~10 格的 footprint」，模型只把
-        // 锚点格列进 `lockBlockedCells`，不铺开的话整片里只有那一格变灰（其余仍是泥土）。
+        // 锚点格列进 `lockBlockedCells`，不铺开的话整片里只有那一格变灰（其余仍是橙色台面）。
         const blockedCells = new Set<number>(input.lockBlockedCells ?? []);
         for (const site of input.map.sites) {
             if (!blockedCells.has(site.cellId)) continue;
@@ -3185,13 +3228,11 @@ export class TerritoryMapView extends Component {
             // 锁美术缺失时整支不显示，此时地皮**照样置灰**：灰表达的是"这格被卡住"，
             // 不依赖那张图在不在（美术缺失也不该让状态从画面上消失）。
             this.applyHexLock(cellId, lockCell && !!lockFrame && !!point, lockFrame, point);
-            // 地皮三选一：通关 ⇒ 草地；被卡住 ⇒ 灰版（「未解锁的地块整个地块
-            // 图片都置灰，等切换成可激活时再重新加载颜色」）；其余未通关 ⇒ 泥土。
-            // 「重新加载颜色」不需要额外做什么：前置一满足 `greyCell` 就变假，这一帧自然换回
-            // `tileLocked`，`shouldRecolor` 还会顺手播一段 0.36s 换色（旧灰皮缩掉、泥土露出来）。
-            const nextFrame = passed
-                ? input.art.tileCleared
-                : greyCell ? input.art.tileGrey ?? input.art.tileLocked : input.art.tileLocked;
+            // 地皮二选一：通关 ⇒ 草地；其余（含"被卡住"）一律橙色台面。
+            // 「重新加载颜色」不再需要额外的换色动作：前置一满足 `greyCell` 就变假，
+            // 压在上面的灰面 `frameLocked` 同一帧摘掉、换成站点自己的框（红/橙/蓝）——
+            // 锁标的 1s 放大-缩小（`TerritoryUnlockTransition`）负责那一拍的动感。
+            const nextFrame = passed ? input.art.tileCleared : input.art.tileLocked;
             const ground = node.getComponent(Sprite);
             // 换色判据要的是「**写之前**那一帧」—— `applyTileFrame` 一写就没有可 diff 的东西了。
             const fromFrame = ground?.spriteFrame ?? null;
@@ -3209,7 +3250,12 @@ export class TerritoryMapView extends Component {
             }
             // 框写到当前格，但「叠不叠、叠哪张」按节点代表格判 ⇒ footprint 格、
             // 非建筑兄弟格都跟着承载格一起出现 / 消失红色 `frame_01`。
-            this.applyHexFrame(cellId, this.hexFrameOf(stateCellId, input, siteByCell, passed));
+            // 「被前置卡住」优先：整片压灰面（逐格判，一个节点只有承载格画锁，但整片都得灰），
+            // 灰面与站点框互斥 —— 卡住时不可能同时「有东西可打」。
+            const frame = greyCell
+                ? input.art.frameLocked ?? null
+                : this.hexFrameOf(stateCellId, input, siteByCell, passed);
+            this.applyHexFrame(cellId, frame);
         }
         this.syncHexRecolor(recolors);
         // 破冰：**首帧只做快照**（进页面 / 换章时整图的地皮帧都会"从 null 变成正式帧"）。
@@ -3544,10 +3590,10 @@ export class TerritoryMapView extends Component {
      *
      * 尺寸要跟帧走，而不是钉死 `HEX_GRID_IMAGE_*`
      *
-     * 两张新地皮是 **126×117**，而设计常量是 130×119。差 3% 看着无所谓，但**格面框
-     * （`frame_*.png`，124×92）是按实际格面画的**：底图被 CUSTOM 拉到 130×119 时格面渲染成
-     * ~129px 宽，框只有 124 ⇒ 框明显缩在格子中间、与地皮边缘错开。
-     * 让节点尺寸 == `frame.originalSize`（1:1 像素映射、零拉伸）后格面 ≈ 125px、框 124px，贴合。
+     * 两张地皮是 **128×126**（2026-12-02 换图，原 126×117），而设计常量是 130×119。差 2% 看着无所谓，
+     * 但**格面框（`frame_*.png`，126×95）是按实际格面画的**：底图被 CUSTOM 拉到 130×119 时
+     * 格面渲染成 ~129px 宽，框只有 126 ⇒ 框明显缩在格子中间、与地皮边缘错开。
+     * 让节点尺寸 == `frame.originalSize`（1:1 像素映射、零拉伸）后格面 ≈ 126px、框 126px，贴合。
      *
      * **格子站位（列距 92.25 / 行距 90）不由节点尺寸决定**，所以改尺寸不动布局几何、
      * 也不动 `cellCenter` 的落点口径。帧缺失时退回设计值，不写 0×0（那会让整格消失且不报错）。
@@ -3571,8 +3617,9 @@ export class TerritoryMapView extends Component {
     /**
      * 写格面框的帧（**唯一写入口**）；`null` ⇒ 整个框节点收起。
      *
-     * 尺寸同样按帧 1:1（124×92），落点由 `createHex` 固定在 `HEX_GRID_CONTENT_LIFT`
+     * 尺寸同样按帧 1:1（现美术 126×95），落点由 `createHex` 固定在 `HEX_GRID_CONTENT_LIFT`
      * —— 与建筑图标同轴，框的六边形中心就落在格面中心上。
+     * 这张节点同时承载「被前置卡住」的灰面（`frameLocked`，同一套 126×95 图）。
      */
     private applyHexFrame(cellId: number, frame: SpriteFrame | null): void {
         const sprite = this.hexFrames.get(cellId);
@@ -3713,6 +3760,12 @@ export class TerritoryMapView extends Component {
             const openedFrame = isOpened && Number.isFinite(buildingId)
                 ? input.art.buildFrames?.get(buildingId) ?? null
                 : null;
+            // 点击弹的说明气泡（推土机 / 添加门 / 放大门）：文案在 `build` 表的「气泡文案」列，
+            // 只有「已开启 + 表里配了」才给。底图复用「已通关蓝胶囊」——与关卡编号气泡同一张图，
+            // 不另存一份；没配文案的格子连底图都不给，保证与引入气泡之前逐像素一致。
+            const bubbleText = openedFrame && Number.isFinite(buildingId)
+                ? input.art.buildBubbles?.get(buildingId) ?? ''
+                : '';
             // 与站点格同一条口径：银币数字红 = 银币确实不够 / 这格开不了且原因不是体力。
             const randomShort = territoryUnlockShortfall(input.wallet, {
                 silverCost: input.map.randomSites?.triggerSilver ?? 0,
@@ -3731,6 +3784,28 @@ export class TerritoryMapView extends Component {
                 // 与站点路同一条判定：`buildingId` 可能是 `undefined`（这一格没配建筑）⇒ 先挡非有限值，
                 // 否则 `undefined` 会一路传进白名单判定。
                 bottomAnchor: Number.isFinite(buildingId) && territoryUsesBottomAnchor(buildingId),
+                // 逐图纵向微调（地图像素）：只有「已开启 + 有这张图 + 表里配了数」才给，
+                // 其余一律 0 —— 缺省 0 与引入本机制之前逐像素一致，池化复用时也会被每帧改写。
+                iconLift: openedFrame && Number.isFinite(buildingId)
+                    ? territoryBuildingLift(buildingId)
+                    : 0,
+                // 序列帧建筑（篝火 `69009`）：命中 `seriesBuildings` 就把预制体交给视图，
+                // `icon` 仍传静态帧 —— 它退居**几何尺子**（缩放 / trim 偏移），画的是预制体实例。
+                // 未解锁 / 预制体没加载到 ⇒ null ⇒ 这一格照旧只画静态图（不空、不裂）。
+                seriesPrefab: openedFrame && Number.isFinite(buildingId)
+                    ? input.art.seriesBuildings?.get(buildingId) ?? null
+                    : null,
+                // 「点一次播几轮」只有**装饰格**才给（木马玩具 `69006` = 2 轮 8 帧）。
+                // 这里可以给，是因为随机资源格开出来后 `site` 恒为 `null`、`interactive` 恒 `false`
+                // —— 没有业务可派发，点击只喂给玩具（见 `TerritoryStationView.handleClick`）。
+                seriesTapLoops: openedFrame && Number.isFinite(buildingId)
+                    ? territorySeriesBuildingTapLoops(buildingId)
+                    : 0,
+                bubbleText,
+                levelBubbleFrame: bubbleText !== '' ? input.art.levelBubbleFrame ?? null : null,
+                // 说明气泡自己的**米白底图**（2026-12-03）。与上面那张蓝胶囊同尺寸、同形状，
+                // 换的只是「点了才弹」那一句的底色；查不到图 ⇒ 视图回落蓝胶囊（不会没气泡）。
+                decorationBubbleFrame: bubbleText !== '' ? input.art.decorationBubbleFrame ?? null : null,
                 isCondition: !isOpened && !lockedRandom,
                 isLoading: isPending,
                 conditionIcon: input.art.randomSilverIcon,
@@ -4098,6 +4173,108 @@ export class TerritoryMapView extends Component {
         if (!this.lockShakes.delete(cellId)) return;
         const node = this.hexLocks.get(cellId)?.node;
         if (node?.isValid) node.setScale(1, 1, 1);
+    }
+
+    // ============================================================
+    // 引导抖动（镜头居中的那一格，第 102 批）
+    // ============================================================
+
+    /**
+     * 设置「镜头居中的那一格」的引导抖动目标（页面每滚一次镜头就调一次）。
+     *
+     * 同一时刻**只有一个**目标：需求原话「只有居中的那个才有引导抖动动画，其他的不播」。
+     * 同目标重复设置不重起表 —— 否则页面每秒重设一次就会永远停在第一帧。
+     *
+     * @param cellId 目标格；`null` = 收掉（换章 / 回城停在一格不该抖的格子上）
+     * @param mode   {@link TERRITORY_GUIDE_SHAKE_MODE}；`null` = 这一格不该抖
+     */
+    setGuideShakeTarget(cellId: number | null, mode: TERRITORY_GUIDE_SHAKE_MODE | null): void {
+        // 入参归一：`undefined` / NaN 一律当"没有目标"（沙盒与老调用方会传半截参数）。
+        const id = typeof cellId === 'number' && Number.isFinite(cellId) ? cellId : null;
+        const nextMode = mode ?? null;
+        if (id === null || nextMode === null) {
+            this.clearGuideShake();
+            return;
+        }
+        if (this.guideShakeCellId === id && this.guideShakeMode === nextMode) return;
+        this.clearGuideShake();
+        this.guideShakeCellId = id;
+        this.guideShakeMode = nextMode;
+        // 新目标从"抖"开始（用户要的是进页面那一下的指路，不是先等 4s）。
+        this.guideShakeClock = 0;
+    }
+
+    /**
+     * 收掉引导抖动：**三条通道全部归零**，然后清目标。
+     *
+     * 必须三条都归零、且用视图的 setter（内部判等，值没变直接返回）：
+     * 站点的 `Icon` / 气泡 / 格根都还留着上一次的偏移，只清目标的话
+     * 那一格会"定在抖到一半的位置上"（且零报错）。
+     */
+    private clearGuideShake(): void {
+        // `?? null` 把 `undefined` 也收进来：裸对象夹具（`Object.create(原型)` / 只 override
+        // 几个方法的桩）上这些字段根本没初始化，`undefined === null` 为 false 会一路走到
+        // `stationViews.get` 上炸「Cannot read properties of undefined」。
+        const cellId = this.guideShakeCellId ?? null;
+        this.guideShakeCellId = null;
+        this.guideShakeMode = null;
+        this.guideShakeClock = 0;
+        if (cellId === null) return;
+        // 站点的三条通道逐个归零；节点被回收（`stationViews` 里没有）就跳过那一条。
+        this.stationViews?.get(cellId)?.setGuideShift(0, 0);
+        this.stationViews?.get(cellId)?.setGuideBubbleScale(1);
+        this.stationViews?.get(cellId)?.setGuideChestOffsetY(0);
+        this.resetGuideHex(cellId);
+    }
+
+    /** 把地块节点搬回**布局给的基准点**（`syncGrid` 写的就是这个坐标）。 */
+    private resetGuideHex(cellId: number): void {
+        const node = this.hexNodes.get(cellId);
+        if (!node || !node.isValid) return;
+        const point = this.gridLayout?.points.get(cellId);
+        if (!point) return;
+        const current = node.position;
+        if (current && current.x === point.x && current.y === point.y) return;
+        node.setPosition(point.x, point.y, 0);
+    }
+
+    /**
+     * 推进引导抖动（每帧）：抖 1.5s → 歇 4s → 再抖，见 `model/TerritoryGuideShake`。
+     *
+     * 间歇期也要往下走（三个通道写 0 / 1），否则收尾那一帧之后偏移会留在最后的采样值上。
+     * 视图的 setter 都做了判等 ⇒ 歇着的时候每帧只是一次数值比较，不标脏。
+     *
+     * 地块节点那一支跳过正在播翻格的格子：翻格自己会写 `y`（抬起再落回），两条一起写就是
+     * 位置被打架（`restore` 会把偏移抹掉，看起来像"抖到一半突然卡住"）。
+     */
+    private stepGuideShake(dt: number): void {
+        const cellId = this.guideShakeCellId ?? null;
+        const mode = this.guideShakeMode ?? null;
+        if (cellId === null || mode === null) return;
+        this.guideShakeClock += Number.isFinite(dt) && dt > 0 ? dt : 0;
+        const elapsed = territoryGuideShakeElapsed(this.guideShakeClock);
+        // `?.`：与 `clearGuideShake` 同口径，裸对象夹具上 `stationViews` 可能是 `undefined`。
+        const view = this.stationViews?.get(cellId) ?? null;
+        if (mode === TERRITORY_GUIDE_SHAKE_MODE.LevelBubble) {
+            view?.setGuideBubbleScale(territoryGuideBubbleScale(elapsed));
+            return;
+        }
+        if (mode === TERRITORY_GUIDE_SHAKE_MODE.RandomTile) {
+            const offsetX = territoryGuideTileOffsetX(elapsed);
+            const offsetY = territoryGuideOffsetY(elapsed);
+            view?.setGuideShift(offsetX, offsetY);
+            const hex = this.hexNodes.get(cellId);
+            const point = this.gridLayout?.points.get(cellId);
+            if (hex && hex.isValid && point && !this.hexFlip.isPlaying(hex)) {
+                const current = hex.position;
+                const x = point.x + offsetX;
+                const y = point.y + offsetY;
+                if (!current || current.x !== x || current.y !== y) hex.setPosition(x, y, 0);
+            }
+            return;
+        }
+        // `chest`：宝箱原地跳，只走 `Icon` 的 Y。
+        view?.setGuideChestOffsetY(territoryGuideOffsetY(elapsed));
     }
 
     /**

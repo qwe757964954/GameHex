@@ -283,10 +283,10 @@ export class TerritorySaveStore {
         save.idleRewardAtByLevel = settlement.claimedAtByLevel;
         for (const reward of settlement.rewards) {
             switch (idleRewardDestinationOf(reward.resId)) {
-                case TERRITORY_IDLE_REWARD_DESTINATION.walletSilver:
+                case TERRITORY_IDLE_REWARD_DESTINATION.WalletSilver:
                     save.wallet.silver += reward.amount;
                     break;
-                case TERRITORY_IDLE_REWARD_DESTINATION.walletStamina:
+                case TERRITORY_IDLE_REWARD_DESTINATION.WalletStamina:
                     save.wallet.stamina += reward.amount;
                     break;
                 default: {
@@ -317,7 +317,7 @@ export class TerritorySaveStore {
             chapterId,
             cellId: request.cellId,
             levelId: request.levelId,
-            status: TERRITORY_BATTLE_STATUS.pending,
+            status: TERRITORY_BATTLE_STATUS.Pending,
             startedAt: Date.now(),
         };
         this.save(chapterId, save);
@@ -340,7 +340,7 @@ export class TerritorySaveStore {
             chapterId,
             cellId,
             levelId,
-            status: victory ? TERRITORY_BATTLE_STATUS.victory : TERRITORY_BATTLE_STATUS.defeat,
+            status: victory ? TERRITORY_BATTLE_STATUS.Victory : TERRITORY_BATTLE_STATUS.Defeat,
             startedAt: current?.startedAt ?? Date.now(),
             resolvedAt: Date.now(),
             // 空数组不落键：老存档 / 老用例的 deepEqual 口径不受影响。

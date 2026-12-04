@@ -8,9 +8,9 @@ import type { IBigMapViewState, IBigMapCityView } from '../application/BigMapVie
 import { BIGMAP_CAMP_ROLE_TEXT, type IBigMapCampRoleInfo } from '../model/BigMapCampRoleInfo';
 import { bigMapHexDistance, bigMapOccupantOf } from '../model/BigMapWorld';
 import {
-    assignTerritoryColorSlots, assignTerritoryColorSlotsFromAdjacency, bigMapPlayerBaseColorSlot,
+    assignTerritoryColorSlots, assignTerritoryColorSlotsFromAdjacency, bigMapPlayerBaseColorSlot, BigMapTerritoryOwner,
 } from '../model/BigMapTerritoryColor';
-import type { BigMapCityState, BigMapTerrain } from '../model/BigMapTypes';
+import { BigMapCityState, BigMapTerrain } from '../model/BigMapTypes';
 import {
     BIGMAP_TILE_WIDTH, BIGMAP_TILE_HEIGHT,
     BIGMAP_MARKER_CITY_WIDTH, BIGMAP_MARKER_BASE_WIDTH, BIGMAP_MARKER_MONSTER_WIDTH,
@@ -393,17 +393,17 @@ export class BigMapWorldView extends Component {
      *没查到这座城的视图（理论上不会）时按无主处理，绝不返回 null 让调用点判空。
      */
     private territoryPaint(cityId: number, city: IBigMapCityView | undefined): { color: Color; alpha: number } {
-        if (city?.territoryOwner === 'self') {
+        if (city?.territoryOwner === BigMapTerritoryOwner.Self) {
             return { color: BIGMAP_TERRITORY_SELF_COLOR, alpha: BIGMAP_TERRITORY_OWNED_FILL_ALPHA };
         }
-        if (city?.territoryOwner === 'other') {
+        if (city?.territoryOwner === BigMapTerritoryOwner.Other) {
             return { color: BIGMAP_TERRITORY_ENEMY_COLOR, alpha: BIGMAP_TERRITORY_OWNED_FILL_ALPHA };
         }
         //「打不了」的据点整片铺灰（2026-11-26 用户口径：*「这类不可攻打的城池据点的势力范围
         //都要使用灰色」*）。判据用 `unplayable`（配置层：本期未开放 / 未解锁），**不用 `state`**：
         //联机档一收到服务器快照，`state` 就被改写成 `open` / `occupied`，那片灰会当场变回色板色
         //（用户报的「拖动地图以后灰色消失、变回原本的颜色」就是这条）。`state` 的两个值只留作兜底。
-        if (city && (city.unplayable || city.state === 'unavailable' || city.state === 'locked')) {
+        if (city && (city.unplayable || city.state === BigMapCityState.Unavailable || city.state === BigMapCityState.Locked)) {
             return { color: BIGMAP_TERRITORY_LOCKED_COLOR, alpha: BIGMAP_TERRITORY_LOCKED_FILL_ALPHA };
         }
         const slot = this.territorySlots.get(cityId) ?? 0;
@@ -441,7 +441,7 @@ export class BigMapWorldView extends Component {
                 sprite.node.getComponent(UITransform).setContentSize(BIGMAP_TILE_WIDTH, BIGMAP_TILE_HEIGHT);
             }
             const decor = this.decorPool[i] ?? this.createDecorSlot();
-            const frame = tile.terrain === 'rock' ? art.rock : tile.terrain === 'forest' ? art.grass : null;
+            const frame = tile.terrain === BigMapTerrain.Rock ? art.rock : tile.terrain === BigMapTerrain.Forest ? art.grass : null;
             decor.node.active = !!frame;
             decor.spriteFrame = frame;
             decor.color = Color.WHITE;
@@ -541,7 +541,7 @@ export class BigMapWorldView extends Component {
         const desired = new Map<string, { cityId: number; role: IBigMapCampRoleInfo }>();
         const parts: string[] = [];
         for (const city of data.cities.values()) {
-            const self = city.territoryOwner === 'self' ? 's' : 'o';
+            const self = city.territoryOwner === BigMapTerritoryOwner.Self ? 's' : 'o';
             for (const role of city.campRoles) {
                 const id = `${role.roleId}@${role.pos}`;
                 desired.set(id, { cityId: city.cityId, role });
@@ -589,7 +589,7 @@ export class BigMapWorldView extends Component {
      *名条颜色仍按归属四选一：己方据点里的玩家走己方绿，其余走他人灰。
      */
     private renderRoleMarker(marker: IWorldMarker, role: IBigMapCampRoleInfo): void {
-        const self = marker.cityId ? this.data?.cities.get(marker.cityId)?.territoryOwner === 'self' : false;
+        const self = marker.cityId ? this.data?.cities.get(marker.cityId)?.territoryOwner === BigMapTerritoryOwner.Self : false;
         this.applyMarker(marker, {
             frame: null,
             plate: this.art?.plates.get(self ? 'self' : 'other') ?? null,
@@ -689,7 +689,7 @@ export class BigMapWorldView extends Component {
                 //地块叠势力色（相邻不同色），角标仍用状态色 —— 两套信息各走各的通道。
                 //唯一例外：己方占据的城角标也跟着变绿（2026-10-28 口径「我占了这座城，
                 //城池的颜色变成绿色」），否则会出现「一整片绿地里插着个红城头」。
-                const tint = isPlayerBase || city.territoryOwner === 'self'
+                const tint = isPlayerBase || city.territoryOwner === BigMapTerritoryOwner.Self
                     ? BIGMAP_TERRITORY_SELF_COLOR
                     : city.isServerCamp
                         ? (city.campInfo ? (city.campInfo.opType === 1 ? BIGMAP_COLORS.campOccupied : BIGMAP_COLORS.campUnoccupied)
@@ -698,8 +698,8 @@ export class BigMapWorldView extends Component {
                 //名条按归属四选一（蓝湖「大地图3」）：己方绿 / 他人灰 / 其余走红色关卡条。
                 // 贴图自带颜色 ⇒ 不再承载「可攻打 / 锁定 / 未开放」的状态色，
                 //   那几态现在只由建筑图灰度（`icon.color`）表达 —— 两套信息别混。
-                const plateKey = isPlayerBase || city.territoryOwner === 'self' ? 'self'
-                    : city.territoryOwner === 'other' ? 'other' : 'city';
+                const plateKey = isPlayerBase || city.territoryOwner === BigMapTerritoryOwner.Self ? 'self'
+                    : city.territoryOwner === BigMapTerritoryOwner.Other ? 'other' : 'city';
                 this.applyMarker(marker, {
                     frame: isPlayerBase ? this.art?.home ?? null : this.art?.camps.get(city.cityId) ?? this.art?.city ?? null,
                     plate: this.art?.plates.get(plateKey) ?? null,
@@ -710,7 +710,7 @@ export class BigMapWorldView extends Component {
                     occupant: city.campInfo?.opType === 1 ? city.campInfo.occupyRoleName : '',
                     tint, width: isPlayerBase ? BIGMAP_MARKER_BASE_WIDTH : BIGMAP_MARKER_CITY_WIDTH,
                 });
-                marker.icon.color = !isPlayerBase && city.state === 'unavailable' ? BIGMAP_WORLD_COLORS.cityUnavailable : Color.WHITE;
+                marker.icon.color = !isPlayerBase && city.state === BigMapCityState.Unavailable ? BIGMAP_WORLD_COLORS.cityUnavailable : Color.WHITE;
                 const champion = city.rankEntries?.find((row) => row.rank === 1);
                 marker.view.setPortrait(champion?.avatarId
                     ? this.rolePortraits.get(champion.avatarId) ?? null
@@ -825,8 +825,8 @@ export class BigMapWorldView extends Component {
     }
 
     private cityTint(state: BigMapCityState): Color {
-        if (state === 'occupied') return BIGMAP_COLORS.open;
-        if (state === 'unavailable' || state === 'locked') return BIGMAP_COLORS.locked;
+        if (state === BigMapCityState.Occupied) return BIGMAP_COLORS.open;
+        if (state === BigMapCityState.Unavailable || state === BigMapCityState.Locked) return BIGMAP_COLORS.locked;
         return BIGMAP_COLORS.danger;
     }
 

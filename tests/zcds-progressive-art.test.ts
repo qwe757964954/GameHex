@@ -18,6 +18,102 @@ test('通用弹道显式启用；池化后拿到专属 Prefab 清空通用图形
     assert.equal(view.node.children.length, 1);
 });
 
+function buildCombatEffect() {
+    const { load, cc, FakeNode } = loadViews();
+    const view = new (load('./ZCCombatEffectView').ZCCombatEffectView)();
+    view.sprite = { enabled: true, spriteFrame: {} };
+    view.spriteNode = new FakeNode();
+    view.graphics = new cc.Graphics();
+    view.spriteTransform = new cc.UITransform();
+    const { ZCCombatEventType } = load('../model/ZCCombatCatalog');
+    const { ZC_EFFECT_PATHS } = load('../model/ZCEffectCatalog');
+    const event = { id: 1, skillId: 0, type: ZCCombatEventType.Projectile, startedAt: 0,
+        durationSeconds: 1, fromX: 0, fromY: 0, toX: 100, toY: 0 };
+    return { view, FakeNode, event, ZCCombatEventType, ZC_EFFECT_PATHS };
+}
+
+test('弹体补挂后在当前事件应用自转、抖动及回池后的新时间轴', () => {
+    const { view, FakeNode, event, ZC_EFFECT_PATHS } = buildCombatEffect();
+    for (const [path, read] of [
+        [ZC_EFFECT_PATHS.cardBulletBasket, (body: InstanceType<typeof FakeNode>) => body.rotation.z],
+        [ZC_EFFECT_PATHS.cardBulletDujuan, (body: InstanceType<typeof FakeNode>) => body.scale.y],
+    ] as const) {
+        const body = new FakeNode('body');
+        const visual = new FakeNode();
+        visual.addChild(body);
+        const prefab = { make: () => visual };
+        const shot = { ...event, effectPrefabPath: path };
+        const base = read(body);
+        view.initialize(null, false, path);
+        view.render(shot, .05);
+        view.attachVisualPrefab(prefab);
+        view.render(shot, .125);
+        const late = read(body);
+        assert.notEqual(late, base, path);
+
+        view.initialize(prefab, false, path);
+        assert.equal(read(body), base, '借出同一节点时恢复初始变换');
+        view.render({ ...shot, id: 2, startedAt: 1 }, 1.125);
+        assert.equal(read(body), late, '补挂和复用按事件年龄得出同一变换');
+    }
+});
+
+test('弹道补挂美术时移除光束兜底线并保留拖尾 Sprite', () => {
+    const { view, FakeNode, event, ZC_EFFECT_PATHS } = buildCombatEffect();
+    const prefab = { make: () => new FakeNode() };
+    const beam = 'units/projectiles/镭射飞龙_普攻/镭射飞龙_普攻';
+    const beamShot = { ...event, effectPrefabPath: beam };
+    view.initialize(null, false, beam);
+    view.render(beamShot, .3);
+    assert.ok(view.graphics.commands.length > 0);
+    view.attachVisualPrefab(prefab);
+    view.render(beamShot, .4);
+    assert.equal(view.graphics.commands.length, 0);
+
+    const path = ZC_EFFECT_PATHS.missileBody;
+    const missile = { ...event, id: 2, effectPrefabPath: path };
+    const trailFrame = { name: 'missileBody' };
+    view.initialize(null, true, path, null, trailFrame);
+    view.render(missile, .3);
+    assert.equal(view.sprite.spriteFrame, trailFrame);
+    assert.equal(view.graphics.commands.length, 0);
+    view.attachVisualPrefab(prefab);
+    view.render(missile, .4);
+    assert.equal(view.sprite.spriteFrame, trailFrame);
+    assert.equal(view.graphics.commands.length, 0);
+});
+
+test('飞入到达后只隐藏一次，持续事件的后续帧保持隐藏', () => {
+    const { view, FakeNode, event, ZCCombatEventType } = buildCombatEffect();
+    const visual = new FakeNode();
+    let active = visual.active;
+    const changes: boolean[] = [];
+    Object.defineProperty(visual, 'active', {
+        get: () => active,
+        set(next: boolean) {
+            if (next !== active) changes.push(next);
+            active = next;
+        },
+    });
+    const falling = { ...event, type: ZCCombatEventType.Area, flyInSeconds: .2, flyFromX: 0, flyFromY: 0 };
+    view.initialize({ make: () => visual });
+    view.render(falling, .1);
+    assert.equal(visual.active, true);
+    view.render(falling, .2);
+    view.render(falling, .3);
+    view.render(falling, .4);
+    assert.equal(visual.active, false);
+    assert.deepEqual(changes, [false]);
+
+    view.initialize(null);
+    view.render(falling, .3);
+    const late = new FakeNode();
+    view.attachVisualPrefab({ make: () => late });
+    assert.equal(late.active, false, '飞入结束后才到货的美术也直接挂为隐藏');
+    view.render(falling, .4);
+    assert.equal(late.active, false);
+});
+
 test('通用命中只播 0.15s；补载后新命中采用职业特效，旧通用节点正常回池', () => {
     const { load, FakeNode } = loadViews();
     const pool = new (load('./ZCNodePool').ZCNodePool)();

@@ -44,21 +44,22 @@ function sample(step = 1 / 240): number[] {
 }
 
 test('金币只往下落：全程 drop ≥ 0（值一旦为负就是"又飘起来了"）', () => {
-    const { floatTextGoldDrop, FLOAT_TEXT_GOLD_DROP_PX } = util();
+    const { floatTextGoldDrop } = util();
+    const startDrop = floatTextGoldDrop(0).drop;
     for (const progress of sample()) {
         const frame = floatTextGoldDrop(progress);
         assert.ok(frame.drop >= -1e-9, `t=${progress} 的 drop=${frame.drop}，金币不许向上飘`);
-        assert.ok(frame.drop <= FLOAT_TEXT_GOLD_DROP_PX + 1e-9, `t=${progress} 掉得比起点还高`);
+        assert.ok(frame.drop <= startDrop + 1e-9, `t=${progress} 掉得比起点还高`);
     }
 });
 
 test('三段端点：起点在 18px 高、落地归 0、停住不动、末尾缩没', () => {
-    const { floatTextGoldDrop, FLOAT_TEXT_GOLD_DROP_PX, FLOAT_TEXT_GOLD_DROP_SPAN, FLOAT_TEXT_GOLD_HOLD_SPAN, FLOAT_TEXT_GOLD_POP } = util();
+    const { floatTextGoldDrop, FLOAT_TEXT_GOLD_DROP_SPAN, FLOAT_TEXT_GOLD_HOLD_SPAN, FLOAT_TEXT_GOLD_POP } = util();
     const dropSpan = FLOAT_TEXT_GOLD_DROP_SPAN as number;
     const holdEnd = dropSpan + (FLOAT_TEXT_GOLD_HOLD_SPAN as number);
 
     const start = floatTextGoldDrop(0);
-    assert.equal(start.drop, FLOAT_TEXT_GOLD_DROP_PX, '起手应在落点上方 18px');
+    assert.equal(start.drop, 18, '起手应在落点上方 18px');
     assert.equal(start.scale, FLOAT_TEXT_GOLD_POP, '起手带一点弹出');
     assert.equal(start.fade, 1);
     assert.equal(start.spin, 0, '起手不自转');
@@ -141,7 +142,7 @@ test('接线：金币没有文字（加号 / 数字都不显示），只留硬�
     const src = readFileSync(VIEW_PATH, 'utf8');
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     // 文案侧：gold 直接给空串（不是 `+${value}`）。
-    assert.match(body, /case 'gold': return \{ prefix: '', value: '' \}/,
+    assert.match(body, /case ZCExtraFloatTextKind\.Gold: return \{ prefix: '', value: '' \}/,
         '金币不该再拼「+」与数值');
     // 渲染侧：每帧把数字 Label 关掉。⚠️ 必须是 `enabled` 不是 `node.active` ——
     // 金币图标是 Text 的子节点，关节点会把硬币一起关掉。

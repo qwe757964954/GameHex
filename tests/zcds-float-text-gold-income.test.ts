@@ -182,11 +182,14 @@ function createView() {
     }).outputText;
     // 曲线一律转发**真模块**：在本文件里再实现一遍等于把曲线复制成两份，源码改了用例还照样绿。
     const realUtil = util();
-    const theme = loadViews().load('./ZCTheme');
+    const views = loadViews();
+    const theme = views.load('./ZCTheme');
+    const gameTypes = views.load('./ZCGameTypes');
     const loaded = { exports: {} as Record<string, any> };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         if (name === 'cc') return cc;
         if (name.endsWith('/CompactNumber')) return { formatBattleFloatAmount };
+        if (name === '../model/ZCGameTypes') return gameTypes;
         if (name === './ZCTheme') return theme;
         assert.equal(name, './ZCGameViewUtil');
         return { ...realUtil, mapToViewX: (x: number) => x, mapToViewY: (y: number) => y };
@@ -215,11 +218,13 @@ function createView() {
         setPosition(x: number, y: number) { iconPositions.push({ x, y }); },
         setRotationFromEuler(_x: number, _y: number, z: number) { iconAngles.push(z); },
     });
+    const prefixNode = { setPosition() {} };
 
     const view = new loaded.exports.ZCFloatTextView();
     (view as unknown as { node: unknown }).node = { setPosition() {} };
     view.textLabel = { string: '', fontSize: 30, color: null, enabled: true, node: textNode };
     view.goldIcon = { enabled: false, node: iconNode };
+    view.prefixLabel = { string: '', fontSize: 15, color: null, enabled: true, node: prefixNode };
     return {
         view, iconPositions, iconAngles, textPositions, textScales, realUtil,
         lastText: () => textPositions[textPositions.length - 1],
@@ -313,9 +318,9 @@ test('视图：`gold`（掉落）一个字都没变 —— 仍然无数字、仍
 test('源码守卫：两条分支各走各的曲线，且产金分支显式写回 scale', () => {
     const src = readFileSync(VIEW_PATH, 'utf8');
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    assert.match(body, /text\.kind === 'gold' \? floatTextGoldDrop\(progress\) : null/,
+    assert.match(body, /text\.kind === ZCExtraFloatTextKind\.Gold \? floatTextGoldDrop\(progress\) : null/,
         '掉落必须只认 gold');
-    assert.match(body, /text\.kind === 'goldincome' \? floatTextGoldRise\(progress\) : null/,
+    assert.match(body, /text\.kind === ZCExtraFloatTextKind\.GoldIncome \? floatTextGoldRise\(progress\) : null/,
         '产金必须只认 goldincome（共用 kind 就又会互相串）');
     assert.match(body, /FLOAT_TEXT_GOLD_INCOME_TOP_PX \+ goldIncome\.rise/,
         '产金定位必须是「建筑顶 + 上升量」');
@@ -331,7 +336,7 @@ test('源码守卫：两条分支各走各的曲线，且产金分支显式写�
 test('模型：只有主城 / 金矿产出走 goldincome，击杀、拆建筑与野怪掉落保持默认 gold', () => {
     const src = readFileSync(MODEL_PATH, 'utf8');
     // 产金：economyContext.grantGold 唯一一处，且用独立的时长常量。
-    assert.match(src, /this\.grantGold\(owner, amount, center\.x, center\.y,\s*\n?\s*FLOAT_TEXT_GOLD_INCOME_SECONDS, 'goldincome'\);/,
+    assert.match(src, /this\.grantGold\(owner, amount, center\.x, center\.y,\s*\n?\s*FLOAT_TEXT_GOLD_INCOME_SECONDS, ZCExtraFloatTextKind\.GoldIncome\);/,
         '建筑产金必须显式传 goldincome');
     // 掉落：击杀 / 拆建筑 / 野怪仍是 FLOAT_TEXT_GOLD_SECONDS，且不传 kind（默认 gold）。
     const drops = src.match(/this\.grantGold\([^)]*FLOAT_TEXT_GOLD_SECONDS\);/g) ?? [];

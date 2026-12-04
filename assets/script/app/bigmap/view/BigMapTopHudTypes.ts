@@ -1,5 +1,5 @@
 import { formatBigMapResourceAmount } from '../../../core/math/CompactNumber';
-import type { BigMapResType } from '../model/BigMapTypes';
+import { BIGMAP_RES_ORDER, BigMapResType } from '../model/BigMapTypes';
 
 /**
  * 顶部资源格的唯一顺序：粮 / 木 / 铁 / 金币 / 行动力。
@@ -7,7 +7,7 @@ import type { BigMapResType } from '../model/BigMapTypes';
  * 世界与基地共用同一份顺序，图标、数值、反馈都按这个下标绑定；
  * 不再维护「世界 5 格 / 基地 4 格」两套数组，避免金币在基地静默缺失。
  */
-export const BIGMAP_TOP_RES_TYPES = ['grain', 'wood', 'iron', 'coin', 'stamina'] as const;
+export const BIGMAP_TOP_RES_TYPES = BIGMAP_RES_ORDER;
 
 /**
  * 顶栏占用的设计高度（px，720 设计宽）。
@@ -54,10 +54,10 @@ export { formatBigMapResourceAmount } from '../../../core/math/CompactNumber';
  */
 export function formatBigMapTopResourceText(view: IBigMapTopResourceSource, actionRecoverSeconds: number | null): string {
     if (view.amountKnown === false) {
-        return view.type === 'stamina' && actionRecoverSeconds !== null && actionRecoverSeconds > 0
+        return view.type === BigMapResType.Stamina && actionRecoverSeconds !== null && actionRecoverSeconds > 0
             ? `${actionRecoverSeconds}s` : '—';
     }
-    const cap = view.type === 'stamina' && Number.isFinite(view.cap) ? `/${Math.floor(view.cap)}` : '';
+    const cap = view.type === BigMapResType.Stamina && Number.isFinite(view.cap) ? `/${Math.floor(view.cap)}` : '';
     return formatBigMapResourceAmount(view.amount) + cap;
 }
 

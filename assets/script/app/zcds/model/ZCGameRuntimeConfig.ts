@@ -4,6 +4,7 @@ import {
 import type { ZCLegacySkillEffectConfig } from './ZCLegacySkillEffect';
 import { compilePvpTables } from './ZCPvpConfigCompiler';
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
+import type { ZCArtifactEffectType } from './systems/ZCArtifactSystem';
 export { compilePvpTables } from './ZCPvpConfigCompiler';
 export {
     isCaptainCardRow, isHqCard, normalizeCardRow, parseBondRules, parseCard, parseCardCatalogRow, parseUnits,
@@ -14,6 +15,16 @@ export interface ZCConfigLoadResult {
     readonly sourceSha256: string;
     readonly cardCount: number;
     readonly unitCount: number;
+}
+
+export interface IZCCarriedArtifact {
+    readonly artifactChargePerDevelopment: number;
+    readonly artifactChargeFull: number;
+    readonly artifactMaxStored: number;
+    readonly artifactCooldownSeconds: number;
+    readonly effectType: ZCArtifactEffectType;
+    readonly effectValue: number;
+    readonly effectSeconds: number;
 }
 
 export interface ZCRuntimeRules {
@@ -36,6 +47,7 @@ export interface ZCRuntimeRules {
     artifactFreezeSeconds: number;
     artifactEnemySpeedMultiplier: number;
     artifactDamage: number;
+    carriedArtifacts?: Readonly<Record<number, IZCCarriedArtifact>>;
     unitCapPerSide: number;
     unitHpPerTier: number;
     unitAttackPerTier: number;
@@ -161,6 +173,7 @@ export interface ZCPvpTables {
     mineLevelUp?: Array<Record<string, unknown>>;
     pvpWall?: Array<Record<string, unknown>>;
     pvpWallSkillLevel?: Array<Record<string, unknown>>;
+    pvpWallType?: Array<Record<string, unknown>>;
     cardLevelUp?: Array<Record<string, unknown>>;
     towerDefence?: Array<Record<string, unknown>>;
     skillAttrModifier?: Array<Record<string, unknown>>;

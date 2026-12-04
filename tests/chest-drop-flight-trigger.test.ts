@@ -38,7 +38,7 @@ function victoryBattle(): NonNullable<TerritoryChapterSave['battle']> {
         chapterId: 1,
         cellId: CELL,
         levelId: 20001,
-        status: TERRITORY_BATTLE_STATUS.victory,
+        status: TERRITORY_BATTLE_STATUS.Victory,
         startedAt: Date.now() - 1000,
         resolvedAt: Date.now(),
     };
@@ -93,8 +93,8 @@ test('★ 重复挑战：本地档和服务端都早已 owned，也要发边沿'
 
 test('失败 / 未结算 / 没有战斗记录 ⇒ 都不许误发胜利边沿', async () => {
     const cases: Array<[string, TerritoryChapterSave['battle']]> = [
-        ['战败', { ...victoryBattle(), status: TERRITORY_BATTLE_STATUS.defeat }],
-        ['结算未确认', { ...victoryBattle(), status: TERRITORY_BATTLE_STATUS.pending, resolvedAt: undefined }],
+        ['战败', { ...victoryBattle(), status: TERRITORY_BATTLE_STATUS.Defeat }],
+        ['结算未确认', { ...victoryBattle(), status: TERRITORY_BATTLE_STATUS.Pending, resolvedAt: undefined }],
         ['回城但没有战斗存档', undefined],
     ];
     for (const [label, battle] of cases) {
@@ -138,7 +138,7 @@ function createMapHarness() {
         './ChestEvents': { CHEST_EVENTS },
         // 只给 emitChestDropFlight 会摸到的那个枚举；其余 import 落空对象即可。
         '../territory/model/TerritoryMapConfig': {
-            TERRITORY_SITE_TYPE: { asyncPvp: 'asyncPvp' },
+            TERRITORY_SITE_TYPE: { AsyncPvp: 'asyncPvp' },
         },
     };
     const code = ts.transpileModule(readFileSync(MAP_PATH, 'utf8'), {

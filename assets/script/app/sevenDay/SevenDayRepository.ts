@@ -54,6 +54,7 @@ import {
 
 import { ITEM_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 一次界面刷新要的全部数据。 */
 export interface ISevenDaySnapshot {
     readonly tasks: readonly ISevenDayTaskRow[];
@@ -195,7 +196,7 @@ export class RuntimeSevenDayRepository implements ISevenDayRepository {
             }),
             { timeoutMs: READ_TIMEOUT_MS, tag: 'SevenDay' },
         );
-        return status === 'ok';
+        return status === NetRequestStatus.Ok;
     }
 
     async claimTaskReward(day: number, caller?: object): Promise<SevenDayRequestResult> {
@@ -238,8 +239,8 @@ export class RuntimeSevenDayRepository implements ISevenDayRepository {
             () => build(callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: `SevenDay:${label}` },
         );
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     /** 用服务端下发的整份信息覆盖本地快照。 */

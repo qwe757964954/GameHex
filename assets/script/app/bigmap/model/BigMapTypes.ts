@@ -10,16 +10,26 @@
 import type { IBigMapCitySchedule } from './BigMapCitySchedule';
 
 /** 大地图资源。`stamina` 是行动力，与建造资源同表配置但不进资源栏上限。 */
-export type BigMapResType = 'grain' | 'wood' | 'iron' | 'coin' | 'stamina';
+export enum BigMapResType {
+    Grain = 'grain',
+    Wood = 'wood',
+    Iron = 'iron',
+    Coin = 'coin',
+    Stamina = 'stamina',
+}
 
 /** 资源栏顺序（UI 顶栏按此顺序渲染）。 */
-export const BIGMAP_RES_ORDER: readonly BigMapResType[] = Object.freeze(['grain', 'wood', 'iron', 'coin', 'stamina']);
+export const BIGMAP_RES_ORDER: readonly BigMapResType[] = Object.freeze([
+    BigMapResType.Grain, BigMapResType.Wood, BigMapResType.Iron, BigMapResType.Coin, BigMapResType.Stamina,
+]);
 
 /** 建造资源（可被主城 `resCap` 卡上限的那三种）。 */
-export const BIGMAP_BUILD_RES: readonly BigMapResType[] = Object.freeze(['grain', 'wood', 'iron']);
+export const BIGMAP_BUILD_RES: readonly BigMapResType[] = Object.freeze([
+    BigMapResType.Grain, BigMapResType.Wood, BigMapResType.Iron,
+]);
 
 /** 建筑类型枚举，对应 `baseBuilding.baseBuildType`。 */
-export const enum BigMapBuildingKind {
+export enum BigMapBuildingKind {
     Main = 1,
     ResourceField = 2,
     WoodField = 3,
@@ -31,13 +41,13 @@ export const enum BigMapBuildingKind {
 }
 
 /** 建造队列槽位状态：空闲 / 建造中。 */
-export const enum BigMapQueueState {
+export enum BigMapQueueState {
     Idle = 0,
     Building = 1,
 }
 
 /** 城池层级：1 个人（本期唯一开放）/ 2 军团 / 3 战盟 / 4 王座。 */
-export const enum BigMapCityLayer {
+export enum BigMapCityLayer {
     Personal = 1,
     Legion = 2,
     WarAlliance = 3,
@@ -51,10 +61,21 @@ export const enum BigMapCityLayer {
  *`Locked` 未到开放条件 / `Open` 可攻打 / `Attacking` 已攻破但未结算 / `Occupied` 已占领 /
  *`Unavailable` 联盟战盟层（配置 `available = 0`，本期不开放）。
  */
-export type BigMapCityState = 'locked' | 'open' | 'breached' | 'occupied' | 'unavailable';
+export enum BigMapCityState {
+    Locked = 'locked',
+    Open = 'open',
+    Breached = 'breached',
+    Occupied = 'occupied',
+    Unavailable = 'unavailable',
+}
 
 /** 世界格子的地形（线框图只用它区分底色，不影响规则）。 */
-export type BigMapTerrain = 'plain' | 'forest' | 'rock' | 'water';
+export enum BigMapTerrain {
+    Plain = 'plain',
+    Forest = 'forest',
+    Rock = 'rock',
+    Water = 'water',
+}
 
 export interface IBigMapWorldConfig {
     readonly worldId: number;

@@ -74,10 +74,10 @@ test('③ 压灰只落一档：`locked`，亮度用乘算压，不许靠 alpha �
     //  🔴 第 70 批：`idle` 不再走这一支 —— 循环分支恒原色，只有定格分支压灰。
     const section = viewFocusSection();
     assert.match(section, /spine\.color = Color\.WHITE;/, '循环分支（locked 之外）必须恒原色');
-    assert.ok(!/spine\.color = visual === 'active' \? Color\.WHITE : MONSTER_FOCUS_DIM_TINT/.test(section),
+    assert.ok(!/spine\.color = visual === ZCMonsterFocusSpineVisual\.Active \? Color\.WHITE : MONSTER_FOCUS_DIM_TINT/.test(section),
         '旧的「只有 active 才白」三元式已下线（它会把 idle 也染灰）');
     //  定格那一支仍要自己压一次：定格分支不经过循环那一行。
-    const lockedBranch = section.slice(section.indexOf("if (visual !== 'locked')"));
+    const lockedBranch = section.slice(section.indexOf('if (visual !== ZCMonsterFocusSpineVisual.Locked)'));
     assert.match(lockedBranch, /spine\.color = MONSTER_FOCUS_DIM_TINT/,
         '定格分支必须显式压灰（它走的是另一条 return 路径）');
 });
@@ -86,7 +86,7 @@ test('④ 定格只跟"解锁"翻转：三态变化不能把循环态打回定�
     const section = viewFocusSection();
     //  定格分支在 `applyMonsterFocusSpine` 的 else 里，进入条件是 `visual === 'locked'`，
     //  而 `locked` 只可能来自 `!unlocked` —— 这条链路是"灰能变、定格不能因为变灰而重来"的根基。
-    assert.match(section, /if \(visual !== 'locked'\) \{/,
+    assert.match(section, /if \(visual !== ZCMonsterFocusSpineVisual\.Locked\) \{/,
         '非锁定档必须走循环分支，不能掉进定格');
     assert.match(section, /spine\.timeScale = 1;/,
         '循环分支要把倍速拉回 1（从定格恢复时必须能跑起来）');

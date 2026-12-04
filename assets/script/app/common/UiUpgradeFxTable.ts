@@ -14,9 +14,9 @@ export const UI_UPGRADE_FX_PREFAB = 'ui/territory/TerritoryMonsterBoxUpgradeFx';
 
 /** 动画名（`shengduan.skel` 里就这三条）。 */
 export enum UI_UPGRADE_ANIMATION {
-    levelUp = 'shengji',
-    rankUp = 'shengjie',
-    starUp = 'shengxing',
+    LevelUp = 'shengji',
+    RankUp = 'shengjie',
+    StarUp = 'shengxing',
 }
 
 export type UiUpgradeAnimation = UI_UPGRADE_ANIMATION;

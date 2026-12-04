@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { configureZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
-import { compileZCCombatBuild, getZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
+import { compileZCCombatBuild, getZCModifierCatalogs, resolveZCUnitCombatStats } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import type { ZCAttackProfile, ZCDeckBonuses, ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -125,15 +125,17 @@ test('镭射飞龙 25 级：四类词缀都进了 statPatch', () => {
         unitId: '68010', heroLevel: 25, generalStar: { generalId: 68010, star: 1 },
     }, config.units, catalogs).find((item) => item.sourceKey.startsWith('skillPlan:'));
     assert.ok(loadout, '必须编译出技能计划 loadout');
-    const patch = loadout!.statPatch;
+    const unit = config.units.find((item) => item.unitId === '68010');
+    assert.ok(unit);
+    const { definition, statPatch: patch } = resolveZCUnitCombatStats(unit, [loadout]);
     assert.equal(patch.bulletNumFlat, 2, '101001 III 级 +2 道额外弹');
     assert.equal(patch.bulletAngleFlat, 25, '371001 总张角 25°（每颗偏 12.5°）');
     //  攻速来源随第 5 批一起消失：101001 主链的 statId 由 attackSpeed 改成 bulletNum。
-    assert.equal(patch.attackSpeedPct, undefined, '101001 不再给攻速');
+    assert.equal(definition.attackInterval, unit.attackInterval, '101001 不再给攻速');
     //  伤害只剩 101002 的混搭尾 13%。
     assert.equal(patch.damageRatePct, 13, '101002 混搭尾 13%');
-    assert.equal(patch.attackPct, 44, '101001 攻击 28% + 101002 尾巴 16%');
-    assert.equal(patch.attackRangePct, 58, '101001 范围 35% + 101002 尾巴 23%');
+    assert.equal(definition.attack, unit.attack * 1.44, '101001 攻击 28% + 101002 尾巴 16%');
+    assert.equal(definition.attackRange, unit.attackRange * 1.58, '101001 范围 35% + 101002 尾巴 23%');
 });
 
 // ── 二、三个新原语（缺省关闭，老行为不变） ─────────────────────────────────────

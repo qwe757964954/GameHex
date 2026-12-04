@@ -300,7 +300,7 @@ test('★★★数据：只有普通宝箱（fixedResource）分支传 condition
     const presentation = readFileSync('assets/script/app/territory/view/TerritoryStationPresentation.ts', 'utf8');
     const assigned = presentation.match(/conditionChestIcon:/g) ?? [];
     assert.equal(assigned.length, 1, `conditionChestIcon 只该赋值一次，实际 ${assigned.length} 处`);
-    assert.match(presentation, /site\.type === TERRITORY_SITE_TYPE\.fixedResource\s*\r?\n\s*\?\s*input\.art\.chestIcon/,
+    assert.match(presentation, /site\.type === TERRITORY_SITE_TYPE\.FixedResource\s*\r?\n\s*\?\s*input\.art\.chestIcon/,
         '只有普通宝箱长这颗图标：野怪宝箱（patrolChest）按 2026-11-18 需求不展示任何宝箱外观');
     // 渲染契约只有一处声明（`TerritoryStationView` 的入参接口）。
     const declared = STATION_SRC.match(/readonly conditionChestIcon\?: SpriteFrame \| null;/g) ?? [];

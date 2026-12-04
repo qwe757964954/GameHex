@@ -1,5 +1,7 @@
 import * as ArtPaths from '../assets/script/app/ArtPaths';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
+import { ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bundleForPath } from '../assets/script/core/asset/BundleCatalog';
@@ -42,6 +44,7 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
     const base = { playerDeck: [{ id: '91001', unitId: '68003' }], enemyDeck: [], map: {} };
     const dependencies: Record<string, unknown> = {
         '../model/ZCGameResourcePlan': resourcePlan,
+        '../model/ZCEffectCatalog': { ZC_EFFECT_PATHS, zcEffectTrailOf },
         // 加载器读 `CARD_ART_TABLES` 取三张美术矩阵表名，桩必须透传真实模块，漏给时
         // `CARD_ART_TABLES` 是 undefined，报错点是 `prepare` 内部，看不出是桩的问题。
         '../../card/CardArtConfig': cardArtModule,
@@ -55,7 +58,7 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
         ]) }) },
         '../model/ZCGameRuntimeConfig': { isZCRuntimeCompiled: () => false, loadPvpTables() { configurationApplied = true; }, getPvpRuntimeRules: () => ({}) },
         './ZCRuntimePrecompiler': { ensureZCRuntimeCompiled: async () => { if (initialization) await initialization; configurationApplied = true; return true; } },
-        '../model/ZCMapConfig': { parseZCMap(map: unknown) { assert.equal(configurationApplied, true, '地图必须等本局配置应用后再解析'); return map; }, getZCLocalPlayerCountOverride: () => 4,
+        '../model/ZCMapConfig': { ZCCityMode, parseZCMap(map: unknown) { assert.equal(configurationApplied, true, '地图必须等本局配置应用后再解析'); return map; }, getZCLocalPlayerCountOverride: () => 4,
             isRandomMapCandidate: (_layout: unknown, count: unknown) => { counts.push(count); return true; } },
         '../model/ZCMatchConfig': { createZCMatchConfig: () => base, captureZCMatchConfig: () => base },
         '../model/ZCModifierRuntime': { getZCModifierCatalogs: () => ({ adapters: {
@@ -88,6 +91,8 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
             if (beforeLoad) await beforeLoad(path);
             if (path === 'units/effects') return resourcePlan.ZC_BATTLE_COMMON_PREFABS
                 .filter(path => path.startsWith('units/effects/')).map(path => ({ name: path.split('/').at(-1), path }));
+            if (path === 'image/projectile-trails') return Object.entries(ZC_EFFECT_PATHS)
+                .filter(([, path]) => zcEffectTrailOf(path)).map(([name]) => ({ name }));
             if (path === ArtPaths.SPAWN_REGION_ART_ROOT) return ['frame_04', 'frame_02', 'frame_01', 'frame_03'].map(name => ({ name }));
             if (path.startsWith('image/effects/')) return [{ name: 'frame_02' }, { name: 'frame_01' }];
             return path === 'maps' ? [{ name: 'map', json: { art: { freeDecor: [{ art: 'wasteland/st1' }] } } }] : [];
@@ -128,7 +133,7 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
         assert.equal(bundles.find(([bp]) => bp === p)?.[1], 'battle', `${p} 必须带 battle bundle`);
     }
     assert.equal(bundles.find(([bp]) => bp === 'maps')?.[1], undefined, '地图目录不带 bundle（首包）');
-    for (const path of ['skel/probe/unit-68001', 'image/buildings', 'image/buildings/walls', 'image/decor/wasteland/st1/spriteFrame']) {
+    for (const path of ['skel/probe/unit-68001', 'image/buildings', 'image/decor/wasteland/st1/spriteFrame']) {
         assert.ok(bundles.some(([p]) => p === path), `必须覆盖共享资源 ${path}`);
         assert.equal(bundles.find(([p]) => p === path)?.[1], undefined, `${path} 留在首包，不能被强制发往 battle`);
     }

@@ -1,6 +1,7 @@
 import { RequestPvpHeroInfoList } from '../generated/requestMsg/RequestPvpMsg';
 import type { GameNet } from '../net/GameNet';
 import { sendGameRequest } from '../net/RequestGuard';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /** 单个 PVP 技能等级（后端 `CmdPvpHeroSkillInfo`）。 */
 export interface PvpHeroSkillLevel {
@@ -102,7 +103,7 @@ export class PvpHeroService {
                 },
             ), { tag: 'PvpHeroService' });
             if (this.disposed) return null;
-            if (status !== 'ok' || !response) return this.cachedInfos;
+            if (status !== NetRequestStatus.Ok || !response) return this.cachedInfos;
         } catch (error) {
             if (this.disposed) return null;
             console.warn('[PvpHeroService] 请求 PVP 英雄列表失败，继续使用本地卡牌数据', error);

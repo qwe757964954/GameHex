@@ -717,8 +717,17 @@ test('加成条文案单行：标题 158 宽、数值 81 宽，禁止换行并�
             .find((component: Record<string, any>) => component.__type__ === 'cc.Label');
         assert.ok(label, `${name} 缺少 Label`);
         assert.equal(label!._enableWrapText, false, `${name} 不许换行`);
-        assert.equal(label!._overflow, 2, `${name} 用 SHRINK 保证动态羁绊名单行可读`);
+        assert.equal(label!._overflow, 2, `${name} 用 SHRINK 保证标题/数值单行可读`);
     }
+});
+
+test('加成条固定写「暴击伤害加成：」，不再拿羁绊名/羁绊百分比覆盖蓝湖文案', () => {
+    assert.match(source, /CARD_LINEUP_TEXTS\.critDamageBonusTitle/,
+        '标题必须用蓝湖固定文案');
+    assert.match(source, /renderCritDamageBanner\(data\.critDamageBonus\)/,
+        '数值取上阵卡累计的全队暴击伤害');
+    assert.doesNotMatch(source, /activeBondTitle|bondPercentTotal|renderBondBanner/,
+        '运行时不许再把 Banner 改写成羁绊名 + 羁绊百分比');
 });
 
 test('卡库虚拟列表按新版单元格：169 宽 + 4 列间距 + 6 行间距 + 10 顶部留白', () => {

@@ -31,8 +31,8 @@ import {
     uiMotionSpec,
     type IUIMotionSample,
     type IUIMotionSpec,
-    type UIMotionKind,
-    type UIMotionPhase,
+    UIMotionKind,
+    UIMotionPhase,
 } from './UIMotion';
 
 const { ccclass } = _decorator;
@@ -60,18 +60,18 @@ function coversScreen(node: Node, designWidth: number, designHeight: number): bo
  * 判错也只是「少弹一点」，不会把内容缩出屏幕。
  */
 export function uiMotionKindOf(root: Node): UIMotionKind {
-    if (!root || !root.isValid) return 'screen';
+    if (!root || !root.isValid) return UIMotionKind.Screen;
     const size = typeof view?.getDesignResolutionSize === 'function' ? view.getDesignResolutionSize() : null;
     const designWidth = size ? size.width : 0;
     const designHeight = size ? size.height : 0;
-    if (!(designWidth > 0) || !(designHeight > 0)) return 'screen';
-    if (coversScreen(root, designWidth, designHeight)) return 'screen';
+    if (!(designWidth > 0) || !(designHeight > 0)) return UIMotionKind.Screen;
+    if (coversScreen(root, designWidth, designHeight)) return UIMotionKind.Screen;
     const children = root.children;
     for (let index = 0; index < children.length; index++) {
         const child = children[index];
-        if (child && child.isValid && coversScreen(child, designWidth, designHeight)) return 'screen';
+        if (child && child.isValid && coversScreen(child, designWidth, designHeight)) return UIMotionKind.Screen;
     }
-    return 'panel';
+    return UIMotionKind.Panel;
 }
 
 /**
@@ -83,7 +83,7 @@ export function uiMotionKindOf(root: Node): UIMotionKind {
  */
 @ccclass('UIMotionPlayer')
 export class UIMotionPlayer extends Component {
-    private phase: UIMotionPhase = 'enter';
+    private phase: UIMotionPhase = UIMotionPhase.Enter;
     private spec: IUIMotionSpec | null = null;
     private startedAt = 0;
     private running = false;
@@ -103,7 +103,7 @@ export class UIMotionPlayer extends Component {
     static playEnter(node: Node | null): boolean {
         const player = UIMotionPlayer.prepare(node);
         if (!player) return false;
-        return player.begin('enter', null);
+        return player.begin(UIMotionPhase.Enter, null);
     }
 
     /**
@@ -113,7 +113,7 @@ export class UIMotionPlayer extends Component {
     static playExit(node: Node | null, onFinished?: () => void): boolean {
         const player = UIMotionPlayer.prepare(node);
         if (!player) return false;
-        return player.begin('exit', onFinished ?? null);
+        return player.begin(UIMotionPhase.Exit, onFinished ?? null);
     }
 
     /** 取消正在跑的过渡并复位到「静止状态」（关闭方兜底用）。 */
@@ -207,7 +207,7 @@ export class UIMotionPlayer extends Component {
         this.unschedule(this.step);
         const callback = this.onFinished;
         this.onFinished = null;
-        if (this.phase === 'enter') {
+        if (this.phase === UIMotionPhase.Enter) {
             // 进场结束时必须回写基准值：`out-back` 的终点是 1，但位置/缩放要精确复位，
             // 否则 Widget 重排、或下次播放都从「差一点」的状态起步。
             this.restoreBase();
@@ -226,7 +226,7 @@ export class UIMotionPlayer extends Component {
      * 节点被销毁 / 进缓存 / 重新播放都会走到这里。
      */
     private cancel(): void {
-        const wasExiting = this.running && this.phase === 'exit';
+        const wasExiting = this.running && this.phase === UIMotionPhase.Exit;
         this.running = false;
         try {
             this.unschedule(this.step);
@@ -234,7 +234,7 @@ export class UIMotionPlayer extends Component {
             console.warn('[UIMotionPlayer] 取消失败', error);
         }
         if (wasExiting) {
-            this.settle(uiMotionSample(uiMotionSpec('exit', 'panel'), 1));
+            this.settle(uiMotionSample(uiMotionSpec(UIMotionPhase.Exit, UIMotionKind.Panel), 1));
             return;
         }
         this.settled = true;

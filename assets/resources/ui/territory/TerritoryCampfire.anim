@@ -1,0 +1,62 @@
+{
+  "__type__": "cc.AnimationClip",
+  "_name": "TerritoryCampfire",
+  "_objFlags": 0,
+  "_native": "",
+  "sample": 8,
+  "speed": 1,
+  "wrapMode": 2,
+  "events": [],
+  "_duration": 0.5,
+  "_keys": [],
+  "_stepness": 0,
+  "curveDatas": {},
+  "_curves": [],
+  "_commonTargets": [],
+  "_hash": 0,
+  "_tracks": [
+    {
+      "__type__": "cc.animation.ObjectTrack",
+      "_binding": {
+        "__type__": "cc.animation.TrackBinding",
+        "path": {
+          "__type__": "cc.animation.TrackPath",
+          "_paths": [
+            {
+              "__type__": "cc.animation.ComponentPath",
+              "component": "cc.Sprite"
+            },
+            "spriteFrame"
+          ]
+        },
+        "proxy": null
+      },
+      "_channel": {
+        "__type__": "cc.animation.Channel",
+        "_curve": {
+          "__type__": "cc.ObjectCurve",
+          "_times": [
+            0.0,
+            0.125,
+            0.25,
+            0.375
+          ],
+          "_values": [
+            {
+              "__uuid__": "b90a8181-3498-4b66-9f31-68c1f3e17b80@f9941"
+            },
+            {
+              "__uuid__": "0c53a5ba-8fc2-4266-ba49-07a550faff7c@f9941"
+            },
+            {
+              "__uuid__": "ca222c69-ad2b-416d-b40d-1f58b7cca86f@f9941"
+            },
+            {
+              "__uuid__": "a87890aa-7f76-4628-b078-abfbb8d1941c@f9941"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

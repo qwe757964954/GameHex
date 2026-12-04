@@ -232,22 +232,18 @@ test('④ 屏幕空间角度：世界 45° 在屏上是 39.9°，差 5° —— 
 
 test('④ 视图接线：aimAt 走 mapToViewX/Y 的 atan2，长度取「到敌人」与「有效距离」的较小者', () => {
     const source = readFileSync(`${ROOT}/assets/script/app/zcds/view/ZCCombatEffectView.ts`, 'utf8');
-    //  只截 area/melee 那一段（projectile 分支里有自己的角度算式，别混进来）
-    const body = source.slice(source.indexOf('const slide = zcCombatEffectSlidePoint'), source.indexOf('if (event.type === .melee.)'));
-    assert.match(body, /event\.aimAtX !== undefined && event\.aimAtY !== undefined/, '要先认瞄准点');
-    assert.match(body, /Math\.atan2\(mapToViewY\(event\.aimAtY as number - event\.fromY\),\s*mapToViewX\(event\.aimAtX as number - event\.fromX\)\)/,
-        '角度必须在屏幕空间算（两个 map 都在）');
-    //  长度：到目标的屏上距离，截到「有效伤害距离在该方向上的屏上长度」
-    assert.match(body, /zcBeamAimLimitPx\(event\.radius, aimDegrees, mapToViewX\(1\), mapToViewY\(1\)\)/,
-        '上限要按半径在该方向上的屏上长度算（分轴透视，不能拿世界半径当像素）');
-    assert.match(body, /Math\.min\(aimLength, limit\)/, '不穿透：超过有效距离就截断');
-    assert.match(body, /this\.applyBeamStretch\(/, '长度归一化复用光束那条路（offsetX 顺带把左侧留白推出去）');
-    //  🔴 不许再手写「回退留白」：`zcBeamStretchOf` 的负 `offsetX` 已经干了这件事，叠一份就是两倍。
-    assert.ok(!/beamBack/.test(body), '留白补偿只能有一处（applyBeamStretch 的 offsetX）');
-    //  heading 那条不许回头覆盖已经定好的瞄准角
-    const tail = source.slice(source.indexOf('// ── 朝向 ──'));
-    assert.match(tail, /event\.angleDegrees !== undefined \|\| hasAim \? null : zcCombatEffectHeadingDegrees/,
-        '带瞄准点时 heading 必须返回 null（否则会把角度冲掉）');
+    const body = source.slice(source.indexOf('private renderGrounded('), source.indexOf('private trajectoryDegrees('));
+    assert.match(body, /const aimAtX = event\.aimAtX;\s*const aimAtY = event\.aimAtY;/);
+    assert.match(body, /aimAtX !== undefined && aimAtY !== undefined/);
+    assert.match(body, /const dx = mapToViewX\(aimAtX - event\.fromX\);\s*const dy = mapToViewY\(aimAtY - event\.fromY\);/);
+    assert.match(body, /angle = event\.angleDegrees \?\? Math\.atan2\(dy, dx\) \* 180 \/ Math\.PI;/,
+        '显式事件角优先，瞄准角在屏幕空间求值');
+    assert.match(body, /zcBeamAimLimitPx\(event\.radius, angle, mapToViewX\(1\), mapToViewY\(1\)\)/);
+    assert.match(body, /this\.applyBeamStretch\(Math\.min\(Math\.hypot\(dx, dy\), limit\), event\.skillId\)/,
+        '光束长度截到有效距离，留白由光束拉伸处理');
+    assert.match(body, /else if \(event\.angleDegrees === undefined\) \{\s*angle = zcCombatEffectHeadingDegrees/,
+        '只有无瞄准点和显式事件角时才用路径朝向');
+    assert.ok(!/beamBack/.test(body));
 });
 
 test('④ 长度上限：L3 正右 ≈ 87.6px（用户口径「最长 90px」），斜着会更短', () => {

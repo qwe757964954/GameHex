@@ -49,6 +49,7 @@ import {
 } from './RequestMonthCardMsg';
 
 import { ACTIVITY_TABLE, ITEM_TABLE, MONTH_CARD_ACT_PLAN_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 请求结果：三态，页面据此决定提示文案。 */
 export type MonthCardRequestResult = INetRequestStatus;
 
@@ -136,14 +137,14 @@ export class RuntimeMonthCardGiftRepository implements IMonthCardGiftRepository 
                 new RequestMonthCardBuy({ res_Id: type }, caller, (rsp) => { ret = rsp?.ret === true; }),
                 { tag: 'MonthCardGift' },
             );
-            if (status !== 'ok') return status;
+            if (status !== NetRequestStatus.Ok) return status;
         } catch (error) {
             console.warn('[MonthCardGift] 购买请求失败', error);
-            return 'failed';
+            return NetRequestStatus.Failed;
         }
-        if (!ret) return 'failed';
+        if (!ret) return NetRequestStatus.Failed;
         FW.pay(payId, 'common', 0);
-        return 'ok';
+        return NetRequestStatus.Ok;
     }
 
     async claim(activityResId: number, caller?: object): Promise<MonthCardRequestResult> {
@@ -170,12 +171,12 @@ export class RuntimeMonthCardGiftRepository implements IMonthCardGiftRepository 
                 ),
                 { tag: 'MonthCardGift' },
             );
-            if (status !== 'ok') return status;
+            if (status !== NetRequestStatus.Ok) return status;
         } catch (error) {
             console.warn('[MonthCardGift] 领取每日奖励请求失败', error);
-            return 'failed';
+            return NetRequestStatus.Failed;
         }
-        return responded ? 'ok' : 'failed';
+        return responded ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     // ============================================================

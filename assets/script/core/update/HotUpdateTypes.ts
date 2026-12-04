@@ -10,9 +10,21 @@ export const HOT_UPDATE_SCHEMA_VERSION = 1;
  */
 export const HOT_UPDATE_NATIVE_SCHEMA_VERSION = 2;
 
-export type HotUpdatePlatform = 'web' | 'wechat' | 'douyin' | 'android' | 'ios';
+export enum HotUpdatePlatform {
+    Web = 'web',
+    Wechat = 'wechat',
+    Douyin = 'douyin',
+    Android = 'android',
+    Ios = 'ios',
+}
 
-export type BundleRequiredAt = 'startup' | 'login' | 'main' | 'battle' | 'onDemand';
+export enum BundleRequiredAt {
+    Startup = 'startup',
+    Login = 'login',
+    Main = 'main',
+    Battle = 'battle',
+    OnDemand = 'onDemand',
+}
 
 export interface IHotUpdateBundleDescriptor {
     /** Asset Bundle 根 URL，不包含 config.json。 */
@@ -74,7 +86,10 @@ export interface IHotUpdateConfig {
     readonly nativeRestartDelayMs?: number;
 }
 
-export type NativeVersionCompareMode = 'release-stamp' | 'strict';
+export enum NativeVersionCompareMode {
+    ReleaseStamp = 'release-stamp',
+    Strict = 'strict',
+}
 
 export interface IHotUpdateStoredState {
     readonly activeManifest?: IHotUpdateManifest;
@@ -82,15 +97,16 @@ export interface IHotUpdateStoredState {
     readonly clientId: string;
 }
 
-export type HotUpdatePhase =
-    | 'idle'
-    | 'checking'
-    | 'validating'
-    | 'loading-bundles'
-    | 'applying'
-    | 'rolling-back'
-    | 'done'
-    | 'failed';
+export enum HotUpdatePhase {
+    Idle = 'idle',
+    Checking = 'checking',
+    Validating = 'validating',
+    LoadingBundles = 'loading-bundles',
+    Applying = 'applying',
+    RollingBack = 'rolling-back',
+    Done = 'done',
+    Failed = 'failed',
+}
 
 export interface IHotUpdateProgress {
     readonly phase: HotUpdatePhase;
@@ -100,14 +116,15 @@ export interface IHotUpdateProgress {
     readonly bundle?: string;
 }
 
-export type HotUpdateResultStatus =
-    | 'disabled'
-    | 'up-to-date'
-    | 'applied'
-    | 'rollout-deferred'
-    | 'degraded'
-    | 'mandatory-client-update'
-    | 'fatal-integrity-error';
+export enum HotUpdateResultStatus {
+    Disabled = 'disabled',
+    UpToDate = 'up-to-date',
+    Applied = 'applied',
+    RolloutDeferred = 'rollout-deferred',
+    Degraded = 'degraded',
+    MandatoryClientUpdate = 'mandatory-client-update',
+    FatalIntegrityError = 'fatal-integrity-error',
+}
 
 export interface IHotUpdateResult {
     readonly status: HotUpdateResultStatus;
@@ -173,21 +190,22 @@ export interface IHotUpdateNativePlan {
     readonly keyId?: string;
 }
 
-export type NativeHotUpdateStatus =
+export enum NativeHotUpdateStatus {
     /** 未启用 / 非原生平台，直接使用随包资源。 */
-    | 'disabled'
+    Disabled = 'disabled',
     /** 与远端一致，无需下载。 */
-    | 'up-to-date'
+    UpToDate = 'up-to-date',
     /** 已下载完成，需要重启才生效。 */
-    | 'restart-required'
+    RestartRequired = 'restart-required',
     /** 本次未进入灰度，继续用当前的包内或缓存版本。 */
-    | 'deferred'
+    Deferred = 'deferred',
     /** 客户端版本低于门槛，必须整包升级。 */
-    | 'mandatory-client-update'
+    MandatoryClientUpdate = 'mandatory-client-update',
     /** 下载/校验失败，可重试（已下载的分片会被保留）。 */
-    | 'failed'
+    Failed = 'failed',
     /** 控制文件本身不合法（平台/渠道/地址/签名）。 */
-    | 'integrity-error';
+    IntegrityError = 'integrity-error',
+}
 
 export interface INativeHotUpdateResult {
     readonly status: NativeHotUpdateStatus;
@@ -197,7 +215,14 @@ export interface INativeHotUpdateResult {
     readonly error?: unknown;
 }
 
-export type NativeHotUpdatePhase = 'checking' | 'validating' | 'downloading' | 'applying' | 'done' | 'failed';
+export enum NativeHotUpdatePhase {
+    Checking = 'checking',
+    Validating = 'validating',
+    Downloading = 'downloading',
+    Applying = 'applying',
+    Done = 'done',
+    Failed = 'failed',
+}
 
 export interface INativeHotUpdateProgress {
     readonly phase: NativeHotUpdatePhase;

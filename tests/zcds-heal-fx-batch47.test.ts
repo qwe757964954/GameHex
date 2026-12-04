@@ -6,6 +6,7 @@ import { configureZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapCo
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { captureZCMatchConfig, type ZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { ZC_EFFECT_PATHS, zcEffectDurationOf, zcEffectNodeScaleOf } from '../assets/script/app/zcds/model/ZCEffectCatalog';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZC_EFFECT_TUNING } from '../assets/script/app/zcds/model/ZCEffectTuning';
 import { zcCombatEffectLayerOf, zcCombatEffectLayerOfPath } from '../assets/script/app/zcds/view/ZCCombatEffectPlacement';
 import type { ZCCombatEvent, ZCProjectileState, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
@@ -115,8 +116,8 @@ test('目录登记：置顶层 + clip 寿命 1.0s + nodeScale 0.5', () => {
     assert.equal(ZC_EFFECT_TUNING.healAuraSeconds, 1.0);
     assert.equal(zcEffectDurationOf(HEAL_PATH), 1.0, '目录寿命与常量必须同源');
     //  🔴 `area` 类默认压地面层，治疗光环必须置顶才不会被站在圈里的角色挡住。
-    assert.equal(zcCombatEffectLayerOfPath('area', HEAL_PATH), 'top');
-    assert.equal(zcCombatEffectLayerOf('area'), 'ground', '未登记的 area 仍是地面层（存量逐字不变）');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, HEAL_PATH), 'top');
+    assert.equal(zcCombatEffectLayerOf(ZCCombatEventType.Area), 'ground', '未登记的 area 仍是地面层（存量逐字不变）');
 
     const source = readSource('assets/script/app/zcds/model/ZCEffectCatalog.ts');
     //  2026-11-25 实机口径「治疗特效缩小成 50%」：基准 1.0（核心光斑 ≈ 一个角色宽）→ 0.5。
@@ -134,7 +135,7 @@ test('治疗飘字：直线上升 75px，不再套伤害的横轨 + 下坠', () 
     assert.match(view, /healRiseDistance = 75/, '上升距离由需求直给 75px');
     //  专用分支必须存在，且在伤害通用段（`floatTextDrift`）**之前**返回 ——
     //  否则会先被算出横轨与方向符号，再也没机会走直线。
-    const healBranch = view.indexOf("if (text.kind === 'heal') {");
+    const healBranch = view.indexOf('if (text.kind === ZCExtraFloatTextKind.Heal) {');
     const damageBlock = view.indexOf('const drift = floatTextDrift(');
     assert.ok(healBranch > 0, '找不到 heal 专用分支');
     assert.ok(damageBlock > 0, '找不到伤害通用段');
@@ -154,9 +155,11 @@ test('治疗飘字：直线上升 75px，不再套伤害的横轨 + 下坠', () 
 
 test('治疗飘字：绿 + `+` 前缀 + 与伤害同字号（现状锁死，不许回退）', () => {
     const view = readSource('assets/script/app/zcds/view/ZCFloatTextView.ts');
-    //  绿色 (91, 255, 49)，`+` 号拼在数值里。
-    assert.match(view, /HEAL_COLOR = new Color\(91, 255, 49, 255\)/);
-    assert.match(view, /case 'heal': return \{ prefix: '', value: `\+\$\{value\}` \};/);
+    //  绿色 (91, 255, 49) 在主题色表单一真源里，`+` 号拼在数值里。
+    const theme = readSource('assets/script/app/zcds/view/ZCTheme.ts');
+    assert.match(theme, /heal: Object\.freeze\(new Color\(91, 255, 49, 255\)\)/);
+    assert.match(view, /ZC_FLOAT_TEXT_COLOR_BY_KIND\[text\.kind\]/, '视图必须从主题色表取色');
+    assert.match(view, /case ZCExtraFloatTextKind\.Heal: return \{ prefix: '', value: `\+\$\{value\}` \};/);
     //  字号：heal 不在放大 / 压平的名单里 ⇒ 落到 DEFAULT_FONT_SIZE（与普通伤害同一个 30）。
     assert.match(view, /DEFAULT_FONT_SIZE = 30/);
     const fontLine = /const fontSize = text\.takenFromPlayer \? ZCFloatTextView\.DEFAULT_FONT_SIZE([\s\S]*?)ZCFloatTextView\.DEFAULT_FONT_SIZE;/.exec(view);
@@ -265,7 +268,7 @@ test('治疗光环事件：area / 不结算 / 一次性 / 抬到身体中心', (
     const auras = healAuras(internals.state.combatEvents);
     assert.equal(auras.length, 1);
     const aura = auras[0];
-    assert.equal(aura.type, 'area', '原地播：不参与弹道与碰撞');
+    assert.equal(aura.type, ZCCombatEventType.Area, '原地播：不参与弹道与碰撞');
     assert.equal(aura.effectPrefabPath, HEAL_PATH);
     assert.equal(aura.fromX, 0);
     assert.equal(aura.fromY, 0);

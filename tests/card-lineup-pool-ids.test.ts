@@ -110,8 +110,10 @@ test('金矿（2001）即使出现在后端英雄列表里也不进布阵卡池�
         '金矿是编队外自动入场的系统卡，不占 8 个上阵位');
     assert.equal(warnings.length, 0, '金矿是表里有、但不可上阵的卡，不该被当成「表里没有」告警');
 
+    // 取数层仍读全表（金矿要能查到自己的行），卡库列表由 `CardRepository.catalogOf` 摘掉 ——
+    // 金矿有独立入口，不再进卡牌列表。
     const catalog = await module.loadPvpCatalogCards();
-    assert.ok(catalog.some((card) => card.id === '2001'), '卡库（图鉴）要保留金矿，升级入口还在');
+    assert.ok(catalog.some((card) => card.id === '2001'), '取数层保留金矿行（详情 / 独立入口要用）');
 });
 
 /**

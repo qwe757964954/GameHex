@@ -37,7 +37,7 @@ export interface IBigMapPlayerLevelContent {
 }
 
 /**
- * 「玩家关卡」弹窗 —— 领地页点**异步据点**（`TERRITORY_SITE_TYPE.asyncPvp`）时弹出。
+ * 「玩家关卡」弹窗 —— 领地页点**异步据点**（`TERRITORY_SITE_TYPE.AsyncPvp`）时弹出。
  *
  * 走 `PopupBase` 处理，层级、遮罩与点击空白关闭均由 `PopupManager` / `PopupBase` 统一接管。
  *

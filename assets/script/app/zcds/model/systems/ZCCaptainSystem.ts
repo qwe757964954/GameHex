@@ -1,7 +1,7 @@
 import { HEX_GRID_LOGICAL_COLUMN_STEP, HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex/HexGridLayout';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCUnitBattleState, ZCBuildingType } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchMap } from '../ZCMatchConfig';
@@ -23,7 +23,7 @@ interface IZCCaptainContext {
 }
 
 export function isCaptainAnchor(hex: ZCHexState | undefined, owner: ZCOwner): boolean {
-    return !!hex && hex.owner === owner && hex.building !== 'none' && hex.hp > 0;
+    return !!hex && hex.owner === owner && hex.building !== ZCBuildingType.None && hex.hp > 0;
 }
 
 function captainClockKey(hexId: number): string {
@@ -156,12 +156,12 @@ export class ZCCaptainSystem {
 
     private hqOf(owner: ZCOwner): ZCHexState | null {
         const hex = this.context.hex(this.context.homeId(owner));
-        return hex?.building === 'hq' && hex.owner === owner && ZCEconomySystem.isBuildingOperational(hex) ? hex : null;
+        return hex?.building === ZCBuildingType.Hq && hex.owner === owner && ZCEconomySystem.isBuildingOperational(hex) ? hex : null;
     }
 
     private captainOf(owner: ZCOwner): ZCUnitState | null {
         for (const unit of this.context.units.unitsOf(owner)) {
-            if (unit.captain && unit.hp > 0 && unit.battleState !== 'dead') return unit;
+            if (unit.captain && unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead) return unit;
         }
         return null;
     }
@@ -198,6 +198,6 @@ export class ZCCaptainSystem {
         const id = this.context.geometry.hexIdAt(x, y);
         if (id === null) return true;
         const hex = this.context.hex(id);
-        return !!hex && hex.owner !== unit.owner && (hex.wallHp > 0 || hex.building !== 'none');
+        return !!hex && hex.owner !== unit.owner && (hex.wallHp > 0 || hex.building !== ZCBuildingType.None);
     };
 }

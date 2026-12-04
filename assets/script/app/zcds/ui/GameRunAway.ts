@@ -1,8 +1,7 @@
-import { _decorator, Button, Color, Graphics, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Button, Color, Graphics, Node, Sprite, SpriteFrame } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import { HeadArt } from '../../HeadArt';
-import type { ZCCardRarity } from '../model/ZCCombatCatalog';
 import { createIconLoader } from '../../common/SpriteFrameCache';
 import {
     buildDamageStatsColumns,
@@ -10,10 +9,9 @@ import {
     enemyOwnersOf,
     type IZCDamageStatsSeats,
     type IZCDamageStatsUnit,
-    type ZCDamageStatsMetric,
+    ZCDamageStatsMetric,
 } from '../model/ZCDamageStats';
 import type { ZCOwner } from '../model/ZCMapConfig';
-import { RUNAWAY_QUALITY_FRAME_NAMES, RUNAWAY_QUALITY_FRAME_ROOT } from './RunAwayQualityArt';
 import { RunAwayUnitItem } from './RunAwayUnitItem';
 import { ZC_EFFECT_COLORS } from '../view/ZCTheme';
 
@@ -42,7 +40,7 @@ export interface GameRunAwayOptions {
     /**
      * 席位上下文（本局席位 + 名字 / 头像档案）。
      *
-     * 有它才画敌方头像栏、才把敌方列收成「当前选中的那一方」；缺省 ⇒ 头像栏整组不建，
+     * 有它才启用敌方头像槽、才把敌方列收成「当前选中的那一方」；缺省 ⇒ 头像槽整组收起，
      * 敌方列退回「全部敌方合并」的老口径（结算期老调用方 / 本地局）。
      */
     readonly seats?: IZCDamageStatsSeats;
@@ -64,6 +62,10 @@ export interface GameRunAwayOptions {
  *    一旦有数据就按数值降序（不需要额外的阶段开关）。
  * 2. **敌方只显示选中的一方**：`EnemySeats` 头像栏点谁就只看谁，默认选席位序最小的敌方。
  * 3. **头像栏右对齐**：最后一个敌方贴右沿，席位少的局也不会飘在中间。
+ *
+ * 2026-12-03：头像槽与选中白框改由 prefab 预挂载（3 个固定槽 + 1 个白框），
+ * 代码只做启用、排位、换图，不在运行时建 UI 节点；品级底框也改为 prefab 的
+ * `qualityFrames` 直接绑 4 张 pzk 原图，不再按名异步加载。
  */
 @ccclass('GameRunAway')
 export class GameRunAway extends PopupBase {
@@ -84,8 +86,26 @@ export class GameRunAway extends PopupBase {
     @property({ type: VirtualScrollView, tooltip: 'EnemyList：敌方单位虚拟列表（纵向）' })
     enemyList: VirtualScrollView = null!;
 
-    @property({ type: Node, tooltip: 'EnemySeats：敌方席位头像栏（右对齐，运行时按席位建头像）' })
+    @property({ type: Node, tooltip: 'EnemySeats：敌方席位头像栏容器（右对齐，内部预挂 3 个席位槽 + 1 个选中白框）' })
     enemySeats: Node | null = null;
+
+    @property({ type: [Node], tooltip: 'EnemySeats/Seat0..2：敌方席位头像槽（按席位序启用前 N 个，右对齐）' })
+    seatChips: Node[] = [];
+
+    @property({ type: Node, tooltip: 'EnemySeats/SeatRing：选中席位的白框（跟随选中槽）' })
+    seatRing: Node | null = null;
+
+    /**
+     * 品级底框（4 张固定图，prefab 直接绑 SpriteFrame）：索引 = rarity - 1。
+     *
+     * 顺序固定为 rarity 1→4：pzk_03 / pzk_04 / pzk_02 / pzk_01；缺图时行内退回
+     * `RunAwayUnitItem` 的默认紫底，不再运行时按名加载。
+     */
+    @property({
+        type: [SpriteFrame],
+        tooltip: '品级底框：按 rarity 1..4 顺序绑 pzk_03 / 04 / 02 / 01',
+    })
+    qualityFrames: SpriteFrame[] = [];
 
     @property({ type: Button, tooltip: 'DamageTab：伤害统计页签' })
     damageTab: Button = null!;
@@ -101,7 +121,7 @@ export class GameRunAway extends PopupBase {
 
     private units: readonly IZCDamageStatsUnit[] = [];
     private seats: IZCDamageStatsSeats | null = null;
-    private metric: ZCDamageStatsMetric = 'damage';
+    private metric: ZCDamageStatsMetric = ZCDamageStatsMetric.Damage;
     private ownRows: readonly IZCDamageStatsUnit[] = [];
     private enemyRows: readonly IZCDamageStatsUnit[] = [];
     /** 我方列的进度条分母（我方全队合计）。*/
@@ -112,15 +132,26 @@ export class GameRunAway extends PopupBase {
     private seatOwners: readonly ZCOwner[] = [];
     /** 当前选中的敌方；`null` = 本局没有敌方（或没有席位上下文）。*/
     private selectedEnemy: ZCOwner | null = null;
-    private readonly seatHeads = new Map<ZCOwner, Sprite>();
-    private readonly seatRings = new Map<ZCOwner, Node>();
     private readonly chipOwners = new Map<Node, ZCOwner>();
     private readonly seatFrames = new Map<ZCOwner, SpriteFrame>();
     private readonly iconFrames = new Map<string, SpriteFrame>();
-    /** 品级底框（4 张固定图）：行渲染时按 `unit.rarity` 取。*/
-    private readonly qualityFrames = new Map<ZCCardRarity, SpriteFrame>();
     private tabOnFrame: SpriteFrame | null = null;
     private tabOffFrame: SpriteFrame | null = null;
+
+    /**
+     * 我方列的列表渲染入口。
+     *
+     * `renderItemFn` 由 `VirtualScrollView` 以 `this.renderItemFn(node, index)` 调用，宿主是列表而不是弹窗，
+     * 所以这里用具名实例函数固定 `this`；行数据按当下这一趟的列取，不在打开时截断。
+     */
+    private readonly renderOwnRow = (node: Node, index: number): void => {
+        this.renderRow(node, index, this.ownRows, this.totalOwn);
+    };
+
+    /** 敌方列的列表渲染入口（口径同 `renderOwnRow`）。*/
+    private readonly renderEnemyRow = (node: Node, index: number): void => {
+        this.renderRow(node, index, this.enemyRows, this.totalEnemy);
+    };
 
     protected onInit(): void {
         // 初始版面：伤害页签选中（亮底），承伤页签未选中（暗底）。
@@ -128,53 +159,52 @@ export class GameRunAway extends PopupBase {
         this.tabOffFrame = this.takenTabBg.spriteFrame;
         this.damageTab.node.on(Button.EventType.CLICK, this.selectDamage, this);
         this.takenTab.node.on(Button.EventType.CLICK, this.selectTaken, this);
-        // 绑定一次（PopupBase 保证 onInit 每实例只跑一次）；按 index 现取本趟数据。
-        this.ownList.renderItemFn = (node, index) => this.renderRow(node, index, this.ownRows, this.totalOwn);
-        this.enemyList.renderItemFn = (node, index) => this.renderRow(node, index, this.enemyRows, this.totalEnemy);
+        this.ownList.renderItemFn = this.renderOwnRow;
+        this.enemyList.renderItemFn = this.renderEnemyRow;
+        for (const chip of this.seatChips) {
+            chip.on(Button.EventType.CLICK, this.onSeatChipClicked, this);
+        }
+        this.drawSeatRing();
     }
 
-    protected async onOpen(userData?: GameRunAwayOptions): Promise<void> {
-        this.units = userData?.units ?? [];
-        this.seats = userData?.seats ?? null;
-        this.metric = 'damage';
-        this.seatOwners = enemyOwnersOf(this.units, this.seats?.owners);
-        this.selectedEnemy = this.seatOwners[0] ?? null;
+    protected async onOpen(userData: GameRunAwayOptions = {}): Promise<void> {
+        this.units = userData.units ?? [];
+        this.seats = userData.seats ?? null;
+        this.ensureSelectedEnemy();
         this.applyTabVisuals();
-        this.buildSeatChips();
         this.syncColumns();
 
         const scope = this.resourceScope;
         const loadIcon = createIconLoader(this.assets, scope);
-        const rarities = Object.entries(RUNAWAY_QUALITY_FRAME_NAMES)
-            .map(([rarity, name]) => [Number(rarity) as ZCCardRarity, name] as const);
-        const qualityFrames = await Promise.all(rarities.map(([, name]) => loadIcon(name, RUNAWAY_QUALITY_FRAME_ROOT)));
-        if (!this.isValid || scope.disposed) return;
-        rarities.forEach(([rarity], index) => {
-            const frame = qualityFrames[index];
-            if (frame) this.qualityFrames.set(rarity, frame);
-        });
 
         const keys = Array.from(new Set(this.units.map(unit => unit.iconKey).filter(Boolean)));
+        let iconFrames: readonly (SpriteFrame | null)[] = [];
         if (keys.length) {
             const resolver = await HeadArt.loadIconArtResolver(this.configs);
-            if (!this.isValid || scope.disposed) return;
-            const frames = await Promise.all(keys.map(key => HeadArt.loadHeadIconFrame(key, loadIcon, resolver)));
-            if (!this.isValid || scope.disposed) return;
-            keys.forEach((key, index) => { if (frames[index]) this.iconFrames.set(key, frames[index]); });
+            iconFrames = await Promise.all(keys.map(key => HeadArt.loadHeadIconFrame(key, loadIcon, resolver)));
         }
 
-        if (this.enemySeats && this.seatOwners.length) {
+        const owners = this.enemySeats ? this.seatOwners : [];
+        let seatFrames: readonly (SpriteFrame | null)[] = [];
+        if (owners.length) {
             // 席位头像是「角色 id → head 表 → 图标名 → 资源」（与 HUD 左侧四行同一口径），随本弹窗 resourceScope 释放。
-            const owners = this.seatOwners;
             const headResolver = await HeadArt.loadHeadArtResolver(this.configs);
-            if (!this.isValid || scope.disposed) return;
-            const frames = await Promise.all(owners.map(owner =>
+            seatFrames = await Promise.all(owners.map(owner =>
                 HeadArt.loadHeadFrame(this.seats?.profiles.get(owner)?.headKey ?? '', loadIcon, headResolver)));
-            if (!this.isValid || scope.disposed) return;
-            owners.forEach((owner, index) => { if (frames[index]) this.seatFrames.set(owner, frames[index]); });
-            this.applySeatChips();
         }
 
+        // 动态资源归本次打开所有：中途关掉（作用域已释放）就停在提交前，避免旧帧写进下一次打开。
+        if (!this.isValid || scope.disposed) return;
+
+        keys.forEach((key, index) => {
+            const frame = iconFrames[index];
+            if (frame) this.iconFrames.set(key, frame);
+        });
+        owners.forEach((owner, index) => {
+            const frame = seatFrames[index];
+            if (frame) this.seatFrames.set(owner, frame);
+        });
+        this.applySeatChips();
         this.updateListCounts(true);
     }
 
@@ -190,10 +220,9 @@ export class GameRunAway extends PopupBase {
         this.releaseSeatChips();
         this.seatFrames.clear();
         this.iconFrames.clear();
-        this.qualityFrames.clear();
         this.ownList.setTotalCount(0);
         this.enemyList.setTotalCount(0);
-        this.metric = 'damage';
+        this.metric = ZCDamageStatsMetric.Damage;
     }
 
     /** 运行期实时刷新；打开时的首帧由 `onOpen` 负责。*/
@@ -203,8 +232,8 @@ export class GameRunAway extends PopupBase {
         this.applyColumns();
     }
 
-    private selectDamage(): void { this.selectMetric('damage'); }
-    private selectTaken(): void { this.selectMetric('taken'); }
+    private selectDamage(): void { this.selectMetric(ZCDamageStatsMetric.Damage); }
+    private selectTaken(): void { this.selectMetric(ZCDamageStatsMetric.Taken); }
 
     private selectMetric(metric: ZCDamageStatsMetric): void {
         if (this.metric === metric) return;
@@ -232,22 +261,22 @@ export class GameRunAway extends PopupBase {
      * 保证 `selectedEnemy` 落在本局敌方里。
      *
      * 打开时席位表可能还没到位（老入口只给 `units`），后续 `refresh` 才凑齐 ——
-     * 那种情况下补建头像栏；选中项一旦失效就退回「席位序最小的敌方」。
+     * 那种情况下启用头像槽；选中项一旦失效就退回「席位序最小的敌方」。
      */
     private ensureSelectedEnemy(): void {
         const owners = enemyOwnersOf(this.units, this.seats?.owners);
         const sameSeats = owners.length === this.seatOwners.length && owners.every(owner => this.seatOwners.indexOf(owner) >= 0);
-        if (!sameSeats) {
-            this.seatOwners = owners;
-            this.buildSeatChips();
-        }
-        if (this.selectedEnemy && owners.indexOf(this.selectedEnemy) >= 0) return;
-        this.selectedEnemy = owners[0] ?? null;
+        const selected = this.selectedEnemy && owners.indexOf(this.selectedEnemy) >= 0
+            ? this.selectedEnemy
+            : (owners.length ? owners[0] : null);
+        if (sameSeats && selected === this.selectedEnemy) return;
+        this.seatOwners = owners;
+        this.selectedEnemy = selected;
         this.applySeatChips();
     }
 
     private applyTabVisuals(): void {
-        const selected = this.metric === 'damage';
+        const selected = this.metric === ZCDamageStatsMetric.Damage;
         this.damageTabBg.spriteFrame = selected ? this.tabOnFrame : this.tabOffFrame;
         this.takenTabBg.spriteFrame = selected ? this.tabOffFrame : this.tabOnFrame;
     }
@@ -282,79 +311,64 @@ export class GameRunAway extends PopupBase {
     }
 
     /**
-     * 按席位建敌方头像栏（右对齐）。
+     * 刷新头像栏（全量赋值，幂等）。
      *
-     * 头像栏是纯运行时节点：一局最多 3 个敌方，节点数固定且很少，不做池化；
-     * 每次打开重建（关掉时 `releaseSeatChips` 销掉），避免上一局的席位残留。
-     *
+     * 槽位由 prefab 预挂载（`Seat0..2`，对齐 `ZC_OWNER_ORDER` 最多 3 个敌方）：
+     * 按席位数量启用前 N 个、右对齐排位、换头像图与选中态，不在运行时建节点。
      * 容器 `EnemySeats` 的锚点在右沿（`anchorPoint.x = 1`），所以子节点一律用**负 x**
      * 从原点向左排 —— 一个敌方时它就正好贴在敌方列最右侧。
      */
-    private buildSeatChips(): void {
-        const host = this.enemySeats;
-        if (!host) return;
-        this.releaseSeatChips();
+    private applySeatChips(): void {
         const owners = this.seatOwners;
         const step = SEAT_CHIP_SIZE + SEAT_CHIP_GAP;
-        owners.forEach((owner, index) => {
-            const chip = new Node(`Seat_${owner}`);
-            chip.layer = host.layer;
-            chip.addComponent(UITransform).setContentSize(SEAT_CHIP_SIZE, SEAT_CHIP_SIZE);
-            const head = chip.addComponent(Sprite);
-            head.sizeMode = Sprite.SizeMode.CUSTOM;
-            head.trim = false;
-            //  右对齐：最后一个席位贴右沿，其余向左排（只有 1 个敌方时就在最右侧）。
-            chip.setPosition(-SEAT_CHIP_SIZE / 2 - (owners.length - 1 - index) * step, 0, 0);
-            const button = chip.addComponent(Button);
-            button.transition = Button.Transition.NONE;
-            this.chipOwners.set(chip, owner);
-            chip.on(Button.EventType.CLICK, this.onSeatChipClicked, this);
-
-            //  选中框画在头像内侧：标题带上下只剩 1~9px，放不下「头像 + 下划线」那种两段式标记。
-            const ring = new Node('Ring');
-            ring.layer = host.layer;
-            ring.addComponent(UITransform).setContentSize(SEAT_CHIP_SIZE, SEAT_CHIP_SIZE);
-            const pen = ring.addComponent(Graphics);
-            pen.lineWidth = SEAT_RING_WIDTH;
-            pen.strokeColor = Color.WHITE;
-            const half = SEAT_CHIP_SIZE / 2;
-            pen.rect(-half, -half, SEAT_CHIP_SIZE, SEAT_CHIP_SIZE);
-            pen.stroke();
-            ring.active = false;
-
-            chip.addChild(ring);
-            host.addChild(chip);
-            this.seatHeads.set(owner, head);
-            this.seatRings.set(owner, ring);
-        });
-        this.applySeatChips();
-    }
-
-    /** 刷新头像图与选中态（选中 = 原色 + 白框，未选中 = 压暗且不画框）。*/
-    private applySeatChips(): void {
-        for (const owner of this.seatOwners) {
-            const head = this.seatHeads.get(owner);
-            if (head) {
+        this.chipOwners.clear();
+        for (let index = 0; index < this.seatChips.length; index += 1) {
+            const chip = this.seatChips[index];
+            const active = index < owners.length;
+            if (active) {
+                const owner = owners[index];
+                chip.setPosition(-SEAT_CHIP_SIZE / 2 - (owners.length - 1 - index) * step, 0, 0);
+                this.chipOwners.set(chip, owner);
+                const head = chip.getComponent(Sprite);
+                // 先换帧再激活：旧帧随上一次 resourceScope 释放，激活时不能还挂在 Sprite 上。
                 head.spriteFrame = this.seatFrames.get(owner) ?? null;
                 head.color = owner === this.selectedEnemy ? Color.WHITE : seatIdleColor();
             }
-            const ring = this.seatRings.get(owner);
-            if (ring) ring.active = owner === this.selectedEnemy;
+            chip.active = active;
+        }
+        const ring = this.seatRing;
+        if (!ring) return;
+        const selectedIndex = this.selectedEnemy ? owners.indexOf(this.selectedEnemy) : -1;
+        const ringVisible = selectedIndex >= 0 && selectedIndex < this.seatChips.length;
+        ring.active = ringVisible;
+        if (ringVisible) {
+            const selectedChip = this.seatChips[selectedIndex];
+            ring.setPosition(selectedChip.position.x, selectedChip.position.y, 0);
         }
     }
 
+    /** 选中白框是 prefab 里的 Graphics：路径不参与序列化，只在 onInit 画一次。*/
+    private drawSeatRing(): void {
+        const ring = this.seatRing;
+        if (!ring) return;
+        const pen = ring.getComponent(Graphics);
+        pen.lineWidth = SEAT_RING_WIDTH;
+        pen.strokeColor = Color.WHITE;
+        const half = SEAT_CHIP_SIZE / 2;
+        pen.rect(-half, -half, SEAT_CHIP_SIZE, SEAT_CHIP_SIZE);
+        pen.stroke();
+        ring.active = false;
+    }
+
+    /** 关闭时只隐藏 prefab 槽位，不销毁节点；下一次打开按新席位重新启用。*/
     private releaseSeatChips(): void {
-        const host = this.enemySeats;
-        if (host) {
-            for (const chip of host.children.slice()) {
-                chip.off(Button.EventType.CLICK, this.onSeatChipClicked, this);
-                chip.removeFromParent();
-                chip.destroy();
-            }
+        for (const chip of this.seatChips) {
+            chip.active = false;
+            // 头像帧归本次 resourceScope：先摘掉引用，避免下一次激活时渲染到已释放的帧。
+            chip.getComponent(Sprite).spriteFrame = null;
         }
+        if (this.seatRing) this.seatRing.active = false;
         this.chipOwners.clear();
-        this.seatHeads.clear();
-        this.seatRings.clear();
     }
 
     private renderRow(
@@ -365,14 +379,10 @@ export class GameRunAway extends PopupBase {
     ): void {
         const item = itemNode.getComponent(RunAwayUnitItem);
         const unit = rows[index];
-        if (unit) {
-            item.render(
-                damageValueOf(unit, this.metric), total,
-                this.iconFrames.get(unit.iconKey) ?? null,
-                this.qualityFrames.get(unit.rarity) ?? null,
-            );
-        } else {
-            item.clear();
-        }
+        item.render(
+            damageValueOf(unit, this.metric), total,
+            this.iconFrames.get(unit.iconKey) ?? null,
+            this.qualityFrames[unit.rarity - 1] ?? null,
+        );
     }
 }

@@ -11,6 +11,9 @@ import * as campModel from '../assets/script/app/bigmap/model/BigMapCampInfo';
 import * as BigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 import * as BigMapCampMove from '../assets/script/app/bigmap/model/BigMapCampMove';
 import { BIGMAP_CAMP_REFRESH_SECONDS } from '../assets/script/app/bigmap/application/BigMapCampRepository';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
+import * as bigMapTerritoryColor from '../assets/script/app/bigmap/model/BigMapTerritoryColor';
 import * as artifactPaths from '../assets/script/app/ArtPaths';
 import { createControllerResources } from './helpers/controller-context';
 import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
@@ -30,6 +33,8 @@ test('玩家详情展示全部身份字段及头像，循环索引不越界，�
         if (name === 'cc') return { _decorator: { ccclass: () => (value: unknown) => value }, Component: class {} };
         if (name.endsWith('/BigMapCampRoleInfo')) return BigMapCampRoleInfo;
         if (name.endsWith('/BigMapCampMove')) return BigMapCampMove;
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
         return {};
     });
     interface IContent { title: string; body: string; icon: unknown; primary: { enabled: boolean }; secondary: { enabled: boolean } }
@@ -78,6 +83,9 @@ test('玩家头像按ID合并加载（榜首 + 名单全员），资源域释放
         if (name === 'cc') return { _decorator: { ccclass: () => (value: unknown) => value }, Component: class {} };
         if (name.endsWith('/HeadArt')) return { HeadArt: { loadHeadFrame: () => new Promise((resolve) => pending.push(resolve)) } };
         if (name.endsWith('/ArtPaths')) return artifactPaths;
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapCampRoleInfo')) return BigMapCampRoleInfo;
         return {};
     });
     interface IPage {
@@ -176,6 +184,8 @@ function makeWorldView() {
         };
         if (name.endsWith('/BigMapCampRepository')) return { BIGMAP_CAMP_REFRESH_SECONDS };
         if (name.endsWith('/BigMapCampRoleInfo')) return { BIGMAP_CAMP_ROLE_TEXT: { hp: (value: number) => `HP ${value}` } };
+        if (name.endsWith('/BigMapTerritoryColor')) return bigMapTerritoryColor;
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
         return {};
     }, {
         setTimeout: (callback: () => void) => { const id = ++timerId; timers.set(id, callback); return id; },
@@ -355,6 +365,8 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
             BIGMAP_PRESENTATION_TEXT: { buffTitle: '增益效果', attack: '进攻', cannotAttack: '不可进攻' },
             formatBigMapPlotDetail: () => '', formatBigMapMonsterDetail: () => '',
         };
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
         return {};
     });
     interface IPage {

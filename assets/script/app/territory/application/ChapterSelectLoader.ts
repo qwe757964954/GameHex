@@ -91,9 +91,9 @@ export function readTerritorySaveOwner(): ITerritorySaveOwner | null {
 function buildAreaGroups(sites: readonly TerritorySite[]): number[][] {
     const groups = new Map<string, number[]>();
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.stage
-            && site.type !== TERRITORY_SITE_TYPE.boss
-            && site.type !== TERRITORY_SITE_TYPE.asyncPvp) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.Stage
+            && site.type !== TERRITORY_SITE_TYPE.Boss
+            && site.type !== TERRITORY_SITE_TYPE.AsyncPvp) continue;
         const configId = site.configId;
         if (typeof configId !== 'string' || !/^\d+$/.test(configId)) continue;
         const group = groups.get(configId);

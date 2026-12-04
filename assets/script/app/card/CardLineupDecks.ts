@@ -132,7 +132,7 @@ export async function loadPvpHeroLevelCaps(): Promise<ReadonlyMap<string, number
         caps.set(key, Math.max(caps.get(key) ?? 0, row.level));
     }
     // 金矿不在 cardLevelUp 里，上限（50 级）只配在 mineLevelUp。
-    for (const row of (await loadMineLevelUpRows()) as readonly IRefmineLevelUp[]) {
+    for (const row of await loadMineLevelUpRows()) {
         const key = String(row.id);
         caps.set(key, Math.max(caps.get(key) ?? 0, row.level));
     }
@@ -148,16 +148,16 @@ export async function loadCardLevelUpRows(): Promise<readonly unknown[]> {
 
 /**
  * 读 `mineLevelUp` 原始行。金矿升级弹窗要用整行（碎片、金币、产金、耐久），
- * 聚合看 `CardMineUpgrade`（无引擎依赖、可单测）。
+ * 行按导表类型直读，聚合看 `CardMineUpgrade`（无引擎依赖、可单测）。
  */
-export async function loadMineLevelUpRows(): Promise<readonly unknown[]> {
-    return readRows(MINE_LEVEL_UP_TABLE);
+export async function loadMineLevelUpRows(): Promise<readonly IRefmineLevelUp[]> {
+    return (await readRows(MINE_LEVEL_UP_TABLE)) as readonly IRefmineLevelUp[];
 }
 
 /**
  * 卡牌 id → 品级档位（`pvpCard.rarity` 的原始数字 1..4，4 = 金/传说/橙）。
  *
- * 只取数不解析：`parseCardCatalogRow` 会把 rarity 翻成 `gold/purple/...` 字符串，
+ * 只取数不解析：`parseCardCatalogRow` 会把 rarity 解析为数字档位（1..4），
  * 而「哪些卡算橙卡」是玩法口径（数字档位），调用方要的是数字 —— 别在中途换一套词表。
  * 表行已在导表阶段约束为 `IRefpvpCard`，这里直接按原始数字读取，不再重复做类型/数值兜底。
  */

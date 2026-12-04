@@ -226,10 +226,10 @@ test('③ 真实对局：没有敌方单位（只剩城墙 / 建筑）就不放�
 });
 
 test('③ 闸门只盖「原地 · 以目标为圆心」这一档，自体中心与移动区域不受影响', () => {
-    //  闸门本体：`target.kind !== 'unit'` 就直接 return。
+    //  闸门本体：`target.kind !== ZCCombatTargetKind.Unit` 就直接 return。
     assert.match(
         ATTACK_SOURCE,
-        /if \(!zoneMovingEarly && !zoneSelfCenteredEarly && target\.kind !== 'unit'\) \{/,
+        /if \(!zoneMovingEarly && !zoneSelfCenteredEarly && target\.kind !== ZCCombatTargetKind\.Unit\) \{/,
         '条件必须排除 moving 与 selfCentered 两档',
     );
     //  `zoneSelfCentered` / `zoneMoveSpeed` 的取值口径与后面 `selfCentered` / `moving` 同一套。

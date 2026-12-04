@@ -6,9 +6,10 @@
  */
 // `import type` 在编译后完全擦除 ⇒ 不影响本文件「无运行时依赖」的约束。
 import { ZCCombatEventType } from '../model/ZCCombatCatalog';
-import type { ZCEffectAnchor, ZCEffectLayer } from '../model/ZCEffectCatalog';
 import type { ZCHitFxSurface } from '../model/ZCGameTypes';
 import {
+    ZCEffectAnchor,
+    ZCEffectLayer,
     zcEffectAnchorOf,
     zcEffectHitFxSurfaceLiftY,
     zcEffectLayerOfPath,
@@ -41,8 +42,8 @@ export function zcCombatEffectAnchorPoint(
 ): { x: number; y: number } {
     //  `target`：受击方的落点。用 `toX/toY` 而不是「谁离得近取谁」—— 结构物（墙 / 建筑）
     //  的 `to` 也是它的格子坐标，同一份口径对单位与结构都成立。
-    if (anchor === 'target') return { x: span.toX, y: span.toY };
-    if (anchor !== 'midpoint') return { x: span.fromX, y: span.fromY };
+    if (anchor === ZCEffectAnchor.Target) return { x: span.toX, y: span.toY };
+    if (anchor !== ZCEffectAnchor.Midpoint) return { x: span.fromX, y: span.fromY };
     return { x: (span.fromX + span.toX) * 0.5, y: (span.fromY + span.toY) * 0.5 };
 }
 
@@ -59,7 +60,7 @@ export function zcCombatEffectLiftY(effectPrefabPath: string | null | undefined)
  * `area` 是「铺在地上的一片火」，必须在角色之下；`melee` / `projectile` 是「打在空中的一下」， 必须在角色之上，否则刀光会被自己的身体挡住。
  */
 export function zcCombatEffectLayerOf(type: ZCCombatEventType): ZCEffectLayer {
-    return type === ZCCombatEventType.Area ? 'ground' : 'top';
+    return type === ZCCombatEventType.Area ? ZCEffectLayer.Ground : ZCEffectLayer.Top;
 }
 
 /** 按特效路径覆盖层级。`area` 也可以是会跑的生物（鹿神守护），不能一律压在地面层； 未登记 = 走 `zcCombatEffectLayerOf(事件类型)`。 */
@@ -87,7 +88,7 @@ export function zcCombatEffectSiblingIndex(
     siblingCount: number,
 ): number {
     const last = Math.max(0, siblingCount - 1);
-    if (layer === 'top') return last;
+    if (layer === ZCEffectLayer.Top) return last;
     // 棋盘之后第一个位置 = 地块之上、所有动态对象之下。
     return Math.max(0, Math.min(boardIndex + 1, last));
 }

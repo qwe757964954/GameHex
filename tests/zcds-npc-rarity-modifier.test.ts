@@ -17,7 +17,6 @@ import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import type { ZCHexState, ZCSnapshot } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZCDevelopmentSystem } from '../assets/script/app/zcds/model/systems/ZCDevelopmentSystem';
-import { TERRITORY_CARD_RARITY_KEYS } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
 
 /**
  * `levelInfo.gradeProModifier` 的落地测试（2026-11-09）。
@@ -52,8 +51,16 @@ function nonEmptyTotal(weights: Readonly<Record<ZCPvpDrawRarity, number>>): numb
     return ZC_PVP_RARITY_KEYS.reduce((sum, rarity) => sum + weights[rarity], 0);
 }
 
-test('品质键词表两处一致：zcds 与 territory 不能各写一套', () => {
-    assert.deepEqual([...ZC_PVP_RARITY_KEYS], [...TERRITORY_CARD_RARITY_KEYS]);
+test('品质键只有一份：territory 直接用生成的 ZCCardRarity，不再自建词表', () => {
+    const campaign = readFileSync(
+        new URL('../assets/script/app/territory/model/TerritoryCampaignConfig.ts', import.meta.url), 'utf8',
+    );
+    assert.match(campaign, /import \{ ZCCardRarity \} from '\.\.\/\.\.\/generated\/refGen\/ZCConfigEnums';/,
+        '领地品级键应引用生成枚举，跨模块也只依赖生成物、不依赖 zcds/model');
+    assert.match(campaign, /Partial<Record<ZCCardRarity, number>>/,
+        'gradeProModifier 的键必须直接用 ZCCardRarity');
+    assert.doesNotMatch(campaign, /TERRITORY_CARD_RARITY_KEYS|TerritoryCardRarityKey|\[\s*1,\s*2,\s*3,\s*4\s*\] as const/,
+        '不要再声明第二份品质词表或从字面量数组推导联合类型');
 });
 
 test('没有调整项时原样返回同一个对象（宁可少一次分配，也不制造新表）', () => {

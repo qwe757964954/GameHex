@@ -1,4 +1,4 @@
-import type { EffectAsset, Material, Prefab, SpriteFrame } from 'cc';
+import type { EffectAsset, Prefab, SpriteFrame } from 'cc';
 import type { ICardArtConfig } from '../../card/CardArtConfig';
 import type { ZCCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { ZCAttackTrait, ZCUnitId } from '../model/ZCCombatCatalog';
@@ -20,6 +20,8 @@ export interface IZCDeferredBattleArt {
     readonly artifactWaterFrames?: readonly SpriteFrame[];
     /** 「冰山陨落」（急冻瓜 68024）的序列帧（25 张）；走 deferred，没到货时视图静默不画。*/
     readonly iceSlamFrames?: readonly SpriteFrame[];
+    /** 「战士通用剑气」（冲锋三卡）的三段序列帧（12 张，1_23 … 1_34）；没到货时视图静默不画。*/
+    readonly warriorQiFrames?: readonly SpriteFrame[];
 }
 
 /** 进对局前准备好的首帧资源，随战斗 ResourceScope 一起释放。*/
@@ -33,7 +35,6 @@ export interface IZCGamePreparedResources {
     hexPrefab: Prefab;
     unitPrefab: Prefab;
     effectPrefab: Prefab;
-    wallPrefab: Prefab;
     wallLayerPrefab: Prefab;
     floatTextPrefab: Prefab;
     cardRevealPrefab: Prefab;
@@ -53,6 +54,7 @@ export interface IZCGamePreparedResources {
     bossPanelPrefab: Prefab | null;
     unitVisualPrefabs: ReadonlyMap<ZCUnitId, Prefab>;
     effectVisualPrefabs: ReadonlyMap<string, Prefab>;
+    projectileTrailFrames?: ReadonlyMap<string, SpriteFrame>;
     /** 没配神器时 null。*/
     artifactIconFrame: SpriteFrame | null;
     /** 主城外观帧（`pvpCard` 主城行的 `buildIcon`）；主城格 `cardId` 恒 `null`，走不了 `buildingFramesByCardId`，没配时为 null（视图回退 `hq-base`）。*/
@@ -64,8 +66,6 @@ export interface IZCGamePreparedResources {
     /** 区域气泡预制体；只有自选出生点地图会加载，纵深底图由 prefab 自身绑定。*/
     spawnRegionHintPrefab: Prefab | null;
     buildingFrames: ReadonlyMap<string, SpriteFrame>;
-    wallFrames: ReadonlyMap<string, SpriteFrame>;
-    wallMaterial: Material | null;
     unitOutlineCopyEffect: EffectAsset | null;
     /** 序列帧已排好序，后补完成前为空。*/
     hexGroundGlowFrames: readonly SpriteFrame[];

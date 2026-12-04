@@ -101,7 +101,11 @@ export function zcBulletFlyArcOffsetPx(arcPx: number, progress: number): number 
 /**
  * 弹道雨适用的技能通道，按单位与通道共同分流（避免影响同单位其他技能）。
  */
-export type ZCBulletRainChannel = 'strike' | 'aura' | 'zone';
+export enum ZCBulletRainChannel {
+    Strike = 'strike',
+    Aura = 'aura',
+    Zone = 'zone',
+}
 
 export interface ZCBulletRainStyle {
     /** 这份口径作用在哪几条通道上（见 {@link ZCBulletRainChannel}）。 */
@@ -133,15 +137,15 @@ export interface ZCBulletRainStyle {
 export const ZC_BULLET_RAIN_UNITS: Readonly<Record<string, ZCBulletRainStyle>> = Object.freeze({
     // 控制基准峰高与最大浮动倍率下的抬升上限，避免子弹弧顶超出镜头可视范围。
     '68008': {
-        channels: ['strike'], count: 5, arcPx: 170, swayPx: 46, spreadRatio: 0.85, faceAlongPath: true,
+        channels: [ZCBulletRainChannel.Strike], count: 5, arcPx: 170, swayPx: 46, spreadRatio: 0.85, faceAlongPath: true,
         impactPrefabPath: 'units/projectiles/磁电菇_子弹命中/磁电菇_子弹命中', impactSeconds: 0.5,
     },
     '68024': {
-        channels: ['aura'], count: 3, arcPx: 180, swayPx: 40, spreadRatio: 0.8, faceAlongPath: true,
+        channels: [ZCBulletRainChannel.Aura], count: 3, arcPx: 180, swayPx: 40, spreadRatio: 0.8, faceAlongPath: true,
         impactPrefabPath: 'units/projectiles/冰法师通用子弹命中/冰法师通用子弹命中', impactSeconds: 1.05,
     },
     '68030': {
-        channels: ['zone'], count: 3, arcPx: 150, swayPx: 38, spreadRatio: 0.75, faceAlongPath: true,
+        channels: [ZCBulletRainChannel.Zone], count: 3, arcPx: 150, swayPx: 38, spreadRatio: 0.75, faceAlongPath: true,
         // 复用通用导弹命中爆炸预制体，避免使用绑定特定卡牌强化技的专属特效。
         impactPrefabPath: 'units/projectiles/镭射飞龙_导弹技能命中/镭射飞龙_导弹技能命中', impactSeconds: 0.7,
     },

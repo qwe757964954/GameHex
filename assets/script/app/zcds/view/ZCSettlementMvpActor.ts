@@ -122,8 +122,10 @@ export class ZCSettlementMvpActor {
      * 运行时骨架已经带动画状态，另起一个探针不动正在播放的 idle。
      */
     private measureArt(runtimeData: sp.spine.SkeletonData): ISpineArtBounds | null {
-        const instance = new sp.spine.SkeletonInstance();
+        let instance: sp.spine.SkeletonInstance | null = null;
         try {
+            // 构造也可能在部分运行库上抛（原生绑定缺失）——和后面的探针一起兜住，别让立绘整个挂掉。
+            instance = new sp.spine.SkeletonInstance();
             const probe = instance.initSkeleton(runtimeData) as sp.spine.Skeleton;
             if (runtimeData.defaultSkin) probe.setSkin(runtimeData.defaultSkin);
             if (!instance.setAnimation(0, UNIT_IDLE_ANIMATION, true)) return null;
@@ -133,7 +135,7 @@ export class ZCSettlementMvpActor {
         } catch {
             return null;
         } finally {
-            instance.destroy();
+            if (instance) instance.destroy();
         }
     }
 

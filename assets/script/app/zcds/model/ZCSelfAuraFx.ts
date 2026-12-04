@@ -4,23 +4,10 @@
  */
 
 import {
-    ZC_EFFECT_BEHAVIOR_KEYS,
-    ZC_EFFECT_PATHS,
     zcSelfAuraEffectPath,
     zcSelfAuraLandingPath as catalogSelfAuraLandingPath,
 } from './ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from './ZCEffectTuning';
-
-/**
- * 行为键 self_aura 的常量出口（测试与模型都从这里取）。
- * 曾因外部重写被删，tsx 不做类型检查 ⇒ ZC_SELF_AURA_BEHAVIOR_KEY 变成 undefined，
- * zcSelfAuraLandingPath 恒返回 null，三条用例一起红且不报错。
- * 真源在目录里，这里只转发同一个常量，不另写字面量。
- */
-export const ZC_SELF_AURA_BEHAVIOR_KEY = ZC_EFFECT_BEHAVIOR_KEYS.selfAura;
-
-/** 自身光环的通用造型（没按单位覆盖时用它）；与 `zcSelfAuraEffectPath` 的兜底同一份。 */
-export const ZC_SELF_AURA_EFFECT_PREFAB_PATH = ZC_EFFECT_PATHS.sustainedAura;
 
 /**
  * 根据行为键和可选单位编号查询自身光环特效路径，未命中返回 null；转发至目录层单一真源（包含火焰光环、雷电冲击与喷射火焰的单位覆盖）。

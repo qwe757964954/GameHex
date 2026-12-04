@@ -78,6 +78,7 @@ import { RequestCelebrationBuyShop, RequestCelebrationGetTargetReward } from './
 
 import { ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 // 判定与格式化都在零 import 的 `CelebrationTable`，这里转出一部分，页面只 import 本文件。
 export { CL_NOT_IN_RANK, buyCountOf, numAbbrOf, purchaseStateOf } from './CelebrationTable';
 export type {
@@ -241,8 +242,8 @@ export class RuntimeCelebrationRepository implements ICelebrationRepository {
             () => new RequestCelebrationGetTargetReward({ id, subId }, caller, callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Celebration' },
         );
-        if (status !== 'ok') return status;
-        return applied ? 'ok' : 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     /**
@@ -268,9 +269,9 @@ export class RuntimeCelebrationRepository implements ICelebrationRepository {
             () => new RequestCelebrationBuyShop({ id, subId }, caller, callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Celebration' },
         );
-        if (status !== 'ok') return status;
+        if (status !== NetRequestStatus.Ok) return status;
         if (needPay) return 'pay';
-        return applied ? 'ok' : 'failed';
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     /**
@@ -300,7 +301,7 @@ export class RuntimeCelebrationRepository implements ICelebrationRepository {
             () => new RequestGetRank({ rankType: rankType as CmdRankType, showNum, unionId }, caller, callback),
             { timeoutMs: READ_TIMEOUT_MS, tag: 'Celebration' },
         );
-        if (status !== 'ok') return null;
+        if (status !== NetRequestStatus.Ok) return null;
         return result;
     }
 }

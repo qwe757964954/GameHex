@@ -241,13 +241,18 @@ function neutralVisualOf(
     }
 }
 
-export type ZCGateEffect = 'add' | 'multiply' | 'shrink' | 'enlarge';
-const GATE_EFFECT_BY_TYPE: Readonly<Record<number, ZCGateEffect>> = {
-    1: 'add',
-    2: 'multiply',
-    3: 'enlarge',
-    4: 'shrink',
-};
+export enum ZCGateEffect {
+    Add = 'add',
+    Multiply = 'multiply',
+    Shrink = 'shrink',
+    Enlarge = 'enlarge',
+}
+const GATE_EFFECT_BY_TYPE: Readonly<Record<number, ZCGateEffect>> = Object.freeze({
+    1: ZCGateEffect.Add,
+    2: ZCGateEffect.Multiply,
+    3: ZCGateEffect.Enlarge,
+    4: ZCGateEffect.Shrink,
+});
 export const ZC_GATE_EFFECTS: readonly ZCGateEffect[] = Object.freeze(Object.values(GATE_EFFECT_BY_TYPE));
 
 export interface IZCNeutralFeatureConfig {
@@ -334,10 +339,10 @@ function parseEnhanceGate(row: Record<string, unknown>, where: string): IZCNeutr
     for (const key of ['value', 'scale', 'hpRate', 'windowSeconds', 'cooldownSeconds', 'attackSpeedMultiplier', 'moveMultiplier', 'damageMultiplier']) {
         if (typeof row[key] !== 'number' || !Number.isFinite(row[key]) || (row[key] as number) < 0) throw new Error(`${where}.${key} 必须是非负数`);
     }
-    if (((effect === 'add' || effect === 'multiply') && (!Number.isSafeInteger(row.value) || Number(row.value) < 1))
-        || (effect === 'multiply' && Number(row.windowSeconds) <= 0)
-        || (effect === 'enlarge' && (Number(row.scale) <= 1 || Number(row.hpRate) <= 1))
-        || (effect === 'shrink' && (Number(row.scale) <= 0 || Number(row.scale) >= 1 || Number(row.windowSeconds) <= 0
+    if (((effect === ZCGateEffect.Add || effect === ZCGateEffect.Multiply) && (!Number.isSafeInteger(row.value) || Number(row.value) < 1))
+        || (effect === ZCGateEffect.Multiply && Number(row.windowSeconds) <= 0)
+        || (effect === ZCGateEffect.Enlarge && (Number(row.scale) <= 1 || Number(row.hpRate) <= 1))
+        || (effect === ZCGateEffect.Shrink && (Number(row.scale) <= 0 || Number(row.scale) >= 1 || Number(row.windowSeconds) <= 0
             || Number(row.attackSpeedMultiplier) <= 0 || Number(row.moveMultiplier) <= 0 || Number(row.damageMultiplier) <= 0))) {
         throw new Error(`${where} 效果参数无效`);
     }
@@ -507,19 +512,19 @@ export function drawZCNeutralResourceItem(
 }
 
 /**
- * 选点阶段 / 未抽签时的预览项：组内权重最高者（并列取靠前）。
- * 资源进游戏才抽，选点只能按「最可能的那个」显示图标。非塔组合全部 weight 为 0 时回退首行，
- * 与正式开局的 drawZCNeutralResourceItem 返回 null 不同。
+ * 塔位只用首行识别资源类型并显示通用图标，具体塔型在正式开局时抽取。
+ * 普通资源预览取权重最高项（并列取靠前），全 0 权重回退首行。
  */
 export function previewZCNeutralResourceItem(groupId: number | null | undefined): IZCNeutralResourceItem | null {
     const group = neutralResourceGroupOf(groupId);
     if (!group) return null;
+    if (group.items[0]?.resourceType === ZCNeutralResourceType.Tower) return group.items[0];
     let best: IZCNeutralResourceItem | null = null;
     for (const item of group.items) {
-        if (item.weight <= 0 || (item.resourceType === ZCNeutralResourceType.Tower && item.towerId === undefined)) continue;
+        if (item.weight <= 0) continue;
         if (!best || item.weight > best.weight) best = item;
     }
-    return best ?? group.items.find(item => item.resourceType !== ZCNeutralResourceType.Tower) ?? null;
+    return best ?? group.items[0] ?? null;
 }
 
 /** 塔位组由客户端地图提供，普通资源组合仍可由后端冻结。 */

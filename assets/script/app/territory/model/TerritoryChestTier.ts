@@ -7,9 +7,9 @@
 
 /** 档位常量。 */
 export enum TERRITORY_CHEST_TIER {
-    weak = 'weak',
-    medium = 'medium',
-    strong = 'strong',
+    Weak = 'weak',
+    Medium = 'medium',
+    Strong = 'strong',
 }
 
 export type TerritoryChestTier = TERRITORY_CHEST_TIER;
@@ -45,10 +45,10 @@ export function territoryChestTotal(rewards: readonly ITerritoryChestRewardLike[
 
 /** 总数量转档位；非有限值按弱档处理。 */
 export function territoryChestTierOf(total: number): TerritoryChestTier {
-    if (!Number.isFinite(total)) return TERRITORY_CHEST_TIER.weak;
-    if (total < TERRITORY_CHEST_WEAK_BELOW) return TERRITORY_CHEST_TIER.weak;
-    if (total <= TERRITORY_CHEST_MEDIUM_MAX) return TERRITORY_CHEST_TIER.medium;
-    return TERRITORY_CHEST_TIER.strong;
+    if (!Number.isFinite(total)) return TERRITORY_CHEST_TIER.Weak;
+    if (total < TERRITORY_CHEST_WEAK_BELOW) return TERRITORY_CHEST_TIER.Weak;
+    if (total <= TERRITORY_CHEST_MEDIUM_MAX) return TERRITORY_CHEST_TIER.Medium;
+    return TERRITORY_CHEST_TIER.Strong;
 }
 
 /**

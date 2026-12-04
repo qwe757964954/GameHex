@@ -37,6 +37,7 @@ import { LeagueUnionRow } from './LeagueUnionRow';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
 import { CommonTips } from '../common/CommonTips';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -349,7 +350,7 @@ export class LeagueHallPage extends PopupBase {
         if (!this.tabRequested[index]) {
             const result = await this.requestTab(index);
             if (!this.alive || revision !== this.revision) return;
-            if (result === 'ok') this.tabRequested[index] = true;
+            if (result === NetRequestStatus.Ok) this.tabRequested[index] = true;
         }
 
         const snapshot = await this.repository.load();
@@ -705,13 +706,13 @@ export class LeagueHallPage extends PopupBase {
         const result = await send(view.roleId);
         if (!this.alive || revision !== this.revision) return;
         this.reportResult(result);
-        if (result === 'ok') await this.reloadCurrentTab();
+        if (result === NetRequestStatus.Ok) await this.reloadCurrentTab();
     }
 
     /** 三态归一：只有 `'ok'` 静默。 */
     private reportResult(result: LeagueRequestResult): void {
-        if (result === 'ok') return;
-        FW.showTip(result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
+        if (result === NetRequestStatus.Ok) return;
+        FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
     // 公共小工具

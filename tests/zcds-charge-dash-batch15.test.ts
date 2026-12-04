@@ -21,6 +21,7 @@ import { zcCombatEffectNodeScaleOf } from '../assets/script/app/zcds/view/ZCComb
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../assets/script/core/hex/HexGridLayout';
 import {
     ZC_CHARGE_SHIELD_BEHAVIOR_KEY, ZC_DASH_EFFECT_PREFAB_PATH, ZC_DASH_EFFECT_SECONDS,
+    ZC_DASH_EFFECT_TOTAL_SECONDS,
     ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS, ZC_LEGACY_DASH_BEHAVIOR_KEY,
     dashGuardStatusId, dashVulnerableStatusId,
     zcChargeEffectPaths, zcIsChargeBehavior,
@@ -325,9 +326,10 @@ test('表现：剑气沿弹道飞（第 49 批起不再用中点锚点）、朝�
     //  尺寸烘焙在 prefab（子节点 `_lscale = 0.55`），目录不再叠倍率；护盾仍是设计原话的 55%。
     assert.equal(zcCombatEffectNodeScaleOf(ZC_DASH_EFFECT_PREFAB_PATH), 1, '尺寸只认 prefab，别在目录再乘一次');
     assert.ok(Math.abs(zcCombatEffectNodeScaleOf(ZC_DASH_GUARD_PREFAB_PATH) - 0.55) < 1e-9);
-    //  两条 prefab 的时长口径不同：剑气是**单帧**（时长由设计给的 0.3s 定），
+    //  两条 prefab 的时长口径不同：剑气是**三段序列帧**（飞行 0.3s + 命中尾段，事件寿命取两者之和），
     //  护盾是**17 帧序列**（时长必须按帧数走完，截短会播一半就消失）。
     assert.ok(Math.abs(ZC_DASH_EFFECT_SECONDS - 0.3) < 1e-9);
+    assert.ok(ZC_DASH_EFFECT_TOTAL_SECONDS > ZC_DASH_EFFECT_SECONDS, '事件寿命必须含命中尾段');
     assert.ok(Math.abs(ZC_DASH_GUARD_SECONDS - 17 / 12) < 1e-9);
     assert.ok(ZC_DASH_GUARD_SECONDS > ZC_DASH_EFFECT_SECONDS);
 });
@@ -561,7 +563,10 @@ test('菌盾冲锋：首次只挂 CD、到点才冲；朝锁定目标、1 格；
     assert.equal(fx.length, 1);
     assert.equal(fx[0].fromX, 0, 'from = 起冲点（挪人之前取）');
     assert.ok(Math.abs(fx[0].toX - CELL_WORLD) < 1e-9, 'to = 落点（剑气按 from→to 插值飞过去）');
-    assert.ok(Math.abs(Number(fx[0].durationSeconds) - ZC_DASH_EFFECT_SECONDS) < 1e-9);
+    assert.ok(Math.abs(Number(fx[0].durationSeconds) - ZC_DASH_EFFECT_TOTAL_SECONDS) < 1e-9,
+        '寿命 = 飞行段 + 命中尾段（只给飞行段会永远停在 1_24）');
+    assert.ok(Math.abs(Number(fx[0].flightSeconds) - ZC_DASH_EFFECT_SECONDS) < 1e-9,
+        '位置插值只走飞行段');
     //  自护盾交给攻击系统（`castChargeDash`）：参数按档位传下去。
     assert.equal(tester.dashOptions.length, 1);
     assert.equal(tester.dashOptions[0].shieldRatio, 0.18);

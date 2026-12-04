@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { loadViews } from './helpers/zcds-view-fixtures';
 import test from 'node:test';
 import {
     zcBlendCombatEffectTint, zcCombatEffectTintOf,
@@ -17,8 +16,6 @@ import { ZC_WIND_HURRICANE_PREFAB_PATH } from '../assets/script/app/zcds/model/Z
  *  3. 视图必须**先快照原始色再乘**，否则池化复用会「绿 × 绿」越乘越黑；
  *  4. 没登记就复位，否则同一条池里借出来的下一个特效会「绿着出场」。
  */
-
-const ROOT = process.cwd();
 
 test('只有登记过的 prefab 才叠色，其它一律原色', () => {
     const tint = zcCombatEffectTintOf(ZC_WIND_HURRICANE_PREFAB_PATH);
@@ -48,15 +45,29 @@ test('叠加是乘算：白底出表色、原色乘白不变、逐通道钳在 0
     assert.deepEqual(zcBlendCombatEffectTint([255, 255, 255], [300, 255, 128]), [255, 255, 128]);
 });
 
-test('视图接线：先快照原始色再乘，没登记就复位', () => {
-    const source = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCCombatEffectView.ts'), 'utf8');
-    assert.match(source, /this\.applyTint\(\);/, 'mountVisual 末尾必须真的调染色');
-    assert.match(source, /renderer\.color\.clone\(\)/, '原始色必须 clone 一份再存，不能存引用（否则乘的是自己）');
-    assert.match(source, /if \(!tint\) \{\s*\/\/[\s\S]{0,200}this\.restoreTint\(\);/, '没登记的 prefab 必须把颜色复位');
-    assert.match(source, /private restoreTint\(\): void \{[\s\S]{0,200}renderer\.color = base;/, '复位的落点是 restoreTint');
-    //  无引擎的视图夹具（假节点）没有 `getComponentsInChildren` ⇒ 必须先判 tint、再判方法存在，
-    //  否则 `zcds-progressive-art` / `zcds-render-performance` 直接炸成 TypeError。
-    assert.match(source, /typeof probe\.getComponentsInChildren !== 'function'/, '夹具路径要能整段跳过');
-    assert.match(source, /this\.tintBaseColor\.clear\(\);/, '换 prefab 时原始色快照要作废');
-    assert.match(source, /zcCombatEffectTintOf\(this\.diagEffectPath\)/, '按路径查表，不按技能 id');
+test('视图遍历子节点叠色，并从原色计算下一次染色和复位', () => {
+    const { load, FakeNode, cc } = loadViews();
+    const view = new (load('./ZCCombatEffectView').ZCCombatEffectView)();
+    view.graphics = new cc.Graphics();
+    const visual = new FakeNode();
+    const child = new FakeNode();
+    visual.addChild(child);
+    const rootSprite = visual.addComponent(cc.Sprite);
+    const childSprite = child.addComponent(cc.Sprite);
+    rootSprite.color = new cc.Color(200, 150, 100, 210);
+    childSprite.color = new cc.Color(113, 197, 89, 130);
+    const prefab = { make: () => visual };
+    const tint = zcCombatEffectTintOf(ZC_WIND_HURRICANE_PREFAB_PATH);
+    assert.ok(tint);
+    const rootColor = zcBlendCombatEffectTint([200, 150, 100], tint);
+    const childColor = zcBlendCombatEffectTint([113, 197, 89], tint);
+
+    for (let reuse = 0; reuse < 2; reuse += 1) {
+        view.initialize(prefab, false, ZC_WIND_HURRICANE_PREFAB_PATH);
+        assert.deepEqual(rootSprite.color, new cc.Color(...rootColor, 210));
+        assert.deepEqual(childSprite.color, new cc.Color(...childColor, 130));
+    }
+    view.initialize(prefab);
+    assert.deepEqual(rootSprite.color, new cc.Color(200, 150, 100, 210));
+    assert.deepEqual(childSprite.color, new cc.Color(113, 197, 89, 130));
 });

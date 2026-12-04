@@ -643,7 +643,7 @@ test('软控 numb：attackBlockedOf 为真；硬控闸门照旧只认 control �
     const statusSystem = new ZCStatusSystem();
     statusSystem.register({
         id: 'numb', name: '麻痹', durationSeconds: 3, maxStacks: 1, refreshPolicy: 1,
-        statMods: { moveSpeedPct: -50, attackDisabled: 1 }, behavior: { kind: 'none' },
+        statMods: { moveSpeedPct: -50, attackDisabled: 1 },
     });
     statusSystem.apply('7', 'numb', { at: 0 });
     assert.equal(statusSystem.attackBlockedOf('7'), true);
@@ -1073,11 +1073,8 @@ test('代码接线：施法算瞄准角、视图读角度与抬升', () => {
         '跟随要同时刷新朝向：落点沿朝向前移、矩形还朝旧角度 ⇒ 中心与光束错开');
 
     const view = readFileSync(join(ROOT, 'assets/script/app/zcds/view/ZCCombatEffectView.ts'), 'utf8');
-    //  第 63 批（运动霸能量光束）把这一行改成了三选一：`angleDegrees`（模型给的世界角，这条车道）
-    //  → 瞄准点（屏幕空间算） → 0。钉的语义不变：**原地播分支必须按事件角度转**。
-    assert.match(view, /const aimDegrees = event\.angleDegrees !== undefined/,
-        '视野必须在原地播分支按事件角度转');
-    assert.match(view, /this\.node\.setRotationFromEuler\(0, 0, aimDegrees\)/,
-        '算出来的角度必须真的写到节点上');
-    assert.match(view, /event\.visualLiftPx \?\? 0/, '竖直抬升要加在 mapToViewY 之后（屏幕竖直）');
+    assert.match(view, /let angle = event\.angleDegrees \?\? 0;/);
+    assert.match(view, /this\.applyHostPose\(mapToViewX\(slide\.x\), mapToViewY\(slide\.y\) \+ \(event\.visualLiftPx \?\? 0\) \+ dropPx, angle\)/,
+        '事件角和屏幕竖直抬升进入同一次节点变换');
+    assert.match(view, /private applyHostPose[\s\S]*?this\.node\.setRotationFromEuler\(0, 0, angle\);/);
 });

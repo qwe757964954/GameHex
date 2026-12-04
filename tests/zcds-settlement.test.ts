@@ -10,6 +10,14 @@ import ts from 'typescript';
 import { assetPath } from './helpers/asset-paths';
 import * as DamageStats from '../assets/script/app/zcds/model/ZCDamageStats';
 
+/** 品级底框按 rarity 1..4 的顺序，与 `GameRunAway.prefab` 的 `qualityFrames` 一致。*/
+const QUALITY_FRAME_NAMES = [
+    'common_img_pzk_03',
+    'common_img_pzk_04',
+    'common_img_pzk_02',
+    'common_img_pzk_01',
+] as const;
+
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function load(file: string, dependencies: Record<string, unknown>) {
     const context = { exports: {} as any, console, require: (name: string) => {
@@ -40,7 +48,6 @@ test('战斗统计弹窗初始化绑定双页签与双虚拟列表，切页签�
         '../model/ZCDamageStats': DamageStats,
         '../view/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
-        './RunAwayQualityArt': { RUNAWAY_QUALITY_FRAME_NAMES: { gold: 'common_img_pzk_01', purple: 'common_img_pzk_02', green: 'common_img_pzk_03', blue: 'common_img_pzk_04' }, RUNAWAY_QUALITY_FRAME_ROOT: 'image/frame' },
         '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
         '../../common/SpriteFrameCache': { createIconLoader: () => async () => null },
@@ -101,7 +108,6 @@ test('战斗统计按单位渲染左右虚拟列表：数据刷新原位更新�
         '../model/ZCDamageStats': DamageStats,
         '../view/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
-        './RunAwayQualityArt': { RUNAWAY_QUALITY_FRAME_NAMES: { gold: 'common_img_pzk_01', purple: 'common_img_pzk_02', green: 'common_img_pzk_03', blue: 'common_img_pzk_04' }, RUNAWAY_QUALITY_FRAME_ROOT: 'image/frame' },
         '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
         '../../common/SpriteFrameCache': { createIconLoader: () => async (name: string) => ({ name }) },
@@ -113,6 +119,7 @@ test('战斗统计按单位渲染左右虚拟列表：数据刷新原位更新�
     (popup as any).resourceScope = { disposed: false };
     popup.damageTab = button(); popup.takenTab = button();
     popup.damageTabBg = { spriteFrame: { name: 'on' } }; popup.takenTabBg = { spriteFrame: { name: 'off' } };
+    popup.qualityFrames = QUALITY_FRAME_NAMES.map(name => ({ name }));
     popup.ownList = list(); popup.enemyList = list();
     popup.onInit();
     const units = [
@@ -156,7 +163,6 @@ test('敌方列跟随头像栏选中：默认席位序最小的敌方，切换�
         '../model/ZCDamageStats': DamageStats,
         '../view/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
-        './RunAwayQualityArt': { RUNAWAY_QUALITY_FRAME_NAMES: { gold: 'common_img_pzk_01', purple: 'common_img_pzk_02', green: 'common_img_pzk_03', blue: 'common_img_pzk_04' }, RUNAWAY_QUALITY_FRAME_ROOT: 'image/frame' },
         '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
         '../../common/SpriteFrameCache': { createIconLoader: () => async () => null },
@@ -328,6 +334,38 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
     assert.equal(headerLabel._string, '敌方');
     assert.ok(enemyHeader._lpos.x + compOf(enemyHeader, 'cc.UITransform')._contentSize.width
         <= seatsNode._lpos.x - seatsTransform._contentSize.width, '头像栏不能压到「敌方」二字');
+
+    // 席位槽与选中白框由 prefab 预挂载：3 个槽对齐 ZC_OWNER_ORDER 的 3 个敌方，代码只启停 / 排位 / 换图。
+    assert.deepEqual(seatsNode._children.map((ref: any) => prefab[ref.__id__]._name),
+        ['Seat0', 'Seat1', 'Seat2', 'SeatRing'], 'EnemySeats 下固定 3 个席位槽 + 1 个白框');
+    for (let index = 0; index < 3; index += 1) {
+        const chipRef = seatsNode._children[index];
+        const chip = prefab[chipRef.__id__];
+        assert.equal(script.seatChips[index].__id__, chipRef.__id__, `seatChips[${index}] 必须绑定 Seat${index}`);
+        const chipTransform = compOf(chip, 'cc.UITransform');
+        assert.equal(chipTransform._contentSize.width, 40);
+        assert.equal(chipTransform._contentSize.height, 40);
+        assert.equal(chip._active, false, '槽位默认收起，由 applySeatChips 按席位启用');
+        assert.equal(compOf(chip, 'cc.Sprite')._sizeMode, 0, '头像必须 CUSTOM 尺寸，不跟原图裁切');
+        assert.equal(compOf(chip, 'cc.Button')._transition, 0, '席位槽点击不需要缩放 / 换色过渡');
+    }
+    const ringNode = prefab[seatsNode._children[3].__id__];
+    assert.equal(script.seatRing.__id__, seatsNode._children[3].__id__, 'seatRing 必须绑定 SeatRing');
+    assert.equal(compOf(ringNode, 'cc.UITransform')._contentSize.width, 40);
+    assert.equal(compOf(ringNode, 'cc.Graphics')._lineWidth, 2, '白框线宽 = 2');
+
+    // 品级底框直接绑在脚本数组上，顺序 = rarity 1..4；运行时只按 rarity 取，不再按名加载。
+    assert.equal(script.qualityFrames.length, 4, 'qualityFrames 必须按 rarity 1..4 绑定 4 张 pzk 原图');
+    QUALITY_FRAME_NAMES.forEach((name, index) => {
+        const meta = JSON.parse(readFileSync(assetPath(`image/frame/${name}.png.meta`), 'utf8'));
+        assert.equal(script.qualityFrames[index].__uuid__, meta.subMetas.f9941.uuid, `qualityFrames[${index}] 必须是 ${name}`);
+    });
+
+    const runawaySource = readFileSync('assets/script/app/zcds/ui/GameRunAway.ts', 'utf8');
+    for (const banned of ['new Node(', 'addComponent(']) {
+        assert.equal(runawaySource.includes(banned), false, `席位槽必须由 prefab 预挂载，GameRunAway.ts 不得出现 ${banned}`);
+    }
+    assert.equal(runawaySource.includes('RunAwayQualityArt'), false, '品级底框已由 prefab 绑定，不再运行时按名加载');
 
     const tabOn = JSON.parse(readFileSync(assetPath('image/gameui/damage_stats_tab_on.png.meta'), 'utf8'));
     const tabOff = JSON.parse(readFileSync(assetPath('image/gameui/damage_stats_tab_off.png.meta'), 'utf8'));

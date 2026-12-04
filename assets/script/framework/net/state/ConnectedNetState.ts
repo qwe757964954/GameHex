@@ -3,6 +3,7 @@ import { FW } from "../../FW";
 import { NetSocket } from "../NetSocket";
 import { NetworkRequest } from "../NetworkRequest";
 import { BaseNetState } from "./BaseNetState";
+import { NetStateType } from '../NetSocketBase';
 
 
 
@@ -31,7 +32,7 @@ export class ConnectedNetState extends BaseNetState {
 
 
     constructor() {
-        super("connected");
+        super(NetStateType.Connected);
         this.requestMap = new Map<number, NetworkRequest<any, any>>();
         this.requestMapState = new Map()
         this.timeStamp = 0;
@@ -262,7 +263,7 @@ export class ConnectedNetState extends BaseNetState {
     }
     exit(p1?: any, p2?: any, p3?: any) {
         // this.clearSendInfo();
-        if (p1 === "reconnect") {
+        if (p1 === NetStateType.Reconnect) {
             this.DoReconnectNet()
         } else {
             this.clearSendInfo();

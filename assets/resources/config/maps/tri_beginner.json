@@ -1,0 +1,149 @@
+{
+  "id": "tri_beginner",
+  "name": "新手图",
+  "version": 3,
+  "rows": 13,
+  "columns": 13,
+  "playerCount": 3,
+  "cityMode": "fixed",
+  "mirrorVertical": false,
+  "mirrorHorizontal": false,
+  "mirror180": false,
+  "ascii": [
+    ".............",
+    "......0......",
+    "....20000....",
+    "..022200000..",
+    ".00222000000.",
+    ".00000.00030.",
+    ".0000...0333.",
+    ".0000...0333.",
+    ".00010000000.",
+    ".00111000000.",
+    "...1110000...",
+    ".....000.....",
+    "............."
+  ],
+  "homes": [
+    {
+      "row": 9,
+      "column": 4
+    },
+    {
+      "row": 3,
+      "column": 4
+    },
+    {
+      "row": 6,
+      "column": 10
+    }
+  ],
+  "art": {
+    "freeDecor": [
+      {
+        "id": 1,
+        "art": "image/decor/wasteland/cao2",
+        "x": -461.25,
+        "y": 382.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 2,
+        "art": "image/decor/wasteland/cao2",
+        "x": 92.25,
+        "y": 562.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 3,
+        "art": "image/decor/wasteland/cao2",
+        "x": -553.5,
+        "y": -292.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 4,
+        "art": "image/decor/wasteland/cao2",
+        "x": 369,
+        "y": -472.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 5,
+        "art": "image/decor/wasteland/cao2",
+        "x": 553.5,
+        "y": 157.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 6,
+        "art": "image/decor/wasteland/cao2",
+        "x": -184.5,
+        "y": -562.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      }
+    ]
+  },
+  "resourcePoints": [
+    {
+      "row": 5,
+      "column": 11,
+      "groupId": 13001
+    },
+    {
+      "row": 11,
+      "column": 5,
+      "groupId": 13001
+    },
+    {
+      "row": 3,
+      "column": 2,
+      "groupId": 13001
+    },
+    {
+      "row": 9,
+      "column": 8,
+      "groupId": 13004
+    },
+    {
+      "row": 6,
+      "column": 2,
+      "groupId": 13004
+    },
+    {
+      "row": 3,
+      "column": 8,
+      "groupId": 13004
+    }
+  ]
+}

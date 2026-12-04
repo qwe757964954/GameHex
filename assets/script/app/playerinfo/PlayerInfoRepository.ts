@@ -40,6 +40,7 @@ import {
 
 import { EQUIP_TABLE, GAME_CONFIG_TABLE, HEAD_TABLE, ITEM_TABLE, LEVEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS_SLOW as READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 「自己」一名玩家的展示数据。 */
 export interface IPlayerInfoSnapshot {
     /** 是不是自己（决定「仅自己可见」节点的显隐）。 */
@@ -250,19 +251,19 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
                     ),
                 { timeoutMs: READ_TIMEOUT_MS, tag: 'PlayerInfo' },
             );
-            if (status !== 'ok') return { status, snapshot: null };
+            if (status !== NetRequestStatus.Ok) return { status, snapshot: null };
         } catch (error) {
             console.warn('[PlayerInfo] 请求他人信息失败', error);
-            return { status: 'failed', snapshot: null };
+            return { status: NetRequestStatus.Failed, snapshot: null };
         }
 
         const r = rsp;
-        if (!r) return { status: 'failed', snapshot: null };
+        if (!r) return { status: NetRequestStatus.Failed, snapshot: null };
 
         const equip = await this.equipOf(r.tlCmdEquip);
 
         return {
-            status: 'ok',
+            status: NetRequestStatus.Ok,
             snapshot: {
                 isSelf: false,
                 roleId: toIdString(r.roleId),

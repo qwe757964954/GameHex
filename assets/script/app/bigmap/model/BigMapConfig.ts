@@ -4,7 +4,7 @@ import {
 import {
     BigMapBuildingKind,
     BIGMAP_RES_ORDER,
-    type BigMapResType,
+    BigMapResType,
     type IBigMapBuildingConfig,
     type IBigMapBuildingLevelConfig,
     type IBigMapCityConfig,
@@ -37,20 +37,20 @@ import {
  *格式沿用项目既有的 `{"k":[字段...],"v":[[值...]]}` 压缩表（`RefUtil` 解压成对象数组）。
  */
 export enum BIGMAP_TABLE {
-    world = 'bigmapWorld',
-    schedule = 'bigmapSchedule',
-    building = 'baseBuilding',
-    buildingLevel = 'baseBuildingLevel',
-    produce = 'bigmapBuildingProduce',
-    resource = 'bigmapResource',
-    queue = 'bigmapQueue',
-    city = 'bigmapCity',
-    camp = 'bigMapCamp',
-    cityLevel = 'bigmapCityLevel',
-    rank = 'bigmapRank',
-    scoreRule = 'bigmapScoreRule',
-    monster = 'bigmapMonster',
-    stamina = 'bigmapStamina',
+    World = 'bigmapWorld',
+    Schedule = 'bigmapSchedule',
+    Building = 'baseBuilding',
+    BuildingLevel = 'baseBuildingLevel',
+    Produce = 'bigmapBuildingProduce',
+    Resource = 'bigmapResource',
+    Queue = 'bigmapQueue',
+    City = 'bigmapCity',
+    Camp = 'bigMapCamp',
+    CityLevel = 'bigmapCityLevel',
+    Rank = 'bigmapRank',
+    ScoreRule = 'bigmapScoreRule',
+    Monster = 'bigmapMonster',
+    Stamina = 'bigmapStamina',
 }
 
 export type BigMapTableName = BIGMAP_TABLE;
@@ -167,9 +167,9 @@ function resType(row: BigMapRow): BigMapResType {
  *任何一条不满足都抛错 —— 这些错误在运行时是「玩法静默不工作」，越早炸越好定位。
  */
 export function parseBigMapConfig(tables: BigMapRawTables): IBigMapConfig {
-    const world = parseWorld(table(tables, BIGMAP_TABLE.world)[0]);
-    const schedule = parseBigMapCitySchedule(table(tables, BIGMAP_TABLE.schedule)[0]);
-    const buildingRows = table(tables, BIGMAP_TABLE.building);
+    const world = parseWorld(table(tables, BIGMAP_TABLE.World)[0]);
+    const schedule = parseBigMapCitySchedule(table(tables, BIGMAP_TABLE.Schedule)[0]);
+    const buildingRows = table(tables, BIGMAP_TABLE.Building);
     const buildings = new Map<number, IBigMapBuildingConfig>();
     let mainBuildingId = 0;
     for (const row of buildingRows) {
@@ -183,13 +183,13 @@ export function parseBigMapConfig(tables: BigMapRawTables): IBigMapConfig {
     }
     if (mainBuildingId === 0) throw new Error('[BigMap] 缺少 baseBuildType = 1 的主城建筑');
 
-    const levelRows = table(tables, BIGMAP_TABLE.buildingLevel);
+    const levelRows = table(tables, BIGMAP_TABLE.BuildingLevel);
     const levels = parseBuildingLevels(levelRows, buildings);
 
     //资源表要先于产出表：`baseBuildingLevel.resType` 存的是背包道具 id（18501 粮食…），
     //要按 `bigmapResource.itemId` 反查成 grain/wood/iron/coin。
     const resources = new Map<BigMapResType, IBigMapResConfig>();
-    for (const row of table(tables, BIGMAP_TABLE.resource)) {
+    for (const row of table(tables, BIGMAP_TABLE.Resource)) {
         const item = parseResource(row);
         resources.set(item.resType, item);
     }
@@ -197,18 +197,18 @@ export function parseBigMapConfig(tables: BigMapRawTables): IBigMapConfig {
         if (!resources.has(res)) throw new Error(`[BigMap] 资源定义缺 ${res}`);
     }
 
-    const produce = parseProduce(levelRows, table(tables, BIGMAP_TABLE.produce), buildings, resources);
+    const produce = parseProduce(levelRows, table(tables, BIGMAP_TABLE.Produce), buildings, resources);
 
-    const queue = parseQueue(table(tables, BIGMAP_TABLE.queue)[0]);
+    const queue = parseQueue(table(tables, BIGMAP_TABLE.Queue)[0]);
     const cityLevels = new Map<number, IBigMapCityLevelConfig>();
-    for (const row of table(tables, BIGMAP_TABLE.cityLevel)) {
+    for (const row of table(tables, BIGMAP_TABLE.CityLevel)) {
         const item = parseCityLevel(row);
         if (cityLevels.has(item.level)) throw new Error(`[BigMap] 城池等级重复：${item.level}`);
         cityLevels.set(item.level, item);
     }
 
     const cities = new Map<number, IBigMapCityConfig>();
-    for (const row of table(tables, BIGMAP_TABLE.city)) {
+    for (const row of table(tables, BIGMAP_TABLE.City)) {
         const item = parseCity(row, cityLevels);
         if (cities.has(item.cityId)) throw new Error(`[BigMap] 城池 id 重复：${item.cityId}`);
         cities.set(item.cityId, item);
@@ -222,23 +222,23 @@ export function parseBigMapConfig(tables: BigMapRawTables): IBigMapConfig {
         }
     }
 
-    const ranks = parseRanks(table(tables, BIGMAP_TABLE.rank));
-    const scoreRule = parseScoreRule(table(tables, BIGMAP_TABLE.scoreRule)[0]);
+    const ranks = parseRanks(table(tables, BIGMAP_TABLE.Rank));
+    const scoreRule = parseScoreRule(table(tables, BIGMAP_TABLE.ScoreRule)[0]);
 
     const monsters = new Map<number, IBigMapMonsterConfig>();
-    for (const row of table(tables, BIGMAP_TABLE.monster)) {
+    for (const row of table(tables, BIGMAP_TABLE.Monster)) {
         const item = parseMonster(row);
         if (monsters.has(item.id)) throw new Error(`[BigMap] 野怪 id 重复：${item.id}`);
         monsters.set(item.id, item);
     }
 
     const camps = new Map<number, IBigMapCampConfig>();
-    for (const row of table(tables, BIGMAP_TABLE.camp)) {
+    for (const row of table(tables, BIGMAP_TABLE.Camp)) {
         const item = parseCamp(row);
         if (camps.has(item.campId)) throw new Error(`[BigMap] 据点 campId 重复：${item.campId}`);
         camps.set(item.campId, item);
     }
-    const stamina = parseStamina(table(tables, BIGMAP_TABLE.stamina)[0]);
+    const stamina = parseStamina(table(tables, BIGMAP_TABLE.Stamina)[0]);
 
     return {
         world, schedule, buildings, levels, produce, resources, queue,
@@ -468,7 +468,11 @@ function parseProduce(
 
 //缺列的资源表仍须连接背包；图标、余额与建筑产出共用归一后的身份。
 const BIGMAP_RESOURCE_ITEM_IDS: Readonly<Record<BigMapResType, number>> = {
-    grain: 18501, wood: 18502, iron: 18503, coin: 18504, stamina: 18505,
+    [BigMapResType.Grain]: 18501,
+    [BigMapResType.Wood]: 18502,
+    [BigMapResType.Iron]: 18503,
+    [BigMapResType.Coin]: 18504,
+    [BigMapResType.Stamina]: 18505,
 };
 
 function parseResource(row: BigMapRow): IBigMapResConfig {
@@ -488,7 +492,7 @@ const BIGMAP_QUEUE_CLIENT_DEFAULTS = { offlineMaxHours: 8, plotRows: 5, plotCols
 
 function queueClientInt(row: BigMapRow, field: keyof typeof BIGMAP_QUEUE_CLIENT_DEFAULTS): number {
     if (!(field in row)) return BIGMAP_QUEUE_CLIENT_DEFAULTS[field];
-    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.queue}.${field}`, 0);
+    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.Queue}.${field}`, 0);
 }
 
 function parseQueue(row: BigMapRow): IBigMapQueueConfig {
@@ -582,11 +586,11 @@ function parseScoreRule(row: BigMapRow): IBigMapScoreRuleConfig {
 }
 
 function campInt(row: BigMapRow, field: string, min: number, max = 0xFFFFFFFF): number {
-    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.camp}[campId=${row.campId}].${field}`, min, max);
+    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`, min, max);
 }
 
 function campNumber(row: BigMapRow, field: string): number {
-    const path = `[BigMap] ${BIGMAP_TABLE.camp}[campId=${row.campId}].${field}`;
+    const path = `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`;
     const value = readConfigNumber(row[field], path);
     if (value < 0) {
         throw new Error(`${path} 必须为非负有限数值，收到 ${value}`);
@@ -600,12 +604,12 @@ function campIds(row: BigMapRow, field: string): readonly number[] {
         try { value = JSON.parse(value); }
         catch { throw new Error(`[BigMap] 据点字段 ${field} 不是有效 JSON`); }
     }
-    const path = `[BigMap] ${BIGMAP_TABLE.camp}[campId=${row.campId}].${field}`;
+    const path = `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`;
     return readConfigArray(value, path).map((id, index) => readConfigInteger(id, `${path}[${index}]`, 1));
 }
 
 function campEffects(row: BigMapRow, field: string): readonly Readonly<Record<string, number>>[] {
-    const path = `[BigMap] ${BIGMAP_TABLE.camp}[campId=${row.campId}].${field}`;
+    const path = `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`;
     return readConfigArray(row[field], path).map((effect, index) => {
         const itemPath = `${path}[${index}]`;
         return Object.fromEntries(Object.entries(readConfigObject(effect, itemPath)).map(([stat, value]) => [
@@ -641,8 +645,8 @@ function parseCamp(row: BigMapRow): IBigMapCampConfig {
         occupyBuffEffectId: campEffects(row, 'occupyBuffEffectId'),
         campDefenceEffect: campEffects(row, 'campDefenceEffect'),
         //2026-10-30：单个 `firstRewardId` 换成两列掉落数组（首占 / 占领）。
-        firstReward: parseDropList(row, 'firstReward', BIGMAP_TABLE.camp),
-        occupyReward: parseDropList(row, 'occupyReward', BIGMAP_TABLE.camp),
+        firstReward: parseDropList(row, 'firstReward', BIGMAP_TABLE.Camp),
+        occupyReward: parseDropList(row, 'occupyReward', BIGMAP_TABLE.Camp),
         buffConNum: campInt(row, 'buffConNum', 0),
         buffReduceRate: campNumber(row, 'buffReduceRate'),
         buffInflucenRate: campNumber(row, 'buffInflucenRate'),
@@ -668,8 +672,8 @@ function parseMonster(row: BigMapRow): IBigMapMonsterConfig {
                 unlockValue: monsterInt(row, 'unlockValue', 0),
                 rallyOpen: monsterInt(row, 'rallyOpen', 0, 1) === 1,
                 rallyNum: monsterInt(row, 'rallyNum', 0),
-                firstKillDrops: parseDropList(row, 'firstKillDropId', BIGMAP_TABLE.monster),
-                normalDrops: parseDropList(row, 'normalDropId', BIGMAP_TABLE.monster),
+                firstKillDrops: parseDropList(row, 'firstKillDropId', BIGMAP_TABLE.Monster),
+                normalDrops: parseDropList(row, 'normalDropId', BIGMAP_TABLE.Monster),
                 iconPath: text(row, 'monsterHeaIcon'),
                 modelPath: text(row, 'monsterModel'),
             },
@@ -695,7 +699,7 @@ function parseMonster(row: BigMapRow): IBigMapMonsterConfig {
 }
 
 function monsterInt(row: BigMapRow, field: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
-    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.monster}[monsterId=${row.monsterId}].${field}`, min, max);
+    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.Monster}[monsterId=${row.monsterId}].${field}`, min, max);
 }
 
 /**

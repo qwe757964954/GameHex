@@ -17,3 +17,16 @@ export const TERRITORY_CHEST_BUBBLE_FRAME_PATH = 'image/spawn-region/frame_04/sp
 /** 底图自然尺寸，按原尺寸渲染，缩放会让描边发虚。 */
 export const TERRITORY_CHEST_BUBBLE_WIDTH = 77;
 export const TERRITORY_CHEST_BUBBLE_HEIGHT = 87;
+
+/**
+ * 体力气泡的**常驻摇晃幅度**（地图像素，单边）。
+ *
+ * 2026-12-03 需求：「涉及体力消耗的气泡按钮增加摇晃动画循环播放，间歇停止 3s，
+ * 再接下一个循环动画」。时间轴在 `framework/ui/IdleShake`（晃 0.3s + 停 3s 循环），
+ * 这里只定「摆多大」：`±4` 在 77 宽的气泡上约 5%，看得见但不跟地块抢视线
+ * （与装饰建筑点击抖动同档 `TERRITORY_TAP_SHAKE_AMPLITUDE_PX`）。
+ *
+ * 写的是**位移**通道：气泡的位置由 `applyLevelBubblePosition` 每秒重画一次，
+ * 偏移必须加在那个基准 x 上 —— 换成缩放会跟 `iconBaseScale` / 生成抖动抢同一颗因子。
+ */
+export const TERRITORY_CHEST_BUBBLE_SHAKE_PX = 4;

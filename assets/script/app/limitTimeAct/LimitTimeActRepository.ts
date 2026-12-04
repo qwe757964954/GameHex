@@ -47,6 +47,7 @@ import {
 } from './RequestLimitTimeActMsg';
 
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 请求结果：三态（对齐 MonthCardGift 的口径）。 */
 export type LimitTimeRequestResult = INetRequestStatus;
 
@@ -133,7 +134,7 @@ export class RuntimeLimitTimeActRepository implements ILimitTimeActRepository {
             ),
             { timeoutMs: READ_TIMEOUT_MS, tag: 'LimitTimeAct' },
         );
-        if (status !== 'ok') return null;
+        if (status !== NetRequestStatus.Ok) return null;
         return content;
     }
 
@@ -143,7 +144,7 @@ export class RuntimeLimitTimeActRepository implements ILimitTimeActRepository {
             () => new RequestActivityLimitTimeInfo({}, undefined, (r) => { rsp = r; }),
             { timeoutMs: READ_TIMEOUT_MS, tag: 'LimitTimeAct' },
         );
-        if (status !== 'ok') return null;
+        if (status !== NetRequestStatus.Ok) return null;
         return parseActData(rsp);
     }
 
@@ -169,11 +170,11 @@ export class RuntimeLimitTimeActRepository implements ILimitTimeActRepository {
             ),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'LimitTimeAct' },
         );
-        if (status !== 'ok') return status;
-        if (!rsp) return 'failed';
+        if (status !== NetRequestStatus.Ok) return status;
+        if (!rsp) return NetRequestStatus.Failed;
         // 响应里带更新后的状态，原地覆盖内存缓存（不用再拉一次）。
         this.data = parseActData(rsp);
-        return 'ok';
+        return NetRequestStatus.Ok;
     }
 }
 

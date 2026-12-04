@@ -13,7 +13,7 @@
  *避免「按钮灰着但不知道为啥」。
  */
 import {
-    type BigMapCityState,
+    BigMapCityState,
     type IBigMapBuildingConfig,
     type IBigMapCityConfig,
     type IBigMapConfig,
@@ -103,9 +103,9 @@ export function bigMapUpgradeUnlock(config: IBigMapConfig, context: IBigMapUnloc
  *`BigMapModel.cityView` / `resolveCampAttackReason`。这里只服务离线档与回退路径。
  */
 export function bigMapCityState(city: IBigMapCityConfig, context: IBigMapUnlockContext): BigMapCityState {
-    if (!city.available) return 'unavailable';
-    if (context.occupiedCityIds.has(city.cityId)) return 'occupied';
-    return bigMapCityUnlock(city, context).unlocked ? 'open' : 'locked';
+    if (!city.available) return BigMapCityState.Unavailable;
+    if (context.occupiedCityIds.has(city.cityId)) return BigMapCityState.Occupied;
+    return bigMapCityUnlock(city, context).unlocked ? BigMapCityState.Open : BigMapCityState.Locked;
 }
 
 /** 城池未解锁的具体原因（按「最容易被玩家理解」的顺序报告，一次只说一条）。 */
@@ -137,7 +137,7 @@ export function bigMapNextTargetCity(
     context: IBigMapUnlockContext,
 ): IBigMapCityConfig | null {
     const open = Array.from(config.cities.values())
-        .filter((city) => bigMapCityState(city, context) === 'open')
+        .filter((city) => bigMapCityState(city, context) === BigMapCityState.Open)
         .sort((a, b) => a.cityLevel - b.cityLevel || a.cityId - b.cityId);
     return open.length > 0 ? open[0] : null;
 }

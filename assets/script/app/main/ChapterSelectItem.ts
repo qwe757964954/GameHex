@@ -65,7 +65,7 @@ export class ChapterSelectItem extends Component {
 
     /** 幂等渲染：全量赋值，不做差异比较（列表最多 8 行，开销可忽略）。 */
     render(row: IChapterSelectRow): void {
-        const locked = row.state === CHAPTER_SELECT_STATE.locked;
+        const locked = row.state === CHAPTER_SELECT_STATE.Locked;
         this.rowBg.spriteFrame = locked ? this.rowLockedFrame : this.rowBaseFrame;
         this.currentRing.node.active = row.current;
         this.numBlock.spriteFrame = locked ? this.numBlockLockFrame : this.numBlockFrame;
@@ -74,7 +74,7 @@ export class ChapterSelectItem extends Component {
         this.statusBlock.active = !locked;
         this.lockIcon.active = locked;
         if (locked) return;
-        const cleared = row.state === CHAPTER_SELECT_STATE.cleared;
+        const cleared = row.state === CHAPTER_SELECT_STATE.Cleared;
         this.statusBg.spriteFrame = cleared ? this.statusGoldFrame : this.statusGreenFrame;
         const ink = cleared ? STATUS_INK_GOLD : STATUS_INK_GREEN;
         this.percentLabel.color = ink;

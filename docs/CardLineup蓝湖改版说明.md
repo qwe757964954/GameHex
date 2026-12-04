@@ -21,8 +21,10 @@
 | `assets/bundles/main-pages/icons/card/` | 新增 12 张图标：`yx_zhiye_zs/fs/ss/tk`、`common_img_zs/fs/ss/tk/hg/js/mg/pz`。 |
 | `assets/script/core/asset/BundleCatalog.ts` | `main-pages` 分包目录登记新增 `image/card_lineup`，否则 `bundleForPath` 会把它当首包 `resources`，运行时 `Bundle resources doesn't contain ...`。 |
 | 测试 | `card-lineup-ui-regression` / `card-head-view` / `card-lineup-loading` / `card-lineup` / `card-art-dedup` / `bundle-scope` 同步新版式与取图断言。 |
+| `assets/script/app/card/CardLineupPage.ts` | Banner 固定标题「暴击伤害加成：」，数值改为上阵卡按等级累计的全队暴击伤害合计（见 §8）；不再写羁绊名/羁绊百分比。`onLoad` 先置 `--`，等 `critDamageBonus` 到达再渲染。 |
+| `assets/script/app/card/CardRepository.ts` / `CardLineupTypes.ts` / `CardDetailCritDamage.ts` | `loadLineup` 读取 `pvpSkillPlan` 并汇总 `critDamageBonus`；新增 `critDamageTotalAt`（1..level 累加）与 `lineupCritDamageBonus`（八卡求和，跳过金矿等无 `unitId` 卡）。 |
 
-未改：`CardLineupPage.ts` 的分页、排序、上阵/下阵、碎片进度、数据绑定与交互；`CardLineupSlot.ts`、`CardLineupBond.ts`；布阵页 prefab 版式。
+未改：`CardLineupPage.ts` 的分页、排序、上阵/下阵、碎片进度与交互；`CardLineupSlot.ts`、`CardLineupBond.ts`；布阵页 prefab 版式。
 
 ## 2. 资源映射
 
@@ -108,7 +110,7 @@
 | `Title` | 211,745 158×25 | 158×25，font 24 @ (-70,0.5)；文案「暴击伤害加成：」 |
 | `Value` | 396,744 81×29 | 81×29，font 32 @ (76.5,-0.5) |
 
-> 加成条两个 Label 均为单行：`BondTitleLabel` 158×25、`BondValueLabel` 81×29，`enableWrapText=false` + `overflow=SHRINK`。动态羁绊名/百分比过长时自动缩放，避免在窄框内换行裁切。
+> 加成条两个 Label 均为单行：`BondTitleLabel` 158×25、`BondValueLabel` 81×29，`enableWrapText=false` + `overflow=SHRINK`。标题固定为「暴击伤害加成：」，数值按 1 位小数展示全队暴击伤害合计，超宽时自动缩放，避免在窄框内换行裁切。
 | `CardGrid` | 14,790 688×586 | 688×586，`Widget.top=790`，`bottom=234` |
 | `CardGrid` 内容 | cell 169×230，4 列，列间距 4，行间距 6，顶部留白 10 | `gridCount=4`，`gridSpacing=4`，`spacing=6`，`headerSpacing=10`，content 688×920 |
 | `TabBar` | 110,1379 495×65 | 495×65，`Widget.bottom=166` @ (-2.5,-441.5) |
@@ -219,4 +221,24 @@
 
 **回归**：`tests/card-slot-quality-art.test.ts`（5 条）—— 光圈只随品级变 / 同品级四职业共用一张 /
 角标两入口同图且只随职业变 / 卡面框仍按品级 / 映射键必须是品级（源码守卫）。
+
+## 8. Banner 改回「暴击伤害加成」（2026-12-03，对齐蓝湖稿）
+
+用户口径：「要对齐蓝湖效果图，这里是暴击伤害加成」。此前运行时把蓝湖的固定标题覆盖成了
+「第一条生效羁绊名 + 羁绊百分比合计」，截图里显示为「花果同心：26.00%」，和设计稿
+「暴击伤害加成：8.5%」不是同一件事。
+
+- **真因**：prefab 的 `BondTitleLabel` 占位文案本来是对的，`CardLineupPage.renderBondBanner()`
+  用 `activeBondTitle()` / `bondPercentTotal()` 改写成了羁绊信息；这两个函数已无第二个调用方。
+- **数值口径**：`pvpSkillPlan` 的 109001 链每级一行、逐级累加，上阵八卡各按自己的英雄等级
+  从 1 级累加到当前级，再求和。金矿等没有 `unitId` / 没有该链的卡贡献 0；英雄列表未知时
+  用页面 `fallbackLevel` 兜底（编辑器预览）。
+- **展示**：标题固定「暴击伤害加成：」，数值复用 `formatCritDamageGain`（整数不带 `.0`，
+  半档保留 1 位小数）；快照阶段 `critDamageBonus` 尚未算出时显示 `--`。prefab 的占位值同步从
+  `8.50%` 改为蓝湖的 `8.5%`。
+- **删减**：`activeBondTitle` / `bondPercentTotal` 与 `bondBonusTitle` / `bondTitleSuffix` 随旧 Banner 一起移除；
+  `calculateDeckBonuses` 与 `CardLineupData.bonuses` 保留（羁绊本身仍是战斗数据）。
+- **回归**：`tests/card-detail-crit-damage.test.ts`（累计 1..N + 真表 12 级）、
+  `tests/card-lineup.test.ts`（八卡求和 / 未拥有 / 金矿 / fallback）、
+  `tests/card-lineup-loading.test.ts`（标题固定 + `8.5%` + `--` 占位）。
 

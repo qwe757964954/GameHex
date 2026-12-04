@@ -9,7 +9,7 @@ import { BigMapEntry } from '../../bigmap/application/BigMapEntry';
 import { fetchFormations } from '../../card/FormationService';
 import { cardRepository } from '../../card/CardRepository';
 import { cardArtProvider } from '../../card/CardArtProvider';
-import { visibleIconTallies, visibleLineupCards } from '../../card/CardLineupTypes';
+import { deployableLineupCards, visibleIconTallies } from '../../card/CardLineupTypes';
 import { checkFirstRechargeOnEnterMain } from '../../firstRecharge/FirstRechargeAutoOpen';
 import { GAME_VIEW_MARK, reportGameViewClick } from '../../main/GameViewClickService';
 import { GameNet } from '../../net/GameNet';
@@ -93,7 +93,7 @@ export class MainTabsComposition extends ControllerBase {
             if (this.isDisposed || revision !== this.tabs.snapshot.revision) return;
             const snapshot = cardRepository.loadLineupSnapshot();
             if (!snapshot) return;
-            const deck = visibleLineupCards(snapshot.deck);
+            const deck = deployableLineupCards(snapshot.deck);
             await Promise.all([
                 ...deck.map(card => cardArtProvider.loadLineupSlot(card, art)),
                 ...visibleIconTallies(deck, art.lineup).map(item => cardArtProvider.loadTallyFrames(item)),

@@ -337,7 +337,6 @@ function armDebuffs(harness: ReturnType<typeof selfCastHarness>, ids: readonly n
         harness.statusSystem.register({
             id, name: id, durationSeconds: 30, maxStacks: 1, refreshPolicy: 1,
             statMods: id === 'slow' ? { moveSpeedPct: -30 } : { attackPct: -20 },
-            behavior: { kind: 'none' },
         });
     }
     for (const id of ids) {
@@ -367,7 +366,7 @@ test('净化只解减益：友军身上的增益留着', () => {
     armDebuffs(harness, [2]);
     harness.statusSystem.register({
         id: 'buff', name: 'buff', durationSeconds: 30, maxStacks: 1, refreshPolicy: 1,
-        statMods: { attackPct: 20 }, behavior: { kind: 'none' },
+        statMods: { attackPct: 20 },
     });
     harness.statusSystem.apply('2', 'buff', { at: 1, durationSeconds: 30 });
     harness.tick(1);

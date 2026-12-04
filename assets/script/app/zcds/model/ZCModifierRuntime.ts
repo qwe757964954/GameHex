@@ -5,14 +5,14 @@ import type { IZCBattleRates } from './ZCMatchConfig';
 import { missileLog, zcIsMissileWatchUnit } from '../ZCMissileSkillDiagnostics';
 import { skillCastLog, zcSkillCastWatched } from '../ZCSkillCastDiagnostics';
 import {
-    executeGeneralStarModifiers,
+    collectZCFormulaModifiers,
+    applyZCFormulaModifiers,
+    type IZCFormulaModifier,
     indexGeneralStarRows,
     mergeSkillAttrModifierRows,
-    ZCModifierExecutor,
     type ZCGeneralStarRecord,
     type ZCModifierRecord,
 } from './ZCModifierEngine';
-import { mapModifierCommand, type ZCMappedEffect } from './ZCModifierMapper';
 import {
     applyZCTypedUnitModifiers,
     findZCModifierOverride,
@@ -21,7 +21,7 @@ import {
     ZCModifierSourceKind,
     parseZCModifierAdapterCatalogs,
     readZCSkillMixStats,
-    STAT_TO_PATCH,
+    assertZCUnitPatchOperation,
     type ZCModifierAdapterCatalogs,
     type ZCModifierAdapterTables,
     type ZCSkillPlanRecord,
@@ -67,7 +67,7 @@ export interface ZCCombatBuildSelection {
     skillModifierIds?: readonly number[];
 }
 
-/** 兼容旧消费方的聚合补丁；新代码应优先读取 typedModifiers / breakdown。*/
+/** 按单位生成的战斗补丁；基础属性字段兼容旧开局配置。 */
 export interface ZCUnitStatPatch {
     attackFlat?: number;
     attackPct?: number;
@@ -147,17 +147,6 @@ export interface ZCUnitStatPatch {
     recruitMaxNumFlat?: number;
 }
 
-/** 属性操作方式：覆盖或累加。*/
-export enum ZCLegacyOperationMode {
-    Add = 'add',
-    Replace = 'replace',
-}
-
-export interface ZCLegacyAttributeOperation {
-    mode: ZCLegacyOperationMode;
-    values: Readonly<Record<string, unknown>>;
-}
-
 export interface ZCCompiledModifierLoadout {
     sourceKey: string;
     sourceKind: ZCModifierSourceKind;
@@ -165,10 +154,10 @@ export interface ZCCompiledModifierLoadout {
     star?: number;
     targetUnitId: string;
     appliedModifierIds: readonly number[];
-    rawAttributes: Readonly<Record<string, unknown>>;
-    /** Flattened in modifier-id order; preserves old modifyList replace/add semantics across loadouts.*/
-    legacyAttributeOperations?: readonly ZCLegacyAttributeOperation[];
-    statPatch: Readonly<ZCUnitStatPatch>;
+    rawAttributes?: Readonly<Record<string, unknown>>;
+    formulaModifiers?: readonly IZCFormulaModifier[];
+    /** 兼容直接传入预计算基础属性补丁的开局配置。 */
+    statPatch?: Readonly<ZCUnitStatPatch>;
     typedModifiers: readonly ZCTypedModifier[];
     textModifiers?: readonly ZCTextAttackModifier[];
     /** 本次构筑实际选中的技能计划行；战斗层据此挂命中状态/未来事件被动。*/
@@ -183,8 +172,6 @@ export interface ZCCompiledModifierLoadout {
      * 未解锁时 skillPlans 里未必有行能取到 pvpSkillId，所以构筑期一起带出来。
     */
     empoweredBagKey?: string;
-    breakdown: readonly ZCStatBreakdown[];
-    effects: readonly ZCMappedEffect[];
     unsupportedAttributes: readonly string[];
     configHash: string;
 }
@@ -193,6 +180,7 @@ export interface ZCModifierCatalogs {
     modifiers: ReadonlyMap<number, ZCModifierRecord>;
     generalStars: ReadonlyMap<string, ZCGeneralStarRecord>;
     adapters: ZCModifierAdapterCatalogs;
+    readonly wallSkinEquipModifierIds?: ReadonlySet<number>;
 }
 
 type PackedRows = { k?: unknown; v?: unknown };
@@ -230,43 +218,6 @@ export function parseZCModifierCatalogs(
 
 export function getZCModifierCatalogs(): ZCModifierCatalogs {
     return ZC_RUNTIME_CONFIG.snapshot.modifierCatalogs ?? EMPTY_CATALOGS;
-}
-
-function typedToLegacyPatch(modifiers: readonly ZCTypedModifier[]): ZCUnitStatPatch {
-    const patch: ZCUnitStatPatch = {};
-    const add = (key: keyof ZCUnitStatPatch, value: number) => { patch[key] = (patch[key] ?? 0) + value; };
-    for (const item of modifiers) {
-        if (item.domain !== ZCModifierDomain.Unit || item.operation === ZCStatOperation.Multiply
-            || item.operation === ZCStatOperation.Override) continue;
-        const rate = item.operation === ZCStatOperation.AddRate;
-        switch (item.statId) {
-            case 'attack': add(rate ? 'attackPct' : 'attackFlat', rate ? item.value * 100 : item.value); break;
-            case 'maxHp': add(rate ? 'maxHpPct' : 'maxHpFlat', rate ? item.value * 100 : item.value); break;
-            case 'moveSpeed': add(rate ? 'moveSpeedPct' : 'moveSpeedFlat', rate ? item.value * 100 : item.value); break;
-            case 'attackRange': add(rate ? 'attackRangePct' : 'attackRangeFlat', rate ? item.value * 100 : item.value); break;
-            case 'attackInterval': if (!rate) add('attackIntervalFlat', item.value); break;
-            case 'attackSpeed': if (rate) add('attackSpeedPct', item.value * 100); break;
-            case 'attackDuration': if (!rate) add('attackDurationFlat', item.value); break;
-            case 'attackHitTime': if (!rate) add('attackHitTimeFlat', item.value); break;
-            //  伤害倍率（`damageRate`）只接受 addRate：它是「最终结算乘 1 + N%」，
-            //  没有对应的绝对值语义（`add` 会变成「+0.1 点伤害」，没有意义）。
-            case 'damageRate': if (rate) add('damageRatePct', item.value * 100); break;
-            // 吸血比例仅接受 add（直接取小数比例），与使用百分数增幅的 damageRate 区分。
-            case 'lifestealRate': if (!rate) add('lifestealRate', item.value); break;
-            default: {
-                // 将扩展属性映射到 ZCStatSchema.STAT_TO_PATCH，保证暴击、弹幕、连击与产兵配置生效。
-                const entry = STAT_TO_PATCH[item.statId];
-                if (!entry) break;
-                if (rate) {
-                    if (entry[1]) add(entry[1], item.value * 100);
-                } else {
-                    add(entry[0], item.value);
-                }
-                break;
-            }
-        }
-    }
-    return patch;
 }
 
 function compileTypedModifiers(
@@ -311,7 +262,10 @@ function compileTypedModifiers(
                     continue;
                 }
                 if (mode === 'text') continue;
-                const mapping = catalogs.adapters.attrMap.get(legacyKey);
+                // 冰晶皮肤的旧词条「暴击率」与现有阵营百分比映射同口径。
+                const mapping = catalogs.adapters.attrMap.get(legacyKey)
+                    ?? (campGem && legacyKey === '暴击率' && catalogs.wallSkinEquipModifierIds?.has(modifierId)
+                        ? catalogs.adapters.attrMap.get('宝石暴击率') : undefined);
                 if (!mapping?.enabled || (campGem && mapping.domain !== ZCModifierDomain.Unit)) {
                     reportUnsupported(legacyKey);
                     continue;
@@ -345,14 +299,20 @@ function compileTypedModifiers(
                 const max = mapping.max;
                 if (min != null) value = Math.max(min, value);
                 if (max != null) value = Math.min(max, value);
+                const domain = override?.enabled ? override.domain : mapping.domain;
+                const statId = override?.enabled ? override.statId : mapping.statId;
+                const statOperation = override?.enabled ? override.operation
+                    : (operation.type === '替换属性' ? ZCStatOperation.Override : mapping.operation);
+                if (domain === ZCModifierDomain.Unit) {
+                    assertZCUnitPatchOperation(statId, statOperation, `修改器 ${modifierId}:${legacyKey}`);
+                }
                 result.push({
                     sourceId: modifierId,
                     sourceKind,
                     targetUnitId,
-                    domain: override?.enabled ? override.domain : mapping.domain,
-                    statId: override?.enabled ? override.statId : mapping.statId,
-                    operation: override?.enabled ? override.operation
-                        : (operation.type === '替换属性' ? ZCStatOperation.Override : mapping.operation),
+                    domain,
+                    statId,
+                    operation: statOperation,
                     value,
                     priority: mapping.priority,
                     legacyKey,
@@ -392,26 +352,15 @@ function compileIdsLoadout(
     catalogs: ZCModifierCatalogs,
     metadata: Pick<ZCCompiledModifierLoadout, 'generalId' | 'star'> = {},
 ): ZCCompiledModifierLoadout {
-    const unit = assertUnit(targetUnitId, units);
-    const executed = new ZCModifierExecutor().execute(modifierIds, catalogs.modifiers);
-    const legacyAttributeOperations: ZCLegacyAttributeOperation[] = modifierIds.flatMap((modifierId) =>
-        (catalogs.modifiers.get(modifierId)?.modify ?? []).flatMap((operation) => {
-            if (operation.type !== '修改属性' && operation.type !== '替换属性') return [];
-            if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) return [];
-            return [{
-                mode: operation.type === '替换属性' ? ZCLegacyOperationMode.Replace : ZCLegacyOperationMode.Add,
-                values: { ...operation.data as Record<string, unknown> },
-            }];
-        }));
-    const byName = new Map(units.map((item) => [item.name, item.unitId]));
-    const effects = executed.commands.flatMap((command) => mapModifierCommand(command, {
-        unitIdByName: (name) => byName.get(name),
-    }));
+    assertUnit(targetUnitId, units);
+    const formulaModifiers = collectZCFormulaModifiers(modifierIds, catalogs.modifiers);
 
     if (!catalogs.adapters.attrMap.size && !catalogs.adapters.textAttrMap.size) {
+        const attributes: Record<string, unknown> = {};
+        applyZCFormulaModifiers(attributes, formulaModifiers);
         const unsupportedAttributes: string[] = [];
         const numericAttributes: string[] = [];
-        for (const [name, value] of Object.entries(executed.attributes)) {
+        for (const [name, value] of Object.entries(attributes)) {
             if (typeof value === 'number' && Number.isFinite(value)) numericAttributes.push(name);
             else unsupportedAttributes.push(name);
         }
@@ -426,14 +375,10 @@ function compileIdsLoadout(
             sourceKind,
             ...metadata,
             targetUnitId,
-            appliedModifierIds: [...executed.appliedModifierIds],
-            rawAttributes: { ...executed.attributes },
-            legacyAttributeOperations,
-            statPatch: {},
+            appliedModifierIds: [...modifierIds],
+            formulaModifiers,
             typedModifiers: [],
             skillPlans: [],
-            breakdown: [],
-            effects,
             unsupportedAttributes,
             configHash: catalogs.adapters.configHash,
         };
@@ -448,15 +393,11 @@ function compileIdsLoadout(
         sourceKind,
         ...metadata,
         targetUnitId,
-        appliedModifierIds: [...executed.appliedModifierIds],
-        rawAttributes: { ...executed.attributes },
-        legacyAttributeOperations,
-        statPatch: typedToLegacyPatch(typed.modifiers),
+        appliedModifierIds: [...modifierIds],
+        formulaModifiers,
         typedModifiers: typed.modifiers,
         textModifiers: typed.textModifiers,
         skillPlans: [],
-        breakdown: applyZCTypedUnitModifiers(unit, typed.modifiers).breakdown,
-        effects,
         unsupportedAttributes: typed.unsupported,
         configHash: catalogs.adapters.configHash,
     };
@@ -488,12 +429,8 @@ export function compileZCCampGemLoadouts(
             sourceKind: ZCModifierSourceKind.Gem,
             targetUnitId: unit.unitId,
             appliedModifierIds: knownIds.filter((id) => appliedIds.has(id)),
-            rawAttributes: {},
-            statPatch: typedToLegacyPatch(typed.modifiers),
             typedModifiers: typed.modifiers,
             skillPlans: [],
-            breakdown: applyZCTypedUnitModifiers(unit, typed.modifiers).breakdown,
-            effects: [],
             unsupportedAttributes: typed.unsupported,
             configHash: catalogs.adapters.configHash,
         });
@@ -514,9 +451,6 @@ export function compileZCGeneralStarLoadout(
     const row = catalogs.generalStars.get(key);
     if (!row) throw new Error(`[ZCModifierRuntime] generalStar 不存在：${key}`);
     const targetUnitId = String(selection.generalId);
-    assertUnit(targetUnitId, units);
-    // 保持 executeGeneralStarModifiers 的显式校验语义，同时按原顺序取 modifier id。
-    executeGeneralStarModifiers(selection.generalId, selection.star, catalogs.generalStars, catalogs.modifiers);
     return compileIdsLoadout(
         targetUnitId,
         [...row.modify, ...row.impactData],
@@ -531,10 +465,8 @@ export function compileZCGeneralStarLoadout(
 function compileGrowthLoadout(
     unitId: string,
     level: number,
-    units: readonly ZCUnitDefinition[],
     catalogs: ZCModifierCatalogs,
 ): ZCCompiledModifierLoadout {
-    const unit = assertUnit(unitId, units);
     const row = catalogs.adapters.growth.get(`${unitId}:${level}`);
     if (!row || !row.enabled) throw new Error(`[ZCModifierRuntime] PVP 成长不存在或未启用：${unitId}:${level}`);
     const values: Array<[ZCStatId, ZCStatOperation, number]> = [
@@ -562,12 +494,8 @@ function compileGrowthLoadout(
         sourceKind: ZCModifierSourceKind.Growth,
         targetUnitId: unitId,
         appliedModifierIds: [],
-        rawAttributes: {},
-        statPatch: typedToLegacyPatch(typedModifiers),
         typedModifiers,
         skillPlans: [],
-        breakdown: applyZCTypedUnitModifiers(unit, typedModifiers).breakdown,
-        effects: [],
         unsupportedAttributes: [],
         configHash: catalogs.adapters.configHash,
     };
@@ -775,10 +703,8 @@ function zcEmpoweredBagKey(
 function compileSkillPlanLoadout(
     unitId: string,
     heroLevel: number,
-    units: readonly ZCUnitDefinition[],
     catalogs: ZCModifierCatalogs,
 ): ZCCompiledModifierLoadout | null {
-    const unit = assertUnit(unitId, units);
     const isMissileUnit = zcIsMissileWatchUnit(unitId);
     const skillPlans = selectZCSkillPlans(unitId, heroLevel, catalogs);
     if (isMissileUnit) {
@@ -798,26 +724,9 @@ function compileSkillPlanLoadout(
     }
     if (!skillPlans.length) return null;
     const modifierIds = skillPlans.map((row) => row.modifierId);
-    // Keep the old-client attribute dictionary as well as the typed PVP patch.
-    // skillEffect formulas still address Chinese legacy keys via attr.GetValue().
-    // Projected J-table rows may use synthetic IDs and carry their typed stat
-    // directly. If an ID also exists in legacy skillAttrModifier, replay it so
-    // formula-only attributes remain visible; otherwise the typed row is enough.
+    // skillEffect 仍按旧键读取公式属性，只有在旧表能找到的计划 ID 才贡献这些属性。
     const legacyModifierIds = modifierIds.filter((id) => catalogs.modifiers.has(id));
-    const executed = new ZCModifierExecutor().execute(legacyModifierIds, catalogs.modifiers);
-    const legacyAttributeOperations: ZCLegacyAttributeOperation[] = legacyModifierIds.flatMap((modifierId) =>
-        (catalogs.modifiers.get(modifierId)?.modify ?? []).flatMap((operation) => {
-            if (operation.type !== '修改属性' && operation.type !== '替换属性') return [];
-            if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) return [];
-            return [{
-                mode: operation.type === '替换属性' ? ZCLegacyOperationMode.Replace : ZCLegacyOperationMode.Add,
-                values: { ...operation.data as Record<string, unknown> },
-            }];
-        }));
-    const byName = new Map(units.map((item) => [item.name, item.unitId]));
-    const effects = executed.commands.flatMap((command) => mapModifierCommand(command, {
-        unitIdByName: (name) => byName.get(name),
-    }));
+    const formulaModifiers = collectZCFormulaModifiers(legacyModifierIds, catalogs.modifiers);
     const typedModifiers: ZCTypedModifier[] = skillPlans.flatMap((row) => {
         const main: ZCTypedModifier[] = row.statId && row.operation && row.value != null
             ? [{
@@ -853,17 +762,13 @@ function compileSkillPlanLoadout(
         sourceKind: ZCModifierSourceKind.Skill,
         targetUnitId: unitId,
         appliedModifierIds: modifierIds,
-        rawAttributes: { ...executed.attributes },
-        legacyAttributeOperations,
-        statPatch: typedToLegacyPatch(typedModifiers),
+        formulaModifiers,
         typedModifiers,
         textModifiers,
         skillPlans,
         //  武将技解锁门控：没到解锁等级就别放（见 `isZCEmpoweredLocked`）。
         empoweredLocked: isZCEmpoweredLocked(unitId, skillPlans, catalogs) || undefined,
         empoweredBagKey: zcEmpoweredBagKey(unitId, skillPlans, catalogs),
-        breakdown: applyZCTypedUnitModifiers(unit, typedModifiers).breakdown,
-        effects,
         unsupportedAttributes: [],
         configHash: catalogs.adapters.configHash,
     };
@@ -877,9 +782,9 @@ export function compileZCCombatBuild(
 ): readonly ZCCompiledModifierLoadout[] {
     assertUnit(selection.unitId, units);
     const result: ZCCompiledModifierLoadout[] = [];
-    if (selection.level != null) result.push(compileGrowthLoadout(selection.unitId, selection.level, units, catalogs));
+    if (selection.level != null) result.push(compileGrowthLoadout(selection.unitId, selection.level, catalogs));
     if (selection.heroLevel != null) {
-        const skillPlan = compileSkillPlanLoadout(selection.unitId, selection.heroLevel, units, catalogs);
+        const skillPlan = compileSkillPlanLoadout(selection.unitId, selection.heroLevel, catalogs);
         if (skillPlan) result.push(skillPlan);
     }
     if (selection.generalStar) {
@@ -925,16 +830,15 @@ export function compileZCCombatBuild(
         }
         if (typedModifiers.length) result.push({
             sourceKey: `serverAttrs:${selection.unitId}`, sourceKind: ZCModifierSourceKind.Server, targetUnitId: selection.unitId,
-            appliedModifierIds: [], rawAttributes: {}, statPatch: {}, typedModifiers,
-            skillPlans: [], breakdown: applyZCTypedUnitModifiers(assertUnit(selection.unitId, units), typedModifiers).breakdown,
-            effects: [], unsupportedAttributes: [], configHash: catalogs.adapters.configHash,
+            appliedModifierIds: [], typedModifiers,
+            skillPlans: [], unsupportedAttributes: [], configHash: catalogs.adapters.configHash,
         });
     }
     return result;
 }
 
 function resolveLegacyPatch(base: ZCUnitDefinition, loadouts: readonly ZCCompiledModifierLoadout[]): ZCUnitDefinition {
-    const patches = loadouts.map((loadout) => loadout.statPatch);
+    const patches = loadouts.flatMap((loadout) => loadout.statPatch ? [loadout.statPatch] : []);
     const sum = (key: keyof ZCUnitStatPatch): number => patches.reduce((total, patch) => total + (patch[key] ?? 0), 0);
     const scaled = (value: number, flatKey: keyof ZCUnitStatPatch, pctKey: keyof ZCUnitStatPatch): number => (
         (value + sum(flatKey)) * Math.max(0, 1 + sum(pctKey) / 100)
@@ -952,17 +856,10 @@ function resolveLegacyPatch(base: ZCUnitDefinition, loadouts: readonly ZCCompile
     };
 }
 
-/** 将同一单位命中的静态修正合并为有效定义；绝不修改全局单位目录。*/
-function resolveZCModifiedUnitDefinition(
-    base: ZCUnitDefinition,
-    loadouts: readonly ZCCompiledModifierLoadout[],
+function applyZCTextModifiers(
+    definition: ZCUnitDefinition,
+    matched: readonly ZCCompiledModifierLoadout[],
 ): ZCUnitDefinition {
-    const matched = loadouts.filter((loadout) => loadout.targetUnitId === base.unitId);
-    if (!matched.length) return base;
-    const legacy = matched.filter((loadout) => !loadout.typedModifiers.length);
-    const typed = matched.flatMap((loadout) => loadout.typedModifiers);
-    const afterLegacy = legacy.length ? resolveLegacyPatch(base, legacy) : base;
-    const definition = typed.length ? applyZCTypedUnitModifiers(afterLegacy, typed).definition : afterLegacy;
     const textModifiers = matched.flatMap((loadout) => loadout.textModifiers ?? [])
         .sort((left, right) => left.priority - right.priority);
     if (!textModifiers.length) return definition;
@@ -973,7 +870,7 @@ function resolveZCModifiedUnitDefinition(
         const profile = isNormal ? attackProfile
             : empoweredProfile?.skillId === modifier.skillId ? empoweredProfile : null;
         if (!profile) {
-            throw new Error(`[ZCModifierRuntime] 文本覆盖找不到技能档案：${base.unitId}:${modifier.skillId}`);
+            throw new Error(`[ZCModifierRuntime] 文本覆盖找不到技能档案：${definition.unitId}:${modifier.skillId}`);
         }
         const updated = modifier.statId === 'model'
             ? { ...profile, effectPrefabPath: modifier.value }
@@ -984,44 +881,45 @@ function resolveZCModifiedUnitDefinition(
     return { ...definition, attackProfile, empoweredProfile };
 }
 
-/** 逐单位倍率优先，席位倍率只补未被服务端定值覆盖的属性。*/
+/** 一次结算同一单位的静态数值和战斗属性，席位倍率只补未被服务端定值覆盖的属性。 */
+export function resolveZCUnitCombatStats(
+    base: ZCUnitDefinition,
+    loadouts: readonly ZCCompiledModifierLoadout[],
+    rates?: IZCBattleRates,
+    unitRates?: IZCBattleRates,
+): { definition: ZCUnitDefinition; statPatch: ZCUnitStatPatch } {
+    const matched = loadouts.filter((loadout) => loadout.targetUnitId === base.unitId);
+    const legacy = matched.filter((loadout) => !loadout.typedModifiers.length && loadout.statPatch);
+    const typed = matched.flatMap((loadout) => loadout.typedModifiers);
+    const afterLegacy = legacy.length ? resolveLegacyPatch(base, legacy) : base;
+    const resolved = typed.length
+        ? applyZCTypedUnitModifiers(afterLegacy, typed, false)
+        : { definition: afterLegacy, statPatch: {} };
+    const definition = applyZCTextModifiers(resolved.definition, matched);
+    if (!rates && !unitRates) return { definition, statPatch: resolved.statPatch };
+    const serverOverrides = typed.filter((modifier) => modifier.sourceKind === ZCModifierSourceKind.Server
+        && modifier.domain === ZCModifierDomain.Unit && modifier.operation === ZCStatOperation.Override);
+    const attackRate = unitRates?.attackRate
+        ?? (serverOverrides.some((modifier) => modifier.statId === 'attack') ? undefined : rates?.attackRate);
+    const hpRate = unitRates?.hpRate
+        ?? (serverOverrides.some((modifier) => modifier.statId === 'maxHp') ? undefined : rates?.hpRate);
+    return {
+        definition: {
+            ...definition,
+            attack: attackRate === undefined ? definition.attack : definition.attack * attackRate,
+            maxHp: hpRate === undefined ? definition.maxHp : definition.maxHp * hpRate,
+        },
+        statPatch: resolved.statPatch,
+    };
+}
+
 export function resolveZCUnitDefinition(
     base: ZCUnitDefinition,
     loadouts: readonly ZCCompiledModifierLoadout[],
     rates?: IZCBattleRates,
     unitRates?: IZCBattleRates,
 ): ZCUnitDefinition {
-    const definition = resolveZCModifiedUnitDefinition(base, loadouts);
-    if (!rates && !unitRates) return definition;
-    const serverOverrides = loadouts
-        .filter((loadout) => loadout.sourceKind === 'server' && loadout.targetUnitId === base.unitId)
-        .flatMap((loadout) => loadout.typedModifiers)
-        .filter((modifier) => modifier.domain === ZCModifierDomain.Unit
-            && modifier.operation === ZCStatOperation.Override);
-    const attackRate = unitRates?.attackRate
-        ?? (serverOverrides.some((modifier) => modifier.statId === 'attack') ? undefined : rates?.attackRate);
-    const hpRate = unitRates?.hpRate
-        ?? (serverOverrides.some((modifier) => modifier.statId === 'maxHp') ? undefined : rates?.hpRate);
-    return {
-        ...definition,
-        attack: attackRate === undefined ? definition.attack : definition.attack * attackRate,
-        maxHp: hpRate === undefined ? definition.maxHp : definition.maxHp * hpRate,
-    };
-}
-
-/**
- * 与 resolveZCUnitDefinition 同输入，额外返回新增 9 种 statId 的累加 patch。
- * 这 9 种不在 ZCUnitDefinition 上（没有基础值），只能以 patch 传给战斗结算；已有 8 种已改过 definition。
-*/
-export function resolveZCUnitStatPatch(
-    base: ZCUnitDefinition,
-    loadouts: readonly ZCCompiledModifierLoadout[],
-): ZCUnitStatPatch {
-    const typed = loadouts
-        .filter((loadout) => loadout.targetUnitId === base.unitId)
-        .flatMap((loadout) => loadout.typedModifiers);
-    if (!typed.length) return {};
-    return applyZCTypedUnitModifiers(base, typed).statPatch;
+    return resolveZCUnitCombatStats(base, loadouts, rates, unitRates).definition;
 }
 
 /**

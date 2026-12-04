@@ -8,6 +8,7 @@ import {
     BIGMAP_COMMON_ART_ROOT, BIGMAP_HUD_UI_FILES, BIGMAP_HUD_UI_KEYS, BIGMAP_MAIN_CITY_ART_ROOT,
     BIGMAP_MAIN_HUD_ART_ROOT,
 } from '../assets/script/app/bigmap/application/BigMapArtCatalog';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -67,6 +68,7 @@ function loadModule(path: string, stubs: Record<string, unknown>): Record<string
 function skinModule() {
     const theme = loadModule('assets/script/app/bigmap/view/BigMapTheme.ts', {
         cc: CC_STUB,
+        '../model/BigMapTypes': bigMapTypes,
     });
     return loadModule('assets/script/app/bigmap/view/BigMapSkin.ts', {
         cc: CC_STUB,
@@ -267,7 +269,7 @@ test('主按钮按设计稿换皮，模式按钮的三层结构在 Prefab 中维
     assert.equal(label._isBold, true);
     assert.equal(label._enableOutline, true);
     assert.equal(label._outlineWidth, 2);
-    assert.match(readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8'), /this\.art\.hud\.get\(mode === 'world' \? 'mode_base' : 'mode_world'\)/);
+    assert.match(readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8'), /this\.art\.hud\.get\(mode === BigMapMode\.World \? 'mode_base' : 'mode_world'\)/);
     assert.match(readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8'), /fitBigMapSprite\(this\.modeIcon, icon, this\.modeIconSize, 0, this\.modeIconY\)/);
 });
 

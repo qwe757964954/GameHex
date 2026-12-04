@@ -1,5 +1,6 @@
 import type { NetworkTransport } from '../../core/network/NetworkTransport';
-import type { IHotUpdateConfig, IHotUpdateManagerDependencies, IHotUpdateNativePlan, HotUpdatePlatform } from '../../core/update/HotUpdateTypes';
+import { HotUpdatePlatform } from '../../core/update/HotUpdateTypes';
+import type { IHotUpdateConfig, IHotUpdateManagerDependencies, IHotUpdateNativePlan } from '../../core/update/HotUpdateTypes';
 import { EngineMain } from '../../engine/EngineMain';
 import { CocosBundleRuntime } from './CocosBundleRuntime';
 import { CocosHotUpdateStore } from './CocosHotUpdateStore';
@@ -67,9 +68,9 @@ function createSignatureVerifier(
 }
 
 export function detectHotUpdatePlatform(): HotUpdatePlatform {
-    if (EngineMain.isMiniGameWeiXin) return 'wechat';
-    if (EngineMain.isMiniGameDouyin) return 'douyin';
-    if (EngineMain.isAndroid) return 'android';
-    if (EngineMain.isIOS) return 'ios';
-    return 'web';
+    if (EngineMain.isMiniGameWeiXin) return HotUpdatePlatform.Wechat;
+    if (EngineMain.isMiniGameDouyin) return HotUpdatePlatform.Douyin;
+    if (EngineMain.isAndroid) return HotUpdatePlatform.Android;
+    if (EngineMain.isIOS) return HotUpdatePlatform.Ios;
+    return HotUpdatePlatform.Web;
 }

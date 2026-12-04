@@ -9,6 +9,7 @@ import { RequestGmList, RequestSystemGm } from '../generated/requestMsg/RequestS
 import { GameNet } from '../net/GameNet';
 import { ZC_BATTLE_DEBUG_EVENTS, type IZCDebugDrawCardResult } from '../zcds/application/ZCBattleEvents';
 import { GMUtils } from './GMUtils';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /** GM 指令项（对齐 client 的 { gm, desc } 结构）。 */
 export interface GMCommandDef {
@@ -233,11 +234,11 @@ export class GMCommandTable {
             () => GMCommandTable.tip('GM指令发送成功'),
             () => GMCommandTable.tip('GM指令发送失败'),
         ), { tag: 'GM' });
-        if (status === 'offline') {
+        if (status === NetRequestStatus.Offline) {
             GMCommandTable.tip('未连接游戏服，服务器指令无法发送');
             return false;
         }
-        if (status !== 'ok') GMCommandTable.tip('GM指令未发出（网络忙/未就绪）');
+        if (status !== NetRequestStatus.Ok) GMCommandTable.tip('GM指令未发出（网络忙/未就绪）');
         return true;
     }
 

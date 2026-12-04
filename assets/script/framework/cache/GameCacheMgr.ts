@@ -150,29 +150,29 @@ export class GameCacheMgr extends ScriptObject {
 
     // update
     setEventUpdate(cacheName: string, caller: object, callback: Function) {
-        this.setEvent(cacheName, EventType.onUpdate, caller, callback)
+        this.setEvent(cacheName, EventType.OnUpdate, caller, callback)
     }
 
     removeEventUpdate(cacheName: string, caller: object, callback: Function) {
-        this.removeEvent(cacheName, EventType.onUpdate, caller, callback)
+        this.removeEvent(cacheName, EventType.OnUpdate, caller, callback)
     }
 
     // change
     setEventChange(cacheName: string, caller: object, callback: Function) {
-        this.setEvent(cacheName, EventType.onChange, caller, callback)
+        this.setEvent(cacheName, EventType.OnChange, caller, callback)
     }
 
     removeEventChange(cacheName: string, caller: object, callback: Function) {
-        this.removeEvent(cacheName, EventType.onChange, caller, callback)
+        this.removeEvent(cacheName, EventType.OnChange, caller, callback)
     }
 
     // add
     setEventAdd(cacheName: string, caller: object, callback: Function) {
-        this.setEvent(cacheName, EventType.onAdd, caller, callback)
+        this.setEvent(cacheName, EventType.OnAdd, caller, callback)
     }
 
     removeEventAdd(cacheName: string, caller: object, callback: Function) {
-        this.removeEvent(cacheName, EventType.onAdd, caller, callback)
+        this.removeEvent(cacheName, EventType.OnAdd, caller, callback)
     }
 
     /**获取数据缓存 */

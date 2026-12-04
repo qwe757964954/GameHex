@@ -159,7 +159,7 @@ test('★★★buildChapterSelectRows：金牌行可以不是 100%（占领率�
     ]);
     const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, [14]]]), new Map(), 1);
     assert.equal(rows[0].percent, 25, '进度数字仍是占领率');
-    assert.equal(rows[0].state, CHAPTER_SELECT_STATE.cleared, '状态走首领判据');
+    assert.equal(rows[0].state, CHAPTER_SELECT_STATE.Cleared, '状态走首领判据');
 });
 
 test('buildChapterSelectRows：展示全部章节，未解锁一律锁定', () => {
@@ -178,10 +178,10 @@ test('buildChapterSelectRows：展示全部章节，未解锁一律锁定', () =
     assert.deepEqual(rows.map((row) => row.title), ['第一章', '笑脸章', '飞机章', '第 4 章']);
     assert.deepEqual(rows.map((row) => row.percent), [100, 50, 0, 0]);
     assert.deepEqual(rows.map((row) => row.state), [
-        CHAPTER_SELECT_STATE.cleared,
-        CHAPTER_SELECT_STATE.progress,
-        CHAPTER_SELECT_STATE.locked,
-        CHAPTER_SELECT_STATE.locked,
+        CHAPTER_SELECT_STATE.Cleared,
+        CHAPTER_SELECT_STATE.Progress,
+        CHAPTER_SELECT_STATE.Locked,
+        CHAPTER_SELECT_STATE.Locked,
     ]);
     assert.deepEqual(rows.map((row) => row.current), [false, true, false, false]);
 });
@@ -192,9 +192,9 @@ test('buildChapterSelectRows：没有地图的未解锁章节仍占行（锁定�
     const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, [1]]]), new Map(), 3);
     assert.equal(rows.length, 3, '没有地图的未解锁章节也占行');
     assert.deepEqual(rows.map((row) => row.state), [
-        CHAPTER_SELECT_STATE.cleared,
-        CHAPTER_SELECT_STATE.locked,
-        CHAPTER_SELECT_STATE.locked,
+        CHAPTER_SELECT_STATE.Cleared,
+        CHAPTER_SELECT_STATE.Locked,
+        CHAPTER_SELECT_STATE.Locked,
     ]);
 });
 
@@ -203,7 +203,7 @@ test('buildChapterSelectRows：服务端空列表也至少给第 1 章', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].chapterId, 1);
     assert.equal(rows[0].title, '第 1 章', '没有地图时用兜底标题');
-    assert.equal(rows[0].state, CHAPTER_SELECT_STATE.locked);
+    assert.equal(rows[0].state, CHAPTER_SELECT_STATE.Locked);
 });
 
 test('buildChapterSelectRows：按章节 ID 使用配表名称，保留进度、锁定和缺项兜底', () => {
@@ -239,7 +239,7 @@ async function runChapterSelectLoader(options: {
             configureTerritoryMap: (value: unknown) => value,
             // 加载器靠它认「战斗区域」（区域关占多格 ⇒ 完成度整片算），必须与真实常量同值。
             TERRITORY_SITE_TYPE: {
-                stage: 'stage', boss: 'boss', asyncPvp: 'asyncPvp', fixedResource: 'fixedResource', bonus: 'bonus',
+                Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp', FixedResource: 'fixedResource', Bonus: 'bonus',
             },
         },
         '../model/TerritorySaveStore': { TerritorySaveStore: class {
@@ -320,12 +320,12 @@ test('★★★loadChapterSelectRows：从 levelInfo 认出「本章最后一个
     // 只占了一格（占领率 25%），但占的正是首领那一片 ⇒ 金牌。
     const bossOnly = await runChapterSelectLoader({ chapterConfigs, levelRows, sites, ownedCells: [14] });
     assert.equal(bossOnly.rows[0].percent, 25);
-    assert.equal(bossOnly.rows[0].state, CHAPTER_SELECT_STATE.cleared,
+    assert.equal(bossOnly.rows[0].state, CHAPTER_SELECT_STATE.Cleared,
         '通关 = 通过最后一个首领关卡，占领率只有 25% 也算');
     // 普通关占满、首领没打 ⇒ 不算通关。
     const noBoss = await runChapterSelectLoader({ chapterConfigs, levelRows, sites, ownedCells: [11, 12] });
     assert.equal(noBoss.rows[0].percent, 50);
-    assert.equal(noBoss.rows[0].state, CHAPTER_SELECT_STATE.progress,
+    assert.equal(noBoss.rows[0].state, CHAPTER_SELECT_STATE.Progress,
         '没打首领就不发金牌（哪怕占了别的格）');
 });
 
@@ -345,7 +345,7 @@ test('★★★loadChapterSelectRows：区域关占多格 ⇒ 完成度按整片
     // 每一格（含资源据点）都通了 ⇒ 才是 100%。
     const all = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [11, 13, 14] });
     assert.equal(all.rows[0].percent, 100);
-    assert.equal(all.rows[0].state, CHAPTER_SELECT_STATE.cleared);
+    assert.equal(all.rows[0].state, CHAPTER_SELECT_STATE.Cleared);
     // 资源据点没占 ⇒ 差一格，不许四舍五入成 100%。
     const missingResource = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [11, 13] });
     assert.equal(missingResource.rows[0].percent, 75);

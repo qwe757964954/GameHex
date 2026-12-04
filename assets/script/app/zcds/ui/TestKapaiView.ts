@@ -5,7 +5,7 @@ import {
 import { ensureZCRuntimeCompiled } from '../application/ZCRuntimePrecompiler';
 import {
     buildZCTestKapaiCatalog, damageOfSkill, EMPTY_TEST_KAPAI_CONFIG, factorsOfSkill,
-    formatZCTestKapaiIssue, parseZCTestKapaiConfig, ZCTestKapaiRound,
+    formatZCTestKapaiIssue, parseZCTestKapaiConfig, ZCTestKapaiRound, ZCTestKapaiIssueLevel, ZCTestKapaiSkillKind,
 } from '../model/ZCTestKapaiModel';
 import type {
     ITestKapaiCard, ITestKapaiConfig, ITestKapaiIssue, ITestKapaiSkill, ITestKapaiStat,
@@ -216,7 +216,7 @@ export class TestKapaiView extends Component {
             raw = await this.loadLayoutJson();
         } catch (error) {
             this.collectIssues([{
-                level: 'error',
+                level: ZCTestKapaiIssueLevel.Error,
                 scope: `资源 / ${LAYOUT_PATH}`,
                 detail: `布局配置加载失败：${errorText(error)}`,
             }]);
@@ -241,14 +241,14 @@ export class TestKapaiView extends Component {
             if (!this.isValid) return;
             if (!ready) {
                 this.collectIssues([{
-                    level: 'error',
+                    level: ZCTestKapaiIssueLevel.Error,
                     scope: '运行时配置',
                     detail: '配置编译被取消或未完成（会话是否已重置？）',
                 }]);
             }
         } catch (error) {
             this.collectIssues([{
-                level: 'error',
+                level: ZCTestKapaiIssueLevel.Error,
                 scope: '运行时配置',
                 detail: `pvpCard / pvpSkill / pvpGlobal 编译失败：${errorText(error)}`,
             }]);
@@ -294,13 +294,13 @@ export class TestKapaiView extends Component {
     private collectIssues(issues: readonly ITestKapaiIssue[]): void {
         for (const issue of issues) {
             this.issues.push(issue);
-            if (issue.level === 'error') console.error(formatZCTestKapaiIssue(issue));
+            if (issue.level === ZCTestKapaiIssueLevel.Error) console.error(formatZCTestKapaiIssue(issue));
             else console.warn(formatZCTestKapaiIssue(issue));
         }
     }
 
     private hasConfigError(): boolean {
-        return this.issues.some((issue) => issue.level === 'error' && issue.scope.startsWith('配置'));
+        return this.issues.some((issue) => issue.level === ZCTestKapaiIssueLevel.Error && issue.scope.startsWith('配置'));
     }
 
     /** 清屏色走 Camera；再加一块根尺寸的底块兜住不同 clearFlags 的相机。*/
@@ -548,7 +548,7 @@ export class TestKapaiView extends Component {
     }
 
     private phaseText(skill: ITestKapaiSkill, charge: number): string {
-        if (skill.kind === 'basic') return `攻击间隔 ${formatSeconds(skill.cooldownSeconds)} · ${skill.detail}`;
+        if (skill.kind === ZCTestKapaiSkillKind.Basic) return `攻击间隔 ${formatSeconds(skill.cooldownSeconds)} · ${skill.detail}`;
         if (skill.attacksRequired > 0) return `${skill.triggerText} ${charge}/${skill.attacksRequired}`;
         return `${skill.triggerText} · ${skill.detail}`;
     }
@@ -593,7 +593,7 @@ export class TestKapaiView extends Component {
             runtime.readyAt = this.round.elapsed + skill.cooldownSeconds;
             this.paintSkillCooldown(index, skill.cooldownSeconds);
         }
-        if (skill.kind === 'basic') this.feedEmpoweredCharge();
+        if (skill.kind === ZCTestKapaiSkillKind.Basic) this.feedEmpoweredCharge();
         this.stage?.setRanges(card.attackRange, skill.areaRadius);
         this.flashTitle();
     }
@@ -604,7 +604,7 @@ export class TestKapaiView extends Component {
         if (!card) return;
         for (let index = 0; index < card.skills.length; index += 1) {
             const skill = card.skills[index];
-            if (skill.kind !== 'empowered' || skill.attacksRequired <= 0) continue;
+            if (skill.kind !== ZCTestKapaiSkillKind.Empowered || skill.attacksRequired <= 0) continue;
             const runtime = this.skillRuntime[index];
             runtime.charge += 1;
             if (runtime.charge < skill.attacksRequired) {
@@ -902,8 +902,8 @@ export class TestKapaiView extends Component {
     }
 
     private renderDiagnostics(): void {
-        const errors = this.issues.filter((issue) => issue.level === 'error');
-        const warns = this.issues.filter((issue) => issue.level === 'warn');
+        const errors = this.issues.filter((issue) => issue.level === ZCTestKapaiIssueLevel.Error);
+        const warns = this.issues.filter((issue) => issue.level === ZCTestKapaiIssueLevel.Warn);
         if (!errors.length && !warns.length) {
             this.diagnosticsNode.active = false;
             return;

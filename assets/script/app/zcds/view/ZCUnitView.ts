@@ -10,6 +10,7 @@ import { ZCHealthBarDamageTrail } from './ZCHealthBarDamageTrail';
 import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
+import { ZCUnitBattleState } from '../model/ZCGameTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -585,7 +586,7 @@ export class ZCUnitView extends Component {
                 this.visualNode.setScale(this.visualScale);
                 this.applyOutlineCopyScale(scaleX, scaleY);
             }
-            const attacking = unit.battleState === 'attack';
+            const attacking = unit.battleState === ZCUnitBattleState.Attack;
             // 冲刺（运动霸「拳击冲撞」203301）：冲刺段仍属 `move` 状态，但设计案要求
             // 「开始冲刺时播放循环的攻击动作」—— 所以这一段把移动动作换成攻击动作。
             // spine 的 `setAnimation(0, name, true)` 本身就是循环播放（见 `playClip`），
@@ -593,9 +594,9 @@ export class ZCUnitView extends Component {
             const charging = unit.charging === true;
             // target（索敌）本质是「正在接近目标」的过渡态，追击时每跨一格都会短暂经过，
             // 若把它当 idle 会导致 run 动画被频繁打断成 idle，看起来像「不切换动作」。
-            const moving = unit.battleState === 'move'
-                || unit.battleState === 'moveForward'
-                || unit.battleState === 'target';
+            const moving = unit.battleState === ZCUnitBattleState.Move
+                || unit.battleState === ZCUnitBattleState.MoveForward
+                || unit.battleState === ZCUnitBattleState.Target;
             // 悬空施法（`castLift > 0`）也播攻击动作，理由同 `charging`：设计案要求
             // 「触发特效时，角色在空中循环播放攻击动作」。spine 的 `setAnimation(0, name, true)`
             // 本身就是循环，这里只需要把片段选对。
@@ -609,7 +610,7 @@ export class ZCUnitView extends Component {
             //  落地半秒内被打死的话，窗口没到期会让尸体保持出拳姿势 —— 与 `unit.charging`
             //  那条「每帧先清、别把出拳姿势带进 idle」是同一类事故。
             const casting = unit.castActionUntil !== undefined && now < unit.castActionUntil
-                && unit.battleState !== 'dead';
+                && unit.battleState !== ZCUnitBattleState.Dead;
             const clip = attacking || charging || castLift > 0 || casting
                 ? this.attackClip : moving ? this.moveClip : this.idleClip;
             const attackRestarted = attacking && (unit.completedAttackCount ?? 0) !== this.lastAttackCount;
@@ -617,7 +618,7 @@ export class ZCUnitView extends Component {
             this.lastAttackCount = unit.completedAttackCount ?? 0;
             // 「其他玩家」= 非我方席位，与领地染色 / 城墙敌我判定同一个口径（`owner !== ZCOwner.Player`）。
             // 优先级：阵亡 > 其他玩家 > 原色 —— 阵亡那条 alpha 190 已经在表达状态，再叠一层灰没有额外信息。
-            this.applyVisualTint(unit.battleState === 'dead' ? ZCUnitView.TINT_DEAD
+            this.applyVisualTint(unit.battleState === ZCUnitBattleState.Dead ? ZCUnitView.TINT_DEAD
                 : unit.owner === ZCOwner.Player ? ZCUnitView.TINT_WHITE : ZCUnitView.TINT_OTHER_PLAYER);
         }
 
@@ -632,7 +633,7 @@ export class ZCUnitView extends Component {
         const skeleton = this.outlineCopySkeleton;
         if (!copy || !skeleton) return;
         const isVisible = this.outlineCopyMaterial !== null && this.visualSkeleton !== null
-            && unit.owner !== ZCOwner.Player && unit.battleState !== 'dead';
+            && unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead;
         if (copy.active !== isVisible) {
             copy.active = isVisible;
             // 从隐藏恢复显示时强制重对齐一次动画与轨道时间（防止隐藏期间未 update 导致相位脱节）。
@@ -781,7 +782,7 @@ export class ZCUnitView extends Component {
         this.observedHp = unit.hp;
         // 即使血量未变，时间窗口或死亡状态仍可改变可见性。
         const isVisible = Number.isFinite(unit.maxHp) && unit.maxHp > 0
-            && unit.battleState !== 'dead'
+            && unit.battleState !== ZCUnitBattleState.Dead
             && isHealthBarVisible(this.lastDamagedAt, now);
         if (this.healthBar.node.active !== isVisible) this.healthBar.node.active = isVisible;
         // 扣血白条：被扣掉的那段先变白、0.13s 从右往左缩没。只看比例（不回看 hp），

@@ -24,6 +24,7 @@ import {
     STORE_GIFT_PAGING_UNAVAILABLE,
     STORE_TEXTS,
 } from './StoreTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /** 商城可交互的动作种类。 */
 export type StoreActionKind =
@@ -74,8 +75,8 @@ function tip(message: string): void {
 
 /** 仓库结果转动作结果，失败时给出提示。 */
 function toOutcome(result: StoreRequestResult): StoreActionOutcome {
-    if (result !== 'ok') {
-        tip(result === 'offline' ? STORE_TEXTS.offline : STORE_TEXTS.requestFailed);
+    if (result !== NetRequestStatus.Ok) {
+        tip(result === NetRequestStatus.Offline ? STORE_TEXTS.offline : STORE_TEXTS.requestFailed);
     }
     return result;
 }

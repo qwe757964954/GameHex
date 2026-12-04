@@ -1,9 +1,10 @@
 import { BaseNetState } from "./BaseNetState";
+import { NetStateType } from '../NetSocketBase';
 
 export class IdleNetState extends BaseNetState {
     public static __cname: string = "IdleNetState";
     constructor() {
-        super("idle");
+        super(NetStateType.Idle);
     }
 
     enter(p1?: any, p2?: any, p3?: any) {

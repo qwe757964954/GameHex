@@ -19,6 +19,7 @@ import {
 } from './ChestTypes';
 
 import { READ_TIMEOUT_MS_SLOW as READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 type Result = 'ok' | 'offline' | 'failed' | 'protocol-missing' | 'busy' | 'activation-blocked';
 type TreasureInfo = CmdNewTreasureInfo;
 type ChestChangeListener = (slots: readonly IChestSlotData[]) => void;
@@ -208,7 +209,7 @@ export class NewTreasureRepository {
                     this.replaceInfos(rsp?.infos ?? []);
                     received.value = true;
                 }), { timeoutMs: READ_TIMEOUT_MS, tag: 'NewTreasure' });
-            if (status !== 'ok') return status;
+            if (status !== NetRequestStatus.Ok) return status;
             return received.value ? 'ok' : 'failed';
         } catch (error) {
             console.warn('[NewTreasure] 加载宝箱队列失败', error);

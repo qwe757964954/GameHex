@@ -3,7 +3,10 @@ import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 import type { RankSeatProfiles } from './ZCRankBoard';
 
 /** 战斗统计面板支持的统计维度：造成伤害与承受伤害。 */
-export type ZCDamageStatsMetric = 'damage' | 'taken';
+export enum ZCDamageStatsMetric {
+    Damage = 'damage',
+    Taken = 'taken',
+}
 
 /**
  * 战斗统计的一行（= 一张卡在某一席位的合并数据）。同一张卡的多只兵合并成一行（与 damageCards 同口径）；
@@ -62,7 +65,7 @@ export function damageStatsBarRatio(value: number, total: number): number {
 
 /** 当前页签的数值（已做非负整数收敛）。*/
 export function damageValueOf(unit: IZCDamageStatsUnit, metric: ZCDamageStatsMetric): number {
-    return normalize(metric === 'damage' ? unit.damage : unit.damageTaken);
+    return normalize(metric === ZCDamageStatsMetric.Damage ? unit.damage : unit.damageTaken);
 }
 
 /** 该行是否来自阵容（有卡组下标）。*/

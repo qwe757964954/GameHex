@@ -12,7 +12,7 @@
 import { hexGridNeighborIds } from '../../../core/hex/HexGridLayout';
 import {
     BigMapCityLayer,
-    type BigMapTerrain,
+    BigMapTerrain,
     type IBigMapBaseSite,
     type IBigMapCityConfig,
     type IBigMapCitySite,
@@ -88,9 +88,9 @@ export function bigMapCityRing(world: IBigMapWorldConfig, layer: BigMapCityLayer
 /** 地形权重：靠近中心的出生区保持可走，外围才长石头和水。 */
 function terrainAt(seed: number, hexId: number, ring: number): BigMapTerrain {
     const roll = bigMapRandom(seed, hexId, 7);
-    if (ring <= 2) return 'plain';
-    if (ring <= 6) return roll < 0.72 ? 'plain' : roll < 0.9 ? 'forest' : 'rock';
-    return roll < 0.5 ? 'plain' : roll < 0.72 ? 'forest' : roll < 0.9 ? 'rock' : 'water';
+    if (ring <= 2) return BigMapTerrain.Plain;
+    if (ring <= 6) return roll < 0.72 ? BigMapTerrain.Plain : roll < 0.9 ? BigMapTerrain.Forest : BigMapTerrain.Rock;
+    return roll < 0.5 ? BigMapTerrain.Plain : roll < 0.72 ? BigMapTerrain.Forest : roll < 0.9 ? BigMapTerrain.Rock : BigMapTerrain.Water;
 }
 
 /** 把一个锚点扩成 `size` 格的连通块（BFS，只吃空格）。返回实际占到的格 + 剩余缺口。 */

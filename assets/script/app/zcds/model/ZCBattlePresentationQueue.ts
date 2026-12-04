@@ -3,10 +3,12 @@ import {
 } from '../../../core/hex/HexFlipPresentation';
 import type { ZCAttackTrait } from './ZCCombatCatalog';
 import type {
-    ZCBuildingDestruction, ZCBuildingShake, ZCBuildingType, ZCCardReveal, ZCFloatText, ZCFloatTextKind,
-    ZCHexActivation, ZCHitFx, ZCHitFxSurface, ZCMonsterDeath, ZCNeutralReward, ZCSkillAnnounce,
+    ZCBuildingDestruction, ZCBuildingShake, ZCBuildingType, ZCCardReveal, ZCCombatAudioCueEvent,
+    ZCFloatText, ZCFloatTextKind, ZCHexActivation, ZCHitFx, ZCHitFxSurface, ZCMonsterDeath, ZCNeutralReward,
+    ZCSkillAnnounce,
 } from './ZCGameTypes';
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';
+import { ZCCombatTargetKind, ZCExtraFloatTextKind } from './ZCGameTypes';
 
 const FLOAT_TEXT_CAP = 96;
 export const ZC_PORTAL_FLIGHT_SECONDS = 0.6;
@@ -35,6 +37,10 @@ const EMPTY_BUILDING_DESTRUCTIONS: readonly Readonly<ZCBuildingDestruction>[] = 
 const MONSTER_DEATH_CAP = 8;
 /** 空野怪陨落队列的共享实例（同上）。*/
 const EMPTY_MONSTER_DEATHS: readonly Readonly<ZCMonsterDeath>[] = [];
+/** 一次性战斗音效提示上限，取走即空，避免未渲染时无限增长。 */
+const AUDIO_CUE_CAP = 64;
+/** 空音效队列共享实例，避免无提示时额外分配。 */
+const EMPTY_AUDIO_CUES: readonly Readonly<ZCCombatAudioCueEvent>[] = [];
 /**
  * 中立资源领取通知队列的上限。一局里同时段被领的中立资源撑死个位数，
  * 上限只兜「渲染层没在跑还持续领」的极端情况 —— 丢最旧。
@@ -200,6 +206,8 @@ export class ZCBattlePresentationQueue {
     private buildingDestructionQueue: ZCBuildingDestruction[] = [];
     /** 中立资源野怪陨落通知队列（同上：取走即空）。*/
     private monsterDeathQueue: ZCMonsterDeath[] = [];
+    /** 一次性战斗音效提示队列（取走即空）。 */
+    private audioCueQueue: ZCCombatAudioCueEvent[] = [];
     private neutralRewardQueue: ZCNeutralReward[] = [];
     /** 通报队列 = 当前还在屏幕上的那几条（并列展示，过期即摘，见 `pushSkillAnnounce`）。*/
     private readonly skillAnnounceQueue: ZCSkillAnnounce[] = [];
@@ -210,6 +218,7 @@ export class ZCBattlePresentationQueue {
     private nextBuildingShakeId = 1;
     private nextBuildingDestructionId = 1;
     private nextMonsterDeathId = 1;
+    private nextAudioCueId = 1;
     private nextNeutralRewardId = 1;
     private nextSkillAnnounceId = 1;
 
@@ -221,7 +230,7 @@ export class ZCBattlePresentationQueue {
     get skillAnnounces(): readonly Readonly<ZCSkillAnnounce>[] { return this.skillAnnounceQueue; }
 
     pushFloatText(input: Readonly<IZCFloatTextOptions>): ZCFloatText | null {
-        if (!Number.isFinite(input.value) || (input.value <= 0 && input.kind !== 'miss')) return null;
+        if (!Number.isFinite(input.value) || (input.value <= 0 && input.kind !== ZCExtraFloatTextKind.Miss)) return null;
         const text: ZCFloatText = {
             id: this.nextFloatTextId++,
             kind: input.kind,
@@ -252,7 +261,7 @@ export class ZCBattlePresentationQueue {
             trait: input.trait,
             owner: input.owner,
             //  缺省 = 打在单位身上（老调用点行为逐字不变）。
-            surface: input.surface ?? 'unit',
+            surface: input.surface ?? ZCCombatTargetKind.Unit,
             // 非有限值 / 非正数一律归 1：尺寸系数是渲染层直接乘进 `setScale` 的，
             // 混进 NaN 会让节点缩放变成 NaN（整只特效消失，且不报错）。
             targetScale: Number.isFinite(input.targetScale) && (input.targetScale as number) > 0
@@ -438,6 +447,21 @@ export class ZCBattlePresentationQueue {
         return drained;
     }
 
+    /** 推送一条战斗音效提示；须仅在真实施法/开火当拍触发。 */
+    pushAudioCue(input: Omit<ZCCombatAudioCueEvent, 'id'>): void {
+        if (!Number.isFinite(input.startedAt)) return;
+        this.audioCueQueue.push({ id: this.nextAudioCueId++, ...input });
+        while (this.audioCueQueue.length > AUDIO_CUE_CAP) this.audioCueQueue.shift();
+    }
+
+    /** 取走全部待播战斗音效提示（返回后队列即空）。 */
+    drainAudioCues(): readonly Readonly<ZCCombatAudioCueEvent>[] {
+        if (!this.audioCueQueue.length) return EMPTY_AUDIO_CUES;
+        const drained = this.audioCueQueue;
+        this.audioCueQueue = [];
+        return drained;
+    }
+
     activationOf(hexId: number): Readonly<ZCHexActivation> | null {
         for (let index = this.hexActivationQueue.length - 1; index >= 0; index -= 1) {
             const activation = this.hexActivationQueue[index];
@@ -482,6 +506,7 @@ export class ZCBattlePresentationQueue {
         // 同步清空建筑摧毁队列，避免跨局复用时延续上一局的序列编号。
         this.buildingDestructionQueue.length = 0;
         this.monsterDeathQueue.length = 0;
+        this.audioCueQueue.length = 0;
         this.neutralRewardQueue.length = 0;
         this.skillAnnounceQueue.length = 0;
         //  串行游标也要归零：留着上一局的时间点会让新一局第一条通报永远排在未来。
@@ -492,6 +517,7 @@ export class ZCBattlePresentationQueue {
         this.nextBuildingShakeId = 1;
         this.nextBuildingDestructionId = 1;
         this.nextMonsterDeathId = 1;
+        this.nextAudioCueId = 1;
         this.nextNeutralRewardId = 1;
         this.nextSkillAnnounceId = 1;
     }

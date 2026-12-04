@@ -1,38 +1,7 @@
-/**
- * 技能属性修正兼容执行器（skillAttrModifier）。
- *
- * 按编号执行多条修正指令：属性类修改直接写入属性包，结构与行为类修改转为命令输出。
-*/
-
-export type ZCModifierType =
-    | '卡牌进卡池'
-    | '修改属性'
-    | '增加buff'
-    | '挂载buff'
-    | '添加兵种buff'
-    | '添加拒马buff'
-    | '添加兵种buff列表'
-    | '替换属性'
-    | '使用卡牌'
-    | '修改兵种'
-    | '添加兵种'
-    | '添加召唤物'
-    | '添加武将'
-    | '添加近卫'
-    | '添加主公技'
-    | '添加技能'
-    | '修改技能'
-    | '替换初始卡牌'
-    | '修改射程'
-    | '出场携带'
-    | '开局招募'
-    | '替换描述'
-    | '修改皮肤'
-    | '修改出兵'
-    | string;
+/* 旧表索引与技能公式属性包。 */
 
 export interface ZCModifierOperation {
-    type: ZCModifierType;
+    type: string;
     /** 多数条目为对象结构；添加兵种 buff 列表等类型直接传数组。*/
     data: unknown;
 }
@@ -50,24 +19,6 @@ export interface ZCGeneralStarRecord {
     modify: readonly number[];
     impactData: readonly number[];
 }
-
-export interface ZCModifierCommand {
-    modifierId: number;
-    type: ZCModifierType;
-    data: unknown;
-}
-
-export interface ZCModifierExecutionResult {
-    attributes: Readonly<Record<string, unknown>>;
-    commands: readonly ZCModifierCommand[];
-    appliedModifierIds: readonly number[];
-}
-
-export type ZCModifierHandler = (
-    modifierId: number,
-    operation: ZCModifierOperation,
-    state: { attributes: Record<string, unknown>; commands: ZCModifierCommand[] },
-) => void;
 
 function asObject(value: unknown): Record<string, unknown> {
     return value && typeof value === 'object' && !Array.isArray(value)
@@ -128,62 +79,39 @@ export function indexGeneralStarRows(rows: readonly Record<string, unknown>[]): 
     return result;
 }
 
-/** 可注册占城专用处理器；未注册的旧行为会保留成命令，不会静默丢失。*/
-export class ZCModifierExecutor {
-    private readonly handlers = new Map<string, ZCModifierHandler>();
-
-    constructor() {
-        this.register('修改属性', (modifierId, operation, state) => {
-            for (const [key, value] of Object.entries(asObject(operation.data))) {
-                if (typeof value === 'number' && typeof state.attributes[key] === 'number') {
-                    state.attributes[key] = Number(state.attributes[key]) + value;
-                } else if (typeof value === 'number' && state.attributes[key] == null) {
-                    state.attributes[key] = value;
-                } else {
-                    state.attributes[key] = value;
-                }
-            }
-        });
-        this.register('替换属性', (_modifierId, operation, state) => {
-            Object.assign(state.attributes, asObject(operation.data));
-        });
-    }
-
-    register(type: ZCModifierType, handler: ZCModifierHandler): this {
-        this.handlers.set(type, handler);
-        return this;
-    }
-
-    execute(
-        modifierIds: readonly number[],
-        catalog: ReadonlyMap<number, ZCModifierRecord>,
-        initialAttributes: Readonly<Record<string, unknown>> = {},
-    ): ZCModifierExecutionResult {
-        const state = { attributes: { ...initialAttributes }, commands: [] as ZCModifierCommand[] };
-        const appliedModifierIds: number[] = [];
-        for (const modifierId of modifierIds) {
-            const record = catalog.get(modifierId);
-            if (!record) throw new Error(`[ZCModifierEngine] 找不到修改器 ${modifierId}`);
-            appliedModifierIds.push(modifierId);
-            for (const operation of record.modify) {
-                const handler = this.handlers.get(operation.type);
-                if (handler) handler(modifierId, operation, state);
-                else state.commands.push({ modifierId, type: operation.type, data: operation.data });
-            }
-        }
-        return { attributes: state.attributes, commands: state.commands, appliedModifierIds };
-    }
+export interface IZCFormulaModifier {
+    readonly replace: boolean;
+    readonly values: Readonly<Record<string, unknown>>;
 }
 
-/** 执行武将指定星级的出战修改器与升星影响数据。*/
-export function executeGeneralStarModifiers(
-    generalId: number,
-    star: number,
-    generalStars: ReadonlyMap<string, ZCGeneralStarRecord>,
-    modifierCatalog: ReadonlyMap<number, ZCModifierRecord>,
-    executor = new ZCModifierExecutor(),
-): ZCModifierExecutionResult {
-    const row = generalStars.get(`${generalId}:${star}`);
-    if (!row) return { attributes: {}, commands: [], appliedModifierIds: [] };
-    return executor.execute([...row.modify, ...row.impactData], modifierCatalog);
+/** 保留旧技能公式所用的属性操作顺序。 */
+export function collectZCFormulaModifiers(
+    modifierIds: readonly number[],
+    catalog: ReadonlyMap<number, ZCModifierRecord>,
+): readonly IZCFormulaModifier[] {
+    const modifiers: IZCFormulaModifier[] = [];
+    for (const modifierId of modifierIds) {
+        const record = catalog.get(modifierId);
+        if (!record) throw new Error(`[ZCModifierEngine] 找不到修改器 ${modifierId}`);
+        for (const operation of record.modify) {
+            if (operation.type === '修改属性' || operation.type === '替换属性') {
+                modifiers.push({ replace: operation.type === '替换属性', values: asObject(operation.data) });
+            }
+        }
+    }
+    return modifiers;
+}
+
+/** 同名属性在多个构筑来源之间继续按加法和替换规则处理。 */
+export function applyZCFormulaModifiers(
+    attributes: Record<string, unknown>,
+    modifiers: readonly IZCFormulaModifier[],
+): void {
+    for (const { replace, values } of modifiers) {
+        for (const [key, value] of Object.entries(values)) {
+            const previous = attributes[key];
+            attributes[key] = !replace && typeof value === 'number' && typeof previous === 'number'
+                ? previous + value : value;
+        }
+    }
 }

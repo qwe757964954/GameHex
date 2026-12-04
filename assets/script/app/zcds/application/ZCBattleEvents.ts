@@ -4,7 +4,7 @@ import type { IZCGuidePreparedContent } from '../model/ZCGuideConfig';
 import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
 import type { IZCSettlementOptions } from '../ui/ZCSettlementPage';
 
-// 订阅方按事件来源识别当前对局的展示实例。
+// 单局运行期与结算事件；订阅方随当前对局会话或组合层生命周期解绑。
 export const ZC_BATTLE_EVENTS = {
     PVE_RESULT: 'zcds:battle:pve-result',
     RUNTIME_DESTROYED: 'zcds:battle:runtime-destroyed',
@@ -38,7 +38,10 @@ export interface IZCDebugDrawCardResult {
     readonly message: string;
 }
 
-export type ZCBattlePopupPhase = 'runtime' | 'settlement';
+export enum ZCBattlePopupPhase {
+    Runtime = 'runtime',
+    Settlement = 'settlement',
+}
 
 export type ZCBattlePopupCommand =
     | { readonly kind: 'openGuide'; readonly content: IZCGuidePreparedContent }
@@ -70,5 +73,5 @@ export interface IZCBattleResult {
 
 export interface IZCBattleShowTip { readonly message: string; }
 
-/** 引擎只给帧脉冲，单局控制器按来源消费。*/
+/** 引擎只给帧脉冲，由当前对局运行控制器消费。*/
 export interface IZCBattleFrame { readonly dt: number; }

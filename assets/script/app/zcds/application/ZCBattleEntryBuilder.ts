@@ -4,6 +4,7 @@ import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../mod
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import type { IZCGameEntry, ZCGameEntryParams } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
+import { ZCGameEntryMode } from './ZCGameEntry';
 
 /** 单次返回参数随导航传递，领地页按章节与格子恢复焦点。*/
 export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'pveContext'>) {
@@ -32,7 +33,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     // 本地关卡名单只在离线时使用；提前裁剪会把正式回包里的英雄在构筑前丢掉。
     // 塔防（首领）关是例外：拿到 `battle` 也要裁，否则整份敌方卡池全上，`npcTeam.npcCard`
     // 配的卡组读不到；出怪卡由 `pveDefence.cards` 兜底，裁掉不丢服务端阵容。
-    const clipToLevelCards = requestedEnemyCards.size > 0 && (!battle || (pve && pve.mode === 'defence'));
+    const clipToLevelCards = requestedEnemyCards.size > 0 && (!battle || (pve && pve.mode === ZCGameEntryMode.Defence));
     // 塔防关的抽卡池只认卡牌组（`npcTeam.npcCard` 的投影）；`enemyCardIds` 混着出怪表的波次怪，
     // NPC 会把它们当兵种建出来。卡牌组为空时退回 `enemyCardIds`，无队伍配置的关卡行为不变。
     const defenceTeamCards = new Set((pve?.enemyTeamCardIds ?? []).flat().map(String));
@@ -40,7 +41,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     const pveEnemyDeck = clipToLevelCards
         ? baseConfig.enemyDeck.filter((card) => poolCardIds.has(card.id))
         : baseConfig.enemyDeck;
-    const pveDefence = pve && pve.mode === 'defence' && pve.waves.length > 0 ? {
+    const pveDefence = pve && pve.mode === ZCGameEntryMode.Defence && pve.waves.length > 0 ? {
         cards: baseConfig.enemyDeck.filter(card => pve.waves.some(wave => String(wave.pvpCardId) === card.id)),
         waves: pve.waves
             .filter((wave) => wave.monsterCount > 0 && wave.showAtSeconds >= 0)
@@ -64,7 +65,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     } : undefined;
     const matchConfig = pve ? { ...baseConfig } : baseConfig;
     if (pve) {
-        if (pve.mode === 'defence') matchConfig.captainSpawnSeconds = 0;
+        if (pve.mode === ZCGameEntryMode.Defence) matchConfig.captainSpawnSeconds = 0;
         // 关卡 PVE 除本机席位外都是 NPC 队伍，伤害飘字按「玩家 / 非玩家」分流
         //（见 `ZCMatchConfig.npcOwners`）；PVP 匹配不写这一格。
         matchConfig.npcOwners = ownersForPlayerCount(pve.playerCount)
@@ -79,7 +80,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
         if (pveEnemyDeck.length > 0) matchConfig.enemyDeck = pveEnemyDeck;
         // 塔防关的敌方阵容来自本地卡牌组，服务端回包里 NPC 席位没有 heroIds，
         // 必须声明不再按花名册重建，否则抽卡池只剩系统卡（金矿）。见 `ZCMatchConfig.npcDeckFromTeam`。
-        if (pve.mode === 'defence' && defenceTeamCards.size > 0 && pveEnemyDeck.length > 0) {
+        if (pve.mode === ZCGameEntryMode.Defence && defenceTeamCards.size > 0 && pveEnemyDeck.length > 0) {
             matchConfig.npcDeckFromTeam = true;
         }
         if (pveDefence && pveDefence.waves.length > 0) matchConfig.pveDefence = pveDefence;

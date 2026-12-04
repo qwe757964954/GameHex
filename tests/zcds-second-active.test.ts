@@ -210,11 +210,11 @@ test('自身施法：净化只解减益，增益留着', () => {
     });
     harness.statusSystem.register({
         id: 'slow', name: 'slow', durationSeconds: 30, maxStacks: 1, refreshPolicy: 1,
-        statMods: { moveSpeedPct: -30 }, behavior: { kind: 'none' },
+        statMods: { moveSpeedPct: -30 },
     });
     harness.statusSystem.register({
         id: 'buff', name: 'buff', durationSeconds: 30, maxStacks: 1, refreshPolicy: 1,
-        statMods: { attackPct: 20 }, behavior: { kind: 'none' },
+        statMods: { attackPct: 20 },
     });
     harness.statusSystem.apply('1', 'slow', { at: 1, durationSeconds: 30 });
     harness.statusSystem.apply('1', 'buff', { at: 1, durationSeconds: 30 });

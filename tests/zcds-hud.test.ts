@@ -5,6 +5,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { buildSeatProfiles } from '../assets/script/app/zcds/model/ZCRankBoard';
+import { ZCGameStatus, ZCUnitBattleState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -184,6 +185,7 @@ function createHud(
         '../../../vscrollview/VScrollView': { VirtualScrollView: class {} },
         '../../HeadArt': { HeadArt: { loadHeadFrame: async () => headFrameResult } },
         '../model/ZCCombatCatalog': { getPlayerDeck: () => [{ name: '测试卡' }] },
+        '../model/ZCGameTypes': { ZCGameStatus, ZCUnitBattleState },
         // R22 相机：HUD 的倍率**默认值**直接从模型层取（`ZC_MAP_ZOOM_*_DEFAULT`），
         // 所以这是**值导入**、不是 `import type`，夹具必须给（不给会在 require 期断言炸掉）。
         '../model/ZCMapConfig': loadPureModule('assets/script/app/zcds/model/ZCMapConfig.ts'),

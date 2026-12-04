@@ -5,6 +5,9 @@ import test from 'node:test';
 import ts from 'typescript';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { BigMapUiEvent } from '../assets/script/app/bigmap/application/BigMapEvents';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
+import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 
 const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapInfoPopup.prefab', 'utf8'));
 const node = (name: string) => objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === name);
@@ -123,6 +126,9 @@ test('详情加载期间换目标只打开一次并使用最新内容，关闭�
             closeByClass: (type: unknown) => cancelled.push(type) } } };
         if (id.endsWith('/PopupDef')) return { PopupCloseReason: { Force: 3 } };
         if (id.endsWith('/Toast')) return { Toast: { show: (text: string) => tips.push(text) } };
+        if (id.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (id.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (id.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         return {};
     } });
     const page = new exports.BigMapPage();

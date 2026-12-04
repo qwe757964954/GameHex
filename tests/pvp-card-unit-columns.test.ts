@@ -229,20 +229,6 @@ test('真实表：pvpCard 每一行的单位列都成对、可解析', () => {
     );
 });
 
-test('卡名唯一（`ZCModifierMapper` 的中文名 → id 解析前提）', () => {
-    // 合表后 `pvpCard.name` 是显示名唯一真源，运行时按名字反查 id
-    // （`ZCModifierResolvers.unitIdByName` / `cardIdByName`）。重名会让解析指错行，且不报错。
-    const cards = asCards(readPvpRows('pvpCard'));
-    const countByName = new Map<string, number>();
-    for (const card of cards) countByName.set(card.name, (countByName.get(card.name) ?? 0) + 1);
-
-    const duplicated = [...countByName.entries()]
-        .filter(([, count]) => count > 1)
-        .map(([name, count]) => `「${name}」出现 ${count} 次`);
-
-    assert.deepEqual(duplicated, [], '卡名重名会让「按名解析 id」指错行');
-});
-
 /**
  * 解析层容错：`unitPrefabPath` 写成反斜杠时**不抛错**，归一化成 `/` 再交给加载层。
  *

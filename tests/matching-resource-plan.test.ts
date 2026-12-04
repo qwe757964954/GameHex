@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    ARTIFACT_ART_ROOT, CARD_ROLE_ICON_BY_ATTACK, HEAD_ART_ROOT, ICON_ART_ROOT,
+    ARTIFACT_ART_ROOT, CARD_ROLE_ICON_BY_CLASS, HEAD_ART_ROOT, ICON_ART_ROOT,
     MATCH_ART_ROOT, MATCH_CARD_FRAME_ART, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS,
 } from '../assets/script/app/ArtPaths';
 import { buildMatchProfileLookup } from '../assets/script/app/battle/BattleStartModel';
@@ -45,7 +45,7 @@ test('buildMatchingArtPlan 纯函数计算匹配所需全部美术描述符', ()
     }
 
     // 4. 职业角标
-    for (const name of Object.values(CARD_ROLE_ICON_BY_ATTACK)) {
+    for (const name of Object.values(CARD_ROLE_ICON_BY_CLASS)) {
         assert.ok(plan.some(art => art.root === ICON_ART_ROOT && art.name === name), `缺少职业角标: ${name}`);
     }
 

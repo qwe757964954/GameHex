@@ -1,18 +1,15 @@
 import { ResourceScope } from '../../../core/asset/ResourceScope';
-import { type ScopedRequestOutcome, toCount, withTimeout } from '../../net/RequestGuard';
+import { type ScopedRequestOutcome, toCount, withTimeout, ScopedRequestStatus } from '../../net/RequestGuard';
 import {
     bigMapServerInstanceId, bigMapServerRecord, bigMapServerUint, normalizeBigMapBuild,
     normalizeBigMapBuildInfo, normalizeBigMapBuildQueue, normalizeBigMapGameInfo, projectBigMapServerBase,
-    type BigMapSlgActionKind, type BigMapSlgResultStatus,
+    BigMapSlgActionKind, BigMapSlgRequestName, BigMapSlgResultStatus,
     type IBigMapServerBuild, type IBigMapServerBuildInfo, type IBigMapServerGameInfo,
 } from '../model/BigMapServerState';
 import type { IBigMapBaseState, IBigMapConfig } from '../model/BigMapTypes';
 
-export type { BigMapSlgActionKind, BigMapSlgResultStatus };
-
-export type IBigMapSlgRequestName = 'CmdSlgActionUpdateReqMsg' | 'CmdSlgGameInfoReqMsg' | 'CmdSlgBuildInfoReqMsg'
-    | 'CmdSlgBuildReqMsg' | 'CmdSlgBuildUpgradeReqMsg' | 'CmdSlgBuildCancelReqMsg' | 'CmdSlgBuildMoveReqMsg'
-    | 'CmdSlgBuildCollectReqMsg' | 'CmdSlgBuildUnlockQueueReqMsg';
+export { BigMapSlgActionKind, BigMapSlgRequestName, BigMapSlgResultStatus };
+export type IBigMapSlgRequestName = BigMapSlgRequestName;
 
 /** 请求体只承载标量与实例 ID 列表，批量协议（领取产出）用数组。 */
 export type IBigMapSlgRequestBody = Readonly<Record<string, number | readonly number[]>>;
@@ -33,13 +30,13 @@ export interface IBigMapSlgReward { readonly resId: number; readonly amount: num
 export type IBigMapSlgResult =
     | {
         readonly ok: true;
-        readonly status: 'ok';
+        readonly status: BigMapSlgResultStatus.Ok;
         readonly action: BigMapSlgActionKind;
         readonly rewards?: readonly IBigMapSlgReward[];
     }
     | {
         readonly ok: false;
-        readonly status: Exclude<BigMapSlgResultStatus, 'ok'>;
+        readonly status: Exclude<BigMapSlgResultStatus, BigMapSlgResultStatus.Ok>;
     };
 
 /** 页级服务端状态。超时不重试写请求，不本地结算资源或完成队列。 */
@@ -142,7 +139,7 @@ export class BigMapSlgRepository {
     }
 
     private async loadGame(): Promise<boolean> {
-        const response = await this.fetch('CmdSlgGameInfoReqMsg', {});
+        const response = await this.fetch(BigMapSlgRequestName.CmdSlgGameInfoReqMsg, {});
         if (this.scope.disposed) return false;
         const info = normalizeBigMapGameInfo(response?.info);
         if (!info) return false;
@@ -191,7 +188,7 @@ export class BigMapSlgRepository {
         do {
             this.refreshAgain = false;
             const revision = this.revision;
-            const response = await this.fetch('CmdSlgBuildInfoReqMsg', {});
+            const response = await this.fetch(BigMapSlgRequestName.CmdSlgBuildInfoReqMsg, {});
             if (this.scope.disposed) return false;
             const info = normalizeBigMapBuildInfo(response?.info);
             if (!info) this.reportSnapshotRejected(response);
@@ -235,7 +232,7 @@ export class BigMapSlgRepository {
     }
 
     private async loadAction(): Promise<boolean> {
-        const response = await this.fetch('CmdSlgActionUpdateReqMsg', {});
+        const response = await this.fetch(BigMapSlgRequestName.CmdSlgActionUpdateReqMsg, {});
         const remaining = bigMapServerUint(bigMapServerRecord(response?.info)?.nextRevertTime);
         if (this.scope.disposed || remaining === null) return false;
         //`nextRevertTime` 是剩余秒数，不是 Unix 时间，也不代表当前行动力数量 ——
@@ -303,23 +300,23 @@ export class BigMapSlgRepository {
         //抓包看到"没有 CmdSlgBuildReqMsg"时，这一行能立刻区分「压根没进来」和「进来了但被门禁挡」。
         console.log(`[BigMap] 提交建造 ${buildingId}@${position}，ready=${this.ready}`
             + `（info=${this.info ? '有' : '无'} dirty=${this.isBuildDirty}）`);
-        return this.write('CmdSlgBuildReqMsg', { buildingId, position, instant: instant ? 1 : 0 }, (rsp) => {
+        return this.write(BigMapSlgRequestName.CmdSlgBuildReqMsg, { buildingId, position, instant: instant ? 1 : 0 }, (rsp) => {
             const build = normalizeBigMapBuild(rsp.build);
             return build && build.buildingId === buildingId && build.position === position && this.applyBuildResponse(build, rsp.queue);
-        }, 'built');
+        }, BigMapSlgActionKind.Built);
     }
 
     upgrade(instanceId: number, instant = false): Promise<IBigMapSlgResult> {
         if (!this.hasInstance(instanceId)) return this.invalid();
-        return this.write('CmdSlgBuildUpgradeReqMsg', { buildInstId: instanceId, instant: instant ? 1 : 0 }, (rsp) => {
+        return this.write(BigMapSlgRequestName.CmdSlgBuildUpgradeReqMsg, { buildInstId: instanceId, instant: instant ? 1 : 0 }, (rsp) => {
             const build = normalizeBigMapBuild(rsp.build);
             return build && build.instanceId === instanceId && this.applyBuildResponse(build, rsp.queue);
-        }, 'upgraded');
+        }, BigMapSlgActionKind.Upgraded);
     }
 
     cancel(instanceId: number): Promise<IBigMapSlgResult> {
         if (!this.hasInstance(instanceId)) return this.invalid();
-        return this.write('CmdSlgBuildCancelReqMsg', { buildInstId: instanceId }, (rsp) => {
+        return this.write(BigMapSlgRequestName.CmdSlgBuildCancelReqMsg, { buildInstId: instanceId }, (rsp) => {
             if (!this.info || bigMapServerInstanceId(rsp.buildInstId) !== instanceId) return false;
             const build = rsp.build == null ? null : normalizeBigMapBuild(rsp.build);
             if (rsp.build != null && (!build || build.instanceId !== instanceId)) return false;
@@ -329,15 +326,15 @@ export class BigMapSlgRepository {
             const builds = this.info.builds.filter((item) => item.instanceId !== instanceId);
             if (build) builds.push(build);
             return this.apply({ ...this.info, builds, queues: this.info.queues.filter((queue) => queue.instanceId !== instanceId) });
-        }, 'cancelled');
+        }, BigMapSlgActionKind.Cancelled);
     }
 
     move(instanceId: number, position: number): Promise<IBigMapSlgResult> {
         if (!this.hasInstance(instanceId) || !this.validPosition(position)) return this.invalid();
-        return this.write('CmdSlgBuildMoveReqMsg', { buildInstId: instanceId, position }, (rsp) => {
+        return this.write(BigMapSlgRequestName.CmdSlgBuildMoveReqMsg, { buildInstId: instanceId, position }, (rsp) => {
             const build = normalizeBigMapBuild(rsp.build);
             return build && build.instanceId === instanceId && build.position === position && this.replaceBuild(build);
-        }, 'moved');
+        }, BigMapSlgActionKind.Moved);
     }
 
     /** 批量领取：服务端按实例列表一次结算，并回写这些建筑的权威状态。 */
@@ -345,7 +342,7 @@ export class BigMapSlgRepository {
         if (instanceIds.length === 0 || instanceIds.some((id) => !this.hasInstance(id))) return this.invalid();
         const requested = new Set(instanceIds);
         let rewards: IBigMapSlgReward[] = [];
-        return this.write('CmdSlgBuildCollectReqMsg', { buildInstIds: instanceIds }, (rsp) => {
+        return this.write(BigMapSlgRequestName.CmdSlgBuildCollectReqMsg, { buildInstIds: instanceIds }, (rsp) => {
             if (!Array.isArray(rsp.tlCmdGoods)) return false;
             const parsed: IBigMapSlgReward[] = [];
             for (const item of rsp.tlCmdGoods) {
@@ -370,15 +367,15 @@ export class BigMapSlgRepository {
             if (updated.size === 0) return true;
             return this.apply({ ...this.info,
                 builds: this.info.builds.map((build) => updated.get(build.instanceId) ?? build) });
-        }, 'collected').then((result) => result.ok ? { ...result, rewards } : result);
+        }, BigMapSlgActionKind.Collected).then((result) => result.ok ? { ...result, rewards } : result);
     }
 
     unlockQueue(queueId: number): Promise<IBigMapSlgResult> {
         if (!this.info || queueId !== this.info.unlockQueue + 1 || queueId > this.config.queue.maxBuildQueue) return this.invalid();
-        return this.write('CmdSlgBuildUnlockQueueReqMsg', { queueId }, (rsp) => {
+        return this.write(BigMapSlgRequestName.CmdSlgBuildUnlockQueueReqMsg, { queueId }, (rsp) => {
             const count = bigMapServerUint(rsp.unlockQueue);
             return this.info && count === queueId && this.apply({ ...this.info, unlockQueue: count });
-        }, 'unlocked');
+        }, BigMapSlgActionKind.Unlocked);
     }
 
     dispose(): void {
@@ -391,71 +388,71 @@ export class BigMapSlgRepository {
     private hasInstance(id: number): boolean {
         return bigMapServerInstanceId(id) !== null && !!this.info?.builds.some((build) => build.instanceId === id);
     }
-    private fail(status: Exclude<BigMapSlgResultStatus, 'ok'>): IBigMapSlgResult {
+    private fail(status: Exclude<BigMapSlgResultStatus, BigMapSlgResultStatus.Ok>): IBigMapSlgResult {
         return { ok: false, status };
     }
     private invalid(): Promise<IBigMapSlgResult> {
-        return Promise.resolve(this.fail('invalid'));
+        return Promise.resolve(this.fail(BigMapSlgResultStatus.Invalid));
     }
 
     /** 超时 / 异常都没有结论：服务端可能已执行，按「未确认」交给写链路只重拉、不重发。 */
     private async request(name: IBigMapSlgRequestName, body: IBigMapSlgRequestBody): Promise<IBigMapSlgRequestOutcome> {
-        if (this.scope.disposed) return { status: 'offline' };
+        if (this.scope.disposed) return { status: ScopedRequestStatus.Offline };
         try {
             return await withTimeout(this.gateway.request(name, body), this.timeoutMs,
-                (): IBigMapSlgRequestOutcome => ({ status: 'unconfirmed' }));
+                (): IBigMapSlgRequestOutcome => ({ status: ScopedRequestStatus.Unconfirmed }));
         } catch {
-            return { status: 'unconfirmed' };
+            return { status: ScopedRequestStatus.Unconfirmed };
         }
     }
 
     /** 读请求只关心回包；没有结论或回包不是对象，一律当「这次没拿到」。 */
     private async fetch(name: IBigMapSlgRequestName, body: IBigMapSlgRequestBody): Promise<Record<string, unknown> | null> {
         const outcome = await this.request(name, body);
-        return outcome.status === 'ok' ? bigMapServerRecord(outcome.response) : null;
+        return outcome.status === ScopedRequestStatus.Ok ? bigMapServerRecord(outcome.response) : null;
     }
 
-    private async write(name: IBigMapSlgRequestName, body: IBigMapSlgRequestBody,
+    private async write(name: BigMapSlgRequestName, body: IBigMapSlgRequestBody,
         apply: (rsp: Record<string, unknown>) => unknown, action: BigMapSlgActionKind): Promise<IBigMapSlgResult> {
         if (this.scope.disposed) {
-            return this.fail('disposed');
+            return this.fail(BigMapSlgResultStatus.Disposed);
         }
         if (!this.ready) {
             //还没拿到权威快照：可能是首帧 `initialize()` 没回，也可能是上次写失败置了 `isBuildDirty`。
             //只回一句状态就完事，玩家看到的是「点了没反应、服务器也没收到」——
             //所以这里主动补拉一次（`refreshBuildInfo` 自己有 in-flight 合并，不会打爆服务器）。
             void this.refreshBuildInfo(true);
-            return this.fail(this.hasSyncFailed ? 'syncFailed' : 'loading');
+            return this.fail(this.hasSyncFailed ? BigMapSlgResultStatus.SyncFailed : BigMapSlgResultStatus.Loading);
         }
         if (this.isWriting) {
-            return this.fail('busy');
+            return this.fail(BigMapSlgResultStatus.Busy);
         }
         this.isWriting = true;
         this.revision += 1;
         try {
             const outcome = await this.request(name, body);
             if (this.scope.disposed) {
-                return this.fail('disposed');
+                return this.fail(BigMapSlgResultStatus.Disposed);
             }
-            if (outcome.status === 'rejected') {
+            if (outcome.status === ScopedRequestStatus.Rejected) {
                 //服务端明确拒绝（`CmdTips` 已把原因弹给玩家）：基地状态没变，不置脏、不重拉；
                 //Controller 据此不补发第二条提示。
-                return this.fail('rejected');
+                return this.fail(BigMapSlgResultStatus.Rejected);
             }
-            if (outcome.status === 'offline') {
-                return this.fail('offline');
+            if (outcome.status === ScopedRequestStatus.Offline) {
+                return this.fail(BigMapSlgResultStatus.Offline);
             }
-            const response = outcome.status === 'ok' ? bigMapServerRecord(outcome.response) : null;
+            const response = outcome.status === ScopedRequestStatus.Ok ? bigMapServerRecord(outcome.response) : null;
             if (!response || !apply(response)) {
                 //服务端可能已执行但回包丢失，只重拉事实，禁止重新发送这次写操作。
                 this.isBuildDirty = true;
                 this.revision += 1;
                 this.refreshAfterWrite = true;
-                return this.fail('failed');
+                return this.fail(BigMapSlgResultStatus.Failed);
             }
             this.revision += 1;
             this.emit();
-            return { ok: true, status: 'ok', action };
+            return { ok: true, status: BigMapSlgResultStatus.Ok, action };
         } finally {
             this.isWriting = false;
             if (this.refreshAfterWrite && !this.scope.disposed) {

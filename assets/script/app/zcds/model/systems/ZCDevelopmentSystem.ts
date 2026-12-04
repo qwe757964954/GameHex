@@ -1,7 +1,7 @@
-import { ZCTileState } from '../ZCGameTypes';
+import { ZCTileState, ZCBuildingType } from '../ZCGameTypes';
 import { cardTypeToBuilding, findCatalogCard, rarityRank, ZCCardType, type ZCDeckCard } from '../ZCCombatCatalog';
-import type { ZCBuildingType, ZCHexState, ZCSnapshot } from '../ZCGameTypes';
-import type { ZCOwner } from '../ZCMapConfig';
+import type { ZCHexState, ZCSnapshot } from '../ZCGameTypes';
+import { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 import {
     isZCNeutralResourceBuilding, neutralResourceItemOf, ZCNeutralResourceType,
@@ -50,7 +50,7 @@ export class ZCDevelopmentSystem {
         ZCTileSystem.finishDevelopment(hex, config);
         if (granted) {
             grantNeutralBuilding(state, owner, hex, granted);
-            return { card: null, building: hex.building === 'none' ? null : hex.building, tier: hex.tier, tileType, pityTriggered: false };
+            return { card: null, building: hex.building === ZCBuildingType.None ? null : hex.building, tier: hex.tier, tileType, pityTriggered: false };
         }
         const result = forcedCard
             ? { card: forcedCard, pityTriggered: false, nextAllRandomNonGoldDraws: state.allRandomNonGoldDraws[owner] }
@@ -79,8 +79,8 @@ export class ZCDevelopmentSystem {
 
     static captureEmptyTile(hex: ZCHexState, owner: ZCOwner): { changed: boolean; terrainChanged: boolean } {
         // 走位占领只换归属，不清资源标记、不发奖励。
-        if (hex.building !== 'none') return { changed: false, terrainChanged: false };
-        const isRuins = hex.state === 'ruins';
+        if (hex.building !== ZCBuildingType.None) return { changed: false, terrainChanged: false };
+        const isRuins = hex.state === ZCTileState.Ruins;
         if (hex.owner === owner && !isRuins) return { changed: false, terrainChanged: false };
         const changedOwner = hex.owner !== owner;
         const developmentResolved = hex.developmentResolved;
@@ -156,7 +156,7 @@ export class ZCDevelopmentSystem {
         // 表现通知先于「清空标记」发出：消费方要靠 hexId + 资源项对齐视图。
         context.onNeutralReward?.(hex.id, item.id, owner, item);
         if (item.gold > 0) context.setGold(owner, context.goldOf(owner) + item.gold);
-        if (item.artifactCharge > 0) {
+        if (owner === ZCOwner.Player && item.artifactCharge > 0) {
             state.artifactCharge = Math.max(0, state.artifactCharge) + item.artifactCharge;
             ZCArtifactSystem.normalize(state, context.rules);
         }

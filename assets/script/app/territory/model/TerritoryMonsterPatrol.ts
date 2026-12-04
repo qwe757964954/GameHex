@@ -38,7 +38,7 @@ export function territoryPatrolBattleByCell(
 ): ReadonlyMap<number, number> {
     const battleByCell = new Map<number, number>();
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
         if (site.battleId === undefined) continue;
         battleByCell.set(site.cellId, site.battleId);
     }
@@ -62,7 +62,7 @@ export function territoryPatrolPassedCells(
     }
     const out = new Set<number>();
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
         const battleId = battleByCell.get(site.cellId);
         if (battleId === undefined || !passedBattles.has(battleId)) continue;
         out.add(site.cellId);
@@ -78,10 +78,10 @@ export function territoryPatrolAnchorCell(
     site: TerritorySite,
     sites: readonly TerritorySite[],
 ): number {
-    if (site.type !== TERRITORY_SITE_TYPE.patrolChest) return site.cellId;
+    if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) return site.cellId;
     let anchor: number | null = null;
     for (const item of sites) {
-        if (item.type !== TERRITORY_SITE_TYPE.patrolChest || item.id !== site.id) continue;
+        if (item.type !== TERRITORY_SITE_TYPE.PatrolChest || item.id !== site.id) continue;
         if (!item.patrolId) continue;
         if (item.cellId === site.cellId) return item.cellId;
         if (anchor === null || item.cellId < anchor) anchor = item.cellId;
@@ -92,14 +92,14 @@ export function territoryPatrolAnchorCell(
 export function territoryPatrolAnchorByCell(sites: readonly TerritorySite[]): ReadonlyMap<number, number> {
     const anchors = new Map<string, number>();
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest || !site.patrolId) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest || !site.patrolId) continue;
         const key = territoryPatrolGroupKey(site);
         anchors.set(key, Math.min(anchors.get(key) ?? site.cellId, site.cellId));
     }
 
     const byCell = new Map<number, number>();
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
         const anchor = anchors.get(territoryPatrolGroupKey(site));
         if (anchor === undefined) continue;
         byCell.set(site.cellId, site.patrolId ? site.cellId : anchor);
@@ -107,7 +107,7 @@ export function territoryPatrolAnchorByCell(sites: readonly TerritorySite[]): Re
 
     // 先写站点格，重叠的 footprint 才不会覆盖其他站点的锚点。
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest || !anchors.has(territoryPatrolGroupKey(site))) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest || !anchors.has(territoryPatrolGroupKey(site))) continue;
         const anchor = byCell.get(site.cellId);
         for (const cell of site.footprint) {
             if (!byCell.has(cell)) byCell.set(cell, anchor);
@@ -124,7 +124,7 @@ export function territoryPatrolAnchorByCell(sites: readonly TerritorySite[]): Re
 function territoryRouteCells(sites: readonly TerritorySite[]): ReadonlyMap<string, ReadonlySet<number>> {
     const cellsByGroup = new Map<string, Set<number>>();
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
         const key = territoryPatrolGroupKey(site);
         let cells = cellsByGroup.get(key);
         if (!cells) {
@@ -156,7 +156,7 @@ export function buildTerritoryMonsterPatrols(
     const cellsByGroup = territoryRouteCells(map.sites);
     const patrols: ITerritoryMonsterPatrol[] = [];
     for (const site of map.sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest || !site.patrolId) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest || !site.patrolId) continue;
         const cells = cellsByGroup.get(territoryPatrolGroupKey(site));
         if (!cells) continue;
         let allUnlockedOrOwned = true;

@@ -18,6 +18,7 @@ import type { IRoleEquipCostFact, IRoleEquipGrowth, IRoleEquipPlan, IRoleGemGrow
 import type { IRoleComposeQuality } from './RoleComposeView';
 import { ROLE_TEXTS } from './RoleTexts';
 import { EQUIP_EXTRA_ATTR_KEYS } from './RolePowerTable';
+import { NetRequestStatus } from '../../core/types/NetResult';
 /** 宝石「镶嵌中」锁定阈值：GemLockState.wear = 2（lock / wearLock 也算已镶嵌）。 */
 const GEM_LOCK_WEAR = 2;
 
@@ -130,7 +131,7 @@ class RoleRepository {
         const status = await this.requestGrowth('CmdLeadInfoReqMsg', {}, caller, response => {
             info = response;
         });
-        return status === 'ok' ? info : undefined;
+        return status === NetRequestStatus.Ok ? info : undefined;
     }
 
     async leadSkinModel(skinId: number): Promise<string | undefined> {
@@ -143,7 +144,7 @@ class RoleRepository {
         const status = await this.requestGrowth('CmdTowerDefenceInfoListReqMsg', {}, caller, response => {
             towers = response.infos ?? [];
         });
-        return status === 'ok' ? towers : undefined;
+        return status === NetRequestStatus.Ok ? towers : undefined;
     }
 
     /**
@@ -198,7 +199,7 @@ class RoleRepository {
         options: IRoleDecomposeOptions = {},
     ): Promise<IRoleDecomposeResult> {
         const uniqueIds = normalizeDecomposeIds(ids);
-        if (!uniqueIds.length) return { status: 'failed', removedIds: [], rewards: [] };
+        if (!uniqueIds.length) return { status: NetRequestStatus.Failed, removedIds: [], rewards: [] };
         if (options.mode === 'sequential') {
             return this.decomposeSequentially(uniqueIds, caller, uniqueIds.length, options.onProgress);
         }
@@ -207,7 +208,7 @@ class RoleRepository {
         const missing = decomposeMissingIds(uniqueIds, batch.removedIds);
         options.onProgress?.(removedIds.size, uniqueIds.length);
         // 整包失败（超时 / 离线）不再逐件重试，避免 99 次超时叠加；整包 ok 但缺件才补发。
-        if (batch.status !== 'ok' || missing.length === 0) return batch;
+        if (batch.status !== NetRequestStatus.Ok || missing.length === 0) return batch;
         return this.decomposeSequentially(missing, caller, uniqueIds.length, options.onProgress, batch);
     }
 
@@ -238,20 +239,20 @@ class RoleRepository {
     ): Promise<IRoleDecomposeResult> {
         const removedIds = [...(seed?.removedIds ?? [])];
         const rewards = [...(seed?.rewards ?? [])];
-        let status: GameRequestStatus = seed?.status ?? 'failed';
+        let status: GameRequestStatus = seed?.status ?? NetRequestStatus.Failed;
         for (const id of ids) {
             const one = await this.sendDecompose([id], caller);
-            if (one.status !== 'ok') {
-                return { status: status === 'ok' ? 'ok' : 'failed', removedIds, rewards };
+            if (one.status !== NetRequestStatus.Ok) {
+                return { status: status === NetRequestStatus.Ok ? NetRequestStatus.Ok : NetRequestStatus.Failed, removedIds, rewards };
             }
             if (one.removedIds.length > 0) {
                 removedIds.push(...one.removedIds);
                 rewards.push(...one.rewards);
-                status = 'ok';
+                status = NetRequestStatus.Ok;
             }
             onProgress?.(removedIds.length, total);
         }
-        return { status: removedIds.length > 0 ? 'ok' : 'failed', removedIds, rewards };
+        return { status: removedIds.length > 0 ? NetRequestStatus.Ok : NetRequestStatus.Failed, removedIds, rewards };
     }
 
     /**
@@ -284,8 +285,8 @@ class RoleRepository {
         const isTowerRequest = proto.startsWith('CmdTowerDefence');
         if (isTowerRequest || proto.startsWith('CmdLead')) {
             const net = GameNet.instance;
-            if (!net.isConnected) return 'offline';
-            if (net.protoMgr?.getMessageId(proto) == null) return 'failed';
+            if (!net.isConnected) return NetRequestStatus.Offline;
+            if (net.protoMgr?.getMessageId(proto) == null) return NetRequestStatus.Failed;
         }
         let received = false;
         const status = await GameNet.sendRequest(() => new RoleRequest<IRoleGrowthProtocol[K][0], IRoleGrowthProtocol[K][1]>(
@@ -298,7 +299,7 @@ class RoleRepository {
                 this.applyGrowthResponse(proto, response);
                 apply?.(response);
             }), ROLE_REQUEST_OPTIONS);
-        return status === 'ok' && !received ? 'failed' : status;
+        return status === NetRequestStatus.Ok && !received ? NetRequestStatus.Failed : status;
     }
 
     private applyGrowthResponse(proto: keyof IRoleGrowthProtocol, response: IRoleGrowthProtocol[keyof IRoleGrowthProtocol][1]): void {

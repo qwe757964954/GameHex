@@ -45,6 +45,7 @@ import {
     FRIEND_ROW_TEXTS,
     FRIEND_TEXTS,
 } from './FriendTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -243,7 +244,7 @@ export class FriendPage extends PopupBase {
         if (this.tab === FriendTab.Add && snapshot.suggestRows.length === 0) {
             const result = await this.repo.refreshSuggest(this);
             if (!this.alive || revision !== this.revision) return;
-            if (result === 'ok') {
+            if (result === NetRequestStatus.Ok) {
                 snapshot = await this.repo.load();
                 if (!this.alive || revision !== this.revision) return;
             }
@@ -546,8 +547,8 @@ export class FriendPage extends PopupBase {
     private async requestSuggestList(task: Promise<FriendRequestResult>): Promise<void> {
         const result = await task;
         if (!this.alive) return;
-        if (result !== 'ok') {
-            FW.showTip(result === 'offline' ? FRIEND_TEXTS.tips.offline : FRIEND_TEXTS.tips.requestFailed);
+        if (result !== NetRequestStatus.Ok) {
+            FW.showTip(result === NetRequestStatus.Offline ? FRIEND_TEXTS.tips.offline : FRIEND_TEXTS.tips.requestFailed);
             return;
         }
         await this.reload();
@@ -611,11 +612,11 @@ export class FriendPage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             FW.showTip(FRIEND_TEXTS.tips.offline);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             FW.showTip(FRIEND_TEXTS.tips.requestFailed);
             return;
         }

@@ -1,6 +1,6 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { _decorator, Button, Color, Component, Label, Node, Sprite, UIOpacity, UITransform } from 'cc';
-import type { SpriteFrame, Vec3 } from 'cc';
+import { _decorator, Animation, Button, Color, Component, instantiate, Label, Node, Sprite, UIOpacity, UITransform } from 'cc';
+import type { Prefab, SpriteFrame, Vec3 } from 'cc';
 import {
     MAP_MARKER_BADGE_BOLD, MAP_MARKER_BADGE_FONT_SIZE, MAP_MARKER_BADGE_HEIGHT, MAP_MARKER_BADGE_LINE_HEIGHT,
     MAP_MARKER_BADGE_SPACING_X, MAP_MARKER_BADGE_TEXT_Y, MAP_MARKER_BADGE_WIDTH, MAP_MARKER_BUBBLE_HEIGHT,
@@ -19,8 +19,23 @@ import {
     TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE, territoryPvpBubblePortraitPosition,
     TERRITORY_PVP_CLEAR_BUBBLE_WIDTH, TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT,
     TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE, TERRITORY_PVP_CLEAR_BUBBLE_ICON_Y,
+    TERRITORY_DECORATION_BUBBLE_SECONDS, territoryDecorationBubbleText, territoryDecorationBubbleWidth,
+    TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y, TERRITORY_DECORATION_BUBBLE_TEXT_Y,
 } from '../model/TerritoryLevelBubble';
+// 说明气泡的字号 / 行高与巡逻野怪头顶那只**同源**（领地里「米白底对话」只有一种字）。
+import {
+    TERRITORY_MONSTER_BUBBLE_FONT_SIZE,
+    TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT,
+} from '../model/TerritoryMonsterBubble';
 import { TERRITORY_CONDITION_CHEST_SCALE, territoryConditionBlockLayout } from '../model/TerritoryConditionBadge';
+// 「序列帧实例的可见底边要和静态图平齐」的几何（纯函数，见 §99.10）。
+import { territorySeriesBottomLift } from '../model/TerritorySeriesBuilding';
+// 巡逻宝箱 3/4 级序列帧光环：地图侧只需按 `Icon` 边长换算局部缩放（见 §104）。
+import { territoryMonsterBoxAuraMapPose } from '../model/TerritoryMonsterBoxAura';
+// 装饰建筑「点一下晃两下」的横向偏移（纯函数，见 §102）；与生成抖动是两条不同通道。
+import { TERRITORY_TAP_SHAKE_SECONDS, territoryTapShakeOffsetX } from '../model/TerritoryTapShake';
+import { TERRITORY_CHEST_BUBBLE_SHAKE_PX } from '../model/TerritoryChestBubble';
+import { uiIdleShakeFactor } from '../../../framework/ui/IdleShake';
 import {
     TERRITORY_SILVER_CHEST_POP_SECONDS,
     territorySilverChestIconPop,
@@ -198,6 +213,62 @@ export interface ITerritoryStationRender {
      */
     readonly bottomAnchor?: boolean;
     /**
+     * **序列帧建筑**的预制体（目前只有 `69009` 篝火 `ui/territory/TerritoryCampfire`）。
+     *
+     * 非 `null` ⇒ 实例化一份挂到 `Icon` 节点下（局部坐标 0、缩放 1），
+     * 并把 `Icon` 自己的 `Sprite` **关掉**：静态帧从此只当**几何尺子**
+     * （`applyIconPlacement` 要读它的 `trim` / `originalSize`），画的是预制体里的序列帧。
+     *
+     * 挂在 `Icon` 节点下的好处是「位置 / 缩放 / 抖动 / 透明度」全部白嫖现成的出口
+     * （`setIconBase` / `writeIconScale` / `shake` / `setSpawnOpacity`），不必再复制一套。
+     *
+     * 缺省 / `null` ⇒ 一个字节都不动，与引入序列帧之前逐像素一致。
+     */
+    readonly seriesPrefab?: Prefab | null;
+    /**
+     * 巡逻宝箱 **3/4 级序列帧光环**的预制体（`lv3` 紫 / `lv4` 金，与详情弹窗同一套）。
+     *
+     * 非 `null` ⇒ 实例化一份挂到 `Icon` 之下（局部 0、局部缩放 `128 / 192`），
+     * **不关** `Icon` 自己的 `Sprite`：光环是叠在宝箱图上的一层，不是替换。
+     *
+     * 只有当 `icon` 也是那张宝箱图时才挂（`icon === null` 时连实例都不建 —— 与
+     * `seriesPrefab` 同一条兜底：没有帧就代表这一格不该有造型）。
+     *
+     * 缺省 / `null` ⇒ 一个字节都不动，与引入光环之前逐像素一致。
+     */
+    readonly auraPrefab?: Prefab | null;
+    /**
+     * **点一次播几轮**（剪辑整条算 1 轮）；`0` / 缺省 = 不响应点击（篝火那种常驻自播）。
+     *
+     * 只有**装饰格**（`site === null` 的随机资源格，木马玩具 `69006`）才给：
+     * 站点格点击要派发战斗 / 领取，被点播吞掉就等于「点了没反应」。
+     * 与 `interactive` 是两条独立开关 —— 装饰格本来 `interactive = false`（没有业务可派发），
+     * 这里把它单独放开，只为让玩具动两下（见 `handleClick`）。
+     */
+    readonly seriesTapLoops?: number;
+    /**
+     * **点击弹说明气泡**的文案（表「气泡文案」列 `bubbleText`）。
+     *
+     * 口径（2026-12-02）：点一下建筑 → 头顶弹出胶囊气泡，`TERRITORY_DECORATION_BUBBLE_SECONDS`
+     * 秒后自动收起，再点一次**提前**收起。
+     *
+     * 与 {@link levelBubble} 是两条路：`levelBubble` 是「站点常驻展示」（关卡编号 / PVP），
+     * 这一条是「点了才弹」。位置共用 `LevelBubble` 那棵子树（同一个入口 `renderLevelBubble`），
+     * 所以尺寸 / 落点 / 描边样式天然一致。
+     *
+     * 只有装饰格（`site === null`）才会被采纳，理由同 {@link seriesTapLoops}。
+     */
+    readonly bubbleText?: string;
+    /**
+     * 这一张建筑图再**上移多少地图像素**（正数 = 往上）。
+     *
+     * 由 `model/TerritoryBuildingLift` 按 `buildingId` 给出：车辆 / 门这类图的重心不在几何中心，
+     * 「可见中心压格心」会有几像素的浮沉，只能按张微调。缺省 / `0` ⇒ 与引入这张表之前逐像素一致。
+     *
+     * 🔴 单位是**地图像素**，不乘归一系数 / `buildSize`（与 `TERRITORY_BOTTOM_ANCHOR_DROP_PX` 同一把尺子）。
+     */
+    readonly iconLift?: number;
+    /**
      * 未解锁格在格心显示消耗条件（银币图标 + 数值），复用底条 Sprite 与文字节点。
      *
      * 条件模式会**改两个节点的缩放**（图标 ×1.1、数值 ×1.5）并把数值的 `overflow` 切成
@@ -238,6 +309,14 @@ export interface ITerritoryStationRender {
      */
     readonly levelBubbleIcon?: SpriteFrame | null;
     readonly levelBubbleFrame?: SpriteFrame | null;
+    /**
+     * **装饰建筑说明气泡**专用的米白底图（2026-12-03，94×45）。
+     *
+     * 只在 `bubbleText` 那句「点了才弹」的说明气泡上生效；同一棵 `LevelBubble` 子树、
+     * 同一套尺寸，换的只有底图与文字颜色（奶白底上白字看不见 ⇒ 改深棕）。
+     * 缺省 / `null` ⇒ 说明气泡回落 {@link levelBubbleFrame}（蓝胶囊），不空着。
+     */
+    readonly decorationBubbleFrame?: SpriteFrame | null;
     /**
      * 未通关 PVP：**左上角玩家卡的头像**（玩家本人头像）居中。
      *
@@ -432,6 +511,16 @@ export class TerritoryStationView extends Component {
     private defaultCaptionTextColor: Color | null = null;
     /** 宝箱气泡数字的 prefab 原色（深棕）；「体力不足」染红后每帧写回它。 */
     private defaultChestBubbleTextColor: Color | null = null;
+    /**
+     * 体力气泡（`ChestBubble`）常驻摇晃的**累计秒数**，从气泡出现那一刻起 0。
+     *
+     * 需求 2026-12-03：「涉及体力消耗的气泡按钮增加摇晃动画循环播放，间歇停止 3s」。
+     * 曲线在 `framework/ui/IdleShake`（晃 0.3s + 停 3s，自己取模），这里只累加 `dt` ——
+     * 气泡收起 / 换格这一拍把时钟归零，重新出现时从 0 号相位起，不会接着上一格的尾巴。
+     */
+    private chestBubbleShakeClock = 0;
+    /** 当前帧加在体力气泡 x 上的偏移（地图像素，静止段恒 `0`）。 */
+    private chestBubbleShakeX = 0;
     private isDisposed = false;
     /** 地图格心（`TerritoryMapView.cellCenter` 的返回值）；建筑图标要对着它居中，故存在这里。 */
     private mapX = 0;
@@ -527,6 +616,53 @@ export class TerritoryStationView extends Component {
      */
     private bottomAnchored = false;
     /**
+     * 这一张建筑图再上移多少**地图像素**（`content.iconLift`，见 `model/TerritoryBuildingLift`）。
+     *
+     * 与 `iconSizeScale` / `bottomAnchored` 同一族：都是 `applyIconPlacement` 的入参，
+     * 池化复用时**每帧**从 `content` 写一遍，否则会把上一张图的偏移带给下一格。
+     */
+    private iconLift = 0;
+    /**
+     * 当前挂着的**序列帧建筑实例**（`content.seriesPrefab` 实例化而来，父节点 = `Icon`）。
+     *
+     * `null` = 这一格走静态图。站点节点是池化复用的，所以它跟 `iconSizeScale` / `bottomAnchored`
+     * 一样**每帧都要对一遍**：`null → 非 null` 建、`非 null → null` 拆、换了另一份预片体重挂。
+     * 挂住不放会让上一格的篝火留在地图上（换格后那张图还在原地烧）。
+     */
+    private seriesNode: Node | null = null;
+    /** 已实例化的预制体来源（判「要不要重建」用；与 `seriesNode` 同生共死）。 */
+    private seriesSource: Prefab | null = null;
+    /**
+     * 点一次播几轮（`content.seriesTapLoops`，`0` = 不响应点击）。
+     *
+     * 与 {@link seriesNode} 同一条命：实例被拆掉时一起归 0 —— 否则格子上只剩静态图，
+     * 却仍然「可点、点了什么都不发生」（`button.interactable` 是按这个数放开的）。
+     */
+    private seriesTapLoops = 0;
+    /**
+     * 当前挂着的**宝箱光环实例**（`content.auraPrefab`，父节点 = `Icon`）。
+     *
+     * 与 {@link seriesNode} 同一套「每帧对一遍」的口径：`null → 非 null` 建、换档重挂、
+     * `非 null → null` 拆。区别只在于它**不关** `Icon` 的 `Sprite`（光环是叠层，不是替换）。
+     */
+    private auraNode: Node | null = null;
+    /** 已实例化的光环预制体来源（判「要不要重建」用；与 `auraNode` 同生共死）。 */
+    private auraSource: Prefab | null = null;
+    /**
+     * 这一格**可弹**的说明气泡文案（`content.bubbleText` 经 {@link territoryDecorationBubbleText}
+     * 收窄后剩下的部分；`''` = 这一格点了不弹）。
+     *
+     * 站点格恒 `''`（站点格点击要派发业务事件，见 `handleClick`）。
+     */
+    private tapBubbleText = '';
+    /**
+     * 说明气泡「已展示秒数」；`< 0` = 当前没展示。
+     *
+     * 与 `silverChestPopElapsed` 同一种写法（`-1` 当哨兵）：站点每秒会被重画一次，
+     * 用 `0` 当「没展示」会与「刚点开的那一帧」撞车。
+     */
+    private tapBubbleElapsed = -1;
+    /**
      * 建筑生成抖动对缩放的**倍率**（x / y 分开）—— 需求要「先 Y 后 X」两段，所以不能合成一个数。
      *
      * 非抖动期恒 1（写出来的就是纯基准缩放）。曲线真源见 `core/hex/ShakePresentation`
@@ -543,6 +679,37 @@ export class TerritoryStationView extends Component {
      * `presentation.now`，也没必要为了一个 0.24s 的抖动再引一条时钟。
      */
     private buildingShakeElapsed = -1;
+
+    /**
+     * 点击抖动（装饰建筑）：**已用时**；`< 0` = 没在抖。
+     *
+     * 与 `buildingShakeElapsed` 是**两条独立的表**：那条走缩放通道（生成挤压脉冲），
+     * 这条走位移通道（`Icon` 的 X 偏移，见 `model/TerritoryTapShake`）。
+     * 分开存是因为它们会同时发生 —— 建筑刚生成就被点一下时，两条都要播完，
+     * 共用一条表就是后者把前者打断。
+     */
+    private tapShakeElapsed = -1;
+    /** 当前帧的横向偏移（地图像素）；没在抖时恒 `0`，由 `stepTapShake` 逐帧写。 */
+    private tapShakeOffsetX = 0;
+
+    /**
+     * **引导抖动**（镜头居中的那一格，见 `model/TerritoryGuideShake`）的整块位移。
+     *
+     * 加在 `mapX / mapY` 之上 ⇒ `applyIconPlacement` / `applyLevelBubblePosition` 的基准
+     * 跟着一起走，`applyCaptionPlacement` 读的是已位移的格根 ⇒ 三条摆放链**同一次**搬完
+     * （这就是需求里的「整个地块抖动，带着 icon 和数字 UI」）。
+     */
+    private guideShiftX = 0;
+    private guideShiftY = 0;
+    /**
+     * 引导抖动里「固定格宝箱原地跳」的纵向偏移。
+     *
+     * 与 {@link chestHintOffsetY}（点被前置宝箱挡住时那条 1.5s 跳动）**各记各的**：
+     * 两条通道可以同时发生（引导抖动正在播时玩家又点了一下），共用一个字段就是后者把前者抹掉。
+     */
+    private guideChestOffsetY = 0;
+    /** 引导抖动里「关卡编号气泡」的缩放系数；`1` = 不抖（这条通道此前无人使用）。 */
+    private guideBubbleScale = 1;
 
     /**
      * 「银币宝箱」独立打开动画的**已用时（秒）**；`< 0` = 没在播（与抖动同一套停表标记）。
@@ -603,13 +770,80 @@ export class TerritoryStationView extends Component {
         this.mapX = x;
         this.mapY = y;
         this.mapZ = z;
-        this.node.setPosition(x, y, z);
+        // 格根位置走唯一出口：引导抖动期间它会把 `guideShift` 一起加上，
+        // 这里再直接 `setPosition` 一次就是把偏移抹掉（每秒 `syncStations` 都会来一遍）。
+        this.writeStationPosition();
         const offsets = this.localOffsets;
         if (!offsets) return;
         this.applyIconPlacement();
         this.applyCaptionPlacement();
         // 气泡根一直存在（prefab 子树），也要跟站点一起摆，池化复用别留上一格的位置。
         this.applyLevelBubblePosition();
+    }
+
+    /**
+     * 格根（命中区）位置的**唯一出口**：基准 + 引导抖动位移。
+     *
+     * 同值不写：`update` 每帧都在推引导抖动，不判等会让整层每帧标脏。
+     */
+    private writeStationPosition(): void {
+        const node = this.node;
+        if (!node || !node.isValid) return;
+        const x = this.mapX + this.guideShiftX;
+        const y = this.mapY + this.guideShiftY;
+        const current = node.position;
+        if (current && current.x === x && current.y === y && current.z === this.mapZ) return;
+        node.setPosition(x, y, this.mapZ);
+    }
+
+    /**
+     * 引导抖动：**整块**位移（随机格）。
+     *
+     * 一次搬齐四样东西：格根（命中区）、`Icon`、编号/价格气泡、宝箱图标 —— 因为它们的基准
+     * 分别读「格根位置」与 `mapX/mapY`，两条来源都在这里更新，不需要逐个节点写偏移。
+     * 非法值（NaN）按 0 处理：写进坐标就是整格消失，而且零报错。
+     */
+    setGuideShift(x: number, y: number): void {
+        if (this.isDisposed) return;
+        const nextX = Number.isFinite(x) ? x : 0;
+        const nextY = Number.isFinite(y) ? y : 0;
+        if (this.guideShiftX === nextX && this.guideShiftY === nextY) return;
+        this.guideShiftX = nextX;
+        this.guideShiftY = nextY;
+        this.writeStationPosition();
+        if (!this.localOffsets) return;
+        this.applyIconPlacement();
+        this.applyCaptionPlacement();
+        this.applyLevelBubblePosition();
+    }
+
+    /**
+     * 引导抖动：关卡编号气泡的**缩放**（未通过关卡那一档）。
+     *
+     * 只写 `LevelBubble` 根节点：这棵子树此前没有任何缩放通道
+     * （视图只写它的 `active` / 底图 / 图标尺寸），所以不会与别的曲线抢同一个属性。
+     */
+    setGuideBubbleScale(scale: number): void {
+        if (this.isDisposed) return;
+        const next = Number.isFinite(scale) && scale > 0 ? scale : 1;
+        // 先确认节点在，再落存档值：反过来的话「节点此刻不在 ⇒ 值已改成 1.08」会让下次同值早退，
+        // 缩放永远补不上（气泡根是 prefab 子树，正常不会缺，但池化重建时会短暂为空）。
+        const node = this.levelBubbleNode;
+        if (!node || !node.isValid) return;
+        if (this.guideBubbleScale === next) return;
+        this.guideBubbleScale = next;
+        const current = node.scale;
+        if (current && current.x === next && current.y === next) return;
+        node.setScale(next, next, 1);
+    }
+
+    /** 引导抖动：固定格宝箱的原地跳（只走 Y，见 `model/TerritoryGuideShake`）。 */
+    setGuideChestOffsetY(offsetY: number): void {
+        if (this.isDisposed) return;
+        const next = Number.isFinite(offsetY) ? offsetY : 0;
+        if (this.guideChestOffsetY === next) return;
+        this.guideChestOffsetY = next;
+        this.writeIconPosition();
     }
 
     /**
@@ -629,6 +863,10 @@ export class TerritoryStationView extends Component {
             this.chestBubbleNode,
             // 宝箱图标惰性建 ⇒ 建的时候会把 `spawnOpacities` 置空重建，顺序不能挪到后面。
             ...(this.conditionChest ? [this.conditionChest.node] : []),
+            // 序列帧建筑（篝火）实例同理：建 / 拆都会置空缓存（见 `applySeriesVisual`）。
+            ...(this.seriesNode && this.seriesNode.isValid ? [this.seriesNode] : []),
+            // 宝箱光环实例同理（见 `applyChestAura`）。
+            ...(this.auraNode && this.auraNode.isValid ? [this.auraNode] : []),
         ];
         if (!this.spawnOpacities) {
             const opacities: UIOpacity[] = [];
@@ -702,7 +940,11 @@ export class TerritoryStationView extends Component {
         if (!offsets) return;
         const nodeSize = this.iconTransform.contentSize;
         if (!(nodeSize.width > 0) || !(nodeSize.height > 0)) {
-            this.setIconBase(this.mapX + offsets.icon.x, this.mapY + offsets.icon.y, this.mapZ + offsets.icon.z);
+            this.setIconBase(
+                this.mapX + this.guideShiftX + offsets.icon.x,
+                this.mapY + this.guideShiftY + offsets.icon.y + this.iconLift,
+                this.mapZ + offsets.icon.z,
+            );
             return;
         }
         const canvas = frame?.originalSize;
@@ -710,7 +952,11 @@ export class TerritoryStationView extends Component {
         // 帧缺失 / 画布或 trim 区尺寸非法（0）时，退回「只摆位置、不缩放」，不产出 NaN。
         if (!frame || !canvas || !trimmed || !(canvas.width > 0) || !(trimmed.width > 0)) {
             this.applyIconScale(1);
-            this.setIconBase(this.mapX + offsets.icon.x, this.mapY + offsets.icon.y, this.mapZ + offsets.icon.z);
+            this.setIconBase(
+                this.mapX + this.guideShiftX + offsets.icon.x,
+                this.mapY + this.guideShiftY + offsets.icon.y + this.iconLift,
+                this.mapZ + offsets.icon.z,
+            );
             return;
         }
         const canvasScaleX = nodeSize.width / canvas.width;
@@ -731,10 +977,13 @@ export class TerritoryStationView extends Component {
         const anchorLiftY = this.bottomAnchored
             ? visibleHeight * scale * 0.5 - TERRITORY_BOTTOM_ANCHOR_DROP_PX
             : 0;
+        // 逐图微调（`model/TerritoryBuildingLift`）：**地图像素**，与 `anchorLiftY` 里的 18px 同一把尺子，
+        // 直接加在最后、不乘 `scale` / `iconSizeScale` —— 策划量的是屏上像素，乘了就不是他量的那个数。
+        const iconLiftY = this.iconLift;
         this.applyIconScale(scale);
         this.setIconBase(
-            this.mapX + offsets.icon.x - shiftX,
-            this.mapY + offsets.icon.y - shiftY + anchorLiftY,
+            this.mapX + this.guideShiftX + offsets.icon.x - shiftX,
+            this.mapY + this.guideShiftY + offsets.icon.y - shiftY + anchorLiftY + iconLiftY,
             this.mapZ + offsets.icon.z,
         );
     }
@@ -763,10 +1012,14 @@ export class TerritoryStationView extends Component {
     /** 基准位置 + 跳动偏移 ⇒ 节点位置（同值不写，避免整层标脏）。 */
     private writeIconPosition(): void {
         const node = this.iconSprite.node;
-        const y = this.iconBaseY + this.chestHintOffsetY;
+        // 三个独立偏移，互不覆盖：银币宝箱的跳动（Y，`chestHintOffsetY`）× 点击抖动（X）
+        // × 引导抖动的宝箱原地跳（Y，`guideChestOffsetY`）。
+        // 位移抖动加在**基准**上，基准本身由 `setIconBase` 管 ⇒ 抖完不需要「补一帧归位」。
+        const x = this.iconBaseX + this.tapShakeOffsetX;
+        const y = this.iconBaseY + this.chestHintOffsetY + this.guideChestOffsetY;
         const current = node.position;
-        if (current && current.x === this.iconBaseX && current.y === y && current.z === this.iconBaseZ) return;
-        node.setPosition(this.iconBaseX, y, this.iconBaseZ);
+        if (current && current.x === x && current.y === y && current.z === this.iconBaseZ) return;
+        node.setPosition(x, y, this.iconBaseZ);
     }
 
     /**
@@ -868,6 +1121,9 @@ export class TerritoryStationView extends Component {
     update(deltaTime: number): void {
         // 回收先于根节点销毁，停止更新以免继续写入已释放的视觉节点。
         if (this.isDisposed) return;
+        this.stepTapBubble(deltaTime);
+        this.stepTapShake(deltaTime);
+        this.stepChestBubbleShake(deltaTime);
         this.stepSilverChestPop(deltaTime);
         if (this.buildingShakeElapsed < 0) return;
         const elapsed = this.buildingShakeElapsed + deltaTime;
@@ -1118,15 +1374,39 @@ export class TerritoryStationView extends Component {
         this.iconSizeScale = content.iconScale && content.iconScale > 0 ? content.iconScale : 1;
         // 同上：底部对齐也是 `applyIconPlacement` 的入参，晚写就晚一帧（池化复用时是"用上一格的口径"）。
         this.bottomAnchored = content.bottomAnchor === true;
+        // 同上：逐图纵向微调也是 `applyIconPlacement` 的入参，晚写就晚一帧。
+        const rawLift = Number(content.iconLift);
+        this.iconLift = Number.isFinite(rawLift) ? rawLift : 0;
         // 银币宝箱退场期间用**帧快照**顶替 `content.icon`：领取回包一到，
         // `stationRenderOf` 就把这格的 icon 置 `null`（claimed ⇒ 宝箱从地图消失），
         // 不顶替的话动画还没起手箱子就已经没了。非退场期 `popFrame` 恒 null ⇒ 逐像素同旧版。
         const popFrame = this.silverChestPopElapsed >= 0 ? this.silverChestPopFrame : null;
         this.setIcon(popFrame ?? content.icon);
+        // 序列帧建筑（篝火）：静态帧刚刚写完再决定挂不挂实例 —— 判据就是**有没有静态帧**：
+        // 没有帧就代表这一格不该有建筑（未解锁 / 查不到图），连预制体也不许出场
+        // （既没有帧当几何尺子，篝火会以错尺寸烧在一块锁着的地上）。
+        const seriesPrefab = this.iconSprite.spriteFrame !== null ? content.seriesPrefab ?? null : null;
+        this.applySeriesVisual(seriesPrefab);
+        // 点播轮数跟实例走：没实例（预制体加载失败 / 未解锁）就不该可点。
+        // 站点格（有 `site`）一律不给 —— 那里的点击要派发战斗 / 领取。
+        this.seriesTapLoops = seriesPrefab !== null && !content.site
+            ? Math.max(0, Math.floor(Number(content.seriesTapLoops) || 0))
+            : 0;
+        // 说明气泡的文案同理每帧对一遍。**换文案就收起**：站点节点池化复用，
+        // 不收起的话上一格的气泡会挂在新格子的建筑上（3 秒里换格就看得到）。
+        const tapBubbleText = territoryDecorationBubbleText(content.site, content.bubbleText);
+        if (tapBubbleText !== this.tapBubbleText) {
+            this.tapBubbleText = tapBubbleText;
+            this.tapBubbleElapsed = -1;
+        }
         if (this.iconSprite.node.active === isHidden) this.iconSprite.node.active = !isHidden;
         // 换帧后必须重算：不同建筑的 trim 偏移与画布尺寸都不同（见 applyIconPlacement），
         // 不重算就会出现「同一张图上有的高有的低」，且池化复用时残留上一张的缩放。
         this.applyIconPlacement();
+        // 巡逻宝箱 3/4 级序列帧光环：排在 `applyIconPlacement` **之后** —— 它的缩放与落点要读
+        // `Icon` 的 contentSize（见 `territoryMonsterBoxAuraMapPose`），而换帧 / 换格都会改
+        // 「这一格是不是宝箱」。与序列帧建筑同一条兜底：没有静态帧就连实例都不建。
+        this.applyChestAura(this.iconSprite.spriteFrame !== null ? content.auraPrefab ?? null : null);
         if (!this.iconSprite.color.equals(Color.WHITE)) this.iconSprite.color = Color.WHITE;
         const captionFrame = isCondition ? content.conditionIcon ?? null : this.defaultCaptionFrame;
         if (this.captionSprite.spriteFrame !== captionFrame) this.captionSprite.spriteFrame = captionFrame;
@@ -1148,12 +1428,24 @@ export class TerritoryStationView extends Component {
         const textColor = isCondition ? content.conditionTextColor ?? defaultTextColor : defaultTextColor;
         if (!this.captionLabel.color.equals(textColor)) this.captionLabel.color = textColor;
         this.renderLevelBubble(content);
-        this.button.interactable = content.interactive && !isLoading && !isHidden;
+        // 装饰格（木马玩具）本来没有业务可派发 ⇒ `interactive = false`；点播是**纯表现**，
+        // 单独放开命中区，否则那颗 `cc.Button` 压根不响应（`interactable = false` 时
+        // 连 `CLICK` 都不发，`handleClick` 里再怎么判都轮不到）。
+        this.button.interactable = (content.interactive || this.seriesTapLoops > 0 || this.tapBubbleText !== '')
+            && !isLoading && !isHidden;
     }
 
     private renderLevelBubble(content: ITerritoryStationRender): void {
-        const text = content.levelBubble ?? '';
-        const frame = content.levelBubbleFrame ?? null;
+        // 说明气泡（装饰建筑点一下弹）：**点了才算数** —— 与 `levelBubble` 的常驻展示互斥，
+        // 同一格同一时刻只可能显示一句。计时器在 `stepTapBubble`，开关在 `toggleTapBubble`。
+        const tapBubble = this.tapBubbleText !== '' && this.tapBubbleElapsed >= 0;
+        const text = tapBubble ? this.tapBubbleText : content.levelBubble ?? '';
+        // 说明气泡用**米白底图**（2026-12-03 需求「点击领地装饰建筑弹出的对话使用白色的对话框」），
+        // 关卡编号 / PVP 仍走各自的蓝 / 红胶囊。同一棵子树、同一套 94×45 尺寸，换的只是底图；
+        // 新图没加载到（老包 / 美术没交）⇒ 回落胶囊，宁可蓝一下也不能「点了没字」。
+        const frame = tapBubble
+            ? content.decorationBubbleFrame ?? content.levelBubbleFrame ?? null
+            : content.levelBubbleFrame ?? null;
         const portrait = content.levelBubblePortrait ?? null;
         const portraitPlate = content.levelBubbleAvatarFrame ?? null;
         const portraitLevelFrame = content.levelBubbleLevelFrame ?? null;
@@ -1185,9 +1477,15 @@ export class TerritoryStationView extends Component {
          */
         const showChest = visible && !portrait && !pvpBadge && iconFrame !== null;
         this.chestBubbleNode.active = showChest;
+        // 摇晃的时钟跟着显隐起停：收起（换格 / 领完 / 被藏）就归零，下次出现从 0 号相位起，
+        // 不会「刚弹出来正好停在摇摆半程」。
+        if (!showChest) this.resetChestBubbleShake();
         this.levelBubbleNode.active = visible && !showChest;
         this.chestBubbleButton.interactable = showChest && content.interactive;
-        this.levelBubbleButton.interactable = visible && !showChest && content.interactive;
+        // 说明气泡本身也要可点（「再次点击气泡提前关闭」）—— 装饰格 `content.interactive` 恒 false，
+        // 不放开这一条就只能点建筑，点气泡没反应。
+        this.levelBubbleButton.interactable = visible && !showChest
+            && (content.interactive || tapBubble);
         if (showChest) {
             // 宝箱格也要把这棵收干净：池化复用时别把上一格的头像 / 角标留在子层上。
             this.hideLevelBubbleLayers();
@@ -1216,8 +1514,67 @@ export class TerritoryStationView extends Component {
         this.badgeLabel.node.active = !portrait && !pvpBadge;
         this.levelBubbleLevelLabel.node.active = portrait !== null && portraitLevel > 0;
         this.themeLevelBubbleLabel();
+        // 说明气泡是整句中文（12~13 字 ≈ 200px），88 宽的编号胶囊装不下 ⇒ 按实测宫格撑开。
+        // 必须排在 `themeLevelBubbleLabel` 之后：那一步会把文字框写回 88×30 并切回 SHRINK。
+        if (tapBubble) this.themeDecorationBubbleLabel();
         this.applyLevelBubbleLayout(iconFrame, portrait !== null, portraitPlate, portraitLevelFrame, portraitLevel, pvpBadge);
+        // 整块版面排在 `applyLevelBubbleLayout` **之后**：那一支会把文字按编号胶囊的 +5 摆一次，
+        // 说明气泡要的是白框主体中心（+4），写在前面会被它盖掉（见 `applyDecorationBubbleLayout`）。
+        if (tapBubble) this.applyDecorationBubbleLayout();
         this.applyLevelBubblePosition();
+    }
+
+    /**
+     * 说明气泡的文字样式（米白底图上的**纯黑加粗字、不描边**）。
+     *
+     * 2026-12-03 口径：**与巡逻野怪头顶那只白气泡同一套字** —— 字号 / 行高直接用
+     * `TERRITORY_MONSTER_BUBBLE_*`，字重同为 `isBold`，颜色同为 `Color.BLACK`，描边关掉。
+     * 之前那版是「深棕 + 1px 描边」（抄装饰气泡旧配色），在两个白气泡并排时会读成两种字体。
+     *
+     * 描边整组关干净（`enableOutline = false` + `outlineWidth = 0`）：Label 是池化复用的，
+     * 只关开关不归零宽度，下一次切回编号气泡时 `themeLevelBubbleLabel` 会把它写回 3px 黑描边，
+     * 中间那几行就带着「看不见的描边」参与排版。
+     *
+     * 单独一支、**排在 `themeLevelBubbleLabel` 之后**：那一支是编号气泡的唯一写入口，
+     * 每帧都会把颜色 / 描边 / 字号整组覆盖回来，说明气泡只在它之后补自己的那几笔。
+     */
+    private themeDecorationBubbleLabel(): void {
+        this.badgeLabel.fontSize = TERRITORY_MONSTER_BUBBLE_FONT_SIZE;
+        this.badgeLabel.lineHeight = TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT;
+        this.badgeLabel.isBold = true;
+        // 野怪那只的 `spacingX` 是节点默认值 0；编号气泡是 -1（收紧 `1-1`）⇒ 这里必须写回 0。
+        this.badgeLabel.spacingX = 0;
+        this.badgeLabel.color = Color.BLACK;
+        this.badgeLabel.enableOutline = false;
+        this.badgeLabel.outlineWidth = 0;
+        this.badgeLabel.verticalAlign = Label.VerticalAlign.CENTER;
+    }
+
+    /**
+     * 说明气泡的**整块版面**：文字框撑到「文字实测宽 + 左右留白」，并把字摆到白框正中。
+     *
+     * 量宽手法与 `refreshCaptionTextLayout` 同源：`overflow = NONE` + 强制 `updateRenderData`
+     * 才能**同帧**读到真实文本宽；不这么做第一帧量到的是出厂宽，气泡会先窄后宽地弹一下。
+     * 量完切回 `SHRINK` 兜底：万一某串文字比预算还长，宁可缩字也不许溢出圆角。
+     *
+     * 🔴 落点必须在这里写、且**排在 `applyLevelBubbleLayout` 之后**：那一支走「无图标」分支时
+     * 会把文字按编号胶囊的 `MAP_MARKER_BADGE_TEXT_Y`（5，给 `1-1` 的尾巴让位）摆一次；
+     * 说明气泡要的是**白框主体的可见中心**（`TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y` = 4，
+     * 由 PNG 逐行量出来的尾巴长度反推；字体侧的微调另走 `..._TEXT_NUDGE_Y`），写在它前面会被盖回去。
+     */
+    private applyDecorationBubbleLayout(): void {
+        const label = this.badgeLabel;
+        const labelTransform = label.node.getComponent(UITransform);
+        label.overflow = Label.Overflow.NONE;
+        const update = label.updateRenderData;
+        if (typeof update === 'function') update.call(label, true);
+        const textWidth = labelTransform ? labelTransform.contentSize.width : 0;
+        const width = territoryDecorationBubbleWidth(textWidth);
+        this.levelBubbleTransform.setContentSize(width, MAP_MARKER_BUBBLE_HEIGHT);
+        if (labelTransform) labelTransform.setContentSize(width, TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT);
+        label.overflow = Label.Overflow.SHRINK;
+        // 文字框中心 = 白框主体中心：字块（行高那一整条）居中在框里，不靠 `MAP_MARKER_BADGE_TEXT_Y`。
+        label.node.setPosition(0, TERRITORY_DECORATION_BUBBLE_TEXT_Y, 0);
     }
 
     /**
@@ -1353,11 +1710,16 @@ export class TerritoryStationView extends Component {
             ? anchorFrame.rect.height * this.iconTransform.contentSize.height
                 / anchorFrame.originalSize.height * anchorScale : 0;
         const lift = this.bottomAnchored ? height / 2 - TERRITORY_BOTTOM_ANCHOR_DROP_PX : 0;
-        const x = this.mapX + offsets.icon.x;
-        const top = this.mapY + offsets.icon.y + lift + height / 2;
+        const x = this.mapX + this.guideShiftX + offsets.icon.x;
+        // 逐图微调也要跟着走：建筑整体上移 N px 后，气泡若留在原处会「压顶 / 悬空」。
+        // 与 `applyIconPlacement` 同源引用 `this.iconLift`（地图像素，不乘任何系数）。
+        const top = this.mapY + this.guideShiftY + offsets.icon.y + lift + height / 2 + this.iconLift;
         const z = this.mapZ + offsets.icon.z;
         this.placeBubble(this.levelBubbleNode, this.levelBubbleTransform, x, top, z);
-        this.placeBubble(this.chestBubbleNode, this.chestBubbleTransform, x, top, z);
+        // 体力气泡多一笔**常驻摇晃**的横移（`stepChestBubbleShake` 每帧写，静止段是 0）：
+        // 偏移加在基准 x 上，`applyLevelBubblePosition` 仍是唯一落点真源 —— 每秒重画时
+        // 也不会把摇摆中的气泡「拽回去一下」。
+        this.placeBubble(this.chestBubbleNode, this.chestBubbleTransform, x + this.chestBubbleShakeX, top, z);
     }
 
     /** 按底图高度把气泡中心抬到「建筑可见顶 + 半高 + 3」。 */
@@ -1386,15 +1748,282 @@ export class TerritoryStationView extends Component {
 
     private readonly handleClick = (): void => {
         if (!this.clickable) return;
+        // 装饰格的「点播」（木马玩具 `69006`）：只让玩具自己动两下，**不派发任何业务事件**。
+        // 必须排在下面那行之前 —— 那种格的 `site` 就是 `null`，落下去会被当成
+        // 「章节入口」（`site === null` 在 `TerritoryMapView.onStationClick` 里 = 开章节选择）。
+        if (this.seriesTapLoops > 0 && !this.site) {
+            this.playSeriesAnimation();
+            return;
+        }
+        // 装饰格的说明气泡（推土机 / 添加门 / 放大门）：点一下弹、再点一下收起，同样**不派发事件**。
+        // 与上面同一处 early-return：这种格的 `site` 也是 `null`，落下去会被当成「开章节选择」。
+        // 两条都给时（既有动画又配了文案）以动画优先 —— 气泡留给「纯静态装饰」。
+        if (this.tapBubbleText !== '' && !this.site) {
+            this.toggleDecorationBubble();
+            return;
+        }
         // 起始格也经过地图的输入锁；来源限定为本地图的命中层。
         if (this.chapterEntry || this.site) {
             EventMgr.instance.emit(TERRITORY_EVENTS.STATION_TAP, { target: this.site }, this.node.parent);
         }
     };
 
+    /**
+     * 把序列帧实例**从第 0 帧重播** `loops` 轮（点播建筑用，木马玩具 `69006`）。
+     *
+     * 返回 `false` = 这一刻没有可播的实例 / 剪辑（点了个空，不是错误）。
+     *
+     * 🔴 两处顺序都不能反：
+     * ① `play()` 之前先 `stop()` —— 连点时要"从头再来"，不清残留状态就从当前时间接着走
+     *    （表现为"越点越快、永远回不到起始帧"）。
+     * ② `repeatCount` 必须在 `play()` **之后**写 —— 引擎 `AnimationState.wrapMode` 的 setter 里
+     *    `wrapMode & Loop` ⇒ `repeatCount = Infinity`（`animation-state.ts:120-129`），
+     *    而 `play()` 会把剪辑的 `wrapMode` 刷进 state。先写后播 = 被覆写成无限循环（永远停不下来）。
+     *
+     * `repeatCount` 的语义是**总迭代次数**（`_processTime` 里 `time / duration >= repeatCount` 即止），
+     * 不是"额外重复次数" ⇒ 播 2 轮就写 `2`。
+     */
+    playSeriesAnimation(loops: number = this.seriesTapLoops): boolean {
+        const node = this.seriesNode;
+        if (!node || !node.isValid) return false;
+        const animation = node.getComponent(Animation);
+        const clip = animation ? animation.defaultClip : null;
+        if (!animation || !clip) return false;
+        animation.stop();
+        animation.play(clip.name);
+        const state = animation.getState(clip.name);
+        if (!state) return false;
+        const rounds = Math.max(1, Math.floor(Number(loops) || 0));
+        state.repeatCount = rounds;
+        return true;
+    }
+
+    /**
+     * 点开 / 收起**说明气泡**（装饰建筑点一下弹一句提示）。
+     *
+     * 返回 `false` = 这一格没配文案（点了个空，不是错误）。
+     *
+     * 三条口径：
+     * ① 展示中再点 = **提前收起**（同一个出口，不另开第二条计时器）；
+     * ② 计时器归零后由 `stepTapBubble` 自动收起，**不依赖下一次 `render`** ——
+     *    地图每秒才重画一次，光靠它气泡会多挂将近一秒；
+     * ③ 收起后立刻重画这一帧，把 `LevelBubble` 子树收干净（池化复用时会带着走）。
+     */
+    toggleDecorationBubble(): boolean {
+        if (this.tapBubbleText === '') return false;
+        // 点建筑 / 点气泡走同一个出口 ⇒ 抖动也只在这里登记一次，两处入口不会一个晃一个不晃。
+        this.playTapShake();
+        this.tapBubbleElapsed = this.tapBubbleElapsed >= 0 ? -1 : 0;
+        if (this.lastContent) this.render(this.lastContent);
+        return true;
+    }
+
+    /**
+     * 登记一次**点击抖动**（装饰建筑的横向「晃两下」）。
+     *
+     * 只记起点 + 清偏移；曲线在 `model/TerritoryTapShake`，推进在 {@link stepTapShake}（不建 tween）。
+     * 起点重置为 0 号相位：连点时后一次从头播，不会接着上一段的尾巴（与 `playBuildingShake` 同义）。
+     */
+    private playTapShake(): void {
+        this.tapShakeElapsed = 0;
+        this.tapShakeOffsetX = 0;
+    }
+
+    /**
+     * 点击抖动的逐帧推进；没在抖时一次数值比较就早退。
+     *
+     * 到点这一帧把偏移写回 0 **并落一次节点**：池化复用时偏移不带出去，
+     * 而且节点必须当场归位（没有别的地方会再写 X）。
+     */
+    private stepTapShake(deltaTime: number): void {
+        if (this.tapShakeElapsed < 0) return;
+        const step = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+        const elapsed = this.tapShakeElapsed + step;
+        if (elapsed >= TERRITORY_TAP_SHAKE_SECONDS) {
+            this.tapShakeElapsed = -1;
+            this.tapShakeOffsetX = 0;
+            this.writeIconPosition();
+            return;
+        }
+        this.tapShakeElapsed = elapsed;
+        this.tapShakeOffsetX = territoryTapShakeOffsetX(elapsed);
+        this.writeIconPosition();
+    }
+
+    /**
+     * 体力气泡的**常驻摇晃**逐帧推进（晃 0.3s ⇒ 停 3s ⇒ 再晃，无限循环）。
+     *
+     * 三条口径：
+     * ① 只在气泡**可见**时推进 / 写节点：静止段 `IdleShake` 恒返回 0，这里再比一次
+     *    「偏移没变就 return」，一秒 60 次空写不会把整层标脏（领地滑动很在意这个）；
+     * ② 偏移走**位移**通道：加在 `applyLevelBubblePosition` 的基准 x 上，与建筑的
+     *    `iconBaseScale` / 生成抖动 / 银币退场（都是缩放）完全正交；
+     * ③ 气泡收起时由 {@link resetChestBubbleShake} 归零，池化复用不会把半截相位带走。
+     */
+    private stepChestBubbleShake(deltaTime: number): void {
+        if (!this.chestBubbleNode.active) return;
+        const step = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+        this.chestBubbleShakeClock += step;
+        const offset = uiIdleShakeFactor(this.chestBubbleShakeClock) * TERRITORY_CHEST_BUBBLE_SHAKE_PX;
+        if (offset === this.chestBubbleShakeX) return;
+        this.chestBubbleShakeX = offset;
+        this.applyLevelBubblePosition();
+    }
+
+    /** 气泡不再显示 / 要换格：时钟与偏移一起归零（下一颗气泡从 0 号相位起表）。 */
+    private resetChestBubbleShake(): void {
+        this.chestBubbleShakeClock = 0;
+        this.chestBubbleShakeX = 0;
+    }
+
+    /**
+     * 说明气泡的逐帧倒计时；没在展示时一次数值比较就早退。
+     *
+     * 到点这一帧**先停表再重画**：顺序反了 `render` 会按「还在展示」把气泡贴回去，
+     * 于是气泡永远收不掉（与 `stepSilverChestPop` 同一条顺序约束）。
+     */
+    private stepTapBubble(deltaTime: number): void {
+        if (this.tapBubbleElapsed < 0) return;
+        const step = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+        const elapsed = this.tapBubbleElapsed + step;
+        if (elapsed >= TERRITORY_DECORATION_BUBBLE_SECONDS) {
+            this.tapBubbleElapsed = -1;
+            if (this.lastContent) this.render(this.lastContent);
+            return;
+        }
+        this.tapBubbleElapsed = elapsed;
+    }
+
     private setIcon(frame: SpriteFrame | null): void {
         if (this.iconSprite.spriteFrame !== frame) this.iconSprite.spriteFrame = frame;
-        this.iconSprite.enabled = frame !== null;
+        // 序列帧建筑在位时 `Icon` 只当**几何尺子**用（`applyIconPlacement` 读它的帧算缩放 / 偏移），
+        // 画面交给预制体实例 ⇒ 这里必须关掉，否则「静态图 + 序列帧」两张图叠在一起。
+        // 帧本身仍写进去：关掉 Sprite 不影响读 `spriteFrame.rect / offset`。
+        this.iconSprite.enabled = frame !== null && this.seriesNode === null;
+    }
+
+    /**
+     * 挂 / 拆 / 换**序列帧建筑实例**（`content.seriesPrefab`，目前只有 `69009` 篝火）。
+     *
+     * 三条口径，改之前先读：
+     * ① **挂在 `Icon` 节点下、局部 0 / 缩放 1** —— 位置、体量倍率、生成抖动、淡入全部白嫖
+     *    `Icon` 现成的出口（`setIconBase` / `writeIconScale` / `setSpawnOpacity`），
+     *    不必给预制体再复制一套落位逻辑（复制了就会和 `applyIconPlacement` 慢慢跑偏）。
+     * ② 预制体自己的 `UITransform` 尺寸按画布比例写死（`96 × 143.75` = 382×572 的 96 宽版），
+     *    `Sprite` 是 `CUSTOM + trim=false` ⇒ 整块画布铺进节点框，**比例不变**；
+     *    放在 128 见方的 `Icon` 里用 128 宽会把火焰压扁 1.5 倍。
+     * ③ 站点节点是池化复用的 ⇒ 每帧对一遍；`spawnOpacities` 缓存里含这颗节点，建 / 拆时置空。
+     */
+    private applySeriesVisual(prefab: Prefab | null): void {
+        if (this.seriesNode !== null && this.seriesSource === prefab) {
+            // 同一份不许重建，但**纵偏移要每帧对一遍**：`Icon` 上那张静态帧可能被换掉
+            // （宝箱 pop 帧 / 池化复用换格），换了帧"地平线"就变了，偏移还停在旧值就是斜的。
+            // 变了才写（`setPosition` 会打脏标记，每帧写等于每帧全量重算矩阵）。
+            const lift = this.seriesBottomLift(this.seriesNode);
+            if (this.seriesNode.position.y !== lift) this.seriesNode.setPosition(0, lift, 0);
+            return;
+        }
+        if (this.seriesNode !== null) {
+            if (this.seriesNode.isValid) this.seriesNode.destroy();
+            this.seriesNode = null;
+            this.seriesSource = null;
+            // 缓存里还捏着这颗已销毁的节点 ⇒ 必须重建（否则淡入会向一个死节点写透明度）。
+            this.spawnOpacities = null;
+        }
+        if (prefab) {
+            const node = instantiate(prefab);
+            node.setParent(this.iconSprite.node);
+            node.setScale(1, 1, 1);
+            // 🔴 局部 Y **不是 0**：两张图的可见底边要对齐（见 `seriesBottomLift`）。
+            // X 恒 0、缩放恒 1 —— 横向与体量都由 `Icon` 这一层统一管。
+            node.setPosition(0, this.seriesBottomLift(node), 0);
+            // 生成淡入只作用在 `Icon` 这一层（`setSpawnOpacity` 逐个节点写 `UIOpacity`）⇒
+            // 实例得自带一颗，并把当前进度补上，免得先以全不透明闪一帧。
+            const opacity = node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
+            const target = Math.round(this.spawnOpacity * 255);
+            if (opacity.opacity !== target) opacity.opacity = target;
+            this.seriesNode = node;
+            this.seriesSource = prefab;
+            this.spawnOpacities = null;
+        }
+        // 实例增 / 删都会改变「静态图该不该画」⇒ 重跑一次开关判定（帧没变，只刷 `enabled`）。
+        this.setIcon(this.iconSprite.spriteFrame);
+    }
+
+    /**
+     * 挂 / 拆 / 换**宝箱光环实例**（`content.auraPrefab`，3 级紫 / 4 级金）。
+     *
+     * 四条口径，改之前先读：
+     * ① **挂在 `Icon` 之下**：体量倍率、生成抖动 / 淡入全部白嫖 `Icon` 现成的出口
+     *    （`setIconBase` / `writeIconScale` / `setSpawnOpacity`），不必再复制一套落位逻辑。
+     *    🔴 局部坐标**不再是 (0,0)**：见 ②，落点由 `territoryMonsterBoxAuraMapPose` 一并算。
+     * ② 局部缩放与落点 = `territoryMonsterBoxAuraMapPose(Icon 边长)`：
+     *    基准是「`Icon` 边长 ÷ 192」（`Icon` 128 / 弹窗宝箱 192 ⇒ 2/3），**再乘 0.49** 缩到箱子的
+     *    ~1.4 倍、**横向再压 0.92**、并把可见底边对齐到箱底（2026-12-03：原来按 2/3 是宝箱的
+     *    2.4 × 2.9 倍，星屑糊到下一格）。三个量都从素材**并集**倒推，换 prefab 自动跟。
+     *    🔴 不要再乘「可见宽归一」：那一步 `Icon` 已经做过了，乘两次会互相抵消。
+     * ③ **不关** `Icon` 的 `Sprite`（与序列帧建筑相反）：光环是叠在宝箱图上的一层。
+     *    `Icon` 在 prefab 里没有子节点 ⇒ 新加的这颗天然画在宝箱图**之上**，不必调兄弟序。
+     * ④ 站点节点是池化复用的 ⇒ 每帧对一遍；`spawnOpacities` 缓存里含这颗节点，建 / 拆时置空。
+     */
+    private applyChestAura(prefab: Prefab | null): void {
+        if (this.auraNode !== null && this.auraSource === prefab) return;
+        if (this.auraNode !== null) {
+            if (this.auraNode.isValid) this.auraNode.destroy();
+            this.auraNode = null;
+            this.auraSource = null;
+            // 缓存里还捏着这颗已销毁的节点 ⇒ 必须重建（否则淡入会向一个死节点写透明度）。
+            this.spawnOpacities = null;
+        }
+        if (!prefab) return;
+        const node = instantiate(prefab);
+        node.setParent(this.iconSprite.node);
+        const pose = territoryMonsterBoxAuraMapPose(this.iconTransform.contentSize.width);
+        node.setPosition(pose.x, pose.y, 0);
+        // X / Y 不同比：`SQUASH_X` 把素材压窄一点，星屑才收在箱子两侧之内。
+        node.setScale(pose.scaleX, pose.scaleY, 1);
+        // 生成淡入逐个节点写 `UIOpacity` ⇒ 实例自带一颗并补上当前进度，免得先以全不透明闪一帧。
+        const opacity = node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
+        const target = Math.round(this.spawnOpacity * 255);
+        if (opacity.opacity !== target) opacity.opacity = target;
+        this.auraNode = node;
+        this.auraSource = prefab;
+        this.spawnOpacities = null;
+    }
+
+    /**
+     * 序列帧实例要**纵向抬多少**，才能让它的可见底边和 `Icon` 上那张静态图的可见底边平齐。
+     *
+     * 🔴 为什么不靠 `bottomAnchor` 那份白名单：那一档把底边抬到**格心**
+     * （`TERRITORY_BOTTOM_ANCHOR_BUILD_IDS` 给的是"站在台面中间"的树 / 树桩），
+     * 而这里要的是"和它**替换掉的**那张图落在同一条地平线"——
+     * 旧建筑的底边本来就在格心**下**方（`applyIconPlacement` 按可见中心对齐），
+     * 拉到格心反而会整体飘起来。两个口径不能互相顶替。
+     *
+     * 读的是**实例自己**的 `cc.Sprite.spriteFrame`（prefab 静置帧）+ 它自己的 `UITransform`：
+     * 不同 prefab 的画布 / trim 各不相同，写成常量就会在换 prefab 时静默错位。
+     * 帧或尺寸取不到（桩 / prefab 损坏）⇒ 返回 0，退回"中心对齐"的旧行为。
+     */
+    private seriesBottomLift(seriesNode: Node): number {
+        const iconFrame = this.iconSprite.spriteFrame;
+        const sprite = seriesNode.getComponent(Sprite);
+        const seriesFrame = sprite ? sprite.spriteFrame : null;
+        const seriesTransform = seriesNode.getComponent(UITransform);
+        if (!iconFrame || !seriesFrame || !seriesTransform) return 0;
+        return territorySeriesBottomLift(
+            {
+                nodeHeight: this.iconTransform.contentSize.height,
+                canvasHeight: iconFrame.originalSize.height,
+                offsetY: iconFrame.offset.y,
+                trimHeight: iconFrame.rect.height,
+            },
+            {
+                nodeHeight: seriesTransform.contentSize.height,
+                canvasHeight: seriesFrame.originalSize.height,
+                offsetY: seriesFrame.offset.y,
+                trimHeight: seriesFrame.rect.height,
+            },
+        );
     }
 
     /** 地图移除站点时先解绑点击并释放共享层的视觉节点，再由地图销毁命中根节点。 */
@@ -1424,6 +2053,25 @@ export class TerritoryStationView extends Component {
         if (chest && chest.node.isValid) chest.node.destroy();
         this.conditionChest = null;
         this.conditionChestHeight = 0;
+        // 序列帧建筑实例挂在共享图层的 `Icon` 下，不随命中根节点一起销毁 ⇒ 单独拆。
+        if (this.seriesNode && this.seriesNode.isValid) this.seriesNode.destroy();
+        this.seriesNode = null;
+        this.seriesSource = null;
+        // 宝箱光环实例同理（也在 `Icon` 之下）。
+        if (this.auraNode && this.auraNode.isValid) this.auraNode.destroy();
+        this.auraNode = null;
+        this.auraSource = null;
+        // 点播轮数也要归零：命中区与视觉节点不在一棵树上，单留下它会让一个"已拆掉"的视图
+        // 继续可点（点下去 `playSeriesAnimation` 找不到实例，白吞一次点击）。
+        this.seriesTapLoops = 0;
+        // 同理：气泡文案与倒计时都归零，否则拆掉的视图还"可点"（`button.interactable` 按它放开），
+        // 点下去 `toggleDecorationBubble` 会往一棵已销毁的气泡子树上写。
+        this.tapBubbleText = '';
+        this.tapBubbleElapsed = -1;
+        // 点击抖动同样归零：偏移不清，下一次复用这颗节点会先偏着出现一帧。
+        this.tapShakeElapsed = -1;
+        this.tapShakeOffsetX = 0;
+        this.spawnOpacities = null;
         this.site = null;
         this.lastContent = null;
         this.chestHintOffsetY = 0;

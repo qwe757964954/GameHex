@@ -15,6 +15,7 @@ import type { IZCGamePreparedResources } from './application/ZCGamePreparedResou
 import type { IZCGameEntry } from './application/ZCGameEntry';
 import { getEnemyDeck, getPlayerDeck, type ZCDeckCard, type ZCUnitId } from './model/ZCCombatCatalog';
 import { setZCIceSlamFrames } from './view/ZCIceSlamFrames';
+import { setZCWarriorQiFrames } from './view/ZCWarriorQiFrames';
 import { ZCGameHUDView } from './view/ZCGameHUDView';
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { IZCBattleRenderModel, IZCBattlePresentationArt, IZCBattleView } from './application/ZCBattleRuntimeContract';
@@ -23,7 +24,7 @@ import type { ZCGameRenderFrame, ZCBattlePresentationEvents } from './model/ZCGa
 import { buildDecorPlacements, buildPlayerHomeFocus } from './view/ZCGameViewUtil';
 import { type IRankSeatProfile } from './model/ZCRankBoard';
 // `ZC_OWNER_ORDER` 是值（遍历本局全部 owner 的卡池），不是纯类型。
-import { ZC_OWNER_ORDER, resolveZCMapZoom, ZCOwner } from './model/ZCMapConfig';
+import { ZC_OWNER_ORDER, resolveZCMapZoom, ZCOwner, ZCCityMode } from './model/ZCMapConfig';
 import type { ZCMatchConfig, ZCMatchMap } from './model/ZCMatchConfig';
 import type { ZCSpawnSelection } from './model/ZCSpawnSelection';
 import { ZCSpawnSelectionView } from './view/ZCSpawnSelectionView';
@@ -43,6 +44,7 @@ import {
 import { zcOutcomeAnimationOf, zcOutcomeEffectSeconds, ZC_OUTCOME_EFFECT_CENTER_OFFSET_Y } from './view/ZCSettlementOutcomeStyle';
 import { ZC_BATTLE_EVENTS } from './application/ZCBattleEvents';
 import { createIconLoader, type IIconLoader } from '../common/SpriteFrameCache';
+import { ZCGameStatus } from './model/ZCGameTypes';
 
 const { ccclass } = _decorator;
 
@@ -103,8 +105,8 @@ export class ZCGame extends Component implements IZCBattleView {
     }
 
     /** 神器点击成功 → 播一次全屏水浪（见 `ZCGameHUDView.playArtifactWater`）。*/
-    playArtifactWater(): void {
-        this.hudView.playArtifactWater();
+    playArtifactWater(preservePlaying?: boolean): void {
+        this.hudView.playArtifactWater(preservePlaying);
     }
 
     renderBattle(model: IZCBattleRenderModel, frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents, mode: 'all' | 'dynamic' | 'static'): void {
@@ -204,6 +206,7 @@ export class ZCGame extends Component implements IZCBattleView {
         this.hudView.setMapZoomRange(zoom.min, zoom.max);
         this.hudView.setSpawnSelectionMode(false);
         this.renderWorld.syncResolvedResources(config.map.resolvedResources ?? []);
+        this.renderWorld.setWallSkins(config.ownerWallIds);
         // 必须先写完整归属，再启动共享归属波。
         this.renderWorld.render(frame, events);
         this.renderWorld.startTerritoryClaimWave(frame, selection);
@@ -447,13 +450,13 @@ export class ZCGame extends Component implements IZCBattleView {
     */
     private beginVictorySweep(frame: ZCGameRenderFrame): boolean {
         const status = frame.snapshot.status;
-        if (status !== 'victory' && status !== 'defeat') return false;
+        if (status !== ZCGameStatus.Victory && status !== ZCGameStatus.Defeat) return false;
         //  用模型判定的胜方，不要拿 status 反推：status 只有 victory / defeat 两态，
         // 而 4 人局里"我方出局"可能是 2 号红方、也可能是 4 号紫方赢 —— 反推会把紫方赢的局
         // 铺成红方色（2026-10-28 用户报的就是这个）。
         // 兜底只在模型没给胜方时用（例如恢复一份已经结束的快照，`checkOutcome` 不会重判）：
         // 那时退回旧口径，至少方向和以前一致，不至于整段扫场不播。
-        const winner = frame.winner ?? (status === 'victory' ? ZCOwner.Player : ZCOwner.Enemy);
+        const winner = frame.winner ?? (status === ZCGameStatus.Victory ? ZCOwner.Player : ZCOwner.Enemy);
         return this.renderWorld.startVictorySweep(frame, winner);
     }
 
@@ -681,7 +684,7 @@ export class ZCGame extends Component implements IZCBattleView {
         const zoom = resolveZCMapZoom(setupConfig.map);
         this.hudView.setMapZoomRange(zoom.min, zoom.max);
 
-        const selectingSpawn = (setupConfig.map.cityMode ?? 'fixed') === 'select';
+        const selectingSpawn = (setupConfig.map.cityMode ?? ZCCityMode.Fixed) === 'select';
         this.hudView.initialize({ deferMapIntro: selectingSpawn });
         this.loadBarracksInfo();
         if (this.seatProfiles.size > 0) {
@@ -728,8 +731,6 @@ export class ZCGame extends Component implements IZCBattleView {
             unitPrefab: prepared.unitPrefab,
             unitVisualPrefabs: this.unitVisualPrefabs,
             buildingFrames: prepared.buildingFrames,
-            wallFrames: prepared.wallFrames,
-            wallMaterial: prepared.wallMaterial,
             unitOutlineCopyEffect: prepared.unitOutlineCopyEffect,
             hexGroundGlowFrames: prepared.hexGroundGlowFrames,
             hexPulseFrames: prepared.hexPulseFrames,
@@ -737,6 +738,7 @@ export class ZCGame extends Component implements IZCBattleView {
             artifactClaimBurstFrames: prepared.artifactClaimBurstFrames,
             effectPrefab: prepared.effectPrefab,
             effectVisualPrefabs: prepared.effectVisualPrefabs,
+            projectileTrailFrames: prepared.projectileTrailFrames,
             allowGenericEffects: !!prepared.loadDeferredArt,
             floatTextPrefab: prepared.floatTextPrefab,
             cardRevealPrefab: prepared.cardRevealPrefab,
@@ -765,7 +767,6 @@ export class ZCGame extends Component implements IZCBattleView {
             deathFxPrefab: prepared.deathFxPrefab,
             buildingDestroyFxPrefab: prepared.buildingDestroyFxPrefab,
             hitFxPrefabs: prepared.hitFxPrefabs,
-            wallPrefab: prepared.wallPrefab,
         });
         this.loadLegendPortraits();
         this.loadLegendCardArt();
@@ -774,6 +775,7 @@ export class ZCGame extends Component implements IZCBattleView {
         this.loadBossWarningBanner();
         this.loadArtifactWaterFx();
         this.loadDefenceBossArt();
+        this.renderWorld.setWallSkins(setupConfig.ownerWallIds);
         if (selection) {
             this.renderWorld.initialize(setupConfig.map);
             this.startSpawnSelection(prepared);
@@ -804,6 +806,9 @@ export class ZCGame extends Component implements IZCBattleView {
                 //  冰山陨落（急冻瓜 102403）的 25 帧：交给视图的全局持有者，
                 //  `ZCCombatEffectView` 按事件上的 `iceSlamHoldSeconds` 换帧。
                 if (art.iceSlamFrames) setZCIceSlamFrames(art.iceSlamFrames);
+                //  战士通用剑气（冲锋三卡）的 12 帧：同一个口径交给视图的全局持有者，
+                //  `ZCCombatEffectView` 按事件上的 `flightSeconds` 分三段换帧。
+                if (art.warriorQiFrames) setZCWarriorQiFrames(art.warriorQiFrames);
                 if (art.decorFrames !== decorFrames) {
                     decorFrames = art.decorFrames;
                     this.installMapDecor(map, decorFrames);

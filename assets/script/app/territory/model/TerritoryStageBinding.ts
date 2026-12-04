@@ -32,7 +32,7 @@ export function findCurrentTerritoryLevel(
     for (const site of sites) {
         const stage = stageByCell.get(site.cellId);
         if (!stage) continue;
-        if (site.type !== TERRITORY_SITE_TYPE.stage && site.type !== TERRITORY_SITE_TYPE.boss) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.Stage && site.type !== TERRITORY_SITE_TYPE.Boss) continue;
         if (progress.isDisabled(site.cellId)) continue;
         if (!isLevelUnlocked(progress, site.cellId)) continue;
         candidates.push({ site, stage });
@@ -83,7 +83,7 @@ export function findHighestPassedTerritoryLevel(
     for (const site of sites) {
         const stage = stageByCell.get(site.cellId);
         if (!stage) continue;
-        if (site.type !== TERRITORY_SITE_TYPE.stage && site.type !== TERRITORY_SITE_TYPE.boss) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.Stage && site.type !== TERRITORY_SITE_TYPE.Boss) continue;
         if (progress.isDisabled(site.cellId)) continue;
         if (!progress.isAreaPassed(site.cellId)) continue;
         if (!best) {
@@ -134,7 +134,7 @@ export function territoryChapterCompletion(
 export function chapterFinalBossCell(bindings: readonly TerritoryStageBinding[]): number | null {
     let best: TerritoryStageBinding | null = null;
     for (const binding of bindings) {
-        if (binding.site.type !== TERRITORY_SITE_TYPE.boss) continue;
+        if (binding.site.type !== TERRITORY_SITE_TYPE.Boss) continue;
         if (!best) {
             best = binding;
             continue;
@@ -155,7 +155,7 @@ export function bindTerritoryStages(
     sites: readonly TerritorySite[],
     stages: readonly TerritoryCampaignStage[],
 ): TerritoryStageBinding[] {
-    return bindStagesForSiteTypes(sites, stages, [TERRITORY_SITE_TYPE.stage, TERRITORY_SITE_TYPE.boss]);
+    return bindStagesForSiteTypes(sites, stages, [TERRITORY_SITE_TYPE.Stage, TERRITORY_SITE_TYPE.Boss]);
 }
 
 /** 绑定异步据点用于战斗查询，不进入线性推进链。 */
@@ -163,7 +163,7 @@ export function bindTerritoryBattleStages(
     sites: readonly TerritorySite[],
     stages: readonly TerritoryCampaignStage[],
 ): TerritoryStageBinding[] {
-    return bindStagesForSiteTypes(sites, stages, [TERRITORY_SITE_TYPE.stage, TERRITORY_SITE_TYPE.boss, TERRITORY_SITE_TYPE.asyncPvp]);
+    return bindStagesForSiteTypes(sites, stages, [TERRITORY_SITE_TYPE.Stage, TERRITORY_SITE_TYPE.Boss, TERRITORY_SITE_TYPE.AsyncPvp]);
 }
 
 /**
@@ -189,7 +189,7 @@ export function bindTerritoryPatrolStages(
     const battleByCell = territoryPatrolBattleByCell(sites);
     const bindings: TerritoryStageBinding[] = [];
     for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.patrolChest) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
         // 关卡 id 优先用 `patrolLevelId`（`monsterBox.monsterBoxLevel` 注入的那一跳）；
         // 没有注入时退回 `battleId`（老地图 / 单测里没带 monsterBox 表的场景）。
         const levelId = site.patrolLevelId ?? battleByCell.get(site.cellId);
@@ -259,7 +259,7 @@ export function expandBindingsToAreaSites(
     // 同区域的展示格在此补上同一个 stage ⇒ 它不再被当成「没配关卡」。
     for (const site of sites) {
         if (byCell.has(site.cellId)) continue;
-        if (site.type !== TERRITORY_SITE_TYPE.stage && site.type !== TERRITORY_SITE_TYPE.boss && site.type !== TERRITORY_SITE_TYPE.asyncPvp) continue;
+        if (site.type !== TERRITORY_SITE_TYPE.Stage && site.type !== TERRITORY_SITE_TYPE.Boss && site.type !== TERRITORY_SITE_TYPE.AsyncPvp) continue;
         const levelId = Number(site.configId);
         if (!Number.isInteger(levelId)) continue;
         const stage = stageById.get(levelId);

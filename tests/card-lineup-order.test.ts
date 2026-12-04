@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deployableLineupCards, sortLineupCards, visibleLineupCards } from '../assets/script/app/card/CardLineupTypes';
+import { deployableLineupCards, sortLineupCards, type ZCCardSortFragment } from '../assets/script/app/card/CardLineupTypes';
 import { cardArtConfig } from './helpers/card-art-config';
 import { ZCCardType, type ZCDeckCard, type ZCCardRarity, type ZCAttackTrait } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
@@ -8,12 +8,22 @@ function card(id: string, rarity: ZCCardRarity = 1, attack: ZCAttackTrait = 4): 
     return { id, name: id, type: ZCCardType.Barracks, rarity, traits: { attack, camp: 1 } };
 }
 
+function sort(
+    cards: readonly ZCDeckCard[],
+    deployedIds: ReadonlySet<string>,
+    heroLevels: ReadonlyMap<string, number>,
+    fragments: ReadonlyMap<string, ZCCardSortFragment>,
+    fallbackLevel?: number,
+): string[] {
+    return sortLineupCards({ cards, deployedIds, heroLevels, fragments, lineup: cardArtConfig.lineup, fallbackLevel })
+        .map(item => item.id);
+}
+
 test('阵容页排除所有金矿类型，保留其余卡且不改动原阵型', () => {
     const cards = [card('archer'), { ...card('mine'), type: ZCCardType.Mine },
         { ...card('tower'), type: ZCCardType.Tower }, { ...card('another-mine'), type: ZCCardType.Mine }];
-    assert.deepEqual(visibleLineupCards(cards).map(item => item.id), ['archer', 'tower']);
     assert.deepEqual(deployableLineupCards(cards).map(item => item.id), ['archer', 'tower'],
-        '布阵卡池与阵容页站台共用「可上阵」口径');
+        '阵容页站台与布阵卡池共用「可上阵」口径');
     assert.equal(cards.length, 4);
 });
 
@@ -21,7 +31,7 @@ test('状态优先于品质和等级：已上阵、已解锁、有碎片未解�
     const cards = [card('missing', 4), card('fragments', 3), card('unlocked', 2), card('deployed')];
     const levels = new Map([['deployed', 1], ['unlocked', 20], ['fragments', 0]]);
     const fragments = new Map([['unlocked', { owned: 100 }], ['fragments', { owned: 1 }]]);
-    assert.deepEqual(sortLineupCards(cards, new Set(['deployed']), levels, fragments, cardArtConfig.lineup).map(item => item.id),
+    assert.deepEqual(sort(cards, new Set(['deployed']), levels, fragments),
         ['deployed', 'unlocked', 'fragments', 'missing']);
     assert.deepEqual(cards.map(item => item.id), ['missing', 'fragments', 'unlocked', 'deployed']);
 });
@@ -41,20 +51,20 @@ for (const group of ['deployed', 'unlocked', 'fragments', 'missing']) {
         }
         const expected = ['archer', 'mage', 'warrior', 'tank', 'purple', 'blue', 'green'];
         if (group === 'unlocked' || group === 'deployed') expected.unshift('higher-level');
-        assert.deepEqual(sortLineupCards(cards, deployed, levels, fragments, cardArtConfig.lineup).map(item => item.id), expected);
+        assert.deepEqual(sort(cards, deployed, levels, fragments), expected);
     });
 }
 
 test('等级与碎片刷新会重新分组；全条件相同时保留原顺序', () => {
     const cards = [card('a'), card('b')];
-    assert.deepEqual(sortLineupCards(cards, new Set(), new Map(), new Map(), cardArtConfig.lineup).map(item => item.id), ['a', 'b']);
-    assert.deepEqual(sortLineupCards(cards, new Set(), new Map(), new Map([['b', { owned: 10 }]]), cardArtConfig.lineup).map(item => item.id), ['b', 'a']);
-    assert.deepEqual(sortLineupCards(cards, new Set(), new Map([['a', 1]]), new Map([['b', { owned: 10 }]]), cardArtConfig.lineup).map(item => item.id), ['a', 'b']);
+    assert.deepEqual(sort(cards, new Set(), new Map(), new Map()), ['a', 'b']);
+    assert.deepEqual(sort(cards, new Set(), new Map(), new Map([['b', { owned: 10 }]])), ['b', 'a']);
+    assert.deepEqual(sort(cards, new Set(), new Map([['a', 1]]), new Map([['b', { owned: 10 }]])), ['a', 'b']);
 });
 
 test('后端不可用时沿用离线等级；已上阵的卡不依赖英雄列表是否返回等级', () => {
     const cards = [card('a', 4), card('b')];
-    assert.deepEqual(sortLineupCards(cards, new Set(['b']), new Map(), new Map(), cardArtConfig.lineup, 3).map(item => item.id), ['b', 'a']);
+    assert.deepEqual(sort(cards, new Set(['b']), new Map(), new Map(), 3), ['b', 'a']);
 });
 
 test('可升级的卡排在最前，已上阵的也不例外（判据与条目上的升级箭头同源）', () => {
@@ -70,12 +80,11 @@ test('可升级的卡排在最前，已上阵的也不例外（判据与条目�
         // 满级 ⇒ 不是「可升级」（箭头也不显示）。
         ['maxed', { owned: 99, need: 0, maxed: true, upgradeable: false }],
     ]);
-    assert.deepEqual(sortLineupCards(cards, new Set(['deployed']), levels, fragments, cardArtConfig.lineup).map(item => item.id),
+    assert.deepEqual(sort(cards, new Set(['deployed']), levels, fragments),
         // 后四张都只是「已解锁」，按等级降序（满级 9 > exp-short 4 = not-enough 4）。
         ['rich', 'deployed', 'maxed', 'exp-short', 'not-enough']);
     // 未解锁（0 级）的卡即使按钮激活也不算可升级 —— 那张图上是「解锁」，没有升级箭头。
     const locked = new Map([['not-enough', { owned: 30, need: 10, maxed: false, upgradeable: true }]]);
-    assert.deepEqual(sortLineupCards([card('locked'), card('deployed')], new Set(['deployed']),
-        new Map([['locked', 0], ['deployed', 5]]), locked, cardArtConfig.lineup).map(item => item.id),
-        ['deployed', 'locked']);
+    assert.deepEqual(sort([card('locked'), card('deployed')], new Set(['deployed']),
+        new Map([['locked', 0], ['deployed', 5]]), locked), ['deployed', 'locked']);
 });

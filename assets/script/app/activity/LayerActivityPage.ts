@@ -43,6 +43,7 @@ import {
 } from './LayerActivityTable';
 import type { IActivityProgressRow, IActivityReward, IActivityServerState, IActivityTaskRow } from './LayerActivityTable';
 import { ACTIVITY_TEXTS } from './LayerActivityTexts';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -565,7 +566,7 @@ export class LayerActivityPage extends PopupBase {
             this.setHint(ACTIVITY_TEXTS.notOpen, true);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             this.setHint(ACTIVITY_TEXTS.failed, true);
             return;
         }

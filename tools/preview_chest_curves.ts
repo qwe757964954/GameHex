@@ -21,7 +21,7 @@ import { TERRITORY_CHEST_TIER } from '../assets/script/app/territory/model/Terri
 
 const STEP = 0.01;
 const out: unknown[] = [];
-for (const tier of [TERRITORY_CHEST_TIER.weak, TERRITORY_CHEST_TIER.medium, TERRITORY_CHEST_TIER.strong]) {
+for (const tier of [TERRITORY_CHEST_TIER.Weak, TERRITORY_CHEST_TIER.Medium, TERRITORY_CHEST_TIER.Strong]) {
     const spec = TERRITORY_CHEST_SPECS[tier];
     const times: number[] = [];
     for (let t = 0; t <= spec.totalSeconds + 1e-9; t += STEP) times.push(Number(t.toFixed(4)));

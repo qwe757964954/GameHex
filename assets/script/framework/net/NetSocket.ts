@@ -77,7 +77,7 @@ export class NetSocket extends NetSocketBase {
                 return;
             }
             t.resolve = resolve;
-            t.switchTo("connecting");
+            t.switchTo(NetStateType.Connecting);
         })
         return isOk;
     }
@@ -90,7 +90,7 @@ export class NetSocket extends NetSocketBase {
                 return;
             }
             t.resolve = resolve;
-            t.switchTo("reconnect", param);
+            t.switchTo(NetStateType.Reconnect, param);
         })
         return isOk;
     }
@@ -125,7 +125,7 @@ export class NetSocket extends NetSocketBase {
         let nextStateType = to.stateName
 
         //连接成功
-        if (lastStateType == "connecting" && nextStateType == "connected") {
+        if (lastStateType == NetStateType.Connecting && nextStateType == NetStateType.Connected) {
             if (t.resolve != null) {
                 t.resolve(true)
                 t.resolve = null
@@ -133,7 +133,7 @@ export class NetSocket extends NetSocketBase {
         }
 
         // //连接失败
-        if (lastStateType == "connecting" && nextStateType == "idle") {
+        if (lastStateType == NetStateType.Connecting && nextStateType == NetStateType.Idle) {
             if (t.resolve != null) {
                 t.resolve(false)
                 t.resolve = null
@@ -142,7 +142,7 @@ export class NetSocket extends NetSocketBase {
         }
 
         // //连接或者重连中断线
-        if (lastStateType == "connected" && nextStateType == "reconnect") {
+        if (lastStateType == NetStateType.Connected && nextStateType == NetStateType.Reconnect) {
             /**重连 */
             // //广播一个通知
             let tlRequest = t.tlRequest
@@ -161,14 +161,14 @@ export class NetSocket extends NetSocketBase {
 
 
         // //连接或者重连中断线
-        if (lastStateType == "connected" && nextStateType == "idle") {
+        if (lastStateType == NetStateType.Connected && nextStateType == NetStateType.Idle) {
             /**重连 */
             // //广播一个通知
             // this.ClearAllRequest()
             NetSocket.msgEventProxy.execute("disconnect")
         }
 
-        if (lastStateType == "reconnect" && nextStateType == "idle") {
+        if (lastStateType == NetStateType.Reconnect && nextStateType == NetStateType.Idle) {
             // 重连失败
             // this.ClearAllRequest()
             // //广播一个通知
@@ -180,7 +180,7 @@ export class NetSocket extends NetSocketBase {
         }
 
         //连接成功
-        if (lastStateType == "reconnect" && nextStateType == "connected") {
+        if (lastStateType == NetStateType.Reconnect && nextStateType == NetStateType.Connected) {
             // 重连成功
             // //广播一个通知
             NetSocket.msgEventProxy.execute("reconnectSuccess")
@@ -286,8 +286,8 @@ export class NetSocket extends NetSocketBase {
 
 
     async switchTo(type: NetStateType, p1?: any, p2?: any, p3?: any) {
-        if (type == "reconnect" && this.showDisconnectDialog && !p1) {
-            type = "idle"
+        if (type == NetStateType.Reconnect && this.showDisconnectDialog && !p1) {
+            type = NetStateType.Idle
         }
         super.switchTo(type, p1 || type, p2, p3)
     }

@@ -40,6 +40,7 @@ import {
     zcArtifactWaterScale,
 } from '../model/ZCArtifactWaterFx';
 import { ZC_EFFECT_COLORS } from './ZCTheme';
+import { ZCGameStatus, ZCUnitBattleState } from '../model/ZCGameTypes';
 
 const { ccclass, property } = _decorator;
 /**
@@ -564,11 +565,11 @@ private fillPlayerRow(node: Node, index: number): void {
         this.paintPlayerRows(model.owners, (owner) => {
             let alive = 0;
             for (const unit of state.units) {
-                if (unit.owner === owner && unit.battleState !== 'dead') alive += 1;
+                if (unit.owner === owner && unit.battleState !== ZCUnitBattleState.Dead) alive += 1;
             }
             return `${alive}/${model.unitCap}`;
         }, (_owner, index) => (counts[index] ?? 0) <= 0);
-        this.playing = state.status === 'playing';
+        this.playing = state.status === ZCGameStatus.Playing;
         const readyUses = Math.max(0, state.artifactReadyUses ?? 0);
         const cooling = state.artifactCooldown > 0;
         this.artifactReady = this.playing && readyUses > 0 && !cooling;
@@ -1025,7 +1026,8 @@ private fillPlayerRow(node: Node, index: number): void {
      * **挂 HUD 根、排最后**：压住顶部信息带 / 底部栏 / 首领条；HUD 根没有 Mask，子节点可超出 720×1280。
      * **可重入**：连点两次先收掉旧的那层再起新的，不叠两层。
      */
-    playArtifactWater(): void {
+    playArtifactWater(preservePlaying = false): void {
+        if (preservePlaying && this.artifactWaterFx) return;
         const prefab = this.artifactWaterPrefab;
         const frames = this.artifactWaterFrames;
         //  没到货 ⇒ 静默跳过（只出伤害飘字）。不半播：缺帧的转场比没有转场更像 bug。

@@ -272,7 +272,7 @@ test('chapter completion uses only stations present and bound in the current map
 
 test('★★★通关判据取「链尾那个首领」：chapter_01 是 105（第 10 关），不是 213（第 5 关）', () => {
     const bindings = bindTerritoryStages(chapter(1).sites, campaign(1).stages);
-    const bosses = bindings.filter(({ site }) => site.type === TERRITORY_SITE_TYPE.boss);
+    const bosses = bindings.filter(({ site }) => site.type === TERRITORY_SITE_TYPE.Boss);
     assert.deepEqual(bosses.map(({ stage }) => stage.stage).sort((a, b) => a - b), [5, 10],
         '第一章有两个首领（第 5 / 第 10 关）—— 少了这条用例就退化成"随便挑一个 boss"');
     assert.equal(bosses.find(({ stage }) => stage.stage === 10)?.site.cellId, 105);
@@ -285,7 +285,7 @@ test('★★★通关判据取「链尾那个首领」：chapter_01 是 105（�
 
 test('★★★一章没有可打的首领 ⇒ 返回 null（调用方必须退回「全部站点占领」，别当成已通关）', () => {
     const bindings = bindTerritoryStages(chapter(1).sites, campaign(1).stages);
-    const noBoss = bindings.filter(({ site }) => site.type !== TERRITORY_SITE_TYPE.boss);
+    const noBoss = bindings.filter(({ site }) => site.type !== TERRITORY_SITE_TYPE.Boss);
     assert.ok(noBoss.length > 0, '夹具里应有普通关');
     assert.equal(chapterFinalBossCell(noBoss), null);
     assert.equal(chapterFinalBossCell([]), null);
@@ -308,13 +308,13 @@ test('★★★同 stage 撞车按 levelId、再按 cellId 兜底（三个字段
 
 test('★★★异步据点不是首领：`bindTerritoryStages` 压根不绑它，判据里也永远轮不到它', () => {
     const map = chapter(1);
-    const asyncSites = map.sites.filter((site) => site.type === TERRITORY_SITE_TYPE.asyncPvp);
+    const asyncSites = map.sites.filter((site) => site.type === TERRITORY_SITE_TYPE.AsyncPvp);
     assert.ok(asyncSites.length > 0, 'chapter_01 应有异步据点');
     const bindings = bindTerritoryStages(map.sites, campaign(1).stages);
     const bound = new Set(bindings.map(({ site }) => site.cellId));
     assert.equal(asyncSites.some((site) => bound.has(site.cellId)), false, '异步据点不许进关卡链');
     assert.equal(chapterFinalBossCell(bindings), chapterFinalBossCell(
-        bindings.filter(({ site }) => site.type === TERRITORY_SITE_TYPE.boss),
+        bindings.filter(({ site }) => site.type === TERRITORY_SITE_TYPE.Boss),
     ), '有没有把异步据点混进来，结果都一样');
 });
 

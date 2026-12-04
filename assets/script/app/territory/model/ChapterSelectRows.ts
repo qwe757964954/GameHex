@@ -8,9 +8,9 @@
 
 /** 单行状态（值对象；UI 只认这三个值，不自己派生）。 */
 export enum CHAPTER_SELECT_STATE {
-    locked = 'locked',
-    progress = 'progress',
-    cleared = 'cleared',
+    Locked = 'locked',
+    Progress = 'progress',
+    Cleared = 'cleared',
 }
 
 export type ChapterSelectState = CHAPTER_SELECT_STATE;
@@ -171,8 +171,8 @@ export function buildChapterSelectRows(
             title: chapterNames.get(chapterId) ?? map?.name ?? fallbackChapterTitle(chapterId),
             percent,
             state: !unlocked
-                ? CHAPTER_SELECT_STATE.locked
-                : chapterClearedOf(map, ownedCells) ? CHAPTER_SELECT_STATE.cleared : CHAPTER_SELECT_STATE.progress,
+                ? CHAPTER_SELECT_STATE.Locked
+                : chapterClearedOf(map, ownedCells) ? CHAPTER_SELECT_STATE.Cleared : CHAPTER_SELECT_STATE.Progress,
             current: chapterId === currentChapterId,
         });
     }

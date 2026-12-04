@@ -25,10 +25,17 @@ import { bundleForPath } from '../../../core/asset/BundleCatalog';
 import { GAME_AUDIO } from '../../ResConst';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { TerritoryUiEvent } from '../application/TerritoryEvents';
+import {
+    TERRITORY_MONSTER_BOX_AURA_NAME,
+    TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH,
+    territoryMonsterBoxAuraKey,
+    type TerritoryMonsterBoxAuraKey,
+} from '../model/TerritoryMonsterBoxAura';
 import type { ITerritoryMonsterBoxAttempt } from '../model/TerritoryMonsterBoxDetail';
 import {
     monsterBoxRatePunchAt,
     monsterBoxRateRollAt,
+    monsterBoxRewardPunchAt,
     monsterBoxShineAlphaAt,
     monsterBoxShineBandOf,
     monsterBoxShineProgressAt,
@@ -264,6 +271,14 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     /** 字特效该收起来的时刻（`performance.now()` 毫秒）；`0` = 没在演。 */
     private upgradeFxHideAt = 0;
 
+    /** 序列帧光环（3 级紫 / 4 级金）预制，按档位懒加载；拿不到就只是少一层光。 */
+    private auraPrefabs: Partial<Record<TerritoryMonsterBoxAuraKey, Prefab>> = {};
+    private auraLoading: Partial<Record<TerritoryMonsterBoxAuraKey, boolean>> = {};
+
+    /** 当前挂在 `ChestModel` 下的光环节点，以及它对应哪一档（换档时才重建）。 */
+    private auraNode: Node | null = null;
+    private auraKey: TerritoryMonsterBoxAuraKey | null = null;
+
     /** 关闭时仍上报已到达的结果，由 Model 提供提示。 */
     private closing = false;
 
@@ -305,10 +320,15 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.upgradeFxLoaded = false;
         this.upgradeFx = null;
         this.upgradeFxHideAt = 0;
+        this.auraPrefabs = {};
+        this.auraLoading = {};
+        this.auraNode = null;
+        this.auraKey = null;
         this.closing = false;
         // 首次渲染时预取特效资源，为后续升级反馈留出加载时间。
         this.loadShineFrame();
         this.loadUpgradeFx();
+        this.prefetchChestAuras();
         if (userData) this.applyContent(userData as ITerritoryMonsterBoxContent);
     }
 
@@ -360,6 +380,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.chestSprite.spriteFrame = content.chestIcon;
         this.chestSprite.node.active = content.chestIcon !== null;
         this.syncChestWhite();
+        this.syncChestAura(content.lv);
 
         this.renderLevelDots(content);
         this.renderGuards(content);
@@ -542,12 +563,13 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         const scope = this.resourceScope;
         this.assets.load(SHINE_FRAME_PATH, SpriteFrame, { bundle: bundleForPath(SHINE_FRAME_PATH) })
             .then((frame) => {
-                if (scope.disposed || !this.isPopupOpen || !frame?.isValid) return;
+                if (scope.disposed || !this.isValid || !this.isPopupOpen || !frame?.isValid) return;
                 this.shineFrame = frame;
                 for (const play of this.rewardShines) this.prepareShineNode(play);
             })
             .catch((error: unknown) => {
-                console.warn('[TerritoryMonsterBoxPanel] 数字刷光贴图加载失败，跳过刷光', error);
+                // 关面板时作用域取消在途加载（`ResourceLoadCancelledError`）是收尾，不是缺图。
+                if (!scope.disposed) console.warn('[TerritoryMonsterBoxPanel] 数字刷光贴图加载失败，跳过刷光', error);
             });
     }
 
@@ -567,7 +589,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         const now = performance.now();
         let activeCount = 0;
         for (const play of this.rewardShines) {
-            const progress = monsterBoxShineProgressAt((now - play.startedAt) / 1000);
+            const elapsed = (now - play.startedAt) / 1000;
+            const progress = monsterBoxShineProgressAt(elapsed);
             if (progress < 0) {
                 this.destroyShine(play);
                 continue;
@@ -575,8 +598,25 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             this.rewardShines[activeCount] = play;
             activeCount += 1;
             this.applyShineFrame(play, progress);
+            // 弹跳与光带是**同一条记录**的两笔表现，但时长不同（0.3s vs 0.46s）：
+            // 各自按自己的 `elapsed` 算，不许把弹跳并进 `progress`（会被拉长到扫完为止）。
+            this.applyRewardPunch(play, elapsed);
         }
         this.rewardShines.length = activeCount;
+    }
+
+    /**
+     * 奖励数字「放大 1.2 再缩回」。
+     *
+     * 只动**缩放**、不动位置：`RewardItemView` 的 `num` 会按「数量 + 绿色增量」重排，
+     * 排布读的是 `UITransform.contentSize`（不吃 `scale`），所以缩放不会把布局算歪。
+     * 写的是绝对值（不是 multiply），结束那一帧给回 `1` ⇒ 池化复用不会带着 1.2 去下一张卡。
+     */
+    private applyRewardPunch(play: IMonsterBoxShinePlay, elapsed: number): void {
+        const target = play.target;
+        if (!target || !target.isValid) return;
+        const scale = monsterBoxRewardPunchAt(elapsed);
+        target.setScale(scale, scale, 1);
     }
 
     /** 光带插在数字 Label 之前，避免扫过时遮挡文字。 */
@@ -633,6 +673,10 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (play.node && play.node.isValid) play.node.destroy();
         play.node = null;
         play.opacity = null;
+        // 弹跳可能没走完就被收（换格转绑 / 关面板 / 同一格连变两次）：缩放必须**当场**归 1。
+        // 漏这一步的表现是「某张卡的数字一直是大的」，而且换一次面板就多一张（池化节点带着旧缩放）。
+        const target = play.target;
+        if (target && target.isValid) target.setScale(1, 1, 1);
     }
 
     private clearNumberFx(): void {
@@ -654,9 +698,15 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     private loadUpgradeFx(): void {
         if (this.upgradeFxLoaded) return;
         this.upgradeFxLoaded = true;
+        const scope = this.resourceScope;
         this.assets.load(UPGRADE_FX_PREFAB_PATH, Prefab)
-            .then((prefab) => { this.upgradeFxPrefab = prefab?.isValid ? prefab : null; })
+            .then((prefab) => {
+                if (scope.disposed || !this.isValid) return;
+                this.upgradeFxPrefab = prefab?.isValid ? prefab : null;
+            })
             .catch((error: unknown) => {
+                // 关面板会先释放作用域、取消在途加载：那次取消是收尾，不是缺资源。
+                if (scope.disposed) return;
                 console.warn('[TerritoryMonsterBoxPanel] 升级成功特效预制加载失败，跳过特效', error);
             });
     }
@@ -717,10 +767,94 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.upgradeFx && this.upgradeFx.isValid && this.upgradeFx.active) this.upgradeFx.active = false;
     }
 
+    // =========================================================================
+    // 巡逻宝箱序列帧光环（3 级紫 / 4 级金，压在宝箱本体之上、持续循环）
+    // =========================================================================
+
+    /** 两档都在开面板时就预取：等升到 3/4 级再去加载会有一拍空窗。 */
+    private prefetchChestAuras(): void {
+        this.loadChestAura('lv3');
+        this.loadChestAura('lv4');
+    }
+
+    /** 按档位拉预制（每档一次；晚到时按当前等级补挂）。 */
+    private loadChestAura(key: TerritoryMonsterBoxAuraKey): void {
+        if (this.auraLoading[key]) return;
+        this.auraLoading[key] = true;
+        const scope = this.resourceScope;
+        this.assets.load(TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key], Prefab)
+            .then((prefab) => {
+                if (scope.disposed || !this.isValid) return;
+                if (!prefab || !prefab.isValid) return;
+                this.auraPrefabs[key] = prefab;
+                if (this.closing || !this.content) return;
+                this.syncChestAura(this.content.lv);
+            })
+            .catch((error: unknown) => {
+                if (!scope.disposed) console.warn('[TerritoryMonsterBoxPanel] 宝箱光环预制加载失败，跳过光环', error);
+            });
+    }
+
+    /**
+     * 按等级挂 / 换 / 拆光环。只认 3 级紫、4 级金，其余等级一律不挂。
+     *
+     * 光环节点是 `ChestModel` 的子节点 ⇒ 宝箱的晃动、成功弹跳会一起带着它动；
+     * 挂完再把它排到兄弟末尾，`ChestWhite` 之后加进来也压不住它。
+     */
+    private syncChestAura(lv: number): void {
+        const key = territoryMonsterBoxAuraKey(lv);
+        const host: Node | null = this.chestSprite?.node ?? null;
+        if (key === null || !host || !host.isValid || !this.chestSprite.spriteFrame) {
+            this.dropChestAura();
+            return;
+        }
+        const prefab = this.auraPrefabs[key] ?? null;
+        if (!prefab) {
+            // 还没加载完：先拆掉旧档，等 then 里补挂。
+            this.dropChestAura();
+            this.loadChestAura(key);
+            return;
+        }
+        if (this.auraNode && this.auraNode.isValid && this.auraKey === key) {
+            this.raiseChestAura();
+            return;
+        }
+        this.dropChestAura();
+        try {
+            const node = instantiate(prefab);
+            node.name = TERRITORY_MONSTER_BOX_AURA_NAME;
+            host.addChild(node);
+            node.setPosition(0, 0, 0);
+            this.auraNode = node;
+            this.auraKey = key;
+            this.raiseChestAura();
+        } catch (error) {
+            console.warn('[TerritoryMonsterBoxPanel] 宝箱光环实例化失败，跳过光环', error);
+            this.dropChestAura();
+        }
+    }
+
+    /** 光环要压在宝箱本体（含 `ChestWhite` 叠层）之上。 */
+    private raiseChestAura(): void {
+        const node = this.auraNode;
+        const host = node?.parent ?? null;
+        if (!node || !node.isValid || !host) return;
+        node.setSiblingIndex(host.children.length - 1);
+    }
+
+    private dropChestAura(): void {
+        if (this.auraNode && this.auraNode.isValid) this.auraNode.destroy();
+        this.auraNode = null;
+        this.auraKey = null;
+    }
+
     protected onClose(): void {
         // 关闭时上报已收到的结果，跳过即将随弹窗销毁的动画和音效。
         this.closing = true;
         this.upgradeFxHideAt = 0;
+        this.dropChestAura();
+        this.auraPrefabs = {};
+        this.auraLoading = {};
         if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.active = false;
         this.abortRoll();
         this.clearNumberFx();
@@ -911,6 +1045,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             if (next) {
                 this.chestSprite.spriteFrame = next;
                 this.syncChestWhite();
+                // 光环跟着本体一起换档，别让 3 级的紫圈套在 4 级金箱上。
+                this.syncChestAura(this.pendingContent?.lv ?? 0);
             }
         }
     }

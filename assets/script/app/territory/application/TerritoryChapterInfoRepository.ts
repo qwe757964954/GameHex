@@ -8,6 +8,7 @@ import {
 } from '../model/TerritoryChapterInfo';
 
 import { READ_TIMEOUT_MS_LONG as READ_TIMEOUT_MS } from '../../net/Timeouts';
+import { NetRequestStatus } from '../../../core/types/NetResult';
 /**
  * 占城（领地）账号级章节汇总 Repository（进程级单例）。
  *
@@ -36,6 +37,8 @@ export class TerritoryChapterInfoRepository {
     private broListener: object | null = null;
     /** refresh 在途标记：避免登录后并行触发两次 Req。 */
     private refreshing: Promise<void> | null = null;
+    /** 账号代际：bindOwner / clear 时自增，用于丢弃上一账号的在途回包。 */
+    private ownerGeneration = 0;
 
     private constructor() {}
 
@@ -70,6 +73,9 @@ export class TerritoryChapterInfoRepository {
      * @param serverId 区服 id
      */
     bindOwner(roleId: string, serverId: string): void {
+        // 换账号：旧账号在途回包按代际丢弃，同时允许新账号立刻重拉。
+        this.ownerGeneration += 1;
+        this.refreshing = null;
         if (!roleId.trim() || !serverId.trim()) {
             // 无主预览态：不清盘，但也不写持久存储（与 TerritorySaveStore 同口径）。
             this.namespace = 'preview:';
@@ -88,14 +94,23 @@ export class TerritoryChapterInfoRepository {
      */
     refresh(): Promise<void> {
         if (this.refreshing) return this.refreshing;
-        this.refreshing = this.doRefresh().finally(() => {
-            this.refreshing = null;
-        });
-        return this.refreshing;
+        const generation = this.ownerGeneration;
+        const task = this.doRefresh(generation);
+        this.refreshing = task;
+        task.then(() => this.clearRefreshing(task), () => this.clearRefreshing(task));
+        return task;
+    }
+
+    /** 只清自己那一单：bindOwner 可能已把在途标记换给新账号。 */
+    private clearRefreshing(task: Promise<void>): void {
+        if (this.refreshing === task) this.refreshing = null;
     }
 
     /** 登出 / 切账号前清内存；不动 localStorage（新账号 bindOwner 会换 namespace）。 */
     clear(): void {
+        this.ownerGeneration += 1;
+        this.refreshing = null;
+        this.namespace = 'preview:';
         this.snapshot = null;
     }
 
@@ -111,13 +126,18 @@ export class TerritoryChapterInfoRepository {
     applyIdleTime(seconds: number): void {
         const raw = Number(seconds);
         if (!Number.isFinite(raw) || raw <= 0) return;
+        const current = this.snapshot;
+        // 没有服务端快照时不能凭空补 `chapters: [1]`：那不是服务端事实，落盘后会被
+        // 下次启动当成账号进度。本页的挂机起点已由 Model 的本地账本接管，等下一次
+        // ChapterInfo 回包再同步账号级快照。
+        if (!current) return;
         const idleTime = Math.floor(raw);
         // `selectChapter` 与挂机起点同属一份快照：写回 idleTime 时必须原样带上，
         // 否则登录首次进页的章节会在领过一次奖后丢成 0。
         this.applySnapshot({
             idleTime,
-            chapters: this.snapshot?.chapters ?? FALLBACK_CHAPTERS,
-            selectChapter: this.snapshot?.selectChapter ?? 0,
+            chapters: current.chapters,
+            selectChapter: current.selectChapter,
         }, true);
     }
 
@@ -125,7 +145,7 @@ export class TerritoryChapterInfoRepository {
     // 内部
     // ============================================================
 
-    private async doRefresh(): Promise<void> {
+    private async doRefresh(generation: number): Promise<void> {
         let resolved: ITerritoryChapterInfo | null = null;
         const status = await GameNet.sendRequest(() =>
                 new RequestCityChapterInfo({}, undefined, (rsp) => {
@@ -136,7 +156,9 @@ export class TerritoryChapterInfoRepository {
                 }),
             { timeoutMs: READ_TIMEOUT_MS, tag: 'TerritoryChapterInfo' },
         );
-        if (status !== 'ok' || !resolved) return;
+        if (status !== NetRequestStatus.Ok || !resolved) return;
+        // 回包属于发起时的账号：bindOwner / clear 之后到达的旧账号数据不能覆盖新快照。
+        if (generation !== this.ownerGeneration) return;
         this.applySnapshot(resolved, /*persist*/ true);
     }
 
@@ -148,6 +170,8 @@ export class TerritoryChapterInfoRepository {
             'CmdCityChapterInfoBroMsg',
             this.broListener,
             (msg: unknown) => {
+                // 登出后（clear / 无主预览态）到达的旧 Bro 不能再造出账号快照。
+                if (this.namespace === 'preview:') return;
                 const info = readInfoField(msg);
                 const normalized = normalizeChapterInfo(info);
                 if (!normalized) return;
@@ -196,8 +220,8 @@ export class TerritoryChapterInfoRepository {
 // 内部纯函数
 // ============================================================
 
-/** Bro/Rsp 的外层包：`{ info: ChapterInfo }`。剥一层壳。 */
+/** Rsp / Bro 的外层包：`{ info: ChapterInfo }`。剥一层壳；缺字段返回 null，不回落到外层。 */
 function readInfoField(msg: unknown): unknown {
     if (!msg || typeof msg !== 'object') return null;
-    return (msg as { info?: unknown }).info ?? msg;
+    return (msg as { info?: unknown }).info ?? null;
 }

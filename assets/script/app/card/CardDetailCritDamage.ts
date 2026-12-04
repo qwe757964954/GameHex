@@ -80,6 +80,25 @@ export function critDamageGainAt(
 }
 
 /**
+ * 从 1 级累加到 level 的暴击伤害百分点（阵容页「暴击伤害加成」口径）。
+ * 109001 链每级一行且逐级累加，等级 ≤ 0 或该 unit 没配时返回 0。
+ */
+export function critDamageTotalAt(
+    table: ZCCritDamageGainTable,
+    unitId: string,
+    level: number,
+): number {
+    const byLevel = table.get(unitId);
+    if (!byLevel) return 0;
+    const capped = Math.max(0, Math.floor(level || 0));
+    let total = 0;
+    for (const [rowLevel, points] of byLevel) {
+        if (rowLevel <= capped) total += points;
+    }
+    return total;
+}
+
+/**
  * 百分点转展示文本：2 转 2%，0.5 转 0.5%。非正数返回空串。
  * 配表有 0.5 这类小数，整数档不显示 .0。
  */

@@ -23,10 +23,14 @@ import {
     type ITerritoryCloudSlot,
 } from './TerritoryCloud';
 import {
-    TERRITORY_CLOUD_IDLE_REST_SECONDS,
+    TERRITORY_CLOUD_IDLE_COLUMN_WIDTH,
+    TERRITORY_CLOUD_IDLE_RETRY_SECONDS,
+    TERRITORY_CLOUD_IDLE_SCHEDULE_EMPTY,
     territoryCloudIdlePose,
+    territoryCloudIdleTick,
     territoryCloudIdleWave,
-    type ITerritoryCloudIdleUnit,
+    type ITerritoryCloudIdleSchedule,
+    type ITerritoryCloudIdleWaveState,
 } from '../model/TerritoryCloudIdle';
 import { territoryMapContentShiftY } from '../model/TerritoryMapLayout';
 
@@ -275,28 +279,24 @@ export class TerritoryCloudView {
     /** 铺满层已经退完（此时 `active = false`，连绘制都省掉）。 */
     private fillDismissed = false;
     /**
-     * 静态云的**待机波动**：这一波已经演了多久（秒）；`< 0` = 正在休息。
+     * 静态云的**待机波动**：当前有几条波在跑。
      *
-     * 曲线全是模型里的纯函数（{@link territoryCloudIdlePose}，零 `cc`），视图只负责
-     * "已用时 + dt" 与写节点坐标 / 缩放。只摆**铺满层**那几百朵：云块层 / 云洞层的云会散场，
-     * 待机波与消散要抢同一个节点的坐标。
+     * 2026-12-03 起是**两波交叠**（前一波还在右边收尾，后一波已经从左边起手），
+     * 不再是「演一波 → 歇 12s」——所以「当前这一波」不唯一，状态收在调度对象里，
+     * 而不是散成 `idleElapsed` / `idleUnits` / `idleSeconds` / `idleDone` 四个字段。
+     *
+     * 曲线与调度全是模型里的纯函数（{@link territoryCloudIdlePose} / {@link territoryCloudIdleTick}，
+     * 零 `cc`），视图只负责「取一拍的调度结果 + 写节点坐标 / 缩放」。只摆**铺满层**那几百朵：
+     * 云块层 / 云洞层的云会散场，待机波与消散要抢同一个节点的坐标。
      */
-    private idleElapsed = -1;
-    /** 离下一波起手还有几秒（常驻动画：播一波、歇一波）。 */
-    private idleRest = 0;
+    private idleSchedule: ITerritoryCloudIdleSchedule = TERRITORY_CLOUD_IDLE_SCHEDULE_EMPTY;
     /**
-     * 第几波（喂给 `territoryCloudIdleWave` 的 `round`）。
+     * 铺满层每朵云的基准 x（按 {@link fillSprites} 下标）。
      *
-     * 换一波就换一批云 —— 不换的话玩家会发现"每次动的都是同几朵"。重建铺满层时**不动它**：
-     * 解锁一次就重建几百个节点，若顺手把波次也重置，那一道波永远卡在左起头两列。
+     * 缓一份是因为 `stepCloudIdle` 每帧都要把它喂给调度，而 `step` 里**不许**现 map 数组
+     * （每帧几百个数字的临时数组）。只在 `rebindIdleWave`（重建铺满层）时刷。
      */
-    private idleRound = 0;
-    /** 这一波要动的云（`index` 与 {@link fillSprites} 同下标）。 */
-    private idleUnits: readonly ITerritoryCloudIdleUnit[] = [];
-    /** 这一波总共多长（秒）：`idleElapsed` 到它就收工（不是每朵自己的时长）。 */
-    private idleSeconds = 0;
-    /** 已经回过正的云（按 {@link idleUnits} 下标）：免得 `done` 之后每帧还去写一遍终态。 */
-    private idleDone: boolean[] = [];
+    private idleXs: number[] = [];
     /**
      * 「本章已通关 ⇒ 不管还有没有没激活的格，整片雾都要散」。
      *
@@ -1251,8 +1251,13 @@ export class TerritoryCloudView {
     /**
      * 推进「静态云待机波动」（在 `step` 里每帧调，排在铺满层退场之后）。
      *
-     * 节奏：演一波（从左往右逐列扫过去）→ 歇 {@link TERRITORY_CLOUD_IDLE_REST_SECONDS} →
-     * 换一批云再演。**不是**每朵云各转各的循环：整片几百朵同时呼吸会读成"屏幕在闪"。
+     * 节奏：一道波从左往右逐列扫过去；**还没扫到最右边，下一道波已经从左边起手**
+     * （交叠 {@link TERRITORY_CLOUD_IDLE_OVERLAP_SECONDS} 秒）⇒ 屏幕上没有全静的帧。
+     * 波与波之间换一批云（`round` 递增），两波同时在跑时**互不共用云**（`exclude`）。
+     * **不是**每朵云各转各的循环：整片几百朵同时呼吸会读成"屏幕在闪"。
+     *
+     * 调度本身是模型里的 {@link territoryCloudIdleTick}（纯函数、可单测）；这里只做三件事：
+     * 拿一拍的结果 → 把收工的波批回基准位 → 按新调度摆姿态。
      *
      * 两处必须停摆：
      * · 退场淡出 / 已退完 —— 淡出在写 `Sprite.color.a`、消散在写同一个节点的坐标与缩放，
@@ -1261,87 +1266,70 @@ export class TerritoryCloudView {
      */
     private stepCloudIdle(delta: number): void {
         if (this.fillDismissed || this.fillFadeElapsed >= 0 || !this.layer?.isValid) {
-            if (this.idleElapsed >= 0) this.endIdleWave();
+            if (this.idleSchedule.waves.length) this.resetIdle();
             return;
         }
         if (!this.fillSprites.length) return;
-        if (this.idleElapsed < 0) {
-            this.idleRest -= delta;
-            if (this.idleRest > 0) return;
-            this.beginIdleWave();
-        } else {
-            this.idleElapsed += delta;
+        // 兜底：还没走过 `rebindIdleWave`（例如极端时序下先 step 后 rebuild）时补一次基准。
+        if (this.idleXs.length !== this.slots.length) {
+            this.idleXs = this.slots.map((slot) => slot.x);
         }
-        // 只有当拍收工（不是"所有朵都回正"）：最后一朵的窗口右端正好压在 `idleSeconds` 上。
-        if (this.idleElapsed >= this.idleSeconds) {
-            this.endIdleWave();
-            return;
-        }
+        const result = territoryCloudIdleTick(this.idleSchedule, this.idleXs, delta);
+        this.idleSchedule = result.schedule;
+        // 收工的波先把坐标 / 缩放批回基准位，再统一摆新姿态 —— 顺序反了会有一帧"归位前被覆盖"。
+        for (const wave of result.finished) this.endIdleWave(wave);
         this.applyIdlePose();
-    }
-
-    /** 起一波：按当前云块重新抽（列号 / 批次都从 `idleRound` 来，同一波每帧重算结果一致）。 */
-    private beginIdleWave(): void {
-        this.idleRound += 1;
-        const wave = territoryCloudIdleWave(this.slots.map((slot) => slot.x), this.idleRound);
-        // 编不出波（一朵云都没有 / 坐标全是 NaN）⇒ 直接回去休息，别在 `elapsed = 0` 上空转。
-        if (!wave.units.length || !(wave.seconds > 0)) {
-            this.idleElapsed = -1;
-            this.idleRest = TERRITORY_CLOUD_IDLE_REST_SECONDS;
-            return;
-        }
-        this.idleUnits = wave.units;
-        this.idleSeconds = wave.seconds;
-        this.idleDone = new Array(wave.units.length).fill(false);
-        this.idleElapsed = 0;
     }
 
     /**
      * 把这一波此刻的姿态写进节点。
      *
-     * 只遍历 {@link idleUnits}（一波十来列 × 2~5 朵 ≈ 几十朵），不遍历几百个 `fillSprites` ——
-     * 没被抽中的云这一帧一个属性都不该被写（写了就退出静态合批）。
+     * 只遍历调度里的 `units`（一条波十来列 × 2~5 朵 ≈ 几十朵，两条最多百来朵），
+     * 不遍历几百个 `fillSprites` —— 没被抽中的云这一帧一个属性都不该被写（写了就退出静态合批）。
      * 影子与云体同坐标同缩放（两张图同画布同锚点），只摆云体会让云动而影子不动。
      */
     private applyIdlePose(): void {
         const sprites = this.fillSprites;
         const shadows = this.fillShadowSprites;
         const slots = this.slots;
-        const elapsed = this.idleElapsed;
-        for (let order = 0; order < this.idleUnits.length; order += 1) {
-            const unit = this.idleUnits[order];
-            const index = unit.index;
-            const body = sprites[index];
-            const slot = slots[index];
-            if (!body?.node?.isValid || !slot) continue;
-            // 下限逐朵传：整片缩成同一个数会读成"整体在缩放"，各朵差一点点才像每朵自己在呼吸。
-            const pose = territoryCloudIdlePose(elapsed, unit.startAt, unit.scaleMin);
-            if (!pose.started) continue;
-            if (pose.done && this.idleDone[order]) continue;
-            if (pose.done) this.idleDone[order] = true;
-            const x = slot.x + pose.x;
-            const scale = TERRITORY_CLOUD_SCALE * pose.scale;
-            this.moveNode(body.node, x, slot.y);
-            this.writeScale(body, scale);
-            const shadow = shadows[index];
-            if (shadow?.node?.isValid) {
-                this.moveNode(shadow.node, x, slot.y);
-                this.writeScale(shadow, scale);
+        for (const wave of this.idleSchedule.waves) {
+            const elapsed = wave.elapsed;
+            for (let order = 0; order < wave.units.length; order += 1) {
+                const unit = wave.units[order];
+                const index = unit.index;
+                const body = sprites[index];
+                const slot = slots[index];
+                if (!body?.node?.isValid || !slot) continue;
+                // 下限逐朵传：整片缩成同一个数会读成"整体在缩放"，各朵差一点点才像每朵自己在呼吸。
+                const pose = territoryCloudIdlePose(elapsed, unit.startAt, unit.scaleMin);
+                if (!pose.started) continue;
+                if (pose.done && wave.done[order]) continue;
+                if (pose.done) wave.done[order] = true;
+                const x = slot.x + pose.x;
+                const scale = TERRITORY_CLOUD_SCALE * pose.scale;
+                this.moveNode(body.node, x, slot.y);
+                this.writeScale(body, scale);
+                const shadow = shadows[index];
+                if (shadow?.node?.isValid) {
+                    this.moveNode(shadow.node, x, slot.y);
+                    this.writeScale(shadow, scale);
+                }
             }
         }
     }
 
     /**
-     * 收一波：动过的云**批量批回基准位**再进休息。
+     * 收一波：动过的云**批量批回基准位**。
      *
-     * 不能只靠 `p = 1` 那一帧的 0 / 1 —— `idleSeconds` 末尾留了起手抖动的尾巴，
+     * 不能只靠 `p = 1` 那一帧的 0 / 1 —— 一波时长末尾留了起手抖动的尾巴，
      * 最后一朵可能只走到 `p = 0.99`；而且中途被打断（退场 / 重建）时 `p` 根本没到 1。
+     * 交叠之后这一步更要紧：下一波可能刚好抽到同一朵（那时它已经不在活波里，会被释放回池子）。
      */
-    private endIdleWave(): void {
+    private endIdleWave(wave: ITerritoryCloudIdleWaveState): void {
         const sprites = this.fillSprites;
         const shadows = this.fillShadowSprites;
         const slots = this.slots;
-        for (const unit of this.idleUnits) {
+        for (const unit of wave.units) {
             const index = unit.index;
             const slot = slots[index];
             if (!slot) continue;
@@ -1356,46 +1344,54 @@ export class TerritoryCloudView {
                 this.writeScale(shadow, TERRITORY_CLOUD_SCALE);
             }
         }
-        this.idleElapsed = -1;
-        this.idleUnits = [];
-        this.idleSeconds = 0;
-        this.idleDone = [];
-        this.idleRest = TERRITORY_CLOUD_IDLE_REST_SECONDS;
     }
 
     /**
-     * 铺满层换了节点（解锁一格的代价就是几百个节点全重建）⇒ 把这一波按**新下标**重挂。
+     * 铺满层换了节点（解锁一格的代价就是几百个节点全重建）⇒ 把在跑的波按**新下标**重挂。
      *
-     * 关键：**时钟不归零**。归零的话每解锁一次那一道波就从最左列重来，
+     * 关键：**时钟不归零、波次不回退**。归零的话每解锁一次那几道波就从最左列重来，
      * 实机是"波永远扫不到右边"（战斗中几秒就解锁一格）。节点是新建的、本来就在基准位，
      * 所以这里补一帧当前姿态即可 —— 被抽中的云直接落到它该在的相位上。
+     *
+     * 两条波要**按顺序**重编（新波是排除了旧波占着的云才编出来的，顺序反了就编不出同一条波）。
      */
     private rebindIdleWave(): void {
-        if (this.idleElapsed < 0) {
-            this.idleUnits = [];
-            this.idleSeconds = 0;
-            this.idleDone = [];
+        this.idleXs = this.slots.map((slot) => slot.x);
+        const previous = this.idleSchedule.waves;
+        if (!previous.length) {
+            this.idleSchedule = {
+                waves: [],
+                round: this.idleSchedule.round,
+                retryAfter: this.idleSchedule.retryAfter,
+            };
             return;
         }
-        const wave = territoryCloudIdleWave(this.slots.map((slot) => slot.x), this.idleRound);
-        this.idleUnits = wave.units;
-        this.idleSeconds = wave.seconds;
-        this.idleDone = new Array(wave.units.length).fill(false);
-        if (!wave.units.length || !(wave.seconds > 0)) {
-            this.idleElapsed = -1;
-            this.idleRest = TERRITORY_CLOUD_IDLE_REST_SECONDS;
-            return;
+        const waves: ITerritoryCloudIdleWaveState[] = [];
+        const taken = new Set<number>();
+        for (const old of previous) {
+            const wave = territoryCloudIdleWave(this.idleXs, old.round, TERRITORY_CLOUD_IDLE_COLUMN_WIDTH, taken);
+            if (!wave.units.length || !(wave.seconds > 0)) continue;
+            for (const unit of wave.units) taken.add(unit.index);
+            waves.push({
+                round: old.round,
+                units: wave.units,
+                seconds: wave.seconds,
+                elapsed: old.elapsed,
+                done: new Array(wave.units.length).fill(false),
+            });
         }
+        this.idleSchedule = {
+            waves,
+            round: this.idleSchedule.round,
+            retryAfter: waves.length ? this.idleSchedule.retryAfter : TERRITORY_CLOUD_IDLE_RETRY_SECONDS,
+        };
         this.applyIdlePose();
     }
 
     /** 铺满层整个作废（换章 / 收起）⇒ 波次档期一起清掉；下一个 `step` 立刻起新的一波。 */
     private resetIdle(): void {
-        this.idleElapsed = -1;
-        this.idleRest = 0;
-        this.idleUnits = [];
-        this.idleSeconds = 0;
-        this.idleDone = [];
+        this.idleSchedule = { waves: [], round: this.idleSchedule.round, retryAfter: 0 };
+        this.idleXs = [];
     }
 
     /**

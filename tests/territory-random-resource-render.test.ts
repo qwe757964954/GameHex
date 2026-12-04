@@ -8,6 +8,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
@@ -16,6 +17,13 @@ import * as territoryBattleApproachModule from '../assets/script/app/territory/v
 import * as territoryChestBubbleModule from '../assets/script/app/territory/model/TerritoryChestBubble';
 // 巡逻宝箱 4 档模型图（2026-11-20）：纯常量 + 纯函数，给**真模块**（抄一份路径拼法会两边各改一半）。
 import * as territoryMonsterBoxSpecModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
+// 序列帧建筑清单（2026-12-02，篝火 69009）：与 `TerritoryMonsterBoxSpec` 同理，给**真模块**。
+import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
+// 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
+import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
+import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 
@@ -321,6 +329,7 @@ test('territory art loads the existing silver icon for random conditions', async
             // 气泡文案真源（2026-11-02 起搬进 model）：直接给**真模块**，别抄一份拼法 ——
             // 抄一遍就等于两边各改一半也能一起绿。
             if (id === '../model/TerritoryLevelBubble') return territoryLevelBubbleModule;
+            if (id === '../model/TerritoryTapShake') return territoryTapShakeModule;
             // 「一个节点只在一块地上长 UI」的分组判据（2026-11-09）：给**真模块** ——
             // 退化成空集合会让「兄弟格被隐掉」的断言假绿，抄一份分组规则又会两边各改一半。
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
@@ -354,6 +363,11 @@ test('territory art loads the existing silver icon for random conditions', async
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
             // 巡逻宝箱模型图的路径函数（2026-11-20）：给**真模块**，路径拼错时这一条一起红。
             if (id === '../model/TerritoryMonsterBoxSpec') return territoryMonsterBoxSpecModule;
+            if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+            if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            // 巡逻宝箱 3/4 级光环的档位映射（2026-12-03）：纯函数、零 cc ⇒ 真模块。
+            if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
+        if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

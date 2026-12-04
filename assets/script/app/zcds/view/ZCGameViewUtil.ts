@@ -329,7 +329,7 @@ export const FLOAT_TEXT_DRIFT_DISTANCE = 7;
 // 数字和金币图标一起爬升、最后被调透明度。读起来像"战利品飞走了"，而掉落应该落在地上。
 
 /** 金币飘字：掉落段的起点高度（像素，落点上方这么多 ⇒ 全程只往下走）。*/
-export const FLOAT_TEXT_GOLD_DROP_PX = 18;
+const FLOAT_TEXT_GOLD_DROP_PX = 18;
 /** 金币飘字：掉落段占整条时长的比例（前 30% 落地）。*/
 export const FLOAT_TEXT_GOLD_DROP_SPAN = 0.3;
 /** 金币飘字：落地后停留多久（占整条时长）再开始缩没。*/
@@ -803,8 +803,6 @@ export interface ZCClaimWaveCallbacks {
 export interface ZCClaimWavePlan {
     /** hexId → 换色条目。只含中立格；归属格（主城 + 邻格）不在表里，它们一帧直接到位。*/
     readonly entries: ReadonlyMap<number, ZCClaimWaveEntry>;
-    /** 波前推进总时长（秒）；没有要染的格时为 0。*/
-    readonly durationSeconds: number;
 }
 
 /**
@@ -873,7 +871,7 @@ export function buildClaimWavePlan(
             });
         });
     }
-    return { entries, durationSeconds: entries.size ? ZC_CLAIM_WAVE_SECONDS : 0 };
+    return { entries };
 }
 
 /** 该格在 `now` 时刻的换色进度：`0` = 还没轮到（仍是半区色），`1` = 已经是战斗底色。*/

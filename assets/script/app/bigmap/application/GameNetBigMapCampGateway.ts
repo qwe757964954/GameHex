@@ -1,7 +1,7 @@
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, type ScopedRequestOutcome } from '../../net/RequestGuard';
+import { ScopedNetSender, type ScopedRequestOutcome, ScopedRequestStatus } from '../../net/RequestGuard';
 import type { IBigMapCampMoveRequest } from '../model/BigMapCampMove';
 import type { IBigMapCampGateway } from './BigMapCampRepository';
 import {
@@ -56,6 +56,6 @@ export class GameNetBigMapCampGateway implements IBigMapCampGateway {
         make: (receive: (rsp: unknown) => void) => RequestMsg<CmdReqMsg, CmdRspMsg>,
     ): Promise<unknown> {
         const outcome = await this.sender.send(make, { tag: 'BigMapCamp' });
-        return outcome.status === 'ok' ? outcome.response : null;
+        return outcome.status === ScopedRequestStatus.Ok ? outcome.response : null;
     }
 }

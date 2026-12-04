@@ -9,8 +9,8 @@
 import {
     BIGMAP_RES_ORDER,
     BigMapQueueState,
-    type BigMapCityState,
-    type BigMapResType,
+    BigMapCityState,
+    BigMapResType,
     type IBigMapConfig,
     type IBigMapBaseState,
     type IBigMapWorld,
@@ -68,7 +68,7 @@ import { bigMapTerritoryOwnerOf } from '../model/BigMapTerritoryColor';
 import type { IBigMapCampInfo } from '../model/BigMapCampInfo';
 import { BIGMAP_CAMP_QUERY_TEXT } from '../model/BigMapCampInfo';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
-import type { IBigMapCampRoleInfo, BigMapCampRoleStatus } from '../model/BigMapCampRoleInfo';
+import type { IBigMapCampRoleInfo } from '../model/BigMapCampRoleInfo';
 import type { IBigMapCampMoveResult } from '../model/BigMapCampMove';
 import type { BigMapCampRepository } from './BigMapCampRepository';
 import type { BigMapSlgActionKind, BigMapSlgResultStatus, IBigMapSlgReward, BigMapSlgRepository } from './BigMapSlgRepository';
@@ -94,6 +94,8 @@ import {
     buildBigMapDaySnapshot,
     type IBigMapDaySnapshot,
 } from '../model/BigMapSnapshot';
+import { BigMapCampMoveStatus } from '../model/BigMapCampMove';
+import { BigMapCampRoleStatus } from '../model/BigMapCampRoleInfo';
 
 /** 存储端口（`sys.localStorage` 由 application 适配器注入，Presenter 不 import 引擎）。 */
 export interface IBigMapStorage {
@@ -296,7 +298,12 @@ export interface IBigMapQueueView {
 }
 
 /** 据点详情查询状态（与角色列表状态相互独立）。 */
-export type BigMapCampDetailStatus = 'idle' | 'loading' | 'ready' | 'failed';
+export enum BigMapCampDetailStatus {
+    Idle = 'idle',
+    Loading = 'loading',
+    Ready = 'ready',
+    Failed = 'failed',
+}
 
 export interface IBigMapCityView {
     readonly campConfig: IBigMapCampConfig | null;
@@ -735,7 +742,7 @@ export class BigMapModel {
                 ? Math.max(0, bag.get(String(itemId)) ?? 0)
                 // 行动力走 `base.stamina`（会随攻打消耗、随时间恢复），不是资源包里的
                 //`res.stamina`（那只是「初始值」的展示位）。两者同名字段，别串了。
-                : type === 'stamina'
+                : type === BigMapResType.Stamina
                     ? Math.floor(this.data.base.stamina)
                     : Math.floor(this.data.base.res[type]);
             return {
@@ -1190,7 +1197,7 @@ export class BigMapModel {
                 //预取到名单就把状态推到 ready：否则「滑动进来过的城」打开驻守面板，
                 //空名单会一直显示「加载中」（没人 ≠ 没查过）。
                 for (const id of ids) {
-                    if (repository.rolesOf(id) !== null) this.campRoleStatuses.set(id, 'ready');
+                    if (repository.rolesOf(id) !== null) this.campRoleStatuses.set(id, BigMapCampRoleStatus.Ready);
                 }
                 this.emit();
             }),
@@ -1207,10 +1214,10 @@ export class BigMapModel {
                 `已知城池数=${this.worldInstance.cities.size}`);
             return;
         }
-        if (!force && this.campDetailStatuses.get(campId) === 'loading') return;
+        if (!force && this.campDetailStatuses.get(campId) === BigMapCampDetailStatus.Loading) return;
         const rolesCached = !force && repository.rolesOf(campId) !== null;
-        this.campDetailStatuses.set(campId, 'loading');
-        this.campRoleStatuses.set(campId, rolesCached ? 'ready' : 'loading');
+        this.campDetailStatuses.set(campId, BigMapCampDetailStatus.Loading);
+        this.campRoleStatuses.set(campId, rolesCached ? BigMapCampRoleStatus.Ready : BigMapCampRoleStatus.Loading);
         this.emit();
         //两条协议并行：据点状态（占领/开放）与角色列表互不依赖，
         //串行会把详情面板的等待时间翻倍，且任一条失败不该拖住另一条。
@@ -1219,8 +1226,8 @@ export class BigMapModel {
             rolesCached ? Promise.resolve(true) : repository.refreshRoles(campId, force),
         ]);
         if (this.scope.disposed) return;
-        this.campDetailStatuses.set(campId, detailLoaded ? 'ready' : 'failed');
-        this.campRoleStatuses.set(campId, rolesLoaded ? 'ready' : 'failed');
+        this.campDetailStatuses.set(campId, detailLoaded ? BigMapCampDetailStatus.Ready : BigMapCampDetailStatus.Failed);
+        this.campRoleStatuses.set(campId, rolesLoaded ? BigMapCampRoleStatus.Ready : BigMapCampRoleStatus.Failed);
         this.emit();
     }
 
@@ -1240,18 +1247,18 @@ export class BigMapModel {
      */
     async requestMoveCamp(campId: number, pos: number): Promise<IBigMapCampMoveResult> {
         if (this.scope.disposed) {
-            return { ok: false, status: 'disposed' };
+            return { ok: false, status: BigMapCampMoveStatus.Disposed };
         }
         const repository = this.deps.campRepository;
         if (!repository) {
-            return { ok: false, status: 'offline' };
+            return { ok: false, status: BigMapCampMoveStatus.Offline };
         }
         const oldCampId = this.playerCampId;
         const result = await repository.moveCamp(campId, pos);
         if (this.scope.disposed) {
-            return { ok: false, status: 'disposed' };
+            return { ok: false, status: BigMapCampMoveStatus.Disposed };
         }
-        if (result.status !== 'rejected' && result.status !== 'offline') {
+        if (result.status !== BigMapCampMoveStatus.Rejected && result.status !== BigMapCampMoveStatus.Offline) {
             //未确认也重拉：超时并不代表服务端没有迁城，写请求不能靠重发恢复。
             void this.deps.slgRepository?.refreshGame(true);
             if (oldCampId > 0 && oldCampId !== campId) void this.refreshCampDetail(oldCampId, true);
@@ -1324,7 +1331,7 @@ export class BigMapModel {
         if (!this.deps.canRequestBattle) return BIGMAP_CAMP_QUERY_TEXT.attackUnavailable;
         if (!info) {
             //详情查询与开战是独立协议；查询失败不能让开战入口永久不可用，资格以开战回包为准。
-            return this.campDetailStatuses.get(campId) === 'failed' ? '' : BIGMAP_CAMP_QUERY_TEXT.pending;
+            return this.campDetailStatuses.get(campId) === BigMapCampDetailStatus.Failed ? '' : BIGMAP_CAMP_QUERY_TEXT.pending;
         }
         if (info.opType === 1) return BIGMAP_BATTLE_TEXT.campOccupied;
         return bigMapCityAttackGate('open', timeline).reason;
@@ -1352,18 +1359,18 @@ export class BigMapModel {
         //早期协议的 `state`（0=未开放/1=开放/2=攻城中/3=结算中）已于 2026-10-30 移除，
         //不要为它留兼容分支：两套真源同时存在时必然打架。
         const state = campInfo
-            ? (campInfo.opType === 1 ? 'occupied' : 'open')
+            ? (campInfo.opType === 1 ? BigMapCityState.Occupied : BigMapCityState.Open)
             : bigMapCityState(city, context);
         const reason = bigMapCityUnlock(city, context).reason;
         //配置层「打不了」与「此刻什么状态」是两件事：前者跨服务器快照稳定（见字段注释）。
-        const unplayable = reason !== '' || state === 'unavailable' || state === 'locked';
+        const unplayable = reason !== '' || state === BigMapCityState.Unavailable || state === BigMapCityState.Locked;
         const gate = bigMapCityAttackGate(state, timeline);
         const board = this.cityRankBoard(cityId);
         const distance = bigMapHexDistance(
             this.worldInstance.rows, this.worldInstance.cols,
             this.playerBaseHexId, site.anchorHexId,
         );
-        const preview = !this.deps.campRepository && state === 'open'
+        const preview = !this.deps.campRepository && state === BigMapCityState.Open
             ? bigMapCityAttackPreview(
                 this.config, this.data.base, city, distance,
                 board.attackerCount, board.playerRank, playerCampId,
@@ -1374,8 +1381,8 @@ export class BigMapModel {
         //离线档没有 `toCampId`，本地进度里的「已占领」就是我打的，直接算己方 ——
         //不这么分，单机档一占城就会把整片地刷成「别人的红」。
         const territoryOwner = bigMapTerritoryOwnerOf(
-            isPlayerCamp || (!this.deps.campRepository && state === 'occupied'),
-            state === 'occupied',
+            isPlayerCamp || (!this.deps.campRepository && state === BigMapCityState.Occupied),
+            state === BigMapCityState.Occupied,
         );
         return {
             cityId: city.cityId,
@@ -1411,9 +1418,9 @@ export class BigMapModel {
             rankEntries: board.entries,
             isServerCamp: !!this.deps.campRepository,
             campInfo,
-            campDetailStatus: this.campDetailStatuses.get(cityId) ?? 'idle',
+            campDetailStatus: this.campDetailStatuses.get(cityId) ?? BigMapCampDetailStatus.Idle,
             campRoles: this.deps.campRepository?.rolesOf(cityId) ?? [],
-            campRolesStatus: this.campRoleStatuses.get(cityId) ?? 'idle',
+            campRolesStatus: this.campRoleStatuses.get(cityId) ?? BigMapCampRoleStatus.Idle,
         };
     }
 

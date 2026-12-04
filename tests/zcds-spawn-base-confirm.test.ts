@@ -20,6 +20,7 @@ import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattle
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { ZCGameStatus } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -264,6 +265,7 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
         './ui/ZCSettlementPage': { ZCSettlementPage: class {} },
         './ui/ZCGuidePanel': { ZCGuidePanel: class {} },
         './model/ZCCombatCatalog': {}, './view/ZCGameHUDView': {}, './model/ZCGameModel': {},
+        './model/ZCGameTypes': { ZCGameStatus },
         './model/ZCRankBoard': { buildRankSeats: () => [] },
         './view/ZCGameRankBoard': { ZCGameRankBoard: class {} },
         './model/ZCMapConfig': { ZC_OWNER_ORDER: ['player', 'enemy'], ZCOwner },
@@ -310,12 +312,14 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
         './view/ZCUISpineBannerStyle': { zcUiBannerTimeScale: () => 1 },
         // 急冻瓜「冰山陨落」序列帧图集（2026-11-27 第 62 批）由 ZCGame 统一写入。
         './view/ZCIceSlamFrames': { setZCIceSlamFrames: () => {} },
+        // 战士通用剑气的 12 帧序列帧（2026-12-03）同样由 ZCGame 后补发布；这 4 条只走借用/归还。
+        './view/ZCWarriorQiFrames': { setZCWarriorQiFrames: () => {} },
         // `ZCGame` 的中控订阅挂 `EventMgr.instance`（`on` / `offTarget`）。
         '../../framework/event/EventMgr': {
             EventMgr: { instance: { on: () => {}, off: () => {}, offTarget: () => {} } },
         },
         '../../framework/procedure/ProcedureManager': { ProcedureManager: { navigate: () => {} } },
-        '../../framework/ui/PopupDef': { PopupLayer: { SYSTEM: 1 }, PopupCloseReason: { Force: 3 } },
+        '../../framework/ui/PopupDef': { PopupLayer: { System: 1 }, PopupCloseReason: { Force: 3 } },
         '../battle/BattleStartService': {
             finishBattle: () => Promise.resolve(null), BATTLE_RESULT_WIN: 1, BATTLE_RESULT_LOSE: 2,
         },

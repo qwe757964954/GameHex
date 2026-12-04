@@ -7,8 +7,8 @@ import type { EntranceCondition } from './MainEntranceVisible';
 
 /** open.belond 本页面用到的两个值。 */
 export enum EntranceBelond {
-    left = 2,
-    right = 3,
+    Left = 2,
+    Right = 3,
 }
 
 /** 条目边长。 */
@@ -44,7 +44,10 @@ export function collectEntranceItems(
 ): MainEntranceItem[] {
     const out: MainEntranceItem[] = [];
     for (const row of openRows ?? []) {
-        if (!row || row.belond !== belond) continue;
+        if (!row) continue;
+        // TabWalls 的历史表项属于角色功能，主城上线后由左侧入口承载。
+        const side = row.url === 'TabWalls' && row.belond === 0 ? EntranceBelond.Left : row.belond;
+        if (side !== belond) continue;
         const refId = toCount(row.refId);
         if (refId <= 0) continue;
         const iconKey = typeof row.icon === 'string' ? row.icon.trim() : '';
@@ -67,13 +70,13 @@ export interface EntranceSideLayout {
 }
 
 export const ENTRANCE_SIDE_LAYOUT: Readonly<Record<EntranceBelond, EntranceSideLayout>> = Object.freeze({
-    [EntranceBelond.left]: { startAtTail: false },
-    [EntranceBelond.right]: { startAtTail: true },
+    [EntranceBelond.Left]: { startAtTail: false },
+    [EntranceBelond.Right]: { startAtTail: true },
 });
 
 /** 未知 belond 按左侧处理。 */
 export function normalizeBelond(value: number): EntranceBelond {
-    return value === EntranceBelond.right ? EntranceBelond.right : EntranceBelond.left;
+    return value === EntranceBelond.Right ? EntranceBelond.Right : EntranceBelond.Left;
 }
 
 function toCount(v: unknown): number {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ZCClaimWave } from '../assets/script/app/zcds/view/ZCClaimWave';
 import type { ZCHexView } from '../assets/script/app/zcds/view/ZCHexView';
 import type { ZCFaction } from '../assets/script/app/zcds/model/ZCMapConfig';
-import type { ZCClaimWaveCallbacks } from '../assets/script/app/zcds/view/ZCGameViewUtil';
+import { ZC_CLAIM_WAVE_FADE_SECONDS, type ZCClaimWaveCallbacks } from '../assets/script/app/zcds/view/ZCGameViewUtil';
 
 /**
  * `ZCClaimWave` 是纯表现编排：时间表 / 进度 / 两端色全在 `ZCGameViewUtil` 的纯函数里，
@@ -139,6 +139,54 @@ describe('ZCClaimWave 开局归属扩散波（纯表现编排）', () => {
         host.advance(2.0);
         assert.equal(views.get(1)!.wave, null);
         assert.equal(host.active, false);
+    });
+
+    it('某格进度到 1 就单独交还（锁图 / 废墟帧按格恢复），不必等整段波收尾', () => {
+        // 4 格直线：0 主城、1 归属邻格、2 / 3 两环中立格；2 在 0.1s 就过渡完，3 要等到 1.0s 才起手。
+        const map = [
+            { id: 0, x: 0, y: 0, neighbors: [1] },
+            { id: 1, x: 1, y: 0, neighbors: [0, 2] },
+            { id: 2, x: 2, y: 0, neighbors: [1, 3] },
+            { id: 3, x: 3, y: 0, neighbors: [2] },
+        ];
+        const callbacks: ZCClaimWaveCallbacks = {
+            ownerOf: (id) => (id <= 1 ? 'player' : 'neutral'),
+            sectionOwnerOf: () => 'player',
+            tintOwnerOf: () => 'neutral',
+        };
+        const views = viewsFor([2, 3]);
+        const host = makeHost(views);
+        assert.equal(host.start(map, [0], callbacks, 0), true);
+        host.advance(ZC_CLAIM_WAVE_FADE_SECONDS);
+        assert.equal(views.get(2)!.wave, null, '内环格过渡完就交还，锁图不用等外环');
+        assert.equal(views.get(3)!.wave?.progress, 0, '外环格还没轮到，仍压着半区色');
+        assert.equal(host.active, true);
+    });
+
+    it('视图晚建：下一拍按同一进度补写，不把这次过渡吞掉', () => {
+        const hexViews = new Map<number, FakeClaimHexView>();
+        const late = new FakeClaimHexView();
+        const host = new ZCClaimWave({
+            hexViews: hexViews as unknown as ReadonlyMap<number, ZCHexView>,
+            hexEntityBySource: new Map([[1, 1], [3, 3]]),
+        });
+        assert.equal(host.start(MAP, HOMES, CALLBACKS, 0), true);
+        assert.equal(late.setClaimWaveCalls, 0, '视图没建时 start 不能假装写过了');
+        hexViews.set(1, late);
+        host.advance(0);
+        assert.deepEqual(late.wave, { from: 'player', to: 'neutral', progress: 0 },
+            '实体在、视图晚建：下一拍必须把当前进度补上');
+    });
+
+    it('中途 clear 后可以重新起波（重开一局的路径）', () => {
+        const views = viewsFor([1, 3]);
+        const host = makeHost(views);
+        host.start(MAP, HOMES, CALLBACKS, 0);
+        host.advance(0.05);
+        host.clear();
+        assert.equal(host.start(MAP, HOMES, CALLBACKS, 3), true, '止波后必须能重新排表');
+        assert.deepEqual(views.get(1)!.wave, { from: 'player', to: 'neutral', progress: 0 });
+        assert.equal(host.active, true);
     });
 
     it('未启动时 advance / clear 都是安全空操作', () => {

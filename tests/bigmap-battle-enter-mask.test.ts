@@ -24,6 +24,9 @@ import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import { readSource } from './helpers/source-text';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import * as BigMapPresentationText from '../assets/script/app/bigmap/view/BigMapPresentationText';
+import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
+import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 
 /**
  * 装载 `ProcedureManager` 并记录「桩表没命中」的模块。
@@ -47,6 +50,9 @@ function loadManager(): {
                 cc: ccStub(),
                 '/EventMgr': { EventMgr },
                 '/BigMapEvents': mvcEvents,
+                '/BigMapTypes': bigMapTypes,
+                '/BigMapViewState': bigMapViewState,
+                '/BigMapCampRoleInfo': bigMapCampRoleInfo,
                 '/ResourceScope': { ResourceScope },
                 '/UpdateBeat': { UpdateBeat: { loop: () => undefined } },
             },
@@ -151,6 +157,9 @@ function loadPageClass(): new () => Record<string, unknown> {
                 cc: ccStub(),
                 '/EventMgr': { EventMgr },
                 '/BigMapEvents': mvcEvents,
+                '/BigMapTypes': bigMapTypes,
+                '/BigMapViewState': bigMapViewState,
+                '/BigMapCampRoleInfo': bigMapCampRoleInfo,
                 '/ResourceScope': { ResourceScope },
                 '/BigMapPresentationText': BigMapPresentationText,
             },

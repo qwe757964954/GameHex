@@ -2,9 +2,9 @@ import {
     buildHexGridLayout, HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH,
 } from '../../../core/hex/HexGridLayout';
 
-/** 基地地皮切片的整图尺寸：`image/buildings/img_land_01/02` 均为 126×117。 */
-export const BIGMAP_BASE_TILE_IMAGE_WIDTH = 126;
-export const BIGMAP_BASE_TILE_IMAGE_HEIGHT = 117;
+/** 基地地皮切片的整图尺寸：`image/buildings/img_land_01/02` 均为 128×126（2026-12-02 换图，原 126×117）。 */
+export const BIGMAP_BASE_TILE_IMAGE_WIDTH = 128;
+export const BIGMAP_BASE_TILE_IMAGE_HEIGHT = 126;
 /** 片内可见台面（六边形）尺寸；格距 / 拾取 / 选中描边都按台面，而不是整图外框。 */
 export const BIGMAP_BASE_FACE_WIDTH = HEX_GRID_FACE_WIDTH;
 export const BIGMAP_BASE_FACE_HEIGHT = HEX_GRID_FACE_HEIGHT;

@@ -1,5 +1,5 @@
 import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
-import type { BigMapMode, IBigMapViewState } from '../application/BigMapViewState';
+import type { IBigMapViewState } from '../application/BigMapViewState';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BigMapUiEvent, type BigMapIntent } from '../application/BigMapEvents';
@@ -10,6 +10,7 @@ import type { IBigMapPlotCardContent } from './BigMapPlotCard';
 import { BigMapPlotCard } from './BigMapPlotCard';
 import { BigMapTopHud } from './BigMapTopHud';
 import { Toast } from '../../common/Toast';
+import { BigMapMode } from '../application/BigMapViewState';
 
 const { ccclass, property } = _decorator;
 
@@ -87,7 +88,7 @@ export class BigMapPageLayout extends Component {
 
     //仅保留输入所需的表现状态；初始化前不接收操作。
     private inputEnabled = false;
-    private mode: BigMapMode = 'world';
+    private mode: BigMapMode = BigMapMode.World;
     private art: IBigMapArt | null = null;
     protected onLoad(): void {
         this.harvestButton.node.on(Button.EventType.CLICK, this.onHarvestClick, this);
@@ -161,7 +162,7 @@ export class BigMapPageLayout extends Component {
         this.applyMode(this.mode, data);
         this.topHud.render(data);
         this.harvestButton.interactable = !data.ui.baseActionPending && data.canHarvest;
-        const dockActive = (this.mode === 'base') && (this.isDockOpen || data.ui.buildMenuVisible);
+        const dockActive = (this.mode === BigMapMode.Base) && (this.isDockOpen || data.ui.buildMenuVisible);
         if (dockActive) {
             this.refreshQueue(data);
             this.refreshDock(data);
@@ -191,7 +192,7 @@ export class BigMapPageLayout extends Component {
     }
 
     private onQueueClick(): void {
-        if (!this.inputEnabled || this.mode !== 'base') return;
+        if (!this.inputEnabled || this.mode !== BigMapMode.Base) return;
         const dockActive = this.isDockOpen || (this.latestState?.ui.buildMenuVisible ?? false);
         if (dockActive) {
             this.isDockOpen = false;
@@ -211,7 +212,7 @@ export class BigMapPageLayout extends Component {
     }
 
     private onBlankClick(): void {
-        const dockActive = (this.mode === 'base') && (this.isDockOpen || (this.latestState?.ui.buildMenuVisible ?? false));
+        const dockActive = (this.mode === BigMapMode.Base) && (this.isDockOpen || (this.latestState?.ui.buildMenuVisible ?? false));
         if (!this.inputEnabled || !dockActive) return;
         this.isDockOpen = false;
         if (this.latestState?.ui.buildMenuVisible) {
@@ -227,7 +228,7 @@ export class BigMapPageLayout extends Component {
     }
 
     private applyDockVisibility(data: IBigMapViewState): void {
-        const base = this.mode === 'base';
+        const base = this.mode === BigMapMode.Base;
         const dockActive = base && (this.isDockOpen || data.ui.buildMenuVisible);
         this.designDock.active = dockActive;
         if (this.dockBlankCatcher) this.dockBlankCatcher.node.active = dockActive;
@@ -248,11 +249,11 @@ export class BigMapPageLayout extends Component {
      */
     private refreshModeButton(mode: BigMapMode): void {
         this.modeLabel.node.active = true;
-        this.modeLabel.string = mode === 'world'
+        this.modeLabel.string = mode === BigMapMode.World
             ? BIGMAP_PRESENTATION_TEXT.baseToggle
             : BIGMAP_PRESENTATION_TEXT.worldToggle;
         if (!this.art) return;
-        const icon = this.art.hud.get(mode === 'world' ? 'mode_base' : 'mode_world') ?? null;
+        const icon = this.art.hud.get(mode === BigMapMode.World ? 'mode_base' : 'mode_world') ?? null;
         fitBigMapSprite(this.modeIcon, icon, this.modeIconSize, 0, this.modeIconY);
         const frame = this.art.hud.get('mode_frame') ?? null;
         fitBigMapSprite(this.modeFrame, frame, this.modeFrameWidth, 0, this.modeFrameY);
@@ -272,7 +273,7 @@ export class BigMapPageLayout extends Component {
 
     private onExploreClick(): void { this.sendIntent({ kind: 'searchMonster' }); }
     private onModeClick(): void {
-        this.sendIntent({ kind: 'mode', mode: this.mode === 'world' ? 'base' : 'world' });
+        this.sendIntent({ kind: 'mode', mode: this.mode === BigMapMode.World ? BigMapMode.Base : BigMapMode.World });
     }
 
     /** 固定尺寸、边距与资源均分由 prefab 的 Widget 管理。 */
@@ -303,7 +304,7 @@ export class BigMapPageLayout extends Component {
     }
 
     private applyMode(mode: BigMapMode, data?: IBigMapViewState): void {
-        const base = mode === 'base';
+        const base = mode === BigMapMode.Base;
         this.baseView.node.active = base;
         // 顶栏两模式都显示；队列卡由 TopHud 按模式自行切换。
         this.topHud.node.active = true;

@@ -88,6 +88,7 @@ export function buildEnumMeta(tableDirectory = DEFAULT_TABLE_DIRECTORY, manifest
         }
         const expected = new Set(readRegisteredIds(manifest, enumName));
         const seen = new Set();
+        const seenNames = new Set();
         const entries = [];
         for (const [index, row] of rows.entries()) {
             const label = `${source.table}[${index}]`;
@@ -97,6 +98,8 @@ export function buildEnumMeta(tableDirectory = DEFAULT_TABLE_DIRECTORY, manifest
                 if (seen.has(id)) throw new Error(`${label}.enumId=${id} 重复`);
                 seen.add(id);
                 const name = readText(row.name, `${label}.name`);
+                if (seenNames.has(name)) throw new Error(`${label} name 重复：${name}`);
+                seenNames.add(name);
                 const entry = { id, name };
                 if (source.artField) {
                     entry.artKey = readArtKey(row[source.artField], `${label}.${source.artField}`);

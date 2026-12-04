@@ -253,7 +253,7 @@ export class CardUpgradeController extends ControllerBase {
         const card = snapshot.data.card;
         if (this.isDisposed || !card) return;
         const lineup = this.lineup;
-        const cardClass: ZCCardClass = lineup ? resolveCardClass(card, lineup) : 'tank';
+        const cardClass: ZCCardClass = resolveCardClass(card);
         const className = lineup ? cardClassName(cardClass, lineup)
             : (card.traits?.attack ? ZC_ATTACK_TRAIT_NAMES[card.traits.attack] : '');
         const { chrome, classIcon, heroPrefab } = await prefetchedArt;
@@ -332,13 +332,18 @@ export class CardUpgradeController extends ControllerBase {
                 // 成功弹窗的美术与升级请求**并行**起跑：它只取决于卡 / 品级 / 职业，与升级结果无关。
                 // 串行等的话，点完升级要依次等「请求 + 刷新 + 三张图」才见到弹窗，体感就是「进弹窗很慢」。
                 const upgradedArt = card && this.options.loadUpgradedArt?.(
-                    card, this.lineup ? resolveCardClass(card, this.lineup) : 'tank', this.scope,
+                    card, resolveCardClass(card), this.scope,
                 );
                 const result = await repository.upgradeHero(model.heroId, this);
                 if (this.isDisposed) {
                     return;
                 }
                 if (result.kind === 'success') {
+                    // 成功弹窗马上要盖上来：解锁演出先押后，等弹窗关掉回到详情页再播
+                    // （2026-12-03 用户：「升级解锁技能的动画再关闭升级界面后回到卡牌详情再播放」）。
+                    // 🔴 必须在 `refresh()` 之前发 —— 刷新那一拍就会判出「刚解锁」并认领，
+                    //    晚一步演出就已经在弹窗底下播完了。没有成功弹窗（美术未就绪）时不必押后。
+                    if (upgradedArt) this.emitOutput({ kind: 'holdSkillUnlock' });
                     model.confirm(result.level);
                     repository.applyHeroLevel(result.heroId, result.level);
                     EventMgr.instance.emit(CardLineupEvent.HeroUpgraded, { heroId: result.heroId, level: result.level });

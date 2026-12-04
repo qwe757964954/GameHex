@@ -33,6 +33,7 @@ import { RoleGemInfoPopup } from '../role/RoleGemInfoPopup';
 import { registerRdVars } from '../rd/RdRegistry';
 import { GameNet } from '../net/GameNet';
 import { GameSocketBridge } from '../gm/GameSocketBridge';
+import { createWallPopupComposition } from './WallPopupComposition';
 import { createCardPopupComposition } from './card/CardPopupComposition';
 import { createLeaguePopupComposition } from './LeaguePopupComposition';
 import { createLeagueCreatePopupComposition } from './LeagueCreatePopupComposition';
@@ -59,7 +60,7 @@ export class ProcedureBootstrap extends Component {
         // 奖励为预览数量，不能当成背包持有量开启合成；SYSTEM 层保证压在战斗结算页之上。
         void ItemInfoPage.open({
             userData: { resId: intent.resId, number: 0 },
-            layer: PopupLayer.SYSTEM,
+            layer: PopupLayer.System,
             allowMultiple: true,
         }).catch(error => { console.error('[RewardItem] 打开物品详情失败', error); });
     };
@@ -72,7 +73,7 @@ export class ProcedureBootstrap extends Component {
         // 与物品详情同一层：奖励弹窗 / 战斗结算页之上；允许叠开，不打断奖励领取。
         void RoleGemInfoPopup.open({
             userData: { gemId },
-            layer: PopupLayer.SYSTEM,
+            layer: PopupLayer.System,
             allowMultiple: true,
         }).catch(error => { console.error('[RewardItem] 打开宝石详情失败', error); });
     };
@@ -167,7 +168,8 @@ export class ProcedureBootstrap extends Component {
         PopupManager.inst.initialize(manager.context.assets, GameNet.instance.callbackOwners, view =>
             createCardPopupComposition(manager.context, view) ?? createLeaguePopupComposition(manager.context, view)
                 ?? createLeagueCreatePopupComposition(manager.context, view)
-                ?? createLeagueDonatePopupComposition(manager.context, view));
+                ?? createLeagueDonatePopupComposition(manager.context, view)
+                ?? createWallPopupComposition(manager.context, view));
     }
     private registerRoutes(manager: ProcedureManager): void {
         manager.registerRoute(GameRoute.Update, ProcedureUpdate);

@@ -19,11 +19,18 @@ export interface ITerritoryChapterInfo {
  * - `idleTime`：uint32 → 非负整数；非法给 0；
  * - `chapters`：repeated uint32 → 过滤非正整数、去重、升序；
  * - `selectChapter`：uint32 → 正整数；缺失 / 非法给 0（不猜章节，交给本地兜底）；
- * - 整个 `info` 形状都不对时返回 `null`（不抛、不落库）。
+ * - 三个字段一个都没有（空包 / 脏存档）时返回 `null`，不归一成「全零假快照」（不抛、不落库）。
  */
 export function normalizeChapterInfo(info: unknown): ITerritoryChapterInfo | null {
     if (!info || typeof info !== 'object') return null;
     const record = info as { idleTime?: unknown; chapters?: unknown; selectChapter?: unknown };
+    // 字段全缺 = 不是 ChapterInfo（例如没剥壳的外层包）：宁可判无效，也不能造出
+    // `idleTime=0, chapters=[]` 的假快照让调用方当服务端事实落盘。
+    if (!Object.prototype.hasOwnProperty.call(record, 'idleTime')
+        && !Object.prototype.hasOwnProperty.call(record, 'chapters')
+        && !Object.prototype.hasOwnProperty.call(record, 'selectChapter')) {
+        return null;
+    }
     const idle = toCount(record.idleTime);
     const rawChapters = Array.isArray(record.chapters) ? record.chapters : [];
     const chapterSet = new Set<number>();

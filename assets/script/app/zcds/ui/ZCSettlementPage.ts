@@ -2,19 +2,26 @@ import { _decorator, Button, Label, Node, Prefab, Sprite, SpriteFrame, UITransfo
 import { PopupBase, type PopupOpenContext } from '../../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
-import { spriteFramePathOf } from '../../ArtPaths';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
-import { ZC_SETTLEMENT_STYLE } from './ZCSettlementStyle';
 import { ZCSettlementMvpActor } from '../view/ZCSettlementMvpActor';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
 
 const { ccclass, property } = _decorator;
 
+/** 段位行与奖励框之间的设计间距。*/
+const RANK_REWARD_GAP = 2;
+
+/** prefab 里段位行的高度；取不到 UITransform 时兜底。*/
+const RANK_ROW_HEIGHT = 91;
+
 /** 结算页的两态（图标文案里的「战斗胜利 / 战斗失败」走美术，不写文字）。*/
-export type ZCSettlementOutcome = 'victory' | 'defeat';
+export enum ZCSettlementOutcome {
+    Victory = 'victory',
+    Defeat = 'defeat',
+}
 
 /**
  * 一个奖励格：公共奖励格 `ui/common/RewardItem.prefab` 的数据。
@@ -100,6 +107,18 @@ export class ZCSettlementPage extends PopupBase {
     @property({ type: Sprite, group: '标题', tooltip: 'Panel/TitlePlate/TitleText：胜利/失败的标题字' })
     titleText: Sprite = null;
 
+    @property({ type: SpriteFrame, group: '标题', tooltip: 'image/settlement/JS_title_bg_01：胜利标题底板' })
+    victoryPlate: SpriteFrame = null;
+
+    @property({ type: SpriteFrame, group: '标题', tooltip: 'image/settlement/title_text_01：胜利标题字' })
+    victoryText: SpriteFrame = null;
+
+    @property({ type: SpriteFrame, group: '标题', tooltip: 'image/settlement/JS_title_02：失败标题底板' })
+    defeatPlate: SpriteFrame = null;
+
+    @property({ type: SpriteFrame, group: '标题', tooltip: 'image/settlement/title_text：失败标题字' })
+    defeatText: SpriteFrame = null;
+
     @property({ type: Node, group: 'MVP', tooltip: 'Panel/MvpBlock：MVP 整组（无数据时收起）' })
     mvpGroup: Node = null;
 
@@ -170,7 +189,7 @@ export class ZCSettlementPage extends PopupBase {
     private rewardBaseY: number | null = null;
 
     /** 段位行实际高度；取不到 UITransform 时用设计稿兜底。*/
-    private rankHeight: number = ZC_SETTLEMENT_STYLE.layout.rankRowHeight;
+    private rankHeight: number = RANK_ROW_HEIGHT;
 
     /** 本趟要显示的奖励（`renderItemFn` 按下标现取 —— 禁止闭包捕获，槽位会跨趟复用）。*/
     private rewards: readonly IZCSettlementReward[] = [];
@@ -197,7 +216,7 @@ export class ZCSettlementPage extends PopupBase {
         this.renderRank(userData);
         this.renderRewards(userData.rewards ?? []);
         this.renderEntryGroups(userData);
-        void this.applyTitle(userData.victory ? 'victory' : 'defeat', context);
+        this.applyTitle(userData.victory ? ZCSettlementOutcome.Victory : ZCSettlementOutcome.Defeat);
     }
 
     protected onClose(_reason: PopupCloseReason): void {
@@ -234,17 +253,11 @@ export class ZCSettlementPage extends PopupBase {
     // 渲染
     
 
-    /** 标题套图：异步加载完才换，并归属于本弹窗 resourceScope；加载期间保留 prefab 默认那套。*/
-    private async applyTitle(outcome: ZCSettlementOutcome, context: PopupOpenContext): Promise<void> {
-        const rel = ZC_SETTLEMENT_STYLE.title[outcome];
-        const scope = this.resourceScope;
-        const platePath = spriteFramePathOf(`image/${rel.plate}`);
-        const textPath = spriteFramePathOf(`image/${rel.text}`);
-        const [plate, text] = await Promise.all([
-            this.assets.load(platePath, SpriteFrame, { scope, bundle: bundleForPath(platePath) }),
-            this.assets.load(textPath, SpriteFrame, { scope, bundle: bundleForPath(textPath) }),
-        ]);
-        if (!this.isValid || context.cancelled || scope.disposed) return;
+    /** 标题套图：两态图都烘在 prefab 的属性上，打开时同步换；缺绑定时保留 prefab 默认那套。*/
+    private applyTitle(outcome: ZCSettlementOutcome): void {
+        const victory = outcome === ZCSettlementOutcome.Victory;
+        const plate = victory ? this.victoryPlate : this.defeatPlate;
+        const text = victory ? this.victoryText : this.defeatText;
         if (plate) this.titlePlate.spriteFrame = plate;
         if (text) this.titleText.spriteFrame = text;
     }
@@ -282,15 +295,23 @@ export class ZCSettlementPage extends PopupBase {
     */
     private async applyMvpActor(mvp: IZCSettlementMvp, context: PopupOpenContext): Promise<void> {
         const scope = this.resourceScope;
-        const prefab = await this.assets.load(mvp.prefabPath, Prefab, {
-            scope, bundle: bundleForPath(mvp.prefabPath),
-        });
+        let prefab: Prefab | null = null;
+        try {
+            prefab = await this.assets.load(mvp.prefabPath, Prefab, {
+                scope, bundle: bundleForPath(mvp.prefabPath),
+            });
+        } catch (error) {
+            // 资源缺失 / 当前包没带该 prefab：立绘位留空，但必须把路径和原因打出来。
+            // 以前异常直接冒成未处理拒绝，页面无感，只剩「MVP 没骨骼」这一个现象。
+            console.warn('[ZCSettlementPage] MVP 骨骼资源加载失败', mvp.prefabPath, error);
+            return;
+        }
         if (!this.isValid || context.cancelled || scope.disposed) return;
         try {
             this.mvpPreview ??= new ZCSettlementMvpActor(this.mvpActor);
             this.mvpPreview.show(prefab, mvp.prefabSize);
         } catch (error) {
-            this.mvpPreview.clear();
+            if (this.mvpPreview) this.mvpPreview.clear();
             console.warn('[ZCSettlementPage] MVP 骨骼模型不可用', error);
         }
     }
@@ -316,7 +337,7 @@ export class ZCSettlementPage extends PopupBase {
     private applyRankLayout(hasRank: boolean): void {
         const baseY = this.measureRewardBaseY();
         if (baseY === null) return;
-        const targetY = hasRank ? baseY : baseY + this.rankHeight + ZC_SETTLEMENT_STYLE.layout.rankRewardGap;
+        const targetY = hasRank ? baseY : baseY + this.rankHeight + RANK_REWARD_GAP;
         const position = this.rewardSection.position;
         if (position.y === targetY) return;
         this.rewardSection.setPosition(position.x, targetY, position.z);
@@ -335,7 +356,7 @@ export class ZCSettlementPage extends PopupBase {
         if (this.rewardBaseY === null) {
             this.rewardBaseY = this.rewardSection.position.y;
             const transform = this.rankRow ? this.rankRow.getComponent(UITransform) : null;
-            this.rankHeight = transform ? transform.height : ZC_SETTLEMENT_STYLE.layout.rankRowHeight;
+            this.rankHeight = transform ? transform.height : RANK_ROW_HEIGHT;
         }
         return this.rewardBaseY;
     }

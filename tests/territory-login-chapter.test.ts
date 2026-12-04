@@ -36,9 +36,13 @@ interface IChapterInfoRepository {
 }
 
 /** 在沙箱里跑真 `TerritoryChapterInfoRepository`，桩掉 cc / 网络。 */
-function loadChapterInfoRepository(response: IChapterInfoShape) {
+function loadChapterInfoRepository(response: IChapterInfoShape, options: { readonly deferRefresh?: boolean } = {}) {
     const storage = new Map<string, string>();
     let reply: unknown = { info: { idleTime: 0, chapters: [1], ...response } };
+    const hooks: {
+        pending: (() => void) | null;
+        bro: ((msg: unknown) => void) | null;
+    } = { pending: null, bro: null };
     class RequestCityChapterInfo {
         readonly callback: (rsp: unknown) => void;
         constructor(_payload: unknown, _caller: unknown, callback: (rsp: unknown) => void) {
@@ -53,15 +57,31 @@ function loadChapterInfoRepository(response: IChapterInfoShape) {
                     setItem: (key: string, value: string) => { storage.set(key, value); },
                 } } },
                 '/GameNet': { GameNet: {
-                    instance: { addEvent() {}, removeCaller() {} },
+                    instance: {
+                        addEvent(name: string, _caller: unknown, listener: (msg: unknown) => void) {
+                            if (name === 'CmdCityChapterInfoBroMsg') hooks.bro = listener;
+                        },
+                        removeCaller() {},
+                    },
                     sendRequest: async (make: () => RequestCityChapterInfo) => {
-                        make().callback(reply);
+                        const request = make();
+                        if (options.deferRefresh) {
+                            await new Promise<void>((resolve) => {
+                                hooks.pending = () => {
+                                    request.callback(reply);
+                                    resolve();
+                                };
+                            });
+                        } else {
+                            request.callback(reply);
+                        }
                         return 'ok';
                     },
                 } },
                 '/RequestTerritoryChapterInfoMsg': { RequestCityChapterInfo },
                 '/TerritoryChapterInfo': { normalizeChapterInfo, resolveSelectedChapter },
                 '/Timeouts': { READ_TIMEOUT_MS_LONG: 5000 },
+                '/NetResult': { NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' } },
             },
         });
     assert.deepEqual(loaded.unresolved, [], '桩表必须完整，漏桩会在用例里变成静默 undefined');
@@ -69,6 +89,14 @@ function loadChapterInfoRepository(response: IChapterInfoShape) {
         repository: loaded.exports.TerritoryChapterInfoRepository.instance,
         storage,
         reply(payload: IChapterInfoShape) { reply = { info: { idleTime: 0, chapters: [1], ...payload } }; },
+        resolvePending() {
+            const pending = hooks.pending;
+            hooks.pending = null;
+            pending?.();
+        },
+        fireBro(payload: IChapterInfoShape) {
+            hooks.bro?.({ info: { idleTime: 0, chapters: [1], ...payload } });
+        },
     };
 }
 
@@ -124,6 +152,50 @@ test('★★领奖写回 idleTime 时 selectChapter 跟着保留', async () => {
     assert.equal(JSON.parse(values[0]).selectChapter, 3, '落盘快照同样带 selectChapter');
 });
 
+test('★无服务端快照时领奖不伪造 chapters，也不落盘（后端为准，不做本地补数据）', () => {
+    const h = loadChapterInfoRepository({});
+    h.repository.bindOwner('role-1', 'server-1');
+    h.repository.applyIdleTime(999);
+
+    assert.equal(h.repository.current, null, '没有 ChapterInfo 回包就不产生账号快照');
+    assert.equal(h.storage.size, 0, '[1] 不是服务端事实，不能落盘成账号章节');
+});
+
+test('★bindOwner 先从本地快照恢复（重装 / 冷启动先渲染，再等后台刷新）', () => {
+    const h = loadChapterInfoRepository({});
+    h.storage.set('territory.chapterInfo.v1.server:server-1:role:role-1:',
+        JSON.stringify({ idleTime: 42, chapters: [1, 2], selectChapter: 2 }));
+    h.repository.bindOwner('role-1', 'server-1');
+
+    assert.equal(h.repository.current?.idleTime, 42);
+    assert.equal(h.repository.selectedChapter, 2, '重装后先按本地快照回到原章');
+});
+
+test('★Bro 整包覆盖：新章节集合与选择章节直接替换，不并集', async () => {
+    const h = loadChapterInfoRepository({ idleTime: 1, chapters: [1], selectChapter: 1 });
+    h.repository.bindOwner('role-1', 'server-1');
+    await h.repository.refresh();
+
+    h.fireBro({ idleTime: 9, chapters: [1, 2], selectChapter: 2 });
+
+    assert.equal(h.repository.current?.idleTime, 9);
+    assert.deepEqual(h.repository.current?.chapters, [1, 2]);
+    assert.equal(h.repository.selectedChapter, 2);
+});
+
+test('★切账号后在途 refresh 回包作废，不写进新账号快照', async () => {
+    const h = loadChapterInfoRepository({ idleTime: 7, chapters: [1, 2], selectChapter: 2 },
+        { deferRefresh: true });
+    h.repository.bindOwner('role-A', 'server-1');
+    const refreshA = h.repository.refresh();
+    h.repository.bindOwner('role-B', 'server-1');
+    h.resolvePending();
+    await refreshA;
+
+    assert.equal(h.repository.current, null, 'A 的回包不能落到 B 的内存快照');
+    assert.equal(h.storage.size, 0, 'A 的数据不能写进 B 的命名空间');
+});
+
 test('★normalizeChapterInfo：selectChapter 只收正整数，缺失 / 非法归 0', () => {
     assert.deepEqual(
         normalizeChapterInfo({ idleTime: 5, chapters: [3, 1, 2, 2, 0, -1], selectChapter: 2 }),
@@ -135,6 +207,7 @@ test('★normalizeChapterInfo：selectChapter 只收正整数，缺失 / 非法�
     assert.equal(normalizeChapterInfo({ selectChapter: 2.5 })?.selectChapter, 0, '非整数不接受');
     assert.equal(normalizeChapterInfo(null), null);
     assert.equal(normalizeChapterInfo('not-an-object'), null);
+    assert.equal(normalizeChapterInfo({}), null, '空对象不能造出全零假快照');
 });
 
 test('★resolveSelectedChapter：只认可切集合里的章节', () => {

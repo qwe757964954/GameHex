@@ -20,6 +20,16 @@ export interface ZCFormation {
     readonly selected: boolean;
 }
 
+/**
+ * 保存阵型的终态。运行时比较一律用枚举成员：状态名改动或拼错时，
+ * 裸字面量比较会静默失配，走枚举在编译期就暴露。
+ */
+export enum FormationSaveOutcome {
+    Success = 'success',
+    Offline = 'offline',
+    Failed = 'failed',
+}
+
 /** 单条阵型的边界校验；`heroId` 逐项过滤非法值并去重（同一英雄只能上一次）。 */
 export function normalizeFormation(info: CmdFormationInfo | null | undefined): ZCFormation | null {
     if (!info) return null;

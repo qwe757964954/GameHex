@@ -21,6 +21,7 @@ import type {
 import { LimitTimeTab } from './LimitTimeActTypes';
 import { LIMIT_TIME_TEXTS } from './LimitTimeActTexts';
 import { LimitTimeActItem } from './LimitTimeActItem';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 const TAB_LABEL_COLOR_ON = COMMON_THEME_COLORS.tabLabelOn;
@@ -237,11 +238,11 @@ export class LimitTimeActPage extends PopupBase {
         const result = await action();
         this.busy = false;
         if (!this.aliveCheck()) return;
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             this.setHint(LIMIT_TIME_TEXTS.offline);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             this.setHint(LIMIT_TIME_TEXTS.failed);
             return;
         }

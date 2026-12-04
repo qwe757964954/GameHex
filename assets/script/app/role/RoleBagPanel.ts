@@ -20,6 +20,7 @@ import { bagCountText, bagRankText } from './RoleTable';
 import { ROLE_TEXTS } from './RoleTexts';
 import type { IRoleBagEntry, RoleBagTabId } from './RoleTypes';
 import { RoleBagItem } from './RoleBagItem';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 
@@ -261,7 +262,7 @@ export class RoleBagPanel extends Component {
     async finishDecompose(result: IRoleDecomposeResult): Promise<void> {
         this.decomposeBusy = false;
         if (!this.isValid) return;
-        if (result.status !== 'ok') {
+        if (result.status !== NetRequestStatus.Ok) {
             FW.showTip(ROLE_TEXTS.decomposeFailed);
             if (this.decomposing) this.updateBar();
             return;

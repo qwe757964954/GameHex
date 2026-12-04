@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseZCModifierAdapterCatalogs } from '../assets/script/app/zcds/model/ZCStatSchema';
+import { applyZCTypedUnitModifiers, parseZCModifierAdapterCatalogs, ZCModifierSourceKind } from '../assets/script/app/zcds/model/ZCStatSchema';
+import { ZCModifierDomain, ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import type { ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import {
     compileZCCombatBuild,
@@ -53,8 +54,6 @@ function catalogsWithGrowth(rows: Array<Record<string, unknown>>) {
 
 test('68001 一星旧攻击 80 经 PVP 覆盖变为 8，并保留技能参数', () => {
     const loadout = compileZCGeneralStarLoadout({ generalId: 68001, star: 1 }, [unit], actualCatalogs());
-    assert.equal(loadout.rawAttributes.攻击力, 80);
-    assert.equal(loadout.statPatch.attackFlat, 8);
     assert.equal(loadout.typedModifiers.find((item) => item.statId === 'attack')?.value, 8);
     assert.equal(loadout.typedModifiers.find((item) => item.statId === 'projectileCount')?.value, 10);
     assert.deepEqual(loadout.unsupportedAttributes, []);
@@ -489,4 +488,23 @@ test('新 9 种 statId 不在 ZCUnitDefinition 上（走 patch 而非 definition
     for (const field of ['critRate', 'bulletNum', 'recruitCd', 'singleRecruitNum']) {
         assert.ok(!body.includes(field), `ZCUnitDefinition 不该有 ${field}（应只在 patch 里）`);
     }
+});
+
+test('攻速与招募按比例生效，暴击乘算同时反映在明细与战斗补丁', () => {
+    const source = {
+        sourceId: 1, sourceKind: ZCModifierSourceKind.Skill, targetUnitId: unit.unitId,
+        domain: ZCModifierDomain.Unit, priority: 100,
+    };
+    const result = applyZCTypedUnitModifiers(unit, [
+        { ...source, statId: 'attackSpeed', operation: ZCStatOperation.AddRate, value: 0.22 },
+        { ...source, statId: 'recruitCd', operation: ZCStatOperation.AddRate, value: -0.2 },
+        { ...source, statId: 'critRate', operation: ZCStatOperation.Add, value: 10 },
+        { ...source, statId: 'critRate', operation: ZCStatOperation.Multiply, value: 2 },
+    ]);
+    assert.equal(result.definition.attackInterval, unit.attackInterval * 0.78);
+    assert.deepEqual(result.statPatch, { recruitCdPct: -20, critRatePct: 20 });
+    assert.equal(result.breakdown.find((item) => item.statId === 'critRate')?.effective, 20);
+    assert.throws(() => applyZCTypedUnitModifiers(unit, [
+        { ...source, statId: 'critRate', operation: ZCStatOperation.AddRate, value: 0.2 },
+    ]), /critRate 不支持 AddRate/);
 });

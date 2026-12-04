@@ -5,11 +5,12 @@ import type { IZCMonsterPatrolState, IZCNeutralFeatureState, ZCHexState, ZCSnaps
 import { ownersForPlayerCount, type ZCOwner } from '../ZCMapConfig';
 import { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
-import type { ZCMonsterFocusBlock } from '../ZCMonsterPresentation';
-import { isZCAwakeMonster, neutralResourceItemOf, ZCNeutralResourceType, type IZCNeutralFeatureConfig } from '../ZCNeutralResourceGroup';
+import { ZCMonsterFocusBlock } from '../ZCMonsterPresentation';
+import { isZCAwakeMonster, neutralResourceItemOf, ZCNeutralResourceType, type IZCNeutralFeatureConfig, ZCGateEffect } from '../ZCNeutralResourceGroup';
 import type { IZCBarracksSpawn } from './ZCEconomySystem';
 import { ZCTargetingSystem } from './ZCTargetingSystem';
 import { ZCTileSystem } from './ZCTileSystem';
+import { ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 
 export interface IZCNeutralFeatureContext extends Pick<ZCMatchConfig, 'ownerBuildingLevels' | 'ownerWallSkills'> {
     readonly rules: Pick<ZCRuntimeRules, 'neutralMonsterFocusSwitchCdSeconds' | 'neutralMonsterRegenDelaySeconds' | 'neutralMonsterRegenRate' | 'combatDistanceScale' | 'wallMaxHp' | 'wallHpByLevel'>;
@@ -187,7 +188,7 @@ export class ZCNeutralFeatureSystem {
         feature.hitUnitIds = [];
         let attack = 0;
         for (const unit of state.units) {
-            if (unit.owner === owner && unit.hp > 0 && unit.battleState !== 'dead') attack += this.context.definition(unit).attack;
+            if (unit.owner === owner && unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead) attack += this.context.definition(unit).attack;
         }
         feature.lineDamage = attack * neutralResourceItemOf(resource.neutralResourceId).feature.damageRate;
     }
@@ -206,17 +207,17 @@ export class ZCNeutralFeatureSystem {
             const hex = state.hexes[line[i]];
             // 路径进度即结构命中记录；读档或同格多拍时不重复扣血。
             if (i > feature.lineProgress && hex.owner !== feature.mowerOwner
-                && (hex.wallHp > 0 || hex.building !== 'none')) {
+                && (hex.wallHp > 0 || hex.building !== ZCBuildingType.None)) {
                 this.context.damageStructure(hex, feature.lineDamage, feature.mowerOwner, line[i - 1]);
             }
             for (const unit of state.units) {
-                if (unit.owner === feature.mowerOwner || unit.hp <= 0 || unit.battleState === 'dead'
+                if (unit.owner === feature.mowerOwner || unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead
                     || hitUnitIds.has(unit.id) || this.geometry.hexIdAt(unit.freeX, unit.freeY) !== hex.id) continue;
                 hitUnitIds.add(unit.id);
                 feature.hitUnitIds.push(unit.id);
                 this.context.damageUnit(unit, feature.lineDamage, feature.mowerOwner);
             }
-            if (hex.owner === 'neutral' && hex.building === 'none' && !hex.neutralResourceId && hex.wallHp <= 0) {
+            if (hex.owner === 'neutral' && hex.building === ZCBuildingType.None && !hex.neutralResourceId && hex.wallHp <= 0) {
                 this.context.capture(hex, feature.mowerOwner);
             }
         }
@@ -243,7 +244,7 @@ export class ZCNeutralFeatureSystem {
         let target: ZCUnitState | undefined;
         let best = Infinity;
         for (const unit of state.units) {
-            if (unit.owner === barracks.owner || unit.hp <= 0 || unit.battleState === 'dead') continue;
+            if (unit.owner === barracks.owner || unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
             const id = this.geometry.hexIdAt(unit.freeX, unit.freeY);
             if (id === null || this.geometry.distance(entrance.id, id) > config.range) continue;
             const distance = Math.sqrt((unit.freeX - origin.x) ** 2 + (unit.freeY - origin.y) ** 2);
@@ -260,7 +261,7 @@ export class ZCNeutralFeatureSystem {
         best = Infinity;
         for (const point of this.map.hexes) {
             if (!point.playable || this.geometry.distance(entrance.id, point.id) > config.range
-                || state.hexes[point.id].building !== 'none') continue;
+                || state.hexes[point.id].building !== ZCBuildingType.None) continue;
             const d = Math.sqrt((point.x - x) ** 2 + (point.y - y) ** 2);
             if (d < best) { exit = point.id; best = d; }
         }
@@ -303,10 +304,10 @@ export class ZCNeutralFeatureSystem {
         let immediateActivated = false;
         for (let i = 0; i < count; i += 1) {
             const unit = state.units[i];
-            if (unit.hp <= 0 || unit.battleState === 'dead') continue;
+            if (unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
             const atHex = this.geometry.hexIdAt(unit.freeX, unit.freeY);
             if (atHex === hex.id) inside.push(unit.id);
-            if (unit.battleState === 'born') continue;
+            if (unit.battleState === ZCUnitBattleState.Born) continue;
             if (gate.insideUnitIds.includes(unit.id)) continue;
             const from = this.previous.get(unit.id) ?? { x: unit.freeX, y: unit.freeY };
             const samples = Math.max(1, Math.ceil(Math.sqrt((unit.freeX - from.x) ** 2 + (unit.freeY - from.y) ** 2) / 2));
@@ -317,19 +318,19 @@ export class ZCNeutralFeatureSystem {
             }
             if (!touched || now < gate.readyAt || immediateActivated) continue;
             const effect = gate.effect;
-            if (effect === 'multiply' || effect === 'shrink') {
+            if (effect === ZCGateEffect.Multiply || effect === ZCGateEffect.Shrink) {
                 if (!gate.windowUntil) gate.windowUntil = now + config.windowSeconds;
             } else {
                 gate.readyAt = now + config.cooldownSeconds;
                 gate.cooldownSeconds = config.cooldownSeconds;
             }
-            if (effect === 'add' || effect === 'multiply') {
-                const amount = effect === 'add' ? config.value : config.value - 1;
+            if (effect === ZCGateEffect.Add || effect === ZCGateEffect.Multiply) {
+                const amount = effect === ZCGateEffect.Add ? config.value : config.value - 1;
                 for (let n = 0; n < amount; n += 1) {
                     const clone = this.context.cloneUnit(unit);
                     if (clone && this.geometry.hexIdAt(clone.freeX, clone.freeY) === hex.id) inside.push(clone.id);
                 }
-            } else if (effect === 'enlarge') {
+            } else if (effect === ZCGateEffect.Enlarge) {
                 const baseHp = unit.maxHp - (unit.gateHpFlat ?? 0);
                 const hpFlat = Math.round(baseHp * (config.hpRate - 1));
                 unit.maxHp = Math.max(1, baseHp + hpFlat);
@@ -345,7 +346,7 @@ export class ZCNeutralFeatureSystem {
                 unit.gateAttackSpeedMultiplier = config.attackSpeedMultiplier;
                 unit.gateDamageMultiplier = config.damageMultiplier;
             }
-            if (effect === 'add' || effect === 'enlarge') {
+            if (effect === ZCGateEffect.Add || effect === ZCGateEffect.Enlarge) {
                 immediateActivated = true;
                 this.nextEffect(gate, neutralResourceItemOf(hex.neutralResourceId).feature);
             }
@@ -391,7 +392,7 @@ export class ZCNeutralFeatureSystem {
         const previousCount = unlocked.length;
         for (const id of this.territory(hex)) {
             const building = state.hexes[id];
-            if (building.owner === 'neutral' || building.building === 'none' || building.hp <= 0
+            if (building.owner === 'neutral' || building.building === ZCBuildingType.None || building.hp <= 0
                 || unlocked.includes(building.owner)) continue;
             unlocked.push(building.owner);
         }
@@ -406,11 +407,11 @@ export class ZCNeutralFeatureSystem {
      */
     focusBlockReason(state: ZCSnapshot, hex: ZCHexState, owner: ZCOwner): ZCMonsterFocusBlock | null {
         const item = neutralResourceItemOf(hex.neutralResourceId);
-        if (item?.resourceType !== ZCNeutralResourceType.Monster || hex.neutralFeature.claimed) return 'notAdjacent';
+        if (item?.resourceType !== ZCNeutralResourceType.Monster || hex.neutralFeature.claimed) return ZCMonsterFocusBlock.NotAdjacent;
         this.unlockMonster(state, hex);
         const feature = hex.neutralFeature;
-        if (!feature.unlockedOwners?.includes(owner)) return 'notAdjacent';
-        if ((feature.focusReadyAt?.[owner] ?? 0) > state.elapsedSeconds) return 'cooldown';
+        if (!feature.unlockedOwners?.includes(owner)) return ZCMonsterFocusBlock.NotAdjacent;
+        if ((feature.focusReadyAt?.[owner] ?? 0) > state.elapsedSeconds) return ZCMonsterFocusBlock.Cooldown;
         return null;
     }
 
@@ -455,7 +456,7 @@ export class ZCNeutralFeatureSystem {
             if (committed) return hex.id;
             let opponent = false;
             for (const candidate of state.units) {
-                if (candidate.owner === unit.owner || candidate.hp <= 0 || candidate.battleState === 'dead') continue;
+                if (candidate.owner === unit.owner || candidate.hp <= 0 || candidate.battleState === ZCUnitBattleState.Dead) continue;
                 const distance = Math.sqrt((unit.freeX - candidate.freeX) ** 2 + (unit.freeY - candidate.freeY) ** 2);
                 const reach = ZCTargetingSystem.attackReach(definition, this.context.definition(candidate).bodyRadius,
                     this.context.rules?.combatDistanceScale ?? 1);
@@ -475,7 +476,7 @@ export class ZCNeutralFeatureSystem {
         const feature = hex.neutralFeature;
         const definition = this.context.monsterDefinition(findCatalogCard(config.resId));
         const center = this.map.hexes[hex.id];
-        const eligible = (unit: ZCUnitState) => unit.hp > 0 && unit.battleState !== 'dead'
+        const eligible = (unit: ZCUnitState) => unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead
             && (definition.canAttackAir || !this.context.definition(unit).flying);
         const reachOf = (unit: ZCUnitState) => ZCTargetingSystem.attackReach(definition, this.context.definition(unit).bodyRadius,
             this.context.rules?.combatDistanceScale ?? 1);
@@ -514,7 +515,7 @@ export class ZCNeutralFeatureSystem {
         }
         const now = state.elapsedSeconds;
         const attacked = state.units.some(unit => eligible(unit) && unit.targetBuildingHexId === hex.id
-            && (unit.battleState === 'attack' || unit.battleState === 'waitAttack'));
+            && (unit.battleState === ZCUnitBattleState.Attack || unit.battleState === ZCUnitBattleState.WaitAttack));
         if (target || attacked) {
             delete feature.disengagedAt;
             feature.regenUpdatedAt = now;

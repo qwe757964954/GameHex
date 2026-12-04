@@ -1,6 +1,6 @@
 import { MAIN_PAGES_BUNDLE } from '../../core/asset/BundleCatalog';
 
-export const enum MainTab {
+export enum MainTab {
     Shop = 0, Hero = 1, Role = 2, Territory = 3, Challenge = 4, Alliance = 5, World = 6,
 }
 

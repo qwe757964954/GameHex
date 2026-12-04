@@ -39,6 +39,7 @@ import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { PopupOpenContext } from '../../../framework/ui/PopupBase';
 import { HERO_OBTAIN_ARTS, heroObtainArtPathOf, spriteFramePathOf } from '../../ArtPaths';
 import { CardUnitPreview } from '../CardUnitPreview';
+import { cardRepository } from '../CardRepository';
 import { resolveHeroObtainData } from '../HeroObtainData';
 import type { IHeroObtainData, IHeroObtainUserData } from '../HeroObtainData';
 import {
@@ -173,7 +174,9 @@ export class HeroObtainPage extends PopupBase {
 
     protected async onOpen(userData?: any, context?: PopupOpenContext): Promise<void> {
         this.resetState();
-        const data = await resolveHeroObtainData((userData ?? {}) as IHeroObtainUserData);
+        const art = await cardRepository.loadArtConfig();
+        if (!context || context.cancelled) return;
+        const data = await resolveHeroObtainData((userData ?? {}) as IHeroObtainUserData, art);
         if (!context || context.cancelled) return;
 
         const [frames, heroPrefab, badgeFrame, headFrame] = await Promise.all([

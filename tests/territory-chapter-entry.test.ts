@@ -75,10 +75,18 @@ test('★★★`interactive` 同时管住建筑与气泡两处点击', () => {
     assert.equal(render(false).button.interactable, false, '关掉后建筑不能点（气泡同理，见下）');
     // 两棵气泡（`LevelBubble` / `ChestBubble`）的 `interactable` 与建筑共用同一个 `interactive`，
     // 所以「包括气泡部分」不需要再单独一个开关 —— 这里钉住那份共用关系。
+    //
+    // 2026-12-02 唯一的例外：**装饰建筑的说明气泡**（推土机 / 添加门 / 放大门）。
+    // 那种格子的 `content.interactive` 恒 `false`（没有业务可派发），气泡若也跟着不能点，
+    // 『再次点击气泡提前关闭』就只能退化成"再点一次建筑" —— 所以按 `tapBubble` 单独放开。
+    // `tapBubble` 自身要求「文案非空 + 计时器在跑」，普通站点格恒 `false`，共用关系不动。
     const source = read(STATION_VIEW_PATH);
-    assert.match(source, /this\.levelBubbleButton\.interactable = visible && !showChest && content\.interactive;/);
+    assert.match(source,
+        /this\.levelBubbleButton\.interactable = visible && !showChest\s*&& \(content\.interactive \|\| tapBubble\);/);
     assert.match(source, /this\.chestBubbleButton\.interactable = showChest && content\.interactive;/,
         '宝箱气泡也要跟 `interactive` 走（否则宝箱格的气泡点不动）');
+    assert.match(source, /const tapBubble = this\.tapBubbleText !== '' && this\.tapBubbleElapsed >= 0;/,
+        '`tapBubble` 必须同时要求「配了文案」与「正在展示」，否则普通格也会被放开');
 });
 
 test('★★地图：起始格渲染 `chapterEntry: true` + 可交互（只在有待领随机格时让位）', () => {

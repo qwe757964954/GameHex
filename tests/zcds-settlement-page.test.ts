@@ -55,7 +55,6 @@ function loadPageClass(): Record<string, any> {
                 };
             }
             if (name.endsWith('/PopupBase')) return { PopupBase: class {} };
-            if (name.endsWith('/ZCSettlementStyle')) return { ZC_SETTLEMENT_STYLE };
             return {};
         },
     });
@@ -114,6 +113,14 @@ const DESIGN = {
  * 视口 623×327。
  */
 const VGRID = { cols: 5, cell: 96, gridSpacing: 15, spacing: 18, header: 20, footer: 20, rows: 4 };
+/** MVP 卡 Label 的字号 / 行高（设计稿 dp，prefab 烘死；生产代码不再保留一份）。*/
+const MVP_FONTS = {
+    level: { size: 26, line: 32 },
+    rate: { size: 22, line: 28 },
+    value: { size: 26, line: 30 },
+};
+/** 段位行收起时奖励区的补位间距（页面私有常量）。*/
+const RANK_REWARD_GAP = 2;
 /** 公共奖励格 prefab（assetPath(`ui/common/RewardItem.prefab`)）的 uuid。 */
 const REWARD_ITEM_UUID = '375dbd89-8396-4fe8-95e0-3871cf334c43';
 const VSCROLL_CID = '544earF5qRLB4JTuTnSr11+';
@@ -450,8 +457,29 @@ test('切图逐张指到 image/settlement（sizeMode=CUSTOM + trim=false + 深�
         assert.equal(label._enableOutline, true, `${node._name} 文案缺描边（面板是深底）`);
         assert.ok(label._outlineWidth >= 2, `${node._name} 描边宽度`);
     }
-    assert.match(styleSource, /settlement\/JS_title_bg_01/);
-    assert.match(styleSource, /settlement\/JS_title_02/, '失败态标题套图');
+    // 两态标题图都绑在脚本属性上，不再走 style 里的资源 key
+    const script = objects.find((o) => o.__type__ === cidOf(pageMeta.uuid))!;
+    assert.equal(script.victoryPlate.__uuid__, frameOf('JS_title_bg_01'), '胜利底板');
+    assert.equal(script.victoryText.__uuid__, frameOf('title_text_01'), '胜利标题字');
+    assert.equal(script.defeatPlate.__uuid__, frameOf('JS_title_02'), '失败底板');
+    assert.equal(script.defeatText.__uuid__, frameOf('title_text'), '失败标题字');
+    assert.doesNotMatch(styleSource, /settlement\//, '标题资源 key 不该再回到 style');
+});
+
+test('标题套图按胜负切到对应属性（不再异步加载）', () => {
+    const { ZCSettlementPage, ZCSettlementOutcome } = loadPageClass();
+    const page = new ZCSettlementPage();
+    page.victoryPlate = { tag: 'victoryPlate' };
+    page.victoryText = { tag: 'victoryText' };
+    page.defeatPlate = { tag: 'defeatPlate' };
+    page.defeatText = { tag: 'defeatText' };
+    page.titlePlate = { spriteFrame: null };
+    page.titleText = { spriteFrame: null };
+
+    page.applyTitle(ZCSettlementOutcome.Victory);
+    assert.deepEqual([page.titlePlate.spriteFrame.tag, page.titleText.spriteFrame.tag], ['victoryPlate', 'victoryText']);
+    page.applyTitle(ZCSettlementOutcome.Defeat);
+    assert.deepEqual([page.titlePlate.spriteFrame.tag, page.titleText.spriteFrame.tag], ['defeatPlate', 'defeatText']);
 });
 
 test('设计稿的静态文案烘在 prefab 里（运行时没人写它们）', () => {
@@ -463,17 +491,17 @@ test('设计稿的静态文案烘在 prefab 里（运行时没人写它们）', 
 
 test('样式 token 与 prefab / 页面属性一致', () => {
     const level = componentOf(nodeNamed('MvpLevel', 'MvpBlock')!, 'cc.Label');
-    assert.equal(level._fontSize, ZC_SETTLEMENT_STYLE.fonts.mvpLevel.size);
-    assert.equal(level._lineHeight, ZC_SETTLEMENT_STYLE.fonts.mvpLevel.line);
+    assert.equal(level._fontSize, MVP_FONTS.level.size);
+    assert.equal(level._lineHeight, MVP_FONTS.level.line);
     for (const name of ['MvpDealtRate', 'MvpTakenRate']) {
         const rate = componentOf(nodeNamed(name, 'MvpBlock')!, 'cc.Label');
-        assert.equal(rate._fontSize, ZC_SETTLEMENT_STYLE.fonts.mvpStatRate.size, `${name} 字号`);
-        assert.equal(rate._lineHeight, ZC_SETTLEMENT_STYLE.fonts.mvpStatRate.line, `${name} 行高`);
+        assert.equal(rate._fontSize, MVP_FONTS.rate.size, `${name} 字号`);
+        assert.equal(rate._lineHeight, MVP_FONTS.rate.line, `${name} 行高`);
     }
     for (const [name, parent] of [['MvpDealtValue', 'MvpDealtBar'], ['MvpTakenValue', 'MvpTakenBar']] as const) {
         const value = componentOf(nodeNamed(name, parent)!, 'cc.Label');
-        assert.equal(value._fontSize, ZC_SETTLEMENT_STYLE.fonts.mvpStatValue.size, `${name} 字号`);
-        assert.equal(value._lineHeight, ZC_SETTLEMENT_STYLE.fonts.mvpStatValue.line, `${name} 行高`);
+        assert.equal(value._fontSize, MVP_FONTS.value.size, `${name} 字号`);
+        assert.equal(value._lineHeight, MVP_FONTS.value.line, `${name} 行高`);
     }
     const team = componentOf(nodeNamed('TeamLabel', 'TeamButton')!, 'cc.Label');
     assert.equal(team._isBold, true, '队伍链接按设计稿加粗');
@@ -512,13 +540,17 @@ test('prefabInfo / fileId / layer 形态正确', () => {
     }
 });
 
-test('脚本 24 个 @property 全部绑到正确类型的对象', () => {
+test('脚本 28 个 @property 全部绑到正确类型的对象', () => {
     const cid = cidOf(pageMeta.uuid);
     const script = objects.find((o) => o.__type__ === cid);
     assert.ok(script, `prefab 里应当挂 ${cid}（ZCSettlementPage）`);
     const expected: Record<string, string> = {
         titlePlate: 'cc.Sprite',
         titleText: 'cc.Sprite',
+        victoryPlate: 'cc.SpriteFrame',
+        victoryText: 'cc.SpriteFrame',
+        defeatPlate: 'cc.SpriteFrame',
+        defeatText: 'cc.SpriteFrame',
         mvpGroup: 'cc.Node',
         mvpActor: 'cc.Node',
         mvpLevel: 'cc.Label',
@@ -542,10 +574,17 @@ test('脚本 24 个 @property 全部绑到正确类型的对象', () => {
         doubleButton: 'cc.Button',
         confirmButton: 'cc.Button',
     };
-    assert.equal(Object.keys(expected).length, 24, '属性数量变了要同步这张表（漏一个 = 有属性没人绑）');
+    assert.equal(Object.keys(expected).length, 28, '属性数量变了要同步这张表（漏一个 = 有属性没人绑）');
     for (const [prop, type] of Object.entries(expected)) {
-        assert.ok(script[prop]?.__id__ !== undefined, `${prop} 未绑定`);
-        assert.equal(objects[script[prop].__id__].__type__, type, `${prop} 应指向 ${type}`);
+        const ref = script[prop];
+        assert.ok(ref, `${prop} 未绑定`);
+        if (type === 'cc.SpriteFrame') {
+            assert.match(ref.__uuid__, /@f9941$/, `${prop} 应指向 SpriteFrame 子资源`);
+            assert.equal(ref.__expectedType__, 'cc.SpriteFrame', `${prop} 资源类型`);
+            continue;
+        }
+        assert.ok(ref.__id__ !== undefined, `${prop} 未绑定`);
+        assert.equal(objects[ref.__id__].__type__, type, `${prop} 应指向 ${type}`);
     }
     // MVP 整组必须真的是 `Panel/MvpBlock`（绑成 Panel 会把整个面板收起 = 页面全空）
     assert.equal(nodeNamed('MvpBlock', 'Panel')!._id, objects[script.mvpGroup.__id__]._id);
@@ -582,7 +621,7 @@ test('脚本 24 个 @property 全部绑到正确类型的对象', () => {
     }
 });
 
-test('页面逻辑：整组显隐 / 虚拟列表喂条数 + 按下标现取 / 标题图随本次打开取消', () => {
+test('页面逻辑：整组显隐 / 虚拟列表喂条数 + 按下标现取 / 标题图随本次打开切换', () => {
     const code = stripComments(pageSource);
     // 段位：没数据整组收起（别留一行空框）
     assert.match(code, /this\.rankRow\.active = hasRank/);
@@ -596,8 +635,10 @@ test('页面逻辑：整组显隐 / 虚拟列表喂条数 + 按下标现取 / �
     assert.match(code, /this\.rewardList\.scrollToTop\(false\)/);
     assert.doesNotMatch(code, /renderItemFn = \(node, index\) => \{[^}]*rewards\[/,
         'renderItemFn 只准读 this.rewards，不许闭包捕获入参 rewards');
-    assert.match(code, /this\.applyTitle\(userData\.victory \? 'victory' : 'defeat', context\)/);
-    assert.match(code, /await Promise\.all\(\[[\s\S]+?\]\);\s*if \(!this\.isValid \|\| context\.cancelled \|\| scope\.disposed\) return;/);
+    assert.match(code, /this\.applyTitle\(userData\.victory \? ZCSettlementOutcome\.Victory : ZCSettlementOutcome\.Defeat\)/);
+    assert.match(code, /private applyTitle\(outcome: ZCSettlementOutcome\): void/);
+    assert.match(code, /this\.titlePlate\.spriteFrame = plate/);
+    assert.match(code, /this\.titleText\.spriteFrame = text/);
     // 遮罩是纯 prefab 件：代码里既不该画它、也不该读它的尺寸
     assert.doesNotMatch(code, /this\.dim/, '代码不该再持有 dim');
     assert.doesNotMatch(code, /\.rect\(/, '遮罩不许用 Graphics 画矩形');
@@ -624,7 +665,9 @@ test('MVP 卡片：整组按数据显隐，两条进度按模型口径，骨骼�
     assert.match(code, /this\.mvpActor\.active = Boolean\(mvp\.prefabPath\)/);
     assert.match(code, /this\.assets\.load\(mvp\.prefabPath, Prefab, \{/);
     assert.match(code, /bundle: bundleForPath\(mvp\.prefabPath\)/);
-    assert.match(code, /await this\.assets\.load\([^;]+\);\s*if \(!this\.isValid \|\| context\.cancelled \|\| scope\.disposed\) return;/);
+    // 加载失败必须是「warn + 留空」，不许再冒成未处理拒绝（原生包缺 prefab 时页面要留证据）
+    assert.match(code, /console\.warn\('\[ZCSettlementPage\] MVP 骨骼资源加载失败', mvp\.prefabPath, error\)/);
+    assert.match(code, /if \(!this\.isValid \|\| context\.cancelled \|\| scope\.disposed\) return;/);
     assert.match(code, /scope\.disposed/, '资源作用域销毁后不许再挂模型');
     assert.match(code, /void this\.applyMvpActor\(mvp, context\)/);
     assert.match(code, /new ZCSettlementMvpActor\(this\.mvpActor\)/);
@@ -689,7 +732,7 @@ test('段位行收起时奖励区上移补位、展开与关页复位（布局�
     page.applyRankLayout(false);
     assert.deepEqual(
         [section.position.x, section.position.y, section.position.z],
-        [1, -187 + 91 + ZC_SETTLEMENT_STYLE.layout.rankRewardGap, 0],
+        [1, -187 + 91 + RANK_REWARD_GAP, 0],
         '收起时按「行高 + 设计间距」上移，只动 Y',
     );
     page.applyRankLayout(false);
@@ -723,14 +766,14 @@ test('外部战斗控制器装配结算页与伤害统计，ZCGame 只保留展�
     const settlement = readFileSync('assets/script/app/zcds/application/ZCBattleSettlementController.ts', 'utf8');
     assert.match(composition, /ZCSettlementPage\.open\(\{/);
     assert.match(composition, /GameRunAway\.open\(\{/);
-    assert.match(runtime, /localVictory: !retreated && model\.snapshot\.status === 'victory'/);
+    assert.match(runtime, /localVictory: !retreated && model\.snapshot\.status === ZCGameStatus\.Victory/);
     assert.match(runtime, /this\.listen\(ZCGameUiEvent\.SettlementConfirm, this\.onSettlementConfirm\)/);
     assert.match(runtime, /this\.settlement\.confirm\(\)/);
     // 「查看完整队伍」的数据在结算开始时就冻结进请求（结算期不回读模型）
     assert.match(runtime, /mvp: this\.settlementMvp\(\)/);
     assert.match(runtime, /units: this\.damageUnits\(\), seats: this\.damageSeats\(\)/);
     assert.match(settlement, /this\.listen\(ZCGameUiEvent\.SettlementViewTeam, this\.onViewTeam\)/);
-    assert.match(settlement, /kind:\s*'openDamage',\s*phase:\s*'settlement',\s*units:\s*this\.units,\s*seats:\s*this\.seats/);
+    assert.match(settlement, /kind:\s*'openDamage',\s*phase:\s*ZCBattlePopupPhase\.Settlement,\s*units:\s*this\.units,\s*seats:\s*this\.seats/);
     assert.match(settlement, /mvp: request\.mvp \?\? null/);
     assert.match(settlement, /kind:\s*'closeSettlement',\s*reason:\s*'manual'/);
     assert.ok(settlement.indexOf("kind: 'closeSettlement'") < settlement.indexOf('emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN'));

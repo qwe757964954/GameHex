@@ -831,7 +831,7 @@
     "itemCreationMode": 1,
     "itemNode": null,
     "itemPrefab": {
-      "__uuid__": "e93c02fb-6a7b-4e12-8564-1f1f2fc848b9",
+      "__uuid__": "1743a9c4-e822-4e76-a0e6-e90edcd76867",
       "__expectedType__": "cc.Prefab"
     },
     "useDynamicSize": false,

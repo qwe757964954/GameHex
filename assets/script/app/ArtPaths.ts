@@ -141,8 +141,11 @@ export const MATCH_CARD_FRAME_ART: Readonly<Record<'gold' | 'purple' | 'blue' | 
     green: 'card_frame_green',
 });
 
-/** 职业角标（`icons/card/yx_zhiye_*`），键与 `pvpCard.traits.attack` 的英文 id 一致。 */
-export const CARD_ROLE_ICON_BY_ATTACK: Readonly<Record<string, string>> = Object.freeze({
+/**
+ * 职业角标（`icons/card/yx_zhiye_*`），键与 `cardUiArtClass.class` 的英文美术键一致。
+ * 值必须等于表 `badge` 列的末段；`tests/card-art-config.test.ts` 有守卫，改表时同步这里。
+ */
+export const CARD_ROLE_ICON_BY_CLASS: Readonly<Record<string, string>> = Object.freeze({
     archer: 'yx_zhiye_ss',
     warrior: 'yx_zhiye_zs',
     mage: 'yx_zhiye_fs',

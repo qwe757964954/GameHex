@@ -1,11 +1,12 @@
 import { easing } from 'cc';
 import { ZC_RUNTIME_CONFIG } from '../../assets/script/app/zcds/model/ZCRuntimeConfigStore';
+import { rarityOfTier } from '../../assets/script/app/zcds/model/ZCCombatCatalog';
 import { zcMonsterPosition } from '../../assets/script/app/zcds/model/systems/ZCNeutralFeatureSystem';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { ZC_HEX_CONFIG, ZC_OWNER_ORDER, ZCOwner, ownersForPlayerCount } from '../../assets/script/app/zcds/model/ZCMapConfig';
+import { ZC_HEX_CONFIG, ZC_OWNER_ORDER, ZCCityMode, ZCDepth, ZCOwner, ZCTendency, ownersForPlayerCount } from '../../assets/script/app/zcds/model/ZCMapConfig';
 import { resolveZCSpawnRegionHints } from '../../assets/script/app/zcds/model/ZCSpawnRegionHint';
 import {
     neutralResourceItemOf,
@@ -18,6 +19,11 @@ import {
     zcIceSlamFrameAt,
     zcIceSlamFrames,
 } from '../../assets/script/app/zcds/view/ZCIceSlamFrames';
+import {
+    setZCWarriorQiFrames,
+    zcWarriorQiFrameAt,
+    zcWarriorQiFrames,
+} from '../../assets/script/app/zcds/view/ZCWarriorQiFrames';
 
 export function loadViews() {
     class Color {
@@ -27,6 +33,13 @@ export function loadViews() {
             this.r = r; this.g = g; this.b = b; this.a = a;
             return this;
         }
+        clone() { return new Color(this.r, this.g, this.b, this.a); }
+    }
+    class UIRenderer {
+        isValid = true;
+        private readonly baseColor = Color.WHITE.clone();
+        get color() { return this.baseColor; }
+        set color(value: Color) { this.baseColor.set(value.r, value.g, value.b, value.a); }
     }
     class FakeNode {
         static EventType = { TOUCH_END: 'touch-end' };
@@ -49,6 +62,11 @@ export function loadViews() {
         off() {}
         getChildByName(name: string) { return this.children.find((child) => child.name === name) ?? null; }
         getComponentInChildren() { return null; }
+        getComponentsInChildren<T>(type: new () => T): T[] {
+            const matched = [...this.components.values()].filter(component => component instanceof type);
+            for (const child of this.children) matched.push(...child.getComponentsInChildren(type));
+            return matched;
+        }
         /** 与引擎同义：先从当前位置摘出、再插到目标索引（地块「抬升到顶层 / 归位」要看它）。 */
         setSiblingIndex(index: number) {
             if (!this.parent) return;
@@ -79,6 +97,7 @@ export function loadViews() {
         }
         addComponent(type: any) {
             const component = new type();
+            if (component instanceof Graphics || component instanceof UIRenderer) Object.assign(component, { node: this });
             this.components.set(type, component);
             return component;
         }
@@ -143,7 +162,7 @@ export function loadViews() {
         rect(x: number, y: number, width: number, height: number) {
             this.commands.push({ kind: 'rect', x, y, width, height });
         }
-        fill() { this.commands.push({ kind: 'fill' }); }
+        fill() { this.commands.push({ kind: 'fill', color: this.fillColor }); }
         /** 与引擎同义：一笔 stroke 按**当前** lineWidth / strokeColor 生成，路径随即不再复用。 */
         stroke() {
             const color = this.strokeColor;
@@ -180,7 +199,8 @@ export function loadViews() {
         easing,
         _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {}, disallowMultiple: (value: unknown) => value },
         Color, Component: class { node = new FakeNode(); }, Animation: class {}, sp: { Skeleton: class {}, SkeletonData: class {} }, Graphics, ProgressBar: class {},
-        Sprite: class { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; static Type = { SLICED: 0, TILED: 1, FILLED: 2, SIMPLE: 3 }; },
+        UIRenderer,
+        Sprite: class extends UIRenderer { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; static Type = { SLICED: 0, TILED: 1, FILLED: 2, SIMPLE: 3 }; },
         Button: class { static EventType = { CLICK: 'click' }; },
         SpriteFrame: class {}, Label: class {}, Material, Prefab: class {}, Node: FakeNode, Vec4, Vec2,
         /**
@@ -195,7 +215,7 @@ export function loadViews() {
             setContentSize(width: number, height: number) { this.contentSize = { width, height }; }
         },
         /** 局部透明度（卡牌评语延迟出现 / 金币图标淡出都会懒挂它）。 */
-        UIOpacity: class { opacity = 255; },
+        UIOpacity: class { opacity = 255; isValid = true; },
         Vec3: class {
             static ZERO = new this(0, 0, 0);
             static ONE = new this(1, 1, 1);
@@ -237,7 +257,7 @@ export function loadViews() {
         // 视图直接值导入 `ZC_OWNER_ORDER`（横幅落位按席位次序排格）。`load` 只认 `./X`
         // 这种同层相对名，`../model/ZCMapConfig` 会落到 `zcds/ui/` 那个兜底分支去读不存在的文件，
         // 所以这里显式挂真源 —— 与文件顶部已经 import 的 `ZC_HEX_CONFIG` 同一个来源。
-        '../model/ZCMapConfig': { ZC_OWNER_ORDER, ZCOwner, ownersForPlayerCount },
+        '../model/ZCMapConfig': { ZC_OWNER_ORDER, ZCOwner, ZCCityMode, ZCDepth, ZCTendency, ownersForPlayerCount },
         '../model/ZCSpawnRegionHint': { resolveZCSpawnRegionHints },
         //  诊断总开关：`ZCDCLogSwitch.ts` 在 **zcds 根目录**（不在 `view/` 也不在 `ui/`），
         //  `load()` 只按名字查那两个目录 ⇒ 报「Missing view fixture module ./ZCDCLogSwitch」，
@@ -247,6 +267,9 @@ export function loadViews() {
         //  夹具对 `./X` 是「转译自己那份」，那样用例 `setZCIceSlamFrames([...])` 写的是另一份
         //  模块、视图永远读到空数组 ⇒ 行为用例会变成「必然不播」的假红。这里挂真源实例。
         './ZCIceSlamFrames': { setZCIceSlamFrames, zcIceSlamFrames, zcIceSlamFrameAt },
+        //  战士通用剑气的 12 帧同理：模块级全局，必须挂真源，否则用例 `setZCWarriorQiFrames([...])`
+        //  写的是另一份模块、视图永远读到空数组 ⇒ 换帧用例变成「必然不播」的假红。
+        './ZCWarriorQiFrames': { setZCWarriorQiFrames, zcWarriorQiFrames, zcWarriorQiFrameAt },
         './ZCDCLogSwitch': {
             ZCDC_LOG_DIAGNOSTICS: false,
             ZCDC_LOG_WARNINGS: true,
@@ -269,6 +292,8 @@ export function loadViews() {
             resolveUnitDefinition: () => ({}),
             luckTextOfTier: () => '',
             rarityNameOfTier: (tier: number) => `tier-${tier}`,
+            // 视图按品级选图时要先把对局档位还原成品级；挂真源，避免夹具手抄反序算法。
+            rarityOfTier,
             ZCAttackTrait: { Archer: 1, Warrior: 2, Mage: 3, Tank: 4 },
             ZCCardRarity: { Gold: 4, Purple: 3, Blue: 2, Green: 1 },
             ZC_ATTACK_TRAIT_NAMES: { 1: '射手', 2: '战士', 3: '法师', 4: '坦克' },
@@ -281,6 +306,9 @@ export function loadViews() {
     const load = (name: string): any => {
         if (cache[name]) return cache[name];
         if (name === './ZCCombatCatalog') return cache['../model/ZCCombatCatalog'];
+        // `RunAwayUnitItem` 与 model 同层，值导入写的是 `./ZCNeutralResourceGroup`；
+        // 必须复用同一份模块实例，否则目录是空的（见上方 `../model/...` 的说明）。
+        if (name === './ZCNeutralResourceGroup') return cache['../model/ZCNeutralResourceGroup'];
         // ⚠️ 必须用 `join` 规范化，不能字符串拼接：`name` 可能是跨层相对路径
         // （如 `../../../core/hex/HexGridLayout`），拼接时 `..` 会少回落一层
         // （`zcds/view/../../core` → `app/core`），于是去读一个不存在的文件 ——
@@ -294,8 +322,11 @@ export function loadViews() {
             './EventBus': 'assets/script/framework/event/EventBus.ts',
             './EventMgr': 'assets/script/framework/event/EventMgr.ts',
             // `ZCCombatEffectFlight` 在 model 内引用同层目录，夹具只按 view|ui 查 `./X`。
+            './ZCGameTypes': 'assets/script/app/zcds/model/ZCGameTypes.ts',
+            './ZCBulletWobble': 'assets/script/app/zcds/model/ZCBulletWobble.ts',
             './ZCEffectCatalog': 'assets/script/app/zcds/model/ZCEffectCatalog.ts',
             './ZCEffectTuning': 'assets/script/app/zcds/model/ZCEffectTuning.ts',
+            './ZCEnumValues': 'assets/script/app/zcds/model/ZCEnumValues.ts',
             // P2-6 把 sin 噪声下沉到 core 后，view/model 里的相对路径别名。
             '../math/Scalar': 'assets/script/core/math/Scalar.ts',
             // 统计行 / 纯函数组件会从 ui 值导入 model 的伤害格式化模块，后者再取 ZCOwner。
@@ -376,52 +407,22 @@ export function loadViews() {
         return { effectPool, pool, mapLayer };
     }
 
-    /**
-     * 构造一个**真实的** `ZCWallRenderer`（连同真实 `ZCWallGeometry`），供城墙渲染行为测试使用。
-     *
-     * 测试只通过公开 API（`render` / `destroy`）+ 观察墙层子节点的 Sprite 结果来验证，不再
-     * 覆写渲染世界的私有 `wallSegment`，也不 new 整个上帝类。墙砖 prefab 走 `{ make }`（夹具的
-     * `cc.instantiate = prefab => prefab.make()`），每块墙砖是一个挂了真实 `cc.Sprite` 的 FakeNode：
-     * 渲染器走 instantiate → setParent → getComponent(Sprite) 的完整路径，节点池由渲染器自管。
-     *
-     * `tiles()` 按墙层子节点顺序（= 全盘 y 降序的创建顺序）返回当前墙砖 Sprite；`enabled` 为 false
-     * 的是上一轮重绘后被隐藏的池节点（缺口重绘时会出现）。
-     */
-    function makeWallRenderer(init?: {
-        wallFrames?: Map<string, any>;
-        wallMaterial?: any;
-        map?: readonly any[];
-    }) {
-        const { ZCWallGeometry } = load('./ZCWallGeometry');
+    /** 真实渲染器，测试通过墙层里的 Sprite 观察输出。 */
+    function makeWallRenderer(missingFrame?: string) {
+        const { ZCWallGeometry, ZC_WALL_PARTS } = load('./ZCWallGeometry');
         const { ZCWallRenderer } = load('./ZCWallRenderer');
         const wallGeometry = new ZCWallGeometry();
-        wallGeometry.setMap(init?.map ?? ZC_HEX_CONFIG);
+        wallGeometry.setMap(ZC_HEX_CONFIG);
         const wallLayer = new FakeNode('WallLayer');
-        const wallPrefab = {
-            make() {
-                const node = new FakeNode();
-                // 与真实墙砖 prefab 同构：节点上挂 Sprite，渲染器靠 node.getComponent(Sprite) 取它。
-                const sprite = node.addComponent(cc.Sprite);
-                sprite.node = node;
-                sprite.spriteFrame = null;
-                sprite.sizeMode = cc.Sprite.SizeMode.CUSTOM;
-                sprite.color = new Color(255, 255, 255, 255);
-                sprite.enabled = false;
-                sprite.customMaterial = null;
-                // 缺图回退路径在 sprite 上调 getComponent(UITransform)；转发到节点，拿到桩的 UITransform。
-                sprite.getComponent = (type: any) => node.getComponent(type);
-                return node;
-            },
-        };
-        const renderer = new ZCWallRenderer({
-            wallGeometry,
-            wallPrefab,
-            wallLayer,
-            wallMaterial: init?.wallMaterial ?? null,
-            wallFrames: init?.wallFrames ?? new Map(),
-        });
-        const tiles = () => wallLayer.children.map((child) => child.getComponent(cc.Sprite));
-        return { renderer, wallGeometry, wallLayer, tiles };
+        const frames = new Map();
+        for (const skin of [0, 1, 2]) {
+            for (const part of ZC_WALL_PARTS) {
+                const name = 'wallSkin_' + skin + '_' + part;
+                if (name !== missingFrame) frames.set(name, { name, originalSize: { width: 216, height: 204 } });
+            }
+        }
+        const renderer = new ZCWallRenderer({ wallGeometry, wallLayer, frames });
+        return { renderer, wallGeometry, wallLayer };
     }
 
     return { load, bar, FakeNode, cc, setArtQueries, presentationArt, makeEffectPool, makeWallRenderer };

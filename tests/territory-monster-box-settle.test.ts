@@ -203,12 +203,12 @@ test('比例：分母非正 / 脏输入 ⇒ 0', () => {
 // ============================================================
 
 test('档位：边界 99 / 100 / 500 / 501', () => {
-    assert.equal(territoryMonsterBoxSettleTierOf(0), TERRITORY_MONSTER_BOX_SETTLE_TIER.good);
-    assert.equal(territoryMonsterBoxSettleTierOf(99), TERRITORY_MONSTER_BOX_SETTLE_TIER.good);
-    assert.equal(territoryMonsterBoxSettleTierOf(100), TERRITORY_MONSTER_BOX_SETTLE_TIER.great);
-    assert.equal(territoryMonsterBoxSettleTierOf(500), TERRITORY_MONSTER_BOX_SETTLE_TIER.great);
-    assert.equal(territoryMonsterBoxSettleTierOf(501), TERRITORY_MONSTER_BOX_SETTLE_TIER.super);
-    assert.equal(territoryMonsterBoxSettleTierOf(Number.NaN), TERRITORY_MONSTER_BOX_SETTLE_TIER.good);
+    assert.equal(territoryMonsterBoxSettleTierOf(0), TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
+    assert.equal(territoryMonsterBoxSettleTierOf(99), TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
+    assert.equal(territoryMonsterBoxSettleTierOf(100), TERRITORY_MONSTER_BOX_SETTLE_TIER.Great);
+    assert.equal(territoryMonsterBoxSettleTierOf(500), TERRITORY_MONSTER_BOX_SETTLE_TIER.Great);
+    assert.equal(territoryMonsterBoxSettleTierOf(501), TERRITORY_MONSTER_BOX_SETTLE_TIER.Super);
+    assert.equal(territoryMonsterBoxSettleTierOf(Number.NaN), TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
 });
 
 test('档位：三档文案与颜色都在（视图不自己拼字）', () => {
@@ -237,7 +237,7 @@ test('读条：50% ⇒ 不错 / 绿 / 半条', () => {
     assert.ok(readout);
     assert.equal(readout.percent, 50);
     assert.equal(readout.text, '50%');
-    assert.equal(readout.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.good);
+    assert.equal(readout.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
     assert.equal(readout.label, '不错');
     assert.equal(readout.fill, 0.5);
     assert.deepEqual(readout.rgb, TERRITORY_MONSTER_BOX_SETTLE_RGB.good);
@@ -251,7 +251,7 @@ test('读条：100% ⇒ 大奖 / 满条；超过 100% 仍封顶 1', () => {
     );
     assert.ok(hundred);
     assert.equal(hundred.percent, 100);
-    assert.equal(hundred.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.great);
+    assert.equal(hundred.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Great);
     assert.equal(hundred.fill, 1);
 
     const over = territoryMonsterBoxSettleReadoutOf(
@@ -272,7 +272,7 @@ test('读条：> 500% ⇒ 超级大奖 / 红', () => {
     );
     assert.ok(readout);
     assert.equal(readout.percent, 600);
-    assert.equal(readout.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.super);
+    assert.equal(readout.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Super);
     assert.equal(readout.label, '超级大奖');
     assert.deepEqual(readout.rgb, TERRITORY_MONSTER_BOX_SETTLE_RGB.super);
 });
@@ -282,7 +282,7 @@ test('读条：池子缺失 / 没有任何物品 ⇒ null 或 0%', () => {
     const empty = territoryMonsterBoxSettleReadoutOf([], poolChapter1Grade1(), boxFour);
     assert.ok(empty);
     assert.equal(empty.percent, 0);
-    assert.equal(empty.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.good);
+    assert.equal(empty.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
     assert.equal(empty.fill, 0);
 });
 

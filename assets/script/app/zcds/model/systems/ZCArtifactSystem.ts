@@ -1,11 +1,28 @@
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 
-export interface ZCArtifactState {
+export enum ZCArtifactEffectType {
+    FreezeDamage = 1,
+    MoveSpeed = 2,
+    Attack = 3,
+}
+
+export interface ZCArtifactChargeState {
     artifactReadyUses: number;
     artifactCharge: number;
     artifactCooldown: number;
+}
+
+export interface ZCArtifactState extends ZCArtifactChargeState {
     enemyFrozenSeconds: number;
 }
+
+export interface IZCAiArtifactState extends ZCArtifactChargeState {
+    pendingAt: number[];
+    effectUntil: number;
+}
+
+type ZCArtifactChargeRules = Pick<ZCRuntimeRules, 'artifactChargePerDevelopment' | 'artifactChargeFull'
+    | 'artifactMaxStored' | 'artifactCooldownSeconds'>;
 
 export type ZCArtifactActivation =
     | { ok: true }
@@ -14,6 +31,13 @@ export type ZCArtifactActivation =
 /** 神器的存量、充能、冷却和冻结；打谁由模型编排层决定，这里只管状态。*/
 export class ZCArtifactSystem {
     static normalize(state: ZCArtifactState, rules: Readonly<ZCRuntimeRules>): void {
+        this.normalizeCharge(state, rules);
+        state.enemyFrozenSeconds = Number.isFinite(state.enemyFrozenSeconds)
+            ? Math.max(0, state.enemyFrozenSeconds)
+            : 0;
+    }
+
+    static normalizeCharge(state: ZCArtifactChargeState, rules: Readonly<ZCArtifactChargeRules>): void {
         state.artifactReadyUses = Number.isFinite(state.artifactReadyUses)
             ? Math.max(0, Math.min(rules.artifactMaxStored, Math.floor(state.artifactReadyUses)))
             : 0;
@@ -30,12 +54,9 @@ export class ZCArtifactSystem {
         state.artifactCooldown = Number.isFinite(state.artifactCooldown)
             ? Math.max(0, Math.min(state.artifactCooldown, rules.artifactCooldownSeconds))
             : 0;
-        state.enemyFrozenSeconds = Number.isFinite(state.enemyFrozenSeconds)
-            ? Math.max(0, state.enemyFrozenSeconds)
-            : 0;
     }
 
-    static chargeFromDevelopment(state: ZCArtifactState, rules: Readonly<ZCRuntimeRules>): void {
+    static chargeFromDevelopment(state: ZCArtifactChargeState, rules: Readonly<ZCArtifactChargeRules>): void {
         if (state.artifactReadyUses >= rules.artifactMaxStored) {
             state.artifactCharge = 0;
             return;
@@ -51,7 +72,7 @@ export class ZCArtifactSystem {
      * 真正效果由 applyEffect 在结算那一拍调用（ZCGameModel.flushArtifactImpacts）。
      * 冷却从点击那一刻算，不从结算算，否则连点两次会变成「第二次等第三次的冷却」。
      */
-    static activate(state: ZCArtifactState, rules: Readonly<ZCRuntimeRules>): ZCArtifactActivation {
+    static activate(state: ZCArtifactChargeState, rules: Readonly<ZCArtifactChargeRules>): ZCArtifactActivation {
         if (state.artifactCooldown > 0) return { ok: false, reason: 'cooldown' };
         if (state.artifactReadyUses <= 0) return { ok: false, reason: 'not-ready' };
         state.artifactReadyUses -= 1;

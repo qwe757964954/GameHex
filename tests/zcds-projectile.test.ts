@@ -93,7 +93,7 @@ test('击杀飘字显示完整命中伤害，统计和吸血按实际扣血', ()
     const model = game([{ ...unit(1, 'player', -80), hp: 500 }, { ...unit(2, 'enemy', 40), hp: 17, shield: 30 }]);
     const statuses = model['statusSystem'];
     statuses.register({ id: 'lifesteal', name: 'lifesteal', durationSeconds: 3,
-        statMods: { lifestealRate: 0.5 }, behavior: { kind: 'none' } });
+        statMods: { lifestealRate: 0.5 } });
     statuses.apply('1', 'lifesteal', { at: 0 });
     const projectile = launch(model);
     model.tick(1.4);
@@ -112,7 +112,7 @@ test('本局文本攻击模式覆盖使远程攻击直接结算', () => {
         appliedModifierIds: [31], rawAttributes: {}, statPatch: {}, typedModifiers: [],
         textModifiers: [{ sourceId: 31, targetUnitId: definition.unitId,
             skillId: definition.attackProfile.skillId, statId: 'attackType', value: 'melee', priority: 100 }],
-        skillPlans: [], breakdown: [], effects: [], unsupportedAttributes: [], configHash: 'test',
+        skillPlans: [], unsupportedAttributes: [], configHash: 'test',
     };
     const match: ZCMatchConfig = { ...config, modifiers: { player: [loadout] } };
     const model = game([unit(1, 'player', -80), unit(2, 'enemy', 40)], match);
@@ -494,7 +494,7 @@ test('projectile impact and persistent explosion use their separate configured d
 test('ground-zone expiry deals its own damage and applies per-instance freeze duration', () => {
     const center = config.map.hexes[config.map.playerHomeId];
     const model = game([unit(1, 'player', center.x, center.y), unit(2, 'enemy', center.x, center.y)]);
-    (model as any).statusSystem.register({ id: 'freeze', name: 'freeze', durationSeconds: 3, control: 2, behavior: { kind: 'none' } });
+    (model as any).statusSystem.register({ id: 'freeze', name: 'freeze', durationSeconds: 3, control: 2 });
     (model as any).state.groundZones.push({
         x: center.x, y: center.y, radius: 60, owner: 'player', sourceUnitId: 1,
         skillId: 36201, skillName: 'ice', remainingSeconds: 0, wavesLeft: 0,
@@ -599,7 +599,7 @@ test('多发扇形：每颗弹道的 to-from 方向 = 它自己的速度方向�
             { sourceId: 'test-bullet-num', sourceKind: 'skill', targetUnitId: definition.unitId, domain: 1, statId: 'bulletNum', operation: 1, value: 1, priority: 0 },
             { sourceId: 'test-bullet-angle', sourceKind: 'skill', targetUnitId: definition.unitId, domain: 1, statId: 'bulletAngle', operation: 1, value: fan, priority: 0 },
         ],
-        skillPlans: [], breakdown: [], effects: [], unsupportedAttributes: [], configHash: 'test',
+        skillPlans: [], unsupportedAttributes: [], configHash: 'test',
     } as unknown as ZCCompiledModifierLoadout;
     const match: ZCMatchConfig = {
         ...config,

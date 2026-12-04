@@ -137,7 +137,7 @@ test('豌豆按实际骨骼显示框缩放，脚点不落入对话框，不借�
 test('hole 步也站着（挡不挡孔交给避让判据），缺资源仍不留空白框', () => {
     const f = fixture();
     f.host.applyPortrait('豌豆游侠');
-    // 第 25 条：升级卡牌那两步（6-2 / 6-3）就是 hole 步，旧口径「hole 一律藏」把 NPC 形象整个丢了
+    // 第 25 条：升级卡牌那两步（5-2 / 5-3）就是 hole 步，旧口径「hole 一律藏」把 NPC 形象整个丢了
     // （用户截图：立绘位置空着，只剩气泡和手指）。显隐改由 `syncPortraitSuppression` 按几何判。
     f.host.currentMaskType = 'hole';
     f.host.applyPortrait('豌豆游侠');

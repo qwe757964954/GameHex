@@ -1,7 +1,7 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { CardLineupEvent, CardLineupUiEvent, type CardLineupOutput, type ICardLineupIntent, type ICardLineupPool, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
-import { resolveCardDisplayLevel, sortLineupCards, visibleLineupCards, type ZCCardFragmentProgress } from './CardLineupTypes';
+import { deployableLineupCards, resolveCardDisplayLevel, sortLineupCards, type ZCCardFragmentProgress } from './CardLineupTypes';
 import type { CardLineupData, ICardRepository } from './CardRepository';
 
 export interface ICardLineupControllerOptions {
@@ -39,7 +39,9 @@ export class CardLineupController extends ControllerBase {
         if (this.isDisposed) return;
         const revision = ++this.revision;
         try {
-            const data = await this.options.repository.loadLineup(this.options.autoLoadDecks, refreshFormations);
+            const data = await this.options.repository.loadLineup(
+                this.options.autoLoadDecks, refreshFormations, this.options.fallbackLevel,
+            );
             if (this.isDisposed || revision !== this.revision) return;
             if (data.catalog.length === 0) {
                 this.publish(data);
@@ -57,7 +59,7 @@ export class CardLineupController extends ControllerBase {
     private async preparePool(data: CardLineupData): Promise<ICardLineupPool> {
         const { catalog, deck, heroLevels, heroListKnown, art } = data;
         const { fallbackLevel, repository } = this.options;
-        const deployedIds = new Set(visibleLineupCards(deck).map(card => card.id));
+        const deployedIds = new Set(deployableLineupCards(deck).map(card => card.id));
         const fragments = new Map<string, ZCCardFragmentProgress>();
         await Promise.all(catalog.map(async card => {
             const level = resolveCardDisplayLevel(card.id, heroLevels, heroListKnown, fallbackLevel);
@@ -70,7 +72,14 @@ export class CardLineupController extends ControllerBase {
                 upgradeable: status.canUpgrade === true,
             });
         }));
-        const cards = sortLineupCards(catalog, deployedIds, heroLevels, fragments, art.lineup, heroListKnown ? 0 : fallbackLevel);
+        const cards = sortLineupCards({
+            cards: catalog,
+            deployedIds,
+            heroLevels,
+            fragments,
+            lineup: art.lineup,
+            fallbackLevel: heroListKnown ? 0 : fallbackLevel,
+        });
         return { cards, fragments, deployedIds };
     }
 

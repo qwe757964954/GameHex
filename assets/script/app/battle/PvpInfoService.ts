@@ -3,6 +3,7 @@ import { GameNet } from '../net/GameNet';
 import { withTimeout } from '../net/RequestGuard';
 import type { ZCPvpInfo } from './PvpInfoModel';
 import { normalizePvpInfo } from './PvpInfoModel';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 /**
  * PVP 玩法信息（`CmdPvpInfoReqMsg`）网络层（数据模型与校验见 `PvpInfoModel`）。
@@ -54,7 +55,7 @@ async function sendPvpInfo(caller?: object): Promise<ZCPvpInfo | null> {
             caller,
             (rsp) => { response = rsp; },
         ), { timeoutMs: PVP_INFO_TIMEOUT_MS, tag: 'PvpInfoService' });
-        if (status !== 'ok' || !response) return lastResult;
+        if (status !== NetRequestStatus.Ok || !response) return lastResult;
     } catch (error) {
         console.warn('[PvpInfoService] PVP 信息请求失败', error);
         return lastResult;

@@ -28,7 +28,7 @@ import { cardArtConfig } from './helpers/card-art-config';
 const RARITIES: readonly ZCCardRarity[] = [4, 3, 2, 1];
 const CLASSES: readonly ZCCardClass[] = ['warrior', 'mage', 'archer', 'tank'];
 
-/** `traits.attack` 取值 = `cardUiArtClass.name`，也就是表里的中文职业名。 */
+/** `traits.attack` 是数字职业 id；`cardUiArtClass.enumId` 与它对齐，`name` 只作展示。 */
 const CLASS_TRAIT: Record<ZCCardClass, number> = { warrior: 2, mage: 3, archer: 1, tank: 4 };
 
 /**

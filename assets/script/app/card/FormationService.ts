@@ -4,7 +4,8 @@ import { withTimeout } from '../net/RequestGuard';
 import type { GameRequestStatus } from '../net/RequestGuard';
 import { READ_TIMEOUT_MS_SLOW, WRITE_TIMEOUT_MS } from '../net/Timeouts';
 import type { ZCFormation } from './FormationModel';
-import { normalizeFormation, normalizeFormations, normalizeHeroIds, toPositiveInt } from './FormationModel';
+import { FormationSaveOutcome, normalizeFormation, normalizeFormations, normalizeHeroIds, toPositiveInt } from './FormationModel';
+import { NetRequestStatus } from '../../core/types/NetResult';
 
 export { normalizeFormation, normalizeFormations } from './FormationModel';
 export type { ZCFormation } from './FormationModel';
@@ -15,9 +16,9 @@ export type { ZCFormation } from './FormationModel';
 
 /** 保存阵型的三态结果。`offline` 与 `failed` 要分开：前者是「没登录 / 没连上」，后者是「服务端没给合法响应」。 */
 export type FormationSaveResult =
-    | { readonly kind: 'success'; readonly formation: ZCFormation }
-    | { readonly kind: 'offline' }
-    | { readonly kind: 'failed' };
+    | { readonly kind: FormationSaveOutcome.Success; readonly formation: ZCFormation }
+    | { readonly kind: FormationSaveOutcome.Offline }
+    | { readonly kind: FormationSaveOutcome.Failed };
 
 /**
  * 阵型读取的硬超时。GameNet.send 没有按请求超时，服务端不回应时 Promise 会一直悬着，
@@ -128,7 +129,7 @@ export async function saveFormation(
     const normalizedId = toPositiveInt(formationId);
     if (normalizedId === null) {
         console.warn('[FormationService] formationId 非法，已取消保存', formationId);
-        return { kind: 'failed' };
+        return { kind: FormationSaveOutcome.Failed };
     }
 
     return withTimeout(
@@ -139,7 +140,7 @@ export async function saveFormation(
                 `[FormationService] 阵型保存 ${FORMATION_SAVE_TIMEOUT_MS}ms 无响应，按失败处理`
                 + '（否则保存按钮会永远停在「保存中」，只能重开面板）',
             );
-            return { kind: 'failed' } as const;
+            return { kind: FormationSaveOutcome.Failed } as const;
         },
     );
 }
@@ -162,26 +163,26 @@ async function sendFormationOp(
             caller,
             (rsp) => { response = rsp; },
         ), { timeoutMs: FORMATION_SAVE_TIMEOUT_MS, tag: 'FormationService' });
-        if (session !== sessionRevision) return { kind: 'failed' };
-        if (status === 'offline') return { kind: 'offline' };
-        if (status !== 'ok' || !response) return { kind: 'failed' };
+        if (session !== sessionRevision) return { kind: FormationSaveOutcome.Failed };
+        if (status === NetRequestStatus.Offline) return { kind: FormationSaveOutcome.Offline };
+        if (status !== NetRequestStatus.Ok || !response) return { kind: FormationSaveOutcome.Failed };
     } catch (error) {
         console.warn('[FormationService] 阵型保存请求失败', error);
-        return { kind: 'failed' };
+        return { kind: FormationSaveOutcome.Failed };
     }
 
     const raw = (response as CmdFormationOpRspMsg).info;
     const formation = normalizeFormation(raw);
     if (!formation) {
         console.warn('[FormationService] 保存响应里的阵型非法', raw);
-        return { kind: 'failed' };
+        return { kind: FormationSaveOutcome.Failed };
     }
     // 服务端理应回同一条；回别的就按返回的存，但必须出声，否则本地缓存会静默错位。
     if (formation.formationId !== formationId) {
         console.warn('[FormationService] 保存响应的 formationId 与请求不一致', formationId, formation.formationId);
     }
     applyFormation(formation);
-    return { kind: 'success', formation };
+    return { kind: FormationSaveOutcome.Success, formation };
 }
 
 /**
@@ -232,7 +233,7 @@ async function sendFormationSelect(formationId: number, caller?: object): Promis
             caller,
             (rsp) => { response = rsp; },
         ), { timeoutMs: FORMATION_REQUEST_TIMEOUT_MS, tag: 'FormationService' });
-        if (session !== sessionRevision || status !== 'ok' || !response) return false;
+        if (session !== sessionRevision || status !== NetRequestStatus.Ok || !response) return false;
     } catch (error) {
         console.warn('[FormationService] 选中阵型请求失败', error);
         return false;
@@ -265,7 +266,7 @@ function requestFormations(session: number, write: number) {
     }
     const promise = request.then(status => {
         if (session !== sessionRevision) return null;
-        if (write === writeRevision && status === 'ok' && response) {
+        if (write === writeRevision && status === NetRequestStatus.Ok && response) {
             cachedFormations = normalizeFormations(response.infos);
             cachedAt = Date.now();
         }

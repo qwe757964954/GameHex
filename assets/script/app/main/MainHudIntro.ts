@@ -5,7 +5,7 @@
  */
 
 import { _decorator, Component, Node, UIOpacity, Vec3 } from 'cc';
-import { uiMotionEase } from '../../framework/ui/UIMotion';
+import { uiMotionEase, UIMotionEasing } from '../../framework/ui/UIMotion';
 import {
     MAIN_HUD_INTRO_PLAN,
     mainHudIntroProgress,
@@ -16,7 +16,7 @@ import {
 const { ccclass } = _decorator;
 
 /** 入场用的缓动：统一 `out-cubic`（到位快、收尾稳，与 HUD 的「落位感」一致）。 */
-const HUD_INTRO_EASING = 'out-cubic' as const;
+const HUD_INTRO_EASING = UIMotionEasing.OutCubic;
 
 /** 挂载后最多等这么久地图就绪；超时直接放出 HUD 并放弃本轮入场。 */
 const MAIN_HUD_INTRO_HOLD_SECONDS = 2.5;

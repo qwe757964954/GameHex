@@ -17,14 +17,69 @@ import ts from 'typescript';
 import * as MapMarkerBadge from '../../assets/script/app/common/MapMarkerBadge';
 import * as TerritoryChestBubble from '../../assets/script/app/territory/model/TerritoryChestBubble';
 import * as TerritoryLevelBubble from '../../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as TerritoryMonsterBubble from '../../assets/script/app/territory/model/TerritoryMonsterBubble';
+import * as TerritoryTapShake from '../../assets/script/app/territory/model/TerritoryTapShake';
+// 体力气泡常驻摇晃的时间轴（2026-12-03「晃 0.3s + 停 3s」）⇒ 给**真模块**：
+// 用例要按真曲线断言「摆到 ±幅度 / 静止段恒 0 / 3 秒后重来」，抄一份就两边一起漂。
+import * as UIIdleShake from '../../assets/script/framework/ui/IdleShake';
+// 说明气泡换米白底后的文字色（深棕）走 `TERRITORY_COLORS.mapLabelText`。
+// 🔴 不能直接 import 真模块：`TerritoryTheme` 顶层就 `new Color(...)`，Node 的 cc 桩里没有
+// `Color` 类 ⇒ 整个夹具加载失败（几十条站点用例一起红）。与其它沙盒同一口径给**桩**：
+// 只放真模块里的那一支，用例断言「用的是不是它」，不吃具体色号。
 import * as TerritoryConditionBadge from '../../assets/script/app/territory/model/TerritoryConditionBadge';
 import * as TerritorySilverChestOpen from '../../assets/script/app/territory/view/TerritorySilverChestOpen';
+// 序列帧建筑的「可见底边平齐」几何（零依赖纯函数）⇒ 给**真模块**：
+// 桩里抄一份公式，「实例该抬多少」就成了用例自己跟自己对答案。
+import * as TerritorySeriesBuilding from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 巡逻宝箱 3/4 级光环的「地图侧局部缩放」（2026-12-03）⇒ 给**真模块**：
+// 用例要按真换算断言 128/192，抄一份就成了两边各改一半也一起绿。
+import * as TerritoryMonsterBoxAura from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import * as TerritoryUiEvents from '../../assets/script/app/territory/application/TerritoryEvents';
 
 type Listener = { readonly callback: (...args: unknown[]) => void; readonly target: unknown };
 
 /** 组件侧 `EventMgr.emit` 的记录（`TerritoryStationView` 现在发 `STATION_TAP`）。 */
 export const stationEmitLog: string[] = [];
+
+/**
+ * `instantiate(prefab)` 造出来的**序列帧建筑实例**（篝火 `69009`）。
+ *
+ * 不清空（与 `stationEmitLog` 同一条约定）：用例按「调用前后长度差」断言「建了一个 / 一个没建」，
+ * 需要清空时自己 `length = 0`。
+ */
+export const stationSeriesInstances: FakeNode[] = [];
+
+/**
+ * `instantiate` 造出来的序列帧实例几何 —— 照**真资源**抄，别随手写：
+ * `ui/territory/TerritoryYymm.prefab` 的节点框 96×120.69，`yymm_0000.png` 的帧
+ * （画布 762×958 / trim 738×923 / offsetY -5.5 / trimX 12 与竖向无关）。
+ *
+ * 视图要读实例自己的 `cc.Sprite` + `UITransform` 来算「可见底边和静态图平齐」的偏移
+ * （见 `TerritoryStationView.seriesBottomLift`）⇒ 桩里少一颗组件，那笔偏移就恒 0，
+ * 用例也就断言不到真正的东西了。
+ */
+export const SERIES_INSTANCE_BOX = {
+    width: 96,
+    height: 120.69,
+    frame: {
+        rect: { width: 738, height: 923 },
+        originalSize: { width: 762, height: 958 },
+        offset: { x: 0, y: -5.5 },
+    },
+} as const;
+
+/**
+ * 序列帧实例的**可见底边**相对实例中心（= `Icon` 原点）的 y —— 纯几何，用例拿它比平齐。
+ *
+ * 与 `model/TerritorySeriesBuilding.territorySeriesBottomInset` 是同一个模型，
+ * 但这里**独立从原始数字算**（不 import 那个函数）：拿被测函数去算期望值等于自证。
+ */
+export function seriesInstanceVisibleBottomY(): number {
+    const { height, frame } = SERIES_INSTANCE_BOX;
+    const inset = (frame.originalSize.height / 2 + frame.offset.y - frame.rect.height / 2)
+        * (height / frame.originalSize.height);
+    return -height / 2 + inset;
+}
 
 export class FakeVec3 {
     constructor(public x = 0, public y = 0, public z = 0) {}
@@ -124,6 +179,40 @@ export class FakeComponent {
     node = null! as FakeNode;
 }
 
+/**
+ * `cc.Animation` 的最小模型 —— 只服务序列帧建筑的**点播**（木马玩具 `69006`）。
+ *
+ * 桩不是"糊一个就算"：视图里 `stop → play → 写 repeatCount` 的**顺序**是照引擎来的
+ * （`play()` 会把剪辑的 `wrapMode` 刷进 state，Loop ⇒ `repeatCount = Infinity`，
+ * 先写后播就被覆写成无限循环），所以这里必须留得下证据：
+ * `stopCount` / `playCount` / `lastPlayedName` / `lastState.repeatCount` 四个一起看。
+ */
+export class FakeAnimation extends FakeComponent {
+    static readonly EventType = { FINISHED: 'finished' };
+
+    /** 桩里恒有一支剪辑（真 prefab 里由 `_defaultClip` 序列化）。 */
+    defaultClip: { name: string } | null = { name: 'TerritoryYymm' };
+    stopCount = 0;
+    playCount = 0;
+    lastPlayedName: string | null = null;
+    lastState: { repeatCount: number } | null = null;
+
+    stop(): void {
+        this.stopCount += 1;
+    }
+
+    play(name?: string): void {
+        this.playCount += 1;
+        this.lastPlayedName = name ?? null;
+        // 引擎语义：`play()` 之后 `repeatCount` 已被剪辑的 Loop 覆写成 `Infinity`。
+        this.lastState = { repeatCount: Infinity };
+    }
+
+    getState(_name: string): { repeatCount: number } | null {
+        return this.lastState;
+    }
+}
+
 export class FakeButton extends FakeComponent {
     static readonly EventType = { CLICK: 'click' };
     static readonly Transition = { NONE: 0 };
@@ -154,6 +243,8 @@ export class FakeLabel extends FakeComponent {
 
 export class FakeColor {
     static readonly WHITE = new FakeColor(255, 255, 255, 255);
+    /** 说明气泡的字色（2026-12-03：与野怪那只统一成 `Color.BLACK`，缺这一颗就会写出 `undefined`）。 */
+    static readonly BLACK = new FakeColor(0, 0, 0, 255);
 
     constructor(
         readonly r = 0,
@@ -191,6 +282,32 @@ export interface StationRenderContent {
     readonly iconScale?: number;
     /** 底部对齐（69008~69015）：可见底边压格心，而不是可见中心压格心。 */
     readonly bottomAnchor?: boolean;
+    /**
+     * 逐图纵向微调（`model/TerritoryBuildingLift`）：这一张图再上移多少**地图像素**。
+     *
+     * 缺省 / 非有限值 ⇒ `0`（与引入本机制之前逐像素一致）。不乘 `iconScale`。
+     */
+    readonly iconLift?: number;
+    /**
+     * 序列帧建筑（篝火 `69009`）的预制体；缺省 = 走静态图。
+     *
+     * 沙盒里 `cc.instantiate` 是假的（造 `FakeNode` 并记进 `stationSeriesInstances`），
+     * 所以这里任意对象都行 —— 用例只要「同一个引用 = 同一份」，判重用得着。
+     */
+    readonly seriesPrefab?: unknown;
+    /**
+     * 点一次播几轮（装饰格才给；`0` / 缺省 = 不响应点击）。
+     *
+     * 只有「有预制体 + 没有 `site`」时才作数 ⇒ 用例靠它钉住「站点格不给点播」这条边界。
+     */
+    readonly seriesTapLoops?: number;
+    /**
+     * 点击弹的说明气泡文案（`build` 表「气泡文案」列）。
+     *
+     * 只有「装饰格（`site === null`）+ 文案非空」两个条件都满足才会弹 ——
+     * 站点格给了也只会被忽略（点击要派发业务事件，见 §99.5 的同一条边界）。
+     */
+    readonly bubbleText?: string;
     readonly caption: string;
     readonly tint: FakeColor;
     readonly badge: string;
@@ -246,6 +363,11 @@ export interface StationView {
     setMapPosition(x: number, y: number, z?: number): void;
     render(content: StationRenderContent): void;
     setSpawnOpacity(value: number): void;
+    /**
+     * 序列帧「点播」：从第 0 帧重播 `loops` 轮（木马玩具 `69006`）。
+     * 返回 `false` = 这一刻没有可播的实例 / 剪辑。
+     */
+    playSeriesAnimation(loops?: number): boolean;
     /** 宝箱提示气泡的显示开关（2026-11-02）；视图真方法，夹具接口同步声明。 */
     setHintBubbleSuppressed(suppressed: boolean): void;
     /**
@@ -264,6 +386,13 @@ export interface StationView {
     playBuildingShake(): void;
     /** 建筑生成抖动：逐帧推进（引擎每帧调）。 */
     update(deltaTime: number): void;
+    /**
+     * 点开 / 收起**说明气泡**（装饰建筑，2026-12-02 推土机 / 添加门 / 放大门）。
+     *
+     * 返回 `false` = 这一格没配文案。计时 / 提前收起都走这一个出口，
+     * 自动收起由 `update(dt)` 推进。
+     */
+    toggleDecorationBubble(): boolean;
     dispose(): void;
     onDestroy(): void;
 }
@@ -328,6 +457,25 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
                     Node: FakeNode,
                     Sprite: FakeSprite,
                     SpriteFrame: class {},
+                    // 序列帧建筑（篝火 `69009`）：视图从 `cc` 取 `instantiate` 造实例。
+                    // 造出来的节点记进 `stationSeriesInstances`，用例据此断言「挂了一个 / 拆了一个」。
+                    // 节点自带一颗 `cc.Animation`（木马玩具 `69006` 的点播要从它身上取 `defaultClip`）。
+                    Prefab: class {},
+                    Animation: FakeAnimation,
+                    instantiate: () => {
+                        const node = new FakeNode('SeriesInstance');
+                        // 几何照真 prefab 抄（见 `SERIES_INSTANCE_BOX`）：底边平齐要读实例的
+                        // `cc.Sprite.spriteFrame` 与 `UITransform`，桩里缺一颗就恒算 0。
+                        const transform = node.addComponent(FakeUITransform);
+                        transform.setContentSize(SERIES_INSTANCE_BOX.width, SERIES_INSTANCE_BOX.height);
+                        const sprite = node.addComponent(FakeSprite);
+                        sprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
+                        sprite.trim = false;
+                        sprite.spriteFrame = SERIES_INSTANCE_BOX.frame;
+                        node.addComponent(FakeAnimation);
+                        stationSeriesInstances.push(node);
+                        return node;
+                    },
                     UITransform: FakeUITransform,
                     UIOpacity: FakeUIOpacity,
                     Vec3: FakeVec3,
@@ -340,6 +488,20 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
             // 抄一份常量会让「视图用的尺寸」和「用例钉的尺寸」各自漂。
             if (id.endsWith('/TerritoryChestBubble')) return TerritoryChestBubble;
             if (id.endsWith('/TerritoryLevelBubble')) return TerritoryLevelBubble;
+            // 说明气泡的字号 / 行高与巡逻野怪那只**同源**（2026-12-03「统一字」）⇒ 给**真模块**：
+            // 用例要断言「两个白气泡用的是同一组常量」，桩里抄一份就变成自证。
+            if (id.endsWith('/TerritoryMonsterBubble')) return TerritoryMonsterBubble;
+            // 装饰建筑「点一下晃两下」的位移曲线（2026-12-03）⇒ 给**真模块**：
+            // 用例要按真曲线断言「左右都到 / 0.3s 归位」，抄一份就变成自证。
+            if (id.endsWith('/TerritoryTapShake')) return TerritoryTapShake;
+            // 体力气泡的**常驻摇晃幅度**（2026-12-03）⇒ 给**真模块**（`TerritoryChestBubble` 已经在上面）。
+            // 「晃一下停 3 秒」的时间轴 ⇒ 也给真模块：用例要按真曲线断言「摆到 ±4 / 停段恒 0」。
+            if (id.endsWith('/IdleShake')) return UIIdleShake;
+            // 主题色（`TERRITORY_COLORS` 里带 `new Color(...)`，夹具不能直接 import 这个 view 模块）⇒ **桩**；
+            // 说明气泡的配色已改走 `Color.BLACK`，这一支只留给图里其它取色点。
+            if (id.endsWith('/TerritoryTheme')) return {
+                TERRITORY_COLORS: { mapLabelText: new FakeColor(62, 43, 30, 255) },
+            };
             // 「宝箱 icon + 价格行」的竖直排版（2026-11-10）⇒ 给**真模块**：
             // 抄一份公式会让「视图怎么摆」和「用例钉的位置」各自漂。
             if (id.endsWith('/TerritoryConditionBadge')) return TerritoryConditionBadge;
@@ -349,6 +511,10 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
             // 「章节入口」那条 UI 事件（2026-11-03）：给**真模块** —— 用例要按真常量断言
             // `emit` 出去的字符串，桩里抄一份就会"改了一边两边都绿"。
             if (id === '../application/TerritoryEvents') return TerritoryUiEvents;
+            // 序列帧实例的底边平齐（`seriesBottomLift` 调它）：纯函数、零 cc ⇒ 真模块。
+            if (id === '../model/TerritorySeriesBuilding') return TerritorySeriesBuilding;
+            // 宝箱光环的地图侧局部缩放（`applyChestAura` 调它）：纯函数、零 cc ⇒ 真模块。
+            if (id === '../model/TerritoryMonsterBoxAura') return TerritoryMonsterBoxAura;
             //  事件统一走 `EventMgr` 全局中控：`emit` 记进 `stationEmitLog`，用例据此断言「点了发事件」。
             if (id.includes('event/EventMgr')) {
                 return { EventMgr: { instance: {

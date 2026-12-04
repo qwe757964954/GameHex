@@ -36,7 +36,7 @@ const ROLE_NAV_NAMES: Readonly<Record<RoleNavId, string>> = {
     1: '武将',
     2: '民兵',
     3: '共鸣',
-    4: '近卫',
+    4: '城墙',
     5: '属性预览',
     6: '宝物',
     7: '主公技',
@@ -46,7 +46,7 @@ const ROLE_NAV_NAMES: Readonly<Record<RoleNavId, string>> = {
  * 已接入的角色导航。点击后的提示或打开指令由 `RoleController` 派发。
  * 民兵入口在 prefab 上显示为「天赋」，对应 `ROLE_NAV_NAMES` 中的「民兵」。
  */
-export const ROLE_NAV_READY: ReadonlySet<RoleNavId> = new Set<RoleNavId>([2, 3]);
+export const ROLE_NAV_READY: ReadonlySet<RoleNavId> = new Set<RoleNavId>([2, 3, 4]);
 
 /** 构建导航条目（按 id 升序）。 */
 export function buildRoleNavs(): readonly IRoleNavEntry[] {

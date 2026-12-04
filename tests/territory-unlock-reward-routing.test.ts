@@ -31,7 +31,7 @@ const Probe = runInNewContext(ts.transpileModule(`class Probe { ${methods} }\ngl
     TERRITORY_SILVER_CHEST_REWARD_ID,
     TERRITORY_SITE_TYPE,
     TERRITORY_REQUEST_STATUS: { ok: 'ok', offline: 'offline', failed: 'failed', rejected: 'rejected', invalid: 'invalid' },
-    TERRITORY_WRITE_KIND: { unlock: 'unlock', pass: 'pass', sweep: 'sweep', idleReward: 'idleReward', monsterBox: 'monsterBox' },
+    TERRITORY_WRITE_KIND: { Unlock: 'unlock', Pass: 'pass', Sweep: 'sweep', IdleReward: 'idleReward', MonsterBox: 'monsterBox' },
     territoryRevealedCells: () => [2],
     readWriteFailure: (result: unknown): string | null => {
         if (!result || typeof result !== 'object') return null;

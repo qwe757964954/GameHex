@@ -30,6 +30,8 @@ import ts from 'typescript';
 
 import * as chapterSwitch from '../assets/script/app/territory/view/TerritoryChapterSwitch';
 import * as battleIntro from '../assets/script/app/territory/view/TerritoryBattleIntro';
+import * as territoryHomeFocus from '../assets/script/app/territory/model/TerritoryHomeFocus';
+import * as territoryGuideShake from '../assets/script/app/territory/model/TerritoryGuideShake';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
@@ -68,6 +70,13 @@ function loadPageClass(): any {
             if (name === 'cc') return cc;
             if (name === '../territory/view/TerritoryChapterSwitch') return chapterSwitch;
             if (name === '../territory/view/TerritoryBattleIntro') return battleIntro;
+            // 首屏镜头落点（第 101 批）：`renderAll` 的 `resetScroll` 分支会调它挑目标格。
+            // 零 `cc` 的纯模型 ⇒ 直接用真模块；留成空壳会返回 `undefined`，
+            // 页面那句 `.cellId` 立刻炸「Cannot read properties of undefined」。
+            if (name === '../territory/model/TerritoryHomeFocus') return territoryHomeFocus;
+            // 引导抖动的"做完了就换下一个"（第 104 批）：`renderAll` 里会调 `territoryGuideAdvance`。
+            // 同样是零 `cc` 纯模型 ⇒ 给真模块；退成空壳会在状态刷新时炸「读 undefined 的 keepShaking」。
+            if (name === '../territory/model/TerritoryGuideShake') return territoryGuideShake;
             if (name === '../../framework/event/EventMgr') {
                 return { EventMgr: { instance: { emit() {}, on() {}, offTarget() {} } } };
             }
@@ -126,7 +135,15 @@ function harness(switchBuildable = true): IHarness {
         chapterId,
         chapterCleared,
         chapterClearPending,
-        map: {}, layout: {}, art: {}, progress: {},
+        // 首屏镜头落点要读 `sites / startCellId / stageByCell / randomResourceOpenableCells`：
+        // 这一组是「空章」，六档全空 ⇒ 模型回 `startCellId`（0），`scrollToCell` 已被桩掉。
+        map: { sites: [], startCellId: 0 }, layout: {}, art: {},
+        stageByCell: new Map(), randomResourceOpenableCells: [],
+        progress: {
+            isCellUnlocked: () => false,
+            isAreaPassed: () => false,
+            isDisabled: () => false,
+        },
         revealedCells: [], previewCells: [],
     });
     return {

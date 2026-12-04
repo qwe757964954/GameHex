@@ -280,9 +280,9 @@ test('画法：普通宝箱 fixedResource 不参与巡逻收敛，仍各自显�
 test('守卫：NODE_SITE_TYPES 不含 patrolChest，地皮 / 红框 / 通关判据不受本次收敛影响', () => {
     const code = source('assets/script/app/territory/model/TerritoryNodeUI.ts');
     const block = code.match(/const NODE_SITE_TYPES[^;]*;/s)?.[0] ?? '';
-    assert.match(block, /TERRITORY_SITE_TYPE\.stage/);
-    assert.match(block, /TERRITORY_SITE_TYPE\.boss/);
-    assert.match(block, /TERRITORY_SITE_TYPE\.asyncPvp/);
+    assert.match(block, /TERRITORY_SITE_TYPE\.Stage/);
+    assert.match(block, /TERRITORY_SITE_TYPE\.Boss/);
+    assert.match(block, /TERRITORY_SITE_TYPE\.AsyncPvp/);
     assert.doesNotMatch(block, /patrolChest/,
         'nodeGroups 还供 territoryNodeStateCellByCell / GreyCells 使用，塞进 patrolChest 会连带改地皮与红框');
 });

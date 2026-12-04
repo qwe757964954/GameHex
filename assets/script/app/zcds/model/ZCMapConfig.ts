@@ -35,7 +35,10 @@ export type ZCPlayerCount = 2 | 3 | 4;
  * 主城模式：fixed 为地图内指定各方主城坐标，开局就位；
  * select 为开局先选点，玩家在本方分区内自选，地图不产出主城坐标。缺省 fixed。
 */
-export type ZCCityMode = 'fixed' | 'select';
+export enum ZCCityMode {
+    Fixed = 'fixed',
+    Select = 'select',
+}
 
 /**
  * 分区编号：0 = 不属于任何分区（可通行时即中立格）；1~4 = 第 N 分区。
@@ -61,10 +64,18 @@ export function defaultZCSectionAt(
 }
 
 /** 分区内的纵深片（前 / 中 / 后）。*/
-export type ZCDepth = 'front' | 'mid' | 'back';
+export enum ZCDepth {
+    Front = 'front',
+    Mid = 'mid',
+    Back = 'back',
+}
 
 /** 打法倾向；选点阶段以气泡展示给玩家。*/
-export type ZCTendency = 'rush' | 'control' | 'develop';
+export enum ZCTendency {
+    Rush = 'rush',
+    Control = 'control',
+    Develop = 'develop',
+}
 
 export interface ZCMapHome {
     row: number;
@@ -289,13 +300,17 @@ export function resolveZCMapZoom(
     return { min, max };
 }
 
-export const ZC_DEPTH_ORDER: readonly ZCDepth[] = Object.freeze(['front', 'mid', 'back']);
+export const ZC_DEPTH_ORDER: readonly ZCDepth[] = Object.freeze([ZCDepth.Front, ZCDepth.Mid, ZCDepth.Back]);
 /** 纵深 → 默认打法倾向（前区速攻、中区控场、后区发育）。*/
 export const ZC_DEPTH_TENDENCY: Readonly<Record<ZCDepth, ZCTendency>> = Object.freeze({
-    front: 'rush', mid: 'control', back: 'develop',
+    [ZCDepth.Front]: ZCTendency.Rush,
+    [ZCDepth.Mid]: ZCTendency.Control,
+    [ZCDepth.Back]: ZCTendency.Develop,
 });
 export const ZC_TENDENCY_TEXT: Readonly<Record<ZCTendency, string>> = Object.freeze({
-    rush: '速攻', control: '控场', develop: '发育',
+    [ZCTendency.Rush]: '速攻',
+    [ZCTendency.Control]: '控场',
+    [ZCTendency.Develop]: '发育',
 });
 
 // 棋盘状态只由本局载入的地图 JSON 设置。
@@ -409,7 +424,7 @@ export let ZC_ENEMY_HOME_ID = -1;
 /** 本局地图声明的对局人数（分区数）；缺省 2。*/
 export let ZC_MAP_PLAYER_COUNT: ZCPlayerCount = 2;
 /** 本局地图的主城模式；缺省 'fixed'。*/
-export let ZC_MAP_CITY_MODE: ZCCityMode = 'fixed';
+export let ZC_MAP_CITY_MODE: ZCCityMode = ZCCityMode.Fixed;
 /** 本局地图的镜头倍率范围（R22 相机）；缺省 `0.6 / 1.2`。*/
 export let ZC_MAP_ZOOM_MIN = ZC_MAP_ZOOM_MIN_DEFAULT;
 export let ZC_MAP_ZOOM_MAX = ZC_MAP_ZOOM_MAX_DEFAULT;
@@ -437,14 +452,14 @@ export function parseZCMap(
     if (playerCount !== 2 && playerCount !== 3 && playerCount !== 4) {
         throw new Error('地图对局人数必须是 2、3 或 4');
     }
-    const cityMode: ZCCityMode = layout.cityMode ?? 'fixed';
-    if (cityMode !== 'fixed' && cityMode !== 'select') {
+    const cityMode: ZCCityMode = layout.cityMode ?? ZCCityMode.Fixed;
+    if (cityMode !== ZCCityMode.Fixed && cityMode !== ZCCityMode.Select) {
         throw new Error('地图主城模式必须是 fixed（固定主城）或 select（自选主城）');
     }
     // 镜头倍率范围：越界 / 非数字 / 上下限颠倒都在这里抛（口径见 resolveZCMapZoom）。
     const zoom = resolveZCMapZoom(layout);
     /** 自选主城模式不产出主城坐标：主城由选点结果决定。*/
-    const hasHome = cityMode === 'fixed';
+    const hasHome = cityMode === ZCCityMode.Fixed;
     const mirror180 = layout.mirror180 === true;
     const mirrorVertical = layout.mirrorVertical === true;
     const mirrorHorizontal = layout.mirrorHorizontal === true;
@@ -542,7 +557,7 @@ export function parseZCMap(
     const lowerStartRow = Math.floor(rows / 2);
     const homes: number[] = [];
     // select 模式的 homes 是可选默认主城（含 null 占位）；坐标合法即可，不要求落在分区格 / 中线己方一侧。
-    if (cityMode === 'select') {
+    if (cityMode === ZCCityMode.Select) {
         const list = Array.isArray(layout.homes) ? layout.homes : [];
         if (list.length !== 0 && list.length !== playerCount) {
             throw new Error(`自选主城模式的默认主城应为 ${playerCount} 座（或留空）`);
@@ -636,7 +651,7 @@ export function parseZCMap(
                 if (!playable[cell]) throw new Error('区域不能圈进虚空');
                 // select 模式地图全是中立格，区域只作为位置标注（前/中/后区提示），
                 // 不校验分区归属；fixed 模式区域必须位于声明的分区。
-                if (cityMode !== 'select' && sections[cell] !== region.section) {
+                if (cityMode !== ZCCityMode.Select && sections[cell] !== region.section) {
                     throw new Error(`第 ${region.section} 区的区域不能圈进别的分区`);
                 }
                 const owner = regionDepthByCell.get(cell);
@@ -670,7 +685,7 @@ export function parseZCMap(
             const cells = entry.cells.map((cell) => {
                 if (!Number.isInteger(cell) || cell < 0 || cell >= rows * columns) throw new Error('主城候选范围包含地图外的格');
                 if (!playable[cell]) throw new Error('主城候选范围不能包含虚空格');
-                if (cityMode !== 'select' && sections[cell] !== entry.section) {
+                if (cityMode !== ZCCityMode.Select && sections[cell] !== entry.section) {
                     throw new Error(`第 ${entry.section} 区主城候选范围不能包含别区格`);
                 }
                 if (seen.has(cell)) throw new Error('主城候选范围不能重复包含同一格');
@@ -824,7 +839,7 @@ export function parseZCMap(
 
     // ---- 分区非空（7.1 可选格）-------------------------------------------------
     // select 模式地图全是中立格（玩家可在任意格建主城），不存在固定分区，跳过。
-    if (cityMode !== 'select') {
+    if (cityMode !== ZCCityMode.Select) {
         for (let section = 1; section <= playerCount; section += 1) {
             const count = sections.reduce<number>((total, value, id) => (
                 value === section && playable[id] ? total + 1 : total

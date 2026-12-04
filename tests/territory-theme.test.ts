@@ -5,11 +5,17 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
 import * as territoryBattleApproachModule from '../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
+import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
+// 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
+import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
 import * as territoryMonsterPatrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
 
 /**
@@ -50,8 +56,8 @@ function loadTheme(): IThemeExports {
             // Theme 按站点类型命名常量判色（2026-10-19 起），需运行时值桩。
             if (id === '../model/TerritoryMapConfig') return {
                 TERRITORY_SITE_TYPE: {
-                    stage: 'stage', boss: 'boss', asyncPvp: 'asyncPvp',
-                    fixedResource: 'fixedResource', bonus: 'bonus',
+                    Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp',
+                    FixedResource: 'fixedResource', Bonus: 'bonus',
                 },
             };
             // 宝箱提示气泡 / 前置宝箱跳动（2026-11-02）：本用例关注的分支与它无关 ⇒ 给「不挂气泡、
@@ -59,6 +65,7 @@ function loadTheme(): IThemeExports {
             // 气泡文案真源（2026-11-02 起搬进 model）：直接给**真模块**，别抄一份拼法 ——
             // 抄一遍就等于两边各改一半也能一起绿。
             if (id === '../model/TerritoryLevelBubble') return territoryLevelBubbleModule;
+            if (id === '../model/TerritoryTapShake') return territoryTapShakeModule;
             // 「一个节点只在一块地上长 UI」的分组判据（2026-11-09）：给**真模块** ——
             // 退化成空集合会让「兄弟格被隐掉」的断言假绿，抄一份分组规则又会两边各改一半。
             if (id === '../model/TerritoryNodeUI') return territoryNodeUIModule;
@@ -77,9 +84,13 @@ function loadTheme(): IThemeExports {
             // 给**真模块**；本文件只验主题着色，不在这里断言这两段。
             if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
             if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
+            // 序列帧建筑清单（木马玩具 69006）：syncStations 按 buildingId 查「点一次播几轮」。
+            if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+            if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             // 巡逻宝箱的走位（2026-11-20）：零 `cc` 纯函数，给**真模块**；本文件只验状态配色。
             if (id === '../model/TerritoryMonsterPatrol') return territoryMonsterPatrolModule;
             if (id === '../application/TerritoryViewState') return territoryViewStateModule;
+        if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

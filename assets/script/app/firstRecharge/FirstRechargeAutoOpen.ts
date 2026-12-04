@@ -222,7 +222,7 @@ export async function checkFirstRechargeOnEnterMain(caller?: object): Promise<IF
 async function openFirstRecharge(caller?: object): Promise<boolean> {
     try {
         // 默认同类单实例：已经开着时 `openAsync` 会返回现有实例，不会重复弹。
-        const popup = await PopupManager.inst.openAsync(FirstRechargePage, { layer: PopupLayer.NORMAL, userData: caller });
+        const popup = await PopupManager.inst.openAsync(FirstRechargePage, { layer: PopupLayer.Normal, userData: caller });
         return popup != null;
     } catch (error) {
         console.warn('[FirstRecharge] 打开首充弹窗失败', error);

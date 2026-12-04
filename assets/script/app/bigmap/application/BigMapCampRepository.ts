@@ -1,9 +1,10 @@
 import { ResourceScope } from '../../../core/asset/ResourceScope';
-import { type ScopedRequestOutcome, withTimeout } from '../../net/RequestGuard';
+import { type ScopedRequestOutcome, withTimeout, ScopedRequestStatus } from '../../net/RequestGuard';
 import { isBigMapCampId, normalizeBigMapCampInfos, type IBigMapCampInfo } from '../model/BigMapCampInfo';
 import { normalizeBigMapCampRoleInfos, type IBigMapCampRoleInfo, type IBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
 import {
     BIGMAP_CAMP_MOVE_TYPE,
+    BigMapCampMoveStatus,
     isBigMapCampMoveSucceeded,
     normalizeBigMapCampMoveRequest,
     type BigMapCampMoveType,
@@ -164,38 +165,38 @@ export class BigMapCampRepository {
         moveType: BigMapCampMoveType = BIGMAP_CAMP_MOVE_TYPE.Normal,
     ): Promise<IBigMapCampMoveResult> {
         if (this.scope.disposed) {
-            return { ok: false, status: 'disposed' };
+            return { ok: false, status: BigMapCampMoveStatus.Disposed };
         }
         const request = normalizeBigMapCampMoveRequest(campId, pos, moveType);
         if (!request) {
-            return { ok: false, status: 'invalid' };
+            return { ok: false, status: BigMapCampMoveStatus.Invalid };
         }
         if (this.movingCampId !== 0) {
-            return { ok: false, status: 'busy' };
+            return { ok: false, status: BigMapCampMoveStatus.Busy };
         }
         this.movingCampId = request.campId;
         try {
             const outcome = await withTimeout(
                 this.gateway.requestMove(request),
                 READ_TIMEOUT_MS,
-                (): ScopedRequestOutcome => ({ status: 'unconfirmed' }),
+                (): ScopedRequestOutcome => ({ status: ScopedRequestStatus.Unconfirmed }),
             );
             if (this.scope.disposed) {
-                return { ok: false, status: 'disposed' };
+                return { ok: false, status: BigMapCampMoveStatus.Disposed };
             }
-            if (outcome.status === 'rejected') {
+            if (outcome.status === ScopedRequestStatus.Rejected) {
                 //服务端已通过 CmdTips 提示原因，不再补第二条客户端失败提示。
-                return { ok: false, status: 'rejected' };
+                return { ok: false, status: BigMapCampMoveStatus.Rejected };
             }
-            if (outcome.status === 'offline') {
-                return { ok: false, status: 'offline' };
+            if (outcome.status === ScopedRequestStatus.Offline) {
+                return { ok: false, status: BigMapCampMoveStatus.Offline };
             }
-            if (outcome.status !== 'ok' || !isBigMapCampMoveSucceeded(outcome.response, request)) {
-                return { ok: false, status: 'failed' };
+            if (outcome.status !== ScopedRequestStatus.Ok || !isBigMapCampMoveSucceeded(outcome.response, request)) {
+                return { ok: false, status: BigMapCampMoveStatus.Failed };
             }
-            return { ok: true, status: 'ok' };
+            return { ok: true, status: BigMapCampMoveStatus.Ok };
         } catch {
-            return { ok: false, status: 'failed' };
+            return { ok: false, status: BigMapCampMoveStatus.Failed };
         } finally {
             this.movingCampId = 0;
         }

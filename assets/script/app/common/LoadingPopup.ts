@@ -42,7 +42,7 @@ export class LoadingPopup extends PopupBase {
         if (LoadingPopup.opening) return;
 
         LoadingPopup.opening = true;
-        void LoadingPopup.open({ layer: PopupLayer.TOP, closeOnBlank: false })
+        void LoadingPopup.open({ layer: PopupLayer.Top, closeOnBlank: false })
             .then((popup) => {
                 LoadingPopup.opening = false;
                 if (!popup) {

@@ -5,6 +5,7 @@ import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import { neutralResourceItemOf, ZCNeutralResourceType } from '../ZCNeutralResourceGroup';
+import { ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 
 type Occupants = Partial<Record<ZCOwner, number>>;
 
@@ -76,9 +77,9 @@ export class ZCCaptureSystem {
                 presentCount += 1;
             }
 
-            if (hex.state === 'ruins' || isMonsterTerritory) {
+            if (hex.state === ZCTileState.Ruins || isMonsterTerritory) {
                 if (presentCount === 1) {
-                    if (hex.owner !== firstOwner || hex.state === 'ruins') capture(hex, firstOwner);
+                    if (hex.owner !== firstOwner || hex.state === ZCTileState.Ruins) capture(hex, firstOwner);
                     this.clearProgress(hex);
                 }
                 continue;
@@ -236,7 +237,7 @@ export class ZCCaptureSystem {
                 if (supplied.has(neighborId)) continue;
                 const neighbor = state.hexes[neighborId];
                 // 只能靠开发触发的中立资源可步行穿过，因此允许补给经过，资源仍由原流程领取。
-                if (neighbor.owner !== owner && (neighbor.owner !== 'neutral' || neighbor.building !== 'none'
+                if (neighbor.owner !== owner && (neighbor.owner !== 'neutral' || neighbor.building !== ZCBuildingType.None
                     || !(neighbor.wallHp <= 0)
                     || !this.allowsNeutralSupply(neighbor))) continue;
                 supplied.add(neighborId);
@@ -260,7 +261,7 @@ export class ZCCaptureSystem {
 
     private canBeCaptured(hex: ZCHexState, isMonsterTerritory: boolean): boolean {
         const type = neutralResourceItemOf(hex.neutralResourceId)?.resourceType;
-        return hex.building === 'none' && hex.wallHp <= 0
+        return hex.building === ZCBuildingType.None && hex.wallHp <= 0
             && (type !== ZCNeutralResourceType.Monster || isMonsterTerritory) && !requiresResourceClaim(hex, type);
     }
 
@@ -286,7 +287,7 @@ function requiresResourceClaim(hex: ZCHexState, type: ZCNeutralResourceType | un
 }
 
 function isActive(unit: ZCUnitState): boolean {
-    return unit.hp > 0 && unit.battleState !== 'dead'
+    return unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead
         && Number.isFinite(unit.freeX) && Number.isFinite(unit.freeY);
 }
 

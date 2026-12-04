@@ -23,14 +23,14 @@ import {
 import { resolveCardLevelAttrs, resolveCardLevelAttrsPair } from '../assets/script/app/card/CardLevelAttr';
 import { readRefTable } from './helpers/ref-kvc';
 
-/** 读 remoteRef 的行 → 行对象数组（与 card-upgrade 测试同一条链）。 */
-function readMineLevelUp(): Array<Record<string, unknown>> {
+/** 读 remoteRef 的行 → 行对象数组（与 card-upgrade 测试同一条链）；列类型按导表断言。 */
+function readMineLevelUp(): readonly IRefmineLevelUp[] {
     const source = readRefTable('mineLevelUp');
     return source.v.map((row) => {
         const entry: Record<string, unknown> = {};
         source.k.forEach((key, index) => { entry[key] = row[index]; });
         return entry;
-    });
+    }) as unknown as readonly IRefmineLevelUp[];
 }
 
 function bagOf(counts: Record<string, number>): ZCItemCounter {
@@ -117,17 +117,11 @@ test('mineLevelUp：等级属性只落建筑耐久，产金数放到奖励条', 
     assert.equal(mineUpgradeRewardText(TABLE, '9999', 1), '', '没有配置的卡为空');
 });
 
-test('mineLevelUp：坏行（缺列 / 负数 / 小数 / 0 级）整行丢弃', () => {
+test('mineLevelUp：只丢等级 < 1 的行，列类型由导表保证', () => {
     const good = ROWS[0];
-    // 数量 / 等级列只认非负安全整数；id 列是业务字符串，不做数字校验（与 cardLevelUp 同口径）。
-    for (const field of ['level', 'costCardNum', 'costCoinNum', 'digGoldNum', 'buildHp']) {
-        for (const value of ['1', '', true, false, null, undefined, -1, 1.5, NaN, Infinity]) {
-            assert.equal(parseMineLevelUpRow({ ...good, [field]: value }), null, `${field}=${String(value)}`);
-        }
-    }
     assert.equal(parseMineLevelUpRow({ ...good, level: 0 }), null, '0 级不在 mineLevelUp 里');
-    assert.equal(parseMineLevelUpRow({ ...good, costCardID: null }), null);
-    assert.equal(parseMineLevelUpRow({ ...good, costCoinID: '' }), null);
+    assert.equal(parseMineLevelUpRow({ ...good, level: -1 }), null);
+    assert.equal(parseMineLevelUpRow({ ...good, level: Number.NaN }), null);
     assert.deepEqual(parseMineLevelUpRow(good), {
         id: MINE, level: 1, costCardID: MINE_CARD_ITEM, costCardNum: 0,
         costCoinID: SILVER, costCoinNum: 0, digGoldNum: 10, buildHp: 420,

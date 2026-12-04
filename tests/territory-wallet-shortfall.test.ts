@@ -94,7 +94,7 @@ test('★★★未解锁格的银币数字：只看银币（体力不足不许�
     // 🔴 旧的 `isOpenable && !unclaimedFixedPrereq` 必须被换掉：它把「不可开」整体算红，
     //    体力不足时银币也跟着红 ⇒ 与用户要的"对应"相反。
     const render = source.slice(source.indexOf('private stationRenderOf('),
-        source.indexOf('if (site.type === TERRITORY_SITE_TYPE.fixedResource)'));
+        source.indexOf('if (site.type === TERRITORY_SITE_TYPE.FixedResource)'));
     assert.ok(!/conditionTextColor: isOpenable &&/.test(render),
         '条件格颜色不许再只由 `isOpenable` 决定');
     assert.match(source, /!openable && !short\.stamina/,

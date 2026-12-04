@@ -16,10 +16,14 @@ import { ChestDetailPanel } from './ChestDetailPanel';
 import type { IChestDetailContent } from './ChestDetailPanel';
 import { CHEST_EVENTS } from './ChestEvents';
 import { ChestDropFlightView } from './ChestDropFlightView';
+// 「有可开启宝箱」时常驻摇晃的时间轴（晃 0.3s + 停 3s 无限循环）：与领地体力气泡共用同一份曲线。
+import { uiIdleShakeFactor } from '../../framework/ui/IdleShake';
+// 快速寻敌的常驻待机动效（边缘黄色流光 + 内侧刷光）：纯表现，不接业务。
+import { QuickFindIdleFx } from './QuickFindIdleFx';
 import { chestDropHitScale, type IChestDropPoint } from './ChestDropFlight';
 import {
     CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestActionRoute, ChestSlotAction, ChestSlotState,
-    chestActionCaption, chestActionRoute, formatChestCountdown,
+    chestActionCaption, chestActionRoute, chestEntryIdleShakeHinted, formatChestCountdown,
 } from './ChestTypes';
 import type { IChestDetailData, IChestSlotData } from './ChestTypes';
 import { NewTreasureRepository } from './NewTreasureRepository';
@@ -37,6 +41,7 @@ import { CacheMgr } from '../net/CacheMgr';
 import { toCount } from '../net/RequestGuard';
 import { battleLevelPassDetail, isLevelPassed } from './BattleLevelPassed';
 import {
+    CHEST_ENTRY_IDLE_SHAKE_DEG,
     CHEST_ENTRY_POP_SECONDS,
     activatedTerritoryLevelIds,
     chestEntryPopScale,
@@ -202,6 +207,13 @@ export class MainPage extends Component {
      * 本页只建一次；切页 `stop()` 收起、销毁 `dispose()`，不反复 `new Node`。
      */
     private chestDropFlight: ChestDropFlightView | null = null;
+    /**
+     * 快速寻敌按钮的常驻待机动效（边缘流光 + 内侧刷光）。
+     *
+     * 惰性创建：`onLoad` 时按钮还是 `active=false`（`open` 702 没判完之前一帧都不露），
+     * 那会儿建三层 `Graphics` 是纯浪费。`start()` 判完解锁再建，之后每帧由 `update` 推进。
+     */
+    private quickFindIdleFx: QuickFindIdleFx | null = null;
     /** 本页只演一次掉落动画：`DROP_FLIGHT` 可能因同一 state 重复 render 而被 emit 多次。 */
     private chestDropPlayed = false;
     /** 已经收到「这局战斗胜利回城」的边沿，但闸门 / 节点还没就绪 ⇒ 等 `tryStartChestDrop` 补起播。 */
@@ -217,6 +229,17 @@ export class MainPage extends Component {
     private chestDropHitElapsed = -1;
     private chestDropHitBaseX = 1;
     private chestDropHitBaseY = 1;
+    /**
+     * 入口 icon 的**常驻摇晃**（2026-12-03：队列里存在「可开启」—— 不是「可解锁」—— 的宝箱时）。
+     *
+     * `chestIdleShakeActive` 由 `renderChests` 按槽位状态写（唯一的判定入口，每秒随队列刷新）；
+     * 时钟只在本页 `update` 里累加，曲线在 `framework/ui/IdleShake`（晃 0.3s + 停 3s）。
+     * 没有可开启宝箱 ⇒ 一键复位：`active=false` + 角度归 0，节点别歪着停在那儿。
+     */
+    private chestIdleShakeActive = false;
+    private chestIdleShakeClock = 0;
+    /** 上一次写进节点的角度；静止段角度不变就不再写（每秒 60 次空写会把整层标脏）。 */
+    private chestIdleShakeAngle = 0;
     private get assets() { return this.presentationResources.assets; }
     /** 图标按路径缓存（同一批奖励反复加载同一张图不值得）。 */
     private readonly chestIconCache = new Map<string, SpriteFrame>();
@@ -277,6 +300,8 @@ export class MainPage extends Component {
         this.chestBar.setOpen(false, false);
         // 不能无条件 `true`：这会把 `onLoad` 刚判完的「快速寻敌还没解锁」又亮回来。
         this.startButton.active = this.quickFindUnlocked;
+        // 解锁判完再挂常驻动效（三层 `Graphics`）；没解锁时按钮不露，也就不必建。
+        this.ensureQuickFindIdleFx();
         this.maskQuickFindForPopup();
         // 队列照拉：`open` 的开启条件是客户端显示闸，服务端不看；提前焐热，icon 长出来就有数据。
         void this.loadTreasureQueue();
@@ -299,7 +324,17 @@ export class MainPage extends Component {
     update(dt: number): void {
         this.chestDropFlight?.step(dt);
         this.stepChestDropHit(dt);
+        this.stepChestIdleShake(dt);
+        // 快速寻敌的常驻流光：按钮被引导 / 弹窗遮罩收起时，`QuickFindIdleFx.step` 自己早退（停表也停画）。
+        this.quickFindIdleFx?.step(dt);
         this.syncQuickFindOnPopupEdge();
+    }
+
+    /** 惰性挂常驻动效；按钮被替换（换 prefab / 销毁重建）后 `isValid` 会假，这里只建一次。 */
+    private ensureQuickFindIdleFx(): void {
+        if (this.quickFindIdleFx) return;
+        if (!this.startButton || !this.startButton.isValid) return;
+        this.quickFindIdleFx = new QuickFindIdleFx(this.startButton);
     }
 
     onDisable(): void {
@@ -315,6 +350,8 @@ export class MainPage extends Component {
         this.chestDropPending = false;
         this.chestDropHitElapsed = -1;
         if (this.chestToggle?.isValid) this.chestToggle.setScale(1, 1, 1);
+        // 常驻摇晃也收：切页回来还没收到队列时，不该留一个歪着的 icon。
+        this.applyChestIdleShake(false);
     }
 
     onDestroy(): void {
@@ -326,6 +363,9 @@ export class MainPage extends Component {
         this.chestIconCache.clear();
         this.chestDropFlight?.dispose();
         this.chestDropFlight = null;
+        // 常驻流光的三个子节点挂在按钮上（会随按钮一起销毁），这里只清引用，别再往已释放节点上写。
+        this.quickFindIdleFx?.dispose();
+        this.quickFindIdleFx = null;
         EventMgr.instance.offTarget(this);
         this.treasureRepository.dispose();
         GameNet.instance.removeCaller(this);
@@ -408,6 +448,8 @@ export class MainPage extends Component {
             this.chestEntryPopping = false;
             this.chestToggle.active = false;
             this.setChestCellsVisible(false);
+            // 入口整颗藏掉 ⇒ 摇晃也收（闸门关着还留着角度，复用节点时会歪一下）。
+            this.applyChestIdleShake(false);
             // `rowMissing` 已经在 `resolveChestEntryGate` 里报过了，这里只补「行在、条件没过」的细节。
             if (!gate.rowMissing) this.warnChestEntryBlocked(openRows, state);
             return;
@@ -895,6 +937,43 @@ export class MainPage extends Component {
     }
 
     /**
+     * 起 / 停入口 icon 的**常驻摇晃**（需求 2026-12-03：「有可打开（不是可解锁）的宝箱时，
+     * 宝箱播放抖动动画，间歇停止 3s」）。
+     *
+     * 起播从 0 号相位起表；停下时**角度必须当场归 0** —— 没有别的地方会把它改回来，
+     * 留一个歪着的宝箱比不晃更难看（与 `stepChestDropHit` 收尾复位同一条约束）。
+     */
+    private applyChestIdleShake(active: boolean): void {
+        this.chestIdleShakeActive = active;
+        if (active) return;
+        this.chestIdleShakeClock = 0;
+        if (this.chestIdleShakeAngle === 0) return;
+        this.chestIdleShakeAngle = 0;
+        if (this.chestToggle?.isValid) this.chestToggle.angle = 0;
+    }
+
+    /**
+     * 常驻摇晃的一帧：写**角度**，不碰位置与缩放。
+     *
+     * 位置被 `MainHudIntroPlayer` 的入场逐帧占用、缩放被「生成」与「落地受击」占用，
+     * 角度三条都不碰 ⇒ 三条动画可以同时跑而不打架（见 `CHEST_ENTRY_IDLE_SHAKE_DEG`）。
+     * 静止的 3 秒里角度不变 ⇒ 直接 return，不写节点。
+     */
+    private stepChestIdleShake(dt: number): void {
+        if (!this.chestIdleShakeActive) return;
+        if (!this.chestToggle?.isValid || !this.chestToggle.active) {
+            this.applyChestIdleShake(false);
+            return;
+        }
+        const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this.chestIdleShakeClock += step;
+        const angle = uiIdleShakeFactor(this.chestIdleShakeClock) * CHEST_ENTRY_IDLE_SHAKE_DEG;
+        if (angle === this.chestIdleShakeAngle) return;
+        this.chestIdleShakeAngle = angle;
+        this.chestToggle.angle = angle;
+    }
+
+    /**
      * 飞行特效的顶层宿主：找得到 `BottomNav` 的那个父节点（= `MainRoot`）。
      * 与 `MainTerritoryMap.rewardFxRoot()` 同一口径：挂 `MainRoot` 并排最后一位才盖得过
      * `BottomNav` 与 `ArenaRoot/BottomHud`；弹窗在 `MainRoot` 之外，仍在其上。
@@ -922,6 +1001,9 @@ export class MainPage extends Component {
             cells[index].spriteFrame = index < visibleCount ? this.chestCellFilled : this.chestCellEmpty;
         }
         this.chestBar.render(data);
+        // 「有可开启（不是可解锁）的宝箱」⇒ 入口 icon 常驻晃。判据在 `ChestEntryGate` 的纯函数里，
+        // 这里只是唯一的分发点（队列每次刷新都会走到，状态一变就能起 / 停）。
+        this.applyChestIdleShake(chestEntryIdleShakeHinted(data));
     }
 
     /** 宝箱栏收起（点折叠箭头 / 左箭头在展开态）。 */

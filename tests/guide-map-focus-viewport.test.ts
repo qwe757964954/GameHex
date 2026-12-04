@@ -52,10 +52,10 @@ test('Map/Chest_N 只给「已翻出未点开」的宝箱，翻地步给「还�
     };
     const state = {
         map: { sites: [
-            { cellId: 11, type: TERRITORY_SITE_TYPE.fixedResource },
-            { cellId: 12, type: TERRITORY_SITE_TYPE.fixedResource },
-            { cellId: 13, type: TERRITORY_SITE_TYPE.stage },
-            { cellId: 14, type: TERRITORY_SITE_TYPE.fixedResource },
+            { cellId: 11, type: TERRITORY_SITE_TYPE.FixedResource },
+            { cellId: 12, type: TERRITORY_SITE_TYPE.FixedResource },
+            { cellId: 13, type: TERRITORY_SITE_TYPE.Stage },
+            { cellId: 14, type: TERRITORY_SITE_TYPE.FixedResource },
         ] },
         siteOpenableCells: [12, 13],
         randomResourceOpenableCells: [21],
@@ -82,10 +82,10 @@ test('引导「翻地/点宝箱」判据同源：两步都算可推进，关卡�
     };
     const state = {
         map: { sites: [
-            { cellId: 11, type: TERRITORY_SITE_TYPE.fixedResource },
-            { cellId: 12, type: TERRITORY_SITE_TYPE.fixedResource },
-            { cellId: 13, type: TERRITORY_SITE_TYPE.stage },
-            { cellId: 14, type: TERRITORY_SITE_TYPE.fixedResource },
+            { cellId: 11, type: TERRITORY_SITE_TYPE.FixedResource },
+            { cellId: 12, type: TERRITORY_SITE_TYPE.FixedResource },
+            { cellId: 13, type: TERRITORY_SITE_TYPE.Stage },
+            { cellId: 14, type: TERRITORY_SITE_TYPE.FixedResource },
         ] },
         siteOpenableCells: [12, 13],
         progress,

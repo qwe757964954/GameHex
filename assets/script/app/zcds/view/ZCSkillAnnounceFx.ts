@@ -1,5 +1,4 @@
-import { Color, instantiate, Label, Node, Prefab, sp, Sprite, UITransform } from 'cc';
-import type { SpriteFrame } from 'cc';
+import { Color, instantiate, Label, Node, Prefab, sp, Sprite, UITransform, type SpriteFrame } from 'cc';
 import {
     zcSkillAnnounceAnimationOf,
     zcSkillAnnounceArtWidth,

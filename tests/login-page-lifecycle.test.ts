@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { LoginController } from '../assets/script/app/login/LoginController';
-import { LoginUiEvent, type LoginOutput } from '../assets/script/app/login/LoginEvents';
+import { LoginIntent, LoginUiEvent, type LoginOutput } from '../assets/script/app/login/LoginEvents';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 
@@ -20,8 +20,9 @@ test('LoginPage restores optional status binding, emits intents and fully render
             Component: class { node = { getChildByName: () => ({ getComponent: () => status }) }; },
             Button: { EventType: { CLICK: 'click' } }, Label, Sprite, SpriteFrame: class {}, Color: class {},
             EditBox: { InputFlag: { SENSITIVE: 0, PASSWORD: 1 } } };
+        if (name === '../common/PanelHeader') return { PanelHeader: class {} };
         if (name.endsWith('/EventMgr')) return { EventMgr };
-        if (name === './LoginEvents') return { LoginUiEvent };
+        if (name === './LoginEvents') return { LoginIntent, LoginUiEvent };
         if (name === './LoginTheme') return { LOGIN_THEME_COLORS: { statusText: {} } };
         if (name === './LoginProtocol') return { ServerStatus: { Recommend: 0, Maintenance: 1, Full: 2, New: 10 } };
         if (name === './ServerSelectItem') return { serverStatusText: () => '流畅' };
@@ -92,3 +93,4 @@ test('login failures only show a tip and leave successful bootstrap status intac
         assert.deepEqual(tips, ['请输入账号和密码']); assert.equal(states[states.length - 1].status, '服务器列表已就绪');
     } finally { EventMgr.instance.offTarget(owner); controller.dispose(); }
 });
+

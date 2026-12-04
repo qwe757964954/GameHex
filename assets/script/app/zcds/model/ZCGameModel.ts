@@ -37,8 +37,7 @@ import {
 } from './ZCSkillAnnounceRules';
 import type { ZCBattlePresentationEvents, ZCGameRenderFrame, ZCGameRenderHex, ZCCaptainRespawn } from './ZCGameRenderFrame';
 import { ZCMapGeometry } from './ZCMapGeometry';
-import { zcReinforcementSpawnHexOf, ZCMonsterFocusToggleKind } from './ZCMonsterPresentation';
-import type { IZCMonsterFocusToggleResult } from './ZCMonsterPresentation';
+import { zcReinforcementSpawnHexOf, ZCMonsterFocusToggleKind, type IZCMonsterFocusToggleResult } from './ZCMonsterPresentation';
 import { captureZCMatchConfig, ZCMatchConfig, ZCPveDefenceConfig, type ZCMatchMap } from './ZCMatchConfig';
 import { ZCSnapshotCodec } from './ZCSnapshotCodec';
 export {
@@ -128,13 +127,11 @@ import {
     type IZCTowerPassivePlan,
     type ZCUnitStatPatch,
 } from './ZCModifierRuntime';
-import type { ZCPvpRarityModifier } from './ZCPvpTileRules';
-import { ZCPvpTileType } from './ZCPvpTileRules';
+import { type ZCPvpRarityModifier, ZCPvpTileType } from './ZCPvpTileRules';
 import type { ZCSkillRuntimeDefinition } from './ZCSkillRuntime';
 import { ZCStatusSystem } from './ZCStatusEffect';
 
-import type { ZCFaction } from './ZCMapConfig';
-import { ownersForPlayerCount, ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
+import { type ZCFaction, ownersForPlayerCount, ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 import {
     isZCAwakeMonster, isZCNeutralResourceBuilding, neutralResourceItemOf, ZCNeutralResourceType,
     type IZCNeutralResourceItem,
@@ -1081,7 +1078,6 @@ export class ZCGameModel {
         this.refreshTileStates();
         this.checkOutcome();
     }
-
 
     // 快照创建、校验与对外查询。
     static createInitialState(random: () => number = Math.random, config?: ZCMatchConfig): ZCSnapshot {
@@ -2659,7 +2655,7 @@ export class ZCGameModel {
         if (ZCDC_LOG_DAMAGE_FLOAT) {
             console.info('[伤害飘字][飘字]', {
                 sourceKind: source.kind, sourceId: source.unitId, projectileId: source.projectileId,
-                targetKind: 'unit', targetId: target.id, targetUnitId: target.unitId, incomingDamage: damage,
+                targetKind: ZCCombatTargetKind.Unit, targetId: target.id, targetUnitId: target.unitId, incomingDamage: damage,
                 applied: result.applied, executeOffset: source.floatTextValueOffset ?? 0,
                 floatTextId: floatText?.id, kind: floatText?.kind, value: floatText?.value ?? null,
             });
@@ -2836,7 +2832,7 @@ export class ZCGameModel {
             x: center.x, y: center.y, durationSeconds: this.rules.floatTextDamageSeconds ?? FLOAT_TEXT_DAMAGE_SECONDS });
         if (ZCDC_LOG_DAMAGE_FLOAT) {
             console.info('[伤害飘字][飘字]', {
-                sourceId: unit.id, targetKind: 'wall', targetId: wall.id, incomingDamage: damage, applied: result.applied,
+                sourceId: unit.id, targetKind: ZCCombatTargetKind.Wall, targetId: wall.id, incomingDamage: damage, applied: result.applied,
                 floatTextId: floatText?.id, kind: floatText?.kind, value: floatText?.value ?? null,
             });
         }
@@ -2968,7 +2964,7 @@ export class ZCGameModel {
             x: center.x, y: center.y, durationSeconds: this.rules.floatTextDamageSeconds ?? FLOAT_TEXT_DAMAGE_SECONDS });
         if (ZCDC_LOG_DAMAGE_FLOAT) {
             console.info('[伤害飘字][飘字]', {
-                sourceId: unit.id, targetKind: 'building', targetId: building.id, incomingDamage: damage, applied: result.applied,
+                sourceId: unit.id, targetKind: ZCCombatTargetKind.Building, targetId: building.id, incomingDamage: damage, applied: result.applied,
                 floatTextId: floatText?.id, kind: floatText?.kind, value: floatText?.value ?? null,
             });
         }

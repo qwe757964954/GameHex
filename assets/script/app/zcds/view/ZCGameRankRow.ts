@@ -1,6 +1,5 @@
 import { _decorator, Component, Label, Sprite, type SpriteFrame } from 'cc';
-import type { IRankSeat } from '../model/ZCRankBoard';
-import { RANK_PLAYING_TEXT } from '../model/ZCRankBoard';
+import { type IRankSeat, RANK_PLAYING_TEXT } from '../model/ZCRankBoard';
 
 /**
  * 对局内排行榜的一行（prefab `ui/ZCGameRankRow`，628×128，行高 138 = 128 + 10 间距）。

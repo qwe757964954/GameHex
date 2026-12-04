@@ -40,6 +40,11 @@ export type IBigMapSlgResult =
     };
 
 /** 页级服务端状态。超时不重试写请求，不本地结算资源或完成队列。 */
+export enum BigMapSlgInvalidateKind {
+    Game = 'game',
+    Build = 'build',
+}
+
 export class BigMapSlgRepository {
     readonly scope: ResourceScope;
     private info: IBigMapServerBuildInfo | null = null;
@@ -80,12 +85,12 @@ export class BigMapSlgRepository {
         });
     }
 
-    invalidate(kind: 'game' | 'build'): void {
+    invalidate(kind: BigMapSlgInvalidateKind): void {
         if (this.scope.disposed) return;
         this.revision += 1;
         if (this.isWriting) this.refreshAfterWrite = true;
         else void this.refreshBuildInfo(true);
-        if (kind === 'game') {
+        if (kind === BigMapSlgInvalidateKind.Game) {
             //广播还带游戏信息（所处城池会变），不能只刷行动力。
             void this.refreshGame(true);
             void this.refreshAction();

@@ -2,7 +2,7 @@ import { director, Director, instantiate, Node, Prefab } from 'cc';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { MainTabController } from '../../main/MainTabController';
 import { MainTab, MainTabHost } from '../../main/MainTabHost';
-import { MainTabEvent, type MainTabOutput } from '../../main/MainTabEvents';
+import { MainTabEvent, type MainTabOutputEvent, MainTabOutput } from '../../main/MainTabEvents';
 import { MainPageComposition } from './MainPageComposition';
 import { MainChestRewardCoordinator } from './MainChestRewardCoordinator';
 import { BigMapEntry } from '../../bigmap/application/BigMapEntry';
@@ -66,16 +66,16 @@ export class MainTabsComposition extends ControllerBase {
             },
         });
     }
-    private onTabOutput(output: MainTabOutput<Prefab>, source: object): void {
+    private onTabOutput(output: MainTabOutputEvent<Prefab>, source: object): void {
         if (this.isDisposed || source !== this.tabs) return;
         switch (output.kind) {
-            case 'showPage':
+            case MainTabOutput.ShowPage:
                 this.showPage(output.page);
                 return;
-            case 'renderNav':
+            case MainTabOutput.RenderNav:
                 this.host.renderNav(output.tab);
                 return;
-            case 'failed':
+            case MainTabOutput.Failed:
                 console.warn(`[MainTabsComposition] 页面加载失败：${output.tab}`, output.error);
                 return;
         }

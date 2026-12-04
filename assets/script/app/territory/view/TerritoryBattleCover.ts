@@ -7,8 +7,7 @@
  * 显形与整层淡出共用一个 UIOpacity，逐朵只写自己的额外淡出。
  */
 
-import { Color, Node, Sprite, UIOpacity, UITransform } from 'cc';
-import type { SpriteFrame } from 'cc';
+import { Color, Node, Sprite, UIOpacity, UITransform, type SpriteFrame } from 'cc';
 import {
     TERRITORY_BATTLE_INTRO_COVER_FRAME_SECONDS,
     TERRITORY_BATTLE_INTRO_COVER_HEIGHT,

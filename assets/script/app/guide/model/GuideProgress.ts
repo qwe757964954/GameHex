@@ -4,8 +4,7 @@
  * 本类不读表、不加载资源、不派发事件。
  */
 
-import { GUIDE_STEP_END } from './GuideStepConfig';
-import type { GuideStep } from './GuideStepConfig';
+import { GUIDE_STEP_END, type GuideStep } from './GuideStepConfig';
 
 /** 可持久化的引导进度快照。存 `stepId` 字符串而不是下标 —— 表插行/删行不会让存档错位。 */
 export interface GuideProgressData {

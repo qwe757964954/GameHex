@@ -142,7 +142,7 @@ test('★★等加载有上限：云盖着不动的画面安全，但不能无�
 test('★★★模型只在「玩家点章节」那两条路上发 chapterSwitch，自动推进不发', () => {
     const model = read('assets/script/app/territory/application/TerritoryModel.ts');
     // 发命令的地方只有 `announceChapterSwitch` 一处。
-    const publishAt = model.match(/this\.publish\(\{ kind: 'chapterSwitch'/g) ?? [];
+    const publishAt = model.match(/this\.publish\(\{ kind: TerritoryModelOutput\.ChapterSwitch/g) ?? [];
     assert.equal(publishAt.length, 1, `chapterSwitch 只允许一个发出口（实际 ${publishAt.length}）`);
     // 调用点只有 `switchChapter` / `selectChapter` 两处。
     const calls = model.match(/this\.announceChapterSwitch\(/g) ?? [];
@@ -165,17 +165,15 @@ test('★★★模型只在「玩家点章节」那两条路上发 chapterSwitch
 
 test('★★★命令走的是视图命令通道（页面才收得到）', () => {
     const model = read('assets/script/app/territory/application/TerritoryModel.ts');
-    const output = model.slice(model.indexOf('export type TerritoryModelOutput ='),
-        model.indexOf('export class TerritoryModel'));
-    assert.match(output, /readonly kind: 'chapterSwitch'/, '模型输出里没有这一条 ⇒ 页面永远收不到');
-    assert.match(output, /readonly fromChapterId: number/);
-    assert.match(output, /readonly toChapterId: number/);
+    const events = read('assets/script/app/territory/application/TerritoryEvents.ts');
+    assert.match(events, /kind: TerritoryModelOutput\.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number/, '模型输出里没有这一条 ⇒ 页面永远收不到');
+    assert.match(events, /readonly fromChapterId: number/);
+    assert.match(events, /readonly toChapterId: number/);
 
     // 视图命令通道 = 模型输出**减去** `changed` / `navigate`；`chapterSwitch` 不在排除名单里，
     // 所以它天然从这条通道走（排除名单多一个，页面就收不到了）。
-    const events = read('assets/script/app/territory/application/TerritoryEvents.ts');
-    assert.match(events, /Exclude<TerritoryModelOutput, \{ readonly kind: 'changed' \| 'navigate' \}>/);
-    assert.doesNotMatch(events, /kind: 'changed' \| 'navigate' \| 'chapterSwitch'/);
+    assert.match(events, /kind: TerritoryViewCommand\.Navigate/);
+    assert.doesNotMatch(events, /TerritoryModelOutput\.Changed \| TerritoryModelOutput\.Navigate \| TerritoryModelOutput\.ChapterSwitch/);
 });
 
 // ============================================================
@@ -189,7 +187,7 @@ const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
 
 test('★★★页面：命令进来就起演；四段状态机里的判据都用了纯函数', () => {
     const page = read(PAGE);
-    assert.match(page, /case 'chapterSwitch': this\.beginChapterSwitch\(command\.fromChapterId, command\.toChapterId\); break;/);
+    assert.match(page, /case TerritoryModelOutput\.ChapterSwitch: this\.beginChapterSwitch\(command\.fromChapterId, command\.toChapterId\); break;/);
 
     const begin = page.slice(page.indexOf('    private beginChapterSwitch('));
     const beginBody = begin.slice(0, begin.indexOf('\n    }\n'));

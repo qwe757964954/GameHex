@@ -1,7 +1,16 @@
 export const PostLoginEvent = { Output: 'post-login:output' } as const;
+/** PostLoginOutput 的 kind 取值。 */
+export enum PostLoginOutput {
+    Status = 'status',
+    Progress = 'progress',
+    Navigate = 'navigate',
+    Failed = 'failed',
+}
 
-export type PostLoginOutput =
-    | { readonly kind: 'status'; readonly message: string }
-    | { readonly kind: 'progress'; readonly ratio: number }
-    | { readonly kind: 'navigate'; readonly route: string }
-    | { readonly kind: 'failed'; readonly error: unknown };
+
+
+export type PostLoginOutputEvent =
+    | { readonly kind: PostLoginOutput.Status; readonly message: string }
+    | { readonly kind: PostLoginOutput.Progress; readonly ratio: number }
+    | { readonly kind: PostLoginOutput.Navigate; readonly route: string }
+    | { readonly kind: PostLoginOutput.Failed; readonly error: unknown };

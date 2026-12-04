@@ -1,4 +1,4 @@
-import { TerritoryUiEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryUiEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -254,7 +254,7 @@ function loadPanelClass(emitted: string[]): new () => Record<string, any> {
     //  事件走 `EventMgr` 全局中控：这里记下所有 emit 的事件名，供断言「派发了哪个意图」。
     const EventMgr = { instance: { emit: (event: string, payload: { intent: { kind: string } }) => { assert.equal(event, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); }, on() {}, offTarget() {} } };
     const stub = (request: string) => {
-        if (request === '../application/TerritoryEvents') return { TerritoryUiEvent };
+        if (request === '../application/TerritoryEvents') return { TerritoryIntent, TerritoryUiEvent };
         if (request.includes('event/EventMgr')) return { EventMgr };
         if (request === '../../common/RewardItemView') return { RewardItemView };
         if (request === '../../../vscrollview/VScrollView') return { VirtualScrollView: class {} };

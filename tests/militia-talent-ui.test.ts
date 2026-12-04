@@ -37,7 +37,7 @@ const ART = {
     iconPiFu: assetPath('icons/main/zjm_icon01_PiFu.png.meta'),
     iconPiFu02: assetPath('icons/main/zjm_icon01_PiFu02.png.meta'),
     diban: assetPath('image/common/cu_diban_bg.png.meta'),
-    btnFanHui: assetPath('image/common/cu_btn_fan_hui.png.meta'),
+    btnFanHui: assetPath('image/common/ui/button/cu_btn_fan_hui.png.meta'),
 } as const;
 
 /** 老端 FGUI 画布 720×1280，组件根锚点 (0.5,0.5) ⇒ 本工程根 lpos(0,0) = 画布中心。 */

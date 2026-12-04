@@ -1,6 +1,5 @@
 import { Color, Label, Node, UITransform } from 'cc';
-import type { IBigMapTopResourceSource } from './BigMapTopHudTypes';
-import { formatBigMapResourceAmount } from './BigMapTopHudTypes';
+import { type IBigMapTopResourceSource, formatBigMapResourceAmount } from './BigMapTopHudTypes';
 import {
     formatResBarSpendFloat,
     resBarCountValue,

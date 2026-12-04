@@ -1,9 +1,7 @@
-import type { ZCAttackProfile, ZCDeckBonuses, ZCUnitDefinition } from '../ZCCombatCatalog';
-import { ZCCombatEventType, ZCSkillTrigger } from '../ZCCombatCatalog';
+import { type ZCAttackProfile, type ZCDeckBonuses, type ZCUnitDefinition, ZCCombatEventType, ZCSkillTrigger } from '../ZCCombatCatalog';
 import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCUnitState } from '../ZCGameTypes';
-import { ZCUnitBattleState } from '../ZCGameTypes';
+import { type ZCUnitState, ZCUnitBattleState } from '../ZCGameTypes';
 
 /**
  * 弹道未命中时的续飞距离（世界像素）；命中即销毁，穿透弹命中后保留穿透并在余程结束时按此延长。

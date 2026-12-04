@@ -61,7 +61,11 @@ export type JumpType = JUMP_TYPE;
  *            下的页面，不关的话弹窗原样盖住新页面，看上去和「点了没反应」一样。
  * - `self`   目标就是发起页本身 ⇒ 已经在目标页，不关窗、不做动作。
  */
-export type ActivityJumpKind = 'stack' | 'switch' | 'self';
+export enum ActivityJumpKind {
+    Stack = 'stack',
+    Switch = 'switch',
+    Self = 'self',
+}
 
 /**
  * 本端**确实能到**的目标标识。`ActivityJump.ts` 里有一张同名的 opener 表；
@@ -104,25 +108,25 @@ export interface IActivityJumpRoute {
 export const ACTIVITY_JUMP_ROUTES: Readonly<Record<number, IActivityJumpRoute>> = Object.freeze({
     // 本端 `open.json` 的 `TabRoleMain`（老端「角色主界面」）已经映射成
     // `MainEntranceRoute` → `MainTabHost.switchToRoleMain()` ⇒ 复用同一条路，不另起一套。
-    [JUMP_TYPE.Hero]: { label: '角色主界面（领地 tab）', kind: 'switch', target: 'roleMain' },
+    [JUMP_TYPE.Hero]: { label: '角色主界面（领地 tab）', kind: ActivityJumpKind.Switch, target: 'roleMain' },
     // 本端底栏第 2 格「竞技」挂的是 `ui/main/ArenaRoot`，它**就是战斗选关主界面**
     // （`BeginGame`「开始游戏」+ 左右入口列 + 聊天 / 排行榜入口），不是 PvP 天梯页。
-    [JUMP_TYPE.Fight]: { label: '战斗主界面（竞技 tab / ArenaRoot）', kind: 'switch', target: 'arenaTab' },
+    [JUMP_TYPE.Fight]: { label: '战斗主界面（竞技 tab / ArenaRoot）', kind: ActivityJumpKind.Switch, target: 'arenaTab' },
     // 老端的「装备进化」浮层本端没有；但它的**常规入口就是角色主界面**
     // （`client/.../main/role/TabRoleMain.ts:224` 是唯一一处非跳转调用）
     // ⇒ 降级成「带你到放装备的那一页」。
     //   不接 `CardUpgradePage`（本端唯一的升级弹窗）的原因：它要一张**卡牌实例**
     //   （`onOpen(userData)`），凭空打开拿不到数据 ⇒ 那不是跳转，是崩溃。
-    [JUMP_TYPE.EquipBuild]: { label: '角色主界面（装备栏所在页）', kind: 'switch', target: 'roleMain' },
+    [JUMP_TYPE.EquipBuild]: { label: '角色主界面（装备栏所在页）', kind: ActivityJumpKind.Switch, target: 'roleMain' },
     // 本端只有一条战斗流程（`ProcedureMatching`），也是主界面「开始游戏」按钮的目标
     // （`MainPage.onStartGame()`）⇒ 走同一条路。
-    [JUMP_TYPE.FastFight]: { label: '战斗流程（GameRoute.Matching）', kind: 'switch', target: 'matching' },
-    [JUMP_TYPE.Hang]: { label: '征收（HangPage）', kind: 'stack', target: 'hang' },
-    [JUMP_TYPE.LeagueShop]: { label: '联盟商店（LeagueStorePage）', kind: 'stack', target: 'leagueShop' },
-    [JUMP_TYPE.LeagueDonate]: { label: '联盟捐献（LeagueDonatePage）', kind: 'stack', target: 'leagueDonate' },
-    [JUMP_TYPE.BattleToken]: { label: '战令（BattleTokenPage）', kind: 'stack', target: 'battleToken' },
+    [JUMP_TYPE.FastFight]: { label: '战斗流程（GameRoute.Matching）', kind: ActivityJumpKind.Switch, target: 'matching' },
+    [JUMP_TYPE.Hang]: { label: '征收（HangPage）', kind: ActivityJumpKind.Stack, target: 'hang' },
+    [JUMP_TYPE.LeagueShop]: { label: '联盟商店（LeagueStorePage）', kind: ActivityJumpKind.Stack, target: 'leagueShop' },
+    [JUMP_TYPE.LeagueDonate]: { label: '联盟捐献（LeagueDonatePage）', kind: ActivityJumpKind.Stack, target: 'leagueDonate' },
+    [JUMP_TYPE.BattleToken]: { label: '战令（BattleTokenPage）', kind: ActivityJumpKind.Stack, target: 'battleToken' },
     // 老端 `CtrlActivity.openLayerActivity()` —— 就是本页（每日挑战 = `LayerActivityPage`）。
-    [JUMP_TYPE.DayChallenge]: { label: '每日挑战（本页）', kind: 'self', target: 'self' },
+    [JUMP_TYPE.DayChallenge]: { label: '每日挑战（本页）', kind: ActivityJumpKind.Self, target: 'self' },
 });
 
 /** 解析一个 `goto`；未登记 / `0` / 非法值都返回 `null`（**不抛**）。 */

@@ -1,7 +1,6 @@
 import { _decorator, Component, Node, SpriteFrame } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { GiftShopRow } from './GiftShopRow';
-import type { IGiftShopRowView } from './GiftShopRow';
+import { GiftShopRow, type IGiftShopRowView } from './GiftShopRow';
 import { GiftSubTab } from './GiftSubTab';
 import type { IGiftSubTab } from './GiftTable';
 

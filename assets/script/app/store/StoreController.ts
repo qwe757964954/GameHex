@@ -1,6 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { StoreEvent, type IStoreActionEvent, type StoreOutput } from './StoreEvents';
+import { StoreEvent, type IStoreActionEvent, type StoreOutputEvent, StoreOutput } from './StoreEvents';
 import type { StoreActionKind, IStoreActionContext, IStoreRequestScope } from './StoreActions';
 
 export interface IStoreControllerOptions {
@@ -35,7 +35,7 @@ export class StoreController extends ControllerBase {
             });
         } catch (error) {
             if (!this.isDisposed) {
-                EventMgr.instance.emit(StoreEvent.Output, { kind: 'failed', error } satisfies StoreOutput, this);
+                EventMgr.instance.emit(StoreEvent.Output, { kind: StoreOutput.Failed, error } satisfies StoreOutputEvent, this);
             }
         } finally {
             this.pending = false;

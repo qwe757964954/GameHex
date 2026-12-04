@@ -7,8 +7,7 @@
 
 import { spriteFramePath } from '../ArtPaths';
 import { resIconRoot } from '../common/ResTypes';
-import { resolveItemIconRef } from '../common/RewardIcon';
-import type { IItemIconRef } from '../common/RewardIcon';
+import { resolveItemIconRef, type IItemIconRef } from '../common/RewardIcon';
 
 /** 礼包美术目录（运行时时相对 `resources` 的路径）。 */
 export const GIFT_ART_ROOT = 'image/gift';
@@ -92,8 +91,18 @@ export function giftCurrencyIconRef(): IItemIconRef {
     return { root: resIconRoot(name), name };
 }
 
+/** 与公共件逐字节相同的礼包图，删除副本后改走 `image/common`。 */
+export const GIFT_SHARED_ART: Readonly<Record<string, { root: string; name: string }>> = Object.freeze({
+    back: { root: 'image/common', name: 'ui/button/cu_btn_fan_hui' },
+    bottomBar: { root: 'image/common', name: 'cu_diban_bg' },
+    btnLingYu: { root: 'image/common', name: 'ui/button/cu_ty_btn27' },
+    btnBuy: { root: 'image/common', name: 'ui/button/cu_ty_btn22' },
+});
+
 /** 取某个礼包美术图的装配路径；`key` 未知时返回 `null`。 */
 export function giftArtPath(key: string): string | null {
+    const shared = GIFT_SHARED_ART[key];
+    if (shared) return spriteFramePath(shared.root, shared.name);
     const name = GIFT_ART_NAMES[key];
     if (!name) return null;
     return spriteFramePath(GIFT_ART_ROOT, name);

@@ -10,9 +10,10 @@ import { TerritoryViewEvent } from '../assets/script/app/territory/application/T
 import { StoreController } from '../assets/script/app/store/StoreController';
 import { StoreEvent } from '../assets/script/app/store/StoreEvents';
 import { CardLineupController } from '../assets/script/app/card/CardLineupController';
-import { CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
+import { CardLineupOutput, CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
 import { RoleController } from '../assets/script/app/role/RoleController';
-import { RoleEvent } from '../assets/script/app/role/RoleEvents';
+import { RoleEvent, RoleIntent, RoleOutput } from '../assets/script/app/role/RoleEvents';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { LeagueTabController } from '../assets/script/app/league/LeagueTabController';
 import { LeagueTabEvent } from '../assets/script/app/league/LeagueTabEvents';
 import { LeagueJoinController } from '../assets/script/app/league/LeagueJoinController';
@@ -99,14 +100,15 @@ function fixture() {
         ControllerBase: { ControllerBase },
         ResourceScope: { ResourceScope },
         EventMgr: { EventMgr },
+        NetResult: { NetRequestStatus },
         TerritoryEvents: { TerritoryViewEvent },
         StorePage: { StorePage }, CardLineupPage: { CardLineupPage }, RolePage: { RolePage },
         LeagueTabPage: { LeagueTabPage }, MainPage: { MainPage }, MainTerritoryMap: { MainTerritoryMap },
         StoreController: { StoreController }, CardLineupController: { CardLineupController },
         RoleController: { RoleController }, LeagueTabController: { LeagueTabController },
         LeagueJoinController: { LeagueJoinController },
-        StoreEvents: { StoreEvent }, CardLineupEvents: { CardLineupUiEvent },
-        RoleEvents: { RoleEvent }, LeagueTabEvents: { LeagueTabEvent }, LeagueJoinEvents: { LeagueJoinEvent },
+        StoreEvents: { StoreEvent }, CardLineupEvents: { CardLineupUiEvent, CardLineupOutput },
+        RoleEvents: { RoleEvent, RoleIntent, RoleOutput }, LeagueTabEvents: { LeagueTabEvent }, LeagueJoinEvents: { LeagueJoinEvent },
         StoreActions: { storeAction: async (_k: unknown, _c: unknown, req?: { caller: object }) => { purchases++; if (req) storeCallers.push(req.caller); } },
         CardRepository: {
             cardRepository: {

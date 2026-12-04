@@ -23,8 +23,7 @@ import {
     talentDescsOf,
     talentDetailOf,
 } from './MilitiaTable';
-import type { IMilitiaLevelRow, IMilitiaModifierRow, IMilitiaTalentDetail, IMilitiaTalentSnapshot } from './MilitiaTypes';
-import { MILITIA_ARMY_ID } from './MilitiaTypes';
+import { type IMilitiaLevelRow, type IMilitiaModifierRow, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MILITIA_ARMY_ID } from './MilitiaTypes';
 
 /** 请求结果（与 `CardRepository` 同一套说法）。 */
 export type MilitiaUpgradeResult = 'ok' | 'offline' | 'failed';

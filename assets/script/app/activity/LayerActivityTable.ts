@@ -34,8 +34,7 @@ import { clamp01Finite } from '../../core/math/Scalar';
 
 import { toCount } from '../net/RequestGuard';
 import { taskPhaseRank } from '../common/TaskOrder';
-import { parseItemRows, parseRolePropertyRows, rewardGoodsOf } from '../common/ResTypes';
-import type { IResGoodsInfo } from '../common/ResTypes';
+import { parseItemRows, parseRolePropertyRows, rewardGoodsOf, type IResGoodsInfo } from '../common/ResTypes';
 import { parseRewardAmounts } from '../../core/table/RewardRows';
 import { parseRows, asRow } from '../../core/table/RowParse';
 

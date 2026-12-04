@@ -2,7 +2,7 @@
  * CommonDialog — 通用弹窗外壳（`ui/common/CommonDialog`）
  * ------------------------------------------------------------------
  * 提供「背景 + 木牌标题 + 右上角关闭按钮 + 内容插槽」四件套，
- * 生命周期与「点空白关闭」全部由 PopupBase 负责，业务只需：
+ * 标题与关闭钮由公共件 `PanelHeader` 统一管理，生命周期与「点空白关闭」全部由 PopupBase 负责：
  *
  *   1. `CommonDialog.open({ userData: { title: '宝箱详情' } })`
  *   2. 把业务内容挂到 `contentRoot` 下（或直接继承本类）
@@ -13,13 +13,9 @@
  *   · Content 四边 Widget —— Panel 改多大，内容区自动跟随。
  */
 
-import {
-    _decorator,
-    Button,
-    Label,
-    Node,
-} from 'cc';
+import { _decorator, Node } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import { PanelHeader } from './PanelHeader';
 
 const { ccclass, property } = _decorator;
 
@@ -33,25 +29,22 @@ export interface ICommonDialogOptions {
 export class CommonDialog extends PopupBase {
     static prefabPath = 'ui/common/CommonDialog';
 
-    @property({ group: '外壳', tooltip: '标题文字' })
-    titleLabel: Label = null!;
-
-    @property({ group: '外壳', tooltip: '右上角关闭按钮，点击关闭本弹窗' })
-    closeButton: Button = null!;
+    @property({ group: '外壳', tooltip: '公共标题栏：标题文字 + 关闭按钮（ui/common/PanelHeader）' })
+    header: PanelHeader = null!;
 
     @property({ group: '外壳', tooltip: '内容插槽：业务内容挂到这个节点下' })
     contentRoot: Node = null!;
 
     protected onInit(): void {
-        this.closeButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
+        this.header.bindClose(() => this.closeByButton());
     }
 
     protected onOpen(userData?: ICommonDialogOptions): void {
-        if (userData?.title) this.titleLabel.string = userData.title;
+        if (userData?.title) this.header.setTitle(userData.title);
     }
 
     /** 打开后修改标题（初始化时用 `userData.title` 即可）。 */
     setTitle(title: string): void {
-        this.titleLabel.string = title;
+        this.header.setTitle(title);
     }
 }

@@ -199,5 +199,5 @@ def build(node_name: str, frames: list[str]) -> None:
 
 
 random.seed(20251203)
-build('TerritoryMonsterBoxAuraLv3', frames_of('巡逻宝箱特效紫'))
-build('TerritoryMonsterBoxAuraLv4', frames_of('巡逻宝箱特效金'))
+build('TerritoryMonsterBoxAuraLv3', frames_of('aura_purple'))
+build('TerritoryMonsterBoxAuraLv4', frames_of('aura_gold'))

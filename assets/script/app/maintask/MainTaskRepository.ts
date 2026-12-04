@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 主线任务数据端口：读 `taskMain` 表与 `CmdTask` 缓存、发领奖请求。
  * 判定全在 `MainTaskTable`（纯函数、可单测）。缓存未就绪（未登录 / `GameNet.doPrepare()`

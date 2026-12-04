@@ -2,7 +2,7 @@ import { _decorator, Button, Label, Sprite, SpriteFrame } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, type BigMapIntent } from '../application/BigMapEvents';
+import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../application/BigMapEvents';
 
 const { ccclass, property } = _decorator;
 
@@ -41,12 +41,12 @@ export class BigMapInfoPopup extends PopupBase {
     }
     protected onOpen(content: IBigMapInfoPopupContent): void { this.render(content); }
     protected onClose(reason: PopupCloseReason): void {
-        if (reason !== PopupCloseReason.Force) this.sendIntent({ kind: 'clear' });
+        if (reason !== PopupCloseReason.Force) this.sendIntent({ kind: BigMapIntent.Clear });
     }
     private onCloseClick(): void { this.close(PopupCloseReason.CloseButton); }
-    private onPrimary(): void { this.sendIntent({ kind: 'primary' }); }
-    private onSecondary(): void { this.sendIntent({ kind: 'secondary' }); }
-    private sendIntent(intent: BigMapIntent): void { EventMgr.instance.emit(BigMapUiEvent.Intent, { intent }); }
+    private onPrimary(): void { this.sendIntent({ kind: BigMapIntent.Primary }); }
+    private onSecondary(): void { this.sendIntent({ kind: BigMapIntent.Secondary }); }
+    private sendIntent(intent: BigMapIntentEvent): void { EventMgr.instance.emit(BigMapUiEvent.Intent, { intent }); }
 
     render(content: IBigMapInfoPopupContent): void {
         this.infoTitle.string = content.title;

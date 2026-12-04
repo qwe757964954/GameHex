@@ -1,5 +1,5 @@
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion } from './LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 /**
  * 北伐中原主面板。进入拉活动列表，每秒刷剩余时间。
  * 擂鼓和扫荡是写请求，挑战只弹帮助说明，boss 半身像未迁不画空框。
@@ -323,7 +323,7 @@ export class LeagueNorthExpeditionPage extends PopupBase {
         if (!snapshot) return;
         if (!this.ensureOpen()) return;
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: 'sweep' } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Sweep } } satisfies ILeagueRewardIntent);
     }
 
     /**

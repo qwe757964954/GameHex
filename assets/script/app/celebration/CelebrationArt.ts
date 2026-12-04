@@ -12,8 +12,7 @@
 import { ART_ROOT, FRAME_ART_ROOT, spriteFramePath, spriteFramePathOf } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE } from '../common/CommonArt';
 import { qualityFrameNameOfLevel } from '../common/QualityFrameArt';
-import { ECelebrationRankSegment } from './CelebrationTable';
-import type { ICelebrationGoodsInfo } from './CelebrationTable';
+import { ECelebrationRankSegment, type ICelebrationGoodsInfo } from './CelebrationTable';
 
 // 奖励图标统一走 common/RewardIcon；本文件不保留旧 activity 转发入口。
 import { resolveRewardIconRef as osResolveRewardIconRef } from '../common/RewardIcon';
@@ -22,8 +21,8 @@ export const OS_ART_NAMES = Object.freeze({
     // ---------- 开服冲榜包自有（image/celebration）----------
     /** 整屏底图 720×1668（老端 `qd_tongyong.jpg`，比屏高，故意溢出下边） */
     bg: 'celebration/os_qd_tongyong',
-    /** 标题横幅底 `titlebg` 747×63，九宫 228,18,247,19 */
-    titleBg: 'celebration/os_titlebg',
+    /** 标题横幅底复用 `common/ui/panel/titlebg`（747×63，九宫 228,18,247,19）。 */
+    titleBg: 'common/ui/panel/titlebg',
     /** 倒计时条底 `bb_pic30` 143×32，九宫 35,0,28,0 */
     tagBg: 'celebration/os_bb_pic30',
     /** 标题左侧小图标 `kfqd02` 42×57 */
@@ -36,8 +35,8 @@ export const OS_ART_NAMES = Object.freeze({
     rankHeaderBg: 'celebration/os_kfqd06',
     /** 庆典目标项左上标签底 `kfqd07` 276×49，九宫 82,19,96,13 */
     targetTagBg: 'celebration/os_kfqd07',
-    /** 「已领取」印章 119×74 */
-    claimedMark: 'celebration/os_icon_claimed',
+    /** 「已领取」印章 119×74（与活动/联盟/邮件共用 `common/act_taken_stamp`）。 */
+    claimedMark: 'common/act_taken_stamp',
     /** 排名项里的竖分隔线 `kfqd05` 7×63 */
     divider: 'celebration/os_kfqd05',
     /** 限时特惠商品卡底 `kfqd03` 206×303，九宫 15,12,17,15 */
@@ -66,11 +65,11 @@ export const OS_ART_NAMES = Object.freeze({
 
     // ---------- 共用图（image/common，只指路，不重复拷）----------
     /** 通用大底板 `tybg` 620×656，九宫 155,164,155,164 */
-    panelBg: 'common/cu_tybg',
+    panelBg: 'common/ui/panel/cu_tybg',
     /** 底栏底板 `diban_BG` 992×212，九宫 347,69,607,136 */
     diaBan: 'common/cu_diban_bg',
     /** 返回按钮底 `btn_FanHui` 115×119 */
-    btnBack: 'common/cu_btn_fan_hui',
+    btnBack: 'common/ui/button/cu_btn_fan_hui',
     /** 底栏页签未选中底板 `TY_btn13` 168×132 */
     tabPlateUp: 'common/cu_ty_btn13',
     /** 底栏页签选中底板 `TY_btn14` 168×132 */
@@ -78,19 +77,19 @@ export const OS_ART_NAMES = Object.freeze({
     /** 列表项底板 `tycb_pt` 407×103，九宫 101,25,104,28（目标项 / 排名项共用） */
     itemBg: 'common/cu_tycb_pt',
     /** 二级按钮底 `ZB_btn02` 147×66，九宫 51,23,55,26 */
-    btn2Dark: 'common/cu_zb_btn02',
+    btn2Dark: 'common/ui/button/cu_zb_btn02',
     /** 一级按钮底 `TY_btn29` 218×69，九宫 54,17,56,18 */
     btn1Dark: 'common/cu_ty_btn29',
     /** 红点 29×28 */
     redDot: 'common/cu_icon_dot',
     /** 弹窗底板 `panel_window_01_9gong` 394×307，九宫 129,128,142,143 */
-    popPanel: 'common/cu_panel_window_01_9gong',
+    popPanel: 'common/ui/panel/cu_panel_window_01_9gong',
     /** 弹窗标题底 `title_brown` 344×81，九宫 171,20,157,21 */
-    popTitle: 'common/cu_title_brown',
+    popTitle: 'common/ui/panel/cu_title_brown',
     /** 关闭按钮 60×60 */
-    btnClose: 'common/cu_btn_close_01',
+    btnClose: 'common/ui/close/cu_btn_close_01',
     /** 排行行底 / 边框 `frame_Zhikuang01` 155×113，九宫 38,28,41,29 */
-    rowBg: 'common/cu_frame_zhikuang01',
+    rowBg: 'common/ui/panel/cu_frame_zhikuang01',
     /** 表头分隔条 `BB_img03` 233×31，九宫 58,0,59,0 */
     barBg: 'common/cu_bb_img03',
 } as const);

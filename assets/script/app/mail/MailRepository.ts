@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「邮件」的数据端口 —— **配置表 + 本地快照 + 网络请求** 三合一的 Repository。
  *
@@ -32,8 +32,7 @@ import type { INetRequestStatus } from '../../core/types/NetResult';
 
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import type { IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
-import { parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
+import { type IResGoodsInfo as IActivityGoodsInfo, parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
 import { GameNet } from '../net/GameNet';
 import { toIdString } from '../net/RequestGuard';
 import {
@@ -56,7 +55,6 @@ import {
 
 import { GAME_CONFIG_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 一次界面刷新要的全部数据。 */
 export interface IMailSnapshot {
     /** 排序后的邮件列表（`sortMails`：未处理的置顶、同组新的在前）。 */

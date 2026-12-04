@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 月卡礼包的数据端口 —— **表 + 服务器缓存 + 网络请求** 三合一的 Repository。
  *
@@ -49,7 +49,6 @@ import {
 } from './RequestMonthCardMsg';
 
 import { ACTIVITY_TABLE, ITEM_TABLE, MONTH_CARD_ACT_PLAN_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 请求结果：三态，页面据此决定提示文案。 */
 export type MonthCardRequestResult = INetRequestStatus;
 

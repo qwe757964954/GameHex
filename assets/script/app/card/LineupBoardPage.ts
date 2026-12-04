@@ -17,15 +17,15 @@ import {
     tallyDeckClasses,
     ZC_CARD_CLASSES,
 } from './CardLineupTypes';
-import { LineupBoardCard } from './LineupBoardCard';
-import type { IBoardCardHost, ZCBoardCardFrames } from './LineupBoardCard';
+import { LineupBoardCard, type IBoardCardHost, type ZCBoardCardFrames } from './LineupBoardCard';
 import { LineupBoardClassItem } from './LineupBoardClassItem';
 import { LineupBoardSlot } from './LineupBoardSlot';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import type { LineupBoardPresentation } from './CardPresentations';
 import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
-import { CardPopupEvent } from './CardPopupEvents';
+import { CardPopupEvent, LineupBoardIntent } from './CardPopupEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
+import { ZCCardTallyKind } from './CardLineupTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -336,7 +336,7 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
             const tally = tallies[index] ?? null;
             // 职业统计行用白色计数图标，不用卡牌栏的亮/暗两态。
             const frame = await cardArtProvider.loadTallyFrames({
-                kind: 'class',
+                kind: ZCCardTallyKind.Class,
                 key: cardClass,
                 name: this.art.lineup.classes[index]?.name ?? '',
                 count: tally?.count ?? 0,
@@ -354,7 +354,7 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     }
 
     selectPreset(index: number): void {
-        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: 'preset', index });
+        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Preset, index });
     }
 
     private updatePresetTabs(index: number): void {
@@ -377,17 +377,17 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     }
 
     onResetAll(): void {
-        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: 'reset' });
+        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Reset });
     }
 
     private onCloseClick(): void { this.closeByButton(); }
 
     onSave(): void {
-        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: 'save' });
+        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Save });
     }
 
     onCardTap(card: ZCDeckCard): void {
-        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: 'toggle', cardId: card.id });
+        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Toggle, cardId: card.id });
     }
 
     protected onClose(): void {

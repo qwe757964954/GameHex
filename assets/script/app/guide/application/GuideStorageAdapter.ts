@@ -6,8 +6,7 @@
 import { sys } from 'cc';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { toIdString } from '../../net/RequestGuard';
-import { GuideSaveStore } from '../model/GuideSaveStore';
-import type { IGuideSaveOwner, IGuideStorage } from '../model/GuideSaveStore';
+import { GuideSaveStore, type IGuideSaveOwner, type IGuideStorage } from '../model/GuideSaveStore';
 import { GuideSyncOutbox } from '../model/GuideSyncOutbox';
 
 /**

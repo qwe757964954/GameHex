@@ -1,5 +1,4 @@
-import { TERRITORY_SITE_TYPE, territoryNeighbors } from './TerritoryMapConfig';
-import type { TerritoryMapConfig, TerritorySite } from './TerritoryMapConfig';
+import { TERRITORY_SITE_TYPE, territoryNeighbors, type TerritoryMapConfig, type TerritorySite } from './TerritoryMapConfig';
 
 export const TERRITORY_MONSTER_PATROL_STEP_MS = 1600;
 

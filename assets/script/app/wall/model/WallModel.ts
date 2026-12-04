@@ -95,9 +95,10 @@ export class WallModel {
             const level = skills.find(row => row.id === base.id)?.level ?? 0;
             const unlocked = wall.level >= base.openSkills;
             const currentSkill = this.tables.skills.find(row => row.id === base.id && row.level === level);
+            const maxLevel = this.tables.skills.reduce((max, row) => row.id === base.id ? Math.max(max, row.level) : max, 0);
             const nextSkill = this.tables.skills.find(row => row.id === base.id && row.level === level + 1);
             return {
-                id: base.id, level, name: TEXT.skills[index] ?? base.desc, unlockLevel: base.openSkills,
+                id: base.id, level, maxLevel, name: TEXT.skills[index] ?? base.desc, unlockLevel: base.openSkills,
                 current: currentSkill?.desc ?? '', next: nextSkill?.desc ?? '', unlocked,
                 action: this.action(!unlocked ? TEXT.locked : nextSkill ? '升级' : TEXT.fullLevel,
                     unlocked && nextSkill ? [{ id: nextSkill.itemId, number: nextSkill.number }] : [],

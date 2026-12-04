@@ -2,9 +2,8 @@ import { _decorator, Button, Color, Component, Label, Node, Sprite } from 'cc';
 import { osShopVisibility } from './CelebrationViewState';
 import { osTint } from './CelebrationArt';
 import { OSRewardSlot } from './OSRewardSlot';
-import { buyCountOf, purchaseStateOf, shopLimitTextOf, shopPricingOf, shopSaleTextOf } from './CelebrationRepository';
+import { buyCountOf, purchaseStateOf, shopLimitTextOf, shopPricingOf, shopSaleTextOf, type ICelebrationShopRow, type ICelebrationSnapshot } from './CelebrationRepository';
 import type { CelebrationFrames } from './CelebrationFrames';
-import type { ICelebrationShopRow, ICelebrationSnapshot } from './CelebrationRepository';
 
 const { ccclass, property } = _decorator;
 

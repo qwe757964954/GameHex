@@ -1,6 +1,5 @@
-import { ZCCombatTargetKind, ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCCombatTargetKind, ZCUnitBattleState, type ZCCombatTarget, type ZCProjectileState, type ZCUnitState } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
-import type { ZCCombatTarget, ZCProjectileState, ZCUnitState } from '../ZCGameTypes';
 import type { IZCModelServices } from './ZCModelServices';
 
 interface Point { x: number; y: number }

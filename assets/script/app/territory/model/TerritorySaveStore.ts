@@ -5,8 +5,7 @@ import {
     TERRITORY_TEXTS,
 } from '../application/TerritoryTexts';
 import { TERRITORY_BATTLE_STATUS, type TerritoryBattleStatus } from './TerritoryBattleStatus';
-import type { TerritoryIdleRewardGain, TerritoryIdleRewardSource } from './TerritoryIdleReward';
-import { idleRewardDestinationOf, settleTerritoryIdleRewards, TERRITORY_IDLE_REWARD_DESTINATION } from './TerritoryIdleReward';
+import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, idleRewardDestinationOf, settleTerritoryIdleRewards, TERRITORY_IDLE_REWARD_DESTINATION } from './TerritoryIdleReward';
 import type { TerritoryProgressData } from './TerritoryProgress';
 
 export interface ITerritorySaveOwner {

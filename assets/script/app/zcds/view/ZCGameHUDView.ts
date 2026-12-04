@@ -1,18 +1,13 @@
 import type { IZCBattleRenderModel } from '../application/ZCBattleRuntimeContract';
-import { _decorator, Button, Color, Component, EventMouse, EventTouch, game, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UITransform, Vec3, view } from 'cc';
-import type { Prefab } from 'cc';
-import { tween, type Tween } from 'cc';
-import { Widget } from 'cc';
+import { _decorator, Button, Color, Component, EventMouse, EventTouch, game, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UITransform, Vec3, view, type Prefab, tween, type Tween, Widget } from 'cc';
 import { ZCGameHudScoreSlot } from './ZCGameHudScoreSlot';
 import { ZCGameHudPlayerRow } from './ZCGameHudPlayerRow';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import { HeadArt } from '../../HeadArt';
 import type { IRankSeatProfile } from '../model/ZCRankBoard';
-import type { ZCOwner } from '../model/ZCMapConfig';
+import { type ZCOwner, ZC_MAP_ZOOM_MAX_DEFAULT, ZC_MAP_ZOOM_MIN_DEFAULT, type ZCHexConfig } from '../model/ZCMapConfig';
 // 倍率区间的缺省口径只有模型层一份（`ZCMapConfig`）：HUD 侧再抄一遍 0.6 / 1.2，
 // 迟早有一天两边对不上，而"哪边是对的"从表现上看不出来。
-import { ZC_MAP_ZOOM_MAX_DEFAULT, ZC_MAP_ZOOM_MIN_DEFAULT } from '../model/ZCMapConfig';
-import type { ZCHexConfig } from '../model/ZCMapConfig';
 import { mapToViewX, mapToViewY, ZC_HEX_VIEW_WIDTH, ZC_HEX_VIEW_HEIGHT, ZC_MAP_PRESENTATION_SCALE } from './ZCGameViewUtil';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
 import { EventMgr } from '../../../framework/event/EventMgr';

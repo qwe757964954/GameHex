@@ -216,10 +216,12 @@ test('B1 演出期间必须挡住重渲染，否则锁在第一帧就被藏掉',
     const guardMatch = /if \(([^\n]*isPlayingUnlock\(nextSkillId\))\) return;/.exec(body);
     const guard = guardMatch ? guardMatch.index : -1;
     assert.ok(guard >= 0, 'renderHexSlot 必须先问「是不是在演解锁」');
-    // 格桩（用例里手写的假格子）不一定实现这个方法，所以必须带 typeof 兜底，
-    // 否则「跑用例」和「跑游戏」会走出两条不同的路径。
-    assert.match(guardMatch![1], /typeof slot\.isPlayingUnlock === 'function'/,
-        '先判方法存在，格桩没有这个方法时按「没在演出」处理');
+    // 格桩由 `tests/helpers/card-detail-hex-slot-stub.ts` 实现同一份渲染面，方法一定在，
+    // 所以直接调用；再套 typeof 只会把「方法改名」藏成静默失效（动画消失但不报错）。
+    assert.equal(guardMatch![1], 'slot.isPlayingUnlock(nextSkillId)',
+        '直接调用：桩与 `CardDetailHexSlot` 同签名，不再做运行时方法探测');
+    assert.equal(/typeof\s+slot\.isPlayingUnlock/.test(body), false,
+        '不许再用 typeof 兜底');
     assert.ok(guard < body.indexOf('slot.skillId = nextSkillId;'),
         '挡在写 skillId 之前：写完再挡，格子的身份已经被换掉了');
     assert.ok(guard < body.indexOf('slot.lockRoot.active = !unlocked;'),
@@ -370,26 +372,26 @@ const SESSION_SRC = readFileSync('assets/script/app/bootstrap/card/CardPopupComp
 
 test('C1 关闸必须早于刷新：hold 排在 refresh 之前，且只在真有成功弹窗时关', () => {
     const success = CONTROLLER_SRC.slice(
-        CONTROLLER_SRC.indexOf("if (result.kind === 'success')"),
-        CONTROLLER_SRC.indexOf("} else {\n                    model.setPhase(result.kind);"),
+        CONTROLLER_SRC.indexOf('if (result.kind === UpgradeHeroResult.Success)'),
+        CONTROLLER_SRC.indexOf('model.setPhase(result.kind === UpgradeHeroResult.Offline'),
     );
-    const hold = success.indexOf("this.emitOutput({ kind: 'holdSkillUnlock' })");
+    const hold = success.indexOf('this.emitOutput({ kind: CardUpgradeOutput.HoldSkillUnlock })');
     assert.ok(hold >= 0, '成功分支里必须发 holdSkillUnlock');
     assert.ok(hold < success.indexOf('model.confirm(result.level);'),
         '闸门要关在「确认新等级」之前 —— 那之后的 publish 就会重画技能链');
     assert.ok(hold < success.indexOf('this.refresh()'),
         '闸门要关在 refresh 之前：刷新那一拍就会判出「刚解锁」并认领');
     // 没有成功弹窗（美术未就绪）时不押后，否则演出要多等一个兜底超时。
-    assert.match(success, /if \(upgradedArt\) this\.emitOutput\(\{ kind: 'holdSkillUnlock' \}\);/,
+    assert.match(success, /if \(upgradedArt\) this\.emitOutput\(\{ kind: CardUpgradeOutput\.HoldSkillUnlock \}\);/,
         '只在确实要弹成功窗时关闸');
 });
 
 test('C2 会话层原样转发给详情页（不吞、不延迟）', () => {
     const handle = SESSION_SRC.slice(
-        SESSION_SRC.indexOf('protected handleOutput(output: CardUpgradeOutput)'),
+        SESSION_SRC.indexOf('protected handleOutput(output: CardUpgradeOutputEvent)'),
         SESSION_SRC.indexOf('private hideUpgradeLoading'),
     );
-    assert.match(handle, /case 'holdSkillUnlock':[\s\S]{0,200}?this\.view\.holdSkillUnlock\(\);/,
+    assert.match(handle, /case CardUpgradeOutput\.HoldSkillUnlock:[\s\S]{0,200}?this\.view\.holdSkillUnlock\(\);/,
         'output 只在该类的 handleOutput 里消费，漏一个 case 就是静默丢事件');
 });
 

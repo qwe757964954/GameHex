@@ -3,6 +3,7 @@
  * 数据来自 open.json，按 belond 过滤、order 升序。
  */
 
+import { WALL_ENTRANCE_URL } from './MainEntranceRoute';
 import type { EntranceCondition } from './MainEntranceVisible';
 
 /** open.belond 本页面用到的两个值。 */
@@ -46,7 +47,7 @@ export function collectEntranceItems(
     for (const row of openRows ?? []) {
         if (!row) continue;
         // TabWalls 的历史表项属于角色功能，主城上线后由左侧入口承载。
-        const side = row.url === 'TabWalls' && row.belond === 0 ? EntranceBelond.Left : row.belond;
+        const side = row.url === WALL_ENTRANCE_URL && row.belond === 0 ? EntranceBelond.Left : row.belond;
         if (side !== belond) continue;
         const refId = toCount(row.refId);
         if (refId <= 0) continue;

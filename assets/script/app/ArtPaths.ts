@@ -97,6 +97,12 @@ export const FRAME_ART_ROOT = `${ART_ROOT}/frame`;
 /** 通用底图与按钮。 */
 export const COMMON_ART_ROOT = `${ART_ROOT}/common`;
 
+/** 公共 UI 件（按钮 / 关闭 / 面板）的专用目录，避免继续散在 `image/common` 根下。 */
+export const COMMON_UI_ART_ROOT = `${COMMON_ART_ROOT}/ui`;
+export const UI_BUTTON_ART_ROOT = `${COMMON_UI_ART_ROOT}/button`;
+export const UI_CLOSE_ART_ROOT = `${COMMON_UI_ART_ROOT}/close`;
+export const UI_PANEL_ART_ROOT = `${COMMON_UI_ART_ROOT}/panel`;
+
 /** 匹配页页面大图：头像占位、神器、雷达、阵营旗、展示底图。 */
 export const MATCH_ART_ROOT = `${ART_ROOT}/matching`;
 

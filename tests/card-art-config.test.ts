@@ -29,7 +29,11 @@ test('升级材料沿用物品表和共用图标加载器，缺图、空帧或�
     const { RuntimeCardRepository: Repository } = runtime<{ RuntimeCardRepository: new () => RuntimeCardRepository }>('CardRepository', {
         // 材料图标先按 roleProperty 判货币；这里给空表，全部回落物品表（本用例的路径）。
         '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
-        '../common/ResTypes': { resBarCellOfRefId: () => ({ kind: 'unknown' }), resBarIconSpritePath: () => '' },
+        '../common/ResTypes': {
+            ResBarCell: { RoleProperty: 'roleProperty', Item: 'item', Unknown: 'unknown' },
+            resBarCellOfRefId: () => ({ kind: 'unknown' }),
+            resBarIconSpritePath: () => '',
+        },
         '../itemdetail/ItemDetailRepository': { itemDetailRepository: {
             loadItemRow: async (id: number) => {
                 rows.push(id);
@@ -59,6 +63,7 @@ test('升级材料：roleProperty（金币）优先取货币图标，不走物�
     const { RuntimeCardRepository: Repository } = runtime<{ RuntimeCardRepository: new () => RuntimeCardRepository }>('CardRepository', {
         '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
         '../common/ResTypes': {
+            ResBarCell: { RoleProperty: 'roleProperty', Item: 'item', Unknown: 'unknown' },
             resBarCellOfRefId: (refId: number) => refId === 7
                 ? { refId, kind: 'roleProperty', key: 'gold', icon: '图标_铜币', iconIsPath: false, name: '银币' }
                 : { refId, kind: 'unknown', key: '', icon: '', iconIsPath: false, name: '' },

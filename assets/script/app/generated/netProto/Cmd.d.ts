@@ -6519,6 +6519,49 @@
 
     
 
+    declare class CmdPvpTreasureInfo {
+        treasureId: number;
+        level: number;
+        star: number;
+    }
+
+    
+
+    declare class CmdPvpTreasureInfoListReqMsg {
+    }
+
+    
+
+    declare class CmdPvpTreasureInfoListRspMsg {
+        infos?: (CmdPvpTreasureInfo[]|null);
+    }
+
+    
+
+    declare class CmdPvpTreasureUpLevelReqMsg {
+        treasureId: number;
+    }
+
+    
+
+    declare class CmdPvpTreasureUpLevelRspMsg {
+        info: CmdPvpTreasureInfo;
+    }
+
+    
+
+    declare class CmdPvpTreasureUpStarReqMsg {
+        treasureId: number;
+    }
+
+    
+
+    declare class CmdPvpTreasureUpStarRspMsg {
+        info: CmdPvpTreasureInfo;
+    }
+
+    
+
     declare enum MessageId {
         CmdTakeDayChallengeActRewardRspMsg = 1731012380,
         CmdTakeDayActProgressRewardRspMsg = 381806326,
@@ -6703,6 +6746,14 @@
         CmdPvpGradeRewardRspMsg = 1849483705,
         CmdStartBattleRspMsg = 1785200541,
         CmdFinishBattleRspMsg = 975557688,
+        CmdTowerDefenceActiveRspMsg = 1422538102,
+        CmdTowerDefenceLevelUpRspMsg = 744630881,
+        CmdTowerDefenceGradeUpRspMsg = 1360180300,
+        CmdTowerDefenceUpRspMsg = 1554141473,
+        CmdTowerDefenceInfoListRspMsg = 1676266192,
+        CmdPvpTreasureInfoListRspMsg = 1161786350,
+        CmdPvpTreasureUpLevelRspMsg = 256551731,
+        CmdPvpTreasureUpStarRspMsg = 1135289359,
         CmdGetRankRspMsg = 345265589,
         CmdGetChapterFirstPassListRspMsg = 518424945,
         CmdGetChapterFirstPassRewardRspMsg = 1035774786,
@@ -7889,6 +7940,13 @@ declare type MessageProtoName =
 | "CmdPvpWallSkinUpStarRspMsg"
 | "CmdPvpWallSelectReqMsg"
 | "CmdPvpWallSelectRspMsg"
+| "CmdPvpTreasureInfo"
+| "CmdPvpTreasureInfoListReqMsg"
+| "CmdPvpTreasureInfoListRspMsg"
+| "CmdPvpTreasureUpLevelReqMsg"
+| "CmdPvpTreasureUpLevelRspMsg"
+| "CmdPvpTreasureUpStarReqMsg"
+| "CmdPvpTreasureUpStarRspMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -8192,6 +8250,9 @@ declare type ReqMsgProtoName =
 | "CmdPvpWallUpSkillLevelReqMsg"
 | "CmdPvpWallSkinUpStarReqMsg"
 | "CmdPvpWallSelectReqMsg"
+| "CmdPvpTreasureInfoListReqMsg"
+| "CmdPvpTreasureUpLevelReqMsg"
+| "CmdPvpTreasureUpStarReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

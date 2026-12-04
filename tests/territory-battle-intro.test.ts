@@ -1041,7 +1041,7 @@ test('★★★过场要认得"去匹配"这条去向：与去战场共用一个
     assert.ok(commit.includes("nav.route === 'matching'"), '`commitBattleNav` 要按去向分流');
     assert.ok(commit.includes('ProcedureManager.navigate(GameRoute.Matching, nav.entry)'),
         '匹配那条走 `GameRoute.Matching`');
-    assert.ok(commit.includes("kind: 'enterBattle', payload: nav.payload"), '战场那条保持原样');
+    assert.ok(commit.includes("kind: TerritoryIntent.EnterBattle, payload: nav.payload"), '战场那条保持原样');
     // 匹配没有在途请求 ⇒ 起演那一刻就把去向记下来（`hold` 立刻结束），
     // 否则会白等 3 秒超时（云静止 3 秒，玩家以为卡死）。
     const start = page.slice(page.indexOf('playMatchingIntro(entry: IMatchingEntryParams): boolean'),
@@ -1066,7 +1066,7 @@ test('★★★普通关 / 首领关按 `pve.mode` 分流：`mode` 不在 payloa
     assert.ok(commit.includes('battleParams: nav.payload.battleParams'), '开战参数要交出去（匹配页负责发请求）');
     assert.ok(commit.includes('pve: nav.payload.pve'), '`pve` 必须原样透传（否则打完不回写领地进度）');
     // 首领关（defence）仍然直进战场，且必须带上服务端那份 `battle`。
-    assert.ok(commit.includes("kind: 'enterBattle', payload: nav.payload"), '首领关直进战场');
+    assert.ok(commit.includes("kind: TerritoryIntent.EnterBattle, payload: nav.payload"), '首领关直进战场');
 });
 
 test('★★★宿主必须把领地地图交给主城页（否则宝箱匹配永远走不到过场）', () => {
@@ -1108,9 +1108,9 @@ test('★★★关弹窗之前必须先声明「这是过场关的」：否则�
     const close = source.slice(source.indexOf('closeBattleIntroPopups(): void'),
         source.indexOf('playMatchingIntro(entry: IMatchingEntryParams)'));
     assert.ok(close.length > 0, '找不到 closeBattleIntroPopups 的实现');
-    assert.ok(close.includes("this.sendIntent({ kind: 'keepBattleRequest' })"),
+    assert.ok(close.includes("this.sendIntent({ kind: TerritoryIntent.KeepBattleRequest })"),
         '关弹窗前必须发 keepBattleRequest（让 model 别把这次关窗当成"玩家放弃"）');
-    assert.ok(close.indexOf("kind: 'keepBattleRequest'") < close.indexOf('this.closePopup(LevelInfoPanel)'),
+    assert.ok(close.indexOf("kind: TerritoryIntent.KeepBattleRequest") < close.indexOf('this.closePopup(LevelInfoPanel)'),
         '顺序：先声明，再关窗 —— 反过来的话 closeDetail 已经把交互号换了');
 });
 
@@ -1132,7 +1132,7 @@ test('★★★跳转发出后要盯「流程切换落定」：没接手就当�
     const fail = source.slice(source.indexOf('private failBattleIntro(reason: string)'),
         source.indexOf('private restoreBattleIntroScene'));
     assert.ok(fail.includes('this.restoreBattleIntroScene(hud)'), '要把主界面还回去');
-    assert.ok(fail.includes("this.sendIntent({ kind: 'cancelBattleStart' })"),
+    assert.ok(fail.includes("this.sendIntent({ kind: TerritoryIntent.CancelBattleStart })"),
         '不复位在途开战态的话「开始战斗」会变成死按钮');
     assert.ok(fail.includes('FW.showTip(COMMON_TEXTS.territoryBattleEnterFailed)'), '必须告诉玩家为什么没进去');
     // HUD 句柄两种时机都要找得到：`in` 段没播完（battleIntro 还在）或已交给 abandon（只剩 leftover）

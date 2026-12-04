@@ -1,5 +1,4 @@
-import type { ZCAttackProfile, ZCDeckBonuses, ZCDeckCard, ZCUnitDefinition } from './ZCCombatCatalog';
-import { rarityDisplayName, rarityRank, ZC_CARD_TYPE_NAMES, ZCCardType, ZCCombatEventType, ZCSkillTrigger } from './ZCCombatCatalog';
+import { type ZCAttackProfile, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition, rarityDisplayName, rarityRank, ZC_CARD_TYPE_NAMES, ZCCardType, ZCCombatEventType, ZCSkillTrigger } from './ZCCombatCatalog';
 import type { ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import type { IZCRuntimeCatalogs } from './ZCRuntimeConfigStore';
 import { ZCCombatSystem } from './systems/ZCCombatSystem';

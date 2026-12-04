@@ -513,10 +513,10 @@ export class ZCSnapshotCodec {
             check(integer(projectile.sourceUnitId) && projectile.sourceUnitId > 0 && projectile.sourceUnitId < data.nextUnitId, `${path}.sourceUnitId`);
             check(typeof projectile.sourceCardId === 'string', `${path}.sourceCardId`);
             check(oneOf(Object.values(ZCCombatTargetKind), projectile.targetKind), `${path}.targetKind`);
-            check(projectile.targetKind === 'unit'
+            check(projectile.targetKind === ZCCombatTargetKind.Unit
                 ? integer(projectile.targetId) && projectile.targetId > 0 && projectile.targetId < data.nextUnitId
                 : validHexId(projectile.targetId), `${path}.targetId`);
-            check(projectile.targetUnitId === (projectile.targetKind === 'unit' ? projectile.targetId : null), `${path}.targetUnitId`);
+            check(projectile.targetUnitId === (projectile.targetKind === ZCCombatTargetKind.Unit ? projectile.targetId : null), `${path}.targetUnitId`);
             for (const key of ['x', 'y', 'previousX', 'previousY', 'fromX', 'fromY', 'toX', 'toY', 'velocityX', 'velocityY']) check(Number.isFinite(projectile[key]), `${path}.${key}`);
             check(Number.isFinite(projectile.velocityX) && Number.isFinite(projectile.velocityY) && Number.isFinite(Math.hypot(projectile.velocityX, projectile.velocityY)) && Math.hypot(projectile.velocityX, projectile.velocityY) > 0, `${path}.velocity`);
             for (const key of ['baseDamage', 'damage', 'radius', 'collisionRadius', 'startedAt']) check(nonnegative(projectile[key]), `${path}.${key}`);

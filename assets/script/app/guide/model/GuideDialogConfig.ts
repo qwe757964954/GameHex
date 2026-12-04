@@ -18,19 +18,26 @@ export interface GuideDialogLine {
     readonly speaker: string;
     readonly content: string;
 }
+/** GuidePortraitAsset 的 kind 取值。 */
+export enum GuidePortraitAssetKind {
+    Sprite = 'sprite',
+    Prefab = 'prefab',
+}
+
+
 
 /**
  * 说话人的立绘来源：sprite 是单张静图，prefab 是骨骼动画，两者都不需要单独出立绘。
  */
 export interface GuidePortraitAsset {
-    readonly kind: 'sprite' | 'prefab';
+    readonly kind: GuidePortraitAssetKind.Sprite | GuidePortraitAssetKind.Prefab;
     /** `sprite` = 图片资源路径（不带 `/spriteFrame`）；`prefab` = prefab 路径。 */
     readonly asset: string;
 }
 
 const GUIDE_PORTRAITS = {
-    埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_elis' },
-    豌豆游侠: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
+    埃莉斯: { kind: GuidePortraitAssetKind.Sprite, asset: 'image/guide/guide_elis' },
+    豌豆游侠: { kind: GuidePortraitAssetKind.Prefab, asset: 'skel/豌豆射手/豌豆射手' },
 } as const;
 
 /** 已登记的说话人。写错名字编译期就报错。 */
@@ -54,7 +61,7 @@ export function getGuidePortraitAsset(speaker: string): GuidePortraitAsset | nul
 export function getGuidePortraitLoadPath(speaker: string): string | null {
     const portrait = getGuidePortraitAsset(speaker);
     if (!portrait) return null;
-    return portrait.kind === 'sprite' ? spriteFramePathOf(portrait.asset) : portrait.asset;
+    return portrait.kind === GuidePortraitAssetKind.Sprite ? spriteFramePathOf(portrait.asset) : portrait.asset;
 }
 
 /** 解析台词表。缺 `id` / `content` 的行丢弃（半行数据无法播放）。 */

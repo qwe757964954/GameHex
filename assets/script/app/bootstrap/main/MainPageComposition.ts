@@ -7,7 +7,7 @@ import { FW } from '../../../framework/FW';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { IPopupOpenParams } from '../../../framework/ui/PopupDef';
 import { CardLineupController } from '../../card/CardLineupController';
-import { CardLineupUiEvent, type CardLineupOutput } from '../../card/CardLineupEvents';
+import { CardLineupOutput, CardLineupUiEvent, type CardLineupOutputEvent } from '../../card/CardLineupEvents';
 import { CardLineupPage } from '../../card/CardLineupPage';
 import type { ICardUpgradeOpenData } from '../../card/CardPresentations';
 import { cardRepository } from '../../card/CardRepository';
@@ -17,16 +17,17 @@ import { CommonTips } from '../../common/CommonTips';
 import { LeagueCreatePage } from '../../league/LeagueCreatePage';
 import { LeagueInfoPage } from '../../league/LeagueInfoPage';
 import { LeagueJoinController } from '../../league/LeagueJoinController';
-import { LeagueJoinEvent, type ILeagueJoinView, type LeagueJoinOutput } from '../../league/LeagueJoinEvents';
+import { LeagueJoinEvent, type ILeagueJoinView, type LeagueJoinOutputEvent, LeagueJoinOutput } from '../../league/LeagueJoinEvents';
 import { leagueRepository } from '../../league/LeagueRepository';
 import { LeagueTabController } from '../../league/LeagueTabController';
-import { LeagueTabEvent, type LeagueTabOutput } from '../../league/LeagueTabEvents';
+import { LeagueTabEvent, type LeagueTabOutputEvent, LeagueTabOutput } from '../../league/LeagueTabEvents';
 import { LeagueTabPage } from '../../league/LeagueTabPage';
 import { isLevelPassed } from '../../main/BattleLevelPassed';
+import { WALL_ENTRANCE_URL } from '../../main/MainEntranceRoute';
 import {
     EMPTY_ENTRANCE_PLAYER_STATE,
     indexOpenRowsByRefId,
-    isEntranceRowVisible,
+    findBlockingEntranceCondition,
     type EntranceVisibleRow,
 } from '../../main/MainEntranceVisible';
 import { MainPage } from '../../main/MainPage';
@@ -40,15 +41,16 @@ import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
 import { RoleComposePopup } from '../../role/RoleComposePopup';
 import { RoleController, type IRoleGemDialog } from '../../role/RoleController';
 import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
-import { RoleEvent, type RoleOutput } from '../../role/RoleEvents';
+import { RoleEvent, type RoleOutputEvent, RoleOutput } from '../../role/RoleEvents';
 import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
 import { RoleGongMingPopup } from '../../role/RoleGongMingPopup';
 import { RolePage } from '../../role/RolePage';
+import { ROLE_TEXTS } from '../../role/RoleTexts';
 import { roleRepository } from '../../role/RoleRepository';
-import type { IRoleSnapshot } from '../../role/RoleTypes';
+import { type IRoleSnapshot, RoleGemChange } from '../../role/RoleTypes';
 import { storeAction } from '../../store/StoreActions';
 import { StoreController } from '../../store/StoreController';
-import { StoreEvent, type StoreOutput } from '../../store/StoreEvents';
+import { StoreEvent, type StoreOutputEvent, StoreOutput } from '../../store/StoreEvents';
 import { StorePage } from '../../store/StorePage';
 import { TerritoryEntry } from '../../territory/application/TerritoryEntry';
 import { TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
@@ -212,7 +214,7 @@ export class MainPageComposition extends ControllerBase {
                 // 卸下（`down`）不播 —— 需求只要「镶嵌成功」这一拍。页面自己那几处（宝石详情）另外播。
                 async change(change, caller) {
                     const status = await roleRepository.changeGem(change, caller);
-                    if (status === NetRequestStatus.Ok && change.kind !== 'down') FW.playSound(GAME_AUDIO.upgradeSuccess);
+                    if (status === NetRequestStatus.Ok && change.kind !== RoleGemChange.Down) FW.playSound(GAME_AUDIO.upgradeSuccess);
                     return status;
                 },
                 async preview(caller) {
@@ -267,44 +269,44 @@ export class MainPageComposition extends ControllerBase {
             repository: leagueRepository,
         });
     }
-    private onCardOutput(output: CardLineupOutput): void {
+    private onCardOutput(output: CardLineupOutputEvent): void {
         switch (output.kind) {
-            case 'openEditor':
+            case CardLineupOutput.OpenEditor:
                 this.openPopup(LineupBoardPage);
                 return;
-            case 'openUpgrade':
+            case CardLineupOutput.OpenUpgrade:
                 this.openPopup(CardUpgradePage, {
                     userData: { card: output.card, cardId: output.card.id, level: output.level } satisfies ICardUpgradeOpenData,
                 });
                 return;
-            case 'failed':
+            case CardLineupOutput.Failed:
                 reportMainPageFailure(output.error);
                 return;
         }
     }
     /** `rolePage` 与 `roleController` 同生共死：mountRole 先挂页面再建控制器，dispose 先摘监听再置空，走到这里页面必然已挂载。 */
-    private onRoleOutput(output: RoleOutput<IRoleSnapshot>): void {
+    private onRoleOutput(output: RoleOutputEvent<IRoleSnapshot>): void {
         switch (output.kind) {
-            case 'render':
+            case RoleOutput.Render:
                 void this.rolePage.renderSnapshot(output.snapshot).catch(reportMainPageFailure);
                 if (output.snapshot.leadInfo) {
                     void this.presentRoleSkin(output.snapshot.leadInfo.leadSkinSelect?.skinId)
                         .catch(reportMainPageFailure);
                 }
                 return;
-            case 'selectBag':
+            case RoleOutput.SelectBag:
                 this.rolePage.selectBag(output.tab);
                 return;
-            case 'showBag':
+            case RoleOutput.ShowBag:
                 void this.rolePage.showBag(output.tab, output.filter, output.filterName).catch(reportMainPageFailure);
                 return;
-            case 'openTalent':
+            case RoleOutput.OpenTalent:
                 this.openPopup(MilitiaTalentPage);
                 return;
-            case 'openWall':
+            case RoleOutput.OpenWall:
                 void this.openRoleWall().catch(reportMainPageFailure);
                 return;
-            case 'openEquipInfo':
+            case RoleOutput.OpenEquipInfo:
                 this.openPopup(RoleEquipInfoPopup, {
                     userData: {
                         partId: output.partId || (output.bagUniqueId ? 0 : 1),
@@ -312,49 +314,58 @@ export class MainPageComposition extends ControllerBase {
                     },
                 });
                 return;
-            case 'openEquipEvolve':
+            case RoleOutput.OpenEquipEvolve:
                 this.openPopup(EquipEvolvePage, { userData: { partId: output.partId, tab: output.tab } });
                 return;
-            case 'decomposeDone':
+            case RoleOutput.DecomposeDone:
                 if (output.status === NetRequestStatus.Ok && output.rewards.length) FW.ShowReward([...output.rewards]);
                 void this.rolePage.finishDecompose(output).catch(reportMainPageFailure);
                 return;
-            case 'openGemInfo':
+            case RoleOutput.OpenGemInfo:
                 this.openPopup(RoleGemInfoPopup, { userData: { gemId: output.gemId } });
                 return;
-            case 'openGongMing':
+            case RoleOutput.OpenGongMing:
                 this.openPopup(RoleGongMingPopup);
                 return;
-            case 'tip':
+            case RoleOutput.Tip:
                 FW.showTip(output.text);
                 return;
-            case 'failed':
+            case RoleOutput.Failed:
                 reportMainPageFailure(output.error);
                 return;
         }
     }
     private async openRoleWall(): Promise<void> {
-        const rows = await this.context.configs.getTable<EntranceVisibleRow & { url: string; tipShow?: string }>(OPEN_TABLE);
+        const rows = await this.context.configs.getTable<EntranceVisibleRow & { url?: string }>(OPEN_TABLE);
         if (this.isDisposed || !this.rolePage?.enabledInHierarchy) return;
-        const row = rows.find(entry => entry.url === 'TabWalls');
+        const row = rows.find(entry => entry.url === WALL_ENTRANCE_URL);
         if (!row) throw new Error('open 表缺少城墙入口 TabWalls');
 
         const role = readRoleRow();
-        const canOpen = isEntranceRowVisible(row, indexOpenRowsByRefId(rows), {
+        if (!role) {
+            FW.showTip(ROLE_TEXTS.roleDataLoading);
+            return;
+        }
+        const blocked = findBlockingEntranceCondition(row, indexOpenRowsByRefId(rows), {
             ...EMPTY_ENTRANCE_PLAYER_STATE,
-            hasRole: !!role,
-            roleLevel: toCount(role?.lv),
+            hasRole: true,
+            roleLevel: toCount(role.lv),
             isLevelPassed,
         });
-        if (canOpen) this.openPopup(WallPage);
-        else if (row.tipShow) FW.showTip(row.tipShow);
+        if (!blocked) {
+            this.openPopup(WallPage);
+            return;
+        }
+        const level = blocked.param?.value;
+        FW.showTip(blocked.type === 'roleLevel' && typeof level === 'number'
+            ? ROLE_TEXTS.pageLocked(level) : ROLE_TEXTS.wallLocked);
     }
-    private onStoreOutput(output: StoreOutput, source: object): void {
+    private onStoreOutput(output: StoreOutputEvent, source: object): void {
         if (source !== this.storeController) return;
-        if (output.kind === 'failed') reportMainPageFailure(output.error);
+        if (output.kind === StoreOutput.Failed) reportMainPageFailure(output.error);
     }
-    private onLeagueTabOutput(output: LeagueTabOutput): void {
-        if (output.kind === 'failed') {
+    private onLeagueTabOutput(output: LeagueTabOutputEvent): void {
+        if (output.kind === LeagueTabOutput.Failed) {
             reportMainPageFailure(output.error);
             return;
         }
@@ -367,22 +378,22 @@ export class MainPageComposition extends ControllerBase {
             join.start();
         }
     }
-    private onLeagueJoinOutput(output: LeagueJoinOutput, source: object): void {
+    private onLeagueJoinOutput(output: LeagueJoinOutputEvent, source: object): void {
         if (source !== this.leagueJoin) return;
         switch (output.kind) {
-            case 'render':
+            case LeagueJoinOutput.Render:
                 this.leagueJoinView?.render(output.rows);
                 return;
-            case 'tip':
+            case LeagueJoinOutput.Tip:
                 FW.showTip(output.text);
                 return;
-            case 'joined':
+            case LeagueJoinOutput.Joined:
                 EventMgr.instance.emit(LeagueTabEvent.Joined);
                 return;
-            case 'openCreate':
+            case LeagueJoinOutput.OpenCreate:
                 this.openPopup(LeagueCreatePage);
                 return;
-            case 'openUnion':
+            case LeagueJoinOutput.OpenUnion:
                 this.openPopup(LeagueInfoPage, { userData: { union: output.union } });
                 return;
         }

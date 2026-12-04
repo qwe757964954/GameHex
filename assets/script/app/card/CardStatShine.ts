@@ -12,8 +12,7 @@
  * 唯一新增的是**错峰**：属性条有 6 条、竖着排，六条同时扫会读成「整块面板亮了一下」；
  * 逐条往下错开 {@link STAT_SHINE_STAGGER} 才看得出「一条条被打亮」。
  */
-import { shineOpacityAt, shineSweepAt, SLOT_BEAM_LAYERS } from './CardUpgradedTimeline';
-import type { IShineLayerSpec } from './CardUpgradedTimeline';
+import { shineOpacityAt, shineSweepAt, SLOT_BEAM_LAYERS, type IShineLayerSpec } from './CardUpgradedTimeline';
 
 /** 单条扫过的时长（与升级成功页的 `SHINE_DURATION` 同量级：0.55~0.65s 是「扫过」而不是「闪一下」）。 */
 export const STAT_SHINE_SECONDS = 0.62;

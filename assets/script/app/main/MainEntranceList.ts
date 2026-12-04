@@ -23,10 +23,9 @@ import { WallPage } from '../wall/view/WallPage';
 import { ChatPage } from '../chat/ChatPage';
 import { MainTabHost } from './MainTabHost';
 import { RedDot } from '../common/RedDot';
-import { resolveAllRdExprs } from '../rd/RdExprResolver';
-import type { RdExprResolveResult } from '../rd/RdExprResolver';
+import { resolveAllRdExprs, type RdExprResolveResult } from '../rd/RdExprResolver';
 import { RdExprBinding } from '../rd/RedDotBinding';
-import { EntrancePopupKey, resolveEntranceRoute } from './MainEntranceRoute';
+import { EntrancePopupKey, resolveEntranceRoute, EntranceRoute } from './MainEntranceRoute';
 import {
     collectEntranceItems,
     EntranceBelond,
@@ -36,12 +35,7 @@ import {
     normalizeBelond,
     OpenRowLike,
 } from './MainEntranceTypes';
-import {
-    EMPTY_ENTRANCE_PLAYER_STATE,
-    indexOpenRowsByRefId,
-    isEntranceRowVisible,
-} from './MainEntranceVisible';
-import type { EntrancePlayerState } from './MainEntranceVisible';
+import { EMPTY_ENTRANCE_PLAYER_STATE, indexOpenRowsByRefId, isEntranceRowVisible, type EntrancePlayerState } from './MainEntranceVisible';
 import { isLevelPassed } from './BattleLevelPassed';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
@@ -326,7 +320,7 @@ export class MainEntranceList extends Component {
         if (!item) return;
 
         const route = resolveEntranceRoute(item.url);
-        if (route.kind === 'none') {
+        if (route.kind === EntranceRoute.None) {
             // 能点与否由可见性决定，与界面有没有做无关，这里只留痕、不隐藏。
             console.warn(
                 `[MainEntranceList] 入口 refId=${item.refId}（${item.url || '未配置 url'}）还没有界面，忽略点击`,

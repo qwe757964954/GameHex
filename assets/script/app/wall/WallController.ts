@@ -4,7 +4,7 @@ import * as PvpWallService from '../battle/PvpWallService';
 import { readItemCounts } from '../card/ItemBag';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { WallEvent, type WallIntent, type WallOutput } from './WallEvents';
+import { WallEvent, type WallIntentEvent, type WallOutputEvent, WallOutput, WallIntent } from './WallEvents';
 import * as WallRepository from './WallRepository';
 import { WallModel, type IWallAction } from './model/WallModel';
 
@@ -31,56 +31,56 @@ export class WallController extends ControllerBase {
         void this.load();
     }
 
-    private readonly onIntent = (intent: WallIntent, source: object): void => {
+    private readonly onIntent = (intent: WallIntentEvent, source: object): void => {
         if (source !== this.caller) return;
-        if (intent.kind === 'item') {
-            this.emit({ kind: 'item', id: intent.id });
+        if (intent.kind === WallIntent.Item) {
+            this.emit({ kind: WallOutput.Item, id: intent.id });
             return;
         }
         if (this.pending) return;
-        if (intent.kind === 'retry') {
+        if (intent.kind === WallIntent.Retry) {
             void this.load();
             return;
         }
         const model = this.model;
         if (!model) return;
-        if (intent.kind === 'tab') {
+        if (intent.kind === WallIntent.Tab) {
             model.tab = intent.tab;
             this.render();
             return;
         }
         const state = model.present(readItemCounts());
-        if (intent.kind === 'preview') {
+        if (intent.kind === WallIntent.Preview) {
             if (state.cards.some(card => card.type === intent.id)) model.previewType = intent.id;
             this.render();
             return;
         }
-        const action = intent.kind === 'upgrade' ? state.upgrade : intent.kind === 'upgradeSkin' ? state.upgradeSkin
-            : intent.kind === 'equip' ? state.equip : intent.kind === 'skill'
+        const action = intent.kind === WallIntent.Upgrade ? state.upgrade : intent.kind === WallIntent.UpgradeSkin ? state.upgradeSkin
+            : intent.kind === WallIntent.Equip ? state.equip : intent.kind === WallIntent.Skill
                 ? state.skillRows.find(row => row.id === intent.id)?.action : undefined;
         if (!action?.enabled) return;
         if (!action.affordable) {
             const cost = action.costs.find(entry => entry.owned < entry.number);
-            if (intent.kind === 'upgradeSkin' && !state.preview.owned && cost) {
-                this.emit({ kind: 'item', id: cost.id });
+            if (intent.kind === WallIntent.UpgradeSkin && !state.preview.owned && cost) {
+                this.emit({ kind: WallOutput.Item, id: cost.id });
             } else {
                 this.tip(TEXT.cost);
             }
             return;
         }
         switch (intent.kind) {
-            case 'upgrade':
+            case WallIntent.Upgrade:
                 void this.write(action, () => PvpWallService.upgradeWall(this.caller), wall => model.applyWall(wall));
                 break;
-            case 'skill':
+            case WallIntent.Skill:
                 void this.write(action, () => PvpWallService.upgradeWallSkill(intent.id, this.caller),
                     skill => model.applySkill(skill));
                 break;
-            case 'upgradeSkin':
+            case WallIntent.UpgradeSkin:
                 void this.write(action, () => PvpWallService.upgradeWallSkin(state.preview.type, this.caller),
                     skin => model.applySkin(skin));
                 break;
-            case 'equip':
+            case WallIntent.Equip:
                 void this.write(action, () => PvpWallService.selectWallSkin(state.preview.type, this.caller),
                     wall => model.applyWall(wall));
                 break;
@@ -143,14 +143,14 @@ export class WallController extends ControllerBase {
     }
 
     private readonly render = (): void => {
-        this.emit({ kind: 'render', state: this.model?.present(readItemCounts()) ?? null, pending: this.pending });
+        this.emit({ kind: WallOutput.Render, state: this.model?.present(readItemCounts()) ?? null, pending: this.pending });
     };
 
     private tip(text: string): void {
-        this.emit({ kind: 'tip', text });
+        this.emit({ kind: WallOutput.Tip, text });
     }
 
-    private emit(output: WallOutput): void {
+    private emit(output: WallOutputEvent): void {
         EventMgr.instance.emit(WallEvent.Output, output, this);
     }
 }

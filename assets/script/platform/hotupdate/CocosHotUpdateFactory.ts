@@ -1,6 +1,5 @@
 import type { NetworkTransport } from '../../core/network/NetworkTransport';
-import { HotUpdatePlatform } from '../../core/update/HotUpdateTypes';
-import type { IHotUpdateConfig, IHotUpdateManagerDependencies, IHotUpdateNativePlan } from '../../core/update/HotUpdateTypes';
+import { HotUpdatePlatform, type IHotUpdateConfig, type IHotUpdateManagerDependencies, type IHotUpdateNativePlan } from '../../core/update/HotUpdateTypes';
 import { EngineMain } from '../../engine/EngineMain';
 import { CocosBundleRuntime } from './CocosBundleRuntime';
 import { CocosHotUpdateStore } from './CocosHotUpdateStore';

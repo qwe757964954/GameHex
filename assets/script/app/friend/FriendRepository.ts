@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「好友」的数据端口：缓存 + 配置表 + 网络请求。
  *
@@ -24,21 +24,7 @@ import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toIdString } from '../net/RequestGuard';
-import {
-    friendFingerprint,
-    IFriendConfig,
-    IFriendPatch,
-    IFriendRow,
-    leftTimes,
-    normalizeFriendRow,
-    normalizeFriendRows,
-    parseFriendConfig,
-    pickPatchedCmd,
-    readFriendCounters,
-    SearchParse,
-    sentCount,
-    takenCount,
-} from './FriendTable';
+import { friendFingerprint, IFriendConfig, IFriendPatch, IFriendRow, leftTimes, normalizeFriendRow, normalizeFriendRows, parseFriendConfig, pickPatchedCmd, readFriendCounters, SearchParseEvent, sentCount, takenCount, SearchParse } from './FriendTable';
 import {
     RequestdFriendAgreeOneKey,
     RequestdFriendRefreshSuggest,
@@ -103,7 +89,7 @@ export interface IFriendRepository {
     blackRemove(targetId: string, caller?: object): Promise<FriendRequestResult>;
 
     /** 搜索（`parseSearch` 的结果直接传进来）。 */
-    search(parsed: SearchParse, caller?: object): Promise<FriendRequestResult>;
+    search(parsed: SearchParseEvent, caller?: object): Promise<FriendRequestResult>;
     /** 「换一批」/ 切到「添加好友」页签时刷新推荐列表。 */
     refreshSuggest(caller?: object): Promise<FriendRequestResult>;
 
@@ -235,11 +221,11 @@ export class RuntimeFriendRepository implements IFriendRepository {
         return this.request((id) => new RequestFriendBlackRemove({ targetId: id }, caller), targetId);
     }
 
-    async search(parsed: SearchParse, caller?: object): Promise<FriendRequestResult> {
-        if (parsed.kind !== 'id' && parsed.kind !== 'name') return NetRequestStatus.Failed;
+    async search(parsed: SearchParseEvent, caller?: object): Promise<FriendRequestResult> {
+        if (parsed.kind !== SearchParse.Id && parsed.kind !== SearchParse.Name) return NetRequestStatus.Failed;
         // 先清空推荐列表，再把结果放进去（搜不到就是空列表）
         this.suggestRaw = [];
-        const body = parsed.kind === 'id'
+        const body = parsed.kind === SearchParse.Id
             ? { targetId: String(parsed.id), targetName: '' }
             : { targetId: '0', targetName: parsed.name };
         return this.send(() => new RequestFriendsSearch(body, caller, (rsp) => {

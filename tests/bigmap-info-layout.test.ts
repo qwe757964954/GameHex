@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { BigMapUiEvent } from '../assets/script/app/bigmap/application/BigMapEvents';
+import { BigMapIntent, BigMapUiEvent } from '../assets/script/app/bigmap/application/BigMapEvents';
 import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
 import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
@@ -64,7 +64,7 @@ function makePopup() {
         if (id.endsWith('/PopupBase')) return { PopupBase: class { close(reason: number) { this.onClose(reason); } onClose(_reason: number) {} } };
         if (id.endsWith('/PopupDef')) return { PopupCloseReason: { Force: 3, CloseButton: 2 } };
         if (id.endsWith('/EventMgr')) return { EventMgr };
-        if (id.endsWith('/BigMapEvents')) return { BigMapUiEvent };
+        if (id.endsWith('/BigMapEvents')) return { BigMapIntent, BigMapUiEvent };
         if (id.endsWith('/BigMapSkin')) return { BIGMAP_HUD_COLORS: { ink: {} } };
         return {};
     } });

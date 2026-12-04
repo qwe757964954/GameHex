@@ -1,6 +1,6 @@
 import { _decorator, Button, CCInteger, Component } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { RoleEvent } from './RoleEvents';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import type { RoleNavId } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
@@ -23,6 +23,6 @@ export class RoleNavItem extends Component {
     }
 
     private onClick = (): void => {
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'nav', navId: this.navId });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Nav, navId: this.navId });
     };
 }

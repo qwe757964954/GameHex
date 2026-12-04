@@ -1,4 +1,4 @@
-import { TerritoryUiEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryUiEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -42,6 +42,7 @@ test('关卡提示敌军列表内容上移半张卡，卡牌不会被视口裁�
 });
 const INFO_CID = '348c9ofeNxCnpCv1PCsTb86';
 const TIP_CID = 'd78f1sE40lINK8FnmHIuvCN';
+const HEADER_CID = '7290dXhoxFHRrPhQS8wKqlq';
 const SLOT_CID = '65cfduF/OVH3retLKbrN8Iu';
 const VSCROLL_CID = '544earF5qRLB4JTuTnSr11+'; // VirtualScrollView
 const REWARD_ITEM = assetPath('ui/common/RewardItem.prefab');
@@ -164,7 +165,7 @@ const at = (objects: Obj[], ref: Obj | undefined): Obj | null => (
         assert.ok(comp, '根节点必须挂 LevelTipPanel');
         assert.equal(root._name, 'LevelTipPanel');
         const expected: Record<string, string> = {
-            titleLabel: 'cc.Label',
+            header: HEADER_CID,
             enemyList: VSCROLL_CID,
             descLabel: 'cc.Label',
         };
@@ -335,7 +336,7 @@ test('关卡界面组件：掉落交给虚拟列表（先 active 再 setTotalCou
     const InfoClass = loadClass('assets/script/app/main/LevelInfoPanel.ts', {
         '../common/RewardItemView': { RewardItemView: class {} },
         '../common/EnemyCardView': { EnemyCardView: class {} },
-        '../territory/application/TerritoryEvents': { TerritoryUiEvent },
+        '../territory/application/TerritoryEvents': { TerritoryIntent, TerritoryUiEvent },
         '../../framework/event/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: { intent: { kind: string } }) => { assert.equal(name, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); } } } },
         '../../framework/ui/PopupBase': { PopupBase: class {} },
         '../../vscrollview/VScrollView': { VirtualScrollView: class {} },
@@ -434,13 +435,14 @@ test('关卡界面组件：掉落交给虚拟列表（先 active 再 setTotalCou
 test('关卡提示组件：敌军全量交给虚拟列表（先 active 再 setTotalCount），关闭只派发提示自己的事件', () => {
     const emitted: string[] = [];
     const TipClass = loadClass('assets/script/app/main/LevelTipPanel.ts', {
-        '../territory/application/TerritoryEvents': { TerritoryUiEvent },
+        '../territory/application/TerritoryEvents': { TerritoryIntent, TerritoryUiEvent },
         '../../framework/event/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: { intent: { kind: string } }) => { assert.equal(name, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); } } } },
         '../../framework/ui/PopupBase': { PopupBase: class { } },
     });
     const panel = new TipClass();
     panel.node = nodeStub();
-    panel.titleLabel = labelStub();
+    let tipTitle = '';
+    panel.header = { setTitle(title: string) { tipTitle = title; } };
     panel.descLabel = labelStub();
     const calls: number[] = [];
     const list = {
@@ -461,7 +463,7 @@ test('关卡提示组件：敌军全量交给虚拟列表（先 active 再 setTo
         description: `描述${i}`,
     }));
     panel.applyContent({ title: '2-2关卡标题', enemies, description: '兜底文案' });
-    assert.equal(panel.titleLabel.string, '2-2关卡标题');
+    assert.equal(tipTitle, '2-2关卡标题');
     // 描述框显示**选中敌人**的描述（蓝湖设计稿口径），默认选中第一个
     assert.equal(panel.descLabel.string, '描述0', '描述框默认显示第一个敌人的描述');
     assert.deepEqual(calls, [5], '条数 = 敌军数量（不截断）');
@@ -512,13 +514,13 @@ test('关卡提示组件：敌军全量交给虚拟列表（先 active 再 setTo
 
 test('关卡提示组件：选中态 —— 点卡切换选中框与描述（蓝湖设计稿口径）', () => {
     const TipClass = loadClass('assets/script/app/main/LevelTipPanel.ts', {
-        '../territory/application/TerritoryEvents': { TerritoryUiEvent },
+        '../territory/application/TerritoryEvents': { TerritoryIntent, TerritoryUiEvent },
         '../../framework/event/EventMgr': { EventMgr: { instance: { emit: () => undefined } } },
         '../../framework/ui/PopupBase': { PopupBase: class { } },
     });
     const panel = new TipClass();
     panel.node = nodeStub();
-    panel.titleLabel = labelStub();
+    panel.header = { setTitle: () => undefined };
     panel.descLabel = labelStub();
     const list = {
         renderItemFn: null as null | ((card: unknown, index: number) => void),

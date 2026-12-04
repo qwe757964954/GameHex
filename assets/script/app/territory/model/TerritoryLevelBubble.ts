@@ -1,5 +1,4 @@
-import type { TerritorySite } from './TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import { type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
 
 /**

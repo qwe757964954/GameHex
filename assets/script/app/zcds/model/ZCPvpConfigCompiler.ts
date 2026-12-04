@@ -30,8 +30,7 @@ import {
     parseUnits,
     refBool, refNullable,
 } from './ZCPvpTableParser';
-import type { ZCPvpTileConfig, ZCPvpTileTypeWeight } from './ZCPvpTileRules';
-import { ZCPvpTileType } from './ZCPvpTileRules';
+import { type ZCPvpTileConfig, type ZCPvpTileTypeWeight, ZCPvpTileType } from './ZCPvpTileRules';
 
 export interface ZCTowerDefinition {
     readonly towerId: number;

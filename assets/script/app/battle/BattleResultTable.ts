@@ -1,6 +1,5 @@
 import { toCount } from '../net/RequestGuard';
-import { parseCmdGoodsList } from '../common/RewardEntries';
-import type { ICmdGoodsLike } from '../common/RewardEntries';
+import { parseCmdGoodsList, type ICmdGoodsLike } from '../common/RewardEntries';
 import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER } from './BattleStartModel';
 
 /**

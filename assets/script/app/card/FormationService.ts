@@ -1,21 +1,21 @@
 import { RequestFormationInfo, RequestFormationOp, RequestFormationSelect } from '../generated/requestMsg/RequestFormationMsg';
 import { GameNet } from '../net/GameNet';
-import { withTimeout } from '../net/RequestGuard';
-import type { GameRequestStatus } from '../net/RequestGuard';
+import { withTimeout, type GameRequestStatus } from '../net/RequestGuard';
 import { READ_TIMEOUT_MS_SLOW, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import type { ZCFormation } from './FormationModel';
-import { FormationSaveOutcome, normalizeFormation, normalizeFormations, normalizeHeroIds, toPositiveInt } from './FormationModel';
+import { type ZCFormation, FormationSaveOutcome, normalizeFormation, normalizeFormations, normalizeHeroIds, toPositiveInt } from './FormationModel';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
 export { normalizeFormation, normalizeFormations } from './FormationModel';
 export type { ZCFormation } from './FormationModel';
+
+
 
 /**
  * 阵型的网络与缓存层；数据模型与校验在 FormationModel。
  */
 
 /** 保存阵型的三态结果。`offline` 与 `failed` 要分开：前者是「没登录 / 没连上」，后者是「服务端没给合法响应」。 */
-export type FormationSaveResult =
+export type FormationSaveResultEvent =
     | { readonly kind: FormationSaveOutcome.Success; readonly formation: ZCFormation }
     | { readonly kind: FormationSaveOutcome.Offline }
     | { readonly kind: FormationSaveOutcome.Failed };
@@ -125,7 +125,7 @@ export async function saveFormation(
     formationId: number,
     heroIds: readonly number[],
     caller?: object,
-): Promise<FormationSaveResult> {
+): Promise<FormationSaveResultEvent> {
     const normalizedId = toPositiveInt(formationId);
     if (normalizedId === null) {
         console.warn('[FormationService] formationId 非法，已取消保存', formationId);
@@ -152,7 +152,7 @@ async function sendFormationOp(
     formationId: number,
     heroIds: number[],
     caller?: object,
-): Promise<FormationSaveResult> {
+): Promise<FormationSaveResultEvent> {
     const session = sessionRevision;
     let response: CmdFormationOpRspMsg | null = null;
     try {

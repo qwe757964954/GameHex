@@ -58416,6 +58416,402 @@ return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpWallSelectRspMsg";
 };
 return CmdPvpWallSelectRspMsg;
 })();
+cmd.CmdPvpTreasureInfo = (function() {
+function CmdPvpTreasureInfo(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureInfo.prototype.treasureId = 0;
+CmdPvpTreasureInfo.prototype.level = 0;
+CmdPvpTreasureInfo.prototype.star = 0;
+CmdPvpTreasureInfo.create = function create(properties) {
+return new CmdPvpTreasureInfo(properties);
+};
+CmdPvpTreasureInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.treasureId);
+writer.uint32(  16).uint32(message.level);
+writer.uint32(  24).uint32(message.star);
+return writer;
+};
+CmdPvpTreasureInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.treasureId = reader.uint32();
+break;
+}
+case 2: {
+message.level = reader.uint32();
+break;
+}
+case 3: {
+message.star = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("treasureId"))
+throw $util.ProtocolError("missing required 'treasureId'", { instance: message });
+if (!message.hasOwnProperty("level"))
+throw $util.ProtocolError("missing required 'level'", { instance: message });
+if (!message.hasOwnProperty("star"))
+throw $util.ProtocolError("missing required 'star'", { instance: message });
+return message;
+};
+CmdPvpTreasureInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureInfo";
+};
+return CmdPvpTreasureInfo;
+})();
+cmd.CmdPvpTreasureInfoListReqMsg = (function() {
+function CmdPvpTreasureInfoListReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureInfoListReqMsg.create = function create(properties) {
+return new CmdPvpTreasureInfoListReqMsg(properties);
+};
+CmdPvpTreasureInfoListReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+return writer;
+};
+CmdPvpTreasureInfoListReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdPvpTreasureInfoListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg";
+};
+return CmdPvpTreasureInfoListReqMsg;
+})();
+cmd.CmdPvpTreasureInfoListRspMsg = (function() {
+function CmdPvpTreasureInfoListRspMsg(properties) {
+this.infos = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureInfoListRspMsg.prototype.infos = $util.emptyArray;
+CmdPvpTreasureInfoListRspMsg.create = function create(properties) {
+return new CmdPvpTreasureInfoListRspMsg(properties);
+};
+CmdPvpTreasureInfoListRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.infos != null && message.infos.length)
+for (let i = 0; i < message.infos.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.encode(message.infos[i], writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdPvpTreasureInfoListRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.infos && message.infos.length))
+message.infos = [];
+message.infos.push($root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdPvpTreasureInfoListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg";
+};
+return CmdPvpTreasureInfoListRspMsg;
+})();
+cmd.CmdPvpTreasureUpLevelReqMsg = (function() {
+function CmdPvpTreasureUpLevelReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureUpLevelReqMsg.prototype.treasureId = 0;
+CmdPvpTreasureUpLevelReqMsg.create = function create(properties) {
+return new CmdPvpTreasureUpLevelReqMsg(properties);
+};
+CmdPvpTreasureUpLevelReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.treasureId);
+return writer;
+};
+CmdPvpTreasureUpLevelReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.treasureId = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("treasureId"))
+throw $util.ProtocolError("missing required 'treasureId'", { instance: message });
+return message;
+};
+CmdPvpTreasureUpLevelReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg";
+};
+return CmdPvpTreasureUpLevelReqMsg;
+})();
+cmd.CmdPvpTreasureUpLevelRspMsg = (function() {
+function CmdPvpTreasureUpLevelRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureUpLevelRspMsg.prototype.info = null;
+CmdPvpTreasureUpLevelRspMsg.create = function create(properties) {
+return new CmdPvpTreasureUpLevelRspMsg(properties);
+};
+CmdPvpTreasureUpLevelRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.encode(message.info, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdPvpTreasureUpLevelRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.info = $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("info"))
+throw $util.ProtocolError("missing required 'info'", { instance: message });
+return message;
+};
+CmdPvpTreasureUpLevelRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg";
+};
+return CmdPvpTreasureUpLevelRspMsg;
+})();
+cmd.CmdPvpTreasureUpStarReqMsg = (function() {
+function CmdPvpTreasureUpStarReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureUpStarReqMsg.prototype.treasureId = 0;
+CmdPvpTreasureUpStarReqMsg.create = function create(properties) {
+return new CmdPvpTreasureUpStarReqMsg(properties);
+};
+CmdPvpTreasureUpStarReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.treasureId);
+return writer;
+};
+CmdPvpTreasureUpStarReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.treasureId = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("treasureId"))
+throw $util.ProtocolError("missing required 'treasureId'", { instance: message });
+return message;
+};
+CmdPvpTreasureUpStarReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg";
+};
+return CmdPvpTreasureUpStarReqMsg;
+})();
+cmd.CmdPvpTreasureUpStarRspMsg = (function() {
+function CmdPvpTreasureUpStarRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdPvpTreasureUpStarRspMsg.prototype.info = null;
+CmdPvpTreasureUpStarRspMsg.create = function create(properties) {
+return new CmdPvpTreasureUpStarRspMsg(properties);
+};
+CmdPvpTreasureUpStarRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.encode(message.info, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdPvpTreasureUpStarRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.info = $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("info"))
+throw $util.ProtocolError("missing required 'info'", { instance: message });
+return message;
+};
+CmdPvpTreasureUpStarRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg";
+};
+return CmdPvpTreasureUpStarRspMsg;
+})();
 cmd.MessageId = (function() {
 const valuesById = {}, values = Object.create(valuesById);
 values[valuesById[1731012380] = "CmdTakeDayChallengeActRewardRspMsg"] = 1731012380;
@@ -58601,6 +58997,14 @@ values[valuesById[45368353] = "CmdPvpInfoRspMsg"] = 45368353;
 values[valuesById[1849483705] = "CmdPvpGradeRewardRspMsg"] = 1849483705;
 values[valuesById[1785200541] = "CmdStartBattleRspMsg"] = 1785200541;
 values[valuesById[975557688] = "CmdFinishBattleRspMsg"] = 975557688;
+values[valuesById[1422538102] = "CmdTowerDefenceActiveRspMsg"] = 1422538102;
+values[valuesById[744630881] = "CmdTowerDefenceLevelUpRspMsg"] = 744630881;
+values[valuesById[1360180300] = "CmdTowerDefenceGradeUpRspMsg"] = 1360180300;
+values[valuesById[1554141473] = "CmdTowerDefenceUpRspMsg"] = 1554141473;
+values[valuesById[1676266192] = "CmdTowerDefenceInfoListRspMsg"] = 1676266192;
+values[valuesById[1161786350] = "CmdPvpTreasureInfoListRspMsg"] = 1161786350;
+values[valuesById[256551731] = "CmdPvpTreasureUpLevelRspMsg"] = 256551731;
+values[valuesById[1135289359] = "CmdPvpTreasureUpStarRspMsg"] = 1135289359;
 values[valuesById[345265589] = "CmdGetRankRspMsg"] = 345265589;
 values[valuesById[518424945] = "CmdGetChapterFirstPassListRspMsg"] = 518424945;
 values[valuesById[1035774786] = "CmdGetChapterFirstPassRewardRspMsg"] = 1035774786;

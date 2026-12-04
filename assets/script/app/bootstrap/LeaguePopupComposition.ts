@@ -5,17 +5,17 @@ import { FW } from '../../framework/FW';
 import { LeagueEditPage } from '../league/LeagueEditPage';
 import { LeagueEditModel, type ILeagueEditParams } from '../league/LeagueEditModel';
 import { LeagueEditController } from '../league/LeagueEditController';
-import { LeagueEditEvent, type LeagueEditOutput } from '../league/LeagueEditEvents';
+import { LeagueEditEvent, type LeagueEditOutputEvent, LeagueEditOutput } from '../league/LeagueEditEvents';
 import { leagueRepository } from '../league/LeagueRepository';
 import { LeagueRewardController } from '../league/LeagueRewardController';
-import { LeagueRewardEvent, type LeagueRewardOutput } from '../league/LeagueRewardEvents';
+import { LeagueRewardEvent, type LeagueRewardOutputEvent, LeagueRewardOutput } from '../league/LeagueRewardEvents';
 import { LeagueStorePage } from '../league/LeagueStorePage';
 import { LeagueDiscountPage } from '../league/LeagueDiscountPage';
 import { LeagueTaskPage } from '../league/LeagueTaskPage';
 import { LeagueNorthRewardPage } from '../league/LeagueNorthRewardPage';
 import { LeagueNorthExpeditionPage } from '../league/LeagueNorthExpeditionPage';
 
-class LeaguePopupComposition extends PopupSession<LeagueEditPage, LeagueEditController, LeagueEditOutput> {
+class LeaguePopupComposition extends PopupSession<LeagueEditPage, LeagueEditController, LeagueEditOutputEvent> {
     constructor(context: IControllerContext, view: LeagueEditPage) {
         super(context, view, LeagueEditEvent.Output);
     }
@@ -27,22 +27,22 @@ class LeaguePopupComposition extends PopupSession<LeagueEditPage, LeagueEditCont
         });
     }
 
-    protected handleOutput(output: LeagueEditOutput): void {
+    protected handleOutput(output: LeagueEditOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case LeagueEditOutput.Render:
                 this.view.render(output.state);
                 break;
-            case 'close':
+            case LeagueEditOutput.Close:
                 this.view.closeByButton();
                 break;
-            case 'tip':
+            case LeagueEditOutput.Tip:
                 FW.showTip(output.text);
                 break;
         }
     }
 }
 
-class LeagueRewardPopupComposition extends PopupSession<PopupBase, LeagueRewardController, LeagueRewardOutput> {
+class LeagueRewardPopupComposition extends PopupSession<PopupBase, LeagueRewardController, LeagueRewardOutputEvent> {
     constructor(context: IControllerContext, view: PopupBase) {
         super(context, view, LeagueRewardEvent.Output);
     }
@@ -53,8 +53,8 @@ class LeagueRewardPopupComposition extends PopupSession<PopupBase, LeagueRewardC
         });
     }
 
-    protected handleOutput(output: LeagueRewardOutput): void {
-        if (output.kind === 'reward') {
+    protected handleOutput(output: LeagueRewardOutputEvent): void {
+        if (output.kind === LeagueRewardOutput.Reward) {
             FW.ShowReward(output.rewards);
         }
     }

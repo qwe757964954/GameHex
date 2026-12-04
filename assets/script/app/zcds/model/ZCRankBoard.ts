@@ -3,8 +3,7 @@
  * 数据完全由本局模型领地统计与后端席位档案实时投影，按领地数量降序及席位固定顺序排列；进行中的对局行隐藏数字占位，仅提示进行中状态。
  */
 
-import { ZCOwner } from './ZCMapConfig';
-import { ownerForSection } from './ZCMapConfig';
+import { ZCOwner, ownerForSection } from './ZCMapConfig';
 import { toCount } from '../../../core/value/Coerce';
 
 /** 一条排行数据。*/
@@ -172,7 +171,6 @@ export function buildSeatHeroLevels(
     }
     return result;
 }
-
 
 /**
  * 名次徽章资源键（设计稿的 `icon_01 / icon_02 / icon_03`）。

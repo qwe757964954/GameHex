@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { parseZCMap, isRandomMapCandidate, ZC_MAP_ID } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { computeSpawnSelectionWeight } from '../assets/script/app/zcds/model/ZCCombatDefaults';
+import { ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
 import * as artPaths from '../assets/script/app/ArtPaths';
 import { assetPath } from './helpers/asset-paths';
 
@@ -49,6 +50,7 @@ function makeGame(
             parseZCMap,
             getZCLocalPlayerCountOverride: () => requestedPlayerCount,
             isRandomMapCandidate,
+            ZCCityMode,
         },
         '../model/ZCCombatDefaults': { computeSpawnSelectionWeight },
         '../model/ZCGameRuntimeConfig': {},

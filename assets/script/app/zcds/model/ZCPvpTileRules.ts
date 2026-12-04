@@ -2,9 +2,8 @@ import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import { ZCCardRarity, ZCCardType, ZCDeckCard } from './ZCCombatCatalog';
 import { ZCPvpTileType } from '../../generated/refGen/ZCConfigEnums';
 import { zcNumericEnumValues } from './ZCEnumValues';
-import type { ZCHexState } from './ZCGameTypes';
+import { type ZCHexState, ZCBuildingType } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
-import { ZCBuildingType } from './ZCGameTypes';
 
 // 地块类型真源在 pvpTile / pvpTileGen 表（登记单 tools/config/config_enums.json）。
 // 数组只是枚举的运行时投影，顺序即声明顺序。

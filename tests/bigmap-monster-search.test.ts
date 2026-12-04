@@ -100,8 +100,8 @@ test('从基地搜索切回世界地图并选中定位，无目标时只提示',
 
 test('探索与攻打共用同一套「能不能打」判定，控制器据此定位而不是另开一套', () => {
     const controller = readFileSync('assets/script/app/bigmap/application/BigMapController.ts', 'utf8');
-    assert.ok(/case 'searchMonster': this\.searchMonster\(\);/.test(controller), '控制器必须接住 searchMonster 意图');
+    assert.ok(/case BigMapIntent\.SearchMonster: this\.searchMonster\(\); break;/.test(controller), '控制器必须接住 searchMonster 意图');
     assert.ok(/bestMonsterToFarm\(\)/.test(controller), '必须复用 model.bestMonsterToFarm()');
     assert.ok(/selectedMonsterId = target\.instanceId/.test(controller), '定位要顺带选中，详情面板才弹得出来');
-    assert.ok(/kind: 'focusWorld'/.test(controller), '定位完要把镜头移过去');
+    assert.ok(/kind: BigMapViewCommand\.FocusWorld/.test(controller), '定位完要把镜头移过去');
 });

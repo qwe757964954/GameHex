@@ -1,5 +1,5 @@
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion } from './LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 /**
  * 联盟商店弹窗。打开读缓存，购买成功后重读；售罄和货币不足在点击分支提示。
  * 列表行宽 556 与视口 550 的 6px 差是 FGUI 原稿，不要改行宽。
@@ -157,7 +157,7 @@ export class LeagueStorePage extends PopupBase {
             return;
         }
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: 'store', id: view.id } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Store, id: view.id } } satisfies ILeagueRewardIntent);
     }
 
     /**

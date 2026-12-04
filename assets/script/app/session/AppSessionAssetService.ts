@@ -15,7 +15,7 @@ interface LoadTask {
     readonly validate?: (value: unknown) => boolean;
 }
 
-const COMMON_ART = ['anniu_01', 'anniu_02', 'btn_close'] as const;
+const COMMON_ART = ['anniu_01', 'anniu_02', 'ui/close/btn_close'] as const;
 const MAX_CONCURRENCY = 4;
 const WARMUP_CONCURRENCY = 2;
 const IDLE_ASSET_PRIORITY = -10;

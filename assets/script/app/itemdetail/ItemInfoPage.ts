@@ -6,8 +6,7 @@ import { RewardItemView } from '../common/RewardItemView';
 import { Toast } from '../common/Toast';
 import { ItemInfoRow } from './ItemInfoRow';
 import { ITEM_DETAIL_TEXTS, formatText } from './ItemDetailTexts';
-import { itemDetailRepository } from './ItemDetailRepository';
-import type { IItemDetailRepository, IItemDetailSnapshot } from './ItemDetailRepository';
+import { itemDetailRepository, type IItemDetailRepository, type IItemDetailSnapshot } from './ItemDetailRepository';
 import type { IItemAccessRef } from './ItemDetailTable';
 import {
     ITEM_INFO_REWARD_ITEM_SIZE,

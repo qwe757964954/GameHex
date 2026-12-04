@@ -1,7 +1,6 @@
-import { ZCCombatTargetKind, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCCombatTargetKind, ZCBuildingType, ZCUnitBattleState, type ZCCombatTarget, type ZCUnitState } from '../ZCGameTypes';
 import { ZCDC_LOG_TARGET_SWITCH } from '../../ZCDCLogSwitch';
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
-import type { ZCCombatTarget, ZCUnitState } from '../ZCGameTypes';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import type { IZCModelServices } from './ZCModelServices';
 import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
@@ -19,18 +18,26 @@ function iterableUnits(units: ReadonlyMap<number, ZCUnitState> | readonly ZCUnit
 export function zcTargetSwitchWatched(): boolean {
     return ZCDC_LOG_TARGET_SWITCH;
 }
+/** IZCDashHit 的 kind 取值。 */
+export enum ZCDashHit {
+    Unit = 'unit',
+    Wall = 'wall',
+    Building = 'building',
+}
+
+
 
 /** 冲刺撞到的那个对象：`x/y` 是最早接触点（冲刺停在这里）。*/
 export interface IZCDashHit {
     /** `unit` = 撞到敌方单位；`wall` / `building` = 撞到城墙 / 建筑（同一个地块 id）。*/
-    readonly kind: 'unit' | 'wall' | 'building';
+    readonly kind: ZCDashHit.Unit | ZCDashHit.Wall | ZCDashHit.Building;
     readonly id: number;
     readonly x: number;
     readonly y: number;
 }
-
+/** 可变 scratch 与对外结果共用 `ZCDashHit`：两套同名枚举互不兼容。 */
 interface IZCMutableDashHit {
-    kind: 'unit' | 'wall' | 'building';
+    kind: ZCDashHit.Unit | ZCDashHit.Wall | ZCDashHit.Building;
     id: number;
     x: number;
     y: number;
@@ -60,7 +67,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
     private readonly selfPosition = { x: 0, y: 0 };
     private readonly targetPosition = { x: 0, y: 0 };
     private readonly candidatePosition = { x: 0, y: 0 };
-    private readonly dashHitScratch: IZCMutableDashHit = { kind: 'unit', id: 0, x: 0, y: 0 };
+    private readonly dashHitScratch: IZCMutableDashHit = { kind: ZCDashHit.Unit, id: 0, x: 0, y: 0 };
     private dashNearest = Infinity;
     private dashBestId = Infinity;
     private dashHit = false;
@@ -170,14 +177,14 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         const monsterId = this.context.priorityMonster ? (this.context.priorityMonster(unit) ?? null) : null;
         const target = monsterId === null
             ? ZCTargetingSystem.acquire(unit, this.targetingContext, false, this.selectionScratch)
-            : { kind: 'building' as const, id: monsterId };
+            : { kind: ZCCombatTargetKind.Building, id: monsterId };
         unit.targetUnitId = null;
         unit.targetWallHexId = null;
         unit.targetBuildingHexId = null;
         if (target) {
-            if (target.kind === 'unit') unit.targetUnitId = target.id;
-            else if (target.kind === 'wall') unit.targetWallHexId = target.id;
-            else if (target.kind === 'building') unit.targetBuildingHexId = target.id;
+            if (target.kind === ZCCombatTargetKind.Unit) unit.targetUnitId = target.id;
+            else if (target.kind === ZCCombatTargetKind.Wall) unit.targetWallHexId = target.id;
+            else if (target.kind === ZCCombatTargetKind.Building) unit.targetBuildingHexId = target.id;
         }
         if (previous !== unit.targetUnitId) delete unit.chase;
     }
@@ -450,14 +457,16 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
             if (other.battleState === ZCUnitBattleState.Dead || other.hp <= 0) continue;
             const otherDefinition = this.context.baseDefinition(other.unitId);
             if (otherDefinition.flying && !definition.canAttackAir) continue;
-            this.considerDashCandidate(definition, 'unit', other.id, this.context.unitPosition(other, this.candidatePosition),
+            this.considerDashCandidate(definition, ZCDashHit.Unit, other.id, this.context.unitPosition(other, this.candidatePosition),
                 otherDefinition.bodyRadius, fromX, fromY, dx, dy);
         }
 
         //  城墙 / 建筑：`current()` 已经把「还是不是合法目标」判完了（墙拆了、建筑没了都会返回 null）。
         const structure = this.current(unit);
         if (structure && structure.kind !== ZCCombatTargetKind.Unit) {
-            this.considerDashCandidate(definition, structure.kind, structure.id, structure, structure.bodyRadius, fromX, fromY, dx, dy);
+            this.considerDashCandidate(definition,
+                structure.kind === ZCCombatTargetKind.Wall ? ZCDashHit.Wall : ZCDashHit.Building,
+                structure.id, structure, structure.bodyRadius, fromX, fromY, dx, dy);
         }
         return this.dashHit ? this.dashHitScratch : null;
     }

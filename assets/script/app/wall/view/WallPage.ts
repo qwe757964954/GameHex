@@ -1,11 +1,14 @@
-import { _decorator, Button, Color, Label, Node, Sprite, SpriteFrame, UITransform, view } from 'cc';
+import { _decorator, Button, Color, Label, Node, RichText, Sprite, SpriteFrame, UITransform, view } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
-import { WallEvent, type WallIntent } from '../WallEvents';
+import { WallEvent, type WallIntentEvent, WallIntent } from '../WallEvents';
 import { WallTab, type IWallAction, type WallViewState } from '../model/WallModel';
+
+import { formatWallSkillProgress, formatWallStars } from './WallPresentation';
 
 const { ccclass, property } = _decorator;
 const COST_OK = Object.freeze(new Color(255, 255, 255));
+const SKILL_DETAIL = Object.freeze(new Color(48, 39, 30));
 const COST_SHORT = Object.freeze(new Color(170, 35, 25));
 
 @ccclass('WallPage')
@@ -36,10 +39,13 @@ export class WallPage extends PopupBase {
     @property(Label) subtitle: Label = null!;
     @property(Label) equipped: Label = null!;
     @property(Sprite) wallImage: Sprite = null!;
-    @property(Label) stats: Label = null!;
+    @property(RichText) stats: RichText = null!;
     @property(Button) upgrade: Button = null!;
     @property(Sprite) upgradeArt: Sprite = null!;
     @property([SpriteFrame]) actionFrames: SpriteFrame[] = [];
+    @property([SpriteFrame]) primaryFrames: SpriteFrame[] = [];
+    @property([SpriteFrame]) skillRowFrames: SpriteFrame[] = [];
+    @property([Sprite]) skillRowArt: Sprite[] = [];
     @property(Label) upgradeText: Label = null!;
     @property(Label) upgradeCost: Label = null!;
     @property(Sprite) upgradeIcon: Sprite = null!;
@@ -54,13 +60,14 @@ export class WallPage extends PopupBase {
     @property([Sprite]) skillCostIcons: Sprite[] = [];
     @property([Button]) skinButtons: Button[] = [];
     @property([Label]) skinNames: Label[] = [];
-    @property([Label]) skinStars: Label[] = [];
+    @property([RichText]) skinStars: RichText[] = [];
     @property([Label]) skinStatuses: Label[] = [];
     @property([Sprite]) skinImages: Sprite[] = [];
     @property([Node]) skinSelections: Node[] = [];
     @property(Node) skins: Node = null!;
-    @property(Label) starNow: Label = null!;
-    @property(Label) starNext: Label = null!;
+    @property([Node]) starPreview: Node[] = [];
+    @property(RichText) starNow: RichText = null!;
+    @property(RichText) starNext: RichText = null!;
 
     private sectionLayout: { yardHeight: number; yardY: number; panelHeight: number; panelY: number } | null = null;
     private state: WallViewState | null = null;
@@ -138,14 +145,17 @@ export class WallPage extends PopupBase {
         this.subtitle.string = skin ? (state.preview.type ? this.stars(state.preview.star) : '') : `Lv.${state.wall.level}`;
         this.equipped.string = skin && state.preview.equipped ? '已上阵' : '';
         this.wallImage.spriteFrame = this.wallFrames[(skin ? state.preview.type : state.wall.selectType)] ?? this.wallFrames[0];
-        this.stats.string = skin ? `${state.activeBuff}    收集耐久 +${state.skinHp}%`
-            : `耐久 ${state.hp ?? '—'}     下一级 ${state.nextHp ?? '—'}`;
+        const divider = '<color=#948777>│</color>';
+        const emphasis = (value: string) => `<color=#92E768>${value}</color>`;
+        this.stats.string = skin
+            ? `<b>${state.activeBuff.replace(/\+\d+(?:\.\d+)?%?$/, emphasis)}  ${divider}  收集耐久 ${emphasis(`+${state.skinHp}%`)}</b>`
+            : `<b>耐久 ${state.hp ?? '—'}  ${divider}  下一级 ${emphasis(String(state.nextHp ?? '—'))}</b>`;
         this.equip.node.active = skin && state.equip.enabled;
         this.equip.interactable = !pending;
         const action = skin ? state.upgradeSkin : state.upgrade;
         this.upgrade.node.active = !skin || state.preview.type !== 0;
         this.upgrade.interactable = action.enabled && !pending;
-        this.upgradeArt.spriteFrame = this.actionFrames[action.enabled && !pending ? 0 : 1];
+        this.upgradeArt.spriteFrame = this.primaryFrames[action.enabled && !pending ? 0 : 1];
         this.upgradeText.string = pending ? '处理中…' : action.text;
         this.upgradeCost.string = this.costLabel(action, true);
         this.upgradeCost.color = action.affordable ? COST_OK : COST_SHORT;
@@ -162,10 +172,11 @@ export class WallPage extends PopupBase {
             this.skillButtons[i].node.parent.active = !!skill;
             if (!skill) continue;
             this.skillNames[i].string = skill.name;
-            this.skillDetails[i].string = !skill.unlocked ? `城墙 Lv.${skill.unlockLevel} 解锁`
-                : [`Lv.${skill.level}`, skill.current, skill.next ? `下一级：${skill.next}` : ''].filter(Boolean).join('\n');
+            this.skillDetails[i].string = formatWallSkillProgress(skill);
+            this.skillDetails[i].color = skill.unlocked ? SKILL_DETAIL : COST_SHORT;
+            this.skillRowArt[i].spriteFrame = this.skillRowFrames[skill.unlocked ? 0 : 1];
             this.skillButtons[i].interactable = skill.action.enabled && !pending;
-            this.skillActionSprites[i].spriteFrame = this.actionFrames[skill.action.enabled && !pending ? 0 : 1];
+            this.skillActionSprites[i].spriteFrame = this.actionFrames[!skill.unlocked ? 2 : skill.action.enabled && !pending ? 0 : 1];
             this.skillActions[i].string = [skill.action.text, this.costLabel(skill.action, false)].filter(Boolean).join('\n');
             this.skillActions[i].color = skill.action.affordable ? COST_OK : COST_SHORT;
             const cost = skill.action.costs[0];
@@ -180,17 +191,18 @@ export class WallPage extends PopupBase {
             if (!card) continue;
             this.skinButtons[i].interactable = !pending;
             this.skinNames[i].string = card.name;
-            this.skinStars[i].string = card.type ? this.stars(card.star) : '';
+            this.skinStars[i].string = card.type ? formatWallStars(card.star) : '';
             this.skinStatuses[i].string = card.status;
             this.skinImages[i].spriteFrame = this.wallFrames[card.type] ?? this.wallFrames[0];
             this.skinSelections[i].active = card.type === state.preview.type;
         }
-        this.starNow.string = state.skinNow
-            ? `${state.skinNow.star} 星\n${state.skinNow.desc}\n${state.skinNow.desc2}`
-            : state.preview.type ? '尚未激活' : '默认阵法\n无加成';
-        this.starNext.string = state.skinNext
-            ? `${state.skinNext.star} 星\n${state.skinNext.desc}\n${state.skinNext.desc2}`
-            : state.preview.type ? '已满星' : '—';
+        for (const node of this.starPreview) node.active = state.preview.type !== 0;
+        this.starNow.string = this.starPreviewText(state.skinNow, '尚未激活');
+        this.starNext.string = this.starPreviewText(state.skinNext, '已满星');
+    }
+
+    private starPreviewText(row: WallViewState['skinNow'], empty: string): string {
+        return row ? `<b><size=28><color=#A16A22>${row.star} 星</color></size><br/>${row.desc} · ${row.desc2}</b>` : empty;
     }
 
     private stars(value: number): string {
@@ -208,41 +220,41 @@ export class WallPage extends PopupBase {
     }
 
     private onRetry(): void {
-        this.intent({ kind: 'retry' });
+        this.intent({ kind: WallIntent.Retry });
     }
 
     private onUpgradeTab(): void {
-        this.intent({ kind: 'tab', tab: WallTab.Upgrade });
+        this.intent({ kind: WallIntent.Tab, tab: WallTab.Upgrade });
     }
 
     private onSkinTab(): void {
-        this.intent({ kind: 'tab', tab: WallTab.Skin });
+        this.intent({ kind: WallIntent.Tab, tab: WallTab.Skin });
     }
 
     private onUpgrade(): void {
-        this.intent({ kind: this.state?.tab === WallTab.Skin ? 'upgradeSkin' : 'upgrade' });
+        this.intent({ kind: this.state?.tab === WallTab.Skin ? WallIntent.UpgradeSkin : WallIntent.Upgrade });
     }
 
     private onEquip(): void {
-        this.intent({ kind: 'equip' });
+        this.intent({ kind: WallIntent.Equip });
     }
 
     private onMaterial(button: Button): void {
         const id = this.materialIds[this.materials.indexOf(button)];
-        if (id !== undefined) this.intent({ kind: 'item', id });
+        if (id !== undefined) this.intent({ kind: WallIntent.Item, id });
     }
 
     private onSkill(button: Button): void {
         const skill = this.state?.skillRows[this.skillButtons.indexOf(button)];
-        if (skill) this.intent({ kind: 'skill', id: skill.id });
+        if (skill) this.intent({ kind: WallIntent.Skill, id: skill.id });
     }
 
     private onSkin(button: Button): void {
         const card = this.state?.cards[this.skinButtons.indexOf(button)];
-        if (card) this.intent({ kind: 'preview', id: card.type });
+        if (card) this.intent({ kind: WallIntent.Preview, id: card.type });
     }
 
-    private intent(intent: WallIntent): void {
+    private intent(intent: WallIntentEvent): void {
         EventMgr.instance.emit(WallEvent.Intent, intent, this);
     }
 }

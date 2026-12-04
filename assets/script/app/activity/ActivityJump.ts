@@ -35,8 +35,7 @@ import { LeagueDonatePage } from '../league/LeagueDonatePage';
 import { LeagueStorePage } from '../league/LeagueStorePage';
 import { MainTab, MainTabHost } from '../main/MainTabHost';
 import { ACTIVITY_TEXTS } from './LayerActivityTexts';
-import { resolveActivityJump } from './ActivityJumpTable';
-import type { ActivityJumpTarget } from './ActivityJumpTable';
+import { ActivityJumpKind, resolveActivityJump, type ActivityJumpTarget } from './ActivityJumpTable';
 
 /** 取当前场景里的 `MainTabHost`（取不到返回 `null`，由 opener 内部判空）。 */
 function findTabHost(): MainTabHost | null {
@@ -85,6 +84,6 @@ export function gotoActivityTask(goto: number, dismiss?: () => void): void {
     }
     // `switch` 目标必须先关发起页：弹窗挂在独立层上，不关就盖住新页面（差异 ②）。
     // ⚠️ 关窗要在 `open()` **之前** —— `matching` 那条会切流程，之后 `this` 已经销毁。
-    if (route.kind === 'switch') dismiss?.();
+    if (route.kind === ActivityJumpKind.Switch) dismiss?.();
     ACTIVITY_JUMP_OPENERS[route.target]();
 }

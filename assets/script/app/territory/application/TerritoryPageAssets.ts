@@ -1,11 +1,10 @@
-import { JsonAsset, Prefab, SpriteFrame } from 'cc';
-import type { Material } from 'cc';
+import { JsonAsset, Prefab, SpriteFrame, type Material } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { MAP_MARKER_BUBBLE_FRAME_PASSED_PATH, MAP_MARKER_BUBBLE_FRAME_PENDING_PATH } from '../../common/MapMarkerBadge';
 import { TERRITORY_CHEST_BUBBLE_FRAME_PATH } from '../model/TerritoryChestBubble';
 import {
-    TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH,
+    TERRITORY_MONSTER_BOX_AURA,
     type TerritoryMonsterBoxAuraKey,
 } from '../model/TerritoryMonsterBoxAura';
 import { TERRITORY_DECORATION_BUBBLE_FRAME_PATH, TERRITORY_PVP_BUBBLE_AVATAR_FRAME_PATH, TERRITORY_PVP_BUBBLE_LEVEL_FRAME_PATH, TERRITORY_PVP_CLEAR_BUBBLE_FRAME_PATH, TERRITORY_PVP_CLEAR_BUBBLE_ICON_PATH } from '../model/TerritoryLevelBubble';
@@ -225,13 +224,18 @@ export interface ITerritoryBattleArt {
     /**
      * 巡逻宝箱 **3/4 级序列帧光环**的预制体（`lv3` 紫 / `lv4` 金，与详情弹窗同一套）。
      *
-     * 只有锚点格 + 等级 `>= 3` 才挂；取不到（缺文件 / 加载失败）⇒ 这一格只少一层光。
+     * 页面装配时**留空**：只有本章实际出现 `monsterBoxLv >= 3` 时，`MainTerritoryMap`
+     * 才按等级懒加载对应档并补进渲染用美术包。取不到（缺文件 / 加载失败）⇒ 这一格只少一层光。
      * 可选字段：老夹具与沙盒桩表不写它就等于「地图上不发光环」，逐像素同旧版。
      */
     readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
     /**
-     * **序列帧建筑**的预制体（`buildId → Prefab`，目前只有 `69009` 篝火
-     * `ui/territory/TerritoryCampfire`，清单见 `model/TerritorySeriesBuilding`）。
+     * **序列帧建筑**的预制体（`buildId → Prefab`，目前 `69009` 篝火
+     * `ui/territory/TerritoryCampfire` 与 `69006` 木马 `ui/territory/TerritoryYymm`，
+     * 清单见 `model/TerritorySeriesBuilding`）。
+     *
+     * 页面装配时**留空**：`MainTerritoryMap` 扫本章 `sites[].buildingId` /
+     * `randomSites.buildingIds`，只加载实际出现的序列帧建筑；没出现的章节不占这份显存。
      *
      * 与 {@link buildFrames} 是**同一条链上的两档**：`buildFrames` 给静态图（兼几何尺子 + 兜底），
      * 这份给「会动的那个」。取不到（预制体缺失 / 加载失败）⇒ 那一格照旧画静态图，不阻断页面。
@@ -412,7 +416,7 @@ export async function loadTerritoryBattleArt(
     assets: AssetService,
     backgroundPath: string,
 ): Promise<ITerritoryBattleArt> {
-    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, patrolChestAuras] = await Promise.all([
+    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt] = await Promise.all([
         // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认背景。
         // 默认图 zdbg1 在 `image/` **根目录**（不在 `image/territory/`）⇒ 走 `spriteFramePath(ART_ROOT, …)`；
         // 用 `spriteFramePathOf(TERRITORY_ART_ROOT/…)` 拼会在 bundle 索引里查不到
@@ -460,7 +464,7 @@ export async function loadTerritoryBattleArt(
         // 在 `image/territory/` 根目录 ⇒ 与锁标 / 地皮同进 `auto-atlas.pac`，同帧能合批。
         loadFrame(assets, spriteFramePath(TERRITORY_ART_ROOT, 'icon_baoxiang')),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_bonus_v1')),
-        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'cu_title_brown')),
+        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'ui/panel/cu_title_brown')),
         loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'cu_ty_btn09')),
         loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'cu_ty_btn13')),
         loadBuildAssets(assets),
@@ -491,33 +495,53 @@ export async function loadTerritoryBattleArt(
         // 是本批新美术（`territory_monsterBox_L{1..4}` / `...Open_L{1..4}`，212×212），
         // 与 `image/main/chest/boxLevel{N}`（100×100 通用宝箱）**不是一套** —— 别混用。
         loadPatrolChestArt(assets),
-        // 巡逻宝箱 3/4 级的序列帧光环（紫 / 金），与详情弹窗**同一套预制**。
-        loadPatrolChestAuras(assets),
+        // 3/4 级光环预制体与序列帧建筑**不在这里预载**：页面不知道本章有没有 3/4 级宝箱、
+        // 也不知道地图上会不会出现篝火 / 木马。`MainTerritoryMap` 拿到本章状态后按实际
+        // `monsterBoxLv` / `buildingId` 懒加载，避免每章常驻两档光环 + 全部序列帧。
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras, seriesBuildings: buildAssets.seriesPrefabs, buildBubbles: buildAssets.bubbles };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles };
 }
 
 /**
- * 巡逻宝箱 **3/4 级序列帧光环**的预制体（`lv3` 紫 / `lv4` 金）。
+ * 单档巡逻宝箱光环预制体（`lv3` 紫 / `lv4` 金）。
  *
- * 与详情弹窗用的是**同两个文件**（`model/TerritoryMonsterBoxAura` 的路径表），只是这边按档位
- * 装进 Map 交给地图视图 —— 两边各抄一份路径就一定会在某次改名后一边亮一边不亮。
- *
- * 单档失败只让那一档不发光环（1/2 级本来就没有），不阻断整页：与 `seriesBuildings` 同一条降级口径。
+ * 详情弹窗默认用 320×320 素材；地图传 `forMap = true` 走 128×128 低配副本
+ * （地图上光环最终只画到约 111px，没必要常驻 12.3MB 的高清帧）。
+ * 失败只让这一档不发光环（1/2 级本来就没有），不阻断整页。
  */
-async function loadPatrolChestAuras(assets: AssetService): Promise<ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>> {
-    const keys: TerritoryMonsterBoxAuraKey[] = ['lv3', 'lv4'];
-    const map = new Map<TerritoryMonsterBoxAuraKey, Prefab>();
-    await Promise.all(keys.map(async (key) => {
-        const path = TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key];
-        try {
-            const prefab = await assets.load(path, Prefab);
-            if (prefab) map.set(key, prefab);
-        } catch (error) {
-            console.warn(`[TerritoryPage] 巡逻宝箱光环预制体加载失败，跳过光环：${path}`, error);
-        }
-    }));
-    return map;
+export async function loadTerritoryPatrolChestAura(
+    assets: AssetService,
+    key: TerritoryMonsterBoxAuraKey,
+    forMap = false,
+): Promise<Prefab | null> {
+    const path = forMap
+        ? TERRITORY_MONSTER_BOX_AURA.mapPrefabPath[key]
+        : TERRITORY_MONSTER_BOX_AURA.prefabPath[key];
+    try {
+        return await assets.load(path, Prefab) ?? null;
+    } catch (error) {
+        console.warn(`[TerritoryPage] 巡逻宝箱光环预制体加载失败，跳过光环：${path}`, error);
+        return null;
+    }
+}
+
+/**
+ * 单个序列帧建筑预制体（目前只有 `69006` 木马 / `69009` 篝火）。
+ *
+ * 只由地图在本章实际出现该 `buildingId` 时调用；失败退回静态图，不阻断整页。
+ */
+export async function loadTerritorySeriesBuilding(
+    assets: AssetService,
+    buildId: number,
+): Promise<Prefab | null> {
+    const path = territorySeriesBuildingPrefabPath(buildId);
+    if (!path) return null;
+    try {
+        return await assets.load(path, Prefab) ?? null;
+    } catch (error) {
+        console.warn(`[TerritoryPage] 序列帧建筑预制体加载失败，退回静态图：${path}`, error);
+        return null;
+    }
 }
 
 /**
@@ -556,17 +580,18 @@ async function loadPatrolChestArt(assets: AssetService): Promise<{
  * `Bundle resources doesn't contain …`（不是 404，极易误判成「美术没交图」）。
  *
  * 单行失败只让**那一格**退回按type 取图，不影响其它建筑（逐行 `loadFrame` 自己吞异常）。
+ *
+ * 序列帧预制体**不在这里加载**：地图按本章实际 `buildingId` 懒加载（见 `loadTerritorySeriesBuilding`），
+ * 否则每章都会把篝火 / 木马两套预制和贴图常驻，哪怕本章根本不出现。
  */
 async function loadBuildAssets(assets: AssetService): Promise<{
     frames: ReadonlyMap<number, SpriteFrame | null>;
     scales: ReadonlyMap<number, number>;
-    seriesPrefabs: ReadonlyMap<number, Prefab>;
     bubbles: ReadonlyMap<number, string>;
 }> {
     const table = await loadTerritoryBuildTable();
     const frames = new Map<number, SpriteFrame | null>();
     const scales = new Map<number, number>();
-    const seriesPrefabs = new Map<number, Prefab>();
     const bubbles = new Map<number, string>();
     const loadPromises: Promise<void>[] = [];
     for (const row of table.values()) {
@@ -578,23 +603,9 @@ async function loadBuildAssets(assets: AssetService): Promise<{
                 frames.set(row.buildId, frame);
             }),
         );
-        // 「会动的那一档」：清单是代码侧的（`model/TerritorySeriesBuilding`），
-        // 失败只让**这一行**退回静态图 —— 篝火播不出来不该把整页打不开。
-        const seriesPath = territorySeriesBuildingPrefabPath(row.buildId);
-        if (seriesPath) {
-            loadPromises.push(
-                assets.load(seriesPath, Prefab)
-                    .then((prefab) => {
-                        if (prefab) seriesPrefabs.set(row.buildId, prefab);
-                    })
-                    .catch((error: unknown) => {
-                        console.warn(`[TerritoryPage] 序列帧建筑预制体加载失败，退回静态图：${seriesPath}`, error);
-                    }),
-            );
-        }
     }
     await Promise.all(loadPromises);
-    return { frames, scales, seriesPrefabs, bubbles };
+    return { frames, scales, bubbles };
 }
 
 async function loadFrame(assets: AssetService, path: string): Promise<SpriteFrame | null> {

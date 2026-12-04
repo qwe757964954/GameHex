@@ -16,12 +16,7 @@
  * 表缺行 / 整张表读失败一律按未解锁处理，但用 `rowMissing` 单独报出来，避免与「条件没满足」混淆。
  */
 
-import {
-    evaluateEntranceCondition,
-    indexOpenRowsByRefId,
-    isEntranceRowVisible,
-} from './MainEntranceVisible';
-import type { EntrancePlayerState, EntranceVisibleRow } from './MainEntranceVisible';
+import { evaluateEntranceCondition, indexOpenRowsByRefId, isEntranceRowVisible, type EntrancePlayerState, type EntranceVisibleRow } from './MainEntranceVisible';
 import { easing } from 'cc';
 import { clamp01Finite } from '../../core/math/Scalar';
 

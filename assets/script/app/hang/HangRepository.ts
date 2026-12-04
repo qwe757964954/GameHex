@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 挂机数据端口：表、CmdRole 缓存和网络请求。
  * 数据每次从 CacheMgr / protoCache 现读，不另存快照；没有「拉取挂机数据」的请求。
@@ -8,8 +8,7 @@ import type { INetRequestStatus } from '../../core/types/NetResult';
 
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import type { IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
-import { parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
+import { type IResGoodsInfo as IActivityGoodsInfo, parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
 import { resolveRewardIconRef } from '../common/RewardIcon';
 import { readRefRows } from '../common/TableRead';
 import { RequestRoleWatchAdvert } from '../generated/requestMsg/RequestRoleMsg';
@@ -55,7 +54,6 @@ export {
 import { GUANKA_REWARD_TABLE, ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { toMillis } from '../../core/time/TimeMs';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 福利月卡特权 `type`：无限次快速扫荡（老端 `PrivilegeType.NoCountSweep = 4`）。 */
 const HJ_PRIVILEGE_NO_COUNT_SWEEP = 4;
 

@@ -9,9 +9,9 @@ import { GAME_AUDIO } from '../ResConst';
 import { UiUpgradeFx } from '../common/UiUpgradeFx';
 import { UI_UPGRADE_ANIMATION, type UiUpgradeAnimation } from '../common/UiUpgradeFxTable';
 import { roleRepository } from './RoleRepository';
-import { RoleEvent } from './RoleEvents';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import { ROLE_TEXTS } from './RoleTexts';
-import { loadRoleBagIconSprite } from './RoleArtLoader';
+import { RoleBagArtKind, loadRoleBagIconSprite } from './RoleArtLoader';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { EquipEvolveTab, type IRoleEquipCostFact, type IRoleEquipGrowth } from './RoleTypes';
 import { EquipWashPopup } from './EquipWashPopup';
@@ -319,7 +319,7 @@ export class EquipEvolvePage extends PopupBase {
             if (partData.entry?.iconKey) {
                 iconSf = this.equipIconCache.get(partData.entry.iconKey) ?? null;
                 if (!iconSf) {
-                    void loadRoleBagIconSprite('equip', partData.entry.iconKey).then(sf => {
+                    void loadRoleBagIconSprite(RoleBagArtKind.Equip, partData.entry.iconKey).then(sf => {
                         if (this.isValid && sf && partData.entry?.iconKey) {
                             this.equipIconCache.set(partData.entry.iconKey, sf);
                             slotItem.setData(sf, (i + 1) === this.currentPartId,
@@ -346,7 +346,7 @@ export class EquipEvolvePage extends PopupBase {
             if (cachedSf) {
                 this.goodsIcon.spriteFrame = cachedSf;
             } else {
-                void loadRoleBagIconSprite('equip', curPart.entry.iconKey).then(sf => {
+                void loadRoleBagIconSprite(RoleBagArtKind.Equip, curPart.entry.iconKey).then(sf => {
                     if (this.isValid && sf && curPart?.entry?.iconKey) {
                         this.equipIconCache.set(curPart.entry.iconKey, sf);
                         this.goodsIcon.spriteFrame = sf;
@@ -519,7 +519,7 @@ export class EquipEvolvePage extends PopupBase {
             this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 2 });
+            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: 2 });
         }
     }
 
@@ -530,7 +530,7 @@ export class EquipEvolvePage extends PopupBase {
             this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 2 });
+            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: 2 });
         }
     }
 

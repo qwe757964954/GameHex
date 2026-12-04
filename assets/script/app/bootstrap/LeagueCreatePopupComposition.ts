@@ -5,13 +5,13 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { LeagueCreateController } from '../league/LeagueCreateController';
 import { LeagueCreateModel } from '../league/LeagueCreateModel';
-import { LeagueCreateEvent, type LeagueCreateOutput } from '../league/LeagueCreateEvents';
+import { LeagueCreateEvent, type LeagueCreateOutputEvent, LeagueCreateOutput } from '../league/LeagueCreateEvents';
 import { LeagueCreatePage } from '../league/LeagueCreatePage';
 import { leagueRepository } from '../league/LeagueRepository';
 import { LeagueTabEvent } from '../league/LeagueTabEvents';
 
 /** 一次打开 = 一个创建会话；关闭立即释放控制器与其在飞请求。 */
-class LeagueCreatePopupComposition extends PopupSession<LeagueCreatePage, LeagueCreateController, LeagueCreateOutput> {
+class LeagueCreatePopupComposition extends PopupSession<LeagueCreatePage, LeagueCreateController, LeagueCreateOutputEvent> {
     constructor(context: IControllerContext, view: LeagueCreatePage) {
         super(context, view, LeagueCreateEvent.Output);
     }
@@ -24,18 +24,18 @@ class LeagueCreatePopupComposition extends PopupSession<LeagueCreatePage, League
         });
     }
 
-    protected handleOutput(output: LeagueCreateOutput): void {
+    protected handleOutput(output: LeagueCreateOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case LeagueCreateOutput.Render:
                 this.view.render(output.state);
                 break;
-            case 'close':
+            case LeagueCreateOutput.Close:
                 this.view.closeByButton();
                 break;
-            case 'tip':
+            case LeagueCreateOutput.Tip:
                 FW.showTip(output.text);
                 break;
-            case 'joined':
+            case LeagueCreateOutput.Joined:
                 EventMgr.instance.emit(LeagueTabEvent.Joined);
                 break;
         }

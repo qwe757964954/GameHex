@@ -1,5 +1,5 @@
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
-import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
+import { MainTabEvent, MainTabOutput } from '../assets/script/app/main/MainTabEvents';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab } from '../assets/script/app/main/MainTabModel';
 import { createControllerContext } from './helpers/controller-context';
@@ -44,7 +44,7 @@ async function makeHost(currentTab = 3) {
         exports: moduleExports, console,
         require: (name: string) => {
             if (name.endsWith('/ControllerBase')) return { ControllerBase };
-            if (name.endsWith('/MainTabEvents')) return { MainTabEvent };
+            if (name.endsWith('/MainTabEvents')) return { MainTabEvent, MainTabOutput };
             if (name.endsWith('/MainTabHost')) return { MainTab };
             if (name.endsWith('/MainPageComposition')) return { MainPageComposition: class { territory = null; start() {} dispose() {} } };
             if (name.endsWith('/ComponentController')) return componentControllerModule(context);

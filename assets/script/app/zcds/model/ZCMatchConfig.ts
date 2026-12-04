@@ -1,4 +1,4 @@
-import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy } from './ZCStatusEffect';
+import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy, type ZCStatusBehaviorEvent, type ZCStatusEffectDef } from './ZCStatusEffect';
 import type { IZCBattleBuildingLevels, IZCBattleRates, IZCBattleWallIds, ZCBattleTower } from '../../battle/BattleStartModel';
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
@@ -38,7 +38,6 @@ import {
     ZCPvpRarityModifier, ZCPvpTileConfig, ZCPvpTileType, ZCPvpTileTypeWeight,
 } from './ZCPvpTileRules';
 import type { ZCSkillBinding, ZCStatusConfigRecord } from './ZCStatSchema';
-import type { ZCStatusBehavior, ZCStatusEffectDef } from './ZCStatusEffect';
 
 export interface ZCMatchMap {
     id: string;
@@ -198,7 +197,7 @@ function freezeData<T>(value: T): T {
 }
 
 /** 把 pvpStatus 的 handlerKey 翻译成状态系统可执行的行为钩子（不再退化成 custom 死代码）。*/
-function translateStatusBehavior(item: ZCStatusConfigRecord): ZCStatusBehavior {
+function translateStatusBehavior(item: ZCStatusConfigRecord): ZCStatusBehaviorEvent {
     switch (item.handlerKey) {
         case 'none':
             return { kind: ZCStatusBehaviorKind.None };

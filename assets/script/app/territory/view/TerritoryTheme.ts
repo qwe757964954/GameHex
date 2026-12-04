@@ -1,8 +1,7 @@
 import { TERRITORY_STATION_STATE, type TerritorySiteState } from '../application/TerritoryViewState';
 export { TERRITORY_STATION_STATE, type TerritorySiteState } from '../application/TerritoryViewState';
 import { Color } from 'cc';
-import type { TerritorySiteType } from '../model/TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
+import { type TerritorySiteType, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import { TERRITORY_PATROL_DIM_RGB, TERRITORY_PATROL_EDGE_RGB } from '../model/TerritoryMonsterPatrol';
 
 /**

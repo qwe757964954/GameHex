@@ -1,6 +1,6 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 
-import type { IStoreActionContext } from './StoreActions';
+import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { applyStoreIcon } from './StoreIcon';
 import type { StoreSectionPage } from './StoreSectionPage';
 import type { IStoreSilverRow } from './StoreShopTable';
@@ -64,6 +64,6 @@ export class StoreSilverCard extends Component {
 
     private onBuy(): void {
         const context: IStoreActionContext = { section: 'silver', index: this.index, rowId: this.rowId, label: this.label };
-        this.page.intent('buyCoin', context);
+        this.page.intent(StoreActionKind.BuyCoin, context);
     }
 }

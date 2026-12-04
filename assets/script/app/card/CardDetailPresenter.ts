@@ -4,8 +4,7 @@
  */
 
 import type { ZCArmySkill, ZCArmySkillTable } from './CardSkillList';
-import { computeDetailStats, parseUnitGrowthRow } from './CardDetailStats';
-import type { ZCCardDetailBase, ZCUnitGrowthRow } from './CardDetailStats';
+import { computeDetailStats, parseUnitGrowthRow, type ZCCardDetailBase, type ZCUnitGrowthRow } from './CardDetailStats';
 import type { ZCCardLevelAttrs } from './CardLevelAttr';
 
 /**

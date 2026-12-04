@@ -36,7 +36,22 @@ export interface ICardSkillOpenData {
     readonly skillId: number;
 }
 
-export type CardUpgradePhase = 'loading' | 'ready' | 'submitting' | 'offline' | 'failed';
+export enum CardUpgradePhase {
+    Loading = 'loading',
+    Ready = 'ready',
+    Submitting = 'submitting',
+    Offline = 'offline',
+    Failed = 'failed',
+}
+
+/** 技能升级请求的阶段；`idle` 表示还没发起过。 */
+export enum CardSkillPhase {
+    Idle = 'idle',
+    Ready = 'ready',
+    Submitting = 'submitting',
+    Offline = 'offline',
+    Failed = 'failed',
+}
 
 /** 一行技能：技能本体 + 当前（预览）档位 + 这一档的描述。 */
 export interface CardSkillRowPresentation {
@@ -55,7 +70,7 @@ export interface CardSkillListPresentation {
     /** 是否正在发技能升级请求。 */
     readonly busy: boolean;
     /** 最近一次的请求结果；`undefined` = 还没请求过。 */
-    readonly phase: 'idle' | CardSkillUpgradePhase;
+    readonly phase: CardSkillPhase;
     readonly rows: readonly CardSkillRowPresentation[];
     readonly skillKind?: string;
     readonly cooldown?: number;
@@ -72,7 +87,11 @@ export interface ICardSkillCost {
 }
 
 /** 技能升级请求的结果（不含 `idle`）。 */
-export type CardSkillUpgradePhase = Exclude<CardUpgradePhase, 'loading'>;
+export type CardSkillUpgradePhase =
+    | CardSkillPhase.Ready
+    | CardSkillPhase.Submitting
+    | CardSkillPhase.Offline
+    | CardSkillPhase.Failed;
 
 export interface CardUpgradePresentation {
     readonly data: ICardUpgradeOpenData;

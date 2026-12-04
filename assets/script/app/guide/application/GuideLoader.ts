@@ -14,14 +14,8 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { spriteFramePathOf } from '../../ArtPaths';
-import {
-    GUIDE_PORTRAIT_ENTRIES,
-    groupGuideDialogLines,
-    parseGuideDialogLines,
-} from '../model/GuideDialogConfig';
-import type { GuideDialogLine } from '../model/GuideDialogConfig';
-import { parseGuideSteps } from '../model/GuideStepConfig';
-import type { GuideStep } from '../model/GuideStepConfig';
+import { GUIDE_PORTRAIT_ENTRIES, groupGuideDialogLines, parseGuideDialogLines, type GuideDialogLine } from '../model/GuideDialogConfig';
+import { parseGuideSteps, type GuideStep } from '../model/GuideStepConfig';
 
 /** 表名（对应 `assets/remoteRef/guideStep.json`，不带后缀）。 */
 const GUIDE_STEP_TABLE = 'guideStep';

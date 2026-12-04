@@ -1,5 +1,4 @@
-import { TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
-import type { TerritorySite, TerritorySiteType } from './TerritoryMapConfig';
+import { TERRITORY_SITE_TYPE, type TerritorySite, type TerritorySiteType } from './TerritoryMapConfig';
 import { territoryPatrolAnchorByCell } from './TerritoryMonsterPatrol';
 
 /**

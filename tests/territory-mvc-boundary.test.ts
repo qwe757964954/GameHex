@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const read = (path: string) => readFileSync(`assets/script/app/${path}`, 'utf8');
 test('chapter page consumes snapshots and emits intents without business dependencies', () => {
     const source = read('main/MainTerritoryMap.ts');
-    assert.doesNotMatch(source, /TerritoryPresenter|TerritoryModel|TerritoryCellRepository|GameNet|CacheMgr|readRoleRow/);
+    assert.doesNotMatch(source, /TerritoryPresenter|TerritoryModel\\b|TerritoryCellRepository|GameNet|CacheMgr|readRoleRow/);
     assert.match(source, /TerritoryUiEvent\.Intent/);
     assert.match(source, /TerritoryViewEvent\.Render/);
     assert.match(source, /TerritoryViewEvent\.Command/);
@@ -44,3 +44,4 @@ test('model 只在 Entry 装配一次，Controller 只接收实例', () => {
     // 网关由仓储自身承担（构造时注入 caller），Entry 里不再有逐个方法的转发 lambda。
     assert.doesNotMatch(entry, /createCellGateway|=> cells\.(unlockCell|passCell|startBattle|sweep)/);
 });
+

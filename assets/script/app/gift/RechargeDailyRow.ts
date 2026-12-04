@@ -1,6 +1,5 @@
 import { _decorator, Button, Component, Label, Node } from 'cc';
-import { GiftRewardSlot } from './GiftRewardSlot';
-import type { IGiftSlotFrame } from './GiftRewardSlot';
+import { GiftRewardSlot, type IGiftSlotFrame } from './GiftRewardSlot';
 import { RechargeProgressBar } from './RechargeProgressBar';
 import type { RechargeDailyButtonKey } from './RechargeDailyTable';
 

@@ -2,13 +2,8 @@ import {
     HEX_PULSE_WAVE_SECONDS
 } from '../../../core/hex/HexFlipPresentation';
 import type { ZCAttackTrait } from './ZCCombatCatalog';
-import type {
-    ZCBuildingDestruction, ZCBuildingShake, ZCBuildingType, ZCCardReveal, ZCCombatAudioCueEvent,
-    ZCFloatText, ZCFloatTextKind, ZCHexActivation, ZCHitFx, ZCHitFxSurface, ZCMonsterDeath, ZCNeutralReward,
-    ZCSkillAnnounce,
-} from './ZCGameTypes';
+import { type ZCBuildingDestruction, type ZCBuildingShake, type ZCBuildingType, type ZCCardReveal, type ZCCombatAudioCueEvent, type ZCFloatText, type ZCFloatTextKind, type ZCHexActivation, type ZCHitFx, type ZCHitFxSurface, type ZCMonsterDeath, type ZCNeutralReward, type ZCSkillAnnounce, ZCCombatTargetKind, ZCExtraFloatTextKind } from './ZCGameTypes';
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';
-import { ZCCombatTargetKind, ZCExtraFloatTextKind } from './ZCGameTypes';
 
 const FLOAT_TEXT_CAP = 96;
 export const ZC_PORTAL_FLIGHT_SECONDS = 0.6;
@@ -119,6 +114,8 @@ export const ZC_CARD_FADE_START_PROGRESS = 0.62;
  * 取波本身的 0.5s 而不是脉冲段 0.7s：最后 0.2s 只剩缩没收尾，再长会拖住点击动画。
 */
 export const ZC_HEX_NEIGHBOR_SPAWN_SECONDS = HEX_PULSE_WAVE_SECONDS;
+
+
 
 /** 飘字入参（世界坐标像素 + 存活时长）。*/
 export interface IZCFloatTextOptions {

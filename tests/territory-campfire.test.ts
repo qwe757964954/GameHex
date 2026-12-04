@@ -11,7 +11,7 @@
  *     而这种现象在编辑器里完全不报错（表现为"加载了但不动"）；
  *   · `playOnLoad` + `defaultClip` 才叫「进场景自己播」，缺一个都要靠代码 `play()`；
  *   · `wrapMode = 2`（Loop）：篝火是常驻循环，不是一次性表演（受击那种是 1）；
- *   · 四帧同画布 382×572，**frame 2 的 trim 顶边比其它三帧高 43px**（火苗窜起来），
+ *   · 四帧同画布 191×286，**frame 2 的 trim 顶边比其它三帧高 21px**（火苗窜起来），
  *     所以 `Sprite` 必须 `sizeMode = CUSTOM` + `trim = false`，靠节点尺寸铺满整块画布
  *     —— 否则换到第 2 帧时整张图会「跳一下」（trim 变了、节点尺寸跟着变）。
  *
@@ -36,6 +36,7 @@ const STATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStat
 const PRESENTATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationPresentation.ts', 'utf8');
 const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
 const PAGE_ASSETS_SRC = readFileSync('assets/script/app/territory/application/TerritoryPageAssets.ts', 'utf8');
+const MAIN_MAP_SRC = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
 
 interface PrefabObject {
     readonly __type__?: string;
@@ -144,7 +145,7 @@ test('★★剪辑：四帧 spriteFrame 轨道 + Loop + 时长与帧率自洽', 
 
 test('★★四帧「底座不许变」：同画布 + 同可见宽 + 底边同一条线，只有顶边可以变（火苗窜高）', () => {
     // 用户口径（2026-12-02）：「火焰部分可以突起，但是火盆底座大小高度不能变化」。
-    // 这条在**资源层**就该成立 —— 画布 382×572 四帧一致 + `trim=false` + `sizeMode=CUSTOM`
+    // 这条在**资源层**就该成立 —— 画布 191×286 四帧一致 + `trim=false` + `sizeMode=CUSTOM`
     // ⇒ 每帧都把整块画布铺进同一个节点框，底座像素级重合，只有火苗在画布内往上长。
     // 反过来：只要哪一帧的画布 / 可见宽 / 底边不一样，切到那帧就会"整帧放大 / 底座往下沉"
     // （火盆会跳一下），而引擎完全不报错。
@@ -176,10 +177,10 @@ test('★★四帧「底座不许变」：同画布 + 同可见宽 + 底边同�
         '至少要有一帧的顶边更高（火苗允许突起）');
 });
 
-test('★★Sprite：CUSTOM + trim=false，节点比例锁死 382:572（否则切到第 2 帧会跳一下）', () => {
+test('★★Sprite：CUSTOM + trim=false，节点比例锁死 191:286（否则切到第 2 帧会跳一下）', () => {
     const sprite = prefab[indexOfType('cc.Sprite')];
     assert.equal(sprite._sizeMode, 0, 'sizeMode 必须是 CUSTOM（0）：节点尺寸由 prefab 定，不跟着帧变');
-    assert.equal(sprite._isTrimmedMode, false, 'trim 必须关：四帧 trim 不一致（第 2 帧火苗窜上去 43px）');
+    assert.equal(sprite._isTrimmedMode, false, 'trim 必须关：四帧 trim 不一致（第 2 帧火苗窜上去 21px）');
     assert.equal(sprite._spriteFrame?.__uuid__, FRAME_UUIDS[0], '静止帧取第 1 帧（动画没跑起来的兜底）');
 
     const size = prefab[indexOfType('cc.UITransform')]._contentSize;
@@ -211,7 +212,7 @@ test('★★序列帧只放 campfire/ 目录：放进 buildings/ 会被「格心
         // 反向用 `assetExists`（存在性断言不该抛）：`buildings/` 下**不该**有它。
         assert.equal(assetExists(`image/territory/buildings/${name}`), false,
             `${name} 不许留在 buildings/：territory-cell-center-align 会把目录下每张 png 按"建筑可见宽归一 84"量，`
-            + '序列帧是 382×572 的表演图，量出来必然越界');
+            + '序列帧是 191×286 的表演图，量出来必然越界');
     }
 });
 
@@ -389,11 +390,12 @@ test('★★站点：两条画建筑的分支都展开 seriesPrefabOf，icon 为
     assert.equal(mutedBody.includes('seriesPrefabOf'), false, '`icon: null` 的分支不该有序列帧');
 });
 
-test('★★装配：build 表逐行决定要不要预载预制体，失败只退回静态图', () => {
-    assert.match(PAGE_ASSETS_SRC, /territorySeriesBuildingPrefabPath\(row\.buildId\)/,
-        '按 build 表行查清单（别在页面里手写 69009）');
-    assert.match(PAGE_ASSETS_SRC, /seriesBuildings: buildAssets\.seriesPrefabs/,
-        '装配结果要透传进美术包');
-    assert.match(PAGE_ASSETS_SRC, /\.catch\(\(?[\s\S]{0,200}序列帧建筑预制体加载失败/,
-        '单行失败必须 catch（篝火播不出来不该把整页打不开）');
+test('★★装配：序列帧不预载，地图按本章 buildingId 懒加载，失败退回静态图', () => {
+    assert.match(PAGE_ASSETS_SRC, /export async function loadTerritorySeriesBuilding\(/, '单栋加载入口要可被地图复用');
+    assert.match(PAGE_ASSETS_SRC, /territorySeriesBuildingPrefabPath\(buildId\)/, '按清单查路径（别在页面里手写 69009）');
+    assert.match(PAGE_ASSETS_SRC, /序列帧建筑预制体加载失败，退回静态图/, '失败必须退回静态图');
+    assert.doesNotMatch(PAGE_ASSETS_SRC, /seriesPrefabs\.set\(/, '页面不再逐行预载序列帧预制体');
+    assert.match(MAIN_MAP_SRC, /seriesBuildingIdsOf\(state\.map\)/, '地图扫本章实际 buildingId');
+    assert.match(MAIN_MAP_SRC, /loadTerritorySeriesBuilding\(this\.assets, buildId\)/, '只加载出现的建筑');
+    assert.match(MAIN_MAP_SRC, /private requestLazySeries\(buildId: number\): void/);
 });

@@ -178,11 +178,11 @@ test('★★八帧「底座不许变」：同画布 + 同可见宽 + 底边同�
     assert.ok(Math.min(...tops) < Math.max(...tops), '至少要有一帧的顶边更高（马身允许弹起）');
 });
 
-test('★★Sprite：CUSTOM + trim=false，节点比例锁死 762:958（八帧 trim 顶边差 22px）', () => {
+test('★★Sprite：CUSTOM + trim=false，节点比例锁死 191:240（八帧 trim 顶边差约 6px）', () => {
     const sprite = prefab[indexOfType('cc.Sprite')];
     assert.equal(sprite._sizeMode, 0, 'sizeMode 必须是 CUSTOM（0）：节点尺寸由 prefab 定，不跟着帧变');
     assert.equal(sprite._isTrimmedMode, false,
-        'trim 必须关：八帧的 trimY 在 12~34 之间来回（木马压到最低 / 弹到最高），跟着裁就差 22px');
+        'trim 必须关：八帧的 trimY 在 6~13 之间来回（木马压到最低 / 弹到最高），跟着裁就差约 7px');
     assert.equal(sprite._spriteFrame?.__uuid__, FRAME_UUIDS[0],
         '静止帧取第 1 帧（playOnLoad=false ⇒ 进格停在这一帧，必须是中位姿）');
 
@@ -193,8 +193,8 @@ test('★★Sprite：CUSTOM + trim=false，节点比例锁死 762:958（八帧 t
     const canvas = readJson<{ subMetas: Record<string, { userData: { rawWidth: number; rawHeight: number } }> }>(
         `${FRAME_DIR}/yymm_0000.png.meta`,
     ).subMetas.f9941.userData;
-    assert.equal(canvas.rawWidth, 762, '画布宽（八帧必须同画布，否则换帧会整体位移）');
-    assert.equal(canvas.rawHeight, 958, '画布高');
+    assert.equal(canvas.rawWidth, 191, '画布宽（八帧必须同画布，否则换帧会整体位移）');
+    assert.equal(canvas.rawHeight, 240, '画布高');
     const expected = canvas.rawHeight / canvas.rawWidth;
     assert.ok(Math.abs(height / width - expected) <= 1e-3,
         `节点宽高比 ${height}/${width}=${(height / width).toFixed(4)} 必须等于画布比 ${expected.toFixed(4)}；`
@@ -217,7 +217,7 @@ test('★★序列帧只放 yymm/ 目录：留在 buildings/ 会被「格心对�
         assert.ok(existsSync(`${FRAME_DIR}/${name}.meta`), `${name} 缺 .meta —— Cocos 会静默丢帧`);
         assert.equal(assetExists(`image/territory/buildings/${name}`), false,
             `${name} 不许留在 buildings/：territory-cell-center-align 会把目录下每张 png 按`
-            + '"建筑可见宽归一 84" 量高度，762×958 的表演图量出来必然越界');
+            + '"建筑可见宽归一 84" 量高度，191×240 的表演图量出来必然越界');
     }
 });
 
@@ -462,23 +462,23 @@ function prefabNodeHeight(prefabPath: string, nodeName: string): number {
     return height;
 }
 
-test('★★底边平齐（木马）：实例可见底边压回「旧随机资源图」那条地平线，抬 +19.59', () => {
+test('★★底边平齐（木马）：实例可见底边压回「旧随机资源图」那条地平线，抬 +20.60', () => {
     const lift = territorySeriesBottomLift(
         { nodeHeight: prefabNodeHeight(STATION_PREFAB_PATH, 'Icon'), ...frameBox(`${BUILDINGS_DIR}/territory_random_resource_v1.png.meta`) },
         { nodeHeight: prefabNodeHeight(PREFAB_PATH, 'TerritoryYymm'), ...frameBox(`${FRAME_DIR}/yymm_0000.png.meta`) },
     );
-    assert.ok(Math.abs(lift - 19.59) <= 0.05,
-        `应约 +19.59（往上抬），实得 ${lift.toFixed(3)}；`
-        + '不抬就是「木马底边比旧资源图低 23px」—— 读成悬在格子外面');
+    assert.ok(Math.abs(lift - 20.60) <= 0.05,
+        `应约 +20.60（往上抬），实得 ${lift.toFixed(3)}；`
+        + '不抬就是「木马底边比旧资源图低约 23px」—— 读成悬在格子外面');
 });
 
-test('★★底边平齐（篝火）：同一把尺子，69009 抬 +23.73', () => {
+test('★★底边平齐（篝火）：同一把尺子，69009 抬 +24.48', () => {
     const lift = territorySeriesBottomLift(
         { nodeHeight: prefabNodeHeight(STATION_PREFAB_PATH, 'Icon'), ...frameBox(`${BUILDINGS_DIR}/territory_decor_02_v1.png.meta`) },
         { nodeHeight: prefabNodeHeight(CAMPFIRE_PREFAB_PATH, 'TerritoryCampfire'), ...frameBox(`${CAMPFIRE_DIR}/gh_0000.png.meta`) },
     );
-    assert.ok(Math.abs(lift - 23.73) <= 0.05,
-        `应约 +23.73，实得 ${lift.toFixed(3)}；两座建筑各有各的画布 / trim，不能共用一个常数`);
+    assert.ok(Math.abs(lift - 24.48) <= 0.05,
+        `应约 +24.48，实得 ${lift.toFixed(3)}；两座建筑各有各的画布 / trim，不能共用一个常数`);
 });
 
 test('★★底边平齐：帧或尺寸取不到时返回 0（退回"中心对齐"，不产出 NaN）', () => {
@@ -491,7 +491,7 @@ test('★★底边平齐：帧或尺寸取不到时返回 0（退回"中心对�
         'offset 非有限值 ⇒ 0（不许把 NaN 传进 setPosition）');
 });
 
-test('★★视图：实例可见底边 = 静态图可见底边（同一格子实测抬 19.59）', async (t) => {
+test('★★视图：实例可见底边 = 静态图可见底边（同一格子实测抬 20.60）', async (t) => {
     const fixture = await loadStationFixture(t);
     if (!fixture) return;
     fixture.stationSeriesInstances.length = 0;
@@ -506,7 +506,7 @@ test('★★视图：实例可见底边 = 静态图可见底边（同一格子�
     const seriesBottom = fixture.seriesInstanceVisibleBottomY();
     assert.ok(Math.abs(instance.position.y + seriesBottom - iconBottom) <= 1e-6,
         `实例可见底边 ${(instance.position.y + seriesBottom).toFixed(3)} 必须等于静态图可见底边 ${iconBottom.toFixed(3)}`);
-    assert.ok(Math.abs(instance.position.y - 19.59) <= 0.05,
+    assert.ok(Math.abs(instance.position.y - 20.60) <= 0.05,
         `桩里给的是真几何（decor→随机资源图 + yymm_0000），抬升量应与线上一致，实得 ${instance.position.y.toFixed(3)}`);
 });
 
@@ -540,7 +540,7 @@ test('★★视图：静态帧被换掉（宝箱 pop 帧 / 换格）⇒ 同一�
     renderDecoration(handle, { seriesPrefab: prefabAsset });
     const instance = fixture.stationSeriesInstances[0];
     const before = instance.position.y;
-    assert.ok(Math.abs(before - 19.59) <= 0.05, `第一次应按随机资源图算，实得 ${before.toFixed(3)}`);
+    assert.ok(Math.abs(before - 20.60) <= 0.05, `第一次应按随机资源图算，实得 ${before.toFixed(3)}`);
 
     // 换成一张满幅帧（画布 212 / trim 212 / offset 0）⇒ 静态图可见底边就在节点底边，地平线抬高
     renderDecoration(handle, {

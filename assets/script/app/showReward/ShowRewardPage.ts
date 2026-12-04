@@ -10,12 +10,7 @@ import {
     framesToSeconds,
     staggerSecondsOf,
 } from './ShowRewardTable';
-import {
-    parseCmdGoodsList,
-    rewardEntryOf,
-    sortRewardEntries,
-} from '../common/RewardEntries';
-import type { ICmdGoodsLike, IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
+import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries, type ICmdGoodsLike, type IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
 
 const { ccclass, property } = _decorator;
 

@@ -1492,7 +1492,7 @@ test('E. ⚠️ 执行层：只有 switch 目标才关发起页；未登记走�
     const body = /export function gotoActivityTask\([\s\S]*?\n\}/.exec(src);
     assert.ok(body, '读不到 gotoActivityTask 的实现体');
     assert.ok(
-        /if \(route\.kind === 'switch'\) dismiss\?\.\(\);/.test(body![0]),
+        /if \(route\.kind === ActivityJumpKind\.Switch\) dismiss\?\.\(\);/.test(body![0]),
         '只有 switch 目标该关发起页 —— stack 目标要保留每日任务页（关掉目标就回到这里）',
     );
     // 关窗要在 open 之前：`matching` 那条会切流程，之后 `this` 已经销毁
@@ -1534,3 +1534,4 @@ test('E. ⚠️ MainTabHost 开了按 index 切 tab 的外部入口', () => {
     const model = readFileSync('assets/script/app/main/MainTabModel.ts', 'utf8');
     assert.match(model, /case MainTab\.Territory: return \{ kind: 'page', path: 'ui\/main\/ArenaRoot' \}/);
 });
+

@@ -1,6 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueJoinEvent, type ILeagueJoinIntent, type LeagueJoinOutput } from './LeagueJoinEvents';
+import { LeagueJoinEvent, type LeagueJoinIntentEvent, type LeagueJoinOutputEvent, LeagueJoinOutput, LeagueJoinIntent } from './LeagueJoinEvents';
 import type { ILeagueRepository } from './LeagueRepository';
 import {
     buildLeagueUnionViews,
@@ -49,22 +49,22 @@ export class LeagueJoinController extends ControllerBase {
         void this.reload();
     }
 
-    private readonly onIntent = (event: ILeagueJoinIntent): void => {
+    private readonly onIntent = (event: LeagueJoinIntentEvent): void => {
         switch (event.kind) {
-            case 'input':
+            case LeagueJoinIntent.Input:
                 this.searchKey = event.text;
                 return;
-            case 'search':
+            case LeagueJoinIntent.Search:
                 void this.search();
                 return;
-            case 'quickJoin':
+            case LeagueJoinIntent.QuickJoin:
                 void this.quickJoin();
                 return;
-            case 'create':
-                this.emitOutput({ kind: 'openCreate' });
+            case LeagueJoinIntent.Create:
+                this.emitOutput({ kind: LeagueJoinOutput.OpenCreate });
                 return;
-            case 'openUnion':
-                this.emitOutput({ kind: 'openUnion', union: event.union });
+            case LeagueJoinIntent.OpenUnion:
+                this.emitOutput({ kind: LeagueJoinOutput.OpenUnion, union: event.union });
                 return;
         }
     };
@@ -84,7 +84,7 @@ export class LeagueJoinController extends ControllerBase {
         } catch (error) {
             if (this.isDisposed || revision !== this.revision) return;
             console.warn('[LeagueJoinController] 读联盟列表失败', error);
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+            this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
         }
     }
 
@@ -97,13 +97,13 @@ export class LeagueJoinController extends ControllerBase {
             pickUnionListForSearch(rows, this.options.repository.cachedSearch(this.searchKey)),
             JOIN_ROW_TEXTS,
         );
-        this.emitOutput({ kind: 'render', rows: views });
+        this.emitOutput({ kind: LeagueJoinOutput.Render, rows: views });
     }
 
     /** 点「查询」：空输入提示；否则按 id 搜，回来后按缓存重铺列表。 */
     private async search(): Promise<void> {
         if (!this.searchKey) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.inputUnionId });
+            this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.tip.inputUnionId });
             return;
         }
         const revision = ++this.revision;
@@ -121,7 +121,7 @@ export class LeagueJoinController extends ControllerBase {
         } catch (error) {
             if (this.isDisposed || revision !== this.revision) return;
             console.warn('[LeagueJoinController] 搜索联盟失败', error);
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+            this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
         }
     }
 
@@ -135,7 +135,7 @@ export class LeagueJoinController extends ControllerBase {
 
         const ids = pickQuickJoinIdsFor(snapshot.unions, this.options.repository.cachedSearch(this.searchKey));
         if (!ids.length) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.join.noJoinable });
+            this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.join.noJoinable });
             return;
         }
         if (!this.beginWrite()) return;
@@ -147,11 +147,11 @@ export class LeagueJoinController extends ControllerBase {
 
             await this.reload();
             if (this.isDisposed) return;
-            this.emitOutput({ kind: 'joined' });
+            this.emitOutput({ kind: LeagueJoinOutput.Joined });
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueJoinController] 快速加入失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+                this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.busy = false;
@@ -168,10 +168,10 @@ export class LeagueJoinController extends ControllerBase {
     /** 三态归一：只有 `'ok'` 静默。 */
     private report(result: 'ok' | 'offline' | 'failed'): void {
         if (result === 'ok') return;
-        this.emitOutput({ kind: 'tip', text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+        this.emitOutput({ kind: LeagueJoinOutput.Tip, text: result === 'offline' ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
     }
 
-    private emitOutput(output: LeagueJoinOutput): void {
+    private emitOutput(output: LeagueJoinOutputEvent): void {
         EventMgr.instance.emit(LeagueJoinEvent.Output, output, this);
     }
 }

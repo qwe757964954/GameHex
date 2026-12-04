@@ -6,6 +6,8 @@ import ts from 'typescript';
 import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import { milestoneAnchorIndex, resolveDetailNeighbor } from '../assets/script/app/card/CardDetailPresenter';
 import { formatCritDamageGain } from '../assets/script/app/card/CardDetailCritDamage';
+import { createSlotStub } from './helpers/card-detail-hex-slot-stub';
+import { CardUpgradePhase } from '../assets/script/app/card/CardPresentations';
 
 const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/card/CardUpgrade.prefab', 'utf8'));
 const pageBinding = prefab.find(item => 'closeButton' in item);
@@ -223,7 +225,11 @@ function createPage() {
         };
         if (name.endsWith('/PopupBase')) return { PopupBase };
         if (name.endsWith('/EventMgr')) return { EventMgr: { instance: { emit: (_event, payload) => intents.push(payload) } } };
-        if (name === './CardPopupEvents') return { CardPopupEvent: { UpgradeIntent: 'upgrade-intent' } };
+        if (name === './CardPresentations') return { CardUpgradePhase };
+        if (name === './CardPopupEvents') return {
+            CardPopupEvent: { UpgradeIntent: 'upgrade-intent' },
+            CardUpgradeIntent: { Skills: 'skills', Submit: 'submit', Previous: 'previous', Next: 'next' },
+        };
         if (name === '../itemdetail/ItemInfoPage') return { ItemInfoPage: {
             open: async options => { itemInfo.push(options.userData); },
         } };
@@ -630,22 +636,9 @@ test('展示栏压缩 90px 全部让给技能描述列表，底边仍钉在奖�
 });
 
 
-function makeHexSlot() {
-    return {
-        skillId: 0, interactable: false,
-        node: { name: 'pooled-slot' }, nameLabel: { string: '' }, nameTransform: { width: 0 }, hexSprite: { spriteFrame: 'gray' },
-        skillArt: { node: { active: true } }, lockRoot: { active: false }, namePlate: { spriteFrame: '', node: { active: true } },
-        badgeSprite: { node: { active: true } }, badgeLabel: { string: '' }, unlockedColor: 'unlocked',
-        normalNamePlateFrame: 'blue', activeNamePlateFrame: 'purple',
-        namePlateTransform: { width: 0, height: 0, setContentSize(width, height) { this.width = width; this.height = height; } },
-        badgeTransform: { width: 0, height: 0, setContentSize(width, height) { this.width = width; this.height = height; } },
-        badgeWidget: { left: 73, updateAlignment() {} },
-    };
-}
-
 test('技能链按真实解锁状态切换标签、锁和角标，重复渲染不会残留上一种状态', () => {
     const { page } = createPage();
-    const slot = makeHexSlot();
+    const slot = createSlotStub();
     page.renderHexSlot(slot, null, 0);
     assert.equal(slot.nameLabel.string, CARD_LINEUP_TEXTS.detailChainLocked);
     assert.equal(slot.lockRoot.active, true);
@@ -690,7 +683,7 @@ test('技能格子按列表索引复用，切卡后点击当前技能，空态�
     }));
     page.renderDetail({ stats: [], chain, milestones: [] });
     assert.deepEqual(chainCounts, [5]);
-    const slot = makeHexSlot();
+    const slot = createSlotStub();
     const handlers = new Set<Function>();
     const node = { getComponent: () => slot, on: (_event, callback) => handlers.add(callback) };
     page.chainScroll.onItemInitFn(node);
@@ -739,23 +732,7 @@ test('解锁演出：成功弹窗盖上来时只登记不播，关掉回到详�
         'levelTransitionLabel', 'hintLabel', 'matCardIcon', 'matExpIcon']) page[field] = {};
 
     const played: number[] = [];
-    const slot: any = {
-        skillId: 0, interactable: false, unlockedColor: 'unlocked',
-        isPlayingUnlock: () => false,
-        playUnlock: (id: number) => { played.push(id); },
-        namePlate: { spriteFrame: null, node: { active: true } },
-        activeNamePlateFrame: 'active-plate', normalNamePlateFrame: 'normal-plate',
-        namePlateTransform: { setContentSize() {} },
-        badgeTransform: { setContentSize() {} },
-        badgeWidget: { left: 10, updateAlignment() {} },
-        skillArt: { node: { active: true }, color: null },
-        hexSprite: { color: null },
-        lockRoot: { active: true },
-        nameTransform: { width: 0 },
-        nameLabel: { string: '', color: null },
-        badgeSprite: { node: { active: true } },
-        badgeLabel: { string: '' },
-    };
+    const slot = createSlotStub({ played });
     // 虚拟列表的真实入口：`refreshList` 逐格回调 `renderItemFn`，格子里就是这一格的数据。
     const renderItemFn = page.chainScroll.renderItemFn;
     page.chainScroll = {

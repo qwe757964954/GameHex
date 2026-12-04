@@ -455,15 +455,12 @@ test('C4 MT_ART_TILED 为空（本模块一张平铺图都没有）', () => {
     assert.equal(MT_ART_TILED.size, 0);
 });
 
-test('C5 本模块自有图落在 maintask/ 下，公用弹窗皮指 main/popup/', () => {
+test('C5 本模块自有图落在 maintask/ 下，公用弹窗皮指 common/ui/panel/', () => {
     const wrong: string[] = [];
     for (const [key, rel] of Object.entries(MT_ART_NAMES)) {
-        // `main/popup/bg|title` 是公共弹窗皮（伙伴 / 邮件 / 通用对话框 / 宝箱详情等在共用），
+        // `common/ui/panel/bg|title` 是公共弹窗皮（伙伴 / 邮件 / 通用对话框 / 宝箱详情等在共用），
         // 本模块只许**指向**它，不许在这种目录下再存一份副本。
-        const ok = rel.startsWith('maintask/')
-            || rel.startsWith('common/')
-            || rel === 'main/popup/bg'
-            || rel === 'main/popup/title';
+        const ok = rel.startsWith('maintask/') || rel.startsWith('common/');
         if (!ok) wrong.push(`${key} → ${rel}`);
     }
     assert.deepEqual(wrong, [], `路径不在允许的目录下：\n  ${wrong.join('\n  ')}`);

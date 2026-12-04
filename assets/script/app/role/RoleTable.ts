@@ -1,8 +1,6 @@
 /** 角色导航、背包排序、装备部位和宝石孔位的纯数据规则。 */
 import { toIdString } from '../../core/value/Coerce';
-import type { IRoleGemEntry, IRoleGemSocket, RoleGemChange } from './RoleTypes';
-import type { IEquipPartInfo, IRoleBagEntry, IRoleNavEntry, RoleBagKind, RoleBagTabId, RoleNavId } from './RoleTypes';
-import { ROLE_BAG_TAB_IDS, ROLE_EQUIP_PART_COUNT, ROLE_GEM_SOCKET_COUNT, ROLE_NAV_IDS } from './RoleTypes';
+import { type IRoleGemEntry, type IRoleGemSocket, type RoleGemChangeEvent, type IEquipPartInfo, type IRoleBagEntry, type IRoleNavEntry, RoleBagKind, type RoleBagTabId, type RoleNavId, ROLE_BAG_TAB_IDS, ROLE_EQUIP_PART_COUNT, ROLE_GEM_SOCKET_COUNT, ROLE_NAV_IDS, RoleGemChange } from './RoleTypes';
 
 // ============================================================
 // 防御式取值
@@ -63,9 +61,9 @@ export function buildRoleNavs(): readonly IRoleNavEntry[] {
 
 /** 背包页签 id → 物品归属类型（决定取数与图标通道）。 */
 export const ROLE_BAG_TAB_KINDS: Readonly<Record<RoleBagTabId, RoleBagKind>> = Object.freeze({
-    1: 'gem',
-    2: 'equip',
-    3: 'item',
+    1: RoleBagKind.Gem,
+    2: RoleBagKind.Equip,
+    3: RoleBagKind.Item,
 });
 
 /**
@@ -103,13 +101,13 @@ export function sortBagEntries(entries: readonly IRoleBagEntry[]): IRoleBagEntry
 
 /** 数量文案（装备不显示数量；道具 / 宝石显示 n）。 */
 export function bagCountText(entry: IRoleBagEntry): string {
-    if (entry.kind === 'equip') return '';
+    if (entry.kind === RoleBagKind.Equip) return '';
     return entry.count > 1 ? String(entry.count) : '';
 }
 
 /** 品阶文案（装备 `{rank}阶`，老端 `GRADE_RANK`=「阶」；其余 / rank≤0 返回空串）。 */
 export function bagRankText(entry: IRoleBagEntry): string {
-    if (entry.kind !== 'equip' || entry.rank <= 0) return '';
+    if (entry.kind !== RoleBagKind.Equip || entry.rank <= 0) return '';
     return `${entry.rank}阶`;
 }
 
@@ -439,7 +437,7 @@ export function buildEquipSlotPlan(
             entry: {
                 id: numOf(equip.uniqueId, 0),
                 resId,
-                kind: 'equip',
+                kind: RoleBagKind.Equip,
                 iconKey: ref ? String(ref.icon ?? '') : '',
                 iconPath: '',
                 name: ref ? String(ref.name ?? '') : '',
@@ -480,13 +478,13 @@ export function getGemChange(
     sockets: readonly IRoleGemSocket[],
     target: IRoleGemSocket,
     gem: IRoleGemEntry | null,
-): RoleGemChange | null {
+): RoleGemChangeEvent | null {
     const { page, equipId, order, gemId } = target;
     const current = sockets.find(socket => socket.page === page && socket.equipId === equipId && socket.order === order);
     if (!current || current.gemId !== gemId) return null;
-    if (!gem) return gemId ? { kind: 'down', payload: { equipId, page, order } } : null;
+    if (!gem) return gemId ? { kind: RoleGemChange.Down, payload: { equipId, page, order } } : null;
     if (gem.equipId !== equipId || gem.count <= 0 || sockets.some(socket => socket.gemId === gem.gemId)) return null;
     return gemId
-        ? { kind: 'replace', payload: { equipId, page, order, id: gem.gemId } }
-        : { kind: 'on', payload: { equipId, page, id: gem.gemId } };
+        ? { kind: RoleGemChange.Replace, payload: { equipId, page, order, id: gem.gemId } }
+        : { kind: RoleGemChange.On, payload: { equipId, page, id: gem.gemId } };
 }

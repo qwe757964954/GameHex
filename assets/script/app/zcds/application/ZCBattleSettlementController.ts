@@ -6,7 +6,7 @@ import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
 import type { IZCSettlementOptions, IZCSettlementReward } from '../ui/ZCSettlementPage';
 import { ZCGameUiEvent } from '../view/ZCGameHudEvents';
-import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, ZCBattlePopupPhase } from './ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, ZCBattlePopupPhase, ZCBattlePopupCommand } from './ZCBattleEvents';
 
 /** 结算前的排行榜数据（`ZCGameRankBoard` 的入参）。*/
 export interface IZCBattleSettlementRank {
@@ -141,7 +141,7 @@ export class ZCBattleSettlementController extends ControllerBase {
     private open(playOutcome: boolean): void {
         if (this.isDisposed || !this.options) return;
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-            kind: 'openSettlement',
+            kind: ZCBattlePopupCommand.OpenSettlement,
             options: this.options,
             playOutcome,
         });
@@ -151,7 +151,7 @@ export class ZCBattleSettlementController extends ControllerBase {
         if (this.isDisposed || !this.options || this.returning) return;
         this.returning = true;
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-            kind: 'closeSettlement',
+            kind: ZCBattlePopupCommand.CloseSettlement,
             reason: 'manual',
         });
         this.detachSwitch?.();
@@ -185,7 +185,7 @@ export class ZCBattleSettlementController extends ControllerBase {
         if (!this.options || this.teamOpening || this.teamActive) return;
         this.teamOpening = true;
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-            kind: 'openDamage',
+            kind: ZCBattlePopupCommand.OpenDamage,
             phase: ZCBattlePopupPhase.Settlement,
             units: this.units,
             seats: this.seats,
@@ -215,7 +215,7 @@ export class ZCBattleSettlementController extends ControllerBase {
                 this.services.rank.cancel();
             } finally {
                 EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-                    kind: 'closeSettlementPopups',
+                    kind: ZCBattlePopupCommand.CloseSettlementPopups,
                 });
                 super.dispose();
             }

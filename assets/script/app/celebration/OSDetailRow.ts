@@ -1,7 +1,6 @@
 import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
 import { HeadArt } from '../HeadArt';
-import { CL_NOT_IN_RANK, numAbbrOf } from './CelebrationRepository';
-import type { ICelebrationRankEntry } from './CelebrationRepository';
+import { CL_NOT_IN_RANK, numAbbrOf, type ICelebrationRankEntry } from './CelebrationRepository';
 
 const { ccclass, property } = _decorator;
 

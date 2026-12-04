@@ -1,11 +1,10 @@
 import { ZCDC_LOG_DIAGNOSTICS } from '../../ZCDCLogSwitch';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import { neutralResourceItemOf, ZCNeutralResourceType } from '../ZCNeutralResourceGroup';
-import { ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 
 type Occupants = Partial<Record<ZCOwner, number>>;
 

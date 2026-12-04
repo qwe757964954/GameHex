@@ -9,9 +9,8 @@ import {
 } from './CelebrationArt';
 import { OSArtStrip } from './OSArtStrip';
 import { OSRewardSlot } from './OSRewardSlot';
-import { isRankReached, rankConditionTextOf, rankRowTextOf } from './CelebrationRepository';
+import { isRankReached, rankConditionTextOf, rankRowTextOf, type ICelebrationRankRow, type ICelebrationSnapshot } from './CelebrationRepository';
 import type { CelebrationFrames } from './CelebrationFrames';
-import type { ICelebrationRankRow, ICelebrationSnapshot } from './CelebrationRepository';
 
 const { ccclass, property } = _decorator;
 

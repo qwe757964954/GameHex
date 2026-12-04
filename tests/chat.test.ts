@@ -458,7 +458,7 @@ test('A22 战区消息统一换系统头像（老端 `headIcon = 70003`）', () 
 
 const ART_DIR = assetPath('image/chat');
 
-/** `ChatArt` 里 chat 自有（`ct_`）的 8 个单图名（emoji 另有 44 张）。 */
+/** `ChatArt` 里 chat 自有（`ct_`）的 7 个单图名（送花按钮已并入 `common/cu_ty_btn21`；emoji 另有 44 张）。 */
 const CHAT_OWN_ART: readonly string[] = [
     CHAT_ART.blackBox,
     CHAT_ART.inputBg,
@@ -466,18 +466,18 @@ const CHAT_OWN_ART: readonly string[] = [
     'ct_recruit_bg',
     'ct_at_btn',
     'ct_bq_btn',
-    'ct_join_btn',
     'ct_close_02',
 ];
 
-test('B1 chat 自有美术 8 张 + 44 张表情齐（少一张就是一个白框，且**不报错**）', () => {
+test('B1 chat 自有美术 7 张 + 44 张表情齐（少一张就是一个白框，且**不报错**）', () => {
     assert.equal(CHAT_ART_ROOT, 'image/chat', 'loadArt 的 root 不能带 `resources/` 前缀');
     assert.equal(CHAT_ART.emojiPrefix, 'ct_emoji_');
-    assert.equal(CHAT_OWN_ART.length, 8);
-    assert.equal(new Set(CHAT_OWN_ART).size, 8, '图名不能重复');
+    assert.equal(CHAT_OWN_ART.length, 7);
+    assert.equal(new Set(CHAT_OWN_ART).size, 7, '图名不能重复');
+    assert.equal(CHAT_ART.joinBtn, 'ui/button/cu_ty_btn21', '送花按钮已收敛到公共按钮');
 
     const all = [...CHAT_OWN_ART, ...emojiTags().map((t) => emojiArtName(Number(t)))];
-    assert.equal(all.length, 52, '8 张自有单图 + 44 张表情');
+    assert.equal(all.length, 51, '7 张自有单图 + 44 张表情');
 
     const missing = all.filter((name) => !existsSync(`${ART_DIR}/${name}.png`));
     assert.deepEqual(missing, [], `缺图：${missing.join(', ')}`);
@@ -553,8 +553,10 @@ test('B5 复用的外模块图：目录 + 图名都在磁盘上（引错目录 =
         [CHAT_ART.popupBgRoot, CHAT_ART.popupBgName],
         [CHAT_ART_DIRS[CHAT_ART.sendName], CHAT_ART.sendName],
         ['image/gameui', CHAT_ART.headFrameName],
-        ['image/firstRecharge', 'title_brown'],
-        ['image/login', '公用_按钮_关闭01'],
+        ['image/common', 'ui/panel/cu_title_brown'],
+        ['image/common', 'ui/close/cu_btn_close_01'],
+        [CHAT_ART_DIRS[CHAT_ART.joinBtn], CHAT_ART.joinBtn],
+        [CHAT_ART.tabOffRoot, CHAT_ART.tabOff],
     ];
     const failures: string[] = [];
     for (const [root, name] of SHARED) {
@@ -562,7 +564,7 @@ test('B5 复用的外模块图：目录 + 图名都在磁盘上（引错目录 =
         if (!existsSync(assetPath(`${rel}`))) failures.push(assetPath(`${rel} 不存在`));
     }
     assert.deepEqual(failures, [], failures.join('\n'));
-    // 送花按钮跨模块复用 `image/friend`（与头像框同目录）
+    // 送花按钮跨模块复用 `image/common`（与头像框同目录）
     assert.equal(CHAT_ART_DIRS[CHAT_ART.sendName], CHAT_ART.headBoxRoot, '送花按钮的目录必须由 CHAT_ART_DIRS 给出');
 });
 

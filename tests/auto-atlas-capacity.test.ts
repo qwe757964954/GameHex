@@ -12,10 +12,13 @@
  * 真源函数在 tools/verify/auto_atlas_capacity.mjs，本用例不在测试里另抄像素算法。
  */
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
 import {
     atlasReport,
+    isPackablePng,
     listAtlases,
+    listPngs,
     readAtlasLimit,
 } from '../tools/verify/auto_atlas_capacity.mjs';
 
@@ -128,4 +131,31 @@ test('C7 settlement 图集必须单页装得下：该目录原图不进包，分
     // 护栏自检（与 C3 同口径）：容量压到 512² 必须立刻判不通过，否则这条是摆设。
     assert.equal(atlasReport(SETTLEMENT_ATLAS, { maxWidth: 512, maxHeight: 512 }).ok, false,
         '容量不足时报告必须不通过');
+});
+
+/**
+ * territory 的序列帧（光环 60 帧 + 木马 8 帧 + 篝火 4 帧）与云拆图母版只做单帧 / 离线源，
+ * 留在共享图集里只会把 1024² 页数撑大；它们必须显式 `packable:false`，容量账也只按静态图算。
+ * 这里锁的是「不被重新打包」而不是单页容量：静态图仍有 3 页，`ok` 允许为 false。
+ */
+const TERRITORY_ATLAS = 'assets/resources/image/territory/auto-atlas.pac.meta';
+
+test('C8 territory 序列帧/云母版不进图集：packable:false 过滤后只按静态图计容量', () => {
+    const dir = 'assets/resources/image/territory';
+    const all = listPngs(dir, { packableOnly: false });
+    const packed = listPngs(dir);
+
+    assert.ok(all.length > packed.length, 'territory 必须存在 packable:false 的图，否则过滤没生效');
+    assert.ok(all.length - packed.length >= 79,
+        `移出图集的图少于 79 张（实际 ${all.length - packed.length}）：光环/木马/篝火/云母版被重新打包了`);
+    assert.equal(isPackablePng(path.join(dir, 'yymm', 'yymm_0000.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'campfire', 'gh_0000.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'cloud', 'cloud_idle_0.png')), false);
+
+    const report = atlasReport(TERRITORY_ATLAS);
+    assert.ok(report.files >= 65 && report.files <= 75,
+        `territory 静态图帧数异常：${report.files}（P1 后应约 69）`);
+    assert.ok(report.pixels <= 2_500_000,
+        `territory 静态图像素 ${report.pixels} 超出 P1 预算 2.5M：序列帧/云母版可能又被 pack 回图集`);
+    assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
 });

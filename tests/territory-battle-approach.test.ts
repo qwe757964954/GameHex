@@ -152,7 +152,7 @@ test('★★★页面：拿到 approach 才延迟跳转，且跳转只有一个�
     assert.ok(pageSource.includes('if (!started) prelude.elapsed = TERRITORY_BATTLE_PRELUDE_APPROACH_SECONDS;'),
         '推镜起不来时必须跳满这一段，别白等 1.2 秒');
     // 只有一处 ProcedureManager.navigate(GameRoute.Battle —— 延迟分支与直通分支共用它。
-    const navCalls = pageSource.match(/kind: 'enterBattle'/g) ?? [];
+    const navCalls = pageSource.match(/kind: TerritoryIntent\.EnterBattle/g) ?? [];
     assert.equal(navCalls.length, 1, `战斗跳转应只剩一个出口，实际 ${navCalls.length} 处`);
 });
 

@@ -2230,10 +2230,6 @@
       "assets/script/app/card/CardLineupCard.ts": [
         "const COLOR_NORMAL = new Color(255, 255, 255, 255);"
       ],
-      "assets/script/app/card/CardSkillListView.ts": [
-        "activeColor: Color = new Color(74, 60, 42, 255);",
-        "lockedColor: Color = new Color(138, 128, 110, 255);"
-      ],
       "assets/script/app/card/CardSkillPage.ts": [
         "@property(Color) enoughColor = new Color(255, 255, 255, 255);",
         "@property(Color) insufficientColor = new Color(255, 119, 93, 255);"
@@ -2471,6 +2467,7 @@
       "assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts": [
         "private battleTint = new Color(255, 255, 255, 255);",
         "private upgradeTint = new Color(255, 255, 255, 255);",
+        "return (rewardGainColorCache ??= new Color(rgb[0], rgb[1], rgb[2], 255));",
         "sprite.color = new Color(255, 255, 255, 255);"
       ],
       "assets/script/app/territory/view/TerritoryMonsterPatrolView.ts": [

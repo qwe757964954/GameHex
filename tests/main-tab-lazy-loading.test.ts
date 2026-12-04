@@ -1,7 +1,7 @@
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab, isMainTabLocked } from '../assets/script/app/main/MainTabModel';
-import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
+import { MainTabEvent, MainTabOutput } from '../assets/script/app/main/MainTabEvents';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { componentControllerModule } from './helpers/controller-context';
 import { createControllerContext } from './helpers/controller-context';
@@ -39,7 +39,7 @@ function harness(worldGate?: Promise<void>) {
         } };
         if (name.endsWith('/MainTabController')) return { MainTabController };
         if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked };
-        if (name.endsWith('/MainTabEvents')) return { MainTabEvent };
+        if (name.endsWith('/MainTabEvents')) return { MainTabEvent, MainTabOutput };
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name.endsWith('/ComponentController')) return componentControllerModule(context);
         if (name.endsWith('/GameNet')) return { GameNet: { instance: { removeCaller: (owner: object) => releasedOwners.push(owner) } } };

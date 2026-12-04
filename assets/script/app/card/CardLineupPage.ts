@@ -8,12 +8,10 @@ import type { ICardArtConfig } from './CardArtConfig';
 import { cardArtProvider } from './CardArtProvider';
 import { formatCritDamageGain } from './CardDetailCritDamage';
 import { CardLineupBond } from './CardLineupBond';
-import type { ZCCardArtLoader, ZCCardFrames } from './CardLineupCard';
-import { CardLineupCard } from './CardLineupCard';
-import { CardLineupUiEvent, type ICardLineupPool, type ICardLineupRender } from './CardLineupEvents';
+import { type ZCCardArtLoader, type ZCCardFrames, CardLineupCard } from './CardLineupCard';
+import { CardLineupIntent, CardLineupUiEvent, type ICardLineupPool, type ICardLineupRender } from './CardLineupEvents';
 import { formatPowerText } from './CardLineupPower';
-import type { ZCSlotFrames } from './CardLineupSlot';
-import { CardLineupSlot } from './CardLineupSlot';
+import { type ZCSlotFrames, CardLineupSlot } from './CardLineupSlot';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import type { ZCCardTally, ZCDeckCard } from './CardLineupTypes';
 import {
@@ -154,10 +152,10 @@ export class CardLineupPage extends Component {
      * 打开布阵面板。保存结果不回调，面板发 DeckSaved，本页收到后自己重刷。
      */
     private onTeamEditClick(): void {
-        EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'edit' });
+        EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.Edit });
     }
 
-    refresh(): void { EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'refresh' }); }
+    refresh(): void { EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.Refresh }); }
 
     /**
      * 页面统一写节点的地方，只渲染不取数。
@@ -403,7 +401,7 @@ export class CardLineupPage extends Component {
         // 按下-抬起位移判定，滑动列表不会误触发）。
         this.cardGrid.onItemClickFn = (_node, index) => {
             const card = cards[index];
-            if (card) EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'upgrade', card });
+            if (card) EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.Upgrade, card });
         };
         const unchanged = signature === this.poolSignature && cards.length === this.poolCount;
         this.poolSignature = signature;

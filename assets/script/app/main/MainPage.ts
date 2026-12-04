@@ -12,8 +12,7 @@ import { itemQualityFrameRelPath } from '../itemdetail/ItemDetailArtLoader';
 import { qualityNameOf } from '../itemdetail/ItemDetailTable';
 import { ChestBar } from './ChestBar';
 import { PopupManager } from '../../framework/ui/PopupManager';
-import { ChestDetailPanel } from './ChestDetailPanel';
-import type { IChestDetailContent } from './ChestDetailPanel';
+import { ChestDetailPanel, type IChestDetailContent } from './ChestDetailPanel';
 import { CHEST_EVENTS } from './ChestEvents';
 import { ChestDropFlightView } from './ChestDropFlightView';
 // 「有可开启宝箱」时常驻摇晃的时间轴（晃 0.3s + 停 3s 无限循环）：与领地体力气泡共用同一份曲线。
@@ -21,11 +20,7 @@ import { uiIdleShakeFactor } from '../../framework/ui/IdleShake';
 // 快速寻敌的常驻待机动效（边缘黄色流光 + 内侧刷光）：纯表现，不接业务。
 import { QuickFindIdleFx } from './QuickFindIdleFx';
 import { chestDropHitScale, type IChestDropPoint } from './ChestDropFlight';
-import {
-    CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestActionRoute, ChestSlotAction, ChestSlotState,
-    chestActionCaption, chestActionRoute, chestEntryIdleShakeHinted, formatChestCountdown,
-} from './ChestTypes';
-import type { IChestDetailData, IChestSlotData } from './ChestTypes';
+import { CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestActionRoute, ChestSlotAction, ChestSlotState, chestActionCaption, chestActionRoute, chestEntryIdleShakeHinted, formatChestCountdown, type IChestDetailData, type IChestSlotData } from './ChestTypes';
 import { NewTreasureRepository } from './NewTreasureRepository';
 import type { MainTerritoryMap } from './MainTerritoryMap';
 import { GameNet } from '../net/GameNet';
@@ -33,7 +28,7 @@ import { ChapterSelectPanel } from './ChapterSelectPanel';
 import { loadChapterSelectRows, readTerritorySaveOwner } from '../territory/application/ChapterSelectLoader';
 import { createTerritorySaveStore } from '../territory/application/TerritorySaveStoreAdapter';
 import type { TerritorySaveStore } from '../territory/model/TerritorySaveStore';
-import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryRenderEvent } from '../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryRenderEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 import type { ITerritoryProgressView } from '../territory/application/TerritoryViewState';
 import type { TerritoryCampaignStage } from '../territory/model/TerritoryCampaignConfig';
 import { RefUtil } from '../../framework/ref/RefUtil';
@@ -54,8 +49,7 @@ import {
     territoryLevelCellsInChapter,
 } from './ChestEntryGate';
 import { resolveQuickFindGate } from './QuickFindGate';
-import { EMPTY_ENTRANCE_PLAYER_STATE } from './MainEntranceVisible';
-import type { EntrancePlayerState, EntranceVisibleRow } from './MainEntranceVisible';
+import { EMPTY_ENTRANCE_PLAYER_STATE, type EntrancePlayerState, type EntranceVisibleRow } from './MainEntranceVisible';
 import { prepareMainHudIntro, playMainHudIntro } from './MainHudIntro';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
@@ -90,6 +84,12 @@ const MAIN_PAGE_TEXTS = {
 /**
  * 主城页交互入口：领地主 tab 内嵌于本页；底部宝箱状态由服务端读取并随协议广播刷新。
  */
+enum TreasureActionKind {
+    Activate = 'activate',
+    FastOpen = 'fastOpen',
+    Open = 'open',
+}
+
 @ccclass('MainPage')
 export class MainPage extends Component {
     /**
@@ -800,7 +800,7 @@ export class MainPage extends Component {
             FW.showTip(MAIN_PAGE_TEXTS.bossMapUnavailable);
             return;
         }
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'focusLevel' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.FocusLevel } });
     }
 
     private onTerritoryPresented(_payload: undefined, source: object): void {
@@ -1180,13 +1180,13 @@ export class MainPage extends Component {
     };
 
     private readonly onChestDetailFastOpen = (): void => {
-        void this.runTreasureAction('fastOpen');
+        void this.runTreasureAction(TreasureActionKind.FastOpen);
     };
 
     private readonly onChestDetailOpen = (): void => {
         const slot = this.treasureRepository.slots[this.detailSlot - 1];
-        if (slot?.canActivate) void this.runTreasureAction('activate');
-        else if (slot?.action === ChestSlotAction.Open) void this.runTreasureAction('open');
+        if (slot?.canActivate) void this.runTreasureAction(TreasureActionKind.Activate);
+        else if (slot?.action === ChestSlotAction.Open) void this.runTreasureAction(TreasureActionKind.Open);
         // 还轮不到解锁（别的宝箱在倒计时）：与栏位那颗按钮同一句提示。
         // 正常路径下这颗按钮是禁用的（`openEnabled`），但每秒刷新与点击之间可能刚好翻面。
         else if (slot?.action === ChestSlotAction.Activate) FW.showTip(MAIN_PAGE_TEXTS.chestAlreadyUnlocking);
@@ -1197,12 +1197,12 @@ export class MainPage extends Component {
      *
      * 激活成功后在当前弹窗继续显示倒计时；真正开箱后关闭对应详情。
      */
-    private async runTreasureAction(kind: 'activate' | 'fastOpen' | 'open'): Promise<void> {
+    private async runTreasureAction(kind: TreasureActionKind): Promise<void> {
         const index = this.detailSlot;
         if (index <= 0) return;
-        const result = kind === 'activate'
+        const result = kind === TreasureActionKind.Activate
             ? await this.treasureRepository.activate(index)
-            : (kind === 'fastOpen'
+            : (kind === TreasureActionKind.FastOpen
                 ? await this.treasureRepository.fastOpen(index)
                 : await this.treasureRepository.open(index));
         if (!this.isValid || this.detailSlot !== index) return;
@@ -1214,7 +1214,7 @@ export class MainPage extends Component {
             return;
         }
         if (result === 'ok') {
-            if (kind === 'activate') this.refreshChestDetailCountdown();
+            if (kind === TreasureActionKind.Activate) this.refreshChestDetailCountdown();
             else PopupManager.inst.get(ChestDetailPanel)?.close();
             return;
         }

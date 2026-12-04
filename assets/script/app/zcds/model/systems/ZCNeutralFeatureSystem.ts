@@ -1,7 +1,7 @@
 import { HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex/HexGridLayout';
 import { findCatalogCard, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { IZCMonsterPatrolState, IZCNeutralFeatureState, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { type IZCMonsterPatrolState, type IZCNeutralFeatureState, type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 import { ownersForPlayerCount, type ZCOwner } from '../ZCMapConfig';
 import { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
@@ -10,7 +10,6 @@ import { isZCAwakeMonster, neutralResourceItemOf, ZCNeutralResourceType, type IZ
 import type { IZCBarracksSpawn } from './ZCEconomySystem';
 import { ZCTargetingSystem } from './ZCTargetingSystem';
 import { ZCTileSystem } from './ZCTileSystem';
-import { ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 
 export interface IZCNeutralFeatureContext extends Pick<ZCMatchConfig, 'ownerBuildingLevels' | 'ownerWallSkills'> {
     readonly rules: Pick<ZCRuntimeRules, 'neutralMonsterFocusSwitchCdSeconds' | 'neutralMonsterRegenDelaySeconds' | 'neutralMonsterRegenRate' | 'combatDistanceScale' | 'wallMaxHp' | 'wallHpByLevel'>;

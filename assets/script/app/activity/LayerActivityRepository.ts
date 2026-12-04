@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「活动 → 每日任务」的数据端口 —— **表 + 服务器缓存 + 网络请求** 三合一的 Repository。
  *
@@ -66,7 +66,6 @@ import {
 
 import { ACTIVITY_TABLE, ACTIVITY_TAB_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 采集一次界面要的全部数据。 */
 export interface IActivitySnapshot {
     /** 已按「可领取 → 未完成 → 已领取」排好序的任务行。 */

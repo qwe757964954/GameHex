@@ -1,15 +1,13 @@
 import { Node, Prefab } from 'cc';
 import { GameRoute } from '../../core/runtime/GameRoute';
 import { isNativeHotUpdatePlatform } from '../../core/update/HotUpdateNativePlan';
-import type { IHotUpdateConfig, IHotUpdateProgress, INativeHotUpdateProgress } from '../../core/update/HotUpdateTypes';
-import { ProcedureBase } from '../../framework/procedure/ProcedureBase';
-import type { ProcedurePreloadContext } from '../../framework/procedure/ProcedureBase';
+import { type IHotUpdateConfig, type IHotUpdateProgress, type INativeHotUpdateProgress, NativeHotUpdatePhase, NativeHotUpdateStatus } from '../../core/update/HotUpdateTypes';
+import { ProcedureBase, type ProcedurePreloadContext } from '../../framework/procedure/ProcedureBase';
 import { createCocosHotUpdateDependencies, createNativeHotUpdateRuntime, detectHotUpdatePlatform } from '../../platform/hotupdate/CocosHotUpdateFactory';
 import type { NativeHotUpdateRuntime } from '../../platform/hotupdate/NativeHotUpdateRuntime';
 import { loadHotUpdateConfig } from '../../platform/hotupdate/HotUpdateConfigLoader';
 import { LAUNCH_UPDATE_WEIGHT, LaunchProgressUI } from '../loading/LaunchProgressUI';
 import { HotUpdateManager } from '../update/HotUpdateManager';
-import { NativeHotUpdatePhase, NativeHotUpdateStatus } from '../../core/update/HotUpdateTypes';
 
 /** 失败后点击状态文字要做什么。 */
 enum RetryKind {

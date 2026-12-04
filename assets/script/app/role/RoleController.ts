@@ -1,12 +1,11 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { RoleEvent, type IRoleIntent, type RoleOutput } from './RoleEvents';
+import { RoleEvent, type RoleIntentEvent, type RoleOutputEvent, RoleOutput, RoleIntent } from './RoleEvents';
 import { ROLE_NAV_READY, getGemChange, isRoleBagTabReady } from './RoleTable';
 import type { GameRequestStatus } from '../net/RequestGuard';
 import type { ProtoInput } from '../../framework/net/RequestMsg';
-import type { IRoleEquipGrowth, IRoleEquipPlan, IRoleGemGrowth, IRoleGrowthProtocol } from './RoleTypes';
+import { type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleGemSocket, type RoleBagTabId, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
 import { ROLE_TEXTS, roleQualityName } from './RoleTexts';
-import type { IRoleDecomposeResult, IRoleEquipSlotData, IRoleGemEntry, IRoleGemSocket, RoleBagTabId, RoleGemChange } from './RoleTypes';
 import {
     buildRoleComposeView,
     composeGemOf,
@@ -38,12 +37,12 @@ export interface IRoleGrowthOperations {
     ): Promise<GameRequestStatus>;
 }
 
-type RoleOperationIntent = Exclude<IRoleIntent, { kind: 'bag' | 'nav' }>;
+type RoleOperationIntent = Exclude<RoleIntentEvent, { kind: RoleIntent.Bag | RoleIntent.Nav }>;
 
 export interface IRoleGemOperations {
     readonly slots: () => readonly IRoleEquipSlotData[];
     readonly find: (id: string) => IRoleGemEntry | null;
-    readonly change: (change: RoleGemChange, caller: object) => Promise<GameRequestStatus>;
+    readonly change: (change: RoleGemChangeEvent, caller: object) => Promise<GameRequestStatus>;
     readonly preview: (caller: object) => Promise<{ status: GameRequestStatus; materials: readonly { id: string; count: number }[] }>;
     readonly compose: (caller: object) => Promise<{ status: GameRequestStatus; rewards: CmdGoods[] }>;
     /** 批量分解：正常一次 `CmdEquipDecomposeReqMsg` 整包提交，仓库内部在缺件时才逐件补发。 */
@@ -96,12 +95,12 @@ export class RoleController<T> extends ControllerBase {
         try {
             const snapshot = await this.options.repository.load(this);
             if (this.isDisposed || revision !== this.revision) return;
-            this.emitOutput({ kind: 'render', snapshot });
+            this.emitOutput({ kind: RoleOutput.Render, snapshot });
             if (this.isDisposed || revision !== this.revision || selection !== this.selectionRevision) return;
             if (resetBag) this.selectBag(1);
             else this.showSelectedBag();
         } catch (error) {
-            if (!this.isDisposed && revision === this.revision) this.emitOutput({ kind: 'failed', error });
+            if (!this.isDisposed && revision === this.revision) this.emitOutput({ kind: RoleOutput.Failed, error });
         }
     }
     private resetSession(): void {
@@ -124,21 +123,21 @@ export class RoleController<T> extends ControllerBase {
         super.dispose();
     }
 
-    private onIntent(event: IRoleIntent): void {
-        if (event.kind !== 'bag' && event.kind !== 'nav') {
-            if (event.kind === 'forge' && this.options.popups?.equipEvolve) {
-                this.emitOutput({ kind: 'openEquipEvolve', partId: event.partId });
+    private onIntent(event: RoleIntentEvent): void {
+        if (event.kind !== RoleIntent.Bag && event.kind !== RoleIntent.Nav) {
+            if (event.kind === RoleIntent.Forge && this.options.popups?.equipEvolve) {
+                this.emitOutput({ kind: RoleOutput.OpenEquipEvolve, partId: event.partId });
                 return;
             }
             const gems = this.options.gems;
             if (gems && !this.gemBusy) void this.handleGem(event, gems);
             return;
         }
-        if (event.kind === 'bag') { this.selectBag(event.tab); return; }
-        if (event.navId === 2) { this.emitOutput({ kind: 'openTalent' }); return; }
-        if (event.navId === 3) { this.emitOutput({ kind: 'openGongMing' }); return; }
+        if (event.kind === RoleIntent.Bag) { this.selectBag(event.tab); return; }
+        if (event.navId === 2) { this.emitOutput({ kind: RoleOutput.OpenTalent }); return; }
+        if (event.navId === 3) { this.emitOutput({ kind: RoleOutput.OpenGongMing }); return; }
         if (event.navId === 4) {
-            this.emitOutput({ kind: 'openWall' });
+            this.emitOutput({ kind: RoleOutput.OpenWall });
             return;
         }
         if (!ROLE_NAV_READY.has(event.navId)) this.tip(ROLE_TEXTS.navMissing);
@@ -151,17 +150,17 @@ export class RoleController<T> extends ControllerBase {
         const session = this.gemSession;
         this.gemBusy = true;
         try {
-            if (event.kind === 'socket') await this.chooseSocket(event.partId, event.order, operations, session);
-            else if (event.kind === 'gem') await this.inspectGem(event.id, operations, session);
-            else if (event.kind === 'compose') await this.compose(operations, session);
-            else if (event.kind === 'decompose') await this.decompose(event.ids, operations, session);
+            if (event.kind === RoleIntent.Socket) await this.chooseSocket(event.partId, event.order, operations, session);
+            else if (event.kind === RoleIntent.Gem) await this.inspectGem(event.id, operations, session);
+            else if (event.kind === RoleIntent.Compose) await this.compose(operations, session);
+            else if (event.kind === RoleIntent.Decompose) await this.decompose(event.ids, operations, session);
             else if (this.options.growth) await this.handleGrowth(event, operations, this.options.growth, session);
         } catch (error) {
             if (this.isGemSession(session)) {
-                if (event.kind === 'decompose') {
-                    this.emitOutput({ kind: 'decomposeDone', status: NetRequestStatus.Failed, removedIds: [], rewards: [] });
+                if (event.kind === RoleIntent.Decompose) {
+                    this.emitOutput({ kind: RoleOutput.DecomposeDone, status: NetRequestStatus.Failed, removedIds: [], rewards: [] });
                 }
-                this.emitOutput({ kind: 'failed', error });
+                this.emitOutput({ kind: RoleOutput.Failed, error });
                 this.tip(ROLE_TEXTS.failed);
             }
         } finally {
@@ -209,7 +208,7 @@ export class RoleController<T> extends ControllerBase {
         const details = ROLE_TEXTS.gemDetails(gem.desc, gem.count, gem.equipped);
         if (!change) {
             if (!socket && this.options.popups?.gemInfo) {
-                this.emitOutput({ kind: 'openGemInfo', gemId: id });
+                this.emitOutput({ kind: RoleOutput.OpenGemInfo, gemId: id });
                 return;
             }
             const growth = this.options.growth;
@@ -226,7 +225,7 @@ export class RoleController<T> extends ControllerBase {
         const choice = await ops.dialog({
             title: gem.name,
             content: `${details}\n${ROLE_TEXTS.gemSocket(socket.order)}`,
-            sureText: change.kind === 'on' ? ROLE_TEXTS.gemOn : ROLE_TEXTS.gemReplace,
+            sureText: change.kind === RoleGemChange.On ? ROLE_TEXTS.gemOn : ROLE_TEXTS.gemReplace,
         });
         if (choice === 'confirm' && this.isGemSession(session)) {
             await this.changeGem(socket, gem, ops, session);
@@ -292,15 +291,15 @@ export class RoleController<T> extends ControllerBase {
         if (!ids.length) return;
         const result = await ops.decompose(ids, this);
         if (!this.isGemSession(session)) return;
-        this.emitOutput({ kind: 'decomposeDone', ...result });
+        this.emitOutput({ kind: RoleOutput.DecomposeDone, ...result });
     }
 
     private async handleGrowth(
-        event: Exclude<RoleOperationIntent, { kind: 'gem' | 'socket' | 'compose' | 'decompose' }>,
+        event: Exclude<RoleOperationIntent, { kind: RoleIntent.Gem | RoleIntent.Socket | RoleIntent.Compose | RoleIntent.Decompose }>,
         ops: IRoleGemOperations, growth: IRoleGrowthOperations, session: number,
     ): Promise<void> {
         const t = ROLE_TEXTS;
-        if (event.kind === 'gemFilter') {
+        if (event.kind === RoleIntent.GemFilter) {
             const filters = [{ id: 0, name: t.gemFilterAll }, ...await growth.filters()];
             let index = Math.max(0, filters.findIndex(filter => filter.id === this.gemFilter.id));
             while (this.isGemSession(session)) {
@@ -321,9 +320,9 @@ export class RoleController<T> extends ControllerBase {
             }
             return;
         }
-        if (event.kind === 'forge') {
+        if (event.kind === RoleIntent.Forge) {
             if (this.options.popups?.equipEvolve) {
-                this.emitOutput({ kind: 'openEquipEvolve', partId: event.partId });
+                this.emitOutput({ kind: RoleOutput.OpenEquipEvolve, partId: event.partId });
                 return;
             }
             const choice = await ops.dialog({
@@ -338,16 +337,16 @@ export class RoleController<T> extends ControllerBase {
             return;
         }
 
-        if (event.kind === 'equipPart' && this.options.popups?.equipInfo) {
-            this.emitOutput({ kind: 'openEquipInfo', partId: event.partId });
+        if (event.kind === RoleIntent.EquipPart && this.options.popups?.equipInfo) {
+            this.emitOutput({ kind: RoleOutput.OpenEquipInfo, partId: event.partId });
             return;
         }
-        if (event.kind === 'equip' && !event.manage && this.options.popups?.equipInfo) {
-            this.emitOutput({ kind: 'openEquipInfo', partId: 0, bagUniqueId: event.id });
+        if (event.kind === RoleIntent.Equip && !event.manage && this.options.popups?.equipInfo) {
+            this.emitOutput({ kind: RoleOutput.OpenEquipInfo, partId: 0, bagUniqueId: event.id });
             return;
         }
 
-        const gear = await (event.kind === 'equip'
+        const gear = await (event.kind === RoleIntent.Equip
             ? growth.equip(event.id, null)
             : growth.equip(null, event.partId));
         if (!this.isGemSession(session)) return;
@@ -544,10 +543,10 @@ export class RoleController<T> extends ControllerBase {
 
     private showSelectedBag(): void {
         if (this.selectedBag === 1 && this.gemFilter.id) {
-            this.emitOutput({ kind: 'showBag', tab: 1, filter: this.gemFilter.id, filterName: this.gemFilter.name });
+            this.emitOutput({ kind: RoleOutput.ShowBag, tab: 1, filter: this.gemFilter.id, filterName: this.gemFilter.name });
             return;
         }
-        this.emitOutput({ kind: 'showBag', tab: this.selectedBag });
+        this.emitOutput({ kind: RoleOutput.ShowBag, tab: this.selectedBag });
     }
 
     private isGemSession(session: number): boolean {
@@ -564,13 +563,13 @@ export class RoleController<T> extends ControllerBase {
         this.selectionRevision++;
         this.selectedBag = tab;
         if (tab !== 1) this.selectedSocket = null;
-        this.emitOutput({ kind: 'selectBag', tab });
+        this.emitOutput({ kind: RoleOutput.SelectBag, tab });
         this.showSelectedBag();
     }
     private tip(text: string): void {
-        this.emitOutput({ kind: 'tip', text });
+        this.emitOutput({ kind: RoleOutput.Tip, text });
     }
-    private emitOutput(output: RoleOutput<T>): void {
+    private emitOutput(output: RoleOutputEvent<T>): void {
         EventMgr.instance.emit(RoleEvent.Output, output);
     }
 }

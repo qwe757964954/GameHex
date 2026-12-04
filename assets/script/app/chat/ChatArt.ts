@@ -10,7 +10,7 @@
 
 import {
     CHAT_ART_ROOT,
-    FIRST_RECHARGE_ART_ROOT,
+    COMMON_ART_ROOT,
     FRIEND_ART_ROOT,
     spriteFramePath,
 } from '../ArtPaths';
@@ -29,22 +29,23 @@ export const CHAT_ART = {
     /** 左右气泡底。 */
     bubbleBg: 'ct_bubble_bg',
     /** 招募项「点击加入」按钮底图。 */
-    joinBtn: 'ct_join_btn',
+    joinBtn: 'ui/button/cu_ty_btn21',
     /** 复用外模块的图（目录 + 图名分开给，加载时要两个参数）。 */
-    headBoxRoot: FRIEND_ART_ROOT,
-    headBoxName: 'fd_row_bg',
-    popupBgRoot: FRIEND_ART_ROOT,
-    popupBgName: 'fd_panel_bg',
+    headBoxRoot: COMMON_ART_ROOT,
+    headBoxName: 'ui/panel/cu_frame_zhikuang06',
+    popupBgRoot: COMMON_ART_ROOT,
+    popupBgName: 'ui/panel/cu_panel_window_01_9gong',
     headFrameName: 'img_Touxiang_01',
-    titleBgRoot: FIRST_RECHARGE_ART_ROOT,
-    titleBgName: 'title_brown',
+    titleBgRoot: COMMON_ART_ROOT,
+    titleBgName: 'ui/panel/cu_title_brown',
     /** 页签两态底图：与好友模块同一张图，页签组件类也复用 `FriendTabButton`。 */
     tabRoot: FRIEND_ART_ROOT,
     tabOn: 'fd_tab_on',
-    tabOff: 'fd_tab_off',
+    tabOffRoot: COMMON_ART_ROOT,
+    tabOff: 'ui/button/cu_ty_btn23',
     /** 「发送」按钮底图：复用好友模块的金色按钮。 */
-    sendRoot: FRIEND_ART_ROOT,
-    sendName: 'fd_btn_gold',
+    sendRoot: COMMON_ART_ROOT,
+    sendName: 'ui/button/cu_ty_btn06',
 } as const;
 
 /** 九宫格图名 → 所在目录（要按图名去核 `.png.meta` 的边框）。 */
@@ -53,7 +54,7 @@ export const CHAT_ART_DIRS: Readonly<Record<string, string>> = Object.freeze({
     [CHAT_ART.blackBox]: CHAT_ART_ROOT,
     [CHAT_ART.inputBg]: CHAT_ART_ROOT,
     [CHAT_ART.recruitBg]: CHAT_ART_ROOT,
-    [CHAT_ART.joinBtn]: CHAT_ART_ROOT,
+    [CHAT_ART.joinBtn]: COMMON_ART_ROOT,
     [CHAT_ART.headBoxName]: CHAT_ART.headBoxRoot,
     [CHAT_ART.popupBgName]: CHAT_ART.popupBgRoot,
     [CHAT_ART.sendName]: CHAT_ART.sendRoot,
@@ -69,11 +70,11 @@ export const CHAT_ART_DIRS: Readonly<Record<string, string>> = Object.freeze({
  * | `ct_black_box` | `末日_公用_九宫格_黑色框` | 10,10,10,10 |
  * | `ct_input_bg` | 输入框底（原稿未记档） | 19,12,18,10 |
  * | `ct_recruit_bg` | `biaoq_BG` | 167,136,145,130 |
- * | `ct_join_btn` | `TY_btn21` | 56,56,19,22 |
- * | `fd_row_bg` | `frame_Zhikuang06` | 12,13,12,11 |
- * | `fd_panel_bg` | `panel_window_01_9gong` | 129,142,128,143 |
- * | `fd_btn_gold` | `TY_btn06` | 14,11,66,54 |
- * | `title_brown` | `title_brown` | 171,16,20,40 |
+ * | `ui/button/cu_ty_btn21` | `TY_btn21` | 56,56,19,22 |
+ * | `ui/panel/cu_frame_zhikuang06` | `frame_Zhikuang06` | 12,13,12,11 |
+ * | `ui/panel/cu_panel_window_01_9gong` | `panel_window_01_9gong` | 129,142,128,143 |
+ * | `ui/button/cu_ty_btn06` | `TY_btn06` | 14,11,66,54 |
+ * | `ui/panel/cu_title_brown` | `title_brown` | 171,16,20,40 |
  *
  * 非九宫：44 张 emoji、`ct_at_btn`、`ct_bq_btn`、`ct_close_02`、`img_Touxiang_01`。
  */

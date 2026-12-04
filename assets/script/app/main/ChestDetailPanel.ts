@@ -2,6 +2,7 @@ import { _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform } fro
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { CHEST_EVENTS } from './ChestEvents';
+import { PanelHeader } from '../common/PanelHeader';
 import { RewardItemView, type IRewardItemData } from '../common/RewardItemView';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { formatChestCountdown } from './ChestTypes';
@@ -131,8 +132,8 @@ export class ChestDetailPanel extends PopupBase {
     @property({ group: '布局', tooltip: '加速态播放图标与文案的间距' })
     private openSpeedUpIconGap = 6;
 
-    @property({ type: Button, group: '节点引用', tooltip: 'Panel/BtnClose：关闭' })
-    private closeButton: Button = null;
+    @property({ type: PanelHeader, group: '节点引用', tooltip: 'Panel/Title：标题栏（木牌 + 标题 + 关闭钮）' })
+    private header: PanelHeader = null!;
 
     private fallbackChestIcon: SpriteFrame | null = null;
     /** prefab 上那张黄色主按钮底；加速态结束后要**还原它**，不能留一块绿。 */
@@ -150,7 +151,7 @@ export class ChestDetailPanel extends PopupBase {
         this.openLabelY = this.openLabelTwoLineY;
         this.defaultOpenFrame = this.openFrame.spriteFrame ?? null;
         this.dropList.renderItemFn = this.renderReward;
-        this.closeButton.node.on(Button.EventType.CLICK, this.handleClose, this);
+        this.header.bindClose(() => this.handleClose());
         this.fastButton.node.on(Button.EventType.CLICK, this.handleFastOpen, this);
         this.openButton.node.on(Button.EventType.CLICK, this.handleOpen, this);
     }

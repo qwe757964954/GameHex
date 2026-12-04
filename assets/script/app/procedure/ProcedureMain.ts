@@ -2,12 +2,10 @@ import { instantiate, Node, Prefab, UIOpacity, Vec3 } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { AudioMgr } from '../../framework/audio/AudioMgr';
 import { GAME_AUDIO } from '../ResConst';
-import { ProcedureBase } from '../../framework/procedure/ProcedureBase';
-import type { ProcedurePreloadContext } from '../../framework/procedure/ProcedureBase';
+import { ProcedureBase, type ProcedurePreloadContext } from '../../framework/procedure/ProcedureBase';
 import { LaunchProgressUI } from '../loading/LaunchProgressUI';
 import { MainTab, MainTabHost } from '../main/MainTabHost';
-import { MAIN_LOADING_EVENTS } from '../main/MainLoadingEvents';
-import type { IMainLoadingProgress } from '../main/MainLoadingEvents';
+import { MAIN_LOADING_EVENTS, type IMainLoadingProgress } from '../main/MainLoadingEvents';
 
 import { MainTabsComposition } from '../bootstrap/main/MainTabsComposition';
 

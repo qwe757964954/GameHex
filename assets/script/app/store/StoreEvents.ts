@@ -13,5 +13,9 @@ export interface IStoreActionEvent {
     readonly kind: StoreActionKind;
     readonly context: IStoreActionContext;
 }
+/** StoreOutput 的 kind 取值。 */
+export enum StoreOutput {
+    Failed = 'failed',
+}
 
-export type StoreOutput = { readonly kind: 'failed'; readonly error: unknown };
+export type StoreOutputEvent = { readonly kind: StoreOutput.Failed; readonly error: unknown };

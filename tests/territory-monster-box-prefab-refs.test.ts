@@ -14,6 +14,7 @@ import test from 'node:test';
 const PREFAB = 'assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab';
 const PANEL_TYPE = 'c4e8aH3K5NNbo9Rmnw7Dl0k';
 const SLOT_TYPE = '50e89CmHRZIW6RyeMsSWaq5';
+const HEADER_TYPE = '7290dXhoxFHRrPhQS8wKqlq';
 
 interface IPrefabObject {
     __type__?: string;
@@ -47,8 +48,7 @@ test('面板字段按组件类型绑定：Button / Label / Sprite 不能退化�
         costLabel: 'cc.Label',
         rateLabel: 'cc.Label',
         failLabel: 'cc.Label',
-        closeButton: 'cc.Button',
-        titleLabel: 'cc.Label',
+        header: HEADER_TYPE,
         levelLabel: 'cc.Label',
         chestSprite: 'cc.Sprite',
     };
@@ -57,6 +57,18 @@ test('面板字段按组件类型绑定：Button / Label / Sprite 不能退化�
             assert.equal(targetOf(panel, key).__type__, type, `${key} 必须绑定 ${type}`);
         }
     }
+});
+
+test('标题栏收敛到 PanelHeader：标题、木牌、关闭钮各归其位', () => {
+    const panel = componentsOf(PANEL_TYPE)[0];
+    const header = targetOf(panel, 'header');
+    const titleNode = objects[(header.node as { __id__: number }).__id__];
+    assert.equal(titleNode._name, 'Title', 'PanelHeader 必须挂在 Panel/Title');
+    assert.equal(targetOf(header, 'titlePlate').__type__, 'cc.Sprite');
+    assert.equal(targetOf(header, 'titleLabel').__type__, 'cc.Label');
+    assert.equal(targetOf(header, 'closeButton').__type__, 'cc.Button');
+    assert.equal(panel.closeButton, undefined, '旧的 closeButton 字段应已退场');
+    assert.equal(panel.titleLabel, undefined, '旧的 titleLabel 字段应已退场');
 });
 
 test('巡逻宝箱与宝箱详情共用奖励卡片，拖动时取消物品点击', () => {

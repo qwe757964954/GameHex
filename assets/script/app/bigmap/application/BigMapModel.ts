@@ -63,18 +63,15 @@ import {
 } from '../model/BigMapUnlock';
 import { bigMapHexDistance, buildBigMapWorld } from '../model/BigMapWorld';
 import { buildBigMapWorldFromLayout, type IBigMapLayout } from '../model/BigMapLayout';
-import type { ITerritoryColorRegion, BigMapTerritoryOwner } from '../model/BigMapTerritoryColor';
-import { bigMapTerritoryOwnerOf } from '../model/BigMapTerritoryColor';
-import type { IBigMapCampInfo } from '../model/BigMapCampInfo';
-import { BIGMAP_CAMP_QUERY_TEXT } from '../model/BigMapCampInfo';
+import { type ITerritoryColorRegion, type BigMapTerritoryOwner, bigMapTerritoryOwnerOf } from '../model/BigMapTerritoryColor';
+import { type IBigMapCampInfo, BIGMAP_CAMP_QUERY_TEXT } from '../model/BigMapCampInfo';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
-import type { IBigMapCampRoleInfo } from '../model/BigMapCampRoleInfo';
-import type { IBigMapCampMoveResult } from '../model/BigMapCampMove';
+import { type IBigMapCampRoleInfo, BigMapCampRoleStatus } from '../model/BigMapCampRoleInfo';
+import { type IBigMapCampMoveResult, BigMapCampMoveStatus } from '../model/BigMapCampMove';
 import type { BigMapCampRepository } from './BigMapCampRepository';
 import type { BigMapSlgActionKind, BigMapSlgResultStatus, IBigMapSlgReward, BigMapSlgRepository } from './BigMapSlgRepository';
 import { projectBigMapServerBase } from '../model/BigMapServerState';
-import { ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER } from '../../battle/BattleStartModel';
-import type { IZCSlgBattleType } from '../../battle/BattleStartModel';
+import { ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER, type IZCSlgBattleType } from '../../battle/BattleStartModel';
 import { parseBigMapSave, serializeBigMapSave, type IBigMapSaveData } from '../model/BigMapSaveData';
 import {
     bigMapCityAttackGate,
@@ -94,8 +91,6 @@ import {
     buildBigMapDaySnapshot,
     type IBigMapDaySnapshot,
 } from '../model/BigMapSnapshot';
-import { BigMapCampMoveStatus } from '../model/BigMapCampMove';
-import { BigMapCampRoleStatus } from '../model/BigMapCampRoleInfo';
 
 /** 存储端口（`sys.localStorage` 由 application 适配器注入，Presenter 不 import 引擎）。 */
 export interface IBigMapStorage {

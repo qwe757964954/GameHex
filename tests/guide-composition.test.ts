@@ -7,7 +7,7 @@ import { ControllerBase } from '../assets/script/framework/controller/Controller
 import { createControllerContext } from './helpers/controller-context';
 import { PopupEvent } from '../assets/script/framework/ui/PopupDef';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
+import { GuideEvent, GuideOutput, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 
@@ -189,7 +189,7 @@ function fixture(
         GuideDialogView: { GuideDialogView: class {} }, GuideFocusAnchor: { GuideFocusAnchor: class {} },
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 'hero', Territory: 'territory' } }, FW: { FW: {} },
         CardLineupPage: { CardLineupPage },
-        CardUpgradePage: { CardUpgradePage }, GuideEvents: { GuideEvent },
+        CardUpgradePage: { CardUpgradePage }, GuideEvents: { GuideEvent, GuideOutput },
         MainTopHudToggle: { MainTopHudToggle: RealMainTopHudToggle },
         PopupDef: { PopupEvent }, PopupManager: { PopupManager: { inst: {
             openedPopups,

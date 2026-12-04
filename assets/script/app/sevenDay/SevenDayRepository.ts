@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 七日狂欢的数据端口 —— **表 + 服务器状态 + 网络请求** 三合一的 Repository。
  *
@@ -54,7 +54,6 @@ import {
 
 import { ITEM_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 一次界面刷新要的全部数据。 */
 export interface ISevenDaySnapshot {
     readonly tasks: readonly ISevenDayTaskRow[];

@@ -99,8 +99,8 @@ test('B1 弹窗骨架：标题条/闭钮在 `image/common`，**底板**在 `imag
     // 联盟包自己没有这套图 ⇒ 标题条 / 装饰条 / 闭钮跨模块取工程既有的 `image/common`（同 CommonTips）。
     assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
     assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'title_02');
-    assert.equal(LEAGUE_POPUP_ART.popupClose, 'btn_close');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'ui/panel/title_02');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close');
     // ⚠️ 底板换成了公用0 的**真九宫格**底板 `panel_window_01_9gong.png`（394×307，网格 129,128,123,36）。
     //    前两刀拿 `bg_04`(651×982)/`bg_05`(582×404) 顶替，那两张 `border` 全 0、只能等比拉伸，
     //    在 640×706 / 640×437 这类尺寸上会把四角撕边压扁。真底板按 id 反查拷进本模块目录

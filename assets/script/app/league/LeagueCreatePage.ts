@@ -10,7 +10,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { loadLeagueBannerFrames } from './LeagueBannerArt';
 import { LEAGUE_POPUP_ART } from './LeagueArt';
-import { LeagueCreateEvent, type ILeagueCreateViewState } from './LeagueCreateEvents';
+import { LeagueCreateEvent, type ILeagueCreateViewState, LeagueCreateIntent } from './LeagueCreateEvents';
 import { leagueCreateBannerIndices, type ILeagueCostView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 
@@ -109,24 +109,24 @@ export class LeagueCreatePage extends PopupBase {
 
     private emitName(): void {
         EventMgr.instance.emit(LeagueCreateEvent.Intent, {
-            kind: 'name', name: this.nameInput.string ?? '',
+            kind: LeagueCreateIntent.Name, name: this.nameInput.string ?? '',
         });
     }
 
     private emitBanner(index: number): void {
         if (this.bannerIndices[index] === undefined) return;
-        EventMgr.instance.emit(LeagueCreateEvent.Intent, { kind: 'banner', index });
+        EventMgr.instance.emit(LeagueCreateEvent.Intent, { kind: LeagueCreateIntent.Banner, index });
     }
 
     private emitQuickJoin(): void {
         EventMgr.instance.emit(LeagueCreateEvent.Intent, {
-            kind: 'quickJoin', quickJoin: !this.quickJoinCheck.active,
+            kind: LeagueCreateIntent.QuickJoin, quickJoin: !this.quickJoinCheck.active,
         });
     }
 
     private emitSubmit(): void {
         EventMgr.instance.emit(LeagueCreateEvent.Intent, {
-            kind: 'submit',
+            kind: LeagueCreateIntent.Submit,
             name: this.nameInput.string ?? '',
             quickJoin: this.quickJoinSelected,
         });

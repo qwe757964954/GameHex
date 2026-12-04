@@ -1,5 +1,5 @@
 import { _decorator, Button, CCInteger, Component, Label, Sprite } from 'cc';
-import { loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
+import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import { gemEffectBadge } from './RoleGemEffectText';
 import { RoleGemReplaceRow } from './RoleGemReplaceRow';
 import { ROLE_TEXTS } from './RoleTexts';
@@ -144,7 +144,7 @@ export class RoleGemReplacePanel extends Component {
         if (!gem) return;
         const [frame, icon] = await Promise.all([
             loadRoleQualityFrame(gem.quality),
-            gem.iconKey ? loadRoleBagIconSprite('gem', gem.iconKey) : Promise.resolve(null),
+            gem.iconKey ? loadRoleBagIconSprite(RoleBagArtKind.Gem, gem.iconKey) : Promise.resolve(null),
         ]);
         if (!this.isValid || revision !== this.revision || (selection !== undefined && selection !== this.selected)) return;
         frameSprite.spriteFrame = frame;

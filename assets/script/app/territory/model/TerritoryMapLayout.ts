@@ -1,5 +1,4 @@
-import { HEX_GRID_FACE_HEIGHT, buildHexGridLayout } from '../../../core/hex/HexGridLayout';
-import type { HexGridPoint, IHexGridLayout } from '../../../core/hex/HexGridLayout';
+import { HEX_GRID_FACE_HEIGHT, buildHexGridLayout, type HexGridPoint, type IHexGridLayout } from '../../../core/hex/HexGridLayout';
 import type { TerritoryMapConfig } from './TerritoryMapConfig';
 
 /** 地图格心坐标（已相对整张图包围盒中心平移）。 */
@@ -14,6 +13,24 @@ export function buildTerritoryMapLayout(map: TerritoryMapConfig): ITerritoryMapL
 
 /** 目标格停在视口中线偏上的抬升量（px），用于避开底部快速寻敌按钮。 */
 export const TERRITORY_MAP_VIEW_LIFT = 100;
+
+/**
+ * 镜头「滚到某一格」的时长（秒）。
+ *
+ * 2026-12-03 用户：「领地的镜头移动到下一个地块要平滑的速度，现在有点像跳过去的」。
+ * 根因不是曲线，是 `ScrollView.scrollToOffset(vec, 0)` 的第二个参数就是时长 ——
+ * 传 0 等于**瞬移**，所有"挪到下一格"都变成一帧之内换画面。
+ *
+ * 一律走引擎的缓动（`scrollToOffset` 第三参 `attenuated = true`，缓入缓出），
+ * 不再自己写 tween：`ScrollView` 内部还要同步边界与惯性，外挂 tween 会打架。
+ *
+ * ⚠️ 两条路径**故意留在 0**（瞬时落位），别一起改：
+ * · 进页面 / 换章的首帧（`resetScroll`）：页面刚出现，从原点滑过去会读成"镜头乱跑"；
+ * · 战斗胜利回城：紧接着要量 `cellWorldPoint` 当宝箱起飞点，镜头还在动就会量到半路。
+ *
+ * 调参只改这一个数：0.3 更利落、0.6 更从容；**不许改回 0**（那就是"跳"）。
+ */
+export const TERRITORY_MAP_SCROLL_SECONDS = 0.45;
 
 /** 内容层底部留白缺省值（px）。 */
 export const TERRITORY_MAP_CONTENT_PADDING = 300;

@@ -23,8 +23,7 @@ import {
     osQualityFramePath,
     osSharedPath,
 } from './CelebrationArt';
-import { rewardIconRefOf, rewardQualityOf } from './CelebrationRepository';
-import type { ICelebrationSnapshot } from './CelebrationRepository';
+import { rewardIconRefOf, rewardQualityOf, type ICelebrationSnapshot } from './CelebrationRepository';
 
 /** 加载失败只警告一次，避免每趟刷新刷屏。 */
 const warnedPaths = new Set<string>();

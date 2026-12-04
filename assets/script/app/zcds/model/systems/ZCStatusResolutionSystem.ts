@@ -1,9 +1,7 @@
-import { ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCDamageSourceKind, ZCUnitBattleState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { pushDashGuardVisualEvent } from '../ZCDashFx';
-import type { ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
-import type { ZCPeriodicEvent } from '../ZCStatusEffect';
-import { ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy } from '../ZCStatusEffect';
+import { type ZCPeriodicEvent, ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy } from '../ZCStatusEffect';
 import type { IZCModelServices } from './ZCModelServices';
 
 export interface IZCStatusResolutionContext extends Pick<IZCModelServices, 'statusSystem' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {

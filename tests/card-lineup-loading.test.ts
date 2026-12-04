@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { CardUnitPreviewAssets } from '../assets/script/app/card/CardUnitPreviewAssets';
 import { deployableLineupCards, resolveCardDisplayLevel } from '../assets/script/app/card/CardLineupTypes';
 import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
-import { CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
+import { CardLineupIntent, CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
 import { formatCritDamageGain } from '../assets/script/app/card/CardDetailCritDamage';
 import { formatPowerText } from '../assets/script/app/card/CardLineupPower';
 import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
@@ -95,14 +95,14 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
         './CardArtProvider': { cardArtProvider: {
             loadLineupSlot: loadArt, loadLineupCard: loadCardArt, loadTallyFrames: async () => null,
         } },
-        './CardLineupEvents': { CardLineupUiEvent },
+        './CardLineupEvents': { CardLineupIntent, CardLineupUiEvent },
         './CardDetailCritDamage': { formatCritDamageGain },
         './CardLineupTexts': { CARD_LINEUP_TEXTS },
         './CardLineupPower': { formatPowerText },
         './CardUnitPreviewAssets': { CardUnitPreviewAssets: previewAssetsOverride ?? CardUnitPreviewAssets },
         './CardLineupTypes': { visibleIconTallies: () => [], resolveCardDisplayLevel, deployableLineupCards },
         '../../framework/event/EventMgr': { EventMgr: { instance: { offTarget() {}, emit(_event: string, payload: { kind?: string; card?: Card }) {
-            if (payload.kind === 'upgrade' && payload.card) upgrades.push(payload.card.id);
+            if (payload.kind === CardLineupIntent.Upgrade && payload.card) upgrades.push(payload.card.id);
         } } } },
     };
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/card/CardLineupPage.ts', 'utf8'), {

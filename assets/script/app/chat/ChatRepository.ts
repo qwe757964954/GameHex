@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「聊天」的数据端口 —— 内存消息流 + 缓存 + 网络请求三合一。
  *

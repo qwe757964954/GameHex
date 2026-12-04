@@ -1,8 +1,7 @@
-import type { ZCUnitState } from '../ZCGameTypes';
+import { type ZCUnitState, ZCBuildingType } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import type { IZCModelServices } from './ZCModelServices';
-import { ZCBuildingType } from '../ZCGameTypes';
 
 export interface ZCMovementContext extends Pick<IZCModelServices, 'rules' | 'geometry' | 'effectiveDefinition' | 'bonuses' | 'hex' | 'hasExposedWall'> {
     map: ZCMatchMap;

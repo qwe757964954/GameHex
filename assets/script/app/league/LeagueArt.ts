@@ -6,8 +6,7 @@ import {
 } from '../ArtPaths';
 import { COMMON_SHARED_ART, COMMON_SPRITE_TYPE } from '../common/CommonArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
-import { rewardGoodsOf } from '../common/ResTypes';
-import type { IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
+import { rewardGoodsOf, type IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
 import type { LeagueTaskBoxState } from './LeagueTable';
 
 const BANNER_COLORS = [
@@ -92,8 +91,8 @@ export const LEAGUE_POPUP_ART = {
     popupBoard: 'panel_window_01_9gong',
     popupBoardRoot: LEAGUE_ART_ROOT,
     popupTitleBg: 'title_01',
-    popupTitleDeco: 'title_02',
-    popupClose: 'btn_close',
+    popupTitleDeco: 'ui/panel/title_02',
+    popupClose: 'ui/close/btn_close',
     btnOk: 'TY_btn10',
     btnCancel: 'TY_btn09',
     levelRowBg: 'frame_Zhikuang01',
@@ -159,7 +158,7 @@ export const LEAGUE_POPUP_ART = {
         boxCheck: 'tag_gou',
         boxValueColor: [0xed, 0xe5, 0xae],
         boxValueStroke: [0x00, 0x00, 0x00],
-        doneTag: '公用_图标_已领取',
+        doneTag: 'common/act_taken_stamp',
         rewardBg: 'white_jiao8',
         rewardBgTint: [0x33, 0x33, 0x33],
         getBtn: 'TY_btn06',
@@ -219,7 +218,7 @@ export const LEAGUE_NORTH_ART = {
     northRewardRowBg: 'frame_Zhikuang01',
     northRewardRowBar: 'BB_img03',
     northRewardRowBarAlpha: 128,
-    northDoneTag: '公用_图标_已领取',
+    northDoneTag: 'common/act_taken_stamp',
     northProgressBg: 'bar_bg_01',
     northProgressFill: 'bar_bg_01_hong',
     northGoodsFrame: 'common_img_pzk_01',

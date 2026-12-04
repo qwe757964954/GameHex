@@ -8,6 +8,7 @@ import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
+import { PanelHeader } from '../common/PanelHeader';
 import { toIdString } from '../net/RequestGuard';
 import { MAIL_QUALITY_FRAME_ROOT, mailRewardIconRef, qualityFrameName } from './MailArt';
 import { MailRewardSlot } from './MailRewardSlot';
@@ -29,8 +30,8 @@ const { ccclass, property } = _decorator;
 export class MailDetailPage extends PopupBase {
     static prefabPath = 'ui/Mail/MailDetail';
 
-    @property({ type: Button, tooltip: 'CloseBtn：右上角关闭' })
-    closeButton: Button = null!;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 面板标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: Label, tooltip: 'MailTitle：邮件标题' })
     titleLabel: Label = null!;
@@ -76,8 +77,9 @@ export class MailDetailPage extends PopupBase {
     // PopupBase 生命周期
 
     protected onInit(): void {
-        this.titleLabel.string = MAIL_TEXTS.detailTitle;
-        this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.header.setTitle(MAIL_TEXTS.detailTitle);
+        this.titleLabel.string = '';
+        this.header.bindClose(() => this.onCloseClick());
         this.takeButton.node.on(Button.EventType.CLICK, this.onTakeOrDelete, this);
 
         // 属性赋值而非事件订阅；onInit 只执行一次，直接绑。

@@ -3,7 +3,7 @@ import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
 import { spriteFramePathOf } from '../ArtPaths';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { gemDetailHeaderKey, roleArtRelPath } from './RoleArt';
-import type { IRoleBagEntry } from './RoleTypes';
+import { RoleBagKind, type IRoleBagEntry } from './RoleTypes';
 
 /** 将美术键解析为带 `/spriteFrame` 后缀的资源路径。未知键返回空字符串。 */
 export function roleFramePathOf(key: string): string {
@@ -38,7 +38,13 @@ export function resetRoleArtCacheForTest(): void {
 // ============================================================
 
 /** 宝石、装备和民兵天赋按类型定位目录。配置的图标键用于匹配文件名，头像包名不足以定位这些资源。 */
-const BAG_ICON_ROOTS: Readonly<Record<'gem' | 'equip' | 'militia', string>> = {
+export enum RoleBagArtKind {
+    Gem = 'gem',
+    Equip = 'equip',
+    Militia = 'militia',
+}
+
+const BAG_ICON_ROOTS: Readonly<Record<RoleBagArtKind, string>> = {
     gem: 'icons/gem',
     equip: 'icons/equip',
     // 民兵天赋图标使用 `armyLevel.icon` 加解锁状态后缀。
@@ -50,7 +56,7 @@ const bagIconCache = createRoutedSpriteFrameCache('RoleBagArt');
 
 /** 背包图标按 kind 分目录，不经过头像包名解析。 */
 export function loadRoleBagIconSprite(
-    kind: 'gem' | 'equip' | 'militia',
+    kind: RoleBagArtKind,
     iconKey: string,
 ): Promise<SpriteFrame | null> {
     return bagIconCache.loadNamed(iconKey, BAG_ICON_ROOTS[kind]);
@@ -63,15 +69,16 @@ export function loadRoleBagIconSprite(
  * · 宝石 / 装备：icon.json 的键**同时就是文件名**，图在 `icons/gem` / `icons/equip`。
  */
 export function loadRoleBagIcon(entry: IRoleBagEntry): Promise<SpriteFrame | null> {
-    if (entry.kind === 'item') {
+    if (entry.kind === RoleBagKind.Item) {
         return entry.iconPath ? loadItemIconArt(entry.iconPath) : Promise.resolve(null);
     }
-    return entry.iconKey ? loadRoleBagIconSprite(entry.kind, entry.iconKey) : Promise.resolve(null);
+    const artKind = entry.kind === RoleBagKind.Equip ? RoleBagArtKind.Equip : RoleBagArtKind.Gem;
+    return entry.iconKey ? loadRoleBagIconSprite(artKind, entry.iconKey) : Promise.resolve(null);
 }
 
 /** 民兵天赋图标键由 `armyLevel.icon` 和状态后缀组成，`_1` 表示已解锁，`_0` 表示未解锁。 */
 export function loadMilitiaTalentIcon(iconKey: string): Promise<SpriteFrame | null> {
-    return iconKey ? loadRoleBagIconSprite('militia', iconKey) : Promise.resolve(null);
+    return iconKey ? loadRoleBagIconSprite(RoleBagArtKind.Militia, iconKey) : Promise.resolve(null);
 }
 
 /** 品质 1..5 → 角色背包扁平底；5 以上统一收口到金色，避免越界空图。 */

@@ -1,6 +1,5 @@
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
-import type { TerritoryMapConfig, TerritorySite } from './TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 
 /**
  * 进入领地时镜头落点的档位（**数值越小越优先**）。

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { assetPath } from './helpers/asset-paths';
+import { CardLineupEvent } from '../assets/script/app/card/CardLineupEvents';
 
 const source = readFileSync('assets/script/app/card/CardLineupPage.ts', 'utf8');
 const cardSource = readFileSync('assets/script/app/card/CardLineupCard.ts', 'utf8');
@@ -448,14 +449,13 @@ test('升级和布阵取数归外部控制器，Page 只保留呈现状态', () 
     assert.doesNotMatch(presentationsSource, /readonly draft:/);
 
     //  数据 Ready 事件是"Presenter 通知 View"的产物，层没了就该一起消失。
-    const eventsSource = readFileSync('assets/script/app/card/CardLineupEvents.ts', 'utf8');
+    //  枚举是契约真源：删掉的事件不能再回来，跨对象的必须保留。
     for (const gone of ['LineupReady', 'BoardReady', 'SkillsReady', 'UpgradeReady']) {
-        assert.doesNotMatch(eventsSource, new RegExp(`${gone}:`),
+        assert.equal(gone in CardLineupEvent, false,
             `${gone} 应随 Presenter 一起删除：同一个人取数又渲染，不需要自己通知自己`);
     }
-    //  剩下的事件必须都是跨对象的。
     for (const kept of ['DeckSaved', 'HeroUpgraded', 'SkillStep']) {
-        assert.match(eventsSource, new RegExp(`${kept}:`), `${kept} 是跨对象的，必须保留`);
+        assert.equal(kept in CardLineupEvent, true, `${kept} 是跨对象的，必须保留`);
     }
 });
 // ============================================================================
@@ -505,33 +505,23 @@ test('旧多技能行预制体已经退役，单技能弹窗继续使用当前�
     assert.equal(current.includes('15627250-f840-421f-9691-c1e6e4672059'), false);
 });
 // ============================================================================
-// 技能行的点击走事件（`CardLineupEvent.SkillStep`）
+// 技能弹窗的意图链路（`CardPopupEvent.SkillIntent`）
 //
-// 原来是三层注入式回调：`CardSkillPage` → `CardSkillListView.host` → `CardSkillRowView.host`
-// → `onSkillStep`；为了兜住「注入失败」还写了沿父链**鸭子类型反射**找宿主的 `findHostUpward()`。
-// 现在行只派发意图，页面订阅 —— "找不到宿主"这个状态从根上不存在。
+// 旧实现是三层注入式回调：`CardSkillPage` → 列表视图 → 行视图 `host`
+// → `onSkillStep`；为了兜住「注入失败」还写了沿父链**鸭子类型反射**找宿主的
+// `findHostUpward()`。列表与行视图退役后，页面直接派发意图、Controller 订阅 ——
+// "找不到宿主"这个状态从根上不存在。
 // ============================================================================
 
-const skillRowSource = readFileSync('assets/script/app/card/CardSkillRowView.ts', 'utf8');
-const skillListSource = readFileSync('assets/script/app/card/CardSkillListView.ts', 'utf8');
 const skillPageSource = readFileSync('assets/script/app/card/CardSkillPage.ts', 'utf8');
 const skillControllerSource = readFileSync('assets/script/app/card/CardSkillController.ts', 'utf8');
 const cardCompositionSource = readFileSync('assets/script/app/bootstrap/card/CardPopupComposition.ts', 'utf8');
 
-test('技能行点击走事件，注入式宿主回调已删', () => {
-    assert.doesNotMatch(skillRowSource, /ICardSkillRowHost/, 'CardSkillRowView 不许再有宿主接口');
-    assert.doesNotMatch(skillRowSource, /this\.host/, '不许再读写注入的宿主');
-    assert.doesNotMatch(skillRowSource, /private findHostUpward/, '鸭子类型反射找宿主的兜底必须删');
-    assert.match(skillRowSource, /EventMgr\.instance\.emit\(CardLineupEvent\.SkillStep/,
-        '行要派发 SkillStep');
-
-    assert.doesNotMatch(skillListSource, /ICardSkillRowHost/, 'CardSkillListView 不许再有宿主接口');
-    assert.doesNotMatch(skillListSource, /this\.host/, '列表不再中转宿主');
-
+test('技能弹窗：View 只派发意图，Controller 订阅，组合层装配', () => {
     //  P0 架构整改：View 只做只读渲染，意图订阅 / 业务状态归 Controller，由组合层装配。
     assert.doesNotMatch(skillPageSource, /cardRepository/, 'View 不得直连 repository');
     assert.doesNotMatch(skillPageSource, /EventMgr\.instance\.(on|off)/, 'View 不得订阅业务意图');
-    assert.match(skillPageSource, /emit\(CardPopupEvent\.SkillIntent, undefined, this/);
+    assert.match(skillPageSource, /emit\(CardPopupEvent\.SkillIntent\)/);
     assert.match(skillPageSource, /render\(state: CardSkillListPresentation \| null\)/,
         'Page 只按只读 ViewState 渲染');
     assert.match(skillControllerSource, /this\.listen\(CardPopupEvent\.SkillIntent, this\.onUpgradeIntent\)/,

@@ -20,7 +20,7 @@ import { ZCGameUiEvent, type IZCDebugDrawCardIntent } from '../view/ZCGameHudEve
 import { ZCDC_LOG_DAMAGE_FLOAT, ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { ZCBattleAudio } from './ZCBattleAudio';
 import type { IZCBattlePhase } from './ZCBattleController';
-import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, type IZCBattleFrame, ZCBattlePopupPhase } from './ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, type IZCBattleFrame, ZCBattlePopupPhase, ZCBattlePopupCommand } from './ZCBattleEvents';
 import type { IZCBattleRuntimeServices, IZCBattleView, IZCDamageStatsSeats, IZCDamageStatsUnit } from './ZCBattleRuntimeContract';
 import { ZCBattleSettlementController } from './ZCBattleSettlementController';
 import type { IZCGameEntry } from './ZCGameEntry';
@@ -439,7 +439,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.damageOpening = false;
         this.damageActive = false;
         this.services.dialogs.cancel();
-        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' });
+        EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: ZCBattlePopupCommand.CloseRuntimePopups });
         const stats = model.damageStats, unitIds = new Map(entry.seatUnitIds ?? []);
         // ≥3 人局结算先过排行榜。席位与档案和 HUD 的「排行榜」按钮同源，
         // `finished=true` 时不再出现「比赛中…」态。
@@ -467,7 +467,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
             const content = await entry.resources.loadGuide();
             if (this.isDisposed || this.phase.isSettled) return;
             EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-                kind: 'openGuide',
+                kind: ZCBattlePopupCommand.OpenGuide,
                 content,
             });
         } catch (error) {
@@ -485,7 +485,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const seats = this.damageSeats();
         this.damageOpening = true;
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-            kind: 'openDamage',
+            kind: ZCBattlePopupCommand.OpenDamage,
             phase: 'runtime',
             units,
             seats,
@@ -586,7 +586,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
     private refreshDamageStats(): void {
         if (!this.damageActive) return;
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-            kind: 'refreshDamage',
+            kind: ZCBattlePopupCommand.RefreshDamage,
             units: this.damageUnits(),
         });
     }
@@ -595,7 +595,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         if (!model || !entry || this.phase.isSettled) return;
         const profiles = new Map(entry.seatProfiles);
         EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-            kind: 'openRank',
+            kind: ZCBattlePopupCommand.OpenRank,
             seats: buildRankSeats(model.owners, owner => model.territoryCountOf(owner), profiles, model.snapshot.status !== ZCGameStatus.Playing),
             profiles,
         });
@@ -621,7 +621,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
             try {
                 this.settlement.dispose();
             } finally {
-                EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: 'closeRuntimePopups' });
+                EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: ZCBattlePopupCommand.CloseRuntimePopups });
                 super.dispose();
             }
         }

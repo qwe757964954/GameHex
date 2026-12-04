@@ -11,17 +11,22 @@ import { CardSkillController } from '../assets/script/app/card/CardSkillControll
 import { buildArmySkillTable } from '../assets/script/app/card/CardSkillList';
 import {
     CardPopupEvent,
-    type CardSkillOutput,
-    type CardUpgradeOutput,
-    type LineupBoardOutput,
+    CardSkillOutput,
+    CardUpgradeOutput,
+    LineupBoardOutput,
+    type CardSkillOutputEvent,
+    type CardUpgradeOutputEvent,
+    type LineupBoardOutputEvent,
 } from '../assets/script/app/card/CardPopupEvents';
 import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 import { cardArtConfig } from './helpers/card-art-config';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
-import type {
-    CardSkillListPresentation,
+import {
+    CardSkillPhase,
+    CardUpgradePhase,
+    type CardSkillListPresentation,
     ICardUpgradeViewState,
     LineupBoardPresentation,
 } from '../assets/script/app/card/CardPresentations';
@@ -79,7 +84,8 @@ function fixture() {
     const createComposition = loadPopupComposition({
         CardUpgradePage: { CardUpgradePage }, CardUpgradeModel: { CardUpgradeModel }, CardUpgradeController: { CardUpgradeController },
         CardRepository: { cardRepository: repository }, GuideEvents: { reportGuideComplete },
-        CardPopupEvents: { CardPopupEvent }, EventMgr: { EventMgr },
+        CardPresentations: { CardSkillPhase, CardUpgradePhase },
+        CardPopupEvents: { CardPopupEvent, CardUpgradeOutput, LineupBoardOutput, CardSkillOutput }, EventMgr: { EventMgr },
         CommonTexts: { COMMON_TEXTS: { ...CARD_LINEUP_TEXTS } },
         LineupBoardPage: { LineupBoardPage: class {} }, CardSkillPage: { CardSkillPage: class {} },
         CardUpgradedLoader: {
@@ -129,7 +135,7 @@ test('升级输出按会话隔离，关闭时释放 Loading 和请求 caller', a
     try {
         f.resolveStatus();
         await f.open();
-        const output: CardUpgradeOutput = { kind: 'loading', level: 0 };
+        const output: CardUpgradeOutputEvent = { kind: CardUpgradeOutput.Loading, level: 0 };
         EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output, {});
         assert.deepEqual(f.loading, []);
         f.submit();
@@ -222,7 +228,8 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         CardSkillController: { CardSkillController },
         CardRepository: { cardRepository: repository },
         GuideEvents: { reportGuideComplete },
-        CardPopupEvents: { CardPopupEvent },
+        CardPresentations: { CardSkillPhase, CardUpgradePhase },
+        CardPopupEvents: { CardPopupEvent, CardUpgradeOutput, LineupBoardOutput, CardSkillOutput },
         EventMgr: { EventMgr },
         CardLineupTexts: { CARD_LINEUP_TEXTS },
         CommonTexts: { COMMON_TEXTS: { ...CARD_LINEUP_TEXTS } },
@@ -254,7 +261,7 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         assert.equal(boardView.states.length, 1);
         assert.equal(errors.length, 1, '异步 render 异常由会话收口，不产生未处理拒绝');
 
-        const foreignBoardTip: LineupBoardOutput = { kind: 'tip', text: 'foreign-board' };
+        const foreignBoardTip: LineupBoardOutputEvent = { kind: LineupBoardOutput.Tip, text: 'foreign-board' };
         EventMgr.instance.emit(CardPopupEvent.BoardOutput, foreignBoardTip, {});
         assert.deepEqual(toasts, []);
 
@@ -273,7 +280,7 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         assert.equal(skillView.renders[0], null);
         assert.ok(skillView.renders[1]);
 
-        const foreignSkillClose: CardSkillOutput = { kind: 'close' };
+        const foreignSkillClose: CardSkillOutputEvent = { kind: CardSkillOutput.Close };
         EventMgr.instance.emit(CardPopupEvent.SkillOutput, foreignSkillClose, {});
         assert.equal(skillView.closes, 0);
 
@@ -286,7 +293,7 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         assert.equal(removedCallers.length, 2);
 
         const renderCount = skillView.renders.length;
-        const foreignSkillRender: CardSkillOutput = { kind: 'render', state: null };
+        const foreignSkillRender: CardSkillOutputEvent = { kind: CardSkillOutput.Render, state: null };
         EventMgr.instance.emit(CardPopupEvent.SkillOutput, foreignSkillRender, skillCaller);
         assert.equal(skillView.renders.length, renderCount);
     } finally {

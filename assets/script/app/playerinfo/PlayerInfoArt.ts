@@ -12,11 +12,11 @@
 const PI_ART_NAMES: Readonly<Record<string, string>> = {
     // ---------- 公共（`image/common`，与主线任务 / 物品详情共用同一份）----------
     /** 公共弹窗底 394×307（九宫）。 */
-    panelWindow: 'common/cu_panel_window_01_9gong',
+    panelWindow: 'common/ui/panel/cu_panel_window_01_9gong',
     /** 标题缎带 344×81（九宫）。 */
-    titleBrown: 'common/cu_title_brown',
+    titleBrown: 'common/ui/panel/cu_title_brown',
     /** 关闭按钮 60×60（无九宫）。 */
-    btnClose: 'common/cu_btn_close_01',
+    btnClose: 'common/ui/close/cu_btn_close_01',
     /** 小标题条 233×31（九宫）。 */
     sectionBar: 'common/cu_bb_img03',
     /** 9Gone 系按钮底 83×77（九宫）。 */
@@ -26,7 +26,7 @@ const PI_ART_NAMES: Readonly<Record<string, string>> = {
     /** 「一级按钮」绿底 218×69（无九宫）；换昵称界面的「免费」用它。 */
     btnPrimaryGreen: 'common/cu_ty_btn28',
     /** 「一级按钮」黄底 224×79（九宫）；换头像界面的「确认」用它。 */
-    btnPrimaryYellow: 'common/cu_ty_btn21',
+    btnPrimaryYellow: 'common/ui/button/cu_ty_btn21',
     /** 红点 29×28。 */
     redDot: 'common/cm_red_dot',
     /** 头像项底 84×77（九宫）。 */
@@ -34,7 +34,7 @@ const PI_ART_NAMES: Readonly<Record<string, string>> = {
     /** 选中框 110×110（九宫）。 */
     headSelected: 'common/cu_icon_fg_selected',
     /** 装备格底 620×656（九宫）。 */
-    equipBg: 'common/cu_tybg',
+    equipBg: 'common/ui/panel/cu_tybg',
     /** 宝石底 20×20（无九宫）。 */
     gemBg: 'common/cu_icon_fw_s_bg',
 

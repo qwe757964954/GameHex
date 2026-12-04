@@ -1,12 +1,11 @@
 import type { ZCDeckBonuses, ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCCombatTarget, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
+import { type ZCCombatTarget, type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCCombatTargetKind, ZCUnitBattleState } from '../ZCGameTypes';
 import type { ZCLegacyBuffApplication, ZCLegacySkillEffectRuntime, ZCLegacySkillEvaluation } from '../ZCLegacySkillEffect';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchConfig } from '../ZCMatchConfig';
-import { ZCStatusBehaviorKind, type ZCStatusApplyOptions, type ZCStatusBehavior, type ZCStatusSystem } from '../ZCStatusEffect';
+import { ZCStatusBehaviorKind, type ZCStatusApplyOptions, type ZCStatusBehaviorEvent, type ZCStatusSystem } from '../ZCStatusEffect';
 import { ZCCombatSystem } from './ZCCombatSystem';
-import { ZCCombatTargetKind, ZCUnitBattleState } from '../ZCGameTypes';
 
 export interface IZCLegacyCombatContext {
     rules(): Readonly<ZCRuntimeRules>;
@@ -123,7 +122,7 @@ export class ZCLegacyCombatSystem {
             const range = Math.max(0, legacyNumber(buff.params['牵引范围'])) * context.rules().combatDistanceScale;
             const speed = Math.max(0, legacyNumber(buff.params['牵引力度'])) * context.rules().combatDistanceScale;
             if (!(range > 0) || !(speed > 0)) continue;
-            const runtimeBehavior: ZCStatusBehavior = { kind: ZCStatusBehaviorKind.LegacyTraction, range, speed };
+            const runtimeBehavior: ZCStatusBehaviorEvent = { kind: ZCStatusBehaviorKind.LegacyTraction, range, speed };
             const result = context.statusSystem().apply(String(source.id), statusId, {
                 at: state.elapsedSeconds,
                 sourceUnitId: String(source.id),
@@ -137,7 +136,7 @@ export class ZCLegacyCombatSystem {
     }
 
     private static dotBehavior(buff: ZCLegacyBuffApplication, legacyType: string,
-        sourceOwner: ZCOwner, fallbackSourceAttack: number): ZCStatusBehavior {
+        sourceOwner: ZCOwner, fallbackSourceAttack: number): ZCStatusBehaviorEvent {
         const params = buff.params;
         const senderAttack = Math.max(0, Number.isFinite(buff.sourceAttack)
             ? buff.sourceAttack : fallbackSourceAttack);

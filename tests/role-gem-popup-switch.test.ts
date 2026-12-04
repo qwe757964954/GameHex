@@ -11,10 +11,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
 import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
 import { getGemChange } from '../assets/script/app/role/RoleTable';
+import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IRoleGemEntry, IRoleGemSocket } from '../assets/script/app/role/RoleTypes';
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -119,6 +121,8 @@ function loadPopup() {
                     },
                 },
                 '/RoleEvents': { RoleEvent },
+                '/NetResult': { NetRequestStatus },
+                '/RoleTypes': RoleTypes,
                 '/RoleTexts': { ROLE_TEXTS, roleQualityName },
                 '/RoleArtLoader': {
                     loadRoleBagIconSprite: async () => null,

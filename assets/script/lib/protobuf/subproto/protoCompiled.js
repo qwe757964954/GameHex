@@ -125348,6 +125348,865 @@ $root.com = (function() {
                     return CmdPvpWallSelectRspMsg;
                 })();
 
+                cmd.CmdPvpTreasureInfo = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureInfo
+                     * @property {number} treasureId CmdPvpTreasureInfo treasureId
+                     * @property {number} level CmdPvpTreasureInfo level
+                     * @property {number} star CmdPvpTreasureInfo star
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureInfo.
+                     * @implements ICmdPvpTreasureInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureInfo=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureInfo(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpTreasureInfo treasureId.
+                     * @member {number} treasureId
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @instance
+                     */
+                    CmdPvpTreasureInfo.prototype.treasureId = 0;
+
+                    /**
+                     * CmdPvpTreasureInfo level.
+                     * @member {number} level
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @instance
+                     */
+                    CmdPvpTreasureInfo.prototype.level = 0;
+
+                    /**
+                     * CmdPvpTreasureInfo star.
+                     * @member {number} star
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @instance
+                     */
+                    CmdPvpTreasureInfo.prototype.star = 0;
+
+                    /**
+                     * Creates a new CmdPvpTreasureInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} CmdPvpTreasureInfo instance
+                     */
+                    CmdPvpTreasureInfo.create = function create(properties) {
+                        return new CmdPvpTreasureInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} message CmdPvpTreasureInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.treasureId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.level);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.star);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} CmdPvpTreasureInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.treasureId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.level = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.star = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("treasureId"))
+                            throw $util.ProtocolError("missing required 'treasureId'", { instance: message });
+                        if (!message.hasOwnProperty("level"))
+                            throw $util.ProtocolError("missing required 'level'", { instance: message });
+                        if (!message.hasOwnProperty("star"))
+                            throw $util.ProtocolError("missing required 'star'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureInfo";
+                    };
+
+                    return CmdPvpTreasureInfo;
+                })();
+
+                cmd.CmdPvpTreasureInfoListReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureInfoListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureInfoListReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureInfoListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureInfoListReqMsg.
+                     * @implements ICmdPvpTreasureInfoListReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureInfoListReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureInfoListReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdPvpTreasureInfoListReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureInfoListReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg} CmdPvpTreasureInfoListReqMsg instance
+                     */
+                    CmdPvpTreasureInfoListReqMsg.create = function create(properties) {
+                        return new CmdPvpTreasureInfoListReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureInfoListReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg} message CmdPvpTreasureInfoListReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureInfoListReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureInfoListReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg} CmdPvpTreasureInfoListReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureInfoListReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureInfoListReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureInfoListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureInfoListReqMsg";
+                    };
+
+                    return CmdPvpTreasureInfoListReqMsg;
+                })();
+
+                cmd.CmdPvpTreasureInfoListRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureInfoListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureInfoListRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdPvpTreasureInfo>|null} [infos] CmdPvpTreasureInfoListRspMsg infos
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureInfoListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureInfoListRspMsg.
+                     * @implements ICmdPvpTreasureInfoListRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureInfoListRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureInfoListRspMsg(properties) {
+                        this.infos = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpTreasureInfoListRspMsg infos.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdPvpTreasureInfo>} infos
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg
+                     * @instance
+                     */
+                    CmdPvpTreasureInfoListRspMsg.prototype.infos = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdPvpTreasureInfoListRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureInfoListRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg} CmdPvpTreasureInfoListRspMsg instance
+                     */
+                    CmdPvpTreasureInfoListRspMsg.create = function create(properties) {
+                        return new CmdPvpTreasureInfoListRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureInfoListRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg} message CmdPvpTreasureInfoListRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureInfoListRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.infos != null && message.infos.length)
+                            for (var i = 0; i < message.infos.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.encode(message.infos[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureInfoListRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg} CmdPvpTreasureInfoListRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureInfoListRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.infos && message.infos.length))
+                                        message.infos = [];
+                                    message.infos.push($root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureInfoListRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureInfoListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureInfoListRspMsg";
+                    };
+
+                    return CmdPvpTreasureInfoListRspMsg;
+                })();
+
+                cmd.CmdPvpTreasureUpLevelReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureUpLevelReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureUpLevelReqMsg
+                     * @property {number} treasureId CmdPvpTreasureUpLevelReqMsg treasureId
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureUpLevelReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureUpLevelReqMsg.
+                     * @implements ICmdPvpTreasureUpLevelReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpLevelReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureUpLevelReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpTreasureUpLevelReqMsg treasureId.
+                     * @member {number} treasureId
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg
+                     * @instance
+                     */
+                    CmdPvpTreasureUpLevelReqMsg.prototype.treasureId = 0;
+
+                    /**
+                     * Creates a new CmdPvpTreasureUpLevelReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpLevelReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg} CmdPvpTreasureUpLevelReqMsg instance
+                     */
+                    CmdPvpTreasureUpLevelReqMsg.create = function create(properties) {
+                        return new CmdPvpTreasureUpLevelReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureUpLevelReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg} message CmdPvpTreasureUpLevelReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureUpLevelReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.treasureId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureUpLevelReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg} CmdPvpTreasureUpLevelReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureUpLevelReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.treasureId = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("treasureId"))
+                            throw $util.ProtocolError("missing required 'treasureId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureUpLevelReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureUpLevelReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelReqMsg";
+                    };
+
+                    return CmdPvpTreasureUpLevelReqMsg;
+                })();
+
+                cmd.CmdPvpTreasureUpLevelRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureUpLevelRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureUpLevelRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} info CmdPvpTreasureUpLevelRspMsg info
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureUpLevelRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureUpLevelRspMsg.
+                     * @implements ICmdPvpTreasureUpLevelRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpLevelRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureUpLevelRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpTreasureUpLevelRspMsg info.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} info
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg
+                     * @instance
+                     */
+                    CmdPvpTreasureUpLevelRspMsg.prototype.info = null;
+
+                    /**
+                     * Creates a new CmdPvpTreasureUpLevelRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpLevelRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg} CmdPvpTreasureUpLevelRspMsg instance
+                     */
+                    CmdPvpTreasureUpLevelRspMsg.create = function create(properties) {
+                        return new CmdPvpTreasureUpLevelRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureUpLevelRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg} message CmdPvpTreasureUpLevelRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureUpLevelRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.encode(message.info, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureUpLevelRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg} CmdPvpTreasureUpLevelRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureUpLevelRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.info = $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("info"))
+                            throw $util.ProtocolError("missing required 'info'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureUpLevelRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureUpLevelRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpLevelRspMsg";
+                    };
+
+                    return CmdPvpTreasureUpLevelRspMsg;
+                })();
+
+                cmd.CmdPvpTreasureUpStarReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureUpStarReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureUpStarReqMsg
+                     * @property {number} treasureId CmdPvpTreasureUpStarReqMsg treasureId
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureUpStarReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureUpStarReqMsg.
+                     * @implements ICmdPvpTreasureUpStarReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpStarReqMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureUpStarReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpTreasureUpStarReqMsg treasureId.
+                     * @member {number} treasureId
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg
+                     * @instance
+                     */
+                    CmdPvpTreasureUpStarReqMsg.prototype.treasureId = 0;
+
+                    /**
+                     * Creates a new CmdPvpTreasureUpStarReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpStarReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg} CmdPvpTreasureUpStarReqMsg instance
+                     */
+                    CmdPvpTreasureUpStarReqMsg.create = function create(properties) {
+                        return new CmdPvpTreasureUpStarReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureUpStarReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg} message CmdPvpTreasureUpStarReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureUpStarReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.treasureId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureUpStarReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg} CmdPvpTreasureUpStarReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureUpStarReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.treasureId = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("treasureId"))
+                            throw $util.ProtocolError("missing required 'treasureId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureUpStarReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureUpStarReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpStarReqMsg";
+                    };
+
+                    return CmdPvpTreasureUpStarReqMsg;
+                })();
+
+                cmd.CmdPvpTreasureUpStarRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdPvpTreasureUpStarRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdPvpTreasureUpStarRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} info CmdPvpTreasureUpStarRspMsg info
+                     */
+
+                    /**
+                     * Constructs a new CmdPvpTreasureUpStarRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdPvpTreasureUpStarRspMsg.
+                     * @implements ICmdPvpTreasureUpStarRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpStarRspMsg=} [properties] Properties to set
+                     */
+                    function CmdPvpTreasureUpStarRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdPvpTreasureUpStarRspMsg info.
+                     * @member {com.xkhy.tafang.cmd.CmdPvpTreasureInfo} info
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg
+                     * @instance
+                     */
+                    CmdPvpTreasureUpStarRspMsg.prototype.info = null;
+
+                    /**
+                     * Creates a new CmdPvpTreasureUpStarRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdPvpTreasureUpStarRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg} CmdPvpTreasureUpStarRspMsg instance
+                     */
+                    CmdPvpTreasureUpStarRspMsg.create = function create(properties) {
+                        return new CmdPvpTreasureUpStarRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdPvpTreasureUpStarRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg} message CmdPvpTreasureUpStarRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdPvpTreasureUpStarRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.encode(message.info, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdPvpTreasureUpStarRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg} CmdPvpTreasureUpStarRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdPvpTreasureUpStarRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.info = $root.com.xkhy.tafang.cmd.CmdPvpTreasureInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("info"))
+                            throw $util.ProtocolError("missing required 'info'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdPvpTreasureUpStarRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdPvpTreasureUpStarRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg";
+                    };
+
+                    return CmdPvpTreasureUpStarRspMsg;
+                })();
+
                 /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId
@@ -125535,6 +126394,14 @@ $root.com = (function() {
                  * @property {number} CmdPvpGradeRewardRspMsg=1849483705 CmdPvpGradeRewardRspMsg value
                  * @property {number} CmdStartBattleRspMsg=1785200541 CmdStartBattleRspMsg value
                  * @property {number} CmdFinishBattleRspMsg=975557688 CmdFinishBattleRspMsg value
+                 * @property {number} CmdTowerDefenceActiveRspMsg=1422538102 CmdTowerDefenceActiveRspMsg value
+                 * @property {number} CmdTowerDefenceLevelUpRspMsg=744630881 CmdTowerDefenceLevelUpRspMsg value
+                 * @property {number} CmdTowerDefenceGradeUpRspMsg=1360180300 CmdTowerDefenceGradeUpRspMsg value
+                 * @property {number} CmdTowerDefenceUpRspMsg=1554141473 CmdTowerDefenceUpRspMsg value
+                 * @property {number} CmdTowerDefenceInfoListRspMsg=1676266192 CmdTowerDefenceInfoListRspMsg value
+                 * @property {number} CmdPvpTreasureInfoListRspMsg=1161786350 CmdPvpTreasureInfoListRspMsg value
+                 * @property {number} CmdPvpTreasureUpLevelRspMsg=256551731 CmdPvpTreasureUpLevelRspMsg value
+                 * @property {number} CmdPvpTreasureUpStarRspMsg=1135289359 CmdPvpTreasureUpStarRspMsg value
                  * @property {number} CmdGetRankRspMsg=345265589 CmdGetRankRspMsg value
                  * @property {number} CmdGetChapterFirstPassListRspMsg=518424945 CmdGetChapterFirstPassListRspMsg value
                  * @property {number} CmdGetChapterFirstPassRewardRspMsg=1035774786 CmdGetChapterFirstPassRewardRspMsg value
@@ -125879,6 +126746,14 @@ $root.com = (function() {
                     values[valuesById[1849483705] = "CmdPvpGradeRewardRspMsg"] = 1849483705;
                     values[valuesById[1785200541] = "CmdStartBattleRspMsg"] = 1785200541;
                     values[valuesById[975557688] = "CmdFinishBattleRspMsg"] = 975557688;
+                    values[valuesById[1422538102] = "CmdTowerDefenceActiveRspMsg"] = 1422538102;
+                    values[valuesById[744630881] = "CmdTowerDefenceLevelUpRspMsg"] = 744630881;
+                    values[valuesById[1360180300] = "CmdTowerDefenceGradeUpRspMsg"] = 1360180300;
+                    values[valuesById[1554141473] = "CmdTowerDefenceUpRspMsg"] = 1554141473;
+                    values[valuesById[1676266192] = "CmdTowerDefenceInfoListRspMsg"] = 1676266192;
+                    values[valuesById[1161786350] = "CmdPvpTreasureInfoListRspMsg"] = 1161786350;
+                    values[valuesById[256551731] = "CmdPvpTreasureUpLevelRspMsg"] = 256551731;
+                    values[valuesById[1135289359] = "CmdPvpTreasureUpStarRspMsg"] = 1135289359;
                     values[valuesById[345265589] = "CmdGetRankRspMsg"] = 345265589;
                     values[valuesById[518424945] = "CmdGetChapterFirstPassListRspMsg"] = 518424945;
                     values[valuesById[1035774786] = "CmdGetChapterFirstPassRewardRspMsg"] = 1035774786;

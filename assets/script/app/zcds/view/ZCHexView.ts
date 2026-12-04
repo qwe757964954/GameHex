@@ -3,7 +3,7 @@
  * 状态只读（`IZCHexPresentation` 由渲染层给），本文件不写模型；表现参数与几何常量集中在这里。
  * 设计口径与踩坑史见 docs/ZCHexView设计决策.md。
  */
-import { ZCBuildingType, ZCTileState } from '../model/ZCGameTypes';
+import { ZCBuildingType, ZCTileState, type DeepReadonly } from '../model/ZCGameTypes';
 import type { ZCUnitDefinition } from '../model/ZCCombatCatalog';
 import {
     easing,
@@ -28,7 +28,6 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
 import { ZC_MONSTER_HEALTH_BAR_GAP, ZC_SPINE_CANVAS_TARGET_HEIGHT } from './ZCUnitView';
 
-import type { DeepReadonly } from '../model/ZCGameTypes';
 import type { ZCCaptainRespawn } from '../model/ZCGameRenderFrame';
 import type {
     ZCBuildingCooldownState,
@@ -74,22 +73,7 @@ import {
     ZC_HEX_NEIGHBOR_SPAWN_SECONDS,
     ZC_HEX_SHRINK_SECONDS,
 } from '../model/ZCBattlePresentationQueue';
-import {
-    clamp01,
-    HEX_FLIP_GLOW_MASK_OFFSET_Y,
-    HEX_FLIP_GROUND_GLOW_ALPHA,
-    HEX_FLIP_IDLE_FX,
-    HEX_FLIP_PIVOT_LIFT,
-    HEX_PULSE_FRAME_COUNT,
-    HEX_PULSE_FRAME_HIDDEN,
-    HEX_PULSE_FRAME_SECONDS,
-    hexCollapseProgress,
-    hexFlipFoldProgress,
-    hexFlipGroundGlowStrength,
-    hexPulseFx,
-    hexShrinkFx,
-} from '../../../core/hex/HexFlipPresentation';
-import type { IZCHexFlipFx } from '../../../core/hex/HexFlipPresentation';
+import { clamp01, HEX_FLIP_GLOW_MASK_OFFSET_Y, HEX_FLIP_GROUND_GLOW_ALPHA, HEX_FLIP_IDLE_FX, HEX_FLIP_PIVOT_LIFT, HEX_PULSE_FRAME_COUNT, HEX_PULSE_FRAME_HIDDEN, HEX_PULSE_FRAME_SECONDS, hexCollapseProgress, hexFlipFoldProgress, hexFlipGroundGlowStrength, hexPulseFx, hexShrinkFx, type IZCHexFlipFx } from '../../../core/hex/HexFlipPresentation';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../../../core/hex/HexGridLayout';
 import {
     BUILDING_POP_FROM_SCALE,
@@ -347,7 +331,6 @@ export function pulseTintForRarity(rarity: number): Color {
     if (index <= 0 || index >= PULSE_TINT_BY_RARITY.length) return PULSE_TINT_DEFAULT;
     return PULSE_TINT_BY_RARITY[index];
 }
-
 
 /**
  * 阶段 2（缩没）的起点：脉冲播到中间帧那一刻（帧 `2`，`0.2s`）⇒ 阶段 1 只有 `[0, 0.2s)`。
@@ -1386,7 +1369,6 @@ export class ZCHexView extends Component {
         this.contentKey = key;
     }
 
-
     /**
      * 激活表现进度：无事件 / 未开始 / 已过期 → -1（走普通渲染）；否则 0~1。
      * `now` 与 `startedAt` 必须同一时钟（渲染层喂的 `visualTime`），两端表现才能严格同步。
@@ -2096,7 +2078,6 @@ export class ZCHexView extends Component {
         this.monsterTrailing.push(bar, focus);
     }
 
-
     /**
      * 主角复活徽标：基地上方圆头像 + 一圈进度环。只有玩家方、且格子是真建筑时才画
      * （敌方也在复活，4 个徽标会把画面撑乱；主城成废墟后 `hqOf` 拿不到它）。
@@ -2559,7 +2540,6 @@ export class ZCHexView extends Component {
         }
         skeleton.setAnimation(0, ZCHexView.RESOURCE_UNIT_IDLE_ANIMATION, true);
     }
-
 
     /** 已建建筑的图：废墟走 `image/buildings/fx`（保持原色）；其余优先卡牌专属外观，再回退类型通用图。*/
     private resolveBuildingFrame(

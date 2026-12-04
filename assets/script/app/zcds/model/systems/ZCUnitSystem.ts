@@ -1,4 +1,4 @@
-import { ZCCombatAudioCue, ZCUnitBattleState, ZCCombatTargetKind } from '../ZCGameTypes';
+import { ZCCombatAudioCue, ZCUnitBattleState, ZCCombatTargetKind, type IZCPendingSummon, type ZCCombatTarget, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import {
     HEX_GRID_LOGICAL_COLUMN_STEP,
     HEX_GRID_LOGICAL_ROW_STEP,
@@ -12,13 +12,12 @@ import type { ZCControlKind } from '../ZCStatusEffect';
 import { ZC_EFFECT_PATHS } from '../ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from '../ZCEffectTuning';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { IZCPendingSummon, ZCCombatTarget, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCSkillRuntimeDefinition } from '../ZCSkillRuntime';
 import { ZCCombatSystem } from './ZCCombatSystem';
 import type { IZCModelServices } from './ZCModelServices';
 import type { IZCDashStep } from './ZCMovementSystem';
-import type { IZCDashHit } from './ZCUnitTargeting';
+import { type IZCDashHit, ZCDashHit } from './ZCUnitTargeting';
 
 export interface IZCUnitTargeting {
     acquire(unit: ZCUnitState): void;
@@ -146,15 +145,15 @@ export class ZCUnitSystem {
         if (hit) {
             //  停在接触点再结算：让「撞上」「伤害数字」「气浪」落在同一个地方，而不是穿过去才掉血。
             movement.placeAt(unit, hit.x, hit.y);
-            if (hit.kind === 'unit') {
+            if (hit.kind === ZCDashHit.Unit) {
                 unit.targetUnitId = hit.id;
                 unit.targetWallHexId = null;
                 unit.targetBuildingHexId = null;
             } else {
                 //  撞的是城墙 / 建筑：目标就是那个地块，`sendAttack` 会根据 kind 走 `damageWall / damageBuilding`。
                 unit.targetUnitId = null;
-                unit.targetWallHexId = hit.kind === 'wall' ? hit.id : null;
-                unit.targetBuildingHexId = hit.kind === 'building' ? hit.id : null;
+                unit.targetWallHexId = hit.kind === ZCDashHit.Wall ? hit.id : null;
+                unit.targetBuildingHexId = hit.kind === ZCDashHit.Building ? hit.id : null;
             }
             context.sendAttack(unit);
             this.endDash(unit);

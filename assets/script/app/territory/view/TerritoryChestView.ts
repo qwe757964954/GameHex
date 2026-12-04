@@ -1,20 +1,6 @@
-import {
-    easing,
-    Color,
-    Graphics,
-    instantiate,
-    Label,
-    lerp,
-    Node,
-    Sprite,
-    SpriteFrame,
-    UIOpacity,
-    UITransform,
-    Vec3
-} from 'cc';
+import { easing, Color, Graphics, instantiate, Label, lerp, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3, type HorizontalTextAlignment } from 'cc';
 // `Label.HorizontalAlign` 在引擎声明里是 **静态值**（`static HorizontalAlign: typeof HorizontalTextAlignment`），
 // 不能当类型名用（TS2702）⇒ 参数类型直接写这个枚举。
-import type { HorizontalTextAlignment } from 'cc';
 import {
     territoryChestBeamAlpha,
     territoryChestBodyFx,

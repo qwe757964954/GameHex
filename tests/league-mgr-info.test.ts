@@ -126,8 +126,8 @@ test('B1 第五刀新纳的两张图 + 弹窗骨架三件套的名字', () => {
     // 骨架三件套（第五刀两张面板继续沿用第四刀换上的公共图）
     assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
     assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'title_02');
-    assert.equal(LEAGUE_POPUP_ART.popupClose, 'btn_close');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'ui/panel/title_02');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close');
 });
 
 test('B2 ⚠️ 两张新图都是**真**九宫格 ⇒ 必须进 `LEAGUE_ART_SLICED`（集合 10 → 18）', () => {

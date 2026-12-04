@@ -95,13 +95,13 @@
 | 🔴 **云要「浮在地块之上」：层序改成 白云 → 影子 → 地块（建筑+装饰）→ UI**（老口径把云插在 `GridLayer` 后一位 ⇒ 建筑/装饰压在云上，读成「云在建筑背后」没有体积感。改成整组（挡云遮罩/影子/铺满/云/消散）排在 `StationCaptionLayer` 之前；价格、关卡编号气泡、锁标、命中层是**读信息**的 UI，故意留在云上；`StationGhostLayer` 的懒建锚点也改取 `clouds.keepOutNode`，否则虚影会浮到云上；2026-11-27） | `TerritoryCloudView.attach(hexLayer, insertBefore?)`（跨父锚点忽略、退回 `hexLayer + 1`）/ `TerritoryMapView.initialize`（`attach(this.gridLayer, this.stationCaptionLayer)`）、`ensureGhostLayer` | `tests/territory-cloud.test.ts`（层序 3 条 + 接线 1 条） |
 | **铺满背景的雾（铺满层）**：盖住"没有内容"的空格与内容层那圈留白；换章那一帧必须**当场重建**（2026-10-26 / 11-06） | `model/TerritoryCloud.territoryCloudFillPoints` / `TerritoryCloudView.setFillArea`、`setFillOccupied`（判据是 `fillAreaReady`，**不是** `fillKey`）、`rebuildFill`、`applyFillActive` / `TerritoryMapView.syncContentSize`、`syncClouds`、`syncGrid`（`reset()`） | `tests/territory-cloud.test.ts` |
 | **静态云的待机波动**（常驻"呼吸"：从左往右逐列扫过去，每列抽 2~5 朵左-右-左-右摆 5px、同时缩到该朵自己的下限 0.93~0.98 再回正；🔴 **两波交叠 ⇒ 没有冷却**：前一波还剩 3s（`OVERLAP_SECONDS`，且 ≤ 一波×25%）时后一波已从左边起手，屏幕上没有全静的帧；🔴 两波**不许共用一朵云**（`exclude`，否则两个时间轴抢同一只节点）；🔴 调度在模型 `territoryCloudIdleTick`，「当前一波」不再是唯一 ⇒ 状态收进 `ITerritoryCloudIdleSchedule`；2026-12-03 第 96 批，见 §90.10） | `model/TerritoryCloudIdle`（`territoryCloudIdleColumns` / `-Wave` / `-Pose` / **`-Tick`** / `-Overlap`，零 `cc`）/ `TerritoryCloudView.stepCloudIdle`、`applyIdlePose`、`endIdleWave`、`rebindIdleWave`、`resetIdle` | `tests/territory-cloud-idle.test.ts`（33 条，⑥ 组 = 波次调度）、`tests/territory-cloud.test.ts`（真跑 `step` 那条） |
-| 🔴 **69009 装饰建筑改成篝火：静态 `SpriteFrame` → 序列帧预制体**（`ui/territory/TerritoryCampfire`：`cc.Sprite` 与 `cc.Animation` **同节点**、`playOnLoad` + `defaultClip`、4 帧 8fps `wrapMode 2`；`sizeMode=CUSTOM` + `trim=false` + 节点 **96×143.75**（= 382:572 画布比）—— 四帧 trim 不一致（第 2 帧火苗窜高 43px），按 128 见方铺会把火焰压扁 1.5 倍且切帧时跳一下；但四帧**画布 382×572 / 可见宽 335 / 底边距图底 21px 完全一致**（只有 `trimY` 在 67/67/24/67 变）⇒ 底座像素级不动，只有火苗往上长，见 §99.11）；实例挂 `Icon` 节点下（局部 0 / 缩放 1）⇒ 落点 / 归一化 / 抖动 / 淡入白嫖现成出口，`Icon` 的 Sprite 同帧关掉；判据挂在**静态帧有没有**上（`icon === null` 时连实例都不建）；站点节点池化 ⇒ 换格拆、同帧重画不重建、`dispose` 必拆；帧图**搬出** `buildings/`（`territory-cell-center-align` 会把目录下每张 png 按「可见宽归一 84」量）；2026-12-02，见 §98） | `model/TerritorySeriesBuilding`（`TERRITORY_SERIES_BUILDING_PREFABS` / `territorySeriesBuildingPrefabPath`）/ `TerritoryPageAssets.loadBuildAssets`（`seriesPrefabs`）/ `TerritoryMapArt.seriesBuildings` / `TerritoryStationPresentation.seriesPrefabOf` / `TerritoryStationView.applySeriesVisual`·`setIcon`、`ITerritoryStationRender.seriesPrefab` / `TerritoryMapView`（随机格）/ `resources/ui/territory/TerritoryCampfire.prefab` + `.anim` | `tests/territory-campfire.test.ts`（17 条） |
-| 🔴 **69006 木马玩具：点一下播 2 轮 8 帧**（`ui/territory/TerritoryYymm`：与篝火**同一套骨架**，差别只有两处 —— `playOnLoad=false`（进格静置第 1 帧）+ `repeatCount=2`（整条 8 帧走两遍）；🔴 `repeatCount` 是**总迭代次数**，不是"额外重复"（`time/duration >= repeatCount` 即止）；🔴 必须 **`play()` 之后**写：`play()` 会把剪辑的 `wrapMode` 刷进 state，`Loop ⇒ repeatCount=Infinity`，先写后播＝永远停不下来；🔴 只有**装饰格**能给（`site===null` + 随机资源格），站点格点了要派发战斗 / 领取，被点播吞掉＝"点了没反应"；装饰格本来 `interactive=false` ⇒ 命中区要**单独**按 `seriesTapLoops` 放开，否则 `interactable=false` 连 `CLICK` 都不发；`handleClick` 里点播分支必须 early-return 在 `STATION_TAP` 之前（`site===null` 在地图侧等于"开章节选择"）；节点 **96×120.69**（= 762:958 画布比，八帧 trimY 12~34 差 22px；八帧**画布 762×958 / 可见宽 738 / 底边距图底 12px 完全一致** ⇒ 底座不动、马身上下弹，见 §99.11）；帧图**搬出** `buildings/`；2026-12-02，见 §99） | `model/TerritorySeriesBuilding`（`TERRITORY_SERIES_BUILDINGS` 规格表 + 派生的 `TERRITORY_SERIES_BUILDING_PREFABS` / `territorySeriesBuildingTapLoops`）/ `TerritoryStationView.playSeriesAnimation`·`handleClick`·`seriesTapLoops`、`ITerritoryStationRender.seriesTapLoops` / `TerritoryMapView.syncStations`（随机格）/ `resources/ui/territory/TerritoryYymm.prefab` + `.anim` | `tests/territory-yymm.test.ts`（24 条） |
+| 🔴 **69009 装饰建筑改成篝火：静态 `SpriteFrame` → 序列帧预制体**（`ui/territory/TerritoryCampfire`：`cc.Sprite` 与 `cc.Animation` **同节点**、`playOnLoad` + `defaultClip`、4 帧 8fps `wrapMode 2`；`sizeMode=CUSTOM` + `trim=false` + 节点 **96×143.75**（= 191:286 画布比）—— 四帧 trim 不一致（第 2 帧火苗窜高 21px），按 128 见方铺会把火焰压扁 1.5 倍且切帧时跳一下；但四帧**画布 191×286 / 可见宽 171 / 底边距图底 9px 完全一致**（只有 `trimY` 在 32/32/11/32 变）⇒ 底座像素级不动，只有火苗往上长，见 §99.11）；实例挂 `Icon` 节点下（局部 0 / 缩放 1）⇒ 落点 / 归一化 / 抖动 / 淡入白嫖现成出口，`Icon` 的 Sprite 同帧关掉；判据挂在**静态帧有没有**上（`icon === null` 时连实例都不建）；站点节点池化 ⇒ 换格拆、同帧重画不重建、`dispose` 必拆；帧图**搬出** `buildings/`（`territory-cell-center-align` 会把目录下每张 png 按「可见宽归一 84」量）；2026-12-02，见 §98） | `model/TerritorySeriesBuilding`（`TERRITORY_SERIES_BUILDING_PREFABS` / `territorySeriesBuildingPrefabPath`）/ `TerritoryPageAssets.loadBuildAssets`（只给静态帧 / 尺子；不再预载序列帧）/ `MainTerritoryMap`（按本章 `buildingId` 懒加载）/ `TerritoryMapArt.seriesBuildings` / `TerritoryStationPresentation.seriesPrefabOf` / `TerritoryStationView.applySeriesVisual`·`setIcon`、`ITerritoryStationRender.seriesPrefab` / `TerritoryMapView`（随机格）/ `resources/ui/territory/TerritoryCampfire.prefab` + `.anim` | `tests/territory-campfire.test.ts`（17 条） |
+| 🔴 **69006 木马玩具：点一下播 2 轮 8 帧**（`ui/territory/TerritoryYymm`：与篝火**同一套骨架**，差别只有两处 —— `playOnLoad=false`（进格静置第 1 帧）+ `repeatCount=2`（整条 8 帧走两遍）；🔴 `repeatCount` 是**总迭代次数**，不是"额外重复"（`time/duration >= repeatCount` 即止）；🔴 必须 **`play()` 之后**写：`play()` 会把剪辑的 `wrapMode` 刷进 state，`Loop ⇒ repeatCount=Infinity`，先写后播＝永远停不下来；🔴 只有**装饰格**能给（`site===null` + 随机资源格），站点格点了要派发战斗 / 领取，被点播吞掉＝"点了没反应"；装饰格本来 `interactive=false` ⇒ 命中区要**单独**按 `seriesTapLoops` 放开，否则 `interactable=false` 连 `CLICK` 都不发；`handleClick` 里点播分支必须 early-return 在 `STATION_TAP` 之前（`site===null` 在地图侧等于"开章节选择"）；节点 **96×120.69**（= 191:240 画布比，八帧 trimY 1~8 差 7px；八帧**画布 191×240 / 可见宽 188 / 底边距图底 1px 完全一致** ⇒ 底座不动、马身上下弹，见 §99.11）；帧图**搬出** `buildings/`；2026-12-02，见 §99） | `model/TerritorySeriesBuilding`（`TERRITORY_SERIES_BUILDINGS` 规格表 + 派生的 `TERRITORY_SERIES_BUILDING_PREFABS` / `territorySeriesBuildingTapLoops`）/ `TerritoryStationView.playSeriesAnimation`·`handleClick`·`seriesTapLoops`、`ITerritoryStationRender.seriesTapLoops` / `TerritoryMapView.syncStations`（随机格）/ `resources/ui/territory/TerritoryYymm.prefab` + `.anim` | `tests/territory-yymm.test.ts`（24 条） |
 | 🔴 **69023/69024/69025 三座装饰建筑「点一下弹一句」**（推土机 / 添加门 / 放大门：文案在 `PVP-建筑.xlsx` 新增的「气泡文案」列 → `build.json` 的 `bubbleText`，**一列一栋一条**；🔴 eSon 的列 flag 遇第一处空格就停 ⇒ 新列必须**紧挨最后一个被导出的列**，本次把「备注」挪到 F、`bubbleText` 放 E 才导得出来；flag `3` = 仅客户端；气泡复用 `LevelBubble` 子树 + 已通关蓝胶囊 `frame_03`，宽度按实测文字撑开（`[88,300]`，`overflow NONE` + `updateRenderData` 同帧量宽）；3 秒自动收起（`-1` 当哨兵、`update(dt)` 里**先停表再重画**）+ 再点提前收起（点建筑或点气泡都算）；🔴 只给装饰格（`site === null`）——站点格给了会吞掉开战/领取，且 `interactive=false` 的命中区要**单独**按 `bubbleText` 放开；2026-12-02，见 §100） | `model/TerritoryLevelBubble`（`TERRITORY_DECORATION_BUBBLE_SECONDS` / `territoryDecorationBubbleWidth` / `territoryDecorationBubbleText`）/ `TerritoryStationView.toggleDecorationBubble`·`stepTapBubble`·`applyDecorationBubbleLayout`、`ITerritoryStationRender.bubbleText` / `TerritoryPageAssets`（`ITerritoryBuildRow.bubbleText` → `buildBubbles`）/ `TerritoryMapArt.buildBubbles` / `TerritoryMapView`（随机格）/ `config/territory-maps/chapter_01.json`（`buildingIds` 351/349/307） | `tests/territory-decoration-bubble.test.ts`（20 条，另 7 条点击抖动见 §102） |
 | **装饰建筑「点一下晃两下」**（用户 12-03：「点击添加门，放大门，推土机 增加一个抖动的动画反馈」；🔴 **位移**通道、与生成抖动（缩放挤压脉冲）分开：`x(t)=4·sin(5πt)·(1−t)`，0.3s、2.5 个来回、两端恰为 0；🔴 加在 `writeIconPosition` 的基准 X 上，`writeIconScale` 里不许出现；🔴 `stepTapShake` 必须排在 `if (buildingShakeElapsed < 0) return;` **之前**；登记在 `toggleDecorationBubble` 里 ⇒ 点建筑 / 点气泡都晃；只给装饰格，站点格点击是开战/领取；见 §102） | `model/TerritoryTapShake`（`TERRITORY_TAP_SHAKE_SECONDS` / `_AMPLITUDE_PX` / `_HALF_CYCLES` / `territoryTapShakeOffsetX`）/ `TerritoryStationView.playTapShake`·`stepTapShake`·`writeIconPosition`·`toggleDecorationBubble` | `tests/territory-decoration-bubble.test.ts`（+7 条） |
 | 🔴 **建筑图逐图纵向微调 `iconLift`**（推土机 69023 **+3px**、添加门 69024 / 放大门 69025 **+15px**：`applyIconPlacement` 按「可见中心压格心」对齐，车辆 / 门的重心不在几何中心 ⇒ 只能按张挪；🔴 单位是**地图像素**，**不乘**归一系数 / `buildSize`，且加在 Y 最后一项、别塞进 `applyIconScale` 的括号；🔴 三条落点分支（含两条早退）都要带；`render` 里**每帧**写、且早于 `applyIconPlacement`；🔴 **气泡 `top` 也跟着抬**，否则 15px 一加就压顶；2026-12-03，见 §100.9） | `model/TerritoryBuildingLift`（`TERRITORY_BUILDING_LIFT_PX` / `territoryBuildingLift`）/ `TerritoryStationView.applyIconPlacement`·`applyLevelBubblePosition`、`ITerritoryStationRender.iconLift` / `TerritoryMapView`（随机格 `iconLift`，前提 `openedFrame`） | `tests/territory-building-lift.test.ts`（16 条，含「`buildSize=2` 时仍 +15」） |
 | **主城「快速寻敌」按钮常驻待机动效**（用户 12-03：① 按钮边缘黄色流光、**长度 195px**、**亮芯 15px**、**外晕 18px（单边虚化只 1.5px）**、沿边缘**顺时针**转（第 100 批「整体放粗 3 倍、长度 ×1.5」，第 103 批「虚幻变透过渡只有 1~2 个像素」）；② 内侧同色系但更亮的刷光横扫；③ 第 97 批追加**头部金色圆点粒子**——圆心 = 头部向后 **30px**、消散直径 **120px**（第 100 批「光粒只要 2 倍」）、同屏 10 颗、寿命 0.6s、圆点半径 2.8~5.6。三条独立时间轴：流光 5.6s 一圈不停 / 刷光 1.7s 扫 + 2.8s 歇 / 粒子 0.06s 生一颗；🔴 **参数化周长**（九段弧长）⇒ 匀速、顺时针、转角不跳一次解决；🔴 不用 `cc.Mask`：`quickFindRectHalfHeight(x)` 按圆角收窄竖带；🔴 **四层** `Graphics`（Rim 0 / Sheen 1 / Trail 2 / Spark 3）`insertChild` 在**文字之前**；🔴 `step` 在 `!activeInHierarchy` 时**停表也停画**；🔴 长度是用户给的数 ⇒ **不许剔尾段**（33 段的尾段 alpha 0.0035，剔了 195 变 189、零报错）；🔴 芯加到 15 后**刷光必须让位**（`sheenInsetPx` 7 → **11** ≥ `3 + 15/2`），否则边缘内侧多出一条亮线；🔴 **芯 = 线多粗、晕 = 虚化多宽，不许一起乘倍率**（晕 36 时单边虚化 10.5px ⇒ 按钮底下溢出一条淡黄带）；🔴 头部**没有 `lineCap`**（`Graphics.stroke` 端点恒为 butt）⇒ 15px 的芯走到头是一块方砖：每遍画完补一块 **corner 3 的圆角封口**（基座贴线体端面、往前伸 2r，见 §103.11）；见 §103 / §103.9 / §103.10 / §103.11；🔴 粒子圆心要用**出生那一刻**的头部（用当前头部就串成一串珠子）；见 §103.8） | `main/QuickFindIdleTimeline`（零 `cc`：`QUICK_FIND_IDLE` / `QUICK_FIND_EDGE_RGB` / `QUICK_FIND_SHEEN_RGB` / **`QUICK_FIND_SPARK` / `QUICK_FIND_SPARK_RGB`** / `quickFindRimRect` / `quickFindPerimeterPoint` / `quickFindEdgeAlphaAt` / `quickFindSheen*` / `quickFindRectHalfHeight` / **`quickFindSparkAt`**）/ `main/QuickFindIdleFx`（`step` / `dispose`）/ `MainPage.ensureQuickFindIdleFx`·`update` | `tests/main-quick-find-idle-fx.test.ts`（26 条） |
-| 🔴 **巡逻宝箱 3 级紫 / 4 级金序列帧光环**（等级 `≥3` 在宝箱本体**上层**循环播紫色、`≥4` 换金色；素材 `effect_pic/巡逻宝箱特效紫`·`巡逻宝箱特效金` 各 **30 帧 / 455×455**、🔴 `trimType:none` 但 `trimThreshold:1` ⇒ **逐帧 trimX/trimY 都不同**；预制 `ui/territory/TerritoryMonsterBoxAuraLv3`·`Lv4`，与 `TerritoryCampfire` 同一套 9 对象结构、`sample 20` ⇒ `_duration 1.5s`、`wrapMode 2`；🔴 必须 `_isTrimmedMode:false` + `sizeMode CUSTOM` + 节点 **340**（宝箱 192）⇒ 否则逐帧胀缩；🔴 光环节点挂 `ChestModel` 之下 + 每次 sync 都 `setSiblingIndex(末位)`（`ChestWhite` 是摇奖那拍才建的，会盖住它）；🔴 三处同步（`renderContent` / 揭晓换图 / `onClose` 拆）+ `onOpen` 两档预取；`NaN`/`±Infinity` 必须不挂（`NaN < 3` 为 false ⇒ 没等级也发光）；**地图锚点格已接同一对预制**（第 99 批）：`Icon` 之下 + 局部缩放 `128/192`，🔴 不许再乘「可见宽归一」（两层归一互相抵消 ⇒ 3/4 级光环不同大），判据「有箱子才有光」＝ `patrolIcon` 一个变量同时喂 `icon` 与 `auraPrefab`；2026-12-03，见 §104 / §104.7） | `model/TerritoryMonsterBoxAura`（`TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH` / `_SIZE` / `_FRAMES` / `_SAMPLE` / `_SECONDS` / `_NAME` / `territoryMonsterBoxAuraKey`）/ `view/TerritoryMonsterBoxPanel`（`prefetchChestAuras` / `loadChestAura` / `syncChestAura` / `raiseChestAura` / `dropChestAura`）/ `resources/ui/territory/TerritoryMonsterBoxAuraLv3{.prefab,.anim}`、`…Lv4{…}` | `tests/territory-monster-box-aura.test.ts`（**20 条**：面板 13 + 地图 7） |
+| 🔴 **巡逻宝箱 3 级紫 / 4 级金序列帧光环**（等级 `≥3` 在宝箱本体**上层**循环播紫色、`≥4` 换金色；素材 `effect_pic/aura_purple`·`aura_gold` 各 **30 帧 / 320×320**，地图另有 `aura_purple_map`·`aura_gold_map` **30 帧 / 128×128** 低配副本；🔴 `trimType:none` 但 `trimThreshold:1` ⇒ **逐帧 trimX/trimY 都不同**；预制 `ui/territory/TerritoryMonsterBoxAuraLv3`·`Lv4`（弹窗高清）与 `...Lv3Map`·`...Lv4Map`（地图低配），与 `TerritoryCampfire` 同一套 9 对象结构、`sample 20` ⇒ `_duration 1.5s`、`wrapMode 2`；🔴 必须 `_isTrimmedMode:false` + `sizeMode CUSTOM` + 节点 **340**（宝箱 192）⇒ 否则逐帧胀缩；🔴 光环节点挂 `ChestModel` 之下 + 每次 sync 都 `setSiblingIndex(末位)`（`ChestWhite` 是摇奖那拍才建的，会盖住它）；🔴 三处同步（`renderContent` / 揭晓换图 / `onClose` 拆）+ 按当前等级单档懒加载（`onOpen` 不再预取两档）；`NaN`/`±Infinity` 必须不挂（`NaN < 3` 为 false ⇒ 没等级也发光）；**地图锚点格走 128 低配、详情弹窗走 320 高清**：`Icon` 之下 + 局部缩放 `128/192`，🔴 不许再乘「可见宽归一」（两层归一互相抵消 ⇒ 3/4 级光环不同大），判据「有箱子才有光」＝ `patrolIcon` 一个变量同时喂 `icon` 与 `auraPrefab`；2026-12-04，见 §104 / §104.7） | `model/TerritoryMonsterBoxAura`（`TERRITORY_MONSTER_BOX_AURA.prefabPath` / `mapPrefabPath` / `mapArtCanvas` / `_SIZE` / `_FRAMES` / `_SAMPLE` / `_SECONDS` / `_NAME` / `territoryMonsterBoxAuraKey`）/ `view/TerritoryMonsterBoxPanel`（`loadChestAura` / `syncChestAura` / `raiseChestAura` / `dropChestAura`，按当前等级单档懒加载）/ `resources/ui/territory/TerritoryMonsterBoxAuraLv3{.prefab,.anim}`、`…Lv4{…}`、`…Lv3Map{…}`、`…Lv4Map{…}` | `tests/territory-monster-box-aura.test.ts`（**28 条**） |
 | **进领地 / 换章的相机落点：六档优先级**（用户 12-03：「进入领地默认展示最新未通过一关的地块，建筑地块/地块居中显示」；顺序 **已激活·未通过的关卡 > 已激活·未打开的随机格 > 已激活·未打开的固定格宝箱 > 已激活·未通过的异步据点 > 已激活·未通过的巡逻野怪 > 初始建筑（保底）**；同类多个先比「有建筑 id」再比 `cellId` 小的 —— 关卡档在最前面多一个**关卡序号**，这才是「最新未通过一关」；🔴 判据是 `isCellUnlocked`（花银币激活过），**不是** `findCurrentTerritoryLevel` 的 `isAreaPassed || isUnlockable`（那个判「能不能打」，服务端格子状态没回来时一律放行，弱网下两者答案不同）；🔴 只在「进页面 / 换章」那一拍生效，**回城 / 引导仍走 `setFocusCell`**；居中由 `territoryMapOffsetForCell` 保证（留白与内容层同源）；2026-12-03，见 §105） | `model/TerritoryHomeFocus`（`TERRITORY_HOME_FOCUS_TIER` / `ITerritoryHomeFocusQuery` / `territoryHomeFocusCell`）/ `MainTerritoryMap.renderAll`（`resetScroll` 分支）/ `model/TerritoryMapLayout.territoryMapOffsetForCell` | `tests/territory-home-focus.test.ts`（**20 条**） |
 | 🔴 **镜头居中格的引导抖动**（用户 12-03：「镜头居中时，增加引导抖动动画 … 抖动动画播放结束，间歇 4s，再次播放 … **只有居中的那个才有引导抖动动画，其他的不播**」；三形态各走一条**正交**通道：未通过关卡 ⇒ `LevelBubble` 根节点**缩放**（`1 + 0.12·(1−t)·sin(2π·5t)`）、未打开的随机格 ⇒ **整块位移**（X `4px·sin(π·20t)·(1−t)` + Y 直接复用 `territoryChestHintBounceOffset` 的三跳 14/10.5/7）、未打开的固定宝箱 ⇒ `Icon` **仅 Y** 跳；周期 **抖 1.5s + 歇 4s = 5.5s** 无限循环；🔴 触发点只有 `scrollToCell` **一处**（进页面 / 换章 / 快速寻敌 / 回城四条路径自动一致），玩家手动拖地图**不改目标**；🔴 站点侧 `mapX/mapY` 是 `applyIconPlacement` 与 `applyLevelBubblePosition` 的共同基准 ⇒ 偏移只能加在 `mapX/mapY` 上（`guideShiftX/Y`），四条摆放链自动同走；🔴 与 `chestHintOffsetY`（宝箱「还没点我」）、`tapShakeOffsetX`（点击晃两下）、`iconLift`（逐图微调）**分字段**，三条可同时播；🔴 不用 `tween` / `Animation`（同一节点已有别的曲线在写）；2026-12-03，见 §106） | `model/TerritoryGuideShake`（`TERRITORY_GUIDE_SHAKE_MODE` / `_SHAKE_SECONDS` / `_GAP_SECONDS` / `_CYCLE_SECONDS` / `territoryGuideShakeElapsed` / `territoryGuideBubbleScale` / `territoryGuideTileOffsetX` / `territoryGuideOffsetY` / `territoryGuideShakeModeOf`）/ `view/TerritoryMapView`（`setGuideShakeTarget` / `stepGuideShake` / `clearGuideShake` / `resetGuideHex`）/ `view/TerritoryStationView`（`setGuideShift` / `setGuideBubbleScale` / `setGuideChestOffsetY` / `writeStationPosition`）/ `MainTerritoryMap.scrollToCell` | `tests/territory-guide-shake.test.ts`（**12 条**）+ `tests/territory-guide-shake-view.test.ts`（**9 条**） |
 | 🔴 **引导抖动的目标跟着状态走**（用户 12-03：「当地块改变状态之后，就不再播放引导抖动动画，切换下一个地块播放，同时自动挪动」；三件事拆开：**停要当场**（`setGuideShakeTarget(null,null)`）/ **挪要等演出**（`guidePendingCell` 排队，`update` 里执行）/ **下一格按六档**（`territoryHomeFocusCell`，与「进领地落在哪」同一格）；🔴 只在 `renderAll`（状态刷新）复核一次，`resetScroll` 那一拍跳过、每帧不算；🔴 还该抖就**连 `setGuideShakeTarget` 都不许再调**（调一次 `guideShakeClock` 归零 ⇒ 动画永远停在第一帧）；🔴 「挪」的四条口子：换章转场（`chapterSwapPending`/`chapterSwitch`/`chapterClearSwitch`）、进战斗过场（`battlePrelude`/`battleIntro`）、`isChestPlaying`、`chapterClearPlaying`；🔴 **打赢回城**只认 `victoryBattleCells` 点名的格，先停在战果格 `TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS` **1.2s** 再走（撤/败/只看一眼都不动，§105 照旧）；排队值不清＝不会漏；2026-12-03，见 §107） | `model/TerritoryGuideShake.territoryGuideAdvance`（`ITerritoryGuideAdvance` / `TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS`）/ `MainTerritoryMap.syncGuideAdvance`·`stepGuideAdvance`·`queueVictoryAdvance`（字段 `guideCell` / `guidePendingCell` / `guidePendingDelay`）/ `MainTerritoryMap.renderAll`·`onCommand('focusCell')` | `tests/territory-guide-advance.test.ts`（**9 条**，VM 真跑）+ `tests/territory-guide-shake.test.ts` 追加 **5 条** |
@@ -128,7 +128,7 @@
 | 🔴 **体力消耗气泡的常驻摇晃：晃 0.3s + 停 3s 循环**（用户 12-03：「涉及体力消耗的气泡按钮增加摇晃动画循环播放，间歇停止 3s，再接下一个循环动画」；🔴 **位移**通道、±4 地图像素，加在 `applyLevelBubblePosition` 的基准 x 上 —— 气泡每秒被重画一次，偏移长在那个出口里才不会被「拽回去」；曲线在 `framework/ui/IdleShake`（与主城宝箱共用），静止段恒 0 ⇒ 视图连节点都不写；🔴 收起 / 换格这一拍必须 `resetChestBubbleShake()`（池化复用不许带相位）；见 §108.2） | `framework/ui/IdleShake` / `model/TerritoryChestBubble`（`TERRITORY_CHEST_BUBBLE_SHAKE_PX`）/ `TerritoryStationView.stepChestBubbleShake`·`resetChestBubbleShake` | `tests/ui-idle-shake.test.ts`（5 条）、`tests/territory-chest-bubble-shake.test.ts`（6 条） |
 | 🔴 **战斗掉落宝箱入口：队列里有「可开启」宝箱就一直晃**（用户 12-03：「当战斗掉落宝箱有可打开（**不是可解锁**）的宝箱时，宝箱播放抖动动画，间歇停止 3s」；判据 `ChestTypes.chestEntryIdleShakeHinted` 只认 `Ready` —— `Locked`（可解锁）/ `Counting`（计时中）/ `Empty` 都不晃；🔴 写 **`angle`**（±5°）：`position` 被 HUD 入场占用、`scale` 被生成 / 落地受击占用，角度三条都不碰；`renderChests` 是唯一分发点，队列一变就起 / 停，停时当场回正；见 §108.3） | `ChestTypes`（`chestEntryIdleShakeHinted`）/ `ChestEntryGate`（`CHEST_ENTRY_IDLE_SHAKE_DEG`）/ `MainPage.renderChests`·`applyChestIdleShake`·`stepChestIdleShake` | `tests/chest-entry-idle-shake.test.ts`（9 条） |
 | 🔴 **巡逻宝箱怪头顶挂一句白气泡**（用户 12-03：「怪物增加对话，白色气泡UI，文案【打赢我才能拿奖励】」；底图复用装饰气泡那张米白 `decor_bubble`，文字黑 16 号加粗无描边）；🔴 气泡**不是**怪物节点的子节点 —— 怪物每帧 `setScale(±s)` 翻面，挂进去文字会镜像、字号跟着体型缩放 ⇒ 改挂 `StationBadgeLayer`（与关卡编号气泡同层），位置由 `step` 按**同一拍**的落点算；🔴 通关片区（`patrolPassedCells`）的怪已经转原色、不再是敌人 ⇒ 气泡当场收起，进度回退能重新说；落点 = `归一后身高 × 0.78 + 4 + 半个气泡高`，真机觉得高了 / 低了只改 `HEAD_RATIO` 一个数；见 §109） | `model/TerritoryMonsterBubble` / `TerritoryMonsterPatrolView`（`createBubble`·`step`·`applyLook`）/ `TerritoryTexts.monsterTaunt` / `TerritoryMapView`（`bubbleFrame` + 徽标层） | `tests/territory-monster-bubble.test.ts`（9 条） |
-| 🔴 **地图侧巡逻宝箱光环：缩到 1.4 倍 / 横向压 8% / 可见底边贴箱底**（用户 12-03：「巡逻宝箱的特效对齐，缩小，并且轻微压缩宽度，初始位置上移和宝箱底部对齐」；原来局部 `(0,0)` + `128/192` ⇒ 可见范围 195×219 是宝箱的 2.4 × 2.9 倍、下沿比箱底低 67px）；🔴 缩放与落点都由 `territoryMonsterBoxAuraMapPose(Icon 边长)` 一次算：`scaleY = icon/192 × 0.49`、`scaleX = scaleY × 0.92`、`y` 按「光环可见底边 = 箱底（-45.28 @128）」反推（**不是写死 10px**）；🔴 尺寸真源是素材 30 帧**并集**（`alpha > 40` 量，391×440），按单帧 trim 算会逐帧胀缩；见 §110） | `model/TerritoryMonsterBoxAura`（`ART_BOX` / `MAP_SHRINK` / `MAP_SQUASH_X` / `CHEST_BOTTOM_RATIO` / `territoryMonsterBoxAuraMapPose`）/ `TerritoryStationView.applyChestAura` | `tests/territory-monster-box-aura.test.ts`（+3 条，共 24） |
+| 🔴 **地图侧巡逻宝箱光环：缩到 1.4 倍 / 横向压 8% / 可见底边贴箱底**（用户 12-03：「巡逻宝箱的特效对齐，缩小，并且轻微压缩宽度，初始位置上移和宝箱底部对齐」；原来局部 `(0,0)` + `128/192` ⇒ 可见范围 195×219 是宝箱的 2.4 × 2.9 倍、下沿比箱底低 67px）；🔴 缩放与落点都由 `territoryMonsterBoxAuraMapPose(Icon 边长)` 一次算：`scaleY = icon/192 × 0.49`、`scaleX = scaleY × 0.92`、`y` 按「光环可见底边 = 箱底（-45.28 @128）」反推（**不是写死 10px**）；🔴 尺寸真源是素材 30 帧**并集**（`alpha > 40` 量，274×308），按单帧 trim 算会逐帧胀缩；见 §110） | `model/TerritoryMonsterBoxAura`（`ART_BOX` / `MAP_SHRINK` / `MAP_SQUASH_X` / `CHEST_BOTTOM_RATIO` / `territoryMonsterBoxAuraMapPose`）/ `TerritoryStationView.applyChestAura` | `tests/territory-monster-box-aura.test.ts`（+3 条，共 24；P2 后 28） |
 
 ## 对局资源与控制器生命周期（2026-10-30）
 
@@ -15984,15 +15984,15 @@ Icon 节点（128×128 的 Sprite）——**没有任何动画挂点**
 | ① | `cc.Sprite` 与 `cc.Animation` **同一个节点** | 轨道路径是 `{component:"cc.Sprite"} → spriteFrame`，跨节点**永远命中不了**，且编辑器不报错 |
 | ② | `playOnLoad: true` + `defaultClip` 指向本剪辑 | 少一个就要在代码里手动 `play()`，否则永远停在第 1 帧 |
 | ③ | `wrapMode: 2`（Loop） | `1`（Normal）是一次性，播完停在最后一帧 —— 那是受击特效的口径，不是常驻篝火 |
-| ④ | `sizeMode: 0`（CUSTOM）+ `trim: false` + 节点 **96×143.75** | 四帧 trim **不一致**（第 2 帧火苗往上窜 43px）。按 128 见方铺会把火焰压扁 1.5 倍，且切到第 2 帧时整张图跳一下 |
+| ④ | `sizeMode: 0`（CUSTOM）+ `trim: false` + 节点 **96×143.75** | 四帧 trim **不一致**（第 2 帧火苗往上窜 21px）。按 128 见方铺会把火焰压扁 1.5 倍，且切到第 2 帧时整张图跳一下 |
 
 剪辑参数：`sample 8` / `_duration 0.5` / 关键帧 `0, 0.125, 0.25, 0.375`。
 `_duration` 必须 = **帧数 × 帧间隔**（Loop 下最后一帧也要占满一个间隔，否则末帧会被切掉一半时长）。
 
-节点尺寸的来历：画布 **382×572**，按 96 宽铺 ⇒ 高 = `96 × 572 / 382 = 143.75`。
+节点尺寸的来历：画布 **191×286**，按 96 宽铺 ⇒ 高 = `96 × 286 / 191 = 143.75`。
 **96 是"宽"这个自由度**（见 98.4 的实测结果），改它等于改篝火在地图上的大小。
 
-🔴 **底座不许变**：四帧的**画布 / 可见宽 / 底边距图底完全一致**（382×572 / 335 / 21px），
+🔴 **底座不许变**：四帧的**画布 / 可见宽 / 底边距图底完全一致**（191×286 / 171 / 9px），
 只有 `trimY` 在变（67 / 67 / 24 / 67）。`CUSTOM + trim=false` 铺满画布 ⇒ 火盆像素级重合，
 只有火苗在画布内往上长。所以**看对照图不能按 trim 顶边贴齐**（那样第 3 帧会被推下去，
 读成"整帧被放大"），口径见 §99.11。
@@ -16014,23 +16014,23 @@ Icon 节点（128×128 的 Sprite）——**没有任何动画挂点**
 | 建筑 | 节点尺寸 | 地图上可见尺寸 |
 | :-- | :-- | :-- |
 | `decor_02`（现状） | 128×128（画布 212×212，trim 184×141） | **84 × 64.4 px** |
-| 篝火（本批） | 96×143.75（画布 382×572，trim 335×484） | **63.7 × 92.0 px** |
+| 篝火（本批） | 96×143.75（画布 191×286，trim 171×245） | **85.9 × 123.1 px** |
 
-🔴 **为什么篝火比旧建筑窄 24%（63.7 vs 84）——这是"节点宽"决定的，不是归一化失效**：
+🔴 **为什么篝火比旧建筑窄 23%（65.0 vs 84）——这是"节点宽"决定的，不是归一化失效**：
 
 `applyIconPlacement` 的 `scale = 84 / (静态帧 trim 宽 × Icon 宽 / 静态帧画布宽)`，
 算出来的是 **`Icon` 节点自己**的缩放，**挂在它下面的实例整块跟着缩**。
 序列帧**不再单独归一**：它的屏上宽 = `trim 宽 × prefab 节点宽 / prefab 画布宽 × k`
-—— 篝火就是 `335 × 96/382 × 0.7561 = 63.7`。
+—— 篝火就是 `171 × 96/191 × 0.7561 = 65.0`。
 
 ⇒ 想让序列帧和旧建筑**同宽**，调的是 prefab 的节点宽（**不是** `buildSize`）：
 
 | 目标 | prefab `contentSize.width` | 高度（按画布比） |
 | :-- | :-- | :-- |
-| 保持现状 63.7 宽 | 96 | 143.75 |
-| 与旧建筑同宽（84） | **126.7** | 189.7 |
-| 木马现状 88.0 宽 | 96 | 120.69 |
-| 木马与旧图同宽（84） | **91.6** | 115.1 |
+| 保持现状 65.0 宽 | 96 | 143.75 |
+| 与旧建筑同宽（84） | **124.1** | 185.8 |
+| 木马现状 89.6 宽 | 96 | 120.69 |
+| 木马与旧图同宽（84） | **90.0** | 113.1 |
 
 对照图：`docs/领地69009篝火_尺寸对照.png`（同屏 2 倍放大 + 红虚线共同地平线 + 绿虚线四帧底座线 + 四帧条按画布对齐）。
 `buildSize`（表里那一列，现 `1`）是**再乘一层**的体量旋钮，与上面这条不是一回事。
@@ -16066,7 +16066,7 @@ this.applyIconPlacement();
 | 层 | 改动 |
 | :-- | :-- |
 | 清单 | `model/TerritorySeriesBuilding`：`{ 69009: 'ui/territory/TerritoryCampfire' }` + `territorySeriesBuildingPrefabPath(buildId)`（非有限值返回 `null`） |
-| 装配 | `TerritoryPageAssets.loadBuildAssets` 按 build 表**逐行**查清单，把预制体预载进 `seriesBuildings`（`buildId → Prefab`）；单行失败只 `console.warn` 并跳过 —— 篝火播不出来不该把整页打不开 |
+| 装配 | `TerritoryPageAssets.loadBuildAssets` 只按 build 表加载静态帧 / `buildSize` / 气泡文案，**不再预载序列帧预制体**；`MainTerritoryMap` 拿到本章 `sites[].buildingId` 与 `randomSites.buildingIds` 后，按清单命中的 id 懒加载（`loadTerritorySeriesBuilding`，单栋失败只 `console.warn` 并退回静态图） |
 | 渲染 | `TerritoryMapView` 随机格按 `buildingId` 查 `art.seriesBuildings`（只在「已开启 + id 合法」时给）；站点格走 `TerritoryStationPresentation.seriesPrefabOf`（**只**展开在两条"画建筑"的分支上，`icon: null` 的分支不展开） |
 
 `ITerritoryBattleArt.seriesBuildings` / `ITerritoryMapArt.seriesBuildings` 都是**可选**字段：
@@ -16076,7 +16076,7 @@ this.applyIconPlacement();
 
 `tests/territory-cell-center-align.test.ts` 会**枚举** `image/territory/buildings/` 下每一张 png，
 统一按"可见宽归一到 84"复算可见高并卡上限（功能建筑 0.85、`territory_decor_*` 1.4 倍台面高）。
-序列帧是 **382×572 的表演图**（归一后高 121 / 台面 90 = 135%），留在那个目录里就是一条长期红。
+序列帧是 **191×286（篝火）/ 191×240（木马）的表演图**（归一后高 121 / 台面 90 = 135%），留在那个目录里就是一条长期红。
 ⇒ 搬到 `image/territory/campfire/`（`gh_0000~0003` + 四份 `.meta`），目录 `campfire.meta` 是 `directory` 导入器。
 **别**为了过护栏去放宽上限 —— 它量的不是"这张图有多大"，而是"地图建筑有没有顶满格子"。
 
@@ -16086,8 +16086,8 @@ this.applyIconPlacement();
 | :-- | :-- |
 | ①② | Sprite / Animation **同节点**；`playOnLoad` + `defaultClip` = 本剪辑 |
 | ③ | 剪辑：4 帧顺序 = `gh_0000→0003`、`wrapMode 2`、`sample 8`、关键帧等距、`_duration = 帧数 × 间隔` |
-| ④ | ★四帧「底座不许变」：画布恒 382×572、可见宽恒 335、`trimX` 恒 24、**底边距图底恒 21px**，且至少有一帧顶边更高（否则动画白播） |
-| ⑤ | `sizeMode 0` + `trim false` + 节点宽高比 = 382:572（1e-3 容差） |
+| ④ | ★四帧「底座不许变」：画布恒 191×286、可见宽恒 171、`trimX` 恒 10、**底边距图底恒 9px**，且至少有一帧顶边更高（否则动画白播） |
+| ⑤ | `sizeMode 0` + `trim false` + 节点宽高比 = 191:286（1e-3 容差） |
 | ⑥ | 两份 `.meta` 的 uuid 与 prefab 里的引用三方一致；都是标准 v4 且互不相同 |
 | ⑦ | 四帧只在 `campfire/`、带 `.meta`、**不在** `buildings/`（用 `assetExists` 反向断） |
 | ⑧ | 清单：`69009` → 路径、`69010` / `NaN` → `null` |
@@ -16095,7 +16095,7 @@ this.applyIconPlacement();
 | ⑭ | 源码守卫：建 / 拆 / 换三件事只在 `applySeriesVisual`，且带 `spawnOpacities = null` |
 | ⑮ | 源码守卫：`TerritoryMapView` 按 `buildingId` 查表，且只给已开启格 |
 | ⑯ | 源码守卫：两条画建筑的分支都展开 `seriesPrefabOf`，`icon: null` 的分支一处都没有 |
-| ⑰ | 源码守卫：装配按 `row.buildId` 查清单、透传 `seriesBuildings`、单行失败有 `catch` |
+| ⑰ | 源码守卫：`loadBuildAssets` 不预载序列帧、`loadTerritorySeriesBuilding` 按清单查路径，`MainTerritoryMap` 扫本章 `buildingId` 懒加载且失败退回静态图 |
 
 ⚠️ ⑨~⑬ 是**惰性加载 + 显式 `t.skip`** 的：站点夹具静态依赖 `TerritorySilverChestOpen.ts`，而它现在顶层
 `import { easing } from 'cc'` —— Node 里解析不到 `cc`（`tools/cocos-easing-loader.cjs` 在 Node 22 上
@@ -16213,43 +16213,43 @@ if (this.seriesTapLoops > 0 && !this.site) { this.playSeriesAnimation(); return;
 `seriesPrefab !== null && !content.site` 时才被赋值 ⇒ 站点格那条路（`stationRenderOf`）永远拿不到它。
 反向也钉了一条用例：`syncStations` 的站点格段落里不许出现 `seriesTapLoops`。
 
-### 99.6 几何：96 × 120.69（= 762:958）
+### 99.6 几何：96 × 120.69（= 191:240）
 
 | 项 | 值 |
 | :-- | :-- |
-| 画布 | **762 × 958**（八帧同画布） |
-| 可见宽（trim 后） | 738（八帧一致） |
-| 节点尺寸 | **96 × 120.69**（`96 × 958 / 762 = 120.6929…`） |
-| 八帧 trimY | 23 / 31 / 34 / 31 / 23 / 15 / 12 / 15（**差 22px**） |
-| 地图上可见 | **88.0 × 110.1**（= `738 × 96/762 × 0.94643`） |
+| 画布 | **191 × 240**（八帧同画布） |
+| 可见宽（trim 后） | 188（八帧一致） |
+| 节点尺寸 | **96 × 120.69**（`96 × 362 / 288 = 120.6929…`） |
+| 八帧 trimY | 4 / 6 / 8 / 6 / 4 / 2 / 2 / 2（**差 6px**） |
+| 地图上可见 | **89.4 × 111.8**（= `188 × 96/191 × 0.94643`） |
 
 🔴 屏上大小**不是**"归一后就恒 84"：`applyIconPlacement` 的归一系数只按**静态帧**算，
 算出来的是 `Icon` 节点自己的缩放，实例整块跟着缩；序列帧不单独归一
-⇒ 木马屏上宽 = `738 × 96/762 × 0.94643(随机资源图的 k) = 88.0`，比旧图的 84 宽一点点。
-想改体量就改 prefab 节点宽（**连高度按 762:958 一起算**，只改宽会把马压扁）：
-`91.6` 宽 ⇒ 正好 84；`96` 宽 ⇒ 现在这个 88.0。
+⇒ 木马屏上宽 = `188 × 96/191 × 0.94643(随机资源图的 k) = 89.4`，比旧图的 84 宽一点点。
+想改体量就改 prefab 节点宽（**连高度按 191:240 一起算**，只改宽会把马压扁）：
+`90.0` 宽 ⇒ 正好 84；`96` 宽 ⇒ 现在这个 89.6。
 真正必须守住的是**宽高比**：压成 128×128 会把木马纵向压扁 1.26 倍。
 写 96 是为了和篝火同一条惯例（"96 宽"这个自由度）。
 
-🔴 同理**底座不许变**：八帧的画布 / 可见宽 / 底边距图底完全一致（762×958 / 738 / 12px），
-只有 `trimY` 在 12~34 之间变 ⇒ `CUSTOM + trim=false` 下草地弹簧座像素级不动，
+🔴 同理**底座不许变**：八帧的画布 / 可见宽 / 底边距图底完全一致（191×240 / 188 / 1px），
+只有 `trimY` 在 1~8 之间变 ⇒ `CUSTOM + trim=false` 下草地弹簧座像素级不动，
 马身（和它的弹起高度）在画布内上下动。口径见 §99.11。
 
 ### 99.7 素材必须搬出 `buildings/`
 
 `tests/territory-cell-center-align.test.ts` 会**枚举** `image/territory/buildings/` 下每张 png，
 按「可见宽归一到 84」量高度，校验「不许顶满格子」（功能建筑 0.85 / `territory_decor_*` 1.4 倍台面高）。
-762×958 的表演图放进去必然越界。⇒ `assets/resources/image/territory/yymm/yymm_0000~0007.png`（+ 8 份 `.meta`
+191×240 的表演图放进去必然越界。⇒ `assets/resources/image/territory/yymm/yymm_0000~0007.png`（+ 8 份 `.meta`
 + `yymm.meta`）。**同目录的 `syj.png` 是另一批素材，别一起搬。**
 
 ### 99.8 判据 24 条
 
 | 层 | 条数 | 钉的是什么 |
 | :-- | :-- | :-- |
-| 资源层 | 7 | 同节点 / `playOnLoad=false` + `defaultClip` / 8 帧顺序 + `sample 8` + `wrapMode 2` + `_duration 1.0` / ★八帧「底座不许变」（画布 762×958、可见宽 738、底边距图底 12px 恒定，顶边至少有一帧更高）/ `CUSTOM` + `trim=false` + 比例 762:958 / uuid v4 / 帧只在 `yymm/` |
+| 资源层 | 7 | 同节点 / `playOnLoad=false` + `defaultClip` / 8 帧顺序 + `sample 8` + `wrapMode 2` + `_duration 1.0` / ★八帧「底座不许变」（画布 191×240、可见宽 188、底边距图底 1px 恒定，顶边至少有一帧更高）/ `CUSTOM` + `trim=false` + 比例 191:240 / uuid v4 / 帧只在 `yymm/` |
 | 清单层 | 1 | `69006 → TerritoryYymm` + `tapLoops 2`；`69009 → 0`（常驻自播）`69010 → 0`；派生表键集合与规格表一致 |
 | 视图层（真沙盒） | 8 | 装饰格命中区放开 / 站点格不给点播且照旧发 `STATION_TAP` / 点一下 `stop→play→repeatCount 2` 且**不放事件** / 连点两次两次 stop+play / 没实例时不可点 / `dispose` 归零 / 两句源码顺序 |
-| 底边平齐 | 6 | 木马对旧随机资源图抬 +19.59 / 篝火同尺子抬 +23.73 / 帧或尺寸取不到返回 0 / 实例可见底边 = 静态图可见底边 / 源码：Y 由 `seriesBottomLift` 算、不许写死 0 / 静态帧被换掉（宝箱 pop 帧、换格）同一份实例也要重算 |
+| 底边平齐 | 6 | 木马对旧随机资源图抬 +20.60 / 篝火同尺子抬 +24.48 / 帧或尺寸取不到返回 0 / 实例可见底边 = 静态图可见底边 / 源码：Y 由 `seriesBottomLift` 算、不许写死 0 / 静态帧被换掉（宝箱 pop 帧、换格）同一份实例也要重算 |
 | 上游层 | 2 | 地图按 `buildingId` 查轮数 / 站点格段落里不许出现这个字段 |
 
 ### 99.9 没做的
@@ -16307,8 +16307,8 @@ node.setPosition(0, this.seriesBottomLift(node), 0);   // ← X 恒 0，Y 走底
 
 | 建筑 | 抬升量（Icon 局部 px） | 折算到地图（× `k`） |
 | :-- | :-- | :-- |
-| 69009 篝火（对 `decor_02`，`k = 0.7561`） | **+23.73** | +17.9 |
-| 69006 木马（对 `territory_random_resource_v1`，`k = 0.9464`） | **+19.59** | +18.5 |
+| 69009 篝火（对 `decor_02`，`k = 0.7561`） | **+24.48** | +17.9 |
+| 69006 木马（对 `territory_random_resource_v1`，`k = 0.9464`） | **+20.60** | +18.5 |
 
 四条纪律：
 
@@ -16335,12 +16335,12 @@ node.setPosition(0, this.seriesBottomLift(node), 0);   // ← X 恒 0，Y 走底
 
 | 素材 | 画布 | 可见宽 | `trimX` | **底边距图底** | `trimY`（每帧） |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 篝火 `gh_0000~0003` | 382 × 572（四帧一致） | 335（一致） | 24（一致） | **21px（一致）** | 67 / 67 / **24** / 67 |
-| 木马 `yymm_0000~0007` | 762 × 958（八帧一致） | 738（一致） | 12（一致） | **12px（一致）** | 23/31/34/31/23/15/12/15 |
+| 篝火 `gh_0000~0003` | 191 × 286（四帧一致） | 171（一致） | 10（一致） | **9px（一致）** | 32 / 32 / **11** / 32 |
+| 木马 `yymm_0000~0007` | 191 × 240（八帧一致） | 188（一致） | 1（一致） | **1px（一致）** | 4/6/8/6/4/2/2/2 |
 
 ⇒ 只有**顶边**在动（`trimY` 变小 = 画的内容往上长），底座的三条边（左 / 右 / 底）一像素没动。
 
-**为什么天然不动**：`sizeMode = 0`(CUSTOM) + `trim = false` ⇒ Sprite 铺的是**整块画布**（382×572），
+**为什么天然不动**：`sizeMode = 0`(CUSTOM) + `trim = false` ⇒ Sprite 铺的是**整块画布**（篝火 191×286、木马 191×240），
 不是 trim 后的框。四帧画布一样大、火盆在贴图里又在同一个像素位置 ⇒ 底座在屏幕上必然是同一个答案。
 要守住这条口径，**只需要守三件事**：同画布尺寸、同可见宽（= 同 `trimX`）、同底边距图底。
 判据已经在 §98.9 ④ / §99.8 资源层那两条卡着（`npx tsx --test tests/territory-campfire.test.ts`、
@@ -16466,7 +16466,7 @@ const bubbleText = typeof row.bubbleText === 'string' ? row.bubbleText.trim() : 
 | :-- | :-- | :-- | :-- |
 | `extension_down` | 84 × **88.7** | 98.6% | 推土机是车辆，占满格是美术意图 |
 | `gate_add` / `gate_enlarge` | 84 × 64.4 | 71.6% | 本来就在限内 |
-| `syj`（收音机，69022） | 84 × **77.0** | 85.6% | 只超 0.5px，为它改尺寸不值得 |
+| `syj`（收音机，69022，192 画布） | 84 × **76.9** | 85.4% | 只超 0.4px，为它再改尺寸不值得 |
 
 ⇒ 新增白名单 `DECOR_LIKE_ART`（按**名字**认，不靠前缀猜），这四张走装饰件那档 1.4。
 🔴 真觉得压格就调表里的 `buildSize`，**别放宽上限**。
@@ -17016,13 +17016,13 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 
 | 档 | 目录（`resources/image/territory/effect_pic/`） | 帧 | 命名 | 画布 |
 | :-- | :-- | --: | :-- | :-- |
-| 3 级紫 | `巡逻宝箱特效紫` | 30 | `023 SLBLJS aura_rare_foreground-3_00..29.png` | 455×455 |
-| 4 级金 | `巡逻宝箱特效金` | 30 | `021 SLBLJS aura_rare_foreground-1_00..29.png` | 455×455 |
+| 3 级紫 | `aura_purple` | 30 | `023 SLBLJS aura_rare_foreground-3_00..29.png` | 320×320 |
+| 4 级金 | `aura_gold` | 30 | `021 SLBLJS aura_rare_foreground-1_00..29.png` | 320×320 |
 
 两个**坑**都在 `.meta` 里：
 
 1. `trimType` 写的是 `none`，但 `trimThreshold: 1` ⇒ 每帧的 `trimX / trimY` **都不一样**
-   （紫 `_00` = 42/87，紫 `_29` = 0/74；30 帧的可见范围合起来铺满整张 455×455）。
+   （紫 `_00` = 42/87，紫 `_29` = 0/74；30 帧的可见范围合起来铺满整张 320×320）。
    所以预制**不能**用 `_isTrimmedMode: true`：那样节点尺寸会逐帧跟着 trim 变，光环会一胀一缩。
 2. 内容是**漂浮星屑 + 几颗小球**的前景层（`aura_rare_foreground`），不是闭合圆环，中央大片透明。
    它自己不会「框住」宝箱，全靠节点比宝箱大一圈（见 104.2 的 340）。
@@ -17033,6 +17033,12 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 （`cc.Prefab` → `cc.Node` + `cc.UITransform` + `cc.Sprite` + `cc.Animation` + `cc.PrefabInfo`，共 9 个对象）。
 两套之间只有 `_name` / `uuid`（prefab / anim / fileId）/ 帧素材不同 —— 用例直接比 `__type__` 序列。
 
+**地图低配副本**：`...Lv3Map` / `...Lv4Map` 结构完全一致，只把帧换成
+`aura_purple_map` / `aura_gold_map` 的 **128×128** 版本。`MainTerritoryMap` 调
+`loadTerritoryPatrolChestAura(..., true)` 取低配；详情弹窗仍走 320 高清。地图上光环最终只画到
+约 111px（`Icon 128 × 128/192 × 0.49`），320 帧在那里是 3 倍过采样，低配后单档显存从
+约 12.3MB 降到约 1.97MB。
+
 生成脚本：`tools/build_monster_box_aura.py`（帧率 / 尺寸 / 帧目录都在脚本顶部常量里，改完重跑；
 **别手改 JSON** —— 30 条 `_values` 手抄一定会错一帧，而且不报错）。
 
@@ -17042,7 +17048,7 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 | `_contentSize` | **340 × 340** | 宝箱 192 ⇒ 比例 1.77，星屑才从宝箱四周溢出来（1.2～2.4 是验收区间） |
 | `_anchorPoint` | `0.5 / 0.5` | 与宝箱同心 |
 | `_sizeMode` | `0`（CUSTOM） | 逐帧 trim 不同，尺寸交给节点，动画里不写 `contentSize` |
-| `_isTrimmedMode` | **`false`** | 按 455 整张原画布画 ⇒ 锚点稳定、星屑位置与美术稿一致 |
+| `_isTrimmedMode` | **`false`** | 按整张原画布画（高清 320 / 地图低配 128）⇒ 锚点稳定、星屑位置与美术稿一致 |
 | `_spriteFrame` | 动画第 **0** 帧的 `@f9941` | 循环接缝处不跳 |
 | `cc.Animation.playOnLoad` | `true` | 挂上去自己转，视图不必再调 `play()` |
 | `_clips` / `_defaultClip` | 同名 `.anim` 的 uuid | 两者必须同一条，否则 `play()` 没片可播 |
@@ -17053,7 +17059,7 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 | :-- | :-- | :-- |
 | `sample` | **20** | 30 帧 ÷ 20fps = **1.5s 一圈** |
 | `wrapMode` | **`2`（Loop）** | 「持续循环」；不是 Loop 就停在末帧 |
-| `_duration` | `1.5` | = `TERRITORY_MONSTER_BOX_AURA_SECONDS` |
+| `_duration` | `1.5` | = `TERRITORY_MONSTER_BOX_AURA.seconds` |
 | `_times` | `0, 0.05, 0.1 … 1.45` | 第 i 帧在 `i / sample` 秒 |
 | `_values` | 30 个 `{__uuid__: '<帧>@f9941'}` | 顺序 = 文件名 `_00.._29` 顺序 |
 | `_tracks[0]` | `cc.animation.ObjectTrack` → `TrackPath(ComponentPath 'cc.Sprite', 'spriteFrame')` | 驱动 `Sprite.spriteFrame` |
@@ -17065,14 +17071,14 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 
 | 常量 | 值 | 说明 |
 | :-- | :-- | :-- |
-| `TERRITORY_MONSTER_BOX_AURA_FRAMES` | 30 | 与素材目录帧数一致（用例比对目录，改素材要一起改） |
-| `TERRITORY_MONSTER_BOX_AURA_SAMPLE` | 20 | 与 `.anim` 的 `sample` 一致 |
-| `TERRITORY_MONSTER_BOX_AURA_SECONDS` | 1.5 | `FRAMES / SAMPLE`，与 `.anim` 的 `_duration` 一致 |
-| `TERRITORY_MONSTER_BOX_AURA_SIZE` | 340 | 节点 contentSize |
-| `TERRITORY_MONSTER_BOX_AURA_FIRST_LV` | 3 | 开始发光环的等级 |
-| `TERRITORY_MONSTER_BOX_AURA_GOLD_LV` | 4 | 换金色的等级（当前上限） |
-| `TERRITORY_MONSTER_BOX_AURA_NAME` | `'ChestAura'` | 运行时节点名（不能与 `ChestWhite` / `StarGhost` / `NumShine` 撞） |
-| `TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH` | `{lv3, lv4}` | 相对 `resources` 根，**面板不许自己写字符串** |
+| `TERRITORY_MONSTER_BOX_AURA.frames` | 30 | 与素材目录帧数一致（用例比对目录，改素材要一起改） |
+| `TERRITORY_MONSTER_BOX_AURA.sample` | 20 | 与 `.anim` 的 `sample` 一致 |
+| `TERRITORY_MONSTER_BOX_AURA.seconds` | 1.5 | `FRAMES / SAMPLE`，与 `.anim` 的 `_duration` 一致 |
+| `TERRITORY_MONSTER_BOX_AURA.size` | 340 | 节点 contentSize |
+| `TERRITORY_MONSTER_BOX_AURA.firstLv` | 3 | 开始发光环的等级 |
+| `TERRITORY_MONSTER_BOX_AURA.goldLv` | 4 | 换金色的等级（当前上限） |
+| `TERRITORY_MONSTER_BOX_AURA.name` | `'ChestAura'` | 运行时节点名（不能与 `ChestWhite` / `StarGhost` / `NumShine` 撞） |
+| `TERRITORY_MONSTER_BOX_AURA.prefabPath` | `{lv3, lv4}` | 相对 `resources` 根，**面板不许自己写字符串** |
 
 `territoryMonsterBoxAuraKey(lv)`：`< 3` → `null`；`3` → `'lv3'`；`>= 4` → `'lv4'`。
 🔴 `NaN` / `±Infinity` 必须显式返回 `null`：`NaN < 3` 是 `false`，不夹掉就会被判成最高档 ——
@@ -17096,14 +17102,16 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 | `applyRollPose` 的揭晓分支 | 纯白盖住那一拍换宝箱图 | `this.syncChestAura(this.pendingContent?.lv ?? 0)` ⇒ 紫圈不会套在 4 级金箱上 |
 | `onClose` | 关闭 | `dropChestAura()` + 清空 `auraPrefabs` / `auraLoading`（资源作用域随 open 一起换） |
 
-**两档都在 `onOpen` 预取**（`prefetchChestAuras`）。理由和其它几处一样：`assets` 作用域每次 `open` 都是新的，
-而「升到 3/4 级」是一瞬间的事，那时才 `load` 就有一拍空窗（光环晚到 ⇒ 看起来像没做）。
-`.then` 里若 `closing` 或还没 `content` 就只缓存，否则**按当前等级补挂一次**。
+**只在当前等级需要时懒加载一档**（`syncChestAura` → `loadChestAura`）。`assets` 作用域每次 `open`
+都是新的，但面板打开 1/2 级箱子时**不再**预取 3/4 级两档；只有内容等级命中 `≥3` 才拉对应档，
+避免两套 30 帧光环（每档约 12.3MB 显存）常驻。`.then` 里若 `closing` 或 `content` 已换就只缓存，
+否则按当前等级补挂一次。地图侧同理：`MainTerritoryMap.ensureLazyTerritoryArt` 扫
+`state.monsterBoxes` 的实际等级，只发对应档（见 §104.7）。
 
 **降级**：预制拿不到 / 实例化失败 → `console.warn` + 不挂，等级、数字弹跳、摇奖、白层全部照常。
 光环是「多一层光」，不许成为功能依赖。
 
-### 104.5 判据（`tests/territory-monster-box-aura.test.ts`，13 条）
+### 104.5 判据（`tests/territory-monster-box-aura.test.ts`，28 条）
 
 | 组 | 条数 | 钉什么 |
 | :-- | --: | :-- |
@@ -17115,11 +17123,15 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 | 互相指认 | 1 | `_defaultClip` = 同名 `.anim.meta` 的 uuid；`_spriteFrame` = 动画第 0 帧 |
 | 等级映射 | 1 | 1/2 不挂、3 紫、3.9 紫（取整）、4 与 5 金、`NaN`/`±Infinity` 不挂 |
 | 尺寸关系 | 1 | 宝箱仍 192、光环/宝箱比值落在 1.2～2.4 |
-| 面板预取 | 1 | `onOpen` 里两档都拉、路径来自常量表 |
+| 面板懒加载 | 1 | 不预取两档；只按当前等级拉一档，路径来自常量表 |
 | 面板层序 | 1 | 宿主是 `chestSprite.node`、`(0,0)`、`setSiblingIndex(末位)`、换档前拆旧档 |
 | 面板三处同步 | 1 | `renderContent` / 揭晓分支 / `onClose` 各一条断言 |
 | 面板降级 | 1 | 两条 `console.warn` + 晚到补挂分支在 |
 | 名字不撞 | 1 | `ChestAura` ≠ `ChestWhite` / `StarGhost` / `NumShine` |
+| 地图低配素材 | 1 | 两套各 30 帧、128×128、`packable:false`、uuid 与高清不重叠 |
+| 地图低配动画 | 1 | 帧序 / 时长 / Loop 与高清一致，帧都指低配目录 |
+| 地图低配预制 | 1 | 与高清 `__type__` 序列相同、节点 340、首帧与 `defaultClip` 正确 |
+| 地图/弹窗分路 | 1 | 地图 `forMap=true` 走 `mapPrefabPath`，面板仍走高清 `prefabPath` |
 
 回归：`territory-*` **1594 跑 / 1570 过 / 24 条既有红**（同一份清单：`TerritoryStation.prefab` 按钮过渡、
 真帧落点、chest-open 7、campaign 4、play-level-popup 3、progress 2、宝箱3开、未解锁样式锁标、
@@ -17133,18 +17145,18 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 | 淡入淡出 / 放大出现 | 序列帧首尾已接得上；再加一层 `UIOpacity` 或 `scale` 动画会和「揭晓换档」抢时序（同 §101 的「同一记录两条曲线」教训） |
 | 光环跟随宝箱的 `±8%` 颤动**反向**补偿 | 光环是子节点，跟着一起颤才像「光在箱子上」；反向补偿会读成两张贴图 |
 
-### 104.7 第 99 批：地图格子上的巡逻宝箱也挂同一套（2026-12-03）
+### 104.7 第 99 批：地图格子上的巡逻宝箱也挂光环（2026-12-03）
 
 > 用户原话：「**同样两套预制接上去**」
 
-口径：地图锚点格（`patrolChest` + `patrolId`）的宝箱，只要等级 `>= 3` 就挂**同一对预制**，
-不另做地图版、不换素材、不按等级降亮（用户没要求，降亮反而会让「3 级和 4 级长得一样」）。
+口径：地图锚点格（`patrolChest` + `patrolId`）的宝箱，只要等级 `>= 3` 就挂光环，
+路径表和挂载规则与详情弹窗一致；2026-12-04 起地图改用 128 低配副本（§104.8），详情弹窗仍用 320 高清。
 
 **链路**（与详情弹窗复用同一条路径表，两边各抄一份就会一边亮一边不亮）：
 
 | 环节 | 改动 |
 | :-- | :-- |
-| 加载 | `TerritoryPageAssets.loadPatrolChestAuras` 按 `TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH` 拉两档 → `Map<TerritoryMonsterBoxAuraKey, Prefab>`；单档失败只 `console.warn` 跳过那一档 |
+| 加载 | 页面不再预载两档；`MainTerritoryMap.ensureLazyTerritoryArt` 按本章 `monsterBoxes` 实际等级调 `TerritoryPageAssets.loadTerritoryPatrolChestAura(assets, key, true)` 拉单档低配，`TerritoryMonsterBoxPanel.syncChestAura` 走默认高清；单档失败只 `console.warn` 跳过那一档 |
 | 美术包 | `ITerritoryBattleArt.patrolChestAuras?` / `ITerritoryMapArt.patrolChestAuras?`（**可选字段**：老夹具与沙盒桩表不写 = 不发光环，逐像素同旧版） |
 | 判据 | `TerritoryStationPresentation.patrolChestAuraOf`：`territoryMonsterBoxAuraKey(station.monsterBoxLv)` → 查表。1/2 级、快照没到（`0`）一律 `null` |
 | 挂载 | `TerritoryStationView.applyChestAura`：实例挂 `Icon` 之下、局部缩放 `128 / 192`（**局部坐标不再是 (0,0)**：2026-12-03 起改为 `territoryMonsterBoxAuraMapPose`，见 §110）；**不关** `Icon` 的 `Sprite` |
@@ -17166,7 +17178,7 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 **没有做的事**：不用 `setSiblingIndex` 抬层序。`Icon` 在 prefab 里没有子节点，新加的这颗天然画在
 宝箱图之上；序列帧建筑（篝火）会**顶替**静态图，光环是**叠加**，两者互不冲突（同一格不会同时有）。
 
-**判据**（`tests/territory-monster-box-aura.test.ts` 13 → **20 条**，新增 7 条）：
+**判据**（`tests/territory-monster-box-aura.test.ts` 13 → **24 条**，§104.8 再 +4 到 **28 条**）：
 
 | 组 | 条数 | 钉什么 |
 | :-- | --: | :-- |
@@ -17186,6 +17198,35 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 | `territory-yymm`：序列帧实例不许 `setPosition(0, 0, 0)` | 全文件负向断言 | 只对 `applySeriesVisual` 那段负向断言（光环是叠层、就该同心 `(0,0)`，见上） |
 
 回归：`territory-*` **1601 跑 / 1577 过 / 24 条既有红**（同一份清单）⇒ 零新增红。
+
+### 104.8 P2：地图单独用 128 低配，弹窗保留 320 高清（2026-12-04）
+
+**依据**：地图光环最终只画到约 **111px**（`Icon 128 × 128/192 × 0.49`），却常驻 320×320×30 帧；
+按 RGBA 估算单档显存约 **12.3MB**，而 128×128×30 帧约 **1.97MB**，降到 16%。128 纹理对应约
+111px 只下采样 0.87 倍，画质风险低；详情弹窗是近景，继续用 320。
+
+| 层 | 改法 |
+| :-- | :-- |
+| 素材 | 新增 `effect_pic/aura_purple_map` / `aura_gold_map`，各 30 张 **128×128**，`packable:false`，新 uuid 与高清不重叠 |
+| 预制 / 动画 | 新增 `ui/territory/TerritoryMonsterBoxAuraLv3Map`、`Lv4Map`；结构、节点 340、`CUSTOM`、`trim=false`、30 帧 / 20fps / Loop 与高清一致，只换帧贴图 |
+| 模型 | `TERRITORY_MONSTER_BOX_AURA.mapPrefabPath`、`mapArtCanvas: 128`；`prefabPath` 仍是高清 |
+| 页面资源 | `loadTerritoryPatrolChestAura(assets, key, forMap = false)`，`true` 取 `mapPrefabPath`，默认取 `prefabPath` |
+| 地图 | `MainTerritoryMap.requestLazyAura` 传 `true`，只加载低配 |
+| 弹窗 | `TerritoryMonsterBoxPanel.loadChestAura` 仍用 `prefabPath`，不降清 |
+
+**判据**（`tests/territory-monster-box-aura.test.ts` 24 → **28 条**）：
+
+| 组 | 条数 | 钉什么 |
+| :-- | --: | :-- |
+| 地图素材 | 1 | 两套各 30 帧、128×128、`packable:false`、uuid 与高清不重叠 |
+| 地图动画 | 1 | 帧序 / 时长 / Loop 与高清一致，帧都指低配目录 |
+| 地图预制 | 1 | 与高清 `__type__` 序列相同、节点 340、首帧与 `defaultClip` 正确 |
+| 选取路径 | 1 | 地图 `forMap=true` 走 `mapPrefabPath`，面板仍走高清 `prefabPath` |
+
+**没做**：没有为了「3→2 页」继续缩 28 张 212 建筑和 14 张云图。`auto-atlas-capacity` 的 raw 账
+（69 帧、2,445,464 px）看似超 2 页，但按真实 trim 尺寸、1024 页、padding 2、允许旋转做 MaxRects
+估算，当前 **1,819,043 px / 2 页 / 86.7% 利用率**，已有机会进 2 页；raw 账不是构建页数，继续缩图
+是无收益画质损失。真实页数仍以 Cocos 构建产物为准。
 
 ## 105. 进入领地的相机落点：六档优先级（2026-12-03 第 101 批）
 
@@ -18003,7 +18044,7 @@ npx tsx --require ./tmp/cc-shim.cjs --test tests/territory-*.test.ts
 结果就是截图里那样：星屑铺到下半个格子、左边一撮飘在箱子外面，读成「特效没对准箱子」。
 
 🔴 根因是**并集远大于直觉**：素材是前景层的漂浮星屑（见 §104.1 第 2 条），30 帧合起来
-铺满 391×440（455 画布的 86%×97%），而箱子的可见范围只有 132×125（212 画布的 62%×59%）。
+铺满 274×308（320 画布的 86%×96%），而箱子的可见范围只有 132×125（212 画布的 62%×59%）。
 
 ### 110.2 三个量都从「可见范围」倒推，不写死像素
 
@@ -18020,12 +18061,12 @@ npx tsx --require ./tmp/cc-shim.cjs --test tests/territory-*.test.ts
 
 | 常量 | 值 | 为什么是这个数 |
 | :-- | :-- | :-- |
-| `ART_CANVAS` | 455 | `_sizeMode CUSTOM` + `trim=false` ⇒ 整张画布铺进 340，素材 px ↔ 节点 px 只差这一个比例 |
-| `ART_BOX` | `38 / 429 / 1 / 441` | 30 帧并集（**取紫 / 金两档较大的那一份**：金档上沿低 3px，共用一套缩放才不一大一小） |
+| `ART_CANVAS` | 320 | `_sizeMode CUSTOM` + `trim=false` ⇒ 整张画布铺进 340，素材 px ↔ 节点 px 只差这一个比例 |
+| `ART_BOX` | `27 / 301 / 1 / 309` | 30 帧并集（**取紫 / 金两档较大的那一份**：金档上沿低 3px，共用一套缩放才不一大一小） |
 | `CHEST_BOTTOM_RATIO` | `-45.28 / 128` | 八张宝箱图（L1~L4 + 开盖）**共用**同一条可见底边 |
 | `CHEST_CENTER_X_RATIO` | `0.6 / 128` | 宝箱美术在 212 画布里偏右 1px |
 | `MAP_SHRINK` | 0.49 | 0.49 ⇒ 高 1.42 倍；0.6 ⇒ 1.74 倍（还是糊到邻格），0.4 ⇒ 1.16 倍（星屑贴着箱沿，看不出是光环） |
-| `MAP_SQUASH_X` | 0.92 | 并集本身 391×440（0.89 宽高比），再压 8% ⇒ 0.82，星屑收在箱子两侧之内 |
+| `MAP_SQUASH_X` | 0.92 | 并集本身 274×308（0.89 宽高比），再压 8% ⇒ 0.82，星屑收在箱子两侧之内 |
 
 🔴 **`y` 必须是算出来的**：写死「往上挪 10px」在换 prefab / 改可见宽归一之后立刻错位，
 而且错得没有规律（`Icon` 边长、`SHRINK`、素材 `top` 三个量任一变，10px 都不对）。
@@ -18037,9 +18078,9 @@ npx tsx --require ./tmp/cc-shim.cjs --test tests/territory-*.test.ts
 
 | 门槛 | 光环并集 | 宝箱底边 |
 | :-- | :-- | :-- |
-| `alpha > 0` | 顶到画布边缘（455） | 第 190 行（把投影算成箱底） |
-| `alpha > 8` | 仍顶到上沿 455 | 第 186 行 |
-| **`alpha > 40`** | **391 × 440** | **第 181 行** |
+| `alpha > 0` | 顶到画布边缘（320） | 第 190 行（把投影算成箱底） |
+| `alpha > 8` | 仍顶到上沿 320 | 第 186 行 |
+| **`alpha > 40`** | **274 × 308** | **第 181 行** |
 
 按 `alpha > 0` 量，光环的「可见范围」就是整张画布 ⇒ 缩完看着像「按透明边缩」，一缩就小得只剩几个点。
 40（≈16%）是肉眼能读出来的那一圈；`tests/helpers/png-alpha.ts` 的 `readPngAlphaBox(path, 40)`

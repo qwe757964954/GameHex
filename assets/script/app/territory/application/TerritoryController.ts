@@ -1,5 +1,4 @@
-import { ControllerBase } from '../../../framework/controller/ControllerBase';
-import type { IControllerContext } from '../../../framework/controller/ControllerBase';
+import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { reportGuideComplete } from '../../guide/application/GuideEvents';
 import { GameNet } from '../../net/GameNet';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -7,11 +6,10 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type {
     ITerritoryNavigateBattlePayload,
     TerritoryModel,
-    TerritoryModelOutput,
+    TerritoryModelOutputEvent,
 } from './TerritoryModel';
 import type { TerritoryCellRepository } from './TerritoryCellRepository';
-import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryIntentEvent,
-    type TerritoryViewCommand } from './TerritoryEvents';
+import { TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryIntentEvent, type TerritoryViewCommandEvent, TerritoryIntent } from './TerritoryEvents';
 import { buildTerritoryViewState, isTerritoryChestActionable } from './TerritoryViewState';
 import { TERRITORY_TEXTS } from './TerritoryTexts';
 import { isTerritoryBattleSite, type TerritorySite } from '../model/TerritoryMapConfig';
@@ -96,7 +94,7 @@ export class TerritoryController extends ControllerBase {
     private onIntent(event: ITerritoryIntentEvent): void {
         const intent = event.intent;
         switch (intent.kind) {
-            case 'siteTap': {
+            case TerritoryIntent.SiteTap: {
                 let site: TerritorySite | null = null;
                 const sites = this.model.state.map?.sites;
                 if (sites) {
@@ -116,49 +114,49 @@ export class TerritoryController extends ControllerBase {
                 }
                 break;
             }
-            case 'randomTap': {
+            case TerritoryIntent.RandomTap: {
                 // 新手引导：随机资源点开始翻开时上报 tileFlipped。
                 if (this.model.selectRandomResource(intent.cellId)) reportGuideComplete('tileFlipped');
                 break;
             }
-            case 'claimIdleRewards': void this.model.claimIdleRewards(this.options.now?.() ?? Date.now()); break;
-            case 'sweepChapter': void this.model.sweepIdleRewards(intent.times); break;
+            case TerritoryIntent.ClaimIdleRewards: void this.model.claimIdleRewards(this.options.now?.() ?? Date.now()); break;
+            case TerritoryIntent.SweepChapter: void this.model.sweepIdleRewards(intent.times); break;
             // 升级怪物宝箱：消耗与成功判定全在服务端（`CmdCityChapterUpMonsterBoxLvReqMsg`）。
-            case 'upgradeMonsterBox': void this.model.upgradeMonsterBox(intent.cellId); break;
+            case TerritoryIntent.UpgradeMonsterBox: void this.model.upgradeMonsterBox(intent.cellId); break;
             // 动画演完 ⇒ 才落地结果（失败弹 toast；成功主反馈是视图播的字特效，见 `TerritoryIntent` 注释）。
-            case 'monsterBoxRollSettled': this.model.notifyMonsterBoxRollSettled(intent.cellId, intent.fxPlayed); break;
-            case 'chapter': this.model.switchChapter(intent.offset); break;
-            case 'selectChapter': this.model.selectChapter(intent.chapterId); break;
-            case 'enterBattle': {
+            case TerritoryIntent.MonsterBoxRollSettled: this.model.notifyMonsterBoxRollSettled(intent.cellId, intent.fxPlayed); break;
+            case TerritoryIntent.Chapter: this.model.switchChapter(intent.offset); break;
+            case TerritoryIntent.SelectChapter: this.model.selectChapter(intent.chapterId); break;
+            case TerritoryIntent.EnterBattle: {
                 if (!this.options.battle) throw new Error('领地战斗入口尚未装配');
                 this.options.battle.enter(intent.payload);
                 break;
             }
-            case 'battle':
-                this.command({ kind: 'prepareBattle' });
+            case TerritoryIntent.Battle:
+                this.command({ kind: TerritoryViewCommand.PrepareBattle });
                 this.model.requestBattle();
                 // 新手引导 5-2「进入战斗」：开战请求发出即上报。精确到「战斗场景加载完成」
                 // 需要 Procedure* 侧配合，这里先用请求时机（与 5-1 的点击相隔一屏，不会连点穿过）。
                 reportGuideComplete('battleStarted');
                 break;
-            case 'closeDetail': this.model.closeDetail(); break;
-            case 'keepBattleRequest': this.model.keepBattleRequest(); break;
-            case 'cancelBattleStart': this.model.cancelBattleStart(); break;
-            case 'openLevelTip': this.model.openLevelTip(); break;
-            case 'closeLevelTip': this.model.closeLevelTip(); break;
-            case 'scout': this.command({ kind: 'tip', payload: { text: TERRITORY_TEXTS.asyncPlayerScoutUnavailable } }); break;
-            case 'focusLevel': {
+            case TerritoryIntent.CloseDetail: this.model.closeDetail(); break;
+            case TerritoryIntent.KeepBattleRequest: this.model.keepBattleRequest(); break;
+            case TerritoryIntent.CancelBattleStart: this.model.cancelBattleStart(); break;
+            case TerritoryIntent.OpenLevelTip: this.model.openLevelTip(); break;
+            case TerritoryIntent.CloseLevelTip: this.model.closeLevelTip(); break;
+            case TerritoryIntent.Scout: this.command({ kind: TerritoryModelOutput.Tip, payload: { text: TERRITORY_TEXTS.asyncPlayerScoutUnavailable } }); break;
+            case TerritoryIntent.FocusLevel: {
                 const cellId = this.model.focusCurrentLevel();
-                if (cellId !== null) this.command({ kind: 'focusCell', cellId });
+                if (cellId !== null) this.command({ kind: TerritoryViewCommand.FocusCell, cellId });
                 break;
             }
         }
     }
-    private onOutput(output: TerritoryModelOutput): void {
-        if (output.kind === 'navigate') {
+    private onOutput(output: TerritoryModelOutputEvent): void {
+        if (output.kind === TerritoryModelOutput.Navigate) {
             const ready = this.options.battle?.prepare(output.payload, this.scope);
-            this.command({ ...output, ready });
-        } else if (output.kind === 'changed') this.publish(output.isInitialCellSync);
+            this.command({ kind: TerritoryViewCommand.Navigate, payload: output.payload, ready });
+        } else if (output.kind === TerritoryModelOutput.Changed) this.publish(output.isInitialCellSync);
         else this.command(output);
     }
     private publish(isInitialCellSync = false): void {
@@ -175,7 +173,7 @@ export class TerritoryController extends ControllerBase {
         if (slow) this.model.slowTick(now);
         else this.model.fastTick(now);
     }
-    private command(command: TerritoryViewCommand): void {
+    private command(command: TerritoryViewCommandEvent): void {
         EventMgr.instance.emit(TerritoryViewEvent.Command, { command });
     }
     dispose(): void {

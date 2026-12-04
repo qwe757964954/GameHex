@@ -15,10 +15,8 @@
  * （`hasClaimableRedDot` / `canGetEnd`）。重写一遍 = 给自己造第二份真源。
  */
 
-import { canGetEnd } from '../friend/FriendTable';
-import type { IFriendRow } from '../friend/FriendTable';
-import { BT_DEFAULT_TYPE, buildLevelRows, hasClaimableRedDot, plansOfType } from '../battletoken/BattleTokenTable';
-import type { ILevelRow, IPlanRow, IRewardRow } from '../battletoken/BattleTokenTable';
+import { canGetEnd, type IFriendRow } from '../friend/FriendTable';
+import { BT_DEFAULT_TYPE, buildLevelRows, hasClaimableRedDot, plansOfType, type ILevelRow, type IPlanRow, type IRewardRow } from '../battletoken/BattleTokenTable';
 
 // ============================================================
 // 战令

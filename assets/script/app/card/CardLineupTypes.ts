@@ -3,8 +3,7 @@ import type {
     ZCAttackTrait, ZCBondRule, ZCCampTrait, ZCCardRarity, ZCCardRarityMeta, ZCCardTraits, ZCDeckBonuses, ZCDeckCard,
 } from '../zcds/model/ZCCombatCatalog';
 import type { ICardLineupCatalog } from './CardArtConfig';
-import type { ZCCritDamageGainTable } from './CardDetailCritDamage';
-import { critDamageTotalAt } from './CardDetailCritDamage';
+import { type ZCCritDamageGainTable, critDamageTotalAt } from './CardDetailCritDamage';
 import { ZC_ATTACK_TRAIT_ART_KEYS, ZC_CAMP_TRAIT_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';
 
 export { ZCCardType };
@@ -20,9 +19,14 @@ export type {
 /**
  * 职业白名单：表 cardUiArtClass 必须和它对上，少一行或多一行都报错。
  */
-const CARD_CLASS_IDS = ['warrior', 'mage', 'archer', 'tank'] as const;
-export type ZCCardClass = (typeof CARD_CLASS_IDS)[number];
-export const ZC_CARD_CLASSES: readonly ZCCardClass[] = CARD_CLASS_IDS;
+export enum ZCCardClass {
+    Warrior = 'warrior',
+    Mage = 'mage',
+    Archer = 'archer',
+    Tank = 'tank',
+}
+
+export const ZC_CARD_CLASSES: readonly ZCCardClass[] = Object.freeze(Object.values(ZCCardClass));
 
 /**
  * 品级：唯一字面量在 `ZCCombatCatalog`（档位与展示名都在那儿，对局层也在用），
@@ -31,7 +35,7 @@ export const ZC_CARD_CLASSES: readonly ZCCardClass[] = CARD_CLASS_IDS;
 export { ZC_CARD_RARITIES };
 
 /** 无 traits 的卡（金矿）与未知 traits 值的兜底职业。 */
-const FALLBACK_CARD_CLASS: ZCCardClass = 'tank';
+const FALLBACK_CARD_CLASS: ZCCardClass = ZCCardClass.Tank;
 
 export interface ZCCardFragmentProgress {
     readonly owned: number;
@@ -173,9 +177,14 @@ export function sortLineupCards(options: ILineupSortOptions): ZCDeckCard[] {
 /**
  * 阵营白名单，和职业是两个维度；表 cardUiArtCamp 必须对得上。
  */
-const CARD_CAMP_IDS = ['huaguo', 'mogu', 'penzai', 'jiangshi'] as const;
-export type ZCCardCamp = (typeof CARD_CAMP_IDS)[number];
-export const ZC_CARD_CAMPS: readonly ZCCardCamp[] = CARD_CAMP_IDS;
+export enum ZCCardCamp {
+    Huaguo = 'huaguo',
+    Mogu = 'mogu',
+    Penzai = 'penzai',
+    Jiangshi = 'jiangshi',
+}
+
+export const ZC_CARD_CAMPS: readonly ZCCardCamp[] = Object.freeze(Object.values(ZCCardCamp));
 
 /** `traits.camp` 的数字 id → 阵营；映射来自 `cardUiArtCamp.camp` 同源英文键。 */
 export function resolveCardCamp(card: ZCDeckCard): ZCCardCamp | null {
@@ -217,10 +226,15 @@ export function isCompleteLineup(deck: readonly ZCDeckCard[], slotLimit: number)
     const present = new Set(deck.map((card) => card.rarity));
     return ZC_CARD_RARITIES.every((rarity) => present.has(rarity));
 }
+/** ZCCardTally 的 kind 取值。 */
+export enum ZCCardTallyKind {
+    Class = 'class',
+    Camp = 'camp',
+}
 
 /** 图标行一项：某维度取值在阵容里的卡数。职业和阵营共用条目预制体。 */
 export interface ZCCardTally {
-    kind: 'class' | 'camp';
+    kind: ZCCardTallyKind.Class | ZCCardTallyKind.Camp;
     key: string;
     name: string;
     count: number;
@@ -230,11 +244,11 @@ export interface ZCCardTally {
 /** 图标行全部条目：先职业、再阵营（顺序取表行序）。卡数之和不等于 8（一张卡同时贡献两类）。 */
 export function tallyDeckIcons(deck: readonly ZCDeckCard[], lineup: ICardLineupCatalog): ZCCardTally[] {
     const classItems: ZCCardTally[] = tallyDeckClasses(deck, lineup).map(({ cardClass, count, reached }) => ({
-        kind: 'class', key: cardClass, name: cardClassName(cardClass, lineup), count, reached,
+        kind: ZCCardTallyKind.Class, key: cardClass, name: cardClassName(cardClass, lineup), count, reached,
     }));
     const campItems: ZCCardTally[] = lineup.camps.map((meta) => {
         const count = deck.filter((card) => resolveCardCamp(card) === meta.id).length;
-        return { kind: 'camp', key: meta.id, name: meta.name, count, reached: count > 0 };
+        return { kind: ZCCardTallyKind.Camp, key: meta.id, name: meta.name, count, reached: count > 0 };
     });
     return classItems.concat(campItems);
 }

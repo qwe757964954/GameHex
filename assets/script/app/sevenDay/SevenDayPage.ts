@@ -4,29 +4,13 @@ import { loadArt } from '../card/CardLineupIcons';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { qualityFrameName } from '../common/QualityFrameArt';
 import { resolveItemIconRef } from '../common/RewardIcon';
-import { sevenDayRepository } from './SevenDayRepository';
+import { sevenDayRepository, type ISevenDayRepository, type ISevenDaySnapshot, type SevenDayRequestResult } from './SevenDayRepository';
 import { loadQualityFrameMap } from '../common/QualityFrameLoader';
-import type { ISevenDayRepository, ISevenDaySnapshot, SevenDayRequestResult } from './SevenDayRepository';
 import { SevenDayDayTab } from './SevenDayDayTab';
 import { SevenDayPageTab } from './SevenDayPageTab';
 import { SevenDayPointBox } from './SevenDayPointBox';
 import { SevenDayRewardRow } from './SevenDayRewardRow';
-import {
-    boxProgressOf,
-    boxStateOf,
-    dayHasRedDot,
-    dayLabelOf,
-    discountText,
-    formatRemain,
-    isDayUnlocked,
-    listDayTabs,
-    listRowsOfDay,
-    listRowsOfTab,
-    shopStateOf,
-    taskProgressText,
-    taskStateOf
-} from './SevenDayTable';
-import type { SevenDayListRow } from './SevenDayTable';
+import { boxProgressOf, boxStateOf, dayHasRedDot, dayLabelOf, discountText, formatRemain, isDayUnlocked, listDayTabs, listRowsOfDay, listRowsOfTab, shopStateOf, taskProgressText, taskStateOf, type SevenDayListRowEvent, SevenDayListRow } from './SevenDayTable';
 import type { SevenDayDay } from './SevenDayTypes';
 import { SEVEN_DAY_TEXTS } from './SevenDayTexts';
 import { NetRequestStatus } from '../../core/types/NetResult';
@@ -128,7 +112,7 @@ export class SevenDayPage extends PopupBase {
     private presentRevision = 0;
     private loadRevision = 0;
     /** 列表数据（`renderItemFn` 按 index 取）。 */
-    private rows: SevenDayListRow[] = [];
+    private rows: SevenDayListRowEvent[] = [];
     /** 提示文字正常态颜色：从 prefab Label 上取。 */
     private readonly hintIdleColor = new Color();
     /**
@@ -303,7 +287,7 @@ export class SevenDayPage extends PopupBase {
 
     private presentRows(
         snapshot: ISevenDaySnapshot,
-        rows: SevenDayListRow[],
+        rows: SevenDayListRowEvent[],
         qualityFrames: Map<string, SpriteFrame>,
         iconFrames: Map<number, SpriteFrame>,
     ): void {
@@ -336,12 +320,12 @@ export class SevenDayPage extends PopupBase {
     /** 把一行数据翻译成 `SevenDayRewardRow.render()` 要的视图模型。 */
     private buildRowView(
         snapshot: ISevenDaySnapshot,
-        row: SevenDayListRow,
+        row: SevenDayListRowEvent,
         qualityFrames: Map<string, SpriteFrame>,
         iconFrames: Map<number, SpriteFrame>,
     ): Parameters<SevenDayRewardRow['render']>[0] {
         const texts = SEVEN_DAY_TEXTS;
-        if (row.kind === 'task') {
+        if (row.kind === SevenDayListRow.Task) {
             const task = row.task;
             const state = taskStateOf(task, snapshot.state);
             const reward = task.reward[0];
@@ -497,11 +481,11 @@ export class SevenDayPage extends PopupBase {
      * ⚠️ 参数是**从 `this.rows` 现取的当前行**，不是渲染时捕获的那份 —— 虚拟列表复用节点，
      * 捕获会点到别的行（见 `SevenDayRewardRow.onAction` 的注释）。
      */
-    private async onRowAction(row: SevenDayListRow): Promise<void> {
+    private async onRowAction(row: SevenDayListRowEvent): Promise<void> {
         const snapshot = this.snapshot;
         if (this.busy || !snapshot) return;
 
-        if (row.kind === 'task') {
+        if (row.kind === SevenDayListRow.Task) {
             const state = taskStateOf(row.task, snapshot.state);
             if (state === 'claimable') {
                 // 老端口径：领任务奖励传的是**天**，服务端按该天所有已完成任务一起结算
@@ -598,7 +582,7 @@ export class SevenDayPage extends PopupBase {
      */
     private async loadIconFrames(
         snapshot: ISevenDaySnapshot,
-        rows: readonly SevenDayListRow[],
+        rows: readonly SevenDayListRowEvent[],
     ): Promise<Map<number, SpriteFrame>> {
         const frames = new Map<number, SpriteFrame>();
         const wanted = new Map<number, { root: string; name: string }>();
@@ -609,7 +593,7 @@ export class SevenDayPage extends PopupBase {
             if (ref) wanted.set(reward.resId, ref);
         };
         for (const row of rows) {
-            collect(row.kind === 'task' ? row.task.reward[0] : row.shop.rewards[0]);
+            collect(row.kind === SevenDayListRow.Task ? row.task.reward[0] : row.shop.rewards[0]);
         }
         // ⚠️ 奖励来源有**两处**：列表行 + 底部积分宝箱。只收行的话，宝箱里那件物品的图永远
         //    加载不出来（症状：宝箱只剩品质框、物品位置空着，不报错也不告警）。

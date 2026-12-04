@@ -1,7 +1,6 @@
 import { findCatalogCard, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCBuildingCooldownState, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCBuildingPhase, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
+import { type ZCBuildingCooldownState, type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCBuildingPhase, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig, ZCPveDefenceWave } from '../ZCMatchConfig';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';

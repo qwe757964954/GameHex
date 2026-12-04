@@ -2,9 +2,8 @@ import { ownersForPlayerCount, ZCOwner } from '../model/ZCMapConfig';
 import type { ZCPveDefenceWave } from '../model/ZCMatchConfig';
 import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../model/ZCRankBoard';
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
-import type { IZCGameEntry, ZCGameEntryParams } from './ZCGameEntry';
+import { type IZCGameEntry, type ZCGameEntryParams, ZCGameEntryMode } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
-import { ZCGameEntryMode } from './ZCGameEntry';
 
 /** 单次返回参数随导航传递，领地页按章节与格子恢复焦点。*/
 export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'pveContext'>) {

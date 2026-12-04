@@ -3,12 +3,9 @@ import type { AssetService } from '../../../core/asset/AssetService';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { toIdString } from '../../net/RequestGuard';
-import { configureTerritoryMap, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
-import type { TerritorySite } from '../model/TerritoryMapConfig';
-import { TerritorySaveStore } from '../model/TerritorySaveStore';
-import type { ITerritorySaveOwner } from '../model/TerritorySaveStore';
-import { buildChapterSelectRows } from '../model/ChapterSelectRows';
-import type { IChapterSelectMapInfo, IChapterSelectRow } from '../model/ChapterSelectRows';
+import { configureTerritoryMap, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
+import { TerritorySaveStore, type ITerritorySaveOwner } from '../model/TerritorySaveStore';
+import { buildChapterSelectRows, type IChapterSelectMapInfo, type IChapterSelectRow } from '../model/ChapterSelectRows';
 import { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
 import { territoryMapPath } from './TerritoryPageAssets';
 

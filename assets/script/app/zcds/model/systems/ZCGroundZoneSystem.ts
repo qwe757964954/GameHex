@@ -1,7 +1,6 @@
 import { ZCCombatEventType } from '../ZCCombatCatalog';
-import { ZCCombatAudioCue, ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCCombatAudioCue, ZCDamageSourceKind, ZCUnitBattleState, type ZCFloatText, type ZCGroundZoneState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { zcEffectDurationOf } from '../ZCEffectCatalog';
-import type { ZCFloatText, ZCGroundZoneState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletFlyArcPx, zcBulletFlySecondsFor, zcBulletRainFieldsAt,

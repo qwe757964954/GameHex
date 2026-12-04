@@ -6,7 +6,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { roleRepository } from './RoleRepository';
-import { RoleEvent, type RoleOutput } from './RoleEvents';
+import { RoleEvent, type RoleOutputEvent, RoleIntent, RoleOutput } from './RoleEvents';
 import { EquipDecomposeFilterPickEvent, EquipDecomposeFilterRow } from './EquipDecomposeFilterRow';
 import { EquipDecomposeItem, type IEquipDecomposeItemViewData } from './EquipDecomposeItem';
 import {
@@ -402,7 +402,7 @@ export class EquipDecomposePopup extends PopupBase {
         if (this.decomposePending || this.selectedIds.size === 0) return;
         this.decomposePending = true;
         this.renderControls();
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'decompose', ids: Array.from(this.selectedIds) });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Decompose, ids: Array.from(this.selectedIds) });
     }
 
     private renderControls(hasSelection = this.selectedIds.size > 0): void {
@@ -413,8 +413,8 @@ export class EquipDecomposePopup extends PopupBase {
         this.btnQualityFilter.interactable = available;
     }
 
-    private onRoleOutput(output: RoleOutput): void {
-        if (!this.decomposePending || output.kind !== 'decomposeDone') return;
+    private onRoleOutput(output: RoleOutputEvent): void {
+        if (!this.decomposePending || output.kind !== RoleOutput.DecomposeDone) return;
         this.decomposePending = false;
         if (output.status === NetRequestStatus.Ok) {
             this.close();

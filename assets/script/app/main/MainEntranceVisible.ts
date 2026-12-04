@@ -183,10 +183,15 @@ export function isEntranceRowVisible(
     byRefId: ReadonlyMap<number, EntranceVisibleRow> | null | undefined,
     state: EntrancePlayerState,
 ): boolean {
-    for (const condition of expandVisibleConditions(row, byRefId)) {
-        if (evaluateEntranceCondition(condition, state) === 'fail') return false;
-    }
-    return true;
+    return !findBlockingEntranceCondition(row, byRefId, state);
+}
+
+export function findBlockingEntranceCondition(
+    row: EntranceVisibleRow | null | undefined,
+    byRefId: ReadonlyMap<number, EntranceVisibleRow> | null | undefined,
+    state: EntrancePlayerState,
+): EntranceCondition | undefined {
+    return expandVisibleConditions(row, byRefId).find(condition => evaluateEntranceCondition(condition, state) === 'fail');
 }
 
 /** open 全表 → refId → 行。 */

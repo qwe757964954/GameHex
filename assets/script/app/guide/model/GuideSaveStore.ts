@@ -4,10 +4,8 @@
  * 账号级，不随章节变化。
  */
 
-import { GuideProgress } from './GuideProgress';
-import type { GuideProgressData } from './GuideProgress';
-import { GUIDE_STEP_END } from './GuideStepConfig';
-import type { GuideStep } from './GuideStepConfig';
+import { GuideProgress, type GuideProgressData } from './GuideProgress';
+import { GUIDE_STEP_END, type GuideStep } from './GuideStepConfig';
 
 /** 存档 schema 版本。字段结构变了就 +1，并在 {@link GuideSaveStore.load} 里加迁移。 */
 export const GUIDE_SAVE_VERSION = 1;

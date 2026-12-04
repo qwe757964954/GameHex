@@ -27,16 +27,17 @@ import {
 import { NetRequestStatus } from '../../core/types/NetResult';
 
 /** 商城可交互的动作种类。 */
-export type StoreActionKind =
-    | 'draw'
-    | 'ad'
-    | 'help'
-    | 'pay'
-    | 'buyCoin'
-    | 'buyGoods'
-    | 'buyGift'
-    | 'claimGift'
-    | 'page';
+export enum StoreActionKind {
+    Draw = 'draw',
+    Ad = 'ad',
+    Help = 'help',
+    Pay = 'pay',
+    BuyCoin = 'buyCoin',
+    BuyGoods = 'buyGoods',
+    BuyGift = 'buyGift',
+    ClaimGift = 'claimGift',
+    Page = 'page',
+}
 
 /** 动作上下文。 */
 export interface IStoreActionContext {
@@ -102,16 +103,15 @@ export async function storeAction(
     let outcome: StoreActionOutcome;
     try {
         switch (kind) {
-            case 'draw': outcome = await handleDraw(ctx, request); break;
-            case 'ad': outcome = await handleAd(ctx, request); break;
-            case 'help': outcome = await handleHelp(ctx); break;
-            case 'pay': outcome = handlePay(ctx); break;
-            case 'buyCoin': outcome = await handleBuyCoin(ctx, request); break;
-            case 'buyGoods': outcome = await handleBuyGoods(ctx, request); break;
-            case 'buyGift': outcome = await handleBuyGift(ctx, request); break;
-            case 'claimGift': outcome = handleClaimGift(); break;
-            case 'page': outcome = handlePage(); break;
-            default: outcome = 'failed'; break;
+            case StoreActionKind.Draw: outcome = await handleDraw(ctx, request); break;
+            case StoreActionKind.Ad: outcome = await handleAd(ctx, request); break;
+            case StoreActionKind.Help: outcome = await handleHelp(ctx); break;
+            case StoreActionKind.Pay: outcome = handlePay(ctx); break;
+            case StoreActionKind.BuyCoin: outcome = await handleBuyCoin(ctx, request); break;
+            case StoreActionKind.BuyGoods: outcome = await handleBuyGoods(ctx, request); break;
+            case StoreActionKind.BuyGift: outcome = await handleBuyGift(ctx, request); break;
+            case StoreActionKind.ClaimGift: outcome = handleClaimGift(); break;
+            case StoreActionKind.Page: outcome = handlePage(); break;
         }
     } catch (error) {
         console.warn('[Store] 动作执行异常', kind, error);

@@ -4,8 +4,7 @@ import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { ICmdGoodsLike } from '../../common/RewardEntries';
 import { createTerritorySaveStore } from '../../territory/application/TerritorySaveStoreAdapter';
 import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
-import type { ZCGame } from '../ZCGame';
-import { MAP_DIRECTORY } from '../ZCGame';
+import { type ZCGame, MAP_DIRECTORY } from '../ZCGame';
 import {
     ZCBattleController,
     type IZCBattleSessionInput,

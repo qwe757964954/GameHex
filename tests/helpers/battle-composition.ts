@@ -1,6 +1,6 @@
 import { reportGuideComplete, reportBattleGuideSettled } from '../../assets/script/app/guide/application/GuideEvents';
 import { ownersForPlayerCount, ZCOwner } from '../../assets/script/app/zcds/model/ZCMapConfig';
-import { ZC_BATTLE_EVENTS, ZCBattlePopupPhase } from '../../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, ZCBattlePopupCommand, ZCBattlePopupPhase } from '../../assets/script/app/zcds/application/ZCBattleEvents';
 import { ZCGameEntryMode } from '../../assets/script/app/zcds/application/ZCGameEntry';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -71,7 +71,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         if (name.endsWith('/BattleResultService')) return { BattleResultService: { ensureListening() {} } };
         if (name.endsWith('/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { System: 1 } };
         if (name.endsWith('/EventMgr')) return { EventMgr };
-        if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_EVENTS, ZCBattlePopupPhase };
+        if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_EVENTS, ZCBattlePopupCommand, ZCBattlePopupPhase };
         if (name.endsWith('/GameRoute')) return { GameRoute: { Main: 'main' } };
         if (name.endsWith('/FW')) return dependencies['../../framework/FW'] ?? { FW: { showTip() {} } };
         // 投降二次确认走通用提示框；这条夹具不验弹窗本身，只要求模块能求值。

@@ -167,48 +167,64 @@ export function formatDuration(seconds: number): string {
     if (total >= 60) return `${Math.floor(total / 60)}分`;
     return `${total}秒`;
 }
+/** FriendOnlineText 的 kind 取值。 */
+export enum FriendOnlineText {
+    Online = 'online',
+    Offline = 'offline',
+}
+
+
 
 /**
  * 「最后在线」列的文案语义：在线给固定文案，离线给时长。
  * 页面拿这个结果去查 / 拼文案，本函数不产生中文字面量。
  */
-export type FriendOnlineText =
-    | { readonly kind: 'online' }
-    | { readonly kind: 'offline'; readonly text: string };
+export type FriendOnlineTextEvent =
+    | { readonly kind: FriendOnlineText.Online }
+    | { readonly kind: FriendOnlineText.Offline; readonly text: string };
 
-export function onlineTextOf(row: IFriendRow, nowMs: number): FriendOnlineText {
-    if (row.online) return { kind: 'online' };
+export function onlineTextOf(row: IFriendRow, nowMs: number): FriendOnlineTextEvent {
+    if (row.online) return { kind: FriendOnlineText.Online };
     const now = Number.isFinite(nowMs) ? nowMs : 0;
     const gap = now - row.lastOfflineMs;
     // `lastOfflineTime = 0`（服务端没下来）时 gap 是「1970 到现在」，不能显示成上万天
     if (!Number.isFinite(gap) || row.lastOfflineMs <= 0 || gap < 0) {
-        return { kind: 'offline', text: '' };
+        return { kind: FriendOnlineText.Offline, text: '' };
     }
-    return { kind: 'offline', text: formatDuration(gap / 1000) };
+    return { kind: FriendOnlineText.Offline, text: formatDuration(gap / 1000) };
+}
+/** SearchParse 的 kind 取值。 */
+export enum SearchParse {
+    Id = 'id',
+    Name = 'name',
+    Empty = 'empty',
+    Self = 'self',
 }
 
+
+
 /** 搜索框输入 → 请求参数。 */
-export type SearchParse =
-    | { readonly kind: 'id'; readonly id: number }
-    | { readonly kind: 'name'; readonly name: string }
-    | { readonly kind: 'empty' }
-    | { readonly kind: 'self' };
+export type SearchParseEvent =
+    | { readonly kind: SearchParse.Id; readonly id: number }
+    | { readonly kind: SearchParse.Name; readonly name: string }
+    | { readonly kind: SearchParse.Empty }
+    | { readonly kind: SearchParse.Self };
 
 /**
  * 解析搜索框文本：纯数字按 roleId 搜（`targetName` 传空串），
  * 否则按名字搜（`targetId` 传 0）；搜自己返回 `self`，由页面当场提示、不发请求。
  */
-export function parseSearch(text: string, selfId: string, selfName: string): SearchParse {
+export function parseSearch(text: string, selfId: string, selfName: string): SearchParseEvent {
     const value = text.trim();
-    if (!value) return { kind: 'empty' };
+    if (!value) return { kind: SearchParse.Empty };
     const asNumber = Number(value);
     // `String(asNumber) === value` 把 '007' / '1e3' / '0x10' 挡在 id 之外，按名字搜
     if (Number.isFinite(asNumber) && String(asNumber) === value) {
-        if (selfId && String(asNumber) === selfId) return { kind: 'self' };
-        return { kind: 'id', id: asNumber };
+        if (selfId && String(asNumber) === selfId) return { kind: SearchParse.Self };
+        return { kind: SearchParse.Id, id: asNumber };
     }
-    if (selfName && value === selfName) return { kind: 'self' };
-    return { kind: 'name', name: value };
+    if (selfName && value === selfName) return { kind: SearchParse.Self };
+    return { kind: SearchParse.Name, name: value };
 }
 
 /**
@@ -523,7 +539,7 @@ export function buildFriendRowView(
     else if (isAdd) actionEnabled = !options.applied;
 
     const duration = onlineTextOf(row, options.nowMs);
-    const durationText = isList ? (duration.kind === 'online' ? texts.online : duration.text) : '';
+    const durationText = isList ? (duration.kind === FriendOnlineText.Online ? texts.online : duration.text) : '';
 
     const powerNumber = row.power === '' ? '0' : row.power;
 

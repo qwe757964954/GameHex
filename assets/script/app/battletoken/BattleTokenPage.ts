@@ -12,41 +12,12 @@ import {
     btPageArtPath,
     btSharedPath,
 } from './BattleTokenArt';
-import {
-    BT_DEFAULT_TYPE,
-    BT_EXP_COST_RES_ID,
-    BT_TABS,
-    BT_TYPE_END,
-    BT_TYPE_LEVEL_FUND,
-    artKeyOf,
-    battleTokenTabRdExpr,
-    countdownText,
-    expMaxOf,
-    hintBoxOf,
-    isSupportedTab,
-    isThreePlan,
-    pageHintOf,
-    plansOfType,
-    priceOf,
-    qipaoBoxOf,
-    scrollTargetIndex,
-} from './BattleTokenTable';
-import type { ILevelRow, IPlanRow } from './BattleTokenTable';
-import {
-    battleTokenRepository,
-    goodsOf,
-    levelUpCostOf,
-    maxLevelOf,
-    payRmbOf,
-    rowsOf,
-    stateOf,
-} from './BattleTokenRepository';
-import type { IBattleTokenSnapshot, IPlanState, ITokenState } from './BattleTokenRepository';
+import { BT_DEFAULT_TYPE, BT_EXP_COST_RES_ID, BT_TABS, BT_TYPE_END, BT_TYPE_LEVEL_FUND, artKeyOf, battleTokenTabRdExpr, countdownText, expMaxOf, hintBoxOf, isSupportedTab, isThreePlan, pageHintOf, plansOfType, priceOf, qipaoBoxOf, scrollTargetIndex, type ILevelRow, type IPlanRow, PlanPrice } from './BattleTokenTable';
+import { battleTokenRepository, goodsOf, levelUpCostOf, maxLevelOf, payRmbOf, rowsOf, stateOf, type IBattleTokenSnapshot, type IPlanState, type ITokenState } from './BattleTokenRepository';
 import { BT_TEXTS, btMoneyText } from './BattleTokenTexts';
 import { BattleTokenBuyButton } from './BattleTokenBuyButton';
 import { BattleTokenProgressBar } from './BattleTokenProgressBar';
-import { BattleTokenRow } from './BattleTokenRow';
-import type { IRowContext } from './BattleTokenRow';
+import { BattleTokenRow, type IRowContext } from './BattleTokenRow';
 import { TabButton } from '../common/TabButton';
 
 const { ccclass, property } = _decorator;
@@ -454,20 +425,20 @@ export class BattleTokenPage extends PopupBase {
             // ⚠️ 红底的是**方案 2（`order 3` / Advanced）**，即下标 2 —— FGUI `按钮.方案2`
             //    挂 `controller="颜色,1"`；写成下标 1 会把「基础」画成红色、不报错。
             const red = i === 2;
-            const iconFrame = price.kind === 'item'
+            const iconFrame = price.kind === PlanPrice.Item
                 ? this._frameOrNull(this._iconPathOf(price.resId))
                 : null;
-            const text = price.kind === 'rmb'
+            const text = price.kind === PlanPrice.Rmb
                 ? btMoneyText(payRmbOf(snapshot, price.rmb))
-                : (price.kind === 'item' ? `${price.num}` : BT_TEXTS.freeTitle);
+                : (price.kind === PlanPrice.Item ? `${price.num}` : BT_TEXTS.freeTitle);
 
             btn.render(price.kind, text, iconFrame, unlocked, red);
             // 免费档在 FGUI 里是 `touchable="false"` 的展示条（老端也没给它 setClick）⇒ 不可点
-            if (price.kind === 'free') {
+            if (price.kind === PlanPrice.Free) {
                 btn.bindBuy(null);
                 if (btn.button) btn.button.interactable = false;
             } else {
-                const payChannelId = price.kind === 'rmb' ? price.rmb : 0;
+                const payChannelId = price.kind === PlanPrice.Rmb ? price.rmb : 0;
                 btn.bindBuy(() => { void this._buy(plan.resId, payChannelId, unlocked); });
             }
         }
@@ -567,7 +538,7 @@ export class BattleTokenPage extends PopupBase {
         }
         for (const plan of plansOfType(snapshot.plans, type)) {
             const price = priceOf(plan);
-            if (price.kind === 'item') {
+            if (price.kind === PlanPrice.Item) {
                 const p = this._iconPathOf(price.resId);
                 if (p) paths.add(p);
             }

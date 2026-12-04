@@ -5,15 +5,16 @@
  *
  * | 类别 | 目录 | 说明 |
  * |---|---|---|
- * | 战令自有 24 张 | `image/battletoken/` | 从 FGUI「超值战令」包 + 「公用0」包挑出重命名（`bt_` 前缀） |
- * | 跨模块复用 3 张 | `image/gift`、`image/sevenDay` | md5 同源，**不另存第二份** |
+ * | 战令自有图 | `image/battletoken/` | 从 FGUI「超值战令」包 + 「公用0」包挑出重命名（`bt_` 前缀） |
+ * | 跨模块复用图 | `image/common`、`image/sevenDay` | md5 同源，**不另存第二份** |
  * | 工程公用 | `image/frame` | 品质框（与七日 / 礼包 / 活动同一套） |
  *
  * ## 复用哪三张（已 md5 逐字节比对）
  *
  * | FGUI 源 | 落到 | 用途 |
  * |---|---|---|
- * | `公用0/图片/diban_BG.png` | `gift/gf_bottom_bar`（992×212 → 显示 720×120） | 底栏背景 |
+ * | `公用0/图片/diban_BG.png` | `common/cu_diban_bg`（992×212 → 显示 720×120） | 底栏背景 |
+ * | `公用0/图片/panel_bg.png` | `common/ui/panel/cu_tybg`（620×656） | 内容页面板底 |
  * | `公用0/图片/散件_img/bb_pic24.png` | `sevenDay/sd_bb24`（60×59） | 锁定「未解锁」遮罩圆 |
  * | `公用0/图片/散件_img/shaixuan_duigou.png` | `sevenDay/sd_check`（32×33） | 已领取对勾 |
  *
@@ -50,10 +51,10 @@ const BT_ART_ROOT = 'image/battletoken';
 export const BT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 主背景 720×1280（老端注释未启用，备着）。 */
     bg: 'bt_bg',
-    /** 内容页面板底 620×656（FGUI 显示 720×740，九宫 155,164,310,328）。 */
-    panelBg: 'bt_panel_bg',
-    /** 内容页标题条 747×63（FGUI 显示 720×67，九宫 228,18,272,26）。 */
-    titleBg: 'bt_title_bg',
+    /** 内容页面板底 620×656（FGUI 显示 720×740，九宫 155,164,310,328）；与庆典/礼包共用 `common/ui/panel/cu_tybg`。 */
+    panelBg: 'ui/panel/cu_tybg',
+    /** 内容页标题条 747×63（FGUI 显示 720×67，九宫 228,18,272,26）；与庆典/礼包共用 `common/ui/panel/titlebg`。 */
+    titleBg: 'ui/panel/titlebg',
     /** 页头说明气泡 331×119（FGUI 显示 330×195 × scale 1,0.6，九宫 117,29,126,58）。 */
     qipao: 'bt_qipao',
     /** 列表行底板·**两方案**版 656×103（FGUI 显示 656×107）。 */
@@ -103,6 +104,8 @@ export function btPageArtPath(artKey: string, part: BTPageArtPart): string {
 
 /** 取某个战令自有图的装配路径；`key` 未知时返回 `null`。 */
 export function btArtPath(key: string): string | null {
+    if (key === 'panelBg') return spriteFramePath('image/common', 'ui/panel/cu_tybg');
+    if (key === 'titleBg') return spriteFramePath('image/common', 'ui/panel/titlebg');
     const name = BT_ART_NAMES[key];
     if (!name) return null;
     return spriteFramePath(BT_ART_ROOT, name);
@@ -112,14 +115,14 @@ export function btArtPath(key: string): string | null {
 // 跨模块复用（md5 同源，不另存）
 // ============================================================
 
-/** 底栏背景 —— 与礼包同一张（`公用0/diban_BG.png`）。 */
-export const BT_SHARED_BOTTOM_BAR = { root: 'image/gift', name: 'gf_bottom_bar' } as const;
+/** 底栏背景 —— 与庆典/角色共用 `common/cu_diban_bg`。 */
+export const BT_SHARED_BOTTOM_BAR = { root: 'image/common', name: 'cu_diban_bg' } as const;
 
 /**
- * 返回按钮 —— 与礼包同一张（`公用0/图片/按钮_btn/btn_FanHui.png`，md5 逐字节相同）。
+ * 返回按钮 —— 与庆典/角色共用 `common/ui/button/cu_btn_fan_hui`。
  * FGUI 战令用的是公用组件 `组件/按钮/按钮_公共_通用.xml`，它的 `icon` 就是这张图。
  */
-export const BT_SHARED_BACK = { root: 'image/gift', name: 'gf_btn_back' } as const;
+export const BT_SHARED_BACK = { root: 'image/common', name: 'ui/button/cu_btn_fan_hui' } as const;
 
 /** 「未解锁」遮罩圆 —— 与七日狂欢同一张（`公用0/散件_img/bb_pic24.png`）。 */
 export const BT_SHARED_LOCK_MASK = { root: 'image/sevenDay', name: 'sd_bb24' } as const;

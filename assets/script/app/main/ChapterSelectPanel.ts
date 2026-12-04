@@ -2,7 +2,7 @@ import { _decorator, Button, Label, Node, UITransform } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { TerritoryUiEvent } from '../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 import { ChapterSelectItem } from './ChapterSelectItem';
 import type { IChapterSelectRow } from '../territory/model/ChapterSelectRows';
 
@@ -76,7 +76,7 @@ export class ChapterSelectPanel extends PopupBase {
     }
 
     private onRowSelect(chapterId: number): void {
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'selectChapter', chapterId } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.SelectChapter, chapterId } });
         this.close();
     }
 }

@@ -1,9 +1,8 @@
 import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
 import { ZCStatusBehaviorKind } from '../ZCStatusEffect';
-import { ZCBuildingType, ZCTileState, ZCUnitBattleState, ZCDamageSourceKind } from '../ZCGameTypes';
+import { ZCBuildingType, ZCTileState, ZCUnitBattleState, ZCDamageSourceKind, type ZCDamageSource, type ZCHexState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { ZCDC_LOG_DAMAGE_FLOAT } from '../../ZCDCLogSwitch';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCDamageSource, ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { zcHexTopEdgeToward } from '../ZCHexTopGeometry';
 import type { IZCWallSkills } from '../ZCMatchConfig';
 import type { IZCStructureDamageSource } from './ZCAttackResolutionSystem';

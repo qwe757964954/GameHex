@@ -6,17 +6,9 @@ import { RedDot } from '../common/RedDot';
 import { CacheMgr } from '../net/CacheMgr';
 import type { IFirstRechargeItemInfo } from './FirstRechargeArt';
 import { FirstRechargeDayRow } from './FirstRechargeDayRow';
-import { firstRechargeRepository } from './FirstRechargeRepository';
-import type { IFirstRechargeRepository, IFirstRechargeSnapshot } from './FirstRechargeRepository';
+import { firstRechargeRepository, type IFirstRechargeRepository, type IFirstRechargeSnapshot } from './FirstRechargeRepository';
 import { FirstRechargeTierTab } from './FirstRechargeTierTab';
-import {
-    buttonStateOf,
-    claimableDayOf,
-    dayStateOf,
-    tierRedDotOf,
-    visibleTierIndexes,
-} from './FirstRechargeTable';
-import type { IFirstRechargeTier } from './FirstRechargeTable';
+import { buttonStateOf, claimableDayOf, dayStateOf, tierRedDotOf, visibleTierIndexes, type IFirstRechargeTier } from './FirstRechargeTable';
 import { FIRST_RECHARGE_TEXTS } from './FirstRechargeTexts';
 
 const { ccclass, property } = _decorator;

@@ -1,5 +1,4 @@
-import { ZCCombatEventType } from './ZCCombatCatalog';
-import type { ZCAttackTrait, ZCCardRarity, ZCCardType, ZCUnitId, ZCUnitDefinition } from './ZCCombatCatalog';
+import { ZCCombatEventType, type ZCAttackTrait, type ZCCardRarity, type ZCCardType, type ZCUnitId, type ZCUnitDefinition } from './ZCCombatCatalog';
 // 转出以保持既有 import 路径兼容
 export type { ZCCombatEventType };
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';

@@ -15,7 +15,7 @@ import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/Terr
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import type { TerritoryCellRepository } from '../assets/script/app/territory/application/TerritoryCellRepository';
 import type { TerritoryModel, TerritoryModelOutput, ITerritoryViewState } from '../assets/script/app/territory/application/TerritoryModel';
-import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 
 type TerritoryControllerCtor = typeof import('../assets/script/app/territory/application/TerritoryController')['TerritoryController'];
 
@@ -34,7 +34,7 @@ const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsM
             removeCaller: (caller: object) => activeNet.removeCaller(caller),
         } } },
         '/EventMgr': { EventMgr },
-        '/TerritoryEvents': { TerritoryUiEvent, TerritoryViewEvent },
+        '/TerritoryEvents': { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent },
         '/TerritoryViewState': { buildTerritoryViewState, isTerritoryChestActionable },
         '/TerritoryTexts': { TERRITORY_TEXTS },
         '/TerritoryMapConfig': { isTerritoryBattleSite },
@@ -176,6 +176,7 @@ test('真实金币车组件无旧主线数据也保持可见，点击只打开�
             _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} },
         },
         '../../framework/event/EventMgr': { EventMgr },
+        '../common/RedDot': { RedDot: class { setRedDot() {} } },
         '../territory/application/TerritoryEvents': { TerritoryUiEvent, TerritoryViewEvent },
         '../territory/model/TerritoryIdleReward': { TERRITORY_IDLE_REWARD_INTERVAL_MS },
         './HangTable': { formatHms },

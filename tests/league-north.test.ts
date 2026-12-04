@@ -224,7 +224,7 @@ test('B2 图名别名：与大厅 / 商店 / 任务共用哪几张（别以为 F
     // 物品框 / 头像框 / 战力条 / 已领取印章
     assert.equal(LEAGUE_NORTH_ART.northGoodsFrame, 'common_img_pzk_01');
     assert.equal(LEAGUE_NORTH_ART.northHeadFrame, 'img_Touxiang_01');
-    assert.equal(LEAGUE_NORTH_ART.northDoneTag, '公用_图标_已领取');
+    assert.equal(LEAGUE_NORTH_ART.northDoneTag, 'common/act_taken_stamp');
     // 左侧两个入口图标（排行 / 奖励）
     assert.equal(LEAGUE_NORTH_ART.northRankTabIcon, 'ph');
     assert.equal(LEAGUE_NORTH_ART.northRewardTabIcon, 'jl');
@@ -932,7 +932,7 @@ const U: Readonly<Record<string, string>> = {
     bar_bg_01: '443fa078-9ba5-42c8-a2bc-77e75125a70f@f9941',
     bar_bg_01_hong: '3da2c83a-3976-4d13-95a0-3cef532cb52e@f9941',
     // 「已领取」印章
-    公用_图标_已领取: 'd4543a98-1c4e-44ac-9993-0bf5cafc72ff@f9941',
+    act_taken_stamp: 'beef72dd-2333-4933-a1c1-5fef0880588c@f9941',
     // 主面板骨架
     lm_bg03: 'b154f463-d193-4d57-83a0-6358178aab9f@f9941',
     zg_pic02: '72734013-c67a-43ca-8769-6cad7c865f70@f9941',
@@ -1364,7 +1364,7 @@ test('D6 图 uuid + 九宫格 type：页签 / 两行 / 主面板', () => {
         ['RewardSlot/Icon', null],
         ['Progress/ProgressBg', 'bar_bg_01'],
         ['Progress/ProgressFill', 'bar_bg_01_hong'],
-        ['DoneTag', '公用_图标_已领取'],
+        ['DoneTag', 'act_taken_stamp'],
         ['ClaimBtn', 'TY_btn07'],
     ], 'LeagueNorthRewardRow');
     assertSprites(mainDoc, [

@@ -1,5 +1,5 @@
 import { _decorator, Component, instantiate, isValid, Label, Node, Sprite, UITransform } from 'cc';
-import { loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
+import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import type { IRoleComposeChip } from './RoleComposeView';
 import { ROLE_TEXTS } from './RoleTexts';
 
@@ -51,7 +51,7 @@ export class RoleComposeChipList extends Component {
             if (asset && isValid(chip, true)) frame.spriteFrame = asset;
         });
         if (data.iconKey) {
-            void loadRoleBagIconSprite('gem', data.iconKey).then(asset => {
+            void loadRoleBagIconSprite(RoleBagArtKind.Gem, data.iconKey).then(asset => {
                 if (asset && isValid(chip, true)) icon.spriteFrame = asset;
             });
         }

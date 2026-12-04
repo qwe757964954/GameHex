@@ -1,7 +1,6 @@
 import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
-import { CHAPTER_SELECT_STATE } from '../territory/model/ChapterSelectRows';
-import type { IChapterSelectRow } from '../territory/model/ChapterSelectRows';
+import { CHAPTER_SELECT_STATE, type IChapterSelectRow } from '../territory/model/ChapterSelectRows';
 
 const { ccclass, property } = _decorator;
 

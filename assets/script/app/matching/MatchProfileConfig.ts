@@ -1,6 +1,5 @@
 import type { ConfigService } from '../../core/config/ConfigService';
-import { buildMatchProfileLookup } from '../battle/BattleStartModel';
-import type { ArtifactRow, GradeRow, HeadRow, IconRow, MatchCardRow, MatchProfileLookup } from '../battle/BattleStartModel';
+import { buildMatchProfileLookup, type ArtifactRow, type GradeRow, type HeadRow, type IconRow, type MatchCardRow, type MatchProfileLookup } from '../battle/BattleStartModel';
 
 import { HEAD_TABLE, ICON_TABLE, PVP_ARTIFACT_TABLE, PVP_CARD_TABLE } from '../../core/config/TableNames';
 /** 配置缓存由 ConfigService 管理；读取失败仅影响本次展示。 */

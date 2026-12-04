@@ -7,7 +7,7 @@
  */
 
 import {
-    ACTIVITY_ART_ROOT,
+    COMMON_ART_ROOT,
     FRIEND_ART_ROOT,
     HANG_ART_ROOT as ART_HANG_ROOT,
     RESOURCE_ICON_ART_ROOT as ART_RESOURCE_ICON_ROOT,
@@ -57,17 +57,17 @@ export function hjArtRef(key: HangArtKey): { root: string; name: string } {
 // 跨模块复用（md5 同源，不另存第二份）
 
 /** 弹窗底板 626×903（九宫 `129,128,123,36`）。 */
-export const HJ_SHARED_PANEL_BG = { root: FRIEND_ART_ROOT, name: 'fd_panel_bg' } as const;
+export const HJ_SHARED_PANEL_BG = { root: COMMON_ART_ROOT, name: 'ui/panel/cu_panel_window_01_9gong' } as const;
 /** 弹窗标题底条 344×81（九宫 `171,20,16,40`，居中挂在弹窗顶部、上半截露在弹窗外面）。 */
 export const HJ_SHARED_PANEL_TITLE = COMMON_SHARED_ART.panelTitleBrown;
 /** 「快速征收」按钮底图 224×79（**非**九宫；FGUI `TY_btn23` 没有 `scale9grid`）。 */
-export const HJ_SHARED_BTN_SWEEP = { root: FRIEND_ART_ROOT, name: 'fd_tab_off' } as const;
+export const HJ_SHARED_BTN_SWEEP = { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn23' } as const;
 /** 「领取」按钮底图（`颜色=1` 橙，九宫 `14,11,4,12`）。 */
-export const HJ_SHARED_BTN_GOLD = { root: FRIEND_ART_ROOT, name: 'fd_btn_gold' } as const;
+export const HJ_SHARED_BTN_GOLD = { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn06' } as const;
 /** 「领取」按钮底图（`颜色=0` 蓝，九宫 `15,11,4,9`）—— 本轮用不到，留着备切换。 */
 export const HJ_SHARED_BTN_DARK = { root: FRIEND_ART_ROOT, name: 'fd_btn_dark' } as const;
 /** 弹窗关闭键 60×60（**非**九宫）。 */
-export const HJ_SHARED_CLOSE = { root: ACTIVITY_ART_ROOT, name: 'act_btn_close' } as const;
+export const HJ_SHARED_CLOSE = { root: COMMON_ART_ROOT, name: 'ui/close/cu_btn_close_01' } as const;
 /** 普通红点（圆点）。 */
 export const HJ_SHARED_RED_DOT = COMMON_SHARED_ART.redDot;
 /** 数字红点（椭圆底 + 数字）。 */

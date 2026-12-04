@@ -1,5 +1,4 @@
-import { _decorator, Button, Label, Node, Sprite } from 'cc';
-import type { SpriteFrame } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, type SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { TabButton } from '../common/TabButton';
 import { FW } from '../../framework/FW';

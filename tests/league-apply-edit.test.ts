@@ -112,8 +112,8 @@ test('B1 真底板 `panel_window_01_9gong` 在 `image/league`（不是 image/com
     assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/league');
     assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
     assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'title_02');
-    assert.equal(LEAGUE_POPUP_ART.popupClose, 'btn_close');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'ui/panel/title_02');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close');
     assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '真底板必须九宫格渲染');
     assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.popupBoard), COMMON_SPRITE_TYPE.SLICED);
 

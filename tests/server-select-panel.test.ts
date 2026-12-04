@@ -209,7 +209,7 @@ test('CloseBtn 预挂 Button 且无过渡与 target', () => {
 test('ServerSelectPanel 脚本：走 PopupBase 标准壳（prefabPath / 层 / 点空白 / 引用形态）', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const root = objects[1];
-    const script = compsOf(objects, root).find((c) => c.closeButton !== undefined);
+    const script = compsOf(objects, root).find((c) => c.header !== undefined);
     assert.ok(script, '根节点上没找到 ServerSelectPanel 组件（属性名全丢）');
 
     // 层与点空白：默认值显式落盘，别依赖基类默认（免得生成器覆盖时静默变化）
@@ -217,10 +217,17 @@ test('ServerSelectPanel 脚本：走 PopupBase 标准壳（prefabPath / 层 / �
     assert.equal(script!.closeOnBlank, true);
     assert.deepEqual(script!.contentNodes, [], 'contentNodes 留空 ⇒ 基类走「全部激活一级子节点」口径');
 
-    // 引用形态（规则 105 的两形态）：closeButton 声明 Node ⇒ 指向 cc.Node
-    const closeTarget = objects[script!.closeButton.__id__];
-    assert.equal(closeTarget.__type__, 'cc.Node', 'closeButton 声明的是 Node，必须指向 cc.Node');
-    assert.equal(closeTarget._name, 'CloseBtn');
+    // 引用形态（规则 105）：header 声明 PanelHeader ⇒ 指向组件，内部再拿标题与关闭钮
+    const header = objects[script!.header.__id__];
+    assert.equal(header.__type__, '7290dXhoxFHRrPhQS8wKqlq', 'header 应指向 PanelHeader');
+    assert.equal(objects[header.node.__id__]._name, 'TitleBg', 'PanelHeader 必须挂在 TitleBg');
+    assert.equal(objects[header.titlePlate.__id__].__type__, 'cc.Sprite');
+    assert.equal(objects[header.titleLabel.__id__].__type__, 'cc.Label');
+    const closeComp = objects[header.closeButton.__id__];
+    assert.equal(closeComp.__type__, 'cc.Button');
+    assert.equal(objects[closeComp.node.__id__]._name, 'CloseBtn');
+    assert.equal(script!.closeButton, undefined, '旧的 closeButton 字段应已退场');
+    assert.equal(script!.titleBg, undefined, '旧的 titleBg 字段应已退场');
 
     // serverList 声明 VirtualScrollView ⇒ 指向那个自制组件（不是 Node，也不是 cc.ScrollView）
     const listTarget = objects[script!.serverList.__id__];

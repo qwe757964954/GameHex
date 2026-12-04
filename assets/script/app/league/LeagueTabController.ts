@@ -1,6 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueTabEvent, type LeagueTabOutput } from './LeagueTabEvents';
+import { LeagueTabEvent, type LeagueTabOutputEvent, LeagueTabOutput } from './LeagueTabEvents';
 
 export interface ILeagueTabControllerOptions {
     readonly repository: {
@@ -32,10 +32,10 @@ export class LeagueTabController extends ControllerBase {
             if (this.isDisposed || revision !== this.revision) return;
             if (!force && snapshot.joined === this.joined) return;
             this.joined = snapshot.joined;
-            EventMgr.instance.emit(LeagueTabEvent.Output, { kind: 'page', joined: snapshot.joined } satisfies LeagueTabOutput);
+            EventMgr.instance.emit(LeagueTabEvent.Output, { kind: LeagueTabOutput.Page, joined: snapshot.joined } satisfies LeagueTabOutputEvent);
         } catch (error) {
             if (!this.isDisposed && revision === this.revision) {
-                EventMgr.instance.emit(LeagueTabEvent.Output, { kind: 'failed', error } satisfies LeagueTabOutput);
+                EventMgr.instance.emit(LeagueTabEvent.Output, { kind: LeagueTabOutput.Failed, error } satisfies LeagueTabOutputEvent);
             }
         }
     }

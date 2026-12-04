@@ -1,7 +1,7 @@
 import { _decorator, Button, EditBox, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import { LeagueEditEvent, type ILeagueEditViewState } from './LeagueEditEvents';
+import { LeagueEditEvent, type ILeagueEditViewState, LeagueEditIntent } from './LeagueEditEvents';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 
 export type { ILeagueEditParams } from './LeagueEditModel';
@@ -41,11 +41,11 @@ export class LeagueEditPage extends PopupBase {
     }
 
     onSureClick(): void {
-        EventMgr.instance.emit(LeagueEditEvent.Intent, { kind: 'submit', content: this.inputField.string });
+        EventMgr.instance.emit(LeagueEditEvent.Intent, { kind: LeagueEditIntent.Submit, content: this.inputField.string });
     }
 
     private onContentChanged(): void {
-        EventMgr.instance.emit(LeagueEditEvent.Intent, { kind: 'change', content: this.inputField.string });
+        EventMgr.instance.emit(LeagueEditEvent.Intent, { kind: LeagueEditIntent.Change, content: this.inputField.string });
     }
 
     onCancelClick(): void { this.closeByButton(); }

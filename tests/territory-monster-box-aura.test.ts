@@ -20,21 +20,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test, { type TestContext } from 'node:test';
 import {
-    TERRITORY_MONSTER_BOX_AURA_ART_BOX,
-    TERRITORY_MONSTER_BOX_AURA_ART_CANVAS,
-    TERRITORY_MONSTER_BOX_AURA_CHEST_PX,
-    TERRITORY_MONSTER_BOX_AURA_FIRST_LV,
-    TERRITORY_MONSTER_BOX_AURA_FRAMES,
-    TERRITORY_MONSTER_BOX_AURA_GOLD_LV,
-    TERRITORY_MONSTER_BOX_AURA_MAP_SHRINK,
-    TERRITORY_MONSTER_BOX_AURA_MAP_SQUASH_X,
-    TERRITORY_MONSTER_BOX_AURA_NAME,
-    TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH,
-    TERRITORY_MONSTER_BOX_AURA_SAMPLE,
-    TERRITORY_MONSTER_BOX_AURA_SECONDS,
-    TERRITORY_MONSTER_BOX_AURA_SIZE,
-    TERRITORY_MONSTER_BOX_CHEST_CENTER_X_RATIO,
-    TERRITORY_MONSTER_BOX_CHEST_BOTTOM_RATIO,
+    TERRITORY_MONSTER_BOX_AURA,
     territoryMonsterBoxAuraKey,
     territoryMonsterBoxAuraMapPose,
     territoryMonsterBoxAuraMapScale,
@@ -47,12 +33,19 @@ import type { FakeNode } from './helpers/territory-station-fixtures';
 const PIC_ROOT = 'assets/resources/image/territory/effect_pic';
 const UI_ROOT = 'assets/resources/ui/territory';
 const PANEL_SRC = readFileSync('assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts', 'utf8');
+const MAIN_MAP_SRC = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
 const PANEL_PREFAB = 'assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab';
 
 /** 档位 → 素材目录（顺序与文件名前缀都与美术交付一致）。 */
 const ART_DIR: Record<string, string> = {
-    lv3: '巡逻宝箱特效紫',
-    lv4: '巡逻宝箱特效金',
+    lv3: 'aura_purple',
+    lv4: 'aura_gold',
+};
+
+/** 档位 → 地图低配素材目录（128×128；详情弹窗仍用 320 原图）。 */
+const MAP_ART_DIR: Record<string, string> = {
+    lv3: 'aura_purple_map',
+    lv4: 'aura_gold_map',
 };
 
 interface IPrefabObject {
@@ -97,12 +90,18 @@ function frameUuidsOf(folder: string): string[] {
     });
 }
 
-function readPrefab(key: string): IPrefabObject[] {
-    return JSON.parse(readFileSync(`${UI_ROOT}/${TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key].split('/').pop()}.prefab`, 'utf8')) as IPrefabObject[];
+function readPrefab(key: string, forMap = false): IPrefabObject[] {
+    const path = forMap
+        ? TERRITORY_MONSTER_BOX_AURA.mapPrefabPath[key]
+        : TERRITORY_MONSTER_BOX_AURA.prefabPath[key];
+    return JSON.parse(readFileSync(`${UI_ROOT}/${path.split('/').pop()}.prefab`, 'utf8')) as IPrefabObject[];
 }
 
-function readAnim(key: string): IAnimClip {
-    return JSON.parse(readFileSync(`${UI_ROOT}/${TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key].split('/').pop()}.anim`, 'utf8')) as IAnimClip;
+function readAnim(key: string, forMap = false): IAnimClip {
+    const path = forMap
+        ? TERRITORY_MONSTER_BOX_AURA.mapPrefabPath[key]
+        : TERRITORY_MONSTER_BOX_AURA.prefabPath[key];
+    return JSON.parse(readFileSync(`${UI_ROOT}/${path.split('/').pop()}.anim`, 'utf8')) as IAnimClip;
 }
 
 const KEYS = ['lv3', 'lv4'] as const;
@@ -110,17 +109,17 @@ const KEYS = ['lv3', 'lv4'] as const;
 test('素材：两套各 30 帧，`.anim` 的帧数常量与目录一致', () => {
     for (const key of KEYS) {
         const uuids = frameUuidsOf(ART_DIR[key]);
-        assert.equal(uuids.length, TERRITORY_MONSTER_BOX_AURA_FRAMES, `${ART_DIR[key]} 帧数与常量不符`);
+        assert.equal(uuids.length, TERRITORY_MONSTER_BOX_AURA.frames, `${ART_DIR[key]} 帧数与常量不符`);
         assert.equal(new Set(uuids).size, uuids.length, `${ART_DIR[key]} 有重复 uuid（复制 meta 时没换 uuid）`);
     }
 });
 
 test('时长：30 帧 ÷ 20fps = 1.5s，`.anim` 的 sample / _duration 与常量三者一致', () => {
-    assert.equal(TERRITORY_MONSTER_BOX_AURA_SECONDS, 1.5);
+    assert.equal(TERRITORY_MONSTER_BOX_AURA.seconds, 1.5);
     for (const key of KEYS) {
         const anim = readAnim(key);
-        assert.equal(anim.sample, TERRITORY_MONSTER_BOX_AURA_SAMPLE, `${key} 的 sample 与常量不符`);
-        assert.equal(anim._duration, TERRITORY_MONSTER_BOX_AURA_SECONDS, `${key} 的 _duration 与常量不符`);
+        assert.equal(anim.sample, TERRITORY_MONSTER_BOX_AURA.sample, `${key} 的 sample 与常量不符`);
+        assert.equal(anim._duration, TERRITORY_MONSTER_BOX_AURA.seconds, `${key} 的 _duration 与常量不符`);
         assert.equal(anim.wrapMode, 2, `${key} 必须 Loop（1.5s 一圈，播完停在末帧就等于没有循环）`);
     }
 });
@@ -141,13 +140,13 @@ test('动画轨道：帧序 = 文件名顺序，每帧都指向真实存在的 s
         assert.equal(values.length, uuids.length);
         // 时间轴均匀：第 i 帧在 i / sample 秒
         for (let index = 0; index < times.length; index += 1) {
-            assert.ok(Math.abs(times[index] - index / TERRITORY_MONSTER_BOX_AURA_SAMPLE) < 1e-6,
+            assert.ok(Math.abs(times[index] - index / TERRITORY_MONSTER_BOX_AURA.sample) < 1e-6,
                 `${key} 第 ${index} 帧的时间不对：${times[index]}`);
             assert.equal(values[index].__uuid__, `${uuids[index]}@f9941`,
                 `${key} 第 ${index} 帧贴错了（帧序必须与文件名 _00.._29 一致）`);
         }
         // 末帧 + 一帧 = 一圈：时间轴最后一点必须比总时长短一帧
-        assert.ok(Math.abs(times[times.length - 1] - (TERRITORY_MONSTER_BOX_AURA_SECONDS - 1 / TERRITORY_MONSTER_BOX_AURA_SAMPLE)) < 1e-6);
+        assert.ok(Math.abs(times[times.length - 1] - (TERRITORY_MONSTER_BOX_AURA.seconds - 1 / TERRITORY_MONSTER_BOX_AURA.sample)) < 1e-6);
     }
 });
 
@@ -156,6 +155,74 @@ test('两套素材不重叠：金档不能放出紫光', () => {
     const gold = frameUuidsOf(ART_DIR.lv4);
     const shared = gold.filter((uuid) => purple.has(uuid));
     assert.equal(shared.length, 0, `金档有 ${shared.length} 帧复用了紫档素材`);
+});
+
+test('地图低配素材：两套各 30 帧、128×128，且与高清素材 uuid 不重叠', () => {
+    for (const key of KEYS) {
+        const uuids = frameUuidsOf(MAP_ART_DIR[key]);
+        assert.equal(uuids.length, TERRITORY_MONSTER_BOX_AURA.frames, `${MAP_ART_DIR[key]} 帧数不对`);
+        assert.equal(new Set(uuids).size, uuids.length, `${MAP_ART_DIR[key]} 有重复 uuid`);
+        const high = new Set(frameUuidsOf(ART_DIR[key]));
+        assert.equal(uuids.some((uuid) => high.has(uuid)), false, `${MAP_ART_DIR[key]} 复用了高清帧 uuid`);
+        for (const uuid of uuids) {
+            const folder = MAP_ART_DIR[key];
+            const file = readdirSync(`${PIC_ROOT}/${folder}`)
+                .filter((name) => name.endsWith('.png.meta'))
+                .sort()
+                .find((name) => {
+                    const meta = JSON.parse(readFileSync(`${PIC_ROOT}/${folder}/${name}`, 'utf8')) as { uuid: string };
+                    return meta.uuid === uuid;
+                });
+            assert.ok(file, `${uuid} 找不到对应 meta`);
+            const meta = JSON.parse(readFileSync(`${PIC_ROOT}/${folder}/${file!}`, 'utf8')) as {
+                subMetas: Record<string, { importer?: string; userData?: { rawWidth?: number; rawHeight?: number; packable?: boolean } }>;
+            };
+            const sprite = Object.values(meta.subMetas).find((sub) => sub.importer === 'sprite-frame');
+            assert.equal(sprite?.userData?.rawWidth, TERRITORY_MONSTER_BOX_AURA.mapArtCanvas);
+            assert.equal(sprite?.userData?.rawHeight, TERRITORY_MONSTER_BOX_AURA.mapArtCanvas);
+            assert.equal(sprite?.userData?.packable, false, '低配帧不进图集');
+        }
+    }
+});
+
+test('地图低配动画：帧序 / sample / 1.5s Loop 与高清同一条时间轴', () => {
+    for (const key of KEYS) {
+        const anim = readAnim(key, true);
+        assert.equal(anim.sample, TERRITORY_MONSTER_BOX_AURA.sample);
+        assert.equal(anim._duration, TERRITORY_MONSTER_BOX_AURA.seconds);
+        assert.equal(anim.wrapMode, 2);
+        const track = anim._tracks?.[0];
+        const values = track?._channel?._curve?._values ?? [];
+        const uuids = frameUuidsOf(MAP_ART_DIR[key]);
+        assert.deepEqual(values.map((value) => value.__uuid__), uuids.map((uuid) => `${uuid}@f9941`));
+    }
+});
+
+test('地图低配预制：结构 / 340 节点 / CUSTOM+trim=false 与高清一致', () => {
+    const shape = (forMap: boolean): string => readPrefab('lv3', forMap).map((object) => object.__type__).join('|');
+    assert.equal(shape(true), shape(false), '低配只换贴图，结构必须与高清完全一致');
+    for (const key of KEYS) {
+        const objects = readPrefab(key, true);
+        const root = objects[1];
+        assert.equal(root._name, TERRITORY_MONSTER_BOX_AURA.mapPrefabPath[key].split('/').pop());
+        const transform = objects[2];
+        assert.equal(transform._contentSize?.width, TERRITORY_MONSTER_BOX_AURA.size);
+        assert.equal(transform._contentSize?.height, TERRITORY_MONSTER_BOX_AURA.size);
+        const sprite = objects[4];
+        assert.equal(sprite._sizeMode, 0);
+        assert.equal(sprite._isTrimmedMode, false);
+        assert.equal(sprite._spriteFrame?.__uuid__, `${frameUuidsOf(MAP_ART_DIR[key])[0]}@f9941`);
+        const animMeta = JSON.parse(readFileSync(`${UI_ROOT}/${TERRITORY_MONSTER_BOX_AURA.mapPrefabPath[key].split('/').pop()}.anim.meta`, 'utf8')) as { uuid: string };
+        assert.equal(objects[6]._defaultClip?.__uuid__, animMeta.uuid);
+    }
+});
+
+test('地图加载走低配、面板仍走高清：两条路径不能串', () => {
+    assert.match(MAIN_MAP_SRC, /loadTerritoryPatrolChestAura\(this\.assets, key, true\)/,
+        '地图必须显式传 forMap=true');
+    assert.match(PANEL_SRC, /TERRITORY_MONSTER_BOX_AURA\.prefabPath\[key\]/,
+        '面板必须继续用 320 高清路径');
+    assert.doesNotMatch(PANEL_SRC, /mapPrefabPath/, '面板不许误用地图低配');
 });
 
 test('预制结构：两套逐字段一致（只有名字 / uuid / 首帧不同）', () => {
@@ -168,19 +235,19 @@ test('预制结构：两套逐字段一致（只有名字 / uuid / 首帧不同�
     for (const key of KEYS) {
         const objects = readPrefab(key);
         const root = objects[1];
-        assert.equal(root._name, TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key].split('/').pop());
+        assert.equal(root._name, TERRITORY_MONSTER_BOX_AURA.prefabPath[key].split('/').pop());
         assert.equal(root._parent, null);
         assert.equal(root._layer, 33554432, '层必须是 UI_2D');
         assert.equal(root._children?.length ?? 0, 0, '光环节点是单节点');
         const transform = objects[2];
-        assert.equal(transform._contentSize?.width, TERRITORY_MONSTER_BOX_AURA_SIZE);
-        assert.equal(transform._contentSize?.height, TERRITORY_MONSTER_BOX_AURA_SIZE);
+        assert.equal(transform._contentSize?.width, TERRITORY_MONSTER_BOX_AURA.size);
+        assert.equal(transform._contentSize?.height, TERRITORY_MONSTER_BOX_AURA.size);
         assert.equal(transform._anchorPoint?.x, 0.5);
         assert.equal(transform._anchorPoint?.y, 0.5, '锚点居中，光环才与宝箱同心');
         const sprite = objects[4];
         assert.equal(sprite.node?.__id__, 1);
         assert.equal(sprite._sizeMode, 0, 'CUSTOM：逐帧 trim 不同，交给节点尺寸，不然光环会一胀一缩');
-        assert.equal(sprite._isTrimmedMode, false, 'trim 必须关，按 455 见方原画布画');
+        assert.equal(sprite._isTrimmedMode, false, 'trim 必须关，按 320 见方原画布画');
         const animation = objects[6];
         assert.equal(animation.playOnLoad, true, '挂上去就自己转，视图不必再调 play');
         assert.equal(animation._clips?.length, 1);
@@ -190,7 +257,7 @@ test('预制结构：两套逐字段一致（只有名字 / uuid / 首帧不同�
 
 test('预制与动画互相指认：_defaultClip 的 uuid 就是同名 .anim 的 meta uuid', () => {
     for (const key of KEYS) {
-        const name = TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key].split('/').pop();
+        const name = TERRITORY_MONSTER_BOX_AURA.prefabPath[key].split('/').pop();
         const animMeta = JSON.parse(readFileSync(`${UI_ROOT}/${name}.anim.meta`, 'utf8')) as { uuid: string };
         const prefabMeta = JSON.parse(readFileSync(`${UI_ROOT}/${name}.prefab.meta`, 'utf8')) as { uuid: string; userData?: { syncNodeName?: string } };
         assert.equal(prefabMeta.userData?.syncNodeName, name);
@@ -205,9 +272,9 @@ test('等级映射：1/2 不挂，3 紫，4 及以上金，非法等级不挂', 
     assert.equal(territoryMonsterBoxAuraKey(0), null);
     assert.equal(territoryMonsterBoxAuraKey(1), null);
     assert.equal(territoryMonsterBoxAuraKey(2), null);
-    assert.equal(territoryMonsterBoxAuraKey(TERRITORY_MONSTER_BOX_AURA_FIRST_LV), 'lv3');
+    assert.equal(territoryMonsterBoxAuraKey(TERRITORY_MONSTER_BOX_AURA.firstLv), 'lv3');
     assert.equal(territoryMonsterBoxAuraKey(3.9), 'lv3', '等级取整，不会因为小数跳到金档');
-    assert.equal(territoryMonsterBoxAuraKey(TERRITORY_MONSTER_BOX_AURA_GOLD_LV), 'lv4');
+    assert.equal(territoryMonsterBoxAuraKey(TERRITORY_MONSTER_BOX_AURA.goldLv), 'lv4');
     assert.equal(territoryMonsterBoxAuraKey(5), 'lv4');
     // NaN / Infinity：`NaN < 3` 是 false，不夹掉就会被判成最高档 ⇒ 没等级也发光
     assert.equal(territoryMonsterBoxAuraKey(Number.NaN), null);
@@ -223,16 +290,18 @@ test('光环比宝箱大一圈：340 对 192，且不会溢出面板', () => {
         .map((entry) => chest[entry.__id__])
         .find((component) => component.__type__ === 'cc.UITransform')?._contentSize;
     assert.equal(size?.width, 192, '宝箱本体尺寸变了就要重新核光环大小');
-    const ratio = TERRITORY_MONSTER_BOX_AURA_SIZE / 192;
+    const ratio = TERRITORY_MONSTER_BOX_AURA.size / 192;
     assert.ok(ratio > 1.2 && ratio < 2.4, `光环 / 宝箱 = ${ratio.toFixed(2)}，超出「露出一圈」的范围`);
 });
 
-test('面板：两档都在开面板时预取（升级那一刻再去加载会有一拍空窗）', () => {
-    assert.match(PANEL_SRC, /const TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH|TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH,/,
+test('面板：不预取两档，只按当前等级懒加载（1/2 级不为光环付显存）', () => {
+    assert.match(PANEL_SRC, /TERRITORY_MONSTER_BOX_AURA\.prefabPath/,
         '面板必须从 model 的常量表取路径，不许自己写字符串');
-    assert.match(PANEL_SRC, /private prefetchChestAuras\(\): void \{[\s\S]{0,200}?this\.loadChestAura\('lv3'\);[\s\S]{0,200}?this\.loadChestAura\('lv4'\);/);
-    assert.match(PANEL_SRC, /protected onOpen\(userData\?: unknown\): void \{[\s\S]{0,1400}?this\.prefetchChestAuras\(\);/,
-        'onOpen 里要预取（资源作用域每次 open 都换新的）');
+    assert.doesNotMatch(PANEL_SRC, /prefetchChestAuras/, '旧的双档预取必须删掉');
+    assert.match(PANEL_SRC, /private syncChestAura\(lv: number\): void \{[\s\S]{0,900}?this\.loadChestAura\(key\);/,
+        '缺档时由当前等级触发单档加载');
+    assert.match(PANEL_SRC, /private loadChestAura\(key: TerritoryMonsterBoxAuraKey\): void/,
+        '加载入口按档位收敛为单个');
 });
 
 test('面板：光环挂在宝箱本体之下、压在兄弟末尾（白层盖不住）', () => {
@@ -242,7 +311,7 @@ test('面板：光环挂在宝箱本体之下、压在兄弟末尾（白层盖�
         '光环要与宝箱同心');
     assert.match(PANEL_SRC, /private raiseChestAura\(\): void \{[\s\S]{0,400}?node\.setSiblingIndex\(host\.children\.length - 1\)/,
         '排到兄弟最后才是「特效在宝箱的上层」');
-    assert.match(PANEL_SRC, /node\.name = TERRITORY_MONSTER_BOX_AURA_NAME;/);
+    assert.match(PANEL_SRC, /node\.name = TERRITORY_MONSTER_BOX_AURA.name;/);
     // 换档时必须拆掉旧档，否则紫圈会套在 4 级金箱上
     assert.match(PANEL_SRC, /if \(this\.auraNode && this\.auraNode\.isValid && this\.auraKey === key\) \{[\s\S]{0,200}?return;/);
     assert.match(PANEL_SRC, /private dropChestAura\(\): void \{[\s\S]{0,200}?this\.auraNode\.destroy\(\)/);
@@ -266,10 +335,10 @@ test('面板：拿不到预制只少一层光，不许抛错', () => {
 });
 
 test('面板：运行时节点名与常量一致，避免与白层 / 星虚影撞名', () => {
-    assert.equal(TERRITORY_MONSTER_BOX_AURA_NAME, 'ChestAura');
-    assert.notEqual(TERRITORY_MONSTER_BOX_AURA_NAME, 'ChestWhite');
-    assert.notEqual(TERRITORY_MONSTER_BOX_AURA_NAME, 'StarGhost');
-    assert.notEqual(TERRITORY_MONSTER_BOX_AURA_NAME, 'NumShine');
+    assert.equal(TERRITORY_MONSTER_BOX_AURA.name, 'ChestAura');
+    assert.notEqual(TERRITORY_MONSTER_BOX_AURA.name, 'ChestWhite');
+    assert.notEqual(TERRITORY_MONSTER_BOX_AURA.name, 'StarGhost');
+    assert.notEqual(TERRITORY_MONSTER_BOX_AURA.name, 'NumShine');
 });
 
 // =============================================================================
@@ -356,16 +425,19 @@ test('地图·表现：光环只给锚点格，兄弟格与「表里没这一档
     assert.equal(auraOf({ lv: 4, art: onlyGold }), 'aura-gold');
 });
 
-test('地图·资源：两个预制路径都取自模型常量表，单档失败只跳过那一档', () => {
+test('地图·资源：页面只留空表，地图按本章实际等级懒加载单档', () => {
     const pageAssets = readFileSync('assets/script/app/territory/application/TerritoryPageAssets.ts', 'utf8');
-    assert.match(pageAssets, /TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH\[key\]/,
+    assert.match(pageAssets, /TERRITORY_MONSTER_BOX_AURA.prefabPath\[key\]/,
         '路径必须从模型表取（与弹窗同源），不许在这里再写一份字符串');
-    assert.match(pageAssets, /loadPatrolChestAuras\(assets\)/, 'Promise.all 里要真的加载');
-    assert.match(pageAssets, /patrolChestAuras,/, '要透传进地图美术包');
-    assert.match(pageAssets, /巡逻宝箱光环预制体加载失败，跳过光环/);
+    assert.doesNotMatch(pageAssets, /loadPatrolChestAuras\(assets\)/, '页面不许再预载两档');
+    assert.match(pageAssets, /patrolChestAuras: new Map(?:<[^>]+>)?\(\)/, '装配结果先给空表');
+    assert.match(pageAssets, /export async function loadTerritoryPatrolChestAura\(/, '单档加载入口要可被地图复用');
+    assert.match(MAIN_MAP_SRC, /territoryMonsterBoxAuraKey\(box\.lv\)/, '按服务端权威等级判档');
+    assert.match(MAIN_MAP_SRC, /loadTerritoryPatrolChestAura\(this\.assets, key, true\)/, '地图只加载本章出现的那一档（低配）');
+    assert.match(MAIN_MAP_SRC, /private requestLazyAura\(key: TerritoryMonsterBoxAuraKey\): void/);
     // 与弹窗用的是同两个文件：两边各抄一份路径，改名后就是一边亮一边不亮。
     for (const key of ['lv3', 'lv4'] as const) {
-        assert.equal(TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key].includes('TerritoryMonsterBoxAura'), true);
+        assert.equal(TERRITORY_MONSTER_BOX_AURA.prefabPath[key].includes('TerritoryMonsterBoxAura'), true);
     }
 });
 
@@ -426,7 +498,7 @@ test('地图·视图：光环挂在 Icon 之下、落点 / 缩放取自 pose，�
     assert.ok(Math.abs(instance.scale.y - pose.scaleY) <= 1e-6);
     assert.ok(Math.abs(instance.scale.x - pose.scaleX) <= 1e-6);
     assert.ok(instance.scale.x < instance.scale.y, 'X 必须比 Y 窄一点（「轻微压缩宽度」）');
-    assert.ok(Math.abs(instance.scale.y / territoryMonsterBoxAuraMapScale(iconSize) - TERRITORY_MONSTER_BOX_AURA_MAP_SHRINK) < 1e-9,
+    assert.ok(Math.abs(instance.scale.y / territoryMonsterBoxAuraMapScale(iconSize) - TERRITORY_MONSTER_BOX_AURA.mapShrink) < 1e-9,
         'Y 缩放 = 弹窗比例 × SHRINK');
     assert.equal(handle.iconSprite.enabled, true,
         '与序列帧建筑相反：光环是叠层，宝箱图必须照样画（关掉就只剩一圈光）');
@@ -486,7 +558,7 @@ test('地图·视图：没有静态帧（未解锁 / 查不到图）时连实例
 
 test('地图·缩放换算：128 ⇒ 2/3，非法边长退回 1', () => {
     assert.ok(Math.abs(territoryMonsterBoxAuraMapScale(128) - 2 / 3) <= 1e-9);
-    assert.equal(territoryMonsterBoxAuraMapScale(TERRITORY_MONSTER_BOX_AURA_CHEST_PX), 1,
+    assert.equal(territoryMonsterBoxAuraMapScale(TERRITORY_MONSTER_BOX_AURA.chestPx), 1,
         '边长正好等于弹窗宝箱时为 1（原点对原点）');
     assert.equal(territoryMonsterBoxAuraMapScale(0), 1, '量不到尺寸时不缩，不产 NaN');
     assert.equal(territoryMonsterBoxAuraMapScale(Number.NaN), 1);
@@ -522,7 +594,7 @@ const CHEST_ART_DIR = 'assets/resources/image/territory/buildings';
  * 「可见」的 alpha 门槛（≈16%）。
  *
  * 🔴 不能用默认的 0：星屑与宝箱都带一层软过渡，`alpha > 0` 会把整张画布都算进来
- * （实测光环在 `alpha > 8` 时并集就顶到画布上沿 455）⇒ 按它缩放等于「按透明边缩」，
+ * （实测光环在 `alpha > 8` 时并集就顶到画布上沿 320）⇒ 按它缩放等于「按透明边缩」，
  * 光环会缩过头、底边也对不上箱子。40 是肉眼能读出来的那一圈。
  */
 const VISIBLE_ALPHA = 40;
@@ -542,20 +614,20 @@ function auraArtUnion(folder: string): IPngAlphaBox {
     };
 }
 
-test('★★素材：光环可见范围并集 = 模型里的 391×440（紫 / 金两档都要装得下）', () => {
+test('★★素材：光环可见范围并集 = 模型里的 274×308（紫 / 金两档都要装得下）', () => {
     for (const key of KEYS) {
         const box = auraArtUnion(ART_DIR[key]);
-        assert.equal(box.width, TERRITORY_MONSTER_BOX_AURA_ART_CANVAS, `${key} 画布边长变了`);
-        assert.equal(box.height, TERRITORY_MONSTER_BOX_AURA_ART_CANVAS);
-        assert.ok(Math.abs(box.left - TERRITORY_MONSTER_BOX_AURA_ART_BOX.left) <= 1,
-            `${key} 左沿 ${box.left} 与常量 ${TERRITORY_MONSTER_BOX_AURA_ART_BOX.left} 不符`);
-        assert.ok(Math.abs(box.right - TERRITORY_MONSTER_BOX_AURA_ART_BOX.right) <= 1,
-            `${key} 右沿 ${box.right} 与常量 ${TERRITORY_MONSTER_BOX_AURA_ART_BOX.right} 不符`);
-        assert.ok(Math.abs(box.bottom - TERRITORY_MONSTER_BOX_AURA_ART_BOX.bottom) <= 1,
-            `${key} 下沿 ${box.bottom} 与常量 ${TERRITORY_MONSTER_BOX_AURA_ART_BOX.bottom} 不符`);
+        assert.equal(box.width, TERRITORY_MONSTER_BOX_AURA.artCanvas, `${key} 画布边长变了`);
+        assert.equal(box.height, TERRITORY_MONSTER_BOX_AURA.artCanvas);
+        assert.ok(Math.abs(box.left - TERRITORY_MONSTER_BOX_AURA.artBox.left) <= 1,
+            `${key} 左沿 ${box.left} 与常量 ${TERRITORY_MONSTER_BOX_AURA.artBox.left} 不符`);
+        assert.ok(Math.abs(box.right - TERRITORY_MONSTER_BOX_AURA.artBox.right) <= 1,
+            `${key} 右沿 ${box.right} 与常量 ${TERRITORY_MONSTER_BOX_AURA.artBox.right} 不符`);
+        assert.ok(Math.abs(box.bottom - TERRITORY_MONSTER_BOX_AURA.artBox.bottom) <= 1,
+            `${key} 下沿 ${box.bottom} 与常量 ${TERRITORY_MONSTER_BOX_AURA.artBox.bottom} 不符`);
         // 常量取两档较大的那一份（金档比紫档低 3px）⇒ 只许「盖得住」，不许写大太多。
-        assert.ok(TERRITORY_MONSTER_BOX_AURA_ART_BOX.top >= box.top, `常量上沿要盖住 ${key}`);
-        assert.ok(TERRITORY_MONSTER_BOX_AURA_ART_BOX.top - box.top <= 4,
+        assert.ok(TERRITORY_MONSTER_BOX_AURA.artBox.top >= box.top, `常量上沿要盖住 ${key}`);
+        assert.ok(TERRITORY_MONSTER_BOX_AURA.artBox.top - box.top <= 4,
             `${key} 上沿 ${box.top} 比常量低太多：常量要按素材重测，别写个大数糊过去`);
     }
 });
@@ -580,9 +652,9 @@ test('★★素材：八张宝箱图共用同一条可见底边 / 左右沿（�
     const half = 212 / 2;
     const localBottom = (bottom - half) * (128 / 212);
     const localCenterX = ((41 + 173) / 2 - half) * (128 / 212);
-    assert.ok(Math.abs(localBottom / 128 - TERRITORY_MONSTER_BOX_CHEST_BOTTOM_RATIO) * 128 <= 0.1,
-        `箱底比例不符：实测 ${(localBottom / 128).toFixed(5)}，常量 ${TERRITORY_MONSTER_BOX_CHEST_BOTTOM_RATIO.toFixed(5)}`);
-    assert.ok(Math.abs(localCenterX / 128 - TERRITORY_MONSTER_BOX_CHEST_CENTER_X_RATIO) * 128 <= 0.1,
+    assert.ok(Math.abs(localBottom / 128 - TERRITORY_MONSTER_BOX_AURA.chestBottomRatio) * 128 <= 0.1,
+        `箱底比例不符：实测 ${(localBottom / 128).toFixed(5)}，常量 ${TERRITORY_MONSTER_BOX_AURA.chestBottomRatio.toFixed(5)}`);
+    assert.ok(Math.abs(localCenterX / 128 - TERRITORY_MONSTER_BOX_AURA.chestCenterXRatio) * 128 <= 0.1,
         `箱心横向比例不符：实测 ${(localCenterX / 128).toFixed(5)}`);
 });
 
@@ -598,10 +670,10 @@ test('★★落位：可见底边贴箱底、高 ≈ 1.4 倍、宽 ≈ 1.1 倍�
 
     // 把 pose 换算成「可见盒在 Icon 局部空间里的四条边」。
     const pose = territoryMonsterBoxAuraMapPose(iconSize);
-    const artToNode = TERRITORY_MONSTER_BOX_AURA_SIZE / TERRITORY_MONSTER_BOX_AURA_ART_CANVAS;
+    const artToNode = TERRITORY_MONSTER_BOX_AURA.size / TERRITORY_MONSTER_BOX_AURA.artCanvas;
     const pxX = artToNode * pose.scaleX;
     const pxY = artToNode * pose.scaleY;
-    const half = TERRITORY_MONSTER_BOX_AURA_ART_CANVAS / 2;
+    const half = TERRITORY_MONSTER_BOX_AURA.artCanvas / 2;
     const bottom = pose.y + (aura.bottom - half) * pxY;
     const top = pose.y + (aura.top - half) * pxY;
     const left = pose.x + (aura.left - half) * pxX;
@@ -616,7 +688,7 @@ test('★★落位：可见底边贴箱底、高 ≈ 1.4 倍、宽 ≈ 1.1 倍�
     assert.ok(widthRatio > 1.05 && widthRatio < 1.25,
         `光环宽 ${widthRatio.toFixed(2)} × 宝箱：比箱子宽一点就够，再宽就盖到邻格`);
     assert.ok(widthRatio < heightRatio, '横向必须比纵向收得更紧 —— 这就是「轻微压缩宽度」');
-    assert.ok(Math.abs(pose.scaleX / pose.scaleY - TERRITORY_MONSTER_BOX_AURA_MAP_SQUASH_X) < 1e-9,
+    assert.ok(Math.abs(pose.scaleX / pose.scaleY - TERRITORY_MONSTER_BOX_AURA.mapSquashX) < 1e-9,
         '`SQUASH_X` 必须原样作用在 X 上（不是先缩 Y 再等比）');
     // 顶边不许顶到上一格：半格可见高 ≈ 90/2。
     assert.ok(top - chestBottom < 128, `光环总高 ${(top - chestBottom).toFixed(1)} 超过一格（128），会盖到上一格`);
@@ -624,17 +696,17 @@ test('★★落位：可见底边贴箱底、高 ≈ 1.4 倍、宽 ≈ 1.1 倍�
 
 test('★落位：换 Icon 边长时，底边对齐与「倍数」都成比例（不是写死 10px）', () => {
     const aura = auraArtUnion(ART_DIR.lv3);
-    const artToNode = TERRITORY_MONSTER_BOX_AURA_SIZE / TERRITORY_MONSTER_BOX_AURA_ART_CANVAS;
-    const half = TERRITORY_MONSTER_BOX_AURA_ART_CANVAS / 2;
+    const artToNode = TERRITORY_MONSTER_BOX_AURA.size / TERRITORY_MONSTER_BOX_AURA.artCanvas;
+    const half = TERRITORY_MONSTER_BOX_AURA.artCanvas / 2;
     const sample = [96, 128, 192, 256].map((iconSize) => {
         const pose = territoryMonsterBoxAuraMapPose(iconSize);
         const bottom = pose.y + (aura.bottom - half) * artToNode * pose.scaleY;
-        return { iconSize, pose, gap: bottom - TERRITORY_MONSTER_BOX_CHEST_BOTTOM_RATIO * iconSize };
+        return { iconSize, pose, gap: bottom - TERRITORY_MONSTER_BOX_AURA.chestBottomRatio * iconSize };
     });
     for (const { iconSize, pose, gap } of sample) {
         assert.ok(Math.abs(gap) <= 1.0, `Icon ${iconSize} 时底边差 ${gap.toFixed(2)}px`);
         // 缩放始终 = 弹窗比例 × SHRINK，X 再乘 SQUASH。
-        assert.ok(Math.abs(pose.scaleY - iconSize / TERRITORY_MONSTER_BOX_AURA_CHEST_PX * TERRITORY_MONSTER_BOX_AURA_MAP_SHRINK) < 1e-9);
+        assert.ok(Math.abs(pose.scaleY - iconSize / TERRITORY_MONSTER_BOX_AURA.chestPx * TERRITORY_MONSTER_BOX_AURA.mapShrink) < 1e-9);
         assert.ok(Math.abs(pose.x - sample[1].pose.x * iconSize / 128) < 1e-6, '横向偏移要成比例');
     }
     // 非法入参：不产 NaN（`setPosition(NaN)` 会让节点整块消失，控制台零报错）。

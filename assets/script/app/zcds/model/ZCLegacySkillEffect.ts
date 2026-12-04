@@ -49,9 +49,20 @@ export interface ZCLegacySkillContext {
 
 type Scope = Readonly<Record<string, unknown>>;
 type Eval = (scope: Scope) => unknown;
+/** Token 的 kind 取值。 */
+enum TokenKind {
+    Number = 'number',
+    String = 'string',
+    Identifier = 'identifier',
+    Operator = 'operator',
+    Punctuation = 'punctuation',
+    Eof = 'eof',
+}
+
+
 
 interface Token {
-    kind: 'number' | 'string' | 'identifier' | 'operator' | 'punctuation' | 'eof';
+    kind: TokenKind.Number | TokenKind.String | TokenKind.Identifier | TokenKind.Operator | TokenKind.Punctuation | TokenKind.Eof;
     value: string;
     offset: number;
 }
@@ -67,7 +78,7 @@ class Lexer {
     next(): Token {
         while (/\s/.test(this.source[this.offset] ?? '')) this.offset += 1;
         const start = this.offset;
-        if (start >= this.source.length) return { kind: 'eof', value: '', offset: start };
+        if (start >= this.source.length) return { kind: TokenKind.Eof, value: '', offset: start };
         const ch = this.source[this.offset];
 
         if (/\d/.test(ch) || (ch === '.' && /\d/.test(this.source[this.offset + 1] ?? ''))) {
@@ -78,7 +89,7 @@ class Lexer {
                 if (/[+-]/.test(this.source[this.offset] ?? '')) this.offset += 1;
                 while (/\d/.test(this.source[this.offset] ?? '')) this.offset += 1;
             }
-            return { kind: 'number', value: this.source.slice(start, this.offset), offset: start };
+            return { kind: TokenKind.Number, value: this.source.slice(start, this.offset), offset: start };
         }
 
         if (ch === '\'' || ch === '"') {
@@ -87,7 +98,7 @@ class Lexer {
             let value = '';
             while (this.offset < this.source.length) {
                 const current = this.source[this.offset++];
-                if (current === quote) return { kind: 'string', value, offset: start };
+                if (current === quote) return { kind: TokenKind.String, value, offset: start };
                 if (current !== '\\') {
                     value += current;
                     continue;
@@ -103,22 +114,22 @@ class Lexer {
         if (/[A-Za-z_$\u0080-\uFFFF]/.test(ch)) {
             this.offset += 1;
             while (/[\w$\u0080-\uFFFF]/.test(this.source[this.offset] ?? '')) this.offset += 1;
-            return { kind: 'identifier', value: this.source.slice(start, this.offset), offset: start };
+            return { kind: TokenKind.Identifier, value: this.source.slice(start, this.offset), offset: start };
         }
 
         for (const op of ['===', '!==', '&&', '||', '>=', '<=', '==', '!=']) {
             if (this.source.startsWith(op, start)) {
                 this.offset += op.length;
-                return { kind: 'operator', value: op, offset: start };
+                return { kind: TokenKind.Operator, value: op, offset: start };
             }
         }
         if ('+-*/%><!'.includes(ch)) {
             this.offset += 1;
-            return { kind: 'operator', value: ch, offset: start };
+            return { kind: TokenKind.Operator, value: ch, offset: start };
         }
         if ('().,?:[]'.includes(ch)) {
             this.offset += 1;
-            return { kind: 'punctuation', value: ch, offset: start };
+            return { kind: TokenKind.Punctuation, value: ch, offset: start };
         }
         throw new Error(`不支持的字符“${ch}”（位置 ${start}）`);
     }
@@ -133,7 +144,7 @@ class Parser {
 
     parse(): Eval {
         const result = this.ternary();
-        if (this.token.kind !== 'eof') this.fail(`意外的“${this.token.value}”`);
+        if (this.token.kind !== TokenKind.Eof) this.fail(`意外的“${this.token.value}”`);
         return result;
     }
 
@@ -153,7 +164,7 @@ class Parser {
             '>': 4, '>=': 4, '<': 4, '<=': 4, '+': 5, '-': 5,
             '*': 6, '/': 6, '%': 6,
         };
-        while (this.token.kind === 'operator' && (precedence[this.token.value] ?? -1) >= minPrecedence) {
+        while (this.token.kind === TokenKind.Operator && (precedence[this.token.value] ?? -1) >= minPrecedence) {
             const op = this.token.value;
             const level = precedence[op];
             this.advance();
@@ -165,7 +176,7 @@ class Parser {
     }
 
     private unary(): Eval {
-        if (this.token.kind === 'operator' && ['!', '+', '-'].includes(this.token.value)) {
+        if (this.token.kind === TokenKind.Operator && ['!', '+', '-'].includes(this.token.value)) {
             const op = this.token.value;
             this.advance();
             const operand = this.unary();
@@ -180,7 +191,7 @@ class Parser {
         let result = base;
         while (true) {
             if (this.take('.')) {
-                if (this.token.kind !== 'identifier') this.fail('成员名必须是标识符');
+                if (this.token.kind !== TokenKind.Identifier) this.fail('成员名必须是标识符');
                 const member = this.token.value;
                 this.advance();
                 result = memberAccess(result, () => member);
@@ -212,17 +223,17 @@ class Parser {
 
     private primary(): Eval {
         const current = this.token;
-        if (current.kind === 'number') {
+        if (current.kind === TokenKind.Number) {
             this.advance();
             const value = Number(current.value);
             if (!Number.isFinite(value)) this.fail(`非法数字“${current.value}”`);
             return () => value;
         }
-        if (current.kind === 'string') {
+        if (current.kind === TokenKind.String) {
             this.advance();
             return () => current.value;
         }
-        if (current.kind === 'identifier') {
+        if (current.kind === TokenKind.Identifier) {
             this.advance();
             if (current.value === 'true') return () => true;
             if (current.value === 'false') return () => false;

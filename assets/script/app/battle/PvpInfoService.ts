@@ -1,8 +1,7 @@
 import { RequestPvpInfo } from '../generated/requestMsg/RequestPvpMsg';
 import { GameNet } from '../net/GameNet';
 import { withTimeout } from '../net/RequestGuard';
-import type { ZCPvpInfo } from './PvpInfoModel';
-import { normalizePvpInfo } from './PvpInfoModel';
+import { type ZCPvpInfo, normalizePvpInfo } from './PvpInfoModel';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
 /**

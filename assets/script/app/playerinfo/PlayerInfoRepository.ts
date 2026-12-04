@@ -16,7 +16,7 @@
  * ① 区服名：没有 `server` 表 ⇒ `serverName` 恒空串。
  * ② 头像解锁：没有背包 getter ⇒ `unlocked` 默认全 true，`ownedResIds` 留作注入点。
  */
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { RESOURCE_ICON_ART_ROOT } from '../ArtPaths';
@@ -29,8 +29,7 @@ import {
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount, toIdString } from '../net/RequestGuard';
-import type { IEquipRow } from '../role/RoleTable';
-import { equipPartOf, normalizeEquipRows } from '../role/RoleTable';
+import { type IEquipRow, equipPartOf, normalizeEquipRows } from '../role/RoleTable';
 import type { IOtherEquipEntry } from './PlayerInfoTable';
 import {
     buildHeadIdList,
@@ -40,7 +39,6 @@ import {
 
 import { EQUIP_TABLE, GAME_CONFIG_TABLE, HEAD_TABLE, ITEM_TABLE, LEVEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS_SLOW as READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 「自己」一名玩家的展示数据。 */
 export interface IPlayerInfoSnapshot {
     /** 是不是自己（决定「仅自己可见」节点的显隐）。 */

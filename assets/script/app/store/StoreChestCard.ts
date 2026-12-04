@@ -1,7 +1,7 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 
 import { StringUtil } from '../../framework/utils/StringUtil';
-import type { IStoreActionContext, StoreActionKind } from './StoreActions';
+import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { applyStoreIcon } from './StoreIcon';
 import type { StoreSectionPage } from './StoreSectionPage';
 import type { IStoreChestRow } from './StoreShopTable';
@@ -115,19 +115,19 @@ export class StoreChestCard extends Component {
     }
 
     private onBuy1(): void {
-        this.intent('draw', 1);
+        this.intent(StoreActionKind.Draw, 1);
     }
 
     private onBuy10(): void {
-        this.intent('draw', 10);
+        this.intent(StoreActionKind.Draw, 10);
     }
 
     private onAd(): void {
-        this.intent('ad');
+        this.intent(StoreActionKind.Ad);
     }
 
     private onHelp(): void {
-        this.intent('help');
+        this.intent(StoreActionKind.Help);
     }
 
     private intent(kind: StoreActionKind, amount?: number): void {

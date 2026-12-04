@@ -754,11 +754,13 @@ buildId:number
 buildType:number
 buildresource:string
 buildSize:number
+bubbleText?:string
 }
 type IRefbuild_buildId=number
 type IRefbuild_buildType=number
 type IRefbuild_buildresource=string
 type IRefbuild_buildSize=number
+type IRefbuild_bubbleText=string
 
 interface refGen{build:IRefbuild}
 
@@ -1653,7 +1655,7 @@ triggerType:string
 maskType:string
 focusNode:string
 requireAction:string
-dialogId?:string
+dialogId:string
 completeCond:string
 skipAble:number
 rewardJson:any[]

@@ -2,12 +2,21 @@
 
 // 这个联合必须写成单行：`tests/seven-day.test.ts` 用字面正则钉住它，改多行前先同步守卫。
 export type EntrancePopupKey = 'firstRecharge' | 'sevenDay' | 'monthCardGift' | 'gift' | 'activity' | 'battleToken' | 'friend' | 'mail' | 'chat' | 'role' | 'limitTimeBuy' | 'wall';
+/** EntranceRoute 的 kind 取值。 */
+export enum EntranceRoute {
+    Popup = 'popup',
+    None = 'none',
+}
 
-export type EntranceRoute =
-    | { readonly kind: 'popup'; readonly key: EntrancePopupKey }
-    | { readonly kind: 'none' };
+
+
+export type EntranceRouteEvent =
+    | { readonly kind: EntranceRoute.Popup; readonly key: EntrancePopupKey }
+    | { readonly kind: EntranceRoute.None };
 
 /** 已接线弹窗：open.url → 弹窗 key。逐字匹配，键与策划表一致。 */
+export const WALL_ENTRANCE_URL = 'TabWalls';
+
 const POPUP_URLS: Readonly<Record<string, EntrancePopupKey>> = {
     LayerFirstRecharge: 'firstRecharge',
     LayerSevenDay: 'sevenDay',
@@ -28,21 +37,21 @@ const POPUP_URLS: Readonly<Record<string, EntrancePopupKey>> = {
     TabRoleMain: 'role',
     // 限时礼包（open refId=421）→ 限时活动三页签。
     LayerLimitTimeBuy: 'limitTimeBuy',
-    TabWalls: 'wall',
+    [WALL_ENTRANCE_URL]: 'wall',
 };
 
 /** url → 路由。未登记 / 空值返回 none，不抛。 */
-export function resolveEntranceRoute(url: string | null | undefined): EntranceRoute {
+export function resolveEntranceRoute(url: string | null | undefined): EntranceRouteEvent {
     const key = typeof url === 'string' ? url.trim() : '';
     if (key.length > 0) {
         const popupKey = POPUP_URLS[key];
-        if (popupKey) return { kind: 'popup', key: popupKey };
+        if (popupKey) return { kind: EntranceRoute.Popup, key: popupKey };
     }
-    return { kind: 'none' };
+    return { kind: EntranceRoute.None };
 }
 
 export function isEntranceUrlRouted(url: string | null | undefined): boolean {
-    return resolveEntranceRoute(url).kind !== 'none';
+    return resolveEntranceRoute(url).kind !== EntranceRoute.None;
 }
 
 export function routedEntranceUrls(): readonly string[] {

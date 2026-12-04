@@ -1,6 +1,5 @@
-import { ZCTileState, ZCBuildingType } from '../ZCGameTypes';
+import { ZCTileState, ZCBuildingType, type ZCHexState, type ZCSnapshot } from '../ZCGameTypes';
 import { cardTypeToBuilding, findCatalogCard, rarityRank, ZCCardType, type ZCDeckCard } from '../ZCCombatCatalog';
-import type { ZCHexState, ZCSnapshot } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 import {

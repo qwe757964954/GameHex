@@ -1,6 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueEditEvent, type ILeagueEditIntent, type LeagueEditOutput } from './LeagueEditEvents';
+import { LeagueEditEvent, type ILeagueEditIntent, type LeagueEditOutputEvent, LeagueEditOutput, LeagueEditIntent } from './LeagueEditEvents';
 import type { LeagueEditModel } from './LeagueEditModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import { LEAGUE_TEXTS } from './LeagueTexts';
@@ -23,7 +23,7 @@ export class LeagueEditController extends ControllerBase {
         this.publish();
     }
 
-    private emitOutput(output: LeagueEditOutput): void {
+    private emitOutput(output: LeagueEditOutputEvent): void {
         if (this.isDisposed) {
             return;
         }
@@ -31,9 +31,9 @@ export class LeagueEditController extends ControllerBase {
     }
 
     private readonly onIntent = (event: ILeagueEditIntent): void => {
-        if (event.kind === 'change') {
+        if (event.kind === LeagueEditIntent.Change) {
             this.options.model.setContent(event.content);
-        } else if (event.kind === 'submit') {
+        } else if (event.kind === LeagueEditIntent.Submit) {
             void this.submit(event.content);
         }
     };
@@ -48,12 +48,12 @@ export class LeagueEditController extends ControllerBase {
         try {
             const result = await repository.edit(model.type, content, this);
             if (this.isDisposed || model.content !== content) return;
-            if (result === NetRequestStatus.Ok) this.emitOutput({ kind: 'close' });
-            else this.emitOutput({ kind: 'tip', text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+            if (result === NetRequestStatus.Ok) this.emitOutput({ kind: LeagueEditOutput.Close });
+            else this.emitOutput({ kind: LeagueEditOutput.Tip, text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
         } catch (error) {
             if (this.isDisposed || model.content !== content) return;
             console.warn('[LeagueEditController] 编辑请求失败', error);
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+            this.emitOutput({ kind: LeagueEditOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
         } finally {
             this.submitting = false;
             if (!this.isDisposed) this.publish();
@@ -62,7 +62,7 @@ export class LeagueEditController extends ControllerBase {
 
     private publish(): void {
         this.emitOutput({
-            kind: 'render',
+            kind: LeagueEditOutput.Render,
             state: { content: this.options.model.content, submitting: this.submitting },
         });
     }

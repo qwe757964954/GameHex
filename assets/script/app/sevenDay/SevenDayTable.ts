@@ -345,11 +345,18 @@ export function listDayTabs(
     }
     return names.map((typeName, index) => ({ typeName, index }));
 }
+/** SevenDayListRow 的 kind 取值。 */
+export enum SevenDayListRow {
+    Task = 'task',
+    Shop = 'shop',
+}
+
+
 
 /** 列表行（任务 / 商品二选一，判别联合）。 */
-export type SevenDayListRow =
-    | { readonly kind: 'task'; readonly task: ISevenDayTaskRow }
-    | { readonly kind: 'shop'; readonly shop: ISevenDayShopRow };
+export type SevenDayListRowEvent =
+    | { readonly kind: SevenDayListRow.Task; readonly task: ISevenDayTaskRow }
+    | { readonly kind: SevenDayListRow.Shop; readonly shop: ISevenDayShopRow };
 
 /**
  * **当天的整张列表**（老端口径，界面默认走这条）：所有 `sevenDayTask` 里属于第 `day` 天、
@@ -367,10 +374,10 @@ export function listRowsOfDay(
     tasks: readonly ISevenDayTaskRow[],
     day: number,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
-): SevenDayListRow[] {
-    const out: SevenDayListRow[] = [];
+): SevenDayListRowEvent[] {
+    const out: SevenDayListRowEvent[] = [];
     for (const task of tasks) {
-        if (task.days === day && task.type === SEVEN_DAY_TASK_TYPE) out.push({ kind: 'task', task });
+        if (task.days === day && task.type === SEVEN_DAY_TASK_TYPE) out.push({ kind: SevenDayListRow.Task, task });
     }
     out.sort((a, b) => sortKeyOf(a, state) - sortKeyOf(b, state));
     return out;
@@ -391,21 +398,21 @@ export function listRowsOfTab(
     day: number,
     typeName: string,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
-): SevenDayListRow[] {
-    const out: SevenDayListRow[] = [];
+): SevenDayListRowEvent[] {
+    const out: SevenDayListRowEvent[] = [];
     for (const task of tasks) {
-        if (task.days === day && task.typeName === typeName) out.push({ kind: 'task', task });
+        if (task.days === day && task.typeName === typeName) out.push({ kind: SevenDayListRow.Task, task });
     }
     for (const shop of shops) {
-        if (shop.days === day && shop.typeName === typeName) out.push({ kind: 'shop', shop });
+        if (shop.days === day && shop.typeName === typeName) out.push({ kind: SevenDayListRow.Shop, shop });
     }
     out.sort((a, b) => sortKeyOf(a, state) - sortKeyOf(b, state));
     return out;
 }
 
 /** 单行的排序 key（越小越靠前）。 */
-export function sortKeyOf(row: SevenDayListRow, state: ISevenDayServerState): number {
-    if (row.kind === 'task') {
+export function sortKeyOf(row: SevenDayListRowEvent, state: ISevenDayServerState): number {
+    if (row.kind === SevenDayListRow.Task) {
         const server = state.tasks.get(row.task.resId);
         // 老端：FINISH → 1（最前）；UNDONE → 4；其它（已领 / 无记录）→ 9
         const tier = !server

@@ -11,6 +11,7 @@
  *    全库 56 个 auto-atlas 里 15 个本来就越界且运行正常 ⇒ 它不是全库硬规则，
  *    只用于已明确要求单页的关键目录（assets/resources/image/buildings）。
  *  · 全库硬规则是：容量字段必须是正整数，且单图不得超出 maxWidth / maxHeight。
+ *  · `packable:false` 的图不进图集，容量账按 packable 过滤；缺 meta 的图保守计入。
  *
  * 约定：本文件是 .mjs 不是 .ts —— 工程 tsconfig 无 include，放 .ts 会被全量编译扫进去。
  */
@@ -37,13 +38,41 @@ export function pngSize(file) {
     }
 }
 
-/** 递归收集目录下的 png（auto-atlas 的作用域是整棵子树）。 */
-export function listPngs(dir) {
+const packableCache = new Map();
+
+/**
+ * 图片是否进 auto-atlas：读同名 .meta 的 sprite-frame.userData.packable。
+ * 缺 meta / 解析失败按 true 处理（保守计入），只有显式 false 才排除。
+ */
+export function isPackablePng(file) {
+    const metaPath = `${file}.meta`;
+    if (!fs.existsSync(metaPath)) return true;
+    if (packableCache.has(metaPath)) return packableCache.get(metaPath);
+
+    let packable = true;
+    try {
+        const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        for (const sub of Object.values(meta.subMetas || {})) {
+            if (sub && sub.importer === 'sprite-frame') {
+                packable = sub.userData?.packable !== false;
+                break;
+            }
+        }
+    } catch {
+        packable = true;
+    }
+    packableCache.set(metaPath, packable);
+    return packable;
+}
+
+/** 递归收集目录下实际进图集的 png（auto-atlas 的作用域是整棵子树）。 */
+export function listPngs(dir, { packableOnly = true } = {}) {
     const out = [];
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const file = path.join(dir, entry.name);
-        if (entry.isDirectory()) out.push(...listPngs(file));
-        else if (entry.name.toLowerCase().endsWith('.png')) out.push(file);
+        if (entry.isDirectory()) out.push(...listPngs(file, { packableOnly }));
+        else if (entry.name.toLowerCase().endsWith('.png')
+            && (!packableOnly || isPackablePng(file))) out.push(file);
     }
     return out;
 }

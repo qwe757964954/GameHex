@@ -13,29 +13,61 @@ export const RoleEvent = {
     /** 装备分解弹窗的装备格点击。载荷为装备唯一 ID，来源为点击的格子实例。 */
     DecomposeItemClick: 'role:decomposeItemClick',
 } as const;
-/** 角色页派发给控制器的交互意图，涵盖导航、背包和养成操作。 */
-export type IRoleIntent =
-    | { readonly kind: 'bag'; readonly tab: RoleBagTabId }
-    | { readonly kind: 'nav'; readonly navId: RoleNavId }
-    | { readonly kind: 'gem'; readonly id: string }
-    | { readonly kind: 'socket'; readonly partId: number; readonly order: number }
-    | { readonly kind: 'compose' }
-    | { readonly kind: 'decompose'; readonly ids: readonly string[] }
-    | { readonly kind: 'forge'; readonly partId?: number }
-    | { readonly kind: 'equip'; readonly id: string; readonly manage?: boolean }
-    | { readonly kind: 'equipPart'; readonly partId: number }
-    | { readonly kind: 'gemFilter' };
+/** IRoleIntent 的 kind 取值。 */
+export enum RoleIntent {
+    Bag = 'bag',
+    Nav = 'nav',
+    Gem = 'gem',
+    Socket = 'socket',
+    Compose = 'compose',
+    Decompose = 'decompose',
+    Forge = 'forge',
+    Equip = 'equip',
+    EquipPart = 'equipPart',
+    GemFilter = 'gemFilter',
+}
 
-export type RoleOutput<T = IRoleSnapshot> =
-    | { readonly kind: 'render'; readonly snapshot: T }
-    | { readonly kind: 'selectBag'; readonly tab: RoleBagTabId }
-    | { readonly kind: 'showBag'; readonly tab: RoleBagTabId; readonly filter?: number; readonly filterName?: string }
-    | { readonly kind: 'openTalent' }
-    | { readonly kind: 'openWall' }
-    | { readonly kind: 'openEquipInfo'; readonly partId: number; readonly bagUniqueId?: string }
-    | { readonly kind: 'openEquipEvolve'; readonly partId?: number; readonly tab?: EquipEvolveTab }
-    | { readonly kind: 'openGemInfo'; readonly gemId: string }
-    | { readonly kind: 'openGongMing' }
-    | ({ readonly kind: 'decomposeDone' } & IRoleDecomposeResult)
-    | { readonly kind: 'tip'; readonly text: string }
-    | { readonly kind: 'failed'; readonly error: unknown };
+
+/** 角色页派发给控制器的交互意图，涵盖导航、背包和养成操作。 */
+export type RoleIntentEvent =
+    | { readonly kind: RoleIntent.Bag; readonly tab: RoleBagTabId }
+    | { readonly kind: RoleIntent.Nav; readonly navId: RoleNavId }
+    | { readonly kind: RoleIntent.Gem; readonly id: string }
+    | { readonly kind: RoleIntent.Socket; readonly partId: number; readonly order: number }
+    | { readonly kind: RoleIntent.Compose }
+    | { readonly kind: RoleIntent.Decompose; readonly ids: readonly string[] }
+    | { readonly kind: RoleIntent.Forge; readonly partId?: number }
+    | { readonly kind: RoleIntent.Equip; readonly id: string; readonly manage?: boolean }
+    | { readonly kind: RoleIntent.EquipPart; readonly partId: number }
+    | { readonly kind: RoleIntent.GemFilter };
+/** RoleOutput 的 kind 取值。 */
+export enum RoleOutput {
+    Render = 'render',
+    SelectBag = 'selectBag',
+    ShowBag = 'showBag',
+    OpenTalent = 'openTalent',
+    OpenWall = 'openWall',
+    OpenEquipInfo = 'openEquipInfo',
+    OpenEquipEvolve = 'openEquipEvolve',
+    OpenGemInfo = 'openGemInfo',
+    OpenGongMing = 'openGongMing',
+    Tip = 'tip',
+    Failed = 'failed',
+    DecomposeDone = 'decomposeDone',
+}
+
+
+
+export type RoleOutputEvent<T = IRoleSnapshot> =
+    | { readonly kind: RoleOutput.Render; readonly snapshot: T }
+    | { readonly kind: RoleOutput.SelectBag; readonly tab: RoleBagTabId }
+    | { readonly kind: RoleOutput.ShowBag; readonly tab: RoleBagTabId; readonly filter?: number; readonly filterName?: string }
+    | { readonly kind: RoleOutput.OpenTalent }
+    | { readonly kind: RoleOutput.OpenWall }
+    | { readonly kind: RoleOutput.OpenEquipInfo; readonly partId: number; readonly bagUniqueId?: string }
+    | { readonly kind: RoleOutput.OpenEquipEvolve; readonly partId?: number; readonly tab?: EquipEvolveTab }
+    | { readonly kind: RoleOutput.OpenGemInfo; readonly gemId: string }
+    | { readonly kind: RoleOutput.OpenGongMing }
+    | ({ readonly kind: RoleOutput.DecomposeDone } & IRoleDecomposeResult)
+    | { readonly kind: RoleOutput.Tip; readonly text: string }
+    | { readonly kind: RoleOutput.Failed; readonly error: unknown };

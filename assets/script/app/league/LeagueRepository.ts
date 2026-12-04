@@ -1,4 +1,4 @@
-import type { INetRequestStatus } from '../../core/types/NetResult';
+import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
 /**
  * 联盟数据端口：缓存表、配置表、搜索缓存和网络请求。
  * 服务端已推的表每次 load 现读 CacheMgr；搜索结果不进 CmdUnion 表，避免污染当前联盟。
@@ -7,8 +7,7 @@ import type { INetRequestStatus } from '../../core/types/NetResult';
 
 import { GAME_CONFIG_TABLE, ITEM_TABLE, MONSTER_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import type { IResGoodsInfo as ILeagueGoodsInfo } from '../common/ResTypes';
-import { parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
+import { type IResGoodsInfo as ILeagueGoodsInfo, parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
 import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
@@ -146,7 +145,6 @@ import {
 } from './RequestLeagueMsg';
 
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 联盟商店的档位号（`CmdShopType.union = 8`）。 */
 export { LEAGUE_SHOP_TYPE_UNION };
 /** 联盟活动类型（`LeagueACT_TYPE`）。 */

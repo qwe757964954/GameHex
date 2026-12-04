@@ -1,6 +1,6 @@
 import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LoginUiEvent, type ILoginIntent } from './LoginEvents';
+import { LoginUiEvent, type LoginIntentEvent, LoginIntent } from './LoginEvents';
 import { ServerInfoData, ServerStatus } from './LoginProtocol';
 import { LOGIN_THEME_COLORS } from './LoginTheme';
 
@@ -75,7 +75,7 @@ export class ServerSelectItem extends Component {
 
     private readonly handleSelect = (): void => {
         const selection = this.selection;
-        if (selection) EventMgr.instance.emit(LoginUiEvent.Intent, { kind: 'select', serverId: selection.serverId } satisfies ILoginIntent);
+        if (selection) EventMgr.instance.emit(LoginUiEvent.Intent, { kind: LoginIntent.Select, serverId: selection.serverId } satisfies LoginIntentEvent);
     };
 
 }

@@ -1,10 +1,11 @@
-import { _decorator, Button, Label, Node, UITransform } from 'cc';
+import { _decorator, Label, Node, UITransform } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import type { ServerInfoData } from './LoginProtocol';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LoginUiEvent, type IServerSelectContent } from './LoginEvents';
 import { ServerSelectItem } from './ServerSelectItem';
+import { PanelHeader } from '../common/PanelHeader';
 
 const { ccclass, property } = _decorator;
 
@@ -38,7 +39,7 @@ const CLOSE_OFFSET_Y = 17;
  * 黑遮罩、点击空白关闭、栈式深度、层自动纠正都由基类负责，本类只管业务。
  *
  * 布局与 `ItemDetail.prefab` 同一套皮，只不过图片都收在 `image/common`
- * 通用套件里（`id_panel_bg` 底板 + `id_title_gray` 标题条 + `cu_btn_close_01` 关闭），
+ * 通用套件里（`cu_tybg` 底板 + `id_title_gray` 标题条 + `cu_btn_close_01` 关闭），
  * 列表是 `VirtualScrollView`（layout item + 对象池）：
  * 格子数跟服务器条数走，不再预摆固定数量的槽位。
  *
@@ -49,17 +50,14 @@ const CLOSE_OFFSET_Y = 17;
 export class ServerSelectPanel extends PopupBase {
     static prefabPath = 'ui/login/ServerSelectPanel';
 
-    @property({ type: Node, tooltip: '关闭按钮 CloseBtn' })
-    closeButton: Node = null!;
+    @property({ type: PanelHeader, tooltip: '标题栏 TitleBg（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: VirtualScrollView, tooltip: '服务器列表（Layout item + 对象池）' })
     serverList: VirtualScrollView = null!;
 
     @property({ type: Node, tooltip: '弹窗底板 PanelBg（运行时按服数改高）' })
     panelBg: Node = null!;
-
-    @property({ type: Node, tooltip: '骑在面板上沿的标题条 TitleBg' })
-    titleBg: Node = null!;
 
     @property({ type: Node, tooltip: '表头容器 ListHeader' })
     listHeader: Node = null!;
@@ -77,7 +75,7 @@ export class ServerSelectPanel extends PopupBase {
     private servers: ServerInfoData[] = [];
 
     protected onInit(): void {
-        this.closeButton.on(Button.EventType.CLICK, this.closeByButton, this);
+        this.header.bindClose(() => this.closeByButton());
         // ⚠️ renderItemFn 只在这里绑一次；回调里禁止捕获"本趟"的数据快照
         //    （否则第二次打开还停在上一次那份服务器列表上）。
         this.serverList.renderItemFn = (node, index) => this.renderItem(node, index);
@@ -121,8 +119,8 @@ export class ServerSelectPanel extends PopupBase {
         );
         this.panelBg.getComponent(UITransform).setContentSize(PANEL_WIDTH, height);
         // 标题条骑在上沿：中心正好落在面板顶边，上下各露 58。
-        this.titleBg.setPosition(0, height / 2, 0);
-        this.closeButton.setPosition(CLOSE_OFFSET_X, height / 2 - CLOSE_OFFSET_Y, 0);
+        this.header.node.setPosition(0, height / 2, 0);
+        this.header.closeButton.node.setPosition(CLOSE_OFFSET_X, height / 2 - CLOSE_OFFSET_Y, 0);
 
         const available = height - TITLE_HALF_HEIGHT - CONTENT_BOTTOM_PADDING;
         const rowsHeight = count > 0 ? count * ROW_HEIGHT + (count - 1) * ROW_GAP : 0;

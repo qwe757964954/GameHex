@@ -24,10 +24,10 @@ import { PopupBase } from '../../../framework/ui/PopupBase';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
 import { GAME_AUDIO } from '../../ResConst';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
-import { TerritoryUiEvent } from '../application/TerritoryEvents';
+import { PanelHeader } from '../../common/PanelHeader';
+import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvents';
 import {
-    TERRITORY_MONSTER_BOX_AURA_NAME,
-    TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH,
+    TERRITORY_MONSTER_BOX_AURA,
     territoryMonsterBoxAuraKey,
     type TerritoryMonsterBoxAuraKey,
 } from '../model/TerritoryMonsterBoxAura';
@@ -158,8 +158,8 @@ interface IMonsterBoxRewardSignature {
 export class TerritoryMonsterBoxPanel extends PopupBase {
     static prefabPath = 'ui/territory/TerritoryMonsterBoxPanel';
 
-    @property({ type: Label, group: '节点引用', tooltip: 'Panel/TitleLabel：标题' })
-    private titleLabel: Label = null!;
+    @property({ type: PanelHeader, group: '节点引用', tooltip: 'Panel/Title：标题栏（木牌 + 标题 + 关闭钮）' })
+    private header: PanelHeader = null!;
 
     @property({ type: Sprite, group: '节点引用', tooltip: 'Panel/ChestModel：宝箱模型（按等级换帧）' })
     private chestSprite: Sprite = null!;
@@ -187,9 +187,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
 
     @property({ type: VirtualScrollView, group: '节点引用', tooltip: 'RewardSection/RewardRow：四列奖励卡' })
     private rewardList: VirtualScrollView = null!;
-
-    @property({ type: Button, group: '节点引用', tooltip: 'Panel/CloseBtn：关闭' })
-    private closeButton: Button = null!;
 
     @property({ type: Button, group: '节点引用', tooltip: 'Panel/BtnBattle：开始挑战' })
     private battleButton: Button = null!;
@@ -308,7 +305,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.rewardList.renderItemFn = this.renderRewardItem;
         this.battleButton.node.on(Button.EventType.CLICK, this.handleBattle, this);
         this.upgradeButton.node.on(Button.EventType.CLICK, this.handleUpgrade, this);
-        this.closeButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
+        this.header.bindClose(() => this.closeByButton());
     }
 
     protected onOpen(userData?: unknown): void {
@@ -328,7 +325,6 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         // 首次渲染时预取特效资源，为后续升级反馈留出加载时间。
         this.loadShineFrame();
         this.loadUpgradeFx();
-        this.prefetchChestAuras();
         if (userData) this.applyContent(userData as ITerritoryMonsterBoxContent);
     }
 
@@ -373,7 +369,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     }
 
     private renderContent(content: ITerritoryMonsterBoxContent): void {
-        this.titleLabel.string = content.title;
+        this.header.setTitle(content.title);
         this.levelLabel.string = content.lv > 0 ? `Lv.${content.lv}` : '';
         this.levelLabel.node.active = content.lv > 0;
 
@@ -771,18 +767,12 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     // 巡逻宝箱序列帧光环（3 级紫 / 4 级金，压在宝箱本体之上、持续循环）
     // =========================================================================
 
-    /** 两档都在开面板时就预取：等升到 3/4 级再去加载会有一拍空窗。 */
-    private prefetchChestAuras(): void {
-        this.loadChestAura('lv3');
-        this.loadChestAura('lv4');
-    }
-
-    /** 按档位拉预制（每档一次；晚到时按当前等级补挂）。 */
+    /** 按档位拉预制（每档一次；晚到时按当前等级补挂）。不预取另一档：1/2 级本来就不发光。 */
     private loadChestAura(key: TerritoryMonsterBoxAuraKey): void {
         if (this.auraLoading[key]) return;
         this.auraLoading[key] = true;
         const scope = this.resourceScope;
-        this.assets.load(TERRITORY_MONSTER_BOX_AURA_PREFAB_PATH[key], Prefab)
+        this.assets.load(TERRITORY_MONSTER_BOX_AURA.prefabPath[key], Prefab)
             .then((prefab) => {
                 if (scope.disposed || !this.isValid) return;
                 if (!prefab || !prefab.isValid) return;
@@ -822,7 +812,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.dropChestAura();
         try {
             const node = instantiate(prefab);
-            node.name = TERRITORY_MONSTER_BOX_AURA_NAME;
+            node.name = TERRITORY_MONSTER_BOX_AURA.name;
             host.addChild(node);
             node.setPosition(0, 0, 0);
             this.auraNode = node;
@@ -860,11 +850,11 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.clearNumberFx();
         this.syncChestWhite();
         // 通知控制器清除当前详情选择。
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeDetail' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.CloseDetail } });
     }
 
     private handleBattle(): void {
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'battle' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.Battle } });
     }
 
     /** 点击后立即起演，收到结果后再进入收尾。 */
@@ -873,7 +863,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         const cellId = content?.cellId ?? 0;
         if (!content || cellId <= 0 || this.roll) return;
         this.startRoll(content);
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'upgradeMonsterBox', cellId } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.UpgradeMonsterBox, cellId } });
     }
 
     /** 同步写入第一帧，让点击反馈尽早出现。 */
@@ -903,7 +893,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (!roll || roll.success === null) return;
         const fxPlayed = roll.success ? this.playUpgradeFx() : false;
         EventMgr.instance.emit(TerritoryUiEvent.Intent, {
-            intent: { kind: 'monsterBoxRollSettled', cellId: roll.cellId, fxPlayed },
+            intent: { kind: TerritoryIntent.MonsterBoxRollSettled, cellId: roll.cellId, fxPlayed },
         });
         if (this.closing) return;
         void AudioMgr.instance.playSound(

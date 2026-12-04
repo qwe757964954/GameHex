@@ -1,14 +1,18 @@
 import type { IControllerContext } from '../../../framework/controller/ControllerBase';
 import { PopupSession, type IPopupComposition } from '../../../framework/ui/PopupCompositionHost';
 import type { PopupBase } from '../../../framework/ui/PopupBase';
+import { CardSkillPhase, CardUpgradePhase } from '../../card/CardPresentations';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
 import { CardUpgradeModel } from '../../card/CardUpgradeModel';
 import { CardUpgradeController } from '../../card/CardUpgradeController';
 import {
     CardPopupEvent,
-    type CardSkillOutput,
-    type CardUpgradeOutput,
-    type LineupBoardOutput,
+    CardSkillOutput,
+    CardUpgradeOutput,
+    LineupBoardOutput,
+    type CardSkillOutputEvent,
+    type CardUpgradeOutputEvent,
+    type LineupBoardOutputEvent,
 } from '../../card/CardPopupEvents';
 import { CardUpgradedPage } from '../../card/CardUpgradedPage';
 import { loadCardUpgradedArt } from '../../card/CardUpgradedLoader';
@@ -24,7 +28,7 @@ import { LoadingPopup } from '../../common/LoadingPopup';
 import { Toast } from '../../common/Toast';
 import { reportGuideComplete } from '../../guide/application/GuideEvents';
 
-class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeController, CardUpgradeOutput> {
+class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeController, CardUpgradeOutputEvent> {
     private selectedCardId = '';
     private showingUpgradeLoading = false;
 
@@ -40,19 +44,19 @@ class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeContro
         });
     }
 
-    protected handleOutput(output: CardUpgradeOutput): void {
+    protected handleOutput(output: CardUpgradeOutputEvent): void {
         switch (output.kind) {
-            case 'render': {
+            case CardUpgradeOutput.Render: {
                 const { state } = output;
                 this.view.render(state);
                 // 合并打开请求时，仅对实际渲染且就绪的卡牌上报选卡。
-                if (state.phase === 'ready' && state.cardId !== this.selectedCardId) {
+                if (state.phase === CardUpgradePhase.Ready && state.cardId !== this.selectedCardId) {
                     this.selectedCardId = state.cardId;
                     reportGuideComplete('cardSelected', state.cardId);
                 }
                 break;
             }
-            case 'loading':
+            case CardUpgradeOutput.Loading:
                 if (output.level === null) {
                     this.hideUpgradeLoading();
                 } else if (!this.showingUpgradeLoading) {
@@ -60,17 +64,17 @@ class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeContro
                     LoadingPopup.show(output.level === 0 ? COMMON_TEXTS.upgradeUnlocking : COMMON_TEXTS.upgradeSending);
                 }
                 break;
-            case 'failed':
+            case CardUpgradeOutput.Failed:
                 reportCardPopupFailure(output.error);
                 break;
-            case 'openSkills':
+            case CardUpgradeOutput.OpenSkills:
                 void CardSkillPage.open({ userData: output.data }).catch(reportCardPopupFailure);
                 break;
-            case 'holdSkillUnlock':
+            case CardUpgradeOutput.HoldSkillUnlock:
                 // 成功弹窗要盖上来：详情页先把解锁演出押后，等弹窗关掉、页面重新露出再播。
                 this.view.holdSkillUnlock();
                 break;
-            case 'openUpgraded':
+            case CardUpgradeOutput.OpenUpgraded:
                 void CardUpgradedPage.open({ userData: output.data }).catch(reportCardPopupFailure);
                 break;
         }
@@ -90,7 +94,7 @@ class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeContro
     }
 }
 
-class LineupBoardSession extends PopupSession<LineupBoardPage, LineupBoardController, LineupBoardOutput> {
+class LineupBoardSession extends PopupSession<LineupBoardPage, LineupBoardController, LineupBoardOutputEvent> {
     constructor(context: IControllerContext, view: LineupBoardPage) {
         super(context, view, CardPopupEvent.BoardOutput);
     }
@@ -104,25 +108,25 @@ class LineupBoardSession extends PopupSession<LineupBoardPage, LineupBoardContro
         });
     }
 
-    protected handleOutput(output: LineupBoardOutput): void {
+    protected handleOutput(output: LineupBoardOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case LineupBoardOutput.Render:
                 void Promise.resolve(this.view.render(output.state)).catch(reportCardPopupFailure);
                 break;
-            case 'tip':
+            case LineupBoardOutput.Tip:
                 Toast.show(output.text);
                 break;
-            case 'close':
+            case LineupBoardOutput.Close:
                 this.view.close();
                 break;
-            case 'failed':
+            case LineupBoardOutput.Failed:
                 reportCardPopupFailure(output.error);
                 break;
         }
     }
 }
 
-class CardSkillSession extends PopupSession<CardSkillPage, CardSkillController, CardSkillOutput> {
+class CardSkillSession extends PopupSession<CardSkillPage, CardSkillController, CardSkillOutputEvent> {
     constructor(context: IControllerContext, view: CardSkillPage) {
         super(context, view, CardPopupEvent.SkillOutput);
     }
@@ -138,18 +142,18 @@ class CardSkillSession extends PopupSession<CardSkillPage, CardSkillController, 
         });
     }
 
-    protected handleOutput(output: CardSkillOutput): void {
+    protected handleOutput(output: CardSkillOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case CardSkillOutput.Render:
                 this.view.render(output.state);
                 break;
-            case 'notify':
-                Toast.show(output.status === 'offline' ? COMMON_TEXTS.skillUpgradeOffline : COMMON_TEXTS.skillUpgradeFailed);
+            case CardSkillOutput.Notify:
+                Toast.show(output.status === CardSkillPhase.Offline ? COMMON_TEXTS.skillUpgradeOffline : COMMON_TEXTS.skillUpgradeFailed);
                 break;
-            case 'close':
+            case CardSkillOutput.Close:
                 this.view.close();
                 break;
-            case 'failed':
+            case CardSkillOutput.Failed:
                 reportCardPopupFailure(output.error);
                 break;
         }

@@ -7,7 +7,7 @@ import { _decorator, Button, Label, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { LeagueAdButton } from './LeagueAdButton';
-import { LeagueDonateEvent, type ILeagueDonateViewState } from './LeagueDonateEvents';
+import { LeagueDonateEvent, type ILeagueDonateViewState, LeagueDonateIntent } from './LeagueDonateEvents';
 import type { ILeagueDonateSnapshot } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
@@ -90,12 +90,12 @@ export class LeagueDonatePage extends PopupBase {
 
     private emitFree(): void {
         if (this.busy) return;
-        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'free' });
+        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: LeagueDonateIntent.Free });
     }
 
     private emitCoin(): void {
         if (this.busy) return;
-        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'coin' });
+        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: LeagueDonateIntent.Coin });
     }
 
     // 渲染（控制器推来的状态一律绝对赋值）

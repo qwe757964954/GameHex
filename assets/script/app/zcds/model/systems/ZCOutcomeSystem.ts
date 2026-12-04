@@ -1,7 +1,6 @@
-import type { ZCScoreBreakdown, ZCSnapshot } from '../ZCGameTypes';
+import { type ZCScoreBreakdown, type ZCSnapshot, ZCGameStatus, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 //  `ZCGameStatus` 是 enum，这里按**值**用（`ZCGameStatus.Defeat`）⇒ 不能塞进上面的 `import type`，
 //  类型导入会在编译期被整条擦掉，运行到判负那一刻才炸 `ZCGameStatus is not defined`。
-import { ZCGameStatus, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig } from '../ZCMatchConfig';
 

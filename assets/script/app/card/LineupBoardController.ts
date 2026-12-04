@@ -3,7 +3,13 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import type { ICardRepository } from './CardRepository';
 import { LineupBoardModel } from './LineupBoardModel';
 import { FormationSaveOutcome } from './FormationModel';
-import { CardPopupEvent, type LineupBoardIntent, type LineupBoardOutput } from './CardPopupEvents';
+import {
+    CardPopupEvent,
+    LineupBoardIntent,
+    LineupBoardOutput,
+    type LineupBoardIntentEvent,
+    type LineupBoardOutputEvent,
+} from './CardPopupEvents';
 import { CardLineupEvent } from './CardLineupEvents';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 
@@ -28,12 +34,12 @@ export class LineupBoardController extends ControllerBase {
             this.publish();
         } catch (error) {
             if (!this.isDisposed) {
-                this.emitOutput({ kind: 'failed', error });
-                this.emitOutput({ kind: 'tip', text: CARD_LINEUP_TEXTS.boardLoadFailed });
+                this.emitOutput({ kind: LineupBoardOutput.Failed, error });
+                this.emitOutput({ kind: LineupBoardOutput.Tip, text: CARD_LINEUP_TEXTS.boardLoadFailed });
             }
         }
     }
-    private emitOutput(output: LineupBoardOutput): void {
+    private emitOutput(output: LineupBoardOutputEvent): void {
         if (this.isDisposed) {
             return;
         }
@@ -42,31 +48,29 @@ export class LineupBoardController extends ControllerBase {
     private publish(): void {
         const state = this.options.model.snapshot;
         if (state && !this.isDisposed) {
-            this.emitOutput({ kind: 'render', state });
+            this.emitOutput({ kind: LineupBoardOutput.Render, state });
         }
     }
-    private onIntent(event: LineupBoardIntent): void {
+    private onIntent(event: LineupBoardIntentEvent): void {
         if (!this.options.model.snapshot) {
             return;
         }
         switch (event.kind) {
-            case 'save':
+            case LineupBoardIntent.Save:
                 void this.submit(false);
-                return;
-            case 'preset':
+                break;
+            case LineupBoardIntent.Preset:
                 void this.switchPreset(event.index);
-                return;
-            case 'toggle':
+                break;
+            case LineupBoardIntent.Toggle:
                 this.options.model.toggle(event.cardId);
+                this.publish();
                 break;
-            case 'reset':
+            case LineupBoardIntent.Reset:
                 this.options.model.reset();
+                this.publish();
                 break;
-            default:
-                //  未知意图不碰草稿：漏一个分支不能把整队当成「一键下阵」。
-                return;
         }
-        this.publish();
     }
 
     /**
@@ -137,7 +141,7 @@ export class LineupBoardController extends ControllerBase {
             const unchanged = model.finishSave(submission, result.kind);
             if (result.kind !== FormationSaveOutcome.Success) {
                 this.emitOutput({
-                    kind: 'tip',
+                    kind: LineupBoardOutput.Tip,
                     text: result.kind === FormationSaveOutcome.Offline ? CARD_LINEUP_TEXTS.boardSaveOffline : CARD_LINEUP_TEXTS.boardSaveFailed,
                 });
                 this.publish();
@@ -148,10 +152,10 @@ export class LineupBoardController extends ControllerBase {
                 return false;
             }
             if (!quietSuccess) {
-                this.emitOutput({ kind: 'tip', text: CARD_LINEUP_TEXTS.boardSaved });
+                this.emitOutput({ kind: LineupBoardOutput.Tip, text: CARD_LINEUP_TEXTS.boardSaved });
             }
             if (unchanged && this.options.closeAfterSave) {
-                this.emitOutput({ kind: 'close' });
+                this.emitOutput({ kind: LineupBoardOutput.Close });
                 return true;
             }
             this.publish();
@@ -161,8 +165,8 @@ export class LineupBoardController extends ControllerBase {
                 return false;
             }
             model.finishSave(submission, FormationSaveOutcome.Failed);
-            this.emitOutput({ kind: 'failed', error });
-            this.emitOutput({ kind: 'tip', text: CARD_LINEUP_TEXTS.boardSaveFailed });
+            this.emitOutput({ kind: LineupBoardOutput.Failed, error });
+            this.emitOutput({ kind: LineupBoardOutput.Tip, text: CARD_LINEUP_TEXTS.boardSaveFailed });
             this.publish();
             return false;
         }

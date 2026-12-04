@@ -1,6 +1,5 @@
-import { _decorator, Component, Label, Node, Sprite } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, type SpriteFrame } from 'cc';
 import { RedDot } from '../common/RedDot';
-import type { SpriteFrame } from 'cc';
 import type { IMilitiaTalentCell } from './MilitiaTypes';
 
 const { ccclass, property } = _decorator;

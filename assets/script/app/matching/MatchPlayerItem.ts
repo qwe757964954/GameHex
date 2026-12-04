@@ -5,8 +5,7 @@ import { MatchCardSlot } from './MatchCardSlot';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { MATCH_REVEAL_POP_SCALE, MATCH_REVEAL_POP_SECONDS } from './MatchReveal';
 import { normalizeMatchSlotIndex } from './MatchSlots';
-import { MATCH_CARD_SLOTS } from './MatchTypes';
-import type { MatchCardData, MatchPlayerData } from './MatchTypes';
+import { MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './MatchTypes';
 
 const { ccclass, property } = _decorator;
 

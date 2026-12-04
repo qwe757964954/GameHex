@@ -1,6 +1,5 @@
 import { RefUtil } from '../../framework/ref/RefUtil';
-import type { IResPropertyRow } from '../common/ResTypes';
-import { resBarCellOfRefId, resBarIconSpritePath } from '../common/ResTypes';
+import { type IResPropertyRow, resBarCellOfRefId, resBarIconSpritePath, ResBarCell } from '../common/ResTypes';
 import { RequestPvpHeroUpLevel, RequestPvpHeroUpSkill } from '../generated/requestMsg/RequestPvpMsg';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { itemDetailRepository } from '../itemdetail/ItemDetailRepository';
@@ -11,8 +10,7 @@ import { toCount } from '../net/RequestGuard';
 import { getPlayerDeck, setCardRarityMeta } from '../zcds/model/ZCCombatCatalog';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from './CardArtConfig';
 import { cardArtProvider, type ICardDetailArt } from './CardArtProvider';
-import type { ZCCritDamageGainTable } from './CardDetailCritDamage';
-import { buildCritDamageGainTable, critDamageGainAt } from './CardDetailCritDamage';
+import { type ZCCritDamageGainTable, buildCritDamageGainTable, critDamageGainAt } from './CardDetailCritDamage';
 import type { CardDetailPresentation } from './CardDetailPresenter';
 import {
     buildDetailChain,
@@ -35,10 +33,8 @@ import {
     loadPvpHeroLevelCaps,
     loadPvpUnitGrowthRows,
 } from './CardLineupDecks';
-import type { ICardPowerInput } from './CardLineupPower';
-import { cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
-import type { ZCDeckBonuses, ZCDeckCard } from './CardLineupTypes';
-import { deployableLineupCards, lineupCritDamageBonus, resolveCardDisplayLevel, ZCCardType } from './CardLineupTypes';
+import { type ICardPowerInput, cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
+import { type ZCDeckBonuses, type ZCDeckCard, deployableLineupCards, lineupCritDamageBonus, resolveCardDisplayLevel, ZCCardType } from './CardLineupTypes';
 import type { ZCMineLevelUpTable } from './CardMineUpgrade';
 import {
     buildMineCardLevelUpTable,
@@ -48,18 +44,13 @@ import {
     normalizeMineLevel,
 } from './CardMineUpgrade';
 import type { ICardMaterialIcon, ICardSkillCost } from './CardPresentations';
-import type { ZCArmySkillTable } from './CardSkillList';
-import { buildArmySkillTable } from './CardSkillList';
-import type { ZCCardLevelUpTable, ZCItemCounter, ZCUpgradeStatus } from './CardUpgradeCost';
-import { buildCardLevelUpTable, evaluateUpgrade } from './CardUpgradeCost';
-import type { FormationSaveResult, ZCFormation } from './FormationService';
-import { fetchFormations, FORMATION_PREFETCH_FRESH_MS, getCachedFormations, resetFormationSession, saveFormation, selectFormation } from './FormationService';
+import { type ZCArmySkillTable, buildArmySkillTable } from './CardSkillList';
+import { type ZCCardLevelUpTable, type ZCItemCounter, type ZCUpgradeStatus, buildCardLevelUpTable, evaluateUpgrade } from './CardUpgradeCost';
+import { type FormationSaveResultEvent, type ZCFormation, fetchFormations, FORMATION_PREFETCH_FRESH_MS, getCachedFormations, resetFormationSession, saveFormation, selectFormation } from './FormationService';
 import { createItemCounter } from './ItemBag';
 import { resolveSelectedDeck } from './LineupPresets';
-import type { LineupSnapshot } from './LineupSnapshot';
-import { readLineupSnapshot, saveLineupSnapshotPower, writeLineupSnapshot } from './LineupSnapshot';
-import type { PvpHeroInfo, PvpHeroService, PvpHeroSkillLevel } from './PvpHeroService';
-import { normalizePvpHeroInfos } from './PvpHeroService';
+import { type LineupSnapshot, readLineupSnapshot, saveLineupSnapshotPower, writeLineupSnapshot } from './LineupSnapshot';
+import { type PvpHeroInfo, type PvpHeroService, type PvpHeroSkillLevel, normalizePvpHeroInfos } from './PvpHeroService';
 
 import { ICON_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 export interface CardLineupData {
@@ -105,23 +96,10 @@ export interface CardSkillListData {
     /** 该英雄的等级（用于判「下一档解锁没有」）。 */
     readonly heroLevel: number;
 }
+import { UpgradeHeroResult, UpgradeHeroSkillResult, type UpgradeHeroResultEvent, type UpgradeHeroSkillResultEvent } from './CardUpgradeResults';
 
-export type UpgradeHeroResult =
-    | { readonly kind: 'success'; readonly heroId: number; readonly level: number }
-    | { readonly kind: 'offline' }
-    | { readonly kind: 'failed' };
-
-/** 技能升级成功的结果；`skills` 是服务端回的那条英雄信息里的技能表快照。 */
-export type UpgradeHeroSkillResult =
-    | {
-        readonly kind: 'success';
-        readonly heroId: number;
-        readonly skillId: number;
-        readonly level: number;
-        readonly skills: readonly PvpHeroSkillLevel[];
-    }
-    | { readonly kind: 'offline' }
-    | { readonly kind: 'failed' };
+export { UpgradeHeroResult, UpgradeHeroSkillResult } from './CardUpgradeResults';
+export type { UpgradeHeroResultEvent, UpgradeHeroSkillResultEvent } from './CardUpgradeResults';
 
 /** 页面 Presenter 依赖的统一数据端口；测试可以注入内存实现。 */
 export interface ICardRepository {
@@ -144,13 +122,13 @@ export interface ICardRepository {
     loadLineupPower(lineup?: Pick<CardLineupData, 'deck' | 'heroLevels'>): Promise<number>;
     /** 同步获取当前已缓存的阵容战力（优先内存会话缓存，缺失时回退本地快照）。 */
     getCachedLineupPower?(): number | null;
-    upgradeHero(heroId: number, caller?: object): Promise<UpgradeHeroResult>;
-    upgradeHeroSkill(heroId: number, skillId: number, caller?: object): Promise<UpgradeHeroSkillResult>;
+    upgradeHero(heroId: number, caller?: object): Promise<UpgradeHeroResultEvent>;
+    upgradeHeroSkill(heroId: number, skillId: number, caller?: object): Promise<UpgradeHeroSkillResultEvent>;
     /** 技能面板取数（卡表技能顺序 + `armySkillLevelUp` + 该英雄技能等级）。 */
     loadSkillList(heroId: number): Promise<CardSkillListData>;
     applyHeroLevel(heroId: number, level: number): void;
     /** 覆盖保存一个阵型；结果里带回服务端确认后的阵型。 */
-    saveFormation(formationId: number, heroIds: readonly number[], caller?: object): Promise<FormationSaveResult>;
+    saveFormation(formationId: number, heroIds: readonly number[], caller?: object): Promise<FormationSaveResultEvent>;
     /**
      * 把服务端的「出战阵型」指向某一条（`CmdFormationSelectReqMsg`），不动卡组。
      *
@@ -241,7 +219,7 @@ export class RuntimeCardRepository implements ICardRepository {
             if (!itemId) continue;
             try {
                 const currency = resBarCellOfRefId(Number(itemId), properties);
-                if (currency.kind === 'roleProperty') {
+                if (currency.kind === ResBarCell.RoleProperty) {
                     const path = resBarIconSpritePath(currency);
                     const frame = path ? await loadItemIconArt(path) : null;
                     if (frame) return { itemId, frame };
@@ -564,7 +542,7 @@ export class RuntimeCardRepository implements ICardRepository {
         const role: Readonly<Record<string, unknown>> = { ...readRoleRow() };
         return (itemId: string): number => {
             const cell = resBarCellOfRefId(Number(itemId), properties);
-            if (cell.kind === 'roleProperty' && cell.key) {
+            if (cell.kind === ResBarCell.RoleProperty && cell.key) {
                 return Math.max(0, Math.floor(toCount(role[cell.key])));
             }
             return items(itemId);
@@ -619,8 +597,8 @@ export class RuntimeCardRepository implements ICardRepository {
         const costItems = new Map<number, Omit<ICardSkillCost, 'need'>>();
         await Promise.all(Array.from(itemIds, async itemId => {
             const currency = resBarCellOfRefId(itemId, properties);
-            const item = currency.kind === 'roleProperty' ? null : await itemDetailRepository.loadItemRow(itemId);
-            const icon = currency.kind === 'roleProperty' ? resBarIconSpritePath(currency) : item?.icon ?? '';
+            const item = currency.kind === ResBarCell.RoleProperty ? null : await itemDetailRepository.loadItemRow(itemId);
+            const icon = currency.kind === ResBarCell.RoleProperty ? resBarIconSpritePath(currency) : item?.icon ?? '';
             const frame = icon ? await loadItemIconArt(icon) : null;
             const key = currency.key;
             const owned = key ? Math.max(0, Math.floor(toCount(role[key]))) : counter(String(itemId));
@@ -649,7 +627,7 @@ export class RuntimeCardRepository implements ICardRepository {
         return fallbackIds;
     }
 
-    async upgradeHero(heroId: number, caller?: object): Promise<UpgradeHeroResult> {
+    async upgradeHero(heroId: number, caller?: object): Promise<UpgradeHeroResultEvent> {
         const heroes = this.heroes;
         let response: CmdPvpHeroUpLevelRspMsg | null = null;
         try {
@@ -657,21 +635,21 @@ export class RuntimeCardRepository implements ICardRepository {
                 new RequestPvpHeroUpLevel({ heroId }, caller, (rsp) => { response = rsp; }),
                 { tag: 'CardRepository' },
             );
-            if (this.heroes !== heroes) return { kind: 'failed' };
-            if (status === 'offline') return { kind: 'offline' };
-            if (status !== 'ok' || !response) return { kind: 'failed' };
+            if (this.heroes !== heroes) return { kind: UpgradeHeroResult.Failed };
+            if (status === 'offline') return { kind: UpgradeHeroResult.Offline };
+            if (status !== 'ok' || !response) return { kind: UpgradeHeroResult.Failed };
         } catch (error) {
             console.warn('[CardRepository] 升级请求失败', error);
-            return { kind: 'failed' };
+            return { kind: UpgradeHeroResult.Failed };
         }
         const info = (response as CmdPvpHeroUpLevelRspMsg).info;
         const resolvedHeroId = Number(info?.heroId ?? heroId);
         const level = Number(info?.level);
         if (!Number.isSafeInteger(resolvedHeroId) || resolvedHeroId <= 0
-            || !Number.isSafeInteger(level) || level < 0) return { kind: 'failed' };
+            || !Number.isSafeInteger(level) || level < 0) return { kind: UpgradeHeroResult.Failed };
         // 不在这里写缓存：Presenter 升完会调 applyHeroLevel，而它不传 skills ⇒
         // applyPvpHeroLevel 原样保留缓存里的技能等级（否则升个等级就把技能清空）。
-        return { kind: 'success', heroId: resolvedHeroId, level };
+        return { kind: UpgradeHeroResult.Success, heroId: resolvedHeroId, level };
     }
 
     /**
@@ -681,22 +659,22 @@ export class RuntimeCardRepository implements ICardRepository {
      * 响应只回一条 `CmdPvpHeroInfo` —— 技能等级从响应里的那一条取（不猜 `skillId + 1`，
      * 服务端可能因条件不满级/连升），再整份写回缓存。
      */
-    async upgradeHeroSkill(heroId: number, skillId: number, caller?: object): Promise<UpgradeHeroSkillResult> {
+    async upgradeHeroSkill(heroId: number, skillId: number, caller?: object): Promise<UpgradeHeroSkillResultEvent> {
         const heroes = this.heroes;
-        if (!Number.isSafeInteger(heroId) || heroId <= 0) return { kind: 'failed' };
-        if (!Number.isSafeInteger(skillId) || skillId <= 0) return { kind: 'failed' };
+        if (!Number.isSafeInteger(heroId) || heroId <= 0) return { kind: UpgradeHeroSkillResult.Failed };
+        if (!Number.isSafeInteger(skillId) || skillId <= 0) return { kind: UpgradeHeroSkillResult.Failed };
         let response: CmdPvpHeroUpSkillRspMsg | null = null;
         try {
             const status = await GameNet.sendRequest(() =>
                 new RequestPvpHeroUpSkill({ heroId, skillId }, caller, (rsp) => { response = rsp; }),
                 { tag: 'CardRepository' },
             );
-            if (this.heroes !== heroes) return { kind: 'failed' };
-            if (status === 'offline') return { kind: 'offline' };
-            if (status !== 'ok' || !response) return { kind: 'failed' };
+            if (this.heroes !== heroes) return { kind: UpgradeHeroSkillResult.Failed };
+            if (status === 'offline') return { kind: UpgradeHeroSkillResult.Offline };
+            if (status !== 'ok' || !response) return { kind: UpgradeHeroSkillResult.Failed };
         } catch (error) {
             console.warn('[CardRepository] 技能升级请求失败', error);
-            return { kind: 'failed' };
+            return { kind: UpgradeHeroSkillResult.Failed };
         }
         const info = (response as CmdPvpHeroUpSkillRspMsg).info;
         const normalized = normalizePvpHeroInfos([info]);
@@ -704,7 +682,7 @@ export class RuntimeCardRepository implements ICardRepository {
         const skills = normalized.length > 0 ? normalized[0].skills : [];
         const level = skills.find((skill) => skill.skillId === skillId)?.level;
         if (!Number.isSafeInteger(resolvedHeroId) || resolvedHeroId <= 0
-            || level === undefined) return { kind: 'failed' };
+            || level === undefined) return { kind: UpgradeHeroSkillResult.Failed };
         const heroLevel = Number(info.level);
         // 等级一并写回：服务端升技能时可能同时把英雄等级带上来，缓存里那份不能留旧的。
         if (Number.isSafeInteger(heroLevel) && heroLevel >= 0) {
@@ -712,7 +690,7 @@ export class RuntimeCardRepository implements ICardRepository {
         } else {
             heroes?.applyPvpHeroSkillLevel(resolvedHeroId, skillId, level);
         }
-        return { kind: 'success', heroId: resolvedHeroId, skillId, level, skills };
+        return { kind: UpgradeHeroSkillResult.Success, heroId: resolvedHeroId, skillId, level, skills };
     }
 
     /** 把服务端确认的英雄等级（可选带技能表快照）写回本地列表缓存。 */
@@ -721,7 +699,7 @@ export class RuntimeCardRepository implements ICardRepository {
         this.heroes?.applyPvpHeroLevel(heroId, level, skills);
     }
 
-    saveFormation(formationId: number, heroIds: readonly number[], caller?: object): Promise<FormationSaveResult> {
+    saveFormation(formationId: number, heroIds: readonly number[], caller?: object): Promise<FormationSaveResultEvent> {
         this.cachedPower = null;
         return saveFormation(formationId, heroIds, caller);
     }

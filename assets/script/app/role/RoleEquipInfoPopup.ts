@@ -6,10 +6,11 @@ import { PopupCloseReason, type IPopupOpenParams } from '../../framework/ui/Popu
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { roleRepository } from './RoleRepository';
-import { RoleEvent } from './RoleEvents';
+import { RoleBagKind } from './RoleTypes';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import { ROLE_TEXTS } from './RoleTexts';
-import { loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
-import type { IRoleEquipGrowth, IRoleGemSocket } from './RoleTypes';
+import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
+import { type IRoleEquipGrowth, type IRoleGemSocket, RoleGemChange } from './RoleTypes';
 import { RoleEquipGemItem } from './RoleEquipGemItem';
 import { RoleStatRow, splitStatLine, type RoleStatTone } from './RoleStatRow';
 import { ROLE_EQUIP_QUALITY_COLORS, ROLE_THEME_COLORS } from './RoleTheme';
@@ -268,7 +269,7 @@ export class RoleEquipInfoPopup extends PopupBase {
         let iconKey: string | null = null;
         let quality = growth.rank || 1;
         if (this.currentBagId) {
-            const bagEntry = roleRepository.findBagEntry('equip', this.currentBagId);
+            const bagEntry = roleRepository.findBagEntry(RoleBagKind.Equip, this.currentBagId);
             iconKey = bagEntry?.iconKey ?? null;
             if (bagEntry?.quality) quality = bagEntry.quality;
         }
@@ -298,7 +299,7 @@ export class RoleEquipInfoPopup extends PopupBase {
             if (this.isValid && frame) this.iconFrame.spriteFrame = frame;
         });
         if (iconKey) {
-            void loadRoleBagIconSprite('equip', iconKey).then(frame => {
+            void loadRoleBagIconSprite(RoleBagArtKind.Equip, iconKey).then(frame => {
                 if (this.isValid && frame && this.iconSprite.node.active) {
                     this.iconSprite.spriteFrame = frame;
                 }
@@ -361,7 +362,7 @@ export class RoleEquipInfoPopup extends PopupBase {
     private handleGemAction(socket: IRoleGemSocket): void {
         this.close(PopupCloseReason.Manual);
         EventMgr.instance.emit(RoleEvent.Intent, {
-            kind: 'socket',
+            kind: RoleIntent.Socket,
             partId: this.currentPartId,
             order: socket.order,
         });
@@ -372,9 +373,9 @@ export class RoleEquipInfoPopup extends PopupBase {
         const targetPart = this.currentPartId;
         this.close(PopupCloseReason.Manual);
         if (bagId) {
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equip', id: bagId, manage: true });
+            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Equip, id: bagId, manage: true });
         } else {
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: 'forge', partId: targetPart });
+            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Forge, partId: targetPart });
         }
     }
 
@@ -390,7 +391,7 @@ export class RoleEquipInfoPopup extends PopupBase {
             for (const socket of part?.sockets ?? []) {
                 if (!socket.gemId) continue;
                 const status = await roleRepository.changeGem({
-                    kind: 'down',
+                    kind: RoleGemChange.Down,
                     payload: { equipId: socket.equipId, page: socket.page, order: socket.order },
                 }, this);
                 if (status === NetRequestStatus.Ok) removed++;

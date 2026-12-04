@@ -1,6 +1,5 @@
-import type { ZCUnitState } from '../ZCGameTypes';
+import { type ZCUnitState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
-import { ZCUnitBattleState } from '../ZCGameTypes';
 
 const EMPTY_OWNER_BUCKET: ReadonlySet<ZCUnitState> = new Set();
 

@@ -2,7 +2,7 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import { GameRoute } from '../../core/runtime/GameRoute';
 import { canEnterServer, type VersionConfig } from './LoginProtocol';
-import { LoginUiEvent, type ILoginIntent, type ILoginService, type LoginOutput } from './LoginEvents';
+import { LoginUiEvent, type LoginIntentEvent, type ILoginService, type LoginOutputEvent, LoginOutput, LoginIntent } from './LoginEvents';
 
 export interface ILoginControllerOptions {
     readonly service: ILoginService;
@@ -29,12 +29,12 @@ export class LoginController extends ControllerBase {
     constructor(context: IControllerContext, private readonly options: ILoginControllerOptions) {
         super(context, 'login');
         this.own(() => options.service.dispose());
-        this.own(() => this.emitOutput({ kind: 'closeServers' }));
+        this.own(() => this.emitOutput({ kind: LoginOutput.CloseServers }));
     }
     async start(): Promise<void> {
         if (this.isDisposed) return;
         this.listen(LoginUiEvent.Intent, this.onIntent);
-        this.emitOutput({ kind: 'restoreCredentials', value: this.options.service.restoreAccount() });
+        this.emitOutput({ kind: LoginOutput.RestoreCredentials, value: this.options.service.restoreAccount() });
         this.agreed = this.options.service.restoreAgreement();
         this.render();
         try {
@@ -56,28 +56,28 @@ export class LoginController extends ControllerBase {
             if (!this.isDisposed) { this.busy = false; this.render(); }
         }
     }
-    private onIntent(event: ILoginIntent): void {
+    private onIntent(event: LoginIntentEvent): void {
         if (this.busy) return;
-        if (event.kind === 'select') {
+        if (event.kind === LoginIntent.Select) {
             const server = this.options.service.servers_.find(item => Number(item.serverId) === event.serverId);
             if (!server) { this.tip('选择的服务器不存在，请重新选择'); return; }
             const check = canEnterServer(server, Array.from(this.options.service.recentServerIds_));
             if (!check.ok) { this.tip(check.reason || '当前服务器不可进入'); return; }
             this.options.service.setSelectedServer(event.serverId);
-            this.emitOutput({ kind: 'closeServers' });
+            this.emitOutput({ kind: LoginOutput.CloseServers });
             this.render();
-        } else if (event.kind === 'servers') {
+        } else if (event.kind === LoginIntent.Servers) {
             this.openServers();
-        } else if (event.kind === 'toggle-agreement') {
+        } else if (event.kind === LoginIntent.ToggleAgreement) {
             try {
                 this.options.service.saveAgreement(event.agreed);
                 this.agreed = event.agreed;
             } catch (error) { this.problem(error); }
             this.render();
-        } else if (event.kind === 'toggle-password-visibility') {
+        } else if (event.kind === LoginIntent.TogglePasswordVisibility) {
             this.showPassword = !this.showPassword;
             this.render();
-        } else if (event.kind === 'platform-login') {
+        } else if (event.kind === LoginIntent.PlatformLogin) {
             if (this.options.channel.platformLoginVisible) void this.submitPlatformLogin();
         } else {
             void this.submit(event);
@@ -89,7 +89,7 @@ export class LoginController extends ControllerBase {
             return;
         }
         this.emitOutput({
-            kind: 'openServers',
+            kind: LoginOutput.OpenServers,
             servers: this.options.service.servers_,
             selectedServerId: this.options.service.selectedServerId_,
             recentServerId: this.options.service.recentServerId_,
@@ -115,7 +115,7 @@ export class LoginController extends ControllerBase {
         } catch (error) { if (!this.isDisposed) this.problem(error); }
         finally { if (!this.isDisposed && !entering) { this.busy = false; this.render(); } }
     }
-    private async submit(event: Extract<ILoginIntent, { readonly kind: 'login' | 'register' }>): Promise<void> {
+    private async submit(event: Extract<LoginIntentEvent, { readonly kind: LoginIntent.Login | LoginIntent.Register }>): Promise<void> {
         if (!this.requireAgreement()) return;
 
         // 输入校验
@@ -137,14 +137,14 @@ export class LoginController extends ControllerBase {
         this.render();
         let entering = false;
         try {
-            const result = event.kind === 'login'
+            const result = event.kind === LoginIntent.Login
                 ? await this.options.service.login(account, event.password)
                 : await this.options.service.register(account, event.password);
             if (this.isDisposed) return;
-            if (!result.ok) { this.tip(result.reason || (event.kind === 'login' ? '登录失败' : '注册失败')); return; }
+            if (!result.ok) { this.tip(result.reason || (event.kind === LoginIntent.Login ? '登录失败' : '注册失败')); return; }
 
             // 注册成功后自动登录，无需用户再点一次
-            if (event.kind === 'register') {
+            if (event.kind === LoginIntent.Register) {
                 this.tip('注册成功，正在自动登录…');
                 const autoLoginResult = await this.options.service.login(account, event.password);
                 if (this.isDisposed) return;
@@ -166,20 +166,20 @@ export class LoginController extends ControllerBase {
         this.status = '登录成功，正在进入游戏…';
         this.render();
         this.own(this.options.clock.schedule(() => {
-            this.emitOutput({ kind: 'closeServers' });
+            this.emitOutput({ kind: LoginOutput.CloseServers });
             this.navigate(GameRoute.PostLogin, params);
         }, 0.15));
     }
     private navigate(route: string, params?: unknown): void {
-        this.emitOutput({ kind: 'navigate', route, params });
+        this.emitOutput({ kind: LoginOutput.Navigate, route, params });
     }
     private tip(message: string): void {
-        this.emitOutput({ kind: 'tip', message });
+        this.emitOutput({ kind: LoginOutput.Tip, message });
     }
     private problem(error: unknown): void { this.tip(error instanceof Error ? error.message : String(error)); }
     private render(): void {
         this.emitOutput({
-            kind: 'render',
+            kind: LoginOutput.Render,
             state: {
                 version: this.version,
                 busy: this.busy,
@@ -194,7 +194,7 @@ export class LoginController extends ControllerBase {
             },
         });
     }
-    private emitOutput(output: LoginOutput): void {
+    private emitOutput(output: LoginOutputEvent): void {
         EventMgr.instance.emit(LoginUiEvent.Output, output, this);
     }
 }

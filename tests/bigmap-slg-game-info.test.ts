@@ -211,7 +211,7 @@ test('世界页：玩家基地的势力色与 contentKey 都接上了 playerCamp
     assert.match(source, /\$\{this\.selectedHexId\}\|\$\{data\.playerCampId\}\|/);
     // 基地位置也要认 toCampId（位置变了必须重建标记），否则图标停在布局档那一格。
     assert.match(source, /const anchorHexId = data\.playerBaseHexId;\s*\n\s*if \(anchorHexId !== this\.markerAnchorHexId\)/);
-    assert.match(source, /this\.addMarker\('base', data\.world\.playerBase\.baseId, data\.playerBaseHexId\)/);
+    assert.match(source, /this\.addMarker\(WorldMarker\.Base, data\.world\.playerBase\.baseId, data\.playerBaseHexId\)/);
 });
 
 test('玩家基地钉在 toCampId 那座城的锚点上，没归属才回布局档的格', async () => {

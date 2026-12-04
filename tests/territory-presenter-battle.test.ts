@@ -971,7 +971,7 @@ test('chapter start forwards the complete server battle to navigation', async ()
 test('territory page sends entry intent while composition supplies battle and captured account', () => {
     const page = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
     const entry = readFileSync('assets/script/app/territory/application/TerritoryEntry.ts', 'utf8');
-    assert.match(page, /kind: 'enterBattle', payload: nav.payload/);
+    assert.match(page, /kind: TerritoryIntent\.EnterBattle, payload: nav\.payload/);
     assert.doesNotMatch(page, /ProcedureManager\.navigate\(GameRoute\.Battle/);
     assert.match(entry, /battle: payload.battle/);
     assert.match(entry, /selfRoleId: this\.saveOwner\?\.roleId/);

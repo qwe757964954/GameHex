@@ -1,6 +1,6 @@
 import { _decorator, Button, Component, Graphics, Label, Sprite, SpriteFrame, UITransform } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, type BigMapIntent } from '../application/BigMapEvents';
+import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../application/BigMapEvents';
 import { drawBigMapCardPanel } from './BigMapSkin';
 import { formatBigMapDuration } from './BigMapPresentationText';
 
@@ -129,7 +129,7 @@ export class BigMapPlotCard extends Component {
         button.interactable = action?.enabled ?? false;
     }
 
-    private sendIntent(intent: BigMapIntent): void {
+    private sendIntent(intent: BigMapIntentEvent): void {
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
     }
 
@@ -148,9 +148,9 @@ export class BigMapPlotCard extends Component {
             return;
         }
         this.confirmPending = false;
-        this.sendIntent({ kind: 'primary' });
+        this.sendIntent({ kind: BigMapIntent.Primary });
     }
-    private handleSecondary(): void { this.sendIntent({ kind: 'secondary' }); }
+    private handleSecondary(): void { this.sendIntent({ kind: BigMapIntent.Secondary }); }
     /** ✕ 与「点地图空地」等价：清掉选中，让卡一起收起来。 */
-    private handleClose(): void { this.sendIntent({ kind: 'clear' }); }
+    private handleClose(): void { this.sendIntent({ kind: BigMapIntent.Clear }); }
 }

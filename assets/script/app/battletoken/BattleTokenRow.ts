@@ -1,7 +1,6 @@
 import { _decorator, CCInteger, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { BT_ART_NAMES, btSpriteType } from './BattleTokenArt';
-import { jointState, rewardSlotState } from './BattleTokenTable';
-import type { ILevelRow, IPlanRow } from './BattleTokenTable';
+import { jointState, rewardSlotState, type ILevelRow, type IPlanRow } from './BattleTokenTable';
 import { BattleTokenRewardSlot } from './BattleTokenRewardSlot';
 
 const { ccclass, property } = _decorator;

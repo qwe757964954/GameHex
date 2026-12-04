@@ -1,20 +1,7 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { TerritoryMonsterPatrolView } from './TerritoryMonsterPatrolView';
 import type { ITerritoryMonsterPatrol } from '../model/TerritoryMonsterPatrol';
-import {
-    _decorator,
-    Color,
-    Component,
-    instantiate,
-    Node,
-    Prefab,
-    Sprite,
-    UIOpacity,
-    UITransform,
-    Vec3,
-    view,
-} from 'cc';
-import type { EffectAsset, SpriteFrame } from 'cc';
+import { _decorator, Color, Component, instantiate, Node, Prefab, Sprite, UIOpacity, UITransform, Vec3, view, type EffectAsset, type SpriteFrame } from 'cc';
 import {
     HEX_GRID_CONTENT_LIFT,
     HEX_GRID_FACE_HEIGHT,
@@ -48,8 +35,7 @@ import {
     territoryMapContentSize,
     territoryMapContentShiftY,
 } from '../model/TerritoryMapLayout';
-import type { TerritoryMapConfig, TerritorySite, TerritorySiteType } from '../model/TerritoryMapConfig';
-import { isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, type TerritorySiteType, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import {
     TERRITORY_CHEST_HINT_SECONDS,
     territoryChestHintBounceOffset,
@@ -94,14 +80,9 @@ import type { TerritoryWallet } from '../model/TerritorySaveStore';
 import { territoryBattleApproachFx } from './TerritoryBattleApproach';
 import type { ITerritoryBattleIntroFx } from './TerritoryBattleIntro';
 import { TerritoryBattleCover } from './TerritoryBattleCover';
-import type { ITerritoryProgressView } from '../application/TerritoryViewState';
-import type {
-    ITerritoryStationLayers,
-    ITerritoryStationRender,
-    TerritoryStationTarget,
-} from './TerritoryStationView';
-import { TerritoryStationView, territoryUsesBottomAnchor } from './TerritoryStationView';
-import { TERRITORY_EVENTS, TerritoryUiEvent } from '../application/TerritoryEvents';
+import type { ITerritoryProgressView, ITerritoryStationState } from '../application/TerritoryViewState';
+import { type ITerritoryStationLayers, type ITerritoryStationRender, type TerritoryStationTarget, TerritoryRandomResourceTarget, TerritoryStationView, territoryUsesBottomAnchor } from './TerritoryStationView';
+import { TERRITORY_EVENTS, TerritoryIntent, TerritoryUiEvent } from '../application/TerritoryEvents';
 import { TERRITORY_HEX_REVEAL_NODE, TerritoryHexFlip } from './TerritoryHexFlip';
 import { TerritoryHexSpawn } from './TerritoryHexSpawn';
 import {
@@ -110,11 +91,7 @@ import {
     territoryHexSpawnBatchSeconds,
     territoryHexSpawnDelays,
 } from './TerritoryHexSpawnCurve';
-import {
-    territoryCloudCells,
-    territoryCloudDollyFitScale,
-    type ITerritoryCloudCell,
-} from './TerritoryCloud';
+import { territoryCloudCells, territoryCloudDollyFitScale, type ITerritoryCloudCell, territoryCloudPocketCells } from './TerritoryCloud';
 import {
     TERRITORY_HEX_RECOLOR_NEW_NODE,
     TERRITORY_HEX_RECOLOR_OLD_NODE,
@@ -122,10 +99,8 @@ import {
 } from './TerritoryHexRecolor';
 import { territoryHexRecolorDelays } from './TerritoryHexRecolorCurve';
 import { TerritoryCloudView, type ITerritoryCloudFrames } from './TerritoryCloudView';
-import { territoryCloudPocketCells } from './TerritoryCloud';
 import { territoryPageBackgroundTiles } from '../model/TerritoryMapBackground';
 import { TERRITORY_COLORS } from './TerritoryTheme';
-import type { ITerritoryStationState } from '../application/TerritoryViewState';
 import type { ITerritoryMapArt } from './TerritoryMapArt';
 import { buildScaleOf, stationIconOf, stationRenderOf } from './TerritoryStationPresentation';
 
@@ -261,7 +236,6 @@ const CHEST_SPAWN_SHAKE_DELAY_SECONDS = 0.22;
  * 每帧每格都会走一次 `stationRenderOf`，默认值写成 `new Set()` 等于每秒白造几百个空集合。
  */
 const EMPTY_CELL_SET: ReadonlySet<number> = new Set<number>();
-
 
 /**
  * 一格待播的「换色」：本帧地皮**帧 → 帧**真的变了，攒起来统一算错峰。
@@ -3530,7 +3504,6 @@ export class TerritoryMapView extends Component {
         }
     }
 
-
     /**
      * 这一格**是否已通关 / 已占领**（决定用草地块还是泥土块）。
      *
@@ -3749,7 +3722,7 @@ export class TerritoryMapView extends Component {
             const isOpened = input.progress.isCellUnlocked(cellId);
             const isOpenable = openableCells.has(cellId);
             const isPending = pendingCells.has(cellId);
-            const target = { kind: 'randomResource' as const, cellId };
+            const target = { kind: TerritoryRandomResourceTarget.RandomResource, cellId };
             const view = this.stationViews.get(cellId) ?? this.createStation(target);
             const center = this.cellCenter(point);
             view.setMapPosition(center.x, center.y, 0);
@@ -4371,7 +4344,7 @@ export class TerritoryMapView extends Component {
             // 原地跳 1.5s 催玩家去点它。排在反馈之后、转发之前：转发会弹全屏 loading，提示要在这之前起播。
             this.playChestHint(site.cellId);
         }
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'kind' in site ? 'randomTap' : 'siteTap', cellId: site.cellId } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'kind' in site ? TerritoryIntent.RandomTap : TerritoryIntent.SiteTap, cellId: site.cellId } });
     };
 
     /** 起始格：唯一的固定实例（不可点、不池化），首次渲染时建。 */

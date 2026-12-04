@@ -4,8 +4,7 @@ import { reportGuideComplete } from '../guide/application/GuideEvents';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
 import { Toast } from '../common/Toast';
 import { RewardItemView } from '../common/RewardItemView';
-import { mainTaskRepository } from './MainTaskRepository';
-import type { IMainTaskRepository, IMainTaskSnapshot } from './MainTaskRepository';
+import { mainTaskRepository, type IMainTaskRepository, type IMainTaskSnapshot } from './MainTaskRepository';
 import { MAIN_TASK_TEXTS } from './MainTaskTexts';
 
 const { ccclass, property } = _decorator;

@@ -1,5 +1,4 @@
-import type { TerritorySite } from './TerritoryMapConfig';
-import { isTerritoryChestSite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import { type TerritorySite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 
 /**
  * 宝箱的提示气泡与「还没点我」跳动规则（纯函数采样）。

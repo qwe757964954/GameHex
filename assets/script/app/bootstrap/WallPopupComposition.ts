@@ -4,10 +4,10 @@ import type { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupSession, type IPopupComposition } from '../../framework/ui/PopupCompositionHost';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { WallController } from '../wall/WallController';
-import { WallEvent, type WallOutput } from '../wall/WallEvents';
+import { WallEvent, type WallOutputEvent, WallOutput } from '../wall/WallEvents';
 import { WallPage } from '../wall/view/WallPage';
 
-class WallPopupComposition extends PopupSession<WallPage, WallController, WallOutput> {
+class WallPopupComposition extends PopupSession<WallPage, WallController, WallOutputEvent> {
     constructor(context: IControllerContext, view: WallPage) {
         super(context, view, WallEvent.Output);
     }
@@ -16,15 +16,15 @@ class WallPopupComposition extends PopupSession<WallPage, WallController, WallOu
         return new WallController(this.context, this.view);
     }
 
-    protected handleOutput(output: WallOutput): void {
+    protected handleOutput(output: WallOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case WallOutput.Render:
                 this.view.render(output.state, output.pending);
                 break;
-            case 'tip':
+            case WallOutput.Tip:
                 FW.showTip(output.text);
                 break;
-            case 'item':
+            case WallOutput.Item:
                 void ItemInfoPage.open({ userData: { resId: output.id } });
                 break;
         }

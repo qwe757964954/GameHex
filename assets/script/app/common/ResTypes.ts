@@ -232,6 +232,14 @@ export function rewardGoodsOf(
 ): IResGoodsInfo | null {
     return items.get(resId) ?? resources.get(resId) ?? null;
 }
+/** IResBarCell 的 kind 取值。 */
+export enum ResBarCell {
+    RoleProperty = 'roleProperty',
+    Item = 'item',
+    Unknown = 'unknown',
+}
+
+
 
 /**
  * 货币条上的一格 —— 「谁 / 图标画什么 / 数值从哪取」。
@@ -246,7 +254,7 @@ export function rewardGoodsOf(
  */
 export interface IResBarCell {
     readonly refId: number;
-    readonly kind: 'roleProperty' | 'item' | 'unknown';
+    readonly kind: ResBarCell.RoleProperty | ResBarCell.Item | ResBarCell.Unknown;
     /** `kind = roleProperty` 时的 `CmdRole` 字段名；其它情况空串。 */
     readonly key: string;
     /** `kind = roleProperty` 时是 FGUI 裸名，`kind = item` 时是资源路径。 */
@@ -279,7 +287,7 @@ export function resBarCellOfRefId(
     if (prop) {
         return {
             refId,
-            kind: 'roleProperty',
+            kind: ResBarCell.RoleProperty,
             key: textOf(prop.key),
             icon: textOf(prop.icon),
             iconIsPath: false,
@@ -290,14 +298,14 @@ export function resBarCellOfRefId(
     if (item) {
         return {
             refId,
-            kind: 'item',
+            kind: ResBarCell.Item,
             key: '',
             icon: textOf(item.icon),
             iconIsPath: true,
             name: textOf(item.name),
         };
     }
-    return { refId, kind: 'unknown', key: '', icon: '', iconIsPath: false, name: '' };
+    return { refId, kind: ResBarCell.Unknown, key: '', icon: '', iconIsPath: false, name: '' };
 }
 
 /**
@@ -343,5 +351,5 @@ export function resolveResBarCells(
 
 /** 格子列表里 `kind = unknown` 的 `refId`（**表缺口清单**，用于催表/守卫）。 */
 export function unknownResIds(cells: readonly IResBarCell[]): readonly number[] {
-    return cells.filter((cell) => cell.kind === 'unknown').map((cell) => cell.refId);
+    return cells.filter((cell) => cell.kind === ResBarCell.Unknown).map((cell) => cell.refId);
 }

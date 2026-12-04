@@ -1,7 +1,6 @@
 import { _decorator, Button, Component } from 'cc';
 import { RedDot } from '../common/RedDot';
-import { celebrationRepository } from './CelebrationRepository';
-import type { ICelebrationSnapshot } from './CelebrationRepository';
+import { celebrationRepository, type ICelebrationSnapshot } from './CelebrationRepository';
 import { OSRankPage } from './OSRankPage';
 
 const { ccclass, property } = _decorator;

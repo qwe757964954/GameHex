@@ -1,6 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { CardLineupEvent, CardLineupUiEvent, type CardLineupOutput, type ICardLineupIntent, type ICardLineupPool, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
+import { CardLineupEvent, CardLineupIntent, CardLineupOutput, CardLineupUiEvent, type CardLineupOutputEvent, type ICardLineupIntent, type ICardLineupPool, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
 import { deployableLineupCards, resolveCardDisplayLevel, sortLineupCards, type ZCCardFragmentProgress } from './CardLineupTypes';
 import type { CardLineupData, ICardRepository } from './CardRepository';
 
@@ -52,7 +52,7 @@ export class CardLineupController extends ControllerBase {
             this.publish(data, pool);
         } catch (error) {
             if (!this.isDisposed && revision === this.revision) {
-                EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: 'failed', error } satisfies CardLineupOutput);
+                EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.Failed, error } satisfies CardLineupOutputEvent);
             }
         }
     }
@@ -102,12 +102,12 @@ export class CardLineupController extends ControllerBase {
     }
 
     private onIntent(event: ICardLineupIntent): void {
-        if (event.kind === 'refresh') {
+        if (event.kind === CardLineupIntent.Refresh) {
             void this.refresh();
             return;
         }
-        if (event.kind === 'edit') {
-            EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: 'openEditor' } satisfies CardLineupOutput);
+        if (event.kind === CardLineupIntent.Edit) {
+            EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.OpenEditor } satisfies CardLineupOutputEvent);
             return;
         }
         const card = event.card;
@@ -120,6 +120,6 @@ export class CardLineupController extends ControllerBase {
             !!this.data?.heroListKnown,
             this.options.fallbackLevel,
         );
-        EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: 'openUpgrade', card, level } satisfies CardLineupOutput);
+        EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.OpenUpgrade, card, level } satisfies CardLineupOutputEvent);
     }
 }

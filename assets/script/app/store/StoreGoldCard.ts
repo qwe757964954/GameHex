@@ -1,6 +1,6 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 
-import type { IStoreActionContext } from './StoreActions';
+import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { applyStoreIcon } from './StoreIcon';
 import type { StoreSectionPage } from './StoreSectionPage';
 import type { IStoreGoldRow } from './StoreShopTable';
@@ -68,6 +68,6 @@ export class StoreGoldCard extends Component {
 
     private onPay(): void {
         const context: IStoreActionContext = { section: 'gold', index: this.index, rowId: this.rowId, label: this.label };
-        this.page.intent('pay', context);
+        this.page.intent(StoreActionKind.Pay, context);
     }
 }

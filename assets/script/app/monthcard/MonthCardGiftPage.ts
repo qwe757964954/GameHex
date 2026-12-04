@@ -1,6 +1,6 @@
 import { _decorator, Label, Node, Prefab, SpriteFrame, instantiate } from 'cc';
 import { routedLoad } from '../common/RoutedResource';
-import { MONTHCARD_ART_ROOT, spriteFramePathOf } from '../ArtPaths';
+import { spriteFramePathOf } from '../ArtPaths';
 import { resIconRoot } from '../common/ResTypes';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
@@ -9,18 +9,12 @@ import { loadArt } from '../card/CardLineupIcons';
 import {
     MONTHCARD_ENTRY_PREFAB_PATH,
     MONTHCARD_FRAME_NAMES,
+    monthCardArtRef,
 } from './MonthCardGiftArt';
-import { MonthCardGiftEntry } from './MonthCardGiftEntry';
-import type { IMonthCardGiftEntryArt } from './MonthCardGiftEntry';
+import { MonthCardGiftEntry, type IMonthCardGiftEntryArt } from './MonthCardGiftEntry';
 import { entryPosition } from './MonthCardGiftLayout';
-import { monthCardGiftRepository } from './MonthCardGiftRepository';
-import type { IMonthCardGiftRepository } from './MonthCardGiftRepository';
-import {
-    buildView,
-    buildViews,
-    mustTakeDailyRewardFirst,
-} from './MonthCardGiftTable';
-import type { IMonthCardGiftSnapshot, IMonthCardGiftView } from './MonthCardGiftTable';
+import { monthCardGiftRepository, type IMonthCardGiftRepository } from './MonthCardGiftRepository';
+import { buildView, buildViews, mustTakeDailyRewardFirst, type IMonthCardGiftSnapshot, type IMonthCardGiftView } from './MonthCardGiftTable';
 import { MONTHCARD_TEXTS } from './MonthCardGiftTexts';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
@@ -138,7 +132,8 @@ export class MonthCardGiftPage extends PopupBase {
     /** 预加载月卡图与奖励图标。 */
     private async loadArt(views: readonly IMonthCardGiftView[]): Promise<void> {
         await Promise.all(MONTHCARD_FRAME_NAMES.map(async (name) => {
-            const frame = await loadArt(name, MONTHCARD_ART_ROOT);
+            const ref = monthCardArtRef(name);
+            const frame = await loadArt(ref.name, ref.root);
             if (frame) this.frames.set(name, frame);
         }));
 

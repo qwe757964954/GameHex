@@ -22,8 +22,8 @@
 import {
     MAIN_CHEST_ART_ROOT,
     MAIN_HUD_ART_ROOT,
-    MAIN_POPUP_ART_ROOT,
     ROLE_ART_ROOT,
+    UI_PANEL_ART_ROOT,
 } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../common/CommonArt';
 
@@ -35,9 +35,9 @@ export const FRIEND_ART = {
     lvTag: 'hud_level_bg',
     lvTagRoot: MAIN_HUD_ART_ROOT,
     panelBg: 'bg',
-    panelBgRoot: MAIN_POPUP_ART_ROOT,
+    panelBgRoot: UI_PANEL_ART_ROOT,
     titleBg: 'title',
-    titleBgRoot: MAIN_POPUP_ART_ROOT,
+    titleBgRoot: UI_PANEL_ART_ROOT,
     /** 主按钮底图（main 图集金色小按钮）。 */
     btnGold: 'chest_btn_gold',
     btnGoldRoot: MAIN_CHEST_ART_ROOT,

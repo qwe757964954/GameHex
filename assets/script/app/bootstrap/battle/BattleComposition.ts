@@ -20,8 +20,7 @@ import { ZC_BATTLE_EVENTS, type IZCBattleShowTip } from '../../zcds/application/
 import { createZCBattleSession } from '../../zcds/application/ZCBattlePreparation';
 import type { IZCBattleRuntimeServices } from '../../zcds/application/ZCBattleRuntimeContract';
 import { ZCBattleRuntimeController } from '../../zcds/application/ZCBattleRuntimeController';
-import type { IZCBattleSettlementServices } from '../../zcds/application/ZCBattleSettlementController';
-import { ZCBattleSettlementController } from '../../zcds/application/ZCBattleSettlementController';
+import { type IZCBattleSettlementServices, ZCBattleSettlementController } from '../../zcds/application/ZCBattleSettlementController';
 import type { IZCGameEntry, ZCGameEntryParams } from '../../zcds/application/ZCGameEntry';
 import { GuideComposition } from '../guide/GuideComposition';
 import { BattlePopupHost } from './BattlePopupHost';

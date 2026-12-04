@@ -35,8 +35,7 @@
 
 import type { SpriteFrame } from 'cc';
 import { loadArt } from '../card/CardLineupIcons';
-import { leagueRewardIconRef } from './LeagueArt';
-import type { ILeagueGoodsInfo } from './LeagueArt';
+import { leagueRewardIconRef, type ILeagueGoodsInfo } from './LeagueArt';
 import {
     qualityFrameLevel,
     QUALITY_FRAME_NAMES,

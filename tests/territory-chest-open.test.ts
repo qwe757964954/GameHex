@@ -686,7 +686,7 @@ test('点开宝箱那一下就关遮罩：等奖励回包才关会慢一个往�
     const at = body.indexOf('onChestTapIntent = (');
     assert.ok(at > 0, '缺少 onChestTapIntent');
     const tap = body.slice(at, body.indexOf('private openChestPresentation(', at));
-    assert.match(tap, /intent\.kind !== 'siteTap'/, '随机格是喷资源那一路，不归它管');
+    assert.match(tap, /intent\.kind !== TerritoryIntent\.SiteTap/, '随机格是喷资源那一路，不归它管');
     assert.match(tap, /progress\.isCellUnlocked\(intent\.cellId\)/, '只在第二步（已翻出）开窗口');
     assert.match(tap, /\|\| progress\.isOwned\(intent\.cellId\)/, '已领过的格子不开');
     // 开卡格 / 已打通的资源格也是「已解锁未拥有」：不限定在宝箱上会把 5-1 点关卡格也当成开箱

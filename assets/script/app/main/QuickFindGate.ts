@@ -3,8 +3,7 @@
  * 解锁由账号级存档记住、跨章节常驻；belond=0 只作条件载体。表缺行按未解锁。
  */
 
-import { findOpenRowByRefId, resolveOpenRowGate } from './ChestEntryGate';
-import type { EntranceRowGate } from './ChestEntryGate';
+import { findOpenRowByRefId, resolveOpenRowGate, type EntranceRowGate } from './ChestEntryGate';
 import type { EntrancePlayerState, EntranceVisibleRow } from './MainEntranceVisible';
 
 /** 「快速寻敌」在 open 表的行；belond = 0，纯条件载体。 */

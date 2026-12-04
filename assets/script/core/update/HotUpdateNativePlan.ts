@@ -1,5 +1,4 @@
-import { HOT_UPDATE_NATIVE_SCHEMA_VERSION, HotUpdatePlatform } from './HotUpdateTypes';
-import type { IHotUpdateNativePlan } from './HotUpdateTypes';
+import { HOT_UPDATE_NATIVE_SCHEMA_VERSION, HotUpdatePlatform, type IHotUpdateNativePlan } from './HotUpdateTypes';
 import { assertRemoteUrl, compareVersion } from './HotUpdateManifest';
 
 const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]{1,96}$/;

@@ -141,7 +141,7 @@ test('★★★三段必须按序串：地块生成 → 推镜 + 提示条 → �
     assert.ok(approachAt < introAt, '云层过场必须排在推镜之后 —— 这就是这条需求的本体');
     // 第三段收尾才允许跳转，且跳转只有一个出口。
     assert.ok(introAt < navAt, '先把过场演起来，再交去向');
-    assert.equal(pageSource.match(/kind: 'enterBattle'/g)?.length, 1,
+    assert.equal(pageSource.match(/kind: TerritoryIntent\.EnterBattle/g)?.length, 1,
         '战斗跳转必须只有一个出口');
 });
 

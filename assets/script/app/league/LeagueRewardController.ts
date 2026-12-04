@@ -1,11 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import {
-    LeagueRewardEvent,
-    type ILeagueRewardIntent,
-    type LeagueRewardAction,
-    type LeagueRewardOutput,
-} from './LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardIntent, type LeagueRewardActionEvent, type LeagueRewardOutputEvent, LeagueRewardOutput, LeagueRewardAction } from './LeagueRewardEvents';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
@@ -30,7 +25,7 @@ export class LeagueRewardController extends ControllerBase {
         void this.execute(event.action);
     };
 
-    private async execute(action: LeagueRewardAction): Promise<void> {
+    private async execute(action: LeagueRewardActionEvent): Promise<void> {
         this.busy = true;
         let result: ILeagueRewardResult = { status: NetRequestStatus.Failed, rewards: [] };
         try {
@@ -42,19 +37,19 @@ export class LeagueRewardController extends ControllerBase {
         }
         if (this.isDisposed) return;
         if (result.status === NetRequestStatus.Ok && result.rewards.length > 0) {
-            EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: 'reward', rewards: result.rewards } satisfies LeagueRewardOutput, this);
+            EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: LeagueRewardOutput.Reward, rewards: result.rewards } satisfies LeagueRewardOutputEvent, this);
         }
         EventMgr.instance.emit(LeagueRewardEvent.Completed, { status: result.status });
     }
 
-    private request(action: LeagueRewardAction): Promise<ILeagueRewardResult> {
+    private request(action: LeagueRewardActionEvent): Promise<ILeagueRewardResult> {
         const repository = this.options.repository;
         switch (action.kind) {
-            case 'store': return repository.buyStoreGoods(action.id, this);
-            case 'bargain': return repository.requestBargain(action.buy, this);
-            case 'task': return repository.requestTaskReward(action.resId, this);
-            case 'progress': return repository.requestTaskProgressReward(action.subType, this);
-            case 'sweep': return repository.requestSweep(this);
+            case LeagueRewardAction.Store: return repository.buyStoreGoods(action.id, this);
+            case LeagueRewardAction.Bargain: return repository.requestBargain(action.buy, this);
+            case LeagueRewardAction.Task: return repository.requestTaskReward(action.resId, this);
+            case LeagueRewardAction.Progress: return repository.requestTaskProgressReward(action.subType, this);
+            case LeagueRewardAction.Sweep: return repository.requestSweep(this);
         }
     }
 }

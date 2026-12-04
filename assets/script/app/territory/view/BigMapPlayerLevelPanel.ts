@@ -3,9 +3,8 @@ import {
     _decorator, Button, Label, Node, Sprite, SpriteFrame,
 } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
-import { TerritoryUiEvent } from '../application/TerritoryEvents';
-import { RewardItemView } from '../../common/RewardItemView';
-import type { IRewardItemData } from '../../common/RewardItemView';
+import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvents';
+import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 
 const { ccclass, property } = _decorator;
@@ -111,7 +110,7 @@ export class BigMapPlayerLevelPanel extends PopupBase {
 
     protected onClose(): void {
         this.lastContent = null;
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeDetail' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.CloseDetail } });
     }
 
     /**
@@ -177,11 +176,11 @@ export class BigMapPlayerLevelPanel extends PopupBase {
     }
 
     private handleScout(): void {
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'scout' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.Scout } });
     }
 
     private handleFight(): void {
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'battle' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.Battle } });
     }
 
     private handleClose(): void {

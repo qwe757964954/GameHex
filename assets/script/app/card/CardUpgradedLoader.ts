@@ -1,8 +1,7 @@
 import { Prefab, type SpriteFrame } from 'cc';
 import { scopeAssetService, type AssetService } from '../../core/asset/AssetService';
 import type { ResourceScope } from '../../core/asset/ResourceScope';
-import type { ZCCardRarity, ZCDeckCard } from './CardLineupTypes';
-import type { ZCCardClass } from './CardLineupTypes';
+import { ZCCardClass, type ZCCardRarity, type ZCDeckCard } from './CardLineupTypes';
 import { loadArt, loadIconByArtPath } from './CardLineupIcons';
 
 /** 品级 → 蓝湖「卡牌详情」皮肤编号；金/橙=01、蓝=02、紫=03、绿=04。 */
@@ -14,10 +13,10 @@ const RARITY_SKIN: Record<ZCCardRarity, string> = {
 };
 
 const CLASS_ICON: Record<ZCCardClass, string> = {
-    warrior: 'icons/card/yx_zhiye_zs',
-    mage: 'icons/card/yx_zhiye_fs',
-    archer: 'icons/card/yx_zhiye_ss',
-    tank: 'icons/card/yx_zhiye_tk',
+    [ZCCardClass.Warrior]: 'icons/card/yx_zhiye_zs',
+    [ZCCardClass.Mage]: 'icons/card/yx_zhiye_fs',
+    [ZCCardClass.Archer]: 'icons/card/yx_zhiye_ss',
+    [ZCCardClass.Tank]: 'icons/card/yx_zhiye_tk',
 };
 
 const UPGRADE_POPUP_ROOT = 'image/carddetail/upgrade_popup';

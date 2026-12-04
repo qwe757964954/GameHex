@@ -19,16 +19,7 @@ import { CacheMgr } from '../net/CacheMgr';
 import { PopupManager } from '../../framework/ui/PopupManager';
 import { PopupLayer } from '../../framework/ui/PopupDef';
 import { FirstRechargePage } from './FirstRechargePage';
-import {
-    deriveMaxChallengeLevel,
-    EMPTY_BATTLE_RESULT,
-    isNewDay,
-    parseGuankaLevelRow,
-    resolveFirstRechargeTrigger,
-    shouldMarkNewDay,
-    startOfDayMs,
-} from './FirstRechargeTrigger';
-import type { FirstRechargeTriggerReason, IFirstRechargeBattleResult } from './FirstRechargeTrigger';
+import { deriveMaxChallengeLevel, EMPTY_BATTLE_RESULT, isNewDay, parseGuankaLevelRow, resolveFirstRechargeTrigger, shouldMarkNewDay, startOfDayMs, type FirstRechargeTriggerReason, type IFirstRechargeBattleResult } from './FirstRechargeTrigger';
 
 /** 关卡配置表名（`assets/remoteRef/guankaReward.json`）。 */
 const GUANKA_REWARD_TABLE = 'guankaReward';

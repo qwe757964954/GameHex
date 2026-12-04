@@ -12,7 +12,7 @@ import { BIGMAP_SKIN_COLORS, fitBigMapSprite, requireBigMapTransform } from './B
 import { BigMapBasePlot } from './BigMapBasePlot';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent } from '../application/BigMapEvents';
+import { BigMapUiEvent, BigMapIntent } from '../application/BigMapEvents';
 
 const { ccclass, property } = _decorator;
 
@@ -102,7 +102,6 @@ export class BigMapBaseView extends Component {
     /** 移建态落得下的格子（红绿预判；非移建态恒空）。 */
     private moveable: Set<number> = new Set();
 
-
     protected onLoad(): void {
         const viewport = this.viewport.node;
         viewport.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
@@ -153,7 +152,7 @@ export class BigMapBaseView extends Component {
         this.gesture = 'dragging';
         this.dragBuildingId = cell?.buildingId ?? 0;
         this.ghostHexId = cell?.hexId ?? -1;
-        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'moveBegin', instanceId } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.MoveBegin, instanceId } });
         //乐观窗口先用现有数据画一帧，controller 回 render（moveable 下发）后再精确红绿。
         this.refreshGhost();
     }
@@ -683,7 +682,7 @@ export class BigMapBaseView extends Component {
             if (!slot || !slot.root.active) continue;
             if (this.hitSprite(slot.resource, screen)) {
                 const cell = this.cells.find((item) => item.hexId === hexId);
-                if (cell && cell.stored > 0) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'harvest', instanceId: cell.instanceId } });
+                if (cell && cell.stored > 0) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.Harvest, instanceId: cell.instanceId } });
                 return;
             }
             if (this.hitSprite(slot.icon, screen) || this.hitSprite(slot.badge, screen)) {
@@ -699,12 +698,12 @@ export class BigMapBaseView extends Component {
         //点到格子外 = 点空地：非模态建筑卡没有"点空白关闭"的天然时机，
         //这里补上 —— 否则选中态和卡片会一直挂着。摆放 / 搬移态不打断（那两手势还没结束）。
         if (this.selectedHexId >= 0 && this.pendingBuildingId === 0 && !this.moving) {
-            EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'clear' } });
+            EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.Clear } });
         }
     }
 
     private tapPlot(hexId: number): void {
-        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'plotTap', hexId } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.PlotTap, hexId } });
     }
 
     private onTouchCancel(): void {

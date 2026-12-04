@@ -4,7 +4,7 @@ import {
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
-import { RoleEvent } from './RoleEvents';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import {
     EQUIP_DECOMPOSE_MAX,
     autoSelectDecompose,
@@ -12,13 +12,12 @@ import {
     toggleDecomposeSelection,
     type IEquipDecomposeFilter,
 } from './EquipDecomposeTable';
-import type { IRoleDecomposeResult, IRoleGemEntry } from './RoleTypes';
+import { RoleBagKind, type IRoleDecomposeResult, type IRoleGemEntry, type IRoleBagEntry, type RoleBagTabId } from './RoleTypes';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { roleRepository } from './RoleRepository';
 import { loadRoleBagIcon, loadRoleQualityFrame } from './RoleArtLoader';
 import { bagCountText, bagRankText } from './RoleTable';
 import { ROLE_TEXTS } from './RoleTexts';
-import type { IRoleBagEntry, RoleBagTabId } from './RoleTypes';
 import { RoleBagItem } from './RoleBagItem';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
@@ -335,7 +334,7 @@ export class RoleBagPanel extends Component {
         if (this.decomposeBusy || this.selectedIds.size === 0) return;
         this.decomposeBusy = true;
         this.updateBar();
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'decompose', ids: Array.from(this.selectedIds) });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Decompose, ids: Array.from(this.selectedIds) });
     }
 
     /** 底部操作条：已选件数 / 预计返还 / 分解按钮文案。 */
@@ -392,7 +391,7 @@ export class RoleBagPanel extends Component {
             return;
         }
 
-        const gem = entry.kind === 'gem' ? entry as IRoleGemEntry : null;
+        const gem = entry.kind === RoleBagKind.Gem ? entry as IRoleGemEntry : null;
         const checked = this.decomposing && !!entry.uniqueId && this.selectedIds.has(entry.uniqueId);
         item.render(
             this.qualityFrames.get(entry.quality) ?? null,
@@ -432,12 +431,12 @@ export class RoleBagPanel extends Component {
             this.updateBar();
             return;
         }
-        if (entry.kind === 'gem') {
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: 'gem', id: (entry as IRoleGemEntry).gemId });
+        if (entry.kind === RoleBagKind.Gem) {
+            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Gem, id: (entry as IRoleGemEntry).gemId });
             return;
         }
-        if (entry.kind === 'equip') {
-            if (entry.uniqueId) EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equip', id: entry.uniqueId });
+        if (entry.kind === RoleBagKind.Equip) {
+            if (entry.uniqueId) EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Equip, id: entry.uniqueId });
             return;
         }
         void ItemInfoPage.open({

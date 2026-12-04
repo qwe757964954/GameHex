@@ -1,8 +1,7 @@
 import { _decorator, Button, Label, Node, ProgressBar, SpriteFrame, UITransform } from 'cc';
 import { POPUP_BLANK_CATCHER, PopupBase } from '../../framework/ui/PopupBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { TerritoryUiEvent, TerritoryViewEvent } from '../territory/application/TerritoryEvents';
-import type { ITerritoryCommandEvent, ITerritoryRenderEvent } from '../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryCommandEvent, type ITerritoryRenderEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 import { findHighestPassedTerritoryLevel } from '../territory/model/TerritoryStageBinding';
 import { TerritoryChapterInfoRepository } from '../territory/application/TerritoryChapterInfoRepository';
 import { routedLoad } from '../common/RoutedResource';
@@ -11,37 +10,12 @@ import { MonthCardGiftPage } from '../monthcard/MonthCardGiftPage';
 import { TICK_SECONDS } from '../../core/time/TimeMs';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { HJ_COST_ICON_PATH, hjSharedPath } from './HangArt';
-import {
-    HJ_DEFAULT_GEAR_INDEX,
-    contentCenterOffsetY,
-    formatHms,
-    gearLabel,
-    idleCappedMs,
-    idleElapsedMs,
-    idleProgress01,
-    idleReachedMax,
-    nextGearIndex,
-    perHourText,
-    rewardAt,
-} from './HangTable';
-import type { IHjLocalBox, IHjReward } from './HangTable';
-import {
-    adCountTextOf,
-    costTextOf,
-    freePageOf,
-    goodsOf,
-    hangRepository,
-    monthCardBarVisibleOf,
-    monthCardPriceTextOf,
-    readRoleState,
-    rewardIconRefOf,
-    subscribeRoleChange,
-    sweepTimesOf,
-} from './HangRepository';
-import type { IHangSnapshot } from './HangRepository';
+import { HJ_DEFAULT_GEAR_INDEX, contentCenterOffsetY, formatHms, gearLabel, idleCappedMs, idleElapsedMs, idleProgress01, idleReachedMax, nextGearIndex, perHourText, rewardAt, type IHjLocalBox, type IHjReward } from './HangTable';
+import { adCountTextOf, costTextOf, freePageOf, goodsOf, hangRepository, monthCardBarVisibleOf, monthCardPriceTextOf, readRoleState, rewardIconRefOf, subscribeRoleChange, sweepTimesOf, type IHangSnapshot } from './HangRepository';
 import { HangGainItem } from './HangGainItem';
 import { HangGearSwitch } from './HangGearSwitch';
 import { HangSweepButton } from './HangSweepButton';
+import { TerritoryModelOutput } from '../territory/application/TerritoryModel';
 
 const { ccclass, property } = _decorator;
 
@@ -330,7 +304,7 @@ export class HangPage extends PopupBase {
      * 客户端不重读就只能一直显示打开弹窗那一刻的旧值（症状 =「次数接了但看着没接」）。
      */
     private _onTerritoryCommand(event: ITerritoryCommandEvent): void {
-        if (event.command.kind !== 'rewards') return;
+        if (event.command.kind !== TerritoryModelOutput.Rewards) return;
         const next = this._serverIdleStartMs();
         if (next !== null && next !== this._startMs) {
             this._startMs = next;
@@ -541,7 +515,7 @@ export class HangPage extends PopupBase {
      */
     private _onTapClaim(): void {
         if (this._busy) return;
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'claimIdleRewards' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.ClaimIdleRewards } });
     }
 
     /**
@@ -571,7 +545,7 @@ export class HangPage extends PopupBase {
         if (this._lastSweepMs > 0 && now - this._lastSweepMs < SWEEP_DEBOUNCE_MS) return;
         this._lastSweepMs = now;
         EventMgr.instance.emit(TerritoryUiEvent.Intent, {
-            intent: { kind: 'sweepChapter', times: sweepTimesOf(this._gearIndex) },
+            intent: { kind: TerritoryIntent.SweepChapter, times: sweepTimesOf(this._gearIndex) },
         });
     }
 

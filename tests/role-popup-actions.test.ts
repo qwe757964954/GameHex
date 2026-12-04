@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { RoleEvent } from '../assets/script/app/role/RoleEvents';
+import { RoleEvent, RoleIntent } from '../assets/script/app/role/RoleEvents';
 import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IEquipWashPopupOpenParams } from '../assets/script/app/role/EquipWashPopup';
@@ -32,7 +33,8 @@ function loadPopup<T>(name: string, modules: Record<string, unknown>) {
                 '/PopupDef': { PopupCloseReason: { Manual: 'manual' } },
                 '/EventMgr': { EventMgr },
                 '/FW': { FW: { showTip: (text: string) => tips.push(text), playSound: () => undefined } },
-                '/RoleEvents': { RoleEvent },
+                '/RoleEvents': { RoleEvent, RoleIntent },
+                '/NetResult': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
                 '/RoleTexts': { ROLE_TEXTS, roleQualityName },
                 '/RoleArtLoader': {},

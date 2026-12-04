@@ -232,12 +232,19 @@ interface IZCNeutralRewardFxCoin {
     readonly opacity: UIOpacity;
     readonly index: number;
 }
+/** IZCNeutralRewardFxEntry 的 kind 取值。 */
+enum ZCNeutralRewardFxEntry {
+    Gold = 'gold',
+    Artifact = 'artifact',
+}
+
+
 
 interface IZCNeutralRewardFxEntry {
     readonly root: Node;
     readonly id: number;
     readonly startedAt: number;
-    readonly kind: 'gold' | 'artifact';
+    readonly kind: ZCNeutralRewardFxEntry.Gold | ZCNeutralRewardFxEntry.Artifact;
     readonly seed: number;
     readonly start: Readonly<{ x: number; y: number }>;
     readonly target: Readonly<{ x: number; y: number }>;
@@ -309,7 +316,7 @@ export class ZCNeutralRewardFx {
             if (!entry) {
                 const start = resolveStart(event.hexId);
                 if (!start) continue;
-                const target = kind === 'gold' ? targets.coinPanel : targets.artifactSlot;
+                const target = kind === ZCNeutralRewardFxEntry.Gold ? targets.coinPanel : targets.artifactSlot;
                 if (!target) continue;
                 entry = this.buildEntry(event, kind, start, target);
                 if (!entry) continue;
@@ -328,16 +335,16 @@ export class ZCNeutralRewardFx {
     }
 
     /** 哪种资源播哪种飞行（按资源项的表现键判）；其余（建筑激活 / 兵力出生）不在本类。*/
-    private kindOf(itemId: number): 'gold' | 'artifact' | null {
+    private kindOf(itemId: number): ZCNeutralRewardFxEntry | null {
         const visual = neutralResourceVisualOf(itemId);
-        if (visual === ZCNeutralResourceVisual.Gold || visual === ZCNeutralResourceVisual.Chest) return 'gold';
-        if (visual === ZCNeutralResourceVisual.ArtifactCharge) return 'artifact';
+        if (visual === ZCNeutralResourceVisual.Gold || visual === ZCNeutralResourceVisual.Chest) return ZCNeutralRewardFxEntry.Gold;
+        if (visual === ZCNeutralResourceVisual.ArtifactCharge) return ZCNeutralRewardFxEntry.Artifact;
         return null;
     }
 
     private buildEntry(
         event: Readonly<ZCNeutralReward>,
-        kind: 'gold' | 'artifact',
+        kind: ZCNeutralRewardFxEntry,
         start: Readonly<{ x: number; y: number }>,
         target: Readonly<{ x: number; y: number }>,
     ): IZCNeutralRewardFxEntry | null {
@@ -357,7 +364,7 @@ export class ZCNeutralRewardFx {
         let burst: Sprite | null = null;
         let burstNode: Node | null = null;
         let burstOpacity: UIOpacity | null = null;
-        if (kind === 'gold') {
+        if (kind === ZCNeutralRewardFxEntry.Gold) {
             const built: IZCNeutralRewardFxCoin[] = [];
             for (let index = 0; index < ZC_NEUTRAL_REWARD_COIN_COUNT; index += 1) {
                 built.push(this.createCoin(root, index));
@@ -457,7 +464,7 @@ export class ZCNeutralRewardFx {
     }
 
     private stepEntry(entry: IZCNeutralRewardFxEntry, now: number): void {
-        if (entry.kind === 'gold') {
+        if (entry.kind === ZCNeutralRewardFxEntry.Gold) {
             let anyVisible = false;
             for (const coin of entry.coins) {
                 const frame = neutralRewardCoinFrame(entry.seed, coin.index, entry.startedAt, now, entry.start, entry.target);

@@ -12,7 +12,7 @@ import {
     Widget
 } from 'cc';
 import type { AssetService } from '../../core/asset/AssetService';
-import { ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { ITEM_TABLE, ROLE_PROPERTY_TABLE, ICON_TABLE } from '../../core/config/TableNames';
 import { HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../../core/hex/HexGridLayout';
 import type { GameContext } from '../../core/runtime/GameContext';
 import { GameRoute } from '../../core/runtime/GameRoute';
@@ -114,6 +114,7 @@ import type {
 import type { ITerritoryMapLayout } from '../territory/model/TerritoryMapLayout';
 import {
     TERRITORY_MAP_BOTTOM_INSET,
+    TERRITORY_MAP_SCROLL_SECONDS,
     territoryMapContentPaddingBottom,
     territoryMapContentPaddingTop,
     territoryMapOffsetForCell,
@@ -129,10 +130,7 @@ import {
 } from '../territory/view/TerritoryResourceGain';
 import type { ITerritorySaveOwner } from '../territory/model/TerritorySaveStore';
 import { TerritoryDetailCoordinator } from '../territory/presentation/TerritoryDetailCoordinator';
-import type {
-    IBigMapPlayerLevelContent
-} from '../territory/view/BigMapPlayerLevelPanel';
-import { BigMapPlayerLevelPanel } from '../territory/view/BigMapPlayerLevelPanel';
+import { type IBigMapPlayerLevelContent, BigMapPlayerLevelPanel } from '../territory/view/BigMapPlayerLevelPanel';
 import {
     acquireIntroHud,
     applyIntroHud,
@@ -141,13 +139,10 @@ import {
 } from '../territory/view/TerritoryBattleIntroHud';
 import type { ITerritoryChestIconEntry } from '../territory/view/TerritoryChestView';
 import { TerritoryMapView } from '../territory/view/TerritoryMapView';
-import type { ITerritoryMonsterBoxContent } from '../territory/view/TerritoryMonsterBoxPanel';
-import { TerritoryMonsterBoxPanel } from '../territory/view/TerritoryMonsterBoxPanel';
+import { type ITerritoryMonsterBoxContent, TerritoryMonsterBoxPanel } from '../territory/view/TerritoryMonsterBoxPanel';
 import { HERO_FRAGMENT_BADGE_PREFAB, HeroFragmentBadge, type HeroFragmentBadgeFrames } from './HeroFragmentBadge';
-import type { ILevelInfoContent } from './LevelInfoPanel';
-import { LevelInfoPanel } from './LevelInfoPanel';
-import type { ILevelTipContent, ILevelTipEnemy } from './LevelTipPanel';
-import { LevelTipPanel } from './LevelTipPanel';
+import { type ILevelInfoContent, LevelInfoPanel } from './LevelInfoPanel';
+import { type ILevelTipContent, type ILevelTipEnemy, LevelTipPanel } from './LevelTipPanel';
 import { MainTabHost } from './MainTabHost';
 import { MainTab } from './MainTabModel';
 
@@ -155,14 +150,20 @@ import {
     TerritoryUiEvent, TerritoryViewEvent,
     type ITerritoryCommandEvent,
     type ITerritoryRenderEvent,
-    type TerritoryIntent
+    type TerritoryIntentEvent
 } from '../territory/application/TerritoryEvents';
 import { guideMapFocusCells, isTerritoryChestActionable, type ITerritoryRenderState } from '../territory/application/TerritoryViewState';
-import type { TerritorySite } from '../territory/model/TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from '../territory/model/TerritoryMapConfig';
+import {
+    loadTerritoryPatrolChestAura,
+    loadTerritorySeriesBuilding,
+    type ITerritoryBattleArt,
+} from '../territory/application/TerritoryPageAssets';
+import { territoryMonsterBoxAuraKey, type TerritoryMonsterBoxAuraKey } from '../territory/model/TerritoryMonsterBoxAura';
+import { territorySeriesBuildingPrefabPath } from '../territory/model/TerritorySeriesBuilding';
+import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from '../territory/model/TerritoryMapConfig';
 import { CHEST_EVENTS } from './ChestEvents';
 
-import { ICON_TABLE } from '../../core/config/TableNames';
+import { TerritoryIntent, TerritoryModelOutput, TerritoryViewCommand } from '../territory/application/TerritoryEvents';
 const { ccclass, property } = _decorator;
 /**
  * 顶部 HUD（个人信息框 + 好友 / 邮件 / 排行榜 / 邀请）的节点名。
@@ -360,6 +361,17 @@ export class MainTerritoryMap extends Component {
      */
     private readonly monsterBoxGuardIcons = new Map<string, SpriteFrame | null>();
     private state: ITerritoryRenderState | null = null;
+    /**
+     * 本章按需加载的序列帧美术。
+     *
+     * 页面装配只给静态图（兼几何尺子 + 兜底）；地图拿到 `state` 后按实际宝箱等级 /
+     * `buildingId` 补这两张表，再以覆盖件形式交给 `TerritoryMapView`。没出现的章节
+     * 不会为「本章用不到的 3/4 级光环、篝火、木马」付显存。
+     */
+    private readonly lazyAuraPrefabs = new Map<TerritoryMonsterBoxAuraKey, Prefab>();
+    private readonly lazyAuraLoading = new Set<TerritoryMonsterBoxAuraKey>();
+    private readonly lazySeriesPrefabs = new Map<number, Prefab>();
+    private readonly lazySeriesLoading = new Set<number>();
     /**
      * 玩家本人头像（与左上角玩家卡同源）：未通关 PVP 气泡复用；等级由 {@link playerProfileSource} 注入。
      * 取不到时气泡退回「PVP」文字胶囊。
@@ -567,12 +579,22 @@ export class MainTerritoryMap extends Component {
             dissolveBody: 'cloud_dissolve_body_',
             dissolveShadow: 'cloud_dissolve_shadow_',
         } as const;
+        // 只点名运行期真正消费的 14 张。目录里的 `cloud_idle_0..4` / `cloud_dissolve_0..1`
+        // 是拆图母版（`tools/split_cloud_layers.py` 的输入），`loadDir` 会把它们一起打进内存。
+        const runtimeNames = [
+            ...Array.from({ length: 5 }, (_, index) => `${groups.body}${index}`),
+            ...Array.from({ length: 5 }, (_, index) => `${groups.shadow}${index}`),
+            ...Array.from({ length: 2 }, (_, index) => `${groups.dissolveBody}${index}`),
+            ...Array.from({ length: 2 }, (_, index) => `${groups.dissolveShadow}${index}`),
+        ];
         let frames: SpriteFrame[] = [];
         try {
-            frames = (await this.assets.loadDir(TERRITORY_CLOUD_ART_ROOT, SpriteFrame) ?? [])
-                .filter((frame) => !!frame?.name);
+            const loaded = await Promise.all(runtimeNames.map((name) =>
+                this.assets.load(spriteFramePath(TERRITORY_CLOUD_ART_ROOT, name), SpriteFrame)
+                    .catch(() => null)));
+            frames = loaded.filter((frame): frame is SpriteFrame => !!frame?.name);
         } catch {
-            // 目录整个没导入 ⇒ 下面统一按"全是空数组"降级。
+            // 索引异常 ⇒ 下面统一按"全是空数组"降级。
         }
         const pick = (prefix: string): SpriteFrame[] => frames
             .filter((frame) => frame.name.startsWith(prefix))
@@ -763,24 +785,87 @@ export class MainTerritoryMap extends Component {
     // 渲染（Passive View：幂等全量赋值，不读上一次状态）
     // ============================================================
 
-    private sendIntent(intent: TerritoryIntent): void {
+    private sendIntent(intent: TerritoryIntentEvent): void {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent });
     }
 
     private onRender(event: ITerritoryRenderEvent): void {
         this.state = event.state;
+        this.ensureLazyTerritoryArt(event.state);
         this.renderAll();
+    }
+
+    /**
+     * 只为**本章实际会出现**的序列帧美术发起加载。
+     *
+     * · 光环：`state.monsterBoxes` 是服务端权威等级；只有 3/4 级才需要对应档。
+     * · 序列帧建筑：扫固定站点 + 随机据点的 `buildingId`，只加载清单里命中的 id。
+     *
+     * 已缓存 / 正在加载的档直接跳过；完成后再 `renderAll()` 一次，让目标格从静态图切到动画。
+     */
+    private ensureLazyTerritoryArt(state: ITerritoryRenderState): void {
+        if (!state.ready || !state.map) return;
+        for (const box of state.monsterBoxes) {
+            const key = territoryMonsterBoxAuraKey(box.lv);
+            if (key) this.requestLazyAura(key);
+        }
+        for (const buildId of this.seriesBuildingIdsOf(state.map)) {
+            this.requestLazySeries(buildId);
+        }
+    }
+
+    private seriesBuildingIdsOf(map: TerritoryMapConfig): ReadonlySet<number> {
+        const ids = new Set<number>();
+        const add = (raw: string | undefined): void => {
+            const buildId = Number(raw);
+            if (Number.isFinite(buildId) && territorySeriesBuildingPrefabPath(buildId)) ids.add(buildId);
+        };
+        for (const site of map.sites) add(site.buildingId);
+        for (const buildId of Object.values(map.randomSites?.buildingIds ?? {})) add(buildId);
+        return ids;
+    }
+
+    private requestLazyAura(key: TerritoryMonsterBoxAuraKey): void {
+        if (this.lazyAuraPrefabs.has(key) || this.lazyAuraLoading.has(key)) return;
+        this.lazyAuraLoading.add(key);
+        void loadTerritoryPatrolChestAura(this.assets, key, true).then((prefab) => {
+            this.lazyAuraLoading.delete(key);
+            if (!prefab || !this.isValid) return;
+            this.lazyAuraPrefabs.set(key, prefab);
+            if (this.state) this.renderAll();
+        });
+    }
+
+    private requestLazySeries(buildId: number): void {
+        if (this.lazySeriesPrefabs.has(buildId) || this.lazySeriesLoading.has(buildId)) return;
+        this.lazySeriesLoading.add(buildId);
+        void loadTerritorySeriesBuilding(this.assets, buildId).then((prefab) => {
+            this.lazySeriesLoading.delete(buildId);
+            if (!prefab || !this.isValid) return;
+            this.lazySeriesPrefabs.set(buildId, prefab);
+            if (this.state) this.renderAll();
+        });
+    }
+
+    /** 页面给的美术包 + 本章懒加载补进来的两档序列帧；没有补件时原对象直出，不额外分配。 */
+    private lazyArtOf(base: ITerritoryBattleArt): ITerritoryBattleArt {
+        if (!this.lazyAuraPrefabs.size && !this.lazySeriesPrefabs.size) return base;
+        const patrolChestAuras = new Map(base.patrolChestAuras ?? []);
+        for (const [key, prefab] of this.lazyAuraPrefabs) patrolChestAuras.set(key, prefab);
+        const seriesBuildings = new Map(base.seriesBuildings ?? []);
+        for (const [buildId, prefab] of this.lazySeriesPrefabs) seriesBuildings.set(buildId, prefab);
+        return { ...base, patrolChestAuras, seriesBuildings };
     }
 
     private onCommand(event: ITerritoryCommandEvent): void {
         const command = event.command;
         switch (command.kind) {
-            case 'navigate': this.battleReady = command.ready ?? null; this.onNavigateToBattle(command.payload); break;
-            case 'tip': this.onShowTip(command.payload); break;
-            case 'rewards': this.onShowRewards(command.payload); break;
-            case 'busy': this.onSetBusy(command.payload); break;
-            case 'prepareBattle': this.sessionAssets.pauseWarmup?.(); break;
-            case 'focusCell':
+            case TerritoryViewCommand.Navigate: this.battleReady = command.ready ?? null; this.onNavigateToBattle(command.payload); break;
+            case TerritoryModelOutput.Tip: this.onShowTip(command.payload); break;
+            case TerritoryModelOutput.Rewards: this.onShowRewards(command.payload); break;
+            case TerritoryModelOutput.Busy: this.onSetBusy(command.payload); break;
+            case TerritoryViewCommand.PrepareBattle: this.sessionAssets.pauseWarmup?.(); break;
+            case TerritoryViewCommand.FocusCell:
                 if (this.state) {
                     this.scrollToCell(command.cellId, this.state.layout);
                     // 回城 / 引导指定的这一格：打赢了就接着指路下一格（第 104 批）。
@@ -788,7 +873,7 @@ export class MainTerritoryMap extends Component {
                 }
                 break;
             // 玩家点了章节按钮（含章节选择弹窗里回到已通过的章节）⇒ 播「镜头上移、新章居中」。
-            case 'chapterSwitch': this.beginChapterSwitch(command.fromChapterId, command.toChapterId); break;
+            case TerritoryModelOutput.ChapterSwitch: this.beginChapterSwitch(command.fromChapterId, command.toChapterId); break;
         }
     }
 
@@ -1041,7 +1126,7 @@ export class MainTerritoryMap extends Component {
             });
         } else {
             // 首领关（`mode = defence`，塔防类）不经过匹配，直进战场。
-            EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'enterBattle', payload: nav.payload } });
+            EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.EnterBattle, payload: nav.payload } });
         }
         // 订阅必须在 `navigate` **之后**（同一帧）：`changeProcedure` 开头会
         //    `cancelPendingSwitch()`，那一下会把**上一次**切换的失败同步播给所有订阅者 ——
@@ -1093,7 +1178,7 @@ export class MainTerritoryMap extends Component {
         this.battleIntro = null;
         this.battleIntroLeftover = null;
         this.restoreBattleIntroScene(hud);
-        this.sendIntent({ kind: 'cancelBattleStart' });
+        this.sendIntent({ kind: TerritoryIntent.CancelBattleStart });
         FW.showTip(COMMON_TEXTS.territoryBattleEnterFailed);
     }
 
@@ -1345,7 +1430,7 @@ export class MainTerritoryMap extends Component {
         // 顺序是硬要求：**先说明「这是程序关的」，再关** —— 否则 `onClose` 会发 `closeDetail`，
         // model 默认解释成「玩家放弃了这一格」⇒ 交互号变更 ⇒ 在途开战回包被判过期 ⇒ 过场干等超时。
         // 症状：回包日志打出来了，人却没进战斗。
-        this.sendIntent({ kind: 'keepBattleRequest' });
+        this.sendIntent({ kind: TerritoryIntent.KeepBattleRequest });
         this.closePopup(LevelInfoPanel);
         this.closePopup(LevelTipPanel);
         PopupManager.inst.closeByClass(TerritoryMonsterBoxPanel);
@@ -1407,7 +1492,7 @@ export class MainTerritoryMap extends Component {
         this.battleIntroLeftover = null;
         if (intro) this.restoreBattleIntroScene(intro.hud);
         else this.restoreBattleIntroScene([]);
-        this.sendIntent({ kind: 'cancelBattleStart' });
+        this.sendIntent({ kind: TerritoryIntent.CancelBattleStart });
     }
 
     /**
@@ -1549,7 +1634,7 @@ export class MainTerritoryMap extends Component {
             isInitialCellSync: state.isInitialCellSync,
             map: state.map,
             layout: state.layout,
-            art: state.art,
+            art: this.lazyArtOf(state.art),
             // 未通关 PVP 气泡复用左上角玩家卡的头像与等级：头像由页面按注入源异步取，
             // 等级每帧现读注入源（升级后由组合层调 `refreshPlayerBubble` 补一帧）。
             playerPortrait: this.playerPortrait,
@@ -1602,7 +1687,12 @@ export class MainTerritoryMap extends Component {
                     stageByCell: state.stageByCell,
                     randomResourceOpenableCells: state.randomResourceOpenableCells,
                 }).cellId;
-            this.scrollToCell(cellId, state.layout);
+            // 这一拍**瞬时落位**（时长 0），不走平滑，两种情形各有一条硬理由：
+            //   · 进页面 / 换章：页面刚出现（换章还盖着转场），从原点滑过几屏会读成"镜头乱跑"；
+            //   · 战斗回城：紧接着 `emitChestDropFlight` 要量格心世界坐标当宝箱起飞点，
+            //     镜头还在动就会量到半路（`cellWorldPoint` 读的是 content 的当前世界变换）。
+            // 「挪到下一个地块」的平滑在 `focusCell` 命令与 `stepGuideAdvance` 那两处。
+            this.scrollToCell(cellId, state.layout, 0, 0);
             // 回城落在战果格上：这一格打完之后就不再是"接下来该做的事"（第 104 批）。
             // 不停表也不当帧走 —— 交给 `stepGuideAdvance` 先停 1.2s（让收地 / 换色演完）再挪。
             if (focus && focus.chapterId === state.chapterId) this.queueVictoryAdvance(cellId);
@@ -1883,7 +1973,18 @@ export class MainTerritoryMap extends Component {
         };
     }
 
-    private scrollToCell(cellId: number, layout: ITerritoryMapLayout, retry = 0): void {
+    /**
+     * 把镜头滚到某一格（居中 + 挂引导抖动）。
+     *
+     * @param seconds 滚动时长；0 = 瞬时落位。默认走 {@link TERRITORY_MAP_SCROLL_SECONDS}
+     *   （引擎缓动），只有"进页面 / 换章 / 回城"三处显式传 0，理由见那个常量。
+     */
+    private scrollToCell(
+        cellId: number,
+        layout: ITerritoryMapLayout,
+        retry = 0,
+        seconds = TERRITORY_MAP_SCROLL_SECONDS,
+    ): void {
         const viewport = this.mapScrollView.node.getComponent(UITransform);
         const size = viewport.contentSize;
         // 两份留白必须与内容层**同源**：`territoryMapOffsetForCell` 用它们算可滚上限，
@@ -1893,7 +1994,9 @@ export class MainTerritoryMap extends Component {
                 paddingTop: this.mapView?.contentPaddingTop,
         });
         this.mapScrollView.stopAutoScroll();
-        this.mapScrollView.scrollToOffset(new Vec2(offset.x, offset.y), 0);
+        // 第二参是**时长**（不是速度档）：原来恒传 0 ⇒ 一帧之内换画面，就是用户说的「跳过去」。
+        // 第三参 `attenuated` 打开引擎自带的缓入缓出，别改成 false（匀速起停会有"顿一下"）。
+        this.mapScrollView.scrollToOffset(new Vec2(offset.x, offset.y), seconds, true);
         // 镜头停在这一格 ⇒ 给这一格挂「引导抖动」（第 102 批）。
         // 只有这一处：**镜头居中**是唯一触发条件（需求「只有居中的那个才有引导抖动动画」），
         // 所以放在滚动的收口处，进页面 / 换章 / 快速寻敌 / 回城四条路径自动一致。
@@ -1901,7 +2004,8 @@ export class MainTerritoryMap extends Component {
         // 首屏 Widget 可能尚未撑开视口；组件调度随销毁取消，换章后丢弃旧布局。
         if ((size.width <= 0 || size.height <= 0) && retry < 3) {
             this.scheduleOnce(() => {
-                if (this.state?.layout === layout) this.scrollToCell(cellId, layout, retry + 1);
+                // 沿用同一档时长：首屏补滚多半是"瞬时落位"那几条路径，别补出一段滑行。
+                if (this.state?.layout === layout) this.scrollToCell(cellId, layout, retry + 1, seconds);
             }, 0);
         }
     }
@@ -2347,10 +2451,10 @@ export class MainTerritoryMap extends Component {
      * 「翻出来的宝箱被点开」立刻关引导遮罩：不能等奖励到账（passCell 是异步回包），
      * 否则遮罩与动画不同步。只认「已翻出、还没领」那一下，翻地不关。
      */
-    private readonly onChestTapIntent = (event: { readonly intent?: TerritoryIntent }): void => {
+    private readonly onChestTapIntent = (event: { readonly intent?: TerritoryIntentEvent }): void => {
         const intent = event?.intent;
         // 随机格是「喷资源」那一路（不播开箱动画），不归这里管。
-        if (!intent || intent.kind !== 'siteTap') return;
+        if (!intent || intent.kind !== TerritoryIntent.SiteTap) return;
         const state = this.state;
         const progress = state?.progress;
         if (!state || !progress) return;

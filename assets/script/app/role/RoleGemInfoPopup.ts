@@ -9,8 +9,8 @@ import { roleRepository } from './RoleRepository';
 import { RoleEvent } from './RoleEvents';
 import { getGemChange } from './RoleTable';
 import { ROLE_TEXTS } from './RoleTexts';
-import { loadRoleBagIconSprite, loadRoleQualityFrame, loadGemDetailHeader, hasGemDetailHeader } from './RoleArtLoader';
-import type { IRoleGemEntry, IRoleGemGrowth, IRoleGemSocket, RoleGemChange } from './RoleTypes';
+import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame, loadGemDetailHeader, hasGemDetailHeader } from './RoleArtLoader';
+import { type IRoleGemEntry, type IRoleGemGrowth, type IRoleGemSocket, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
 import { RoleGemSocketTile } from './RoleGemSocketTile';
 import { RoleGemReplacePanel } from './RoleGemReplacePanel';
 import { ROLE_THEME_COLORS } from './RoleTheme';
@@ -215,7 +215,7 @@ export class RoleGemInfoPopup extends PopupBase {
             if (this.isValid && frame) this.iconFrame.spriteFrame = frame;
         });
         if (gem.iconKey) {
-            void loadRoleBagIconSprite('gem', gem.iconKey).then(frame => {
+            void loadRoleBagIconSprite(RoleBagArtKind.Gem, gem.iconKey).then(frame => {
                 if (this.isValid && frame) this.iconSprite.spriteFrame = frame;
             });
         }
@@ -343,7 +343,7 @@ export class RoleGemInfoPopup extends PopupBase {
         this.downBusy = true;
         try {
             const status = await roleRepository.changeGem({
-                kind: 'replace',
+                kind: RoleGemChange.Replace,
                 payload: {
                     equipId: socket.equipId,
                     page: socket.page,
@@ -399,7 +399,7 @@ export class RoleGemInfoPopup extends PopupBase {
         this.replacePanel.setSubmitting(true);
         try {
             const status = await roleRepository.changeGem({
-                kind: 'replace',
+                kind: RoleGemChange.Replace,
                 payload: {
                     equipId: socket.equipId,
                     page: socket.page,
@@ -461,7 +461,7 @@ export class RoleGemInfoPopup extends PopupBase {
         });
     }
 
-    private async downSocketGem(change: RoleGemChange): Promise<void> {
+    private async downSocketGem(change: RoleGemChangeEvent): Promise<void> {
         this.downBusy = true;
         try {
             const status = await roleRepository.changeGem(change, this);

@@ -6,15 +6,8 @@ import {
     prependSearchPaths,
     resolveNativeStorageDirName,
 } from '../../core/update/HotUpdateNativePlan';
-import type {
-    IHotUpdateConfig,
-    IHotUpdateNativePlan,
-    HotUpdatePlatform,
-    INativeHotUpdateProgress,
-    INativeHotUpdateResult,
-} from '../../core/update/HotUpdateTypes';
+import { type IHotUpdateConfig, type IHotUpdateNativePlan, type HotUpdatePlatform, type INativeHotUpdateProgress, type INativeHotUpdateResult, NativeHotUpdatePhase, NativeHotUpdateStatus, NativeVersionCompareMode } from '../../core/update/HotUpdateTypes';
 import type { INativeAssetsManager, INativeAssetsManagerEvent, INativeHotUpdateHost } from './NativeHotUpdateHost';
-import { NativeHotUpdatePhase, NativeHotUpdateStatus, NativeVersionCompareMode } from '../../core/update/HotUpdateTypes';
 
 export interface INativeHotUpdateDependencies {
     readonly network: NetworkTransport;
@@ -80,7 +73,7 @@ export class NativeHotUpdateRuntime {
 
         emit({ phase: NativeHotUpdatePhase.Checking, message: '正在检查资源版本' });
         const outcome = await this.loadPlan(config, emit);
-        if (outcome.kind === 'stop') return outcome.result;
+        if (outcome.kind === PlanOutcome.Stop) return outcome.result;
         this.plan = outcome.plan;
 
         if (this.plan) {
@@ -191,7 +184,7 @@ export class NativeHotUpdateRuntime {
     private async loadPlan(
         config: IHotUpdateConfig,
         emit: (progress: INativeHotUpdateProgress) => void,
-    ): Promise<PlanOutcome> {
+    ): Promise<PlanOutcomeEvent> {
         const platform = this.dependencies.platform;
         let plan: IHotUpdateNativePlan;
         try {
@@ -207,7 +200,7 @@ export class NativeHotUpdateRuntime {
             this.dependencies.host.warn('latest.json 不可用，退回随包清单自举', error);
             if (config.requireRemoteOnFirstInstall && !this.dependencies.host.resolveLocalManifestPath(config.localManifestPath)) {
                 return {
-                    kind: 'stop',
+                    kind: PlanOutcome.Stop,
                     result: {
                         status: NativeHotUpdateStatus.Failed,
                         canContinue: false,
@@ -217,14 +210,14 @@ export class NativeHotUpdateRuntime {
                 };
             }
             emit({ phase: NativeHotUpdatePhase.Validating, message: '未取到版本控制文件，按随包清单校验' });
-            return { kind: 'plan', plan: null };
+            return { kind: PlanOutcome.Plan, plan: null };
         }
 
         if (config.clientVersion && plan.minClientVersion) {
             if (this.compareClientVersion(config.clientVersion, plan.minClientVersion) < 0) {
                 emit({ phase: NativeHotUpdatePhase.Failed, message: `客户端版本过低，需要升级到 ${plan.minClientVersion} 或以上` });
                 return {
-                    kind: 'stop',
+                    kind: PlanOutcome.Stop,
                     result: {
                         status: NativeHotUpdateStatus.MandatoryClientUpdate,
                         canContinue: false,
@@ -236,7 +229,7 @@ export class NativeHotUpdateRuntime {
         }
         if (!plan.signature && !config.allowUnsignedManifests) {
             return {
-                kind: 'stop',
+                kind: PlanOutcome.Stop,
                 result: {
                     status: NativeHotUpdateStatus.IntegrityError,
                     canContinue: false,
@@ -247,7 +240,7 @@ export class NativeHotUpdateRuntime {
         const verifier = this.dependencies.verifySignature;
         if (verifier && !(await verifier(plan))) {
             return {
-                kind: 'stop',
+                kind: PlanOutcome.Stop,
                 result: {
                     status: NativeHotUpdateStatus.IntegrityError,
                     canContinue: false,
@@ -256,7 +249,7 @@ export class NativeHotUpdateRuntime {
                 },
             };
         }
-        return { kind: 'plan', plan };
+        return { kind: PlanOutcome.Plan, plan };
     }
 
     /** 准备 AssetsManager：载入随包清单、设置并发，不注册 JS 回调。 */
@@ -458,10 +451,15 @@ export class NativeHotUpdateRuntime {
 function disabled(message: string): INativeHotUpdateResult {
     return { status: NativeHotUpdateStatus.Disabled, canContinue: true, message };
 }
+/** PlanOutcome 的 kind 取值。 */
+enum PlanOutcome {
+    Plan = 'plan',
+    Stop = 'stop',
+}
 
-type PlanOutcome =
-    | { readonly kind: 'plan'; readonly plan: IHotUpdateNativePlan | null }
-    | { readonly kind: 'stop'; readonly result: INativeHotUpdateResult };
+type PlanOutcomeEvent =
+    | { readonly kind: PlanOutcome.Plan; readonly plan: IHotUpdateNativePlan | null }
+    | { readonly kind: PlanOutcome.Stop; readonly result: INativeHotUpdateResult };
 
 function describeEvent(event: INativeAssetsManagerEvent, fallback: string): string {
     const message = event.getMessage?.();

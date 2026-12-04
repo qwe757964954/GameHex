@@ -21,25 +21,15 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { RedDot } from '../common/RedDot';
 import { RED_DOT_TYPE_NUMBER } from '../common/RedDotState';
+import { PanelHeader } from '../common/PanelHeader';
 import { FRIEND_ART_ROOT } from '../ArtPaths';
 import { FRIEND_ART } from './FriendArt';
-import { friendRepository } from './FriendRepository';
-import type { FriendRequestResult, IFriendRepository, IFriendSnapshot } from './FriendRepository';
+import { friendRepository, type FriendRequestResult, type IFriendRepository, type IFriendSnapshot } from './FriendRepository';
 import { FriendApplyPage } from './FriendApplyPage';
 import { FriendGetEndPage } from './FriendGetEndPage';
-import { FriendRow } from './FriendRow';
-import type { IFriendRowArt } from './FriendRow';
+import { FriendRow, type IFriendRowArt } from './FriendRow';
 import { FriendTabButton } from './FriendTabButton';
-import {
-    buildFriendRowView,
-    canSendMore,
-    FRIEND_TAB_KEYS,
-    FriendTab,
-    IFriendRowView,
-    parseSearch,
-    resolveFriendLayout,
-    rowsOfTab,
-} from './FriendTable';
+import { buildFriendRowView, canSendMore, FRIEND_TAB_KEYS, FriendTab, IFriendRowView, parseSearch, resolveFriendLayout, rowsOfTab, SearchParse } from './FriendTable';
 import {
     formatText,
     FRIEND_ROW_TEXTS,
@@ -66,8 +56,8 @@ export class FriendPage extends PopupBase {
     static prefabPath = 'ui/Friend/Friend';
 
     // ---- 弹窗框 ----
-    @property({ type: Node, tooltip: 'PanelBg/CloseBtn：右上关闭按钮（挂 cc.Button）' })
-    closeButton: Node = null;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     // ---- 列表 ----
     @property({ type: VirtualScrollView, tooltip: 'RowView：好友列表（自带虚拟列表 + Mask）' })
@@ -191,7 +181,7 @@ export class FriendPage extends PopupBase {
     // ============================================================
 
     protected onInit(): void {
-        this.bind(this.closeButton, this.onCloseClick);
+        this.header.bindClose(() => this.onCloseClick());
 
         const tabs = this.tabButtons;
         for (let index = 0; index < tabs.length; index++) {
@@ -532,11 +522,11 @@ export class FriendPage extends PopupBase {
         const snapshot = this.snapshot;
         if (!snapshot) return;
         const parsed = parseSearch(this.searchInput.string, snapshot.selfId, snapshot.selfName);
-        if (parsed.kind === 'empty') {
+        if (parsed.kind === SearchParse.Empty) {
             FW.showTip(FRIEND_TEXTS.tips.searchEmpty);
             return;
         }
-        if (parsed.kind === 'self') {
+        if (parsed.kind === SearchParse.Self) {
             FW.showTip(FRIEND_TEXTS.tips.cantSearchSelf);
             return;
         }

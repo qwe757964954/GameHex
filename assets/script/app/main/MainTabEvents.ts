@@ -9,8 +9,16 @@ export interface IMainTabSelectEvent {
     readonly tab: number;
     readonly source?: 'route';
 }
+/** MainTabOutput 的 kind 取值。 */
+export enum MainTabOutput {
+    ShowPage = 'showPage',
+    RenderNav = 'renderNav',
+    Failed = 'failed',
+}
 
-export type MainTabOutput<T = unknown> =
-    | { readonly kind: 'showPage'; readonly tab: number; readonly page: T }
-    | { readonly kind: 'renderNav'; readonly tab: number }
-    | { readonly kind: 'failed'; readonly tab: number; readonly error: unknown };
+
+
+export type MainTabOutputEvent<T = unknown> =
+    | { readonly kind: MainTabOutput.ShowPage; readonly tab: number; readonly page: T }
+    | { readonly kind: MainTabOutput.RenderNav; readonly tab: number }
+    | { readonly kind: MainTabOutput.Failed; readonly tab: number; readonly error: unknown };

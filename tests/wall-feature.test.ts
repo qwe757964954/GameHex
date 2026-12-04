@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { collectEntranceItems, EntranceBelond } from '../assets/script/app/main/MainEntranceTypes';
 import { resolveEntranceRoute } from '../assets/script/app/main/MainEntranceRoute';
-import { EMPTY_ENTRANCE_PLAYER_STATE, indexOpenRowsByRefId, isEntranceRowVisible } from '../assets/script/app/main/MainEntranceVisible';
+import { EMPTY_ENTRANCE_PLAYER_STATE, findBlockingEntranceCondition, indexOpenRowsByRefId, isEntranceRowVisible } from '../assets/script/app/main/MainEntranceVisible';
 import { WallModel, WallTab, type IWallTables } from '../assets/script/app/wall/model/WallModel';
+import { formatWallSkillProgress, formatWallStars } from '../assets/script/app/wall/view/WallPresentation';
 
 function table<T>(name: string, key?: string): T[] {
     const path = new URL(`../assets/remoteRef/${name}.json`, import.meta.url);
@@ -34,6 +35,11 @@ test('按实际配置展示 30 级耐久、下一等级、消耗及第四条锁�
     assert.deepEqual(view.skillRows.map(row => row.action.costs[0]?.number), [100, 75, 50, undefined]);
     assert.equal(view.skillRows[3].unlocked, false);
     assert.equal(view.skillRows[3].unlockLevel, 36);
+    assert.deepEqual(view.skillRows.map(formatWallSkillProgress), [
+        'Lv.3/11    +24% → +34%', 'Lv.2/11    7% → 9%',
+        'Lv.1/11    20% → 22%', '城墙 Lv.36 解锁',
+    ]);
+    assert.match(formatWallStars(3), /#FFCC35>★★★<\/color><color=#65594D>★★<\/color>/);
     model.applySkill({ id: 1, level: 4 });
     assert.equal(model.present(items).skillHp, 34);
 });
@@ -98,12 +104,14 @@ test('两套皮肤材料在预制体与背包表使用相同的 SpriteFrame', ()
     }
 });
 
-test('主城入口使用实际 open 表的等级条件并只出现一次', () => {
+test('没有旧关卡通关缓存时，城墙入口仍按 open 表的角色等级解锁', () => {
     const rows = table<Parameters<typeof indexOpenRowsByRefId>[0][number] & { url: string; tipShow: string }>('refSmallAll', 'open');
     const wall = rows.find(row => row.url === 'TabWalls');
     assert.equal(wall?.tipShow, '5级解锁');
+    assert.equal(wall?.preResId ?? null, null);
     const byRefId = indexOpenRowsByRefId(rows);
-    const state = { ...EMPTY_ENTRANCE_PLAYER_STATE, hasRole: true, roleLevel: 4, isLevelPassed: (level: number) => level === 1 };
+    const state = { ...EMPTY_ENTRANCE_PLAYER_STATE, hasRole: true, roleLevel: 4 };
+    assert.deepEqual(findBlockingEntranceCondition(wall, byRefId, state), { type: 'roleLevel', param: { value: 5 } });
     assert.equal(collectEntranceItems([wall], EntranceBelond.Left,
         row => isEntranceRowVisible(row, byRefId, state)).length, 0);
     assert.equal(collectEntranceItems([wall], EntranceBelond.Right,
@@ -111,5 +119,7 @@ test('主城入口使用实际 open 表的等级条件并只出现一次', () =>
     const unlocked = collectEntranceItems([wall], EntranceBelond.Left,
         row => isEntranceRowVisible(row, byRefId, { ...state, roleLevel: 5 }));
     assert.equal(unlocked.length, 1);
+    assert.equal(isEntranceRowVisible(wall, byRefId, { ...state, roleLevel: 20 }), true);
+    assert.equal(isEntranceRowVisible(byRefId.get(4), byRefId, { ...state, roleLevel: 20 }), false);
     assert.deepEqual(resolveEntranceRoute(unlocked[0].url), { kind: 'popup', key: 'wall' });
 });

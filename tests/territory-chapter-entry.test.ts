@@ -148,6 +148,6 @@ test('★★★宿主页订阅「章节入口」事件并复用同一个打开�
 test('★章节入口与「快速寻敌」互不干扰：开始按钮仍发 focusLevel', () => {
     const page = read(MAIN_PAGE_PATH);
     const start = page.slice(page.indexOf('private onStartGame(): void {'), page.indexOf('private onTerritoryRender('));
-    assert.match(start, /kind: 'focusLevel'/, '快速寻敌的行为不该被这次改动碰到');
+    assert.match(start, /kind: TerritoryIntent\.FocusLevel/, '快速寻敌的行为不该被这次改动碰到');
     assert.ok(!start.includes('ChapterSelect'), '快速寻敌不该去开章节弹窗');
 });

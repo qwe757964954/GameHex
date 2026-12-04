@@ -1,5 +1,4 @@
-import type { TerritoryMapConfig, TerritorySite } from '../model/TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import type { TerritoryProgress } from '../model/TerritoryProgress';
 import type { TerritoryChapterSave } from '../model/TerritorySaveStore';

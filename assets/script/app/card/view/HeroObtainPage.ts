@@ -35,13 +35,11 @@ import {
     Vec3,
 } from 'cc';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
-import { PopupBase } from '../../../framework/ui/PopupBase';
-import type { PopupOpenContext } from '../../../framework/ui/PopupBase';
+import { PopupBase, type PopupOpenContext } from '../../../framework/ui/PopupBase';
 import { HERO_OBTAIN_ARTS, heroObtainArtPathOf, spriteFramePathOf } from '../../ArtPaths';
 import { CardUnitPreview } from '../CardUnitPreview';
 import { cardRepository } from '../CardRepository';
-import { resolveHeroObtainData } from '../HeroObtainData';
-import type { IHeroObtainData, IHeroObtainUserData } from '../HeroObtainData';
+import { resolveHeroObtainData, type IHeroObtainData, type IHeroObtainUserData } from '../HeroObtainData';
 import {
     heroObtainBarVisualOf,
     heroObtainBgAlphaOf,

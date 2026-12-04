@@ -32,14 +32,7 @@ import {
     HEX_GRID_VIEW_ROW_SPACING,
 } from '../../../core/hex/HexGridLayout';
 import { buildBigMapTiles } from './BigMapWorld';
-import type {
-    IBigMapBaseSite,
-    IBigMapCitySite,
-    IBigMapConfig,
-    IBigMapMonsterSite,
-    IBigMapWorld,
-} from './BigMapTypes';
-import { BigMapTerrain } from './BigMapTypes';
+import { type IBigMapBaseSite, type IBigMapCitySite, type IBigMapConfig, type IBigMapMonsterSite, type IBigMapWorld, BigMapTerrain } from './BigMapTypes';
 
 /** 布局文件标识（`kind` 字段），与领地地图的 `territoryChapter` 同性质。 */
 export const BIGMAP_LAYOUT_KIND = 'bigmapWorld';

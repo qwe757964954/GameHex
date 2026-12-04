@@ -1,7 +1,7 @@
 import { _decorator, Button, CCInteger, Component, Label, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
-import { RoleEvent } from './RoleEvents';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { RoleBagTabId } from './RoleTypes';
 
@@ -55,6 +55,6 @@ export class RoleBagTabItem extends Component {
     }
 
     private onClick = (): void => {
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: this.tabId });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: this.tabId });
     };
 }

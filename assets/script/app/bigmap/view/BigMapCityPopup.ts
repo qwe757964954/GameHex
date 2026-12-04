@@ -3,7 +3,7 @@ import { _decorator, Button, Color, Label, Node, Sprite, SpriteFrame, UITransfor
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
-import { BigMapUiEvent, type BigMapIntent } from '../application/BigMapEvents';
+import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../application/BigMapEvents';
 import { HeadArt } from '../../HeadArt';
 import { spriteFramePath } from '../../ArtPaths';
 import { BIGMAP_AVATAR_EMPTY_TINT } from './BigMapTheme';
@@ -150,7 +150,7 @@ export class BigMapCityPopup extends PopupBase {
         this.avatarRevision += 1;
         this.rankAvatarIds.length = 0;
         this.lordAvatarId = null;
-        if (reason !== PopupCloseReason.Force) this.sendIntent({ kind: 'clear' });
+        if (reason !== PopupCloseReason.Force) this.sendIntent({ kind: BigMapIntent.Clear });
     }
 
     /** 全量覆盖：每次都把每个槽位的文本写一遍，不留上一座城的残值。 */
@@ -269,14 +269,14 @@ export class BigMapCityPopup extends PopupBase {
         this.warScoreFillTransform.setContentSize(this.warScoreTrackWidth * ratio, this.warScoreFillTransform.height);
     }
 
-    private sendIntent(intent: BigMapIntent): void {
+    private sendIntent(intent: BigMapIntentEvent): void {
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
     }
 
     private handleFight(): void {
-        this.sendIntent({ kind: 'primary' });
+        this.sendIntent({ kind: BigMapIntent.Primary });
     }
-    private handlePlayerActions(): void { this.sendIntent({ kind: 'campRoles' }); }
+    private handlePlayerActions(): void { this.sendIntent({ kind: BigMapIntent.CampRoles }); }
 }
 
 const AVATAR_TINT = Color.WHITE.clone();

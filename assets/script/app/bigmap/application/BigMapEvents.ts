@@ -12,23 +12,52 @@ export interface IBigMapBattleReady {
     readonly battle: ZCBattleStart;
     readonly battleType: IZCSlgBattleType;
 }
+/** BigMapIntent 的 kind 取值。 */
+export enum BigMapIntent {
+    WorldTap = 'worldTap',
+    PlotTap = 'plotTap',
+    Build = 'build',
+    Harvest = 'harvest',
+    MoveBegin = 'moveBegin',
+    VisibleCamps = 'visibleCamps',
+    Mode = 'mode',
+    Primary = 'primary',
+    Secondary = 'secondary',
+    Clear = 'clear',
+    ToggleBuildMenu = 'toggleBuildMenu',
+    CloseBuildMenu = 'closeBuildMenu',
+    HarvestAll = 'harvestAll',
+    SearchMonster = 'searchMonster',
+    CampRoles = 'campRoles',
+}
 
-export type BigMapIntent =
-    | { readonly kind: 'worldTap' | 'plotTap'; readonly hexId: number }
-    | { readonly kind: 'build'; readonly buildingKind: number }
-    | { readonly kind: 'harvest'; readonly instanceId: number }
+
+
+export type BigMapIntentEvent =
+    | { readonly kind: BigMapIntent.WorldTap | BigMapIntent.PlotTap; readonly hexId: number }
+    | { readonly kind: BigMapIntent.Build; readonly buildingKind: number }
+    | { readonly kind: BigMapIntent.Harvest; readonly instanceId: number }
     /** 长按建筑：进入移建态（等效于卡片「移动」按钮，但不要求先选中）。 */
-    | { readonly kind: 'moveBegin'; readonly instanceId: number }
-    | { readonly kind: 'visibleCamps'; readonly campIds: readonly number[] }
-    | { readonly kind: 'mode'; readonly mode: BigMapMode }
-    | { readonly kind: 'primary' | 'secondary' | 'clear' | 'toggleBuildMenu' | 'closeBuildMenu' | 'harvestAll' }
+    | { readonly kind: BigMapIntent.MoveBegin; readonly instanceId: number }
+    | { readonly kind: BigMapIntent.VisibleCamps; readonly campIds: readonly number[] }
+    | { readonly kind: BigMapIntent.Mode; readonly mode: BigMapMode }
+    | { readonly kind: BigMapIntent.Primary | BigMapIntent.Secondary | BigMapIntent.Clear | BigMapIntent.ToggleBuildMenu | BigMapIntent.CloseBuildMenu | BigMapIntent.HarvestAll }
     /** 「探索」：选中并定位到当前可挑战、距离玩家基地最近的野怪。 */
-    | { readonly kind: 'searchMonster' | 'campRoles' };
+    | { readonly kind: BigMapIntent.SearchMonster | BigMapIntent.CampRoles };
 
-export interface IBigMapIntentEvent { readonly intent: BigMapIntent }
-export type BigMapViewCommand =
-    | { readonly kind: 'focusWorld' | 'focusBase'; readonly hexId: number }
-    | { readonly kind: 'feedback'; readonly ok: boolean; readonly message: string }
-    | { readonly kind: 'rewards'; readonly rewards: readonly IBigMapSlgReward[] };
-export interface IBigMapViewCommandEvent { readonly command: BigMapViewCommand }
+export interface IBigMapIntentEvent { readonly intent: BigMapIntentEvent }
+/** BigMapViewCommand 的 kind 取值。 */
+export enum BigMapViewCommand {
+    FocusWorld = 'focusWorld',
+    FocusBase = 'focusBase',
+    Feedback = 'feedback',
+    Rewards = 'rewards',
+}
+
+
+export type BigMapViewCommandEvent =
+    | { readonly kind: BigMapViewCommand.FocusWorld | BigMapViewCommand.FocusBase; readonly hexId: number }
+    | { readonly kind: BigMapViewCommand.Feedback; readonly ok: boolean; readonly message: string }
+    | { readonly kind: BigMapViewCommand.Rewards; readonly rewards: readonly IBigMapSlgReward[] };
+export interface IBigMapViewCommandEvent { readonly command: BigMapViewCommandEvent }
 export interface IBigMapRenderEvent { readonly state: IBigMapViewState }

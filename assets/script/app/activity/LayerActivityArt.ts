@@ -20,7 +20,7 @@
  * 所以 Sprite 一律 `sizeMode = CUSTOM(0)`、`trim = false`，节点尺寸写死在 prefab 上；
  * 九宫参数已经由 `tmp/_activity_art_rename.py` 写进各自 `.meta` 的 SpriteFrame 边框。
  *
- * ⚠️ 标题横幅 `title_02` **没有**拷进本目录，直接用 `image/common/title_02.png`
+ * ⚠️ 标题横幅 `title_02` **没有**拷进本目录，直接用 `image/common/ui/panel/title_02.png`
  * （工程里已存在，别再拷一份 —— 同内容两份资源在 Cocos 里就是两个 uuid，
  * 后面谁改了哪份说不清）。
  *
@@ -34,8 +34,13 @@ import {
 } from '../ArtPaths';
 import type { ActivityBoxPhase } from './LayerActivityTable';
 
-/** 标题横幅所在目录（复用工程既有的 `image/common/title_02.png`）。 */
+/** 标题横幅所在目录（复用工程既有的 `image/common/ui/panel/title_02.png`）。 */
 export const ACTIVITY_TITLE_ART_ROOT = COMMON_ART_ROOT;
+
+/** 个别活动图不在 `image/activity` 下：已领取印章与其它模块共用 `common/act_taken_stamp`。 */
+export const ACTIVITY_ART_ROOTS: Readonly<Record<string, string>> = Object.freeze({
+    takenStamp: COMMON_ART_ROOT,
+});
 
 /** 活动要用的全部图（`key` → 文件名，不含扩展名）。 */
 export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
@@ -47,7 +52,7 @@ export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = Object.freez
     rowBg: 'act_row_bg',
     /** 行标题飘带 420×105 → 显示 420×73.5（FGUI `scale="1,0.7"`）。 */
     rowRibbon: 'act_row_ribbon',
-    /** 「已领取」印章。 */
+    /** 「已领取」印章（与庆典/联盟/邮件共用 `common/act_taken_stamp`）。 */
     takenStamp: 'act_taken_stamp',
     /** 普通红点 29×28。 */
     redDot: 'act_red_dot',
@@ -77,12 +82,10 @@ export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = Object.freez
     boxLocked: 'act_box_locked',
     /** 宝箱上的对勾（`tag_gou`，FGUI 里 `scale="0.5,0.5"`）。 */
     boxCheck: 'act_box_check',
-    /** 右上角关闭按钮 60×60。 */
-    btnClose: 'act_btn_close',
 });
 
-/** 标题横幅（`image/common/title_02.png`，461×119）。 */
-export const ACTIVITY_TITLE_ART = 'title_02';
+/** 标题横幅（`image/common/ui/panel/title_02.png`，461×119）。 */
+export const ACTIVITY_TITLE_ART = 'ui/panel/title_02';
 
 /** 宝箱三态 → 图 key。 */
 export function boxArtKey(phase: ActivityBoxPhase): string {

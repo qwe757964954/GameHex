@@ -23,13 +23,10 @@ import {
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { TerritoryUiEvent } from '../application/TerritoryEvents';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
-import { PopupBase } from '../../../framework/ui/PopupBase';
-import type { PopupOpenContext } from '../../../framework/ui/PopupBase';
+import { PopupBase, type PopupOpenContext } from '../../../framework/ui/PopupBase';
 import { spriteFramePathOf } from '../../ArtPaths';
-import { loadRewardGoodsTables } from '../../showReward/RewardFrames';
-import type { IRewardGoodsTables } from '../../showReward/RewardFrames';
-import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries } from '../../common/RewardEntries';
-import type { IShowRewardEntry as IRewardEntry } from '../../common/RewardEntries';
+import { loadRewardGoodsTables, type IRewardGoodsTables } from '../../showReward/RewardFrames';
+import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries, type IShowRewardEntry as IRewardEntry } from '../../common/RewardEntries';
 import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import {
     CHEST_OPEN_MIN_ROW_SPACING,

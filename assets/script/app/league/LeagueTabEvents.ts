@@ -4,7 +4,14 @@ export const LeagueTabEvent = {
     Refresh: 'league-tab:refresh',
     Output: 'league-tab:output',
 } as const;
+/** LeagueTabOutput 的 kind 取值。 */
+export enum LeagueTabOutput {
+    Page = 'page',
+    Failed = 'failed',
+}
 
-export type LeagueTabOutput =
-    | { readonly kind: 'page'; readonly joined: boolean }
-    | { readonly kind: 'failed'; readonly error: unknown };
+
+
+export type LeagueTabOutputEvent =
+    | { readonly kind: LeagueTabOutput.Page; readonly joined: boolean }
+    | { readonly kind: LeagueTabOutput.Failed; readonly error: unknown };

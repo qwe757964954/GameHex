@@ -2,8 +2,7 @@ import { _decorator, Component } from "cc";
 import { ResourceScope } from "../../core/asset/ResourceScope";
 import type { GameContext } from "../../core/runtime/GameContext";
 import { UpdateBeat } from "../utils/UpdateBeat";
-import { ProcedureBase } from "./ProcedureBase";
-import type { ProcedurePreloadContext } from "./ProcedureBase";
+import { ProcedureBase, type ProcedurePreloadContext } from './ProcedureBase';
 
 const { ccclass } = _decorator;
 

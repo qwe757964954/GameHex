@@ -1,5 +1,5 @@
 import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
-import { loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
+import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import { roleRepository } from './RoleRepository';
 import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { IRoleGemEntry, IRoleGemSocket } from './RoleTypes';
@@ -144,7 +144,7 @@ export class RoleGemSocketTile extends Component {
     private async loadArt(gem: IRoleGemEntry, revision: number): Promise<void> {
         const [quality, icon] = await Promise.all([
             loadRoleQualityFrame(gem.quality || 1),
-            gem.iconKey ? loadRoleBagIconSprite('gem', gem.iconKey) : Promise.resolve(null),
+            gem.iconKey ? loadRoleBagIconSprite(RoleBagArtKind.Gem, gem.iconKey) : Promise.resolve(null),
         ]);
         if (!this.isValid || revision !== this.renderRevision) return;
         if (this.qualitySprite && quality) this.qualitySprite.spriteFrame = quality;

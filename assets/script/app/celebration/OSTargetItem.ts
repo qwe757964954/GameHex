@@ -2,9 +2,8 @@ import { _decorator, Button, Component, Label, Node } from 'cc';
 import { RedDot } from '../common/RedDot';
 import { osTargetNodeState } from './CelebrationViewState';
 import { OSArtStrip } from './OSArtStrip';
-import { targetDescTextOf, targetStateOf } from './CelebrationRepository';
+import { targetDescTextOf, targetStateOf, type ICelebrationSnapshot, type ICelebrationTargetRow } from './CelebrationRepository';
 import type { CelebrationFrames } from './CelebrationFrames';
-import type { ICelebrationSnapshot, ICelebrationTargetRow } from './CelebrationRepository';
 
 const { ccclass, property } = _decorator;
 

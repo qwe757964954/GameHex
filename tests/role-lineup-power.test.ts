@@ -19,6 +19,7 @@ import * as RolePowerTable from '../assets/script/app/role/RolePowerTable';
 import * as RoleEquipRedDotTable from '../assets/script/app/role/RoleEquipRedDotTable';
 import * as EquipDecomposeTable from '../assets/script/app/role/EquipDecomposeTable';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 
 interface ISnapshotLike {
     power: number;
@@ -74,7 +75,8 @@ function loadRepository(power: number, cachedPower: number | null = null, missin
             '/EquipDecomposeTable': EquipDecomposeTable,
             '/RolePowerTable': RolePowerTable,
             '/RoleTexts': { ROLE_TEXTS },
-            '/RoleTypes': RoleTypes,
+            '/NetResult': { NetRequestStatus },
+                '/RoleTypes': RoleTypes,
         },
     });
     assert.deepEqual(unresolved, [], '桩表必须覆盖 RoleRepository 的全部依赖（漏桩会静默回空对象）');

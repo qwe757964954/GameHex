@@ -1,12 +1,7 @@
 import { ProtoMgr } from '../../framework/net/ProtoMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
-import {
-    BATTLE_RESULT_WAIT_MS,
-    battleResultOf,
-    battleResultMessageName,
-} from './BattleResultTable';
-import type { IZCChapterBattleResult } from './BattleResultTable';
+import { BATTLE_RESULT_WAIT_MS, battleResultOf, battleResultMessageName, type IZCChapterBattleResult } from './BattleResultTable';
 import { ZC_BATTLE_TYPE_CHAPTER } from './BattleStartModel';
 
 export interface IZCChapterBattleOutcome extends IZCChapterBattleResult {

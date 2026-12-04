@@ -18,8 +18,7 @@ import type { IRewardAmount, IRewardGoodsInfo } from '../../core/types/Reward';
 
 import { parseRewardAmounts } from '../../core/table/RewardRows';
 import { parseRows } from '../../core/table/RowParse';
-import { parsePayChannelBaseRows } from '../common/PayChannelRows';
-import type { IPayChannelBaseRow } from '../common/PayChannelRows';
+import { parsePayChannelBaseRows, type IPayChannelBaseRow } from '../common/PayChannelRows';
 
 // ============================================================
 // 类型与枚举

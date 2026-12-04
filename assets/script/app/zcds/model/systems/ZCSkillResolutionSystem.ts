@@ -1,6 +1,6 @@
 import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
 import { ZCStatusBehaviorKind } from '../ZCStatusEffect';
-import { ZCCombatAudioCue, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState } from '../ZCGameTypes';
+import { ZCCombatAudioCue, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState, type ZCCombatTarget, type ZCProjectileState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import {
@@ -35,7 +35,6 @@ import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
 import {
     ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS,
 } from '../ZCDashFx';
-import type { ZCCombatTarget, ZCProjectileState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,

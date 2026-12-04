@@ -5,10 +5,8 @@ import { spriteFramePathOf } from '../ArtPaths';
 import { itemQualityFrameRelPath, loadItemIconArt, loadItemQualityFrame } from '../itemdetail/ItemDetailArtLoader';
 import { SpriteFrame } from 'cc';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import { parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
-import type { IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
-import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries } from '../common/RewardEntries';
-import type { IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
+import { parseItemRows, parseRolePropertyRows, type IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
+import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries, type IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
 import {
     GEM_QUALITY_TABLE,
     GEM_TABLE,

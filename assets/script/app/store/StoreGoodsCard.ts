@@ -1,6 +1,6 @@
 import { _decorator, Button, Component, Label, Node, Sprite, UITransform } from 'cc';
 
-import type { IStoreActionContext } from './StoreActions';
+import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { storeCostRowX } from './StoreCostTable';
 import { applyStoreIcon } from './StoreIcon';
 import type { StoreSectionPage } from './StoreSectionPage';
@@ -103,6 +103,6 @@ export class StoreGoodsCard extends Component {
 
     private onBuy(): void {
         const context: IStoreActionContext = { section: 'goods', index: this.index, rowId: this.rowId, label: this.label };
-        this.page.intent('buyGoods', context);
+        this.page.intent(StoreActionKind.BuyGoods, context);
     }
 }

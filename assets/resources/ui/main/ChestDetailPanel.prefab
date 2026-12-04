@@ -495,6 +495,9 @@
       },
       {
         "__id__": 20
+      },
+      {
+        "__id__": 183
       }
     ],
     "_prefab": {
@@ -4284,8 +4287,8 @@
     "openCostLabel": {
       "__id__": 153
     },
-    "closeButton": {
-      "__id__": 40
+    "header": {
+      "__id__": 183
     },
     "_id": "",
     "openFrame": {
@@ -4481,5 +4484,32 @@
   {
     "__type__": "cc.CompPrefabInfo",
     "fileId": "chestDetailNativeScroll"
+  },
+  {
+    "__type__": "7290dXhoxFHRrPhQS8wKqlq",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 17
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 184
+    },
+    "titlePlate": {
+      "__id__": 20
+    },
+    "titleLabel": {
+      "__id__": 26
+    },
+    "closeButton": {
+      "__id__": 40
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "SV7v1pFy3/TklF115PWnTB"
   }
 ]

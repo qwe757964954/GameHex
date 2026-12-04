@@ -1162,9 +1162,21 @@ test('真表 + 磁盘：七日狂欢的奖励图标能解析出来，且解析�
     assert.ok(pointResolved.length >= 2, `宝箱奖励只解析出 ${pointResolved.length} 个图标（宝箱会只剩品质框）`);
 });
 
-test('七日美术资源都在 image/sevenDay 下，且九宫图的 border 已按 FGUI scale9grid 写入', () => {
+test('七日美术资源都在 image/sevenDay 或复用目录下，且九宫图的 border 已按 FGUI scale9grid 写入', () => {
     // ⚠️ `SEVEN_DAY_ART_ROOT` 是**运行时**路径（相对 `resources`）；落盘时还要带 `assets/resources/`。
     const artDir = assetPath(`${SEVEN_DAY_ART_ROOT}`);
+    /** 与公共件逐字节相同、已删除七日副本的图。 */
+    const shared: Readonly<Record<string, readonly [string, string]>> = {
+        sd_deco: ['image/battletoken', 'bt_qrdl_hero'],
+        sd_title: ['image/battletoken', 'bt_qrdl_title'],
+        sd_tab_off: ['image/common', 'cu_ty_btn22'],
+        sd_row_bg: ['image/common', 'cu_frame_zhikuang01'],
+        sd_chip_bg: ['image/common', 'cu_ty_btn29'],
+        sd_btn_green: ['image/common', 'cu_ty_btn28'],
+        sd_btn_blue: ['image/common', 'cu_zb_btn02'],
+        sd_btn_red: ['image/common', 'cu_ty_btn27'],
+        sd_taken: ['image/common', 'act_taken_stamp'],
+    };
     const required = [
         'sd_bg_top', 'sd_deco', 'sd_title', 'sd_panel', 'sd_time_bg', 'sd_chip_bg', 'sd_medal',
         'sd_day_on', 'sd_day_off', 'sd_day_glow', 'sd_bar', 'sd_bar_bg', 'sd_tab_on', 'sd_tab_off',
@@ -1173,14 +1185,20 @@ test('七日美术资源都在 image/sevenDay 下，且九宫图的 border 已�
     ];
     const missing: string[] = [];
     for (const name of required) {
-        const found = ['png', 'jpg'].some((ext) => existsSync(`${artDir}/${name}.${ext}`));
+        const ref = shared[name];
+        const dir = ref ? assetPath(ref[0]) : artDir;
+        const file = ref ? ref[1] : name;
+        const found = ['png', 'jpg'].some((ext) => existsSync(`${dir}/${file}.${ext}`));
         if (!found) missing.push(name);
     }
-    assert.deepEqual(missing, [], `这些美术没落进 ${artDir}：${missing.join(', ')}`);
+    assert.deepEqual(missing, [], `这些美术没落进 ${artDir} 或公共目录：${missing.join(', ')}`);
 
     /** 九宫 border 写在 spriteFrame 子资源的 userData 上（不是 ImageAsset 上）。 */
     const borderOf = (name: string) => {
-        const meta = JSON.parse(readFileSync(`${artDir}/${name}.png.meta`, 'utf8')) as {
+        const ref = shared[name];
+        const dir = ref ? assetPath(ref[0]) : artDir;
+        const file = ref ? ref[1] : name;
+        const meta = JSON.parse(readFileSync(`${dir}/${file}.png.meta`, 'utf8')) as {
             subMetas: Record<string, { userData: Record<string, number> }>;
         };
         return meta.subMetas.f9941!.userData;

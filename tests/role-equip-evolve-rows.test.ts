@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { readSource } from './helpers/source-text';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 
@@ -105,6 +106,7 @@ function createStrengthenPage(): IStubPage {
                 '/common/UiUpgradeFxTable': { UI_UPGRADE_ANIMATION: { LevelUp: 'shengji', RankUp: 'shengjie', StarUp: 'shengxing' } },
                 '/RoleRepository': { roleRepository: {} },
                 '/RoleEvents': { RoleEvent: {} },
+                '/NetResult': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
                 '/RoleTexts': { ROLE_TEXTS: { equipEmpty: '未装备', equipChanged: '装备已变更', failed: '操作失败', offline: '网络离线' } },
                 '/RoleArtLoader': { loadRoleBagIconSprite: async () => null },

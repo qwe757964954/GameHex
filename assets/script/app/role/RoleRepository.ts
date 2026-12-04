@@ -6,15 +6,12 @@ import { GameNet } from '../net/GameNet';
 import { RequestMsg, type ProtoInput } from '../../framework/net/RequestMsg';
 import { cardRepository } from '../card/CardRepository';
 import { readItemCounts } from '../card/ItemBag';
-import type { IEquipRedDots, IRoleBagEntry, IRoleDecomposeOptions, IRoleDecomposeResult, IRoleEquipSlotData, IRoleGemEntry, IRoleSnapshot, RoleBagTabId, RoleGemChange } from './RoleTypes';
-import type { IGemAttrFact } from './RoleTable';
-import { ROLE_BAG_TAB_KINDS, buildEquipSlotPlan, buildGemSockets, buildRoleNavs, equipDisplayQuality, equipLevelAttackOf, equipLevelOf, equipPartIdOf, equipRankAttackOf, equipUpMark, gemFactsByOrder, gemSameAttrWorn, gemUpMark, normalizeEquipRows, sortBagEntries } from './RoleTable';
+import { type IEquipRedDots, type IRoleBagEntry, type IRoleDecomposeOptions, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleSnapshot, type RoleBagTabId, type RoleGemChangeEvent, ROLE_EQUIP_PART_COUNT, type IRoleEquipCostFact, type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, RoleBagKind, RoleGemChange } from './RoleTypes';
+import { type IGemAttrFact, ROLE_BAG_TAB_KINDS, buildEquipSlotPlan, buildGemSockets, buildRoleNavs, equipDisplayQuality, equipLevelAttackOf, equipLevelOf, equipPartIdOf, equipRankAttackOf, equipUpMark, gemFactsByOrder, gemSameAttrWorn, gemUpMark, normalizeEquipRows, sortBagEntries } from './RoleTable';
 import { buildEquipRedDots, emptyEquipRedDots, type IEquipPartCostFacts } from './RoleEquipRedDotTable';
 import { EQUIP_DECOMPOSE_DEFAULT_GAIN_PER, decomposeMissingIds, equipDecomposeGain, normalizeDecomposeIds, summarizeDecompose } from './EquipDecomposeTable';
-import { ROLE_EQUIP_PART_COUNT } from './RoleTypes';
 
 import { HEAD_TABLE, ITEM_TABLE } from '../../core/config/TableNames';
-import type { IRoleEquipCostFact, IRoleEquipGrowth, IRoleEquipPlan, IRoleGemGrowth, IRoleGrowthProtocol } from './RoleTypes';
 import type { IRoleComposeQuality } from './RoleComposeView';
 import { ROLE_TEXTS } from './RoleTexts';
 import { EQUIP_EXTRA_ATTR_KEYS } from './RolePowerTable';
@@ -160,7 +157,7 @@ class RoleRepository {
     /** 装备背包同时展示穿戴项，分解列表只保留有唯一 ID 的未穿戴装备，并沿用背包排序。 */
     decomposeCandidates(): IRoleBagEntry[] {
         return this.bagEntries(2).filter(entry =>
-            entry.kind === 'equip' && !entry.equipped && !!entry.uniqueId);
+            entry.kind === RoleBagKind.Equip && !entry.equipped && !!entry.uniqueId);
     }
 
     /** 仅汇总仍可分解的装备。产出物品由 `gameConfig.equipAddQualityCostId` 指定，未配置时 `resId` 为 0，界面隐藏产出图标。 */
@@ -267,12 +264,12 @@ class RoleRepository {
         return this._gemBag.find(gem => gem.gemId === id) ?? this.describeGem(id);
     }
 
-    findBagEntry(kind: 'gem' | 'equip' | 'item', uniqueIdOrResId: string | number): IRoleBagEntry | null {
+    findBagEntry(kind: RoleBagKind, uniqueIdOrResId: string | number): IRoleBagEntry | null {
         const idStr = String(uniqueIdOrResId);
-        if (kind === 'equip') {
+        if (kind === RoleBagKind.Equip) {
             return this._equipBag.find(e => e.uniqueId === idStr || String(e.id) === idStr) ?? null;
         }
-        if (kind === 'gem') {
+        if (kind === RoleBagKind.Gem) {
             return this._gemBag.find(e => (e as IRoleGemEntry).gemId === idStr || String(e.id) === idStr) ?? null;
         }
         return this._itemBag.find(e => String(e.resId) === idStr || String(e.id) === idStr) ?? null;
@@ -573,15 +570,15 @@ class RoleRepository {
         return typeof row?.name === 'string' ? row.name : '';
     }
 
-    changeGem(change: RoleGemChange, caller: object): Promise<GameRequestStatus> {
+    changeGem(change: RoleGemChangeEvent, caller: object): Promise<GameRequestStatus> {
         switch (change.kind) {
-            case 'on':
+            case RoleGemChange.On:
                 return GameNet.sendRequest(() => new RoleRequest<CmdGemOnReqMsg, CmdGemOnRspMsg>(
                     'CmdGemOnReqMsg', change.payload, caller), ROLE_REQUEST_OPTIONS);
-            case 'down':
+            case RoleGemChange.Down:
                 return GameNet.sendRequest(() => new RoleRequest<CmdGemDownReqMsg, CmdGemDownRspMsg>(
                     'CmdGemDownReqMsg', change.payload, caller), ROLE_REQUEST_OPTIONS);
-            case 'replace':
+            case RoleGemChange.Replace:
                 return GameNet.sendRequest(() => new RoleRequest<CmdGemReplaceReqMsg, CmdGemReplaceRspMsg>(
                     'CmdGemReplaceReqMsg', change.payload, caller), ROLE_REQUEST_OPTIONS);
         }
@@ -723,7 +720,7 @@ class RoleRepository {
                 gemId,
                 equipId: toCount(gem.equipId),
                 resId,
-                kind: 'gem',
+                kind: RoleBagKind.Gem,
                 iconKey: String(qualityRef.icon ?? ''),
                 iconPath: '',
                 name: `${gem.desc ?? ''}·${qualityRef.desc ?? ''}`,
@@ -851,7 +848,7 @@ class RoleRepository {
                 id: uniqueId,
                 uniqueId: toIdString(cmd.uniqueId),
                 resId,
-                kind: 'equip',
+                kind: RoleBagKind.Equip,
                 iconKey: String(equip.icon ?? ''),
                 iconPath: '',
                 name: String(equip.name ?? ''),
@@ -937,7 +934,7 @@ class RoleRepository {
             out.push({
                 id: resId,
                 resId,
-                kind: 'item',
+                kind: RoleBagKind.Item,
                 iconKey: '',
                 iconPath: String(item.icon ?? ''),
                 name: String(item.name ?? ''),

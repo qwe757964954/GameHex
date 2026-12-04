@@ -1,12 +1,11 @@
 import { _decorator, Button, Component, Label, Node, sp, UITransform } from 'cc';
 import { roleRepository } from './RoleRepository';
-import { RoleEvent } from './RoleEvents';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
-import type { IRoleDecomposeResult, IRoleSnapshot } from './RoleTypes';
+import type { IRoleDecomposeResult, IRoleSnapshot, RoleBagTabId } from './RoleTypes';
 import { RedDot } from '../common/RedDot';
 import { CmdRedDotType } from '../generated/netProto/CmdInterface';
 import { readServerRedDot } from '../rd/RdServerVar';
-import type { RoleBagTabId } from './RoleTypes';
 import { RoleBagPanel } from './RoleBagPanel';
 import { EquipDecomposePopup } from './EquipDecomposePopup';
 import { RoleBagTabGroup } from './RoleBagTabGroup';
@@ -137,7 +136,7 @@ export class RolePage extends Component {
             void EquipDecomposePopup.open({});
             return;
         }
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'bag', tab: 1 });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: 1 });
     };
 
     /** 一键合成；分解模式里同一节点改作「品质筛选」。 */
@@ -146,7 +145,7 @@ export class RolePage extends Component {
             void this.bagPanelComp.cycleDecomposeQuality();
             return;
         }
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'compose' });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Compose });
     };
 
     /** 宝石部位筛选；分解模式里同一节点改作「全选」。 */
@@ -155,11 +154,11 @@ export class RolePage extends Component {
             this.bagPanelComp.selectAllDecompose();
             return;
         }
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'gemFilter' });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.GemFilter });
     };
 
     private onForge = (): void => {
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'forge' });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Forge });
     };
 
     /** 每次激活时通知组合层刷新角色数据。 */

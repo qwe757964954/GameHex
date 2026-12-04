@@ -1,7 +1,6 @@
 import { HEX_GRID_LOGICAL_COLUMN_STEP, HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex/HexGridLayout';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../ZCGameTypes';
-import { ZCUnitBattleState, ZCBuildingType } from '../ZCGameTypes';
+import { type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCUnitBattleState, ZCBuildingType } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchMap } from '../ZCMatchConfig';

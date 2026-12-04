@@ -2,11 +2,7 @@ import { ResourceScope } from '../../../core/asset/ResourceScope';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupCloseReason, PopupLayer } from '../../../framework/ui/PopupDef';
 import { CommonTips } from '../../common/CommonTips';
-import {
-    ZC_BATTLE_EVENTS,
-    type ZCBattlePopupCommand,
-    ZCBattlePopupPhase,
-} from '../../zcds/application/ZCBattleEvents';
+import { ZC_BATTLE_EVENTS, type ZCBattlePopupCommandEvent, ZCBattlePopupPhase, ZCBattlePopupCommand } from '../../zcds/application/ZCBattleEvents';
 import type { IZCBattleConfirmOptions, IZCBattleDialogPort } from '../../zcds/application/ZCBattleRuntimeContract';
 import type { IZCBattleRankDialogPort } from '../../zcds/application/ZCBattleSettlementController';
 import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../../zcds/model/ZCDamageStats';
@@ -48,35 +44,35 @@ export class BattlePopupHost {
         EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, this.onCommand, this);
     }
 
-    private onCommand(command: ZCBattlePopupCommand): void {
+    private onCommand(command: ZCBattlePopupCommandEvent): void {
         const report = (error: unknown) => {
             if (!this.scope.disposed) this.onFailed(error);
         };
         switch (command.kind) {
-            case 'openGuide':
+            case ZCBattlePopupCommand.OpenGuide:
                 void this.openGuide(command.content).catch(report);
                 return;
-            case 'openDamage':
+            case ZCBattlePopupCommand.OpenDamage:
                 void this.openDamage(command.phase, command.units, command.seats).catch(report);
                 return;
-            case 'refreshDamage':
+            case ZCBattlePopupCommand.RefreshDamage:
                 if (this.damagePhase === ZCBattlePopupPhase.Runtime && this.damagePopup?.isPopupOpen) {
                     this.damagePopup.refresh(command.units);
                 }
                 return;
-            case 'openRank':
+            case ZCBattlePopupCommand.OpenRank:
                 void this.openRankPreview(command.seats, command.profiles).catch(report);
                 return;
-            case 'closeRuntimePopups':
+            case ZCBattlePopupCommand.CloseRuntimePopups:
                 this.runtimeScope.dispose();
                 return;
-            case 'openSettlement':
+            case ZCBattlePopupCommand.OpenSettlement:
                 void this.openSettlement(command.options, command.playOutcome).catch(report);
                 return;
-            case 'closeSettlement':
+            case ZCBattlePopupCommand.CloseSettlement:
                 this.closeSettlement(command.reason);
                 return;
-            case 'closeSettlementPopups':
+            case ZCBattlePopupCommand.CloseSettlementPopups:
                 this.settlementScope.dispose();
                 return;
         }

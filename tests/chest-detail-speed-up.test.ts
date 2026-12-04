@@ -142,9 +142,10 @@ function createPanel(): { panel: Obj; yellow: Obj; green: Obj } {
     panel.openFrame = { spriteFrame: yellow };
     panel.openSpeedUpFrame = green;
     panel.openSpeedUpIcon = makeNode();
-    for (const key of ['fastButton', 'openButton', 'closeButton']) {
+    for (const key of ['fastButton', 'openButton']) {
         panel[key] = { node: makeNode(), interactable: true };
     }
+    panel.header = { bindClose: () => undefined };
     panel.dropList = { renderItemFn: null, setTotalCount: () => undefined };
     panel.closeByButton = () => undefined;
     panel.onInit();

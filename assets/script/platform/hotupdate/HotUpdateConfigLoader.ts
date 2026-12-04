@@ -1,6 +1,5 @@
 import { JsonAsset, resources } from 'cc';
-import type { IHotUpdateConfig } from '../../core/update/HotUpdateTypes';
-import { HotUpdatePlatform, NativeVersionCompareMode } from '../../core/update/HotUpdateTypes';
+import { type IHotUpdateConfig, HotUpdatePlatform, NativeVersionCompareMode } from '../../core/update/HotUpdateTypes';
 
 const CONFIG_PATH = 'config/hot_update';
 
@@ -69,7 +68,6 @@ function integerOrUndefined(value: unknown): number | undefined {
 function isVersionCompareMode(value: unknown): value is NativeVersionCompareMode {
     return value === NativeVersionCompareMode.ReleaseStamp || value === NativeVersionCompareMode.Strict;
 }
-
 
 function stringValue(value: unknown, fallback: string): string {
     return typeof value === 'string' && value.trim() ? value.trim() : fallback;

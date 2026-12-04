@@ -2,22 +2,26 @@ import type { ResourceScope } from '../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { ICardRepository } from './CardRepository';
-import type { ICardMaterialIcon, ICardUpgradeMaterials } from './CardPresentations';
+import { CardUpgradePhase, type ICardMaterialIcon, type ICardUpgradeMaterials } from './CardPresentations';
 import type { ZCUpgradeStatus } from './CardUpgradeCost';
 import type { ICardDetailArt } from './CardArtProvider';
 import type { ICardLineupCatalog } from './CardArtConfig';
 import type { ICardUpgradedArtBundle } from './CardUpgradedLoader';
 import type { ICardUpgradedContent } from './CardUpgradedPresentation';
-import type { CardDetailPresentation } from './CardDetailPresenter';
+import { type CardDetailPresentation, resolveDetailNeighbor } from './CardDetailPresenter';
 import { formatCritDamageGain } from './CardDetailCritDamage';
-import { resolveDetailNeighbor } from './CardDetailPresenter';
-import { cardClassName, resolveCardClass, resolveCardDisplayLevel } from './CardLineupTypes';
+import { cardClassName, resolveCardClass, resolveCardDisplayLevel, type ZCCardClass, type ZCDeckCard } from './CardLineupTypes';
 import { ZC_ATTACK_TRAIT_NAMES } from '../zcds/model/ZCCombatCatalog';
-import type { ZCCardClass } from './CardLineupTypes';
 import { CardUpgradeModel } from './CardUpgradeModel';
-import { CardPopupEvent, type CardUpgradeIntent, type CardUpgradeOutput } from './CardPopupEvents';
+import {
+    CardPopupEvent,
+    CardUpgradeIntent,
+    CardUpgradeOutput,
+    type CardUpgradeIntentEvent,
+    type CardUpgradeOutputEvent,
+} from './CardPopupEvents';
 import { CardLineupEvent } from './CardLineupEvents';
-import type { ZCDeckCard } from './CardLineupTypes';
+import { UpgradeHeroResult } from './CardUpgradeResults';
 
 export interface ICardUpgradeControllerOptions {
     readonly model: CardUpgradeModel;
@@ -60,12 +64,12 @@ export class CardUpgradeController extends ControllerBase {
         this.publish();
         await this.refresh();
     }
-    private emitOutput(output: CardUpgradeOutput): void {
+    private emitOutput(output: CardUpgradeOutputEvent): void {
         EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output, this);
     }
     private publish(): void {
         this.emitOutput({
-            kind: 'render',
+            kind: CardUpgradeOutput.Render,
             state: { ...this.options.model.snapshot, art: this.art, lineup: this.lineup, materials: this.materials },
         });
     }
@@ -129,8 +133,8 @@ export class CardUpgradeController extends ControllerBase {
                     if (!current()) {
                         return;
                     }
-                    model.setPhase('failed');
-                    this.emitOutput({ kind: 'failed', error });
+                    model.setPhase(CardUpgradePhase.Failed);
+                    this.emitOutput({ kind: CardUpgradeOutput.Failed, error });
                     this.publish();
                 }),
             repository.loadCardDetail(cardId, level)
@@ -151,30 +155,30 @@ export class CardUpgradeController extends ControllerBase {
                 }),
         ]);
     }
-    private onIntent(event: CardUpgradeIntent): void {
+    private onIntent(event: CardUpgradeIntentEvent): void {
         if (this.switching) {
             return;
         }
-        if (event.kind === 'submit') {
+        if (event.kind === CardUpgradeIntent.Submit) {
             void this.submit();
             return;
         }
         const { model } = this.options;
-        if (model.snapshot.phase === 'loading' || model.snapshot.phase === 'submitting') {
+        if (model.snapshot.phase === CardUpgradePhase.Loading || model.snapshot.phase === CardUpgradePhase.Submitting) {
             return;
         }
-        if (event.kind === 'previous' || event.kind === 'next') {
-            void this.switchDetail(event.kind === 'previous' ? -1 : 1);
+        if (event.kind === CardUpgradeIntent.Previous || event.kind === CardUpgradeIntent.Next) {
+            void this.switchDetail(event.kind === CardUpgradeIntent.Previous ? -1 : 1);
             return;
         }
-        if (event.kind !== 'skills' || !Number.isSafeInteger(model.heroId) || model.heroId <= 0) {
+        if (event.kind !== CardUpgradeIntent.Skills || !Number.isSafeInteger(model.heroId) || model.heroId <= 0) {
             return;
         }
         if (!model.snapshot.detail?.chain.some(slot => !slot.empty && slot.skillId === event.skillId)) {
             return;
         }
         const data = { heroId: model.heroId, skillId: event.skillId };
-        this.emitOutput({ kind: 'openSkills', data });
+        this.emitOutput({ kind: CardUpgradeOutput.OpenSkills, data });
     }
     private async switchDetail(direction: -1 | 1): Promise<void> {
         this.switching = true;
@@ -191,11 +195,11 @@ export class CardUpgradeController extends ControllerBase {
             ]);
             if (this.isDisposed) return;
             if (status.status === 'rejected') {
-                this.emitOutput({ kind: 'failed', error: status.reason });
+                this.emitOutput({ kind: CardUpgradeOutput.Failed, error: status.reason });
                 return;
             }
             if (art.status === 'rejected') {
-                this.emitOutput({ kind: 'failed', error: art.reason });
+                this.emitOutput({ kind: CardUpgradeOutput.Failed, error: art.reason });
                 return;
             }
             if (detail.status === 'rejected') {
@@ -210,7 +214,7 @@ export class CardUpgradeController extends ControllerBase {
             void this.refreshMaterials(status.value);
             this.publish();
         } catch (error) {
-            if (!this.isDisposed) this.emitOutput({ kind: 'failed', error });
+            if (!this.isDisposed) this.emitOutput({ kind: CardUpgradeOutput.Failed, error });
         } finally { this.switching = false; }
     }
     /** 在当前提交流程作用域内发出并托管 loading 状态，确保销毁或结束时至多收起一次。 */
@@ -219,10 +223,10 @@ export class CardUpgradeController extends ControllerBase {
         const release = (): void => {
             if (released) return;
             released = true;
-            this.emitOutput({ kind: 'loading', level: null });
+            this.emitOutput({ kind: CardUpgradeOutput.Loading, level: null });
         };
         const detach = this.own(release);
-        this.emitOutput({ kind: 'loading', level });
+        this.emitOutput({ kind: CardUpgradeOutput.Loading, level });
         try {
             return await task(() => {
                 release();
@@ -313,7 +317,7 @@ export class CardUpgradeController extends ControllerBase {
             previousAttackValue: previousAttack?.value || undefined,
             bonusText: bonus ? `所有单位暴击伤害提升<color=#1E9007>${bonus}</color>` : '',
         };
-        this.emitOutput({ kind: 'openUpgraded', data });
+        this.emitOutput({ kind: CardUpgradeOutput.OpenUpgraded, data });
     }
     private async submit(): Promise<void> {
         const { model, repository } = this.options;
@@ -322,7 +326,7 @@ export class CardUpgradeController extends ControllerBase {
         }
         this.submitting = true;
         this.refreshRevision++;
-        model.setPhase('submitting');
+        model.setPhase(CardUpgradePhase.Submitting);
         try {
             this.publish();
             if (this.isDisposed) return;
@@ -338,12 +342,12 @@ export class CardUpgradeController extends ControllerBase {
                 if (this.isDisposed) {
                     return;
                 }
-                if (result.kind === 'success') {
+                if (result.kind === UpgradeHeroResult.Success) {
                     // 成功弹窗马上要盖上来：解锁演出先押后，等弹窗关掉回到详情页再播
                     // （2026-12-03 用户：「升级解锁技能的动画再关闭升级界面后回到卡牌详情再播放」）。
                     // 🔴 必须在 `refresh()` 之前发 —— 刷新那一拍就会判出「刚解锁」并认领，
                     //    晚一步演出就已经在弹窗底下播完了。没有成功弹窗（美术未就绪）时不必押后。
-                    if (upgradedArt) this.emitOutput({ kind: 'holdSkillUnlock' });
+                    if (upgradedArt) this.emitOutput({ kind: CardUpgradeOutput.HoldSkillUnlock });
                     model.confirm(result.level);
                     repository.applyHeroLevel(result.heroId, result.level);
                     EventMgr.instance.emit(CardLineupEvent.HeroUpgraded, { heroId: result.heroId, level: result.level });
@@ -363,15 +367,17 @@ export class CardUpgradeController extends ControllerBase {
                     hideLoading();
                     if (upgradedArt) await this.openUpgraded(result.level, consumed, upgradedFrom, upgradedArt);
                 } else {
-                    model.setPhase(result.kind);
+                    model.setPhase(result.kind === UpgradeHeroResult.Offline
+                        ? CardUpgradePhase.Offline
+                        : CardUpgradePhase.Failed);
                     this.publish();
                 }
             });
         } catch (error) {
             if (!this.isDisposed) {
-                model.setPhase('failed');
+                model.setPhase(CardUpgradePhase.Failed);
                 this.publish();
-                this.emitOutput({ kind: 'failed', error });
+                this.emitOutput({ kind: CardUpgradeOutput.Failed, error });
             }
         } finally {
             this.submitting = false;

@@ -1,14 +1,10 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import type { ICardRepository, CardSkillListData, UpgradeHeroSkillResult } from './CardRepository';
-import type {
-    CardSkillListPresentation,
-    CardSkillUpgradePhase,
-    ICardSkillOpenData,
-} from './CardPresentations';
-import { resolveCardSkills, resolveSkillLevel, skillLevelRow, skillLevelUnlocked, skillMaxLevel } from './CardSkillList';
-import type { ZCArmySkill } from './CardSkillList';
-import { CardPopupEvent, type CardSkillOutput } from './CardPopupEvents';
+import type { ICardRepository, CardSkillListData, UpgradeHeroSkillResultEvent } from './CardRepository';
+import { CardSkillPhase, type CardSkillListPresentation, type ICardSkillOpenData } from './CardPresentations';
+import { resolveCardSkills, resolveSkillLevel, skillLevelRow, skillLevelUnlocked, skillMaxLevel, type ZCArmySkill } from './CardSkillList';
+import { CardPopupEvent, CardSkillOutput, type CardSkillOutputEvent } from './CardPopupEvents';
+import { UpgradeHeroSkillResult } from './CardUpgradeResults';
 
 /** 一行技能的会话状态：技能本体 + 服务端确认档 + 当前（预览）档位。 */
 interface SkillRowState {
@@ -32,7 +28,7 @@ export class CardSkillController extends ControllerBase {
     private rows: SkillRowState[] = [];
     private heroLevel = 0;
     private busy = false;
-    private phase: 'idle' | CardSkillUpgradePhase = 'idle';
+    private phase: CardSkillPhase = CardSkillPhase.Idle;
     private loaded = false;
     private revision = 0;
     private skillData: CardSkillListData | null = null;
@@ -47,20 +43,20 @@ export class CardSkillController extends ControllerBase {
         this.listen(CardPopupEvent.SkillIntent, this.onUpgradeIntent);
         if (!Number.isSafeInteger(this.heroId) || this.heroId <= 0
             || !Number.isSafeInteger(this.options.data.skillId) || this.options.data.skillId <= 0) {
-            this.emitOutput({ kind: 'failed', error: new Error('[CardSkillController] 缺少合法 heroId / skillId') });
-            this.emitOutput({ kind: 'close' });
+            this.emitOutput({ kind: CardSkillOutput.Failed, error: new Error('[CardSkillController] 缺少合法 heroId / skillId') });
+            this.emitOutput({ kind: CardSkillOutput.Close });
             return;
         }
         this.rows = [];
         this.heroLevel = 0;
         this.busy = false;
-        this.phase = 'idle';
+        this.phase = CardSkillPhase.Idle;
         this.loaded = false;
         this.publish();
         await this.refresh();
     }
 
-    private emitOutput(output: CardSkillOutput): void {
+    private emitOutput(output: CardSkillOutputEvent): void {
         if (this.isDisposed) {
             return;
         }
@@ -68,7 +64,7 @@ export class CardSkillController extends ControllerBase {
     }
 
     private publish(): void {
-        this.emitOutput({ kind: 'render', state: this.buildPresentation() });
+        this.emitOutput({ kind: CardSkillOutput.Render, state: this.buildPresentation() });
     }
 
     private buildPresentation(): CardSkillListPresentation | null {
@@ -114,7 +110,7 @@ export class CardSkillController extends ControllerBase {
         try {
             data = await this.options.repository.loadSkillList(this.heroId);
         } catch (error) {
-            this.emitOutput({ kind: 'failed', error });
+            this.emitOutput({ kind: CardSkillOutput.Failed, error });
         }
         if (this.isDisposed || revision !== this.revision) return;
         if (!data) {
@@ -125,8 +121,8 @@ export class CardSkillController extends ControllerBase {
         const skills = resolveCardSkills(data.table, data.skillIds, this.cardId)
             .filter(skill => skill.skillId === this.options.data.skillId);
         if (skills.length === 0) {
-            this.emitOutput({ kind: 'failed', error: new Error('[CardSkillController] 技能不属于当前英雄或缺少配置') });
-            this.emitOutput({ kind: 'close' });
+            this.emitOutput({ kind: CardSkillOutput.Failed, error: new Error('[CardSkillController] 技能不属于当前英雄或缺少配置') });
+            this.emitOutput({ kind: CardSkillOutput.Close });
             return;
         }
         this.skillData = data;
@@ -145,7 +141,7 @@ export class CardSkillController extends ControllerBase {
 
     private onUpgradeIntent(): void {
         void this.step(this.options.data.skillId, 1).catch(error => {
-            this.emitOutput({ kind: 'failed', error });
+            this.emitOutput({ kind: CardSkillOutput.Failed, error });
         });
     }
 
@@ -170,7 +166,7 @@ export class CardSkillController extends ControllerBase {
         if (direction < 0 || target <= row.serverLevel) {
             //  ↓ 本地往回看，或预览档还落后服务端档时 ↑ 只是回到当前档：都不发包。
             row.level = target;
-            this.phase = 'idle';
+            this.phase = CardSkillPhase.Idle;
             this.publish();
             return;
         }
@@ -178,16 +174,16 @@ export class CardSkillController extends ControllerBase {
         if (!this.buildPresentation()?.canUpgrade) return;
         row.level = target;
         this.busy = true;
-        this.phase = 'idle';
+        this.phase = CardSkillPhase.Idle;
         this.publish();
 
         const revision = this.revision;
-        let result: UpgradeHeroSkillResult;
+        let result: UpgradeHeroSkillResultEvent;
         try {
             result = await this.options.repository.upgradeHeroSkill(this.heroId, skillId, this);
         } catch (error) {
             console.warn('[CardSkillController] 技能升级请求异常', error);
-            result = { kind: 'failed' };
+            result = { kind: UpgradeHeroSkillResult.Failed };
         }
         if (this.isDisposed || revision !== this.revision) {
             //  会话已结束 / 轮次已变：复位可变状态，不让在途请求留下脏 busy。
@@ -196,11 +192,16 @@ export class CardSkillController extends ControllerBase {
             return;
         }
         this.busy = false;
-        if (result.kind !== 'success') {
+        if (result.kind !== UpgradeHeroSkillResult.Success) {
             row.level = row.serverLevel;
-            this.phase = result.kind;
+            this.phase = result.kind === UpgradeHeroSkillResult.Offline
+                ? CardSkillPhase.Offline
+                : CardSkillPhase.Failed;
             this.publish();
-            this.emitOutput({ kind: 'notify', status: result.kind });
+            this.emitOutput({
+                kind: CardSkillOutput.Notify,
+                status: result.kind === UpgradeHeroSkillResult.Offline ? CardSkillPhase.Offline : CardSkillPhase.Failed,
+            });
             return;
         }
         //  服务端确认档优先，不猜 `target`：服务端可能连升 / 只升半档。

@@ -1,36 +1,25 @@
 import { _decorator, Button, Color, Label, Node, Prefab, Sprite, SpriteFrame, UIOpacity, UITransform, Widget } from 'cc';
-import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { PopupBase } from '../../framework/ui/PopupBase';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
-import { upgradeButtonText } from './CardUpgradeCost';
-import type { ZCUpgradeStatus } from './CardUpgradeCost';
-import { CardUnitPreview } from './CardUnitPreview';
-import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
-import { CardDetailHexSlot, SKILL_UNLOCK_TIP_DELAY } from './CardDetailHexSlot';
-import { CardDetailMilestoneRow } from './CardDetailMilestoneRow';
-import { CardPopupEvent } from './CardPopupEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
+import { PopupBase } from '../../framework/ui/PopupBase';
+import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
-import { cardCampName, cardClassName, resolveCardCamp, resolveCardClass } from './CardLineupTypes';
-import { milestoneAnchorIndex } from './CardDetailPresenter';
+import { formatCritDamageGain } from './CardDetailCritDamage';
+import { CardDetailHexSlot, SKILL_UNLOCK_TIP_DELAY } from './CardDetailHexSlot';
+import { CardDetailMilestoneRow } from './CardDetailMilestoneRow';
+import { type CardDetailMilestone, type CardDetailPresentation, type CardDetailSkillSlot, type CardDetailStatLine, milestoneAnchorIndex } from './CardDetailPresenter';
+import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { type ZCDeckCard, cardCampName, cardClassName, resolveCardCamp, resolveCardClass } from './CardLineupTypes';
+import { CardPopupEvent, CardUpgradeIntent } from './CardPopupEvents';
+import { CardUpgradePhase, type ICardUpgradeViewState } from './CardPresentations';
 import {
     statShineLayersOf,
     statShineSecondsOf,
     statShineVisualOf,
 } from './CardStatShine';
-import type {
-    CardDetailMilestone,
-    CardDetailPresentation,
-    CardDetailSkillSlot,
-    CardDetailStatLine,
-} from './CardDetailPresenter';
-import { formatCritDamageGain } from './CardDetailCritDamage';
-import type {
-    CardUpgradePhase,
-    ICardUpgradeViewState,
-} from './CardPresentations';
-import type { ZCDeckCard } from './CardLineupTypes';
+import { CardUnitPreview } from './CardUnitPreview';
+import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
+import { type ZCUpgradeStatus, upgradeButtonText } from './CardUpgradeCost';
 
 export type { ICardUpgradeOpenData } from './CardPresentations';
 
@@ -141,7 +130,6 @@ export class CardUpgradePage extends PopupBase {
 
     @property({ group: '角色展示', type: Sprite, tooltip: 'Header/Hero：角色立绘（cardHead 专属图 / 职业雕像兜底）' })
     heroSprite: Sprite = null!;
-
 
     @property({ group: '基本信息', type: Label, tooltip: 'Header/PowerPill/PowerLabel：当前卡牌战力' })
     powerLabel: Label = null!;
@@ -415,7 +403,7 @@ export class CardUpgradePage extends PopupBase {
     };
 
     private openSkill(skillId: number): void {
-        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: 'skills', skillId });
+        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: CardUpgradeIntent.Skills, skillId });
     }
 
     /**
@@ -433,11 +421,11 @@ export class CardUpgradePage extends PopupBase {
     };
 
     private readonly onPreviousClick = (): void => {
-        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: 'previous' });
+        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: CardUpgradeIntent.Previous });
     };
 
     private readonly onNextClick = (): void => {
-        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: 'next' });
+        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: CardUpgradeIntent.Next });
     };
 
     /** 唯一的写 UI 入口：头部 + 详情区 + 升级状态。 */
@@ -457,13 +445,13 @@ export class CardUpgradePage extends PopupBase {
         this.renderHeader(data);
         this.levelBigLabel.string = String(data.level);
         this.levelTransitionLabel.string = `${CARD_LINEUP_TEXTS.detailTabLevel} ${data.level}`;
-        const navigating = data.phase !== 'loading' && data.phase !== 'submitting';
+        const navigating = data.phase !== CardUpgradePhase.Loading && data.phase !== CardUpgradePhase.Submitting;
         this.previousButton.interactable = navigating;
         this.nextButton.interactable = navigating;
         // 夹住的那份一旦在，后续任何刷新（材料回包、状态重发）都不许抢先写数字。
         // 详情还在路上时也要继续压着（否则先闪一排 `--`）；真的取不到就不再压 ——
         // 等级已经涨了、数字一直停在旧档，比退回占位更容易被当成「升级没生效」。
-        const awaitingDetail = data.phase === 'loading' || data.phase === 'submitting';
+        const awaitingDetail = data.phase === CardUpgradePhase.Loading || data.phase === CardUpgradePhase.Submitting;
         const holdStats = this.statSwapArmed
             && (data.detail !== null || this.pendingStatSwap !== null || awaitingDetail);
         if (holdStats && data.detail) this.pendingStatSwap = data.detail.stats;
@@ -492,7 +480,7 @@ export class CardUpgradePage extends PopupBase {
         this.setUpgradeEnabled(false);
         //  提交中按钮文案保持常态（「升级」/「解锁」）：进行中的状态提示由通用 loading 全屏承担。
         this.upgradeLabel.string = upgradeButtonText(data.level, false);
-        if (this.hasRenderedStatus && data.phase === 'loading') return;
+        if (this.hasRenderedStatus && data.phase === CardUpgradePhase.Loading) return;
         this.matCardCountLabel.string = '';
         this.matCardItemLabel.string = '';
         this.matExpCountLabel.string = '';
@@ -505,7 +493,7 @@ export class CardUpgradePage extends PopupBase {
         this.matCardCountLabel.color = this.idleColor;
         this.matExpCountLabel.color = this.idleColor;
         this.hintLabel.color = this.lackColor;
-        this.hintLabel.string = data.phase === 'failed' ? CARD_LINEUP_TEXTS.upgradeFailed : '';
+        this.hintLabel.string = data.phase === CardUpgradePhase.Failed ? CARD_LINEUP_TEXTS.upgradeFailed : '';
     }
 
     /** 弹窗仍打开且节点尚未销毁。 */
@@ -852,8 +840,7 @@ export class CardUpgradePage extends PopupBase {
         const nextSkillId = configured ? data.skillId : 0;
         // 解锁演出期间整格交给动画：这里照常写会把锁按「已解锁」直接藏掉，演出就看不见了。
         // 换格 / 换卡时 `isPlayingUnlock` 自己会收掉演出并返回 false，不会把新内容卡住。
-        // 用例里的格桩不一定带这个方法，缺了就按「没在演出」处理，不要连带炸掉整个渲染。
-        if (typeof slot.isPlayingUnlock === 'function' && slot.isPlayingUnlock(nextSkillId)) return;
+        if (slot.isPlayingUnlock(nextSkillId)) return;
         slot.skillId = nextSkillId;
         const unlocked = configured && data.unlocked;
         const showBadge = unlocked && data.unlockLevel > 0;
@@ -966,11 +953,11 @@ export class CardUpgradePage extends PopupBase {
             this.setUpgradeEnabled(false);
             return;
         }
-        const submitting = phase === 'submitting';
+        const submitting = phase === CardUpgradePhase.Submitting;
         //  提交中按钮文案保持常态：进行中由通用 loading 提示，不显示「升级中…」。
         this.upgradeLabel.string = upgradeButtonText(status.level, false);
-        if (phase === 'offline' || phase === 'failed') {
-            this.hintLabel.string = phase === 'offline' ? texts.upgradeOffline : texts.upgradeFailed;
+        if (phase === CardUpgradePhase.Offline || phase === CardUpgradePhase.Failed) {
+            this.hintLabel.string = phase === CardUpgradePhase.Offline ? texts.upgradeOffline : texts.upgradeFailed;
             this.hintLabel.color = this.lackColor;
             this.setUpgradeEnabled(status.canUpgrade);
             return;
@@ -1000,7 +987,7 @@ export class CardUpgradePage extends PopupBase {
     }
 
     private readonly onUpgradeClick = (): void => {
-        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: 'submit' });
+        EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind: CardUpgradeIntent.Submit });
     };
 
     /**

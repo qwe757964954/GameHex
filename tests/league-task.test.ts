@@ -201,7 +201,7 @@ test('B3 ⚠️ 宝箱三态图：`gearIcon pages="2,1,0" values="zb0|zb1|zb2"` 
     // 「已领取」的对勾只在已领取页
     assert.equal(LEAGUE_POPUP_ART.task.boxCheck, 'tag_gou');
     // 行内「已领取」整幅标
-    assert.equal(LEAGUE_POPUP_ART.task.doneTag, '公用_图标_已领取');
+    assert.equal(LEAGUE_POPUP_ART.task.doneTag, 'common/act_taken_stamp');
 });
 
 test('B4 ⚠️ 九宫格集合：`bar_bg_01` / 两颗按钮进；`bar_bg_01_hong` / `BB_img03` / zb* / tag_gou **不进**', () => {
@@ -219,7 +219,7 @@ test('B4 ⚠️ 九宫格集合：`bar_bg_01` / 两颗按钮进；`bar_bg_01_hon
         LEAGUE_POPUP_ART.task.progressFill, // bar_bg_01_hong：包里没标 scale9grid，靠改宽度
         LEAGUE_POPUP_ART.task.rowTitleBar, // BB_img03：488 vs 原生 233 —— 直接拉伸（原稿就是拉伸）
         LEAGUE_POPUP_ART.task.circle, // frame_yuan_pic02
-        LEAGUE_POPUP_ART.task.doneTag, // 公用_图标_已领取
+        LEAGUE_POPUP_ART.task.doneTag, // common/act_taken_stamp
         LEAGUE_POPUP_ART.task.boxLocked,
         LEAGUE_POPUP_ART.task.boxCanReward,
         LEAGUE_POPUP_ART.task.boxRewarded,
@@ -482,8 +482,8 @@ const near = (a: number, b: number, eps = 0.05): boolean => Math.abs(a - b) <= e
 const U: Readonly<Record<string, string>> = {
     panel_window_01_9gong: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
     title_01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
-    title_02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    btn_close: 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
+    'ui/panel/title_02': 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
+    'ui/close/btn_close': 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
     frame_Zhikuang01: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941',
     BB_img03: 'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941',
     bar_bg_01: '443fa078-9ba5-42c8-a2bc-77e75125a70f@f9941',
@@ -492,7 +492,7 @@ const U: Readonly<Record<string, string>> = {
     img_video: 'f0d043bc-41c1-458a-b790-dc36ae3108b0@f9941',
     TY_btn06: '3bb46826-19e5-4722-be43-d4fd1d78c4e9@f9941',
     TY_btn07: '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941',
-    公用_图标_已领取: 'd4543a98-1c4e-44ac-9993-0bf5cafc72ff@f9941',
+    act_taken_stamp: 'beef72dd-2333-4933-a1c1-5fef0880588c@f9941',
     white_jiao8: 'b456d791-97f9-40ae-ada5-05ca902ef521@f9941',
     common_img_pzk_01: '0f3d4145-0e38-4010-9a5a-b72eb2ad483b@f9941',
     zb0: 'b006d2da-af30-4893-987a-c6c7ef1b677f@f9941',
@@ -788,8 +788,8 @@ test('D5 图 uuid + 九宫格 type：面板 / 行 / 浮框', () => {
     assertSprites(task, [
         ['PopupBg', 'panel_window_01_9gong'],
         ['TitleBg', 'title_01'],
-        ['TitleDeco', 'title_02'],
-        ['CloseBtn', 'btn_close'],
+        ['TitleDeco', 'ui/panel/title_02'],
+        ['CloseBtn', 'ui/close/btn_close'],
         ['HeadBg', 'frame_Zhikuang01'],
         ['Circle', 'frame_yuan_pic02'],
         ['TaskProgress/ProgressBg', 'bar_bg_01'],
@@ -808,7 +808,7 @@ test('D5 图 uuid + 九宫格 type：面板 / 行 / 浮框', () => {
         [`${ROW}/BtnGo`, 'TY_btn07'],
         [`${ROW}/BtnAdv`, 'TY_btn07'],
         [`${ROW}/BtnAdv/Badge`, 'img_video'],
-        [`${ROW}/DoneTag`, '公用_图标_已领取'],
+        [`${ROW}/DoneTag`, 'act_taken_stamp'],
     ], 'LeagueTask');
     assertSprites(box, [
         ['Box', 'zb0'],

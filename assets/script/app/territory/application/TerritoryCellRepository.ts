@@ -7,8 +7,7 @@ import {
     emptyCellState,
     ITerritoryCellState,
 } from '../model/TerritoryCellBitSet';
-import type { ITerritoryGrantedReward } from '../model/TerritoryGrantedReward';
-import { readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
+import { type ITerritoryGrantedReward, readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
 import {
     readTerritoryMonsterBox,
     readTerritoryMonsterBoxes,

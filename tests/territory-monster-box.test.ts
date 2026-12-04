@@ -326,7 +326,7 @@ test('★Model / Controller 接线：意图 → 网关 → 仓储，三层都在
         '没有箱子的格不该发请求（只会被服务端拒）');
     // ③ Entry 装配仓储并把本页宿主作为 caller 注入（仓储本身就是网关），Controller 接了意图。
     assert.match(ENTRY_SRC, /new TerritoryCellRepository\(this\)/);
-    assert.match(CONTROLLER_SRC, /case 'upgradeMonsterBox': void this\.model\.upgradeMonsterBox\(intent\.cellId\)/);
+    assert.match(CONTROLLER_SRC, /case TerritoryIntent\.UpgradeMonsterBox: void this\.model\.upgradeMonsterBox\(intent\.cellId\)/);
     // ④ 视图状态两个出口都带上了等级来源。
     assert.match(MODEL_SRC, /readonly monsterBoxes: readonly ITerritoryMonsterBox\[\]/);
     assert.match(VIEW_STATE_SRC, /monsterBoxLv: boxLvByCell\.get\(site\.cellId\) \?\? 0/);
@@ -345,10 +345,10 @@ test('★★ 升级结果挂「演完」而不是回包：视图发 settled，Mo
     const PANEL_SRC = readFileSync('assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts', 'utf8');
     const EVENTS_SRC = readFileSync('assets/script/app/territory/application/TerritoryEvents.ts', 'utf8');
     // ① 意图类型与 Controller 分支都在，且带着「字特效演没演」。
-    assert.match(EVENTS_SRC, /kind: 'monsterBoxRollSettled'; readonly cellId: number; readonly fxPlayed: boolean/);
-    assert.match(CONTROLLER_SRC, /case 'monsterBoxRollSettled': this\.model\.notifyMonsterBoxRollSettled\(intent\.cellId, intent\.fxPlayed\)/);
+    assert.match(EVENTS_SRC, /kind: TerritoryIntent\.MonsterBoxRollSettled; readonly cellId: number; readonly fxPlayed: boolean/);
+    assert.match(CONTROLLER_SRC, /case TerritoryIntent\.MonsterBoxRollSettled: this\.model\.notifyMonsterBoxRollSettled\(intent\.cellId, intent\.fxPlayed\)/);
     // ② 视图在收尾那一刻发（而不是回包 / 点击时发），并汇报字特效有没有起播。
-    assert.match(PANEL_SRC, /private notifyRollSettled\(\): void \{[\s\S]{0,320}?kind: 'monsterBoxRollSettled'/,
+    assert.match(PANEL_SRC, /private notifyRollSettled\(\): void \{[\s\S]{0,320}?kind: TerritoryIntent\.MonsterBoxRollSettled/,
         '面板收尾要发 settled');
     assert.match(PANEL_SRC, /const fxPlayed = roll\.success \? this\.playUpgradeFx\(\) : false/,
         '成功先起演字特效，把结果带进 settled');

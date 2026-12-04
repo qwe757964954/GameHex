@@ -3,8 +3,7 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { Toast } from '../common/Toast';
 import { OSDetailRow } from './OSDetailRow';
-import { CL_NOT_IN_RANK, celebrationRepository, celebrationSelfRoleId } from './CelebrationRepository';
-import type { ICelebrationRankEntry } from './CelebrationRepository';
+import { CL_NOT_IN_RANK, celebrationRepository, celebrationSelfRoleId, type ICelebrationRankEntry } from './CelebrationRepository';
 import { CL_TEXTS } from './CelebrationTexts';
 
 const { ccclass, property } = _decorator;

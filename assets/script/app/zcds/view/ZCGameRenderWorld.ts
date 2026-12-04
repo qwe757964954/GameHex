@@ -1,12 +1,10 @@
 import { ZCDC_LOG_DIAGNOSTICS, ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { missileLog } from '../ZCMissileSkillDiagnostics';
-import { hexGridDistance } from '../../../core/hex/HexGridLayout';
+import { hexGridDistance, buildHexGridLayout } from '../../../core/hex/HexGridLayout';
 import { zcMonsterPosition } from '../model/systems/ZCNeutralFeatureSystem';
 import type { IZCDeferredBattleArt } from '../application/ZCGamePreparedResources';
 import { Color, EffectAsset, Graphics, instantiate, Material, Node, Prefab, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
-import { buildHexGridLayout } from '../../../core/hex/HexGridLayout';
-import { findCatalogCard, resolveUnitDefinition, ZCCombatEventType, ZCUnitId } from '../model/ZCCombatCatalog';
-import type { ZCAttackTrait } from '../model/ZCCombatCatalog';
+import { findCatalogCard, resolveUnitDefinition, ZCCombatEventType, ZCUnitId, type ZCAttackTrait } from '../model/ZCCombatCatalog';
 import {
     neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceVisual,
 } from '../model/ZCNeutralResourceGroup';
@@ -23,8 +21,7 @@ import { ZCCardRevealView } from './ZCCardRevealView';
 import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
 import { ZCGameLegendBannerView } from './ZCGameLegendBannerView';
 import { ZCGameKillBannerView } from './ZCGameKillBannerView';
-import { createZCSkillAnnounceNode, refreshZCSkillAnnounceFrame, renderZCSkillAnnounce } from './ZCSkillAnnounceFx';
-import type { IZCSkillAnnounceNode } from './ZCSkillAnnounceFx';
+import { createZCSkillAnnounceNode, refreshZCSkillAnnounceFrame, renderZCSkillAnnounce, type IZCSkillAnnounceNode } from './ZCSkillAnnounceFx';
 import {
     zcSkillAnnounceProgress,
     zcSkillAnnounceSlotCenterY,
@@ -39,8 +36,7 @@ import { ZCGameUiEvent } from './ZCGameHudEvents';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { reportGuideComplete } from '../../guide/application/GuideEvents';
 import type { ZCSpawnSelection } from '../model/ZCSpawnSelection';
-import { resolveZCSpawnRegionHints } from '../model/ZCSpawnRegionHint';
-import type { IZCSpawnRegionHint } from '../model/ZCSpawnRegionHint';
+import { resolveZCSpawnRegionHints, type IZCSpawnRegionHint } from '../model/ZCSpawnRegionHint';
 import type { ZCMatchConfig, ZCMatchMap } from '../model/ZCMatchConfig';
 import {
     ZCBuildingType,
@@ -55,27 +51,11 @@ import {
     type ZCSkillAnnounce,
     type ZCUnitState, ZCGameStatus, ZCUnitBattleState,
 } from '../model/ZCGameTypes';
-import { ZC_OWNER_ORDER, ZCCityMode } from '../model/ZCMapConfig';
-import { ZCFaction, ZCHexConfig, ZCOwner } from '../model/ZCMapConfig';
-import type { ZCMapResolvedResource } from '../model/ZCMapConfig';
+import { ZC_OWNER_ORDER, ZCCityMode, ZCFaction, ZCHexConfig, ZCOwner, type ZCMapResolvedResource } from '../model/ZCMapConfig';
 import type { ZCBattlePresentationEvents, ZCCaptainRespawn, ZCGameRenderFrame } from '../model/ZCGameRenderFrame';
 import { ZCUnitView } from './ZCUnitView';
 import { ZCUnitRenderInterpolator } from './ZCUnitRenderInterpolator';
-import {
-    zcBuildingArt,
-    buildTerritoryBoundaryMasks,
-    mapToViewX,
-    mapToViewY,
-    portalFlightProgress,
-    portalFlightLift,
-    spawnBaseConfirmPoint,
-    territoryTintOwner,
-    zcCombatEffectEntered,
-    zcNeutralHintAlpha,
-    ZC_TAMED_SPAWN_FX_SCALE,
-    ZC_VICTORY_SWEEP_PULSE_LEVELS,
-} from './ZCGameViewUtil';
-import type { ZCDecorPlacement } from './ZCGameViewUtil';
+import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcCombatEffectEntered, zcNeutralHintAlpha, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
 import {
     appendHexOutlineSegments,
     appendHexPulseOutlineSegments,
@@ -93,7 +73,14 @@ import { ZCSpawnRegionHintOverlay } from './ZCSpawnRegionHintOverlay';
 import { ZCNeutralRewardFx } from './ZCNeutralRewardFx';
 import { zcFactionColor, zcTowardWhite } from './ZCTheme';
 
-type ZCRenderEntityKind = 'hex' | 'unit' | 'effect' | 'float' | 'cardReveal' | 'legendBanner';
+enum ZCRenderEntityKind {
+    Hex = 'hex',
+    Unit = 'unit',
+    Effect = 'effect',
+    Float = 'float',
+    CardReveal = 'cardReveal',
+    LegendBanner = 'legendBanner',
+}
 
 /** 旧测试 frame 缺 `neutralRewards` 字段时的共享空数组（渲染层只读，永不修改）。*/
 const EMPTY_NEUTRAL_REWARDS: readonly Readonly<ZCNeutralReward>[] = [];
@@ -113,7 +100,10 @@ const EFFECT_ART_MISSING_WARN_SECONDS = 3;
  * - `tile`：金矿地块（`tileType = mine`，画 `icon_jk` + 造价），主口径 —— 点它就是开发金矿；
  * - `resource`：中立金矿资源点（格上站着一堆金子），部分地图用它代替地块类型。
  */
-type ZCHintTargetKind = 'tile' | 'resource';
+enum ZCHintTargetKind {
+    Tile = 'tile',
+    Resource = 'resource',
+}
 
 /** 这一格是不是「金矿地块」（`icon_jk` + 造价那种）。*/
 function isMineTile(hex: Readonly<{ state: Readonly<{ tileType: number | null }> }>): boolean {
@@ -130,7 +120,7 @@ function hintTargetStillValid(
     hex: Readonly<{ canDevelop: boolean; state: Readonly<{ tileType: number | null; neutralResourceId?: number | null }> }>,
     kind: ZCHintTargetKind,
 ): boolean {
-    return kind === 'tile' ? hex.canDevelop && isMineTile(hex) : isMineResource(hex);
+    return kind === ZCHintTargetKind.Tile ? hex.canDevelop && isMineTile(hex) : isMineResource(hex);
 }
 
 /**
@@ -148,10 +138,10 @@ function findMineHintTarget(
     if (!hexesById) return null;
     let resourceFallback: number | null = null;
     for (const [hexId, hex] of hexesById) {
-        if (hex.canDevelop && isMineTile(hex)) return { hexId, kind: 'tile' };
+        if (hex.canDevelop && isMineTile(hex)) return { hexId, kind: ZCHintTargetKind.Tile };
         if (resourceFallback === null && isMineResource(hex)) resourceFallback = hexId;
     }
-    return resourceFallback === null ? null : { hexId: resourceFallback, kind: 'resource' };
+    return resourceFallback === null ? null : { hexId: resourceFallback, kind: ZCHintTargetKind.Resource };
 }
 
 /**
@@ -524,7 +514,6 @@ export class ZCGameRenderWorld {
      */
     private readonly healthBarTrailHexes = new Set<number>();
 
-
     /**
      * 兵种 id → idle 立绘缓存，传说横幅回退链用（`resolveLegendArt` / `resolveUnitFrame`）。
      * 惰性填充：视图测试会用桩 options 直接构造，构造期遍历 `unitVisualPrefabs` 会在桩上抛错。
@@ -566,7 +555,7 @@ export class ZCGameRenderWorld {
     */
     private hintTargetHexId: number | null = null;
     /** 缓存的目标属于哪一类（地块 / 资源点）—— 判"还值不值得提示"的判据依赖它。*/
-    private hintTargetKind: ZCHintTargetKind = 'tile';
+    private hintTargetKind: ZCHintTargetKind = ZCHintTargetKind.Tile;
     /**
      * 提示通道是否已经收工（目标被点掉 / 对局结束 / 换局复位）。
      * 收工后整条通道直接返回：`renderDynamic` 每帧都跑，不结账就是整局白扫。
@@ -749,7 +738,7 @@ export class ZCGameRenderWorld {
             // 兵团资源点（表现键 `unit_cap`）按组合项站 N 个中立待机兵：卡 id + 数量来自
             // 该格抽中的资源项（`neutralResourceGroup`），所以逐格喂、不能共用一份。
             this.injectResourceUnits(view, config.id);
-            const entityId = this.createEntity('hex', config.id, node);
+            const entityId = this.createEntity(ZCRenderEntityKind.Hex, config.id, node);
             this.hexViews.set(entityId, view);
             this.hexEntityBySource.set(config.id, entityId);
             placedById.set(config.id, { hexId: config.id, x: viewX, y: viewY, view, node });
@@ -789,7 +778,7 @@ export class ZCGameRenderWorld {
         // 提示通道是每局一次的：换局后重新找一次金矿（提示要一直呼吸到被点，没有窗口），
         // 上一局挂过的格（视图可能已经随地图重建销毁）也要松手。
         this.hintTargetHexId = null;
-        this.hintTargetKind = 'tile';
+        this.hintTargetKind = ZCHintTargetKind.Tile;
         this.hintOutlineSettled = false;
         // 换局把提示画布收干净（画布本身挂在棋盘最上层、跨局复用，只清内容不复建）。
         this.hintOutlineAlpha = 0;
@@ -1427,7 +1416,7 @@ export class ZCGameRenderWorld {
                 // 同上：视图组件在 ZCGameCardReveal.prefab 上。
                 const view = node.getComponent(ZCCardRevealView);
                 view.setPresentationArt(this.options.presentationArt);
-                entityId = this.createEntity('cardReveal', reveal.id, node);
+                entityId = this.createEntity(ZCRenderEntityKind.CardReveal, reveal.id, node);
                 this.pooledEntityKeys.set(entityId, 'cardReveal');
                 this.cardRevealViews.set(entityId, view);
                 this.cardRevealEntityBySource.set(reveal.id, entityId);
@@ -1484,7 +1473,7 @@ export class ZCGameRenderWorld {
                 view.setOwnerNames(this.options.ownerNames);
                 // 每帧读取本局表，头像晚到后自动显示。
                 view.setPortraitResolver((owner) => this.options.presentationArt.legendPortraitFrames.get(owner) ?? null);
-                entityId = this.createEntity('legendBanner', reveal.id, node);
+                entityId = this.createEntity(ZCRenderEntityKind.LegendBanner, reveal.id, node);
                 this.pooledEntityKeys.set(entityId, 'legendBanner');
                 this.legendBannerViews.set(entityId, view);
                 this.legendBannerEntityBySource.set(reveal.id, entityId);
@@ -1790,7 +1779,7 @@ export class ZCGameRenderWorld {
                 node.name = `FloatText_${text.id}`;
                 // 同上：视图组件在 ZCGameFloatText.prefab 上。
                 const view = node.getComponent(ZCFloatTextView);
-                entityId = this.createEntity('float', text.id, node);
+                entityId = this.createEntity(ZCRenderEntityKind.Float, text.id, node);
                 this.pooledEntityKeys.set(entityId, 'float');
                 this.floatTextViews.set(entityId, view);
                 this.floatTextEntityBySource.set(text.id, entityId);
@@ -2235,7 +2224,7 @@ export class ZCGameRenderWorld {
             // 注入本局资源表；尺寸仍读取 definition.prefabSize。
             view.setPresentationArt(this.options.presentationArt, this.options.owner);
             view.initialize(definition);
-            entityId = this.createEntity('unit', unit.id, node);
+            entityId = this.createEntity(ZCRenderEntityKind.Unit, unit.id, node);
             this.pooledEntityKeys.set(entityId, key);
             this.unitViews.set(entityId, view);
             this.unitEntityBySource.set(unit.id, entityId);
@@ -2571,7 +2560,7 @@ export class ZCGameRenderWorld {
                     //  而火焰树妖自己的灼热地带保持紫 ⇒ 颜色跟着事件走，不覆盖路径表。
                     event.tint,
                     event.effectPrefabPath ? this.options.projectileTrailFrames?.get(event.effectPrefabPath) : undefined);
-                entityId = this.createEntity('effect', event.id, node);
+                entityId = this.createEntity(ZCRenderEntityKind.Effect, event.id, node);
                 this.pooledEntityKeys.set(entityId, key);
                 this.effectViews.set(entityId, view);
                 this.effectEntityBySource.set(event.id, entityId);

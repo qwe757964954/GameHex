@@ -1,5 +1,4 @@
-import type { AssetLoadOptions, AssetService, AssetType } from './AssetService';
-import type { IResourceLoadBatch, IResourceLoadBatchOptions, IResourceLoadRequest } from './AssetService';
+import type { AssetLoadOptions, AssetService, AssetType, IResourceLoadBatch, IResourceLoadBatchOptions, IResourceLoadRequest } from './AssetService';
 import { ResourceLoadCancelledError, ResourceLoadQueue } from './ResourceLoadQueue';
 import { ResourceScope } from './ResourceScope';
 

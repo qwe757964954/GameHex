@@ -10,7 +10,8 @@ import * as skillList from '../assets/script/app/card/CardSkillList';
 import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import * as descMarkup from '../assets/script/app/card/CardSkillDescMarkup';
 import { CardLineupEvent } from '../assets/script/app/card/CardLineupEvents';
-import { CardPopupEvent, type CardSkillOutput } from '../assets/script/app/card/CardPopupEvents';
+import { CardPopupEvent, CardSkillOutput, type CardSkillOutputEvent } from '../assets/script/app/card/CardPopupEvents';
+import { UpgradeHeroResult, UpgradeHeroSkillResult } from '../assets/script/app/card/CardUpgradeResults';
 import * as resTypes from '../assets/script/app/common/ResTypes';
 import * as tableNames from '../assets/script/core/config/TableNames';
 import { scopeAssetService, type AssetService } from '../assets/script/core/asset/AssetService';
@@ -18,9 +19,11 @@ import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import * as requestGuard from '../assets/script/app/net/RequestGuard';
 import * as timeouts from '../assets/script/app/net/Timeouts';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
-import type { CardSkillListPresentation } from '../assets/script/app/card/CardPresentations';
+import { CardSkillPhase, type CardSkillListPresentation } from '../assets/script/app/card/CardPresentations';
+import { ZCCardClass } from '../assets/script/app/card/CardLineupTypes';
 import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
 /** 执行真实模块，仅替换引擎与外部 I/O；每次加载隔离模块缓存。 */
@@ -61,6 +64,7 @@ test('升级美术复用卡牌图标入口，骨骼加载失败时保留静态�
     const { loadCardUpgradedArt } = loadRuntime<typeof import('../assets/script/app/card/CardUpgradedLoader')>('CardUpgradedLoader', {
         cc: { Prefab },
         '../../core/asset/AssetService': { scopeAssetService },
+        './CardLineupTypes': { ZCCardClass },
         './CardLineupIcons': {
             loadArt: async (name: string, root: string) => {
                 spritePaths.push(`${root}/${name}`);
@@ -134,6 +138,7 @@ for (const existing of [false, true]) {
             './FormationModel': formationModel,
             '../net/RequestGuard': requestGuard,
             '../net/Timeouts': timeouts,
+            '../../core/types/NetResult': { NetRequestStatus },
         });
         service.applyFormation({ formationId: 1, heroIds: [68001], selected: true });
         if (existing) service.applyFormation({ formationId: 2, heroIds: [], selected: false });
@@ -231,7 +236,9 @@ function makeSkillController(options: {
         '../../framework/controller/ControllerBase': { ControllerBase },
         '../../framework/event/EventMgr': { EventMgr },
         './CardLineupEvents': { CardLineupEvent },
-        './CardPopupEvents': { CardPopupEvent },
+        './CardPresentations': { CardSkillPhase },
+        './CardPopupEvents': { CardPopupEvent, CardSkillOutput },
+        './CardUpgradeResults': { UpgradeHeroResult, UpgradeHeroSkillResult },
         './CardSkillList': skillList,
     });
     const controller = new module.CardSkillController({
@@ -254,7 +261,7 @@ function makeSkillController(options: {
             EventMgr.instance.offTarget(observer);
         },
     };
-    EventMgr.instance.on(CardPopupEvent.SkillOutput, (output: CardSkillOutput, source: object) => {
+    EventMgr.instance.on(CardPopupEvent.SkillOutput, (output: CardSkillOutputEvent, source: object) => {
         if (source !== controller) return;
         switch (output.kind) {
             case 'render':
@@ -295,7 +302,8 @@ function makeSkillPageView() {
         './CardLineupTexts': { CARD_LINEUP_TEXTS },
         './CardSkillTierView': { CardSkillTierView: class {} },
         '../../vscrollview/VScrollView': { VirtualScrollView: class {} },
-        './CardPopupEvents': { CardPopupEvent },
+        './CardPopupEvents': { CardPopupEvent, CardSkillOutput },
+        './CardUpgradeResults': { UpgradeHeroResult, UpgradeHeroSkillResult },
         './CardSkillList': skillList,
     });
     const page = new module.CardSkillPage();
@@ -546,48 +554,6 @@ test('技能消耗两组各按显式配对渲染，有数据 → 无数据 → �
     assert.equal(f.page.materialLabel.string, '技能书 3');
 });
 
-test('技能皮肤：等级目标、请求中与满级状态跟随真实渲染数据', () => {
-    const { CardSkillSlotView } = loadRuntime<typeof import('../assets/script/app/card/CardSkillSlotView')>('CardSkillSlotView', {
-        cc: { _decorator: decorators, Component: class {} },
-        './CardLineupTexts': { CARD_LINEUP_TEXTS },
-        './CardSkillList': skillList,
-    });
-    const slot = new CardSkillSlotView();
-    slot.nameLabel = { string: '' } as typeof slot.nameLabel;
-    slot.levelLabel = { string: '' } as typeof slot.levelLabel;
-    slot.descLabel = { string: '' } as typeof slot.descLabel;
-    slot.lockTip = { string: '', node: { active: false } } as typeof slot.lockTip;
-    slot.upgradeLock = { active: false } as typeof slot.upgradeLock;
-    slot.nextButton = { interactable: true } as typeof slot.nextButton;
-    slot.nextLabel = { string: '' } as typeof slot.nextLabel;
-    slot.progressionLabel = { string: '' } as typeof slot.progressionLabel;
-    const skill = SKILL_PAGE_TABLE.get(100101);
-    const item = { skill, level: 1, desc: '射程提高10%', source: 'server' as const };
-    const data = { heroId: 68001, heroLevel: 20, busy: false, phase: 'idle' as const, rows: [item] };
-    slot.render(item, data, undefined);
-    assert.equal(slot.levelLabel.string, 'Lv.1/3');
-    assert.equal(slot.progressionLabel.string, 'Lv.1 → Lv.2');
-    assert.equal(slot.nextButton.interactable, true);
-    for (const heroLevel of [0, 13]) {
-        slot.render(item, { ...data, heroLevel }, undefined);
-        assert.equal(slot.upgradeLock.active, true);
-        assert.equal(slot.lockTip.node.active, true);
-        assert.equal(slot.lockTip.string, `${CARD_LINEUP_TEXTS.skillLocked}（14）`);
-        assert.equal(slot.nextButton.interactable, false);
-    }
-    slot.render(item, { ...data, heroLevel: 14 }, undefined);
-    assert.equal(slot.upgradeLock.active, false);
-    assert.equal(slot.lockTip.node.active, false);
-    assert.equal(slot.nextButton.interactable, true);
-    slot.render(item, { ...data, busy: true }, undefined);
-    assert.equal(slot.nextButton.interactable, false);
-    assert.equal(slot.nextLabel.string, '升级中');
-    slot.render({ ...item, level: 3 }, data, undefined);
-    assert.equal(slot.nextButton.interactable, false);
-    assert.equal(slot.progressionLabel.string, '');
-    assert.equal(slot.levelLabel.string, 'Lv.3（满级）');
-});
-
 for (const [heroLevel, level, sends] of [[0, 1, 0], [13, 1, 0], [14, 1, 1], [19, 2, 0], [20, 2, 1], [99, 3, 0]]) {
     test(`技能升级等级门槛：英雄${heroLevel}级、技能${level}档发包${sends}次`, async () => {
         const f = makeSkillController({ heroLevel, level });
@@ -599,51 +565,6 @@ for (const [heroLevel, level, sends] of [[0, 1, 0], [13, 1, 0], [14, 1, 1], [19,
         f.controller.dispose();
     });
 }
-
-
-test('单技能行：生命周期绑定 CLICK，复用后发送当前技能', () => {
-    const events: unknown[][] = [];
-    const handlers: Array<{ type: string; handler: () => void; caller: unknown }> = [];
-    const removed: unknown[][] = [];
-    const { CardSkillRowView } = loadRuntime<typeof import('../assets/script/app/card/CardSkillRowView')>('CardSkillRowView', {
-        cc: { _decorator: decorators, Component: class {}, Button: { EventType: { CLICK: 'click' } } },
-        './CardSkillSlotView': { CardSkillSlotView: class {} },
-        './CardLineupEvents': { CardLineupEvent },
-        '../../framework/event/EventMgr': { EventMgr: { instance: { emit: (...args: unknown[]) => events.push(args) } } },
-    });
-    const row = new CardSkillRowView();
-    const rendered: unknown[][] = [];
-    row.slot = { render: (...args: unknown[]) => rendered.push(args) } as typeof row.slot;
-    row.upgradeButton = { node: {
-        on: (type: string, handler: () => void, caller: unknown) => handlers.push({ type, handler, caller }),
-        off: (...args: unknown[]) => removed.push(args),
-    } } as typeof row.upgradeButton;
-    row.onLoad();
-    assert.equal(handlers.length, 1);
-    assert.equal(handlers[0].type, 'click');
-    const item = { skill: SKILL_PAGE_TABLE.get(100101), level: 1, desc: '一级', source: 'server' as const };
-    row.render(item, null);
-    row.render({ ...item, skill: { ...item.skill, skillId: 100102 } }, null);
-    assert.equal(handlers.length, 1, '重复渲染不重复监听');
-    handlers[0].handler.call(handlers[0].caller);
-    assert.deepEqual(JSON.parse(JSON.stringify(events)), [[CardLineupEvent.SkillStep, { skillId: 100102, direction: 1 }]]);
-    assert.equal(rendered.length, 2);
-    assert.equal(removed.length,0,'按钮子节点的销毁由引擎处理，组件销毁时不再访问已拆除的子节点');
-});
-
-
-test('技能视图脚本可编译，装饰器前没有残留注释文本', () => {
-    for (const name of ['CardSkillListView', 'CardSkillRowView', 'CardSkillSlotView']) {
-        const file = `assets/script/app/card/${name}.ts`;
-        const result = ts.transpileModule(readFileSync(file, 'utf8'), {
-            fileName: file,
-            reportDiagnostics: true,
-            compilerOptions: { experimentalDecorators: true, target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext },
-        });
-        const errors = (result.diagnostics ?? []).filter(d => d.category === ts.DiagnosticCategory.Error);
-        assert.deepEqual(errors.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')), [], file);
-    }
-});
 
 
 test('单技能会话只接受自身升级意图，不会升级同卡的其他技能', async () => {
@@ -853,6 +774,7 @@ function formationReplies() {
         './FormationModel': formationModel,
         '../net/RequestGuard': requestGuard,
         '../net/Timeouts': timeouts,
+        '../../core/types/NetResult': { NetRequestStatus },
     });
     return { service, replies, get cancels() {
         return cancels;

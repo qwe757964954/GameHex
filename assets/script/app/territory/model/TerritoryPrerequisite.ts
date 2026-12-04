@@ -1,7 +1,6 @@
 import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
-import type { TerritorySite } from './TerritoryMapConfig';
-import { isTerritoryChestSite } from './TerritoryMapConfig';
+import { type TerritorySite, isTerritoryChestSite } from './TerritoryMapConfig';
 import { territoryLevelBubbleText } from './TerritoryLevelBubble';
 
 /**

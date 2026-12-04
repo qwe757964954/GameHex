@@ -1,5 +1,5 @@
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion } from './LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 /**
  * 联盟任务弹窗。任务列表和三个进度宝箱；领奖/进度奖走写请求，广告和跳转未接只提示。
  * 奖励图标先预取再刷列表。
@@ -296,7 +296,7 @@ export class LeagueTaskPage extends PopupBase {
     /** 点「领取」—— 老端 `btn_get.onClick` 只有一句 `RequestTaskReward(ref.resId)`。 */
     private async claim(view: ILeagueTaskRowView): Promise<void> {
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: 'task', resId: view.resId } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
     }
 
     /**
@@ -342,7 +342,7 @@ export class LeagueTaskPage extends PopupBase {
     private async onBoxClick(view: ILeagueTaskBoxView): Promise<void> {
         if (view.state === 'canReward') {
             if (!this.beginWrite()) return;
-            EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: 'progress', subType: LeagueUnionTaskType.leagueTask } } satisfies ILeagueRewardIntent);
+            EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Progress, subType: LeagueUnionTaskType.leagueTask } } satisfies ILeagueRewardIntent);
             return;
         }
         if (view.state === 'locked') this.showReward(view);

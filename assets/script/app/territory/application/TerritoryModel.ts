@@ -28,29 +28,16 @@ import {
 import type { ITerritoryCellState } from '../model/TerritoryCellBitSet';
 import { territoryRevealedCells } from '../model/TerritoryCellReveal';
 import { territoryPreviewCells } from '../model/TerritoryPreview';
-import type { ITerritoryGrantedReward } from '../model/TerritoryGrantedReward';
-import { readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
-import type {
-    TerritoryIdleRewardGain,
-    TerritoryIdleRewardSource,
-} from '../model/TerritoryIdleReward';
-import { initializeTerritoryIdleRewards, TERRITORY_SILVER_RES_ID } from '../model/TerritoryIdleReward';
-import type {
-    TerritoryMapConfig,
-    TerritorySite,
-} from '../model/TerritoryMapConfig';
-import { configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, TERRITORY_SILVER_CHEST_REWARD_ID } from '../model/TerritoryMapConfig';
-import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
-import { buildTerritoryMapLayout } from '../model/TerritoryMapLayout';
+import { type ITerritoryGrantedReward, readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
+import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, initializeTerritoryIdleRewards, TERRITORY_SILVER_RES_ID } from '../model/TerritoryIdleReward';
+import { type TerritoryMapConfig, type TerritorySite, configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, TERRITORY_SILVER_CHEST_REWARD_ID } from '../model/TerritoryMapConfig';
+import { type ITerritoryMapLayout, buildTerritoryMapLayout } from '../model/TerritoryMapLayout';
 import { territoryPatrolAnchorCell } from '../model/TerritoryMonsterPatrol';
-import type { ITerritoryMonsterBox } from '../model/TerritoryMonsterBox';
-import { withTerritoryMonsterBox } from '../model/TerritoryMonsterBox';
+import { type ITerritoryMonsterBox, withTerritoryMonsterBox } from '../model/TerritoryMonsterBox';
 import { territoryPrerequisiteText } from '../model/TerritoryPrerequisite';
-import type { TerritoryProgressData } from '../model/TerritoryProgress';
-import { TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
+import { type TerritoryProgressData, TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
 import { buildTerritoryMonsterBoxDetail, type ITerritoryMonsterBoxAttempt, type ITerritoryMonsterBoxDetailContent } from '../model/TerritoryMonsterBoxDetail';
-import type { ITerritoryMonsterBoxGroup } from '../model/TerritoryMonsterBoxConfig';
-import { gradeByLevelIdOf, lowestGradeOf } from '../model/TerritoryMonsterBoxConfig';
+import { type ITerritoryMonsterBoxGroup, gradeByLevelIdOf, lowestGradeOf } from '../model/TerritoryMonsterBoxConfig';
 import {
     territoryMonsterBoxItemCountsMapper,
     territoryMonsterBoxSettleReadoutOf,
@@ -66,18 +53,7 @@ import type {
     TerritoryIdleRewardSaveResult,
     TerritoryWallet,
 } from '../model/TerritorySaveStore';
-import {
-    applyTerritoryStageUnlocks,
-    bindTerritoryBattleStages,
-    bindTerritoryPatrolStages,
-    bindTerritoryStages,
-    chapterFinalBossCell,
-    expandBindingsToAreaSites,
-    findCurrentTerritoryLevel,
-    findHighestPassedTerritoryLevel,
-    territoryChapterCompletion,
-} from '../model/TerritoryStageBinding';
-import type { TerritoryChapterCompletion } from '../model/TerritoryStageBinding';
+import { applyTerritoryStageUnlocks, bindTerritoryBattleStages, bindTerritoryPatrolStages, bindTerritoryStages, chapterFinalBossCell, expandBindingsToAreaSites, findCurrentTerritoryLevel, findHighestPassedTerritoryLevel, territoryChapterCompletion, type TerritoryChapterCompletion } from '../model/TerritoryStageBinding';
 import type {
     TerritoryCellFetchResult,
     TerritoryIdleRewardResult,
@@ -729,6 +705,8 @@ interface ITerritoryChapterPushes {
     readonly passCells: Set<number>;
     cellInfo: ITerritoryCellState | null;
 }
+import { TerritoryModelOutput } from './TerritoryEvents';
+export { TerritoryModelOutput };
 
 /**
  * 章节地图状态与规则；输出仅通过实例订阅交给 Controller。
@@ -740,17 +718,17 @@ interface ITerritoryChapterPushes {
  * 章节上下文原子替换，加载期推送与交互版本检查沿用既有规则。
  * Controller 负责同步消息入口的订阅存续，退出调用 dispose 作废异步任务。
  */
-export type TerritoryModelOutput =
-    | { readonly kind: 'changed'; readonly isInitialCellSync?: boolean }
-    | { readonly kind: 'navigate'; readonly payload: ITerritoryNavigateBattlePayload }
-    | { readonly kind: 'tip'; readonly payload: ITerritoryShowTipPayload }
-    | { readonly kind: 'rewards'; readonly payload: ITerritoryShowRewardsPayload }
-    | { readonly kind: 'busy'; readonly payload: ITerritorySetBusyPayload }
+export type TerritoryModelOutputEvent =
+    | { readonly kind: TerritoryModelOutput.Changed; readonly isInitialCellSync?: boolean }
+    | { readonly kind: TerritoryModelOutput.Navigate; readonly payload: ITerritoryNavigateBattlePayload }
+    | { readonly kind: TerritoryModelOutput.Tip; readonly payload: ITerritoryShowTipPayload }
+    | { readonly kind: TerritoryModelOutput.Rewards; readonly payload: ITerritoryShowRewardsPayload }
+    | { readonly kind: TerritoryModelOutput.Busy; readonly payload: ITerritorySetBusyPayload }
     /**
      * 玩家主动切章（点章节按钮 / 章节选择弹窗）⇒ 页面播「镜头上移、新章居中」的转场。
      * 自动推进不发这条（见 `announceChapterSwitch`）。
      */
-    | { readonly kind: 'chapterSwitch'; readonly fromChapterId: number; readonly toChapterId: number };
+    | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number };
 
 function getMonsterBoxFailStorage(): { getItem(k: string): string | null; setItem(k: string, v: string): void } | null {
     try {
@@ -764,14 +742,14 @@ function getMonsterBoxFailStorage(): { getItem(k: string): string | null; setIte
 }
 
 export class TerritoryModel {
-    private readonly outputs = new Set<(output: TerritoryModelOutput) => void>();
+    private readonly outputs = new Set<(output: TerritoryModelOutputEvent) => void>();
 
-    onOutput(listener: (output: TerritoryModelOutput) => void): () => void {
+    onOutput(listener: (output: TerritoryModelOutputEvent) => void): () => void {
         this.outputs.add(listener);
         return () => { this.outputs.delete(listener); };
     }
 
-    private publish(output: TerritoryModelOutput): void {
+    private publish(output: TerritoryModelOutputEvent): void {
         for (const listener of this.outputs) listener(output);
     }
 
@@ -2340,7 +2318,7 @@ export class TerritoryModel {
      * 加载失败时模型会把 `chapterId` 退回旧章，页面看到"章号没变"就当没这回事收场。
      */
     private announceChapterSwitch(toChapterId: number): void {
-        this.publish({ kind: 'chapterSwitch', fromChapterId: this.currentChapterId, toChapterId });
+        this.publish({ kind: TerritoryModelOutput.ChapterSwitch, fromChapterId: this.currentChapterId, toChapterId });
     }
 
     private advanceCompletedChapter(): void {
@@ -3370,7 +3348,7 @@ export class TerritoryModel {
 
     private emitStateChange(): void {
         this.stateCache = null;
-        this.publish({ kind: 'changed', isInitialCellSync: false });
+        this.publish({ kind: TerritoryModelOutput.Changed, isInitialCellSync: false });
         // 「首次通关 ⇒ 整章云散」是**一次性**演出：这一拍已经随状态交给页面了
         //（`publish` 是同步的，页面在返回前就渲染完了）⇒ 立刻消费掉，后面每一拍都不再带。
         // 不消费的话，任何一次重绘都会把同一章的散雾重演一遍。
@@ -3379,7 +3357,7 @@ export class TerritoryModel {
 
     private emitInitialCellSyncStateChange(isInitialCellSync: boolean): void {
         this.stateCache = null;
-        this.publish({ kind: 'changed', isInitialCellSync });
+        this.publish({ kind: TerritoryModelOutput.Changed, isInitialCellSync });
         if (this.chapterClearPending && this.state.chapterCleared) this.chapterClearPending = false;
     }
 
@@ -3403,13 +3381,13 @@ export class TerritoryModel {
         this.detailSite = null;
         this.detailStage = null;
         this.levelTipOpen = false;
-        this.publish({ kind: 'navigate', payload });
+        this.publish({ kind: TerritoryModelOutput.Navigate, payload });
     }
 
     private showTip(text: string): void {
         // 服务端 `CmdTips` 已经说过原因（`applyWriteError` 那条路径）⇒ 本次失败不再补一条。
         if (this.silentWriteTip) return;
-        this.publish({ kind: 'tip', payload: { text } });
+        this.publish({ kind: TerritoryModelOutput.Tip, payload: { text } });
     }
 
     private showRewards(
@@ -3417,11 +3395,11 @@ export class TerritoryModel {
         originCellId?: number | null,
         options?: ITerritoryRewardPresentation,
     ): void {
-        this.publish({ kind: 'rewards', payload: { rewards, originCellId, options } });
+        this.publish({ kind: TerritoryModelOutput.Rewards, payload: { rewards, originCellId, options } });
     }
 
     private setBusy(busy: boolean, text?: string, approach?: boolean): void {
         // `approach` 只在"置忙"那一侧有意义；解除时不必重复带（页面只读 busy=true 那一次）。
-        this.publish({ kind: 'busy', payload: approach ? { busy, text, approach } : { busy, text } });
+        this.publish({ kind: TerritoryModelOutput.Busy, payload: approach ? { busy, text, approach } : { busy, text } });
     }
 }

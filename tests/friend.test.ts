@@ -682,6 +682,7 @@ const SCRIPT_FILES: Readonly<Record<string, string>> = {
     FriendApplyRow: 'assets/script/app/friend/FriendApplyRow.ts',
     FriendGetEndRow: 'assets/script/app/friend/FriendGetEndRow.ts',
     FriendTabButton: 'assets/script/app/friend/FriendTabButton.ts',
+    PanelHeader: 'assets/script/app/common/PanelHeader.ts',
     RedDot: 'assets/script/app/common/RedDot.ts',
     VScrollView: 'assets/script/vscrollview/VScrollView.ts',
 };
@@ -740,6 +741,7 @@ test('C3 ⚠️ 每个脚本组件的 __type__ 都能从 .ts.meta 反解，且�
         FriendApplyRow: 1,
         FriendGetEndRow: 1,
         FriendTabButton: 3,
+        PanelHeader: 1,
         RedDot: 1,
         VScrollView: 3,
     };
@@ -1105,9 +1107,9 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         fd_btn_dark: `${ART_DIR}/fd_btn_dark.png.meta`,
         fd_check_bg: `${ART_DIR}/fd_check_bg.png.meta`,
         fd_input_v2: `${ART_DIR}/fd_input_v2.png.meta`,
-        fd_panel_bg: `${ART_DIR}/fd_panel_bg.png.meta`,
-        fd_row_bg: `${ART_DIR}/fd_row_bg.png.meta`,
-        fd_btn_gold: `${ART_DIR}/fd_btn_gold.png.meta`,
+        fd_panel_bg: `${assetPath('image/common')}/ui/panel/cu_panel_window_01_9gong.png.meta`,
+        fd_row_bg: `${assetPath('image/common')}/ui/panel/cu_frame_zhikuang06.png.meta`,
+        fd_btn_gold: `${assetPath('image/common')}/ui/button/cu_ty_btn06.png.meta`,
         bg: `${assetPath(FRIEND_ART.panelBgRoot)}/bg.png.meta`,
         frame_01: `${assetPath('image/territory/panel/monsterbox')}/frame_01.png.meta`,
     };

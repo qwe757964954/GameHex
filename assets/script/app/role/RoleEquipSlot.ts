@@ -1,7 +1,7 @@
 import { _decorator, Button, CCInteger, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
-import { RoleEvent } from './RoleEvents';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 
 const { ccclass, property } = _decorator;
 
@@ -46,12 +46,12 @@ export class RoleEquipSlot extends Component {
     }
 
     private onEquipClick(): void {
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equipPart', partId: this.partId });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.EquipPart, partId: this.partId });
     }
 
     private onGemClick(button: Button): void {
         const order = this.gemButtons.indexOf(button) + 1;
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'socket', partId: this.partId, order });
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Socket, partId: this.partId, order });
     }
 
     /** 红点唯一入口（0 / false = 不显示）。 */

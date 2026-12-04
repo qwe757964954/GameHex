@@ -47,6 +47,7 @@ import {
     mailStampVisible,
     mailStateTextVisible,
 } from '../assets/script/app/mail/MailArt';
+import { COMMON_ART_ROOT } from '../assets/script/app/ArtPaths';
 import {
     MAIL_CONTENT_HEIGHT_NO_REWARD,
     MAIL_CONTENT_HEIGHT_WITH_REWARD,
@@ -425,17 +426,19 @@ test('A21 ⚠️ 居中的**唯一真源**是 `VirtualScrollView.autoCenter` —
 
 test('B1 邮件新增 6 张图都在 `image/mail/`（少一张就是一个白框，且**不报错**）', () => {
     for (const [key, name] of Object.entries(MAIL_ART_NAMES)) {
+        if (key === 'takenStamp') continue;
         const file = assetPath(`${MAIL_ART_ROOT}/${name}.png`);
         assert.ok(existsSync(file), `缺图：${file}（逻辑名 ${key}）`);
         assert.ok(existsSync(`${file}.meta`), `缺 .meta：${file}.meta`);
     }
+    assert.equal(existsSync(assetPath('image/common/act_taken_stamp.png')), true, '印章共用图没落盘');
     assert.equal(Object.keys(MAIL_ART_NAMES).length, 6);
 });
 
 test('B2 复用的 6 张公共图确实存在（与 friend / login 同源，不另存第二份）', () => {
     for (const path of [
-        'image/friend/fd_panel_bg', 'image/friend/fd_title_bg', 'image/friend/fd_row_bg',
-        'image/friend/fd_btn_gold', 'image/friend/fd_btn_dark', 'image/login/公用_按钮_关闭01',
+        'image/common/ui/panel/cu_panel_window_01_9gong', 'image/common/ui/panel/cu_title_brown', 'image/common/ui/panel/cu_frame_zhikuang06',
+        'image/common/ui/button/cu_ty_btn06', 'image/friend/fd_btn_dark', 'image/common/ui/close/cu_btn_close_01',
     ]) {
         assert.ok(existsSync(assetPath(`${path}.png`)), `公共图缺失：${path}`);
     }
@@ -505,8 +508,9 @@ test('B4 行底图 `mailRowArt` 三态两张 + 状态文本 / 印章的显隐口
 test('B5 `mailArtPath`：未知 key 返 null（不抛）；已知 key 给**装配路径**（带 `/spriteFrame`）', () => {
     assert.equal(mailArtPath('nope'), null);
     // 记忆规则 57：`resources` 索引里只登记 `<path>/spriteFrame`，裸路径 load 不到
-    assert.equal(mailArtPath('takenStamp'), `${MAIL_ART_ROOT}/ml_taken_stamp/spriteFrame`);
+    assert.equal(mailArtPath('takenStamp'), `${COMMON_ART_ROOT}/act_taken_stamp/spriteFrame`);
     for (const [key, name] of Object.entries(MAIL_ART_NAMES)) {
+        if (key === 'takenStamp') continue;
         assert.equal(mailArtPath(key), `${MAIL_ART_ROOT}/${name}/spriteFrame`, `逻辑名 ${key}`);
     }
 });
@@ -590,6 +594,7 @@ test('C3 ⚠️ 脚本组件的 `__type__` 都能从对应 `.ts.meta` 的 uuid �
         'assets/script/app/mail/MailDetailPage.ts',
         'assets/script/app/mail/MailRow.ts',
         'assets/script/app/mail/MailRewardSlot.ts',
+        'assets/script/app/common/PanelHeader.ts',
         'assets/script/app/common/RedDot.ts',
     );
     // VScrollView 是工程内的公共类，单独放行
@@ -717,7 +722,7 @@ test('C7 ⚠️ 九宫格：`cc.Sprite._type` = 1(SLICED) + `_sizeMode` = 0(CUST
         assert.equal(sp._type, 1, `${path} 必须是 SLICED`);
         assert.equal(sp._sizeMode, 0, `${path} 的 sizeMode 必须是 CUSTOM（否则 spriteFrame 回写尺寸）`);
     }
-    // `fd_title_bg` 的九宫边框是 (0,0,0,0) ⇒ 切九宫是空操作，保持 SIMPLE
+    // 公共 `cu_title_brown` 的九宫边框非零，但 MailDetail 的标题底按设计保持 SIMPLE
     assert.equal(P.comp(P.pick('TitleBg'), 'cc.Sprite')._type, 0);
 });
 
@@ -806,17 +811,22 @@ test('C10 两个页面的 `@property` 全部回填（详情页认一个 `rewardL
     const M = loadPrefab(PREFAB_MAIN);
     const page = M.comp(M.root, 'cf025DjtgJO2oaObZr3vHUQ');
     assert.ok(page, 'Mail.prefab 根节点必须挂 MailPage');
-    for (const key of ['closeButton', 'rowList', 'batchRemoveButton', 'batchRemoveLabel',
+    for (const key of ['header', 'rowList', 'batchRemoveButton', 'batchRemoveLabel',
         'getOneKeyButton', 'getOneKeyLabel', 'emptyLabel', 'autoDeleteLabel']) {
         assert.ok(page[key], `MailPage.${key} 未回填`);
     }
     const D = loadPrefab(PREFAB_DETAIL);
     const detail = D.comp(D.root, '54fddGoKqFDFpu5l+bMmWND');
     assert.ok(detail, 'MailDetail.prefab 根节点必须挂 MailDetailPage');
-    for (const key of ['closeButton', 'titleLabel', 'contentNode', 'contentLabel',
+    for (const key of ['header', 'titleLabel', 'contentNode', 'contentLabel',
         'rewardBox', 'rewardList', 'takeButton', 'takeLabel', 'takenStamp']) {
         assert.ok(detail[key], `MailDetailPage.${key} 未回填`);
     }
+    const header = D.byId(detail.header.__id__);
+    assert.equal(D.byId(D.byId(header.titleLabel.__id__).node.__id__)._name, 'Title',
+        'PanelHeader.titleLabel 必须指顶部面板标题');
+    assert.equal(D.byId(D.byId(detail.titleLabel.__id__).node.__id__)._name, 'MailTitle',
+        'MailDetailPage.titleLabel 是邮件主题，不能并给 PanelHeader');
     // `rewardSlots` 已经从脚本上退场（出生时写的 `rewardSlots: []` 必须跟着改成 `rewardList: null`，
     // 否则 save 后脚本上会留一个孤儿数组字段 —— 下次有人照它去接货币，接出一个不渲染的死引用）
     assert.equal(detail.rewardSlots, undefined, 'MailDetailPage 上不该再有 rewardSlots（旧形态的孤儿字段）');

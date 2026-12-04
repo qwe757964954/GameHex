@@ -1,10 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import {
-    LeagueDonateEvent,
-    type ILeagueDonateIntent,
-    type LeagueDonateOutput,
-} from './LeagueDonateEvents';
+import { LeagueDonateEvent, type LeagueDonateIntentEvent, type LeagueDonateOutputEvent, LeagueDonateOutput, LeagueDonateIntent } from './LeagueDonateEvents';
 import type { LeagueDonateModel } from './LeagueDonateModel';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
@@ -37,18 +33,18 @@ export class LeagueDonateController extends ControllerBase {
         void this.reload();
     }
 
-    private emitOutput(output: LeagueDonateOutput): void {
+    private emitOutput(output: LeagueDonateOutputEvent): void {
         if (this.isDisposed) {
             return;
         }
         EventMgr.instance.emit(LeagueDonateEvent.Output, output, this);
     }
 
-    private readonly onIntent = (event: ILeagueDonateIntent): void => {
+    private readonly onIntent = (event: LeagueDonateIntentEvent): void => {
         if (this.busy) return;
-        if (event.kind === 'free') {
+        if (event.kind === LeagueDonateIntent.Free) {
             void this.donateFree();
-        } else if (event.kind === 'confirmCoin') {
+        } else if (event.kind === LeagueDonateIntent.ConfirmCoin) {
             this.confirmCoinDonate();
         } else {
             this.donateByCoin();
@@ -76,7 +72,7 @@ export class LeagueDonateController extends ControllerBase {
     private async donateFree(): Promise<void> {
         const { model, repository, ads } = this.options;
         if (!model.freeAvailable) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.adDonateLimit });
+            this.emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.tip.adDonateLimit });
             return;
         }
         if (!this.beginWrite()) return;
@@ -84,7 +80,7 @@ export class LeagueDonateController extends ControllerBase {
             const watched = await ads.play();
             if (this.isDisposed) return;
             if (!watched) {
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+                this.emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
                 return;
             }
             const result = await repository.requestDonate(true, this);
@@ -92,7 +88,7 @@ export class LeagueDonateController extends ControllerBase {
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueDonateController] 广告捐献失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+                this.emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.busy = false;
@@ -110,15 +106,15 @@ export class LeagueDonateController extends ControllerBase {
         const snapshot = model.snapshot;
         if (!snapshot) return;
         if (!snapshot.hasTimes) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.donateLimit });
+            this.emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.tip.donateLimit });
             return;
         }
         if (!snapshot.enough) {
-            this.emitOutput({ kind: 'tip', text: fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, model.coinName) });
+            this.emitOutput({ kind: LeagueDonateOutput.Tip, text: fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, model.coinName) });
             return;
         }
         const content = fillLeagueText(LEAGUE_TEXTS.donate.confirm, snapshot.config.donateCost);
-        this.emitOutput({ kind: 'confirm', content });
+        this.emitOutput({ kind: LeagueDonateOutput.Confirm, content });
     }
 
     private confirmCoinDonate(): void {
@@ -138,7 +134,7 @@ export class LeagueDonateController extends ControllerBase {
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueDonateController] 捐献请求失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+                this.emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.busy = false;
@@ -150,12 +146,12 @@ export class LeagueDonateController extends ControllerBase {
     private async afterWrite(result: ILeagueRewardResult): Promise<void> {
         if (this.isDisposed) return;
         if (result.status === NetRequestStatus.Ok) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.donate.success });
-            if (result.rewards.length > 0) this.emitOutput({ kind: 'reward', goods: result.rewards });
+            this.emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.donate.success });
+            if (result.rewards.length > 0) this.emitOutput({ kind: LeagueDonateOutput.Reward, goods: result.rewards });
             await this.reload();
             return;
         }
-        this.emitOutput({ kind: 'tip', text: result.status === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+        this.emitOutput({ kind: LeagueDonateOutput.Tip, text: result.status === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
     }
 
     /** 防连点：写操作在飞时直接拒掉。 */
@@ -168,7 +164,7 @@ export class LeagueDonateController extends ControllerBase {
 
     private publish(): void {
         this.emitOutput({
-            kind: 'render',
+            kind: LeagueDonateOutput.Render,
             state: { snapshot: this.options.model.snapshot, busy: this.busy },
         });
     }

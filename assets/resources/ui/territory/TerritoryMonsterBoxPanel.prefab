@@ -495,6 +495,9 @@
       },
       {
         "__id__": 20
+      },
+      {
+        "__id__": 373
       }
     ],
     "_prefab": {
@@ -8920,9 +8923,7 @@
     "closeOnBlank": true,
     "contentNodes": [],
     "motionEnabled": true,
-    "titleLabel": {
-      "__id__": 26
-    },
+
     "chestSprite": {
       "__id__": 46
     },
@@ -8980,8 +8981,8 @@
     "rewardList": {
       "__id__": 279
     },
-    "closeButton": {
-      "__id__": 34
+    "header": {
+      "__id__": 373
     },
     "battleButton": {
       "__id__": 304
@@ -9028,5 +9029,32 @@
     "fileId": "AeMPFJqBVG5yEWvl8uO85y",
     "instance": null,
     "targetOverrides": null
+  },
+  {
+    "__type__": "7290dXhoxFHRrPhQS8wKqlq",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 17
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 374
+    },
+    "titlePlate": {
+      "__id__": 20
+    },
+    "titleLabel": {
+      "__id__": 26
+    },
+    "closeButton": {
+      "__id__": 34
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "SQzHhidsR4emKSOmo1R59Y"
   }
 ]

@@ -1,7 +1,6 @@
 import { sys } from 'cc';
 import type { IBigMapStorage } from './BigMapModel';
-import type { IBigMapSaveOwner } from './BigMapSaveKeys';
-import { BIGMAP_SAVE_KEY, createMemoryBigMapStorage } from './BigMapSaveKeys';
+import { type IBigMapSaveOwner, BIGMAP_SAVE_KEY, createMemoryBigMapStorage } from './BigMapSaveKeys';
 
 /**
  *端上存储实现：`sys.localStorage`。

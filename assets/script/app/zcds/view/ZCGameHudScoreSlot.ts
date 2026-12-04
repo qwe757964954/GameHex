@@ -1,5 +1,4 @@
-import { _decorator, Component, Label, Node, Sprite, UITransform, Vec3, type SpriteFrame } from 'cc';
-import { tween, type Tween } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, UITransform, Vec3, type SpriteFrame, tween, type Tween } from 'cc';
 
 /**
  * 对局 HUD 顶部一格：各席位保留自己的 `frame_01~04` 底图。

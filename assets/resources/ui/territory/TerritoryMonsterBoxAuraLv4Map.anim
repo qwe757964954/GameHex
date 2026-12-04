@@ -1,0 +1,166 @@
+{
+  "__type__": "cc.AnimationClip",
+  "_name": "TerritoryMonsterBoxAuraLv4Map",
+  "_objFlags": 0,
+  "_native": "",
+  "sample": 20,
+  "speed": 1,
+  "wrapMode": 2,
+  "events": [],
+  "_duration": 1.5,
+  "_keys": [],
+  "_stepness": 0,
+  "curveDatas": {},
+  "_curves": [],
+  "_commonTargets": [],
+  "_hash": 0,
+  "_tracks": [
+    {
+      "__type__": "cc.animation.ObjectTrack",
+      "_binding": {
+        "__type__": "cc.animation.TrackBinding",
+        "path": {
+          "__type__": "cc.animation.TrackPath",
+          "_paths": [
+            {
+              "__type__": "cc.animation.ComponentPath",
+              "component": "cc.Sprite"
+            },
+            "spriteFrame"
+          ]
+        },
+        "proxy": null
+      },
+      "_channel": {
+        "__type__": "cc.animation.Channel",
+        "_curve": {
+          "__type__": "cc.ObjectCurve",
+          "_times": [
+            0.0,
+            0.05,
+            0.1,
+            0.15,
+            0.2,
+            0.25,
+            0.3,
+            0.35,
+            0.4,
+            0.45,
+            0.5,
+            0.55,
+            0.6,
+            0.65,
+            0.7,
+            0.75,
+            0.8,
+            0.85,
+            0.9,
+            0.95,
+            1.0,
+            1.05,
+            1.1,
+            1.15,
+            1.2,
+            1.25,
+            1.3,
+            1.35,
+            1.4,
+            1.45
+          ],
+          "_values": [
+            {
+              "__uuid__": "224a1291-e614-4449-8f0f-3cd57384e36f@f9941"
+            },
+            {
+              "__uuid__": "e56e3ae7-7238-42cb-8139-50912197ab53@f9941"
+            },
+            {
+              "__uuid__": "028c877b-8000-41f4-a1f9-62bc4b0475e1@f9941"
+            },
+            {
+              "__uuid__": "07c923a3-6d07-4104-b75c-16ece6a0f375@f9941"
+            },
+            {
+              "__uuid__": "716a9630-efd9-4c11-9457-12b5ca3bab4f@f9941"
+            },
+            {
+              "__uuid__": "25adf645-f5e7-4039-9dc4-633892a0b061@f9941"
+            },
+            {
+              "__uuid__": "cf18d45e-685c-405a-8f69-2073d058c5e4@f9941"
+            },
+            {
+              "__uuid__": "01f9a74f-ac75-4bf3-8c03-207dcff6ad73@f9941"
+            },
+            {
+              "__uuid__": "4e632887-b61b-4ea6-b04f-4656c52b97f1@f9941"
+            },
+            {
+              "__uuid__": "f84bdb8f-5732-4bd1-a047-9248c0353545@f9941"
+            },
+            {
+              "__uuid__": "3fe78de2-76f5-4dc2-8a6a-71f16f498996@f9941"
+            },
+            {
+              "__uuid__": "c1bd3411-7146-401a-b19c-200d494b1233@f9941"
+            },
+            {
+              "__uuid__": "f88fd669-95eb-4106-a3b1-b0a938e95bb4@f9941"
+            },
+            {
+              "__uuid__": "ba64f670-c0b0-4311-b7fa-75eb7a905400@f9941"
+            },
+            {
+              "__uuid__": "7c066208-0dd6-472b-b49a-0876efebb59b@f9941"
+            },
+            {
+              "__uuid__": "1a0c7591-9f6c-4d3c-81b7-5707eb83fc52@f9941"
+            },
+            {
+              "__uuid__": "0c7dd659-b7ef-4ef2-b83b-2fdefa7e45a4@f9941"
+            },
+            {
+              "__uuid__": "e20674d1-1430-4d02-bedf-27d5a6f56c0a@f9941"
+            },
+            {
+              "__uuid__": "4b7c2a55-b468-4304-b18c-662a9c0eee13@f9941"
+            },
+            {
+              "__uuid__": "27a62a38-87ed-4ab5-be3d-cbe41e0bc37c@f9941"
+            },
+            {
+              "__uuid__": "1ab5e351-fc28-4bc3-a09c-8792292b73da@f9941"
+            },
+            {
+              "__uuid__": "437e25e2-0450-4bcd-9c4d-ecc249587dc0@f9941"
+            },
+            {
+              "__uuid__": "8a1931b6-14a1-4aac-bcd8-bab914a8c278@f9941"
+            },
+            {
+              "__uuid__": "ea10692e-f564-49b5-8ae4-c2af5bceda8d@f9941"
+            },
+            {
+              "__uuid__": "e1a3071f-da87-425d-b272-563d08e28e69@f9941"
+            },
+            {
+              "__uuid__": "4c97fd23-6bd8-4f29-85dc-d7210799af62@f9941"
+            },
+            {
+              "__uuid__": "5eb1fb86-8bd4-4500-bcfc-da0cd212b650@f9941"
+            },
+            {
+              "__uuid__": "3aa43019-0082-4105-a6f9-987336a03faa@f9941"
+            },
+            {
+              "__uuid__": "95f4dbbe-87a6-4f1b-8b7c-5d6f636a5d9c@f9941"
+            },
+            {
+              "__uuid__": "c7155065-d994-4db4-bb27-c821a4b40235@f9941"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

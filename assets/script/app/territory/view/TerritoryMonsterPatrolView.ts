@@ -1,5 +1,4 @@
-import { Color, instantiate, Label, Node, Prefab, sp, Sprite, UITransform } from 'cc';
-import type { Material, SpriteFrame } from 'cc';
+import { Color, instantiate, Label, Node, Prefab, sp, Sprite, UITransform, type Material, type SpriteFrame } from 'cc';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 import {
     TERRITORY_MONSTER_PATROL_STEP_MS,
@@ -18,6 +17,7 @@ import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import {
     TERRITORY_DECORATION_BUBBLE_MIN_WIDTH,
     TERRITORY_DECORATION_BUBBLE_PADDING_X,
+    TERRITORY_DECORATION_BUBBLE_TEXT_Y,
 } from '../model/TerritoryLevelBubble';
 import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
 import { TERRITORY_PATROL_COLORS } from './TerritoryTheme';
@@ -220,11 +220,17 @@ export class TerritoryMonsterPatrolView {
         const textTransform = textNode.addComponent(UITransform);
         textTransform.setContentSize(TERRITORY_DECORATION_BUBBLE_MIN_WIDTH - TERRITORY_DECORATION_BUBBLE_PADDING_X * 2,
             TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT);
+        // 字块落在**白框主体**的正中，而不是气泡节点中心（节点中心含下方尖角 ⇒ 字会矮 4px）。
+        // 与装饰建筑那只说明气泡同一个常量：两者共用一张底图，字就必须坐在同一条线上
+        // （2026-12-04 用户：「野怪的文案……要和推土机的一致」，指的就是这个偏下）。
+        textNode.setPosition(0, TERRITORY_DECORATION_BUBBLE_TEXT_Y, 0);
         const label = textNode.addComponent(Label);
         label.string = TERRITORY_TEXTS.monsterTaunt;
         label.fontSize = TERRITORY_MONSTER_BUBBLE_FONT_SIZE;
         label.lineHeight = TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT;
         label.isBold = true;
+        // 字距显式写 0：编号胶囊是 -1（给 `1-1` 收紧用），气泡这一族不许继承那个口径。
+        label.spacingX = 0;
         label.horizontalAlign = Label.HorizontalAlign.CENTER;
         label.verticalAlign = Label.VerticalAlign.CENTER;
         // 白底上黑字本来就有足够对比：不描边（描边会把 16 号字的笔画糊成一团）。

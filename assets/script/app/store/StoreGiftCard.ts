@@ -1,6 +1,6 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 
-import type { IStoreActionContext, StoreActionKind } from './StoreActions';
+import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { applyStoreIcon } from './StoreIcon';
 import type { StoreSectionPage } from './StoreSectionPage';
 import { storeQualityFrame, type IStoreGiftRow } from './StoreShopTable';
@@ -78,19 +78,19 @@ export class StoreGiftCard extends Component {
     }
 
     private onBuy(): void {
-        this.intent('buyGift');
+        this.intent(StoreActionKind.BuyGift);
     }
 
     private onClaim(): void {
-        this.intent('claimGift');
+        this.intent(StoreActionKind.ClaimGift);
     }
 
     private onPrev(): void {
-        this.intent('page', -1);
+        this.intent(StoreActionKind.Page, -1);
     }
 
     private onNext(): void {
-        this.intent('page', 1);
+        this.intent(StoreActionKind.Page, 1);
     }
 
     private intent(kind: StoreActionKind, amount?: number): void {

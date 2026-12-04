@@ -20,9 +20,7 @@ const ZC_CONTROL_KINDS: readonly ZCControlKind[] = zcNumericEnumValues<ZCControl
 const ZC_STATUS_REFRESH_POLICIES: readonly ZCStatusRefreshPolicy[] =
     zcNumericEnumValues<ZCStatusRefreshPolicy>(ZCStatusRefreshPolicy);
 
-
 // 数值修正：映射到占城单位属性（ZCUnitDefinition）
-
 
 /**
  * 状态对单位属性的数值修正。
@@ -88,9 +86,7 @@ export enum ZCStatusEffectKind {
     Heal = 'heal',
 }
 
-
 // 行为钩子（行为型 buff）
-
 
 /**
  * 状态行为种类。表驱动定义与实例覆写共用这一套枚举，不再另写字符串联合。
@@ -119,7 +115,7 @@ export enum ZCStatusBehaviorKind {
  * 行为型状态的钩子声明。具体结算由战斗事件流（ZCGameModel）按 kind 分发；
  * 本文件只负责定义与携带，不实现结算，避免状态系统反向依赖战斗模型。
 */
-export type ZCStatusBehavior =
+export type ZCStatusBehaviorEvent =
     | { kind: ZCStatusBehaviorKind.None }
     | { kind: ZCStatusBehaviorKind.ExtraHit; everyNAttacks: number; extraDamagePct: number }
     | {
@@ -154,7 +150,6 @@ export type ZCStatusBehavior =
     /** 实例覆写：施法者携带的牵引光环，每个固定逻辑拍把范围内敌人拉向自身。*/
     | { kind: ZCStatusBehaviorKind.LegacyTraction; range: number; speed: number };
 
-
 // 定义与实例
 
 export interface ZCStatusEffectDef {
@@ -169,7 +164,7 @@ export interface ZCStatusEffectDef {
     /** 重复施加时的刷新策略；缺省 Refresh。*/
     refreshPolicy?: ZCStatusRefreshPolicy;
     statMods?: ZCStatusStatMods;
-    behavior?: ZCStatusBehavior;
+    behavior?: ZCStatusBehaviorEvent;
     /** 硬控类别；非空时单位进入受控（停止一切行动），由单位状态机闸门处理。*/
     control?: ZCControlKind;
     /** 来源配置类型名称，用于溯源与排查。*/
@@ -198,7 +193,7 @@ export interface ZCStatusInstance {
     /** Independent remaining lifetime of each legacy DOT stack.*/
     stackRemainingSeconds?: number[];
     /** Dynamic legacy behavior parameters frozen at application time.*/
-    runtimeBehavior?: ZCStatusBehavior;
+    runtimeBehavior?: ZCStatusBehaviorEvent;
 }
 
 type ZCRuntimeStatusDefinition = Pick<ZCStatusEffectDef,
@@ -211,9 +206,7 @@ export interface ZCStatusSystemSnapshot {
     units: Array<{ unitId: string; instances: ZCStatusInstance[] }>;
 }
 
-
 // 状态系统
-
 
 const DEFAULT_MAX_STACKS = 1;
 
@@ -229,7 +222,7 @@ export interface ZCStatusApplyOptions {
     /** Overrides the registered duration for this concrete status instance.*/
     durationSeconds?: number;
     /** Runtime behavior override for this concrete legacy status instance.*/
-    runtimeBehavior?: ZCStatusBehavior;
+    runtimeBehavior?: ZCStatusBehaviorEvent;
     /** Legacy burn/bleed/rend stacks expire independently instead of refreshing as one block.*/
     independentStackDuration?: boolean;
 }
@@ -596,8 +589,8 @@ export class ZCStatusSystem {
     }
 
     /** 聚合单位全部行为钩子（含层数缩放，kind='none' 跳过）。*/
-    behaviorsOf(unitId: string): readonly (ZCStatusBehavior & { defId: string; stacks: number })[] {
-        const result: (ZCStatusBehavior & { defId: string; stacks: number })[] = [];
+    behaviorsOf(unitId: string): readonly (ZCStatusBehaviorEvent & { defId: string; stacks: number })[] {
+        const result: (ZCStatusBehaviorEvent & { defId: string; stacks: number })[] = [];
         for (const inst of this.instancesOf(unitId)) {
             const def = this.defs.get(inst.defId);
             if (!def || !def.behavior || def.behavior.kind === ZCStatusBehaviorKind.None) continue;
@@ -810,7 +803,7 @@ function validRuntimeDefinition(value: unknown): value is ZCRuntimeStatusDefinit
                 STATUS_STAT_MOD_KEYS.has(key as keyof ZCStatusStatMods) && Number.isFinite(amount))));
 }
 
-function cloneRuntimeBehavior(value: ZCStatusBehavior): ZCStatusBehavior {
+function cloneRuntimeBehavior(value: ZCStatusBehaviorEvent): ZCStatusBehaviorEvent {
     return { ...value };
 }
 
@@ -822,7 +815,7 @@ function cloneStatusInstance(instance: ZCStatusInstance): ZCStatusInstance {
     };
 }
 
-function validRuntimeBehavior(value: unknown): value is ZCStatusBehavior {
+function validRuntimeBehavior(value: unknown): value is ZCStatusBehaviorEvent {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const record = value as Record<string, unknown>;
     const finiteNonNegative = (child: unknown) => typeof child === 'number' && Number.isFinite(child) && child >= 0;

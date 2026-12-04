@@ -32,8 +32,7 @@ import { ChatEmojiItem } from './ChatEmojiItem';
 import { ChatPrivateBubble } from './ChatPrivateBubble';
 import { ChatPrivateHead } from './ChatPrivateHead';
 import { ChatRecruitRow } from './ChatRecruitRow';
-import { chatRepository } from './ChatRepository';
-import type { IChatRepository, IChatSnapshot, IRecruitView } from './ChatRepository';
+import { chatRepository, type IChatRepository, type IChatSnapshot, type IRecruitView } from './ChatRepository';
 import {
     atTag,
     canSpeak,
@@ -658,7 +657,7 @@ export class ChatPage extends PopupBase {
         if (!this.tabFrames) {
             const [on, off] = await Promise.all([
                 loadArt(CHAT_ART.tabOn, CHAT_ART.tabRoot),
-                loadArt(CHAT_ART.tabOff, CHAT_ART.tabRoot),
+                loadArt(CHAT_ART.tabOff, CHAT_ART.tabOffRoot),
             ]);
             this.tabFrames = { on, off };
         }

@@ -43,6 +43,8 @@ export const ROLE_TEXTS = {
     qipao: '前期建议优先提升攻击力',
 
     /** 左侧导航的目标界面还没落地。 */
+    roleDataLoading: '角色数据同步中，请稍后再试',
+    wallLocked: '城墙暂未解锁',
     navMissing: '该功能还没移植到新版本',
 
     /** 背包页签还没落地。 */

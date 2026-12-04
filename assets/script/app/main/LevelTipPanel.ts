@@ -2,8 +2,9 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import {_decorator, Label, Node, SpriteFrame} from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { EnemyCardView } from '../common/EnemyCardView';
+import { PanelHeader } from '../common/PanelHeader';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { TerritoryUiEvent } from '../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 
 const { ccclass, property } = _decorator;
 
@@ -33,8 +34,8 @@ export class LevelTipPanel extends PopupBase {
     /** 目录名必须与磁盘一致（`assets/resources/ui/main/`）。 */
     static prefabPath = 'ui/main/LevelTipPanel';
 
-    @property({ type: Label, group: '节点引用', tooltip: 'Panel/TitleLabel：关卡标题（与关卡界面同一份）' })
-    private titleLabel: Label = null;
+    @property({ type: PanelHeader, group: '节点引用', tooltip: 'Panel/Title：标题栏（木牌 + 标题）' })
+    private header: PanelHeader = null!;
 
     @property({ type: VirtualScrollView, group: '节点引用', tooltip: 'Panel/EnemyScroll：敌军列表（横向一行虚拟列表）' })
     private enemyList: VirtualScrollView = null;
@@ -62,7 +63,7 @@ export class LevelTipPanel extends PopupBase {
 
     /** 已开着时换内容（`openAsync` 单实例去重，不重走 `onOpen`）。 */
     applyContent(content: ILevelTipContent, preserveSelection = false): void {
-        this.titleLabel.string = content.title;
+        this.header.setTitle(content.title);
         this.enemies = content.enemies;
         this.fallbackDescription = content.description;
 
@@ -79,7 +80,7 @@ export class LevelTipPanel extends PopupBase {
 
     protected onClose(): void {
         // 只派发提示自己的关闭：`DETAIL_CLOSE` 会把下面的关卡界面一起收掉
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeLevelTip' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.CloseLevelTip } });
     }
 
     /** 单卡渲染：缺图只关图标（「有框没图」是美术缺图，「整格消失」会被读成没有这个敌人）。 */

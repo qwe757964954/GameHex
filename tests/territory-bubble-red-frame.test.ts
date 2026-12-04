@@ -10,7 +10,7 @@ import * as TerritoryLevelBubble from '../assets/script/app/territory/model/Terr
 import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 // 巡逻宝箱 4 档模型图（2026-11-20）：纯常量 + 纯函数 ⇒ 给**真模块**，不在桩里抄一份路径拼法。
 import * as TerritoryMonsterBoxSpec from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
-// 序列帧建筑清单（2026-12-02，篝火 69009）：`loadBuildAssets` 按它决定要不要预载预制体。
+// 序列帧建筑清单（2026-12-02，篝火 69009）：地图按本章 buildingId 懒加载对应预制体。
 // 给**真模块**（零 `cc` 纯表）—— 抄一份 id 会让「表里改了、用例还绿」。
 import * as TerritorySeriesBuilding from '../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';

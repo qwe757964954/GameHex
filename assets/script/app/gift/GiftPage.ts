@@ -9,35 +9,19 @@ import {
     GIFT_SUB_TAB_ART,
     resolveGiftIconRef,
 } from './GiftArt';
-import { giftRepository } from './GiftRepository';
+import { giftRepository, type IGiftRepository, type IGiftSnapshot } from './GiftRepository';
 import { loadQualityFrameMap } from '../common/QualityFrameLoader';
-import type { IGiftRepository, IGiftSnapshot } from './GiftRepository';
 import type { IGiftShopRowView } from './GiftShopRow';
-import { GiftSpecialView } from './GiftSpecialView';
-import type { IGiftSubTabFrames } from './GiftSpecialView';
+import { GiftSpecialView, type IGiftSubTabFrames } from './GiftSpecialView';
 import { GiftTabButton } from './GiftTabButton';
-import { RechargeDailyView } from './RechargeDailyView';
-import type { IRechargeDailyRowPresent, IRechargeDailyStagePresent } from './RechargeDailyView';
-import { RechargeTotalView } from './RechargeTotalView';
-import type { IRechargeTotalChestPresent, IRechargeTotalRowPresent } from './RechargeTotalView';
+import { RechargeDailyView, type IRechargeDailyRowPresent, type IRechargeDailyStagePresent } from './RechargeDailyView';
+import { RechargeTotalView, type IRechargeTotalChestPresent, type IRechargeTotalRowPresent } from './RechargeTotalView';
 import { rechargeActivityRepository } from './RechargeActivityRepository';
 import { pickBoxActivity, RECHARGE_TAB } from './RechargeActivityTable';
 import { dailyButtonKey } from './RechargeDailyTable';
 import { rechargeDailyRepository } from './RechargeDailyRepository';
 import type { IGiftSlotFrame } from './GiftRewardSlot';
-import {
-    collectGiftRewardResIds,
-    discountTextOf,
-    GIFT_CURRENCY_RES_ID,
-    GIFT_MAIN_TABS,
-    giftBuyButtonOf,
-    giftShopStateOf,
-    limitTextOf,
-    listGiftOfType,
-    listSubTabs,
-    sortGiftRows,
-} from './GiftTable';
-import type { IGiftShopRow, GiftMainTabKey } from './GiftTable';
+import { collectGiftRewardResIds, discountTextOf, GIFT_CURRENCY_RES_ID, GIFT_MAIN_TABS, giftBuyButtonOf, giftShopStateOf, limitTextOf, listGiftOfType, listSubTabs, sortGiftRows, type IGiftShopRow, type GiftMainTabKey } from './GiftTable';
 import { GIFT_TEXTS, RECHARGE_TEXTS } from './GiftTexts';
 import { NetRequestStatus } from '../../core/types/NetResult';
 

@@ -24,7 +24,7 @@ test('基地建筑走贴底卡：不再进居中 InfoPopup，点空地能收起�
     assert.doesNotMatch(page, /this\.mode === 'base' && this\.selectedPlotHexId >= 0/,
         '基地建筑不该再走居中 InfoPopup');
     // 非模态没有"点空白关闭"的天然时机，必须在地图侧补一条 clear。
-    assert.match(readFileSync('assets/script/app/bigmap/view/BigMapBaseView.ts', 'utf8'), /kind: 'clear'/);
+    assert.match(readFileSync('assets/script/app/bigmap/view/BigMapBaseView.ts', 'utf8'), /kind: BigMapIntent\.Clear/);
 
     const objects = JSON.parse(readFileSync(path, 'utf8'));
     const card = objects.find((o: { __type__: string; _name?: string }) => o.__type__ === 'cc.Node' && o._name === 'PlotCard');

@@ -4,8 +4,7 @@ import { RECHARGE_TEXTS, formatText } from './GiftTexts';
 import type { IGiftSlotFrame } from './GiftRewardSlot';
 import { RechargeChest } from './RechargeChest';
 import { RechargeProgressBar } from './RechargeProgressBar';
-import { RechargeTotalRow } from './RechargeTotalRow';
-import type { IRechargeTotalRowTexts } from './RechargeTotalRow';
+import { RechargeTotalRow, type IRechargeTotalRowTexts } from './RechargeTotalRow';
 import type { RechargeRowState } from './RechargeActivityTable';
 
 const { ccclass, property } = _decorator;

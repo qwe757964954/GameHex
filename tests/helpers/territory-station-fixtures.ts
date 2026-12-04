@@ -52,7 +52,7 @@ export const stationSeriesInstances: FakeNode[] = [];
 /**
  * `instantiate` 造出来的序列帧实例几何 —— 照**真资源**抄，别随手写：
  * `ui/territory/TerritoryYymm.prefab` 的节点框 96×120.69，`yymm_0000.png` 的帧
- * （画布 762×958 / trim 738×923 / offsetY -5.5 / trimX 12 与竖向无关）。
+ * （画布 191×240 / trim 188×235 / offsetY -1.5 / trimX 1 与竖向无关）。
  *
  * 视图要读实例自己的 `cc.Sprite` + `UITransform` 来算「可见底边和静态图平齐」的偏移
  * （见 `TerritoryStationView.seriesBottomLift`）⇒ 桩里少一颗组件，那笔偏移就恒 0，
@@ -62,9 +62,9 @@ export const SERIES_INSTANCE_BOX = {
     width: 96,
     height: 120.69,
     frame: {
-        rect: { width: 738, height: 923 },
-        originalSize: { width: 762, height: 958 },
-        offset: { x: 0, y: -5.5 },
+        rect: { width: 188, height: 235 },
+        originalSize: { width: 191, height: 240 },
+        offset: { x: 0, y: -1.5 },
     },
 } as const;
 

@@ -1,5 +1,5 @@
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion } from './LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 /**
  * 「北伐中原 · 奖励」弹窗 —— 老端 `play/LayerLeagueNorthernExpeditionReward.ts`，
  * prefab `ui/League/LeagueNorthReward`。
@@ -238,7 +238,7 @@ export class LeagueNorthRewardPage extends PopupBase {
     private async onClaim(view: ILeagueNorthRewardRowView): Promise<void> {
         if (this.busy) return;
         this.busy = true;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: 'task', resId: view.resId } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
     }
 
     private readonly onRewardCompleted = async (event: ILeagueRewardCompletion): Promise<void> => {

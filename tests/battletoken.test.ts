@@ -653,9 +653,11 @@ function spriteUserData(dir: string, name: string): Record<string, unknown> {
 
 test('`BT_ART_NAMES` 里的每张图都在磁盘上（名字写错 = 静默留白）', () => {
     const missing = Object.entries(BT_ART_NAMES)
-        .filter(([, name]) => !artExists(name))
+        .filter(([key, name]) => key !== 'panelBg' && key !== 'titleBg' && !artExists(name))
         .map(([key, name]) => `${key}→${name}`);
     assert.deepEqual(missing, [], `这些战令自有图没落盘：${missing.join(', ')}`);
+    assert.equal(existsSync(assetPath('image/common/ui/panel/cu_tybg.png')), true, 'panelBg 共用图没落盘');
+    assert.equal(existsSync(assetPath('image/common/ui/panel/titlebg.png')), true, 'titleBg 共用图没落盘');
     // 数量受控：改表的人得显式改这里
     assert.equal(Object.keys(BT_ART_NAMES).length, 15);
 });
@@ -711,8 +713,8 @@ test('品质框：4 档，**必须与七日 / 礼包 / 活动 / 首充同算法*
 });
 
 test('跨模块复用的 4 张（不另存第二份，md5 同源）', () => {
-    assert.deepEqual(BT_SHARED_BOTTOM_BAR, { root: 'image/gift', name: 'gf_bottom_bar' });
-    assert.deepEqual(BT_SHARED_BACK, { root: 'image/gift', name: 'gf_btn_back' });
+    assert.deepEqual(BT_SHARED_BOTTOM_BAR, { root: 'image/common', name: 'cu_diban_bg' });
+    assert.deepEqual(BT_SHARED_BACK, { root: 'image/common', name: 'ui/button/cu_btn_fan_hui' });
     assert.deepEqual(BT_SHARED_LOCK_MASK, { root: 'image/sevenDay', name: 'sd_bb24' });
     assert.deepEqual(BT_SHARED_CHECK, { root: 'image/sevenDay', name: 'sd_check' });
     for (const ref of [BT_SHARED_BOTTOM_BAR, BT_SHARED_BACK, BT_SHARED_LOCK_MASK, BT_SHARED_CHECK]) {
@@ -781,8 +783,8 @@ test('⚠️ 九宫 border 与 FGUI `package.xml` 的 `scale9grid` 逐张对账'
         { art: 'lineFill', name: 'bt_line_fill', grid: [6, 6, 4, 6], size: [14, 16] },
         { art: 'lineBg', name: 'bt_line_bg', grid: [4, 6, 6, 4], size: [14, 16] },
         { art: 'bg', name: 'bt_bg', grid: [0, 1278, 720, 1], size: [720, 1280] },
-        { art: 'panelBg', name: 'bt_panel_bg', grid: [155, 164, 310, 328], size: [620, 656] },
-        { art: 'titleBg', name: 'bt_title_bg', grid: [228, 18, 272, 26], size: [747, 63] },
+        { art: 'panelBg', name: 'ui/panel/cu_tybg', grid: [155, 164, 310, 328], size: [620, 656] },
+        { art: 'titleBg', name: 'ui/panel/titlebg', grid: [228, 18, 272, 26], size: [747, 63] },
         { art: 'qipao', name: 'bt_qipao', grid: [117, 29, 126, 58], size: [331, 119] },
     ];
     // 表里的 9 张必须与 `BT_ART_SLICED` 完全一致（多一张少一张都要显式改这条）
@@ -790,7 +792,8 @@ test('⚠️ 九宫 border 与 FGUI `package.xml` 的 `scale9grid` 逐张对账'
 
     for (const { art, name, grid, size } of sliced) {
         assert.equal(BT_ART_NAMES[art], name, `BT_ART_NAMES.${art} 对不上`);
-        const ud = spriteUserData(BT_ART_DIR, name);
+        const dir = art === 'panelBg' || art === 'titleBg' ? assetPath('image/common') : BT_ART_DIR;
+        const ud = spriteUserData(dir, name);
         const [gx, gy, gw, gh] = grid;
         const [w, h] = size;
         assert.equal(ud.width, w, `${name} 的图宽变了（${String(ud.width)}）—— border 是按原图算的`);
@@ -1498,8 +1501,9 @@ test('购买行：三个按钮的位置 / 尺寸 / 位置随「两个·三个」
 test('⚠️ 九宫：`BT_ART_SLICED` 的每张图在 prefab 里都必须 `_type = 1`；其余自有图 `_type = 0`', () => {
     /** `.meta` 的 `subMetas.f9941.uuid` 写法与 prefab 里 `_spriteFrame.__uuid__` 一致（含 `@f9941`）。 */
     const uuidOf = (name: string): string => {
+        const dir = name.includes('ui/panel/') ? assetPath('image/common') : BT_ART_DIR;
         for (const ext of ['png', 'jpg', 'jpeg']) {
-            const file = `${BT_ART_DIR}/${name}.${ext}.meta`;
+            const file = `${dir}/${name}.${ext}.meta`;
             if (!existsSync(file)) continue;
             const meta = JSON.parse(readFileSync(file, 'utf8')) as { subMetas: Record<string, { uuid: string }> };
             return meta.subMetas.f9941!.uuid;
@@ -1588,9 +1592,9 @@ test('Repository：状态走 `CacheMgr.getCmdBattleToken(type)`，**不自存快
     assert.match(repository, /PAY_CHANNEL_TABLE/);
 });
 
-test('⚠️ 三条请求都必须走 `sendGameRequest`（超时 / 离线 / catch 统一收口）', () => {
+test('⚠️ 三条请求都必须走 `GameNet.sendRequest`（统一收口超时 / 离线 / catch）', () => {
     const repository = src('BattleTokenRepository.ts');
-    const sends = repository.match(/sendGameRequest\(/g) ?? [];
+    const sends = repository.match(/GameNet\.sendRequest\(/g) ?? [];
     assert.equal(sends.length, 3, '开通 / 领奖 / 重置三条各一次 —— 少一条就会永悬（规则 22）');
     assert.match(repository, /import \{ READ_TIMEOUT_MS, WRITE_TIMEOUT_MS \} from '\.\.\/net\/Timeouts';/);
     assert.match(repository, /BT_READ_TIMEOUT_MS = READ_TIMEOUT_MS/);
@@ -1607,7 +1611,7 @@ test('购买战令：Open 回包 ret=true 后必须继续走 `FW.pay(payChannelI
     assert.match(repository, /FW\.pay\(payChannelId, 'common', 0\)/);
 
     const page = src('BattleTokenPage.ts');
-    assert.match(page, /const payChannelId = price\.kind === 'rmb' \? price\.rmb : 0;/);
+    assert.match(page, /const payChannelId = price\.kind === PlanPrice\.Rmb \? price\.rmb : 0;/);
     assert.match(page, /openPlan\(resId, payChannelId, this\)/);
 });
 
@@ -1689,7 +1693,7 @@ test('⚠️ 图标预加载集合 = 奖励 resId ∪ 购买按钮要用的固�
     assert.match(page, /for \(const resId of row\.resIds\)/);
     // 按钮：`openCostItemResId` **不在** `row.resIds` 里
     assert.match(page, /const price = priceOf\(plan\);/);
-    assert.match(page, /price\.kind === 'item'/);
+    assert.match(page, /price\.kind === PlanPrice\.Item/);
     assert.match(page, /this\._iconPathOf\(price\.resId\)/);
     // ⚠️ 页头小件（「已消耗：」旁边的体力图标）也**不在**任何 `row.resIds` 里：
     //    `_preloadCommonFrames` 必须显式带上，否则 `_setFrame` 静默跳过（探针逮到的第二个缺口）。

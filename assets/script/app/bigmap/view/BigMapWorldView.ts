@@ -6,7 +6,7 @@ import type { IHexGridLayout } from '../../../core/hex/HexGridLayout';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import type { IBigMapViewState, IBigMapCityView } from '../application/BigMapViewState';
 import { BIGMAP_CAMP_ROLE_TEXT, type IBigMapCampRoleInfo } from '../model/BigMapCampRoleInfo';
-import { bigMapHexDistance, bigMapOccupantOf } from '../model/BigMapWorld';
+import { BigMapOccupantKind, bigMapHexDistance, bigMapOccupantOf } from '../model/BigMapWorld';
 import {
     assignTerritoryColorSlots, assignTerritoryColorSlotsFromAdjacency, bigMapPlayerBaseColorSlot, BigMapTerritoryOwner,
 } from '../model/BigMapTerritoryColor';
@@ -29,7 +29,7 @@ import { BigMapWorldTemplates } from './BigMapWorldTemplates';
 import { bigMapBackgroundLayout } from './BigMapBackgroundLayout';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent } from '../application/BigMapEvents';
+import { BigMapUiEvent, BigMapIntent } from '../application/BigMapEvents';
 
 const { ccclass, property } = _decorator;
 const MIN_ZOOM = 0.15;
@@ -78,9 +78,17 @@ const TERRAIN_FILL = BIGMAP_TERRAIN_FILL;
 /** 连续背景上的地形只留轻色；空地完全透出底图，势力颜色仍由 markerLayer 表达。 */
 const TRANSPARENT_TERRAIN_FILL = BIGMAP_TRANSPARENT_TERRAIN_FILL;
 const TRANSPARENT_GRID_COLOR = BIGMAP_WORLD_COLORS.transparentGrid;
+/** IWorldMarker 的 kind 取值。 */
+enum WorldMarker {
+    City = 'city',
+    Monster = 'monster',
+    Base = 'base',
+    Role = 'role',
+}
+
 interface IWorldMarker {
     readonly hexId: number;
-    readonly kind: 'city' | 'monster' | 'base' | 'role';
+    readonly kind: WorldMarker.City | WorldMarker.Monster | WorldMarker.Base | WorldMarker.Role;
     readonly id: number | string;
     readonly node: Node;
     readonly icon: Sprite;
@@ -478,15 +486,15 @@ export class BigMapWorldView extends Component {
     private buildMarkers(): void {
         const data = this.data;
         if (!data) return;
-        for (const city of data.cities.values()) this.addMarker('city', city.cityId, city.hexId);
-        for (const monster of data.world.monsters) this.addMarker('monster', monster.instanceId, monster.anchorHexId);
+        for (const city of data.cities.values()) this.addMarker(WorldMarker.City, city.cityId, city.hexId);
+        for (const monster of data.world.monsters) this.addMarker(WorldMarker.Monster, monster.instanceId, monster.anchorHexId);
         //NPC 基地按布局档落位；玩家基地只认 playerBaseHexId，不额外绘制布局档的旧位置。
         for (const base of data.world.bases) {
-            if (!data.isServerBase && !base.isPlayer) this.addMarker('base', base.baseId, base.hexId);
+            if (!data.isServerBase && !base.isPlayer) this.addMarker(WorldMarker.Base, base.baseId, base.hexId);
         }
         //基地落在城池锚点时复用城池标记，保留城池查询与点击，避免同格叠两套建筑和名条。
         const playerCity = Array.from(data.cities.values()).find((city) => city.hexId === data.playerBaseHexId);
-        if (!playerCity) this.addMarker('base', data.world.playerBase.baseId, data.playerBaseHexId);
+        if (!playerCity) this.addMarker(WorldMarker.Base, data.world.playerBase.baseId, data.playerBaseHexId);
         this.markers.sort((a, b) => this.centerOf(b.hexId).y - this.centerOf(a.hexId).y);
         this.markers.forEach((marker, index) => marker.node.setSiblingIndex(index));
     }
@@ -559,7 +567,7 @@ export class BigMapWorldView extends Component {
             }
             for (const [id, entry] of desired) {
                 if (this.roleMarkers.has(id) || !this.layout.points.has(entry.role.pos)) continue;
-                this.roleMarkers.set(id, this.addMarker('role', id, entry.role.pos, entry.cityId));
+                this.roleMarkers.set(id, this.addMarker(WorldMarker.Role, id, entry.role.pos, entry.cityId));
             }
             //标记集合变了 ⇒ 按 y 重排一次，上下遮挡与点击顺序（取反序先命中靠下的）保持稳定。
             this.markers.sort((a, b) => this.centerOf(b.hexId).y - this.centerOf(a.hexId).y);
@@ -682,7 +690,7 @@ export class BigMapWorldView extends Component {
                 this.territoryEdges.get(region.id) ?? [], paint.alpha);
         }
         for (const marker of this.markers) {
-            if (marker.kind === 'city') {
+            if (marker.kind === WorldMarker.City) {
                 const city = data.cities.get(Number(marker.id));
                 if (!city) continue;
                 const isPlayerBase = marker.hexId === data.playerBaseHexId;
@@ -715,7 +723,7 @@ export class BigMapWorldView extends Component {
                 marker.view.setPortrait(champion?.avatarId
                     ? this.rolePortraits.get(champion.avatarId) ?? null
                     : isPlayerBase ? this.playerPortrait : null);
-            } else if (marker.kind === 'monster') {
+            } else if (marker.kind === WorldMarker.Monster) {
                 const monster = data.monsters.get(Number(marker.id));
                 if (!monster) continue;
                 this.applyMarker(marker, {
@@ -735,7 +743,7 @@ export class BigMapWorldView extends Component {
                     width: BIGMAP_MARKER_MONSTER_WIDTH,
                 });
                 marker.icon.color = monster.respawnInSeconds > 0 ? BIGMAP_WORLD_COLORS.monsterRespawning : Color.WHITE;
-            } else if (marker.kind === 'role') {
+            } else if (marker.kind === WorldMarker.Role) {
                 //名单里已经没这条（跨城 / 被顶掉）⇒ 本轮不画，等 `syncRoleMarkers` 摘掉节点。
                 const role = this.roleOf(marker);
                 if (!role) continue;
@@ -860,8 +868,8 @@ export class BigMapWorldView extends Component {
 
     /** 聚焦态下这条标记该不该留：选中城本体 + 选中城名单里的玩家。 */
     private isMarkerInFocus(marker: IWorldMarker, focusHexId: number, focusedCityId: number): boolean {
-        if (marker.kind === 'city') return marker.hexId === focusHexId;
-        return marker.kind === 'role' && focusedCityId > 0 && marker.cityId === focusedCityId;
+        if (marker.kind === WorldMarker.City) return marker.hexId === focusHexId;
+        return marker.kind === WorldMarker.Role && focusedCityId > 0 && marker.cityId === focusedCityId;
     }
 
     /** 平移和缩放共用入口，同步可见地块；没有逐帧重建。 */
@@ -885,9 +893,9 @@ export class BigMapWorldView extends Component {
 
     private reportVisibleCamps(): void {
         if (!this.isValid || !this.node.activeInHierarchy || !this.data) return;
-        const ids = this.markers.filter((marker) => marker.kind === 'city' && marker.node.active)
+        const ids = this.markers.filter((marker) => marker.kind === WorldMarker.City && marker.node.active)
             .map((marker) => Number(marker.id));
-        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'visibleCamps', campIds: ids } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.VisibleCamps, campIds: ids } });
     }
 
     protected onEnable(): void {
@@ -995,7 +1003,7 @@ export class BigMapWorldView extends Component {
         if (hexId < 0) return;
         this.selectedHexId = hexId;
         this.refresh();
-        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'worldTap', hexId } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.WorldTap, hexId } });
     }
 
     private onTouchCancel(): void {
@@ -1017,6 +1025,6 @@ export class BigMapWorldView extends Component {
     occupantAt(hexId: number) {
         return this.data
             ? bigMapOccupantOf(this.data.world, hexId, this.data.playerBaseHexId)
-            : { kind: 'empty' as const };
+            : { kind: BigMapOccupantKind.Empty };
     }
 }

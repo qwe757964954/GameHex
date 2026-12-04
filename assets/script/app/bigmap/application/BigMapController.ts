@@ -1,21 +1,19 @@
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
-import { ControllerBase } from '../../../framework/controller/ControllerBase';
-import type { IControllerContext } from '../../../framework/controller/ControllerBase';
+import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BATTLE_START_SETTLED, type IZCSlgBattleType, type ZCBattleStart } from '../../battle/BattleStartModel';
 import { requestBattleStart } from '../../battle/BattleStartService';
 import { GameNet } from '../../net/GameNet';
 import { BIGMAP_BATTLE_TEXT } from '../model/BigMapBattle';
-import { bigMapOccupantOf } from '../model/BigMapWorld';
+import { BigMapOccupantKind, bigMapOccupantOf } from '../model/BigMapWorld';
 import { normalizeBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
 import { BIGMAP_CAMP_MOVE_TEXT, BigMapCampMoveStatus, formatBigMapCampMoveMessage } from '../model/BigMapCampMove';
 import { formatBigMapSlgMessage, BigMapSlgResultStatus } from '../model/BigMapServerState';
-import { BIGMAP_BATTLE_READY, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, type BigMapIntent, type IBigMapBattleReady, type IBigMapIntentEvent,
-    type BigMapViewCommand } from './BigMapEvents';
+import { BIGMAP_BATTLE_READY, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, type BigMapIntentEvent, type IBigMapBattleReady, type IBigMapIntentEvent, type BigMapViewCommandEvent, BigMapViewCommand, BigMapIntent } from './BigMapEvents';
 import { buildBigMapViewState, BigMapMode, type IBigMapUiState, type IBigMapViewState } from './BigMapViewState';
 import type { BigMapModel, IBigMapActionFeedback, IBigMapAttackResult } from './BigMapModel';
 import type { BigMapCampRepository } from './BigMapCampRepository';
-import type { BigMapSlgRepository } from './BigMapSlgRepository';
+import { BigMapSlgInvalidateKind, type BigMapSlgRepository } from './BigMapSlgRepository';
 /** 「探索」两颗提示：没目标 / 定位成功（后半截由等级拼出来）。 */
 export const BIGMAP_SEARCH_MONSTER_EMPTY = '暂无可挑战的野怪';
 const BIGMAP_SEARCH_MONSTER_FOUND = '已定位到';
@@ -85,8 +83,8 @@ export class BigMapController extends ControllerBase {
         const event = normalizeBigMapRoleEvent(message);
         if (event) this.model.applyRoleEvent(event);
     }
-    private onGameBroadcast(): void { this.options.slgRepository?.invalidate('game'); }
-    private onBuildBroadcast(): void { this.options.slgRepository?.invalidate('build'); }
+    private onGameBroadcast(): void { this.options.slgRepository?.invalidate(BigMapSlgInvalidateKind.Game); }
+    private onBuildBroadcast(): void { this.options.slgRepository?.invalidate(BigMapSlgInvalidateKind.Build); }
 
     private bindModelEvents(): void {
         this.own(this.model.onChanged(() => this.publish()));
@@ -107,16 +105,16 @@ export class BigMapController extends ControllerBase {
     private publish(): void {
         EventMgr.instance.emit(BigMapViewEvent.Render, { state: this.snapshot });
     }
-    private command(command: BigMapViewCommand): void {
+    private command(command: BigMapViewCommandEvent): void {
         EventMgr.instance.emit(BigMapViewEvent.Command, { command });
     }
     private feedback(result: IBigMapActionFeedback): void {
         const message = this.resolveFeedbackMessage(result);
         if (result.status !== BigMapSlgResultStatus.Rejected && message) {
-            this.command({ kind: 'feedback', ok: result.ok, message });
+            this.command({ kind: BigMapViewCommand.Feedback, ok: result.ok, message });
         }
         if (result.ok && result.rewards?.length) {
-            this.command({ kind: 'rewards', rewards: result.rewards });
+            this.command({ kind: BigMapViewCommand.Rewards, rewards: result.rewards });
         }
     }
 
@@ -133,7 +131,7 @@ export class BigMapController extends ControllerBase {
     private onIntent(event: IBigMapIntentEvent): void {
         const intent = event.intent;
         //视口反馈不依赖战斗/写请求锁；它只更新下次批量查询的可见集合。
-        if (intent.kind === 'visibleCamps') {
+        if (intent.kind === BigMapIntent.VisibleCamps) {
             const next = Array.from(new Set(intent.campIds)).filter((id) => this.model.world.cities.has(id));
             //只有「视野里出现了新的城」才算变了 —— 少掉一座城不用重拉。
             const added = next.some((id) => !this.visibleCampIds.includes(id));
@@ -147,28 +145,28 @@ export class BigMapController extends ControllerBase {
         if (this.ui.enteringBattle || this.ui.baseActionPending) return;
         this.handleIntent(intent);
     }
-    private handleIntent(intent: BigMapIntent): void {
+    private handleIntent(intent: BigMapIntentEvent): void {
         switch (intent.kind) {
-            case 'worldTap': this.selectWorld(intent.hexId); break;
-            case 'plotTap': this.selectPlot(intent.hexId); break;
-            case 'build': this.chooseBuilding(intent.buildingKind); break;
-            case 'harvest': void this.runAction(() => this.model.requestHarvest(intent.instanceId)); break;
-            case 'moveBegin': this.beginMove(intent.instanceId); break;
-            case 'harvestAll': void this.runAction(() => this.model.requestHarvestAll()); break;
-            case 'mode': this.switchMode(intent.mode); break;
-            case 'primary': this.primary(); break;
-            case 'secondary': this.secondary(); break;
-            case 'clear': this.clearSelection(); this.publish(); break;
-            case 'toggleBuildMenu': this.ui.buildMenuVisible = !this.ui.buildMenuVisible; this.publish(); break;
+            case BigMapIntent.WorldTap: this.selectWorld(intent.hexId); break;
+            case BigMapIntent.PlotTap: this.selectPlot(intent.hexId); break;
+            case BigMapIntent.Build: this.chooseBuilding(intent.buildingKind); break;
+            case BigMapIntent.Harvest: void this.runAction(() => this.model.requestHarvest(intent.instanceId)); break;
+            case BigMapIntent.MoveBegin: this.beginMove(intent.instanceId); break;
+            case BigMapIntent.HarvestAll: void this.runAction(() => this.model.requestHarvestAll()); break;
+            case BigMapIntent.Mode: this.switchMode(intent.mode); break;
+            case BigMapIntent.Primary: this.primary(); break;
+            case BigMapIntent.Secondary: this.secondary(); break;
+            case BigMapIntent.Clear: this.clearSelection(); this.publish(); break;
+            case BigMapIntent.ToggleBuildMenu: this.ui.buildMenuVisible = !this.ui.buildMenuVisible; this.publish(); break;
             //弹窗自己关掉了（点空白）⇒ 状态也要跟着关：`buildMenuVisible` 留着 true，
             //下一次 500ms `tick → publish` 会把弹窗原样再弹回来。
-            case 'closeBuildMenu':
+            case BigMapIntent.CloseBuildMenu:
                 if (!this.ui.buildMenuVisible) return;
                 this.ui.buildMenuVisible = false;
                 this.publish();
                 break;
-            case 'searchMonster': this.searchMonster(); break;
-            case 'campRoles':
+            case BigMapIntent.SearchMonster: this.searchMonster(); break;
+            case BigMapIntent.CampRoles:
                 if (this.model.cityView(this.ui.selectedCityId)?.isServerCamp) {
                     this.ui.campRolesVisible = true;
                     this.ui.campRoleIndex = 0;
@@ -188,7 +186,7 @@ export class BigMapController extends ControllerBase {
         //`refreshInfoContent` 会立刻弹详情，玩家还没看清布局就被一张模态糊住。
         const main = mode === BigMapMode.Base ? this.model.plotCells().find((plot) => plot.buildingId === this.model.mainBuildingId) : null;
         this.publish();
-        if (main) this.command({ kind: 'focusBase', hexId: main.hexId });
+        if (main) this.command({ kind: BigMapViewCommand.FocusBase, hexId: main.hexId });
     }
     private clearSelection(): void {
         this.ui.campRolesVisible = false;
@@ -213,22 +211,22 @@ export class BigMapController extends ControllerBase {
         const occupant = bigMapOccupantOf(this.model.world, hexId, this.model.playerBaseHexId);
         this.clearSelection();
         const roleCity = this.model.allCityViews().find((city) => city.campRoles.some((role) => role.pos === hexId));
-        if (roleCity && occupant.kind !== 'city') {
+        if (roleCity && occupant.kind !== BigMapOccupantKind.City) {
             this.ui.selectedCityId = roleCity.cityId;
             this.ui.campRolesVisible = true;
             this.ui.campRoleIndex = roleCity.campRoles.findIndex((role) => role.pos === hexId);
             this.publish();
             return;
         }
-        if (occupant.kind === 'city') {
+        if (occupant.kind === BigMapOccupantKind.City) {
             this.ui.selectedCityId = occupant.cityId;
             this.publish();
             if (this.model.cityView(occupant.cityId)?.isServerCamp) void this.model.refreshCampDetail(occupant.cityId);
             void this.model.refreshCityRank(occupant.cityId);
             return;
         }
-        if (occupant.kind === 'monster') this.ui.selectedMonsterId = occupant.instanceId;
-        if (occupant.kind === 'base') {
+        if (occupant.kind === BigMapOccupantKind.Monster) this.ui.selectedMonsterId = occupant.instanceId;
+        if (occupant.kind === BigMapOccupantKind.Base) {
             if (occupant.base.isPlayer) { this.switchMode(BigMapMode.Base); this.feedback({ ok: true, message: '回到自己的基地' }); return; }
             this.feedback({ ok: false, message: '该玩家据点暂未开放' });
         }
@@ -372,7 +370,7 @@ export class BigMapController extends ControllerBase {
             return;
         }
         const target = this.ui.selectedCityId ? this.model.cityView(this.ui.selectedCityId) : this.model.monsterView(this.ui.selectedMonsterId);
-        if (target) this.command({ kind: 'focusWorld', hexId: target.hexId });
+        if (target) this.command({ kind: BigMapViewCommand.FocusWorld, hexId: target.hexId });
     }
 
     /**
@@ -391,7 +389,7 @@ export class BigMapController extends ControllerBase {
         this.ui.pendingBuildingId = 0;
         this.ui.buildMenuVisible = false;
         this.publish();
-        this.command({ kind: 'focusWorld', hexId: target.hexId });
+        this.command({ kind: BigMapViewCommand.FocusWorld, hexId: target.hexId });
         this.feedback({ ok: true, message: `${BIGMAP_SEARCH_MONSTER_FOUND}Lv.${target.level}` });
     }
 

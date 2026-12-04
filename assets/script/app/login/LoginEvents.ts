@@ -5,15 +5,25 @@ export const LoginUiEvent = {
     Output: 'login:output',
     ServerClosed: 'login:server-closed',
 } as const;
+/** ILoginIntent 的 kind 取值。 */
+export enum LoginIntent {
+    Login = 'login',
+    Register = 'register',
+    PlatformLogin = 'platform-login',
+    Servers = 'servers',
+    Select = 'select',
+    ToggleAgreement = 'toggle-agreement',
+    TogglePasswordVisibility = 'toggle-password-visibility',
+}
 
 /** 服务器选择以当前 LoginPage 为事件来源，选中意图携带服务器 id。 */
-export type ILoginIntent =
-    | { readonly kind: 'login' | 'register'; readonly account: string; readonly password: string }
-    | { readonly kind: 'platform-login' }
-    | { readonly kind: 'servers' }
-    | { readonly kind: 'select'; readonly serverId: number }
-    | { readonly kind: 'toggle-agreement'; readonly agreed: boolean }
-    | { readonly kind: 'toggle-password-visibility' };
+export type LoginIntentEvent =
+    | { readonly kind: LoginIntent.Login | LoginIntent.Register; readonly account: string; readonly password: string }
+    | { readonly kind: LoginIntent.PlatformLogin }
+    | { readonly kind: LoginIntent.Servers }
+    | { readonly kind: LoginIntent.Select; readonly serverId: number }
+    | { readonly kind: LoginIntent.ToggleAgreement; readonly agreed: boolean }
+    | { readonly kind: LoginIntent.TogglePasswordVisibility };
 
 export interface IServerSelectContent {
     readonly owner: object;
@@ -22,19 +32,28 @@ export interface IServerSelectContent {
     /** 上次登录的服务器 id；仅用于列表行标记，不参与选中逻辑。 */
     readonly recentServerId: number | null;
 }
+/** LoginOutput 的 kind 取值。 */
+export enum LoginOutput {
+    RestoreCredentials = 'restoreCredentials',
+    Render = 'render',
+    Tip = 'tip',
+    OpenServers = 'openServers',
+    CloseServers = 'closeServers',
+    Navigate = 'navigate',
+}
 
-export type LoginOutput =
-    | { readonly kind: 'restoreCredentials'; readonly value: { readonly account: string; readonly password: string } }
-    | { readonly kind: 'render'; readonly state: ILoginViewState }
-    | { readonly kind: 'tip'; readonly message: string }
+export type LoginOutputEvent =
+    | { readonly kind: LoginOutput.RestoreCredentials; readonly value: { readonly account: string; readonly password: string } }
+    | { readonly kind: LoginOutput.Render; readonly state: ILoginViewState }
+    | { readonly kind: LoginOutput.Tip; readonly message: string }
     | {
-        readonly kind: 'openServers';
+        readonly kind: LoginOutput.OpenServers;
         readonly servers: readonly ServerInfoData[];
         readonly selectedServerId: number | null;
         readonly recentServerId: number | null;
     }
-    | { readonly kind: 'closeServers' }
-    | { readonly kind: 'navigate'; readonly route: string; readonly params?: unknown };
+    | { readonly kind: LoginOutput.CloseServers }
+    | { readonly kind: LoginOutput.Navigate; readonly route: string; readonly params?: unknown };
 
 export interface ILoginViewState {
     readonly version: string;

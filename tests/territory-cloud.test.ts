@@ -2308,6 +2308,16 @@ test('美术拆图：云体 / 影子是**两张同画布** 200×240 的图，且
         assert.ok(readFileSync(`${dir}/cloud_dissolve_${index}.png`).length > 0,
             `缺 cloud_dissolve_${index}.png`);
     }
+    // 母版只给拆图脚本用，运行期不消费 ⇒ 不许再占共享图集。
+    for (const name of [
+        ...Array.from({ length: 5 }, (_, index) => `cloud_idle_${index}`),
+        ...Array.from({ length: 2 }, (_, index) => `cloud_dissolve_${index}`),
+    ]) {
+        const meta = JSON.parse(read(`${dir}/${name}.png.meta`)) as any;
+        const sprite = (Object.values(meta.subMetas) as any[])
+            .find((sub) => sub.importer === 'sprite-frame');
+        assert.equal(sprite.userData.packable, false, `${name} 是拆图母版，必须 packable:false`);
+    }
 
     const pairs = [
         ['cloud_body_0', 'cloud_shadow_0'],
@@ -2412,6 +2422,12 @@ test('接线：页面按**四个**前缀分组加载（混在一起排序会让�
     assert.ok(source.includes('setBattleCloudFrames(body.slice(0, 1))'),
         '盖层只能用**第 0 张云体**（整组喂进去会被当轮换池，播出缺瓣的云）');
     assert.doesNotMatch(source, /idle:\s*'cloud_idle_'/, '盖层不许再走「云体+影子」合并图（会发灰）');
+    // P1：目录里有 7 张拆图母版，运行期只消费 14 张 ⇒ 不许再 loadDir 整目录。
+    assert.doesNotMatch(source, /loadDir\(TERRITORY_CLOUD_ART_ROOT/,
+        '云图不许整目录加载（会把 cloud_idle / cloud_dissolve 母版一起读进内存）');
+    assert.match(source, /runtimeNames/, '运行期帧必须显式点名');
+    assert.match(source, /groups\.dissolveBody/, '消散体必须在显式清单里');
+    assert.match(source, /groups\.dissolveShadow/, '消散影必须在显式清单里');
 });
 
 // ============================================================

@@ -8,7 +8,7 @@ import { PvpHeroService } from '../../card/PvpHeroService';
 import { LAUNCH_UPDATE_WEIGHT, LaunchProgressUI } from '../../loading/LaunchProgressUI';
 import { resolvePostLoginIdentity } from '../../loading/PostLoginContract';
 import { PostLoginController } from '../../loading/PostLoginController';
-import { PostLoginEvent, type PostLoginOutput } from '../../loading/PostLoginEvents';
+import { PostLoginEvent, type PostLoginOutputEvent, PostLoginOutput } from '../../loading/PostLoginEvents';
 import { GameNet } from '../../net/GameNet';
 import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
 
@@ -66,19 +66,19 @@ export class PostLoginComposition extends ControllerBase {
             },
         });
     }
-    private onPostLoginOutput(output: PostLoginOutput, source: object): void {
+    private onPostLoginOutput(output: PostLoginOutputEvent, source: object): void {
         if (this.isDisposed || source !== this.controller) return;
         switch (output.kind) {
-            case 'status':
+            case PostLoginOutput.Status:
                 this.ui?.setStatus(output.message);
                 return;
-            case 'progress':
+            case PostLoginOutput.Progress:
                 this.ui?.setProgress(output.ratio);
                 return;
-            case 'navigate':
+            case PostLoginOutput.Navigate:
                 ProcedureManager.navigate(output.route);
                 return;
-            case 'failed':
+            case PostLoginOutput.Failed:
                 console.error('[PostLoginComposition] 登录后资源加载失败', output.error);
                 return;
         }

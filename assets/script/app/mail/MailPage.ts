@@ -23,12 +23,12 @@
 import {_decorator, Button, Label, Node} from 'cc';
 import { loadArt } from '../card/CardLineupIcons';
 import { CommonTips } from '../common/CommonTips';
+import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { mailRowArt } from './MailArt';
-import type { IMailRowArt } from './MailRow';
-import { MailRow } from './MailRow';
+import { type IMailRowArt, MailRow } from './MailRow';
 import { IMailSnapshot, IMailRepository, mailRepository } from './MailRepository';
 import { MailDetailPage } from './MailDetailPage';
 import {
@@ -52,8 +52,8 @@ const { ccclass, property } = _decorator;
 export class MailPage extends PopupBase {
     static prefabPath = 'ui/Mail/Mail';
 
-    @property({ type: Button, tooltip: 'CloseBtn：右上角关闭' })
-    closeButton: Button = null!;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: VirtualScrollView, tooltip: 'RowView：邮件列表（自带虚拟列表 + Mask）' })
     rowList: VirtualScrollView = null;
@@ -111,7 +111,7 @@ export class MailPage extends PopupBase {
         this.batchRemoveLabel.string = MAIL_TEXTS.buttons.deleteOneKey;
         this.getOneKeyLabel.string = MAIL_TEXTS.buttons.takeOneKey;
         this.emptyLabel.string = MAIL_TEXTS.empty;
-        this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.header.bindClose(() => this.onCloseClick());
         this.batchRemoveButton.node.on(Button.EventType.CLICK, this.onBatchRemove, this);
         this.getOneKeyButton.node.on(Button.EventType.CLICK, this.onGetOneKey, this);
 

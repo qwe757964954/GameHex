@@ -7,12 +7,12 @@ import { CommonTips } from '../common/CommonTips';
 import { playLeagueAd } from '../league/LeagueAd';
 import { LeagueDonateController } from '../league/LeagueDonateController';
 import { LeagueDonateModel } from '../league/LeagueDonateModel';
-import { LeagueDonateEvent, type ILeagueDonateIntent, type LeagueDonateOutput } from '../league/LeagueDonateEvents';
+import { LeagueDonateEvent, type LeagueDonateIntentEvent, type LeagueDonateOutputEvent, LeagueDonateIntent, LeagueDonateOutput } from '../league/LeagueDonateEvents';
 import { LeagueDonatePage } from '../league/LeagueDonatePage';
 import { leagueRepository } from '../league/LeagueRepository';
 
 /** 一次打开 = 一个捐献会话；关闭立即释放控制器与其在飞请求。 */
-class LeagueDonatePopupComposition extends PopupSession<LeagueDonatePage, LeagueDonateController, LeagueDonateOutput> {
+class LeagueDonatePopupComposition extends PopupSession<LeagueDonatePage, LeagueDonateController, LeagueDonateOutputEvent> {
     constructor(context: IControllerContext, view: LeagueDonatePage) {
         super(context, view, LeagueDonateEvent.Output);
     }
@@ -27,24 +27,24 @@ class LeagueDonatePopupComposition extends PopupSession<LeagueDonatePage, League
         });
     }
 
-    protected handleOutput(output: LeagueDonateOutput): void {
+    protected handleOutput(output: LeagueDonateOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case LeagueDonateOutput.Render:
                 this.view.render(output.state);
                 break;
-            case 'tip':
+            case LeagueDonateOutput.Tip:
                 FW.showTip(output.text);
                 break;
-            case 'reward':
+            case LeagueDonateOutput.Reward:
                 FW.ShowReward(output.goods);
                 break;
-            case 'confirm':
+            case LeagueDonateOutput.Confirm:
                 // 老端带「不再提示」勾选框，本端恒问（复用 CommonTips，无勾选框）。
                 void CommonTips.open({
                     userData: {
                         content: output.content,
                         onSure: () => {
-                            EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'confirmCoin' } satisfies ILeagueDonateIntent);
+                            EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: LeagueDonateIntent.ConfirmCoin } satisfies LeagueDonateIntentEvent);
                         },
                     },
                 });

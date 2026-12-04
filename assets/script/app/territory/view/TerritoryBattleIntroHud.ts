@@ -5,8 +5,7 @@
  * 不在过场里临时改结构 —— 页面只接线、预制体管结构，收工时也就不用区分"这个组件是谁加的"。
  */
 
-import { Node, UIOpacity } from 'cc';
-import type { Vec3 } from 'cc';
+import { Node, UIOpacity, type Vec3 } from 'cc';
 import { territoryBattleIntroDirVector, type TerritoryBattleIntroDir } from './TerritoryBattleIntro';
 
 /** 一件要推出去的 HUD：基准位置 + 方向 + 透明度组件（全部在进过场那一刻定下来）。 */

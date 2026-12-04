@@ -38,10 +38,17 @@ export const GuideEvent = {
     /** 控制器输出状态与失败事件，由组合层订阅并驱动视图与 HUD。 */
     Output: 'guide:output',
 } as const;
+/** GuideOutput 的 kind 取值。 */
+export enum GuideOutput {
+    Render = 'render',
+    Failed = 'failed',
+}
 
-export type GuideOutput =
-    | { readonly kind: 'render'; readonly state: IGuideViewState; readonly completedStepId?: string }
-    | { readonly kind: 'failed'; readonly error: unknown };
+
+
+export type GuideOutputEvent =
+    | { readonly kind: GuideOutput.Render; readonly state: IGuideViewState; readonly completedStepId?: string }
+    | { readonly kind: GuideOutput.Failed; readonly error: unknown };
 
 export interface IGuideAdvancePayload {
     readonly stepId: string;

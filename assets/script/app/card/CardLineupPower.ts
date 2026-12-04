@@ -6,8 +6,7 @@
  * 主城、金矿这类建筑卡没有兵种，攻击按 0，不影响战力。
  */
 
-import { computeDetailStats } from './CardDetailStats';
-import type { ZCCardDetailBase, ZCUnitGrowthRow } from './CardDetailStats';
+import { computeDetailStats, type ZCCardDetailBase, type ZCUnitGrowthRow } from './CardDetailStats';
 import type { ZCCardLevelAttrs } from './CardLevelAttr';
 
 /** 一张上阵卡算攻击力需要的全部输入（由调用方查表拼好）。 */

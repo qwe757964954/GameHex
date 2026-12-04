@@ -3,7 +3,7 @@
  * resources.load 由页面统一做（先预加载，再铺界面）。
  */
 
-import { MONTHCARD_ART_ROOT, spriteFramePath } from '../ArtPaths';
+import { COMMON_ART_ROOT, MONTHCARD_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { MONTH_CARD_TYPE_PREMIUM } from './MonthCardGiftTable';
 
 /** `image/monthcard` 下的资源名。 */
@@ -43,9 +43,22 @@ export function backgroundArtForType(type: number): string {
     return type === MONTH_CARD_TYPE_PREMIUM ? MONTHCARD_ART.bgRich : MONTHCARD_ART.bgNormal;
 }
 
+/** 月卡按钮与公共按钮逐字节相同，删掉月卡副本后改走 `image/common`。 */
+export const MONTHCARD_SHARED_ART: Readonly<Record<string, { root: string; name: string }>> = Object.freeze({
+    [MONTHCARD_ART.btnBase]: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn23' },
+    [MONTHCARD_ART.btnClaim]: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn21' },
+    [MONTHCARD_ART.btnTaken]: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn22' },
+});
+
+/** 月卡图实际装配位置；共享图返回 common 目录。 */
+export function monthCardArtRef(name: string): { root: string; name: string } {
+    return MONTHCARD_SHARED_ART[name] ?? { root: MONTHCARD_ART_ROOT, name };
+}
+
 /** 月卡图装配路径。 */
 export function monthCardFramePath(name: string): string {
-    return spriteFramePath(MONTHCARD_ART_ROOT, name);
+    const ref = monthCardArtRef(name);
+    return spriteFramePath(ref.root, ref.name);
 }
 
 /** 条目子预制体路径。 */

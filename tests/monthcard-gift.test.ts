@@ -18,13 +18,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { MONTHCARD_ART_ROOT, spriteFramePath, spriteFramePathOf } from '../assets/script/app/ArtPaths';
+import { spriteFramePathOf } from '../assets/script/app/ArtPaths';
 import {
     MONTHCARD_ART,
     MONTHCARD_FRAME_NAMES,
     backgroundArtForType,
+    monthCardArtRef,
     monthCardFramePath,
-    } from '../assets/script/app/monthcard/MonthCardGiftArt';
+} from '../assets/script/app/monthcard/MonthCardGiftArt';
 import {
     MONTHCARD_ENTRY_LAYOUT,
     entryPosition,
@@ -396,12 +397,13 @@ test('文案常量与老端 key 对得上（续费 / 每日奖励提示）', () 
 // 美术
 // ============================================================
 
-test('月卡的每张图都在 image/monthcard 下，且两张卡面是两张不同的图', () => {
+test('月卡的每张图都能落到正确目录，且两张卡面是两张不同的图', () => {
     assert.equal(MONTHCARD_FRAME_NAMES.length, 12, `应当预加载 12 张月卡图，实际 ${MONTHCARD_FRAME_NAMES.length}`);
     assert.equal(new Set(MONTHCARD_FRAME_NAMES).size, MONTHCARD_FRAME_NAMES.length, '预加载清单里有重复项');
     for (const name of MONTHCARD_FRAME_NAMES) {
-        assertSpriteExists(MONTHCARD_ART_ROOT, name, `月卡图（${name}）`);
-        assert.equal(monthCardFramePath(name), spritePath(MONTHCARD_ART_ROOT, name));
+        const ref = monthCardArtRef(name);
+        assertSpriteExists(ref.root, ref.name, `月卡图（${name}）`);
+        assert.equal(monthCardFramePath(name), spritePath(ref.root, ref.name));
     }
 
     // 卡面按类型分流：两张卡是两套图（不是染色）

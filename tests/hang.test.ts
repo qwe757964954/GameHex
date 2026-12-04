@@ -783,11 +783,11 @@ test('跨模块复用的 9 张全部落盘（不另存第二份，md5 同源）'
             `缺复用图：${ref.root}/${ref.name}（${why}）`,
         );
     }
-    // ⚠️ `fd_tab_off`（TY_btn23）**不是**九宫 —— FGUI `package.xml` 里没有 `scale9grid`，
+    // ⚠️ 公共 `cu_ty_btn23`（原 `fd_tab_off` / TY_btn23）**不是**九宫 —— FGUI `package.xml` 里没有 `scale9grid`，
     //    按印象抄 TY_btn06 的 `14,11,4,12` 会让按钮文字被拉伸变形
-    assert.deepEqual(spriteMeta(assetPath('image/friend'), 'fd_tab_off').border, [0, 0, 0, 0]);
-    // 反向：`title_brown`（弹窗标题底条）**是**九宫（171,20,16,40）
-    assert.deepEqual(spriteMeta(assetPath('image/firstRecharge'), 'title_brown').border, [171, 20, 16, 40]);
+    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/button/cu_ty_btn23').border, [0, 0, 0, 0]);
+    // 反向：公共 `cu_title_brown`（弹窗标题底条）**是**九宫（171,20,157,21）
+    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/panel/cu_title_brown').border, [171, 20, 157, 21]);
 });
 
 test('品质框：4 档，**必须与七日 / 礼包 / 活动 / 首充 / 战令同算法**（跨 5 个模块的约定）', () => {

@@ -22,8 +22,7 @@
  */
 
 import type { TerritoryCampaignStage, TerritoryGuardMonster } from './TerritoryCampaignConfig';
-import type { TerritorySite } from './TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import { type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 import { gradeOf, maxGradeOf, type ITerritoryMonsterBoxGroup } from './TerritoryMonsterBoxConfig';
 import { TERRITORY_MONSTER_BOX_SPEC } from './TerritoryMonsterBoxSpec';
 

@@ -1,16 +1,14 @@
 import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
-import type { IBigMapViewState } from '../application/BigMapViewState';
+import { type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, type BigMapIntent } from '../application/BigMapEvents';
+import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../application/BigMapEvents';
 import { BIGMAP_DOCK_COLORS, fitBigMapSprite } from './BigMapSkin';
 import { BIGMAP_PRESENTATION_TEXT, formatBigMapDuration } from './BigMapPresentationText';
 import { BigMapBaseView } from './BigMapBaseView';
-import type { IBigMapPlotCardContent } from './BigMapPlotCard';
-import { BigMapPlotCard } from './BigMapPlotCard';
+import { type IBigMapPlotCardContent, BigMapPlotCard } from './BigMapPlotCard';
 import { BigMapTopHud } from './BigMapTopHud';
 import { Toast } from '../../common/Toast';
-import { BigMapMode } from '../application/BigMapViewState';
 
 const { ccclass, property } = _decorator;
 
@@ -22,7 +20,7 @@ interface IBigMapDockCard {
     readonly buildingId: number;
     readonly level: number;
     readonly seconds: number;
-    readonly intent: BigMapIntent;
+    readonly intent: BigMapIntentEvent;
     readonly enabled: boolean;
     readonly lockedReason?: string;
 }
@@ -170,24 +168,24 @@ export class BigMapPageLayout extends Component {
         this.baseView.render(data);
     }
 
-    private sendIntent(intent: BigMapIntent): void {
+    private sendIntent(intent: BigMapIntentEvent): void {
         if (this.inputEnabled) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
     }
-    private onHarvestClick(): void { this.sendIntent({ kind: 'harvestAll' }); }
+    private onHarvestClick(): void { this.sendIntent({ kind: BigMapIntent.HarvestAll }); }
     private onBuildMenuClick(): void {
         if (this.isUpgradeTab) {
             this.isUpgradeTab = false;
-            this.sendIntent({ kind: 'clear' });
+            this.sendIntent({ kind: BigMapIntent.Clear });
             if (this.latestState) this.refreshDock(this.latestState);
             return;
         }
-        this.sendIntent({ kind: 'toggleBuildMenu' });
+        this.sendIntent({ kind: BigMapIntent.ToggleBuildMenu });
     }
 
     private onUpgradeTabClick(): void {
         if (this.isUpgradeTab) return;
         this.isUpgradeTab = true;
-        this.sendIntent({ kind: 'clear' });
+        this.sendIntent({ kind: BigMapIntent.Clear });
         if (this.latestState) this.refreshDock(this.latestState);
     }
 
@@ -197,7 +195,7 @@ export class BigMapPageLayout extends Component {
         if (dockActive) {
             this.isDockOpen = false;
             if (this.latestState?.ui.buildMenuVisible) {
-                this.sendIntent({ kind: 'closeBuildMenu' });
+                this.sendIntent({ kind: BigMapIntent.CloseBuildMenu });
             } else if (this.latestState) {
                 this.applyDockVisibility(this.latestState);
             }
@@ -216,7 +214,7 @@ export class BigMapPageLayout extends Component {
         if (!this.inputEnabled || !dockActive) return;
         this.isDockOpen = false;
         if (this.latestState?.ui.buildMenuVisible) {
-            this.sendIntent({ kind: 'closeBuildMenu' });
+            this.sendIntent({ kind: BigMapIntent.CloseBuildMenu });
         } else if (this.latestState) {
             this.applyDockVisibility(this.latestState);
         }
@@ -263,7 +261,7 @@ export class BigMapPageLayout extends Component {
     private onDesignCardClick(button: Button): void {
         const card = this.dockCards[this.designCardButtons.indexOf(button)];
         if (card) {
-            if (card.intent.kind === 'build') {
+            if (card.intent.kind === BigMapIntent.Build) {
                 this.isDockOpen = false;
                 if (this.latestState) this.applyDockVisibility(this.latestState);
             }
@@ -271,9 +269,9 @@ export class BigMapPageLayout extends Component {
         }
     }
 
-    private onExploreClick(): void { this.sendIntent({ kind: 'searchMonster' }); }
+    private onExploreClick(): void { this.sendIntent({ kind: BigMapIntent.SearchMonster }); }
     private onModeClick(): void {
-        this.sendIntent({ kind: 'mode', mode: this.mode === BigMapMode.World ? BigMapMode.Base : BigMapMode.World });
+        this.sendIntent({ kind: BigMapIntent.Mode, mode: this.mode === BigMapMode.World ? BigMapMode.Base : BigMapMode.World });
     }
 
     /** 固定尺寸、边距与资源均分由 prefab 的 Widget 管理。 */
@@ -355,7 +353,7 @@ export class BigMapPageLayout extends Component {
             )).slice(0, this.designCardButtons.length).map(([hexId, detail]) => ({
                 name: detail.name, buildingId: detail.buildingId, level: detail.level || detail.targetLevel,
                 seconds: detail.queueSlotIndex >= 0 ? detail.remainSeconds : detail.buildTime,
-                intent: { kind: 'plotTap', hexId }, enabled: canInspect,
+                intent: { kind: BigMapIntent.PlotTap, hexId }, enabled: canInspect,
             }))
             : [
                 ...data.buildMenu.filter((entry) => entry.unlocked),
@@ -363,7 +361,7 @@ export class BigMapPageLayout extends Component {
             ].slice(0, this.designCardButtons.length).map((entry) => ({
                 name: entry.name, buildingId: entry.buildingId || this.configuredBuildingId(data, entry.kind),
                 level: 1, seconds: entry.unlocked ? entry.buildTime : 0,
-                intent: { kind: 'build', buildingKind: entry.kind },
+                intent: { kind: BigMapIntent.Build, buildingKind: entry.kind },
                 enabled: entry.unlocked && !data.ui.baseActionPending && !data.ui.pendingMoveInstanceId,
                 lockedReason: entry.unlocked ? undefined : entry.reason,
             }));

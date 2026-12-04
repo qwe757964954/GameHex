@@ -1,7 +1,5 @@
 import {
     COMMON_ART_ROOT,
-    FIRST_RECHARGE_ART_ROOT,
-    LOGIN_ART_ROOT,
     SEVEN_DAY_ART_ROOT,
     spriteFramePath,
 } from '../ArtPaths';
@@ -20,12 +18,12 @@ export const COMMON_TINT = {
 
 /** 跨 feature 复用的公共贴图定位。 */
 export const COMMON_SHARED_ART = {
-    closeBtn: { root: LOGIN_ART_ROOT, name: '公用_按钮_关闭01' },
+    closeBtn: { root: COMMON_ART_ROOT, name: 'ui/close/cu_btn_close_01' },
     checkMark: { root: SEVEN_DAY_ART_ROOT, name: 'sd_check' },
     redDot: { root: COMMON_ART_ROOT, name: 'cm_red_dot' },
     redDotNum: { root: COMMON_ART_ROOT, name: 'cm_red_dot_num' },
     redDotNew: { root: COMMON_ART_ROOT, name: 'cm_red_dot_new' },
-    panelTitleBrown: { root: FIRST_RECHARGE_ART_ROOT, name: 'title_brown' },
+    panelTitleBrown: { root: COMMON_ART_ROOT, name: 'ui/panel/cu_title_brown' },
 } as const;
 
 /** 把 `{ root, name }` 组装为 `resources.load` / bundle 加载路径。 */

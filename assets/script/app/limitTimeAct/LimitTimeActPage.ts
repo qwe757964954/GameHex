@@ -3,8 +3,7 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
-import { limitTimeActRepository } from './LimitTimeActRepository';
-import type { ILimitTimeActRepository, LimitTimeRequestResult } from './LimitTimeActRepository';
+import { limitTimeActRepository, type ILimitTimeActRepository, type LimitTimeRequestResult } from './LimitTimeActRepository';
 import {
     goodsPhaseOf,
     goodsRemainOf,
@@ -13,12 +12,7 @@ import {
     taskPhaseOf,
     taskProgressText,
 } from './LimitTimeActTable';
-import type {
-    ILimitTimeActSnapshot,
-    ILimitTimeGoodsRow,
-    ILimitTimeTaskRow,
-} from './LimitTimeActTypes';
-import { LimitTimeTab } from './LimitTimeActTypes';
+import { type ILimitTimeActSnapshot, type ILimitTimeGoodsRow, type ILimitTimeTaskRow, LimitTimeTab } from './LimitTimeActTypes';
 import { LIMIT_TIME_TEXTS } from './LimitTimeActTexts';
 import { LimitTimeActItem } from './LimitTimeActItem';
 import { NetRequestStatus } from '../../core/types/NetResult';

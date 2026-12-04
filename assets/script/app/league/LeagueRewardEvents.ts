@@ -5,22 +5,38 @@ export const LeagueRewardEvent = {
     Output: 'league-reward:output',
     Completed: 'league-reward:completed',
 } as const;
+/** LeagueRewardOutput 的 kind 取值。 */
+export enum LeagueRewardOutput {
+    Reward = 'reward',
+}
+
+
 
 /** 来源为产生输出的联盟奖励控制器。 */
-export type LeagueRewardOutput = {
-    readonly kind: 'reward';
+export type LeagueRewardOutputEvent = {
+    readonly kind: LeagueRewardOutput.Reward;
     readonly rewards: CmdGoods[];
 };
+/** LeagueRewardAction 的 kind 取值。 */
+export enum LeagueRewardAction {
+    Store = 'store',
+    Bargain = 'bargain',
+    Task = 'task',
+    Progress = 'progress',
+    Sweep = 'sweep',
+}
 
-export type LeagueRewardAction =
-    | { readonly kind: 'store'; readonly id: number }
-    | { readonly kind: 'bargain'; readonly buy: boolean }
-    | { readonly kind: 'task'; readonly resId: number }
-    | { readonly kind: 'progress'; readonly subType: number }
-    | { readonly kind: 'sweep' };
+
+
+export type LeagueRewardActionEvent =
+    | { readonly kind: LeagueRewardAction.Store; readonly id: number }
+    | { readonly kind: LeagueRewardAction.Bargain; readonly buy: boolean }
+    | { readonly kind: LeagueRewardAction.Task; readonly resId: number }
+    | { readonly kind: LeagueRewardAction.Progress; readonly subType: number }
+    | { readonly kind: LeagueRewardAction.Sweep };
 
 export interface ILeagueRewardIntent {
-    readonly action: LeagueRewardAction;
+    readonly action: LeagueRewardActionEvent;
 }
 
 export interface ILeagueRewardCompletion {

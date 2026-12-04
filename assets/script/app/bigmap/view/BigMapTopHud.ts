@@ -11,11 +11,10 @@
  * 合并后所有资源文本只走 `buildBigMapTopHudView` 一份口径。
  */
 import { _decorator, Button, Component, Label, Node, Sprite, type SpriteFrame } from 'cc';
-import type { IBigMapViewState } from '../application/BigMapViewState';
+import { type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import { MainResBar } from '../../main/MainResBar';
 import { BigMapResourceFeedback } from './BigMapResourceFeedback';
 import { buildBigMapTopHudView } from './BigMapTopHudTypes';
-import { BigMapMode } from '../application/BigMapViewState';
 
 const { ccclass, property } = _decorator;
 

@@ -1,5 +1,5 @@
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion } from './LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 /**
  * 每日砍价弹窗。没有 `popBg`、也没有关闭按钮，整屏内容点空白关闭。
  * 有意偏离老端：砍价和购买共用状态三页显隐；打开时串行拉活动列表和联盟详情。
@@ -366,7 +366,7 @@ export class LeagueDiscountPage extends PopupBase {
     /** 发一次砍价（`buy=false`）或购买（`buy=true`）。 */
     private async sendBargain(buy: boolean): Promise<void> {
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: 'bargain', buy } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Bargain, buy } } satisfies ILeagueRewardIntent);
     }
 
     /** 「金币」—— 从 `roleProperty` 表取 `resId=10` 那行的 `name`，取不到退回空串。 */

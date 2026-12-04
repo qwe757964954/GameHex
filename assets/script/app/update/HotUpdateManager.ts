@@ -6,14 +6,7 @@ import {
     parseHotUpdateManifest,
     parseReleasePointer,
 } from '../../core/update/HotUpdateManifest';
-import type {
-    IHotUpdateConfig,
-    IHotUpdateManagerDependencies,
-    IHotUpdateManifest,
-    IHotUpdateProgress,
-    IHotUpdateResult,
-} from '../../core/update/HotUpdateTypes';
-import { HotUpdatePhase, HotUpdatePlatform, HotUpdateResultStatus } from '../../core/update/HotUpdateTypes';
+import { type IHotUpdateConfig, type IHotUpdateManagerDependencies, type IHotUpdateManifest, type IHotUpdateProgress, type IHotUpdateResult, HotUpdatePhase, HotUpdatePlatform, HotUpdateResultStatus } from '../../core/update/HotUpdateTypes';
 
 /**
  * 与具体平台无关的热更新编排器。

@@ -5,8 +5,7 @@
  * 表与混色都是纯函数；`Color` 的构造留给 `ZCCombatEffectView`。
  */
 
-import type { ZCEffectTint } from '../model/ZCEffectCatalog';
-import { zcEffectTintOf } from '../model/ZCEffectCatalog';
+import { type ZCEffectTint, zcEffectTintOf } from '../model/ZCEffectCatalog';
 
 /** `[r, g, b]`，0~255。alpha 不参与叠加（透明走宿主 `UIOpacity`）。*/
 export type ZCCombatEffectTint = ZCEffectTint;

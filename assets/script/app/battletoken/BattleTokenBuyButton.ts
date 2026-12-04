@@ -1,4 +1,5 @@
 import { _decorator, Button, CCInteger, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { PlanPrice } from './BattleTokenTable';
 
 const { ccclass, property } = _decorator;
 
@@ -95,13 +96,13 @@ export class BattleTokenBuyButton extends Component {
      * @param red        是否为「红底」（方案 2 用红）
      */
     render(
-        kind: 'free' | 'rmb' | 'item',
+        kind: PlanPrice,
         text: string,
         iconFrame: SpriteFrame | null,
         unlocked: boolean,
         red: boolean,
     ): void {
-        const frame = kind === 'free' ? this.freeFrame : (red ? this.redFrame : this.yellowFrame);
+        const frame = kind === PlanPrice.Free ? this.freeFrame : (red ? this.redFrame : this.yellowFrame);
         if (frame) this.bg.spriteFrame = frame;
         this.title.string = text;
         const pos = this.title.node.position;

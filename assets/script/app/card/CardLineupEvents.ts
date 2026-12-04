@@ -36,18 +36,34 @@ export interface ISkillStepPayload {
     readonly direction: 1 | -1;
 }
 
-export const CardLineupUiEvent = {
-    Intent: 'card-lineup:intent', Render: 'card-lineup:render', Output: 'card-lineup:output',
-} as const;
+/** 本链条对外的 UI 事件名。 */
+export enum CardLineupUiEvent {
+    Intent = 'card-lineup:intent',
+    Render = 'card-lineup:render',
+    Output = 'card-lineup:output',
+}
 
-export type CardLineupOutput =
-    | { readonly kind: 'openEditor' }
-    | { readonly kind: 'openUpgrade'; readonly card: ZCDeckCard; readonly level: number }
-    | { readonly kind: 'failed'; readonly error: unknown };
+/** 卡牌阵容输出的种类。 */
+export enum CardLineupOutput {
+    OpenEditor = 'openEditor',
+    OpenUpgrade = 'openUpgrade',
+    Failed = 'failed',
+}
+
+export type CardLineupOutputEvent =
+    | { readonly kind: CardLineupOutput.OpenEditor }
+    | { readonly kind: CardLineupOutput.OpenUpgrade; readonly card: ZCDeckCard; readonly level: number }
+    | { readonly kind: CardLineupOutput.Failed; readonly error: unknown };
 
 /** 编辑与升级只报意图，数据更新由控制器发布。 */
+export enum CardLineupIntent {
+    Edit = 'edit',
+    Upgrade = 'upgrade',
+    Refresh = 'refresh',
+}
+
 export interface ICardLineupIntent {
-    readonly kind: 'edit' | 'upgrade' | 'refresh';
+    readonly kind: CardLineupIntent;
     readonly card?: ZCDeckCard;
 }
 

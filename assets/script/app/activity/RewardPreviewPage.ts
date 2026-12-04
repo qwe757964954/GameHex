@@ -2,14 +2,7 @@ import { _decorator, Node, SpriteFrame, UITransform, Vec3, view } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { GoodsBox } from '../itemdetail/GoodsBox';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
-import {
-    ACTIVITY_PREVIEW_LAYOUT,
-    previewBubblePlacement,
-    previewBubbleWidth,
-    previewCellCount,
-    previewCellX,
-} from './LayerActivityLayout';
-import type { IPreviewAnchorBox } from './LayerActivityLayout';
+import { ACTIVITY_PREVIEW_LAYOUT, previewBubblePlacement, previewBubbleWidth, previewCellCount, previewCellX, type IPreviewAnchorBox } from './LayerActivityLayout';
 
 const { ccclass, property } = _decorator;
 

@@ -7,8 +7,7 @@ import { ChangeHeadItem } from './ChangeHeadItem';
 import { HeadGridList } from './HeadGridList';
 import { PLATFORM_HEAD_ID, writeFailText } from './PlayerInfoTable';
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
-import { playerInfoRepository } from './PlayerInfoRepository';
-import type { IHeadEntry, IPlayerInfoRepository } from './PlayerInfoRepository';
+import { playerInfoRepository, type IHeadEntry, type IPlayerInfoRepository } from './PlayerInfoRepository';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;

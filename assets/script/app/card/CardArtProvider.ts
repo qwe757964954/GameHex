@@ -1,12 +1,10 @@
 import type { SpriteFrame } from 'cc';
-import type { ZCCardRarity, ZCDeckCard } from './CardLineupTypes';
+import { type ZCCardRarity, type ZCDeckCard, resolveCardClass, type ZCCardClass, type ZCCardTally } from './CardLineupTypes';
 import type { ZCBoardCardFrames } from './LineupBoardCard';
 import type { ZCBoardSlotFrames } from './LineupBoardSlot';
 import type { ZCCardFrames } from './CardLineupCard';
 import type { ZCSlotFrames } from './CardLineupSlot';
 import { loadCardDetailArt, loadIconByArtPath } from './CardLineupIcons';
-import { resolveCardClass } from './CardLineupTypes';
-import type { ZCCardClass, ZCCardTally } from './CardLineupTypes';
 import type { ICardArtConfig, ICardArtKey } from './CardArtConfig';
 import { cardTypeToBuilding } from '../zcds/model/ZCCombatCatalog';
 import { BUILDING_ART_ROOT, spriteFramePath } from '../ArtPaths';

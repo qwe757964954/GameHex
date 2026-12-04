@@ -11831,6 +11831,73 @@
                         }
                       }
                     },
+                    "CmdPvpTreasureInfo": {
+                      "fields": {
+                        "treasureId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "level": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "star": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdPvpTreasureInfoListReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdPvpTreasureInfoListRspMsg": {
+                      "fields": {
+                        "infos": {
+                          "rule": "repeated",
+                          "type": "CmdPvpTreasureInfo",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpTreasureUpLevelReqMsg": {
+                      "fields": {
+                        "treasureId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpTreasureUpLevelRspMsg": {
+                      "fields": {
+                        "info": {
+                          "rule": "required",
+                          "type": "CmdPvpTreasureInfo",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpTreasureUpStarReqMsg": {
+                      "fields": {
+                        "treasureId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdPvpTreasureUpStarRspMsg": {
+                      "fields": {
+                        "info": {
+                          "rule": "required",
+                          "type": "CmdPvpTreasureInfo",
+                          "id": 1
+                        }
+                      }
+                    },
                     "MessageId": {
                       "values": {
                         "CmdTakeDayChallengeActRewardRspMsg": 1731012380,
@@ -12016,6 +12083,14 @@
                         "CmdPvpGradeRewardRspMsg": 1849483705,
                         "CmdStartBattleRspMsg": 1785200541,
                         "CmdFinishBattleRspMsg": 975557688,
+                        "CmdTowerDefenceActiveRspMsg": 1422538102,
+                        "CmdTowerDefenceLevelUpRspMsg": 744630881,
+                        "CmdTowerDefenceGradeUpRspMsg": 1360180300,
+                        "CmdTowerDefenceUpRspMsg": 1554141473,
+                        "CmdTowerDefenceInfoListRspMsg": 1676266192,
+                        "CmdPvpTreasureInfoListRspMsg": 1161786350,
+                        "CmdPvpTreasureUpLevelRspMsg": 256551731,
+                        "CmdPvpTreasureUpStarRspMsg": 1135289359,
                         "CmdGetRankRspMsg": 345265589,
                         "CmdGetChapterFirstPassListRspMsg": 518424945,
                         "CmdGetChapterFirstPassRewardRspMsg": 1035774786,

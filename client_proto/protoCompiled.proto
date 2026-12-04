@@ -5176,6 +5176,43 @@ message CmdPvpWallSelectRspMsg {
    required CmdPvpWall wall = 1;//城墙信息
 }
 
+// pvp宝物藏品信息
+message CmdPvpTreasureInfo {
+   required uint32 treasureId = 1;//宝物藏品id
+   required uint32 level      = 2;//升级等级
+   required uint32 star       = 3;//升星星级
+}
+
+// 请求pvp宝物藏品列表
+message CmdPvpTreasureInfoListReqMsg {
+
+}
+
+// 响应pvp宝物藏品列表
+message CmdPvpTreasureInfoListRspMsg {
+   repeated CmdPvpTreasureInfo infos = 1;//宝物藏品集合
+}
+
+// 请求升级pvp宝物藏品
+message CmdPvpTreasureUpLevelReqMsg {
+   required uint32 treasureId = 1;//宝物藏品id
+}
+
+// 响应升级pvp宝物藏品
+message CmdPvpTreasureUpLevelRspMsg {
+   required CmdPvpTreasureInfo info = 1;//宝物藏品
+}
+
+// 请求升星pvp宝物藏品
+message CmdPvpTreasureUpStarReqMsg {
+   required uint32 treasureId = 1;//宝物藏品id
+}
+
+// 响应升星pvp宝物藏品
+message CmdPvpTreasureUpStarRspMsg {
+   required CmdPvpTreasureInfo info = 1;//宝物藏品
+}
+
 
 // 游戏接口ID类型枚举
 enum MessageId {
@@ -5362,6 +5399,14 @@ enum MessageId {
     CmdPvpGradeRewardRspMsg = 1849483705; //请求领取pvp段位奖励
     CmdStartBattleRspMsg = 1785200541; //请求开始战斗
     CmdFinishBattleRspMsg = 975557688; //请求完成战斗
+    CmdTowerDefenceActiveRspMsg = 1422538102; //==================== 防御塔(守卫塔) 养成协议 ====================防御塔 激活
+    CmdTowerDefenceLevelUpRspMsg = 744630881; //防御塔 升级
+    CmdTowerDefenceGradeUpRspMsg = 1360180300; //防御塔 升品
+    CmdTowerDefenceUpRspMsg = 1554141473; //防御塔 上阵
+    CmdTowerDefenceInfoListRspMsg = 1676266192; //请求防御塔(守卫塔)列表
+    CmdPvpTreasureInfoListRspMsg = 1161786350; //请求pvp宝物藏品列表
+    CmdPvpTreasureUpLevelRspMsg = 256551731; //请求升级pvp宝物藏品
+    CmdPvpTreasureUpStarRspMsg = 1135289359; //请求升星pvp宝物藏品	
 	CmdGetRankRspMsg = 345265589; //获取排行榜
 	CmdGetChapterFirstPassListRspMsg = 518424945; //获取章节首次通关信息列表
 	CmdGetChapterFirstPassRewardRspMsg = 1035774786; //获取章节首次通关排行奖励

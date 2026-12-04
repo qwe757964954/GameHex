@@ -14,8 +14,8 @@ export const ID_ART_DIR = 'itemdetail';
 /** 全部图的 key → 相对 `image/` 的路径。 */
 export const ID_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     // ---------- 本模块自有（image/itemdetail）----------
-    /** 主底板 620×656（老端 `tybg`，九宫 155,164,310,328）；登录「选服」弹窗复用，故放 common。 */
-    panelBg: 'common/id_panel_bg',
+    /** 主底板 620×656（老端 `tybg`，九宫 155,164,310,328）；与庆典/玩家信息共用 `common/ui/panel/cu_tybg`。 */
+    panelBg: 'common/ui/panel/cu_tybg',
     /** 行底 / 描述条 407×103（老端 `tycb_pt`，九宫 101,25,104,28；实例显示 469×70 / 466×61）。 */
     rowBg: 'itemdetail/id_row_bg',
     /** 品质缎带 344×81，7 档；灰档与选服弹窗共用，放 common，其余 6 档在本目录。 */
@@ -31,9 +31,9 @@ export const ID_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     /** 二级按钮底：灰（`TY_btn10`，FGUI 多颜色按钮 `颜色=0`）。 */
     btn2Gray: 'common/cu_ty_btn10',
     /** 二级按钮底：绿（`TY_btn21`，`颜色=1` —— 物品详情三个按钮都用这一档）。 */
-    btn2Green: 'common/cu_ty_btn21',
+    btn2Green: 'common/ui/button/cu_ty_btn21',
     /** 二级按钮底：蓝（`TY_btn22`，`颜色=3`）。 */
-    btn2Blue: 'common/cu_ty_btn22',
+    btn2Blue: 'common/ui/button/cu_ty_btn22',
     /** 二级按钮底：红（`TY_btn24`，`颜色=4`）。 */
     btn2Red: 'common/cu_ty_btn24',
     /** 普通红点 29×28（与工程既有的 `cm_red_dot` 同一张）。 */

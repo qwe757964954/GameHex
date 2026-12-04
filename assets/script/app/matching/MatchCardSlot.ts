@@ -1,5 +1,4 @@
-import { _decorator, Component, Label, Sprite } from 'cc';
-import type { SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Sprite, type SpriteFrame } from 'cc';
 import { ICON_ART_ROOT, MATCH_ART_ROOT, MATCH_CARD_FRAME_ART } from '../ArtPaths';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { MATCH_CARD_LEVEL_SUFFIX, type MatchCardData } from './MatchTypes';

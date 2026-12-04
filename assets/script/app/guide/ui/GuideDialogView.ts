@@ -31,8 +31,7 @@ import { DEBUG } from 'cc/env';
 import { GuideDebugEvent, GuideEvent } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { getGuidePortraitAsset } from '../model/GuideDialogConfig';
-import type { GuideDialogLine } from '../model/GuideDialogConfig';
+import { getGuidePortraitAsset, type GuideDialogLine, GuidePortraitAssetKind } from '../model/GuideDialogConfig';
 import type { GuideMaskType } from '../model/GuideStepConfig';
 import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
 import { formatGuideContent } from './GuideDialogText';
@@ -55,7 +54,6 @@ export interface IGuideFocusTarget {
      */
     readonly extra?: readonly Node[];
 }
-
 
 /**
  * 单句无人点击时自动推进的秒数，对应设计案的 8s 无响应兜底。
@@ -139,7 +137,6 @@ export class GuideDialogView extends Component {
 
     @property({ type: Node, group: '交互', tooltip: 'Blocker：全屏点击区（Button transition=NONE）' })
     blockerNode: Node = null!;
-
 
     /** `立绘资源路径 → 资源`（静图是 `SpriteFrame`、骨骼是 `Prefab`）；由 `initialize` 注入。 */
     private frames: ReadonlyMap<string, SpriteFrame | Prefab> = new Map();
@@ -748,7 +745,6 @@ export class GuideDialogView extends Component {
         EventMgr.instance.emit(GuideDebugEvent.ForceSkip);
     }
 
-
     /** 组合层按焦点标识交付真实节点；视图不查业务状态或猜节点路径。 */
     setFocusProvider(provider: (key: string) => IGuideFocusTarget | null): void {
         this.focusProvider = provider;
@@ -1038,7 +1034,7 @@ export class GuideDialogView extends Component {
             return;
         }
 
-        if (portrait.kind === 'sprite') {
+        if (portrait.kind === GuidePortraitAssetKind.Sprite) {
             if (this.npcNode) this.npcNode.active = false;
             const frame = loaded as SpriteFrame;
             sprite.node.active = true;

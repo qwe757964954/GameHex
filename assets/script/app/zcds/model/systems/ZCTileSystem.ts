@@ -1,6 +1,5 @@
 import { wallDurability } from '../../../../core/combat/WallDurability';
-import { ZCTileState, ZCBuildingType } from '../ZCGameTypes';
-import type { ZCHexState, ZCSnapshot } from '../ZCGameTypes';
+import { ZCTileState, ZCBuildingType, type ZCHexState, type ZCSnapshot } from '../ZCGameTypes';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';

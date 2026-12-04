@@ -6,7 +6,7 @@
  * 这个 prefab 是**生成脚本产出**的（`tmp/_gen_common_dialog.py`），不是编辑器里手拖的。
  * 生成类 prefab 的事故特征很统一：**一条错都不报，只是打开后某块没了**——
  *
- *   · 三个 `@property` 指错对象（`__id__` 指到 Node 而不是组件）⇒ 运行时空指针；
+ *   · `@property` 指错对象（`__id__` 指到 Node 而不是组件）⇒ 运行时空指针；
  *   · `Widget._alignFlags` 写错位掩码 ⇒ 长屏下弹窗不跟着拉／不居中，编辑器里看不出来；
  *   · `cc.PrefabInfo.asset` 写成 `null` ⇒ 层级面板整棵子树标红（技能 §23）；
  *   · 底图 `capInsets` 没配 ⇒ `SLICED` 退化成拉伸，面板一改高度边框就糊。
@@ -26,7 +26,8 @@ import test from 'node:test';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PREFAB = path.join(ROOT, 'assets/resources/ui/common/CommonDialog.prefab');
 const SCRIPT = path.join(ROOT, 'assets/script/app/common/CommonDialog.ts');
-const BUST_META = path.join(ROOT, 'assets/resources/image/main/popup/bg.png.meta');
+const HEADER_SCRIPT = path.join(ROOT, 'assets/script/app/common/PanelHeader.ts');
+const BUST_META = path.join(ROOT, 'assets/resources/image/common/ui/panel/bg.png.meta');
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -61,6 +62,7 @@ interface IObj {
 
 const OBJS = JSON.parse(readFileSync(PREFAB, 'utf8')) as IObj[];
 const CID = compressUuid(JSON.parse(readFileSync(`${SCRIPT}.meta`, 'utf8')).uuid as string);
+const HEADER_CID = compressUuid(JSON.parse(readFileSync(`${HEADER_SCRIPT}.meta`, 'utf8')).uuid as string);
 
 const nodeIdx = (name: string): number => {
     const i = OBJS.findIndex((o) => o.__type__ === 'cc.Node' && o._name === name);
@@ -85,7 +87,7 @@ test('根节点挂着 CommonDialog 脚本组件', () => {
     assert.deepEqual(kids, ['Dim', 'Panel']);
 });
 
-test('三个 @property 引用指向正确类型的组件', () => {
+test('外壳引用公共标题栏与内容槽', () => {
     const root = nodeIdx('CommonDialog');
     const script = compsOf(root).find((c) => c.__type__ === CID) as Record<string, { __id__: number } | null>;
     assert.ok(script, '根节点上找不到脚本组件');
@@ -95,9 +97,23 @@ test('三个 @property 引用指向正确类型的组件', () => {
         assert.ok(ref && typeof ref.__id__ === 'number', `${prop} 没有绑定`);
         assert.equal(OBJS[ref.__id__].__type__, type, `${prop} 指向的不是 ${type}`);
     };
+    expect('header', HEADER_CID);
+    expect('contentRoot', 'cc.Node');
+});
+
+test('标题栏公共件的三个引用指向正确类型', () => {
+    const panel = nodeIdx('Panel');
+    const header = compsOf(panel).find((c) => c.__type__ === HEADER_CID) as Record<string, { __id__: number } | null>;
+    assert.ok(header, `Panel 上没有 PanelHeader（${HEADER_CID}）`);
+
+    const expect = (prop: string, type: string): void => {
+        const ref = header[prop];
+        assert.ok(ref && typeof ref.__id__ === 'number', `${prop} 没有绑定`);
+        assert.equal(OBJS[ref.__id__].__type__, type, `${prop} 指向的不是 ${type}`);
+    };
+    expect('titlePlate', 'cc.Sprite');
     expect('titleLabel', 'cc.Label');
     expect('closeButton', 'cc.Button');
-    expect('contentRoot', 'cc.Node');
 });
 
 test('Widget 对齐按「根四边 / Panel 居中 / Content 四边」配置', () => {

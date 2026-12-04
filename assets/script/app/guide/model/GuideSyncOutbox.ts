@@ -5,8 +5,7 @@
  * 业务回 `succ=1` 才出队。队列随账号落盘，跨页面、跨进程都还在，下次启动继续补发。
  */
 
-import { guideOwnerKeySuffix } from './GuideSaveStore';
-import type { IGuideSaveOwner, IGuideStorage } from './GuideSaveStore';
+import { guideOwnerKeySuffix, type IGuideSaveOwner, type IGuideStorage } from './GuideSaveStore';
 
 /** 队列 key 前缀（含版本）；与存档 key 分命名空间，互不覆盖。 */
 export const GUIDE_OUTBOX_KEY_PREFIX = 'guide.outbox.v1';

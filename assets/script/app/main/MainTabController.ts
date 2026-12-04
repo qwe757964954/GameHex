@@ -2,8 +2,8 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import type { AssetType } from '../../core/asset/AssetService';
-import { MainTab, MainTabModel, mainTabTarget } from './MainTabModel';
-import { MainTabEvent, type IMainTabSelectEvent, type MainTabOutput } from './MainTabEvents';
+import { MainTab, MainTabModel, mainTabTarget, MainTabTarget } from './MainTabModel';
+import { MainTabEvent, type IMainTabSelectEvent, type MainTabOutputEvent, MainTabOutput } from './MainTabEvents';
 
 export interface IMainTabControllerOptions<T> {
     readonly assetType: AssetType<T>;
@@ -40,7 +40,7 @@ export class MainTabController<T> extends ControllerBase {
     }
     private onSelect(event: IMainTabSelectEvent): void {
         const target = mainTabTarget(event.tab);
-        if (!target || target.kind === 'locked') return;
+        if (!target || target.kind === MainTabTarget.Locked) return;
         if (event.source !== 'route') this.options.telemetry.reportClick(event.tab);
         void this.switchTab(event.tab);
     }
@@ -48,23 +48,23 @@ export class MainTabController<T> extends ControllerBase {
     switchTab(tab: number): Promise<void> {
         if (this.isDisposed) return Promise.resolve();
         const target = mainTabTarget(tab);
-        if (!target || target.kind === 'locked') return Promise.resolve();
+        if (!target || target.kind === MainTabTarget.Locked) return Promise.resolve();
         if (tab === this.snapshot.loadingTab && this.loading) return this.loading;
-        if (target.kind === 'overlay' && this.options.world.isWorldOpen()) return Promise.resolve();
+        if (target.kind === MainTabTarget.Overlay && this.options.world.isWorldOpen()) return Promise.resolve();
 
         this.options.warmup.beforeSwitch();
         this.pendingScope?.dispose();
         this.pendingScope = null;
         const revision = this.model.begin(tab);
         this.loading = null;
-        if (target.kind === 'page') {
+        if (target.kind === MainTabTarget.Page) {
             const wasWorldVisible = this.snapshot.worldVisible;
             this.model.showWorld(false);
             this.options.world.closeWorld();
-            if (wasWorldVisible) this.emitOutput({ kind: 'renderNav', tab });
+            if (wasWorldVisible) this.emitOutput({ kind: MainTabOutput.RenderNav, tab });
             if (tab === this.snapshot.currentTab) {
                 this.model.settle();
-                this.emitOutput({ kind: 'renderNav', tab });
+                this.emitOutput({ kind: MainTabOutput.RenderNav, tab });
                 this.options.warmup.settled();
                 return Promise.resolve();
             }
@@ -74,7 +74,7 @@ export class MainTabController<T> extends ControllerBase {
             this.loading = this.loadPage(tab, target.path, target.bundle, scope, revision);
         } else {
             this.model.showWorld(true);
-            this.emitOutput({ kind: 'renderNav', tab: MainTab.World });
+            this.emitOutput({ kind: MainTabOutput.RenderNav, tab: MainTab.World });
             this.loading = this.openWorld(revision);
         }
         return this.loading;
@@ -87,17 +87,17 @@ export class MainTabController<T> extends ControllerBase {
         try {
             const page = await this.resources.assets.load(path, this.options.assetType, { scope, bundle });
             if (!this.current(revision) || scope.disposed) return;
-            this.emitOutput({ kind: 'showPage', tab, page });
+            this.emitOutput({ kind: MainTabOutput.ShowPage, tab, page });
             const previous = this.pageScope;
             this.pageScope = scope;
             adopted = true;
             previous?.dispose();
             this.model.commit(tab);
-            this.emitOutput({ kind: 'renderNav', tab });
+            this.emitOutput({ kind: MainTabOutput.RenderNav, tab });
         } catch (error) {
             if (this.current(revision)) {
-                this.emitOutput({ kind: 'renderNav', tab: this.snapshot.currentTab });
-                this.emitOutput({ kind: 'failed', tab, error });
+                this.emitOutput({ kind: MainTabOutput.RenderNav, tab: this.snapshot.currentTab });
+                this.emitOutput({ kind: MainTabOutput.Failed, tab, error });
             }
         } finally {
             if (!adopted) scope.dispose();
@@ -111,18 +111,18 @@ export class MainTabController<T> extends ControllerBase {
         catch (error) {
             if (this.current(revision)) {
                 this.model.showWorld(false);
-                this.emitOutput({ kind: 'renderNav', tab: this.snapshot.currentTab });
-                this.emitOutput({ kind: 'failed', tab: MainTab.World, error });
+                this.emitOutput({ kind: MainTabOutput.RenderNav, tab: this.snapshot.currentTab });
+                this.emitOutput({ kind: MainTabOutput.Failed, tab: MainTab.World, error });
             }
         } finally { this.finish(revision); }
     }
     worldClosed(): void {
         if (this.isDisposed || !this.snapshot.worldVisible) return;
         this.model.showWorld(false);
-        this.emitOutput({ kind: 'renderNav', tab: this.snapshot.currentTab });
+        this.emitOutput({ kind: MainTabOutput.RenderNav, tab: this.snapshot.currentTab });
         if (this.snapshot.loadingTab === -1) this.options.warmup.settled();
     }
-    private emitOutput(output: MainTabOutput<T>): void {
+    private emitOutput(output: MainTabOutputEvent<T>): void {
         EventMgr.instance.emit(MainTabEvent.Output, output, this);
     }
     private finish(revision: number): void {

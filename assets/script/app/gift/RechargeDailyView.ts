@@ -2,10 +2,8 @@ import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RECHARGE_TEXTS, formatText } from './GiftTexts';
 import type { IGiftSlotFrame } from './GiftRewardSlot';
-import { RechargeDailyRow } from './RechargeDailyRow';
-import type { IRechargeDailyButtonTexts } from './RechargeDailyRow';
-import { RechargeDailyStage } from './RechargeDailyStage';
-import type { RechargeStageState } from './RechargeDailyStage';
+import { RechargeDailyRow, type IRechargeDailyButtonTexts } from './RechargeDailyRow';
+import { RechargeDailyStage, type RechargeStageState } from './RechargeDailyStage';
 import { RechargeProgressBar } from './RechargeProgressBar';
 import type { RechargeDailyButtonKey } from './RechargeDailyTable';
 

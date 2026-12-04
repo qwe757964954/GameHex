@@ -16,7 +16,11 @@ export interface ZCAuraShape {
     rectHalfHeight: number;
     angleDegrees: number | undefined;
 }
+
+
 export interface ZCTargetSelection { readonly kind: ZCCombatTargetKind; readonly id: number }
+
+
 /** acquire 的复用出参；只在当次调用内有效，调用方不得跨拍保留。*/
 export interface ZCTargetSelectionSink { kind: ZCCombatTargetKind; id: number }
 

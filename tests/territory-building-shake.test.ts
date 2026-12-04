@@ -244,7 +244,8 @@ function makeMapView() {
                 // `setConditionSpawnScale`：「未解锁 → 可激活」的 1s 过渡会往站点视图写价格系数，
                 // 桩上必须有这个方法，否则锁一消失就 `is not a function`（真视图在
                 // `TerritoryStationView` 里，曲线由 `territory-unlock-transition` 单测）。
-                return { TerritoryStationView: class { setConditionSpawnScale() {} }, territoryUsesBottomAnchor: () => false };
+                return { TerritoryStationView: class { setConditionSpawnScale() {} }, territoryUsesBottomAnchor: () => false,
+                    TerritoryRandomResourceTarget: { RandomResource: 'randomResource' } };
             }
             if (id === './TerritoryResourceGainView') return { TerritoryResourceGainView: class {} };
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };

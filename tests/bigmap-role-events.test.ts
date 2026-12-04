@@ -72,7 +72,10 @@ test('编码往返：四种事件都能编解，pos=0 不丢', () => {
 // ============================================================================
 
 test('★归一化：eventType 只认 1~4，其它值整条丢弃', () => {
-    assert.deepEqual(BIGMAP_ROLE_EVENT_TYPE, { Attack: 1, Revive: 2, Move: 3, Spawn: 4 });
+    assert.deepEqual({
+        Attack: BIGMAP_ROLE_EVENT_TYPE.Attack, Revive: BIGMAP_ROLE_EVENT_TYPE.Revive,
+        Move: BIGMAP_ROLE_EVENT_TYPE.Move, Spawn: BIGMAP_ROLE_EVENT_TYPE.Spawn,
+    }, { Attack: 1, Revive: 2, Move: 3, Spawn: 4 });
     for (const eventType of [1, 2, 3, 4]) {
         assert.equal(normalizeBigMapRoleEvent({ eventType, info: role() })?.eventType, eventType);
     }

@@ -6,42 +6,27 @@ import { ACTIVITY_ART_ROOT } from '../ArtPaths';
 import { qualityFrameName } from '../common/QualityFrameArt';
 import {
     ACTIVITY_ART_NAMES,
+    ACTIVITY_ART_ROOTS,
     ACTIVITY_TITLE_ART,
     ACTIVITY_TITLE_ART_ROOT,
     boxArtKey,
     buttonArtKey,
 } from './LayerActivityArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
-import { activityRepository } from './LayerActivityRepository';
+import { activityRepository, type ActivityRequestResult, type IActivityRepository, type IActivitySnapshot } from './LayerActivityRepository';
 import { loadQualityFrameMap } from '../common/QualityFrameLoader';
-import type { ActivityRequestResult, IActivityRepository, IActivitySnapshot } from './LayerActivityRepository';
 import { gotoActivityTask } from './ActivityJump';
 import { itemNumberTextOf } from '../itemdetail/ItemDetailTable';
-import { ActivityProgressBox } from './ActivityProgressBox';
-import type { IActivityBoxArt } from './ActivityProgressBox';
-import { ActivityTaskRow } from './ActivityTaskRow';
-import type { IActivityRewardSlotView, IActivityTaskRowView } from './ActivityTaskRow';
+import { ActivityProgressBox, type IActivityBoxArt } from './ActivityProgressBox';
+import { ActivityTaskRow, type IActivityRewardSlotView, type IActivityTaskRowView } from './ActivityTaskRow';
 import {
     ACTIVITY_BAR_LAYOUT,
     ACTIVITY_PREVIEW_LAYOUT,
     barFillWidth,
     chestOffsetX,
 } from './LayerActivityLayout';
-import { RewardPreviewPage } from './RewardPreviewPage';
-import type { IRewardPreviewCell } from './RewardPreviewPage';
-import {
-    barRatioOf,
-    boxPhaseOf,
-    chestRatioOf,
-    EMPTY_ACTIVITY_STATE,
-    lastBoxCost,
-    rewardGoodsOf,
-    stateSignatureOf,
-    taskHasRedDot,
-    taskPhaseOf,
-    taskProgressText,
-} from './LayerActivityTable';
-import type { IActivityProgressRow, IActivityReward, IActivityServerState, IActivityTaskRow } from './LayerActivityTable';
+import { RewardPreviewPage, type IRewardPreviewCell } from './RewardPreviewPage';
+import { barRatioOf, boxPhaseOf, chestRatioOf, EMPTY_ACTIVITY_STATE, lastBoxCost, rewardGoodsOf, stateSignatureOf, taskHasRedDot, taskPhaseOf, taskProgressText, type IActivityProgressRow, type IActivityReward, type IActivityServerState, type IActivityTaskRow } from './LayerActivityTable';
 import { ACTIVITY_TEXTS } from './LayerActivityTexts';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
@@ -587,7 +572,8 @@ export class LayerActivityPage extends PopupBase {
         const frames = new Map<string, SpriteFrame>();
         const entries = Object.entries(ACTIVITY_ART_NAMES);
         await Promise.all(entries.map(async ([key, name]) => {
-            const frame = await loadArt(name, ACTIVITY_ART_ROOT);
+            const root = ACTIVITY_ART_ROOTS[key] ?? ACTIVITY_ART_ROOT;
+            const frame = await loadArt(name, root);
             if (frame) frames.set(key, frame);
         }));
         // 标题横幅在 image/common（不在活动目录里，见 LayerActivityArt 的说明）

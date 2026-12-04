@@ -11,16 +11,7 @@
  *   · 详情弹窗的消耗取 **`lv - 1` 行**（升到 lv 要花的是上一级的价），`lv - 1` 不存在则退回本行；
  *   · 「激活」按钮只在 `lv === curLevel + 1` 时出现。
  */
-import type {
-    IMilitiaLevelRow,
-    IMilitiaModifierEntry,
-    IMilitiaModifierRow,
-    IMilitiaTalentCell,
-    IMilitiaTalentDetail,
-    IMilitiaTalentSnapshot,
-    MilitiaTalentState,
-} from './MilitiaTypes';
-import { MILITIA_ARMY_ID, MILITIA_DEFAULT_LEVEL } from './MilitiaTypes';
+import { type IMilitiaLevelRow, type IMilitiaModifierEntry, type IMilitiaModifierRow, type IMilitiaTalentCell, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, type MilitiaTalentState, MILITIA_ARMY_ID, MILITIA_DEFAULT_LEVEL } from './MilitiaTypes';
 
 // ============================================================
 // 防御式取值（与 RoleTable 同一套）

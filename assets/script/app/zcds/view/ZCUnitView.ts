@@ -1,7 +1,7 @@
 import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
 import { _decorator, Color, Component, instantiate, Label, Material, Node, Prefab, ProgressBar, sp, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
 import type { ZCUnitDefinition } from '../model/ZCCombatCatalog';
-import type { DeepReadonly, ZCUnitState } from '../model/ZCGameTypes';
+import { type DeepReadonly, type ZCUnitState, ZCUnitBattleState } from '../model/ZCGameTypes';
 import { ZCOwner } from '../model/ZCMapConfig';
 import { ZC_CLIENT_COLORS, ZC_EFFECT_COLORS } from './ZCTheme';
 import { isHealthBarVisible, pickHealthBarFill, spawnShakePulse, SPAWN_SHAKE_PHASE_SECONDS, updateHealthBar, healthBarRatio,
@@ -10,7 +10,6 @@ import { ZCHealthBarDamageTrail } from './ZCHealthBarDamageTrail';
 import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
-import { ZCUnitBattleState } from '../model/ZCGameTypes';
 
 const { ccclass, property } = _decorator;
 

@@ -42,16 +42,29 @@ export enum ZCBattlePopupPhase {
     Runtime = 'runtime',
     Settlement = 'settlement',
 }
+/** ZCBattlePopupCommand 的 kind 取值。 */
+export enum ZCBattlePopupCommand {
+    OpenGuide = 'openGuide',
+    OpenDamage = 'openDamage',
+    RefreshDamage = 'refreshDamage',
+    OpenRank = 'openRank',
+    CloseRuntimePopups = 'closeRuntimePopups',
+    OpenSettlement = 'openSettlement',
+    CloseSettlement = 'closeSettlement',
+    CloseSettlementPopups = 'closeSettlementPopups',
+}
 
-export type ZCBattlePopupCommand =
-    | { readonly kind: 'openGuide'; readonly content: IZCGuidePreparedContent }
-    | { readonly kind: 'openDamage'; readonly phase: ZCBattlePopupPhase; readonly units: readonly IZCDamageStatsUnit[]; readonly seats?: IZCDamageStatsSeats }
-    | { readonly kind: 'refreshDamage'; readonly units: readonly IZCDamageStatsUnit[] }
-    | { readonly kind: 'openRank'; readonly seats: readonly IRankSeat[]; readonly profiles: RankSeatProfiles }
-    | { readonly kind: 'closeRuntimePopups' }
-    | { readonly kind: 'openSettlement'; readonly options: IZCSettlementOptions; readonly playOutcome: boolean }
-    | { readonly kind: 'closeSettlement'; readonly reason: 'manual' | 'force' }
-    | { readonly kind: 'closeSettlementPopups' };
+
+
+export type ZCBattlePopupCommandEvent =
+    | { readonly kind: ZCBattlePopupCommand.OpenGuide; readonly content: IZCGuidePreparedContent }
+    | { readonly kind: ZCBattlePopupCommand.OpenDamage; readonly phase: ZCBattlePopupPhase; readonly units: readonly IZCDamageStatsUnit[]; readonly seats?: IZCDamageStatsSeats }
+    | { readonly kind: ZCBattlePopupCommand.RefreshDamage; readonly units: readonly IZCDamageStatsUnit[] }
+    | { readonly kind: ZCBattlePopupCommand.OpenRank; readonly seats: readonly IRankSeat[]; readonly profiles: RankSeatProfiles }
+    | { readonly kind: ZCBattlePopupCommand.CloseRuntimePopups }
+    | { readonly kind: ZCBattlePopupCommand.OpenSettlement; readonly options: IZCSettlementOptions; readonly playOutcome: boolean }
+    | { readonly kind: ZCBattlePopupCommand.CloseSettlement; readonly reason: 'manual' | 'force' }
+    | { readonly kind: ZCBattlePopupCommand.CloseSettlementPopups };
 
 export interface IZCBattleDamagePopupState {
     readonly phase: ZCBattlePopupPhase;

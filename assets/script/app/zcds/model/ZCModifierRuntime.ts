@@ -731,7 +731,7 @@ function compileSkillPlanLoadout(
         const main: ZCTypedModifier[] = row.statId && row.operation && row.value != null
             ? [{
                 sourceId: row.modifierId,
-                sourceKind: ZCModifierSourceKind.Skill as const,
+                sourceKind: ZCModifierSourceKind.Skill,
                 targetUnitId: unitId,
                 domain: ZCModifierDomain.Unit,
                 statId: row.statId,

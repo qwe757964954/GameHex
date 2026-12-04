@@ -1,6 +1,7 @@
 import { _decorator, Button, Component, EditBox, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { PanelHeader } from '../common/PanelHeader';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LoginUiEvent, type ILoginViewState } from './LoginEvents';
+import { LoginIntent, LoginUiEvent, type ILoginViewState } from './LoginEvents';
 import { LOGIN_THEME_COLORS } from './LoginTheme';
 import { ServerInfoData, ServerStatus } from './LoginProtocol';
 import { serverStatusText } from './ServerSelectItem';
@@ -29,8 +30,8 @@ export class LoginPage extends Component {
     @property({ type: Label, tooltip: '版本号文字 VersionLabel' })
     versionLabel: Label = null!;
 
-    @property({ type: Node, tooltip: '登录卡标题条 TitleBg（选服弹窗打开时隐藏，避免双层标题）' })
-    titleNode: Node | null = null;
+    @property({ type: PanelHeader, tooltip: '登录卡标题栏 TitleBg（选服弹窗打开时隐藏，避免双层标题）' })
+    header: PanelHeader | null = null;
 
     @property({ type: Node, tooltip: '选择服务器按钮 ServerBtn' })
     serverButton: Node = null!;
@@ -102,7 +103,7 @@ export class LoginPage extends Component {
 
     /** 选服弹窗打开时收起登录卡标题，关闭后恢复，避免两层“标题”叠在屏幕顶部。 */
     setTitleVisible(visible: boolean): void {
-        if (this.titleNode) this.titleNode.active = visible;
+        if (this.header) this.header.node.active = visible;
     }
     render(state: ILoginViewState): void {
         this.versionLabel.string = state.version ? `客户端 v${state.version}` : '';
@@ -139,24 +140,24 @@ export class LoginPage extends Component {
         // GM 按钮可见性
         if (this.gmBtn) this.gmBtn.active = state.gmVisible;
     }
-    private readonly onServers = (): void => { EventMgr.instance.emit(LoginUiEvent.Intent, { kind: 'servers' }); };
-    private readonly onLogin = (): void => { this.submit('login'); };
-    private readonly onRegister = (): void => { this.submit('register'); };
-    private readonly onPlatformLogin = (): void => { EventMgr.instance.emit(LoginUiEvent.Intent, { kind: 'platform-login' }); };
+    private readonly onServers = (): void => { EventMgr.instance.emit(LoginUiEvent.Intent, { kind: LoginIntent.Servers }); };
+    private readonly onLogin = (): void => { this.submit(LoginIntent.Login); };
+    private readonly onRegister = (): void => { this.submit(LoginIntent.Register); };
+    private readonly onPlatformLogin = (): void => { EventMgr.instance.emit(LoginUiEvent.Intent, { kind: LoginIntent.PlatformLogin }); };
     private readonly onToggleAgreement = (): void => {
         // 取当前勾选状态的反值，由 Controller 更新状态后 render 回来
         const currentlyChecked = this.agreementCheck?.active ?? false;
-        EventMgr.instance.emit(LoginUiEvent.Intent, { kind: 'toggle-agreement', agreed: !currentlyChecked });
+        EventMgr.instance.emit(LoginUiEvent.Intent, { kind: LoginIntent.ToggleAgreement, agreed: !currentlyChecked });
     };
     private readonly onTogglePasswordVisibility = (): void => {
-        EventMgr.instance.emit(LoginUiEvent.Intent, { kind: 'toggle-password-visibility' });
+        EventMgr.instance.emit(LoginUiEvent.Intent, { kind: LoginIntent.TogglePasswordVisibility });
     };
     private serverDotFrame(server: ServerInfoData): SpriteFrame {
         if (server.status === ServerStatus.Maintenance) return this.serverDotMaintenanceFrame;
         if (server.status === ServerStatus.Full) return this.serverDotFullFrame;
         return this.serverDotNormalFrame;
     }
-    private submit(kind: 'login' | 'register'): void {
+    private submit(kind: LoginIntent.Login | LoginIntent.Register): void {
         EventMgr.instance.emit(LoginUiEvent.Intent, { kind, account: this.accountInput.string, password: this.passwordInput.string });
     }
 }

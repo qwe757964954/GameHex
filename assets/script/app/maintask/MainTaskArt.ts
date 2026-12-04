@@ -1,4 +1,4 @@
-/** 本模块图 key → 相对 `assets/resources/image/` 的路径；公共弹窗皮复用 `main/popup/`，不复制副本。 */
+/** 本模块图 key → 相对 `assets/resources/image/` 的路径；公共弹窗皮复用 `common/ui/panel/`，不复制副本。 */
 export const MT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     // 「10级领取」HUD
     /** 进度条底（九宫）。 */
@@ -12,9 +12,9 @@ export const MT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
 
     // 主线任务详情弹窗
     /** 弹窗底（公共图，九宫）。 */
-    panelWindow: 'main/popup/bg',
+    panelWindow: 'common/ui/panel/bg',
     /** 木质招牌（公共图，无九宫）。 */
-    titleWood: 'main/popup/title',
+    titleWood: 'common/ui/panel/title',
     /** 关闭按钮（无九宫）。 */
     btnClose: 'maintask/mt_btn_close',
     /** 奖励底板（无九宫）。 */

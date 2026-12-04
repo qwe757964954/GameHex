@@ -1,12 +1,7 @@
 import { assetManager, AssetManager } from 'cc';
 import { resolveBundleLoadOrder } from '../../core/update/HotUpdateManifest';
-import type {
-    IHotUpdateBundleRuntime,
-    IHotUpdateManifest,
-    IHotUpdateProgress,
-} from '../../core/update/HotUpdateTypes';
+import { type IHotUpdateBundleRuntime, type IHotUpdateManifest, type IHotUpdateProgress, BundleRequiredAt, HotUpdatePhase } from '../../core/update/HotUpdateTypes';
 import { CocosBundleRegistry } from './CocosBundleRegistry';
-import { BundleRequiredAt, HotUpdatePhase } from '../../core/update/HotUpdateTypes';
 
 /** 使用 Creator 的远程 Bundle 管线统一覆盖小游戏和原生平台。 */
 export class CocosBundleRuntime implements IHotUpdateBundleRuntime {

@@ -20,7 +20,7 @@ import { reportGuideComplete } from '../assets/script/app/guide/application/Guid
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/script/app/territory/application/TerritoryViewState';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
-import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
 type TerritoryControllerCtor = typeof import('../assets/script/app/territory/application/TerritoryController')['TerritoryController'];
@@ -40,7 +40,7 @@ const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsM
             removeCaller: (caller: object) => activeNet.removeCaller(caller),
         } } },
         '/EventMgr': { EventMgr },
-        '/TerritoryEvents': { TerritoryUiEvent, TerritoryViewEvent },
+        '/TerritoryEvents': { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent },
         '/TerritoryViewState': { buildTerritoryViewState, isTerritoryChestActionable },
         '/TerritoryTexts': { TERRITORY_TEXTS },
         '/TerritoryMapConfig': { isTerritoryBattleSite },

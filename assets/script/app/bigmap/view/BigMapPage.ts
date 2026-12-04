@@ -2,7 +2,7 @@ import { _decorator, Component, instantiate, Prefab, SpriteFrame, UITransform, v
 import { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { loadBigMapArt, type IBigMapArt } from '../application/BigMapArtLoader';
-import type { IBigMapCityView, IBigMapViewState } from '../application/BigMapViewState';
+import { type IBigMapCityView, type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import { BIGMAP_PRESENTATION_TEXT, formatBigMapCityOpening, formatBigMapMonsterDetail, formatBigMapPlotDetail } from './BigMapPresentationText';
 import { BigMapWorldView } from './BigMapWorldView';
 import { HeadArt } from '../../HeadArt';
@@ -21,9 +21,8 @@ import { BigMapPageLayout } from './BigMapPageLayout';
 import { BIGMAP_TOP_HUD_HEIGHT } from './BigMapTopHudTypes';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, BigMapViewEvent, type BigMapIntent, type IBigMapRenderEvent, type IBigMapViewCommandEvent } from '../application/BigMapEvents';
+import { BigMapUiEvent, BigMapViewEvent, type BigMapIntentEvent, type IBigMapRenderEvent, type IBigMapViewCommandEvent, BigMapIntent, BigMapViewCommand } from '../application/BigMapEvents';
 import { BigMapCityState } from '../model/BigMapTypes';
-import { BigMapMode } from '../application/BigMapViewState';
 
 const { ccclass } = _decorator;
 
@@ -191,7 +190,7 @@ export class BigMapPage extends Component {
 
     //-------------------------------------------------------------- 交互
 
-    private sendIntent(intent: BigMapIntent): void {
+    private sendIntent(intent: BigMapIntentEvent): void {
         if (this.ready && !this.enteringBattle) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
     }
 
@@ -202,10 +201,10 @@ export class BigMapPage extends Component {
     private onCommand(event: IBigMapViewCommandEvent): void {
         if (!this.ready) return;
         const command = event.command;
-        if (command.kind === 'rewards') {
+        if (command.kind === BigMapViewCommand.Rewards) {
             void ShowRewardPage.open({ userData: { goods: command.rewards.map(reward => ({ resId: reward.resId, number: reward.amount })) } });
-        } else if (command.kind === 'feedback') this.feedback(command);
-        else if (command.kind === 'focusWorld') this.worldView.focusOn(command.hexId);
+        } else if (command.kind === BigMapViewCommand.Feedback) this.feedback(command);
+        else if (command.kind === BigMapViewCommand.FocusWorld) this.worldView.focusOn(command.hexId);
         else this.layout.focusBase(command.hexId);
     }
     private render(data: IBigMapViewState): void {
@@ -337,7 +336,7 @@ export class BigMapPage extends Component {
             this.showCityPopup(city);
             if (this.focusedCityId !== city.cityId) {
                 this.focusedCityId = city.cityId;
-                this.sendIntent({ kind: 'secondary' });
+                this.sendIntent({ kind: BigMapIntent.Secondary });
             }
             return;
         }

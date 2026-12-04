@@ -16,7 +16,11 @@ export type RoleNavId = (typeof ROLE_NAV_IDS)[number];
 export type RoleBagTabId = (typeof ROLE_BAG_TAB_IDS)[number];
 
 /** 背包物品归属类型（决定图标加载通道）。 */
-export type RoleBagKind = 'gem' | 'equip' | 'item';
+export enum RoleBagKind {
+    Gem = 'gem',
+    Equip = 'equip',
+    Item = 'item',
+}
 
 export interface IRoleNavEntry {
     readonly id: RoleNavId;
@@ -32,14 +36,14 @@ export interface IRoleNavEntry {
  *                    图在 `icons/gem` / `icons/equip`（按 kind 分目录，**不走** `icons/head` 头像链）；
  *   · 道具        —— iconPath 是 item.icon 的 resources 相对路径，直接加载。
  */
-export interface IRoleBagEntry {
+export interface IRoleBagEntry<K extends RoleBagKind = RoleBagKind> {
     /** 列表项身份标识（宝石 = gemId，装备 = uniqueId，道具 = resId）。 */
     readonly id: number;
     readonly uniqueId?: string;
     /** 配置 resId（宝石槽类型 / 装备 / 道具）。 */
     readonly resId: number;
     /** 物品归属类型。 */
-    readonly kind: RoleBagKind;
+    readonly kind: K;
     /** 图标：icon.json 键（gem / equip）。 */
     readonly iconKey: string;
     /** 图标：resources 相对路径（item）。 */
@@ -78,9 +82,7 @@ export enum EquipEvolveTab {
     Strengthen = 'strengthen',
     Upgrade = 'upgrade',
 }
-
-export interface IRoleGemEntry extends IRoleBagEntry {
-    readonly kind: 'gem';
+export interface IRoleGemEntry extends IRoleBagEntry<RoleBagKind.Gem> {
     readonly gemId: string;
     readonly equipId: number;
     /** 属性类型（`gemAttribute.type`；0 = 配置缺失），推荐箭头与同类灰罩按它比较。 */
@@ -202,11 +204,17 @@ export interface IRoleGemSocket {
     readonly order: number;
     readonly gemId: string;
 }
+/** RoleGemChange 的 kind 取值。 */
+export enum RoleGemChange {
+    On = 'on',
+    Replace = 'replace',
+    Down = 'down',
+}
 
-export type RoleGemChange =
-    | { readonly kind: 'on'; readonly payload: { equipId: number; page: number; id: string } }
-    | { readonly kind: 'replace'; readonly payload: { equipId: number; page: number; order: number; id: string } }
-    | { readonly kind: 'down'; readonly payload: { equipId: number; page: number; order: number } };
+export type RoleGemChangeEvent =
+    | { readonly kind: RoleGemChange.On; readonly payload: { equipId: number; page: number; id: string } }
+    | { readonly kind: RoleGemChange.Replace; readonly payload: { equipId: number; page: number; order: number; id: string } }
+    | { readonly kind: RoleGemChange.Down; readonly payload: { equipId: number; page: number; order: number } };
 
 /**
  * 角色页装备栏**一格**的视图数据（`RoleRepository.equipParts()`）。

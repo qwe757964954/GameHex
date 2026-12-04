@@ -642,7 +642,7 @@ test('E2 商店的购买三分支：售罄 → 提示；不够 → `{货币名}�
     const src = strip(read(STORE_PAGE_TS));
     assert.ok(/soldOut[\s\S]{0,200}?FW\.showTip\(LEAGUE_TEXTS\.store\.soldOut\)/.test(src));
     assert.ok(/!view\.enough[\s\S]{0,200}?notEnoughTip/.test(src));
-    assert.ok(src.includes("action: { kind: 'store', id: view.id }"));
+    assert.ok(src.includes('action: { kind: LeagueRewardAction.Store, id: view.id }'));
     // ⚠️ 不存在二次确认（老端商店是直接发包）
     assert.ok(!src.includes('CommonTips'), '商店不该弹确认框');
 });
@@ -661,7 +661,7 @@ test('E2b 商店：买成功后要消费响应里的 `tlCmdGoods` ⇒ 弹「获�
     assert.ok(
         /make: \(onRsp: \(rsp: Rsp\) => void\)/.test(src)
         && /applied = true;\s*onResponse\(rsp\)/.test(src)
-        && /applied \? 'ok' : 'failed'/.test(src),
+        && /applied \? NetRequestStatus\.Ok : NetRequestStatus\.Failed/.test(src),
         '`sendWithResponse` 必须真的调用 make 传进来的回调，且只有收到响应才算 ok（超时/未连接不许当 ok）',
     );
     // 未连接就地返回 offline，别把 state 弄成 ok
@@ -708,8 +708,8 @@ test('E2d 捐献：响应 `ret` 为真 ⇒ 「捐献成功」提示 + 本地算�
         'requestDonate 必须消费响应（原来走 `this.send` 把响应整个丢掉 ⇒ 既无提示也无奖励窗）');
     assert.ok(/if \(!rsp\.ret\) return null;/.test(src), '只有 `ret` 为真才算成功');
     const controller = read('assets/script/app/league/LeagueDonateController.ts');
-    assert.ok(controller.includes("emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.donate.success })"), '控制器展示成功提示');
-    assert.ok(controller.includes("emitOutput({ kind: 'reward', goods: result.rewards })"), '控制器展示返回奖励');
+    assert.ok(controller.includes('emitOutput({ kind: LeagueDonateOutput.Tip, text: LEAGUE_TEXTS.donate.success })'), '控制器展示成功提示');
+    assert.ok(controller.includes('emitOutput({ kind: LeagueDonateOutput.Reward, goods: result.rewards })'), '控制器展示返回奖励');
     assert.ok(src.includes('LEAGUE_UNION_COIN_RES_ID') && src.includes('LEAGUE_UNION_CONTRI_RES_ID'),
         '奖励两件 = 联盟金币(11) + 联盟贡献(13)');
 
@@ -757,7 +757,7 @@ test('E5 捐献：金币按钮三道关的顺序是「次数 → 钱 → 确认�
     const view = strip(read(DONATE_PAGE_TS));
     assert.ok(/!snapshot\.hasTimes[\s\S]{0,160}?LEAGUE_TEXTS\.tip\.donateLimit/.test(src));
     assert.ok(/!snapshot\.enough[\s\S]{0,200}?LEAGUE_TEXTS\.tip\.notEnoughTemplate/.test(src));
-    assert.ok(/emitOutput\(\{ kind: 'confirm', content \}\)[\s\S]{0,260}?sendDonate\(false\)/.test(src), '确认后才发金币捐献');
+    assert.ok(/emitOutput\(\{ kind: LeagueDonateOutput.Confirm, content \}\)[\s\S]{0,260}?sendDonate\(false\)/.test(src), '确认后才发金币捐献');
     assert.ok(/CommonTips\.open/.test(strip(read(DONATE_COMPOSITION_TS))), '确认框端口必须真的接到 CommonTips');
     assert.ok(/LEAGUE_COIN_RES_ID/.test(view), '按钮图标取 coin(10)');
     assert.ok(!view.includes('LEAGUE_UNION_COIN_RES_ID'), '11 是奖励，不该出现在「扣钱 / 按钮图标」处');
@@ -775,7 +775,7 @@ test('E7 砍价：购买三道关 + 确认框填**现价**，砍价发 `buy=fals
     assert.ok(/LEAGUE_TEXTS\.discount\.buyConfirm, view\.priceNow\)/.test(src), '⚠️ 填现价，不是原价');
     assert.ok(src.includes('sendBargain(false)'), '「砍价」= RequestUnionBargain(false)');
     assert.ok(src.includes('sendBargain(true)'), '「购买」= RequestUnionBargain(true)');
-    assert.ok(src.includes("action: { kind: 'bargain', buy }"));
+    assert.ok(src.includes('action: { kind: LeagueRewardAction.Bargain, buy }'));
 });
 
 test('E8 砍价：`状态` 三页 = 两颗按钮显隐 + 购买按钮置灰（只染色、不关交互）', () => {
@@ -870,8 +870,8 @@ type Entry = Record<string, unknown>;
 const U: Readonly<Record<string, string>> = {
     panel_window_01_9gong: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
     title_01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
-    title_02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    btn_close: 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
+    'ui/panel/title_02': 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
+    'ui/close/btn_close': 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
     frame_Zhikuang01: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941',
     BB_img03: 'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941',
     TY_btn20: '55afd73b-2bfd-43fa-b91a-9e5b2a6b2751@f9941',

@@ -9,7 +9,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { LEAGUE_ART_ROOT } from '../ArtPaths';
 import { leagueBannerArt } from './LeagueArt';
-import { LeagueJoinEvent, type ILeagueJoinIntent } from './LeagueJoinEvents';
+import { LeagueJoinEvent, type LeagueJoinIntentEvent, LeagueJoinIntent } from './LeagueJoinEvents';
 import { LeagueUnionRow } from './LeagueUnionRow';
 import {
     isLeagueSearchId,
@@ -139,19 +139,19 @@ export class LeagueJoinPage extends Component {
     private onSearchTextChanged(): void {
         const input = this.searchInput;
         input.string = sanitizeLeagueSearchInput(input.string);
-        this.emit({ kind: 'input', text: input.string ?? '' });
+        this.emit({ kind: LeagueJoinIntent.Input, text: input.string ?? '' });
     }
 
     private readonly emitSearch = (): void => {
-        this.emit({ kind: 'search' });
+        this.emit({ kind: LeagueJoinIntent.Search });
     };
 
     private readonly emitCreate = (): void => {
-        this.emit({ kind: 'create' });
+        this.emit({ kind: LeagueJoinIntent.Create });
     };
 
     private readonly emitQuickJoin = (): void => {
-        this.emit({ kind: 'quickJoin' });
+        this.emit({ kind: LeagueJoinIntent.QuickJoin });
     };
 
     /**
@@ -164,10 +164,10 @@ export class LeagueJoinPage extends Component {
     private onRowClick(_node: Node, index: number): void {
         const view = this.rows[index];
         if (!view) return;
-        this.emit({ kind: 'openUnion', union: view });
+        this.emit({ kind: LeagueJoinIntent.OpenUnion, union: view });
     }
 
-    private emit(intent: ILeagueJoinIntent): void {
+    private emit(intent: LeagueJoinIntentEvent): void {
         EventMgr.instance.emit(LeagueJoinEvent.Intent, intent);
     }
 

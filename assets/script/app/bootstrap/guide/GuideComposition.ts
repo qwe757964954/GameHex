@@ -8,13 +8,12 @@ import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { loadGuideDialog, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
 import { createGuidePersistence } from '../../guide/application/GuideStorageAdapter';
 import { GameNetGuideGateway } from '../../guide/application/GuideGateway';
-import { GuideDialogView } from '../../guide/ui/GuideDialogView';
-import type { IGuideFocusTarget } from '../../guide/ui/GuideDialogView';
+import { GuideDialogView, type IGuideFocusTarget } from '../../guide/ui/GuideDialogView';
 import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
 import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { CardLineupPage } from '../../card/CardLineupPage';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
-import { GuideEvent, type GuideOutput, type IGuideCompletePayload } from '../../guide/application/GuideEvents';
+import { GuideEvent, type GuideOutputEvent, type IGuideCompletePayload, GuideOutput } from '../../guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { Toast } from '../../common/Toast';
 import { MainTaskDetailPage } from '../../maintask/MainTaskDetailPage';
@@ -172,9 +171,9 @@ export class GuideComposition extends ControllerBase {
         });
     }
 
-    private onGuideOutput(output: GuideOutput, source: object): void {
+    private onGuideOutput(output: GuideOutputEvent, source: object): void {
         if (this.isDisposed || source !== this.controller) return;
-        if (output.kind === 'render') {
+        if (output.kind === GuideOutput.Render) {
             this.renderState(output.state);
             // 7-1 完成时后端已发奖；由控制器在 Output 中明确确认完成步，不依赖监听器注册顺序。
             if (output.completedStepId === REWARD_HOLD_STEP) {

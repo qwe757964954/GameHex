@@ -1,6 +1,5 @@
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
-import type { TerritoryMapConfig, TerritorySite, TerritorySiteType } from './TerritoryMapConfig';
-import { TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, type TerritorySiteType, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 import { territoryPatrolBattleByCell } from './TerritoryMonsterPatrol';
 import type { TerritoryProgress } from './TerritoryProgress';
 

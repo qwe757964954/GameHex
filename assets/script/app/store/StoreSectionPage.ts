@@ -3,7 +3,7 @@ import { _decorator, Component, Label } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { countItem } from '../card/ItemBag';
 import { CacheMgr } from '../net/CacheMgr';
-import type { IStoreActionContext, StoreActionKind } from './StoreActions';
+import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { StoreChestCard } from './StoreChestCard';
 import { resolveDrawCost } from './StoreCostTable';
 import { StoreEvent, type IStoreActionEvent } from './StoreEvents';

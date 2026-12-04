@@ -7,12 +7,10 @@
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { CardLineupEvent } from '../../card/CardLineupEvents';
-import { GuideDebugEvent, GuideEvent } from './GuideEvents';
-import type { GuideOutput, IGuideAdvancePayload, IGuideCompletePayload, IGuideViewState } from './GuideEvents';
+import { GuideDebugEvent, GuideEvent, type GuideOutputEvent, type IGuideAdvancePayload, type IGuideCompletePayload, type IGuideViewState, GuideOutput } from './GuideEvents';
 import type { IGuideGateway } from './GuideGateway';
 import type { GuideProgress } from '../model/GuideProgress';
-import type { GuideSaveStore } from '../model/GuideSaveStore';
-import { restoreGuideProgress, remoteCursorToData } from '../model/GuideSaveStore';
+import { type GuideSaveStore, restoreGuideProgress, remoteCursorToData } from '../model/GuideSaveStore';
 import type { GuideSyncOutbox } from '../model/GuideSyncOutbox';
 import type { GuideStep } from '../model/GuideStepConfig';
 
@@ -187,9 +185,9 @@ export class GuideController extends ControllerBase {
                 skipped: progress?.wasSkipped ?? false,
             };
 
-        const output: GuideOutput = completedStepId
-            ? { kind: 'render', state, completedStepId }
-            : { kind: 'render', state };
+        const output: GuideOutputEvent = completedStepId
+            ? { kind: GuideOutput.Render, state, completedStepId }
+            : { kind: GuideOutput.Render, state };
         EventMgr.instance.emit(GuideEvent.Output, output, this);
     }
 
@@ -340,7 +338,7 @@ export class GuideController extends ControllerBase {
 
     private report(error: unknown): void {
         if (!this.isDisposed) {
-            EventMgr.instance.emit(GuideEvent.Output, { kind: 'failed', error } satisfies GuideOutput, this);
+            EventMgr.instance.emit(GuideEvent.Output, { kind: GuideOutput.Failed, error } satisfies GuideOutputEvent, this);
         }
         console.warn('[GuideController]', error);
     }

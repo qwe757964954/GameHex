@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { createControllerContext } from './helpers/controller-context';
 import { loadBattlePreparation } from './helpers/battle-composition';
 import { loadTsModule } from './helpers/cc-sandbox';
-import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryCommandEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryCommandEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import type { ITerritoryNavigateBattlePayload, TerritoryModelOutput } from '../assets/script/app/territory/application/TerritoryModel';
 import type { ZCGameEntryParams } from '../assets/script/app/zcds/application/ZCGameEntry';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
@@ -27,7 +27,7 @@ const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsM
         '/GuideEvents': { reportGuideComplete },
         '/GameNet': { GameNet: { instance: { addEvent() {}, removeCaller() {} } } },
         '/EventMgr': { EventMgr },
-        '/TerritoryEvents': { TerritoryUiEvent, TerritoryViewEvent },
+        '/TerritoryEvents': { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent },
         '/TerritoryViewState': { buildTerritoryViewState, isTerritoryChestActionable },
         '/TerritoryTexts': territoryTexts,
         '/TerritoryMapConfig': { isTerritoryBattleSite },

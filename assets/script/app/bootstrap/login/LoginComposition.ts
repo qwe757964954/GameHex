@@ -9,8 +9,7 @@ import { LoginController } from '../../login/LoginController';
 import { LoginRoot } from '../../login/LoginRoot';
 import { LoginPage } from '../../login/LoginPage';
 import { LoginGateway, DEFAULT_VERSION_CONFIG, type VersionConfig } from '../../login/LoginProtocol';
-import type { ILoginService, IServerSelectContent, LoginOutput } from '../../login/LoginEvents';
-import { LoginUiEvent } from '../../login/LoginEvents';
+import { type ILoginService, type IServerSelectContent, type LoginOutputEvent, LoginUiEvent, LoginOutput } from '../../login/LoginEvents';
 import { ServerSelectPanel } from '../../login/ServerSelectPanel';
 import { GameNet } from '../../net/GameNet';
 import { cardRepository } from '../../card/CardRepository';
@@ -75,19 +74,19 @@ export class LoginComposition extends ControllerBase {
             channel: resolveChannelConfig(),
         });
     }
-    private onLoginOutput(output: LoginOutput, source: object): void {
+    private onLoginOutput(output: LoginOutputEvent, source: object): void {
         if (source !== this.controller) return;
         switch (output.kind) {
-            case 'restoreCredentials':
+            case LoginOutput.RestoreCredentials:
                 this.page?.restoreCredentials(output.value);
                 return;
-            case 'render':
+            case LoginOutput.Render:
                 this.page?.render(output.state);
                 return;
-            case 'tip':
+            case LoginOutput.Tip:
                 FW.showTip(output.message);
                 return;
-            case 'openServers':
+            case LoginOutput.OpenServers:
                 if (this.page) {
                     this.openServers({
                         owner: this.page,
@@ -97,10 +96,10 @@ export class LoginComposition extends ControllerBase {
                     });
                 }
                 return;
-            case 'closeServers':
+            case LoginOutput.CloseServers:
                 this.closeServers();
                 return;
-            case 'navigate':
+            case LoginOutput.Navigate:
                 ProcedureManager.navigate(output.route, output.params);
                 return;
         }

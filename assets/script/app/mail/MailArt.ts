@@ -4,15 +4,14 @@
  * 奖励图标复用活动模块的统一解析；九宫格图必须按 SLICED 使用。
  */
 
-import { ART_ROOT, spriteFramePath } from '../ArtPaths';
+import { ART_ROOT, COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import {
     QUALITY_FRAME_ROOT,
     qualityFrameLevel,
     qualityFrameName,
 } from '../common/QualityFrameArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
-import { rewardGoodsOf } from '../common/ResTypes';
-import type { IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
+import { rewardGoodsOf, type IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
 import { MAIL_STATE_READ, MAIL_STATE_TAKEN, MAIL_STATE_UNREAD } from './MailTable';
 
 /** 本模块自有美术的目录（不含 `resources/` 前缀；`loadArt(name, root)` 用）。 */
@@ -32,14 +31,15 @@ export const MAIL_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     contentBox: 'ml_content_box',
     /** 行内信纸装饰（非九宫，整图缩放）。 */
     mailDeco: 'ml_mail_deco',
-    /** 「已领取」印章。 */
-    takenStamp: 'ml_taken_stamp',
+    /** 「已领取」印章（与活动/庆典/联盟共用 `common/act_taken_stamp`）。 */
+    takenStamp: 'act_taken_stamp',
     /** 信封图标。 */
     mailIcon: 'ml_mail_icon',
 });
 
 /** 逻辑名 → `resources` 下的**装配路径**（`spriteFramePath` 的入参口径，带 `/spriteFrame`）。 */
 export function mailArtPath(key: string): string | null {
+    if (key === 'takenStamp') return spriteFramePath(COMMON_ART_ROOT, 'act_taken_stamp');
     const name = MAIL_ART_NAMES[key];
     return name ? spriteFramePath(MAIL_ART_ROOT, name) : null;
 }

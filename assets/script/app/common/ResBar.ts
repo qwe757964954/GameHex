@@ -6,15 +6,7 @@ import { MainResBarSlot } from '../main/MainResBarSlot';
 import { buildResBarSlots, buildResBarView } from '../main/MainResBarTypes';
 import { RES_BAR_FLASH_PEAK_ALPHA, resBarFlashFx } from '../main/MainResBarFeedback';
 import { ITEM_TABLE, OPEN_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
-import {
-    IItemRefRow,
-    IOpenRefRow,
-    IResPropertyRow,
-    RES_BAR_MAX_SLOTS,
-    parseResKeys,
-    resIconArt,
-    resolveResBarCells,
-} from './ResTypes';
+import { IItemRefRow, IOpenRefRow, IResPropertyRow, RES_BAR_MAX_SLOTS, parseResKeys, resIconArt, resolveResBarCells, ResBarCell } from './ResTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -385,13 +377,13 @@ export class ResBar extends Component {
         const iconByKey = new Map<string, string>();
         if (this.openRefId > 0) {
             const cells = resolveResBarCells(this.openRefId, openRows, propRows, itemRows);
-            const usable = cells.filter((cell) => cell.kind === 'roleProperty' && cell.key !== '');
+            const usable = cells.filter((cell) => cell.kind === ResBarCell.RoleProperty && cell.key !== '');
             if (usable.length === 0 && cells.length === 0) {
                 console.warn(
                     `[ResBar] open.json refId=${this.openRefId} 解析不出货币（表缺失 / 该行没配 resShowType），回退 resKeys`,
                 );
             } else if (usable.length < cells.length) {
-                const skipped = cells.filter((cell) => cell.kind !== 'roleProperty' || cell.key === '');
+                const skipped = cells.filter((cell) => cell.kind !== ResBarCell.RoleProperty || cell.key === '');
                 console.warn(
                     `[ResBar] refId=${this.openRefId} 有 ${skipped.length} 格的数据源还没接（` +
                         skipped.map((cell) => `${cell.refId}:${cell.kind}`).join(' / ') +

@@ -1,10 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import {
-    LeagueCreateEvent,
-    type ILeagueCreateIntent,
-    type LeagueCreateOutput,
-} from './LeagueCreateEvents';
+import { LeagueCreateEvent, type LeagueCreateIntentEvent, type LeagueCreateOutputEvent, LeagueCreateOutput, LeagueCreateIntent } from './LeagueCreateEvents';
 import type { LeagueCreateModel } from './LeagueCreateModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import type { ILeagueCostView } from './LeagueTable';
@@ -36,21 +32,21 @@ export class LeagueCreateController extends ControllerBase {
         void this.refreshCost();
     }
 
-    private emitOutput(output: LeagueCreateOutput): void {
+    private emitOutput(output: LeagueCreateOutputEvent): void {
         if (this.isDisposed) {
             return;
         }
         EventMgr.instance.emit(LeagueCreateEvent.Output, output, this);
     }
 
-    private readonly onIntent = (event: ILeagueCreateIntent): void => {
+    private readonly onIntent = (event: LeagueCreateIntentEvent): void => {
         const model = this.options.model;
-        if (event.kind === 'name') {
+        if (event.kind === LeagueCreateIntent.Name) {
             model.name = event.name;
-        } else if (event.kind === 'banner') {
+        } else if (event.kind === LeagueCreateIntent.Banner) {
             model.selectIndex = event.index;
             this.publish();
-        } else if (event.kind === 'quickJoin') {
+        } else if (event.kind === LeagueCreateIntent.QuickJoin) {
             model.quickJoin = event.quickJoin;
             this.publish();
         } else {
@@ -82,7 +78,7 @@ export class LeagueCreateController extends ControllerBase {
         model.name = name;
         model.quickJoin = quickJoin;
         if (!model.canSubmit) {
-            this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.unionNameEmpty });
+            this.emitOutput({ kind: LeagueCreateOutput.Tip, text: LEAGUE_TEXTS.tip.unionNameEmpty });
             return;
         }
         this.submitting = true;
@@ -93,21 +89,21 @@ export class LeagueCreateController extends ControllerBase {
             model.cost = cost;
             this.publish();
             if (!cost.enough) {
-                this.emitOutput({ kind: 'tip', text: this.costTip(cost) });
+                this.emitOutput({ kind: LeagueCreateOutput.Tip, text: this.costTip(cost) });
                 return;
             }
             const result = await repository.requestCreat(model.banner, name, quickJoin, this);
             if (this.isDisposed || model.name !== name) return;
             if (result === NetRequestStatus.Ok) {
-                this.emitOutput({ kind: 'close' });
-                this.emitOutput({ kind: 'joined' });
+                this.emitOutput({ kind: LeagueCreateOutput.Close });
+                this.emitOutput({ kind: LeagueCreateOutput.Joined });
                 return;
             }
-            this.emitOutput({ kind: 'tip', text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
+            this.emitOutput({ kind: LeagueCreateOutput.Tip, text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
         } catch (error) {
             if (!this.isDisposed && model.name === name) {
                 console.warn('[LeagueCreateController] 创建请求失败', error);
-                this.emitOutput({ kind: 'tip', text: LEAGUE_TEXTS.tip.failed });
+                this.emitOutput({ kind: LeagueCreateOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {
             this.submitting = false;
@@ -125,7 +121,7 @@ export class LeagueCreateController extends ControllerBase {
     private publish(): void {
         const model = this.options.model;
         this.emitOutput({
-            kind: 'render',
+            kind: LeagueCreateOutput.Render,
             state: {
                 name: model.name,
                 selectIndex: model.selectIndex,

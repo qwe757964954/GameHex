@@ -3,8 +3,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { CHEST_EVENTS } from './ChestEvents';
 import { ChestSlotView } from './ChestSlotView';
 import { resolveChestPanelX } from './MainHudMotion';
-import { ChestSlotState } from './ChestTypes';
-import type { IChestSlotData } from './ChestTypes';
+import { ChestSlotState, type IChestSlotData } from './ChestTypes';
 
 const { ccclass, property } = _decorator;
 const CHEST_PANEL_SLIDE_SECONDS = 0.28;

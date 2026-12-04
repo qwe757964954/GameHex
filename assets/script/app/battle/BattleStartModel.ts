@@ -1,9 +1,7 @@
 import { toCount, toIdString, toPositiveInt } from '../net/RequestGuard';
 import { CARD_ROLE_ICON_BY_CLASS, HEAD_ART_ROOT } from '../ArtPaths';
-import type { MatchCardData, MatchPlayerData, MatchStat } from '../matching/MatchTypes';
-import { MATCH_CARD_SLOTS } from '../matching/MatchTypes';
-import { applyHeadArt, createHeadArtResolver, createIconArtResolver } from '../HeadArtModel';
-import type { HeadArtResolver, HeadRow, IconRow } from '../HeadArtModel';
+import { type MatchCardData, type MatchPlayerData, type MatchStat, MATCH_CARD_SLOTS } from '../matching/MatchTypes';
+import { applyHeadArt, createHeadArtResolver, createIconArtResolver, type HeadArtResolver, type HeadRow, type IconRow } from '../HeadArtModel';
 import { CARD_LEVEL_ATTR_STAT, type ZCCardLevelAttrs } from '../card/CardLevelAttr';
 import { rarityOfTier, ZCCardRarity } from '../zcds/model/ZCCombatCatalog';
 import { ZC_ATTACK_TRAIT_ART_KEYS, ZC_CARD_RARITY_ART_KEYS } from '../generated/refGen/ZCConfigEnumMeta';

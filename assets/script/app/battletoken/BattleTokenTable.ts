@@ -377,6 +377,14 @@ export function planResId(plans: readonly IPlanRow[], type: number, order: numbe
 export function planRow(plans: readonly IPlanRow[], type: number, order: number): IPlanRow | null {
     return plans.find((p) => p.type === type && p.order === order) ?? null;
 }
+/** IPlanPrice 的 kind 取值。 */
+export enum PlanPrice {
+    Rmb = 'rmb',
+    Item = 'item',
+    Free = 'free',
+}
+
+
 
 /**
  * 该方案的价格文案数据。
@@ -386,19 +394,19 @@ export function planRow(plans: readonly IPlanRow[], type: number, order: number)
  * - 其余 ⇒ `{ kind: 'free' }`（免费档，按钮只在方案 1 上出现且是「免费」样式）
  */
 export interface IPlanPrice {
-    readonly kind: 'rmb' | 'item' | 'free';
+    readonly kind: PlanPrice.Rmb | PlanPrice.Item | PlanPrice.Free;
     readonly rmb: number;
     readonly resId: number;
     readonly num: number;
 }
 
 export function priceOf(row: IPlanRow | null): IPlanPrice {
-    if (!row) return { kind: 'free', rmb: 0, resId: 0, num: 0 };
-    if (row.rmb > 0) return { kind: 'rmb', rmb: row.rmb, resId: 0, num: 0 };
+    if (!row) return { kind: PlanPrice.Free, rmb: 0, resId: 0, num: 0 };
+    if (row.rmb > 0) return { kind: PlanPrice.Rmb, rmb: row.rmb, resId: 0, num: 0 };
     if (row.openCostItemResId > 0 && row.openCostItemNum > 0) {
-        return { kind: 'item', rmb: 0, resId: row.openCostItemResId, num: row.openCostItemNum };
+        return { kind: PlanPrice.Item, rmb: 0, resId: row.openCostItemResId, num: row.openCostItemNum };
     }
-    return { kind: 'free', rmb: 0, resId: 0, num: 0 };
+    return { kind: PlanPrice.Free, rmb: 0, resId: 0, num: 0 };
 }
 
 /** 等级是否已满（`level >= maxLevel`）。 */

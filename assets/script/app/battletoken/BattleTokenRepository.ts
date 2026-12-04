@@ -35,8 +35,7 @@
 
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import type { IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
-import { parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
+import { type IResGoodsInfo as IActivityGoodsInfo, parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
 import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';

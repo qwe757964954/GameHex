@@ -97,9 +97,4 @@ export class CardSkillPage extends PopupBase {
     private readonly onUpgradeClick = (): void => {
         EventMgr.instance.emit(CardPopupEvent.SkillIntent);
     };
-
-    onDestroy(): void {
-        this.upgradeButton?.node?.off(Button.EventType.CLICK, this.onUpgradeClick, this);
-        super.onDestroy();
-    }
 }

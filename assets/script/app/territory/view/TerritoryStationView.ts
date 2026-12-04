@@ -1,6 +1,5 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { _decorator, Animation, Button, Color, Component, instantiate, Label, Node, Sprite, UIOpacity, UITransform } from 'cc';
-import type { Prefab, SpriteFrame, Vec3 } from 'cc';
+import { _decorator, Animation, Button, Color, Component, instantiate, Label, Node, Sprite, UIOpacity, UITransform, type Prefab, type SpriteFrame, type Vec3 } from 'cc';
 import {
     MAP_MARKER_BADGE_BOLD, MAP_MARKER_BADGE_FONT_SIZE, MAP_MARKER_BADGE_HEIGHT, MAP_MARKER_BADGE_LINE_HEIGHT,
     MAP_MARKER_BADGE_SPACING_X, MAP_MARKER_BADGE_TEXT_Y, MAP_MARKER_BADGE_WIDTH, MAP_MARKER_BUBBLE_HEIGHT,
@@ -41,9 +40,13 @@ import {
     territorySilverChestIconPop,
 } from './TerritorySilverChestOpen';
 import { TERRITORY_EVENTS } from '../application/TerritoryEvents';
+/** ITerritoryRandomResourceTarget 的 kind 取值。 */
+export enum TerritoryRandomResourceTarget {
+    RandomResource = 'randomResource',
+}
 
 export interface ITerritoryRandomResourceTarget {
-    readonly kind: 'randomResource';
+    readonly kind: TerritoryRandomResourceTarget.RandomResource;
     readonly cellId: number;
 }
 
@@ -1909,7 +1912,7 @@ export class TerritoryStationView extends Component {
      * ① **挂在 `Icon` 节点下、局部 0 / 缩放 1** —— 位置、体量倍率、生成抖动、淡入全部白嫖
      *    `Icon` 现成的出口（`setIconBase` / `writeIconScale` / `setSpawnOpacity`），
      *    不必给预制体再复制一套落位逻辑（复制了就会和 `applyIconPlacement` 慢慢跑偏）。
-     * ② 预制体自己的 `UITransform` 尺寸按画布比例写死（`96 × 143.75` = 382×572 的 96 宽版），
+     * ② 预制体自己的 `UITransform` 尺寸按画布比例写死（`96 × 143.75` = 191×286 的 96 宽版），
      *    `Sprite` 是 `CUSTOM + trim=false` ⇒ 整块画布铺进节点框，**比例不变**；
      *    放在 128 见方的 `Icon` 里用 128 宽会把火焰压扁 1.5 倍。
      * ③ 站点节点是池化复用的 ⇒ 每帧对一遍；`spawnOpacities` 缓存里含这颗节点，建 / 拆时置空。

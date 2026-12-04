@@ -16,6 +16,7 @@ import { assetPath } from './helpers/asset-paths';
  */
 const PREFAB = assetPath('ui/main/ChestDetailPanel.prefab');
 const PANEL_CID = 'fba93mSlUVEQ4N0/mw7tcEZ';
+const PANEL_HEADER_CID = '7290dXhoxFHRrPhQS8wKqlq';
 const VSCROLL_CID = '544earF5qRLB4JTuTnSr11+';
 const REWARD_ITEM = assetPath('ui/main/ChestDetailRewardItem.prefab');
 
@@ -50,7 +51,7 @@ test('宝箱详情弹窗：根节点挂专用组件，22 个引用全部绑上�
         // 2026-11-11 加速态：绿底 + 播放 icon（三处绑定，缺一个就只剩黄色「加速」）。
         openFrame: 'cc.Sprite',
         openSpeedUpIcon: 'cc.Node',
-        closeButton: 'cc.Button',
+        header: PANEL_HEADER_CID,
     };
     for (const [key, type] of Object.entries(expected)) {
         const target = at(panelComp![key]);
@@ -239,7 +240,9 @@ test('弹窗组件：全量赋值、三颗按钮派发意图事件、倒计时�
     panel.fastCostIcon = { spriteFrame: null };
     panel.openFrame = { spriteFrame: null };
     panel.openSpeedUpIcon = node();
-    for (const key of ['fastButton', 'openButton', 'closeButton']) panel[key] = { node: node(), interactable: true };
+    for (const key of ['fastButton', 'openButton']) panel[key] = { node: node(), interactable: true };
+    let closeFromHeader: (() => void) | null = null;
+    panel.header = { bindClose(handler: () => void) { closeFromHeader = handler; } };
     panel.closeByButton = () => { closedByButton += 1; };
     const counts: number[] = [];
     panel.dropList = {
@@ -285,7 +288,8 @@ test('弹窗组件：全量赋值、三颗按钮派发意图事件、倒计时�
     panel.openButton.interactable = false;
 
     panel.handleFastOpen();
-    panel.handleClose();
+    assert.ok(closeFromHeader, 'PanelHeader.bindClose 必须接上关闭意图');
+    (closeFromHeader as () => void)();
     assert.deepEqual(emitted, ['chest-detail:fast-open'], '「立即打开」派发事件');
     assert.equal(closedByButton, 1, '「×」走 PopupBase.closeByButton');
 

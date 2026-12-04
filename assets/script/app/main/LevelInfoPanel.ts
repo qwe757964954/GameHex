@@ -3,7 +3,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RewardItemView, type IRewardItemData } from '../common/RewardItemView';
-import { TerritoryUiEvent } from '../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
 
 const { ccclass, property } = _decorator;
@@ -120,14 +120,14 @@ export class LevelInfoPanel extends PopupBase {
 
     protected onClose(): void {
         // Presenter 靠这条清 `detailSite`（页面订阅后调 closeDetail，幂等）
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeDetail' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.CloseDetail } });
     }
 
     private handleHint(): void {
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'openLevelTip' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.OpenLevelTip } });
     }
 
     private handleFight(): void {
-        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'battle' } });
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.Battle } });
     }
 }

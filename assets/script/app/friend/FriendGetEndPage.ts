@@ -15,8 +15,7 @@ import { _decorator, Button, Label, Node } from 'cc';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { friendRepository } from './FriendRepository';
-import type { FriendRequestResult, IFriendRepository, IFriendSnapshot } from './FriendRepository';
+import { friendRepository, type FriendRequestResult, type IFriendRepository, type IFriendSnapshot } from './FriendRepository';
 import { FriendGetEndRow } from './FriendGetEndRow';
 import { buildFriendRowView, IFriendRowView, pickGetEndRows } from './FriendTable';
 import {

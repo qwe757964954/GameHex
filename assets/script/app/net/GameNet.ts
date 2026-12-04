@@ -11,8 +11,7 @@ import { COMMON_TEXTS } from '../common/CommonTexts';
 import { CommonTips } from '../common/CommonTips';
 import { CacheMgr } from './CacheMgr';
 import { RequestHeartbeat } from './HeartbeatMsg';
-import type { CancellableRequest, GameRequestStatus, IGameRequestOptions, IGameRequestResultOptions } from './RequestGuard';
-import { sendGameRequest, sendGameRequestResult } from './RequestGuard';
+import { type CancellableRequest, type GameRequestStatus, type IGameRequestOptions, type IGameRequestResultOptions, sendGameRequest, sendGameRequestResult } from './RequestGuard';
 import { NetStateType } from '../../framework/net/NetSocketBase';
 
 export interface ReconnectLoginResult {

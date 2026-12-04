@@ -4,15 +4,12 @@ import { PopupCloseReason } from '../../framework/ui/PopupDef';
 import { ChatPage } from '../chat/ChatPage';
 import { ChatChannel } from '../chat/ChatTable';
 import { Toast } from '../common/Toast';
-import { friendRepository } from '../friend/FriendRepository';
-import type { IFriendRepository, IFriendSnapshot } from '../friend/FriendRepository';
+import { friendRepository, type IFriendRepository, type IFriendSnapshot } from '../friend/FriendRepository';
 import { HeadArt } from '../HeadArt';
-import { buildOtherListData, formatBattleLevel, formatPower, formatServerWithParen, formatUid, formatUnionName, writeFailText } from './PlayerInfoTable';
-import type { IOtherEquipEntry } from './PlayerInfoTable';
+import { buildOtherListData, formatBattleLevel, formatPower, formatServerWithParen, formatUid, formatUnionName, writeFailText, type IOtherEquipEntry } from './PlayerInfoTable';
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { toIdString } from '../net/RequestGuard';
-import { playerInfoRepository } from './PlayerInfoRepository';
-import type { IPlayerInfoRepository, IPlayerInfoSnapshot } from './PlayerInfoRepository';
+import { playerInfoRepository, type IPlayerInfoRepository, type IPlayerInfoSnapshot } from './PlayerInfoRepository';
 import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;

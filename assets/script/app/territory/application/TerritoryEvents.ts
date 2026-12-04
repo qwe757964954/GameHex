@@ -1,4 +1,9 @@
-import type { TerritoryModelOutput } from './TerritoryModel';
+import type {
+    ITerritoryNavigateBattlePayload,
+    ITerritorySetBusyPayload,
+    ITerritoryShowRewardsPayload,
+    ITerritoryShowTipPayload,
+} from './TerritoryModel';
 import type { ITerritoryRenderState } from './TerritoryViewState';
 
 /** Internal station input. MapView filters the session before playing feedback or emitting an intent. */
@@ -37,10 +42,32 @@ export const TerritoryViewEvent = {
     Command: 'territory:view-command',
     Presented: 'territory:presented',
 } as const;
-export type TerritoryIntent =
-    | { readonly kind: 'siteTap' | 'randomTap'; readonly cellId: number }
-    | { readonly kind: 'enterBattle'; readonly payload: import('./TerritoryModel').ITerritoryNavigateBattlePayload }
-    | { readonly kind: 'chapter'; readonly offset: number }
+/** TerritoryIntent 的 kind 取值。 */
+export enum TerritoryIntent {
+    SiteTap = 'siteTap',
+    RandomTap = 'randomTap',
+    EnterBattle = 'enterBattle',
+    Chapter = 'chapter',
+    SelectChapter = 'selectChapter',
+    Battle = 'battle',
+    CloseDetail = 'closeDetail',
+    OpenLevelTip = 'openLevelTip',
+    CloseLevelTip = 'closeLevelTip',
+    Scout = 'scout',
+    FocusLevel = 'focusLevel',
+    ClaimIdleRewards = 'claimIdleRewards',
+    KeepBattleRequest = 'keepBattleRequest',
+    CancelBattleStart = 'cancelBattleStart',
+    SweepChapter = 'sweepChapter',
+    UpgradeMonsterBox = 'upgradeMonsterBox',
+    MonsterBoxRollSettled = 'monsterBoxRollSettled',
+}
+
+
+export type TerritoryIntentEvent =
+    | { readonly kind: TerritoryIntent.SiteTap | TerritoryIntent.RandomTap; readonly cellId: number }
+    | { readonly kind: TerritoryIntent.EnterBattle; readonly payload: import('./TerritoryModel').ITerritoryNavigateBattlePayload }
+    | { readonly kind: TerritoryIntent.Chapter; readonly offset: number }
     /**
      * 章节选择弹窗里点了某一行 ⇒ 按 `chapterId` 直接切（`chapter` 只够「翻一页」）。
      *
@@ -48,14 +75,14 @@ export type TerritoryIntent =
      * `TerritoryController` 收），但没写进联合类型 —— 结果控制器那个 `case` 是死分支，
      * TS 也帮不上忙。加回来之后「回到已通过的章节」这条路才有类型保障。
      */
-    | { readonly kind: 'selectChapter'; readonly chapterId: number }
-    | { readonly kind: 'battle' | 'closeDetail' | 'openLevelTip' | 'closeLevelTip' | 'scout' | 'focusLevel'
+    | { readonly kind: TerritoryIntent.SelectChapter; readonly chapterId: number }
+    | { readonly kind: TerritoryIntent.Battle | TerritoryIntent.CloseDetail | TerritoryIntent.OpenLevelTip | TerritoryIntent.CloseLevelTip | TerritoryIntent.Scout | TerritoryIntent.FocusLevel
         /** 金币车征收：领取当前章节已占领据点的累计产出并展示奖励。 */
-        | 'claimIdleRewards'
+        | TerritoryIntent.ClaimIdleRewards
         /** 整页过场接手开战：此后程序关掉详情不作废在途开战请求（见 `TerritoryModel.battleHandoff`）。 */
-        | 'keepBattleRequest'
+        | TerritoryIntent.KeepBattleRequest
         /** 战斗流程没接手 ⇒ 复位在途开战态，别让「开始战斗」变成死按钮。 */
-        | 'cancelBattleStart' }
+        | TerritoryIntent.CancelBattleStart }
     /**
      * 征收弹窗的「快速征收」：对当前进度关卡格发 `CmdCityChapterSweepReqMsg`。
      *
@@ -63,14 +90,14 @@ export type TerritoryIntent =
      * `GearSwitch` 档位（1/5/10/20/50）。**必须随意图一起带到 Model** ——
      * 只在视图里改角标文案、请求仍发 1 倍，是最难发现的那种「界面变了但没生效」。
      */
-    | { readonly kind: 'sweepChapter'; readonly times?: number }
+    | { readonly kind: TerritoryIntent.SweepChapter; readonly times?: number }
     /**
      * 升级某一格的怪物宝箱（`CmdCityChapterUpMonsterBoxLvReqMsg`）。
      *
      * 只带 `cellId`：章节由 Model 按当前地图取，消耗由服务端按当前等级扣
      * —— 视图不传钱、也不预扣。
      */
-    | { readonly kind: 'upgradeMonsterBox'; readonly cellId: number }
+    | { readonly kind: TerritoryIntent.UpgradeMonsterBox; readonly cellId: number }
     /**
      * 摇奖**演完**了（面板收尾 / 中途被收掉时发）。
      *
@@ -82,13 +109,34 @@ export type TerritoryIntent =
      * （2026-11-25 起成功的主反馈是字特效）。只有特效没演成（预制缺失 / 加载失败 /
      * 弹窗正在关闭）才传 `false`，让 Model 退回原来的成功文案。
      */
-    | { readonly kind: 'monsterBoxRollSettled'; readonly cellId: number; readonly fxPlayed: boolean };
-export interface ITerritoryIntentEvent { readonly intent: TerritoryIntent }
-export type TerritoryViewCommand = Exclude<TerritoryModelOutput, { readonly kind: 'changed' | 'navigate' }>
-    | { readonly kind: 'navigate'; readonly payload: import('./TerritoryModel').ITerritoryNavigateBattlePayload; readonly ready?: Promise<unknown> }
-    | { readonly kind: 'focusCell'; readonly cellId: number }
-    | { readonly kind: 'prepareBattle' };
-export interface ITerritoryCommandEvent { readonly command: TerritoryViewCommand }
+    | { readonly kind: TerritoryIntent.MonsterBoxRollSettled; readonly cellId: number; readonly fxPlayed: boolean };
+export interface ITerritoryIntentEvent { readonly intent: TerritoryIntentEvent }
+/** 章节地图 Model → Controller 的输出种类；Model 侧 re-export，避免表现层为取值拖入整个 Model。 */
+export enum TerritoryModelOutput {
+    Changed = 'changed',
+    Navigate = 'navigate',
+    Tip = 'tip',
+    Rewards = 'rewards',
+    Busy = 'busy',
+    ChapterSwitch = 'chapterSwitch',
+}
+/** TerritoryViewCommand 的 kind 取值。 */
+export enum TerritoryViewCommand {
+    Navigate = 'navigate',
+    FocusCell = 'focusCell',
+    PrepareBattle = 'prepareBattle',
+}
+
+
+export type TerritoryViewCommandEvent =
+    | { readonly kind: TerritoryModelOutput.Tip; readonly payload: ITerritoryShowTipPayload }
+    | { readonly kind: TerritoryModelOutput.Rewards; readonly payload: ITerritoryShowRewardsPayload }
+    | { readonly kind: TerritoryModelOutput.Busy; readonly payload: ITerritorySetBusyPayload }
+    | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number }
+    | { readonly kind: TerritoryViewCommand.Navigate; readonly payload: ITerritoryNavigateBattlePayload; readonly ready?: Promise<unknown> }
+    | { readonly kind: TerritoryViewCommand.FocusCell; readonly cellId: number }
+    | { readonly kind: TerritoryViewCommand.PrepareBattle };
+export interface ITerritoryCommandEvent { readonly command: TerritoryViewCommandEvent }
 export interface ITerritoryRenderEvent { readonly state: ITerritoryRenderState }
 
 export type { ITerritoryRewardPresentation, ITerritoryDetailState, ITerritoryLevelInfoContent,

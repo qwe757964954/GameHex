@@ -50,7 +50,7 @@ export class MainTabsComposition extends ControllerBase {
         return new MainTabController(this.context, {
             assetType: Prefab,
             world: {
-                openWorld: () => BigMapEntry.shared().open(this.context.configs, { navigation: this.host.navBar, onClose: () => this.tabs.worldClosed() }),
+                openWorld: () => BigMapEntry.shared().open(this.context.configs, { navigation: this.host, onClose: () => this.tabs.worldClosed() }),
                 closeWorld: () => BigMapEntry.shared().close(),
                 isWorldOpen: () => BigMapEntry.shared().isOpen
             },

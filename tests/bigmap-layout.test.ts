@@ -190,6 +190,7 @@ test('底稿透传：势力范围 / 相邻 / 编号 / 障碍 / 出生区块 / �
 
     const annotated = parseBigMapLayout({
         ...base,
+        layoutVersion: 7,
         cities: base.cities.map((city, index) => (index === 0
             ? {
                 ...city,
@@ -209,6 +210,7 @@ test('底稿透传：势力范围 / 相邻 / 编号 / 障碍 / 出生区块 / �
     assert.deepEqual(again.cities[0].rangeHex, annotated.cities[0].rangeHex);
     assert.deepEqual(again.cities[0].adjacentCityIds, annotated.cities[0].adjacentCityIds);
     assert.equal(again.cities[0].label, '1-16');
+    assert.equal(again.layoutVersion, 7);
     assert.deepEqual(again.blocked, annotated.blocked);
     assert.deepEqual(again.spawnZones, annotated.spawnZones);
     assert.deepEqual(again.points, annotated.points);
@@ -232,7 +234,7 @@ test('障碍与城池压同一格必须拒载', () => {
     );
 });
 
-test('编辑器逻辑坐标 → 客户端渲染坐标是分轴缩放（非等比）', () => {
+test('编辑器逻辑坐标 → 92.25×90 网格是分轴缩放（旧版/领地口径，非 235 大地图画布）', () => {
     const { rows, cols } = config.world;
     const view = buildHexGridLayout(rows, cols).points;
 
@@ -263,7 +265,7 @@ test('编辑器逻辑坐标 → 客户端渲染坐标是分轴缩放（非等比
     }
 });
 
-test('运行时降级判据：没有布局 / 布局坏了 / 尺寸不符，一律返回 null 而不是抛', () => {
+test('运行时降级判据：没有布局 / 布局坏了 / 世界或尺寸不符，一律返回 null 而不是抛', () => {
     const layout = exportBigMapLayout(buildBigMapWorld(config));
 
     // 1) 没有文件
@@ -275,12 +277,23 @@ test('运行时降级判据：没有布局 / 布局坏了 / 尺寸不符，一�
     assert.equal(broken.layout, null);
     assert.match(broken.reason, /不合法/);
 
-    // 3) 尺寸不符（配置表改了但图没跟上）
-    const resized = resolveBigMapLayout({ ...layout, rows: 50, columns: 50 }, config);
+    // 3) 世界 ID 不符：不能拿别的世界的图硬套
+    const wrongWorld = resolveBigMapLayout({ ...layout, worldId: 2 }, config);
+    assert.equal(wrongWorld.layout, null);
+    assert.match(wrongWorld.reason, /世界 ID/);
+
+    // 4) 非世界 1 的尺寸必须与配置一致
+    const otherWorldConfig = { ...config, world: { ...config.world, worldId: 2 } };
+    const resized = resolveBigMapLayout({ ...layout, worldId: 2, rows: 50, columns: 50 }, otherWorldConfig);
     assert.equal(resized.layout, null);
     assert.match(resized.reason, /不一致/);
 
-    // 4) 正常布局原样返回，reason 为空
+    // 5) 世界 1 的尺寸以布局为准（正式 bigMap 100×100，配置表仍是 40×40）
+    const world1Resized = resolveBigMapLayout({ ...layout, rows: 50, columns: 50 }, config);
+    assert.ok(world1Resized.layout);
+    assert.equal(world1Resized.layout.rows, 50);
+
+    // 6) 正常布局原样返回，reason 为空
     const ok = resolveBigMapLayout(JSON.parse(JSON.stringify(layout)), config);
     assert.ok(ok.layout);
     assert.equal(ok.reason, '');

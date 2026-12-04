@@ -144,13 +144,13 @@ assets/script/app/bigmap/
 │   ├── BigMapBase.ts            # 摆放 / 队列 / 升级 / 产出 / 收获 / tick
 │   ├── BigMapBattle.ts          # 攻城 / 野怪结算、战功公式、占领判定
 │   ├── BigMapTerritoryColor.ts  # 势力配色（图着色，保证相邻不同色）
-│   └── BigMapSaveData.ts        # 存档序列化 + 脏档修复
-├── application/                 # 时序、持久化、把规则翻译成视图数据
-│   ├── BigMapPresenter.ts       # 唯一的门面：视图只认它
+│   └── BigMapSaveData.ts        # 内存存档结构 + 新档 + 脏档修复（不落盘）
+├── application/                 # 时序、状态编排、把规则翻译成视图数据
+│   ├── BigMapModel.ts           # 状态与规则门面：视图只认它
+│   ├── BigMapController.ts      # 意图 / 推送编排
 │   ├── BigMapConfigLoader.ts    # ConfigService → parseBigMapConfig
-│   ├── BigMapStorage.ts         # sys.localStorage 端口实现（import cc）
-│   ├── BigMapSaveKeys.ts        # 存档键 + 内存存储（import cc 之外，给单测用）
-│   └── BigMapEntry.ts           # 配置 / 存档 / 冒险进度 / 页面 的唯一接线处
+│   ├── BigMapSaveKeys.ts        # 运行时状态槽 + 内存存储（单测 / 编辑器预览用）
+│   └── BigMapEntry.ts           # 配置 / 冒险进度 / 页面 / 服务端仓储 的唯一接线处
 └── view/                        # 只管画与输入
     ├── BigMapTheme.ts           # 线框配色 + 势力色板 + Graphics 画板/按钮工具
     ├── BigMapWorldView.ts       # 大地图（地形层一次画、势力范围层一次画、标记层按需重画、拖拽缩放拾取）
@@ -660,13 +660,12 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 断言全部落到**具体数值**（例如「4 刀占领首城」「离线只结算 8 小时 = 320」），
 不写「ok === true」—— 公式里任何一项算错都会被抓住。
 
-### 6.1 存档
+### 6.1 存档（2026-12-04 起端上不再落盘）
 
-- 键：`zhancheng.bigmap.save`（`sys.localStorage`，与领地章节存档分开命名空间）。
-- 结构：`{ version, savedAt, base:{...}, battle:{...} }`，**不含地图**。
-- 读盘一律过 `normalizeBigMapSave`：不认识的建筑 id 丢掉、等级夹到合法区间、格子越界回收、
-  资源 NaN 回初始值、主城缺失自动补回、只保留配置里存在的城池 id。
-- 解析失败直接退回新档，**不向界面抛错**。
+- 联机态：基地 / 队列 / 资源 / 行动力全部以服务端快照为准，`BigMapModel` 不读也不写本地存档。
+- 端上只保留会话内存状态（`BigMapSaveKeys.createMemoryBigMapStorage`），用于单测 / 编辑器预览；关页即丢。
+- `BigMapSaveData` 仍负责内存结构、新档和脏档修复，但不再提供 `sys.localStorage` 适配器。
+- 离线 / 断线由 `GameNet` 统一弹窗拦截，不再用本地档兜底。
 
 ---
 

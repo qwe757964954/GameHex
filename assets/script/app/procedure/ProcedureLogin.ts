@@ -12,6 +12,7 @@ export class ProcedureLogin extends ProcedureBase {
     }
     onEnter(): void {
         if (!this.composition) throw new Error('登录流程尚未预加载');
+        this.sessionAssets.clear();
         this.composition.mount();
     }
     onPreloadCancelled(): void { this.disposeComposition(); }

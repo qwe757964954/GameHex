@@ -41,6 +41,8 @@ export interface IZCGamePreparedResources {
     legendBannerPrefab: Prefab;
     /** 野怪击杀横栏；缺省时退回传说卡横幅的 `monsterClaim` 大字。*/
     killBannerPrefab: Prefab | null;
+    /** 神器发动横栏（「玩家名 使用了神器 【神器名】」）；缺省时这一层表现整条跳过。*/
+    artifactBannerPrefab: Prefab | null;
     decorPrefab: Prefab;
     /** 后补完成前为 null；尺寸和动画看 prefab。*/
     spawnFxPrefab: Prefab | null;

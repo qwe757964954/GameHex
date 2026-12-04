@@ -10,6 +10,36 @@ import { asRow } from '../../../core/table/RowParse';
 /** nextStep 的结束哨兵，不要在代码里手打 'end'。 */
 export const GUIDE_STEP_END = 'end';
 
+/**
+ * 1-1 战场教学的两步：`4-3` 双指缩放、`4-4` 抽卡与胜负规则。
+ *
+ * 这两步**没有焦点控件**（不指任何按钮，等的是玩家在世界里做手势 / 点屏），但它们在语义上
+ * 属于「对局内」—— 所以对局侧要按它们冻结时钟与入场镜头，引导层也不能按「无战斗焦点」
+ * 把整层收掉（`GuideComposition.renderState` 的 phase 校验）。
+ * 判据放这里而不是各写一份：两边的口径一旦分叉，表现就是「对话条不出现、镜头也不停」。
+ */
+export const GUIDE_BATTLE_TUTORIAL_STEPS: readonly string[] = ['4-3', '4-4'];
+
+/** 这一步是不是 1-1 的战场教学步。 */
+export function isGuideBattleTutorialStep(stepId: string): boolean {
+    return GUIDE_BATTLE_TUTORIAL_STEPS.indexOf(stepId) >= 0;
+}
+
+/**
+ * 入场镜头要按在全景的步骤 = {@link GUIDE_BATTLE_TUTORIAL_STEPS} **加上 `4-2`**。
+ *
+ * 为什么多一步：`GuideController.start()` 先把「当前步」推一帧（进战斗那一刻是 `4-2` 进列表），
+ * 紧接着才 `notify('battleEntered')` 切到 `4-3`。只认 4-3/4-4 的话，`4-2` 那一帧就会被当成
+ * 「没有教学」而放行推镜，下一帧又要拉回全景 —— 玩家看到的就是「刚进来又退出去」。
+ * 时钟仍只按 {@link isGuideBattleTutorialStep} 冻，`4-2` 那一步不冻（它本来就在战斗中）。
+ */
+export const GUIDE_BATTLE_CAMERA_HOLD_STEPS: readonly string[] = ['4-2', '4-3', '4-4'];
+
+/** 这一步要不要把入场镜头按在全景（见 {@link GUIDE_BATTLE_CAMERA_HOLD_STEPS}）。 */
+export function isGuideBattleCameraHoldStep(stepId: string): boolean {
+    return GUIDE_BATTLE_CAMERA_HOLD_STEPS.indexOf(stepId) >= 0;
+}
+
 /** 步骤触发方式：首登进入，或上一步完成即触发。 */
 export type GuideTriggerType = 'firstLogin' | 'prevDone';
 
@@ -24,8 +54,14 @@ export type GuideTriggerType = 'firstLogin' | 'prevDone';
  */
 export type GuideMaskType = 'full' | 'hole' | 'none' | 'holeThrough';
 
-/** 要求的玩家操作；空串 = 该步不要求操作（纯展示）。 */
-export type GuideRequireAction = 'click' | 'drag' | '';
+/**
+ * 要求的玩家操作；空串 = 该步不要求操作（纯展示）。
+ *
+ * `pinch`（4-3 战场缩放）只作**记载**：这一类的推进判据是 `completeCond = battleZoomed`
+ * （对局侧真缩放过才上报），视图不据此画点击手指 —— 那一步要的是双指手势演示，
+ * 不是「点高亮区域」。
+ */
+export type GuideRequireAction = 'click' | 'drag' | 'pinch' | '';
 
 /** 一条引导奖励（与 `openGridReward.gridRewards` / `mL` 同一套 resId 口径）。 */
 export interface GuideReward {
@@ -108,7 +144,7 @@ function toMaskType(value: unknown): GuideMaskType {
 }
 
 function toAction(value: unknown): GuideRequireAction {
-    return value === 'click' || value === 'drag' ? value : '';
+    return value === 'click' || value === 'drag' || value === 'pinch' ? value : '';
 }
 
 function parseRewards(value: unknown): GuideReward[] {

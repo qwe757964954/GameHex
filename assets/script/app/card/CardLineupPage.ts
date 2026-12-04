@@ -10,7 +10,7 @@ import { formatCritDamageGain } from './CardDetailCritDamage';
 import { CardLineupBond } from './CardLineupBond';
 import { type ZCCardArtLoader, type ZCCardFrames, CardLineupCard } from './CardLineupCard';
 import { CardLineupIntent, CardLineupUiEvent, type ICardLineupPool, type ICardLineupRender } from './CardLineupEvents';
-import { formatPowerText } from './CardLineupPower';
+import { LineupPowerFeedback } from './CardLineupPowerFeedback';
 import { type ZCSlotFrames, CardLineupSlot } from './CardLineupSlot';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import type { ZCCardTally, ZCDeckCard } from './CardLineupTypes';
@@ -57,6 +57,20 @@ export class CardLineupPage extends Component {
     private get assets() { return this.presentationResources.assets; }
     private previewAssets: CardUnitPreviewAssets<Prefab> | null = null;
 
+    /**
+     * 队力数字与「+N」提示的唯一写入者（滚动 / 弹跳 / 收起都在它里面）。
+     *
+     * 惰性建：`onLoad` 与 `presentLineup` 都会用到，而用例里会直接 new 页面跑提交
+     * （不跑 `onLoad`）—— 建在字段初始化阶段反而要额外保证 Inspector 已注入。
+     */
+    private powerFeedbackCache: LineupPowerFeedback | null = null;
+    private get powerFeedback(): LineupPowerFeedback {
+        if (!this.powerFeedbackCache) {
+            this.powerFeedbackCache = new LineupPowerFeedback(this.powerLabel, this.powerDeltaLabel);
+        }
+        return this.powerFeedbackCache;
+    }
+
     /** 站台换卡后，上一轮迟到的图和模型不能再回填。 */
     private presentRevision = 0;
 
@@ -74,6 +88,15 @@ export class CardLineupPage extends Component {
 
     @property({ type: Label, tooltip: 'TopBar/Ribbon/PowerLabel：队力数值' })
     powerLabel: Label = null;
+
+    /**
+     * TopBar/Ribbon/PowerDeltaLabel：保存阵容后浮在队力右侧的「+N / -N」。
+     *
+     * 只在队力**真的变了**那一拍出现，演完自己收起（`LineupPowerFeedback`）；
+     * 节点由 prefab 预置且默认隐藏，本页不建节点。
+     */
+    @property({ type: Label, tooltip: 'TopBar/Ribbon/PowerDeltaLabel：队力变化提示（+N / -N）' })
+    powerDeltaLabel: Label = null;
 
     @property({ type: Label, tooltip: 'Banner/BondTitleLabel：固定标题「暴击伤害加成：」' })
     bondTitleLabel: Label = null;
@@ -115,11 +138,18 @@ export class CardLineupPage extends Component {
         this.qualityLabel.string = CARD_LINEUP_TEXTS.qualityBonus;
         this.bondTitleLabel.string = CARD_LINEUP_TEXTS.critDamageBonusTitle;
         this.bondValueLabel.string = '--';
+        // 进页先落值：首屏缓存不算「变化」，不能一打开就在跳。
         const cachedPower = this.cachedPower;
-        this.powerLabel.string = cachedPower !== null && cachedPower > 0 ? formatPowerText(cachedPower) : '--';
+        this.powerFeedback.set(cachedPower !== null && cachedPower > 0 ? cachedPower : null);
         this.bindTeamEdit();
         this.renderLoading();
         EventMgr.instance.on(CardLineupUiEvent.Render, this.onLineupRender, this);
+    }
+
+    /** 只有队力反馈在播时才逐帧推进；平时这一帧直接返回。 */
+    protected update(dt: number): void {
+        if (!this.powerFeedback.isPlaying) return;
+        this.powerFeedback.step(dt);
     }
 
     private onLineupRender(event: ICardLineupRender): void {
@@ -167,14 +197,15 @@ export class CardLineupPage extends Component {
         this.cancelPreviewLoads();
         // deck 为空要分两种情况：本地表没读到就保持空台；服务端明确说没人上阵就渲染空站台。
         if (data.deck.length === 0 && !pool && !data.heroListKnown) {
-            this.powerLabel.string = '--';
+            this.powerFeedback.sync(undefined);
             console.warn('[CardLineupPage] 卡表未读到（deck / catalog 都为空且后端英雄列表不可用），保持空台');
             return;
         }
         const deck = deployableLineupCards(data.deck);
         const fallbackLevel = this.fallbackLevel;
         const levelOf = (card: ZCDeckCard) => resolveCardDisplayLevel(card.id, data.heroLevels, data.heroListKnown, fallbackLevel);
-        this.powerLabel.string = data.power === undefined ? '--' : formatPowerText(data.power);
+        //  队力不直接写 Label：交给反馈类，值变了才演「滚动 + 弹跳 + 浮 +N」。
+        this.powerFeedback.sync(data.power);
         this.commitSlots(this.prepareSlots(deck), levelOf);
         if (pool) this.commitPool(pool, levelOf);
         this.commitIcons(visibleIconTallies(deck, data.art.lineup));

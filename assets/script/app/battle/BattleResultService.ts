@@ -11,6 +11,7 @@ export interface IZCChapterBattleOutcome extends IZCChapterBattleResult {
 
 /** 广播消息名（`CmdBattleResultBroMsg`，MessageId `921618703`）。 */
 const BATTLE_RESULT_BRO = 'CmdBattleResultBroMsg';
+const RECONNECT_RESULT_WAIT_MS = 20000;
 
 /**
  * 战斗结算广播的订阅与等待器。
@@ -21,7 +22,7 @@ const BATTLE_RESULT_BRO = 'CmdBattleResultBroMsg';
  */
 class BattleResultServiceClass {
     /** 订阅句柄；没订阅过为 null。 */
-    private listener: object | null = null;
+    private listening = false;
 
     /** 当前等待者；同一时刻只允许一个。 */
     private waiter: ((result: IZCChapterBattleOutcome | null) => void) | null = null;
@@ -30,15 +31,17 @@ class BattleResultServiceClass {
 
     /** 超时定时器。 */
     private timer: ReturnType<typeof setTimeout> | null = null;
+    private waitingForReconnect = false;
 
     /**
      * 幂等订阅，进对局时调一次。监听要在对局开始前挂上，
      * 否则结算广播到达时还没人接，会直接丢包。
      */
     ensureListening(): void {
-        if (this.listener) return;
-        this.listener = {};
-        GameNet.instance.addEvent(BATTLE_RESULT_BRO, this.listener, (msg: unknown) => this.onBroadcast(msg));
+        if (this.listening) return;
+        this.listening = true;
+        GameNet.instance.addEvent(BATTLE_RESULT_BRO, this, this.onBroadcast);
+        GameNet.instance.addEvent('trtReconnect', this, this.onDisconnect);
     }
 
     /**
@@ -56,11 +59,20 @@ class BattleResultServiceClass {
         this.waiterOwner = caller ?? null;
         return new Promise<IZCChapterBattleOutcome | null>((resolve) => {
             this.waiter = resolve;
-            this.timer = setTimeout(() => {
-                console.warn(`[BattleResult] 等 ${battleType} 结算广播超时（${timeoutMs}ms），按无奖励结算`);
-                this.finish(null);
-            }, Math.max(0, timeoutMs));
+            if (!GameNet.instance.isConnected) this.onDisconnect();
+            else this.startTimer(timeoutMs);
         });
+    }
+
+    private onDisconnect(): void {
+        if (!this.waiter || this.waitingForReconnect) return;
+        this.waitingForReconnect = true;
+        this.startTimer(RECONNECT_RESULT_WAIT_MS);
+    }
+
+    private startTimer(timeoutMs: number): void {
+        if (this.timer !== null) clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.finish(null), Math.max(0, timeoutMs));
     }
 
     /** 只解除当前调用方的等待，不影响后来进入的对局。 */
@@ -109,6 +121,7 @@ class BattleResultServiceClass {
         this.waiter = null;
         this.waiterBattleType = null;
         this.waiterOwner = null;
+        this.waitingForReconnect = false;
         if (waiter) waiter(result);
     }
 }

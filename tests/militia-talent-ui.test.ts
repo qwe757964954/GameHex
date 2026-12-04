@@ -441,10 +441,10 @@ test('天赋总览提交列表条数前已准备好行数据和空态提示', as
     assert.deepEqual(page.descList.rows, overview.descs);
 });
 
-test('天赋页：皮肤页签点击必须给「没移植」提示，不留死按钮', () => {
+test('天赋页：皮肤页签派发角色页的皮肤导航意图', () => {
     const src = readFileSync('assets/script/app/role/MilitiaTalentPage.ts', 'utf8');
     assert.match(src, /tabSkin\.bindSelect\(/, '皮肤页签必须接点击回调');
-    assert.match(src, /ROLE_TEXTS\.tabSkinMissing/, '提示文案必须走 RoleTexts 唯一出口');
+    assert.match(src, /EventMgr\.instance\.emit\(RoleEvent\.Intent, \{ kind: RoleIntent\.Nav, navId: 1 \}\)/);
 });
 
 // ── 货币条口径：格数 / 图标 / 加号是静态配置，不许被「没数据」带偏 ──────────

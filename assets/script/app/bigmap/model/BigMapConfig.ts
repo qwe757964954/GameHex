@@ -1,5 +1,5 @@
 import {
-    readConfigArray, readConfigInteger, readConfigNumber, readConfigObject,
+    readConfigArray, readConfigInteger, readConfigObject,
 } from '../../../core/config/ConfigValue';
 import {
     BigMapBuildingKind,
@@ -92,8 +92,30 @@ function table(tables: BigMapRawTables, name: BigMapTableName): readonly BigMapR
     return rows;
 }
 
+/** 数值转换：字符串数字照常转（Excel 文本单元格），非有限值带字段路径报错。 */
+function finiteNumber(value: unknown, path: string): number {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+        throw new Error(`${path} 必须是有限数字，收到 ${String(value)}`);
+    }
+    return parsed;
+}
+
+/** 必填数值：缺值不当 0，照旧在边界报错；字符串/数字的差异交给 `finiteNumber` 归一。 */
+function requiredNumber(value: unknown, path: string): number {
+    if (value === null || value === undefined || value === '') {
+        throw new Error(`${path} 缺失`);
+    }
+    return finiteNumber(value, path);
+}
+
+/** 必填整数：按数值口径转换后四舍五入，范围仍由调用方的 min/max 守。 */
+function requiredInteger(value: unknown, path: string): number {
+    return Math.round(requiredNumber(value, path));
+}
+
 function num(row: BigMapRow, field: string): number {
-    return readConfigNumber(Number(row[field]),
+    return finiteNumber(row[field],
         `[BigMap] 字段 ${field}（id=${row.id ?? row.worldId ?? row.cityId ?? row.monsterId ?? '-'}，原值=${String(row[field])}）`);
 }
 
@@ -586,14 +608,19 @@ function parseScoreRule(row: BigMapRow): IBigMapScoreRuleConfig {
 }
 
 function campInt(row: BigMapRow, field: string, min: number, max = 0xFFFFFFFF): number {
-    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`, min, max);
+    const path = `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`;
+    const value = requiredInteger(row[field], path);
+    if (value < min || value > max) {
+        throw new Error(`${path} 必须是 ${min}~${max} 的整数，收到 ${String(row[field])}`);
+    }
+    return value;
 }
 
 function campNumber(row: BigMapRow, field: string): number {
     const path = `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`;
-    const value = readConfigNumber(row[field], path);
+    const value = requiredNumber(row[field], path);
     if (value < 0) {
-        throw new Error(`${path} 必须为非负有限数值，收到 ${value}`);
+        throw new Error(`${path} 必须为非负有限数值，收到 ${String(row[field])}`);
     }
     return value;
 }
@@ -605,7 +632,14 @@ function campIds(row: BigMapRow, field: string): readonly number[] {
         catch { throw new Error(`[BigMap] 据点字段 ${field} 不是有效 JSON`); }
     }
     const path = `[BigMap] ${BIGMAP_TABLE.Camp}[campId=${row.campId}].${field}`;
-    return readConfigArray(value, path).map((id, index) => readConfigInteger(id, `${path}[${index}]`, 1));
+    return readConfigArray(value, path).map((id, index) => {
+        const itemPath = `${path}[${index}]`;
+        const parsed = requiredInteger(id, itemPath);
+        if (parsed < 1) {
+            throw new Error(`${itemPath} 必须是正整数，收到 ${String(id)}`);
+        }
+        return parsed;
+    });
 }
 
 function campEffects(row: BigMapRow, field: string): readonly Readonly<Record<string, number>>[] {
@@ -613,7 +647,7 @@ function campEffects(row: BigMapRow, field: string): readonly Readonly<Record<st
     return readConfigArray(row[field], path).map((effect, index) => {
         const itemPath = `${path}[${index}]`;
         return Object.fromEntries(Object.entries(readConfigObject(effect, itemPath)).map(([stat, value]) => [
-            stat, readConfigNumber(value, `${itemPath}.${stat}`),
+            stat, requiredNumber(value, `${itemPath}.${stat}`),
         ]));
     });
 }
@@ -699,7 +733,12 @@ function parseMonster(row: BigMapRow): IBigMapMonsterConfig {
 }
 
 function monsterInt(row: BigMapRow, field: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
-    return readConfigInteger(row[field], `[BigMap] ${BIGMAP_TABLE.Monster}[monsterId=${row.monsterId}].${field}`, min, max);
+    const path = `[BigMap] ${BIGMAP_TABLE.Monster}[monsterId=${row.monsterId}].${field}`;
+    const value = requiredInteger(row[field], path);
+    if (value < min || value > max) {
+        throw new Error(`${path} 必须是 ${min}~${max} 的整数，收到 ${String(row[field])}`);
+    }
+    return value;
 }
 
 /**
@@ -714,11 +753,13 @@ function parseDropList(row: BigMapRow, field: string, tableName: BigMapTableName
     return drops.map((drop, index) => {
         const itemPath = `${path}[${index}]`;
         const item = readConfigObject(drop, itemPath);
-        return {
-            resId: readConfigInteger(item.resId, itemPath + '.resId', 1),
-            number: readConfigInteger(item.number, itemPath + '.number', 0),
-            pro: readConfigInteger(item.pro, itemPath + '.pro', 0, 10000),
-        };
+        const resId = requiredInteger(item.resId, itemPath + '.resId');
+        const number = requiredInteger(item.number, itemPath + '.number');
+        const pro = requiredInteger(item.pro, itemPath + '.pro');
+        if (resId < 1) throw new Error(`${itemPath}.resId 必须是正整数，收到 ${String(item.resId)}`);
+        if (number < 0) throw new Error(`${itemPath}.number 必须为非负整数，收到 ${String(item.number)}`);
+        if (pro < 0 || pro > 10000) throw new Error(`${itemPath}.pro 必须是 0~10000 的整数，收到 ${String(item.pro)}`);
+        return { resId, number, pro };
     });
 }
 

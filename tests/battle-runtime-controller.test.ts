@@ -15,6 +15,7 @@ import { ZCGameUiEvent } from '../assets/script/app/zcds/view/ZCGameHudEvents';
 import type { IZCChapterBattleOutcome } from '../assets/script/app/battle/BattleResultService';
 import { GAME_AUDIO } from '../assets/script/app/ResConst';
 import { battleDrawSoundOf } from '../assets/script/app/zcds/application/ZCBattleRuntimeController';
+import { GuideEvent, type GuideOutputEvent } from '../assets/script/app/guide/application/GuideEvents';
 import { getPlayerDeck, type ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
 test('战斗翻地块的抽卡音按品阶四选一：抽空 / 蓝绿 / 紫 / 金', () => {
@@ -375,6 +376,57 @@ test('settlement waits before report, closes before navigation and restores on c
     controller.dispose();
 });
 
+test('1-1 战场教学：4-2/4-3/4-4 把镜头按在全景、4-3 起冻结时钟，4-5 才推回机位', async () => {
+    const emitGuide = (stepId: string, finished = false) => EventMgr.instance.emit(
+        GuideEvent.Output,
+        { kind: 'render', state: { stepId, finished } } as unknown as GuideOutputEvent,
+        {},
+    );
+    // 没有可走的引导（老账号重打 1-1）⇒ 立刻放行，镜头照常入场。
+    const alone = runtimeFixture();
+    try {
+        alone.calls.length = 0;
+        await alone.runtime.expectBattleTutorial(Promise.resolve(false));
+        assert.deepEqual(alone.calls, ['tutorial:release']);
+    } finally { alone.dispose(); }
+
+    const h = runtimeFixture();
+    try {
+        const model = h.runtime.currentModel;
+        let ticks = 0;
+        model.tick = () => ticks++;
+        h.calls.length = 0;
+        // 有引导：先按住，谁也不许推镜。
+        await h.runtime.expectBattleTutorial(Promise.resolve(true));
+        assert.deepEqual(h.calls, []);
+        const frame = () => EventMgr.instance.emit(ZC_BATTLE_EVENTS.FRAME, { dt: 0.5 });
+        // 4-2 是进战斗首帧推的那一步（进列表）：只按镜头，时钟照走。
+        emitGuide('4-2');
+        assert.deepEqual(h.calls, ['tutorial:overview']);
+        // 4-3 双指缩放：镜头继续按着，时钟冻结。
+        h.calls.length = 0;
+        emitGuide('4-3');
+        assert.deepEqual(h.calls, ['tutorial:overview']);
+        frame(); frame();
+        assert.equal(ticks, 0, '缩放教学没走完，对局时钟一步都不许走');
+        // 4-4 规则播报：再按一次全景（玩家在缩放假教学里可能已经捏进去了）。
+        h.calls.length = 0;
+        emitGuide('4-4');
+        assert.deepEqual(h.calls, ['tutorial:overview']);
+        frame();
+        assert.equal(ticks, 0);
+        // 4-5 抽卡展示：放行 —— 推回对局机位，时钟照常推进。
+        h.calls.length = 0;
+        emitGuide('4-5');
+        assert.deepEqual(h.calls, ['tutorial:release']);
+        frame();
+        assert.equal(ticks, 1);
+        // 幂等：同一档再放行一次也不会重播入场。
+        h.calls.length = 0;
+        emitGuide('4-5');
+        assert.deepEqual(h.calls, []);
+    } finally { h.dispose(); }
+});
 test('runtime consumes frame, drains events once and keeps static cadence', () => {
     const h = runtimeFixture();
     try {

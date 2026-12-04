@@ -15,13 +15,16 @@
 import { hexGridNeighborIds } from '../../../core/hex/HexGridLayout';
 import {
     BigMapQueueState,
+    BigMapRejectCode,
     BIGMAP_BUILD_RES,
     BigMapResType,
+    type IBigMapActionResult,
     type IBigMapBuildingInstance,
     type IBigMapConfig,
     type IBigMapBaseState,
+    type IBigMapMissingRes,
     type IBigMapQueueSlot,
-    type IBigMapActionResult
+    type IBigMapReject,
 } from './BigMapTypes';
 import { bigMapBuildingUnlock, bigMapUpgradeUnlock, type IBigMapUnlockContext } from './BigMapUnlock';
 
@@ -160,11 +163,51 @@ export function bigMapClampQueueUnlocked(config: IBigMapConfig, value: unknown):
     return Math.min(config.queue.maxBuildQueue, Math.max(config.queue.initBuildQueue, parsed));
 }
 
-export interface IBigMapUnlockQueueResult {
+export interface IBigMapQueueUnlockCheck {
+    readonly current: number;
+    readonly max: number;
+    /** 下一条的价格；已满或配表缺价时为 0。 */
+    readonly cost: number;
+    readonly reject: IBigMapReject | null;
+}
+
+export interface IBigMapQueueUnlockResult {
     readonly ok: boolean;
-    readonly reason: string;
+    readonly reject: IBigMapReject | null;
     readonly cost: number;
     readonly state: IBigMapBaseState | null;
+}
+
+/**
+ *队列解锁预检：`BigMapModel.queueUnlockInfo`（只读展示）与 `bigMapUnlockQueue`（提交）
+ *共用一份判定，价格缺失 / 已满 / 货币不足三处不再各写一遍。
+ *
+ *`checkCoin = false` 给联机基地用：扣费在服务端，本地余额不足不代表不能解锁。
+ */
+export function bigMapQueueUnlockCheck(
+    config: IBigMapConfig,
+    state: IBigMapBaseState,
+    checkCoin = true,
+): IBigMapQueueUnlockCheck {
+    const current = bigMapClampQueueUnlocked(config, state.queueUnlocked);
+    const max = config.queue.maxBuildQueue;
+    if (current >= max) {
+        return { current, max, cost: 0, reject: { code: BigMapRejectCode.QueueFull } };
+    }
+    const cost = current <= 1 ? config.queue.queueUnlockCost2 : config.queue.queueUnlockCost3;
+    if (!Number.isFinite(cost) || cost <= 0) {
+        return {
+            current, max, cost: 0,
+            reject: { code: BigMapRejectCode.Internal, detail: '下一条建造队列未配置价格' },
+        };
+    }
+    if (checkCoin && state.res.coin < cost) {
+        return {
+            current, max, cost,
+            reject: { code: BigMapRejectCode.CoinNotEnough, need: Math.round(cost) },
+        };
+    }
+    return { current, max, cost, reject: null };
 }
 
 /**
@@ -177,26 +220,17 @@ export interface IBigMapUnlockQueueResult {
 export function bigMapUnlockQueue(
     config: IBigMapConfig,
     state: IBigMapBaseState,
-): IBigMapUnlockQueueResult {
-    const current = bigMapClampQueueUnlocked(config, state.queueUnlocked);
-    if (current >= config.queue.maxBuildQueue) {
-        return { ok: false, reason: '建造队列已满', cost: 0, state: null };
-    }
-    const cost = current <= 1 ? config.queue.queueUnlockCost2 : config.queue.queueUnlockCost3;
-    if (!Number.isFinite(cost) || cost <= 0) {
-        return { ok: false, reason: '下一条队列未配置价格', cost: 0, state: null };
-    }
-    if (state.res.coin < cost) {
-        return { ok: false, reason: `货币不足（需要 ${Math.round(cost)}）`, cost, state: null };
-    }
+): IBigMapQueueUnlockResult {
+    const check = bigMapQueueUnlockCheck(config, state);
+    if (check.reject) return { ok: false, reject: check.reject, cost: check.cost, state: null };
     return {
         ok: true,
-        reason: '',
-        cost,
+        reject: null,
+        cost: check.cost,
         state: {
             ...state,
-            queueUnlocked: current + 1,
-            res: { ...state.res, coin: state.res.coin - cost },
+            queueUnlocked: check.current + 1,
+            res: { ...state.res, coin: state.res.coin - check.cost },
         },
     };
 }
@@ -236,24 +270,40 @@ export function bigMapCanPlace(
     checkResources = true,
 ): IBigMapActionResult {
     const building = config.buildings.get(buildingId);
-    if (!building) return { ok: false, reason: `建筑 ${buildingId} 不存在` };
+    if (!building) {
+        return { ok: false, reject: { code: BigMapRejectCode.Internal, detail: `建筑 ${buildingId} 不在配置里` } };
+    }
     const unlocked = bigMapBuildingUnlock(building, unlock);
-    if (!unlocked.unlocked) return { ok: false, reason: unlocked.reason };
+    if (!unlocked.unlocked) return { ok: false, reject: { code: BigMapRejectCode.Locked, reason: unlocked.reason } };
     if (bigMapBuildingCountWithQueue(state, buildingId) >= building.maxOwnNum) {
-        return { ok: false, reason: `${building.name}最多建造 ${building.maxOwnNum} 个` };
+        return {
+            ok: false,
+            reject: { code: BigMapRejectCode.CountLimit, name: building.name, max: building.maxOwnNum },
+        };
     }
     const plotSize = config.queue.plotRows * config.queue.plotCols;
     const cells = occupyCells(config, buildingId, hexId);
-    if (cells.length < building.occupyHex) return { ok: false, reason: '建造区空间不足' };
-    if (cells.some((cell) => cell < 0 || cell >= plotSize)) return { ok: false, reason: '超出建造区' };
+    if (cells.length < building.occupyHex) {
+        return { ok: false, reject: { code: BigMapRejectCode.PlotSpaceShort } };
+    }
+    if (cells.some((cell) => cell < 0 || cell >= plotSize)) {
+        return { ok: false, reject: { code: BigMapRejectCode.PlotOutOfRange } };
+    }
     const taken = occupiedPlotCells(state);
-    if (cells.some((cell) => taken.has(cell))) return { ok: false, reason: '该位置已有建筑' };
-    if (!bigMapFreeQueueSlot(state)) return { ok: false, reason: '建造队列已满' };
+    if (cells.some((cell) => taken.has(cell))) return { ok: false, reject: { code: BigMapRejectCode.PlotOccupied } };
+    if (!bigMapFreeQueueSlot(state)) return { ok: false, reject: { code: BigMapRejectCode.QueueFull } };
     const cost = config.levels.get(buildingId)?.get(1);
-    if (!cost) return { ok: false, reason: '缺少 1 级建造配置' };
-    const lack = checkResources ? bigMapMissingRes(config, state, cost) : '';
-    if (lack) return { ok: false, reason: `资源不足：${lack}` };
-    return { ok: true, reason: '' };
+    if (!cost) {
+        return {
+            ok: false,
+            reject: { code: BigMapRejectCode.Internal, detail: `建筑 ${buildingId} 缺少 1 级建造配置` },
+        };
+    }
+    if (checkResources) {
+        const missing = bigMapMissingResList(config, state, cost);
+        if (missing.length > 0) return { ok: false, reject: { code: BigMapRejectCode.ResourceShort, missing } };
+    }
+    return { ok: true, reject: null };
 }
 
 /**
@@ -270,17 +320,21 @@ export function bigMapCanMove(
     hexId: number,
 ): IBigMapActionResult {
     const building = state.buildings.find((item) => item.instanceId === instanceId);
-    if (!building) return { ok: false, reason: '建筑不存在' };
-    if (building.hexId === hexId) return { ok: false, reason: '建筑已经在这个位置' };
+    if (!building) return { ok: false, reject: { code: BigMapRejectCode.BuildingMissing } };
+    if (building.hexId === hexId) return { ok: false, reject: { code: BigMapRejectCode.SamePosition } };
     const plotSize = config.queue.plotRows * config.queue.plotCols;
-    if (!Number.isInteger(hexId) || hexId < 0 || hexId >= plotSize) return { ok: false, reason: '超出建造区' };
+    if (!Number.isInteger(hexId) || hexId < 0 || hexId >= plotSize) {
+        return { ok: false, reject: { code: BigMapRejectCode.PlotOutOfRange } };
+    }
     const size = Math.max(1, config.buildings.get(building.buildingId)?.occupyHex ?? 1);
     const cells = occupyCells(config, building.buildingId, hexId);
-    if (cells.length < size) return { ok: false, reason: '建造区空间不足' };
-    if (cells.some((cell) => cell < 0 || cell >= plotSize)) return { ok: false, reason: '超出建造区' };
+    if (cells.length < size) return { ok: false, reject: { code: BigMapRejectCode.PlotSpaceShort } };
+    if (cells.some((cell) => cell < 0 || cell >= plotSize)) {
+        return { ok: false, reject: { code: BigMapRejectCode.PlotOutOfRange } };
+    }
     const taken = occupiedPlotCells(state, instanceId);
-    if (cells.some((cell) => taken.has(cell))) return { ok: false, reason: '该位置已有建筑' };
-    return { ok: true, reason: '' };
+    if (cells.some((cell) => taken.has(cell))) return { ok: false, reject: { code: BigMapRejectCode.PlotOccupied } };
+    return { ok: true, reject: null };
 }
 
 /**
@@ -297,7 +351,7 @@ export function bigMapMove(
     if (!check.ok) return { ...check, state };
     return {
         ok: true,
-        reason: '',
+        reject: null,
         state: {
             ...state,
             buildings: state.buildings.map((item) => (item.instanceId === instanceId ? { ...item, hexId } : item)),
@@ -305,22 +359,13 @@ export function bigMapMove(
     };
 }
 
-/** 缺料一项：给界面直接渲染（带中文名与差额），不用再解析字符串。 */
-export interface IBigMapMissingRes {
-    readonly res: BigMapResType;
-    /** 中文资源名（`bigmapResource.name`，缺表时退回 key）。 */
-    readonly label: string;
-    /** 还差多少（向上取整，>= 1）。 */
-    readonly amount: number;
-}
-
 /**
  *建造 / 升级缺哪些资源、各差多少。
  *
- * 2026-11-11 之前这里是 `bigMapMissingRes` 直接拼 `` `${res} 差 ${n}` ``，
+ * 2026-11-11 之前这里直接拼 `` `${res} 差 ${n}` ``，
  *于是 `grain` / `wood` / `iron` 这些英文 key 会漏到玩家界面（`bigMapCanUpgrade`
- *的 `reason` 原样进详情正文）。现在统一走 `config.resources` 的中文名，
- *界面要结构化数据（逐项标红、点击跳转）用这个函数，要一句话用 `bigMapMissingRes`。
+ *的 `reason` 原样进详情正文）。现在统一走 `config.resources` 的中文名；
+ *要一句话的场景由 `application/BigMapActionText.bigMapMissingText` 拼。
  */
 export function bigMapMissingResList(
     config: IBigMapConfig,
@@ -337,16 +382,6 @@ export function bigMapMissingResList(
         lack.push({ res, label: config.resources.get(res)?.name ?? res, amount: Math.ceil(short) });
     }
     return lack;
-}
-
-function bigMapMissingRes(
-    config: IBigMapConfig,
-    state: IBigMapBaseState,
-    cost: { readonly costGrain: number; readonly costWood: number; readonly costIron: number },
-): string {
-    return bigMapMissingResList(config, state, cost)
-        .map((item) => `${item.label}差 ${item.amount}`)
-        .join('、');
 }
 
 function payRes(
@@ -370,22 +405,29 @@ export function bigMapCanUpgrade(
     checkResources = true,
 ): IBigMapActionResult {
     const feature = bigMapUpgradeUnlock(config, unlock);
-    if (!feature.unlocked) return { ok: false, reason: feature.reason };
+    if (!feature.unlocked) return { ok: false, reject: { code: BigMapRejectCode.Locked, reason: feature.reason } };
     const instance = state.buildings.find((item) => item.instanceId === instanceId);
-    if (!instance) return { ok: false, reason: '建筑不存在' };
+    if (!instance) return { ok: false, reject: { code: BigMapRejectCode.BuildingMissing } };
     const levels = config.levels.get(instance.buildingId);
     const next = levels?.get(instance.level + 1);
-    if (!next) return { ok: false, reason: '已达到最高等级' };
+    if (!next) return { ok: false, reject: { code: BigMapRejectCode.MaxLevel } };
     if (state.queues.some((queue) => queue.state === BigMapQueueState.Building
         && queue.instanceId === instanceId)) {
-        return { ok: false, reason: '该建筑正在升级中' };
+        return { ok: false, reject: { code: BigMapRejectCode.Upgrading } };
     }
     //主城之外：不得超过主城当前等级，也不得低于前置建筑等级。
     if (instance.buildingId !== config.mainBuildingId) {
         const mainLevel = bigMapMainLevel(config, state);
         if (instance.level + 1 > mainLevel) {
-            //玩家语：说清「卡在哪一级」，不要只丢一句「受主城等级限制」。
-            return { ok: false, reason: `主城 Lv.${mainLevel} 才能升到 Lv.${instance.level + 1}` };
+            //说清「卡在哪一级」，别只丢一句「受主城等级限制」。
+            return {
+                ok: false,
+                reject: {
+                    code: BigMapRejectCode.MainLevelGate,
+                    mainLevel,
+                    targetLevel: instance.level + 1,
+                },
+            };
         }
     }
     //前置建筑是列表（策划表 `baseBuildingLevel.preBuild`）：主城升 2 级就要求
@@ -393,14 +435,22 @@ export function bigMapCanUpgrade(
     for (const pre of next.preBuild) {
         const built = state.buildings.find((item) => item.buildingId === pre.id);
         if (!built || built.level < pre.level) {
-            const preName = config.buildings.get(pre.id)?.name ?? '前置建筑';
-            return { ok: false, reason: `需先将${preName}升到 ${pre.level} 级` };
+            return {
+                ok: false,
+                reject: {
+                    code: BigMapRejectCode.PreBuildGate,
+                    name: config.buildings.get(pre.id)?.name ?? '',
+                    level: pre.level,
+                },
+            };
         }
     }
-    if (!bigMapFreeQueueSlot(state)) return { ok: false, reason: '建造队列已满' };
-    const lack = checkResources ? bigMapMissingRes(config, state, next) : '';
-    if (lack) return { ok: false, reason: `资源不足：${lack}` };
-    return { ok: true, reason: '' };
+    if (!bigMapFreeQueueSlot(state)) return { ok: false, reject: { code: BigMapRejectCode.QueueFull } };
+    if (checkResources) {
+        const missing = bigMapMissingResList(config, state, next);
+        if (missing.length > 0) return { ok: false, reject: { code: BigMapRejectCode.ResourceShort, missing } };
+    }
+    return { ok: true, reject: null };
 }
 
 //------------------------------------------------------------------ 提交动作
@@ -428,7 +478,7 @@ export function bigMapStartBuild(
     const cost = config.levels.get(buildingId).get(1);
     return {
         ok: true,
-        reason: '',
+        reject: null,
         state: {
             ...state,
             res: payRes(state.res, cost),
@@ -460,7 +510,7 @@ export function bigMapStartUpgrade(
     const next = config.levels.get(instance.buildingId).get(instance.level + 1);
     return {
         ok: true,
-        reason: '',
+        reject: null,
         state: {
             ...state,
             res: payRes(state.res, next),
@@ -485,7 +535,7 @@ export function bigMapCancelQueue(
 ): IBigMapActionResult {
     const slot = state.queues.find((item) => item.slotIndex === slotIndex);
     if (!slot || slot.state !== BigMapQueueState.Building) {
-        return { ok: false, reason: '该队列没有进行中的建造' };
+        return { ok: false, reject: { code: BigMapRejectCode.QueueIdle } };
     }
     const cost = config.levels.get(slot.buildingId)?.get(slot.targetLevel);
     const rate = config.queue.cancelReturnRate;
@@ -497,7 +547,7 @@ export function bigMapCancelQueue(
     }
     return {
         ok: true,
-        reason: '',
+        reject: null,
         state: {
             ...state,
             res,

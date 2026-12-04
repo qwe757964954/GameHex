@@ -66,7 +66,7 @@ export enum TerritoryIntent {
 
 export type TerritoryIntentEvent =
     | { readonly kind: TerritoryIntent.SiteTap | TerritoryIntent.RandomTap; readonly cellId: number }
-    | { readonly kind: TerritoryIntent.EnterBattle; readonly payload: import('./TerritoryModel').ITerritoryNavigateBattlePayload }
+    | { readonly kind: TerritoryIntent.EnterBattle; readonly payload: ITerritoryNavigateBattlePayload }
     | { readonly kind: TerritoryIntent.Chapter; readonly offset: number }
     /**
      * 章节选择弹窗里点了某一行 ⇒ 按 `chapterId` 直接切（`chapter` 只够「翻一页」）。

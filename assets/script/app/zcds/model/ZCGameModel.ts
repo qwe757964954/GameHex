@@ -325,7 +325,6 @@ export class ZCGameModel {
     /** 模型能力表：各系统 context 从这里取子集，见 `IZCModelServices`。*/
     private readonly services: IZCModelServices;
     private readonly movement: ZCMovementSystem;
-    private aiArtifactWaterStarted = false;
     private readonly economyContext: ZCEconomyContext;
     private readonly definitions: ReadonlyMap<string, ZCUnitDefinition>;
     /** 静态技能/星级修正按阵营隔离并预计算，tick 内不再分配临时对象。*/
@@ -1126,6 +1125,7 @@ export class ZCGameModel {
             hexActivations: this.presentation.hexActivations,
             neutralRewards: this.presentation.neutralRewards,
             skillAnnounces: this.presentation.skillAnnounces,
+            artifactCasts: this.presentation.artifactCasts,
             captainRespawns: this.captainRespawnMap(),
         };
     }
@@ -1189,10 +1189,7 @@ export class ZCGameModel {
 
     /** 一次性表现通知的唯一消费入口；由对局编排层取走后交给动态渲染。*/
     drainPresentationEvents(): ZCBattlePresentationEvents {
-        const aiArtifactWaterStarted = this.aiArtifactWaterStarted;
-        this.aiArtifactWaterStarted = false;
         return {
-            ...(aiArtifactWaterStarted ? { aiArtifactWaterStarted } : {}),
             buildingShakes: this.presentation.drainBuildingShakes(),
             buildingDestructions: this.presentation.drainBuildingDestructions(),
             monsterDeaths: this.presentation.drainMonsterDeaths(),
@@ -1921,6 +1918,7 @@ export class ZCGameModel {
         // 释放技能：神器是全局技，没有落点 ⇒ `params` 不传（协议注明「如无不用传」）。
         //  这一拍照常现在发：协议里的"施法"是玩家动作，不是结算时刻。
         this.pushFrameEvent(ZCOwner.Player, FRAME_OP_SKILL, []);
+        // 玩家自己播全屏水浪，**不出横栏**（横栏是给「看不到动画的敌方」补的位，自己再来一条是重复提示）。
         return this.success(`神器【${this.rules.artifactName}】发动！`);
     }
 
@@ -2006,9 +2004,11 @@ export class ZCGameModel {
             }
             if (this.developedCount(owner) === 0 || !ZCArtifactSystem.activate(state, artifact).ok) continue;
             this.pushFrameEvent(owner, FRAME_OP_SKILL, []);
+            // 敌方释放全屏序列帧神器时**不播特效**（只有本地玩家播，见 `playArtifactWater`），
+            // 改由这条横栏表达「谁 使用了神器 【什么】」；伤害结算照旧走 `pendingAt`。
+            this.presentation.pushArtifactCast({ now, owner, artifactName: artifact.name });
             if (artifact.effectType === ZCArtifactEffectType.FreezeDamage) {
                 state.pendingAt.push(now + ZC_ARTIFACT_WATER_IMPACT_SECONDS);
-                this.aiArtifactWaterStarted = true;
             } else {
                 state.effectUntil = now + artifact.effectSeconds;
             }
@@ -2033,7 +2033,6 @@ export class ZCGameModel {
         this.matchWinner = null;
         this.territoryCountsReady = false;
         this.territoryCounts.clear();
-        this.aiArtifactWaterStarted = false;
         this.state = ZCSnapshotCodec.createInitialState(this.config, this.random);
         // 同 `restoreOrCreateState`：新开一局，AI 时钟预置成一个完整间隔，首格不被 openGrideTime 拖后。
         this.state.aiClock = this.aiDevelopIntervalSeconds;

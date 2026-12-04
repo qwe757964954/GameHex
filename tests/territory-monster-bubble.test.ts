@@ -2,10 +2,12 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import {
+    TERRITORY_MONSTER_BUBBLE_FONT_SIZE,
     TERRITORY_MONSTER_BUBBLE_GAP,
     TERRITORY_MONSTER_BUBBLE_HEAD_RATIO,
     TERRITORY_MONSTER_BUBBLE_HEIGHT,
     TERRITORY_MONSTER_BUBBLE_HIDE_SECONDS,
+    TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT,
     TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS,
     territoryMonsterBubbleLift,
     territoryMonsterBubbleVisible,
@@ -15,6 +17,7 @@ import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/Terr
 import {
     TERRITORY_DECORATION_BUBBLE_MAX_WIDTH,
     TERRITORY_DECORATION_BUBBLE_MIN_WIDTH,
+    TERRITORY_DECORATION_BUBBLE_TEXT_Y,
 } from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
 import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
@@ -135,6 +138,7 @@ class FakeLabel {
     fontSize = 0;
     lineHeight = 0;
     isBold = false;
+    spacingX = 0;
     horizontalAlign = 0;
     verticalAlign = 0;
     overflow = 0;
@@ -316,9 +320,38 @@ test('★★ 建气泡：白底九宫格 + 纯黑字不描边，挂在徽标层�
     assert.equal(label.enableOutline, false, '黑字不要描边：1px 描边会把 16 号字的笔画糊成一团');
     assert.equal(label.outlineWidth, 0, '关掉描边时宽度也要归零，别留个「关不干净」的尾数');
     assert.equal(label.overflow, FakeLabel.Overflow.SHRINK, '量完宽要切回 SHRINK 兜底，别让长文案溢出圆角');
-    assert.ok(label.fontSize > 0 && label.lineHeight >= label.fontSize, '字号 / 行高都要写死，不能吃默认值');
+    // 2026-12-04 用户：「野怪的文案……要和推土机的一致」⇒ 逐项与装饰建筑那只对齐。
+    assert.equal(label.fontSize, TERRITORY_MONSTER_BUBBLE_FONT_SIZE, '字号同源（装饰气泡引的就是这两个常量）');
+    assert.equal(label.lineHeight, TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT, '行高同源');
+    assert.equal(label.isBold, true, '粗细同源：两只都是加粗');
+    assert.equal(label.spacingX, 0, '字距 0（编号胶囊的 -1 是给 `1-1` 收紧的，别继承）');
+    assert.equal(label.horizontalAlign, FakeLabel.HorizontalAlign.CENTER, '横向居中');
+    assert.equal(label.verticalAlign, FakeLabel.VerticalAlign.CENTER, '纵向居中');
+    // 光有 `verticalAlign = CENTER` 还不够：文字框本身要坐在**白框主体**中心，
+    // 否则居中的是「含尖角的气泡」⇒ 字整体矮 4px（截图里那句就是这么偏下的）。
+    const textNode = bubble.children[0] as FakeNode;
+    assert.equal(textNode.position.y, TERRITORY_DECORATION_BUBBLE_TEXT_Y,
+        '字块落点与装饰气泡同一个常量（白框主体中心）');
 
     harness.view.clear();
+});
+
+test('★★两族白气泡是同一套字：字号 / 行高 / 落点都引同一批常量', () => {
+    const stationSrc = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
+    // 同源的三件：字号、行高（装饰气泡直接引野怪那两个常量）、落点（野怪直接引装饰的 TEXT_Y）。
+    for (const name of [
+        'TERRITORY_MONSTER_BUBBLE_FONT_SIZE',
+        'TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT',
+        'TERRITORY_DECORATION_BUBBLE_TEXT_Y',
+    ]) {
+        assert.ok(stationSrc.includes(name), `装饰气泡必须引 ${name}`);
+        assert.ok(VIEW_SRC.includes(name), `野怪气泡必须引 ${name}`);
+    }
+    // 颜色：两边都是纯黑。一边读主题色（深棕）另一边黑，就是 12-03 那次漂移的重演。
+    assert.equal((VIEW_SRC.match(/Color\.BLACK/g) ?? []).length, 1, '野怪气泡只有一处取色，且必须是纯黑');
+    assert.ok(stationSrc.includes('this.badgeLabel.color = Color.BLACK;'), '装饰气泡同样是纯黑');
+    assert.ok(!/this\.badgeLabel\.color = TERRITORY_COLORS\.mapLabelText/.test(stationSrc),
+        '说明气泡不许再回深棕字（奶白底上黑字已经够、深棕会发灰）');
 });
 
 test('★★ 跟拍：气泡按同一拍的怪物落点算高度，巡逻时不许脱拍', () => {

@@ -8,10 +8,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BigMapModel } from '../assets/script/app/bigmap/application/BigMapModel';
 import { BigMapCampRepository } from '../assets/script/app/bigmap/application/BigMapCampRepository';
-import { createMemoryBigMapStorage, BIGMAP_SAVE_KEY } from '../assets/script/app/bigmap/application/BigMapSaveKeys';
+import { createMemoryBigMapStorage, BIGMAP_STATE_SLOT } from '../assets/script/app/bigmap/application/BigMapSaveKeys';
 import type { IBigMapStorage, IBigMapModelDeps } from '../assets/script/app/bigmap/application/BigMapModel';
 import type { IBigMapCityRankBoard } from '../assets/script/app/bigmap/model/BigMapRank';
-import type { IBigMapConfig } from '../assets/script/app/bigmap/model/BigMapTypes';
+import { BigMapQueueState, type IBigMapConfig } from '../assets/script/app/bigmap/model/BigMapTypes';
 import { bigMapPlotHexId } from '../assets/script/app/bigmap/model/BigMapBase';
 import {
     exportBigMapLayout,
@@ -55,7 +55,7 @@ function makeHarness(
         config,
         layout,
         storage,
-        saveKey: BIGMAP_SAVE_KEY,
+        saveKey: BIGMAP_STATE_SLOT,
         adventureChapter: () => clock.chapter,
         now: () => clock.now,
         ...extra,
@@ -215,7 +215,7 @@ test('连打 4 次占领首城，并把占领结果写进存档', () => {
 
     // 重新构造一个 Presenter（模拟重进页面），占领结果必须还在。
     const reloaded = new BigMapModel({
-        config, storage, saveKey: BIGMAP_SAVE_KEY,
+        config, storage, saveKey: BIGMAP_STATE_SLOT,
         adventureChapter: () => 3, now: () => 1_000_000,
     });
     assert.equal(reloaded.cityView(101)!.state, 'occupied');
@@ -363,7 +363,7 @@ test('日程来自配置表：把开战时间推到 23:00，同一时刻就打�
     const late = new BigMapModel({
         config: lateConfig,
         storage: createMemoryBigMapStorage(),
-        saveKey: BIGMAP_SAVE_KEY,
+        saveKey: BIGMAP_STATE_SLOT,
         adventureChapter: () => 3,
         now: () => CLOCK_PREPARE,
     });
@@ -397,7 +397,7 @@ test('22:05 tick 出当日快照：一天只出一份，且能写进存档', () 
 
     // 持久化：关掉重进页面，昨天那份还在
     const reloaded = new BigMapModel({
-        config, storage, saveKey: BIGMAP_SAVE_KEY,
+        config, storage, saveKey: BIGMAP_STATE_SLOT,
         adventureChapter: () => 3, now: () => CLOCK_SNAPSHOT + 300,
     });
     assert.deepEqual(reloaded.daySnapshot(), snapshot);
@@ -460,9 +460,9 @@ test('野怪：可打、击杀后进 CD，视图给出倒计时', () => {
 });
 
 test('存档损坏时自动退回新档，不把报错抛给界面', () => {
-    const storage = createMemoryBigMapStorage({ [BIGMAP_SAVE_KEY]: '{这不是 json' });
+    const storage = createMemoryBigMapStorage({ [BIGMAP_STATE_SLOT]: '{这不是 json' });
     const presenter = new BigMapModel({
-        config, storage, saveKey: BIGMAP_SAVE_KEY,
+        config, storage, saveKey: BIGMAP_STATE_SLOT,
         adventureChapter: () => 3, now: () => 1_000_000,
     });
     assert.equal(presenter.base.buildings.length, 1);
@@ -484,13 +484,24 @@ test('脏存档里的非法建筑会被丢掉，主城缺失时自动补回', ()
                 { instanceId: 1, buildingId: 99999, level: 1, hexId: 3 },
                 { instanceId: 2, buildingId: 71002, level: 99, hexId: 3, stored: 1e9, lastTickAt: 1 },
             ],
-            queues: [{ slotIndex: 0, state: 1, buildingId: 99999, finishAt: 5 }],
+            queues: [
+                { slotIndex: 0, state: 1, buildingId: 99999, finishAt: 5 },
+                {
+                    slotIndex: 1, state: 1, buildingId: 71002, instanceId: 0,
+                    targetLevel: 999, anchorHexId: 999, startAt: 1, finishAt: 1_000_500,
+                },
+            ],
         },
-        battle: { occupiedCityIds: [101, 7777], clearedMonsterLevel: -3 },
+        battle: {
+            occupiedCityIds: [101, 7777],
+            clearedMonsterLevel: -3,
+            cityHp: { 101: 'x', 102: -5 },
+            cityWarScore: { 101: -5 },
+        },
     });
-    const storage = createMemoryBigMapStorage({ [BIGMAP_SAVE_KEY]: broken });
+    const storage = createMemoryBigMapStorage({ [BIGMAP_STATE_SLOT]: broken });
     const presenter = new BigMapModel({
-        config, storage, saveKey: BIGMAP_SAVE_KEY,
+        config, storage, saveKey: BIGMAP_STATE_SLOT,
         adventureChapter: () => 3, now: () => 1_000_000,
     });
     const buildings = presenter.base.buildings;
@@ -508,6 +519,15 @@ test('脏存档里的非法建筑会被丢掉，主城缺失时自动补回', ()
     // 资源变成合法数字，且被夹到上限内。
     const grain = presenter.resourceBar().find((item) => item.type === 'grain')!;
     assert.ok(Number.isFinite(grain.amount) && grain.amount >= 0);
+    // 队列目标等级与锚点同样要夹住：999 级会造出配置外的建筑，999 号格在建造区之外。
+    const queued = presenter.base.queues[1];
+    assert.equal(queued.state, BigMapQueueState.Building);
+    assert.equal(queued.targetLevel, Math.max(...config.levels.get(71002)!.keys()));
+    assert.equal(queued.anchorHexId, config.queue.plotRows * config.queue.plotCols - 1);
+    // 战斗表只留有限非负值：字符串剔除，负数夹到 0。
+    assert.equal(presenter.battle.cityHp[101], undefined);
+    assert.equal(presenter.battle.cityHp[102], 0);
+    assert.equal(presenter.battle.cityWarScore[101], 0);
 });
 
 

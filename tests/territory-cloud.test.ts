@@ -13,6 +13,7 @@ import {
     TERRITORY_CLOUD_IDLE_SECONDS,
 } from '../assets/script/app/territory/model/TerritoryCloudIdle';
 import * as layout from '../assets/script/app/territory/model/TerritoryMapLayout';
+import { decodePngRgba } from './helpers/png-alpha';
 import {
     TERRITORY_CLOUD_ART_HEIGHT,
     TERRITORY_CLOUD_ART_OFFSET_Y,
@@ -20,6 +21,8 @@ import {
     TERRITORY_CLOUD_BODY_HEIGHT,
     TERRITORY_CLOUD_BODY_WIDTH,
     TERRITORY_CLOUD_CLAIM_SLACK_PX,
+    TERRITORY_CLOUD_VARIANT_CULL_EDGE,
+    TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO,
     TERRITORY_CLOUD_DISSOLVE_BODY_SCALE,
     TERRITORY_CLOUD_DISSOLVE_BURST_ANCHOR_Y,
     TERRITORY_CLOUD_DISSOLVE_BURST_END,
@@ -2895,8 +2898,11 @@ test('视图：待机波真的摆起来了 —— 位移 <5px、缩放 <1，且�
 // ============================================================
 //
 // 用户口径（2026-12-01 第 87 批）：云和已解锁（或待银币激活）地块重叠、盖住地块面积
-// **50% 以上**时按重叠侧换 `cloud_idle_*`：上→2 / 右→3 / 下→1 / 左→4；多侧并列按
+// **过门槛**时按重叠侧换 `cloud_idle_*`：上→2 / 右→3 / 下→1 / 左→4；多侧并列按
 // 上 → 右 → 下 → 左。表里是**反侧**（缺的那瓣正是压着地块的那一瓣），别按直觉"修"成正侧。
+//
+// 门槛本身动过一次：50%（第 87 批）→ **25%**（2026-12-04 第 115 批，用户截图里那朵整云
+// 骑在地块下半却没换图）。见 §93.9。
 
 const BLOCK_TILE = { x: 0, y: 0 };
 
@@ -2921,6 +2927,59 @@ test('云块让位：四向映射 上→2 / 右→3 / 下→1 / 左→4（缺的
     assert.equal(blockVariantAt(0, -300), 0);
 });
 
+test('云块让位：四张变体的缺口按 PNG 实测（上下约 1/8 高、左右约 1/4 宽）', () => {
+    // 常量不是拍脑袋的：把四张图的 alpha 包围盒量一遍，和 `TERRITORY_CLOUD_VARIANT_CULL_EDGE`
+    // 对齐。美术重导（削得更深 / 更浅）时这条会红 —— 那正是要重新算"换哪张更划算"的时候。
+    const dir = 'assets/resources/image/territory/cloud/';
+    const box = (name: string) => {
+        const { width, height, pixels } = decodePngRgba(dir + name);
+        let left = width;
+        let right = -1;
+        let top = height;
+        let bottom = -1;
+        for (let y = 0; y < height; y += 1) {
+            for (let x = 0; x < width; x += 1) {
+                if (pixels[(y * width + x) * 4 + 3] <= 40) continue;
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
+            }
+        }
+        return { left, right, top, bottom };
+    };
+    // 云体画布恒 200×120、满幅参考边是 0 / 199（`cloud_body_0` 自己的左边有一像素抗锯齿，
+    // 不能拿它的 bbox 当基准，否则会量出 50 而不是 51）。
+    const edge = TERRITORY_CLOUD_VARIANT_CULL_EDGE;
+    assert.equal(edge[1].side, 'top');
+    assert.equal(edge[1].thickness, box('cloud_body_1.png').top - 0, '缺上 = 顶部空掉的行数');
+    assert.equal(edge[2].side, 'bottom');
+    assert.equal(edge[2].thickness, 119 - box('cloud_body_2.png').bottom, '缺下 = 底部空掉的行数');
+    assert.equal(edge[3].side, 'left');
+    assert.equal(edge[3].thickness, box('cloud_body_3.png').left - 0, '缺左 = 左侧空掉的列数');
+    assert.equal(edge[4].side, 'right');
+    assert.equal(edge[4].thickness, 199 - box('cloud_body_4.png').right, '缺右 = 右侧空掉的列数');
+    // 四个方向削得**不一样多**，这才需要"按能露出多少挑"，而不是"按方位挑"。
+    assert.ok(edge[3].thickness > edge[1].thickness * 2, '左右削的是上下的 3 倍多');
+    assert.ok(edge[4].thickness > edge[2].thickness * 2);
+});
+
+test('云块让位：压在右下角 ⇒ 换削得多的那张，不是方位兜底的 1', () => {
+    // 2026-12-04 第 116 批用户截图：整朵云骑在地块**右下**。方位口径算出来是「下」⇒
+    // `cloud_idle_1`（只削 16 行），地块照旧被压着一大片；同一条边距下缺左 / 缺右各削
+    // 51 / 53 列，露出来的地块是前者的三倍 ⇒ 改按"换完以后压住的地块最少"挑。
+    for (const [dx, dy] of [[55, -45], [45, -50], [60, -40], [70, -35]]) {
+        assert.equal(blockVariantAt(dx, dy), 3,
+            `云在右下 (${dx}, ${dy}) 应变 cloud_idle_3（缺左，横向让开一整条）`);
+    }
+    // 松一点也成立：只偏右下一点点时，仍按"下"削（兜底不变，形状更自然）。
+    assert.equal(blockVariantAt(0, -55), 1, '正下方仍是缺上');
+    // 换向要过 `TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO`：云把地块整块包住时，
+    // 削哪条边都只露十几像素 ⇒ 保留方位兜底（判上 = 2），别把云横着切一半。
+    assert.ok(TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO === 0.15);
+    assert.equal(blockVariantAt(0, 0), 2, '几乎整块包住 ⇒ 不改方向');
+});
+
 test('云块让位：多侧并列按 上 → 右 → 下 → 左', () => {
     // 选边就是按这张表扫的（严格大于才换边）⇒ 表本身也得钉住。
     assert.deepEqual([...cloud.TERRITORY_CLOUD_COVER_SIDE_PRIORITY], ['top', 'right', 'bottom', 'left']);
@@ -2932,13 +2991,22 @@ test('云块让位：多侧并列按 上 → 右 → 下 → 左', () => {
     assert.equal(blockVariantAt(96, 0), 3);
 });
 
-test('云块让位：门槛是地块面积的 50%（含等于）', () => {
-    // 云 200×120，地块 123×90（`HEX_GRID_FACE_*`）。地块半高 45、云半高 60
-    // ⇒ 云的下沿正好压到地块**中心线**时，重叠 = 123 × 45 = 地块面积的**一半**。
-    assert.equal(blockVariantAt(0, 60), 2, '正好 50% 要换（"50% 以上"含等于）');
-    assert.equal(blockVariantAt(0, 59), 2, '略多于 50% 要换');
-    assert.equal(blockVariantAt(0, 61), 0, '略少于 50% 不换');
-    assert.ok(cloud.TERRITORY_CLOUD_BLOCK_COVER_RATIO === 0.5, '门槛常量就是 0.5');
+test('云块让位：门槛是地块面积的 25%（含等于，2026-12-04 从 50% 降下来）', () => {
+    // 云 200×120，地块 123×90（`HEX_GRID_FACE_*`）⇒ 纵向重叠高 = 105 − |dy|，
+    // 25% = 22.5px ⇒ 分界在 |dy| = 82.5（旧门槛 50% 的分界是 dy = 60 = 云下沿压到地块中心线）。
+    assert.ok(cloud.TERRITORY_CLOUD_BLOCK_COVER_RATIO === 0.25, '门槛常量就是 0.25');
+    assert.equal(blockVariantAt(0, 83), 0, '盖住 24.4% 不换（再压深一点才让位）');
+    assert.equal(blockVariantAt(0, 82), 2, '盖住 25.6% 要换');
+    // 横向同一条算式：重叠宽 = 161.5 − |dx| ⇒ 分界在 130.75。
+    assert.equal(blockVariantAt(131, 0), 0, '横向盖住 24.8% 不换');
+    assert.equal(blockVariantAt(130, 0), 3, '横向盖住 25.6% 要换');
+    // 旧门槛那一档（云的下沿正好压到地块中心线 = 50%）现在当然还是"要换"：
+    // 降低门槛只放行更多朵，不许把原来的判定弄丢。
+    assert.equal(blockVariantAt(0, 60), 2, '正好 50% 仍然要换');
+    assert.equal(blockVariantAt(0, 61), 2, '略少于 50% 现在也换（这就是本次要修的那一档）');
+    // 真的够不着 ⇒ 一朵都不动（别把"擦一下角"也算成让位）。
+    assert.equal(blockVariantAt(0, 300), 0);
+    assert.equal(blockVariantAt(300, 0), 0);
 });
 
 test('云块让位：没有已解锁格 ⇒ 一朵都不换；铺法每朵的 variant 都在 0..4', () => {

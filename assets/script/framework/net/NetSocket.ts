@@ -36,14 +36,7 @@ export class NetSocket extends NetSocketBase {
     public get protoMgr() {
         return this._protoMgr;
     }
-    /**
-     * 断线重连弹窗是否正在显示。
-     *
-     * 源工程里这个值挂在 `GameStateRunning.getShowDisconnect()` 上，通过容器注入拿；
-     * Demo3.8 没有 GameStateRunning，改成由业务侧直接赋值（默认 false，与源工程未弹窗时一致）。
-     * 语义：弹窗已经弹出来了就别再切 reconnect 状态，避免重复走重连流程。
-     */
-    public showDisconnectDialog: boolean = false;
+    public businessPaused = false;
 
 
     /**成功回调 */
@@ -67,6 +60,8 @@ export class NetSocket extends NetSocketBase {
             t.resolve = null;
         }
         NetSocket.msgEventProxy.removeListener("reconnectSuccessAndLogin", this, this.sendData)
+        this.ClearAllRequest();
+        super.destroy();
     }
 
     public async connect(): Promise<boolean> {
@@ -83,16 +78,15 @@ export class NetSocket extends NetSocketBase {
     }
 
     public async reconnect(param?): Promise<boolean> {
-        let t = this
-        let isOk = await new Promise<boolean>((resolve, reject) => {
-            if (t.destroyed) {
+        if (this.destroyed || this.resolve) return false;
+        return new Promise<boolean>(resolve => {
+            this.resolve = resolve;
+            void this.switchTo(NetStateType.Reconnect, param).catch(error => {
+                this.error('重连状态切换失败', error);
+                if (this.resolve === resolve) this.resolve = null;
                 resolve(false);
-                return;
-            }
-            t.resolve = resolve;
-            t.switchTo(NetStateType.Reconnect, param);
-        })
-        return isOk;
+            });
+        });
     }
 
     protected onConnect(e: any): void {
@@ -115,12 +109,7 @@ export class NetSocket extends NetSocketBase {
         let t = this
         let state = t.getState()
         await state.work()
-        if (!state.isSwitchFinish) {
-            await new Promise<boolean>((resolve, reject) => {
-                while (!state.isSwitchFinish) { }
-                resolve(state.isSwitchFinish);
-            });
-        }
+        if (t.destroyed || t.getState() !== to) return;
         let lastStateType = from.stateName
         let nextStateType = to.stateName
 
@@ -148,7 +137,7 @@ export class NetSocket extends NetSocketBase {
             let tlRequest = t.tlRequest
             if (tlRequest.length > 0) {
                 let len = tlRequest.length
-                for (let i = len - 1; i > 0; i--) {
+                for (let i = len - 1; i >= 0; i--) {
                     let request = tlRequest[i]
                     if (request.messageName === NetSocket.heartbeatMsgName) {
                         tlRequest.splice(i, 1)
@@ -192,13 +181,19 @@ export class NetSocket extends NetSocketBase {
     }
 
     private tlRequest: NetworkRequest<any, any>[] = []
-    addNetworkRequest(request: NetworkRequest<any, any>, sendNow: boolean = false) {
+    addNetworkRequest(request: NetworkRequest<any, any>, sendNow: boolean = false, recoveryLogin: boolean = false) {
         if (request.cancelled) { request.returnToPool(); return false; }
+        if (this.businessPaused && !recoveryLogin) {
+            request.onReject('offline');
+            return false;
+        }
         if (sendNow) {
             let state = this.getState()
-            if (state != null) {
-                return state.addNetworkRequest(request)
+            if (state instanceof ConnectedNetState) {
+                return state.addNetworkRequest(request, true)
             }
+            request.onReject('offline');
+            return false;
         } else {
             let tlRequest = this.tlRequest
             tlRequest.push(request)
@@ -220,7 +215,7 @@ export class NetSocket extends NetSocketBase {
         }
 
         let state = this.getState()
-        if (t.isSending || !(state instanceof ConnectedNetState)) {
+        if (t.isSending || t.businessPaused || !(state instanceof ConnectedNetState)) {
             return false
         }
         t.isSending = true
@@ -239,7 +234,7 @@ export class NetSocket extends NetSocketBase {
                 continue;
             }
             state = this.getState()
-            if (!(state instanceof ConnectedNetState)) {
+            if (t.businessPaused || !(state instanceof ConnectedNetState)) {
                 t.tlRequest.unshift(request)
                 break
             }
@@ -286,13 +281,17 @@ export class NetSocket extends NetSocketBase {
 
 
     async switchTo(type: NetStateType, p1?: any, p2?: any, p3?: any) {
-        if (type == NetStateType.Reconnect && this.showDisconnectDialog && !p1) {
-            type = NetStateType.Idle
-        }
-        super.switchTo(type, p1 || type, p2, p3)
+        await super.switchTo(type, p1 || type, p2, p3);
     }
 
     private isSending = false;
+
+    pauseBusiness(): void {
+        this.businessPaused = true;
+        const dropped = this.tlRequest.filter(request => request.allowRetry === false);
+        this.tlRequest = this.tlRequest.filter(request => request.allowRetry !== false);
+        for (const request of dropped) request.onReject('offline');
+    }
 
     ReconnectNetStateToRestoreRequest(request: NetworkRequest<any, any>) {
         if (request.cancelled) { request.returnToPool(); return; }
@@ -308,13 +307,12 @@ export class NetSocket extends NetSocketBase {
     }
 
     ClearAllRequest() {
-        let tlRequest = this.tlRequest
-        if (tlRequest.length > 0) {
-            for (let request of tlRequest) {
-                request.onTimeOut()
-            }
+        const pending = this.tlRequest;
+        this.tlRequest = [];
+        for (const request of pending) {
+            request.cancel();
+            request.returnToPool();
         }
-        tlRequest.length = 0
     }
 
 }

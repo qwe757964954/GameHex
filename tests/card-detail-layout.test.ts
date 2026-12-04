@@ -771,6 +771,29 @@ test('解锁演出：成功弹窗盖上来时只登记不播，关掉回到详�
 });
 
 /**
+ * 2026-12-04 用户：「没看到技能解锁动画」（升级成功弹窗停了一会儿才关）。
+ *
+ * 关闸时排的那条 `SKILL_UNLOCK_HOLD_FALLBACK`（3s）本是「成功弹窗因美术缺失根本没弹出来」的保险。
+ * 但玩家看成功弹窗（等级 / 属性 / 增益条）本来就会超过 3s ⇒ 兜底一响就**在弹窗底下**把演出
+ * 整段演完，等真的 `onReveal` 回来手里已经空了，于是「关掉升级界面再播放」一次都看不到。
+ * 口径：**真的被盖住**就把兜底撤掉 —— `onReveal` 一定会来（`PopupManager._refreshCover`）。
+ */
+test('成功弹窗真的盖上来时撤掉兜底定时，演出留到关窗之后才起', () => {
+    const { page } = createPage();
+    page.holdSkillUnlock();
+    assert.equal(page.timers.length, 1, '关闸先排一条兜底');
+    assert.equal(page.timers[0].delay, 3, '兜底是 3s');
+
+    page.onCover();
+    assert.equal(page.timers.length, 0, '被盖住就不能再靠兜底：否则演出在弹窗底下演完');
+    assert.equal(page.unlockHeld, true, '闸门还关着，等 onReveal');
+
+    page.onReveal();
+    assert.equal(page.timers.length, 1, '重新露出才排放行');
+    assert.ok(Math.abs(page.timers[0].delay - 0.2) < 1e-6);
+});
+
+/**
  * 2026-12-03 用户：「卡牌升级界面 生命值和攻击力这类属性框也需要播放刷光特效，刷光，再刷新新的 UI 数字」。
  *
  * 病根同样是**顺序**：升级成功后控制器先 `confirm(新等级)` 再 `refresh()`，

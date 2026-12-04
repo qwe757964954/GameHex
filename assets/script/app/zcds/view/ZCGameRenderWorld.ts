@@ -21,6 +21,7 @@ import { ZCCardRevealView } from './ZCCardRevealView';
 import type { IZCBattlePresentationArt } from '../application/ZCBattleRuntimeContract';
 import { ZCGameLegendBannerView } from './ZCGameLegendBannerView';
 import { ZCGameKillBannerView } from './ZCGameKillBannerView';
+import { ZCGameArtifactBannerView } from './ZCGameArtifactBannerView';
 import { createZCSkillAnnounceNode, refreshZCSkillAnnounceFrame, renderZCSkillAnnounce, type IZCSkillAnnounceNode } from './ZCSkillAnnounceFx';
 import {
     zcSkillAnnounceProgress,
@@ -41,6 +42,7 @@ import type { ZCMatchConfig, ZCMatchMap } from '../model/ZCMatchConfig';
 import {
     ZCBuildingType,
     type DeepReadonly,
+    type ZCArtifactCast,
     type ZCBuildingCooldownState,
     type ZCCombatEvent,
     type ZCCardReveal,
@@ -87,6 +89,9 @@ const EMPTY_NEUTRAL_REWARDS: readonly Readonly<ZCNeutralReward>[] = [];
 
 /** 同理：老快照 / 测试桩构的帧没有 `skillAnnounces` 时的共享空数组。 不能在每帧那里写 `?? []` —— 那等于每帧 new 一个数组（工程禁 update 路径分配）。 */
 const EMPTY_SKILL_ANNOUNCES: readonly Readonly<ZCSkillAnnounce>[] = [];
+
+/** 同理：没有神器发动通报的共享空数组（同上，别在渲染里 `?? []`）。*/
+const EMPTY_ARTIFACT_CASTS: readonly Readonly<ZCArtifactCast>[] = [];
 
 /**
  * 一条技能特效路径「第一次取不到美术」之后，等多久还没到货才值得告警（战斗秒）。
@@ -229,6 +234,13 @@ interface ZCRenderWorldOptions {
      * 所以不进对象池，见 `renderKillBanners`。
     */
     killBannerPrefab?: Prefab | null;
+    /**
+     * 神器发动横栏 prefab；缺失 ⇒ 这一层表现整条跳过（伤害飘字照旧，不影响对局）。
+     *
+     * 全屏序列帧神器只给本地玩家播，其余席位靠这条横栏提示「谁 使用了神器 【什么】」，
+     * 与击杀横栏同样**一条**在场、单例常驻不进对象池，见 `renderArtifactBanners`。
+    */
+    artifactBannerPrefab?: Prefab | null;
     /**
      * 全屏演出层（HUD 根节点）。
      *
@@ -425,6 +437,14 @@ export class ZCGameRenderWorld {
     private killBannerNode: Node | null = null;
     private killBannerView: ZCGameKillBannerView | null = null;
     /**
+     * 神器发动横栏的单例常驻节点（非 ECS）。
+     *
+     * 与击杀横栏同一取舍：同一时刻只画最新一条，没有可并存的第二份 ⇒ 不进对象池，
+     * 没通报时只 `active = false` 留着节点，省一次实例化。
+    */
+    private artifactBannerNode: Node | null = null;
+    private artifactBannerView: ZCGameArtifactBannerView | null = null;
+    /**
      * 大招通报的节点，按通报 id 一对一。 
      * 不进对象池：一局最多 8 次、每次结构都随卡面/技能名变，池化反而要额外重置三层节点； 节点随通报过期就地销毁，天然不会跨局残留。
      */
@@ -513,6 +533,12 @@ export class ZCGameRenderWorld {
      * 单位条不进这个集合：`ZCUnitView.renderHealthBar` 本来就每帧调。
      */
     private readonly healthBarTrailHexes = new Set<number>();
+    /**
+     * 价格数字正在弹跳的地块（hexId 集合，平时为空）。
+     * 弹跳只有 `ZC_HEX_PRICE_PULSE_SECONDS`(0.26s)，`renderHexSystem` 又是 0.15s 节流
+     * ⇒ 与血条白条同一套：静态刷新时登记、每帧推进、播完出队。
+     */
+    private readonly pricePulseHexes = new Set<number>();
 
     /**
      * 兵种 id → idle 立绘缓存，传说横幅回退链用（`resolveLegendArt` / `resolveUnitFrame`）。
@@ -1065,9 +1091,11 @@ export class ZCGameRenderWorld {
         this.renderCardReveals(frame);
         this.renderLegendBanners(frame);
         this.renderKillBanners(frame);
+        this.renderArtifactBanners(frame);
         this.renderHexActivations(frame);
         this.renderDevelopableSpawns(frame);
         this.renderHealthBarTrails(frame);
+        this.renderPricePulses(frame);
         this.renderCaptainRespawns(frame);
         this.renderBuildingShakes(frame, events);
         this.renderBuildingDestructions(frame, events);
@@ -1555,6 +1583,53 @@ export class ZCGameRenderWorld {
     }
 
     /**
+     * 神器发动横栏（挂 `renderDynamic`）。
+     *
+     * 为什么不是特效：全屏水浪是转场级表现，四个席位都播会互相盖住，也看不出是谁放的 ⇒
+     * 只有本地玩家播序列帧（`ZCGameHUDView.playArtifactWater`），其余席位由这条横栏通报，
+     * 底板按 owner 取本色；玩家自己既播动画就不入队（模型侧只有敌方那一处 `pushArtifactCast`）。
+     * 与击杀横栏同一取舍：只显示最新一条、单例常驻、不进对象池。
+     */
+    renderArtifactBanners(frame: ZCGameRenderFrame): void {
+        const prefab = this.options.artifactBannerPrefab;
+        if (!prefab) {
+            if (this.artifactBannerNode) this.artifactBannerNode.active = false;
+            return;
+        }
+        let latest: Readonly<ZCArtifactCast> | null = null;
+        for (const cast of frame.artifactCasts ?? EMPTY_ARTIFACT_CASTS) {
+            if (!latest || cast.id > latest.id) latest = cast;
+        }
+        if (!latest) {
+            if (this.artifactBannerNode) this.artifactBannerNode.active = false;
+            return;
+        }
+        if (!this.artifactBannerNode) {
+            const node = instantiate(prefab);
+            const layer = this.options.overlayLayer;
+            node.setParent(layer);
+            node.setSiblingIndex(layer.children.length - 1);
+            node.layer = layer.layer;
+            // 位置 / 宽度由 ZCGameArtifactBannerView.render 每帧写，这里只清掉实例化残留。
+            node.setPosition(Vec3.ZERO);
+            node.setScale(Vec3.ONE);
+            node.name = 'ArtifactBanner';
+            this.artifactBannerNode = node;
+            const view = node.getComponent(ZCGameArtifactBannerView);
+            view.setOwnerNames(this.options.ownerNames);
+            this.artifactBannerView = view;
+        }
+        const node = this.artifactBannerNode;
+        const view = this.artifactBannerView;
+        if (!node || !view || !view.isValid) return;
+        const overlayLayer = this.options.overlayLayer;
+        const transform = overlayLayer ? overlayLayer.getComponent(UITransform) : null;
+        view.setLayout({ viewWidth: transform ? transform.width : 0, viewHeight: transform ? transform.height : 0 });
+        if (!node.active) node.active = true;
+        view.render(latest, this.visualTime(frame));
+    }
+
+    /**
      * 传说卡首次放大招的通报：在玩家名字列表下方纵向排队，形象 + 技能名一块。
      * 旧做法贴施法者格心，棋盘一拖就对不上、群战里三条会互相盖住；现在挂全屏演出层，锚点在列表底边。
      * 按 0/1/2 号位往下排，项间距 `ZC_SKILL_ANNOUNCE_STACK_GAP`、最多 `ZC_SKILL_ANNOUNCE_STACK_MAX` 条。
@@ -1817,6 +1892,10 @@ export class ZCGameRenderWorld {
         if (this.killBannerNode && this.killBannerNode.isValid) this.killBannerNode.destroy();
         this.killBannerNode = null;
         this.killBannerView = null;
+        // 神器发动横栏同理：单例常驻，不进 ECS / 对象池，必须显式销毁。
+        if (this.artifactBannerNode && this.artifactBannerNode.isValid) this.artifactBannerNode.destroy();
+        this.artifactBannerNode = null;
+        this.artifactBannerView = null;
         // 大招通报挂棋盘层、不进 ECS 也不进对象池，下面的遍历收不到，必须显式销毁并清表。
         for (const parts of this.skillAnnounceNodes.values()) {
             if (parts.root.isValid) parts.root.destroy();
@@ -1865,6 +1944,7 @@ export class ZCGameRenderWorld {
         this.buildingShakeHexes.clear();
         this.developableSpawnHexes.clear();
         this.healthBarTrailHexes.clear();
+        this.pricePulseHexes.clear();
         this.unitInterpolator.clear();
         this.wallGeometry.clear();
         if (this.unitOutlineCopyMaterial) this.unitOutlineCopyMaterial.destroy();
@@ -1963,6 +2043,9 @@ export class ZCGameRenderWorld {
             // 血条刚掉血 ⇒ 同样挂进逐帧集合（白条 0.13s < 静态刷新的 0.15s 节流）。
             if (view.isHealthBarTrailAnimating()) this.healthBarTrailHexes.add(state.id);
             else if (this.healthBarTrailHexes.size) this.healthBarTrailHexes.delete(state.id);
+            // 金币刚够买这一格 ⇒ 数字跳一次（每帧推进，播完出队）。
+            if (view.isPricePulsing()) this.pricePulseHexes.add(state.id);
+            else if (this.pricePulseHexes.size) this.pricePulseHexes.delete(state.id);
         }
     }
 
@@ -1990,6 +2073,21 @@ export class ZCGameRenderWorld {
         for (const hexId of this.healthBarTrailHexes) {
             const view = this.hexViewOf(hexId);
             if (!view || !view.advanceHealthBarTrail(now)) this.healthBarTrailHexes.delete(hexId);
+        }
+    }
+
+    /**
+     * 价格数字「刚买得起」的那一次弹跳每帧推进。
+     *
+     * 需求（2026-12-04）：「战斗中的金币充足时，切换成可购买状态时，数字跳动一次做切换动画」。
+     * 触发在 `ZCHexView.renderContent`（金币 `false → true` 的上升沿），这里只负责推帧。
+     */
+    private renderPricePulses(frame: ZCGameRenderFrame): void {
+        if (!this.pricePulseHexes.size) return;
+        const now = this.visualTime(frame);
+        for (const hexId of this.pricePulseHexes) {
+            const view = this.hexViewOf(hexId);
+            if (!view || !view.advancePricePulse(now)) this.pricePulseHexes.delete(hexId);
         }
     }
 

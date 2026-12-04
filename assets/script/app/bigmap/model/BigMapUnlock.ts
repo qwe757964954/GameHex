@@ -51,6 +51,34 @@ export function bigMapLocked(reason: string): IBigMapUnlockResult {
     return { unlocked: false, reason };
 }
 
+/**
+ * 解锁失败原因（玩家可见）的唯一出口 —— 判定分支只说「哪条没过」，文案在这里统一维护。
+ *
+ * 章节 / 开服天数 / 前置城池三条原因同时被 `BigMapBattle` 的攻城前置检查复用，故 export。
+ */
+export const BIGMAP_UNLOCK_TEXT = {
+    /** 建筑 / 城池：冒险章节未通关。 */
+    chapter: (chapter: number): string => `通关冒险第 ${chapter} 章解锁`,
+    /** 建筑 `unlockType = 2`：赛季开启天数未到。 */
+    openDay: (day: number): string => `开服第 ${day} 天解锁`,
+    /** 建筑 `unlockType = 3`：赛季小玩法积分购买。 */
+    seasonShop: '需在赛季小玩法商店购买',
+    /** 建筑升级功能：章节门槛。 */
+    upgradeChapter: (chapter: number): string => `通关冒险第 ${chapter} 章解锁建筑升级`,
+    /** 城池：本期开放层之外（军团 / 战盟）。 */
+    cityUnavailable: '联盟 / 战盟玩法本期未开放',
+    /** 城池：开服天数未到。 */
+    cityOpenDay: (day: number): string => `开服第 ${day} 天开放`,
+    /** 城池：前置城池未占领。 */
+    cityPrevNotOccupied: '需先占领前置城池',
+    /** 野怪：配了额外解锁条件，服务端口径未确认。 */
+    monsterRulePending: '野怪解锁条件待服务端确认',
+    /** 野怪：逐级挑战，需先通关上一级。 */
+    monsterPrevLevel: (level: number): string => `需先通关 ${level} 级野怪`,
+    /** 野怪：配表缺战斗信息。 */
+    monsterNoBattle: '野怪配置缺少战斗信息',
+} as const;
+
 /** 建筑解锁 —— 唯一来源是冒险章节通关（用户要求）。 */
 export function bigMapBuildingUnlock(
     building: IBigMapBuildingConfig,
@@ -63,15 +91,15 @@ export function bigMapBuildingUnlock(
         const day = Math.max(0, building.unlockParam);
         //同样：没拿到开服天数（`undefined`）就先放行，等服务器有字段再控制。
         if (context.openDay !== undefined && context.openDay < day) {
-            return bigMapLocked(`开服第 ${day} 天解锁`);
+            return bigMapLocked(BIGMAP_UNLOCK_TEXT.openDay(day));
         }
         return OK;
     }
     if (building.unlockType === 3) {
-        return bigMapLocked('需在赛季小玩法商店购买');
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.seasonShop);
     }
     if (building.unlockChapter > context.adventureChapter) {
-        return bigMapLocked(`通关冒险第 ${building.unlockChapter} 章解锁`);
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.chapter(building.unlockChapter));
     }
     return OK;
 }
@@ -90,7 +118,7 @@ export function bigMapUnlockedBuildings(
 export function bigMapUpgradeUnlock(config: IBigMapConfig, context: IBigMapUnlockContext): IBigMapUnlockResult {
     const chapter = config.queue.upgradeUnlockChapter;
     if (context.adventureChapter < chapter) {
-        return bigMapLocked(`通关冒险第 ${chapter} 章解锁建筑升级`);
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.upgradeChapter(chapter));
     }
     return OK;
 }
@@ -110,18 +138,18 @@ export function bigMapCityState(city: IBigMapCityConfig, context: IBigMapUnlockC
 
 /** 城池未解锁的具体原因（按「最容易被玩家理解」的顺序报告，一次只说一条）。 */
 export function bigMapCityUnlock(city: IBigMapCityConfig, context: IBigMapUnlockContext): IBigMapUnlockResult {
-    if (!city.available) return bigMapLocked('联盟 / 战盟玩法本期未开放');
+    if (!city.available) return bigMapLocked(BIGMAP_UNLOCK_TEXT.cityUnavailable);
     if (context.adventureChapter < city.unlockChapter) {
-        return bigMapLocked(`通关冒险第 ${city.unlockChapter} 章解锁`);
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.chapter(city.unlockChapter));
     }
     //开服天数没拿到（`undefined`）就不控制，城池按章节 / 前置城池放行 ——
     //服务器还没下发这个字段，先打开（2026-10-30 山猫口径）。字段到位后自动生效。
     //文案按「1 起、开服当天 = 1」写，与 `bigMapCamp.openDay` 的配表和详情面板保持一致。
     if (context.openDay !== undefined && context.openDay < city.openDay) {
-        return bigMapLocked(`开服第 ${city.openDay} 天开放`);
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.cityOpenDay(city.openDay));
     }
     if (city.prevCityId !== 0 && !context.occupiedCityIds.has(city.prevCityId)) {
-        return bigMapLocked('需先占领前置城池');
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.cityPrevNotOccupied);
     }
     return OK;
 }
@@ -148,18 +176,18 @@ export function bigMapMonsterUnlock(
     context: IBigMapUnlockContext,
 ): IBigMapUnlockResult {
     if (monster.battle) {
-        if (monster.battle.unlockType !== 0) return bigMapLocked('野怪解锁条件待服务端确认');
+        if (monster.battle.unlockType !== 0) return bigMapLocked(BIGMAP_UNLOCK_TEXT.monsterRulePending);
         //unlockType=0 只表示没有额外配表条件，逐级挑战仍受最高击杀等级约束。
         const preLevel = monster.level - 1;
         if (preLevel > context.maxClearedMonsterLevel) {
-            return bigMapLocked(`需先通关 ${preLevel} 级野怪`);
+            return bigMapLocked(BIGMAP_UNLOCK_TEXT.monsterPrevLevel(preLevel));
         }
         return OK;
     }
     const offline = monster.offlineBattle;
-    if (!offline) return bigMapLocked('野怪配置缺少战斗信息');
+    if (!offline) return bigMapLocked(BIGMAP_UNLOCK_TEXT.monsterNoBattle);
     if (offline.preLevel > context.maxClearedMonsterLevel) {
-        return bigMapLocked(`需先通关 ${offline.preLevel} 级野怪`);
+        return bigMapLocked(BIGMAP_UNLOCK_TEXT.monsterPrevLevel(offline.preLevel));
     }
     return OK;
 }

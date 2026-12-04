@@ -198,17 +198,17 @@ column= hexId % columns
 ```
 worldId worldName rows columns terrainSeed          → 世界头
 terrainOverrides                                     → 逐格 terrain
-cities: cityId anchorHexId hexIds ring               → IBigMapCitySite
+cities: cityId anchorHexId hexIds ring (+ rangeHex)  → IBigMapCitySite
 monsters: instanceId monsterId level anchorHexId hexIds
 bases:   baseId name isPlayer hexId ring power
 ```
 
-**不进世界**（`parseBigMapLayout` 会校验并保留，但 `IBigMapWorld` 不承载）：
-`layoutVersion` `rangeHex` `adjacentCityIds` `label` `blocked` `spawnZones` `points` `background`。
+**不进世界**：`layoutVersion` `adjacentCityIds` `label` `blocked` `spawnZones` `points` `background`。
+这些字段仍由 `parseBigMapLayout` 校验并保留，供编辑器/导出透传。
 
-其中最容易被误会的是 `rangeHex`：**势力范围当前只是布局标注**，游戏里的范围判定走
-`radiateCapacity` 距离（`bigMapWithinCityRange`）。刷了范围不等于游戏里生效 —— P1 联盟层做
-「范围染色 + 进出增益」时才接进规则。
+`rangeHex` 已随城池进入 `IBigMapWorld.cities[].rangeHex`，用于势力范围染色；规则判定仍以服务器
+`SlgGameInfo.toCampId` 为准（`toCampId = 0` 时回退 `radiateCapacity` 距离）。别在客户端用
+`rangeHex` 另起一套判定。
 
 导出的另一个坑：「世界 → 布局」是**有损**的。`exportBigMapLayout` 必须带上 `base`（原布局）
 才能把 `rangeHex`/`adjacentCityIds`/`label`/`blocked`/`spawnZones`/`points`/`background` 抄回来，
@@ -223,6 +223,9 @@ bases:   baseId name isPlayer hexId ring power
 | 连带：编辑器城池/野怪下拉为空 | `/api/bigmap-config` 的 `world` / `cities` / `monsters` 全走 `readRefRows`，同样读不到 ⇒ 返回 `null` / `[]` |
 | `bigMap.json` 的城 id 与现表**零交集** | 布局 `2001~2081`（81 座），`bigmapCity` 是 `101~401`（25 座），命中 0；野怪 `8001~8020` 完全对得上 |
 | `bigMap.json` 尺寸与配置表不一致 | 布局 `100×100`，`bigmapWorld` 是 `40×40` ⇒ `isBigMapLayoutCompatible` 判假，运行时回退种子生成（不白屏，但策划摆位全丢） |
+
+> **2026-12-04 现状**：世界 1 已允许布局尺寸覆盖配置（`withBigMapLayoutWorldSize`），
+> `bigMap.json` 的 81 座城通过 `label` 映射 campId；上表保留 10-21 的现场记录，不再代表当前行为。
 
 前三条是同一个根因；第四条修好对账后会让发布直接失败（这是**正确**行为，得先把城 id 对齐）。
 

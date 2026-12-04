@@ -86,7 +86,7 @@ test('主界面世界按钮走 Canvas 全屏入口，不再传主城父节点和
     assert.equal(calls[0].configs, context.configs);
     assert.equal(calls[0].options.parent, undefined);
     assert.equal(calls[0].options.bottomInset, undefined);
-    assert.equal(calls[0].options.navigation, host.navBar);
+    assert.equal(calls[0].options.navigation, host);
     assert.deepEqual(nav, [6]);
     calls[0].options.onClose?.();
     assert.deepEqual(nav, [6, 3]);

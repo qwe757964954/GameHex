@@ -15,6 +15,7 @@ import type { MainTerritoryMap } from '../assets/script/app/main/MainTerritoryMa
 import * as chestTypes from '../assets/script/app/main/ChestTypes';
 import * as battleStart from '../assets/script/app/battle/BattleStartModel';
 import {
+    TERRITORY_MAP_SCROLL_SECONDS,
     buildTerritoryMapLayout,
     territoryMapContentPaddingBottom,
     territoryMapContentPaddingTop,
@@ -252,6 +253,7 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
         cc,
         '../../core/asset/ResourceScope': { ResourceScope },
         '../territory/model/TerritoryMapLayout': {
+            TERRITORY_MAP_SCROLL_SECONDS,
             territoryMapContentPaddingBottom, territoryMapContentPaddingTop, territoryMapOffsetForCell,
         },
         '../territory/application/TerritoryTexts': { TERRITORY_TEXTS },
@@ -293,7 +295,8 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
     }, owner);
     EventMgr.instance.emit(mvcEvents.TerritoryUiEvent.Intent, { intent: { kind: 'focusLevel' } });
     const expected = territoryMapOffsetForCell(layout, 135, viewport);
-    assert.deepEqual(calls, [['stop'], [expected.x, expected.y, 0]]);
+    // 2026-12-03：时长不再恒 0（那是"跳过去"）⇒ 快速寻敌走平滑滚动，钉住同一个常量。
+    assert.deepEqual(calls, [['stop'], [expected.x, expected.y, TERRITORY_MAP_SCROLL_SECONDS]]);
     cellId = null;
     EventMgr.instance.emit(mvcEvents.TerritoryUiEvent.Intent, { intent: { kind: 'focusLevel' } });
     assert.equal(calls.length, 2);

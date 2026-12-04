@@ -159,6 +159,9 @@ function createEntryHarness() {
     class UIOpacity { opacity = 255; }
     class Page {
         node: FakeNode;
+        /** 底栏锚点：生产代码里由 `BigMapPageLayout` 的 Inspector 绑定提供。 */
+        dock = new FakeNode('DesignDock');
+        get navigationAnchor() { return { dock: this.dock, pageHeight: 1466 }; }
         initialize() {
             assert.equal(this.node.active, true, '准备阶段必须激活节点，让 Graphics 在绘制前初始化材质');
             return artReady;
@@ -200,6 +203,13 @@ function createEntryHarness() {
     const navigation = new FakeNode();
     navigation.addComponent(UITransform).height = 150;
     navigation.setParent(canvas);
+    //生产代码通过 `MainTabHost` 的绑定取底栏节点 / 高度 / Widget（不再运行期 getComponent）。
+    const tabHost = {
+        isValid: true,
+        navBar: navigation,
+        navBarHeight: 150,
+        borrowNavBar: () => ({ node: navigation, height: 150, release: () => undefined }),
+    };
     const source = readFileSync('assets/script/app/bigmap/application/BigMapEntry.ts', 'utf8');
     const code = ts.transpileModule(source, { compilerOptions: {
         module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
@@ -216,7 +226,9 @@ function createEntryHarness() {
                 instantiate: () => {
                     const node = new FakeNode('BigMapPage');
                     node.addComponent(UITransform); node.addComponent(Widget);
-                    node.addComponent(UIOpacity); node.addComponent(Page);
+                    node.addComponent(UIOpacity);
+                    const page = node.addComponent(Page);
+                    page.dock.setParent(node);
                     return node;
                 },
                 assetManager: { getBundle: () => ({ load: (_p: string, _t: unknown, cb: (e: null, a: unknown) => void) => cb(null, {}) }) },
@@ -236,7 +248,7 @@ function createEntryHarness() {
             if (name === './GameNetBigMapCampGateway') return { GameNetBigMapCampGateway: class {} };
             if (name === './NpcBigMapRankProvider') return { NpcBigMapRankProvider: class {} };
             if (name === './RemoteBigMapRankProvider') return { RemoteBigMapRankProvider: class {} };
-            if (name === './BigMapStorage') return { createBigMapStorage: () => ({}) };
+            if (name === './BigMapSaveKeys') return { BIGMAP_STATE_SLOT: 'state', createMemoryBigMapStorage: () => ({}) };
             if (name.endsWith('/MainRoleRow')) return { readRoleRow: () => null };
             // 世界页要按这个名字把根节点插到常驻 Popup 之前。
             if (name.endsWith('/PopupDef')) return { POPUP_ROOT_NAME: 'Popup' };
@@ -258,12 +270,12 @@ function createEntryHarness() {
         close(): void;
     };
     const entry = new Entry();
-    return { entry, navigation, canvas, popupRoot, finishArt, UIOpacity, mounts: () => navigationMounts };
+    return { entry, navigation, tabHost, canvas, popupRoot, finishArt, UIOpacity, mounts: () => navigationMounts };
 }
 
 test('美术准备期间隐藏线框页且不借走底栏，准备完成后一次显示成品页', async () => {
     const harness = createEntryHarness();
-    const opening = harness.entry.open({}, { navigation: harness.navigation });
+    const opening = harness.entry.open({}, { navigation: harness.tabHost });
     await new Promise((resolve) => setImmediate(resolve));
     try {
         assert.equal(harness.entry.root?.active, true);
@@ -281,7 +293,7 @@ test('美术准备期间隐藏线框页且不借走底栏，准备完成后一�
 
 test('世界页插在常驻 Popup 之下：服务端的 CmdTips 才弹得出来', async () => {
     const harness = createEntryHarness();
-    const opening = harness.entry.open({}, { navigation: harness.navigation });
+    const opening = harness.entry.open({}, { navigation: harness.tabHost });
     await new Promise((resolve) => setImmediate(resolve));
     harness.finishArt();
     await opening;
@@ -299,7 +311,7 @@ test('世界页插在常驻 Popup 之下：服务端的 CmdTips 才弹得出来'
 
 test('美术准备期间切走，迟到的准备完成不能激活旧页或借走新页底栏', async () => {
     const harness = createEntryHarness();
-    const opening = harness.entry.open({}, { navigation: harness.navigation });
+    const opening = harness.entry.open({}, { navigation: harness.tabHost });
     await new Promise((resolve) => setImmediate(resolve));
     const root = harness.entry.root;
     harness.entry.close();

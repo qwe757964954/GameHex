@@ -15,6 +15,7 @@ import {
 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { COMMON_TEXTS } from './CommonTexts';
 
 const { ccclass, property } = _decorator;
@@ -33,6 +34,9 @@ export interface ICommonTipsOptions {
     showCancel?: boolean;
     /** 是否显示右上角关闭按钮，默认 true */
     showClose?: boolean;
+    showSure?: boolean;
+    sureIntent?: string;
+    cancelIntent?: string;
     /**
      * 「点两次才算确认」：第一次点确定不关闭，只把确定按钮文案换成这个值，
      * 第二次点才走 `onSure` + 关闭。缺省 = 一次即确认。
@@ -104,12 +108,17 @@ export class CommonTips extends PopupBase {
     /** 「两次确认」是否已上膛：第一次点确定后为 true，第二次点才真的确认。 */
     private armed = false;
 
-    /** 应用参数并绑定按钮事件；每次打开都会走这里。 */
-    protected onOpen(userData?: ICommonTipsOptions): void {
-        this.apply(userData ?? { content: '' });
+    protected onInit(): void {
+        this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.sureButton.on(Button.EventType.CLICK, this.onSureClick, this);
+        this.cancelButton.on(Button.EventType.CLICK, this.onCancelClick, this);
     }
 
-    private apply(options: ICommonTipsOptions): void {
+    protected onOpen(userData?: ICommonTipsOptions): void {
+        this.render(userData ?? { content: '' });
+    }
+
+    render(options: ICommonTipsOptions): void {
         this.options = options;
         this.armed = false;
         const showCancel = options.showCancel !== false;
@@ -124,10 +133,7 @@ export class CommonTips extends PopupBase {
         // 单按钮模式：隐藏取消按钮，Layout 自动把确定按钮排到居中。
         this.cancelButton.active = showCancel;
         this.closeButton.active = showClose;
-
-        this.bindButton(this.closeButton, showClose, this.onCloseClick);
-        this.bindButton(this.sureButton, true, this.onSureClick);
-        this.bindButton(this.cancelButton, showCancel, this.onCancelClick);
+        this.sureButton.active = options.showSure !== false;
     }
 
     private onSureClick(): void {
@@ -138,26 +144,26 @@ export class CommonTips extends PopupBase {
             this.sureLabel.string = options.confirmAgainText;
             return;
         }
+        if (options?.sureIntent) {
+            EventMgr.instance.emit(options.sureIntent, undefined, this);
+            return;
+        }
         if (options?.onSure) options.onSure();
         this.close(PopupCloseReason.CloseButton);
     }
 
     private onCancelClick(): void {
+        const intent = this.options?.cancelIntent;
+        if (intent) {
+            EventMgr.instance.emit(intent, undefined, this);
+            return;
+        }
         if (this.options?.onCancel) this.options.onCancel();
         this.close(PopupCloseReason.CloseButton);
     }
 
     private onCloseClick(): void {
         this.closeByButton();
-    }
-
-    /** 统一绑定：需要显示时才注册，注册前先解绑，避免重复打开叠监听。 */
-    private bindButton(buttonNode: Node, enabled: boolean, handler: () => void): void {
-        if (!buttonNode.getComponent(Button)) {
-            console.warn(`[CommonTips] ${buttonNode.name} 上没有 cc.Button，点击不会有反应（检查 prefab 绑定）`);
-        }
-        buttonNode.off(Button.EventType.CLICK, handler, this);
-        if (enabled) buttonNode.on(Button.EventType.CLICK, handler, this);
     }
 
     protected onClose(_reason: PopupCloseReason): void {

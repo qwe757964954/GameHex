@@ -155,13 +155,14 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
     const intents: mvcEvents.BigMapIntent[] = [];
     EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => intents.push(event.intent), page);
     try {
+        // 建造页签只切页签，不再兼作「开/关建造菜单」：面板开合归锤子 / 队列卡 / 空白接收层，
+        // 页签点击不得派发意图（否则「空地打开面板」那条路径会被整块收掉）。
         layout.buildMenuButton.node.events.get('click')();
         layout.harvestButton.node.events.get('click')();
         layout.exploreButton.node.events.get('click')();
         layout.modeNode.events.get('click')();
         assert.deepEqual(JSON.parse(JSON.stringify(intents)), [
-            { kind: 'toggleBuildMenu' }, { kind: 'harvestAll' },
-            { kind: 'searchMonster' }, { kind: 'mode', mode: 'base' } ]);
+            { kind: 'harvestAll' }, { kind: 'searchMonster' }, { kind: 'mode', mode: 'base' } ]);
         const base = { ...page.data, ui: { ...page.data.ui, mode: 'base', buildMenuVisible: true } };
         layout.render(base);
         // 2026-11-11 用户口径：「基地界面隐藏 搜索icon，搜索icon 只在大地图显示」。
@@ -199,12 +200,19 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         const upgrade = layout.designCardButtons[0];
         upgrade.node.events.get('click')(upgrade);
         layout.baseBackButton.node.events.get('click')();
-        assert.deepEqual(JSON.parse(JSON.stringify(intents.splice(4))), [
+        assert.deepEqual(JSON.parse(JSON.stringify(intents.splice(3))), [
             { kind: 'build', buildingKind: 1 }, { kind: 'build', buildingKind: 2 },
             { kind: 'clear' }, { kind: 'plotTap', hexId: 17 }, { kind: 'mode', mode: 'world' },
         ]);
         assert.equal(layout.topHud.researchQueueValue.string, '—');
         assert.equal(layout.topHud.buildQueueValue.string, '0/0');
+
+        // 2026-12-04：空地入口把 `buildMenuVisible` 从关翻到开时，面板必须回到「建造」页，
+        // 不能停留在上次看过的「升级」页 —— 玩家点的是「在这儿建」，却看不到建造目录。
+        assert.equal(layout.designCardActions[0].string, '升级', '前置：此时仍在升级页');
+        layout.render({ ...base, plotDetails: new Map(), ui: { ...base.ui, buildMenuVisible: false } });
+        layout.render({ ...base, plotDetails: new Map(), ui: { ...base.ui, buildMenuVisible: true } });
+        assert.equal(layout.designCardActions[0].string, '建造', '空地打开面板必须回到建造页');
 
         // 验证点击图2（QueueCard）打开和收起图1（DesignDock）
         const normalBase = { ...page.data, ui: { ...page.data.ui, mode: 'base', buildMenuVisible: false } };
@@ -234,12 +242,16 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         layout.warButton.node.events.get('click')();
         assert.equal(toastMessage, '功能暂未开放', '点击战争按钮弹出功能暂未开放');
 
+        // 2026-12-04：入战锁定期收获按钮必须跟着置灰，即便 `canHarvest` 仍为 true；
+        // 否则同一屏里只有它一个「看起来能点」，点了又被 `sendIntent` 吞掉。
+        layout.render({ ...base, canHarvest: true, ui: { ...base.ui, enteringBattle: true, buildMenuVisible: false } });
+        assert.equal(layout.harvestButton.interactable, false, '入战锁定期收获按钮不得看起来可点');
         layout.render({ ...base, canHarvest: false, ui: { ...base.ui, enteringBattle: true, buildMenuVisible: false } });
         assert.equal(layout.harvestButton.interactable, false);
         layout.exploreButton.node.events.get('click')();
         layout.modeNode.events.get('click')();
         layout.buildEntryButton.node.events.get('click')();
-        assert.equal(intents.length, 4, '入战锁同时约束所有 Layout 输入');
+        assert.equal(intents.length, 3, '入战锁同时约束所有 Layout 输入');
         layout.render(page.data);
         assert.equal(layout.baseView.node.active, false);
         assert.equal(layout.designDock.active, false);
@@ -253,7 +265,7 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         // ⇒ 模式按钮只剩图标，「基地 / 大地图」四个字整条消失。文案显隐必须由 Layout 自己管。
         assert.equal(layout.modeLabel.node.active, true, '模式按钮的文案节点必须被代码打开');
         layout.exploreButton.node.events.get('click')();
-        assert.equal(intents.length, 5, '取消入战后恢复输入');
+        assert.equal(intents.length, 4, '取消入战后恢复输入');
     } finally { EventMgr.instance.offTarget(page); }
     page.layout.applyNavigationHeight(88);
     for (const name of ['InfoPanel', 'InfoDim', 'Toast', 'EnteringBattleMask']) assert.equal(fixture.findNode(name), undefined);

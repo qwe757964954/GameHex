@@ -34,6 +34,9 @@ import { registerRdVars } from '../rd/RdRegistry';
 import { GameNet } from '../net/GameNet';
 import { GameSocketBridge } from '../gm/GameSocketBridge';
 import { createWallPopupComposition } from './WallPopupComposition';
+import { createRoleSkinPopupComposition } from './RoleSkinPopupComposition';
+import { createTreasurePopupComposition } from './TreasurePopupComposition';
+import { createTowerPopupComposition } from './TowerPopupComposition';
 import { createCardPopupComposition } from './card/CardPopupComposition';
 import { createLeaguePopupComposition } from './LeaguePopupComposition';
 import { createLeagueCreatePopupComposition } from './LeagueCreatePopupComposition';
@@ -169,7 +172,10 @@ export class ProcedureBootstrap extends Component {
             createCardPopupComposition(manager.context, view) ?? createLeaguePopupComposition(manager.context, view)
                 ?? createLeagueCreatePopupComposition(manager.context, view)
                 ?? createLeagueDonatePopupComposition(manager.context, view)
-                ?? createWallPopupComposition(manager.context, view));
+                ?? createWallPopupComposition(manager.context, view)
+                ?? createRoleSkinPopupComposition(manager.context, view)
+                ?? createTreasurePopupComposition(manager.context, view)
+                ?? createTowerPopupComposition(manager.context, view));
     }
     private registerRoutes(manager: ProcedureManager): void {
         manager.registerRoute(GameRoute.Update, ProcedureUpdate);

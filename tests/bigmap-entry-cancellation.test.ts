@@ -11,6 +11,7 @@ import * as artifactPaths from '../assets/script/app/ArtPaths';
 // core 纯 TS：直接拿真源常量，别在桩里写死 'bigmap'（改名后断言要跟着红）。
 import * as BundleCatalog from '../assets/script/core/asset/BundleCatalog';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { withBigMapLayoutWorldSize } from '../assets/script/app/bigmap/model/BigMapLayout';
 
 test('加载配置期间切走页面，取消的世界入口不能稍后弹出覆盖新页', async () => {
     let finishConfig: (config: object) => void = () => undefined;
@@ -52,7 +53,6 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
         return loadAsset(path, type, options);
     };
     let role = { id: '9007199254740993', selectServerId: '1' };
-    const owners: unknown[] = [];
     const nodes: FakeNode[] = [];
     const presenters: FakePresenter[] = [];
     const events = new EventMgr();
@@ -118,7 +118,7 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
     let unlockRefreshes = 0;
     class FakePresenter {
         constructor(public deps: { config?: { world: { rows: number; cols: number } }; adventureChapter(): number;
-            canRequestBattle?: boolean }) { presenters.push(this); }
+            canRequestBattle?: boolean; selfRoleId?: string }) { presenters.push(this); }
         initializeSlg(): Promise<boolean> { slgRequests += 1; return slgWait; }
         refreshUnlockContext(): void { unlockRefreshes += 1; }
         dispose(): void {}
@@ -167,8 +167,9 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
             },
         } };
         if (name === './BigMapConfigLoader') return { loadBigMapConfig: () => config };
+        if (name === '../model/BigMapLayout') return { withBigMapLayoutWorldSize };
         if (name === './BigMapLayoutLoader') return { loadBigMapLayout: () => layout };
-        if (name === './BigMapStorage') return { createBigMapStorage: (owner: unknown) => { owners.push(owner); return {}; } };
+        if (name === './BigMapSaveKeys') return { BIGMAP_STATE_SLOT: 'state', createMemoryBigMapStorage: () => ({}) };
         if (name.endsWith('/GameNet')) return { GameNet: { instance: {} } };
         if (name === './BigMapModel') return { BigMapModel: FakePresenter };
         if (name === './BigMapController') return { BigMapController: class { resources = createControllerResources(context);
@@ -193,7 +194,7 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
         open(configs: object): Promise<void>; close(): void; isOpen: boolean;
     };
     const entry = new Entry();
-    return { entry, context, owners, presenters, nodes, routes, preloads, detailCallbacks,
+    return { entry, context, presenters, nodes, routes, preloads, detailCallbacks,
         cancelledEnters, assetLoads,
         setChapters(chapters: readonly number[] | null) {
             chapterSnapshot = chapters ? { idleTime: 0, chapters: [...chapters] } : null;
@@ -242,14 +243,14 @@ test('SLG 同步与页面准备并行，缺少服务端回包不阻塞世界显�
     }
 });
 
-test('入口把精确角色与区服交给存档', async () => {
+test('入口把角色身份交给模型，换号重开时关闭旧页', async () => {
     const h = createOwnerHarness();
     await h.entry.open({});
-    assert.equal(JSON.stringify(h.owners[0]), JSON.stringify({ roleId: '9007199254740993', serverId: '1' }));
+    assert.equal(h.presenters[0].deps.selfRoleId, '9007199254740993');
     h.switchRole('B', '2');
     await h.entry.open({});
     assert.equal(h.nodes[0].isValid, false, '换号重开时关闭旧角色页面');
-    assert.equal(JSON.stringify(h.owners[1]), JSON.stringify({ roleId: 'B', serverId: '2' }));
+    assert.equal(h.presenters[1].deps.selfRoleId, 'B');
     h.entry.close();
 });
 
@@ -302,7 +303,7 @@ test('配置加载期间切号，旧入口不创建页面和存档适配器', as
     finish({});
     await opening;
     assert.equal(h.nodes.length, 0);
-    assert.equal(h.owners.length, 0);
+    assert.equal(h.presenters.length, 0);
 });
 
 test('页面加载期间切号，旧页面不能在加载完成后显示', async () => {
@@ -326,8 +327,8 @@ test('旧入口仍在加载时新角色重新打开，旧回调不会取消新�
     const second = h.entry.open({});
     finish({});
     await Promise.all([first, second]);
-    assert.equal(h.owners.length, 1);
-    assert.equal(JSON.stringify(h.owners[0]), JSON.stringify({ roleId: 'B', serverId: '2' }));
+    assert.equal(h.presenters.length, 1);
+    assert.equal(h.presenters[0].deps.selfRoleId, 'B');
     assert.equal(h.entry.isOpen, true);
     h.entry.close();
 });
@@ -341,7 +342,7 @@ test('布局加载期间换服，旧入口不创建页面和存档适配器', as
     finish(null);
     await opening;
     assert.equal(h.nodes.length, 0);
-    assert.equal(h.owners.length, 0);
+    assert.equal(h.presenters.length, 0);
 });
 
 test('大地图按服务端章节集合的最高章算冒险进度，不受本地「上次所在章节」影响', async () => {
@@ -389,7 +390,7 @@ test('旧角色页面初始化期间新角色重开，旧初始化完成不关�
     assert.equal(h.nodes[1].isValid, true);
     assert.equal(h.nodes[1].active, true);
     assert.equal(h.entry.isOpen, true);
-    assert.equal(JSON.stringify(h.owners[1]), JSON.stringify({ roleId: 'B', serverId: '2' }));
+    assert.equal(h.presenters[1].deps.selfRoleId, 'B');
     h.entry.close();
 });
 
@@ -417,7 +418,7 @@ test('大地图回包后把统一预加载移交战斗入口', async () => {
 
 
 test('入口按正式布局尺寸创建模型，不修改共享配置快照', async () => {
-    const source = { world: { rows: 40, cols: 40 } };
+    const source = { world: { worldId: 1, rows: 40, cols: 40 } };
     const h = createOwnerHarness(Promise.resolve(source), Promise.resolve({ rows: 100, columns: 100 }));
     await h.entry.open({});
     assert.equal(h.presenters.length, 1);

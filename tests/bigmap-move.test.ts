@@ -57,7 +57,7 @@ test('主城搬到空格：只换 hexId，等级 / 存量 / 资源一样不动',
 
     const target = bigMapPlotHexId(0, 0, config.queue.plotCols);
     const moved = bigMapMove(config, before, main.instanceId, target);
-    assert.equal(moved.ok, true, moved.reason);
+    assert.equal(moved.ok, true);
 
     const after = moved.state!;
     const afterMain = after.buildings.find((item) => item.instanceId === main.instanceId)!;
@@ -85,7 +85,7 @@ test('目标格被别的建筑占住：拒绝，且原状态原样返回', () =>
     const main = state.buildings.find((item) => item.buildingId === MAIN)!;
     const check = bigMapCanMove(config, state, main.instanceId, fieldHex);
     assert.equal(check.ok, false);
-    assert.match(check.reason, /已有建筑/);
+    assert.equal(check.reject.code, bigMapTypes.BigMapRejectCode.PlotOccupied);
 
     const result = bigMapMove(config, state, main.instanceId, fieldHex);
     assert.equal(result.ok, false);
@@ -103,7 +103,7 @@ test('「在建」的格子也算占位：不能把建筑搬进正在施工的�
     const main = state.buildings.find((item) => item.buildingId === MAIN)!;
     const check = bigMapCanMove(config, state, main.instanceId, fieldHex);
     assert.equal(check.ok, false);
-    assert.match(check.reason, /已有建筑/);
+    assert.equal(check.reject.code, bigMapTypes.BigMapRejectCode.PlotOccupied);
 });
 
 test('越界 / 同格 / 实例不存在：全部拒绝并给原因', () => {
@@ -113,19 +113,19 @@ test('越界 / 同格 / 实例不存在：全部拒绝并给原因', () => {
 
     const outOfRange = bigMapCanMove(config, state, main.instanceId, plotSize);
     assert.equal(outOfRange.ok, false);
-    assert.match(outOfRange.reason, /超出建造区/);
+    assert.equal(outOfRange.reject.code, bigMapTypes.BigMapRejectCode.PlotOutOfRange);
 
     const negative = bigMapCanMove(config, state, main.instanceId, -1);
     assert.equal(negative.ok, false);
-    assert.match(negative.reason, /超出建造区/);
+    assert.equal(negative.reject.code, bigMapTypes.BigMapRejectCode.PlotOutOfRange);
 
     const same = bigMapCanMove(config, state, main.instanceId, CENTER);
     assert.equal(same.ok, false);
-    assert.match(same.reason, /已经在这个位置/);
+    assert.equal(same.reject.code, bigMapTypes.BigMapRejectCode.SamePosition);
 
     const missing = bigMapCanMove(config, state, 9999, bigMapPlotHexId(1, 1, config.queue.plotCols));
     assert.equal(missing.ok, false);
-    assert.match(missing.reason, /不存在/);
+    assert.equal(missing.reject.code, bigMapTypes.BigMapRejectCode.BuildingMissing);
 });
 
 test('Presenter 离线态：requestMove 走本地分支，换格后落盘', async () => {

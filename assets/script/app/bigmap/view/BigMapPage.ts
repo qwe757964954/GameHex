@@ -18,6 +18,7 @@ import { BigMapCityPopup, type IBigMapCityPopupContent } from './BigMapCityPopup
 import { BigMapInfoPopup, type IBigMapInfoPopupContent } from './BigMapInfoPopup';
 import type { IBigMapPlotCardContent } from './BigMapPlotCard';
 import { BigMapPageLayout } from './BigMapPageLayout';
+import type { IBigMapNavigationAnchor } from './BigMapNavigation';
 import { BIGMAP_TOP_HUD_HEIGHT } from './BigMapTopHudTypes';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -92,6 +93,13 @@ export class BigMapPage extends Component {
         this.ready = true;
         this.render(this.data);
         EventMgr.instance.emit(BigMapUiEvent.Ready);
+    }
+
+    /** 底栏挂载锚点：`DesignDock` 与页面高度都取自 `BigMapPageLayout` 的 Inspector 绑定。 */
+    get navigationAnchor(): IBigMapNavigationAnchor | null {
+        const layout = this.layout;
+        const dock = layout ? layout.dockNode : null;
+        return dock ? { dock, pageHeight: layout.pageHeight } : null;
     }
 
     private async loadPageLayout(): Promise<void> {
@@ -293,12 +301,11 @@ export class BigMapPage extends Component {
         const lordRole = lordId ? city.campRoles.find((role) => role.roleId === lordId) : undefined;
         return {
             hasPlayerActions: city.isServerCamp,
-            title: city.name,
             openingText: city.state === BigMapCityState.Unavailable || city.state === BigMapCityState.Locked
                 ? formatBigMapCityOpening(city.campConfig?.openDay ?? 0) : '',
             buffs: desc ? [{ title: BIGMAP_PRESENTATION_TEXT.buffTitle, desc }] : [],
             ranks: city.rankEntries.filter((row) => !lordId || row.roleId !== lordId).map((row) => ({ rank: row.rank, name: row.name ?? '',
-                score: String(row.warScore), avatar: null, avatarId: row.avatarId ?? '' })),
+                score: String(row.warScore), avatarId: row.avatarId ?? '' })),
             warScore: city.warScore,
             minOccupyScore: city.minWarScore,
             lordName: city.campInfo?.occupyRoleName ?? '',
@@ -362,6 +369,7 @@ export class BigMapPage extends Component {
         const moving = this.pendingMoveInstanceId === detail.instanceId;
         const canHarvest = detail.stored > 0 || data.collectableBuildings.has(detail.buildingId);
         return {
+            hexId: this.selectedPlotHexId,
             name: detail.name,
             level: detail.level,
             targetLevel: detail.targetLevel,

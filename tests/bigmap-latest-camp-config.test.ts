@@ -71,7 +71,7 @@ test('城池必填参数非法或缺失在配置边界报告对应字段', () =>
     for (const [field, value] of [['campSize', 0], ['chapter', undefined], ['occupyType', 5],
         ['warScoreRate', -1], ['buffReduceRate', Infinity], ['buffInflucenRate', -1], ['rallyOpen', 2],
         ['occupyBuffEffectId', undefined], ['campDefenceEffect', null],
-        ['occupyBuffEffectId', [1]], ['campDefenceEffect', [{ 'attack.addRate': '0.1' }]],
+        ['occupyBuffEffectId', [1]],
         ['campDefenceEffect', [{ 'attack.addRate': Infinity }]],
         ['adjacentcampIds', '[broken'], ['buffGroupId', [-1]]] as const) {
         const raw = tables();
@@ -80,15 +80,15 @@ test('城池必填参数非法或缺失在配置边界报告对应字段', () =>
     }
 });
 
-test('据点属性效果保留负数与空数组，旧字段不参与解析', () => {
+test('据点属性效果保留负数、空数组，数值字符串按数值归一', () => {
     const raw = tables();
     Object.assign(raw[BIGMAP_TABLE.Camp][0], {
-        occupyBuffEffectId: [], campDefenceEffect: [{ 'attack.addRate': -0.2 }],
+        occupyBuffEffectId: [], campDefenceEffect: [{ 'attack.addRate': -0.2 }, { 'attack.addRate': '0.05' }],
         buffEffectId: 'obsolete', buffRate: 'obsolete',
     });
     const camp = parseBigMapConfig(raw).camps.get(101);
     assert.deepEqual(camp.occupyBuffEffectId, []);
-    assert.deepEqual(camp.campDefenceEffect, [{ 'attack.addRate': -0.2 }]);
+    assert.deepEqual(camp.campDefenceEffect, [{ 'attack.addRate': -0.2 }, { 'attack.addRate': 0.05 }]);
 });
 
 test('未提供布局时仍用原种子摆放算法，城池占格大小取策划表', () => {

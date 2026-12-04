@@ -4,7 +4,8 @@
  *
  * 本文件锁两件事：
  * ① 触发口径回到 11-10 的 `detectTerritoryHeroBadges`（仅本次新达成，长满 100% + 刷光）；
- * ② 版面：icon 与进度条间隔 2px、整组摆在底栏「英雄 / 卡牌」按钮图标上方 10px、
+ * ② 版面：碎片**可见图案**右缘到进度条左缘 1px（2026-12-04 由 2px 收紧，且按内容宽占位，
+ *    不再按 44 节点边界算）、整组摆在底栏「英雄 / 卡牌」按钮图标上方 10px、
  *    白色 `NN%` + 深灰槽 + 满进度刷光。
  */
 import assert from 'node:assert/strict';
@@ -32,6 +33,18 @@ const src = (path: string): string => readFileSync(path, 'utf8');
 const body = (path: string): string => src(path)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/[^\n]*/g, '');
+/**
+ * 从视图源码读一个**数值常量**。
+ * 不 `import` 视图模块：`HeroFragmentBadge` 顶层引用 `COMMON_THEME_COLORS`（`new Color(...)`），
+ * 沙盒桩里没有 `Color` 类，import 会让整个夹具加载失败（§踩坑：夹具禁止 import 顶层 new Color 的 view）。
+ */
+const viewNumber = (name: string): number => {
+    const found = body(VIEW).match(new RegExp(`${name}\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`));
+    assert.ok(found, `HeroFragmentBadge.ts 缺数值常量 ${name}`);
+    return Number(found[1]);
+};
+/** 版面间距的真源（视图导出的 `HERO_FRAGMENT_BADGE_ICON_GAP`）。 */
+const ICON_GAP = viewNumber('HERO_FRAGMENT_BADGE_ICON_GAP');
 
 interface IPrefabObject {
     readonly __type__?: string;
@@ -159,10 +172,10 @@ test('视图：每场都长满 ⇒ 每场都刷光，白字百分比、不补挂
 });
 
 // ============================================================
-// ③ 版面：间隔 2px + 图标上方 10px
+// ③ 版面：间隔 1px（2026-12-04 由 2px 收紧）+ 图标上方 10px
 // ============================================================
 
-test('★ prefab：碎片 icon 与进度条间隔恰好 2px，百分比压在进度条正中央', () => {
+test('★ prefab：碎片 icon 与进度条间隔恰好 1px，百分比压在进度条正中央', () => {
     const all = objects();
     const icon = named(all, 'BadgeIcon');
     const bar = named(all, 'BadgeBarBg');
@@ -174,7 +187,8 @@ test('★ prefab：碎片 icon 与进度条间隔恰好 2px，百分比压在进
     const barLeft = (bar._lpos?.x ?? 0) - barWidth / 2;
     assert.equal(iconWidth, 44);
     assert.equal(barWidth, 100);
-    assert.equal(barLeft - iconRight, 2, 'icon 右缘到进度条左缘只能有 2px');
+    assert.equal(barLeft - iconRight, ICON_GAP,
+        `icon 右缘到进度条左缘只能有 ${ICON_GAP}px（满槽口径）`);
     assert.equal(fill._lpos?.x, bar._lpos?.x, '填充与槽底对齐');
     assert.equal(percent._lpos?.x, bar._lpos?.x, '百分比与进度条同一中心');
     assert.equal(percent._lpos?.y, bar._lpos?.y);
@@ -226,35 +240,55 @@ test('视图：prefab 被外部回滚到旧版时软降级，不抛错、进度�
 });
 
 // ============================================================
-// ④ 没有碎片图时不许留 44px 空槽（2026-11-30 用户截图：红框那段空档）
+// ④ 槽位按「看得见的图案」占位：没图不留空、有透明边也不许当间距
+//   两次用户截图：2026-11-30「离得老远」（没图仍留 44 槽）、
+//   2026-12-04「只保留 1」（有图，但按节点算，图自带透明边被算成了间距）
 // ============================================================
 
-test('★ prefab：图标槽仍是 44、条宽 100 —— 间距 2px 的算式不能动', () => {
+test('★ prefab：图标槽 44、条 100 不变，x 按 1px 契约收紧', () => {
     const all = objects();
     assert.equal(transformOf(all, named(all, 'BadgeIcon'))._contentSize?.width, 44);
     assert.equal(transformOf(all, named(all, 'BadgeBarBg'))._contentSize?.width, 100);
-    assert.equal(named(all, 'BadgeBarBg')._lpos?.x, 25);
-    assert.equal(named(all, 'BadgeIcon')._lpos?.x, -49);
+    assert.equal(named(all, 'BadgeIcon')._lpos?.x, -50, 'icon 右缘 = -28');
+    assert.equal(named(all, 'BadgeBarBg')._lpos?.x, 23, '条左缘 = -27 ⇒ 差 1');
+    assert.equal(named(all, 'BadgeBarFill')._lpos?.x, 23);
+    assert.equal(named(all, 'BadgePercent')._lpos?.x, 23);
 });
 
-test('★ 视图：碎片图为空 ⇒ 关掉图标槽并把条挪到根中心（不是留一截 44px 的空位）', () => {
+test('★ 视图：占位宽 = 碎片图可见内容宽，图案右缘到条左缘恒为 1px', () => {
     const view = body(VIEW);
-    // 起播时按「有没有图」定占位，再写帧（`barLeft` 现算，顺序反了会用到旧位置）
+    // 起播时先排版再写帧（`barLeft` 现算，顺序反了会用到旧位置）
     const start = view.slice(view.indexOf('private startNext()'), view.indexOf('private apply('));
-    assert.match(start, /this\.applyIconPresence\(next\.frame !== null\)/);
-    assert.ok(start.indexOf('applyIconPresence') < start.indexOf('this.apply('),
+    assert.match(start, /this\.applyIconLayout\(next\.frame\)/);
+    assert.ok(start.indexOf('applyIconLayout') < start.indexOf('this.apply('),
         '先定图标占位，再写这一帧');
-    // 没图：icon 关掉、条与填充与百分比一起挪到 0
-    const method = view.slice(view.indexOf('private applyIconPresence('));
+
+    const method = view.slice(view.indexOf('private applyIconLayout('));
     const fn = method.slice(0, method.indexOf('\n    }'));
-    assert.match(fn, /this\.iconNode\.active = hasArt/);
-    assert.match(fn, /const x = hasArt \? this\.barHomeX : 0/);
-    assert.match(fn, /this\.barNode\.setPosition\(x, this\.barNode\.position\.y, 0\)/);
-    assert.match(fn, /this\.fillNode\.setPosition\(x, this\.fillNode\.position\.y, 0\)/);
-    assert.match(fn, /this\.percentNode\?\.setPosition\(x, this\.percentNode\.position\.y, 0\)/);
+    // 占位宽来自「可见内容宽」，不是节点 44
+    assert.match(fn, /const contentWidth = this\.iconContentWidth\(frame\)/);
+    assert.match(fn, /const hasArt = contentWidth > 0/);
+    assert.match(fn, /const gap = hasArt \? HERO_FRAGMENT_BADGE_ICON_GAP : 0/);
+    assert.match(fn, /const groupWidth = contentWidth \+ gap \+ this\.barWidth/);
+    assert.match(fn, /const left = -groupWidth \/ 2/);
+    assert.match(fn, /const barX = left \+ contentWidth \+ gap \+ this\.barWidth \/ 2/);
+    // 三个节点一起挪：条 / 填充 / 百分比共用同一个中心
+    assert.match(fn, /this\.barNode\.setPosition\(barX, this\.barNode\.position\.y, 0\)/);
+    assert.match(fn, /this\.fillNode\.setPosition\(barX, this\.fillNode\.position\.y, 0\)/);
+    assert.match(fn, /this\.percentNode\?\.setPosition\(barX, this\.percentNode\.position\.y, 0\)/);
+
+    // 内容宽怎么来的：rect（导入期 alpha 内容框）÷ originalSize（整张原图）× 槽宽
+    const content = view.slice(view.indexOf('private iconContentWidth('));
+    const contentFn = content.slice(0, content.indexOf('\n    }'));
+    assert.match(contentFn, /frame\.originalSize\?\.width/);
+    assert.match(contentFn, /frame\.rect\?\.width/);
+    assert.match(contentFn, /this\.iconWidth \* Math\.min\(1, kept \/ raw\)/);
+
     // 左缘必须从节点位置现算：写死 -25 的话，挪了条还会画在旧位置
     assert.match(view, /private get barLeft\(\): number \{[\s\S]{0,80}this\.barNode\.position\.x - this\.barWidth \/ 2/,
         'barLeft 要跟着节点位置走');
     assert.doesNotMatch(view, /this\.barLeft = barNode\.position\.x/,
         'barLeft 不许再是构造时算死的常量');
+    // 没图时 contentWidth = 0 ⇒ groupWidth = 条宽 ⇒ barX = 0（整条回根中心），不留空槽
+    assert.doesNotMatch(fn, /barHomeX/, 'prefab 的原点 x 不再参与排版');
 });

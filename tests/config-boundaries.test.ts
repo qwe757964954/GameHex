@@ -59,12 +59,19 @@ test('SLG 旧表数字转换、取整、候选字段与缺列默认值保持原�
     assert.throws(() => parseBigMapConfig(raw), /baseBuildSize/);
 });
 
-test('SLG 新表继续拒绝字符串、非整数和越界数值，允许合法零值', () => {
+test('SLG 新表按数值口径转换，字符串数字与小数不再拒绝，越界值仍在边界报错', () => {
     const raw = bigMapTables();
     const camp = raw[BIGMAP_TABLE.Camp][0];
     camp.warScoreRate = 0;
     assert.equal(parseBigMapConfig(raw).camps.get(Number(camp.campId)).warScoreRate, 0);
-    for (const value of ['1', 1.5, 0, Number.MAX_SAFE_INTEGER + 1]) {
+
+    // 与旧表同一口径：`'1'` 当 1，`1.5` 四舍五入成 2。
+    camp.campSize = '1';
+    assert.equal(parseBigMapConfig(raw).camps.get(Number(camp.campId)).campSize, 1);
+    camp.campSize = 1.5;
+    assert.equal(parseBigMapConfig(raw).camps.get(Number(camp.campId)).campSize, 2);
+
+    for (const value of [0, Number.MAX_SAFE_INTEGER + 1]) {
         camp.campSize = value;
         assert.throws(() => parseBigMapConfig(raw), /campSize/);
     }

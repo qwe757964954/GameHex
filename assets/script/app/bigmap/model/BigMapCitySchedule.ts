@@ -27,6 +27,7 @@
  */
 
 import { SECONDS_PER_DAY } from '../../../core/time/TimeMs';
+import { BigMapCityState } from './BigMapTypes';
 
 /** 攻城日程的四个阶段。 */
 export enum BigMapCityPhase {
@@ -84,6 +85,23 @@ const BIGMAP_CITY_PHASE_LABEL: Readonly<Record<BigMapCityPhase, string>> = Objec
     [BigMapCityPhase.Locked]: '已锁榜',
     [BigMapCityPhase.Settling]: '结算中',
 });
+
+/**
+ *城池状态对应的拦截文案，按玩家最想先知道的顺序排；`open` 留空串表示继续看日程。
+ *
+ *用 `Record<BigMapCityState, string>` 而不是散落分支：枚举新增状态时这里会编译报错，
+ *不会静默漏掉一条拦截理由。
+ */
+const BIGMAP_CITY_ATTACK_BLOCK_TEXT: Readonly<Record<BigMapCityState, string>> = Object.freeze({
+    [BigMapCityState.Unavailable]: '联盟 / 战盟玩法本期未开放',
+    [BigMapCityState.Locked]: '尚未解锁',
+    [BigMapCityState.Open]: '',
+    [BigMapCityState.Occupied]: '已占领',
+    [BigMapCityState.Breached]: '已攻破，等待结算',
+});
+
+/** 跨天禁攻与阶段正交：窗口被拉长时阶段仍显示「可攻打」，所以单独一条文案。 */
+const BIGMAP_CITY_CROSS_DAY_TEXT = '跨天排行结算中，暂不可攻城';
 
 /** 某一时刻的攻城时间轴快照 —— 视图只读它，不自己判断时间。 */
 export interface IBigMapCityTimeline {
@@ -227,19 +245,16 @@ export interface IBigMapCityAttackGate {
  *行动力 / 战力这些战斗层判据不在这里，由 `BigMapBattle` 给，避免两处真源。
  */
 export function bigMapCityAttackGate(
-    state: 'locked' | 'open' | 'breached' | 'occupied' | 'unavailable',
+    state: BigMapCityState,
     timeline: IBigMapCityTimeline,
 ): IBigMapCityAttackGate {
-    if (state === 'unavailable') return { canAttack: false, reason: '联盟 / 战盟玩法本期未开放' };
-    if (state === 'locked') return { canAttack: false, reason: '尚未解锁' };
-    if (state === 'occupied') return { canAttack: false, reason: '已占领' };
-    if (state === 'breached') return { canAttack: false, reason: '已攻破，等待结算' };
+    const blocked = BIGMAP_CITY_ATTACK_BLOCK_TEXT[state];
+    if (blocked !== '') return { canAttack: false, reason: blocked };
     //跨天禁攻排在阶段之前：此时阶段可能是「可攻打」（窗口被拉长时），
     //先报阶段会让玩家看到「可攻打 · 但打不了」。
-    if (timeline.crossDayLock) return { canAttack: false, reason: '跨天排行结算中，暂不可攻城' };
+    if (timeline.crossDayLock) return { canAttack: false, reason: BIGMAP_CITY_CROSS_DAY_TEXT };
     if (!timeline.canAttack) {
-        const label = BIGMAP_CITY_PHASE_LABEL[timeline.phase];
-        return { canAttack: false, reason: `${label}，无法攻城` };
+        return { canAttack: false, reason: `${BIGMAP_CITY_PHASE_LABEL[timeline.phase]}，无法攻城` };
     }
     return { canAttack: true, reason: '' };
 }

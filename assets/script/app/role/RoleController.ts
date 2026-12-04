@@ -134,10 +134,16 @@ export class RoleController<T> extends ControllerBase {
             return;
         }
         if (event.kind === RoleIntent.Bag) { this.selectBag(event.tab); return; }
+        if (event.navId === 1) { this.emitOutput({ kind: RoleOutput.OpenSkin }); return; }
         if (event.navId === 2) { this.emitOutput({ kind: RoleOutput.OpenTalent }); return; }
         if (event.navId === 3) { this.emitOutput({ kind: RoleOutput.OpenGongMing }); return; }
         if (event.navId === 4) {
             this.emitOutput({ kind: RoleOutput.OpenWall });
+            return;
+        }
+        if (event.navId === 5) { this.emitOutput({ kind: RoleOutput.OpenTower }); return; }
+        if (event.navId === 6) {
+            this.emitOutput({ kind: RoleOutput.OpenTreasure });
             return;
         }
         if (!ROLE_NAV_READY.has(event.navId)) this.tip(ROLE_TEXTS.navMissing);

@@ -80,8 +80,8 @@ function serviceFixture(decoder?: (bytes: unknown, name: string) => unknown) {
             } }) },
         },
         '../net/GameNet': {
-            GameNet: { instance: { addEvent: (name: string, _caller: unknown, fn: (msg: unknown) => void) => {
-                added.push({ name, fire: fn });
+            GameNet: { instance: { isConnected: true, addEvent: (name: string, caller: object, fn: (msg: unknown) => void) => {
+                added.push({ name, fire: fn.bind(caller) });
             } } },
         },
         '../net/RequestGuard': { toCount },
@@ -174,13 +174,22 @@ test('A5 真 protobuf 字节（resId 是 Long、number 是 string）→ 归一�
 // B. 订阅与等待器
 // ============================================================
 
-test('B1 订阅幂等：重复 ensureListening 只挂一条监听', () => {
+test('B1 订阅幂等：重复 ensureListening 时每种事件只挂一次', () => {
     const f = serviceFixture();
     f.BattleResultService.ensureListening();
     f.BattleResultService.ensureListening();
     f.BattleResultService.ensureListening();
-    assert.equal(f.added.length, 1, '叠监听会让同一个包被处理多次');
-    assert.equal(f.added[0].name, 'CmdBattleResultBroMsg');
+    assert.deepEqual(f.added.map(event => event.name), ['CmdBattleResultBroMsg', 'trtReconnect']);
+});
+
+test('断线时等待窗口覆盖重连，广播在原超时后到达仍可确认结算', async () => {
+    const f = serviceFixture();
+    f.BattleResultService.ensureListening();
+    const waiting = f.BattleResultService.waitForChapterResult(0);
+    f.added[1].fire(undefined);
+    await new Promise(resolve => setTimeout(resolve, 1));
+    f.added[0].fire(chapterBroadcast(new Uint8Array()));
+    assert.equal((await waiting).code, 1);
 });
 
 test('B2 广播到达 ⇒ 等待器拿到解码后的结果', async () => {
@@ -309,7 +318,7 @@ test('C2 结算等待和奖励解析位于控制器与组合层，匹配局不�
     assert.match(settlementSource, /request\.battleType === null \? null : this\.services\.results\.waitResult/);
     assert.match(compositionSource, /resolveCmdGoodsFrames\(result\.goods, resources\)/);
     assert.match(compositionSource, /resId: reward\.resId, amount: reward\.number/);
-    assert.ok(settlementSource.indexOf('await pending') < settlementSource.indexOf('this.open(true)'));
+    assert.ok(settlementSource.indexOf('await pending') < settlementSource.indexOf('this.open(!resultPending)'));
 });
 
 /**

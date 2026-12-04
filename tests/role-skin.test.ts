@@ -1,0 +1,46 @@
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RoleSkinModel } from '../assets/script/app/role/RoleSkinModel';
+
+const skin = (id: number, sortId: number, attackSkillId: number): IRefleadSkin => ({
+    id, sortId, attackSkillId, advisorName: String(id), model: String(id), icon: '',
+    activeSkillId: 0, bindHead: [], armyId: 1001, attackRange: 0, attackInterval: 0,
+});
+const tables = {
+    skins: [skin(22, 2, 2), skin(11, 1, 1), skin(33, 3, 1)],
+    collect: [
+        { skinCount: 1, attackRate: 3, hpRate: 3, desc: '' },
+        { skinCount: 2, attackRate: 6, hpRate: 9, desc: '' },
+    ],
+    attacks: [{ skillId: 1, mode: 1 }, { skillId: 2, mode: 2 }],
+};
+
+test('主角皮肤预览保留服务器穿戴，去重收集和技能星级各自取值', () => {
+    const model = new RoleSkinModel(tables, {
+        leadSkinStarList: [{ skinId: 11, star: 8 }, { skinId: 11, star: 2 }, { skinId: 22, star: 1 }],
+        leadSkinSelect: { leadId: 90, skinId: 11 },
+    });
+    assert.deepEqual(model.present().cards.map(card => [card.id, card.star]), [[11, 5], [22, 1], [33, 0]]);
+    assert.equal(model.present().preview?.id, 11);
+    assert.equal(model.equipRequest(), null);
+    model.select(33);
+    assert.equal(model.equipRequest(), null);
+    model.select(22);
+    const preview = model.present();
+    assert.equal(preview.preview?.attack, '远程普攻');
+    assert.equal(preview.preview?.equipped, false);
+    assert.deepEqual([preview.owned, preview.attackRate, preview.hpRate], [2, 6, 9]);
+    assert.deepEqual(model.equipRequest(), { leadId: 90, skinId: 22 });
+    model.applyEquipment({ leadId: 90, skinId: 22 });
+    assert.equal(model.present().preview?.equipped, true);
+    assert.equal(model.present().hpRate, 9);
+    assert.equal(model.equipRequest(), null);
+});
+
+test('没有服务器主角 ID 时仍可预览已拥有皮肤，穿戴请求保持禁用', () => {
+    const model = new RoleSkinModel(tables, { leadSkinStarList: [{ skinId: 11, star: 1 }] });
+    assert.equal(model.present().preview?.star, 1);
+    assert.equal(model.present().canEquip, false);
+    assert.equal(model.equipRequest(), null);
+});

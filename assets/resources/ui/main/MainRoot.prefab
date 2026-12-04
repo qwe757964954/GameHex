@@ -3695,6 +3695,12 @@
     "navBar": {
       "__id__": 8
     },
+    "navBarWidget": {
+      "__id__": 259
+    },
+    "navBarTransform": {
+      "__id__": 257
+    },
     "content": {
       "__id__": 2
     },

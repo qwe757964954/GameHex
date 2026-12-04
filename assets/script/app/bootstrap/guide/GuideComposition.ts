@@ -2,18 +2,20 @@ import { instantiate, Prefab, type Node } from 'cc';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { GuideController, type IGuideViewState } from '../../guide/application/GuideController';
 import type { GuideStep } from '../../guide/model/GuideStepConfig';
+import { isGuideBattleTutorialStep } from '../../guide/model/GuideStepConfig';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { loadGuideDialog, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
 import { createGuidePersistence } from '../../guide/application/GuideStorageAdapter';
 import { GameNetGuideGateway } from '../../guide/application/GuideGateway';
-import { GuideDialogView, type IGuideFocusTarget } from '../../guide/ui/GuideDialogView';
+import { GuideDialogView } from '../../guide/ui/GuideDialogView';
+import type { IGuideFocusTarget } from '../../guide/ui/GuideDialogView';
 import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
 import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { CardLineupPage } from '../../card/CardLineupPage';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
-import { GuideEvent, type GuideOutputEvent, type IGuideCompletePayload, GuideOutput } from '../../guide/application/GuideEvents';
+import { GuideEvent, GuideOutput, type GuideOutputEvent, type IGuideCompletePayload } from '../../guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { Toast } from '../../common/Toast';
 import { MainTaskDetailPage } from '../../maintask/MainTaskDetailPage';
@@ -35,12 +37,12 @@ export interface IGuideHudRefs {
     readonly bottomHud: Node | null;
     readonly beginGame: Node | null;
     readonly taskEntry: Node | null;
-    /** `TopHud` 下 4-4 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
+    /** `TopHud` 下 4-6 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
     readonly topEntries: readonly Node[];
 }
 
-/** 主界面 HUD 解锁步骤：该步完成后（4-4 -> 5-1）才允许显示常驻 HUD。 */
-const HUD_UNLOCK_AFTER_STEP = '4-4';
+/** 主界面 HUD 解锁步骤：该步完成后（4-6 -> 5-1）才允许显示常驻 HUD。 */
+const HUD_UNLOCK_AFTER_STEP = '4-6';
 
 /** 主线任务入口解锁步骤。 */
 const TASK_ENTRY_UNLOCK_STEP = '7-1';
@@ -84,7 +86,7 @@ export class GuideComposition extends ControllerBase {
     private chestPresenting = false;
     /** 配置表步骤顺序，用于基于下标比较推进进度。 */
     private stepOrder: readonly string[] = [];
-    /** 4-4 之后主界面常驻 HUD 是否已解锁。 */
+    /** 4-6 之后主界面常驻 HUD 是否已解锁。 */
     private hudUnlocked = false;
     /** 7-1 任务入口是否已解锁并完成首次刷新。 */
     private taskEntryUnlocked = false;
@@ -101,6 +103,9 @@ export class GuideComposition extends ControllerBase {
     private renderFocusCacheNode: Node | null = null;
     private renderFocusCacheHit = false;
     private readonly popupManager = PopupManager.inst;
+    /** 「本次到底跑不跑引导」的落定回调，见 {@link whenStarted}。 */
+    private settleStarted: ((active: boolean) => void) | null = null;
+    private readonly started = new Promise<boolean>(resolve => { this.settleStarted = resolve; });
 
     constructor(private readonly context: IControllerContext, private readonly root: Node,
         private readonly phase: 'main' | 'battle', private readonly territoryView: MainTerritoryMap | null = null,
@@ -120,28 +125,38 @@ export class GuideComposition extends ControllerBase {
     }
 
     private async startGuide(): Promise<void> {
+        let driving = false;
+        try {
+            driving = await this.loadAndStartGuide();
+        } finally {
+            this.settleGuideStarted(driving);
+        }
+    }
+
+    /** `true` = 本次真的接管了引导（会在 `GuideEvent.Output` 上出状态），见 {@link whenStarted}。 */
+    private async loadAndStartGuide(): Promise<boolean> {
         const steps = await loadGuideSteps();
-        if (this.isDisposed) return;
+        if (this.isDisposed) return false;
         if (steps.length === 0) {
             this.releaseMainTaskGateOnAbort();
             this.dispose();
-            return;
+            return false;
         }
         this.stepOrder = steps.map(step => step.stepId);
 
         const view = await this.createGuideView();
-        if (this.isDisposed) return;
+        if (this.isDisposed) return false;
         if (!view) {
             this.releaseMainTaskGateOnAbort();
             this.dispose();
-            return;
+            return false;
         }
 
         const [{ groups }, frames] = await Promise.all([
             loadGuideDialog(),
             loadGuidePortraits(this.resources),
         ]);
-        if (this.isDisposed) return;
+        if (this.isDisposed) return false;
 
         view.initialize(groups, frames);
         this.view = view;
@@ -152,13 +167,30 @@ export class GuideComposition extends ControllerBase {
         if (!controller.start()) {
             this.releaseMainTaskGateOnAbort();
             this.dispose();
-            return;
+            return false;
         }
         if (this.phase === 'battle') controller.notify('battleEntered');
         // 组合层异步加载完成后补报当前页面与卡牌选中状态
         else if (this.root?.isValid && this.root.getComponent(CardLineupPage)) controller.notify('pageOpened', 'card');
         const detail = this.popupManager.get(CardUpgradePage);
         if (detail?.guideCardId) controller.notify('cardSelected', detail.guideCardId);
+        return true;
+    }
+
+    /**
+     * 本次到底跑不跑引导（`false` = 没有可走步骤 / 资源没加载到 / 已提前释放）。
+     *
+     * 对局侧的用法：1-1 首次进入要在引导开口前就把入场镜头停在全景，但老账号重打 1-1 根本没引导
+     * —— 那时候必须立刻放行，否则镜头会一直停在全景，等一个不会来的战场教学。
+     */
+    whenStarted(): Promise<boolean> {
+        return this.started;
+    }
+
+    private settleGuideStarted(active: boolean): void {
+        const settle = this.settleStarted;
+        this.settleStarted = null;
+        settle?.(active);
     }
 
     private createController(steps: readonly GuideStep[]): GuideController {
@@ -173,6 +205,8 @@ export class GuideComposition extends ControllerBase {
 
     private onGuideOutput(output: GuideOutputEvent, source: object): void {
         if (this.isDisposed || source !== this.controller) return;
+        // 比枚举成员而不是字符串字面量：`kind` 是 `GuideOutput.Render`，写成 `'render'`
+        // 字面量 TS 收窄不掉另一支，`state` / `error` 都会报不存在。
         if (output.kind === GuideOutput.Render) {
             this.renderState(output.state);
             // 7-1 完成时后端已发奖；由控制器在 Output 中明确确认完成步，不依赖监听器注册顺序。
@@ -212,7 +246,9 @@ export class GuideComposition extends ControllerBase {
         this.latestState = state;
         // 先行应用进度门控，确保弹窗或引导隐藏时不会误还原未解锁 HUD
         this.applyHudGate(state);
-        const battleFocus = isBattleFocus(state.focusNode);
+        // 战场教学（4-3 / 4-4）没有焦点控件，但它属于对局内 —— 按 `focusNode` 一刀切会把
+        // 整个引导层 `view.hide()` 掉，表现就是「1-1 里那句缩放教学根本不出现」。
+        const battleFocus = isBattleFocus(state.focusNode) || isGuideBattleTutorialStep(state.stepId);
         const requiredCard = /^cardLevelUp:(\d+)$/.exec(state.completeCond)?.[1];
         const otherCard = this.popupManager.openedPopups.some(popup => popup instanceof CardUpgradePage
             && (state.focusNode !== 'CardDetail/BtnUpgrade' || popup.guideCardId !== requiredCard));
@@ -427,7 +463,7 @@ export class GuideComposition extends ControllerBase {
 
     /**
      * 主界面常驻 HUD 进度门控：
-     * - 4-4 完成前锁定右上角入口排、底栏、导航栏与快速寻敌；
+     * - 4-6 完成前锁定右上角入口排、底栏、导航栏与快速寻敌；
      * - 7-1 到达前单独隐藏主线任务入口。
      */
     private applyHudGate(state: IGuideViewState): void {
@@ -578,7 +614,7 @@ export class GuideComposition extends ControllerBase {
         this.rewardHoldTimer = null;
     }
 
-    /** 获取 4-4 之前锁定的主界面 HUD 节点列表（GMButton 调试节点除外）。 */
+    /** 获取 4-6 之前锁定的主界面 HUD 节点列表（GMButton 调试节点除外）。 */
     private guideLockedHudNodes(): Node[] {
         const out: Node[] = [];
         const refs = this.hudRefs;

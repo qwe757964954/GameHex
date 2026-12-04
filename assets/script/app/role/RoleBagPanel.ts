@@ -446,4 +446,4 @@ export class RoleBagPanel extends Component {
     }
 }
 
-type SpriteFrameLike = import('cc').SpriteFrame | null;
+type SpriteFrameLike = SpriteFrame | null;

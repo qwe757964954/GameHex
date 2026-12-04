@@ -10,6 +10,8 @@ import { type ZCOwner, ZC_MAP_ZOOM_MAX_DEFAULT, ZC_MAP_ZOOM_MIN_DEFAULT, type ZC
 // 迟早有一天两边对不上，而"哪边是对的"从表现上看不出来。
 import { mapToViewX, mapToViewY, ZC_HEX_VIEW_WIDTH, ZC_HEX_VIEW_HEIGHT, ZC_MAP_PRESENTATION_SCALE } from './ZCGameViewUtil';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
+// 新手引导 4-3「双指捏合缩放战场」：只有玩家真的缩放成功才上报（见 `stepPinch` / 滚轮）。
+import { reportGuideComplete } from '../../guide/application/GuideEvents';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import {
     createZCUISpineBannerNode,
@@ -230,6 +232,11 @@ export class ZCGameHUDView extends Component {
     private mapIntroPlayed = false;
     private mapIntroPlaying = false;
     private mapIntroTween: Tween<Node> | null = null;
+    /**
+     * 新手引导战场教学（4-3 / 4-4）把镜头按在全景：`true` = 现在停在「看全局」那一拍，
+     * 等引导放行才推回对局机位（见 {@link setTutorialCamera}）。
+     */
+    private tutorialCameraHeld = false;
     /**
      * 镜头是否正停在全景、还没开始推镜头 —— 「对局开始特效」唯一的可播窗口。
      * 骨架异步加载，常在 `playMapIntro` 之后几帧才到货，所以要留着这个窗口等它（见 `setBattleStartEffect`）。
@@ -709,6 +716,7 @@ private fillPlayerRow(node: Node, index: number): void {
         }
         this.mapIntroPlaying = false;
         this.mapIntroHolding = false;
+        this.tutorialCameraHeld = false;
         if (this.settlementOverviewTween) {
             this.settlementOverviewTween.stop();
             this.settlementOverviewTween = null;
@@ -887,6 +895,9 @@ private fillPlayerRow(node: Node, index: number): void {
      */
     private playMapIntro(): void {
         this.mapIntroPlayed = true;
+        // 上一段演出可能还挂着（战场教学先把镜头按在全景、4-4 又拉一次）：不停掉就会两条 tween
+        // 同时写 `mapLayer` 的 scale/position，镜头抖一下再飞出去。
+        this.stopCameraTween();
         const settleScale = this.mapSettleScale;
         const overviewScale = this.mapOverviewScale;
         const overviewCenter = this.mapCenterAtScale(overviewScale);
@@ -920,6 +931,67 @@ private fillPlayerRow(node: Node, index: number): void {
                 this.clearDrag();
             })
             .start();
+    }
+
+    /**
+     * 新手引导 1-1 战场教学的镜头（用户 2026-12-04 第 2.1 / 2.2 条）。
+     *
+     * `overview`：拉到全景（整盘）并停住，不推镜 —— 4-3 要让玩家看着整张图学捏合，
+     * 4-4 要求「镜头自动拉到最大，和出入关卡一致」。
+     * `release`：从全景推回对局机位，那一拍同时补播被按住的「对局开始」。
+     *
+     * 为什么必须能「按住」：入场推镜只有 0.45s 的全景停留，而引导层要等步骤表 / prefab / 立绘
+     * 全部加载完才开口。等它说话时镜头早推进来了，再拉出去就成了「刚进来又退出去」。
+     * 所以在开局那一帧就把镜头停在全景，什么时候放行交给引导（`4-4` 点掉对话框那一下）。
+     */
+    setTutorialCamera(mode: 'overview' | 'release'): void {
+        if (mode === 'overview') {
+            this.holdMapOverview();
+            return;
+        }
+        // 没按住过就不放行：普通对局（或本次压根没跑引导）不该在这里重播一次入场。
+        if (!this.tutorialCameraHeld) return;
+        this.tutorialCameraHeld = false;
+        this.mapIntroPlayed = false;
+        this.playMapIntro();
+    }
+
+    /** 平滑拉到全景并停住；重复调用只重新对准（4-3 → 4-4 时玩家可能已经捏进去过）。 */
+    private holdMapOverview(): void {
+        this.stopCameraTween();
+        this.mapIntroPlaying = false;
+        this.mapIntroHolding = false;
+        this.mapIntroPlayed = true;
+        this.tutorialCameraHeld = true;
+        const scale = this.mapOverviewScale;
+        const center = this.mapCenterAtScale(scale);
+        this.mapIntroTween = tween(this.mapLayer)
+            // 半段入场时长：拉远要看得出来是「镜头自己在动」，又不能慢到玩家以为卡住。
+            .to(ZCGameHUDView.MAP_ZOOM_DURATION_SECONDS * 0.5, {
+                scale: new Vec3(scale, scale, 1),
+                position: new Vec3(center.x, center.y, 0),
+            }, { easing: 'quadInOut' })
+            .call(() => {
+                this.mapIntroTween = null;
+                this.mapOffsetX = center.x;
+                this.mapOffsetY = center.y;
+                this.applyMapOffset();
+            })
+            .start();
+    }
+
+    /**
+     * 停掉正在跑的镜头演出，并把 `mapOffset*` 对齐到「镜头此刻真正停在哪」。
+     *
+     * 半路被打断（4-3 拉到一半就进 4-4、或玩家自己捏了一把）时，偏移量还是上一段的旧落点，
+     * 下一次夹取 / 拖动就会先跳一下 —— 所以停 tween 的同时把偏移量钉到当前 `mapLayer` 位置。
+     */
+    private stopCameraTween(): void {
+        if (!this.mapIntroTween) return;
+        this.mapIntroTween.stop();
+        this.mapIntroTween = null;
+        this.mapOffsetX = this.mapLayer.position.x;
+        this.mapOffsetY = this.mapLayer.position.y;
     }
 
     /**
@@ -1021,8 +1093,7 @@ private fillPlayerRow(node: Node, index: number): void {
      * **挂 HUD 根、排最后**：压住顶部信息带 / 底部栏 / 首领条；HUD 根没有 Mask，子节点可超出 720×1280。
      * **可重入**：连点两次先收掉旧的那层再起新的，不叠两层。
      */
-    playArtifactWater(preservePlaying = false): void {
-        if (preservePlaying && this.artifactWaterFx) return;
+    playArtifactWater(): void {
         const prefab = this.artifactWaterPrefab;
         const frames = this.artifactWaterFrames;
         //  没到货 ⇒ 静默跳过（只出伤害飘字）。不半播：缺帧的转场比没有转场更像 bug。
@@ -1189,11 +1260,14 @@ private fillPlayerRow(node: Node, index: number): void {
      * ⇒ `offset' = anchor - p * scale'`。不做这一步，每次缩放都会把地图整体「推」一下，捏合会变成「缩放 + 平移」。
      * 收尾一律走 `applyMapOffset`：夹回拖动范围 + 重铺背景，和拖动同一条出口。
      */
-    private applyMapZoom(scale: number, anchor?: { x: number; y: number }): void {
+    private applyMapZoom(scale: number, anchor?: { x: number; y: number }): boolean {
+        // 战场教学里玩家就该随便捏（4-3 的完成判据就是这一步）：他一动手，正在跑的「拉到全景」
+        // 立刻让位，否则两条一起写 `mapLayer.scale`，手感和判定都乱。
+        if (this.tutorialCameraHeld) this.stopCameraTween();
         const next = this.clampMapZoom(scale);
         const current = Math.abs(this.mapLayer.scale.x) || ZC_MAP_PRESENTATION_SCALE;
         // 已经顶在区间边界上（捏到头了）：什么都不用做，连 `fitMapBackground` 都不必重跑。
-        if (next === current) return;
+        if (next === current) return false;
         const pinned = anchor ? { x: (anchor.x - this.mapOffsetX) / current, y: (anchor.y - this.mapOffsetY) / current } : null;
         this.mapLayer.setScale(next, next, 1);
         if (anchor && pinned) {
@@ -1201,6 +1275,7 @@ private fillPlayerRow(node: Node, index: number): void {
             this.mapOffsetY = anchor.y - pinned.y * next;
         }
         this.applyMapOffset();
+        return true;
     }
 
     /**
@@ -1237,7 +1312,11 @@ private fillPlayerRow(node: Node, index: number): void {
         }
         if (distance > 0) {
             const anchor = this.toViewportLocal((first.x + second.x) / 2, (first.y + second.y) / 2);
-            this.applyMapZoom(this.pinchStartScale * (distance / this.pinchStartDistance), anchor);
+            // 只认「倍率真的变了」：双指按住平移（指间距不变）不算执行了缩放，
+            // 而 4-3 的完成判定就是这一条（`completeCond = battleZoomed`）。
+            if (this.applyMapZoom(this.pinchStartScale * (distance / this.pinchStartDistance), anchor)) {
+                reportGuideComplete('battleZoomed');
+            }
         }
         return true;
     }
@@ -1279,7 +1358,10 @@ private fillPlayerRow(node: Node, index: number): void {
         const current = Math.abs(this.mapLayer.scale.x) || ZC_MAP_PRESENTATION_SCALE;
         const step = delta > 0 ? ZC_MAP_ZOOM_WHEEL_STEP : -ZC_MAP_ZOOM_WHEEL_STEP;
         const position = event.getUILocation();
-        this.applyMapZoom(current * (1 + step), this.toViewportLocal(position.x, position.y));
+        // 桌面 / 编辑器预览没有双指，滚轮是同一件事：4-3 的缩放判据也认它。
+        if (this.applyMapZoom(current * (1 + step), this.toViewportLocal(position.x, position.y))) {
+            reportGuideComplete('battleZoomed');
+        }
     }
 
     /**

@@ -29,8 +29,12 @@ test('据点战斗配置来自 bigMapCamp，严格保留 campId 与 campBattleId
     for (const row of rows) {
         assert.equal(config.camps.get(Number(row.campId))?.battleId, row.campBattleId);
     }
-    for (const value of [0, -1, 1.5, '50001', undefined]) {
+    for (const value of [0, -1, undefined]) {
         assert.throws(() => parseBigMapConfig({ ...tables(), bigMapCamp: [{ ...rows[0], campBattleId: value }] }), /campBattleId/);
+    }
+    for (const [value, expected] of [[1.5, 2], ['50001', 50001]] as const) {
+        const config = parseBigMapConfig({ ...tables(), bigMapCamp: [{ ...rows[0], campBattleId: value }] });
+        assert.equal(config.camps.get(Number(rows[0].campId))?.battleId, expected);
     }
     assert.throws(() => parseBigMapConfig({ ...tables(), bigMapCamp: [rows[0], rows[0]] }), /重复/);
 });

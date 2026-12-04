@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { sendGameRequest, sendGameRequestResult, withTimeout } from '../assets/script/app/net/RequestGuard';
+import { NetRequestStatus, sendGameRequest, sendGameRequestResult, withTimeout } from '../assets/script/app/net/RequestGuard';
 import type { GameRequestStatus, IGameRequestOptions } from '../assets/script/app/net/RequestGuard';
 import { TMap } from '../assets/script/framework/collection/TMap';
+
+const NetStateType = { Connected: 'connected', Reconnect: 'reconnect', Idle: 'idle' };
 
 function load(path: string, require: (name: string) => unknown): Record<string, unknown> {
     const exports: Record<string, unknown> = {};
@@ -71,10 +73,12 @@ interface IState {
 }
 interface ISocket {
     state: IState | null;
+    businessPaused: boolean;
     isSending: boolean;
     tlRequest: IRequest[];
     addNetworkRequest(request: IRequest): void;
     sendData(): Promise<boolean>;
+    pauseBusiness(): void;
     ReconnectNetStateToRestoreRequest(request: IRequest): void;
 }
 
@@ -95,12 +99,13 @@ function harness(delay: () => Promise<void> = async () => {}) {
         } };
         if (name.endsWith('/TDic')) return { TDic: class extends Map { remove(key: unknown) { this.delete(key); } } };
         if (name.endsWith('/NetSocket')) return { NetSocket: { heartbeatMsgName: 'heartbeat', msgEventProxy: { execute() {} } } };
+        if (name.endsWith('/NetSocketBase')) return { NetStateType };
         if (name.endsWith('/FW')) return fw;
         return {};
     }).ConnectedNetState as new () => IState;
     const Socket = load('assets/script/framework/net/NetSocket.ts', (name) => {
         if (name.endsWith('/ConnectedNetState')) return { ConnectedNetState: Connected };
-        if (name.endsWith('/NetSocketBase')) return { NetSocketBase: class {
+        if (name.endsWith('/NetSocketBase')) return { NetStateType, NetSocketBase: class {
             tmState = new Map(); state: IState | null = null;
             getState() { return this.state; }
             sendMessage() { sent += 1; return true; }
@@ -169,6 +174,24 @@ test('取消排队请求立即结束等待，不发送；同队列下一条仍�
     await h.socket.sendData();
     assert.equal(h.sent(), 1);
     assert.equal(h.socket.tlRequest.length, 0);
+});
+
+test('恢复期间发送泵保留读队列并取消未发送的写请求，连接态也不能提前放行', async () => {
+    const h = harness();
+    h.socket.state = null;
+    const read = h.makeRequest();
+    const write = h.makeRequest(false);
+    const writeResult = write.promise;
+    h.socket.addNetworkRequest(read);
+    h.socket.addNetworkRequest(write);
+    h.socket.pauseBusiness();
+    h.socket.state = h.state;
+    assert.equal(await writeResult, false);
+    assert.equal(await h.socket.sendData(), false);
+    assert.deepEqual([...h.socket.tlRequest], [read]);
+    h.socket.businessPaused = false;
+    assert.equal(await h.socket.sendData(), true);
+    read.resolve({});
 });
 
 test('发送间隙断线保留待发请求，重连后按原顺序发送并结束等待', async () => {
@@ -265,10 +288,14 @@ test('GameNet request 统一连接判定与超时取消，send 和 sendNow 保�
         assert.equal(await pending, false);
     }
     Object.assign(net, { _netSocket: { addNetworkRequest: (request: IRequest) => { queued = request; return false; } } });
-    const retryable = net.sendNow({ getReqMsgProtoName: () => 'TestReqMsg', allowRetry: true });
-    assert.equal(queued!.allowRetry, true, '暂时发送失败时保留传输层默认重试，直到到达请求期限');
+    const retryable = net.sendNow({ getReqMsgProtoName: () => 'CmdMailListReqMsg', allowRetry: true });
+    assert.equal(queued!.allowRetry, true, '显式允许重发的读请求保留重试，直到到达请求期限');
     assert.equal(await withTimeout(retryable, 0, () => false), false);
     assert.equal(queued!.allowRetry, false);
+    const write = net.send({ getReqMsgProtoName: () => 'CmdFinishBattleReqMsg', allowRetry: true });
+    assert.equal(queued!.allowRetry, false, '未确认幂等的写请求禁止重发');
+    write.cancel?.();
+    assert.equal(await write, false);
     Object.assign(net, { _protoMgr: { getMessageId: () => 0 } });
     await assert.rejects(net.send({ getReqMsgProtoName: () => 'UnknownReqMsg' }), /协议编码失败/);
     Object.assign(net, { _netSocket: socket });
@@ -356,7 +383,7 @@ test('GM 请求复用共享入口：离线不发送，列表成功或失败都�
             sendRequest: (make: () => unknown, options?: unknown) => sendGameRequest(net, make, options),
             instance: net,
         } };
-        if (name.endsWith('/RequestGuard')) return { sendGameRequest };
+        if (name.endsWith('/NetResult')) return { NetRequestStatus };
         if (name.endsWith('/RequestSystemMsg')) return { RequestGmList: Request, RequestSystemGm: Request };
         return {};
     }).GMCommandTable as typeof import('../assets/script/app/gm/GMCommandTable').GMCommandTable;

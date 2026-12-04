@@ -18,6 +18,8 @@ export interface ZCConfigLoadResult {
 }
 
 export interface IZCCarriedArtifact {
+    /** `pvpArtifact[].name` 原文；神器发动横栏要拿它拼「谁 使用了神器 【什么】」。 */
+    readonly name: string;
     readonly artifactChargePerDevelopment: number;
     readonly artifactChargeFull: number;
     readonly artifactMaxStored: number;

@@ -5,7 +5,8 @@
  *
  * 三个约束写在这里，改代码前先读：
  * 1. 几何必须与客户端 `core/hex/HexGridLayout` 同口径（36×42、偶列下移 10.5）；
- *    这里是**逻辑坐标**，客户端渲染是 92.25×90 的非等比放大 —— 见 `BIGMAP_EDITOR_TO_VIEW_SCALE`。
+ *    这里是**逻辑坐标**。领地/旧版视图按 92.25×90 分轴放大（`BIGMAP_EDITOR_TO_VIEW_SCALE`），
+ *    当前大世界页用 `BIGMAP_TILE_WIDTH=235` 画布，别拿 92.25 去量大地图。
  * 2. 校验只有一份权威实现（`formats/bigmap-format.js`，与 TS 的 parseBigMapLayout 对拍过）。
  * 3. 保存走 PUT，发布走 POST（发布才会写 `assets/resources/config/bigmap-maps/` 并做配置表对账）。
  */

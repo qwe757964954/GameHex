@@ -35,6 +35,7 @@ export type IZCSettlementReward = IRewardItemData;
 export interface IZCSettlementOptions {
     /** 胜负：决定标题套图（`image/settlement/` 两套）。*/
     readonly victory: boolean;
+    readonly resultPending?: boolean;
     /** 段位名（`grade.json` 的 `gradeName`）；空 = 整行收起。*/
     readonly rankName?: string;
     /** 段位积分 `12/100`。*/
@@ -216,6 +217,7 @@ export class ZCSettlementPage extends PopupBase {
         this.renderRank(userData);
         this.renderRewards(userData.rewards ?? []);
         this.renderEntryGroups(userData);
+        this.titlePlate.node.active = !userData.resultPending;
         this.applyTitle(userData.victory ? ZCSettlementOutcome.Victory : ZCSettlementOutcome.Defeat);
     }
 
@@ -318,14 +320,14 @@ export class ZCSettlementPage extends PopupBase {
 
     /** 段位行：整组显隐（没段位数据就收起，别留一行空框）。*/
     private renderRank(data: IZCSettlementOptions): void {
-        const hasRank = Boolean(data.rankName);
+        const hasRank = Boolean(data.rankName) || data.resultPending === true;
         this.rankRow.active = hasRank;
         this.applyRankLayout(hasRank);
         if (!hasRank) return;
-        this.rankName.string = data.rankName;
+        this.rankName.string = data.resultPending ? '结算待确认' : data.rankName;
         this.rankScore.string = data.scoreText ?? '';
         this.rankAdd.string = data.addScoreText ?? '';
-        this.rankHint.string = data.rankHint ?? '';
+        this.rankHint.string = data.resultPending ? '奖励与进度以服务器同步结果为准' : data.rankHint ?? '';
         this.rankFill.fillRange = Math.max(0, Math.min(1, data.rankProgress ?? 0));
     }
 

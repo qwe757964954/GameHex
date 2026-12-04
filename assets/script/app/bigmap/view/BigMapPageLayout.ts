@@ -81,8 +81,20 @@ export class BigMapPageLayout extends Component {
     private dockCards: readonly IBigMapDockCard[] = [];
     private isUpgradeTab = false;
     private isDockOpen = false;
+    /** 上一帧的 `ui.buildMenuVisible`：空地入口把菜单从关到开时，面板必须回到「建造」页。 */
+    private lastBuildMenuVisible = false;
     private latestState: IBigMapViewState | null = null;
     private dockButtonFrames: readonly SpriteFrame[] = [];
+
+    /** 底栏挂载点：`DesignDock` 的 Inspector 绑定，外部（世界页）不再按节点名查找。 */
+    get dockNode(): Node {
+        return this.designDock;
+    }
+
+    /** 页面预制体高度：底部排版与借入底栏的贴底位置都按它算。 */
+    get pageHeight(): number {
+        return this.node.getComponent(UITransform).height;
+    }
 
     //仅保留输入所需的表现状态；初始化前不接收操作。
     private inputEnabled = false;
@@ -111,6 +123,7 @@ export class BigMapPageLayout extends Component {
     initialize(data: IBigMapViewState, navigationHeight: number): void {
         this.inputEnabled = !data.ui.enteringBattle;
         this.mode = data.ui.mode;
+        this.lastBuildMenuVisible = data.ui.buildMenuVisible;
         this.plotCard.node.active = false;
         this.applyNavigationHeight(navigationHeight);
 
@@ -153,13 +166,16 @@ export class BigMapPageLayout extends Component {
             this.isUpgradeTab = false;
             this.isDockOpen = false;
         }
+        // 空地入口（`buildMenuVisible` 关→开）是「要建东西」，不能沿用上次看过的升级页。
+        if (data.ui.buildMenuVisible && !this.lastBuildMenuVisible) this.isUpgradeTab = false;
+        this.lastBuildMenuVisible = data.ui.buildMenuVisible;
         if (data.ui.pendingBuildingId !== 0) {
             this.isDockOpen = false;
         }
         this.mode = data.ui.mode;
         this.applyMode(this.mode, data);
         this.topHud.render(data);
-        this.harvestButton.interactable = !data.ui.baseActionPending && data.canHarvest;
+        this.harvestButton.interactable = this.inputEnabled && !data.ui.baseActionPending && data.canHarvest;
         const dockActive = (this.mode === BigMapMode.Base) && (this.isDockOpen || data.ui.buildMenuVisible);
         if (dockActive) {
             this.refreshQueue(data);
@@ -173,13 +189,12 @@ export class BigMapPageLayout extends Component {
     }
     private onHarvestClick(): void { this.sendIntent({ kind: BigMapIntent.HarvestAll }); }
     private onBuildMenuClick(): void {
-        if (this.isUpgradeTab) {
-            this.isUpgradeTab = false;
-            this.sendIntent({ kind: BigMapIntent.Clear });
-            if (this.latestState) this.refreshDock(this.latestState);
-            return;
-        }
-        this.sendIntent({ kind: BigMapIntent.ToggleBuildMenu });
+        // 页签只负责切页签：面板开合归锤子 / 队列卡 / 空白接收层。
+        // 这里再发 `ToggleBuildMenu`，「空地打开面板」那条路径（isDockOpen=false）会被整块收掉。
+        if (!this.isUpgradeTab) return;
+        this.isUpgradeTab = false;
+        this.sendIntent({ kind: BigMapIntent.Clear });
+        if (this.latestState) this.refreshDock(this.latestState);
     }
 
     private onUpgradeTabClick(): void {

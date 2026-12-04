@@ -2,7 +2,7 @@ import {
     HEX_PULSE_WAVE_SECONDS
 } from '../../../core/hex/HexFlipPresentation';
 import type { ZCAttackTrait } from './ZCCombatCatalog';
-import { type ZCBuildingDestruction, type ZCBuildingShake, type ZCBuildingType, type ZCCardReveal, type ZCCombatAudioCueEvent, type ZCFloatText, type ZCFloatTextKind, type ZCHexActivation, type ZCHitFx, type ZCHitFxSurface, type ZCMonsterDeath, type ZCNeutralReward, type ZCSkillAnnounce, ZCCombatTargetKind, ZCExtraFloatTextKind } from './ZCGameTypes';
+import { type ZCArtifactCast, type ZCBuildingDestruction, type ZCBuildingShake, type ZCBuildingType, type ZCCardReveal, type ZCCombatAudioCueEvent, type ZCFloatText, type ZCFloatTextKind, type ZCHexActivation, type ZCHitFx, type ZCHitFxSurface, type ZCMonsterDeath, type ZCNeutralReward, type ZCSkillAnnounce, ZCCombatTargetKind, ZCExtraFloatTextKind } from './ZCGameTypes';
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';
 
 const FLOAT_TEXT_CAP = 96;
@@ -52,6 +52,16 @@ const SKILL_ANNOUNCE_LIVE_CAP = 3;
  */
 export const ZC_SKILL_ANNOUNCE_HOLD_SECONDS = 1.66;
 export const ZC_SKILL_ANNOUNCE_SECONDS = 2.3;
+/**
+ * 神器发动横栏的展示时长（秒）。
+ * 比全屏水浪（`ZC_ARTIFACT_WATER_IMPACT_SECONDS` ≈ 1.46s）略长：敌方释放时**没有**水浪，
+ * 这条横栏就是唯一的可视化提示，得留够读完「谁 + 用了什么」的时间。
+ */
+export const ZC_ARTIFACT_CAST_SECONDS = 2.2;
+/** 同时存活的神器通报条数上限；同一时刻视图只画最新一条，留几条只为「连点两次不丢」。*/
+const ARTIFACT_CAST_CAP = 3;
+/** 空神器通报队列的共享实例（同上）。*/
+const EMPTY_ARTIFACT_CASTS: readonly Readonly<ZCArtifactCast>[] = [];
 
 /**
  * 中立资源获取表现总时长（秒），按神器飞行落地或金币逐颗喷发及上升收尾中的较长流程计算，保证飞行与落盘动画完整播完。
@@ -208,6 +218,8 @@ export class ZCBattlePresentationQueue {
     private neutralRewardQueue: ZCNeutralReward[] = [];
     /** 通报队列 = 当前还在屏幕上的那几条（并列展示，过期即摘，见 `pushSkillAnnounce`）。*/
     private readonly skillAnnounceQueue: ZCSkillAnnounce[] = [];
+    /** 神器发动横栏（同通报：过期即摘，视图只画 id 最大的一条）。*/
+    private readonly artifactCastQueue: ZCArtifactCast[] = [];
     private nextFloatTextId = 1;
     private nextHitFxId = 1;
     private nextCardRevealId = 1;
@@ -218,6 +230,7 @@ export class ZCBattlePresentationQueue {
     private nextAudioCueId = 1;
     private nextNeutralRewardId = 1;
     private nextSkillAnnounceId = 1;
+    private nextArtifactCastId = 1;
 
     get floatTexts(): readonly Readonly<ZCFloatText>[] { return this.floatingTexts; }
     get hitFxs(): readonly Readonly<ZCHitFx>[] { return this.hitFxQueue; }
@@ -225,6 +238,7 @@ export class ZCBattlePresentationQueue {
     get hexActivations(): readonly Readonly<ZCHexActivation>[] { return this.hexActivationQueue; }
     get neutralRewards(): readonly Readonly<ZCNeutralReward>[] { return this.neutralRewardQueue; }
     get skillAnnounces(): readonly Readonly<ZCSkillAnnounce>[] { return this.skillAnnounceQueue; }
+    get artifactCasts(): readonly Readonly<ZCArtifactCast>[] { return this.artifactCastQueue.length ? this.artifactCastQueue : EMPTY_ARTIFACT_CASTS; }
 
     pushFloatText(input: Readonly<IZCFloatTextOptions>): ZCFloatText | null {
         if (!Number.isFinite(input.value) || (input.value <= 0 && input.kind !== ZCExtraFloatTextKind.Miss)) return null;
@@ -309,6 +323,38 @@ export class ZCBattlePresentationQueue {
             write += 1;
         }
         queue.length = write;
+    }
+
+    /**
+     * 入队一条神器发动通报（**只给非本地玩家**：自己释放有全屏水浪，不需要横栏）。
+     * 名字为空直接拒收 —— 横栏文案只有「谁 + 用了什么」，拼不出神器名就是一条没有信息量的空条。
+     * 过期项先摘，队列满时丢最旧的。
+     */
+    pushArtifactCast(input: {
+        readonly now: number;
+        readonly owner: ZCOwner;
+        readonly artifactName: string;
+    }): ZCArtifactCast | null {
+        const name = input.artifactName.trim();
+        if (!name || !Number.isFinite(input.now)) return null;
+        const queue = this.artifactCastQueue;
+        let write = 0;
+        for (const item of queue) {
+            if (input.now >= item.startedAt + item.durationSeconds) continue;
+            queue[write] = item;
+            write += 1;
+        }
+        queue.length = write;
+        const cast: ZCArtifactCast = {
+            id: this.nextArtifactCastId++,
+            owner: input.owner,
+            artifactName: name,
+            startedAt: input.now,
+            durationSeconds: ZC_ARTIFACT_CAST_SECONDS,
+        };
+        queue.push(cast);
+        while (queue.length > ARTIFACT_CAST_CAP) queue.shift();
+        return cast;
     }
 
     removeFloatText(id: number): number {
@@ -492,6 +538,10 @@ export class ZCBattlePresentationQueue {
             const announce = this.skillAnnounceQueue[index];
             if (now >= announce.startedAt + announce.durationSeconds) this.skillAnnounceQueue.splice(index, 1);
         }
+        for (let index = this.artifactCastQueue.length - 1; index >= 0; index -= 1) {
+            const cast = this.artifactCastQueue[index];
+            if (now >= cast.startedAt + cast.durationSeconds) this.artifactCastQueue.splice(index, 1);
+        }
     }
 
     reset(): void {
@@ -506,6 +556,7 @@ export class ZCBattlePresentationQueue {
         this.audioCueQueue.length = 0;
         this.neutralRewardQueue.length = 0;
         this.skillAnnounceQueue.length = 0;
+        this.artifactCastQueue.length = 0;
         //  串行游标也要归零：留着上一局的时间点会让新一局第一条通报永远排在未来。
         this.nextFloatTextId = 1;
         this.nextHitFxId = 1;
@@ -517,5 +568,6 @@ export class ZCBattlePresentationQueue {
         this.nextAudioCueId = 1;
         this.nextNeutralRewardId = 1;
         this.nextSkillAnnounceId = 1;
+        this.nextArtifactCastId = 1;
     }
 }

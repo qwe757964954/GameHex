@@ -80,6 +80,11 @@ export class ZCGame extends Component implements IZCBattleView {
         this.hudView.resetCamera();
     }
 
+    /** 1-1 战场教学期间按住 / 放行入场镜头（见 `ZCGameHUDView.setTutorialCamera`）。*/
+    setTutorialCamera(mode: 'overview' | 'release'): void {
+        this.hudView.setTutorialCamera(mode);
+    }
+
     showBarracksInfo(info: IZCBarracksInfoPresentation): void {
         this.barracksInfoPending = info;
         this.barracksInfoCurrent = info;
@@ -104,9 +109,9 @@ export class ZCGame extends Component implements IZCBattleView {
         this.hudView.flashInsufficientGold();
     }
 
-    /** 神器点击成功 → 播一次全屏水浪（见 `ZCGameHUDView.playArtifactWater`）。*/
-    playArtifactWater(preservePlaying?: boolean): void {
-        this.hudView.playArtifactWater(preservePlaying);
+    /** 本地玩家神器点击成功 → 播一次全屏水浪（见 `ZCGameHUDView.playArtifactWater`）。*/
+    playArtifactWater(): void {
+        this.hudView.playArtifactWater();
     }
 
     renderBattle(model: IZCBattleRenderModel, frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents, mode: 'all' | 'dynamic' | 'static'): void {
@@ -745,6 +750,8 @@ export class ZCGame extends Component implements IZCBattleView {
             legendBannerPrefab: prepared.legendBannerPrefab,
             // 野怪击杀横栏：同一套底色 / 头像帧，专用 prefab；缺省时退回 legend 的 monsterClaim 大字。
             killBannerPrefab: prepared.killBannerPrefab,
+            // 神器发动横栏：全屏序列帧只给玩家自己播，其余席位靠它通报「谁 使用了神器 【什么】」。
+            artifactBannerPrefab: prepared.artifactBannerPrefab,
             // 传说卡横幅弹在屏幕正中 ⇒ 挂全屏层；mapLayer 是 ScrollView 的 content，会跟着拖动跑。
             overlayLayer: this.hudView.node,
             // 大招通报在玩家名字下方往下排队（用户口径 2026-11-25）⇒ 锚点取左侧玩家列表，

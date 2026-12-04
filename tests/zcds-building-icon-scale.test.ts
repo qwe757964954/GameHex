@@ -30,6 +30,11 @@ const REQUESTED_FACTOR = 0.8;
 /** 2026-11-11 需求：「建筑的大小又放大了，重新缩小回 85%」⇒ 再乘 0.85。 */
 const SHRINK_BACK_FACTOR = 0.85;
 const EXPECTED = PREFAB_BUILDING_SCALE * REQUESTED_FACTOR * SHRINK_BACK_FACTOR;
+/**
+ * 主城的类型倍率（`BUILDING_ICON_TYPE_SCALE.hq`，2026-12-04「基地的大小要和兵营大小一致」）：
+ * 63 → ≈70px，与 `barracks-default`（114 宽 × 0.612 = 69.8px）齐平。
+ */
+const HQ_TYPE_SCALE = 1.11;
 /** ⚠️ 必须带容差：`0.9 * 0.8 * 0.85` 在 IEEE754 下与字面量 `0.612` 差 1 ULP。 */
 const EPS = 1e-9;
 const near = (actual: number, expected: number): boolean => Math.abs(actual - expected) <= EPS;
@@ -135,8 +140,9 @@ test('建筑外观缩放：选点阶段的主城与正式对局同缩放', () =>
         resourcePoint: false,
         resourceId: null,
     } as never);
-    assert.ok(near(view.buildingSprite.node.scale.x, EXPECTED),
-        `选点阶段走的是另一条路径，不设缩放就会停在 prefab 的 0.9（实际 ${view.buildingSprite.node.scale.x}）`);
+    assert.ok(near(view.buildingSprite.node.scale.x, EXPECTED * HQ_TYPE_SCALE),
+        `选点阶段走的是另一条路径，不设缩放就会停在 prefab 的 0.9；必须与正式对局同为基准 ×1.11`
+        + `（实际 ${view.buildingSprite.node.scale.x}）`);
 });
 
 /**
@@ -173,7 +179,7 @@ test('金矿类型倍率不带到选点阶段（视图是池化复用的）', ()
     view.render(presentationOf({ state: { ...(DEVELOPED_BARRACKS as any), building: 'mine' } as never }));
     assert.ok(near(view.buildingSprite.node.scale.x, EXPECTED * 1.1), '前提：先落在金矿倍率上');
 
-    // …同一节点被拿去当选点主城：必须显式复位成 1，否则主城会大 10%。
+    // …同一节点被拿去当选点主城：必须按 hq 的类型倍率重取（金矿的 1.1 不许带过来）。
     view.renderSpawnSelection({
         sectionOwner: 'player',
         homeHighlight: false,
@@ -183,6 +189,6 @@ test('金矿类型倍率不带到选点阶段（视图是池化复用的）', ()
         resourcePoint: false,
         resourceId: null,
     } as never);
-    assert.ok(near(view.buildingSprite.node.scale.x, EXPECTED),
-        `选点主城不能继承金矿的 1.1（实际 ${view.buildingSprite.node.scale.x}）`);
+    assert.ok(near(view.buildingSprite.node.scale.x, EXPECTED * HQ_TYPE_SCALE),
+        `选点主城不能继承金矿的 1.1，只能是主城自己的 ×1.11（实际 ${view.buildingSprite.node.scale.x}）`);
 });

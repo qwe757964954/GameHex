@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, EventMouse, EventTouch, Graphics, instantiate, Label, Node, Sprite, UITransform, UIOpacity, Vec2, Vec3, type SpriteFrame } from 'cc';
+import { _decorator, Color, Component, EventMouse, EventTouch, Graphics, instantiate, Label, Node, Sprite, UIOpacity, UITransform, Vec2, Vec3, type SpriteFrame } from 'cc';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import type { IBigMapPlotCellView, IBigMapViewState } from '../application/BigMapViewState';
 import {
@@ -12,7 +12,7 @@ import { BIGMAP_SKIN_COLORS, fitBigMapSprite, requireBigMapTransform } from './B
 import { BigMapBasePlot } from './BigMapBasePlot';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, BigMapIntent } from '../application/BigMapEvents';
+import { BigMapIntent, BigMapUiEvent } from '../application/BigMapEvents';
 
 const { ccclass, property } = _decorator;
 

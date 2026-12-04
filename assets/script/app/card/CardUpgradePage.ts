@@ -1019,6 +1019,22 @@ export class CardUpgradePage extends PopupBase {
     }
 
     /**
+     * 被成功弹窗盖住：那条 3s 兜底到这里就没用了，必须撤掉。
+     *
+     * 2026-12-04 实证：兜底是「弹窗因美术缺失没弹出来」的保险，从关闸那一拍起算 3s。
+     * 但玩家看成功弹窗（等级、属性、增益条）本来就会超过 3s —— 兜底一响就**在弹窗底下**
+     * 把技能解锁与属性刷光整段演完，等真的 `onReveal` 回来手里已经空了，
+     * 于是「关掉升级界面再播放」变成一次都看不到。
+     *
+     * 现在只认「真的被盖住」这一个信号：盖住了就安心等 `onReveal`（它一定会来，见
+     * `PopupManager._refreshCover`），没盖住才轮到兜底。
+     */
+    protected onCover(): void {
+        if (!this.unlockHeld) return;
+        this.unschedule(this.releaseSkillUnlocks);
+    }
+
+    /**
      * 放行待播的回场演出（技能解锁 + 属性刷光换数）。
      *
      * 技能解锁不直接拿格子引用去播 —— 虚拟列表会把节点复用给别的技能，能播的时候那一格

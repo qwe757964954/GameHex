@@ -10,12 +10,13 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { GuideEvent, GuideOutput, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { isGuideBattleTutorialStep } from '../assets/script/app/guide/model/GuideStepConfig';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 /** `guideStep` 表里的步骤顺序（门控按它判「走到第几步」，不比字符串）。 */
 const GUIDE_STEP_IDS = ['1-1', '1-2', '2-1', '2-2', '2-3', '3-1',
-    '4-1', '4-2', '4-3', '4-4', '5-1', '5-2', '5-3', '6-1', '7-1'] as const;
+    '4-1', '4-2', '4-3', '4-4', '4-5', '4-6', '5-1', '5-2', '5-3', '6-1', '7-1'] as const;
 
 /** `MainTaskEntry` 的桩：只需要静态门控与 `refresh()` 两个副作用。 */
 class FakeMainTaskEntry {
@@ -211,6 +212,9 @@ function fixture(
         // 用真常量而不是抄一份字符串 —— 文案通过 CommonTexts 统一暴露给组合层。
         CommonTexts: { COMMON_TEXTS },
         Toast: { Toast },
+        // 战场教学（4-3 / 4-4）没有焦点控件，组合层要按步骤 id 把它算成「对局内」——
+        // 用真函数，别在夹具里抄一份 id 表。
+        GuideStepConfig: { isGuideBattleTutorialStep },
     };
     const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8'), {

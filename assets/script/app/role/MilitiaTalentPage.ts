@@ -1,4 +1,6 @@
 import { _decorator, Button, Label, Node, Sprite, type SpriteFrame } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
+import { RoleEvent, RoleIntent } from './RoleEvents';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { TabButton } from '../common/TabButton';
 import { FW } from '../../framework/FW';
@@ -87,10 +89,9 @@ export class MilitiaTalentPage extends PopupBase {
     /**
      * `MenuBar/TabSkin`：「皮肤」页签（`类型=24`，图标 `zjm_icon01_PiFu/PiFu02`）。
      *
-     * 老端是 `TabMilitiaSkin`（另一个 tab，由 `LayerMiltiaMain` 托管），**本工程还没迁**
-     * ⇒ 页签照摆（还原原稿），点击给「没移植」提示，不留死按钮（规则 113 的同款口径）。
+     * 进入主角皮肤页。
      */
-    @property({ type: TabButton, tooltip: 'MenuBar/TabSkin：皮肤页签（未移植，点击给提示）' })
+    @property({ type: TabButton, tooltip: 'MenuBar/TabSkin：皮肤页签' })
     tabSkin: TabButton = null!;
 
     /** 当前列表数据（等级降序）。 */
@@ -119,6 +120,11 @@ export class MilitiaTalentPage extends PopupBase {
     // 生命周期
     // ============================================================
 
+    private readonly openRoleSkin = (): void => {
+        this.close();
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Nav, navId: 1 });
+    };
+
     protected onInit(): void {
         this.list.renderItemFn = (node, index) => this.renderItem(node, index);
         this.list.onItemClickFn = (_node, index) => this.onItemClick(index);
@@ -129,7 +135,7 @@ export class MilitiaTalentPage extends PopupBase {
         this.infoCloseButton.node.on(Button.EventType.CLICK, this.hideInfo, this);
         this.tabTalent.setSelected(true);
         this.tabSkin.setSelected(false);
-        this.tabSkin.bindSelect(() => FW.showTip(ROLE_TEXTS.tabSkinMissing));
+        this.tabSkin.bindSelect(this.openRoleSkin);
         this.hideInfo();
     }
 
@@ -165,7 +171,7 @@ export class MilitiaTalentPage extends PopupBase {
         this.redDot = snapshot.redDot;
 
         // 菜单层页签红点：老端 `onRdChanged` 里天赋格取 `checkMilitiaCanLevelUp()`、
-        // 皮肤格取 `hasArmySkinRD()` —— 本工程皮肤页没迁 ⇒ 恒 0（收起）。
+        // 主角皮肤没有服务端红点来源。
         this.tabTalent.setRedDot(this.redDot);
         this.tabSkin.setRedDot(0);
 

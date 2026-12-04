@@ -217,6 +217,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
             && effectType !== ZCArtifactEffectType.MoveSpeed && effectType !== ZCArtifactEffectType.Attack)) continue;
         const id = number(row.artifactId, 'pvpArtifact[].artifactId');
         carriedArtifacts[id] = {
+            name: text(row.name, 'pvpArtifact[].name'),
             artifactChargePerDevelopment: number(row.chargePerGoldSpend, 'pvpArtifact[].chargePerGoldSpend'),
             artifactChargeFull: number(row.chargeFull, 'pvpArtifact[].chargeFull'),
             artifactMaxStored: number(row.maxStored, 'pvpArtifact[].maxStored'),

@@ -1,5 +1,10 @@
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
-import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import {
+    isTerritoryBattleSite,
+    type TerritoryMapConfig,
+    type TerritorySite,
+    TERRITORY_SITE_TYPE,
+} from './TerritoryMapConfig';
 
 /**
  * 进入领地时镜头落点的档位（**数值越小越优先**）。
@@ -8,6 +13,7 @@ import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from
  * 关卡未激活时按下面这个顺序往下找，全都没有才回初始建筑：
  *
  * ```
+ * ⓪ 已解锁（前置满足）· 待激活的关卡（stage / boss，且是配了 buildingId 的承载格）
  * ① 已激活 · 未通过的关卡        （stage / boss）
  * ② 已激活 · 未打开的随机格      （randomSites 候选，已满足开格条件）
  * ③ 已激活 · 未打开的固定格宝箱  （fixedResource）
@@ -16,6 +22,16 @@ import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from
  * ⑥ 初始建筑                     （startCellId，纯保底）
  * ```
  *
+ * ⓪ 是第 117 批加的（用户原话：「引导点击动画的优先级里，加入 已解锁 待激活的关卡地块
+ * （优先级最高），就只有带建筑id的那个地块播放抖动动画即可」）：
+ * `前置满足 + 还没花银币` 的关卡格在界面上就是「地块上摆着银币 icon + 数字」那一族，
+ * 它才是玩家此刻**真正能点的那一下** —— 排在「已激活未通过」前面，
+ * 因为没付钱那一关根本进不去（点了只会弹价格确认）。
+ *
+ * 为什么必须绑 `buildingId`：一关（同 `configId`）横跨 2~11 格，但 UI 只长在承载格上
+ * （`territoryNodeMutedCells` + `stationRenderOf` 的 muted 早退）—— 兄弟格是纯空地，
+ * 镜头指过去、抖动挂上去，玩家看到的是"什么都没有在抖"。
+ *
  * 为什么不复用 `findCurrentTerritoryLevel`：那个的准入是「**这一关能不能打**」
  * （`isAreaPassed || isUnlockable`，服务端格子状态没拉回来时一律放行），
  * 镜头要的是「**这一格玩家已经激活过**」（`isCellUnlocked || isAreaPassed`）。
@@ -23,6 +39,8 @@ import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from
  * （关卡序号 → 带建筑 → cellId 升序），改排序时两处一起改。
  */
 export enum TERRITORY_HOME_FOCUS_TIER {
+    /** 前置已满足、还没花银币的关卡承载格（界面上摆着银币价）。 */
+    ActivatableStage = 0,
     Stage = 1,
     RandomCell = 2,
     FixedChest = 3,
@@ -44,6 +62,14 @@ export interface ITerritoryHomeFocusQuery {
     isAreaPassed(cellId: number): boolean;
     /** 玩家手动关掉的格子不参与选点。 */
     isDisabled(cellId: number): boolean;
+    /**
+     * 「这一格被前置卡住」—— **显示侧的唯一口径**（`TerritoryProgress.isPrerequisitePending`：
+     * 前置关卡没打通 ∪ 前置宝箱解锁了没点开）。
+     *
+     * 只有它能把「待激活」与「还锁着」分开：卡住的那一格画的是锁标、**不摆银币价**，
+     * 指过去等于让玩家去点一块点了只会弹「先打通 XX」的地。
+     */
+    isPrerequisitePending(cellId: number): boolean;
 }
 
 export interface ITerritoryHomeFocusInput {
@@ -127,25 +153,62 @@ function hasBuildingId(site: TerritorySite): number {
 }
 
 /**
+ * 「这一片战斗区域已经在进行中」的 configId 集合（同 `configId` 里**有任何一格**花过银币）。
+ *
+ * 用途只有一个：挡住 ⓪ 档指着一片**已经买过一格**的关口再喊你付一次钱。
+ * 一关（同 `configId`）横跨 2~11 格且各格单独计价，但打到的是同一场仗 ——
+ * 玩家买其中任意一格就够了，再指第二格是纯歧义（付了也不会多出什么）。
+ * 正常情况下玩家只会点承载格（兄弟格 muted、连价都不显示），所以这条主要是兜住
+ * 老存档 / 点过空地之后再进领地的那一帧：那时承载格还没买，不能让引导把它当成"下一步"。
+ */
+function activatedAreaConfigIds(
+    progress: ITerritoryHomeFocusQuery,
+    sites: readonly TerritorySite[],
+): Set<string> {
+    const activated = new Set<string>();
+    for (let i = 0; i < sites.length; i++) {
+        const site = sites[i];
+        const configId = site.configId;
+        if (typeof configId !== 'string' || configId.length === 0) continue;
+        if (!isTerritoryBattleSite(site)) continue;
+        if (!progress.isCellUnlocked(site.cellId)) continue;
+        activated.add(configId);
+    }
+    return activated;
+}
+
+/**
  * 单格档位判据（**唯一一处**）：站点在这份进度下属于哪一档；`null` = 不参与。
  *
  * 抽出来是为了让「镜头落点」与「居中格的引导抖动」（`model/TerritoryGuideShake`）
  * 用同一套判据 —— 两边各写一份，迟早出现「镜头停在第 1 关、抖的却是旁边的随机格」。
+ *
+ * @param activatedAreas 已经买过一格的区域（{@link activatedAreaConfigIds}）；只有 ⓪ 档用得到。
  */
 function siteTierOf(
     progress: ITerritoryHomeFocusQuery,
     site: TerritorySite,
+    activatedAreas: ReadonlySet<string>,
 ): TERRITORY_HOME_FOCUS_TIER | null {
     const tier = tierOfSiteType(site.type);
     if (tier === null) return null;
     if (progress.isDisabled(site.cellId)) return null;
-    // 已激活 = 花银币解锁过（服务端 `unlockCells`）。
-    // 不写成 `isCellActivated`（`isCellUnlocked || isAreaPassed`）：那一套的 `||` 在下面
-    // 「未通过」这条判据上正好被抵消掉（整片通过了就不要它了），留着只会让读代码的人
-    // 以为「区域已通过但本格没单独解锁」还能进候选。
-    if (!progress.isCellUnlocked(site.cellId)) return null;
     // 未通过 = 这一片还没打穿；固定宝箱 / 巡逻野怪没有别的「通过」口径，同一条判据通吃。
+    // 先判它：整片通过之后，就算这一格没单独解锁过也没什么可做的了（也不用再摆价格）。
     if (progress.isAreaPassed(site.cellId)) return null;
+    if (!progress.isCellUnlocked(site.cellId)) {
+        // 走到这里 = 「界面上摆着银币价」的那一族。只有关卡承载格进 ⓪ 档：
+        // · 非关卡格（随机格 / 宝箱 / 据点）各自还有专属档位与专属形态，不抢这个位置；
+        // · 没配 `buildingId` 的兄弟格是纯空地（`territoryNodeMutedCells`），指过去什么都没有。
+        if (tier !== TERRITORY_HOME_FOCUS_TIER.Stage) return null;
+        if (hasBuildingId(site) !== 1) return null;
+        // 被前置卡住的那一格画的是锁、不是价 ⇒ 不算「已解锁待激活」。
+        if (progress.isPrerequisitePending(site.cellId)) return null;
+        // 同一关已经买过别的格 ⇒ 这一场仗已经在手上了，别指着第二格再收一次钱。
+        const configId = site.configId;
+        if (typeof configId === 'string' && activatedAreas.has(configId)) return null;
+        return TERRITORY_HOME_FOCUS_TIER.ActivatableStage;
+    }
     return tier;
 }
 
@@ -160,12 +223,12 @@ function isOpenableRandomCell(input: ITerritoryHomeFocusInput, cellId: number): 
 }
 
 /**
- * **指定一格**属于哪一档（不进六档比较，只看它自己）。
+ * **指定一格**属于哪一档（不进七档比较，只看它自己）。
  *
- * 用途：镜头居中之后要给那一格挂引导抖动，先得知道它是「未通过的关卡 / 未打开的随机格 /
- * 未打开的固定宝箱」还是「不该抖」。
+ * 用途：镜头居中之后要给那一格挂引导抖动，先得知道它是「待激活的关卡 / 未通过的关卡 /
+ * 未打开的随机格 / 未打开的固定宝箱」还是「不该抖」。
  *
- * 前三档之外的档（异步据点 / 巡逻野怪 / 初始建筑）由调用方自行决定要不要 ——
+ * 前四档之外的档（异步据点 / 巡逻野怪 / 初始建筑）由调用方自行决定要不要 ——
  * 本函数只回答"这一格是第几档"，不替调用方裁剪。
  */
 export function territoryHomeFocusTierOf(
@@ -179,7 +242,9 @@ export function territoryHomeFocusTierOf(
     for (let i = 0; i < sites.length; i++) {
         const site = sites[i];
         if (site.cellId !== cellId) continue;
-        return siteTierOf(progress, site);
+        // 落在站点上才建这份索引（随机格那条路用不上它）：每次 `scrollToCell` 一次 O(站点数)，
+        // 换来的是"买过一格就不再指第二格"这条判据不必散落到调用方。
+        return siteTierOf(progress, site, activatedAreaConfigIds(progress, sites));
     }
     // 随机格不在 `map.sites` 里（它们在 `randomSites.candidateCells`）⇒ 只能查模型发布的那份集合。
     return isOpenableRandomCell(input, cellId) ? TERRITORY_HOME_FOCUS_TIER.RandomCell : null;
@@ -192,8 +257,8 @@ export function territoryHomeFocusTierOf(
  * 调用方不需要再写 `?? startCellId` 的兜底 —— 但**必须**容得下 `map` 为空的情况，
  * 所以入参只收 `Pick<TerritoryMapConfig, 'sites' | 'startCellId'>`。
  *
- * 纯函数：不读存档、不看钱包、不判「买不买得起」。买不起但已激活的格子仍然是
- * 「玩家接下来要做的事」，镜头就该停在它上面。
+ * 纯函数：不读存档、不看钱包、不判「买不买得起」。买不起但已激活 / 已解锁待激活的格子
+ * 仍然是「玩家接下来要做的事」，镜头就该停在它上面（价格数字自己会染红）。
  */
 export function territoryHomeFocusCell(input: ITerritoryHomeFocusInput): ITerritoryHomeFocus {
     const fallback: ITerritoryHomeFocus = {
@@ -206,11 +271,14 @@ export function territoryHomeFocusCell(input: ITerritoryHomeFocusInput): ITerrit
     let best: Candidate | null = null;
     const sites = input.map.sites ?? EMPTY_SITES;
     const stageByCell = input.stageByCell ?? EMPTY_STAGES;
+    // ⓪ 档要判「这片区域是不是已经买过一格」⇒ 进循环前建一次索引（O(站点数)，不是 O(格²)）。
+    const activatedAreas = activatedAreaConfigIds(progress, sites);
     for (let i = 0; i < sites.length; i++) {
         const site = sites[i];
-        const tier = siteTierOf(progress, site);
+        const tier = siteTierOf(progress, site, activatedAreas);
         if (tier === null) continue;
         const stage = tier === TERRITORY_HOME_FOCUS_TIER.Stage
+            || tier === TERRITORY_HOME_FOCUS_TIER.ActivatableStage
             ? stageByCell.get(site.cellId) ?? null
             : null;
         const candidate: Candidate = {

@@ -96,6 +96,7 @@ import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrante
 import { territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
 import {
     TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS,
+    type TERRITORY_GUIDE_SHAKE_MODE,
     territoryGuideAdvance,
     territoryGuideShakeModeOf,
 } from '../territory/model/TerritoryGuideShake';
@@ -417,6 +418,14 @@ export class MainTerritoryMap extends Component {
      * 才能接着把镜头挪到下一格。
      */
     private guideCell: number | null = null;
+    /**
+     * 页面视角的「正在抖的那一格现在播的是哪种形态」（第 117 批）。
+     *
+     * 必须记：待激活的关卡格被买下来之后，主角还是这一格（{@link guideCell} 不变），
+     * 但形态要从「整块抖」换成「编号气泡抖」。只比格子号的话永远换不过去
+     * —— 那颗价格 icon 已经变成编号气泡，抖的却还是整块。
+     */
+    private guideMode: TERRITORY_GUIDE_SHAKE_MODE | null = null;
     /**
      * 「上一个引导格做完了 ⇒ 镜头该挪到这一格」的排队值（`null` = 没排队）。
      *
@@ -1623,6 +1632,7 @@ export class MainTerritoryMap extends Component {
             // 换章 / 进页面：引导格与排队都由下面那一次 `scrollToCell` 重新定，先清干净
             // （不然会拿旧章的格子去判"做完了没有"）。
             this.guideCell = null;
+            this.guideMode = null;
             this.guidePendingCell = null;
             this.guidePendingDelay = 0;
         }
@@ -1673,7 +1683,7 @@ export class MainTerritoryMap extends Component {
             this.focusCell = null;
             // 进页面 / 换章的第一拍：镜头落到「接下来该做的那一格」上，不再死板地回初始建筑。
             //   ① 外部显式指定的返回格（战斗回城 / 引导）优先，章节号对得上才算数；
-            //   ② 否则按 `territoryHomeFocusCell` 的六档优先级挑（未通过的关卡 → 随机格 →
+            //   ② 否则按 `territoryHomeFocusCell` 的七档优先级挑（待激活的关卡 → 未通过的关卡 → 随机格 →
             //      固定宝箱 → 异步据点 → 巡逻野怪 → 初始建筑），口径只在那一个模型文件里；
             //   ③ 全都没有才回初始建筑（保底那一档由模型自己给，页面不再写一遍 `?? 初始格`）。
             // 「居中」不在这里算：`scrollToCell` 内部走 `territoryMapOffsetForCell`，
@@ -2014,9 +2024,9 @@ export class MainTerritoryMap extends Component {
      * 镜头停稳在 `cellId` 之后，决定这一格要不要「引导抖动」、抖哪一种形态。
      *
      * 判据全部在 `model/TerritoryGuideShake`（与「进领地镜头落点」同源，见
-     * `territoryHomeFocusTierOf`）：未通过的关卡 ⇒ 抖编号气泡；未打开的随机格 ⇒ 整块位移；
-     * 未打开的固定宝箱 ⇒ 宝箱原地跳；**其余格一律不抖**（异步据点 / 巡逻野怪 / 已通过 /
-     * 初始建筑）。
+     * `territoryHomeFocusTierOf`）：待激活的关卡格（前置满足、还没花银币）⇒ 整块位移；
+     * 未通过的关卡 ⇒ 抖编号气泡；未打开的随机格 ⇒ 整块位移；未打开的固定宝箱 ⇒ 宝箱原地跳；
+     * **其余格一律不抖**（异步据点 / 巡逻野怪 / 已通过 / 初始建筑）。
      *
      * 回城那一趟会自动落到"不抖"：刚打完的格子 `isAreaPassed` 为真 ⇒ 不在候选里。
      */
@@ -2032,9 +2042,11 @@ export class MainTerritoryMap extends Component {
                 randomResourceOpenableCells: state.randomResourceOpenableCells,
             }, cellId)
             : null;
-        // 页面自己也留一份「正在抖哪一格」（第 104 批）：视图那边开箱 / 换章会把它清掉，
-        // 但"这一格做完了没有"只有页面能在状态刷新时判 —— 两边各记一份，语义不同。
+        // 页面自己也留一份「正在抖哪一格、播的哪种形态」（第 104 / 117 批）：视图那边开箱 / 换章
+        // 会把它清掉，但"这一格做完了没有 / 形态换没换"只有页面能在状态刷新时判 ——
+        // 两边各记一份，语义不同。
         this.guideCell = mode === null ? null : cellId;
+        this.guideMode = mode;
         // 目标已由别的入口定下（快速寻敌 / 回城 / 换章）⇒ 排队中的"挪到下一格"作废。
         this.guidePendingCell = null;
         this.guidePendingDelay = 0;
@@ -2053,8 +2065,10 @@ export class MainTerritoryMap extends Component {
      * - **挪**：只排队（`guidePendingCell`），由 {@link stepGuideAdvance} 等演出空下来再挪 ——
      *   开箱表演 / 云散 / 转场都在写同一批节点，这时候 `scrollToOffset` 会把它们的落点全带走。
      *
-     * 不每帧算：只在 `renderAll`（状态刷新）那一刻看一眼。还该抖就**什么都不做**（尤其不重起表），
-     * 否则每刷新一次动画就回到第一帧。
+     * 不每帧算：只在 `renderAll`（状态刷新）那一刻看一眼。还该抖就**别挪镜头**；
+     * 形态没变时**连表都不许重起**（否则每刷新一次动画就回到第一帧），
+     * 形态变了（待激活的关卡格刚被买下来：整块抖 → 编号气泡抖）才原地重挂一次 ——
+     * 那一下重起表正是想要的：新形态从第一帧开始。
      */
     private syncGuideAdvance(state: ITerritoryRenderState): void {
         const cellId = this.guideCell;
@@ -2067,9 +2081,17 @@ export class MainTerritoryMap extends Component {
             stageByCell: state.stageByCell,
             randomResourceOpenableCells: state.randomResourceOpenableCells,
         }, cellId);
-        if (step.keepShaking) return;
+        if (step.mode !== null) {
+            // 还是该抖的这一格：形态换代就原地重挂（格子不换，所以镜头也不动）。
+            if (step.mode !== this.guideMode) {
+                this.guideMode = step.mode;
+                mapView.setGuideShakeTarget(cellId, step.mode);
+            }
+            return;
+        }
         mapView.setGuideShakeTarget(null, null);
         this.guideCell = null;
+        this.guideMode = null;
         if (step.nextCellId !== null) this.guidePendingCell = step.nextCellId;
     }
 
@@ -2096,9 +2118,12 @@ export class MainTerritoryMap extends Component {
             randomResourceOpenableCells: state.randomResourceOpenableCells,
         }, cellId);
         // 还该抖（比如打的是异步据点，它本来就不抖）或没有下一格 ⇒ 原地不动。
+        // `guideMode` 与这一刻的形态不会打架：这一拍的 `scrollToCell` 刚按战果格的**当前状态**
+        // 挂过一次（`applyGuideShakeTarget`），打赢之后它通常已经落到"不抖"。
         if (step.keepShaking || step.nextCellId === null) return;
         mapView.setGuideShakeTarget(null, null);
         this.guideCell = null;
+        this.guideMode = null;
         this.guidePendingCell = step.nextCellId;
         this.guidePendingDelay = TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS;
     }

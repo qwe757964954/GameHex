@@ -1,7 +1,7 @@
 import { SpriteFrame } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
-import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
+import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { spriteFramePathOf } from '../../ArtPaths';
 import {
     BIGMAP_RES_ORDER,

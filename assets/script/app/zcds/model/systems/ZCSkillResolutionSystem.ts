@@ -2,7 +2,7 @@ import { ZCStatusRefreshPolicy } from '../../../generated/refGen/ZCConfigEnums';
 import { ZCStatusBehaviorKind } from '../ZCStatusEffect';
 import { ZCCombatAudioCue, ZCCombatTargetKind, ZCDamageSourceKind, ZCUnitBattleState, type ZCCombatTarget, type ZCProjectileState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
-import { ZCCombatEventType, type ZCUnitDefinition } from '../ZCCombatCatalog';
+import { ZCCombatEventType, type ZCAttackProfile, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import {
     ZC_EFFECT_BEHAVIOR_KEYS,
     ZC_EFFECT_PATHS,
@@ -675,7 +675,7 @@ export class ZCSkillResolutionSystem {
     private static pushChainArc(
         state: ZCSnapshot,
         unit: ZCUnitState,
-        profile: import('../ZCCombatCatalog').ZCAttackProfile,
+        profile: ZCAttackProfile,
         fromUnitId: number,
         toUnitId: number,
         from: { x: number; y: number },

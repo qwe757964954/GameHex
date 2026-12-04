@@ -1,7 +1,8 @@
 /**
  * 引导台词与角色立绘配置，纯 TS，不 import cc。
- * 台词来自 remoteRef/guideDialog.json；立绘用代码映射，只有两个 NPC，
- * 不走配表，写错角色名会编译报错。未登记角色返回 null，表现层只显示台词。
+ * 台词来自 remoteRef/guideDialog.json；立绘用代码映射，只有埃莉斯与豌豆射手两套资源
+ * （豌豆射手同时挂「卡牌系统」这个说话人别名），不走配表，写错角色名会编译报错。
+ * 未登记角色返回 null，表现层只显示台词。
  */
 
 import { spriteFramePathOf } from '../../ArtPaths';
@@ -18,26 +19,22 @@ export interface GuideDialogLine {
     readonly speaker: string;
     readonly content: string;
 }
-/** GuidePortraitAsset 的 kind 取值。 */
-export enum GuidePortraitAssetKind {
-    Sprite = 'sprite',
-    Prefab = 'prefab',
-}
-
-
 
 /**
  * 说话人的立绘来源：sprite 是单张静图，prefab 是骨骼动画，两者都不需要单独出立绘。
  */
 export interface GuidePortraitAsset {
-    readonly kind: GuidePortraitAssetKind.Sprite | GuidePortraitAssetKind.Prefab;
+    readonly kind: 'sprite' | 'prefab';
     /** `sprite` = 图片资源路径（不带 `/spriteFrame`）；`prefab` = prefab 路径。 */
     readonly asset: string;
 }
 
 const GUIDE_PORTRAITS = {
-    埃莉斯: { kind: GuidePortraitAssetKind.Sprite, asset: 'image/guide/guide_elis' },
-    豌豆游侠: { kind: GuidePortraitAssetKind.Prefab, asset: 'skel/豌豆射手/豌豆射手' },
+    埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_elis' },
+    // 「卡牌系统」是豌豆游侠本尊（土里躺了五百年的那位）改的口径，立绘仍是同一套骨骼；
+    // 台词表 2026-12-04 起统一写 `卡牌系统`，这里给它一条别名，别让对话条只剩名字没有角色。
+    卡牌系统: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
+    豌豆游侠: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
 } as const;
 
 /** 已登记的说话人。写错名字编译期就报错。 */
@@ -61,7 +58,7 @@ export function getGuidePortraitAsset(speaker: string): GuidePortraitAsset | nul
 export function getGuidePortraitLoadPath(speaker: string): string | null {
     const portrait = getGuidePortraitAsset(speaker);
     if (!portrait) return null;
-    return portrait.kind === GuidePortraitAssetKind.Sprite ? spriteFramePathOf(portrait.asset) : portrait.asset;
+    return portrait.kind === 'sprite' ? spriteFramePathOf(portrait.asset) : portrait.asset;
 }
 
 /** 解析台词表。缺 `id` / `content` 的行丢弃（半行数据无法播放）。 */

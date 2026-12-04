@@ -1,4 +1,5 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
+import type { ZCTowerDefinition } from './ZCPvpConfigCompiler';
 import { ZCBuildingType } from './ZCGameTypes';
 import {
     ZCAttackTrait, ZCBondEffectType, ZCCampTrait, ZCCardRarity, ZCCardType,
@@ -241,10 +242,10 @@ export function getZCMineIncomes(): Readonly<Record<string, Readonly<Record<stri
     return ZC_RUNTIME_CONFIG.snapshot.mineIncomes ?? EMPTY_MINE_INCOMES;
 }
 
-const EMPTY_TOWER_DEFINITIONS: Readonly<Record<string, import('./ZCPvpConfigCompiler').ZCTowerDefinition>> = {};
+const EMPTY_TOWER_DEFINITIONS: Readonly<Record<string, ZCTowerDefinition>> = {};
 const EMPTY_ATTACK_SKILLS: Readonly<Record<string, ZCAttackProfile>> = {};
 
-export function getZCTowerDefinitions(): Readonly<Record<string, import('./ZCPvpConfigCompiler').ZCTowerDefinition>> {
+export function getZCTowerDefinitions(): Readonly<Record<string, ZCTowerDefinition>> {
     return ZC_RUNTIME_CONFIG.snapshot.towerDefinitions ?? EMPTY_TOWER_DEFINITIONS;
 }
 

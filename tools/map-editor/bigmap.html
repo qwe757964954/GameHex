@@ -156,11 +156,11 @@
       <section id="cityPanel" hidden>
         <h3>城池属性</h3>
         <div class="kv" id="cityInfo"></div>
-        <label>编号 label</label><input id="cityLabel">
+        <label>编号（campId，如 801）</label><input id="cityLabel">
         <label>势力范围半径（格子）</label>
         <div class="row"><input id="rangeRadius" type="number" min="1" max="12" value="3"><button id="applyRange">铺范围</button></div>
         <div class="row" style="margin-top:6px"><button id="clearRange">清空范围</button><button id="deleteCity">删除城池</button></div>
-        <p class="muted">势力范围只是布局标注：现在游戏里判定仍走 radiateCapacity 距离，P1 才接进规则。</p>
+        <p class="muted">势力范围用于地图染色；规则判定走服务器 toCampId（为 0 时回退 radiateCapacity 距离）。</p>
       </section>
       <section id="monsterPanel" hidden>
         <h3>野怪属性</h3>

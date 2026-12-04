@@ -25,7 +25,8 @@ import {
     bigMapTick,
     createBigMapBaseState,
 } from '../assets/script/app/bigmap/model/BigMapBase';
-import { BigMapQueueState } from '../assets/script/app/bigmap/model/BigMapTypes';
+import { bigMapRejectDetail, bigMapRejectText } from '../assets/script/app/bigmap/application/BigMapActionText';
+import { BigMapQueueState, BigMapRejectCode } from '../assets/script/app/bigmap/model/BigMapTypes';
 import type { IBigMapBaseState } from '../assets/script/app/bigmap/model/BigMapTypes';
 import { loadBigMapConfig, makeUnlockContext } from './helpers/bigmap-fixtures';
 
@@ -63,7 +64,8 @@ test('建筑解锁没到章节就摆不下去', () => {
     const free = bigMapPlotHexId(1, 1, 5);
     const locked = bigMapCanPlace(config, state, makeUnlockContext({ adventureChapter: 1 }), GRAIN_FIELD, free);
     assert.equal(locked.ok, false);
-    assert.match(locked.reason, /第 2 章/);
+    assert.equal(locked.reject.code, BigMapRejectCode.Locked);
+    assert.match(bigMapRejectText(locked.reject), /第 2 章/);
     const ok = bigMapCanPlace(config, state, makeUnlockContext({ adventureChapter: 2 }), GRAIN_FIELD, free);
     assert.equal(ok.ok, true);
 });
@@ -86,7 +88,7 @@ test('摆放会扣资源、占队列，同一格不能重复摆', () => {
     // 同一格再摆：被占位拦住。
     const again = bigMapCanPlace(config, state, unlock, WOOD_FIELD, cell);
     assert.equal(again.ok, false);
-    assert.match(again.reason, /已有建筑/);
+    assert.equal(again.reject.code, BigMapRejectCode.PlotOccupied);
     // 中心格是主城，也摆不下。
     const center = bigMapCanPlace(config, state, unlock, WOOD_FIELD, bigMapPlotCenterHexId(5, 5));
     assert.equal(center.ok, false);
@@ -99,7 +101,7 @@ test('队列上限为配置值：初始 1 个，满了就排不进去', () => {
     state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(1, 1, 5), NOW).state!;
     const second = bigMapCanPlace(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(1, 2, 5));
     assert.equal(second.ok, false);
-    assert.match(second.reason, /队列/);
+    assert.equal(second.reject.code, BigMapRejectCode.QueueFull);
 });
 
 test('计时结束建筑落地，资源田开始累积并在上限处封顶', () => {
@@ -184,14 +186,16 @@ test('升级功能第 3 章才解锁，且受主城等级与前置建筑限制',
 
     const locked = bigMapCanUpgrade(config, state, makeUnlockContext({ adventureChapter: 2 }), main.instanceId);
     assert.equal(locked.ok, false);
-    assert.match(locked.reason, /第 3 章/);
+    assert.equal(locked.reject.code, BigMapRejectCode.Locked);
+    assert.match(bigMapRejectText(locked.reject), /第 3 章/);
 
     const unlock = makeUnlockContext({ adventureChapter: 12 });
     // 策划表里主城升 2 级的前置是**两个**：[木材田-1(71007) Lv1, 铁矿田-1(71012) Lv1]。
     // 早期单值 `preBuildId` 的模型没有这一步，换表后必须先把两座田落地。
     const missing = bigMapCanUpgrade(config, state, unlock, main.instanceId);
     assert.equal(missing.ok, false);
-    assert.match(missing.reason, /前置|升到 1 级|需先将/);
+    assert.equal(missing.reject.code, BigMapRejectCode.PreBuildGate);
+    assert.match(bigMapRejectText(missing.reject), /升到 1 级/);
 
     state = { ...state, res: { ...state.res, grain: 5000, wood: 5000, iron: 5000 } };
     state = bigMapStartBuild(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(1, 1, 5), NOW).state!;
@@ -236,8 +240,9 @@ test('非主城不得高于主城等级', () => {
     const check = bigMapCanUpgrade(config, forged, unlock, field.instanceId);
     assert.equal(check.ok, false);
     // 2026-11-11 文案改版：从「受主城等级限制」换成说清卡在哪一级。
-    // 断言跟着改成口径守卫（主城 Lv.X 才能升到 Lv.Y），而不是死字符串。
-    assert.match(check.reason, /主城 Lv\.\d+ 才能升到 Lv\.\d+/);
+    // 现在码值定口径、文案只验一次（主城 Lv.X 才能升到 Lv.Y），不再依赖死字符串。
+    assert.equal(check.reject.code, BigMapRejectCode.MainLevelGate);
+    assert.match(bigMapRejectText(check.reject), /主城 Lv\.\d+ 才能升到 Lv\.\d+/);
 });
 
 test('取消建造按配置比例退资源', () => {
@@ -264,13 +269,14 @@ test('每座建筑上限 1：同类不同 id 各建一座，同一个 id 不能�
     const cells = [bigMapPlotHexId(0, 0, 5), bigMapPlotHexId(0, 1, 5), bigMapPlotHexId(0, 2, 5)];
     for (const [index, id] of ids.entries()) {
         const result = bigMapStartBuild(config, state, unlock, id, cells[index], NOW);
-        assert.equal(result.ok, true, result.reason);
+        assert.equal(result.ok, true);
         state = result.state!;
     }
     // 排队中也算数量：同一个 id 再排一座立刻被上限拦住。
     const dup = bigMapCanPlace(config, state, unlock, 71002, bigMapPlotHexId(1, 0, 5));
     assert.equal(dup.ok, false);
-    assert.match(dup.reason, /最多建造 1 个/);
+    assert.equal(dup.reject.code, BigMapRejectCode.CountLimit);
+    assert.match(bigMapRejectText(dup.reject), /最多建造 1 个/);
 
     state = bigMapTick(config, state, NOW + 30).state;
     assert.equal(state.buildings.length, 4, '主城 + 三座不同的粮食田');
@@ -288,14 +294,15 @@ test('建造队列靠货币解锁，不来自建筑（文档口径）', () => {
     // 货币不足不许解锁，且不扣任何东西
     const poor = bigMapUnlockQueue(config, { ...state, res: { ...state.res, coin: 0 } });
     assert.equal(poor.ok, false);
-    assert.match(poor.reason, /货币不足/);
+    assert.equal(poor.reject.code, BigMapRejectCode.CoinNotEnough);
+    assert.match(bigMapRejectText(poor.reject), /货币不足/);
     assert.equal(poor.state, null);
 
     // 1 → 2 收 queueUnlockCost2
     state = { ...state, res: { ...state.res, coin: 99999 } };
     const coinBefore = state.res.coin;
     const first = bigMapUnlockQueue(config, state);
-    assert.equal(first.ok, true, first.reason);
+    assert.equal(first.ok, true);
     assert.equal(first.cost, config.queue.queueUnlockCost2);
     state = first.state!;
     assert.equal(state.queueUnlocked, 2);
@@ -307,13 +314,24 @@ test('建造队列靠货币解锁，不来自建筑（文档口径）', () => {
     state = second.state!;
     assert.equal(state.queueUnlocked, config.queue.maxBuildQueue);
     assert.equal(bigMapUnlockQueue(config, state).ok, false, '已到上限');
-    assert.match(bigMapUnlockQueue(config, state).reason, /已满/);
+    assert.equal(bigMapUnlockQueue(config, state).reject.code, BigMapRejectCode.QueueFull);
 
     // 真有两条能同时开工
     state = { ...state, res: { ...state.res, grain: 9999, wood: 9999, iron: 9999 } };
     state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(0, 0, 5), NOW + 100).state!;
     const parallel = bigMapStartBuild(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(0, 1, 5), NOW + 100);
-    assert.equal(parallel.ok, true, parallel.reason);
+    assert.equal(parallel.ok, true);
+});
+
+test('配表 / 入参错误只给通用提示，细节留给日志', () => {
+    const state = createBigMapBaseState(config, NOW);
+    const missing = bigMapCanPlace(config, state, makeUnlockContext({ adventureChapter: 10 }), 99999, 0);
+    assert.equal(missing.ok, false);
+    assert.equal(missing.reject.code, BigMapRejectCode.Internal);
+    // 玩家侧不能看到内部 id；同一句的原文只经 `bigMapRejectDetail` 进日志。
+    assert.equal(bigMapRejectText(missing.reject), '操作失败，请稍后再试');
+    assert.match(bigMapRejectDetail(missing.reject), /99999/);
+    assert.equal(bigMapRejectText(null), '');
 });
 
 test('离线结算被 offlineMaxHours 截断', () => {

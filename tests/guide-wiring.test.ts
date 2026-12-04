@@ -144,8 +144,14 @@ test('离开对局：战斗步一次性了结，顺序必须等于 guideStep 表
     // `notify` 严格相等匹配 ⇒ 顺序错了就只推进一条，必须与表里的行序完全一致。
     const raw = JSON.parse(read('assets/remoteRef/guideStep.json')) as { k: string[]; v: unknown[][] };
     const condIndex = raw.k.indexOf('completeCond');
+    const stepIndex = raw.k.indexOf('stepId');
     const settled: readonly unknown[] = GUIDE_BATTLE_SETTLED_CONDS;
-    const tableOrder = raw.v.map(row => row[condIndex]).filter(cond => settled.includes(cond));
+    // 只看对局内的 `4-x`：`click` 是「点任意处推进」的通用判据（1-1 也是），
+    // 拿整表筛会把 1-1 那一条也卷进来，这个守卫就变成假的。
+    const tableOrder = raw.v
+        .filter(row => String(row[stepIndex]).startsWith('4-'))
+        .map(row => row[condIndex])
+        .filter(cond => settled.includes(cond));
     assert.deepEqual(tableOrder, [...GUIDE_BATTLE_SETTLED_CONDS],
         'GUIDE_BATTLE_SETTLED_CONDS 必须按 guideStep 的行序排');
 });

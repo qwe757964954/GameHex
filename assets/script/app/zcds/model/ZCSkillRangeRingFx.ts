@@ -6,6 +6,7 @@
 
 import { ZCCombatEventType } from './ZCCombatCatalog';
 import { ZCCombatAudioCue, type ZCSnapshot } from './ZCGameTypes';
+import type { ZCOwner } from './ZCMapConfig';
 import {
     ZC_EFFECT_PATHS,
     ZC_SKILL_RANGE_RING_UNITS,
@@ -46,7 +47,7 @@ export interface IZCSkillRangeRingOptions {
     readonly worldRadius: number;
     /** 范围指示环持续时长（秒），与技能持续窗口一致并在到期时回收。 */
     readonly seconds: number;
-    readonly owner: ZCSnapshot['units'][number]['owner'];
+    readonly owner: ZCOwner;
     readonly sourceUnitId: number;
     readonly skillId: number;
     readonly skillName: string;

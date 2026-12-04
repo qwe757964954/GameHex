@@ -46,7 +46,10 @@ export enum RoleOutput {
     SelectBag = 'selectBag',
     ShowBag = 'showBag',
     OpenTalent = 'openTalent',
+    OpenSkin = 'openSkin',
     OpenWall = 'openWall',
+    OpenTreasure = 'openTreasure',
+    OpenTower = 'openTower',
     OpenEquipInfo = 'openEquipInfo',
     OpenEquipEvolve = 'openEquipEvolve',
     OpenGemInfo = 'openGemInfo',
@@ -63,7 +66,10 @@ export type RoleOutputEvent<T = IRoleSnapshot> =
     | { readonly kind: RoleOutput.SelectBag; readonly tab: RoleBagTabId }
     | { readonly kind: RoleOutput.ShowBag; readonly tab: RoleBagTabId; readonly filter?: number; readonly filterName?: string }
     | { readonly kind: RoleOutput.OpenTalent }
+    | { readonly kind: RoleOutput.OpenSkin }
     | { readonly kind: RoleOutput.OpenWall }
+    | { readonly kind: RoleOutput.OpenTreasure }
+    | { readonly kind: RoleOutput.OpenTower }
     | { readonly kind: RoleOutput.OpenEquipInfo; readonly partId: number; readonly bagUniqueId?: string }
     | { readonly kind: RoleOutput.OpenEquipEvolve; readonly partId?: number; readonly tab?: EquipEvolveTab }
     | { readonly kind: RoleOutput.OpenGemInfo; readonly gemId: string }

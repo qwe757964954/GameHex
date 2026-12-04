@@ -268,14 +268,7 @@ function placeBases(
     const playerHex = band[playerStart % band.length];
     if (playerHex === undefined) return sites;
     context.taken.add(playerHex);
-    const player: IBigMapBaseSite = {
-        baseId: 'player',
-        name: '我的基地',
-        isPlayer: true,
-        hexId: playerHex,
-        ring: context.ringOf(playerHex),
-        power: 0,
-    };
+    const player = createBigMapPlayerBase(playerHex, context.ringOf(playerHex));
     sites.push(player);
 
     const total2 = world.npcBaseCount;
@@ -365,6 +358,44 @@ export function buildBigMapTiles(
 }
 
 /**
+ *两条建世界入口（种子 / 布局）共用的装配参数。
+ *
+ *格子层与占位结果由调用方各自算完，这里只负责 `playerBase` / `baseByHex` 这类
+ *两条路径必须完全一致的收尾，避免改一处忘一处。
+ */
+export interface IBigMapWorldParts {
+    readonly worldId: number;
+    readonly worldName: string;
+    readonly rows: number;
+    readonly cols: number;
+    readonly seed: number;
+    readonly centerHexId: number;
+    readonly tiles: readonly IBigMapWorldTile[];
+    readonly tileById: Map<number, IBigMapWorldTile>;
+    readonly ringCounts: number[];
+    readonly cities: Map<number, IBigMapCitySite>;
+    readonly cityByHex: Map<number, number>;
+    readonly monsters: readonly IBigMapMonsterSite[];
+    readonly monsterByHex: Map<number, number>;
+    readonly bases: readonly IBigMapBaseSite[];
+}
+
+/** 玩家基地的唯一构造入口（种子落位与兜底共用，避免两处字面量漂移）。 */
+function createBigMapPlayerBase(hexId: number, ring: number): IBigMapBaseSite {
+    return { baseId: 'player', name: '我的基地', isPlayer: true, hexId, ring, power: 0 };
+}
+
+/** 把占位结果装配成只读世界；`playerBase` 与 `baseByHex` 只在这里生成。 */
+export function assembleBigMapWorld(parts: IBigMapWorldParts): IBigMapWorld {
+    const playerBase = parts.bases.find((site) => site.isPlayer) ?? createBigMapPlayerBase(parts.centerHexId, 0);
+    return {
+        ...parts,
+        playerBase,
+        baseByHex: new Map(parts.bases.map((site) => [site.hexId, site] as const)),
+    };
+}
+
+/**
  *生成整张大地图。纯函数：同一 `config + seed` 必得同一结果，可在测试里反复断言。
  *
  *这是「没有布局文件时」的兜底路径：离线调试档、单测夹具、以及 M1 之前的老存档都走它。
@@ -384,9 +415,8 @@ export function buildBigMapWorld(config: IBigMapConfig, seed = DEFAULT_BIGMAP_WO
     const cityPlacement = placeCities(config, context, seed);
     const monsterPlacement = placeMonsters(config, context, seed);
     const bases = placeBases(config, context, seed);
-    const playerBase = bases.find((site) => site.isPlayer);
 
-    return {
+    return assembleBigMapWorld({
         worldId: world.worldId,
         worldName: world.worldName,
         rows,
@@ -401,12 +431,7 @@ export function buildBigMapWorld(config: IBigMapConfig, seed = DEFAULT_BIGMAP_WO
         monsters: monsterPlacement.sites,
         monsterByHex: monsterPlacement.byHex,
         bases,
-        playerBase: playerBase ?? {
-            baseId: 'player', name: '我的基地', isPlayer: true,
-            hexId: centerHexId, ring: 0, power: 0,
-        },
-        baseByHex: new Map(bases.map((site) => [site.hexId, site] as const)),
-    };
+    });
 }
 
 /** 格上有什么（建造/攻打/渲染拾取共用）。 */

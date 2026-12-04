@@ -28,7 +28,7 @@
 | 攻城 | 行动力 / 城防递减 / 越界 −20% / 打穿 + 战功达标 = 占领 | `model/BigMapBattle.ts` |
 | 野怪 | 逐级解锁、击杀发奖、刷新 CD | 同上 |
 | 界面 | 全 `Graphics` 线框：顶栏 / 大地图 / 建造区 / 建造列表 / 详情面板 / 队列条 | `view/BigMapTheme.ts`、`view/BigMapPage.ts` |
-| 存档 | `sys.localStorage`，键 `zhancheng.bigmap.save`，脏档修复 | `application/BigMapStorage.ts`、`model/BigMapSaveData.ts` |
+| 存档 | 端上只保留会话内存状态（`BigMapSaveKeys`），不落盘；联机基地由服务端快照权威 | `application/BigMapModel.ts`、`model/BigMapSaveData.ts` |
 | **无** | 服务器 / 协议 / 联盟层 / 战盟 / 基地攻防 / 迁移 / 集结 / 阵容战斗 / 赛季 / 商店 / 托管 / 倍速 | `docs/bigmap-系统实现说明.md` §7 |
 
 **战斗是公式直算，不接对局**：`BigMapBattle.ts` 头部明写"单人 + NPC 竞争者的可算版本"，伤害 = `420 + 180×(主城等级−1)`。文档要求"沿用项目内普通关卡战斗 + 托管 + 倍速"，这是**换实现**，不是调参（见 §3.2）。
@@ -102,6 +102,8 @@
 | `IBigMapRankProvider` | 名次/人数来自入参，NPC 模拟 | `fetchCityRank(cityId)` / `fetchLegionRank(cityId)` | 现有 NPC 生成器降级为"离线样本" |
 
 **判据**：抽完之后，`model/**` 里不许出现 `localStorage`、`Date.now()`、`performance.now()`（一条 grep 能查）。
+
+> 2026-12-04 更新：按当前联机形态已移除 `BigMapStorage` 的 `sys.localStorage` 适配器，端上只留会话内存档；离线 / 断线由 `GameNet` 统一弹窗拦截。三端口抽象仍有效，`IBigMapRepository` 的服务端实现继续按本表接入。
 
 ---
 

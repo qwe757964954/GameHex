@@ -20,8 +20,7 @@ import { RemoteBigMapRankProvider } from './RemoteBigMapRankProvider';
 import { BigMapModel } from './BigMapModel';
 import { BigMapController } from './BigMapController';
 import { BIGMAP_BATTLE_READY, type IBigMapBattleReady } from './BigMapEvents';
-import { BIGMAP_SAVE_KEY, type IBigMapSaveOwner } from './BigMapSaveKeys';
-import { createBigMapStorage } from './BigMapStorage';
+import { BIGMAP_STATE_SLOT, createMemoryBigMapStorage, type IBigMapSaveOwner } from './BigMapSaveKeys';
 import { BIGMAP_BUNDLE } from '../../../core/asset/BundleCatalog';
 
 import { BigMapCampRepository } from './BigMapCampRepository';
@@ -30,7 +29,8 @@ import { BigMapSlgRepository } from './BigMapSlgRepository';
 import { GameNetBigMapSlgGateway } from './GameNetBigMapSlgGateway';
 import { BigMapPage } from '../view/BigMapPage';
 import { mountBigMapNavigation } from '../view/BigMapNavigation';
-import type { IBigMapLayout } from '../model/BigMapLayout';
+import type { MainTabHost } from '../../main/MainTabHost';
+import { withBigMapLayoutWorldSize, type IBigMapLayout } from '../model/BigMapLayout';
 import type { IBigMapConfig } from '../model/BigMapTypes';
 //顶栏资源数量走背包（`CmdItem` 缓存）：SLG 资源在服务端就是道具 18501~18505。
 import { readItemCounts } from '../../card/ItemBag';
@@ -101,7 +101,7 @@ export class BigMapEntry {
         parent?: Node | null;
         topInset?: number;
         bottomInset?: number;
-        navigation?: Node | null;
+        navigation?: MainTabHost | null;
         onClose?: (() => void) | null;
     }): Promise<void> {
         const owner = this.readSaveOwner();
@@ -126,7 +126,7 @@ export class BigMapEntry {
                 return;
             }
             const config = layout
-                ? { ...sourceConfig, world: { ...sourceConfig.world, rows: layout.rows, cols: layout.columns } }
+                ? withBigMapLayoutWorldSize(sourceConfig, layout)
                 : sourceConfig;
             const host = options?.parent && options.parent.isValid ? options.parent : null;
             const canvas = host ? null : this.findCanvas();
@@ -186,12 +186,13 @@ export class BigMapEntry {
             const model = new BigMapModel({
                 config,
                 layout,
-                storage: createBigMapStorage(owner),
-                saveKey: BIGMAP_SAVE_KEY,
+                //端上不再落盘：联机基地由服务端权威，离线 / 预览只保留会话内存档。
+                storage: createMemoryBigMapStorage(),
+                saveKey: BIGMAP_STATE_SLOT,
                 //每次取实时值：玩家在冒险里推了一章，回到大世界立刻能看到新解锁的建筑。
                 adventureChapter: () => this.readAdventureChapter(),
                 //联机态顶栏数量从背包读（`SlgGameInfo` 没有余额字段）；
-                //离线 / 预览态没有背包，Presenter 会退回存档值。
+                //离线 / 预览态没有背包，Presenter 会退回内存状态里的资源值。
                 itemCounts: () => readItemCounts(),
                 now: () => Math.floor(Date.now() / 1000),
                 rankProvider: owner ? new RemoteBigMapRankProvider(owner.roleId,
@@ -210,7 +211,7 @@ export class BigMapEntry {
             opacity.opacity = 0;
             const page = root.getComponent(BigMapPage);
             const navigation = options?.navigation;
-            const navigationHeight = navigation?.isValid ? navigation.getComponent(UITransform)?.height ?? 0 : 0;
+            const navigationHeight = navigation?.isValid ? navigation.navBarHeight : 0;
             this.root = root;
             this.controller = controller;
             EventMgr.instance.on(BIGMAP_BATTLE_READY, this.onBattleReady, this);
@@ -253,7 +254,11 @@ export class BigMapEntry {
                 this.close();
                 return;
             }
-            if (navigation?.isValid) this.navigationRestore = mountBigMapNavigation(navigation, root).restore;
+            if (navigation?.isValid) {
+                const anchor = page.navigationAnchor;
+                if (anchor) this.navigationRestore = mountBigMapNavigation(navigation.borrowNavBar(), anchor).restore;
+                else console.warn('[BigMapEntry] 页面缺少底栏锚点（BigMapPageLayout 未绑定 DesignDock），底栏保持原位');
+            }
             opacity.opacity = 255;
         } catch (error) {
             if (this.sessionScope === scope) this.close();

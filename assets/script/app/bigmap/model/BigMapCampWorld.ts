@@ -30,12 +30,30 @@ export function withBigMapCampCities(config: IBigMapConfig): IBigMapConfig {
     return { ...config, cities };
 }
 
+/** bigMap 布局的编辑器 ID 段（2001~2081）；这一段必须靠 label 映射到正式 campId。 */
+const BIGMAP_EDITOR_CITY_ID_MIN = 2001;
+
 /** 保留有效锚点、怪物与基地；新增城池复用原环位算法，重新分配相连且不重叠的势力范围。 */
 export function completeBigMapCampLayout(config: IBigMapConfig, layout: IBigMapLayout): IBigMapLayout {
     //bigMap 的编辑器 ID 为 2001~2081，标签记录正式 campId；映射身份时保留手工几何。
-    const ids = new Map(layout.cities.map((city) => [city.cityId,
-        config.cities.has(city.cityId) ? city.cityId
-            : config.cities.has(Number(city.label)) ? Number(city.label) : city.cityId]));
+    const ids = new Map<number, number>();
+    for (const city of layout.cities) {
+        if (config.cities.has(city.cityId)) {
+            ids.set(city.cityId, city.cityId);
+            continue;
+        }
+        const campId = Number(city.label);
+        if (Number.isInteger(campId) && config.cities.has(campId)) {
+            ids.set(city.cityId, campId);
+            continue;
+        }
+        if (city.cityId >= BIGMAP_EDITOR_CITY_ID_MIN) {
+            throw new Error(`[BigMap] 布局城池 ${city.cityId} 的编号 "${city.label}" 不是有效 campId`
+                + '（用编辑器 ID 的布局必须填配置表里的正整数编号，如 801）');
+        }
+        //历史布局里失效的正常段 ID：保持原样，下面会按「缺失城池」重新补位。
+        ids.set(city.cityId, city.cityId);
+    }
     if (layout.cities.some((city) => ids.get(city.cityId) !== city.cityId)) {
         if (new Set(ids.values()).size !== ids.size) throw new Error('[BigMap] 布局城池标签映射到重复 campId');
         layout = { ...layout,
@@ -59,7 +77,7 @@ export function completeBigMapCampLayout(config: IBigMapConfig, layout: IBigMapL
     if (added.size !== missing.size) throw new Error('[BigMap] 当前地图无法容纳全部城池');
     const cities: IBigMapLayoutCity[] = [...kept, ...Array.from(added.values()).map((site) => ({
         cityId: site.cityId, anchorHexId: site.anchorHexId, hexIds: site.hexIds, ring: site.ring,
-        rangeHex: [], adjacentCityIds: [], label: config.cities.get(site.cityId)?.name ?? String(site.cityId),
+        rangeHex: [], adjacentCityIds: [], label: String(site.cityId),
     }))].sort((a, b) => a.cityId - b.cityId);
     const regions = cities.map((city) => ({ city, rangeHex: [] as number[], adjacent: new Set<number>() }));
     type Region = typeof regions[number];

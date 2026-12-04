@@ -203,6 +203,8 @@ function createHud(
         './ZCBattleStartStyle': loadPureModule('assets/script/app/zcds/view/ZCBattleStartStyle.ts'),
         './ZCBossWarningStyle': loadPureModule('assets/script/app/zcds/view/ZCBossWarningStyle.ts'),
         '../model/ZCArtifactWaterFx': loadPureModule('assets/script/app/zcds/model/ZCArtifactWaterFx.ts'),
+        // 新手引导 4-3：双指 / 滚轮真改了倍率就上报 `battleZoomed`（纯 TS，无 cc）。
+        '../../guide/application/GuideEvents': loadPureModule('assets/script/app/guide/application/GuideEvents.ts'),
         './ZCTheme': loadPureModule('assets/script/app/zcds/view/ZCTheme.ts'),
     };
     const source = readFileSync('assets/script/app/zcds/view/ZCGameHUDView.ts', 'utf8');
@@ -1109,4 +1111,34 @@ test('HUD 地图边界按实例注入并缓存，不依赖共享地图', () => {
     assert.strictEqual(hud.mapBounds, first);
     hud.setMap([{ x: 100, y: 200 }]);
     assert.notStrictEqual(hud.mapBounds, first);
+});
+
+test('★1-1 战场教学：镜头按在全景不推镜，放行后从全景推回对局机位', () => {
+    const { hud, tweenRuns } = createHud();
+    hud.initialize();
+    tweenRuns.length = 0;
+    // 按住 = 拉到整盘全景（比对局机位小）并停住，不进推镜那一条。
+    hud.setTutorialCamera('overview');
+    assert.equal(tweenRuns.length, 1, '按住只该起一条「拉到全景」的镜头');
+    assert.ok(tweenRuns[0].endScale.x < 1, '全景倍率必须小于对局机位（要看得见整盘）');
+    assert.equal(tweenRuns[0].endScale.x, tweenRuns[0].endScale.y);
+    // 4-3 → 4-4 会再按一次：旧那条被 stop，重新对准全景（不是推镜）。
+    hud.setTutorialCamera('overview');
+    assert.equal(tweenRuns.length, 2, '重复按住 = 停掉旧 tween 再对准一次');
+    assert.ok(tweenRuns[1].endScale.x < 1, '重新对准仍是全景，不能变成推镜');
+    // 放行 = 从全景推回对局机位（这一步才是「正式进入对局」）。
+    hud.setTutorialCamera('release');
+    assert.equal(tweenRuns.length, 3);
+    const push = tweenRuns[2];
+    assert.ok(push.startScale.x < 1 && push.endScale.x === 1, '起点是全景、终点是对局机位');
+    assert.ok(push.duration > 0 && push.delay > 0, '放行要复刻入场节奏：先停一拍再推');
+    // 幂等：没按住过的放行、以及重复放行，都不能再播一次入场。
+    hud.setTutorialCamera('release');
+    assert.equal(tweenRuns.length, 3, '重复放行不许重播入场镜头');
+
+    const fresh = createHud();
+    fresh.hud.initialize();
+    fresh.tweenRuns.length = 0;
+    fresh.hud.setTutorialCamera('release');
+    assert.equal(fresh.tweenRuns.length, 0, '没被按住过的对局，release 不该凭空补一段入场');
 });

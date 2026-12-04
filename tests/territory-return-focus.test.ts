@@ -73,7 +73,8 @@ test('scrollToCell：视口没撑开时先滚一次、再补滚修正，重试�
     // 首屏（尤其刚返回那一趟）Widget 还没把视口撑开 ⇒ contentSize 为 0 ⇒ 偏移被钳成 0。
     assert.match(body, /size\.width <= 0 \|\| size\.height <= 0/);
     assert.match(body, /retry < 3/, '重试要有上限，别在布局真没就绪时无限重排');
-    assert.match(body, /this\.scrollToCell\(cellId, layout, retry \+ 1\)/);
+    // 补滚要**沿用同一档时长**（首屏那几条路径是瞬时落位，别补出一段滑行）。
+    assert.match(body, /this\.scrollToCell\(cellId, layout, retry \+ 1, seconds\)/);
     // 🔴 关键：**先滚再补**，不是「尺寸为 0 就直接 return」——
     //    有尺寸的那次调用必须照常落到 `scrollToOffset`（快速寻敌 / 切章都靠它），
     //    早退会让这些路径一次都不滚（`main-quick-find` 就是这么挂了）。

@@ -40,6 +40,7 @@ const ARTIFACT_DIRECTORY = 'image/artifact';
 type IZCShellPrefabs = Pick<IZCGamePreparedResources,
     'hudPrefab' | 'boardPrefab' | 'hexPrefab' | 'unitPrefab' | 'effectPrefab' |
     'wallLayerPrefab' | 'floatTextPrefab' | 'cardRevealPrefab' | 'legendBannerPrefab' | 'killBannerPrefab' |
+    'artifactBannerPrefab' |
     'decorPrefab' | 'spawnSelectionPrefab' | 'spawnRegionHintPrefab' | 'bossPanelPrefab'>;
 
 /** 对局应用层加载器：完成配置注入、地图选择和显示资源准备，不持有场景节点；取消由 ResourceScope 处理。*/
@@ -104,6 +105,7 @@ export class ZCGameLoader {
             cardRevealPrefab: shellPrefabs.cardRevealPrefab,
             legendBannerPrefab: shellPrefabs.legendBannerPrefab,
             killBannerPrefab: shellPrefabs.killBannerPrefab,
+            artifactBannerPrefab: shellPrefabs.artifactBannerPrefab,
             decorPrefab: shellPrefabs.decorPrefab,
             spawnSelectionPrefab: shellPrefabs.spawnSelectionPrefab,
             spawnRegionHintPrefab: shellPrefabs.spawnRegionHintPrefab,
@@ -237,6 +239,7 @@ export class ZCGameLoader {
             floatTextPrefab: ZC_BATTLE_SHELL_PATHS.floatText, cardRevealPrefab: ZC_BATTLE_SHELL_PATHS.cardReveal,
             legendBannerPrefab: ZC_BATTLE_SHELL_PATHS.legendBanner, decorPrefab: ZC_BATTLE_SHELL_PATHS.decor,
             killBannerPrefab: ZC_BATTLE_SHELL_PATHS.killBanner,
+            artifactBannerPrefab: ZC_BATTLE_SHELL_PATHS.artifactBanner,
             spawnSelectionPrefab: selectSpawn ? ZC_BATTLE_SHELL_PATHS.spawnSelection : null,
             spawnRegionHintPrefab: selectSpawn ? ZC_BATTLE_SHELL_PATHS.spawnRegionHint : null,
             bossPanelPrefab: hasBossPanel ? ZC_BATTLE_SHELL_PATHS.bossPanel : null,

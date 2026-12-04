@@ -10,6 +10,45 @@ export function guideHintMotion(startedAt: number, now: number): { hintScale: nu
     return { hintScale: 1 + 0.025 * wave, handLift: 7 * wave, ringAlpha: 0.55 + 0.45 * wave };
 }
 
+/**
+ * 双指缩放演示：一个动作 2s，放大 / 缩小交替，两个动作一个循环。
+ *
+ * 口径（用户 2026-12-04 第 2.1 条）：两圆向外扩散 = 【放大地图】，两圆相互靠近 = 【缩小地图】，
+ * 各播 2s 交替循环，直到玩家真的捏合过（`completeCond = battleZoomed`）才进下一步。
+ */
+export const PINCH_HINT_PHASE_SECONDS = 2;
+
+/** 两圆靠得最近 / 张得最开时，圆心到中线的距离（px，设计稿 720×1280）。 */
+const PINCH_GAP_NEAR = 34;
+const PINCH_GAP_FAR = 96;
+
+export interface IGuidePinchMotion {
+    /** 圆心到屏幕中线的水平距离；两圆对称摆在 `±gap`。 */
+    readonly gap: number;
+    /** true = 正在演示「放大」，文案也换成这一句。 */
+    readonly zoomIn: boolean;
+    /** 0~1 的整体不透明度：相位交界要换文案，边缘淡一下才不跳字。 */
+    readonly alpha: number;
+}
+
+/**
+ * 双指演示的逐帧取值。绝对时间驱动（与 {@link guideHintMotion} 同一套），重渲染不积累误差。
+ *
+ * 张合用余弦缓动而不是匀速：捏合手势本身就是「按下去—张开—松手」，匀速像机械臂在拉。
+ */
+export function pinchHintMotion(startedAt: number, now: number): IGuidePinchMotion {
+    const seconds = Math.max(0, now - startedAt) / 1000;
+    const phaseTime = seconds % (PINCH_HINT_PHASE_SECONDS * 2);
+    const local = (phaseTime % PINCH_HINT_PHASE_SECONDS) / PINCH_HINT_PHASE_SECONDS;
+    const zoomIn = phaseTime < PINCH_HINT_PHASE_SECONDS;
+    const eased = (1 - Math.cos(local * Math.PI)) / 2;
+    const span = PINCH_GAP_FAR - PINCH_GAP_NEAR;
+    const gap = zoomIn ? PINCH_GAP_NEAR + span * eased : PINCH_GAP_FAR - span * eased;
+    // 0.12 = 交界前后各 12% 的淡出淡入窗（2s × 0.12 ≈ 0.24s）。
+    const edge = Math.min(local, 1 - local) / 0.12;
+    return { gap, zoomIn, alpha: 0.35 + 0.65 * Math.min(1, edge) };
+}
+
 /** 宿主本地坐标里的一块轴对齐矩形（中心 + 半宽半高）。 */
 export interface IGuideFocusRect {
     readonly x: number;

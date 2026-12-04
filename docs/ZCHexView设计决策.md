@@ -734,6 +734,13 @@ setSharedMaterial(mat, 0)`，读已释放的渲染状态 ⇒
   改它必须同步重标 `ZCGameViewUtil.FLOAT_TEXT_GOLD_INCOME_TOP_PX`。
 - **金矿专项倍率** 1.1（2026-11-11「金矿的建筑需要轻微放大成 110%」）。只登记金矿：
   调 `BUILDING_ICON_SCALE` 会把兵营 / 主城 / 塔一起放大。
+- **主城专项倍率** 1.11（2026-12-04「基地的大小要和兵营大小一致」）：主城经宽度归一是 63px，
+  兵营一张都没归一（`barracks-default` 114 宽 ⇒ 69.8px，`barracks-仙人掌` 174 ⇒ 106px），
+  所以主城看着最小一号。只放大主城 ⇒ 63 → ≈70px，与默认兵营图齐平；**不**把 `barracks`
+  塞进 `ZC_BUILDING_BASE_WIDTH`（那会改几十张 `barracks-<卡名>` 的尺寸）。
+  ⚠️ 选点阶段要按 `BUILDING_ICON_TYPE_SCALE[ZCBuildingType.Hq]` 取值，不能写死 1（否则选点比局内小一圈）。
+  ⚠️ `FLOAT_TEXT_GOLD_INCOME_TOP_PX`（43）是按 `BUILDING_ICON_SCALE` 量的通用建筑顶，
+  主城现在高 11% ⇒ 主城产金飘字起点会比图顶低约 3px，可接受；要贴死得按类型单独算。
 - **兵力资源点体型**（第 78 批，2026-11-30「中立资源中兵种的大小应该和卡牌默认大小一致」）：
   旧口径是「格内目标可见高度 48.6（格子高 128 的 38%）」、只按 canvas 归一不乘 `prefabSize`，
   导致中立格上的兵约为战场的 70%，且丢掉策划给的体型差。现在与战场同源：

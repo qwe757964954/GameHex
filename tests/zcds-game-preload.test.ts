@@ -218,6 +218,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         'ui/ZCGameEffect',
         'ui/ZCGameFloatText',
         'ui/ZCGameHUD',
+        'ui/ZCGameArtifactBanner',
         'ui/ZCGameHex',
         'ui/ZCGameKillBanner',
         'ui/ZCGameLegendBanner',
@@ -312,12 +313,12 @@ test('首屏外壳复用资源管理器批次，保留条件槽位并随战斗�
         h.assets.loadBatch = (requests, options) => { batches++; return loadBatch(requests, options); };
         const values = await resourceLoader(h.assets).loadShellPrefabs(scope, selectSpawn, hasBossPanel);
         assert.equal(batches, 1);
-        assert.equal(Object.keys(values).length, 14);
+        assert.equal(Object.keys(values).length, 15);
         assert.equal(values.hudPrefab?.path, resourcePlan.ZC_BATTLE_SHELL_PATHS.hud);
         assert.equal(values.spawnSelectionPrefab?.path ?? null, selectSpawn ? resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnSelection : null);
         assert.equal(values.spawnRegionHintPrefab?.path ?? null, selectSpawn ? resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnRegionHint : null);
         assert.equal(values.bossPanelPrefab?.path ?? null, hasBossPanel ? resourcePlan.ZC_BATTLE_SHELL_PATHS.bossPanel : null);
-        assert.equal(h.loaded.length, 11 + 2 * Number(selectSpawn) + Number(hasBossPanel));
+        assert.equal(h.loaded.length, 12 + 2 * Number(selectSpawn) + Number(hasBossPanel));
         assert.equal(h.released(), 0);
         scope.dispose();
         assert.equal(h.released(), h.loaded.length);

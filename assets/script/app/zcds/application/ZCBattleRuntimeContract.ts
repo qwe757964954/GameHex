@@ -67,12 +67,21 @@ export interface IZCBattleView {
     flashSpawn(message: string): void;
     flashInsufficientGold(): void;
     /**
-     * 神器点击成功时播一次全屏水浪（`pvpArtifact` 69001「希瓦的守护」）。
+     * 本地玩家神器发动成功时播一次全屏水浪（`pvpArtifact` 69001「希瓦的守护」）。
      *
+     * 只有玩家自己会调它：敌方释放同一个神器时不放动画（改出神器横栏 + 伤害飘字），
+     * 所以这里没有「保留正在播的那一层」这类参数。
      * 可选：纯表现，用例夹具与未接 UI 的入口不必实现；实现方是 `ZCGameHUDView.playArtifactWater`。
      */
-    playArtifactWater?(preservePlaying?: boolean): void;
+    playArtifactWater?(): void;
     resetCamera(): void;
+    /**
+     * 1-1 战场教学的镜头：`overview` = 拉到全景并停住（4-3 缩放教学 / 4-4 规则播报），
+     * `release` = 推回对局机位（玩家点掉 4-4 的对话框，正式开局）。
+     *
+     * 可选：纯表现，用例夹具与未接 UI 的入口不必实现；实现方是 `ZCGameHUDView.setTutorialCamera`。
+     */
+    setTutorialCamera?(mode: 'overview' | 'release'): void;
     /** 点击兵营：在战斗 HUD 左上角展开兵营信息（数据由模型层装配）。*/
     showBarracksInfo(info: IZCBarracksInfoPresentation): void;
     /** 点击非兵营格 / 退出时收起兵营信息。*/

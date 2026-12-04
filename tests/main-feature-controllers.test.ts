@@ -34,8 +34,9 @@ test('store routes only its own intents, prevents repeated purchases and detache
         owner,
         action: async () => { actions++; await gate.promise; },
     });
-    EventMgr.instance.on(StoreEvent.Output, (output: StoreOutput, source: object) => {
-        if (source === controller && output.kind === 'failed') assert.fail(String(output.error));
+    // 单实例输出事件：只有一个订阅方，订阅方不按 source 过滤。
+    EventMgr.instance.on(StoreEvent.Output, (output: StoreOutput) => {
+        if (output.kind === 'failed') assert.fail(String(output.error));
     }, observer);
     try {
         controller.start();

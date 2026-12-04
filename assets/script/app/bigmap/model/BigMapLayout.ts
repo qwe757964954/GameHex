@@ -31,7 +31,7 @@ import {
     HEX_GRID_VIEW_COLUMN_SPACING,
     HEX_GRID_VIEW_ROW_SPACING,
 } from '../../../core/hex/HexGridLayout';
-import { buildBigMapTiles } from './BigMapWorld';
+import { assembleBigMapWorld, buildBigMapTiles } from './BigMapWorld';
 import { type IBigMapBaseSite, type IBigMapCitySite, type IBigMapConfig, type IBigMapMonsterSite, type IBigMapWorld, BigMapTerrain } from './BigMapTypes';
 
 /** 布局文件标识（`kind` 字段），与领地地图的 `territoryChapter` 同性质。 */
@@ -44,13 +44,13 @@ const BIGMAP_LAYOUT_VERSION = 1;
 const TERRAINS: readonly BigMapTerrain[] = [BigMapTerrain.Plain, BigMapTerrain.Forest, BigMapTerrain.Rock, BigMapTerrain.Water];
 
 /**
- *编辑器逻辑坐标 → 客户端渲染坐标的缩放，两个轴不一样。
+ *编辑器逻辑坐标 → 92.25×90 网格的缩放，两个轴不一样。
  *
- *逻辑网格是 36×42（`HEX_GRID_LOGICAL_*`），渲染网格是 92.25×90（`HEX_GRID_VIEW_*`）——
+ *逻辑网格是 36×42（`HEX_GRID_LOGICAL_*`），旧版/领地共用的渲染网格是 92.25×90（`HEX_GRID_VIEW_*`）——
  *因为底图是 130×119 的压扁画布。`x` 放大 2.5625、`y` 只放大 2.1428…
  *
- * 这就是「编辑器里摆 A、游戏里显示 B」最常见的成因：只按一个轴等比放大，
- *越往右下偏得越多。M2 编辑器与客户端做像素对拍时必须分轴乘这两个值。
+ *⚠️ 当前 `BigMapWorldView` 已改用 `BIGMAP_TILE_WIDTH=235` 的大地图画布（约 235×153.47），
+ *这个常量不再代表大地图渲染比例；只有编辑器对拍/旧网格相关代码使用，别拿它量 235 画布。
  */
 export const BIGMAP_EDITOR_TO_VIEW_SCALE = {
     x: HEX_GRID_VIEW_COLUMN_SPACING / HEX_GRID_LOGICAL_COLUMN_STEP,
@@ -79,13 +79,18 @@ export interface IBigMapLayoutCity {
      *战斗范围增益仍只走 `radiateCapacity` 距离判定。
      */
     readonly rangeHex: readonly number[];
-    /** 相邻城池 id（编辑器按范围邻接自动推导，允许手改）。双向一致性由校验保证。 */
+    /** 相邻城池 id（编辑器按范围邻接自动推导，允许手改）。编辑器提示单向/缺失，不阻断加载。 */
     readonly adjacentCityIds: readonly number[];
-    /** 地图上显示的编号，如 `1-16`。 */
+    /**
+     *图上编号：纯数字，章节 + 两位关卡（如 `801` = 8-1）。
+     *
+     *用编辑器 ID 的布局（bigMap 的 2001 段）把它当正式 campId 的映射键，
+     *不能填 `8-1` 这种展示格式；种子/正式 ID 布局可只当显示编号。
+     */
     readonly label: string;
 }
 
-/** 出生区块：把若干格圈成一区，容量按辐射容量算（文档 `spawnCapRatio`）。 */
+/** 出生区块：把若干格圈成一区，容量按辐射容量算（文档 `spawnCapRatio`）。当前仅布局标注，运行期尚未生成。 */
 export interface IBigMapSpawnZone {
     readonly zoneId: number;
     /** 归属城池；0 = 未绑定任何城（仅作图用）。 */
@@ -94,7 +99,7 @@ export interface IBigMapSpawnZone {
     readonly capacity: number;
 }
 
-/** 活动据点 / 挂机资源田 / 地图 BOSS 的落位（城池之外的静态点位）。 */
+/** 活动据点 / 挂机资源田 / 地图 BOSS 的落位（城池之外的静态点位）。当前仅布局标注，运行期尚未生成。 */
 export interface IBigMapLayoutPoint {
     readonly pointId: number;
     /** 1 = 城池（一般不用，城池走 cities）2 = 挂机资源田 3 = 地图 BOSS。 */
@@ -123,6 +128,7 @@ export interface IBigMapLayoutBase {
 export interface IBigMapLayout {
     readonly kind: typeof BIGMAP_LAYOUT_KIND;
     readonly version: number;
+    /** 内容版本，地图改版时 +1；当前只记录/透传，不做客户端强校验。 */
     readonly layoutVersion: number;
     readonly worldId: number;
     readonly worldName: string;
@@ -135,7 +141,7 @@ export interface IBigMapLayout {
     readonly monsters: readonly IBigMapLayoutMonster[];
     /** 空数组 = 该图不预置基地（联机版由服务器下发落点）。离线调试档才写。 */
     readonly bases: readonly IBigMapLayoutBase[];
-    /** 障碍 / 禁放格（不能摆城、怪、基地）。 */
+    /** 障碍 / 禁放格（不能摆城、怪、基地）。只用于编辑器禁放与补城避让，不参与走格判定。 */
     readonly blocked: readonly number[];
     readonly spawnZones: readonly IBigMapSpawnZone[];
     readonly points: readonly IBigMapLayoutPoint[];
@@ -154,8 +160,8 @@ export interface IBigMapExportOptions {
      */
     readonly terrainOverrides?: readonly IBigMapLayoutTerrainOverride[];
     /**
-     *底稿布局：`IBigMapWorld` 不承载的静态标注（城池 `rangeHex`/`adjacentCityIds`/`label`、
-     *`blocked`/`spawnZones`/`points`）从它兜底。
+     *底稿布局：world 不承载的静态标注（`adjacentCityIds`/`label`、`blocked`/`spawnZones`/`points`）从它兜底。
+     *`rangeHex` 虽已随城池进 world，但导出仍优先底稿，保留编辑器手工刷的范围。
      *
      *「世界 → 布局」是有损的（world 只装规则与渲染要用的东西），编辑器改完落位再导出时
      *必须把底稿传进来，否则策划刷了半天的势力范围会被一次导出抹掉。
@@ -170,6 +176,16 @@ function fail(message: string): never {
 function readInt(value: unknown, field: string): number {
     if (typeof value !== 'number' || !Number.isInteger(value)) fail(`${field} 必须是整数，收到 ${String(value)}`);
     return value;
+}
+
+/** 带下限的整数（ID / 环号 / 容量这类不允许为负的字段）。 */
+function readIntIn(value: unknown, field: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
+    const int = readInt(value, field);
+    if (int < min || int > max) {
+        if (max === Number.MAX_SAFE_INTEGER) fail(`${field} 必须是 ≥ ${min} 的整数，收到 ${int}`);
+        fail(`${field} 必须是 ${min}..${max} 内的整数，收到 ${int}`);
+    }
+    return int;
 }
 
 function readHexId(value: unknown, field: string, total: number): number {
@@ -199,7 +215,7 @@ function readIntSet(value: unknown, field: string): number[] {
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) fail(`${field} 必须是数组`);
     const seen = new Set<number>();
-    value.forEach((item, index) => seen.add(readInt(item, `${field}[${index}]`)));
+    value.forEach((item, index) => seen.add(readIntIn(item, `${field}[${index}]`, 1)));
     return [...seen].sort((a, b) => a - b);
 }
 
@@ -222,9 +238,8 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     const version = readInt(src.version, 'version');
     if (version !== BIGMAP_LAYOUT_VERSION) fail(`version=${version} 不受支持（当前 ${BIGMAP_LAYOUT_VERSION}）`);
 
-    const rows = readInt(src.rows, 'rows');
-    const columns = readInt(src.columns, 'columns');
-    if (rows <= 0 || columns <= 0) fail(`rows/columns 必须为正，收到 ${rows}×${columns}`);
+    const rows = readIntIn(src.rows, 'rows', 1, 200);
+    const columns = readIntIn(src.columns, 'columns', 1, 200);
     const total = rows * columns;
 
     const overridesRaw = src.terrainOverrides ?? [];
@@ -247,7 +262,7 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     const cities = citiesRaw.map((item, index): IBigMapLayoutCity => {
         if (!item || typeof item !== 'object') fail(`cities[${index}] 必须是对象`);
         const entry = item as Record<string, unknown>;
-        const cityId = readInt(entry.cityId, `cities[${index}].cityId`);
+        const cityId = readIntIn(entry.cityId, `cities[${index}].cityId`, 1);
         if (cityIds.has(cityId)) fail(`城池 ${cityId} 重复`);
         cityIds.add(cityId);
         const hexIds = readHexIds(entry.hexIds, `cities[${index}].hexIds`, total);
@@ -257,10 +272,12 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
             cityId,
             anchorHexId,
             hexIds,
-            ring: readInt(entry.ring, `cities[${index}].ring`),
+            ring: readIntIn(entry.ring, `cities[${index}].ring`, 0),
             rangeHex: readHexIdSet(entry.rangeHex, `cities[${index}].rangeHex`, total),
             adjacentCityIds: readIntSet(entry.adjacentCityIds, `cities[${index}].adjacentCityIds`),
-            label: typeof entry.label === 'string' ? entry.label : String(cityId),
+            label: typeof entry.label === 'string' ? entry.label
+                : typeof entry.label === 'number' ? String(entry.label)
+                    : String(cityId),
         };
     });
 
@@ -270,7 +287,7 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     const monsters = monstersRaw.map((item, index): IBigMapLayoutMonster => {
         if (!item || typeof item !== 'object') fail(`monsters[${index}] 必须是对象`);
         const entry = item as Record<string, unknown>;
-        const instanceId = readInt(entry.instanceId, `monsters[${index}].instanceId`);
+        const instanceId = readIntIn(entry.instanceId, `monsters[${index}].instanceId`, 1);
         if (instanceIds.has(instanceId)) fail(`野怪实例 ${instanceId} 重复`);
         instanceIds.add(instanceId);
         const hexIds = readHexIds(entry.hexIds, `monsters[${index}].hexIds`, total);
@@ -278,8 +295,8 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
         if (!hexIds.includes(anchorHexId)) fail(`野怪 ${instanceId} 的锚点 ${anchorHexId} 不在自己的 hexIds 里`);
         return {
             instanceId,
-            monsterId: readInt(entry.monsterId, `monsters[${index}].monsterId`),
-            level: readInt(entry.level, `monsters[${index}].level`),
+            monsterId: readIntIn(entry.monsterId, `monsters[${index}].monsterId`, 1),
+            level: readIntIn(entry.level, `monsters[${index}].level`, 1),
             anchorHexId,
             hexIds,
         };
@@ -288,23 +305,21 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     const basesRaw = src.bases ?? [];
     if (!Array.isArray(basesRaw)) fail('bases 必须是数组');
     const baseIds = new Set<string>();
-    const usedHexes = new Set<number>();
     const bases = basesRaw.map((item, index): IBigMapLayoutBase => {
         if (!item || typeof item !== 'object') fail(`bases[${index}] 必须是对象`);
         const entry = item as Record<string, unknown>;
         const baseId = readString(entry.baseId, `bases[${index}].baseId`);
+        if (!baseId) fail(`bases[${index}].baseId 不能为空`);
         if (baseIds.has(baseId)) fail(`基地 ${baseId} 重复`);
         baseIds.add(baseId);
         const hexId = readHexId(entry.hexId, `bases[${index}].hexId`, total);
-        if (usedHexes.has(hexId)) fail(`基地 ${baseId} 的格 ${hexId} 与其它基地重叠`);
-        usedHexes.add(hexId);
         return {
             baseId,
             name: readString(entry.name, `bases[${index}].name`),
             isPlayer: entry.isPlayer === true,
             hexId,
-            ring: readInt(entry.ring, `bases[${index}].ring`),
-            power: readInt(entry.power ?? 0, `bases[${index}].power`),
+            ring: readIntIn(entry.ring, `bases[${index}].ring`, 0),
+            power: readIntIn(entry.power ?? 0, `bases[${index}].power`, 0),
         };
     });
     if (bases.filter((base) => base.isPlayer).length > 1) fail('玩家基地最多 1 个');
@@ -317,16 +332,16 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     const spawnZones = zonesRaw.map((item, index): IBigMapSpawnZone => {
         if (!item || typeof item !== 'object') fail(`spawnZones[${index}] 必须是对象`);
         const entry = item as Record<string, unknown>;
-        const zoneId = readInt(entry.zoneId, `spawnZones[${index}].zoneId`);
+        const zoneId = readIntIn(entry.zoneId, `spawnZones[${index}].zoneId`, 1);
         if (zoneIds.has(zoneId)) fail(`出生区块 ${zoneId} 重复`);
         zoneIds.add(zoneId);
         const cells = readHexIdSet(entry.cells, `spawnZones[${index}].cells`, total);
         if (cells.length === 0) fail(`出生区块 ${zoneId} 的 cells 不能为空`);
         return {
             zoneId,
-            cityId: readInt(entry.cityId ?? 0, `spawnZones[${index}].cityId`),
+            cityId: readIntIn(entry.cityId ?? 0, `spawnZones[${index}].cityId`, 0),
             cells,
-            capacity: readInt(entry.capacity ?? 0, `spawnZones[${index}].capacity`),
+            capacity: readIntIn(entry.capacity ?? 0, `spawnZones[${index}].capacity`, 0),
         };
     });
 
@@ -336,7 +351,7 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     const points = pointsRaw.map((item, index): IBigMapLayoutPoint => {
         if (!item || typeof item !== 'object') fail(`points[${index}] 必须是对象`);
         const entry = item as Record<string, unknown>;
-        const pointId = readInt(entry.pointId, `points[${index}].pointId`);
+        const pointId = readIntIn(entry.pointId, `points[${index}].pointId`, 1);
         if (pointIds.has(pointId)) fail(`据点 ${pointId} 重复`);
         pointIds.add(pointId);
         const pointType = readInt(entry.pointType, `points[${index}].pointType`);
@@ -362,15 +377,19 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     for (const base of bases) claim(base.hexId, `基地${base.baseId}`);
     for (const point of points) point.hexIds.forEach((hexId) => claim(hexId, `据点${point.pointId}`));
 
+    const layoutVersion = readIntIn(src.layoutVersion ?? BIGMAP_LAYOUT_VERSION, 'layoutVersion', 1);
+    const worldId = readIntIn(src.worldId, 'worldId', 1);
+    const terrainSeed = readIntIn(src.terrainSeed, 'terrainSeed', 0);
+
     return {
         kind: BIGMAP_LAYOUT_KIND,
         version,
-        layoutVersion: readInt(src.layoutVersion ?? BIGMAP_LAYOUT_VERSION, 'layoutVersion'),
-        worldId: readInt(src.worldId, 'worldId'),
+        layoutVersion,
+        worldId,
         worldName: readString(src.worldName, 'worldName'),
         rows,
         columns,
-        terrainSeed: readInt(src.terrainSeed, 'terrainSeed'),
+        terrainSeed,
         terrainOverrides,
         cities,
         monsters,
@@ -402,7 +421,8 @@ export function exportBigMapLayout(world: IBigMapWorld, options: IBigMapExportOp
                 anchorHexId: site.anchorHexId,
                 hexIds: [...site.hexIds],
                 ring: site.ring,
-                //世界不承载这三项，只能从底稿抄回来；没有底稿就是「没刷过范围」。
+                //label 不在 world；rangeHex/adjacent 虽在 world 的城池上，但导出仍以底稿为准，
+                //保持「world → 布局是有损的」语义（见 `IBigMapExportOptions`）。
                 rangeHex: [...(carried?.rangeHex ?? [])],
                 adjacentCityIds: [...(carried?.adjacentCityIds ?? [])],
                 label: carried?.label ?? String(site.cityId),
@@ -431,7 +451,7 @@ export function exportBigMapLayout(world: IBigMapWorld, options: IBigMapExportOp
     return {
         kind: BIGMAP_LAYOUT_KIND,
         version: BIGMAP_LAYOUT_VERSION,
-        layoutVersion: options.layoutVersion ?? BIGMAP_LAYOUT_VERSION,
+        layoutVersion: options.layoutVersion ?? base?.layoutVersion ?? BIGMAP_LAYOUT_VERSION,
         worldId: world.worldId,
         worldName: world.worldName,
         rows: world.rows,
@@ -453,6 +473,22 @@ export function isBigMapLayoutCompatible(layout: IBigMapLayout, config: IBigMapC
     return layout.rows === config.world.rows && layout.columns === config.world.cols;
 }
 
+/** 允许用布局文件定义世界尺寸的世界：正式大世界 1 使用 100×100 策划图，配置表仍保留 40×40 历史底稿。 */
+const BIGMAP_LAYOUT_SIZED_WORLD_ID = 1;
+
+/**
+ *把布局尺寸应用到配置快照；只对世界 1 生效。
+ *
+ *同一条规则同时服务 loader、入口与自检工具。若把这里改成「所有世界都用布局尺寸」，
+ *其他世界的尺寸校验会一起失效；反过来，若入口自己再写一份，就会出现
+ *「loader 放行、入口没放行」→ 策划图静默回退种子。
+ */
+export function withBigMapLayoutWorldSize(config: IBigMapConfig, layout: IBigMapLayout): IBigMapConfig {
+    if (config.world.worldId !== BIGMAP_LAYOUT_SIZED_WORLD_ID) return config;
+    if (config.world.rows === layout.rows && config.world.cols === layout.columns) return config;
+    return { ...config, world: { ...config.world, rows: layout.rows, cols: layout.columns } };
+}
+
 export interface IBigMapLayoutResolution {
     readonly layout: IBigMapLayout | null;
     /** 不可用的原因（人话，直接进日志）。可用时为空串。 */
@@ -462,7 +498,8 @@ export interface IBigMapLayoutResolution {
 /**
  *把磁盘上的原始 JSON 变成可用布局；不可用就返回 `null` + 原因。
  *
- *纯函数、零 `cc`，所以加载器（要 `JsonAsset`）和单测（不能碰引擎）能共用同一条判据。
+ *纯函数、零 `cc`，加载器与单测共用同一条判据：世界 ID 必须对得上；
+ *世界 1 的尺寸以布局为准，其余世界必须与配置表一致。
  *`null` 不是错误 —— 调用方一律回退种子生成：策划的图挂了最多是「回到默认地图」，不能白屏。
  */
 export function resolveBigMapLayout(raw: unknown, config: IBigMapConfig): IBigMapLayoutResolution {
@@ -473,10 +510,17 @@ export function resolveBigMapLayout(raw: unknown, config: IBigMapConfig): IBigMa
     } catch (error) {
         return { layout: null, reason: `布局不合法：${(error as Error).message}` };
     }
-    if (!isBigMapLayoutCompatible(layout, config)) {
+    if (layout.worldId !== config.world.worldId) {
         return {
             layout: null,
-            reason: `布局尺寸 ${layout.rows}×${layout.columns} 与配置 ${config.world.rows}×${config.world.cols} 不一致`,
+            reason: `布局世界 ID ${layout.worldId} 与配置 ${config.world.worldId} 不一致`,
+        };
+    }
+    const sizedConfig = withBigMapLayoutWorldSize(config, layout);
+    if (!isBigMapLayoutCompatible(layout, sizedConfig)) {
+        return {
+            layout: null,
+            reason: `布局尺寸 ${layout.rows}×${layout.columns} 与配置 ${sizedConfig.world.rows}×${sizedConfig.world.cols} 不一致`,
         };
     }
     return { layout, reason: '' };
@@ -550,12 +594,8 @@ export function buildBigMapWorldFromLayout(config: IBigMapConfig, layout: IBigMa
         ring: base.ring,
         power: base.power,
     }));
-    const playerBase = bases.find((base) => base.isPlayer) ?? {
-        baseId: 'player', name: '我的基地', isPlayer: true,
-        hexId: centerHexId, ring: 0, power: 0,
-    };
 
-    return {
+    return assembleBigMapWorld({
         worldId: layout.worldId,
         worldName: layout.worldName,
         rows: layout.rows,
@@ -570,7 +610,5 @@ export function buildBigMapWorldFromLayout(config: IBigMapConfig, layout: IBigMa
         monsters,
         monsterByHex,
         bases,
-        playerBase,
-        baseByHex: new Map(bases.map((site) => [site.hexId, site] as const)),
-    };
+    });
 }

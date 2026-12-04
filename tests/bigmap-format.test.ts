@@ -95,6 +95,20 @@ test('脏布局两边都拒：越界 / 锚点不在占格块 / 重复 id / kind 
             { baseId: 'q', name: 'q', isPlayer: true, hexId: 1, ring: 0, power: 0 }] }, // 两个玩家基地
         { spawnZones: [{ zoneId: 1, cityId: 0, cells: [], capacity: 0 }] },           // 区块空 cells
         { points: [{ pointId: 1, pointType: 9, hexIds: [0] }] },                      // pointType 越界
+        { terrainOverrides: [{ hexId: 0, terrain: 'water' }, { hexId: 0, terrain: 'forest' }] }, // 同格改两次地形
+        { cities: [{ ...first, ring: undefined }] },                                  // 城池缺 ring
+        { cities: [{ ...first, cityId: 0 }] },                                       // 城池 id 非正
+        { cities: [{ ...first, adjacentCityIds: [0] }] },                            // 相邻 id 非正
+        { monsters: [{ ...layout.monsters[0], instanceId: 0 }] },                     // 野怪实例 id 非正
+        { spawnZones: [{ zoneId: 0, cityId: 0, cells: [0], capacity: 0 }] },          // 区块 id 非正
+        { points: [{ pointId: 0, pointType: 2, hexIds: [0], openCron: '' }] },        // 据点 id 非正
+        { layoutVersion: 0 },                                                         // 内容版本非正
+        { worldName: undefined },                                                    // 世界名缺失
+        { rows: 201, columns: 201 },                                                  // 超过编辑器上限
+        { bases: [{ baseId: 'p', isPlayer: true, hexId: 0, ring: 0, power: 0 }] },    // 基地缺 name
+        { bases: [{ baseId: 'p', name: 'p', isPlayer: true, hexId: 0, power: 0 }] },  // 基地缺 ring
+        { bases: [{ baseId: '', name: 'p', isPlayer: true, hexId: 0, ring: 0, power: 0 }] }, // 基地 id 为空
+        { bases: [{ baseId: 1, name: 'p', isPlayer: true, hexId: 0, ring: 0, power: 0 }] },  // 基地 id 非字符串
     ];
 
     for (const patch of cases) {
@@ -102,6 +116,29 @@ test('脏布局两边都拒：越界 / 锚点不在占格块 / 重复 id / kind 
         assert.throws(() => parseBigMapLayout(payload), `ts 应拒载：${JSON.stringify(patch).slice(0, 60)}`);
         assert.throws(() => normalizeBigmapLayout(payload), `js 应拒载：${JSON.stringify(patch).slice(0, 60)}`);
     }
+});
+
+test('可重复的格子集合（rangeHex / blocked / spawnZones.cells）两边都静默去重', () => {
+    const layout = baseLayout();
+    const world = buildBigMapWorld(config);
+    const free = world.tiles.find((tile) => !world.cityByHex.has(tile.id)
+        && !world.monsterByHex.has(tile.id) && !world.baseByHex.has(tile.id))!.id;
+    const first = layout.cities[0];
+    const payload = {
+        ...layout,
+        cities: layout.cities.map((city, index) => (index === 0
+            ? { ...city, rangeHex: [city.hexIds[0], city.hexIds[0]] } : city)),
+        blocked: [free, free],
+        spawnZones: [{ zoneId: 1, cityId: 0, cells: [free, free], capacity: 0 }],
+    };
+
+    const viaTs = parseBigMapLayout(payload);
+    const viaJs = normalizeBigmapLayout(JSON.parse(JSON.stringify(payload))).layout;
+    assert.deepEqual(viaTs.cities[0].rangeHex, [first.hexIds[0]]);
+    assert.deepEqual(viaJs.cities[0].rangeHex, [first.hexIds[0]]);
+    assert.deepEqual(viaTs.blocked, [free]);
+    assert.deepEqual(viaJs.blocked, [free]);
+    assert.deepEqual(viaTs.spawnZones, viaJs.spawnZones);
 });
 
 test('相邻关系自动推导：势力范围相接的两城互为相邻', () => {

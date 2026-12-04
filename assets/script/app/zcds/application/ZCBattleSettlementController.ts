@@ -115,8 +115,10 @@ export class ZCBattleSettlementController extends ControllerBase {
             rewards = await this.services.rewards.loadRewards(result);
             if (this.isDisposed) return;
         }
+        const resultPending = request.battleType !== null && !result;
         this.options = Object.assign({
             victory: result ? result.code === 1 : request.localVictory,
+            resultPending,
             rewards,
             // 运行期已算好 MVP（空则页面整组收起，不留空框）。
             mvp: request.mvp ?? null,
@@ -126,7 +128,7 @@ export class ZCBattleSettlementController extends ControllerBase {
             addScoreText: `+${result.warScore}`,
             rankHint: `本次战斗获得 ${result.warScore} 战功`,
         } : {});
-        this.open(true);
+        this.open(!resultPending);
     }
 
     /** 弹结算前的排行榜并等玩家关掉；打开失败、关掉、dispose 三个出口都要落定。*/

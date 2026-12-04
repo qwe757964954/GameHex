@@ -1,5 +1,19 @@
-import type { BigMapModel } from './BigMapModel';
-export type { IBigMapResourceView, IBigMapPlotCellView, IBigMapPlotDetailView, IBigMapCityView, IBigMapMonsterView } from './BigMapModel';
+import type { IBigMapDaySnapshot } from '../model/BigMapSnapshot';
+import type { ITerritoryColorRegion } from '../model/BigMapTerritoryColor';
+import type { BigMapResType, IBigMapBuildingConfig, IBigMapCampConfig, IBigMapWorld } from '../model/BigMapTypes';
+import type {
+    BigMapModel,
+    IBigMapBuildEntryView,
+    IBigMapCityView,
+    IBigMapMonsterView,
+    IBigMapPlotCellView,
+    IBigMapPlotDetailView,
+    IBigMapQueueUnlockInfo,
+    IBigMapQueueView,
+    IBigMapResourceView,
+} from './BigMapModel';
+
+export type { IBigMapResourceView, IBigMapPlotCellView, IBigMapPlotDetailView, IBigMapCityView, IBigMapMonsterView };
 
 /** 大地图主视图模式：基地内景 / 世界地图。 */
 export enum BigMapMode {
@@ -26,7 +40,7 @@ export interface IBigMapUiState {
 /** 数据消息不携带 Model、Controller 或业务回调。 */
 export interface IBigMapViewState {
     readonly ui: IBigMapUiState;
-    readonly world: BigMapModel['world'];
+    readonly world: IBigMapWorld;
     readonly mainBuildingId: number;
     readonly playerBaseHexId: number;
     readonly playerCampId: number;
@@ -35,18 +49,18 @@ export interface IBigMapViewState {
     readonly actionRecoverSeconds: number | null;
     readonly canHarvest: boolean;
     readonly adventureChapter: number;
-    readonly resourceIcons: BigMapModel['resourceIcons'];
-    readonly buildingConfigs: BigMapModel['buildingConfigs'];
-    readonly campConfigs: BigMapModel['campConfigs'];
-    readonly territories: ReturnType<BigMapModel['territoryRegions']>;
-    readonly resources: ReturnType<BigMapModel['resourceBar']>;
-    readonly plots: ReturnType<BigMapModel['plotCells']>;
-    readonly plotDetails: ReadonlyMap<number, NonNullable<ReturnType<BigMapModel['plotDetail']>>>;
+    readonly resourceIcons: ReadonlyMap<BigMapResType, string>;
+    readonly buildingConfigs: ReadonlyMap<number, IBigMapBuildingConfig>;
+    readonly campConfigs: ReadonlyMap<number, IBigMapCampConfig>;
+    readonly territories: readonly ITerritoryColorRegion[];
+    readonly resources: readonly IBigMapResourceView[];
+    readonly plots: readonly IBigMapPlotCellView[];
+    readonly plotDetails: ReadonlyMap<number, IBigMapPlotDetailView>;
     readonly queueNames: ReadonlyMap<number, string>;
     /** 在建格 → 建筑 id（建造中的格不在 `plots` 的建筑里，画图要靠它）。 */
     readonly queueBuildingIds: ReadonlyMap<number, number>;
     readonly collectableBuildings: ReadonlySet<number>;
-    readonly buildMenu: ReturnType<BigMapModel['buildMenu']>;
+    readonly buildMenu: readonly IBigMapBuildEntryView[];
     /**
      *摆放态下「哪些空格放得下」（红绿预判）。
      *
@@ -60,16 +74,16 @@ export interface IBigMapViewState {
      *只是客户端预判：联机时以服务端回包为准。
      */
     readonly moveableHexIds: readonly number[];
-    readonly queues: ReturnType<BigMapModel['queues']>;
-    readonly queueUnlock: ReturnType<BigMapModel['queueUnlockInfo']>;
-    readonly cities: ReadonlyMap<number, NonNullable<ReturnType<BigMapModel['cityView']>>>;
-    readonly monsters: ReadonlyMap<number, NonNullable<ReturnType<BigMapModel['monsterView']>>>;
-    readonly daySnapshot: ReturnType<BigMapModel['daySnapshot']>;
+    readonly queues: readonly IBigMapQueueView[];
+    readonly queueUnlock: IBigMapQueueUnlockInfo;
+    readonly cities: ReadonlyMap<number, IBigMapCityView>;
+    readonly monsters: ReadonlyMap<number, IBigMapMonsterView>;
+    readonly daySnapshot: IBigMapDaySnapshot | null;
 }
 
 export function buildBigMapViewState(model: BigMapModel, ui: IBigMapUiState): IBigMapViewState {
     const plots = model.plotCells();
-    const plotDetails = new Map<number, NonNullable<ReturnType<BigMapModel['plotDetail']>>>();
+    const plotDetails = new Map<number, IBigMapPlotDetailView>();
     const queueNames = new Map<number, string>();
     const queueBuildingIds = new Map<number, number>();
     for (const plot of plots) {
@@ -79,7 +93,7 @@ export function buildBigMapViewState(model: BigMapModel, ui: IBigMapUiState): IB
         queueBuildingIds.set(plot.hexId, model.buildingIdOfQueueAt(plot.hexId));
     }
     const cities = new Map(model.allCityViews().map((city) => [city.cityId, city]));
-    const monsters = new Map<number, NonNullable<ReturnType<BigMapModel['monsterView']>>>();
+    const monsters = new Map<number, IBigMapMonsterView>();
     for (const site of model.world.monsters) {
         const monster = model.monsterView(site.instanceId);
         if (monster) monsters.set(site.instanceId, monster);

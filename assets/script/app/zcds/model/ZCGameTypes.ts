@@ -2,6 +2,7 @@ import { ZCCombatEventType, type ZCAttackTrait, type ZCCardRarity, type ZCCardTy
 // 转出以保持既有 import 路径兼容
 export type { ZCCombatEventType };
 import type { ZCFaction, ZCOwner } from './ZCMapConfig';
+import type { ZCGateEffect } from './ZCNeutralResourceGroup';
 import type { ZCPvpTileType } from './ZCPvpTileRules';
 import type { ZCStatusSystemSnapshot } from './ZCStatusEffect';
 import type { ZCLegacyBuffApplication } from './ZCLegacySkillEffect';
@@ -359,7 +360,7 @@ export interface IZCNeutralFeatureState {
     lineDamage?: number;
     hitUnitIds?: number[];
     mowerOwner?: ZCOwner;
-    effect?: import('./ZCNeutralResourceGroup').ZCGateEffect;
+    effect?: ZCGateEffect;
     readyAt?: number;
     windowUntil?: number;
     insideUnitIds?: readonly number[];
@@ -668,6 +669,24 @@ export interface ZCSkillAnnounce {
     /** 施法者所在位置的棋盘逻辑坐标（视图按地图位移换算成节点坐标）。 */
     x: number;
     y: number;
+    startedAt: number;
+    durationSeconds: number;
+}
+
+/**
+ * 神器发动通报（纯表现，不进快照）。
+ *
+ * 全屏序列帧类神器（`effectType = freezeDamage`，如 69001「希瓦的守护」）**只有本地玩家**播特效：
+ * 敌方释放时不出水浪（否则四个人的转场互相盖住，也看不清谁放的），改由这条通报 +
+ * 伤害飘字表达「谁用了什么」。底板按 owner 取本色，与野怪击杀横栏同一套四色图。
+ *
+ * 只有**非本地玩家**入队：自己释放时全屏水浪就是提示，再弹一条横栏属于重复播报。
+ */
+export interface ZCArtifactCast {
+    id: number;
+    owner: ZCOwner;
+    /** `pvpArtifact[].name` 原文（如「希瓦的守护」），视图直接拼进文案。 */
+    artifactName: string;
     startedAt: number;
     durationSeconds: number;
 }

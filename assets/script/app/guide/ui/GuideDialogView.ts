@@ -8,6 +8,7 @@
 import {
     _decorator,
     Button,
+    Color,
     Component,
     EventTouch,
     Graphics,
@@ -31,9 +32,9 @@ import { DEBUG } from 'cc/env';
 import { GuideDebugEvent, GuideEvent } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { getGuidePortraitAsset, type GuideDialogLine, GuidePortraitAssetKind } from '../model/GuideDialogConfig';
+import { getGuidePortraitAsset, type GuideDialogLine } from '../model/GuideDialogConfig';
 import type { GuideMaskType } from '../model/GuideStepConfig';
-import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideHintMotion, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
 import { formatGuideContent } from './GuideDialogText';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 
@@ -118,6 +119,32 @@ const NO_FOCUS_EXTRA: readonly Node[] = [];
  */
 const HINT_HIDDEN_PREFIXES = ['BattleResult/'];
 
+/**
+ * 双指缩放演示（`4-3`，用户 2026-12-04 第 2.1 条）：两个圈 + 一句文案，2s 换一次动作。
+ *
+ * 这层不进 prefab：只有 1-1 那一步会用到，全是 `Graphics` 几何 + 一个 Label，没有美术资源可配，
+ * 塞进 prefab 等于让每一条引导都多背一套节点。尺寸按设计稿 720×1280 写。
+ */
+const PINCH_HINT_RADIUS = 46;
+const PINCH_HINT_LINE_WIDTH = 7;
+/** 圆心那一小点 = 指尖；没有它，两个圈只是「两个圈」，读不出是捏合。 */
+const PINCH_HINT_FINGER_RADIUS = 8;
+const PINCH_HINT_TEXT_OFFSET_Y = 84;
+/** 整块的中心高度：落在半屏中线偏上，避开底下对话条与顶部 HUD。 */
+const PINCH_HINT_CENTER_Y = 130;
+const PINCH_HINT_BOX_WIDTH = 360;
+const PINCH_HINT_BOX_HEIGHT = 260;
+/**
+ * 双指演示的黑底条：只压「圆圈动画」这一带（屏幕宽 × 300，约 2.5 个圆高），50% 黑。
+ *
+ * 不做全屏遮罩 —— 4-3 要玩家自己双指捏地图，全屏压暗连地图边缘都看不清，
+ * 也就判断不出自己在放大还是缩小。横条刚好把圆圈与文案托起来。
+ */
+const PINCH_HINT_BACKDROP_HEIGHT = 300;
+const PINCH_HINT_BACKDROP_ALPHA = 128;
+const PINCH_HINT_ZOOM_IN_TEXT = '放大地图';
+const PINCH_HINT_ZOOM_OUT_TEXT = '缩小地图';
+
 @ccclass('GuideDialogView')
 export class GuideDialogView extends Component {
     @property({ type: Node, group: '立绘', tooltip: 'Portrait：角色立绘节点（锚点 0.5/0，居中站在对话框上方）' })
@@ -186,6 +213,20 @@ export class GuideDialogView extends Component {
     @property(Node) focusRing: Node = null!;
     @property(Node) focusHand: Node = null!;
     @property(Node) debugSkipNode: Node = null!;
+    /**
+     * 双指缩放演示层（`4-3`）：代码创建（见 {@link createPinchHint}），`pinchHintMotion` 逐帧驱动。
+     * 整块挂 `UIOpacity` 做交界淡出，两圆各自平移表现张合。
+     */
+    private pinchHint: Node | null = null;
+    private pinchLeft: Node | null = null;
+    private pinchRight: Node | null = null;
+    private pinchLabel: Label | null = null;
+    /** 圆圈底下那条半透明黑底（与圆圈分开挂：它不参与交界的透明度淡出）。 */
+    private pinchBackdrop: Node | null = null;
+    private pinchBackdropGraphics: Graphics | null = null;
+    /** 黑底条当前画出来的宽度，用来判断「宿主宽度变了没有」。 */
+    private pinchBackdropWidth = 0;
+    private pinchOpacity: UIOpacity | null = null;
     private hostTransform: UITransform = null!;
     private hintTransform: UITransform = null!;
     private blockerTransform: UITransform = null!;
@@ -281,6 +322,7 @@ export class GuideDialogView extends Component {
         for (const mask of this.focusMasks) mask.on(Button.EventType.CLICK, this.onTap, this);
         this.debugSkipNode.active = DEBUG;
         if (DEBUG) this.debugSkipNode.on(Button.EventType.CLICK, this.onDebugSkipTap, this);
+        this.createPinchHint();
         // 弱引导（`none`）：屏幕上**没有**遮罩/Blocker 去接「点哪都收对话条」的活儿（那种步要玩家
         // 去点地块，铺满屏的点击区会把地块吃掉）⇒ 挂全局触摸，只读不吞（见 `onAnywhereTap`）。
         input.on(Input.EventType.TOUCH_END, this.onAnywhereTap, this);
@@ -306,6 +348,7 @@ export class GuideDialogView extends Component {
      * 「可以点其他地块」这条要求直接废掉。全局 `input` 监听不消费触摸，地块照常收到点击
      * （`VScrollView` 的 `_onGlobalTouchEnd` 也是同一个用法）。
      */
+    /** 只在弱引导步（`none`）里管「点哪都收对话条」，见 {@link onAnywhereTap}。 */
     private onAnywhereTap(event: EventTouch): void {
         if (this.currentMaskType !== 'none' || !this.node.activeInHierarchy) return;
         if (this.dialogClosed || !this.dialogBox.active) return;
@@ -313,11 +356,148 @@ export class GuideDialogView extends Component {
         if (box.contains(event.getUILocation())) return;
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
+        if (this.canAdvance) {
+            // `none` + `click`（4-4 规则播报）：这一步的「关掉」本来就等于「推进」——
+            // 点对话条走 `Advance`，点别处也该是同一件事，否则那一步只剩按对话条才动得了。
+            this.onTap();
+            return;
+        }
         this.dismissDialog();
     }
 
     private setNodeSize(node: Node, width: number, height: number): void {
         node.getComponent(UITransform).setContentSize(width, height);
+    }
+
+    /**
+     * 建双指演示层（幂等）：左右两个圈 + 一句文案，位置与透明度由 `update` 逐帧写。
+     *
+     * 插入位置刻意排在 `DebugSkip` **之前**：盖住它就没法连点跳过整条引导了，
+     * 而 DEBUG 构建里那是唯一的逃生口。
+     */
+    private createPinchHint(): void {
+        if (this.pinchHint) return;
+        const host = new Node('PinchHint');
+        host.layer = Layers.Enum.UI_2D as unknown as number;
+        host.addComponent(UITransform).setContentSize(PINCH_HINT_BOX_WIDTH, PINCH_HINT_BOX_HEIGHT);
+        host.setPosition(0, PINCH_HINT_CENTER_Y, 0);
+        this.pinchOpacity = host.addComponent(UIOpacity);
+        this.pinchLeft = this.createPinchCircle(host, 'PinchLeft');
+        this.pinchRight = this.createPinchCircle(host, 'PinchRight');
+
+        const labelNode = new Node('Text');
+        labelNode.layer = host.layer;
+        host.addChild(labelNode);
+        labelNode.addComponent(UITransform).setContentSize(PINCH_HINT_BOX_WIDTH, 40);
+        labelNode.setPosition(0, PINCH_HINT_TEXT_OFFSET_Y, 0);
+        const label = labelNode.addComponent(Label);
+        // 字号 / 描边跟 `MapHint/Text` 同一套（prefab 里 Arial 系统字）：白字压在战场上也读得清。
+        label.fontSize = 30;
+        label.lineHeight = 36;
+        label.string = PINCH_HINT_ZOOM_IN_TEXT;
+        label.color = new Color(255, 255, 255, 255);
+        label.enableOutline = true;
+        label.outlineColor = new Color(24, 18, 10, 230);
+        label.outlineWidth = 3;
+        label.horizontalAlign = Label.HorizontalAlign.CENTER;
+        label.verticalAlign = Label.VerticalAlign.CENTER;
+        this.pinchLabel = label;
+
+        host.active = false;
+        // 黑底与圆圈必须是两个节点：圆圈整块挂着 `UIOpacity` 做「换文案时淡一下」，
+        // 黑底跟着淡就成了每 2s 抖一次屏；分开挂，黑底恒 50%。
+        const backdrop = this.buildPinchBackdrop();
+        const debugIndex = this.node.children.indexOf(this.debugSkipNode);
+        const at = debugIndex >= 0 ? debugIndex : this.node.children.length;
+        this.node.insertChild(backdrop, at);
+        // 兄弟节点按顺序绘制：插在黑底后一位才盖在它上面。
+        this.node.insertChild(host, at + 1);
+        this.pinchHint = host;
+    }
+
+    /**
+     * 建黑底条（不自己挂父节点，由 {@link createPinchHint} 插到圆圈下面）。
+     *
+     * 用 `Graphics` 填矩形，不依赖美术资源；宽度取引导层宽度（＝屏幕宽），
+     * 面板尺寸变了由 {@link onLayoutChanged} 重画 —— `Graphics` 的几何不会跟着节点尺寸走。
+     */
+    private buildPinchBackdrop(): Node {
+        const node = new Node('PinchBackdrop');
+        node.layer = Layers.Enum.UI_2D as unknown as number;
+        const transform = node.addComponent(UITransform);
+        const width = this.hostTransform.width || PINCH_HINT_BOX_WIDTH;
+        transform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
+        node.setPosition(0, PINCH_HINT_CENTER_Y, 0);
+        this.pinchBackdropGraphics = node.addComponent(Graphics);
+        this.drawPinchBackdrop(width);
+        node.active = false;
+        this.pinchBackdrop = node;
+        return node;
+    }
+
+    /** 按给定宽度重画黑底条（中心落在双指提示的 y 上，上下各半）。 */
+    private drawPinchBackdrop(width: number): void {
+        const graphics = this.pinchBackdropGraphics;
+        if (!graphics || !(width > 0)) return;
+        graphics.clear();
+        graphics.fillColor = new Color(0, 0, 0, PINCH_HINT_BACKDROP_ALPHA);
+        graphics.rect(-width / 2, -PINCH_HINT_BACKDROP_HEIGHT / 2, width, PINCH_HINT_BACKDROP_HEIGHT);
+        graphics.fill();
+        this.pinchBackdropWidth = width;
+    }
+
+    /**
+     * 让黑底条贴住当前屏幕宽（幂等）。
+     *
+     * 建层时宿主可能还没被 Widget 撑开（宽度 0 / 旧值），所以除了 `SIZE_CHANGED`
+     * 还在每帧驱动里查一次 —— 只比一个数，比等一个可能不来的事件稳。
+     */
+    private fitPinchBackdrop(): void {
+        if (!this.pinchBackdrop) return;
+        const width = this.hostTransform.width || PINCH_HINT_BOX_WIDTH;
+        if (Math.abs(width - this.pinchBackdropWidth) < 0.5) return;
+        const transform = this.pinchBackdrop.getComponent(UITransform);
+        if (transform) transform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
+        this.drawPinchBackdrop(width);
+    }
+
+    /** 一个圈 = 描边圆环；圆心那一点是「指尖」，让两个圈的分开 / 靠拢读得出是捏合。 */
+    private createPinchCircle(parent: Node, name: string): Node {
+        const node = new Node(name);
+        node.layer = parent.layer;
+        parent.addChild(node);
+        node.addComponent(UITransform).setContentSize(PINCH_HINT_RADIUS * 2, PINCH_HINT_RADIUS * 2);
+        const ring = node.addComponent(Graphics);
+        ring.lineWidth = PINCH_HINT_LINE_WIDTH;
+        ring.strokeColor = new Color(255, 255, 255, 240);
+        ring.circle(0, 0, PINCH_HINT_RADIUS);
+        ring.stroke();
+
+        const dot = new Node('Finger');
+        dot.layer = node.layer;
+        node.addChild(dot);
+        dot.addComponent(UITransform).setContentSize(PINCH_HINT_FINGER_RADIUS * 2, PINCH_HINT_FINGER_RADIUS * 2);
+        const finger = dot.addComponent(Graphics);
+        finger.fillColor = new Color(255, 255, 255, 240);
+        finger.circle(0, 0, PINCH_HINT_FINGER_RADIUS);
+        finger.fill();
+        return node;
+    }
+
+    /** 双指演示的逐帧写入：两个圈对称张开 / 收拢，文案随相位换，交界处整体淡一下。 */
+    private stepPinchHint(): void {
+        this.fitPinchBackdrop();
+        const motion = pinchHintMotion(this.animationStartedAt, Date.now());
+        if (this.pinchLeft) this.pinchLeft.setPosition(-motion.gap, 0, 0);
+        if (this.pinchRight) this.pinchRight.setPosition(motion.gap, 0, 0);
+        if (this.pinchOpacity) {
+            const opacity = Math.round(255 * motion.alpha);
+            if (this.pinchOpacity.opacity !== opacity) this.pinchOpacity.opacity = opacity;
+        }
+        if (this.pinchLabel) {
+            const text = motion.zoomIn ? PINCH_HINT_ZOOM_IN_TEXT : PINCH_HINT_ZOOM_OUT_TEXT;
+            if (this.pinchLabel.string !== text) this.pinchLabel.string = text;
+        }
     }
 
     /**
@@ -376,6 +556,10 @@ export class GuideDialogView extends Component {
         this.mapHint.active = false;
         this.focusRing.active = false;
         this.focusHand.active = false;
+        // 双指演示（4-3）：这一步等的是手势，不出光圈 / 手指 / 点击气泡，只演两个圈。
+        const pinchStep = state.requireAction === 'pinch';
+        if (this.pinchHint) this.pinchHint.active = pinchStep;
+        if (this.pinchBackdrop) this.pinchBackdrop.active = pinchStep;
         this.animationStartedAt = Date.now();
         this.tapHint.setScale(1, 1, 1);
         this.mapHint.setScale(1, 1, 1);
@@ -674,6 +858,7 @@ export class GuideDialogView extends Component {
         const motion = guideHintMotion(this.animationStartedAt, Date.now());
         const hint = this.tapHint.active ? this.tapHint : this.mapHint.active ? this.mapHint : null;
         if (hint) hint.setScale(motion.hintScale, motion.hintScale, 1);
+        if (this.pinchHint && this.pinchHint.active) this.stepPinchHint();
         if (this.focusHand.active) {
             this.focusHand.setPosition(this.focusRing.position.x,
                 this.focusRing.position.y + motion.handLift, 0);
@@ -732,6 +917,8 @@ export class GuideDialogView extends Component {
     private readonly onLayoutChanged = (): void => {
         this.placeFocusRing();
         this.layoutBlocker();
+        // 黑底条要贴满屏幕宽：宿主尺寸变了就重算宽度并重画几何。
+        this.fitPinchBackdrop();
     };
 
     private onDebugSkipTap(): void {
@@ -843,6 +1030,8 @@ export class GuideDialogView extends Component {
         this.dialogClosed = false;
         this.pendingState = null;
         this.narrationPending = false;
+        if (this.pinchHint) this.pinchHint.active = false;
+        if (this.pinchBackdrop) this.pinchBackdrop.active = false;
         // 🔴 立绘也得真收掉：这一层只是 `node.active = false`，骨骼实例（`npcNode`）是**建一次复用**的，
         // 只清标记不收节点，下次 `render` 重新开层时会先亮出一个「上一句的角色」
         // （用户 2026-11-18：对话条已经没了，角色还杵在右下角）。
@@ -1034,7 +1223,9 @@ export class GuideDialogView extends Component {
             return;
         }
 
-        if (portrait.kind === GuidePortraitAssetKind.Sprite) {
+        // `kind` 是字面量联合（'sprite' | 'prefab'），直接比字符串：曾在这里引用过一个
+        // 并不存在的 `GuidePortraitAssetKind` 枚举，运行时拿到 undefined、读 `.Sprite` 直接炸。
+        if (portrait.kind === 'sprite') {
             if (this.npcNode) this.npcNode.active = false;
             const frame = loaded as SpriteFrame;
             sprite.node.active = true;

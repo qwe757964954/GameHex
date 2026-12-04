@@ -1,6 +1,7 @@
 import type { ZCUnitDefinition } from './ZCCombatCatalog';
 import type {
     DeepReadonly,
+    ZCArtifactCast,
     ZCBuildingCooldownState,
     ZCBuildingDestruction,
     ZCBuildingShake,
@@ -66,6 +67,11 @@ export interface ZCGameRenderFrame {
     /** 传说卡首次放大招的通报（卡面形象 + 技能名）；走动态层，不进一次性通知。*/
     readonly skillAnnounces: readonly DeepReadonly<ZCSkillAnnounce>[];
     /**
+     * 神器发动通报（谁 使用了神器 【什么】）。全屏序列帧只有本地玩家播，
+     * 其余席位靠这条横栏提示；同样走动态层，不进一次性通知。
+     */
+    readonly artifactCasts?: readonly DeepReadonly<ZCArtifactCast>[];
+    /**
      * 本帧正在「复活中」的主城：hexId → 进度。可选，缺省 = 没有基地在产主角；
      * 只放真的在倒计时的格，视图按 hexId 直接命中。
      */
@@ -74,7 +80,6 @@ export interface ZCGameRenderFrame {
 
 /** 一次性通知，对局编排层取走后交给动态渲染，不留在帧投影里。*/
 export interface ZCBattlePresentationEvents {
-    readonly aiArtifactWaterStarted?: boolean;
     readonly buildingShakes: readonly DeepReadonly<ZCBuildingShake>[];
     /** 建筑刚被打掉：地块已变废墟，快照里看不出“刚拆”，渲染层靠这条播白烟。*/
     readonly buildingDestructions: readonly DeepReadonly<ZCBuildingDestruction>[];

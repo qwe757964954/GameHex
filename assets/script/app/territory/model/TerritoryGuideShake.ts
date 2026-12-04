@@ -26,8 +26,8 @@ import {
  * | 问题 | 答案 | 在哪 |
  * | :-- | :-- | :-- |
  * | 抖哪一格 | **只有镜头刚居中过的那一格** | `TerritoryMapView.setGuideShakeTarget`（同一时刻只记一个） |
- * | 该不该抖 | 这一格是不是「未通过的关卡 / 未打开的随机格 / 未打开的固定宝箱」 | {@link territoryGuideShakeModeOf} |
- * | 怎么抖 | 气泡缩放 / 整块位移 / 宝箱跳 | 下面三条曲线 |
+ * | 该不该抖 | 这一格是不是「待激活的关卡 / 未通过的关卡 / 未打开的随机格 / 未打开的固定宝箱」 | {@link territoryGuideShakeModeOf} |
+ * | 怎么抖 | 整块位移 / 气泡缩放 / 整块位移 / 宝箱跳 | 下面三条曲线（前两档共用「整块」那一支） |
  *
  * ## 为什么三条曲线共用一个窗口
  *
@@ -45,11 +45,20 @@ import {
  * —— 与 `TerritoryTapShake` / `TerritoryLockShake` 同一条理由。
  * 这里只出「这一帧的数」，节点由视图每帧写，谁最后写谁赢，不会有两套曲线打架。
  *
+ * ## 第 117 批：把「待激活的关卡格」也指上去
+ *
+ * 用户原话：「引导点击动画的优先级里，加入 已解锁 待激活的关卡地块（优先级最高），
+ * 就只有带建筑id的那个地块播放抖动动画即可」。
+ *
+ * 那一族格身上是「地块 + 银币 icon + 数字」，没有编号气泡可抖 ⇒ 新增
+ * {@link TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile}（与随机格**同一条整块曲线**，
+ * 不另写一份）。档位判据仍然只在 `TerritoryHomeFocus` 里（`ActivatableStage`）。
+ *
  * ## 第 104 批：抖的那一格做完了怎么办
  *
  * 用户原话：「当地块改变状态之后，就不再播放引导抖动动画，切换下一个地块播放，同时自动挪动」。
  * 判据落在 {@link territoryGuideAdvance}（纯函数）：**还该抖 ⇒ 原样继续**（连表都不重起），
- * **不该抖了 ⇒ 立刻停 + 给出六档挑出的下一格**。页面负责「停要当场、挪要等演出空下来」。
+ * **不该抖了 ⇒ 立刻停 + 给出七档挑出的下一格**。页面负责「停要当场、挪要等演出空下来」。
  */
 
 /** 一次抖动的时长（秒）。= 既有宝箱跳动的 1.5s，见文件头。 */
@@ -62,7 +71,7 @@ export const TERRITORY_GUIDE_SHAKE_GAP_SECONDS = 4;
 export const TERRITORY_GUIDE_SHAKE_CYCLE_SECONDS =
     TERRITORY_GUIDE_SHAKE_SECONDS + TERRITORY_GUIDE_SHAKE_GAP_SECONDS;
 
-/** 引导抖动的三种形态。数值即优先级顺序，**不要重排**（用例钉着 1/2/3）。 */
+/** 引导抖动的形态。数值只是形态编号（档位 → 形态的映射在 {@link territoryGuideShakeModeOf}），**不要重排**。 */
 export enum TERRITORY_GUIDE_SHAKE_MODE {
     /** 未通过的关卡：只抖编号气泡（缩放），建筑与地块不动。 */
     LevelBubble = 1,
@@ -70,6 +79,13 @@ export enum TERRITORY_GUIDE_SHAKE_MODE {
     RandomTile = 2,
     /** 未打开的固定格宝箱：宝箱原地上下跳（X 不动）。 */
     Chest = 3,
+    /**
+     * 待激活的关卡承载格（第 117 批）：整块抖，与 {@link RandomTile} 同一支曲线。
+     *
+     * 这一族格身上没有编号气泡（气泡只在「已激活未通过」时挂），能指的东西就是
+     * 地块 + 银币 icon + 数字这一整组 ⇒ 只能整块抖；拿气泡那条曲线会抖一颗不存在的节点。
+     */
+    ActivatableTile = 4,
 }
 
 /**
@@ -148,8 +164,12 @@ export const TERRITORY_GUIDE_OFFSET_Y_PEAK = territoryChestHintBounceOffset(
  * 这一格该用哪种抖动形态；`null` = **不抖**。
  *
  * 需求只列了三种：未通过的关卡（气泡）、未打开的随机格（整块）、未打开的固定宝箱（跳）。
- * **异步据点 / 巡逻野怪 / 初始建筑不抖** —— 用户点名的那三条之外一个都不加
+ * **异步据点 / 巡逻野怪 / 初始建筑不抖** —— 用户点名的那几条之外一个都不加
  * （异步据点点开是打玩家，巡逻野怪点开是打野怪，抖它们等于多指了两条路）。
+ *
+ * 第 117 批加了一档 {@link TERRITORY_HOME_FOCUS_TIER.ActivatableStage}（前置满足、
+ * 还没花银币的关卡承载格）⇒ 整块抖。判据全在 `TerritoryHomeFocus` 那一处，
+ * 这里只做「档位 → 形态」的翻译，不自己看 `isPrerequisitePending`。
  *
  * 档位判据与「进领地镜头落点」完全同源（`territoryHomeFocusTierOf`），
  * 所以「镜头停哪一格」与「哪一格在抖」永远不会分叉。
@@ -160,6 +180,8 @@ export function territoryGuideShakeModeOf(
 ): TERRITORY_GUIDE_SHAKE_MODE | null {
     const tier = territoryHomeFocusTierOf(input, cellId);
     switch (tier) {
+        case TERRITORY_HOME_FOCUS_TIER.ActivatableStage:
+            return TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile;
         case TERRITORY_HOME_FOCUS_TIER.Stage:
             return TERRITORY_GUIDE_SHAKE_MODE.LevelBubble;
         case TERRITORY_HOME_FOCUS_TIER.RandomCell:
@@ -186,10 +208,19 @@ export function territoryGuideShakeModeOf(
  * | `nextCellId` | 镜头该挪到哪一格 | **挪**要等开箱 / 云散 / 转场演完（`scrollToOffset` 会把那些演出的落点全带走） |
  */
 export interface ITerritoryGuideAdvance {
-    /** `true` = 还在候选里，什么都别做（**尤其不许重起表**，否则动画永远停在第一帧）。 */
+    /** `true` = 还在候选里，**别挪镜头**。形态没变时**尤其不许重起表**（否则动画永远停在第一帧）。 */
     readonly keepShaking: boolean;
     /** 下一个该抖的格；`null` = 不挪（没有目标，或者挑回来的就是这一格）。 */
     readonly nextCellId: number | null;
+    /**
+     * 这一格**现在**该播的形态；`null` = 停。
+     *
+     * 第 117 批新增：待激活的关卡格被玩家买下来之后，它仍然是"该抖的那一格"（`keepShaking` 依旧是
+     * `true`），但形态要从**整块**换成**编号气泡** —— 页面必须拿这一份和「当前正在播的形态」比，
+     * 变了就原地重挂一次（重挂会重起表，那正是这里要的：新形态从第一帧开始）。
+     * 只看 `keepShaking` 会一直播着旧的整块抖，而那颗价格 icon 已经换成了编号气泡。
+     */
+    readonly mode: TERRITORY_GUIDE_SHAKE_MODE | null;
 }
 
 /**
@@ -204,12 +235,12 @@ export interface ITerritoryGuideAdvance {
 export const TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS = 1.2;
 
 /**
- * 状态刷新后复核「正在抖的那一格」：还该抖 ⇒ 原样继续；不该抖了 ⇒ 立刻停，并给出下一格。
+ * 状态刷新后复核「正在抖的那一格」：还该抖 ⇒ 原样继续（形态可能换代）；不该抖了 ⇒ 立刻停，并给出下一格。
  *
- * 「下一格」直接走 `territoryHomeFocusCell` 的六档（§105）—— 与「进领地的镜头落点」同一个口径，
+ * 「下一格」直接走 `territoryHomeFocusCell` 的七档（§105）—— 与「进领地的镜头落点」同一个口径，
  * 所以「打完一关之后镜头去哪儿」和「重新进领地会停在哪」永远是同一格，不会出现两套答案。
  *
- * 已经不在抖（`currentCellId === null`）时返回 `{ false, null }`：页面据此**什么都不做**，
+ * 已经不在抖（`currentCellId === null`）时返回 `{ false, null, null }`：页面据此**什么都不做**，
  * 免得状态每刷新一次就把镜头拽走一次（那正是 §105 明确否掉的「每帧算」）。
  */
 export function territoryGuideAdvance(
@@ -219,11 +250,12 @@ export function territoryGuideAdvance(
     const current = typeof currentCellId === 'number' && Number.isFinite(currentCellId)
         ? currentCellId
         : null;
-    if (current === null) return { keepShaking: false, nextCellId: null };
-    if (territoryGuideShakeModeOf(input, current) !== null) {
-        return { keepShaking: true, nextCellId: null };
+    if (current === null) return { keepShaking: false, nextCellId: null, mode: null };
+    const mode = territoryGuideShakeModeOf(input, current);
+    if (mode !== null) {
+        return { keepShaking: true, nextCellId: null, mode };
     }
     const next = territoryHomeFocusCell(input).cellId;
     // 挑回来还是同一格 ⇒ 只停不挪（挪过去只会把玩家刚拖开的镜头再拽回这一格）。
-    return { keepShaking: false, nextCellId: next === current ? null : next };
+    return { keepShaking: false, nextCellId: next === current ? null : next, mode: null };
 }

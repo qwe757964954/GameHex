@@ -4,32 +4,39 @@ import {
 } from 'cc';
 import type { IHexGridLayout } from '../../../core/hex/HexGridLayout';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
-import type { IBigMapViewState, IBigMapCityView } from '../application/BigMapViewState';
+import type { IBigMapCityView, IBigMapViewState } from '../application/BigMapViewState';
 import { BIGMAP_CAMP_ROLE_TEXT, type IBigMapCampRoleInfo } from '../model/BigMapCampRoleInfo';
-import { BigMapOccupantKind, bigMapHexDistance, bigMapOccupantOf } from '../model/BigMapWorld';
 import {
     assignTerritoryColorSlots, assignTerritoryColorSlotsFromAdjacency, bigMapPlayerBaseColorSlot, BigMapTerritoryOwner,
 } from '../model/BigMapTerritoryColor';
 import { BigMapCityState, BigMapTerrain } from '../model/BigMapTypes';
+import { bigMapHexDistance, BigMapOccupantKind, bigMapOccupantOf } from '../model/BigMapWorld';
+import { bigMapBackgroundLayout } from './BigMapBackgroundLayout';
 import {
-    BIGMAP_TILE_WIDTH, BIGMAP_TILE_HEIGHT,
-    BIGMAP_MARKER_CITY_WIDTH, BIGMAP_MARKER_BASE_WIDTH, BIGMAP_MARKER_MONSTER_WIDTH,
+    BIGMAP_COLORS, BIGMAP_TERRAIN_FILL, BIGMAP_TERRAIN_TINT, BIGMAP_TERRITORY_COLORS,
+    BIGMAP_TERRITORY_ENEMY_COLOR,
+    BIGMAP_TERRITORY_FILL_ALPHA,
+    BIGMAP_TERRITORY_LOCKED_COLOR, BIGMAP_TERRITORY_LOCKED_FILL_ALPHA,
+    BIGMAP_TERRITORY_NEIGHBOR_GAP,
+    BIGMAP_TERRITORY_OWNED_FILL_ALPHA,
+    BIGMAP_TERRITORY_SELF_COLOR,
+    BIGMAP_TERRITORY_STROKE_ALPHA,
+    BIGMAP_TRANSPARENT_TERRAIN_FILL, BIGMAP_WORLD_COLORS,
+} from './BigMapTheme';
+import {
+    BIGMAP_MARKER_BASE_WIDTH,
+    BIGMAP_MARKER_CITY_WIDTH,
+    BIGMAP_MARKER_MONSTER_WIDTH,
+    BIGMAP_TILE_HEIGHT,
+    BIGMAP_TILE_WIDTH,
     bigMapGroundIndex, buildBigMapTerritoryEdges, buildBigMapWorldLayout, pickBigMapHex, pickBigMapMarker, visibleBigMapHexes,
     type IBigMapTerritoryEdge,
 } from './BigMapWorldLayout';
-import {
-    BIGMAP_COLORS, BIGMAP_TERRAIN_FILL, BIGMAP_TERRAIN_TINT, BIGMAP_TERRITORY_COLORS,
-    BIGMAP_TERRITORY_FILL_ALPHA, BIGMAP_TERRITORY_OWNED_FILL_ALPHA,
-    BIGMAP_TERRITORY_SELF_COLOR, BIGMAP_TERRITORY_ENEMY_COLOR, BIGMAP_TERRITORY_STROKE_ALPHA,
-    BIGMAP_TERRITORY_LOCKED_COLOR, BIGMAP_TERRITORY_LOCKED_FILL_ALPHA,
-    BIGMAP_TERRITORY_NEIGHBOR_GAP, BIGMAP_TRANSPARENT_TERRAIN_FILL, BIGMAP_WORLD_COLORS,
-} from './BigMapTheme';
 import { BigMapWorldMarker } from './BigMapWorldMarker';
 import { BigMapWorldTemplates } from './BigMapWorldTemplates';
-import { bigMapBackgroundLayout } from './BigMapBackgroundLayout';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, BigMapIntent } from '../application/BigMapEvents';
+import { BigMapIntent, BigMapUiEvent } from '../application/BigMapEvents';
 
 const { ccclass, property } = _decorator;
 const MIN_ZOOM = 0.15;
@@ -170,7 +177,6 @@ export class BigMapWorldView extends Component {
 
     build(data: IBigMapViewState, width: number, height: number, insets: { top: number; bottom: number }): void {
         this.ensureTemplates();
-        this.unbindInput();
         for (const marker of this.markers) marker.node.destroy();
         for (const sprite of this.tilePool) sprite.node.destroy();
         for (const sprite of this.decorPool) sprite.node.destroy();
@@ -197,14 +203,6 @@ export class BigMapWorldView extends Component {
         this.paintTerrain();
         this.refresh();
         this.resetCamera();
-        this.viewport.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
-        this.viewport.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
-        this.viewport.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-        this.viewport.on(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
-        this.viewport.on(Node.EventType.MOUSE_WHEEL, this.onWheel, this);
-        this.zoomInButton.node.on(Button.EventType.CLICK, this.onZoomIn, this);
-        this.zoomOutButton.node.on(Button.EventType.CLICK, this.onZoomOut, this);
-        this.focusButton.node.on(Button.EventType.CLICK, this.onFocus, this);
     }
 
     private ensureTemplates(): void {
@@ -213,23 +211,18 @@ export class BigMapWorldView extends Component {
         const root = instantiate(this.templatesPrefab);
         root.active = false;
         const templates = root.getComponent(BigMapWorldTemplates);
+        if (!templates) {
+            root.destroy();
+            throw new Error('[BigMapWorldView] 模板预制体缺少 BigMapWorldTemplates 组件');
+        }
+        if (!templates.groundTemplate || !templates.decorTemplate || !templates.markerTemplate) {
+            root.destroy();
+            throw new Error('[BigMapWorldView] 模板预制体缺少地块/装饰/据点模板节点');
+        }
         this.groundTemplate = templates.groundTemplate;
         this.decorTemplate = templates.decorTemplate;
         this.markerTemplate = templates.markerTemplate;
         this.templateRoot = root;
-    }
-
-    private unbindInput(): void {
-        if (this.viewport) {
-            this.viewport.off(Node.EventType.TOUCH_START, this.onTouchStart, this);
-            this.viewport.off(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
-            this.viewport.off(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-            this.viewport.off(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
-            this.viewport.off(Node.EventType.MOUSE_WHEEL, this.onWheel, this);
-        }
-        if (this.zoomInButton) this.zoomInButton.node.off(Button.EventType.CLICK, this.onZoomIn, this);
-        if (this.zoomOutButton) this.zoomOutButton.node.off(Button.EventType.CLICK, this.onZoomOut, this);
-        if (this.focusButton) this.focusButton.node.off(Button.EventType.CLICK, this.onFocus, this);
     }
 
     private onZoomIn(): void { this.zoomBy(1.2); }
@@ -896,6 +889,17 @@ export class BigMapWorldView extends Component {
         const ids = this.markers.filter((marker) => marker.kind === WorldMarker.City && marker.node.active)
             .map((marker) => Number(marker.id));
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: BigMapIntent.VisibleCamps, campIds: ids } });
+    }
+
+    protected onLoad(): void {
+        this.viewport.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
+        this.viewport.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
+        this.viewport.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
+        this.viewport.on(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
+        this.viewport.on(Node.EventType.MOUSE_WHEEL, this.onWheel, this);
+        this.zoomInButton.node.on(Button.EventType.CLICK, this.onZoomIn, this);
+        this.zoomOutButton.node.on(Button.EventType.CLICK, this.onZoomOut, this);
+        this.focusButton.node.on(Button.EventType.CLICK, this.onFocus, this);
     }
 
     protected onEnable(): void {

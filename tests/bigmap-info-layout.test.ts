@@ -23,7 +23,8 @@ test('详情排版由Prefab Widget和Layout管理，正文自动增高，引用�
     const popup = objects.find((item: any) => 'infoTitle' in item);
     assert.equal(component('BigMapInfoPopup', 'cc.Layout'), undefined, '空白接收层不参与卡片Layout');
     assert.equal(objects[popup.contentNodes[0].__id__]._name, 'Dim');
-    for (const field of ['infoTitle', 'infoBody', 'infoThumbnail', 'closeButton', 'primaryButton', 'secondaryButton']) assert.ok(objects[popup[field].__id__], field);
+    for (const field of ['infoTitle', 'infoBody', 'infoThumbnail', 'closeButton', 'primaryButton', 'secondaryButton', 'primaryLabel', 'secondaryLabel']) assert.ok(objects[popup[field].__id__], field);
+    for (const field of ['infoTitle', 'infoBody', 'primaryLabel', 'secondaryLabel']) assert.equal(objects[popup[field].__id__].__type__, 'cc.Label', field);
     for (const name of ['Close', 'Primary', 'Secondary']) {
         assert.equal(component(name, 'cc.Button')._transition, 0);
         assert.equal(component(name, 'cc.Button')._target, null);
@@ -61,10 +62,11 @@ function makePopup() {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText, { exports, require: (id: string) => {
         if (id === 'cc') return { _decorator: { ccclass: () => (v: unknown) => v, property: () => () => undefined }, Button };
-        if (id.endsWith('/PopupBase')) return { PopupBase: class { close(reason: number) { this.onClose(reason); } onClose(_reason: number) {} } };
+        if (id.endsWith('/PopupBase')) return { PopupBase: class { close(reason: number) { this.onClose(reason); } closeByButton() { this.close(2); } onClose(_reason: number) {} } };
         if (id.endsWith('/PopupDef')) return { PopupCloseReason: { Force: 3, CloseButton: 2 } };
         if (id.endsWith('/EventMgr')) return { EventMgr };
         if (id.endsWith('/BigMapEvents')) return { BigMapIntent, BigMapUiEvent };
+        if (id.endsWith('/BigMapTheme')) return { BIGMAP_BUTTON_COLORS: { disabledText: {} } };
         if (id.endsWith('/BigMapSkin')) return { BIGMAP_HUD_COLORS: { ink: {} } };
         return {};
     } });
@@ -81,7 +83,8 @@ function makePopup() {
         return value;
     };
     popup.primaryButton = button('primary'); popup.secondaryButton = button('secondary'); popup.closeButton = button('close');
-    popup.primaryLabel = { string: '' }; popup.secondaryLabel = { string: '' };
+    popup.primaryLabel = { string: '', color: { clone: () => ({}) } };
+    popup.secondaryLabel = { string: '', color: { clone: () => ({}) } };
     return { popup, handlers, nativeButtons };
 }
 
@@ -91,10 +94,10 @@ test('详情复用全量覆盖内容与按钮状态，操作派发既有意图�
     EventMgr.instance.on(BigMapUiEvent.Intent, (event: { intent: { kind: string } }) => calls.push(event.intent.kind), popup);
     try {
         popup.onInit();
-        popup.render({ title: '建筑', body: '升级条件', icon: {}, buttonFrame: null,
+        popup.render({ title: '建筑', body: '升级条件', icon: {},
             primary: { text: '升级', enabled: true }, secondary: { text: '移动', enabled: true } });
         handlers.primary(); handlers.secondary();
-        popup.render({ title: '野怪', body: '等待刷新', icon: null, buttonFrame: null,
+        popup.render({ title: '野怪', body: '等待刷新', icon: null,
             primary: { text: '等待刷新', enabled: false }, secondary: null });
         assert.equal(popup.infoTitle.string, '野怪');
         assert.equal(popup.infoThumbnail.node.active, false);
@@ -102,6 +105,8 @@ test('详情复用全量覆盖内容与按钮状态，操作派发既有意图�
         assert.equal(nativeButtons.primary.interactable, false);
         assert.equal(popup.secondaryButton.node.active, false);
         assert.equal(popup.secondaryLabel.string, '');
+        popup.render(null);
+        assert.equal(popup.infoTitle.string, '野怪', '空内容直接忽略，不清掉当前展示');
         popup.onClose(3);
         assert.deepEqual(calls, ['primary', 'secondary']);
         handlers.close();

@@ -15,7 +15,7 @@ const { ccclass, property } = _decorator;
  */
 @ccclass('RoleNavItem')
 export class RoleNavItem extends Component {
-    @property({ type: CCInteger, tooltip: '导航 id：1 武将 / 2 民兵 / 3 共鸣 / 4 近卫 / 5 预览 / 6 宝物 / 7 主公技' })
+    @property({ type: CCInteger, tooltip: '导航 id：1 皮肤 / 2 民兵 / 3 共鸣 / 4 近卫 / 5 预览 / 6 宝物 / 7 主公技' })
     navId: RoleNavId = 1;
 
     protected onLoad(): void {

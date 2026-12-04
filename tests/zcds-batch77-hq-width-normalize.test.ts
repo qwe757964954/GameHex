@@ -30,6 +30,11 @@ const near = (actual: number, expected: number): boolean => Math.abs(actual - ex
 
 /** prefab `ZCGameHex/BuildingIcon` 的 `_lscale` 0.9 × 0.8 × 0.85（同 `zcds-building-icon-scale`）。 */
 const BASE_SCALE = 0.612;
+/**
+ * 主城的类型倍率（`BUILDING_ICON_TYPE_SCALE.hq`，2026-12-04「基地的大小要和兵营大小一致」）。
+ * 63 → ≈70px，与 `barracks-default`（114 宽 × 0.612 = 69.8px）齐平。
+ */
+const HQ_TYPE_SCALE = 1.11;
 /** `hq-base` / `base_main` 的真实裁剪宽（下面用例会从 `.meta` 再核一遍）。 */
 const HQ_BASE_WIDTH = 103;
 const BASE_MAIN_WIDTH = 174;
@@ -100,7 +105,7 @@ test('基准宽 103 是真值：从 hq-base.png.meta 读出来，base_main 确�
     assert.notEqual(trimmedWidth('hq-base'), trimmedWidth('base_main'));
 });
 
-test('真跑 render：主城换 174 宽的图 ⇒ 缩放 × 103/174；换回 103 宽的图 ⇒ 仍是 0.612', () => {
+test('真跑 render：主城换 174 宽的图 ⇒ 缩放 × 103/174 × 1.11；换回 103 宽的图 ⇒ ×1.11', () => {
     const { load, cc, bar } = loadViews();
     const view = stubHexView(load, cc, bar);
     const baseMain = frame('base_main', BASE_MAIN_WIDTH);
@@ -109,10 +114,10 @@ test('真跑 render：主城换 174 宽的图 ⇒ 缩放 × 103/174；换回 103
     view.render(presentationOf(DEVELOPED));
     const node = view.buildingSprite.node;
     assert.equal(view.buildingSprite.spriteFrame, baseMain, '判据前提：这格确实画的是主城外观');
-    assert.ok(near(node.scale.x, BASE_SCALE * HQ_RATIO),
-        `主城外观应按 103/174 归一（期望 ${BASE_SCALE * HQ_RATIO}，实际 ${node.scale.x}）`);
+    assert.ok(near(node.scale.x, BASE_SCALE * HQ_RATIO * HQ_TYPE_SCALE),
+        `主城外观应按 103/174 归一再乘 1.11（期望 ${BASE_SCALE * HQ_RATIO * HQ_TYPE_SCALE}，实际 ${node.scale.x}）`);
     // 反向判据：不归一就是 §84.4 那个「宽 ×1.69」。
-    assert.ok(!near(node.scale.x, BASE_SCALE), '不能停在未归一的 0.612（那就是主城偏大的原症状）');
+    assert.ok(!near(node.scale.x, BASE_SCALE * HQ_TYPE_SCALE), '不能停在未归一的 0.612 × 1.11（那就是主城偏大的原症状）');
     assert.equal(node.scale.y, node.scale.x, '两轴同值，等比不变形');
     assert.equal(node.scale.z, 1);
 
@@ -120,8 +125,8 @@ test('真跑 render：主城换 174 宽的图 ⇒ 缩放 × 103/174；换回 103
     const hqBase = frame('hq-base', HQ_BASE_WIDTH);
     view.setBuildingFrameResolver(() => hqBase);
     view.render(presentationOf({ ...(DEVELOPED as any), tier: 2 } as never));
-    assert.ok(near(node.scale.x, BASE_SCALE),
-        `换回 103 宽的图应一元不改（期望 ${BASE_SCALE}，实际 ${node.scale.x}）`);
+    assert.ok(near(node.scale.x, BASE_SCALE * HQ_TYPE_SCALE),
+        `换回 103 宽的图应只留类型倍率（期望 ${BASE_SCALE * HQ_TYPE_SCALE}，实际 ${node.scale.x}）`);
 });
 
 test('兵营 / 金矿不受影响：未登记类型无论帧多宽都只走基准（含金矿的 1.1）', () => {
@@ -145,7 +150,7 @@ test('激活弹入 / 复位仍叠在归一化之上；选点阶段与正式对�
     const view = stubHexView(load, cc, bar);
     const baseMain = frame('base_main', BASE_MAIN_WIDTH);
     view.setBuildingFrameResolver(() => baseMain);
-    const normalized = BASE_SCALE * HQ_RATIO;
+    const normalized = BASE_SCALE * HQ_RATIO * HQ_TYPE_SCALE;
     const node = view.buildingSprite.node;
 
     // 激活段：隐藏期不显示（倍率 0 时不许被宽度归一化顶出来）。

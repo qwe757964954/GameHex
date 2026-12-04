@@ -28,3 +28,18 @@ test('MVC：网络广播只在 Controller 绑定，仓库和 Model 不自行订�
     assert.match(controller, /bindUiEvents/);
     assert.match(controller, /this\.releaseInputs\(\)/);
 });
+
+test('文案：BigMapUnlock / BigMapBattle 的失败原因集中在各自文案字典，判定分支不写中文字面量', () => {
+    const cases = [
+        { file: 'model/BigMapUnlock.ts', dict: 'BIGMAP_UNLOCK_TEXT', call: 'bigMapLocked' },
+        { file: 'model/BigMapBattle.ts', dict: 'BIGMAP_BATTLE_TEXT', call: 'fail' },
+    ];
+    for (const item of cases) {
+        // 去掉文案字典本身后，规则代码里不应再有玩家可见的中文字符串。
+        const rules = code(item.file).replace(new RegExp(`const ${item.dict} = \\{[\\s\\S]*?\\n\\} as const;`), '');
+        const chinese = rules.match(/['`][^'`\n]*[\u4e00-\u9fa5][^'`\n]*['`]/g) ?? [];
+        assert.deepEqual(chinese, [], `${item.file} 判定分支出现了中文文案字面量，应当收敛进 ${item.dict}：${chinese.join('、')}`);
+        // 兜底：确认扫描确实落在规则代码上（否则「没扫到」会假绿）。
+        assert.match(rules, new RegExp(`${item.call}\\(${item.dict}\\.`), `${item.file} 应当经由 ${item.dict} 取文案`);
+    }
+});

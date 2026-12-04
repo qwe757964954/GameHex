@@ -6,6 +6,7 @@ import {
     Node,
     UITransform,
     Vec3,
+    Widget,
 } from 'cc';
 import { TabButton } from '../common/TabButton';
 import { mainTabItem } from './MainTabItems';
@@ -22,11 +23,27 @@ const FIRST_SCREEN_FALLBACK_SECONDS = 8;
 /** 底栏红点层：挂在 `BottomNav` 的最后一位，保证红点画在七格页签之上。 */
 const RED_DOT_LAYER_NAME = 'RedDotLayer';
 
+/** 底栏借用句柄：覆盖页（世界页）把底栏挂进自己的页面时使用。 */
+export interface IMainNavBarBorrow {
+    /** 底栏节点：挂到哪里、什么时候还原由借用方决定。 */
+    readonly node: Node;
+    /** 底栏高度（Inspector 绑定的 `UITransform`）。 */
+    readonly height: number;
+    /** 恢复底栏自己的贴底布局；幂等，重复调用只生效一次。 */
+    readonly release: () => void;
+}
+
 /** 主界面节点宿主；导航决策与资源归属由 MainTabController 管理。 */
 @ccclass('MainTabHost')
 export class MainTabHost extends Component {
     @property({ type: Node, tooltip: 'BottomNav：底部七格导航容器' })
     navBar: Node = null!;
+
+    @property({ type: Widget, tooltip: 'BottomNav 的 Widget：借给覆盖页时停用，归还时恢复' })
+    private navBarWidget: Widget = null!;
+
+    @property({ type: UITransform, tooltip: 'BottomNav 的 UITransform：提供底栏高度' })
+    private navBarTransform: UITransform = null!;
 
     @property({ type: Node, tooltip: 'Content：页面容器，切 tab 时把子页实例挂到这里' })
     content: Node = null!;
@@ -149,6 +166,31 @@ export class MainTabHost extends Component {
     mountPage(page: Node): void {
         page.setParent(this.content);
         page.setPosition(Vec3.ZERO);
+    }
+
+    /** 底栏高度：覆盖页（世界页）开页前就要按它让出底部区域。 */
+    get navBarHeight(): number {
+        return this.navBarTransform.height;
+    }
+
+    /**
+     * 借出底栏给覆盖页：先停用贴底 `Widget`，否则借用方算好的位置会被它对齐回去。
+     * 覆盖页关闭时调用返回句柄的 `release`（幂等）。
+     */
+    borrowNavBar(): IMainNavBarBorrow {
+        const widget = this.navBarWidget;
+        const enabled = widget.enabled;
+        widget.enabled = false;
+        let released = false;
+        return {
+            node: this.navBar,
+            height: this.navBarTransform.height,
+            release: () => {
+                if (released) return;
+                released = true;
+                if (widget.isValid) widget.enabled = enabled;
+            },
+        };
     }
 
     /** 刷新七格名称与红点表达式；未配置类型的格子隐藏，图标由实例自身绑定。 */

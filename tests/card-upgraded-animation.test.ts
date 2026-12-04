@@ -245,6 +245,39 @@ test('三条刷光带共用同一份进度，但各扫各的框（不是一个�
         '亮度包络仍按线性进度，别跟着加速一起被压窄');
 });
 
+/**
+ * 2026-12-04 用户：「卡牌升级的属性框还是没有刷光动画」（红线框的是成功弹窗左 / 右两个属性框）。
+ *
+ * 病根既不是贴图也不是时间轴，是**建带子那一刻的坐标**：`ensureShines` 由「刷光贴图到位」触发，
+ * 而 `image/showReward/shine` 通常已被同图集的其它页面加载过 ⇒ `assets.load` 一两个帧就 resolve，
+ * 此刻 `Stats/LeftFrame` 还在入场途中（第 0 帧整块在 `ENTRANCE_TRAVEL = 1500px` 外）。
+ * 中心一旦按那一刻的 `node.position` 定死，整段刷光就扫在框外面 —— 偏移越大越彻底看不见。
+ * 进度条那条中心写死 `(0, 0)`，所以同一个 bug 在它身上不显形，看起来才像「只有属性框没有刷光」。
+ */
+test('属性框刷光的中心取入场前的 home 坐标，不读入场途中的 node.position', () => {
+    const start = pageSource.indexOf('private createShineForFrame(');
+    assert.ok(start >= 0, '找不到 createShineForFrame');
+    // 切到方法结束（= 紧跟其后的那段文档注释之前），别把注释里的说明当成代码。
+    const body = pageSource.slice(start, pageSource.indexOf('\n    /**', start));
+    assert.match(body, /this\.homePositionOf\(node\)/, '中心必须走 home 坐标');
+    assert.doesNotMatch(body, /node\.position/, '入场途中 node.position 在屏幕外，不能拿来定中心');
+
+    // home 坐标只有一份来源：`collectEntranceBlocks` 在 onInit 抓下的块坐标（= prefab 的 `_lpos`）。
+    const homeStart = pageSource.indexOf('private homePositionOf(');
+    const home = pageSource.slice(homeStart, pageSource.indexOf('private heightOf('));
+    assert.match(home, /for \(const block of this\.entranceBlocks\)/, '要先查入场块清单');
+    assert.match(home, /block\.x/, '命中入场块时用块自己的 home x');
+    assert.match(home, /block\.y/, '命中入场块时用块自己的 home y');
+
+    // 行程量级：第 0 帧必须在屏幕外（720 宽），否则「入场途中取的坐标」不会偏到看不见。
+    assert.ok(ENTRANCE_TRAVEL >= 720, `入场行程必须大于屏宽：${ENTRANCE_TRAVEL}`);
+    // 两个属性框确实在入场块清单里（按 `Left*` / `Right*` 前缀收），home 才查得到。
+    assert.match(pageSource, /if \(child\.name\.startsWith\('Left'\)\) push\(child, 3\);/);
+    assert.match(pageSource, /else if \(child\.name\.startsWith\('Right'\)\) push\(child, 4\);/);
+    assert.equal(nodeNamed('LeftFrame')._lpos.y, -5.5, '左框 home 取自 prefab 位置');
+    assert.equal(nodeNamed('RightFrame')._lpos.x, 161.5, '右框 home 取自 prefab 位置');
+});
+
 test('进度条：满格 → 顿一拍 → 清空归零 → 绿色从左往右涨到下一级', () => {
     // 满格段：换值之前一路满格（刷光要有东西可刷）。
     assert.equal(progressRatioAt(schedule, 0, 1, 0.5), 1);

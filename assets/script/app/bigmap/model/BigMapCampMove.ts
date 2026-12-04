@@ -69,16 +69,8 @@ export type IBigMapCampMoveResult =
     | { readonly ok: true; readonly status: BigMapCampMoveStatus.Ok }
     | { readonly ok: false; readonly status: Exclude<BigMapCampMoveStatus, BigMapCampMoveStatus.Ok> };
 
-/** 迁城相关文案。 */
+/** 迁城按场景取用的交互文案；状态播报在 `BIGMAP_CAMP_MOVE_STATUS_TEXT`（两者键集不重叠）。 */
 export const BIGMAP_CAMP_MOVE_TEXT = {
-    moved: '迁城成功',
-    busy: '正在迁城，请稍候',
-    invalid: '迁城参数不合法',
-    failed: '迁城失败，请重试',
-    /** 服务端已通过 `CmdTips` 提示原因，客户端不再补第二条 Toast。 */
-    rejected: '',
-    disposed: '页面已关闭',
-    offline: '当前未连接服务器，无法迁城',
     invalidPosition: '请选择目标据点范围内未被玩家占用的格子',
     pickHint: '点击目标据点范围内的空格，再确认迁城；返回可取消',
     confirm: '确认迁城',
@@ -86,14 +78,20 @@ export const BIGMAP_CAMP_MOVE_TEXT = {
     cancel: COMMON_TEXTS.cancel,
 } as const;
 
+/**
+ *状态 → 播报文案。
+ *
+ *`Record` 要求全键覆盖：`BigMapCampMoveStatus` 新增成员时不补文案就编译不过，不会运行时静默空播。
+ */
 const BIGMAP_CAMP_MOVE_STATUS_TEXT: Readonly<Record<BigMapCampMoveStatus, string>> = Object.freeze({
-    [BigMapCampMoveStatus.Ok]: BIGMAP_CAMP_MOVE_TEXT.moved,
-    [BigMapCampMoveStatus.Rejected]: BIGMAP_CAMP_MOVE_TEXT.rejected,
-    [BigMapCampMoveStatus.Offline]: BIGMAP_CAMP_MOVE_TEXT.offline,
-    [BigMapCampMoveStatus.Busy]: BIGMAP_CAMP_MOVE_TEXT.busy,
-    [BigMapCampMoveStatus.Disposed]: BIGMAP_CAMP_MOVE_TEXT.disposed,
-    [BigMapCampMoveStatus.Invalid]: BIGMAP_CAMP_MOVE_TEXT.invalid,
-    [BigMapCampMoveStatus.Failed]: BIGMAP_CAMP_MOVE_TEXT.failed,
+    [BigMapCampMoveStatus.Ok]: '迁城成功',
+    /** 服务端已通过 `CmdTips` 提示原因，客户端不再补第二条 Toast。 */
+    [BigMapCampMoveStatus.Rejected]: '',
+    [BigMapCampMoveStatus.Offline]: '当前未连接服务器，无法迁城',
+    [BigMapCampMoveStatus.Busy]: '正在迁城，请稍候',
+    [BigMapCampMoveStatus.Disposed]: '页面已关闭',
+    [BigMapCampMoveStatus.Invalid]: '迁城参数不合法',
+    [BigMapCampMoveStatus.Failed]: '迁城失败，请重试',
 });
 
 export function formatBigMapCampMoveMessage(status: BigMapCampMoveStatus): string {

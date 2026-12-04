@@ -142,6 +142,12 @@ export class BigMapController extends ControllerBase {
             if (added) this.visibleCampRefreshPending = true;
             return;
         }
+        //关闭详情 / 取消选中是纯 UI 复位，必须绕过写请求锁：否则弹窗关掉后选中仍在，
+        //500ms 的 tick → publish 会把它重新打开（InfoPopup 的 onClose 只发这一条意图）。
+        if (intent.kind === BigMapIntent.Clear) {
+            if (!this.ui.enteringBattle) this.handleIntent(intent);
+            return;
+        }
         if (this.ui.enteringBattle || this.ui.baseActionPending) return;
         this.handleIntent(intent);
     }

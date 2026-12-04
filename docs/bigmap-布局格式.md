@@ -40,16 +40,16 @@
 | --- | --- | --- | --- |
 | `kind` | string | ✅ | 固定 `"bigmapWorld"`。写错直接拒载（防把领地地图当布局读） |
 | `version` | int | ✅ | 结构版本，当前 `1`。语义变化才 +1，加可选字段不用改 |
-| `layoutVersion` | int | ✅ | **内容版本**，客户端 `BUILTIN_LAYOUT_VERSION` 不等就拒载。改地图要 +1 |
+| `layoutVersion` | int | ✅ | **内容版本**，地图改版时 +1；当前只记录/透传，未做客户端强校验 |
 | `worldId` | int | ✅ | 世界 id，与 `BigMap-世界地图配置.worldId` 对应 |
 | `worldName` | string | ✅ | 显示名 |
-| `rows` / `columns` | int | ✅ | 必须与 `BigMap-世界地图配置` 一致，否则 `isBigMapLayoutCompatible` 返回 false（走种子兜底） |
+| `rows` / `columns` | int | ✅ | `1..200`。世界 1 允许用布局尺寸覆盖配置表（配置仍保留 40×40 底稿）；其他世界必须与 `BigMap-世界地图配置` 一致，否则走种子兜底 |
 | `terrainSeed` | int | ✅ | 地形种子。`terrainSeed + hexId` 哈希决定地形，保证同布局同结果 |
 | `terrainOverrides` | array | ✅（可空） | 手改地形，见 3.2 |
 | `cities` | array | ✅（可空） | 城池落位，见 3.3 |
 | `monsters` | array | ✅（可空） | 野怪落位，见 3.4 |
 | `bases` | array | ✅（可空） | 基地落位，见 3.5。空数组 = 该图不预置基地（联机版服务器下发） |
-| `blocked` | int[] | ✅（可空） | 障碍 / 禁放格：不能摆城、怪、基地、据点 |
+| `blocked` | int[] | ✅（可空） | 障碍 / 禁放格：只用于编辑器禁放与补城避让，不参与走格判定 |
 | `spawnZones` | array | ✅（可空） | 出生区块，见 3.6 |
 | `points` | array | ✅（可空） | 活动据点 / 挂机资源田 / 地图 BOSS，见 3.7 |
 | `background` | string | ✅（可空） | 背景图资源名（相对 bundle 根、不带扩展名，如 `image/wasteland_background`；旧前缀 `image/bigmap/` 由 `toBigMapArtPath()` 归一）。空串 = 无背景 |
@@ -67,13 +67,13 @@
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `cityId` | int | 外键 → `BigMap-城池配置.id`，必须是配置表里存在的 |
+| `cityId` | int | 布局内唯一；2001 段编辑器 ID 通过 `label` 映射正式 campId，映射不到时按「缺失城池」补位 |
 | `anchorHexId` | int | 主格（点击选中的那一格），必须在自己的 `hexIds` 里 |
 | `hexIds` | int[] | 占格块，长度 ≈ `occupyHex`（普通城 4、王座 6） |
 | `ring` | int | 落位时选的环号。**不能由几何反推** —— 种子生成有「目标环被占满就退一环」的兜底，两者会不等 |
-| `rangeHex` | int[] | 势力范围格子（编辑器「铺范围 / 刷格」产出）。⚠️ `IBigMapWorld` **不承载**：它是**染色**真源，不进规则 —— 2026-10-23 起「在不在势力范围内」由服务器 `SlgGameInfo.toCampId` 判定（`bigMapWithinCityRange`），`toCampId = 0` 时才回退 `radiateCapacity` 距离 |
-| `adjacentCityIds` | int[] | 相邻城池（编辑器按范围邻接自动推导，可手改）。缺省空数组，去重 + 升序 |
-| `label` | string | 地图上显示的编号（如 `1-16`）。缺省 = `String(cityId)` |
+| `rangeHex` | int[] | 势力范围格子（编辑器「铺范围 / 刷格」产出）。进入 `IBigMapWorld.cities[].rangeHex` 供染色；规则层仍按服务器 `SlgGameInfo.toCampId` 判定（`bigMapWithinCityRange`），`toCampId = 0` 时才回退 `radiateCapacity` 距离 |
+| `adjacentCityIds` | int[] | 相邻城池（编辑器按范围邻接自动推导，可手改）。缺省空数组，去重 + 升序；单向/缺失由编辑器提示，不阻断加载 |
+| `label` | string | 图上编号，也是编辑器 ID → 正式 campId 的映射键：纯数字，章节 + 两位关卡（`801` = 8-1）。缺省 = `String(cityId)`；用 2001 段编辑器 ID 的布局不能填 `8-1` 这种展示格式 |
 
 ### 3.4 `monsters[]`
 
@@ -147,28 +147,38 @@
 
 ## 5. 校验规则（`parseBigMapLayout` 会抛什么）
 
-一次判完，**不留给界面**。`buildBigMapWorldFromLayout` 只补一条外键校验（因为只有它拿得到 config）。
+一次判完，**不留给界面**。`buildBigMapWorldFromLayout` / `completeBigMapCampLayout` 再补配置外键与身份映射（因为只有它们拿得到 config）。
 
 | 判据 | 报错关键字 |
 | --- | --- |
 | `kind` 不是 `bigmapWorld` | `kind 必须是` |
 | `version` 不支持 | `version=… 不受支持` |
-| `rows/columns` 非正整数 | `必须为正` |
+| `rows/columns` 不在 `1..200` | `必须是 1..200 内的整数` |
 | 任意 hexId 越界 | `越界（合法范围 0..N）` |
 | `hexIds` 空 / 有重复 | `必须是非空数组` / `内有重复格子` |
 | 锚点不在自己的 `hexIds` 里 | `锚点 … 不在自己的 hexIds 里` |
-| `cityId` / `instanceId` / `baseId` 重复 | `重复` |
-| 三类占位压同一格 | `被 … 同时占用` |
+| `cityId` / `instanceId` / `baseId` / `zoneId` / `pointId` 重复 | `重复` |
+| `baseId` 为空 / 非字符串 | `不能为空` / `必须是字符串` |
+| `terrainOverrides` 同一格写两次 | `terrainOverrides 里格 … 重复` |
+| 三类占位 + 障碍压同一格 | `被 … 同时占用` |
 | 地形取值非法 | `不是合法地形` |
 | 玩家基地 > 1 | `玩家基地最多 1 个` |
+| 基地缺 `name` / `ring`，或 `power` 为负 | `必须是字符串` / `必须是 ≥ 0 的整数` |
+| `cityId` / `monsterId` / `level` / `zoneId` / `pointId` / `worldId` / `layoutVersion` < 1 | `必须是 ≥ 1 的整数` |
+| `ring` / `power` / `capacity` / `terrainSeed` 为负 | `必须是 ≥ 0 的整数` |
+| `pointType` 不在 `1..3` | `只能是 1~3` |
+| 出生区块 `cells` 为空 | `cells 不能为空` |
 | 布局里的城/怪不在配置表 | `不在 BigMap-城池配置 中`（build 阶段） |
-| 尺寸与配置表不一致 | `尺寸不一致`（build 阶段） |
+| 世界 ID / 尺寸与配置表不一致 | `世界 ID … 不一致` / `尺寸 … 不一致`（resolve 阶段） |
+| 编辑器 ID 的城池 `label` 不是有效 campId | `不是有效 campId`（complete 阶段） |
+
+`rangeHex` / `blocked` / `spawnZones.cells` 是集合语义，重复项静默去重；`adjacentCityIds` 要求每项 ≥1，重复项去重，但单向/缺失不阻断加载。
 
 ---
 
 ## 6. 坐标口径（M2 编辑器必须对齐这条）
 
-编辑器用**逻辑网格** 36×42，客户端渲染用 **92.25×90**（底图 130×119 是压扁画布）。两者**不是等比缩放**：
+编辑器用**逻辑网格** 36×42；**领地 / 旧版视图**用 **92.25×90**（底图 130×119 是压扁画布）。两者**不是等比缩放**：
 
 ```ts
 BIGMAP_EDITOR_TO_VIEW_SCALE = {
@@ -176,6 +186,8 @@ BIGMAP_EDITOR_TO_VIEW_SCALE = {
     y: HEX_GRID_VIEW_ROW_SPACING / HEX_GRID_LOGICAL_ROW_STEP,       // 2.142857…
 }
 ```
+
+**当前大世界页已改用 235×153.47 画布**（`BIGMAP_TILE_WIDTH=235`），这个常量只服务领地/旧版网格与编辑器对拍，别拿它量 235 画布。
 
 **这就是「编辑器里摆 A、游戏里显示 B」最常见的成因**：按单轴等比放大会越往右下偏得越多。`tests/bigmap-layout.test.ts` 最后一条断言的就是这个比值 —— 哪天有人把它"统一"成一个比例，测试立刻红。
 
@@ -212,9 +224,11 @@ M3 唯一没做的是 **POI 图标**（城池/野怪/据点仍用几何形状）
 M2 新增的 `rangeHex` / `adjacentCityIds` / `label` / `blocked` / `spawnZones` / `points` **已在 schema 里**，
 `version` 没变（都是可选字段，缺省给空值，老布局照样能加载）。
 
-⚠️ 这几项里只有 `blocked` / `spawnZones` 会参与运行时（P2 基地落点校验），
-`rangeHex` / `adjacentCityIds` 现在纯属布局标注 —— **P1 之前别在客户端读它们做判定**，
-否则会出现「编辑器刷了范围、游戏里没生效」和「游戏里按距离算、编辑器看着不对」两套真源。
+运行期口径：
+- `rangeHex` 进入 `IBigMapWorld.cities[].rangeHex`，供势力范围染色；规则判定仍以服务器 `SlgGameInfo.toCampId` 为准（`toCampId = 0` 时回退 `radiateCapacity`），别在客户端另起一套真源。
+- `adjacentCityIds` 只作编辑器提示，单向/缺失不阻断加载。
+- `blocked` 只用于编辑器禁放与补城避让，不参与走格判定。
+- `spawnZones` / `points` 当前仅布局标注，运行期尚未生成。
 
 ### 运行时怎么加载（已实现）
 

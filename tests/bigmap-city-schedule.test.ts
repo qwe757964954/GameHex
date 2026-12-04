@@ -18,7 +18,7 @@ import {
     parseBigMapClockTime,
     type BigMapCityPhase,
 } from '../assets/script/app/bigmap/model/BigMapCitySchedule';
-import type { BigMapCityState } from '../assets/script/app/bigmap/model/BigMapTypes';
+import { BigMapCityState } from '../assets/script/app/bigmap/model/BigMapTypes';
 import { decompressBigMapRows, parseBigMapCitySchedule } from '../assets/script/app/bigmap/model/BigMapConfig';
 
 const OFFSET = DEFAULT_BIGMAP_CITY_SCHEDULE.utcOffsetSeconds;
@@ -113,16 +113,19 @@ test('日程写错当场抛错，不静默退化成永远可打', () => {
 test('城池攻击门：五态与日程合起来只放行「已开放 + 阶段允许」', () => {
     const prepare = bigMapCityTimeline(DEFAULT_BIGMAP_CITY_SCHEDULE, atLocal(15 * 3600));
     const closed = bigMapCityTimeline(DEFAULT_BIGMAP_CITY_SCHEDULE, atLocal(3 * 3600));
-    const states: readonly BigMapCityState[] = ['locked', 'open', 'breached', 'occupied', 'unavailable'];
+    const states: readonly BigMapCityState[] = [
+        BigMapCityState.Locked, BigMapCityState.Open, BigMapCityState.Breached,
+        BigMapCityState.Occupied, BigMapCityState.Unavailable,
+    ];
 
     const open = states.map((state) => bigMapCityAttackGate(state, prepare));
     assert.equal(open.filter((gate) => gate.canAttack).length, 1, '只有 open 态能打');
-    assert.equal(open[states.indexOf('open')].canAttack, true);
-    assert.equal(open[states.indexOf('open')].reason, '');
+    assert.equal(open[states.indexOf(BigMapCityState.Open)].canAttack, true);
+    assert.equal(open[states.indexOf(BigMapCityState.Open)].reason, '');
 
     const night = states.map((state) => bigMapCityAttackGate(state, closed));
     assert.equal(night.some((gate) => gate.canAttack), false, '休战期全都不放行');
-    assert.match(night[states.indexOf('open')].reason, /休战/, '休战期要给出可读原因');
+    assert.match(night[states.indexOf(BigMapCityState.Open)].reason, /休战/, '休战期要给出可读原因');
 });
 
 test('配置表 + gameConfig 覆盖后的日程与兜底常量同值（任一处改漏这条先红）', () => {
@@ -190,7 +193,7 @@ test('跨天结算前后禁攻：23:00~01:00 任何阶段都不能打', () => {
         const timeline = bigMapCityTimeline(schedule, atLocal(local));
         assert.equal(timeline.crossDayLock, true, `${local} 秒处应在跨天禁攻窗口内`);
         assert.equal(timeline.canAttack, false);
-        const gate = bigMapCityAttackGate('open', timeline);
+        const gate = bigMapCityAttackGate(BigMapCityState.Open, timeline);
         assert.equal(gate.canAttack, false);
         assert.match(gate.reason, /跨天/, '原因必须说明是跨天结算，不能让玩家以为是没解锁');
     }

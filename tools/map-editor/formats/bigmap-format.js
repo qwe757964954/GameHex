@@ -193,8 +193,8 @@ function hexIdList(value, label, issues, total, { required = false, unique = tru
     const out = [];
     for (let index = 0; index < value.length; index += 1) {
         const id = hexId(value[index], `${label}[${index}]`, issues, total);
-        if (unique && out.indexOf(id) >= 0) {
-            issues.push(`${label} 内有重复格子 ${id}`);
+        if (out.indexOf(id) >= 0) {
+            if (unique) issues.push(`${label} 内有重复格子 ${id}`);
             continue;
         }
         out.push(id);
@@ -214,6 +214,7 @@ export function normalizeBigmapLayout(data) {
 
     if (data.kind !== BIGMAP_LAYOUT_KIND) issues.push(`kind 必须是 "${BIGMAP_LAYOUT_KIND}"，收到 ${JSON.stringify(data.kind)}`);
     if (data.version !== BIGMAP_LAYOUT_VERSION) issues.push(`version 必须是 ${BIGMAP_LAYOUT_VERSION}，收到 ${JSON.stringify(data.version)}`);
+    if (typeof data.worldName !== 'string') issues.push('worldName 必须是字符串');
 
     const rows = integer(data.rows, 'rows', issues, { min: 1, max: 200 });
     const columns = integer(data.columns, 'columns', issues, { min: 1, max: 200 });
@@ -221,34 +222,46 @@ export function normalizeBigmapLayout(data) {
     const total = rows * columns;
 
     const terrainOverrides = [];
+    const terrainOverrideHexes = new Set();
     if (data.terrainOverrides !== undefined && !Array.isArray(data.terrainOverrides)) issues.push('terrainOverrides 必须是数组');
     for (const [index, item] of (data.terrainOverrides ?? []).entries()) {
         if (!isRecord(item)) { issues.push(`terrainOverrides[${index}] 必须是对象`); continue; }
         const terrain = item.terrain;
         if (BIGMAP_TERRAINS.indexOf(terrain) < 0) issues.push(`terrainOverrides[${index}].terrain=${JSON.stringify(terrain)} 不是合法地形`);
-        terrainOverrides.push({ hexId: hexId(item.hexId, `terrainOverrides[${index}].hexId`, issues, total), terrain });
+        const overrideHexId = hexId(item.hexId, `terrainOverrides[${index}].hexId`, issues, total);
+        if (terrainOverrideHexes.has(overrideHexId)) issues.push(`terrainOverrides 里格 ${overrideHexId} 重复`);
+        terrainOverrideHexes.add(overrideHexId);
+        terrainOverrides.push({ hexId: overrideHexId, terrain });
     }
 
     const cities = [];
     const cityIds = new Set();
     for (const [index, item] of (data.cities ?? []).entries()) {
         if (!isRecord(item)) { issues.push(`cities[${index}] 必须是对象`); continue; }
-        const cityId = integer(item.cityId, `cities[${index}].cityId`, issues);
+        const cityId = integer(item.cityId, `cities[${index}].cityId`, issues, { min: 1 });
         if (cityIds.has(cityId)) issues.push(`城池 ${cityId} 重复`);
         cityIds.add(cityId);
         const hexIds = hexIdList(item.hexIds, `cities[${index}].hexIds`, issues, total, { required: true });
         const anchorHexId = hexId(item.anchorHexId, `cities[${index}].anchorHexId`, issues, total);
         if (hexIds.length > 0 && hexIds.indexOf(anchorHexId) < 0) issues.push(`城池 ${cityId} 的锚点 ${anchorHexId} 不在自己的 hexIds 里`);
+        const adjacentCityIds = [];
+        const adjacentRaw = item.adjacentCityIds ?? [];
+        if (!Array.isArray(adjacentRaw)) issues.push(`cities[${index}].adjacentCityIds 必须是数组`);
+        for (const [adjacentIndex, value] of (Array.isArray(adjacentRaw) ? adjacentRaw : []).entries()) {
+            const adjacentId = integer(value, `cities[${index}].adjacentCityIds[${adjacentIndex}]`, issues, { min: 1 });
+            if (adjacentCityIds.indexOf(adjacentId) < 0) adjacentCityIds.push(adjacentId);
+        }
+        adjacentCityIds.sort((a, b) => a - b);
         cities.push({
             cityId,
             anchorHexId,
             hexIds,
-            ring: integer(item.ring ?? 0, `cities[${index}].ring`, issues),
-            rangeHex: hexIdList(item.rangeHex, `cities[${index}].rangeHex`, issues, total),
+            ring: integer(item.ring, `cities[${index}].ring`, issues, { min: 0 }),
+            rangeHex: hexIdList(item.rangeHex, `cities[${index}].rangeHex`, issues, total, { unique: false }),
             // 去重 + 升序：与 TS 侧 `readIntSet` 同口径，`tests/bigmap-format.test.ts` 整对象对拍。
-            adjacentCityIds: [...new Set((item.adjacentCityIds ?? []).filter((value) => Number.isInteger(value)))]
-                .sort((a, b) => a - b),
-            label: typeof item.label === 'string' ? item.label : String(cityId),
+            adjacentCityIds,
+            label: typeof item.label === 'string' ? item.label
+                : typeof item.label === 'number' ? String(item.label) : String(cityId),
         });
     }
 
@@ -275,8 +288,10 @@ export function normalizeBigmapLayout(data) {
     const baseIds = new Set();
     for (const [index, item] of (data.bases ?? []).entries()) {
         if (!isRecord(item)) { issues.push(`bases[${index}] 必须是对象`); continue; }
-        const baseId = String(item.baseId ?? '');
-        if (!baseId) issues.push(`bases[${index}].baseId 不能为空`);
+        const baseId = typeof item.baseId === 'string' ? item.baseId : '';
+        if (typeof item.baseId !== 'string') issues.push(`bases[${index}].baseId 必须是字符串`);
+        else if (!baseId) issues.push(`bases[${index}].baseId 不能为空`);
+        if (typeof item.name !== 'string') issues.push(`bases[${index}].name 必须是字符串`);
         if (baseIds.has(baseId)) issues.push(`基地 ${baseId} 重复`);
         baseIds.add(baseId);
         bases.push({
@@ -284,13 +299,13 @@ export function normalizeBigmapLayout(data) {
             name: typeof item.name === 'string' ? item.name : baseId,
             isPlayer: item.isPlayer === true,
             hexId: hexId(item.hexId, `bases[${index}].hexId`, issues, total),
-            ring: integer(item.ring ?? 0, `bases[${index}].ring`, issues),
-            power: integer(item.power ?? 0, `bases[${index}].power`, issues),
+            ring: integer(item.ring, `bases[${index}].ring`, issues, { min: 0 }),
+            power: integer(item.power ?? 0, `bases[${index}].power`, issues, { min: 0 }),
         });
     }
     if (bases.filter((base) => base.isPlayer).length > 1) issues.push('玩家基地最多 1 个');
 
-    const blocked = hexIdList(data.blocked, 'blocked', issues, total);
+    const blocked = hexIdList(data.blocked, 'blocked', issues, total, { unique: false });
 
     const spawnZones = [];
     const zoneIds = new Set();
@@ -299,12 +314,12 @@ export function normalizeBigmapLayout(data) {
         const zoneId = integer(item.zoneId, `spawnZones[${index}].zoneId`, issues, { min: 1 });
         if (zoneIds.has(zoneId)) issues.push(`出生区块 ${zoneId} 重复`);
         zoneIds.add(zoneId);
-        const cells = hexIdList(item.cells, `spawnZones[${index}].cells`, issues, total, { required: true });
-        const capacity = integer(item.capacity ?? 0, `spawnZones[${index}].capacity`, issues);
+        const cells = hexIdList(item.cells, `spawnZones[${index}].cells`, issues, total, { required: true, unique: false });
+        const capacity = integer(item.capacity ?? 0, `spawnZones[${index}].capacity`, issues, { min: 0 });
         if (cells.length > 0 && capacity > Math.floor(cells.length / 4)) {
             warnings.push(`出生区块 ${zoneId} 容量 ${capacity} 偏大：cells ${cells.length} 格按最小间距只能放约 ${Math.floor(cells.length / 4)} 个基地`);
         }
-        spawnZones.push({ zoneId, cityId: integer(item.cityId ?? 0, `spawnZones[${index}].cityId`, issues), cells, capacity });
+        spawnZones.push({ zoneId, cityId: integer(item.cityId ?? 0, `spawnZones[${index}].cityId`, issues, { min: 0 }), cells, capacity });
     }
 
     const points = [];
@@ -351,18 +366,23 @@ export function normalizeBigmapLayout(data) {
         }
     }
 
+    // 这三个字段也必须放在最终抛错之前算：否则非法值只进 issues、永远不会阻断保存。
+    const layoutVersion = integer(data.layoutVersion ?? BIGMAP_LAYOUT_VERSION, 'layoutVersion', issues, { min: 1 });
+    const worldId = integer(data.worldId, 'worldId', issues, { min: 1 });
+    const terrainSeed = integer(data.terrainSeed, 'terrainSeed', issues, { min: 0 });
+
     if (issues.length > 0) throw new BigmapValidationError(issues);
 
     return {
         layout: {
             kind: BIGMAP_LAYOUT_KIND,
             version: BIGMAP_LAYOUT_VERSION,
-            layoutVersion: integer(data.layoutVersion ?? BIGMAP_LAYOUT_VERSION, 'layoutVersion', issues, { min: 1 }),
-            worldId: integer(data.worldId, 'worldId', issues),
+            layoutVersion,
+            worldId,
             worldName: typeof data.worldName === 'string' ? data.worldName : '',
             rows,
             columns,
-            terrainSeed: integer(data.terrainSeed, 'terrainSeed', issues),
+            terrainSeed,
             terrainOverrides,
             cities,
             monsters,

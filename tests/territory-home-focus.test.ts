@@ -8,6 +8,7 @@ import { bindTerritoryBattleStages, expandBindingsToAreaSites } from '../assets/
 import {
     TERRITORY_HOME_FOCUS_TIER,
     territoryHomeFocusCell,
+    territoryHomeFocusTierOf,
     type ITerritoryHomeFocusInput,
     type ITerritoryHomeFocusQuery,
 } from '../assets/script/app/territory/model/TerritoryHomeFocus';
@@ -55,9 +56,10 @@ function focus(input: Omit<ITerritoryHomeFocusInput, 'map' | 'stageByCell'>): { 
 
 // ---------------------------------------------------------------- 档位常量
 
-test('落点档位：六档顺序固定（改号 = 直接改需求）', () => {
+test('落点档位：七档顺序固定（改号 = 直接改需求）', () => {
     assert.deepEqual(
         [
+            TERRITORY_HOME_FOCUS_TIER.ActivatableStage,
             TERRITORY_HOME_FOCUS_TIER.Stage,
             TERRITORY_HOME_FOCUS_TIER.RandomCell,
             TERRITORY_HOME_FOCUS_TIER.FixedChest,
@@ -65,9 +67,9 @@ test('落点档位：六档顺序固定（改号 = 直接改需求）', () => {
             TERRITORY_HOME_FOCUS_TIER.Patrol,
             TERRITORY_HOME_FOCUS_TIER.StartCell,
         ],
-        [1, 2, 3, 4, 5, 6],
-        '需求：已激活（未通过的关卡）>已激活（未打开的随机格）>已激活（未打开的固定格宝箱）'
-        + '>已激活（未通过的异步据点）>已激活（未通过的巡逻野怪）>初始建筑',
+        [0, 1, 2, 3, 4, 5, 6],
+        '需求：已解锁待激活的关卡（第 117 批，最高）>已激活（未通过的关卡）>已激活（未打开的随机格）'
+        + '>已激活（未打开的固定格宝箱）>已激活（未通过的异步据点）>已激活（未通过的巡逻野怪）>初始建筑',
     );
 });
 
@@ -108,6 +110,73 @@ test('落点①：整片通过的关卡不再入选（区域通过 = 同 configI
     const result = focus({ progress: progressOf([327, 328], [327]) });
     assert.equal(result.cellId, START_CELL);
     assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.StartCell);
+});
+
+// ---------------------------------------------------------------- ⓪ 待激活关卡档
+
+const tierOf = (cellId: number, unlock: readonly number[], pass: readonly number[] = []) =>
+    territoryHomeFocusTierOf({ map: MAP, progress: progressOf(unlock, pass), stageByCell: STAGE_BY_CELL }, cellId);
+
+test('落点⓪：关卡前置刚满足、还没花银币 ⇒ 就是它（带建筑的承载格）', () => {
+    // 关卡 1（configId 10001）的前置是宝箱 347。⚠️ 光是"解锁了 347 但没领"不算满足 ——
+    // 显示侧把「前置宝箱解锁了没点开」也算被卡住（画锁不画价），所以这里要 347 **已领**。
+    assert.equal(tierOf(327, [], [347]), null, '没配 buildingId 的兄弟格是纯空地，指它没有 UI 可抖');
+    assert.equal(tierOf(328, [], [347]), TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
+    const result = focus({ progress: progressOf([], [347]) });
+    assert.equal(result.cellId, 328);
+    assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
+});
+
+test('落点⓪：前置没满足 / 前置宝箱只解锁没领 ⇒ 都不进这一档（界面画的是锁，不是价）', () => {
+    assert.equal(tierOf(328, []), null, '347 还没解锁');
+    assert.equal(tierOf(328, [347]), null, '347 解锁了但没点开 ⇒ 显示侧仍算被前置卡住');
+});
+
+test('落点⓪：压过「已激活未通过的关卡」与随机格（最高优先级）', () => {
+    // 合成两张互不相干的战斗区：A 已买下（① 档），B 的前置刚满足（⓪ 档）。
+    // 真实章节里 ⓪ 与 ① 不会同区共存（同区买过一格就不再算待激活），所以只能拿合成图钉优先级。
+    const map = {
+        rows: 20, columns: 20, startCellId: 0,
+        sites: [
+            { id: 'a1', type: 'stage', cellId: 10, footprint: [10], configId: '9001', buildingId: '69004', unlock: { requiredCells: [] } },
+            { id: 'b1', type: 'stage', cellId: 20, footprint: [20], configId: '9002', unlock: { requiredCells: [30] } },
+            { id: 'b2', type: 'stage', cellId: 21, footprint: [21], configId: '9002', buildingId: '69004', unlock: { requiredCells: [30] } },
+            { id: 'c1', type: 'fixedResource', cellId: 30, footprint: [30], unlock: { requiredCells: [] } },
+        ],
+    } as unknown as TerritoryMapConfig;
+    const progress = new TerritoryProgress(map);
+    progress.markCellUnlocked(10);   // A 关买过了（等价 ① 档）
+    progress.markCellPassed(30);     // B 关的前置宝箱领了
+    const stageByCell = new Map([
+        [10, { stage: 1, levelId: 1 }],
+        [20, { stage: 2, levelId: 2 }],
+        [21, { stage: 2, levelId: 2 }],
+    ]) as unknown as ReadonlyMap<number, any>;
+    const result = territoryHomeFocusCell({
+        map, progress, stageByCell, randomResourceOpenableCells: [40],
+    });
+    assert.equal(result.cellId, 21, '⓪ 档（21，B 关承载格）压过 ① 档的 10 与 ② 档的随机格 40');
+    assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
+});
+
+test('落点⓪：同一关已经买过一格 ⇒ 不再指第二格去付钱', () => {
+    // 308/329 解锁后 309 与 310 都"前置满足"，但 310 已经买下（同一关 10002 的手牌在手上了）。
+    const unlocked = [308, 329, 310];
+    assert.equal(tierOf(309, unlocked), null, '这一场仗已经在手上，再买第二格纯多余');
+    const result = focus({ progress: progressOf(unlocked) });
+    assert.equal(result.cellId, 310, '镜头落在已激活的那一格（① 档）');
+    assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.Stage);
+});
+
+test('落点⓪：整片打穿之后不算「待激活」（前置照样满足，但没什么可做了）', () => {
+    assert.equal(tierOf(270, [268, 288, 292], [288]), null);
+});
+
+test('落点⓪：玩家手动关掉的待激活关卡格跳过', () => {
+    const progress = progressOf([], [347]);
+    assert.equal(focus({ progress }).cellId, 328, '先确认本来会选它');
+    progress.setDisabled(328, true);
+    assert.equal(focus({ progress }).tier, TERRITORY_HOME_FOCUS_TIER.StartCell);
 });
 
 // ---------------------------------------------------------------- ② 随机格档
@@ -215,17 +284,29 @@ test('落点：七章的真实地图都能给出落在图内的格子', () => {
             stageByCell: binding,
             randomResourceOpenableCells: [],
         });
-        assert.equal(result.cellId, map.startCellId, `第 ${number} 章：空进度 ⇒ 初始建筑`);
         assert.ok(result.cellId >= 0 && result.cellId < total, `第 ${number} 章：格子号越界`);
+        // 空进度只有两种合法答案（第 117 批后）：
+        // · 新号第一关的直接前置就是初始建筑 ⇒ ⓪ 档落在「待激活的关卡承载格」上，指玩家去点第一下；
+        // · 否则没有任何候选 ⇒ 保底初始建筑。
+        if (result.tier === TERRITORY_HOME_FOCUS_TIER.ActivatableStage) {
+            assert.notEqual(result.cellId, map.startCellId, `第 ${number} 章：⓪ 档不该等于初始建筑`);
+        } else {
+            assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.StartCell, `第 ${number} 章：空进度的另一条路只有保底`);
+            assert.equal(result.cellId, map.startCellId, `第 ${number} 章：保底格必须是初始建筑`);
+        }
     }
 });
 
-test('落点：进度判据只吃四个查询，不吃钱包 / 存档', () => {
+test('落点：进度判据只吃五个查询，不吃钱包 / 存档', () => {
     // 结构化子集的用意：地图侧拿到的是 `ITerritoryProgressView`，不是 `TerritoryProgress` 实例。
+    const asked: string[] = [];
     const view: ITerritoryHomeFocusQuery = {
-        isCellUnlocked: (cellId: number) => cellId === 327,
+        isCellUnlocked: (cellId: number) => { asked.push(`unlocked:${cellId}`); return cellId === 327; },
         isAreaPassed: () => false,
         isDisabled: () => false,
+        // 一律「被前置卡住」⇒ ⓪ 档不上场，答案回到 ① 档的 327（本用例只关心"问了谁"）。
+        isPrerequisitePending: (cellId: number) => { asked.push(`pending:${cellId}`); return true; },
     };
     assert.equal(focus({ progress: view }).cellId, 327);
+    assert.ok(asked.length > 0, '这些查询必须真的被问过（否则这份结构子集就是摆设）');
 });

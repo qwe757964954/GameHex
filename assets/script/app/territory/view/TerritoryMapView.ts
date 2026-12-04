@@ -4232,7 +4232,10 @@ export class TerritoryMapView extends Component {
             view?.setGuideBubbleScale(territoryGuideBubbleScale(elapsed));
             return;
         }
-        if (mode === TERRITORY_GUIDE_SHAKE_MODE.RandomTile) {
+        // 整块那一支：随机格（未打开）与待激活的关卡承载格（第 117 批）共用 ——
+        // 两者身上都是「地块 + 银币 icon + 数字」，抖的东西完全一样，没必要写第二份。
+        if (mode === TERRITORY_GUIDE_SHAKE_MODE.RandomTile
+            || mode === TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile) {
             const offsetX = territoryGuideTileOffsetX(elapsed);
             const offsetY = territoryGuideOffsetY(elapsed);
             view?.setGuideShift(offsetX, offsetY);

@@ -798,7 +798,8 @@ export const TERRITORY_CLOUD_FALLBACK_KISS_PX = 24;
 // ============================================================
 //
 // 2026-12-01 第 87 批（用户口径）：云和**已解锁 / 待银币激活**的地块重叠、且盖住地块面积
-// **≥ 50%** 时，按重叠落在**地块的哪一侧**换一张 `cloud_idle_*`：
+// **≥ 门槛**（第 87 批是 50%，2026-12-04 第 115 批降到 25%，见 `TERRITORY_CLOUD_BLOCK_COVER_RATIO`）
+// 时，按重叠落在**地块的哪一侧**换一张 `cloud_idle_*`：
 //
 // | 重叠侧（相对地块中心） | 换 | 变体实际缺哪边 | 读法 |
 // | --- | --- | --- | --- |
@@ -810,6 +811,14 @@ export const TERRITORY_CLOUD_FALLBACK_KISS_PX = 24;
 // 四条都是「**吃掉压着地块的那一瓣**」，所以表里是**反侧**，不是同侧 —— 别按直觉改成
 // 上→1 再"修一遍"。美术实测（`cloud_idle_*` 相对 `cloud_idle_0` 的丢失像素质心）：
 // `_1` 质心 y=35（缺上）、`_2` y=89（缺下）、`_3` x=52（缺左）、`_4` x=153（缺右）。
+//
+// 🔴 2026-12-04 第 116 批：上面这张表**只当兜底**了。用户截图里一朵云骑在地块右下，
+//    方位口径算出来是「下」⇒ `cloud_idle_1`（只削 16 行），地块照旧被压一大片；
+//    而同一朵换 `cloud_idle_3`（削左侧 51 列）露出来的地块是它的三倍。
+//    根因是**四张图削得不一样多**（上下各 ~1/8 高、左右各 ~1/4 宽，见
+//    `TERRITORY_CLOUD_VARIANT_CULL_EDGE`）⇒ "方向对" ≠ "露得够"。
+//    现在改按「换完以后压住的地块最少」挑（{@link territoryCloudBestVariant}），
+//    这张表留着处理"怎么削都只露十几像素"的退化情形（云把地块整块包住）。
 //
 // ⚠️ `cloud_idle_*` 是**云体+影子的合并图**（`cloud_idle_0` 与 `shadow over body`
 //    逐像素相同，差异 0），所以换变体那一朵**必须收掉独立影子节点**，否则双层影。
@@ -833,10 +842,76 @@ export const TERRITORY_CLOUD_COVER_SIDE_PRIORITY: readonly TerritoryCloudCoverSi
     ['top', 'right', 'bottom', 'left'];
 
 /**
- * 「压住了」的面积门槛：盖住**地块面积**的这个比例就算（用户口径 50%，含等于）。
- * 改小 ⇒ 更多云换图（前沿一圈几乎全换）；改大 ⇒ 只有正压着的才换。
+ * 四张让位变体各自**从哪一边、削掉多厚**（美术实测 `cloud_body_N` 相对 `cloud_body_0`
+ * 的 `alpha > 40` 包围盒；单位是 200×120 云体里的美术像素，判定时按显示倍率折算）。
+ *
+ * | 变体 | 缺哪边 | 削掉多少 | 相对云体 |
+ * | :-- | :-- | :-- | :-- |
+ * | 1 | 上 | 16 行（全宽） | 高 13% |
+ * | 2 | 下 | 15 行（全宽） | 高 12.5% |
+ * | 3 | 左 | 51 列（全高） | 宽 25.5% |
+ * | 4 | 右 | 53 列（全高） | 宽 26.5% |
+ *
+ * 🔴 这就是 2026-12-04 第 116 批的**根因数据**：四个方向削得**不一样多**（上下各 ~1/8，
+ * 左右各 ~1/4）。所以"按压着的那一侧挑变体"只保证**方向对**，不保证**露得够** ——
+ * 一朵压在地块右下角的云，选"缺上"只让开 16px 高的一条，玩家看到的还是"云压在地块上"。
  */
-export const TERRITORY_CLOUD_BLOCK_COVER_RATIO = 0.5;
+export const TERRITORY_CLOUD_VARIANT_CULL_EDGE = {
+    1: { side: 'top', thickness: 16 },
+    2: { side: 'bottom', thickness: 15 },
+    3: { side: 'left', thickness: 51 },
+    4: { side: 'right', thickness: 53 },
+} as const;
+
+/**
+ * 「换一个方向削」值不值得：削掉的这条边**必须至少盖住地块面积的这个比例**。
+ *
+ * 0.15 的来历：云几乎把地块整块包住时（覆盖 ≈ 100%），削哪条边都只能让开十几像素
+ * （左右各只切进地块 12~15px），这时把云横着切掉一半、地块只多露一条边，读起来更像
+ * "云被啃了"而不是"云让开了"。这种情况下按**方位**削（形状最自然）比"多露 15%"重要。
+ *
+ * 反过来，云只压在边角（覆盖 25%~60%）时，换向一次就能让开一大块 —— 那时才换。
+ * 别为了"更激进"把这里调到 0：会让所有让位云都变成横向半朵。
+ */
+export const TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO = 0.15;
+
+/**
+ * 「压住了」的面积门槛：盖住**地块面积**的这个比例就算（含等于）。
+ *
+ * ## 2026-12-04 第 115 批：0.5 → **0.25**
+ *
+ * 用户截图：一朵**完整**的云（200×120 的整朵，左右两条薄边都在）骑在已解锁地块的下半，
+ * 盖住约三分之一 —— 按 50% 的门槛不换图，于是它和隔壁那些已经换成 `cloud_idle_*` 的
+ * 半朵云并排，读起来像"这朵云漏了、没让位"。原话：
+ * 「这个云是因为和地块的重叠面积没有达到覆盖的标准，所以没有替换成对应的 idle 云图片」。
+ *
+ * 50% 这个数是第 87 批按「遮住一半以上」定的，当时没考虑**压在边上的那一圈**：
+ * 云体 200×120、格距 92.25 ⇒ 贴边幸存下来的云有一大半落在 25%~50% 这一档，全都不换图。
+ *
+ * ## 为什么敢降到 0.25（不是"更激进 = 更危险"）
+ *
+ * 变体图吃掉的**永远是压着地块的那一瓣**（表是反侧，见
+ * {@link TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE}）⇒ 削掉的那块本来就在地块上面，
+ * **不会在雾里挖出洞**（露出来的只会是地块）。所以门槛放低只是"让云早一点停止压地块"，
+ * 不会把整片雾打薄。
+ *
+ * ## 实测（`tools/preview_cloud_variant_dump.ts` 的场景，69 朵云 / 32 已解锁）
+ *
+ * | 门槛 | 换图朵数 |
+ * | :-- | :-- |
+ * | 0.50（旧） | 7 |
+ * | 0.35 | 9 |
+ * | **0.25（现行）** | **9**（另外还有 0.226 / 0.222 两朵留到 0.20 才换） |
+ * | 0.20 | 11 |
+ * | 0.10 | 14 |
+ *
+ * 旧的 0.50 留下 9 朵"压在已解锁地块上却仍是整朵"的云，比例从 0.434 一路到 0.019 ——
+ * 前两朵（0.434 / 0.350）肉眼就是一整朵云骑在地块上。
+ *
+ * 改小 ⇒ 更多云换图；改大 ⇒ 只有正压着的才换。**别降到 0.1 以下**：
+ * 那时连"擦一下地块角"的云都换半朵，前沿会变成一圈尖尖的半云。
+ */
+export const TERRITORY_CLOUD_BLOCK_COVER_RATIO = 0.25;
 
 /**
  * 一朵云 `(x, y)`（节点坐标系，**未加** {@link territoryCloudArtOffsetY}）的可视矩形
@@ -846,7 +921,7 @@ export const TERRITORY_CLOUD_BLOCK_COVER_RATIO = 0.5;
  *
  * ① **面积用矩形**：云 = `TERRITORY_CLOUD_BODY_WIDTH/HEIGHT × scale` 的矩形，地块 =
  *    `HEX_GRID_FACE_WIDTH/HEIGHT` 的矩形。地块其实是压扁六边形，按矩形算会多算约 8%
- *    （四角）；50% 是策划旋钮，这点误差不值得引入多边形裁剪。
+ *    （四角）；门槛是策划旋钮（现 `TERRITORY_CLOUD_BLOCK_COVER_RATIO`），这点误差不值得引入多边形裁剪。
  * ② **重叠侧按「地块中心」劈四刀**：`x = cell.x` / `y = cell.y` 两条线把重叠矩形切成
  *    上/下/左/右四块。四块的**理论最大值都是半个地块面积**（上+下 = 左+右 = 整块）
  *    ⇒ 直接比原始面积就等于比"比例"，这就是用户说的「4 个位置的面积相等」。
@@ -883,6 +958,7 @@ export function territoryCloudBlockVariant(
     let bestRatio = 0;
     let bestCovered = -1;
     let bestSide: TerritoryCloudCoverSide = 'top';
+    let bestCell: ITerritoryCloudPoint | null = null;
     for (const cell of revealed) {
         if (!cell) continue;
         const left = Math.max(cloudLeft, cell.x - halfTileW);
@@ -916,9 +992,93 @@ export function territoryCloudBlockVariant(
         bestRatio = ratio;
         bestCovered = covered;
         bestSide = side;
+        bestCell = cell;
     }
-    if (bestCovered < 0) return 0;
-    return TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE[bestSide];
+    if (bestCovered < 0 || !bestCell) return 0;
+    // 2026-12-04 第 116 批：方位只决定**兜底**（四张都露不出东西时用它），
+    // 真正挑哪张看「换完以后能露出多少地块」—— 四张的削减量不对称，见
+    // `TERRITORY_CLOUD_VARIANT_CULL_EDGE`。
+    return territoryCloudBestVariant(cloud, bestCell, tileW, tileH,
+        TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE[bestSide]);
+}
+
+/**
+ * 一张变体换上去以后，**能被它削掉的、落在地块上的**面积（地图像素²）。
+ *
+ * 变体缺的那条边是整条（全宽或全高），所以缺口矩形 = 云矩形上的一条边带；
+ * 与地块矩形求交 ⇒ 这块云"让开"了多少。这个值就是换这张图的实际收益：
+ * 落在**雾里**的部分不算收益（那只是把雾削薄），落在**地块**上的才算。
+ */
+function territoryCloudCullGain(
+    cloud: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    cell: ITerritoryCloudPoint,
+    tileW: number,
+    tileH: number,
+    edge: { readonly side: TerritoryCloudCoverSide; readonly thickness: number },
+): number {
+    const width = Number(cloud.width);
+    const height = Number(cloud.height);
+    if (!(width > 0) || !(height > 0)) return 0;
+    // 缺口厚度是 200×120 云体里的美术像素 ⇒ 按显示倍率换算。
+    const scale = width / TERRITORY_CLOUD_BODY_WIDTH;
+    const thickness = edge.thickness * scale;
+    const halfW = width / 2;
+    const halfH = height / 2;
+    const cloudLeft = Number(cloud.x) - halfW;
+    const cloudRight = Number(cloud.x) + halfW;
+    const cloudBottom = Number(cloud.y) - halfH;
+    const cloudTop = Number(cloud.y) + halfH;
+    let left = cloudLeft;
+    let right = cloudRight;
+    let bottom = cloudBottom;
+    let top = cloudTop;
+    switch (edge.side) {
+        case 'top': bottom = cloudTop - thickness; break;
+        case 'bottom': top = cloudBottom + thickness; break;
+        case 'left': right = cloudLeft + thickness; break;
+        default: left = cloudRight - thickness; break;
+    }
+    const intersectLeft = Math.max(left, Number(cell.x) - tileW / 2);
+    const intersectRight = Math.min(right, Number(cell.x) + tileW / 2);
+    if (!(intersectRight > intersectLeft)) return 0;
+    const intersectBottom = Math.max(bottom, Number(cell.y) - tileH / 2);
+    const intersectTop = Math.min(top, Number(cell.y) + tileH / 2);
+    if (!(intersectTop > intersectBottom)) return 0;
+    return (intersectRight - intersectLeft) * (intersectTop - intersectBottom);
+}
+
+/**
+ * 在四张变体里挑**换完以后压住地块最少**的那张（严格大于才换 ⇒ 并列保留兜底）。
+ *
+ * `fallback` 是按方位算出来的那张（{@link TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE}）：
+ * 四张都露不出东西（云只用一个角搭在地块上）时，仍然按方位削 —— 那是"形状最自然"的一张。
+ *
+ * 换向（削另一条边）要过 {@link TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO}：云几乎
+ * 把地块整块包住时（`ratio ≈ 1`），削哪条边都只能让开十几像素，此时**保留方位兜底**
+ * 比"把云横着切掉一半"好看；只有换向真能让地块多露一大块时才换。
+ */
+function territoryCloudBestVariant(
+    cloud: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    cell: ITerritoryCloudPoint,
+    tileW: number,
+    tileH: number,
+    fallback: number,
+): number {
+    const fallbackEdge = TERRITORY_CLOUD_VARIANT_CULL_EDGE[fallback as 1 | 2 | 3 | 4];
+    const minGain = tileW * tileH * TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO;
+    let best = fallback;
+    let bestGain = minGain;
+    if (fallbackEdge) {
+        bestGain = Math.max(bestGain, territoryCloudCullGain(cloud, cell, tileW, tileH, fallbackEdge));
+    }
+    for (const variant of [1, 2, 3, 4] as const) {
+        const gain = territoryCloudCullGain(cloud, cell, tileW, tileH,
+            TERRITORY_CLOUD_VARIANT_CULL_EDGE[variant]);
+        if (!(gain > bestGain)) continue;
+        bestGain = gain;
+        best = variant;
+    }
+    return best;
 }
 
 /**
@@ -975,7 +1135,9 @@ export interface ITerritoryCloudSlot {
     /**
      * 该换成哪张变体图：`0` = 完整云体（`cloud_body_0` + 独立影子），`1..4` = `cloud_idle_1..4`。
      *
-     * 判据是「压住已解锁地块 ≥ 50% 时按重叠侧换」（见 {@link territoryCloudBlockVariant}）；
+     * 判据是「压住已解锁地块 ≥ `TERRITORY_CLOUD_BLOCK_COVER_RATIO`（现 25%）时换一张」，
+     * 具体哪张看**换完以后能露出多少**（不是"压在哪一侧就削哪一侧"，见
+     * {@link territoryCloudBlockVariant} / {@link TERRITORY_CLOUD_VARIANT_CULL_EDGE}）；
      * 非 0 时视图**必须**收掉那颗独立影子（变体图自带影子）。
      */
     readonly variant: number;

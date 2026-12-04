@@ -235,7 +235,8 @@ test('远端游标：按「最后已完成步」展开成完成前缀与下一�
     const middle = remoteCursorToData({ funcId: 1, step1: 5, step2: 3 }, STEPS);
     assert.ok(middle);
     assert.equal(middle.currentStepId, '6-1');
-    assert.equal(middle.completedSteps.length, 13);
+    // 前缀长度 = 6-1 在表里的下标（表插过步，写死数字每次都要跟着改）。
+    assert.equal(middle.completedSteps.length, STEPS.findIndex((step) => step.stepId === '6-1'));
 });
 
 test('远端游标：最后一步展开为已结束', () => {
@@ -282,7 +283,7 @@ test('远端校正：本地为空时用远端前缀恢复', () => {
     const saved = store.load();
     assert.ok(saved);
     assert.equal(saved.currentStepId, '6-1');
-    assert.equal(saved.completedSteps.length, 13);
+    assert.equal(saved.completedSteps.length, STEPS.findIndex((step) => step.stepId === '6-1'));
     assert.equal(saved.startedAt, 500);
 });
 

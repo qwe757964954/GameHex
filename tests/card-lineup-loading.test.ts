@@ -90,8 +90,31 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
         unschedule(callback: () => void) { scheduled.delete(callback); scheduledOnce.delete(callback); }
     }
     const moduleExports: Record<string, unknown> = {};
+    /**
+     * 队力反馈的沙盒替身：真类要 `cc.Color` 和 Label 的节点坐标，沙盒里都没有。
+     * 本组用例只验「页面把战力交给反馈类写、最终文本对不对」，滚动曲线另有 `card-lineup-power-feedback`。
+     */
+    class SandboxLineupPowerFeedback {
+        isPlaying = false;
+        private settled: number | null = null;
+        constructor(private readonly target: { string: string }, _delta: unknown) {}
+        set(value: number | null): void {
+            this.settled = value;
+            this.target.string = value === null ? '--' : formatPowerText(value);
+        }
+        sync(value: number | undefined): void {
+            if (value === undefined || !Number.isFinite(value) || value < 0) {
+                this.set(null);
+                return;
+            }
+            this.set(Math.round(value));
+        }
+        step(): boolean { return false; }
+        cancel(): void {}
+    }
     const dependencies: Record<string, unknown> = {
         cc: { Component, _decorator: { ccclass: () => (target: unknown) => target, property: () => () => {} } },
+        './CardLineupPowerFeedback': { LineupPowerFeedback: SandboxLineupPowerFeedback },
         './CardArtProvider': { cardArtProvider: {
             loadLineupSlot: loadArt, loadLineupCard: loadCardArt, loadTallyFrames: async () => null,
         } },
@@ -138,6 +161,7 @@ function fixture(loadPrefab: (path: string) => Promise<unknown>,
         bondTitleLabel: { string: '' },
         bondValueLabel: { string: '' },
         powerLabel: { string: '--' },
+        powerDeltaLabel: { string: '' },
     });
     const present = (deck: Card[], cards: Card[] = [], heroLevels = new Map<string, number>(), power?: number,
         critDamageBonus?: number) => page.presentLineup({

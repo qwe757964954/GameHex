@@ -1,14 +1,18 @@
-import { director, Director, game } from 'cc';
+import { director, Director, game, Game, sys } from 'cc';
+import { GameRoute } from '../../core/runtime/GameRoute';
+import { MS_PER_SECOND } from '../../core/time/TimeMs';
 import { ScriptObject } from '../../framework/base/ScriptObject';
 import { Container } from '../../framework/container/Container';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { NetSocket } from '../../framework/net/NetSocket';
 import { NetworkRequest } from '../../framework/net/NetworkRequest';
 import { ProtoMgr } from '../../framework/net/ProtoMgr';
 import { RequestMsg } from '../../framework/net/RequestMsg';
+import { ProcedureManager } from '../../framework/procedure/ProcedureManager';
 import { PopupLayer } from '../../framework/ui/PopupDef';
+import { CommonTips, type ICommonTipsOptions } from '../common/CommonTips';
 import { COMMON_TEXTS } from '../common/CommonTexts';
-import { CommonTips } from '../common/CommonTips';
 import { CacheMgr } from './CacheMgr';
 import { RequestHeartbeat } from './HeartbeatMsg';
 import { type CancellableRequest, type GameRequestStatus, type IGameRequestOptions, type IGameRequestResultOptions, sendGameRequest, sendGameRequestResult } from './RequestGuard';
@@ -17,9 +21,29 @@ import { NetStateType } from '../../framework/net/NetSocketBase';
 export interface ReconnectLoginResult {
     ok: boolean;
     reason?: string;
+    requiresLogin?: boolean;
 }
 
 export type ReconnectLoginHandler = () => Promise<ReconnectLoginResult>;
+
+const RECOVERY_RETRY_INTENT = 'game-net:retry';
+const RECOVERY_RETURN_INTENT = 'game-net:return-to-login';
+const ROLE_LOGIN_MESSAGE = 'CmdRoleLoginReqMsg';
+
+// 只有已确认可重查的读协议和心跳会自动重发，避免把未确认的写入执行两次。
+const RETRYABLE_MESSAGES = new Set([
+    'CmdSystemSyncTimeReqMsg',
+    'CmdMailListReqMsg',
+    'CmdMallGetDataReqMsg',
+    'CmdRoleInfoViewReqMsg',
+    'CmdCityChapterInfoReqMsg',
+    'CmdCityChapterCellInfoReqMsg',
+    'CmdSlgGameInfoReqMsg',
+    'CmdSlgCampSimpleInfoReqMsg',
+    'CmdSlgCampInfoReqMsg',
+    'CmdSlgCampRoleInfosReqMsg',
+    'CmdSlgBuildInfoReqMsg',
+]);
 
 /**
  * 游戏服 socket 连接（对齐源工程 app/net/Net.ts 的职责，但去掉容器注入）。
@@ -66,7 +90,10 @@ export class GameNet extends ScriptObject {
     private _ticking: boolean = false;
     private _tickHandler: (() => void) | null = null;
     private _reconnectLoginHandler: ReconnectLoginHandler | null = null;
-    private _reconnecting: boolean = false;
+    private _recovery: 'reconnecting' | ReconnectLoginResult | null = null;
+    private _sessionVersion = 0;
+    private _recoveryPopup: CommonTips | null = null;
+    private _openingRecoveryPopup = false;
     private _reconnectEventsBound: boolean = false;
     private _heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
     private _heartbeatPending: boolean = false;
@@ -79,10 +106,10 @@ export class GameNet extends ScriptObject {
         return this._protoMgr;
     }
 
-    /** 当前是否有一条已建立的连接。 */
+    /** 当前会话允许业务发送。 */
     get isConnected(): boolean {
         const netSocket = this._netSocket;
-        return netSocket != null && netSocket.isSocketConnected;
+        return netSocket != null && !netSocket.businessPaused && netSocket.isSocketConnected;
     }
 
     /** 已经连上的 url，便于日志/排查。 */
@@ -148,94 +175,131 @@ export class GameNet extends ScriptObject {
         if (this._reconnectEventsBound) return;
         this._reconnectEventsBound = true;
         NetSocket.msgEventProxy.addListener('trtReconnect', this, this.onTransportDisconnected);
+        EventMgr.instance.on(RECOVERY_RETRY_INTENT, this.onRetryRecovery, this);
+        EventMgr.instance.on(RECOVERY_RETURN_INTENT, this.onReturnToLogin, this);
+        game.on(Game.EVENT_SHOW, this.onForeground, this);
+        director.on(Director.EVENT_AFTER_SCENE_LAUNCH, this.syncRecoveryPopup, this);
     }
 
     private onTransportDisconnected(): void {
-        this.showReconnectDialog();
+        if (this._recovery == null) void this.reconnectAndLogin();
     }
 
-    /**
-     * 对齐老客户端 `LayerDisconnect`：复用全局共用提示框，且断线提示必须盖住业务弹窗。
-     * 这里禁止右上角、取消与点空白关闭，玩家点击“确定”才进入重连流程。
-     */
-    private showReconnectDialog(): void {
-        const netSocket = this._netSocket;
-        if (
-            netSocket == null
-            || this._reconnectLoginHandler == null
-            || this._reconnecting
-            || netSocket.showDisconnectDialog
-        ) {
+    private onForeground(): void {
+        this.syncRecoveryPopup();
+        if (this._reconnectLoginHandler == null) return;
+        if (!this.isConnected) this.onTransportDisconnected();
+        else void this.sendHeartbeat();
+    }
+
+    private onRetryRecovery(_payload?: unknown, source?: object): void {
+        if (source === this._recoveryPopup) void this.reconnectAndLogin();
+    }
+
+    private onReturnToLogin(_payload?: unknown, source?: object): void {
+        if (source !== this._recoveryPopup) return;
+        void this.returnToLogin();
+    }
+
+    private async returnToLogin(): Promise<void> {
+        const sessionVersion = this._sessionVersion + 1;
+        await this.resetNetState();
+        if (this._sessionVersion !== sessionVersion || this.destroyed) return;
+        sys.localStorage.removeItem('login_session');
+        ProcedureManager.navigate(GameRoute.Login);
+    }
+
+    private syncRecoveryPopup(): void {
+        const recovery = this._recovery;
+        if (recovery == null) {
+            const popup = this._recoveryPopup;
+            this._recoveryPopup = null;
+            if (popup?.isValid && popup.isPopupOpen) popup.close();
             return;
         }
 
-        netSocket.showDisconnectDialog = true;
-        void CommonTips.open({
-            layer: PopupLayer.Top,
-            closeOnBlank: false,
-            allowMultiple: true,
-            userData: {
-                title: COMMON_TEXTS.tipsTitle,
-                content: '检测到网络已断开，重新连接!',
-                sureText: COMMON_TEXTS.sure,
-                showCancel: false,
-                showClose: false,
-                onSure: () => { void this.reconnectAndLogin(); },
-            },
-            onClose: () => {
-                if (this._netSocket === netSocket) netSocket.showDisconnectDialog = false;
-            },
-        }).then((popup) => {
-            // 场景切换窗口期可能还没有 PopupManager；不能把“正在显示”的闸门永久锁死。
-            if (popup == null && this._netSocket === netSocket) {
-                netSocket.showDisconnectDialog = false;
-            }
-        });
+        const reconnecting = recovery === 'reconnecting';
+        const options: ICommonTipsOptions = {
+            content: reconnecting ? COMMON_TEXTS.reconnecting : recovery.reason ?? COMMON_TEXTS.connectionFailed,
+            showSure: !reconnecting && !recovery.requiresLogin,
+            showCancel: !reconnecting,
+            showClose: false,
+            sureText: COMMON_TEXTS.retryConnection,
+            cancelText: COMMON_TEXTS.returnToLogin,
+            sureIntent: RECOVERY_RETRY_INTENT,
+            cancelIntent: RECOVERY_RETURN_INTENT,
+        };
+        if (this._recoveryPopup?.isValid && this._recoveryPopup.isPopupOpen) this._recoveryPopup.render(options);
+        else if (!this._openingRecoveryPopup) void this.openRecoveryPopup(options);
     }
 
-    /** 点击断线弹窗“确定”后的完整恢复：Socket 重连 -> 角色重登录 -> 恢复积压请求。 */
-    private async reconnectAndLogin(): Promise<boolean> {
-        if (this._reconnecting) return false;
+    private async openRecoveryPopup(options: ICommonTipsOptions): Promise<void> {
+        const sessionVersion = this._sessionVersion;
+        this._openingRecoveryPopup = true;
+        try {
+            const popup = await CommonTips.open({
+                layer: PopupLayer.Top,
+                closeOnBlank: false,
+                allowMultiple: true,
+                userData: options,
+            });
+            if (popup == null || !popup.isValid || !popup.isPopupOpen) return;
+            if (this._sessionVersion !== sessionVersion || this._recovery == null) {
+                popup.close();
+                return;
+            }
+            this._recoveryPopup = popup;
+            this.syncRecoveryPopup();
+        } catch (error) {
+            this.warn('重连提示暂不可用', error);
+        } finally {
+            this._openingRecoveryPopup = false;
+        }
+    }
+
+    private async reconnectAndLogin(): Promise<void> {
+        const recovery = this._recovery;
+        if (recovery === 'reconnecting' || recovery?.requiresLogin) return;
         const netSocket = this._netSocket;
         const login = this._reconnectLoginHandler;
-        if (netSocket == null || login == null) return false;
-
-        this._reconnecting = true;
-        let restored = false;
-        let timer: ReturnType<typeof setTimeout> | null = null;
+        if (netSocket == null || login == null) return;
+        const sessionVersion = this._sessionVersion;
+        const startedAt = Date.now();
+        this._recovery = 'reconnecting';
+        netSocket.pauseBusiness();
+        this.syncRecoveryPopup();
+        let result: ReconnectLoginResult = { ok: false };
+        let connectedAt: number | null = null;
         try {
-            const guard = new Promise<boolean>((resolve) => {
-                timer = setTimeout(() => resolve(false), GameNet.CONNECT_TIMEOUT_MS);
-            });
-            // 显式传 `reconnect`：既越过“断线弹窗正在显示”的状态闸门，也让 ConnectedNetState
-            // 把未完成请求移回待发送队列，不能传 true（true 会走清理分支，积压请求无法恢复）。
-            const connected = await Promise.race([netSocket.reconnect('reconnect'), guard]);
-            if (!connected) {
-                await netSocket.switchTo(NetStateType.Idle);
-                return false;
+            const connected = await netSocket.reconnect();
+            if (this._sessionVersion !== sessionVersion) return;
+            if (connected) {
+                connectedAt = Date.now();
+                const reply = await login();
+                if (!reply.ok || netSocket.isSocketConnected) result = reply;
             }
-
-            const result = await login();
-            if (!result.ok) {
-                if (result.reason) FW.showTip(result.reason);
-                await netSocket.switchTo(NetStateType.Idle);
-                return false;
-            }
-
-            restored = true;
-            // 旧心跳随重连被废弃，复位 pending，让心跳循环尽快恢复
-            this._heartbeatPending = false;
-            NetSocket.msgEventProxy.execute('reconnectSuccessAndLogin');
-            return true;
         } catch (error) {
             this.error('断线重连失败', error);
-            await netSocket.switchTo(NetStateType.Idle);
-            return false;
-        } finally {
-            if (timer != null) clearTimeout(timer);
-            this._reconnecting = false;
-            if (!restored) this.showReconnectDialog();
         }
+        if (this._sessionVersion !== sessionVersion) return;
+        const finishedAt = Date.now();
+        this.log('断线恢复', {
+            connectedMs: (connectedAt ?? finishedAt) - startedAt,
+            loginMs: connectedAt == null ? null : finishedAt - connectedAt,
+            ok: result.ok,
+        });
+        if (!result.ok) {
+            await netSocket.switchTo(NetStateType.Idle);
+            if (this._sessionVersion !== sessionVersion) return;
+            this._recovery = result;
+            this.syncRecoveryPopup();
+            return;
+        }
+        this._recovery = null;
+        this._heartbeatPending = false;
+        netSocket.businessPaused = false;
+        this.syncRecoveryPopup();
+        NetSocket.msgEventProxy.execute('reconnectSuccessAndLogin');
     }
 
     // ========================================================================
@@ -260,7 +324,10 @@ export class GameNet extends ScriptObject {
             this.error('connectServer 失败：NetSocket 未创建');
             return false;
         }
-        await netSocket.switchTo(NetStateType.Idle);
+        const sessionVersion = this._sessionVersion + 1;
+        await this.resetNetState();
+        if (this._sessionVersion !== sessionVersion || this.destroyed) return false;
+        netSocket.businessPaused = false;
         netSocket.setConnectInfo(host, port, isWss);
 
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -276,6 +343,7 @@ export class GameNet extends ScriptObject {
                 timer = null;
             }
         }
+        if (this._sessionVersion !== sessionVersion || this.destroyed) return false;
         if (!ok) {
             this.error('连接游戏服失败：' + netSocket.connectUrl);
             await netSocket.switchTo(NetStateType.Idle);
@@ -293,10 +361,18 @@ export class GameNet extends ScriptObject {
 
     /** 回到 idle 状态，等价源工程 `Net.closeSocket()`。 */
     async resetNetState(): Promise<void> {
+        this._sessionVersion += 1;
+        this._reconnectLoginHandler = null;
+        this._recovery = null;
+        this._heartbeatPending = false;
+        this.syncRecoveryPopup();
         const netSocket = this._netSocket;
         if (netSocket != null) {
+            netSocket.businessPaused = true;
+            netSocket.ClearAllRequest();
             await netSocket.switchTo(NetStateType.Idle);
         }
+        CacheMgr.instance.clearAll();
     }
 
     // ========================================================================
@@ -384,7 +460,9 @@ export class GameNet extends ScriptObject {
         }
 
         const messageName = reqMsg.getReqMsgProtoName();
-        if (messageName !== NetSocket.heartbeatMsgName) {
+        const recoveryLogin = sendNow && this._recovery === 'reconnecting' && messageName === ROLE_LOGIN_MESSAGE;
+        if (netSocket.businessPaused && !recoveryLogin) return Promise.resolve(false);
+        if (messageName !== NetSocket.heartbeatMsgName && messageName !== ROLE_LOGIN_MESSAGE) {
             this.log('sending: ', messageName, reqMsg.cmdReqMsg, 'loading', needLoading);
         }
         if (FW.ignoreShowloadingNet.indexOf(messageName) !== -1) {
@@ -399,8 +477,9 @@ export class GameNet extends ScriptObject {
             }
             request = new NetworkRequest<CmdReqMsg, CmdRspMsg>();
             request.packageRequest(this._clientIndex, data, reqMsg, needLoading, this.callbackOwners);
+            request.allowRetry = request.allowRetry && RETRYABLE_MESSAGES.has(messageName);
             const pending = request.promise;
-            const isOK = netSocket.addNetworkRequest(request, sendNow);
+            const isOK = netSocket.addNetworkRequest(request, sendNow, recoveryLogin);
             if (!isOK) {
                 this.error('send add fail: ' + request.messageName + ' ' + request.index);
             }
@@ -468,10 +547,10 @@ export class GameNet extends ScriptObject {
      * 源工程由 `NetMgr`（挂在 `UpdateBeat` 上）驱动，而 Demo3.8 的 UpdateBeat 没人 tick，
      * 所以这里改挂 `director` 的 AFTER_UPDATE。
      */
-    update(dt: number): void {
+    update(deltaSeconds: number): void {
         const netSocket = this._netSocket;
         if (netSocket != null) {
-            netSocket.update(dt);
+            netSocket.update(deltaSeconds * MS_PER_SECOND);
         }
     }
 
@@ -506,6 +585,7 @@ export class GameNet extends ScriptObject {
             NetSocket.heartbeatMsgRspName, this, this.onHeartbeatRsp);
         const loop = (): void => {
             this._heartbeatTimer = setTimeout(loop, GameNet.HEARTBEAT_INTERVAL_MS);
+            if (this._recovery != null && !this._recoveryPopup?.isPopupOpen) this.syncRecoveryPopup();
             void this.sendHeartbeat();
         };
         // 首次延迟一个间隔，避开登录协议密集期
@@ -540,11 +620,17 @@ export class GameNet extends ScriptObject {
     }
 
     destroy(): void {
+        this._sessionVersion += 1;
+        this._recovery = null;
+        this.syncRecoveryPopup();
         this.stopTick();
         this.stopHeartbeat();
         NetSocket.msgEventProxy.removeAll();
         if (this._reconnectEventsBound) {
             NetSocket.msgEventProxy.removeListener('trtReconnect', this, this.onTransportDisconnected);
+            EventMgr.instance.offTarget(this);
+            game.off(Game.EVENT_SHOW, this.onForeground, this);
+            director.off(Director.EVENT_AFTER_SCENE_LAUNCH, this.syncRecoveryPopup, this);
             this._reconnectEventsBound = false;
         }
         const netSocket = this._netSocket;
@@ -553,7 +639,6 @@ export class GameNet extends ScriptObject {
             this._netSocket = null;
         }
         this._reconnectLoginHandler = null;
-        this._reconnecting = false;
         this._protoMgr = null;
         this._prepareTask = null;
         this._clientIndex = 0;

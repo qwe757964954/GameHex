@@ -34,6 +34,7 @@ import { MainPage } from '../../main/MainPage';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { MainTerritoryMap } from '../../main/MainTerritoryMap';
 import { CacheMgr } from '../../net/CacheMgr';
+import { GameNet } from '../../net/GameNet';
 import { toCount, toIdString } from '../../net/RequestGuard';
 import { GAME_AUDIO } from '../../ResConst';
 import { EquipEvolvePage } from '../../role/EquipEvolvePage';
@@ -45,6 +46,8 @@ import { RoleEvent, type RoleOutputEvent, RoleOutput } from '../../role/RoleEven
 import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
 import { RoleGongMingPopup } from '../../role/RoleGongMingPopup';
 import { RolePage } from '../../role/RolePage';
+import { RoleSkinEvent } from '../../role/RoleSkinEvents';
+import { RoleSkinPage } from '../../role/RoleSkinPage';
 import { ROLE_TEXTS } from '../../role/RoleTexts';
 import { roleRepository } from '../../role/RoleRepository';
 import { type IRoleSnapshot, RoleGemChange } from '../../role/RoleTypes';
@@ -54,7 +57,9 @@ import { StoreEvent, type StoreOutputEvent, StoreOutput } from '../../store/Stor
 import { StorePage } from '../../store/StorePage';
 import { TerritoryEntry } from '../../territory/application/TerritoryEntry';
 import { TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
+import { TowerPage } from '../../tower/TowerPage';
 import { WallPage } from '../../wall/view/WallPage';
+import { TreasurePage } from '../../treasure/TreasurePage';
 import { GuideComposition } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
 import { NetRequestStatus } from '../../../core/types/NetResult';
@@ -67,6 +72,7 @@ export class MainPageComposition extends ControllerBase {
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
     private roleSkinRevision = 0;
+    private roleHasTower = false;
     private roleController: RoleController<IRoleSnapshot> | null = null;
     private storeController: StoreController | null = null;
     private leaguePage: LeagueTabPage | null = null;
@@ -84,6 +90,7 @@ export class MainPageComposition extends ControllerBase {
         this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
         this.listen(CardLineupUiEvent.Output, this.onCardOutput);
         this.listen(RoleEvent.Output, this.onRoleOutput);
+        this.listen(RoleSkinEvent.Equipped, this.onRoleSkinEquipped);
         this.listen(StoreEvent.Output, this.onStoreOutput);
         this.listen(LeagueTabEvent.Output, this.onLeagueTabOutput);
         this.listen(LeagueJoinEvent.Output, this.onLeagueJoinOutput);
@@ -148,6 +155,8 @@ export class MainPageComposition extends ControllerBase {
         this.registerController(controller);
         this.pendingStarts.push(() => {
             this.listen(RoleEvent.PageActiveChanged, this.onRoleActiveChanged);
+            GameNet.instance.addEvent('reconnectSuccessAndLogin', this, this.onRoleSessionRestored);
+            this.own(() => GameNet.instance.removeCaller(this));
             if (role.enabledInHierarchy) void controller.refresh();
         });
     }
@@ -288,6 +297,7 @@ export class MainPageComposition extends ControllerBase {
     private onRoleOutput(output: RoleOutputEvent<IRoleSnapshot>): void {
         switch (output.kind) {
             case RoleOutput.Render:
+                this.roleHasTower = output.snapshot.towers?.some(tower => tower.level > 0) ?? false;
                 void this.rolePage.renderSnapshot(output.snapshot).catch(reportMainPageFailure);
                 if (output.snapshot.leadInfo) {
                     void this.presentRoleSkin(output.snapshot.leadInfo.leadSkinSelect?.skinId)
@@ -300,11 +310,20 @@ export class MainPageComposition extends ControllerBase {
             case RoleOutput.ShowBag:
                 void this.rolePage.showBag(output.tab, output.filter, output.filterName).catch(reportMainPageFailure);
                 return;
+            case RoleOutput.OpenSkin:
+                this.openPopup(RoleSkinPage);
+                return;
             case RoleOutput.OpenTalent:
                 this.openPopup(MilitiaTalentPage);
                 return;
             case RoleOutput.OpenWall:
                 void this.openRoleWall().catch(reportMainPageFailure);
+                return;
+            case RoleOutput.OpenTreasure:
+                this.openPopup(TreasurePage, { closeOnBlank: false });
+                return;
+            case RoleOutput.OpenTower:
+                void this.openRoleTower().catch(reportMainPageFailure);
                 return;
             case RoleOutput.OpenEquipInfo:
                 this.openPopup(RoleEquipInfoPopup, {
@@ -334,6 +353,26 @@ export class MainPageComposition extends ControllerBase {
                 reportMainPageFailure(output.error);
                 return;
         }
+    }
+    private async openRoleTower(): Promise<void> {
+        const rows = await this.context.configs.getTable<EntranceVisibleRow & { url?: string; tipShow?: string }>(OPEN_TABLE);
+        if (this.isDisposed || !this.rolePage?.enabledInHierarchy) return;
+        const row = rows.find(entry => entry.url === 'LayerGuards');
+        if (!row) throw new Error('open 表缺少防御塔入口 LayerGuards');
+        const role = readRoleRow();
+        if (!role) {
+            FW.showTip(ROLE_TEXTS.roleDataLoading);
+            return;
+        }
+        const blocked = findBlockingEntranceCondition(row, indexOpenRowsByRefId(rows), {
+            ...EMPTY_ENTRANCE_PLAYER_STATE,
+            hasRole: true,
+            roleLevel: toCount(role.lv),
+            guardExists: this.roleHasTower,
+            isLevelPassed,
+        });
+        if (blocked) FW.showTip(row.tipShow || '防御塔暂未解锁');
+        else this.openPopup(TowerPage);
     }
     private async openRoleWall(): Promise<void> {
         const rows = await this.context.configs.getTable<EntranceVisibleRow & { url?: string }>(OPEN_TABLE);
@@ -410,6 +449,10 @@ export class MainPageComposition extends ControllerBase {
             return () => territory.unschedule(callback);
         });
     }
+    private onRoleSkinEquipped(skinId: number | undefined): void {
+        void this.presentRoleSkin(skinId).catch(reportMainPageFailure);
+    }
+
     private async presentRoleSkin(skinId: number | undefined): Promise<void> {
         const revision = ++this.roleSkinRevision;
         const page = this.rolePage;
@@ -431,6 +474,9 @@ export class MainPageComposition extends ControllerBase {
             this.roleSkinRevision++;
             this.roleController.cancel();
         }
+    }
+    private onRoleSessionRestored(): void {
+        if (this.rolePage?.enabledInHierarchy) void this.roleController.refresh(false);
     }
     dispose(): void {
         this.releaseInputs();

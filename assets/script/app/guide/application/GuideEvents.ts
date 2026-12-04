@@ -72,15 +72,18 @@ export function reportGuideComplete(cond: string, arg?: string | number): void {
 }
 
 /**
- * 战斗里那三步的完成判定，**按 `guideStep` 表序**排列。
+ * 对局内那几步的完成判定，**按 `guideStep` 表序**排列。
  *
- * `5-2 battleEntered` → `5-3 cardRevealFinished` → `5-4 backToMap` 全都在对局内完成，
- * 而玩家可能压根走不到某一拍：战斗中「跳过战斗 / 提前返回」一两秒就进结算，
- * 抽到的那张卡还没消失、`cardRevealFinished` 永远不会上报 ⇒ 引导长期停在 `5-3`，
+ * `4-2 battleEntered` → `4-3 battleZoomed` → `4-4 click` → `4-5 cardRevealFinished` → `4-6 backToMap`
+ * 全都在对局内完成，而玩家可能压根走不到某一拍：战斗中「跳过战斗 / 提前返回」一两秒就进结算，
+ * 抽到的那张卡还没消失、`cardRevealFinished` 永远不会上报 ⇒ 引导长期停在 `4-5`，
  * 回主界面后焦点 `Battle/DrawnCard` 解析不出来、整层让位 —— 玩家看到的就是
  * 「打完 1-1 出来没有升级卡牌的引导」（用户 2026-11-24）。
+ *
+ * ⚠️ `battleZoomed`（4-3 缩放教学）与 `click`（4-4 规则播报）也必须在这一串里：
+ * 玩家完全可能在全屏教学还没点完时就退场，那两步的判据不会再有第二次上报机会。
  */
-export const GUIDE_BATTLE_SETTLED_CONDS = ['battleEntered', 'cardRevealFinished', 'backToMap'] as const;
+export const GUIDE_BATTLE_SETTLED_CONDS = ['battleEntered', 'battleZoomed', 'click', 'cardRevealFinished', 'backToMap'] as const;
 
 /**
  * 离开对局时把战斗步**一次性了结**（按 {@link GUIDE_BATTLE_SETTLED_CONDS} 的表序）。

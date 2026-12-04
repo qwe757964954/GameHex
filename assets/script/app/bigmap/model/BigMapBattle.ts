@@ -20,13 +20,17 @@ import {
     type IBigMapConfig,
     type IBigMapMonsterSite,
 } from './BigMapTypes';
-import { bigMapMonsterUnlock, bigMapWithinCityRange, type IBigMapUnlockContext } from './BigMapUnlock';
+import {
+    BIGMAP_UNLOCK_TEXT,
+    bigMapMonsterUnlock,
+    bigMapWithinCityRange,
+    type IBigMapUnlockContext,
+} from './BigMapUnlock';
 import { bigMapResCap } from './BigMapBase';
 
 /** 主城 1 级的基础攻城伤害；每升 1 级 +180（主城等级是唯一的「战力」来源）。 */
 const BIGMAP_BASE_ATTACK = 420;
 const BIGMAP_ATTACK_PER_MAIN_LEVEL = 180;
-export const BIGMAP_MONSTER_BATTLE_UNAVAILABLE = '野怪战斗尚未接入';
 export const BIGMAP_BATTLE_TEXT = {
     closed: '页面已关闭',
     failed: '开战失败，请重试',
@@ -37,6 +41,14 @@ export const BIGMAP_BATTLE_TEXT = {
     campOccupied: '该据点已被占领',
     monsterMissing: '野怪不存在',
     monsterUnavailable: '当前野怪不可挑战',
+    /** 野怪未接入战斗时的固定提示（`BigMapModel.monsterView` 也读它）。 */
+    monsterBattleUnavailable: '野怪战斗尚未接入',
+    /** `bigMapAttackCity` 前置未过时的具体原因；章节 / 开服天数 / 前置城池复用 `BIGMAP_UNLOCK_TEXT`。 */
+    cityNotOpen: '该城池本期未开放',
+    cityOccupied: '该城池已占领',
+    staminaShort: (need: number): string => `行动力不足（需要 ${need}）`,
+    monsterMissingConfig: '野怪配置不存在',
+    monsterRespawning: '已击杀，等待刷新',
 } as const;
 
 /** 玩家在大地图上的战斗进度（存档的一部分，与基地状态分开存，互不干扰）。 */
@@ -232,20 +244,20 @@ export function bigMapAttackCity(
     const attackers = options.attackers ?? 1;
     const rank = options.rank ?? 1;
     //未开放 / 未解锁 / 已占领 都不允许再打。
-    if (!city.available) return fail('该城池本期未开放');
-    if (progress.occupiedCityIds.includes(city.cityId)) return fail('该城池已占领');
-    if (options.adventureChapter < city.unlockChapter) return fail(`通关冒险第 ${city.unlockChapter} 章解锁`);
+    if (!city.available) return fail(BIGMAP_BATTLE_TEXT.cityNotOpen);
+    if (progress.occupiedCityIds.includes(city.cityId)) return fail(BIGMAP_BATTLE_TEXT.cityOccupied);
+    if (options.adventureChapter < city.unlockChapter) return fail(BIGMAP_UNLOCK_TEXT.chapter(city.unlockChapter));
     //没拿到开服天数（`undefined`）就先不控制 —— 与 `bigMapCityUnlock` 同一口径。
-    if (openDay !== undefined && openDay < city.openDay) return fail(`开服第 ${city.openDay} 天开放`);
+    if (openDay !== undefined && openDay < city.openDay) return fail(BIGMAP_UNLOCK_TEXT.cityOpenDay(city.openDay));
     if (city.prevCityId !== 0 && !progress.occupiedCityIds.includes(city.prevCityId)) {
-        return fail('需先占领前置城池');
+        return fail(BIGMAP_UNLOCK_TEXT.cityPrevNotOccupied);
     }
 
     const preview = bigMapCityAttackPreview(
         config, base, city, distanceToCity, attackers, rank, options.playerCampId ?? 0,
     );
     const nextBase = spendStamina(base, preview.staminaCost);
-    if (!nextBase) return fail(`行动力不足（需要 ${preview.staminaCost}）`, preview);
+    if (!nextBase) return fail(BIGMAP_BATTLE_TEXT.staminaShort(preview.staminaCost), preview);
 
     const hpBefore = progress.cityHp[city.cityId] ?? city.defenseHp;
     const hpAfter = Math.max(0, hpBefore - preview.damage);
@@ -316,9 +328,9 @@ export function bigMapAttackMonster(
     rank = 1,
 ): IBigMapAttackOutcome {
     const monster = config.monsters.get(site.monsterId);
-    if (!monster) return fail('野怪配置不存在');
+    if (!monster) return fail(BIGMAP_BATTLE_TEXT.monsterMissingConfig);
     const offline = monster.offlineBattle;
-    if (!offline) return fail(BIGMAP_MONSTER_BATTLE_UNAVAILABLE);
+    if (!offline) return fail(BIGMAP_BATTLE_TEXT.monsterBattleUnavailable);
     const unlock = bigMapMonsterUnlock(monster, {
         adventureChapter: 0,
         occupiedCityIds: new Set(progress.occupiedCityIds),
@@ -326,11 +338,11 @@ export function bigMapAttackMonster(
     });
     if (!unlock.unlocked) return fail(unlock.reason);
     const respawnAt = progress.monsterRespawnAt[site.instanceId] ?? 0;
-    if (respawnAt > now) return fail('已击杀，等待刷新');
+    if (respawnAt > now) return fail(BIGMAP_BATTLE_TEXT.monsterRespawning);
 
     const preview = bigMapMonsterAttackPreview(config, base, site, rank);
     const nextBase = spendStamina(base, preview.staminaCost);
-    if (!nextBase) return fail(`行动力不足（需要 ${preview.staminaCost}）`, preview);
+    if (!nextBase) return fail(BIGMAP_BATTLE_TEXT.staminaShort(preview.staminaCost), preview);
 
     const hpBefore = progress.monsterHp[site.instanceId] ?? offline.defenseHp;
     const hpAfter = Math.max(0, hpBefore - preview.damage);

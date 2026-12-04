@@ -9,6 +9,8 @@ export const ZC_BATTLE_SHELL_PATHS = {
     wallLayer: 'ui/ZCGameWallLayer', floatText: 'ui/ZCGameFloatText',
     cardReveal: 'ui/ZCGameCardReveal', legendBanner: 'ui/ZCGameLegendBanner',
     killBanner: 'ui/ZCGameKillBanner',
+    // 神器发动横栏（「玩家名 使用了神器 【神器名】」）；与击杀横栏同一套四色底板。
+    artifactBanner: 'ui/ZCGameArtifactBanner',
     // 装饰 Sprite 的 CUSTOM 尺寸和不裁边由 prefab 声明。
     decor: 'ui/ZCGameDecor', spawnSelection: 'ui/ZCSpawnSelection',
     spawnRegionHint: 'ui/SpawnRegionHint', bossPanel: 'ui/ZCBossPanel',
@@ -93,7 +95,8 @@ const ZC_BATTLE_COMMON_FX_PREFABS: readonly string[] = coreFxPaths.concat(
 
 export const ZC_BATTLE_COMMON_PREFABS: readonly string[] = Array.from<string>(ZC_BATTLE_DOWNLOAD_PREFABS).concat(
     [ZC_BATTLE_SHELL_PATHS.cardReveal, ZC_BATTLE_SHELL_PATHS.legendBanner,
-        ZC_BATTLE_SHELL_PATHS.killBanner, ZC_BATTLE_SHELL_PATHS.decor],
+        ZC_BATTLE_SHELL_PATHS.killBanner, ZC_BATTLE_SHELL_PATHS.artifactBanner,
+        ZC_BATTLE_SHELL_PATHS.decor],
     ZC_BATTLE_COMMON_FX_PREFABS,
 );
 

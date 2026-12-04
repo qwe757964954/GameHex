@@ -237,7 +237,7 @@ export function sendGameRequest(
  * 给一个 Promise 兜**硬超时**：`ms` 内没兑现就用 `fallback()` 顶上，**保证一定兑现**。
  *
  * 为什么必须有它：`GameNet.send` 只在「收到回包」或「断线」时兑现
- * （`NetSocket.onTimeOut()` 只在断线清心跳 / `ClearAllRequest()` 里被调用），
+ * （断线或退出时，网络层也会清理在途或排队请求），
  * **没有按请求的超时** —— 服务端不认识某条消息、干脆不回应时，那个 Promise 会**永远悬着**。
  * 更常见的一种是：协议只加了 message 定义、**没登记 MessageId**，`GameNet` 虽然会 reject，
  * 但 reject 之前已经打过日志；调用方若不是每个分支都 catch，整条流程就卡住。

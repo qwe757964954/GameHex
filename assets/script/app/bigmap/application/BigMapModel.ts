@@ -3,21 +3,11 @@
  *
  *分层口径（见 `AGENTS.md`）：
  *- `model/` 里全是纯规则，不知道 lodash/引擎/UI 存在；
- *- 这里负责时序（tick）、持久化（经 `IBigMapStorage` 端口）、把规则结果翻译成界面能直接画的结构；
+ *- 这里负责时序（tick）、会话内状态快照（经 `IBigMapStorage` 内存端口）、把规则结果翻译成界面能直接画的结构；
  *- Controller 处理意图与外部事件；View 只接收 Controller 投影的展示快照。
  */
-import {
-    BIGMAP_RES_ORDER,
-    BigMapQueueState,
-    BigMapCityState,
-    BigMapResType,
-    type IBigMapConfig,
-    type IBigMapBaseState,
-    type IBigMapWorld,
-    type IBigMapMonsterBattleConfig,
-    type IBigMapBuildingConfig,
-    type IBigMapCampConfig,
-} from '../model/BigMapTypes';
+import { ResourceScope } from '../../../core/asset/ResourceScope';
+import { ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER, type IZCSlgBattleType } from '../../battle/BattleStartModel';
 import {
     bigMapBuildingCountWithQueue,
     bigMapCanAfford,
@@ -25,23 +15,23 @@ import {
     bigMapCanPlace,
     bigMapCanUpgrade,
     bigMapCancelQueue,
-    bigMapClampQueueUnlocked,
     bigMapHarvest,
     bigMapHarvestAll,
     bigMapMainBuilding,
     bigMapMainLevel,
-    bigMapMove,
     bigMapMissingResList,
+    bigMapMove,
     bigMapPendingHarvest,
     bigMapProducePerHour,
+    bigMapQueueUnlockCheck,
     bigMapResCap,
     bigMapStartBuild,
     bigMapStartUpgrade,
     bigMapTick,
     bigMapUnlockQueue,
-    type IBigMapMissingRes,
 } from '../model/BigMapBase';
 import {
+    BIGMAP_BATTLE_TEXT,
     bigMapAttackCity,
     bigMapAttackMonster,
     bigMapAttackPower,
@@ -49,10 +39,46 @@ import {
     bigMapCityHpRatio,
     bigMapMonsterHpRatio,
     bigMapUnlockContextOf,
-    BIGMAP_MONSTER_BATTLE_UNAVAILABLE,
-    BIGMAP_BATTLE_TEXT,
     type IBigMapBattleProgress,
 } from '../model/BigMapBattle';
+import { BIGMAP_CAMP_QUERY_TEXT, type IBigMapCampInfo } from '../model/BigMapCampInfo';
+import { BigMapCampMoveStatus, type IBigMapCampMoveResult } from '../model/BigMapCampMove';
+import { BigMapCampRoleStatus, type IBigMapCampRoleInfo, type IBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
+import {
+    bigMapCityAttackGate,
+    bigMapCityTimeline,
+    type BigMapCityPhase,
+    type IBigMapCityTimeline,
+} from '../model/BigMapCitySchedule';
+import { buildBigMapWorldFromLayout, type IBigMapLayout } from '../model/BigMapLayout';
+import {
+    buildBigMapCityRankBoard,
+    buildSoloRankBoard,
+    type IBigMapCityRankBoard,
+    type IBigMapCityRankEntry,
+    type IBigMapRankProvider,
+} from '../model/BigMapRank';
+import { parseBigMapSave, serializeBigMapSave, type IBigMapSaveData } from '../model/BigMapSaveData';
+import { projectBigMapServerBase } from '../model/BigMapServerState';
+import {
+    bigMapSnapshotDue,
+    buildBigMapDaySnapshot,
+    type IBigMapDaySnapshot,
+} from '../model/BigMapSnapshot';
+import { bigMapTerritoryOwnerOf, type BigMapTerritoryOwner, type ITerritoryColorRegion } from '../model/BigMapTerritoryColor';
+import {
+    BIGMAP_RES_ORDER,
+    BigMapCityState,
+    BigMapQueueState,
+    BigMapResType,
+    type IBigMapBaseState,
+    type IBigMapBuildingConfig,
+    type IBigMapCampConfig,
+    type IBigMapConfig,
+    type IBigMapMissingRes,
+    type IBigMapMonsterBattleConfig,
+    type IBigMapWorld,
+} from '../model/BigMapTypes';
 import {
     bigMapBuildingUnlock,
     bigMapCityState,
@@ -62,37 +88,14 @@ import {
     type IBigMapUnlockContext,
 } from '../model/BigMapUnlock';
 import { bigMapHexDistance, buildBigMapWorld } from '../model/BigMapWorld';
-import { buildBigMapWorldFromLayout, type IBigMapLayout } from '../model/BigMapLayout';
-import { type ITerritoryColorRegion, type BigMapTerritoryOwner, bigMapTerritoryOwnerOf } from '../model/BigMapTerritoryColor';
-import { type IBigMapCampInfo, BIGMAP_CAMP_QUERY_TEXT } from '../model/BigMapCampInfo';
-import { ResourceScope } from '../../../core/asset/ResourceScope';
-import { type IBigMapCampRoleInfo, BigMapCampRoleStatus } from '../model/BigMapCampRoleInfo';
-import { type IBigMapCampMoveResult, BigMapCampMoveStatus } from '../model/BigMapCampMove';
+import { BIGMAP_ACTION_TEXT, bigMapRejectDetail, bigMapRejectText } from './BigMapActionText';
 import type { BigMapCampRepository } from './BigMapCampRepository';
-import type { BigMapSlgActionKind, BigMapSlgResultStatus, IBigMapSlgReward, BigMapSlgRepository } from './BigMapSlgRepository';
-import { projectBigMapServerBase } from '../model/BigMapServerState';
-import { ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER, type IZCSlgBattleType } from '../../battle/BattleStartModel';
-import { parseBigMapSave, serializeBigMapSave, type IBigMapSaveData } from '../model/BigMapSaveData';
-import {
-    bigMapCityAttackGate,
-    bigMapCityTimeline,
-    type BigMapCityPhase,
-    type IBigMapCityTimeline,
-} from '../model/BigMapCitySchedule';
-import {
-    buildBigMapCityRankBoard,
-    buildSoloRankBoard,
-    type IBigMapCityRankBoard,
-    type IBigMapCityRankEntry,
-    type IBigMapRankProvider,
-} from '../model/BigMapRank';
-import {
-    bigMapSnapshotDue,
-    buildBigMapDaySnapshot,
-    type IBigMapDaySnapshot,
-} from '../model/BigMapSnapshot';
+import type { BigMapSlgActionKind, BigMapSlgRepository, BigMapSlgResultStatus, IBigMapSlgReward } from './BigMapSlgRepository';
 
-/** 存储端口（`sys.localStorage` 由 application 适配器注入，Presenter 不 import 引擎）。 */
+/**
+ *运行时状态端口。联机形态下服务端是唯一真源，入口只注入内存实现；
+ *保留端口是为了单测 / 编辑器预览能复用同一套模型，不再接 `sys.localStorage`。
+ */
 export interface IBigMapStorage {
     read(key: string): string | null;
     write(key: string, value: string): void;
@@ -100,14 +103,16 @@ export interface IBigMapStorage {
 
 export interface IBigMapModelDeps {
     readonly config: IBigMapConfig;
+    /** 会话内状态端口：正式链路只注入内存实现，不落盘。 */
     readonly storage: IBigMapStorage;
+    /** 内存槽键：同一模型实例内读写用。 */
     readonly saveKey: string;
     /** 冒险已通关章节数（`ChapterInfo.chapters` 的最大章）。 */
     readonly adventureChapter: () => number;
     /**
      *背包快照（道具 id → 数量）。由入口注入，不在这里 import `ItemBag` ——
      *那条链经 `CacheMgr` 一路拖进 `cc`，会把本来能裸跑单测的 Presenter 绑死引擎。
-     *不注入（离线 / 预览态）时顶栏继续用存档 `base.res`。
+     *不注入（离线 / 预览态）时顶栏继续用内存状态 `base.res`。
      */
     readonly itemCounts?: () => ReadonlyMap<string, number>;
     readonly now: () => number;
@@ -429,7 +434,7 @@ export class BigMapModel {
     private isStartingBattle = false;
     private readonly campDetailStatuses = new Map<number, BigMapCampDetailStatus>();
     /** 角色列表的查询状态（与据点状态分开记，见 `IBigMapCityView.campRoles`）。 */
-    private readonly campRoleStatuses = new Map<number, IBigMapCityView['campRolesStatus']>();
+    private readonly campRoleStatuses = new Map<number, BigMapCampRoleStatus>();
     /**
      *格 id → 据点 id 的预建反查表（角色广播只带 `pos`，不带 campId）。
      *
@@ -454,8 +459,8 @@ export class BigMapModel {
         this.config = deps.config;
         this.worldInstance = createBigMapWorldInstance(deps.config, deps.seed, deps.layout);
         this.territories = Array.from(this.worldInstance.cities.values()).map((site) => {
-            const annotation = deps.layout?.cities.find((city) => city.cityId === site.cityId);
-            const hexIds = Array.from(new Set([...site.hexIds, ...(annotation?.rangeHex ?? [])]))
+            //布局建的城池已带 `rangeHex`，种子世界没有这份数据时退回占格。
+            const hexIds = Array.from(new Set([...site.hexIds, ...(site.rangeHex ?? [])]))
                 .filter((hexId) => this.worldInstance.tileById.has(hexId));
             return { id: site.cityId, hexIds };
         });
@@ -487,7 +492,7 @@ export class BigMapModel {
 
     notifyCampChanged(): void { this.emit(); }
 
-    applyRoleEvent(event: import('../model/BigMapCampRoleInfo').IBigMapRoleEvent): void {
+    applyRoleEvent(event: IBigMapRoleEvent): void {
         if (this.scope.disposed) return;
         const campId = this.campIdByHex.get(event.role.pos) ?? 0;
         const repository = this.deps.campRepository;
@@ -651,6 +656,7 @@ export class BigMapModel {
         for (const listener of this.listeners) listener();
     }
 
+    /** 会话内状态快照：正式联机态直接跳过，只有单测 / 编辑器预览会写内存。 */
     private persist(): void {
         if (this.isServerBase || this.scope.disposed) return;
         this.data = { ...this.data, savedAt: this.deps.now() };
@@ -763,21 +769,13 @@ export class BigMapModel {
      *所以队列数量只看存档 `queueUnlocked`，与建了哪些建筑无关。
      */
     queueUnlockInfo(): IBigMapQueueUnlockInfo {
-        const current = bigMapClampQueueUnlocked(this.config, this.data.base.queueUnlocked);
-        const max = this.config.queue.maxBuildQueue;
-        if (current >= max) {
-            return { current, max, cost: 0, canUnlock: false, reason: '建造队列已满' };
-        }
-        const cost = current <= 1
-            ? this.config.queue.queueUnlockCost2
-            : this.config.queue.queueUnlockCost3;
-        const affordable = Number.isFinite(cost) && cost > 0 && (this.isServerBase || this.data.base.res.coin >= cost);
+        const check = bigMapQueueUnlockCheck(this.config, this.data.base, !this.isServerBase);
         return {
-            current,
-            max,
-            cost: Number.isFinite(cost) ? cost : 0,
-            canUnlock: affordable,
-            reason: affordable ? '' : `货币不足（需要 ${Math.round(cost || 0)}）`,
+            current: check.current,
+            max: check.max,
+            cost: check.cost,
+            canUnlock: check.reject === null,
+            reason: bigMapRejectText(check.reject),
         };
     }
 
@@ -785,7 +783,7 @@ export class BigMapModel {
     unlockBuildQueue(): IBigMapActionFeedback {
         if (this.isServerBase) return { ok: false, message: '请通过服务端提交操作' };
         const result = bigMapUnlockQueue(this.config, this.data.base);
-        if (!result.ok || !result.state) return { ok: false, message: result.reason };
+        if (!result.ok || !result.state) return { ok: false, message: bigMapRejectText(result.reject) };
         this.applyBase(result.state);
         this.persist();
         this.emit();
@@ -893,7 +891,8 @@ export class BigMapModel {
         const now = this.deps.now();
         const preview = instance
             ? bigMapCanUpgrade(this.config, this.data.base, this.unlockContext, instance.instanceId, !this.isServerBase)
-            : { ok: false, reason: '建造中' };
+            : null;
+        const previewReject = preview === null ? null : preview.reject;
         const remainSeconds = queue ? Math.max(0, Math.ceil(queue.finishAt - now)) : 0;
         //产量：`level = 0`（建造中的格子）取不到本级，`produceNow` 落在 0 上，
         //界面据此显示「建成后 1.2K/h」而不是拿下一级冒充当前。
@@ -914,8 +913,9 @@ export class BigMapModel {
             name: this.config.buildings.get(buildingId)?.name ?? '', buildingId,
             instanceId: instance?.instanceId ?? 0, level, targetLevel, stored,
             costGrain: cost?.costGrain ?? 0, costWood: cost?.costWood ?? 0, costIron: cost?.costIron ?? 0,
-            buildTime: cost?.buildTime ?? 0, canUpgrade: !queue && preview.ok,
-            reason: queue ? '建造中' : preview.reason, queueSlotIndex: queue?.slotIndex ?? -1,
+            buildTime: cost?.buildTime ?? 0, canUpgrade: !queue && preview !== null && preview.ok,
+            reason: queue ? BIGMAP_ACTION_TEXT.underConstruction : bigMapRejectText(previewReject),
+            queueSlotIndex: queue?.slotIndex ?? -1,
             remainSeconds, progress: queue ? Math.max(0, Math.min(1, 1 - remainSeconds / Math.max(1, queue.finishAt - queue.startAt))) : 0,
             produceNow: produceNow?.producePerHour ?? 0,
             produceNext: produceNext?.producePerHour ?? 0,
@@ -1032,7 +1032,7 @@ export class BigMapModel {
     startBuild(hexId: number, buildingId: number): IBigMapActionFeedback {
         if (this.isServerBase) return { ok: false, message: '请通过服务端提交操作' };
         const result = bigMapStartBuild(this.config, this.data.base, this.unlockContext, buildingId, hexId, this.deps.now());
-        if (!result.ok || !result.state) return { ok: false, message: result.reason };
+        if (!result.ok || !result.state) return { ok: false, message: bigMapRejectText(result.reject) };
         this.applyBase(result.state);
         this.persist();
         this.emit();
@@ -1042,7 +1042,7 @@ export class BigMapModel {
     startUpgrade(instanceId: number): IBigMapActionFeedback {
         if (this.isServerBase) return { ok: false, message: '请通过服务端提交操作' };
         const result = bigMapStartUpgrade(this.config, this.data.base, this.unlockContext, instanceId, this.deps.now());
-        if (!result.ok || !result.state) return { ok: false, message: result.reason };
+        if (!result.ok || !result.state) return { ok: false, message: bigMapRejectText(result.reject) };
         this.applyBase(result.state);
         this.persist();
         this.emit();
@@ -1052,7 +1052,7 @@ export class BigMapModel {
     cancelQueue(slotIndex: number): IBigMapActionFeedback {
         if (this.isServerBase) return { ok: false, message: '请通过服务端提交操作' };
         const result = bigMapCancelQueue(this.config, this.data.base, slotIndex);
-        if (!result.ok || !result.state) return { ok: false, message: result.reason };
+        if (!result.ok || !result.state) return { ok: false, message: bigMapRejectText(result.reject) };
         this.applyBase(result.state);
         this.persist();
         this.emit();
@@ -1089,10 +1089,10 @@ export class BigMapModel {
         if (!repository) return this.startBuild(hexId, buildingId);
         const check = bigMapCanPlace(this.config, this.base, this.unlockContext, buildingId, hexId, false);
         if (!check.ok) {
-            //预检拦在这里的话，`CmdSlgBuildReqMsg` 一样不会发 —— 而且界面上只闪一句 reason。
-            //留下日志才能区分「规则不让建」和「服务端没同步上来」。
-            console.warn(`[BigMap] 建造预检未通过（${buildingId}@${hexId}）：${check.reason}`);
-            return { ok: false, message: check.reason };
+            //预检拦在这里的话，`CmdSlgBuildReqMsg` 一样不会发 —— 而且界面上只闪一句提示。
+            //留下日志才能区分「规则不让建」和「服务端没同步上来」；配表错误只在这里落原文。
+            console.warn(`[BigMap] 建造预检未通过（${buildingId}@${hexId}）：${bigMapRejectDetail(check.reject)}`);
+            return { ok: false, message: bigMapRejectText(check.reject) };
         }
         return repository.build(buildingId, hexId);
     }
@@ -1101,7 +1101,7 @@ export class BigMapModel {
         const repository = this.deps.slgRepository;
         if (!repository) return this.startUpgrade(instanceId);
         const check = bigMapCanUpgrade(this.config, this.base, this.unlockContext, instanceId, false);
-        if (!check.ok) return { ok: false, message: check.reason };
+        if (!check.ok) return { ok: false, message: bigMapRejectText(check.reject) };
         const id = repository.serverInstanceId(instanceId);
         return id ? repository.upgrade(id) : { ok: false, message: '建筑尚未同步' };
     }
@@ -1117,7 +1117,7 @@ export class BigMapModel {
         const repository = this.deps.slgRepository;
         if (!repository) {
             const result = bigMapMove(this.config, this.data.base, instanceId, hexId);
-            if (!result.ok || !result.state) return { ok: false, message: result.reason };
+            if (!result.ok || !result.state) return { ok: false, message: bigMapRejectText(result.reject) };
             this.applyBase(result.state);
             this.persist();
             this.emit();
@@ -1125,7 +1125,7 @@ export class BigMapModel {
         }
         //服务端只管「实例 + 目标格」，本地先把这一层的合法位置拦掉，避免白发一次请求。
         const check = bigMapCanMove(this.config, this.data.base, instanceId, hexId);
-        if (!check.ok) return { ok: false, message: check.reason };
+        if (!check.ok) return { ok: false, message: bigMapRejectText(check.reject) };
         const id = repository.serverInstanceId(instanceId);
         return id ? repository.move(id, hexId) : { ok: false, message: '建筑尚未同步' };
     }
@@ -1329,7 +1329,7 @@ export class BigMapModel {
             return this.campDetailStatuses.get(campId) === BigMapCampDetailStatus.Failed ? '' : BIGMAP_CAMP_QUERY_TEXT.pending;
         }
         if (info.opType === 1) return BIGMAP_BATTLE_TEXT.campOccupied;
-        return bigMapCityAttackGate('open', timeline).reason;
+        return bigMapCityAttackGate(BigMapCityState.Open, timeline).reason;
     }
 
     cityView(cityId: number): IBigMapCityView | null {
@@ -1449,7 +1449,7 @@ export class BigMapModel {
             canAttack: (!!monster.offlineBattle || !!this.deps.canRequestBattle && !!monster.battle)
                 && unlock.unlocked && respawnInSeconds === 0 && !this.isStartingBattle && !this.scope.disposed,
             attackReason: !unlock.unlocked ? unlock.reason : this.isStartingBattle ? BIGMAP_BATTLE_TEXT.pending
-                : monster.battle && !this.deps.canRequestBattle ? BIGMAP_MONSTER_BATTLE_UNAVAILABLE : '',
+                : monster.battle && !this.deps.canRequestBattle ? BIGMAP_BATTLE_TEXT.monsterBattleUnavailable : '',
         };
     }
 
@@ -1584,9 +1584,9 @@ export class BigMapModel {
         return bigMapMainBuilding(this.config, this.data.base)?.instanceId ?? 0;
     }
 
-    /** 重置存档（调试面板用；正式版不给玩家入口）。 */
+    /** 重置会话内状态（调试面板用；正式版不给玩家入口）。 */
     resetSave(): IBigMapActionFeedback {
-        if (this.isServerBase) return { ok: false, message: '联机基地不能重置本地存档' };
+        if (this.isServerBase) return { ok: false, message: '联机基地不能重置运行时状态' };
         const fresh = parseBigMapSave(null, this.config, this.deps.now()).save;
         this.data = fresh;
         this.persist();

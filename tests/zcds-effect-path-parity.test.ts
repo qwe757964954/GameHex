@@ -30,6 +30,8 @@ const EXPECTED_WARMUP = [
     'ui/ZCGameCardReveal',
     'ui/ZCGameLegendBanner',
     'ui/ZCGameKillBanner',
+    // 2026-12-04：神器发动横栏（「玩家名 使用了神器 【神器名】」），与击杀横栏同一批四色底板。
+    'ui/ZCGameArtifactBanner',
     'ui/ZCGameDecor',
     'units/effects/出生特效/出生特效',
     'units/effects/死亡特效/死亡特效',
@@ -234,7 +236,7 @@ test('路径语义键的字面量保持改造前快照', () => {
     assert.deepEqual(ZC_EFFECT_PATHS, PATH_LITERALS);
 });
 
-test('预热路径保持集合与顺序（含击杀横栏；第 47 批起 31 条）', () => {
+test('预热路径保持集合与顺序（含击杀 / 神器横栏；第 47 批起 32 条）', () => {
     assert.deepEqual(buildZCBattleWarmupPaths([], [], []), EXPECTED_WARMUP);
 });
 

@@ -1,6 +1,6 @@
 import { JsonAsset } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
-import { parseBigMapLayout, isBigMapLayoutCompatible, type IBigMapLayout } from '../model/BigMapLayout';
+import { resolveBigMapLayout, withBigMapLayoutWorldSize, type IBigMapLayout } from '../model/BigMapLayout';
 import type { IBigMapConfig } from '../model/BigMapTypes';
 import { completeBigMapCampLayout } from '../model/BigMapCampWorld';
 
@@ -35,20 +35,14 @@ export async function loadBigMapLayout(
             return null;
         }
         const asset = await assets.load(path, JsonAsset);
-        const layout = parseBigMapLayout(asset.json);
-        if (layout.worldId !== config.world.worldId) {
-            console.warn(`[BigMap] 布局世界 ID 不一致，回退种子生成：${path}`);
+        //解析、世界 ID、尺寸都走同一条纯函数判据，别再在 loader 里手写一份。
+        const resolved = resolveBigMapLayout(asset.json, config);
+        if (!resolved.layout) {
+            console.warn(`[BigMap] ${resolved.reason}，回退种子生成：${path}`);
             return null;
         }
         //bigMap 的 100×100 是正式地图尺寸；补齐城池也必须使用同一坐标系。
-        const layoutConfig = config.world.worldId === 1
-            ? { ...config, world: { ...config.world, rows: layout.rows, cols: layout.columns } }
-            : config;
-        if (!isBigMapLayoutCompatible(layout, layoutConfig)) {
-            console.warn(`[BigMap] 布局尺寸与配置不一致，回退种子生成：${path}`);
-            return null;
-        }
-        return completeBigMapCampLayout(layoutConfig, layout);
+        return completeBigMapCampLayout(withBigMapLayoutWorldSize(config, resolved.layout), resolved.layout);
     } catch (error) {
         console.warn(`[BigMap] 布局加载失败，回退种子生成：${path}`, error);
         return null;

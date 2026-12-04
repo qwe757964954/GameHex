@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PINCH_HINT_PHASE_SECONDS, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
 import { formatGuideContent } from '../assets/script/app/guide/ui/GuideDialogText';
 
 test('对话条避开底栏焦点；无重叠保持原位，顶部空间不足时放在焦点下方', () => {
@@ -26,6 +26,34 @@ test('提示与手指使用绝对时间，在接触点起止且不会随帧率�
     const expected = guideHintMotion(1000, 1700);
     for (let now = 1000; now < 1700; now += 16) guideHintMotion(1000, now);
     assert.deepEqual(guideHintMotion(1000, 1700), expected);
+});
+
+test('双指演示：放大 2s 张到底 → 缩小 2s 收回来，交界处两圆首尾相接不跳', () => {
+    const ms = PINCH_HINT_PHASE_SECONDS * 1000;
+    const start = 5000;
+    // 起点：靠得最近、文案是「放大」、边缘淡入。
+    const begin = pinchHintMotion(start, start);
+    assert.equal(begin.zoomIn, true);
+    assert.ok(begin.gap > 0);
+    // 一个相位走完：张到最开（余弦缓动是「慢起—加速—减速到满」，峰在相位末）。
+    const endIn = pinchHintMotion(start, start + ms - 1);
+    assert.equal(endIn.zoomIn, true);
+    assert.ok(endIn.gap > begin.gap + 50, '放大相位结束时要明显张开');
+    // 相位交界：放大结束（最开）= 缩小开始，两圆位置必须接得上，否则会「嘣」地跳一下。
+    assert.equal(pinchHintMotion(start, start + ms).zoomIn, false);
+    assert.ok(Math.abs(endIn.gap - pinchHintMotion(start, start + ms).gap) < 0.5);
+    // 缩小相位：往回收，中点正好是「最开 / 最窄」的一半，收到底就回到起点那一拍。
+    const midOut = pinchHintMotion(start, start + ms * 1.5);
+    assert.equal(midOut.zoomIn, false);
+    assert.ok(Math.abs(midOut.gap - (begin.gap + endIn.gap) / 2) < 1);
+    assert.ok(Math.abs(pinchHintMotion(start, start + ms * 2 - 1).gap - begin.gap) < 0.5);
+    // 一整个循环后回到原点（绝对时间驱动，不积累误差）。
+    assert.deepEqual(pinchHintMotion(start, start + ms * 2), begin);
+    // 不透明度始终落在 0.35~1：交界的淡出不会把整块提示淡没。
+    for (let now = start; now <= start + ms * 4; now += 16) {
+        const { alpha } = pinchHintMotion(start, now);
+        assert.ok(alpha >= 0.35 && alpha <= 1);
+    }
 });
 
 test('焦点矩形并集：关卡地块 + 编号气泡 一起圈住，非法输入返回 null', () => {

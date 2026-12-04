@@ -708,10 +708,29 @@ export class CardUpgradedPage extends PopupBase {
         if (!node || !node.isValid) return null;
         const transform = node.getComponent(UITransform);
         if (!transform) return null;
-        const position = node.position;
+        const position = this.homePositionOf(node);
         return this.createShine(
             node.parent, index, position.x, position.y,
             transform.width, transform.height, SLOT_BEAM_LAYERS);
+    }
+
+    /**
+     * 节点**入场之前**的位置（`collectEntranceBlocks` 在 `onInit` 抓的 home 坐标）。
+     *
+     * 🔴 光带中心只能取这份，不能取 `node.position`（2026-12-04 实证）：
+     * 入场第 0 帧每一块都在 `ENTRANCE_TRAVEL`（1500px）之外，而 `ensureShines` 建带子的时机
+     * 是「贴图到位那一拍」——`image/showReward/shine` 早就被同图集的其他页面加载过，
+     * `assets.load` 往往一两个帧就 resolve，此刻属性框还在滑入途中（行程几十到几百 px 不等）。
+     * 中心一旦按那一刻的 `position` 定死，整段刷光就扫在框外（偏移越大越完全看不到），
+     * 读起来正是「属性框没有刷光」。进度条那条中心写死 `(0, 0)`，所以同一个 bug 在它身上不显形。
+     */
+    private homePositionOf(node: Node): { readonly x: number; readonly y: number } {
+        for (const block of this.entranceBlocks) {
+            if (block.node === node) return { x: block.x, y: block.y };
+        }
+        // 不在入场块清单里（没参与动画的节点）⇒ 当前位置就是 home。
+        const position = node.position;
+        return { x: position.x, y: position.y };
     }
 
     /** 取节点高度（取不到就用兜底值），光带高度跟着目标区走。 */

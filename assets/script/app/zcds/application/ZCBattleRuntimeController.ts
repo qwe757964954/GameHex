@@ -25,6 +25,8 @@ import type { IZCBattleRuntimeServices, IZCBattleView, IZCDamageStatsSeats, IZCD
 import { ZCBattleSettlementController } from './ZCBattleSettlementController';
 import type { IZCGameEntry } from './ZCGameEntry';
 import { ZCModifierSourceKind } from '../model/ZCStatSchema';
+import { GuideEvent, GuideOutput, type GuideOutputEvent } from '../../guide/application/GuideEvents';
+import { isGuideBattleCameraHoldStep, isGuideBattleTutorialStep } from '../../guide/model/GuideStepConfig';
 
 /**
  * 投降（提前退出）的确认文案。
@@ -38,6 +40,25 @@ const RETREAT_CONFIRM = {
 
 /** 同一条集火提示的最短重复间隔（对局逻辑秒）。吐司排队播放，连点会让同一句排好几秒，只压同一句。*/
 const MONSTER_FOCUS_TOAST_REPEAT_SECONDS = 1;
+
+/**
+ * 新手引导 1-1 战场教学（`4-3` 双指缩放 / `4-4` 抽卡规则）的步骤 id 见
+ * `GUIDE_BATTLE_TUTORIAL_STEPS`：这两步没走完，对局时钟**不起步**、入场镜头**停在全景**。
+ *
+ * 口径（用户 2026-12-04）：首次进 1-1 先教双指缩放、再讲「点地块抽卡 / 占满地块获胜」，
+ * 玩家点掉对话框才正式开局。判据只认步骤 id（表在 `X-新手引导.xlsx` 的新手引导步骤页），
+ * 与 `GuideComposition.HUD_UNLOCK_AFTER_STEP` 同一套路子。
+ */
+/** 战场教学发生的关卡 id（1-1）：只有它会在对局内建 `GuideComposition`。*/
+export const GUIDE_TUTORIAL_LEVEL_ID = 10001;
+
+/**
+ * 等引导「开口」的最长时间（秒）。
+ *
+ * 正常情况下 `GuideComposition.whenStarted()` 一秒内就有结果；真卡在资源加载上时，
+ * 宁可让镜头照常入场，也不能把整局按在全景等一个不会来的教学。
+ */
+const GUIDE_TUTORIAL_WAIT_SECONDS = 6;
 
 /**
  * 战斗内翻地块的抽卡音按品阶四选一：抽空 / 蓝绿 / 紫 / 金。
@@ -68,6 +89,15 @@ export class ZCBattleRuntimeController extends ControllerBase {
     private damageActive = false;
     private damageOpening = false;
     private guideOpening = false;
+    /** 战场教学（4-3 / 4-4）未走完 ⇒ 冻结对局时钟：`tick` 不推进，波次 / 经济 / 胜负全不动。*/
+    private guideClockHold = false;
+    /**
+     * 入场镜头当前落在哪一档：`idle` 普通对局（照常推镜）、`overview` 按在全景等战场教学、
+     * `released` 已放行（`releaseTutorialCamera` 幂等用）。
+     */
+    private tutorialCameraState: 'idle' | 'overview' | 'released' = 'idle';
+    /** 「等引导开口」的兜底计时取消句柄，见 {@link expectBattleTutorial}。*/
+    private tutorialWaitCancel: (() => void) | null = null;
     private readonly pendingUnitArt = new Set<string>();
     private readonly loadedUnitArt = new Set<string>();
     /** 特效美术按需补载：在飞的（path → Promise）与已到货的（路径集合）。*/
@@ -101,7 +131,45 @@ export class ZCBattleRuntimeController extends ControllerBase {
         }
         this.bindUiEvents();
         this.view.initialize(entry, resources, this.model, this.selection);
+        // 1-1：入场推镜先按在全景（`initialize` 刚把镜头摆成全景那帧），等战场教学放行再推。
+        // 判据来自 `expectBattleTutorial`（`BattleComposition` 建好对局内引导后调进来的）。
+        if (this.tutorialCameraState === 'overview' && !this.selection) this.view.setTutorialCamera?.('overview');
         if (this.selection) this.renderSpawn(); else this.render();
+    }
+
+    /**
+     * 本次对局会不会跑战场教学（`BattleComposition` 建好对局内 `GuideComposition` 后调进来，
+     * 必须早于 {@link start}）。
+     *
+     * 为什么要在入场前定：引导层要加载步骤表 / prefab / 立绘才开口，等它说话时入场推镜早播完了，
+     * 再拉回全景就是「刚进来又退出去」。所以先在开局那一帧按停，`ready` 落定 `false`
+     * （老账号重打 1-1，没有可走的引导）就照常入场。
+     */
+    expectBattleTutorial(ready: Promise<boolean>): void {
+        this.tutorialCameraState = 'overview';
+        this.tutorialWaitCancel = this.services.clock.schedule(
+            () => this.releaseTutorialCamera(), GUIDE_TUTORIAL_WAIT_SECONDS);
+        void ready.then(active => {
+            this.cancelTutorialWait();
+            if (!active) this.releaseTutorialCamera();
+        }).catch(() => {
+            this.cancelTutorialWait();
+            this.releaseTutorialCamera();
+        });
+    }
+
+    /** 放行入场镜头（幂等）：推回对局机位，补播被按住的「对局开始」。*/
+    private releaseTutorialCamera(): void {
+        if (this.tutorialCameraState === 'released') return;
+        this.tutorialCameraState = 'released';
+        this.cancelTutorialWait();
+        this.view.setTutorialCamera?.('release');
+    }
+
+    private cancelTutorialWait(): void {
+        const cancel = this.tutorialWaitCancel;
+        this.tutorialWaitCancel = null;
+        cancel?.();
     }
     private bindUiEvents(): void {
         this.listen(ZC_BATTLE_EVENTS.FRAME, this.onFrame);
@@ -122,6 +190,28 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.listen(ZCGameUiEvent.SpawnConfirm, this.onSpawnConfirm);
         this.listen(ZCGameUiEvent.SpawnToggleHints, this.onSpawnToggleHints);
         this.listen(ZC_BATTLE_EVENTS.DAMAGE_POPUP_STATE, this.onDamagePopupState);
+        // 战场教学期间冻结时钟（见 `GUIDE_CLOCK_HOLD_STEPS`）：引导状态由对局内的
+        // `GuideComposition` 渲染出来，这里只读它「当前停在哪一步」。
+        this.listen(GuideEvent.Output, this.onGuideOutput);
+    }
+    /**
+     * 只认渲染态：当前步落在战场教学里就冻结时钟、把镜头按在全景；离开那几步立刻放行。
+     *
+     * 镜头比时钟多看一步（`4-2`，见 `GUIDE_BATTLE_CAMERA_HOLD_STEPS`）：进战斗那一帧
+     * 引导先推的是「进列表」那一步，只认 4-3 就会先放行推镜、下一帧又拉回来。
+     * `4-3` → `4-4` 之间会再按一次 —— 4-4 的「镜头自动拉到最大」就是靠它把玩家
+     * 在缩放假教学里捏进去的镜头重新对准全景。
+     */
+    private onGuideOutput(output: GuideOutputEvent): void {
+        if (output.kind !== GuideOutput.Render) return;
+        const state = output.state;
+        this.guideClockHold = !state.finished && isGuideBattleTutorialStep(state.stepId);
+        if (!state.finished && isGuideBattleCameraHoldStep(state.stepId)) {
+            this.tutorialCameraState = 'overview';
+            this.view.setTutorialCamera?.('overview');
+            return;
+        }
+        this.releaseTutorialCamera();
     }
     private onFrame({ dt }: IZCBattleFrame): void {
         if (this.selection) {
@@ -146,9 +236,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
         }
         const model = this.model;
         if (!model || this.phase.isSettled) return;
-        model.tick(dt);
+        // 战场教学没走完 ⇒ 只冻结模拟，渲染照旧（镜头缩放 / 引导层都要能动）。
+        if (!this.guideClockHold) model.tick(dt);
         const frame = model.createRenderFrame(), events = model.drainPresentationEvents();
-        if (events.aiArtifactWaterStarted) this.view.playArtifactWater?.(true);
+        // 神器全屏水浪只有本地玩家播：敌方释放时不放动画（否则四个人的转场互相盖住，
+        // 也分不清是谁放的），改走 `frame.artifactCasts` 的神器横栏，伤害飘字照旧。
         if (model.snapshot.status === ZCGameStatus.Playing && this.services.audio?.playSound) {
             const { combatEvents, projectiles, elapsedSeconds } = frame.snapshot;
             this.battleAudio.present(

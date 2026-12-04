@@ -96,8 +96,14 @@ test('四人战斗各 AI 按回包装备独立充能并施放，玩家只手动�
     }
     assert.equal(model.snapshot.artifactReadyUses, 0);
     assert.equal(model.frameEvents.some(event => event.owner === 'player' && event.op === 2), false);
-    assert.equal(model.drainPresentationEvents().aiArtifactWaterStarted, true);
-    assert.equal(model.drainPresentationEvents().aiArtifactWaterStarted, undefined);
+    // 敌方神器**不再**播全屏水浪（`aiArtifactWaterStarted` 已删）：改由 `artifactCasts` 通报
+    // 「谁 使用了神器 【什么】」，一人一条、名字取 `pvpArtifact[].name`；伤害结算不受影响。
+    const casts = model.createRenderFrame().artifactCasts ?? [];
+    assert.deepEqual(casts.map(cast => cast.owner).sort(), ['enemy', 'enemy2', 'enemy3']);
+    assert.ok(casts.every(cast => cast.artifactName.length > 0), '通报必须带神器名');
+    // 通报有生命周期：过完 `ZC_ARTIFACT_CAST_SECONDS` 就摘掉，不会跨局/跨时长残留。
+    model.tick(3);
+    assert.equal((model.createRenderFrame().artifactCasts ?? []).length, 0);
     const restored = new ZCGameModel(model.exportSnapshot(), () => 0.5, config);
     assert.deepEqual(restored.snapshot.aiArtifacts, model.snapshot.aiArtifacts);
 });

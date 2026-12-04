@@ -1,5 +1,6 @@
 import { sys } from 'cc';
-import type { GameNet } from '../net/GameNet';
+import type { GameNet, ReconnectLoginResult } from '../net/GameNet';
+import { withTimeout } from '../net/RequestGuard';
 type LoginNetwork = Pick<GameNet, 'prepare' | 'connectServer' | 'closeSocket' | 'sendNow' | 'configureReconnectLogin' | 'removeCaller'>;
 import {
     ActionLogin,
@@ -18,6 +19,8 @@ import { ProtocolCodec } from './ProtocolCodec';
 import { LoginStatus } from '../generated/netProto/CmdInterface';
 import { RequestRoleLogin } from '../generated/requestMsg/RequestRoleMsg';
 import { CenterPaymentService } from '../../platform/payment/CenterPaymentService';
+
+const RECONNECT_LOGIN_TIMEOUT_MS = 5000;
 
 /** 登录业务流程结果 */
 export interface LoginFlowResult {
@@ -332,7 +335,7 @@ export class LoginRoot {
         user: UserInfo,
         session: ActionLogin,
         reconnect: boolean,
-    ): Promise<{ ok: boolean; reason?: string }> {
+    ): Promise<ReconnectLoginResult> {
         const config = this.gameConfig;
         if (!config) return { ok: false, reason: '登录中心尚未就绪，请稍后重试' };
         const version = this.versionConfig?.version ?? '';
@@ -356,7 +359,10 @@ export class LoginRoot {
         let rsp: CmdRoleLoginRspMsg | null = null;
         try {
             const caller = reconnect ? net : this;
-            await net.sendNow(new RequestRoleLogin(param, caller, (response) => { rsp = response; }));
+            const pending = net.sendNow(new RequestRoleLogin(param, caller, (response) => {
+                rsp = response;
+            }), !reconnect);
+            await (reconnect ? withTimeout(pending, RECONNECT_LOGIN_TIMEOUT_MS, () => false) : pending);
         } catch (e) {
             return { ok: false, reason: `角色登录请求失败：${e instanceof Error ? e.message : String(e)}` };
         }
@@ -365,7 +371,8 @@ export class LoginRoot {
         if (rsp == null) return { ok: false, reason: '角色登录无响应' };
         const loginStatus = Number(rsp.loginStatus);
         if (loginStatus === LoginStatus.WEI_HU) return { ok: false, reason: '游戏服维护中，请稍后再试' };
-        if (loginStatus === LoginStatus.BAN) return { ok: false, reason: '该账号已被封禁' };
-        return { ok: true };
+        if (loginStatus === LoginStatus.BAN) return { ok: false, reason: '该账号已被封禁', requiresLogin: true };
+        if (loginStatus === LoginStatus.SUCCESS) return { ok: true };
+        return { ok: false, reason: '角色登录失败，请重试' };
     }
 }

@@ -733,3 +733,54 @@ test('卡库虚拟列表按新版单元格：169 宽 + 4 列间距 + 6 行间距
     assert.equal(scroll!.itemPrefab.__uuid__, '48e8058e-d1f5-4bb3-b995-be259a10a917');
 });
 
+
+// ============================================================================
+// 队力变化提示（保存阵容后「+N」）
+//
+// 用户 2026-12-04：
+// > 「升级卡牌，更换阵容（点击保存后），全队攻击力变化的提示没做……做 当前攻击力 + 变化攻击力
+// >   合并、数字跳动，展示加成后的攻击力，和关闭提示」
+//
+// 提示节点是 prefab 上的固定件：漏绑 / 默认可见 / 挂错父节点都只能靠断言逮住，
+// 运行期不会报错（只是「看不见」或「位置飘到数字上」）。
+// ============================================================================
+
+const feedbackSource = readFileSync('assets/script/app/card/CardLineupPowerFeedback.ts', 'utf8');
+
+test('队力变化提示：节点挂在飘带下、默认收起、绑到页面字段', () => {
+    const ribbon = nodeOf(pagePrefab, 'Ribbon');
+    const delta = nodeOf(pagePrefab, 'PowerDeltaLabel');
+    assert.ok(ribbon && delta, 'Ribbon 下缺少 PowerDeltaLabel 节点');
+    assert.ok(
+        ribbon!._children.some((ref: { __id__: number }) => ref.__id__ === pagePrefab.indexOf(delta!)),
+        'PowerDeltaLabel 必须是 Ribbon 的子节点 —— 换个父节点位置就跟不上飘带了',
+    );
+    assert.equal(delta!._active, false, '默认收起：没保存过阵容就不该挂一个 +N 在那里');
+    assert.ok(delta!._lpos.y > 20, '提示浮在飘带上方，别压在队力数字上');
+
+    const label = delta!._components
+        .map((ref: { __id__: number }) => pagePrefab[ref.__id__])
+        .find((component: Record<string, any>) => component.__type__ === 'cc.Label');
+    assert.ok(label, 'PowerDeltaLabel 缺少 cc.Label');
+    assert.equal(label!._enableOutline, true, '浮字压在场景上，必须有描边');
+
+    const page = pagePrefab.find((item) => item && typeof item === 'object' && 'powerDeltaLabel' in item);
+    assert.ok(page, 'prefab 里找不到 CardLineupPage 的 powerDeltaLabel 字段（漏绑 = 保存后什么都不演）');
+    assert.equal((page!.powerDeltaLabel as { __id__?: number }).__id__, pagePrefab.indexOf(label!));
+});
+
+test('队力文案只由反馈类写：值变了才演，update 里推进', () => {
+    assert.match(source, /this\.powerFeedback\.sync\(data\.power\)/, '刷新数据要经 sync 判断「值变了没有」');
+    assert.doesNotMatch(source, /this\.powerLabel\.string\s*=/, '不许绕过反馈类直接写队力（会盖掉滚动中的中间值）');
+    assert.match(source, /protected update\(dt: number\): void \{[\s\S]{0,160}powerFeedback\.step\(dt\)/,
+        'update 要推进反馈时间轴，否则数字滚不动');
+    //  首屏缓存走 set（只落值不演），否则一进页就在跳。
+    assert.match(source, /powerFeedback\.set\(/, '进页必须用 set 落缓存值');
+});
+
+test('反馈类：首帧只建基线、提示演完自己收起', () => {
+    assert.match(feedbackSource, /if \(this\.settled === null\) \{\s*this\.set\(next\);\s*return;/, 
+        '第一次拿到战力只建基线，不许演「0 → 342」');
+    assert.match(feedbackSource, /deltaLabel\.node\.active = false/, '演完要把提示节点收起来');
+    assert.match(feedbackSource, /finishDelta\(\)/);
+});

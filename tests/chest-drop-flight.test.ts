@@ -206,7 +206,9 @@ test('守卫：事件边沿来自 victoryBattleCells（战斗结算存档），�
     assert.match(map, /cellWorldPoint\(cellId\)/);
     assert.match(map, /origin: origin \? \{ x: origin\.x, y: origin\.y \} : null/);
     // 回城会立刻把镜头滚到战斗格；起飞点必须在滚动之后量，否则世界坐标是旧镜头下的。
-    const scrollAt = map.indexOf('this.scrollToCell(cellId, state.layout);');
+    // 2026-12-03：这一路的滚动改成显式「瞬时」（`scrollToCell(cellId, state.layout, 0, 0)`）
+    // —— 平滑会让镜头还在动时量格心 ⇒ 起飞点漂移。所以这里只钉"位置在 emit 之前"。
+    const scrollAt = map.indexOf('this.scrollToCell(cellId, state.layout, 0, 0);');
     const emitAt = map.indexOf('this.emitChestDropFlight(state.victoryBattleCells');
     assert.ok(scrollAt > 0 && emitAt > scrollAt, 'emitChestDropFlight 必须排在 scrollToCell 之后');
     assert.equal(CHEST_EVENTS.DROP_FLIGHT, 'chest:drop-flight');

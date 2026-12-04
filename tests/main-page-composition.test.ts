@@ -13,6 +13,7 @@ import { CardLineupController } from '../assets/script/app/card/CardLineupContro
 import { CardLineupOutput, CardLineupUiEvent } from '../assets/script/app/card/CardLineupEvents';
 import { RoleController } from '../assets/script/app/role/RoleController';
 import { RoleEvent, RoleIntent, RoleOutput } from '../assets/script/app/role/RoleEvents';
+import { RoleSkinEvent } from '../assets/script/app/role/RoleSkinEvents';
 import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { LeagueTabController } from '../assets/script/app/league/LeagueTabController';
 import { LeagueTabEvent } from '../assets/script/app/league/LeagueTabEvents';
@@ -108,7 +109,8 @@ function fixture() {
         RoleController: { RoleController }, LeagueTabController: { LeagueTabController },
         LeagueJoinController: { LeagueJoinController },
         StoreEvents: { StoreEvent }, CardLineupEvents: { CardLineupUiEvent, CardLineupOutput },
-        RoleEvents: { RoleEvent, RoleIntent, RoleOutput }, LeagueTabEvents: { LeagueTabEvent }, LeagueJoinEvents: { LeagueJoinEvent },
+        RoleEvents: { RoleEvent, RoleIntent, RoleOutput }, RoleSkinEvents: { RoleSkinEvent },
+        LeagueTabEvents: { LeagueTabEvent }, LeagueJoinEvents: { LeagueJoinEvent },
         StoreActions: { storeAction: async (_k: unknown, _c: unknown, req?: { caller: object }) => { purchases++; if (req) storeCallers.push(req.caller); } },
         CardRepository: {
             cardRepository: {
@@ -128,6 +130,9 @@ function fixture() {
         RoleEquipInfoPopup: { RoleEquipInfoPopup: popupStub('RoleEquipInfoPopup') },
         RoleGemInfoPopup: { RoleGemInfoPopup: popupStub('RoleGemInfoPopup') },
         RoleGongMingPopup: { RoleGongMingPopup: popupStub('RoleGongMingPopup') },
+        RoleSkinPage: { RoleSkinPage: popupStub('RoleSkinPage') },
+        TowerPage: { TowerPage: popupStub('TowerPage') },
+        TreasurePage: { TreasurePage: popupStub('TreasurePage') },
         LeagueCreatePage: { LeagueCreatePage: popupStub('LeagueCreatePage') },
         LeagueInfoPage: { LeagueInfoPage: popupStub('LeagueInfoPage') },
         CommonTips: {
@@ -237,6 +242,21 @@ test('role disable and destruction cancel late data while a later enable can ref
         assert.equal(f.removedCallers.includes(page), false, 'RolePage 视图不再充当网络请求 caller');
         assert.equal(f.removedCallers.length, 0, '不冗余对 RoleController 调用 GameNet.removeCaller');
         assert.equal(f.contextRemovedCallers.filter(caller => caller === f.roleCallers[0]).length, 2, '失活与销毁均由基类移除 RoleController caller');
+    } finally { binding.dispose(); }
+});
+
+test('角色皮肤入口打开受角色页作用域管理的皮肤界面', async () => {
+    const f = fixture(), page = new f.RolePage(), binding = f.bind(page);
+    try {
+        page.enabledInHierarchy = true;
+        binding.start();
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Nav, navId: 1 });
+        await tick();
+        assert.deepEqual(f.openedPopups.map(popup => popup.kind), ['RoleSkinPage']);
+        binding.dispose();
+        assert.equal(f.openedPopups[0].closeCalls, 1);
+        f.pendingRoles.shift()({});
+        await tick();
     } finally { binding.dispose(); }
 });
 

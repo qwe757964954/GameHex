@@ -113,9 +113,15 @@ test('步骤表补齐关卡入口和卡牌入口，苏醒两步保持无焦点',
     assert.equal(rows.find(row => row.stepId === '4-1').focusNode, 'Map/Level_10001');
     assert.equal(rows.find(row => row.stepId === '5-1').focusNode, 'Main/CardEntry');
     assert.equal(rows.find(row => row.stepId === '4-2').completeCond, 'battleEntered');
-    assert.equal(rows.find(row => row.stepId === '4-3').focusNode, 'Battle/DrawnCard');
-    assert.equal(rows.find(row => row.stepId === '4-3').requireAction, '');
-    assert.equal(rows.find(row => row.stepId === '4-3').completeCond, 'cardRevealFinished');
+    // 战场教学插在 4-2 与抽卡展示之间：4-3 缩放（焦点为空、判据 battleZoomed）、
+    // 4-4 规则（点任意处），抽卡展示顺延到 4-5。
+    assert.equal(rows.find(row => row.stepId === '4-3').focusNode, '');
+    assert.equal(rows.find(row => row.stepId === '4-3').requireAction, 'pinch');
+    assert.equal(rows.find(row => row.stepId === '4-3').completeCond, 'battleZoomed');
+    assert.equal(rows.find(row => row.stepId === '4-4').completeCond, 'click');
+    assert.equal(rows.find(row => row.stepId === '4-5').focusNode, 'Battle/DrawnCard');
+    assert.equal(rows.find(row => row.stepId === '4-5').requireAction, '');
+    assert.equal(rows.find(row => row.stepId === '4-5').completeCond, 'cardRevealFinished');
     // 7-1 收尾步：焦点必须是**底栏的任务入口**，不是弹窗内部。
     // 表还指着 `Popup/MainGoal` 那阵子（代码早已改成点入口）⇒ 组合层解析不出焦点 ⇒
     // 底栏被当普通 HUD 收掉，玩家连入口都看不见、光圈手指也没地方挖（用户 2026-11-19）。

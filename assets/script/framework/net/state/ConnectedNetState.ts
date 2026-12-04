@@ -42,10 +42,7 @@ export class ConnectedNetState extends BaseNetState {
 
     destroy() {
         let t = this;
-        let requestMap = t.requestMap
-        if (requestMap) {
-            requestMap.clear();
-        }
+        t.clearSendInfo();
         t.requestMap = null;
 
         let tmTryReSend = this._tmTryReSend
@@ -307,7 +304,7 @@ export class ConnectedNetState extends BaseNetState {
                     }
                     this.error("协议超时", request.messageName, request.index);
                     let sendTime = t._tmTryReSend.get(request)
-                    if (sendTime == null || sendTime >= 1) {
+                    if (sendTime == null || sendTime >= 1 || this.socket.businessPaused) {
                         this.SwitchToReconnectNetState()
                     } else {
                         this.tryNetworkRequest(request)
@@ -324,28 +321,16 @@ export class ConnectedNetState extends BaseNetState {
 
     /**清理发送数据 */
     clearSendInfo() {
-        let requestMap = this.requestMap
-        if (requestMap != null) {
-            for (let [_, networkRequest] of requestMap) {
-                if (networkRequest.isInUse && networkRequest.reject != null) {
-                    // 因为现在没发送的要重发，所以不能清理，心跳的可以清除
-                    if (networkRequest.messageName == NetSocket.heartbeatMsgName) {
-                        networkRequest.onReject(null);
-                        requestMap.delete(networkRequest.index)
-                        this.requestMapState?.delete(networkRequest)
-                        this._tmTryReSend?.delete(networkRequest)
-                    }
-                }
-            }
-            // requestMap.clear();
+        for (const [index, request] of this.requestMap) {
+            this.requestMap.delete(index);
+            request.cancel();
+            request.returnToPool();
         }
-        // this.requestMapState?.clear()
+        this.requestMapState.clear();
+        this._tmTryReSend.clear();
     }
 
     async SwitchToReconnectNetState() {
-        // 断线后先交给业务层弹共用确认框；玩家点“确定”后 GameNet 才真正切 reconnect。
-        // showDisconnectDialog 是同步置位的，可同时拦住 onerror / onclose / 协议超时的重复通知。
-        if (this.socket.showDisconnectDialog) return
         NetSocket.msgEventProxy.execute("trtReconnect")
     }
 
@@ -363,7 +348,7 @@ export class ConnectedNetState extends BaseNetState {
                 })
             }
             let len = tlRequestData.length
-            for (let i = 0; i < len; i++) {
+            for (let i = len - 1; i >= 0; i--) {
                 let networkRequest_ = tlRequestData[i].networkRequest
                 if (networkRequest_.allowRetry === false || (networkRequest_.canSend && !networkRequest_.canSend())
                     || requestMapState.get(networkRequest_)) {
@@ -380,5 +365,6 @@ export class ConnectedNetState extends BaseNetState {
         }
         requestMap.clear()
         requestMapState.clear()
+        this._tmTryReSend.clear();
     }
 }

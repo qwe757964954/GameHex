@@ -92,38 +92,46 @@ test('章节战斗从进入、当前抽卡展示结束到结算返回，按实�
         assert.equal(controller.currentStepId, '4-2');
         assert.equal(controller.notify('siteTap'), false);
         assert.equal(controller.notify('battleEntered'), true);
+        // 4-3 缩放教学：只有真缩放过（`battleZoomed`）才放行，点屏幕不算。
         assert.equal(controller.currentStepId, '4-3');
         assert.equal(controller.notify('deploy'), false);
-        assert.equal(controller.notify('cardRevealFinished'), true);
+        assert.equal(controller.notify('cardRevealFinished'), false);
+        assert.equal(controller.notify('battleZoomed'), true);
+        // 4-4 规则播报：点任意处（`click`）收起对话条 ＝ 正式开局。
         assert.equal(controller.currentStepId, '4-4');
-        assert.equal(controller.notify('click'), false);
+        assert.equal(controller.notify('cardRevealFinished'), false);
+        assert.equal(controller.notify('click'), true);
+        // 4-5 抽卡展示：等卡牌演出结束；4-6 结算返回。
+        assert.equal(controller.currentStepId, '4-5');
+        assert.equal(controller.notify('cardRevealFinished'), true);
+        assert.equal(controller.currentStepId, '4-6');
         assert.equal(controller.notify('backToMap'), true);
         assert.equal(controller.currentStepId, '5-1');
     } finally { controller.dispose(); }
 });
 
-test('战斗提前退出（跳过战斗）也要把战斗步了结：卡在 4-3 也能直接走到 5-1', () => {
+test('战斗提前退出（跳过战斗）也要把战斗步了结：卡在 4-5 也能直接走到 5-1', () => {
     const { controller } = makeController('battle-skip-settle');
     try {
         controller.start();
-        // 推进到 4-3 = 抽卡演出还没播完，玩家一秒就「跳过战斗」进结算。
+        // 推进到 4-5 = 抽卡演出还没播完，玩家一秒就「跳过战斗」进结算。
         for (const step of STEPS) {
-            if (step.stepId === '4-3') break;
+            if (step.stepId === '4-5') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
         }
-        assert.equal(controller.currentStepId, '4-3');
-        // 现场就是这样：只报 backToMap 对不上当前步，引导永久停在 4-3，
+        assert.equal(controller.currentStepId, '4-5');
+        // 现场就是这样：只报 backToMap 对不上当前步，引导永久停在 4-5，
         // 回主界面后焦点 `Battle/DrawnCard` 解析不出来 ⇒ 什么都不显示。
         assert.equal(controller.notify('backToMap'), false);
-        assert.equal(controller.currentStepId, '4-3');
+        assert.equal(controller.currentStepId, '4-5');
         // 离开对局统一报一遍 ⇒ 4-3 → 4-4 → 5-1。
         reportBattleGuideSettled();
         assert.equal(controller.currentStepId, '5-1');
     } finally { controller.dispose(); }
 });
 
-test('离开对局的战斗步了结：停在 4-2 / 4-4 都能到 5-1，已过 5-1 则是 no-op', () => {
+test('离开对局的战斗步了结：停在 4-2 / 4-4（缩放/规则教学）也能到 5-1，已过 5-1 则是 no-op', () => {
     const pushTo = (controller: GuideController, stopAt: string) => {
         for (const step of STEPS) {
             if (step.stepId === stopAt) return;

@@ -243,4 +243,66 @@ test('预制体：RespawnBadge 挂在 ZCGameHex 下，环是 FILLED RADIAL，头
     assert.equal(head._sizeMode, 0);
     assert.equal(head._isTrimmedMode, false, 'CUSTOM Sprite 必须关 trim（AGENTS 约定）');
     assert.ok(assetExists('image/gameui/tx_01.png'), '缺 tx_01.png');
+
+    // 尺寸口径（2026-12-04）：「图标大小要和生产金币的大小相近，只能略大一点」——
+    // 产金飘字的金币图标 30×30 ⇒ 头像 30（等大）、环 34（只冒 2px 出来），原值 92 / 80。
+    const uitOf = (nodeIndex: number) => prefab[nodeIndex]._components
+        .map((c: any) => prefab[c.__id__])
+        .find((c: any) => c.__type__ === 'cc.UITransform')._contentSize;
+    assert.equal(uitOf(badge.index).width, 34, '徽标框 34（含环）');
+    assert.equal(uitOf(ringNode).width, 34, '进度环 34');
+    assert.equal(uitOf(headNode).width, 30, '头像 30 = 产金金币图标的尺寸');
+    assert.equal(uitOf(seconds.node.__id__).width, 34, '数字框不能比环宽，否则溢出');
+});
+
+/**
+ * 落点与尺寸口径（2026-12-04 用户）：「位于基地的上方 2px 的位置，不要遮挡基地建筑」。
+ * 建筑顶按**当前帧**现算（`BuildingIcon` 是 TRIMMED ⇒ 画的就是 `rect`），换主城图 / 改类型倍率自动跟随。
+ */
+test('落点纯函数：徽标圆心 = 建筑顶 + 2px + 半个徽标，脏值原样返回', () => {
+    const { load } = loadViews();
+    const mod = load('./ZCHexView');
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9;
+
+    assert.equal(mod.RESPAWN_BADGE_SIZE, 34, '徽标直径与 prefab 同步');
+    assert.equal(mod.RESPAWN_BADGE_GAP, 2, '需求：基地上方 2px');
+    assert.ok(near(mod.zcRespawnBadgeCenterY(46.8), 46.8 + 2 + 17),
+        `圆心必须是 顶+2+半径，实际 ${mod.zcRespawnBadgeCenterY(46.8)}`);
+    // 非法尺寸 / 间距回退默认值，别把徽标缩没或推飞
+    assert.ok(near(mod.zcRespawnBadgeCenterY(0, 0), 19));
+    assert.ok(near(mod.zcRespawnBadgeCenterY(0, Number.NaN, Number.NaN), 19));
+    // 建筑顶本身不合法 ⇒ 原样返回（调用方据此不搬）
+    assert.ok(Number.isNaN(mod.zcRespawnBadgeCenterY(Number.NaN)));
+});
+
+test('真跑 render：徽标底边贴建筑可见顶 + 2px，换主城图跟着走（不压住基地）', () => {
+    const { load, cc, bar } = loadViews();
+    const view = stubHexView(load, cc, bar);
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6;
+    const topOf = (rectHeight: number) => 15.651
+        + rectHeight * view.buildingSprite.node.scale.y * 0.5;
+
+    // 主城配的是 `base_main`（裁剪 174×155）：归一 ×类型倍率后 顶边 ≈ 46.8
+    const baseMain = { name: 'base_main', rect: { width: 174, height: 155 } };
+    view.setBuildingFrameResolver(() => baseMain);
+    view.buildingSprite.node.setPosition(0, 15.651, 0);
+    view.render(presentation('player', { progress: 0.3 }));
+    const topMain = topOf(155);
+    assert.ok(near(view.respawnBadge.position.y, topMain + 2 + 17),
+        `徽标圆心应为 建筑顶 ${topMain.toFixed(2)} + 2 + 17，实际 ${view.respawnBadge.position.y}`);
+    // 判据本身：徽标**可见底边**不能落进建筑里
+    assert.ok(view.respawnBadge.position.y - 17 >= topMain,
+        '徽标底边压进基地建筑了（需求：不要遮挡基地）');
+
+    // 换回 121 高的通用主城图 ⇒ 位置必须跟着重算，不是停在 prefab 的 66
+    const hqBase = { name: 'hq-base', rect: { width: 103, height: 121 } };
+    view.setBuildingFrameResolver(() => hqBase);
+    // 假帧没有 uuid，光换 resolver 骗不过 contentKey（真帧靠 uuid 变），这里顺带改 tier 顶一下。
+    const switched = presentation('player', { progress: 0.6 });
+    switched.state.tier = 1;
+    view.render(switched);
+    const topBase = topOf(121);
+    assert.ok(near(view.respawnBadge.position.y, topBase + 2 + 17),
+        `换图后必须重算（期望 ${(topBase + 19).toFixed(2)}，实际 ${view.respawnBadge.position.y}）`);
+    assert.ok(topBase > topMain, '判据前提：hq-base 比 base_main 高');
 });

@@ -915,6 +915,8 @@ test('神器充满后转换成可用次数，释放后扣除一次并进入 1 �
     assert.equal(game.snapshot.artifactReadyUses, 0);
     assert.equal(game.snapshot.artifactCharge, 0);
     assert.equal(game.snapshot.artifactCooldown, 1);
+    //  横栏只给敌方（2026-12-04）：玩家自己播全屏水浪，不再重复弹一条「谁 使用了神器」。
+    assert.equal((game.createRenderFrame().artifactCasts ?? []).length, 0, '玩家释放神器不许出横栏');
     //  🔴 2026-11-27：点击那一拍只「消耗 + 进冷却」，伤害与冻结要等全屏水浪播完才生效。
     assert.equal(game.snapshot.enemyFrozenSeconds, 0, '特效没播完之前不冻结');
     assert.equal(game.snapshot.units[0].hp, 100, '特效没播完之前不掉血');

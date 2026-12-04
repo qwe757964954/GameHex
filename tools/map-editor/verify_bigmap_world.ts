@@ -6,20 +6,21 @@
  * 2. 策划改了图之后，跑一次就知道「到底动了哪几座城、几只怪」，比进游戏肉眼找快得多。
  *
  * 用法：
- *     npx tsx tools/map-editor/verify_bigmap_world.ts            # 默认 world_01
- *     npx tsx tools/map-editor/verify_bigmap_world.ts world_02
+ *     npx tsx tools/map-editor/verify_bigmap_world.ts            # 默认 bigMap（正式世界 1）
+ *     npx tsx tools/map-editor/verify_bigmap_world.ts bigMap
  *
  * 只读，不写任何文件。
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { BIGMAP_TABLE, parseBigMapConfig } from '../../assets/script/app/bigmap/model/BigMapConfig';
-import { buildBigMapWorldFromLayout, resolveBigMapLayout } from '../../assets/script/app/bigmap/model/BigMapLayout';
+import { completeBigMapCampLayout, withBigMapCampCities } from '../../assets/script/app/bigmap/model/BigMapCampWorld';
+import { buildBigMapWorldFromLayout, resolveBigMapLayout, withBigMapLayoutWorldSize } from '../../assets/script/app/bigmap/model/BigMapLayout';
 import { buildBigMapWorld } from '../../assets/script/app/bigmap/model/BigMapWorld';
 
 const here = dirname(resolve(process.argv[1] ?? join(process.cwd(), 'verify_bigmap_world.ts')));
 const projectRoot = join(here, '..', '..');
-const layoutId = process.argv[2] ?? 'world_01';
+const layoutId = process.argv[2] ?? 'bigMap';
 
 const tables: Record<string, unknown> = {};
 for (const tableName of Object.values(BIGMAP_TABLE)) {
@@ -27,7 +28,8 @@ for (const tableName of Object.values(BIGMAP_TABLE)) {
         readFileSync(join(projectRoot, 'assets', 'remoteRef', `${tableName}.json`), 'utf8'),
     );
 }
-const config = parseBigMapConfig(tables);
+//与运行时一致：先用 camp 表补齐正式城池，再做布局 ID 映射与尺寸装配。
+const config = withBigMapCampCities(parseBigMapConfig(tables));
 
 const layoutPath = join(projectRoot, 'assets', 'resources', 'config', 'bigmap-maps', `${layoutId}.json`);
 let raw: unknown;
@@ -44,8 +46,16 @@ if (!layout) {
     process.exit(1);
 }
 
-const fromLayout = buildBigMapWorldFromLayout(config, layout);
-const fromSeed = buildBigMapWorld(config, layout.terrainSeed);
+const worldConfig = withBigMapLayoutWorldSize(config, layout);
+let completed;
+try {
+    completed = completeBigMapCampLayout(worldConfig, layout);
+} catch (error) {
+    console.error(`布局无法补全：${(error as Error).message}`);
+    process.exit(1);
+}
+const fromLayout = buildBigMapWorldFromLayout(worldConfig, completed);
+const fromSeed = buildBigMapWorld(worldConfig, layout.terrainSeed);
 
 const diffs: string[] = [];
 
@@ -85,7 +95,7 @@ if (fromLayout.bases.length !== fromSeed.bases.length) {
 }
 
 console.log(`布局：${layoutId}（${layout.rows}×${layout.columns}，布局版本 ${layout.layoutVersion}）`);
-console.log(`城池 ${layout.cities.length} 座 / 野怪 ${layout.monsters.length} 只 / 基地 ${layout.bases.length} 个`
+console.log(`城池 ${completed.cities.length} 座 / 野怪 ${completed.monsters.length} 只 / 基地 ${completed.bases.length} 个`
     + ` / 区块 ${layout.spawnZones.length} / 据点 ${layout.points.length} / 障碍 ${layout.blocked.length}`);
 console.log(`地形手改 ${layout.terrainOverrides.length} 格，势力范围 ${layout.cities.reduce((sum, city) => sum + city.rangeHex.length, 0)} 格`);
 

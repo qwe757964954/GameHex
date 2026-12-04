@@ -44,13 +44,13 @@ function walkTo(progress: GuideProgress, stopAt: string): string[] {
     return walked;
 }
 
-test('真实表：从首登入口走到 end，15 步全覆盖且顺序与行序一致', () => {
+test('真实表：从首登入口走到 end，全表步数全覆盖且顺序与行序一致', () => {
     const progress = new GuideProgress(STEPS);
     assert.equal(progress.current?.stepId, '1-1');
 
     const walked = walkTo(progress, '__never__');
     assert.deepEqual(walked, STEPS.map((step: GuideStep) => step.stepId));
-    assert.equal(walked.length, 15);
+    assert.equal(walked.length, STEPS.length);
     assert.equal(progress.isFinished, true);
     assert.equal(progress.current, null);
     assert.equal(progress.wasSkipped, false);

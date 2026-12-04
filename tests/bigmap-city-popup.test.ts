@@ -76,10 +76,15 @@ test('城池弹窗按设计稿 1:1：面板 692×397、进攻按钮 277×108，�
         assert.ok(ref && typeof ref.__id__ === 'number', `${field} 未绑定`);
         assert.equal(rows[ref.__id__].__type__, type, `${field} 绑到了错误的类型`);
     }
+    // 交互按钮统一 NONE + target=null（项目红线），按钮自带的缩放会在贴底 Widget 上产生抖动。
+    const fightButton = rows[(component.fightButton as IPrefabRef).__id__];
+    assert.equal(fightButton._transition, 0, 'BtnFight 必须是 NONE 过渡');
+    assert.equal(fightButton._target, null, 'BtnFight 的 target 必须为空');
     const arrays: Record<string, [string, number]> = {
         buffRoots: ['cc.Node', 2], buffTitles: ['cc.Label', 2], buffDescs: ['cc.Label', 2],
         rankRoots: ['cc.Node', 3], rankNumbers: ['cc.Label', 3], rankNames: ['cc.Label', 3],
         rankScoreTags: ['cc.Label', 3], rankScoreValues: ['cc.Label', 3], rankAvatars: ['cc.Sprite', 3],
+        rankAvatarBackdrops: ['cc.Sprite', 3],
     };
     for (const [field, [type, count]] of Object.entries(arrays)) {
         const refs = component[field] as IPrefabRef[];
@@ -293,6 +298,7 @@ function loadPopup(headArt: object = {}) {
             if (name.endsWith('/framework/ui/PopupBase')) return { PopupBase };
             if (name.endsWith('/framework/ui/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 1 } };
             if (name.endsWith('/BigMapTheme')) return { BIGMAP_AVATAR_EMPTY_TINT: { r: 150, g: 150, b: 150, a: 255 } };
+            if (name.endsWith('/BigMapPresentationText')) return { BIGMAP_PRESENTATION_TEXT: { scoreLabel: '积分' } };
             if (name === 'cc') return { _decorator: { ccclass: () => (v: unknown) => v, property: () => () => undefined },
                 Color, Component, Button, Node, Label: class {}, Sprite: class {}, SpriteFrame: class {},
                 UITransform: class {} };
@@ -329,6 +335,7 @@ function makePopup(headArt: object = {}) {
     popup.rankScoreTags = [label('st0'), label('st1'), label('st2')];
     popup.rankScoreValues = [label('sc0'), label('sc1'), label('sc2')];
     popup.rankAvatars = [sprite('av0'), sprite('av1'), sprite('av2')];
+    popup.rankAvatarBackdrops = [sprite('bd0'), sprite('bd1'), sprite('bd2')];
     popup.fullRankRoot = makeNode('fullRank');
     popup.openingLabel = label('opening');
     popup.warScoreLabel = label('war');
@@ -352,17 +359,20 @@ test('排行头像同ID不重复加载，换城清空及关闭后迟到头像不
     const loads: ((frame: object) => void)[] = [];
     const { popup } = makePopup({ loadHeadFrame: () => new Promise((resolve) => loads.push(resolve)) });
     popup.isValid = true;
-    const rows = [{ rank: 1, name: '榜首', score: '900', avatar: null, avatarId: '1001' }];
+    const rows = [{ rank: 1, name: '榜首', score: '900', avatarId: '1001' }];
     popup.renderRanks(rows);
     popup.renderRanks(rows);
     assert.equal(loads.length, 1);
+    assert.equal(popup.rankAvatarBackdrops[0].color.r, 150, '无头像时压暗的必须是底图，而不是不渲染的 RankAvatar');
     const frame = {};
     loads[0](frame);
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(popup.rankAvatars[0].spriteFrame, frame);
+    assert.equal(popup.rankAvatarBackdrops[0].color.r, 255, '头像加载成功后底图恢复原色');
     popup.renderRanks(rows);
     assert.equal(popup.rankAvatars[0].spriteFrame, frame, '重复渲染不抹掉已加载的头像');
     popup.renderRanks([{ ...rows[0], avatarId: '1002' }]);
+    assert.equal(popup.rankAvatarBackdrops[0].color.r, 150, '换头像 ID 时底图重新压暗');
     popup.renderRanks([]);
     loads[1]({});
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -378,7 +388,7 @@ test('城主形象按ID加载，换城和关闭后迟到结果不回填，积分
     const loads: ((frame: object) => void)[] = [];
     const { popup } = makePopup({ loadHeadFrame: () => new Promise((resolve) => loads.push(resolve)) });
     popup.isValid = true;
-    const content = { buffs: [], ranks: [{ rank: 2, name: '玩家', score: '27634000', avatar: null }],
+    const content = { buffs: [], ranks: [{ rank: 2, name: '玩家', score: '27634000' }],
         warScore: 0, minOccupyScore: 4200, lordName: '城主', lordScore: '1512916', lordAvatarId: '1001',
         staminaCost: 20, fightCaption: '进攻', fightEnabled: true };
     popup.render(content);
@@ -463,9 +473,8 @@ test('弹窗复用同一实例时全量覆盖：空槽位隐藏、战功条按�
     }, popup);
     popup.onInit();
     popup.render({
-        title: '前哨营地',
         buffs: [{ title: '增益效果', desc: '资源产出 +10%' }],
-        ranks: [{ rank: 1, name: '', score: '120', avatar: null }],
+        ranks: [{ rank: 1, name: '', score: '120' }],
         warScore: 125, minOccupyScore: 250,
         lordName: '甲玩家', lordScore: '900', staminaCost: 20,
         fightCaption: '进攻', fightEnabled: true,
@@ -491,7 +500,7 @@ test('弹窗复用同一实例时全量覆盖：空槽位隐藏、战功条按�
 
     // 第二次换一座城：所有槽位必须被**全量覆盖**，不能留着上一座城的文案。
     popup.render({
-        title: '边境要塞', buffs: [], ranks: [], warScore: 0, minOccupyScore: 0,
+        buffs: [], ranks: [], warScore: 0, minOccupyScore: 0,
         lordName: '', lordScore: '', staminaCost: 0, fightCaption: '不可进攻', fightEnabled: false,
     });
     assert.equal(popup.buffRoots[0].active, false);
@@ -566,9 +575,50 @@ test('未开放显示配置开放日，空榜隐藏完整榜单，切城后清�
     assert.equal(popup.openingLabel.node.active, true);
     assert.equal(popup.openingLabel.string, '未开放\n开服第6天开放');
     assert.equal(popup.fullRankRoot.active, false);
-    popup.render({ ...content, openingText: '', ranks: [{ rank: 1, name: '榜首', score: '10', avatar: null }] });
+    popup.render({ ...content, openingText: '', ranks: [{ rank: 1, name: '榜首', score: '10' }] });
     assert.equal(popup.openingLabel.node.active, false);
     assert.equal(popup.openingLabel.string, '');
     assert.equal(popup.fullRankRoot.active, true);
     assert.equal(formatBigMapCityOpening(0), '未开放', '没有开放日时不编造倒计时');
+});
+
+test('有城主但头像缺失时回退 prefab 默认立绘，不留空白人形', async () => {
+    const { popup } = makePopup({ loadHeadFrame: () => Promise.resolve(null) });
+    const defaultFrame = {};
+    popup.lordPerson.spriteFrame = defaultFrame;
+    popup.onInit();
+    popup.isValid = true;
+    popup.render({
+        buffs: [], ranks: [], warScore: 0, minOccupyScore: 0,
+        lordName: '城主', lordScore: '', lordAvatarId: '1001', staminaCost: 0,
+        fightCaption: '进攻', fightEnabled: true,
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(popup.lordPerson.spriteFrame, defaultFrame, '加载失败必须回退默认立绘');
+    assert.equal(popup.lordPerson.node.active, true, '有城主时人形区域不能整块空白');
+    assert.equal(popup.emptyLordLabel.node.active, false);
+});
+
+test('无数据也走全量覆盖：render(null) 清空设计稿占位并隐藏所有入口', () => {
+    const { popup } = makePopup();
+    popup.render({
+        buffs: [{ title: '增益效果', desc: '资源产出 +10%' }],
+        ranks: [{ rank: 1, name: '榜首', score: '120', avatarId: '' }],
+        warScore: 125, minOccupyScore: 250,
+        lordName: '甲玩家', lordScore: '900', staminaCost: 20,
+        fightCaption: '进攻', fightEnabled: true, hasPlayerActions: true,
+    });
+    popup.render(null);
+    assert.equal(popup.buffRoots[0].active, false);
+    assert.equal(popup.rankRoots[0].active, false);
+    assert.equal(popup.fullRankRoot.active, false);
+    assert.equal(popup.warScoreLabel.string, '0/0');
+    assert.equal(popup.warScoreFillTransform.width, 0);
+    assert.equal(popup.lordNameLabel.string, '');
+    assert.equal(popup.lordNameLabel.node.active, false);
+    assert.equal(popup.emptyLordLabel.node.active, true);
+    assert.equal(popup.lordPerson.node.active, false);
+    assert.equal(popup.fightButton.node.active, false);
+    assert.equal(popup.playerActionsButton.node.active, false);
+    assert.equal(popup.openingLabel.node.active, false);
 });

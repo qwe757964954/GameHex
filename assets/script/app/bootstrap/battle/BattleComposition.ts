@@ -19,7 +19,7 @@ import { buildZCBattleReturnParams } from '../../zcds/application/ZCBattleEntryB
 import { ZC_BATTLE_EVENTS, type IZCBattleShowTip } from '../../zcds/application/ZCBattleEvents';
 import { createZCBattleSession } from '../../zcds/application/ZCBattlePreparation';
 import type { IZCBattleRuntimeServices } from '../../zcds/application/ZCBattleRuntimeContract';
-import { ZCBattleRuntimeController } from '../../zcds/application/ZCBattleRuntimeController';
+import { GUIDE_TUTORIAL_LEVEL_ID, ZCBattleRuntimeController } from '../../zcds/application/ZCBattleRuntimeController';
 import { type IZCBattleSettlementServices, ZCBattleSettlementController } from '../../zcds/application/ZCBattleSettlementController';
 import type { IZCGameEntry, ZCGameEntryParams } from '../../zcds/application/ZCGameEntry';
 import { GuideComposition } from '../guide/GuideComposition';
@@ -85,8 +85,11 @@ export class BattleComposition extends ControllerBase {
         try {
             const runtime = new ZCBattleRuntimeController(this.context, view, settlement,
                 this.createRuntimeServices(view, resources, popups), this.controller.phase);
-            if (entry.pveContext?.levelId === 10001) {
+            if (entry.pveContext?.levelId === GUIDE_TUTORIAL_LEVEL_ID) {
                 const guide = new GuideComposition(this.context, this.host, 'battle');
+                // 1-1 首次进入要在引导开口前把入场镜头按在全景（4-3 缩放教学 / 4-4 规则播报）。
+                // 老账号重打 1-1 时 `whenStarted()` 落定 false ⇒ 立刻放行，照常入场。
+                runtime.expectBattleTutorial(guide.whenStarted());
                 this.own(() => guide.dispose());
             }
             return runtime;

@@ -38,6 +38,13 @@ const BAR_FILL_COLOR = COMMON_THEME_COLORS.heroBadgeFill;
 /** 刷光带宽度（逻辑 px），比槽高略窄地横扫，避免硬直角溢出圆角。 */
 const BADGE_SHINE_WIDTH = 26;
 
+/**
+ * 碎片图案**可见右缘**到进度条左缘的间距（逻辑 px）。2 → **1**（2026-12-04 用户口径：
+ * 「碎片和进度中间的间距只保留 1」）。判的是「看得见的图案」到条，不是节点边界 ——
+ * 碎片图是 `CUSTOM + trim = false`，原图自带的透明边也铺在 44 槽里，按节点算会凭空多出几像素。
+ */
+export const HERO_FRAGMENT_BADGE_ICON_GAP = 1;
+
 interface IHeroBadgeQueued {
     readonly item: ITerritoryHeroBadgeItem;
     readonly frame: SpriteFrame | null;
@@ -62,8 +69,8 @@ export class HeroFragmentBadge {
     private readonly fillNode: Node;
     private readonly iconNode: Node;
     private readonly percentNode: Node | null;
-    /** prefab 里进度条 / 百分比的原点 x —— 有碎片图时用它（图标右缘到条左缘恒 2px）。 */
-    private readonly barHomeX: number;
+    /** prefab 里图标槽的出厂边长 —— 碎片图按 `CUSTOM` 铺满它，可见内容宽从这里折算。 */
+    private readonly iconWidth: number;
     private readonly barWidth: number;
     private readonly barHeight: number;
     private readonly lift: number;
@@ -93,13 +100,13 @@ export class HeroFragmentBadge {
         const barTransform = barNode.getComponent(UITransform);
         this.barWidth = barTransform.width;
         this.barHeight = barTransform.height;
-        this.barHomeX = barNode.position.x;
 
         const iconNode = this.childNode('BadgeIcon');
         this.iconNode = iconNode;
         this.iconSprite = iconNode.getComponent(Sprite);
         this.iconSprite.trim = false;
         this.iconSprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        this.iconWidth = iconNode.getComponent(UITransform).width;
         this.lift = this.childNode('LiftAnchor').position.y;
         const percentNode = this.node.getChildByName('BadgePercent');
         this.percentNode = percentNode;
@@ -120,20 +127,48 @@ export class HeroFragmentBadge {
     }
 
     /**
-     * 有没有碎片图，决定「图标槽要不要占位」。
+     * 碎片图在图标槽里的**可见内容宽**（逻辑 px）。
+     *
+     * 图标是 `CUSTOM + trim = false`：引擎把**整张原图**（`originalSize`）铺满 44 槽，
+     * 图自带的透明边也一起铺进去。`rect` 是导入时按 alpha 算出的内容框
+     * （`.meta` 的 `width/height` vs `rawWidth/rawHeight`），两者之比就是内容在原图里的占比。
+     * 拿它折算，才能让「看得见的图案右缘」贴着进度条，而不是「节点右缘」贴着。
+     *
+     * 量不出来（帧是运行时拼的 / 没有 meta）时按满槽算 —— 宁可保守占位，也不把有图的图标藏掉。
+     */
+    private iconContentWidth(frame: SpriteFrame | null): number {
+        if (!frame) return 0;
+        const raw = frame.originalSize?.width ?? 0;
+        const kept = frame.rect?.width ?? 0;
+        if (!(raw > 0) || !(kept > 0)) return this.iconWidth;
+        return this.iconWidth * Math.min(1, kept / raw);
+    }
+
+    /**
+     * 按「碎片图案 + 1px + 进度条」整组居中排一次版。
      *
      * 真源是 `frames.get(cardId)`：奖励图标没解析到就是 `null`（缺图只降级、不报错）。
-     * 但**槽位不能跟着留空**：那个槽是 44px 宽，空着会让「图标—进度条」之间凭空多出一截，
-     * 用户看到的是「碎片和进度条离得老远」（2026-11-30 截图，红框里的空档就是这 44px）。
-     * 所以没图时把图标槽关掉、进度条（与百分比）整体挪到根中心；有图时一切按 prefab 的 2px。
+     * 没图时**槽位不留**：图标关掉、进度条（与百分比）挪到根中心 —— 否则那个 44px 空槽
+     * 会让「碎片和进度条离得老远」（2026-11-30 截图，红框里的空档就是这 44px）。
+     * 有图时按**可见内容宽**占位（见 `iconContentWidth`），图案右缘到条左缘恒为
+     * `HERO_FRAGMENT_BADGE_ICON_GAP`；只按节点 44 算会把图的透明边算成间距（2026-12-04 截图）。
+     *
+     * 三个节点都要一起挪：`apply` 里的 `barLeft` 是从 `barNode.position.x` 现算的。
      */
-    private applyIconPresence(hasArt: boolean): void {
+    private applyIconLayout(frame: SpriteFrame | null): void {
+        const contentWidth = this.iconContentWidth(frame);
+        const hasArt = contentWidth > 0;
         if (this.iconNode.active !== hasArt) this.iconNode.active = hasArt;
-        const x = hasArt ? this.barHomeX : 0;
-        if (this.barNode.position.x === x) return;
-        this.barNode.setPosition(x, this.barNode.position.y, 0);
-        this.fillNode.setPosition(x, this.fillNode.position.y, 0);
-        this.percentNode?.setPosition(x, this.percentNode.position.y, 0);
+        const gap = hasArt ? HERO_FRAGMENT_BADGE_ICON_GAP : 0;
+        const groupWidth = contentWidth + gap + this.barWidth;
+        const left = -groupWidth / 2;
+        const barX = left + contentWidth + gap + this.barWidth / 2;
+        const iconX = hasArt ? left + contentWidth / 2 : 0;
+        this.iconNode.setPosition(iconX, this.iconNode.position.y, 0);
+        if (this.barNode.position.x === barX) return;
+        this.barNode.setPosition(barX, this.barNode.position.y, 0);
+        this.fillNode.setPosition(barX, this.fillNode.position.y, 0);
+        this.percentNode?.setPosition(barX, this.percentNode.position.y, 0);
     }
 
     /**
@@ -189,8 +224,14 @@ export class HeroFragmentBadge {
         this.elapsed = 0;
         this.node.active = true;
         if (this.iconSprite.spriteFrame !== next.frame) this.iconSprite.spriteFrame = next.frame;
-        // 先定「图标槽占不占位」，再写这一帧 —— `apply` 里的 `barLeft` 是从节点位置现算的。
-        this.applyIconPresence(next.frame !== null);
+        // 「有 frame 但画不出来」是最难查的一种（占了位却看不见，看着就像间距没改）：
+        // 纹理缺了 / 内容框是空的，就在这里留一条 warn，别再让人去量截图。
+        if (next.frame && (!next.frame.texture || (next.frame.rect?.width ?? 0) <= 0)) {
+            console.warn(`[HeroFragmentBadge] 碎片图不可渲染（cardId ${next.item.cardId}）`
+                + ' —— spriteFrame 有对象但纹理 / 内容框是空的，检查图有没有真正进包');
+        }
+        // 先定「图案占多宽、条摆在哪」，再写这一帧 —— `apply` 里的 `barLeft` 是从节点位置现算的。
+        this.applyIconLayout(next.frame);
         this.apply(territoryHeroBadgeFrame(next.item.from, 0)?.progress ?? 0, 1, null);
     }
 

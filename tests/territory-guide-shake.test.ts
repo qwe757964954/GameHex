@@ -160,12 +160,30 @@ test('形态③：已激活未打开的固定格宝箱 ⇒ 宝箱原地跳', () 
     assert.equal(modeOf(348, [348]), TERRITORY_GUIDE_SHAKE_MODE.Chest);
 });
 
-test('不抖：异步据点 / 巡逻野怪 / 初始建筑 / 还没激活的格子', () => {
+test('不抖：异步据点 / 巡逻野怪 / 初始建筑 / 非承载的待激活格', () => {
     assertEqualsNull(modeOf(373, [373]), '异步据点：用户没点名，点开是打玩家');
     assertEqualsNull(modeOf(330, [330]), '巡逻野怪：点开是打野怪');
     assertEqualsNull(modeOf(MAP.startCellId, []), '初始建筑：保底格，不抖');
-    assertEqualsNull(modeOf(327, []), '还没花银币激活的关卡：镜头也不会停在它上面');
+    assertEqualsNull(modeOf(327, []), '待激活的关卡兄弟格（没建筑、无 UI）不抖');
     assertEqualsNull(modeOf(99999, []), '图里没有的格子');
+});
+
+test('形态④：已解锁待激活的关卡承载格 ⇒ 整块抖（第 117 批，优先级最高）', () => {
+    // 关卡 1 的前置宝箱 347 领掉 ⇒ 328（带 69004）变成「能点、还没付钱」的那一格。
+    assert.equal(modeOf(328, [], [347]), TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile);
+    // 前置没到位就不算：还锁着的格点下去只会弹「先打通 XX」，指它是错指路。
+    assertEqualsNull(modeOf(328, []), '前置没满足 ⇒ 不抖');
+    assertEqualsNull(modeOf(328, [347]), '前置宝箱只解锁没领 ⇒ 显示侧仍算卡住，不抖');
+    // 同一关已经买过一格 ⇒ 不再指第二格去付钱。
+    assertEqualsNull(modeOf(328, [327], [347]), '这一关已经在手上');
+});
+
+test('形态常量：1/2/3 与需求的三条一一对应，不要重排（第 4 条是第 117 批加的整块档）', () => {
+    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.LevelBubble, 1);
+    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.RandomTile, 2);
+    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.Chest, 3);
+    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile, 4);
+    assert.equal(TERRITORY_GUIDE_BUBBLE_HOPS, 5);
 });
 
 test('不抖：已经通过的关卡/宝箱（回城那一趟就是落到这里）', () => {
@@ -187,13 +205,6 @@ test('不抖：玩家手动关掉的格子（isDisabled）', () => {
     assertEqualsNull(territoryGuideShakeModeOf(input, 348), '关掉之后不许再抖');
 });
 
-test('形态常量：1/2/3 与需求的三条一一对应，不要重排', () => {
-    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.LevelBubble, 1);
-    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.RandomTile, 2);
-    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.Chest, 3);
-    assert.equal(TERRITORY_GUIDE_BUBBLE_HOPS, 5);
-});
-
 function assertEqualsNull(value: unknown, message?: string): void {
     assert.equal(value, null, message);
 }
@@ -212,10 +223,23 @@ function advanceOf(current: number | null, unlock: readonly number[], pass: read
     return { step: territoryGuideAdvance(input, current), input };
 }
 
-test('★还该抖 ⇒ keepShaking（页面据此什么都不做，绝不重设目标）', () => {
+test('★还该抖 ⇒ keepShaking（页面据此别挪镜头，绝不重设目标）', () => {
     const { step } = advanceOf(327, [327]);
     assert.equal(step.keepShaking, true);
     assert.equal(step.nextCellId, null, '还该抖就不该给下一格（给了就会当场挪镜头）');
+    assert.equal(step.mode, TERRITORY_GUIDE_SHAKE_MODE.LevelBubble, '顺带给出这一格现在该播的形态');
+});
+
+test('★★待激活的关卡格被买下来 ⇒ 同一格、换形态（整块 → 编号气泡）', () => {
+    // 买之前：前置宝箱 347 已领、328 还没付钱 ⇒ 整块抖。
+    const before = advanceOf(328, [], [347]).step;
+    assert.equal(before.keepShaking, true);
+    assert.equal(before.mode, TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile);
+    // 买之后：还是这一格（镜头不许挪），但价格换成了编号气泡 ⇒ 形态必须换代。
+    const after = advanceOf(328, [328], [347]).step;
+    assert.equal(after.keepShaking, true, '还是该抖的这一格');
+    assert.equal(after.nextCellId, null, '格子没变 ⇒ 不许给下一格（否则镜头会自己跑）');
+    assert.equal(after.mode, TERRITORY_GUIDE_SHAKE_MODE.LevelBubble, '形态换成编号气泡');
 });
 
 test('★★★关卡打穿 ⇒ 停播，并把「最新未通过一关」交给页面', () => {
@@ -243,23 +267,24 @@ test('★宝箱领掉之后 ⇒ 停播；没有下一格时只停不挪', () => 
 });
 
 test('★没有在抖（current = null / 非法值）⇒ 一律不给下一格', () => {
-    assert.deepEqual(advanceOf(null, [327]).step, { keepShaking: false, nextCellId: null });
-    assert.deepEqual(advanceOf(Number.NaN, [327]).step, { keepShaking: false, nextCellId: null });
+    assert.deepEqual(advanceOf(null, [327]).step, { keepShaking: false, nextCellId: null, mode: null });
+    assert.deepEqual(advanceOf(Number.NaN, [327]).step, { keepShaking: false, nextCellId: null, mode: null });
     assert.deepEqual(advanceOf(Number.POSITIVE_INFINITY, [327]).step,
-        { keepShaking: false, nextCellId: null });
+        { keepShaking: false, nextCellId: null, mode: null });
 });
 
 test('★挑回来还是同一格 ⇒ 只停不挪（不然镜头会被拽回玩家刚拖开的地方）', () => {
-    // 空图：六档只剩 `startCellId` 这一档，而 current 正好就是它。
+    // 空图：七档只剩 `startCellId` 这一档，而 current 正好就是它。
     const step = territoryGuideAdvance({
         map: { sites: [], startCellId: 0 } as unknown as TerritoryMapConfig,
         progress: {
             isCellUnlocked: () => false,
             isAreaPassed: () => false,
             isDisabled: () => false,
+            isPrerequisitePending: () => true,
         },
         stageByCell: new Map(),
         randomResourceOpenableCells: [],
     }, 0);
-    assert.deepEqual(step, { keepShaking: false, nextCellId: null });
+    assert.deepEqual(step, { keepShaking: false, nextCellId: null, mode: null });
 });

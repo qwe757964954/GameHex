@@ -170,6 +170,7 @@ npx tsx --test tests/ui-motion.test.ts tests/main-hud-intro.test.ts
      归零那一拍数量文字同步切成 `0/need`（`progressZeroTextOf`），涨格结束才换成真实值；
      条与文字的宽度锚点在 prefab 里是 `anchorX = 0`（`ProgressFill`），所以改 `width` 天然自左向右长。
      `to >= from`（满级 / 没有可消耗空间）时不演换档，避免读成「升级把进度条洗了一遍」。
+   - 🔴 **属性框那条光带的中心只能取「入场前的 home 坐标」（2026-12-04 实证）**：`ensureShines` 由「刷光贴图到位」触发，`image/showReward/shine` 常被同图集其它页面先加载过 ⇒ `assets.load` 一两个帧就 resolve，此刻 `Stats/LeftFrame` 还在入场途中（第 0 帧整块在 `ENTRANCE_TRAVEL = 1500px` 外）。中心若按那一刻的 `node.position` 定死，整段就扫在框外，读起来是「属性框没有刷光」；进度条那条中心写死 `(0, 0)`，所以同一个 bug 在它身上不显形。取值走 `homePositionOf(node)`（= `collectEntranceBlocks` 在 `onInit` 抓的块坐标，与 `heroHome` 同一套口径）。
 
 ### 架构与生命周期约束
 
@@ -181,4 +182,22 @@ npx tsx --test tests/ui-motion.test.ts tests/main-hud-intro.test.ts
 
 ```powershell
 npx tsx --test tests/card-upgraded-animation.test.ts tests/card-upgraded-layout.test.ts
+```
+
+## 8. 阵容页队力变化提示（CardLineupPowerFx，2026-12-04）
+
+对应需求：「更换阵容（点击保存后）全队攻击力变化的提示没做 —— 当前攻击力 + 变化攻击力合并、数字跳动，展示加成后的攻击力，然后关闭提示」。
+
+- **只有值真的变了才演**：`LineupPowerFeedback.sync()` 拿上次落定值比对；首帧 / 读表刷新 / 同值重刷一律直接落值（否则一进页就在跳）。`sync(undefined)` 写 `--` 并清基线，之后拿到真值算「首次落定」，同样不演。
+- **数字跳动**：`lineupPowerTickFx`（`LINEUP_POWER_TICK_SECONDS = 0.55`）单峰弹跳 `1 + 0.15`，滚动走 `cubicOut` —— 数字先冲到新值、弹跳才落定；起止缩放恒 1，不需要额外归位帧。
+- **变化量提示**：`PowerDeltaLabel` 挂在 `TopBar/Ribbon` 下（飘带上方，默认 `active = false`），`lineupPowerDeltaFx` 0.12s 淡入 → 保持到 66% → 淡出归 0，全程上浮 12px。涨绿（`126,226,90`）/ 跌珊瑚红（`255,106,90`），描边与队力数字同为深棕 3px。
+- **「关闭提示」= 曲线自己收**：窗口结束那帧 `finishDelta()` 把节点 `active = false` 并把位置 / 颜色归位，复用时不带半透明残影。
+- **不进每帧常驻**：`update` 第一行判 `powerFeedback.isPlaying`，没在播直接返回。
+
+> ⚠️ 与资源栏（`MainResBarFeedback`）**同构但不共用常量**：那边是 20 号小字的资源格（0.46s / 弹跳 18%），这里是 24 号金色大字压在飘带上，弹跳再大就糊、时长要够看清四位数在滚。
+
+### 验证
+
+```powershell
+npx tsx --require ./tmp/cc-shim.cjs --test tests/card-lineup-power-feedback.test.ts tests/card-lineup-ui-regression.test.ts tests/card-lineup-loading.test.ts
 ```

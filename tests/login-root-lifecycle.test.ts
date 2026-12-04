@@ -4,11 +4,14 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as LoginProtocol from '../assets/script/app/login/LoginProtocol';
+import { withTimeout } from '../assets/script/app/net/RequestGuard';
+import { LoginStatus } from '../assets/script/app/generated/netProto/CmdInterface';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function deferred() { let resolve: (value?: unknown) => void = () => {}; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
 function fixture(block = '', storage = new Map<string, string>()) {
     const exports: Record<string, any> = {}, gate = deferred(), calls: string[] = [], writes: string[] = [], owners: object[] = [];
     let reconnect: (() => Promise<unknown>) | null = null;
+    let loginStatus = LoginStatus.SUCCESS;
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/login/LoginRoot.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, require(name: string) {
@@ -16,7 +19,8 @@ function fixture(block = '', storage = new Map<string, string>()) {
             setItem: (key: string, value: string) => { writes.push(key); storage.set(key, value); } } } };
         if (name === './LoginProtocol') return LoginProtocol;
         if (name === './ProtocolCodec') return { ProtocolCodec: class { validate() { return { hasClientEnvelope: true, hasServerEnvelope: true, hasRoleLogin: true }; } } };
-        if (name.endsWith('/CmdInterface')) return { LoginStatus: { WEI_HU: 8, BAN: 9 } };
+        if (name.endsWith('/CmdInterface')) return { LoginStatus };
+        if (name.endsWith('/RequestGuard')) return { withTimeout };
         if (name.endsWith('/RequestRoleMsg')) return { RequestRoleLogin: class { constructor(public params: unknown, public caller: object, public callback: (v: unknown) => void) {} } };
         if (name.endsWith('/CenterPaymentService')) return { CenterPaymentService: { current: { configure() { calls.push('payment'); } } } };
         throw new Error(name);
@@ -33,10 +37,11 @@ function fixture(block = '', storage = new Map<string, string>()) {
     const net = {
         prepare: () => step('prepare'), connectServer: () => step('connect', true), closeSocket: () => calls.push('close'),
         removeCaller: (owner: object) => { owners.push(owner); calls.push('remove'); },
-        sendNow: async (request: any) => { owners.push(request.caller); await step('role'); request.callback({ loginStatus: 1 }); return true; },
+        sendNow: async (request: any) => { owners.push(request.caller); await step('role'); request.callback({ loginStatus }); return true; },
         configureReconnectLogin: (login: () => Promise<unknown>) => { reconnect = login; calls.push('reconnect'); },
     };
-    return { root, net, gate, calls, writes, owners, get reconnect() { return reconnect; } };
+    return { root, net, gate, calls, writes, owners, setLoginStatus: (status: number) => { loginStatus = status; },
+        get reconnect() { return reconnect; } };
 }
 test('login service stops every pending stage after disposal; late bootstrap/register never write state or credentials', async () => {
     for (const stage of ['bootstrap', 'account', 'recent', 'loginServer', 'enterServer', 'prepare', 'connect', 'role', 'register']) {
@@ -78,4 +83,16 @@ test('successful login preserves connection and reconnect owner after controller
     assert.equal(h.owners[0], h.root);
     assert.equal((await h.reconnect()).ok, true);
     assert.equal(h.owners[h.owners.length - 1], h.net);
+});
+
+test('角色重登录只接受明确成功，封禁结束本次会话', async () => {
+    const h = fixture();
+    await h.root.bootstrap();
+    assert.equal((await h.root.login('a', 'p', h.net)).ok, true);
+    h.setLoginStatus(0);
+    assert.equal((await h.reconnect()).ok, false);
+    h.setLoginStatus(LoginStatus.WEI_HU);
+    assert.equal((await h.reconnect()).ok, false);
+    h.setLoginStatus(LoginStatus.BAN);
+    assert.equal((await h.reconnect()).requiresLogin, true);
 });

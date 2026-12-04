@@ -78,6 +78,22 @@ test('映射出生区的城池引用，重复 campId 标签当场报错', () => 
     }), /重复 campId/);
 });
 
+test('编辑器 ID 的城池编号不是有效 campId 时拒载，不静默重排', () => {
+    const bad = { ...original,
+        cities: original.cities.map((city, index) => (index === 0 ? { ...city, label: '1-16' } : city)) };
+    assert.throws(() => campWorld.completeBigMapCampLayout(config, bad), /不是有效 campId/);
+    const badNumber = { ...original,
+        cities: original.cities.map((city, index) => (index === 0 ? { ...city, label: '999999' } : city)) };
+    assert.throws(() => campWorld.completeBigMapCampLayout(config, badNumber), /不是有效 campId/);
+});
+
+test('补齐新增城池时 label 回写为 campId，不用展示名', () => {
+    const partial = { ...original, cities: original.cities.slice(0, original.cities.length - 1) };
+    const completed = campWorld.completeBigMapCampLayout(config, partial);
+    assert.equal(completed.cities.length, config.cities.size);
+    for (const city of completed.cities) assert.equal(city.label, String(city.cityId));
+});
+
 test('缺失、非法和世界 ID 不匹配的布局返回 null，继续允许种子回退', async () => {
     const loader = loadLoader();
     assert.equal(await loader.loadBigMapLayout({ has: async () => false,

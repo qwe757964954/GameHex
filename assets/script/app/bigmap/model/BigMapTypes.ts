@@ -4,8 +4,8 @@
  *分层约定（见 `AGENTS.md` 架构硬约束）：规则全部落在 `model/`，`view/` 只做渲染编排，
  *`application/` 负责把配置、存档、冒险进度接进来。所以这里不 import 任何引擎/框架模块。
  *
- *唯一的模块依赖是 `./BigMapCitySchedule` 的类型（日程是配置的一部分，两者互相需要），
- *方向单向、且 BigMapCitySchedule 不反向 import 本文件。
+ *唯一的模块依赖是 `./BigMapCitySchedule` 的类型（日程是配置的一部分，两者互相需要）。
+ *这里只做 `import type`，运行时零依赖，因此 `BigMapCitySchedule` 反向引用本文件的枚举不成环。
  */
 import type { IBigMapCitySchedule } from './BigMapCitySchedule';
 
@@ -495,9 +495,64 @@ export interface IBigMapBaseState {
     readonly staminaAt: number;
 }
 
-/** 统一的动作结果：失败必有 `reason`，成功可带新状态。 */
+/** 缺料一项：给界面直接渲染（带中文名与差额），不用再解析字符串。 */
+export interface IBigMapMissingRes {
+    readonly res: BigMapResType;
+    /** 中文资源名（`bigmapResource.name`，缺表时退回 key）。 */
+    readonly label: string;
+    /** 还差多少（向上取整，>= 1）。 */
+    readonly amount: number;
+}
+
+/**
+ *建造 / 升级 / 搬移被拒的原因码。
+ *
+ * `model` 只回答「为什么被拒」，不决定说给谁听：玩家文案由
+ * `application/BigMapActionText` 统一翻译。配表或入参错误落 {@link Internal}，
+ * 只带日志细节，玩家侧给通用失败提示。
+ */
+export enum BigMapRejectCode {
+    /** 功能 / 建筑 / 升级未解锁；条件文案由 `BigMapUnlock` 产出，动作层原样透传。 */
+    Locked = 1,
+    BuildingMissing = 2,
+    CountLimit = 3,
+    PlotSpaceShort = 4,
+    PlotOutOfRange = 5,
+    PlotOccupied = 6,
+    SamePosition = 7,
+    QueueFull = 8,
+    ResourceShort = 9,
+    MaxLevel = 10,
+    Upgrading = 11,
+    MainLevelGate = 12,
+    PreBuildGate = 13,
+    QueueIdle = 14,
+    CoinNotEnough = 15,
+    /** 配表 / 存档 / 入参错误：`detail` 只进日志。 */
+    Internal = 16,
+}
+
+export type IBigMapReject =
+    | { readonly code: BigMapRejectCode.Locked; readonly reason: string }
+    | { readonly code: BigMapRejectCode.BuildingMissing }
+    | { readonly code: BigMapRejectCode.CountLimit; readonly name: string; readonly max: number }
+    | { readonly code: BigMapRejectCode.PlotSpaceShort }
+    | { readonly code: BigMapRejectCode.PlotOutOfRange }
+    | { readonly code: BigMapRejectCode.PlotOccupied }
+    | { readonly code: BigMapRejectCode.SamePosition }
+    | { readonly code: BigMapRejectCode.QueueFull }
+    | { readonly code: BigMapRejectCode.ResourceShort; readonly missing: readonly IBigMapMissingRes[] }
+    | { readonly code: BigMapRejectCode.MaxLevel }
+    | { readonly code: BigMapRejectCode.Upgrading }
+    | { readonly code: BigMapRejectCode.MainLevelGate; readonly mainLevel: number; readonly targetLevel: number }
+    | { readonly code: BigMapRejectCode.PreBuildGate; readonly name: string; readonly level: number }
+    | { readonly code: BigMapRejectCode.QueueIdle }
+    | { readonly code: BigMapRejectCode.CoinNotEnough; readonly need: number }
+    | { readonly code: BigMapRejectCode.Internal; readonly detail: string };
+
+/** 统一的动作结果：成功可带新状态，失败给原因码，不含玩家文案。 */
 export interface IBigMapActionResult {
     readonly ok: boolean;
-    readonly reason: string;
+    readonly reject: IBigMapReject | null;
     readonly state?: IBigMapBaseState;
 }

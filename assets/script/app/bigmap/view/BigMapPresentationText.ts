@@ -67,6 +67,8 @@ export const BIGMAP_PRESENTATION_TEXT = {
     harvest: '收取',
     /** 城池弹窗（蓝湖「城池弹窗3」）：增益效果段标题。 */
     buffTitle: '增益效果',
+    /** 排行榜 / 城主积分的文字前缀（设计稿里与数值分两段摆）。 */
+    scoreLabel: '积分',
     /** 弹窗底部那颗大按钮（设计稿写「进攻」，与旧面板的「攻打」是同一件事）。 */
     attack: '进攻',
     cannotAttack: '不可进攻',
@@ -111,25 +113,32 @@ export function formatBigMapRate(perHour: number): string {
  *并且不再把英文资源 key 拼进正文。
  */
 export function formatBigMapPlotDetail(detail: IBigMapPlotDetailView): string {
+    //倒计时归卡片状态行（`BigMapPlotCard.status`），正文只说进度与取消代价：
+    //同一张卡再写一次「建造中 · 剩余」会和卡头 / 状态行三处重复。
     if (detail.queueSlotIndex >= 0) {
-        return `建造中 · 剩余 ${formatBigMapDuration(detail.remainSeconds)}`
-            + `\n进度 ${Math.round(detail.progress * 100)}%`
+        return `进度 ${Math.round(detail.progress * 100)}%`
             + '\n取消将按原规则返还资源';
     }
     const lines: string[] = [];
     if (detail.resType !== '' && (detail.produceNow > 0 || detail.produceNext > 0)) {
-        if (detail.produceNow > 0) {
+        //满级取不到下一级产量（`produceNext = 0`）：只报当前产量，不能画成「1.2K/h → 0/h」。
+        if (detail.produceNow > 0 && detail.produceNext > 0) {
             const delta = detail.produceNext - detail.produceNow;
             lines.push(`产量 ${formatBigMapRate(detail.produceNow)} → ${formatBigMapRate(detail.produceNext)}`
                 + (delta > 0 ? `　+${formatBigMapRate(delta)}` : ''));
-        } else {
+        } else if (detail.produceNext > 0) {
             lines.push(`建成后产量 ${formatBigMapRate(detail.produceNext)}`);
+        } else {
+            lines.push(`产量 ${formatBigMapRate(detail.produceNow)}`);
         }
         if (detail.produceCap > 0) lines.push(`储存上限 ${detail.produceCap}`);
     }
     if (detail.attrBonus > 0) lines.push(`属性加成 +${(detail.attrBonus / 10).toFixed(1)}%`);
-    lines.push(`消耗　粮食 ${detail.costGrain}　木材 ${detail.costWood}　铁矿 ${detail.costIron}`);
-    lines.push(`耗时 ${formatBigMapDuration(detail.buildTime)}`);
+    //满级 / 取不到下一级成本时三项与耗时都是 0：整行不输出，避免「消耗 粮食 0… / 耗时 00:00」。
+    if (detail.costGrain > 0 || detail.costWood > 0 || detail.costIron > 0) {
+        lines.push(`消耗　粮食 ${detail.costGrain}　木材 ${detail.costWood}　铁矿 ${detail.costIron}`);
+    }
+    if (detail.buildTime > 0) lines.push(`耗时 ${formatBigMapDuration(detail.buildTime)}`);
     const pending = detail.preBuild.filter((pre) => !pre.done);
     if (pending.length > 0) {
         lines.push(`前置　${pending.map((pre) => `${pre.name} Lv.${pre.level}`).join('　')}`);

@@ -570,6 +570,28 @@ test('开战立即发出请求，失败回包解锁，成功回包才交接战�
     }
 });
 
+test('写请求在途时 Clear 仍清选中，详情弹窗不会关掉后被下一拍 publish 重开', async () => {
+    const h = create();
+    let finish!: (result: IBigMapActionFeedback) => void;
+    try {
+        const site = h.model.world.monsters[0];
+        assert.ok(site, '夹具世界必须至少有一只可点选的野怪');
+        h.intent({ kind: 'worldTap', hexId: site.anchorHexId });
+        assert.equal(h.controller.snapshot.ui.selectedMonsterId, site.instanceId);
+        h.model.requestHarvestAll = () => new Promise((resolve) => { finish = resolve; });
+        h.intent({ kind: 'harvestAll' });
+        assert.equal(h.controller.snapshot.ui.baseActionPending, true);
+        const published = h.snapshots.length;
+        h.intent({ kind: 'clear' });
+        assert.equal(h.controller.snapshot.ui.selectedMonsterId, 0, '写请求在途不影响关闭详情');
+        assert.equal(h.snapshots.length, published + 1, 'Clear 必须自己 publish 一次，页面才会收起弹窗');
+        finish({ ok: true, message: '' });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(h.controller.snapshot.ui.baseActionPending, false);
+        assert.equal(h.controller.snapshot.ui.selectedMonsterId, 0, '写请求结束后也不许把选中塞回来');
+    } finally { h.dispose(); }
+});
+
 test('切到基地只把镜头对准主城、不自动选中：首屏不被详情弹窗糊住', () => {
     const h = create();
     const recorder = {};

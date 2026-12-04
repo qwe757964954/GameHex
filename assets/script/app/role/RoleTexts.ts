@@ -50,8 +50,6 @@ export const ROLE_TEXTS = {
     /** 背包页签还没落地。 */
     bagTabMissing: '该页签还没移植到新版本',
 
-    /** 民兵菜单层「皮肤」页签（`TabMilitiaSkin` 未移植，老端是独立的 tab）。 */
-    tabSkinMissing: '皮肤功能还没移植到新版本',
 
     /** 宝物 / 天赋页读不到数据（离线或缓存为空）。 */
     artifactEmpty: '暂未获得宝物',

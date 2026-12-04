@@ -6,8 +6,10 @@ import {
     getZCMineIncomes,
     getZCAttackSkills,
     getZCTowerDefinitions,
+    type ZCAttackProfile,
     ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition,
 } from './ZCCombatCatalog';
+import type { ZCTowerDefinition } from './ZCPvpConfigCompiler';
 import { getPvpRuntimeRules, getZCLegacySkillEffectConfig, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import type { ZCLegacySkillEffectConfig } from './ZCLegacySkillEffect';
 import {
@@ -135,9 +137,9 @@ export interface ZCMatchConfig {
      */
     mineIncomes?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     /** 防御塔基础配置表（towerDefence）；缺省时模型按内置基础值回落。*/
-    towerDefinitions?: Readonly<Record<string, import('./ZCPvpConfigCompiler').ZCTowerDefinition>>;
+    towerDefinitions?: Readonly<Record<string, ZCTowerDefinition>>;
     /** 全量 pvpSkill 普攻/技能配置（供服务端 unitSkillIds 动态索引）。*/
-    attackSkills?: Readonly<Record<string, import('./ZCCombatCatalog').ZCAttackProfile>>;
+    attackSkills?: Readonly<Record<string, ZCAttackProfile>>;
     ownerHqMaxHp?: Readonly<Partial<Record<ZCOwner, number>>>;
     units: readonly ZCUnitDefinition[];
     /** 仅在正式对局入口启用，从主角行 soilderAddTime 冻结。*/

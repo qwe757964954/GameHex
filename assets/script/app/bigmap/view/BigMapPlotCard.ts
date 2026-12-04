@@ -18,6 +18,8 @@ export interface IBigMapPlotCardAction {
 
 /** 建筑卡的完整展示数据（Presenter 算好，视图只写节点）。 */
 export interface IBigMapPlotCardContent {
+    /** 选中格 hexId：确认态按它判断是否换了建筑，同名同等级的两座田不能混用。 */
+    readonly hexId: number;
     readonly name: string;
     readonly level: number;
     readonly targetLevel: number;
@@ -83,6 +85,17 @@ export class BigMapPlotCard extends Component {
     }
 
     /**
+     *收卡 / 切页时清掉确认态：下次打开同一座建筑必须重新点两下。
+     *
+     *卡片由 `BigMapPageLayout` 用 `node.active` 收放，收卡不会调用 `render(null)`；
+     *不复位的话「确认升级？」只是跟着节点藏起来，再点开时一下就执行了。
+     */
+    protected onDisable(): void {
+        this.confirmPending = false;
+        this.content = null;
+    }
+
+    /**
      *卡底只画一次：尺寸在 prefab 里是固定的（692×168），不必每帧重建 Graphics
      *（`Graphics` 每次重画都会重建顶点缓冲，500ms 一次的全量 refresh 里做这件事纯属浪费）。
      */
@@ -95,9 +108,8 @@ export class BigMapPlotCard extends Component {
 
     /** 全量覆盖：每次把每个槽位写一遍，不留上一座建筑的残值（复用同一实例）。 */
     render(content: IBigMapPlotCardContent | null): void {
-        //换了一座建筑 / 等级变了 ⇒ 上一次的「确认？」作废，否则会把 A 的确认态带到 B 身上。
-        if (this.confirmPending && (!content || !this.content
-            || content.name !== this.content.name || content.level !== this.content.level)) {
+        //换了一座建筑 ⇒ 上一次的「确认？」作废；只比 name / level 会让同名同等级的两座田共用确认态。
+        if (this.confirmPending && (!content || !this.content || content.hexId !== this.content.hexId)) {
             this.confirmPending = false;
         }
         this.content = content;
@@ -114,11 +126,10 @@ export class BigMapPlotCard extends Component {
         this.body.string = content.body;
         this.thumbnail.spriteFrame = content.icon;
         this.thumbnail.node.active = !!content.icon;
+        this.renderAction(this.primaryButton, this.primaryLabel, content.primary);
         if (this.confirmPending) {
             //`render` 每 500ms 跑一遍，不挡住的话「确认取消？」会被立刻冲回「取消建造」。
             this.primaryLabel.string = content.busy ? CONFIRM_CANCEL_TEXT : CONFIRM_UPGRADE_TEXT;
-        } else {
-            this.renderAction(this.primaryButton, this.primaryLabel, content.primary);
         }
         this.renderAction(this.secondaryButton, this.secondaryLabel, content.secondary);
     }

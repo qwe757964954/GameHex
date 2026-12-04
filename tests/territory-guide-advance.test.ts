@@ -31,6 +31,7 @@ import * as chapterSwitch from '../assets/script/app/territory/view/TerritoryCha
 import * as battleIntro from '../assets/script/app/territory/view/TerritoryBattleIntro';
 import * as territoryHomeFocus from '../assets/script/app/territory/model/TerritoryHomeFocus';
 import * as territoryGuideShake from '../assets/script/app/territory/model/TerritoryGuideShake';
+import * as territoryEvents from '../assets/script/app/territory/application/TerritoryEvents';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 
@@ -64,6 +65,10 @@ function loadPageClass(): any {
             // 页面里那句 `.cellId` / `.keepShaking` 会立刻炸「undefined 的属性」。
             if (name === '../territory/model/TerritoryHomeFocus') return territoryHomeFocus;
             if (name === '../territory/model/TerritoryGuideShake') return territoryGuideShake;
+            // 命令枚举也得给真模块：沙盒把未登记的 require 退成 `() => {}` 之后，
+            // `case TerritoryViewCommand.FocusCell` 变成「字符串 === 函数」⇒ 整条 `onCommand`
+            // 一个分支都不命中（表现为"回城不挪镜头"的假红，与本文件的断言毫无关系）。
+            if (name === '../territory/application/TerritoryEvents') return territoryEvents;
             if (name === '../../framework/event/EventMgr') {
                 return { EventMgr: { instance: { emit() {}, on() {}, offTarget() {} } } };
             }
@@ -125,18 +130,25 @@ function harness(): IHarness {
         moves.push(cellId);
         page.applyGuideShakeTarget(cellId);
     };
-    const state = (chapterId: number, pass: readonly number[], unlock: readonly number[] = [10, 20, 30]) => ({
+    const state = (
+        chapterId: number,
+        pass: readonly number[],
+        unlock: readonly number[] = [10, 20, 30],
+        sites: any[] = SITES,
+    ) => ({
         ready: true,
         chapterId,
         chapterCleared: false,
         chapterClearPending: false,
-        map: { sites: SITES, startCellId: 0 },
+        map: { sites, startCellId: 0 },
         stageByCell: STAGES,
         randomResourceOpenableCells: [],
         progress: {
             isCellUnlocked: (cellId: number) => unlock.includes(cellId),
             isAreaPassed: (cellId: number) => pass.includes(cellId),
             isDisabled: () => false,
+            // 这一组夹具的 `sites` 没有 `unlock` 字段 ⇒ 真实模型会判「前置已满足」。
+            isPrerequisitePending: () => false,
         },
         layout: {}, art: {}, detail: {},
         revealedCells: [], previewCells: [], victoryBattleCells: null,
@@ -167,6 +179,35 @@ test('★还该抖：状态刷新只做复核，不重设目标（重设 = 动�
     assert.deepEqual(h.moves, [10], '也不许重复滚镜头');
     // 抖动时钟没被重起：视图侧那句"同目标直接返回"就是靠这个（`setGuideShakeTarget` 根本没被调）。
     assert.equal(h.page.guideCell, 10);
+});
+
+test('★★待激活的关卡格被买下来 ⇒ 形态原地换代（整块 → 气泡），镜头一格都不挪', () => {
+    // 20 号格配了 buildingId = 一关的承载格（兄弟格是纯空地，指过去没有 UI 可抖）。
+    const withBuilding = [
+        { cellId: 10, type: 'stage' },
+        { cellId: 20, type: 'stage', buildingId: '69004' },
+        { cellId: 30, type: 'fixedResource' },
+    ];
+    const h = harness();
+    // 一格都没买 ⇒ 七档 ⓪ 落在 20（待激活），整块抖。
+    h.render(h.state(1, [], [], withBuilding));
+    assert.deepEqual(h.moves, [20], '镜头先落到"接下来要点的那一格"');
+    assert.deepEqual(h.targets, [[20, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile]],
+        '待激活的关卡格 ⇒ 整块抖');
+    h.targets.length = 0;
+    h.moves.length = 0;
+
+    // 买下 20：还是这一格，但价格换成了编号气泡 ⇒ 必须原地重挂成气泡抖。
+    h.render(h.state(1, [], [20], withBuilding));
+    assert.deepEqual(h.moves, [], '格子没变 ⇒ 镜头不许动');
+    assert.deepEqual(h.targets, [[20, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.LevelBubble]],
+        '形态换代要重挂一次（那一下重起表正是想要的：新形态从第一帧开始）');
+    assert.equal(h.page.guideMode, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.LevelBubble);
+
+    // 形态已经对了 ⇒ 后续刷新不许再重挂（否则动画永远停在第一帧）。
+    h.targets.length = 0;
+    h.render(h.state(1, [], [20], withBuilding));
+    assert.deepEqual(h.targets, [], '形态没变就别重设目标');
 });
 
 // ============================================================

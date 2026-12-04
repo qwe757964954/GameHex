@@ -16,15 +16,15 @@ import {
     bigMapStartBuild,
     bigMapTick,
     createBigMapBaseState,
-    type IBigMapMissingRes,
 } from '../assets/script/app/bigmap/model/BigMapBase';
-import type { IBigMapBaseState } from '../assets/script/app/bigmap/model/BigMapTypes';
+import type { IBigMapBaseState, IBigMapMissingRes } from '../assets/script/app/bigmap/model/BigMapTypes';
 import {
     formatBigMapDuration,
     formatBigMapPlotDetail,
     formatBigMapRate,
 } from '../assets/script/app/bigmap/view/BigMapPresentationText';
 import { loadBigMapConfig, makeUnlockContext } from './helpers/bigmap-fixtures';
+import { bigMapPlotDetailFixture } from './helpers/bigmap-view-state-fixture';
 
 const config = loadBigMapConfig();
 const NOW = 1_000_000;
@@ -47,7 +47,7 @@ function richState(): IBigMapBaseState {
     state = { ...state, res: { ...state.res, grain: 5000, wood: 5000, iron: 5000 } };
     const built = bigMapStartBuild(config, state, makeUnlockContext({ adventureChapter: 12 }),
         GRAIN_FIELD, bigMapPlotHexId(1, 1, 5), NOW);
-    assert.equal(built.ok, true, `夹具应能建出粮食田：${built.reason}`);
+    assert.equal(built.ok, true, '夹具应能建出粮食田');
     // 推到建造完成 + 累积一段产出（`stored` 非 0 才测得到 `storedRatio`）。
     return bigMapTick(config, built.state!, NOW + 100_000).state;
 }
@@ -128,4 +128,23 @@ test('详情正文：升级要能看到产量对比，不再只写「提升建�
     assert.match(text, /→/, '应出现「当前 → 升级后」对比');
     assert.doesNotMatch(text, /提升建筑等级与发展能力/, '旧模板文案必须退役');
     assert.doesNotMatch(text, /\bgrain\b|\bwood\b|\biron\b/, '正文不得漏英文资源 key');
+});
+
+test('满级建筑：不再把下一级产量当 0，也不再列 0 消耗与 00:00', () => {
+    const text = formatBigMapPlotDetail(bigMapPlotDetailFixture({
+        level: 10, targetLevel: 11, produceNow: 1200, produceNext: 0, produceCap: 14400, resType: 'grain',
+        canUpgrade: false, reason: '已满级', costGrain: 0, costWood: 0, costIron: 0, buildTime: 0,
+    }));
+    assert.equal(text.split('\n')[0], '产量 1.2K/h', '满级只能报当前产量，不能画「→ 0/h」');
+    assert.match(text, /储存上限 14400/);
+    assert.doesNotMatch(text, /消耗|耗时/, '满级没有下一级成本，0 行不该上屏');
+    assert.match(text, /已满级/);
+});
+
+test('建造中正文只留进度与返还提示，倒计时交给卡片状态行', () => {
+    const text = formatBigMapPlotDetail(bigMapPlotDetailFixture({
+        level: 0, targetLevel: 1, queueSlotIndex: 0, remainSeconds: 125, progress: 0.67,
+    }));
+    assert.equal(text, '进度 67%\n取消将按原规则返还资源');
+    assert.doesNotMatch(text, /建造中|剩余/, '卡头 / 状态行已有，正文不许再重复');
 });

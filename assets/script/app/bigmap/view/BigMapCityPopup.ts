@@ -7,6 +7,7 @@ import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../applicat
 import { HeadArt } from '../../HeadArt';
 import { spriteFramePath } from '../../ArtPaths';
 import { BIGMAP_AVATAR_EMPTY_TINT } from './BigMapTheme';
+import { BIGMAP_PRESENTATION_TEXT } from './BigMapPresentationText';
 
 const { ccclass, property } = _decorator;
 
@@ -21,13 +22,11 @@ export interface IBigMapCityPopupRank {
     readonly rank: number;
     readonly name: string;
     readonly score: string;
-    readonly avatar: SpriteFrame | null;
     readonly avatarId?: string;
 }
 
 /** 城池弹窗的全部展示数据（由 Presenter 算好，视图只写节点）。 */
 export interface IBigMapCityPopupContent {
-    readonly title: string;
     readonly openingText?: string;
     readonly buffs: readonly IBigMapCityPopupBuff[];
     readonly ranks: readonly IBigMapCityPopupRank[];
@@ -45,8 +44,21 @@ export interface IBigMapCityPopupContent {
 /** 弹窗内固定槽位数量 —— 与 prefab 里预先摆好的节点数一致，多出来的数据直接丢弃。 */
 const BIGMAP_CITY_POPUP_BUFF_SLOTS = 2;
 const BIGMAP_CITY_POPUP_RANK_SLOTS = 3;
-/** 排行榜每行「积分」前缀 —— 设计稿里是独立文本节点（与数值分两段）。 */
-const BIGMAP_CITY_POPUP_SCORE_LABEL = '积分';
+/** 空数据的保守形态：`render(null)` 也走全量覆盖，避免露出 prefab 里的设计稿占位。 */
+const EMPTY_CITY_POPUP_CONTENT: IBigMapCityPopupContent = {
+    openingText: '',
+    buffs: [],
+    ranks: [],
+    warScore: 0,
+    minOccupyScore: 0,
+    lordName: '',
+    lordScore: '',
+    lordAvatarId: '',
+    staminaCost: 0,
+    fightCaption: '',
+    fightEnabled: false,
+    hasPlayerActions: false,
+};
 
 /**
  *城池弹窗 —— 蓝湖「城池弹窗3」（山猫 2026-11-02 口径：「弹窗按照设计稿，尺寸按照设计稿 1:1」）。
@@ -84,7 +96,7 @@ const BIGMAP_CITY_POPUP_SCORE_LABEL = '积分';
 export class BigMapCityPopup extends PopupBase {
     static prefabPath = 'ui/BigMapCityPopup';
 
-    @property({ type: [Node], group: '排行榜', tooltip: 'Right/Rank0..2' }) private rankRoots: Node[] = [];
+    @property({ type: [Node], group: '排行榜', tooltip: 'Panel/Rank0..2' }) private rankRoots: Node[] = [];
     @property({ type: [Label], group: '排行榜' }) private rankNumbers: Label[] = [];
     @property({ type: [Label], group: '排行榜' }) private rankNames: Label[] = [];
     /**
@@ -101,6 +113,8 @@ export class BigMapCityPopup extends PopupBase {
     /** 积分数值（设计稿 x=607 起，左对齐）。 */
     @property({ type: [Label], group: '排行榜' }) private rankScoreValues: Label[] = [];
     @property({ type: [Sprite], group: '排行榜' }) private rankAvatars: Sprite[] = [];
+    /** 头像底图：`RankAvatar` 无帧时不渲染，压暗这一层才是真正的占位。 */
+    @property({ type: [Sprite], group: '排行榜' }) private rankAvatarBackdrops: Sprite[] = [];
     @property({ type: Node, group: '排行榜' }) private fullRankRoot: Node = null!;
 
     @property({ type: [Node], group: '增益效果' }) private buffRoots: Node[] = [];
@@ -108,10 +122,10 @@ export class BigMapCityPopup extends PopupBase {
     @property({ type: [Label], group: '增益效果' }) private buffDescs: Label[] = [];
     @property({ type: Label, group: '开放时间' }) private openingLabel: Label = null!;
 
-    @property({ type: Label, group: '战功', tooltip: 'Panel/Progress/Label：当前 / 最低占领战功' })
+    @property({ type: Label, group: '战功', tooltip: 'Panel/WarText：当前 / 最低占领战功' })
     private warScoreLabel: Label = null!;
     /** 战功填充条的 UITransform —— 直接拖组件，不走 `getComponent`（拖错在编辑器里就看得见）。 */
-    @property({ type: UITransform, group: '战功', tooltip: 'Panel/Progress/Fill 的 UITransform：按比例改宽度' })
+    @property({ type: UITransform, group: '战功', tooltip: 'Panel/WarFill 的 UITransform：按比例改宽度' })
     private warScoreFillTransform: UITransform = null!;
 
     @property({ type: Label, group: '城主' }) private lordNameLabel: Label = null!;
@@ -128,25 +142,25 @@ export class BigMapCityPopup extends PopupBase {
 
     /** 战功进度条槽的原始宽度（设计稿 `progress_02` = 250）—— 按比例改宽度时不能读被改过的值。 */
     private warScoreTrackWidth = 250;
-    /** 最近一次 render 的数据：`onOpen` 没带 userData 时用它兜底（先 open 后 render 的调用序）。 */
-    private pending: IBigMapCityPopupContent | null = null;
     private readonly rankAvatarIds: string[] = [];
     private avatarRevision = 0;
     private lordAvatarId: string | null = null;
+    /** prefab 里的默认城主立绘：有城主但拿不到头像时回退到它，避免人形区域整块空白。 */
+    private lordPersonDefault: SpriteFrame | null = null;
 
     protected onInit(): void {
         //prefab 已绑好 ⇒ 不判空：绑错应当场抛出来，判空只会把它变成静默死界面。
+        this.lordPersonDefault = this.lordPerson.spriteFrame;
         this.fightButton.node.on(Button.EventType.CLICK, this.handleFight, this);
         this.playerActionsButton.node.on(Button.EventType.CLICK, this.handlePlayerActions, this);
     }
 
     protected onOpen(userData?: IBigMapCityPopupContent): void {
-        this.render(userData ?? this.pending);
+        this.render(userData ?? null);
     }
 
     protected onClose(reason: PopupCloseReason): void {
         //点空白 / 手动关闭都要让世界页把选中态一起清掉，否则地图上会留着一座「选中但没弹窗」的城。
-        this.pending = null;
         this.avatarRevision += 1;
         this.rankAvatarIds.length = 0;
         this.lordAvatarId = null;
@@ -155,27 +169,26 @@ export class BigMapCityPopup extends PopupBase {
 
     /** 全量覆盖：每次都把每个槽位的文本写一遍，不留上一座城的残值。 */
     render(content: IBigMapCityPopupContent | null): void {
-        if (!content) return;
-        this.pending = content;
-        this.playerActionsButton.node.active = content.hasPlayerActions ?? false;
-        this.renderBuffs(content.buffs);
-        this.renderRanks(content.ranks);
-        this.openingLabel.string = content.openingText ?? '';
+        const data = content ?? EMPTY_CITY_POPUP_CONTENT;
+        this.playerActionsButton.node.active = data.hasPlayerActions ?? false;
+        this.renderBuffs(data.buffs);
+        this.renderRanks(data.ranks);
+        this.openingLabel.string = data.openingText ?? '';
         this.openingLabel.node.active = this.openingLabel.string !== '';
-        this.renderWarScore(content.warScore, content.minOccupyScore);
-        const hasLord = content.lordName !== '';
-        this.lordNameLabel.string = content.lordName;
+        this.renderWarScore(data.warScore, data.minOccupyScore);
+        const hasLord = data.lordName !== '';
+        this.lordNameLabel.string = data.lordName;
         this.lordNameLabel.node.active = hasLord;
-        this.lordScoreLabel.string = hasLord && content.lordScore !== ''
-            ? `${BIGMAP_CITY_POPUP_SCORE_LABEL} ${formatCityScore(content.lordScore)}` : '';
+        this.lordScoreLabel.string = hasLord && data.lordScore !== ''
+            ? `${BIGMAP_PRESENTATION_TEXT.scoreLabel} ${formatCityScore(data.lordScore)}` : '';
         this.lordScoreRoot.active = hasLord;
-        this.renderLordAvatar(hasLord ? content.lordAvatarId ?? '' : '');
+        this.renderLordAvatar(hasLord ? data.lordAvatarId ?? '' : '', hasLord);
         this.emptyLordLabel.node.active = !hasLord;
-        this.fightLabel.string = content.fightCaption;
+        this.fightLabel.string = data.fightCaption;
         this.fightButton.node.active = hasLord;
-        this.fightButton.interactable = content.fightEnabled;
-        const hasCost = content.staminaCost > 0;
-        this.staminaLabel.string = hasCost ? String(content.staminaCost) : '';
+        this.fightButton.interactable = data.fightEnabled;
+        const hasCost = data.staminaCost > 0;
+        this.staminaLabel.string = hasCost ? String(data.staminaCost) : '';
         this.staminaLabel.node.active = hasCost;
         this.staminaIcon.node.active = hasCost;
     }
@@ -194,76 +207,83 @@ export class BigMapCityPopup extends PopupBase {
         for (let index = 0; index < BIGMAP_CITY_POPUP_RANK_SLOTS; index += 1) {
             const row = ranks[index];
             const root = this.rankRoots[index];
-            if (root) root.active = !!row;
+            const avatar = this.rankAvatars[index];
+            const backdrop = this.rankAvatarBackdrops[index];
             //槽位空掉时必须把文本清掉：节点虽然隐藏，但复用同一实例时残值会留着，
             //一旦节点重新显示就会闪出上一座城的名字/积分（复用型弹窗的老坑）。
             if (!row) {
+                root.active = false;
                 this.rankAvatarIds[index] = '';
-                this.rankAvatars[index].spriteFrame = null;
+                avatar.spriteFrame = null;
+                backdrop.color = AVATAR_EMPTY_TINT;
                 this.rankNumbers[index].string = '';
                 this.rankNames[index].string = '';
                 this.rankScoreTags[index].string = '';
                 this.rankScoreValues[index].string = '';
                 continue;
             }
+            root.active = true;
             this.rankNumbers[index].string = String(row.rank);
             this.rankNames[index].string = row.name;
             //「积分」和数值是两个节点（设计稿 x=553 / x=607 两段），拆开才能对上蓝湖的对齐。
-            this.rankScoreTags[index].string = BIGMAP_CITY_POPUP_SCORE_LABEL;
+            this.rankScoreTags[index].string = BIGMAP_PRESENTATION_TEXT.scoreLabel;
             this.rankScoreValues[index].string = formatCityScore(row.score);
-            const avatar = this.rankAvatars[index];
-            if (avatar) {
-                const avatarId = row.avatarId ?? '';
-                if (!avatarId || this.rankAvatarIds[index] !== avatarId) {
-                    this.rankAvatarIds[index] = avatarId;
-                    avatar.spriteFrame = row.avatar;
-                    if (avatarId) void this.loadRankAvatar(index, avatarId, this.avatarRevision);
-                }
-                //没有头像时把底图（设计稿 `组 3` 那张灰圆底）压暗当占位，不留空白洞。
-                avatar.color = avatar.spriteFrame ? AVATAR_TINT : AVATAR_EMPTY_TINT;
+            const avatarId = row.avatarId ?? '';
+            if (!avatarId || this.rankAvatarIds[index] !== avatarId) {
+                this.rankAvatarIds[index] = avatarId;
+                avatar.spriteFrame = null;
+                backdrop.color = AVATAR_EMPTY_TINT;
+                if (avatarId) void this.loadRankAvatar(index, avatarId, this.avatarRevision);
+            } else {
+                //没有头像时压暗的是底图：`RankAvatar` 无帧根本不渲染，改它的 color 不会生效。
+                backdrop.color = avatar.spriteFrame ? AVATAR_TINT : AVATAR_EMPTY_TINT;
             }
         }
     }
 
     private async loadRankAvatar(index: number, avatarId: string, revision: number): Promise<void> {
         let frame: SpriteFrame | null = null;
-        const assets = this.assets;
         try {
+            const assets = this.assets;
             frame = await HeadArt.loadHeadFrame(avatarId, (name, root) =>
                 assets.load(spriteFramePath(root, name), SpriteFrame));
         } catch (error) {
             console.warn('[BigMapCityPopup] 排行头像加载失败', error);
         }
         if (!this.isValid || revision !== this.avatarRevision || this.rankAvatarIds[index] !== avatarId) return;
-        const avatar = this.rankAvatars[index];
-        avatar.spriteFrame = frame;
-        avatar.color = frame ? AVATAR_TINT : AVATAR_EMPTY_TINT;
+        this.rankAvatars[index].spriteFrame = frame;
+        this.rankAvatarBackdrops[index].color = frame ? AVATAR_TINT : AVATAR_EMPTY_TINT;
     }
 
-    private renderLordAvatar(avatarId: string): void {
-        if (this.lordAvatarId === avatarId) return;
-        this.lordAvatarId = avatarId;
-        this.lordPerson.spriteFrame = null;
-        this.lordPerson.node.active = false;
-        if (avatarId) void this.loadLordAvatar(avatarId, this.avatarRevision);
+    private renderLordAvatar(avatarId: string, hasLord: boolean): void {
+        if (this.lordAvatarId !== avatarId) {
+            this.lordAvatarId = avatarId;
+            this.lordPerson.spriteFrame = this.lordPersonDefault;
+            this.lordPerson.node.active = hasLord && this.lordPersonDefault !== null;
+            if (avatarId) void this.loadLordAvatar(avatarId, this.avatarRevision);
+            return;
+        }
+        //同一城主重渲染：不动已加载的帧，只按「是否有人占据 / 是否有可画形象」恢复可见性。
+        this.lordPerson.node.active = hasLord && this.lordPerson.spriteFrame !== null;
     }
 
     private async loadLordAvatar(avatarId: string, revision: number): Promise<void> {
-        const assets = this.assets;
         let frame: SpriteFrame | null = null;
         try {
+            const assets = this.assets;
             frame = await HeadArt.loadHeadFrame(avatarId, (name, root) =>
                 assets.load(spriteFramePath(root, name), SpriteFrame));
         } catch (error) {
             console.warn('[BigMapCityPopup] 城主形象加载失败', error);
         }
         if (!this.isValid || revision !== this.avatarRevision || this.lordAvatarId !== avatarId) return;
-        this.lordPerson.spriteFrame = frame;
-        this.lordPerson.node.active = frame !== null;
+        //加载失败时回退到 prefab 的默认立绘：有城主却整块空白比「通用剪影」更糟。
+        this.lordPerson.spriteFrame = frame ?? this.lordPersonDefault;
+        this.lordPerson.node.active = this.lordPerson.spriteFrame !== null;
     }
 
     private renderWarScore(warScore: number, minScore: number): void {
-        this.warScoreLabel.string = `${warScore}/${minScore}`;
+        this.warScoreLabel.string = `${formatCityScore(String(warScore))}/${formatCityScore(String(minScore))}`;
         const ratio = minScore > 0 ? Math.min(1, Math.max(0, warScore / minScore)) : 0;
         //按比例改宽度而不是改 scale：填充图两端是圆角，缩放会把圆角拉扁。
         this.warScoreFillTransform.setContentSize(this.warScoreTrackWidth * ratio, this.warScoreFillTransform.height);
@@ -273,11 +293,9 @@ export class BigMapCityPopup extends PopupBase {
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
     }
 
-    private handleFight(): void {
-        this.sendIntent({ kind: BigMapIntent.Primary });
-    }
+    private handleFight(): void { this.sendIntent({ kind: BigMapIntent.Primary }); }
     private handlePlayerActions(): void { this.sendIntent({ kind: BigMapIntent.CampRoles }); }
 }
 
-const AVATAR_TINT = Color.WHITE.clone();
+const AVATAR_TINT = Object.freeze(new Color(255, 255, 255, 255));
 const AVATAR_EMPTY_TINT = BIGMAP_AVATAR_EMPTY_TINT;

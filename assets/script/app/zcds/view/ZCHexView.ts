@@ -237,12 +237,19 @@ const UNKNOWN_RESOURCE_ICON_RATIO = 0.7;
 const BUILDING_ICON_SCALE = 0.612;
 
 /**
- * 按建筑类型再乘的基准倍率（叠在 `BUILDING_ICON_SCALE` 之上），目前只登记 `mine` ×1.1。
+ * 按建筑类型再乘的基准倍率（叠在 `BUILDING_ICON_SCALE` 之上）：`mine` ×1.1、`hq` ×1.11。
+ *
+ * `hq` 那条（2026-12-04「基地的大小要和兵营大小一致」）：主城经宽度归一后可见宽 63px，
+ * 而兵营一张都没归一、按自己的图宽画（`barracks-default` 114 宽 ⇒ 69.8px），同屏主城最小一号。
+ * 只放大主城 ×1.11 ⇒ 63 → ≈70px，与默认兵营图齐平；**不**把 barracks 登记进
+ * `ZC_BUILDING_BASE_WIDTH`，那会把几十张 `barracks-<卡名>` 一起改尺寸。
+ *
  * 走同一张表 ⇒ 激活弹入、生成抖动、复位、选点阶段自动一致；不要改贴图或 prefab 尺寸
  * （外观 `SpriteFrame` 直取，prefab 的 scale 一帧就被 `applyBuildingScale` 覆盖）。
  */
 const BUILDING_ICON_TYPE_SCALE: Readonly<Partial<Record<ZCBuildingType, number>>> = {
     mine: 1.1,
+    hq: 1.11,
 };
 
 /**
@@ -263,6 +270,59 @@ export function zcBuildingWidthRatio(
     const base = ZC_BUILDING_BASE_WIDTH[building];
     if (!base || base <= 0) return 1;
     return base / frameWidth;
+}
+
+/**
+ * 主角复活徽标的直径（px，与 `ZCGameHex.prefab` 的 `RespawnBadge` / `Ring` 同值）。
+ *
+ * 2026-12-04 需求：「图标大小要和生产金币的大小相近，只能略大一点」。产金飘字的金币图标是
+ * `ZCGameFloatText.prefab` 的 `GoldIcon` 30×30（`ZCFloatTextView.GOLD_ICON_HALF_SIZE = 15`）
+ * ⇒ 徽标取 34：头像 30（与金币等大）、外圈进度环只冒 2px 出来。
+ */
+export const RESPAWN_BADGE_SIZE = 34;
+
+/**
+ * 徽标可见底边 ↔ 建筑可见顶的间距（px）：2026-12-04「位于基地的上方 2px，不要遮挡基地建筑」。
+ */
+export const RESPAWN_BADGE_GAP = 2;
+
+/**
+ * 徽标圆心 Y（格心坐标系）= `建筑顶 + 间距 + 半个徽标`。
+ *
+ * 非有限值原样返回（宁可不动也别把徽标写到 NaN 上，那会让节点整个消失且零报错）。
+ * 纯函数、零 `cc`，用例直接断言。
+ */
+export function zcRespawnBadgeCenterY(
+    buildingTopY: number,
+    size: number = RESPAWN_BADGE_SIZE,
+    gap: number = RESPAWN_BADGE_GAP,
+): number {
+    if (!Number.isFinite(buildingTopY)) return buildingTopY;
+    const half = (Number.isFinite(size) && size > 0 ? size : RESPAWN_BADGE_SIZE) * 0.5;
+    const space = Number.isFinite(gap) ? gap : RESPAWN_BADGE_GAP;
+    return buildingTopY + space + half;
+}
+
+/**
+ * 价格数字「刚买得起」时的一次弹跳时长（秒）。
+ *
+ * 2026-12-04 需求：「战斗中的金币充足时，切换成可购买状态时，数字跳动一次做切换动画」——
+ * 可开发格的价格数字在金币不足时是暗金色，够了才转白；颜色变化在 0.15s 节流里几乎是瞬间的，
+ * 靠这一下缩放把「这格现在买得起了」讲清楚。只弹数字，不弹整格（整格缩放归激活 / 生成两条通道）。
+ */
+export const ZC_HEX_PRICE_PULSE_SECONDS = 0.26;
+
+/** 弹跳峰值倍率：够醒目又不至于顶到旁边那半行金币图标（数字半宽 21.5 + 图标半宽 14 ≈ 间距）。*/
+export const ZC_HEX_PRICE_PULSE_PEAK = 1.2;
+
+/**
+ * 价格数字弹跳倍率：`progress` 0→1 走一个正弦半波（1 → 峰值 → 1）。
+ *
+ * 纯函数、零 `cc`：越界 / 非有限值一律回 1（宁可不动也别把数字缩没）。
+ */
+export function zcPricePulseScale(progress: number): number {
+    if (!Number.isFinite(progress) || progress <= 0 || progress >= 1) return 1;
+    return 1 + (ZC_HEX_PRICE_PULSE_PEAK - 1) * Math.sin(Math.PI * progress);
 }
 
 /**
@@ -799,6 +859,16 @@ export class ZCHexView extends Component {
     private developableSpawnOpacity: UIOpacity | null = null;
     /** 上一帧的 `canDevelop`（用于识别「这一格刚被点亮」那一拍）。*/
     private lastCanDevelop = false;
+    /**
+     * 价格数字弹跳的起点（秒，视觉时钟）；null = 没在播。金币由不足转充足那一拍钉上。
+     * 与 `developableSpawnStartedAt` 同一套：状态挂视图、渲染世界只维护「哪些格还要每帧推」。
+     */
+    private pricePulseStartedAt: number | null = null;
+    /**
+     * 上一帧的「买得起」；`null` = 这一格还没看过（首帧只记基线，否则开局整场齐跳）。
+     * 只有 `false → true` 的上升沿才触发，花钱退回不够不跳。
+     */
+    private priceAffordable: boolean | null = null;
     /** 是否已经记过首帧基线；false = 还没渲染过，本帧只记状态、不起生成动画。*/
     private developableBootstrapped = false;
     /** 地块节点的布局位置（渲染层建视图时给的）。 翻面动效的 Y 上移必须绕它做偏移 —— `setPosition(0, lift, 0)` 会把整格挪到棋盘原点。 */
@@ -1029,6 +1099,10 @@ export class ZCHexView extends Component {
         this.developableSpawnStartedAt = null;
         this.lastCanDevelop = false;
         this.developableBootstrapped = false;
+        // 价格数字弹跳同理：上一局弹到一半被回收 ⇒ 数字带着 1.2 倍回来，新局一直是歪的。
+        this.pricePulseStartedAt = null;
+        this.priceAffordable = null;
+        this.applyPricePulse(1);
         // 懒挂的 `UIOpacity` 是节点级组件：复用回来的节点上可能已经挂着它（上一局播到一半
         // 被回收 ⇒ 透明度停在 0）。这里直接从 `buildingLayer` 上重新认领一份，别只信字段。
         this.developableSpawnOpacity = this.buildingLayer.getComponent(UIOpacity) ?? null;
@@ -1771,8 +1845,9 @@ export class ZCHexView extends Component {
             ? Color.WHITE
             : ZCHexView.UNCONFIRMED_HQ_COLOR);
         // 与正式对局同一基准缩放（`applyBuildingScale` 是唯一写入口）：选点不调 `applyActivationFx`，
-        // 不显式设就停在 prefab 的 `_lscale = 0.9`。类型倍率必须复位成 1：上一局是金矿会大 10%。
-        this.buildingTypeScale = 1;
+        // 不显式设就停在 prefab 的 `_lscale = 0.9`。类型倍率必须按 `hq` 重新取（不是写死 1）：
+        // 上一局是金矿会大 10%，而主城自己也有 ×1.11，写死 1 会让选点比局内小一圈。
+        this.buildingTypeScale = BUILDING_ICON_TYPE_SCALE[ZCBuildingType.Hq] ?? 1;
         // 类型同样显式写 `hq`：宽度归一化要按主城基准宽算，上一局若是兵营/金矿（不登记 = 1），
         // 不复位会让选点阶段的主城停在「不归一」的尺寸（比正式对局大一圈）。
         this.buildingType = ZCBuildingType.Hq;
@@ -2099,6 +2174,31 @@ export class ZCHexView extends Component {
     }
 
     /**
+     * 把徽标摆在「建筑可见顶 + 2px」之上，别压住基地（2026-12-04）。
+     *
+     * 建筑顶按**当前帧**现算：`BuildingIcon` 是 `_sizeMode = TRIMMED` ⇒ 画出来就是 `rect`，
+     * 顶 = 节点 y + `rect.height` × 节点 `scaleY` / 2。主城在 `base_main`(155) / `hq-base`(121)
+     * 之间换图、或再调 `BUILDING_ICON_TYPE_SCALE` 都会自动跟着走，不在 prefab 里钉死一个 y。
+     * 帧缺失（桩 / 还没换图）⇒ 不搬，停在 prefab 的默认位。
+     */
+    private placeRespawnBadge(): void {
+        const badge = this.respawnBadge;
+        // 常态关着：`renderContent` 会对全场每一格都调一次，没复活就不该做这几下取属性。
+        if (!badge || !badge.active) return;
+        const sprite = this.buildingSprite;
+        const node = sprite?.node;
+        const rect = sprite?.spriteFrame?.rect;
+        const position = node?.position;
+        const scale = node?.scale;
+        if (!node || !rect || !position || !scale) return;
+        if (!(rect.height > 0) || !Number.isFinite(scale.y)) return;
+        const top = position.y + rect.height * scale.y * 0.5;
+        const y = zcRespawnBadgeCenterY(top);
+        if (!Number.isFinite(y) || badge.position.y === y) return;
+        badge.setPosition(badge.position.x, y, 0);
+    }
+
+    /**
      * 复活环每帧推进（0.15s 静态刷新跟不上 3 秒倒计时，每跳 5% 肉眼可见）。
      * 返回是否还在显示；复活结束那一刻
      * `captainRespawns` 里就没有这一格了，下一次 `render` 会关掉徽标。
@@ -2253,6 +2353,9 @@ export class ZCHexView extends Component {
         // 换帧 ⇒ 宽度归一化因子变了，必须就地重写缩放：`applyActivationFx` 本拍读到的还是上一张帧的宽度，
         // 主城从 `hq-base`(103) 换到 `base_main`(174) 时会先大一号再缩回去。
         this.applyBuildingScale(this.lastActivationFx ? this.lastActivationFx.buildingPopScale : 1);
+        // 换帧 / 换缩放 ⇒ 建筑可见顶跟着变，复活徽标要重新贴到「顶 + 2px」。
+        // 只能放在这里而不是 `renderCaptainRespawn`：那一拍还拿不到本帧的 `spriteFrame`（它在这之后才写）。
+        this.placeRespawnBadge();
 
         // 兵力资源点（`unit_cap`）走格内骨骼、不走图标 / 文字；领取后 `neutralResourceId` 被清空
         // ⇒ 走下面的分支自动收掉。三元里给 `&&` 加括号，裸写会被 TS 解析成语法错误。
@@ -2356,6 +2459,56 @@ export class ZCHexView extends Component {
         this.iconLabel.color = towerItem
             ? (!towerLocked && !towerAffordable ? ZCHexView.INSUFFICIENT_GOLD_COLOR : ZC_CLIENT_COLORS.white)
             : this.contentTextColor(state, effectiveCanDevelop, affordable);
+        // 只在「可开发格」的买得起边上弹：塔价另有一套 `towerAffordable`，语义不同不掺在一起。
+        this.watchPricePulse(!towerItem && effectiveCanDevelop, affordable, now);
+    }
+
+    /**
+     * 价格数字弹跳的触发（`false → true` 那一拍才算）。
+     *
+     * 必须是上升沿：金币一路涨上去的中间帧不该反复弹；开局首帧 `priceAffordable === null`
+     * 只记基线（否则一进对局所有买得起的格子一起跳）。动效本体在 `advancePricePulse`。
+     */
+    private watchPricePulse(priced: boolean, affordable: boolean, now: number): void {
+        const wasAffordable = this.priceAffordable;
+        this.priceAffordable = affordable;
+        if (!priced || !affordable || wasAffordable !== false) return;
+        this.pricePulseStartedAt = now;
+        this.applyPricePulse(0);
+    }
+
+    /** 价格数字弹跳是否还在播（渲染世界据此把它挂进逐帧集合，与血条白条同一套机制）。*/
+    isPricePulsing(): boolean {
+        return this.pricePulseStartedAt !== null;
+    }
+
+    /**
+     * 每帧推进价格数字弹跳；播完（或本来没在播）复位成 1 并返回 false。
+     * 挂 `renderDynamic`：0.26s 的弹跳走 0.15s 静态刷新只剩两帧，会变成「跳一下就没」。
+     */
+    advancePricePulse(now: number): boolean {
+        const startedAt = this.pricePulseStartedAt;
+        if (startedAt === null) return false;
+        const progress = (now - startedAt) / ZC_HEX_PRICE_PULSE_SECONDS;
+        if (!(progress < 1)) {
+            this.pricePulseStartedAt = null;
+            this.applyPricePulse(1);
+            return false;
+        }
+        this.applyPricePulse(progress);
+        return true;
+    }
+
+    /**
+     * 价格数字缩放的唯一写入口（`IconLabel` 节点，prefab 里 `_lscale = 1`）。
+     * 只动这一颗节点：整格缩放归激活 / 生成两条通道，混进去会互相覆盖。
+     */
+    private applyPricePulse(progress: number): void {
+        const node = this.iconLabel && this.iconLabel.node;
+        if (!node || !node.isValid) return;
+        const scale = zcPricePulseScale(progress);
+        if (node.scale.x === scale && node.scale.y === scale) return;
+        node.setScale(scale, scale, 1);
     }
 
     private alignTowerPrice(show: boolean): void {

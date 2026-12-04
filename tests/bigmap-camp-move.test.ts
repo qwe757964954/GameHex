@@ -18,6 +18,8 @@ import ts from 'typescript';
 import {
     BIGMAP_CAMP_MOVE_TEXT,
     BIGMAP_CAMP_MOVE_TYPE,
+    BigMapCampMoveStatus,
+    formatBigMapCampMoveMessage,
     isBigMapCampMoveSucceeded,
     isBigMapCampPos,
     normalizeBigMapCampMoveRequest,
@@ -352,7 +354,7 @@ test('Presenter：迁城未确认仍重拉服务端事实，CmdTips 拒绝不重
     assert.deepEqual(await pendingRejected, { ok: false, status: 'rejected' });
     assert.equal(rejected.gameRefreshes.count, 0);
 
-    // Controller 端端到端验证：rejected 不发第二条 Toast，failed/offline/moved 查 BIGMAP_CAMP_MOVE_TEXT 播报。
+    // Controller 端端到端验证：rejected 不发第二条 Toast，failed/offline/moved 按状态查文案播报。
     const wired = makePresenter();
     const controller = new BigMapController(wired.presenter, {
         context: createControllerContext(),
@@ -404,7 +406,7 @@ test('Presenter：迁城未确认仍重拉服务端事实，CmdTips 拒绝不重
             await new Promise((resolve) => setImmediate(resolve));
             assert.deepEqual(
                 JSON.parse(JSON.stringify(commands.slice(countBeforeOffline))).at(-1),
-                { kind: 'feedback', ok: false, message: BIGMAP_CAMP_MOVE_TEXT.offline },
+                { kind: 'feedback', ok: false, message: formatBigMapCampMoveMessage(BigMapCampMoveStatus.Offline) },
             );
         } finally {
             nextCtrl.dispose();

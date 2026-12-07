@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { loadTsModule } from './helpers/cc-sandbox';
+import * as TerritoryHeroRewardSource from '../assets/script/app/territory/view/TerritoryHeroReward';
 import {
     TERRITORY_HERO_BADGE_FADE_SECONDS,
     TERRITORY_HERO_BADGE_GROW_SECONDS,
     TERRITORY_HERO_BADGE_HOLD_SECONDS,
     TERRITORY_HERO_BADGE_TOTAL_SECONDS,
     TERRITORY_HERO_FLIGHT_MAX_COUNT,
+    TERRITORY_HERO_FLIGHT_MIN_COUNT,
     TERRITORY_HERO_FLIGHT_SECONDS,
     TERRITORY_HERO_FLIGHT_STAGGER,
     collectTerritoryHeroRewards,
@@ -18,6 +21,7 @@ import {
     territoryHeroFlightCountOf,
     territoryHeroFlightFx,
     territoryHeroFlightTotalSeconds,
+    writeTerritoryHeroFlightFx,
     type ITerritoryHeroBadgeItem,
     type ITerritoryHeroUpgradeState,
 } from '../assets/script/app/territory/view/TerritoryHeroReward';
@@ -100,10 +104,30 @@ test('落地时刻与总时长对齐：最后一枚落地即整批收工（按�
     const count = 4;
     assert.equal(territoryHeroFlightTotalSeconds(count), territoryHeroFlightArriveAt(count - 1, count));
     assert.ok(territoryHeroFlightArriveAt(1, count) > territoryHeroFlightArriveAt(0, count));
-    assert.equal(territoryHeroFlightCountOf(1), 2, '一格只有一种经验也别只飞孤零零一枚');
+    assert.equal(TERRITORY_HERO_FLIGHT_MIN_COUNT, 2);
+    assert.equal(territoryHeroFlightCountOf(1), TERRITORY_HERO_FLIGHT_MIN_COUNT, '一格只有一种经验也别只飞孤零零一枚');
     assert.equal(territoryHeroFlightCountOf(4), TERRITORY_HERO_FLIGHT_MAX_COUNT);
     assert.equal(territoryHeroFlightCountOf(100), TERRITORY_HERO_FLIGHT_MAX_COUNT, '钳到上限');
-    assert.equal(territoryHeroFlightCountOf(NaN), 2);
+    assert.equal(territoryHeroFlightCountOf(NaN), TERRITORY_HERO_FLIGHT_MIN_COUNT);
+});
+
+test('飞行帧零分配入口：与带返回值的版本逐字段相等，并原地覆盖同一个 sink', () => {
+    const sink = { progress: 0, arcRatio: 0, scale: 0, opacity: 0 };
+    let written = 0;
+    for (let index = 0; index < 6; index += 1) {
+        for (let t = 0; t <= 0.75; t += 0.02) {
+            const expected = territoryHeroFlightFx(t, index, 6);
+            assert.equal(writeTerritoryHeroFlightFx(t, index, 6, sink), expected !== null,
+                `${t}s / 第 ${index} 枚的「有没有画面」必须与分配版一致`);
+            if (!expected) continue;
+            written += 1;
+            assert.equal(sink.progress, expected.progress);
+            assert.equal(sink.arcRatio, expected.arcRatio);
+            assert.equal(sink.scale, expected.scale);
+            assert.equal(sink.opacity, expected.opacity);
+        }
+    }
+    assert.ok(written > 0, '样本必须真的覆盖到有画面的帧');
 });
 
 // ============================================================
@@ -143,25 +167,29 @@ test('进度条：脏 from 钳到 [0,1]，非法 elapsed 一律 null', () => {
     assert.equal(territoryHeroBadgeFrame(0.5, NaN), null);
 });
 
-test('仅本次新达成入队：领奖前已可升级 / 本次没凑齐 / 满级都不播', () => {
+test('入队口径：本次新达成必播；本来就够、这次又掉了它的碎片也再演一遍（满了定格）', () => {
     const base = {
-        priority: 0, cardOwned: 6, cardNeed: 10, iconResId: 18003,
+        priority: 0, cardOwned: 6, cardNeed: 10, iconResId: 18003, touched: false,
         canUpgradeBefore: false, canUpgradeAfter: true, maxedOrUnconfigured: false,
     };
     const states: ITerritoryHeroUpgradeState[] = [
         { ...base, cardId: 'A' },
-        { ...base, cardId: 'B', canUpgradeBefore: true },   // 领奖前就满了 ⇒ 不重复播
-        { ...base, cardId: 'C', canUpgradeAfter: false },   // 本次没凑齐 ⇒ 不播
-        { ...base, cardId: 'D', maxedOrUnconfigured: true },// 满级 / 没配 ⇒ 不播
-        { ...base, cardId: 'E', priority: -1, cardOwned: 9, cardNeed: 10 },
+        // 领奖前就够、这次又掉了它的碎片 ⇒ 要再演一次（2026-12-07 口径；经验不触发）
+        { ...base, cardId: 'B', cardOwned: 10, canUpgradeBefore: true, touched: true },
+        // 领奖前就够、这次奖励跟它没关系 ⇒ 不播，否则一格碎片会连播一堆老卡
+        { ...base, cardId: 'C', cardOwned: 10, canUpgradeBefore: true },
+        { ...base, cardId: 'D', canUpgradeAfter: false },   // 本次没凑齐 ⇒ 不播
+        { ...base, cardId: 'E', maxedOrUnconfigured: true, touched: true }, // 满级 / 没配 ⇒ 不播
+        { ...base, cardId: 'F', priority: -1, cardOwned: 9, cardNeed: 10 },
     ];
     const items = detectTerritoryHeroBadges(states);
-    assert.deepEqual(items.map((item) => item.cardId), ['E', 'A'], '按 priority 排好，只留新达成');
+    assert.deepEqual(items.map((item) => item.cardId), ['F', 'A', 'B'], '按 priority 排好');
     assert.equal(items[0].from, 0.9, '进度起点 = 9/10');
     assert.equal(items[1].from, 0.6, '进度起点 = 6/10');
+    assert.equal(items[2].from, 1, '碎片早就够 ⇒ 起点就是满格，没有进度变化动画');
     assert.equal(items[1].iconResId, 18003);
     assert.deepEqual(detectTerritoryHeroBadges([]), []);
-    assert.equal(detectTerritoryHeroBadges([{ ...base, cardId: 'F', cardNeed: 0 }])[0].from, 1,
+    assert.equal(detectTerritoryHeroBadges([{ ...base, cardId: 'G', cardNeed: 0 }])[0].from, 1,
         'need 为 0 时直接从满开始');
 });
 
@@ -221,12 +249,153 @@ test('② 随机格：补一段飞行，但绝不替换原有喷发 + 合成读�
     assert.match(view, /convertToNodeSpaceAR\(world/, '世界坐标换算留在视图');
 });
 
-test('② 飞行视图：纯函数时间轴 + 池化，落地只通知一次', () => {
+test('② 飞行视图：prefab 预挂节点 + 纯函数时间轴 + 池化，逐帧零分配', () => {
     const flight = body(FLIGHT);
-    assert.match(flight, /territoryHeroFlightFx\(/, '曲线取 model 真源');
+    assert.match(flight, /@ccclass\('TerritoryHeroFlight'\)/, '改成挂在 prefab 根上的 Component');
+    assert.match(flight, /@property\(\{ type: \[Sprite\]/, '8 枚槽位由 prefab 预挂、Inspector 可调');
+    assert.doesNotMatch(flight, /new Node\(/, '节点不再由代码创建');
+    assert.doesNotMatch(flight, /\.addComponent\(/, '组件不再由代码拼');
+    assert.match(flight, /bindIcons\(\)/, 'play 入口绑定 prefab 预挂的 Sprite / UIOpacity');
+    assert.match(flight, /writeTerritoryHeroFlightFx\(/, '曲线取 model 真源（零分配 sink 入口）');
     assert.match(flight, /territoryHeroFlightArriveAt\(/, '按显式到达时刻判落地');
+    assert.doesNotMatch(flight, /lerp\(/, '贝塞尔展开成多项式，不再逐枚 4 次 lerp');
     assert.match(flight, /this\.landed = true/, '本批只通知一次，别把按钮连抖 8 次');
     assert.doesNotMatch(flight, /tween\(/, '池化节点不挂 tween');
+});
+
+test('② 飞行视图行为：读 prefab 预挂的 8 套槽位，起跳几何、收工与复用都对', () => {
+    class FakeNode {
+        name: string;
+        active = true;
+        isValid = true;
+        layer = 1;
+        children: FakeNode[] = [];
+        parent: FakeNode | null = null;
+        position = { x: 0, y: 0, z: 0 };
+        scale = { x: 1, y: 1, z: 1 };
+        private readonly components = new Map<Function, any>();
+        constructor(name = '') { this.name = name; }
+        setParent(parent: FakeNode) { this.parent = parent; parent.children.push(this); }
+        addComponent(Ctor: new () => any) {
+            const component = new Ctor();
+            component.node = this;
+            this.components.set(Ctor, component);
+            return component;
+        }
+        getComponent(Ctor: Function) { return this.components.get(Ctor) ?? null; }
+        setPosition(x: number, y: number, z: number) { this.position = { x, y, z }; }
+        setScale(x: number, y: number, z: number) { this.scale = { x, y, z }; }
+    }
+    class FakeSprite {
+        static SizeMode = { CUSTOM: 0, RAW: 2 };
+        node!: FakeNode;
+        spriteFrame: unknown = null;
+    }
+    class FakeUIOpacity { node!: FakeNode; opacity = 255; }
+    class FakeComponent { node!: FakeNode; }
+
+    const loaded = loadTsModule<{ TerritoryHeroFlight: new () => any }>(FLIGHT, {
+        modules: {
+            cc: {
+                _decorator: { ccclass: () => (value: any) => value, property: () => () => undefined },
+                Component: FakeComponent,
+                Sprite: FakeSprite,
+                UIOpacity: FakeUIOpacity,
+            },
+            '/TerritoryHeroReward': TerritoryHeroRewardSource,
+        },
+    });
+    assert.deepEqual(loaded.unresolved, [], '桩表必须完整：任何兜底都等于在测空气');
+
+    // 模拟 prefab：根 + 8 个槽位（Sprite + UIOpacity 预挂，顺序即飞行序）。
+    const root = new FakeNode('TerritoryHeroFlight');
+    root.active = false;
+    const icons: FakeSprite[] = [];
+    for (let index = 0; index < TERRITORY_HERO_FLIGHT_MAX_COUNT; index += 1) {
+        const slot = new FakeNode(`HeroRewardFlightSlot_${index}`);
+        slot.setParent(root);
+        slot.active = false;
+        icons.push(slot.addComponent(FakeSprite));
+        slot.addComponent(FakeUIOpacity);
+    }
+    const flight = new loaded.exports.TerritoryHeroFlight();
+    flight.node = root;
+    flight.icons = icons;
+    const slotNodes = (): FakeNode[] => root.children;
+    assert.equal(slotNodes().length, TERRITORY_HERO_FLIGHT_MAX_COUNT, 'prefab 预挂满批槽位，运行时不建节点');
+
+    let landed = 0;
+    const entries = [{ frame: 'a' }, { frame: 'b' }];
+    assert.equal(flight.play({ x: 100, y: 50 }, { x: 300, y: -400 }, entries, () => { landed += 1; }), true);
+    assert.equal(flight.node.active, true);
+
+    const first = slotNodes()[0];
+    assert.equal(first.position.x, 100 - 6, '第 0 枚左偏 6px');
+    assert.equal(first.position.y, 50 + 16, '起点再抬 16px');
+    assert.equal(first.scale.x, 0.7, '出场 0.7 倍');
+    assert.equal(first.getComponent(FakeUIOpacity).opacity, 255);
+    assert.equal(slotNodes()[1].active, false, '第 1 枚还在错峰窗口里');
+    assert.equal(slotNodes()[4].active, false, '2 种奖励只飞 4 枚，后 4 槽一律收起');
+    assert.equal(slotNodes()[4].getComponent(FakeSprite).spriteFrame, null);
+
+    let steps = 0;
+    while (flight.step(1 / 60) && steps < 300) steps += 1;
+    assert.ok(steps < 300, '1/60 步进必须在 5s 内收工');
+    assert.equal(landed, 1, '整批只通知一次落地');
+    assert.equal(flight.node.active, false);
+    assert.ok(slotNodes().every((slot) => !slot.active), '收工后不许留残影');
+
+    // 下一批更小：多出来的槽位要收起并清图，别把上一批的图标传出池。
+    assert.equal(flight.play({ x: 0, y: 0 }, { x: 100, y: 100 }, [{ frame: 'a' }], null), true);
+    assert.equal(slotNodes()[2].active, false);
+    assert.equal(slotNodes()[2].getComponent(FakeSprite).spriteFrame, null);
+
+    // 下一批更大：8 枚直接用满（prefab 已备好，不再建节点）。
+    const many = Array.from({ length: TERRITORY_HERO_FLIGHT_MAX_COUNT }, (_, index) => ({ frame: `f${index}` }));
+    flight.play({ x: 0, y: 0 }, { x: 100, y: 100 }, many, null);
+    assert.equal(slotNodes().length, TERRITORY_HERO_FLIGHT_MAX_COUNT);
+});
+
+test('② 飞行 prefab：根 inactive + 8 个槽位预挂 Sprite / UIOpacity，脚本字段绑定满批', () => {
+    const data = JSON.parse(src('assets/resources/ui/territory/TerritoryHeroFlight.prefab'));
+    const rootIndex = data.findIndex((entry: any) => entry?.__type__ === 'cc.Node' && entry._parent === null);
+    assert.ok(rootIndex >= 0, 'prefab 里找不到根节点');
+    const root = data[rootIndex];
+    assert.equal(root._name, 'TerritoryHeroFlight');
+    assert.equal(root._active, false, '池化实例初始收起');
+
+    const componentsOf = (node: any): any[] =>
+        (node._components ?? []).map((ref: { __id__: number }) => data[ref.__id__]);
+    const children = (root._children ?? []).map((ref: { __id__: number }) => data[ref.__id__]);
+    assert.equal(children.length, TERRITORY_HERO_FLIGHT_MAX_COUNT, '按满批预挂 8 套槽位');
+    for (const child of children) {
+        const components = componentsOf(child);
+        const sprite = components.find((comp) => comp.__type__ === 'cc.Sprite');
+        const transform = components.find((comp) => comp.__type__ === 'cc.UITransform');
+        assert.ok(sprite, `${child._name} 缺 cc.Sprite`);
+        assert.ok(components.some((comp) => comp.__type__ === 'cc.UIOpacity'), `${child._name} 缺 cc.UIOpacity`);
+        assert.equal(sprite._sizeMode, 0, 'CUSTOM：尺寸由 UITransform 定');
+        assert.equal(sprite._isTrimmedMode, false, 'CUSTOM 尺寸必须关裁剪');
+        assert.equal(sprite._spriteFrame, null, '图由 play() 注入');
+        assert.equal(transform._contentSize.width, 56);
+        assert.equal(transform._contentSize.height, 56);
+    }
+
+    const script = componentsOf(root).find((comp) => !String(comp.__type__).startsWith('cc.'));
+    assert.ok(script, '根上必须挂 TerritoryHeroFlight 组件');
+    assert.equal((script.icons ?? []).length, TERRITORY_HERO_FLIGHT_MAX_COUNT, 'icons 绑定满批 8 个 Sprite');
+    for (const ref of script.icons) {
+        assert.equal(data[ref.__id__].__type__, 'cc.Sprite', 'icons 必须指向 Sprite 组件');
+    }
+});
+
+test('② 页面 prefab 已把 heroFlightPrefab 绑到实际飞行 prefab（uuid 与 meta 一致）', () => {
+    const meta = JSON.parse(src('assets/resources/ui/territory/TerritoryHeroFlight.prefab.meta'));
+    const page = JSON.parse(src('assets/resources/ui/main/MainTerritoryMap.prefab'));
+    const owner = page.find((entry: any) => entry && entry.heroFlightPrefab);
+    assert.ok(owner, 'MainTerritoryMap 里的 TerritoryMapView 必须绑 heroFlightPrefab');
+    assert.equal(owner.heroFlightPrefab.__uuid__, meta.uuid, '绑定的 uuid 必须与飞行 prefab 的 meta 一致');
+    assert.equal(owner.heroFlightPrefab.__expectedType__, 'cc.Prefab');
 });
 
 test('③ 页面：任何来源的领奖都查一次新达成，且纯表现不接管结算', () => {
@@ -253,7 +422,7 @@ test('③ 徽标视图：串行队列 + 排在七格之上 + 不用 cc.ProgressB
     assert.doesNotMatch(badge, /ProgressBar|tween\(/, '按宽度重画，不用 ProgressBar / tween');
 });
 
-test('③ 数据源：组合层注入、预测叠加判新达成，不反向读两次背包', () => {
+test('③ 数据源：组合层注入、预测叠加判可升级，不反向读两次背包', () => {
     const composition = body(COMPOSITION);
     assert.match(composition, /setHeroProgressSource\(new TerritoryHeroProgressSource\(\)\)/,
         '由 bootstrap 注入，领地页不反向 import app/card');
@@ -263,5 +432,12 @@ test('③ 数据源：组合层注入、预测叠加判新达成，不反向读�
         'after 用「当前背包 + 本次增量」预测');
     assert.match(source, /createItemCounter\(\)/, '背包计数真源');
     assert.match(source, /sortLineupCards\(/, '排序复用卡库唯一真源');
+    // 「这次喂到它身上没有」：只认碎片专属 id（2026-12-07 追加口径：种族经验不触发）。
+    assert.match(source, /deltas\.has\(fragmentId\)/, '碎片命中');
+    assert.doesNotMatch(source, /deltas\.has\((armyExpId|generalExpId)\)/,
+        '种族经验（兵种 / 通用）不参与触发 —— 经验通用，一批会连播一堆卡');
+    assert.doesNotMatch(source, /armyExpItemId|generalExpItemId/,
+        '数据源不再读经验 id 做触发判断');
+    assert.match(source, /touched: entry\.touched/, '判定摘要要把 touched 带过去');
     assert.doesNotMatch(source, /settleRewards|showRewards/, '数据源不碰发奖');
 });

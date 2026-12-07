@@ -32,7 +32,7 @@
 import {
     COMMON_ART_ROOT,
 } from '../ArtPaths';
-import type { ActivityBoxPhase } from './LayerActivityTable';
+import { ActivityBoxPhase } from './LayerActivityTable';
 
 /** 标题横幅所在目录（复用工程既有的 `image/common/ui/panel/title_02.png`）。 */
 export const ACTIVITY_TITLE_ART_ROOT = COMMON_ART_ROOT;
@@ -89,8 +89,8 @@ export const ACTIVITY_TITLE_ART = 'ui/panel/title_02';
 
 /** 宝箱三态 → 图 key。 */
 export function boxArtKey(phase: ActivityBoxPhase): string {
-    if (phase === 'taken') return 'boxTaken';
-    return phase === 'claimable' ? 'boxClaimable' : 'boxLocked';
+    if (phase === ActivityBoxPhase.Taken) return 'boxTaken';
+    return phase === ActivityBoxPhase.Claimable ? 'boxClaimable' : 'boxLocked';
 }
 
 /** 按钮配色 → 图 key（FGUI 多颜色二级按钮的四档）。 */

@@ -36,7 +36,13 @@ import type { ILeagueMemberActions } from './LeagueTable';
 const { ccclass, property } = _decorator;
 
 /** 浮层上的 5 个操作（键 = `LeagueTexts.LEAGUE_OPS_LABELS` / `ILeagueMemberActions` 对齐）。 */
-export type LeagueOpsAction = 'show' | 'toLeader' | 'toAdmin' | 'unAdmin' | 'kick';
+export enum LeagueOpsAction {
+    Show = 'show',
+    ToLeader = 'toLeader',
+    ToAdmin = 'toAdmin',
+    UnAdmin = 'unAdmin',
+    Kick = 'kick',
+}
 
 @ccclass('LeagueOpsBar')
 export class LeagueOpsBar extends Component {
@@ -110,11 +116,11 @@ export class LeagueOpsBar extends Component {
         if (this.bound) return;
         this.bound = true;
 
-        this.onClick(this.showButton, 'show');
-        this.onClick(this.toLeaderButton, 'toLeader');
-        this.onClick(this.toAdminButton, 'toAdmin');
-        this.onClick(this.unAdminButton, 'unAdmin');
-        this.onClick(this.kickButton, 'kick');
+        this.onClick(this.showButton, LeagueOpsAction.Show);
+        this.onClick(this.toLeaderButton, LeagueOpsAction.ToLeader);
+        this.onClick(this.toAdminButton, LeagueOpsAction.ToAdmin);
+        this.onClick(this.unAdminButton, LeagueOpsAction.UnAdmin);
+        this.onClick(this.kickButton, LeagueOpsAction.Kick);
         // 点空白 = 只收起，不派发任何操作
         this.onClick(this.clickMask, null);
     }

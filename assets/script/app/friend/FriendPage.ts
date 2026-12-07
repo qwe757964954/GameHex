@@ -35,7 +35,7 @@ import {
     FRIEND_ROW_TEXTS,
     FRIEND_TEXTS,
 } from './FriendTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

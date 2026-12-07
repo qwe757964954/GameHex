@@ -27,7 +27,7 @@ test('阵容页排除所有金矿类型，保留其余卡且不改动原阵型',
     assert.equal(cards.length, 4);
 });
 
-test('状态优先于品质和等级：已上阵、已解锁、有碎片未解锁、未获得', () => {
+test('状态优先于品质和等级：可解锁、已上阵、已解锁、有碎片未解锁、未获得', () => {
     const cards = [card('missing', 4), card('fragments', 3), card('unlocked', 2), card('deployed')];
     const levels = new Map([['deployed', 1], ['unlocked', 20], ['fragments', 0]]);
     const fragments = new Map([['unlocked', { owned: 100 }], ['fragments', { owned: 1 }]]);
@@ -87,4 +87,24 @@ test('可升级的卡排在最前，已上阵的也不例外（判据与条目�
     const locked = new Map([['not-enough', { owned: 30, need: 10, maxed: false, upgradeable: true }]]);
     assert.deepEqual(sort([card('locked'), card('deployed')], new Set(['deployed']),
         new Map([['locked', 0], ['deployed', 5]]), locked), ['deployed', 'locked']);
+});
+
+test('可解锁的 0 级卡排到最前（不动可升级组的位次），碎片够但经验不够的不算', () => {
+    const cards = [card('deployed', 4), card('upgradeable'), card('unlockable'), card('fragments')];
+    const levels = new Map([['deployed', 5], ['upgradeable', 3], ['unlockable', 0], ['fragments', 0]]);
+    const fragments = new Map([
+        ['upgradeable', { owned: 10, need: 10, maxed: false, upgradeable: true, unlockReady: false }],
+        // 解锁条件（碎片 + 经验）都满足 ⇒ 可解锁，排到已上阵之前。
+        ['unlockable', { owned: 15, need: 15, maxed: false, upgradeable: true, unlockReady: true }],
+        // 有碎片但经验还差：仍是「解锁中」，留在最后。
+        ['fragments', { owned: 9, need: 15, maxed: false, upgradeable: false, unlockReady: false }],
+    ]);
+    assert.deepEqual(sort(cards, new Set(['deployed']), levels, fragments),
+        ['upgradeable', 'unlockable', 'deployed', 'fragments']);
+    // 可解锁组内部同样按品质降序，再按职业序 —— 与其它组同一套比较器。
+    const tie = [card('low', 2), card('high', 4)];
+    const tieLevels = new Map([['low', 0], ['high', 0]]);
+    const tieFragments = new Map(tie.map(item =>
+        [item.id, { owned: 15, need: 15, maxed: false, upgradeable: true, unlockReady: true }]));
+    assert.deepEqual(sort(tie, new Set(), tieLevels, tieFragments), ['high', 'low']);
 });

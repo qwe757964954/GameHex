@@ -354,7 +354,11 @@ export function territoryCloudFillWaveOpacity(
 }
 
 /** 「这一章通关了 ⇒ 整片雾收掉」这一拍该做什么，见 {@link territoryCloudClearAction}。 */
-export type TerritoryCloudClearAction = 'none' | 'animate' | 'instant';
+export enum TerritoryCloudClearAction {
+    None = 'none',
+    Animate = 'animate',
+    Instant = 'instant',
+}
 
 /**
  * 判断通关时该散雾还是直接收掉。
@@ -367,9 +371,9 @@ export function territoryCloudClearAction(
     animate: boolean,
     resolved: boolean,
 ): TerritoryCloudClearAction {
-    if (!cleared) return 'none';
-    if (resolved) return 'none';
-    return animate ? 'animate' : 'instant';
+    if (!cleared) return TerritoryCloudClearAction.None;
+    if (resolved) return TerritoryCloudClearAction.None;
+    return animate ? TerritoryCloudClearAction.Animate : TerritoryCloudClearAction.Instant;
 }
 
 /** 一个二维点（只在本文件与视图之间传递，不引 `cc`）。 */
@@ -1128,6 +1132,10 @@ function revealedCoverCells(
  * 所以「一朵白云 ↔ 一个影子、间隔固定」由美术图本身保证（用户 2026-11-27 第 5 条）。
  */
 export interface ITerritoryCloudSlot {
+    /** 平铺列号（与 {@link row} 组成稳定 key，供视图差量复用节点；同格重复时由视图加序号）。 */
+    readonly column: number;
+    /** 平铺排号。 */
+    readonly row: number;
     readonly x: number;
     readonly y: number;
     /** 这一朵压住的**未解锁**格（升序）。空数组 = 未解锁区边缘「多出来的那一朵」。 */
@@ -1243,7 +1251,7 @@ export function territoryCloudSlots(
     for (const [cellId, point] of points) {
         if (!point) continue;
         const x = Number(point.x);
-        // 与 `TerritoryCloudView.placeCloud` 同口径：`point.y` 是格根，云重心落在**格面中心**。
+        // 与 `TerritoryCloudView.startDissolve` 同口径：`point.y` 是格根，云重心落在**格面中心**。
         const y = Number(point.y) + HEX_GRID_CONTENT_LIFT;
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
         const hidden = !revealed.has(cellId);
@@ -1384,7 +1392,14 @@ export function territoryCloudSlots(
         for (const info of infos) {
             if (info.buries) continue;
             if (info.covered.length > 0) {
-                out.push({ x, y: info.y + offsetY, cells: info.covered, variant: variantAt(x, info.y) });
+                out.push({
+                    column,
+                    row: info.row,
+                    x,
+                    y: info.y + offsetY,
+                    cells: info.covered,
+                    variant: variantAt(x, info.y),
+                });
                 ys.push(info.y);
                 for (const cellId of info.covered) claimed.add(cellId);
                 continue;
@@ -1396,7 +1411,14 @@ export function territoryCloudSlots(
             // `|列 − 中间列| × 步长 === |x − 包围盒中心|` ⇒ 收口判据直接用 x，不必再算列号。
             if (outside && Math.abs(x - centerX) / stepX > limitOf(info.y)) continue;
             // 装饰云一样会让位：前沿那一圈大半是一格没压住、却实实在在盖在已解锁地块上的。
-            out.push({ x, y: info.y + offsetY, cells: [], variant: variantAt(x, info.y) });
+            out.push({
+                column,
+                row: info.row,
+                x,
+                y: info.y + offsetY,
+                cells: [],
+                variant: variantAt(x, info.y),
+            });
             ys.push(info.y);
         }
         ys.sort((a, b) => a - b);
@@ -1477,7 +1499,13 @@ export function territoryCloudSlots(
         // 连「最浅」都深过上限 ⇒ 这一格干脆不补（见 FALLBACK_KISS 常量）。
         if (bestOver > TERRITORY_CLOUD_FALLBACK_KISS_PX - TERRITORY_CLOUD_KISS_PX) continue;
         const hit = coveredAt(bestX, bestY);
+        const fallbackColumn = Math.round((bestX - startX) / stepX);
+        const fallbackRow = Math.round(
+            (bestY - (startY + (fallbackColumn % 2 === 1 ? stagger : 0))) / stepY,
+        );
         out.push({
+            column: fallbackColumn,
+            row: fallbackRow,
             x: bestX,
             y: bestY + offsetY,
             cells: hit.length > 0 ? hit : [cell.id],

@@ -647,7 +647,7 @@ test('D2 `LeaguePage.onEntranceClick` 按 key 分发到**所有**已落地面板
         assert.ok(page, `${entrance.key} 没在 PAGE_OF 里登记页面类`);
         assert.ok(code.includes(`import { ${page} } from './${page}'`), `没 import ${page}`);
         assert.ok(code.includes(`void ${page}.open(`), `onEntranceClick 里没 open ${page}`);
-        assert.ok(code.includes(`case '${entrance.key}':`), `分发里没有 ${entrance.key} 分支`);
+        assert.ok(code.includes(`case LeagueEntranceKey.${entrance.key}:`), `分发里没有 ${entrance.key} 分支`);
     }
     // 反向：`PAGE_OF` 不许比入口表多（多出来的就是死分支，改了名也不会有人发现）
     assert.equal(Object.keys(PAGE_OF).length, LEAGUE_ENTRANCES.length, 'PAGE_OF 与入口表条数必须一致');

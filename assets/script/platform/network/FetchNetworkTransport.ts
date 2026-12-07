@@ -6,7 +6,11 @@ export interface FetchNetworkTransportOptions {
 }
 
 /** 运行时实际可用的 HTTP 能力。 */
-type HttpCapability = 'fetch' | 'xhr' | 'none';
+enum HttpCapability {
+    Fetch = 'fetch',
+    Xhr = 'xhr',
+    None = 'none',
+}
 
 /** fetch 尚未收到响应即被网络/CORS 拒绝；响应体错误不得触发代理重发。 */
 class FetchConnectionError extends Error {}
@@ -29,7 +33,7 @@ export class FetchNetworkTransport implements NetworkTransport {
 
     async requestJson<T = unknown>(request: NetworkRequest): Promise<T> {
         const capability = this.httpCapability();
-        if (capability === 'none') {
+        if (capability === HttpCapability.None) {
             throw new Error(
                 '网络请求失败：当前运行环境没有可用的 HTTP 实现（fetch 与 XMLHttpRequest 均不存在）',
             );
@@ -71,7 +75,7 @@ export class FetchNetworkTransport implements NetworkTransport {
 
     private requestJsonOnce<T>(request: NetworkRequest, capability: HttpCapability): Promise<T> {
         const timeoutMs = request.timeoutMs ?? this.defaultTimeoutMs;
-        if (capability === 'fetch') {
+        if (capability === HttpCapability.Fetch) {
             const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
             return this.withTimeout<T>(
                 this.readFetchJson(request, controller) as Promise<T>,
@@ -188,9 +192,9 @@ export class FetchNetworkTransport implements NetworkTransport {
     }
 
     private httpCapability(): HttpCapability {
-        if (typeof fetch === 'function') return 'fetch';
-        if (typeof XMLHttpRequest === 'function') return 'xhr';
-        return 'none';
+        if (typeof fetch === 'function') return HttpCapability.Fetch;
+        if (typeof XMLHttpRequest === 'function') return HttpCapability.Xhr;
+        return HttpCapability.None;
     }
 
     /**
@@ -200,7 +204,7 @@ export class FetchNetworkTransport implements NetworkTransport {
      * 不挡住会把环境缺 fetch 误报成目标站未开 CORS。
      */
     private shouldUseLocalProxy(request: NetworkRequest, capability: HttpCapability): boolean {
-        if (capability !== 'fetch') return false;
+        if (capability !== HttpCapability.Fetch) return false;
         if (request.method && request.method !== 'GET') return false;
         if (!/^https?:\/\//i.test(request.url)) return false;
         if (request.url.startsWith(this.localProxyOrigin)) return false;

@@ -297,18 +297,15 @@ export class ZCUnitView extends Component {
 
     /** 当前宿主注入的本局只读资源表；独立预览未注入时使用占位表现。*/
     private presentationArt: IZCBattlePresentationArt | null = null;
-    private presentationOwner: object | null = null;
 
-    setPresentationArt(art: IZCBattlePresentationArt, owner: object): void {
+    setPresentationArt(art: IZCBattlePresentationArt): void {
         this.presentationArt = art;
-        this.presentationOwner = owner;
     }
 
     /** 销毁期释放对预制体、材质和本局资源表的引用，不触碰可能已失效的子节点。*/
     protected onDestroy(): void {
         this.visualPrefab = null;
         this.presentationArt = null;
-        this.presentationOwner = null;
         this.outlineCopyMaterial = null;
         this.visualNode = null;
         this.outlineCopyNode = null;
@@ -349,8 +346,8 @@ export class ZCUnitView extends Component {
         if (!this.deferredPrefabRequested) {
             this.deferredPrefabRequested = true;
             ZCUnitView.reportMissingPrefab(definition);
-            if (this.presentationOwner) {
-                EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, definition.unitId, this.presentationOwner);
+            if (this.presentationArt) {
+                EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, definition.unitId);
             }
         }
         return null;

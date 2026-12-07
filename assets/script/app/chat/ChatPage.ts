@@ -55,7 +55,7 @@ import {
 import { CHAT_TEXTS, channelTitle, formatText } from './ChatTexts';
 import { FriendTabButton } from '../friend/FriendTabButton';
 import { CacheMgr } from '../net/CacheMgr';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

@@ -435,7 +435,12 @@ export function sortKeyOf(row: SevenDayListRowEvent, state: ISevenDayServerState
 // ============================================================
 
 /** 任务行的四态（对应 FGUI「任务状态」控制器的四个 page）。 */
-export type SevenDayTaskState = 'undone' | 'goto' | 'claimable' | 'taken';
+export enum SevenDayTaskState {
+    Undone = 'undone',
+    Goto = 'goto',
+    Claimable = 'claimable',
+    Taken = 'taken',
+}
 
 /**
  * 任务行状态。
@@ -451,14 +456,18 @@ export function taskStateOf(
 ): SevenDayTaskState {
     const server = state.tasks.get(row.resId);
     if (server) {
-        if (server.rewardState === SEVEN_DAY_STATE_FINISH) return 'claimable';
-        if (server.rewardState === SEVEN_DAY_STATE_REWARDED) return 'taken';
+        if (server.rewardState === SEVEN_DAY_STATE_FINISH) return SevenDayTaskState.Claimable;
+        if (server.rewardState === SEVEN_DAY_STATE_REWARDED) return SevenDayTaskState.Taken;
     }
-    return row.goto > 0 ? 'goto' : 'undone';
+    return row.goto > 0 ? SevenDayTaskState.Goto : SevenDayTaskState.Undone;
 }
 
 /** 任务行的三态。 */
-export type SevenDayShopState = 'free' | 'buyable' | 'soldOut';
+export enum SevenDayShopState {
+    Free = 'free',
+    Buyable = 'buyable',
+    SoldOut = 'soldOut',
+}
 
 /**
  * 商品行状态。
@@ -472,21 +481,25 @@ export function shopStateOf(
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
 ): SevenDayShopState {
     const buyTimes = state.shops.get(row.id) ?? 0;
-    if (row.limit > 0 && buyTimes >= row.limit) return 'soldOut';
-    if (row.cost <= 0) return 'free';
-    return 'buyable';
+    if (row.limit > 0 && buyTimes >= row.limit) return SevenDayShopState.SoldOut;
+    if (row.cost <= 0) return SevenDayShopState.Free;
+    return SevenDayShopState.Buyable;
 }
 
 /** 宝箱的三态（对应 FGUI「状态」控制器）。 */
-export type SevenDayBoxState = 'locked' | 'claimable' | 'taken';
+export enum SevenDayBoxState {
+    Locked = 'locked',
+    Claimable = 'claimable',
+    Taken = 'taken',
+}
 
 /** 宝箱状态：积分够 + 没领过 = 可领取。 */
 export function boxStateOf(
     box: ISevenDayPointRow,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
 ): SevenDayBoxState {
-    if (state.takenBoxIds.indexOf(box.resId) >= 0) return 'taken';
-    return state.point >= box.point ? 'claimable' : 'locked';
+    if (state.takenBoxIds.indexOf(box.resId) >= 0) return SevenDayBoxState.Taken;
+    return state.point >= box.point ? SevenDayBoxState.Claimable : SevenDayBoxState.Locked;
 }
 
 /**

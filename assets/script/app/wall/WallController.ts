@@ -31,8 +31,7 @@ export class WallController extends ControllerBase {
         void this.load();
     }
 
-    private readonly onIntent = (intent: WallIntentEvent, source: object): void => {
-        if (source !== this.caller) return;
+    private readonly onIntent = (intent: WallIntentEvent): void => {
         if (intent.kind === WallIntent.Item) {
             this.emit({ kind: WallOutput.Item, id: intent.id });
             return;
@@ -151,6 +150,6 @@ export class WallController extends ControllerBase {
     }
 
     private emit(output: WallOutputEvent): void {
-        EventMgr.instance.emit(WallEvent.Output, output, this);
+        EventMgr.instance.emit(WallEvent.Output, output);
     }
 }

@@ -34,7 +34,7 @@ import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { getGuidePortraitAsset, type GuideDialogLine } from '../model/GuideDialogConfig';
 import type { GuideMaskType } from '../model/GuideStepConfig';
-import { fitGuidePortrait, guideDialogBottom, guideHintMotion, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideFocusHintText, guideHintMotion, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
 import { formatGuideContent } from './GuideDialogText';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 
@@ -97,10 +97,11 @@ const PORTRAIT_RIGHT_INSET = 0;
 const PORTRAIT_FOCUS_GAP = 8;
 
 /**
- * 「点击高亮区域」气泡比焦点上沿再高多少（px）。
+ * 气泡（`mapHint`）比焦点上沿再高多少（px）。
  *
  * 用户 2026-11-17 第 16 条 ②：原来 140 飘得太远，气泡跟手指之间空出一大截，
  * 看着不像在说同一件事 ⇒ 下移 80，落到手指 icon 上方一点点。
+ * 2026-12-07 起只有少数几步还有气泡（文案见 `guideFocusHintText`），这个距离不变。
  */
 const HINT_ABOVE_FOCUS = 60;
 
@@ -266,6 +267,13 @@ export class GuideDialogView extends Component {
     private focusShapeDrawnHex = false;
     /** 当前焦点要一起圈进来的附加节点（关卡编号气泡等），没配就是空数组。 */
     private focusExtra: readonly Node[] = NO_FOCUS_EXTRA;
+    /**
+     * 这一步要不要弹气泡文案（`applyHints` 按 {@link guideFocusHintText} 的结果写入）。
+     *
+     * 默认真有文案：只有 `applyHints` 明确算出空串才不出气泡。判据放在这里而不是
+     * `placeFocusRing` 里重新推 —— 那个方法每帧跑，不该再拖着焦点标识做一次文案映射。
+     */
+    private hintTextVisible = true;
     private readonly focusLocal = new Vec3();
     private readonly focusWorld = new Vec3();
     private readonly focusEdgeWorld = new Vec3();
@@ -563,14 +571,10 @@ export class GuideDialogView extends Component {
         this.animationStartedAt = Date.now();
         this.tapHint.setScale(1, 1, 1);
         this.mapHint.setScale(1, 1, 1);
-        this.focusHintText.string = state.focusNode === 'Battle/DrawnCard' ? '当前抽到的卡牌' : state.requireAction === 'drag'
-            ? '拖拽卡牌到指定格子' : state.focusNode.startsWith('Map/Chest') ? '点击打开宝箱'
-            // 关卡地块（5-1）：文案说「点击关卡」而不是「点击高亮区域」—— 那一步要玩家花银币进战斗，
-            // 泛指的「高亮区域」在地图上有一堆同款光圈，读起来不知道该点哪个。
-            : state.focusNode.startsWith('Map/Level') ? '点击关卡'
-            : state.focusNode.startsWith('Map/Tile') ? '点击地图上的地块'
-            // 8-1：高亮底栏的任务入口，让玩家自己点开主线任务面板（不再由引导代开）。
-            : state.focusNode === 'Main/TaskEntry' ? '点击任务入口' : '点击高亮区域';
+        this.focusHintText.string = guideFocusHintText(state.focusNode, state.requireAction);
+        // 文案为空 = 这一步不出气泡（手指已经说明点哪，见 `guideFocusHintText`）；
+        // 显隐在 `placeFocusRing` 里逐帧下发，这里只留标记。
+        this.hintTextVisible = this.focusHintText.string.length > 0;
         this.resolveFocus();
         this.layoutBlocker();
     }
@@ -700,12 +704,13 @@ export class GuideDialogView extends Component {
         // 这几步等的是玩家在世界里点地块，压暗会把手感做坏，气泡又和手指说的是同一件事。
         // 另一档弱引导 `holeThrough`（8-1）**不在这里**：它压暗、挖孔、气泡全留（视觉同 `hole`），
         // 只把「孔外吃点击」这一项放开（见 `applyMaskStyle` 的 Button 开关）。
+        // `hintTextVisible`：没有专用文案的步（泛指「点击这里」那种）干脆不弹 —— 见 `guideFocusHintText`。
         const noMask = this.currentMaskType === 'none';
         const noHint = HINT_HIDDEN_PREFIXES.some((prefix) => this.focusKey.startsWith(prefix));
         const changed = this.focusRing.active !== visible;
         this.focusRing.active = visible;
         this.focusHand.active = visible;
-        this.mapHint.active = visible && !noMask && !noHint;
+        this.mapHint.active = visible && !noMask && !noHint && this.hintTextVisible;
         const waitingForBattleFocus = !visible && (this.focusKey.startsWith('Battle/') || this.focusKey.startsWith('BattleResult/'));
         // 「孔外点哪都算点对话条」只对**靠点击推进**的步成立（判据集中在 `needsFullScreenBlock`）。
         //

@@ -29,7 +29,7 @@
  */
 
 import {_decorator, Component, Label, Node, Sprite} from 'cc';
-import type { ILeagueNorthRankRowView } from './LeagueTable';
+import { LeagueNorthRankTab, type ILeagueNorthRankRowView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueRewardArt } from './LeagueRewardArt';
@@ -37,7 +37,7 @@ import type { ILeagueRewardArt } from './LeagueRewardArt';
 const { ccclass, property } = _decorator;
 
 /** 排行行展示哪一页（= 面板的两个页签）。 */
-export type LeagueNorthRankRowMode = 'rank' | 'progress';
+export { LeagueNorthRankTab as LeagueNorthRankRowMode };
 
 @ccclass('LeagueNorthRankRow')
 export class LeagueNorthRankRow extends Component {
@@ -102,7 +102,7 @@ export class LeagueNorthRankRow extends Component {
      */
     render(
         view: ILeagueNorthRankRowView | null,
-        tab: LeagueNorthRankRowMode,
+        tab: LeagueNorthRankTab,
         art: ILeagueRewardArt | null,
         showBackground: boolean,
     ): void {
@@ -124,7 +124,7 @@ export class LeagueNorthRankRow extends Component {
         const label = this.unranked.getComponent(Label);
         if (!label.string) label.string = LEAGUE_TEXTS.north.rankUnranked;
 
-        const rankMode = tab === 'rank';
+        const rankMode = tab === LeagueNorthRankTab.Rank;
         this.rankFields.active = rankMode;
         this.progressFields.active = !rankMode;
 

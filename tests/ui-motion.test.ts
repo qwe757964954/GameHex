@@ -169,6 +169,12 @@ class FakeUIOpacity {
     node: FakeNode | null = null;
 }
 
+class FakeWidget {
+    enabled = true;
+    isStretchWidth = true;
+    isStretchHeight = true;
+}
+
 /** 组件基类：只实现本用例要用的调度，`runScheduled` 由用例手动推帧。 */
 class FakeComponent {
     node!: FakeNode;
@@ -199,6 +205,7 @@ function buildCc(): Record<string, unknown> {
         Node: FakeNode,
         UITransform: FakeUITransform,
         UIOpacity: FakeUIOpacity,
+        Widget: FakeWidget,
         Vec3,
         Layers: { Enum: { DEFAULT: 0, UI_2D: 1 } },
         Canvas: class {},
@@ -311,6 +318,35 @@ test('播放器：起播立即写起始帧，走完精确复位并停止调度',
     assert.equal(root.scale.x, 1, '走完必须回到原始缩放');
     assert.equal(root.position.y, 34, '走完必须回到原始位置');
     assert.equal(player.scheduledCount, 0, '落位即停调度，不留空转');
+});
+
+test('播放器：四边拉伸弹窗打开、关闭、再打开时仅改变透明度', () => {
+    const { UIMotionPlayer } = loadPlayer();
+    const root = nodeOf('CardUpgrade', 720, 1280);
+    root.addComponent(FakeWidget);
+    clockMs = 2_000;
+
+    assert.equal(UIMotionPlayer.playEnter(root), true);
+    const player = root.getComponent(UIMotionPlayer)!;
+    const opacity = root.getComponent(FakeUIOpacity)!;
+    assert.equal(opacity.opacity, 0);
+    assert.equal(root.scale.y, 1);
+    clockMs += 1_000;
+    player.runScheduled();
+
+    assert.equal(UIMotionPlayer.playExit(root), true);
+    clockMs += 50;
+    player.runScheduled();
+    assert.ok(opacity.opacity < 255);
+    assert.equal(root.scale.y, 1);
+    assert.equal(root.position.y, 0);
+    clockMs += 1_000;
+    player.runScheduled();
+
+    assert.equal(UIMotionPlayer.playEnter(root), true);
+    assert.equal(opacity.opacity, 0);
+    assert.equal(root.scale.y, 1);
+    assert.equal(root.position.y, 0);
 });
 
 test('播放器：关闭收尾回调只调一次，节点失活时不播', () => {

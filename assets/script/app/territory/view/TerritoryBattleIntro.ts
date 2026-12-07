@@ -169,7 +169,12 @@ const TERRITORY_BATTLE_INTRO_COVER_JITTER = 0.3;
 export const TERRITORY_BATTLE_INTRO_COVER_STAGGER = 0.5;
 
 /** UI 推出的方向（只有四个：与用户截图上那些水平/垂直箭头一致）。 */
-export type TerritoryBattleIntroDir = 'left' | 'right' | 'up' | 'down';
+export enum TerritoryBattleIntroDir {
+    Left = 'left',
+    Right = 'right',
+    Up = 'up',
+    Down = 'down',
+}
 
 /** 一件要推出去的 HUD：`name` 是 prefab 节点名，`dir` 是它往哪边飞。 */
 export interface ITerritoryBattleIntroTarget {
@@ -197,24 +202,24 @@ export interface ITerritoryBattleIntroTarget {
  * （左上那件往左、右上那些往右），整体往上推会读成"顶栏整体升天"，与要求不符。
  */
 export const TERRITORY_BATTLE_INTRO_TARGETS: readonly ITerritoryBattleIntroTarget[] = Object.freeze([
-    { name: 'PlayerCard', dir: 'left' },
-    { name: 'EntryBar', dir: 'right' },
-    { name: 'ResBarLayer', dir: 'right' },
-    { name: 'LeftList', dir: 'left' },
-    { name: 'RightList', dir: 'right' },
-    { name: 'OSRankEntry', dir: 'right' },
-    { name: 'BeginGame', dir: 'down' },
-    { name: 'BottomHud', dir: 'down' },
-    { name: 'ChestBar', dir: 'right' },
-    { name: 'BottomNav', dir: 'down' },
+    { name: 'PlayerCard', dir: TerritoryBattleIntroDir.Left },
+    { name: 'EntryBar', dir: TerritoryBattleIntroDir.Right },
+    { name: 'ResBarLayer', dir: TerritoryBattleIntroDir.Right },
+    { name: 'LeftList', dir: TerritoryBattleIntroDir.Left },
+    { name: 'RightList', dir: TerritoryBattleIntroDir.Right },
+    { name: 'OSRankEntry', dir: TerritoryBattleIntroDir.Right },
+    { name: 'BeginGame', dir: TerritoryBattleIntroDir.Down },
+    { name: 'BottomHud', dir: TerritoryBattleIntroDir.Down },
+    { name: 'ChestBar', dir: TerritoryBattleIntroDir.Right },
+    { name: 'BottomNav', dir: TerritoryBattleIntroDir.Down },
 ]);
 
 /** 方向 → 单位向量（y 向上为正，与 Cocos 本地坐标一致）。 */
 export function territoryBattleIntroDirVector(dir: TerritoryBattleIntroDir): { readonly x: number; readonly y: number } {
     switch (dir) {
-        case 'left': return { x: -1, y: 0 };
-        case 'right': return { x: 1, y: 0 };
-        case 'up': return { x: 0, y: 1 };
+        case TerritoryBattleIntroDir.Left: return { x: -1, y: 0 };
+        case TerritoryBattleIntroDir.Right: return { x: 1, y: 0 };
+        case TerritoryBattleIntroDir.Up: return { x: 0, y: 1 };
         // 兜底落在 `down`：脏值宁可往下飞（屏幕上最快的方向），也不要静止不动。
         default: return { x: 0, y: -1 };
     }

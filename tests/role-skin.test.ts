@@ -21,7 +21,7 @@ test('主角皮肤预览保留服务器穿戴，去重收集和技能星级各�
         leadSkinStarList: [{ skinId: 11, star: 8 }, { skinId: 11, star: 2 }, { skinId: 22, star: 1 }],
         leadSkinSelect: { leadId: 90, skinId: 11 },
     });
-    assert.deepEqual(model.present().cards.map(card => [card.id, card.star]), [[11, 5], [22, 1], [33, 0]]);
+    assert.deepEqual(model.present().cards.map(card => [card.id, card.star]), [[0, 0], [11, 5], [22, 1], [33, 0]]);
     assert.equal(model.present().preview?.id, 11);
     assert.equal(model.equipRequest(), null);
     model.select(33);
@@ -40,7 +40,38 @@ test('主角皮肤预览保留服务器穿戴，去重收集和技能星级各�
 
 test('没有服务器主角 ID 时仍可预览已拥有皮肤，穿戴请求保持禁用', () => {
     const model = new RoleSkinModel(tables, { leadSkinStarList: [{ skinId: 11, star: 1 }] });
+    assert.equal(model.present().preview?.isDefault, true);
+    assert.equal(model.present().preview?.equipped, true);
+    model.select(11);
     assert.equal(model.present().preview?.star, 1);
     assert.equal(model.present().canEquip, false);
     assert.equal(model.equipRequest(), null);
+});
+
+test('默认皮肤始终可预览，服务端确认恢复后更新穿戴且保留收集加成', () => {
+    const model = new RoleSkinModel(tables, {
+        leadSkinStarList: [{ skinId: 11, star: 1 }, { skinId: 0, star: 5 }],
+        leadSkinSelect: { leadId: 90, skinId: 11 },
+    });
+    model.select(0);
+    const state = model.present();
+    assert.equal(state.preview?.name, '默认皮肤');
+    assert.equal(state.preview?.equipped, false);
+    assert.equal(state.cards.find(card => card.equipped)?.id, 11);
+    assert.deepEqual([state.owned, state.collectible, state.attackRate], [1, 3, 3]);
+    assert.deepEqual(model.equipRequest(), { leadId: 90, skinId: 0 });
+    model.applyEquipment({ leadId: 90, skinId: 0 });
+    assert.equal(model.present().preview?.equipped, true);
+    assert.equal(model.equipRequest(), null);
+    model.select(11);
+    assert.deepEqual(model.equipRequest(), { leadId: 90, skinId: 11 });
+});
+
+test('空皮肤表仍能展示默认外观，未知穿戴可以恢复默认', () => {
+    const model = new RoleSkinModel({ ...tables, skins: [] }, { leadSkinSelect: { leadId: 90, skinId: 999 } });
+    const state = model.present();
+    assert.deepEqual(state.cards.map(card => card.id), [0]);
+    assert.equal(state.preview?.id, 0);
+    assert.equal(state.collectible, 0);
+    assert.deepEqual(model.equipRequest(), { leadId: 90, skinId: 0 });
 });

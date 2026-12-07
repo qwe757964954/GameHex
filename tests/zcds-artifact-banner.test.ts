@@ -52,7 +52,7 @@ function componentOf(objects: Raw[], nodeIndex: number, type: string): Raw {
     return found as Raw;
 }
 
-test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无头像盘', () => {
+test('ZCGameArtifactBanner 结构：7 节点、头像盘在根上不跟抬头、四色盘与四色底板同席位', () => {
     const objects = loadPrefab();
     const { load } = loadViews();
     const { ARTIFACT_BANNER_SLANT_DEGREES } = load('./ZCGameArtifactBannerView');
@@ -60,27 +60,41 @@ test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无
     assert.equal(objects[0]._name, 'ZCGameArtifactBanner');
     const nodes = objects.map((item, index) => (item.__type__ === 'cc.Node' ? index : -1))
         .filter((index) => index >= 0);
-    assert.equal(nodes.length, 4, '只需要 根 / Slant / Plate / Name —— 文案自带玩家名，不要头像盘');
+    assert.equal(nodes.length, 7, '根 / Slant / Plate / Name / Portrait / Disc / Head —— 头像盘与头像各一个节点');
     assert.equal(objects[0].data.__id__, nodes[0], 'cc.Prefab.data 必须指向真根节点');
 
     const root = nodes[0];
     assert.equal(objects[root]._name, 'ZCGameArtifactBanner');
     assert.deepEqual(
         (objects[root]._children ?? []).map((ref: { __id__: number }) => objects[ref.__id__]._name),
-        ['Slant'],
+        ['Slant', 'Portrait'],
     );
     const slant = nodeIndexByName(objects, 'Slant');
     assert.deepEqual(
         (objects[slant]._children ?? []).map((ref: { __id__: number }) => objects[ref.__id__]._name),
         ['Plate', 'Name'],
     );
+    const portrait = nodeIndexByName(objects, 'Portrait');
+    assert.equal(
+        objects[portrait]._parent.__id__, root,
+        '★头像盘挂在根上而不是 Slant：跟着抬头转会连头像一起歪，击杀横栏也是这么分的',
+    );
+    assert.deepEqual(
+        (objects[portrait]._children ?? []).map((ref: { __id__: number }) => objects[ref.__id__]._name),
+        ['Disc', 'Head'],
+        'Disc 在 Head 之前 ⇒ 圆框在下、头像在上',
+    );
 
     const LAYOUT: Record<string, { pos: [number, number]; size: [number, number] }> = {
         ZCGameArtifactBanner: { pos: [0, 0], size: [720, 70] },
         Slant: { pos: [0, 0], size: [720, 70] },
         Plate: { pos: [0, 0], size: [720, 70] },
-        // 左右各留 28（没有头像）⇒ 664 宽、居中。
-        Name: { pos: [0, 0], size: [664, 44] },
+        // 文字区让开头像：左起 218、右留 20 ⇒ 482 宽、中心 x = 99（与击杀横栏同一组常量）。
+        Name: { pos: [99, 0], size: [482, 44] },
+        // 盘心距屏幕左缘 160 ⇒ 局部 x = −360 + 160。
+        Portrait: { pos: [-200, 0], size: [88, 88] },
+        Disc: { pos: [0, 0], size: [88, 88] },
+        Head: { pos: [0, 0], size: [74, 74] },
     };
     for (const [name, expected] of Object.entries(LAYOUT)) {
         const index = nodeIndexByName(objects, name);
@@ -113,6 +127,9 @@ test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无
     expectRef('slantNode', 'cc.Node');
     expectRef('plateSprite', 'cc.Sprite');
     expectRef('nameLabel', 'cc.Label');
+    expectRef('portraitNode', 'cc.Node');
+    expectRef('discSprite', 'cc.Sprite');
+    expectRef('headSprite', 'cc.Sprite');
     const frameUuid = (field: string): string => {
         const uuid = (view[field]?.__uuid__ ?? '') as string;
         assert.match(uuid, /@f9941$/, `${field} 必须是 spriteFrame 子资源`);
@@ -123,6 +140,11 @@ test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无
     assert.equal(frameUuid('plateEnemy'), 'da9af101-bf43-42b2-9dde-19e0e823527c@f9941', '2 号 = kill_banner_01（红）');
     assert.equal(frameUuid('plateEnemy2'), 'd572796a-7768-4c81-930c-60f3017d91ad@f9941', '3 号 = kill_banner_04（黄）');
     assert.equal(frameUuid('plateEnemy3'), 'bb882519-9edf-4e1c-9068-b4af8753084e@f9941', '4 号 = kill_banner_03（紫）');
+    // 四色头像盘（zd_txk_01..04）按席位号走，与底板映射方向相反。
+    assert.equal(frameUuid('discPlayer'), '5bdecc50-0c1b-4e44-b9b2-6ca5935a67fe@f9941', '我方盘 = zd_txk_01');
+    assert.equal(frameUuid('discEnemy'), '972fe43f-1edf-460a-9b2e-9fb5019e1147@f9941', '2 号盘 = zd_txk_02');
+    assert.equal(frameUuid('discEnemy2'), 'b19e4645-1f8b-4854-9a69-f766092fef6f@f9941', '3 号盘 = zd_txk_03');
+    assert.equal(frameUuid('discEnemy3'), '3bc19b79-8270-48e8-a088-116d94979810@f9941', '4 号盘 = zd_txk_04');
 
     // 底板：CUSTOM + 不裁边（meta trimType=auto，CUSTOM 720 才满铺）。
     const plate = componentOf(objects, nodeIndexByName(objects, 'Plate'), 'cc.Sprite');
@@ -130,12 +152,28 @@ test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无
     assert.equal(plate._isTrimmedMode, false, 'Plate 不能裁边，否则左右各少 12px');
     assert.equal(plate._spriteFrame.__uuid__, 'd90770d4-6171-4365-8ac9-c82b9f3d4401@f9941');
 
+    // 头像盘：CUSTOM 不裁边；Head 必须挂圆裁脚本，否则方形头像会盖住盘边。
+    const disc = componentOf(objects, nodeIndexByName(objects, 'Disc'), 'cc.Sprite');
+    assert.equal(disc._sizeMode, 0, 'Disc 尺寸由视图按席位改（88 / 77）');
+    assert.equal(disc._isTrimmedMode, false);
+    assert.equal(disc._spriteFrame.__uuid__, '5bdecc50-0c1b-4e44-b9b2-6ca5935a67fe@f9941', '默认盘 = zd_txk_01');
+    const headIndex = nodeIndexByName(objects, 'Head');
+    const head = componentOf(objects, headIndex, 'cc.Sprite');
+    assert.equal(head._sizeMode, 0, 'Head 尺寸由视图按席位改（74 / 66）');
+    assert.equal(head._spriteFrame, null, '头像帧运行时空着，由视图注入；写死一张会先闪别人的脸');
+    const avatarTypes = (objects[headIndex]._components ?? [])
+        .map((ref: { __id__: number }) => objects[ref.__id__]?.__type__ as string);
+    const avatarCid = compressUuid(
+        JSON.parse(readFileSync('assets/script/engine/CircleAvatar.ts.meta', 'utf8')).uuid as string,
+    );
+    assert.ok(avatarTypes.includes(avatarCid), `Head 缺 CircleAvatar（${avatarCid}）`);
+
     // 文字：白字 + 深藏青描边、居中、SHRINK 不换行。
     const label = componentOf(objects, nodeIndexByName(objects, 'Name'), 'cc.Label');
     assert.equal(label._isBold, true);
     assert.equal(label._overflow, 2, 'SHRINK：长昵称 / 长神器名缩字号，不换行');
     assert.equal(label._enableWrapText, false);
-    assert.equal(label._horizontalAlign, 1, '居中（没有头像盘，整条底板归文字）');
+    assert.equal(label._horizontalAlign, 1, '居中（文字区已让开头像盘，区内居中）');
     assert.match(label._string, /使用了神器/, 'Name 必须带占位文案，否则 prefab 在编辑器里只剩空节点');
     assert.deepEqual([label._color.r, label._color.g, label._color.b, label._color.a], [255, 255, 255, 255]);
     assert.equal(label._enableOutline, true);
@@ -163,7 +201,7 @@ test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无
         assert.ok(!fileIds.has(fileId), `fileId 重复: ${fileId}`);
         fileIds.add(fileId);
     }
-    assert.equal(fileIds.size, 12, '4 个节点 + 8 个组件各一个 fileId');
+    assert.equal(fileIds.size, 21, '7 个节点 + 14 个组件各一个 fileId');
     for (const index of nodes) {
         const node = objects[index];
         const parent = node._parent?.__id__ as number | undefined;
@@ -175,8 +213,9 @@ test('ZCGameArtifactBanner 结构：4 节点、底板与文字同处 Slant、无
     }
 });
 
-/** 按 prefab 形态塞好 8 个引用，供行为用例使用。*/
+/** 按 prefab 形态塞好 14 个引用，供行为用例使用。*/
 function buildView(view: Raw, FakeNode: new (name?: string) => Raw): Raw {
+    const sprite = (): Raw => ({ enabled: true, spriteFrame: null, node: new FakeNode('s') });
     view.node = new FakeNode('ZCGameArtifactBanner');
     view.node.size = { width: 720, height: 70 };
     view.bannerOpacity = { opacity: 255 };
@@ -185,19 +224,25 @@ function buildView(view: Raw, FakeNode: new (name?: string) => Raw): Raw {
     view.plateSprite = { enabled: true, spriteFrame: null, node: new FakeNode('Plate') };
     view.plateSprite.node.size = { width: 720, height: 70 };
     view.nameLabel = { string: '', node: new FakeNode('Name') };
-    view.nameLabel.node.size = { width: 664, height: 44 };
+    view.nameLabel.node.size = { width: 482, height: 44 };
+    view.portraitNode = new FakeNode('Portrait');
+    view.portraitNode.size = { width: 88, height: 88 };
+    view.discSprite = sprite();
+    view.headSprite = sprite();
     for (const suffix of ['Player', 'Enemy', 'Enemy2', 'Enemy3']) {
         view[`plate${suffix}`] = { name: `plate${suffix}` };
+        view[`disc${suffix}`] = { name: `disc${suffix}` };
     }
     return view;
 }
 
-test('神器横栏：文案 / 四色底板 / 滑入淡出 / 可重复触发', () => {
+test('神器横栏：文案 / 四色底板与头像盘 / 玩家头像 / 滑入淡出 / 可重复触发', () => {
     const { load, FakeNode } = loadViews();
     const view = buildView(new (load('./ZCGameArtifactBannerView').ZCGameArtifactBannerView)(), FakeNode);
     const { artifactBannerTextOf, artifactBannerYOf } = load('./ZCGameArtifactBannerView');
     view.setLayout({ viewWidth: 720, viewHeight: 1280 });
     view.setOwnerNames(new Map([['enemy', { name: '茶味孤笛' }]]));
+    view.setPortraitResolver((owner: string) => (owner === 'enemy' ? { name: 'headEnemy' } : null));
     const cast = {
         id: 3, owner: 'enemy', artifactName: '希瓦的守护', startedAt: 0, durationSeconds: 2.2,
     };
@@ -208,21 +253,34 @@ test('神器横栏：文案 / 四色底板 / 滑入淡出 / 可重复触发', ()
 
     view.render(cast, 0);
     assert.equal(view.nameLabel.string, '茶味孤笛 使用了神器 【希瓦的守护】');
+    // 底板按色相对齐、头像盘按 HUD 席位：2 号 = 红底 + zd_txk_02 + 他的头像。
     assert.equal(view.plateSprite.spriteFrame.name, 'plateEnemy', '2 号用红色底板');
     assert.equal(view.plateSprite.enabled, true);
+    assert.equal(view.discSprite.spriteFrame.name, 'discEnemy', '2 号用红盘');
+    assert.equal(view.headSprite.spriteFrame.name, 'headEnemy', '头像是这个席位自己的');
+    assert.equal(view.headSprite.enabled, true);
+    // 2 号盘尺寸档：盘 77 / 头像 66（我方 88 / 74），与击杀横栏同档。
+    assert.equal(view.discSprite.node.getComponent().contentSize.width, 77);
+    assert.equal(view.headSprite.node.getComponent().contentSize.width, 66);
     // 落位：比击杀横栏（0.23）往下让一格，两条同屏不互相压住；起点在屏外一整条。
     assert.equal(artifactBannerYOf(1280), 1280 * 0.2);
     assert.ok(Math.abs(view.node.position.y - 256) < 1e-6);
     assert.equal(view.node.position.x, -720, 'progress 0 必须在屏幕外');
     assert.equal(view.bannerOpacity.opacity, 0, 'progress 0 不能先闪一帧');
     assert.ok(view.plateSprite.node.getComponent().contentSize.width >= 720 * 1.15, '底板要盖满并越过两端');
-    assert.equal(view.nameLabel.node.getComponent().contentSize.width, 720 - 56);
-    assert.equal(view.nameLabel.node.position.x, 0, '文字居中');
+    // 文字区让开头像：左起 218、右留 20 ⇒ 482 宽、中心 x = 99（与击杀横栏同一组常量）。
+    assert.equal(view.nameLabel.node.getComponent().contentSize.width, 482);
+    assert.equal(view.nameLabel.node.position.x, 99);
+    assert.equal(view.portraitNode.position.x, -360 + 160, '盘心距屏幕左缘 160');
+    assert.ok(Math.abs(view.portraitNode.scale.x - 0.55) < 1e-6, '头像从 0.55 弹入');
 
     // 滑入段结束（0.18 × 2.2 = 0.396s）：落位、全不透明。
     view.render(cast, 0.396);
     assert.ok(Math.abs(view.node.position.x) < 1e-4, '滑入结束应正好落位');
     assert.equal(view.bannerOpacity.opacity, 255);
+    // 头像 0.22s 站定（与击杀横栏同曲线）。
+    view.render(cast, 0.22);
+    assert.equal(view.portraitNode.scale.x, 1);
 
     // 尾段淡出，走完进度 0 透明（节点由渲染层隐藏）。
     view.render(cast, 2.2 * 0.9);
@@ -230,21 +288,31 @@ test('神器横栏：文案 / 四色底板 / 滑入淡出 / 可重复触发', ()
     view.render(cast, 2.2);
     assert.equal(view.bannerOpacity.opacity, 0);
 
-    // 重复触发：换席位 / 换神器 ⇒ 底板与文案全换，并从屏外重新滑入。
+    // 重复触发：换席位 / 换神器 ⇒ 底板、头像盘、头像、文案全换，并从屏外重新滑入。
     const second = { ...cast, id: 4, owner: 'player', artifactName: '霜封冰刃', startedAt: 3 };
     view.render(second, 3);
     assert.equal(view.plateSprite.spriteFrame.name, 'platePlayer');
+    assert.equal(view.discSprite.spriteFrame.name, 'discPlayer');
+    assert.equal(view.headSprite.enabled, false, '我方头像还没到 ⇒ 只留圆盘，不留别人的脸');
     assert.equal(view.nameLabel.string, 'player 使用了神器 【霜封冰刃】', '没有席位名时退回 owner');
     assert.equal(view.node.position.x, -720, '第二次触发也要重新滑入');
+    assert.equal(view.discSprite.node.getComponent().contentSize.width, 88, '我方盘 88 / 头像 74');
 
-    // 层宽变化：横栏跟着满宽，文字区跟着变宽，仍然居中。
+    // 头像晚到：作废内容键后同一帧补上（渲染世界靠 `refreshLegendCardArt` 触发）。
+    view.setPortraitResolver((owner: string) => (owner === 'player' ? { name: 'headPlayer' } : null));
+    view.render(second, 3.2);
+    assert.equal(view.headSprite.spriteFrame.name, 'headPlayer');
+    assert.equal(view.headSprite.enabled, true);
+
+    // 层宽变化：横栏跟着满宽，盘心距左缘恒定 160，文字区宽度跟着变（中心恒 99）。
     view.setLayout({ viewWidth: 1000, viewHeight: 1600 });
     view.render(second, 3.5);
     assert.equal(view.node.getComponent().contentSize.width, 1000);
     assert.ok(Math.abs(view.node.position.y - 1600 * 0.2) < 1e-6);
     assert.ok(view.plateSprite.node.getComponent().contentSize.width >= 1000 * 1.15);
-    assert.equal(view.nameLabel.node.getComponent().contentSize.width, 1000 - 56);
-    assert.equal(view.nameLabel.node.position.x, 0);
+    assert.equal(view.nameLabel.node.getComponent().contentSize.width, 1000 - 218 - 20);
+    assert.equal(view.nameLabel.node.position.x, 99);
+    assert.equal(view.portraitNode.position.x, -1000 / 2 + 160);
 
     // 名字晚到：作废内容键 ⇒ 同一帧把「席位兜底名」换成真名。
     view.setOwnerNames(new Map([['player', { name: '茶味孤笛' }]]));
@@ -268,6 +336,8 @@ test('渲染世界：只取最新一条，结束隐藏，prefab 缺失整条跳�
             const view: Raw = {
                 isValid: true,
                 setOwnerNames(names: unknown) { this.ownerNames = names; },
+                setPortraitResolver(resolver: unknown) { this.portraitResolver = resolver; },
+                refreshPortrait() { this.portraitRefreshed = true; },
                 setLayout(placement: unknown) { this.layout = placement; },
                 render(cast: unknown, now: number) { this.cast = cast; this.now = now; },
             };
@@ -294,6 +364,11 @@ test('渲染世界：只取最新一条，结束隐藏，prefab 缺失整条跳�
 
     world.renderArtifactBanners(model([castOf(2), castOf(5, 'enemy2'), castOf(4)]));
     assert.equal(views.length, 1);
+    // 头像解析器必须注入（与击杀横栏同一份 `legendPortraitFrames`），否则永远只有圆盘没有脸。
+    assert.equal(typeof views[0].portraitResolver, 'function', '建节点时必须注入头像解析器');
+    // 头像异步到货 ⇒ `refreshLegendCardArt` 要连带作废神器横栏的内容键。
+    world.refreshLegendCardArt();
+    assert.equal(views[0].portraitRefreshed, true, 'refreshLegendCardArt 必须刷神器横栏的头像');
     assert.equal(overlay.children.length, 1);
     assert.equal(overlay.children[0].name, 'ArtifactBanner');
     assert.equal(overlay.children[0].getSiblingIndex(), 0, '挂全屏层末位');

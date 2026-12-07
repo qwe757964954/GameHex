@@ -4,7 +4,7 @@ import { LeagueEditEvent, type ILeagueEditIntent, type LeagueEditOutputEvent, Le
 import type { LeagueEditModel } from './LeagueEditModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import { LEAGUE_TEXTS } from './LeagueTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export interface ILeagueEditControllerOptions {
     readonly model: LeagueEditModel;
@@ -27,7 +27,7 @@ export class LeagueEditController extends ControllerBase {
         if (this.isDisposed) {
             return;
         }
-        EventMgr.instance.emit(LeagueEditEvent.Output, output, this);
+        EventMgr.instance.emit(LeagueEditEvent.Output, output);
     }
 
     private readonly onIntent = (event: ILeagueEditIntent): void => {

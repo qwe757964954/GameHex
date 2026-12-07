@@ -24,7 +24,7 @@
  *   两种档位都只是「淡入 + 缩放」，观感差异很小，判错也不会穿帮。
  */
 
-import { _decorator, Component, Node, UIOpacity, UITransform, Vec3, view } from 'cc';
+import { _decorator, Component, Node, UIOpacity, UITransform, Vec3, view, Widget } from 'cc';
 import {
     uiMotionProgress,
     uiMotionSample,
@@ -169,7 +169,12 @@ export class UIMotionPlayer extends Component {
         try {
             this.captureBase();
             this.phase = phase;
-            this.spec = uiMotionSpec(phase, uiMotionKindOf(this.node));
+            const spec = uiMotionSpec(phase, uiMotionKindOf(this.node));
+            const widget = this.node.getComponent(Widget);
+            // 四边拉伸的 Widget 会用当前缩放反算尺寸，过渡期间保持其布局尺寸稳定。
+            this.spec = widget?.enabled && widget.isStretchWidth && widget.isStretchHeight
+                ? { ...spec, scaleFrom: 1, scaleTo: 1, offsetYFrom: 0, offsetYTo: 0 }
+                : spec;
             this.onFinished = onFinished;
             this.startedAt = nowSeconds();
             this.running = true;

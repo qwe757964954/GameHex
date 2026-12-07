@@ -42,7 +42,7 @@ function harness(send: (request: IRequest) => Promise<boolean>) {
     };
     const result = loadTsModule<{ GameNetGuideGateway: new () => GameNetGuideGateway }>(
         'assets/script/app/guide/application/GuideGateway.ts', {
-            modules: { '/RequestMsg': requestModule.exports, '/GameNet': { GameNet: { instance: net } } },
+            modules: { '/RequestMsg': requestModule.exports, '/GameNet': { GameNet: { instance: net } }, '/RequestGuard': requestGuard },
             globals: { console: { info: (...args: unknown[]) => logs.push(args), warn: (...args: unknown[]) => logs.push(args) } },
         },
     );

@@ -110,9 +110,17 @@ export const LOCAL_PLAYER: Readonly<MatchPlayerData> = Object.freeze({
 /** 匹配条上的卡牌格数（蓝湖稿固定 6 格）。 */
 export const MATCH_CARD_SLOTS = 8;
 
-export type MatchPhase = 'searching' | 'matched';
+export enum MatchPhase {
+    Searching = 'searching',
+    Matched = 'matched',
+}
+
+export enum MatchRejectReason {
+    Rejected = 'rejected',
+    Ignored = 'ignored',
+}
 
 export const MATCH_TEXT = {
-    searching: '正在寻找对手中...',
-    matched: '匹配成功！',
+    [MatchPhase.Searching]: '正在寻找对手中...',
+    [MatchPhase.Matched]: '匹配成功！',
 } as const;

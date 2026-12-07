@@ -4,7 +4,7 @@ export const MainTabEvent = {
     Output: 'main-tabs:output',
 } as const;
 
-/** 底栏用户点击；owner 为宿主实例，程序跳转以 source=route 派发，不产生点击上报。 */
+/** 底栏用户点击；程序跳转以 source=route 派发，不产生点击上报。 */
 export interface IMainTabSelectEvent {
     readonly tab: number;
     readonly source?: 'route';

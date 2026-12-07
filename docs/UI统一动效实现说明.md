@@ -104,7 +104,6 @@ close:  PopupManager.close
 
 | 模块 | 延迟 | 时长 | 起始偏移 | 起始缩放 |
 | --- | --- | --- | --- | --- |
-| `MapRoot` | 0 | 0.40s | −14px | 1（不叠页面级缩放，会和相机推拉打架） |
 | `EntranceLayer` | 0.06 | 0.32s | −18px | 1 |
 | `TopHud` | 0.10 | 0.32s | +40px（从上落下） | 1 |
 | `BottomHud` | 0.14 | 0.32s | −40px（从下升起） | 1 |
@@ -115,6 +114,25 @@ close:  PopupManager.close
 - **延迟一律递增**，相邻只差 40~60ms：差得再多就变成「一件一件出现」，像卡了。
 - 收起的模块（未解锁的宝箱入口 / 快速寻敌）**跳过**：它们自己在解锁那一刻有生成动画，抢着淡入会「先虚一下再弹出来」。
 - 收尾与打断**逐项复位**（位置 / 缩放 / 透明度全量写回）。切 tab、进战斗、`active=false` 都不能把 HUD 留在半透明。
+- 🔴 **位置由 `Widget` 决定的模块（`TopHud` / `BottomHud` / 宝箱栏）不许写「挂载时抓的快照」**：
+  挂在 `ArenaRoot` 上的 `MainHudLayout` 才是它们的真源，入场每一帧都用 `Widget.updateAlignment()`
+  现问落点再叠偏移（`MainHudIntro.placeAt`）。原因见下一节「为什么不能写快照」。
+
+### 为什么不能写快照（2026-12-04「新手引导结束，UI 适配会偏高」）
+
+`ArenaRoot` 的 `Widget` 是 `ALWAYS`：它要到**第一帧 `update()`** 才把 prefab 的设计高 1280 撑到
+实际可见高（720×1598 的手机差 318）。而入场预备发生在同一帧更早的 `start()`，
+那一拍量到的 `BottomHud` 还在「1280 的底边」（−510）。用这个数复位，底栏就永远悬在
+`BottomNav` 上方 `(可见高 − 1280) / 2 = 159px`，下面空出一段地图 —— 截图里的「偏高」。
+
+两处一起改才闭合：
+
+- `MainHudLayout.applyLayout()` 在根节点 `SIZE_CHANGED`（= 撑好的那一刻）后 `realignChildren()`，
+  把所有直接子节点的 `Widget` 重算一遍；
+- `MainHudIntro` 收尾 / 打断都走 `placeAt(item, 0)`，有 `Widget` 就现算落点，没有才用快照。
+
+顺带一条口径：`BottomHud` 的 `Widget` 是 `ON_WINDOW_RESIZE`（只对齐一次），**不要**为了省事改成
+`ALWAYS`——那会让入场的 −40px 位移每帧被对齐覆盖，底栏变成只淡入不升起。
 
 ### 起播时机
 

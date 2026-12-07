@@ -14,7 +14,7 @@ import { type IRoleGemEntry, type IRoleGemGrowth, type IRoleGemSocket, type Role
 import { RoleGemSocketTile } from './RoleGemSocketTile';
 import { RoleGemReplacePanel } from './RoleGemReplacePanel';
 import { ROLE_THEME_COLORS } from './RoleTheme';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

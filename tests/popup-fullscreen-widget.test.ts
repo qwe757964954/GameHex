@@ -16,7 +16,7 @@
  *   - **全屏直接子节点** = 根的**直接**子节点里 `宽 ≥ 720 且 高 === 1280` 的
  *     （这类通常是 `Bg`/`Mask`/`PageRoot`/`MenuBar` 这类要跟随拉伸的铺底节点），
  *     且**排除嵌套 prefab 实例根**（规则 95：实例根禁外挂组件）。
- *   - **超设计高**（如 `Role/TabMilitiaTalent/Bg` 720×**1610**）是故意越界盖住
+ *   - **超设计高**（如 `HeroObtain/Bg` 720×**1610**）是故意越界盖住
  *     任何屏幕的装饰底图，**不要求**对齐 —— 见 C1 反例。
  *   - `uidemo/**` 是演示层（且含手写非 22 位 `cc.PrefabInfo.fileId`），不是业务
  *     弹窗，**整目录排除** —— 见 C2。
@@ -246,8 +246,7 @@ test('A3 全屏直接子节点清单规模达标且包含关键成员', () => {
         ['Chat/Chat.prefab', 'Mask'],
         ['BattleToken/BattleToken.prefab', 'PageRoot'],
         ['Gift/Gift.prefab', 'PageRoot'],
-        ['Role/TabMilitiaTalent.prefab', 'Mask'],
-        ['Role/TabMilitiaTalent.prefab', 'MenuBar'],
+        ['Role/TabMilitiaTalent.prefab', 'Bg'],
     ] as const) {
         assert.ok(
             fullscreenChildren.some((r) => r.rel.endsWith(panelSuffix) && r.name === childName),
@@ -281,15 +280,15 @@ test('C1 每个全屏直接子节点都有四边对齐 Widget', () => {
 // ============================================================
 
 test('D1 超设计高（720×1610）的装饰底图不要求对齐（故意越界盖满屏）', () => {
-    // `Role/TabMilitiaTalent/Bg` 是 720×1610：越出设计尺寸反而能盖住任何屏幕，
-    // 给它套四边对齐（会把高改成 1280）反而露馅。
+    const oversizedBackdrop = 'heroObtain/HeroObtain.prefab';
     assert.ok(
-        skippedOverHeight.some((s) => s.includes('Role/TabMilitiaTalent.prefab') && s.includes('Bg')),
-        `Role/TabMilitiaTalent/Bg 应被识别为「超设计高」而跳过，实际被跳过的：${JSON.stringify(skippedOverHeight)}`,
+        skippedOverHeight.some((s) => s.includes(oversizedBackdrop) && s.includes('Bg')),
     );
     assert.ok(
-        !fullscreenChildren.some((r) => r.rel.endsWith('Role/TabMilitiaTalent.prefab') && r.name === 'Bg'),
-        'Role/TabMilitiaTalent/Bg 不能出现在「全屏直接子节点」清单里',
+        !fullscreenChildren.some((r) => r.rel.endsWith(oversizedBackdrop) && r.name === 'Bg'),
+    );
+    assert.ok(
+        fullscreenChildren.some((r) => r.rel.endsWith('Role/TabMilitiaTalent.prefab') && r.name === 'Bg'),
     );
 });
 

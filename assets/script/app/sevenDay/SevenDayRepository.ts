@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 七日狂欢的数据端口 —— **表 + 服务器状态 + 网络请求** 三合一的 Repository。
  *
@@ -25,7 +25,7 @@ import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount, toIdString } from '../net/RequestGuard';
+import { toCount, toIdString, NetRequestStatus } from '../net/RequestGuard';
 import {
     RequestSevenDayInfo,
     RequestSevenDayShopBuy,

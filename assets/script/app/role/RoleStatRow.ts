@@ -1,11 +1,17 @@
-import { _decorator, Component, Label, Node } from 'cc';
+import { _decorator, Color, Component, Label, Node } from 'cc';
 import { ROLE_STAT_TONE_COLORS } from './RoleTheme';
 
 const { ccclass, property } = _decorator;
 
-export type RoleStatTone = 'normal' | 'attack' | 'life' | 'defense' | 'gem';
+export enum RoleStatTone {
+    Normal = 'normal',
+    Attack = 'attack',
+    Life = 'life',
+    Defense = 'defense',
+    Gem = 'gem',
+}
 
-const TONE_COLORS = ROLE_STAT_TONE_COLORS;
+const TONE_COLORS: Readonly<Record<RoleStatTone, Color>> = ROLE_STAT_TONE_COLORS;
 
 /** 把「攻击 +12」拆成键与值；没有空格/冒号分隔时整行作为键。 */
 export function splitStatLine(line: string): { key: string; value: string } {
@@ -48,7 +54,7 @@ export class RoleStatRow extends Component {
     @property({ type: Label, tooltip: '「宝石」来源标签文字' })
     tagLabel: Label = null!;
 
-    public setData(key: string, value: string, tone: RoleStatTone = 'normal', tag?: string): void {
+    public setData(key: string, value: string, tone: RoleStatTone = RoleStatTone.Normal, tag?: string): void {
         this.node.active = true;
         this.keyLabel.string = key;
         this.valueLabel.string = value;
@@ -64,7 +70,7 @@ export class RoleStatRow extends Component {
         this.tagLabel.string = tag ?? '';
     }
 
-    public setLine(line: string, tone: RoleStatTone = 'normal', tag?: string): void {
+    public setLine(line: string, tone: RoleStatTone = RoleStatTone.Normal, tag?: string): void {
         const parsed = splitStatLine(line);
         if (!parsed.key) {
             this.clear();

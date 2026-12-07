@@ -36,7 +36,7 @@ test('pooled server row resets its frame, mark, status text and dot for each ser
         [ServerStatus.New, false, row.normalFrame, false, '新服', [248, 205, 78]],
         [ServerStatus.Recommend, false, row.normalFrame, false, '流畅', [132, 220, 67]],
     ] as const) {
-        row.initialize({ serverId: '3', name: '测试服', status }, selected, null, {});
+        row.initialize({ serverId: '3', name: '测试服', status }, selected, null);
         assert.equal(row.background.spriteFrame, frame);
         assert.equal(row.selectedMark.active, mark);
         assert.equal(row.statusLabel.string, text);
@@ -47,10 +47,10 @@ test('pooled server row resets its frame, mark, status text and dot for each ser
     }
 
     // 上次登录：名字上移给标签让位；维护中的服不带标记（本来也不可点）
-    row.initialize({ serverId: '3', name: '测试服', status: ServerStatus.Recommend }, false, 3, {});
+    row.initialize({ serverId: '3', name: '测试服', status: ServerStatus.Recommend }, false, 3);
     assert.equal(row.recentLabel.node.active, true);
     assert.equal(nameNode.y, 12);
-    row.initialize({ serverId: '4', name: '维护服', status: ServerStatus.Maintenance }, false, 4, {});
+    row.initialize({ serverId: '4', name: '维护服', status: ServerStatus.Maintenance }, false, 4);
     assert.equal(row.recentLabel.node.active, false);
     assert.equal(nameNode.y, 0);
     assert.equal(row.button.interactable, false);

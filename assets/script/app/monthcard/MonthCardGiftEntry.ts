@@ -4,7 +4,7 @@ import { backgroundArtForType, MONTHCARD_ART } from './MonthCardGiftArt';
 import { MONTHCARD_ENTRY_LAYOUT } from './MonthCardGiftLayout';
 import { MonthCardGiftPrivilegeRow } from './MonthCardGiftPrivilegeRow';
 import { MonthCardGiftSlot } from './MonthCardGiftSlot';
-import { MONTH_CARD_TYPE_PREMIUM, MONTH_CARD_TYPE_WELFARE, formatRemain, type IMonthCardGiftView } from './MonthCardGiftTable';
+import { MONTH_CARD_TYPE_PREMIUM, MONTH_CARD_TYPE_WELFARE, formatRemain, type IMonthCardGiftView, MonthCardGiftPhase } from './MonthCardGiftTable';
 import { MONTHCARD_TEXTS } from './MonthCardGiftTexts';
 
 const { ccclass, property } = _decorator;
@@ -219,7 +219,7 @@ export class MonthCardGiftEntry extends Component {
     private presentSlot(view: IMonthCardGiftView, dy: number): void {
         this.btnTaken.active = false;
 
-        const claimable = view.phase === 'claimable';
+        const claimable = view.phase === MonthCardGiftPhase.Claimable;
         this.btnReward.active = claimable;
         this.redDot.setRedDot(claimable);
 

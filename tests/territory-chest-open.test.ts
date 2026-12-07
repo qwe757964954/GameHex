@@ -443,16 +443,31 @@ test('D2｜卡片容器：锚点顶部中心 + Widget top=200 / hCenter，Layout
     assert.equal(rowLayout._spacingY, 0);
 });
 
-test('D3｜卡片模板：139×185、inactive、渲染序 Frame→Icon→Band→Count', () => {
+test('D3｜卡片模板：139×185、inactive、渲染序 Frame→UnlockGlow→Icon→Spark0..3→Band→Count', () => {
     const items = prefabItems();
     const card = nodeByName(items, 'CardTemplate');
     assert.deepEqual(sizeOf(items, card), { width: CHEST_OPEN_CARD_W, height: CHEST_OPEN_CARD_H });
     assert.equal(card._active, false, '模板必须 inactive（否则预览里多一张空卡）');
     assert.deepEqual(
         card._children.map((ref) => items[ref.__id__]._name),
-        ['Frame', 'Icon', 'Band', 'Count'],
-        '底条要盖住图标下沿 ⇒ Band 在 Icon 之后',
+        ['Frame', 'UnlockGlow', 'Icon', 'Spark0', 'Spark1', 'Spark2', 'Spark3', 'Band', 'Count'],
+        '柔光压卡框之上、图标之下；闪点盖卡面、不盖数量条',
     );
+
+    // 光效是 prefab 预挂的固定结构：必须 CUSTOM + 关 trim，否则赋图那刻尺寸会被原图 100 回写。
+    const glowMeta = JSON.parse(read(assetPath('image/common/cu_star_01.png.meta'))) as ImageMeta;
+    const glowFrameUuid = glowMeta.uuid + '@f9941';
+    const glowNodes = [['UnlockGlow', 196], ['Spark0', 30], ['Spark1', 30], ['Spark2', 30], ['Spark3', 30]] as const;
+    for (const [name, size] of glowNodes) {
+        const node = nodeByName(items, name);
+        assert.deepEqual(sizeOf(items, node), { width: size, height: size }, `${name} 尺寸`);
+        assert.equal(node._active, false, `${name} 静止态必须隐藏`);
+        const sprite = compOf(items, node, 'cc.Sprite');
+        assert.equal(sprite._sizeMode, 0, `${name} 必须 CUSTOM`);
+        assert.equal(sprite._isTrimmedMode, false, `${name} 必须关 trim`);
+        assert.equal(sprite._spriteFrame.__uuid__, glowFrameUuid, `${name} 指错贴图`);
+        assert.equal(sprite._color.a, 0, `${name} 静止态必须透明`);
+    }
 
     assert.deepEqual(sizeOf(items, nodeByName(items, 'Frame')), { width: 139, height: 185 });
     const icon = nodeByName(items, 'Icon');
@@ -572,6 +587,12 @@ test('D7｜卡片脚本引用：frame / icon / count / opacity 都绑在同一�
     assert.equal(ownerName(cardComp.count), 'Count', 'count 引用指错');
     assert.equal(items[cardComp.opacity.__id__].__type__, 'cc.UIOpacity');
     assert.equal(ownerName(cardComp.opacity), 'CardTemplate', '整卡透明度必须挂模板根上');
+    assert.equal(ownerName(cardComp.glow), 'UnlockGlow', '柔光引用指错');
+    assert.deepEqual(
+        cardComp.sparks.map((ref: { __id__: number }) => ownerName(ref)),
+        ['Spark0', 'Spark1', 'Spark2', 'Spark3'],
+        '闪点引用必须按顺序绑齐 4 个',
+    );
     assert.equal(cardComp.iconMaxUpscale, 2, '图标最大放大倍数属于 prefab 默认值');
 });
 
@@ -754,9 +775,13 @@ test('E4｜页面自己不再弹 `FW.ShowReward`，prefabPath 与磁盘一致', 
 
 test('E5｜页面只绑 CLICK、模板只克隆不重建、update 只写节点', () => {
     const page = read(PAGE_TS);
+    const card = read(CARD_TS);
     assert.match(page, /this\.skipButton\.node\.on\(Button\.EventType\.CLICK, this\.onSkipClick, this\)/);
     assert.match(page, /this\.closeButton\.node\.on\(Button\.EventType\.CLICK, this\.onCloseClick, this\)/);
     assert.doesNotMatch(page, /TOUCH_END|MOUSE_UP/, '不许用 TOUCH_END 兜底');
+    assert.doesNotMatch(stripComments(page), /new Node\(|\.addComponent\(/, '页面不许运行时建节点');
+    assert.doesNotMatch(stripComments(card), /new Node\(|\.addComponent\(/,
+        '光效由 prefab 预挂，卡片脚本不许建节点 / 拼组件');
 
     assert.match(page, /instantiate\(this\.cardTemplate\)/);
     assert.match(page, /this\.cardTemplate\.active = false/, '模板铺完要藏起来');

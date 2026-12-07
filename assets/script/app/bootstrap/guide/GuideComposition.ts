@@ -203,8 +203,8 @@ export class GuideComposition extends ControllerBase {
         });
     }
 
-    private onGuideOutput(output: GuideOutputEvent, source: object): void {
-        if (this.isDisposed || source !== this.controller) return;
+    private onGuideOutput(output: GuideOutputEvent): void {
+        if (this.isDisposed) return;
         // 比枚举成员而不是字符串字面量：`kind` 是 `GuideOutput.Render`，写成 `'render'`
         // 字面量 TS 收窄不掉另一支，`state` / `error` 都会报不存在。
         if (output.kind === GuideOutput.Render) {
@@ -218,8 +218,8 @@ export class GuideComposition extends ControllerBase {
         reportGuideFailure(output.error);
     }
 
-    private onTerritoryPresented(_payload: undefined, source: object): void {
-        if (source === this.territoryView) this.markMapPresented();
+    private onTerritoryPresented(): void {
+        this.markMapPresented();
     }
 
     private onPopupStackChanged(_payload: undefined, source: object): void {

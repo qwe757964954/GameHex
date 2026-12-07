@@ -16,9 +16,12 @@ export const CARD_LINEUP_TEXTS = {
     boardSaveFailed: '保存失败',
     boardLoadFailed: '布阵数据加载失败，请重新打开',
     onField: '出战中',
+    /** 未解锁（0 级）但碎片与经验都够：卡框右上角的绿色小字，替换掉锁。 */
+    unlockReady: '可解锁',
     progressSeparator: '/',
     upgradeTitle: '卡牌升级',
     upgradeConfirm: '升级',
+    upgradeSuccess: '升级成功',
     /** 等级 0 → 1 是解锁，按钮改叫「解锁」。 */
     upgradeUnlock: '解锁',
     upgradeUnlocking: COMMON_TEXTS.upgradeUnlocking,

@@ -684,7 +684,7 @@ test('D5 ⚠️ LeaguePage 入口红点接线：收集 / 判据来源表 / setRe
     // P5 起来源多了 `'task'` ⇒ 判定收敛进 `leagueEntranceRedDotOn(source, dots)` 纯函数，
     // 这里改为钉「applyEntranceRedDots 确实过那张表 + 那个映射函数」。
     assert.ok(code.includes('leagueEntranceRedDotOn(LEAGUE_ENTRANCE_RED_DOT_SOURCE[entrance.key]'), '必须按来源表判定');
-    assert.ok(/function leagueEntranceRedDotOn\([\s\S]{0,400}case 'task': return dots\.task;/.test(code),
+    assert.ok(/function leagueEntranceRedDotOn\([\s\S]{0,400}case LeagueEntranceRedDotSource\.Task: return dots\.task;/.test(code),
         'leagueEntranceRedDotOn 必须认 task 来源（P5 联盟任务入口红点）');
     // ⚠️ 必须走 `RedDot.setRedDot()`：`RedDot.onLoad` 会把 icon/spine/title 三个子节点压成 inactive，
     //    只写 `node.active` 会得到「根开着、子全关」⇒ 什么都看不见
@@ -709,8 +709,8 @@ test('D6 LeaguePage 入口分发：五个已落地面板各开一个 + default �
         ['LayerLeagueTask', 'LeagueTaskPage'],
     ];
     for (const [key, cls] of PANELS) {
-        assert.ok(code.includes(`case '${key}':`), `缺 case '${key}':`);
-        assert.ok(new RegExp(`case '${key}':[\\s\\S]{0,200}void ${cls}\\.open\\(`).test(code),
+        assert.ok(code.includes(`case LeagueEntranceKey.${key}:`), `缺 case '${key}':`);
+        assert.ok(new RegExp(`case LeagueEntranceKey\\.${key}:[\\s\\S]{0,200}void ${cls}\\.open\\(`).test(code),
             `${key} 应分发到 ${cls}.open(`);
         assert.ok(new RegExp(`import[\\s\\S]{0,80}\\b${cls}\\b`).test(code), `缺 ${cls} 的 import`);
     }

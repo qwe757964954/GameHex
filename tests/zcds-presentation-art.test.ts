@@ -3,29 +3,27 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { loadViews } from './helpers/zcds-view-fixtures';
 
-test('unit art queries use their injected match and missing art emits the actual owner once', () => {
+test('unit art queries use their injected match and missing art emits once', () => {
     const { load } = loadViews();
     const events = load('../../../framework/event/EventMgr').EventMgr.instance;
     const intents = load('./ZCGameHudEvents').ZCGameUiEvent;
     const View = load('./ZCUnitView').ZCUnitView;
     const a = new View(), b = new View();
-    const first = {}, second = {}, ownerA = {}, ownerB = {}, listener = {};
+    const first = {}, second = {}, listener = {};
     const artA = { unitVisualPrefabs: new Map([['probe', first]]) };
     const artB = { unitVisualPrefabs: new Map([['probe', second]]) };
-    a.setPresentationArt(artA, ownerA);
-    b.setPresentationArt(artB, ownerB);
+    a.setPresentationArt(artA);
+    b.setPresentationArt(artB);
     const definition = { unitId: 'probe', prefabPath: 'units/probe' };
     assert.equal(a.resolveVisual(definition), first);
     assert.equal(b.resolveVisual(definition), second);
     const received: unknown[] = [];
-    const sources: unknown[] = [];
-    events.on(intents.RequestUnitArt, (intent: unknown, source: unknown) => { received.push(intent); sources.push(source); }, listener);
+    events.on(intents.RequestUnitArt, (intent: unknown) => { received.push(intent); }, listener);
     try {
         artA.unitVisualPrefabs.clear();
         a.resolveVisual(definition);
         a.resolveVisual(definition);
         assert.deepEqual(received, ['probe']);
-        assert.equal(sources[0], ownerA);
         artA.unitVisualPrefabs.set('probe', first);
         assert.equal(a.resolveVisual(definition), first, '迟到资源通过同局只读表可见');
         assert.equal(b.resolveVisual(definition), second, '不能串到另一局');

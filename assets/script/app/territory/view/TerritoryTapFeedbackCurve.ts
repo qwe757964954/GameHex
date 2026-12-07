@@ -27,6 +27,13 @@ export const TERRITORY_TAP_RING_TO = 1.4;
 /** 蓝色圆环的基准半径（像素）。 */
 export const TERRITORY_TAP_RING_RADIUS = 26;
 
+/** 光圈烘焙层数：62px 半径上约 6.2px 一环，叠完基本看不出台阶。 */
+const GLOW_BAND_COUNT = 10;
+/** 光圈中心的峰值覆盖率；各环按 `(1 - f)^GLOW_FALLOFF` 递减。 */
+const GLOW_PEAK_ALPHA = 0.85;
+/** 径向衰减指数：越大越集中在中心，越小越平。 */
+const GLOW_FALLOFF = 1.35;
+
 /**
  * 按压缩放倍率；`elapsed` 超出时长返回 `null`（调用方复位成 1）。
  *
@@ -45,37 +52,78 @@ export function territoryTapPressScale(elapsed: number): number | null {
 
 /** 绿色光圈的半径与不透明度；`null` = 这一帧不画。 */
 export interface ITerritoryTapGlowFx {
+    radius: number;
+    alpha: number;
+}
+
+/** 一圈实心圆的静态半径与相对 alpha（视图按当前 alpha 重画时直接用）。 */
+export interface ITerritoryTapGlowBand {
     readonly radius: number;
     readonly alpha: number;
 }
 
 /**
- * 绿色径向光圈：半径 10 → 62 缓出，不透明度 1 → 0。
+ * 绿色径向光圈的静态梯度（外圈 → 内圈）。
+ *
+ * `Graphics` 没有渐变填充，只能用同心实心圆叠。外圈先画、内圈后画：
+ * 半径落在 `(r[i], r[i-1]]` 的环带只被第 `0..i` 圈覆盖。记 `T[i]` 为该环带
+ * 中点处的目标覆盖率，从外往内补 `a[i] = (T[i] - C) / (1 - C)`，`C` 是外一圈
+ * 叠完的覆盖率（最外圈 `C = 0`），叠完正好等于 `peak * (1 - f)^falloff`。
+ *
+ * 视图把半径换算到基准尺寸上、用节点缩放推进扩散；重画时只按当前 alpha 改颜色。
  */
-export function territoryTapGlowFx(elapsed: number): ITerritoryTapGlowFx | null {
+export function territoryTapGlowBands(): readonly ITerritoryTapGlowBand[] {
+    const bands: ITerritoryTapGlowBand[] = [];
+    let innerCoverage = 0;
+    for (let index = 0; index < GLOW_BAND_COUNT; index += 1) {
+        const radius = TERRITORY_TAP_GLOW_TO * (GLOW_BAND_COUNT - index) / GLOW_BAND_COUNT;
+        // 目标取环带中点：最外圈不会直接取到 0，白占一层。
+        const middle = (GLOW_BAND_COUNT - index - 0.5) / GLOW_BAND_COUNT;
+        const target = GLOW_PEAK_ALPHA * Math.pow(1 - middle, GLOW_FALLOFF);
+        const alpha = index === 0 ? target : (target - innerCoverage) / (1 - innerCoverage);
+        bands.push({
+            radius,
+            alpha: Math.max(0, Math.min(1, alpha)),
+        });
+        innerCoverage = target;
+    }
+    return Object.freeze(bands);
+}
+
+/**
+ * 绿色径向光圈：半径 10 → 62 缓出，不透明度 1 → 0。
+ *
+ * @param out 可选复用对象；视图逐帧调用时传入，避免每次生成临时对象。
+ */
+export function territoryTapGlowFx(
+    elapsed: number,
+    out: ITerritoryTapGlowFx = { radius: 0, alpha: 0 },
+): ITerritoryTapGlowFx | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_TAP_RING_SECONDS) return null;
     const p = elapsed / TERRITORY_TAP_RING_SECONDS;
-    const eased = easing.cubicOut(p);
-    return {
-        radius: TERRITORY_TAP_GLOW_FROM + (TERRITORY_TAP_GLOW_TO - TERRITORY_TAP_GLOW_FROM) * eased,
-        alpha: 1 - p * p,
-    };
+    out.radius = TERRITORY_TAP_GLOW_FROM + (TERRITORY_TAP_GLOW_TO - TERRITORY_TAP_GLOW_FROM) * easing.cubicOut(p);
+    out.alpha = 1 - p * p;
+    return out;
 }
 
 /** 蓝色小圆环的倍率与不透明度；`null` = 这一帧不画。 */
 export interface ITerritoryTapRingFx {
-    readonly scale: number;
-    readonly alpha: number;
+    scale: number;
+    alpha: number;
 }
 
 /**
  * 蓝色小圆环：`scale 0.4 → 1.4`、`alpha 1 → 0`，0.3s。
+ *
+ * @param out 可选复用对象；视图逐帧调用时传入，避免每次生成临时对象。
  */
-export function territoryTapRingFx(elapsed: number): ITerritoryTapRingFx | null {
+export function territoryTapRingFx(
+    elapsed: number,
+    out: ITerritoryTapRingFx = { scale: 0, alpha: 0 },
+): ITerritoryTapRingFx | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_TAP_RING_SECONDS) return null;
     const p = elapsed / TERRITORY_TAP_RING_SECONDS;
-    return {
-        scale: TERRITORY_TAP_RING_FROM + (TERRITORY_TAP_RING_TO - TERRITORY_TAP_RING_FROM) * easing.cubicOut(p),
-        alpha: 1 - p,
-    };
+    out.scale = TERRITORY_TAP_RING_FROM + (TERRITORY_TAP_RING_TO - TERRITORY_TAP_RING_FROM) * easing.cubicOut(p);
+    out.alpha = 1 - p;
+    return out;
 }

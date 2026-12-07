@@ -9,7 +9,7 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { PanelHeader } from '../common/PanelHeader';
-import { toIdString } from '../net/RequestGuard';
+import { toIdString, NetRequestStatus } from '../net/RequestGuard';
 import { MAIL_QUALITY_FRAME_ROOT, mailRewardIconRef, qualityFrameName } from './MailArt';
 import { MailRewardSlot } from './MailRewardSlot';
 import { IMailRepository, mailRepository } from './MailRepository';
@@ -22,7 +22,6 @@ import {
     plainMailContent,
 } from './MailTable';
 import { MAIL_TEXTS } from './MailTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
 
 const { ccclass, property } = _decorator;
 

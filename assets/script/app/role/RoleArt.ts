@@ -2,11 +2,6 @@ import { ART_ROOT } from '../ArtPaths';
 
 /** 角色模块运行时取图使用的键和值，路径相对 `assets/resources/image/`。 */
 export const RL_ART_NAMES = {
-    // 民兵天赋节点底图
-    talentNodeBg: 'militia/ml_tf_icon_bg03',
-    talentNodeOn: 'militia/ml_tf_icon_bg01',
-    talentNodeCurrent: 'militia/ml_tf_icon_bg02',
-
     // 宝石替换面板
     arrowDown: 'common/cu_img_jian_tou_01',
     listRow: 'common/cu_list_02_9gong',

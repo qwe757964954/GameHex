@@ -59,7 +59,7 @@ import {
 
 import { ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 /** 一个档位的服务器状态（老端 `VOBattleToken` 的界面所需子集）。 */
 export interface IPlanState {
     /** 该档位开没开。 */
@@ -109,7 +109,11 @@ export interface IBattleTokenSnapshot {
  * （= 这一档已经开过了）⇒ 老端此时**什么都不做**（既不提示也不支付），界面弹「已开通」提示。
  * 领奖 / 重置只会返回前三态。
  */
-export type BattleTokenRequestResult = 'ok' | 'offline' | 'failed' | 'rejected';
+export enum BattleTokenExtraResult {
+    Rejected = 'rejected',
+}
+
+export type BattleTokenRequestResult = NetRequestStatus | BattleTokenExtraResult;
 
 export interface IBattleTokenRepository {
     /** 读表 + 读缓存，组装一次快照；**不发任何请求**。 */
@@ -221,10 +225,10 @@ export class RuntimeBattleTokenRepository implements IBattleTokenRepository {
         );
         if (status !== NetRequestStatus.Ok) return status;
         // `ret === false` ⇒ 服务端说这一档已经开过了（老端此时静默）
-        if (ret === false) return 'rejected';
+        if (ret === false) return BattleTokenExtraResult.Rejected;
         // 道具付费由游戏服在 Open 请求中直接扣除；只有人民币档继续走中心服支付。
         if (ret === true && payChannelId > 0) FW.pay(payChannelId, 'common', 0);
-        return 'ok';
+        return NetRequestStatus.Ok;
     }
 
     /** 领取奖励。 */
@@ -244,7 +248,7 @@ export class RuntimeBattleTokenRepository implements IBattleTokenRepository {
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'BattleToken' },
         );
         if (status !== NetRequestStatus.Ok) return status;
-        return applied ? 'ok' : 'failed';
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     /** 重置战令。 */
@@ -255,7 +259,7 @@ export class RuntimeBattleTokenRepository implements IBattleTokenRepository {
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'BattleToken' },
         );
         if (status !== NetRequestStatus.Ok) return status;
-        return applied ? 'ok' : 'failed';
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 }
 

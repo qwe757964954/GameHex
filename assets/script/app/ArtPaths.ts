@@ -263,7 +263,7 @@ export const TERRITORY_CHEST_OPEN_ARTS = {
  *
  *  切图是 xhdpi `sliceScale = 2` 导出的 **1:1 设计像素**，不要再乘缩放：
  *  `bg` 720×1610（橙色放射底图，放在 `image/` 根，**不进图集**）、
- *  `rays` 690×690（卡后光效）、`title` 326×54（「获得传说英雄!」标题是**导出图**不是文字）、
+ *  `rays` 690×690（卡后光效）、`title` 427×54（「获得传说英雄碎片!」标题是**导出图**不是文字）、
  *  `plate` 252×51（名牌底）、`shard` 53×52（碎片图标）、
  *  `barBg` 270×42 / `barFill` 255×27（碎片进度条底与填充）。
  *
@@ -315,10 +315,30 @@ export const TERRITORY_CLOUD_ART_ROOT = `${ART_ROOT}/territory/cloud`;
  *  （它只是美术给「随机种族经验值」这个玩法槽位出的占位图）。所以这里写死路径，而不是
  *  去表里查一个 `resId`。真源变了改这一行即可，别在页面里再写一份。
  *
- *  用途见 `TerritoryMapView.playResourceGain` 的 `readout` 参数：随机格一次发好几种
- *  种族经验时，读数**合成一条**（这张图 + 数量之和），而**喷发粒子仍然各用各的图**。
+ *  2026-12-07（第 125 批）起，它同时是**全部动画通道**里种族经验的统一图
+ *  （随机格喷发 / 固定格开箱喷泉 / 飞出图标 / 读数），见 `common/RewardFxArt`。
+ *  奖励弹窗与开箱揭晓页仍按 `resId` 各查自己的图，不走这一支。
  */
 export const TERRITORY_RANDOM_GAIN_READOUT_ART = 'icons/item/种族经验球_随机';
+
+/**
+ * 卡牌碎片在**动画**里的统一图，下标 = 品阶 - 1（0 绿 / 1 蓝 / 2 紫 / 3 金）。
+ *
+ * 2026-12-07（第 125 批）需求：*「任何卡牌碎片都只用卡牌碎片的颜色（对应自己品阶的颜色，
+ * 绿蓝紫金），不再使用自己的头像碎片 icon，只有奖励弹窗内细分」*。
+ *
+ * 为什么按颜色而不按头像：喷发粒子 64px、飞出图标 46~59px，一屏十几颗同时动，
+ * 头像碎片在这个尺寸上糊成一团 —— 玩家读得出「绿的 / 金的」，读不出「是哪个英雄」。
+ *
+ * 🔴 这四张图的 `originalSize` 都是 100×100（与 `种族经验球_随机` 同规格），粒子槽是
+ * 等比方槽，换成非方图会在 `Sprite.SizeMode.CUSTOM` 下被拉变形。
+ */
+export const TERRITORY_CARD_FRAGMENT_FX_ARTS: readonly string[] = Object.freeze([
+    'icons/item/卡牌碎片_绿色',
+    'icons/item/卡牌碎片_蓝色',
+    'icons/item/卡牌碎片_紫色',
+    'icons/item/卡牌碎片_金色',
+]);
 
 /** 章节领地专用 HUD：标题框与章节按钮。 */
 export const TERRITORY_UI_ART_ROOT = `${ART_ROOT}/territory/ui`;

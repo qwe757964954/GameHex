@@ -15,7 +15,7 @@ import { ZC_EFFECT_COLORS } from './ZCTheme';
  * 中立资源获取特效。金币（金币堆 / 宝箱）：一把金币飞向 HUD `CoinPanel`，落地后「+N」升起淡出；
  * 神器（神器充能）：格心原地炸蓝色 18 帧序列，同时图标飞向神器按钮、落地放大淡出。金矿走激活动画、兵力走出生表现，都不进本类。
  * 🔴 金币落点必须是 `CoinPanel`：曾改成格心喷发并删掉挂点 ⇒ `targets.goldCounter` 为 `null`、整条 `continue`，实机零播放零报错。
- * 与 `TerritoryGainBurst` 同套：纯类、逐帧 `render`、禁 tween；`start` / `target` 都是 host 局部坐标。
+ * 与 `TerritoryGainBurst` 同套：逐帧 `render`、禁 tween；`start` / `target` 都是 host 局部坐标。
  */
 const ZC_NEUTRAL_REWARD_COIN_SIZE = 34;
 /** 每颗金币在起点附近的最大随机偏移（px，双轴）。*/

@@ -53,7 +53,11 @@ export interface IMilitiaModifierRow {
 }
 
 /** 列表一格的三态（老端 `item.setSelectedPage("状态", …)`）。 */
-export type MilitiaTalentState = 'locked' | 'unlocked' | 'current';
+export enum MilitiaTalentState {
+    Locked = 'locked',
+    Unlocked = 'unlocked',
+    Current = 'current',
+}
 
 /** 天赋列表一格（老端 `renderListItem` 的入参投影）。 */
 export interface IMilitiaTalentCell {

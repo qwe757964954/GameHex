@@ -25,7 +25,11 @@ export const RED_DOT_TYPE_NEW: RedDotType = 2;
 export const RED_DOT_TYPE_DEFAULT: RedDotType = RED_DOT_TYPE_ORDINARY;
 
 /** 要显示的静态图 key（与 `RedDotArt.RED_DOT_ART_NAMES` 的键一一对应）。 */
-export type RedDotArtKey = 'ordinary' | 'number' | 'new';
+export enum RedDotArtKey {
+    Ordinary = 'ordinary',
+    Number = 'number',
+    New = 'new',
+}
 
 /** 一次「该显示成什么样」的完整描述。每一项都要**绝对赋值**到节点上（对象池复用安全）。 */
 export interface IRedDotState {
@@ -80,11 +84,11 @@ export function resolveRedDotState(
     if (amount <= 0) return HIDDEN;
     const kind = normalizeRedDotType(type);
     if (kind === RED_DOT_TYPE_NUMBER) {
-        return { visible: true, artKey: 'number', showSpine: false, text: String(amount) };
+        return { visible: true, artKey: RedDotArtKey.Number, showSpine: false, text: String(amount) };
     }
     if (kind === RED_DOT_TYPE_NEW) {
-        return { visible: true, artKey: 'new', showSpine: false, text: '' };
+        return { visible: true, artKey: RedDotArtKey.New, showSpine: false, text: '' };
     }
     // 普通红点：老端把 loader 的内容换成 spine ⇒ 图只作兜底（spine 不可用时不留白）
-    return { visible: true, artKey: 'ordinary', showSpine: true, text: '' };
+    return { visible: true, artKey: RedDotArtKey.Ordinary, showSpine: true, text: '' };
 }

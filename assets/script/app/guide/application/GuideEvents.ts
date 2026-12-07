@@ -7,6 +7,16 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
 import type { GuideMaskType, GuideRequireAction } from '../model/GuideStepConfig';
 
+/**
+ * 上报结果：`ok` 业务确认；`retry` 网络/服务端暂时失败，保留待发；
+ * `invalid` 参数永远不可能成功（如 stepId 不是 `数字-数字`），丢弃避免队头阻塞。
+ */
+export enum GuideUpdateResult {
+    Ok = 'ok',
+    Retry = 'retry',
+    Invalid = 'invalid',
+}
+
 /** 交给 View 的只读状态。View 按它建遮罩 / 定位焦点 / 播台词，不反向问 Controller。 */
 export interface IGuideViewState {
     /** 当前步 id；空串 = 引导已结束。 */

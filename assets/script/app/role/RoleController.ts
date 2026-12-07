@@ -13,7 +13,7 @@ import {
     type IRoleComposeQuality,
     type IRoleComposeView,
 } from './RoleComposeView';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export interface IRoleGemDialog {
     readonly title: string;
@@ -136,7 +136,7 @@ export class RoleController<T> extends ControllerBase {
         if (event.kind === RoleIntent.Bag) { this.selectBag(event.tab); return; }
         if (event.navId === 1) { this.emitOutput({ kind: RoleOutput.OpenSkin }); return; }
         if (event.navId === 2) { this.emitOutput({ kind: RoleOutput.OpenTalent }); return; }
-        if (event.navId === 3) { this.emitOutput({ kind: RoleOutput.OpenGongMing }); return; }
+        if (event.navId === 3) { this.emitOutput({ kind: RoleOutput.OpenMine }); return; }
         if (event.navId === 4) {
             this.emitOutput({ kind: RoleOutput.OpenWall });
             return;

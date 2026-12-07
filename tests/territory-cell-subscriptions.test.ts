@@ -21,7 +21,7 @@ import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/s
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
-import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
+import { NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
 type TerritoryControllerCtor = typeof import('../assets/script/app/territory/application/TerritoryController')['TerritoryController'];
 
@@ -85,6 +85,7 @@ function createHarness() {
             // 只桩 `withTimeout` 会让它整个是 `undefined` ⇒ 请求根本没发出去，
             // 用例接着读 `requests[0].callback` 就崩在「undefined 上取属性」。
             '../../net/RequestGuard': {
+                NetRequestStatus,
                 withTimeout: (promise: Promise<boolean>) => promise,
                 sendGameRequest: async (port: typeof net | null | undefined, make: () => unknown) => {
                     if (!port?.isConnected) return 'offline';

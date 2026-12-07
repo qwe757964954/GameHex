@@ -191,7 +191,7 @@ const modelSource = readFileSync('assets/script/app/territory/application/Territ
 
 test('★★★点击被前置挡住时必须走改写后的文案，而不是再弹那句通用的', () => {
     assert.ok(
-        modelSource.includes('this.showTip(this.unlockBlockTip(check.reason, site));'),
+        modelSource.includes('this.showTip(focus?.text || this.unlockBlockTip(check.reason, site));'),
         'canAffordUnlock 没走 unlockBlockTip ⇒ 玩家还是只看到「前置领地尚未占领」',
     );
     // 只改「前置没满足」这一条，其余 reason 原样透出（战力不足 / 在探索 / 已占领…）。

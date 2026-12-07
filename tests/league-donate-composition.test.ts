@@ -7,7 +7,7 @@ import { PopupCompositionHost, PopupSession, type IPopupComposition } from '../a
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { LeagueDonateController } from '../assets/script/app/league/LeagueDonateController';
 import { LeagueDonateModel } from '../assets/script/app/league/LeagueDonateModel';
-import { LeagueDonateEvent, type ILeagueDonateViewState } from '../assets/script/app/league/LeagueDonateEvents';
+import { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput, type ILeagueDonateViewState } from '../assets/script/app/league/LeagueDonateEvents';
 import type { ILeagueDonateSnapshot, ILeagueRewardResult, LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
 import { createControllerContext } from './helpers/controller-context';
 
@@ -80,8 +80,8 @@ function pageImports(): Record<string, unknown> {
         },
         EventMgr: { EventMgr },
         PopupBase: { PopupBase: class { closed = 0; closeByButton() { this.closed += 1; } } },
-        LeagueAdButton: { LeagueAdButton: AdButtonStub },
-        LeagueDonateEvents: { LeagueDonateEvent },
+        LeagueAdButton: { LeagueAdButton: AdButtonStub, LeagueAdButtonPage: { Free: 'free', Coin: 'coin' } },
+        LeagueDonateEvents: { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput },
         LeagueRewardArt: {
             loadLeagueRewardArt: async () => ({
                 framesOf: () => ({ frame: null, icon: null }),
@@ -145,7 +145,7 @@ function harness() {
         } } },
         LeagueAd: { playLeagueAd: async () => { adPlayed += 1; return true; } },
         LeagueDonateController: { LeagueDonateController },
-        LeagueDonateEvents: { LeagueDonateEvent },
+        LeagueDonateEvents: { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput },
         LeagueDonateModel: { LeagueDonateModel },
         LeagueDonatePage: { LeagueDonatePage },
         LeagueRepository: {

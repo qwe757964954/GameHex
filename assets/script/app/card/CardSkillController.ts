@@ -60,7 +60,7 @@ export class CardSkillController extends ControllerBase {
         if (this.isDisposed) {
             return;
         }
-        EventMgr.instance.emit(CardPopupEvent.SkillOutput, output, this);
+        EventMgr.instance.emit(CardPopupEvent.SkillOutput, output);
     }
 
     private publish(): void {

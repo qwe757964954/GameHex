@@ -143,6 +143,7 @@ export const ZCStatId = {
     critDamage: "critDamage",
     critRate: "critRate",
     damageRate: "damageRate",
+    damageTaken: "damageTaken",
     directionCount: "directionCount",
     empoweredEvery: "empoweredEvery",
     executeChance: "executeChance",
@@ -162,6 +163,7 @@ export const ZCStatId = {
     shieldRatio: "shieldRatio",
     singleRecruitLegionCount: "singleRecruitLegionCount",
     singleRecruitNum: "singleRecruitNum",
+    skillDamage: "skillDamage",
     slowRatio: "slowRatio",
     zoneCount: "zoneCount",
 } as const;

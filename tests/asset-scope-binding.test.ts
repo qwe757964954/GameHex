@@ -62,7 +62,7 @@ test('领地章节美术、翻格、云、宝箱统一使用页面作用域，�
     const entry = readFileSync('assets/script/app/territory/application/TerritoryEntry.ts', 'utf8');
     assert.match(entry, /createScopedResources\(context, this\.scope\)/);
     assert.match(entry, /new TerritoryChapterLoader\(resources.assets\)/);
-    for (const method of ['loadHexFlipAssets', 'loadResourceGainIcons', 'loadChestArt', 'loadCloudArt']) {
+    for (const method of ['loadHexFlipEffect', 'loadResourceGainIcons', 'loadChestArt', 'loadCloudArt']) {
         assert.ok(source.includes(`this.${method}()`));
     }
     const controller = readFileSync('assets/script/app/territory/application/TerritoryController.ts', 'utf8');

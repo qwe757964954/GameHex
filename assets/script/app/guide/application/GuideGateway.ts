@@ -1,14 +1,11 @@
 import { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
-import { NetRequestStatus } from '../../../core/types/NetResult';
+import { NetRequestStatus } from '../../net/RequestGuard';
+import { GuideUpdateResult } from './GuideEvents';
+
+export { GuideUpdateResult };
 
 const GUIDE_FUNCTION_ID = 1;
-
-/**
- * 上报结果：`ok` 业务确认；`retry` 网络/服务端暂时失败，保留待发；
- * `invalid` 参数永远不可能成功（如 stepId 不是 `数字-数字`），丢弃避免队头阻塞。
- */
-export type GuideUpdateResult = 'ok' | 'retry' | 'invalid';
 
 export interface IGuideGateway {
     load(): Promise<CmdFunctionGuideInfo | null>;
@@ -77,12 +74,12 @@ export class GameNetGuideGateway implements IGuideGateway {
     }
 
     private async write(completedStepId: string): Promise<GuideUpdateResult> {
-        if (this.disposed) return 'retry';
+        if (this.disposed) return GuideUpdateResult.Retry;
         const parts = /^(\d+)-(\d+)$/.exec(completedStepId);
-        if (!parts) return 'invalid';
+        if (!parts) return GuideUpdateResult.Invalid;
         const step1 = Number(parts[1]);
         const step2 = Number(parts[2]);
-        if (step1 === 0 || step2 === 0 || Math.max(step1, step2) > 0xffffffff) return 'invalid';
+        if (step1 === 0 || step2 === 0 || Math.max(step1, step2) > 0xffffffff) return GuideUpdateResult.Invalid;
         // 按刚完成的 stepId 拆分上报；远端游标按「最后已完成步」解释，待后端确认语义。
         const payload: CmdFunctionGuideUpdateReqMsg = { info: { funcId: GUIDE_FUNCTION_ID, step1, step2 } };
         console.info(`[GuideProto] 更新请求 localCompletedStep=${completedStepId}`, JSON.stringify(payload));
@@ -95,13 +92,13 @@ export class GameNetGuideGateway implements IGuideGateway {
             request.allowRetry = false;
             request.canSend = () => !this.disposed;
             const status = await GameNet.instance.request(request, { tag: 'GuideProto' });
-            if (this.disposed) return 'retry';
+            if (this.disposed) return GuideUpdateResult.Retry;
             const succeeded = status === NetRequestStatus.Ok && response?.succ === 1;
             if (!succeeded) console.warn(`[GuideProto] 更新未确认 localCompletedStep=${completedStepId}`);
-            return succeeded ? 'ok' : 'retry';
+            return succeeded ? GuideUpdateResult.Ok : GuideUpdateResult.Retry;
         } catch (error) {
             if (!this.disposed) console.warn('[GuideProto] 更新异常', error);
-            return 'retry';
+            return GuideUpdateResult.Retry;
         }
     }
 }

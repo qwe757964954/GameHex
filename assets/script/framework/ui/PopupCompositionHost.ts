@@ -8,7 +8,7 @@ export interface IPopupComposition {
 }
 export type IPopupCompositionFactory<T extends object> = (view: T) => IPopupComposition | null;
 
-/** 单弹窗组合会话基类：托管控制器生命周期、输出事件隔离与关闭清理。 */
+/** 单弹窗组合会话基类：托管控制器生命周期、输出事件分发与关闭清理。 */
 export abstract class PopupSession<
     TView extends object,
     TController extends Pick<ControllerBase, 'dispose'> & { start(): void | Promise<void> },
@@ -29,7 +29,7 @@ export abstract class PopupSession<
         const controller = this.createController(userData);
         this.controller = controller;
         try {
-            EventMgr.instance.on(this.outputEvent, this.dispatchOutput, this);
+            EventMgr.instance.on(this.outputEvent, this.handleOutput, this);
             await controller.start();
         } catch (error) {
             try {
@@ -46,13 +46,6 @@ export abstract class PopupSession<
     protected abstract handleOutput(output: TOutput): void;
 
     protected onDispose(): void {}
-
-    private readonly dispatchOutput = (output: TOutput, source: object): void => {
-        if (source !== this.controller) {
-            return;
-        }
-        this.handleOutput(output);
-    };
 
     dispose(): void {
         const controller = this.controller;

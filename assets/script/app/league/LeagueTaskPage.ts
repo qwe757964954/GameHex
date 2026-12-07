@@ -26,7 +26,7 @@ import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import { gotoLeagueTask } from './LeagueJump';
 import { playLeagueAd } from './LeagueAd';
-import type { ILeagueTaskBoxView, ILeagueTaskRowView } from './LeagueTable';
+import { LeagueTaskBoxState, type ILeagueTaskBoxView, type ILeagueTaskRowView } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
@@ -116,7 +116,7 @@ export class LeagueTaskPage extends PopupBase {
     // 生命周期
 
     protected onInit(): void {
-        EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this);
+        EventMgr.instance.on(LeagueRewardEvent.Task.completed, this.onRewardCompleted, this);
         const button = this.closeButton.getComponent(Button);
         button.node.on(Button.EventType.CLICK, this.onCloseClick, this);
 
@@ -204,7 +204,7 @@ export class LeagueTaskPage extends PopupBase {
      * 会在领完奖后闪一帧空箱（`loadArt` 有缓存，第二趟不会再读盘）。
      */
     private async loadBoxFrames(): Promise<ReadonlyMap<string, SpriteFrame | null>> {
-        const states = ['locked', 'canReward', 'rewarded'] as const;
+        const states = [LeagueTaskBoxState.Locked, LeagueTaskBoxState.CanReward, LeagueTaskBoxState.Rewarded] as const;
         const entries = await Promise.all(states.map(async (state) => {
             const art = leagueTaskBoxArt(state);
             return [state, await loadArt(art, LEAGUE_ART_ROOT)] as const;
@@ -296,7 +296,7 @@ export class LeagueTaskPage extends PopupBase {
     /** 点「领取」—— 老端 `btn_get.onClick` 只有一句 `RequestTaskReward(ref.resId)`。 */
     private async claim(view: ILeagueTaskRowView): Promise<void> {
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Task.intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
     }
 
     /**
@@ -340,12 +340,12 @@ export class LeagueTaskPage extends PopupBase {
      * `LeagueUnionTaskType.leagueTask`，不是 `view.id`。
      */
     private async onBoxClick(view: ILeagueTaskBoxView): Promise<void> {
-        if (view.state === 'canReward') {
+        if (view.state === LeagueTaskBoxState.CanReward) {
             if (!this.beginWrite()) return;
-            EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Progress, subType: LeagueUnionTaskType.leagueTask } } satisfies ILeagueRewardIntent);
+            EventMgr.instance.emit(LeagueRewardEvent.Task.intent, { action: { kind: LeagueRewardAction.Progress, subType: LeagueUnionTaskType.leagueTask } } satisfies ILeagueRewardIntent);
             return;
         }
-        if (view.state === 'locked') this.showReward(view);
+        if (view.state === LeagueTaskBoxState.Locked) this.showReward(view);
         // 'rewarded'：老端没有这一支（点已领取的箱子什么都不做）
     }
 

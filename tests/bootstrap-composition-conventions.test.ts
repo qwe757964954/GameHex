@@ -162,12 +162,12 @@ test('login server popup completing after exit closes without retaining a stale 
         h.composition.mount();
         assert.throws(() => h.composition.mount(), /LoginRoot 没有可挂载的预加载资源/);
         assert.deepEqual(h.calls, ['clear-heroes', 'controller', 'start']);
-        EventMgr.instance.emit(LoginUiEvent.Output, { kind: 'openServers', servers: [], selectedServerId: null }, h.controller!);
+        EventMgr.instance.emit(LoginUiEvent.Output, { kind: 'openServers', servers: [], selectedServerId: null });
         h.composition.dispose();
         let closed = 0;
         h.resolvePanel({ isValid: true, close() { closed++; } });
         await new Promise(resolve => setImmediate(resolve));
-        EventMgr.instance.emit(LoginUiEvent.Output, { kind: 'closeServers' }, h.controller!);
+        EventMgr.instance.emit(LoginUiEvent.Output, { kind: 'closeServers' });
         assert.equal(closed, 1);
     } finally { h.composition.dispose(); h.preloadScope.dispose(); }
 });

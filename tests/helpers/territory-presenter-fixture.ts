@@ -99,6 +99,35 @@ export function createBattlePageProbe(presenter: TerritoryModel) {
     let opened = true;
     let closes = 0;
     const routes: unknown[] = [];
+    /** 弹窗栈桩：`get` 只认「关卡界面」这一颗，关一次就出栈。 */
+    const PopupManager = { inst: {
+        get: (type: unknown) => type === LevelInfoPanel && opened ? { close: () => {
+            opened = false;
+            closes++;
+            EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeDetail' } });
+        } } : null,
+    } };
+    /**
+     * 详情协调器桩：页面在 2026-11-30 那批把「关详情弹窗」委给协调器了
+     * （`onNavigateToBattle` → `closeDetailPopups()` → 协调器 → `PopupManager.get(LevelInfoPanel).close()`）。
+     * 不补这一桩，那一下在探针里就是空转 ——「流程接手时收掉关卡界面」只能读成 `closes() === 0`，
+     * 分不清「真没关」还是「探针看不见」。
+     * 只实现页面真会调到的那几个口；`renderAll` 在探针里不跑，其余空实现即可。
+     */
+    class TerritoryDetailCoordinator {
+        constructor(_host: unknown) {}
+        closeDetailPopups(except?: unknown): void {
+            if (except !== LevelInfoPanel) PopupManager.inst.get(LevelInfoPanel)?.close();
+        }
+        closePopup(_cls: unknown): void {}
+        renderDetail(): void {}
+        renderLevelInfo(): void {}
+        renderPlayerStage(): void {}
+        monsterBoxContentOf(): null { return null; }
+        levelInfoContentOf(): null { return null; }
+        playerStageContentOf(): null { return null; }
+        prefillMonsterBoxGuardIcons(): Promise<void> { return Promise.resolve(); }
+    }
     const imports: Record<string, unknown> = {
         cc: { Component: class {}, _decorator: {
             ccclass: () => (type: unknown) => type, property: () => () => {},
@@ -108,18 +137,13 @@ export function createBattlePageProbe(presenter: TerritoryModel) {
         '../territory/application/TerritoryEvents': territoryEvents,
         './LevelInfoPanel': { LevelInfoPanel },
         './LevelTipPanel': { LevelTipPanel },
+        '../territory/presentation/TerritoryDetailCoordinator': { TerritoryDetailCoordinator },
         '../../core/runtime/GameRoute': { GameRoute: { Battle: 'battle' } },
         '../../framework/procedure/ProcedureManager': { ProcedureManager: {
             navigate: (_route: string, params: unknown) => routes.push(params),
             onSwitchSettled: () => () => {},
         } },
-        '../../framework/ui/PopupManager': { PopupManager: { inst: {
-            get: (type: unknown) => type === LevelInfoPanel && opened ? { close: () => {
-                opened = false;
-                closes++;
-                EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: 'closeDetail' } });
-            } } : null,
-        } } },
+        '../../framework/ui/PopupManager': { PopupManager },
     };
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },

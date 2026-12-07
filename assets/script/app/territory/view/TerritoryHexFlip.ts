@@ -1,21 +1,18 @@
 import { easing, EffectAsset, Material, Node, Sprite, UITransform, Vec2, Vec4, type SpriteFrame } from 'cc';
 import { HEX_GRID_IMAGE_HEIGHT, HEX_GRID_IMAGE_WIDTH } from '../../../core/hex/HexGridLayout';
 import {
-    HEX_FLIP_GLOW_MASK_OFFSET_Y,
     HEX_FLIP_IDLE_FX,
     HEX_SHATTER_ERODE_END,
     HEX_SHATTER_GRID_X,
     HEX_SHATTER_GRID_Y,
     HEX_SHATTER_JITTER,
     HEX_SHATTER_SECONDS,
-    hexFlipFoldProgress,
-    hexFlipGroundGlowStrength,
     hexShatterFx,
     type IZCHexFlipFx,
 } from '../../../core/hex/HexFlipPresentation';
 
-/** 「新地皮」子节点名（`TerritoryMapView.createHex` 挂；放大写在它身上）。 */
-export const TERRITORY_HEX_REVEAL_NODE = 'Reveal';
+/** 「新地皮」子节点名（只在 `ensureReveal` 里创建 / 查找，不对外导出）。 */
+const TERRITORY_HEX_REVEAL_NODE = 'Reveal';
 
 /**
  * 翻格时「旧 / 新」两张地皮。
@@ -33,10 +30,8 @@ export interface ITerritoryHexFlipFrames {
 interface ITerritoryHexFlipActive {
     readonly node: Node;
     readonly sprite: Sprite;
-    /** 底部发光子节点（`GroundGlow`，字段里没有就是这副地图没配序列帧）。 */
-    readonly glow: Sprite | null;
-    /** 「新地皮」子节点（`Reveal`，放大写它；字段里没有就退化成「不放大地出现」）。 */
-    readonly reveal: Sprite | null;
+    /** 「新地皮」子节点（`Reveal`，放大写它；首次播放时按需挂上，之后复用）。 */
+    readonly reveal: Sprite;
     readonly basePosition: Readonly<{ x: number; y: number; z: number }>;
     readonly material: Material;
     /** 复用同一个 `Vec2` 写 `flipCenter` —— 每帧新建对象会在 update 里制造垃圾。 */
@@ -85,9 +80,21 @@ function readTileHalfSize(node: Node): { x: number; y: number } {
  * 与对局共用什么
  *
  * · 材质 → 同一份 `shaders/hex-flip.effect`（**只剩碎裂**那部分）；
- * · 动作曲线与时长 → `core/hex/HexFlipPresentation`（`hexShatterFx` / `HEX_SHATTER_SECONDS`）；
- * · 底光那套强度 / 帧序推导 → 同一个写口（ 碎裂不抬起 ⇒ 这道光恒灭，见 `applyGroundGlow`）。
+ * · 动作曲线与时长 → `core/hex/HexFlipPresentation`（`hexShatterFx` / `HEX_SHATTER_SECONDS`）。
  * 差别只在**接线**：对局翻完接卡牌揭示（并有「整格隐藏」段），领地翻完就停在新地皮上。
+ *
+ * 底光通道只在**对局**里
+ *
+ * `GroundGlow` 序列帧画的是「地块抬起来后露出的原格开口」，而碎裂全程 `tileLift = 0`
+ * ⇒ 强度恒 `0`，领地这条通道永远不亮。2026-12-07 起领地**不再建 `GroundGlow` 子节点**、
+ * 不再加载 `image/effects/hex_ground_glow`，`TerritoryMapView.setGroundGlowFrames` 一并删除；
+ * core 的强度 / 帧序推导保留给对局（`ZCHexView`），别在领地伪造抬升量去点亮它。
+ *
+ * 表现层按需创建
+ *
+ * 「新地皮」`Reveal` 是**首次翻格时**才挂到承载格上的（{@link ensureReveal}）：一张图 400 格，
+ * 每格预建一个只在点开时用一次的 Sprite 是纯浪费。挂上后留在格节点里复用，由 `hideReveal`
+ * 收起；格节点销毁（换章）时随之释放。
  *
  * 材质是**每格一份**
  *
@@ -96,8 +103,6 @@ function readTileHalfSize(node: Node): { x: number; y: number } {
  */
 export class TerritoryHexFlip {
     private flipEffect: EffectAsset | null = null;
-    /** 底部发光的序列帧（与对局共用同一份 `image/effects/hex_ground_glow`）。 */
-    private groundGlowFrames: readonly SpriteFrame[] = [];
     private readonly actives: ITerritoryHexFlipActive[] = [];
     /** 碎块朝向 / 延迟的随机源：运行时就是 `Math.random`，用例可注入确定性序列。 */
     private random: () => number = Math.random;
@@ -105,11 +110,6 @@ export class TerritoryHexFlip {
     /** 注入 `shaders/hex-flip` 的 effect；拿不到就整条表现静默关闭（不崩、不空）。 */
     setEffect(effect: EffectAsset | null): void {
         this.flipEffect = effect;
-    }
-
-    /** 注入底部发光的序列帧（按帧序）；空数组 ⇒ 只翻格、不画底光。 */
-    setGroundGlowFrames(frames: readonly SpriteFrame[]): void {
-        this.groundGlowFrames = frames ?? [];
     }
 
     /** 注入碎块随机源（`null` 还原成 `Math.random`）。**只给用例用**，运行时不用调。 */
@@ -149,8 +149,7 @@ export class TerritoryHexFlip {
         const active: ITerritoryHexFlipActive = {
             node,
             sprite,
-            glow: node.getChildByName('GroundGlow')?.getComponent(Sprite) ?? null,
-            reveal: node.getChildByName(TERRITORY_HEX_REVEAL_NODE)?.getComponent(Sprite) ?? null,
+            reveal: this.ensureReveal(node),
             basePosition: { x: position.x, y: position.y, z: position.z },
             material,
             center: new Vec2(),
@@ -232,7 +231,6 @@ export class TerritoryHexFlip {
         material.setProperty('shatterParams', active.shatterParams);
         material.setProperty('shardGrid', active.shardGrid);
         this.applyReveal(active, fx);
-        this.applyGroundGlow(active, fx);
     }
 
     /**
@@ -261,7 +259,6 @@ export class TerritoryHexFlip {
      */
     private applyReveal(active: ITerritoryHexFlipActive, fx: IZCHexFlipFx): void {
         const reveal = active.reveal;
-        if (!reveal) return;
         const scale = fx.revealScale ?? 0;
         const visible = scale > 0;
         if (reveal.node.active !== visible) reveal.node.active = visible;
@@ -272,39 +269,37 @@ export class TerritoryHexFlip {
     }
 
     /**
-     * 底部发光（开口光）：与对局**同一份序列帧、同一套进度推导**。
+     * 首次翻格时把「新地皮」层挂到承载格上（之后一直复用）。
      *
-     * 位置要**抵消父节点的上移**（父节点抬多少、Sprite 就往下补多少）⇒ 光带留在原格开口处；
-     * 颜色跟随该格底图当前的颜色（地图格是绿/黄/灰，白光乘色后与地图同色系）。
+     * 为什么按需建：领地一章 20×20 = 400 格，`Reveal` 只在「随机资源格被点开」那一格用一次；
+     * 进场时给 400 格各预建一个 Sprite 纯属浪费（节点 / UITransform / Sprite 三份）。
      *
-     * 这道光画的是「地块抬起来之后露出的原格开口」—— 而「原地快碎裂」**全程不抬起**
-     * （`tileLift` 恒 `0`），强度式子里的 `tileLift / HEX_FLIP_LIFT_PIXELS` 因此恒为 0
-     * ⇒ **这段永远不点亮**（唯一实际动作是把节点关掉）。这是本方案的**自洽结果**，不是漏接线：
-     * 别为了让底光亮起来去填一个假的抬升量（那等于把「原地」破坏掉）。
-     * 保留这条通道是因为它与对局共用同一份 core 推导（一处改两处跟）。
+     * **必须是格节点的最后一个子节点**（子节点顺序 = 渲染序）：长大的新地皮要压在正在碎掉的
+     * 旧地皮之上。`Frame` 是 `createHex` 先建的常驻层，换色两层首次换色时也插在 `Frame` 前面，
+     * Reveal 直接 append 即可始终保持在最上。
      */
-    private applyGroundGlow(active: ITerritoryHexFlipActive, fx: IZCHexFlipFx): void {
-        const glow = active.glow;
-        if (!glow) return;
-        const frames = this.groundGlowFrames;
-        const lit = frames.length > 0 && hexFlipGroundGlowStrength(fx.tileLift, fx.tileFlip, easing.smooth) > 0.001;
-        if (glow.node.active !== lit) glow.node.active = lit;
-        if (!lit) return;
-        glow.node.setPosition(0, HEX_FLIP_GLOW_MASK_OFFSET_Y - fx.tileLift, 0);
-        const tint = active.sprite.color;
-        if (!glow.color.equals(tint)) glow.color = tint;
-        const progress = hexFlipFoldProgress(fx.tileLift, fx.tileFlip);
-        const frame = frames[Math.min(frames.length - 1, Math.floor(progress * frames.length))];
-        if (frame && glow.spriteFrame !== frame) glow.spriteFrame = frame;
+    private ensureReveal(node: Node): Sprite {
+        const existing = node.getChildByName(TERRITORY_HEX_REVEAL_NODE);
+        const existingSprite = existing?.getComponent(Sprite);
+        if (existingSprite) return existingSprite;
+        const child = existing ?? new Node(TERRITORY_HEX_REVEAL_NODE);
+        child.layer = node.layer;
+        if (!existing) child.setParent(node);
+        child.active = false;
+        if (!child.getComponent(UITransform)) child.addComponent(UITransform);
+        const sprite = existingSprite ?? child.addComponent(Sprite);
+        sprite.trim = false;
+        // 尺寸跟帧走（与地皮同为 128×126），不用在这里写死。
+        sprite.sizeMode = Sprite.SizeMode.RAW;
+        return sprite;
     }
 
     private settle(active: ITerritoryHexFlipActive): void {
         const { node, sprite, basePosition } = active;
         node.setPosition(basePosition.x, basePosition.y, basePosition.z);
         if (node.scale.x !== 1 || node.scale.y !== 1) node.setScale(1, 1, 1);
-        // 底光整块关掉（位置留给下次 play 重设）；新地皮层收起并**把缩放复位**，池化复用不能
-        // 带着上一格的放大倍率（否则下次播放会从「半个格子」开始）。
-        if (active.glow?.node.active) active.glow.node.active = false;
+        // 新地皮层收起并**把缩放复位**，池化复用不能带着上一格的放大倍率
+        // （否则下次播放会从「半个格子」开始）。
         this.hideReveal(active);
         // 落回**新地皮**：动画中途被 `reset()` 打断时 `applyFace` 可能还停在旧地皮上，
         // 摘了材质不收口就会永远停在泥巴块（表现为「格子没翻过来」）。
@@ -317,7 +312,6 @@ export class TerritoryHexFlip {
     /** 收起「新地皮」层并把缩放复位（`settle` 与「倍率回到 0」两条路共用）。 */
     private hideReveal(active: ITerritoryHexFlipActive): void {
         const reveal = active.reveal;
-        if (!reveal) return;
         if (reveal.node.active) reveal.node.active = false;
         if (reveal.node.scale.x !== 1 || reveal.node.scale.y !== 1) reveal.node.setScale(1, 1, 1);
     }

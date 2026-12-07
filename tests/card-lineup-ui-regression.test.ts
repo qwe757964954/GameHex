@@ -56,9 +56,53 @@ test('未解锁卡：卡框右上角锁标挂在 prefab 上、默认隐藏，压
     const bound = prefab[(host as Record<string, any>).lock.__id__];
     assert.equal(bound._name, 'Lock', 'lock 字段必须绑到 Lock 节点');
 
-    assert.match(cardSource, /this\.applyLocked\(normalizedLevel <= 0\)/,
+    assert.match(cardSource, /this\.applyLocked\(normalizedLevel <= 0, unlockReady\)/,
         '未解锁口径 = 等级 0（与 sortLineupCards 的「等级 > 0 才算解锁」同一把尺子）');
-    assert.match(cardSource, /this\.lock\.active = locked/, '锁的显隐必须随未解锁态无条件写');
+    assert.match(cardSource, /this\.lock\.active = dimmed/, '锁的显隐必须随未解锁态无条件写');
+});
+
+// ============================================================================
+// 可解锁态（2026-12-07 用户：「卡牌阵容内，卡牌可解锁的状态丢失了」）
+//
+// 0 级但解锁条件（碎片 + 经验）都满足 ⇒ 不压暗、不挂锁、右上角改显绿色「可解锁」小字。
+// 绑定漏了 = 绿字永远不出现且零报错（与锁标同一条坑）；节点默认隐藏，
+// 因为列表渲染前还没算过条件，先亮一个「可解锁」比空着更误导。
+// ============================================================================
+
+test('可解锁：右上角绿字挂在 prefab、默认隐藏、压在锁之上', () => {
+    const ready = nodeNamed('UnlockReadyLabel');
+    assert.ok(ready, 'CardLineupCard 里找不到 UnlockReadyLabel 节点（可解锁绿字）');
+    assert.equal(ready!._active, false, 'UnlockReadyLabel 默认隐藏');
+    assert.ok(ready!._lpos.x > 0 && ready!._lpos.y > 0, '绿字要贴在卡框右上角（x / y 均为正）');
+
+    const transform = components(ready!).find((component: Record<string, any>) => component.__type__ === 'cc.UITransform');
+    assert.ok(transform, 'UnlockReadyLabel 上要挂 cc.UITransform');
+    const card = nodeNamed('CardLineupCard');
+    const cardTransform = components(card!).find((component: Record<string, any>) => component.__type__ === 'cc.UITransform');
+    assert.ok(
+        ready!._lpos.x + transform!._contentSize.width / 2 <= cardTransform!._contentSize.width / 2,
+        '绿字右边缘不许越出卡框（越出去会被横向列表裁掉）',
+    );
+
+    const label = components(ready!).find((component: Record<string, any>) => component.__type__ === 'cc.Label');
+    assert.ok(label, 'UnlockReadyLabel 上要挂 cc.Label');
+    assert.equal(label!._string, '可解锁');
+    assert.ok(label!._color.g > label!._color.r && label!._color.g > label!._color.b,
+        '「可解锁」必须是绿色（G 通道最高）');
+    assert.ok(label!._fontSize <= 18, '右上是小字，不许比出战中/等级更大');
+    assert.equal(label!._enableOutline, true, '深色卡面上要带描边才读得清');
+
+    const host = prefab.find((item) => item && typeof item === 'object' && 'unlockReadyLabel' in item);
+    assert.ok(host, 'CardLineupCard 缺少 unlockReadyLabel 字段（漏绑 = 绿字永远不出现且零报错）');
+    assert.equal(prefab[(host as Record<string, any>).unlockReadyLabel.__id__].__type__, 'cc.Label');
+
+    const childNames = card!._children.map((ref: { __id__: number }) => prefab[ref.__id__]._name);
+    assert.ok(childNames.indexOf('UnlockReadyLabel') > childNames.indexOf('Lock'),
+        '绿字与锁同占右上角，必须排在 Lock 之后（否则被锁挡住）');
+    assert.match(cardSource, /this\.lockVeil\.active = dimmed/,
+        '可解锁要去掉压暗：遮罩显隐必须由「未解锁且不可解锁」这一个布尔量统一写');
+    assert.match(cardSource, /this\.unlockReadyLabel\.node\.active = unlockReady/,
+        '绿字显隐必须随可解锁态无条件写（槽位复用要能收回去）');
 });
 
 // ============================================================================

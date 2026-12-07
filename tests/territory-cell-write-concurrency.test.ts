@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { NetRequestStatus } from '../assets/script/app/net/RequestGuard';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -28,7 +29,7 @@ test('overlapping unlock responses keep their own succ results', () => {
             // 只发不等：`send` 收下包即可，回包由测试直接喂给 `read*Rsp`。
             GameNet: { instance: { isConnected: true, send: () => Promise.resolve(true) } },
         };
-        if (id === '../../net/RequestGuard') return { withTimeout: (promise: Promise<boolean>) => promise };
+        if (id === '../../net/RequestGuard') return { NetRequestStatus, withTimeout: (promise: Promise<boolean>) => promise };
         if (id === '../../net/Timeouts') return { READ_TIMEOUT_MS_LONG: 5_000 };
         if (id === './RequestTerritoryCellInfoMsg') return {
             RequestTerritoryCellInfo: Request, RequestTerritoryIdleReward: Request,

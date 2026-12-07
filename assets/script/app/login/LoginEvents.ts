@@ -16,7 +16,7 @@ export enum LoginIntent {
     TogglePasswordVisibility = 'toggle-password-visibility',
 }
 
-/** 服务器选择以当前 LoginPage 为事件来源，选中意图携带服务器 id。 */
+/** 选中意图携带服务器 id。 */
 export type LoginIntentEvent =
     | { readonly kind: LoginIntent.Login | LoginIntent.Register; readonly account: string; readonly password: string }
     | { readonly kind: LoginIntent.PlatformLogin }
@@ -26,7 +26,6 @@ export type LoginIntentEvent =
     | { readonly kind: LoginIntent.TogglePasswordVisibility };
 
 export interface IServerSelectContent {
-    readonly owner: object;
     readonly servers: readonly ServerInfoData[];
     readonly selectedServerId: number | null;
     /** 上次登录的服务器 id；仅用于列表行标记，不参与选中逻辑。 */

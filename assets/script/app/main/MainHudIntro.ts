@@ -4,7 +4,7 @@
  * 不建 tween（页面每次切 tab 重建，tween 会在节点停用后继续跑）；收尾必须逐项复位，不能留半透明。
  */
 
-import { _decorator, Component, Node, UIOpacity, Vec3 } from 'cc';
+import { _decorator, Component, Node, UIOpacity, Vec3, Widget } from 'cc';
 import { uiMotionEase, UIMotionEasing } from '../../framework/ui/UIMotion';
 import {
     MAIN_HUD_INTRO_PLAN,
@@ -28,7 +28,12 @@ interface IResolvedHudIntroItem {
     readonly offsetY: number;
     readonly scaleFrom: number;
     readonly opacity: UIOpacity | null;
-    /** 静止状态的位置 / 缩放：收尾与打断时都回到这里。 */
+    /**
+     * 位置由布局系统（`Widget`）决定的模块：入场每一帧都问它「现在的落点」，
+     * 而不是用 {@link basePosition}。取不到对齐能力时退化成 `null`（只用快照）。
+     */
+    widget: Widget | null;
+    /** 静止状态的位置 / 缩放：收尾与打断时都回到这里（`widget` 为 null 时的唯一来源）。 */
     readonly basePosition: Vec3;
     readonly baseScale: Vec3;
 }
@@ -190,8 +195,37 @@ export class MainHudIntroPlayer extends Component {
                 item.opacity.opacity = Math.round(Math.max(0, Math.min(1, eased)) * 255);
             }
             item.node.setScale(item.baseScale.x * scale, item.baseScale.y * scale, item.baseScale.z);
-            item.node.setPosition(item.basePosition.x, item.basePosition.y + offsetY, item.basePosition.z);
+            this.placeAt(item, offsetY);
         }
+    }
+
+    /**
+     * 把模块摆到「静止位 + 本帧偏移」。
+     *
+     * 🔴 有 `Widget` 的模块**不能**写挂载时抓的快照：页面根（`ArenaRoot`）的 `Widget` 是 `ALWAYS`，
+     * 它要到第一帧 `update()` 才把 prefab 的设计高 1280 撑到实际可见高（长屏 ≈1598）；
+     * 而入场预备发生在同一帧更早的 `start()`，那拍量到的底栏还在「1280 的底边」，
+     * 比真实底边高 `(可见高 − 1280) / 2`。收尾把这个数写回去，底栏就永远悬在导航栏上方一大截
+     * （用户 2026-12-04：「新手引导结束，UI 适配会偏高」）。
+     *
+     * 所以这类模块每帧现问布局系统（`updateAlignment()` 按**当前**父级尺寸重算），
+     * 再叠加本帧的入场偏移；`offsetY = 0` 时就是布局给的落点，天然不会过期。
+     */
+    private placeAt(item: IResolvedHudIntroItem, offsetY: number): void {
+        const widget = item.widget;
+        if (widget && widget.isValid && widget.enabled) {
+            try {
+                widget.updateAlignment();
+                const position = item.node.position;
+                item.node.setPosition(position.x, position.y + offsetY, position.z);
+                return;
+            } catch (error) {
+                // 降级成快照并**摘掉**引用，否则每帧刷同一条日志。
+                item.widget = null;
+                console.warn('[MainHudIntro] Widget 重新对齐失败，该模块退回挂载时的快照', error);
+            }
+        }
+        item.node.setPosition(item.basePosition.x, item.basePosition.y + offsetY, item.basePosition.z);
     }
 
     private finish(): void {
@@ -203,13 +237,13 @@ export class MainHudIntroPlayer extends Component {
         this.items.length = 0;
     }
 
-    /** 逐项写回基准值（透明度 255 / 原始位置 / 原始缩放）。 */
+    /** 逐项写回基准值（透明度 255 / 布局落点 / 原始缩放）；`placeAt` 的偏移传 0。 */
     private restore(): void {
         for (const item of this.items) {
             if (!item.node.isValid) continue;
             if (item.opacity && item.opacity.isValid) item.opacity.opacity = 255;
             item.node.setScale(item.baseScale);
-            item.node.setPosition(item.basePosition);
+            this.placeAt(item, 0);
         }
     }
 
@@ -223,9 +257,22 @@ export class MainHudIntroPlayer extends Component {
             offsetY: entry.offsetY,
             scaleFrom: Math.max(0.05, entry.scaleFrom),
             opacity: MainHudIntroPlayer.ensureOpacity(node),
+            widget: MainHudIntroPlayer.alignedWidgetOf(node),
             basePosition: new Vec3(position.x, position.y, position.z),
             baseScale: new Vec3(scale.x, scale.y, scale.z),
         };
+    }
+
+    /** 取「位置由布局系统接管」的对齐组件；没有 / 被禁用 / 引擎桩里没这个类 ⇒ `null`。 */
+    private static alignedWidgetOf(node: Node): Widget | null {
+        if (typeof Widget !== 'function') return null;
+        try {
+            const widget = node.getComponent(Widget);
+            return widget && widget.isValid && widget.enabled ? widget : null;
+        } catch (error) {
+            console.warn('[MainHudIntro] 读取 Widget 失败，该模块按快照落位', error);
+            return null;
+        }
     }
 
     /** 取（必要时补挂）`UIOpacity`。取不到就当「只做位移与缩放」。 */

@@ -33,7 +33,7 @@ import { _decorator, Button, Node } from 'cc';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { LeagueApplyRow, type LeagueApplyAction } from './LeagueApplyRow';
+import { LeagueApplyRow, LeagueApplyAction } from './LeagueApplyRow';
 import { settleLeagueWrite } from './LeagueWriteFlow';
 import { leagueRepository, type ILeagueRepository, type LeagueRequestResult } from './LeagueRepository';
 import {
@@ -43,7 +43,7 @@ import {
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { CommonTips } from '../common/CommonTips';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -165,7 +165,7 @@ export class LeagueApplyListPage extends PopupBase {
     private async approveOne(action: LeagueApplyAction, view: ILeagueApplyView): Promise<void> {
         if (!this.beginWrite()) return;
         try {
-            const result = await this.repository.approveApply(view.applyId, action === 'agree', this);
+            const result = await this.repository.approveApply(view.applyId, action === LeagueApplyAction.Agree, this);
             await this.afterWrite(result);
         } finally {
             this.busy = false;

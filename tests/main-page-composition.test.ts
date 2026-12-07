@@ -22,7 +22,7 @@ import { LeagueJoinEvent } from '../assets/script/app/league/LeagueJoinEvents';
 import { createControllerContext } from './helpers/controller-context';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const setRoleActive = (owner: object, active: boolean) => EventMgr.instance.emit(RoleEvent.PageActiveChanged, active, owner);
+const setRoleActive = (active: boolean) => EventMgr.instance.emit(RoleEvent.PageActiveChanged, active);
 
 function fixture() {
     class StorePage { isValid = true; }
@@ -125,6 +125,7 @@ function fixture() {
         },
         LineupBoardPage: { LineupBoardPage: popupStub('LineupBoardPage') },
         CardUpgradePage: { CardUpgradePage: popupStub('CardUpgradePage') },
+        MineUpgradePage: { MineUpgradePage: popupStub('MineUpgradePage') },
         MilitiaTalentPage: { MilitiaTalentPage: popupStub('MilitiaTalentPage') },
         EquipEvolvePage: { EquipEvolvePage: popupStub('EquipEvolvePage') },
         RoleEquipInfoPopup: { RoleEquipInfoPopup: popupStub('RoleEquipInfoPopup') },
@@ -192,16 +193,16 @@ function fixture() {
 test('composition starts only on explicit entry and leaves the borrowed page node to its creator', async () => {
     const f = fixture(), first = new f.StorePage(), second = new f.StorePage();
     const a = f.bind(first), b = f.bind(second);
-    const buy = (owner: object) => EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } }, owner);
+    const buy = () => EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } });
     try {
-        buy(first); assert.equal(f.purchases, 0);
-        a.start(); a.start(); buy(first); buy(second); await tick();
+        buy(); assert.equal(f.purchases, 0);
+        a.start(); a.start(); buy(); await tick();
         assert.equal(f.purchases, 1, 'explicit entry starts only the owning controller once');
-        b.start(); a.dispose(); a.dispose();
+        a.dispose(); a.dispose();
         assert.deepEqual(f.destroyedViews, [], '借用的页面节点由创建者销毁，组合层不重复 destroy');
         assert.equal(a.isDisposed, true); assert.equal(a.scope.disposed, true);
-        assert.equal(b.isDisposed, false);
-        buy(first); buy(second); await tick(); assert.equal(f.purchases, 2);
+        buy(); await tick(); assert.equal(f.purchases, 1, 'disposed composition no longer handles store actions');
+        b.start(); buy(); await tick(); assert.equal(f.purchases, 2);
     } finally { a.dispose(); b.dispose(); }
 });
 
@@ -228,16 +229,15 @@ test('role disable and destruction cancel late data while a later enable can ref
         binding.start();
         binding.start();
         assert.equal(f.pendingRoles.length, 1, 'entry applies the role page activation once after mount');
-        setRoleActive(new f.RolePage(), false);
         EventMgr.instance.emit(RoleEvent.Intent, { kind: 'decompose', ids: ['11'] });
         await tick();
         assert.equal(f.roleCallers.length, 1);
         assert.equal(f.roleCallers[0] instanceof RoleController, true, 'RoleController 自身充当网络请求 caller');
-        setRoleActive(page, false);
+        setRoleActive(false);
         assert.equal(f.contextRemovedCallers.includes(f.roleCallers[0]), true, '页签失活取消 RoleController 自身请求归属');
         f.pendingRoles.shift()({}); await tick(); assert.equal(page.renders, 0);
-        setRoleActive(page, true); f.pendingRoles.shift()({}); await tick(); assert.equal(page.renders, 1);
-        setRoleActive(page, true); binding.dispose(); f.pendingRoles.shift()({});
+        setRoleActive(true); f.pendingRoles.shift()({}); await tick(); assert.equal(page.renders, 1);
+        setRoleActive(true); binding.dispose(); f.pendingRoles.shift()({});
         await tick(); assert.equal(page.renders, 1); assert.equal(binding.isDisposed, true);
         assert.equal(f.removedCallers.includes(page), false, 'RolePage 视图不再充当网络请求 caller');
         assert.equal(f.removedCallers.length, 0, '不冗余对 RoleController 调用 GameNet.removeCaller');
@@ -294,17 +294,18 @@ test('store controller cleans up fallback caller when requestOwner is omitted', 
     const storeWithoutOwner = new f.StorePage();
     const storeWithOwner = new f.StorePage();
     const a = f.bind(storeWithoutOwner);
-    const b = f.bind(storeWithOwner, hostOwner);
     a.start();
+    EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } });
+    await tick();
+    a.dispose();
+    const b = f.bind(storeWithOwner, hostOwner);
     b.start();
-    EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } }, storeWithoutOwner);
-    EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 2 } }, storeWithOwner);
+    EventMgr.instance.emit(StoreEvent.Action, { kind: 'buyGoods', context: { section: 'goods', rowId: 2 } });
     await tick();
     assert.equal(f.storeCallers.length, 2);
     const [withoutOwnerCaller, withOwnerCaller] = f.storeCallers;
     assert.equal(withOwnerCaller, hostOwner, '已传 requestOwner 时请求归属外层宿主');
     assert.notEqual(withoutOwnerCaller, storeWithoutOwner, 'StorePage 视图不充当网络 caller');
-    a.dispose();
     assert.equal(f.contextRemovedCallers.includes(withoutOwnerCaller), true, '未传 requestOwner 时由 StoreController 自动释放自身 caller');
     b.dispose();
     assert.equal(f.removedCallers.length, 0, '不冗余对 StoreController 重复调用 GameNet.removeCaller');

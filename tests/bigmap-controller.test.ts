@@ -7,6 +7,7 @@ import { BigMapModel, type IBigMapActionFeedback } from '../assets/script/app/bi
 import { BigMapCampRepository } from '../assets/script/app/bigmap/application/BigMapCampRepository';
 import { BigMapSlgRepository, type IBigMapSlgRequestName, type IBigMapSlgRequestOutcome } from '../assets/script/app/bigmap/application/BigMapSlgRepository';
 import { BIGMAP_SLG_TEXT } from '../assets/script/app/bigmap/model/BigMapServerState';
+import { BIGMAP_BATTLE_TEXT } from '../assets/script/app/bigmap/model/BigMapBattle';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { BIGMAP_BATTLE_READY, BigMapUiEvent, BigMapViewEvent, type BigMapIntent } from '../assets/script/app/bigmap/application/BigMapEvents';
 import { BATTLE_START_SETTLED } from '../assets/script/app/battle/BattleStartModel';
@@ -17,6 +18,8 @@ import { loadBigMapConfig } from './helpers/bigmap-fixtures';
 /** 每个 harness 自己的网络端口；Controller 直连的单例在下面桥过来。 */
 let activeNet: IBigMapNetPort = { addEvent() {}, removeCaller() {} };
 let cancelActiveBattle: (() => void) | undefined;
+/** 下一次开战回包的传输层结论；`server_error` = 服务端已用 CmdTips 提示过。 */
+let battleFailure: string | null = null;
 const battleRequests: Array<{ type: number; params: readonly string[]; cancelled: boolean }> = [];
 const { BigMapController } = loadBigMapController({
     addEvent: (name, caller, listener) => activeNet.addEvent(name, caller, listener),
@@ -29,7 +32,9 @@ const { BigMapController } = loadBigMapController({
     const request = { type, params, cancelled: false };
     battleRequests.push(request);
     cancelActiveBattle = () => { request.cancelled = true; };
-    return Object.assign(Promise.resolve(null), { cancel: cancelActiveBattle });
+    const handle = Object.assign(Promise.resolve(null), { cancel: cancelActiveBattle });
+    Object.defineProperty(handle, 'failure', { get: () => battleFailure, configurable: true });
+    return handle;
 });
 
 const config = loadBigMapConfig();
@@ -78,6 +83,7 @@ class Network implements IBigMapNetPort {
     }
 }
 function create(campRepository?: BigMapCampRepository) {
+    battleFailure = null;
     const model = new BigMapModel({ config, campRepository, storage: createMemoryBigMapStorage(), saveKey: 'mvc', now: () => 957600, adventureChapter: () => 3 });
     const network = new Network();
     let ticks = () => {};
@@ -568,6 +574,49 @@ test('开战立即发出请求，失败回包解锁，成功回包才交接战�
         EventMgr.instance.offTarget(recorder);
         h.dispose();
     }
+});
+
+test('服务端拒绝开战不再补第二条通用提示，超时 / 离线仍由客户端兜底', () => {
+    const h = create();
+    const city = [...h.model.world.cities.values()][0];
+    const cityView = h.model.cityView(city.cityId);
+    h.model.cityView = () => ({ ...cityView, isServerCamp: true });
+    h.model.refreshCampDetail = async () => undefined;
+    h.model.requestAttackCity = () => ({ ok: true, message: '', battle: { battleType: 1004, targetConfigId: 205 } });
+    const feedback: string[] = [];
+    const recorder = {};
+    EventMgr.instance.on(BigMapViewEvent.Command, ({ command }: { command: { kind: string; message?: string } }) => {
+        if (command.kind === 'feedback') feedback.push(command.message ?? '');
+    }, recorder);
+    try {
+        h.intent({ kind: 'worldTap', hexId: city.anchorHexId });
+        h.intent({ kind: 'primary' });
+        battleFailure = 'server_error';
+        h.network.emit(BATTLE_START_SETTLED, null);
+        assert.deepEqual(feedback, [], 'CmdTips 已说明被拒原因，不能再弹「开战失败，请重试」');
+
+        h.intent({ kind: 'primary' });
+        battleFailure = null;
+        h.network.emit(BATTLE_START_SETTLED, null);
+        assert.deepEqual(feedback, [BIGMAP_BATTLE_TEXT.failed], '超时 / 离线没有服务端文案，仍需本地兜底');
+    } finally {
+        battleFailure = null;
+        EventMgr.instance.offTarget(recorder);
+        h.dispose();
+    }
+});
+
+test('500ms 时钟在数据与秒刻度都没变时不重复发布全量快照', () => {
+    const h = create();
+    try {
+        h.tick();
+        const published = h.snapshots.length;
+        h.tick();
+        assert.equal(h.snapshots.length, published, '同一秒内无数据变化不重绘');
+        h.advance(1000);
+        h.tick();
+        assert.equal(h.snapshots.length, published + 1, '秒刻度变化仍要刷新倒计时');
+    } finally { h.dispose(); }
 });
 
 test('写请求在途时 Clear 仍清选中，详情弹窗不会关掉后被下一拍 publish 重开', async () => {

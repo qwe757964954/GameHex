@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import {
+    TERRITORY_MONSTER_BUBBLE_CYCLE_SECONDS,
     TERRITORY_MONSTER_BUBBLE_FONT_SIZE,
     TERRITORY_MONSTER_BUBBLE_GAP,
     TERRITORY_MONSTER_BUBBLE_HEAD_RATIO,
@@ -10,6 +11,7 @@ import {
     TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT,
     TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS,
     territoryMonsterBubbleLift,
+    territoryMonsterBubblePhaseSeconds,
     territoryMonsterBubbleVisible,
     territoryMonsterBubbleWidth,
 } from '../assets/script/app/territory/model/TerritoryMonsterBubble';
@@ -29,12 +31,13 @@ import * as patrolModule from '../assets/script/app/territory/model/TerritoryMon
  * 2026-12-03 需求：「怪物增加对话，白色气泡UI，文案【打赢我才能拿奖励】」；
  * 同日二改：**不再常驻** —— 每轮露 3 秒、藏 12 秒，且文字改成**纯黑、不描边**。
  *
- * 四个判据（缺一条就是「加了但玩家看不见」）：
+ * 五个判据（缺一条就是「加了但玩家看不见」）：
  *   ① **文案与几何**：一句话、白底、挂在头顶上方一点点（不是贴脸也不是飘两格）；
  *   ② **跟着怪走**：气泡不是怪物节点的子节点（那会被 `setScale(±s)` 翻面 + 缩字），
  *      位置由 `step` 每拍按怪物落点算 ⇒ 巡逻时不能脱拍；
  *   ③ **打赢就闭嘴**：通关片区那只怪已经转成原色、不再是敌人，气泡必须收起；
- *   ④ **露 3 藏 12**：一轮 15 秒只有前 3 秒露脸，藏起来时也要继续跟拍。
+ *   ④ **露 3 藏 12**：一轮 15 秒只有前 3 秒露脸，藏起来时也要继续跟拍；
+ *   ⑤ **不一起弹**：每只的起始相位按格子散开（第 118 批），同屏不许整排一起冒出来。
  */
 
 const VIEW_PATH = 'assets/script/app/territory/view/TerritoryMonsterPatrolView.ts';
@@ -97,6 +100,33 @@ test('★ 露 3 藏 12：一轮 15 秒里只有前 3 秒露脸，非法入参照
     // 非法 / 负数：按 0 算，宁可早一帧露脸，也不要因为 NaN 永远不显示。
     for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
         assert.equal(territoryMonsterBubbleVisible(bad), true, `elapsed=${bad} 时按 0 处理`);
+    }
+});
+
+test('★ 相位散开：同屏几只怪不许一起弹（确定性、落在 [0, 15)、非法入参不产 NaN）', () => {
+    const cycle = TERRITORY_MONSTER_BUBBLE_CYCLE_SECONDS;
+    // 取第一章真实会出野怪的格子号，别用 1..N 这种连号（哈希在连号上也可能是巧合）。
+    const cells = [269, 270, 288, 289, 308, 309, 310, 327, 328, 329, 330, 347, 348];
+    const phases = cells.map((cellId) => territoryMonsterBubblePhaseSeconds(cellId, 50021));
+    for (let i = 0; i < phases.length; i++) {
+        const phase = phases[i];
+        assert.ok(Number.isFinite(phase) && phase >= 0 && phase < cycle,
+            `格子 ${cells[i]} 的相位必须落在 [0, ${cycle})，实际 ${phase}`);
+    }
+    assert.equal(new Set(phases.map((p) => p.toFixed(6))).size, cells.length,
+        '不同格子的相位不许撞（撞了 = 那两只还是一起弹）');
+    // 一支「全都立刻露」的相位表等于没生效；一支「全都藏着」则要等满 12 秒才见得到话。
+    const immediate = phases.filter((p) => p < TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS).length;
+    assert.ok(immediate > 0, '至少要有一只是当场就露的（否则进图半天没一句话）');
+    assert.ok(immediate < phases.length, '也不能全都当场露（那就是「同时弹出」本身）');
+    // 同一只怪每次算出来都一样：换章重进不会「上次它先说、这次换别人说」。
+    assert.equal(territoryMonsterBubblePhaseSeconds(328, 50021), territoryMonsterBubblePhaseSeconds(328, 50021));
+    assert.notEqual(territoryMonsterBubblePhaseSeconds(328, 50021),
+        territoryMonsterBubblePhaseSeconds(329, 50021), '相邻格子不能同相位');
+    // 非法入参不许产出 NaN：`startedAt = now - NaN` 会让气泡永远不显示且零报错。
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+        assert.equal(territoryMonsterBubblePhaseSeconds(bad, bad), territoryMonsterBubblePhaseSeconds(0, 0),
+            `cellId=${bad} 时按 0 处理`);
     }
 });
 
@@ -297,6 +327,18 @@ function labelOf(bubble: FakeNode): FakeLabel {
     return textNode.getComponent(FakeLabel) as FakeLabel;
 }
 
+const CYCLE_MS = TERRITORY_MONSTER_BUBBLE_CYCLE_SECONDS * 1000;
+
+/**
+ * 这只气泡**下一个完整露脸窗口**的起点（相对建出来的那一刻，ms）。
+ *
+ * 建气泡时 `startedAt` 被往前推了 `phase` 秒 ⇒ 它的世界已经走到 phase，
+ * 下一个窗口在 `CYCLE − phase` 之后；`phase` 恰为 0 时就是建出来这一刻。
+ */
+function nextWindowStartMs(phase: number): number {
+    return phase > 0 ? (CYCLE_MS - phase * 1000) : 0;
+}
+
 test('★★ 建气泡：白底九宫格 + 纯黑字不描边，挂在徽标层（不是怪物节点下面）', () => {
     const harness = createHarness();
     harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
@@ -374,42 +416,75 @@ test('★★ 跟拍：气泡按同一拍的怪物落点算高度，巡逻时不�
 test('★★ 露 3 藏 12：到点自己收、到点自己回来，藏起来的 12 秒仍然跟拍', () => {
     const harness = createHarness();
     const born = 1000;
+    const patrol = PATROLS[0];
+    const phase = territoryMonsterBubblePhaseSeconds(patrol.cellId, patrol.monsterId);
     harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, born, { bubbleFrame: BUBBLE_FRAME });
     const bubble = bubblesOf(harness)[0];
-    assert.equal(bubble.active, true, '建出来先露脸（不是常驻，但也不能一出生就藏）');
+    // 建出来这一拍露不露由**相位**决定（第 118 批）：相位靠前的当场露，靠后的先藏着。
+    // 拿真函数算期望值，别在这里写死 true —— 那就是「用例自己跟自己对答案」。
+    assert.equal(bubble.active, territoryMonsterBubbleVisible(phase));
 
-    // 2.9s：还在那 3 秒里。
-    harness.view.step(born + 2900);
-    assert.equal(bubble.active, true);
-    // 3.1s：过点就收 —— 不能等到下一次 `sync` 才收（sync 只在模型变了才来）。
-    harness.view.step(born + 3100);
+    // 下一个**完整**露脸窗口的起点：相位把 `startedAt` 往前推过，所以是 `CYCLE − phase`。
+    const open = nextWindowStartMs(phase);
+    harness.view.step(born + open + 1000);
+    assert.equal(bubble.active, true, '窗口里（第 1 秒）要露');
+    // 过 3 秒就收 —— 不能等到下一次 `sync` 才收（sync 只在模型变了才来）。
+    harness.view.step(born + open + 3000 + 100);
     assert.equal(bubble.active, false, '满 3 秒必须自己收');
     // 藏起来时位置照样跟着怪物走，否则下一轮露脸会从老位置「飞」过来。
     const monster = harness.monsters[0];
     assert.equal(bubble.position.x, monster.position.x);
     assert.equal(bubble.position.y,
         monster.position.y + territoryMonsterBubbleLift(hexLayout.HEX_GRID_FACE_HEIGHT * 0.8));
-    // 14.9s：间歇还没完。
-    harness.view.step(born + 14900);
-    assert.equal(bubble.active, false);
-    // 15.1s：第二轮露脸。
-    harness.view.step(born + 15100);
+    // 间歇最后一刻还没完，下一轮第一刻就回来。
+    harness.view.step(born + open + CYCLE_MS - 100);
+    assert.equal(bubble.active, false, '12 秒间歇里一直藏着');
+    harness.view.step(born + open + CYCLE_MS + 100);
     assert.equal(bubble.active, true, '一轮 15 秒后要自己回来');
+    harness.view.clear();
+});
+
+test('★★ 不一起弹：同一拍建出来的几只怪，露脸时刻各错开（第 118 批）', () => {
+    const harness = createHarness();
+    const born = 1000;
+    const cells = [6, 5, 4, 3, 2, 1, 7, 8];
+    const patrols = cells.map((cellId) => ({ cellId, monsterId: 50021, route: [cellId] }));
+    const points = new Map(cells.map((cellId, i) => [cellId, { x: 100 + i * 60, y: 200 }]));
+    harness.view.sync(MAP, { points }, patrols, PREFABS, born, { bubbleFrame: BUBBLE_FRAME });
+    const bubbles = bubblesOf(harness);
+    assert.equal(bubbles.length, cells.length, '每只怪一个气泡');
+    // 建完这一拍：不该整排一起亮，也不该整排全灭。
+    const lit = bubbles.filter((bubble) => bubble.active).length;
+    assert.ok(lit > 0 && lit < bubbles.length,
+        `同一拍建 8 个气泡，露脸的应是一部分（实际 ${lit}/${bubbles.length}）—— 全亮就是「一起弹」`);
+    // 每只的首次露脸时刻都不一样 ⇒ 玩家看到的是「这只说完那只接着说」，不是齐声喊。
+    const firstShows = cells.map((cellId) => {
+        const phase = territoryMonsterBubblePhaseSeconds(cellId, 50021);
+        return Math.round(nextWindowStartMs(phase));
+    });
+    assert.equal(new Set(firstShows).size, firstShows.length, '首次露脸时刻必须两两不同');
     harness.view.clear();
 });
 
 test('★★ 打赢就闭嘴：已通过片区的怪转原色，气泡同时收起', () => {
     const harness = createHarness();
-    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
+    const born = 1000;
+    const patrol = PATROLS[0];
+    const phase = territoryMonsterBubblePhaseSeconds(patrol.cellId, patrol.monsterId);
+    // 挑在「露脸窗口里」的那一拍做断言：相位靠后的怪一出生是藏着的，
+    // 拿建出来那一帧当基准就会把「本来就藏着」误判成「赢了才收」。
+    const shownAt = born + nextWindowStartMs(phase) + 100;
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, born, { bubbleFrame: BUBBLE_FRAME });
     const bubble = bubblesOf(harness)[0];
-    assert.equal(bubble.active, true, '没打赢 ⇒ 一直挂着那句话');
+    harness.view.step(shownAt);
+    assert.equal(bubble.active, true, '没打赢 ⇒ 窗口里一直挂着那句话');
 
-    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME, clearedCells: new Set([1]) });
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, shownAt, { bubbleFrame: BUBBLE_FRAME, clearedCells: new Set([1]) });
     assert.equal(bubble.active, false, '通关片区的怪已经转原色 ⇒ 不再说「打赢我才能拿奖励」');
     assert.deepEqual(harness.monsters[0].skeleton.color, FakeColor.WHITE);
 
     // 反向：这一帧又回到未通过（回退进度 / 换章重算）要能重新说。
-    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME, clearedCells: new Set() });
+    harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, shownAt, { bubbleFrame: BUBBLE_FRAME, clearedCells: new Set() });
     assert.equal(bubble.active, true);
     harness.view.clear();
 });

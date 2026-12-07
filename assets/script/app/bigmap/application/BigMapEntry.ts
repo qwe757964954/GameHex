@@ -28,7 +28,6 @@ import { GameNetBigMapCampGateway } from './GameNetBigMapCampGateway';
 import { BigMapSlgRepository } from './BigMapSlgRepository';
 import { GameNetBigMapSlgGateway } from './GameNetBigMapSlgGateway';
 import { BigMapPage } from '../view/BigMapPage';
-import { mountBigMapNavigation } from '../view/BigMapNavigation';
 import type { MainTabHost } from '../../main/MainTabHost';
 import { withBigMapLayoutWorldSize, type IBigMapLayout } from '../model/BigMapLayout';
 import type { IBigMapConfig } from '../model/BigMapTypes';
@@ -73,7 +72,10 @@ export class BigMapEntry {
     private opening = false;
     private sessionScope: ResourceScope | null = null;
     private stopBattleSwitch: (() => void) | null = null;
-    private navigationRestore: (() => void) | null = null;
+    /** 主界面宿主：只在页面挂进 MainRoot 时持有，用来协调底栏显隐。 */
+    private navigationHost: MainTabHost | null = null;
+    private navHiddenByPage = false;
+    private navVisibleBeforeHide = true;
     /** 关闭回调（宿主注入；`close()` 时回调一次，用于把底栏高亮切回去）。 */
     private onCloseCallback: (() => void) | null = null;
     /** 挂进宿主页时临时把 TopHud 提到最上层，关掉时还原它原来的兄弟序号。 */
@@ -91,11 +93,11 @@ export class BigMapEntry {
     /**
      *打开大世界页面。重复调用不会叠两层。
      *
-     *两种挂法：
-     *- 不给 `parent`：挂 Canvas 下做全屏覆盖页（老行为，切 tab 不销毁）；
-     *- 给 `parent`：挂在宿主页里，并让出底部 `bottomInset`（2026-10-21 起主界面用它把大世界
-     *  压在主城页上 —— 这样顶部 HUD 与底部菜单栏都是主界面的真件，不用另画一套；
-     *  用户截图要求「底部沿用图片 2 的菜单栏」）。
+     *挂法：
+     *- 给 `parent` 且它就是 `navigation.node`（主界面）：挂进 MainRoot、排在 `BottomNav` 之前，
+     *  底栏保持原位。建造面板全屏盖住底栏时由页面通知这里临时收起底栏，关页恢复。
+     *- 给其它 `parent`：挂在宿主页里，并让出 `topInset` / `bottomInset`。
+     *- 不给 `parent`：挂 Canvas 下做全屏覆盖页（预览 / 无主界面场景）。
      */
     async open(configs: ConfigService, options?: {
         parent?: Node | null;
@@ -112,6 +114,7 @@ export class BigMapEntry {
         const scope = new ResourceScope('bigmap-session');
         this.sessionScope = scope;
         const alive = (): boolean => {
+            //不校验「必须有角色」：无角色是离线预览 / 编辑器链路，页面照常打开但不会创建网关。
             return !scope.disposed && this.isSaveOwnerCurrent(owner);
         };
         try {
@@ -144,6 +147,8 @@ export class BigMapEntry {
                 return;
             }
             const transform = root.getComponent(UITransform);
+            const navigation = options?.navigation;
+            const onMainRoot = !!host && !!navigation?.isValid && host === navigation.node;
             if (host) {
                 //宿主页里：宽度占满，顶部让出主界面 HUD、底部让出菜单栏，剩下的中间区域给地图。
                 const hostSize = host.getComponent(UITransform)?.contentSize;
@@ -158,12 +163,17 @@ export class BigMapEntry {
                 const height = Math.max(1, hostHeight - top - bottom);
                 transform.setContentSize(width, height);
                 root.setPosition(0, (bottom - top) / 2, 0);
-                root.setParent(host);
-                //大世界要盖住主城页里的地图/入口列/宝箱栏，但不能盖住顶部 HUD：
-                //新节点默认是最后一个（最上层），所以把 TopHud 提到最上层，关掉时还原。
-                if (hudNode) {
-                    this.hudRestore = { node: hudNode, index: hudNode.getSiblingIndex() };
-                    hudNode.setSiblingIndex(host.children.length - 1);
+                if (onMainRoot) {
+                    //主界面：与 Content 同级、排在 BottomNav 之前；底栏不用搬。
+                    navigation.mountOverlay(root);
+                } else {
+                    root.setParent(host);
+                    //大世界要盖住主城页里的地图/入口列/宝箱栏，但不能盖住顶部 HUD：
+                    //新节点默认是最后一个（最上层），所以把 TopHud 提到最上层，关掉时还原。
+                    if (hudNode) {
+                        this.hudRestore = { node: hudNode, index: hudNode.getSiblingIndex() };
+                        hudNode.setSiblingIndex(host.children.length - 1);
+                    }
                 }
             } else {
                 transform.setContentSize(size.width, size.height);
@@ -178,8 +188,11 @@ export class BigMapEntry {
                 if (popupRoot) root.setSiblingIndex(popupRoot.getSiblingIndex());
             }
 
-            const campRepository = new BigMapCampRepository(new GameNetBigMapCampGateway(alive, scope), Date.now, scope);
-            const slgRepository = owner ? new BigMapSlgRepository(
+            //在线 / 离线只认这一个判定：据点与基地仓库同时创建、同时缺席，
+            //避免「基地走本地、据点走服务器」的半联机态。
+            const online = owner !== null;
+            const campRepository = online ? new BigMapCampRepository(new GameNetBigMapCampGateway(alive, scope), Date.now, scope) : undefined;
+            const slgRepository = online ? new BigMapSlgRepository(
                 new GameNetBigMapSlgGateway(alive, scope),
                 config, () => Math.floor(Date.now() / 1000), undefined, scope,
             ) : undefined;
@@ -210,7 +223,6 @@ export class BigMapEntry {
             const opacity = root.getComponent(UIOpacity);
             opacity.opacity = 0;
             const page = root.getComponent(BigMapPage);
-            const navigation = options?.navigation;
             const navigationHeight = navigation?.isValid ? navigation.navBarHeight : 0;
             this.root = root;
             this.controller = controller;
@@ -254,10 +266,10 @@ export class BigMapEntry {
                 this.close();
                 return;
             }
-            if (navigation?.isValid) {
-                const anchor = page.navigationAnchor;
-                if (anchor) this.navigationRestore = mountBigMapNavigation(navigation.borrowNavBar(), anchor).restore;
-                else console.warn('[BigMapEntry] 页面缺少底栏锚点（BigMapPageLayout 未绑定 DesignDock），底栏保持原位');
+            if (onMainRoot && navigation?.isValid) {
+                //底栏留在 MainRoot：只在建造面板全屏盖住它时临时收起，关页 / 关面板恢复。
+                this.navigationHost = navigation;
+                page.setDockVisibilityListener(this.onDockVisibility);
             }
             opacity.opacity = 255;
         } catch (error) {
@@ -299,14 +311,35 @@ export class BigMapEntry {
         }
     }
 
+    /** 建造面板显隐：面板全屏盖住底栏时收起导航，收起面板 / 关页时按原状态恢复。 */
+    private readonly onDockVisibility = (visible: boolean): void => {
+        const host = this.navigationHost;
+        if (!host?.isValid || !host.navBar?.isValid) return;
+        if (visible) {
+            if (this.navHiddenByPage) return;
+            this.navHiddenByPage = true;
+            this.navVisibleBeforeHide = host.navBar.active;
+            host.setNavBarVisible(false);
+            return;
+        }
+        this.restoreNavBar();
+    };
+
+    private restoreNavBar(): void {
+        if (!this.navHiddenByPage) return;
+        this.navHiddenByPage = false;
+        const host = this.navigationHost;
+        if (host?.isValid) host.setNavBarVisible(this.navVisibleBeforeHide);
+    }
+
     close(): void {
         const scope = this.sessionScope;
         this.sessionScope = null;
         EventMgr.instance.offTarget(this);
         this.controller?.resources.sessionAssets.pauseWarmup?.();
         this.opening = false;
-        this.navigationRestore?.();
-        this.navigationRestore = null;
+        this.restoreNavBar();
+        this.navigationHost = null;
         this.stopBattleSwitch?.();
         this.stopBattleSwitch = null;
         this.controller?.dispose();

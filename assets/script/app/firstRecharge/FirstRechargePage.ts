@@ -8,8 +8,9 @@ import type { IFirstRechargeItemInfo } from './FirstRechargeArt';
 import { FirstRechargeDayRow } from './FirstRechargeDayRow';
 import { firstRechargeRepository, type IFirstRechargeRepository, type IFirstRechargeSnapshot } from './FirstRechargeRepository';
 import { FirstRechargeTierTab } from './FirstRechargeTierTab';
-import { buttonStateOf, claimableDayOf, dayStateOf, tierRedDotOf, visibleTierIndexes, type IFirstRechargeTier } from './FirstRechargeTable';
+import { buttonStateOf, claimableDayOf, dayStateOf, tierRedDotOf, visibleTierIndexes, type IFirstRechargeTier, FirstRechargeButtonState } from './FirstRechargeTable';
 import { FIRST_RECHARGE_TEXTS } from './FirstRechargeTexts';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -252,14 +253,14 @@ export class FirstRechargePage extends PopupBase {
     private presentBuyButton(tier: IFirstRechargeTier, snapshot: IFirstRechargeSnapshot): void {
         const texts = FIRST_RECHARGE_TEXTS;
         const state = buttonStateOf(snapshot.states.get(tier.id), snapshot.now);
-        if (state === 'buy') {
+        if (state === FirstRechargeButtonState.Buy) {
             this.buyLabel.string = this.priceText(tier);
         } else {
-            this.buyLabel.string = state === 'claim' ? texts.claim : texts.taken;
+            this.buyLabel.string = state === FirstRechargeButtonState.Claim ? texts.claim : texts.taken;
         }
-        this.buyRedDot.setRedDot(state === 'claim');
+        this.buyRedDot.setRedDot(state === FirstRechargeButtonState.Claim);
         // 「已领取」不可点；发请求途中也不可点（防连点重复下单）。
-        this.buyAction.interactable = state !== 'taken' && !this.busy;
+        this.buyAction.interactable = state !== FirstRechargeButtonState.Taken && !this.busy;
     }
 
     /** 一档都没有（表没读到）时的样子：全部隐藏 + 提示。 */
@@ -295,7 +296,7 @@ export class FirstRechargePage extends PopupBase {
         const state = snapshot.states.get(tier.id);
         const texts = FIRST_RECHARGE_TEXTS;
 
-        if (buttonStateOf(state, snapshot.now) === 'taken') {
+        if (buttonStateOf(state, snapshot.now) === FirstRechargeButtonState.Taken) {
             // 老客户端这里也是直接提示，不发请求。
             this.setHint(texts.taken);
             return;
@@ -314,12 +315,12 @@ export class FirstRechargePage extends PopupBase {
         this.busy = false;
         if (!this.alive) return;
 
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             this.setHint(texts.offline, true);
             this.presentBuyButton(tier, snapshot);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             this.setHint(texts.failed, true);
             this.presentBuyButton(tier, snapshot);
             return;

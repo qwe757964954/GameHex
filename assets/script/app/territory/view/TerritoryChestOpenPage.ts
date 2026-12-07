@@ -40,7 +40,7 @@ import {
     chestOpenSkipAlphaOf,
 } from './TerritoryChestOpenLayout';
 import { TerritoryChestOpenCard } from './TerritoryChestOpenCard';
-import { chestOpenArtPathOf, chestOpenCardFrameNameOf, chestOpenGlowPathOf } from './TerritoryChestOpenArt';
+import { chestOpenArtPathOf, chestOpenCardFrameNameOf } from './TerritoryChestOpenArt';
 
 const { ccclass, property } = _decorator;
 
@@ -116,7 +116,6 @@ export class TerritoryChestOpenPage extends PopupBase {
         readonly entries: readonly IRewardEntry[];
         readonly icons: readonly (SpriteFrame | null)[];
         readonly frames: ReadonlyMap<string, SpriteFrame | null>;
-        readonly glow: SpriteFrame | null;
         readonly tables: IRewardGoodsTables;
     } | null = null;
 
@@ -155,9 +154,8 @@ export class TerritoryChestOpenPage extends PopupBase {
             iconPromises.push(this.loadIcon(entries[i]));
         }
         const icons = await Promise.all(iconPromises);
-        const glow = await this.loadFrame(chestOpenGlowPathOf());
         if (!context || context.cancelled) return;
-        this._prepared = { entries, icons, frames, glow, tables };
+        this._prepared = { entries, icons, frames, tables };
     }
 
     /** 首帧 Widget 对齐就绪后由框架调用：排卡时需读取真实屏高做短屏缩放兜底。 */
@@ -165,7 +163,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         const prepared = this._prepared;
         if (!prepared) return;
         this._prepared = null;
-        this.presentCards(prepared.entries, prepared.icons, prepared.frames, prepared.glow, prepared.tables);
+        this.presentCards(prepared.entries, prepared.icons, prepared.frames, prepared.tables);
         this._entries = prepared.entries;
         this._waitingToOpen = true;
         this.bgOpacity.opacity = 255;
@@ -253,7 +251,6 @@ export class TerritoryChestOpenPage extends PopupBase {
         entries: readonly IRewardEntry[],
         icons: readonly (SpriteFrame | null)[],
         frames: ReadonlyMap<string, SpriteFrame | null>,
-        glow: SpriteFrame | null,
         tables: IRewardGoodsTables,
     ): void {
         const columns = Math.max(1, this.gridColumns);
@@ -282,7 +279,6 @@ export class TerritoryChestOpenPage extends PopupBase {
                     icons[index],
                     chestOpenCountTextOf(entry.number, chestOpenIsCurrency(tables, entry.resId)),
                 );
-                card.attachEffects(glow);
                 this._cards.push(card);
             }
 

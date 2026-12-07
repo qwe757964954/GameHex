@@ -916,6 +916,46 @@ test('视图接线：飞行粒子 59.4 与数量文字位置只存在 prefab（�
     assert.match(body, /setScale\(fx\.scale, fx\.scale, 1\)/, '飞行缩放保持原样');
 });
 
+test('视图接线：巡逻读条的静态表现只在 prefab（代码不再搭节点 / 不再写尺寸与字号）', () => {
+    // 2026-12-07 迁移：读条从「代码搭树塞进开箱 prefab」改成**独立的
+    // `ui/territory/TerritoryChestSettleBar.prefab`**（根组件 `TerritoryChestSettleBarView`），
+    // 开箱视图只在 `Stage` 里嵌它的实例、每帧转交 `origin` / `zoom` / 进度。
+    // 节点、尺寸、位置、整组缩放、字号、描边全在那份 prefab（结构见 `territory-chest-layer-order`）。
+    const src = readFileSync('assets/script/app/territory/view/TerritoryChestView.ts', 'utf8');
+    const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.doesNotMatch(body, /ensureSettleBar|createSettleLabel/, '读条节点不许再运行时搭');
+    assert.doesNotMatch(body, /new Node\('SettleBar'\)/, '读条整组在独立 prefab 里');
+    assert.doesNotMatch(body, /addComponent\(/, '本视图的节点 / 组件全在 prefab 上预挂');
+    assert.doesNotMatch(body, /SETTLE_BAR_WIDTH|SETTLE_BAR_HEIGHT|SETTLE_BAR_SCALE|SETTLE_BAR_OFFSET_Y/, '整组尺寸 / 缩放 / 位置常量必须删');
+    assert.doesNotMatch(body, /SETTLE_FILL_INSET|SETTLE_FILL_HEIGHT/, '填充尺寸常量必须删');
+    assert.doesNotMatch(body, /SETTLE_LABEL_GAP|SETTLE_PERCENT_GAP|SETTLE_PERCENT_WIDTH/, '排版常量必须删');
+    assert.doesNotMatch(body, /fontSize = 18|outlineWidth = 2/, '字号 / 描边只在 prefab');
+    // 开箱视图不再自己算镜头反补（那是读条组件的事），只把同一帧的 `origin` / `stage.scale.x` 转过去。
+    assert.doesNotMatch(body, /settleBaseScale|settleBaseOffsetY|settleFillWidth/, '基准数归读条组件，视图不再存一份');
+    assert.match(body, /this\.settleBar\.render\(/, '每帧必须把 readout / t / 收尾系数 / origin / 缩放交给读条');
+});
+
+test('视图接线：读条组件的基准数从 prefab 取一次，逐帧只做反向补偿', () => {
+    // 写死 1.22 / -58 / 129×12 就等于又造了一份真源 —— 基准必须 `ensureReady()` 读 prefab。
+    const src = readFileSync('assets/script/app/territory/view/TerritoryChestSettleBarView.ts', 'utf8');
+    const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.match(body, /this\.designScale = this\.node\.scale\.x/, '整组缩放取 prefab 基准');
+    assert.match(body, /this\.offsetY = this\.node\.position\.y/, '纵向偏移取 prefab 基准');
+    assert.match(body, /this\.fillFullWidth = this\.fillTransform\.width/, '填充宽取 prefab');
+    assert.match(body, /this\.fillHeight = this\.fillTransform\.height/, '填充高取 prefab');
+    assert.match(body, /this\.designScale \/ Math\.max\(0\.001, zoom\)/, '整组缩放按镜头反补');
+    assert.match(body, /this\.offsetY \/ Math\.max\(0\.001, zoom\)/, '纵向偏移按镜头反补');
+    assert.doesNotMatch(body, /fontSize = 18|outlineWidth = 2|setContentSize\(/, '字号 / 描边 / 尺寸只在 prefab');
+});
+
+test('视图接线：开箱视图的读条引用是实例根节点，组件在 mount 里解出', () => {
+    // 嵌套 prefab 实例的组件引用无法被父 prefab 序列化（Inspector 也只能拖实例根节点），
+    // 所以属性是 `settleBarNode: Node`，`mount()` 里 `getComponent(TerritoryChestSettleBarView)`。
+    const src = readFileSync('assets/script/app/territory/view/TerritoryChestView.ts', 'utf8');
+    assert.match(src, /@property\(\{\s*type:\s*Node,[^}]*\}\)\s*\n\s*settleBarNode:\s*Node/, '引用必须是 Node');
+    assert.match(src, /this\.settleBarNode\.getComponent\(TerritoryChestSettleBarView\)/, 'mount 里解出组件');
+});
+
 // ── 2026-10-26「图标落进资源栏」的到达时刻 ────────────────────────────────
 //
 // 用户原话：「宝箱打开的体力或银币 icon 飞到对应的资源栏中，资源栏的 icon 和数字

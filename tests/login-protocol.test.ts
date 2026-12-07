@@ -110,6 +110,9 @@ test('主角皮肤查询、选择和升星走实际注册的协议号', () => {
     for (const [name, payload] of requestPairs) {
         assert.equal(envelope.decode(codec.encodeRequest(name, payload, 7)).messageId, codec.getMessageId(name));
     }
+    const select = protobufRoot.com.xkhy.tafang.cmd.CmdLeadSelectSkinReqMsg;
+    const reset = select.decode(select.encode({ leadId: 1001, skinId: 0 }).finish());
+    assert.deepEqual([reset.leadId, reset.skinId], [1001, 0]);
     const skin = protobufRoot.com.xkhy.tafang.cmd.CmdLeadSkinStar;
     assert.equal(skin.decode(skin.encode({ skinId: 80006, star: 5, overflow: 2 }).finish()).overflow, 2);
     const tower = protobufRoot.com.xkhy.tafang.cmd.CmdTowerDefence;

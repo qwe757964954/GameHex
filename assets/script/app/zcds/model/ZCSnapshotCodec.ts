@@ -292,7 +292,7 @@ export class ZCSnapshotCodec {
             const mapHex = config.map.hexes[index];
             if (!mapHex.playable) {
                 check(hex.owner === 'neutral', `${path}.owner`);
-                check(hex.building === 'none', `${path}.building`);
+                check(hex.building === ZCBuildingType.None, `${path}.building`);
                 // 早期 version 4 快照可能尚未写入 tileType；decode 后会统一补成 null。
                 check(hex.tileType == null, `${path}.tileType`);
                 check((hex.neutralResourceId ?? null) === null, `${path}.neutralResourceId`);
@@ -335,7 +335,7 @@ export class ZCSnapshotCodec {
             }
             check(optional(unit.captain, v => typeof v === 'boolean'), `${path}.captain`);
             check(!unit.captain || captainDefinitions.has(unit.unitId), `${path}.captain.unitId`);
-            if (unit.captain === true && unit.hp > 0 && unit.battleState !== 'dead') {
+            if (unit.captain === true && unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead) {
                 check(!livingCaptainOwners.has(unit.owner), `${path}.captain.owner`);
                 livingCaptainOwners.add(unit.owner);
             }

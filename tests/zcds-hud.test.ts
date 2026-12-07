@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { buildSeatProfiles } from '../assets/script/app/zcds/model/ZCRankBoard';
 import { ZCGameStatus, ZCUnitBattleState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import { ZC_ARTIFACT_WATER_IMPACT_SECONDS } from '../assets/script/app/zcds/model/ZCArtifactWaterFx';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -121,7 +122,11 @@ function createHud(
         node = new FakeNode();
         scheduled: Function[] = [];
         unschedule(callback: Function) { this.scheduled = this.scheduled.filter(fn => fn !== callback); }
-        scheduleOnce(callback: Function) { this.scheduled.push(callback); }
+        scheduleOnce(callback: Function, delay = 0) {
+            //  `delay` 记在函数对象上（不换成对象数组）：其它用例直接把它当回调列表遍历调用。
+            (callback as any).__delay = delay;
+            this.scheduled.push(callback);
+        }
     }
     const fakeTween = (target: FakeNode) => {
         let delay = 0;
@@ -231,6 +236,23 @@ function createHud(
     hud.artifactIcon = { grayscale: false };
     hud.artifactProgress = { fillRange: 0, grayscale: false };
     hud.artifactCountLabel = { string: '' };
+    // 神器按钮边缘光（2026-12-04）：Graphics 桩把 `circle` / `stroke` 记下来，用例据此判
+    // 「画了几次、半径对不对」；`UIOpacity` 桩只留 opacity（呼吸只写这一个值）。
+    hud.artifactGlow = {
+        isValid: true,
+        node: new FakeNode('Glow'),
+        lineWidth: 0,
+        strokeColor: null,
+        drawn: [] as string[],
+        clear() { this.drawn.length = 0; },
+        circle(_x: number, _y: number, radius: number) { this.drawn.push(`circle:${radius}`); },
+        stroke() { this.drawn.push('stroke'); },
+    };
+    hud.artifactGlowOpacity = { isValid: true, opacity: 0 };
+    // 按钮 119×119（蓝湖稿）：环半径按它的 UITransform 现算 ⇒ 61。
+    // ⚠️ 本夹具的 `getComponent` 恒返回 `node.transform`（不读 `size`），尺寸要写在这里。
+    hud.artifactButton.node.transform.width = 119;
+    hud.artifactButton.node.transform.height = 119;
     // 「多队伍」：顶部四格 + 左侧玩家列表。
     // 左侧是**虚拟列表**：条目由 `setTotalCount` 造、`getItemByIndex` 取，行的 `render`
     // 通过条目节点的 `getComponent` 拿到（与真引擎的取法一致）。
@@ -278,7 +300,7 @@ function createHud(
     return { hud, model, mgr, tweenRuns, view, events, hudModule: context.exports };
 }
 
-test('开局先以居中全景展示完整棋盘，再放大到居中的原始倍率', () => {
+test('开局先以居中全景展示完整棋盘，再收进倍率区间的中点档位', () => {
     const { hud, tweenRuns, mgr } = createHud();
     hud.initialize();
     assert.equal(tweenRuns.length, 1);
@@ -286,8 +308,10 @@ test('开局先以居中全景展示完整棋盘，再放大到居中的原始�
     assert.equal(tweenRuns[0].startScale.x, tweenRuns[0].startScale.y);
     assert.equal(tweenRuns[0].startPosition.x, 0);
     assert.equal(tweenRuns[0].startPosition.y, 0);
-    assert.equal(hud.mapLayer.scale.x, 1);
-    assert.equal(hud.mapLayer.scale.y, 1);
+    //  2026-12-04 需求：初始镜头高度 = 最高档与最低档的中间值（缺省 0.6~1.2 ⇒ 0.9），不再是 1。
+    assert.equal(hud.mapLayer.scale.x, 0.9);
+    assert.equal(hud.mapLayer.scale.y, 0.9);
+    assert.equal(tweenRuns[0].endScale.x, 0.9, '推镜终点 = 区间中点');
     assert.equal(hud.mapLayer.position.x, 0);
     assert.equal(hud.mapLayer.position.y, 0);
     hud.initialize();
@@ -347,11 +371,13 @@ test('落点必须活过 resize 夹取：夹取后再夹一次不动，否则镜
 test('没给落点时退回整盘中心（2 人图与旧行为一致）', () => {
     const hexes = [{ x: -500, y: -500 }, { x: 500, y: 700 }];
     const { hud, view, mgr } = createHud(hexes);
-    const center = {
-        x: -(view.mapToViewX(-500) + view.mapToViewX(500)) / 2 || 0,
-        y: -(view.mapToViewY(-500) + view.mapToViewY(700)) / 2 || 0,
-    };
+    // 整盘中心与缩放无关，按当前倍率换算 —— 初始档 0.9 后不能再用 1:1 的坐标比对。
+    const centerAt = (scale: number) => ({
+        x: -(view.mapToViewX(-500) + view.mapToViewX(500)) / 2 * scale || 0,
+        y: -(view.mapToViewY(-500) + view.mapToViewY(700)) / 2 * scale || 0,
+    });
     hud.initialize();
+    const center = centerAt(hud.mapLayer.scale.x);
     assert.equal(hud.mapLayer.position.x, center.x);
     assert.equal(hud.mapLayer.position.y, center.y);
 });
@@ -484,6 +510,56 @@ test('HUD 按区域刷新：顶部计时与金币、逐席位地块数与兵力'
     assert.equal(hud.rowCalls[0].unitText, '1/100');
     assert.equal(hud.rowCalls[1].name, '红方');
     assert.equal(hud.rowCalls[1].unitText, '2/100', '★兵力四行都显示（不再只第 1 行）');
+});
+
+test('神器按钮可释放时画一圈 3px 边缘光并呼吸；不可释放即熄、再亮从最暗起表', () => {
+    const { hud, model, hudModule } = createHud();
+    const {
+        zcArtifactGlowOpacity, ARTIFACT_GLOW_WIDTH_PX, ARTIFACT_GLOW_PERIOD_SECONDS,
+        ARTIFACT_GLOW_MIN_OPACITY, ARTIFACT_GLOW_MAX_OPACITY,
+    } = hudModule;
+    // 纯函数口径先行：两端最暗、半周期最亮、非法入参退最暗（NaN 会让整圈光消失且零报错）。
+    assert.equal(ARTIFACT_GLOW_WIDTH_PX, 3, '需求原文「大约 3px」');
+    assert.equal(zcArtifactGlowOpacity(0), ARTIFACT_GLOW_MIN_OPACITY);
+    assert.equal(zcArtifactGlowOpacity(ARTIFACT_GLOW_PERIOD_SECONDS / 2), ARTIFACT_GLOW_MAX_OPACITY);
+    assert.equal(zcArtifactGlowOpacity(ARTIFACT_GLOW_PERIOD_SECONDS), ARTIFACT_GLOW_MIN_OPACITY, '整周期回到最暗');
+    assert.equal(zcArtifactGlowOpacity(Number.NaN), ARTIFACT_GLOW_MIN_OPACITY);
+    assert.equal(zcArtifactGlowOpacity(-1), ARTIFACT_GLOW_MIN_OPACITY);
+    const rising = zcArtifactGlowOpacity(ARTIFACT_GLOW_PERIOD_SECONDS / 4);
+    assert.ok(rising > ARTIFACT_GLOW_MIN_OPACITY && rising < ARTIFACT_GLOW_MAX_OPACITY, '1/4 周期应在两档之间');
+
+    hud.initialize();
+    hud.render(model); // 夹具默认：readyUses 1 / 无冷却 / playing ⇒ 可释放
+    assert.ok(hud.artifactGlow.drawn.includes('stroke'), '可释放必须画出圆环');
+    assert.equal(hud.artifactGlow.lineWidth, ARTIFACT_GLOW_WIDTH_PX);
+    // 环心落在按钮外缘：119 / 2 + 3 / 2 = 61（环外沿 62.5，正好贴边）。
+    assert.ok(
+        hud.artifactGlow.drawn.includes('circle:61'),
+        `环半径要按按钮 UITransform 现算，实际命令 ${JSON.stringify(hud.artifactGlow.drawn)}`,
+    );
+    assert.equal(hud.artifactGlowOpacity.opacity, ARTIFACT_GLOW_MIN_OPACITY, '起表是最暗，不能一上来就最亮');
+
+    hud.update(ARTIFACT_GLOW_PERIOD_SECONDS / 2);
+    assert.equal(hud.artifactGlowOpacity.opacity, ARTIFACT_GLOW_MAX_OPACITY, '半周期到最亮');
+    hud.update(ARTIFACT_GLOW_PERIOD_SECONDS / 2);
+    assert.equal(hud.artifactGlowOpacity.opacity, ARTIFACT_GLOW_MIN_OPACITY, '跑满一圈接着下一圈');
+
+    // 不可释放（次数用光）⇒ 熄，且熄灭后 update 不再点亮。
+    hud.render({ ...model, snapshot: { ...model.snapshot, artifactReadyUses: 0 } });
+    assert.equal(hud.artifactGlowOpacity.opacity, 0, '不可释放必须熄灭');
+    hud.update(1);
+    assert.equal(hud.artifactGlowOpacity.opacity, 0, '熄了以后 update 不该再写亮度');
+    // 冷却中同样算不可释放（与图标去灰同一个判据）。
+    hud.render({ ...model, snapshot: { ...model.snapshot, artifactCooldown: 0.5 } });
+    assert.equal(hud.artifactGlowOpacity.opacity, 0, '冷却中不亮');
+
+    // 重新可用：从最暗重新起表，而不是接上一段停在最亮；路径没变就不许重画。
+    hud.render(model);
+    assert.equal(hud.artifactGlowOpacity.opacity, ARTIFACT_GLOW_MIN_OPACITY, '再亮必须重新起表');
+    assert.equal(
+        hud.artifactGlow.drawn.filter((command: string) => command === 'stroke').length, 1,
+        '按钮尺寸没变就不该重画路径（render 每 0.15s 一次，重画会让光圈抖）',
+    );
 });
 
 test('塔防 HUD 不保留三分钟倒计时，切回普通对战恢复计时', () => {
@@ -773,7 +849,7 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     // ⚠️ `resetButton` 是**旧字段黑名单**里的名字（历史遗留），和 R22 新加的 `resetCameraButton`
     // 是两回事 —— 别因为名字像就被顺手并进黑名单，那样会把真的绑定当成残留删掉。
     assert.ok('resetCameraButton' in component, '★R22 相机：一键复位按钮必须绑上');
-    for (const key of ['mapScrollView', 'mapViewport', 'mapLayer', 'mapBackground', 'timeLabel', 'goldLabel', 'artifactButton', 'artifactIcon', 'artifactProgress', 'artifactCountLabel', 'rankButton', 'guideButton', 'damageButton', 'retreatButton', 'resetCameraButton', 'topInfoPanel', 'bottomInfoPanel', 'leftPanel']) {
+    for (const key of ['mapScrollView', 'mapViewport', 'mapLayer', 'mapBackground', 'timeLabel', 'goldLabel', 'artifactButton', 'artifactIcon', 'artifactProgress', 'artifactCountLabel', 'artifactGlow', 'artifactGlowOpacity', 'rankButton', 'guideButton', 'damageButton', 'retreatButton', 'resetCameraButton', 'topInfoPanel', 'bottomInfoPanel', 'leftPanel']) {
         const target = data[component[key].__id__];
         assert.ok(target, key);
         if (target.__type__ !== 'cc.Node') assert.ok(target.node && data[target.node.__id__], key);
@@ -797,6 +873,23 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     assert.equal(progressSprite._type, 3, '充能层必须使用 FILLED Sprite');
     assert.equal(progressSprite._fillType, 2, '充能层必须使用 RADIAL 填充');
     assert.ok(data.some((o: any) => o.__type__ === 'cc.Label' && data[o.node?.__id__] === artifactCountNode));
+    // 神器按钮边缘光（2026-12-04）：「激活时边缘发光呼吸，3px 循环」。
+    // Glow 必须是**最后一个**子节点（压在底盘之上，只露 119 外那 3px），
+    // 带 cc.Graphics（线宽 3）与自己那份 UIOpacity（初始 0）。
+    const glowNode = data.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'Glow');
+    assert.ok(glowNode, '神器按钮缺 Glow 节点（由 tools/add_artifact_button_glow.py 生成）');
+    assert.equal(data[glowNode._parent.__id__], artifactButtonNode, 'Glow 必须挂在 ArtifactButton 下');
+    assert.equal(
+        artifactButtonNode._children[artifactButtonNode._children.length - 1].__id__, data.indexOf(glowNode),
+        'Glow 必须排在子节点最后（否则被底盘 Sprite 盖住）',
+    );
+    const glowGraphics = data.find((o: any) => o.__type__ === 'cc.Graphics' && data[o.node?.__id__] === glowNode);
+    assert.ok(glowGraphics, 'Glow 上缺 cc.Graphics');
+    assert.equal(glowGraphics._lineWidth, 3, '★边缘光 3px 是描边线宽');
+    assert.equal(component.artifactGlow.__id__, data.indexOf(glowGraphics), '视图必须接的是 Glow 的 Graphics');
+    const glowOpacity = data[component.artifactGlowOpacity.__id__];
+    assert.equal(glowOpacity.__type__, 'cc.UIOpacity', '★呼吸只改 UIOpacity，不能每帧重画 Graphics');
+    assert.equal(glowOpacity._opacity, 0, '初始必须全透明：不可释放时不能先亮一帧');
     // 两方时代的三个嵌套实例（LeftPlayer / RightPlayer / GameVS）已随 HUD 多队伍改造删除，
     // 根节点上的 `targetOverrides` 必须**一起清干净**。
     //
@@ -813,20 +906,22 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     );
 });
 
-test('ZCGameHUDView 的 25 个引用全部声明为 null! 且不再运行时按名找节点', () => {
+test('ZCGameHUDView 的 27 个引用全部声明为 null! 且不再运行时按名找节点', () => {
     const source = readFileSync('assets/script/app/zcds/view/ZCGameHUDView.ts', 'utf8');
     // 反例断言先剥注释（规则 104）：类注释里会讲旧实现
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     // 「多队伍 + 虚拟列表」后：左侧四行不再是四个静态引用，改成**一个** `playerList`（虚拟列表）。
     // 2026-10-16（R22 相机）：+`mapBackground`（背景改为 prefab 绑定、不再按名找）、
     //   +`resetCameraButton`（镜头一键复位）⇒ 23 → 25。
+    // 2026-12-04（神器按钮边缘光）：+`artifactGlow` / `artifactGlowOpacity` ⇒ 25 → 27。
     const refs = ['mapScrollView', 'mapViewport', 'mapLayer', 'mapBackground',
         'scoreLayout', 'scoreSlot1', 'scoreSlot2', 'scoreSlot3', 'scoreSlot4',
         'playerList', 'timeLabel',
         'goldIcon', 'goldLabel', 'artifactButton', 'artifactIcon', 'artifactProgress', 'artifactCountLabel',
+        'artifactGlow', 'artifactGlowOpacity',
         'rankButton', 'guideButton', 'damageButton', 'retreatButton', 'resetCameraButton',
         'topInfoPanel', 'bottomInfoPanel', 'leftPanel'];
-    assert.equal(refs.length, 25, '引用清单应与本条用例的标题同步');
+    assert.equal(refs.length, 27, '引用清单应与本条用例的标题同步');
     for (const key of refs) {
         assert.match(code, new RegExp(`${key}: [A-Za-z]+ = null!;`), `${key} 应声明为 null!`);
         assert.doesNotMatch(code, new RegExp(`this\\.${key}\\?\\.`), `${key} 是必填引用，不该有 ?.`);
@@ -1009,7 +1104,7 @@ test('★镜头一键复位：回到开局初始点位，主城落在视口中�
     hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 137, y: 89 }) });
     hud.mapViewport.emit('end');
     hud.mapViewport.emit('mouse-wheel', wheelEvent(1));
-    assert.notEqual(hud.mapLayer.scale.x, 1, '滚一下应当真的缩放了');
+    assert.notEqual(hud.mapLayer.scale.x, 0.9, '滚一下应当真的缩放了');
     assert.notDeepEqual({ x: hud.mapLayer.position.x, y: hud.mapLayer.position.y }, initial, '拖动+缩放后不该还在原点');
 
     hud.resetCamera();
@@ -1017,7 +1112,69 @@ test('★镜头一键复位：回到开局初始点位，主城落在视口中�
         { x: hud.mapLayer.position.x, y: hud.mapLayer.position.y }, initial,
         '★一键复位必须回到开局那一帧的初始点位（同一个公式，不是另算一个）',
     );
-    assert.equal(hud.mapLayer.scale.x, 1, '★复位也要把倍率放回默认机位');
+    assert.equal(hud.mapLayer.scale.x, 0.9, '★复位也要把倍率放回初始档（区间中点）');
+});
+
+test('★初始镜头档位 = 倍率区间中点：公式只有纯函数一处', () => {
+    const view = loadPureModule('assets/script/app/zcds/view/ZCGameViewUtil.ts');
+    assert.equal(view.zcMapSettleScaleOf(0.6, 1.2), 0.9, '缺省区间 0.6~1.2 ⇒ 初始 0.9');
+    assert.equal(view.zcMapSettleScaleOf(1.2, 0.6), 0.9, '上下限写反也按中点');
+    assert.equal(view.zcMapSettleScaleOf(0.8, 0.8), 0.8, '单档区间中点就是它自己');
+    assert.equal(view.zcMapSettleScaleOf(Number.NaN, 1.2), 1, '脏数据退回设计基准机位（倍率链不能被 NaN 污染）');
+});
+
+test('★玩家使用神器：镜头拉到最高档，特效与扣血飘字播完再落回初始档', () => {
+    const { hud, tweenRuns } = createHud();
+    hud.onLoad();
+    hud.initialize();
+    assert.equal(hud.mapLayer.scale.x, 0.9, '初始档 = 区间中点');
+    tweenRuns.length = 0;
+
+    // 不给神器壳 / 序列帧：缺资源只是没有转场，扣血照旧发生 ⇒ 镜头节奏不该跟着丢。
+    hud.playArtifactWater();
+    assert.equal(tweenRuns.length, 1, '应起一段拉远镜头');
+    assert.equal(tweenRuns[0].endScale.x, 0.6, '★最高档 = 本图 zoomMin（缺省 0.6）');
+    assert.equal(hud.mapLayer.scale.x, 0.6, '夹具 tween 同步落地');
+
+    // 拉远 + 停留期间吞掉拖动：否则手指和 tween 同时写 mapLayer，镜头当场抖一下。
+    const dragged = hud.mapLayer.position.x;
+    hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 60, y: 0 }) });
+    assert.equal(hud.mapLayer.position.x, dragged, '★神器演出期间不接棋盘拖动');
+
+    // 回落时刻 = 特效总时长 + 扣血飘字时长（模型那一拍才结算伤害）。
+    assert.equal(hud.scheduled.length, 1, '应只排一条回落定时器');
+    const delay = (hud.scheduled[0] as any).__delay as number;
+    const expected = ZC_ARTIFACT_WATER_IMPACT_SECONDS + 0.85;
+    assert.ok(Math.abs(delay - expected) < 1e-6, `回落应排在 ${expected}s，实际 ${delay}s`);
+
+    hud.scheduled.shift()!.call(hud);
+    assert.equal(hud.mapLayer.scale.x, 0.9, '★飘字播完落回初始档');
+    const settledX = hud.mapLayer.position.x;
+    hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 60, y: 0 }) });
+    assert.notEqual(hud.mapLayer.position.x, settledX, '回落结束后棋盘必须能拖（忙标记已清）');
+});
+
+test('★复位 / 结算镜头会收掉神器演出：回落定时器一起撤，忙标记一起清', () => {
+    const { hud, model } = createHud();
+    hud.onLoad();
+    hud.initialize();
+    hud.playArtifactWater();
+    assert.equal(hud.mapLayer.scale.x, 0.6);
+    assert.equal(hud.scheduled.length, 1);
+
+    hud.resetCamera();
+    assert.equal(hud.mapLayer.scale.x, 0.9, '复位直接落回初始档');
+    assert.equal(hud.scheduled.length, 0, '★神器回落定时器必须一起撤掉');
+    const afterReset = hud.mapLayer.position.x;
+    hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 60, y: 0 }) });
+    assert.notEqual(hud.mapLayer.position.x, afterReset, '复位后棋盘要能拖（忙标记已清）');
+
+    // 结算拉远接管同一条 mapLayer：神器那段必须让位，不能两条 tween 同时写。
+    hud.playArtifactWater();
+    hud.startSettlementOverview();
+    assert.equal(hud.scheduled.length, 0, '神器回落定时器应被结算收掉');
+    assert.equal(hud.settlementOverviewSettled, true);
+    hud.render(model);
 });
 
 test('★局内缩放夹在本图倍率区间内：滚轮与双指同一套约束', () => {
@@ -1027,8 +1184,8 @@ test('★局内缩放夹在本图倍率区间内：滚轮与双指同一套约�
     hud.setMapZoomRange(0.8, 0.9);
     hud.initialize();
     assert.equal(
-        hud.mapLayer.scale.x, 0.9,
-        '★默认机位 1 落在区间外 ⇒ 入场收尾应停在 zoomMax，而不是硬停 1（否则开局第一帧就捏不动）',
+        hud.mapLayer.scale.x, 0.85,
+        '★初始档 = 区间中点（0.8~0.9 ⇒ 0.85），既不贴上限也不贴下限',
     );
     for (let i = 0; i < 12; i += 1) hud.mapViewport.emit('mouse-wheel', wheelEvent(1));
     assert.equal(hud.mapLayer.scale.x, 0.9, '放到顶就停在 zoomMax');
@@ -1130,7 +1287,7 @@ test('★1-1 战场教学：镜头按在全景不推镜，放行后从全景推�
     hud.setTutorialCamera('release');
     assert.equal(tweenRuns.length, 3);
     const push = tweenRuns[2];
-    assert.ok(push.startScale.x < 1 && push.endScale.x === 1, '起点是全景、终点是对局机位');
+    assert.ok(push.startScale.x < 1 && push.endScale.x === 0.9, '起点是全景、终点是初始档（区间中点 0.9）');
     assert.ok(push.duration > 0 && push.delay > 0, '放行要复刻入场节奏：先停一拍再推');
     // 幂等：没按住过的放行、以及重复放行，都不能再播一次入场。
     hud.setTutorialCamera('release');
@@ -1141,4 +1298,13 @@ test('★1-1 战场教学：镜头按在全景不推镜，放行后从全景推�
     fresh.tweenRuns.length = 0;
     fresh.hud.setTutorialCamera('release');
     assert.equal(fresh.tweenRuns.length, 0, '没被按住过的对局，release 不该凭空补一段入场');
+});
+
+test('神器镜头的「扣血飘字」等待与模型同值（两处 0.85 不许各自走偏）', () => {
+    const HUD_SRC = readFileSync('assets/script/app/zcds/view/ZCGameHUDView.ts', 'utf8');
+    const MODEL_SRC = readFileSync('assets/script/app/zcds/model/ZCGameModel.ts', 'utf8');
+    const held = /MAP_ARTIFACT_IMPACT_TEXT_SECONDS = ([\d.]+)/.exec(HUD_SRC);
+    const model = /const FLOAT_TEXT_DAMAGE_SECONDS = ([\d.]+)/.exec(MODEL_SRC);
+    assert.ok(held && model, '两处常量都应存在（改名要同步改这条守卫）');
+    assert.equal(held![1], model![1], '★神器回落等的就是扣血飘字时长，HUD 不许自己写第二份');
 });

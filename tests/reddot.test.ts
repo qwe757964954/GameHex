@@ -339,12 +339,12 @@ test('D1 取图路径必须是 `<root>/<name>/spriteFrame`（少这一段 = 静�
 });
 
 test('D2 三个美术常量与 prefab/资源落位一致（改一处要三处同改）', () => {
-    assert.ok(ART_SOURCE.includes("ordinary: 'cm_red_dot'"), 'ordinary 图名');
-    assert.ok(ART_SOURCE.includes("number: 'cm_red_dot_num'"), 'number 图名');
-    assert.ok(ART_SOURCE.includes("new: 'cm_red_dot_new'"), 'new 图名');
-    assert.ok(ART_SOURCE.includes('ordinary: [30, 29]'), 'ordinary 显示尺寸');
-    assert.ok(ART_SOURCE.includes('number: [30, 30]'), 'number 显示尺寸');
-    assert.ok(ART_SOURCE.includes('new: [30, 29]'), 'new 显示尺寸');
+    assert.ok(ART_SOURCE.includes("[RedDotArtKey.Ordinary]: 'cm_red_dot'"), 'ordinary 图名');
+    assert.ok(ART_SOURCE.includes("[RedDotArtKey.Number]: 'cm_red_dot_num'"), 'number 图名');
+    assert.ok(ART_SOURCE.includes("[RedDotArtKey.New]: 'cm_red_dot_new'"), 'new 图名');
+    assert.ok(ART_SOURCE.includes('[RedDotArtKey.Ordinary]: [30, 29]'), 'ordinary 显示尺寸');
+    assert.ok(ART_SOURCE.includes('[RedDotArtKey.Number]: [30, 30]'), 'number 显示尺寸');
+    assert.ok(ART_SOURCE.includes('[RedDotArtKey.New]: [30, 29]'), 'new 显示尺寸');
     assert.ok(ART_SOURCE.includes("RED_DOT_SPINE_ANIMATION = 'anmation'"), '动画名常量');
     assert.ok(ART_SOURCE.includes('width: 33'), 'spine 宽');
     assert.ok(ART_SOURCE.includes('height: 38.4'), 'spine 高');

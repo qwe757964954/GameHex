@@ -33,7 +33,7 @@ import {
     type ILeagueReward,
 } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -128,7 +128,7 @@ export class LeagueDiscountPage extends PopupBase {
     // 生命周期
 
     protected onInit(): void {
-        EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this);
+        EventMgr.instance.on(LeagueRewardEvent.Discount.completed, this.onRewardCompleted, this);
         this.discountList.renderItemFn = (node, index) => this.renderRow(node, index);
         this.bindClick(this.saleButton, () => void this.onSale(), 'BtnSale');
         this.bindClick(this.buyButton, () => void this.onBuy(), 'BtnBuy');
@@ -366,7 +366,7 @@ export class LeagueDiscountPage extends PopupBase {
     /** 发一次砍价（`buy=false`）或购买（`buy=true`）。 */
     private async sendBargain(buy: boolean): Promise<void> {
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Bargain, buy } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Discount.intent, { action: { kind: LeagueRewardAction.Bargain, buy } } satisfies ILeagueRewardIntent);
     }
 
     /** 「金币」—— 从 `roleProperty` 表取 `resId=10` 那行的 `name`，取不到退回空串。 */

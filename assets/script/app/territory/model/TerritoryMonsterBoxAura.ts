@@ -21,12 +21,15 @@ const FRAMES = 30;
 const SAMPLE = 20;
 
 /** 两种光环档位。 */
-export type TerritoryMonsterBoxAuraKey = 'lv3' | 'lv4';
+export enum TerritoryMonsterBoxAuraKey {
+    Lv3 = 'lv3',
+    Lv4 = 'lv4',
+}
 
 /** 预制路径（相对 `resources` bundle 根，与升级字特效同一目录）。 */
 const PREFAB_PATH: Readonly<Record<TerritoryMonsterBoxAuraKey, string>> = Object.freeze({
-    lv3: 'ui/territory/TerritoryMonsterBoxAuraLv3',
-    lv4: 'ui/territory/TerritoryMonsterBoxAuraLv4',
+    [TerritoryMonsterBoxAuraKey.Lv3]: 'ui/territory/TerritoryMonsterBoxAuraLv3',
+    [TerritoryMonsterBoxAuraKey.Lv4]: 'ui/territory/TerritoryMonsterBoxAuraLv4',
 });
 
 /**
@@ -37,8 +40,8 @@ const PREFAB_PATH: Readonly<Record<TerritoryMonsterBoxAuraKey, string>> = Object
  * 详情弹窗仍用 {@link PREFAB_PATH} 的 320 版本，两边互不影响。
  */
 const MAP_PREFAB_PATH: Readonly<Record<TerritoryMonsterBoxAuraKey, string>> = Object.freeze({
-    lv3: 'ui/territory/TerritoryMonsterBoxAuraLv3Map',
-    lv4: 'ui/territory/TerritoryMonsterBoxAuraLv4Map',
+    [TerritoryMonsterBoxAuraKey.Lv3]: 'ui/territory/TerritoryMonsterBoxAuraLv3Map',
+    [TerritoryMonsterBoxAuraKey.Lv4]: 'ui/territory/TerritoryMonsterBoxAuraLv4Map',
 });
 
 /**
@@ -156,7 +159,7 @@ export function territoryMonsterBoxAuraKey(lv: number): TerritoryMonsterBoxAuraK
     if (!Number.isFinite(lv)) return null;
     const level = Math.floor(lv);
     if (level < TERRITORY_MONSTER_BOX_AURA.firstLv) return null;
-    return level >= TERRITORY_MONSTER_BOX_AURA.goldLv ? 'lv4' : 'lv3';
+    return level >= TERRITORY_MONSTER_BOX_AURA.goldLv ? TerritoryMonsterBoxAuraKey.Lv4 : TerritoryMonsterBoxAuraKey.Lv3;
 }
 
 /**

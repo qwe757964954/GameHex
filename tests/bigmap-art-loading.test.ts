@@ -45,7 +45,7 @@ test('同一作用域中的重复建筑资源仅加载一次，布局指定背�
     assert.equal(art.tiledBackground.path, 'image/bigMapBG/spriteFrame');
     // 2026-11-27：基地页另有一张整幅「主基地地图」（世界页仍用 `bigMapBG` 平铺），两张都要在这一批并发里拿到。
     assert.equal(art.baseBackground.path, 'image/baseMapBG/spriteFrame');
-    assert.equal(art.baseTileGrass.path, 'image/buildings/img_land_01/spriteFrame');
+    assert.equal(art.baseTileGrass.path, 'image/buildings/hex_flat/spriteFrame');
     assert.equal(art.baseTileDirt.path, 'image/buildings/img_land_02/spriteFrame');
     assert.ok(!calls.some((path) => path.includes('/base_ground/')));
     assert.equal(art.buildings.size, 23);
@@ -65,7 +65,7 @@ test('基础贴图未完成时其他资源组已经发起，不串行等待六�
     } }, { disposed: false });
     await new Promise((resolve) => setImmediate(resolve));
     try {
-        for (const path of ['concept/top_wood', 'concept/stamina', 'image/buildings/img_land_01', 'main/city/btn_quick_fight']) {
+        for (const path of ['concept/top_wood', 'concept/stamina', 'image/buildings/hex_flat', 'main/city/btn_quick_fight']) {
             assert.ok(paths.some((entry) => entry.endsWith(`${path}/spriteFrame`)), `${path} 不应等待其他资源组`);
         }
     } finally { finish(); await loading; }
@@ -167,7 +167,7 @@ test('资源缺失走既有建筑兜底，缺失美术不会改变规则配置',
     const art = await artLoader()(assets, { disposed: false });
     assert.equal(art.home.path, 'image/buildings/camp_home/spriteFrame');
     assert.equal(art.city.path, 'image/buildings/camp_legion/spriteFrame');
-    assert.equal(art.baseTileGrass.path, 'image/buildings/img_land_01/spriteFrame');
+    assert.equal(art.baseTileGrass.path, 'image/buildings/hex_flat/spriteFrame');
 });
 
  test('基地建筑优先用表里的 baseBuildIcon，世界标记用新的 SLG 据点图', async () => {

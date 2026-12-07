@@ -32,12 +32,12 @@ import { LeagueLevelPreviewPage } from './LeagueLevelPreviewPage';
 import { LeagueLogRow } from './LeagueLogRow';
 import { LeagueMemberRow } from './LeagueMemberRow';
 import { LeagueMgrPage } from './LeagueMgrPage';
-import { LeagueOpsBar, type LeagueOpsAction } from './LeagueOpsBar';
+import { LeagueOpsBar, LeagueOpsAction } from './LeagueOpsBar';
 import { LeagueUnionRow } from './LeagueUnionRow';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
 import { CommonTips } from '../common/CommonTips';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -629,19 +629,19 @@ export class LeagueHallPage extends PopupBase {
         this.selectedMember = null;
         if (!view) return;
         switch (action) {
-            case 'show':
+            case LeagueOpsAction.Show:
                 this.onShowMember(view);
                 return;
-            case 'toLeader':
+            case LeagueOpsAction.ToLeader:
                 void this.runMemberOp((id) => this.repository.appointLeader(id), view);
                 return;
-            case 'toAdmin':
+            case LeagueOpsAction.ToAdmin:
                 void this.runMemberOp((id) => this.repository.appointAdmin(id), view);
                 return;
-            case 'unAdmin':
+            case LeagueOpsAction.UnAdmin:
                 void this.runMemberOp((id) => this.repository.dismissAdmin(id), view);
                 return;
-            case 'kick':
+            case LeagueOpsAction.Kick:
                 void this.runMemberOp((id) => this.repository.kick(id), view);
                 return;
             default:

@@ -40,8 +40,24 @@ export function isGuideBattleCameraHoldStep(stepId: string): boolean {
     return GUIDE_BATTLE_CAMERA_HOLD_STEPS.indexOf(stepId) >= 0;
 }
 
+/**
+ * 要「全盘可占领地块一起亮白边」的步骤：只有 `4-4`（点地块抽卡 + 占领全部地块获胜）。
+ *
+ * 只在 4-4 亮，不跟到 `4-5`：4-5 的焦点已经换成抽到的那张卡（`Battle/DrawnCard`），
+ * 两套高亮同时在场会把「该看哪」说糊。`4-3` 也不亮 —— 那一步的注意力在双指手势上。
+ */
+export const GUIDE_CLAIMABLE_HIGHLIGHT_STEPS: readonly string[] = ['4-4'];
+
+/** 这一步要不要把全盘可占领地块点亮（见 {@link GUIDE_CLAIMABLE_HIGHLIGHT_STEPS}）。 */
+export function isGuideClaimableHighlightStep(stepId: string): boolean {
+    return GUIDE_CLAIMABLE_HIGHLIGHT_STEPS.indexOf(stepId) >= 0;
+}
+
 /** 步骤触发方式：首登进入，或上一步完成即触发。 */
-export type GuideTriggerType = 'firstLogin' | 'prevDone';
+export enum GuideTriggerType {
+    FirstLogin = 'firstLogin',
+    PrevDone = 'prevDone',
+}
 
 /**
  * 遮罩形态：
@@ -52,7 +68,12 @@ export type GuideTriggerType = 'firstLogin' | 'prevDone';
  *   只有孔外那层压暗不再吃点击 —— 玩家能直接点到底下的底栏 / 地块。
  *   用于 `8-1` 收尾：要让玩家**自己**去点任务入口，点错了也得让他切页，不能把整屏锁死。
  */
-export type GuideMaskType = 'full' | 'hole' | 'none' | 'holeThrough';
+export enum GuideMaskType {
+    Full = 'full',
+    Hole = 'hole',
+    None = 'none',
+    HoleThrough = 'holeThrough',
+}
 
 /**
  * 要求的玩家操作；空串 = 该步不要求操作（纯展示）。
@@ -61,7 +82,12 @@ export type GuideMaskType = 'full' | 'hole' | 'none' | 'holeThrough';
  * （对局侧真缩放过才上报），视图不据此画点击手指 —— 那一步要的是双指手势演示，
  * 不是「点高亮区域」。
  */
-export type GuideRequireAction = 'click' | 'drag' | 'pinch' | '';
+export enum GuideRequireAction {
+    Click = 'click',
+    Drag = 'drag',
+    Pinch = 'pinch',
+    None = '',
+}
 
 /** 一条引导奖励（与 `openGridReward.gridRewards` / `mL` 同一套 resId 口径）。 */
 export interface GuideReward {
@@ -121,7 +147,7 @@ function parseStep(value: unknown): GuideStep | null {
         stepId: raw.stepId,
         guideId: toCount(raw.guideId, 1),
         flowName: typeof raw.flowName === 'string' ? raw.flowName : '',
-        triggerType: raw.triggerType === 'firstLogin' ? 'firstLogin' : 'prevDone',
+        triggerType: raw.triggerType === GuideTriggerType.FirstLogin ? GuideTriggerType.FirstLogin : GuideTriggerType.PrevDone,
         maskType: toMaskType(raw.maskType),
         focusNode: typeof raw.focusNode === 'string' ? raw.focusNode : '',
         requireAction: toAction(raw.requireAction),
@@ -140,11 +166,17 @@ function parseStep(value: unknown): GuideStep | null {
  * 宁可多压一层也**不能**静默变成「不挡点击」（那会让强制引导被玩家点穿）。
  */
 function toMaskType(value: unknown): GuideMaskType {
-    return value === 'none' || value === 'hole' || value === 'holeThrough' ? value : 'full';
+    if (value === GuideMaskType.None) return GuideMaskType.None;
+    if (value === GuideMaskType.Hole) return GuideMaskType.Hole;
+    if (value === GuideMaskType.HoleThrough) return GuideMaskType.HoleThrough;
+    return GuideMaskType.Full;
 }
 
 function toAction(value: unknown): GuideRequireAction {
-    return value === 'click' || value === 'drag' || value === 'pinch' ? value : '';
+    if (value === GuideRequireAction.Click) return GuideRequireAction.Click;
+    if (value === GuideRequireAction.Drag) return GuideRequireAction.Drag;
+    if (value === GuideRequireAction.Pinch) return GuideRequireAction.Pinch;
+    return GuideRequireAction.None;
 }
 
 function parseRewards(value: unknown): GuideReward[] {

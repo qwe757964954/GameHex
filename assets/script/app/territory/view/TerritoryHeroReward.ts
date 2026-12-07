@@ -45,6 +45,9 @@ export function collectTerritoryHeroRewards<T extends { readonly resId: number; 
 /** 一次飞行最多几枚图标（与固定格 Fly 层「按奖励量分档」同义，但随机格只补一段轻动画）。 */
 export const TERRITORY_HERO_FLIGHT_MAX_COUNT = 8;
 
+/** 一次飞行最少几枚（一格只掉 1 种奖励也别只飞孤零零一枚）。 */
+export const TERRITORY_HERO_FLIGHT_MIN_COUNT = 2;
+
 /** 单枚飞行的时长（秒）。比开箱那套 2.3~3.2s 短得多：随机格本来就有喷发 + 读数。 */
 export const TERRITORY_HERO_FLIGHT_SECONDS = 0.62;
 
@@ -60,7 +63,7 @@ const TERRITORY_HERO_FLIGHT_ARC_RATIO = 0.42;
  */
 export function territoryHeroFlightCountOf(entryCount: number): number {
     const kinds = Math.max(1, Math.floor(Number(entryCount) || 1));
-    return Math.max(2, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, kinds * 2));
+    return Math.max(TERRITORY_HERO_FLIGHT_MIN_COUNT, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, kinds * 2));
 }
 
 /** 本批飞行的硬上限（秒）：最后一枚落地即整批收工。 */
@@ -87,6 +90,14 @@ export interface ITerritoryHeroFlightFrame {
     readonly opacity: number;
 }
 
+/** {@link ITerritoryHeroFlightFrame} 的**可写**版本：视图逐帧复用同一块对象，不在 `update` 里 new。 */
+export interface ITerritoryHeroFlightFxSink {
+    progress: number;
+    arcRatio: number;
+    scale: number;
+    opacity: number;
+}
+
 /**
  * 第 `index` 枚在 `elapsed` 秒时的帧；`null` = 还没出发 / 已落地。
  *
@@ -98,20 +109,37 @@ export function territoryHeroFlightFx(
     index: number,
     count: number,
 ): ITerritoryHeroFlightFrame | null {
-    if (!Number.isFinite(elapsed) || elapsed < 0) return null;
+    const frame: ITerritoryHeroFlightFxSink = { progress: 0, arcRatio: 0, scale: 0, opacity: 0 };
+    return writeTerritoryHeroFlightFx(elapsed, index, count, frame) ? frame : null;
+}
+
+/**
+ * {@link territoryHeroFlightFx} 的**零分配**版本：把这一帧原地写进调用方给的 `out`。
+ *
+ * 视图每帧对每枚图标调它，复用同一块 `out` —— 帧循环里不产生临时对象；
+ * 两个入口共用这一份算式（`territoryHeroFlightFx` 只是替调用方 new 一块再转发），
+ * 单测仍可直接测带返回值的那个。
+ *
+ * @returns `true` = 这一帧有画面（已写进 `out`）；`false` = 还没出发 / 已落地，`out` 保持原样。
+ */
+export function writeTerritoryHeroFlightFx(
+    elapsed: number,
+    index: number,
+    count: number,
+    out: ITerritoryHeroFlightFxSink,
+): boolean {
+    if (!Number.isFinite(elapsed) || elapsed < 0) return false;
     const n = Math.max(1, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, Math.floor(count) || 1));
     const i = Math.floor(index);
-    if (i < 0 || i >= n) return null;
+    if (i < 0 || i >= n) return false;
     const t = elapsed - i * TERRITORY_HERO_FLIGHT_STAGGER;
-    if (t < 0 || t >= TERRITORY_HERO_FLIGHT_SECONDS) return null;
+    if (t < 0 || t >= TERRITORY_HERO_FLIGHT_SECONDS) return false;
     const k = t / TERRITORY_HERO_FLIGHT_SECONDS;
-    const eased = easing.quadOut(k);
-    return {
-        progress: eased,
-        arcRatio: TERRITORY_HERO_FLIGHT_ARC_RATIO * (1 - k * 0.35),
-        scale: 0.7 + 0.3 * Math.min(1, k / 0.18),
-        opacity: k > 0.82 ? Math.max(0, (1 - k) / 0.18) : 1,
-    };
+    out.progress = easing.quadOut(k);
+    out.arcRatio = TERRITORY_HERO_FLIGHT_ARC_RATIO * (1 - k * 0.35);
+    out.scale = 0.7 + 0.3 * Math.min(1, k / 0.18);
+    out.opacity = k > 0.82 ? Math.max(0, (1 - k) / 0.18) : 1;
+    return true;
 }
 
 // ============================================================
@@ -157,7 +185,8 @@ export interface ITerritoryHeroBadgeShineFrame {
  *
  * 纯函数 + `elapsed`，不建 tween（徽标池化复用，tween 回收后还会继续写节点）；
  * `sin(πk)` 让光带两端淡入淡出，不会在条边缘硬切一刀。
- * 徽标只在「本次新达成可升级」时才演，所以每一场都会长满到 100% ⇒ 每场都有刷光。
+ * 徽标只在「这一级已经凑满、能升级」时才演 ⇒ `from` 常常直接是 1（已有的卡再喂料），
+ * 那一种没有增长段、进度条一上来就满格，所以刷光对两者都成立（每场都有）。
  */
 export function territoryHeroBadgeShineFrame(elapsed: number): ITerritoryHeroBadgeShineFrame | null {
     if (!Number.isFinite(elapsed) || elapsed >= TERRITORY_HERO_BADGE_TOTAL_SECONDS) return null;
@@ -233,16 +262,40 @@ export interface ITerritoryHeroUpgradeState {
     readonly iconResId: number;
     readonly canUpgradeBefore: boolean;
     readonly canUpgradeAfter: boolean;
+    /**
+     * 本次奖励增量**命中这张卡自己的碎片**（`costCardID`）。
+     *
+     * 用来区分「本来就能升级、这次又掉了它的碎片」与「本来就能升级、这次奖励跟它没关系」：
+     * 前者要再提示一次（用户 2026-12-07 口径），后者不播 —— 否则任何一格碎片掉下来
+     * 都会把所有老的「可升级」卡连播一遍。
+     *
+     * 🔴 **种族经验不触发**（同日追加口径「只有碎片触发」）：经验是通用的，一批经验会让
+     * 所有「碎片够、只差经验」的卡同时可升级，全弹一遍太吵；金矿（`costCoinID`）也不算。
+     */
+    readonly touched: boolean;
     /** 已满级 / 没配升级行 ⇒ 不存在「这一级刚好凑满」，不演。 */
     readonly maxedOrUnconfigured: boolean;
 }
 
 /**
- * **仅本次新达成**才入队（选的口径）：
- * `!canUpgradeBefore && canUpgradeAfter`，且这一级不是满级 / 没配置。
+ * 谁入队（选的口径，2026-12-07 扩过一次）：
  *
- * 领奖前就已经可升级的英雄**不重复播**；只靠经验涨上来、但本次没凑齐碎片的英雄也不播
- * （`canUpgrade = 碎片够 && 经验够` 由 `CardUpgradeCost.evaluateUpgrade` 给）。
+ * ```
+ * 入队 ⇔ !maxedOrUnconfigured
+ *      && canUpgradeAfter
+ *      && (!canUpgradeBefore || touched)
+ * ```
+ *
+ * · **本次新达成**（`!before && after`）：进度从 `owned / need` 长满到 100%，原有的那套；
+ * · **本来就够、这次又掉了它的碎片**（`before && after && touched`）：再演一次 —— 这是用户
+ *   2026-12-07 的补充口径「每次播放碎片粒子动画，检查到卡牌可以升级时，
+ *   同步播放碎片 + 进度提示」。这种卡通常已经不是 0% 起长（碎片够了才会 `canUpgrade`），
+ *   所以 `from` 常常就是 **1**：进度条定格满格、只留刷光与淡出，**不做进度变化动画**。
+ *   🔴 **种族经验不触发**（同日追加口径）：`touched` 只认碎片专属 id —— 经验是通用的，
+ *   一批经验会让所有「碎片够、只差经验」的卡同时可升级，全弹一遍太吵。
+ * · **本来就够、这次跟它没关系**（`before && after && !touched`）：不播，不然任何一格
+ *   碎片都会把一堆老「可升级」卡连播一遍。
+ * · 满级 / 没配升级行、以及本次没凑齐的一律不播。
  *
  * 进度条起点 = `cardOwned / cardNeed`（钳到 `[0,1]`），不是 0。
  * 返回值已经按优先级排好，视图直接串行消费。
@@ -253,7 +306,8 @@ export function detectTerritoryHeroBadges(
     const items: ITerritoryHeroBadgeItem[] = [];
     for (const state of states ?? []) {
         if (!state || state.maxedOrUnconfigured) continue;
-        if (state.canUpgradeBefore || !state.canUpgradeAfter) continue;
+        if (!state.canUpgradeAfter) continue;
+        if (state.canUpgradeBefore && !state.touched) continue;
         const need = Number(state.cardNeed);
         const owned = Number(state.cardOwned);
         const from = need > 0 ? Math.max(0, Math.min(1, owned / need)) : 1;

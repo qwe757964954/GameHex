@@ -223,18 +223,23 @@ export function buildRoundView(
 }
 
 /** 按钮键（文案由界面按 `GiftTexts.RECHARGE_TEXTS` 出）。 */
-export type RechargeDailyButtonKey = 'locked' | 'goto' | 'claim' | 'taken';
+export enum RechargeDailyButtonKey {
+    Locked = 'locked',
+    Goto = 'goto',
+    Claim = 'claim',
+    Taken = 'taken',
+}
 
 /** 按钮键：unlocked=去充值 / canReward=领取 / rewarded=已领取 / locked=未解锁。 */
 export function dailyButtonKey(state: RechargeDailyState): RechargeDailyButtonKey {
     switch (state) {
         case RECHARGE_DAILY_STATE.unlocked:
-            return 'goto';
+            return RechargeDailyButtonKey.Goto;
         case RECHARGE_DAILY_STATE.canReward:
-            return 'claim';
+            return RechargeDailyButtonKey.Claim;
         case RECHARGE_DAILY_STATE.rewarded:
-            return 'taken';
+            return RechargeDailyButtonKey.Taken;
         default:
-            return 'locked';
+            return RechargeDailyButtonKey.Locked;
     }
 }

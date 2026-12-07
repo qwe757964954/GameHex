@@ -7,9 +7,25 @@ export const RoleSkinEvent = {
     Equipped: 'roleSkin:equipped',
 } as const;
 
-export type RoleSkinIntent = { kind: 'retry' | 'equip' | 'talent' } | { kind: 'preview'; id: number };
+/** RoleSkinIntent 的 kind 取值。 */
+export enum RoleSkinIntent {
+    Retry = 'retry',
+    Equip = 'equip',
+    Talent = 'talent',
+    Preview = 'preview',
+}
 
-export type RoleSkinOutput =
-    | { kind: 'render'; state: RoleSkinState | null; pending: boolean }
-    | { kind: 'tip'; text: string }
-    | { kind: 'talent' };
+export type RoleSkinIntentEvent =
+    | { readonly kind: RoleSkinIntent.Retry | RoleSkinIntent.Equip | RoleSkinIntent.Talent }
+    | { readonly kind: RoleSkinIntent.Preview; readonly id: number };
+/** RoleSkinOutput 的 kind 取值。 */
+export enum RoleSkinOutput {
+    Render = 'render',
+    Tip = 'tip',
+    Talent = 'talent',
+}
+
+export type RoleSkinOutputEvent =
+    | { readonly kind: RoleSkinOutput.Render; readonly state: RoleSkinState | null; readonly pending: boolean }
+    | { readonly kind: RoleSkinOutput.Tip; readonly text: string }
+    | { readonly kind: RoleSkinOutput.Talent };

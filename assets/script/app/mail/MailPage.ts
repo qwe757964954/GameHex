@@ -44,7 +44,7 @@ import {
     formatText,
     MAIL_TEXTS,
 } from './MailTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

@@ -752,9 +752,9 @@ test('D5 页面 prefab 路径大小写正确（真机区分大小写，写错就
 
 test('D6 ⚠️ 入口白名单**两处**都要登记（漏一处：入口不弹面板或弹了没内容）', () => {
     assert.ok(ROUTE_SRC.includes('LayerGift'), 'MainEntranceRoute 要认老端 url `LayerGift`');
-    assert.ok(ROUTE_SRC.includes("'gift'"), 'EntrancePopupKey 里要有 gift');
+    assert.ok(ROUTE_SRC.includes("Gift = 'gift'"), 'EntrancePopupKey 里要有 Gift');
     assert.ok(LIST_SRC.includes('GiftPage'), 'MainEntranceList.POPUP_CLASSES 要挂上 GiftPage');
-    assert.ok(LIST_SRC.includes('gift:'), 'POPUP_CLASSES 的键必须是 gift');
+    assert.ok(LIST_SRC.includes('[EntrancePopupKey.Gift]:'), 'POPUP_CLASSES 的键必须是 EntrancePopupKey.Gift');
 });
 
 test('D7 ⚠️ 页面代码里不许出现 SDKMgr（Demo3.8 没有支付 SDK）', () => {

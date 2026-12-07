@@ -12,12 +12,16 @@ const KILL_BANNER_CENTER_FROM_TOP = 0.23;
 const PLATE_WIDTH_SCALE = 1.16;
 /** 底板 + 文字的抬头角（度）。截图里 215px 横跨抬升 8px ⇒ 2.1°。*/
 export const KILL_BANNER_SLANT_DEGREES = 2.1;
-/** 头像盘心距屏幕左缘；截图 22% 宽 ⇒ 160。*/
-const KILL_BANNER_PORTRAIT_CENTER_X = 160;
+/**
+ * 头像盘心距屏幕左缘；截图 22% 宽 ⇒ 160。
+ * 神器横栏与击杀横栏共用这一套版面，所以导出给 `ZCGameArtifactBannerView` 直接引用
+ * （两条横栏同屏上下叠着，头像一个偏 160 一个偏 150 立刻看得出来）。
+ */
+export const KILL_BANNER_PORTRAIT_CENTER_X = 160;
 /** 文字区左缘距屏幕左缘：头像右缘（160 + 44 = 204）+ 14。*/
-const KILL_BANNER_TEXT_LEFT = 218;
+export const KILL_BANNER_TEXT_LEFT = 218;
 /** 文字区右缘留白。*/
-const KILL_BANNER_TEXT_RIGHT_MARGIN = 20;
+export const KILL_BANNER_TEXT_RIGHT_MARGIN = 20;
 
 /** 文字行高与字号（截图字符高 14px ⇒ 34~36 设计）。字号 / 描边 / 加粗由 prefab 声明。*/
 const LABEL_LINE_HEIGHT = 44;

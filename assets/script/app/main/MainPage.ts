@@ -803,8 +803,8 @@ export class MainPage extends Component {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.FocusLevel } });
     }
 
-    private onTerritoryPresented(_payload: undefined, source: object): void {
-        if (!this.territoryMap || source !== this.territoryMap) return;
+    private onTerritoryPresented(): void {
+        if (!this.territoryMap) return;
         this.territoryPresented = true;
         if (this.hudIntroInitialized) playMainHudIntro(this.node);
     }

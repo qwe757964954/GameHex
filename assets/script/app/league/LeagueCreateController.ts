@@ -5,7 +5,7 @@ import type { LeagueCreateModel } from './LeagueCreateModel';
 import type { ILeagueRepository } from './LeagueRepository';
 import type { ILeagueCostView } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export interface ILeagueCreateControllerOptions {
     readonly model: LeagueCreateModel;
@@ -36,7 +36,7 @@ export class LeagueCreateController extends ControllerBase {
         if (this.isDisposed) {
             return;
         }
-        EventMgr.instance.emit(LeagueCreateEvent.Output, output, this);
+        EventMgr.instance.emit(LeagueCreateEvent.Output, output);
     }
 
     private readonly onIntent = (event: LeagueCreateIntentEvent): void => {

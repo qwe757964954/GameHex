@@ -5,7 +5,7 @@ import { MainTaskDetailPage } from './MainTaskDetailPage';
 import { mainTaskRepository, subscribeMainTaskChange, type IMainTaskRepository, type IMainTaskSnapshot } from './MainTaskRepository';
 import { MAIN_TASK_TEXTS } from './MainTaskTexts';
 import { GameNet } from '../net/GameNet';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

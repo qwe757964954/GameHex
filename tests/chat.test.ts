@@ -1229,10 +1229,10 @@ test('D9 ⚠️ 美术走 `ChatArt` 唯一入口（裸图名 / 手拼路径漏 `
 });
 
 test('D10 ⚠️ 入口白名单**两处**都要登记（漏一处：入口不弹面板或弹了没内容）', () => {
-    assert.ok(ROUTE_SRC.includes(`LayerChat: 'chat'`), 'MainEntranceRoute 缺 LayerChat');
-    assert.ok(ROUTE_SRC.includes(`'chat'`), "EntrancePopupKey 联合类型要有 'chat'");
+    assert.ok(ROUTE_SRC.includes('LayerChat: EntrancePopupKey.Chat'), 'MainEntranceRoute 缺 LayerChat');
+    assert.ok(ROUTE_SRC.includes(`Chat = 'chat'`), "EntrancePopupKey 枚举要有 Chat = 'chat'");
     assert.ok(LIST_SRC.includes('import { ChatPage }'), 'MainEntranceList 要 import ChatPage');
-    assert.ok(LIST_SRC.includes('chat: ChatPage'), 'MainEntranceList.POPUP_CLASSES 缺 chat');
+    assert.ok(LIST_SRC.includes('[EntrancePopupKey.Chat]: ChatPage'), 'MainEntranceList.POPUP_CLASSES 缺 Chat');
     // 与 open.json 对得上：refId=13 / url=LayerChat / **belond=0**
     const rows = JSON.parse(readFileSync(OPEN_TABLE, 'utf8')) as Array<Record<string, unknown>>;
     const found = rows.find((row) => Number(row.refId) === 13);

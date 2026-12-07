@@ -217,20 +217,32 @@ function hasDelegatedWiring(request: string, file: string, scope: string): boole
         const repository = read('league/LeagueRepository.ts');
         const controller = read('league/LeagueRewardController.ts');
         const composition = read('bootstrap/LeaguePopupComposition.ts');
+        const channels: Record<string, string> = {
+            LeagueStorePage: 'LeagueRewardEvent.Store',
+            LeagueDiscountPage: 'LeagueRewardEvent.Discount',
+            LeagueTaskPage: 'LeagueRewardEvent.Task',
+            LeagueNorthRewardPage: 'LeagueRewardEvent.NorthReward',
+            LeagueNorthExpeditionPage: 'LeagueRewardEvent.NorthExpedition',
+        };
         return scope.includes('sendWithRewards<') && scope.includes('rsp.tlCmdGoods')
             && repository.includes("{ status: 'ok', rewards }")
             && controller.includes(`case '${reward.kind}': return repository.${reward.method}(`)
             && controller.includes("if (this.isDisposed) return;")
-            && controller.includes('LeagueRewardEvent.Output')
+            && controller.includes('this.options.channel.intent')
+            && controller.includes('this.options.channel.output')
+            && controller.includes('this.options.channel.completed')
             && controller.includes("kind: 'reward'")
             && composition.includes('new LeagueRewardController(')
+            && composition.includes('super(context, view, channel.output)')
             && composition.includes('FW.ShowReward(output.rewards)')
             && reward.pages.every(name => {
                 const view = read(`league/${name}.ts`);
-                return composition.includes(`view instanceof ${name}`)
+                const channel = channels[name];
+                return !!channel
+                    && composition.includes(`if (view instanceof ${name}) return ${channel};`)
                     && view.includes(`kind: '${reward.kind}'`)
-                    && view.includes('EventMgr.instance.emit(LeagueRewardEvent.Intent, { action:')
-                    && view.includes('EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this)');
+                    && view.includes(`EventMgr.instance.emit(${channel}.intent, { action:`)
+                    && view.includes(`EventMgr.instance.on(${channel}.completed, this.onRewardCompleted, this)`);
             });
     }
     if (request === 'RequestSlgBuildCollect'

@@ -16,7 +16,7 @@
  * ① 区服名：没有 `server` 表 ⇒ `serverName` 恒空串。
  * ② 头像解锁：没有背包 getter ⇒ `unlocked` 默认全 true，`ownedResIds` 留作注入点。
  */
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { RESOURCE_ICON_ART_ROOT } from '../ArtPaths';
@@ -28,7 +28,7 @@ import {
 } from '../generated/requestMsg/RequestRoleMsg';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount, toIdString } from '../net/RequestGuard';
+import { toCount, toIdString, NetRequestStatus } from '../net/RequestGuard';
 import { type IEquipRow, equipPartOf, normalizeEquipRows } from '../role/RoleTable';
 import type { IOtherEquipEntry } from './PlayerInfoTable';
 import {

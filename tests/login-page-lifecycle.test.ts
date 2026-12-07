@@ -78,8 +78,7 @@ test('login failures only show a tip and leave successful bootstrap status intac
         },
         channel: { platformLoginVisible: false, gmVisible: true },
     });
-    EventMgr.instance.on(LoginUiEvent.Output, (output: LoginOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LoginUiEvent.Output, (output: LoginOutput) => {
         if (output.kind === 'render') states.push(output.state);
         else if (output.kind === 'tip') tips.push(output.message);
     }, owner);

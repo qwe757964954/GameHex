@@ -18,7 +18,7 @@ import { EquipWashPopup } from './EquipWashPopup';
 import { EquipEvolveAttrItem } from './EquipEvolveAttrItem';
 import { EquipEvolveCostItem } from './EquipEvolveCostItem';
 import { EquipEvolveSlotItem } from './EquipEvolveSlotItem';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

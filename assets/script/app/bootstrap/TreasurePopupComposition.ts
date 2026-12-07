@@ -3,10 +3,10 @@ import { FW } from '../../framework/FW';
 import type { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupSession, type IPopupComposition } from '../../framework/ui/PopupCompositionHost';
 import { TreasureController } from '../treasure/TreasureController';
-import { TreasureEvent, type TreasureOutput } from '../treasure/TreasureEvents';
+import { TreasureEvent, TreasureOutput, type TreasureOutputEvent } from '../treasure/TreasureEvents';
 import { TreasurePage } from '../treasure/TreasurePage';
 
-class TreasurePopupComposition extends PopupSession<TreasurePage, TreasureController, TreasureOutput> {
+class TreasurePopupComposition extends PopupSession<TreasurePage, TreasureController, TreasureOutputEvent> {
     constructor(context: IControllerContext, view: TreasurePage) {
         super(context, view, TreasureEvent.Output);
     }
@@ -15,15 +15,15 @@ class TreasurePopupComposition extends PopupSession<TreasurePage, TreasureContro
         return new TreasureController(this.context, this.view);
     }
 
-    protected handleOutput(output: TreasureOutput): void {
+    protected handleOutput(output: TreasureOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case TreasureOutput.Render:
                 this.view.render(output.state, output.icons);
                 break;
-            case 'close':
+            case TreasureOutput.Close:
                 this.view.close();
                 break;
-            case 'tip':
+            case TreasureOutput.Tip:
                 FW.showTip(output.text);
                 break;
         }

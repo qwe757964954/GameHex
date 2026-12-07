@@ -22,7 +22,7 @@
 
 import { toCount } from '../net/RequestGuard';
 import { parseRewardAmounts } from '../../core/table/RewardRows';
-import { taskPhaseRank } from '../common/TaskOrder';
+import { TaskPhase, taskPhaseRank } from '../common/TaskOrder';
 import {
     TASK_STATE_FINISH,
     TASK_STATE_REWARDED,
@@ -42,11 +42,14 @@ import type {
 /** `CmdActivityTypeEnum.limit_time`。 */
 const LIMIT_TIME_ACT_TYPE = 101;
 
-/** 任务按钮三态（多一个 `undone`：既没完成也不知道往哪跳）。 */
-export type LimitTimeTaskPhase = 'goto' | 'claimable' | 'taken' | 'undone';
+/** 任务按钮三态（复用公共 `TaskPhase`）。 */
+export { TaskPhase as LimitTimeTaskPhase };
 
 /** 礼包 / 限购的购买按钮态。 */
-export type LimitTimeGoodsPhase = 'buyable' | 'soldout';
+export enum LimitTimeGoodsPhase {
+    Buyable = 'buyable',
+    Soldout = 'soldout',
+}
 
 // 解析
 
@@ -236,11 +239,11 @@ export function goodsTimesOf(resId: number, states: readonly ILimitTimeGoodsStat
  * （只要配置有 `targetType` 就一定能跳，所以没有「既没完成又不能跳」的态；这里为稳健保留
  * `targetType === 0` 的降级「未完成」）。
  */
-export function taskPhaseOf(task: ILimitTimeTaskRow, states: readonly ILimitTimeTaskState[]): LimitTimeTaskPhase {
+export function taskPhaseOf(task: ILimitTimeTaskRow, states: readonly ILimitTimeTaskState[]): TaskPhase {
     const state = taskStateOf(task.resId, states);
-    if (state.state === TASK_STATE_REWARDED) return 'taken';
-    if (state.state === TASK_STATE_FINISH) return 'claimable';
-    return task.targetType > 0 ? 'goto' : 'undone';
+    if (state.state === TASK_STATE_REWARDED) return TaskPhase.Taken;
+    if (state.state === TASK_STATE_FINISH) return TaskPhase.Claimable;
+    return task.targetType > 0 ? TaskPhase.Goto : TaskPhase.Undone;
 }
 
 /** 进度文案：`{name} ({process}/{target})`。 */
@@ -251,7 +254,7 @@ export function taskProgressText(task: ILimitTimeTaskRow, states: readonly ILimi
 
 /** 是否还有红点（可领取）。 */
 export function taskHasRedDot(task: ILimitTimeTaskRow, states: readonly ILimitTimeTaskState[]): boolean {
-    return taskPhaseOf(task, states) === 'claimable';
+    return taskPhaseOf(task, states) === TaskPhase.Claimable;
 }
 
 /**
@@ -274,7 +277,7 @@ export function sortTasksForDisplay(
  * 「限购 X/Y」，`delayTimes <= 0` 显示「售罄」。
  */
 export function goodsPhaseOf(row: ILimitTimeGoodsRow, states: readonly ILimitTimeGoodsState[]): LimitTimeGoodsPhase {
-    return goodsRemainOf(row, states) > 0 ? 'buyable' : 'soldout';
+    return goodsRemainOf(row, states) > 0 ? LimitTimeGoodsPhase.Buyable : LimitTimeGoodsPhase.Soldout;
 }
 
 /** 剩余可购次数。 */

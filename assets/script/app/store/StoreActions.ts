@@ -16,7 +16,7 @@ import {
     formatProbabilityText,
     isCooldownOver,
     resolveCoinBranch,
-    resolveDrawCost,
+    resolveDrawCost, StoreCoinBranch,
 } from './StoreCostTable';
 import { playStoreAd, storeAdTypeOfBox, STORE_AD_TYPE_GOLD_SHOP } from './StoreAd';
 import {
@@ -24,7 +24,7 @@ import {
     STORE_GIFT_PAGING_UNAVAILABLE,
     STORE_TEXTS,
 } from './StoreTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 /** 商城可交互的动作种类。 */
 export enum StoreActionKind {
@@ -64,8 +64,13 @@ export interface IStoreRequestScope {
     readonly canSend: () => boolean;
 }
 
-/** 动作执行结果。 */
-export type StoreActionOutcome = 'ok' | 'blocked' | 'offline' | 'failed' | 'unavailable';
+/** 动作执行结果（网络三态 + 本地前置拦截 `Blocked` / 能力未开放 `Unavailable`）。 */
+export enum StoreActionExtra {
+    Blocked = 'blocked',
+    Unavailable = 'unavailable',
+}
+
+export type StoreActionOutcome = NetRequestStatus | StoreActionExtra;
 
 /** 金币的 resId，用于判断抽奖是否要二次确认。 */
 const COIN_RES_ID = 10;
@@ -98,7 +103,7 @@ export async function storeAction(
 ): Promise<StoreActionOutcome> {
     // 供点击链路探针判断按钮是否生效，前缀不要改。
     console.log(`[Store] action=${kind}`, JSON.stringify(ctx));
-    if (request && !request.canSend()) return 'blocked';
+    if (request && !request.canSend()) return StoreActionExtra.Blocked;
 
     let outcome: StoreActionOutcome;
     try {
@@ -116,7 +121,7 @@ export async function storeAction(
     } catch (error) {
         console.warn('[Store] 动作执行异常', kind, error);
         tip(STORE_TEXTS.requestFailed);
-        outcome = 'failed';
+        outcome = NetRequestStatus.Failed;
     }
 
     // Toast 是队列化的，文案可能来自上一条提示；结果以这条日志为准。
@@ -137,7 +142,7 @@ async function handleDraw(ctx: IStoreActionContext, request?: IStoreRequestScope
     if (!row) {
         console.warn(`[Store] gemBox 表里找不到 id=${cardId}`);
         tip(STORE_TEXTS.requestFailed);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
 
     // `resolveDrawCost` 的 `heldOf` 是同步的 ⇒ 先把两种价格类型的持有量读出来。
@@ -150,12 +155,12 @@ async function handleDraw(ctx: IStoreActionContext, request?: IStoreRequestScope
     if (cost.resId <= 0 || cost.number <= 0) {
         console.warn(`[Store] gemBox id=${cardId} 未配置价格`, row);
         tip(STORE_TEXTS.requestFailed);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
     if ((held.get(cost.resId) ?? 0) < cost.number) {
         // 首选不够会先退到备选；备选也不够 ⇒ 提示备选货币不足。
         tip(cost.fallback ? await notEnoughTip(cost.resId) : STORE_TEXTS.keyNotEnough);
-        return 'blocked';
+        return StoreActionExtra.Blocked;
     }
 
     if (cost.resId === COIN_RES_ID) {
@@ -171,9 +176,9 @@ async function handleDraw(ctx: IStoreActionContext, request?: IStoreRequestScope
                 },
             },
         });
-        return 'ok';
+        return NetRequestStatus.Ok;
     }
-    if (request && !request.canSend()) return 'blocked';
+    if (request && !request.canSend()) return StoreActionExtra.Blocked;
     return toOutcome(await storeRepository.draw(cardId, ten, request?.caller));
 }
 
@@ -184,14 +189,14 @@ async function handleAd(ctx: IStoreActionContext, request?: IStoreRequestScope):
     const type = storeAdTypeOfBox(ctx.rowId);
     if ((await storeRepository.adRemaining(type)) <= 0) {
         tip(STORE_TEXTS.adUsedUp);
-        return 'blocked';
+        return StoreActionExtra.Blocked;
     }
     // 必须先播完广告再发领奖请求，否则等于白拿。
     if (!(await playStoreAd())) {
         tip(STORE_TEXTS.adNotReady);
-        return 'blocked';
+        return StoreActionExtra.Blocked;
     }
-    if (request && !request.canSend()) return 'blocked';
+    if (request && !request.canSend()) return StoreActionExtra.Blocked;
     return toOutcome(await storeRepository.watchAd(type, request?.caller));
 }
 
@@ -202,7 +207,7 @@ async function handleHelp(ctx: IStoreActionContext): Promise<StoreActionOutcome>
     if (!row) {
         console.warn(`[Store] gemBox 表里找不到 id=${cardId}`);
         tip(STORE_TEXTS.requestFailed);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
 
     const names = new Map<number, string>();
@@ -223,7 +228,7 @@ async function handleHelp(ctx: IStoreActionContext): Promise<StoreActionOutcome>
             showCancel: false,
         },
     });
-    return 'ok';
+    return NetRequestStatus.Ok;
 }
 
 // 元宝铺
@@ -234,10 +239,10 @@ function handlePay(ctx: IStoreActionContext): StoreActionOutcome {
     const row = STORE_GOLD_ROWS[index];
     if (!row) {
         console.warn(`[Store] 元宝铺第 ${index} 档不存在`);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
     storeRepository.pay(row.id);
-    return 'ok';
+    return NetRequestStatus.Ok;
 }
 
 // 铜钱铺
@@ -252,37 +257,37 @@ async function handleBuyCoin(ctx: IStoreActionContext, request?: IStoreRequestSc
     if (!row) {
         console.warn(`[Store] goldShop 表里找不到 id=${id}`);
         tip(STORE_TEXTS.requestFailed);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
 
     const state = storeRepository.shopGoods(STORE_SHOP_TYPE.gold, id);
     const branch = resolveCoinBranch(row.freeTimes, row.adTimes, state.buyTimes);
 
-    if (branch === 'ad') {
+    if (branch === StoreCoinBranch.Ad) {
         if (!(await playStoreAd())) {
             tip(STORE_TEXTS.adNotReady);
-            return 'blocked';
+            return StoreActionExtra.Blocked;
         }
-        if (request && !request.canSend()) return 'blocked';
+        if (request && !request.canSend()) return StoreActionExtra.Blocked;
         return toOutcome(await storeRepository.watchAd(STORE_AD_TYPE_GOLD_SHOP, request?.caller));
     }
 
-    if (branch === 'paid') {
+    if (branch === StoreCoinBranch.Paid) {
         if (!canBuyWithLimit(row.limit, state.buyTimes)) {
             tip(STORE_TEXTS.soldOut);
-            return 'blocked';
+            return StoreActionExtra.Blocked;
         }
         if (!isCooldownOver(state.nextBuyTime, Math.floor(Date.now() / 1000))) {
             tip(STORE_TEXTS.coolingDown);
-            return 'blocked';
+            return StoreActionExtra.Blocked;
         }
         if ((await storeRepository.held(row.priceType)) < row.cost) {
             tip(await notEnoughTip(row.priceType));
-            return 'blocked';
+            return StoreActionExtra.Blocked;
         }
     }
     // 免费档（`branch === 'free'`）与付费档都走同一个购买请求。
-    if (request && !request.canSend()) return 'blocked';
+    if (request && !request.canSend()) return StoreActionExtra.Blocked;
     return toOutcome(await storeRepository.buyShopGoods(id, STORE_SHOP_TYPE.gold, request?.caller));
 }
 
@@ -295,19 +300,19 @@ async function handleBuyGoods(ctx: IStoreActionContext, request?: IStoreRequestS
     if (!row) {
         console.warn(`[Store] resourceShop 表里找不到 id=${id}`);
         tip(STORE_TEXTS.requestFailed);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
 
     const state = storeRepository.shopGoods(STORE_SHOP_TYPE.resource, id);
     if (!canBuyWithLimit(row.limit, state.buyTimes)) {
         tip(STORE_TEXTS.soldOut);
-        return 'blocked';
+        return StoreActionExtra.Blocked;
     }
     if ((await storeRepository.held(row.priceType)) < row.cost) {
         tip(await notEnoughTip(row.priceType));
-        return 'blocked';
+        return StoreActionExtra.Blocked;
     }
-    if (request && !request.canSend()) return 'blocked';
+    if (request && !request.canSend()) return StoreActionExtra.Blocked;
     return toOutcome(await storeRepository.buyShopGoods(id, STORE_SHOP_TYPE.resource, request?.caller));
 }
 
@@ -323,26 +328,26 @@ async function handleBuyGift(ctx: IStoreActionContext, request?: IStoreRequestSc
     if (!row) {
         console.warn(`[Store] guankaGift 表里找不到 id=${id}`);
         tip(STORE_TEXTS.requestFailed);
-        return 'failed';
+        return NetRequestStatus.Failed;
     }
 
     const state = storeRepository.shopGoods(STORE_SHOP_TYPE.gift, id);
     if (!canBuyWithLimit(row.limit, state.buyTimes)) {
         tip(STORE_TEXTS.soldOut);
-        return 'blocked';
+        return StoreActionExtra.Blocked;
     }
-    if (request && !request.canSend()) return 'blocked';
+    if (request && !request.canSend()) return StoreActionExtra.Blocked;
     return toOutcome(await storeRepository.buyGuanKaGift(row.id, request?.caller));
 }
 
 /** 领礼包免费奖励。对应协议还没生成，这里如实提示不可用。 */
 function handleClaimGift(): StoreActionOutcome {
     tip(STORE_GIFT_FREE_UNAVAILABLE);
-    return 'unavailable';
+    return StoreActionExtra.Unavailable;
 }
 
 /** 礼包翻页。当前只上架 1 档，多页要先把礼包表改成按 level 分页。 */
 function handlePage(): StoreActionOutcome {
     tip(STORE_GIFT_PAGING_UNAVAILABLE);
-    return 'unavailable';
+    return StoreActionExtra.Unavailable;
 }

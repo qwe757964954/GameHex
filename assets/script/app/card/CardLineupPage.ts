@@ -411,7 +411,9 @@ export class CardLineupPage extends Component {
             return `${card.id}:${levelOf(card)}:${deployedIds.has(card.id) ? 1 : 0}`
                 + `:${progress?.owned ?? 0}:${progress?.need ?? 0}:${progress?.maxed ? 1 : 0}`
                 //  经验涨够（碎片没变）时箭头要亮起来 ⇒ 这个标志也必须进指纹。
-                + `:${progress?.upgradeable ? 1 : 0}`;
+                + `:${progress?.upgradeable ? 1 : 0}`
+                //  同理：0 级卡的经验补够后要去压暗、换绿字，指纹不含它就永远不重画。
+                + `:${progress?.unlockReady ? 1 : 0}`;
         }).join('|');
 
         //  两个回调每轮都要重绑：它们闭包捕获本轮的 `cards`，不重绑的话滚动时

@@ -66,7 +66,11 @@ export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = Object.freeze({
 });
 
 
-export type EntranceConditionVerdict = 'pass' | 'fail' | 'skip';
+export enum EntranceConditionVerdict {
+    Pass = 'pass',
+    Fail = 'fail',
+    Skip = 'skip',
+}
 
 /**
  * 判一条条件；参数缺失 / 未识别类型返回 fail（宁可少显示），并 warn。
@@ -75,62 +79,62 @@ export function evaluateEntranceCondition(
     condition: EntranceCondition | null | undefined,
     state: EntrancePlayerState,
 ): EntranceConditionVerdict {
-    if (!condition) return 'skip';
+    if (!condition) return EntranceConditionVerdict.Skip;
     const type = typeof condition.type === 'string' ? condition.type.trim() : '';
-    if (!type) return 'skip';
+    if (!type) return EntranceConditionVerdict.Skip;
 
     const resId = toCountOrNull(condition.param?.resId);
     const value = toCountOrNull(condition.param?.value);
 
     switch (type) {
         case 'open':
-            return 'pass';
+            return EntranceConditionVerdict.Pass;
         case 'close':
-            return 'fail';
+            return EntranceConditionVerdict.Fail;
         case 'notTiShen':
-            return state.audit ? 'fail' : 'pass';
+            return state.audit ? EntranceConditionVerdict.Fail : EntranceConditionVerdict.Pass;
         case 'roleLevel':
             if (value == null) return missingParam(type, 'value');
-            return state.hasRole && state.roleLevel >= value ? 'pass' : 'fail';
+            return state.hasRole && state.roleLevel >= value ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'battleLevel':
             if (resId == null) return missingParam(type, 'resId');
-            return state.isLevelPassed(resId) ? 'pass' : 'fail';
+            return state.isLevelPassed(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'territoryLevel':
             // 领地据点（含 pvp 异步据点）。与 `battleLevel` 分开：前者查 `CmdBattleLevel`，
             // 后者查领地格子 —— 两张表服务端各写各的，合成一个类型会让判定在两个数据源之间摇摆。
             if (resId == null) return missingParam(type, 'resId');
-            return state.isTerritoryLevelPassed(resId) ? 'pass' : 'fail';
+            return state.isTerritoryLevelPassed(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'territoryLevelActivated':
             // 「据点地块**激活**」而非「通关」：花银币解锁那一步就算（快速寻敌用）。
             // 与 `territoryLevel` 并存，是为了让表能分别表达「打完了」和「已激活」两种门槛。
             if (resId == null) return missingParam(type, 'resId');
-            return state.isTerritoryLevelActivated(resId) ? 'pass' : 'fail';
+            return state.isTerritoryLevelActivated(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'roleCreateDays': {
             if (resId == null || value == null) return missingParam(type, 'resId/value');
-            return state.createdDays >= resId && state.createdDays <= value ? 'pass' : 'fail';
+            return state.createdDays >= resId && state.createdDays <= value ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
         case 'miningShow':
-            return state.miningShow ? 'pass' : 'fail';
+            return state.miningShow ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'hasFirstRecharge':
-            return hasFirstRecharge(state) ? 'pass' : 'fail';
+            return hasFirstRecharge(state) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'dailyShareShow':
-            return state.dailyShareShow ? 'pass' : 'fail';
+            return state.dailyShareShow ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'osRankShow':
-            return state.osRankShow ? 'pass' : 'fail';
+            return state.osRankShow ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         case 'guardsExist': {
             if (value == null) return missingParam(type, 'value');
-            return (state.hasRole && state.roleLevel >= value) || state.guardExists ? 'pass' : 'fail';
+            return (state.hasRole && state.roleLevel >= value) || state.guardExists ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
         case 'lotteryOpen': {
             if (resId == null) return missingParam(type, 'resId');
-            return state.lotteryOpenIds.includes(resId) ? 'pass' : 'fail';
+            return state.lotteryOpenIds.includes(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
         case 'guanKaGiftShow':
             // 老端该 Var 函数体被注释、无 return，入口永不显示，照搬。
-            return 'fail';
+            return EntranceConditionVerdict.Fail;
         default:
             console.warn(`[MainEntranceVisible] 未识别条件类型 "${type}"，按不满足处理`);
-            return 'fail';
+            return EntranceConditionVerdict.Fail;
     }
 }
 
@@ -191,7 +195,7 @@ export function findBlockingEntranceCondition(
     byRefId: ReadonlyMap<number, EntranceVisibleRow> | null | undefined,
     state: EntrancePlayerState,
 ): EntranceCondition | undefined {
-    return expandVisibleConditions(row, byRefId).find(condition => evaluateEntranceCondition(condition, state) === 'fail');
+    return expandVisibleConditions(row, byRefId).find(condition => evaluateEntranceCondition(condition, state) === EntranceConditionVerdict.Fail);
 }
 
 /** open 全表 → refId → 行。 */
@@ -237,5 +241,5 @@ function toCountOrNull(value: unknown): number | null {
 
 function missingParam(type: string, which: string): EntranceConditionVerdict {
     console.warn(`[MainEntranceVisible] 条件 "${type}" 缺参数 ${which}，按不满足处理`);
-    return 'fail';
+    return EntranceConditionVerdict.Fail;
 }

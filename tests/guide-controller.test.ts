@@ -63,8 +63,7 @@ function makeController(roleId: string, overrides: {
         outbox: overrides.outbox,
         clock: { now: overrides.now ?? (() => 1000) },
     });
-    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput) => {
         if (output.kind === 'render') {
             states.push(output.state);
             overrides.view?.(output.state);
@@ -911,8 +910,8 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
     });
     const emitted: Array<{ stepId: string; finished: boolean; completedStepId?: string }> = [];
     const owner = {};
-    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput, source: object) => {
-        if (source !== controller || output.kind !== 'render') return;
+    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput) => {
+        if (output.kind !== 'render') return;
         emitted.push({
             stepId: output.state.stepId,
             finished: output.state.finished,
@@ -953,8 +952,8 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
     });
     const skipEmitted: Array<string | undefined> = [];
     const skipOwner = {};
-    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput, source: object) => {
-        if (source !== skippable || output.kind !== 'render') return;
+    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput) => {
+        if (output.kind !== 'render') return;
         skipEmitted.push(output.completedStepId);
     }, skipOwner);
     try {
@@ -978,8 +977,8 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
     });
     const forceEmitted: Array<string | undefined> = [];
     const forceOwner = {};
-    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput, source: object) => {
-        if (source !== forced || output.kind !== 'render') return;
+    EventMgr.instance.on(GuideEvent.Output, (output: GuideOutput) => {
+        if (output.kind !== 'render') return;
         forceEmitted.push(output.completedStepId);
     }, forceOwner);
     try {

@@ -8,7 +8,11 @@ const { ccclass, property } = _decorator;
  *
  * 三态：未达标 / 达标未领 / 已领取。文案由宿主传入。
  */
-export type RechargeStageState = 'locked' | 'claimable' | 'taken';
+export enum RechargeStageState {
+    Locked = 'locked',
+    Claimable = 'claimable',
+    Taken = 'taken',
+}
 
 @ccclass('RechargeDailyStage')
 export class RechargeDailyStage extends Component {
@@ -39,8 +43,8 @@ export class RechargeDailyStage extends Component {
     render(dayText: string, state: RechargeStageState, qualityFrame: SpriteFrame | null, iconFrame: SpriteFrame | null): void {
         this.node.active = true;
         this.dayLabel.string = dayText;
-        this.claimTip.active = state === 'claimable';
-        this.checkMark.active = state === 'taken';
+        this.claimTip.active = state === RechargeStageState.Claimable;
+        this.checkMark.active = state === RechargeStageState.Taken;
         this.goods.render(qualityFrame, iconFrame);
     }
 

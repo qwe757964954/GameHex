@@ -2,7 +2,8 @@ import { _decorator, Color, Component, EventMouse, EventTouch, Graphics, instant
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import type { IBigMapPlotCellView, IBigMapViewState } from '../application/BigMapViewState';
 import {
-    BIGMAP_BASE_CONTENT_LIFT, BIGMAP_BASE_TILE_IMAGE_HEIGHT, BIGMAP_BASE_TILE_IMAGE_WIDTH,
+    BIGMAP_BASE_CONTENT_LIFT, BIGMAP_BASE_TILE_FILL_ALPHA, BIGMAP_BASE_TILE_IMAGE_HEIGHT,
+    BIGMAP_BASE_TILE_IMAGE_WIDTH,
     bigMapNearestPlot, buildBigMapBaseLayout, clampBigMapBaseCamera, pickBigMapBasePlot, zoomBigMapBaseCamera,
     type IBigMapBaseCamera, type IBigMapBaseLayout,
 } from './BigMapBasePresentation';
@@ -295,6 +296,9 @@ export class BigMapBaseView extends Component {
             node.setSiblingIndex(index + 2);
             const sprite = node.getComponent(Sprite);
             sprite.spriteFrame = grass;
+            // 与局内同一张白色 `hex_flat`：只染白色 + 80 alpha（白色比阵营色亮，150 太实），
+            // 格与格之间保留 1px 缝，沙地底图从缝里透出来就是格线；不要烘描边或做 alpha 外扩。
+            sprite.color = new Color(255, 255, 255, BIGMAP_BASE_TILE_FILL_ALPHA);
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
             sprite.trim = false;
             requireBigMapTransform(node).setContentSize(BIGMAP_BASE_TILE_IMAGE_WIDTH, BIGMAP_BASE_TILE_IMAGE_HEIGHT);
@@ -302,23 +306,6 @@ export class BigMapBaseView extends Component {
             node.setPosition(point.x, point.y - BIGMAP_BASE_CONTENT_LIFT, 0);
             this.terrainTiles.push(node);
         }
-    }
-
-    setMoving(moving: boolean): void {
-        this.moving = moving;
-        this.refresh();
-    }
-
-    setPendingBuilding(buildingId: number): void {
-        //换建筑就重选位置：沿用上一座的落点会让 ghost 先闪一下错的图。
-        if (this.pendingBuildingId !== buildingId) this.ghostHexId = -1;
-        this.pendingBuildingId = buildingId;
-        this.refresh();
-    }
-
-    select(hexId: number): void {
-        this.selectedHexId = hexId;
-        this.refresh();
     }
 
     refresh(): void {
@@ -358,12 +345,9 @@ export class BigMapBaseView extends Component {
             this.renderGlow(slot.glow, isSelected, width, height);
             this.renderProgressRing(slot.progressRing, cell, width, height);
             //建造中也要用这座建筑自己的图（2026-11-11 用户口径：那张通用脚手架概念图可以去掉）。
-            // 建造中的格拿不到 `buildingId`：`projectBigMapServerBase` 只把 `state !== 1` 的建筑
-            //放进 `base.buildings`，在建的那座在 `queues` 里 ⇒ 从队列按 `anchorHexId` 反查。
-            //实在查不到（旧存档 / 本地态）就留空 —— 2026-11-26 随 `concept/sprites` 删库去掉了脚手架兜底。
-            const iconBuildingId = cell.buildingId !== 0
-                ? cell.buildingId : data.queueBuildingIds.get(cell.hexId) ?? 0;
-            const frame = this.art?.buildings.get(iconBuildingId)
+            //`plotCells` 已把在建格的 `buildingId` 从队列补全，视图不再反查。
+            //查不到（旧存档 / 本地态）就留空 —— 2026-11-26 随 `concept/sprites` 删库去掉了脚手架兜底。
+            const frame = this.art?.buildings.get(cell.buildingId)
                 ?? (cell.buildingId === data.mainBuildingId ? this.art?.home : null);
             //建筑高度撑满一格（主城略高一点，压住视觉重心）；
             //水平居中、底部略沉 `-height * 0.04` —— 正方图直接居中会在等距视角下发飘。
@@ -378,7 +362,7 @@ export class BigMapBaseView extends Component {
             const showName = isSelected || this.pendingBuildingId !== 0 || this.moving;
             slot.name.node.active = showName && (!isEmpty || this.pendingBuildingId !== 0);
             slot.name.string = isEmpty ? BIGMAP_PRESENTATION_TEXT.emptyPlot
-                : cell.slot === 'constructing' ? (data.queueNames.get(cell.hexId) ?? '')
+                : cell.slot === 'constructing' ? cell.name
                     : `${cell.name}\n${BIGMAP_PRESENTATION_TEXT.buildingLevel}${cell.level}`;
             //无底板 ⇒ 必须米白字，深棕字在沙地上直接糊成一片。
             slot.name.color = BIGMAP_SKIN_COLORS.text;

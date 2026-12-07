@@ -1,6 +1,6 @@
 import { RequestMsg, type ProtoInput } from '../../framework/net/RequestMsg';
 import { GameNet } from '../net/GameNet';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export interface IPvpWallInfo {
     readonly wall: Readonly<CmdPvpWall>;

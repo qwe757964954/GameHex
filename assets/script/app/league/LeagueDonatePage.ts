@@ -6,7 +6,7 @@
 import { _decorator, Button, Label, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import { LeagueAdButton } from './LeagueAdButton';
+import { LeagueAdButton, LeagueAdButtonPage } from './LeagueAdButton';
 import { LeagueDonateEvent, type ILeagueDonateViewState, LeagueDonateIntent } from './LeagueDonateEvents';
 import type { ILeagueDonateSnapshot } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
@@ -125,7 +125,7 @@ export class LeagueDonatePage extends PopupBase {
         this.countLabel.string = snapshot.remainText;
 
         // 免费按钮：「免费」页 + 老端那句「免费：{剩余}/{上限}」+ 红点恒关
-        this.freeButton.setPage('free');
+        this.freeButton.setPage(LeagueAdButtonPage.Free);
         const advRest = Math.max(0, snapshot.config.donateAdvCount - snapshot.todayDonateAdvTimes);
         this.freeButton.setFreeLabel(
             fillLeagueText(LEAGUE_TEXTS.donate.freeCountTemplate, advRest, snapshot.config.donateAdvCount),
@@ -134,7 +134,7 @@ export class LeagueDonatePage extends PopupBase {
         this.freeButton.setRedDot(false);
 
         // 金币按钮：「金币」页 + 单价；图标由 applyArt 异步补上
-        this.buyButton.setPage('coin');
+        this.buyButton.setPage(LeagueAdButtonPage.Coin);
         this.buyButton.setCost(snapshot.config.donateCost);
         this.buyButton.setRedDot(false);
     }

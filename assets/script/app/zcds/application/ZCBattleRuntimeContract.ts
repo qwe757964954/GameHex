@@ -82,6 +82,12 @@ export interface IZCBattleView {
      * 可选：纯表现，用例夹具与未接 UI 的入口不必实现；实现方是 `ZCGameHUDView.setTutorialCamera`。
      */
     setTutorialCamera?(mode: 'overview' | 'release'): void;
+    /**
+     * 1-1 战场教学的 `4-4`：把全盘**可占领**的地块一起套白色呼吸边（点地块抽卡的教学）。
+     *
+     * 可选：纯表现，用例夹具与未接 UI 的入口不必实现；实现方是 `ZCGameRenderWorld.setClaimableTileHighlight`。
+     */
+    setClaimableTileHighlight?(on: boolean): void;
     /** 点击兵营：在战斗 HUD 左上角展开兵营信息（数据由模型层装配）。*/
     showBarracksInfo(info: IZCBarracksInfoPresentation): void;
     /** 点击非兵营格 / 退出时收起兵营信息。*/

@@ -6,6 +6,7 @@ import {
 } from '../assets/script/app/zcds/model/ZCGameModel';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { projectDefenceWave } from '../assets/script/app/zcds/application/ZCBattleEntryBuilder';
 import { captureZCMatchConfig, type ZCMatchConfig, type ZCPveDefenceWave } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import type { ZCHexState, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -42,13 +43,13 @@ function defenceConfig(waves: readonly ZCPveDefenceWave[]): ZCMatchConfig {
     });
 }
 
-// 旧数据即使带着本地倍率，也不得影响新战斗的数值。
-const timedWaves: readonly (ZCPveDefenceWave & { hpRate: number; attackRate: number })[] = [
+// 波次系数是叠加在服务端关卡级倍率之上的第二乘区：同一张卡两波不同系数 ⇒ 两波数值必须不同。
+const timedWaves: readonly ZCPveDefenceWave[] = [
     { waveId: 1, showAtSeconds: .1, cardId: '', monsterCount: 1, tier: 1, hpRate: 1, attackRate: 1 },
     { waveId: 2, showAtSeconds: .2, cardId: '', monsterCount: 1, tier: 1, hpRate: 2, attackRate: 1.5 },
 ];
 
-test('territory defence spawns configured waves at deterministic times without local wave rates', () => {
+test('territory defence spawns configured waves at deterministic times and applies local wave rates', () => {
     const config = defenceConfig(timedWaves);
     const largeStep = new ZCGameModel(null, () => .25, config);
     const smallSteps = new ZCGameModel(null, () => .25, config);
@@ -93,8 +94,8 @@ test('territory defence spawns configured waves at deterministic times without l
     assert.equal(largeStep.snapshot.units.length, 2);
     const second = largeStep.snapshot.units.find((unit) => unit.id !== first.id);
     assert.ok(second);
-    assert.equal(second.attackMultiplier, 1);
-    assert.equal(second.maxHp, first.maxHp, '不应用本地波次倍率');
+    assert.equal(second.attackMultiplier, 1.5, '应用本波攻击系数');
+    assert.equal(second.maxHp, Math.max(1, Math.round(first.maxHp * 2)), '应用本波生命系数');
     assert.deepEqual(largeStep.defenceWaveProgress, {
         totalWaves: 2,
         spawnedWaves: 2,
@@ -105,7 +106,8 @@ test('territory defence spawns configured waves at deterministic times without l
         // 切到第 2 波后条只统计**第 2 波**的怪（第 1 波还活着但不算进这条）
         currentWaveHp: second.hp,
         currentWaveMaxHp: second.maxHp,
-        currentWaveHpRate: 1,
+        // `X{n}` 是关卡级 × 本波系数后的综合倍率
+        currentWaveHpRate: 2,
         currentWaveCardId: second.cardId,
         currentWaveIsBoss: true,
     });
@@ -722,4 +724,29 @@ test('★ 塔防关配了 NPC 卡组时防守方照常翻地块（不是整局�
         assert.ok(hex.cardId === null || allowed.has(String(hex.cardId)),
             `冒出了卡组外的卡：${hex.cardId}`);
     }
+});
+
+// 「出怪表 → 战斗」这一跳是本次数值架构的关键：曾经在这里把两列系数整个丢掉，
+// 表里配了 BOSS 10 倍也不生效。用纯函数钉住：非 1 必带出，1 不写键，脏值退回基准。
+test('出怪表的生命/攻击系数投影成波次乘区，等于 1 时不写键', () => {
+    const scaled = projectDefenceWave({
+        waveId: 3, showAtSeconds: 12, monsterId: 5001, pvpCardId: 6001,
+        monsterCount: 10, hpRate: 2.5, attackRate: 1.2, isBoss: false, monsterSize: 1,
+    });
+    assert.equal(scaled.hpRate, 2.5);
+    assert.equal(scaled.attackRate, 1.2);
+    assert.equal(scaled.monsterSize, undefined, '体型 1 不写键');
+    assert.equal(scaled.cardId, '6001');
+
+    const plain = projectDefenceWave({
+        waveId: 4, showAtSeconds: 20, pvpCardId: 6001, monsterCount: 5, hpRate: 1, attackRate: 1,
+    });
+    assert.ok(!('hpRate' in plain), '1 倍是关卡基准，不写键（旧表与旧快照同形）');
+    assert.ok(!('attackRate' in plain));
+
+    const dirty = projectDefenceWave({
+        waveId: 5, showAtSeconds: 30, pvpCardId: 6001, monsterCount: 5,
+        hpRate: Number.NaN, attackRate: -1,
+    });
+    assert.ok(!('hpRate' in dirty) && !('attackRate' in dirty), '脏值按 1 处理，不把 NaN 带进战斗');
 });

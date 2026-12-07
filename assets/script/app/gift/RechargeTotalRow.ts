@@ -1,6 +1,6 @@
 import { _decorator, Button, Component, Label, Node } from 'cc';
 import { GiftRewardSlot, type IGiftSlotFrame } from './GiftRewardSlot';
-import type { RechargeRowState } from './RechargeActivityTable';
+import { RechargeRowState } from './RechargeActivityTable';
 
 const { ccclass, property } = _decorator;
 
@@ -77,9 +77,9 @@ export class RechargeTotalRow extends Component {
         this.node.active = true;
         this.titleLabel.string = title;
 
-        this.btnClaim.node.active = state === 'claimable';
-        this.btnUndone.node.active = state === 'undone';
-        this.takenIcon.active = state === 'taken';
+        this.btnClaim.node.active = state === RechargeRowState.Claimable;
+        this.btnUndone.node.active = state === RechargeRowState.Undone;
+        this.takenIcon.active = state === RechargeRowState.Taken;
         this.btnClaimLabel.string = texts.claim;
         this.btnUndoneLabel.string = texts.goto;
 

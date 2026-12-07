@@ -157,7 +157,11 @@ export class TerritoryController extends ControllerBase {
             const ready = this.options.battle?.prepare(output.payload, this.scope);
             this.command({ kind: TerritoryViewCommand.Navigate, payload: output.payload, ready });
         } else if (output.kind === TerritoryModelOutput.Changed) this.publish(output.isInitialCellSync);
-        else this.command(output);
+        // 模型判定出来的焦点格（点击被前置挡住）⇒ 翻成视图命令；`notice` 原样带过去，
+        // 页面据此决定到位后要不要抖一下。
+        else if (output.kind === TerritoryModelOutput.FocusCell) {
+            this.command({ kind: TerritoryViewCommand.FocusCell, cellId: output.cellId, notice: output.notice });
+        } else this.command(output);
     }
     private publish(isInitialCellSync = false): void {
         const state = this.model.state;

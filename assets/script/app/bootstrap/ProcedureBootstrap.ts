@@ -34,6 +34,7 @@ import { registerRdVars } from '../rd/RdRegistry';
 import { GameNet } from '../net/GameNet';
 import { GameSocketBridge } from '../gm/GameSocketBridge';
 import { createWallPopupComposition } from './WallPopupComposition';
+import { createMinePopupComposition } from './MinePopupComposition';
 import { createRoleSkinPopupComposition } from './RoleSkinPopupComposition';
 import { createTreasurePopupComposition } from './TreasurePopupComposition';
 import { createTowerPopupComposition } from './TowerPopupComposition';
@@ -173,6 +174,7 @@ export class ProcedureBootstrap extends Component {
                 ?? createLeagueCreatePopupComposition(manager.context, view)
                 ?? createLeagueDonatePopupComposition(manager.context, view)
                 ?? createWallPopupComposition(manager.context, view)
+                ?? createMinePopupComposition(manager.context, view)
                 ?? createRoleSkinPopupComposition(manager.context, view)
                 ?? createTreasurePopupComposition(manager.context, view)
                 ?? createTowerPopupComposition(manager.context, view));

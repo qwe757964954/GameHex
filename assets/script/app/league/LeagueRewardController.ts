@@ -1,10 +1,18 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { LeagueRewardEvent, type ILeagueRewardIntent, type LeagueRewardActionEvent, type LeagueRewardOutputEvent, LeagueRewardOutput, LeagueRewardAction } from './LeagueRewardEvents';
+import {
+    type ILeagueRewardChannel,
+    type ILeagueRewardIntent,
+    type LeagueRewardActionEvent,
+    type LeagueRewardOutputEvent,
+    LeagueRewardOutput,
+    LeagueRewardAction,
+} from './LeagueRewardEvents';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export interface ILeagueRewardControllerOptions {
+    readonly channel: ILeagueRewardChannel;
     readonly repository: Pick<ILeagueRepository, 'buyStoreGoods' | 'requestBargain' | 'requestTaskReward' | 'requestTaskProgressReward' | 'requestSweep'>;
 }
 
@@ -17,7 +25,7 @@ export class LeagueRewardController extends ControllerBase {
     }
 
     start(): void {
-        this.listen(LeagueRewardEvent.Intent, this.onIntent);
+        this.listen(this.options.channel.intent, this.onIntent);
     }
 
     private readonly onIntent = (event: ILeagueRewardIntent): void => {
@@ -37,9 +45,9 @@ export class LeagueRewardController extends ControllerBase {
         }
         if (this.isDisposed) return;
         if (result.status === NetRequestStatus.Ok && result.rewards.length > 0) {
-            EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: LeagueRewardOutput.Reward, rewards: result.rewards } satisfies LeagueRewardOutputEvent, this);
+            EventMgr.instance.emit(this.options.channel.output, { kind: LeagueRewardOutput.Reward, rewards: result.rewards } satisfies LeagueRewardOutputEvent);
         }
-        EventMgr.instance.emit(LeagueRewardEvent.Completed, { status: result.status });
+        EventMgr.instance.emit(this.options.channel.completed, { status: result.status });
     }
 
     private request(action: LeagueRewardActionEvent): Promise<ILeagueRewardResult> {

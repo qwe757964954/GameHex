@@ -23,8 +23,7 @@ function fixture(type = 1, content = '初值') {
         model,
         repository: { edit: (type, content, caller) => new Promise((resolve, reject) => requests.push({ type, content, caller, resolve, reject })) },
     });
-    EventMgr.instance.on(LeagueEditEvent.Output, (output: LeagueEditOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LeagueEditEvent.Output, (output: LeagueEditOutput) => {
         switch (output.kind) {
             case 'render':
                 states.push(output.state);

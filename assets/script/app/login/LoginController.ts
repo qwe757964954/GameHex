@@ -195,6 +195,6 @@ export class LoginController extends ControllerBase {
         });
     }
     private emitOutput(output: LoginOutputEvent): void {
-        EventMgr.instance.emit(LoginUiEvent.Output, output, this);
+        EventMgr.instance.emit(LoginUiEvent.Output, output);
     }
 }

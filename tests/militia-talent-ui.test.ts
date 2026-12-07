@@ -1,14 +1,3 @@
-/**
- * 民兵「天赋」页 UI 的**结构性守卫**（读 prefab JSON，零 `cc`，规则 78）。
- *
- * 覆盖本轮补的三处老端缺口（口径见 `zarts/art/UIProject/trunk/UIProject/assets/民兵/`）：
- *  1. 顶部货币条 `ui/common/ResBar`（老端常驻层 `组件_资源栏` 的 `组件_资源信息` 部分）；
- *  2. 底部菜单层 `MenuBar`（老端 `组件_民兵_菜单层`：底板 + 返回 + 天赋/皮肤两页签）；
- *  3. `MilitiaTalentItem` 的三张图（效果框 `frame_Zhikuang04`、链条 `tf_bar01_bg`/`tf_bar_fg_3gong`）。
- *
- * 为什么钉在这里而不是靠截图：`spriteFrame` 没绑**不报错**、只留白；页签按钮缺图同理。
- * 逐条对磁盘是最便宜的回归。
- */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -24,25 +13,14 @@ const PREFAB = {
     item: assetPath('ui/Role/MilitiaTalentItem.prefab'),
     overview: assetPath('ui/Role/MilitiaTalentOverview.prefab'),
     resBar: assetPath('ui/common/ResBar.prefab'),
-    tabButton: assetPath('ui/common/TabButton.prefab'),
+    card: assetPath('ui/card/CardUpgrade.prefab'),
 } as const;
 
 /** 美术真源：`.png.meta` 的 uuid（`spriteFrame` 子资源 = `<uuid>@f9941`）。 */
 const ART = {
-    frameZhikuang04: assetPath('image/common/cu_frame_zhikuang04.png.meta'),
-    tfBar01Bg: assetPath('image/militia/ml_tf_bar01_bg.png.meta'),
-    tfBarFg3gong: assetPath('image/militia/ml_tf_bar_fg_3gong.png.meta'),
-    iconTianFu: assetPath('icons/main/zjm_icon01_TianFu.png.meta'),
-    iconTianFu02: assetPath('icons/main/zjm_icon01_TianFu02.png.meta'),
-    iconPiFu: assetPath('icons/main/zjm_icon01_PiFu.png.meta'),
-    iconPiFu02: assetPath('icons/main/zjm_icon01_PiFu02.png.meta'),
-    diban: assetPath('image/common/cu_diban_bg.png.meta'),
-    btnFanHui: assetPath('image/common/ui/button/cu_btn_fan_hui.png.meta'),
+    white: assetPath('image/common/white.png.meta'),
 } as const;
 
-/** 老端 FGUI 画布 720×1280，组件根锚点 (0.5,0.5) ⇒ 本工程根 lpos(0,0) = 画布中心。 */
-const CANVAS_W = 720;
-const CANVAS_H = 1280;
 const UI_2D = 33554432;
 
 function prefabOf(rel: string): Obj[] {
@@ -81,72 +59,12 @@ function spriteUuid(L: Obj[], node: Obj): string {
     return ref ? String(ref.__uuid__ ?? '').replace(/@f9941$/, '') : '';
 }
 
-/** 该 prefab 里某源 prefab 的全部实例根节点。 */
-function instancesOf(L: Obj[], srcUuid: string): Obj[] {
-    return nodes(L).filter((n) => {
-        const info = n._prefab ? L[n._prefab.__id__] : null;
-        return !!info && info.asset?.__uuid__ === srcUuid;
-    });
-}
-
-/** 实例根的名字（存在 `cc.PrefabInstance.propertyOverrides` 的 `_name` 覆盖里）。 */
-function instanceName(L: Obj[], inst: Obj): string {
-    const pi = inst._prefab ? L[inst._prefab.__id__] : null;
-    const instObj = pi?.instance ? L[pi.instance.__id__] : null;
-    for (const p of instObj?.propertyOverrides ?? []) {
-        const ov = L[p.__id__];
-        if (ov.propertyPath?.[0] === '_name') return ov.value;
-    }
-    return inst._name ?? '';
-}
-
-/** 实例根上某个组件属性的覆盖值（如 TabButton 的 `offIcon`）。 */
-function instanceOverride(L: Obj[], inst: Obj, prop: string): string {
-    const pi = inst._prefab ? L[inst._prefab.__id__] : null;
-    const instObj = pi?.instance ? L[pi.instance.__id__] : null;
-    for (const p of instObj?.propertyOverrides ?? []) {
-        const ov = L[p.__id__];
-        if (ov.propertyPath?.[0] === prop) return String(ov.value?.__uuid__ ?? '').replace(/@f9941$/, '');
-    }
-    return '';
-}
-
-/** 实例根上的全部属性覆盖对象（`CCPropertyOverrideInfo`）。 */
-function instanceOverrides(L: Obj[], inst: Obj): Obj[] {
-    const pi = inst._prefab ? L[inst._prefab.__id__] : null;
-    const instObj = pi?.instance ? L[pi.instance.__id__] : null;
-    return (instObj?.propertyOverrides ?? []).map((p: Obj) => L[p.__id__]);
-}
-
-/** 实例的本地坐标（覆盖里读，读不到就是 0）。 */
-function instancePos(L: Obj[], inst: Obj): { x: number; y: number } {
-    const pi = inst._prefab ? L[inst._prefab.__id__] : null;
-    const instObj = pi?.instance ? L[pi.instance.__id__] : null;
-    for (const p of instObj?.propertyOverrides ?? []) {
-        const ov = L[p.__id__];
-        if (ov.propertyPath?.[0] === '_lpos') return { x: ov.value.x, y: ov.value.y };
-    }
-    return { x: 0, y: 0 };
-}
-
 /** 子节点在本文件里的名字 / 实例名列表（顺序 = 渲染顺序）。 */
 function childNames(L: Obj[], node: Obj): string[] {
     return (node._children ?? []).map((c: Obj) => {
         const n = L[c.__id__];
-        return n._name ?? instanceName(L, n);
+        return n._name;
     });
-}
-
-/** 根 `cc.PrefabInfo.targetOverrides`（跨 prefab 引用的真身，字段本体必然是 null）。 */
-function overrides(L: Obj[]): Obj[] {
-    const root = L.find((o) => o && o.__type__ === 'cc.Node' && o._parent === null);
-    const info = root ? L[root._prefab.__id__] : null;
-    return (info?.targetOverrides ?? []).map((r: Obj) => L[r.__id__]);
-}
-
-/** 节点 = 中心 + 尺寸 → FGUI 原稿的中心坐标（y 向下）。 */
-function toFguiCenter(lpos: Obj, size: Obj): { x: number; y: number } {
-    return { x: CANVAS_W / 2 + lpos.x, y: CANVAS_H / 2 - lpos.y };
 }
 
 // ============================================================
@@ -216,144 +134,149 @@ test('ResBar.prefab：每格底图与加号真的绑了图（zjm_huobi_bg / 公�
 });
 
 // ============================================================
-// 2. 底部菜单层（老端 组件_民兵_菜单层）
-// ============================================================
 
-test('天赋页：MenuBar 四件套的几何反解回 FGUI 原值（底板 / 返回 / 天赋 / 皮肤）', () => {
-    const L = prefabOf(PREFAB.page);
-    const root = L.find((o) => o && o.__type__ === 'cc.Node' && o._parent === null)!;
-    const bar = byName(L, 'MenuBar');
+test('天赋页全屏展示天赋树，底部与卡牌详情共用导航图和按钮尺寸', () => {
+    const page = prefabOf(PREFAB.page);
+    const card = prefabOf(PREFAB.card);
+    assert.deepEqual(childNames(page, byName(page, 'TabMilitiaTalent')), ['Bg', 'List', 'MenuBar']);
+    const list = byName(page, 'List');
+    assert.deepEqual(childNames(page, list), ['Water', 'WaterPatternClip', 'Content', 'TalentDetail']);
+    const bounds = compOf(page, list, 'cc.Widget');
+    assert.equal(bounds._alignFlags, 45);
+    assert.equal(bounds._top, 0);
+    const cardBar = byName(card, 'TitleBar');
+    assert.equal(bounds._bottom, compOf(card, cardBar, 'cc.UITransform')._contentSize.height);
 
-    // 菜单层是**最后**一个子节点 ⇒ 画在最上面（老端它是独立层，压在天赋页之上）
-    assert.equal(childNames(L, root)[childNames(L, root).length - 1], 'MenuBar');
-
-    const plate = byName(L, 'Plate') && childNames(L, bar).includes('Plate') ? childOf(L, bar, 'Plate') : null;
-    assert.ok(plate, 'MenuBar 下必须有 Plate');
-    const plateT = compOf(L, plate, 'cc.UITransform');
-    assert.deepEqual(plateT._contentSize, { __type__: 'cc.Size', width: 720, height: 120 });
-    // 老端 n35 diban_BG 左上角 (-1,1161) ⇒ 中心 (359,1221)
-    assert.deepEqual(toFguiCenter(plate._lpos, plateT._contentSize), { x: 359, y: 1221 });
-
-    const back = childOf(L, bar, 'BtnBack')!;
-    const backT = compOf(L, back, 'cc.UITransform');
-    assert.deepEqual(backT._contentSize, { __type__: 'cc.Size', width: 138, height: 123 });
-    // 老端 按钮_返回 左上角 (-2,1149) ⇒ 中心 (67,1210.5)
-    assert.deepEqual(toFguiCenter(back._lpos, backT._contentSize), { x: 67, y: 1210.5 });
-    assert.equal(spriteUuid(L, back), metaUuid(ART.btnFanHui), '返回按钮底图 = btn_FanHui');
-    assert.ok(compOf(L, back, 'cc.Button'), '返回按钮必须有 cc.Button');
-
-    // 两块页签：老端 按钮_首页_菜单 组件盒 120×111，左上角 (479,1161)/(599,1161)
-    // ⇒ 盒中心 x = 539 / 659；本端共用件按底图自身 122×96、底边距盒底 2.6
-    const tabUuid = metaUuid(PREFAB.tabButton + '.meta');
-    const tabs = instancesOf(L, tabUuid);
-    assert.equal(tabs.length, 2, '菜单层必须正好两个页签');
-    const byTabName = new Map(tabs.map((t) => [instanceName(L, t), t]));
-    const talent = byTabName.get('TabTalent')!;
-    const skin = byTabName.get('TabSkin')!;
-    assert.ok(talent && skin, '两个页签实例必须叫 TabTalent / TabSkin');
-
-    assert.equal(instancePos(L, talent).x, 539 - 360);
-    assert.equal(instancePos(L, skin).x, 659 - 360);
-    // 底边（Cocos y = lpos.y - 高/2）→ FGUI y（向下）
-    const tabBottomFgui = CANVAS_H / 2 - (instancePos(L, talent).y - 48);
-    assert.ok(Math.abs(tabBottomFgui - (1272 - 2.6)) < 0.6, `页签底边应贴盒底（实得 ${tabBottomFgui}）`);
-    assert.equal(instancePos(L, talent).y, instancePos(L, skin).y, '两页签等高');
-
-    // 图标：类型 23=天赋 / 24=皮肤（老端 gearIcon 的两态）
-    assert.equal(instanceOverride(L, talent, 'offIcon'), metaUuid(ART.iconTianFu));
-    assert.equal(instanceOverride(L, talent, 'onIcon'), metaUuid(ART.iconTianFu02));
-    assert.equal(instanceOverride(L, skin, 'offIcon'), metaUuid(ART.iconPiFu));
-    assert.equal(instanceOverride(L, skin, 'onIcon'), metaUuid(ART.iconPiFu02));
-
-    // 页签内的文字节点要关掉（老端这两个图标自带文字）。
-    // ⚠️ 它属于 `TabButton.prefab` 内部 ⇒ **不落盘**成本文件的节点，只能查实例的 propertyOverrides
-    //   （`targetInfo.localID` = NameLabel 在 TabButton.prefab 里的 fileId）。
-    const tb = prefabOf(PREFAB.tabButton);
-    const labelNode = tb.find((o) => o && o.__type__ === 'cc.Node' && o._name === 'NameLabel')!;
-    const labelId = tb[labelNode._prefab.__id__].fileId as string;
-    for (const t of [talent, skin]) {
-        const off = instanceOverrides(L, t).find((o: Obj) => o.propertyPath?.[0] === '_active');
-        assert.ok(off, `${instanceName(L, t)} 必须有 _active 覆盖`);
-        assert.equal(off.value, false, 'NameLabel 必须隐藏');
-        assert.deepEqual(L[off.targetInfo.__id__].localID, [labelId], '_active 覆盖必须作用在 NameLabel 上');
+    for (const [target, reference] of [['Plate', 'TitleBar'], ['BtnBack', 'CloseBtn'], ['LevelTab', 'LevelTab']]) {
+        const dest = target === 'Plate' ? childOf(page, byName(page, 'MenuBar'), target)! : byName(page, target);
+        const source = reference === 'CloseBtn' ? childOf(card, cardBar, reference)! : byName(card, reference);
+        assert.equal(spriteUuid(page, dest), spriteUuid(card, source), target);
+        assert.deepEqual(compOf(page, dest, 'cc.UITransform')._contentSize,
+            compOf(card, source, 'cc.UITransform')._contentSize, target);
     }
+    const emblem = byName(page, 'LevelEmblem');
+    assert.equal(spriteUuid(page, emblem), metaUuid(assetPath('image/main/tabbar/tab_talent_on.png.meta')));
+    assert.deepEqual(compOf(page, emblem, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 52, height: 52 });
+    assert.equal(emblem._lpos.y, 17);
+    assert.equal(compOf(page, byName(page, 'LevelTabLabel'), 'cc.Label')._string, '天赋');
+    const component = page.find(entry => entry?.levelButton && entry.water)!;
+    assert.equal(page[component.levelButton.__id__], compOf(page, byName(page, 'LevelTab'), 'cc.Button'));
+    assert.equal(page[component.water.__id__], compOf(page, byName(page, 'Water'), 'cc.Graphics'));
+    assert.equal(page[component.backButton.__id__], compOf(page, byName(page, 'BtnBack'), 'cc.Button'));
+    const clip = byName(page, 'WaterPatternClip');
+    const pattern = childOf(page, clip, 'WaterGearPattern')!;
+    assert.equal(compOf(page, clip, 'cc.Mask')._type, 0);
+    assert.equal(page[component.waterPatternClip.__id__], compOf(page, clip, 'cc.UITransform'));
+    const patternSprite = compOf(page, pattern, 'cc.Sprite');
+    assert.equal(page[component.waterPattern.__id__], patternSprite);
+    assert.equal(patternSprite._type, 2);
+    assert.equal(spriteUuid(page, pattern), metaUuid(assetPath('image/militia/talent-water-gears.png.meta')));
 });
 
-test('天赋页：PageClose 已删、MenuBar 接管退出（返回按钮 + 皮肤页签有提示）', () => {
-    const L = prefabOf(PREFAB.page);
-    const root = L.find((o) => o && o.__type__ === 'cc.Node' && o._parent === null)!;
-    assert.ok(!childNames(L, root).includes('PageClose'), '临时右上角关闭必须删掉（规则 113 由菜单层接管）');
-
-    const page = L.find((o) => o && typeof o.__type__ === 'string' && o.backButton !== undefined)!;
-    assert.equal(L[page.backButton.__id__], compOf(L, byName(L, 'BtnBack'), 'cc.Button'));
-    assert.ok(!('closeButton' in page), 'closeButton 属性必须随 PageClose 一起从脚本里移除');
-
-    // 跨 prefab 引用：字段本体是 null，真身在根 targetOverrides
-    const ov = overrides(L);
-    for (const prop of ['tabTalent', 'tabSkin']) {
-        const hit = ov.filter((o: Obj) => o.propertyPath?.[0] === prop);
-        assert.equal(hit.length, 1, `${prop} 必须有且只有一条 targetOverride`);
-        assert.equal(L[hit[0].source.__id__], page, `${prop} 的 source 必须是页面脚本`);
+test('天赋行绑定扁平轨道、分支节点和状态部件', () => {
+    const item = prefabOf(PREFAB.item);
+    for (const name of ['BarBg', 'BarFg', 'RailInner', 'UpperRail', 'BranchLink', 'BranchRailInner']) {
+        assert.equal(spriteUuid(item, byName(item, name)), metaUuid(ART.white));
+        assert.equal(compOf(item, byName(item, name), 'cc.Sprite')._type, 0);
     }
-
-    // 红点：两个页签的 TabButton.redDot 都要绑到各自的 RedDot 实例（跨两层嵌套）
-    const redDotOv = ov.filter((o: Obj) => o.propertyPath?.[0] === 'redDot');
-    assert.equal(redDotOv.length, 2, '两个页签各一条 redDot 覆盖');
-    const ids = new Set(redDotOv.map((o: Obj) => L[o.target.__id__].__id__ ?? o.target.__id__));
-    assert.equal(ids.size, 2, '两条 redDot 必须指向不同的页签实例');
-});
-
-test('天赋页：顶部货币条是 ResBar 实例，位置照抄老端资源栏整条', () => {
-    const L = prefabOf(PREFAB.page);
-    const resBarUuid = metaUuid(PREFAB.resBar + '.meta');
-    const inst = instancesOf(L, resBarUuid);
-    assert.equal(inst.length, 1, '天赋页必须挂一份 ResBar');
-    assert.equal(instanceName(L, inst[0]), 'ResBar');
-    // 与竞技页 HUD 那一份（`ArenaRoot/ResBarLayer/ResBar` 实例）同坐标（整条贴画布左上，left=0）
-    assert.deepEqual(instancePos(L, inst[0]), { x: -84, y: 587 });
-});
-
-// ============================================================
-// 3. 天赋项的三张图（效果框 + 链条底/前景）
-// ============================================================
-
-test('天赋项：效果框 frame_Zhikuang04 与链条 tf_bar01_bg / tf_bar_fg_3gong 都真的绑了图', () => {
-    const L = prefabOf(PREFAB.item);
-
-    const plate = byName(L, 'Plate');
-    assert.equal(spriteUuid(L, plate), metaUuid(ART.frameZhikuang04), 'Plate = frame_Zhikuang04');
-
-    const barBg = byName(L, 'BarBg');
-    assert.equal(spriteUuid(L, barBg), metaUuid(ART.tfBar01Bg), 'BarBg = tf_bar01_bg');
-    // FGUI `scale="tile"` ⇒ 必须 TILED，否则 38×95 的图会被拉成一整条
-    assert.equal(compOf(L, barBg, 'cc.Sprite')._type, 2, 'BarBg 必须 TILED');
-
-    const barFg = byName(L, 'BarFg');
-    assert.equal(spriteUuid(L, barFg), metaUuid(ART.tfBarFg3gong), 'BarFg = tf_bar_fg_3gong');
-
-    for (const n of [plate, barBg, barFg]) {
-        const s = compOf(L, n, 'cc.Sprite');
-        assert.equal(s._sizeMode, 0, `${n._name} sizeMode 必须 CUSTOM`);
-        assert.equal(s._isTrimmedMode, false, `${n._name} 必须关 trim`);
-    }
-
-    // 链条前景按状态显隐：脚本必须持有它
-    const item = L.find((o) => o && typeof o.__type__ === 'string' && o.barForeground !== undefined)!;
-    assert.equal(L[item.barForeground.__id__]._name, 'BarFg');
-    for (const [field, name, type] of [
-        ['frame', 'Frame', 'cc.Sprite'],
-        ['icon', 'Icon', 'cc.Sprite'],
-        ['nameLabel', 'Name', 'cc.Label'],
-        ['descLabel', 'Desc', 'cc.Label'],
+    const view = item.find(entry => entry?.barForeground && entry.branchFrame)!;
+    for (const [field, name] of [
+        ['barForeground', 'BarFg'], ['branch', 'Branch'], ['mainHighlight', 'Glow'], ['branchHighlight', 'BranchHighlight'], ['lock', 'Lock'],
     ]) {
-        assert.equal(L[item[field].__id__], compOf(L, byName(L, name), type), `${field} 应直接绑定 ${type}`);
+        assert.equal(item[view[field].__id__], byName(item, name));
     }
+    assert.equal(item[view.levelLabel.__id__], compOf(item, byName(item, 'LevelLabel'), 'cc.Label'));
 });
 
-test('天赋项：链条前景只在本格解锁后点亮（老端 gearDisplay 状态=1,2）', () => {
-    const src = readFileSync('assets/script/app/role/MilitiaTalentItem.ts', 'utf8');
-    assert.match(src, /barForeground\.active\s*=\s*cell\.state\s*!==\s*'locked'/,
-        'render 里必须无条件按 state 写 barForeground.active（规则 82：比新旧会被默认值短路）');
+test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚动时跟随等级行', () => {
+    let time = 1000;
+    const fills: number[] = [];
+    const renders: number[] = [];
+    const { exports, unresolved } = loadTsModule<{ MilitiaTalentPage: new () => Obj }>(
+        'assets/script/app/role/MilitiaTalentPage.ts',
+        {
+            globals: { performance: { now: () => time } },
+            modules: {
+                cc: ccStub(),
+                '/PopupBase': { PopupBase: class {} },
+                '/VScrollView': {}, '/FW': {}, '/RefUtil': {}, '/ItemDetailArtLoader': {},
+                '/RoleArtLoader': {}, '/MilitiaRepository': {}, '/MilitiaTalentOverviewPage': {},
+                '/RoleTexts': {}, '/MilitiaTalentItem': {}, '/MilitiaTalentCostItem': {},
+                '/MilitiaTypes': {}, '/TableNames': {}, '/RequestGuard': {},
+            },
+        },
+    );
+    assert.deepEqual(unresolved, []);
+    const page = new exports.MilitiaTalentPage();
+    page.viewport = { width: 720, height: 1000 };
+    page.list = {
+        headerSpacing: 0, itemHeight: 172, spacing: 0, content: { position: { y: 0 } },
+        refreshList: (count: number) => renders.push(count),
+    };
+    page.water = {
+        clear: () => fills.length = 0,
+        rect: (_x: number, _y: number, _w: number, height: number) => fills.push(height),
+        fill() {}, ellipse() {},
+    };
+    const transform = () => ({
+        width: 0,
+        height: 0,
+        setContentSize(width: number, height: number) {
+            this.width = width;
+            this.height = height;
+        },
+        node: {
+            active: false,
+            x: 0,
+            y: 0,
+            setPosition(x: number, y: number) {
+                this.x = x;
+                this.y = y;
+            },
+        },
+    });
+    const clip = transform();
+    const pattern = transform();
+    page.waterPatternClip = clip;
+    page.patternTransform = pattern;
+    page.patternTileWidth = 320;
+    page.patternTileHeight = 240;
+    page.waterPatternStartedAt = time;
+    page.waterStartedAt = time;
+    page.waterFromIndex = 2;
+    page.currentIndex = 1;
+    page.pendingSnapshot = { cells: [1, 2, 3], redDot: 0 };
+
+    page.renderWaterAndDetail();
+    const previousHeight = fills[0];
+    assert.equal(clip.node.active, true);
+    assert.ok(clip.height < previousHeight && clip.height > previousHeight - 10);
+    const initialX = pattern.node.x;
+    const initialY = clip.node.y + pattern.node.y;
+    time += 225;
+    page.renderWaterAndDetail();
+    const halfwayHeight = fills[0];
+    assert.ok(halfwayHeight > previousHeight);
+    assert.deepEqual(renders, []);
+    assert.ok(pattern.node.x > initialX);
+    assert.ok(clip.node.y + pattern.node.y > initialY);
+
+    time += 225;
+    page.renderWaterAndDetail();
+    const settledHeight = fills[0];
+    assert.ok(settledHeight > halfwayHeight);
+    assert.deepEqual(renders, [3]);
+
+    page.list.content.position.y = 30;
+    const patternY = clip.node.y + pattern.node.y;
+    page.renderWaterAndDetail();
+    assert.equal(fills[0], settledHeight + 30);
+    assert.equal(clip.node.y + pattern.node.y, patternY);
+    assert.deepEqual(renders, [3]);
+
+    page.list.content.position.y = -1000;
+    page.renderWaterAndDetail();
+    assert.equal(clip.node.active, false);
 });
 
 test('天赋总览直接绑定虚拟列表和关闭按钮组件', () => {
@@ -373,8 +296,10 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
     const prefab = prefabOf(PREFAB.page);
     const page = prefab.find(entry => entry?.goldCost && entry.itemCost);
     assert.ok(page, '缺少天赋详情绑定');
-    assert.deepEqual(page.infoNodes.map((ref: Obj) => prefab[ref.__id__]._name),
-        ['Popup', 'SkillName', 'NodeIcon', 'SkillDesc', 'Cost1', 'Cost2']);
+    const detail = byName(prefab, 'TalentDetail');
+    assert.equal(prefab[page.detailCard.__id__], detail);
+    assert.deepEqual(childNames(prefab, detail), ['Plate', 'CloseBtn', 'SkillName', 'NodeIcon', 'SkillDesc', 'Cost1', 'Cost2', 'BtnActivate']);
+    assert.equal(prefab[page.detailSurface.__id__], compOf(prefab, childOf(prefab, detail, 'Plate')!, 'cc.Graphics'));
     for (const [field, name, type] of [
         ['skillName', 'SkillName', 'cc.Label'],
         ['skillDesc', 'SkillDesc', 'cc.Label'],
@@ -441,12 +366,6 @@ test('天赋总览提交列表条数前已准备好行数据和空态提示', as
     assert.deepEqual(page.descList.rows, overview.descs);
 });
 
-test('天赋页：皮肤页签派发角色页的皮肤导航意图', () => {
-    const src = readFileSync('assets/script/app/role/MilitiaTalentPage.ts', 'utf8');
-    assert.match(src, /tabSkin\.bindSelect\(/, '皮肤页签必须接点击回调');
-    assert.match(src, /EventMgr\.instance\.emit\(RoleEvent\.Intent, \{ kind: RoleIntent\.Nav, navId: 1 \}\)/);
-});
-
 // ── 货币条口径：格数 / 图标 / 加号是静态配置，不许被「没数据」带偏 ──────────
 
 test('buildResBarSlots：格数、图标、加号只由 keys 决定，与 CmdRole 是否在位无关', () => {
@@ -488,9 +407,4 @@ function childOf(L: Obj[], parent: Obj, name: string): Obj | null {
         .map((c: Obj) => L[c.__id__])
         .find((n: Obj) => n._name === name);
     return hit ?? null;
-}
-
-/** 节点名（普通节点读 `_name`，实例根读 override）。 */
-function isName(L: Obj[], node: Obj, name: string): boolean {
-    return node._name === name || instanceName(L, node) === name;
 }

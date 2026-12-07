@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「邮件」的数据端口 —— **配置表 + 本地快照 + 网络请求** 三合一的 Repository。
  *
@@ -34,7 +34,7 @@ import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { type IResGoodsInfo as IActivityGoodsInfo, parseItemRows, parseRolePropertyRows } from '../common/ResTypes';
 import { GameNet } from '../net/GameNet';
-import { toIdString } from '../net/RequestGuard';
+import { toIdString, NetRequestStatus } from '../net/RequestGuard';
 import {
     IMailConfig,
     IMailDetail,

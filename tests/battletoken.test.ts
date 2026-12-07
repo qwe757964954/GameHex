@@ -1600,7 +1600,7 @@ test('⚠️ 三条请求都必须走 `GameNet.sendRequest`（统一收口超时
     assert.match(repository, /BT_READ_TIMEOUT_MS = READ_TIMEOUT_MS/);
     assert.match(repository, /BT_WRITE_TIMEOUT_MS = WRITE_TIMEOUT_MS/);
     // 结果类型四态（`rejected` = 服务端 ret === false）
-    assert.match(repository, /export type BattleTokenRequestResult = 'ok' \| 'offline' \| 'failed' \| 'rejected';/);
+    assert.match(repository, /export type BattleTokenRequestResult = NetRequestStatus \| BattleTokenExtraResult;/);
     assert.match(repository, /ret === false|ret\b.*=== false/);
 });
 
@@ -1708,9 +1708,9 @@ test('⚠️ 图标预加载集合 = 奖励 resId ∪ 购买按钮要用的固�
 test('页面：切页只换图 / 换数据，**不重建节点**（4 个页签共用一套内容）', () => {
     const page = src('BattleTokenPage.ts');
     // 页头三图按 artKey 换帧
-    assert.match(page, /btPageArtPath\(artKey, 'headbg'\)/);
-    assert.match(page, /btPageArtPath\(artKey, 'hero'\)/);
-    assert.match(page, /btPageArtPath\(artKey, 'title'\)/);
+    assert.match(page, /btPageArtPath\(artKey, BTPageArtPart\.HeadBg\)/);
+    assert.match(page, /btPageArtPath\(artKey, BTPageArtPart\.Hero\)/);
+    assert.match(page, /btPageArtPath\(artKey, BTPageArtPart\.Title\)/);
     // 说明文字：文案 + **框尺寸**都要换（七日登录的 `425,42` 只在生成器里对不上会静默折行）
     assert.match(page, /hintBoxOf\(type\)/);
     assert.match(page, /setContentSize\(hintBox\.w, hintBox\.h\)/);
@@ -1726,16 +1726,16 @@ test('页面：切页只换图 / 换数据，**不重建节点**（4 个页签�
 
 test('入口接线：`MainEntranceRoute` 白名单 + `MainEntranceList` 类映射都要有 battleToken', () => {
     const route = readFileSync('assets/script/app/main/MainEntranceRoute.ts', 'utf8');
-    assert.match(route, /LayerBattleToken:\s*['"]battleToken['"]/);
-    assert.match(route, /EntrancePopupKey = ['"]firstRecharge['"] \| ['"]sevenDay['"][^;]*\| ['"]battleToken['"]/);
+    assert.match(route, /LayerBattleToken:\s*EntrancePopupKey\.BattleToken/);
+    assert.match(route, /enum EntrancePopupKey[\s\S]*BattleToken\s*=\s*['"]battleToken['"]/);
 
     const list = readFileSync('assets/script/app/main/MainEntranceList.ts', 'utf8');
     assert.match(list, /import \{ BattleTokenPage \} from '\.\.\/battletoken\/BattleTokenPage'/);
-    assert.match(list, /battleToken:\s*BattleTokenPage/);
+    assert.match(list, /\[EntrancePopupKey\.BattleToken\]:\s*BattleTokenPage/);
 
-    // 弹窗 key 的联合类型里必须有它（`POPUP_CLASSES` 的键是 `Record<EntrancePopupKey, …>`，
-    // 少一个键 TS 会报，但少一个**白名单项**不会 —— 所以上面那条才是关键守卫）
-    assert.match(route, /\| 'battleToken'/);
+    // 弹窗 key 的枚举里必须有它（`POPUP_CLASSES` 的键是 `Partial<Record<EntrancePopupKey, …>>`，
+    // 少一个白名单映射不会被 TS 拦 —— 所以上面那条才是关键守卫）
+    assert.match(route, /BattleToken\s*=\s*['"]battleToken['"]/);
 });
 
 test('open.json 里的战令入口（refId=104）各项与注释一致', () => {

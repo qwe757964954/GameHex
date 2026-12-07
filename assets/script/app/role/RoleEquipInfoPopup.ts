@@ -12,9 +12,9 @@ import { ROLE_TEXTS } from './RoleTexts';
 import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import { type IRoleEquipGrowth, type IRoleGemSocket, RoleGemChange } from './RoleTypes';
 import { RoleEquipGemItem } from './RoleEquipGemItem';
-import { RoleStatRow, splitStatLine, type RoleStatTone } from './RoleStatRow';
+import { RoleStatRow, splitStatLine, RoleStatTone } from './RoleStatRow';
 import { ROLE_EQUIP_QUALITY_COLORS, ROLE_THEME_COLORS } from './RoleTheme';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -49,7 +49,10 @@ const CHIP_GREEN = ROLE_THEME_COLORS.equipChipGreen;
 const CHIP_GRAY = ROLE_THEME_COLORS.equipChipGray;
 const QUALITY_CHIP_COLORS = ROLE_EQUIP_QUALITY_COLORS;
 
-type EquipDetailTab = 'equip' | 'gem';
+enum EquipDetailTab {
+    Equip = 'equip',
+    Gem = 'gem',
+}
 
 /**
  * 装备详情卡片弹窗（第四版布局）。
@@ -163,7 +166,7 @@ export class RoleEquipInfoPopup extends PopupBase {
     private currentPartId = 1;
     private currentBagId: string | null = null;
     private currentGrowth: IRoleEquipGrowth | null = null;
-    private currentTab: EquipDetailTab = 'equip';
+    private currentTab: EquipDetailTab = EquipDetailTab.Equip;
     private sessionRevision = 0;
     private isClearingGems = false;
 
@@ -178,7 +181,7 @@ export class RoleEquipInfoPopup extends PopupBase {
             IRoleEquipInfoPopupOpenParams | undefined;
         this.currentPartId = data?.partId && data.partId >= 1 && data.partId <= 6 ? data.partId : 1;
         this.currentBagId = data?.bagUniqueId ?? null;
-        this.currentTab = 'equip';
+        this.currentTab = EquipDetailTab.Equip;
         this.isClearingGems = false;
         this.btnDestroyGems.interactable = true;
 
@@ -190,8 +193,8 @@ export class RoleEquipInfoPopup extends PopupBase {
         this.btnClose.node.on(Button.EventType.CLICK, () => this.close(PopupCloseReason.CloseButton));
         this.btnForge.node.on(Button.EventType.CLICK, this.onForgeClick, this);
         this.btnDestroyGems.node.on(Button.EventType.CLICK, this.onDestroyOrDownClick, this);
-        this.tabEquipBtn.node.on(Button.EventType.CLICK, () => this.switchTab('equip'));
-        this.tabGemBtn.node.on(Button.EventType.CLICK, () => this.switchTab('gem'));
+        this.tabEquipBtn.node.on(Button.EventType.CLICK, () => this.switchTab(EquipDetailTab.Equip));
+        this.tabGemBtn.node.on(Button.EventType.CLICK, () => this.switchTab(EquipDetailTab.Gem));
     }
 
     private switchTab(tab: EquipDetailTab): void {
@@ -201,7 +204,7 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private updateTabDisplay(): void {
-        const isEquip = this.currentTab === 'equip';
+        const isEquip = this.currentTab === EquipDetailTab.Equip;
         this.equipViewRoot.active = isEquip;
         this.gemViewRoot.active = !isEquip;
 
@@ -318,9 +321,9 @@ export class RoleEquipInfoPopup extends PopupBase {
         const attack = growth.attack > 0 ? `+${growth.attack}` : '—';
         const life = growth.hpPercent > 0 ? `+${growth.hpPercent}%` : '—';
         const upgrade = growth.level > 0 ? `+${growth.level * 10}` : '—';
-        this.baseRows[0].setData('全队攻击', attack, 'attack');
-        this.baseRows[1].setData('全队生命', life, 'life');
-        this.baseRows[2].setData('强化', upgrade, 'defense');
+        this.baseRows[0].setData('全队攻击', attack, RoleStatTone.Attack);
+        this.baseRows[1].setData('全队生命', life, RoleStatTone.Life);
+        this.baseRows[2].setData('强化', upgrade, RoleStatTone.Defense);
     }
 
     private renderExtraRows(growth: IRoleEquipGrowth): void {
@@ -339,10 +342,10 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private toneOf(key: string): RoleStatTone {
-        if (/攻击/.test(key)) return 'attack';
-        if (/生命|血量/.test(key)) return 'life';
-        if (/防御|减伤|护甲/.test(key)) return 'defense';
-        return 'normal';
+        if (/攻击/.test(key)) return RoleStatTone.Attack;
+        if (/生命|血量/.test(key)) return RoleStatTone.Life;
+        if (/防御|减伤|护甲/.test(key)) return RoleStatTone.Defense;
+        return RoleStatTone.Normal;
     }
 
     private clearRows(): void {

@@ -8,7 +8,7 @@ import { LeagueEditController } from '../league/LeagueEditController';
 import { LeagueEditEvent, type LeagueEditOutputEvent, LeagueEditOutput } from '../league/LeagueEditEvents';
 import { leagueRepository } from '../league/LeagueRepository';
 import { LeagueRewardController } from '../league/LeagueRewardController';
-import { LeagueRewardEvent, type LeagueRewardOutputEvent, LeagueRewardOutput } from '../league/LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardChannel, type LeagueRewardOutputEvent, LeagueRewardOutput } from '../league/LeagueRewardEvents';
 import { LeagueStorePage } from '../league/LeagueStorePage';
 import { LeagueDiscountPage } from '../league/LeagueDiscountPage';
 import { LeagueTaskPage } from '../league/LeagueTaskPage';
@@ -43,12 +43,17 @@ class LeaguePopupComposition extends PopupSession<LeagueEditPage, LeagueEditCont
 }
 
 class LeagueRewardPopupComposition extends PopupSession<PopupBase, LeagueRewardController, LeagueRewardOutputEvent> {
-    constructor(context: IControllerContext, view: PopupBase) {
-        super(context, view, LeagueRewardEvent.Output);
+    constructor(
+        context: IControllerContext,
+        view: PopupBase,
+        private readonly channel: ILeagueRewardChannel,
+    ) {
+        super(context, view, channel.output);
     }
 
     protected createController(): LeagueRewardController {
         return new LeagueRewardController(this.context, {
+            channel: this.channel,
             repository: leagueRepository,
         });
     }
@@ -60,11 +65,18 @@ class LeagueRewardPopupComposition extends PopupSession<PopupBase, LeagueRewardC
     }
 }
 
+function leagueRewardChannel(view: PopupBase): ILeagueRewardChannel | null {
+    if (view instanceof LeagueStorePage) return LeagueRewardEvent.Store;
+    if (view instanceof LeagueDiscountPage) return LeagueRewardEvent.Discount;
+    if (view instanceof LeagueTaskPage) return LeagueRewardEvent.Task;
+    if (view instanceof LeagueNorthRewardPage) return LeagueRewardEvent.NorthReward;
+    if (view instanceof LeagueNorthExpeditionPage) return LeagueRewardEvent.NorthExpedition;
+    return null;
+}
+
 export function createLeaguePopupComposition(context: IControllerContext, view: PopupBase): IPopupComposition | null {
     if (view instanceof LeagueEditPage) return new LeaguePopupComposition(context, view);
-    if (view instanceof LeagueStorePage || view instanceof LeagueDiscountPage || view instanceof LeagueTaskPage
-        || view instanceof LeagueNorthRewardPage || view instanceof LeagueNorthExpeditionPage) {
-        return new LeagueRewardPopupComposition(context, view);
-    }
+    const channel = leagueRewardChannel(view);
+    if (channel) return new LeagueRewardPopupComposition(context, view, channel);
     return null;
 }

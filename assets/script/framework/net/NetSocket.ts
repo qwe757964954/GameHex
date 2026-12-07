@@ -285,6 +285,7 @@ export class NetSocket extends NetSocketBase {
     }
 
     private isSending = false;
+    hasUnconfirmedRequests = false;
 
     pauseBusiness(): void {
         this.businessPaused = true;
@@ -309,6 +310,7 @@ export class NetSocket extends NetSocketBase {
     ClearAllRequest() {
         const pending = this.tlRequest;
         this.tlRequest = [];
+        this.hasUnconfirmedRequests = false;
         for (const request of pending) {
             request.cancel();
             request.returnToPool();

@@ -7,7 +7,7 @@ import { GameNet } from '../net/GameNet';
 import { createZCBattleSession } from '../zcds/application/ZCBattlePreparation';
 import type { ZCGameEntryParams } from '../zcds/application/ZCGameEntry';
 import { MATCH_MATCHED_STAY_SECONDS } from './MatchReveal';
-import { MATCHING_EVENTS, type IMatchingEntryParams, type IMatchingLeave } from './MatchTypes';
+import { MATCHING_EVENTS, type IMatchingEntryParams, type IMatchingLeave, MatchPhase, MatchRejectReason } from './MatchTypes';
 import type { MatchingModel } from './MatchingModel';
 
 export interface IMatchingControllerOptions {
@@ -57,8 +57,8 @@ export class MatchingController extends ControllerBase {
         try {
             const model = this.options.model;
             const result = model.acceptBattleResult(battle);
-            if (result === 'ignored') return;
-            if (result === 'rejected') {
+            if (result === MatchRejectReason.Ignored) return;
+            if (result === MatchRejectReason.Rejected) {
                 this.fail(new Error('服务端未确认开战或未返回对手'));
                 return;
             }
@@ -70,7 +70,7 @@ export class MatchingController extends ControllerBase {
             void this.session.ready.catch(error => {
                 if (!this.isDisposed && !this.isLeaving) this.logFailure(error);
             });
-            if (result === 'matched') this.showMatchResult();
+            if (result === MatchPhase.Matched) this.showMatchResult();
             else this.render();
         } catch (error) {
             this.fail(error);

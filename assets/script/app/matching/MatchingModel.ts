@@ -3,7 +3,7 @@ import {
 } from '../battle/BattleStartModel';
 import { applyPvpInfoToPlayerView, type ZCPvpInfo } from '../battle/PvpInfoModel';
 import { matchSlotCount } from './MatchSlots';
-import type { MatchPhase, MatchPlayerData } from './MatchTypes';
+import { MatchPhase, MatchRejectReason, type MatchPlayerData } from './MatchTypes';
 
 export interface IMatchingViewState {
     readonly phase: MatchPhase;
@@ -34,21 +34,21 @@ export class MatchingModel {
     }
 
     private get phase(): MatchPhase {
-        return this.accepted && this.hasElapsedMinimumSearchTime ? 'matched' : 'searching';
+        return this.accepted && this.hasElapsedMinimumSearchTime ? MatchPhase.Matched : MatchPhase.Searching;
     }
 
     updatePvpInfo(info: ZCPvpInfo | null): void {
         this.pvp = info;
     }
 
-    acceptBattleResult(battle: ZCBattleStart | null): MatchPhase | 'rejected' | 'ignored' {
-        if (this.accepted) return 'ignored';
-        if (!battle) return 'rejected';
+    acceptBattleResult(battle: ZCBattleStart | null): MatchPhase | MatchRejectReason {
+        if (this.accepted) return MatchRejectReason.Ignored;
+        if (!battle) return MatchRejectReason.Rejected;
 
         const { mine } = splitBattleUnits(battle.units, this.selfRoleId);
         // 匹配页展示除我方外的所有参战单元，splitBattleUnits.enemy 只代表其中一个。
         const opponents = battle.units.filter(unit => unit !== mine);
-        if (!mine || opponents.length === 0) return 'rejected';
+        if (!mine || opponents.length === 0) return MatchRejectReason.Rejected;
         this.accepted = { battle, mine, opponents };
         return this.phase;
     }
@@ -57,7 +57,7 @@ export class MatchingModel {
     elapseMinimumSearchTime(): boolean {
         if (this.hasElapsedMinimumSearchTime) return false;
         this.hasElapsedMinimumSearchTime = true;
-        return this.phase === 'matched';
+        return this.phase === MatchPhase.Matched;
     }
 
     snapshot(): IMatchingViewState {

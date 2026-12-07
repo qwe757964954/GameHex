@@ -24,7 +24,10 @@ import {
 
 /**
  * 底栏「英雄 / 卡牌」按钮上方的碎片进度徽标（纯表现）。
- * 只在「碎片 + 经验都满」时播（真源在 detectTerritoryHeroBadges），多英雄串行。
+ * 只在「这一级碎片 + 经验都够、能升级」时播（真源在 detectTerritoryHeroBadges）：
+ * 本次新达成的从当前进度长满；本来就够、这次又掉了它碎片的定格满格演一遍（无增长动画）。
+ * 🔴 种族经验不触发（2026-12-07 追加口径）：经验通用，一批经验会让所有「碎片够、只差经验」
+ * 的卡同时可升级，全弹一遍太吵。
  * 由 MainTerritoryMap 惰性创建并随其 update 推进，不做 Component（避免 active=false 不跑 update）；
  * 填充用 Graphics 每帧重画，不用 ProgressBar（会被 Sprite 尺寸回写覆盖）。
  */

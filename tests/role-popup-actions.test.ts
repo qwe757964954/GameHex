@@ -5,6 +5,7 @@ import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { RoleEvent, RoleIntent } from '../assets/script/app/role/RoleEvents';
 import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
+import * as MilitiaTypes from '../assets/script/app/role/MilitiaTypes';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IEquipWashPopupOpenParams } from '../assets/script/app/role/EquipWashPopup';
 
@@ -35,7 +36,9 @@ function loadPopup<T>(name: string, modules: Record<string, unknown>) {
                 '/FW': { FW: { showTip: (text: string) => tips.push(text), playSound: () => undefined } },
                 '/RoleEvents': { RoleEvent, RoleIntent },
                 '/NetResult': { NetRequestStatus },
+                '/RequestGuard': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
+                '/MilitiaTypes': MilitiaTypes,
                 '/RoleTexts': { ROLE_TEXTS, roleQualityName },
                 '/RoleArtLoader': {},
                 '../itemdetail/ItemDetailArtLoader': {},
@@ -289,14 +292,16 @@ test('民兵详情快速换选或收起后忽略旧详情图标', async () => {
     const detailNode = { active: false };
     const renderedCosts: Array<[string | null, number, number]> = [];
     popup.isValid = true;
-    popup.infoNodes = [detailNode];
-    popup.maskButton = { node: { active: false } };
+    popup.detailCard = detailNode;
+    popup.detailPlate = { height: 0 };
+    popup.drawDetailSurface = () => {};
+    popup.renderWaterAndDetail = () => {};
     popup.activateButton = { node: { active: false } };
     popup.skillName = { string: '' };
     popup.skillDesc = { string: '' };
     popup.skillIcon = { spriteFrame: null };
-    popup.goldCost = { render() {} };
-    popup.itemCost = { render: (frame: string | null, owned: number, need: number) => renderedCosts.push([frame, owned, need]) };
+    popup.goldCost = { node: { active: false }, render() {} };
+    popup.itemCost = { node: { active: false }, render: (frame: string | null, owned: number, need: number) => renderedCosts.push([frame, owned, need]) };
     popup.loadCostItemIcon = async (id: number) => `cost-${id}`;
     const showInfo = (iconKey: string, itemId: number): Promise<void> => popup.showInfo({
         iconKey, itemId, effectName: iconKey, effectDesc: '', activatable: itemId === 2,
@@ -319,7 +324,6 @@ test('民兵详情快速换选或收起后忽略旧详情图标', async () => {
     pendingIcons.get('closing')!('icon-3');
     await closing;
     assert.equal(detailNode.active, false);
-    assert.equal(popup.maskButton.node.active, false);
     assert.equal(popup.activateButton.node.active, false);
     assert.equal(popup.skillIcon.spriteFrame, null);
     assert.deepEqual(renderedCosts.at(-1), [null, 3, 3]);

@@ -18,6 +18,7 @@
 | BottomInfoPanel/di/GoldLabel | goldLabel | playerGold 向下取整，只显示数字，金币图标由 coin 节点提供 |
 | BottomInfoPanel/ArtifactButton | artifactButton | 释放神器；仅对局进行中、充能 ≥ 100、冷却 ≤ 0 且已绑定动作时可点 |
 | BottomInfoPanel/ArtifactButton/ArtifactIcon | artifactIcon | 不可释放时置灰；当前布局没有充能或冷却文字节点 |
+| BottomInfoPanel/ArtifactButton/Glow | artifactGlow / artifactGlowOpacity | 可释放（`artifactReady`，与图标去灰同一判据）时的 3px 边缘光：Graphics 描边 `lineWidth=3`、半径 = 按钮宽/2 + 1.5，1.8s 一轮呼吸只写 UIOpacity（46~235），路径只在启动画一次；见规范 §117 |
 | BottomInfoPanel/DeckLabel | deckLabel | 玩家卡组名称与已激活羁绊 |
 | BottomInfoPanel/BattleLogLabel | logLabel | 当前操作提示或结算原因，加最近两条战报 |
 | leftPanel/RankBtn | rankButton | 派发 openRank 回调 |
@@ -195,5 +196,5 @@ hud.render(model, lastHint);
    单测 `tests/zcds-progress.test.ts` 末三条。
 7. 战斗相机：地图 JSON 少配 / 只配一半时落缺省 `0.6 / 1.2`，越界 / 非数字 / 颠倒时 `resolveZCMapZoom` **抛错**；
    `setMapZoomRange` 注入后双指与滚轮都夹在区间内、锚点不动；点 `ResetCameraBtn` 秒回初始点位
-   （主城落在中心点下方 100px、倍率回默认机位）且能重新拖动棋盘。判据 `tests/zcds-map-declaration.test.ts` /
+   （主城落在中心点下方 100px、倍率回初始档 = 本图区间中点，见专项规范 §116）且能重新拖动棋盘。判据 `tests/zcds-map-declaration.test.ts` /
    `zcds-hud.test.ts` / `zcds-hud-multiteam.test.ts` / `zcds-rank-board-wiring.test.ts`。

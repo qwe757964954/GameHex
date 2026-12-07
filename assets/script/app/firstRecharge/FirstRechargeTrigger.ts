@@ -25,7 +25,11 @@ export interface IFirstRechargeBattleResult {
 export const EMPTY_BATTLE_RESULT: IFirstRechargeBattleResult = Object.freeze({ level: 0, result: 0, star: 0 });
 
 /** 触发原因：通关第3关 / 跨天保底 / 不弹。 */
-export type FirstRechargeTriggerReason = 'level' | 'newDay' | 'none';
+export enum FirstRechargeTriggerReason {
+    Level = 'level',
+    NewDay = 'newDay',
+    None = 'none',
+}
 
 export interface IFirstRechargeTriggerInput {
     readonly lastBattleResult: IFirstRechargeBattleResult;
@@ -41,15 +45,15 @@ export function resolveFirstRechargeTrigger(input: IFirstRechargeTriggerInput): 
     const level = input.lastBattleResult.level;
     const result = input.lastBattleResult.result;
 
-    if (level === 1 && result === 0) return 'none';
-    if (result === 1 && level === 3) return 'level';
-    if (input.isNewDay && input.maxChallengeLevel > FIRST_RECHARGE_CHALLENGE_LEVEL_THRESHOLD) return 'newDay';
-    return 'none';
+    if (level === 1 && result === 0) return FirstRechargeTriggerReason.None;
+    if (result === 1 && level === 3) return FirstRechargeTriggerReason.Level;
+    if (input.isNewDay && input.maxChallengeLevel > FIRST_RECHARGE_CHALLENGE_LEVEL_THRESHOLD) return FirstRechargeTriggerReason.NewDay;
+    return FirstRechargeTriggerReason.None;
 }
 
 /** 只有跨天保底那支要记「今天弹过了」。 */
 export function shouldMarkNewDay(reason: FirstRechargeTriggerReason): boolean {
-    return reason === 'newDay';
+    return reason === FirstRechargeTriggerReason.NewDay;
 }
 
 export interface IGuankaLevelRow {

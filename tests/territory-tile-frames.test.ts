@@ -1,4 +1,5 @@
 import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
+import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
 import { isTerritoryBattleSite, isTerritoryChestSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { stationRenderWithProjection } from './helpers/territory-map-view-sandbox';
 import * as mvcEvents from '../assets/script/app/territory/application/TerritoryEvents';
@@ -27,6 +28,7 @@ import * as territoryBuildingLiftModule from '../assets/script/app/territory/mod
 // 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
 // 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
+import * as hexGridLayoutModule from '../assets/script/core/hex/HexGridLayout';
 
 /**
  * 领地图纸「地皮 + 格面框」的判据（2026-10-16 山猫需求）。
@@ -122,13 +124,11 @@ function loadMapView() {
                 // `paintHexes` 把地皮色写回绝对白 ⇒ 桩要提供 `Color.WHITE`。
                 Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
             };
-            if (id.endsWith('/HexGridLayout')) return {
-                HEX_GRID_CONTENT_LIFT: 12.5,
-                HEX_GRID_IMAGE_WIDTH: 130,
-                HEX_GRID_IMAGE_HEIGHT: 119,
-                HEX_GRID_FACE_WIDTH: 123,
-                HEX_GRID_FACE_HEIGHT: 90,
-            };
+            if (id.endsWith('/HexGridLayout')) {
+                // 给**真模块**：视图新增 `HEX_GRID_FACE_CENTER_LIFT`（格面框落点 15.5）后，
+                // 手写桩少了它就会写成 `setPosition(0, undefined, 0)` ⇒ 静默 NaN。
+                return hexGridLayoutModule;
+            }
             // `bottomAnchor` 判定（69008~69015 底部对齐）由 TerritoryMapView 调用，
             // 桩里必须给函数，否则 `undefined is not a function`；本夹具只关心地皮/格面 ⇒ 恒 false。
             if (id === './TerritoryStationView') {
@@ -141,7 +141,6 @@ function loadMapView() {
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
             // 喷发粒子（2026-10-16 row17）：夹具只关心地皮 / 格面框，给个空壳即可。
             if (id === './TerritoryGainBurst') return {
-                TERRITORY_GAIN_BURST_NODE: 'GainBurst',
                 TerritoryGainBurst: class {},
             };
             if (id.endsWith('/TerritoryResourceGain')) return {
@@ -214,6 +213,9 @@ function loadMapView() {
                     height: layout.height,
                 }),
             };
+            // 相机缩放（第 126 批）：合并 / 夹取 / 锚点钉住都是零 `cc` 纯函数 ⇒ 给**真模块**
+            // （桩里抄一份区间就会出现"改了两处只改一处也绿"）。
+            if (id.endsWith('/TerritoryMapZoom')) return territoryMapZoomModule;
             // 开箱表演 / 点击反馈（2026-10-22）：`TerritoryMapView` 新增的两个表现层，
             // 与本用例关注的渲染分支无关 ⇒ 给空壳（它们的曲线在 `territory-chest-animation`
             // / `territory-tap-feedback` 里单独测）。
@@ -656,6 +658,32 @@ test('★★地皮不再三色染色：颜色恒写绝对白，且尺寸跟帧�
 test('★★格面框的尺寸也按帧 1:1（126×95），不写 0 也不写 0×0', () => {
     const { frames } = paintSampleMap();
     assert.deepEqual(frames.get(2)!.contentSize, { width: 126, height: 95 });
+});
+
+test('★★★格面框挂在「新台面中心」15.5，不是建筑那档 12.5（差 3px ⇒ 边缘对不齐）', () => {
+    // 新地皮 128×126：台面 y = 0…95 ⇒ 台面中心比画布中心高 63 − 47.5 = 15.5。
+    // `HEX_GRID_CONTENT_LIFT`(12.5) 是旧图（130×119 / 台面 90）量的，建筑与气泡仍用它；
+    // 格面框沿用就低 3px：上沿露一条台面、下沿压到 31px 侧壁上（2026-12-07 现场：
+    // 未解锁灰面 / 宝箱蓝面与邻居的边缘看起来「对不上」）。
+    const layoutSrc = readFileSync('assets/script/core/hex/HexGridLayout.ts', 'utf8');
+    assert.match(layoutSrc, /export const HEX_GRID_FACE_CENTER_LIFT = 15\.5;/,
+        '台面中心常量丢了 ⇒ 框又会退回 12.5');
+    assert.match(layoutSrc, /export const HEX_GRID_CONTENT_LIFT = 12\.5;/,
+        '建筑 / 气泡那档不许跟着改（对局共用，动了会把对局一起抬 3px）');
+    const code = stripComments(readFileSync(MAP_VIEW_PATH, 'utf8'));
+    // 两条创建路径都要写：prefab 实例化（createHex，池化复用也走这句）与代码兜底（buildHexNode）。
+    assert.match(code, /frame\.node\.setPosition\(0, HEX_GRID_FACE_CENTER_LIFT, 0\)/,
+        'createHex 必须覆写预制体里那颗 Frame 的位置（预制体记的是旧口径）');
+    assert.match(code, /frameNode\.setPosition\(0, HEX_GRID_FACE_CENTER_LIFT, 0\)/,
+        '代码兜底模板同口径');
+    assert.doesNotMatch(code, /(?:frame|frameNode)\.setPosition\(0, HEX_GRID_CONTENT_LIFT, 0\)/,
+        '格面框不许退回建筑口径（12.5）');
+    // 预制体与常量同值：编辑器里看到的落点要和运行时一致（否则改一次 prefab 就白改）。
+    const prefabNodes = JSON.parse(readFileSync('assets/resources/ui/territory/TerritoryHex.prefab', 'utf8'));
+    const framePrefab = (prefabNodes as { __type__: string; _name?: string; _lpos?: { y: number } }[])
+        .find((node) => node.__type__ === 'cc.Node' && node._name === 'Frame');
+    assert.ok(framePrefab, '预制体里找不到 Frame 节点');
+    assert.equal(framePrefab._lpos!.y, 15.5, 'Frame 的 _lpos.y 必须等于 HEX_GRID_FACE_CENTER_LIFT');
 });
 
 // ── 源码守卫：口径别回流 / 美术别丢 ─────────────────────────────────────

@@ -23,7 +23,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import protobuf from 'protobufjs/light.js';
 import ts from 'typescript';
-import { sendGameRequest, toCount, withTimeout } from '../assets/script/app/net/RequestGuard';
+import { NetRequestStatus, sendGameRequest, toCount, withTimeout } from '../assets/script/app/net/RequestGuard';
 import { READ_TIMEOUT_MS_SLOW } from '../assets/script/app/net/Timeouts';
 import { assetPath } from './helpers/asset-paths';
 
@@ -94,7 +94,7 @@ function loadService(options: {
         // `withTimeout` 收成 10ms：只验「超时 → false 且不 reject」这一个分支，不真的等 3 秒。
         if (name.endsWith('/RequestGuard')) {
             return {
-                toCount, sendGameRequest,
+                NetRequestStatus, toCount, sendGameRequest,
                 withTimeout: (promise: Promise<boolean>, _ms: number, fallback: () => boolean) =>
                     Promise.race([promise, new Promise<boolean>((resolve) => setTimeout(() => resolve(fallback()), 10))]),
             };
@@ -284,8 +284,7 @@ test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和�
         },
     });
     const outputOwner = {};
-    EventMgr.instance.on(MainTabEvent.Output, (output: { kind: string; tab?: number; error?: unknown }, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(MainTabEvent.Output, (output: { kind: string; tab?: number; error?: unknown }) => {
         if (output.kind === 'renderNav' && typeof output.tab === 'number') switches.push(output.tab);
         else if (output.kind === 'failed') assert.fail(String(output.error));
     }, outputOwner);

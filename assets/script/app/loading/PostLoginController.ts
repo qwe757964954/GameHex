@@ -54,6 +54,6 @@ export class PostLoginController extends ControllerBase {
         this.emitOutput({ kind: PostLoginOutput.Navigate, route });
     }
     private emitOutput(output: PostLoginOutputEvent): void {
-        EventMgr.instance.emit(PostLoginEvent.Output, output, this);
+        EventMgr.instance.emit(PostLoginEvent.Output, output);
     }
 }

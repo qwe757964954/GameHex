@@ -17,7 +17,7 @@ import {
     countdownTextOf,
     myRankValueTextOf,
     targetHeaderTextOf,
-    targetStateOf,
+    targetStateOf, CelebrationPayOutcome,
 } from './CelebrationRepository';
 import type {
     ICelebrationShopRow,
@@ -26,7 +26,7 @@ import type {
 } from './CelebrationRepository';
 import { CL_TEXTS } from './CelebrationTexts';
 import { ECelebrationTab, ECelebrationTargetRewardType } from './CelebrationTable';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -349,15 +349,15 @@ export class OSRankPage extends PopupBase {
         if (!snapshot) return;
 
         const result = await celebrationRepository.buyShopGoods(snapshot.celebrationId, row.subId, this);
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             Toast.show(CL_TEXTS.offlineTip);
             return;
         }
-        if (result === 'failed') {
+        if (result === NetRequestStatus.Failed) {
             Toast.show(CL_TEXTS.failedTip);
             return;
         }
-        if (result === 'pay') {
+        if (result === CelebrationPayOutcome.Pay) {
             // 老端这里走 SDKMgr.pay(rmb, "common", 0)，本工程没有支付 SDK，如实告知。
             Toast.show(CL_TEXTS.payUnavailable);
             return;

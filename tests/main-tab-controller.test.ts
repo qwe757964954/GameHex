@@ -34,8 +34,7 @@ function harness() {
             reportClick: tab => { reported.push(tab); }
         },
     });
-    EventMgr.instance.on(MainTabEvent.Output, (output: MainTabOutput<object>, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(MainTabEvent.Output, (output: MainTabOutput<object>) => {
         if (output.kind === 'showPage') shown.push(output.page);
         else if (output.kind === 'renderNav') selected.push(output.tab);
     }, outputOwner);

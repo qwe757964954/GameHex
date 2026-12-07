@@ -64153,7 +64153,7 @@ null
 [
 {
 "param":{
-"value":40
+"value":5
 },
 "type":"guardsExist"
 }
@@ -64164,9 +64164,9 @@ null
 null,
 "[RDGuards]",
 null,
-"40级解锁",
+"5级解锁",
 0,
-4,
+null,
 null,
 null
 ],

@@ -14,7 +14,7 @@
 "Gift.prefab","Gift","image\art\titlebg.png","720x80","",""
 "GMPanel.prefab","gm","image\common\title_01.png","630x66","image\common\btn_close.png","54x51"
 "Hang.prefab","Hang","bundles\main-pages\image\hang\hj_ui_banner.png","420x122","bundles\main-pages\image\hang\hj_ui_close.png","92x91"
-"HeroObtain.prefab","heroObtain","image\hero_obtain\hdyx_title.png","326x54","",""
+"HeroObtain.prefab","heroObtain","image\hero_obtain\hdyx_title.png","427x54","",""
 "LeagueApplyList.prefab","League","image\common\title_01.png","601x66","image\common\btn_close.png","54x51"
 "LeagueCreate.prefab","League","image\common\title_01.png","601x66","image\common\btn_close.png","54x51"
 "LeagueDonate.prefab","League","image\common\title_01.png","601x66","image\common\btn_close.png","54x51"

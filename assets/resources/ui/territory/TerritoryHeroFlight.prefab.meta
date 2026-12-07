@@ -1,0 +1,14 @@
+{
+  "ver": "1.1.50",
+  "importer": "prefab",
+  "imported": true,
+  "uuid": "c63df9e6-3a6e-effc-9868-2e1fc40bf996",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "syncNodeName": "TerritoryHeroFlight",
+    "hasIcon": false
+  }
+}

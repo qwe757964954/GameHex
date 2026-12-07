@@ -9,7 +9,7 @@ import { RequestGmList, RequestSystemGm } from '../generated/requestMsg/RequestS
 import { GameNet } from '../net/GameNet';
 import { ZC_BATTLE_DEBUG_EVENTS, type IZCDebugDrawCardResult } from '../zcds/application/ZCBattleEvents';
 import { GMUtils } from './GMUtils';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 /** GM 指令项（对齐 client 的 { gm, desc } 结构）。 */
 export interface GMCommandDef {

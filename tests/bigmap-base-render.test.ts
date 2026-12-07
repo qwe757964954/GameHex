@@ -98,8 +98,9 @@ function buildBase() {
     const View = exports.BigMapBaseView as new () => {
         node: FakeNode;
         build(data: object, width: number, height: number): void;
+        render(data: object): void;
         resize(width: number, height: number): void;
-        setArt(art: object): void; select(hexId: number): void;
+        setArt(art: object): void;
         layout: baseGeometry.IBigMapBaseLayout; slots: Map<number, ISlot>; content: FakeNode; background: ISprite;
     };
     const cells = Array.from({ length: 9 }, (_, hexId) => ({
@@ -117,7 +118,11 @@ function buildBase() {
     const ground = { rect: { width: 147, height: 96 }, offset: { x: 0, y: 0 } };
     const art = { ground, groundVariants: [ground], baseBackground: null,
         buildings: new Map(), resources: new Map(), ui: new Map([['plot', { rect: { width: 397, height: 301 } }]]) };
-    return { view, art, ground, Transform };
+    const render = (fields: Record<string, unknown> = {}): void => {
+        view.render(bigMapViewStateFixture({ plots: cells, world: { seed: 2718 }, mainBuildingId: 71001, ...fields }));
+    };
+    const select = (hexId: number): void => render({ ui: { selectedPlotHexId: hexId } });
+    return { view, art, ground, cells, render, select, Transform };
 }
 
 test('建筑图标按「格高」撑满、水平居中、scale=1：换一张图不会变小也不会偏出格子', () => {
@@ -145,7 +150,7 @@ test('基地使用一张连续背景，选择和调整窗口不恢复旧地面�
     const h = buildBase();
     const background = { rect: { width: 2048, height: 2048 }, originalSize: { width: 2048, height: 2048 } };
     h.view.setArt({ ...h.art, tiledBackground: background });
-    h.view.select(4);
+    h.select(4);
     for (const [width, height] of [[720, 900], [390, 600], [720, 900]]) {
         h.view.resize(width, height);
         assert.equal(h.view.background.spriteFrame, background);
@@ -202,11 +207,11 @@ test('名字牌只在选中时出现：无底板、两行「名称 / 等级N」'
         badge: { node: { active: boolean } };
     };
     // 未选中：什么都不挂（2026-11-11 用户口径：平时不要那圈黑底文字）。
-    h.view.select(-1);
+    h.select(-1);
     assert.equal(slot.name.node.active, false, '未选中时名字牌不应显示');
     assert.equal(slot.badge.node.active, false, '底板不该显示');
     // 选中：两行「名称 / 等级N」，仍然没有底板。
-    h.view.select(4);
+    h.select(4);
     assert.equal(slot.name.node.active, true, '选中时必须显示名称等级');
     assert.match(slot.name.string, /\n等级\d+$/, '应为「名称\\n等级N」两行');
     assert.equal(slot.badge.node.active, false, '底板永不再显示（参考图无底板）');
@@ -216,14 +221,9 @@ test('建造中的格用这座建筑自己的图，不再退回通用脚手架',
     const h = buildBase();
     const building = { rect: { width: 212, height: 212 }, originalSize: { width: 212, height: 212 }, offset: { x: 0, y: 0 } };
     h.view.setArt({ ...h.art, buildings: new Map([[71001, building]]) });
-    const data = (h.view as unknown as { data: { plots: readonly Record<string, unknown>[] } }).data;
-    // 4 号格改成「建造中」：投影层不给在建建筑 `buildingId`，id 只能来自 `queueBuildingIds`。
-    h.view.render({
-        ...(h.view as unknown as { data: object }).data,
-        plots: data.plots.map((cell) => (cell.hexId === 4
-            ? { ...cell, slot: 'constructing', buildingId: 0 } : cell)),
-        queueBuildingIds: new Map([[4, 71001]]),
-    } as never);
+    // 4 号格改成「建造中」：`plotCells` 已从队列补出建筑身份，视图直接用 `cell.buildingId`。
+    h.render({ plots: h.cells.map((cell) => (cell.hexId === 4
+        ? { ...cell, slot: 'constructing', buildingId: 71001, name: '粮食田' } : cell)) });
     const slot = h.view.slots.get(4) as unknown as { icon: { spriteFrame: unknown } };
     assert.equal(slot.icon.spriteFrame, building, '在建也要用这座建筑自己的图（不要通用脚手架）');
 });

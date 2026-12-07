@@ -3,10 +3,10 @@ import { FW } from '../../framework/FW';
 import type { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupSession, type IPopupComposition } from '../../framework/ui/PopupCompositionHost';
 import { TowerController } from '../tower/TowerController';
-import { TowerEvent, type TowerOutput } from '../tower/TowerEvents';
+import { TowerEvent, TowerOutput, type TowerOutputEvent } from '../tower/TowerEvents';
 import { TowerPage } from '../tower/TowerPage';
 
-class TowerPopupComposition extends PopupSession<TowerPage, TowerController, TowerOutput> {
+class TowerPopupComposition extends PopupSession<TowerPage, TowerController, TowerOutputEvent> {
     constructor(context: IControllerContext, view: TowerPage) {
         super(context, view, TowerEvent.Output);
     }
@@ -15,9 +15,15 @@ class TowerPopupComposition extends PopupSession<TowerPage, TowerController, Tow
         return new TowerController(this.context, this.view);
     }
 
-    protected handleOutput(output: TowerOutput): void {
-        if (output.kind === 'render') this.view.render(output.state, output.pending);
-        else FW.showTip(output.text);
+    protected handleOutput(output: TowerOutputEvent): void {
+        switch (output.kind) {
+            case TowerOutput.Render:
+                this.view.render(output.state, output.pending);
+                break;
+            case TowerOutput.Tip:
+                FW.showTip(output.text);
+                break;
+        }
     }
 }
 

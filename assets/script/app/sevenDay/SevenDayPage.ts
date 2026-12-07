@@ -10,10 +10,10 @@ import { SevenDayDayTab } from './SevenDayDayTab';
 import { SevenDayPageTab } from './SevenDayPageTab';
 import { SevenDayPointBox } from './SevenDayPointBox';
 import { SevenDayRewardRow } from './SevenDayRewardRow';
-import { boxProgressOf, boxStateOf, dayHasRedDot, dayLabelOf, discountText, formatRemain, isDayUnlocked, listDayTabs, listRowsOfDay, listRowsOfTab, shopStateOf, taskProgressText, taskStateOf, type SevenDayListRowEvent, SevenDayListRow } from './SevenDayTable';
+import { boxProgressOf, boxStateOf, dayHasRedDot, dayLabelOf, discountText, formatRemain, isDayUnlocked, listDayTabs, listRowsOfDay, listRowsOfTab, shopStateOf, taskProgressText, taskStateOf, type SevenDayListRowEvent, SevenDayListRow, SevenDayBoxState, SevenDayShopState, SevenDayTaskState } from './SevenDayTable';
 import type { SevenDayDay } from './SevenDayTypes';
 import { SEVEN_DAY_TEXTS } from './SevenDayTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -340,18 +340,18 @@ export class SevenDayPage extends PopupBase {
                     (level) => String(level),
                 ),
                 action: {
-                    text: state === 'claimable' ? texts.taskClaim
-                        : state === 'taken' ? texts.taskTaken
-                            : state === 'goto' ? texts.taskGoto
+                    text: state === SevenDayTaskState.Claimable ? texts.taskClaim
+                        : state === SevenDayTaskState.Taken ? texts.taskTaken
+                            : state === SevenDayTaskState.Goto ? texts.taskGoto
                                 : texts.taskUndone,
-                    tone: state === 'undone' ? 'red' : 'green',
+                    tone: state === SevenDayTaskState.Undone ? 'red' : 'green',
                     // 未完成 / 已领取都不可点
-                    enabled: state === 'claimable' || state === 'goto',
-                    redDot: state === 'claimable',
+                    enabled: state === SevenDayTaskState.Claimable || state === SevenDayTaskState.Goto,
+                    redDot: state === SevenDayTaskState.Claimable,
                 },
                 discount: '',
                 soldOut: false,
-                taken: state === 'taken',
+                taken: state === SevenDayTaskState.Taken,
                 qualityFrame: this.qualityFrameOf(reward, snapshot, qualityFrames),
                 iconFrame: this.iconFrameOf(reward, snapshot, iconFrames),
             };
@@ -364,15 +364,15 @@ export class SevenDayPage extends PopupBase {
             title: shop.name,
             progress: '',
             action: {
-                text: state === 'soldOut' ? texts.shopSoldOut
-                    : state === 'free' ? texts.shopFree
+                text: state === SevenDayShopState.SoldOut ? texts.shopSoldOut
+                    : state === SevenDayShopState.Free ? texts.shopFree
                         : texts.shopBuy,
-                tone: state === 'free' ? 'green' : 'blue',
-                enabled: state !== 'soldOut',
-                redDot: state === 'free',
+                tone: state === SevenDayShopState.Free ? 'green' : 'blue',
+                enabled: state !== SevenDayShopState.SoldOut,
+                redDot: state === SevenDayShopState.Free,
             },
             discount: discountText(shop.discount, texts.discount),
-            soldOut: state === 'soldOut',
+            soldOut: state === SevenDayShopState.SoldOut,
             taken: false,
             qualityFrame: this.qualityFrameOf(reward, snapshot, qualityFrames),
             iconFrame: this.iconFrameOf(reward, snapshot, iconFrames),
@@ -471,7 +471,7 @@ export class SevenDayPage extends PopupBase {
         if (!row) return;
 
         // 只有「可领取」才发请求；未开启 / 已领取都只提示（老端：可领取时领，否则弹奖励预览）
-        if (boxStateOf(row, snapshot.state) !== 'claimable') return;
+        if (boxStateOf(row, snapshot.state) !== SevenDayBoxState.Claimable) return;
         await this.runWrite(() => this.repo.claimBox(row.resId, this));
     }
 
@@ -487,12 +487,12 @@ export class SevenDayPage extends PopupBase {
 
         if (row.kind === SevenDayListRow.Task) {
             const state = taskStateOf(row.task, snapshot.state);
-            if (state === 'claimable') {
+            if (state === SevenDayTaskState.Claimable) {
                 // 老端口径：领任务奖励传的是**天**，服务端按该天所有已完成任务一起结算
                 await this.runWrite(() => this.repo.claimTaskReward(row.task.days, this));
                 return;
             }
-            if (state === 'goto') {
+            if (state === SevenDayTaskState.Goto) {
                 // 老端按 `goto` 走 `CtrlJumpView.JumpType` 跳对应玩法；本工程还没接跳转链路，
                 // 所以**明确给提示**，而不是让按钮点下去毫无反应（规则：不静默失败）。
                 this.setHint(SEVEN_DAY_TEXTS.gotoMissing, true);
@@ -502,7 +502,7 @@ export class SevenDayPage extends PopupBase {
         }
 
         const state = shopStateOf(row.shop, snapshot.state);
-        if (state === 'soldOut') return;
+        if (state === SevenDayShopState.SoldOut) return;
         // 「免费」与「可购买」走同一条请求（老端也是同一个 `buyShop`，`cost <= 0` 由服务端判定）
         await this.runWrite(() => this.repo.buyShop(row.shop.id, this));
     }
@@ -541,7 +541,7 @@ export class SevenDayPage extends PopupBase {
         // `selectedDay` 恒 `<= curDay`（初值取 `curDay`，且 `onDayClick` 拦掉了未解锁的天）。
         for (const task of snapshot.tasks) {
             if (task.days !== this.selectedDay || task.typeName !== typeName) continue;
-            if (taskStateOf(task, snapshot.state) === 'claimable') return true;
+            if (taskStateOf(task, snapshot.state) === SevenDayTaskState.Claimable) return true;
         }
         return false;
     }

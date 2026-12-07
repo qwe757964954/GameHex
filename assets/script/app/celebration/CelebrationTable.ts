@@ -51,7 +51,10 @@ export enum ECelebrationRankSegment {
 }
 
 /** 商品卡的两个分支（FGUI `item3` 控制器 `buyType`：`0,rmb / 1,cost`）。 */
-export type CelebrationPayBranch = 'rmb' | 'cost';
+export enum CelebrationPayBranch {
+    Rmb = 'rmb',
+    Cost = 'cost',
+}
 
 /** 一条奖励（`rewards` / `rewards1` / `rewards2` 的元素）。 */
 export type ICelebrationReward = IRewardAmount;
@@ -559,7 +562,7 @@ export function pricingOf(
 ): ICelebrationShopPricing {
     if (row.rmb > 0) {
         return {
-            branch: 'rmb',
+            branch: CelebrationPayBranch.Rmb,
             oldPriceText: String(row.price),
             priceText: String(realRmbOf(payRows, row.rmb)),
             costIconResId: 0,
@@ -568,7 +571,7 @@ export function pricingOf(
         };
     }
     return {
-        branch: 'cost',
+        branch: CelebrationPayBranch.Cost,
         oldPriceText: String(row.price),
         priceText: String(row.costCount),
         costIconResId: row.costType,

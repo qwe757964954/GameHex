@@ -5,7 +5,7 @@ import { readItemCounts } from '../card/ItemBag';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
-import { TreasureEvent, type TreasureIntent, type TreasureOutput } from './TreasureEvents';
+import { TreasureEvent, TreasureIntent, TreasureOutput, type TreasureIntentEvent, type TreasureOutputEvent } from './TreasureEvents';
 import { TreasureTab, type ITreasureCard } from './TreasureModel';
 import * as TreasureRepository from './TreasureRepository';
 
@@ -41,17 +41,7 @@ export class TreasureController extends ControllerBase {
         try {
             const data = await TreasureRepository.loadTreasure(this.resources.configs);
             if (this.isDisposed) return;
-            const names = data.model.definitions.map(row => row.advisorName);
-            const icons = await Promise.allSettled(names.map(name =>
-                this.resources.assets.load(`image/artifact/${name}/spriteFrame`, SpriteFrame)));
-            if (this.isDisposed) return;
             this.data = data;
-            const available = new Map<string, SpriteFrame>();
-            for (const [index, icon] of icons.entries()) {
-                if (icon.status === 'fulfilled') available.set(names[index], icon.value);
-                else console.warn('[Treasure] 藏品图标加载失败', names[index], icon.reason);
-            }
-            this.icons = available;
         } catch (error) {
             if (this.isDisposed) return;
             console.warn('[Treasure] 加载失败', error);
@@ -62,29 +52,41 @@ export class TreasureController extends ControllerBase {
                 this.render();
             }
         }
+        if (this.isDisposed || !this.data) return;
+        const names = this.data.model.definitions.map(row => row.advisorName);
+        const icons = await Promise.allSettled(names.map(name =>
+            this.resources.assets.load(`image/artifact/${name}/spriteFrame`, SpriteFrame)));
+        if (this.isDisposed) return;
+        const available = new Map<string, SpriteFrame>();
+        for (const [index, icon] of icons.entries()) {
+            if (icon.status === 'fulfilled') available.set(names[index], icon.value);
+            else console.warn('[Treasure] 藏品图标加载失败', names[index], icon.reason);
+        }
+        this.icons = available;
+        this.render();
     }
 
-    private readonly onIntent = (intent: TreasureIntent, source: object): void => {
-        if (source !== this.caller || this.pending) return;
+    private readonly onIntent = (intent: TreasureIntentEvent): void => {
+        if (this.pending) return;
         switch (intent.kind) {
-            case 'retry':
+            case TreasureIntent.Retry:
                 if (!this.loading && !this.data) void this.load();
                 return;
-            case 'back':
+            case TreasureIntent.Back:
                 if (!this.selected) {
-                    this.emit({ kind: 'close' });
+                    this.emit({ kind: TreasureOutput.Close });
                     return;
                 }
                 this.selected = 0;
                 break;
-            case 'select':
+            case TreasureIntent.Select:
                 this.selected = intent.id;
                 this.tab = TreasureTab.Level;
                 break;
-            case 'tab':
+            case TreasureIntent.Tab:
                 this.tab = intent.tab;
                 break;
-            case 'submit':
+            case TreasureIntent.Submit:
                 void this.submit();
                 return;
         }
@@ -117,9 +119,9 @@ export class TreasureController extends ControllerBase {
         this.pending = false;
         if (result === false) {
             this.waiting = null;
-            this.emit({ kind: 'tip', text: '藏品操作未成功' });
+            this.emit({ kind: TreasureOutput.Tip, text: '藏品操作未成功' });
         } else if (result === null) {
-            this.emit({ kind: 'tip', text: '操作状态未确认，请等待同步' });
+            this.emit({ kind: TreasureOutput.Tip, text: '操作状态未确认，请等待同步' });
         }
         this.render();
     }
@@ -135,7 +137,7 @@ export class TreasureController extends ControllerBase {
         }
         const card = cards.find(entry => entry.definition.id === this.selected);
         this.emit({
-            kind: 'render',
+            kind: TreasureOutput.Render,
             icons: this.icons,
             state: {
                 cards, detail: card ? this.detail(card) ?? null : null, names: this.data?.names ?? new Map(),
@@ -144,7 +146,7 @@ export class TreasureController extends ControllerBase {
         });
     };
 
-    private emit(output: TreasureOutput): void {
-        EventMgr.instance.emit(TreasureEvent.Output, output, this);
+    private emit(output: TreasureOutputEvent): void {
+        EventMgr.instance.emit(TreasureEvent.Output, output);
     }
 }

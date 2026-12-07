@@ -69,6 +69,7 @@ interface ZCMutableRenderHex {
     state: DeepReadonly<ZCHexState>;
     canDevelop: boolean;
     canBuildTower: boolean;
+    towerUnlockOwner: ZCOwner | null;
     cooldown: DeepReadonly<ZCBuildingCooldownState> | null;
     activation: DeepReadonly<ZCHexActivation> | null;
     connectedDevelopedHexIds: readonly number[];
@@ -340,6 +341,13 @@ export class ZCGameModel {
     private readonly statusSystem = new ZCStatusSystem();
     /** 按单位状态版本 + 门/继承字段缓存 effectiveDefinition，避免每次候选/攻击重算。*/
     private readonly effectiveCache = new Map<number, ZCEffectiveDefinitionCacheEntry>();
+    /**
+     * 本帧「被减速」的单位 id（脚底脚印粒子的判据）。
+     * 一个逻辑步只扫一次状态：60 Hz 显示帧里没有推进逻辑时直接复用上一拍 ——
+     * 状态只会在 `advance` 里变，逐帧重扫纯属白算。
+     */
+    private readonly slowedUnits = new Set<number>();
+    private slowedUnitsElapsed = Number.NaN;
     private readonly projectileSystem = new ZCProjectileSystem();
     private readonly statusResolutionSystem = new ZCStatusResolutionSystem();
     private readonly defenceWaveSystem = new ZCTowerDefenceWaveSystem();
@@ -1127,7 +1135,25 @@ export class ZCGameModel {
             skillAnnounces: this.presentation.skillAnnounces,
             artifactCasts: this.presentation.artifactCasts,
             captainRespawns: this.captainRespawnMap(),
+            slowedUnitIds: this.refreshSlowedUnits(),
         };
+    }
+
+    /**
+     * 本帧被减速的单位 id 集合（复用同一个 Set，视图只在当帧读）。
+     * 判据只有一条：状态系统聚合的 `moveSpeedPct < 0`（见 `ZCStatusSystem.isMoveSlowed`）。
+     * 不做「速度变慢」反推 —— 门缩放、兵营增益等也会改移速，那些不是「减速状态」。
+     */
+    private refreshSlowedUnits(): ReadonlySet<number> {
+        const elapsed = this.state.elapsedSeconds;
+        if (this.slowedUnitsElapsed === elapsed) return this.slowedUnits;
+        this.slowedUnitsElapsed = elapsed;
+        this.slowedUnits.clear();
+        for (const unit of this.state.units) {
+            if (unit.battleState === ZCUnitBattleState.Dead) continue;
+            if (this.statusSystem.isMoveSlowed(String(unit.id))) this.slowedUnits.add(unit.id);
+        }
+        return this.slowedUnits;
     }
 
     /**
@@ -1171,6 +1197,7 @@ export class ZCGameModel {
                     state,
                     canDevelop: false,
                     canBuildTower: false,
+                    towerUnlockOwner: null,
                     cooldown: null,
                     activation: null,
                     connectedDevelopedHexIds: [],
@@ -1180,6 +1207,7 @@ export class ZCGameModel {
             entry.state = state;
             entry.canDevelop = this.canPlayerDevelop(state.id);
             entry.canBuildTower = this.canPlayerBuildTower(state.id);
+            entry.towerUnlockOwner = state.neutralResourceId ? this.towerUnlockOwnerOf(state.id) : null;
             entry.cooldown = this.buildingCooldown(state.id);
             entry.activation = this.activationOf(state.id);
             entry.connectedDevelopedHexIds = this.connectedDevelopedHexIds(state.id);
@@ -1727,6 +1755,27 @@ export class ZCGameModel {
         return this.checkTowerBuildSite(owner, hexId).ok;
     }
 
+    /**
+     * 防御塔点位「眼下已被哪一方点亮」；不是塔位 / 没人点亮 ⇒ `null`。
+     *
+     * 需求（12-07）：「守卫塔地块未解锁状态进入可激活，地块颜色要归属解锁它的玩家颜色，
+     * 和解锁它的玩家代表的颜色一致」—— 塔位是中立格，灰色锁面用来看「还买不了」；
+     * 一旦时间闸过了、某一方的领地也铺到了格边，它就已经是**那一方的下一步**，
+     * 底色必须跟着那一方的阵营色走，否则玩家看不出这块地归谁铺、该不该抢。
+     *
+     * 判据直接复用 `checkTowerBuildSite`（时间闸 + 邻接 + 塔位还在），**不看金币**：
+     * 买不起但建得了，仍然是「这一方的塔位」（与 `territoryHomeFocusCell` 对「已解锁待激活」
+     * 的口径一致）。同一格两方都能建时按 `activeOwners` 顺序取第一个（我方优先）——
+     * 底图只能画一个色，先到的那一方才是屏幕上要认的那一方。
+     */
+    towerUnlockOwnerOf(hexId: number): ZCOwner | null {
+        if (!this.towerPointAt(hexId)) return null;
+        for (const owner of this.activeOwners) {
+            if (this.canBuildTowerFor(owner, hexId)) return owner;
+        }
+        return null;
+    }
+
     /** 在已解锁的防御塔点位扣费并建造防御塔。*/
     buildTowerHex(hexId: number, owner: ZCOwner = ZCOwner.Player): ZCActionResult {
         const site = this.checkTowerBuildSite(owner, hexId);
@@ -1951,11 +2000,17 @@ export class ZCGameModel {
     private resolveArtifactImpact(owner: ZCOwner = ZCOwner.Player, damage = this.rules.artifactDamage): void {
         if (owner === ZCOwner.Player) ZCArtifactSystem.applyEffect(this.state, this.rules);
         this.clearHexRenderMap();
+        //  飘字口径：本机自己放 ⇒ 全场蓝字（神器那一档 #4495df）；别人放 ⇒ **只有砸到本机单位**
+        //  才出那一串红字，砸到其他玩家 / 中立的一律只结算不出数字。
+        //  血条、受击闪白、冻结、击杀奖励照旧走 `damageUnit` 的结算路径，不受这条影响。
+        const castByLocal = owner === ZCOwner.Player;
         for (const unit of this.state.units) {
             if (unit.owner === owner || unit.battleState === ZCUnitBattleState.Dead) continue;
+            const showNumbers = castByLocal || unit.owner === ZCOwner.Player;
             //  神器那一下单独一档飘字：蓝字（#4495df）+ 暴击字号，见 `ZCCombatFloatTextKind.Artifact`。
             this.damageUnit(unit, damage, {
                 owner, kind: ZCDamageSourceKind.Artifact, floatTextKind: ZCCombatFloatTextKind.Artifact,
+                ...(showNumbers ? {} : { muteFloatText: true }),
             });
         }
         this.removeDeadUnits();
@@ -2039,6 +2094,10 @@ export class ZCGameModel {
         this.neutralFeatures.initialize(this.state);
         this.statusSystem.restore(this.state.statusEffects);
         this.effectiveCache.clear();
+        //  减速集也按逻辑步缓存，换局后 elapsed 回到 0 ⇒ 必须让缓存在下一帧失效，否则
+        //  会拿上一局的集合（单位 id 从 1 重开，表现为「新兵一出生脚底就有脚印」）。
+        this.slowedUnits.clear();
+        this.slowedUnitsElapsed = Number.NaN;
         this.state.statusEffects = this.statusSystem.exportSnapshot();
         this.tileStatesDirty = true;
         this.units.clear();
@@ -2632,7 +2691,9 @@ export class ZCGameModel {
             this.creditCardTaken(target, result.applied);
         }
         const position = this.unitPosition(target);
-        const tone = this.floatTextToneOf(source.owner, target.owner);
+        //  `muteFloatText` 只看「要不要出字」，与扣血 / 受击特效 / 击杀奖励那几条完全无关：
+        //  敌人互殴的血条该掉就掉，只是不该在本机屏上跳数字。
+        const tone = source.muteFloatText === true ? 'none' : this.floatTextToneOf(source.owner, target.owner);
         // 前缀（暴击 / 克制 / 抵抗 / 秒杀）只标「我方打出去的战果」：
         // 攻方是玩家席位、且不是「我方被扣血」那一档才带。NPC 打我方卡走 `normal`，
         // 但攻方不是玩家 ⇒ 不带前缀；我方被另一个玩家扣血 ⇒ 也不带，只要负号 + 血量。

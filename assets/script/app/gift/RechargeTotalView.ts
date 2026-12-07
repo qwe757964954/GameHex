@@ -5,7 +5,7 @@ import type { IGiftSlotFrame } from './GiftRewardSlot';
 import { RechargeChest } from './RechargeChest';
 import { RechargeProgressBar } from './RechargeProgressBar';
 import { RechargeTotalRow, type IRechargeTotalRowTexts } from './RechargeTotalRow';
-import type { RechargeRowState } from './RechargeActivityTable';
+import { RechargeRowState } from './RechargeActivityTable';
 
 const { ccclass, property } = _decorator;
 
@@ -230,8 +230,8 @@ export class RechargeTotalView extends Component {
         view.onAction = () => {
             const row = this.rowViews[index];
             if (!row) return;
-            if (row.state === 'claimable') this.onClaim?.(this.listActivityId, row.rechargeProcess);
-            else if (row.state === 'undone') this.onGoto?.(row.rechargeProcess);
+            if (row.state === RechargeRowState.Claimable) this.onClaim?.(this.listActivityId, row.rechargeProcess);
+            else if (row.state === RechargeRowState.Undone) this.onGoto?.(row.rechargeProcess);
         };
 
         const row = this.rowViews[index];

@@ -43,6 +43,15 @@ export interface ZCCardFragmentProgress {
     readonly maxed: boolean;
     /** 与升级弹窗共用材料、等级与配置的可升级判定。 */
     readonly upgradeable: boolean;
+    /**
+     * 未解锁（0 级）但**解锁条件已满足**（卡牌碎片与经验同时够）。
+     *
+     * 与 `upgradeable` 分开存：两者共用 `canUpgrade` 这同一个判定，
+     * 但只有 0 级才叫「可解锁」—— 有等级的那张卡是「可升级」。
+     * 0 级不能直接复用 `upgradeable`，否则 `render` / 排序各自再判一次等级，
+     * 就有了两处口径（`upgradeable` 在这层已经是「按钮激活」的原始含义）。
+     */
+    readonly unlockReady: boolean;
 }
 
 /** `traits.attack` 的数字 id → 职业美术键；无 traits 或未知值返回 null。 */
@@ -124,13 +133,17 @@ function getCatalogRanks(lineup: ICardLineupCatalog) {
 }
 
 /**
- * 排序分组：**可升级 > 已上阵 > 已解锁 > 解锁中（未解锁但有碎片）> 未获得**；
+ * 排序分组：**可升级 > 可解锁 > 已上阵 > 已解锁 > 解锁中（未解锁但有碎片）> 未获得**；
  * 同组依次比较品质、等级、职业。
  *
  * 「可升级」判据必须与条目上的升级箭头同源：已解锁 + `upgradeable`
  * （碎片与种族经验同时够）。不能只看 `owned >= need` —— 差经验时是灰按钮，
  * 不该排到最前（用户 2026-11-20 口径）；可升级组必须最前来自 2026-11-17 第 16 条 ③，
  * 卡库横向列表要把目标卡排进渲染窗口，详见 docs。
+ *
+ * 「可解锁」= 0 级 + `unlockReady`（同一次 `canUpgrade`，只是还没升上去），
+ * 与可升级并列最前、排在它之后：两张都是「点进去按钮是亮的」，玩家扫一眼就能出手。
+ * 🔴 它不能借用 `upgradeable` 占第一组 —— 那一组内部按等级降序，0 级会被压到组尾。
  */
 export interface ILineupSortOptions {
     readonly cards: readonly ZCDeckCard[];
@@ -141,10 +154,12 @@ export interface ILineupSortOptions {
     readonly fallbackLevel?: number;
 }
 
-/** 排序只消费「已拥有碎片数」和「升级按钮是否激活」，不复制完整进度结构。 */
+/** 排序只消费「已拥有碎片数」和两个按钮状态，不复制完整进度结构。 */
 export interface ZCCardSortFragment {
     readonly owned: number;
     readonly upgradeable?: boolean;
+    /** 0 级且解锁条件已满足（卡面不压暗、右上角显示「可解锁」）。 */
+    readonly unlockReady?: boolean;
 }
 
 export function sortLineupCards(options: ILineupSortOptions): ZCDeckCard[] {
@@ -158,7 +173,11 @@ export function sortLineupCards(options: ILineupSortOptions): ZCDeckCard[] {
         const level = heroLevels.get(card.id) ?? fallbackLevel;
         const owned = fragments.get(card.id)?.owned ?? 0;
         const upgradable = level > 0 && fragments.get(card.id)?.upgradeable === true;
-        const group = upgradable ? 0 : deployedIds.has(card.id) ? 1 : level > 0 ? 2 : owned > 0 ? 3 : 4;
+        // 「可解锁」也排进最前：它和「可升级」一样是「点它就有事发生」的卡。
+        // 原来埋在「解锁中」（有碎片）那一组，玩家要横向滚很久才找得到。
+        const unlockReady = level <= 0 && fragments.get(card.id)?.unlockReady === true;
+        const group = upgradable ? 0 : unlockReady ? 1
+            : deployedIds.has(card.id) ? 2 : level > 0 ? 3 : owned > 0 ? 4 : 5;
         return {
             card,
             group,

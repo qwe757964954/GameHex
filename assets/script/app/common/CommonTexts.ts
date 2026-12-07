@@ -10,6 +10,7 @@ export const COMMON_TEXTS = {
     skillUpgradeOffline: '未连接服务器',
     skillUpgradeFailed: '技能升级失败',
     reconnecting: '网络异常，正在重连…',
+    unconfirmedRequest: '部分操作结果待确认，请查看最新状态',
     connectionFailed: '连接失败，请重试',
     retryConnection: '重试',
     returnToLogin: '返回登录',

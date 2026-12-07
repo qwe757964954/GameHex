@@ -2,16 +2,29 @@ import {
     buildHexGridLayout, HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH,
 } from '../../../core/hex/HexGridLayout';
 
-/** 基地地皮切片的整图尺寸：`image/buildings/img_land_01/02` 均为 128×126（2026-12-02 换图，原 126×117）。 */
-export const BIGMAP_BASE_TILE_IMAGE_WIDTH = 128;
-export const BIGMAP_BASE_TILE_IMAGE_HEIGHT = 126;
+/**
+ * 基地地皮切片的整图尺寸：直接复用对局 `image/buildings/hex_flat` 的 130×119（面 123×90）。
+ *
+ * 2026-12-07 用户要求基地格子跟战斗格子一样扁平，随后改为直接用局内的白色透明格子：
+ * 不再生成草地派生图，`hex_flat` 在运行时染白色 + {@link BIGMAP_BASE_TILE_FILL_ALPHA}，
+ * 六边格之间保留 1px 缝，沙地底图从缝里透出来形成格线。
+ */
+export const BIGMAP_BASE_TILE_IMAGE_WIDTH = 130;
+export const BIGMAP_BASE_TILE_IMAGE_HEIGHT = 119;
+/**
+ * 基地地皮白色蒙版的填充透明度。
+ *
+ * 白色蒙版比阵营色更亮，150（对局领地格档位）在沙地上太实；按用户反馈降到 80（约 31%），
+ * 背景裂纹与沙色能明显透出来，格缝仍然可读。
+ */
+export const BIGMAP_BASE_TILE_FILL_ALPHA = 80;
 /** 片内可见台面（六边形）尺寸；格距 / 拾取 / 选中描边都按台面，而不是整图外框。 */
 export const BIGMAP_BASE_FACE_WIDTH = HEX_GRID_FACE_WIDTH;
 export const BIGMAP_BASE_FACE_HEIGHT = HEX_GRID_FACE_HEIGHT;
 /** 台面中心比整图中心高出的距离；贴图节点要反向下沉，台面才落在格心上。 */
 export const BIGMAP_BASE_CONTENT_LIFT = HEX_GRID_CONTENT_LIFT;
 /**
- *基地场景的最小画布：设计稿地皮按 126×117 原生尺寸 1:1 展示。
+ *基地场景的最小画布：设计稿地皮按 130×119 原生尺寸 1:1 展示。
  *1280 覆盖 720×1610 的 1282 高浏览区，相机的 `minZoom` 不会被强行压到 0.89。
  */
 const BIGMAP_BASE_MAP_SIZE = 1280;
@@ -34,8 +47,8 @@ export interface IBigMapBaseLayout {
 /**
  *基地格心：直接复用领地/对局的 123×90 台面口径。
  *
- *2026-11-19 蓝湖「大地图(1)」把基地从旧的 235 大格改回原生切片：
- * `img_land_01` 126×117 整图里台面 123×90，列距 92.25、行距 90、相邻列差 45。
+ *2026-11-19 蓝湖「大地图(1)」把基地从旧的 235 大格改回原生切片；
+ *2026-12-07 基地改扁平地皮后，格面仍是 123×90：列距 92.25、行距 90、相邻列差 45。
  * 贴图节点另下沉 {@link BIGMAP_BASE_CONTENT_LIFT}，建筑/拾取/描边全部用台面格心。
  */
 export function buildBigMapBaseLayout(

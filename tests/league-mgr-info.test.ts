@@ -999,7 +999,7 @@ test('E7 联盟信息：`onOpen` 取行数据 → 空则提示并关闭；加入
     // 加入：数组协议 + 防连点 + 成功不关
     assert.ok(/this\.repository\.join\(\[view\.id\], this\)/.test(src), 'join 传的是**数组**');
     assert.ok(/if \(this\.busy\) return;/.test(src) && /this\.busy = true;/.test(src), '要防连点');
-    assert.ok(/if \(result === 'ok'\) return;/.test(src), '成功只 return（不 close）');
+    assert.ok(/if \(result === NetRequestStatus\.Ok\) return;/.test(src), '成功只 return（不 close）');
     assert.ok(!/this\.close\(\)[\s\S]{0,40}repository\.join/.test(src), 'join 前后不该 close');
 });
 
@@ -1010,7 +1010,7 @@ test('E8 ⚠️ `LeagueRepository.join`：逐 id 清洗 + 空早退 + 数组协�
     const body = src.slice(at, at + 600);
     assert.ok(/const id = toIdString\(raw\)/.test(body), '每个 id 都要过 toIdString');
     assert.ok(/if \(id && id !== '0'\) ids\.push\(id\)/.test(body), "空 / '0' 的 id 要丢");
-    assert.ok(/if \(!ids\.length\) return 'failed'/.test(body), '一个合法 id 都没有 ⇒ 早退不发包');
+    assert.ok(/if \(!ids\.length\) return NetRequestStatus\.Failed/.test(body), '一个合法 id 都没有 ⇒ 早退不发包');
     assert.ok(/new RequestUnionJoin\(\{ unionIds: ids \}/.test(body), '走 unionIds 数组协议');
     // 接口上有这个方法
     assert.ok(/join\(unionIds: readonly string\[\], caller\?: object\): Promise<LeagueRequestResult>;/.test(src));

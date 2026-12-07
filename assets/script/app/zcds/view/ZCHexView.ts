@@ -275,11 +275,12 @@ export function zcBuildingWidthRatio(
 /**
  * 主角复活徽标的直径（px，与 `ZCGameHex.prefab` 的 `RespawnBadge` / `Ring` 同值）。
  *
- * 2026-12-04 需求：「图标大小要和生产金币的大小相近，只能略大一点」。产金飘字的金币图标是
- * `ZCGameFloatText.prefab` 的 `GoldIcon` 30×30（`ZCFloatTextView.GOLD_ICON_HALF_SIZE = 15`）
- * ⇒ 徽标取 34：头像 30（与金币等大）、外圈进度环只冒 2px 出来。
+ * 2026-12-04 口径（同事实测截图后修订）：「尺寸应该和生产倒计时的 UI 圈大小相近，略大 10%」。
+ * 生产 / 建造倒计时圈是 `ZCGameHex.prefab` 的 `Cooldown`（`jindu_02` 绿环，**39×40**）⇒
+ * 徽标外径取 **44**（40 × 1.1），头像 `Head` **40**（与生产圈等大）、进度环只冒 2px。
+ * 上一版按「产金飘字的金币图标 30×30」取 34 偏小一档，作废。
  */
-export const RESPAWN_BADGE_SIZE = 34;
+export const RESPAWN_BADGE_SIZE = 44;
 
 /**
  * 徽标可见底边 ↔ 建筑可见顶的间距（px）：2026-12-04「位于基地的上方 2px，不要遮挡基地建筑」。
@@ -501,6 +502,12 @@ interface IZCHexPresentation {
     state: DeepReadonly<ZCHexState>;
     canDevelop: boolean;
     canBuildTower?: boolean;
+    /**
+     * 防御塔点位已被哪一方点亮（`null` / 缺省 = 未解锁或不是塔位）。
+     * 点亮后底色按这一方的阵营色画 —— 与「可开发的中立格按玩家色点亮」同一条口径，
+     * 因为塔位买的是**谁先铺到**，不是所有人都能买（见 `ZCGameModel.towerUnlockOwnerOf`）。
+     */
+    towerUnlockOwner?: ZCFaction | null;
     /** 我方当前金币，用于把买不起的开发价格标红。*/
     playerGold: number;
     cooldown: Readonly<ZCBuildingCooldownState> | null;
@@ -1437,7 +1444,7 @@ export class ZCHexView extends Component {
         const affordable = presentation.playerGold >= state.developmentCost;
         const key = this.contentSignature(state, presentation, canDevelop, affordable, showDevelopable, towerLocked);
         if (key === this.contentKey) return;
-        this.renderTerrain(state, canDevelop);
+        this.renderTerrain(state, canDevelop, presentation.towerUnlockOwner ?? null);
         this.renderContent(state, canDevelop, affordable, presentation.hideNeutralResourceLabel === true,
             showDevelopable, now, presentation.playerGold, presentation.canBuildTower, towerLocked);
         this.contentKey = key;
@@ -2012,12 +2019,16 @@ export class ZCHexView extends Component {
         const towerKey = towerItem?.resourceType === ZCNeutralResourceType.Tower
             ? `${towerLocked}:${presentation.canBuildTower === true}:${presentation.playerGold >= (towerItem.towerCost ?? 0)}`
             : '';
+        // 点亮方进指纹：塔位从「灰色锁面」变成「某一方的地」既不改 `owner` 也不改 `canDevelop`，
+        // 只靠上面那几个键会让底色停在灰色（同 `neutralClaimed` 那条）。
+        const towerUnlockOwner = presentation.towerUnlockOwner ?? 'neutral';
         return `${state.owner}|${this.sweepKey}|${state.state}|${state.building}`
             + `|${state.tileType}|${state.neutralResourceId ?? 0}|${state.towerId ?? 0}|${state.tier}`
             + `|${state.developmentCost}|${state.developmentResolved}|${canDevelop}`
             + `|${affordable}|${presentation.hideNeutralResourceLabel === true}`
             + `|${presentation.boundaryMask ?? 0}|${showDevelopable}`
-            + `|${neutralAwake}|${neutralEffect}|${neutralStatus}|${neutralClaimed}|${towerKey}`;
+            + `|${neutralAwake}|${neutralEffect}|${neutralStatus}|${neutralClaimed}|${towerKey}`
+            + `|${towerUnlockOwner}`;
     }
 
     renderMonsterPatrol(x: number, y: number): void {
@@ -2165,12 +2176,35 @@ export class ZCHexView extends Component {
         const badge = this.respawnBadge;
         if (!badge || !badge.isValid) return;
         const show = !!respawn && state.owner === ZCOwner.Player && state.building !== ZCBuildingType.None;
-        if (badge.active !== show) badge.active = show;
+        const appeared = badge.active !== show;
+        if (appeared) badge.active = show;
         if (!show) return;
+        // 刚显示那一拍先顶一次（本帧别闪）。此后由 `ZCGameRenderWorld.renderDynamic` 在
+        // **角色排序之后**每帧再顶：徽标挂在角色层里，`renderCharacterOrder` 每帧会把单位
+        // 重排到 0..n-1，光靠这里一次会被下一帧挤下去（用户实测：「复活的角色 UI 没在最上层」）。
+        if (appeared) this.raiseRespawnBadge();
         if (this.respawnHead && this.respawnHead.isValid && this.respawnHeadFrame) {
             if (this.respawnHead.spriteFrame !== this.respawnHeadFrame) this.respawnHead.spriteFrame = this.respawnHeadFrame;
         }
         this.advanceCaptainRespawn(respawn.progress, respawn.secondsLeft);
+    }
+
+    /**
+     * 把徽标抬到所在层的末位（最上）。幂等：已经在末位就一次 `setSiblingIndex` 都不写。
+     *
+     * 徽标由 `ZCGameRenderWorld.attachCooldownOverlay` 搬进**角色层**（单位 / 野怪那一层，
+     * 排在棋盘之后）—— 只搬进 `CooldownOverlay` 不够：角色层整层压在棋盘之上，站在基地上的
+     * 主角会把徽标盖住。角色层每帧 `renderCharacterOrder` 会按 y 重排单位，所以本方法要跟着
+     * 每帧在排序**之后**跑一次，光在显示那一拍调一次会被下一帧挤下去。
+     */
+    raiseRespawnBadge(): void {
+        const badge = this.respawnBadge;
+        if (!badge || !badge.isValid) return;
+        const parent = badge.parent;
+        if (!parent || !parent.isValid) return;
+        const last = parent.children.length - 1;
+        if (last < 0 || badge.getSiblingIndex() === last) return;
+        badge.setSiblingIndex(last);
     }
 
     /**
@@ -2194,8 +2228,12 @@ export class ZCHexView extends Component {
         if (!(rect.height > 0) || !Number.isFinite(scale.y)) return;
         const top = position.y + rect.height * scale.y * 0.5;
         const y = zcRespawnBadgeCenterY(top);
-        if (!Number.isFinite(y) || badge.position.y === y) return;
-        badge.setPosition(badge.position.x, y, 0);
+        if (!Number.isFinite(y)) return;
+        // 横坐标一起取建筑的：徽标与 `BuildingIcon` 都挂在棋盘 overlay 层
+        // （见 `ZCGameRenderWorld.attachCooldownOverlay`），同一套棋盘坐标；
+        // 只改 y 会留着上一次的 x —— 换图 / 换局后徽标会横向飘到别的格子上。
+        if (badge.position.x === position.x && badge.position.y === y) return;
+        badge.setPosition(position.x, y, 0);
     }
 
     /**
@@ -2251,17 +2289,22 @@ export class ZCHexView extends Component {
         return this.barTrailAnimating;
     }
 
-    private renderTerrain(state: DeepReadonly<ZCHexState>, canDevelop: boolean): void {
-        // 中立 → 可开发（点了相邻格亮出的购买位）按玩家色染色，与"纯中立"染色不同。
+    private renderTerrain(
+        state: DeepReadonly<ZCHexState>,
+        canDevelop: boolean,
+        towerUnlockOwner: ZCFaction | null = null,
+    ): void {
+        // 中立 → 可开发（点了相邻格亮出的购买位）按玩家色染色，与"纯中立"染色不同；
+        // 已被某一方点亮的防御塔点位同理，只是点亮方可能是敌方（口径在 `territoryTintOwner`）。
         // 纯中立格 `tint.a` 为 0 ⇒ 这一格不显示（口径见 `NEUTRAL_FILL_ALPHA`）。
-        const tint = this.territoryTint(state, canDevelop);
+        const tint = this.territoryTint(state, canDevelop, towerUnlockOwner);
         // 缓存给抬升侧面的半透明涂抹用，避免光效再算一遍归属。
         this.terrainTintColor = tint;
         this.applyGroundGlowTint(tint);
         // 未激活的中立资源点整格换成 `lock_gride` 贴图。
         // 🔴 必须用**纯白**：中立格阵营色 alpha 恒 0，`setSprite` 会直接停用 Sprite
         // （"不画"与"画一张全透明"在 DC 上是两回事）—— 照搬 tint 等于这张图一张都不显示。
-        const locked = this.neutralInactiveTileFrame(state);
+        const locked = this.neutralInactiveTileFrame(state, towerUnlockOwner);
         this.setSprite(this.tileSprite, locked ?? this.tileFrame, locked ? Color.WHITE : tint);
     }
 
@@ -2273,16 +2316,27 @@ export class ZCHexView extends Component {
     /**
      * 未激活中立资源点的地块帧，其余情况返回 null。 两段过渡期不插这张图：结算扫场与扩散波都靠 `tint` 表达「从 A 色走到 B 色」，
      * 换掉 `spriteFrame` 会让这格不参加过渡。
+     *
+     * 已被某一方点亮的防御塔点位（`towerUnlockOwner` 非空）也不插：那时候它不再是「锁着的资源」，
+     * 而是那一方马上要买的下一步 —— 底图要让位给阵营色（需求：「地块颜色要归属解锁它的玩家颜色」）。
      */
-    private neutralInactiveTileFrame(state: DeepReadonly<ZCHexState>): SpriteFrame | null {
+    private neutralInactiveTileFrame(
+        state: DeepReadonly<ZCHexState>,
+        towerUnlockOwner: ZCFaction | null = null,
+    ): SpriteFrame | null {
         if (this.sweepOwner !== null || this.claimWave !== null) return null;
+        if (towerUnlockOwner !== null) return null;
         if (!this.isNeutralResourceInactive(state)) return null;
         return this.neutralResourceFrames
             ? (this.neutralResourceFrames.get(ZC_NEUTRAL_INACTIVE_TILE_ART) ?? null)
             : null;
     }
 
-    private territoryTint(state: DeepReadonly<ZCHexState>, canDevelop: boolean): Color {
+    private territoryTint(
+        state: DeepReadonly<ZCHexState>,
+        canDevelop: boolean,
+        towerUnlockOwner: ZCFaction | null = null,
+    ): Color {
         if (this.sweepOwner !== null) return this.sweepFill(this.sweepOwner, this.sweepMix, this.sweepShimmer);
         // 开局归属扩散：这一格还没轮到时按半区色画（`progress` 0），到了才过渡到战斗底色。
         // 压过下面那条常规口径，因为整盘底色此刻还没回到战斗态 —— 波前只管何时回。
@@ -2295,7 +2349,7 @@ export class ZCHexView extends Component {
             const color = zcRuinsFactionColor(state.owner);
             return new Color(color.r, color.g, color.b, ZCHexView.TERRITORY_FILL_ALPHA);
         }
-        return this.territoryFill(territoryTintOwner(state.owner, canDevelop));
+        return this.territoryFill(territoryTintOwner(state.owner, canDevelop, towerUnlockOwner));
     }
 
     /** 领地填色。`deep` = 取该阵营的深饱和版（`zcDeepFactionColor`），结算扫场铺底用； 常规渲染恒为 `false`，除了扫场没有任何路径会拿到深色。 */
@@ -2507,7 +2561,8 @@ export class ZCHexView extends Component {
         const node = this.iconLabel && this.iconLabel.node;
         if (!node || !node.isValid) return;
         const scale = zcPricePulseScale(progress);
-        if (node.scale.x === scale && node.scale.y === scale) return;
+        // 浮点比较留 1e-4：`setScale` 每次都会标脏，弹跳期每帧写一遍没必要。
+        if (Math.abs(node.scale.x - scale) < 1e-4 && Math.abs(node.scale.y - scale) < 1e-4) return;
         node.setScale(scale, scale, 1);
     }
 

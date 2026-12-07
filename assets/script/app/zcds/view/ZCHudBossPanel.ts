@@ -62,7 +62,7 @@ export function bossHpDrainRatio(from: number, to: number, elapsed: number): num
 /**
  * 波次怪守城（塔防）模式左上角的首领条：骷髅 + `第4/8波` + 头像框 + 名字 + 红血条 + `X4`。
  * 几何、尺寸与全部美术都在 `ZCBossPanel.prefab` 里（蓝湖「BOSS」稿，720×1610），代码只按数据刷「文案 / 头像 / 血量比例」；面板由 `ZCGame` 在守城局实例化并注入数据。
- * 数据口径：血条 = 本波剩余总血量 / 本波总血量（按波聚合）；`X{n}` = `wave.hpRate`；头像与名字 = 当前波那波的怪。
+ * 数据口径：血条 = 本波剩余总血量 / 本波总血量（按波聚合）；`X{n}` = 关卡级倍率 × 本波系数（`ZCDefenceWaveProgress.currentWaveHpRate`）；头像与名字 = 当前波那波的怪。
  * 🔴 头像框 / 名字 / 血条 / 倍率整组只在 **BOSS 波** 显示；非 BOSS 波只留骷髅 + `第N/M波` 徽标。两块文案格式化只服务这块面板，就放在本文件。
  */
 @ccclass('ZCHudBossPanel')

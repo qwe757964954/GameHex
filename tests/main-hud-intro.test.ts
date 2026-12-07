@@ -81,6 +81,25 @@ class FakeUIOpacity {
     node: FakeNode | null = null;
 }
 
+/**
+ * 布局组件替身：`updateAlignment()` 把节点摆到 {@link restingY}（模拟「按当前父级尺寸算出来的落点」）。
+ * 父级撑高的过程在用例里就是改这个数 —— 它一变，下一帧对齐就该落到新位置。
+ */
+class FakeWidget {
+    isValid = true;
+    enabled = true;
+    node: FakeNode | null = null;
+    /** 当前布局给出的静止位 y。 */
+    restingY = 0;
+    alignCount = 0;
+
+    updateAlignment(): void {
+        this.alignCount += 1;
+        if (!this.node) return;
+        this.node.setPosition(this.node.position.x, this.restingY, this.node.position.z);
+    }
+}
+
 class FakeNode {
     isValid = true;
     activeInHierarchy = true;
@@ -190,6 +209,7 @@ function loadIntro(): any {
             Node: FakeNode,
             UIOpacity: FakeUIOpacity,
             Vec3,
+            Widget: FakeWidget,
         },
         'assets/script/app/main/MainHudMotion.ts': { MAIN_HUD_INTRO_PLAN, mainHudIntroProgress, mainHudIntroTotalSeconds },
     });
@@ -443,12 +463,63 @@ test('入场预备：挂载时还没亮出来的模块（门禁未过）在起�
     assert.equal(begin.position.y, -345, '回到它自己亮出来那一刻的位置');
 });
 
+// ------------------------------------- 2c. 位置归布局系统管的模块（底栏）
+
+test('入场收尾：被 Widget 接管位置的模块落到布局当前值，不写挂载时的旧快照', () => {
+    const { prepareMainHudIntro, playMainHudIntro, MainHudIntroPlayer } = loadIntro();
+    const { root, modules } = buildRoot();
+    clockMs = 1_000;
+
+    const bottomHud = modules.get('BottomHud')!;
+    const widget = new FakeWidget();
+    bottomHud.attach(widget);
+    // 挂载当帧：页面根（`ArenaRoot`）还是 prefab 的设计高 1280 ⇒ 底栏落在 −510。
+    widget.restingY = -510;
+    bottomHud.setPosition(0, -510, 0);
+
+    assert.equal(prepareMainHudIntro(root), true);
+    assert.equal(bottomHud.position.y, -550, '起始姿态 = 布局落点 − 自己的入场偏移（−40）');
+
+    // 第一帧 update 之后页面根被撑到实际可见高（720×1598）：真实底边变成 −669。
+    widget.restingY = -669;
+
+    const player = root.getComponent(MainHudIntroPlayer)!;
+    assert.equal(playMainHudIntro(root), true);
+    clockMs += mainHudIntroTotalSeconds() * 1000;
+    player.runScheduled();
+
+    // 🔴 用户 2026-12-04「新手引导结束，UI 适配会偏高」：把 −510 写回去，底栏就悬在
+    //    `BottomNav` 上方 (1598 − 1280) / 2 = 159px。
+    assert.equal(bottomHud.position.y, -669, '收尾必须落到布局按当前父级尺寸算出来的底边');
+    assert.equal(bottomHud.getComponent(FakeUIOpacity)!.opacity, 255, '透明度照旧复位');
+});
+
+test('入场兜底放行：超时那条路也落布局当前值，不写旧快照', () => {
+    const { prepareMainHudIntro, MainHudIntroPlayer } = loadIntro();
+    const { root, modules } = buildRoot();
+    clockMs = 1_000;
+
+    const bottomHud = modules.get('BottomHud')!;
+    const widget = new FakeWidget();
+    bottomHud.attach(widget);
+    widget.restingY = -510;
+    bottomHud.setPosition(0, -510, 0);
+
+    prepareMainHudIntro(root);
+    widget.restingY = -669;
+
+    const player = root.getComponent(MainHudIntroPlayer)!;
+    player.runOnce();
+    assert.equal(bottomHud.position.y, -669, '兜底放行同样按布局落位（否则页面一进来就偏高）');
+    assert.equal(bottomHud.getComponent(FakeUIOpacity)!.opacity, 255);
+});
+
 // ---------------------------------------------------------------- 3. 接线
 
 test('接线：由地图首帧就绪触发，而不是 onLoad', () => {
     const page = readFileSync('assets/script/app/main/MainPage.ts', 'utf8');
     assert.match(page, /EventMgr\.instance\.on\(TerritoryViewEvent\.Presented, this\.onTerritoryPresented, this\)/);
-    assert.match(page, /source !== this\.territoryMap/, '只认本章节地图实例');
+    assert.match(page, /if \(!this\.territoryMap\) return;/, '未挂载领地地图时不触发入场');
     assert.match(page, /playMainHudIntro\(this\.node\)/, '就绪即播各模块入场');
 
     // `onLoad` 里不许直接起播：登录首屏时本页在登录图底下预挂载，那时演完等于白演。

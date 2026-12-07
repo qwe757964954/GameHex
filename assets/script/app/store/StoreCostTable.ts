@@ -70,7 +70,11 @@ export function resolveDrawCost(
 }
 
 /** 铜钱铺的三个档位。 */
-export type StoreCoinBranch = 'free' | 'ad' | 'paid';
+export enum StoreCoinBranch {
+    Free = 'free',
+    Ad = 'ad',
+    Paid = 'paid',
+}
 
 /**
  * 铜钱铺这次点击落在哪一档。参数只收次数，黑市没有免费/广告档时传 0 即可。
@@ -79,9 +83,9 @@ export function resolveCoinBranch(freeTimes: unknown, adTimes: unknown, buyTimes
     const free = toNonNegativeInt(freeTimes);
     const ad = toNonNegativeInt(adTimes);
     const times = Math.max(0, Number(buyTimes) || 0);
-    if (times < free) return 'free';
-    if (times < free + ad) return 'ad';
-    return 'paid';
+    if (times < free) return StoreCoinBranch.Free;
+    if (times < free + ad) return StoreCoinBranch.Ad;
+    return StoreCoinBranch.Paid;
 }
 
 /** 限购判定：limit <= 0 不限购，否则已买次数必须小于上限。 */

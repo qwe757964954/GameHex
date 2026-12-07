@@ -11,6 +11,8 @@ xhdpi `sliceScale=2` 导出的切图是 **1:1 设计像素**（不用再乘 2）
    布局的最终真源是 `assets/resources/ui/territory/TerritoryChestOpen.prefab`
    （Cards/RowTemplate 的 `cc.Layout`、各节点的 `UITransform`/`Widget`）；运行时
    `TerritoryChestOpenPage` 只按列数分行并读取 prefab 的边距/尺寸，不再维护第二份栅格常量。
+   当前 prefab 已被编辑器重存（根高 1280、卡片顶 200、行距 18、模板 inactive），这些值尚未回写脚本；
+   直接重跑会把它们改回旧值，只应在确认后整体重建时执行。
 
 ## 为什么 meta 要脚本写而不是让编辑器导
 
@@ -28,9 +30,11 @@ TerritoryChestOpen   720×1610  Widget 四边拉伸（长屏适配：顶上锚�
 ├── Bg               720×1610  Widget 四边拉伸 + UIOpacity（入场淡入；图在 image/ 根，不进图集）
 ├── Cards            580×401   Widget top=432 / hCenter=0（锚点 0.5,1 = 顶部中心）
 │   ├── RowTemplate  580×185   inactive；cc.Layout 横向（spacingX=8、CONTAINER），页面按列数克隆
-│   └── CardTemplate 139×185   inactive（运行时 instantiate 到行里；渲染序 Frame→Icon→Band→Count）
+│   └── CardTemplate 139×185   inactive（运行时 instantiate 到行里）
 │       ├── Frame    139×185   品质卡框（默认蓝框，运行时按 quality 换 01~04）
+│       ├── UnlockGlow 196×196 柔光（CUSTOM + 关 trim、inactive；压卡框之上、图标之下）
 │       ├── Icon     112×147   y=-3（图标位顶边距卡顶 22）
+│       ├── Spark0..3 30×30    四颗飞散闪点（同贴图、inactive；盖卡面、不盖数量条）
 │       ├── Band     122×29    (-0.5,-70) 数量底条（盖住图标下沿）
 │       └── Count    122×29    (-0.5,-70) 数量文字
 ├── Chest            282×277   Widget bottom=199 / hCenter=-6.5（可见 art 右偏 6.5）
@@ -110,6 +114,12 @@ BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 CANVAS_W = 720
 CANVAS_H = 1610
 CARD_TOP = 432
+
+# 卡片光效（`image/common/cu_star_01`，与卡框同包；尺寸是屏上边长，靠 CUSTOM + trim=false 锁住）
+GLOW_FRAME = "966d35bc-45aa-4421-b2dc-560bfe132f7a@f9941"
+GLOW_SIZE = 196
+SPARK_SIZE = 30
+SPARK_COUNT = 4
 
 
 def uuid_of(seed):
@@ -568,6 +578,8 @@ def build_prefab():
         "icon": None,
         "count": None,
         "opacity": None,
+        "glow": None,
+        "sparks": [],
         "iconMaxUpscale": 2,
     })
     b.prefab_info(card)
@@ -576,9 +588,21 @@ def build_prefab():
     b.sprite(frame, frame_of("chest_open_card_04.png"))
     b.prefab_info(frame)
 
+    # 柔光压卡框之上、图标之下；CUSTOM + 关 trim + 透明，静止态不参与渲染。
+    glow = b.node("UnlockGlow", card, (0, 0), (GLOW_SIZE, GLOW_SIZE), active=False)
+    glow_sprite = b.sprite(glow, GLOW_FRAME, (255, 255, 255, 0))
+    b.prefab_info(glow)
+
     icon = b.node("Icon", card, (0, -3), (112, 147))
     b.sprite(icon, None)
     b.prefab_info(icon)
+
+    # 闪点插在 Icon 之后、Band 之前：盖得住卡面，盖不住数量条。
+    spark_sprites = []
+    for index in range(SPARK_COUNT):
+        spark = b.node("Spark%d" % index, card, (0, 0), (SPARK_SIZE, SPARK_SIZE), active=False)
+        spark_sprites.append(b.sprite(spark, GLOW_FRAME, (255, 255, 255, 0)))
+        b.prefab_info(spark)
 
     band = b.node("Band", card, (-0.5, -70), (122, 29))
     b.sprite(band, frame_of("chest_open_card_band.png"))
@@ -631,6 +655,8 @@ def build_prefab():
     card_body["icon"] = b.ref(frame_sprite_comp(b, icon))
     card_body["count"] = b.ref(count_label)
     card_body["opacity"] = b.ref(card_opacity)
+    card_body["glow"] = b.ref(glow_sprite)
+    card_body["sparks"] = [b.ref(sprite) for sprite in spark_sprites]
 
     return b.items
 

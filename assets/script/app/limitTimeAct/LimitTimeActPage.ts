@@ -10,12 +10,12 @@ import {
     sortGoodsForDisplay,
     sortTasksForDisplay,
     taskPhaseOf,
-    taskProgressText,
+    taskProgressText, LimitTimeGoodsPhase, LimitTimeTaskPhase,
 } from './LimitTimeActTable';
 import { type ILimitTimeActSnapshot, type ILimitTimeGoodsRow, type ILimitTimeTaskRow, LimitTimeTab } from './LimitTimeActTypes';
 import { LIMIT_TIME_TEXTS } from './LimitTimeActTexts';
 import { LimitTimeActItem } from './LimitTimeActItem';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 const TAB_LABEL_COLOR_ON = COMMON_THEME_COLORS.tabLabelOn;
@@ -179,7 +179,7 @@ export class LimitTimeActPage extends PopupBase {
             const goods = row as ILimitTimeGoodsRow;
             const states = this.activeTab === LimitTimeTab.DayGift ? snapshot.data.dayGifts : snapshot.data.limitBuys;
             const remain = goodsRemainOf(goods, states);
-            const soldout = goodsPhaseOf(goods, states) === 'soldout';
+            const soldout = goodsPhaseOf(goods, states) === LimitTimeGoodsPhase.Soldout;
             item.renderGoods({
                 title: goods.title,
                 priceText: String(goods.cost),
@@ -206,13 +206,13 @@ export class LimitTimeActPage extends PopupBase {
 
     private async onTaskClick(task: ILimitTimeTaskRow, snapshot: ILimitTimeActSnapshot): Promise<void> {
         const phase = taskPhaseOf(task, snapshot.data.tasks);
-        if (phase === 'taken') return;
-        if (phase === 'goto') {
+        if (phase === LimitTimeTaskPhase.Taken) return;
+        if (phase === LimitTimeTaskPhase.Goto) {
             // 老端 `ModelTask.TaskGoto(targetType)` 跳对应系统；Demo3.8 跳转链路未接，先提示。
             FW.showTip(LIMIT_TIME_TEXTS.gotoMissing);
             return;
         }
-        if (phase === 'claimable') {
+        if (phase === LimitTimeTaskPhase.Claimable) {
             await this.doClaim(() => this.repo.claimTask(task.resId));
         }
     }
@@ -221,7 +221,7 @@ export class LimitTimeActPage extends PopupBase {
         const snapshot = this.snapshot;
         if (!snapshot) return;
         const states = this.activeTab === LimitTimeTab.DayGift ? snapshot.data.dayGifts : snapshot.data.limitBuys;
-        if (goodsPhaseOf(goods, states) === 'soldout') return;
+        if (goodsPhaseOf(goods, states) === LimitTimeGoodsPhase.Soldout) return;
         const type = this.activeTab === LimitTimeTab.DayGift ? 2 : 3;
         await this.doClaim(() => this.repo.buyGoods(type, goods.resId));
     }

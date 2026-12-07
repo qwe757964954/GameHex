@@ -90,7 +90,11 @@ export const BT_PAGE_ART: Readonly<Record<string, { title: string; headbg: strin
 });
 
 /** 页头三张图的 `part`。 */
-export type BTPageArtPart = 'title' | 'headbg' | 'hero';
+export enum BTPageArtPart {
+    Title = 'title',
+    HeadBg = 'headbg',
+    Hero = 'hero',
+}
 
 /** 页头三张图的文件名。 */
 export function btPageArtName(artKey: string, part: BTPageArtPart): string {

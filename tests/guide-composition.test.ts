@@ -139,7 +139,7 @@ function fixture(
         const output = completedStepId
             ? { kind: 'render', state, completedStepId }
             : { kind: 'render', state };
-        EventMgr.instance.emit(GuideEvent.Output, output, controllerRef!);
+        EventMgr.instance.emit(GuideEvent.Output, output);
     };
     let focus!: (key: string) => { node: object; shape: string } | null;
     const anchors = [
@@ -339,7 +339,7 @@ function fixture(
     // 否则领地页上的每条用例都得先「等地图」（第 23 条的新闸门）。
     // `mapReady=false` 用来复现「结算返回、地图还没出来」那一刻。
     if (page === 'territory' && mapReady) {
-        setImmediate(() => EventMgr.instance.emit(TerritoryViewEvent.Presented, undefined, territoryView));
+        setImmediate(() => EventMgr.instance.emit(TerritoryViewEvent.Presented));
     }
     return { composition, anchors, notifications, revealedCards, scrollLocks, cardTab, territoryTab, mapTile, levelBubble, ShowRewardPage, HeroObtainPage, firstReward, setPopupOpen,
         navBar, topHud, bottomHud, beginGame, gmButton, entryBar, topEntries, topToggle, mainTaskEntry,
@@ -361,7 +361,7 @@ function fixture(
             if (!hudRefs) return;
             Object.assign(hudRefs, { topHud: null, bottomHud: null, beginGame: null, taskEntry: null, topEntries: [] });
         },
-        presentMap: () => EventMgr.instance.emit(TerritoryViewEvent.Presented, undefined, territoryView),
+        presentMap: () => EventMgr.instance.emit(TerritoryViewEvent.Presented),
         openCard(id: string) {
             const popup = new CardUpgradePage(); popup.guideCardId = id;
             setPopupOpen(popup, true);

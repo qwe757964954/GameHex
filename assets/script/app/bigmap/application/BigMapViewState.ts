@@ -56,9 +56,6 @@ export interface IBigMapViewState {
     readonly resources: readonly IBigMapResourceView[];
     readonly plots: readonly IBigMapPlotCellView[];
     readonly plotDetails: ReadonlyMap<number, IBigMapPlotDetailView>;
-    readonly queueNames: ReadonlyMap<number, string>;
-    /** 在建格 → 建筑 id（建造中的格不在 `plots` 的建筑里，画图要靠它）。 */
-    readonly queueBuildingIds: ReadonlyMap<number, number>;
     readonly collectableBuildings: ReadonlySet<number>;
     readonly buildMenu: readonly IBigMapBuildEntryView[];
     /**
@@ -84,13 +81,9 @@ export interface IBigMapViewState {
 export function buildBigMapViewState(model: BigMapModel, ui: IBigMapUiState): IBigMapViewState {
     const plots = model.plotCells();
     const plotDetails = new Map<number, IBigMapPlotDetailView>();
-    const queueNames = new Map<number, string>();
-    const queueBuildingIds = new Map<number, number>();
     for (const plot of plots) {
         const detail = model.plotDetail(plot.hexId);
         if (detail) plotDetails.set(plot.hexId, detail);
-        queueNames.set(plot.hexId, model.buildingNameOfQueueAt(plot.hexId));
-        queueBuildingIds.set(plot.hexId, model.buildingIdOfQueueAt(plot.hexId));
     }
     const cities = new Map(model.allCityViews().map((city) => [city.cityId, city]));
     const monsters = new Map<number, IBigMapMonsterView>();
@@ -104,7 +97,7 @@ export function buildBigMapViewState(model: BigMapModel, ui: IBigMapUiState): IB
         isServerBase: model.isServerBase, actionRecoverSeconds: model.actionRecoverSeconds,
         canHarvest: model.canHarvest, adventureChapter: model.adventureChapter,
         resourceIcons: model.resourceIcons, buildingConfigs: model.buildingConfigs, campConfigs: model.campConfigs,
-        territories: model.territoryRegions(), resources: model.resourceBar(), plots, plotDetails, queueNames, queueBuildingIds,
+        territories: model.territoryRegions(), resources: model.resourceBar(), plots, plotDetails,
         collectableBuildings: new Set(Array.from(model.buildingConfigs.keys()).filter((id) => model.canCollectBuilding(id))),
         buildMenu: model.buildMenu(), queues: model.queues(), queueUnlock: model.queueUnlockInfo(),
         //只有摆放态才算：没选建筑时不必逐格跑 `bigMapCanPlace`（25 次规则判定白跑）。

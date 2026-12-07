@@ -3,9 +3,9 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RECHARGE_TEXTS, formatText } from './GiftTexts';
 import type { IGiftSlotFrame } from './GiftRewardSlot';
 import { RechargeDailyRow, type IRechargeDailyButtonTexts } from './RechargeDailyRow';
-import { RechargeDailyStage, type RechargeStageState } from './RechargeDailyStage';
+import { RechargeDailyStage, RechargeStageState } from './RechargeDailyStage';
 import { RechargeProgressBar } from './RechargeProgressBar';
-import type { RechargeDailyButtonKey } from './RechargeDailyTable';
+import { RechargeDailyButtonKey } from './RechargeDailyTable';
 
 const { ccclass, property } = _decorator;
 
@@ -181,7 +181,7 @@ export class RechargeDailyView extends Component {
         const view = this.stageViews[index];
         if (!view) return;
         // 只有「达标未领」才发请求（未达标 / 已领的格子点了不该发）。
-        if (view.state !== 'claimable') return;
+        if (view.state !== RechargeStageState.Claimable) return;
         this.onClaimAcc?.(this.selectedRound, view.days);
     }
 
@@ -203,8 +203,8 @@ export class RechargeDailyView extends Component {
             const row = this.rowViews[index];
             if (!row) return;
             const round = this.selectedRound;
-            if (row.buttonKey === 'claim') this.onClaimDay?.(round, row.days);
-            else if (row.buttonKey === 'goto') this.onGoto?.(round);
+            if (row.buttonKey === RechargeDailyButtonKey.Claim) this.onClaimDay?.(round, row.days);
+            else if (row.buttonKey === RechargeDailyButtonKey.Goto) this.onGoto?.(round);
         };
 
         const row = this.rowViews[index];

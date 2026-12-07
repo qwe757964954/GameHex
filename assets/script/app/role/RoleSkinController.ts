@@ -2,10 +2,10 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { GameNet } from '../net/GameNet';
-import { NetRequestStatus } from '../../core/types/NetResult';
 import { roleRepository } from './RoleRepository';
-import { RoleSkinEvent, type RoleSkinIntent, type RoleSkinOutput } from './RoleSkinEvents';
+import { RoleSkinEvent, RoleSkinIntent, RoleSkinOutput, type RoleSkinIntentEvent, type RoleSkinOutputEvent } from './RoleSkinEvents';
 import { RoleSkinModel, type RoleSkinTables } from './RoleSkinModel';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export class RoleSkinController extends ControllerBase {
     private model: RoleSkinModel | null = null;
@@ -21,22 +21,21 @@ export class RoleSkinController extends ControllerBase {
         void this.load();
     }
 
-    private onIntent(intent: RoleSkinIntent, source: object): void {
-        if (source !== this.caller) return;
-        if (intent.kind === 'talent') {
-            this.emit({ kind: 'talent' });
+    private onIntent(intent: RoleSkinIntentEvent): void {
+        if (intent.kind === RoleSkinIntent.Talent) {
+            this.emit({ kind: RoleSkinOutput.Talent });
             return;
         }
         if (this.pending) return;
         switch (intent.kind) {
-            case 'retry':
+            case RoleSkinIntent.Retry:
                 void this.load();
                 break;
-            case 'preview':
+            case RoleSkinIntent.Preview:
                 this.model?.select(intent.id);
                 this.render();
                 break;
-            case 'equip':
+            case RoleSkinIntent.Equip:
                 void this.equip();
                 break;
         }
@@ -78,6 +77,7 @@ export class RoleSkinController extends ControllerBase {
             if (status === NetRequestStatus.Ok && usage?.skinId === request.skinId && usage.leadId === request.leadId) {
                 model.applyEquipment(usage);
                 EventMgr.instance.emit(RoleSkinEvent.Equipped, usage.skinId);
+                this.emit({ kind: RoleSkinOutput.Tip, text: '皮肤已切换' });
                 return;
             }
             const info = await roleRepository.loadLeadInfo(this.caller);
@@ -86,13 +86,13 @@ export class RoleSkinController extends ControllerBase {
                 model.applyInfo(info);
                 EventMgr.instance.emit(RoleSkinEvent.Equipped, info.leadSkinSelect?.skinId);
             }
-            if (info?.leadSkinSelect?.skinId !== request.skinId) {
-                this.emit({ kind: 'tip', text: '皮肤使用未确认，请重试' });
-            }
+            const confirmed = info?.leadSkinSelect?.skinId === request.skinId
+                && info.leadSkinSelect.leadId === request.leadId;
+            this.emit({ kind: RoleSkinOutput.Tip, text: confirmed ? '皮肤已切换' : '皮肤使用未确认，请重试' });
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[RoleSkinController] equip', error);
-                this.emit({ kind: 'tip', text: '皮肤使用未确认，请重试' });
+                this.emit({ kind: RoleSkinOutput.Tip, text: '皮肤使用未确认，请重试' });
             }
         } finally {
             this.finish();
@@ -106,10 +106,10 @@ export class RoleSkinController extends ControllerBase {
     }
 
     private render(): void {
-        this.emit({ kind: 'render', state: this.model?.present() ?? null, pending: this.pending });
+        this.emit({ kind: RoleSkinOutput.Render, state: this.model?.present() ?? null, pending: this.pending });
     }
 
-    private emit(output: RoleSkinOutput): void {
-        EventMgr.instance.emit(RoleSkinEvent.Output, output, this);
+    private emit(output: RoleSkinOutputEvent): void {
+        EventMgr.instance.emit(RoleSkinEvent.Output, output);
     }
 }

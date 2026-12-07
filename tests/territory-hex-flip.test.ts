@@ -339,27 +339,32 @@ test('对局的脉冲 + 缩没曲线都来自 core（两边共用模块），且
     assert.doesNotMatch(flip, /hidden:\s*true/, '领地翻格不能进整格隐藏段（会露出棋盘底）');
 });
 
-test('领地的底部发光也用同一份序列帧，位置抵消父节点上移', () => {
+test('领地不再建 GroundGlow：碎裂全程不抬起 ⇒ 恒灭的节点与整目录序列帧一起删除', () => {
     const flip = stripComments(read('assets/script/app/territory/view/TerritoryHexFlip.ts'));
-    assert.match(flip, /setGroundGlowFrames/, '领地播放器要提供序列帧注入入口');
-    assert.match(flip, /HEX_FLIP_GLOW_MASK_OFFSET_Y - fx\.tileLift/,
-        '光带下沿要钉在原格开口（父节点抬多少、Sprite 往下补多少）');
-    assert.match(flip, /hexFlipFoldProgress\(/, '帧序按翻面段进度推导（与对局同一套）');
-    assert.match(flip, /hexFlipGroundGlowStrength\(/, '亮灭判断也要走 core 的共用强度');
-    // ⚠️ 碎裂不抬起 ⇒ 这道光恒灭（强度式子里的抬升项恒 0）—— 它现在只是「关灯 + 复用同一份
-    // 推导」的通道，不是「有东西会亮」的通道。别为了让底光出现去伪造抬升量。
-    assert.doesNotMatch(flip, /hex-ground-glow/, '不再走 shader 版底光');
+    // 底光的强度 / 帧序推导仍然在 core（对局在用），领地这条永远是 0 —— 别再挂节点。
+    assert.doesNotMatch(flip, /GroundGlow|setGroundGlowFrames|groundGlowFrames/,
+        '领地播放器不该再找 GroundGlow 子节点 / 接收序列帧');
+    assert.doesNotMatch(flip, /HEX_FLIP_GLOW_MASK_OFFSET_Y|hexFlipFoldProgress\(|hexFlipGroundGlowStrength\(/,
+        '恒灭通道的位移 / 帧序 / 强度计算一并删掉');
 
-    // 地图格子上的 GroundGlow 子节点由 TerritoryMapView 挂：序列帧必须 RAW（8 帧同画布，尺寸跟帧走）。
     const mapView = stripComments(read('assets/script/app/territory/view/TerritoryMapView.ts'));
-    assert.match(mapView, /new Node\('GroundGlow'\)/, '格子要挂 GroundGlow 子节点');
-    assert.match(mapView, /SizeMode\.RAW/, '序列帧必须 RAW：尺寸由帧决定，别写死高度');
+    assert.doesNotMatch(mapView, /new Node\('GroundGlow'\)/, '400 格不该再预建恒灭的底光节点');
+    assert.doesNotMatch(mapView, /setGroundGlowFrames/, '地图视图不该再暴露底光注入入口');
+
+    const page = stripComments(read('assets/script/app/main/MainTerritoryMap.ts'));
+    assert.doesNotMatch(page, /HEX_GROUND_GLOW_ART_ROOT|setGroundGlowFrames/,
+        '领地页面不该再为一条永不亮的通道加载整个序列帧目录');
+
+    // 只删领地这条「恒灭」通道；对局的脉冲 + 缩没仍在用同一份 core 推导。
+    const battle = stripComments(read('assets/script/app/zcds/view/ZCHexView.ts'));
+    assert.match(battle, /hexFlipGroundGlowStrength\(/, '对局底光不受影响');
+    assert.match(battle, /setGroundGlowFrames/, '对局的序列帧注入入口保留');
 });
 
-test('「新地皮」写在子节点上，池化复用要还原（倍率与显隐都收口）', () => {
+test('「新地皮」写在子节点上；400 格不预建，首次翻格按需挂并池化收口', () => {
     const flip = stripComments(read('assets/script/app/territory/view/TerritoryHexFlip.ts'));
     // 放大写 Reveal 子节点、**不动格根**（格根缩放归对局的缩没段）。
-    assert.match(flip, /TERRITORY_HEX_REVEAL_NODE = 'Reveal'/, '子节点名要导出（视图按它挂）');
+    assert.match(flip, /TERRITORY_HEX_REVEAL_NODE = 'Reveal'/, '子节点名只留一处真源');
     const reveal = /private applyReveal[\s\S]*?\n    \}/.exec(flip);
     assert.ok(reveal, '没读到 applyReveal');
     assert.match(reveal![0], /reveal\.node\.setScale\(/, '放大要写在 Reveal 子节点上');
@@ -370,8 +375,18 @@ test('「新地皮」写在子节点上，池化复用要还原（倍率与显�
     assert.ok(hide, '没读到 hideReveal');
     assert.match(hide![0], /reveal\.node\.setScale\(1, 1, 1\)/, '收起时要还原缩放');
 
+    // 首次播放才建：一张图 400 格，每格预建一个只在点开时用一次的 Sprite 是纯浪费。
+    const ensure = /private ensureReveal[\s\S]*?\n    \}/.exec(flip);
+    assert.ok(ensure, '没读到 ensureReveal（按需挂 Reveal 的唯一入口）');
+    assert.match(ensure![0], /new Node\(TERRITORY_HEX_REVEAL_NODE\)/, '首次翻格才建 Reveal');
+    assert.match(ensure![0], /child\.layer = node\.layer/, '子节点层要跟随格节点（否则摄像机看不到）');
+    assert.match(ensure![0], /addComponent\(UITransform\)/, '脚本造节点必须有 UITransform');
+    assert.match(ensure![0], /trim = false/, 'RAW 也要关裁剪，避免帧内偏移');
+    assert.match(ensure![0], /SizeMode\.RAW/, '尺寸跟帧走');
+    assert.match(flip, /reveal: this\.ensureReveal\(node\)/, 'play 时才建，之后复用');
+
     const mapView = stripComments(read('assets/script/app/territory/view/TerritoryMapView.ts'));
-    assert.match(mapView, /new Node\(TERRITORY_HEX_REVEAL_NODE\)/, '格子要挂 Reveal 子节点');
+    assert.doesNotMatch(mapView, /TERRITORY_HEX_REVEAL_NODE/, 'createHex 不该再给 400 格预建 Reveal');
 });
 
 test('碎裂的接线：一个时长 + 一个换脸点，每帧重写旧 / 新地皮，播完落回新地皮', () => {

@@ -3,7 +3,7 @@ import { _decorator, Button, instantiate, Label, Layout, Node, RichText, SpriteF
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { RoleSkinCard, skinStatus, starsMarkup } from './RoleSkinCard';
-import { RoleSkinEvent, type RoleSkinIntent } from './RoleSkinEvents';
+import { RoleSkinEvent, RoleSkinIntent, type RoleSkinIntentEvent } from './RoleSkinEvents';
 import type { RoleSkinState } from './RoleSkinModel';
 
 const { ccclass, property } = _decorator;
@@ -34,6 +34,7 @@ export class RoleSkinPage extends PopupBase {
     @property(SpriteFrame) assassin: SpriteFrame = null!;
     @property(SpriteFrame) knight: SpriteFrame = null!;
     @property(SpriteFrame) fallback: SpriteFrame = null!;
+    @property(SpriteFrame) defaultSkinIcon: SpriteFrame = null!;
 
     private readonly tiles: RoleSkinCard[] = [];
     private previewPath = '';
@@ -54,18 +55,18 @@ export class RoleSkinPage extends PopupBase {
         this.retry.node.active = !state && !pending;
         if (!state || !preview) return;
 
-        this.count.string = `皮肤收集  ${state.owned}/${state.cards.length}`;
+        this.count.string = `皮肤收集  ${state.owned}/${state.collectible}`;
         this.title.string = preview.name;
         this.status.string = skinStatus(preview);
-        this.stars.string = starsMarkup(preview.star);
+        this.stars.string = preview.isDefault ? '' : starsMarkup(preview.star);
         const attack = `<color=#A5E773>+${state.attackRate}%</color>`;
         const hp = `<color=#A5E773>+${state.hpRate}%</color>`;
         this.bonus.string = `收集加成  │  攻击 ${attack}  生命 ${hp}`;
         this.attack.string = preview.attack;
-        this.skill.string = preview.star ? `等级 Lv.${preview.star}` : '解锁后可用';
+        this.skill.string = preview.isDefault ? '初始外观' : preview.star ? `等级 Lv.${preview.star}` : '解锁后可用';
         this.equip.node.active = state.canEquip;
         this.equip.interactable = !pending;
-        this.equipText.string = pending ? '处理中…' : '使用';
+        this.equipText.string = pending ? '切换中…' : preview.isDefault ? '恢复默认' : '使用';
 
         for (let index = 0; index < state.cards.length; index++) {
             const card = state.cards[index];
@@ -76,7 +77,9 @@ export class RoleSkinPage extends PopupBase {
                 node.setParent(this.cards.node);
                 this.tiles.push(tile);
             }
-            const image = card.model === ASSASSIN_MODEL ? this.assassin : card.model === KNIGHT_MODEL ? this.knight : this.fallback;
+            const image = card.isDefault ? this.defaultSkinIcon
+                : card.model === ASSASSIN_MODEL ? this.assassin
+                    : card.model === KNIGHT_MODEL ? this.knight : this.fallback;
             tile.render(card, image, card.id === preview.id, pending);
             tile.node.active = true;
         }
@@ -101,22 +104,22 @@ export class RoleSkinPage extends PopupBase {
     }
 
     private onPick(id: number): void {
-        this.intent({ kind: 'preview', id });
+        this.intent({ kind: RoleSkinIntent.Preview, id });
     }
 
     private onTalent(): void {
-        this.intent({ kind: 'talent' });
+        this.intent({ kind: RoleSkinIntent.Talent });
     }
 
     private onEquip(): void {
-        this.intent({ kind: 'equip' });
+        this.intent({ kind: RoleSkinIntent.Equip });
     }
 
     private onRetry(): void {
-        this.intent({ kind: 'retry' });
+        this.intent({ kind: RoleSkinIntent.Retry });
     }
 
-    private intent(intent: RoleSkinIntent): void {
-        EventMgr.instance.emit(RoleSkinEvent.Intent, intent, this);
+    private intent(intent: RoleSkinIntentEvent): void {
+        EventMgr.instance.emit(RoleSkinEvent.Intent, intent);
     }
 }

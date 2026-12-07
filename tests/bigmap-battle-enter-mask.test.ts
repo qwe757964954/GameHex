@@ -180,7 +180,6 @@ function pageFixture() {
     page.setBuildMenuVisible = () => {};
     page.refreshAll = () => {};
     EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => { if (event.intent.kind === 'worldTap') taps.push(event.intent.hexId); }, page);
-    page.baseView = { select: () => undefined, setPendingBuilding: () => undefined };
     page.buildPanel = { active: false };
     page.feedback = () => undefined;
     page.refreshInfo = () => undefined;

@@ -1,6 +1,4 @@
-import { easing, Color, Graphics, instantiate, Label, lerp, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3, type HorizontalTextAlignment } from 'cc';
-// `Label.HorizontalAlign` 在引擎声明里是 **静态值**（`static HorizontalAlign: typeof HorizontalTextAlignment`），
-// 不能当类型名用（TS2702）⇒ 参数类型直接写这个枚举。
+import { _decorator, Color, Component, Graphics, instantiate, Label, lerp, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
 import {
     territoryChestBeamAlpha,
     territoryChestBodyFx,
@@ -22,28 +20,16 @@ import {
     type ITerritoryChestSpec,
 } from './TerritoryChestAnimation';
 import type { TerritoryChestTier } from '../model/TerritoryChestTier';
-// 巡逻宝箱胜利结算的读条（比例 / 档位 / 文案 / 颜色全在 model 里判，视图只画）。
-import {
-    TERRITORY_MONSTER_BOX_SETTLE,
-    type ITerritoryMonsterBoxSettleReadout,
-} from '../model/TerritoryMonsterBoxSettle';
+// 巡逻宝箱胜利结算的读条（比例 / 档位 / 文案 / 颜色全在 model 里判，读条组件只画）。
+import type { ITerritoryMonsterBoxSettleReadout } from '../model/TerritoryMonsterBoxSettle';
 // 非钱包类（卡牌碎片等）改道飞向底部卡牌入口，此处复用统一判断函数。
 import { isTerritoryHeroRewardResId } from './TerritoryHeroReward';
 // 建筑归一宽度（唯一真源）：表演里那只箱子必须与地图上静止的那只**同宽**，见 `CHEST_VISIBLE_WIDTH`。
 import { BUILDING_VISIBLE_WIDTH } from './TerritoryStationView';
-import { TerritoryChestViewBinding } from './TerritoryChestViewBinding';
+import { TerritoryChestSettleBarView } from './TerritoryChestSettleBarView';
 import { TERRITORY_CHEST_FX_COLORS } from './TerritoryTheme';
 
-/**
- * 章节宝箱开箱的表现层，三档共用一套节点，参数来自 `view/TerritoryChestAnimation`。
- *
- * prefab 承载固定结构、模板、静态尺寸与节点引用（`TerritoryChestViewBinding`），
- * 代码只做每帧重绘与数据驱动写入：Graphics 光效无法序列化，飞行/喷泉槽位按奖励量实例化。
- * 节点顺序即渲染序：箱体之前的星光/光条/光晕不能被箱子遮住，喷泉位于 Stage 最上层；
- * 光柱与彩虹留在箱体之后，作为从箱口射出的背景光。
- * 镜头推进时本类负责覆盖层，地图缩放由 TerritoryMapView 通过 camera hook 同步。
- * 本类被页面复用，step(dt) 由地图视图推进，不创建 tween。
- */
+const { ccclass, property } = _decorator;
 
 /**
  * 表演里的宝箱**可见宽**（像素）—— 与地图格子上那只静止宝箱**同宽**。
@@ -96,59 +82,96 @@ interface IFlySlot extends IChestParticleSlot {
 }
 
 // ============================================================
-// 巡逻宝箱读条的几何（全部取自 `chest_time_bg.png` 的原生尺寸）
+// 巡逻宝箱读条
 // ============================================================
 
-/** 底槽原生尺寸（`chest_time_bg.png` = 133×16）。 */
-const SETTLE_BAR_WIDTH = 133;
-const SETTLE_BAR_HEIGHT = 16;
-/** 填充药丸的高度 / 内缩：填充图是 129×12 ⇒ 左右各内缩 2、上下各留 2。 */
-const SETTLE_FILL_INSET = 2;
-const SETTLE_FILL_HEIGHT = 12;
 /**
- * 整组放大倍率。
+ * 章节宝箱开箱的表现层（`ui/territory/TerritoryChest.prefab` 的根组件）。
  *
- * 原生 133 宽挂在宝箱（可见宽 84）底下会显得比箱子窄一圈、数字也只有 12px 高；
- * 1.22 之后 ≈162 宽，与参考图里「条比箱子略宽」的比例一致。
+ * 节点树、模板、静态尺寸与引用都在 prefab / Inspector 里；代码只做每帧重绘与数据驱动写入：
+ * Graphics 光效无法序列化，飞行 / 喷泉槽位按奖励量从模板实例化。
+ * 读条是独立的 `TerritoryChestSettleBar.prefab`（`TerritoryChestSettleBarView`），
+ * 以 prefab 实例嵌在 `Stage` 下，本类只把 `origin` / `zoom` / 进度转给它。
+ * 节点顺序即渲染序：箱体之前的星光/光条/光晕不能被箱子遮住，喷泉位于 Stage 最上层；
+ * 光柱与彩虹留在箱体之后，作为从箱口射出的背景光。
+ * 镜头推进时本类负责覆盖层，地图缩放由 TerritoryMapView 通过 camera hook 同步。
+ * `step(dt)` 由地图视图推进（必须与地图缩放同一帧），不创建 tween。
  */
-const SETTLE_BAR_SCALE = 1.22;
-/** 条心到箱口的垂直距离（逻辑 px，负 = 下方）。箱子可见高 67 ⇒ 底沿约 -34，留 ~24px 缝。 */
-const SETTLE_BAR_OFFSET_Y = -58;
-/** 档位文案与条之间的间距。 */
-const SETTLE_LABEL_GAP = 13;
-/** 百分比数字与条右端的间距。 */
-const SETTLE_PERCENT_GAP = 9;
-/** 百分比数字的文本框宽（只用于排版，不裁剪；「627%」在 18px 下约 46px）。 */
-const SETTLE_PERCENT_WIDTH = 96;
+@ccclass('TerritoryChestView')
+export class TerritoryChestView extends Component {
+    // ------------------------------------------------------------
+    // prefab 引用（Inspector 里配；`TerritoryChest.prefab` 是唯一真源）
+    // ------------------------------------------------------------
 
-export class TerritoryChestView {
-    /** 页面坐标系的根节点（`active = false` = 整套收起）。 */
-    readonly node: Node;
-    private readonly backdrop: Graphics;
-    private readonly beam: Graphics;
-    private readonly rainbow: Graphics;
-    private readonly stage: Node;
-    private readonly stars: Graphics;
-    private readonly rays: Graphics;
-    private readonly glow: Graphics;
-    private readonly chest: Node;
-    /** 宝箱美术（**一张图换帧**：闭合 → 开盖，见 `ITerritoryChestArt`）。 */
-    private readonly chestArt: Node;
-    private readonly chestSprite: Sprite;
-    private readonly chestTransform: UITransform;
-    /** 收尾淡出（与所有光效共用一个系数，见 `territoryChestTailFade`）。 */
-    private readonly chestOpacity: UIOpacity;
-    private readonly fountain: Node;
-    private readonly flyLayer: Node;
-    /** 飞向资源栏粒子的模板（`Fly/FlySlot`，prefab 里配好图标 + 数量文字 + 描边；代码只实例化）。 */
-    private readonly flyTemplate: Node;
-    /** 开箱喷泉粒子的模板（`Fountain/FountainSlot`，prefab 里配好 46×46 + Sprite + UIOpacity）。 */
-    private readonly fountainTemplate: Node;
+    @property({ type: UITransform, group: '根节点', tooltip: '根节点 UITransform：按视口写覆盖层尺寸' })
+    rootTransform: UITransform = null!;
+
+    @property({ type: Graphics, group: '绘制层', tooltip: 'Backdrop：暗角' })
+    backdrop: Graphics = null!;
+
+    @property({ type: Graphics, group: '绘制层', tooltip: 'Beam：光柱 / 落点光环' })
+    beam: Graphics = null!;
+
+    @property({ type: Graphics, group: '绘制层', tooltip: 'Rainbow：六段彩虹光束' })
+    rainbow: Graphics = null!;
+
+    @property({ type: Graphics, group: '绘制层', tooltip: 'Stars：四角星光' })
+    stars: Graphics = null!;
+
+    @property({ type: Graphics, group: '绘制层', tooltip: 'Rays：金色放射光条' })
+    rays: Graphics = null!;
+
+    @property({ type: Graphics, group: '绘制层', tooltip: 'Glow：箱口光晕' })
+    glow: Graphics = null!;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'Stage：镜头层（光效 / 宝箱 / 喷泉的父节点）' })
+    stage: Node = null!;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'Chest：动画缩放层' })
+    chest: Node = null!;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'ChestArt：宝箱美术（一张图换帧）' })
+    chestArt: Node = null!;
+
+    @property({ type: Sprite, group: '节点引用', tooltip: 'ChestArt 的 Sprite' })
+    chestSprite: Sprite = null!;
+
+    @property({ type: UITransform, group: '节点引用', tooltip: 'ChestArt 的 UITransform（按帧 rect 写尺寸）' })
+    chestTransform: UITransform = null!;
+
+    @property({ type: UIOpacity, group: '节点引用', tooltip: 'Chest 的 UIOpacity（收尾淡出）' })
+    chestOpacity: UIOpacity = null!;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'Fountain：喷泉粒子的父节点' })
+    fountain: Node = null!;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'Fly：飞向资源栏粒子的父节点' })
+    flyLayer: Node = null!;
+
+    @property({ type: Node, group: '模板', tooltip: 'Fly/FlySlot：飞行粒子模板（active=false）' })
+    flyTemplate: Node = null!;
+
+    @property({ type: Node, group: '模板', tooltip: 'Fountain/FountainSlot：喷泉粒子模板（active=false）' })
+    fountainTemplate: Node = null!;
+
+    @property({ type: Node, group: '巡逻读条', tooltip: 'Stage 里的读条 prefab 实例根节点（自身 initial active=false）' })
+    settleBarNode: Node = null!;
+
+    @property({ group: '飞行', tooltip: '飞行默认落点距屏幕上沿（像素）；页面可再用 setCatchPoint 覆盖' })
+    catchTopInset = 46;
 
     private readonly fountainSlots: IChestParticleSlot[] = [];
     private readonly flySlots: IFlySlot[] = [];
 
-    private readonly size: { width: number; height: number };
+    /**
+     * 读条组件：在 `mount()` 里从 {@link settleBarNode} 解出。
+     *
+     * 读条是**嵌套**的 prefab 实例，父 prefab 无法直接序列化实例内部组件的引用
+     * （Inspector 里也只能拖到实例根节点），所以这里存 Node、运行时取组件。
+     */
+    private settleBar: TerritoryChestSettleBarView = null!;
+
+    private readonly size = { width: 1, height: 1 };
     /** 飞向的落点（页面坐标系）。页面可改；默认屏幕顶部中央。 */
     private catchX = 0;
     private catchY = 0;
@@ -234,69 +257,25 @@ export class TerritoryChestView {
     // 巡逻宝箱胜利结算的读条（可选：只有巡逻宝箱那一路会传 readout）
     // ------------------------------------------------------------
 
-    /** 读条整组（挂在 `stage` 里 ⇒ 跟着镜头推近一起走）。 */
-    private settleBar: Node | null = null;
-    private settleBarOpacity: UIOpacity | null = null;
-    /** 填充（每帧重绘的圆角药丸；颜色随档位变）。 */
-    private settleBarFill: Graphics | null = null;
-    /** 百分比（`50%`）与档位文案（`不错`）。 */
-    private settlePercentLabel: Label | null = null;
-    private settleTierLabel: Label | null = null;
-    /** 底槽贴图（`chest_time_bg`：战斗掉落宝箱那条进度条的底）。 */
-    private settleTrack: Sprite | null = null;
-    private settleTrackFrame: SpriteFrame | null = null;
-    /** 本场要读的数字；`null` = 不画条（普通固定格宝箱）。 */
+    /** 本场要读的数字；`null` = 不画条（普通固定格宝箱）。读条自身在 `settleBar` 里。 */
     private settleReadout: ITerritoryMonsterBoxSettleReadout | null = null;
-    /** 本场读条已经画到的比例（0~1），每帧只往前推、不回退。 */
-    private settleFillShown = 0;
 
     /**
-     * @param root `ui/territory/TerritoryChest.prefab` 的实例（页面 instantiate 后传进来）；
-     * 节点树、模板、静态尺寸与引用全在 prefab（`TerritoryChestViewBinding`），
-     * 本类只按 model 的时间轴写每帧状态；Graphics 的绘制指令无法序列化，仍留在代码里。
+     * 由页面在 instantiate 之后调一次：把覆盖层撑到视口大小，并给出飞行默认落点。
+     *
+     * 不用 `onLoad`：视口尺寸由 `TerritoryMapView` 算好后传进来（它比 prefab 更清楚安全区），
+     * 也不依赖组件激活时机（根节点默认 `active=false`）。
      */
-    constructor(root: Node, size: { width: number; height: number }) {
-        this.size = { width: Math.max(1, size.width), height: Math.max(1, size.height) };
-        const { width, height } = this.size;
-        this.node = root;
-        const binding = root.getComponent(TerritoryChestViewBinding);
-        if (!binding) throw new Error('TerritoryChest.prefab 缺 TerritoryChestViewBinding');
-        binding.rootTransform.setContentSize(width, height);
-        root.active = false;
+    mount(size: { width: number; height: number }): void {
+        this.size.width = Math.max(1, size.width);
+        this.size.height = Math.max(1, size.height);
+        this.rootTransform.setContentSize(this.size.width, this.size.height);
         this.catchX = 0;
-        this.catchY = height / 2 - binding.catchTopInset;
-
-        this.backdrop = binding.backdrop;
-        this.stage = binding.stage;
-        // 光柱 / 彩虹挂在**镜头层**里：镜头推近时宝箱会被挪到屏幕中央，
-        // 这两样要是留在 Root，就会与箱子脱开、杵在原格上。它们本来就是"从箱口射出来"的，
-        // 跟着箱子一起放大才对。
-        this.beam = binding.beam;
-        this.rainbow = binding.rainbow;
-        this.stars = binding.stars;
-        this.rays = binding.rays;
-        this.glow = binding.glow;
-        this.chest = binding.chest;
-        // 宝箱本体的透明度：只在**收尾淡出**时被写（`territoryChestTailFade`）。
-        // 挂在 `Chest` 而不是 `ChestArt` 上：光晕/爆点这些兄弟节点各自算 alpha，
-        // 分成两层写会出现「箱子已经没了、光晕还亮着」。
-        this.chestOpacity = binding.chestOpacity;
-        // 一张图换帧：不再拆箱体/箱盖 —— 闭合与开盖是两张成品图，
-        // 中间帧由 `tools/gen_chest_open_frames.py` 烘焙，运行时只按帧号换 `spriteFrame`。
-        //
-        // 缩放要分两层：`Chest` 收**动画**缩放（弹出 / 蓄力挤压），`ChestArt` 收**基准**缩放
-        // （把美术缩到 `CHEST_VISIBLE_WIDTH`）。合成一层的话 `applyChest` 每帧写死
-        // `setScale(fx.scale, …)` 会把基准覆盖掉，宝箱瞬间缩成 1:1 像素。
-        this.chestArt = binding.chestArt;
-        this.chestSprite = binding.chestSprite;
-        this.chestTransform = binding.chestTransform;
-        this.fountain = binding.fountain;
-        this.flyLayer = binding.flyLayer;
-        // 飞向栏位 / 喷泉的粒子模板：图标、数量文字、描边与静态尺寸都在 prefab 里配
-        // （`Fly/FlySlot`、`Fountain/FountainSlot`，active=false），
-        // `ensureFlySlots` / `ensureFountainSlots` 只负责实例化 + 按奖励量布局。
-        this.flyTemplate = binding.flyTemplate;
-        this.fountainTemplate = binding.fountainTemplate;
+        this.catchY = this.size.height / 2 - this.catchTopInset;
+        const settleBar = this.settleBarNode.getComponent(TerritoryChestSettleBarView);
+        if (!settleBar) throw new Error('TerritoryChest.prefab 的读条实例缺 TerritoryChestSettleBarView 组件');
+        this.settleBar = settleBar;
+        if (this.node.active) this.node.active = false;
     }
 
     /** 注入宝箱美术（页面在资源就绪后调一次）。 */
@@ -386,140 +365,23 @@ export class TerritoryChestView {
      * 「样式一致」指的就是这一张 —— 别另画一套胶囊。
      */
     setSettleBarArt(frame: SpriteFrame | null): void {
-        this.settleTrackFrame = frame;
-        if (this.settleTrack?.isValid) this.settleTrack.spriteFrame = frame;
+        this.settleBar.setArt(frame);
     }
 
     /**
-     * 建读条整组（懒建、幂等）。节点全部运行时生成，**prefab 不用动**。
+     * 把读条推进一帧。
      *
-     * 挂在 `stage` 里：镜头推近时条跟着宝箱一起走（挂在根上会留在原地，
-     * 宝箱飞到屏幕中央、条还杵在格子上）。字号靠每帧反向缩放拉回来。
-     */
-    private ensureSettleBar(): Node {
-        if (this.settleBar?.isValid) return this.settleBar;
-        const bar = new Node('SettleBar');
-        bar.layer = this.stage.layer;
-        bar.setParent(this.stage);
-        bar.addComponent(UITransform).setContentSize(SETTLE_BAR_WIDTH, SETTLE_BAR_HEIGHT);
-        this.settleBarOpacity = bar.addComponent(UIOpacity);
-
-        const track = new Node('Track');
-        track.layer = bar.layer;
-        track.setParent(bar);
-        track.addComponent(UITransform).setContentSize(SETTLE_BAR_WIDTH, SETTLE_BAR_HEIGHT);
-        const trackSprite = track.addComponent(Sprite);
-        trackSprite.type = Sprite.Type.SIMPLE;
-        trackSprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        trackSprite.spriteFrame = this.settleTrackFrame;
-        this.settleTrack = trackSprite;
-
-        const fill = new Node('Fill');
-        fill.layer = bar.layer;
-        fill.setParent(bar);
-        fill.addComponent(UITransform).setContentSize(
-            SETTLE_BAR_WIDTH - SETTLE_FILL_INSET * 2,
-            SETTLE_FILL_HEIGHT,
-        );
-        this.settleBarFill = fill.addComponent(Graphics);
-
-        // 百分比贴在条的**右端外侧**：锚点必须是 (0, .5)（左中），否则 133 宽的文本框
-        // 以中心为轴铺开，左对齐的「50%」会从条心开始写，一半压在填充上。
-        this.settlePercentLabel = this.createSettleLabel(
-            bar, 'Percent', SETTLE_BAR_WIDTH / 2 + SETTLE_PERCENT_GAP, 0,
-            Label.HorizontalAlign.LEFT, SETTLE_PERCENT_WIDTH, 0);
-        this.settleTierLabel = this.createSettleLabel(
-            bar, 'Tier', 0, -(SETTLE_BAR_HEIGHT / 2 + SETTLE_LABEL_GAP), Label.HorizontalAlign.CENTER);
-
-        bar.active = false;
-        this.settleBar = bar;
-        return bar;
-    }
-
-    /**
-     * 读条上的一个字（白字 + 深色描边：格子是亮绿草地，纯白字压不住）。
-     *
-     * @param anchorX `0` = 左中锚（文本框整体从节点位置向右铺，用于「贴在条右端外侧」的
-     * 百分比）；缺省 `0.5` = 居中（档位文案）。
-     */
-    private createSettleLabel(
-        parent: Node,
-        name: string,
-        x: number,
-        y: number,
-        align: HorizontalTextAlignment,
-        width = SETTLE_BAR_WIDTH,
-        anchorX = 0.5,
-    ): Label {
-        const node = new Node(name);
-        node.layer = parent.layer;
-        node.setParent(parent);
-        const transform = node.addComponent(UITransform);
-        transform.setContentSize(width, 24);
-        transform.setAnchorPoint(anchorX, 0.5);
-        node.setPosition(x, y, 0);
-        const label = node.addComponent(Label);
-        label.horizontalAlign = align;
-        label.verticalAlign = Label.VerticalAlign.CENTER;
-        label.fontSize = 18;
-        label.lineHeight = 20;
-        label.isBold = true;
-        label.overflow = Label.Overflow.NONE;
-        label.color = new Color(255, 255, 255, 255);
-        label.enableOutline = true;
-        label.outlineColor = new Color(46, 32, 14, 255);
-        label.outlineWidth = 2;
-        return label;
-    }
-
-    /**
-     * 画读条（位置 / 反向缩放 / 填充 / 文案）。
-     *
-     * 没有 readout ⇒ 整组收起（普通固定格宝箱走这条路，一个节点都不建）。
+     * 没有 readout ⇒ 收起（普通固定格宝箱走这条路）。进度缓动、填充与文案都在
+     * `TerritoryChestSettleBarView.render` 里，这里只给 `origin` / `zoom` / 收尾系数 ——
+     * 两块表现必须用同一个镜头值，否则条和箱子会不同步。
      */
     private applySettleBar(t: number): void {
         const readout = this.settleReadout;
-        const bar = readout ? this.ensureSettleBar() : this.settleBar;
-        if (!bar?.isValid) return;
         if (!readout) {
-            if (bar.active) bar.active = false;
+            this.settleBar.hide();
             return;
         }
-        if (!bar.active) bar.active = true;
-        // 反向缩放：stage 被镜头放大 k 倍，条要除回去才保持原大小（否则弱档 / 强档字号差一倍）。
-        const zoom = Math.max(0.001, this.stage.scale.x);
-        const scale = SETTLE_BAR_SCALE / zoom;
-        bar.setScale(scale, scale, 1);
-        // 纵向偏移也要除一次：`stage` 的缩放会把**子节点的局部位移**一起放大，
-        // 只除自己的 scale 的话强档（k=2.3）条会被甩到箱子下面 133px 处。
-        bar.setPosition(this.origin.x, this.origin.y + SETTLE_BAR_OFFSET_Y / zoom, 0);
-        if (this.settleBarOpacity) {
-            const fade = Math.max(0, Math.min(1, this.tailFade));
-            this.settleBarOpacity.opacity = Math.round(255 * fade);
-        }
-        // 读条：`readSeconds` 内爬到目标值，之后定住；收尾跟着整场一起淡。
-        const seconds = TERRITORY_MONSTER_BOX_SETTLE.readSeconds;
-        const progress = seconds > 0 ? Math.min(1, Math.max(0, t / seconds)) : 1;
-        const eased = easing.quadOut(progress);
-        this.settleFillShown = readout.fill * eased;
-        this.drawSettleFill(readout);
-        if (this.settlePercentLabel) this.settlePercentLabel.string = `${Math.round(readout.percent * eased)}%`;
-        if (this.settleTierLabel) this.settleTierLabel.string = readout.label;
-    }
-
-    /** 填充药丸：左对齐往右长，最小宽度给一个圆角直径（短条才不会读成一个点）。 */
-    private drawSettleFill(readout: ITerritoryMonsterBoxSettleReadout): void {
-        const g = this.settleBarFill;
-        if (!g) return;
-        const full = SETTLE_BAR_WIDTH - SETTLE_FILL_INSET * 2;
-        g.clear();
-        const ratio = Math.max(0, Math.min(1, this.settleFillShown));
-        if (ratio <= 0) return;
-        const width = Math.max(SETTLE_FILL_HEIGHT, full * ratio);
-        this.scratchColor.set(readout.rgb[0], readout.rgb[1], readout.rgb[2], 255);
-        g.fillColor = this.scratchColor;
-        g.roundRect(-full / 2, -SETTLE_FILL_HEIGHT / 2, width, SETTLE_FILL_HEIGHT, SETTLE_FILL_HEIGHT / 2);
-        g.fill();
+        this.settleBar.render(readout, t, this.tailFade, this.origin, this.stage.scale.x);
     }
 
     /**
@@ -555,10 +417,8 @@ export class TerritoryChestView {
         this.seed = (this.seed + 1) | 0;
         this.elapsed = 0;
         this.onDone = onDone ?? null;
-        // 读条归零重来：上一场的 50% 不能带进这一场的第一帧。
+        // 读条归零重来：上一场的 50% 不能带进这一场的第一帧（进度按 `elapsed` 重算）。
         this.settleReadout = readout ?? null;
-        this.settleFillShown = 0;
-        if (!this.settleReadout && this.settleBar?.isValid && this.settleBar.active) this.settleBar.active = false;
         // 落地通知是**每场一次**：上一场同一资源已经通知过，不能带过来把这一场的第一枚吞掉。
         this.landedResIds.clear();
         this.flyStartFired = false;

@@ -198,7 +198,7 @@ interface ISkillFixture {
 
 /**
  * 加载真实 CardSkillController，只替换引擎与外部 I/O；ControllerBase 用真实类，
- * 不复制框架逻辑。输出经 `CardPopupEvent.SkillOutput` 按 `source === controller` 接收。
+ * 不复制框架逻辑。输出经 `CardPopupEvent.SkillOutput` 接收。
  */
 function makeSkillController(options: {
     heroId?: number;
@@ -261,8 +261,7 @@ function makeSkillController(options: {
             EventMgr.instance.offTarget(observer);
         },
     };
-    EventMgr.instance.on(CardPopupEvent.SkillOutput, (output: CardSkillOutputEvent, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(CardPopupEvent.SkillOutput, (output: CardSkillOutputEvent) => {
         switch (output.kind) {
             case 'render':
                 fixture.onRender(output.state);

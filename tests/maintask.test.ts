@@ -812,9 +812,9 @@ test('E8b 入口：快照没到 / 没配任务时点击也要开面板（8-1 强
 test('E9 入口：领奖三态提示齐备、有防连点', () => {
     const body = methodBody(ENTRY_SRC, 'claim');
     assert.ok(body.includes('this.busy'), '缺 busy 防连点');
-    assert.ok(body.includes("'ok'"), "缺 'ok' 分支");
-    assert.ok(body.includes("'offline'") && body.includes('offlineWarn'),
-        "'offline' 必须与 'failed' 分开提示（一个包都没发 ≠ 服务端拒绝）");
+    assert.ok(body.includes('NetRequestStatus.Ok'), "缺 NetRequestStatus.Ok 分支");
+    assert.ok(body.includes('NetRequestStatus.Offline') && body.includes('offlineWarn'),
+        "NetRequestStatus.Offline 必须与 'failed' 分开提示（一个包都没发 ≠ 服务端拒绝）");
     assert.ok(body.includes('claimFailed'), "缺 'failed' 分支");
 });
 

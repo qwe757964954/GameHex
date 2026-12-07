@@ -18,6 +18,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as hexGridLayout from '../assets/script/core/hex/HexGridLayout';
 import * as shakePresentation from '../assets/script/core/hex/ShakePresentation';
+import * as zcGameTypes from '../assets/script/app/zcds/model/ZCGameTypes';
 import * as zcMapConfig from '../assets/script/app/zcds/model/ZCMapConfig';
 import * as zcPresentationQueue from '../assets/script/app/zcds/model/ZCBattlePresentationQueue';
 import { assetPath } from './helpers/asset-paths';
@@ -264,6 +265,7 @@ function loadZCGameViewUtil(): {
             }
             if (name === '../../../core/hex/HexGridLayout') return hexGridLayout;
             if (name === '../../../core/hex/ShakePresentation') return shakePresentation;
+            if (name === '../model/ZCGameTypes') return zcGameTypes;
             if (name === '../model/ZCMapConfig') return zcMapConfig;
             if (name === '../model/ZCBattlePresentationQueue') return zcPresentationQueue;
             throw new Error(`未预期依赖 ${name}`);

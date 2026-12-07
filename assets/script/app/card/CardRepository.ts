@@ -6,7 +6,7 @@ import { itemDetailRepository } from '../itemdetail/ItemDetailRepository';
 import type { PostLoginIdentity } from '../loading/PostLoginContract';
 import { readRoleRow } from '../main/MainRoleRow';
 import { GameNet } from '../net/GameNet';
-import { toCount } from '../net/RequestGuard';
+import { toCount, NetRequestStatus } from '../net/RequestGuard';
 import { getPlayerDeck, setCardRarityMeta } from '../zcds/model/ZCCombatCatalog';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from './CardArtConfig';
 import { cardArtProvider, type ICardDetailArt } from './CardArtProvider';
@@ -636,8 +636,8 @@ export class RuntimeCardRepository implements ICardRepository {
                 { tag: 'CardRepository' },
             );
             if (this.heroes !== heroes) return { kind: UpgradeHeroResult.Failed };
-            if (status === 'offline') return { kind: UpgradeHeroResult.Offline };
-            if (status !== 'ok' || !response) return { kind: UpgradeHeroResult.Failed };
+            if (status === NetRequestStatus.Offline) return { kind: UpgradeHeroResult.Offline };
+            if (status !== NetRequestStatus.Ok || !response) return { kind: UpgradeHeroResult.Failed };
         } catch (error) {
             console.warn('[CardRepository] 升级请求失败', error);
             return { kind: UpgradeHeroResult.Failed };
@@ -670,8 +670,8 @@ export class RuntimeCardRepository implements ICardRepository {
                 { tag: 'CardRepository' },
             );
             if (this.heroes !== heroes) return { kind: UpgradeHeroSkillResult.Failed };
-            if (status === 'offline') return { kind: UpgradeHeroSkillResult.Offline };
-            if (status !== 'ok' || !response) return { kind: UpgradeHeroSkillResult.Failed };
+            if (status === NetRequestStatus.Offline) return { kind: UpgradeHeroSkillResult.Offline };
+            if (status !== NetRequestStatus.Ok || !response) return { kind: UpgradeHeroSkillResult.Failed };
         } catch (error) {
             console.warn('[CardRepository] 技能升级请求失败', error);
             return { kind: UpgradeHeroSkillResult.Failed };
@@ -717,6 +717,16 @@ export class RuntimeCardRepository implements ICardRepository {
         const infos = cached === null ? await heroes.fetchPvpHeroInfos() : cached;
         if (this.heroes !== heroes) return new Map();
         return this.levels(infos);
+    }
+
+    /** 读取单张卡当前确认等级；英雄会话未就绪或服务端列表不可用时返回 null。 */
+    async loadHeroLevel(heroId: number): Promise<number | null> {
+        const heroes = this.heroes;
+        if (!heroes) return null;
+        const cached = heroes.getCachedPvpHeroInfos() ?? null;
+        const infos = cached === null ? await heroes.fetchPvpHeroInfos() : cached;
+        if (this.heroes !== heroes || infos === null) return null;
+        return infos.find((info) => info.heroId === heroId)?.level ?? 0;
     }
 
     /**

@@ -9,6 +9,7 @@ import type { ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueReward, ILeagueTaskRowView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { LeagueTaskState } from './LeagueTable';
 
 const { ccclass, property } = _decorator;
 
@@ -102,9 +103,9 @@ export class LeagueTaskRow extends Component {
 
         this.titleLabel.string = view.title;
 
-        const canReward = view.state === 'canReward';
-        const undone = view.state === 'undone';
-        const rewarded = view.state === 'rewarded';
+        const canReward = view.state === LeagueTaskState.CanReward;
+        const undone = view.state === LeagueTaskState.Undone;
+        const rewarded = view.state === LeagueTaskState.Rewarded;
 
         this.renderReward(this.rewardSlot, view.rewards[0] ?? null, art);
         this.renderReward(this.rewardSlot1, view.rewards[1] ?? null, art);

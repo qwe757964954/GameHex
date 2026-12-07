@@ -244,15 +244,20 @@ test('预制体：RespawnBadge 挂在 ZCGameHex 下，环是 FILLED RADIAL，头
     assert.equal(head._isTrimmedMode, false, 'CUSTOM Sprite 必须关 trim（AGENTS 约定）');
     assert.ok(assetExists('image/gameui/tx_01.png'), '缺 tx_01.png');
 
-    // 尺寸口径（2026-12-04）：「图标大小要和生产金币的大小相近，只能略大一点」——
-    // 产金飘字的金币图标 30×30 ⇒ 头像 30（等大）、环 34（只冒 2px 出来），原值 92 / 80。
+    // 尺寸口径（2026-12-04 实测后修订）：「和生产倒计时的 UI 圈大小相近，略大 10%」——
+    // 生产 / 建造倒计时圈是 `Cooldown`（`jindu_02` 绿环，39×40）⇒ 徽标外径 44、头像 40。
+    // 上一版按「产金金币图标 30×30」取的 34/30 偏小一档，已作废。
     const uitOf = (nodeIndex: number) => prefab[nodeIndex]._components
         .map((c: any) => prefab[c.__id__])
         .find((c: any) => c.__type__ === 'cc.UITransform')._contentSize;
-    assert.equal(uitOf(badge.index).width, 34, '徽标框 34（含环）');
-    assert.equal(uitOf(ringNode).width, 34, '进度环 34');
-    assert.equal(uitOf(headNode).width, 30, '头像 30 = 产金金币图标的尺寸');
-    assert.equal(uitOf(seconds.node.__id__).width, 34, '数字框不能比环宽，否则溢出');
+    const cooldownNode = byType('cc.Node').find((entry: any) => entry.o._name === 'Cooldown');
+    const cooldownUit = prefab[(cooldownNode.o._components as any[])
+        .find((c: any) => prefab[c.__id__].__type__ === 'cc.UITransform').__id__];
+    assert.equal(cooldownUit._contentSize.height, 40, '判据前提：生产倒计时圈（Cooldown）高 40');
+    assert.equal(uitOf(badge.index).width, 44, '徽标框 44 = 生产圈 40 × 1.1');
+    assert.equal(uitOf(ringNode).width, 44, '进度环 44');
+    assert.equal(uitOf(headNode).width, 40, '头像 40 = 生产倒计时圈等大');
+    assert.equal(uitOf(seconds.node.__id__).width, 44, '数字框不能比环宽，否则溢出');
 });
 
 /**
@@ -264,13 +269,13 @@ test('落点纯函数：徽标圆心 = 建筑顶 + 2px + 半个徽标，脏值�
     const mod = load('./ZCHexView');
     const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9;
 
-    assert.equal(mod.RESPAWN_BADGE_SIZE, 34, '徽标直径与 prefab 同步');
+    assert.equal(mod.RESPAWN_BADGE_SIZE, 44, '徽标直径与 prefab 同步（生产圈 40 × 1.1）');
     assert.equal(mod.RESPAWN_BADGE_GAP, 2, '需求：基地上方 2px');
-    assert.ok(near(mod.zcRespawnBadgeCenterY(46.8), 46.8 + 2 + 17),
+    assert.ok(near(mod.zcRespawnBadgeCenterY(46.8), 46.8 + 2 + 22),
         `圆心必须是 顶+2+半径，实际 ${mod.zcRespawnBadgeCenterY(46.8)}`);
     // 非法尺寸 / 间距回退默认值，别把徽标缩没或推飞
-    assert.ok(near(mod.zcRespawnBadgeCenterY(0, 0), 19));
-    assert.ok(near(mod.zcRespawnBadgeCenterY(0, Number.NaN, Number.NaN), 19));
+    assert.ok(near(mod.zcRespawnBadgeCenterY(0, 0), 24));
+    assert.ok(near(mod.zcRespawnBadgeCenterY(0, Number.NaN, Number.NaN), 24));
     // 建筑顶本身不合法 ⇒ 原样返回（调用方据此不搬）
     assert.ok(Number.isNaN(mod.zcRespawnBadgeCenterY(Number.NaN)));
 });
@@ -288,10 +293,10 @@ test('真跑 render：徽标底边贴建筑可见顶 + 2px，换主城图跟着�
     view.buildingSprite.node.setPosition(0, 15.651, 0);
     view.render(presentation('player', { progress: 0.3 }));
     const topMain = topOf(155);
-    assert.ok(near(view.respawnBadge.position.y, topMain + 2 + 17),
-        `徽标圆心应为 建筑顶 ${topMain.toFixed(2)} + 2 + 17，实际 ${view.respawnBadge.position.y}`);
+    assert.ok(near(view.respawnBadge.position.y, topMain + 2 + 22),
+        `徽标圆心应为 建筑顶 ${topMain.toFixed(2)} + 2 + 22，实际 ${view.respawnBadge.position.y}`);
     // 判据本身：徽标**可见底边**不能落进建筑里
-    assert.ok(view.respawnBadge.position.y - 17 >= topMain,
+    assert.ok(view.respawnBadge.position.y - 22 >= topMain,
         '徽标底边压进基地建筑了（需求：不要遮挡基地）');
 
     // 换回 121 高的通用主城图 ⇒ 位置必须跟着重算，不是停在 prefab 的 66
@@ -302,7 +307,37 @@ test('真跑 render：徽标底边贴建筑可见顶 + 2px，换主城图跟着�
     switched.state.tier = 1;
     view.render(switched);
     const topBase = topOf(121);
-    assert.ok(near(view.respawnBadge.position.y, topBase + 2 + 17),
-        `换图后必须重算（期望 ${(topBase + 19).toFixed(2)}，实际 ${view.respawnBadge.position.y}）`);
+    assert.ok(near(view.respawnBadge.position.y, topBase + 2 + 22),
+        `换图后必须重算（期望 ${(topBase + 24).toFixed(2)}，实际 ${view.respawnBadge.position.y}）`);
     assert.ok(topBase > topMain, '判据前提：hq-base 比 base_main 高');
+});
+
+/**
+ * 层级（2026-12-04 同事实测截图）：「复活的角色 UI 没在最上层」。
+ *
+ * 两级都不够：留在格节点里会被邻格沿格边切掉半圈；只搬进 `CooldownOverlay` 也仍被
+ * **角色层**（单位 / 野怪，整层排在棋盘之后）压住 —— 站在基地上的主角正好盖在徽标上。
+ * 所以挂角色层，并在 `renderCharacterOrder`（每帧按 y 重排单位）**之后**每帧顶一次。
+ */
+test('层级：徽标搬出格节点进角色层，且每帧在角色排序之后置顶', () => {
+    const world = readFileSync('assets/script/app/zcds/view/ZCGameRenderWorld.ts', 'utf8');
+    const attachStart = world.indexOf('private attachCooldownOverlay(');
+    const attach = world.slice(attachStart, world.indexOf('\n    }\n', attachStart));
+    assert.ok(attach.includes('view.respawnBadge'), '必须把复活徽标搬出格节点（否则被邻格 / 上层剪掉）');
+    assert.ok(attach.includes('this.characterLayer'), '要挂角色层：只进 CooldownOverlay 会被主角盖住');
+    assert.ok(attach.includes('if (badge.parent !== badgeLayer)'), '重复构建不许再叠一次坐标');
+    assert.ok(attach.includes('this.reparentedNodes.push(badge)'), '登记销毁：脱离地块子树后 scene 遍历收不到');
+
+    const dynamic = world.slice(world.indexOf('renderDynamic(frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents): void {'));
+    const orderAt = dynamic.indexOf('this.renderCharacterOrder(frame)');
+    const raiseAt = dynamic.indexOf('this.raiseCaptainRespawnBadges(frame)');
+    assert.ok(orderAt > 0, '判据前提：renderDynamic 里还有角色排序');
+    assert.ok(raiseAt > orderAt, '必须在 role 排序之后顶，否则下一帧就被重排挤下去');
+    assert.match(world, /private raiseCaptainRespawnBadges\(frame: ZCGameRenderFrame\): void \{/);
+
+    const view = readFileSync('assets/script/app/zcds/view/ZCHexView.ts', 'utf8');
+    assert.match(view, /\n    raiseRespawnBadge\(\): void \{/, '要 public：渲染世界每帧都要调');
+    assert.match(view, /badge\.setSiblingIndex\(last\)/);
+    assert.match(view, /badge\.setPosition\(position\.x, y, 0\)/,
+        '落位要把横坐标一起写：徽标与建筑同在棋盘坐标');
 });

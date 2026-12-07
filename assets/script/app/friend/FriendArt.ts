@@ -72,10 +72,13 @@ export const FRIEND_ART_SLICED: ReadonlySet<string> = new Set<string>([
  * 别按图名直觉猜：FGUI 里 `颜色,1`（Orange）指向 `TY_btn06`（金色），
  * `颜色,0`（Bule）指向 `TY_btn07`（深色）—— 与 `TY_btn0N` 的编号顺序相反。
  */
-export type FriendButtonColor = 'dark' | 'gold';
+export enum FriendButtonColor {
+    Dark = 'dark',
+    Gold = 'gold',
+}
 
 export function friendButtonArt(color: FriendButtonColor): string {
-    return color === 'gold' ? FRIEND_ART.btnGold : FRIEND_ART.btnBlue;
+    return color === FriendButtonColor.Gold ? FRIEND_ART.btnGold : FRIEND_ART.btnBlue;
 }
 
 /** 按资源名给出该图应使用的 `cc.Sprite._type`。 */

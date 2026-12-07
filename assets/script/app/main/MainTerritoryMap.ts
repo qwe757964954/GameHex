@@ -11,6 +11,7 @@ import {
     view,
     Widget
 } from 'cc';
+import type { EventMouse, EventTouch } from 'cc';
 import type { AssetService } from '../../core/asset/AssetService';
 import { ITEM_TABLE, ROLE_PROPERTY_TABLE, ICON_TABLE } from '../../core/config/TableNames';
 import { HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../../core/hex/HexGridLayout';
@@ -25,7 +26,6 @@ import { RefUtil } from '../../framework/ref/RefUtil';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupManager } from '../../framework/ui/PopupManager';
 import {
-    HEX_GROUND_GLOW_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
     spriteFramePath,
     spriteFramePathOf,
@@ -474,6 +474,29 @@ export class MainTerritoryMap extends Component {
     private busyText = '';
     /** `canvas-resize` 只挂一次（页面复用时不重复累积回调）。 */
     private mapInsetResizeBound = false;
+
+    // ---- 相机缩放（滚轮 + 双指捏合）：机制与战斗内同一档，四个数只在 `model/TerritoryMapZoom` ----
+    /** 五条 capture 监听是否已挂（重复 `onLoad` 不许挂第二份）。 */
+    private mapZoomBound = false;
+    /** 正在双指捏合：`ScrollView` 要关掉，别让两指被读成"拖 + 跳"。 */
+    private mapZoomPinching = false;
+    /** 落指那一刻的两指间距与倍率（比例式缩放，不会累积误差）。 */
+    private pinchStartDistance = 0;
+    private pinchStartZoom = 1;
+    /**
+     * 演出锁（开箱表演 / 过场 / 推镜）：与捏合**合成一个开关**，见 {@link applyMapScrollEnabled}。
+     *
+     * 原来 `scrollLock` 回调直接写 `enabled` —— 那样"演出结束解锁"那一拍会把捏合中的滚动
+     * 又打开（手指还在屏上，拖拽与缩放抢同一颗节点）。
+     */
+    private mapScrollLocked = false;
+    /**
+     * 换算 UI 坐标 → 视口局部坐标的临时向量（懒建）。
+     *
+     * 🔴 不能在字段初始化时 `new Vec3()`：`test` 的沙盒 `cc` 桩里没有 `Vec3`，
+     * 字段初值在**构造期**执行 ⇒ 整个页面类加载失败（几十条用例一起红）。
+     */
+    private zoomAnchorScratch: Vec3 | null = null;
     /**
      * 底栏节点（`MainTabHost.navBar`）—— {@link syncViewportForBottomNav} 用它判"引导有没有把底栏收起来"。
      *
@@ -523,7 +546,7 @@ export class MainTerritoryMap extends Component {
         EventMgr.instance.on(TerritoryViewEvent.Command, this.onCommand, this);
         // 点开宝箱那一下就要把引导遮罩关掉（奖励回包比这一下晚一个往返，见 `onChestTapIntent`）。
         EventMgr.instance.on(TerritoryUiEvent.Intent, this.onChestTapIntent, this);
-        void this.loadHexFlipAssets();
+        void this.loadHexFlipEffect();
         void this.loadResourceGainIcons();
         void this.loadChestArt();
         void this.loadMonsterBoxArt();
@@ -702,29 +725,21 @@ export class MainTerritoryMap extends Component {
     }
 
     /**
-     * 领地翻格表现要用的资源 —— 与对局**同一份** `shaders/hex-flip` + `image/effects/hex_ground_glow`。
+     * 领地翻格表现要用的透视材质 —— 与对局**同一份** `shaders/hex-flip`。
      *
-     * 走 `AssetService`（不在 view 里直调 `resources.load`）。取不到只是不播翻转 / 不画底光
+     * 走 `AssetService`（不在 view 里直调 `resources.load`）。取不到只是不播翻转
      * （地图照常渲染、奖励照常发放），所以失败**静默**：不提示、不阻断进入页面。
-     * 两者**分开 try**：透视材质挂了不该把底光一起废掉。
+     *
+     * 底光序列帧（`image/effects/hex_ground_glow`）只服务对局：领地碎裂全程 `tileLift = 0`
+     * ⇒ 强度恒 `0`，这条通道永远不亮；2026-12-07 起不再加载（省一整目录 SpriteFrame）。
      */
-    private async loadHexFlipAssets(): Promise<void> {
+    private async loadHexFlipEffect(): Promise<void> {
         try {
             const effect = await this.assets.load('shaders/hex-flip', EffectAsset);
             if (!this.isValid) return;
             this.mapView.setFlipEffect(effect ?? null);
         } catch {
             // 透视材质缺失：降级成等比压扁（`TerritoryHexFlip` 自己回退）。
-        }
-        try {
-            const frames = await this.assets.loadDir(HEX_GROUND_GLOW_ART_ROOT, SpriteFrame);
-            if (!this.isValid) return;
-            // 按**文件名**排序：`loadDir` 的返回顺序不保证是帧序，直接按下标切帧会乱序。
-            this.mapView.setGroundGlowFrames((frames ?? [])
-                .filter((frame) => !!frame?.name)
-                .sort((a, b) => a.name.localeCompare(b.name)));
-        } catch {
-            // 序列帧缺失：只翻格、不画底光。
         }
     }
 
@@ -742,9 +757,20 @@ export class MainTerritoryMap extends Component {
         this.mapView.initialize();
         // 开箱表演挂在页面坐标上、地图是 ScrollView 的 content：播放时拖地图会让宝箱与地块错位，表演期间锁滚动。
         // 关 `ScrollView.enabled` 会一并摘掉拖拽监听，比改 `vertical/horizontal` 干净。
+        // 🔴 这里只记状态、不直接写 `enabled`：开关是「演出锁 ∪ 捏合」的合成（见
+        //    `applyMapScrollEnabled`），直接写会在"演出结束解锁"那一拍把捏合中的滚动又打开。
         this.mapView.scrollLock = (locked) => {
-            if (this.mapScrollView.isValid) this.mapScrollView.enabled = !locked;
+            this.mapScrollLocked = locked === true;
+            this.applyMapScrollEnabled();
         };
+        // 缩放要改滚动容器的内容层尺寸与偏移：视图算出落点、页面落到容器上
+        // （视图不认识 `ScrollView`，与 `scrollLock` 同一个理由）。
+        this.mapView.scrollOffset = (offset) => {
+            if (!this.mapScrollView?.isValid) return;
+            this.mapScrollView.stopAutoScroll();
+            this.mapScrollView.scrollToOffset(new Vec2(offset.x, offset.y), 0);
+        };
+        this.bindMapZoomInput();
 
         if (!this.controllerResources) {
             throw new Error('[MainTerritoryMap] 页面挂载前必须注入展示资源');
@@ -779,6 +805,9 @@ export class MainTerritoryMap extends Component {
         // `view` 是全局单例，不摘会随页面复用累积回调（每次进来多跑一次重量）。
         view?.off?.('canvas-resize', this.onCanvasResize, this);
         this.mapInsetResizeBound = false;
+        // 缩放输入先解：那颗节点随后才随页面销毁，别留一份指向死页面的回调。
+        // （`scrollOffset` 端口由视图自己的 `onDestroy` 置空 —— 页面在销毁时不许再碰 `mapView`。）
+        this.unbindMapZoomInput();
         // 这里不再对子节点调 `off(...)`：`Node._onPreDestroyBase()` 先销毁子节点、
         // 再跑本函数，节点销毁时 EventTarget 已释放，监听不泄漏；引擎这版 `Node.off` 不判空，
         // 手动摘必抛。同族规则见 docs/AI架构与代码规范.md §7.2。
@@ -879,6 +908,10 @@ export class MainTerritoryMap extends Component {
                     this.scrollToCell(command.cellId, this.state.layout);
                     // 回城 / 引导指定的这一格：打赢了就接着指路下一格（第 104 批）。
                     this.queueVictoryAdvance(command.cellId);
+                    // 点击被前置挡住 ⇒ 到位后再给这一格一次「就是你卡在这里」的抖动
+                    // （前置格还没解锁时不属于七档、`scrollToCell` 挂不上引导抖，靠这条兜住）。
+                    // 必须排在 `scrollToCell` **之后**：那一下已经按七档挂过，视图据此让位。
+                    if (command.notice && this.mapView) this.mapView.playCellNotice(command.cellId);
                 }
                 break;
             // 玩家点了章节按钮（含章节选择弹窗里回到已通过的章节）⇒ 播「镜头上移、新章居中」。
@@ -1623,7 +1656,7 @@ export class MainTerritoryMap extends Component {
         // 首次成功渲染即通知宿主首屏就绪（一次性，之后切章不再触发）。
         if (!this.firstReadyNotified) {
             this.firstReadyNotified = true;
-            EventMgr.instance.emit(TerritoryViewEvent.Presented, undefined, this);
+            EventMgr.instance.emit(TerritoryViewEvent.Presented);
         }
         // 数据就绪即挂 tick（进入页面/切章后只需一次；加载中 state.ready=false 不会走到这里）。
         const resetScroll = state.chapterId !== this.lastRenderedChapter;
@@ -1702,6 +1735,9 @@ export class MainTerritoryMap extends Component {
             //   · 战斗回城：紧接着 `emitChestDropFlight` 要量格心世界坐标当宝箱起飞点，
             //     镜头还在动就会量到半路（`cellWorldPoint` 读的是 content 的当前世界变换）。
             // 「挪到下一个地块」的平滑在 `focusCell` 命令与 `stepGuideAdvance` 那两处。
+            // 换章 / 进页面：新章的内容层尺寸与留白都变了，带着旧倍率落位会偏（居中偏一截）。
+            // 必须排在 `scrollToCell` **之前**：那一读就要拿倍率算偏移。
+            this.mapView.resetMapZoom();
             this.scrollToCell(cellId, state.layout, 0, 0);
             // 回城落在战果格上：这一格打完之后就不再是"接下来该做的事"（第 104 批）。
             // 不停表也不当帧走 —— 交给 `stepGuideAdvance` 先停 1.2s（让收地 / 换色演完）再挪。
@@ -2002,6 +2038,9 @@ export class MainTerritoryMap extends Component {
         const offset = territoryMapOffsetForCell(layout, cellId, size, {
                 paddingBottom: this.mapView?.contentPaddingBottom,
                 paddingTop: this.mapView?.contentPaddingTop,
+                // 缩放后内容层尺寸与格心坐标都按倍率放大 ⇒ 不传倍率，"挪到下一格"会停在半路
+                // （可滚上限也按未缩放的内容层算）。
+                zoom: this.mapView?.zoom,
         });
         this.mapScrollView.stopAutoScroll();
         // 第二参是**时长**（不是速度档）：原来恒传 0 ⇒ 一帧之内换画面，就是用户说的「跳过去」。
@@ -2018,6 +2057,181 @@ export class MainTerritoryMap extends Component {
                 if (this.state?.layout === layout) this.scrollToCell(cellId, layout, retry + 1, seconds);
             }, 0);
         }
+    }
+
+    // ============================================================
+    // 相机缩放（滚轮 + 双指捏合）：机制与战斗内同一档
+    //
+    // 判定与曲线都在 `model/TerritoryMapZoom`（四个数只有一份），视图负责写内容层尺寸 +
+    // 节点 scale + 锚点钉住，这里只负责**接手势**与**开关滚动容器**。
+    // ============================================================
+
+    /**
+     * 在视口节点（= `ScrollView` 所在节点）上挂五条 capture 监听。
+     *
+     * 🔴 必须挂在这颗节点上：触摸事件按「**最深且有监听**」派发（`pointer-event-dispatcher`
+     * 命中即 break），`ScrollView` 就挂在这里 ⇒ 挂到页面根上**收不到**。
+     * `useCapture = true` 与 `ScrollView` 自己一致；`target === node` 时 capture 与 target
+     * 两段都会跑，所以一次挂全五条就够。
+     */
+    private bindMapZoomInput(): void {
+        if (this.mapZoomBound) return;
+        const node = this.mapScrollView?.node;
+        if (!node?.isValid) return;
+        this.mapZoomBound = true;
+        node.on(Node.EventType.TOUCH_START, this.onMapZoomTouchStart, this, true);
+        node.on(Node.EventType.TOUCH_MOVE, this.onMapZoomTouchMove, this, true);
+        node.on(Node.EventType.TOUCH_END, this.onMapZoomTouchEnd, this, true);
+        node.on(Node.EventType.TOUCH_CANCEL, this.onMapZoomTouchEnd, this, true);
+        node.on(Node.EventType.MOUSE_WHEEL, this.onMapZoomWheel, this, true);
+        this.detachMapScrollWheel();
+    }
+
+    private unbindMapZoomInput(): void {
+        if (!this.mapZoomBound) return;
+        this.mapZoomBound = false;
+        const node = this.mapScrollView?.node;
+        if (!node?.isValid) return;
+        node.off(Node.EventType.TOUCH_START, this.onMapZoomTouchStart, this, true);
+        node.off(Node.EventType.TOUCH_MOVE, this.onMapZoomTouchMove, this, true);
+        node.off(Node.EventType.TOUCH_END, this.onMapZoomTouchEnd, this, true);
+        node.off(Node.EventType.TOUCH_CANCEL, this.onMapZoomTouchEnd, this, true);
+        node.off(Node.EventType.MOUSE_WHEEL, this.onMapZoomWheel, this, true);
+    }
+
+    /**
+     * 摘掉 `ScrollView` 自带的滚轮监听。
+     *
+     * 它把滚轮当「上下滚 0.1 格」，与缩放同时开就是"滚一格 = 又缩又滚"。引擎没有公开开关，
+     * 只能精确 `off` 那一条。**延一帧**：页面 `onLoad` 早于子节点 `onEnable`，
+     * `ScrollView` 在 `onEnable` 才注册监听，当场摘会摘个空。
+     * 取不到（引擎改名 / 版本变了）⇒ 静默降级：滚轮退化成"缩放 + 轻微滚动"，双指不受影响。
+     */
+    private detachMapScrollWheel(): void {
+        this.scheduleOnce(() => {
+            const scroll = this.mapScrollView;
+            if (!scroll?.isValid) return;
+            const handler = (scroll as unknown as { _onMouseWheel?: unknown })._onMouseWheel;
+            if (typeof handler !== 'function') return;
+            scroll.node.off(Node.EventType.MOUSE_WHEEL, handler as never, scroll, true);
+        }, 0);
+    }
+
+    /** 能不能接缩放输入：视图可用、状态就绪、且不在演出锁里（开箱 / 推镜正写同一颗节点）。 */
+    private canZoomMap(): boolean {
+        return !!this.mapView?.isValid && !!this.state && !this.mapScrollLocked;
+    }
+
+    /**
+     * 滚动开关 = 演出锁 ∪ 捏合。
+     *
+     * 只写一个布尔会在"演出结束解锁"那一拍把捏合中的滚动又打开（手指还在屏上，
+     * 拖拽与缩放抢同一颗节点）。`enabled = false` 会 `onDisable` 卸载 `ScrollView` 的监听，
+     * 所以捏合期间两指不会被读成"拖 + 跳"；抬到只剩一根手指就恢复。
+     */
+    private applyMapScrollEnabled(): void {
+        const scroll = this.mapScrollView;
+        if (!scroll?.isValid) return;
+        const enabled = !this.mapScrollLocked && !this.mapZoomPinching;
+        if (scroll.enabled === enabled) return;
+        scroll.enabled = enabled;
+    }
+
+    private onMapZoomTouchStart(event: EventTouch): void {
+        if (!this.canZoomMap()) return;
+        if (this.mapTouchCount(event) >= 2 && !this.mapZoomPinching) this.beginMapPinch(event);
+    }
+
+    private onMapZoomTouchMove(event: EventTouch): void {
+        if (!this.canZoomMap()) return;
+        // 第二根手指的 `TOUCH_START` 可能被站点按钮吞掉 ⇒ 发现"≥2 且还没开始捏"时
+        // 拿这一帧当参照、本帧不缩放（同战斗侧 `stepPinch` 的兜底）。
+        if (!this.mapZoomPinching) {
+            if (this.mapTouchCount(event) >= 2) this.beginMapPinch(event);
+            return;
+        }
+        const touches = event.getAllTouches();
+        const distance = this.mapTouchDistance(touches);
+        if (!(distance > 0) || !(this.pinchStartDistance > 0)) return;
+        // 比例式：`落指倍率 × (当前指间距 / 落指间距)`，不会把前几帧的误差累积进来。
+        const target = this.pinchStartZoom * (distance / this.pinchStartDistance);
+        this.mapView.setMapZoom(target, this.mapViewportLocal(this.mapTouchMidpoint(touches)));
+    }
+
+    private onMapZoomTouchEnd(event: EventTouch): void {
+        if (!this.mapZoomPinching) return;
+        if (this.mapTouchCount(event) < 2) this.endMapPinch();
+    }
+
+    private beginMapPinch(event: EventTouch): void {
+        const touches = event.getAllTouches();
+        const distance = this.mapTouchDistance(touches);
+        if (!(distance > 0)) return;
+        this.pinchStartDistance = distance;
+        this.pinchStartZoom = this.mapView.zoom;
+        this.mapZoomPinching = true;
+        this.applyMapScrollEnabled();
+    }
+
+    private endMapPinch(): void {
+        this.mapZoomPinching = false;
+        this.pinchStartDistance = 0;
+        this.applyMapScrollEnabled();
+    }
+
+    /** 触点个数。`getAllTouches` 而不是 `getTouches`：后者只报这一帧有变动的触点。 */
+    private mapTouchCount(event: EventTouch): number {
+        const touches = event.getAllTouches?.() ?? [];
+        return touches.length || 1;
+    }
+
+    private mapTouchDistance(touches: readonly { getUILocation(): Vec2 }[]): number {
+        if (touches.length < 2) return 0;
+        const a = touches[0].getUILocation();
+        const b = touches[1].getUILocation();
+        return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    private mapTouchMidpoint(touches: readonly { getUILocation(): Vec2 }[]): Vec2 {
+        const a = touches[0].getUILocation();
+        const b = touches[1].getUILocation();
+        return new Vec2((a.x + b.x) / 2, (a.y + b.y) / 2);
+    }
+
+    /**
+     * UI 世界坐标 → 视口节点局部坐标（锚点钉住用）。
+     *
+     * 不能直接把 `getUILocation()` 当局部坐标：那是 UI 世界坐标（原点在设计分辨率左下角），
+     * 宽高比不一致的机型还带黑边偏移 ⇒ "捏哪儿缩哪儿"会偏掉一大截。
+     *
+     * 临时向量懒建：沙盒桩里没有 `Vec3`，字段初始化 `new Vec3()` 会让整个页面类加载失败。
+     */
+    private mapViewportLocal(uiPoint: Readonly<{ x: number; y: number }>): Readonly<{ x: number; y: number }> | undefined {
+        const node = this.mapScrollView?.node;
+        if (!node?.isValid) return undefined;
+        const scratch = this.zoomAnchorScratch ?? (this.zoomAnchorScratch = new Vec3());
+        scratch.set(uiPoint.x, uiPoint.y, 0);
+        const local = node.getComponent(UITransform)?.convertToNodeSpaceAR(scratch);
+        return local ? { x: local.x, y: local.y } : undefined;
+    }
+
+    /** 鼠标是不是在地图视口里（滚轮在 HUD / 底栏上时不该缩放）。 */
+    private isInsideMapViewport(event: EventMouse): boolean {
+        const node = this.mapScrollView?.node;
+        if (!node?.isValid) return false;
+        const size = node.getComponent(UITransform)?.contentSize;
+        if (!size || size.width <= 0 || size.height <= 0) return false;
+        const local = this.mapViewportLocal(event.getUILocation());
+        if (!local) return false;
+        return Math.abs(local.x) <= size.width / 2 && Math.abs(local.y) <= size.height / 2;
+    }
+
+    private onMapZoomWheel(event: EventMouse): void {
+        if (!this.canZoomMap()) return;
+        const delta = event.getScrollY();
+        if (!Number.isFinite(delta) || delta === 0) return;
+        if (!this.isInsideMapViewport(event)) return;
+        this.mapView.zoomByWheel(delta, this.mapViewportLocal(event.getUILocation()));
     }
 
     /**

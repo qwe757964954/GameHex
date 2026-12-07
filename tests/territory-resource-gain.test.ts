@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -135,10 +136,23 @@ test('升起：入场段弹出到峰值缩放，淡出段回落并淡到全透�
 // ── prefab 结构（离线读盘，不需要引擎） ──────────────────────────────────
 
 const GAIN_PREFAB = assetPath('ui/territory/TerritoryResourceGain.prefab');
+const BURST_PREFAB = assetPath('ui/territory/TerritoryGainBurst.prefab');
 const PAGE_PREFAB = assetPath('ui/main/MainTerritoryMap.prefab');
 
 interface IPrefabObject { __type__?: string; _name?: string; [key: string]: unknown }
 const load = (path: string): IPrefabObject[] => JSON.parse(read(path)) as IPrefabObject[];
+
+/** Cocos 压缩 uuid（与引擎 `compressUuid` 同算法），用来把 prefab 的 `__type__` 对回脚本 meta。 */
+function compressUuid(uuid: string): string {
+    const base64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const raw = uuid.replace(/-/g, '');
+    const bits = BigInt(`0x${raw.slice(5)}`).toString(2).padStart((raw.length - 5) * 4, '0');
+    let compressed = raw.slice(0, 5);
+    for (let offset = 0; offset < bits.length; offset += 6) {
+        compressed += base64[Number.parseInt(bits.slice(offset, offset + 6), 2)];
+    }
+    return compressed;
+}
 
 test('飘字 prefab：根节点挂视图脚本 + UIOpacity，三个节点全是 UI_2D', () => {
     const data = load(GAIN_PREFAB);
@@ -261,6 +275,64 @@ test('飘字布局：icon + 数字按**实测宽度**整组居中，位数多少
         `prefab Icon.x 与公式差 ${((icon._lpos as { x: number }).x - expected.iconX).toFixed(3)}`);
     assert.ok(Math.abs((amount._lpos as { x: number }).x - expected.textX) < 0.02,
         `prefab Amount.x 与公式差 ${((amount._lpos as { x: number }).x - expected.textX).toFixed(3)}`);
+});
+
+test('喷发 prefab：根 + 12 颗预挂粒子（CUSTOM / trim=false / 各自 UIOpacity），全部 inactive', () => {
+    const data = load(BURST_PREFAB);
+    const nodes = data.filter((o) => o.__type__ === 'cc.Node');
+    assert.equal(nodes.length, 1 + TERRITORY_GAIN_BURST_COUNT, '根 + 12 颗粒子，多一个少一个都不行');
+
+    const root = nodes[0];
+    assert.equal(root._name, 'TerritoryGainBurst');
+    assert.equal(root._active, false, '一次喷发一个实例，池里必须默认收起');
+    assert.equal(root._layer, 33554432, '粒子层必须 UI_2D');
+    const childRefs = root._children as { __id__: number }[];
+    assert.equal(childRefs.length, TERRITORY_GAIN_BURST_COUNT);
+
+    const componentsOf = (node: IPrefabObject): IPrefabObject[] =>
+        (node._components as { __id__: number }[]).map((ref) => data[ref.__id__]);
+    const rootComps = componentsOf(root);
+    assert.ok(rootComps.some((comp) => comp.__type__ === 'cc.UITransform'), '根缺 UITransform');
+    const script = rootComps.find((comp) => typeof comp.__type__ === 'string'
+        && !comp.__type__.startsWith('cc.') && Array.isArray(comp.particles));
+    assert.ok(script, '根节点必须挂 TerritoryGainBurst 脚本');
+    const scriptRefs = script!.particles as { __id__: number }[];
+    assert.equal(scriptRefs.length, TERRITORY_GAIN_BURST_COUNT, '脚本必须绑满 12 颗');
+
+    for (let index = 0; index < TERRITORY_GAIN_BURST_COUNT; index += 1) {
+        const particle = data[childRefs[index].__id__];
+        assert.equal(particle._name, `GainBurstParticle_${index}`);
+        assert.equal(particle._active, false, `${particle._name} 必须默认收起`);
+        assert.equal(particle._layer, 33554432, `${particle._name} 必须 UI_2D`);
+        const comps = componentsOf(particle);
+        const transform = comps.find((comp) => comp.__type__ === 'cc.UITransform');
+        assert.equal((transform?._contentSize as { width: number }).width, 64);
+        assert.equal((transform?._contentSize as { height: number }).height, 64);
+        const sprite = comps.find((comp) => comp.__type__ === 'cc.Sprite');
+        assert.ok(sprite, `${particle._name} 缺 Sprite`);
+        assert.equal(sprite!._sizeMode, 0, 'CUSTOM：贴图不改写节点尺寸');
+        assert.equal(sprite!._isTrimmedMode, false, 'CUSTOM 必须 trim=false');
+        assert.equal(sprite!._spriteFrame, null, '帧由 play() 注入，prefab 里不写死');
+        const opacity = comps.find((comp) => comp.__type__ === 'cc.UIOpacity');
+        assert.ok(opacity, `${particle._name} 缺独立 UIOpacity（每颗各自淡出）`);
+        assert.equal(opacity!._opacity, 255);
+        assert.equal(data[scriptRefs[index].__id__], sprite, `particles[${index}] 必须指向第 ${index} 颗粒子的 Sprite`);
+    }
+});
+
+test('喷发 prefab：脚本 cid 与 .ts.meta 一致，MapView 的 burstPrefab 指向它', () => {
+    const meta = JSON.parse(read('assets/script/app/territory/view/TerritoryGainBurst.ts.meta')) as { uuid: string };
+    const data = load(BURST_PREFAB);
+    assert.ok(data.some((o) => o.__type__ === compressUuid(meta.uuid)),
+        'prefab 里的脚本 cid 对不上 meta ⇒ 引擎会报 Missing Script');
+
+    const page = load(PAGE_PREFAB);
+    const view = page.find((o) => 'gainPrefab' in o) as IPrefabObject | undefined;
+    assert.ok(view, '领地页找不到 TerritoryMapView');
+    const burstPrefab = view!.burstPrefab as { __uuid__?: string } | undefined;
+    assert.ok(burstPrefab?.__uuid__, 'MapView 没绑 burstPrefab');
+    const prefabMeta = JSON.parse(read(`${BURST_PREFAB}.meta`)) as { uuid: string };
+    assert.equal(burstPrefab!.__uuid__, prefabMeta.uuid, 'burstPrefab 指向了别的 prefab');
 });
 
 test('领地页 prefab：MapView 绑到 GainLayer，且 GainLayer 是 MapLayer 最后一个子节点', () => {
@@ -707,6 +779,10 @@ class FakeNode {
     componentOf<T>(type: new () => T): T | undefined {
         return this.components.find((entry) => entry instanceof type) as T | undefined;
     }
+
+    getComponent<T extends FakeComponent>(type: new () => T): T | null {
+        return (this.components.find((entry) => entry instanceof type) as T | undefined) ?? null;
+    }
 }
 
 class FakeComponent {
@@ -733,6 +809,7 @@ class FakeUIOpacity extends FakeComponent {
 
 interface IBurstLike {
     node: FakeNode;
+    particles: FakeSprite[];
     /** 第 5 参（2026-10-22）：本次吐几颗 —— 按奖励总量分级，缺省满喷。 */
     play(originX: number, originY: number, seed: number, frames: readonly unknown[], count?: number): void;
     step(dt: number): boolean;
@@ -758,6 +835,8 @@ function loadBurstModule(): Record<string, unknown> {
         require: (id: string) => {
             if (id === 'cc') {
                 return {
+                    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+                    Component: FakeComponent,
                     Node: FakeNode,
                     Sprite: FakeSprite,
                     UITransform: FakeUITransform,
@@ -792,6 +871,9 @@ function loadBurstModule(): Record<string, unknown> {
                     height: layout.height,
                 }),
             };
+            // 相机缩放（第 126 批）：合并 / 夹取 / 锚点钉住都是零 `cc` 纯函数 ⇒ 给**真模块**
+            // （桩里抄一份区间就会出现"改了两处只改一处也绿"）。
+            if (id.endsWith('/TerritoryMapZoom')) return territoryMapZoomModule;
             // 开箱表演 / 点击反馈（2026-10-22）：`TerritoryMapView` 新增的两个表现层，
             // 与本用例关注的渲染分支无关 ⇒ 给空壳（它们的曲线在 `territory-chest-animation`
             // / `territory-tap-feedback` 里单独测）。
@@ -847,23 +929,49 @@ function loadBurstModule(): Record<string, unknown> {
     return moduleExports;
 }
 
-function loadBurstClass(): new (layer: FakeNode) => IBurstLike {
-    return loadBurstModule().TerritoryGainBurst as new (layer: FakeNode) => IBurstLike;
+const GAIN_BURST_ICON_SIZE = 64;
+
+function loadBurstClass(): new () => IBurstLike {
+    return loadBurstModule().TerritoryGainBurst as new () => IBurstLike;
+}
+
+/** 按 `TerritoryGainBurst.prefab` 的结构拼一个实例（节点/组件预挂，本类只 bind 引用）。 */
+function createBurst(layer: FakeNode): IBurstLike {
+    const TerritoryGainBurst = loadBurstClass();
+    const burst = new TerritoryGainBurst();
+    const root = new FakeNode('TerritoryGainBurst');
+    root.active = false;
+    root.setParent(layer);
+    root.addComponent(FakeUITransform).setContentSize(GAIN_BURST_ICON_SIZE, GAIN_BURST_ICON_SIZE);
+
+    const particles: FakeSprite[] = [];
+    for (let index = 0; index < TERRITORY_GAIN_BURST_COUNT; index += 1) {
+        const node = new FakeNode(`GainBurstParticle_${index}`);
+        node.active = false;
+        node.setParent(root);
+        node.addComponent(FakeUITransform).setContentSize(GAIN_BURST_ICON_SIZE, GAIN_BURST_ICON_SIZE);
+        const sprite = node.addComponent(FakeSprite) as FakeSprite;
+        sprite.trim = false;
+        sprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
+        node.addComponent(FakeUIOpacity);
+        particles.push(sprite);
+    }
+    burst.node = root;
+    burst.particles = particles;
+    return burst;
 }
 
 const SILVER = { name: 'silver' };
 const STAMINA = { name: 'stamina' };
 
-test('粒子组：一个原点容器 + COUNT 颗粒子（每颗独立 UIOpacity），容器落在喷发原点', () => {
-    const module = loadBurstModule();
-    const TerritoryGainBurst = loadBurstClass();
-    const iconSize = module.TERRITORY_GAIN_BURST_ICON_SIZE as number;
+test('粒子组：prefab 预挂一个原点容器 + COUNT 颗粒子（每颗独立 UIOpacity），容器落在喷发原点', () => {
+    const iconSize = GAIN_BURST_ICON_SIZE;
     const layer = new FakeNode('GainLayer');
-    const burst = new TerritoryGainBurst(layer);
+    const burst = createBurst(layer);
 
     assert.equal(iconSize, 64, '需求口径：icon 边长默认 64px');
     assert.equal(layer.children.length, 1, '一次喷发 = 一个容器');
-    assert.equal(burst.node.name, module.TERRITORY_GAIN_BURST_NODE);
+    assert.equal(burst.node.name, 'TerritoryGainBurst');
     assert.equal(burst.node.children.length, TERRITORY_GAIN_BURST_COUNT,
         '粒子数必须等于模型常量（需求：12 颗）');
     for (const particle of burst.node.children) {
@@ -885,8 +993,7 @@ test('粒子组：一个原点容器 + COUNT 颗粒子（每颗独立 UIOpacity�
 });
 
 test('粒子组：逐帧写节点 = 模型的 scale / rotation，横纵等比、落点不穿模，错峰可见，放完提前收起', () => {
-    const TerritoryGainBurst = loadBurstClass();
-    const burst = new TerritoryGainBurst(new FakeNode('GainLayer'));
+    const burst = createBurst(new FakeNode('GainLayer'));
     const seed = 21;
     burst.play(0, 0, seed, [SILVER]);
 
@@ -942,8 +1049,7 @@ test('粒子组：逐帧写节点 = 模型的 scale / rotation，横纵等比、
 });
 
 test('粒子组：池化复用 —— 再喷一次要能把上一喷收起的粒子重新点亮，且换成新图案', () => {
-    const TerritoryGainBurst = loadBurstClass();
-    const burst = new TerritoryGainBurst(new FakeNode('GainLayer'));
+    const burst = createBurst(new FakeNode('GainLayer'));
     burst.play(0, 0, 1, [SILVER]);
     while (burst.step(1 / 60)) { /* 放完 */ }
     assert.equal(burst.node.children.every((child) => !child.active), true, '放完每颗粒子都要收起');
@@ -967,8 +1073,7 @@ test('粒子组：池化复用 —— 再喷一次要能把上一喷收起的粒
 });
 
 test('粒子组：没有可用图标时粒子是空的（不闪不报错），与「缺图仍照常升」同一口径', () => {
-    const TerritoryGainBurst = loadBurstClass();
-    const burst = new TerritoryGainBurst(new FakeNode('GainLayer'));
+    const burst = createBurst(new FakeNode('GainLayer'));
     burst.play(0, 0, 5, []);
     assert.equal(burst.node.active, true, '图缺失不该把整喷关掉（照常走时间线）');
     assert.equal(burst.node.children.every((child) => child.componentOf(FakeSprite)?.spriteFrame === null), true);
@@ -997,21 +1102,25 @@ test('接线：喷发原点取「点击地块的中心点」，图标 + 数字 u
 
     // 粒子层必须是飘字层的**第一个**子节点：子节点顺序 = 渲染顺序，粒子要画在读数之下。
     assert.match(src, /root\.setSiblingIndex\(0\)/, '喷发层要坐稳 GainLayer 的第一个子节点');
-    assert.match(src, /new Node\(TERRITORY_GAIN_BURST_NODE\)/);
+    assert.match(src, /instantiate\(this\.burstPrefab\)/, '粒子组必须来自 prefab 实例');
+    assert.doesNotMatch(src, /new Node\([^)]*GainBurst/, '喷发层不许再运行时建节点');
 
     // 逐帧推进 + 换章收尾：喷发与飘字各走各的时间线，但一起收。
     assert.match(src, /this\.stepGains\(dt\);\s*this\.stepBursts\(dt\);/);
     assert.match(src, /burst\.stop\(\);/);
 });
 
-test('接线：喷发粒子不用 prefab（贴图由页面注入），飘字 prefab 仍是 3 个节点', () => {
-    // 喷发粒子只有「一张可换的图 + 位置/缩放/透明度」⇒ 现建节点（与 createHex 同一口径），
-    // 与飘字 prefab「帧由代码注入」的理由一致；这条守卫防止有人回头又把它塞进 prefab。
+test('接线：喷发粒子全部来自 prefab 预挂（代码不建节点/不拼组件），贴图仍由 play() 注入', () => {
     const src = stripComments(read('assets/script/app/territory/view/TerritoryGainBurst.ts'));
-    assert.match(src, /new Node\(TERRITORY_GAIN_BURST_NODE\)/);
+    assert.doesNotMatch(src, /new Node\(/, '粒子节点必须由 prefab 预挂，代码不许再建');
+    assert.doesNotMatch(src, /addComponent\(/, 'Sprite / UIOpacity 必须由 prefab 预挂，代码不许补');
     assert.match(src, /sprite\.spriteFrame = frame/, '图必须由 play() 注入');
-    assert.doesNotMatch(src, /Prefab|instantiate/, '粒子组不该去 instantiate 任何 prefab');
+    assert.match(src, /getComponent\(UIOpacity\)/, 'UIOpacity 只许从预挂节点上取');
     assert.doesNotMatch(src, /tween/i, '池化节点上不许挂 tween（规则 106 / 247），逐帧 step 由 MapView 推');
+
+    const view = stripComments(read('assets/script/app/territory/view/TerritoryMapView.ts'));
+    assert.match(view, /instantiate\(this\.burstPrefab\)/, 'MapView 必须 instantiate prefab');
+    assert.doesNotMatch(view, /new Node\([^)]*GainBurst/, 'MapView 不许再建喷发层');
 
     const page = stripComments(read('assets/script/app/main/MainTerritoryMap.ts'));
     assert.match(page, /setGainIcons\(/, '页面只注入一次图标表，喷发与飘字共用');

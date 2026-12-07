@@ -21,7 +21,7 @@ const PAGE_SCRIPT = 'assets/script/app/card/view/HeroObtainPage.ts';
 const SLICES = {
     bg: { file: 'bg_hero_obtain.png', dir: 'assets/resources/image', size: [720, 1610] as const, packable: false },
     rays: { file: 'hdyx_guang.png', dir: 'assets/resources/image/hero_obtain', size: [690, 690] as const, packable: true },
-    title: { file: 'hdyx_title.png', dir: 'assets/resources/image/hero_obtain', size: [326, 54] as const, packable: true },
+    title: { file: 'hdyx_title.png', dir: 'assets/resources/image/hero_obtain', size: [427, 54] as const, packable: true },
     plate: { file: 'hdyx_xxk_di.png', dir: 'assets/resources/image/hero_obtain', size: [252, 51] as const, packable: true },
     shard: { file: 'hdyx_icon_suipian.png', dir: 'assets/resources/image/hero_obtain', size: [53, 52] as const, packable: true },
     barBg: { file: 'hdyx_progress_bg.png', dir: 'assets/resources/image/hero_obtain', size: [270, 42] as const, packable: true },

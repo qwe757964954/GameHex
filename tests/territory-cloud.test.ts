@@ -1063,6 +1063,13 @@ class NodeStub {
         }
         this.parent = null;
     }
+
+    removeFromParent(): void {
+        if (!this.parent) return;
+        const index = this.parent.children.indexOf(this);
+        if (index >= 0) this.parent.children.splice(index, 1);
+        this.parent = null;
+    }
 }
 
 class SpriteStub {
@@ -1147,6 +1154,11 @@ class MaskStub {
     enabled = true;
 }
 
+/** item prefab 桩：`instantiate` 每次都照它克隆一个 `UITransform + Sprite` 节点。 */
+class PrefabStub {
+    constructor(public readonly name = 'TerritoryCloudItem') {}
+}
+
 /** `Graphics` 桩：只记"被画了什么"，用来验挡云多边形真的写进去了。 */
 class GraphicsStub {
     node: NodeStub | null = null;
@@ -1197,6 +1209,13 @@ const ccStub = {
     Mask: MaskStub,
     Vec3: Vec3Stub,
     UIOpacity: UIOpacityStub,
+    Prefab: PrefabStub,
+    instantiate: () => {
+        const node = new NodeStub('TerritoryCloudItem');
+        node.addComponent(UITransformStub);
+        node.addComponent(SpriteStub);
+        return node;
+    },
 };
 
 /** 视图类在 vm 里跑：`cc` 换桩，模型与几何常量用真模块。 */
@@ -1297,25 +1316,96 @@ function cloudGrid(
     return new Map(list.map((cell) => [cell.cellId, { x: cell.x, y: cell.y }]));
 }
 
-/** 一套标准舞台：MapLayer 下依次是底图 / 格子 / 站点 / 飘字。 */
+/** 在父节点下造一个静态层节点（prefab 里的层级在用例里照抄一份）。 */
+function layerNode(parent: NodeStub, name: string, withMask = false): NodeStub {
+    const node = new NodeStub(name);
+    node.setParent(parent);
+    node.addComponent(UITransformStub);
+    if (withMask) {
+        // 与 prefab 序列化一致：GRAPHICS_STENCIL + 反向 + 默认关闭。
+        // `bind` 不能写 `inverted`（Mask.onLoad 前 subComp 为 null），所以桩也必须先带好。
+        const mask = node.addComponent(MaskStub) as MaskStub;
+        mask.type = MaskStub.Type.GRAPHICS_STENCIL;
+        mask.inverted = true;
+        mask.enabled = false;
+        node.addComponent(GraphicsStub);
+    }
+    return node;
+}
+
+/** 照 `MainTerritoryMap.prefab` 造云层静态根（P0-1 之后视图不再自己建层）。 */
+function cloudRoot(mapLayer: NodeStub): NodeStub {
+    const root = layerNode(mapLayer, 'TerritoryCloudRoot');
+    const shadow = layerNode(root, 'CloudShadow');
+    layerNode(shadow, 'CloudFillShadow');
+    layerNode(shadow, 'CloudLayerShadow');
+    const keepOut = layerNode(root, 'CloudKeepOut', true);
+    layerNode(keepOut, 'CloudLayer');
+    layerNode(root, 'CloudFillLayer');
+    const burst = layerNode(root, 'CloudBurstLayer');
+    layerNode(burst, 'CloudBurstShadow');
+    const dissolve = layerNode(root, 'CloudDissolveLayer', true);
+    layerNode(dissolve, 'CloudShadow');
+    layerNode(root, 'CloudPool').active = false;
+    return root;
+}
+
+/** 云洞层（prefab 页面根下、`MapViewport` 之后）。 */
+function cloudPocket(page: NodeStub): NodeStub {
+    const pocket = layerNode(page, 'TerritoryCloudPocket');
+    layerNode(pocket, 'CloudShadow');
+    return pocket;
+}
+
+const itemPrefabStub = new PrefabStub();
+
+/** 一套标准舞台：页面根 → MapViewport → MapLayer；云层是 prefab 形状的静态根。 */
 function stage() {
+    const page = new NodeStub('Page');
+    const viewport = new NodeStub('MapViewport');
+    viewport.setParent(page);
     const mapLayer = new NodeStub('MapLayer');
+    mapLayer.setParent(viewport);
     const background = new NodeStub('MapBackground');
     background.setParent(mapLayer);
     const gridLayer = new NodeStub('GridLayer');
     gridLayer.setParent(mapLayer);
     const stationIconLayer = new NodeStub('StationIconLayer');
     stationIconLayer.setParent(mapLayer);
+    const root = cloudRoot(mapLayer);
     const gainLayer = new NodeStub('GainLayer');
     gainLayer.setParent(mapLayer);
+    const pocket = cloudPocket(page);
     const mod = viewModule();
     const view = new mod.TerritoryCloudView();
-    view.attach(gridLayer);
+    view.bind(root, pocket, itemPrefabStub);
     view.setFrames(cloudFrames());
-    return { mapLayer, gridLayer, view, cloud: mod };
+    return { page, viewport, mapLayer, gridLayer, root, pocket, view, cloud: mod };
 }
 
 /** 一套带页面根的舞台（云洞层要挂在 `MapLayer.parent.parent` 上）。 */
+function stageWithPage() {
+    const page = new NodeStub('Page');
+    const viewport = new NodeStub('MapViewport');
+    viewport.setParent(page);
+    // 模拟顶部 UI（玩家信息 / 资源栏）：云洞层必须排在它**之后**才压得住。
+    const playerInfo = new NodeStub('PlayerInfo');
+    playerInfo.setParent(page);
+    const mapLayer = new NodeStub('MapLayer');
+    mapLayer.setParent(viewport);
+    const gridLayer = new NodeStub('GridLayer');
+    gridLayer.setParent(mapLayer);
+    const root = cloudRoot(mapLayer);
+    const gainLayer = new NodeStub('GainLayer');
+    gainLayer.setParent(mapLayer);
+    const pocket = cloudPocket(page);
+    const mod = viewModule();
+    const view = new mod.TerritoryCloudView();
+    view.bind(root, pocket, itemPrefabStub);
+    view.setFrames(cloudFrames());
+    return { page, viewport, playerInfo, mapLayer, gridLayer, root, pocket, view, cloud: mod };
+}
+
 test('云消散批量轨道同帧结束全部结算，推进不复制键数组', () => {
     const { view } = stage();
     const runtime = view;
@@ -1335,130 +1425,45 @@ test('云消散批量轨道同帧结束全部结算，推进不复制键数组',
     assert.doesNotMatch(method, /Array\.from|\.\.\./);
 });
 
-function stageWithPage() {
-    const page = new NodeStub('Page');
-    const viewport = new NodeStub('MapViewport');
-    viewport.setParent(page);
-    // 模拟顶部 UI（玩家信息 / 资源栏）：云洞层必须排在它**之后**才压得住。
-    const playerInfo = new NodeStub('PlayerInfo');
-    playerInfo.setParent(page);
-    const mapLayer = new NodeStub('MapLayer');
-    mapLayer.setParent(viewport);
-    const gridLayer = new NodeStub('GridLayer');
-    gridLayer.setParent(mapLayer);
-    const gainLayer = new NodeStub('GainLayer');
-    gainLayer.setParent(mapLayer);
-    const mod = viewModule();
-    const view = new mod.TerritoryCloudView();
-    view.attach(gridLayer);
-    view.setFrames(cloudFrames());
-    return { page, viewport, playerInfo, mapLayer, gridLayer, view, cloud: mod };
-}
-
-test('层序（缺省锚点）：格子 → 挡云遮罩(逐格云在它下面) → 云块层 → 炸开层 → 消散层 → 站点 → 飘字', () => {
-    const { mapLayer, view, cloud: mod } = stage();
+test('prefab 层序：影子 → 挡云遮罩(逐格云) → 云块 → 炸开环 → 消散层；云洞层压在页面 UI 之后', () => {
+    const { mapLayer, root, pocket, view, cloud: mod } = stageWithPage();
+    // MapLayer 下只多一个静态根，不再把五层散着插进 MapLayer。
     const names = mapLayer.children.map((child: NodeStub) => child.name);
-    assert.deepEqual(names, [
-        'MapBackground',
-        'GridLayer',
+    assert.deepEqual(names, ['GridLayer', 'TerritoryCloudRoot', 'GainLayer'], `MapLayer 只挂静态根，实际 ${names.join('/')}`);
+    // 根内顺序 = 渲染顺序：影子在所有云体之下；炸开环在消散层之前（环画在云下面）。
+    const rootNames = root.children.map((child: NodeStub) => child.name);
+    assert.deepEqual(rootNames, [
         mod.TERRITORY_CLOUD_SHADOW_NODE,
         mod.TERRITORY_CLOUD_KEEP_OUT_NODE,
         mod.TERRITORY_CLOUD_FILL_NODE,
         mod.TERRITORY_CLOUD_BURST_NODE,
         mod.TERRITORY_CLOUD_DISSOLVE_NODE,
-        'StationIconLayer',
-        'GainLayer',
-    ], `不给锚点时必须退回老的「格子后一位」，实际 ${names.join('/')}`);
-    // 逐格云（消散替身）留在遮罩里 —— 反正平时收起，遮罩只管它。
-    assert.equal(view.layerNode.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE);
-    assert.equal(view.keepOutNode, mapLayer.children[3]);
-    assert.equal(view.fillLayerNode, mapLayer.children[4]);
-    assert.equal(view.burstLayerNode, mapLayer.children[5]);
-    assert.equal(view.dissolveLayerNode, mapLayer.children[6]);
-    // 🔴 2026-11-30：炸开层**不许挂遮罩**（环要能扩散到相邻地块上，挂了会被擦成六边形）。
-    assert.equal(view.burstLayerNode!.getComponent(MaskStub), null, '炸开层不许挂 Mask');
-    // 🔴 2026-11-30：炸开层排在消散层**之前** ⇒ 环画在云下面（同色叠在一起会糊成一片）。
+        'CloudPool',
+    ]);
+    assert.equal(view.layerNode?.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE, '逐格云留在挡云遮罩里');
+    assert.equal(view.shadowLayerNode?.parent, root, '影子层在静态根下（遮罩外）');
+    assert.equal(view.fillLayerNode?.parent, root, '云块层在静态根下（遮罩外）');
+    assert.equal(view.burstLayerNode?.getComponent(MaskStub), null, '炸开层不许挂 Mask');
     assert.ok(view.burstLayerNode!.getSiblingIndex() < view.dissolveLayerNode!.getSiblingIndex(),
         '炸开层必须排在消散层之前（环在云下面）');
-    // 🔴 第四轮（用户「白云的影子可以覆盖在地块上，不用再做剪切」）：影子层也在遮罩**外面**。
-    assert.notEqual(view.shadowLayerNode!.parent, view.keepOutNode, '影子层不许再挂在反向遮罩下');
-    // 🔴 2026-11-27 第三轮（用户第 1 条「不用再做切割」）：云块层**必须**在遮罩之外，
-    //    否则每朵云都被"已解锁格 + 15px"擦出一口直边缺口。
-    assert.notEqual(view.fillLayerNode!.parent, view.keepOutNode, '云块层不许再挂在反向遮罩下');
-    // 幂等：再 attach 一次不会建出第二套。
-    view.attach(mapLayer.children[1]);
-    assert.equal(mapLayer.children.length, 9);
+    // 云洞层挂在页面根、排在 PlayerInfo 之后 ⇒ 压得住 UI。
+    assert.equal(pocket.parent, mapLayer.parent!.parent);
+    assert.ok(pocket.getSiblingIndex() > pocket.parent!.getChildByName('PlayerInfo')!.getSiblingIndex());
+    // bind 幂等：同一根再绑一次不会多出节点。
+    view.bind(root, pocket, itemPrefabStub);
+    assert.equal(root.children.length, 6);
+    assert.equal(mapLayer.children.length, 3);
 });
 
-test('★层序（2026-11-27）：白云/影子压在地块（建筑+装饰）之上，价格与编号仍在云之上', () => {
-    // 用户口径：「白云在最上，影子，再到地块（建筑和装饰都在地块层），UI 是独立的一层」。
-    const mapLayer = new NodeStub('MapLayer');
-    new NodeStub('MapBackground').setParent(mapLayer);
-    const gridLayer = new NodeStub('GridLayer');
-    gridLayer.setParent(mapLayer);
-    const icon = new NodeStub('StationIconLayer');
-    icon.setParent(mapLayer);
-    const ghost = new NodeStub('StationGhostLayer');
-    ghost.setParent(mapLayer);
-    const caption = new NodeStub('StationCaptionLayer');
-    caption.setParent(mapLayer);
-    new NodeStub('StationTextLayer').setParent(mapLayer);
-    new NodeStub('StationBadgeLayer').setParent(mapLayer);
-    new NodeStub('GainLayer').setParent(mapLayer);
-    const mod = viewModule();
-    const view = new mod.TerritoryCloudView();
-    // 真口径：地图视图把**价格层**当锚点传进来。
-    view.attach(gridLayer, caption);
-    view.setFrames(cloudFrames());
-    const names = mapLayer.children.map((child: NodeStub) => child.name);
-    assert.deepEqual(names, [
-        'MapBackground',
-        'GridLayer',
-        'StationIconLayer',      // 建筑
-        'StationGhostLayer',     // 建筑虚影（同属地块层）
-        mod.TERRITORY_CLOUD_SHADOW_NODE,     // 影子（不切割 ⇒ 不在遮罩里）
-        mod.TERRITORY_CLOUD_KEEP_OUT_NODE,   // 只剩逐格云（消散替身）
-        mod.TERRITORY_CLOUD_FILL_NODE,       // 云块（不切割 ⇒ 不在遮罩里）
-        mod.TERRITORY_CLOUD_BURST_NODE,      // 炸开环（不挂遮罩 ⇒ 能扩散到邻居格上；排在消散层之前）
-        mod.TERRITORY_CLOUD_DISSOLVE_NODE,
-        'StationCaptionLayer',   // 价格
-        'StationTextLayer',
-        'StationBadgeLayer',     // 关卡编号气泡
-        'GainLayer',             // 飘字
-    ], `层序必须是「建筑/装饰 → 影子 → 云 → 价格/编号/飘字」，实际 ${names.join('/')}`);
-    // 影子层是**独立一层**、排在遮罩与云块层之前 ⇒ 影子恒在云体之下（层内 + 跨层都成立）。
-    assert.equal(view.shadowLayerNode?.parent, mapLayer, '影子层要挂在内容层上（不切割）');
-    assert.ok(view.shadowLayerNode!.getSiblingIndex() < view.keepOutNode!.getSiblingIndex(),
-        '影子层必须排在遮罩（逐格云）之前');
-    assert.ok(view.fillLayerNode!.getSiblingIndex() > view.shadowLayerNode!.getSiblingIndex(),
-        '云块层必须排在影子层之后，否则影子会压到云上');
-    assert.equal(view.layerNode?.parent.name, mod.TERRITORY_CLOUD_KEEP_OUT_NODE);
+test('bind 只取 prefab 引用，不改兄弟序（层序由 prefab 决定）', () => {
+    const { root, view } = stage();
+    const before = root.children.map((child: NodeStub) => child.name);
+    view.bind(root, null, itemPrefabStub);
+    const after = root.children.map((child: NodeStub) => child.name);
+    assert.deepEqual(after, before);
 });
 
-test('★锚点跨父 / 已销毁 ⇒ 不认，退回格子后一位（不许把云层整层挪丢）', () => {
-    const mod = viewModule();
-    const mapLayer = new NodeStub('MapLayer');
-    new NodeStub('MapBackground').setParent(mapLayer);
-    const gridLayer = new NodeStub('GridLayer');
-    gridLayer.setParent(mapLayer);
-    new NodeStub('StationIconLayer').setParent(mapLayer);
-    // 锚点住在**另一个父节点**里：跨父的兄弟下标是另一套坐标系，认了会把云层挪到错误深度。
-    const foreign = new NodeStub('ForeignCaption');
-    foreign.setParent(new NodeStub('OtherLayer'));
-    const view = new mod.TerritoryCloudView();
-    view.attach(gridLayer, foreign);
-    const names = mapLayer.children.map((child: NodeStub) => child.name);
-    assert.deepEqual(names, [
-        'MapBackground',
-        'GridLayer',
-        mod.TERRITORY_CLOUD_SHADOW_NODE,
-        mod.TERRITORY_CLOUD_KEEP_OUT_NODE,
-        mod.TERRITORY_CLOUD_FILL_NODE,
-        mod.TERRITORY_CLOUD_BURST_NODE,
-        mod.TERRITORY_CLOUD_DISSOLVE_NODE,
-        'StationIconLayer',
-    ], `跨父锚点必须被忽略、退回格子后一位，实际 ${names.join('/')}`);
-});
+
 
 
 test('遮罩组件：GRAPHICS_STENCIL + 反向，且模具填充色必须是全透明', () => {
@@ -1489,24 +1494,17 @@ test('未解锁格盖云；已解锁格首帧不建云、不补播消散', () =>
     assert.equal(view.fillShadowCount, view.fillCloudCount, '一朵白云一个影子');
 
     const layer = view.layerNode!;
-    const nodes = cloudNodes(layer);
-    // 已解锁的格 1 首帧不建节点；0 / 2 建了但要收起（留着给解锁那一刻点亮播消散）。
-    assert.equal(nodes.length, 2);
-    for (const node of nodes) {
-        assert.equal(node.active, false, '逐格云平时收起（云块层代班）');
-        // 姿态仍按格算好：解锁那一刻直接点亮就能用。
-        // 落点 = 布局点 + 格面中心抬升 + 云体偏移（压在格面上，不是压在格心锚点）。
-        const cellId = Number(node.name.replace('Cloud_', ''));
-        assert.equal(node.position.x, cellId * 92.25);
-        assert.equal(node.position.y, gridLayout.HEX_GRID_CONTENT_LIFT + TERRITORY_CLOUD_ART_OFFSET_Y);
-        assert.equal(node.scale.x, TERRITORY_CLOUD_SCALE);
-        const sprite = node.getComponent(SpriteStub) as SpriteStub;
-        // 同画布 ⇒ RAW（尺寸跟帧走），trim 关掉（否则各帧 rect 不同、云会抖）。
-        assert.equal(sprite.sizeMode, SpriteStub.SizeMode.RAW);
-        assert.equal(sprite.trim, false);
-        assert.equal(frameName(sprite), 'cloud_body_0', '未解锁必须是**静止**云体图（`cloud_body_0`）');
-        assert.equal(sprite.color.a, 255);
-    }
+    // P1-1：不再为每个未解锁格预建 `Cloud_N` / `CloudShadow_N`（整章最多 524 个常驻节点）。
+    assert.equal(cloudNodes(layer).length, 0, 'CloudLayer 平时不预建逐格云');
+    assert.equal(cloudNodes(view.dissolveLayerNode).length, 0, '消散层平时也没有演员');
+    // 看得见的是云块层（item prefab 实例）：RAW 跟帧、trim 关掉、静止云体图。
+    const fill = cloudNodes(view.fillLayerNode);
+    assert.ok(fill.length > 0, '未解锁区必须有云块盖着');
+    const sprite = fill[0].getComponent(SpriteStub) as SpriteStub;
+    assert.equal(sprite.sizeMode, SpriteStub.SizeMode.RAW);
+    assert.equal(sprite.trim, false);
+    assert.equal(frameName(sprite), 'cloud_body_0', '云块也是静止云体图（`cloud_body_0`）');
+    assert.equal(sprite.color.a, 255);
 });
 
 test('格子露出的那一帧：云体原地缩小变透明 + 从地块中心炸开一圈环 → 播完收掉', () => {
@@ -1566,16 +1564,15 @@ test('格子露出的那一帧：云体原地缩小变透明 + 从地块中心�
         `环应该扩到接近收尾倍率，实际 ${burst.scale.x}`);
     assert.ok(sprite.color.a < 40, `云体该几乎看不见了，a=${sprite.color.a}`);
 
-    // 到点：环销毁、云体复位并隐藏（下次若又变未解锁能正常显形）。
+    // 到点：环归还池、云体演员收起（下次解锁直接复用，不再要求复位到原格）。
     view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.3);
     assert.equal(view.dissolvingCount, 0);
     assert.equal(node.active, false);
     assert.equal(sprite.color.a, 255);
     assert.ok(Math.abs(node.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9,
-        '收尾必须把倍率复位，否则回退时留下一朵"半缩的云"');
-    assert.equal(node.position.y, baseY, '收尾位置也要复位');
+        '回池前必须把倍率复位，下次取出不会带着上一朵的缩放');
     assert.equal(findNode(burstLayer, 'CloudBurst_1'), null,
-        '炸开环必须销毁（每次消散现建的临时节点，留着就是一颗孤儿环）');
+        '炸开环必须归还池（不再现建现毁，也不留在炸开层）');
     assert.ok(Math.abs(shadowNode!.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '影子同样复位');
 
     // 之后再 sync 也不会把它重新拉起来（它已经露出来了）。
@@ -1592,38 +1589,32 @@ test('迟到的首份快照直接收起旧地块的云，已在消散的云继�
     view.sync(content, new Set([0]));
     view.sync(content, new Set([0, 1]), [], undefined, true);
     assert.equal(view.dissolvingCount, 1);
-    assert.equal(findNode(view.layerNode, 'Cloud_1')?.active, false);
+    // P1-1：消散中的那朵是**消散层的演员**（不是 CloudLayer 里的常驻节点）。
+    assert.ok(findNode(view.dissolveLayerNode, 'Cloud_0'), '格 0 的演员要在消散层');
+    assert.equal(findNode(view.dissolveLayerNode, 'Cloud_1'), null, '迟到的首份快照不许给格 1 补播消散');
+    assert.equal(cloudNodes(view.layerNode).length, 0, 'CloudLayer 不许再预建逐格云');
     view.sync(content, new Set([0, 1, 2]));
     assert.equal(view.dissolvingCount, 2);
 });
 
-test('回退：那一格又变回未解锁 ⇒ 挪回云层、恢复静止图与不透明度', () => {
+test('回退：那一格又变回未解锁 ⇒ 取消消散、演员回池、云块层重新盖住', () => {
     const { view } = stage();
     const list = cells(3);
     view.setKeepOutPoints(cloudGrid(list));
     view.sync(list, new Set());
     view.sync(list, new Set([1]));
     view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS * 0.8);
-    const node = findNode(view.dissolveLayerNode, 'Cloud_1')!;
-    const sprite = node.getComponent(SpriteStub) as SpriteStub;
-    assert.ok(sprite.color.a < 255);
+    assert.equal(view.dissolvingCount, 1);
+    assert.ok(findNode(view.dissolveLayerNode, 'Cloud_1'), '消散中的演员在消散层');
 
     // 服务端快照改口径 / 撤销解锁：这一格又盖回云。
     view.sync(list, new Set());
     assert.equal(view.cloudCount, 3);
     assert.equal(view.dissolvingCount, 0, '回退必须取消消散');
-    assert.equal(node.parent, view.layerNode, '必须挪回遮罩层，否则它不会被 15px 约束');
-    // 2026-11-27：回巢后仍然收起（画面上那颗云由云块层负责），但**姿态**必须复位成静止云 ——
-    // 下一次解锁直接点亮就能播消散，不会停在一朵"半缩半透"的残影上。
-    assert.equal(node.active, false, '逐格云平时收起（云块层代班）');
-    assert.equal(frameName(sprite), 'cloud_body_0', '回退要恢复静止云体图');
-    assert.equal(sprite.color.a, 255, '回退要恢复不透明（否则一朵半透明的云）');
-    assert.ok(Math.abs(node.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '缩放也要复位（消散途中被缩过）');
-    // 影子也得跟着回家（否则它留在消散层，被那张"擦邻居"的遮罩管着）。
-    const shadow = findNode(view.shadowGroupNode, 'CloudShadow_1');
-    assert.ok(shadow, '回退后影子必须回到云层的影子分组');
-    assert.equal(frameName(shadow!.getComponent(SpriteStub) as SpriteStub), 'cloud_shadow_0');
-    assert.ok(Math.abs(shadow!.scale.x - TERRITORY_CLOUD_SCALE) < 1e-9, '影子缩放同样复位');
+    assert.equal(findNode(view.dissolveLayerNode, 'Cloud_1'), null, '取消后演员必须离开消散层（回池）');
+    assert.ok(view.fillCloudCount > 0, '云块层继续盖着未解锁区');
+    // 回退不带动画：云块层立刻恢复全不透明。
+    assert.equal(view.fillOpacityValue, 1);
 });
 
 test('挡云区：已解锁集合变了才重画；没有已解锁格时遮罩关闭', () => {
@@ -1678,34 +1669,32 @@ test('换章 / 无帧：复位清空，一张帧都没取到时不建任何云�
 
 test('视图：影子统一住进「影子层」（= 画在所有云体之下，跨层也不许漏）', () => {
     const { view } = stage();
-    const layer = view.layerNode!;
-    const group = view.shadowGroupNode!;
-    assert.ok(group, '云层必须有影子分组');
+    const shadowLayer = view.shadowLayerNode!;
     // 🔴 2026-10-26：判据从"层里第 0 个孩子"升级成"住在独立的影子层里"——
     //    老口径只管层内顺序，`CloudLayer` 的影子照样会画到 `CloudFillLayer` 的云体上（灰云带）。
     // 🔴 2026-11-27 第四轮：影子层自己也得搬出挡云遮罩（影子压到已解锁地块上不许被擦）。
-    const keepOut = view.keepOutNode!;
-    const shadowLayer = view.shadowLayerNode!;
-    assert.ok(shadowLayer, '影子层必须建出来');
-    assert.equal(shadowLayer.parent, keepOut.parent, '影子层与遮罩同父（地图层），不在遮罩里');
-    assert.ok(shadowLayer.getSiblingIndex() < keepOut.getSiblingIndex(),
+    assert.ok(shadowLayer, '影子层必须由 prefab 提供');
+    assert.equal(shadowLayer.parent, view.fillLayerNode!.parent, '影子层与遮罩同父（静态根），不在遮罩里');
+    assert.ok(shadowLayer.getSiblingIndex() < view.keepOutNode!.getSiblingIndex(),
         '影子层要排在遮罩（逐格云）之前 ⇒ 影子恒在云体之下');
-    assert.equal(group.parent, shadowLayer, '影子必须住在影子层里');
+    // P0-2：云块的影子在 `CloudFillShadow` 分组，逐格云那一组（`CloudLayerShadow`）现在是空的。
+    const group = shadowLayer.getChildByName('CloudFillShadow')!;
+    assert.ok(group, '云块影子分组必须存在');
     assert.ok(view.fillLayerNode!.getSiblingIndex() > shadowLayer.getSiblingIndex(),
         '所有云体层都排在影子层之后');
 
     view.sync(cells(3), new Set([1]));
-    assert.equal(cloudNodes(layer).length, 2);
-    assert.equal(group.children.length, 2, '每朵云一个影子');
-
-    for (const node of cloudNodes(layer)) {
-        const shadow = findNode(group, `CloudShadow_${node.name.replace('Cloud_', '')}`);
-        assert.ok(shadow, `「${node.name}」缺影子`);
+    const bodies = cloudNodes(view.fillLayerNode);
+    assert.ok(bodies.length > 0, '未解锁区必须有云块');
+    assert.equal(group.children.length, bodies.length, '一朵白云一个影子');
+    for (let index = 0; index < bodies.length; index += 1) {
+        const node = bodies[index];
+        const shadow = group.children[index];
         // 两张图同画布 200×240、同锚点 ⇒ 体 / 影共用同一个坐标与缩放（这是"不歪"的唯一保证）。
-        assert.deepEqual(shadow!.position, node.position, '影子必须与云体同坐标');
-        assert.equal(shadow!.scale.x, node.scale.x);
-        const sprite = shadow!.getComponent(SpriteStub) as SpriteStub;
-        assert.equal(frameName(sprite), 'cloud_shadow_0', '影子那一层只能画影子图，不能画云体图');
+        assert.deepEqual(shadow.position, node.position, '影子必须与云体同坐标');
+        assert.equal(shadow.scale.x, node.scale.x);
+        const sprite = shadow.getComponent(SpriteStub) as SpriteStub;
+        assert.ok(frameName(sprite).startsWith('cloud_shadow_'), '影子那一层只能画影子图，不能画云体图');
         assert.equal(sprite.color.a, 255);
     }
 });
@@ -1793,10 +1782,8 @@ test('视图：云洞每格**只放一朵**、缩到 POCKET_SCALE，且跟着地
     assert.ok(pocketShadow, '云洞云同样要有影子');
     assert.deepEqual(pocketShadow!.position, node.position, '影子与云体同坐标（两张同画布图贴同一处）');
 
-    // 洞格在**正常云层**里那朵要收起来：否则洞心叠两朵（正常层那朵被邻格 15px 啃一圈，更亮）。
-    const parked = findNode(view.layerNode, 'Cloud_12');
-    assert.ok(parked, '洞格仍然要建节点（解锁时它负责播消散）');
-    assert.equal(parked!.active, false, '洞格的正常云必须收起，由云洞层那朵顶班');
+    // P1-1：正常云层不再为洞格预建常驻节点（解锁时由池里取演员播消散）。
+    assert.equal(findNode(view.layerNode, 'Cloud_12'), null, '洞格不再预建常驻云');
 
     // 每帧对齐 MapLayer 的世界变换：地图滑动 / 推镜时云洞得跟着走。
     // 🔴 还要**加上内容层偏移** —— 那是 `applyContentShift` 写在 `MapLayer` 的**孩子**上的，
@@ -1823,21 +1810,19 @@ test('视图：云洞每格**只放一朵**、缩到 POCKET_SCALE，且跟着地
     assert.equal(view.pocketCount, 0);
     assert.equal(cloudNodes(pocket).length, 0, '没有洞就不该在云洞层留着云');
     assert.equal(findNode(pocket.getChildByName('CloudShadow'), 'CloudPocketShadow_12'), null);
-    assert.equal(parked!.active, false, '洞格解锁后正常层那朵仍是收着的（消散交给云洞那朵自己播）');
     assert.equal(view.dissolvingCount, 1, '洞格解锁也必须播一段消散');
-    const escapee = findNode(view.dissolveLayerNode, 'CloudPocket_12');
-    assert.ok(escapee, '云洞那朵要挪进消散层原地散，不许跟着洞一起被销毁');
+    const escapee = findNode(view.dissolveLayerNode, 'Cloud_12');
+    assert.ok(escapee, '洞格解锁时从池里取演员，在消散层原地散');
     assert.ok(Math.abs(escapee!.scale.x - scale) < 1e-9,
         `消散起手仍是云洞那档倍率（${scale}），不许"啪"地变成 1.0 倍，实际 ${escapee!.scale.x}`);
     assert.equal(frameName(escapee!.getComponent(SpriteStub) as SpriteStub), 'cloud_body_0',
         '起手是整朵云（先炸一下再裂）');
 
-    // 散完 ⇒ 借来的临时节点销毁（云洞层会自己重建），正常层那朵继续收着。
+    // 散完 ⇒ 演员归还池；云洞层由 `syncPocket` 重建（这里洞已补上，所以是空的）。
     view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS);
     assert.equal(view.dissolvingCount, 0);
-    assert.equal(findNode(view.dissolveLayerNode, 'CloudPocket_12'), null,
-        '云洞借来的节点散完必须销毁，否则图外飘一颗孤儿云');
-    assert.equal(parked!.active, false);
+    assert.equal(findNode(view.dissolveLayerNode, 'Cloud_12'), null,
+        '消散演员散完必须离开消散层（归还池）');
 });
 
 test('视图：云块层**不在**挡云遮罩里（不切割）+ 影子仍在影子层里，全解锁后整层关闭', () => {
@@ -2392,12 +2377,13 @@ test('接线：renderMap 按「格子 → 云 → 翻格」的顺序，update �
         'update 里必须推进云（否则消散永远播不完）');
     // 换章重建：云必须跟着复位，否则旧图的云会飘在新图的格位上、挡云区也留着旧格。
     assert.ok(/this\.clouds\.reset\(\);/.test(source), 'syncGrid 的换图分支必须 clouds.reset()');
-    // 2026-11-27：锚点从「格子后一位」改成**价格层之前**（云要压在建筑 / 装饰之上）。
-    // 锚点必须显式传，别退回单参版本的默认值 —— 那等于把云塞回建筑背后。
-    assert.ok(/this\.clouds\.attach\(this\.gridLayer,\s*this\.stationCaptionLayer\)/.test(source),
-        'initialize 里必须 attach 云层、并把价格层当锚点（云在地块之上、价格之下）');
-    assert.doesNotMatch(source, /this\.clouds\.attach\(this\.gridLayer\)\s*;/,
-        '不许退回「格子后一位」的缺省锚点（建筑会重新压在云上）');
+    // 2026-12-07：云层改成 prefab 静态结构 + `bind`，不再在 initialize 里建层 / 调 anchor。
+    assert.ok(/this\.clouds\.bind\(root,\s*pocket,\s*this\.cloudItemPrefab\)/.test(source),
+        'initialize 里必须 bind 云层（root / pocket / item prefab）');
+    assert.ok(/this\.cloudRoot/.test(source) && /this\.cloudItemPrefab/.test(source),
+        '云根与 item prefab 必须是 Inspector 属性');
+    assert.doesNotMatch(source, /this\.clouds\.attach\(/,
+        '不许退回运行时 attach 建层');
     // 🔴 2026-10-26：铺满层只知道尺寸、不知道「哪些格已经有真实云」⇒ 必须由页面在换图时喂进去。
     //    少了这条，格网里的空格要么叠两朵云（更亮）、要么一格都没有（露出底图）。
     assert.ok(/this\.clouds\.setFillOccupied\(/.test(source),
@@ -3045,8 +3031,9 @@ test('云块让位：体与影**同下标**换图（云体+影子拆成两层，
     const mapLayer = new NodeStub('MapLayer');
     const gridLayer = new NodeStub('GridLayer');
     gridLayer.setParent(mapLayer);
+    const root = cloudRoot(mapLayer);
     const view = new mod.TerritoryCloudView();
-    view.attach(gridLayer);
+    view.bind(root, null, itemPrefabStub);
     view.setFrames(blockFrames());
 
     const rows = 4;
@@ -3083,4 +3070,100 @@ test('云块让位：体与影**同下标**换图（云体+影子拆成两层，
     view.setFrames(cloudFrames());
     assert.equal(frameName(view.fillSprites[swapped]), 'cloud_body_0', '缺变体图要退回 cloud_body_0');
     assert.equal(frameName(view.fillShadowSprites[swapped]), 'cloud_shadow_0', '影子也退回完整的');
+});
+
+test('P0-2 云块差量同步：解锁一格只增删相关朵，未变的复用同一节点', () => {
+    const { view } = stage();
+    const list = cells(6);
+    view.setKeepOutPoints(cloudGrid(list));
+    view.sync(list, new Set());
+    const before = new Map(view.fillItems);
+    assert.ok(before.size > 0, '全未解锁时必须有云块');
+
+    view.sync(list, new Set([2]));
+    let reused = 0;
+    for (const [key, item] of before) {
+        const now = view.fillItems.get(key);
+        if (now?.body === item.body) reused += 1;
+    }
+    assert.ok(reused > 0, '未变的 key 必须复用原节点（差量同步，不是全量重建）');
+    // 整层复位 ⇒ 所有云块回池，且池节点离开绘制层。
+    view.reset();
+    assert.ok(view.itemPool.length > 0, '复位后云块要回池');
+    assert.equal((view.poolRoot as NodeStub).children.length, view.itemPool.length,
+        '池节点必须离开绘制层（否则各层 children 数量失真）');
+});
+
+test('P1-2 炸开环池化：连续两次消散复用演员，炸开层散完不残留', () => {
+    const { view } = stage();
+    const list = cells(4);
+    view.setKeepOutPoints(cloudGrid(list));
+    view.sync(list, new Set());
+    view.sync(list, new Set([0]));
+    const burstLayer = view.burstLayerNode!;
+    const first = [
+        findNode(view.dissolveLayerNode, 'Cloud_0'),
+        findNode(view.dissolveLayerNode!.getChildByName('CloudShadow'), 'CloudShadow_0'),
+        findNode(burstLayer, 'CloudBurst_0'),
+        findNode(burstLayer!.getChildByName('CloudBurstShadow'), 'CloudBurstShadow_0'),
+    ].filter((node): node is NodeStub => !!node);
+    assert.equal(first.length, 4, '消散起手 = 云体 + 影子 + 环 + 环影');
+    view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS);
+    assert.equal(view.dissolvingCount, 0);
+    assert.equal(findNode(burstLayer, 'CloudBurst_0'), null, '炸开环散完必须离开炸开层（回池）');
+    assert.equal(findNode(burstLayer.getChildByName('CloudBurstShadow'), 'CloudBurstShadow_0'), null,
+        '环影也要离开炸开层');
+
+    const poolBefore = view.itemPool.length;
+    assert.equal(poolBefore, 4, '一次消散的四个演员都回池');
+    // 直接起第二条轨道（不经过 sync，避免云块差量同步先消费池里的节点）。
+    view.startDissolve(1, list[1]);
+    const secondBurst = findNode(burstLayer, 'CloudBurst_1');
+    assert.ok(secondBurst, '第二次消散也要有环');
+    assert.ok(first.includes(secondBurst!), '第二个环必须复用池里的演员，不许现建新节点');
+    assert.equal(view.itemPool.length, poolBefore - 4, '四个演员全部从池里取');
+    view.step(TERRITORY_CLOUD_DISSOLVE_SECONDS);
+    assert.equal(findNode(burstLayer, 'CloudBurst_1'), null);
+});
+
+test('兜底：prefab 丢云根 / item prefab 时，按静态层同结构补层且云块仍能画', () => {
+    const mod = viewModule();
+    const page = new NodeStub('MainTerritoryMap');
+    const viewport = new NodeStub('MapViewport');
+    viewport.setParent(page);
+    const mapLayer = new NodeStub('MapLayer');
+    mapLayer.setParent(viewport);
+    const gridLayer = new NodeStub('GridLayer');
+    gridLayer.setParent(mapLayer);
+    const icons = new NodeStub('StationIconLayer');
+    icons.setParent(mapLayer);
+
+    const view = new mod.TerritoryCloudView();
+    const fallback = view.createFallbackLayer(mapLayer, page, null);
+    assert.ok(fallback.root?.isValid, '必须补出 TerritoryCloudRoot');
+    assert.ok(fallback.pocket?.isValid, '必须补出 TerritoryCloudPocket');
+    assert.deepEqual(
+        fallback.root.children.map((node: NodeStub) => node.name),
+        ['CloudShadow', 'CloudKeepOut', 'CloudFillLayer', 'CloudBurstLayer', 'CloudDissolveLayer', 'CloudPool'],
+        '兜底层序必须与 prefab 一致',
+    );
+    assert.equal(
+        mapLayer.children.indexOf(fallback.root),
+        mapLayer.children.indexOf(icons) + 1,
+        '云根必须压在 StationIconLayer 之上',
+    );
+    assert.equal(page.children.indexOf(fallback.pocket!), page.children.length - 1, '云洞层必须排页面根最后');
+    const keepOutMask = fallback.root.getChildByName('CloudKeepOut')!.getComponent(MaskStub) as MaskStub;
+    assert.equal((keepOutMask as unknown as { _type: number })._type, MaskStub.Type.GRAPHICS_STENCIL,
+        '挡云必须是 GRAPHICS_STENCIL');
+    assert.equal((keepOutMask as unknown as { _inverted: boolean })._inverted, true, '兜底 Mask 必须是反向');
+
+    // item prefab 也丢 ⇒ `bind` 传 null，云块走运行时兜底节点，不能整层空白。
+    view.bind(fallback.root, fallback.pocket, null);
+    view.setFrames(cloudFrames());
+    const list = cells(3);
+    view.setKeepOutPoints(cloudGrid(list));
+    view.sync(list, new Set());
+    assert.ok(view.fillSprites.length > 0, 'item prefab 丢失也要有云块');
+    assert.ok(view.fillSprites[0]?.node?.isValid, '兜底云块节点必须有效');
 });

@@ -14,6 +14,7 @@ test('matching page destruction clears local state without accessing destroyed c
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText, { exports, require(name: string) {
         if (name === 'cc') return { Component: class {}, _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} } };
+        if (name === './MatchTypes') return MatchTypes;
         return {};
     } });
     const page = new exports.MatchingPage();

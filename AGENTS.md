@@ -56,6 +56,7 @@ Cocos Creator 3.8.8 + TypeScript。
 - 单例可用于生命周期内唯一的共享服务；明确初始化归属及必要的重置/释放策略。页面、对局、实体状态优先由宿主持有实例；禁止无归属 static 暂存或借单例绕过分层，详见[单例与状态作用域](docs/agent/单例与状态作用域.md)。
 - 必填 Inspector 引用用 `null!`，真可空字段用 `| null`；不以 `as any`、非空断言或静默 `?.` 掩盖错误。`strictNullChecks` 未开启：节点/组件查询及查表不变量直接访问；可空值先窄化，await 前保存局部引用。单例和 prefab 必绑引用直接访问。
 - 交互节点在 prefab 挂 `cc.Button`（NONE、target=null），点击统一在 `onInit` 或 `onLoad` 绑定，传具名方法和宿主 `this`，例如 `this.closeBtn.node.on(Button.EventType.CLICK, this.closeByButton, this);`。禁止匿名回调、`.bind(this)`、字符串事件名和 `TOUCH_END` 兜底。Prefab/Scene 用 Funplay Cocos MCP 定位验证并刷新，meta 由引擎生成；脚本造节点须有 UITransform，CUSTOM Sprite 设 `_isTrimmedMode=false`。
+- UI 屏幕适配在 Prefab/Scene 配置 Cocos Widget，贴边、居中和拉伸由 Widget 负责。禁止在页面用 `fit()`、窗口尺寸监听或 `view.getVisibleSize()` 手动缩放、移动节点或改写 Widget 管理的尺寸。
 - 未经明确要求，不直接修改生成文件及 `library/temp/build/native`。改资源/配表遵守下表工具链。
 
 ## 按需读取（修改前必须命中对应项）

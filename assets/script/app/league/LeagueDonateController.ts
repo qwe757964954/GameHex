@@ -4,7 +4,7 @@ import { LeagueDonateEvent, type LeagueDonateIntentEvent, type LeagueDonateOutpu
 import type { LeagueDonateModel } from './LeagueDonateModel';
 import type { ILeagueRepository, ILeagueRewardResult } from './LeagueRepository';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export interface ILeagueDonateControllerOptions {
     readonly model: LeagueDonateModel;
@@ -37,7 +37,7 @@ export class LeagueDonateController extends ControllerBase {
         if (this.isDisposed) {
             return;
         }
-        EventMgr.instance.emit(LeagueDonateEvent.Output, output, this);
+        EventMgr.instance.emit(LeagueDonateEvent.Output, output);
     }
 
     private readonly onIntent = (event: LeagueDonateIntentEvent): void => {

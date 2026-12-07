@@ -62,26 +62,26 @@ export class MainEntranceList extends Component {
     /** 路由 key → 弹窗类。新增界面只动这里 + Route 白名单。
      *  role（角色主界面）不是弹窗，走 openPopupRoute 开头的切 tab 分支，不在表里。 */
     private static readonly POPUP_CLASSES: Partial<Record<EntrancePopupKey, new () => PopupBase>> = {
-        firstRecharge: FirstRechargePage,
-        sevenDay: SevenDayPage,
-        monthCardGift: MonthCardGiftPage,
-        gift: GiftPage,
+        [EntrancePopupKey.FirstRecharge]: FirstRechargePage,
+        [EntrancePopupKey.SevenDay]: SevenDayPage,
+        [EntrancePopupKey.MonthCardGift]: MonthCardGiftPage,
+        [EntrancePopupKey.Gift]: GiftPage,
         // 活动（open.json refId=102 / url=LayerActivity）——每日任务页。
-        activity: LayerActivityPage,
+        [EntrancePopupKey.Activity]: LayerActivityPage,
         // 战令（open.json refId=104 / url=LayerBattleToken）——4 页签主容器。
-        battleToken: BattleTokenPage,
+        [EntrancePopupKey.BattleToken]: BattleTokenPage,
         // 好友（open.json refId=206 / url=LayerFriend）——三页签主容器。
-        friend: FriendPage,
+        [EntrancePopupKey.Friend]: FriendPage,
         // 邮件（open.json refId=301 / url=LayerMail）——邮件列表容器。
-        mail: MailPage,
+        [EntrancePopupKey.Mail]: MailPage,
         // 聊天（open.json refId=13 / url=LayerChat）。表里 `belond = 0` ⇒ 左右列收不到它，
         // 主界面入口在 BottomHud/ChatBar；这里登记只为白名单一致。
-        chat: ChatPage,
+        [EntrancePopupKey.Chat]: ChatPage,
         // 角色主界面（open.json refId=2 / url=TabRoleMain）——**主界面 tab 页**，不是弹窗
         // ⇒ 不在 POPUP_CLASSES 里，
         // 由 openPopupRoute 开头的分支切 tab。
-        limitTimeBuy: LimitTimeActPage,
-        wall: WallPage,
+        [EntrancePopupKey.LimitTimeBuy]: LimitTimeActPage,
+        [EntrancePopupKey.Wall]: WallPage,
     };
 
     private items: MainEntranceItem[] = [];
@@ -334,7 +334,7 @@ export class MainEntranceList extends Component {
     /** 按 key 开弹窗；防连点交给 PopupManager（同类单实例）。 */
     private async openPopupRoute(key: EntrancePopupKey, item: MainEntranceItem): Promise<void> {
         // 「角色主界面」是**主界面 tab 页**（与 `CardLineup` 同构），不再是弹窗 ⇒ 切 tab。
-        if (key === 'role') {
+        if (key === EntrancePopupKey.Role) {
             const host = this.node.scene?.getComponentInChildren(MainTabHost);
             if (!host) {
                 console.error(`[MainEntranceList] 入口 refId=${item.refId} 要切角色页，但场景里没有 MainTabHost`);

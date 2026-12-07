@@ -3,7 +3,7 @@ import { missileLog } from '../ZCMissileSkillDiagnostics';
 import { hexGridDistance, buildHexGridLayout } from '../../../core/hex/HexGridLayout';
 import { zcMonsterPosition } from '../model/systems/ZCNeutralFeatureSystem';
 import type { IZCDeferredBattleArt } from '../application/ZCGamePreparedResources';
-import { Color, EffectAsset, Graphics, instantiate, Material, Node, Prefab, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
+import { Color, EffectAsset, Graphics, instantiate, Material, Node, Prefab, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
 import { findCatalogCard, resolveUnitDefinition, ZCCombatEventType, ZCUnitId, type ZCAttackTrait } from '../model/ZCCombatCatalog';
 import {
     neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceVisual,
@@ -56,8 +56,9 @@ import {
 import { ZC_OWNER_ORDER, ZCCityMode, ZCFaction, ZCHexConfig, ZCOwner, type ZCMapResolvedResource } from '../model/ZCMapConfig';
 import type { ZCBattlePresentationEvents, ZCCaptainRespawn, ZCGameRenderFrame } from '../model/ZCGameRenderFrame';
 import { ZCUnitView } from './ZCUnitView';
+import { ZCSlowFootprintFx } from './ZCSlowFootprintFx';
 import { ZCUnitRenderInterpolator } from './ZCUnitRenderInterpolator';
-import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcCombatEffectEntered, zcNeutralHintAlpha, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
+import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcClaimableTileHighlightAlpha, zcCombatEffectEntered, zcNeutralHintAlpha, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
 import {
     appendHexOutlineSegments,
     appendHexPulseOutlineSegments,
@@ -177,7 +178,10 @@ type ZCUnitPresentation = Parameters<ZCUnitView['render']>[0];
 
 /** 已落位的格子：中心坐标 + 地块视图 + 节点（建格与「重置落位」两处共用）。*/
 /** 描边模式：正式对局 / 选点阶段（两者底色口径不同，见 `redrawSharedOutline`）。*/
-type ZCOutlineMode = 'battle' | 'spawn';
+enum ZCOutlineMode {
+    Battle = 'battle',
+    Spawn = 'spawn',
+}
 
 interface ZCPlacedHex {
     hexId: number;
@@ -192,7 +196,6 @@ interface ZCSceneComponent {
 }
 
 interface ZCRenderWorldOptions {
-    owner: object;
     presentationArt: IZCBattlePresentationArt;
     ownerNames?: ReadonlyMap<ZCOwner, { readonly name: string }>;
     mapLayer: Node;
@@ -342,6 +345,17 @@ export class ZCGameRenderWorld {
             color: zcTowardWhite(zcFactionColor(owner), 0.55 * level / ZC_VICTORY_SWEEP_PULSE_LEVELS),
         })));
 
+    /**
+     * 教学白边的两笔：外层宽而淡（模拟 2px 柔光）、内层 2.5px 实白。
+     * 宽度合计约 5px、视觉核心线落在 2~3px，符合「2~3px 边缘发光」的要求；两笔都用
+     * `OWNED_OUTLINE_INSET_SCALE`（0.98）内缩，与领地轮廓同一条边，不会看着偏移。
+     *
+     * 透明度全写死（255 / 64）：呼吸走节点的 `UIOpacity` 乘算，几何只在可占领集合变化时重画，
+     * 否则每帧重建整片顶点缓冲。
+     */
+    private static readonly CLAIMABLE_TILE_GLOW_STYLE = { lineWidth: 5, color: new Color(255, 255, 255, 64) };
+    private static readonly CLAIMABLE_TILE_CORE_STYLE = { lineWidth: 2.5, color: new Color(255, 255, 255, 255) };
+
     /** 触发传说卡出场横幅的品级。`rarityRank` 把 `gold` 排到档位 4（`rarityNameOfTier(4)` 叫「传说」）， 也是设计稿那四组横幅上写死的「传说卡牌」。 */
     private static readonly LEGEND_BANNER_TIER = 4;
 
@@ -412,6 +426,8 @@ export class ZCGameRenderWorld {
      */
     private effectVisualPrefabs: ReadonlyMap<string, Prefab>;
     private readonly effectPool: ZCEffectPool;
+    /** 减速单位脚底的蓝色脚印粒子（整层一个 Graphics，见 `ZCSlowFootprintFx`）。*/
+    private readonly slowFootprints: ZCSlowFootprintFx;
     private readonly effectViews = new Map<number, ZCCombatEffectView>();
     /** 导弹诊断5.：已经打印过首帧状态的实体（一条事件一行，跟着事件 id 走）。*/
     private readonly missileDiagFrameLogged = new Set<number>();
@@ -464,6 +480,7 @@ export class ZCGameRenderWorld {
         state: DeepReadonly<ZCHexState>;
         canDevelop: boolean;
         canBuildTower: boolean;
+        towerUnlockOwner: ZCFaction | null;
         playerGold: number;
         cooldown: Readonly<ZCBuildingCooldownState> | null;
         now: number;
@@ -476,6 +493,7 @@ export class ZCGameRenderWorld {
         state: null as unknown as DeepReadonly<ZCHexState>,
         canDevelop: false,
         canBuildTower: false,
+        towerUnlockOwner: null,
         playerGold: 0,
         cooldown: null,
         now: 0,
@@ -588,6 +606,24 @@ export class ZCGameRenderWorld {
      * 「这一刻还没找到目标」不能结账：开局头几帧目标格 `canDevelop` 还没翻成 true。
      */
     private hintOutlineSettled = false;
+    /**
+     * 新手引导 4-4「点击地块抽取卡牌」的全盘白边：独立画布 + 独立 `UIOpacity`。
+     *
+     * 为什么不跟 `ZCHintOutline` 共用一块画布：金矿提示（开局）与这一步可能同时在场，
+     * 而那块画布的位置要跟着「唯一目标格心」走；这里要同时套住七八个格心 ⇒ 画布固定在
+     * 棋盘原点上、直接按棋盘局部坐标画（与共享轮廓同一套 `mapToViewX/Y`）。
+     */
+    private claimableTileHighlightNode: Node | null = null;
+    private claimableTileHighlightGraphics: Graphics | null = null;
+    private claimableTileHighlightOpacity: UIOpacity | null = null;
+    /** 是否处于「全盘可占领格呼吸」状态（由引导步 4-4 驱动，见 `setClaimableTileHighlight`）。*/
+    private claimableTileHighlightOn = false;
+    /** 呼吸起点（真实毫秒）。对局时钟在 4-3 / 4-4 冻结，不能拿 `elapsedSeconds` 当时基。*/
+    private claimableTileHighlightStartedAt = 0;
+    /** 本帧可占领格的棋盘局部坐标（扁平 `[x, y, ...]`），缓冲复用，`update` 路径不分配。*/
+    private readonly claimableTilePoints: number[] = [];
+    /** 上一次真正画进画布的坐标；集合与坐标都没变就不重画几何。*/
+    private readonly claimableTileDrawnPoints: number[] = [];
     /** 整体外轮廓（放大副本）材质；所有非己方 Spine 共用一份，靠顶点色区分阵营。*/
     private readonly unitOutlineCopyMaterial: Material | null;
 
@@ -645,6 +681,12 @@ export class ZCGameRenderWorld {
             allowGenericHitFx: options.allowGenericEffects,
             mapToViewX,
             mapToViewY,
+        });
+        //  画布要插到「棋盘之后、角色之下」，所以层序得知道 board 是谁；节点本身懒建
+        //  （第一枚脚印出现时才建），本局一次都没减速就一个节点都不多。
+        this.slowFootprints = new ZCSlowFootprintFx({
+            mapLayer: options.mapLayer,
+            board: options.board,
         });
         this.wallRenderer = new ZCWallRenderer({
             wallGeometry: this.wallGeometry,
@@ -880,6 +922,29 @@ export class ZCGameRenderWorld {
             cooldown.setPosition(x + offsetX, y + offsetY, offsetZ);
             this.reparentedNodes.push(cooldown);
         }
+        // 主角复活徽标要压过「棋盘」和「角色」两层：
+        //  ① 留在格节点里 ⇒ 邻格（`paintOrder` 更靠后）沿格边切掉半个头像，装饰 / 建筑 /
+        //     血条这几层更是整层压过来；
+        //  ② 只搬进 `CooldownOverlay` 还不够 —— 角色层（单位 / 野怪）整层排在棋盘**之后**，
+        //     站在基地上的主角会把它盖住（用户实测：「复活的角色 UI 没在最上层」）。
+        // 所以直接挂角色层，末位排序交给 `ZCHexView.raiseRespawnBadge`（每帧在
+        // `renderCharacterOrder` 之后顶一次：那一拍才知道单位都排到哪了）。
+        const badgeLayer = this.characterLayer && this.characterLayer.isValid ? this.characterLayer : overlay;
+        for (const { x, y, view } of placed) {
+            const badge = view.respawnBadge;
+            if (!badge || !badge.isValid) continue;
+            // 已经在本层就别再搬：位置已是棋盘坐标，再加一次 (x, y) 会一局一局往外漂。
+            // 但登记照做 —— `attachBuildingOverlay` 每次重建都会清空这份名单，
+            // 漏登记的话 destroy 就摘不掉它。
+            if (badge.parent !== badgeLayer) {
+                const offset = badge.position;
+                const localX = offset.x;
+                const localY = offset.y;
+                badge.setParent(badgeLayer);
+                badge.setPosition(x + localX, y + localY, 0);
+            }
+            this.reparentedNodes.push(badge);
+        }
     }
 
     /** 将自由装饰铺到 prefab 的常驻 `DecorLayer`。调用方提供帧；重复调用会先清空旧节点。 */
@@ -1008,7 +1073,7 @@ export class ZCGameRenderWorld {
         if (playerBaseId !== null) {
             for (const id of selection.baseNeighborIds(ZCOwner.Player)) playerBaseNeighbors.add(id);
         }
-        this.redrawSharedOutline(selection.map.hexes, boundaryMasks, 'spawn', selectedHexId);
+        this.redrawSharedOutline(selection.map.hexes, boundaryMasks, ZCOutlineMode.Spawn, selectedHexId);
         if (!this.spawnRegionHintOverlay && this.options.spawnRegionHintPrefab) {
             // ZCGameBoard.prefab 的 CooldownOverlay 下预置了 SpawnRegionHints 容器节点，与棋盘保持同一局部坐标系。
             const hintRoot = this.boardLayer('CooldownOverlay').getChildByName('SpawnRegionHints');
@@ -1084,6 +1149,7 @@ export class ZCGameRenderWorld {
 
     /** 逻辑仍为 20 Hz，连续坐标在相邻逻辑帧间插值。*/
     renderDynamic(frame: ZCGameRenderFrame, events: ZCBattlePresentationEvents): void {
+        this.stepClaimableTileHighlight(frame);
         this.renderUnitSystem(frame);
         this.renderEffectSystem(frame);
         this.renderFloatTexts(frame);
@@ -1108,6 +1174,22 @@ export class ZCGameRenderWorld {
         // 角色排序放在最后：单位位置（插值 / 传送抬升）和野怪巡逻位移这一帧都写完了，
         // 这里读到的 `node.position.y` 才是画面上真正的那条 y。
         this.renderCharacterOrder(frame);
+        // 复活徽标必须排在角色之后顶：它挂在同一个角色层里，上面那次重排会把 index 让给单位。
+        this.raiseCaptainRespawnBadges(frame);
+    }
+
+    /**
+     * 复活徽标置顶（每帧，排在 `renderCharacterOrder` 之后）。
+     *
+     * 只遍历「本帧真在复活」的那几格（平时是空 Map），已在末位时 `setSiblingIndex` 一个都不写。
+     */
+    private raiseCaptainRespawnBadges(frame: ZCGameRenderFrame): void {
+        const respawns = frame.captainRespawns;
+        if (!respawns || !respawns.size) return;
+        for (const info of respawns.values()) {
+            const view = this.hexViewOf(info.hexId);
+            if (view) view.raiseRespawnBadge();
+        }
     }
 
     private renderNeutralFeatures(frame: ZCGameRenderFrame): void {
@@ -1219,6 +1301,122 @@ export class ZCGameRenderWorld {
         if (!transform) return null;
         const local = transform.convertToNodeSpaceAR(node.worldPosition);
         return { x: local.x, y: local.y };
+    }
+
+    /**
+     * 开 / 关「全盘可占领地块」白边呼吸（新手引导 4-4「点击地块抽取卡牌，占领全部地块的玩家获胜」）。
+     *
+     * 幂等：重复开不重置呼吸相位（4-3 → 4-4 那一拍重进会闪一下），重复关不重复清画布。
+     * 判据由 `ZCBattleRuntimeController` 按引导步给（见 `GUIDE_CLAIMABLE_HIGHLIGHT_STEPS`）。
+     */
+    setClaimableTileHighlight(on: boolean): void {
+        if (on === this.claimableTileHighlightOn) return;
+        this.claimableTileHighlightOn = on;
+        // 集合强制重算：关掉再开时局面可能已经变了（这正是重进 4-4 的情况）。
+        this.claimableTileDrawnPoints.length = 0;
+        if (on) {
+            this.claimableTileHighlightStartedAt = Date.now();
+            return;
+        }
+        if (this.claimableTileHighlightGraphics) {
+            this.claimableTileHighlightGraphics.clear();
+            this.claimableTileHighlightGraphics.enabled = false;
+        }
+        if (this.claimableTileHighlightNode) this.claimableTileHighlightNode.active = false;
+        if (this.claimableTileHighlightOpacity) this.claimableTileHighlightOpacity.opacity = 0;
+    }
+
+    /**
+     * 每帧推进教学白边：几何只在「可占领集合变了」时重画，呼吸只写 `UIOpacity`。
+     *
+     * 为什么不能用 `elapsedSeconds` 当呼吸时基：4-3 / 4-4 期间对局时钟被引导冻结
+     * （`GUIDE_CLOCK_HOLD_STEPS`），那条时间轴是不动的，白边会亮死在最亮那一拍。
+     */
+    private stepClaimableTileHighlight(frame: ZCGameRenderFrame): void {
+        if (!this.claimableTileHighlightOn) return;
+        this.ensureClaimableTileHighlight();
+        const graphics = this.claimableTileHighlightGraphics;
+        const opacity = this.claimableTileHighlightOpacity;
+        const node = this.claimableTileHighlightNode;
+        if (!graphics || !opacity || !node) return;
+
+        const points = this.claimableTilePoints;
+        points.length = 0;
+        for (const config of frame.mapConfig.hexes) {
+            if (!config.playable) continue;
+            const hex = frame.hexesById.get(config.id);
+            // `canDevelop` = 本帧玩家真能点开的那几格，与点击链同源（`canPlayerDevelop`）。
+            if (!hex || !hex.canDevelop) continue;
+            points.push(mapToViewX(config.x), mapToViewY(config.y));
+        }
+
+        const drawn = this.claimableTileDrawnPoints;
+        let same = points.length === drawn.length;
+        if (same) {
+            for (let i = 0; i < points.length; i += 1) {
+                if (points[i] !== drawn[i]) { same = false; break; }
+            }
+        }
+        if (!same) {
+            this.strokeClaimableTileHighlight(points);
+            drawn.length = 0;
+            for (let i = 0; i < points.length; i += 1) drawn.push(points[i]);
+        }
+
+        const elapsed = (Date.now() - this.claimableTileHighlightStartedAt) / 1000;
+        // 逐帧只改一个数：`Graphics` 的顶点与颜色都是静态的，呼吸走节点乘算。
+        opacity.opacity = Math.round(255 * zcClaimableTileHighlightAlpha(elapsed));
+        graphics.enabled = points.length > 0;
+        node.active = true;
+    }
+
+    /** 把一组格心画成白边（外层淡光 + 内层 2.5px 实白），共用 `ZCOutlineLayer` 的六边形口径。*/
+    private strokeClaimableTileHighlight(points: ReadonlyArray<number>): void {
+        const graphics = this.claimableTileHighlightGraphics;
+        if (!graphics) return;
+        resetOutlineSegments();
+        const glow = ZCGameRenderWorld.CLAIMABLE_TILE_GLOW_STYLE;
+        const core = ZCGameRenderWorld.CLAIMABLE_TILE_CORE_STYLE;
+        for (let i = 0; i < points.length; i += 2) {
+            // 先宽后窄：同一格两笔，宽的垫在下面当柔边。
+            appendHexPulseOutlineSegments(points[i], points[i + 1], glow);
+            appendHexPulseOutlineSegments(points[i], points[i + 1], core);
+        }
+        flushOutlineSegments(graphics);
+    }
+
+    /**
+     * 惰性建教学白边画布（棋盘最上层，与金矿提示同一父层但独立节点）。
+     *
+     * 尺寸取地块层（`HexLayer` = 整盘布局宽高）：`Graphics` 的 `UIRenderer` 按节点尺寸
+     * 做包围盒，只给一格用的 128 会把地图边缘格子的白边切掉。
+     */
+    private ensureClaimableTileHighlight(): void {
+        const alive = this.claimableTileHighlightNode && this.claimableTileHighlightNode.isValid
+            ? this.claimableTileHighlightGraphics : null;
+        if (alive) return;
+        this.claimableTileHighlightNode = null;
+        this.claimableTileHighlightGraphics = null;
+        this.claimableTileHighlightOpacity = null;
+        const board = this.options.board;
+        if (!board || !board.isValid) return;
+        const layer = board.getChildByName('CooldownOverlay');
+        const hexLayer = board.getChildByName('HexLayer');
+        if (!layer || !layer.isValid) return;
+        const sizeTransform = hexLayer ? hexLayer.getComponent(UITransform) : null;
+        const width = Math.max(sizeTransform ? sizeTransform.width : 0, 1024);
+        const height = Math.max(sizeTransform ? sizeTransform.height : 0, 1024);
+        const node = new Node('ZCClaimableTileHighlight');
+        node.layer = layer.layer;
+        node.addComponent(UITransform).setContentSize(width, height);
+        const graphics = node.addComponent(Graphics);
+        graphics.enabled = false;
+        const opacity = node.addComponent(UIOpacity);
+        opacity.opacity = 0;
+        node.setParent(layer);
+        this.claimableTileHighlightNode = node;
+        this.claimableTileHighlightGraphics = graphics;
+        this.claimableTileHighlightOpacity = opacity;
     }
 
     /**
@@ -1617,6 +1815,8 @@ export class ZCGameRenderWorld {
             this.artifactBannerNode = node;
             const view = node.getComponent(ZCGameArtifactBannerView);
             view.setOwnerNames(this.options.ownerNames);
+            // 头像帧同击杀横栏一份（`seatProfiles.headKey` 现取）；晚到由 `refreshLegendCardArt` 补刷。
+            view.setPortraitResolver((owner) => this.options.presentationArt.legendPortraitFrames.get(owner) ?? null);
             this.artifactBannerView = view;
         }
         const node = this.artifactBannerNode;
@@ -1744,6 +1944,7 @@ export class ZCGameRenderWorld {
             if (view.isValid) view.setArtResolver((item) => this.resolveLegendArt(item));
         }
         if (this.killBannerView && this.killBannerView.isValid) this.killBannerView.refreshPortrait();
+        if (this.artifactBannerView && this.artifactBannerView.isValid) this.artifactBannerView.refreshPortrait();
         for (const view of this.cardRevealViews.values()) {
             if (view.isValid) view.invalidateArt();
         }
@@ -1773,8 +1974,8 @@ export class ZCGameRenderWorld {
 
     /**
      * 逐格归属：领地底图与描边共用同一处实现（分开算会出现「底图一个色、轮廓另一个色」）。
-     * 扫场期间用胜利方覆盖真实归属（纯表现，不回写模型）；中立且可开发的格子按可开发方染色。
-     * 描边与图标天然同帧：同一处判据 + 同一次静态刷新。
+     * 扫场期间用胜利方覆盖真实归属（纯表现，不回写模型）；中立且可开发 / 防御塔点位被某一方
+     * 点亮的格子按点亮方染色。描边与图标天然同帧：同一处判据 + 同一次静态刷新。
      */
     private territoryOwnerForHex(id: number): ZCFaction {
         const sweepOwner = this.sweep.ownerForHex(id);
@@ -1782,8 +1983,8 @@ export class ZCGameRenderWorld {
         const territoryFrame = this.territoryFrame;
         const hex = territoryFrame ? territoryFrame.hexesById.get(id) : undefined;
         const owner = hex ? hex.state.owner : 'neutral';
-        if (!hex || hex.canDevelop !== true) return territoryTintOwner(owner, false);
-        return territoryTintOwner(owner, true);
+        if (!hex) return territoryTintOwner(owner, false);
+        return territoryTintOwner(owner, hex.canDevelop === true, hex.towerUnlockOwner ?? null);
     }
 
     /**
@@ -1878,6 +2079,8 @@ export class ZCGameRenderWorld {
     }
 
     destroy(): void {
+        this.setClaimableTileHighlight(false);
+        this.claimableTileDrawnPoints.length = 0;
         this.clearSpawnRegionHints();
         this.spawnRenderSelection = null;
         this.spawnRenderRevision = -1;
@@ -1907,6 +2110,8 @@ export class ZCGameRenderWorld {
         // 一次性表现件（出生/受击/阵亡特效）不进 ECS，下面的遍历收不到，必须显式销毁，
         // 否则节点泄漏到下一局。直接 destroy 不回池（紧接着 this.pool.destroy() 会销毁整池）。
         this.effectPool.destroy();
+        // 减速脚印的画布是常驻单节点（不进 ECS / 对象池），同样要显式销毁。
+        this.slowFootprints.destroy();
         // 墙砖不进 ECS（渲染派生的固定下标池），scene 遍历收不到，必须显式销毁；墙层容器由调用方持有。
         this.wallRenderer.destroy();
         // 提升到 BuildingOverlay / CooldownOverlay 的挂件已脱离地块子树，scene 遍历也收不到，
@@ -1999,7 +2204,8 @@ export class ZCGameRenderWorld {
             const hex = frame.hexesById.get(activation.hexId);
             if (!hex) continue;
             const state = hex.state;
-            const owner: ZCFaction = state.owner === 'neutral' && hex.canDevelop ? ZCOwner.Player : state.owner;
+            // 与 `territoryOwnerForHex` 同源：侧面 / 地面光的底色必须和地块底色一致。
+            const owner: ZCFaction = territoryTintOwner(state.owner, hex.canDevelop === true, hex.towerUnlockOwner ?? null);
             const view = this.hexViews.get(entityId);
             if (view) view.renderActivation(activation, now, owner);
         }
@@ -2026,6 +2232,7 @@ export class ZCGameRenderWorld {
             renderArgs.state = state;
             renderArgs.canDevelop = hex.canDevelop;
             renderArgs.canBuildTower = hex.canBuildTower;
+            renderArgs.towerUnlockOwner = hex.towerUnlockOwner ?? null;
             renderArgs.playerGold = frame.snapshot.playerGold;
             renderArgs.cooldown = hex.cooldown;
             renderArgs.now = now;
@@ -2116,11 +2323,11 @@ export class ZCGameRenderWorld {
         // 也不套 `Readonly<…>`（元素字段没人改，那层包装只是噪音；数组本身仍是只读视图）。
         hexes: readonly ZCHexConfig[],
         boundaryMasks: ReadonlyMap<number, number>,
-        mode: ZCOutlineMode = 'battle',
+        mode: ZCOutlineMode = ZCOutlineMode.Battle,
         selectedHexId: number | null = null,
     ): void {
         //  逐格归属按 `mode` 选一份现成的具名实现（原先由调用点各传一个内联闭包进来）。
-        const ownerForHex = mode === 'spawn' ? this.spawnOwnerForHex : this.ownerForHex;
+        const ownerForHex = mode === ZCOutlineMode.Spawn ? this.spawnOwnerForHex : this.ownerForHex;
         //  prefab 上 `OutlineLayer` 必须挂 `cc.Graphics`。这里不崩而是直接不画 ——
         // 崩掉会让整个对局开不起来（`renderHexSystem` 是地块系统的入口），而"轮廓没画"
         // 是个能靠肉眼立刻发现的视觉缺陷。宁可少画也不要整局打不开。
@@ -2138,7 +2345,7 @@ export class ZCGameRenderWorld {
         // 选点格变化时即使领地 mask 没变，也必须重画内缩高亮。
         const probe = this.outlineProbe;
         const mapScale = Math.abs(this.options.mapLayer.scale.x) || 1;
-        probe[0] = mode === 'spawn' ? 1 : 0;
+        probe[0] = mode === ZCOutlineMode.Spawn ? 1 : 0;
         probe[1] = selectedHexId ?? -1;
         probe[2] = mapScale;
         let cursor = 3;
@@ -2256,7 +2463,7 @@ export class ZCGameRenderWorld {
                 tintOwnerOf: (hexId) => {
                     const hex = frame.hexesById.get(hexId);
                     const canDevelop = hex ? hex.canDevelop === true : false;
-                    return territoryTintOwner(ownerById.get(hexId) ?? 'neutral', canDevelop);
+                    return territoryTintOwner(ownerById.get(hexId) ?? 'neutral', canDevelop, hex?.towerUnlockOwner ?? null);
                 },
             },
             this.visualTime(frame),
@@ -2300,6 +2507,9 @@ export class ZCGameRenderWorld {
             this.effectPool.clearDeadFxPending(sourceId);
         }
         for (const unit of frame.snapshot.units) this.renderUnitEntity(unit, frame);
+        //  脚印的淡出 / 掐尾每帧推一次（整层一个 Graphics，只在有足迹时重画）。
+        //  必须排在单位之后：这一拍新建的脚印和刚走过的位置同一帧落盘，不会晚一帧。
+        this.slowFootprints.advance(now);
     }
 
     private renderUnitEntity(unit: DeepReadonly<ZCUnitState>, frame: ZCGameRenderFrame): void {
@@ -2320,7 +2530,7 @@ export class ZCGameRenderWorld {
             // 表里留空按 1）。 从 `definition` 取、不是从 prefab 取：同一个 prefab
             // 可能被多张卡共用（女猎手/泰兰德、冰法师/吉安娜…），体型是按卡配的。
             // 注入本局资源表；尺寸仍读取 definition.prefabSize。
-            view.setPresentationArt(this.options.presentationArt, this.options.owner);
+            view.setPresentationArt(this.options.presentationArt);
             view.initialize(definition);
             entityId = this.createEntity(ZCRenderEntityKind.Unit, unit.id, node);
             this.pooledEntityKeys.set(entityId, key);
@@ -2377,6 +2587,14 @@ export class ZCGameRenderWorld {
         if (unit.battleState === ZCUnitBattleState.Dead) {
             this.effectPool.playDeathFx(presentation.x, presentation.y, unit.id, this.visualTime(frame));
         }
+        //  减速脚印：坐标必须用上面这份插值后的 `presentation.x/y`（和单位节点同源，
+        //  否则会差半格）；死掉的那一帧不落新脚印，残留的几枚照常淡出。
+        this.slowFootprints.track(
+            unit.id, presentation.x, presentation.y,
+            unit.battleState !== ZCUnitBattleState.Dead
+                && frame.slowedUnitIds !== undefined && frame.slowedUnitIds.has(unit.id),
+            presentation.now,
+        );
     }
 
     /** 选点结束后抽签结果才落定；复用棋盘时须在首次战斗渲染前补齐兵团绑定。*/
@@ -2737,7 +2955,7 @@ export class ZCGameRenderWorld {
                 this.missingEffectArtRequested.add(path);
                 //  请求在第一次取不到时就发（此刻正有一发子弹在飞，晚一帧就飞完了）；
                 //  控制器去重（pending / loaded 两个集合），失败也不会反复重试打网络。
-                EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, this.options.owner);
+                EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path);
                 if (ZCDC_LOG_DIAGNOSTICS) console.info(`[ZCGameRenderWorld] 本局特效清单里没有这条美术，已按需补载：${path}`);
             }
             return;

@@ -8,7 +8,6 @@ import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
  */
 
 import { toIdString } from '../net/RequestGuard';
-import type { LeagueButtonColor } from './LeagueArt';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 // `StringUtil` 是**零引擎依赖**的纯工具类（`framework/utils/StringUtil.ts` 一个 import 都没有）
 // ⇒ 引它不会破坏本文件的「不 import `cc`、可脱离引擎单测」这条底线。
@@ -16,13 +15,21 @@ import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 import { StringUtil } from '../../framework/utils/StringUtil';
 
 /** 老端 `CtrlLeague` 的入口方法名（用作稳定标识，不参与展示）。 */
-export type LeagueEntranceKey =
-    | 'LayerLeagueHall'
-    | 'LayerLeagueStore'
-    | 'LayerLeagueDiscount'
-    | 'LayerLeagueTask'
-    | 'LayerLeagueNorthernExpedition'
-    | 'LayerLeagueDonate';
+export enum LeagueEntranceKey {
+    LayerLeagueHall = 'LayerLeagueHall',
+    LayerLeagueStore = 'LayerLeagueStore',
+    LayerLeagueDiscount = 'LayerLeagueDiscount',
+    LayerLeagueTask = 'LayerLeagueTask',
+    LayerLeagueNorthernExpedition = 'LayerLeagueNorthernExpedition',
+    LayerLeagueDonate = 'LayerLeagueDonate',
+}
+
+export enum LeagueButtonColor {
+    Red = 'red',
+    Brown = 'brown',
+    Blue = 'blue',
+    Title = 'title',
+}
 
 export interface ILeagueEntrance {
     /** prefab 里的节点名（唯一契约 —— 节点重命名时这里必须同改）。 */
@@ -51,18 +58,18 @@ export interface ILeagueEntrance {
 export const LEAGUE_ENTRANCES: readonly ILeagueEntrance[] = [
     // 玩法标题 —— 唯一用 `title_btn`（206×54）的入口，文案「联盟大厅」
     // P2 已落：点它开 `ui/League/LeagueHall`（`LeagueHallPage.open`）
-    { node: 'BtnHall', key: 'LayerLeagueHall', label: '联盟大厅', color: 'title', landed: true },
+    { node: 'BtnHall', key: LeagueEntranceKey.LayerLeagueHall, label: '联盟大厅', color: LeagueButtonColor.Title, landed: true },
     // 红底 —— FGUI 给了 `<Button title="联盟商店" titleColor="#d1c0bf" titleFontSize="27"/>` 覆盖
     // P4 已落：`ui/League/LeagueStore`（`LeagueStorePage.open`）
-    { node: 'BtnShop', key: 'LayerLeagueStore', label: '联盟商店', color: 'red', landed: true },
+    { node: 'BtnShop', key: LeagueEntranceKey.LayerLeagueStore, label: '联盟商店', color: LeagueButtonColor.Red, landed: true },
     // P4 已落：`ui/League/LeagueDiscount`（`LeagueDiscountPage.open`）
-    { node: 'BtnSale', key: 'LayerLeagueDiscount', label: '每日砍价', color: 'brown', landed: true },
+    { node: 'BtnSale', key: LeagueEntranceKey.LayerLeagueDiscount, label: '每日砍价', color: LeagueButtonColor.Brown, landed: true },
     // P5 已落：`ui/League/LeagueTask`（`LeagueTaskPage.open`）
-    { node: 'BtnTask', key: 'LayerLeagueTask', label: '联盟任务', color: 'brown', landed: true },
+    { node: 'BtnTask', key: LeagueEntranceKey.LayerLeagueTask, label: '联盟任务', color: LeagueButtonColor.Brown, landed: true },
     // P6 已落：`ui/League/LeagueNorthExpedition`（`LeagueNorthExpeditionPage.open`）
-    { node: 'BtnFight', key: 'LayerLeagueNorthernExpedition', label: '联合战线', color: 'brown', landed: true },
+    { node: 'BtnFight', key: LeagueEntranceKey.LayerLeagueNorthernExpedition, label: '联合战线', color: LeagueButtonColor.Brown, landed: true },
     // P4 已落：`ui/League/LeagueDonate`（`LeagueDonatePage.open`）
-    { node: 'BtnDonate', key: 'LayerLeagueDonate', label: '联盟捐献', color: 'blue', landed: true },
+    { node: 'BtnDonate', key: LeagueEntranceKey.LayerLeagueDonate, label: '联盟捐献', color: LeagueButtonColor.Blue, landed: true },
 ] as const;
 
 /** 按 prefab 节点名查入口；查不到返回 `null`（不抛 —— 节点被改名时不至于把界面打崩）。 */
@@ -115,16 +122,21 @@ export const LEAGUE_ENTRANCE_RED_DOT = 'RedDot';
  * （老端 `RDLeague.OnComputeResult()` 里先判 `ModelLeague.HasUnion()`）
  * —— 那层闸在 `LeagueRepository.loadLeagueEntryRedDots()` 里，本表只管「哪个入口吃哪条字段」。
  */
-export type LeagueEntranceRedDotSource = 'none' | 'discount' | 'task' | 'north';
+export enum LeagueEntranceRedDotSource {
+    None = 'none',
+    Discount = 'discount',
+    Task = 'task',
+    North = 'north',
+}
 
 /** 入口 → 红点来源（`LeagueEntranceKey` 全覆盖，漏一个类型就不过）。 */
 export const LEAGUE_ENTRANCE_RED_DOT_SOURCE: Readonly<Record<LeagueEntranceKey, LeagueEntranceRedDotSource>> = Object.freeze({
-    LayerLeagueHall: 'none',
-    LayerLeagueStore: 'none',
-    LayerLeagueDiscount: 'discount',
-    LayerLeagueTask: 'task',
-    LayerLeagueNorthernExpedition: 'north',
-    LayerLeagueDonate: 'none',
+    [LeagueEntranceKey.LayerLeagueHall]: LeagueEntranceRedDotSource.None,
+    [LeagueEntranceKey.LayerLeagueStore]: LeagueEntranceRedDotSource.None,
+    [LeagueEntranceKey.LayerLeagueDiscount]: LeagueEntranceRedDotSource.Discount,
+    [LeagueEntranceKey.LayerLeagueTask]: LeagueEntranceRedDotSource.Task,
+    [LeagueEntranceKey.LayerLeagueNorthernExpedition]: LeagueEntranceRedDotSource.North,
+    [LeagueEntranceKey.LayerLeagueDonate]: LeagueEntranceRedDotSource.None,
 });
 
 // 信息条（旗帜 + 名称 / 等级 / 成员数）
@@ -2130,13 +2142,17 @@ export function parseTaskUnionProgressRows(raw: unknown): ILeagueTaskProgressRow
  * 协议里 `FINISH` 的语义是「**可领奖**」（不是「已完成」）—— 老端 `CanBeReward()` 就是判它。
  * 直接拿 `CmdCommonState` 的名字读代码极易误解，故本端起别名。
  */
-export type LeagueTaskState = 'undone' | 'canReward' | 'rewarded';
+export enum LeagueTaskState {
+    Undone = 'undone',
+    CanReward = 'canReward',
+    Rewarded = 'rewarded',
+}
 
 /** 协议 `rewardState` → 本端三态。未知值按 `undone`（与老端 `IsUnDone` 的兜底同口径）。 */
 export function leagueTaskStateOf(rewardState: number): LeagueTaskState {
-    if (rewardState === 2) return 'rewarded';
-    if (rewardState === 1) return 'canReward';
-    return 'undone';
+    if (rewardState === 2) return LeagueTaskState.Rewarded;
+    if (rewardState === 1) return LeagueTaskState.CanReward;
+    return LeagueTaskState.Undone;
 }
 
 /** 一条「任务行」的展示模型。 */
@@ -2173,7 +2189,7 @@ export function buildLeagueTaskRowView(
     row: ILeagueTaskUnionRow,
     cmd: ILeagueTaskCmd | null,
 ): ILeagueTaskRowView {
-    const state: LeagueTaskState = cmd ? leagueTaskStateOf(cmd.rewardState) : 'undone';
+    const state: LeagueTaskState = cmd ? leagueTaskStateOf(cmd.rewardState) : LeagueTaskState.Undone;
     const value = cmd ? toCount(cmd.count) : 0;
     const maxValue = row.targetCount;
     const percentText = maxValue > 0 ? Math.floor((Math.min(value, maxValue) / maxValue) * 100) + '%' : '';
@@ -2210,7 +2226,7 @@ export function buildLeagueTaskRowViews(
 ): ILeagueTaskRowView[] {
     const byId = new Map<number, ILeagueTaskCmd>();
     for (const cmd of cmds ?? []) byId.set(cmd.resId, cmd);
-    const rank = (state: LeagueTaskState): number => (state === 'canReward' ? 0 : state === 'undone' ? 1 : 2);
+    const rank = (state: LeagueTaskState): number => (state === LeagueTaskState.CanReward ? 0 : state === LeagueTaskState.Undone ? 1 : 2);
     return rows
         .map((row, index) => ({ view: buildLeagueTaskRowView(row, byId.get(row.resId) ?? null), index }))
         .sort((a, b) => rank(a.view.state) - rank(b.view.state) || a.index - b.index)
@@ -2242,13 +2258,17 @@ export function leagueTaskProgress(
         const cmd = byId.get(row.resId);
         if (!cmd) continue;
         total += 1;
-        if (leagueTaskStateOf(cmd.rewardState) === 'rewarded') done += 1;
+        if (leagueTaskStateOf(cmd.rewardState) === LeagueTaskState.Rewarded) done += 1;
     }
     return { done, total };
 }
 
 /** 进度宝箱的三态（驱动器 `组件_联盟_宝箱` 的「状态」controller pages `2,不可领取,1,可领取,0,已领取`）。 */
-export type LeagueTaskBoxState = 'locked' | 'canReward' | 'rewarded';
+export enum LeagueTaskBoxState {
+    Locked = 'locked',
+    CanReward = 'canReward',
+    Rewarded = 'rewarded',
+}
 
 /**
  * 一个进度宝箱的状态 —— 老端 `setBoxState(boxName, progress, done)`：
@@ -2269,8 +2289,8 @@ export function leagueTaskBoxState(
     milestone: number,
     todayTaskGetProgressCount: number,
 ): LeagueTaskBoxState {
-    if (toCount(done) < toCount(milestone)) return 'locked';
-    return toCount(todayTaskGetProgressCount) >= toCount(boxId) ? 'rewarded' : 'canReward';
+    if (toCount(done) < toCount(milestone)) return LeagueTaskBoxState.Locked;
+    return toCount(todayTaskGetProgressCount) >= toCount(boxId) ? LeagueTaskBoxState.Rewarded : LeagueTaskBoxState.CanReward;
 }
 
 /**
@@ -2301,11 +2321,11 @@ export function hasLeagueTaskRedDot(
     for (const cmd of cmds ?? []) byId.set(cmd.resId, cmd);
     for (const row of rows) {
         const cmd = byId.get(row.resId);
-        if (cmd && leagueTaskStateOf(cmd.rewardState) === 'canReward') return true;
+        if (cmd && leagueTaskStateOf(cmd.rewardState) === LeagueTaskState.CanReward) return true;
     }
     const { done } = leagueTaskProgress(rows, cmds);
     for (const box of progressRows) {
-        if (leagueTaskBoxState(box.id, done, box.count, todayTaskGetProgressCount) === 'canReward') return true;
+        if (leagueTaskBoxState(box.id, done, box.count, todayTaskGetProgressCount) === LeagueTaskBoxState.CanReward) return true;
     }
     return false;
 }
@@ -2388,15 +2408,21 @@ export const LEAGUE_NORTH_RANK_TYPE = {
 export const LEAGUE_NORTH_RANK_SHOW_NUM = 50;
 
 /** 两个排行页签（顺序 = FGUI `tab_rank` / `tab_progress` 的左右序）。 */
-export type LeagueNorthRankTab = 'rank' | 'progress';
+export enum LeagueNorthRankTab {
+    Rank = 'rank',
+    Progress = 'progress',
+}
 
 /** 奖励页两个页签（= `taskUnion.subType` 2 / 3）。 */
-export type LeagueNorthRewardTab = 'league' | 'role';
+export enum LeagueNorthRewardTab {
+    League = 'league',
+    Role = 'role',
+}
 
 /** 页签 → `taskUnion.subType`（老端 `EnumUnionTaskType`）。 */
 export const LEAGUE_NORTH_REWARD_SUB_TYPE: Readonly<Record<LeagueNorthRewardTab, number>> = Object.freeze({
-    league: LeagueUnionTaskType.leagueDamage, // 2
-    role: LeagueUnionTaskType.leagueRoleDamage, // 3
+    [LeagueNorthRewardTab.League]: LeagueUnionTaskType.leagueDamage, // 2
+    [LeagueNorthRewardTab.Role]: LeagueUnionTaskType.leagueRoleDamage, // 3
 });
 
 // `gameConfig` 的 6 个北伐键
@@ -2893,7 +2919,7 @@ export function buildLeagueNorthRewardRowView(
     row: ILeagueTaskUnionRow,
     cmd: ILeagueTaskCmd | null,
 ): ILeagueNorthRewardRowView {
-    const state: LeagueTaskState = cmd ? leagueTaskStateOf(cmd.rewardState) : 'undone';
+    const state: LeagueTaskState = cmd ? leagueTaskStateOf(cmd.rewardState) : LeagueTaskState.Undone;
     const now = cmd ? toCount(cmd.count) : 0;
     const maxValue = row.targetCount;
     const ratio = maxValue > 0 ? Math.max(0, Math.min(1, now / maxValue)) : 0;
@@ -2933,7 +2959,7 @@ export function buildLeagueNorthRewardRowViews(
 ): ILeagueNorthRewardRowView[] {
     const byId = new Map<number, ILeagueTaskCmd>();
     for (const cmd of cmds ?? []) byId.set(cmd.resId, cmd);
-    const rankOf = (state: LeagueTaskState): number => (state === 'canReward' ? 0 : state === 'undone' ? 1 : 2);
+    const rankOf = (state: LeagueTaskState): number => (state === LeagueTaskState.CanReward ? 0 : state === LeagueTaskState.Undone ? 1 : 2);
     return rows
         .map((row, index) => ({ row, index, state: leagueTaskStateOf(byId.get(row.resId)?.rewardState ?? 0) }))
         .sort((a, b) => (rankOf(a.state) - rankOf(b.state)) || (a.index - b.index))
@@ -2989,7 +3015,7 @@ export function hasLeagueNorthRewardRedDot(
     for (const cmd of cmds ?? []) byId.set(cmd.resId, cmd);
     for (const row of northRewardRowsOf(rows, tab)) {
         const cmd = byId.get(row.resId);
-        if (cmd && leagueTaskStateOf(cmd.rewardState) === 'canReward') return true;
+        if (cmd && leagueTaskStateOf(cmd.rewardState) === LeagueTaskState.CanReward) return true;
     }
     return false;
 }
@@ -3009,8 +3035,8 @@ export function hasLeagueNorthRedDot(
     cmds: readonly ILeagueTaskCmd[] | null | undefined,
 ): boolean {
     if (hasLeagueNorthChallengeRedDot(act, selfRoleId, enterMaxCount)) return true;
-    return hasLeagueNorthRewardRedDot(rows, cmds, 'league')
-        || hasLeagueNorthRewardRedDot(rows, cmds, 'role');
+    return hasLeagueNorthRewardRedDot(rows, cmds, LeagueNorthRewardTab.League)
+        || hasLeagueNorthRewardRedDot(rows, cmds, LeagueNorthRewardTab.Role);
 }
 
 // 主面板文案（老端 `updateView()` / `updateTime()` 里那几串）

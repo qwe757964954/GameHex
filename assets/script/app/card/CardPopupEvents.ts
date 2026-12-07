@@ -1,6 +1,6 @@
 /**
  * 卡牌弹窗（升级 / 布阵 / 技能）的意图与输出事件契约，只放事件名和 payload，本文件不许 import `cc`。
- * 视图 `EventMgr.emit(...)` 派发意图，控制器订阅；控制器发出输出，`PopupSession` 按 `source` 接收。
+ * 视图 `EventMgr.emit(...)` 派发意图，控制器订阅；控制器发出输出，`PopupSession` 接收。
  */
 import {
     CardSkillPhase,

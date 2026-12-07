@@ -23,7 +23,7 @@ import {
     leagueEntranceByNode,
     type ILeagueEntrance,
     type ILeagueUnionRow,
-    type LeagueEntranceRedDotSource
+    LeagueEntranceRedDotSource, LeagueEntranceKey
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { openLeagueHelp } from './LeagueHelp';
@@ -43,10 +43,10 @@ const { ccclass, property } = _decorator;
  */
 export function leagueEntranceRedDotOn(source: LeagueEntranceRedDotSource, dots: ILeagueEntryRedDots): boolean {
     switch (source) {
-        case 'discount': return dots.discount;
-        case 'task': return dots.task;
-        case 'north': return dots.north;
-        case 'none': return false;
+        case LeagueEntranceRedDotSource.Discount: return dots.discount;
+        case LeagueEntranceRedDotSource.Task: return dots.task;
+        case LeagueEntranceRedDotSource.North: return dots.north;
+        case LeagueEntranceRedDotSource.None: return false;
         default: return false;
     }
 }
@@ -186,7 +186,7 @@ export class LeaguePage extends Component {
 
             const redDot = node.getChildByName(LEAGUE_ENTRANCE_RED_DOT);
             if (redDot) this.entranceRedDots.set(entrance.key, redDot);
-            else if (LEAGUE_ENTRANCE_RED_DOT_SOURCE[entrance.key] !== 'none') {
+            else if (LEAGUE_ENTRANCE_RED_DOT_SOURCE[entrance.key] !== LeagueEntranceRedDotSource.None) {
                 // 有判据却找不到节点 = 契约破了，必须吵
                 console.warn(`[League] ${entrance.node} 下找不到 ${LEAGUE_ENTRANCE_RED_DOT}，该入口红点不会生效`);
             }
@@ -206,22 +206,22 @@ export class LeaguePage extends Component {
         }
         // 已落地的入口：按 key 分发到对应面板。
         switch (entrance.key) {
-            case 'LayerLeagueHall':
+            case LeagueEntranceKey.LayerLeagueHall:
                 void LeagueHallPage.open({});
                 return;
-            case 'LayerLeagueStore':
+            case LeagueEntranceKey.LayerLeagueStore:
                 void LeagueStorePage.open({});
                 return;
-            case 'LayerLeagueDiscount':
+            case LeagueEntranceKey.LayerLeagueDiscount:
                 void LeagueDiscountPage.open({});
                 return;
-            case 'LayerLeagueDonate':
+            case LeagueEntranceKey.LayerLeagueDonate:
                 void LeagueDonatePage.open({});
                 return;
-            case 'LayerLeagueTask':
+            case LeagueEntranceKey.LayerLeagueTask:
                 void LeagueTaskPage.open({});
                 return;
-            case 'LayerLeagueNorthernExpedition':
+            case LeagueEntranceKey.LayerLeagueNorthernExpedition:
                 void LeagueNorthExpeditionPage.open({});
                 return;
             default:

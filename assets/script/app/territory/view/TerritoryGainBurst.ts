@@ -1,65 +1,37 @@
-import { Node, Sprite, UIOpacity, UITransform, type SpriteFrame } from 'cc';
+import { _decorator, Component, Sprite, UIOpacity, type Node, type SpriteFrame } from 'cc';
 import {
     TERRITORY_GAIN_BURST_COUNT,
     territoryBurstParticle,
     territoryBurstTotalSeconds,
 } from './TerritoryResourceGain';
 
+const { ccclass, property } = _decorator;
+
 /**
  * 获得银币或体力时的喷发表现。
  *
  * 12 颗图标从格心按倒锥形喷出，飞行中放大并自转，落地后快速淡出。
- * 曲线在 `view/TerritoryResourceGain`，本类只逐帧写节点；粒子节点现建、池化复用，
- * 不建 tween。
+ * 曲线在 `view/TerritoryResourceGain`，本类只逐帧写节点；粒子节点、`Sprite`、`UIOpacity`
+ * 全部预挂在 `ui/territory/TerritoryGainBurst.prefab`，代码**不建节点、不拼组件**。
+ * 一次喷发 = 一个 prefab 实例，由 `TerritoryMapView` 池化复用，不建 tween。
  */
+@ccclass('TerritoryGainBurst')
+export class TerritoryGainBurst extends Component {
+    /**
+     * 12 颗粒子（prefab 预挂，顺序即粒子序）。
+     *
+     * 一次喷发按奖励总量分级（5 / 9 / 12 颗），池里实例按**满喷**预置，
+     * `play` 时只亮前 `count` 颗；多出来的槽位只收起，不重建。
+     */
+    @property({ type: [Sprite], group: '节点引用', tooltip: '12 颗粒子（prefab 预挂，顺序即粒子序）' })
+    particles: Sprite[] = [];
 
-/** 原点容器节点名，仅用于编辑器和日志排查。 */
-export const TERRITORY_GAIN_BURST_NODE = 'GainBurst';
-
-/**
- * 一粒喷发图标的边长（像素，设计值 = 需求的默认 64）。
- *
- * 这是画布上的相对大小，与「喷多远 / 喷多高」无关（那是模型里的速度与重力）。
- * 觉得 12×64 太满就只改这一个数 —— 喷发曲线不受影响。
- */
-export const TERRITORY_GAIN_BURST_ICON_SIZE = 64;
-
-interface ITerritoryBurstParticleNode {
-    readonly node: Node;
-    readonly sprite: Sprite;
-    /** 每颗粒子**各自**淡出 ⇒ 一颗一个 `UIOpacity`（根上一个管不了错峰）。 */
-    readonly opacity: UIOpacity;
-}
-
-/**
- * 一次喷发 = 一个「原点容器」+ `TERRITORY_GAIN_BURST_COUNT` 颗粒子。
- *
- * 容器摆在**喷发原点**（= 点击地块的中心点，由 `play()` 传入），粒子的位移直接写成
- * 容器的局部坐标 ⇒ 「相对原点」这件事只在一个地方表达。
- */
-export class TerritoryGainBurst {
-    /** 喷发原点容器；`active = false` 就是整喷收起（粒子都是它的子节点）。 */
-    readonly node: Node;
-
-    private readonly particles: ITerritoryBurstParticleNode[] = [];
+    private readonly slots: ITerritoryBurstParticleNode[] = [];
     private seed = 0;
     /** 本次喷发的粒子数（`play` 传入；池里节点按**满喷**建好，多出来的收起来）。 */
     private count = TERRITORY_GAIN_BURST_COUNT;
     /** < 0 = 空闲（可被复用）。 */
     private elapsed = -1;
-
-    constructor(layer: Node) {
-        this.node = new Node(TERRITORY_GAIN_BURST_NODE);
-        this.node.layer = layer.layer;
-        this.node.setParent(layer);
-        this.node.active = false;
-        this.node.addComponent(UITransform);
-        // 按**满喷**预建：粒子数按奖励量分级（5 / 9 / 12），池化节点不能每次重建，
-        // 所以统一建满、`play` 时只亮前 `count` 颗。多建的 7 颗只是几个空节点，代价可忽略。
-        for (let index = 0; index < TERRITORY_GAIN_BURST_COUNT; index += 1) {
-            this.particles.push(this.createParticle(index));
-        }
-    }
 
     /**
      * 从 `(originX, originY)` 喷一次（**世界外的局部坐标**：与格子同坐标系，由调用方给）。
@@ -77,13 +49,14 @@ export class TerritoryGainBurst {
         frames: readonly (SpriteFrame | null)[],
         count: number = TERRITORY_GAIN_BURST_COUNT,
     ): void {
+        this.bindParticles();
         this.node.setPosition(originX, originY, 0);
         this.node.active = true;
         this.seed = Math.floor(seed) | 0;
-        this.count = Math.max(1, Math.min(this.particles.length, Math.floor(count) || 1));
+        this.count = Math.max(1, Math.min(this.slots.length, Math.floor(count) || 1));
         this.elapsed = 0;
-        for (let index = 0; index < this.particles.length; index += 1) {
-            const particle = this.particles[index];
+        for (let index = 0; index < this.slots.length; index += 1) {
+            const particle = this.slots[index];
             // 超出本次个数的槽位：图也清掉，免得下次少喷时留着上一喷的残影。
             const frame = index < this.count && frames.length ? frames[index % frames.length] ?? null : null;
             if (particle.sprite.spriteFrame !== frame) particle.sprite.spriteFrame = frame;
@@ -121,22 +94,26 @@ export class TerritoryGainBurst {
         // 不只收容器：池里躺着的粒子组必须是「一颗粒子都不亮」的干净状态。
         // 只收容器的话，上一喷先出场的几颗会留着 `active = true`，
         // 谁要是复用前忘了 `play`（或将来有人直接读粒子状态）就会看到上一喷的残影。
-        for (const particle of this.particles) {
+        for (const particle of this.slots) {
             if (particle.node.active) particle.node.active = false;
         }
     }
 
-    private createParticle(index: number): ITerritoryBurstParticleNode {
-        const node = new Node(`GainBurstParticle_${index}`);
-        node.layer = this.node.layer;
-        node.setParent(this.node);
-        node.active = false;
-        node.addComponent(UITransform).setContentSize(TERRITORY_GAIN_BURST_ICON_SIZE, TERRITORY_GAIN_BURST_ICON_SIZE);
-        const sprite = node.addComponent(Sprite);
-        // 与飘字 icon 同一口径：尺寸由**这里**定（CUSTOM + 不裁剪），图只提供画面。
-        sprite.trim = false;
-        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        return { node, sprite, opacity: node.addComponent(UIOpacity) };
+    /**
+     * 取 prefab 上预挂的 `Sprite` / `UIOpacity`（只取一次，之后逐帧直写）。
+     *
+     * 不在 `onLoad` 里取：prefab 根是 inactive，实例刚 `instantiate` 出来时组件还没走生命周期，
+     * 而 `play()` 会先把根点亮再落第一帧 —— 在 `play` 入口显式绑定，两条路径都稳。
+     */
+    private bindParticles(): void {
+        if (this.slots.length === this.particles.length) return;
+        this.slots.length = 0;
+        for (const sprite of this.particles) {
+            const node = sprite.node;
+            const opacity = node.getComponent(UIOpacity);
+            if (!opacity) continue;
+            this.slots.push({ node, sprite, opacity });
+        }
     }
 
     /**
@@ -146,8 +123,8 @@ export class TerritoryGainBurst {
      */
     private apply(elapsed: number): boolean {
         let alive = false;
-        for (let index = 0; index < this.particles.length; index += 1) {
-            const { node, opacity } = this.particles[index];
+        for (let index = 0; index < this.slots.length; index += 1) {
+            const { node, opacity } = this.slots[index];
             // 本次没打算喷这么多颗 ⇒ 这一槽一律收起（不参与「还活着吗」的判定）。
             const fx = index < this.count ? territoryBurstParticle(this.seed, index, elapsed, this.count) : null;
             // null = 这颗还没出发（错峰）或已经消失 ⇒ 直接收起，别让它停在上一帧的位置上。
@@ -169,4 +146,11 @@ export class TerritoryGainBurst {
         }
         return alive;
     }
+}
+
+interface ITerritoryBurstParticleNode {
+    readonly node: Node;
+    readonly sprite: Sprite;
+    /** 每颗粒子**各自**淡出 ⇒ 一颗一个 `UIOpacity`（根上一个管不了错峰）。 */
+    readonly opacity: UIOpacity;
 }

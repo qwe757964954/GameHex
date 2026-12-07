@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「好友」的数据端口：缓存 + 配置表 + 网络请求。
  *
@@ -23,7 +23,7 @@ import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toIdString } from '../net/RequestGuard';
+import { toIdString, NetRequestStatus } from '../net/RequestGuard';
 import { friendFingerprint, IFriendConfig, IFriendPatch, IFriendRow, leftTimes, normalizeFriendRow, normalizeFriendRows, parseFriendConfig, pickPatchedCmd, readFriendCounters, SearchParseEvent, sentCount, takenCount, SearchParse } from './FriendTable';
 import {
     RequestdFriendAgreeOneKey,

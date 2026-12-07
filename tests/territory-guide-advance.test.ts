@@ -118,6 +118,12 @@ function harness(): IHarness {
         isChestPlaying: false,
         chapterClearPlaying: false,
         renderMap() {},
+        // 相机缩放（第 126 批）：`renderAll` 的 `resetScroll` 分支会回设计尺寸。
+        // 这条用例只关心「镜头挪到哪」，倍率不是它的判据 ⇒ 空实现即可。
+        zoom: 1,
+        resetMapZoom() {
+            return false;
+        },
         setGuideShakeTarget(cellId: number | null, mode: number | null) {
             targets.push([cellId, mode]);
         },

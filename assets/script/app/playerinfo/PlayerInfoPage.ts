@@ -10,7 +10,7 @@ import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { playerInfoRepository, type IPlayerInfoRepository, type IPlayerInfoSnapshot } from './PlayerInfoRepository';
 import { RenamePage } from './RenamePage';
 import { SettingPage } from './SettingPage';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

@@ -74,6 +74,7 @@ interface IState {
 interface ISocket {
     state: IState | null;
     businessPaused: boolean;
+    hasUnconfirmedRequests: boolean;
     isSending: boolean;
     tlRequest: IRequest[];
     addNetworkRequest(request: IRequest): void;
@@ -339,6 +340,7 @@ test('禁止重试的已发送请求不会在重连时回到发送队列，默�
     h.state.DoReconnectNet();
     assert.equal(h.socket.tlRequest.length, 0);
     assert.equal(await pending, false);
+    assert.equal(h.socket.hasUnconfirmedRequests, true);
     const normal = h.makeRequest();
     h.state.addNetworkRequest(normal);
     h.state.DoReconnectNet();
@@ -383,6 +385,7 @@ test('GM 请求复用共享入口：离线不发送，列表成功或失败都�
             sendRequest: (make: () => unknown, options?: unknown) => sendGameRequest(net, make, options),
             instance: net,
         } };
+        if (name.endsWith('/RequestGuard')) return { NetRequestStatus, sendGameRequest };
         if (name.endsWith('/NetResult')) return { NetRequestStatus };
         if (name.endsWith('/RequestSystemMsg')) return { RequestGmList: Request, RequestSystemGm: Request };
         return {};

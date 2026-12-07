@@ -432,6 +432,16 @@ export class BigMapModel {
     private readonly deps: IBigMapModelDeps;
     private readonly territories: readonly ITerritoryColorRegion[];
     private isStartingBattle = false;
+    /**
+     * `unlockContext` 的输入缓存：视图热路径按城 / 按野怪重复取，不能每次重建集合。
+     * 键必须带上「外部输入」——冒险章节与服务端击杀进度不经过 `emit`，只靠 `version` 会读到旧值。
+     */
+    private unlockCache: {
+        version: number;
+        chapter: number;
+        monsterLevel: number;
+        context: IBigMapUnlockContext;
+    } | null = null;
     private readonly campDetailStatuses = new Map<number, BigMapCampDetailStatus>();
     /** 角色列表的查询状态（与据点状态分开记，见 `IBigMapCityView.campRoles`）。 */
     private readonly campRoleStatuses = new Map<number, BigMapCampRoleStatus>();
@@ -527,28 +537,6 @@ export class BigMapModel {
         return this.config.mainBuildingId;
     }
 
-    /**
-     *在建格对应的建筑 id（建造中的格不在 `base.buildings` 里，只存在于队列）。
-     *
-     *`projectBigMapServerBase` 只把 `state !== 1` 的建筑放进基地，在建的那座在 `queues` ——
-     *于是「建造中显示什么图」只能从这里反查。查不到返回 0，调用方退回脚手架图。
-     */
-    buildingIdOfQueueAt(hexId: number): number {
-        const slot = this.data.base.queues.find((item) => (
-            item.state === BigMapQueueState.Building && item.instanceId === 0 && item.anchorHexId === hexId
-        ));
-        return slot?.buildingId ?? 0;
-    }
-
-    /** 某个建造区格子上「正在建造」的建筑名（空串 = 该格没有在建工程）。 */
-    buildingNameOfQueueAt(hexId: number): string {
-        const slot = this.data.base.queues.find((item) => (
-            item.state === BigMapQueueState.Building && item.instanceId === 0 && item.anchorHexId === hexId
-        ));
-        if (!slot) return '';
-        return this.config.buildings.get(slot.buildingId)?.name ?? '';
-    }
-
     get base(): IBigMapBaseState {
         return this.data.base;
     }
@@ -576,7 +564,13 @@ export class BigMapModel {
     }
 
     get unlockContext(): IBigMapUnlockContext {
-        const context = bigMapUnlockContextOf(this.data.battle, this.deps.adventureChapter(), this.deps.openDay);
+        //每次 `emit` 都会 +1；据点归属经 `emit` 生效，直接读 Model 的调用方也按版本失效。
+        const chapter = this.deps.adventureChapter();
+        const monsterLevel = this.deps.slgRepository?.maxClearedMonsterLevel ?? 0;
+        const cached = this.unlockCache;
+        if (cached && cached.version === this.version && cached.chapter === chapter
+            && cached.monsterLevel === monsterLevel) return cached.context;
+        const context = bigMapUnlockContextOf(this.data.battle, chapter, this.deps.openDay);
         //联机档的本地存档是空的，`occupiedCityIds` 恒为空集 ⇒ 城池链会断在第一个前置城上，
         //表现为「章节够了但所有城都未解锁」。用「客户端刷到过的已占据点」补一个下界
         //（服务器不下发全量归属，所以只能是下界，不是全服占领表）。
@@ -586,12 +580,10 @@ export class BigMapModel {
             occupiedCityIds: new Set([...context.occupiedCityIds, ...serverOccupied]),
         };
         const server = this.deps.slgRepository;
-        if (!server) return merged;
         //联机版只认服务器击杀进度，避免本地进度放行服务器尚未解锁的野怪。
-        return {
-            ...merged,
-            maxClearedMonsterLevel: server.maxClearedMonsterLevel,
-        };
+        const resolved = server ? { ...merged, maxClearedMonsterLevel: monsterLevel } : merged;
+        this.unlockCache = { version: this.version, chapter, monsterLevel, context: resolved };
+        return resolved;
     }
 
     /**
@@ -812,13 +804,15 @@ export class BigMapModel {
                     slot.state === BigMapQueueState.Building
                     && (instance ? slot.instanceId === instance.instanceId : slot.anchorHexId === hexId)
                 ));
+                //在建格也要带出建筑身份：否则视图层每格要再走一遍 `plotDetail` / 队列反查。
+                const buildingId = instance?.buildingId ?? queue?.buildingId ?? 0;
                 views.push({
                     hexId,
                     row,
                     column,
                     instanceId: instance?.instanceId ?? 0,
-                    buildingId: instance?.buildingId ?? 0,
-                    name: instance ? (this.config.buildings.get(instance.buildingId)?.name ?? '') : '',
+                    buildingId,
+                    name: this.config.buildings.get(buildingId)?.name ?? '',
                     resType: instance
                         ? this.config.produce.get(instance.buildingId)?.get(instance.level)?.resType ?? null
                         : null,
@@ -1155,17 +1149,6 @@ export class BigMapModel {
 
     canCollectBuilding(buildingId: number): boolean { return this.isServerBase && this.serverBaseReady && this.isResourceBuilding(buildingId); }
     private isResourceBuilding(buildingId: number): boolean { return !!this.config.produce.get(buildingId)?.size; }
-
-    /** 点击建造区某格：建造中 → 取消；已建 → 升级；空 → 返回空（让界面进入摆放模式）。 */
-    tapPlotCell(hexId: number): IBigMapActionFeedback {
-        const instance = this.data.base.buildings.find((item) => item.hexId === hexId);
-        if (instance) return this.startUpgrade(instance.instanceId);
-        const constructing = this.data.base.queues.find((slot) => (
-            slot.state === BigMapQueueState.Building && slot.instanceId === 0 && slot.anchorHexId === hexId
-        ));
-        if (constructing) return this.cancelQueue(constructing.slotIndex);
-        return { ok: false, message: '空位：先从建造列表选一座建筑' };
-    }
 
     //-------------------------------------------------------------- 动作：战斗
 

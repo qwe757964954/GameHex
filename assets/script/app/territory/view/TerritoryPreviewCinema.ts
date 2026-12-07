@@ -19,7 +19,14 @@ export const TERRITORY_PREVIEW_CINEMA = {
     backSeconds: 0.55,
 } as const;
 
-export type TerritoryPreviewCinemaPhase = 'wait' | 'pan' | 'reveal' | 'hold' | 'back' | 'done';
+export enum TerritoryPreviewCinemaPhase {
+    Wait = 'wait',
+    Pan = 'pan',
+    Reveal = 'reveal',
+    Hold = 'hold',
+    Back = 'back',
+    Done = 'done',
+}
 
 export interface ITerritoryPreviewCinemaState {
     readonly phase: TerritoryPreviewCinemaPhase;
@@ -40,22 +47,22 @@ export interface ITerritoryPreviewCinemaStep {
 }
 
 /** 段序（`wait` → … → `done`），`advance` 靠它推进。 */
-const PHASE_ORDER: readonly TerritoryPreviewCinemaPhase[] = ['wait', 'pan', 'reveal', 'hold', 'back', 'done'];
+const PHASE_ORDER: readonly TerritoryPreviewCinemaPhase[] = [TerritoryPreviewCinemaPhase.Wait, TerritoryPreviewCinemaPhase.Pan, TerritoryPreviewCinemaPhase.Reveal, TerritoryPreviewCinemaPhase.Hold, TerritoryPreviewCinemaPhase.Back, TerritoryPreviewCinemaPhase.Done];
 
 /** 平滑进出（`3t² - 2t³`）：推镜起手与收尾都不生硬，也不像缓动曲线那样"顿"一下。 */
 /** 起一条时间轴；`waitSeconds` = 等第 1 关地块动画播完的时长（≤0 表示不等）。 */
 export function territoryPreviewCinema(waitSeconds = 0): ITerritoryPreviewCinemaState {
     const wait = Number.isFinite(waitSeconds) && waitSeconds > 0 ? waitSeconds : 0;
-    return { phase: 'wait', elapsed: 0, waitSeconds: wait };
+    return { phase: TerritoryPreviewCinemaPhase.Wait, elapsed: 0, waitSeconds: wait };
 }
 
 function phaseSeconds(state: ITerritoryPreviewCinemaState, phase: TerritoryPreviewCinemaPhase): number {
     switch (phase) {
-        case 'wait': return state.waitSeconds;
-        case 'pan': return TERRITORY_PREVIEW_CINEMA.panSeconds;
-        case 'reveal': return TERRITORY_PREVIEW_CINEMA.revealSeconds;
-        case 'hold': return TERRITORY_PREVIEW_CINEMA.holdSeconds;
-        case 'back': return TERRITORY_PREVIEW_CINEMA.backSeconds;
+        case TerritoryPreviewCinemaPhase.Wait: return state.waitSeconds;
+        case TerritoryPreviewCinemaPhase.Pan: return TERRITORY_PREVIEW_CINEMA.panSeconds;
+        case TerritoryPreviewCinemaPhase.Reveal: return TERRITORY_PREVIEW_CINEMA.revealSeconds;
+        case TerritoryPreviewCinemaPhase.Hold: return TERRITORY_PREVIEW_CINEMA.holdSeconds;
+        case TerritoryPreviewCinemaPhase.Back: return TERRITORY_PREVIEW_CINEMA.backSeconds;
         default: return 0;
     }
 }
@@ -73,28 +80,28 @@ export function stepTerritoryPreviewCinema(
     let phase = state.phase;
     let elapsed = state.elapsed + (Number.isFinite(dt) && dt > 0 ? dt : 0);
     for (;;) {
-        if (phase === 'done') {
+        if (phase === TerritoryPreviewCinemaPhase.Done) {
             elapsed = 0;
             break;
         }
         const limit = phaseSeconds(state, phase);
         if (elapsed < limit) break;
         elapsed -= limit;
-        phase = PHASE_ORDER[PHASE_ORDER.indexOf(phase) + 1] ?? 'done';
+        phase = PHASE_ORDER[PHASE_ORDER.indexOf(phase) + 1] ?? TerritoryPreviewCinemaPhase.Done;
     }
 
     let focus = 0;
-    if (phase === 'pan') {
+    if (phase === TerritoryPreviewCinemaPhase.Pan) {
         focus = easing.smooth(elapsed / TERRITORY_PREVIEW_CINEMA.panSeconds);
-    } else if (phase === 'reveal' || phase === 'hold') {
+    } else if (phase === TerritoryPreviewCinemaPhase.Reveal || phase === TerritoryPreviewCinemaPhase.Hold) {
         focus = 1;
-    } else if (phase === 'back') {
+    } else if (phase === TerritoryPreviewCinemaPhase.Back) {
         focus = 1 - easing.smooth(elapsed / TERRITORY_PREVIEW_CINEMA.backSeconds);
     }
     return {
         state: { phase, elapsed, waitSeconds: state.waitSeconds },
         focus,
-        revealed: phase !== 'wait' && phase !== 'pan',
-        done: phase === 'done',
+        revealed: phase !== TerritoryPreviewCinemaPhase.Wait && phase !== TerritoryPreviewCinemaPhase.Pan,
+        done: phase === TerritoryPreviewCinemaPhase.Done,
     };
 }

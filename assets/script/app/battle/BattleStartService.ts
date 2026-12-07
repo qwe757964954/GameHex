@@ -1,12 +1,11 @@
 import { RequestFinishBattle, RequestStartBattle } from '../generated/requestMsg/RequestBattleMsg';
 import { GameNet } from '../net/GameNet';
-import { toCount, withTimeout, type CancellableRequest } from '../net/RequestGuard';
+import { toCount, withTimeout, type CancellableRequest, NetRequestStatus } from '../net/RequestGuard';
 import type { ZCBattleStart } from './BattleStartModel';
 import {
     BATTLE_START_SETTLED, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER,
     normalizeBattleStart,
 } from './BattleStartModel';
-import { NetRequestStatus } from '../../core/types/NetResult';
 
 /**
  * 开始战斗网络层。载荷必须放在 startBattleInfo 里：
@@ -20,24 +19,35 @@ export const BATTLE_START_TIMEOUT_MS = 10000;
 /** 最近一次成功的结果；对局随机源与单元信息从这里取。 */
 let lastResult: ZCBattleStart | null = null;
 
+/**
+ * 开战请求句柄。
+ *
+ * `failure === 'server_error'` 表示服务端已用 `CmdTips` 提示过原因（行动力不足等），
+ * 业务层不要再补一条通用失败文案；超时 / 离线时为 `null`，仍需本地兜底提示。
+ */
+export interface IBattleStartRequest extends CancellableRequest<ZCBattleStart | null> {
+    readonly failure: string | null;
+}
+
 /** 同参数的重复开战共用同一个在途请求。 */
 let pending: {
     readonly key: string;
-    readonly result: CancellableRequest<ZCBattleStart | null>;
+    readonly result: IBattleStartRequest;
 } | null = null;
 
 /** 统一开战入口，网络层通知当前开战场景。 */
 export function requestBattleStart(
     battleType: number = ZC_BATTLE_TYPE_PVP,
     battleParams: readonly string[] = [],
-): CancellableRequest<ZCBattleStart | null> {
+): IBattleStartRequest {
     const key = JSON.stringify([battleType, battleParams]);
     if (pending?.key === key) return pending.result;
 
     const blocked = pending !== null;
     const isSlg = battleType === ZC_BATTLE_TYPE_SLG_CAMP || battleType === ZC_BATTLE_TYPE_SLG_MONSTER;
     if (blocked) console.warn('[BattleStartService] 有开战请求尚未结束');
-    const result = GameNet.requestResult<CmdStartBattleRspMsg, ZCBattleStart>(blocked ? null : receive => {
+    let failure: string | null = null;
+    const settled = GameNet.requestResult<CmdStartBattleRspMsg, ZCBattleStart>(blocked ? null : receive => {
         const request = new RequestStartBattle(
             { startBattleInfo: { battleType, battleParams: Array.from(battleParams) }, version: '1.0.1' },
             undefined,
@@ -49,6 +59,7 @@ export function requestBattleStart(
         event: BATTLE_START_SETTLED,
         timeoutMs: BATTLE_START_TIMEOUT_MS,
         tag: 'BattleStartService',
+        onFailure(reason) { failure = reason; },
         decode(response) {
             if (isSlg) {
                 const info = response.startBattleInfo;
@@ -60,6 +71,8 @@ export function requestBattleStart(
             return battle;
         },
     });
+    const result = settled as IBattleStartRequest;
+    Object.defineProperty(result, 'failure', { get: (): string | null => failure, configurable: true });
     if (blocked) return result;
     const release = (): void => {
         if (pending?.result === result) pending = null;

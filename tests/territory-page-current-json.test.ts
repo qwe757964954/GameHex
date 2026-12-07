@@ -64,7 +64,11 @@ test('territory map keeps battle-scale cells and supports two-axis drag within i
     // ⇒ 尺寸口径由 `territoryMapContentSize` 统一出口，但必须带上视图里的两个字段。
     assert.match(mapView,
         /territoryMapContentSize\(\s*layout,\s*this\.contentPaddingBottom,\s*this\.contentPaddingTop\s*,?\s*\)/);
-    assert.match(mapView, /setContentSize\(content\.width, content\.height\)/);
+    // 🔴 2026-12-07（第 126 批）起尺寸还要乘相机倍率：`contentBaseSize` 存**未缩放**的那一份
+    // （存缩放后的值第二次缩放就还原不回去），再由 `writeZoomTransform` 写 `setContentSize(base × 倍率)`。
+    // 尺寸必须按宽高分开写、且必须真的写进 `UITransform` —— `cc.ScrollView` 的可滚区间只认它，不认节点 scale。
+    assert.match(mapView, /this\.contentBaseSize = \{ width: content\.width, height: content\.height \}/);
+    assert.match(mapView, /transform\.setContentSize\(width, height\)/);
 });
 
 test('territory stations use dedicated 128px transparent building cuts instead of oversized concept slices', () => {
@@ -183,7 +187,7 @@ test('★★地图底图随格子一起滑动，且格子画在背景上', () =>
     // 末尾多出的 `GainLayer` 是资源飘字层（2026-10-15 加）：画在站点之上，不参与站点合批，
     // 加在最后不打断既有层的连续性。
     assert.deepEqual(children.slice(1),
-        ['GridLayer', 'StationIconLayer', 'StationCaptionLayer', 'StationTextLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
+        ['GridLayer', 'StationIconLayer', 'TerritoryCloudRoot', 'StationCaptionLayer', 'StationTextLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
         '★既有图层顺序不得被打乱');
 
     // 底图节点本身：UI_2D + Sprite 且 sizeMode=CUSTOM。

@@ -893,12 +893,12 @@ test('Repository：状态内存持有（不走 CacheMgr）+ 四表并发读 + �
 
 test('入口接线：MainEntranceRoute 的白名单 + MainEntranceList 的类映射都要有 sevenDay', () => {
     const route = readFileSync('assets/script/app/main/MainEntranceRoute.ts', 'utf8');
-    assert.match(route, /LayerSevenDay:\s*['"]sevenDay['"]/);
-    assert.match(route, /EntrancePopupKey = ['"]firstRecharge['"] \| ['"]sevenDay['"]/);
+    assert.match(route, /LayerSevenDay:\s*EntrancePopupKey\.SevenDay/);
+    assert.match(route, /enum EntrancePopupKey[\s\S]*SevenDay\s*=\s*['"]sevenDay['"]/);
 
     const list = readFileSync('assets/script/app/main/MainEntranceList.ts', 'utf8');
     assert.match(list, /import \{ SevenDayPage \} from '\.\.\/sevenDay\/SevenDayPage'/);
-    assert.match(list, /sevenDay:\s*SevenDayPage/);
+    assert.match(list, /\[EntrancePopupKey\.SevenDay\]:\s*SevenDayPage/);
 });
 
 test('弹窗类契约：prefabPath 指向新 prefab，且路径真的存在', () => {

@@ -946,9 +946,9 @@ test('D10 ⚠️ 详情页奖励列表的接线：`renderItemFn` 属性赋值 + 
 test('D11 ⚠️ 入口白名单**两处**都要登记（漏一处：入口不弹面板或弹了没内容）', () => {
     const route = readFileSync('assets/script/app/main/MainEntranceRoute.ts', 'utf8');
     const list = readFileSync('assets/script/app/main/MainEntranceList.ts', 'utf8');
-    assert.match(route, /LayerMail:\s*'mail'/, 'MainEntranceRoute 没登记 LayerMail');
+    assert.match(route, /LayerMail:\s*EntrancePopupKey\.Mail/, 'MainEntranceRoute 没登记 LayerMail');
     assert.match(list, /import \{ MailPage \} from '\.\.\/mail\/MailPage'/, 'MainEntranceList 没 import MailPage');
-    assert.match(list, /mail:\s*MailPage/, 'MainEntranceList 的 POPUP_CLASSES 没登记 mail');
+    assert.match(list, /\[EntrancePopupKey\.Mail\]:\s*MailPage/, 'MainEntranceList 的 POPUP_CLASSES 没登记 Mail');
 });
 
 test('D12 `open.json` 里 `LayerMail` 已登记（refId=301 / belond=3 / order=7），可见性无条件', () => {

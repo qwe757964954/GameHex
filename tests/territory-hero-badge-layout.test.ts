@@ -76,25 +76,29 @@ const transformOf = (all: IPrefabObject[], node: IPrefabObject): IPrefabObject =
 };
 
 // ============================================================
-// ① 只有「本次新达成可升级」才入队（11-10 口径，11-22 再次确认）
+// ① 入队口径：新达成 + 「本来就够、这次又掉了它的碎片」（12-07；经验不触发）
 // ============================================================
 
-test('★ 仅本次新达成：领奖前已可升级 / 本次没凑齐 / 满级都不播', () => {
+test('★ 入队：新达成必播；本来够且这次掉了它的碎片再演一次；无关 / 没凑齐 / 满级都不播', () => {
     const base: ITerritoryHeroUpgradeState = {
-        cardId: 'A', priority: 0, cardOwned: 6, cardNeed: 10, iconResId: 18003,
+        cardId: 'A', priority: 0, cardOwned: 6, cardNeed: 10, iconResId: 18003, touched: false,
         canUpgradeBefore: false, canUpgradeAfter: true, maxedOrUnconfigured: false,
     };
     const states: ITerritoryHeroUpgradeState[] = [
         base,
-        { ...base, cardId: 'B', canUpgradeBefore: true },    // 领奖前就满了 ⇒ 不重复播
-        { ...base, cardId: 'C', canUpgradeAfter: false },    // 本次没凑齐 ⇒ 不播
-        { ...base, cardId: 'D', maxedOrUnconfigured: true },// 满级 / 没配 ⇒ 不播
-        { ...base, cardId: 'E', priority: -1, cardOwned: 9, cardNeed: 10 },
+        // 领奖前就够、这次又掉了这张卡的碎片 ⇒ 再演一遍（12-07 口径，满格起步）
+        { ...base, cardId: 'B', cardOwned: 10, canUpgradeBefore: true, touched: true },
+        // 领奖前就够、这次奖励跟它无关 ⇒ 不播（否则一格碎片会连播一堆老卡）
+        { ...base, cardId: 'C', cardOwned: 10, canUpgradeBefore: true },
+        { ...base, cardId: 'D', canUpgradeAfter: false },    // 本次没凑齐 ⇒ 不播
+        { ...base, cardId: 'E', maxedOrUnconfigured: true, touched: true },// 满级 / 没配 ⇒ 不播
+        { ...base, cardId: 'F', priority: -1, cardOwned: 9, cardNeed: 10 },
     ];
     const items = detectTerritoryHeroBadges(states);
-    assert.deepEqual(items.map((item) => item.cardId), ['E', 'A'], '按 priority 排好，只留新达成');
+    assert.deepEqual(items.map((item) => item.cardId), ['F', 'A', 'B'], '按 priority 排好');
     assert.equal(items[0].from, 0.9);
     assert.equal(items[1].from, 0.6);
+    assert.equal(items[2].from, 1, '本来就够 ⇒ 定格满格，没有进度变化动画');
     assert.equal(items[1].iconResId, 18003);
     assert.deepEqual(detectTerritoryHeroBadges([]), []);
 });

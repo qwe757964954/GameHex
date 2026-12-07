@@ -13,6 +13,11 @@ import {
     type ITerritoryMonsterBoxGroup,
 } from '../../territory/model/TerritoryMonsterBoxConfig';
 import { readTerritoryItemBoxItemCounts } from '../model/TerritoryMonsterBoxSettle';
+import {
+    TERRITORY_PREVIEW_TABLE,
+    readTerritoryPreviewRules,
+    type ITerritoryPreviewRule,
+} from '../model/TerritoryPreviewConfig';
 
 /** 拉取领地/冒险页用到的全部已发布 PVP 表。 */
 export async function loadTerritoryCampaign(chapterId: number): Promise<{
@@ -50,8 +55,15 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
      * 缺这张表 ⇒ 每条按 1 件算（读条仍会画，只是分母偏小），**不阻断**整章加载。
      */
     itemBoxItemCounts: ReadonlyMap<number, number>;
+    /**
+     * `territoryPreview`（地块预告表）：哪几格提前露出、等谁解锁之后才露。
+     *
+     * 空数组 = 没配表 ⇒ `model/TerritoryPreview` 回退上一版「第 1 关 + 全部首领」推导，
+     * 老章节行为不变。缺表只让预告退回推导，**不阻断**整章加载。
+     */
+    previewRules: readonly ITerritoryPreviewRule[];
 }> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros] = await Promise.all([
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros, previews] = await Promise.all([
         RefUtil.instance.getRefAllAsync('levelInfo'),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
@@ -64,6 +76,8 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         RefUtil.instance.getRefAllAsync('monsterBox').catch(() => []),
         // 同上：缺 `itemBoxPro` 只让读条分母按 1 件折算，不阻断整章加载。
         RefUtil.instance.getRefAllAsync('itemBoxPro').catch(() => []),
+        // 同上：缺地块预告表只让预告退回旧推导，不阻断整章加载。
+        RefUtil.instance.getRefAllAsync(TERRITORY_PREVIEW_TABLE).catch(() => []),
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
@@ -73,6 +87,7 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         patrolLevelIdByBattleId: patrolLevelIdMapOf(monsterBoxGroups),
         monsterBoxGroups,
         itemBoxItemCounts: readTerritoryItemBoxItemCounts(itemBoxPros),
+        previewRules: readTerritoryPreviewRules(previews),
     };
 }
 

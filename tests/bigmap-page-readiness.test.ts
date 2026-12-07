@@ -149,19 +149,19 @@ for (const cancelledBy of ['page', 'scope'] as const) for (const fails of [false
 function createEntryHarness() {
     let finishArt: () => void = () => undefined;
     const artReady = new Promise<void>((resolve) => { finishArt = resolve; });
-    let navigationMounts = 0;
     class UITransform {
         width = 720;
         height = 1466;
+        get contentSize() { return { width: this.width, height: this.height }; }
         setContentSize(width: number, height: number) { this.width = width; this.height = height; }
     }
     class Widget {}
     class UIOpacity { opacity = 255; }
     class Page {
         node: FakeNode;
-        /** 底栏锚点：生产代码里由 `BigMapPageLayout` 的 Inspector 绑定提供。 */
         dock = new FakeNode('DesignDock');
-        get navigationAnchor() { return { dock: this.dock, pageHeight: 1466 }; }
+        dockListener: ((visible: boolean) => void) | null = null;
+        setDockVisibilityListener(listener: ((visible: boolean) => void) | null) { this.dockListener = listener; }
         initialize() {
             assert.equal(this.node.active, true, '准备阶段必须激活节点，让 Graphics 在绘制前初始化材质');
             return artReady;
@@ -172,6 +172,7 @@ function createEntryHarness() {
         active = true;
         isValid = true;
         parent: FakeNode | null = null;
+        position = { x: 0, y: 0, z: 0 };
         constructor(name = '') { this.name = name; }
         components = new Map<unknown, unknown>();
         children: FakeNode[] = [];
@@ -183,6 +184,7 @@ function createEntryHarness() {
         }
         getComponent(Component: unknown) { return this.components.get(Component); }
         setParent(parent: FakeNode) { this.parent = parent; parent.children.push(this); }
+        setPosition(x: number, y: number, z = 0) { this.position = { x, y, z }; }
         getChildByName(name: string): FakeNode | null { return this.children.find((child) => child.name === name) ?? null; }
         getSiblingIndex(): number { return this.parent ? this.parent.children.indexOf(this) : 0; }
         setSiblingIndex(index: number) {
@@ -195,20 +197,29 @@ function createEntryHarness() {
         }
         destroy() { this.isValid = false; }
     }
-    const canvas = new FakeNode();
-    // 场景常驻弹窗根节点（Toast / LoadingPopup / 各类弹窗都挂它下面）——
-    // 世界页必须排在它之前，否则地图会把服务端 CmdTips 盖住。
+    const canvas = new FakeNode('Canvas');
+    // 主界面：Content 与 BottomNav 同级，世界页要插在两者之间。
+    const mainRoot = new FakeNode('MainRoot');
+    mainRoot.addComponent(UITransform);
+    mainRoot.setParent(canvas);
+    // 场景常驻弹窗根节点（Toast / LoadingPopup / 各类弹窗都挂它下面），排在 MainRoot 之后。
     const popupRoot = new FakeNode('Popup');
     popupRoot.setParent(canvas);
-    const navigation = new FakeNode();
-    navigation.addComponent(UITransform).height = 150;
-    navigation.setParent(canvas);
-    //生产代码通过 `MainTabHost` 的绑定取底栏节点 / 高度 / Widget（不再运行期 getComponent）。
+    const content = new FakeNode('Content');
+    content.setParent(mainRoot);
+    const navigation = new FakeNode('BottomNav');
+    navigation.setParent(mainRoot);
+    //生产代码通过 `MainTabHost` 的绑定取底栏节点 / 高度，并由它挂覆盖页、切底栏显隐。
     const tabHost = {
         isValid: true,
+        node: mainRoot,
         navBar: navigation,
         navBarHeight: 150,
-        borrowNavBar: () => ({ node: navigation, height: 150, release: () => undefined }),
+        mountOverlay: (node: FakeNode) => {
+            node.setParent(mainRoot);
+            node.setSiblingIndex(navigation.getSiblingIndex());
+        },
+        setNavBarVisible: (visible: boolean) => { navigation.active = visible; },
     };
     const source = readFileSync('assets/script/app/bigmap/application/BigMapEntry.ts', 'utf8');
     const code = ts.transpileModule(source, { compilerOptions: {
@@ -257,10 +268,6 @@ function createEntryHarness() {
             if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: {
                 instance: { current: null, availableChapters: [1], refresh: async () => undefined } } };
             if (name === '../view/BigMapPage' || name === './BigMapPage') return { BigMapPage: Page };
-            if (name === '../view/BigMapNavigation' || name === './BigMapNavigation') return { mountBigMapNavigation: () => {
-                navigationMounts += 1;
-                return { restore: () => undefined };
-            } };
             return {};
         },
     });
@@ -270,48 +277,74 @@ function createEntryHarness() {
         close(): void;
     };
     const entry = new Entry();
-    return { entry, navigation, tabHost, canvas, popupRoot, finishArt, UIOpacity, mounts: () => navigationMounts };
+    return {
+        entry, navigation, tabHost, canvas, mainRoot, popupRoot, finishArt, UIOpacity,
+        page: () => entry.root?.getComponent(Page) as InstanceType<typeof Page> | undefined,
+    };
 }
 
-test('美术准备期间隐藏线框页且不借走底栏，准备完成后一次显示成品页', async () => {
+test('美术准备期间隐藏线框页、底栏保持原位，准备完成后一次显示成品页', async () => {
     const harness = createEntryHarness();
-    const opening = harness.entry.open({}, { navigation: harness.tabHost });
+    const opening = harness.entry.open({}, { parent: harness.mainRoot, navigation: harness.tabHost });
     await new Promise((resolve) => setImmediate(resolve));
     try {
         assert.equal(harness.entry.root?.active, true);
         assert.equal(harness.entry.root?.getComponent(harness.UIOpacity).opacity, 0);
-        assert.equal(harness.mounts(), 0);
-        assert.equal(harness.navigation.parent, harness.canvas);
+        assert.equal(harness.navigation.parent, harness.mainRoot, '准备期间底栏不能离开主界面');
+        assert.equal(harness.navigation.active, true);
+        const names = harness.mainRoot.children.map((child) => child.name);
+        const pageIndex = names.indexOf('BigMapPage');
+        const navIndex = names.indexOf('BottomNav');
+        assert.ok(pageIndex >= 0 && pageIndex < navIndex, '世界页必须排在底栏之前、盖住主城页');
     } finally {
         harness.finishArt();
         await opening;
     }
     assert.equal(harness.entry.root?.active, true);
     assert.equal(harness.entry.root?.getComponent(harness.UIOpacity).opacity, 255);
-    assert.equal(harness.mounts(), 1);
+    assert.equal(harness.navigation.parent, harness.mainRoot);
+    assert.equal(harness.navigation.active, true);
 });
 
-test('世界页插在常驻 Popup 之下：服务端的 CmdTips 才弹得出来', async () => {
+test('世界页在 MainRoot 内、Popup 仍在 Canvas 顶层：服务端 CmdTips 不被盖', async () => {
     const harness = createEntryHarness();
-    const opening = harness.entry.open({}, { navigation: harness.tabHost });
+    const opening = harness.entry.open({}, { parent: harness.mainRoot, navigation: harness.tabHost });
     await new Promise((resolve) => setImmediate(resolve));
     harness.finishArt();
     await opening;
 
-    // 世界页是后加的，默认会拿到 Canvas 的最后一个兄弟序号 —— 那样就把 `Popup` 盖住了，
-    // 服务端回的 `CmdTips{content:'章节尚未通关'}`（走 FW.showTip → 全局 Toast）谁也看不见。
+    assert.equal(harness.entry.root?.parent, harness.mainRoot, '世界页应挂进 MainRoot');
     const names = harness.canvas.children.map((child) => child.name);
-    const pageIndex = names.indexOf('BigMapPage');
+    const mainIndex = names.indexOf('MainRoot');
     const popupIndex = names.indexOf('Popup');
-    assert.ok(pageIndex >= 0, '世界页没挂到 Canvas 下');
-    assert.ok(popupIndex >= 0, 'Popup 常驻节点丢了');
-    assert.ok(pageIndex < popupIndex, `世界页(#${pageIndex}) 必须排在 Popup(#${popupIndex}) 之前`);
+    assert.ok(mainIndex >= 0 && popupIndex >= 0, 'MainRoot 或 Popup 丢了');
+    assert.ok(mainIndex < popupIndex, `MainRoot(#${mainIndex}) 必须排在 Popup(#${popupIndex}) 之前`);
     harness.entry.close();
 });
 
-test('美术准备期间切走，迟到的准备完成不能激活旧页或借走新页底栏', async () => {
+test('建造面板盖住底栏时只收底栏显隐，关面板 / 关页恢复', async () => {
     const harness = createEntryHarness();
-    const opening = harness.entry.open({}, { navigation: harness.tabHost });
+    const opening = harness.entry.open({}, { parent: harness.mainRoot, navigation: harness.tabHost });
+    await new Promise((resolve) => setImmediate(resolve));
+    harness.finishArt();
+    await opening;
+
+    const page = harness.page();
+    assert.ok(page?.dockListener, '入口必须订阅建造面板显隐');
+    page!.dockListener!(true);
+    assert.equal(harness.navigation.active, false, '面板全屏时应收起底栏');
+    assert.equal(harness.navigation.parent, harness.mainRoot, '只切显隐，不搬节点');
+    page!.dockListener!(false);
+    assert.equal(harness.navigation.active, true, '关面板恢复底栏');
+
+    page!.dockListener!(true);
+    harness.entry.close();
+    assert.equal(harness.navigation.active, true, '关页必须恢复底栏，不能停留在隐藏态');
+});
+
+test('美术准备期间切走，迟到的准备完成不能激活旧页或改动底栏', async () => {
+    const harness = createEntryHarness();
+    const opening = harness.entry.open({}, { parent: harness.mainRoot, navigation: harness.tabHost });
     await new Promise((resolve) => setImmediate(resolve));
     const root = harness.entry.root;
     harness.entry.close();
@@ -319,6 +352,6 @@ test('美术准备期间切走，迟到的准备完成不能激活旧页或借�
     await opening;
     assert.equal(harness.entry.root, null);
     assert.equal(root?.isValid, false);
-    assert.equal(harness.mounts(), 0);
-    assert.equal(harness.navigation.parent, harness.canvas);
+    assert.equal(harness.navigation.parent, harness.mainRoot);
+    assert.equal(harness.navigation.active, true);
 });

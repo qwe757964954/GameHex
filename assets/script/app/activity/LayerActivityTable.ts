@@ -33,7 +33,7 @@ import { clamp01Finite } from '../../core/math/Scalar';
  */
 
 import { toCount } from '../net/RequestGuard';
-import { taskPhaseRank } from '../common/TaskOrder';
+import { TaskPhase, taskPhaseRank } from '../common/TaskOrder';
 import { parseItemRows, parseRolePropertyRows, rewardGoodsOf, type IResGoodsInfo } from '../common/ResTypes';
 import { parseRewardAmounts } from '../../core/table/RewardRows';
 import { parseRows, asRow } from '../../core/table/RowParse';
@@ -114,11 +114,15 @@ export const EMPTY_ACTIVITY_STATE: IActivityServerState = Object.freeze({
     coin: 0,
 });
 
-/** 任务行的按钮三态（多一个 `undone`：既没完成也不知道往哪跳）。 */
-export type ActivityTaskPhase = 'goto' | 'claimable' | 'taken' | 'undone';
+/** 任务行的按钮三态（复用公共 `TaskPhase`，多 `undone` 表示无跳转）。 */
+export { TaskPhase as ActivityTaskPhase };
 
 /** 进度宝箱三态。 */
-export type ActivityBoxPhase = 'locked' | 'claimable' | 'taken';
+export enum ActivityBoxPhase {
+    Locked = 'locked',
+    Claimable = 'claimable',
+    Taken = 'taken',
+}
 
 // ============================================================
 // 表解析
@@ -299,13 +303,13 @@ export function activityCoinOf(roleRows: readonly unknown[]): number {
 // ============================================================
 
 /** 某条任务现在的状态。 */
-export function taskPhaseOf(task: IActivityTaskRow, state: IActivityServerState): ActivityTaskPhase {
+export function taskPhaseOf(task: IActivityTaskRow, state: IActivityServerState): TaskPhase {
     const server = state.tasks.get(task.resId);
     // 服务器没下发这一条 = 还没开始做（老端 `detail == null` 也按「未完成 + 进度 0」显示）
-    if (!server) return task.goto > 0 ? 'goto' : 'undone';
-    if (server.state === ACTIVITY_STATE_REWARDED) return 'taken';
-    if (server.state === ACTIVITY_STATE_FINISH) return 'claimable';
-    return task.goto > 0 ? 'goto' : 'undone';
+    if (!server) return task.goto > 0 ? TaskPhase.Goto : TaskPhase.Undone;
+    if (server.state === ACTIVITY_STATE_REWARDED) return TaskPhase.Taken;
+    if (server.state === ACTIVITY_STATE_FINISH) return TaskPhase.Claimable;
+    return task.goto > 0 ? TaskPhase.Goto : TaskPhase.Undone;
 }
 
 /** 进度文案：`{name} (161/666)`；模板由调用方给（`ACTIVITY_TEXTS.taskProgress`）。 */
@@ -319,7 +323,7 @@ export function taskProgressText(
 }
 
 export function taskHasRedDot(task: IActivityTaskRow, state: IActivityServerState): boolean {
-    return taskPhaseOf(task, state) === 'claimable';
+    return taskPhaseOf(task, state) === TaskPhase.Claimable;
 }
 
 /**
@@ -358,8 +362,8 @@ export function boxPhaseOf(
     index: number,
     state: IActivityServerState,
 ): ActivityBoxPhase {
-    if (boxClaimed(index, state)) return 'taken';
-    return state.coin >= row.cost ? 'claimable' : 'locked';
+    if (boxClaimed(index, state)) return ActivityBoxPhase.Taken;
+    return state.coin >= row.cost ? ActivityBoxPhase.Claimable : ActivityBoxPhase.Locked;
 }
 
 /** 最高一档的门槛；空表返回 0。 */

@@ -163,7 +163,7 @@ export class RolePage extends Component {
 
     /** 每次激活时通知组合层刷新角色数据。 */
     protected onEnable(): void {
-        EventMgr.instance.emit(RoleEvent.PageActiveChanged, true, this);
+        EventMgr.instance.emit(RoleEvent.PageActiveChanged, true);
     }
 
     /**
@@ -307,7 +307,7 @@ export class RolePage extends Component {
         // 切 tab / 关页面：把面板收掉、红点归零（`RedDot` 复用不留残影）。
         // 引用全是 prefab 绑的（数组默认 `[]`），onDisable 又跑在 `_destruct` 之前 ⇒ 这里不判空。
         this.revision += 1;
-        EventMgr.instance.emit(RoleEvent.PageActiveChanged, false, this);
+        EventMgr.instance.emit(RoleEvent.PageActiveChanged, false);
         this.bagPanelComp.hide();
         this.activeTab = null;
         this.composeBtnRedDot.setRedDot(0);

@@ -56,7 +56,7 @@ export class LeagueStorePage extends PopupBase {
     // 生命周期
 
     protected onInit(): void {
-        EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this);
+        EventMgr.instance.on(LeagueRewardEvent.Store.completed, this.onRewardCompleted, this);
         const button = this.closeButton.getComponent(Button);
         button.node.on(Button.EventType.CLICK, this.onCloseClick, this);
 
@@ -157,7 +157,7 @@ export class LeagueStorePage extends PopupBase {
             return;
         }
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Store, id: view.id } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.Store.intent, { action: { kind: LeagueRewardAction.Store, id: view.id } } satisfies ILeagueRewardIntent);
     }
 
     /**

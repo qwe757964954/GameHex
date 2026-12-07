@@ -26,7 +26,7 @@ import { ZCBattleSettlementController } from './ZCBattleSettlementController';
 import type { IZCGameEntry } from './ZCGameEntry';
 import { ZCModifierSourceKind } from '../model/ZCStatSchema';
 import { GuideEvent, GuideOutput, type GuideOutputEvent } from '../../guide/application/GuideEvents';
-import { isGuideBattleCameraHoldStep, isGuideBattleTutorialStep } from '../../guide/model/GuideStepConfig';
+import { isGuideBattleCameraHoldStep, isGuideBattleTutorialStep, isGuideClaimableHighlightStep } from '../../guide/model/GuideStepConfig';
 
 /**
  * 投降（提前退出）的确认文案。
@@ -98,6 +98,8 @@ export class ZCBattleRuntimeController extends ControllerBase {
     private tutorialCameraState: 'idle' | 'overview' | 'released' = 'idle';
     /** 「等引导开口」的兜底计时取消句柄，见 {@link expectBattleTutorial}。*/
     private tutorialWaitCancel: (() => void) | null = null;
+    /** 上一次下发给视图的白边开关。只在下发值真的变了时调用，别每步都打一次空调用。*/
+    private claimableHighlightOn = false;
     private readonly pendingUnitArt = new Set<string>();
     private readonly loadedUnitArt = new Set<string>();
     /** 特效美术按需补载：在飞的（path → Promise）与已到货的（路径集合）。*/
@@ -150,9 +152,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
         this.tutorialWaitCancel = this.services.clock.schedule(
             () => this.releaseTutorialCamera(), GUIDE_TUTORIAL_WAIT_SECONDS);
         void ready.then(active => {
+            if (this.isDisposed) return;
             this.cancelTutorialWait();
             if (!active) this.releaseTutorialCamera();
         }).catch(() => {
+            if (this.isDisposed) return;
             this.cancelTutorialWait();
             this.releaseTutorialCamera();
         });
@@ -206,6 +210,12 @@ export class ZCBattleRuntimeController extends ControllerBase {
         if (output.kind !== GuideOutput.Render) return;
         const state = output.state;
         this.guideClockHold = !state.finished && isGuideBattleTutorialStep(state.stepId);
+        // 4-4「点击地块抽卡」：全盘可占领地块一起亮白边，跟着这一步一起收。
+        const claimable = !state.finished && isGuideClaimableHighlightStep(state.stepId);
+        if (claimable !== this.claimableHighlightOn) {
+            this.claimableHighlightOn = claimable;
+            this.view.setClaimableTileHighlight?.(claimable);
+        }
         if (!state.finished && isGuideBattleCameraHoldStep(state.stepId)) {
             this.tutorialCameraState = 'overview';
             this.view.setTutorialCamera?.('overview');
@@ -355,8 +365,8 @@ export class ZCBattleRuntimeController extends ControllerBase {
             }));
         }
     }
-    private async onRequestUnitArt(unitId: string, source: object): Promise<void> {
-        if (source !== this.view || this.pendingUnitArt.has(unitId) || this.loadedUnitArt.has(unitId)) return;
+    private async onRequestUnitArt(unitId: string): Promise<void> {
+        if (this.pendingUnitArt.has(unitId) || this.loadedUnitArt.has(unitId)) return;
         if (!this.entry) return;
         const definition = this.entry.matchConfig.units.find(unit => unit.unitId === unitId);
         if (!definition || !definition.prefabPath) return;
@@ -376,8 +386,8 @@ export class ZCBattleRuntimeController extends ControllerBase {
      * 其普攻与技能特效不会被加载。派发方 `ZCGameRenderWorld` 首次取不到时发一次，
      * 到货后下一帧补挂（{@link IZCBattleView.applyEffectPrefab}）。
     */
-    private onRequestEffectArt(path: string, source: object): void {
-        if (source !== this.view || !path) return;
+    private onRequestEffectArt(path: string): void {
+        if (!path) return;
         if (this.loadedEffectArt.has(path) || this.pendingEffectArt.has(path)) return;
         //  同一路径可能同时有好几发子弹在飞（弹幕），共享一个 Promise，不重复打加载。
         const task = (async () => {
@@ -693,12 +703,13 @@ export class ZCBattleRuntimeController extends ControllerBase {
         });
     }
     dispose(): void {
-        if (this.isDisposed) return;
         this.phase.leave();
         this.releaseInputs();
+        this.cancelTutorialWait();
         this.stopShowcase = null;
         this.damageOpening = false;
         this.damageActive = false;
+        this.guideClockHold = false;
         this.pendingUnitArt.clear();
         this.loadedUnitArt.clear();
         this.pendingEffectArt.clear();
@@ -713,8 +724,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
             try {
                 this.settlement.dispose();
             } finally {
-                EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: ZCBattlePopupCommand.CloseRuntimePopups });
-                super.dispose();
+                try {
+                    EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, { kind: ZCBattlePopupCommand.CloseRuntimePopups });
+                } finally {
+                    super.dispose();
+                }
             }
         }
     }

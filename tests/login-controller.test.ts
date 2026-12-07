@@ -32,8 +32,7 @@ function fixture(agreementStorage = { value: false }) {
         channel: { platformLoginVisible: false, gmVisible: true },
     };
     const controller = new LoginController(createControllerContext(), options);
-    EventMgr.instance.on(LoginUiEvent.Output, (output: LoginOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LoginUiEvent.Output, (output: LoginOutput) => {
         switch (output.kind) {
             case 'restoreCredentials': credentials.push(output.value); return;
             case 'render': states.push(output.state); return;

@@ -9,7 +9,10 @@ import type { ILeagueApplyView } from './LeagueTable';
 const { ccclass, property } = _decorator;
 
 /** 行内的两种审批动作（宿主据此发包）。 */
-export type LeagueApplyAction = 'agree' | 'reject';
+export enum LeagueApplyAction {
+    Agree = 'agree',
+    Reject = 'reject',
+}
 
 @ccclass('LeagueApplyRow')
 export class LeagueApplyRow extends Component {
@@ -106,8 +109,8 @@ export class LeagueApplyRow extends Component {
     private bind(): void {
         if (this.bound) return;
         this.bound = true;
-        this.bindClick(this.agreeButton, () => this.emit('agree'));
-        this.bindClick(this.rejectButton, () => this.emit('reject'));
+        this.bindClick(this.agreeButton, () => this.emit(LeagueApplyAction.Agree));
+        this.bindClick(this.rejectButton, () => this.emit(LeagueApplyAction.Reject));
         this.bindClick(this.avatarSprite ? this.avatarSprite.node : null, () => {
             const view = this.current;
             if (view && this.onAvatar) this.onAvatar(view);

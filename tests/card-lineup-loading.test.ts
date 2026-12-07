@@ -42,7 +42,7 @@ function loadCardViewClass(): new () => Record<string, any> {
             ? { Color, Component, _decorator: { ccclass: () => (target: unknown) => target, property: () => () => {} } }
             : id === './CardTheme'
                 ? { CARD_THEME_COLORS: { normal: new Color(255, 255, 255, 255) } }
-                : { CARD_LINEUP_TEXTS: { onField: '出战中', upgradeMaxed: '已满级', progressSeparator: '/' } },
+                : { CARD_LINEUP_TEXTS: { onField: '出战中', unlockReady: '可解锁', upgradeMaxed: '已满级', progressSeparator: '/' } },
         console: { log() {}, warn() {} },
     });
     return moduleExports.CardLineupCard as new () => Record<string, any>;
@@ -311,6 +311,7 @@ test('卡库条目迟到图不能贴到复用了槽位的另一张卡上，且�
         lock: { active: true },
         lockVeil: { active: true },
         upgradeArrow: { active: false },
+        unlockReadyLabel: { string: '', node: { active: false } },
         levelPlate: { active: true },
         levelLabel: { string: '' },
         onField: { active: true },
@@ -360,6 +361,7 @@ test('未解锁卡（0 级）整卡压暗 + 右上角挂锁，复用回已解锁
         lock: { active: false },
         lockVeil: { active: false },
         upgradeArrow: { active: false },
+        unlockReadyLabel: { string: '', node: { active: false } },
         levelPlate: { active: true },
         levelLabel: { string: '' },
         onField: { active: false },
@@ -373,11 +375,28 @@ test('未解锁卡（0 级）整卡压暗 + 右上角挂锁，复用回已解锁
     assert.equal(view.lockVeil.active, true, '未解锁要开压暗遮罩（新版 yx_mask）');
     assert.equal(view.upgradeArrow.active, false, '未解锁不提示可升级');
     assert.equal(view.levelPlate.active, false, '未解锁不显示等级底板（原有口径不变）');
+    assert.equal(view.unlockReadyLabel.node.active, false, '条件没满足时不出现「可解锁」');
+
+    //  0 级但碎片与经验都够（用户 12-07）：去掉压暗与锁，右上角改显绿色「可解锁」。
+    view.render(card('unlockable'), null, false, 0,
+        { owned: 15, need: 15, maxed: false, upgradeable: true, unlockReady: true });
+    assert.equal(view.lockVeil.active, false, '可解锁不再压暗卡面');
+    assert.equal(view.lock.active, false, '可解锁不挂锁');
+    assert.equal(view.unlockReadyLabel.node.active, true, '右上角改显「可解锁」');
+    assert.equal(view.unlockReadyLabel.string, '可解锁');
+    assert.equal(view.levelPlate.active, false, '还没升到 1 级，等级底板照旧不显示');
+    assert.equal(view.upgradeArrow.active, false, '0 级那张卡上的按钮是「解锁」，不是可升级箭头');
+    //  碎片数没变、只是经验补够 ⇒ 指纹含 `unlockReady`，同一槽位必须重画（否则旧锁与压暗留着）。
+    view.render(card('unlockable'), null, false, 0,
+        { owned: 15, need: 15, maxed: false, upgradeable: false, unlockReady: false });
+    assert.equal(view.lock.active, true, '经验又不够时回到压暗挂锁，不能被「输入没变」短路吃掉');
+    assert.equal(view.unlockReadyLabel.node.active, false);
 
     // 虚拟列表把同一个槽位复用给一张已解锁的卡：锁与遮罩都不能留着。
     view.render(card('open'), null, false, 3);
     assert.equal(view.lock.active, false, '已解锁的卡不能留着上一张卡的锁');
     assert.equal(view.lockVeil.active, false, '已解锁要收起压暗遮罩');
+    assert.equal(view.unlockReadyLabel.node.active, false, '已解锁的卡不能留着上一张卡的「可解锁」');
     assert.equal(view.levelPlate.active, true);
 
     // 升级按钮激活（碎片与种族经验同时都够）才显形；满级、经验不够都收起。

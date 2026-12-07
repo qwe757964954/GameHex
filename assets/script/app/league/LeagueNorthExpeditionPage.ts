@@ -142,7 +142,7 @@ export class LeagueNorthExpeditionPage extends PopupBase {
     // 生命周期
 
     protected onInit(): void {
-        EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this);
+        EventMgr.instance.on(LeagueRewardEvent.NorthExpedition.completed, this.onRewardCompleted, this);
         this.bind(this.backButton, this.onBackClick);
         this.bind(this.helpButton, () => openLeagueHelp(LEAGUE_TEXTS.north.helpId));
         this.bind(this.rankButton, () => void LeagueNorthRankPage.open({}));
@@ -323,7 +323,7 @@ export class LeagueNorthExpeditionPage extends PopupBase {
         if (!snapshot) return;
         if (!this.ensureOpen()) return;
         if (!this.beginWrite()) return;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Sweep } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.NorthExpedition.intent, { action: { kind: LeagueRewardAction.Sweep } } satisfies ILeagueRewardIntent);
     }
 
     /**

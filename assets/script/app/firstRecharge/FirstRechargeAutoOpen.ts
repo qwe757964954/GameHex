@@ -19,7 +19,7 @@ import { CacheMgr } from '../net/CacheMgr';
 import { PopupManager } from '../../framework/ui/PopupManager';
 import { PopupLayer } from '../../framework/ui/PopupDef';
 import { FirstRechargePage } from './FirstRechargePage';
-import { deriveMaxChallengeLevel, EMPTY_BATTLE_RESULT, isNewDay, parseGuankaLevelRow, resolveFirstRechargeTrigger, shouldMarkNewDay, startOfDayMs, type FirstRechargeTriggerReason, type IFirstRechargeBattleResult } from './FirstRechargeTrigger';
+import { deriveMaxChallengeLevel, EMPTY_BATTLE_RESULT, isNewDay, parseGuankaLevelRow, resolveFirstRechargeTrigger, shouldMarkNewDay, startOfDayMs, FirstRechargeTriggerReason, type IFirstRechargeBattleResult } from './FirstRechargeTrigger';
 
 /** 关卡配置表名（`assets/remoteRef/guankaReward.json`）。 */
 const GUANKA_REWARD_TABLE = 'guankaReward';
@@ -192,7 +192,7 @@ export async function checkFirstRechargeOnEnterMain(caller?: object): Promise<IF
         });
 
         let opened = false;
-        if (reason !== 'none') {
+        if (reason !== FirstRechargeTriggerReason.None) {
             if (shouldMarkNewDay(reason)) saveToday(roleId, nowMs);
             opened = await openFirstRecharge(caller);
             console.log(
@@ -203,7 +203,7 @@ export async function checkFirstRechargeOnEnterMain(caller?: object): Promise<IF
     } catch (error) {
         // 兜底：任何一步炸了都不该把主界面流程带崩。
         console.warn('[FirstRecharge] 自动弹出检查失败', error);
-        return { reason: 'none', maxChallengeLevel: 1, opened: false };
+        return { reason: FirstRechargeTriggerReason.None, maxChallengeLevel: 1, opened: false };
     } finally {
         clearLevelBattleResult();
     }

@@ -1,7 +1,7 @@
 /** 从协议缓存与配置表组装角色、装备、宝石和道具数据，并通过 GameNet 提交养成操作。 */
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { CacheMgr } from '../net/CacheMgr';
-import { toCount, toIdString, type GameRequestStatus } from '../net/RequestGuard';
+import { toCount, toIdString, type GameRequestStatus, NetRequestStatus } from '../net/RequestGuard';
 import { GameNet } from '../net/GameNet';
 import { RequestMsg, type ProtoInput } from '../../framework/net/RequestMsg';
 import { cardRepository } from '../card/CardRepository';
@@ -15,7 +15,6 @@ import { HEAD_TABLE, ITEM_TABLE } from '../../core/config/TableNames';
 import type { IRoleComposeQuality } from './RoleComposeView';
 import { ROLE_TEXTS } from './RoleTexts';
 import { EQUIP_EXTRA_ATTR_KEYS } from './RolePowerTable';
-import { NetRequestStatus } from '../../core/types/NetResult';
 /** 宝石「镶嵌中」锁定阈值：GemLockState.wear = 2（lock / wearLock 也算已镶嵌）。 */
 const GEM_LOCK_WEAR = 2;
 

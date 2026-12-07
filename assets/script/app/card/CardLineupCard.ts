@@ -22,6 +22,7 @@ export type ZCCardArtLoader = (card: ZCDeckCard) => Promise<ZCCardFrames>;
 /**
  * 卡库里的单张卡。层级：卡面、职业角标、立绘、出战中、等级/碎片、锁。
  * 等级 0 当未解锁处理：开遮罩、挂锁，等级底板不显示。
+ * 例外：0 级但解锁条件已满足（`unlockReady`）⇒ 不压暗不挂锁，右上角改显绿色「可解锁」。
  *
  * card 入参现在没用到，但槽位是复用的，靠它区分“这一格正在画哪张卡”，别删。
  */
@@ -60,6 +61,9 @@ export class CardLineupCard extends Component {
 
     @property({ type: Node, tooltip: 'LockVeil：未解锁压暗遮罩（yx_mask，仅未解锁时显示）' })
     lockVeil: Node = null;
+
+    @property({ type: Label, tooltip: 'UnlockReadyLabel：可解锁绿字（卡框右上角，解锁条件满足时替换锁）' })
+    unlockReadyLabel: Label = null;
 
     @property({ type: Node, tooltip: 'UpgradeArrow：可升级箭头（碎片与种族经验都够、升级按钮已激活时显示）' })
     upgradeArrow: Node = null;
@@ -104,7 +108,10 @@ export class CardLineupCard extends Component {
         //  `upgradeable` 必须进指纹：碎片没变、只是兵种经验涨够了，箭头也要跟着亮起来，
         //  否则槽位按「输入没变」短路，下次 `refreshList` 还是旧箭头。
         const upgradeable = progress?.upgradeable === true;
-        const key = `${card.id}|${onField ? 1 : 0}|${normalizedLevel}|${owned}|${need}|${maxed ? 1 : 0}|${upgradeable ? 1 : 0}`;
+        //  同样要进指纹：0 级卡只是经验补够了（碎片数没变），压暗/锁/绿字三样一起翻面。
+        const unlockReady = normalizedLevel <= 0 && progress?.unlockReady === true;
+        const key = `${card.id}|${onField ? 1 : 0}|${normalizedLevel}|${owned}|${need}|${maxed ? 1 : 0}`
+            + `|${upgradeable ? 1 : 0}|${unlockReady ? 1 : 0}`;
         // 图按引用比较：异步补完是另一个对象，必须重画。
         // 短路时不自增 artToken，让上一次 loader 回来还能认这个槽位。
         if (key === this.lastRenderKey && frames === this.lastFrames) return;
@@ -119,7 +126,7 @@ export class CardLineupCard extends Component {
         this.onField.active = onField;
         this.onFieldLabel.string = CARD_LINEUP_TEXTS.onField;
         // 等级 > 0 才算解锁，和排序口径一致。
-        this.applyLocked(normalizedLevel <= 0);
+        this.applyLocked(normalizedLevel <= 0, unlockReady);
         // 箭头只认「升级按钮是否激活」—— 碎片与种族经验同时够，与升级弹窗同一份判定。
         // 别在这里另算 `owned >= need`：那正是「箭头亮着、点进去按钮是灰的」的来源。
         // 未解锁（0 级）仍然不提示：整卡压暗挂着锁，这张卡上的按钮是「解锁」不是「升级」。
@@ -136,13 +143,19 @@ export class CardLineupCard extends Component {
     /**
      * 未解锁：开遮罩和锁。槽位会复用，必须无条件写，不能只处理 true。
      * 压暗交给 prefab 的 LockVeil，图本身保持白色，不再乘颜色。
+     *
+     * 解锁条件已满足（`unlockReady`）时三样一起翻面：**不压暗、不挂锁、右上角改显绿字**
+     * —— 这张卡已经能点了，再压暗会读成「还锁着」。
      */
-    private applyLocked(locked: boolean): void {
+    private applyLocked(locked: boolean, unlockReady: boolean): void {
         this.face.color = COLOR_NORMAL;
         this.hero.color = COLOR_NORMAL;
         this.badge.color = COLOR_NORMAL;
-        this.lockVeil.active = locked;
-        this.lock.active = locked;
+        const dimmed = locked && !unlockReady;
+        this.lockVeil.active = dimmed;
+        this.lock.active = dimmed;
+        this.unlockReadyLabel.string = CARD_LINEUP_TEXTS.unlockReady;
+        this.unlockReadyLabel.node.active = unlockReady;
     }
 
     /**

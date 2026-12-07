@@ -8,7 +8,7 @@ import {
 } from '../model/TerritoryChapterInfo';
 
 import { READ_TIMEOUT_MS_LONG as READ_TIMEOUT_MS } from '../../net/Timeouts';
-import { NetRequestStatus } from '../../../core/types/NetResult';
+import { NetRequestStatus } from '../../net/RequestGuard';
 /**
  * 占城（领地）账号级章节汇总 Repository（进程级单例）。
  *

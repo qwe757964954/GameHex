@@ -1,7 +1,7 @@
 import type { SpriteFrame } from 'cc';
 import { createRoutedSpriteFrameCache } from './SpriteFrameCache';
 import { COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
-import type { RedDotArtKey } from './RedDotState';
+import { RedDotArtKey } from './RedDotState';
 
 /**
  * 红点（FGUI `组件_公用_红点`）的美术口径唯一入口。
@@ -27,19 +27,19 @@ export const RED_DOT_ART_ROOT = COMMON_ART_ROOT;
 
 /** 三张静态图的文件名（不含扩展名）。 */
 export const RED_DOT_ART_NAMES: Readonly<Record<RedDotArtKey, string>> = Object.freeze({
-    ordinary: 'cm_red_dot',
-    number: 'cm_red_dot_num',
-    new: 'cm_red_dot_new',
+    [RedDotArtKey.Ordinary]: 'cm_red_dot',
+    [RedDotArtKey.Number]: 'cm_red_dot_num',
+    [RedDotArtKey.New]: 'cm_red_dot_new',
 });
 
 /** 全部 key（稳定顺序，供预加载遍历）。 */
-export const RED_DOT_ART_KEYS: readonly RedDotArtKey[] = Object.freeze(['ordinary', 'number', 'new']);
+export const RED_DOT_ART_KEYS: readonly RedDotArtKey[] = Object.freeze([RedDotArtKey.Ordinary, RedDotArtKey.Number, RedDotArtKey.New]);
 
 /** 每张图在界面上该占的尺寸：`[宽, 高]`。 */
 const RED_DOT_ICON_SIZES: Readonly<Record<RedDotArtKey, readonly [number, number]>> = {
-    ordinary: [30, 29],
-    number: [30, 30],
-    new: [30, 29],
+    [RedDotArtKey.Ordinary]: [30, 29],
+    [RedDotArtKey.Number]: [30, 30],
+    [RedDotArtKey.New]: [30, 29],
 };
 
 /** 取某张图的装配路径。 */

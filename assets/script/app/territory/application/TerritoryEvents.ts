@@ -119,6 +119,12 @@ export enum TerritoryModelOutput {
     Rewards = 'rewards',
     Busy = 'busy',
     ChapterSwitch = 'chapterSwitch',
+    /**
+     * 「镜头挪到这一格」（模型侧判定出来的焦点，Controller 翻成 {@link TerritoryViewCommand.FocusCell}）。
+     *
+     * 目前唯一发出者：点击时前置没满足 ⇒ 指着卡住你的那一格。
+     */
+    FocusCell = 'focusCell',
 }
 /** TerritoryViewCommand 的 kind 取值。 */
 export enum TerritoryViewCommand {
@@ -134,7 +140,11 @@ export type TerritoryViewCommandEvent =
     | { readonly kind: TerritoryModelOutput.Busy; readonly payload: ITerritorySetBusyPayload }
     | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number }
     | { readonly kind: TerritoryViewCommand.Navigate; readonly payload: ITerritoryNavigateBattlePayload; readonly ready?: Promise<unknown> }
-    | { readonly kind: TerritoryViewCommand.FocusCell; readonly cellId: number }
+    /**
+     * `notice`：挪过去之后还要给这一格一次「就是你卡在这里」的提示抖动
+     * （宝箱原地跳 / 地块整块抖）。回城 / 快速寻敌那种指路不要它 —— 那里镜头过去就该安静。
+     */
+    | { readonly kind: TerritoryViewCommand.FocusCell; readonly cellId: number; readonly notice?: boolean }
     | { readonly kind: TerritoryViewCommand.PrepareBattle };
 export interface ITerritoryCommandEvent { readonly command: TerritoryViewCommandEvent }
 export interface ITerritoryRenderEvent { readonly state: ITerritoryRenderState }

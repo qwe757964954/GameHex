@@ -751,8 +751,8 @@ test('E3 编辑信息视图只渲染并派发意图，保留统一参数与 pref
     const src = stripComments(readFileSync(EDIT_PAGE_TS, 'utf8'));
     assert.doesNotMatch(src, /leagueRepository|ILeagueRepository|Controller|Composition|private editing|private editType|TOUCH_END|async |await /);
     assert.match(src, /render\(state: ILeagueEditViewState\)/);
-    assert.match(src, /emit\(LeagueEditEvent\.Intent, \{ kind: 'submit', [^}]+\}\)/);
-    assert.match(src, /emit\(LeagueEditEvent\.Intent, \{ kind: 'change', [^}]+\}\)/);
+    assert.match(src, /emit\(LeagueEditEvent\.Intent, \{ kind: LeagueEditIntent\.Submit, [^}]+\}\)/);
+    assert.match(src, /emit\(LeagueEditEvent\.Intent, \{ kind: LeagueEditIntent\.Change, [^}]+\}\)/);
     assert.match(src, /ILeagueEditParams/);
     assert.match(readFileSync(EDIT_PAGE_TS, 'utf8'), /无 SDK/);
 });
@@ -770,7 +770,7 @@ test('E4 ⚠️ 行组件 `render()` 绝对赋值 + 头像令牌防串（槽位�
     // 空槽不发
     assert.ok(/if \(!view\) return;/.test(src), '空槽（current === null）时按一次不发');
     // 按钮点击由行自己接（每帧现取数据），不是宿主按 index 捕获
-    assert.ok(/bindClick/.test(src) && /this\.emit\('agree'\)/.test(src) && /this\.emit\('reject'\)/.test(src));
+    assert.ok(/bindClick/.test(src) && /this\.emit\(LeagueApplyAction\.Agree\)/.test(src) && /this\.emit\(LeagueApplyAction\.Reject\)/.test(src));
     // 语义提醒：btn_kick = 拒绝（agree=false）
     assert.ok(/agreeButton: Node/.test(src) && /rejectButton: Node/.test(src), '两个按钮属性要在');
 });

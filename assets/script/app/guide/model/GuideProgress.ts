@@ -4,7 +4,7 @@
  * 本类不读表、不加载资源、不派发事件。
  */
 
-import { GUIDE_STEP_END, type GuideStep } from './GuideStepConfig';
+import { GUIDE_STEP_END, type GuideStep, GuideTriggerType } from './GuideStepConfig';
 
 /** 可持久化的引导进度快照。存 `stepId` 字符串而不是下标 —— 表插行/删行不会让存档错位。 */
 export interface GuideProgressData {
@@ -174,7 +174,7 @@ export class GuideProgress {
      * 都把「行前缀」当成「已完成前缀」，两者错位会跳过中间步或把未完成步当成已完成。
      */
     private assertChainCloses(): void {
-        const entries = this.steps.filter((step) => step.triggerType === 'firstLogin');
+        const entries = this.steps.filter((step) => step.triggerType === GuideTriggerType.FirstLogin);
         if (entries.length !== 1) {
             throw new Error(`guideStep 表需要且只能有 1 个 firstLogin 入口，实际 ${entries.length} 个`);
         }

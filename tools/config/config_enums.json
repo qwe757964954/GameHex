@@ -626,6 +626,11 @@
                     "value": "damageRate"
                 },
                 {
+                    "key": "damageTaken",
+                    "value": "damageTaken",
+                    "label": "受到伤害"
+                },
+                {
                     "key": "directionCount",
                     "value": "directionCount"
                 },
@@ -702,6 +707,11 @@
                 {
                     "key": "singleRecruitNum",
                     "value": "singleRecruitNum"
+                },
+                {
+                    "key": "skillDamage",
+                    "value": "skillDamage",
+                    "label": "技能伤害"
                 },
                 {
                     "key": "slowRatio",

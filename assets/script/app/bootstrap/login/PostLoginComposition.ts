@@ -66,8 +66,8 @@ export class PostLoginComposition extends ControllerBase {
             },
         });
     }
-    private onPostLoginOutput(output: PostLoginOutputEvent, source: object): void {
-        if (this.isDisposed || source !== this.controller) return;
+    private onPostLoginOutput(output: PostLoginOutputEvent): void {
+        if (this.isDisposed) return;
         switch (output.kind) {
             case PostLoginOutput.Status:
                 this.ui?.setStatus(output.message);

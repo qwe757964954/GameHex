@@ -1,7 +1,7 @@
 import { FW } from '../../framework/FW';
 import type { LeagueRequestResult } from './LeagueRepository';
 import { LEAGUE_TEXTS } from './LeagueTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 /**
  * 联盟写请求的统一收口：成功重读、失败提示。

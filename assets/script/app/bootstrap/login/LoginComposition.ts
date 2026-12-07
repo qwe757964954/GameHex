@@ -74,8 +74,7 @@ export class LoginComposition extends ControllerBase {
             channel: resolveChannelConfig(),
         });
     }
-    private onLoginOutput(output: LoginOutputEvent, source: object): void {
-        if (source !== this.controller) return;
+    private onLoginOutput(output: LoginOutputEvent): void {
         switch (output.kind) {
             case LoginOutput.RestoreCredentials:
                 this.page?.restoreCredentials(output.value);
@@ -89,7 +88,6 @@ export class LoginComposition extends ControllerBase {
             case LoginOutput.OpenServers:
                 if (this.page) {
                     this.openServers({
-                        owner: this.page,
                         servers: output.servers,
                         selectedServerId: output.selectedServerId,
                         recentServerId: output.recentServerId ?? null,

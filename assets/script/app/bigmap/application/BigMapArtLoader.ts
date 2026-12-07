@@ -35,7 +35,7 @@ export interface IBigMapArt {
     readonly monster: SpriteFrame | null;
     readonly rock: SpriteFrame | null;
     readonly grass: SpriteFrame | null;
-    /** 基地地皮：草地 / 泥土（蓝湖「大地图(1)」的 126×117 六边切片）。 */
+    /** 基地地皮：直接用对局白色蒙版 `hex_flat`（130×119 / 面 123×90，运行时白色 alpha 80）；泥土暂未使用。 */
     readonly baseTileGrass: SpriteFrame | null;
     readonly baseTileDirt: SpriteFrame | null;
     readonly buildings: ReadonlyMap<number, SpriteFrame | null>;

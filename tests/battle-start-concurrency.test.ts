@@ -6,6 +6,7 @@ import * as ts from 'typescript';
 import { sendGameRequestResult, withTimeout, toCount, type CancellableRequest, type IGameRequestResultOptions } from '../assets/script/app/net/RequestGuard';
 import * as BattleStartModel from '../assets/script/app/battle/BattleStartModel';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 
 function slgFixture() {
     const sent: Array<{ cmdReqMsg: { startBattleInfo: { battleType: number; battleParams: string[] } };
@@ -35,7 +36,8 @@ function slgFixture() {
                 ) => sendGameRequestResult(instance, make, options,
                     (event, battle) => EventMgr.instance.emit(event, battle)) } };
             }
-            if (name === '../net/RequestGuard') return { withTimeout, toCount };
+            if (name === '../net/RequestGuard') return { NetRequestStatus, withTimeout, toCount };
+            if (name === '../../core/types/NetResult') return { NetRequestStatus };
             if (name === './BattleStartModel') return { ...BattleStartModel, normalizeBattleStart: (rsp: unknown) => rsp };
             throw new Error(`Unstubbed import: ${name}`);
         },

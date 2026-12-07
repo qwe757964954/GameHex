@@ -255,18 +255,17 @@ test('missing unit art is scoped to its real view, deduplicated and ignored afte
     assert.ok(definition);
     const unitId = definition.unitId;
     try {
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, {});
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, 'unknown-unit', h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, 'unknown-unit');
         await flush();
         assert.equal(loads.length, 0);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId);
         assert.deepEqual(loads, [definition.prefabPath]);
         h.dispose();
         pending.resolve({});
         await flush();
         assert.deepEqual(applied, []);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId);
         assert.equal(loads.length, 1);
     } finally { h.dispose(); }
 });
@@ -299,11 +298,11 @@ test('successful unit art is published once and failed requests allow a later re
     h.view.applyUnitPrefab = (...args) => applied.push(args);
     const unitId = h.entry.matchConfig.units.find(unit => unit.prefabPath).unitId;
     try {
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId);
         await flush();
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId);
         await flush();
-        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestUnitArt, unitId);
         assert.equal(attempts, 2);
         assert.deepEqual(applied, [[unitId, prefab]]);
     } finally { h.dispose(); }
@@ -319,16 +318,14 @@ test('effect art is loaded on demand, deduplicated per path and published to the
     const applied: unknown[] = [];
     h.view.applyEffectPrefab = (...args) => applied.push(args);
     try {
-        // 别的视图发的请求不能落进来（同一个 EventMgr 里可能同时有多局）。
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, {});
         // 弹幕：同一路径同一帧发多次，只加载一次。
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, h.view);
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path);
         await flush();
         assert.deepEqual(loads, [path]);
         assert.deepEqual(applied, [[path, prefab]]);
         // 到货之后再问不会重复加载。
-        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path, h.view);
+        EventMgr.instance.emit(ZCGameUiEvent.RequestEffectArt, path);
         await flush();
         assert.deepEqual(loads, [path]);
     } finally { h.dispose(); }
@@ -403,25 +400,26 @@ test('1-1 战场教学：4-2/4-3/4-4 把镜头按在全景、4-3 起冻结时钟
         // 4-2 是进战斗首帧推的那一步（进列表）：只按镜头，时钟照走。
         emitGuide('4-2');
         assert.deepEqual(h.calls, ['tutorial:overview']);
-        // 4-3 双指缩放：镜头继续按着，时钟冻结。
+        // 4-3 双指缩放：镜头继续按着，时钟冻结；白边还不该亮（注意力在双指手势上）。
         h.calls.length = 0;
         emitGuide('4-3');
-        assert.deepEqual(h.calls, ['tutorial:overview']);
+        assert.deepEqual(h.calls, ['tutorial:overview'], '4-3 只按镜头，不亮白边');
         frame(); frame();
         assert.equal(ticks, 0, '缩放教学没走完，对局时钟一步都不许走');
-        // 4-4 规则播报：再按一次全景（玩家在缩放假教学里可能已经捏进去了）。
+        // 4-4 规则播报：再按一次全景（玩家在缩放假教学里可能已经捏进去了），并把可占领地块一起点亮。
         h.calls.length = 0;
         emitGuide('4-4');
-        assert.deepEqual(h.calls, ['tutorial:overview']);
+        assert.deepEqual(h.calls, ['claimable:on', 'tutorial:overview'],
+            '白边先亮、镜头再对准全景（同一个引导态里先算开关，再算镜头）');
         frame();
         assert.equal(ticks, 0);
-        // 4-5 抽卡展示：放行 —— 推回对局机位，时钟照常推进。
+        // 4-5 抽卡展示：放行 —— 推回对局机位、收掉白边（焦点换成抽到的那张卡），时钟照常推进。
         h.calls.length = 0;
         emitGuide('4-5');
-        assert.deepEqual(h.calls, ['tutorial:release']);
+        assert.deepEqual(h.calls, ['claimable:off', 'tutorial:release']);
         frame();
         assert.equal(ticks, 1);
-        // 幂等：同一档再放行一次也不会重播入场。
+        // 幂等：同一档再放行一次也不会重播入场，也不会重复关白边。
         h.calls.length = 0;
         emitGuide('4-5');
         assert.deepEqual(h.calls, []);
@@ -616,6 +614,78 @@ test('one auxiliary popup close failure does not retain other popups or runtime 
         assert.deepEqual(calls, ['rankClose', 'guideClose', 'release']);
         assert.equal(h.runtime.currentModel, null);
     } finally { h.dispose(); }
+});
+
+test('settlement double disposal releases scope even on failure and cancels active requests and rank only once', async () => {
+    const calls: string[] = [];
+    const failure = new Error('settlement cancel failed');
+    const commands: ZCBattlePopupCommand[] = [];
+    const target = {};
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: { kind: ZCBattlePopupCommand }) => {
+        commands.push(command.kind);
+    }, target);
+    const controller = new ZCBattleSettlementController(createControllerContext(), {
+        results: {
+            waitResult: async () => null,
+            finish: async () => {},
+            cancelRequests: () => { calls.push('cancelRequests'); throw failure; },
+        },
+        rewards: { loadRewards: async () => [] },
+        rank: {
+            present: () => new Promise<void>(() => {}),
+            cancel: () => calls.push('rankCancel'),
+        },
+        flow: { watchSwitch: () => () => {} },
+        failed: () => calls.push('failed'),
+    }, { hasPveContext: false });
+    controller.scope.defer(() => calls.push('releaseScope'));
+    try {
+        controller.start({
+            localVictory: true,
+            elapsedSeconds: 1,
+            commands: [],
+            statistics: [],
+            battleType: 1004,
+            rank: {
+                seats: [
+                    { owner: ZCOwner.Player, name: 'p', headKey: '', territoryCount: 1, rank: 1, finished: true },
+                    { owner: ZCOwner.Enemy, name: 'e1', headKey: '', territoryCount: 1, rank: 2, finished: true },
+                    { owner: ZCOwner.Enemy2, name: 'e2', headKey: '', territoryCount: 1, rank: 3, finished: true },
+                ],
+                profiles: new Map(),
+            },
+        });
+        await flush();
+        assert.throws(() => controller.dispose(), error => error === failure);
+        assert.deepEqual(calls, ['cancelRequests', 'rankCancel', 'releaseScope']);
+        assert.deepEqual(commands, ['closeSettlementPopups']);
+        assert.equal(controller.isDisposed, true);
+        assert.equal(controller.scope.disposed, true);
+        controller.dispose();
+        assert.deepEqual(calls, ['cancelRequests', 'rankCancel', 'releaseScope']);
+    } finally {
+        EventMgr.instance.offTarget(target);
+        controller.dispose();
+    }
+});
+
+test('runtime double disposal cancels pending tutorial wait and ignores late tutorial readiness', async () => {
+    const h = runtimeFixture();
+    const pendingTutorial = deferred<boolean>();
+    try {
+        h.calls.length = 0;
+        h.runtime.expectBattleTutorial(pendingTutorial.promise);
+        h.runtime.dispose();
+        h.runtime.dispose();
+        assert.equal(h.runtime.isDisposed, true);
+        assert.equal(h.runtime.scope.disposed, true);
+        assert.equal(h.phase.currentPhase, 'leaving');
+        pendingTutorial.resolve(false);
+        await flush();
+        assert.equal(h.calls.includes('tutorial:release'), false);
+    } finally {
+        h.dispose();
+    }
 });
 
 test('runtime publishes return and tip notifications without view source and stops after disposal', async t => {

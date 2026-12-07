@@ -1311,7 +1311,7 @@ test('D. ⚠️ 宝箱点击：可领取才领，否则弹预览（老端 `box.s
     const body = /private async onBoxClick\([\s\S]*?\n {4}\}/.exec(src);
     assert.ok(body, '读不到 onBoxClick 的实现体');
     assert.ok(
-        /boxPhaseOf\(data, index, snapshot\.state\) !== 'claimable'/.test(body![0]),
+        /boxPhaseOf\(data, index, snapshot\.state\) !== ActivityBoxPhase\.Claimable/.test(body![0]),
         'onBoxClick 必须按 boxPhaseOf 分流',
     );
     assert.ok(
@@ -1509,7 +1509,7 @@ test('E. ⚠️ 执行层：只有 switch 目标才关发起页；未登记走�
 test('E. ⚠️ 接线：`前往`走跳转路由，且切 tab 目标要关掉本页', () => {
     const page = readFileSync('assets/script/app/activity/LayerActivityPage.ts', 'utf8');
     assert.ok(/import \{ gotoActivityTask \} from '\.\/ActivityJump';/.test(page), '没引入跳转路由');
-    const gotoBranch = /if \(phase === 'goto'\) \{([\s\S]*?)\n {8}\}/.exec(page);
+    const gotoBranch = /if \(phase === ActivityTaskPhase\.Goto\) \{([\s\S]*?)\n {8}\}/.exec(page);
     assert.ok(gotoBranch, "读不到 onRowAction 的 'goto' 分支");
     assert.ok(
         /gotoActivityTask\(row\.goto, \(\) => this\.close\(\)\)/.test(gotoBranch![1]),
@@ -1532,6 +1532,6 @@ test('E. ⚠️ MainTabHost 开了按 index 切 tab 的外部入口', () => {
     assert.ok(/switchToRoleMain\(\): void \{[\s\S]*?void this\.switchTab\(MainTab\.Role\)/.test(src),
         'switchToRoleMain 必须切角色 tab（open.json 的 TabRoleMain 依赖它）');
     const model = readFileSync('assets/script/app/main/MainTabModel.ts', 'utf8');
-    assert.match(model, /case MainTab\.Territory: return \{ kind: 'page', path: 'ui\/main\/ArenaRoot' \}/);
+    assert.match(model, /case MainTab\.Territory: return \{ kind: MainTabTarget\.Page, path: 'ui\/main\/ArenaRoot' \}/);
 });
 

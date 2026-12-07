@@ -7,7 +7,7 @@ import { loadItemIconArt, loadItemQualityFrame } from '../itemdetail/ItemDetailA
 import { mainTaskRepository, type IHeroTaskSnapshot, type IMainTaskRepository } from './MainTaskRepository';
 import { GET_HERO_TEXTS } from './MainTaskTexts';
 import { GameNet } from '../net/GameNet';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

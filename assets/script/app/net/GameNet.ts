@@ -276,7 +276,7 @@ export class GameNet extends ScriptObject {
             if (connected) {
                 connectedAt = Date.now();
                 const reply = await login();
-                if (!reply.ok || netSocket.isSocketConnected) result = reply;
+                if (!reply.ok || (netSocket.isSocketConnected && !netSocket.isDisconnect)) result = reply;
             }
         } catch (error) {
             this.error('断线重连失败', error);
@@ -299,6 +299,10 @@ export class GameNet extends ScriptObject {
         this._heartbeatPending = false;
         netSocket.businessPaused = false;
         this.syncRecoveryPopup();
+        if (netSocket.hasUnconfirmedRequests) {
+            netSocket.hasUnconfirmedRequests = false;
+            FW.showTip(COMMON_TEXTS.unconfirmedRequest);
+        }
         NetSocket.msgEventProxy.execute('reconnectSuccessAndLogin');
     }
 

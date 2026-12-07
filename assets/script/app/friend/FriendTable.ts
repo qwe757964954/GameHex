@@ -49,7 +49,13 @@ export interface IFriendRow {
 }
 
 /** 行右侧主按钮的语义。文案查 `FriendTexts.FRIEND_ROW_BUTTON_TEXT`。 */
-export type FriendRowButtonKey = 'gift' | 'gifted' | 'apply' | 'applied' | 'remove';
+export enum FriendRowButtonKey {
+    Gift = 'gift',
+    Gifted = 'gifted',
+    Apply = 'apply',
+    Applied = 'applied',
+    Remove = 'remove',
+}
 
 export interface IFriendRowButton {
     readonly key: FriendRowButtonKey;
@@ -72,17 +78,17 @@ export function sendTimesOf(maxTimes: number, usedTimes: number): { readonly lef
 
 /** 「好友列表」页签按 `todaySend` 决定按钮：未赠送可点、已赠送置灰。 */
 export function friendRowButton(row: IFriendRow): IFriendRowButton {
-    return row.todaySend ? { key: 'gifted', gray: true } : { key: 'gift', gray: false };
+    return row.todaySend ? { key: FriendRowButtonKey.Gifted, gray: true } : { key: FriendRowButtonKey.Gift, gray: false };
 }
 
 /** 「添加好友」页签按「是否已申请过」决定按钮。 */
 export function applyRowButton(applied: boolean): IFriendRowButton {
-    return applied ? { key: 'applied', gray: true } : { key: 'apply', gray: false };
+    return applied ? { key: FriendRowButtonKey.Applied, gray: true } : { key: FriendRowButtonKey.Apply, gray: false };
 }
 
 /** 「黑名单」页签的按钮永远是「移除」。 */
 export function blackRowButton(): IFriendRowButton {
-    return { key: 'remove', gray: false };
+    return { key: FriendRowButtonKey.Remove, gray: false };
 }
 
 /** 按页签取主按钮语义，页面不必自己 switch。 */

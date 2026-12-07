@@ -112,6 +112,9 @@ function harness(switchBuildable = true): IHarness {
     const mapView: any = {
         isValid: true,
         chapterClearPlaying: false,
+        // 相机缩放（第 126 批）：`renderAll` 的换章 / 进页面那一拍会把它复位成设计尺寸。
+        // 这里给空实现：本用例只关心通关动画与转场的先后顺序，倍率不参与判据。
+        resetMapZoom() { return false; },
         renderMap(input: any) {
             renders.push(input);
             log.push(`draw:${input.chapterCleared ? 'cleared' : 'playing'}:${String(input.chapterClearPending)}`);

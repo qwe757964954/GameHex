@@ -1765,9 +1765,9 @@ export class TerritoryStationView extends Component {
             this.toggleDecorationBubble();
             return;
         }
-        // 起始格也经过地图的输入锁；来源限定为本地图的命中层。
+        // 起始格也经过地图的输入锁。
         if (this.chapterEntry || this.site) {
-            EventMgr.instance.emit(TERRITORY_EVENTS.STATION_TAP, { target: this.site }, this.node.parent);
+            EventMgr.instance.emit(TERRITORY_EVENTS.STATION_TAP, { target: this.site });
         }
     };
 

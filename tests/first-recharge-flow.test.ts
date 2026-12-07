@@ -6,7 +6,7 @@ const REPOSITORY = readFileSync('assets/script/app/firstRecharge/FirstRechargeRe
 const PAGE = readFileSync('assets/script/app/firstRecharge/FirstRechargePage.ts', 'utf8');
 
 test('首充购买开单成功后继续调用支付出口，不能把 ret=true 当成已发货', () => {
-    assert.match(REPOSITORY, /if \(!ret\) return 'failed';\s*FW\.pay\(rmb, 'common', 0\);\s*return 'ok';/s);
+    assert.match(REPOSITORY, /if \(!ret\) return NetRequestStatus\.Failed;\s*FW\.pay\(rmb, 'common', 0\);\s*return NetRequestStatus\.Ok;/s);
 });
 
 test('首充页监听服务端状态缓存，支付异步发货后自动刷新并在关闭时解绑', () => {

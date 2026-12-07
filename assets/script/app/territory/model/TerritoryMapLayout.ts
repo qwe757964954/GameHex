@@ -107,12 +107,20 @@ export function territoryMapContentSize(
     };
 }
 
-/** 将地图格心换算为 ScrollView 从左上角计量的滚动偏移。 */
+/**
+ * 将地图格心换算为 ScrollView 从左上角计量的滚动偏移。
+ *
+ * `options.zoom`（第 126 批）是相机倍率：内容层（`MapLayer`）被整体缩放了 `zoom`，
+ * 而 `ScrollView` 的偏移与可滚区间都在**视口 px** 里量，所以格心、留白、内容层尺寸
+ * 三样都要乘上它；`lift` 是**屏幕**偏移（避开底部快速寻敌按钮），不随倍率缩。
+ *
+ * 不传 / 传脏值按 1 处理 ⇒ 未缩放的调用点（老夹具、单测）行为一字不变。
+ */
 export function territoryMapOffsetForCell(
     layout: ITerritoryMapLayout,
     cellId: number,
     viewport: Readonly<{ width: number; height: number }>,
-    options?: Readonly<{ lift?: number; paddingBottom?: number; paddingTop?: number }>,
+    options?: Readonly<{ lift?: number; paddingBottom?: number; paddingTop?: number; zoom?: number }>,
 ): ITerritoryMapPoint {
     const point = layout.points.get(cellId);
     if (!point) return { x: 0, y: 0 };
@@ -120,14 +128,18 @@ export function territoryMapOffsetForCell(
     const lift = options?.lift ?? TERRITORY_MAP_VIEW_LIFT;
     const paddingBottom = options?.paddingBottom ?? TERRITORY_MAP_CONTENT_PADDING;
     const paddingTop = options?.paddingTop ?? TERRITORY_MAP_CONTENT_PADDING_TOP;
+    const zoom = Number.isFinite(options?.zoom) && (options?.zoom as number) > 0 ? options?.zoom as number : 1;
     const width = Number.isFinite(viewport.width) ? Math.max(0, viewport.width) : 0;
     const height = Number.isFinite(viewport.height) ? Math.max(0, viewport.height) : 0;
     const content = territoryMapContentSize(layout, paddingBottom, paddingTop);
-    const maxX = Math.max(0, layout.width - width);
-    const maxY = Math.max(0, content.height - height);
-    const shift = territoryMapContentShiftY(paddingBottom, paddingTop);
+    const contentWidth = content.width * zoom;
+    const contentHeight = content.height * zoom;
+    const maxX = Math.max(0, contentWidth - width);
+    const maxY = Math.max(0, contentHeight - height);
+    // 内容层纵向偏移（`applyContentShift` 写在**每个子节点**上）同样被内容层缩放带着走。
+    const shift = territoryMapContentShiftY(paddingBottom, paddingTop) * zoom;
     return {
-        x: Math.min(maxX, Math.max(0, point.x + layout.width / 2 - width / 2)),
-        y: Math.min(maxY, Math.max(0, content.height / 2 - shift - height / 2 - point.y + lift)),
+        x: Math.min(maxX, Math.max(0, point.x * zoom + contentWidth / 2 - width / 2)),
+        y: Math.min(maxY, Math.max(0, contentHeight / 2 - shift - height / 2 - point.y * zoom + lift)),
     };
 }

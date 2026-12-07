@@ -2,7 +2,7 @@ import { _decorator, Button, Component, Label, Node, UIOpacity } from 'cc';
 import { MatchPlayerItem } from './MatchPlayerItem';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { matchRevealDelays } from './MatchReveal';
-import { MATCH_TEXT, type MatchPhase, type MatchPlayerData } from './MatchTypes';
+import { MATCH_TEXT, MatchPhase, type MatchPlayerData } from './MatchTypes';
 import type { IMatchingViewState } from './MatchingModel';
 import { matchingTipOpacity, matchingTipOffsetY, matchingTipProgress, matchingWaveOffset } from './MatchingTimeline';
 const { ccclass, property } = _decorator;
@@ -34,7 +34,7 @@ export class MatchingPage extends Component {
     @property({ type: UIOpacity, tooltip: 'TipOpacity：提示条文本透明度组件，挂载于 TipText 节点' })
     tipOpacity: UIOpacity = null!;
 
-    private phase: MatchPhase = 'searching';
+    private phase: MatchPhase = MatchPhase.Searching;
     private opponents: readonly MatchPlayerData[] = [];
     private itemViews: MatchPlayerItem[] = [];
     private loadIcon: IIconLoader = null!;
@@ -82,14 +82,14 @@ export class MatchingPage extends Component {
         this.phase = state.phase;
         this.opponents = state.opponents;
         this.layout(state.slots);
-        this.statusLabel.enabled = state.phase !== 'searching';
+        this.statusLabel.enabled = state.phase !== MatchPhase.Searching;
         this.statusLabel.string = MATCH_TEXT[state.phase];
         for (const wave of this.waveNodes) {
-            wave.node.active = state.phase === 'searching';
-            if (state.phase !== 'searching') wave.node.setPosition(wave.x, wave.y, 0);
+            wave.node.active = state.phase === MatchPhase.Searching;
+            if (state.phase !== MatchPhase.Searching) wave.node.setPosition(wave.x, wave.y, 0);
         }
         void this.itemViews[0].refresh(state.mine);
-        if (state.phase !== 'matched') {
+        if (state.phase !== MatchPhase.Matched) {
             // 回到搜索态：撤销还没揭示的那几条，全部回到"放大镜"。
             this.revealToken += 1;
             this.revealed = this.itemViews.map(() => false);
@@ -151,7 +151,7 @@ export class MatchingPage extends Component {
 
     update(): void {
         const now = Date.now() / 1000;
-        if (this.phase === 'searching') {
+        if (this.phase === MatchPhase.Searching) {
             // 手写循环替代 forEach 箭头函数：改前每帧新建一个闭包，改后 update 零临时对象。
             const waves = this.waveNodes;
             for (let index = 0; index < waves.length; index += 1) {

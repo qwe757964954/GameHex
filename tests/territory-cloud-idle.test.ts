@@ -386,10 +386,10 @@ test('⑤ 退场 / 退完期间停摆（两个时间轴不许抢同一个节点�
     assert.ok(endBody.includes('this.writeScale(shadow, TERRITORY_CLOUD_SCALE)'));
 });
 
-test('⑤ 重建铺满层：时钟不归零（否则每解锁一格那道波就从头再来）', () => {
-    const rebuildBody = sliceMethod(body(VIEW), 'private rebuildFill(): void {');
-    assert.ok(rebuildBody.includes('this.rebindIdleWave()'), '重建后要按新下标重挂在跑的波');
-    // 重建里**不许**把调度整个丢掉（`resetIdle` 只在 `show === false` 那一支，整层作废时才用）。
+test('⑤ 重建 / 差量同步铺满层：时钟不归零（否则每解锁一格那道波就从头再来）', () => {
+    const rebuildBody = sliceMethod(body(VIEW), 'private reconcileFill(): void {');
+    assert.ok(rebuildBody.includes('this.rebindIdleWave()'), '节点身份变了要按新下标重挂在跑的波');
+    // 差量同步里**不许**把调度整个丢掉（`resetIdle` 只在 `show === false` 那一支，整层作废时才用）。
     assert.equal(rebuildBody.includes('TERRITORY_CLOUD_IDLE_SCHEDULE_EMPTY'), false,
         '重建不是作废：波要接着跑');
     const rebindBody = sliceMethod(body(VIEW), 'private rebindIdleWave(): void {');

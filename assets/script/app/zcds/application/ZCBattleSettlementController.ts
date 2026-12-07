@@ -59,6 +59,8 @@ export class ZCBattleSettlementController extends ControllerBase {
     private detachSwitch: (() => void) | null = null;
     private teamOpening = false;
     private teamActive = false;
+    private requestsPending = false;
+    private rankPresenting = false;
     /** 本局逐单位统计的冻结副本。*/
     private units: readonly IZCDamageStatsUnit[] = [];
     /** 席位上下文，与 {@link units} 同一时点冻结。*/
@@ -81,8 +83,10 @@ export class ZCBattleSettlementController extends ControllerBase {
     }
 
     start(request: IZCBattleSettlementRequest): void {
+        if (this.isDisposed) return;
         this.units = request.units ?? [];
         this.seats = request.seats;
+        this.requestsPending = true;
         // 等待必须早于上报，避免同步广播丢失。
         const result = request.battleType === null ? null : this.services.results.waitResult(request.battleType, this);
         void this.services.results.finish(request, this).catch(error => {
@@ -134,10 +138,15 @@ export class ZCBattleSettlementController extends ControllerBase {
     /** 弹结算前的排行榜并等玩家关掉；打开失败、关掉、dispose 三个出口都要落定。*/
     private async presentRank(rank: IZCBattleSettlementRank | null): Promise<void> {
         if (!rank || rank.seats.length < 3) return;
-        await Promise.race([
-            this.services.rank.present(rank.seats, rank.profiles),
-            this.disposed,
-        ]);
+        this.rankPresenting = true;
+        try {
+            await Promise.race([
+                this.services.rank.present(rank.seats, rank.profiles),
+                this.disposed,
+            ]);
+        } finally {
+            this.rankPresenting = false;
+        }
     }
 
     private open(playOutcome: boolean): void {
@@ -201,7 +210,6 @@ export class ZCBattleSettlementController extends ControllerBase {
     }
 
     dispose(): void {
-        if (this.isDisposed) return;
         this.releaseInputs();
         this.detachSwitch = null;
         this.options = null;
@@ -209,17 +217,26 @@ export class ZCBattleSettlementController extends ControllerBase {
         this.teamOpening = false;
         this.teamActive = false;
         // 先解除等排行榜的等待，再关弹窗，两条路缺一个 `present` 就悬着。
-        this.resolveDisposed();
+        const resolve = this.resolveDisposed;
+        this.resolveDisposed = () => {};
+        resolve();
+        const cancelRequests = this.requestsPending;
+        this.requestsPending = false;
+        const cancelRank = this.rankPresenting;
+        this.rankPresenting = false;
         try {
-            this.services.results.cancelRequests(this);
+            if (cancelRequests) this.services.results.cancelRequests(this);
         } finally {
             try {
-                this.services.rank.cancel();
+                if (cancelRank) this.services.rank.cancel();
             } finally {
-                EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
-                    kind: ZCBattlePopupCommand.CloseSettlementPopups,
-                });
-                super.dispose();
+                try {
+                    EventMgr.instance.emit(ZC_BATTLE_EVENTS.POPUP_COMMAND, {
+                        kind: ZCBattlePopupCommand.CloseSettlementPopups,
+                    });
+                } finally {
+                    super.dispose();
+                }
             }
         }
     }

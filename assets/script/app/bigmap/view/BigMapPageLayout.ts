@@ -8,6 +8,7 @@ import { BIGMAP_PRESENTATION_TEXT, formatBigMapDuration } from './BigMapPresenta
 import { BigMapBaseView } from './BigMapBaseView';
 import { type IBigMapPlotCardContent, BigMapPlotCard } from './BigMapPlotCard';
 import { BigMapTopHud } from './BigMapTopHud';
+import { buildBigMapQueueText } from './BigMapTopHudTypes';
 import { Toast } from '../../common/Toast';
 
 const { ccclass, property } = _decorator;
@@ -85,15 +86,14 @@ export class BigMapPageLayout extends Component {
     private lastBuildMenuVisible = false;
     private latestState: IBigMapViewState | null = null;
     private dockButtonFrames: readonly SpriteFrame[] = [];
+    /** 建造面板是否盖住底栏；变化时通知入口收起 / 恢复主界面导航。 */
+    private dockVisible = false;
+    private dockVisibilityListener: ((visible: boolean) => void) | null = null;
 
-    /** 底栏挂载点：`DesignDock` 的 Inspector 绑定，外部（世界页）不再按节点名查找。 */
-    get dockNode(): Node {
-        return this.designDock;
-    }
-
-    /** 页面预制体高度：底部排版与借入底栏的贴底位置都按它算。 */
-    get pageHeight(): number {
-        return this.node.getComponent(UITransform).height;
+    /** 入口只关心「面板有没有盖住底栏」，不接触页面内部节点。 */
+    setDockVisibilityListener(listener: ((visible: boolean) => void) | null): void {
+        this.dockVisibilityListener = listener;
+        listener?.(this.dockVisible);
     }
 
     //仅保留输入所需的表现状态；初始化前不接收操作。
@@ -241,11 +241,7 @@ export class BigMapPageLayout extends Component {
     }
 
     private applyDockVisibility(data: IBigMapViewState): void {
-        const base = this.mode === BigMapMode.Base;
-        const dockActive = base && (this.isDockOpen || data.ui.buildMenuVisible);
-        this.designDock.active = dockActive;
-        if (this.dockBlankCatcher) this.dockBlankCatcher.node.active = dockActive;
-        this.modeNode.active = !base || !dockActive;
+        this.syncDock(this.mode === BigMapMode.Base && (this.isDockOpen || data.ui.buildMenuVisible), this.mode);
         this.refreshModeButton(this.mode);
     }
 
@@ -322,10 +318,7 @@ export class BigMapPageLayout extends Component {
         // 顶栏两模式都显示；队列卡由 TopHud 按模式自行切换。
         this.topHud.node.active = true;
         const currentData = data ?? this.latestState;
-        const dockActive = base && (this.isDockOpen || (currentData?.ui.buildMenuVisible ?? false));
-        this.designDock.active = dockActive;
-        if (this.dockBlankCatcher) this.dockBlankCatcher.node.active = dockActive;
-        this.modeNode.active = !base || !dockActive;
+        this.syncDock(base && (this.isDockOpen || (currentData?.ui.buildMenuVisible ?? false)), mode);
         this.exploreButton.node.active = !base;
         //「建造」是基地专属入口：世界模式没有建造队列，锤子跟着收起。
         this.buildEntryButton.node.active = base;
@@ -333,6 +326,19 @@ export class BigMapPageLayout extends Component {
         // prefab 中该按钮 right=70：给 Canvas/GMButton（52 宽 + 右 10）再留 8px 间隙，避免压住 GM 入口。
         this.harvestButton.node.active = !base;
         this.refreshModeButton(mode);
+    }
+
+    /**
+     * 建造面板显隐的唯一写入口：面板、空白接收层、模式按钮三者同口径，
+     * 并在「是否盖住底栏」变化时通知入口，让主界面导航收起 / 恢复。
+     */
+    private syncDock(active: boolean, mode: BigMapMode): void {
+        this.designDock.active = active;
+        if (this.dockBlankCatcher) this.dockBlankCatcher.node.active = active;
+        this.modeNode.active = mode !== BigMapMode.Base || !active;
+        if (this.dockVisible === active) return;
+        this.dockVisible = active;
+        this.dockVisibilityListener?.(active);
     }
 
     /**
@@ -346,10 +352,8 @@ export class BigMapPageLayout extends Component {
     }
 
     private refreshQueue(data: IBigMapViewState): void {
-        const busy = data.queues.filter((queue) => queue.busy).length;
-        const unlocked = data.queues.filter((queue) => !queue.locked).length;
-        const summary = `${busy}/${unlocked}`;
-        this.designDock.getChildByName('TopRow').getChildByName('QueueValue').getComponent(Label).string = summary;
+        this.designDock.getChildByName('TopRow').getChildByName('QueueValue').getComponent(Label).string
+            = buildBigMapQueueText(data.queues);
     }
 
     private refreshDock(data: IBigMapViewState): void {

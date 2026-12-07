@@ -1,4 +1,4 @@
-import type { WallViewState } from '../model/WallModel';
+import type { IWallAction, WallViewState } from '../model/WallModel';
 
 export function formatWallSkillProgress(skill: WallViewState['skillRows'][number]): string {
     if (!skill.unlocked) return `城墙 Lv.${skill.unlockLevel} 解锁`;
@@ -16,4 +16,8 @@ export function formatWallSkillProgress(skill: WallViewState['skillRows'][number
 export function formatWallStars(count: number): string {
     const filled = Math.min(count, 5);
     return `<color=#FFCC35>${'★'.repeat(filled)}</color><color=#65594D>${'★'.repeat(5 - filled)}</color>`;
+}
+
+export function formatWallCost(action: IWallAction, owned: boolean): string {
+    return action.costs.map(cost => owned ? `${cost.number} / ${cost.owned}` : String(cost.number)).join('   ');
 }

@@ -7,7 +7,10 @@
  */
 
 // 宝箱段
-export type StoreChestQuality = 'low' | 'high';
+export enum StoreChestQuality {
+    Low = 'low',
+    High = 'high',
+}
 
 /** 宝箱两档用不同的钥匙：普通宝箱 10991 银钥匙，传世宝箱 10992 金钥匙。 */
 export interface IStoreChestRow {
@@ -39,12 +42,12 @@ export interface IStoreChestRow {
  */
 export const STORE_CHEST_ROWS: readonly IStoreChestRow[] = Object.freeze([
     {
-        quality: 'low', art: 'sd_panel_01', buttonArt: 'TY_btn22', buttonColor: [0x86, 0xca, 0xf8],
+        quality: StoreChestQuality.Low, art: 'sd_panel_01', buttonArt: 'TY_btn22', buttonColor: [0x86, 0xca, 0xf8],
         title: '剩余9次必得 蓝色宝石', own: '0', cost1: '1', cost10: '10',
         keyResId: 10991, keyIcon: 'icons/item/图标_银钥匙', keyName: '银钥匙',
     },
     {
-        quality: 'high', art: 'sd_panel_02', buttonArt: 'TY_btn21', buttonColor: [0xff, 0x9a, 0x22],
+        quality: StoreChestQuality.High, art: 'sd_panel_02', buttonArt: 'TY_btn21', buttonColor: [0xff, 0x9a, 0x22],
         title: '剩余9次必得 紫色宝石', own: '0', cost1: '1', cost10: '10',
         keyResId: 10992, keyIcon: 'icons/item/图标_金钥匙', keyName: '金钥匙',
     },

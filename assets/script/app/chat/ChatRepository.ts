@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「聊天」的数据端口 —— 内存消息流 + 缓存 + 网络请求三合一。
  *
@@ -16,7 +16,7 @@ import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetRe
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toIdString } from '../net/RequestGuard';
+import { toIdString, NetRequestStatus } from '../net/RequestGuard';
 import {
     ChatChannel,
     chatKey,

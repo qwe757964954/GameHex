@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { guideDialogBottom, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { GuideMaskType } from '../assets/script/app/guide/model/GuideStepConfig';
 
 // 执行真实定位方法，隔离引擎渲染；覆盖贴边按钮与滚动视口的裁剪判断。
 const VIEW_PATH = 'assets/script/app/guide/ui/GuideDialogView.ts';
@@ -44,7 +45,7 @@ runInNewContext(ts.transpileModule(
     `exports.Cls = class { ${method.getText(source)} ${shapeMethod.getText(source)} ${unionMethod.getText(source)} ${blockMethod.getText(source)} ${portraitMethods} };`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
 }).outputText, {
-    exports, HEX_GRID_CONTENT_LIFT: 0, guideDialogBottom, unionGuideFocusRects,
+    exports, HEX_GRID_CONTENT_LIFT: 0, GuideMaskType, guideDialogBottom, unionGuideFocusRects,
     PORTRAIT_FOCUS_GAP: numberConst('PORTRAIT_FOCUS_GAP'),
     // 立绘摆放公式也读这两个（右对齐留白 / 脚点下沉比例）。
     PORTRAIT_RIGHT_INSET: numberConst('PORTRAIT_RIGHT_INSET'),
@@ -105,6 +106,8 @@ function fixture(x: number, y: number) {
         focusShapeHex: false, focusShapeDrawn: false, focusShapeDrawnHex: false, focusShapeWidth: 0, focusShapeHeight: 0,
         focusCorner: point(), focusWorld: point(), focusLocal: point(), focusEdgeWorld: point(), clipCenter: point(), clipCorner: point(),
         focusRing: node(), focusHand: node(), mapHint: node(), dimNode: node(), dialogBox: node(), blockerNode: node(),
+        // 气泡显隐：真实组件由 `applyHints` 按文案是否为空写入，这里假定这一步有专用文案。
+        hintTextVisible: true,
         // 立绘宿主与它身上的 Sprite 必须是**同一个节点**（真实组件也是这么绑的）：
         // `hidePortrait` 关的是 `portraitSprite.node`，只关 `npcNode` 的话宿主还亮着。
         portraitNode: portraitHost,
@@ -175,16 +178,26 @@ test('卡牌贴滚动视口边缘时忽略装饰留白，真实内容被裁剪�
     assert.equal(f.host.focusRing.active, false);
 });
 
-test('结算步（BattleResult/*）只留光圈与手指，不给「点击高亮区域」气泡', () => {
+test('结算步（BattleResult/*）只留光圈与手指，不给气泡文案', () => {
     const f = fixture(0, -300);
     f.host.focusKey = 'Main/CardEntry';
     f.place();
-    assert.equal(f.host.mapHint.active, true, '普通步照常弹气泡');
+    assert.equal(f.host.mapHint.active, true, '有专用文案的步照常弹气泡');
     f.host.focusKey = 'BattleResult/BtnOk';
     f.place();
     assert.equal(f.host.mapHint.active, false, '结算那颗确定不弹气泡（台词语义已经说明）');
     assert.equal(f.host.focusRing.active, true, '光圈和手指仍要指出点哪');
     assert.equal(f.host.focusHand.active, true);
+});
+
+// 用户 2026-12-07：泛指的「点击高亮区域」删掉 —— 手指已经按在目标上，气泡只挡视线。
+test('没有专用文案的步不弹气泡，光圈与手指照留', () => {
+    const f = fixture(0, -300);
+    f.host.hintTextVisible = false;
+    f.place();
+    assert.equal(f.host.mapHint.active, false, '文案为空就不出气泡');
+    assert.equal(f.host.focusRing.active, true, '高亮照旧');
+    assert.equal(f.host.focusHand.active, true, '手指照旧');
 });
 
 // 第 24 条：`Map/Level_*` 的步要「等手指落到关卡地块上再开口」，否则台词先于光圈出现，

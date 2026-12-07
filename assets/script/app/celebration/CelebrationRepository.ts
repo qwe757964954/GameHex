@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 开服庆典的数据端口（老端 `LayerOSRankUI` / `LayerOSRankDetailUI` + FGUI 包「开服冲榜」）。
  *
@@ -31,7 +31,7 @@ import { readRefRows } from '../common/TableRead';
 import { RequestGetRank } from '../generated/requestMsg/RequestRankMsg';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount, toIdString } from '../net/RequestGuard';
+import { toCount, toIdString, NetRequestStatus } from '../net/RequestGuard';
 import type {
     ECelebrationTargetRewardType,
     ICelebrationGoodsInfo,
@@ -100,7 +100,11 @@ export const CL_TAB_COUNT = 3;
 export type CelebrationRequestResult = INetRequestStatus;
 
 /** 买商品的结果：多了「服务端说这一单要走支付 SDK」这一支。 */
-export type CelebrationBuyResult = CelebrationRequestResult | 'pay';
+export enum CelebrationPayOutcome {
+    Pay = 'pay',
+}
+
+export type CelebrationBuyResult = CelebrationRequestResult | CelebrationPayOutcome;
 
 /** 请求超时（与全家族同口径：读 800ms / 写 5000ms）。 */
 
@@ -269,7 +273,7 @@ export class RuntimeCelebrationRepository implements ICelebrationRepository {
             { timeoutMs: WRITE_TIMEOUT_MS, tag: 'Celebration' },
         );
         if (status !== NetRequestStatus.Ok) return status;
-        if (needPay) return 'pay';
+        if (needPay) return CelebrationPayOutcome.Pay;
         return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 

@@ -1,13 +1,14 @@
 /** Minimal event payloads for view-only tests; no live model is exposed. */
 export function bigMapViewStateFixture(fields: Record<string, any> = {}) {
+    const { ui: uiFields, ...rest } = fields;
     const data = { ui: { mode: 'world', selectedCityId: -1, selectedMonsterId: -1,
         selectedPlotHexId: -1, selectedBaseHexId: -1, pendingBuildingId: 0, pendingMoveInstanceId: 0,
         baseActionPending: false, enteringBattle: false, buildMenuVisible: false,
-        campRolesVisible: false, campRoleIndex: 0, pendingCampMoveId: 0 },
-        plots: [], queueNames: new Map(), queueBuildingIds: new Map(), plotDetails: new Map(),
+        campRolesVisible: false, campRoleIndex: 0, pendingCampMoveId: 0, ...uiFields },
+        plots: [], plotDetails: new Map(),
         cities: new Map(), monsters: new Map(),
         territories: [], resources: [], buildMenu: [], queues: [], collectableBuildings: new Set(),
-        placeableHexIds: [], moveableHexIds: [], buildingConfigs: new Map(), ...fields };
+        placeableHexIds: [], moveableHexIds: [], buildingConfigs: new Map(), ...rest };
     return data;
 }
 

@@ -113,7 +113,12 @@ export const TERRITORY_MONSTER_BOX_ROLL = {
  * - `revealing` 已出结果正在褪白（成功在这一段换图）；
  * - `done` 收尾完毕。
  */
-export type TerritoryMonsterBoxRollPhase = 'pulsing' | 'pausing' | 'revealing' | 'done';
+export enum TerritoryMonsterBoxRollPhase {
+    Pulsing = 'pulsing',
+    Pausing = 'pausing',
+    Revealing = 'revealing',
+    Done = 'done',
+}
 
 /** 一帧的姿态。视图每帧只读它，不自己算时间。 */
 export interface ITerritoryMonsterBoxRollPose {
@@ -242,7 +247,7 @@ export function monsterBoxRollPose(input: ITerritoryMonsterBoxRollInput): ITerri
 
     // 结果没到（或比最短演满更晚）：呼吸 / 抖动不停、白度到顶后保持
     if (input.success === null || !Number.isFinite(settleStart) || elapsed < settleStart) {
-        return { ...pulsingPoseAt(elapsed), whiten: pulsingWhiten, revealing: false, phase: 'pulsing', finished: false };
+        return { ...pulsingPoseAt(elapsed), whiten: pulsingWhiten, revealing: false, phase: TerritoryMonsterBoxRollPhase.Pulsing, finished: false };
     }
 
     const success = input.success === true;
@@ -256,7 +261,7 @@ export function monsterBoxRollPose(input: ITerritoryMonsterBoxRollInput): ITerri
 
     // ① 成功专属：最白 + 姿势冻结，`revealing` 仍为 false（这一拍绝不换图）
     if (elapsed < fadeStart) {
-        return { ...frozen, whiten: 1, revealing: false, phase: 'pausing', finished: false };
+        return { ...frozen, whiten: 1, revealing: false, phase: TerritoryMonsterBoxRollPhase.Pausing, finished: false };
     }
 
     // ② 变化段
@@ -273,7 +278,7 @@ export function monsterBoxRollPose(input: ITerritoryMonsterBoxRollInput): ITerri
                 shakeScale: 1 + (frozen.shakeScale - 1) * release,
                 whiten: release,
                 revealing: true,
-                phase: 'revealing',
+                phase: TerritoryMonsterBoxRollPhase.Revealing,
                 finished: false,
             };
         }
@@ -288,7 +293,7 @@ export function monsterBoxRollPose(input: ITerritoryMonsterBoxRollInput): ITerri
             shakeScale: 1 + (slow.shakeScale - 1) * release,
             whiten: release,
             revealing: false,
-            phase: 'revealing',
+            phase: TerritoryMonsterBoxRollPhase.Revealing,
             finished: false,
         };
     }
@@ -301,7 +306,7 @@ export function monsterBoxRollPose(input: ITerritoryMonsterBoxRollInput): ITerri
         shakeScale: 1,
         whiten: 0,
         revealing: success,
-        phase: elapsed >= endAt ? 'done' : 'revealing',
+        phase: elapsed >= endAt ? TerritoryMonsterBoxRollPhase.Done : TerritoryMonsterBoxRollPhase.Revealing,
         finished: elapsed >= endAt,
     };
 }

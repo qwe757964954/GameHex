@@ -114,6 +114,7 @@ protected _RefMgropenGridReward:RefMgropenGridRewardBase<IRefopenGridReward>;
 protected _RefMgrpayChannel:RefMgrpayChannelBase<IRefpayChannel>;
 protected _RefMgrplotCard:RefMgrplotCardBase<IRefplotCard>;
 protected _RefMgrpvpArtifact:RefMgrpvpArtifactBase<IRefpvpArtifact>;
+protected _RefMgrpvpArtifactAscend:RefMgrpvpArtifactAscendBase<IRefpvpArtifactAscend>;
 protected _RefMgrpvpAttrMap:RefMgrpvpAttrMapBase<IRefpvpAttrMap>;
 protected _RefMgrpvpBond:RefMgrpvpBondBase<IRefpvpBond>;
 protected _RefMgrpvpCard:RefMgrpvpCardBase<IRefpvpCard>;
@@ -128,6 +129,11 @@ protected _RefMgrpvpStatus:RefMgrpvpStatusBase<IRefpvpStatus>;
 protected _RefMgrpvpTile:RefMgrpvpTileBase<IRefpvpTile>;
 protected _RefMgrpvpTileGen:RefMgrpvpTileGenBase<IRefpvpTileGen>;
 protected _RefMgrpvpTileGenParams:RefMgrpvpTileGenParamsBase<IRefpvpTileGenParams>;
+protected _RefMgrpvpTreasure:RefMgrpvpTreasureBase<IRefpvpTreasure>;
+protected _RefMgrpvpTreasureLevel:RefMgrpvpTreasureLevelBase<IRefpvpTreasureLevel>;
+protected _RefMgrpvpTreasureStar:RefMgrpvpTreasureStarBase<IRefpvpTreasureStar>;
+protected _RefMgrpvpTreasureSuite:RefMgrpvpTreasureSuiteBase<IRefpvpTreasureSuite>;
+protected _RefMgrpvpTreasureSuiteStar:RefMgrpvpTreasureSuiteStarBase<IRefpvpTreasureSuiteStar>;
 protected _RefMgrpvpUnitGrowth:RefMgrpvpUnitGrowthBase<IRefpvpUnitGrowth>;
 protected _RefMgrpvpWall:RefMgrpvpWallBase<IRefpvpWall>;
 protected _RefMgrpvpWallSkillLevel:RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>;
@@ -288,6 +294,7 @@ get RefMgropenGridReward(){if(!this._RefMgropenGridReward){this._RefMgropenGridR
 get RefMgrpayChannel(){if(!this._RefMgrpayChannel){this._RefMgrpayChannel=new RefMgrpayChannelBase<IRefpayChannel>()}return this._RefMgrpayChannel}
 get RefMgrplotCard(){if(!this._RefMgrplotCard){this._RefMgrplotCard=new RefMgrplotCardBase<IRefplotCard>()}return this._RefMgrplotCard}
 get RefMgrpvpArtifact(){if(!this._RefMgrpvpArtifact){this._RefMgrpvpArtifact=new RefMgrpvpArtifactBase<IRefpvpArtifact>()}return this._RefMgrpvpArtifact}
+get RefMgrpvpArtifactAscend(){if(!this._RefMgrpvpArtifactAscend){this._RefMgrpvpArtifactAscend=new RefMgrpvpArtifactAscendBase<IRefpvpArtifactAscend>()}return this._RefMgrpvpArtifactAscend}
 get RefMgrpvpAttrMap(){if(!this._RefMgrpvpAttrMap){this._RefMgrpvpAttrMap=new RefMgrpvpAttrMapBase<IRefpvpAttrMap>()}return this._RefMgrpvpAttrMap}
 get RefMgrpvpBond(){if(!this._RefMgrpvpBond){this._RefMgrpvpBond=new RefMgrpvpBondBase<IRefpvpBond>()}return this._RefMgrpvpBond}
 get RefMgrpvpCard(){if(!this._RefMgrpvpCard){this._RefMgrpvpCard=new RefMgrpvpCardBase<IRefpvpCard>()}return this._RefMgrpvpCard}
@@ -302,6 +309,11 @@ get RefMgrpvpStatus(){if(!this._RefMgrpvpStatus){this._RefMgrpvpStatus=new RefMg
 get RefMgrpvpTile(){if(!this._RefMgrpvpTile){this._RefMgrpvpTile=new RefMgrpvpTileBase<IRefpvpTile>()}return this._RefMgrpvpTile}
 get RefMgrpvpTileGen(){if(!this._RefMgrpvpTileGen){this._RefMgrpvpTileGen=new RefMgrpvpTileGenBase<IRefpvpTileGen>()}return this._RefMgrpvpTileGen}
 get RefMgrpvpTileGenParams(){if(!this._RefMgrpvpTileGenParams){this._RefMgrpvpTileGenParams=new RefMgrpvpTileGenParamsBase<IRefpvpTileGenParams>()}return this._RefMgrpvpTileGenParams}
+get RefMgrpvpTreasure(){if(!this._RefMgrpvpTreasure){this._RefMgrpvpTreasure=new RefMgrpvpTreasureBase<IRefpvpTreasure>()}return this._RefMgrpvpTreasure}
+get RefMgrpvpTreasureLevel(){if(!this._RefMgrpvpTreasureLevel){this._RefMgrpvpTreasureLevel=new RefMgrpvpTreasureLevelBase<IRefpvpTreasureLevel>()}return this._RefMgrpvpTreasureLevel}
+get RefMgrpvpTreasureStar(){if(!this._RefMgrpvpTreasureStar){this._RefMgrpvpTreasureStar=new RefMgrpvpTreasureStarBase<IRefpvpTreasureStar>()}return this._RefMgrpvpTreasureStar}
+get RefMgrpvpTreasureSuite(){if(!this._RefMgrpvpTreasureSuite){this._RefMgrpvpTreasureSuite=new RefMgrpvpTreasureSuiteBase<IRefpvpTreasureSuite>()}return this._RefMgrpvpTreasureSuite}
+get RefMgrpvpTreasureSuiteStar(){if(!this._RefMgrpvpTreasureSuiteStar){this._RefMgrpvpTreasureSuiteStar=new RefMgrpvpTreasureSuiteStarBase<IRefpvpTreasureSuiteStar>()}return this._RefMgrpvpTreasureSuiteStar}
 get RefMgrpvpUnitGrowth(){if(!this._RefMgrpvpUnitGrowth){this._RefMgrpvpUnitGrowth=new RefMgrpvpUnitGrowthBase<IRefpvpUnitGrowth>()}return this._RefMgrpvpUnitGrowth}
 get RefMgrpvpWall(){if(!this._RefMgrpvpWall){this._RefMgrpvpWall=new RefMgrpvpWallBase<IRefpvpWall>()}return this._RefMgrpvpWall}
 get RefMgrpvpWallSkillLevel(){if(!this._RefMgrpvpWallSkillLevel){this._RefMgrpvpWallSkillLevel=new RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>()}return this._RefMgrpvpWallSkillLevel}
@@ -464,6 +476,7 @@ export class RefMgropenGridRewardBase<T extends IRefBase> extends RefMgrBase<T>{
 export class RefMgrpayChannelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("payChannel")}}
 export class RefMgrplotCardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("plotCard")}}
 export class RefMgrpvpArtifactBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpArtifact")}}
+export class RefMgrpvpArtifactAscendBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpArtifactAscend")}}
 export class RefMgrpvpAttrMapBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpAttrMap")}}
 export class RefMgrpvpBondBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpBond")}}
 export class RefMgrpvpCardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpCard")}}
@@ -478,6 +491,11 @@ export class RefMgrpvpStatusBase<T extends IRefBase> extends RefMgrBase<T>{const
 export class RefMgrpvpTileBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTile")}}
 export class RefMgrpvpTileGenBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTileGen")}}
 export class RefMgrpvpTileGenParamsBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTileGenParams")}}
+export class RefMgrpvpTreasureBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTreasure")}}
+export class RefMgrpvpTreasureLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTreasureLevel")}}
+export class RefMgrpvpTreasureStarBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTreasureStar")}}
+export class RefMgrpvpTreasureSuiteBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTreasureSuite")}}
+export class RefMgrpvpTreasureSuiteStarBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpTreasureSuiteStar")}}
 export class RefMgrpvpUnitGrowthBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpUnitGrowth")}}
 export class RefMgrpvpWallBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWall")}}
 export class RefMgrpvpWallSkillLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallSkillLevel")}}

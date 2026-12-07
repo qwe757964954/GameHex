@@ -64,5 +64,27 @@ export class MainHudLayout extends Component {
             standardAspect: this.standardAspect,
         });
         this.topHudWidget.updateAlignment();
+        this.realignChildren();
+    }
+
+    /**
+     * 页面根从「设计高 1280」被撑到实际可见高之后，请所有布局型子模块再对齐一次。
+     *
+     * 为什么必须有这一发
+     *
+     * `BottomHud`（底栏 + 任务入口 + 闲聊条那一条）的 `Widget` 是 `ON_WINDOW_RESIZE`：
+     * 它只在 `onEnable` 与画布尺寸变化时算，**不跟父节点尺寸走**。而 `ArenaRoot` 的 `Widget`
+     * 是 `ALWAYS`，要到第一帧 `update()` 才把 prefab 的 1280 撑到可见高（长屏 ≈1598）。
+     * 于是底栏按「1280 的底边」落了一次位就再也不动，长屏上永远悬在 `BottomNav` 上方
+     * `(可见高 − 1280) / 2` —— 用户 2026-12-04 报的「新手引导结束，UI 适配会偏高」。
+     *
+     * 根节点的 `SIZE_CHANGED` 正好是「撑好了」的那一刻，在这里补一发就等于给它换上真实底边。
+     * 只碰直接子节点的 `Widget`：这些模块的位置本来就由布局说了算，重算是幂等的。
+     */
+    private realignChildren(): void {
+        for (const child of this.node.children) {
+            const widget = child.getComponent(Widget);
+            if (widget && widget.isValid && widget.enabled) widget.updateAlignment();
+        }
     }
 }

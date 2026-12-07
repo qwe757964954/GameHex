@@ -30,6 +30,7 @@ function recoveryFixture() {
     const listeners = new Map<string, () => void>();
     const intents = new Map<string, (payload: unknown, source: object) => void>();
     const emitted: string[] = [];
+    const tips: string[] = [];
     const routes: string[] = [];
     const delays: Array<ReturnType<typeof deferred<boolean>>> = [];
     const popup = {
@@ -43,6 +44,7 @@ function recoveryFixture() {
         ScriptObject: { ScriptObject: class { destroyed = false; log() {} warn() {} error() {} } },
         PopupDef: { PopupLayer: { Top: 1 } }, CommonTexts: { COMMON_TEXTS },
         TimeMs: { MS_PER_SECOND },
+        FW: { FW: { showTip: (tip: string) => tips.push(tip) } },
         GameRoute: { GameRoute: { Login: 'login' } },
         ProcedureManager: { ProcedureManager: { navigate: (route: string) => routes.push(route) } },
         EventMgr: { EventMgr: { instance: { on: (event: string, callback: () => void, owner: object) => intents.set(event, callback.bind(owner)) } } },
@@ -60,7 +62,8 @@ function recoveryFixture() {
     });
     const net = new (exports.GameNet as new () => GameNet)();
     const socket = {
-        businessPaused: false, isSocketConnected: true, discarded: 0,
+        businessPaused: false, isSocketConnected: true, isDisconnect: false, discarded: 0,
+        hasUnconfirmedRequests: false,
         deltaMs: 0,
         update(deltaMs: number) { this.deltaMs = deltaMs; },
         pauseBusiness() { this.businessPaused = true; },
@@ -75,7 +78,7 @@ function recoveryFixture() {
     };
     Object.assign(net, { _netSocket: socket, _protoMgr: {} });
     Reflect.get(net, 'bindReconnectEvents').call(net);
-    return { net, socket, popup, routes, delays, emitted,
+    return { net, socket, popup, routes, delays, emitted, tips,
         opens: () => opens,
         disconnect: () => listeners.get('trtReconnect')?.(),
         click: (intent: string | undefined) => intents.get(intent ?? '')?.(undefined, popup),
@@ -99,11 +102,31 @@ test('断线自动恢复且合并重复通知，角色成功前守卫和直发�
     assert.equal(await f.net.send(business), false);
     assert.equal(await f.net.sendNow(business), false);
     assert.deepEqual(f.emitted, []);
+    f.socket.hasUnconfirmedRequests = true;
     login.resolve({ ok: true });
     await tick();
     assert.equal(f.net.isConnected, true);
     assert.equal(f.popup.isPopupOpen, false);
     assert.deepEqual(f.emitted, ['reconnectSuccessAndLogin']);
+    assert.deepEqual(f.tips, [COMMON_TEXTS.unconfirmedRequest]);
+    assert.equal(f.socket.hasUnconfirmedRequests, false);
+});
+
+test('重登录回包成功但新连接已经报错时保持业务暂停', async () => {
+    const f = recoveryFixture();
+    const login = deferred<ReconnectLoginResult>();
+    f.net.configureReconnectLogin(() => login.promise);
+    f.disconnect();
+    f.delays[0].resolve(true);
+    await tick();
+    f.socket.isDisconnect = true;
+    f.disconnect();
+    login.resolve({ ok: true });
+    await tick();
+    assert.equal(f.delays.length, 1);
+    assert.equal(f.net.isConnected, false);
+    assert.equal(f.popup.data?.showSure, true);
+    assert.deepEqual(f.emitted, []);
 });
 
 test('引擎帧间隔换算成网络超时使用的毫秒', () => {

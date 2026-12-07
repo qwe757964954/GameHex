@@ -59,7 +59,11 @@ export interface IPayChannelRow {
 }
 
 /** 商品行三态（对应 FGUI `状态` 控制器的三个 page）。 */
-export type GiftShopState = 'free' | 'buyable' | 'soldOut';
+export enum GiftShopState {
+    Free = 'free',
+    Buyable = 'buyable',
+    SoldOut = 'soldOut',
+}
 
 /** `CmdShopType.gift` —— 礼包商店的类型号（协议里是 enum，这里收成常量以免依赖生成代码）。 */
 export const GIFT_SHOP_TYPE = 5;
@@ -242,8 +246,8 @@ export function visiblePayChannels(
  */
 export function giftShopStateOf(row: IGiftShopRow, buyTimes: number): GiftShopState {
     const bought = Number.isFinite(buyTimes) && buyTimes > 0 ? buyTimes : 0;
-    if (row.limit > 0 && bought >= row.limit) return 'soldOut';
-    return row.cost > 0 ? 'buyable' : 'free';
+    if (row.limit > 0 && bought >= row.limit) return GiftShopState.SoldOut;
+    return row.cost > 0 ? GiftShopState.Buyable : GiftShopState.Free;
 }
 
 /**
@@ -393,7 +397,7 @@ export function giftBuyButtonOf(
     buyTimes: number,
     options: IGiftBuyButtonOptions,
 ): IGiftBuyButton {
-    if (giftShopStateOf(row, buyTimes) === 'free') {
+    if (giftShopStateOf(row, buyTimes) === GiftShopState.Free) {
         return { text: options.freeText, showIcon: false };
     }
     if (options.hasCurrencyIcon) return { text: String(row.cost), showIcon: true };
@@ -461,7 +465,11 @@ export function collectGiftRewardResIds(rows: readonly IGiftShopRow[]): readonly
  * `special` 对应 `open.json` 的 409；`total` / `daily` 是充值活动页，不在该表中，
  * `resId` 记 `0`。
  */
-export type GiftMainTabKey = 'special' | 'total' | 'daily';
+export enum GiftMainTabKey {
+    Special = 'special',
+    Total = 'total',
+    Daily = 'daily',
+}
 
 export interface IGiftMainTab {
     readonly key: GiftMainTabKey;
@@ -470,7 +478,7 @@ export interface IGiftMainTab {
 }
 
 export const GIFT_MAIN_TABS: readonly IGiftMainTab[] = Object.freeze([
-    { key: 'special', resId: 409 },
-    { key: 'total', resId: 0 },
-    { key: 'daily', resId: 0 },
+    { key: GiftMainTabKey.Special, resId: 409 },
+    { key: GiftMainTabKey.Total, resId: 0 },
+    { key: GiftMainTabKey.Daily, resId: 0 },
 ]);

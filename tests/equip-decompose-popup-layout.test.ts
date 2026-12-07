@@ -14,6 +14,7 @@ import { assetPath } from './helpers/asset-paths';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import * as decomposeTable from '../assets/script/app/role/EquipDecomposeTable';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
+import { NetRequestStatus } from '../assets/script/app/net/RequestGuard';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 
 type Obj = Record<string, any>;
@@ -203,6 +204,7 @@ function loadDecomposePopup(modules: Record<string, unknown>) {
             '/RoleTexts': {},
             '/RoleTable': { bagRankText: () => '' },
             '/RoleArtLoader': {},
+            '/RequestGuard': { NetRequestStatus },
             ...modules,
         } },
     );

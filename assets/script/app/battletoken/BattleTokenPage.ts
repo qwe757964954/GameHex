@@ -10,15 +10,16 @@ import {
     BT_SHARED_CHECK,
     BT_SHARED_LOCK_MASK,
     btPageArtPath,
-    btSharedPath,
+    btSharedPath, BTPageArtPart,
 } from './BattleTokenArt';
 import { BT_DEFAULT_TYPE, BT_EXP_COST_RES_ID, BT_TABS, BT_TYPE_END, BT_TYPE_LEVEL_FUND, artKeyOf, battleTokenTabRdExpr, countdownText, expMaxOf, hintBoxOf, isSupportedTab, isThreePlan, pageHintOf, plansOfType, priceOf, qipaoBoxOf, scrollTargetIndex, type ILevelRow, type IPlanRow, PlanPrice } from './BattleTokenTable';
-import { battleTokenRepository, goodsOf, levelUpCostOf, maxLevelOf, payRmbOf, rowsOf, stateOf, type IBattleTokenSnapshot, type IPlanState, type ITokenState } from './BattleTokenRepository';
+import { battleTokenRepository, goodsOf, levelUpCostOf, maxLevelOf, payRmbOf, rowsOf, stateOf, type IBattleTokenSnapshot, type IPlanState, type ITokenState, BattleTokenExtraResult } from './BattleTokenRepository';
 import { BT_TEXTS, btMoneyText } from './BattleTokenTexts';
 import { BattleTokenBuyButton } from './BattleTokenBuyButton';
 import { BattleTokenProgressBar } from './BattleTokenProgressBar';
 import { BattleTokenRow, type IRowContext } from './BattleTokenRow';
 import { TabButton } from '../common/TabButton';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -267,9 +268,9 @@ export class BattleTokenPage extends PopupBase {
     /** 页头三图 + 提示 + 「通行证专有」的显隐。 */
     private _applyHead(type: number): void {
         const artKey = artKeyOf(type);
-        this._setFrame(this.headBg, btPageArtPath(artKey, 'headbg'));
-        this._setFrame(this.hero, btPageArtPath(artKey, 'hero'));
-        this._setFrame(this.titleIcon, btPageArtPath(artKey, 'title'));
+        this._setFrame(this.headBg, btPageArtPath(artKey, BTPageArtPart.HeadBg));
+        this._setFrame(this.hero, btPageArtPath(artKey, BTPageArtPart.Hero));
+        this._setFrame(this.titleIcon, btPageArtPath(artKey, BTPageArtPart.Title));
 
         // 说明文字：文案 + **框尺寸**都要按页签换（FGUI n13 的 `gearText` + `gearSize`）。
         // 七日登录那页的框是 `gearSize` 的 default `425,42`（比通行证的 230,71 宽而矮），
@@ -453,11 +454,11 @@ export class BattleTokenPage extends PopupBase {
         this._busy = true;
         try {
             const result = await battleTokenRepository.openPlan(resId, payChannelId, this);
-            if (result === 'rejected') {
+            if (result === BattleTokenExtraResult.Rejected) {
                 console.warn('[BattleToken]', BT_TEXTS.alreadyOpen);
-            } else if (result === 'offline') {
+            } else if (result === NetRequestStatus.Offline) {
                 console.warn('[BattleToken]', BT_TEXTS.offlineTip);
-            } else if (result === 'failed') {
+            } else if (result === NetRequestStatus.Failed) {
                 console.warn('[BattleToken]', BT_TEXTS.failedTip);
             }
             // 状态由服务端**另推** `CmdBattleToken`，重新读一次快照
@@ -473,8 +474,8 @@ export class BattleTokenPage extends PopupBase {
         this._busy = true;
         try {
             const result = await battleTokenRepository.takeReward(this._type, resId, index + 1, this);
-            if (result === 'offline') console.warn('[BattleToken]', BT_TEXTS.offlineTip);
-            else if (result === 'failed') console.warn('[BattleToken]', BT_TEXTS.failedTip);
+            if (result === NetRequestStatus.Offline) console.warn('[BattleToken]', BT_TEXTS.offlineTip);
+            else if (result === NetRequestStatus.Failed) console.warn('[BattleToken]', BT_TEXTS.failedTip);
             this._snapshot = null;
             await this._loadAndShow(this._type);
         } finally {
@@ -508,7 +509,7 @@ export class BattleTokenPage extends PopupBase {
     private async _preloadCommonFrames(): Promise<void> {
         const paths: string[] = [];
         for (const tab of BT_TABS) {
-            paths.push(btPageArtPath(tab.artKey, 'title'), btPageArtPath(tab.artKey, 'headbg'), btPageArtPath(tab.artKey, 'hero'));
+            paths.push(btPageArtPath(tab.artKey, BTPageArtPart.Title), btPageArtPath(tab.artKey, BTPageArtPart.HeadBg), btPageArtPath(tab.artKey, BTPageArtPart.Hero));
         }
         for (const name of QUALITY_FRAME_NAMES) paths.push(spriteFramePath(QUALITY_FRAME_ROOT, name));
         for (const path of [btSharedPath(BT_SHARED_CHECK), btSharedPath(BT_SHARED_LOCK_MASK), qualityFramePath(1)]) paths.push(path);

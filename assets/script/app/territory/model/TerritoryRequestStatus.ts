@@ -9,19 +9,25 @@
  * （`TerritoryRequestFailure` / `TerritoryRequestTransportFailure`），不裸写字面量联合。
  */
 
-/** 传输 / 解析层失败（`offline` / `failed` / `invalid`）：`send` 返回值与 `failFetch` 参数的 reason 全集（`rejected` 是服务端业务拒绝，不属于传输层）。 */
-export type TerritoryRequestTransportFailure = 'offline' | 'failed' | 'invalid';
+export enum TerritoryRequestStatus {
+    Ok = 'ok',
+    Offline = 'offline',
+    Failed = 'failed',
+    Rejected = 'rejected',
+    Invalid = 'invalid',
+}
 
 /** 请求失败（`ok` 之外的所有分支；`rejected` = 服务端回 `succ = 0` 的业务拒绝）。 */
-export type TerritoryRequestFailure = 'offline' | 'failed' | 'rejected' | 'invalid';
+export type TerritoryRequestFailure = Exclude<TerritoryRequestStatus, TerritoryRequestStatus.Ok>;
 
-export type TerritoryRequestStatus = 'ok' | TerritoryRequestFailure;
+/** 传输 / 解析层失败（`offline` / `failed` / `invalid`）：`send` 返回值与 `failFetch` 参数的 reason 全集（`rejected` 是服务端业务拒绝，不属于传输层）。 */
+export type TerritoryRequestTransportFailure = Exclude<TerritoryRequestFailure, TerritoryRequestStatus.Rejected>;
 
 /** 命名常量表（映射类型保证键 = 值 = 状态名）。 */
 export const TERRITORY_REQUEST_STATUS: { readonly [K in TerritoryRequestStatus]: K } = Object.freeze({
-    ok: 'ok',
-    offline: 'offline',
-    failed: 'failed',
-    rejected: 'rejected',
-    invalid: 'invalid',
+    ok: TerritoryRequestStatus.Ok,
+    offline: TerritoryRequestStatus.Offline,
+    failed: TerritoryRequestStatus.Failed,
+    rejected: TerritoryRequestStatus.Rejected,
+    invalid: TerritoryRequestStatus.Invalid,
 });

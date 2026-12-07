@@ -21,6 +21,7 @@ import {
     withTerritoryMonsterBox,
 } from '../assets/script/app/territory/model/TerritoryMonsterBox';
 import * as bitSet from '../assets/script/app/territory/model/TerritoryCellBitSet';
+import * as requestGuard from '../assets/script/app/net/RequestGuard';
 import * as requestStatus from '../assets/script/app/territory/model/TerritoryRequestStatus';
 import * as grantedReward from '../assets/script/app/territory/model/TerritoryGrantedReward';
 import * as monsterBox from '../assets/script/app/territory/model/TerritoryMonsterBox';
@@ -213,6 +214,7 @@ function loadRepository() {
                 },
             },
             '../../battle/BattleStartService': { requestBattleStart: async () => null },
+            '../../net/RequestGuard': requestGuard,
             '../../net/Timeouts': { READ_TIMEOUT_MS_LONG: 5000 },
             './RequestTerritoryCellInfoMsg': {
                 RequestTerritoryCellInfo: Request,

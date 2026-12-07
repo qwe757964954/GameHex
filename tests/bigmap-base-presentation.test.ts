@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { BigMapModel } from '../assets/script/app/bigmap/application/BigMapModel';
+import type { BigMapSlgRepository } from '../assets/script/app/bigmap/application/BigMapSlgRepository';
+import { projectBigMapServerBase } from '../assets/script/app/bigmap/model/BigMapServerState';
 import { createMemoryBigMapStorage } from '../assets/script/app/bigmap/application/BigMapSaveKeys';
 import { loadBigMapConfig } from './helpers/bigmap-fixtures';
 
@@ -42,6 +44,36 @@ test('新号升级详情显示真实章节限制，不因加载美术而解锁�
     assert.match(detail.reason, /章/);
 });
 
+test('在建格的建筑身份由投影层补全，解锁上下文按版本缓存', () => {
+    const config = loadBigMapConfig();
+    const base = projectBigMapServerBase({
+        builds: [{ instanceId: 11, buildingId: 71002, position: 7, level: 1, state: 1, finishAt: 2000 }],
+        queues: [{ queueId: 1, type: 1, instanceId: 11 }],
+        unlockQueue: 1,
+    }, config, 1000);
+    assert.ok(base);
+    const presenter = new BigMapModel({
+        config, storage: createMemoryBigMapStorage(), saveKey: 'constructing-cell-test',
+        adventureChapter: () => 3, now: () => 1000,
+        slgRepository: {
+            projectBase: () => base, maxClearedMonsterLevel: 0, dispose: () => undefined,
+        } as unknown as BigMapSlgRepository,
+    });
+    try {
+        presenter.syncServerBase();
+        const cell = presenter.plotCells().find((item) => item.hexId === 7);
+        assert.ok(cell);
+        assert.equal(cell.slot, 'constructing');
+        assert.equal(cell.buildingId, 71002, '视图只读 `cell.buildingId`，不再按格反查队列');
+        assert.equal(cell.name, config.buildings.get(71002)?.name);
+        //视图每帧按城 / 按野怪重复取上下文：同版本必须复用同一份，emit 后才重建。
+        const cached = presenter.unlockContext;
+        assert.equal(presenter.unlockContext, cached);
+        presenter.refreshUnlockContext();
+        assert.notEqual(presenter.unlockContext, cached);
+    } finally { presenter.dispose(); }
+});
+
 test('基地固定格距，不因视口缩小建筑，绘制与拾取共用地图坐标', async () => {
     const modulePath = '../assets/script/app/bigmap/view/BigMapBasePresentation';
     assert.ok(existsSync(new URL(`${modulePath}.ts`, import.meta.url)), '缺少基地表现几何');
@@ -62,7 +94,7 @@ test('基地固定格距，不因视口缩小建筑，绘制与拾取共用地�
     }
 });
 
-test('基地相邻六边格按设计稿 126×117 切片的 123×90 台面共边，列错位恒为半格且同列没有行缝', async () => {
+test('基地相邻六边格按对局 hex_flat 的 130×119 画布、123×90 台面共边，列错位恒为半格且同列没有行缝', async () => {
     const { buildBigMapBaseLayout } = await import('../assets/script/app/bigmap/view/BigMapBasePresentation');
     const cells = Array.from({ length: 4 }, (_, hexId) => ({
         hexId, row: Math.floor(hexId / 2), column: hexId % 2,

@@ -70,6 +70,9 @@ export class CardLineupController extends ControllerBase {
                 need: requirement?.need ?? 0,
                 maxed: status.maxed || !status.configured,
                 upgradeable: status.canUpgrade === true,
+                // 0 级（还没解锁）时同一个 `canUpgrade` 就是「解锁条件已满足」：
+                // 碎片与种族经验同时够，卡库条目据此去掉压暗与锁、改显「可解锁」。
+                unlockReady: status.canUpgrade === true && level <= 0,
             });
         }));
         const cards = sortLineupCards({

@@ -23,7 +23,7 @@ import {
     FRIEND_TEXTS,
     formatText,
 } from './FriendTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

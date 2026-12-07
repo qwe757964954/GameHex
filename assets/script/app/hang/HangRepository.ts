@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 挂机数据端口：表、CmdRole 缓存和网络请求。
  * 数据每次从 CacheMgr / protoCache 现读，不另存快照；没有「拉取挂机数据」的请求。
@@ -31,7 +31,7 @@ import {
     parseGuankaRows,
     parseInteractRows,
     sweepFreeTimesOf,
-    sweepLevelOf,
+    sweepLevelOf, HJAdCountBranch,
 } from './HangTable';
 import { HJ_TEXTS, hjFormat } from './HangTexts';
 import { RequestBattleSweep, RequestHangGetReward } from './RequestHangMsg';
@@ -54,6 +54,7 @@ export {
 import { GUANKA_REWARD_TABLE, ITEM_TABLE, PAY_CHANNEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { toMillis } from '../../core/time/TimeMs';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../net/RequestGuard';
 /** 福利月卡特权 `type`：无限次快速扫荡（老端 `PrivilegeType.NoCountSweep = 4`）。 */
 const HJ_PRIVILEGE_NO_COUNT_SWEEP = 4;
 
@@ -541,9 +542,9 @@ export const HJ_READ_TIMEOUT_MS = READ_TIMEOUT_MS;
  */
 export function adCountTextOf(snapshot: IHangSnapshot, adRest: number = 0, adLimit: number = 0): string {
     switch (adCountBranchOf(snapshot)) {
-        case 'unlimited':
+        case HJAdCountBranch.Unlimited:
             return HJ_TEXTS.unlimitedTime;
-        case 'watch':
+        case HJAdCountBranch.Watch:
             return hjFormat(HJ_TEXTS.dayWatchTime, adRest, adLimit);
         default:
             return hjFormat(HJ_TEXTS.dayLeftTime, adLeftOf(snapshot), snapshot.sweepFreeTimes);

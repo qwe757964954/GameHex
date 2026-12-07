@@ -15,7 +15,7 @@ import {
 } from './PlayerInfoTable';
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { playerInfoRepository, type IRenameCostInfo, type IPlayerInfoRepository } from './PlayerInfoRepository';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

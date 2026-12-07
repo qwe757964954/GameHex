@@ -26,6 +26,7 @@ import {
     RequestTerritoryUpMonsterBoxLv,
 } from './RequestTerritoryCellInfoMsg';
 
+import { NetRequestStatus } from '../../net/RequestGuard';
 import { READ_TIMEOUT_MS_LONG as READ_TIMEOUT_MS } from '../../net/Timeouts';
 
 /** 组包 + 入队（本帧同步开销）超过这个毫秒数就留痕：单帧 16.7ms，预留一半给渲染。 */
@@ -363,8 +364,10 @@ export class TerritoryCellRepository {
      *
 
      */
-    private async send(build: () => unknown, label: string): Promise<'ok' | TerritoryRequestTransportFailure> {
-        return GameNet.sendRequest(build, { timeoutMs: READ_TIMEOUT_MS, tag: label });
+    private async send(build: () => unknown, label: string): Promise<TerritorySendStatus> {
+        const status = await GameNet.sendRequest(build, { timeoutMs: READ_TIMEOUT_MS, tag: label });
+        if (status === NetRequestStatus.Ok) return TERRITORY_REQUEST_STATUS.ok;
+        return status === NetRequestStatus.Offline ? TERRITORY_REQUEST_STATUS.offline : TERRITORY_REQUEST_STATUS.failed;
     }
 
     /**
@@ -376,14 +379,14 @@ export class TerritoryCellRepository {
      * 也没法和网络层的 `ModelCollectTimeConsumingLog` / 抓包记录对号。
      */
     private dispatch(build: () => RequestMsg<unknown, unknown>, label: string): TerritorySendStatus {
-        if (!GameNet.instance.isConnected) return 'offline';
+        if (!GameNet.instance.isConnected) return TERRITORY_REQUEST_STATUS.offline;
         let request: RequestMsg<unknown, unknown>;
         const buildStartedAt = Date.now();
         try {
             request = build();
         } catch (error) {
             console.warn(`[TerritoryCell] ${label}：组包失败`, error);
-            return 'failed';
+            return TERRITORY_REQUEST_STATUS.failed;
         }
         const builtAt = Date.now();
         // 协议名先取出来：回调里别再持有消息实例（等回包期间没必要把它一起留住）。
@@ -408,10 +411,10 @@ export class TerritoryCellRepository {
             void pending.catch((error: unknown) => {
                 console.warn(`[TerritoryCell] ${messageName} 发送异常`, error);
             });
-            return 'ok';
+            return TERRITORY_REQUEST_STATUS.ok;
         } catch (error) {
             console.warn(`[TerritoryCell] ${label}：请求未发出`, error);
-            return 'failed';
+            return TERRITORY_REQUEST_STATUS.failed;
         }
     }
 

@@ -33,7 +33,7 @@ function strOf(value: unknown): string {
 const ROLE_NAV_NAMES: Readonly<Record<RoleNavId, string>> = {
     1: '皮肤',
     2: '民兵',
-    3: '共鸣',
+    3: '金矿',
     4: '城墙',
     5: '防御塔',
     6: '宝物',

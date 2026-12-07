@@ -250,6 +250,16 @@ export function defenceMonsterScale(
     return Math.min(maxScale, size);
 }
 
+/**
+ * `defenceModWave.hpRate` / `atkRate` → 波次乘区。缺省 / 非数字 / 非正数按 1（不缩放）。
+ *
+ * 这一层乘在**服务端下发的关卡级倍率之后**：服务端算关卡整体难度，本表只表达波内起伏。
+ */
+export function defenceWaveRate(rate: number | null | undefined): number {
+    const value = Number(rate);
+    return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
 /** 一张「这一波还要再出 N 只」的票；`spawned` 到 `count` 就出队。 */
 interface ZCDefenceSpawnTicket {
     /** 波序（0 基），账本按它记账。 */
@@ -258,6 +268,10 @@ interface ZCDefenceSpawnTicket {
     readonly tier: number;
     /** 表 `defenceModWave.monsterSize` 投影出的模型缩放，1 = 不缩放。 */
     readonly sizeScale: number;
+    /** 表 `defenceModWave.hpRate` 投影出的本波生命乘区，1 = 关卡基准。 */
+    readonly hpRate: number;
+    /** 表 `defenceModWave.atkRate` 投影出的本波攻击乘区，1 = 关卡基准。 */
+    readonly attackRate: number;
     readonly count: number;
     /** 拆城跳末波时为真：末波不能被已有兵力上限吞掉。 */
     readonly ignoreUnitCap: boolean;
@@ -334,7 +348,7 @@ export class ZCTowerDefenceWaveSystem {
         const current = this.nextIndex > 0 ? pveDefence.waves[this.nextIndex - 1] : null;
         const next = pveDefence.waves[this.nextIndex] ?? null;
         const currentUnitId = current ? context.enemyCardById(current.cardId)?.unitId : undefined;
-        const waveHpRate = currentUnitId ? context.enemyUnitRates?.[currentUnitId]?.hpRate : undefined;
+        const levelHpRate = currentUnitId ? context.enemyUnitRates?.[currentUnitId]?.hpRate : undefined;
         const ledger = current ? this.waveLedger[this.nextIndex - 1] : undefined;
         let currentWaveHp = 0;
         for (const id of ledger?.ids ?? []) {
@@ -354,7 +368,10 @@ export class ZCTowerDefenceWaveSystem {
             aliveEnemies,
             currentWaveHp,
             currentWaveMaxHp: ledger?.maxHp ?? 0,
-            currentWaveHpRate: current ? waveHpRate ?? context.enemyOwnerHpRate ?? 1 : 1,
+            // HUD 的 `X{n}` 是玩家实际看到的强度：关卡级（服务端）× 本波系数，不是单看哪一层。
+            currentWaveHpRate: current
+                ? (levelHpRate ?? context.enemyOwnerHpRate ?? 1) * defenceWaveRate(current.hpRate)
+                : 1,
             currentWaveCardId: current?.cardId ?? null,
             currentWaveIsBoss: current ? this.isBossWave(pveDefence.waves, this.nextIndex - 1) : false,
         };
@@ -439,6 +456,8 @@ export class ZCTowerDefenceWaveSystem {
                     card,
                     tier: Math.max(1, Math.floor(wave.tier)),
                     sizeScale: defenceMonsterScale(wave.monsterSize),
+                    hpRate: defenceWaveRate(wave.hpRate),
+                    attackRate: defenceWaveRate(wave.attackRate),
                     count,
                     ignoreUnitCap: forceLastWave,
                     spawned: 0,
@@ -480,6 +499,16 @@ export class ZCTowerDefenceWaveSystem {
             lineUpCount,
         );
         if (!unit) return;
+        // 波次乘区：生成时的 `maxHp` 已含服务端关卡级倍率（`unitRates` 在 `resolveZCUnitCombatStats`
+        // 里乘过），这里再乘本波相对差。同一张卡多波复用且系数不同，所以只能落在单位身上，
+        // 不能写回按 `unitId` 聚合的 `unitRates`。
+        if (ticket.hpRate !== 1) {
+            unit.maxHp = Math.max(1, Math.round(unit.maxHp * ticket.hpRate));
+            unit.hp = unit.maxHp;
+        }
+        if (ticket.attackRate !== 1) {
+            unit.attackMultiplier = (unit.attackMultiplier ?? 1) * ticket.attackRate;
+        }
         if (ticket.sizeScale !== 1) unit.gateScale = ticket.sizeScale;
         const ledger = this.waveLedger[ticket.waveIndex];
         if (!ledger) return;

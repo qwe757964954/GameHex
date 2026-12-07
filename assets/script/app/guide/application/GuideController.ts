@@ -7,12 +7,13 @@
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { CardLineupEvent } from '../../card/CardLineupEvents';
-import { GuideDebugEvent, GuideEvent, type GuideOutputEvent, type IGuideAdvancePayload, type IGuideCompletePayload, type IGuideViewState, GuideOutput } from './GuideEvents';
+import { GuideDebugEvent, GuideEvent, GuideUpdateResult, type GuideOutputEvent, type IGuideAdvancePayload, type IGuideCompletePayload, type IGuideViewState, GuideOutput } from './GuideEvents';
 import type { IGuideGateway } from './GuideGateway';
 import type { GuideProgress } from '../model/GuideProgress';
 import { type GuideSaveStore, restoreGuideProgress, remoteCursorToData } from '../model/GuideSaveStore';
 import type { GuideSyncOutbox } from '../model/GuideSyncOutbox';
 import type { GuideStep } from '../model/GuideStepConfig';
+import { GuideMaskType, GuideRequireAction } from '../model/GuideStepConfig';
 
 export type { IGuideViewState };
 
@@ -175,10 +176,10 @@ export class GuideController extends ControllerBase {
             : {
                 stepId: '',
                 flowName: '',
-                maskType: 'full',
+                maskType: GuideMaskType.Full,
                 focusNode: '',
                 dialogId: '',
-                requireAction: '',
+                requireAction: GuideRequireAction.None,
                 completeCond: '',
                 isFirstRun: this.firstRun,
                 finished: true,
@@ -188,7 +189,7 @@ export class GuideController extends ControllerBase {
         const output: GuideOutputEvent = completedStepId
             ? { kind: GuideOutput.Render, state, completedStepId }
             : { kind: GuideOutput.Render, state };
-        EventMgr.instance.emit(GuideEvent.Output, output, this);
+        EventMgr.instance.emit(GuideEvent.Output, output);
     }
 
     private readonly onForceSkip = (): void => {
@@ -311,8 +312,8 @@ export class GuideController extends ControllerBase {
             const result = await gateway.update(head.stepId);
             // await 回来宿主可能已释放：队列不丢，下次启动再发。
             if (this.isDisposed) return;
-            if (result === 'retry') return;
-            if (result === 'invalid') console.warn(`[Guide] 待发项无法上报，已丢弃 · step=${head.stepId}`);
+            if (result === GuideUpdateResult.Retry) return;
+            if (result === GuideUpdateResult.Invalid) console.warn(`[Guide] 待发项无法上报，已丢弃 · step=${head.stepId}`);
             outbox.ack(head.stepId);
         }
     }
@@ -338,7 +339,7 @@ export class GuideController extends ControllerBase {
 
     private report(error: unknown): void {
         if (!this.isDisposed) {
-            EventMgr.instance.emit(GuideEvent.Output, { kind: GuideOutput.Failed, error } satisfies GuideOutputEvent, this);
+            EventMgr.instance.emit(GuideEvent.Output, { kind: GuideOutput.Failed, error } satisfies GuideOutputEvent);
         }
         console.warn('[GuideController]', error);
     }

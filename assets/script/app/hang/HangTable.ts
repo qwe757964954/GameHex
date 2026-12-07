@@ -524,12 +524,16 @@ export function sweepUsedOf(snapshot: IHjSnapshotView): number {
  * 本轮只有 `left` 会走到（无月卡 + `sweepTimes` 读不到 ⇒ 0 < 3）。另两个分支照抄老端，
  * 等月卡 / 广告链路接上即可生效 —— 所以**分支判定必须可单测**（这正是它留在这里的原因）。
  */
-export type HJAdCountBranch = 'unlimited' | 'watch' | 'left';
+export enum HJAdCountBranch {
+    Unlimited = 'unlimited',
+    Watch = 'watch',
+    Left = 'left',
+}
 
 /** 当前该走哪个分支（纯判定，文案由调用方套模板）。 */
 export function adCountBranchOf(snapshot: IHjSnapshotView): HJAdCountBranch {
-    if (snapshot.hasUnlimited) return 'unlimited';
-    return sweepUsedOf(snapshot) >= snapshot.sweepFreeTimes ? 'watch' : 'left';
+    if (snapshot.hasUnlimited) return HJAdCountBranch.Unlimited;
+    return sweepUsedOf(snapshot) >= snapshot.sweepFreeTimes ? HJAdCountBranch.Watch : HJAdCountBranch.Left;
 }
 
 /** `left` 分支里「剩余」那个数（免费次数 - 已用，不为负）。 */

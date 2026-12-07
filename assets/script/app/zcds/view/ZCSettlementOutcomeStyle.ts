@@ -1,3 +1,5 @@
+import { ZCGameStatus } from '../model/ZCGameTypes';
+
 /**
  * 结算「胜负 UI 特效」的样式口径（零 `cc` 运行时依赖）。需求：「判定出胜负时，地块翻转的结算动画同步播放，胜利 / 失败播对应 UI，
  * 特效匹配屏宽 720、填充整个宽度，持续时间和地块翻转结算动画一致」。
@@ -21,8 +23,8 @@ export const ZC_OUTCOME_LOSE_ANIMATION = 'ddz_sgfc_sb_ani';
 
 /** 结算画面状态 → 播哪一段；非胜负态（平局 / 还在打）返回空串 = 不播。 */
 export function zcOutcomeAnimationOf(status: string | null | undefined): string {
-    if (status === 'victory') return ZC_OUTCOME_WIN_ANIMATION;
-    if (status === 'defeat') return ZC_OUTCOME_LOSE_ANIMATION;
+    if (status === ZCGameStatus.Victory) return ZC_OUTCOME_WIN_ANIMATION;
+    if (status === ZCGameStatus.Defeat) return ZC_OUTCOME_LOSE_ANIMATION;
     return '';
 }
 

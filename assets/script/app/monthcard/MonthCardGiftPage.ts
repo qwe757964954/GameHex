@@ -16,7 +16,7 @@ import { entryPosition } from './MonthCardGiftLayout';
 import { monthCardGiftRepository, type IMonthCardGiftRepository } from './MonthCardGiftRepository';
 import { buildView, buildViews, mustTakeDailyRewardFirst, type IMonthCardGiftSnapshot, type IMonthCardGiftView } from './MonthCardGiftTable';
 import { MONTHCARD_TEXTS } from './MonthCardGiftTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

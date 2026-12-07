@@ -24,6 +24,11 @@ export interface ZCGameRenderHex {
     readonly state: DeepReadonly<ZCHexState>;
     readonly canDevelop: boolean;
     readonly canBuildTower: boolean;
+    /**
+     * 防御塔点位「已经被哪一方点亮」（时间闸过了 + 那一方的领地铺到了格边）；其余格恒 `null`。
+     * 视图按它给中立塔位取阵营底色 —— 见 `territoryTintOwner` 的第三个参数。
+     */
+    readonly towerUnlockOwner: ZCOwner | null;
     readonly cooldown: DeepReadonly<ZCBuildingCooldownState> | null;
     readonly activation: DeepReadonly<ZCHexActivation> | null;
     readonly connectedDevelopedHexIds: readonly number[];
@@ -76,6 +81,11 @@ export interface ZCGameRenderFrame {
      * 只放真的在倒计时的格，视图按 hexId 直接命中。
      */
     readonly captainRespawns?: ReadonlyMap<number, ZCCaptainRespawn>;
+    /**
+     * 本帧处于减速状态的单位实例 id（移速修正净值为负，见 `ZCStatusSystem.isMoveSlowed`）。
+     * 视图据此在脚底铺蓝色脚印粒子。可选，缺省 = 没有减速单位；空集也是新建的 Set，视图只读。
+     */
+    readonly slowedUnitIds?: ReadonlySet<number>;
 }
 
 /** 一次性通知，对局编排层取走后交给动态渲染，不留在帧投影里。*/

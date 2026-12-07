@@ -13,7 +13,7 @@ import { StoreGoodsCard } from './StoreGoodsCard';
 import { storeRepository } from './StoreRepository';
 import { STORE_CHEST_ROWS, STORE_COIN_ICON, STORE_GIFT_ROW, STORE_GOLD_ROWS, STORE_GOODS_ROWS, STORE_SILVER_ROWS } from './StoreShopTable';
 import { StoreSilverCard } from './StoreSilverCard';
-import { storeSectionOf, type IStoreSection } from './StoreTable';
+import { storeSectionOf, type IStoreSection, StoreSectionKey } from './StoreTable';
 
 const { ccclass, property } = _decorator;
 
@@ -31,7 +31,7 @@ const { ccclass, property } = _decorator;
  * 单选引用（`giftCard`）由 `sectionKey` 决定要不要碰。
  *
  * gem 段的「拥有」按固定钥匙类型判断，「消耗」按实际扣费显示；两者都随背包和钱包刷新。
- * 点击意图经 `intent` 发到 `StoreEvent.SectionAction`，由商城根页补上自身身份再转发给控制器。
+ * 点击意图经 `intent` 直接发到 `StoreEvent.Action`，由商城控制器统一处理。
  * 5 个分段由外壳一次性实例化，不做虚拟化。
  */
 @ccclass('StoreSectionPage')
@@ -69,7 +69,7 @@ export class StoreSectionPage extends Component {
         this.titleLabel.string = this.config.title;
         this.refresh();
         // 宝箱段的拥有数量和消耗货币都依赖背包与钱包缓存；其余段来自静态表，不需要订阅。
-        if (this.config.key === 'gem') {
+        if (this.config.key === StoreSectionKey.Gem) {
             CacheMgr.instance.setEventUpdate('CmdItem', this, this.onChestWalletChanged);
             CacheMgr.instance.setEventUpdate('CmdRole', this, this.onChestWalletChanged);
         }
@@ -84,11 +84,11 @@ export class StoreSectionPage extends Component {
      * 卡片点击统一走这里。
      *
      * 分段 prefab 是**嵌套实例**，不能反向引用父预制体里的 `StorePage`（编辑器不支持这种引用），
-     * 所以段页只把意图发到 `SectionAction`，由商城根页补上自身身份再转发给控制器 ——
+     * 所以段页直接通过 `StoreEvent.Action` 派发意图给控制器，
      * 段页因此不需要沿父链 `getComponent(StorePage)`。
      */
     intent(kind: StoreActionKind, context: IStoreActionContext): void {
-        EventMgr.instance.emit(StoreEvent.SectionAction, { kind, context } satisfies IStoreActionEvent, this);
+        EventMgr.instance.emit(StoreEvent.Action, { kind, context } satisfies IStoreActionEvent);
     }
 
     /** 把 this 注入每张卡；只有本段绑了的那组会被遍历到。 */
@@ -97,23 +97,23 @@ export class StoreSectionPage extends Component {
         for (const card of this.goldCards) card.attachPage(this);
         for (const card of this.silverCards) card.attachPage(this);
         for (const card of this.goodsCards) card.attachPage(this);
-        if (this.config.key === 'gift') this.giftCard.attachPage(this);
+        if (this.config.key === StoreSectionKey.Gift) this.giftCard.attachPage(this);
     }
 
     /** 背包或钱包变化后重刷宝箱段。 */
     private readonly onChestWalletChanged = (): void => {
-        if (this.config.key !== 'gem') return;
+        if (this.config.key !== StoreSectionKey.Gem) return;
         this.refreshGem();
     };
 
     /** 按段键回填图标和文案。 */
     refresh(): void {
         switch (this.config.key) {
-            case 'gem': this.refreshGem(); break;
-            case 'gift': this.refreshGift(); break;
-            case 'gold': this.refreshGold(); break;
-            case 'silver': this.refreshSilver(); break;
-            case 'goods': this.refreshGoods(); break;
+            case StoreSectionKey.Gem: this.refreshGem(); break;
+            case StoreSectionKey.Gift: this.refreshGift(); break;
+            case StoreSectionKey.Gold: this.refreshGold(); break;
+            case StoreSectionKey.Silver: this.refreshSilver(); break;
+            case StoreSectionKey.Goods: this.refreshGoods(); break;
             default: break;
         }
     }

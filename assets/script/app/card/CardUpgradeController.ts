@@ -65,7 +65,7 @@ export class CardUpgradeController extends ControllerBase {
         await this.refresh();
     }
     private emitOutput(output: CardUpgradeOutputEvent): void {
-        EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output, this);
+        EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output);
     }
     private publish(): void {
         this.emitOutput({

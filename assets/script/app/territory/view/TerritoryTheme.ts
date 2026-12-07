@@ -89,6 +89,12 @@ export const TERRITORY_CHEST_FX_COLORS = Object.freeze({
     ]),
 } as const);
 
+/** 地块点击反馈：绿色光圈 / 蓝色圆环。 */
+export const TERRITORY_TAP_FX_COLORS = Object.freeze({
+    glow: Object.freeze(new Color(126, 232, 132, 255)),
+    ring: Object.freeze(new Color(126, 206, 255, 255)),
+});
+
 const UNBOUND_PVP_TINT = Object.freeze(new Color(148, 92, 60, 255));
 const UNBOUND_RESOURCE_TINT = Object.freeze(new Color(167, 126, 46, 255));
 const UNBOUND_BONUS_TINT = Object.freeze(new Color(190, 140, 70, 255));

@@ -14,7 +14,7 @@ const cells = (rows: number, cols: number) => Array.from({ length: rows * cols }
 test('20×20全部格心可拾取，位置ID原样保留，背景中央留出建筑区', () => {
     const layout = buildBigMapBaseLayout(cells(20, 20));
     assert.equal(layout.points.size, 400);
-    // 2026-11-19 蓝湖「大地图(1)」：基地改用 126×117 切片的 123×90 台面。
+    // 2026-12-07：基地地皮直接用对局白色蒙版 hex_flat（130×119 / 面 123×90）。
     assert.equal(layout.tileWidth, BIGMAP_BASE_FACE_WIDTH);
     assert.equal(layout.tileHeight, BIGMAP_BASE_FACE_HEIGHT);
     for (const [id, point] of layout.points) {

@@ -35,7 +35,7 @@ import {
     RequestFirstRechargeOpen,
     RequestFirstRechargeReward,
 } from './RequestFirstRechargeMsg';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 /** 一次界面刷新要的全部数据。 */
 export interface IFirstRechargeSnapshot {
@@ -47,7 +47,7 @@ export interface IFirstRechargeSnapshot {
 }
 
 /** 请求结果：三态，页面据此决定提示文案。 */
-export type FirstRechargeRequestResult = 'ok' | 'offline' | 'failed';
+export type FirstRechargeRequestResult = NetRequestStatus;
 
 export interface IFirstRechargeRepository {
     /** 读表 + 读缓存，组装一次快照；**不发请求**。 */
@@ -132,11 +132,11 @@ export class RuntimeFirstRechargeRepository implements IFirstRechargeRepository 
             if (status !== NetRequestStatus.Ok) return status;
         } catch (error) {
             console.warn('[FirstRecharge] 购买请求失败', error);
-            return 'failed';
+            return NetRequestStatus.Failed;
         }
-        if (!ret) return 'failed';
+        if (!ret) return NetRequestStatus.Failed;
         FW.pay(rmb, 'common', 0);
-        return 'ok';
+        return NetRequestStatus.Ok;
     }
 
     async claim(id: number, day: number, caller?: object): Promise<FirstRechargeRequestResult> {
@@ -159,9 +159,9 @@ export class RuntimeFirstRechargeRepository implements IFirstRechargeRepository 
             if (status !== NetRequestStatus.Ok) return status;
         } catch (error) {
             console.warn('[FirstRecharge] 领取请求失败', error);
-            return 'failed';
+            return NetRequestStatus.Failed;
         }
-        return ret ? 'ok' : 'failed';
+        return ret ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 }
 

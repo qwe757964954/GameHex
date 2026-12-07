@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { GuideMaskType } from '../assets/script/app/guide/model/GuideStepConfig';
 
 const PREFAB = 'assets/bundles/main-pages/ui/Guide/GuideDialog.prefab';
 const VIEW = 'assets/script/app/guide/ui/GuideDialogView.ts';
@@ -149,7 +150,7 @@ test('有焦点孔时点击区只守对话条，孔内外分工交给四块遮�
  */
 test('弱引导：dim / 遮罩 / 气泡全关，点击区只留对话条那一块，光圈与手指照留', () => {
     const text = readFileSync(VIEW, 'utf8');
-    assert.match(text, /const noMask = this\.currentMaskType === 'none';/, '要先判出弱引导形态');
+    assert.match(text, /const noMask = this\.currentMaskType === GuideMaskType\.None;/, '要先判出弱引导形态');
     assert.match(text, /this\.dimNode\.active = !noMask && fullBlock;/, '弱引导不许压暗');
     // 点击区不再跟着 `noMask` 一起关：关掉的话对话条就是死区（第 19 条）。
     // 现在的写法是「`fullBlock` 或 有对话条」，而 `layoutBlocker` 在非 `fullBlock` 时只盖对话条，
@@ -158,7 +159,8 @@ test('弱引导：dim / 遮罩 / 气泡全关，点击区只留对话条那一�
     assert.match(text, /if \(!this\.needsFullScreenBlock\(\) && \(this\.focusRing\.active \|\| this\.dialogBox\.active\)\) \{/,
         '非 fullBlock 时点击区收缩到对话条');
     assert.match(text, /mask\.active = !noMask && visible;/, '四块焦点遮罩也要关');
-    assert.match(text, /this\.mapHint\.active = visible && !noMask && !noHint;/, '气泡提示文案要关（手指已经说明点哪）');
+    assert.match(text, /this\.mapHint\.active = visible && !noMask && !noHint && this\.hintTextVisible;/,
+        '气泡提示文案要关（手指已经说明点哪）');
     // 结算页那颗「确定」也不弹气泡（用户 2026-11-17 第 16 条 ①：那里连台词一起删了）。
     assert.match(text, /const noHint = HINT_HIDDEN_PREFIXES\.some\(/, '按焦点前缀统一掐气泡，别在每处各写一遍');
     assert.match(text, /const HINT_HIDDEN_PREFIXES = \['BattleResult\/'\];/, '结算步不出气泡');
@@ -166,7 +168,7 @@ test('弱引导：dim / 遮罩 / 气泡全关，点击区只留对话条那一�
     assert.match(text, /this\.focusRing\.active = visible;/);
     assert.match(text, /this\.focusHand\.active = visible;/);
     // alpha 也归零：只关节点的话，显隐时序差一帧就会闪一层灰。
-    assert.match(text, /maskType === 'none' \? 0/, '弱引导的遮罩 alpha 必须归零');
+    assert.match(text, /maskType === GuideMaskType\.None \? 0/, '弱引导的遮罩 alpha 必须归零');
 });
 
 /**
@@ -213,7 +215,7 @@ runInNewContext(ts.transpileModule(
         ${methodText('onAnywhereTap')}
     };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
-).outputText, { exports: tapExports });
+).outputText, { exports: tapExports, GuideMaskType });
 
 function tapFixture(): { host: ITapHost & { dialogBox: { active: boolean } }; tap(x: number): boolean } {
     const host = new tapExports.Cls!() as ITapHost & { dialogBox: { active: boolean } };
@@ -306,7 +308,7 @@ runInNewContext(ts.transpileModule(
         ${methodText('layoutBlocker')}
      };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
-).outputText, { exports: styleExports });
+).outputText, { exports: styleExports, GuideMaskType });
 
 /** 压暗的实测 alpha：`[Dim, 上, 左, 下, 右]`。 */
 function alphas(host: IStyleHost): number[] {

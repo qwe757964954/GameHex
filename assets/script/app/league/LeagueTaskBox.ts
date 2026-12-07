@@ -6,6 +6,7 @@
 import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame, Tween, Vec3, tween } from 'cc';
 import { RedDot } from '../common/RedDot';
 import type { ILeagueTaskBoxView } from './LeagueTable';
+import { LeagueTaskBoxState } from './LeagueTable';
 
 const { ccclass, property } = _decorator;
 
@@ -81,13 +82,13 @@ export class LeagueTaskBox extends Component {
 
         if (frame && this.chest) this.chest.spriteFrame = frame;
         this.valueLabel.string = String(view.milestone);
-        this.checkMark.active = view.state === 'rewarded';
+        this.checkMark.active = view.state === LeagueTaskBoxState.Rewarded;
 
         // 红点走共用组件（`ui/common/RedDot.prefab`）。绑的是实例根节点，
         // 组件运行时取（跨嵌套 prefab 边界取不到内部组件）。
         const dot = this.redDot ? this.redDot.getComponent(RedDot) : null;
-        if (dot) dot.setRedDot(view.state === 'canReward' ? 1 : 0);
-        else this.redDot.active = view.state === 'canReward';
+        if (dot) dot.setRedDot(view.state === LeagueTaskBoxState.CanReward ? 1 : 0);
+        else this.redDot.active = view.state === LeagueTaskBoxState.CanReward;
     }
 
     // 内部

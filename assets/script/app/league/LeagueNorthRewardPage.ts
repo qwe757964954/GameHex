@@ -52,8 +52,9 @@ import {
     type LeagueRequestResult,
 } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
-import type { ILeagueNorthRewardRowView, LeagueNorthRewardTab } from './LeagueTable';
+import type { ILeagueNorthRewardRowView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { LeagueNorthRewardTab } from './LeagueTable';
 
 const { ccclass, property } = _decorator;
 
@@ -80,7 +81,7 @@ export class LeagueNorthRewardPage extends PopupBase {
     rewardList: VirtualScrollView = null!;
 
     /** 当前页签。 */
-    private tab: LeagueNorthRewardTab = 'league';
+    private tab: LeagueNorthRewardTab = LeagueNorthRewardTab.League;
 
     /** 两个页签的脚本实例（`onInit` 里从嵌套实例壳上取一次）。 */
     private tabLeagueRef: LeagueNorthTab = null!;
@@ -107,7 +108,7 @@ export class LeagueNorthRewardPage extends PopupBase {
     // 生命周期
 
     protected onInit(): void {
-        EventMgr.instance.on(LeagueRewardEvent.Completed, this.onRewardCompleted, this);
+        EventMgr.instance.on(LeagueRewardEvent.NorthReward.completed, this.onRewardCompleted, this);
         const closeBtn = this.closeButton.getComponent(Button);
         closeBtn.node.on(Button.EventType.CLICK, this.onCloseClick, this);
 
@@ -116,8 +117,8 @@ export class LeagueNorthRewardPage extends PopupBase {
         this.tabRoleRef = this.tabRole.getComponent(LeagueNorthTab);
 
         this.rewardList.renderItemFn = (node, index) => this.renderRow(node, index);
-        this.tabLeagueRef.onTabClick = () => this.onTabClick('league');
-        this.tabRoleRef.onTabClick = () => this.onTabClick('role');
+        this.tabLeagueRef.onTabClick = () => this.onTabClick(LeagueNorthRewardTab.League);
+        this.tabRoleRef.onTabClick = () => this.onTabClick(LeagueNorthRewardTab.Role);
         this.tabLeagueRef.setTitle(LEAGUE_TEXTS.north.tabRewardLeague);
         this.tabRoleRef.setTitle(LEAGUE_TEXTS.north.tabRewardRole);
         this.applyTabPage();
@@ -166,9 +167,9 @@ export class LeagueNorthRewardPage extends PopupBase {
 
     /** 把当前页签落到两颗按钮 + 页签红点。 */
     private applyTabPage(): void {
-        this.tabLeagueRef.setSelected(this.tab === 'league');
+        this.tabLeagueRef.setSelected(this.tab === LeagueNorthRewardTab.League);
         this.tabLeagueRef.setRedDot(!!this.snapshot?.leagueRedDot);
-        this.tabRoleRef.setSelected(this.tab === 'role');
+        this.tabRoleRef.setSelected(this.tab === LeagueNorthRewardTab.Role);
         this.tabRoleRef.setRedDot(!!this.snapshot?.roleRedDot);
     }
 
@@ -213,7 +214,7 @@ export class LeagueNorthRewardPage extends PopupBase {
     private presentRows(): void {
         const snapshot = this.snapshot;
         this.rows = snapshot
-            ? (this.tab === 'league' ? snapshot.leagueRows.slice() : snapshot.roleRows.slice())
+            ? (this.tab === LeagueNorthRewardTab.League ? snapshot.leagueRows.slice() : snapshot.roleRows.slice())
             : [];
         this.rewardList.refreshList(this.rows);
         this.rewardList.scrollToTop(false);
@@ -238,7 +239,7 @@ export class LeagueNorthRewardPage extends PopupBase {
     private async onClaim(view: ILeagueNorthRewardRowView): Promise<void> {
         if (this.busy) return;
         this.busy = true;
-        EventMgr.instance.emit(LeagueRewardEvent.Intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
+        EventMgr.instance.emit(LeagueRewardEvent.NorthReward.intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
     }
 
     private readonly onRewardCompleted = async (event: ILeagueRewardCompletion): Promise<void> => {

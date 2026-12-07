@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitGuidePortrait, guideDialogBottom, guideHintMotion, PINCH_HINT_PHASE_SECONDS, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideFocusHintText, guideHintMotion, PINCH_HINT_PHASE_SECONDS, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
 import { formatGuideContent } from '../assets/script/app/guide/ui/GuideDialogText';
 
 test('对话条避开底栏焦点；无重叠保持原位，顶部空间不足时放在焦点下方', () => {
@@ -54,6 +54,22 @@ test('双指演示：放大 2s 张到底 → 缩小 2s 收回来，交界处两�
         const { alpha } = pinchHintMotion(start, now);
         assert.ok(alpha >= 0.35 && alpha <= 1);
     }
+});
+
+test('气泡文案：只有说得出额外信息的步才给字，泛指的一律空串（不弹气泡）', () => {
+    // 有专用文案的：手指说不清「这是什么」的几步。
+    assert.equal(guideFocusHintText('Map/Chest_1', 'click'), '点击打开宝箱');
+    assert.equal(guideFocusHintText('Map/Level_10001', 'click'), '点击关卡');
+    assert.equal(guideFocusHintText('Map/Tile_1', 'click'), '点击地图上的地块');
+    assert.equal(guideFocusHintText('Main/TaskEntry', 'click'), '点击任务入口');
+    assert.equal(guideFocusHintText('Battle/DrawnCard', ''), '当前抽到的卡牌');
+    assert.equal(guideFocusHintText('CardList/Card_68001', 'drag'), '拖拽卡牌到指定格子');
+    // 泛指的一律空串：4-2 关卡列表条目、5-1 底栏卡牌页签、5-2 卡牌、5-3 升级按钮、4-4 无焦点。
+    for (const focusNode of ['LevelList/Item_10001', 'Main/CardEntry', 'CardList/Card_68001', 'CardDetail/BtnUpgrade', '']) {
+        assert.equal(guideFocusHintText(focusNode, 'click'), '', `${focusNode} 不该弹气泡`);
+    }
+    // 拖拽优先于焦点前缀：抽到卡再拖到格子上那一步说的是「拖」而不是「点」。
+    assert.equal(guideFocusHintText('Map/Tile_1', 'drag'), '拖拽卡牌到指定格子');
 });
 
 test('焦点矩形并集：关卡地块 + 编号气泡 一起圈住，非法输入返回 null', () => {

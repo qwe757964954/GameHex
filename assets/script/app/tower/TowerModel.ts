@@ -5,7 +5,14 @@ import {
 
 export const TOWER_SLOTS = [1, 2] as const;
 export type TowerSlot = (typeof TOWER_SLOTS)[number];
-export type TowerAction = 'activate' | 'level' | 'grade' | 'remove' | 'deploy';
+/** 防御塔可执行动作。 */
+export enum TowerAction {
+    Activate = 'activate',
+    Level = 'level',
+    Grade = 'grade',
+    Remove = 'remove',
+    Deploy = 'deploy',
+}
 
 export interface TowerConfig {
     readonly id: number;
@@ -92,13 +99,13 @@ function percent(label: string, rate: number): string {
 export function canPerformTowerAction(state: TowerViewState, action: TowerAction, slot?: TowerSlot): boolean {
     const tower = state.selected;
     switch (action) {
-        case 'activate': return tower.canActivate;
-        case 'level': {
+        case TowerAction.Activate: return tower.canActivate;
+        case TowerAction.Level: {
             const cost = tower.upgrade;
             return !!cost && (state.items.get(String(cost.costItemId)) ?? 0) >= cost.costNum && state.gold >= cost.costGold;
         }
-        case 'grade': return tower.gradeCost !== undefined && tower.pieces >= tower.gradeCost;
-        case 'remove': return tower.slot > 0;
-        case 'deploy': return tower.level > 0 && slot !== undefined && !state.slots[slot - 1];
+        case TowerAction.Grade: return tower.gradeCost !== undefined && tower.pieces >= tower.gradeCost;
+        case TowerAction.Remove: return tower.slot > 0;
+        case TowerAction.Deploy: return tower.level > 0 && slot !== undefined && !state.slots[slot - 1];
     }
 }

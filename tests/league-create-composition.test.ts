@@ -7,7 +7,7 @@ import { PopupCompositionHost, PopupSession, type IPopupComposition } from '../a
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { LeagueCreateController } from '../assets/script/app/league/LeagueCreateController';
 import { LeagueCreateModel } from '../assets/script/app/league/LeagueCreateModel';
-import { LeagueCreateEvent, type ILeagueCreateViewState } from '../assets/script/app/league/LeagueCreateEvents';
+import { LeagueCreateEvent, LeagueCreateIntent, LeagueCreateOutput, type ILeagueCreateViewState } from '../assets/script/app/league/LeagueCreateEvents';
 import { LeagueTabEvent } from '../assets/script/app/league/LeagueTabEvents';
 import type { ILeagueCostView } from '../assets/script/app/league/LeagueTable';
 import type { LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
@@ -91,7 +91,7 @@ function pageImports(): Record<string, unknown> {
             leagueBannerArt: () => '',
         },
         LeagueBannerArt: { loadLeagueBannerFrames: async () => new Array(8).fill(null) },
-        LeagueCreateEvents: { LeagueCreateEvent },
+        LeagueCreateEvents: { LeagueCreateEvent, LeagueCreateIntent, LeagueCreateOutput },
         LeagueTable: { leagueCreateBannerIndices: () => [0, 1, 2, 3, 4, 5, 6, 7] },
         LeagueTexts: {
             LEAGUE_TEXTS: {
@@ -140,7 +140,7 @@ function compositionHarness() {
         EventMgr: { EventMgr },
         FW: { FW: { showTip: (text: string) => tips.push(text) } },
         LeagueCreateController: { LeagueCreateController },
-        LeagueCreateEvents: { LeagueCreateEvent },
+        LeagueCreateEvents: { LeagueCreateEvent, LeagueCreateIntent, LeagueCreateOutput },
         LeagueCreateModel: { LeagueCreateModel },
         LeagueCreatePage: { LeagueCreatePage },
         LeagueRepository: {

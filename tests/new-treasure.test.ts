@@ -41,6 +41,8 @@ async function loadTreasure(infos: readonly ITreasureInfo[], nowSeconds: number)
             resBarCellOfRefId: () => null, resBarIconSpritePath: () => '' };
         if (name === '../net/RequestGuard') return requestGuard;
         if (name === '../net/Timeouts') return { READ_TIMEOUT_MS_SLOW: 3000, WRITE_TIMEOUT_MS: 5000 };
+        if (name === '../../core/types/NetResult') return {
+            NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' } };
         if (name === '../../framework/FW') return { FW: {} };
         if (name === '../../framework/net/RequestMsg') return { RequestMsg: RequestStub };
         if (name === '../../framework/ref/RefUtil') return { RefUtil: { instance: {

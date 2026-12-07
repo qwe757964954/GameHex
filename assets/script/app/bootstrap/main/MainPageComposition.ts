@@ -12,6 +12,7 @@ import { CardLineupPage } from '../../card/CardLineupPage';
 import type { ICardUpgradeOpenData } from '../../card/CardPresentations';
 import { cardRepository } from '../../card/CardRepository';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
+import { MineUpgradePage } from '../../mine/view/MineUpgradePage';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
 import { CommonTips } from '../../common/CommonTips';
 import { LeagueCreatePage } from '../../league/LeagueCreatePage';
@@ -35,7 +36,7 @@ import { readRoleRow } from '../../main/MainRoleRow';
 import { MainTerritoryMap } from '../../main/MainTerritoryMap';
 import { CacheMgr } from '../../net/CacheMgr';
 import { GameNet } from '../../net/GameNet';
-import { toCount, toIdString } from '../../net/RequestGuard';
+import { toCount, toIdString, NetRequestStatus } from '../../net/RequestGuard';
 import { GAME_AUDIO } from '../../ResConst';
 import { EquipEvolvePage } from '../../role/EquipEvolvePage';
 import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
@@ -44,7 +45,6 @@ import { RoleController, type IRoleGemDialog } from '../../role/RoleController';
 import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
 import { RoleEvent, type RoleOutputEvent, RoleOutput } from '../../role/RoleEvents';
 import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
-import { RoleGongMingPopup } from '../../role/RoleGongMingPopup';
 import { RolePage } from '../../role/RolePage';
 import { RoleSkinEvent } from '../../role/RoleSkinEvents';
 import { RoleSkinPage } from '../../role/RoleSkinPage';
@@ -62,7 +62,6 @@ import { WallPage } from '../../wall/view/WallPage';
 import { TreasurePage } from '../../treasure/TreasurePage';
 import { GuideComposition } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
-import { NetRequestStatus } from '../../../core/types/NetResult';
 
 
 /** One mounted tab owns one composition; views receive only presentation resources. */
@@ -260,7 +259,6 @@ export class MainPageComposition extends ControllerBase {
 
     private createStoreController(store: StorePage): StoreController {
         return new StoreController(this.context, {
-            owner: store,
             action: storeAction,
             requestOwner: this.requestOwner,
             canSend: () => store.isValid,
@@ -343,8 +341,8 @@ export class MainPageComposition extends ControllerBase {
             case RoleOutput.OpenGemInfo:
                 this.openPopup(RoleGemInfoPopup, { userData: { gemId: output.gemId } });
                 return;
-            case RoleOutput.OpenGongMing:
-                this.openPopup(RoleGongMingPopup);
+            case RoleOutput.OpenMine:
+                this.openPopup(MineUpgradePage, { closeOnBlank: false });
                 return;
             case RoleOutput.Tip:
                 FW.showTip(output.text);
@@ -354,6 +352,7 @@ export class MainPageComposition extends ControllerBase {
                 return;
         }
     }
+
     private async openRoleTower(): Promise<void> {
         const rows = await this.context.configs.getTable<EntranceVisibleRow & { url?: string; tipShow?: string }>(OPEN_TABLE);
         if (this.isDisposed || !this.rolePage?.enabledInHierarchy) return;
@@ -399,8 +398,7 @@ export class MainPageComposition extends ControllerBase {
         FW.showTip(blocked.type === 'roleLevel' && typeof level === 'number'
             ? ROLE_TEXTS.pageLocked(level) : ROLE_TEXTS.wallLocked);
     }
-    private onStoreOutput(output: StoreOutputEvent, source: object): void {
-        if (source !== this.storeController) return;
+    private onStoreOutput(output: StoreOutputEvent): void {
         if (output.kind === StoreOutput.Failed) reportMainPageFailure(output.error);
     }
     private onLeagueTabOutput(output: LeagueTabOutputEvent): void {
@@ -417,8 +415,7 @@ export class MainPageComposition extends ControllerBase {
             join.start();
         }
     }
-    private onLeagueJoinOutput(output: LeagueJoinOutputEvent, source: object): void {
-        if (source !== this.leagueJoin) return;
+    private onLeagueJoinOutput(output: LeagueJoinOutputEvent): void {
         switch (output.kind) {
             case LeagueJoinOutput.Render:
                 this.leagueJoinView?.render(output.rows);
@@ -464,11 +461,10 @@ export class MainPageComposition extends ControllerBase {
         page.setHeroSkin(skin);
     }
 
-    private onTerritoryPresented(_payload: undefined, source: object): void {
-        if (source === this.territoryView) this.presented();
+    private onTerritoryPresented(): void {
+        this.presented();
     }
-    private onRoleActiveChanged(active: boolean, source: object): void {
-        if (source !== this.rolePage) return;
+    private onRoleActiveChanged(active: boolean): void {
         if (active) void this.roleController.refresh();
         else {
             this.roleSkinRevision++;

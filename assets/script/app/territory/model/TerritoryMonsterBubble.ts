@@ -99,3 +99,33 @@ export function territoryMonsterBubbleVisible(elapsed: number): boolean {
     const seconds = Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0;
     return seconds % TERRITORY_MONSTER_BUBBLE_CYCLE_SECONDS < TERRITORY_MONSTER_BUBBLE_SHOW_SECONDS;
 }
+
+/**
+ * 每只气泡的**起始相位**（秒，`[0, CYCLE)`）—— 同屏几只怪不许一起弹出来。
+ *
+ * 需求（2026-12-04）：「巡逻野怪的讲话气泡不要同时弹出，给个随机延时」。
+ *
+ * 做法是散**相位**而不是「先等 N 秒再开始循环」：
+ * 建气泡时把 `startedAt` 往前推 `phase` 秒，这只怪就等于「已经说了 `phase` 秒」，
+ * 首次露脸被推到 `(CYCLE - phase)` 秒后 —— `phase < SHOW` 的那几只当场就露，
+ * 其余的按相位各自错开几秒到十几秒。两种写法观感一样，但相位法不用给循环逻辑
+ * 加一条「还没开始」的分支（那正是 NaN / 负 `elapsed` 容易出洞的地方）。
+ *
+ * 为什么用**确定性哈希**而不是 `Math.random()`：
+ * · 同一章每次进领地相位一致 —— 否则上次是这只先开口、这次换另一只，读起来像 bug；
+ * · 用例能直接算期望值，不用把随机源塞进视图里。
+ *
+ * `cellId` / `monsterId` 非法（NaN / 非数字）按 0 算：宁可这一只排到固定相位，也不要 NaN。
+ */
+export function territoryMonsterBubblePhaseSeconds(cellId: number, monsterId = 0): number {
+    const cell = Number.isFinite(cellId) ? Math.trunc(cellId) : 0;
+    const monster = Number.isFinite(monsterId) ? Math.trunc(monsterId) : 0;
+    // 两个质数混合（同 `TerritoryCloudIdle.hash01` 的手法）：格子号 +1 是为了让 0 号格也参与混合。
+    let h = Math.imul(cell + 1, 0x27d4eb2d) ^ Math.imul(monster + 1, 0x85ebca6b);
+    h ^= h >>> 15;
+    h = Math.imul(h, 0x2545f491);
+    h ^= h >>> 13;
+    // `>>> 0` 转无符号后归一，恒在 `[0, 1)`。
+    const unit = (h >>> 0) / 4294967296;
+    return unit * TERRITORY_MONSTER_BUBBLE_CYCLE_SECONDS;
+}

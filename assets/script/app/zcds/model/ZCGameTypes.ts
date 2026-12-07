@@ -32,6 +32,12 @@ export interface ZCDamageSource {
     floatTextValueOffset?: number;
     /** 攻击方职业（对应卡表 traits.attack），用于匹配受击特效；留空则不播放。 */
     attackerTrait?: ZCAttackTrait;
+    /**
+     * 只结算、不出伤害飘字（血条照变、受击特效照播）。
+     * 用于「别人之间的账」：敌方神器砸到第三方时，本机只需要看见自己头上跳的红字，
+     * 别人被打出多少不归本机关心（见 `ZCGameModel.resolveArtifactImpact`）。
+     */
+    muteFloatText?: boolean;
     /** 是否为远程伤害（投射物/范围/持续区域），用于减伤计算；缺省为近战。 */
     ranged?: boolean;
 }

@@ -1,7 +1,7 @@
 import { _decorator, Button, Component, Label, Node } from 'cc';
 import { GiftRewardSlot, type IGiftSlotFrame } from './GiftRewardSlot';
 import { RechargeProgressBar } from './RechargeProgressBar';
-import type { RechargeDailyButtonKey } from './RechargeDailyTable';
+import { RechargeDailyButtonKey } from './RechargeDailyTable';
 
 const { ccclass, property } = _decorator;
 
@@ -74,13 +74,13 @@ export class RechargeDailyRow extends Component {
         this.node.active = true;
         this.descLabel.string = desc;
 
-        this.progress.node.active = state === 'goto';
-        if (state === 'goto') this.progress.render(currentCoin, targetCoin);
+        this.progress.node.active = state === RechargeDailyButtonKey.Goto;
+        if (state === RechargeDailyButtonKey.Goto) this.progress.render(currentCoin, targetCoin);
 
-        this.btnLock.active = state === 'locked';
-        this.btnGoto.node.active = state === 'goto';
-        this.btnClaim.node.active = state === 'claim';
-        this.takenText.node.active = state === 'taken';
+        this.btnLock.active = state === RechargeDailyButtonKey.Locked;
+        this.btnGoto.node.active = state === RechargeDailyButtonKey.Goto;
+        this.btnClaim.node.active = state === RechargeDailyButtonKey.Claim;
+        this.takenText.node.active = state === RechargeDailyButtonKey.Taken;
 
         this.btnLockLabel.string = texts.locked;
         this.btnGotoLabel.string = texts.goto;

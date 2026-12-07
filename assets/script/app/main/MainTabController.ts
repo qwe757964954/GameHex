@@ -123,7 +123,7 @@ export class MainTabController<T> extends ControllerBase {
         if (this.snapshot.loadingTab === -1) this.options.warmup.settled();
     }
     private emitOutput(output: MainTabOutputEvent<T>): void {
-        EventMgr.instance.emit(MainTabEvent.Output, output, this);
+        EventMgr.instance.emit(MainTabEvent.Output, output);
     }
     private finish(revision: number): void {
         if (!this.current(revision)) return;

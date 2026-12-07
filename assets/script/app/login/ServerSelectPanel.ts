@@ -68,7 +68,6 @@ export class ServerSelectPanel extends PopupBase {
     @property({ type: Label, tooltip: '表头右侧的服务器组数 ListCount' })
     countLabel: Label = null!;
 
-    private owner: object | null = null;
     private selectedServerId: number | null = null;
     private recentServerId: number | null = null;
     /** 本趟要铺的服务器（新服优先）。renderItemFn 按 index 现取，禁闭包捕获。 */
@@ -83,7 +82,6 @@ export class ServerSelectPanel extends PopupBase {
 
     protected async onOpen(userData?: IServerSelectContent): Promise<void> {
         if (!userData) throw new Error('选服弹窗缺少展示数据');
-        this.owner = userData.owner;
         this.selectedServerId = userData.selectedServerId;
         this.recentServerId = userData.recentServerId ?? null;
         // 新服优先；**不按宿主槽位数截断** —— 虚拟列表按真实条数铺，多出来的靠滚动。
@@ -100,12 +98,10 @@ export class ServerSelectPanel extends PopupBase {
     }
 
     protected onClose(): void {
-        const owner = this.owner;
-        this.owner = null;
         this.selectedServerId = null;
         this.recentServerId = null;
         this.servers = [];
-        if (owner) EventMgr.instance.emit(LoginUiEvent.ServerClosed, { panel: this }, owner);
+        EventMgr.instance.emit(LoginUiEvent.ServerClosed, { panel: this });
     }
 
     /**
@@ -140,13 +136,11 @@ export class ServerSelectPanel extends PopupBase {
 
     private renderItem(node: Node, index: number): void {
         const server = this.servers[index];
-        const owner = this.owner;
-        if (!server || !owner) return;
+        if (!server) return;
         node.getComponent(ServerSelectItem).initialize(
             server,
             Number(server.serverId) === this.selectedServerId,
             this.recentServerId,
-            owner,
         );
     }
 }

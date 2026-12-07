@@ -1067,9 +1067,9 @@ test('E2 ⚠️ 列表不发请求：只读缓存（`CmdTask`）+ 两个领奖�
     const code = readFileSync(PAGE_TS, 'utf8');
     assert.ok(code.includes('this.repository.loadTask()'), '面板应通过 repository.loadTask() 取数');
     assert.ok(!/Request[A-Za-z]*Task[Ll]ist/.test(code), '联盟任务**没有**独立的列表请求（= 通用任务缓存）');
-    assert.ok(code.includes("action: { kind: 'task', resId: view.resId }"), '点「领取」应发领奖请求');
+    assert.ok(code.includes('action: { kind: LeagueRewardAction.Task, resId: view.resId }'), '点「领取」应发领奖请求');
     // ⚠️ 领宝箱的请求体**只有 subType**，没有宝箱 id
-    assert.ok(/kind: 'progress', subType: LeagueUnionTaskType\.leagueTask/.test(code),
+    assert.ok(/kind: LeagueRewardAction\.Progress, subType: LeagueUnionTaskType\.leagueTask/.test(code),
         '领宝箱要传 `LeagueUnionTaskType.leagueTask`（不是 `view.id`）');
     assert.ok(!/requestTaskProgressReward\([^)]*view\.id/.test(code), '别把宝箱 id 塞进请求体');
 });
@@ -1093,7 +1093,7 @@ test('E4 防连点 + 写后三态收口（`ok` 重读、`offline` / 其它各给
     assert.ok(/if \(this\.busy\) return false;/.test(code), 'beginWrite 应先判 busy');
     assert.ok(code.includes('settleLeagueWrite(result, this.alive, () => this.reload())'),
         'afterWrite 应委托统一收口');
-    assert.ok(flow.includes("if (result === 'ok')"), '统一收口应按 `ok` 重读一次');
+    assert.ok(flow.includes('if (result === NetRequestStatus.Ok)'), '统一收口应按 `ok` 重读一次');
     assert.ok(flow.includes('LEAGUE_TEXTS.tip.offline') && flow.includes('LEAGUE_TEXTS.tip.failed'),
         'offline / failed 各给一条提示，不许静默');
     // 三个意图共用页面刷新锁；领奖共用完成出口，广告保留独立 finally。
@@ -1106,12 +1106,12 @@ test('E4 防连点 + 写后三态收口（`ok` 重读、`offline` / 其它各给
 test('E5 宝箱点击三支 + 浮框定位（`reward.y = box.y + 105`）+ 「前往」只提示不关面板', () => {
     const code = readFileSync(PAGE_TS, 'utf8');
     // 三支：可领取 ⇒ 发包；不可领取 ⇒ 弹浮框；已领取 ⇒ 什么都不做
-    assert.ok(/view\.state === 'canReward'/.test(code), '缺「可领取」分支');
-    assert.ok(/view\.state === 'locked'/.test(code), '缺「不可领取」分支（要弹浮框）');
-    assert.ok(/kind: 'progress', subType: LeagueUnionTaskType\.leagueTask/.test(code));
+    assert.ok(/view\.state === LeagueTaskBoxState\.CanReward/.test(code), '缺「可领取」分支');
+    assert.ok(/view\.state === LeagueTaskBoxState\.Locked/.test(code), '缺「不可领取」分支（要弹浮框）');
+    assert.ok(/kind: LeagueRewardAction\.Progress, subType: LeagueUnionTaskType\.leagueTask/.test(code));
     const boxClick = code.slice(code.indexOf('private async onBoxClick('), code.indexOf('private showReward('));
     assert.ok(boxClick.includes('this.showReward(view)'), '「不可领取」点下去要弹浮框');
-    assert.ok(!/state === 'rewarded'[\s\S]{0,200}request/.test(boxClick), '「已领取」不该发任何包');
+    assert.ok(!/state === LeagueTaskBoxState\.Rewarded[\s\S]{0,200}request/.test(boxClick), '「已领取」不该发任何包');
 
     // 浮框：老端 `rewardCom.y = box.y - rewardCom.height` ⇒ 本端 `box.y + 宝箱半高 + 浮框半高`
     assert.ok(/const TASK_BOX_REWARD_GAP = 105;/.test(code), '浮框间距应为 100/2 + 110/2');
@@ -1160,9 +1160,9 @@ test('E6 LeagueRepository：`loadTask` 只读缓存、`progressValue = min(done,
 
     // 两个领奖请求：非法参数直接 `failed`，不发空包
     const rewardAt = repo.indexOf('async requestTaskReward(');
-    assert.ok(/if \(id <= 0\) return \{ status: 'failed', rewards: \[\] \};/.test(repo.slice(rewardAt, rewardAt + 400)));
+    assert.ok(/if \(id <= 0\) return \{ status: NetRequestStatus\.Failed, rewards: \[\] \};/.test(repo.slice(rewardAt, rewardAt + 400)));
     const progressAt = repo.indexOf('async requestTaskProgressReward(');
-    assert.ok(/if \(value <= 0\) return \{ status: 'failed', rewards: \[\] \};/.test(repo.slice(progressAt, progressAt + 400)));
+    assert.ok(/if \(value <= 0\) return \{ status: NetRequestStatus\.Failed, rewards: \[\] \};/.test(repo.slice(progressAt, progressAt + 400)));
     assert.ok(repo.includes('RequestTaskUnionGetReward') && repo.includes('RequestTaskUnionGetProgressReward'));
 });
 
@@ -1208,8 +1208,8 @@ test('E8 LeagueTaskBox：呼吸 tween 复刻 FGUI 过渡 `t0`，缩放挂 `Box`�
     assert.ok(/const node = this\.chest\.node;/.test(code), '缩放应挂在 Box 上（挂本节点会连带 Value/Check/RedDot 一起脉动）');
     assert.ok(/Tween\.stopAllByTarget\(node\)/.test(code), 'onDestroy 必须停 tween（否则节点销毁后报 target is invalid）');
     // 三态绝对赋值
-    assert.ok(code.includes("this.checkMark.active = view.state === 'rewarded'"), '对勾只在「已领取」页');
-    assert.ok(code.includes("dot.setRedDot(view.state === 'canReward' ? 1 : 0)"), '宝箱红点只在「可领取」页');
+    assert.ok(code.includes('this.checkMark.active = view.state === LeagueTaskBoxState.Rewarded'), '对勾只在「已领取」页');
+    assert.ok(code.includes('dot.setRedDot(view.state === LeagueTaskBoxState.CanReward ? 1 : 0)'), '宝箱红点只在「可领取」页');
     assert.ok(code.includes('this.valueLabel.string = String(view.milestone)'), '里程碑数字取自表');
     assert.ok(code.includes('if (frame && this.chest) this.chest.spriteFrame = frame'),
         '帧为 null 时**保留** prefab 静态图（不清成空白）');
@@ -1225,13 +1225,13 @@ test('E9 入口接线：`BtnTask` 已落 + 分发到 LeagueTaskPage + 红点来�
     assert.equal(LEAGUE_ENTRANCE_RED_DOT_SOURCE.LayerLeagueTask, 'task', '任务入口红点要接真判据');
 
     const page = readFileSync(LEAGUE_PAGE_TS, 'utf8');
-    assert.ok(/case 'LayerLeagueTask':[\s\S]{0,200}void LeagueTaskPage\.open\(/.test(page),
+    assert.ok(/case LeagueEntranceKey\.LayerLeagueTask:[\s\S]{0,200}void LeagueTaskPage\.open\(/.test(page),
         '入口要分发到 LeagueTaskPage.open');
     assert.ok(/import \{ LeagueTaskPage \} from '\.\/LeagueTaskPage';/.test(page), '缺 LeagueTaskPage 的 import');
     // 来源表 → 具体判据的映射（`discount` / `task` 两条真判据都要认）
     assert.ok(/function leagueEntranceRedDotOn\(/.test(page), '缺 leagueEntranceRedDotOn');
-    assert.ok(/case 'task': return dots\.task;/.test(page), '映射函数要认 task 来源');
-    assert.ok(/case 'discount': return dots\.discount;/.test(page), '映射函数要认 discount 来源');
+    assert.ok(/case LeagueEntranceRedDotSource\.Task: return dots\.task;/.test(page), '映射函数要认 task 来源');
+    assert.ok(/case LeagueEntranceRedDotSource\.Discount: return dots\.discount;/.test(page), '映射函数要认 discount 来源');
 });
 
 test('E10 ⚠️ LeagueTaskBox.onDestroy 只能碰「还活着」的引用：不许 getComponent / off', () => {

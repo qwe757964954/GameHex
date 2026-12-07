@@ -4,7 +4,6 @@ import { StoreEvent, type IStoreActionEvent, type StoreOutputEvent, StoreOutput 
 import type { StoreActionKind, IStoreActionContext, IStoreRequestScope } from './StoreActions';
 
 export interface IStoreControllerOptions {
-    readonly owner: object;
     readonly action: (kind: StoreActionKind, context: IStoreActionContext, request?: IStoreRequestScope) => Promise<unknown>;
     readonly requestOwner?: object;
     readonly canSend?: () => boolean;
@@ -25,8 +24,8 @@ export class StoreController extends ControllerBase {
         this.listen(StoreEvent.Action, this.onAction);
     }
 
-    private async onAction(event: IStoreActionEvent, source: object): Promise<void> {
-        if (source !== this.options.owner || this.pending) return;
+    private async onAction(event: IStoreActionEvent): Promise<void> {
+        if (this.pending) return;
         this.pending = true;
         try {
             await this.options.action(event.kind, event.context, {
@@ -35,7 +34,7 @@ export class StoreController extends ControllerBase {
             });
         } catch (error) {
             if (!this.isDisposed) {
-                EventMgr.instance.emit(StoreEvent.Output, { kind: StoreOutput.Failed, error } satisfies StoreOutputEvent, this);
+                EventMgr.instance.emit(StoreEvent.Output, { kind: StoreOutput.Failed, error } satisfies StoreOutputEvent);
             }
         } finally {
             this.pending = false;

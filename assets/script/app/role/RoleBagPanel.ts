@@ -19,7 +19,7 @@ import { loadRoleBagIcon, loadRoleQualityFrame } from './RoleArtLoader';
 import { bagCountText, bagRankText } from './RoleTable';
 import { ROLE_TEXTS } from './RoleTexts';
 import { RoleBagItem } from './RoleBagItem';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

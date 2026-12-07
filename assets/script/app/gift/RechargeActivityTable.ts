@@ -80,7 +80,11 @@ export interface IRechargeActivityInfo {
 // ============================================================
 
 /** 档位行的三态（= 老端 controller「状态」的三个页名）。 */
-export type RechargeRowState = 'undone' | 'claimable' | 'taken';
+export enum RechargeRowState {
+    Undone = 'undone',
+    Claimable = 'claimable',
+    Taken = 'taken',
+}
 
 /** 档位行视图。 */
 export interface IRechargeTotalRowView {
@@ -310,10 +314,10 @@ function rechargeRowState(
     takenProcesses: readonly number[],
     hasDetail: boolean,
 ): RechargeRowState {
-    if (!hasDetail) return 'undone';
-    if (takenProcesses.includes(rechargeProcess)) return 'taken';
-    if (curProcess >= rechargeProcess) return 'claimable';
-    return 'undone';
+    if (!hasDetail) return RechargeRowState.Undone;
+    if (takenProcesses.includes(rechargeProcess)) return RechargeRowState.Taken;
+    if (curProcess >= rechargeProcess) return RechargeRowState.Claimable;
+    return RechargeRowState.Undone;
 }
 
 /** 该活动的档位行。 */
@@ -375,7 +379,7 @@ export function buildRechargeTotalPageView(
                 activity.takenProcesses,
                 activity.hasDetail,
             );
-            if (state === 'claimable') hasClaimable = true;
+            if (state === RechargeRowState.Claimable) hasClaimable = true;
             if (row.rechargeProcess > progressMax) progressMax = row.rechargeProcess;
             rows.push({
                 rechargeProcess: row.rechargeProcess,

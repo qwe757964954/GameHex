@@ -64,8 +64,7 @@ interface IView {
     zoomBy(factor: number): void;
     focusOn(id: number): void;
     refresh(): void;
-    setPendingBuilding(id: number): void;
-    setMoving(moving: boolean): void;
+    render(data: unknown): void;
     onTouchStart(e: unknown): void; onTouchMove(e: unknown): void; onTouchEnd(e: unknown): void; onTouchCancel(): void;
     onLoad(): void;
     onDisable(): void;
@@ -136,7 +135,12 @@ function harness(options: {
         if (event.intent.kind === 'harvest') harvests.push(event.intent.instanceId);
         if (event.intent.kind === 'moveBegin') moveBegins.push(event.intent.instanceId);
     }, view);
-    return { view, cells, taps, harvests, moveBegins };
+    const render = (fields: Record<string, unknown> = {}): void => {
+        view.render(bigMapViewStateFixture({ plots: cells, mainBuildingId: 1,
+            buildingConfigs: options.buildingConfigs ?? new Map(),
+            moveableHexIds: options.moveableHexIds ?? [], ...fields }));
+    };
+    return { view, cells, render, taps, harvests, moveBegins };
 }
 const touch = (x: number, y: number, count = 1) => ({ getUILocation: () => new Vec(x, y),
     getAllTouches: () => Array.from({ length: count }, (_, i) => ({ getUILocation: () => new Vec(x + i * 100, y) })) });
@@ -152,17 +156,17 @@ test('400格基地使用同一背景内容层，空格平时隐藏，屏外建�
 });
 
 test('建造或搬移时才提示空格，退出模式后恢复干净场景', () => {
-    const { view } = harness();
+    const { view, render } = harness();
     const empty = view.slots.get(209)!;
     assert.equal(empty.selection.strokes, 0);
-    view.setPendingBuilding(2);
+    render({ ui: { pendingBuildingId: 2 } });
     assert.equal(empty.selection.strokes, 1);
     assert.equal(empty.name.node.active, true);
-    view.setPendingBuilding(0);
+    render({ ui: { pendingBuildingId: 0 } });
     assert.equal(empty.selection.strokes, 0);
-    view.setMoving(true);
+    render({ ui: { pendingMoveInstanceId: 7 } });
     assert.equal(empty.selection.strokes, 1);
-    view.setMoving(false);
+    render({ ui: { pendingMoveInstanceId: 0 } });
     assert.equal(empty.selection.strokes, 0);
     assert.equal(empty.name.node.active, false);
 });

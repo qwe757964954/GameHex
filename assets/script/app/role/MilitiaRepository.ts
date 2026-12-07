@@ -14,7 +14,7 @@ import { readItemCounts } from '../card/ItemBag';
 import { RequestArmyUpLevel } from '../generated/requestMsg/RequestArmyMsg';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount } from '../net/RequestGuard';
+import { NetRequestStatus, toCount } from '../net/RequestGuard';
 import {
     buildMilitiaSnapshot,
     parseMilitiaLevelRows,
@@ -26,7 +26,7 @@ import {
 import { type IMilitiaLevelRow, type IMilitiaModifierRow, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MILITIA_ARMY_ID } from './MilitiaTypes';
 
 /** 请求结果（与 `CardRepository` 同一套说法）。 */
-export type MilitiaUpgradeResult = 'ok' | 'offline' | 'failed';
+export type MilitiaUpgradeResult = NetRequestStatus;
 
 class MilitiaRepository {
     /** `armyLevel` 表（民兵的行，等级升序）。 */

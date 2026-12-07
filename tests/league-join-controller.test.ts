@@ -78,8 +78,7 @@ function fixture() {
         repository,
     });
     const outputOwner = {};
-    EventMgr.instance.on(LeagueJoinEvent.Output, (output: LeagueJoinOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LeagueJoinEvent.Output, (output: LeagueJoinOutput) => {
         switch (output.kind) {
             case 'render': views.push([...output.rows]); return;
             case 'tip': tips.push(output.text); return;

@@ -82,6 +82,8 @@ export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {
         flashSpawn: message => calls.push(message), flashInsufficientGold: () => calls.push('gold'), resetCamera: () => calls.push('camera'),
         // 1-1 战场教学的入场镜头（全景按住 / 推回机位）：只记调用顺序，几何归 HUD 自己验。
         setTutorialCamera: mode => calls.push('tutorial:' + mode),
+        // 4-4「点击地块抽卡」的全盘白边：同样只记调用顺序。
+        setClaimableTileHighlight: (on: boolean) => calls.push(on ? 'claimable:on' : 'claimable:off'),
         showBarracksInfo: info => calls.push(`barracks:${info.cardId}`), hideBarracksInfo: () => calls.push('barracks:hide'),
     };
     const context = createControllerContext();

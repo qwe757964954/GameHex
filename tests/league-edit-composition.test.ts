@@ -7,8 +7,8 @@ import * as ts from 'typescript';
 import { PopupCompositionHost, PopupSession, type IPopupComposition } from '../assets/script/framework/ui/PopupCompositionHost';
 import { LeagueEditController } from '../assets/script/app/league/LeagueEditController';
 import { LeagueEditModel } from '../assets/script/app/league/LeagueEditModel';
-import { LeagueEditEvent, type ILeagueEditViewState } from '../assets/script/app/league/LeagueEditEvents';
-import { LeagueRewardEvent } from '../assets/script/app/league/LeagueRewardEvents';
+import { LeagueEditEvent, LeagueEditIntent, LeagueEditOutput, type ILeagueEditViewState } from '../assets/script/app/league/LeagueEditEvents';
+import { LeagueRewardEvent, LeagueRewardOutput } from '../assets/script/app/league/LeagueRewardEvents';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 import type { LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
@@ -49,7 +49,7 @@ test('real edit view binds CLICK and text change once, emits scoped intents and 
         cc: { _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
             Button: { EventType: { CLICK: 'click' } }, Node: NodeStub, EditBox: class {} },
         PopupBase: { PopupBase: Base }, EventMgr: { EventMgr },
-        LeagueEditEvents: { LeagueEditEvent }, LeagueTexts: { LEAGUE_TEXTS },
+        LeagueEditEvents: { LeagueEditEvent, LeagueEditIntent, LeagueEditOutput }, LeagueTexts: { LEAGUE_TEXTS },
     });
     const view = new LeagueEditPage();
     view.closeButton = new NodeStub(); view.cancelButton = new NodeStub(); view.sureButton = new NodeStub();
@@ -88,9 +88,9 @@ test('real composition owns one controller per opening, cancels old caller and i
         PopupCompositionHost: { PopupSession },
         ...Object.fromEntries(['LeagueStorePage', 'LeagueDiscountPage', 'LeagueTaskPage', 'LeagueNorthRewardPage', 'LeagueNorthExpeditionPage'].map(name => [name, { [name]: class {} }])),
         LeagueRewardController: { LeagueRewardController },
-        LeagueRewardEvents: { LeagueRewardEvent },
+        LeagueRewardEvents: { LeagueRewardEvent, LeagueRewardOutput },
         LeagueEditPage: { LeagueEditPage: Page }, LeagueEditModel: { LeagueEditModel }, LeagueEditController: { LeagueEditController },
-        LeagueEditEvents: { LeagueEditEvent },
+        LeagueEditEvents: { LeagueEditEvent, LeagueEditIntent, LeagueEditOutput },
         FW: { FW: { showTip: (text: string) => tips.push(text) } },
         LeagueRepository: { leagueRepository: { edit: (type: number, content: string, caller: object) =>
             new Promise<LeagueRequestResult>(resolve => requests.push({ caller, type, content, resolve })) } },
@@ -127,29 +127,33 @@ test('real composition owns one controller per opening, cancels old caller and i
     } finally { host.dispose(); }
 });
 
-test('reward popup composition dispatches rewards by source identity and disposes cleanly', async () => {
+test('reward popup composition isolates overlapping reward popups by event channel and disposes cleanly', async () => {
     class StorePage {}
+    class NorthExpeditionPage {}
+    class NorthRewardPage {}
     class RewardSpy extends LeagueRewardController {}
-    const instances: LeagueRewardController[] = [];
+    const instances: Array<{ instance: LeagueRewardController; channel: ConstructorParameters<typeof LeagueRewardController>[1]['channel'] }> = [];
     const rewardsShown: CmdGoods[][] = [];
     const cancelled: object[] = [];
     const { createLeaguePopupComposition } = load<{
         createLeaguePopupComposition: (context: ReturnType<typeof createControllerContext>, view: object) => IPopupComposition | null;
     }>('assets/script/app/bootstrap/LeaguePopupComposition.ts', {
         PopupCompositionHost: { PopupSession },
-        ...Object.fromEntries(['LeagueDiscountPage', 'LeagueTaskPage', 'LeagueNorthRewardPage', 'LeagueNorthExpeditionPage'].map(name => [name, { [name]: class {} }])),
+        ...Object.fromEntries(['LeagueDiscountPage', 'LeagueTaskPage'].map(name => [name, { [name]: class {} }])),
         LeagueStorePage: { LeagueStorePage: StorePage },
+        LeagueNorthExpeditionPage: { LeagueNorthExpeditionPage: NorthExpeditionPage },
+        LeagueNorthRewardPage: { LeagueNorthRewardPage: NorthRewardPage },
         LeagueRewardController: {
             LeagueRewardController: class extends RewardSpy {
                 constructor(context: ReturnType<typeof createControllerContext>, options: ConstructorParameters<typeof LeagueRewardController>[1]) {
                     super(context, options);
-                    instances.push(this);
+                    instances.push({ instance: this, channel: options.channel });
                 }
             },
         },
-        LeagueRewardEvents: { LeagueRewardEvent },
+        LeagueRewardEvents: { LeagueRewardEvent, LeagueRewardOutput },
         LeagueEditPage: { LeagueEditPage: class {} }, LeagueEditModel: { LeagueEditModel }, LeagueEditController: { LeagueEditController },
-        LeagueEditEvents: { LeagueEditEvent },
+        LeagueEditEvents: { LeagueEditEvent, LeagueEditIntent, LeagueEditOutput },
         FW: { FW: { showTip() {}, ShowReward: (goods: CmdGoods[]) => rewardsShown.push(goods) } },
         LeagueRepository: { leagueRepository: { buyStoreGoods: async () => ({ status: 'ok', rewards: [] }) } },
     });
@@ -161,19 +165,27 @@ test('reward popup composition dispatches rewards by source identity and dispose
     });
     const host = new PopupCompositionHost<object>(view => createLeaguePopupComposition(context, view));
     const storeView = new StorePage();
+    const expeditionView = new NorthExpeditionPage();
+    const northRewardView = new NorthRewardPage();
     try {
-        assert.equal(await host.open(storeView, undefined), true);
-        assert.equal(instances.length, 1);
-        const controller = instances[0];
+        assert.equal(await host.open(expeditionView, undefined), true);
+        assert.equal(await host.open(northRewardView, undefined), true);
+        assert.equal(instances.length, 2);
+        assert.equal(instances[0].channel, LeagueRewardEvent.NorthExpedition);
+        assert.equal(instances[1].channel, LeagueRewardEvent.NorthReward);
         const sample = [{ resId: 11, number: '5' }] as unknown as CmdGoods[];
-        EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: 'reward', rewards: sample }, {});
+        EventMgr.instance.emit(LeagueRewardEvent.Store.output, { kind: 'reward', rewards: sample });
         assert.equal(rewardsShown.length, 0);
-        EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: 'reward', rewards: sample }, controller);
-        assert.deepEqual(rewardsShown, [sample]);
-        host.close(storeView);
-        assert.deepEqual(cancelled, [controller]);
-        EventMgr.instance.emit(LeagueRewardEvent.Output, { kind: 'reward', rewards: sample }, controller);
+        EventMgr.instance.emit(LeagueRewardEvent.NorthReward.output, { kind: 'reward', rewards: sample });
+        assert.deepEqual(rewardsShown, [sample], '叠加弹窗各自按事件通道派发，只展示一次');
+        host.close(northRewardView);
+        assert.deepEqual(cancelled, [instances[1].instance]);
+        EventMgr.instance.emit(LeagueRewardEvent.NorthReward.output, { kind: 'reward', rewards: sample });
         assert.equal(rewardsShown.length, 1);
+        assert.equal(await host.open(storeView, undefined), true);
+        assert.equal(instances[2].channel, LeagueRewardEvent.Store);
+        host.close(expeditionView);
+        host.close(storeView);
     } finally { host.dispose(); }
 });
 

@@ -11,7 +11,7 @@
  *   · 详情弹窗的消耗取 **`lv - 1` 行**（升到 lv 要花的是上一级的价），`lv - 1` 不存在则退回本行；
  *   · 「激活」按钮只在 `lv === curLevel + 1` 时出现。
  */
-import { type IMilitiaLevelRow, type IMilitiaModifierEntry, type IMilitiaModifierRow, type IMilitiaTalentCell, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, type MilitiaTalentState, MILITIA_ARMY_ID, MILITIA_DEFAULT_LEVEL } from './MilitiaTypes';
+import { type IMilitiaLevelRow, type IMilitiaModifierEntry, type IMilitiaModifierRow, type IMilitiaTalentCell, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MilitiaTalentState, MILITIA_ARMY_ID, MILITIA_DEFAULT_LEVEL } from './MilitiaTypes';
 
 // ============================================================
 // 防御式取值（与 RoleTable 同一套）
@@ -163,8 +163,8 @@ function parseStringMap(raw: unknown): Record<string, string> {
 
 /** 三态：当前等级 = current，已解锁 = unlocked，否则未解锁。 */
 export function talentStateOf(level: number, currentLevel: number): MilitiaTalentState {
-    if (currentLevel === level) return 'current';
-    return currentLevel >= level ? 'unlocked' : 'locked';
+    if (currentLevel === level) return MilitiaTalentState.Current;
+    return currentLevel >= level ? MilitiaTalentState.Unlocked : MilitiaTalentState.Locked;
 }
 
 /**

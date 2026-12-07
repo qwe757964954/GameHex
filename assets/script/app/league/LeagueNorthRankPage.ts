@@ -57,8 +57,9 @@ import {
     type ILeagueRepository,
 } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
-import type { ILeagueNorthRankRowView, LeagueNorthRankTab } from './LeagueTable';
+import type { ILeagueNorthRankRowView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { LeagueNorthRankTab } from './LeagueTable';
 
 const { ccclass, property } = _decorator;
 
@@ -109,7 +110,7 @@ export class LeagueNorthRankPage extends PopupBase {
     awardTip: Label = null!;
 
     /** 当前页签。 */
-    private tab: LeagueNorthRankTab = 'rank';
+    private tab: LeagueNorthRankTab = LeagueNorthRankTab.Rank;
 
     /** 两个页签的脚本实例（`onInit` 里从嵌套实例壳上取一次）。 */
     private tabRankRef: LeagueNorthTab = null!;
@@ -138,8 +139,8 @@ export class LeagueNorthRankPage extends PopupBase {
         this.tabProgressRef = this.tabProgress.getComponent(LeagueNorthTab);
 
         this.rankList.renderItemFn = (node, index) => this.renderRow(node, index);
-        this.tabRankRef.onTabClick = () => void this.onTabClick('rank');
-        this.tabProgressRef.onTabClick = () => void this.onTabClick('progress');
+        this.tabRankRef.onTabClick = () => void this.onTabClick(LeagueNorthRankTab.Rank);
+        this.tabProgressRef.onTabClick = () => void this.onTabClick(LeagueNorthRankTab.Progress);
         this.awardTip.string = LEAGUE_TEXTS.north.rankAwardTip;
         // 页签文案由图里的静态文字兜底，这里再写一遍（改文案表时不用回 prefab 改）
         this.tabRankRef.setTitle(LEAGUE_TEXTS.north.tabRank);
@@ -189,10 +190,10 @@ export class LeagueNorthRankPage extends PopupBase {
 
     /** 把当前页签落到两颗按钮 + 两行表头 + 我的那行（重铺一次，因为版式不同）。 */
     private applyTabPage(): void {
-        this.tabRankRef.setSelected(this.tab === 'rank');
-        this.tabProgressRef.setSelected(this.tab === 'progress');
-        this.headerRank.active = this.tab === 'rank';
-        this.headerProgress.active = this.tab === 'progress';
+        this.tabRankRef.setSelected(this.tab === LeagueNorthRankTab.Rank);
+        this.tabProgressRef.setSelected(this.tab === LeagueNorthRankTab.Progress);
+        this.headerRank.active = this.tab === LeagueNorthRankTab.Rank;
+        this.headerProgress.active = this.tab === LeagueNorthRankTab.Progress;
         this.presentHero();
     }
 

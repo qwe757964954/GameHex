@@ -253,7 +253,8 @@ export const ZC_DEFAULT_RESOURCE_MIN_DISTANCE = 3;
 export const ZC_RESOURCE_MIN_DISTANCE_FLOOR = 3;
 /**
  * 地图没写 zoomMin / zoomMax 时的兜底倍率（R22 相机）。
- * 0.6 / 1.2 沿用旧工程 NodeMoveScale 的手感；1（ZC_MAP_PRESENTATION_SCALE）是默认机位。
+ * 0.6 / 1.2 沿用旧工程 NodeMoveScale 的手感；对局初始机位取两者**中点**（0.9，
+ * 见 `ZCGameViewUtil.zcMapSettleScaleOf`）—— 1 只是设计基准与 NaN 兜底，不再是初始机位（2026-12-04）。
 */
 export const ZC_MAP_ZOOM_MIN_DEFAULT = 0.6;
 export const ZC_MAP_ZOOM_MAX_DEFAULT = 1.2;

@@ -18,7 +18,6 @@ import { BigMapCityPopup, type IBigMapCityPopupContent } from './BigMapCityPopup
 import { BigMapInfoPopup, type IBigMapInfoPopupContent } from './BigMapInfoPopup';
 import type { IBigMapPlotCardContent } from './BigMapPlotCard';
 import { BigMapPageLayout } from './BigMapPageLayout';
-import type { IBigMapNavigationAnchor } from './BigMapNavigation';
 import { BIGMAP_TOP_HUD_HEIGHT } from './BigMapTopHudTypes';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -95,11 +94,9 @@ export class BigMapPage extends Component {
         EventMgr.instance.emit(BigMapUiEvent.Ready);
     }
 
-    /** 底栏挂载锚点：`DesignDock` 与页面高度都取自 `BigMapPageLayout` 的 Inspector 绑定。 */
-    get navigationAnchor(): IBigMapNavigationAnchor | null {
-        const layout = this.layout;
-        const dock = layout ? layout.dockNode : null;
-        return dock ? { dock, pageHeight: layout.pageHeight } : null;
+    /** 建造面板显隐交给入口协调底栏；页面不碰主界面节点。 */
+    setDockVisibilityListener(listener: ((visible: boolean) => void) | null): void {
+        this.layout?.setDockVisibilityListener(listener);
     }
 
     private async loadPageLayout(): Promise<void> {

@@ -1,5 +1,5 @@
 import type { IZCBattleRenderModel } from '../application/ZCBattleRuntimeContract';
-import { _decorator, Button, Color, Component, EventMouse, EventTouch, game, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UITransform, Vec3, view, type Prefab, tween, type Tween, Widget } from 'cc';
+import { _decorator, Button, Color, Component, EventMouse, EventTouch, game, Graphics, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3, view, type Prefab, tween, type Tween, Widget } from 'cc';
 import { ZCGameHudScoreSlot } from './ZCGameHudScoreSlot';
 import { ZCGameHudPlayerRow } from './ZCGameHudPlayerRow';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
@@ -8,7 +8,7 @@ import type { IRankSeatProfile } from '../model/ZCRankBoard';
 import { type ZCOwner, ZC_MAP_ZOOM_MAX_DEFAULT, ZC_MAP_ZOOM_MIN_DEFAULT, type ZCHexConfig } from '../model/ZCMapConfig';
 // 倍率区间的缺省口径只有模型层一份（`ZCMapConfig`）：HUD 侧再抄一遍 0.6 / 1.2，
 // 迟早有一天两边对不上，而"哪边是对的"从表现上看不出来。
-import { mapToViewX, mapToViewY, ZC_HEX_VIEW_WIDTH, ZC_HEX_VIEW_HEIGHT, ZC_MAP_PRESENTATION_SCALE } from './ZCGameViewUtil';
+import { mapToViewX, mapToViewY, ZC_HEX_VIEW_WIDTH, ZC_HEX_VIEW_HEIGHT, ZC_MAP_PRESENTATION_SCALE, zcMapSettleScaleOf } from './ZCGameViewUtil';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
 // 新手引导 4-3「双指捏合缩放战场」：只有玩家真的缩放成功才上报（见 `stepPinch` / 滚轮）。
 import { reportGuideComplete } from '../../guide/application/GuideEvents';
@@ -33,6 +33,7 @@ import {
 } from './ZCBossWarningStyle';
 import type { ZCDefenceWaveProgress } from '../model/ZCGameModel';
 import {
+    ZC_ARTIFACT_WATER_IMPACT_SECONDS,
     zcArtifactWaterFrame,
     zcArtifactWaterScale,
 } from '../model/ZCArtifactWaterFx';
@@ -46,6 +47,37 @@ const { ccclass, property } = _decorator;
  * 蓝湖稿：外环 119、进度环 109，中心 icon_faqi 58×66 ⇒ 收到 58（原 91 是旧 107 按钮口径）。
  */
 const ARTIFACT_ICON_TARGET_SIZE = 58;
+
+/**
+ * 神器按钮「可释放」时的边缘光（2026-12-04）。
+ *
+ * 需求原文：「神器按钮激活…边缘发光的呼吸效果，边缘光大约 3px 循环」。
+ * 「激活」= `artifactReady`（对局中 + 至少存了 1 次 + 不在冷却），与图标去灰是同一个判据 ——
+ * 两处各判一套就会出现「图标亮了但光圈没亮」。呼吸只写 `UIOpacity.opacity`，路径只在尺寸变化时重画一次。
+ *
+ * 3px 是**描边的线宽**（内外各 1.5px），环心落在按钮外缘上：`radius = 按钮宽 / 2 + 1.5`
+ * ⇒ 环外沿距按钮边 3px 处，肉眼看就是贴着底盘的一圈亮边。
+ */
+export const ARTIFACT_GLOW_WIDTH_PX = 3;
+/** 呼吸一轮的时长（秒）。1.8s 比心跳慢、比待机快，读作「可以点了」而不是「在闪警报」。*/
+export const ARTIFACT_GLOW_PERIOD_SECONDS = 1.8;
+/** 最暗 / 最亮的不透明度（0~255）。最暗不给 0：整圈消失再出现读作「闪烁」，不是呼吸。*/
+export const ARTIFACT_GLOW_MIN_OPACITY = 46;
+export const ARTIFACT_GLOW_MAX_OPACITY = 235;
+/** 暖金，与按钮里的黄绿进度环同一色系（纯白会在浅色地图上被吃掉）。*/
+const ARTIFACT_GLOW_RGB = { r: 255, g: 226, b: 120 };
+
+/**
+ * 呼吸相位 → 不透明度（0~255，取整）。
+ * `0.5 − 0.5·cos(2πt)`：`t=0` 最暗、半周期最亮、整周期回到最暗，两端速度都是 0（不会「啪」一下折返）。
+ * 非有限 / 负数入参退最暗：`opacity = NaN` 会让整圈光消失且控制台零报错。
+ */
+export function zcArtifactGlowOpacity(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed < 0) return ARTIFACT_GLOW_MIN_OPACITY;
+    const phase = (elapsed % ARTIFACT_GLOW_PERIOD_SECONDS) / ARTIFACT_GLOW_PERIOD_SECONDS;
+    const wave = 0.5 - 0.5 * Math.cos(Math.PI * 2 * phase);
+    return Math.round(ARTIFACT_GLOW_MIN_OPACITY + (ARTIFACT_GLOW_MAX_OPACITY - ARTIFACT_GLOW_MIN_OPACITY) * wave);
+}
 
 /**
  * 「金币不足」反馈：金币图标跳动 + 数字闪红（`flashInsufficientGold`）。
@@ -98,6 +130,20 @@ export class ZCGameHUDView extends Component {
     private static readonly MAP_ZOOM_DURATION_SECONDS = 0.9;
     /** 结算镜头拉远时长。*/
     private static readonly MAP_SETTLEMENT_ZOOM_SECONDS = 0.55;
+    /**
+     * 神器全屏演出的镜头：拉到最高档 / 落回初始档各用一段。
+     * 比开局的 0.9s 短一档 —— 玩家刚点下技能就要看到战场，慢镜头会被读成卡顿。
+     */
+    private static readonly MAP_ARTIFACT_ZOOM_SECONDS = 0.45;
+    /**
+     * 神器扣血飘字播完的等待（秒）。
+     *
+     * 与 `ZCGameModel.FLOAT_TEXT_DAMAGE_SECONDS`（0.85s）同值：扣血是特效最后一拍才结算的
+     * （`artifactPendingAt` = 点击 + `ZC_ARTIFACT_WATER_IMPACT_SECONDS`），飘字还要再走 0.85s。
+     * 血条掉血拖尾只有 0.13s（`HEALTH_BAR_DAMAGE_TRAIL_SECONDS`），已被它覆盖。
+     * 两处必须一起改：`tests/zcds-hud.test.ts` 有一条守卫读模型源码比对。
+     */
+    private static readonly MAP_ARTIFACT_IMPACT_TEXT_SECONDS = 0.85;
 
     // 必填引用由 `ZCGameHUD.prefab` 提供；缺绑定应在使用时尽早暴露。
     @property({ type: ScrollView, group: '地图', tooltip: 'MapScrollView；对局期间由 HUD 统一处理二维拖动' })
@@ -157,6 +203,10 @@ export class ZCGameHUDView extends Component {
     artifactProgress: Sprite = null!;
     @property({ type: Label, group: '底部信息', tooltip: 'ArtifactButton/ArtifactCountLabel：已存次数 ×N' })
     artifactCountLabel: Label = null!;
+    @property({ type: Graphics, group: '底部信息', tooltip: 'ArtifactButton/Glow：可释放时的 3px 边缘光（运行时画圆环）' })
+    artifactGlow: Graphics = null!;
+    @property({ type: UIOpacity, group: '底部信息', tooltip: 'ArtifactButton/Glow 的 UIOpacity：呼吸只改它' })
+    artifactGlowOpacity: UIOpacity = null!;
 
     @property({ type: Button, group: '左侧功能', tooltip: 'leftPanel/RankBtn' })
     rankButton: Button = null!;
@@ -272,7 +322,20 @@ export class ZCGameHUDView extends Component {
     private settlementOverviewTween: Tween<Node> | null = null;
     private settlementOverviewRequested = false;
     private settlementOverviewDone = false;
+    /**
+     * 神器演出的镜头（拉到最高档 → 停 → 落回初始档）。
+     * `busy` 从点击一直覆盖到回落落地：中途玩家拖动 / 捏合要全部吞掉，
+     * 否则手指和 tween 会同时写 `mapLayer.scale`，镜头当场抖一下。
+     */
+    private artifactCameraTween: Tween<Node> | null = null;
+    private artifactCameraBusy = false;
     private artifactReady = false;
+    /** 边缘光呼吸：是否在跑、起表后的累计秒数、上一次写进 UIOpacity 的值（同值不写，省一次标脏）。*/
+    private artifactGlowActive = false;
+    private artifactGlowClock = 0;
+    private artifactGlowApplied = -1;
+    /** 已经画过的那圈环的「半径 + 线宽」签名；按钮尺寸不变就只画一次。*/
+    private artifactGlowDrawnKey = '';
     private playing = true;
     /** 金币栏「钱不够」反馈的句柄与静止态快照（首次触发时抓一次，见 `flashInsufficientGold`）。*/
     private goldDenyBounceTween: Tween<Node> | null = null;
@@ -288,9 +351,11 @@ export class ZCGameHUDView extends Component {
      */
     get settlementOverviewSettled(): boolean { return this.settlementOverviewDone; }
 
-    /** 镜头正在动（开局入场或结算拉远）：期间要吞掉棋盘拖动，别让两段动画抢 mapLayer。*/
+    /** 镜头正在动（开局入场 / 结算拉远 / 神器演出）：期间要吞掉棋盘拖动，别让两段动画抢 mapLayer。*/
     private get mapCameraBusy(): boolean {
-        return this.mapIntroPlaying || (this.settlementOverviewRequested && !this.settlementOverviewDone);
+        return this.mapIntroPlaying
+            || this.artifactCameraBusy
+            || (this.settlementOverviewRequested && !this.settlementOverviewDone);
     }
 
     /**
@@ -390,6 +455,9 @@ export class ZCGameHUDView extends Component {
         if (this.settlementOverviewRequested) return;
         this.settlementOverviewRequested = true;
         this.settlementOverviewDone = false;
+        // 神器演出还没落回来（2.3s 的窗口比一局结束更短，长局也可能撞上）：先收掉它，
+        // 否则结算拉远和神器回落两条 tween 同时写 mapLayer。
+        this.stopArtifactCamera();
         // 开局入场可能还没播完（短局 + 手快）；停掉它，否则两个 tween 同时写 mapLayer。
         if (this.mapIntroTween) {
             this.mapIntroTween.stop();
@@ -586,6 +654,72 @@ private fillPlayerRow(node: Node, index: number): void {
                 : Math.min(1, Math.max(0, state.artifactCharge / chargeFull));
         this.artifactProgress.grayscale = !this.playing || cooling;
         this.artifactCountLabel.string = `×${readyUses}`;
+        // 边缘光与图标去灰同一个判据：亮就一起亮，灭就一起灭。
+        this.applyArtifactGlow(this.artifactReady);
+    }
+
+    /**
+     * 神器按钮边缘光的呼吸。
+     *
+     * 只在 `artifactReady` 期间跑，每帧只写一个 `UIOpacity.opacity`
+     * （环的路径在启动时画一次，之后不动 —— 每帧重画 Graphics 会把整层标脏）。
+     * 不用 tween：呼吸是无限循环，tween 要自己接下一段，反而不如一个取模的纯函数清楚。
+     */
+    protected update(dt: number): void {
+        if (!this.artifactGlowActive) return;
+        const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this.artifactGlowClock += step;
+        this.writeArtifactGlowOpacity(zcArtifactGlowOpacity(this.artifactGlowClock));
+    }
+
+    /**
+     * 开 / 关边缘光。开关只在状态真的翻转时动手：`render` 每 0.15s 调一次，
+     * 每次都 `clear()` 重画会让光圈每 0.15s 抖一下。
+     */
+    private applyArtifactGlow(active: boolean): void {
+        if (active === this.artifactGlowActive) return;
+        this.artifactGlowActive = active;
+        this.artifactGlowClock = 0;
+        if (!active) {
+            this.writeArtifactGlowOpacity(0);
+            return;
+        }
+        this.drawArtifactGlow();
+        // 从最暗起表：直接给最亮会「啪」一下点亮，读作状态跳变而不是呼吸。
+        this.writeArtifactGlowOpacity(zcArtifactGlowOpacity(0));
+    }
+
+    /**
+     * 画一圈贴外缘的 3px 描边。半径按按钮 `UITransform` 现算，
+     * 以后按钮从 119 换成别的尺寸，这圈光自己跟着走，不用回来改魔法数。
+     */
+    private drawArtifactGlow(): void {
+        const glow = this.artifactGlow;
+        if (!glow || !glow.isValid) return;
+        const buttonTransform = this.artifactButton ? this.artifactButton.node.getComponent(UITransform) : null;
+        const buttonWidth = buttonTransform ? buttonTransform.width : 0;
+        // 拿不到按钮尺寸就退回蓝湖稿的 119：宁可画准，也别画一圈 0 半径的点。
+        const radius = (buttonWidth > 0 ? buttonWidth : 119) / 2 + ARTIFACT_GLOW_WIDTH_PX / 2;
+        const key = `${radius}|${ARTIFACT_GLOW_WIDTH_PX}`;
+        if (key === this.artifactGlowDrawnKey) return;
+        this.artifactGlowDrawnKey = key;
+        const transform = glow.node.getComponent(UITransform);
+        if (transform) {
+            const size = radius * 2 + 2;
+            transform.setContentSize(size, size);
+        }
+        glow.clear();
+        glow.lineWidth = ARTIFACT_GLOW_WIDTH_PX;
+        glow.strokeColor = new Color(ARTIFACT_GLOW_RGB.r, ARTIFACT_GLOW_RGB.g, ARTIFACT_GLOW_RGB.b, 255);
+        glow.circle(0, 0, radius);
+        glow.stroke();
+    }
+
+    private writeArtifactGlowOpacity(opacity: number): void {
+        if (opacity === this.artifactGlowApplied) return;
+        this.artifactGlowApplied = opacity;
+        const target = this.artifactGlowOpacity;
+        if (target && target.isValid) target.opacity = opacity;
     }
 
     /**
@@ -723,6 +857,8 @@ private fillPlayerRow(node: Node, index: number): void {
         }
         this.settlementOverviewRequested = false;
         this.settlementOverviewDone = false;
+        // 神器镜头也要收：开下一局 / 一键复位时它可能还停在「最高档」等回落。
+        this.stopArtifactCamera();
         // 重置回对局视角的停靠点 = 我方主城（没给落点时是整盘中心），再往下让 100px。
         const settleScale = this.mapSettleScale;
         const rest = this.mapRestCenterAtScale(settleScale);
@@ -778,6 +914,8 @@ private fillPlayerRow(node: Node, index: number): void {
             this.settlementOverviewTween.stop();
             this.settlementOverviewTween = null;
         }
+        // 神器演出（拉远 + 等回落）也是每局的临时状态：组件销毁时停表，别让 tween 拖到下一局。
+        this.stopArtifactCamera();
         this.cancelGoldDenyFx();
     }
 
@@ -1092,8 +1230,10 @@ private fillPlayerRow(node: Node, index: number): void {
      * **cover 铺满**：缩放按 `zcArtifactWaterScale`，入参先把可见尺寸换算到 HUD 本地坐标（HUD 根 720×1280 且 `_lscale = 0.9`，不除只铺到 648×1152）。
      * **挂 HUD 根、排最后**：压住顶部信息带 / 底部栏 / 首领条；HUD 根没有 Mask，子节点可超出 720×1280。
      * **可重入**：连点两次先收掉旧的那层再起新的，不叠两层。
+     * **同时拉镜头**：先起镜头演出再判资源 —— 缺帧只是没转场，扣血照旧发生，镜头节奏不该跟着丢。
      */
     playArtifactWater(): void {
+        this.playArtifactCamera();
         const prefab = this.artifactWaterPrefab;
         const frames = this.artifactWaterFrames;
         //  没到货 ⇒ 静默跳过（只出伤害飘字）。不半播：缺帧的转场比没有转场更像 bug。
@@ -1133,6 +1273,80 @@ private fillPlayerRow(node: Node, index: number): void {
     }
 
     /**
+     * 神器演出的镜头第一段：拉到「最高档」。
+     *
+     * 「最高档」= 本图 `zoomMin` —— 玩家自己捏得到的那一端（看最远）；
+     * 不是整盘全景（`mapOverviewScale`，可能比 `zoomMin` 还远），需求把镜头分成
+     * 最高 / 初始 / 最低三档，神器只踩最远那一档，结束后落回中值。
+     * `clampMapZoom` 只兜脏数据，正常路径就是 `mapZoomMin` 本身。
+     */
+    private playArtifactCamera(): void {
+        //  连点两次 / 上一段还没落地：先收干净，别让两条 tween 同时写 `mapLayer`。
+        this.stopArtifactCamera();
+        this.artifactCameraBusy = true;
+        const scale = this.clampMapZoom(this.mapZoomMin);
+        const center = this.mapCenterAtScale(scale);
+        this.clearDrag();
+        this.artifactCameraTween = tween(this.mapLayer)
+            .to(ZCGameHUDView.MAP_ARTIFACT_ZOOM_SECONDS, {
+                scale: new Vec3(scale, scale, 1),
+                position: new Vec3(center.x, center.y, 0),
+            }, { easing: 'quadInOut' })
+            .call(() => {
+                this.artifactCameraTween = null;
+                this.mapOffsetX = center.x;
+                this.mapOffsetY = center.y;
+            })
+            .start();
+        //  回落排在「特效最后一帧 + 扣血飘字播完」之后。一段 `scheduleOnce` 而不是在 tween 里叠 `.delay()`：
+        //  复位 / 结算 / 重开时一条 `unschedule` 就能撤掉，那份 delay 没有句柄，打断时停不掉。
+        this.scheduleOnce(
+            this.returnArtifactCamera,
+            ZC_ARTIFACT_WATER_IMPACT_SECONDS + ZCGameHUDView.MAP_ARTIFACT_IMPACT_TEXT_SECONDS,
+        );
+    }
+
+    /**
+     * 神器演出的镜头第二段：落回初始档（区间中点）。
+     *
+     * 位置也回初始停靠点，跟 `resetCamera` 同一条公式：只落高度会停在「全景正中」，
+     * 主城又被拽回视野中心，和「初始镜头」不是同一个画面。
+     */
+    private returnArtifactCamera(): void {
+        this.artifactCameraTween = null;
+        const scale = this.mapSettleScale;
+        const rest = this.mapRestCenterAtScale(scale);
+        const target = this.clampMapOffset(rest.x, rest.y, scale);
+        this.clearDrag();
+        this.artifactCameraTween = tween(this.mapLayer)
+            .to(ZCGameHUDView.MAP_ARTIFACT_ZOOM_SECONDS, {
+                scale: new Vec3(scale, scale, 1),
+                position: new Vec3(target.x, target.y, 0),
+            }, { easing: 'quadInOut' })
+            .call(() => {
+                this.artifactCameraTween = null;
+                this.artifactCameraBusy = false;
+                this.mapOffsetX = target.x;
+                this.mapOffsetY = target.y;
+                this.clearDrag();
+            })
+            .start();
+    }
+
+    /**
+     * 打断神器镜头：停 tween、撤回落定时器、清忙标记，三样必须一起清。
+     * 只停 tween 不清 busy ⇒ 复位后棋盘一直拖不动（结算镜头踩过同一个坑，见 §「一键复位同时收掉结算镜头」）。
+     */
+    private stopArtifactCamera(): void {
+        this.unschedule(this.returnArtifactCamera);
+        if (this.artifactCameraTween) {
+            this.artifactCameraTween.stop();
+            this.artifactCameraTween = null;
+        }
+        this.artifactCameraBusy = false;
+    }
+
+    /**
      * 视口（`MapScrollView/view`）的 `UITransform`。
      * prefab 上静态挂着且无人赋值 ⇒ 取不到就是 prefab 错，直接 `!` 爆掉，不留降级分支。
      * 缓存：视口尺寸由 Widget 决定、实例不换，全类只查一次；四处都要它，收敛成一处后用例可按「只出现一次」钉死。
@@ -1159,12 +1373,14 @@ private fillPlayerRow(node: Node, index: number): void {
     }
 
     /**
-     * 对局停靠倍率：默认机位（`ZC_MAP_PRESENTATION_SCALE`）夹进本图倍率区间。
-     * 正常就是 1；只有某张图把区间配到不含 1（如 `zoomMax = 0.8`）时，入场收尾 / 一键复位 / 重开
-     * 才该落到区间边缘 —— 否则开局第一帧就在「玩家自己捏不到」的倍率上，一捏就跳一下。
+     * 对局停靠倍率 = 本图倍率区间的**中点**（2026-12-04 需求：「初始镜头高度调到最高和最低的中间档位」）。
+     *
+     * 以前是「默认机位 1 夹进区间」，现在改中值 0.9（缺省 0.6~1.2 时）：
+     * 入场推镜终点、一键复位、重开、神器回落目标全读这一处，口径只有一份。
+     * 中点天然在区间内；`clampMapZoom` 只兜脏数据（NaN / 越界注入），不是正常路径的夹取。
      */
     private get mapSettleScale(): number {
-        return this.clampMapZoom(ZC_MAP_PRESENTATION_SCALE);
+        return this.clampMapZoom(zcMapSettleScaleOf(this.mapZoomMin, this.mapZoomMax));
     }
 
     /**

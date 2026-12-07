@@ -50,17 +50,15 @@ test('chapter cancellation restores prices on stations reused by cell ID', () =>
     assert.equal(view.unlockTransitions.size, 0);
 });
 
-test('the chapter entry only emits when this map owns the click and input is unlocked', () => {
+test('the chapter entry only emits when input is unlocked', () => {
     const emitted: string[] = [];
     const View = loadTerritoryMapViewClass(event => emitted.push(event));
     const view = new View();
-    view.stationHitLayer = {};
     view.setChapterSwitchActive(true);
-    view.onStationClick({ target: null }, view.stationHitLayer);
-    view.setChapterSwitchActive(false);
-    view.onStationClick({ target: null }, {});
+    view.onStationClick({ target: null });
     assert.deepEqual(emitted, []);
-    view.onStationClick({ target: null }, view.stationHitLayer);
+    view.setChapterSwitchActive(false);
+    view.onStationClick({ target: null });
     assert.deepEqual(emitted, ['territory:chapter-select']);
 });
 

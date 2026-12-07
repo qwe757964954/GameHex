@@ -746,7 +746,7 @@ test('E6 奖励页：切页签**不发包**（两档一次读全），领奖走 
     assert.ok(!/loadNorthReward|repository\./.test(onTab), '切页签不该再发请求（两档一次读全）');
     assert.ok(onTab.includes('this.presentRows()'), '切页签要重铺列表');
     // 领奖
-    assert.ok(code.includes("action: { kind: 'task', resId: view.resId }"), '点「领取」应发领奖请求');
+    assert.ok(code.includes('action: { kind: LeagueRewardAction.Task, resId: view.resId }'), '点「领取」应发领奖请求');
     assert.ok(/if \(this\.busy\) return;/.test(code), '领奖要防连点');
     // 页签红点
     // ⚠️ 页签是**嵌套实例** ⇒ `tabLeague`/`tabRole` 这两个 `@property` 绑的是 **Node 壳**，
@@ -760,8 +760,8 @@ test('E6 奖励页：切页签**不发包**（两档一次读全），领奖走 
     assert.ok(code.includes('this.snapshot?.leagueRedDot'), '联盟页签红点取 leagueRedDot');
     assert.ok(code.includes('this.snapshot?.roleRedDot'), '个人页签红点取 roleRedDot');
     // 选中态同源同口径（也是打在 ref 上）
-    assert.ok(code.includes("this.tabLeagueRef.setSelected(this.tab === 'league')"), '联盟页签的选中态');
-    assert.ok(code.includes("this.tabRoleRef.setSelected(this.tab === 'role')"), '个人页签的选中态');
+    assert.ok(code.includes('this.tabLeagueRef.setSelected(this.tab === LeagueNorthRewardTab.League)'), '联盟页签的选中态');
+    assert.ok(code.includes('this.tabRoleRef.setSelected(this.tab === LeagueNorthRewardTab.Role)'), '个人页签的选中态');
 });
 
 test('E7 三个列表页：不再手写 `nextPopupFrame()`，直接 refreshList + 回顶', () => {
@@ -798,7 +798,7 @@ test('E8 行 / 页签组件：`LeagueNorthTab` 两态绝对赋值、行脚本不
     assert.ok(/const NORTH_ROW_PROGRESS_FULL_WIDTH = 156;/.test(rewardRow), '进度条满宽 = 637/652×160 ≈ 156');
     assert.ok(/this\.claimLabel\.string = claimable \? LEAGUE_TEXTS\.north\.rewardBtnClaim : LEAGUE_TEXTS\.north\.rewardBtnUndone/.test(rewardRow),
         '按钮文案要按「可领 / 未完成」两态切');
-    assert.ok(/if \(view\.state !== 'canReward'\) return;/.test(rewardRow), '不可领时不许发包');
+    assert.ok(/if \(view\.state !== LeagueTaskState\.CanReward\) return;/.test(rewardRow), '不可领时不许发包');
 
     const rankRow = readFileSync(RANK_ROW_TS, 'utf8');
     assert.ok(/const ranked = view\.rank > 0;/.test(rankRow), '名次 > 0 才算上榜');
@@ -826,11 +826,11 @@ test('E10 入口接线：`BtnFight` 已落 + 分发到 LeagueNorthExpeditionPage
     assert.equal(LEAGUE_ENTRANCE_RED_DOT_SOURCE.LayerLeagueNorthernExpedition, 'north', '北伐入口红点要接真判据');
 
     const page = readFileSync(LEAGUE_PAGE_TS, 'utf8');
-    assert.ok(/case 'LayerLeagueNorthernExpedition':[\s\S]{0,200}void LeagueNorthExpeditionPage\.open\(/.test(page),
+    assert.ok(/case LeagueEntranceKey\.LayerLeagueNorthernExpedition:[\s\S]{0,200}void LeagueNorthExpeditionPage\.open\(/.test(page),
         '入口要分发到 LeagueNorthExpeditionPage.open');
     assert.ok(/import \{ LeagueNorthExpeditionPage \} from '\.\/LeagueNorthExpeditionPage';/.test(page),
         '缺 LeagueNorthExpeditionPage 的 import');
-    assert.ok(/case 'north': return dots\.north;/.test(page), '红点映射函数要认 north 来源');
+    assert.ok(/case LeagueEntranceRedDotSource\.North: return dots\.north;/.test(page), '红点映射函数要认 north 来源');
 });
 
 test('E11 LeagueRepository：北伐快照的取数与两种请求通道', () => {

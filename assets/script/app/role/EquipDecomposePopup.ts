@@ -22,11 +22,14 @@ import { ROLE_TEXTS, roleQualityName } from './RoleTexts';
 import { bagRankText } from './RoleTable';
 import { loadRoleBagIcon, loadRoleQualityFrame } from './RoleArtLoader';
 import type { IRoleBagEntry } from './RoleTypes';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-type FilterMenu = 'rank' | 'quality';
+enum FilterMenu {
+    Rank = 'rank',
+    Quality = 'quality',
+}
 
 /**
  * 装备分解弹窗（按蓝湖效果稿 `0dbb5bbb` 重建）。
@@ -142,8 +145,8 @@ export class EquipDecomposePopup extends PopupBase {
 
     private bindEvents(): void {
         this.btnClose.node.on(Button.EventType.CLICK, () => this.close(), this);
-        this.btnRankFilter.node.on(Button.EventType.CLICK, () => this.toggleMenu('rank'), this);
-        this.btnQualityFilter.node.on(Button.EventType.CLICK, () => this.toggleMenu('quality'), this);
+        this.btnRankFilter.node.on(Button.EventType.CLICK, () => this.toggleMenu(FilterMenu.Rank), this);
+        this.btnQualityFilter.node.on(Button.EventType.CLICK, () => this.toggleMenu(FilterMenu.Quality), this);
         this.rankList.node.on(EquipDecomposeFilterPickEvent.TYPE, this.pickRank, this);
         this.qualityList.node.on(EquipDecomposeFilterPickEvent.TYPE, this.pickQuality, this);
         this.btnConfirm.node.on(Button.EventType.CLICK, () => this.confirm(), this);
@@ -160,10 +163,10 @@ export class EquipDecomposePopup extends PopupBase {
     }
 
     private applyMenuState(): void {
-        this.rankList.node.active = this.menu === 'rank';
-        this.qualityList.node.active = this.menu === 'quality';
-        this.rankArrow.setScale(1, this.menu === 'rank' ? 1 : -1, 1);
-        this.qualityArrow.setScale(1, this.menu === 'quality' ? 1 : -1, 1);
+        this.rankList.node.active = this.menu === FilterMenu.Rank;
+        this.qualityList.node.active = this.menu === FilterMenu.Quality;
+        this.rankArrow.setScale(1, this.menu === FilterMenu.Rank ? 1 : -1, 1);
+        this.qualityArrow.setScale(1, this.menu === FilterMenu.Quality ? 1 : -1, 1);
         this.renderFilterChecks();
     }
 

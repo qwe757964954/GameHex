@@ -1,8 +1,8 @@
 import type { ConfigService } from '../../core/config/ConfigService';
-import { NetRequestStatus } from '../../core/types/NetResult';
 import { RequestMsg } from '../../framework/net/RequestMsg';
 import { GameNet } from '../net/GameNet';
 import { TreasureModel, type ITreasureDefinition, type ITreasureLevel, type ITreasureStar } from './TreasureModel';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export async function loadTreasure(configs: ConfigService) {
     const [definitions, levels, stars, items] = await Promise.all([

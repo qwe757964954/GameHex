@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { LeagueRewardController } from '../assets/script/app/league/LeagueRewardController';
-import { LeagueRewardEvent, type LeagueRewardAction, type ILeagueRewardCompletion, type LeagueRewardOutput } from '../assets/script/app/league/LeagueRewardEvents';
+import { LeagueRewardEvent, type ILeagueRewardChannel, type LeagueRewardAction, type ILeagueRewardCompletion, type LeagueRewardOutput } from '../assets/script/app/league/LeagueRewardEvents';
 import type { ILeagueRepository, ILeagueRewardResult } from '../assets/script/app/league/LeagueRepository';
 import { createControllerContext } from './helpers/controller-context';
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 
-function fixture() {
+function fixture(channel: ILeagueRewardChannel = LeagueRewardEvent.Store) {
     const owner = {};
     const calls: { method: string; args: unknown[]; resolve: (result: ILeagueRewardResult) => void; reject: (error: Error) => void }[] = [];
     const shown: CmdGoods[][] = [];
@@ -28,18 +28,19 @@ function fixture() {
             removeCallerListener: caller => cancelled.push(caller),
         },
     }), {
+        channel,
         repository,
     });
     const observer = {};
-    EventMgr.instance.on(LeagueRewardEvent.Output, (output: LeagueRewardOutput, source: object) => {
-        if (source === controller && output.kind === 'reward') {
+    EventMgr.instance.on(channel.output, (output: LeagueRewardOutput) => {
+        if (output.kind === 'reward') {
             shown.push(output.rewards);
         }
     }, observer);
-    EventMgr.instance.on(LeagueRewardEvent.Completed, (event: ILeagueRewardCompletion) => completions.push({ ...event }), observer);
+    EventMgr.instance.on(channel.completed, (event: ILeagueRewardCompletion) => completions.push({ ...event }), observer);
     controller.start();
     return { owner, controller, calls, shown, cancelled, completions,
-        emit: (action: LeagueRewardAction) => EventMgr.instance.emit(LeagueRewardEvent.Intent, { action }),
+        emit: (action: LeagueRewardAction) => EventMgr.instance.emit(channel.intent, { action }),
         dispose: () => { controller.dispose(); EventMgr.instance.offTarget(observer); },
     };
 }
@@ -104,6 +105,26 @@ test('关闭会话取消真实宿主，迟到成功不展示、不发布完成�
         await flush();
         assert.equal(fresh.completions.length, 1);
     } finally { fresh.dispose(); }
+});
+
+test('不同弹窗通道的奖励控制器并行存活时互不串台', async () => {
+    const expedition = fixture(LeagueRewardEvent.NorthExpedition);
+    const northReward = fixture(LeagueRewardEvent.NorthReward);
+    try {
+        northReward.emit({ kind: 'task', resId: 9 });
+        assert.equal(northReward.calls.length, 1);
+        assert.equal(expedition.calls.length, 0);
+        const rewardGoods = [{ resId: 11, number: '5' }] as unknown as CmdGoods[];
+        northReward.calls[0].resolve({ status: 'ok', rewards: rewardGoods });
+        await flush();
+        assert.deepEqual(northReward.shown, [rewardGoods]);
+        assert.equal(northReward.completions.length, 1);
+        assert.deepEqual(expedition.shown, []);
+        assert.equal(expedition.completions.length, 0);
+    } finally {
+        expedition.dispose();
+        northReward.dispose();
+    }
 });
 
 test('真实仓库只返回响应数据：无 ret 的商店、ret 失败、离线、非法参数和配置捐献奖励', async () => {

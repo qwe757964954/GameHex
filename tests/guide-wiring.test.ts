@@ -45,7 +45,7 @@ test('5-1：英雄卡牌页的引导启动后核对页面，队伍编辑弹窗�
 
 test('5-2：选中卡牌上报 cardSelected:<cardId>，不得硬编码 id', () => {
     const src = read('assets/script/app/bootstrap/card/CardPopupComposition.ts');
-    assert.match(src, /state\.phase === 'ready'[\s\S]*reportGuideComplete\('cardSelected', state\.cardId\)/);
+    assert.match(src, /state\.phase === CardUpgradePhase\.Ready[\s\S]*reportGuideComplete\('cardSelected', state\.cardId\)/);
     assert.doesNotMatch(read('assets/script/app/bootstrap/main/MainPageComposition.ts'), /reportGuideComplete\('cardSelected'/);
     // 硬编码 68001 等于把判据搬进代码：表里换英雄后代码不会跟着变
     assert.doesNotMatch(src, /reportGuideComplete\('cardSelected',\s*68001\)/);
@@ -164,7 +164,7 @@ test('回到主页面：引导要等领地页首帧（第 23 条）', () => {
         '缺「等地图首帧」的闸门：5-1 会在章节地图出来之前就渲染');
     assert.match(src, /\|\| waitingForMap/, '闸门必须真的接进 view.hide() 那条分支，写了不用等于没做');
     assert.match(src, /this\.listen\(TerritoryViewEvent\.Presented, this\.onTerritoryPresented\)/);
-    assert.match(src, /if \(source === this\.territoryView\) this\.markMapPresented\(\)/,
+    assert.match(src, /private onTerritoryPresented\(\): void \{\s*this\.markMapPresented\(\);/,
         '必须认领地页首帧的 presented 事件（那是 state.ready && map && progress 都到位的时刻）');
     assert.match(src, /private markMapPresented\(\): void/, 'presented 与兜底计时要走同一个幂等入口');
     // 兜底：章节数据永远拉不下来时不能把整条引导钉死（与 MainTabHost 首屏兜底同一个思路）。

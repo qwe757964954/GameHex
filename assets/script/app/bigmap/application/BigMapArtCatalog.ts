@@ -29,13 +29,18 @@ export function toBigMapArtPath(path: string): string {
 /** `bigmap` 分包概念根目录（具体打包条目由 `BundleCatalog.ts` 维护）。 */
 export const BIGMAP_CONCEPT_ROOT = 'image/concept';
 /**
- * 基地地皮切片（草地 / 橙色台面六边形，128×126、台面 95 高）。
+ * 基地地皮切片：直接复用对局的**白色**六边格蒙版 `hex_flat`（130×119 画布 / 面 123×90）。
  *
- * 与领地页共用这两张图（2026-12-02 换图，原 126×117）—— 改图两处一起变，尺寸别只改一边。
+ * 2026-12-07 用户口径：「格子跟战斗格子一样，使用扁平的格子，不使用立体的格子」，
+ * 随后追加「试试用游戏的白色透明格子，不是基于当前的图片去调试」——
+ * 基地不再生成/使用草地派生图，改为和局内同一张 `hex_flat`：运行时染成白色、alpha 80
+ * （见 `BIGMAP_BASE_TILE_FILL_ALPHA`），六边格之间保留 1px 缝，沙地底图从缝里透出来就是格线。
+ * 领地章节页仍用 2.5D 的 `img_land_01` / `img_land_02`（`TerritoryPageAssets`），两边不要互相改回。
  * 资源位于首包 `resources/image/buildings/`，与 `BIGMAP_TILED_BG_ART` 平铺底图叠用；
  * 绘图尺寸常量见 `BigMapBasePresentation.ts`（`BIGMAP_BASE_TILE_IMAGE_WIDTH` / `HEIGHT`）。
  */
-export const BIGMAP_BASE_TILE_GRASS = 'image/buildings/img_land_01';
+export const BIGMAP_BASE_TILE_GRASS = 'image/buildings/hex_flat';
+/** 基地泥土地皮：暂未使用，保留原 2.5D 图不参与基地绘制。 */
 export const BIGMAP_BASE_TILE_DIRT = 'image/buildings/img_land_02';
 
 /**

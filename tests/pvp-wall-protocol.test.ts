@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type * as PvpWallService from '../assets/script/app/battle/PvpWallService';
-import { NetRequestStatus } from '../assets/script/core/types/NetResult';
-import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
+import { NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';
 import type { IGameRequestOptions } from '../assets/script/app/net/RequestGuard';
 import type { RequestMsg } from '../assets/script/framework/net/RequestMsg';
 import { ProtoCoder } from '../assets/script/framework/net/ProtoCoder';
@@ -27,7 +26,7 @@ function harness(send: (request: WallRequest) => Promise<boolean>) {
         modules: {
             '/RequestMsg': requestModule.exports,
             '/GameNet': { GameNet: { instance: transport } },
-            '/NetResult': { NetRequestStatus },
+            '/RequestGuard': { NetRequestStatus },
         },
     });
     assert.deepEqual(loaded.unresolved, []);

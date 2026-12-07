@@ -19,8 +19,13 @@ import {
 } from './ChestTypes';
 
 import { READ_TIMEOUT_MS_SLOW as READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-import { NetRequestStatus } from '../../core/types/NetResult';
-type Result = 'ok' | 'offline' | 'failed' | 'protocol-missing' | 'busy' | 'activation-blocked';
+import { NetRequestStatus } from '../net/RequestGuard';
+export enum NewTreasureExtraResult {
+    ProtocolMissing = 'protocol-missing',
+    Busy = 'busy',
+    ActivationBlocked = 'activation-blocked',
+}
+type Result = NetRequestStatus | NewTreasureExtraResult;
 type TreasureInfo = CmdNewTreasureInfo;
 type ChestChangeListener = (slots: readonly IChestSlotData[]) => void;
 
@@ -194,13 +199,13 @@ export class NewTreasureRepository {
         return out;
     }
 
-    async load(caller: object, onChange: ChestChangeListener): Promise<'ok' | 'offline' | 'failed'> {
+    async load(caller: object, onChange: ChestChangeListener): Promise<NetRequestStatus> {
         this.changeListener = onChange;
         if (!this.isListening) {
             GameNet.instance.addEvent(TREASURE_BROADCAST, this.eventCaller, this.onBroadcast);
             this.isListening = true;
         }
-        if (this.isLoading) return 'ok';
+        if (this.isLoading) return NetRequestStatus.Ok;
         this.isLoading = true;
         try {
             await this.loadConfig();
@@ -210,18 +215,18 @@ export class NewTreasureRepository {
                     received.value = true;
                 }), { timeoutMs: READ_TIMEOUT_MS, tag: 'NewTreasure' });
             if (status !== NetRequestStatus.Ok) return status;
-            return received.value ? 'ok' : 'failed';
+            return received.value ? NetRequestStatus.Ok : NetRequestStatus.Failed;
         } catch (error) {
             console.warn('[NewTreasure] 加载宝箱队列失败', error);
-            return 'failed';
+            return NetRequestStatus.Failed;
         } finally {
             this.isLoading = false;
         }
     }
 
     async activate(index: number): Promise<Result> {
-        if (!this.isValidIndex(index)) return 'failed';
-        if (!this.slots[index - 1].canActivate) return 'activation-blocked';
+        if (!this.isValidIndex(index)) return NetRequestStatus.Failed;
+        if (!this.slots[index - 1].canActivate) return NewTreasureExtraResult.ActivationBlocked;
         return this.withPendingAction('activate', async () => {
             let updated = false;
             const request = new RequestNewTreasureActivate({ index }, undefined, (rsp) => {
@@ -237,7 +242,7 @@ export class NewTreasureRepository {
     }
 
     async fastOpen(index: number): Promise<Result> {
-        if (!this.isValidIndex(index)) return 'failed';
+        if (!this.isValidIndex(index)) return NetRequestStatus.Failed;
         return this.withPendingAction(`${index}:fastOpen`, async () => {
             let succeeded = false;
             const request = new RequestNewTreasureFastOpen({ index }, undefined, (rsp) => {
@@ -253,7 +258,7 @@ export class NewTreasureRepository {
     }
 
     async open(index: number): Promise<Result> {
-        if (!this.isValidIndex(index)) return 'failed';
+        if (!this.isValidIndex(index)) return NetRequestStatus.Failed;
         return this.withPendingAction(`${index}:open`, async () => {
             let succeeded = false;
             let hasProtocol = true;
@@ -269,7 +274,7 @@ export class NewTreasureRepository {
                 request.allowRetry = false;
                 return request;
             }, { timeoutMs: WRITE_TIMEOUT_MS, tag: 'NewTreasure' });
-            return hasProtocol ? this.settledResult(result, succeeded) : 'protocol-missing';
+            return hasProtocol ? this.settledResult(result, succeeded) : NewTreasureExtraResult.ProtocolMissing;
         });
     }
 
@@ -283,8 +288,8 @@ export class NewTreasureRepository {
 
     /** `send` 的结论 + 响应是否真的改到数据 → 对外 `Result`；网络层失败原样透出。 */
     private settledResult(result: Result, applied: boolean): Result {
-        if (result !== 'ok') return result;
-        return applied ? 'ok' : 'failed';
+        if (result !== NetRequestStatus.Ok) return result;
+        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
     private async send<Req, Rsp>(request: RequestMsg<Req, Rsp>, timeoutMs: number): Promise<Result> {
@@ -292,7 +297,7 @@ export class NewTreasureRepository {
     }
 
     private async withPendingAction(key: string, perform: () => Promise<Result>): Promise<Result> {
-        if (this.pendingActions.has(key)) return 'busy';
+        if (this.pendingActions.has(key)) return NewTreasureExtraResult.Busy;
         this.pendingActions.add(key);
         try {
             return await perform();

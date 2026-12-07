@@ -54,8 +54,7 @@ function fixture() {
             }),
         },
     });
-    EventMgr.instance.on(LeagueCreateEvent.Output, (output: LeagueCreateOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LeagueCreateEvent.Output, (output: LeagueCreateOutput) => {
         switch (output.kind) {
             case 'render':
                 states.push({ ...output.state });

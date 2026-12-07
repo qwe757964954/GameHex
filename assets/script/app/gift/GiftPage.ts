@@ -19,11 +19,12 @@ import { RechargeTotalView, type IRechargeTotalChestPresent, type IRechargeTotal
 import { rechargeActivityRepository } from './RechargeActivityRepository';
 import { pickBoxActivity, RECHARGE_TAB } from './RechargeActivityTable';
 import { dailyButtonKey } from './RechargeDailyTable';
+import { RechargeStageState } from './RechargeDailyStage';
 import { rechargeDailyRepository } from './RechargeDailyRepository';
 import type { IGiftSlotFrame } from './GiftRewardSlot';
-import { collectGiftRewardResIds, discountTextOf, GIFT_CURRENCY_RES_ID, GIFT_MAIN_TABS, giftBuyButtonOf, giftShopStateOf, limitTextOf, listGiftOfType, listSubTabs, sortGiftRows, type IGiftShopRow, type GiftMainTabKey } from './GiftTable';
+import { collectGiftRewardResIds, discountTextOf, GIFT_CURRENCY_RES_ID, GIFT_MAIN_TABS, giftBuyButtonOf, giftShopStateOf, limitTextOf, listGiftOfType, listSubTabs, sortGiftRows, type IGiftShopRow, GiftMainTabKey, GiftShopState } from './GiftTable';
 import { GIFT_TEXTS, RECHARGE_TEXTS } from './GiftTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -67,7 +68,7 @@ export class GiftPage extends PopupBase {
 
     private snapshot: IGiftSnapshot | null = null;
 
-    private selectedTab: GiftMainTabKey = 'special';
+    private selectedTab: GiftMainTabKey = GiftMainTabKey.Special;
 
     /** 当前子页签（`giftShop.type`）；`0` 表示尚未选择。 */
     private selectedType = 0;
@@ -137,7 +138,7 @@ export class GiftPage extends PopupBase {
 
     protected async onOpen(): Promise<void> {
         this.busy = false;
-        this.selectedTab = 'special';
+        this.selectedTab = GiftMainTabKey.Special;
         this.selectedType = 0;
         // 两个充值页的选择也复位（面板是复用的，不复位会停在上次的档位 / 页签）。
         this.selectedDailyRound = 1;
@@ -185,8 +186,8 @@ export class GiftPage extends PopupBase {
 
         this.ensureViews();
         this.presentTabButtons();
-        const isSpecial = this.selectedTab === 'special';
-        const isDaily = this.selectedTab === 'daily';
+        const isSpecial = this.selectedTab === GiftMainTabKey.Special;
+        const isDaily = this.selectedTab === GiftMainTabKey.Daily;
         this.specialView.node.active = isSpecial;
         this.totalViewNode.active = !isSpecial && !isDaily;
         this.dailyViewNode.active = isDaily;
@@ -256,7 +257,7 @@ export class GiftPage extends PopupBase {
             title: row.desc,
             limitText: limitTextOf(buyTimes, row.limit),
             discountText: discountTextOf(row.discount),
-            soldOut: giftShopStateOf(row, buyTimes) === 'soldOut',
+            soldOut: giftShopStateOf(row, buyTimes) === GiftShopState.SoldOut,
             buyText: buy.text,
             showIcon: buy.showIcon,
             currencyFrame,
@@ -407,7 +408,9 @@ export class GiftPage extends PopupBase {
             days: acc.days,
             label: RechargeDailyView.accStageLabel(acc.days),
             // 已领 > 达标未领 > 未达标（`accProgress` 已在 `buildRoundView` 里 clamp 到总天数）
-            state: acc.taken ? 'taken' : (selected.accProgress >= acc.days ? 'claimable' : 'locked'),
+            state: acc.taken
+                ? RechargeStageState.Taken
+                : (selected.accProgress >= acc.days ? RechargeStageState.Claimable : RechargeStageState.Locked),
             qualityFrame: this.qualityFrameOfRes(snapshot.items, acc.reward.resId, qualityFrames),
             iconFrame: this.iconFrames.get(acc.reward.resId) ?? null,
         }));

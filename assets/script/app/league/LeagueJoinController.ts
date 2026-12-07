@@ -10,7 +10,7 @@ import {
     type ILeagueUnionView,
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 export type ILeagueJoinRepository = Pick<
     ILeagueRepository,
@@ -172,6 +172,6 @@ export class LeagueJoinController extends ControllerBase {
     }
 
     private emitOutput(output: LeagueJoinOutputEvent): void {
-        EventMgr.instance.emit(LeagueJoinEvent.Output, output, this);
+        EventMgr.instance.emit(LeagueJoinEvent.Output, output);
     }
 }

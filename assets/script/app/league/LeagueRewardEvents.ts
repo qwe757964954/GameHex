@@ -1,9 +1,25 @@
 import type { LeagueRequestResult } from './LeagueRepository';
 
+export interface ILeagueRewardChannel {
+    readonly intent: string;
+    readonly output: string;
+    readonly completed: string;
+}
+
+function rewardChannel(scope: string): ILeagueRewardChannel {
+    return {
+        intent: `league-reward:${scope}:intent`,
+        output: `league-reward:${scope}:output`,
+        completed: `league-reward:${scope}:completed`,
+    };
+}
+
 export const LeagueRewardEvent = {
-    Intent: 'league-reward:intent',
-    Output: 'league-reward:output',
-    Completed: 'league-reward:completed',
+    Store: rewardChannel('store'),
+    Discount: rewardChannel('discount'),
+    Task: rewardChannel('task'),
+    NorthReward: rewardChannel('north-reward'),
+    NorthExpedition: rewardChannel('north-expedition'),
 } as const;
 /** LeagueRewardOutput 的 kind 取值。 */
 export enum LeagueRewardOutput {
@@ -12,7 +28,6 @@ export enum LeagueRewardOutput {
 
 
 
-/** 来源为产生输出的联盟奖励控制器。 */
 export type LeagueRewardOutputEvent = {
     readonly kind: LeagueRewardOutput.Reward;
     readonly rewards: CmdGoods[];

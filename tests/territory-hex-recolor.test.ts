@@ -47,6 +47,7 @@ function viewClass(): any {
 }
 
 class StubSprite {
+    static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 };
     enabled = true;
     spriteFrame: any = null;
     trim = true;
@@ -65,6 +66,8 @@ class StubNode {
     name: string;
     isValid = true;
     active = true;
+    layer = 0;
+    parent: StubNode | null = null;
     scale = { x: 1, y: 1, z: 1 };
     children: StubNode[] = [];
     private readonly comps = new Map<unknown, any>();
@@ -74,7 +77,17 @@ class StubNode {
     }
 
     setParent(parent: StubNode): void {
-        parent.children.push(this);
+        this.parent = parent;
+        if (parent.children.indexOf(this) < 0) parent.children.push(this);
+    }
+
+    setSiblingIndex(index: number): void {
+        const parent = this.parent;
+        if (!parent) return;
+        const from = parent.children.indexOf(this);
+        if (from < 0) return;
+        parent.children.splice(from, 1);
+        parent.children.splice(Math.max(0, Math.min(index, parent.children.length)), 0, this);
     }
 
     getChildByName(name: string): StubNode | null {
@@ -101,9 +114,9 @@ class StubNode {
     }
 }
 
-const ccStub = { Node: StubNode, Sprite: StubSprite, UIOpacity: StubOpacity };
+const ccStub = { Node: StubNode, Sprite: StubSprite, UIOpacity: StubOpacity, UITransform: class {} };
 
-/** 一格的替身：格根（地皮 Sprite）+ 两个临时层，与 `createHex` 建出来的结构一致。 */
+/** 一格的替身：格根（地皮 Sprite）+ 两个**已补建过**的临时层（首次换色由视图按需补，这里直接给现成的）。 */
 function fakeHex(): {
     node: StubNode;
     ground: StubSprite;
@@ -325,15 +338,26 @@ test('play 起手就藏起格根地皮（否则满尺寸的新地皮会先闪一
     assert.equal(hex.newOpacity.opacity, 0, '新层必须从全透明起');
 });
 
-test('缺帧 / 缺临时节点 ⇒ 不播（静默降级成「直接换色」，不抛错）', () => {
+test('缺帧 ⇒ 不播；首次换色按需补建 RecolorNew / RecolorOld，之后复用', () => {
     const Recolor = viewClass();
     const recolor = new Recolor();
     const hex = fakeHex();
     assert.equal(recolor.play(hex.node, null, CLEARED), false);
     assert.equal(recolor.play(hex.node, LOCKED, null), false);
+    // 老结构（用例手搓 / prefab 被改）不再要求预建：有地皮就补两层，静默降级成「直接换色」的旧路已不需要。
     const bare = new StubNode('Hex_bare');
     bare.addComponent(StubSprite);
-    assert.equal(recolor.play(bare, LOCKED, CLEARED), false);
+    assert.equal(recolor.play(bare, LOCKED, CLEARED), true, '首次换色要按需补建两层');
+    assert.deepEqual(bare.children.map((child) => child.name), ['RecolorNew', 'RecolorOld'],
+        '兄弟序：RecolorNew 在下、RecolorOld 在上');
+    assert.equal(bare.children[0].active, false, '起手新地皮全透明 ⇒ 整层收起（起点缩小态）');
+    assert.equal(bare.children[0].scale.x, TERRITORY_HEX_RECOLOR_IN_FROM_SCALE);
+    assert.equal(bare.children[1].active, true, '起手旧地皮满尺寸参与渲染');
+    // 再播一次不能重建第二套节点。
+    recolor.reset();
+    assert.equal(recolor.play(bare, LOCKED, CLEARED), true);
+    assert.equal(bare.children.filter((child) => child.name === 'RecolorNew').length, 1);
+    recolor.reset();
     assert.equal(recolor.playingCount, 0);
 });
 
@@ -431,14 +455,19 @@ test('视图只写两个临时子节点，**不许动格根**（建筑原地不�
     assert.match(body, /ground\.enabled = true/, '收口要还回来');
 });
 
-test('地图接线：建节点、判定、推进、换章复位、与翻格让位', () => {
+test('地图接线：按需建层、判定、推进、换章复位、与翻格让位', () => {
     const src = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    // ① createHex 建两个临时层，且 `RecolorOld` 必须排在 `RecolorNew` 之后（画在上面）
-    const newAt = body.indexOf('TERRITORY_HEX_RECOLOR_NEW_NODE)');
-    const oldAt = body.indexOf('TERRITORY_HEX_RECOLOR_OLD_NODE)');
-    assert.ok(newAt > 0 && oldAt > 0, 'createHex 必须建出 RecolorNew / RecolorOld 两个节点');
+    // ① 进场不预建；首次换色才补两层，且 `RecolorOld` 必须排在 `RecolorNew` 之后（画在上面）
+    assert.doesNotMatch(body, /TERRITORY_HEX_RECOLOR_(NEW|OLD)_NODE/,
+        'createHex 不该再给 400 格预建换色层');
+    const player = readFileSync('assets/script/app/territory/view/TerritoryHexRecolor.ts', 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    const newAt = player.indexOf('TERRITORY_HEX_RECOLOR_NEW_NODE, 0)');
+    const oldAt = player.indexOf('TERRITORY_HEX_RECOLOR_OLD_NODE, 1)');
+    assert.ok(newAt > 0 && oldAt > 0, '首次换色必须补建 RecolorNew / RecolorOld 两个节点');
     assert.ok(oldAt > newAt, 'RecolorOld 必须排在 RecolorNew 之后（子节点顺序 = 渲染序）');
+    assert.match(player, /setSiblingIndex\(siblingIndex\)/, '补建时要把兄弟序钉死');
     // ② 判定：帧→帧真变化 + 上一帧就可见 + 让开翻格/生成
     assert.match(body, /this\.recolorBootstrapped/, '首帧必须只做快照');
     assert.match(body, /ground\.spriteFrame !== nextFrame/, '判据是地皮帧真的变了');

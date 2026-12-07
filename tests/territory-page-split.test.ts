@@ -106,6 +106,14 @@ test('MainTerritoryMap.prefab：主城只嵌地图视图，HUD 已移除，弹�
     expectRef(objects, mapView, 'stationTextLayer', 'StationTextLayer', 'cc.Node');
     expectRef(objects, mapView, 'stationBadgeLayer', 'StationBadgeLayer', 'cc.Node');
     expectRef(objects, mapView, 'stationHitLayer', 'StationHitLayer', 'cc.Node');
+    // 云层静态根 / 云洞层 / 云块 item：三者缺一，运行时云层直接不画（2026-12-07）。
+    expectRef(objects, mapView, 'cloudRoot', 'TerritoryCloudRoot', 'cc.Node');
+    expectRef(objects, mapView, 'cloudPocketRoot', 'TerritoryCloudPocket', 'cc.Node');
+    assert.equal(
+        (mapView.cloudItemPrefab as Raw).__uuid__,
+        '1b2f5c90-d0a8-4a59-8ff8-1fe1d8ae17aa',
+        'cloudItemPrefab 必须指到 TerritoryCloudItem.prefab',
+    );
     // 底图引用（2026-10-10）：必须绑到 `MapLayer/MapBackground` 上的那个 `cc.Sprite`。
     expectRef(objects, mapView, 'mapBackground', 'MapBackground', 'cc.Sprite');
     assert.ok((mapView.stationPrefab as Raw).__uuid__, 'stationPrefab 没绑');
@@ -122,8 +130,8 @@ test('MainTerritoryMap.prefab：主城只嵌地图视图，HUD 已移除，弹�
     // 加在末尾不会打断它们的连续性 ⇒ 合批不受影响（2026-10-15 随「7/9 飘字」加）。
     assert.deepEqual(
         (objects[mapLayer]._children as Array<{ __id__: number }>).map((ref) => objects[ref.__id__]._name),
-        ['MapBackground', 'GridLayer', 'StationIconLayer', 'StationCaptionLayer', 'StationTextLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
-        'MapBackground must stay first (背景在下、格子在上)，其余同类渲染层保持连续以合批',
+        ['MapBackground', 'GridLayer', 'StationIconLayer', 'TerritoryCloudRoot', 'StationCaptionLayer', 'StationTextLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
+        'MapBackground must stay first (背景在下、格子在上)，云根压在建筑层之上、价格层之下，其余同类渲染层保持连续以合批',
     );
 
     // ③ 主城地图页只负责地图；章节 HUD 由 ArenaRoot 的主城顶栏负责。

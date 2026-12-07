@@ -50,7 +50,11 @@ export class MainTabsComposition extends ControllerBase {
         return new MainTabController(this.context, {
             assetType: Prefab,
             world: {
-                openWorld: () => BigMapEntry.shared().open(this.context.configs, { navigation: this.host, onClose: () => this.tabs.worldClosed() }),
+                openWorld: () => BigMapEntry.shared().open(this.context.configs, {
+                    parent: this.host.node,
+                    navigation: this.host,
+                    onClose: () => this.tabs.worldClosed(),
+                }),
                 closeWorld: () => BigMapEntry.shared().close(),
                 isWorldOpen: () => BigMapEntry.shared().isOpen
             },
@@ -66,8 +70,8 @@ export class MainTabsComposition extends ControllerBase {
             },
         });
     }
-    private onTabOutput(output: MainTabOutputEvent<Prefab>, source: object): void {
-        if (this.isDisposed || source !== this.tabs) return;
+    private onTabOutput(output: MainTabOutputEvent<Prefab>): void {
+        if (this.isDisposed) return;
         switch (output.kind) {
             case MainTabOutput.ShowPage:
                 this.showPage(output.page);

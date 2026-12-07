@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const folder = 'assets/bundles/main-pages/image/carddetail';
+const tabbarFolder = 'assets/resources/image/main/tabbar';
 const frame = (name: string) => JSON.parse(readFileSync(`${folder}/${name}.png.meta`, 'utf8')).subMetas.f9941.uuid;
+const tabbarFrame = (name: string) => JSON.parse(readFileSync(`${tabbarFolder}/${name}.png.meta`, 'utf8')).subMetas.f9941.uuid;
 const readPrefab = (name: string) => JSON.parse(readFileSync(`assets/bundles/main-pages/ui/card/${name}.prefab`, 'utf8'));
 const component = (prefab, node, type: string) => node._components.map(ref => prefab[ref.__id__]).find(c => c.__type__ === type);
 const named = (prefab, name: string) => prefab.find(n => n.__type__ === 'cc.Node' && n._name === name);
@@ -55,13 +57,20 @@ test('详情与单技能弹窗使用各自的蓝湖切图', () => {
 test('CardUpgrade 蓝湖切图、底部导航与属性图标接线保持完整', () => {
     const detail = readPrefab('CardUpgrade');
     const expected = {
-        Bg: 'kp_bg_02', TitleBar: 'bg_01', CloseBtn: 'btn_fanhui',
+        Bg: 'kp_bg_02',
         BtnUpgrade: 'btn_s_02', PowerBadge: 'xxk_di',
         PowerIcon: 'icon_zhanli', LevelPlaque: 'dj_bg', RowBg: 'frame_02',
     };
     for (const [name, art] of Object.entries(expected)) {
         const sprite = component(detail, named(detail, name), 'cc.Sprite');
         assert.equal(sprite._spriteFrame.__uuid__, frame(`upgrade/${art}`), name);
+        assert.equal(sprite._isTrimmedMode, false, name);
+    }
+    for (const [name, art] of Object.entries({
+        TitleBar: 'tabbar_bg', CloseBtn: 'tabbar_back', LevelTab: 'tab_bg_on', LevelEmblem: 'tab_level_on',
+    })) {
+        const sprite = component(detail, named(detail, name), 'cc.Sprite');
+        assert.equal(sprite._spriteFrame.__uuid__, tabbarFrame(art), name);
         assert.equal(sprite._isTrimmedMode, false, name);
     }
     for (const [name, art] of Object.entries({
@@ -111,7 +120,7 @@ test('CardUpgrade 按蓝湖标注校准字体、基线与列表行宽', () => {
     assert.equal(desc._fontFamily, 'Microsoft YaHei');
     assert.equal(transform('DescLabel')._contentSize.width, 514);
     assert.equal(transform('Row0')._contentSize.height, 61);
-    assert.equal(component(detail, named(detail, 'LevelTab'), 'cc.Sprite')._spriteFrame.__uuid__, frame('upgrade/btn_s_02'));
+    assert.equal(component(detail, named(detail, 'LevelTab'), 'cc.Sprite')._spriteFrame.__uuid__, tabbarFrame('tab_bg_on'));
     const layout = named(detail, 'Layout');
     const order = layout._children.map(ref => detail[ref.__id__]._name);
     assert.ok(order.indexOf('BodyPaper') < order.indexOf('TopRegion'));

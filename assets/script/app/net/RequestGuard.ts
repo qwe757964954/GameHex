@@ -174,6 +174,13 @@ export interface IGameRequestOptions {
 export interface IGameRequestResultOptions<TResponse, TResult> extends IGameRequestOptions {
     readonly event: string;
     readonly decode: (response: TResponse) => TResult | null;
+    /**
+     * 结果发布前的传输层结论：`server_error` 表示服务端已用 `CmdTips` 提示过原因。
+     *
+     * 业务层据此区分「服务端拒绝」与「超时 / 离线」——前者不再补客户端失败文案。
+     * 与 `publish` 同一次同步调用栈，回调里写入的状态在事件处理器里立即可读。
+     */
+    readonly onFailure?: (failure: string | null) => void;
 }
 
 /** 主动取消会结束等待，并阻止该请求发布结果。 */
@@ -185,8 +192,18 @@ export function sendGameRequestResult<TResponse, TResult>(
 ): CancellableRequest<TResult | null> {
     let cancelled = false;
     let response: TResponse | null = null;
+    let failure: string | null = null;
     const status: Promise<GameRequestStatus> & { cancel?: () => void } = make
-        ? sendGameRequest(net, () => make(value => { response = value; }), options)
+        ? sendGameRequest(net, () => {
+            const message = make(value => { response = value; });
+            // 传输层失败原因（server_error / timeout / cancelled / send fail）在 onReject 时先回填再 resolve(false)。
+            if (message !== null && typeof message === 'object') {
+                (message as { fErrorCallback?: (reason: string | null) => void }).fErrorCallback = (reason) => {
+                    failure = reason;
+                };
+            }
+            return message;
+        }, options)
         : Promise.resolve(NetRequestStatus.Failed);
     const result = status.then(outcome => {
         if (cancelled) return null;
@@ -195,6 +212,11 @@ export function sendGameRequestResult<TResponse, TResult>(
             if (outcome === NetRequestStatus.Ok && response !== null) value = options.decode(response);
         } catch (error) {
             console.warn(`[${options.tag ?? 'Request'}] 响应解析失败`, error);
+        }
+        try {
+            options.onFailure?.(failure);
+        } catch (error) {
+            console.error(`[${options.tag ?? 'Request'}] 失败原因处理异常`, error);
         }
         try {
             publish(options.event, value);

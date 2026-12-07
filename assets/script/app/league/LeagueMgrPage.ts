@@ -26,7 +26,7 @@ import {
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 

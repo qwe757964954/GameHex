@@ -4760,6 +4760,7 @@ message SlgGameCameRoleInfo {
   required uint32 defenseHp = 5; // 血量
   required uint32 pos       = 6; // 所在格子
   required uint32 buildLevel = 7;// 建筑等级
+  optional uint32 buildSkin  = 8;// 建筑皮肤
 }
 
 //slg玩法 游戏信息

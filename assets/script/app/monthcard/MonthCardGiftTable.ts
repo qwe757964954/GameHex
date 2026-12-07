@@ -53,7 +53,11 @@ export interface IMonthCardGiftState {
 }
 
 /** 条目三态：未购买 / 可领取 / 续费。 */
-export type MonthCardGiftPhase = 'unbought' | 'claimable' | 'renew';
+export enum MonthCardGiftPhase {
+    Unbought = 'unbought',
+    Claimable = 'claimable',
+    Renew = 'renew',
+}
 
 /** 一次界面刷新的全部数据。 */
 export interface IMonthCardGiftSnapshot {
@@ -294,9 +298,9 @@ export function buildStates(
 
 /** 三态判定。 */
 export function phaseOf(bought: boolean, hasDayReward: boolean, claimedToday: boolean): MonthCardGiftPhase {
-    if (!bought) return 'unbought';
-    if (hasDayReward && !claimedToday) return 'claimable';
-    return 'renew';
+    if (!bought) return MonthCardGiftPhase.Unbought;
+    if (hasDayReward && !claimedToday) return MonthCardGiftPhase.Claimable;
+    return MonthCardGiftPhase.Renew;
 }
 
 export function layoutDyOf(type: number): number {

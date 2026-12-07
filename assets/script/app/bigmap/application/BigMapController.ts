@@ -2,7 +2,7 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BATTLE_START_SETTLED, type IZCSlgBattleType, type ZCBattleStart } from '../../battle/BattleStartModel';
-import { requestBattleStart } from '../../battle/BattleStartService';
+import { requestBattleStart, type IBattleStartRequest } from '../../battle/BattleStartService';
 import { GameNet } from '../../net/GameNet';
 import { BIGMAP_BATTLE_TEXT } from '../model/BigMapBattle';
 import { BigMapOccupantKind, bigMapOccupantOf } from '../model/BigMapWorld';
@@ -40,10 +40,15 @@ export interface IBigMapControllerOptions {
 /** 唯一的事件编排入口：网络/Model/UI → 状态变更 → 展示事件。 */
 export class BigMapController extends ControllerBase {
     private pendingBattleType: IZCSlgBattleType | null = null;
+    /** 当前在途开战请求：`failure` 用来区分「服务端已提示」与「超时/离线」。 */
+    private battleRequest: IBattleStartRequest | null = null;
     private visibleCampIds: readonly number[] = [];
     private visibleCampRefreshPending = false;
     /** 上一轮可见据点查询的时间戳（限速用；`-Infinity` = 还没发过，首轮立即发）。 */
     private lastVisibleRefreshAt = -Infinity;
+    /** 最近一次发布对应的数据版本与秒刻度：500ms 时钟按它去重。 */
+    private lastPublishedVersion = -1;
+    private lastPublishedSecond = -Infinity;
     private ui: { -readonly [K in keyof IBigMapUiState]: IBigMapUiState[K] } = {
         mode: BigMapMode.World, selectedCityId: 0, selectedMonsterId: 0, selectedPlotHexId: -1, selectedBaseHexId: -1,
         pendingBuildingId: 0, pendingMoveInstanceId: 0, baseActionPending: false,
@@ -103,6 +108,8 @@ export class BigMapController extends ControllerBase {
         this.publish();
     }
     private publish(): void {
+        this.lastPublishedVersion = this.model.refreshVersion;
+        this.lastPublishedSecond = Math.floor((this.options.now ?? Date.now)() / 1000);
         EventMgr.instance.emit(BigMapViewEvent.Render, { state: this.snapshot });
     }
     private command(command: BigMapViewCommandEvent): void {
@@ -333,9 +340,10 @@ export class BigMapController extends ControllerBase {
         try {
             this.resources.sessionAssets.pauseWarmup?.();
             this.pendingBattleType = target.battleType;
-            void requestBattleStart(target.battleType, [String(target.targetConfigId)]);
+            this.battleRequest = requestBattleStart(target.battleType, [String(target.targetConfigId)]);
         } catch {
             this.pendingBattleType = null;
+            this.battleRequest = null;
             this.ui.baseActionPending = false;
             this.model.finishBattleRequest();
             this.feedback({ ok: false, message: BIGMAP_BATTLE_TEXT.failed });
@@ -345,13 +353,17 @@ export class BigMapController extends ControllerBase {
     private onBattleStartSettled(battle: ZCBattleStart | null): void {
         const battleType = this.pendingBattleType;
         if (battleType === null) return;
+        //服务端拒绝时 `CmdTips` 已经弹过原因（体力/城池状态等），这里不再补第二条通用失败提示；
+        //超时 / 离线没有服务端文案，仍要本地兜底。
+        const rejected = this.battleRequest?.failure === 'server_error';
         this.pendingBattleType = null;
+        this.battleRequest = null;
         this.ui.baseActionPending = false;
         this.ui.enteringBattle = !!battle;
         this.model.finishBattleRequest();
         if (battle) {
             EventMgr.instance.emit(BIGMAP_BATTLE_READY, { battle, battleType } satisfies IBigMapBattleReady);
-        } else {
+        } else if (!rejected) {
             this.feedback({ ok: false, message: BIGMAP_BATTLE_TEXT.failed });
         }
     }
@@ -428,7 +440,9 @@ export class BigMapController extends ControllerBase {
         if (this.ui.mode === BigMapMode.World && !this.ui.enteringBattle && this.visibleCampRefreshPending) {
             void this.refreshVisibleCamps();
         }
-        this.publish();
+        //倒计时按秒变，数据没变时不重复全量构视图 / 全量重绘。
+        const second = Math.floor((this.options.now ?? Date.now)() / 1000);
+        if (this.model.refreshVersion !== this.lastPublishedVersion || second !== this.lastPublishedSecond) this.publish();
     }
     private refreshVisibleCamps(): Promise<void> {
         //限速：距上一轮不足 1s 时只更新集合、不发请求 —— `pending` 保持 true，
@@ -444,6 +458,7 @@ export class BigMapController extends ControllerBase {
         // 先断输入，再释放作用域（由共享或各自 ResourceScope 幂等收尾，不再手写 isDisposed 防重入）。
         this.releaseInputs();
         this.pendingBattleType = null;
+        this.battleRequest = null;
         this.model.dispose();
         super.dispose();
     }

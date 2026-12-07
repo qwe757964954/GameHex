@@ -1,4 +1,5 @@
 import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
+import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
 import { mapInputWithProjection } from './helpers/territory-map-view-sandbox';
 import * as mvcEvents from '../assets/script/app/territory/application/TerritoryEvents';
 /**
@@ -37,6 +38,7 @@ import {
 } from '../assets/script/core/hex/ShakePresentation';
 // ⚠️ 两个都按**真模块** import（不是源码文本）：这一条要证明的是「对局侧转发的就是 core 那一份」。
 import * as shakeCore from '../assets/script/core/hex/ShakePresentation';
+import * as hexGridLayoutModule from '../assets/script/core/hex/HexGridLayout';
 import * as zcdsUtil from '../assets/script/app/zcds/view/ZCGameViewUtil';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
@@ -236,7 +238,9 @@ function makeMapView() {
                 };
             }
             if (id.endsWith('/HexGridLayout')) {
-                return { HEX_GRID_CONTENT_LIFT: 12.5, HEX_GRID_IMAGE_WIDTH: 130, HEX_GRID_IMAGE_HEIGHT: 119 };
+                // 给**真模块**：视图新增 `HEX_GRID_FACE_CENTER_LIFT`（格面框落点）后，
+                // 手写桩少了它就会写成 `setPosition(0, undefined, 0)` ⇒ 静默 NaN。
+                return hexGridLayoutModule;
             }
             // `bottomAnchor` 判定（69008~69015 底部对齐）由 TerritoryMapView 调用，
             // 桩里必须给函数，否则 `undefined is not a function`；本夹具只关心抖动 ⇒ 恒 false。
@@ -251,7 +255,6 @@ function makeMapView() {
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
             // 喷发粒子（2026-10-16 row17）：夹具只关心建筑抖动，给个空壳即可。
             if (id === './TerritoryGainBurst') return {
-                TERRITORY_GAIN_BURST_NODE: 'GainBurst',
                 TerritoryGainBurst: class {},
             };
             if (id.endsWith('/TerritoryResourceGain')) {
@@ -330,6 +333,9 @@ function makeMapView() {
                     height: layout.height,
                 }),
             };
+            // 相机缩放（第 126 批）：合并 / 夹取 / 锚点钉住都是零 `cc` 纯函数 ⇒ 给**真模块**
+            // （桩里抄一份区间就会出现"改了两处只改一处也绿"）。
+            if (id.endsWith('/TerritoryMapZoom')) return territoryMapZoomModule;
             // 开箱表演 / 点击反馈（2026-10-22）：`TerritoryMapView` 新增的两个表现层，
             // 与本用例关注的渲染分支无关 ⇒ 给空壳（它们的曲线在 `territory-chest-animation`
             // / `territory-tap-feedback` 里单独测）。

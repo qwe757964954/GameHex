@@ -28,13 +28,14 @@ import {
 import type { ITerritoryCellState } from '../model/TerritoryCellBitSet';
 import { territoryRevealedCells } from '../model/TerritoryCellReveal';
 import { territoryPreviewCells } from '../model/TerritoryPreview';
+import type { ITerritoryPreviewRule } from '../model/TerritoryPreviewConfig';
 import { type ITerritoryGrantedReward, readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
 import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, initializeTerritoryIdleRewards, TERRITORY_SILVER_RES_ID } from '../model/TerritoryIdleReward';
 import { type TerritoryMapConfig, type TerritorySite, configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, TERRITORY_SILVER_CHEST_REWARD_ID } from '../model/TerritoryMapConfig';
 import { type ITerritoryMapLayout, buildTerritoryMapLayout } from '../model/TerritoryMapLayout';
 import { territoryPatrolAnchorCell } from '../model/TerritoryMonsterPatrol';
 import { type ITerritoryMonsterBox, withTerritoryMonsterBox } from '../model/TerritoryMonsterBox';
-import { territoryPrerequisiteText } from '../model/TerritoryPrerequisite';
+import { type ITerritoryPrerequisiteFocus, territoryPrerequisiteFocus } from '../model/TerritoryPrerequisite';
 import { type TerritoryProgressData, TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
 import { buildTerritoryMonsterBoxDetail, type ITerritoryMonsterBoxAttempt, type ITerritoryMonsterBoxDetailContent } from '../model/TerritoryMonsterBoxDetail';
 import { type ITerritoryMonsterBoxGroup, gradeByLevelIdOf, lowestGradeOf } from '../model/TerritoryMonsterBoxConfig';
@@ -44,7 +45,7 @@ import {
     type ITerritoryMonsterBoxSettleReadout,
 } from '../model/TerritoryMonsterBoxSettle';
 import type { TerritoryGuardMonster } from '../model/TerritoryCampaignConfig';
-import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure } from '../model/TerritoryRequestStatus';
+import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure, TerritoryRequestStatus, type TerritoryRequestTransportFailure } from '../model/TerritoryRequestStatus';
 import { WRITE_TIMEOUT_MS } from '../../net/Timeouts';
 import type {
     TerritoryBattleRecord,
@@ -101,6 +102,12 @@ export interface ITerritoryChapterBundle {
          * 可选：老夹具 / 老 bundle 不带 ⇒ 每条按 1 件算。
          */
         readonly itemBoxItemCounts?: ReadonlyMap<number, number>;
+        /**
+         * `territoryPreview`（地块预告表）的全部规则。
+         *
+         * 可选：老夹具 / 老 bundle 不带 ⇒ 回退「第 1 关 + 全部首领」的旧推导。
+         */
+        readonly previewRules?: readonly ITerritoryPreviewRule[];
     };
     readonly art: ITerritoryBattleArt;
 }
@@ -112,7 +119,7 @@ export interface ITerritoryChapterLoader {
 }
 
 /** 写请求的发送结果：只描述「有没有发出去」，不携带回包。 */
-export type TerritorySendStatus = 'ok' | 'offline' | 'failed';
+export type TerritorySendStatus = TerritoryRequestStatus.Ok | TerritoryRequestTransportFailure;
 
 /** 写回包没到 / 没发出去时，回灌给 Model 的失败态（成功态是各协议的 result）。 */
 export interface ITerritoryWriteFailure {
@@ -398,6 +405,9 @@ const EMPTY_GUARD_MONSTERS: ReadonlyMap<number, readonly TerritoryGuardMonster[]
 
 /** 没有 `itemBoxPro` 时的空表（老 bundle / 老夹具）：每条奖励按 1 件折算。 */
 const EMPTY_ITEM_BOX_ITEM_COUNTS: ReadonlyMap<number, number> = new Map();
+
+/** 没有地块预告表（老 bundle / 老夹具）：`TerritoryPreview` 据此回退旧推导。 */
+const EMPTY_PREVIEW_RULES: readonly ITerritoryPreviewRule[] = [];
 
 export interface ITerritoryModelPorts {
     readonly loader: ITerritoryChapterLoader;
@@ -692,6 +702,12 @@ interface ITerritoryChapterContext {
     readonly monsterGroupByLevelId: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
     /** 道具箱 `boxResId → 开出几件`：巡逻宝箱胜利读条把「箱」折成「件」用（老夹具为空 ⇒ 按 1 件）。 */
     readonly itemBoxItemCounts: ReadonlyMap<number, number>;
+    /**
+     * `territoryPreview`（地块预告表）：提前露出哪几格、等谁解锁。
+     *
+     * 空数组 = 没配表 ⇒ `model/TerritoryPreview` 回退「第 1 关 + 全部首领」的旧推导。
+     */
+    readonly previewRules: readonly ITerritoryPreviewRule[];
     readonly layout: ITerritoryMapLayout;
     readonly art: ITerritoryBattleArt;
     readonly playerCardCount: number;
@@ -728,7 +744,13 @@ export type TerritoryModelOutputEvent =
      * 玩家主动切章（点章节按钮 / 章节选择弹窗）⇒ 页面播「镜头上移、新章居中」的转场。
      * 自动推进不发这条（见 `announceChapterSwitch`）。
      */
-    | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number };
+    | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number }
+    /**
+     * 镜头挪到这一格。当前唯一发出者：点击时前置没满足 ⇒ 指着卡住你的那格。
+     *
+     * `notice` = 到位后再抖一下（视图侧选宝箱跳 / 地块整块抖）。回城 / 快速寻敌不带它。
+     */
+    | { readonly kind: TerritoryModelOutput.FocusCell; readonly cellId: number; readonly notice?: boolean };
 
 function getMonsterBoxFailStorage(): { getItem(k: string): string | null; setItem(k: string, v: string): void } | null {
     try {
@@ -1735,7 +1757,20 @@ export class TerritoryModel {
         const wallet = chapter.saveState.wallet;
         const check = progress.checkUnlock(site.cellId, Number.MAX_SAFE_INTEGER);
         if (!check.ok) {
-            if ('reason' in check && !silent) this.showTip(this.unlockBlockTip(check.reason, site));
+            if ('reason' in check && !silent) {
+                // 前置没满足 ⇒ 除提示外，还要把镜头指到**卡住你的那一格**（2026-12-07 需求：
+                // 「镜头移动到对应的地块，并将其居中；播放对应的宝箱抖动动画或地块抖动动画」）。
+                // 只有这一种 reason 有"对应的格"：战力不足 / 在探索 / 已占领 / 缺钱都指不出目标。
+                const focus = check.reason === TERRITORY_TEXTS.prerequisiteNotOwned
+                    ? this.prerequisiteFocus(site)
+                    : null;
+                this.showTip(focus?.text || this.unlockBlockTip(check.reason, site));
+                // `silent` 的调用方是 `buildState`（每秒判「哪些格显示成可解锁」）⇒ 不能发命令，
+                // 否则镜头会被状态刷新一直拽走。
+                if (focus) {
+                    this.publish({ kind: TerritoryModelOutput.FocusCell, cellId: focus.cellId, notice: true });
+                }
+            }
             return false;
         }
         const shortfall = wallet.silver < site.unlock.silverCost ? TERRITORY_TEXTS.silverNotEnough
@@ -1761,18 +1796,28 @@ export class TerritoryModel {
     /**
      * 「先打完 1-1 关卡」还是「先把宝箱点开」—— 拼给玩家看的那一句。
      *
-     * 只负责取数据（未满足的前置格 + 地图 + 关卡表），拼法与口径全在
-     * `model/TerritoryPrerequisite.territoryPrerequisiteText`（纯函数，按真数据单测）。
+     * 只负责取数据（未满足的前置格 + 地图 + 关卡表），选哪一格 / 拼法与口径全在
+     * `model/TerritoryPrerequisite.territoryPrerequisiteFocus`（纯函数，按真数据单测）。
      * 叫不出名字（前置是不属于任何站点的普通地块）⇒ 退回通用文案。
      */
     private prerequisiteBlockText(target: TerritorySite): string {
+        const focus = this.prerequisiteFocus(target);
+        return focus?.text || TERRITORY_TEXTS.prerequisiteNotOwned;
+    }
+
+    /**
+     * 点击被前置挡住时该指的那一格（文案 + 镜头 + 抖动形态一次算好）。
+     *
+     * 与 {@link prerequisiteBlockText} 同源：同一个纯函数、同一份 未满足前置格 列表，
+     * 所以「提示说哪一关」与「镜头飞到哪一格」永远是同一格。
+     */
+    private prerequisiteFocus(target: TerritorySite): ITerritoryPrerequisiteFocus | null {
         const progress = this.progress;
         const map = this.map;
-        if (!progress || !map) return TERRITORY_TEXTS.prerequisiteNotOwned;
-        const text = territoryPrerequisiteText(
+        if (!progress || !map) return null;
+        return territoryPrerequisiteFocus(
             progress.prerequisiteBlockers(target.cellId), map.sites, this.stageByCell,
         );
-        return text || TERRITORY_TEXTS.prerequisiteNotOwned;
     }
 
     /** 走「解锁 → 开战」的站点类型：关卡 / 首领 / 异步据点（资源点与纯装饰不算）。 */
@@ -1961,9 +2006,9 @@ export class TerritoryModel {
         this.writeTickets.push(ticket);
         this.emitStateChange();
         const status = send();
-        if (status === 'ok') return;
+        if (status === TerritoryRequestStatus.Ok) return;
         this.finishWrite(ticket.id, {
-            failed: status === 'offline' ? TERRITORY_REQUEST_STATUS.offline : TERRITORY_REQUEST_STATUS.failed,
+            failed: status === TerritoryRequestStatus.Offline ? TERRITORY_REQUEST_STATUS.offline : TERRITORY_REQUEST_STATUS.failed,
         });
     }
 
@@ -2514,6 +2559,7 @@ export class TerritoryModel {
             monsterBoxGroups: bundle.campaign.monsterBoxGroups,
             monsterGroupByLevelId: bundle.campaign.monsterGroupByLevelId ?? EMPTY_GUARD_MONSTERS,
             itemBoxItemCounts: bundle.campaign.itemBoxItemCounts ?? EMPTY_ITEM_BOX_ITEM_COUNTS,
+            previewRules: bundle.campaign.previewRules ?? EMPTY_PREVIEW_RULES,
             layout: buildTerritoryMapLayout(map),
             art,
             playerCardCount: campaign.playerCardCount,
@@ -2907,7 +2953,7 @@ export class TerritoryModel {
                     // 只发不等：解锁结果由服务端快照（CellInfo 推送 / 下一次拉取）核对。
                     // 同一章节里每格只补一次 —— 没有 Promise 可等，重复拍会变成刷请求。
                     if (this.reportedPassUnlocks.has(cellId)) continue;
-                    if (this.ports.gateway.sendUnlockCell(chapterId, cellId) !== 'ok') break;
+                    if (this.ports.gateway.sendUnlockCell(chapterId, cellId) !== TerritoryRequestStatus.Ok) break;
                     this.reportedPassUnlocks.add(cellId);
                 }
                 // 不发 passCell：关卡通关等服务端主动下发，applyServerState 清 pendingPasses。
@@ -3122,12 +3168,15 @@ export class TerritoryModel {
     }
 
     /**
-     * 当前该**提前披露**的格（与序列见 `model/TerritoryPreview`）。
+     * 当前该**提前披露**的格（口径全在 `model/TerritoryPreview`）。
      *
-     * 与 `territoryRevealedCells` 同一个起点：没有地图 / 进度 / 关卡表时一律空数组
+     * 真源是 `territoryPreview`（地块预告表）：表里有这一章的行 ⇒ **完全按表**露出；
+     * 表缺失 / 为空 ⇒ 回退上一版「第 1 关 + 全部首领」的推导，老章节行为不变。
+     *
+     * 与 `territoryRevealedCells` 同一个起点：没有地图 / 进度时一律空数组
      * （章节还没加载完的那几帧，别让虚影先冒出来再消失）。
      *
-     * 每次现算：`O(站点数 + 关卡数)`，百来级；调用方是 `buildState`（每秒一次，已有缓存）
+     * 每次现算：`O(站点数 + 规则数)`，百来级；调用方是 `buildState`（每秒一次，已有缓存）
      * 与四条点击拦截（手势），都不在逐帧热路径上。
      */
     private previewCellsNow(): number[] {
@@ -3139,6 +3188,9 @@ export class TerritoryModel {
             stageByCell: this.stageByCell,
             // 区域口径（同 `configId` 任一格 owned 即算通过），与显示侧 / 点击侧同源。
             isAreaPassed: (cellId) => progress.isAreaPassed(cellId),
+            rules: this.chapter ? this.chapter.previewRules : EMPTY_PREVIEW_RULES,
+            // 「前置地块已解锁」= 解锁或区域已通关（与 `selectSite` 的锁态判据同源）。
+            isCellActivated: (cellId) => progress.isCellUnlocked(cellId) || progress.isAreaPassed(cellId),
         });
     }
 

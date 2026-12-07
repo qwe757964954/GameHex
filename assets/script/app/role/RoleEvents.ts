@@ -53,7 +53,7 @@ export enum RoleOutput {
     OpenEquipInfo = 'openEquipInfo',
     OpenEquipEvolve = 'openEquipEvolve',
     OpenGemInfo = 'openGemInfo',
-    OpenGongMing = 'openGongMing',
+    OpenMine = 'openMine',
     Tip = 'tip',
     Failed = 'failed',
     DecomposeDone = 'decomposeDone',
@@ -73,7 +73,7 @@ export type RoleOutputEvent<T = IRoleSnapshot> =
     | { readonly kind: RoleOutput.OpenEquipInfo; readonly partId: number; readonly bagUniqueId?: string }
     | { readonly kind: RoleOutput.OpenEquipEvolve; readonly partId?: number; readonly tab?: EquipEvolveTab }
     | { readonly kind: RoleOutput.OpenGemInfo; readonly gemId: string }
-    | { readonly kind: RoleOutput.OpenGongMing }
+    | { readonly kind: RoleOutput.OpenMine }
     | ({ readonly kind: RoleOutput.DecomposeDone } & IRoleDecomposeResult)
     | { readonly kind: RoleOutput.Tip; readonly text: string }
     | { readonly kind: RoleOutput.Failed; readonly error: unknown };

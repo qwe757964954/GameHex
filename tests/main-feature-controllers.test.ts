@@ -28,10 +28,9 @@ function lineupData(known: boolean): CardLineupData {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('store routes only its own intents, prevents repeated purchases and detaches on exit', async () => {
-    const owner = {}, observer = {}, gate = deferred<void>(); let actions = 0;
+test('store prevents repeated purchases while pending and detaches on exit', async () => {
+    const observer = {}, gate = deferred<void>(); let actions = 0;
     const controller = new StoreController(createControllerContext(), {
-        owner,
         action: async () => { actions++; await gate.promise; },
     });
     // 单实例输出事件：只有一个订阅方，订阅方不按 source 过滤。
@@ -41,12 +40,11 @@ test('store routes only its own intents, prevents repeated purchases and detache
     try {
         controller.start();
         const action = { kind: 'buyGoods', context: { section: 'goods', rowId: 1 } };
-        EventMgr.instance.emit(StoreEvent.Action, { ...action }, {});
-        EventMgr.instance.emit(StoreEvent.Action, action, owner); EventMgr.instance.emit(StoreEvent.Action, action, owner);
+        EventMgr.instance.emit(StoreEvent.Action, action); EventMgr.instance.emit(StoreEvent.Action, action);
         assert.equal(actions, 1);
         gate.resolve(); await tick();
-        EventMgr.instance.emit(StoreEvent.Action, action, owner); assert.equal(actions, 2);
-        controller.dispose(); EventMgr.instance.emit(StoreEvent.Action, action, owner); assert.equal(actions, 2);
+        EventMgr.instance.emit(StoreEvent.Action, action); assert.equal(actions, 2);
+        controller.dispose(); EventMgr.instance.emit(StoreEvent.Action, action); assert.equal(actions, 2);
     } finally { EventMgr.instance.offTarget(observer); controller.dispose(); }
 });
 
@@ -191,7 +189,7 @@ test('卡库进度备齐后按同一轮阵容排序再发布，新刷新或销�
                 assert.deepEqual(seen[1]?.pool?.cards, [deployed, locked, mine]);
                 assert.deepEqual(seen[1]?.pool?.deployedIds, new Set([deployed.id]));
                 assert.deepEqual(seen[1]?.pool?.fragments.get(mine.id), {
-                    owned: 1, need: 2, maxed: false, upgradeable: false,
+                    owned: 1, need: 2, maxed: false, upgradeable: false, unlockReady: false,
                 });
             } else {
                 controller.dispose();

@@ -7,7 +7,9 @@ import {
 import { COMMON_SHARED_ART, COMMON_SPRITE_TYPE } from '../common/CommonArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
 import { rewardGoodsOf, type IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
-import type { LeagueTaskBoxState } from './LeagueTable';
+import { LeagueButtonColor, LeagueTaskBoxState } from './LeagueTable';
+
+export { LeagueButtonColor };
 
 const BANNER_COLORS = [
     { name: '绿', art: 'img_Qizhi_06' },
@@ -238,15 +240,13 @@ export function leagueTabIconArt(tabIndex: number, selected: boolean): string {
     return selected ? entry.down : entry.up;
 }
 
-export type LeagueButtonColor = 'red' | 'brown' | 'blue' | 'title';
-
 export function leagueButtonArt(color: LeagueButtonColor): string {
     switch (color) {
-        case 'red':
+        case LeagueButtonColor.Red:
             return LEAGUE_MAIN_ART.btnRed;
-        case 'blue':
+        case LeagueButtonColor.Blue:
             return LEAGUE_MAIN_ART.btnBlue;
-        case 'title':
+        case LeagueButtonColor.Title:
             return LEAGUE_MAIN_ART.btnTitle;
         default:
             return LEAGUE_MAIN_ART.btnBrown;
@@ -267,9 +267,9 @@ export function leagueBannerColorName(colorIndex: number): string {
 
 export function leagueTaskBoxArt(state: LeagueTaskBoxState): string {
     switch (state) {
-        case 'canReward':
+        case LeagueTaskBoxState.CanReward:
             return LEAGUE_POPUP_ART.task.boxCanReward;
-        case 'rewarded':
+        case LeagueTaskBoxState.Rewarded:
             return LEAGUE_POPUP_ART.task.boxRewarded;
         default:
             return LEAGUE_POPUP_ART.task.boxLocked;

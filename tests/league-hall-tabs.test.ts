@@ -625,7 +625,7 @@ test('C4 ⚠️ 请求体口径：踢人 / 任命 / 申请审批 用的字段名
 
 test('C5 ⚠️ `memberId` 必须发**十进制字符串**（`LongBits.from` 把普通对象当 zero ⇒ id 静默变 0）', () => {
     assert.ok(REPO_SRC.includes('const id = toIdString(memberId)'), '发之前必须过 toIdString');
-    assert.ok(REPO_SRC.includes(`if (!id || id === '0') return Promise.resolve('failed')`), 'id 认不出来就别发');
+    assert.ok(REPO_SRC.includes(`if (!id || id === '0') return Promise.resolve(NetRequestStatus.Failed)`), 'id 认不出来就别发');
     // 批量 / 数组请求体：联盟这边只有 `unionIds`（加入联盟），本刀不用，但别写成单个
     assert.ok(MSG_SRC.includes('unionIds'), '加入联盟是数组请求体');
 });
@@ -1071,7 +1071,7 @@ test('E2 三个页签各自的取数：详情 / 动态 / 全服（且第一次�
     assert.ok(src.includes('return this.repository.requestList()'), '全服页签没请求联盟列表');
     assert.ok(src.includes('if (!this.tabRequested[index])'), '必须有「首次才请求」判据（否则每次切页都重发）');
     // 请求成功才标记（失败要在下次切回来时重试）
-    assert.ok(src.includes("if (result === 'ok') this.tabRequested[index] = true"), '请求成功才记已请求');
+    assert.ok(src.includes("if (result === NetRequestStatus.Ok) this.tabRequested[index] = true"), '请求成功才记已请求');
     // 取数前必须 +revision，回来先比（防在飞的异步结果铺到已切换的页签上）
     assert.ok(src.includes('const revision = ++this.revision'), '取数必须带 revision 令牌');
 });
@@ -1093,8 +1093,8 @@ test('E4 角色操作浮层：权限判定 / 位置换算 / 遮罩闸门 / 5 个
     assert.ok(src.includes('resolveLeagueMemberActions('), '5 个按钮的显隐必须走配置表的权限判定');
     assert.ok(src.includes('this.opsBar.show(actions, this.placeOpsBar(node))'), '浮层必须按「该行位置」弹');
     assert.ok(src.includes('convertToNodeSpaceAR('), '位置换算必须用引擎的坐标变换（别自己手推两层 content 的锚点）');
-    for (const action of ['toLeader', 'toAdmin', 'unAdmin', 'kick', 'show']) {
-        assert.ok(src.includes(`case '${action}':`), `缺少动作分发：${action}`);
+    for (const action of ['ToLeader', 'ToAdmin', 'UnAdmin', 'Kick', 'Show']) {
+        assert.ok(src.includes(`case LeagueOpsAction.${action}:`), `缺少动作分发：${action}`);
     }
     assert.ok(src.includes('this.repository.appointLeader('), '未接任命盟主');
     assert.ok(src.includes('this.repository.appointAdmin('), '未接任命副盟主');

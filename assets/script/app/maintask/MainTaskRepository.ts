@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 主线任务数据端口：读 `taskMain` 表与 `CmdTask` 缓存、发领奖请求。
  * 判定全在 `MainTaskTable`（纯函数、可单测）。缓存未就绪（未登录 / `GameNet.doPrepare()`
@@ -29,6 +29,7 @@ import { RequestTakeMainTaskReward } from './RequestMainTaskMsg';
 
 import { ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
+import { NetRequestStatus } from '../net/RequestGuard';
 /** 「10级领取」HUD 一次刷新要的全部数据。 */
 export interface IHeroTaskSnapshot {
     /** 表里有没有 `targetType = 99` 那行。 */

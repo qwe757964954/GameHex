@@ -30,6 +30,7 @@ import type { ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
 import type { ILeagueNorthRewardRowView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
+import { LeagueTaskState } from './LeagueTable';
 
 const { ccclass, property } = _decorator;
 
@@ -111,8 +112,8 @@ export class LeagueNorthRewardRow extends Component {
             this.rewardSlot.render(frames.frame, frames.icon, reward.number, true);
         }
 
-        const rewarded = view.state === 'rewarded';
-        const claimable = view.state === 'canReward';
+        const rewarded = view.state === LeagueTaskState.Rewarded;
+        const claimable = view.state === LeagueTaskState.CanReward;
 
         // 进度条：未完成 / 已完成两页都显示（老端 `gearDisplay pages="0,1"`）
         this.progressNode.active = !rewarded;
@@ -152,7 +153,7 @@ export class LeagueNorthRewardRow extends Component {
         if (!view) return;
         // 老端只有「可领取」才挂 onClick（未完成那页 `clearClick()` 后什么都不绑）⇒
         // 不是可领取就**直接不发**（宿主也不用再判一遍）。
-        if (view.state !== 'canReward') return;
+        if (view.state !== LeagueTaskState.CanReward) return;
         if (this.onClaim) this.onClaim(view);
     };
 }

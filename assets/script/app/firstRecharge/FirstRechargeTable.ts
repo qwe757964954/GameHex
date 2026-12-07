@@ -259,12 +259,16 @@ export function visibleTierIndexes(
  *   - 已购买 + 有可领的天 → `'claim'`，文案「领取」+ 红点
  *   - 已购买 + 无可领的天 → `'taken'`，文案「已领取」（不可点）
  */
-export type FirstRechargeButtonState = 'buy' | 'claim' | 'taken';
+export enum FirstRechargeButtonState {
+    Buy = 'buy',
+    Claim = 'claim',
+    Taken = 'taken',
+}
 
 export function buttonStateOf(
     state: IFirstRechargeState | undefined,
     nowMs: number,
 ): FirstRechargeButtonState {
-    if (!state || !state.active) return 'buy';
-    return claimableDayOf(state, nowMs) > 0 ? 'claim' : 'taken';
+    if (!state || !state.active) return FirstRechargeButtonState.Buy;
+    return claimableDayOf(state, nowMs) > 0 ? FirstRechargeButtonState.Claim : FirstRechargeButtonState.Taken;
 }

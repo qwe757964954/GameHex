@@ -325,8 +325,8 @@ test('cached territory can present before MainPage.start and still start the HUD
         maskQuickFindForPopup() {},
         loadTreasureQueue() {},
     });
-    const hooks = page as unknown as { onTerritoryPresented(payload: undefined, source: object): void };
-    hooks.onTerritoryPresented(undefined, page.territoryMap);
+    const hooks = page as unknown as { onTerritoryPresented(): void };
+    hooks.onTerritoryPresented();
     assert.deepEqual(calls, []);
     page.start();
     assert.deepEqual(calls, ['play']);

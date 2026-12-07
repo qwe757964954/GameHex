@@ -350,6 +350,10 @@ export class ConnectedNetState extends BaseNetState {
             let len = tlRequestData.length
             for (let i = len - 1; i >= 0; i--) {
                 let networkRequest_ = tlRequestData[i].networkRequest
+                if (networkRequest_.allowRetry === false && networkRequest_.sentAt && !networkRequest_.cancelled
+                    && networkRequest_.messageName !== NetSocket.heartbeatMsgName) {
+                    this.socket.hasUnconfirmedRequests = true;
+                }
                 if (networkRequest_.allowRetry === false || (networkRequest_.canSend && !networkRequest_.canSend())
                     || requestMapState.get(networkRequest_)) {
                     networkRequest_.onReject(null)

@@ -99,10 +99,10 @@ test('★ 聊天框在 ArenaRoot/BottomHud，且 BottomHud 排在 MapRoot 之后
     assert.ok(childNamed(data, bottomHud, 'ChatBar') >= 0, '聊天条必须挂在 BottomHud 下');
 });
 
-test('★ 领地页 prefab 只有 MapViewport，GainLayer 是 MapLayer 的最后一个子节点', () => {
+test('★ 领地页 prefab 只有 MapViewport + 云洞层，GainLayer 是 MapLayer 的最后一个子节点', () => {
     const data = prefabOf(TERRITORY_PREFAB);
     const page = rootIndexOf(data, 'MainTerritoryMap');
-    assert.deepEqual(namesOf(data, childrenOf(data, page)), ['MapViewport']);
+    assert.deepEqual(namesOf(data, childrenOf(data, page)), ['MapViewport', 'TerritoryCloudPocket']);
     const mapLayer = childNamed(data, childNamed(data, page, 'MapViewport'), 'MapLayer');
     const names = namesOf(data, childrenOf(data, mapLayer));
     assert.equal(names.at(-1), 'GainLayer',
@@ -349,7 +349,9 @@ test('★ 视图：飞行链路四处都走 rewardFxLayer / 指定宿主', () =>
     assert.match(play, /this\.acquireHeroFlight\(host\)\.play\(/);
     const acquire = methodBody(code, 'private acquireHeroFlight(');
     assert.match(acquire, /private acquireHeroFlight\(layer: Node\)/);
-    assert.match(acquire, /new TerritoryHeroFlight\(layer\)/);
+    assert.match(acquire, /const root = instantiate\(this\.heroFlightPrefab\);/);
+    assert.match(acquire, /const flight = root\.getComponent\(TerritoryHeroFlight\);/);
+    assert.doesNotMatch(acquire, /new TerritoryHeroFlight\(/, '飞行图标已改 prefab 实例，不许再运行时 new');
     assert.doesNotMatch(acquire, /ensureOverlayHost/, '粒子父层不许再落回页面内覆盖层');
 });
 
@@ -358,9 +360,12 @@ test('★ 其它表演一个都没迁层：开箱 / 点击反馈 / 格心喷发�
     assert.match(methodBody(code, 'private cellPointInOverlay('),
         /return this\.cellPointInNode\(cellId, this\.ensureOverlayHost\(\)\);/,
         '覆盖层仍由 ensureOverlayHost 提供，只是换算被抽成共用函数');
-    assert.match(methodBody(code, 'private ensureBurstRoot()'),
-        /root\.setParent\(this\.gainLayer\);/,
+    const burst = methodBody(code, 'private acquireBurst()');
+    assert.match(burst, /root\.setParent\(this\.gainLayer\);/,
         '格心喷发仍挂 GainLayer：粒子必须继续画在读数之下');
+    assert.match(burst, /root\.setSiblingIndex\(0\);/,
+        '喷发必须坐稳 GainLayer 的第一个子节点（渲染顺序在读数之下）');
+    assert.doesNotMatch(burst, /ensureBurstRoot|new Node\(/, '喷发层改为 prefab 实例，不许再运行时建层');
     assert.match(methodBody(code, 'setRewardCatchWorldPoint('),
         /this\.ensureOverlayHost\(\)/, '固定格飞向资源栏的落点不在这次改动范围内');
 });

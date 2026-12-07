@@ -21,8 +21,7 @@ function fixture(startRatio = 0.6) {
             initAudio: () => calls.push('audio')
         },
     });
-    EventMgr.instance.on(PostLoginEvent.Output, (output: PostLoginOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(PostLoginEvent.Output, (output: PostLoginOutput) => {
         switch (output.kind) {
             case 'progress': ratios.push(output.ratio); return;
             case 'status': statuses.push(output.message); return;

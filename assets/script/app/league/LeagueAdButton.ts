@@ -32,7 +32,10 @@ import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 const { ccclass, property } = _decorator;
 
 /** `类型` controller 的两页（与 FGUI `pages="0,免费,1,金币"` 同序）。 */
-export type LeagueAdButtonPage = 'free' | 'coin';
+export enum LeagueAdButtonPage {
+    Free = 'free',
+    Coin = 'coin',
+}
 
 @ccclass('LeagueAdButton')
 export class LeagueAdButton extends Component {
@@ -66,7 +69,7 @@ export class LeagueAdButton extends Component {
      * 五处 `gearDisplay` 全部**绝对赋值**（不读上一帧）：两个实例各自独立，跨实例复用也不会串。
      */
     setPage(page: LeagueAdButtonPage): void {
-        const free = page === 'free';
+        const free = page === LeagueAdButtonPage.Free;
         this.freeBar.active = free;
         this.freeLabel.node.active = free;
         this.freeVideo.active = free;

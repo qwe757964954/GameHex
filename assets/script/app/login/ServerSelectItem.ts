@@ -50,12 +50,12 @@ export class ServerSelectItem extends Component {
     @property({ type: Button, tooltip: '整行按钮（维护中的服置灰不可点）' })
     button: Button = null!;
 
-    private selection: { readonly owner: object; readonly serverId: number } | null = null;
+    private selection: { readonly serverId: number } | null = null;
 
     onLoad(): void { this.node.on(Button.EventType.CLICK, this.handleSelect, this); }
 
-    initialize(server: ServerInfoData, selected: boolean, recentServerId: number | null, owner: object): void {
-        this.selection = { owner, serverId: Number(server.serverId) };
+    initialize(server: ServerInfoData, selected: boolean, recentServerId: number | null): void {
+        this.selection = { serverId: Number(server.serverId) };
         const disabled = server.status === ServerStatus.Maintenance;
         const recent = !disabled && recentServerId != null && Number(server.serverId) === recentServerId;
         this.node.name = `Server_${server.serverId}`;

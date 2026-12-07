@@ -12,6 +12,10 @@ import { territoryNeighbors } from '../assets/script/app/territory/model/Territo
  * > 「同步在 pvp 关卡表中的章节野怪巡逻宝箱 SHEET，补充章节 2~7 4 个等级的宝箱奖励
  * >  （1/2/3/4 级宝箱对应 1/2/3/7 个随机格的奖励数量，奖励类型需要对应所在章节的随机格奖励）。」
  *
+ * 2026-12-07 数值优化：栈由 `1/2/3/7` 改为 `1/2/4/10` —— 1、2 级绝对量不变（占比被削薄），
+ * 3 级 ×1.33（3→4 格）、4 级 ×1.43（7→10 格），把「升级欲望」做在 3、4 级这一段台阶上。
+ * 派生关系不变：每一级仍是「该章随机格奖励池 × 栈」，所以池（`levelMapGrideReward`）不动。
+ *
  * 这条链路断在哪都不会报错，只会「表现不对」：
  *  · 一片巡逻区的格子 `site.id` 不一致 ⇒ 各算一片，占一格不通关；
  *  · `battleId` 写成 `levelInfo.levelId` ⇒ `TerritoryCampaignRepository` 查不到宝箱组，
@@ -73,7 +77,7 @@ const CELLS_PER_GROUP = 4;
 const FIRST_BOX_ID = 1006;
 const FIRST_PATROL_LEVEL = 60001;
 const PATROL_LEVELS_PER_CHAPTER = 10;
-const GRADE_STACK = [1, 2, 3, 7];
+const GRADE_STACK = [1, 2, 4, 10];
 const CHEST_BUILDING = '69021';
 
 function loadMap(chapter: number): RawMap {
@@ -203,7 +207,7 @@ test('★★★巡逻格必须从随机池里让位（不许同格既固定又�
     }
 });
 
-test('★★★宝箱表 chapter_02~07：每组 4 个等级，1/2/3/4 级 = 1/2/3/7 个随机格的奖励', () => {
+test('★★★宝箱表 chapter_02~07：每组 4 个等级，1/2/3/4 级 = 1/2/4/10 个随机格的奖励', () => {
     const boxes = loadMonsterBox();
     const byId = new Map<number, MonsterBoxRow[]>();
     for (const row of boxes) {

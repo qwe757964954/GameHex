@@ -6,12 +6,26 @@ export interface ITreasureDefinition {
     readonly attribute1: string;
 }
 
+/** 词条属性：`{"statId":"attack","value":57}`；json 列由导表压缩后即为对象，无需再 parse。*/
+export interface ITreasureAttribute {
+    readonly statId: string;
+    readonly value: number;
+}
+
 export interface ITreasureLevel {
+    readonly id: number;
     readonly level: number;
-    readonly entryValue1: number;
+    /** 词条1 等级数值；词条2/3 随星级，不在此表。*/
+    readonly attrList: readonly ITreasureAttribute[];
     readonly costItemId: number;
     readonly costNum: number;
     readonly costGold: number;
+}
+
+/** 取词条1 在该等级的数值（attrList 第一条的 value）；空表或非数值返回 undefined。*/
+function levelEntryValue(row: ITreasureLevel | undefined): number | undefined {
+    const value = row?.attrList?.[0]?.value;
+    return typeof value === 'number' ? value : undefined;
 }
 
 interface ITreasureItem {
@@ -48,7 +62,7 @@ export enum TreasureTab {
 }
 
 export class TreasureModel {
-    private readonly levels: ReadonlyMap<number, ITreasureLevel>;
+    private readonly levels: ReadonlyMap<string, ITreasureLevel>;
     private readonly stars = new Map<number, Map<number, ITreasureStar>>();
     readonly definitions: readonly ITreasureDefinition[];
 
@@ -58,7 +72,8 @@ export class TreasureModel {
         stars: readonly ITreasureStar[],
     ) {
         this.definitions = [...definitions].sort((a, b) => b.quality - a.quality || a.sortId - b.sortId);
-        this.levels = new Map(levels.map(row => [row.level, row]));
+        //  表已按 44 件 × 100 级展开，必须用 `id:level` 作键，否则 44 件会互相覆盖。
+        this.levels = new Map(levels.map(row => [`${row.id}:${row.level}`, row]));
         for (const row of stars) {
             let entries = this.stars.get(row.id);
             if (!entries) {
@@ -67,7 +82,8 @@ export class TreasureModel {
             }
             entries.set(row.rarity, row);
         }
-        if (!definitions.length || !this.levels.has(1) || definitions.some(row => !this.stars.get(row.id)?.has(1))) {
+        if (!definitions.length || definitions.some(row => !this.levels.has(`${row.id}:1`))
+            || definitions.some(row => !this.stars.get(row.id)?.has(1))) {
             throw new Error('藏品配置不完整');
         }
     }
@@ -86,8 +102,8 @@ export class TreasureModel {
         const stars = this.stars.get(card.definition.id);
         const currentStar = stars?.get(card.star);
         const nextStar = stars?.get(card.star + 1);
-        const currentLevel = this.levels.get(card.level);
-        const nextLevel = this.levels.get(card.level + 1);
+        const currentLevel = this.levels.get(`${card.definition.id}:${card.level}`);
+        const nextLevel = this.levels.get(`${card.definition.id}:${card.level + 1}`);
         const action = !card.star ? 'unlock' : tab === TreasureTab.Level ? 'level' : 'star';
         const target = action === 'level' ? nextLevel : nextStar;
         const costs: { name: 'gold' | 'item'; id: number; count: number; owned: number }[] = [];
@@ -112,8 +128,8 @@ export class TreasureModel {
             ? [nextStar.desc1, nextStar.desc2 || nextStar.desc3].filter(Boolean) : [];
         return {
             card, tab, action, costs, affordable, hasNext: !!target, attributes, nextAttributes,
-            attack: currentLevel?.entryValue1,
-            nextAttack: action === 'level' ? nextLevel?.entryValue1 : undefined,
+            attack: levelEntryValue(currentLevel),
+            nextAttack: action === 'level' ? levelEntryValue(nextLevel) : undefined,
         };
     }
 }

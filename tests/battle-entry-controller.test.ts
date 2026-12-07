@@ -21,14 +21,20 @@ function fixture(fail = false, input: { owner?: ResourceScope; battle?: Promise<
     };
     let loads = 0;
     let loadedParams: ZCGameEntryParams | undefined;
+    let preparedResources: unknown;
+    let pveCallArgs: unknown[] | undefined;
     const controller = new ZCBattleController(createControllerContext(), {
-        prepare: (_resources, params) => {
+        prepare: (resources, params) => {
             loads++;
+            preparedResources = resources;
             loadedParams = params;
             return pending;
         },
         buildEntry: prepared => ({ resources: prepared } as IZCGameEntry),
-        resolvePveResult: () => calls.push('result'),
+        resolvePveResult: (...args) => {
+            pveCallArgs = args;
+            calls.push('result');
+        },
     }, { owner: input.owner ?? new ResourceScope('source'), battle: input.battle, params: input.params });
     const runtimeOptions: IZCBattleRuntimeOptions<typeof runtime> = {
         createRuntime: () => ({
@@ -46,7 +52,7 @@ function fixture(fail = false, input: { owner?: ResourceScope; battle?: Promise<
     };
     controller.scope.defer(() => calls.push('release'));
     const context = { resources: new ResourceScope('test-battle'), cancelled: false };
-    return { controller, runtimeOptions, runtime, calls, context, resolve, reject, get loads() { return loads; }, get loadedParams() { return loadedParams; } };
+    return { controller, runtimeOptions, runtime, calls, context, resolve, reject, get loads() { return loads; }, get loadedParams() { return loadedParams; }, get preparedResources() { return preparedResources; }, get pveCallArgs() { return pveCallArgs; } };
 }
 
 test('battle cancels pending preparation without mounting a late runtime', async () => {
@@ -76,11 +82,14 @@ test('battle result requires mounted runtime, persists once, and disconnects aft
     EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true });
     assert.equal(h.calls.filter(call => call === 'result').length, 0);
     h.controller.mount(h.runtimeOptions);
-    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true });
+    assert.equal(h.preparedResources, h.controller.resources);
+    const goods = [{ resId: 1001, number: '2' }];
+    EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: true, goods });
     EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: false });
     h.controller.dispose();
     EventMgr.instance.emit(ZC_BATTLE_EVENTS.PVE_RESULT, { victory: false });
     assert.equal(h.calls.filter(call => call === 'result').length, 1);
+    assert.deepEqual(h.pveCallArgs, [{ chapterId: 1 }, true, goods]);
 });
 
 test('raw runtime destruction ends the session and releases preloaded resources', async () => {
@@ -156,8 +165,10 @@ test('creation under an expired owner rejects readiness immediately without load
     await assert.rejects(h.controller.ready, /取消/);
     assert.equal(h.loads, 0);
     assert.equal(h.controller.isDisposed, true);
+    assert.equal(h.controller.scope.disposed, true);
     assert.equal(h.controller.phase.currentPhase, 'leaving');
-    assert.deepEqual(h.calls, []);
+    // fixture 在构造返回后才向 controller.scope 登记 'release'；因构造期已释放作用域，此处立即触发。
+    assert.deepEqual(h.calls, ['release']);
     resolveBattle(null);
 });
 

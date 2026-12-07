@@ -153,8 +153,7 @@ function upgradeFixture(upgraded = false, initialLevel = 0) {
             },
         } : {}),
     });
-    EventMgr.instance.on(CardPopupEvent.UpgradeOutput, (output: CardUpgradeOutput, source) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(CardPopupEvent.UpgradeOutput, (output: CardUpgradeOutput) => {
         switch (output.kind) {
             case 'render': states.push(output.state); break;
             case 'failed': failures.push(output.error); break;
@@ -354,8 +353,7 @@ function boardFixture(closeAfterSave = false) {
         autoLoadDecks: true,
         closeAfterSave,
     });
-    EventMgr.instance.on(CardPopupEvent.BoardOutput, (output: LineupBoardOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(CardPopupEvent.BoardOutput, (output: LineupBoardOutput) => {
         switch (output.kind) {
             case 'render':
                 states.push(output.state);
@@ -636,8 +634,8 @@ test('board controller emits render output synchronously and reports load failur
     const h = boardFixture();
     const observer = {};
     let renderCalls = 0;
-    EventMgr.instance.on(CardPopupEvent.BoardOutput, (output: LineupBoardOutput, source: object) => {
-        if (source === h.controller && output.kind === 'render') {
+    EventMgr.instance.on(CardPopupEvent.BoardOutput, (output: LineupBoardOutput) => {
+        if (output.kind === 'render') {
             renderCalls++;
             void Promise.reject(new Error('slow render failed')).catch(() => {});
         }
@@ -825,8 +823,8 @@ test('submit 期间 render 同步触发 dispose 时不发 loading 且不发升�
     const h = upgradeFixture();
     try {
         await h.controller.start();
-        EventMgr.instance.on(CardPopupEvent.UpgradeOutput, (output: CardUpgradeOutput, source) => {
-            if (source === h.controller && output.kind === 'render' && output.state.phase === 'submitting') {
+        EventMgr.instance.on(CardPopupEvent.UpgradeOutput, (output: CardUpgradeOutput) => {
+            if (output.kind === 'render' && output.state.phase === 'submitting') {
                 h.controller.dispose();
             }
         }, h.owner);

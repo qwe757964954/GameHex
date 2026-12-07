@@ -4,6 +4,7 @@
  * 判定逻辑放在这里而不是页面里，才能直接在 Node 用例里 import —— 一旦挂在带 `cc` 的
  * import 链上，Node 用例会静默失效。
  */
+import { NetRequestStatus } from '../net/RequestGuard';
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 
 // ============================================================
@@ -142,8 +143,8 @@ export function buildHeadIdList(platformImg: unknown, refHeadIds: readonly numbe
 // 写请求失败文案
 // ============================================================
 
-/** `PlayerInfoRepository` 写请求的三态（不 import 那个模块，避免耦合）。 */
-export type PlayerInfoWriteResult = 'ok' | 'offline' | 'failed';
+/** `PlayerInfoRepository` 写请求的三态（来自 core 纯类型层）。 */
+export type PlayerInfoWriteResult = NetRequestStatus;
 
 /**
  * 写请求（换头像 / 改名 / 兑换码）失败时的提示文案 —— `offline` 与 `failed` 必须分开。
@@ -155,7 +156,7 @@ export type PlayerInfoWriteResult = 'ok' | 'offline' | 'failed';
  * @param failedText 非 `offline` 时用的原文案（各功能自己的「xx 失败」）
  */
 export function writeFailText(result: PlayerInfoWriteResult, failedText: string): string {
-    return result === 'offline' ? PLAYER_INFO_TEXTS.offlineTip : failedText;
+    return result === NetRequestStatus.Offline ? PLAYER_INFO_TEXTS.offlineTip : failedText;
 }
 
 // ============================================================

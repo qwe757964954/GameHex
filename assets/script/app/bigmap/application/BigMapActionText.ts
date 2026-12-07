@@ -58,8 +58,8 @@ export function bigMapRejectText(reject: IBigMapReject | null): string {
         case BigMapRejectCode.Internal:
             return COMMON_TEXTS.requestFailed;
     }
-    const exhaustive: never = reject;
-    return exhaustive;
+    //新增 reject code 时在 return 处报错
+    return reject;
 }
 
 /** 日志细节：配表 / 入参错误的原文只进日志，不进玩家文案。 */

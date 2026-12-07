@@ -107,6 +107,7 @@ function createStrengthenPage(): IStubPage {
                 '/RoleRepository': { roleRepository: {} },
                 '/RoleEvents': { RoleEvent: {} },
                 '/NetResult': { NetRequestStatus },
+                '/RequestGuard': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
                 '/RoleTexts': { ROLE_TEXTS: { equipEmpty: '未装备', equipChanged: '装备已变更', failed: '操作失败', offline: '网络离线' } },
                 '/RoleArtLoader': { loadRoleBagIconSprite: async () => null },

@@ -1,18 +1,17 @@
-import { NetRequestStatus } from '../../core/types/NetResult';
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { readItemCounts } from '../card/ItemBag';
 import { readRoleRow } from '../main/MainRoleRow';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount, type GameRequestStatus } from '../net/RequestGuard';
+import { toCount, type GameRequestStatus, NetRequestStatus } from '../net/RequestGuard';
 import { roleRepository } from '../role/RoleRepository';
 import { parseZCModifierCatalogs, type ZCModifierCatalogs } from '../zcds/model/ZCModifierRuntime';
 import {
-    buildTowerView, canPerformTowerAction, TOWER_SLOTS, type TowerAction, type TowerConfig, type TowerGrade,
+    buildTowerView, canPerformTowerAction, TOWER_SLOTS, TowerAction, type TowerConfig, type TowerGrade,
     type TowerLevel, type TowerSlot, type TowerViewState,
 } from './TowerModel';
-import { TowerEvent, type TowerIntent, type TowerOutput } from './TowerEvents';
+import { TowerEvent, TowerIntent, TowerOutput, type TowerIntentEvent, type TowerOutputEvent } from './TowerEvents';
 
 interface TowerTables {
     readonly configs: readonly TowerConfig[];
@@ -49,33 +48,33 @@ export class TowerController extends ControllerBase {
         else void this.refresh();
     };
 
-    private readonly onIntent = (intent: TowerIntent, source: object): void => {
-        if (source !== this.caller || this.pending) return;
-        if (intent.kind === 'retry') {
+    private readonly onIntent = (intent: TowerIntentEvent): void => {
+        if (this.pending) return;
+        if (intent.kind === TowerIntent.Retry) {
             void this.refresh();
             return;
         }
         const state = this.present();
         if (!state) return;
         switch (intent.kind) {
-            case 'select':
+            case TowerIntent.Select:
                 this.select(state.cards[intent.index]?.id);
                 return;
-            case 'slot': {
+            case TowerIntent.Slot: {
                 const occupant = state.slots[intent.index];
                 if (occupant) this.select(occupant.id);
-                else this.perform(state, 'deploy', TOWER_SLOTS[intent.index]);
+                else this.perform(state, TowerAction.Deploy, TOWER_SLOTS[intent.index]);
                 return;
             }
-            case 'level':
-                this.perform(state, 'level');
+            case TowerIntent.Level:
+                this.perform(state, TowerAction.Level);
                 return;
-            case 'grade':
-                this.perform(state, state.selected.level ? 'grade' : 'activate');
+            case TowerIntent.Grade:
+                this.perform(state, state.selected.level ? TowerAction.Grade : TowerAction.Activate);
                 return;
-            case 'deployment':
-                if (state.selected.slot) this.perform(state, 'remove');
-                else this.perform(state, 'deploy', TOWER_SLOTS.find((_, index) => !state.slots[index]));
+            case TowerIntent.Deployment:
+                if (state.selected.slot) this.perform(state, TowerAction.Remove);
+                else this.perform(state, TowerAction.Deploy, TOWER_SLOTS.find((_, index) => !state.slots[index]));
                 return;
         }
     };
@@ -93,11 +92,11 @@ export class TowerController extends ControllerBase {
 
     private requestAction(action: TowerAction, id: number, slot?: TowerSlot) {
         switch (action) {
-            case 'activate': return roleRepository.requestGrowth('CmdTowerDefenceActiveReqMsg', { id }, this.caller);
-            case 'level': return roleRepository.requestGrowth('CmdTowerDefenceLevelUpReqMsg', { id }, this.caller);
-            case 'grade': return roleRepository.requestGrowth('CmdTowerDefenceGradeUpReqMsg', { id }, this.caller);
-            case 'remove': return roleRepository.requestGrowth('CmdTowerDefenceUpReqMsg', { id, index: 0 }, this.caller);
-            case 'deploy': return roleRepository.requestGrowth('CmdTowerDefenceUpReqMsg', { id, index: slot }, this.caller);
+            case TowerAction.Activate: return roleRepository.requestGrowth('CmdTowerDefenceActiveReqMsg', { id }, this.caller);
+            case TowerAction.Level: return roleRepository.requestGrowth('CmdTowerDefenceLevelUpReqMsg', { id }, this.caller);
+            case TowerAction.Grade: return roleRepository.requestGrowth('CmdTowerDefenceGradeUpReqMsg', { id }, this.caller);
+            case TowerAction.Remove: return roleRepository.requestGrowth('CmdTowerDefenceUpReqMsg', { id, index: 0 }, this.caller);
+            case TowerAction.Deploy: return roleRepository.requestGrowth('CmdTowerDefenceUpReqMsg', { id, index: slot }, this.caller);
         }
     }
 
@@ -163,15 +162,15 @@ export class TowerController extends ControllerBase {
     }
 
     private readonly render = (): void => {
-        this.emit({ kind: 'render', state: this.present(), pending: this.pending });
+        this.emit({ kind: TowerOutput.Render, state: this.present(), pending: this.pending });
     };
 
     private tip(text: string): void {
-        this.emit({ kind: 'tip', text });
+        this.emit({ kind: TowerOutput.Tip, text });
     }
 
-    private emit(output: TowerOutput): void {
-        EventMgr.instance.emit(TowerEvent.Output, output, this);
+    private emit(output: TowerOutputEvent): void {
+        EventMgr.instance.emit(TowerEvent.Output, output);
     }
 }
 

@@ -15,6 +15,9 @@ import * as territoryUnlockTransitionModule from '../../assets/script/app/territ
 import * as territoryLockShakeModule from '../../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryGuideShakeModule from '../../assets/script/app/territory/model/TerritoryGuideShake';
 import * as territoryMapBackgroundModule from '../../assets/script/app/territory/model/TerritoryMapBackground';
+// 相机缩放（第 126 批）：合并 / 夹取 / 锚点钉住全是纯函数、零 `cc` ⇒ 给**真模块**。
+// 桩里抄一份 0.6 / 1.2 会让"改区间"改成两处只改一处也一起绿。
+import * as territoryMapZoomModule from '../../assets/script/app/territory/model/TerritoryMapZoom';
 // 序列帧建筑清单（木马玩具 `69006` 的「点一次播几轮」）：给**真模块** ——
 // 用例要按真值断言「站点格不给点播 / 装饰格给 2 轮」，桩里抄一份数字就会两边各改一半也一起绿。
 import * as territorySeriesBuildingModule from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
@@ -75,6 +78,12 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 Component: class {},
                 // `paintHexes` 把地皮色写回绝对白（状态不再靠染色）⇒ 桩要提供 `Color.WHITE`。
                 Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
+                // 六边格池化：`buildHexNode` 会按 `Sprite.SizeMode.CUSTOM` 建兜底模板。
+                UITransform: class { setContentSize() {} },
+                Sprite: class { static SizeMode = { CUSTOM: 0 }; trim = true; sizeMode = 0; },
+                UIOpacity: class { opacity = 255; },
+                Prefab: class {},
+                instantiate: () => null,
                 // 2026-11-11：坐标换算的行为测试会走到 `new Vec3()`（宿主局部坐标），
                 // 桩只需要可构造；真实矩阵由测试自己的假 UITransform 提供。
                 Vec3: class { constructor(public x = 0, public y = 0, public z = 0) {} },
@@ -86,8 +95,13 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                     parent: any = null;
                     siblingIndex = -1;
                     destroyed = 0;
+                    active = true;
                     constructor(public name = '') {}
                     setParent(parent: any) { this.parent = parent; parent.children.push(this); }
+                    setPosition() {}
+                    setScale() {}
+                    getChildByName(name: string) { return this.children.find(child => child.name === name) ?? null; }
+                    getComponent() { return null; }
                     addComponent() { return { setContentSize() {} }; }
                     setSiblingIndex(index: number) { this.siblingIndex = index; }
                     destroy() { this.destroyed += 1; this.isValid = false; }
@@ -113,7 +127,6 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         // 喷发粒子（2026-10-16 row17）：夹具只关心站点文案，给个空壳即可。
         if (id === './TerritoryGainBurst') return {
-            TERRITORY_GAIN_BURST_NODE: 'GainBurst',
             TerritoryGainBurst: class {},
         };
         // 飘字分流常量（银币 7 / 体力 9）与落点间距：夹具只关心站点文案，给空壳即可。
@@ -189,6 +202,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 height: layout.height,
             }),
         };
+        if (id.endsWith('/TerritoryMapZoom')) return territoryMapZoomModule;
         // 开箱表演 / 点击反馈（2026-10-22）：`TerritoryMapView` 新增的两个表现层，
         // 与本用例关注的渲染分支无关 ⇒ 给空壳（它们的曲线在 `territory-chest-animation`
         // / `territory-tap-feedback` 里单独测）。

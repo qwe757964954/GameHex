@@ -28,14 +28,18 @@ test('藏品弹窗声明的预制体由首包加载', () => {
 
 test('图鉴按品质排序并使用真实持有状态和藏品图标', () => {
     assert.equal(definitions.length, 44);
-    assert.equal(levels.length, 100);
+    //  表已按 44 件 × 100 级展开，不再是 100 行共用等级模板。
+    assert.equal(levels.length, definitions.length * 100);
     assert.equal(stars.length, 220);
     const cards = model.cards([{ artifactId: 69001, level: 1, star: 1 }]);
     assert.equal(cards[0].definition.quality, 6);
     assert.equal(cards.filter(card => card.star > 0).length, 1);
     assert.equal(cards.find(card => card.definition.id === 69001)?.level, 1);
+    //  44 件藏品在源表里已改名（锈铁弹弓…），美术资源仍是旧名（幽光短剑…），此断言目前为红，
+    //  反映的是「改名未同步美术」，不要放宽。
     for (const card of cards) {
-        assert.ok(fs.existsSync(`assets/resources/image/artifact/${card.definition.advisorName}.png`));
+        assert.ok(fs.existsSync(`assets/resources/image/artifact/${card.definition.advisorName}.png`),
+            `缺藏品图标：${card.definition.advisorName}.png`);
     }
 });
 
@@ -43,11 +47,12 @@ test('升级用目标等级行扣费，星级词条保留原档', () => {
     const card = model.cards([{ artifactId: 69001, level: 1, star: 1 }]).find(row => row.star > 0);
     assert.ok(card);
     const result = model.detail(card, TreasureTab.Level, new Map([['10903', 2]]), 106);
-    assert.equal(result.attack, 5);
-    assert.equal(result.nextAttack, 10);
+    //  词条1 在 Lv1/Lv2 的 attrList.value；数值随源表「宝物藏品升级」页签走。
+    assert.equal(result.attack, 1);
+    assert.equal(result.nextAttack, 2);
     assert.equal(result.affordable, true);
     assert.deepEqual(result.costs.map(cost => cost.count), [2, 106]);
-    assert.deepEqual(result.attributes, ['攻击力+30', '射手职业最终伤害+10%']);
+    assert.deepEqual(result.attributes, ['射手职业攻击力+3', '射手职业最终伤害+10%']);
     assert.deepEqual(result.nextAttributes, []);
 });
 

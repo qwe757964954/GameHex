@@ -99,6 +99,17 @@ export interface ZCPveDefenceWave {
      * 怪物体型倍率（defenceModWave.monsterSize）：1 为普通体型，大于 1 时等比放大模型。
     */
     monsterSize?: number;
+    /**
+     * 本波相对**关卡基准**的生命乘区（`defenceModWave.hpRate`）。缺省 1。
+     *
+     * 与服务端下发的关卡级倍率（`heroAttrs.rates.hpRate`，来自 `levelHpRatio`）是两个正交乘区：
+     * 最终数值 = 关卡级 × 本波系数。服务端只负责关卡整体难度，波内起伏（普通波压低、BOSS 波抬高）
+     * 由出怪表决定。同一张卡可在多波复用且每波系数不同，所以只能按波应用（生成单位时乘一次），
+     * 不能并进按 `unitId` 聚合的 `unitRates`。
+    */
+    hpRate?: number;
+    /** 本波相对关卡基准的攻击乘区（`defenceModWave.atkRate`）。语义同 `hpRate`，缺省 1。*/
+    attackRate?: number;
 }
 
 export interface ZCPveDefenceConfig {

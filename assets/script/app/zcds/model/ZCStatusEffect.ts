@@ -588,6 +588,15 @@ export class ZCStatusSystem {
         return (this.statModsOf(unitId).attackDisabled ?? 0) > 0;
     }
 
+    /**
+     * 单位当前是否「被减速」：移速修正聚合为负即算（`fan_slow` / `splash_slow` / 区域减速 / 受击反弹降速…）。
+     * 只认净值为负 —— 同时挂加速与减速时按代数和判定，否则「加速盖过减速」也会闪脚印。
+     * 口径给表现层用（脚底蓝色脚印粒子），逻辑侧仍直接读 `effectiveUnitDefinition().moveSpeed`。
+     */
+    isMoveSlowed(unitId: string): boolean {
+        return (this.statModsOf(unitId).moveSpeedPct ?? 0) < 0;
+    }
+
     /** 聚合单位全部行为钩子（含层数缩放，kind='none' 跳过）。*/
     behaviorsOf(unitId: string): readonly (ZCStatusBehaviorEvent & { defId: string; stacks: number })[] {
         const result: (ZCStatusBehaviorEvent & { defId: string; stacks: number })[] = [];

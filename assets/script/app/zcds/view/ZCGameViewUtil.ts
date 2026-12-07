@@ -11,10 +11,38 @@ import {
     HEX_GRID_VIEW_COLUMN_SPACING,
     HEX_GRID_VIEW_ROW_SPACING,
 } from '../../../core/hex/HexGridLayout';
+import { ZCBuildingType } from '../model/ZCGameTypes';
 import { ZCFaction, ZCOwner } from '../model/ZCMapConfig';
 import { ZC_PORTAL_FLIGHT_SECONDS } from '../model/ZCBattlePresentationQueue';
 
+/**
+ * 设计基准机位（1:1）。
+ *
+ * 不再是「开局停靠倍率」：2026-12-04 起对局初始镜头取本图倍率区间的**中点**
+ * （见 {@link zcMapSettleScaleOf}），这个常量只留三个用途 —— 全景/结算镜头的上限、
+ * 倍率链算到 `NaN` 时的兜底、`mapLayer.scale` 为 0 时的推算基准。
+ */
 export const ZC_MAP_PRESENTATION_SCALE = 1;
+
+/**
+ * 对局初始镜头档位 = 本图倍率区间的中点（「最高」与「最低」两档的正中）。
+ *
+ * 两端的语义：`zoomMin` 是玩家能缩到的最远档（镜头最高、看最多）、`zoomMax` 是最近档。
+ * 中点天然落在区间内，不需要再夹；只有区间本身是脏数据（NaN / Infinity，只可能来自外部注入）
+ * 时才退回 {@link ZC_MAP_PRESENTATION_SCALE} —— 倍率是乘法链，一个 NaN 会把
+ * `mapLayer` 的 scale 与 position 一起污染成 NaN，地图整块消失且零报错。
+ *
+ * 抽成纯函数是为了让「初始档」只有一处公式：入场推镜终点、一键复位、神器回落目标
+ * 都读它，三处口径不会再各自走偏。
+ */
+export function zcMapSettleScaleOf(zoomMin: number, zoomMax: number): number {
+    const lo = Math.min(zoomMin, zoomMax);
+    const hi = Math.max(zoomMin, zoomMax);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return ZC_MAP_PRESENTATION_SCALE;
+    //  抹掉二进制误差：0.6 + 1.2 = 1.7999999999999998 ⇒ 直接除 2 得到 0.8999999999999999，
+    //  日志、用例与 Inspector 里都会读成怪数。倍率精度到 1e-6 已经远超手感能分辨的量级。
+    return Math.round(((lo + hi) / 2) * 1e6) / 1e6;
+}
 
 /** Grid spacing derived from the 123×90 hex face: columns 92.25px, rows 90px.*/
 const ZC_HEX_COLUMN_SPACING = HEX_GRID_VIEW_COLUMN_SPACING;
@@ -488,6 +516,31 @@ export function zcNeutralHintAlpha(elapsed: number): number {
  */
 export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = Object.freeze([0.08, 0.11, 0.15, 0.2]);
 
+// 新手引导 4-4「点击地块抽取卡牌」：把全盘可占领的地块一起套白边、呼吸到这一步被点掉。
+// 与金矿提示（绿色 9px 单格）区分开：这条是白色细边，数量按局面走（可能七八格一起亮）。
+
+/**
+ * 教学白边的呼吸周期（秒）。比金矿提示（1.6s）快：这一步的阅读窗口只有一两句台词，
+ * 1.2s 才够玩家看出"整片都在亮"而不是某几格偶尔闪一下。
+ */
+export const ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS = 1.2;
+/** 呼吸下限（上限恒 1）。白边只有 2~3px，退到金矿那种 0.15 会整条消失，故抬到 0.35。*/
+export const ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA = 0.35;
+
+/**
+ * 教学白边的透明度（纯函数）；`elapsed` 是引导进入这一步后的秒数，`0` 最亮。
+ *
+ * 时基必须是真实时间：4-3 / 4-4 期间对局时钟是冻结的（`GUIDE_CLOCK_HOLD_STEPS`），
+ * 拿 `snapshot.elapsedSeconds` 会是一条不动的直线，白边亮在那儿不呼吸。
+ */
+export function zcClaimableTileHighlightAlpha(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed < 0) return 0;
+    const phase = (elapsed % ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS)
+        / ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS;
+    return ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA
+        + (1 - ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA) * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
+}
+
 // 结算扫场：从胜利方那一侧起，整行同时铺深饱和阵营色（一行接一行），
 // 铺满前再从起点整行推回去、把深色回正成阵营当前色（需求 row8）。
 //
@@ -774,11 +827,23 @@ export const ZC_CLAIM_WAVE_FADE_SECONDS = 0.1;
 export const ZC_CLAIM_WAVE_ACCEL_POWER = 0.65;
 
 /**
- * 一格底色该按谁的归属色画 —— 全工程唯一一处口径。中立且这一拍可开发 ⇒ 按「可开发方」（玩家）的颜色点亮；其余按真实归属。
- * 三个调用点必须同源，否则同一格会「底图一个色、轮廓另一个色」：`ZCHexView.territoryTint`、`ZCGameRenderWorld.renderHexSystem`、开局扩散波终点色。
+ * 一格底色该按谁的归属色画 —— 全工程唯一一处口径。
+ *
+ * 「被某一方点亮的中立格」按点亮的**那一方**上色，两条来源：
+ *  · `unlockOwner` —— 防御塔点位（塔位本身永久中立，哪一方的领地铺到了格边、时间闸也过了，
+ *    它就是那一方的下一步；点亮方可能是敌方，所以必须传进来而不是假定玩家）；
+ *  · `canDevelop` —— 点了相邻格亮出的购买位，只有本方的可开发标志会传进来 ⇒ 恒为玩家色。
+ * 其余按真实归属。三个调用点必须同源，否则同一格会「底图一个色、轮廓另一个色」：
+ * `ZCHexView.territoryTint`、`ZCGameRenderWorld.territoryOwnerForHex`、开局扩散波终点色。
  */
-export function territoryTintOwner(owner: ZCFaction, canDevelop: boolean): ZCFaction {
-    return owner === 'neutral' && canDevelop ? ZCOwner.Player : owner;
+export function territoryTintOwner(
+    owner: ZCFaction,
+    canDevelop: boolean,
+    unlockOwner: ZCFaction | null = null,
+): ZCFaction {
+    if (owner !== 'neutral') return owner;
+    if (unlockOwner !== null && unlockOwner !== 'neutral') return unlockOwner;
+    return canDevelop ? ZCOwner.Player : owner;
 }
 
 export interface ZCClaimWaveEntry {
@@ -976,9 +1041,9 @@ export function zcTamedSpawnGrowScale(elapsed: number): number {
 export function zcBuildingArt(art: IZCBattlePresentationArt, cardId: string | null, building: string, towerId?: number): SpriteFrame | null {
     const configured = cardId ? art.buildingFramesByCardId.get(cardId) : null;
     if (configured) return configured;
-    if (building === 'tower' && towerId) return art.buildingFrames.get(`tower-${towerId}`) ?? null;
+    if (building === ZCBuildingType.Tower && towerId) return art.buildingFrames.get(`tower-${towerId}`) ?? null;
     // `??` 同时吃掉 null 与 undefined：`hqFrame` 是可选字段（视图测试的 art 桩就没有它）。
-    if (building === 'hq') return art.hqFrame ?? art.buildingFrames.get('hq-base') ?? null;
-    if (building === 'barracks') return art.buildingFrames.get('barracks-default') ?? null;
+    if (building === ZCBuildingType.Hq) return art.hqFrame ?? art.buildingFrames.get('hq-base') ?? null;
+    if (building === ZCBuildingType.Barracks) return art.buildingFrames.get('barracks-default') ?? null;
     return null;
 }

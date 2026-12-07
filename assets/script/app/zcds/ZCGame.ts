@@ -85,6 +85,11 @@ export class ZCGame extends Component implements IZCBattleView {
         this.hudView.setTutorialCamera(mode);
     }
 
+    /** 1-1 战场教学 `4-4`：全盘可占领地块的白色呼吸边（见 `ZCGameRenderWorld.setClaimableTileHighlight`）。*/
+    setClaimableTileHighlight(on: boolean): void {
+        this.renderWorld.setClaimableTileHighlight(on);
+    }
+
     showBarracksInfo(info: IZCBarracksInfoPresentation): void {
         this.barracksInfoPending = info;
         this.barracksInfoCurrent = info;
@@ -728,7 +733,7 @@ export class ZCGame extends Component implements IZCBattleView {
             skillAnnouncePrefab: () => this.skillAnnouncePrefab,
         };
         this.renderWorld = new ZCGameRenderWorld({
-            owner: this, presentationArt,
+            presentationArt,
             mapLayer: this.hudView.mapLayer,
             board,
             wallLayer,

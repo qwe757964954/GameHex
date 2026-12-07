@@ -11,7 +11,7 @@
  * 所有子节点引用通过 @property 在 Inspector 拖拽绑定，不在运行时按名字查找。
  */
 
-import { _decorator, Component, Label, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, CCFloat, CCInteger, Component, Label, Sprite, SpriteFrame, UITransform } from 'cc';
 import type { ZCGuideEntry, ZCGuideParams, ZCGuideReward } from '../model/ZCGuideConfig';
 import { ZC_GUIDE_RARITY_COLORS } from '../view/ZCTheme';
 
@@ -50,10 +50,10 @@ export class ZCGuideItem extends Component {
     @property({ type: Sprite, group: '图标', tooltip: 'HexIcon/icon_question：六边形里的图标槽位（金矿/兵营/问号）' })
     iconSprite: Sprite = null!;
 
-    @property({ type: Number, group: '图标', tooltip: '图标最大显示宽度；只缩小不放大' })
+    @property({ type: CCInteger, group: '图标', tooltip: '图标最大显示宽度；只缩小不放大' })
     iconMaxWidth = 62;
 
-    @property({ type: Number, group: '图标', tooltip: '图标最大显示高度；只缩小不放大' })
+    @property({ type: CCInteger, group: '图标', tooltip: '图标最大显示高度；只缩小不放大' })
     iconMaxHeight = 58;
 
     @property({ type: Sprite, group: '消耗', tooltip: 'HexIcon/CostIcon：金币图标' })
@@ -77,7 +77,7 @@ export class ZCGuideItem extends Component {
     reward3: Label = null!;
 
     /** 奖励超过 prefab 预摆行数时的整体缩放；prefab 序列化后以 Inspector 值为准。*/
-    @property({ type: Number, group: '奖励', tooltip: '奖励行数超过 prefab 预摆行数时的文字缩放（建议 0~1）' })
+    @property({ type: CCFloat, group: '奖励', tooltip: '奖励行数超过 prefab 预摆行数时的文字缩放（建议 0~1）' })
     compactScale = 0.8;
 
     /** 4 个奖励槽位，按「行优先」顺序展开；懒建一次，避免每次 render 重新分配。*/

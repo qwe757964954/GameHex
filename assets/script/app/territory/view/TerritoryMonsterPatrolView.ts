@@ -10,6 +10,7 @@ import {
     TERRITORY_MONSTER_BUBBLE_HEIGHT,
     TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT,
     territoryMonsterBubbleLift,
+    territoryMonsterBubblePhaseSeconds,
     territoryMonsterBubbleVisible,
     territoryMonsterBubbleWidth,
 } from '../model/TerritoryMonsterBubble';
@@ -46,11 +47,17 @@ interface ITerritoryPatrolOutline {
  * 与关卡编号气泡同一层），位置由 `step` 按怪物当前位置算。
  *
  * 显隐也由 `step` 管：一轮 15 秒里露 3 秒、藏 12 秒（见 `territoryMonsterBubbleVisible`），
- * 不再常驻 —— 一直挂着会压住地块上的奖励数字。
+ * 不再常驻 —— 一直挂着会压住地块上的奖励数字。每只的**起始相位**按格子散开
+ * （`territoryMonsterBubblePhaseSeconds`），同一屏几只怪不会在进图那一帧一起弹。
  */
 interface ITerritoryPatrolBubble {
     readonly node: Node;
-    /** 建出来的时刻（ms）：显隐节奏从**它**起算 —— 图晚到补建时也能先露满 3 秒。 */
+    /**
+     * 显隐节奏的起点（ms）：**已按相位往前推过** `phase × 1000`（第 118 批）。
+     *
+     * 所以 `now - startedAt` 一出生就等于 `phase`，直接喂 `territoryMonsterBubbleVisible`
+     * 就是「这只怪已经说了 phase 秒」；不要再单独存一份相位（两处各减一次就会减成两倍）。
+     */
     readonly startedAt: number;
 }
 
@@ -180,7 +187,9 @@ export class TerritoryMonsterPatrolView {
                 this.visuals.set(patrol.cellId, visual);
             }
             // 底图晚到 / 中途换图：给已经站着的怪补一个气泡（建一次，不再重建）。
-            if (!visual.bubble && this.bubbleFrame) visual.bubble = this.createBubble(now);
+            if (!visual.bubble && this.bubbleFrame) {
+                visual.bubble = this.createBubble(now, patrol.cellId, patrol.monsterId);
+            }
             // 未通关为暗色与红描边，通关后恢复原色并收起副本轮廓；全量写回防状态残留。
             this.applyLook(visual, clearedCells?.has(patrol.cellId) ?? false);
         }
@@ -198,8 +207,12 @@ export class TerritoryMonsterPatrolView {
      * 🔴 宽度按实测文本宽撑开（`NONE` + `updateRenderData` 同帧读真实宽，与
      * `TerritoryStationView.applyDecorationBubbleLayout` 同手法）：8 个字 ≈ 128px，
      * 不撑开就会挤在 94 宽的原图里、圆角被字压住。
+     *
+     * 🔴 `startedAt` 要**减掉这一格的相位**（`territoryMonsterBubblePhaseSeconds`）：
+     * 同一拍 `sync` 会把全图的怪一起建出来，不减相位就是所有气泡在第 0 帧一起弹
+     * （2026-12-04 用户：「不要同时弹出，给个随机延时」）。
      */
-    private createBubble(now: number): ITerritoryPatrolBubble | null {
+    private createBubble(now: number, cellId: number, monsterId: number): ITerritoryPatrolBubble | null {
         const frame = this.bubbleFrame;
         if (!frame) return null;
         const node = new Node('MonsterBubble');
@@ -246,7 +259,10 @@ export class TerritoryMonsterPatrolView {
         textTransform.setContentSize(Math.max(0, width - TERRITORY_DECORATION_BUBBLE_PADDING_X * 2),
             TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT);
         label.overflow = Label.Overflow.SHRINK;
-        return { node, startedAt: now };
+        // 相位往前推：这一只的世界里「已经说了 phase 秒」，于是首次露脸自然被推迟到
+        // CYCLE − phase 秒后（phase < SHOW 的那几只当场就露）—— 同屏才不是一起弹。
+        const phaseMs = territoryMonsterBubblePhaseSeconds(cellId, monsterId) * 1000;
+        return { node, startedAt: now - phaseMs };
     }
 
     /** 每个子节点都要有 UITransform，否则 spine 在 UI 层不渲染（怪物 prefab 未必带）。 */
@@ -346,8 +362,9 @@ export class TerritoryMonsterPatrolView {
             // 不判 `active`：藏起来的那 12 秒也要跟着挪，免得下一轮露脸时停在老位置。
             if (visual.bubble) {
                 visual.bubble.node.setPosition(x, y + visual.bubbleLift, 0);
-                // 显隐 = 「还挡着路」× 「处在露脸的那 3 秒」：每帧写绝对值，
-                // 按**这个气泡自己**建出来的时刻取模（同屏几只怪才不会一起闭嘴）。
+                // 显隐 = 「还挡着路」× 「处在露脸的那 3 秒」：每帧写绝对值。
+                // `startedAt` 里已经减过相位（建气泡时），所以这里一出生就不是 0 ——
+                // 同屏几只怪各说各的节奏，不会在第 0 帧一起弹。
                 visual.bubble.node.active = !visual.cleared
                     && territoryMonsterBubbleVisible((now - visual.bubble.startedAt) / 1000);
             }

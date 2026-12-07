@@ -133,6 +133,11 @@ function loadChestViewClass(): any {
         exports: moduleExports,
         require: (id: string) => {
             if (id === 'cc') return {
+                _decorator: {
+                    ccclass: () => (target: unknown) => target,
+                    property: () => () => undefined,
+                },
+                Component: class { node = { active: true }; },
                 Color: class { constructor(public r = 0, public g = 0, public b = 0, public a = 255) {} },
                 Graphics: class {},
                 instantiate: () => ({}),
@@ -148,8 +153,8 @@ function loadChestViewClass(): any {
             if (id === '../view/TerritoryChestAnimation' || id === './TerritoryChestAnimation') return chestAnimationModule;
             if (id === '../view/TerritoryHeroReward' || id === './TerritoryHeroReward') return heroRewardModule;
             if (id === '../model/TerritoryMonsterBoxSettle') return monsterBoxSettleModule;
-            // 开箱视图的固定引用表（prefab 组件）。本夹具不跑构造函数，给空壳即可。
-            if (id === './TerritoryChestViewBinding') return { TerritoryChestViewBinding: class {} };
+            // 读条是独立 prefab（`TerritoryChestSettleBar.prefab`）上的组件；本夹具只测起飞钩子，不画条。
+            if (id === './TerritoryChestSettleBarView') return { TerritoryChestSettleBarView: class {} };
             // 建筑归一宽度只影响 `CHEST_VISIBLE_WIDTH` 常量，本夹具不画箱体。
             if (id === './TerritoryStationView') return { BUILDING_VISIBLE_WIDTH: 84 };
             if (id === './TerritoryTheme') return { TERRITORY_CHEST_FX_COLORS: { ray: {}, stars: [], rainbow: [] } };

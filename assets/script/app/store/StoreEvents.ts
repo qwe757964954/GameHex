@@ -1,9 +1,7 @@
 import type { StoreActionKind, IStoreActionContext } from './StoreActions';
 
 export const StoreEvent = {
-    /** 分段页 → 商城根页（外壳补上自己的身份后再转发）。 */
-    SectionAction: 'store:section-action',
-    /** 商城根页 → 控制器。 */
+    /** 分段页 → 控制器。 */
     Action: 'store:action',
     Output: 'store:output',
 } as const;

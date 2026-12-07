@@ -1,3 +1,5 @@
+import { ZCBuildingType, ZCTileState } from './ZCGameTypes';
+
 /**
  * 野怪格表现参数与三态染色规则（纯数值逻辑，不依赖引擎接口）。
  * 统一定义野怪头顶血条、集火按钮、集火特效的垂直排布以及未激活、已激活与已占领三种身体染色状态。
@@ -233,10 +235,10 @@ export function zcReinforcementSpawnHexOf(
     let owned = -1;
     let ownedDistance = Infinity;
     for (const hex of hexes) {
-        if (hex.owner !== owner || hex.state === 'ruins') continue;
-        const alive = hex.building !== 'none' && hex.hp > 0;
-        if (alive && hex.building === 'hq') return hex.id;
-        if (alive && hex.building === 'barracks' && (barracks < 0 || hex.id < barracks)) barracks = hex.id;
+        if (hex.owner !== owner || hex.state === ZCTileState.Ruins) continue;
+        const alive = hex.building !== ZCBuildingType.None && hex.hp > 0;
+        if (alive && hex.building === ZCBuildingType.Hq) return hex.id;
+        if (alive && hex.building === ZCBuildingType.Barracks && (barracks < 0 || hex.id < barracks)) barracks = hex.id;
         //  ③ 的候选：所有己方格（含建筑格）里离野怪最近的那一个；同距取 id 小的。
         const point = positionOf ? positionOf(hex) : null;
         const distance = point ? (point.x - fallbackX) ** 2 + (point.y - fallbackY) ** 2 : 0;

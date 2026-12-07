@@ -228,7 +228,6 @@ export function loadViews() {
         },
         instantiate: (prefab: any) => prefab.make(),
     };
-    const presentationOwner = {};
     const presentationArt = {
         unitVisualPrefabs: new Map<string, any>(), cardArtFrames: new Map<string, any>(),
         legendRoleArtFrames: new Map<string, unknown>(),
@@ -357,7 +356,7 @@ export function loadViews() {
             const View = context.exports[viewName];
             context.exports[viewName] = class extends View {
                 constructor() {
-                    super(); this.setPresentationArt(presentationArt, presentationOwner);
+                    super(); this.setPresentationArt(presentationArt);
                     if (viewName === 'ZCCardRevealView') this.guideAnchor = new (load('../../guide/ui/GuideFocusAnchor').GuideFocusAnchor)();
                 }
             };
@@ -365,7 +364,7 @@ export function loadViews() {
         if (name === './ZCGameRenderWorld') {
             const World = context.exports.ZCGameRenderWorld;
             context.exports.ZCGameRenderWorld = class extends World {
-                constructor(options: object) { super({ owner: presentationOwner, presentationArt, ...options }); }
+                constructor(options: object) { super({ presentationArt, ...options }); }
             };
         }
         return cache[name] = context.exports;

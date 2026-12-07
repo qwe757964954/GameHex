@@ -13,7 +13,7 @@ import {
     buttonArtKey,
 } from './LayerActivityArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
-import { activityRepository, type ActivityRequestResult, type IActivityRepository, type IActivitySnapshot } from './LayerActivityRepository';
+import { activityRepository, type ActivityRequestResult, type IActivityRepository, type IActivitySnapshot, ActivityRequestExtra } from './LayerActivityRepository';
 import { loadQualityFrameMap } from '../common/QualityFrameLoader';
 import { gotoActivityTask } from './ActivityJump';
 import { itemNumberTextOf } from '../itemdetail/ItemDetailTable';
@@ -26,9 +26,9 @@ import {
     chestOffsetX,
 } from './LayerActivityLayout';
 import { RewardPreviewPage, type IRewardPreviewCell } from './RewardPreviewPage';
-import { barRatioOf, boxPhaseOf, chestRatioOf, EMPTY_ACTIVITY_STATE, lastBoxCost, rewardGoodsOf, stateSignatureOf, taskHasRedDot, taskPhaseOf, taskProgressText, type IActivityProgressRow, type IActivityReward, type IActivityServerState, type IActivityTaskRow } from './LayerActivityTable';
+import { barRatioOf, boxPhaseOf, chestRatioOf, EMPTY_ACTIVITY_STATE, lastBoxCost, rewardGoodsOf, stateSignatureOf, taskHasRedDot, taskPhaseOf, taskProgressText, type IActivityProgressRow, type IActivityReward, type IActivityServerState, type IActivityTaskRow, ActivityBoxPhase, ActivityTaskPhase } from './LayerActivityTable';
 import { ACTIVITY_TEXTS } from './LayerActivityTexts';
-import { NetRequestStatus } from '../../core/types/NetResult';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
@@ -291,19 +291,19 @@ export class LayerActivityPage extends PopupBase {
             });
         }
 
-        const tone = phase === 'claimable' ? 'green' : phase === 'goto' ? 'blue' : 'gray';
+        const tone = phase === ActivityTaskPhase.Claimable ? 'green' : phase === ActivityTaskPhase.Goto ? 'blue' : 'gray';
         return {
             title: taskProgressText(row, snapshot.state, texts.taskProgress),
-            actionText: phase === 'claimable' ? texts.taskClaim
-                : phase === 'taken' ? texts.taskTaken
-                    : phase === 'goto' ? texts.taskGoto
+            actionText: phase === ActivityTaskPhase.Claimable ? texts.taskClaim
+                : phase === ActivityTaskPhase.Taken ? texts.taskTaken
+                    : phase === ActivityTaskPhase.Goto ? texts.taskGoto
                         : texts.taskUndone,
             actionFrame: this.artFrameOf(buttonArtKey(tone)),
-            actionEnabled: phase === 'claimable' || phase === 'goto',
+            actionEnabled: phase === ActivityTaskPhase.Claimable || phase === ActivityTaskPhase.Goto,
             // 已领取整块换成印章（FGUI `状态` 控制器第 2 页）
-            actionVisible: phase !== 'taken',
+            actionVisible: phase !== ActivityTaskPhase.Taken,
             redDot: taskHasRedDot(row, snapshot.state),
-            taken: phase === 'taken',
+            taken: phase === ActivityTaskPhase.Taken,
             slots,
         };
     }
@@ -348,9 +348,9 @@ export class LayerActivityPage extends PopupBase {
         }
 
         const boxArt: IActivityBoxArt = {
-            taken: this.artFrameOf(boxArtKey('taken')),
-            claimable: this.artFrameOf(boxArtKey('claimable')),
-            locked: this.artFrameOf(boxArtKey('locked')),
+            taken: this.artFrameOf(boxArtKey(ActivityBoxPhase.Taken)),
+            claimable: this.artFrameOf(boxArtKey(ActivityBoxPhase.Claimable)),
+            locked: this.artFrameOf(boxArtKey(ActivityBoxPhase.Locked)),
         };
 
         for (let index = 0; index < boxes.length; index++) {
@@ -431,11 +431,11 @@ export class LayerActivityPage extends PopupBase {
         }
 
         const phase = taskPhaseOf(row, snapshot.state);
-        if (phase === 'claimable') {
+        if (phase === ActivityTaskPhase.Claimable) {
             await this.runWrite(() => this.repo.claimTask(row.resId, this));
             return;
         }
-        if (phase === 'goto') {
+        if (phase === ActivityTaskPhase.Goto) {
             // 老端 `TabDayChallengeActTask` 的「前往」= `CtrlJumpView.JumpType(ref.goto)`。
             // 本端按 `JUMP_TYPE` 路由到**确实存在**的页面，表里没有的一律提示
             // 「该功能暂未开放」（规则：不静默失败）。
@@ -466,7 +466,7 @@ export class LayerActivityPage extends PopupBase {
             this.setHint(ACTIVITY_TEXTS.notOpen, true);
             return;
         }
-        if (boxPhaseOf(data, index, snapshot.state) !== 'claimable') {
+        if (boxPhaseOf(data, index, snapshot.state) !== ActivityBoxPhase.Claimable) {
             this.openBoxPreview(data, anchorNode);
             return;
         }
@@ -543,11 +543,11 @@ export class LayerActivityPage extends PopupBase {
         const result = await write();
         this.busy = false;
         if (!this.alive) return;
-        if (result === 'offline') {
+        if (result === NetRequestStatus.Offline) {
             this.setHint(ACTIVITY_TEXTS.offline, true);
             return;
         }
-        if (result === 'noInstance') {
+        if (result === ActivityRequestExtra.NoInstance) {
             this.setHint(ACTIVITY_TEXTS.notOpen, true);
             return;
         }

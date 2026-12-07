@@ -21,6 +21,34 @@ export function resolveZCBattlePlayerCount(params: ZCGameEntryParams): 2 | 3 | 4
     return count;
 }
 
+/**
+ * 出怪表波次（`ITerritoryBattleNavParams.waves`）→ 战斗波次。
+ *
+ * 生命 / 攻击系数只带「相对关卡基准的差」，等于 1 时不写键，保证旧表与旧快照同形。
+ * 关卡级倍率由服务端回包下发，本函数不参与（见 `ZCPveDefenceWave.hpRate`）。
+ */
+export function projectDefenceWave(
+    wave: NonNullable<ZCGameEntryParams['pve']>['waves'][number],
+): ZCPveDefenceWave {
+    const result: ZCPveDefenceWave = {
+        waveId: wave.waveId,
+        showAtSeconds: wave.showAtSeconds,
+        cardId: String(wave.pvpCardId),
+        monsterId: wave.monsterId,
+        monsterCount: wave.monsterCount,
+        tier: 1,
+    };
+    // BOSS 波决定 HUD 大血条与「击败首领才算赢」。
+    if (wave.isBoss) result.isBoss = true;
+    // 体型只在 >1 时写；1 是普通体型。
+    if (wave.monsterSize && wave.monsterSize > 1) result.monsterSize = wave.monsterSize;
+    const hpRate = Number(wave.hpRate);
+    if (Number.isFinite(hpRate) && hpRate > 0 && hpRate !== 1) result.hpRate = hpRate;
+    const attackRate = Number(wave.attackRate);
+    if (Number.isFinite(attackRate) && attackRate > 0 && attackRate !== 1) result.attackRate = attackRate;
+    return result;
+}
+
 /** 纯构筑：不修改预加载配置，不捕获存档服务或控制器回调。*/
 export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: ZCGameEntryParams): IZCGameEntry {
     const battle = (entry && entry.battle) || null;
@@ -45,22 +73,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
         waves: pve.waves
             .filter((wave) => wave.monsterCount > 0 && wave.showAtSeconds >= 0)
             .sort((a, b) => a.showAtSeconds - b.showAtSeconds || a.waveId - b.waveId)
-            .map((wave): ZCPveDefenceWave => {
-                const result: ZCPveDefenceWave = {
-                    waveId: wave.waveId,
-                    showAtSeconds: wave.showAtSeconds,
-                    cardId: String(wave.pvpCardId),
-                    monsterId: wave.monsterId,
-                    monsterCount: wave.monsterCount,
-                    // 波次只决定出怪计划；战斗倍率来自服务端回包。
-                    tier: 1,
-                };
-                // BOSS 波决定 HUD 大血条与「击败首领才算赢」。
-                if (wave.isBoss) result.isBoss = true;
-                // 体型只在 >1 时写；1 是普通体型。
-                if (wave.monsterSize && wave.monsterSize > 1) result.monsterSize = wave.monsterSize;
-                return result;
-            }),
+            .map(projectDefenceWave),
     } : undefined;
     const matchConfig = pve ? { ...baseConfig } : baseConfig;
     if (pve) {

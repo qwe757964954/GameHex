@@ -1,7 +1,7 @@
 import { _decorator, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, UITransform, Vec3 } from 'cc';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { RedDot } from '../common/RedDot';
-import type { ActivityBoxPhase } from './LayerActivityTable';
+import { ActivityBoxPhase } from './LayerActivityTable';
 
 const { ccclass, property } = _decorator;
 
@@ -104,18 +104,18 @@ export class ActivityProgressBox extends Component {
     render(cost: number, phase: ActivityBoxPhase, art: IActivityBoxArt, hintText: string): void {
         this.costLabel.string = String(cost);
 
-        const face = phase === 'taken' ? art.taken : phase === 'claimable' ? art.claimable : art.locked;
+        const face = phase === ActivityBoxPhase.Taken ? art.taken : phase === ActivityBoxPhase.Claimable ? art.claimable : art.locked;
         if (face) this.chestIcon.spriteFrame = face;
 
         // 三态一律绝对赋值（宝箱会被反复复用）
-        this.checkMark.active = phase === 'taken';
-        this.redDot.setRedDot(phase === 'claimable');
-        this.hintLabel.string = phase === 'claimable' ? hintText : '';
+        this.checkMark.active = phase === ActivityBoxPhase.Taken;
+        this.redDot.setRedDot(phase === ActivityBoxPhase.Claimable);
+        this.hintLabel.string = phase === ActivityBoxPhase.Claimable ? hintText : '';
 
         this.stopBreath();
-        if (phase === 'claimable') this.startBreath();
+        if (phase === ActivityBoxPhase.Claimable) this.startBreath();
         // 不可领取再压暗一档：FGUI 只是整块换 `by2` 那张脸，三态的差异在暗底框上不够明显
-        this.chestIcon.color = phase === 'locked' ? LOCKED_TINT : WHITE;
+        this.chestIcon.color = phase === ActivityBoxPhase.Locked ? LOCKED_TINT : WHITE;
     }
 
     private startBreath(): void {

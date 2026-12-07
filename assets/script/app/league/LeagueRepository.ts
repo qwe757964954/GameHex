@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 联盟数据端口：缓存表、配置表、搜索缓存和网络请求。
  * 服务端已推的表每次 load 现读 CacheMgr；搜索结果不进 CmdUnion 表，避免污染当前联盟。
@@ -11,7 +11,7 @@ import { type IResGoodsInfo as ILeagueGoodsInfo, parseItemRows, parseRolePropert
 import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toIdString } from '../net/RequestGuard';
+import { toIdString, NetRequestStatus } from '../net/RequestGuard';
 import { LEAGUE_AD_TYPE_UNION_TASK, leagueAdLimit, leagueAdRest } from './LeagueAd';
 import {
     buildLeagueCostView,
@@ -108,7 +108,7 @@ import {
     parseUnionLevelRows,
     parseUnionRankAwardRows,
     parseUnionShopRows,
-    rolePropertyAmount
+    rolePropertyAmount, LeagueNorthRewardTab
 } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 import {
@@ -1249,8 +1249,8 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const cmds = this.readTaskCmds();
 
         const stats = leagueActSelfStats(act, selfRoleId);
-        const rewardRedDot = hasLeagueNorthRewardRedDot(taskRows, cmds, 'league')
-            || hasLeagueNorthRewardRedDot(taskRows, cmds, 'role');
+        const rewardRedDot = hasLeagueNorthRewardRedDot(taskRows, cmds, LeagueNorthRewardTab.League)
+            || hasLeagueNorthRewardRedDot(taskRows, cmds, LeagueNorthRewardTab.Role);
 
         const { items, resources } = await this.loadIconTables();
         return {
@@ -1287,14 +1287,14 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     async loadNorthReward(): Promise<ILeagueNorthRewardSnapshot> {
         const rows = parseNorthTaskUnionRows(await readRows(LEAGUE_TASK_UNION_TABLE));
         const cmds = this.readTaskCmds();
-        const leagueRedDot = hasLeagueNorthRewardRedDot(rows, cmds, 'league');
-        const roleRedDot = hasLeagueNorthRewardRedDot(rows, cmds, 'role');
+        const leagueRedDot = hasLeagueNorthRewardRedDot(rows, cmds, LeagueNorthRewardTab.League);
+        const roleRedDot = hasLeagueNorthRewardRedDot(rows, cmds, LeagueNorthRewardTab.Role);
         const { items, resources } = await this.loadIconTables();
         return {
             // 两档**各自过滤**（老端 `refArray.filter(t => t.subType == subType)`），
             // 不是「一次全过滤 + 页签切显示」—— 两档的行数差很多（现网 20 vs 5）。
-            leagueRows: buildLeagueNorthRewardRowViews(northRewardRowsOf(rows, 'league'), cmds),
-            roleRows: buildLeagueNorthRewardRowViews(northRewardRowsOf(rows, 'role'), cmds),
+            leagueRows: buildLeagueNorthRewardRowViews(northRewardRowsOf(rows, LeagueNorthRewardTab.League), cmds),
+            roleRows: buildLeagueNorthRewardRowViews(northRewardRowsOf(rows, LeagueNorthRewardTab.Role), cmds),
             leagueRedDot,
             roleRedDot,
             hasRedDot: leagueRedDot || roleRedDot,
@@ -1310,7 +1310,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      * `{ rankType: [24, 22][页签], showNum: 50, unionId: 我角色id }`（见 `RequestGetRank` 的说明）。
      */
     async loadNorthRank(tab: LeagueNorthRankTab, caller?: object): Promise<ILeagueNorthRankSnapshot> {
-        const rankType = tab === 'progress' ? LEAGUE_NORTH_RANK_TYPE.progress : LEAGUE_NORTH_RANK_TYPE.league;
+        const rankType = tab === LeagueNorthRankTab.Progress ? LEAGUE_NORTH_RANK_TYPE.progress : LEAGUE_NORTH_RANK_TYPE.league;
         const awards = parseUnionRankAwardRows(await readRows(LEAGUE_UNION_RANK_AWARD_TABLE));
 
         const rsp = await this.requestRsp<any>((done, fail) => new RequestGetRank({

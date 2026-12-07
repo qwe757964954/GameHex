@@ -1,4 +1,4 @@
-import { type INetRequestStatus, NetRequestStatus } from '../../core/types/NetResult';
+import type { INetRequestStatus } from '../../core/types/NetResult';
 /**
  * 「活动 → 每日任务」的数据端口 —— **表 + 服务器缓存 + 网络请求** 三合一的 Repository。
  *
@@ -39,7 +39,7 @@ import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../net/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount } from '../net/RequestGuard';
+import { toCount, NetRequestStatus } from '../net/RequestGuard';
 import type {
     IActivityGoodsInfo,
     IActivityProgressRow,
@@ -88,8 +88,12 @@ export interface IActivitySnapshot {
     readonly state: IActivityServerState;
 }
 
-/** 请求结果：三态，页面据此决定提示文案。 */
-export type ActivityRequestResult = INetRequestStatus | 'noInstance';
+/** 请求结果：三态（加上未激活活动实例 `NoInstance`），页面据此决定提示文案。 */
+export enum ActivityRequestExtra {
+    NoInstance = 'noInstance',
+}
+
+export type ActivityRequestResult = INetRequestStatus | ActivityRequestExtra;
 
 export interface IActivityRepository {
     /** 读表 + 读缓存，组装一次快照；**不发请求**。 */
@@ -207,7 +211,7 @@ export class RuntimeActivityRepository implements IActivityRepository {
 
     async claimTask(taskResId: number, caller?: object): Promise<ActivityRequestResult> {
         const instanceId = this.instanceIdOrZero();
-        if (instanceId <= 0) return 'noInstance';
+        if (instanceId <= 0) return ActivityRequestExtra.NoInstance;
         return this.writeRequest(
             (cb) => new RequestTakeDayChallengeActReward(
                 { resId: instanceId, taskResId },
@@ -221,7 +225,7 @@ export class RuntimeActivityRepository implements IActivityRepository {
 
     async claimBox(id: number, caller?: object): Promise<ActivityRequestResult> {
         const instanceId = this.instanceIdOrZero();
-        if (instanceId <= 0) return 'noInstance';
+        if (instanceId <= 0) return ActivityRequestExtra.NoInstance;
         return this.writeRequest(
             (cb) => new RequestTakeDayActProgressReward({ resId: instanceId, id }, caller, cb),
             '领取周活跃宝箱',

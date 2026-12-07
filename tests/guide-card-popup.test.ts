@@ -130,13 +130,13 @@ test('选卡只上报详情实际就绪的卡牌，快速连点与异步详情�
     } finally { f.finish(); }
 });
 
-test('升级输出按会话隔离，关闭时释放 Loading 和请求 caller', async () => {
+test('关闭升级会话释放 Loading 和请求 caller，销毁后不再接收输出', async () => {
     const f = fixture();
     try {
         f.resolveStatus();
         await f.open();
-        const output: CardUpgradeOutputEvent = { kind: CardUpgradeOutput.Loading, level: 0 };
-        EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output, {});
+        const otherPopupOutput: LineupBoardOutputEvent = { kind: LineupBoardOutput.Tip, text: 'other-popup' };
+        EventMgr.instance.emit(CardPopupEvent.BoardOutput, otherPopupOutput);
         assert.deepEqual(f.loading, []);
         f.submit();
         assert.deepEqual(f.loading, [CARD_LINEUP_TEXTS.upgradeSending]);
@@ -145,7 +145,8 @@ test('升级输出按会话隔离，关闭时释放 Loading 和请求 caller', a
         f.composition.dispose();
         f.finishUpgrade({ kind: 'success', heroId: 68012, level: 2 });
         await new Promise(resolve => setImmediate(resolve));
-        EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output, f.upgradeCaller);
+        const output: CardUpgradeOutputEvent = { kind: CardUpgradeOutput.Loading, level: 0 };
+        EventMgr.instance.emit(CardPopupEvent.UpgradeOutput, output);
         assert.deepEqual(f.loading, [CARD_LINEUP_TEXTS.upgradeSending, null]);
         assert.deepEqual(f.removedCallers, [f.upgradeCaller]);
     } finally { f.finish(); }
@@ -261,8 +262,8 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         assert.equal(boardView.states.length, 1);
         assert.equal(errors.length, 1, '异步 render 异常由会话收口，不产生未处理拒绝');
 
-        const foreignBoardTip: LineupBoardOutputEvent = { kind: LineupBoardOutput.Tip, text: 'foreign-board' };
-        EventMgr.instance.emit(CardPopupEvent.BoardOutput, foreignBoardTip, {});
+        const skillNotify: CardSkillOutputEvent = { kind: CardSkillOutput.Notify, status: CardSkillPhase.Failed };
+        EventMgr.instance.emit(CardPopupEvent.SkillOutput, skillNotify);
         assert.deepEqual(toasts, []);
 
         EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: 'save' });
@@ -273,6 +274,8 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         boardSession.dispose();
         assert.ok(saveCaller);
         assert.ok(removedCallers.includes(saveCaller));
+        EventMgr.instance.emit(CardPopupEvent.BoardOutput, { kind: LineupBoardOutput.Tip, text: 'after-dispose' } satisfies LineupBoardOutputEvent);
+        assert.deepEqual(toasts, [CARD_LINEUP_TEXTS.boardSaved]);
 
         toasts.length = 0;
         await skillSession.open({ heroId: 68001, skillId: 100101 });
@@ -280,8 +283,7 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         assert.equal(skillView.renders[0], null);
         assert.ok(skillView.renders[1]);
 
-        const foreignSkillClose: CardSkillOutputEvent = { kind: CardSkillOutput.Close };
-        EventMgr.instance.emit(CardPopupEvent.SkillOutput, foreignSkillClose, {});
+        EventMgr.instance.emit(CardPopupEvent.BoardOutput, { kind: LineupBoardOutput.Close } satisfies LineupBoardOutputEvent);
         assert.equal(skillView.closes, 0);
 
         EventMgr.instance.emit(CardPopupEvent.SkillIntent);
@@ -293,8 +295,8 @@ test('布阵与技能独立会话按各自输出事件驱动视图并清理资�
         assert.equal(removedCallers.length, 2);
 
         const renderCount = skillView.renders.length;
-        const foreignSkillRender: CardSkillOutputEvent = { kind: CardSkillOutput.Render, state: null };
-        EventMgr.instance.emit(CardPopupEvent.SkillOutput, foreignSkillRender, skillCaller);
+        const staleSkillRender: CardSkillOutputEvent = { kind: CardSkillOutput.Render, state: null };
+        EventMgr.instance.emit(CardPopupEvent.SkillOutput, staleSkillRender);
         assert.equal(skillView.renders.length, renderCount);
     } finally {
         boardSession.dispose();

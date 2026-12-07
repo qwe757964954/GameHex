@@ -67,8 +67,7 @@ function fixture() {
         },
         ads: { play: () => new Promise<boolean>((resolve, reject) => adPlays.push({ resolve, reject })) },
     });
-    EventMgr.instance.on(LeagueDonateEvent.Output, (output: LeagueDonateOutput, source: object) => {
-        if (source !== controller) return;
+    EventMgr.instance.on(LeagueDonateEvent.Output, (output: LeagueDonateOutput) => {
         switch (output.kind) {
             case 'render':
                 states.push({ ...output.state });

@@ -43,7 +43,7 @@ export class LineupBoardController extends ControllerBase {
         if (this.isDisposed) {
             return;
         }
-        EventMgr.instance.emit(CardPopupEvent.BoardOutput, output, this);
+        EventMgr.instance.emit(CardPopupEvent.BoardOutput, output);
     }
     private publish(): void {
         const state = this.options.model.snapshot;

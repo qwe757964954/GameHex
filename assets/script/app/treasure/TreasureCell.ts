@@ -1,6 +1,6 @@
 import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { TreasureEvent, type TreasureIntent } from './TreasureEvents';
+import { TreasureEvent, TreasureIntent, type TreasureIntentEvent } from './TreasureEvents';
 import type { ITreasureCard } from './TreasureModel';
 
 const { ccclass, property } = _decorator;
@@ -19,15 +19,13 @@ export class TreasureCell extends Component {
     @property(Label) stars: Label = null!;
     @property(Node) lock: Node = null!;
     private id = 0;
-    private source: object | null = null;
 
     protected onLoad(): void {
         this.button.node.on(Button.EventType.CLICK, this.onSelect, this);
     }
 
-    render(card: ITreasureCard, frame: SpriteFrame | null, source: object): void {
+    render(card: ITreasureCard, frame: SpriteFrame | null): void {
         this.id = card.definition.id;
-        this.source = source;
         this.title.string = card.definition.advisorName;
         this.level.string = card.star ? `Lv.${card.level}` : '';
         const star = Math.min(5, card.star);
@@ -40,7 +38,7 @@ export class TreasureCell extends Component {
     }
 
     private onSelect(): void {
-        const intent: TreasureIntent = { kind: 'select', id: this.id };
-        EventMgr.instance.emit(TreasureEvent.Intent, intent, this.source);
+        const intent: TreasureIntentEvent = { kind: TreasureIntent.Select, id: this.id };
+        EventMgr.instance.emit(TreasureEvent.Intent, intent);
     }
 }

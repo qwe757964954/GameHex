@@ -93,6 +93,29 @@ export function guideDialogBottom(height: number, dialogHeight: number, defaultB
 }
 
 /**
+ * 光圈上方那颗黄色气泡的文案；**返回空串 = 这一步不弹气泡**。
+ *
+ * 用户 2026-12-07：泛指的「点击高亮区域」删掉 —— 手指已经按在那一格上，气泡既重复，
+ * 又在底栏上方糊一块黄牌子（5-1 点「卡牌」页签时最明显）。只有**说出了手指表达不出的信息**
+ * 的几步才留文案：宝箱、关卡地块、拖拽卡牌、抽到的卡牌、任务入口。
+ *
+ * 改动前气泡是「兜底一句话」：任何没命中的焦点都落到「点击高亮区域」⇒ 4-2（关卡列表条目）、
+ * 5-1（底栏卡牌页签）、5-2（卡牌列表）、5-3（升级按钮）四步都在重复手指的动作。
+ */
+export function guideFocusHintText(focusNode: string, requireAction: string): string {
+    if (focusNode === 'Battle/DrawnCard') return '当前抽到的卡牌';
+    if (requireAction === 'drag') return '拖拽卡牌到指定格子';
+    if (focusNode.startsWith('Map/Chest')) return '点击打开宝箱';
+    // 关卡地块（5-1 前的 4-1）：说「点击关卡」而不是泛指 —— 那一步要玩家花银币进战斗，
+    // 地图上同款光圈有一堆，读「高亮区域」不知道该点哪个。
+    if (focusNode.startsWith('Map/Level')) return '点击关卡';
+    if (focusNode.startsWith('Map/Tile')) return '点击地图上的地块';
+    // 8-1：高亮底栏的任务入口，让玩家自己点开主线任务面板（不再由引导代开）。
+    if (focusNode === 'Main/TaskEntry') return '点击任务入口';
+    return '';
+}
+
+/**
  * 立绘盒宽度占宿主宽的比例：**149 / 720**（用户给的绿框口径）。
  *
  * 立绘整体要落在绿框里 —— 720 设计宽下约 149 宽。高度由 Inspector 的 `portraitHeight`

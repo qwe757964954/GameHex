@@ -1,15 +1,14 @@
 
 import type { IControllerContext } from '../../framework/controller/ControllerBase';
-import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import type { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupSession, type IPopupComposition } from '../../framework/ui/PopupCompositionHost';
-import { RoleEvent, RoleIntent } from '../role/RoleEvents';
+import { MilitiaTalentPage } from '../role/MilitiaTalentPage';
 import { RoleSkinController } from '../role/RoleSkinController';
-import { RoleSkinEvent, type RoleSkinOutput } from '../role/RoleSkinEvents';
+import { RoleSkinEvent, RoleSkinOutput, type RoleSkinOutputEvent } from '../role/RoleSkinEvents';
 import { RoleSkinPage } from '../role/RoleSkinPage';
 
-class RoleSkinPopupComposition extends PopupSession<RoleSkinPage, RoleSkinController, RoleSkinOutput> {
+class RoleSkinPopupComposition extends PopupSession<RoleSkinPage, RoleSkinController, RoleSkinOutputEvent> {
     constructor(context: IControllerContext, view: RoleSkinPage) {
         super(context, view, RoleSkinEvent.Output);
     }
@@ -18,22 +17,44 @@ class RoleSkinPopupComposition extends PopupSession<RoleSkinPage, RoleSkinContro
         return new RoleSkinController(this.context, this.view);
     }
 
-    protected handleOutput(output: RoleSkinOutput): void {
+    protected handleOutput(output: RoleSkinOutputEvent): void {
         switch (output.kind) {
-            case 'render':
+            case RoleSkinOutput.Render:
                 this.view.render(output.state, output.pending);
                 break;
-            case 'tip':
+            case RoleSkinOutput.Tip:
                 FW.showTip(output.text);
                 break;
-            case 'talent':
-                this.view.close();
-                EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Nav, navId: 2 });
+            case RoleSkinOutput.Talent:
+                void switchPage(this.view, MilitiaTalentPage);
                 break;
         }
     }
 }
 
+const switchingPages = new WeakSet<PopupBase>();
+
+async function switchPage(source: PopupBase, destination: typeof PopupBase): Promise<void> {
+    if (switchingPages.has(source)) return;
+    switchingPages.add(source);
+    const scope = source.openParams?.scope;
+    try {
+        const popup = await destination.open({ scope });
+        if (popup) {
+            if (source.isPopupOpen) source.close();
+            else popup.close();
+        } else if (source.isPopupOpen) {
+            FW.showTip('页面暂时无法打开，请重试');
+        }
+    } catch (error) {
+        console.warn('[RoleSkinPopupComposition] switch page', error);
+        if (source.isPopupOpen) FW.showTip('页面暂时无法打开，请重试');
+    } finally {
+        switchingPages.delete(source);
+    }
+}
+
 export function createRoleSkinPopupComposition(context: IControllerContext, view: PopupBase): IPopupComposition | null {
-    return view instanceof RoleSkinPage ? new RoleSkinPopupComposition(context, view) : null;
+    if (view instanceof RoleSkinPage) return new RoleSkinPopupComposition(context, view);
+    return null;
 }

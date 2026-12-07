@@ -1653,26 +1653,26 @@ stepId:string
 flowName:string
 triggerType:string
 maskType:string
-focusNode:string
-requireAction:string
-dialogId:string
+requireAction?:string
+dialogId?:string
 completeCond:string
 skipAble:number
-rewardJson:any[]
 nextStep:string
+focusNode?:string
+rewardJson?:any[]
 }
 type IRefguideStep_guideId=number
 type IRefguideStep_stepId=string
 type IRefguideStep_flowName=string
 type IRefguideStep_triggerType=string
 type IRefguideStep_maskType=string
-type IRefguideStep_focusNode=string
 type IRefguideStep_requireAction=string
 type IRefguideStep_dialogId=string
 type IRefguideStep_completeCond=string
 type IRefguideStep_skipAble=number
-type IRefguideStep_rewardJson=any[]
 type IRefguideStep_nextStep=string
+type IRefguideStep_focusNode=string
+type IRefguideStep_rewardJson=any[]
 
 interface refGen{guideStep:IRefguideStep}
 
@@ -1983,6 +1983,7 @@ openGrideTime:number
 extraCards:any
 levelMonsterGroup:any
 idleReward:any[]
+idleRewardShow?:string
 }
 type IReflevelInfo_levelId=number
 type IReflevelInfo_levelType=number
@@ -1996,6 +1997,7 @@ type IReflevelInfo_openGrideTime=number
 type IReflevelInfo_extraCards=any
 type IReflevelInfo_levelMonsterGroup=any
 type IReflevelInfo_idleReward=any[]
+type IReflevelInfo_idleRewardShow=string
 
 interface refGen{levelInfo:IReflevelInfo}
 
@@ -2653,6 +2655,31 @@ type IRefpvpArtifact_remark=string
 interface refGen{pvpArtifact:IRefpvpArtifact}
 
 
+interface IRefpvpArtifactAscend extends IRefBase
+{
+id:number
+level:number
+costItemID:number
+costItemNum:number
+skillIcon:string
+skillName:string
+desc:string
+attribute:string
+Value:number
+}
+type IRefpvpArtifactAscend_id=number
+type IRefpvpArtifactAscend_level=number
+type IRefpvpArtifactAscend_costItemID=number
+type IRefpvpArtifactAscend_costItemNum=number
+type IRefpvpArtifactAscend_skillIcon=string
+type IRefpvpArtifactAscend_skillName=string
+type IRefpvpArtifactAscend_desc=string
+type IRefpvpArtifactAscend_attribute=string
+type IRefpvpArtifactAscend_Value=number
+
+interface refGen{pvpArtifactAscend:IRefpvpArtifactAscend}
+
+
 interface IRefpvpAttrMap extends IRefBase
 {
 legacyKey:string
@@ -2665,8 +2692,8 @@ priority?:number
 enabled:number
 min?:number
 max?:number
-handlerKey?:string
 scope?:string
+handlerKey?:string
 scopeKey?:number
 }
 type IRefpvpAttrMap_legacyKey=string
@@ -2679,8 +2706,8 @@ type IRefpvpAttrMap_priority=number
 type IRefpvpAttrMap_enabled=number
 type IRefpvpAttrMap_min=number
 type IRefpvpAttrMap_max=number
-type IRefpvpAttrMap_handlerKey=string
 type IRefpvpAttrMap_scope=string
+type IRefpvpAttrMap_handlerKey=string
 type IRefpvpAttrMap_scopeKey=number
 
 interface refGen{pvpAttrMap:IRefpvpAttrMap}
@@ -3095,6 +3122,117 @@ type IRefpvpTileGenParams_value=number
 interface refGen{pvpTileGenParams:IRefpvpTileGenParams}
 
 
+interface IRefpvpTreasure extends IRefBase
+{
+id:number
+resId:number
+advisorName:string
+sortId:number
+model:string
+quality:number
+attribute1:string
+attribute2:string
+desc:string
+attribute3?:string
+}
+type IRefpvpTreasure_id=number
+type IRefpvpTreasure_resId=number
+type IRefpvpTreasure_advisorName=string
+type IRefpvpTreasure_sortId=number
+type IRefpvpTreasure_model=string
+type IRefpvpTreasure_quality=number
+type IRefpvpTreasure_attribute1=string
+type IRefpvpTreasure_attribute2=string
+type IRefpvpTreasure_desc=string
+type IRefpvpTreasure_attribute3=string
+
+interface refGen{pvpTreasure:IRefpvpTreasure}
+
+
+interface IRefpvpTreasureLevel extends IRefBase
+{
+id:number
+name:string
+level:number
+costItemId:number
+costNum:number
+costGold:number
+attrList:any[]
+scopeList:any[]
+modifyDesc:string
+}
+type IRefpvpTreasureLevel_id=number
+type IRefpvpTreasureLevel_name=string
+type IRefpvpTreasureLevel_level=number
+type IRefpvpTreasureLevel_costItemId=number
+type IRefpvpTreasureLevel_costNum=number
+type IRefpvpTreasureLevel_costGold=number
+type IRefpvpTreasureLevel_attrList=any[]
+type IRefpvpTreasureLevel_scopeList=any[]
+type IRefpvpTreasureLevel_modifyDesc=string
+
+interface refGen{pvpTreasureLevel:IRefpvpTreasureLevel}
+
+
+interface IRefpvpTreasureStar extends IRefBase
+{
+id:number
+rarity:number
+cost0:any
+cost1:any
+cost2:any
+desc1:string
+desc2:string
+desc3:string
+modify1:any[]
+modify2:any[]
+modify3?:any[]
+}
+type IRefpvpTreasureStar_id=number
+type IRefpvpTreasureStar_rarity=number
+type IRefpvpTreasureStar_cost0=any
+type IRefpvpTreasureStar_cost1=any
+type IRefpvpTreasureStar_cost2=any
+type IRefpvpTreasureStar_desc1=string
+type IRefpvpTreasureStar_desc2=string
+type IRefpvpTreasureStar_desc3=string
+type IRefpvpTreasureStar_modify1=any[]
+type IRefpvpTreasureStar_modify2=any[]
+type IRefpvpTreasureStar_modify3=any[]
+
+interface refGen{pvpTreasureStar:IRefpvpTreasureStar}
+
+
+interface IRefpvpTreasureSuite extends IRefBase
+{
+id:number
+suiteName:string
+artifactList:any[]
+icon:string
+}
+type IRefpvpTreasureSuite_id=number
+type IRefpvpTreasureSuite_suiteName=string
+type IRefpvpTreasureSuite_artifactList=any[]
+type IRefpvpTreasureSuite_icon=string
+
+interface refGen{pvpTreasureSuite:IRefpvpTreasureSuite}
+
+
+interface IRefpvpTreasureSuiteStar extends IRefBase
+{
+id:number
+suiteLevel:number
+desc:string
+modifyList:any[]
+}
+type IRefpvpTreasureSuiteStar_id=number
+type IRefpvpTreasureSuiteStar_suiteLevel=number
+type IRefpvpTreasureSuiteStar_desc=string
+type IRefpvpTreasureSuiteStar_modifyList=any[]
+
+interface refGen{pvpTreasureSuiteStar:IRefpvpTreasureSuiteStar}
+
+
 interface IRefpvpUnitGrowth extends IRefBase
 {
 unitId:string
@@ -3143,7 +3281,6 @@ id:number
 level:number
 itemId:number
 number:number
-modify:any[]
 openSkills:number
 icon:string
 desc:string
@@ -3152,7 +3289,6 @@ type IRefpvpWallSkillLevel_id=number
 type IRefpvpWallSkillLevel_level=number
 type IRefpvpWallSkillLevel_itemId=number
 type IRefpvpWallSkillLevel_number=number
-type IRefpvpWallSkillLevel_modify=any[]
 type IRefpvpWallSkillLevel_openSkills=number
 type IRefpvpWallSkillLevel_icon=string
 type IRefpvpWallSkillLevel_desc=string
@@ -4126,7 +4262,7 @@ type IRefzcGuideParams_key=string
 type IRefzcGuideParams_value=string
 
 interface refGen{zcGuideParams:IRefzcGuideParams}
-type TRefName="activity.json"|"activityTab.json"|"ad.json"|"advisor.json"|"armyLevel.json"|"armySkillLevelUp.json"|"armySkin.json"|"artifact.json"|"artifactLevel.json"|"audioConfig.json"|"baseBuilding.json"|"baseBuildingLevel.json"|"battleModel.json"|"battleTokenConfig.json"|"battleTokenPlan.json"|"battleTokenReward.json"|"bfUnionRankAward.json"|"bigmapBuilding.json"|"bigmapBuildingLevel.json"|"bigmapBuildingProduce.json"|"bigMapCamp.json"|"bigmapCity.json"|"bigmapCityLevel.json"|"bigmapMonster.json"|"bigmapQueue.json"|"bigmapRank.json"|"bigmapResource.json"|"bigmapSchedule.json"|"bigmapScoreRule.json"|"bigmapStamina.json"|"bigmapWorld.json"|"bigNum.json"|"build.json"|"campProduceBuffId.json"|"cardLevelUp.json"|"cardUiArtCamp.json"|"cardUiArtClass.json"|"cardUiArtRarity.json"|"cardUiArtType.json"|"celebrationConfig.json"|"celebrationRank.json"|"celebrationShop.json"|"celebrationTarget.json"|"chapterName.json"|"dayChallengeActTask.json"|"dayChallengeActTaskProgress.json"|"defenceModWave.json"|"defenceWaveReward.json"|"equip.json"|"equipLevel.json"|"equipLib.json"|"equipRank.json"|"equipResonance.json"|"equipType.json"|"firstRechargeNew.json"|"gameConfig.json"|"gem.json"|"gemAttribute.json"|"gemBox.json"|"gemQuality.json"|"gemShop.json"|"general.json"|"generalStar.json"|"giftShop.json"|"goldShop.json"|"grade.json"|"guanka.json"|"guankaChapter.json"|"guankaGift.json"|"guankaReward.json"|"guards.json"|"guideDialog.json"|"guideStep.json"|"head.json"|"heroSkill.json"|"icon.json"|"idConfig.json"|"interactReward.json"|"item.json"|"itemBox.json"|"itemBoxPro.json"|"itemCraft.json"|"itemType.json"|"leadLevel.json"|"leadSkin.json"|"leadSkinCollect.json"|"leadSkinStar.json"|"level.json"|"levelFirstPassReward.json"|"levelInfo.json"|"levelMapGrideReward.json"|"lottery.json"|"lotterytask.json"|"mapconfig.json"|"mapTerrian.json"|"matchTips.json"|"mineLevelUp.json"|"mL.json"|"monster.json"|"monsterBox.json"|"monsterCard.json"|"monsterSkillType.json"|"monthCardActPlan.json"|"neutralEnhanceGate.json"|"neutralResourceGroup.json"|"newTreasureBoxConfig.json"|"newTreasureBoxQueueConfig.json"|"npcTeam.json"|"open.json"|"openGridReward.json"|"payChannel.json"|"plotCard.json"|"pvpArtifact.json"|"pvpAttrMap.json"|"pvpBond.json"|"pvpCard.json"|"pvpCounter.json"|"pvpGlobal.json"|"pvpModifierOverride.json"|"pvpPity.json"|"pvpSkill.json"|"pvpSkillBinding.json"|"pvpSkillPlan.json"|"pvpStatus.json"|"pvpTile.json"|"pvpTileGen.json"|"pvpTileGenParams.json"|"pvpUnitGrowth.json"|"pvpWall.json"|"pvpWallSkillLevel.json"|"pvpWallType.json"|"rechargeDaily.json"|"rechargeGiftActPlan.json"|"refToCodeEnum.json"|"resourceShop.json"|"roleProperty.json"|"serverRank.json"|"sevenDayPoint.json"|"sevenDayShop.json"|"sevenDayTask.json"|"share.json"|"shiMengBattleConfig.json"|"signinTask.json"|"skillAdditionBuff.json"|"skillAttr.json"|"skillAttrModifier.json"|"skillBook.json"|"skillBookLevel.json"|"skillBuff.json"|"skillEffect.json"|"skillEffectDamageType.json"|"skillEffectShow.json"|"skillLevelUP.json"|"skillType.json"|"skillView.json"|"skin.json"|"spiritAnimal.json"|"spiritAnimalType.json"|"taskMain.json"|"taskType.json"|"taskUnion.json"|"taskUnionProgress.json"|"towerDefence.json"|"towerGrade.json"|"towerLevel.json"|"unionDiscount.json"|"unionLevel.json"|"unionOfficial.json"|"unionShop.json"|"viewtype.json"|"wall.json"|"wallType.json"|"zcGuide.json"|"zcGuideParams.json"
+type TRefName="activity.json"|"activityTab.json"|"ad.json"|"advisor.json"|"armyLevel.json"|"armySkillLevelUp.json"|"armySkin.json"|"artifact.json"|"artifactLevel.json"|"audioConfig.json"|"baseBuilding.json"|"baseBuildingLevel.json"|"battleModel.json"|"battleTokenConfig.json"|"battleTokenPlan.json"|"battleTokenReward.json"|"bfUnionRankAward.json"|"bigmapBuilding.json"|"bigmapBuildingLevel.json"|"bigmapBuildingProduce.json"|"bigMapCamp.json"|"bigmapCity.json"|"bigmapCityLevel.json"|"bigmapMonster.json"|"bigmapQueue.json"|"bigmapRank.json"|"bigmapResource.json"|"bigmapSchedule.json"|"bigmapScoreRule.json"|"bigmapStamina.json"|"bigmapWorld.json"|"bigNum.json"|"build.json"|"campProduceBuffId.json"|"cardLevelUp.json"|"cardUiArtCamp.json"|"cardUiArtClass.json"|"cardUiArtRarity.json"|"cardUiArtType.json"|"celebrationConfig.json"|"celebrationRank.json"|"celebrationShop.json"|"celebrationTarget.json"|"chapterName.json"|"dayChallengeActTask.json"|"dayChallengeActTaskProgress.json"|"defenceModWave.json"|"defenceWaveReward.json"|"equip.json"|"equipLevel.json"|"equipLib.json"|"equipRank.json"|"equipResonance.json"|"equipType.json"|"firstRechargeNew.json"|"gameConfig.json"|"gem.json"|"gemAttribute.json"|"gemBox.json"|"gemQuality.json"|"gemShop.json"|"general.json"|"generalStar.json"|"giftShop.json"|"goldShop.json"|"grade.json"|"guanka.json"|"guankaChapter.json"|"guankaGift.json"|"guankaReward.json"|"guards.json"|"guideDialog.json"|"guideStep.json"|"head.json"|"heroSkill.json"|"icon.json"|"idConfig.json"|"interactReward.json"|"item.json"|"itemBox.json"|"itemBoxPro.json"|"itemCraft.json"|"itemType.json"|"leadLevel.json"|"leadSkin.json"|"leadSkinCollect.json"|"leadSkinStar.json"|"level.json"|"levelFirstPassReward.json"|"levelInfo.json"|"levelMapGrideReward.json"|"lottery.json"|"lotterytask.json"|"mapconfig.json"|"mapTerrian.json"|"matchTips.json"|"mineLevelUp.json"|"mL.json"|"monster.json"|"monsterBox.json"|"monsterCard.json"|"monsterSkillType.json"|"monthCardActPlan.json"|"neutralEnhanceGate.json"|"neutralResourceGroup.json"|"newTreasureBoxConfig.json"|"newTreasureBoxQueueConfig.json"|"npcTeam.json"|"open.json"|"openGridReward.json"|"payChannel.json"|"plotCard.json"|"pvpArtifact.json"|"pvpArtifactAscend.json"|"pvpAttrMap.json"|"pvpBond.json"|"pvpCard.json"|"pvpCounter.json"|"pvpGlobal.json"|"pvpModifierOverride.json"|"pvpPity.json"|"pvpSkill.json"|"pvpSkillBinding.json"|"pvpSkillPlan.json"|"pvpStatus.json"|"pvpTile.json"|"pvpTileGen.json"|"pvpTileGenParams.json"|"pvpTreasure.json"|"pvpTreasureLevel.json"|"pvpTreasureStar.json"|"pvpTreasureSuite.json"|"pvpTreasureSuiteStar.json"|"pvpUnitGrowth.json"|"pvpWall.json"|"pvpWallSkillLevel.json"|"pvpWallType.json"|"rechargeDaily.json"|"rechargeGiftActPlan.json"|"refToCodeEnum.json"|"resourceShop.json"|"roleProperty.json"|"serverRank.json"|"sevenDayPoint.json"|"sevenDayShop.json"|"sevenDayTask.json"|"share.json"|"shiMengBattleConfig.json"|"signinTask.json"|"skillAdditionBuff.json"|"skillAttr.json"|"skillAttrModifier.json"|"skillBook.json"|"skillBookLevel.json"|"skillBuff.json"|"skillEffect.json"|"skillEffectDamageType.json"|"skillEffectShow.json"|"skillLevelUP.json"|"skillType.json"|"skillView.json"|"skin.json"|"spiritAnimal.json"|"spiritAnimalType.json"|"taskMain.json"|"taskType.json"|"taskUnion.json"|"taskUnionProgress.json"|"towerDefence.json"|"towerGrade.json"|"towerLevel.json"|"unionDiscount.json"|"unionLevel.json"|"unionOfficial.json"|"unionShop.json"|"viewtype.json"|"wall.json"|"wallType.json"|"zcGuide.json"|"zcGuideParams.json"
 
-type TRefName2="activity"|"activityTab"|"ad"|"advisor"|"armyLevel"|"armySkillLevelUp"|"armySkin"|"artifact"|"artifactLevel"|"audioConfig"|"baseBuilding"|"baseBuildingLevel"|"battleModel"|"battleTokenConfig"|"battleTokenPlan"|"battleTokenReward"|"bfUnionRankAward"|"bigmapBuilding"|"bigmapBuildingLevel"|"bigmapBuildingProduce"|"bigMapCamp"|"bigmapCity"|"bigmapCityLevel"|"bigmapMonster"|"bigmapQueue"|"bigmapRank"|"bigmapResource"|"bigmapSchedule"|"bigmapScoreRule"|"bigmapStamina"|"bigmapWorld"|"bigNum"|"build"|"campProduceBuffId"|"cardLevelUp"|"cardUiArtCamp"|"cardUiArtClass"|"cardUiArtRarity"|"cardUiArtType"|"celebrationConfig"|"celebrationRank"|"celebrationShop"|"celebrationTarget"|"chapterName"|"dayChallengeActTask"|"dayChallengeActTaskProgress"|"defenceModWave"|"defenceWaveReward"|"equip"|"equipLevel"|"equipLib"|"equipRank"|"equipResonance"|"equipType"|"firstRechargeNew"|"gameConfig"|"gem"|"gemAttribute"|"gemBox"|"gemQuality"|"gemShop"|"general"|"generalStar"|"giftShop"|"goldShop"|"grade"|"guanka"|"guankaChapter"|"guankaGift"|"guankaReward"|"guards"|"guideDialog"|"guideStep"|"head"|"heroSkill"|"icon"|"idConfig"|"interactReward"|"item"|"itemBox"|"itemBoxPro"|"itemCraft"|"itemType"|"leadLevel"|"leadSkin"|"leadSkinCollect"|"leadSkinStar"|"level"|"levelFirstPassReward"|"levelInfo"|"levelMapGrideReward"|"lottery"|"lotterytask"|"mapconfig"|"mapTerrian"|"matchTips"|"mineLevelUp"|"mL"|"monster"|"monsterBox"|"monsterCard"|"monsterSkillType"|"monthCardActPlan"|"neutralEnhanceGate"|"neutralResourceGroup"|"newTreasureBoxConfig"|"newTreasureBoxQueueConfig"|"npcTeam"|"open"|"openGridReward"|"payChannel"|"plotCard"|"pvpArtifact"|"pvpAttrMap"|"pvpBond"|"pvpCard"|"pvpCounter"|"pvpGlobal"|"pvpModifierOverride"|"pvpPity"|"pvpSkill"|"pvpSkillBinding"|"pvpSkillPlan"|"pvpStatus"|"pvpTile"|"pvpTileGen"|"pvpTileGenParams"|"pvpUnitGrowth"|"pvpWall"|"pvpWallSkillLevel"|"pvpWallType"|"rechargeDaily"|"rechargeGiftActPlan"|"refToCodeEnum"|"resourceShop"|"roleProperty"|"serverRank"|"sevenDayPoint"|"sevenDayShop"|"sevenDayTask"|"share"|"shiMengBattleConfig"|"signinTask"|"skillAdditionBuff"|"skillAttr"|"skillAttrModifier"|"skillBook"|"skillBookLevel"|"skillBuff"|"skillEffect"|"skillEffectDamageType"|"skillEffectShow"|"skillLevelUP"|"skillType"|"skillView"|"skin"|"spiritAnimal"|"spiritAnimalType"|"taskMain"|"taskType"|"taskUnion"|"taskUnionProgress"|"towerDefence"|"towerGrade"|"towerLevel"|"unionDiscount"|"unionLevel"|"unionOfficial"|"unionShop"|"viewtype"|"wall"|"wallType"|"zcGuide"|"zcGuideParams"
+type TRefName2="activity"|"activityTab"|"ad"|"advisor"|"armyLevel"|"armySkillLevelUp"|"armySkin"|"artifact"|"artifactLevel"|"audioConfig"|"baseBuilding"|"baseBuildingLevel"|"battleModel"|"battleTokenConfig"|"battleTokenPlan"|"battleTokenReward"|"bfUnionRankAward"|"bigmapBuilding"|"bigmapBuildingLevel"|"bigmapBuildingProduce"|"bigMapCamp"|"bigmapCity"|"bigmapCityLevel"|"bigmapMonster"|"bigmapQueue"|"bigmapRank"|"bigmapResource"|"bigmapSchedule"|"bigmapScoreRule"|"bigmapStamina"|"bigmapWorld"|"bigNum"|"build"|"campProduceBuffId"|"cardLevelUp"|"cardUiArtCamp"|"cardUiArtClass"|"cardUiArtRarity"|"cardUiArtType"|"celebrationConfig"|"celebrationRank"|"celebrationShop"|"celebrationTarget"|"chapterName"|"dayChallengeActTask"|"dayChallengeActTaskProgress"|"defenceModWave"|"defenceWaveReward"|"equip"|"equipLevel"|"equipLib"|"equipRank"|"equipResonance"|"equipType"|"firstRechargeNew"|"gameConfig"|"gem"|"gemAttribute"|"gemBox"|"gemQuality"|"gemShop"|"general"|"generalStar"|"giftShop"|"goldShop"|"grade"|"guanka"|"guankaChapter"|"guankaGift"|"guankaReward"|"guards"|"guideDialog"|"guideStep"|"head"|"heroSkill"|"icon"|"idConfig"|"interactReward"|"item"|"itemBox"|"itemBoxPro"|"itemCraft"|"itemType"|"leadLevel"|"leadSkin"|"leadSkinCollect"|"leadSkinStar"|"level"|"levelFirstPassReward"|"levelInfo"|"levelMapGrideReward"|"lottery"|"lotterytask"|"mapconfig"|"mapTerrian"|"matchTips"|"mineLevelUp"|"mL"|"monster"|"monsterBox"|"monsterCard"|"monsterSkillType"|"monthCardActPlan"|"neutralEnhanceGate"|"neutralResourceGroup"|"newTreasureBoxConfig"|"newTreasureBoxQueueConfig"|"npcTeam"|"open"|"openGridReward"|"payChannel"|"plotCard"|"pvpArtifact"|"pvpArtifactAscend"|"pvpAttrMap"|"pvpBond"|"pvpCard"|"pvpCounter"|"pvpGlobal"|"pvpModifierOverride"|"pvpPity"|"pvpSkill"|"pvpSkillBinding"|"pvpSkillPlan"|"pvpStatus"|"pvpTile"|"pvpTileGen"|"pvpTileGenParams"|"pvpTreasure"|"pvpTreasureLevel"|"pvpTreasureStar"|"pvpTreasureSuite"|"pvpTreasureSuiteStar"|"pvpUnitGrowth"|"pvpWall"|"pvpWallSkillLevel"|"pvpWallType"|"rechargeDaily"|"rechargeGiftActPlan"|"refToCodeEnum"|"resourceShop"|"roleProperty"|"serverRank"|"sevenDayPoint"|"sevenDayShop"|"sevenDayTask"|"share"|"shiMengBattleConfig"|"signinTask"|"skillAdditionBuff"|"skillAttr"|"skillAttrModifier"|"skillBook"|"skillBookLevel"|"skillBuff"|"skillEffect"|"skillEffectDamageType"|"skillEffectShow"|"skillLevelUP"|"skillType"|"skillView"|"skin"|"spiritAnimal"|"spiritAnimalType"|"taskMain"|"taskType"|"taskUnion"|"taskUnionProgress"|"towerDefence"|"towerGrade"|"towerLevel"|"unionDiscount"|"unionLevel"|"unionOfficial"|"unionShop"|"viewtype"|"wall"|"wallType"|"zcGuide"|"zcGuideParams"
 

@@ -1262,7 +1262,7 @@ test('friend › D3 ⚠️ 写请求必须走 `sendGameRequest`（超时 / 离�
 
 test('D4 ⚠️ `targetId` 必须发**十进制字符串**（`LongBits.from` 把普通对象当 zero ⇒ id 静默变 0）', () => {
     assert.ok(REPO_CODE.includes('const id = toIdString(targetId)'), '发之前必须过 toIdString');
-    assert.ok(REPO_CODE.includes(`if (!id) return Promise.resolve('failed')`), 'id 认不出来就别发');
+    assert.ok(REPO_CODE.includes(`if (!id) return Promise.resolve(NetRequestStatus.Failed)`), 'id 认不出来就别发');
     // 批量删除是唯一一个数组请求体
     assert.ok(REPO_CODE.includes('new RequestFriendsRemove({ targetId: ids }'), '删除好友的 targetId 是数组');
     for (const cls of ['RequestFriendGetEnd(', 'RequestFriendSendEnd(', 'RequestFriendsBlack(']) {
@@ -1355,10 +1355,10 @@ test('D9 头像加载走 `HeadArt` 的唯一入口，不自己拼路径（拼错
 });
 
 test('D10 ⚠️ 入口白名单**两处**都要登记（漏一处：入口不弹面板或弹了没内容）', () => {
-    assert.ok(ROUTE_SRC.includes("LayerFriend: 'friend'"), 'MainEntranceRoute 缺 LayerFriend');
-    assert.ok(ROUTE_SRC.includes(`'friend'`), "EntrancePopupKey 联合类型要有 'friend'");
+    assert.ok(ROUTE_SRC.includes('LayerFriend: EntrancePopupKey.Friend'), 'MainEntranceRoute 缺 LayerFriend');
+    assert.ok(ROUTE_SRC.includes(`Friend = 'friend'`), "EntrancePopupKey 枚举要有 Friend = 'friend'");
     assert.ok(LIST_SRC.includes("import { FriendPage }"), 'MainEntranceList 要 import FriendPage');
-    assert.ok(LIST_SRC.includes('friend: FriendPage'), 'MainEntranceList.POPUP_CLASSES 缺 friend');
+    assert.ok(LIST_SRC.includes('[EntrancePopupKey.Friend]: FriendPage'), 'MainEntranceList.POPUP_CLASSES 缺 Friend');
     // 与 open.json 对得上：refId=206 / url=LayerFriend / belond=3
     const rows = JSON.parse(readFileSync(OPEN_TABLE, 'utf8')) as Array<Record<string, unknown>>;
     const found = rows.find((row) => Number(row.refId) === 206);
